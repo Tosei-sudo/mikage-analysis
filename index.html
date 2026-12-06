@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MIKAGE データ分析</title>
+<title>MIKAGE 統合データ分析</title>
 </head>
 <body>
 <header>
-  <h1>MIKAGE データ分析</h1>
+  <h1>MIKAGE 統合データ分析</h1>
   <label class="button" for="configInput">設定ファイルを開く…</label>
   <input id="configInput" type="file" accept=".json,.jsonc,application/json" class="hidden">
   <span class="file" id="fileName">設定ファイル未選択</span>
@@ -19,6 +19,7 @@
   <span class="spacer"></span>
   <span id="signState"></span>
   <button id="btnSignIn" type="button" disabled>サインイン…</button>
+  <button id="btnAbout" type="button" title="版・動き方・同梱したライブラリのライセンス">このツールについて</button>
 </header>
 <div class="toolbar" id="toolbar">
   <span class="seg" role="tablist" aria-label="読み方">

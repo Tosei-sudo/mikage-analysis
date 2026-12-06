@@ -2,9 +2,20 @@
 
 MIKAGE の管理データ（観測記録・撮像依頼・画像・地域・組織・建物・イベントなど）を、QGIS の外のブラウザで分析するツール。ビルドすると 1 つの HTML になり、ファイルとして開くだけで動く（インストール不要、外から何も読み込まないので閉じたネットワークでも動く。背景地図を選んだときだけ、設定ファイルに書いた地図のタイルを読む）。
 
-いまできること: データのつながりのネットワーク図（QGIS_SKYWATCH の `tools/data_network.html` から移した）、SQL（SQLite）での集計、SPARQL（Oxigraph）でのつながりの問い、結果の地図（時間の帯と再生つき）、作業データ（.sqlite）と分析ノート（.json）。MIKAGE からの起動を次に足す。
+できること: データのつながりのネットワーク図（QGIS_SKYWATCH の `tools/data_network.html` から移した）、SQL（SQLite）での集計、SPARQL（Oxigraph）でのつながりの問い、結果の地図（時間の帯と再生つき）、空間・時空間の分析、作業データ（.sqlite）と分析ノート（.json）。MIKAGE に同梱され、MIKAGE のメニューから開ける。
 
 ## 使い方
+
+### MIKAGE から開く
+
+MIKAGE のメニュー「解析・処理 ▸ 統合データ分析（ブラウザ）」で、いつものブラウザに開く。MIKAGE の設定ファイルですぐに始まり、サインインは要らない（MIKAGE のサインインのまま）。
+
+- MIKAGE の中に小さな Web サーバーを立てて、このページを出す（QGIS_SKYWATCH の `mikage/core/analysis_server.py`）。この PC（`127.0.0.1`）からだけで、アドレスには開くたびに変わる合言葉が入る
+- サーバーへの読み込みは MIKAGE を通す（MIKAGE のサインイン・プロキシ・時間帯の設定のまま。サーバーの CORS の設定も要らない）。MIKAGE が通すのは、設定ファイルの表のレイヤーの情報と `query` だけ
+- QGIS を閉じると読めなくなる（もう一度メニューから開く）。MIKAGE の設定ファイルを変えたら、ページを読み込み直す（F5）
+- 「このツールについて」で版・同梱したライブラリのライセンスが見られる
+
+### ファイルとして開く
 
 1. `mikage-analysis.html`（リリースに付けたもの。自分でビルドしたときは `dist/index.html`）を Edge か Chrome で開く
 2. 「設定ファイルを開く…」で MIKAGE の設定ファイル（`config.json`）を選ぶ（ページに落としてもよい）。サインインは設定ファイルの `signIn` のとおり（統合 Windows 認証・ポータルのトークン・ユーザー名とパスワード）
@@ -114,13 +125,15 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 - MIKAGE の表・属性名・役割・型は `src/schema/mikage-schema.json`（QGIS_SKYWATCH の `tools/arcgis/export_schema.py` の出力）から知る。MIKAGE の表を変えたら `npm run sync-schema` で取り込み、`npm test` で図の読み方と食い違いがないか確かめる
 - 背景地図のタイルとスタイルは、設定ファイルに書いた URL から読む（ページの部品ではなく、表の URL と同じ読み先）。何も選ばなければ読まない。ol-mapbox-style の字体はネットから読まない（`webfonts: false`）
 - 1 つの HTML にする理由: ファイルとして開いたページ（`file://`）は、別ファイルのモジュールも WebAssembly も読めない。ライブラリと WebAssembly はビルドで中に入れる（SQLite と Oxigraph の wasm は gzip と base64 にして中に入れ、`DecompressionStream` で戻す。`vite.config.ts`。Oxigraph はページの中に入れたワーカーで動かし、wasm はページで組み立てて渡す）
-- 同梱したライブラリのライセンスは `THIRD_PARTY_LICENSES`。ライブラリを足したら全文を足す
+- 同梱したライブラリのライセンスは `THIRD_PARTY_LICENSES`。ライブラリを足したら全文を足す（ページの「このツールについて」にも同じ全文が出る）
+- MIKAGE に入れる: `npm run build` のあと、QGIS_SKYWATCH で `python3 scripts/import_mikage_analysis.py <このフォルダ>`（`dist/index.html` と `THIRD_PARTY_LICENSES` を `mikage/web/` に写す。ページの頭の `<meta name="mikage-analysis-version">` が版とコミット）
+- MIKAGE から開いたときの読み込みは `src/core/mikage.ts`。ブラウザのテスト `tests/e2e/mikage.test.ts` は、MIKAGE の Web サーバーを MIKAGE なしで立てて（`python3 -m mikage.core.analysis_server`）試す
 
 ### 構成
 
 | 場所 | 中身 |
 |---|---|
-| `src/core/` | 表の読み方（`schema.js`）、設定ファイル（`config.js`）、サインインと ArcGIS への問い合わせ（`esri.js`）、読んだ記録（`data.js`） |
+| `src/core/` | 表の読み方（`schema.js`）、設定ファイル（`config.js`）、サインインと ArcGIS への問い合わせ（`esri.js`）、MIKAGE から開いたとき（`mikage.ts`）、読んだ記録（`data.js`） |
 | `src/graph/` | ネットワーク図（Canvas と力学の配置） |
 | `src/ui/` | 画面（凡例・詳細・探す・ツールバー）。`src/ui/sql/` は SQL・SPARQL の画面と作業データ・分析ノートの欄、`src/ui/map/` は地図の画面（Preact と OpenLayers） |
 | `src/sql/` | SQL: SQLite の実行と守り（`engine.ts`）、読み込み計画（`plan.ts`、MIKAGE の `analysis_plan.py` を移したもの）、ArcGIS から表を読む（`esri-read.ts`）、覚えた答え（`cache.ts`）、かんたん集計（`builder.ts`）、CSV（`csv.ts`） |

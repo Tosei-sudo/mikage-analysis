@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -52,9 +53,30 @@ function inlineWasm(): Plugin {
   };
 }
 
+/** 版: package.json の version と、ビルドしたときのコミット（MIKAGE に取り込んだ HTML がどれかわかるように）。 */
+function version(): string {
+  const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf-8")) as { version: string };
+  let commit = "";
+  try {
+    commit = execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+    if (execSync("git status --porcelain", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim()) commit += "+";
+  } catch { /* git なし */ }
+  return commit ? `${pkg.version} (${commit})` : pkg.version;
+}
+const VERSION = version();
+
+/** HTML の頭に版（MIKAGE の取り込みのスクリプトとテストが読む）。 */
+function versionMeta(): Plugin {
+  return {
+    name: "mikage-version-meta",
+    transformIndexHtml: () => [{ tag: "meta", attrs: { name: "mikage-analysis-version", content: VERSION }, injectTo: "head" }],
+  };
+}
+
 // 1 つの HTML にまとめる（ファイルとして開いたページは、別ファイルのモジュールも WebAssembly も読めないため）
 export default defineConfig({
-  plugins: [inlineWasm(), preact(), viteSingleFile()],
+  plugins: [inlineWasm(), preact(), versionMeta(), viteSingleFile()],
+  define: { __MIKAGE_ANALYSIS_VERSION__: JSON.stringify(VERSION) },
   build: { target: "es2022", outDir: "dist", assetsInlineLimit: Infinity },
   // SPARQL のワーカーも HTML の中に（?worker&inline: Blob から立てる）
   worker: { format: "iife", plugins: () => [inlineWasm()] },

@@ -26,7 +26,7 @@ export function exportWork(w: Work, config: string, now = Date.now()): Uint8Arra
   try {
     const meta: [string, string][] = [
       ["format", FORMAT], ["version", String(VERSION)], ["savedAt", new Date(now).toISOString()], ["config", config],
-      ["note", "MIKAGE データ分析の作業データ。表は MIKAGE の属性名のまま、日時はこの PC の時刻の文字、SHAPE は WGS 84 の WKT"],
+      ["note", "MIKAGE 統合データ分析の作業データ。表は MIKAGE の属性名のまま、日時はこの PC の時刻の文字、SHAPE は WGS 84 の WKT"],
     ];
     db.add(META, [{ name: "KEY", type: "TEXT" }, { name: "VALUE", type: "TEXT" }], meta);
     const list = [...w.tables.values()];
@@ -72,9 +72,9 @@ export function importWork(bytes: Uint8Array, name: string): Work {
     try {
       meta = new Map(rows(`SELECT KEY, VALUE FROM ${META}`).map(([k, v]) => [String(k), String(v)]));
     } catch {
-      throw new WorkFileError("MIKAGE データ分析の作業データではない（_MIKAGE_ANALYSIS の表がない）");
+      throw new WorkFileError("MIKAGE 統合データ分析の作業データではない（_MIKAGE_ANALYSIS の表がない）");
     }
-    if (meta.get("format") !== FORMAT) throw new WorkFileError("MIKAGE データ分析の作業データではない");
+    if (meta.get("format") !== FORMAT) throw new WorkFileError("MIKAGE 統合データ分析の作業データではない");
     if (Number(meta.get("version")) > VERSION) throw new WorkFileError(`新しい版の作業データ（${meta.get("version")}）。このツールを新しくする`);
     const tables = new Map<string, WorkTable>();
     for (const r of rows(`SELECT ${TABLE_COLUMNS.map((c) => c.name).join(", ")} FROM ${TABLES} ORDER BY rowid`)) {

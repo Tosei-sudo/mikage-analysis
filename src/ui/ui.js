@@ -2,7 +2,9 @@
 import { GROUPS, KINDS, KIND_ORDER, STORE_LAST, STORE_OPTS, TABLES } from "../core/schema.js";
 import { $, attr, el, fmt, isNum, isObj, loadJsonc, localTime, plain, store, text, withoutTokens } from "../core/util.js";
 import { parseConfig } from "../core/config.js";
-import { DATE_TYPES, fieldName, serverRoot, signIn, status } from "../core/esri.js";
+import { DATE_TYPES, fieldName, modal, serverRoot, showSignState, signIn, status } from "../core/esri.js";
+import { mikage, mikageSettings } from "../core/mikage";
+import licenses from "../../THIRD_PARTY_LICENSES?raw";
 import { S, loadAll, loadDetails, loadKind, neighbors, note, preload, rowText, searchAll, srcsOf, startFrom } from "../core/data.js";
 import { H, W, draw, edgeText, expandView, fit, hideNode, loop, readColors, refresh, resize, select, shapeSvg, sim, underlying, viewEdge, viewNeighbors } from "../graph/graph.js";
 
@@ -366,6 +368,37 @@ export async function openConfigText(src, name, remember = true) {
   status(`${name}: ${tables.length} 表を見つけ、基礎情報 ${fmt(S.nodes.size)} 件を読んだ`);
   refresh(true);
   $("search").focus();
+}
+/** MIKAGE から開いたとき: MIKAGE の設定ファイルで開く（ファイルを選ぶ・サインインのボタンは出さない）。MIKAGE から開いていなければ false。 */
+export async function openFromMikage() {
+  const m = await mikageSettings();
+  if (!m) return false;
+  mikage.on = true;
+  mikage.name = m.name;
+  $("btnSignIn").classList.add("hidden");
+  document.querySelector('label[for="configInput"]').classList.add("hidden");
+  showSignState();
+  if (!m.config) {
+    $("fileName").textContent = "MIKAGE（設定ファイルなし）";
+    $("welcome").replaceChildren(el("div", { class: "page" }, el("h2", { text: "MIKAGE から開いた" }),
+      el("p", { class: "help", text: `${m.problem || "MIKAGE に設定ファイルがない"}。MIKAGE で設定ファイルを読めたら、このページを読み込み直す（F5）` })));
+    return true;
+  }
+  $("welcome").replaceChildren(el("div", { class: "page" }, el("h2", { text: "MIKAGE の設定ファイルを読んでいます…" })));
+  await openConfigText(JSON.stringify(m.config), `MIKAGE: ${m.name}`, false);
+  return true;
+}
+/** 「このツールについて」: 版・動き方・同梱したライブラリとライセンスの全文。 */
+export function about() {
+  modal("このツールについて", [
+    el("p", {}, el("b", { text: "MIKAGE 統合データ分析" }), el("span", { class: "note", text: ` 版 ${__MIKAGE_ANALYSIS_VERSION__}` })),
+    el("p", { class: "note", text: mikage.on
+      ? "MIKAGE から開いている。設定ファイルは MIKAGE のもの、サーバーへの読み込みは MIKAGE を通す（読むだけ）。MIKAGE を閉じると読めなくなる"
+      : "ファイルとして開いている。設定ファイルを選び、サーバーにはこのページからサインインして読む（読むだけ）" }),
+    el("p", { class: "note", text: "読んだデータはこのページの中だけにあり、閉じると消える。残すときは「作業データを保存」。使い方は MIKAGE のヘルプ「データを分析する（統合データ分析）」" }),
+    el("p", { text: "同梱したライブラリ: SQLite（@sqlite.org/sqlite-wasm）・Oxigraph・Preact・OpenLayers・ol-mapbox-style。ライセンスの全文:" }),
+    el("pre", { class: "licenses", text: licenses }),
+  ], [{ label: "閉じる", value: null }]);
 }
 export function welcome() {
   const last = (() => { try { return JSON.parse(store.get(STORE_LAST) || "null"); } catch (e) { return null; } })();

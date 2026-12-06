@@ -3,6 +3,7 @@ import { SC, STORE_LOGIN } from "./schema.js";
 import { $, el, isNum, quote, store, text } from "./util.js";
 import { signInRuleFor } from "./config.js";
 import { busy, note } from "./data.js";
+import { MIKAGE_GONE, mikage, viaMikage } from "./mikage";
 
 // ---------------------------------------------------------------- ArcGIS REST（読むだけ）
 
@@ -42,9 +43,20 @@ export async function esri(url, params = {}, opt = {}) {
   let res, body;
   await acquire(root);
   try {
-    res = await fetch(url, { method: "POST", body: form, credentials: sendCredentials || opt.windows ? "include" : "same-origin", cache: "no-store" });
-    body = await res.text();
+    if (mikage.on) {
+      // MIKAGE から開いたとき: MIKAGE が自分のサインインで読む（トークンも f も MIKAGE が付ける）。
+      form.delete("token");
+      form.delete("f");
+      const r = await viaMikage(url, Object.fromEntries(form));
+      if (!r) throw new EsriError(MIKAGE_GONE, 0);
+      res = { status: r.status };
+      body = r.text;
+    } else {
+      res = await fetch(url, { method: "POST", body: form, credentials: sendCredentials || opt.windows ? "include" : "same-origin", cache: "no-store" });
+      body = await res.text();
+    }
   } catch (e) {
+    if (e instanceof EsriError) throw e;
     throw new EsriError(`サーバーに届かない（${url}）。URL・ネットワーク、またはサーバーの CORS の設定（このページからの要求を許しているか）を確かめる`);
   } finally {
     release(root);
@@ -57,7 +69,7 @@ export async function esri(url, params = {}, opt = {}) {
     const code = Number(json.error.code) || res.status;
     const details = Array.isArray(json.error.details) ? json.error.details.filter(Boolean) : [];
     const message = `${json.error.message || "エラー"}${details.length ? `（${details.join(" / ")}）` : ""}`;
-    if ((code === 498 || code === 499) && opt.retry !== false && !opt.noToken) {
+    if ((code === 498 || code === 499) && opt.retry !== false && !opt.noToken && !mikage.on) {
       if (await signIn(root, code === 498 ? "トークンが無効か期限切れ" : "トークンが必要", url)) return esri(url, params, { ...opt, retry: false });
     }
     throw new EsriError(message, code);
@@ -239,6 +251,7 @@ export function field2(label, input) {
   return el("div", { class: "fld" }, el("div", { class: "lab", text: label }), input);
 }
 export function showSignState() {
+  if (mikage.on) { $("signState").textContent = "サインイン: MIKAGE のまま"; return; }
   const parts = [...tokens.entries()].map(([root, t]) => `${t.user}（${root.replace(/^https?:\/\//, "")}）`);
   if (sendCredentials) parts.push("ブラウザの資格情報");
   $("signState").textContent = parts.length ? `サインイン: ${parts.join("・")}` : "";
