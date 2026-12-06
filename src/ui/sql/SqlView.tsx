@@ -1,7 +1,7 @@
 // SQL の画面: 左に表の一覧（列・読み込み条件）と例、まん中に SQL（またはかんたん集計）と値、下に結果（表・グラフ）。
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { S } from "../../core/data.js";
-import { select } from "../../graph/graph.js";
+import { fit, refresh, select } from "../../graph/graph.js";
 import { status } from "../../core/esri.js";
 import { browserClient } from "../../sql/client";
 import type { Column } from "../../sql/engine";
@@ -12,6 +12,9 @@ import { AnalysisError } from "../../sql/engine";
 import { Chart, ChartSpec, autoSpec, columnKinds } from "./Chart";
 import { ResultTable, viewOf } from "./ResultTable";
 import { candidates, guessColumns, pieces } from "./words";
+import { sparqlCandidates, sparqlPieces } from "./sparql-words";
+import { LinkBuilder, SparqlNav, sparqlToGraph } from "./SparqlParts";
+import { turtle } from "../../sparql/results";
 import * as st from "./state";
 
 /** 表の列（聞いたもの、なければ MIKAGE の表の定義からの見込み）。 */
@@ -109,14 +112,18 @@ function Editor({ area }: { area: { current: HTMLTextAreaElement | null } }) {
   const pre = useRef<HTMLPreElement>(null);
   const [caret, setCaret] = useState(0);
   const [hide, setHide] = useState(false);
-  const text = st.sql.value;
+  const sparql = st.lang.value === "sparql";
+  const target = sparql ? st.sparql : st.sql;
+  const text = target.value;
   const names = useMemo(() => new Set(allTables().map((t) => t.name.toUpperCase())), [st.tables.value]);
-  const parts = useMemo(() => pieces(text + "\n", names), [text, names]);
-  const sugg = useMemo(() => (hide ? { start: 0, items: [] } : candidates(text, caret, allTables())), [text, caret, hide, st.columnsOf.value, st.tables.value]);
+  const parts = useMemo(() => (sparql ? sparqlPieces(text + "\n") : pieces(text + "\n", names)), [text, names, sparql]);
+  const sugg = useMemo(() => (hide ? { start: 0, items: [] }
+    : sparql ? sparqlCandidates(text, caret, st.tables.value.flatMap(columnsFor))
+    : candidates(text, caret, allTables())), [text, caret, hide, sparql, st.columnsOf.value, st.tables.value]);
   const accept = (s: string) => {
     const a = area.current!;
     const next = text.slice(0, sugg.start) + s + text.slice(caret);
-    st.sql.value = next;
+    target.value = next;
     const at = sugg.start + s.length;
     requestAnimationFrame(() => { a.focus(); a.setSelectionRange(at, at); setCaret(at); });
   };
@@ -127,9 +134,10 @@ function Editor({ area }: { area: { current: HTMLTextAreaElement | null } }) {
     <div class="editorWrap">
       <div class="editor">
         <pre ref={pre} aria-hidden="true">{parts.map(([k, v], i) => (k === "plain" ? v : <span key={i} class={`t-${k}`}>{v}</span>))}</pre>
-        <textarea ref={area} spellcheck={false} value={text} aria-label="SQL"
-          placeholder={"SELECT … FROM 表 WHERE …（左の表の名前を押すと入る。Ctrl+Enter で実行）"}
-          onInput={(e) => { const a = e.currentTarget as HTMLTextAreaElement; st.sql.value = a.value; setCaret(a.selectionStart); setHide(false); }}
+        <textarea ref={area} spellcheck={false} value={text} aria-label={sparql ? "SPARQL" : "SQL"}
+          placeholder={sparql ? "SELECT ?地域 ?名前 WHERE { ?地域 a 種類:地域 ; rdfs:label ?名前 }（左の種類・関係を押すと入る。Ctrl+Enter で実行）"
+            : "SELECT … FROM 表 WHERE …（左の表の名前を押すと入る。Ctrl+Enter で実行）"}
+          onInput={(e) => { const a = e.currentTarget as HTMLTextAreaElement; target.value = a.value; setCaret(a.selectionStart); setHide(false); }}
           onKeyUp={(e) => setCaret((e.currentTarget as HTMLTextAreaElement).selectionStart)}
           onClick={(e) => setCaret((e.currentTarget as HTMLTextAreaElement).selectionStart)}
           onScroll={sync}
@@ -141,7 +149,9 @@ function Editor({ area }: { area: { current: HTMLTextAreaElement | null } }) {
           }} />
       </div>
       <div class="sugg" aria-live="polite">
-        {sugg.items.length ? <span class="note">候補（Tab で 1 つ目）:</span> : <span class="note">Ctrl+Enter で実行。:名前 と書くと、実行のときに値を聞く。</span>}
+        {sugg.items.length ? <span class="note">候補（Tab で 1 つ目）:</span> : sparql
+          ? <span class="note">Ctrl+Enter で実行。接頭辞（種類: 関係: 属性: 地域: など）の宣言は書かなくてよい。読むだけ（SELECT・ASK・CONSTRUCT・DESCRIBE）。</span>
+          : <span class="note">Ctrl+Enter で実行。:名前 と書くと、実行のときに値を聞く。</span>}
         {sugg.items.map((c) => <button key={c.kind + c.text} type="button" class={`small k-${c.kind}`} title={c.note} onClick={() => accept(c.text)}>{c.text}</button>)}
       </div>
     </div>
@@ -224,9 +234,10 @@ function BuilderForm() {
 
 // ---- 結果 --------------------------------------------------------------------------------------
 
+/** 保存する。CSV は表計算ソフトが UTF-8 と分かるように BOM を付ける（Turtle には付けない）。 */
 function download(name: string, text: string, type: string) {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob(["﻿" + text], { type }));
+  a.href = URL.createObjectURL(new Blob([type === "text/csv" ? "﻿" + text : text], { type }));
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -244,13 +255,37 @@ function nodesFor(rows: unknown[][]): string[] {
   return [...new Set(cells.flatMap((c) => c.flatMap((v) => byKey.get(v) ?? [])))];
 }
 
+/**
+ * 点をネットワーク図に出す: 隠した種類・点を戻し、まとめた点は開き、図を作り直して、出した点が見えるように寄せる。
+ * 観測記録をモノにまとめているときは、そのモノの点になる。戻り値は図の点の数。
+ */
+function showInGraph(ids: string[]): number {
+  const want = new Set(ids);
+  const graph = S as any;
+  for (const id of ids) {
+    const n = S.nodes.get(id);
+    if (!n) continue;
+    S.shown.add(id);
+    S.hiddenNodes.delete(id);
+    S.hiddenKinds.delete(n.kind);
+  }
+  for (const v of graph.view?.nodes ?? []) if (v.group && v.group.ids.some((id: string) => want.has(id))) S.openGroups.add(v.id);
+  refresh(0.4);
+  const vids = [...new Set(ids.map((id) => (graph.view.byId.has(id) ? id : graph.view.nodes.find((v: any) => v.merged && v.merged.includes(id))?.id)).filter(Boolean))] as string[];
+  if (!vids.length) return 0;
+  select(vids[0]);
+  graph.autoFit = vids; // 配置が落ち着くまで、出した点に寄せ続ける
+  fit(vids);
+  return vids.length;
+}
+
 function Results({ showGraph }: { showGraph: () => void }) {
   const r = st.result.value;
   const [tab, setTab] = useState<"table" | "chart">("table");
   const [sort, setSort] = useState<[number, 1 | -1] | null>(null);
   const [spec, setSpec] = useState<ChartSpec | null>(null);
   useEffect(() => { setSort(null); setSpec(null); }, [r]);
-  if (!r) return <div class="results empty"><p class="note">結果はここに出る。表の名前を押して SQL を書くか、左の「例」から選ぶ。</p></div>;
+  if (!r) return <div class="results empty"><p class="note">{st.lang.value === "sparql" ? "結果はここに出る。種類・関係の名前を押して SPARQL を書くか、左の「例」から選ぶ。" : "結果はここに出る。表の名前を押して SQL を書くか、左の「例」から選ぶ。"}</p></div>;
   const sel = st.selected.value;
   const view = viewOf(r.rows, sort, st.onlySelected.value ? sel : null);
   const chart = spec ?? autoSpec(r.columns, r.rows);
@@ -261,14 +296,16 @@ function Results({ showGraph }: { showGraph: () => void }) {
     st.selected.value = next;
   };
   const picked = [...sel].sort((a, b) => a - b).map((i) => r.rows[i]);
-  const toGraph = () => {
-    const ids = nodesFor(picked);
-    if (!ids.length) { status("選んだ行の値に合う点は、ネットワーク図にまだない（ネットワーク図で読んでから選ぶ）", "warn"); return; }
-    for (const id of ids) { S.shown.add(id); S.hiddenNodes.delete(id); }
-    select(ids[0], true);
-    S.dirty = true;
+  const graphForm = Boolean(r.triples);
+  const toGraph = async () => {
+    const ids = r.lang === "sparql" ? await sparqlToGraph(r, [...sel].sort((a, b) => a - b)) : nodesFor(picked);
+    if (!ids.length) {
+      status(r.lang === "sparql" ? "記録（地域:… など）の値がないので、図に出す点がない" : "選んだ行の値に合う点は、ネットワーク図にまだない（ネットワーク図で読んでから選ぶ）", "warn");
+      return;
+    }
     showGraph();
-    status(`ネットワーク図で ${ids.length} 点を出した`);
+    const shown = showInGraph(ids);
+    status(`ネットワーク図で ${shown} 点を出した`);
   };
   const setChart = (patch: Partial<ChartSpec>) => setSpec({ ...chart, ...patch });
   const colOptions = (filter?: (k: string) => boolean) => r.columns.map((c, i) => (!filter || filter(kinds[i]) ? <option key={i} value={i}>{c}</option> : null));
@@ -285,12 +322,13 @@ function Results({ showGraph }: { showGraph: () => void }) {
         <span class="spacer" />
         <button type="button" class="small" disabled={!sel.size && !st.onlySelected.value} onClick={() => { st.onlySelected.value = !st.onlySelected.value; }}>{st.onlySelected.value ? "絞りを外す" : "選んだもので絞る"}</button>
         <button type="button" class="small" disabled={!sel.size} onClick={() => { st.selected.value = new Set(); st.onlySelected.value = false; }}>選択を外す</button>
-        <button type="button" class="small" disabled={!sel.size} title="選んだ行の ID に合う点を、ネットワーク図で出す" onClick={toGraph}>ネットワーク図で見る</button>
+        <button type="button" class="small" disabled={!sel.size && !graphForm} title={graphForm ? "3 つ組（選んだもの、なければ全部）の記録どうしを、関係の線でつないで出す" : "選んだ行の ID に合う点を、ネットワーク図で出す"} onClick={() => void toGraph()}>ネットワーク図で見る</button>
         <button type="button" class="small" onClick={() => download("結果.csv", csvText(r.columns, view.map((i) => r.rows[i])), "text/csv")}>CSV で保存</button>
+        {graphForm ? <button type="button" class="small" title="RDF の Turtle（選んだもの、なければ全部）" onClick={() => download("結果.ttl", turtle((sel.size ? [...sel].sort((a, b) => a - b) : r.triples!.map((_t, i) => i)).map((i) => r.triples![i])), "text/turtle")}>Turtle で保存</button> : null}
         <button type="button" class="small" title="表計算ソフトに貼れる形（タブ区切り）" onClick={async () => { await navigator.clipboard.writeText(tsvText(r.columns, view.map((i) => r.rows[i]))); status("コピーした（表計算ソフトに貼れる）"); }}>コピー</button>
       </div>
       {r.reads.length ? (
-        <details class="reads"><summary>読んだ表（{r.reads.map(([n, k]) => `${n} ${k.toLocaleString("ja-JP")} 行`).join("・")}）</summary>
+        <details class="reads"><summary>読んだ表（{r.reads.map(([n, k]) => `${n} ${k.toLocaleString("ja-JP")} 行`).join("・")}）{r.loaded !== undefined ? `・RDF ${r.loaded.toLocaleString("ja-JP")} トリプル` : ""}</summary>
           <ul>{r.reads.map(([n, k, note]) => <li key={n}><code>{n}</code> {k.toLocaleString("ja-JP")} 行{note ? `（${note}）` : ""}</li>)}</ul>
         </details>
       ) : null}
@@ -326,26 +364,29 @@ function Results({ showGraph }: { showGraph: () => void }) {
 
 export function SqlView({ showGraph }: { showGraph: () => void }) {
   const area = useRef<HTMLTextAreaElement>(null);
+  const sparql = st.lang.value === "sparql";
   const insert = (text: string) => {
-    st.mode.value = "sql";
+    st.mode.value = sparql ? "sparql" : "sql";
+    const target = sparql ? st.sparql : st.sql;
     const a = area.current;
-    const v = st.sql.value;
+    const v = target.value;
     const [s, e] = a ? [a.selectionStart, a.selectionEnd] : [v.length, v.length];
-    st.sql.value = v.slice(0, s) + text + v.slice(e);
+    target.value = v.slice(0, s) + text + v.slice(e);
     requestAnimationFrame(() => { a?.focus(); a?.setSelectionRange(s + text.length, s + text.length); });
   };
   const asked = st.askedParameters.value;
   return (
     <div class="sqlLayout">
-      <TableList insert={insert} />
+      {sparql ? <SparqlNav insert={insert} /> : <TableList insert={insert} />}
       <section class="sqlMain">
         <div class="sqlBar">
           <span class="seg">
             <button type="button" class={st.mode.value === "sql" ? "on" : ""} onClick={() => { st.mode.value = "sql"; }}>SQL</button>
-            <button type="button" class={st.mode.value === "builder" ? "on" : ""} onClick={() => { st.mode.value = "builder"; }}>かんたん集計</button>
+            <button type="button" class={st.mode.value === "sparql" ? "on" : ""} onClick={() => { st.mode.value = "sparql"; }}>SPARQL</button>
+            <button type="button" class={st.mode.value === "builder" || st.mode.value === "links" ? "on" : ""} onClick={() => { st.mode.value = sparql ? "links" : "builder"; }}>かんたん集計</button>
           </span>
-          <button type="button" class="primary" disabled={st.running.value || !st.sql.value.trim()} onClick={() => void st.run()} title="Ctrl+Enter">実行</button>
-          <button type="button" disabled={st.running.value || !st.sql.value.trim()} onClick={() => void st.showPlan()} title="サーバーへ送る条件・読む列・件数を、読まずに見る">読み込み計画</button>
+          <button type="button" class="primary" disabled={st.running.value || !st.currentSql()} onClick={() => void st.run()} title="Ctrl+Enter">実行</button>
+          <button type="button" disabled={st.running.value || !st.currentSql()} onClick={() => void st.showPlan()} title="サーバーへ送る条件・読む列・件数を、読まずに見る">読み込み計画</button>
           {st.running.value ? <button type="button" onClick={st.cancel}>取消</button> : null}
           {st.progress.value ? <span class="note busy">{st.progress.value}</span> : null}
           <span class="spacer" />
@@ -354,7 +395,13 @@ export function SqlView({ showGraph }: { showGraph: () => void }) {
           </select></label>
           <button type="button" title={`覚えた答え（${st.cacheMinutes.value} 分）を忘れ、次の実行でサーバーから読み直す`} onClick={() => { st.forgetAnswers(); status("覚えた答えを忘れた。次の実行はサーバーから読み直す"); }}>最新にする</button>
         </div>
-        {st.mode.value === "sql" ? <Editor area={area} /> : <BuilderForm />}
+        {st.mode.value === "builder" || st.mode.value === "links" ? (
+          <span class="seg sub">
+            <button type="button" class={st.mode.value === "builder" ? "on" : ""} onClick={() => { st.mode.value = "builder"; }}>表で集計（SQL）</button>
+            <button type="button" class={st.mode.value === "links" ? "on" : ""} onClick={() => { st.mode.value = "links"; }}>つながりで数える（SPARQL）</button>
+          </span>
+        ) : null}
+        {st.mode.value === "sql" || st.mode.value === "sparql" ? <Editor area={area} /> : st.mode.value === "builder" ? <BuilderForm /> : <LinkBuilder />}
         {asked.length ? (
           <div class="params">値:
             {asked.map((n) => (

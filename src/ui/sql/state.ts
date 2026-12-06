@@ -5,7 +5,7 @@ import { KINDS } from "../../core/schema.js";
 import { modal } from "../../core/esri.js";
 import { el } from "../../core/util.js";
 import * as cache from "../../sql/cache";
-import { AnalysisError, Column, DEFAULT_TABLE_LIMIT, Result, col } from "../../sql/engine";
+import { AnalysisError, Column, DEFAULT_TABLE_LIMIT, RESULT_LIMIT, Result, col } from "../../sql/engine";
 import { Table } from "../../sql/esri-read";
 import { browserClient } from "../../sql/client";
 import { loadSqlite } from "../../sql/load";
@@ -13,6 +13,14 @@ import { LocalReader, Read, describe, prepareReads, readTables, requestEstimate,
 import { Source, sqlTables } from "../../sql/tables";
 import { parameters, referenced, wantsShape } from "../../sql/text";
 import { Builder, newBuilder } from "../../sql/builder";
+import * as sparqlEngine from "../../sparql/engine";
+import { prologue } from "../../sparql/names";
+import { describeSparql, prepareSparql, readSparql, sparqlEstimate } from "../../sparql/plan";
+import { analyze, tokens } from "../../sparql/query";
+import { sparqlExamples } from "../../sparql/examples";
+import { fingerprint, toRdf } from "../../sparql/rdf";
+import { projection, tableOf } from "../../sparql/results";
+import type { Plain } from "../../sparql/worker";
 
 /** 実行の前に確かめる、要求の数（これより多ければ聞く）。 */
 export const CONFIRM_REQUESTS = 50;
@@ -23,13 +31,25 @@ export const values = signal<Record<string, string>>({});
 /** 表ごとの読み込み条件（Esri の WHERE）。 */
 export const conditions = signal<Record<string, string>>({});
 export const tableLimit = signal(DEFAULT_TABLE_LIMIT);
-export const mode = signal<"sql" | "builder">("sql");
+/** sql・builder（かんたん集計: 表で）は SQL、sparql・links（かんたん集計: つながりで）は SPARQL。 */
+export const mode = signal<"sql" | "builder" | "sparql" | "links">("sql");
+export const lang = computed<"sql" | "sparql">(() => (mode.value === "sparql" || mode.value === "links" ? "sparql" : "sql"));
+export const sparql = signal("");
+/** つながりで数える: 起点の種類・関係（stepsFrom の番号、-1 はなし）・相手の種類。 */
+export const linkPick = signal<{ from: string; step: number; to: string }>({ from: "", step: -1, to: "" });
 export const builder = signal<Builder>(newBuilder());
 export const running = signal(false);
 export const progress = signal("");
 export const error = signal("");
 export interface Outcome extends Result {
   sql: string;
+  lang: "sql" | "sparql";
+  /** SPARQL の形（select・ask・construct・describe）。 */
+  form?: string;
+  /** CONSTRUCT・DESCRIBE の 3 つ組。 */
+  triples?: Plain[][];
+  /** SPARQL で問うたデータのトリプルの数。 */
+  loaded?: number;
   /** 表ごとの [行数, サーバーでしたこと]。 */
   reads: [string, number, string][];
   at: number;
@@ -43,11 +63,13 @@ export const cacheMinutes = signal(cache.DEFAULT_MINUTES);
 /** 表の列（レイヤーの情報を聞いたあと）。表の名前 → 列。 */
 export const columnsOf = signal<Record<string, Column[]>>({});
 
-export const askedParameters = computed(() => parameters(sql.value));
+export const askedParameters = computed(() => (lang.value === "sql" ? parameters(sql.value) : []));
 
 let cancelFlag = false;
 export const cancel = () => {
   cancelFlag = true;
+  // SPARQL の問いの途中なら、ワーカーごと止める（次の問いで作り直す）
+  if (sparqlEngine.busy()) sparqlEngine.stop();
 };
 
 /** 設定ファイルを開いたとき: 表の一覧を作り直す。 */
@@ -58,6 +80,7 @@ export function configChanged(): void {
   cacheMinutes.value = typeof minutes === "number" && minutes >= 0 ? minutes : cache.DEFAULT_MINUTES;
   columnsOf.value = {};
   cache.clear();
+  if (!sparql.value.trim()) sparql.value = sparqlExamples(tables.value)[0]?.text ?? "";
 }
 
 // ---- このページの中の表（ネットワーク図に読んだ点と線） --------------------------------------------
@@ -122,6 +145,7 @@ async function planFor(text: string) {
 
 /** 「読み込み計画」: 実行せずに、何をサーバーへ送るかを見せる。 */
 export async function showPlan(): Promise<void> {
+  if (lang.value === "sparql") return showSparqlPlan();
   const text = currentSql();
   if (!text) return;
   error.value = "";
@@ -131,6 +155,8 @@ export async function showPlan(): Promise<void> {
     const { reading } = await planFor(text);
     const words = describe(reading, conditions.value, cacheMinutes.value, tableLimit.value);
     const n = requestEstimate(reading, tableLimit.value);
+    running.value = false;
+    progress.value = "";
     await modal("読み込み計画", [el("pre", { class: "plan", text: words }),
       el("p", { class: "note", text: `サーバーへの要求の見込み: 約 ${n.toLocaleString("ja-JP")} 回（同じサーバーへは 4 つずつ並べて送る）` })],
       [{ label: "閉じる", value: null }]);
@@ -142,13 +168,14 @@ export async function showPlan(): Promise<void> {
   }
 }
 
-/** 今の SQL（「かんたん集計」なら組み立てた SQL）。 */
+/** 今の SQL・SPARQL（「かんたん集計」なら組み立てたもの）。 */
 export function currentSql(): string {
-  return sql.value.trim();
+  return (lang.value === "sparql" ? sparql.value : sql.value).trim();
 }
 
 /** 実行: 読み込み計画を立て、要求が多ければ確かめ、表を読んで SQLite で実行する。 */
 export async function run(): Promise<void> {
+  if (lang.value === "sparql") return runSparql();
   const text = currentSql();
   if (!text || running.value) return;
   const missing = parameters(text).filter((n) => !(values.value[n] ?? "").trim());
@@ -178,11 +205,106 @@ export async function run(): Promise<void> {
     });
     progress.value = "SQL を実行しています…";
     const r = runOn(reads, text, valuesOf(text), cancelled);
-    result.value = { ...r, sql: text, reads: reads.map((x) => [x.table.name, x.rows.length, x.note]), seconds: (performance.now() - started) / 1000, at: Date.now() };
+    result.value = { ...r, sql: text, lang: "sql", reads: reads.map((x) => [x.table.name, x.rows.length, x.note]), seconds: (performance.now() - started) / 1000, at: Date.now() };
     selected.value = new Set();
     onlySelected.value = false;
   } catch (e) {
     error.value = e instanceof AnalysisError ? e.message : `エラー: ${(e as Error).message}`;
+    result.value = null;
+    selected.value = new Set();
+  } finally {
+    running.value = false;
+    progress.value = "";
+  }
+}
+
+// ---- SPARQL --------------------------------------------------------------------------------------
+
+/** 「取消」 */
+class Stopped extends Error {}
+
+/** Oxigraph の誤りを短く（行は書いた問いの行。前に足した接頭辞の 1 行を引く）。 */
+export function sparqlMessage(message: string): string {
+  const m = /^error at (\d+):(\d+):\s*([\s\S]*)$/.exec(message);
+  if (m) {
+    const line = Math.max(1, Number(m[1]) - 1);
+    const rest = m[3].trim();
+    return `SPARQL の書き方が違う（${line} 行 ${m[2]} 文字目）${rest.length <= 80 ? `: ${rest}` : ""}`;
+  }
+  return `SPARQL: ${message}`;
+}
+
+async function sparqlPlan(text: string) {
+  const a = analyze(text);
+  const client = browserClient();
+  const reads = await prepareSparql(client, a, tables.value, { conditions: conditions.value, cacheMinutes: cacheMinutes.value });
+  return { a, client, reads };
+}
+
+async function showSparqlPlan(): Promise<void> {
+  const text = sparql.value.trim();
+  if (!text) return;
+  error.value = "";
+  running.value = true;
+  progress.value = "読み込み計画を立てています…";
+  try {
+    const { a, reads } = await sparqlPlan(text);
+    const words = describeSparql(a, reads, conditions.value, cacheMinutes.value, tableLimit.value);
+    const n = sparqlEstimate(reads, tableLimit.value);
+    running.value = false;
+    progress.value = "";
+    await modal("読み込み計画", [el("pre", { class: "plan", text: words }),
+      el("p", { class: "note", text: `サーバーへの要求の見込み: 約 ${n.toLocaleString("ja-JP")} 回（同じサーバーへは 4 つずつ並べて送る）` })],
+      [{ label: "閉じる", value: null }]);
+  } catch (e) {
+    error.value = e instanceof AnalysisError ? e.message : (e as Error).message;
+  } finally {
+    running.value = false;
+    progress.value = "";
+  }
+}
+
+/** SPARQL の実行: 出てくる名前から読む表を決め、読んで RDF にし、Oxigraph（ワーカー）で問う。 */
+export async function runSparql(): Promise<void> {
+  const text = sparql.value.trim();
+  if (!text || running.value) return;
+  error.value = "";
+  running.value = true;
+  cancelFlag = false;
+  const cancelled = () => cancelFlag;
+  const started = performance.now();
+  try {
+    progress.value = "読み込み計画を立てています…";
+    const { a, client, reads } = await sparqlPlan(text);
+    const n = sparqlEstimate(reads, tableLimit.value);
+    if (n > CONFIRM_REQUESTS) {
+      const ok = await modal("読み込みが多い", [
+        el("p", { text: `この SPARQL のために、サーバーへ約 ${n.toLocaleString("ja-JP")} 回の要求を送る（同じサーバーへは 4 つずつ）。` }),
+        el("p", { class: "note", text: "種類:・関係: を書くと読む表が減る。表の読み込み条件（SQL の表の一覧）でも絞れる。「読み込み計画」で表ごとの件数を見られる。" }),
+      ], [{ label: "やめる", value: null }, { label: "読み込む", value: true, cls: "primary" }]);
+      if (!ok) return;
+    }
+    const { tables: read, notes } = await readSparql(client, reads, {
+      conditions: conditions.value, limit: tableLimit.value, cancelled, cacheMinutes: cacheMinutes.value,
+      progress: (t) => { progress.value = `${t.name} を読んでいます…`; },
+    });
+    if (cancelled()) throw new Stopped();
+    progress.value = "RDF にしています…";
+    const rdf = toRdf(read);
+    progress.value = "SPARQL を実行しています…";
+    await sparqlEngine.load(fingerprint(rdf.chunks), () => rdf.chunks);
+    if (cancelled()) throw new Stopped();
+    const raw = await sparqlEngine.query(`${prologue()}\n${text}`, a.form, RESULT_LIMIT);
+    const t = tableOf(a.form, raw, a.form === "select" ? projection(tokens(text)) : null);
+    result.value = {
+      columns: t.columns, rows: t.rows, cut: t.cut, triples: t.triples, lang: "sparql", form: a.form, loaded: rdf.triples,
+      sql: text, reads: notes, seconds: (performance.now() - started) / 1000, at: Date.now(),
+    };
+    selected.value = new Set();
+    onlySelected.value = false;
+  } catch (e) {
+    error.value = e instanceof Stopped || e instanceof sparqlEngine.Cancelled ? "取消"
+      : e instanceof AnalysisError ? e.message : sparqlMessage((e as Error).message);
     result.value = null;
     selected.value = new Set();
   } finally {

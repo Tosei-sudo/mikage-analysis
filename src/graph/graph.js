@@ -136,6 +136,7 @@ export function viewEdge(a, b) {
   return S.view.edgeByKey.get(`${x}\u0000${y}`);
 }
 /** 図の点を求め直して、配置を動かす。 */
+/** 図を作り直す。reheat は配置をどれだけ動かし直すか（true は最初から、数は 0〜1）。 @param {boolean | number} [reheat] */
 export function refresh(reheat = false) {
   if (S.byKind) computeKindView(); else computeView();
   if (S.sel && !S.view.byId.has(S.sel)) S.sel = null;
@@ -521,7 +522,7 @@ export function loop() {
   if (sim.alpha > ALPHA_MIN || sim.target > 0) {
     do tick(); while (performance.now() - t0 < 14 && sim.alpha > ALPHA_MIN);
     S.dirty = true;
-    if (S.autoFit) fit();
+    if (S.autoFit) fit(Array.isArray(S.autoFit) ? S.autoFit : undefined); // true は全体、点の ID の並びはその点に寄せる
     if (sim.alpha <= ALPHA_MIN) S.autoFit = false;
   }
   if (S.dirty) { draw(); S.dirty = false; }

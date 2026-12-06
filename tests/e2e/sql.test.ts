@@ -132,8 +132,13 @@ describe("SQL", () => {
     await page.waitForTimeout(300);
     expect(await page.isHidden("#sqlView")).toBe(true);
     expect(await page.isVisible("#graphView")).toBe(true);
-    const sel = await page.evaluate(() => (window as unknown as { __analysis: { S: { sel: string | null } } }).__analysis.S.sel);
-    expect(sel).toBe(r.rows![0][0]);
+    const g = await page.evaluate(() => {
+      const S = (window as unknown as { __analysis: { S: { sel: string | null; view: { byId: Map<string, unknown> }; cam: { k: number } } } }).__analysis.S;
+      return { sel: S.sel, drawn: Boolean(S.sel && S.view.byId.has(S.sel)), zoom: S.cam.k };
+    });
+    expect(g.sel).toBe(r.rows![0][0]);
+    expect(g.drawn).toBe(true); // 図に描かれている（S.shown に足すだけでなく図を作り直す）
+    expect(g.zoom).toBeGreaterThan(0.1); // 隠れていた図の大きさ 0 で寄せない
     await page.click("#viewSql");
   });
 

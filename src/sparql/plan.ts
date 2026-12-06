@@ -1,0 +1,115 @@
+// SPARQL の読み込み計画: 問いに出てくる名前から読む表と列を決め、件数を聞き、読む。読み方（Esri への問い合わせ・キャッシュ・
+// 同じサーバーへは 4 つずつ）は SQL と同じ（sql/esri-read.ts の readEsri）。
+import * as cache from "../sql/cache";
+import { AnalysisError } from "../sql/engine";
+import { type Client, type LayerInfo, type Table, esriColumns, readEsri } from "../sql/esri-read";
+import { PAGE, ago, base, countOf, fmt } from "../sql/plan";
+import { fold } from "../sql/text";
+import type { Analysis, Pick } from "./query";
+import { picks } from "./query";
+import type { RdfTable } from "./rdf";
+
+export interface SparqlRead {
+  pick: Pick;
+  info: LayerInfo | null;
+  /** レイヤーの情報を読めなかった理由。 */
+  problem: string;
+  count: number | null;
+}
+
+/** 読む表を決め、レイヤーの情報と件数を聞く（表のデータは読まない）。 */
+export async function prepareSparql(client: Client, a: Analysis, tables: Table[], opt: { conditions?: Record<string, string>; cacheMinutes?: number } = {}): Promise<SparqlRead[]> {
+  const conditions = opt.conditions ?? {};
+  const minutes = opt.cacheMinutes ?? 0;
+  // 属性: の名前があれば、どの表の列かをレイヤーの情報で確かめる（役割の既定の名前だけでは足りない）
+  const known = new Map<Table, string[]>();
+  if (a.names.attributes.size && !a.everything) {
+    await Promise.all(tables.map(async (t) => {
+      try {
+        known.set(t, esriColumns(t, (await client.layer(t.url)).fields).map((c) => c.name));
+      } catch { /* 読めない表は役割の名前だけで */ }
+    }));
+  }
+  const columnsOf = (t: Table) => known.get(t) ?? (t.columns.length ? t.columns.map((c) => c.name) : Object.values(t.roles));
+  const chosen = picks(a, tables, columnsOf);
+  return Promise.all(chosen.map(async (pick): Promise<SparqlRead> => {
+    let info: LayerInfo | null = null;
+    let problem = "";
+    let count: number | null = null;
+    try {
+      info = await client.layer(pick.table.url, true);
+      const clauses = base(pick.table, conditions[pick.table.name] ?? "");
+      if (clauses) count = await countOf(client, pick.table, clauses, cache.stampOf(info.raw), minutes);
+    } catch (e) {
+      problem = (e as Error).message;
+    }
+    return { pick, info, problem, count };
+  }));
+}
+
+/** サーバーへの要求の見込み（表ごとに ページの数）。 */
+export function sparqlEstimate(reads: SparqlRead[], limit: number): number {
+  let n = 0;
+  for (const r of reads) {
+    if (!r.info) continue;
+    const page = Math.max(1, Math.min(PAGE, r.info.maxRecordCount || PAGE));
+    n += r.count === null ? 1 : Math.max(1, Math.ceil(Math.min(r.count, limit) / page));
+  }
+  return n;
+}
+
+/** 「読み込み計画」の文。 */
+export function describeSparql(a: Analysis, reads: SparqlRead[], conditions: Record<string, string> = {}, cacheMinutes = 0, limit = 100_000): string {
+  const lines = ["読み込み計画（SPARQL。問いに出てくる 種類:・関係:・属性: から、読む表と列を決める）", ""];
+  if (a.everything) lines.push(`・${a.why}ので、すべての表のすべての列を読む。`, "");
+  if (!reads.length) lines.push("読む表がない（設定ファイルにない種類・関係だけ）。");
+  reads.forEach((r, n) => {
+    const t = r.pick.table;
+    lines.push(`${n + 1}. ${t.title && t.title !== t.name ? `${t.name}（${t.title}）` : t.name}`);
+    lines.push(`   読む理由: ${r.pick.why.join("、")}`);
+    if (!r.info) lines.push(`   レイヤーの情報を読めない: ${r.problem}`);
+    else {
+      if (r.count !== null) lines.push(`   件数: ${fmt(r.count)} 行（サーバーの答え）${r.count > limit ? `。上限 ${fmt(limit)} 行を超える（読み込み条件で絞る）` : ""}`);
+      const where = (base(t, conditions[t.name] ?? "") ?? []).join(" AND ") || "なし（すべての行）";
+      lines.push(`   サーバーへ送る WHERE: ${where}`);
+      const all = esriColumns(t, r.info.fields);
+      if (r.pick.fields) {
+        const wanted = new Set([...r.pick.fields].map(fold));
+        const cols = all.filter((c) => wanted.has(fold(c.name)) || c.oid).map((c) => c.name);
+        lines.push(`   読む列: ${cols.length} / ${all.length}（${cols.join(", ")}）`);
+      } else lines.push(`   読む列: すべて（${all.length}）`);
+      const got = cache.age(t.url, cache.stampOf(r.info.raw), cacheMinutes);
+      if (got !== null) lines.push(`   キャッシュ: ${ago(got)}に読んだ答えがある（同じ問い合わせはサーバーに聞かない）`);
+    }
+    lines.push("");
+  });
+  return lines.join("\n").trimEnd() + "\n";
+}
+
+/** 表を読む（同じサーバーへは esri.js が 4 つずつ）。読めない表があれば止める。 */
+export async function readSparql(client: Client, reads: SparqlRead[], opt: {
+  conditions?: Record<string, string>; limit: number; cancelled?: () => boolean; cacheMinutes?: number; progress?: (t: Table) => void;
+}): Promise<{ tables: RdfTable[]; notes: [string, number, string][] }> {
+  const out: RdfTable[] = [];
+  const notes: [string, number, string][] = [];
+  await Promise.all(reads.map(async (r) => {
+    const t = r.pick.table;
+    if (!r.info) throw new AnalysisError(`${t.name} のレイヤーの情報を読めない: ${r.problem}`);
+    opt.progress?.(t);
+    const got: string[] = [];
+    const fields = r.pick.fields ? new Set([...r.pick.fields].map(fold)) : null;
+    const { columns, rows } = await readEsri(client, t, opt.conditions?.[t.name] ?? "", {
+      fields, limit: opt.limit, cancelled: opt.cancelled, cacheMinutes: opt.cacheMinutes ?? 0, notes: got,
+    });
+    const dates = new Set(r.info.fields.filter((f) => String(f.type ?? "").toLowerCase() === "esrifieldtypedate").map((f) => f.name as string));
+    out.push({ table: t, columns, rows, dates });
+    const ages = got.filter((n) => n.startsWith("cache:")).map((n) => Number(n.split(":")[1]));
+    const parts = [...(columns.length < t.columns.length ? [`サーバーで絞り込み: 列 ${columns.length}/${t.columns.length}`] : []),
+      ...(ages.length ? [got.includes("read") ? "一部キャッシュ" : `キャッシュ（${ago(Math.max(...ages))}）`] : [])];
+    notes.push([t.name, rows.length, parts.join("、")]);
+  }));
+  const order = new Map(reads.map((r, i) => [r.pick.table.name, i]));
+  out.sort((x, y) => order.get(x.table.name)! - order.get(y.table.name)!);
+  notes.sort((x, y) => order.get(x[0])! - order.get(y[0])!);
+  return { tables: out, notes };
+}
