@@ -1,0 +1,107 @@
+// @ts-nocheck — data_network.html（QGIS_SKYWATCH）から移したコード。型は付けていない
+import { SC, TABLES } from "./schema.js";
+import { $, isName, isObj, text } from "./util.js";
+import { signIn } from "./esri.js";
+import { S } from "./data.js";
+
+// ---------------------------------------------------------------- 設定ファイル
+
+export const LAYER_URL = /\/(FeatureServer|MapServer)\/\d+\/?$/i;
+export const warnP = (t) => ({ text: t, level: "warn" });
+export const badP = (t) => ({ text: t, level: "bad" });
+
+/** 設定ファイルの項目 path（"a[].b.c"）の値と、その値を持つオブジェクト（と場所の名前）。 */
+export function valuesAt(cfg, path) {
+  let items = [{ v: cfg, parent: null, at: "" }];
+  for (const seg of path.split(".")) {
+    const many = seg.endsWith("[]");
+    const name = many ? seg.slice(0, -2) : seg;
+    const next = [];
+    for (const it of items) {
+      if (!isObj(it.v) || !(name in it.v)) continue;
+      const at = it.at ? `${it.at}.${name}` : name;
+      const v = it.v[name];
+      if (many) { if (Array.isArray(v)) v.forEach((x, i) => next.push({ v: x, parent: v, holder: it.v, at: `${at}[${i}]` })); }
+      else next.push({ v, holder: it.v, at });
+    }
+    items = next;
+  }
+  return items;
+}
+/** 表の読み先（URL・属性名の対応・where）。同じ URL は 1 つ。 */
+export function sourcesOf(cfg, spec, problems) {
+  const defaults = SC.tables[spec.t] || {};
+  const out = [], seen = new Set();
+  for (const path of spec.at) {
+    for (const it of valuesAt(cfg, path)) {
+      let url = null, fields = null, where = null;
+      if (typeof it.v === "string") {
+        url = it.v;
+        if (spec.fieldsAt && isObj(it.holder) && isObj(it.holder[spec.fieldsAt])) fields = it.holder[spec.fieldsAt];
+      } else if (isObj(it.v) && typeof it.v.url === "string") {
+        url = it.v.url;
+        if (isObj(it.v.fields)) fields = it.v.fields;
+        if (typeof it.v.where === "string" && it.v.where.trim()) where = it.v.where.trim();
+      } else continue;
+      if (!/^https?:\/\//i.test(url) || !LAYER_URL.test(url.split("?")[0])) {
+        problems.push(warnP(`${it.at} は …/FeatureServer/0 のようなレイヤー・テーブルの URL でない（読まない）`));
+        continue;
+      }
+      const clean = url.split("?")[0].replace(/\/+$/, "");
+      if (seen.has(clean.toLowerCase())) continue;
+      seen.add(clean.toLowerCase());
+      const f = { ...defaults };
+      if (fields) for (const [role, name] of Object.entries(fields)) {
+        if (!(role in defaults)) continue;
+        if (Array.isArray(name)) { const first = name.find(isName); if (first) f[role] = first; }
+        else if (isName(name)) f[role] = name;
+      }
+      // 観測記録の where（プロジェクトなど）はプラグインと同じに使う。
+      if (spec.fieldsAt === "fields" && isObj(it.holder) && typeof it.holder.where === "string" && it.holder.where.trim()) where = it.holder.where.trim();
+      out.push({ spec, url: clean, at: it.at, fields: f, where, info: null, byLower: new Map(), oidField: "OBJECTID", error: null, missing: [] });
+    }
+  }
+  return out;
+}
+export function parseConfig(v) {
+  const problems = [];
+  const out = { srcs: new Map(), signIn: [], problems };
+  if (!isObj(v)) { problems.push(badP("設定はオブジェクトで指定")); return out; }
+  for (const spec of TABLES) {
+    const list = sourcesOf(v, spec, problems);
+    if (list.length) out.srcs.set(spec.t, list);
+  }
+  out.signIn = signInRules(v.signIn, problems);
+  if (!out.srcs.size) problems.push(badP("設定ファイルに読める表がない（observationStores・namedAreas・organizations など）"));
+  return out;
+}
+/** signIn（core/sign_in.py の sign_in_rules_of）: サーバーのドメインごとのサインインの仕方。 */
+export function signInRules(v, problems) {
+  if (v === undefined || v === null) return [];
+  if (isObj(v)) v = [v];
+  if (!Array.isArray(v)) { problems.push(warnP("signIn は配列で指定（無視）")); return []; }
+  const out = [], seen = new Set();
+  v.forEach((e, i) => {
+    if (!isObj(e) || !SC.signInMethods.some(([k]) => k === e.method)) return problems.push(warnP(`signIn[${i}] の method は ${SC.signInMethods.map(([k]) => k).join("・")} で指定（無視）`));
+    let portal = typeof e.portal === "string" ? e.portal.trim().replace(/\/+$/, "") : "";
+    if (!/^https?:\/\/[^/]+/i.test(portal)) portal = "";
+    if (e.method !== "none" && !portal) return problems.push(warnP(`signIn[${i}] の portal（ポータルの URL）なし（無視）`));
+    const domains = (Array.isArray(e.domains) ? e.domains : []).filter((d) => typeof d === "string" && d.trim()).map((d) => d.trim().toLowerCase());
+    if (portal) { const host = new URL(portal).hostname.toLowerCase(); if (!domains.includes(host)) domains.push(host); }
+    const kept = domains.filter((d) => !seen.has(d));
+    kept.forEach((d) => seen.add(d));
+    if (kept.length) out.push({ method: e.method, portal, domains: kept, label: typeof e.label === "string" && e.label.trim() ? e.label.trim() : domains[0] });
+  });
+  return out;
+}
+export function signInRuleFor(url) {
+  let host = "";
+  try { host = new URL(url).hostname.toLowerCase(); } catch (e) { return null; }
+  let best = null, at = 0;
+  for (const r of (S.cfg && S.cfg.signIn) || []) for (const d of r.domains) {
+    const p = d.startsWith("*.") ? (host.endsWith(d.slice(1)) && host !== d.slice(2) ? d.length : 0) : (host === d ? 10000 : 0);
+    if (p > at) { best = r; at = p; }
+  }
+  return best;
+}
+

@@ -1,0 +1,8 @@
+# mikage-analysis の約束
+
+- 画面の言葉は日本語。MIKAGE（QGIS_SKYWATCH）と同じ言い方にそろえる
+- 読むだけ: ArcGIS には `query` とレイヤーの情報しか送らない。`applyEdits` などの書き込みは書かない（`tests/unit/readonly.test.ts`）
+- 1 つの HTML: 実行時に別ファイル・外の URL を読まない。ライブラリと WebAssembly はビルドで中に入れる。同梱したライブラリは `THIRD_PARTY_LICENSES` に全文を足す
+- 業務データをブラウザに残さない（localStorage には設定ファイルの中身・表示の好み・サインインのユーザー名だけ。トークンとパスワードは残さない）
+- MIKAGE の表を変えたら `npm run sync-schema -- <QGIS_SKYWATCH>` で取り込む
+- マージの前に `npm run check`・`npm test`・`npm run e2e`（`MIKAGE_DIR` に QGIS_SKYWATCH）を流す
