@@ -1,4 +1,5 @@
 // 地図の層の決め方（分析ノートにも残す。列は名前で持つので、同じ問いを実行し直しても使える）。
+import type { IconSpec } from "../icons/icons";
 export type DrawKind = "point" | "track" | "pair" | "area" | "heat" | "grid";
 
 /** 位置の取り方: 形状の WKT の列・経度と緯度の列・地域の ID の列（地域の形と結ぶ）。 */
@@ -38,6 +39,10 @@ export interface LayerSpec {
   cluster: boolean;
   opacity: number;
   visible: boolean;
+  /** 点の記号（形・絵・画像。1 色のときは色も）。なければ丸。 */
+  icon?: IconSpec;
+  /** 種類の色分けの値ごとの記号と色（キーは値の文字）。 */
+  icons?: Record<string, IconSpec>;
 }
 
 export const DRAW_LABEL: Record<DrawKind, string> = {

@@ -1,9 +1,11 @@
 // @ts-nocheck — data_network.html（QGIS_SKYWATCH）から移したコード。型は付けていない
-import { GROUP_OF, KINDS, KIND_ORDER } from "../core/schema.js";
+import { KINDS, KIND_ORDER } from "../core/schema.js";
 import { $, el, fmt, localTime, pad, text } from "../core/util.js";
 import { status } from "../core/esri.js";
 import { NODE_LIMIT, S, busy, expandStep, neighbors, note } from "../core/data.js";
 import { renderDetail, renderInfo, renderLegend, saveOpts } from "../ui/ui.js";
+import { drawMark, iconElement, shapePath } from "../icons/icons";
+import { kindColor, kindNow, kindSlot } from "../icons/picker";
 
 // ---------------------------------------------------------------- 図に出すもの（まとめ方）
 
@@ -157,7 +159,9 @@ export const sim = { alpha: 0, target: 0, nodes: [], links: [] };
 export function radiusOf(v) {
   if (v.kindNode) return Math.min(64, 9 + 2.6 * Math.sqrt(v.count));
   if (v.group) return Math.min(30, 7 + 1.8 * Math.sqrt(v.count));
-  const base = v.kind === "obs" || v.kind === "ai" || v.kind === "shot" ? 4 : 5.5;
+  // 絵・画像のアイコンは、絵が見える大きさに
+  const icon = kindNow(v.kind);
+  const base = icon.glyph || icon.image ? 8 : v.kind === "obs" || v.kind === "ai" || v.kind === "shot" ? 4 : 5.5;
   return Math.min(26, base + 1.5 * Math.sqrt(Math.max(0, v.deg - 1)) + (v.merged && v.merged.length ? 1.2 * Math.sqrt(v.merged.length) : 0));
 }
 export function setupSim(reheat) {
@@ -300,30 +304,15 @@ export function readColors() {
         series: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => v(`--s${i}`)) };
   S.dirty = true;
 }
-export const colorOf = (kind) => C.series[GROUP_OF[KINDS[kind].group].slot - 1];
-export function shapePath(ctx, shape, x, y, r) {
-  ctx.beginPath();
-  if (shape === "circle") ctx.arc(x, y, r, 0, Math.PI * 2);
-  else if (shape === "square") { const s = r * 0.88; ctx.rect(x - s, y - s, 2 * s, 2 * s); }
-  else if (shape === "diamond") { const s = r * 1.22; ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath(); }
-  else { const s = r * 1.3; ctx.moveTo(x, y - s); ctx.lineTo(x + s * 0.92, y + s * 0.62); ctx.lineTo(x - s * 0.92, y + s * 0.62); ctx.closePath(); }
-}
+/** 種類の色（アイコンで選んだ色、なければまとまりの色）。 */
+export const colorOf = (kind) => kindNow(kind).color || C.series[kindSlot(kind) - 1];
+/** 種類の見本（凡例・一覧の印）。 */
 export function shapeSvg(kind, size = 14) {
-  const NS = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(NS, "svg");
-  svg.setAttribute("width", size); svg.setAttribute("height", size); svg.setAttribute("viewBox", "-7 -7 14 14");
-  svg.setAttribute("aria-hidden", "true");
-  const shape = KINDS[kind].shape;
-  const fill = `var(--s${GROUP_OF[KINDS[kind].group].slot})`;
-  let e;
-  if (shape === "circle") { e = document.createElementNS(NS, "circle"); e.setAttribute("r", "5"); }
-  else if (shape === "square") { e = document.createElementNS(NS, "rect"); e.setAttribute("x", "-4.4"); e.setAttribute("y", "-4.4"); e.setAttribute("width", "8.8"); e.setAttribute("height", "8.8"); }
-  else if (shape === "diamond") { e = document.createElementNS(NS, "polygon"); e.setAttribute("points", "0,-6 6,0 0,6 -6,0"); }
-  else { e = document.createElementNS(NS, "polygon"); e.setAttribute("points", "0,-6 5.6,4 -5.6,4"); }
-  e.setAttribute("fill", fill);
-  svg.append(e);
-  return svg;
+  return iconElement(kindNow(kind), kindColor(kind), size + 2);
 }
+/** 選んだ点などの輪（画像のアイコンは丸で）。 */
+const ringShape = (icon) => (icon.image ? "circle" : icon.shape);
+const ringR = (icon, r) => (icon.image ? r * 1.25 : r);
 export const canvas = $("graph");
 export const ctx = canvas.getContext("2d");
 export let W = 0, H = 0, DPR = 1;
@@ -359,7 +348,10 @@ export class BoxGrid {
     return false;
   }
 }
-export function draw(target = ctx, w = W, h = H, dpr = DPR, forExport = false) {
+/**
+ * 図を描く。scene を渡すと、描いた点・線・名前を入れる（PowerPoint の図形にする）。
+ */
+export function draw(target = ctx, w = W, h = H, dpr = DPR, forExport = false, scene = null) {
   const g = target;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.fillStyle = C.surface;
@@ -396,7 +388,11 @@ export function draw(target = ctx, w = W, h = H, dpr = DPR, forExport = false) {
     if (!list.length) return;
     g.lineWidth = [1, 1.8, 2.8][i];
     g.beginPath();
-    for (const e of list) { const a = S.pos.get(e.a), b = S.pos.get(e.b); g.moveTo(sx(a.x), sy(a.y)); g.lineTo(sx(b.x), sy(b.y)); }
+    for (const e of list) {
+      const a = S.pos.get(e.a), b = S.pos.get(e.b);
+      g.moveTo(sx(a.x), sy(a.y)); g.lineTo(sx(b.x), sy(b.y));
+      if (scene) scene.edges.push({ x1: sx(a.x), y1: sy(a.y), x2: sx(b.x), y2: sy(b.y), width: g.lineWidth, color: scene.edgeColor });
+    }
     g.stroke();
   });
   g.globalAlpha = 1;
@@ -404,7 +400,11 @@ export function draw(target = ctx, w = W, h = H, dpr = DPR, forExport = false) {
     g.strokeStyle = S.path ? C.accent : C.strong;
     g.lineWidth = S.path ? 3 : 1.6;
     g.beginPath();
-    for (const e of strong) { const a = S.pos.get(e.a), b = S.pos.get(e.b); g.moveTo(sx(a.x), sy(a.y)); g.lineTo(sx(b.x), sy(b.y)); }
+    for (const e of strong) {
+      const a = S.pos.get(e.a), b = S.pos.get(e.b);
+      g.moveTo(sx(a.x), sy(a.y)); g.lineTo(sx(b.x), sy(b.y));
+      if (scene) scene.edges.push({ x1: sx(a.x), y1: sy(a.y), x2: sx(b.x), y2: sy(b.y), width: g.lineWidth, color: g.strokeStyle });
+    }
     g.stroke();
   }
   // 点
@@ -416,12 +416,12 @@ export function draw(target = ctx, w = W, h = H, dpr = DPR, forExport = false) {
     const dim = focus && !focus.has(v.id);
     g.globalAlpha = dim ? 0.22 : 1;
     const color = colorOf(v.kind);
-    shapePath(g, KINDS[v.kind].shape, x, y, r);
-    if (v.stub) { g.fillStyle = C.surface; g.fill(); g.lineWidth = 1.6; g.strokeStyle = color; g.setLineDash(v.missing ? [2, 2] : []); g.stroke(); g.setLineDash([]); }
-    else { g.fillStyle = color; g.fill(); g.lineWidth = 1.5; g.strokeStyle = C.surface; g.stroke(); }
-    if (v.group || v.kindNode) { shapePath(g, KINDS[v.kind].shape, x, y, r + 3); g.lineWidth = 1.2; g.strokeStyle = color; g.stroke(); }
+    const icon = kindNow(v.kind);
+    drawMark(g, icon, x, y, r, { fill: color, edge: C.surface, hollow: Boolean(v.stub), dash: v.missing ? [2, 2] : [] });
+    if (scene) scene.nodes.push({ x, y, r, icon, color, hollow: Boolean(v.stub) });
+    if (v.group || v.kindNode) { shapePath(g, ringShape(icon), x, y, ringR(icon, r) + 3); g.lineWidth = 1.2; g.strokeStyle = color; g.stroke(); }
     if (v.id === S.sel || v.id === S.hover || (S.path && (v.id === S.path[0] || v.id === S.path[S.path.length - 1]))) {
-      shapePath(g, KINDS[v.kind].shape, x, y, r + 4.5);
+      shapePath(g, ringShape(icon), x, y, ringR(icon, r) + 4.5);
       g.lineWidth = 2.2; g.strokeStyle = v.id === S.sel ? C.strong : C.muted; g.stroke();
     }
     if (S.starts.has(v.id)) { g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fillStyle = C.surface; g.fill(); }
@@ -468,6 +468,7 @@ export function draw(target = ctx, w = W, h = H, dpr = DPR, forExport = false) {
     boxes.add([bx, by, tw, 16]);
     g.lineWidth = 3; g.strokeStyle = C.surface; g.strokeText(t, bx, by + 12);
     g.fillStyle = v.stub ? C.muted : C.text; g.fillText(t, bx, by + 12);
+    if (scene) scene.texts.push({ text: t, x: bx, y: by, w: tw, size: 12, color: g.fillStyle });
     shown++;
   }
   // 線の名前（点の名前・ほかの線の名前と重ならない位置に。置けなければ出さない＝右の欄に出る）
@@ -485,6 +486,7 @@ export function draw(target = ctx, w = W, h = H, dpr = DPR, forExport = false) {
       boxes.add(box);
       g.lineWidth = 3; g.strokeStyle = C.surface; g.strokeText(t, x, y + 4);
       g.fillStyle = C.muted; g.fillText(t, x, y + 4);
+      if (scene) scene.texts.push({ text: t, x, y: y - 6, w: tw, size: 11, color: C.muted });
       break;
     }
   }
@@ -503,7 +505,7 @@ export function drawKey(g, w, h) {
   g.font = "12px system-ui, sans-serif";
   kinds.forEach((kind, i) => {
     const x = x0 + (i % cols) * colW, y = y0 + Math.floor(i / cols) * rowH + 8;
-    shapePath(g, KINDS[kind].shape, x + 6, y, 5); g.fillStyle = colorOf(kind); g.fill();
+    drawMark(g, kindNow(kind), x + 6, y, 6, { fill: colorOf(kind), edge: C.surface });
     g.fillStyle = C.text; g.fillText(KINDS[kind].label, x + 16, y + 4);
   });
 }

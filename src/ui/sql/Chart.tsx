@@ -14,7 +14,7 @@ export interface ChartSpec {
   color: number;
 }
 
-const SLOTS = 8;
+export const SLOTS = 8;
 const SCATTER_SLOTS = 3;
 const MAX_BARS = 40;
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -68,7 +68,7 @@ export function ticks(lo: number, hi: number, n = 5): number[] {
   return out;
 }
 export const fmtNum = (v: number) => (Math.abs(v) >= 1e6 || (Math.abs(v) < 1e-3 && v !== 0) ? v.toExponential(2) : v.toLocaleString("ja-JP", { maximumFractionDigits: 3 }));
-const timeOf = (v: unknown) => (typeof v === "string" && DATE.test(v) ? Date.parse(v.slice(0, 19).replace(" ", "T")) : isNum(v) ? v : NaN);
+export const timeOf = (v: unknown) => (typeof v === "string" && DATE.test(v) ? Date.parse(v.slice(0, 19).replace(" ", "T")) : isNum(v) ? v : NaN);
 const fmtTime = (ms: number, span: number) => {
   const d = new Date(ms);
   const p = (n: number) => String(n).padStart(2, "0");
@@ -241,13 +241,13 @@ function clip(text: string, px: number): string {
 }
 
 /** 点（折れ線では同じ横軸の行を足した 1 点）。 */
-interface Point { x: number; y: number; rows: number[] }
-type Model =
+export interface Point { x: number; y: number; rows: number[] }
+export type Model =
   | { kind: "bar"; bars: { label: string; values: number[]; rows: number[] }[]; series: string[]; labelWidth: number; note: string }
   | { kind: "hist"; bins: { lo: number; hi: number; rows: number[] }[]; lo: number; hi: number; note: string; labelWidth: number }
   | { kind: "line" | "scatter"; groups: { name: string; points: Point[]; other: boolean }[]; time: boolean; xlo: number; xhi: number; ylo: number; yhi: number; note: string; labelWidth: number };
 
-function build(columns: string[], rows: SqlValue[][], view: number[], spec: ChartSpec): Model | null {
+export function build(columns: string[], rows: SqlValue[][], view: number[], spec: ChartSpec): Model | null {
   if (!view.length || spec.x < 0 || spec.x >= columns.length) return null;
   const num = (v: unknown) => (isNum(v) ? v : typeof v === "bigint" ? Number(v) : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : NaN);
   if (spec.kind === "bar") {

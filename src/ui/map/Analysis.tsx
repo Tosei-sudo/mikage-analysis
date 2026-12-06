@@ -10,19 +10,18 @@ import * as ms from "./state";
 import * as an from "./analysis";
 import { addToNote } from "../sql/Side";
 import * as sql from "../sql/state";
+import { S } from "../../core/data.js";
+import { hexColor } from "../../icons/picker";
+import { sourceNote, svgFigure, tableFigure, type FigureText, type LegendItem } from "../../export/figure";
+import { PPTX_TYPE, chartDeck, opaque, pptxBytes, sceneDeck, tableDeck, type DeckText } from "../../export/pptx";
+import { fileStamp, safeName, saveBlob, saveCanvas, saveCsv } from "../../export/save";
+import { LIFT_SIZE, giDeck, kDeck, knoxTable, knoxTone, liftLayout, liftScene, mantelDeck } from "./analysis-figures";
+import type PptxGenJS from "pptxgenjs";
 
 const fmt = (n: number) => n.toLocaleString("ja-JP");
 const fixed = (v: number, d = 3) => (Number.isFinite(v) ? v.toLocaleString("ja-JP", { maximumFractionDigits: d, minimumFractionDigits: 0 }) : "—");
 const pText = (p: number | null) => (p === null ? "—" : p < 0.001 ? "< 0.001" : fixed(p, 3));
 const meters = (m: number) => (m >= 1000 ? `${fixed(m / 1000, 2)} km` : `${fixed(m, 0)} m`);
-
-function download(name: string, text: string, type = "text/csv") {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([text], { type }));
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
 
 // ---- グラフ -------------------------------------------------------------------------------------
 
@@ -120,25 +119,19 @@ function Scatter({ pts, xName, yName }: { pts: [number, number][]; xName: string
 
 /** 種類どうしのつながり（リフト）の小さな図: 円に並べ、線の太さがリフト。 */
 function LiftGraph({ names, counts, edges }: { names: string[]; counts: number[]; edges: [number, number, number][] }) {
-  const used = [...new Set(edges.flatMap(([a, b]) => [a, b]))];
-  if (!used.length) return <p class="note">リフトが 1 を超える 2 種類の組がない。</p>;
-  const W = 400, H = 300, cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 - 50;
-  const pos = new Map(used.map((n, k) => [n, [cx + R * Math.cos((2 * Math.PI * k) / used.length - Math.PI / 2), cy + R * Math.sin((2 * Math.PI * k) / used.length - Math.PI / 2)]]));
-  const maxLift = Math.max(...edges.map((e) => e[2]));
-  const maxCount = Math.max(...used.map((n) => counts[n]));
+  if (!edges.length) return <p class="note">リフトが 1 を超える 2 種類の組がない。</p>;
+  const lay = liftLayout(counts, edges);
   return (
     <div class="anChart chartBox">
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="種類どうしのリフトの図">
-        {edges.map(([a, b, l]) => {
-          const [x1, y1] = pos.get(a)!, [x2, y2] = pos.get(b)!;
-          return <g key={`${a}-${b}`}><line x1={x1} y1={y1} x2={x2} y2={y2} class="edge" style={{ strokeWidth: 1 + (5 * (l - 1)) / Math.max(1e-9, maxLift - 1) }}><title>{`${names[a]} と ${names[b]}: リフト ${fixed(l, 2)}`}</title></line>
-            <text class="tick" x={(x1 + x2) / 2} y={(y1 + y2) / 2 - 3} text-anchor="middle">{fixed(l, 2)}</text></g>;
-        })}
-        {used.map((n) => {
-          const [x, y] = pos.get(n)!;
-          return <g key={n}><circle cx={x} cy={y} r={5 + 9 * Math.sqrt(counts[n] / maxCount)} class="node"><title>{`${names[n]}: ${fmt(counts[n])} のまとまり`}</title></circle>
-            <text class="cat" x={x} y={y + (y < cy ? -18 : 26)} text-anchor="middle">{names[n]}</text></g>;
-        })}
+      <svg viewBox={`0 0 ${LIFT_SIZE.w} ${LIFT_SIZE.h}`} width="100%" role="img" aria-label="種類どうしのリフトの図">
+        {lay.edges.map((e) => (
+          <g key={`${e.a}-${e.b}`}><line x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2} class="edge" style={{ strokeWidth: e.width }}><title>{`${names[e.a]} と ${names[e.b]}: リフト ${fixed(e.lift, 2)}`}</title></line>
+            <text class="tick" x={(e.x1 + e.x2) / 2} y={(e.y1 + e.y2) / 2 - 3} text-anchor="middle">{fixed(e.lift, 2)}</text></g>
+        ))}
+        {lay.nodes.map((n) => (
+          <g key={n.n}><circle cx={n.x} cy={n.y} r={n.r} class="node"><title>{`${names[n.n]}: ${fmt(counts[n.n])} のまとまり`}</title></circle>
+            <text class="cat" x={n.x} y={n.labelY} text-anchor="middle">{names[n.n]}</text></g>
+        ))}
       </svg>
     </div>
   );
@@ -274,11 +267,48 @@ function Table({ head, rows, onRow, active }: { head: string[]; rows: ComponentC
   );
 }
 
+/** 図と表の文字（題・層と条件・凡例・出どころ）。 */
+function figText(title: string, legend?: LegendItem[], axes = ""): FigureText {
+  const r = an.result.value!;
+  return { title, subtitle: [`${r.params.layer}: ${r.note}`, axes].filter(Boolean).join("・"), legend, note: sourceNote(S.fileName) };
+}
+
+interface CsvSpec { label?: string; name: string; head: string[]; rows: () => unknown[][] }
+
+/** 図の保存（PNG・PowerPoint）と表の CSV のボタン。svg は図の入った箱（その中の svg を画像にする）。 */
+function Saves({ title, legend, axes, svg, png, deck, csv = [] }: {
+  title: string; legend?: LegendItem[]; axes?: string;
+  svg?: { current: HTMLElement | null }; png?: (t: FigureText) => HTMLCanvasElement;
+  deck?: (t: DeckText) => PptxGenJS; csv?: CsvSpec[];
+}) {
+  const toPng = async () => {
+    const t = figText(title, legend, axes);
+    const el = svg?.current?.querySelector("svg");
+    const c = png ? png(t) : el ? await svgFigure(el, t) : null;
+    if (c) await saveCanvas(`${safeName(title)}_${fileStamp()}.png`, c);
+  };
+  const toPptx = async () => {
+    const t = figText(title, legend, axes);
+    const bytes = await pptxBytes(deck!({ title: t.title, subtitle: t.subtitle, note: t.note }));
+    saveBlob(`${safeName(title)}_${fileStamp()}.pptx`, new Blob([bytes as BlobPart], { type: PPTX_TYPE }));
+  };
+  return (
+    <div class="bar left anSave">
+      {svg || png ? <button type="button" class="small" title="題と凡例をつけた画像" onClick={() => void toPng()}>PNG で保存</button> : null}
+      {deck ? <button type="button" class="small" title="PowerPoint の 1 枚" onClick={() => void toPptx()}>PowerPoint で保存</button> : null}
+      {csv.map((c) => <button key={c.name} type="button" class="small" onClick={() => saveCsv(`${safeName(c.name)}_${fileStamp()}.csv`, csvText(c.head, c.rows()))}>{c.label ?? "CSV で保存"}</button>)}
+    </div>
+  );
+}
+
 function KView({ v }: { v: Extract<an.AnValue, { kind: "k" }> }) {
   const { k } = v;
   const b = v.bLabel || v.aLabel;
   const span = (r: [number, number]) => (r[0] === r[1] ? meters(r[0]) : `${meters(r[0])}〜${meters(r[1])}`);
   const km = k.r[k.r.length - 1] >= 5000;
+  const fig = useRef<HTMLDivElement>(null);
+  const bandLabel = `包絡線（${v.bLabel ? "種類の入れ替え" : "一様にばらまいた点"} ${fmt(k.nsim)} 回）`;
+  const title = `${an.AN_LABEL.k}: ${v.aLabel}${v.bLabel ? ` と ${v.bLabel}` : ""}`;
   return (
     <>
       <ul class="anSum">
@@ -286,10 +316,13 @@ function KView({ v }: { v: Extract<an.AnValue, { kind: "k" }> }) {
         {k.below.map((r) => <li key={`b${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} のまわりに {b} が偶然より<b>少ない</b>（離れる）</li>)}
         {!k.above.length && !k.below.length ? <li>どの距離でも包絡線の中（偶然と見分けられない）</li> : null}
       </ul>
-      <LineChart xs={k.r} xName={km ? "距離（km）" : "距離（m）"} yName="L(r) − r（m）" xFmt={km ? (x) => fmtNum(x / 1000) : fmtNum} lines={[{ ys: k.l, color: cssColor("--s1"), label: "L(r) − r（観測）" }]}
-        band={k.nsim ? { lo: k.lo, hi: k.hi, label: `包絡線（${v.bLabel ? "種類の入れ替え" : "一様にばらまいた点"} ${fmt(k.nsim)} 回）` } : undefined} />
+      <div ref={fig}><LineChart xs={k.r} xName={km ? "距離（km）" : "距離（m）"} yName="L(r) − r（m）" xFmt={km ? (x) => fmtNum(x / 1000) : fmtNum} lines={[{ ys: k.l, color: cssColor("--s1"), label: "L(r) − r（観測）" }]}
+        band={k.nsim ? { lo: k.lo, hi: k.hi, label: bandLabel } : undefined} /></div>
       <p class="note">0 より上はその距離で偶然より多い、下は少ない。包絡線の外が有意（各距離で {k.nsim ? fixed(2 / (k.nsim + 1) * 100, 1) : "—"}% 水準）。端の補正: 境界から r より内側の点だけを中心にする。</p>
-      <button type="button" class="small" onClick={() => download("K関数.csv", csvText(["距離_m", "K", "L-r", "包絡線_下", "包絡線_上"], k.r.map((r, i) => [r, k.k[i], k.l[i], k.lo[i], k.hi[i]])))}>CSV で保存</button>
+      <Saves title={title} svg={fig} axes={`横: ${km ? "距離（km）" : "距離（m）"}・縦: L(r) − r（m）`}
+        legend={[{ label: "L(r) − r（観測）", color: cssColor("--s1") }, ...(k.nsim ? [{ label: bandLabel, color: opaque(cssColor("--muted"), cssColor("--surface"), 0.3) }] : [])]}
+        deck={(t) => chartDeck(kDeck(k, { line: hexColor("var(--s1)"), band: hexColor("var(--muted)") }), t)}
+        csv={[{ name: "K関数", head: ["距離_m", "K", "L-r", "包絡線_下", "包絡線_上"], rows: () => k.r.map((r, i) => [r, k.k[i], k.l[i], k.lo[i], k.hi[i]]) }]} />
     </>
   );
 }
@@ -298,7 +331,7 @@ function KnoxView({ v }: { v: Extract<an.AnValue, { kind: "knox" }> }) {
   const { knox } = v;
   const ds = [...new Set(knox.cells.map((c) => c.ds))], dt = [...new Set(knox.cells.map((c) => c.dt))];
   const cell = (a: number, b: number) => knox.cells.find((c) => c.ds === a && c.dt === b)!;
-  const tone = (c: { p: number; ratio: number }) => (c.ratio > 1 && c.p <= 0.01 ? "s3" : c.ratio > 1 && c.p <= 0.05 ? "s2" : c.ratio > 1 && c.p <= 0.1 ? "s1" : "");
+  const tone = (c: { p: number; ratio: number }) => (knoxTone(c) ? `s${knoxTone(c)}` : "");
   const best = [...knox.cells].sort((a, b) => a.p - b.p || b.ratio - a.ratio)[0];
   return (
     <>
@@ -316,21 +349,28 @@ function KnoxView({ v }: { v: Extract<an.AnValue, { kind: "knox" }> }) {
         </table>
       </div>
       <p class="note">各ますは「観測 / 期待」と比。色: 期待より多く p ≤ 0.1・0.05・0.01 で濃くなる。</p>
-      <button type="button" class="small" onClick={() => download("ノックス検定.csv", csvText(["場所の近さ_m", "時間の近さ_日", "観測", "期待", "比", "p"], knox.cells.map((c) => [c.ds, c.dt / 86400000, c.observed, c.expected, c.ratio, c.p])))}>CSV で保存</button>
+      <Saves title={an.AN_LABEL.knox}
+        png={(t) => { const tb = knoxTable(knox); return tableFigure({ ...tb, rowHead: true }, { ...t, note: [t.note, "比・観測 / 期待・p。色は期待より多く p ≤ 0.1・0.05・0.01"].join("。") }); }}
+        deck={(t) => { const tb = knoxTable(knox); return tableDeck(tb.head, tb.rows, { ...t, note: [t.note, "比・観測 / 期待・p。色は期待より多く p ≤ 0.1・0.05・0.01"].join("。") }, tb.fill); }}
+        csv={[{ name: "ノックス検定", head: ["場所の近さ_m", "時間の近さ_日", "観測", "期待", "比", "p"], rows: () => knox.cells.map((c) => [c.ds, c.dt / 86400000, c.observed, c.expected, c.ratio, c.p]) }]} />
     </>
   );
 }
 
 function MantelView({ v }: { v: Extract<an.AnValue, { kind: "mantel" }> }) {
   const m = v.mantel;
+  const fig = useRef<HTMLDivElement>(null);
   return (
     <>
       <ul class="anSum">
         <li>相関 r = <b>{fixed(m.r, 3)}</b>、p = <b>{pText(m.p)}</b>（時刻の入れ替え {fmt(m.nsim)} 回、点 {fmt(m.n)}）</li>
         <li>{m.p <= 0.05 && m.r > 0 ? "近い場所どうしは近い時期に起きている（正の相関が有意）" : "場所の離れ方と時間の離れ方に、偶然を超える相関はない"}</li>
       </ul>
-      <Scatter pts={m.sample} xName="場所の距離（km）" yName="時間の差（日）" />
+      <div ref={fig}><Scatter pts={m.sample} xName="場所の距離（km）" yName="時間の差（日）" /></div>
       <p class="note">散布図は組から {fmt(m.sample.length)} 組を抜き出したもの。p は相関が観測以上になる割合（片側）。</p>
+      <Saves title={`${an.AN_LABEL.mantel}（r = ${fixed(m.r, 3)}・p = ${pText(m.p)}）`} svg={fig} axes="横: 場所の距離（km）・縦: 時間の差（日）"
+        deck={(t) => chartDeck(mantelDeck(m, hexColor("var(--s1)")), t)}
+        csv={[{ name: "マンテル検定の組", head: ["場所の距離_km", "時間の差_日"], rows: () => m.sample }]} />
     </>
   );
 }
@@ -341,6 +381,9 @@ function HotView({ v }: { v: Extract<an.AnValue, { kind: "hotspot" | "emerging" 
   const levels = [3, 2, 1, -1, -2, -3];
   const lastCount = (lv: number) => { let n = 0; for (let l = 0; l < cube.L; l++) if (cube.level[l * cube.T + cube.T - 1] === lv) n++; return n; };
   const allCount = (lv: number) => cube.level.reduce((n, x) => n + (x === lv ? 1 : 0), 0);
+  const fig = useRef<HTMLDivElement>(null);
+  const layer = ms.layers.value.find((l) => l.id === v.layerId);
+  const cellsButton = layer ? <button type="button" class="small" title="地図の層の行（格子・時間ごとの値と判定、形は WKT）" onClick={() => ms.layerCsv(layer)}>格子ごと（CSV）</button> : null;
   if (!e) {
     return (
       <>
@@ -348,6 +391,10 @@ function HotView({ v }: { v: Extract<an.AnValue, { kind: "hotspot" | "emerging" 
         <Table head={["判定", "最後の区切り", "全部の箱"]} rows={levels.map((lv) => [<span class="chip"><i style={{ background: HOTSPOT[lv] }} />{HOT_LABEL[lv]}</span>, fmt(lastCount(lv)), fmt(allCount(lv))])} />
         <p class="note">地図の層「時空間ホットスポット」で、時間の帯は最後の区切りにしてある。帯を動かすか「再生」で移り変わりを見る。有意は FDR で補正した Gi*。</p>
         <button type="button" class="small" onClick={() => { ms.timeWindow.value = [cube.starts[cube.T - 1], cube.starts[cube.T - 1] + v.stepMs - 1]; }}>最後の区切りを見る</button>
+        <div class="bar left anSave">
+          <button type="button" class="small" onClick={() => saveCsv(`${an.AN_LABEL.hotspot}_${fileStamp()}.csv`, csvText(["判定", "段", "最後の区切り", "全部の箱"], levels.map((lv) => [HOT_LABEL[lv], lv, lastCount(lv), allCount(lv)])))}>CSV で保存</button>
+          {cellsButton}
+        </div>
       </>
     );
   }
@@ -359,13 +406,21 @@ function HotView({ v }: { v: Extract<an.AnValue, { kind: "hotspot" | "emerging" 
     <>
       <ul class="anSum"><li>格子 {fmt(cube.L)}・時間 {fmt(cube.T)} 区切り。傾向は Gi* の z の並びに Mann-Kendall（95%）、ホット・コールドは 90%（FDR で補正）</li></ul>
       <Table head={["種類", "格子の数"]} rows={EMERGING.filter(([n]) => counts.has(n)).map(([n]) => [<span class="chip"><i style={{ background: colors.get(n) }} />{n}</span>, fmt(counts.get(n)!)])} />
+      <div class="bar left anSave">
+        <button type="button" class="small" onClick={() => saveCsv(`${an.AN_LABEL.emerging}_${fileStamp()}.csv`, csvText(["種類", "格子の数"], EMERGING.filter(([n]) => counts.has(n)).map(([n]) => [n, counts.get(n)!])))}>CSV で保存</button>
+        {cellsButton}
+      </div>
       {series ? (
         <>
           <h4>格子 {pick! + 1}: {patternName(e.pattern[pick!], e.hot[pick!])}（傾向の z {fixed(e.trendZ[pick!], 2)}・p {pText(e.trendP[pick!])}）</h4>
-          <LineChart xs={cube.starts} xName="時間" yName="Gi* の z" xFmt={(t) => an.timeText(t).slice(5, 10)}
+          <div ref={fig}><LineChart xs={cube.starts} xName="時間" yName="Gi* の z" xFmt={(t) => an.timeText(t).slice(5, 10)}
             lines={[{ ys: series, color: cssColor("--text"), label: "Gi* の z" }]} dots={Array.from(cube.level.subarray(pick! * cube.T, (pick! + 1) * cube.T), (lv) => HOTSPOT[lv])}
-            guides={[{ y: 1.645, label: "" }, { y: 1.96, label: "" }, { y: -1.645, label: "" }, { y: -1.96, label: "" }]} />
+            guides={[{ y: 1.645, label: "" }, { y: 1.96, label: "" }, { y: -1.645, label: "" }, { y: -1.96, label: "" }]} /></div>
           <p class="note">点の色はその時間の判定（FDR で補正したあと）。破線は補正前の 90%・95% の目安（±1.645・±1.96）。</p>
+          <Saves title={`格子 ${pick! + 1} の Gi* の z（${patternName(e.pattern[pick!], e.hot[pick!])}）`} svg={fig} axes="横: 時間・縦: Gi* の z"
+            legend={[3, 2, 1, 0, -1, -2, -3].filter((lv) => cube.level.subarray(pick! * cube.T, (pick! + 1) * cube.T).includes(lv)).map((lv) => ({ label: HOT_LABEL[lv], color: HOTSPOT[lv], icon: { shape: "circle" as const } }))}
+            deck={(t) => chartDeck(giDeck(cube.starts, series, v.stepMs, hexColor("var(--text)")), t)}
+            csv={[{ name: `格子${pick! + 1}_Gi`, head: ["時間", "点の数", "Gi* の z", "p 値", "判定"], rows: () => Array.from({ length: cube.T }, (_x, t) => { const b = pick! * cube.T + t; return [an.timeText(cube.starts[t]), cube.count[b], cube.z[b], cube.p[b], HOT_LABEL[cube.level[b]]]; }) }]} />
         </>
       ) : <p class="note">地図の格子を押すと、その場所の Gi* の時系列が出る。</p>}
     </>
@@ -385,7 +440,7 @@ function CoView({ v }: { v: Extract<an.AnValue, { kind: "coloc" }> }) {
         onRow={(i) => an.showPattern(i)}
         rows={co.patterns.slice(0, 300).map((p) => [p.types.map((t) => names[t]).join(" + "), fixed(p.pi, 3), p.pr.map((x) => fixed(x, 2)).join("・"), fmt(p.instances), pText(p.p)])} /> : null}
       <p class="note">参加指数 = 組の種類ごとの「例に入る点の割合」（参加率）のいちばん小さい値。行を押すと、その組の例を地図に線で出す。</p>
-      {co.patterns.length ? <button type="button" class="small" onClick={() => download("共起パターン.csv", csvText(["組", "大きさ", "参加指数", "参加率", "例", "p"], co.patterns.map((p) => [p.types.map((t) => names[t]).join(" + "), p.types.length, p.pi, p.pr.join(" / "), p.instances, p.p])))}>CSV で保存</button> : null}
+      {co.patterns.length ? <Saves title={an.AN_LABEL.coloc} csv={[{ name: "共起パターン", head: ["組", "大きさ", "参加指数", "参加率", "例", "p"], rows: () => co.patterns.map((p) => [p.types.map((t) => names[t]).join(" + "), p.types.length, p.pi, p.pr.join(" / "), p.instances, p.p]) }]} /> : null}
     </>
   );
 }
@@ -393,6 +448,7 @@ function CoView({ v }: { v: Extract<an.AnValue, { kind: "coloc" }> }) {
 function ItemsView({ v }: { v: Extract<an.AnValue, { kind: "items" }> }) {
   const { items, names } = v;
   const [tab, setTab] = useState<"rules" | "sets" | "graph">("rules");
+  const fig = useRef<HTMLDivElement>(null);
   const label = (xs: number[]) => xs.map((x) => names[x]).join("・");
   const pairs = items.sets.filter((s) => s.items.length === 2).map((s) => {
     const [a, b] = s.items;
@@ -409,9 +465,15 @@ function ItemsView({ v }: { v: Extract<an.AnValue, { kind: "items" }> }) {
       </span>
       {tab === "rules" ? <Table head={["あれば", "ある", "支持度", "確信度", "リフト"]} rows={items.rules.slice(0, 300).map((r) => [label(r.from), label(r.to), fixed(r.support, 3), fixed(r.confidence, 3), fixed(r.lift, 2)])} /> : null}
       {tab === "sets" ? <Table head={["組", "まとまり", "支持度"]} rows={items.sets.slice(0, 300).map((s) => [label(s.items), fmt(s.count), fixed(s.support, 3)])} /> : null}
-      {tab === "graph" ? <LiftGraph names={names} counts={items.itemCounts} edges={pairs} /> : null}
+      {tab === "graph" ? <div ref={fig}><LiftGraph names={names} counts={items.itemCounts} edges={pairs} /></div> : null}
       <p class="note">支持度 = その組が出るまとまりの割合。確信度 = 「あれば」の組があるまとまりのうち「ある」もある割合。リフト = 確信度 ÷ 「ある」だけの割合（1 より大きいと一緒に出やすい）。</p>
-      <button type="button" class="small" onClick={() => download("共起ルール.csv", csvText(["あれば", "ある", "支持度", "確信度", "リフト", "まとまりの数"], items.rules.map((r) => [label(r.from), label(r.to), r.support, r.confidence, r.lift, r.count])))}>CSV で保存</button>
+      {tab === "rules" ? <Saves title="共起ルール" csv={[{ name: "共起ルール", head: ["あれば", "ある", "支持度", "確信度", "リフト", "まとまりの数"], rows: () => items.rules.map((r) => [label(r.from), label(r.to), r.support, r.confidence, r.lift, r.count]) }]} /> : null}
+      {tab === "sets" ? <Saves title="よく出る組" csv={[{ name: "よく出る組", head: ["組", "大きさ", "まとまり", "支持度"], rows: () => items.sets.map((x) => [label(x.items), x.items.length, x.count, x.support]) }]} /> : null}
+      {tab === "graph" && pairs.length ? <Saves title="種類どうしのリフト" svg={fig} legend={[{ label: "線の太さ = リフト、点の大きさ = まとまりの数", color: cssColor("--s1"), icon: { shape: "circle" } }]}
+        deck={(t) => sceneDeck(liftScene(liftLayout(items.itemCounts, pairs), names, {
+          background: hexColor("var(--surface)"), node: hexColor("var(--s1)"), edge: opaque(hexColor("var(--s1)"), hexColor("var(--surface)"), 0.55), ink: hexColor("var(--text)"), muted: hexColor("var(--muted)"),
+        }), t).pptx}
+        csv={[{ name: "種類どうしのリフト", head: ["種類 1", "種類 2", "リフト", "まとまり（種類 1）", "まとまり（種類 2）"], rows: () => pairs.map(([a, b, l]) => [names[a], names[b], l, items.itemCounts[a], items.itemCounts[b]]) }]} /> : null}
     </>
   );
 }

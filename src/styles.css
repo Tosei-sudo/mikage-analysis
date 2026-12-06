@@ -135,3 +135,35 @@ dialog.modal .bar { display: flex; gap: 6px; justify-content: flex-end; margin-t
 .choices label { display: inline-flex; gap: 4px; align-items: center; }
 .hidden { display: none !important; }
 @media (max-width: 1100px) { .layout { grid-template-columns: 210px minmax(0, 1fr) 290px; } .searchBox input { width: 240px; } }
+
+/* 保存のメニュー（ネットワーク図の上） */
+details.menu { position: relative; }
+details.menu > summary { list-style: none; font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel2); cursor: pointer; white-space: nowrap; }
+details.menu > summary::-webkit-details-marker { display: none; }
+details.menu > summary::after { content: " ▾"; color: var(--muted); }
+details.menu[open] > summary, details.menu > summary:hover { border-color: var(--accent); }
+details.menu .menuList { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; display: flex; flex-direction: column; min-width: 180px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 6px 18px rgba(0, 0, 0, .14); }
+details.menu .menuList button { border: 0; background: none; text-align: left; padding: 6px 10px; border-radius: 5px; }
+details.menu .menuList button:hover { background: var(--panel2); }
+
+/* 見出しの横の小さなボタン（アイコン…・CSV） */
+h3 > button.small { margin-left: 8px; vertical-align: 1px; font-weight: 400; }
+
+/* アイコン */
+svg.ico, img.ico { flex: none; display: inline-block; vertical-align: middle; }
+img.ico { object-fit: contain; }
+.icoPick { display: flex; gap: 16px; align-items: flex-start; }
+.icoPreview { flex: none; width: 64px; height: 64px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.icoLabel { margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.icoChoices { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.icoChoices button.ico { padding: 3px; width: 34px; height: 34px; display: grid; place-items: center; background: var(--surface); }
+.icoChoices button.ico.none { width: auto; padding: 3px 8px; font-size: 12px; }
+.icoChoices button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-bg); }
+.icoChoices.glyphs { max-height: 168px; overflow: auto; }
+.icoChoices button.swatch { width: 24px; height: 24px; padding: 0; border-radius: 50%; }
+.icoChoices input.colorPick { width: 34px; height: 28px; padding: 0 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); cursor: pointer; }
+.icoList { max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 2px 0 6px; margin: 6px 0; }
+.icoList .grpHead { margin: 8px 10px 2px; }
+.icoRow { display: flex; align-items: center; gap: 8px; padding: 2px 10px; font-size: 13px; }
+.icoRow:hover { background: var(--panel2); }
+.bar.left, dialog.modal .bar.left { justify-content: flex-start; }

@@ -24,6 +24,10 @@ export interface Scale {
   color: (v: unknown) => string;
   /** 凡例（色と言葉）。 */
   legend: [string, string][];
+  /** 種類分け: 値 → 凡例の値（名前のある値はその文字、「その他」「値なし」は null）。 */
+  key?: (v: unknown) => string | null;
+  /** 種類分け: 凡例の並びごとの値（「その他」は null）。 */
+  keys?: (string | null)[];
 }
 
 const num = (v: unknown): number | null => {
@@ -33,16 +37,17 @@ const num = (v: unknown): number | null => {
 };
 export const fmt = (v: number) => (Math.abs(v) >= 1000 || Number.isInteger(v) ? Math.round(v).toLocaleString("ja-JP") : v.toLocaleString("ja-JP", { maximumFractionDigits: 3 }));
 
-/** 1 色（--s1）。 */
-export const oneColor = (label: string): Scale => {
-  const c = cssColor("--s1");
-  return { kind: "one", color: () => c, legend: [[c, label]] };
+/** 1 色（--s1 か、選んだ色）。 */
+export const oneColor = (label: string, color?: string): Scale => {
+  const c = color || cssColor("--s1");
+  return { kind: "one", color: () => c, legend: [[c, label]], keys: [null] };
 };
 
 /**
  * 種類分け: 多い順の 3 つに --s1〜--s3、ほかは「その他」。色は層を作ったときの全部の行で決め、時間で絞っても変えない。
+ * custom は値ごとに選んだ記号と色: 色を選んだ値はその色に、3 つの外の値も記号か色を選べば凡例に自分の行を持つ。
  */
-export function categoryScale(values: unknown[]): Scale {
+export function categoryScale(values: unknown[], custom: Record<string, { color?: string }> = {}): Scale {
   const count = new Map<string, number>();
   let empty = 0;
   for (const v of values) {
@@ -50,14 +55,21 @@ export function categoryScale(values: unknown[]): Scale {
     else count.set(String(v), (count.get(String(v)) ?? 0) + 1);
   }
   const top = [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ja")).slice(0, CATEGORY_SLOTS).map(([k]) => k);
-  const colors = new Map(top.map((k, i) => [k, cssColor(`--s${i + 1}`)]));
-  const legend: [string, string][] = top.map((k) => [colors.get(k)!, k]);
-  const rest = count.size - top.length;
-  if (rest || empty) legend.push([OTHER, [rest ? `その他（${rest.toLocaleString("ja-JP")} 種類）` : "", empty ? "値なし" : ""].filter(Boolean).join("・")]);
+  const extra = [...count.keys()].filter((k) => !top.includes(k) && custom[k]).sort((a, b) => count.get(b)! - count.get(a)! || a.localeCompare(b, "ja"));
+  const named = [...top, ...extra];
+  const colors = new Map(named.map((k, i) => [k, custom[k]?.color || (i < top.length ? cssColor(`--s${i + 1}`) : OTHER)]));
+  const legend: [string, string][] = named.map((k) => [colors.get(k)!, k]);
+  const keys: (string | null)[] = [...named];
+  const rest = count.size - named.length;
+  if (rest || empty) {
+    legend.push([OTHER, [rest ? `その他（${rest.toLocaleString("ja-JP")} 種類）` : "", empty ? "値なし" : ""].filter(Boolean).join("・")]);
+    keys.push(null);
+  }
   return {
     kind: "category",
     color: (v) => (v === null || v === undefined || v === "" ? OTHER : colors.get(String(v)) ?? OTHER),
-    legend,
+    key: (v) => (v === null || v === undefined || v === "" || !colors.has(String(v)) ? null : String(v)),
+    legend, keys,
   };
 }
 
@@ -125,16 +137,26 @@ export function divergingScale(values: unknown[]): Scale {
   return { kind: "diverging", color, legend };
 }
 
-/** 色の値の 16 進 → [r, g, b]。 */
+/** 色の値（#rgb・#rrggbb・#rrggbbaa・rgb()・rgba()）→ [r, g, b]。 */
 export function rgb(hex: string): [number, number, number] {
-  const short = /^#?([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(hex.trim());
+  const short = /^#?([0-9a-f])([0-9a-f])([0-9a-f])[0-9a-f]?$/i.exec(hex.trim());
   if (short) return [parseInt(short[1] + short[1], 16), parseInt(short[2] + short[2], 16), parseInt(short[3] + short[3], 16)];
-  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})(?:[0-9a-f]{2})?$/i.exec(hex.trim());
   if (!m) {
     const r = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(hex);
     return r ? [Number(r[1]), Number(r[2]), Number(r[3])] : [136, 136, 136];
   }
   return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+}
+/** 色の不透明度（rgba() と #rrggbbaa・#rgba の分。なければ 1）。 */
+export function alphaOf(color: string): number {
+  const c = color.trim();
+  const fn = /rgba\([^)]*,\s*([\d.]+)\s*\)/.exec(c);
+  if (fn) return Number(fn[1]);
+  const h8 = /^#[0-9a-f]{6}([0-9a-f]{2})$/i.exec(c);
+  if (h8) return parseInt(h8[1], 16) / 255;
+  const h4 = /^#[0-9a-f]{3}([0-9a-f])$/i.exec(c);
+  return h4 ? parseInt(h4[1] + h4[1], 16) / 255 : 1;
 }
 export const withAlpha = (hex: string, a: number) => {
   const [r, g, b] = rgb(hex);

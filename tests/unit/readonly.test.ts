@@ -23,3 +23,15 @@ describe("読むだけ", () => {
     }
   });
 });
+
+describe("同梱したライブラリ", () => {
+  it("THIRD_PARTY_LICENSES に名前と版がある（アイコンの絵の Tabler Icons も）", () => {
+    const text = readFileSync(join(root, "THIRD_PARTY_LICENSES"), "utf-8");
+    const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf-8"));
+    const NAME: Record<string, string> = { ol: "OpenLayers", jszip: "JSZip", pptxgenjs: "PptxGenJS", oxigraph: "Oxigraph", preact: "Preact", "@tabler/icons": "Tabler Icons" };
+    for (const dep of [...Object.keys(pkg.dependencies), "@tabler/icons"]) {
+      const version = JSON.parse(readFileSync(join(root, "node_modules", dep, "package.json"), "utf-8")).version as string;
+      expect(text, dep).toContain(`${NAME[dep] ?? dep} ${version.replace(/-build\d+$/, "")}`);
+    }
+  });
+});

@@ -11,6 +11,10 @@ import { readEsri } from "../../sql/esri-read";
 import { loadSqlite } from "../../sql/load";
 import WKT from "ol/format/WKT";
 import * as sql from "../sql/state";
+import { csvText } from "../../sql/csv";
+import { fileStamp, safeName, saveCsv } from "../../export/save";
+import type { IconSpec } from "../../icons/icons";
+import { rememberValueIcons, setValueSource, valueIcons } from "../../icons/prefs";
 
 export interface MapLayer {
   id: number;
@@ -92,7 +96,41 @@ export function addFromResult(r: sql.Outcome): boolean {
 /** 重なりの順の決まり: 面・格子・ヒートマップは、点や線より下に足す。 */
 const UNDER: Record<LayerSpec["draw"], number> = { area: 0, grid: 1, heat: 2, track: 3, pair: 3, point: 3 };
 
+// ---- 値ごとの記号（アイコンのファイル・ほかの層で選んだもの） -----------------------------------------
+
+/** 種類で色分けした点の層の、色の列の値。 */
+function categoryValues(spec: LayerSpec, data: LayerData): Set<string> {
+  const i = data.columns.indexOf(spec.color);
+  if (spec.draw !== "point" || !spec.color || spec.colorMode !== "category" || i < 0) return new Set();
+  const out = new Set<string>();
+  for (const r of data.rows) if (r[i] !== null && r[i] !== undefined && r[i] !== "") out.add(String(r[i]));
+  return out;
+}
+
+/** 層にある値の分だけ記号を足した決め方（足すものがなければ null）。keep は層で選んであるものを残す。 */
+function withValues(spec: LayerSpec, data: LayerData, v: Record<string, IconSpec>, keep: boolean): { spec: LayerSpec; n: number } | null {
+  const vals = categoryValues(spec, data);
+  const add = Object.entries(v).filter(([k]) => vals.has(k) && !(keep && spec.icons?.[k]));
+  if (!add.length) return null;
+  return { spec: { ...spec, icons: { ...spec.icons, ...Object.fromEntries(add) } }, n: add.length };
+}
+
+setValueSource({
+  get: () => Object.assign({}, valueIcons(), ...layers.value.filter((l) => !l.analysis).map((l) => l.spec.icons ?? {})),
+  apply: (v) => {
+    let n = 0;
+    layers.value = layers.value.map((l) => {
+      const got = l.analysis ? null : withValues(l.spec, l.data, v, false);
+      if (!got) return l;
+      n += got.n;
+      return { ...l, spec: got.spec };
+    });
+    return n;
+  },
+});
+
 export function addLayer(spec: LayerSpec, data: LayerData, extra: Pick<MapLayer, "analysis" | "onPick"> = {}): MapLayer {
+  if (!extra.analysis) spec = withValues(spec, data, valueIcons(), true)?.spec ?? spec;
   const layer: MapLayer = { id: nextId++, spec, data, ...extra };
   const list = [...layers.value];
   let at = list.length;
@@ -105,6 +143,7 @@ export function addLayer(spec: LayerSpec, data: LayerData, extra: Pick<MapLayer,
 }
 
 export function updateSpec(id: number, patch: Partial<LayerSpec>): void {
+  if (patch.icons) rememberValueIcons(patch.icons);
   layers.value = layers.value.map((l) => (l.id === id ? { ...l, spec: { ...l.spec, ...patch } } : l));
   const l = layers.value.find((x) => x.id === id);
   if (l && (l.spec.place.kind === "area" || l.spec.place2?.kind === "area")) void loadAreas();
@@ -136,6 +175,11 @@ export function moveLayer(id: number, by: -1 | 1): void {
   if (i < 0 || j < 0 || j >= list.length) return;
   [list[i], list[j]] = [list[j], list[i]];
   layers.value = list;
+}
+
+/** 層の行を CSV で保存する（全部の行・全部の列。形の列は文字のまま）。 */
+export function layerCsv(l: MapLayer): void {
+  saveCsv(`${safeName(l.spec.name)}_${fileStamp()}.csv`, csvText(l.data.columns, l.data.rows));
 }
 
 /** 層が今の結果のものか（地図で選んだ行が、結果の表でも選ばれる）。 */

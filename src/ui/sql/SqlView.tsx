@@ -10,6 +10,8 @@ import { AGGREGATES, Builder, JOIN_TYPES, aliases, buildSql, examples, newFigure
 import { csvText, tsvText } from "../../sql/csv";
 import { AnalysisError } from "../../sql/engine";
 import { Chart, ChartSpec, autoSpec, columnKinds } from "./Chart";
+import { chartPng, chartPptx } from "./chart-export";
+import { fileStamp, saveCsv, saveText } from "../../export/save";
 import { ResultTable, viewOf } from "./ResultTable";
 import { candidates, guessColumns, pieces } from "./words";
 import { sparqlCandidates, sparqlPieces } from "./sparql-words";
@@ -238,15 +240,6 @@ function BuilderForm() {
 
 // ---- 結果 --------------------------------------------------------------------------------------
 
-/** 保存する。CSV は表計算ソフトが UTF-8 と分かるように BOM を付ける（Turtle には付けない）。 */
-function download(name: string, text: string, type: string) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([type === "text/csv" ? "﻿" + text : text], { type }));
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-
 /** 選んだ行の値に合う、ネットワーク図に読んだ点。 */
 /** 選んだ行に合うネットワーク図の点（行の順）。点の ID（種類|キー）の値があればそれだけ、なければキーで合わせる。 */
 function nodesFor(rows: unknown[][]): string[] {
@@ -314,6 +307,7 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
     status(`ネットワーク図で ${shown} 点を出した`);
   };
   const setChart = (patch: Partial<ChartSpec>) => setSpec({ ...chart, ...patch });
+  const chartSrc = { columns: r.columns, rows: r.rows, view, spec: chart, lang: r.lang };
   const colOptions = (filter?: (k: string) => boolean) => r.columns.map((c, i) => (!filter || filter(kinds[i]) ? <option key={i} value={i}>{c}</option> : null));
   return (
     <div class="results">
@@ -331,8 +325,8 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
         <button type="button" class="small" disabled={!sel.size && !graphForm} title={graphForm ? "3 つ組（選んだもの、なければ全部）の記録どうしを、関係の線でつないで出す" : "選んだ行の ID に合う点を、ネットワーク図で出す"} onClick={() => void toGraph()}>ネットワーク図で見る</button>
         <button type="button" class="small" disabled={!r.rows.length} title="位置の列（SHAPE・経度と緯度・地域の ID）から地図に層を作る" onClick={() => { if (ms.addFromResult(r)) showMap(); }}>地図で見る</button>
         <button type="button" class="small" title="問いと見せ方を分析ノートに足す" onClick={() => void addToNote()}>ノートに足す</button>
-        <button type="button" class="small" onClick={() => download("結果.csv", csvText(r.columns, view.map((i) => r.rows[i])), "text/csv")}>CSV で保存</button>
-        {graphForm ? <button type="button" class="small" title="RDF の Turtle（選んだもの、なければ全部）" onClick={() => download("結果.ttl", turtle((sel.size ? [...sel].sort((a, b) => a - b) : r.triples!.map((_t, i) => i)).map((i) => r.triples![i])), "text/turtle")}>Turtle で保存</button> : null}
+        <button type="button" class="small" onClick={() => saveCsv(`結果_${fileStamp()}.csv`, csvText(r.columns, view.map((i) => r.rows[i])))}>CSV で保存</button>
+        {graphForm ? <button type="button" class="small" title="RDF の Turtle（選んだもの、なければ全部）" onClick={() => saveText(`結果_${fileStamp()}.ttl`, turtle((sel.size ? [...sel].sort((a, b) => a - b) : r.triples!.map((_t, i) => i)).map((i) => r.triples![i])), "text/turtle")}>Turtle で保存</button> : null}
         <button type="button" class="small" title="表計算ソフトに貼れる形（タブ区切り）" onClick={async () => { await navigator.clipboard.writeText(tsvText(r.columns, view.map((i) => r.rows[i]))); status("コピーした（表計算ソフトに貼れる）"); }}>コピー</button>
       </div>
       {r.reads.length ? (
@@ -360,6 +354,9 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
               </select></label>
             ) : null}
             <span class="note">{chart.kind === "scatter" || chart.kind === "line" ? "ドラッグで範囲を選ぶ。" : "棒を押すと、その行を選ぶ。"}Shift・Ctrl で足す。</span>
+            <span class="spacer" />
+            <button type="button" class="small" title="題と凡例をつけた画像" onClick={() => void chartPng(chartSrc)}>PNG で保存</button>
+            <button type="button" class="small" title="PowerPoint のグラフ（値も入り、あとで直せる）" onClick={() => void chartPptx(chartSrc)}>PowerPoint で保存</button>
           </div>
           <Chart columns={r.columns} rows={r.rows} view={view} spec={chart} selected={sel} onSelect={onSelect} />
         </div>

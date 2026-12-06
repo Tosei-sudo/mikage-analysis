@@ -1,6 +1,7 @@
 // 分析ノート（.json）: 問い（SQL・SPARQL）と値、見せ方（表・グラフ・地図の決め方）を並べて残し、開いて実行し直す。
 // 行は入れない（業務データを残さない。開いた人の読める表から読み直す）。列は名前で持つので、列の順が変わっても使える。
 import type { LayerSpec, Place } from "../map/spec";
+import { cleanIcon, cleanIcons } from "../icons/icons";
 
 export const NOTE_FORMAT = "mikage-analysis-note";
 export const NOTE_VERSION = 1;
@@ -66,6 +67,8 @@ function layerOf(v: unknown): LayerSpec | null {
     size: str(v.size), weight: str(v.weight), radius: n(v.radius, 16, 4, 60), cell: n(v.cell, 1, 0.001, 10000),
     cellShape: v.cellShape === "square" ? "square" : "hex", agg: v.agg === "sum" || v.agg === "mean" ? v.agg : "count",
     cluster: v.cluster === true, opacity: n(v.opacity, 0.85, 0.1, 1), visible: v.visible !== false,
+    ...(cleanIcon(v.icon) ? { icon: cleanIcon(v.icon) } : {}),
+    ...(Object.keys(cleanIcons(v.icons)).length ? { icons: cleanIcons(v.icons) } : {}),
   };
 }
 
