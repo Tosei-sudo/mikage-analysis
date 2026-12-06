@@ -1,5 +1,5 @@
 // @ts-nocheck — data_network.html（QGIS_SKYWATCH）から移したコード。型は付けていない
-import { SC, TABLES } from "./schema.js";
+import { ALL_SPECS, SC } from "./schema.js";
 import { $, isName, isObj, text } from "./util.js";
 import { signIn } from "./esri.js";
 import { S } from "./data.js";
@@ -58,16 +58,17 @@ export function sourcesOf(cfg, spec, problems) {
       }
       // 観測記録の where（プロジェクトなど）はプラグインと同じに使う。
       if (spec.fieldsAt === "fields" && isObj(it.holder) && typeof it.holder.where === "string" && it.holder.where.trim()) where = it.holder.where.trim();
-      out.push({ spec, url: clean, at: it.at, fields: f, where, info: null, byLower: new Map(), oidField: "OBJECTID", error: null, missing: [] });
+      const label = [it.v, it.holder].map((o) => (isObj(o) && typeof o.label === "string" ? o.label.trim() : "")).find(Boolean) || "";
+      out.push({ spec, url: clean, at: it.at, label, fields: f, where, info: null, byLower: new Map(), oidField: "OBJECTID", error: null, missing: [] });
     }
   }
   return out;
 }
 export function parseConfig(v) {
   const problems = [];
-  const out = { srcs: new Map(), signIn: [], problems };
+  const out = { srcs: new Map(), signIn: [], problems, raw: isObj(v) ? v : {} };
   if (!isObj(v)) { problems.push(badP("設定はオブジェクトで指定")); return out; }
-  for (const spec of TABLES) {
+  for (const spec of ALL_SPECS) {
     const list = sourcesOf(v, spec, problems);
     if (list.length) out.srcs.set(spec.t, list);
   }

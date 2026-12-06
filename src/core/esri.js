@@ -17,7 +17,21 @@ export function serverRoot(url) {
   try { return new URL(url).origin; } catch (e) { return url; }
 }
 export const pendingSignIns = new Map();
-/** ArcGIS REST への要求（POST の form）。トークンがない・切れた（499・498）ときはサインインを出して 1 度だけやり直す。 */
+/** 同じサーバーへ同時に送る要求の数（サーバーに負担をかけない）。 */
+export const PER_SERVER = 4;
+const slots = new Map();
+async function acquire(root) {
+  const s = slots.get(root) || { n: 0, queue: [] };
+  slots.set(root, s);
+  if (s.n < PER_SERVER) { s.n++; return; }
+  await new Promise((resolve) => s.queue.push(resolve));
+}
+function release(root) {
+  const s = slots.get(root);
+  const next = s.queue.shift();
+  if (next) next(); else s.n--;
+}
+/** ArcGIS REST への要求（POST の form）。トークンがない・切れた（499・498）ときはサインインを出して 1 度だけやり直す。同じサーバーへは PER_SERVER 個まで。 */
 export async function esri(url, params = {}, opt = {}) {
   const root = serverRoot(url);
   const form = new URLSearchParams();
@@ -26,11 +40,14 @@ export async function esri(url, params = {}, opt = {}) {
   const token = opt.noToken ? null : (signed && (!signed.expires || signed.expires > Date.now() + 30000) ? signed.token : null);
   if (token) form.set("token", token);
   let res, body;
+  await acquire(root);
   try {
     res = await fetch(url, { method: "POST", body: form, credentials: sendCredentials || opt.windows ? "include" : "same-origin", cache: "no-store" });
     body = await res.text();
   } catch (e) {
     throw new EsriError(`サーバーに届かない（${url}）。URL・ネットワーク、またはサーバーの CORS の設定（このページからの要求を許しているか）を確かめる`);
+  } finally {
+    release(root);
   }
   let json;
   try { json = JSON.parse(body); } catch (e) {

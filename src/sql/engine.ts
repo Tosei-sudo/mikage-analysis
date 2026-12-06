@@ -1,0 +1,239 @@
+// ブラウザの中の SQLite（公式の WebAssembly 版）。読んだ表を入れて、読み取りの文だけを実行する。
+// MIKAGE の mikage/core/analysis.py の Database と同じ決まり（authorizer で SELECT 以外を断る・値の長さの上限）。
+import type { Database as Db, SqlValue, Sqlite3Static } from "@sqlite.org/sqlite-wasm";
+import { parameters, quoteName } from "./text";
+
+/** 1 つの表から読む行の上限（超えたらエラー。条件で絞る）。 */
+export const DEFAULT_TABLE_LIMIT = 100_000;
+/** 問いが返す行の上限（それより後は捨て、結果にそう書く）。 */
+export const RESULT_LIMIT = 200_000;
+/** 1 つの値の長さの上限（randomblob・printf・group_concat …）。 */
+export const LENGTH_LIMIT = 100_000_000;
+
+export class AnalysisError extends Error {
+  code: number | string;
+  detail?: string;
+  constructor(message: string, code: number | string = 0, detail?: string) {
+    super(message);
+    this.code = code;
+    this.detail = detail;
+  }
+}
+
+export type ColumnType = "INTEGER" | "REAL" | "TEXT";
+export interface Column {
+  name: string;
+  /** SQLite の型（日時は TEXT）。 */
+  type: ColumnType;
+  /** プラグインでの属性の役割（imageId・kind …）。 */
+  role?: string;
+  alias?: string;
+  /** オブジェクト ID（esriFieldTypeOID）。 */
+  oid?: boolean;
+}
+export const col = (name: string, type: ColumnType = "TEXT", extra: Partial<Column> = {}): Column => ({ name, type, ...extra });
+
+export interface Result {
+  columns: string[];
+  rows: SqlValue[][];
+  /** RESULT_LIMIT より後を捨てたか。 */
+  cut: boolean;
+  seconds: number;
+}
+
+let lib: Sqlite3Static | null = null;
+export function setSqlite(s: Sqlite3Static): void {
+  lib = s;
+}
+export function sqlite(): Sqlite3Static {
+  if (!lib) throw new AnalysisError("SQLite がまだ読み込まれていない");
+  return lib;
+}
+
+/** 読み取りでも呼べない関数（プラグインのセキュリティ点検 2026-11-08 と同じ）。 */
+export const DENIED_FUNCTIONS = new Set([
+  "fts3_tokenizer", "load_extension", "readfile", "writefile", "edit", "fsdir", "zipfile", "sqlar_compress", "sqlar_uncompress",
+  "sqlite_dbpage", "sqlite_dbdata", "sqlite_dbptr", "shell_add_schema", "shell_module_schema", "shell_escape_crnl",
+]);
+
+type Authorizer = (action: number, arg1: string | 0, arg2: string | 0) => number;
+
+/** SELECT・READ・FUNCTION・RECURSIVE だけを許す authorizer。 */
+export function readingOnly(action: number, _arg1: string | 0, arg2: string | 0): number {
+  const c = sqlite().capi;
+  const allowed = [c.SQLITE_SELECT, c.SQLITE_READ, c.SQLITE_FUNCTION, c.SQLITE_RECURSIVE];
+  if (!allowed.includes(action as never)) return c.SQLITE_DENY;
+  if (action === c.SQLITE_FUNCTION && typeof arg2 === "string" && DENIED_FUNCTIONS.has(arg2.toLowerCase())) return c.SQLITE_DENY;
+  return c.SQLITE_OK;
+}
+
+/** SQLite の誤りを日本語に。 */
+export function sqlMessage(error: unknown): string {
+  let text = error instanceof Error ? error.message : String(error);
+  text = text.replace(/^SQLITE_\w+:\s*(sqlite3 result code \d+:\s*)?/, "");
+  if (text.includes("not authorized")) return "読み取り（SELECT）以外の文は実行できない";
+  if (text.includes("one statement at a time")) return "一度に実行できる文は 1 つ";
+  if (text.startsWith("no such table:")) return `表がない: ${text.split(":").slice(1).join(":").trim()}（左の一覧の名前で書く）`;
+  if (text.startsWith("no such column:")) return `列がない: ${text.split(":").slice(1).join(":").trim()}`;
+  return `SQL のエラー: ${text}`;
+}
+
+/** 値を SQLite に入れる形に（真偽は 0/1、日付は文字、有限でない数は NULL）。 */
+export function plain(value: unknown): SqlValue {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value === "string" || typeof value === "bigint") return value;
+  if (typeof value === "boolean") return value ? 1 : 0;
+  if (value instanceof Uint8Array) return value;
+  if (value instanceof Date) return localText(value.getTime());
+  return String(value);
+}
+
+const pad = (n: number, w = 2) => String(n).padStart(w, "0");
+/** Esri の日時（1970 年からのミリ秒、UTC）を、この PC の時刻の文字 'YYYY-MM-DD HH:MM:SS' に。 */
+export function localText(ms: unknown): string | null {
+  if (ms === null || ms === undefined || typeof ms === "boolean") return null;
+  const n = Number(ms);
+  if (!Number.isFinite(n)) return String(ms);
+  const d = new Date(n);
+  if (Number.isNaN(d.getTime())) return String(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+/** 文が 1 つだけか（最後の ; は除いて）。 */
+export function oneStatement(text: string): string {
+  const t = (text || "").trim().replace(/;+\s*$/, "").trim();
+  return t;
+}
+
+/** `:名前` の値を oo1 の bind の形（{":名前": 値}）に。 */
+export function bindings(sql: string, values: Record<string, unknown> | undefined): Record<string, SqlValue> {
+  const out: Record<string, SqlValue> = {};
+  for (const n of parameters(sql)) out[`:${n}`] = plain(values?.[n]);
+  return out;
+}
+
+/** 文の準備（authorizer つき）。ほかの文が続いていれば誤り。 */
+export function withAuthorizer<T>(db: Db, auth: Authorizer, run: () => T): T {
+  const capi = sqlite().capi;
+  capi.sqlite3_set_authorizer(db.pointer as never, (_p: unknown, action: number, a1: string | 0, a2: string | 0) => auth(action, a1, a2), 0 as never);
+  try {
+    return run();
+  } finally {
+    capi.sqlite3_set_authorizer(db.pointer as never, 0 as never, 0 as never);
+  }
+}
+
+/** 文が 2 つ以上なら誤り（oo1 の prepare は 2 つ目を黙って捨てるため、ここで確かめる）。 */
+export function checkSingle(db: Db, text: string): void {
+  const s = sqlite();
+  const w = s.wasm;
+  const stack = w.pstack.pointer;
+  try {
+    const ppStmt = w.pstack.allocPtr();
+    const pzTail = w.pstack.allocPtr();
+    const sql = w.allocCString(text, false);
+    try {
+      const rc = s.capi.sqlite3_prepare_v2(db.pointer as never, sql as never, -1, ppStmt as never, pzTail as never);
+      const stmt = w.peekPtr(ppStmt);
+      if (stmt) s.capi.sqlite3_finalize(stmt as never);
+      if (rc !== 0) return; // 誤りは本番の準備で出す
+      const tail = w.cstrToJs(w.peekPtr(pzTail) as never) as string;
+      if (tail.replace(/--[^\n]*|\/\*[\s\S]*?(\*\/|$)/g, "").trim()) throw new AnalysisError("一度に実行できる文は 1 つ");
+    } finally {
+      w.dealloc(sql as never);
+    }
+  } finally {
+    w.pstack.restore(stack);
+  }
+}
+
+/** 読んだ表を入れた、メモリの中のデータベース。 */
+export class Database {
+  db: Db;
+  tables = new Map<string, Column[]>();
+
+  constructor() {
+    const s = sqlite();
+    this.db = new s.oo1.DB(":memory:", "c");
+    // authorizer と二重に: ほかのデータベースはつながず、大きすぎる値は作らない
+    s.capi.sqlite3_limit(this.db.pointer as never, s.capi.SQLITE_LIMIT_ATTACHED, 0);
+    s.capi.sqlite3_limit(this.db.pointer as never, s.capi.SQLITE_LIMIT_LENGTH, LENGTH_LIMIT);
+  }
+
+  close(): void {
+    this.db.close();
+  }
+
+  /** 表 `name` を `columns` で作り、`rows` を入れる。入れた行の数。 */
+  add(name: string, columns: Column[], rows: Iterable<unknown[]>): number {
+    if (!columns.length) throw new AnalysisError(`${name} に列がない`);
+    const seen = new Set<string>();
+    for (const c of columns) {
+      if (seen.has(c.name.toLowerCase())) throw new AnalysisError(`${name} に同じ名前の列が 2 つ（${c.name}）`);
+      seen.add(c.name.toLowerCase());
+    }
+    const spec = columns.map((c) => `${quoteName(c.name)} ${c.type}`).join(", ");
+    this.db.exec(`DROP TABLE IF EXISTS ${quoteName(name)}`);
+    this.db.exec(`CREATE TABLE ${quoteName(name)} (${spec})`);
+    const st = this.db.prepare(`INSERT INTO ${quoteName(name)} VALUES (${columns.map(() => "?").join(", ")})`);
+    let n = 0;
+    this.db.exec("BEGIN");
+    try {
+      for (const r of rows) {
+        st.bind(columns.map((_c, i) => plain(r[i])));
+        st.stepReset();
+        n++;
+      }
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    } finally {
+      st.finalize();
+    }
+    this.tables.set(name, [...columns]);
+    return n;
+  }
+
+  /** 読み取りの文を 1 つ実行する（ほかは断る）。列と行。 */
+  run(sql: string, values?: Record<string, unknown>, cancelled?: () => boolean, limit = RESULT_LIMIT): Result {
+    const text = oneStatement(sql);
+    if (!text) throw new AnalysisError("SQL が空");
+    const missing = parameters(text).filter((n) => values?.[n] === undefined || values?.[n] === null);
+    if (missing.length) throw new AnalysisError(`値が未入力: ${missing.map((n) => ":" + n).join("、")}`);
+    const start = performance.now();
+    const capi = sqlite().capi;
+    if (cancelled) capi.sqlite3_progress_handler(this.db.pointer as never, 10_000, () => (cancelled() ? 1 : 0), 0 as never);
+    try {
+      return withAuthorizer(this.db, readingOnly, () => {
+        checkSingle(this.db, text);
+        let st;
+        try {
+          st = this.db.prepare(text);
+        } catch (e) {
+          throw new AnalysisError(sqlMessage(e));
+        }
+        try {
+          if (!st.columnCount) throw new AnalysisError("結果を返す SELECT 文（または WITH …）で書く");
+          if (st.parameterCount) st.bind(bindings(text, values));
+          const columns = st.getColumnNames();
+          const rows: SqlValue[][] = [];
+          while (st.step()) {
+            if (rows.length > limit) break;
+            rows.push(st.get([]));
+          }
+          return { columns, rows: rows.slice(0, limit), cut: rows.length > limit, seconds: (performance.now() - start) / 1000 };
+        } catch (e) {
+          if (e instanceof AnalysisError) throw e;
+          if (cancelled?.()) throw new AnalysisError("取消");
+          throw new AnalysisError(sqlMessage(e));
+        } finally {
+          st.finalize();
+        }
+      });
+    } finally {
+      if (cancelled) capi.sqlite3_progress_handler(this.db.pointer as never, 0, 0 as never, 0 as never);
+    }
+  }
+}

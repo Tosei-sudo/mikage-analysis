@@ -152,6 +152,33 @@ export const TABLES = [
     edges: [{ from: ["ref", "info"], typed: { type: "type", item: "item", hint: "label",
       types: { event: "event", thing: "thing", observation: "obs", building: "building" } }, label: "参考情報" }] },
 ];
+/** SQL だけで使う表（ネットワーク図には出さない）の、設定ファイルの項目。 */
+export const SQL_ONLY = [
+  { t: "TBL_SENSOR_MODE", at: ["sensorCatalogs[]"] },
+  { t: "TBL_SATELLITE_ALIAS", at: ["satelliteAliases", "satelliteAliases[]"] },
+  { t: "TBL_ALERT_RULE", at: ["alertReports.rules"] },
+  { t: "TBL_ALERT_GEOFENCE", at: ["alertReports.geofences"] },
+  { t: "TBL_ASSIGNMENT", at: ["assignments"] },
+  { t: "TBL_HANDOVER_MEMO", at: ["handover.table"] },
+  { t: "TBL_DETECTION", at: ["detectionOutputs[]"] },
+  { t: "TBL_PLACE_NAME", at: ["geocoders[]"] },
+  { t: "TBL_IMAGING_QUOTA", at: ["requestStores[].quotas"], fieldsAt: "quotaFields" },
+  { t: "TBL_INTEREST_POINT", at: ["interests.points"] },
+  { t: "TBL_INTEREST_AREA", at: ["interests.areas"] },
+  { t: "TBL_USER_ROLE", at: ["userRoles"] },
+  { t: "TBL_SATELLITE_OUTAGE", at: ["satelliteOutages"] },
+  { t: "TBL_GLOSSARY", at: ["glossary"] },
+  { t: "TBL_IMAGE_CORRECTION", at: ["imageCorrections"] },
+  { t: "TBL_FEATURE_USE", at: ["featureUse"] },
+  { t: "TBL_TRAINING_EXERCISE", at: ["training.exercises.exercises"] },
+  { t: "TBL_TRAINING_ANSWER", at: ["training.exercises.answers"] },
+  { t: "TBL_TRAINING_RESULT", at: ["training.exercises.results"] },
+];
+/** 設定ファイルから読むすべての表（MIKAGE の表の定義の順）。 */
+export const ALL_SPECS = (() => {
+  const by = new Map([...TABLES, ...SQL_ONLY].map((s) => [s.t, s]));
+  return Object.keys(SCHEMA.tables).filter((t) => by.has(t)).map((t) => by.get(t));
+})();
 export const TABLE_OF = Object.fromEntries(TABLES.map((s) => [s.t, s]));
 /** 表のある種類（ない種類＝モノは、ID と名前だけで完結する）。 */
 export const KIND_HAS_TABLE = new Set(TABLES.map((s) => s.kind).filter(Boolean));
