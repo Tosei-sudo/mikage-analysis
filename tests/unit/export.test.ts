@@ -39,6 +39,9 @@ describe("PowerPoint", () => {
     expect(xml).toContain("<c:scatterChart>");
     expect(xml).not.toMatch(/<c:v><\/c:v>/);
     expect((xml.match(/<c:ser>/g) ?? []).length).toBe(2);
+    // 軸の数字は下と左（値が負でも 0 の線に重ならない）。値の軸に項目の軸の要素を入れない
+    expect((xml.match(/<c:tickLblPos val="low"\/>/g) ?? []).length).toBe(2);
+    expect(xml).not.toMatch(/<c:valAx>[\s\S]*?(<c:auto |lblAlgn|noMultiLvlLbl)[\s\S]*?<\/c:valAx>/);
   });
 
   it("時刻の折れ線: 日付の軸（Excel の日付の数）", async () => {
@@ -49,6 +52,18 @@ describe("PowerPoint", () => {
     expect(xml).toContain("<c:dateAx>");
     expect(xml).toContain("yyyy/m/d");
     expect(xml).toContain(">46357<");
+    // 項目の軸だけの要素は入れない。2 日なら目盛りは PowerPoint に任せる
+    expect(xml).not.toMatch(/lblAlgn|noMultiLvlLbl/);
+    expect(xml).not.toContain("<c:majorTimeUnit");
+  });
+
+  it("時刻の折れ線: 期間が長いと目盛りを週・月ごとに（順は baseTimeUnit・majorUnit・majorTimeUnit）", async () => {
+    const t0 = new Date(2026, 8, 28).getTime();
+    const week = (n: number) => chartDeck({ kind: "time", times: Array.from({ length: n }, (_x, i) => t0 + i * 7 * 86400000), withTime: false, markers: true, xTitle: "週", yTitle: "件数", series: [{ name: "件数", values: Array.from({ length: n }, (_x, i) => i), color: "#257de0" }] }, { title: "週ごと" });
+    const nine = await (await open(await pptxBytes(week(9)))).chart();
+    expect(nine).toContain('<c:baseTimeUnit val="days"/><c:majorUnit val="7"/><c:majorTimeUnit val="days"/>');
+    const year = await (await open(await pptxBytes(week(52)))).chart();
+    expect(year).toContain('<c:majorUnit val="2"/><c:majorTimeUnit val="months"/>');
   });
 
   const scene = (n: number): Scene => ({

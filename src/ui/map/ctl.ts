@@ -15,7 +15,7 @@ import { platformModifierKeyOnly } from "ol/events/condition";
 import { defaults as defaultControls } from "ol/control/defaults";
 import ScaleLine from "ol/control/ScaleLine";
 import { fromLonLat } from "ol/proj";
-import { createEmpty, extend, isEmpty, type Extent } from "ol/extent";
+import { containsExtent, createEmpty, extend, isEmpty, type Extent } from "ol/extent";
 import { Circle as CircleStyle, Fill, Icon, RegularShape, Stroke, Style, Text } from "ol/style";
 import type BaseLayer from "ol/layer/Base";
 import type Layer from "ol/layer/Layer";
@@ -65,6 +65,8 @@ const byOl = new Map<Layer, Rec>();
 let fitPending = true;
 /** 最後に寄せたのが自動で、そのあと人が地図を動かしていない（大きさが変わったら寄せ直す）。 */
 let autoFitted = false;
+/** 最後に自分で寄せたときの地図の大きさ（大きさが変わったら寄せ直す）。 */
+let fitSize = "";
 let tip: HTMLDivElement | null = null;
 
 const surface = () => cssColor("--surface") || "#ffffff";
@@ -388,6 +390,7 @@ export function mount(target: HTMLElement, tipEl: HTMLDivElement): void {
     pick(hit.rec, hit.rows, add);
   });
   new ResizeObserver(() => updateSize()).observe(target);
+  map.on("change:size", () => refitIfResized());
   effect(() => {
     void ms.layers.value;
     void ms.areaShapes.value;
@@ -542,6 +545,22 @@ export function fitAll(animate = true): void {
   if (isEmpty(ext)) return;
   map.getView().fit(ext, { padding: [40, 40, 40, 40], maxZoom: 15, duration: animate ? 300 : 0 });
   autoFitted = !animate;
+  fitSize = map.getSize()!.join(",");
+}
+
+/** 自分で寄せたあと（まだ動かしていない）に地図の大きさが変わったら（時間の帯が出たときなど）寄せ直す。 */
+function refitIfResized(): void {
+  if (map && autoFitted && !fitPending && hasSize() && map.getSize()!.join(",") !== fitSize) fitAll(false);
+}
+
+/** 見えている層が全部、地図の中に入っているか（テスト用）。 */
+export function allInView(): boolean {
+  if (!map || !hasSize()) return false;
+  const view = map.getView().calculateExtent(map.getSize());
+  return ms.layers.value.every((l) => {
+    const rec = recs.get(l.id);
+    return !rec || !l.spec.visible || isEmpty(rec.built.extent) || containsExtent(view, rec.built.extent);
+  });
 }
 
 /** 選んだ行に寄せる。寄せる行がなければ false。 */
@@ -565,9 +584,9 @@ export const fitWhenReady = () => { fitPending = true; };
 /** 地図の大きさを測り直す（画面を出したとき）。寄せる予定があれば寄せる。 */
 export function updateSize(): void {
   if (!map) return;
-  const before = map.getSize()?.join(",");
   map.updateSize();
-  if (autoFitted && !fitPending && hasSize() && map.getSize()!.join(",") !== before) fitAll(false);
+  // OpenLayers も自分で大きさを測り直すので、前の大きさではなく寄せたときの大きさと比べる
+  refitIfResized();
   if (fitPending && hasSize() && ms.layers.value.some((l) => l.spec.visible)) {
     fitPending = false;
     fitAll(false);
