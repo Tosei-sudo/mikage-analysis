@@ -1,0 +1,206 @@
+// 背景地図（MIKAGE の設定ファイルの baseMaps・defaultBaseMap と同じ決まり。mikage/core/basemaps.py）。
+// 地図のタイルは設定ファイルの URL から読む（ページの部品ではなく、表の URL と同じ「読み先」）。何も選ばなければ読まない。
+import LayerGroup from "ol/layer/Group";
+import TileLayer from "ol/layer/Tile";
+import VectorTileLayer from "ol/layer/VectorTile";
+import XYZ from "ol/source/XYZ";
+import VectorTileSource from "ol/source/VectorTile";
+import MVT from "ol/format/MVT";
+import { Fill, Stroke, Style } from "ol/style";
+import type BaseLayer from "ol/layer/Base";
+
+export type BaseMapType = "xyz" | "mvt" | "style" | "esri";
+export const TYPES: BaseMapType[] = ["xyz", "mvt", "style", "esri"];
+
+export interface BaseMap {
+  id: string;
+  label: string;
+  type: BaseMapType;
+  url: string;
+  attributions: string;
+  maxZoom: number;
+  /** esri: サーバーのほかのスタイル。 */
+  style: string;
+}
+
+const GSI = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>';
+const OSM = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
+
+/** 設定ファイルに baseMaps がないときの一覧（MIKAGE と同じ）。 */
+export const DEFAULT_BASE_MAPS: BaseMap[] = [
+  { id: "gsi-std", label: "地理院 標準", type: "xyz", url: "https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", attributions: GSI, maxZoom: 18, style: "" },
+  { id: "gsi-pale", label: "地理院 淡色", type: "xyz", url: "https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", attributions: GSI, maxZoom: 18, style: "" },
+  { id: "gsi-photo", label: "地理院 写真", type: "xyz", url: "https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", attributions: GSI, maxZoom: 18, style: "" },
+  { id: "gsi-vector", label: "地理院 ベクトル", type: "style", url: "https://gsi-cyberjapan.github.io/optimal_bvmap/style/std.json", attributions: GSI, maxZoom: 16, style: "" },
+  { id: "osm", label: "OpenStreetMap", type: "xyz", url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attributions: OSM, maxZoom: 19, style: "" },
+  { id: "esri-osm", label: "OpenStreetMap（Esri ベクトル）", type: "esri", url: "https://basemaps.arcgis.com/arcgis/rest/services/OpenStreetMap_v2/VectorTileServer", attributions: `Esri, ${OSM}`, maxZoom: 22, style: "" },
+];
+
+const URL_RE = /^(https?:)?\/\/|^\.{0,2}\//;
+
+/** URL の指す背景地図の種類。 */
+export function baseMapType(url: string): BaseMapType {
+  const path = url.split(/[?#]/, 1)[0];
+  if (/\/VectorTileServer\/?$/i.test(path)) return "esri";
+  if (path.includes("{z}")) return /\.(pbf|mvt)$/i.test(path) ? "mvt" : "xyz";
+  return "style";
+}
+
+/** baseMaps の 1 つ（読めなければ null と problems に理由）。 */
+export function baseMapOf(v: unknown, problems: string[], i: number): BaseMap | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) {
+    problems.push(`baseMaps[${i}] はオブジェクトで指定`);
+    return null;
+  }
+  const o = v as Record<string, unknown>;
+  const { id, label, type, url, style, maxZoom, attributions } = o;
+  if (typeof id !== "string" || !id || typeof url !== "string" || !URL_RE.test(url)) {
+    problems.push(`baseMaps[${i}] に id か url（http(s) か相対パス）なし`);
+    return null;
+  }
+  if (type !== undefined && type !== null && !TYPES.includes(type as BaseMapType)) {
+    problems.push(`baseMaps[${i}] の type「${String(type)}」は xyz・mvt・style・esri のいずれかで指定`);
+    return null;
+  }
+  const kind = (type as BaseMapType) || baseMapType(url);
+  if (style !== undefined && !(typeof style === "string" && URL_RE.test(style))) problems.push(`baseMaps[${i}] の style は http(s) か相対パスの URL で指定`);
+  const goodZoom = typeof maxZoom === "number" && Number.isInteger(maxZoom) && maxZoom >= 0 && maxZoom <= 30;
+  return {
+    id, label: typeof label === "string" && label ? label : id, type: kind, url,
+    attributions: typeof attributions === "string" ? attributions : "",
+    maxZoom: goodZoom ? (maxZoom as number) : kind === "mvt" ? 14 : 18,
+    style: kind === "esri" && typeof style === "string" && URL_RE.test(style) ? style : "",
+  };
+}
+
+/** 設定ファイルの baseMaps（なければ決まった一覧）と defaultBaseMap。 */
+export function baseMapsOf(raw: Record<string, unknown> | null | undefined, problems: string[] = []): { list: BaseMap[]; initial: string } {
+  const value = raw?.baseMaps;
+  let list: BaseMap[];
+  if (value === undefined) list = DEFAULT_BASE_MAPS;
+  else if (!Array.isArray(value)) {
+    problems.push("baseMaps は配列で指定");
+    list = DEFAULT_BASE_MAPS;
+  } else {
+    list = [];
+    value.forEach((v, i) => {
+      const b = baseMapOf(v, problems, i);
+      if (!b) return;
+      if (list.some((x) => x.id === b.id)) problems.push(`baseMaps の id「${b.id}」が重複`);
+      else list.push(b);
+    });
+  }
+  const d = raw?.defaultBaseMap;
+  let initial = "";
+  if (typeof d === "string" && d) {
+    if (list.some((b) => b.id === d)) initial = d;
+    else problems.push(`defaultBaseMap「${d}」は baseMaps になし`);
+  }
+  return { list, initial };
+}
+
+/** URL の {z} などを、URL の書き直しで %7B…%7D にされたものから戻す。 */
+const unbrace = (url: string) => url.replace(/%7B/gi, "{").replace(/%7D/gi, "}");
+
+/** 相対 URL を開ける形に（ページが http(s) で開かれていればその場所から。ファイルとして開いたなら解けない）。 */
+export function resolveUrl(url: string, base = typeof document !== "undefined" ? document.baseURI : ""): string | null {
+  if (url.startsWith("//")) return "https:" + url;
+  if (/^https?:\/\//i.test(url)) return url;
+  if (/^https?:\/\//i.test(base)) return unbrace(new URL(url, base).href);
+  return null;
+}
+
+const PMTILES = /^pmtiles:\/\/(.+?\.pmtiles)(?:\/\{z\}\/\{x\}\/\{y\}.*)?$/i;
+/** PMTiles のファイルを {z}/{x}/{y} のタイルでも配っているもの（地理院 最適化ベクトルタイル）。 */
+export const PMTILES_AS_XYZ: Record<string, string> = {
+  "https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/optimal_bvmap-v1.pmtiles": "https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/{z}/{x}/{y}.pbf",
+};
+
+type GlStyle = { sources?: Record<string, Record<string, unknown>>; glyphs?: string; [k: string]: unknown };
+
+/** スタイルの pmtiles:// の読み先を {z}/{x}/{y} に（OpenLayers は PMTiles を読めない）。読めない PMTiles があれば名前を返す。 */
+export function rewritePmtiles(style: GlStyle): string[] {
+  const missing: string[] = [];
+  for (const src of Object.values(style.sources ?? {})) {
+    const urls = [src.url, ...(Array.isArray(src.tiles) ? src.tiles : [])].filter((u): u is string => typeof u === "string");
+    for (const u of urls) {
+      const m = PMTILES.exec(u);
+      if (!m) continue;
+      const xyz = PMTILES_AS_XYZ[m[1]];
+      if (xyz) {
+        delete src.url;
+        src.tiles = [xyz];
+      } else missing.push(m[1]);
+      break;
+    }
+  }
+  return missing;
+}
+
+/**
+ * ArcGIS の VectorTileServer のスタイル（resources/styles/root.json）の読み先を、サーバーの情報（?f=json の tiles）の
+ * タイルの URL に直す（スタイルの "url": "../../" は TileJSON ではないため）。
+ */
+export function esriStyle(style: GlStyle, service: { tiles?: string[]; maxzoom?: number; tileInfo?: { lods?: unknown[] } }, serverUrl: string): GlStyle {
+  const base = serverUrl.replace(/\/+$/, "") + "/";
+  const tiles = (service.tiles?.length ? service.tiles : ["tile/{z}/{y}/{x}.pbf"]).map((t) => unbrace(new URL(t, base).href));
+  const maxzoom = service.maxzoom ?? (service.tileInfo?.lods ? service.tileInfo.lods.length - 1 : 15);
+  for (const src of Object.values(style.sources ?? {})) {
+    if (src.type !== "vector") continue;
+    delete src.url;
+    src.tiles = tiles;
+    src.maxzoom = maxzoom;
+  }
+  return style;
+}
+
+/** スタイルの中の相対 URL（sprite・glyphs）を、スタイルの URL からの絶対 URL に。 */
+function absolutize(style: GlStyle, styleUrl: string): GlStyle {
+  for (const key of ["sprite", "glyphs"] as const) {
+    const v = style[key];
+    if (typeof v === "string" && !/^[a-z]+:\/\//i.test(v)) style[key] = unbrace(new URL(v, styleUrl).href);
+  }
+  return style;
+}
+
+async function getJson(url: string): Promise<GlStyle> {
+  const res = await fetch(url, { credentials: "omit" });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}（${url}）`);
+  return (await res.json()) as GlStyle;
+}
+
+/** 線と面を灰色で描く（スタイルのない {z}/{x}/{y}.pbf のタイル）。 */
+const plainVector = new Style({ stroke: new Stroke({ color: "rgba(110,118,132,0.7)", width: 0.8 }), fill: new Fill({ color: "rgba(160,168,180,0.18)" }) });
+
+/** 背景地図の層（いちばん下に置く）。スタイルの読み込みに失敗したら投げる。 */
+export async function baseLayer(b: BaseMap): Promise<BaseLayer> {
+  const url = resolveUrl(b.url);
+  if (!url) throw new Error(`相対パスの URL（${b.url}）は、ページを http で開いたときだけ読める`);
+  const attributions = b.attributions || undefined;
+  if (b.type === "xyz") {
+    return new TileLayer({ source: new XYZ({ url, maxZoom: b.maxZoom, crossOrigin: "anonymous", attributions }) });
+  }
+  if (b.type === "mvt") {
+    return new VectorTileLayer({ source: new VectorTileSource({ url, format: new MVT(), maxZoom: b.maxZoom, attributions }), style: plainVector, declutter: true });
+  }
+  const { apply } = await import("ol-mapbox-style");
+  const group = new LayerGroup();
+  let style: GlStyle;
+  let styleUrl: string;
+  if (b.type === "esri") {
+    const server = url.split("?", 1)[0].replace(/\/+$/, "");
+    styleUrl = b.style ? resolveUrl(b.style) ?? `${server}/resources/styles/root.json` : `${server}/resources/styles/root.json`;
+    const [s, service] = await Promise.all([getJson(styleUrl), getJson(`${server}?f=json`)]);
+    style = esriStyle(s, service as never, server);
+  } else {
+    styleUrl = url;
+    style = await getJson(url);
+    const missing = rewritePmtiles(style);
+    if (missing.length) throw new Error(`PMTiles（${missing.join("、")}）は読めない。{z}/{x}/{y} のタイルの URL のスタイルにする`);
+  }
+  absolutize(style, styleUrl);
+  // webfonts: false … 文字の形をネットから読まない（字はブラウザの字体で描く）
+  await apply(group, style as never, { styleUrl, webfonts: false });
+  if (attributions) group.getLayers().forEach((l) => (l as TileLayer).getSource?.()?.setAttributions?.(attributions));
+  return group;
+}

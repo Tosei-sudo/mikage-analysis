@@ -91,3 +91,18 @@ pre.plan { font: 12px/1.5 var(--mono); white-space: pre-wrap; background: var(--
 dialog.modal:has(pre.plan) { width: min(860px, calc(100vw - 32px)); }
 .sqlMain > .seg.sub { align-self: flex-start; }
 .sqlMain > .seg.sub button { font-size: 12px; padding: 3px 10px; }
+/* 左の欄: 作業データ・分析ノート・表の一覧 */
+.sqlSide { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--line); }
+.sqlSide > .sqlNav { flex: 1; min-height: 0; border-right: 0; }
+.sideBox { padding: 6px 12px 8px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.sideBox h3 { margin: 4px 0; }
+.sideBox .note.on { color: var(--text); background: var(--accent-bg); border-radius: 4px; padding: 2px 6px; }
+.sideBox .btns { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.sideBox .btns .button, .sideBox .btns button { font-size: 12px; padding: 2px 8px; }
+.sideBox .entries { margin: 2px 0; padding-left: 20px; max-height: 160px; overflow: auto; }
+.sideBox .entries li { display: flex; align-items: center; gap: 4px; padding: 1px 0; }
+.sideBox .entries li::marker { color: var(--muted); }
+.sideBox .entries .link { text-align: left; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sideBox .entries .kind { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.sideBox .entries .icon { border: 0; background: none; padding: 0 3px; color: var(--muted); }
+.sideBox .entries li.busy .link::after { content: " …"; }

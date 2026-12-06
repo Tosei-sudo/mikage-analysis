@@ -8,6 +8,7 @@ import { fold } from "../sql/text";
 import type { Analysis, Pick } from "./query";
 import { picks } from "./query";
 import type { RdfTable } from "./rdf";
+import { workTable } from "../work/store";
 
 export interface SparqlRead {
   pick: Pick;
@@ -51,7 +52,7 @@ export async function prepareSparql(client: Client, a: Analysis, tables: Table[]
 export function sparqlEstimate(reads: SparqlRead[], limit: number): number {
   let n = 0;
   for (const r of reads) {
-    if (!r.info) continue;
+    if (!r.info || workTable(r.pick.table)) continue;
     const page = Math.max(1, Math.min(PAGE, r.info.maxRecordCount || PAGE));
     n += r.count === null ? 1 : Math.max(1, Math.ceil(Math.min(r.count, limit) / page));
   }
@@ -67,6 +68,11 @@ export function describeSparql(a: Analysis, reads: SparqlRead[], conditions: Rec
     const t = r.pick.table;
     lines.push(`${n + 1}. ${t.title && t.title !== t.name ? `${t.name}（${t.title}）` : t.name}`);
     lines.push(`   読む理由: ${r.pick.why.join("、")}`);
+    const saved = workTable(t);
+    if (saved) {
+      lines.push(`   作業データから読む: ${fmt(saved.rows.length)} 行（サーバーには聞かない）`, "");
+      return;
+    }
     if (!r.info) lines.push(`   レイヤーの情報を読めない: ${r.problem}`);
     else {
       if (r.count !== null) lines.push(`   件数: ${fmt(r.count)} 行（サーバーの答え）${r.count > limit ? `。上限 ${fmt(limit)} 行を超える（読み込み条件で絞る）` : ""}`);
@@ -104,7 +110,7 @@ export async function readSparql(client: Client, reads: SparqlRead[], opt: {
     const dates = new Set(r.info.fields.filter((f) => String(f.type ?? "").toLowerCase() === "esrifieldtypedate").map((f) => f.name as string));
     out.push({ table: t, columns, rows, dates });
     const ages = got.filter((n) => n.startsWith("cache:")).map((n) => Number(n.split(":")[1]));
-    const parts = [...(columns.length < t.columns.length ? [`サーバーで絞り込み: 列 ${columns.length}/${t.columns.length}`] : []),
+    const parts = got.includes("work") ? ["作業データから"] : [...(columns.length < t.columns.length ? [`サーバーで絞り込み: 列 ${columns.length}/${t.columns.length}`] : []),
       ...(ages.length ? [got.includes("read") ? "一部キャッシュ" : `キャッシュ（${ago(Math.max(...ages))}）`] : [])];
     notes.push([t.name, rows.length, parts.join("、")]);
   }));

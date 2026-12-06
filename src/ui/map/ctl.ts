@@ -1,0 +1,624 @@
+// 地図（OpenLayers）の操作: 層を作り直す・時間と選択で描き直す・指した行・選ぶ・寄せる・画像と GeoJSON で保存。
+import { effect, signal } from "@preact/signals";
+import OlMap from "ol/Map";
+import View from "ol/View";
+import Feature, { type FeatureLike } from "ol/Feature";
+import VectorLayer from "ol/layer/Vector";
+import VectorSource from "ol/source/Vector";
+import Cluster from "ol/source/Cluster";
+import Polygon from "ol/geom/Polygon";
+import Point from "ol/geom/Point";
+import LineString from "ol/geom/LineString";
+import GeoJSON from "ol/format/GeoJSON";
+import DragBox from "ol/interaction/DragBox";
+import { platformModifierKeyOnly } from "ol/events/condition";
+import { defaults as defaultControls } from "ol/control/defaults";
+import ScaleLine from "ol/control/ScaleLine";
+import { fromLonLat } from "ol/proj";
+import { createEmpty, extend, isEmpty, type Extent } from "ol/extent";
+import { Circle as CircleStyle, Fill, RegularShape, Stroke, Style, Text } from "ol/style";
+import type BaseLayer from "ol/layer/Base";
+import type Layer from "ol/layer/Layer";
+import { status } from "../../core/esri.js";
+import { build, radiusOf, type Built } from "../../map/build";
+import { binPoints, type Cell } from "../../map/grid";
+import { heatLayer } from "../../map/heat";
+import { OTHER, cssColor, valueScale, withAlpha, type Scale } from "../../map/colors";
+import { baseLayer } from "../../map/basemap";
+import { DRAW_LABEL, AGG_LABEL } from "../../map/spec";
+import * as sql from "../sql/state";
+import * as ms from "./state";
+
+interface Rec {
+  layer: ms.MapLayer;
+  built: Built;
+  ol: Layer;
+  /** 点・線・面の層の形（時間で絞る前）。 */
+  source?: VectorSource;
+  /** まとめる層の中身（時間で絞ったもの）。 */
+  inner?: VectorSource;
+  /** 格子の色（時間で絞る前の全部の格子で決める）。 */
+  gridScale?: Scale;
+  cells?: Cell[];
+  /** 時間の列がある層。 */
+  timed: boolean;
+}
+
+/** 時間の帯に出す、見えている層の時刻（行ごと）。 */
+export const timeStats = signal<{ range: [number, number]; times: number[] } | null>(null);
+/** 見えている層の凡例。 */
+export const legends = signal<{ id: number; name: string; draw: string; items: [string, string][]; note: string; heat?: boolean }[]>([]);
+
+let map: OlMap | null = null;
+let base: BaseLayer | null = null;
+let baseFor = "";
+const recs = new Map<number, Rec>();
+const byOl = new Map<Layer, Rec>();
+let fitPending = true;
+/** 最後に寄せたのが自動で、そのあと人が地図を動かしていない（大きさが変わったら寄せ直す）。 */
+let autoFitted = false;
+let tip: HTMLDivElement | null = null;
+
+const surface = () => cssColor("--surface") || "#ffffff";
+const ink = () => cssColor("--text") || "#1d2433";
+
+function inWindow(t: number | null | undefined, t0?: number | null): boolean {
+  const w = ms.timeWindow.value;
+  if (!w) return true;
+  if (t === null || t === undefined) return false;
+  if (t < w[0] || t > w[1]) return false;
+  return t0 === null || t0 === undefined || t0 >= w[0];
+}
+
+const selectedSet = (rec: Rec) => (ms.linked(rec.layer) ? sql.selected.value : null);
+
+// ---- 形の描き方 ----------------------------------------------------------------------------------
+
+const styleCache = new Map<string, Style>();
+function cached(key: string, make: () => Style): Style {
+  let s = styleCache.get(key);
+  if (!s) {
+    if (styleCache.size > 4000) styleCache.clear();
+    styleCache.set(key, (s = make()));
+  }
+  return s;
+}
+
+function pointStyle(color: string, r: number, sel: boolean): Style {
+  return cached(`p|${color}|${r}|${sel}`, () => new Style({
+    image: new CircleStyle({ radius: sel ? r + 2 : r, fill: new Fill({ color }), stroke: new Stroke({ color: sel ? ink() : surface(), width: sel ? 2.5 : 1.2 }) }),
+    zIndex: sel ? 10 : 1,
+  }));
+}
+
+function lineStyle(color: string, sel: boolean, gap: boolean): Style {
+  return cached(`l|${color}|${sel}|${gap}`, () => new Style({ stroke: new Stroke({ color: sel ? ink() : color, width: sel ? 4 : 2, lineDash: gap ? [4, 6] : undefined, lineCap: "round" }), zIndex: sel ? 10 : 1 }));
+}
+
+function areaStyle(color: string, sel: boolean): Style {
+  return cached(`a|${color}|${sel}`, () => new Style({
+    fill: new Fill({ color: withAlpha(color, 0.42) }),
+    stroke: new Stroke({ color: sel ? ink() : color, width: sel ? 3 : 1.2 }),
+    image: new CircleStyle({ radius: sel ? 7 : 5, fill: new Fill({ color }), stroke: new Stroke({ color: sel ? ink() : surface(), width: sel ? 2.5 : 1.2 }) }),
+    zIndex: sel ? 10 : 1,
+  }));
+}
+
+function arrowStyle(line: LineString, color: string, sel: boolean): Style {
+  const [a, b] = line.getCoordinates();
+  return new Style({
+    geometry: new Point(b),
+    image: new RegularShape({ points: 3, radius: sel ? 7 : 5.5, fill: new Fill({ color: sel ? ink() : color }), rotation: Math.PI / 2 - Math.atan2(b[1] - a[1], b[0] - a[0]) }),
+    zIndex: sel ? 11 : 2,
+  });
+}
+
+function featureStyle(rec: Rec) {
+  return (f: FeatureLike): Style | Style[] | undefined => {
+    if (rec.timed && !inWindow(f.get("t"), f.get("t0"))) return undefined;
+    const sel = Boolean(selectedSet(rec)?.has(f.get("row")));
+    const color = rec.built.scale.color(f.get("c"));
+    const type = f.getGeometry()!.getType();
+    if (type === "Point" || type === "MultiPoint") {
+      const r = f.get("vertex") ? 2.5 : radiusOf(f.get("s"), rec.built.sizeRange);
+      return rec.layer.spec.draw === "area" ? areaStyle(color, sel) : pointStyle(color, Math.round(r * 2) / 2, sel);
+    }
+    if (type === "LineString" || type === "MultiLineString") {
+      const s = lineStyle(color, sel, Boolean(f.get("gap")));
+      return rec.layer.spec.draw === "pair" ? [s, arrowStyle(f.getGeometry() as LineString, color, sel)] : s;
+    }
+    return areaStyle(color, sel);
+  };
+}
+
+function clusterStyle(rec: Rec) {
+  const one = featureStyle(rec);
+  return (f: FeatureLike): Style | Style[] | undefined => {
+    const members = f.get("features") as Feature[];
+    if (members.length === 1) return one(members[0]);
+    const sel = selectedSet(rec);
+    const any = sel ? members.some((m) => sel.has(m.get("row"))) : false;
+    const count = new Map<string, number>();
+    for (const m of members) {
+      const c = rec.built.scale.color(m.get("c"));
+      count.set(c, (count.get(c) ?? 0) + 1);
+    }
+    const color = [...count.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const r = Math.min(26, 9 + Math.log2(members.length) * 3);
+    return new Style({
+      image: new CircleStyle({ radius: r, fill: new Fill({ color: withAlpha(color, 0.85) }), stroke: new Stroke({ color: any ? ink() : surface(), width: any ? 2.5 : 1.5 }) }),
+      text: new Text({ text: members.length.toLocaleString("ja-JP"), font: "600 11px system-ui, sans-serif", fill: new Fill({ color: "#fff" }) }),
+      zIndex: any ? 10 : 3,
+    });
+  };
+}
+
+function cellStyle(rec: Rec) {
+  return (f: FeatureLike): Style => {
+    const sel = selectedSet(rec);
+    const any = sel ? (f.get("rows") as number[]).some((i) => sel.has(i)) : false;
+    const color = rec.gridScale?.color(f.get("value")) ?? OTHER;
+    return cached(`g|${color}|${any}`, () => new Style({ fill: new Fill({ color: withAlpha(color, 0.78) }), stroke: new Stroke({ color: any ? ink() : withAlpha(surface(), 0.8), width: any ? 2.5 : 0.6 }), zIndex: any ? 10 : 1 }));
+  };
+}
+
+// ---- 層を作る ------------------------------------------------------------------------------------
+
+function heatPoints(rec: Rec): [number, number, number][] {
+  const pts = rec.built.points.filter((p) => !rec.timed || inWindow(p[4]));
+  const max = rec.built.points.reduce((m, p) => Math.max(m, Math.abs(p[3])), 1e-9);
+  return pts.map((p) => [p[0], p[1], rec.layer.spec.weight ? Math.abs(p[3]) / max : 1]);
+}
+
+function gridCells(rec: Rec, all = false): Cell[] {
+  const s = rec.layer.spec;
+  const pts = rec.built.points.filter((p) => all || !rec.timed || inWindow(p[4])).map((p) => [p[0], p[1], p[2], p[3]] as [number, number, number, number]);
+  return binPoints(pts, s.cell, s.cellShape, s.weight ? s.agg : "count");
+}
+
+function cellFeatures(cells: Cell[]): Feature[] {
+  return cells.map((c) => new Feature({ geometry: new Polygon([c.ring]), rows: c.rows, value: c.value, count: c.count }));
+}
+
+function makeRec(layer: ms.MapLayer): Rec {
+  const built = build(layer.spec, layer.data, ms.areaShapes.value ?? undefined);
+  const timed = Boolean(layer.spec.time) && built.timeRange !== null;
+  const rec = { layer, built, timed } as Rec;
+  const s = layer.spec;
+  if (s.draw === "heat") {
+    rec.ol = heatLayer({ points: () => heatPoints(rec), radius: () => rec.layer.spec.radius, opacity: () => 1 }) as unknown as Layer;
+  } else if (s.draw === "grid") {
+    const all = gridCells(rec, true);
+    rec.gridScale = valueScale(all.map((c) => c.value));
+    rec.cells = timed ? gridCells(rec) : all;
+    rec.source = new VectorSource({ features: cellFeatures(rec.cells) });
+    rec.ol = new VectorLayer({ source: rec.source, style: cellStyle(rec) });
+  } else if (s.draw === "point" && s.cluster) {
+    rec.source = new VectorSource({ features: built.features });
+    rec.inner = new VectorSource({ features: built.features.filter((f) => !timed || inWindow(f.get("t"))) });
+    rec.ol = new VectorLayer({ source: new Cluster({ source: rec.inner, distance: 36, minDistance: 8 }), style: clusterStyle(rec) });
+  } else {
+    rec.source = new VectorSource({ features: built.features });
+    rec.ol = new VectorLayer({ source: rec.source, style: featureStyle(rec), declutter: false, renderBuffer: 40 });
+  }
+  rec.ol.setOpacity(s.opacity);
+  rec.ol.setVisible(s.visible);
+  return rec;
+}
+
+/** 時間が変わったとき: 時間で絞る層を描き直す。 */
+function retime(): void {
+  for (const rec of recs.values()) {
+    if (!rec.timed) continue;
+    const s = rec.layer.spec;
+    if (s.draw === "heat") (rec.ol.getSource() as { changed: () => void }).changed();
+    else if (s.draw === "grid") {
+      // 形の入れ物ごと替える（地図の中だけのこと。サーバーには何も送らない）
+      rec.cells = gridCells(rec);
+      rec.source = new VectorSource({ features: cellFeatures(rec.cells) });
+      (rec.ol as VectorLayer).setSource(rec.source);
+    } else if (rec.inner) {
+      rec.inner = new VectorSource({ features: rec.built.features.filter((f) => inWindow(f.get("t"))) });
+      (rec.ol.getSource() as Cluster).setSource(rec.inner);
+    } else rec.ol.changed();
+  }
+}
+
+/** 層の一覧が変わったとき: 変わった層だけ作り直し、重なりの順をそろえる。 */
+function sync(): void {
+  if (!map) return;
+  const list = ms.layers.value;
+  const areas = ms.areaShapes.value;
+  for (const [id, rec] of recs) {
+    const now = list.find((l) => l.id === id);
+    const usesAreas = now && (now.spec.place.kind === "area" || now.spec.place2?.kind === "area");
+    if (now && now.spec === rec.layer.spec && now.data === rec.layer.data && !(usesAreas && (rec as { areas?: unknown }).areas !== areas)) {
+      rec.layer = now;
+      continue;
+    }
+    // 見えるか・不透明度だけの変更は作り直さない
+    if (now && now.data === rec.layer.data && !usesAreas && sameShape(now.spec, rec.layer.spec)) {
+      rec.layer = now;
+      rec.ol.setVisible(now.spec.visible);
+      rec.ol.setOpacity(now.spec.opacity);
+      if (now.spec.draw === "heat") (rec.ol.getSource() as { changed: () => void }).changed();
+      continue;
+    }
+    map.removeLayer(rec.ol);
+    byOl.delete(rec.ol);
+    recs.delete(id);
+  }
+  for (const l of list) {
+    if (recs.has(l.id)) continue;
+    const rec = makeRec(l);
+    (rec as { areas?: unknown }).areas = areas;
+    recs.set(l.id, rec);
+    byOl.set(rec.ol, rec);
+    map.addLayer(rec.ol);
+  }
+  list.forEach((l, i) => recs.get(l.id)?.ol.setZIndex(10 + i));
+  updateStats();
+  if (fitPending && list.some((l) => l.spec.visible)) {
+    fitPending = false;
+    fitAll(false);
+  }
+}
+
+const SHAPE_KEYS = ["draw", "place", "place2", "time", "group", "color", "colorMode", "size", "weight", "cell", "cellShape", "agg", "cluster"] as const;
+function sameShape(a: ms.MapLayer["spec"], b: ms.MapLayer["spec"]): boolean {
+  return SHAPE_KEYS.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k])) && a.name === b.name;
+}
+
+function updateStats(): void {
+  const times: number[] = [];
+  let lo = Infinity;
+  let hi = -Infinity;
+  const legs: (typeof legends.value)[number][] = [];
+  for (const l of ms.layers.value) {
+    const rec = recs.get(l.id);
+    if (!rec || !l.spec.visible) continue;
+    if (rec.timed && rec.built.timeRange) {
+      lo = Math.min(lo, rec.built.timeRange[0]);
+      hi = Math.max(hi, rec.built.timeRange[1]);
+      if (l.spec.draw === "heat" || l.spec.draw === "grid") for (const p of rec.built.points) { if (p[4] !== null) times.push(p[4]); }
+      else for (const f of rec.built.features) { if (!f.get("seg") && f.get("t") !== null) times.push(f.get("t")); }
+    }
+    const s = l.spec;
+    const shown = l.data.rows.length - rec.built.skipped;
+    const parts = [`${shown.toLocaleString("ja-JP")} 行`];
+    if (rec.built.skipped) parts.push(`位置なし ${rec.built.skipped.toLocaleString("ja-JP")} 行`);
+    if (s.size && rec.built.sizeRange) parts.push(`大きさ: ${s.size}`);
+    if (s.draw === "grid") parts.push(`${s.cellShape === "hex" ? "六角形" : "四角"} ${s.cell} km・${s.weight ? `${s.weight} の${AGG_LABEL[s.agg]}` : "件数"}`);
+    if (s.draw === "heat") parts.push(s.weight ? `重み: ${s.weight}` : "件数");
+    if (!ms.linked(l)) parts.push("前の結果");
+    legs.push({
+      id: l.id, name: s.name, draw: DRAW_LABEL[s.draw], note: parts.join("・"), heat: s.draw === "heat",
+      items: s.draw === "heat" ? [] : s.draw === "grid" ? rec.gridScale?.legend ?? [] : rec.built.scale.legend.map(([c, t]) => [c, s.color ? `${t}` : t]),
+    });
+  }
+  timeStats.value = lo <= hi ? { range: [lo, hi], times } : null;
+  legends.value = legs;
+}
+
+// ---- 地図 ----------------------------------------------------------------------------------------
+
+/** 地図を作る（画面を出したとき 1 度）。 */
+export function mount(target: HTMLElement, tipEl: HTMLDivElement): void {
+  if (map) {
+    map.setTarget(target);
+    return;
+  }
+  tip = tipEl;
+  map = new OlMap({
+    target,
+    controls: defaultControls({ rotate: false, attributionOptions: { collapsible: true } }).extend([new ScaleLine()]),
+    view: new View({ center: fromLonLat([137.5, 37.5]), zoom: 5, maxZoom: 21 }),
+  });
+  for (const ev of ["pointerdown", "wheel", "keydown"]) map.getViewport()!.addEventListener(ev, () => { autoFitted = false; }, { passive: true });
+  const box = new DragBox({ condition: platformModifierKeyOnly });
+  box.on("boxend", () => selectInExtent(box.getGeometry().getExtent()));
+  map.addInteraction(box);
+  map.on("pointermove", (e) => {
+    if (e.dragging) return;
+    const hit = hitAt(e.pixel);
+    showTip(hit, e.pixel);
+    (map!.getTargetElement() as HTMLElement).style.cursor = hit ? "pointer" : "";
+  });
+  map.getViewport()!.addEventListener("mouseleave", () => showTip(null, [0, 0]));
+  map.on("singleclick", (e) => {
+    const hit = hitAt(e.pixel);
+    const add = e.originalEvent instanceof MouseEvent && (e.originalEvent.shiftKey || e.originalEvent.ctrlKey || e.originalEvent.metaKey);
+    if (!hit) {
+      if (!add && sql.selected.value.size && [...recs.values()].some((r) => ms.linked(r.layer))) sql.selected.value = new Set();
+      return;
+    }
+    pick(hit.rec, hit.rows, add);
+  });
+  new ResizeObserver(() => updateSize()).observe(target);
+  effect(() => {
+    void ms.layers.value;
+    void ms.areaShapes.value;
+    sync();
+  });
+  effect(() => {
+    void ms.timeWindow.value;
+    retime();
+  });
+  effect(() => {
+    void sql.selected.value;
+    void sql.result.value;
+    for (const rec of recs.values()) rec.ol.changed();
+    updateStats();
+  });
+  effect(() => {
+    const id = ms.baseMap.value;
+    void setBase(id);
+  });
+}
+
+async function setBase(id: string): Promise<void> {
+  if (!map || id === baseFor) return;
+  baseFor = id;
+  if (base) map.removeLayer(base);
+  base = null;
+  const b = ms.baseMaps().find((x) => x.id === id);
+  if (!b) return;
+  try {
+    const layer = await baseLayer(b);
+    if (baseFor !== id) return;
+    layer.setZIndex(0);
+    base = layer;
+    map.getLayers().insertAt(0, layer);
+  } catch (e) {
+    if (baseFor === id) status(`背景地図「${b.label}」を読めない: ${(e as Error).message}`, "bad");
+  }
+}
+
+interface Hit { rec: Rec; f: FeatureLike; rows: number[] }
+
+function rowsOf(f: FeatureLike): number[] {
+  const members = f.get("features") as Feature[] | undefined;
+  if (members) return members.map((m) => m.get("row") as number);
+  const rows = f.get("rows") as number[] | undefined;
+  return rows ?? [f.get("row") as number];
+}
+
+function hitAt(pixel: number[]): Hit | null {
+  if (!map) return null;
+  let out: Hit | null = null;
+  map.forEachFeatureAtPixel(pixel, (f, layer) => {
+    const rec = byOl.get(layer as Layer);
+    if (!rec) return false;
+    out = { rec, f, rows: rowsOf(f) };
+    return true;
+  }, { hitTolerance: 4 });
+  return out;
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const short = (v: unknown) => {
+  if (v === null || v === undefined) return "";
+  const s = typeof v === "number" ? v.toLocaleString("ja-JP", { maximumFractionDigits: 6 }) : String(v);
+  return s.length > 60 ? s.slice(0, 59) + "…" : s;
+};
+const WKT_LIKE = /^\s*(MULTI)?(POINT|LINESTRING|POLYGON)|^\s*GEOMETRYCOLLECTION/i;
+
+function showTip(hit: Hit | null, pixel: number[]): void {
+  if (!tip) return;
+  if (!hit) {
+    tip.classList.add("hidden");
+    return;
+  }
+  const { rec, f, rows } = hit;
+  const d = rec.layer.data;
+  let html = `<div class="tt">${esc(rec.layer.spec.name)}</div>`;
+  if (rec.layer.spec.draw === "grid") {
+    const s = rec.layer.spec;
+    html += `<div>${(f.get("count") as number).toLocaleString("ja-JP")} 行${s.weight && s.agg !== "count" ? `・${esc(s.weight)} の${AGG_LABEL[s.agg]} ${short(f.get("value"))}` : ""}</div>`;
+  } else if (rows.length > 1) {
+    html += `<div>${rows.length.toLocaleString("ja-JP")} 行（押すと選ぶ。ダブルクリックで寄る）</div>`;
+  } else {
+    const r = d.rows[rows[0]] ?? [];
+    const cells = d.columns.map((c, i) => [c, r[i]] as const).filter(([, v]) => !(typeof v === "string" && WKT_LIKE.test(v))).slice(0, 12);
+    html += `<table>${cells.map(([c, v]) => `<tr><th>${esc(c)}</th><td>${esc(short(v))}</td></tr>`).join("")}</table>`;
+    if (f.get("gap")) html += `<div class="note">前の点から間が空いている（点線）</div>`;
+  }
+  tip.innerHTML = html;
+  tip.classList.remove("hidden");
+  const host = tip.parentElement!.getBoundingClientRect();
+  const x = Math.min(pixel[0] + 14, host.width - tip.offsetWidth - 4);
+  const y = pixel[1] + 14 + tip.offsetHeight > host.height ? pixel[1] - tip.offsetHeight - 10 : pixel[1] + 14;
+  tip.style.left = `${Math.max(4, x)}px`;
+  tip.style.top = `${Math.max(4, y)}px`;
+}
+
+function pick(rec: Rec, rows: number[], add: boolean): void {
+  if (!ms.linked(rec.layer)) {
+    status(`「${rec.layer.spec.name}」は前の結果から作った層。行を選ぶには、層の決め方で「今の結果に入れ替える」`, "warn");
+    return;
+  }
+  const next = new Set(add ? sql.selected.value : []);
+  if (add && rows.length === 1 && next.has(rows[0])) next.delete(rows[0]);
+  else for (const i of rows) next.add(i);
+  sql.selected.value = next;
+}
+
+function selectInExtent(ext: Extent): void {
+  const next = new Set<number>();
+  let any = false;
+  for (const rec of recs.values()) {
+    if (!rec.layer.spec.visible || !ms.linked(rec.layer)) continue;
+    any = true;
+    if (rec.layer.spec.draw === "heat" || rec.layer.spec.draw === "grid") {
+      for (const p of rec.built.points) if ((!rec.timed || inWindow(p[4])) && p[0] >= ext[0] && p[0] <= ext[2] && p[1] >= ext[1] && p[1] <= ext[3]) next.add(p[2]);
+    } else {
+      rec.source!.forEachFeatureIntersectingExtent(ext, (f) => {
+        if (!rec.timed || inWindow(f.get("t"), f.get("t0"))) next.add(f.get("row"));
+      });
+    }
+  }
+  if (!any) {
+    status("囲んで選べるのは、今の結果から作った層だけ", "warn");
+    return;
+  }
+  sql.selected.value = next;
+  status(`囲んだ ${next.size.toLocaleString("ja-JP")} 行を選んだ`);
+}
+
+const hasSize = () => {
+  const size = map?.getSize();
+  return Boolean(size && size[0] > 0 && size[1] > 0);
+};
+
+/** 見えている層の全体に寄せる（地図が隠れていて大きさがなければ、出たときに寄せる）。 */
+export function fitAll(animate = true): void {
+  if (!map || !hasSize()) {
+    fitPending = true;
+    return;
+  }
+  const ext = createEmpty();
+  for (const l of ms.layers.value) {
+    const rec = recs.get(l.id);
+    if (rec && l.spec.visible && !isEmpty(rec.built.extent)) extend(ext, rec.built.extent);
+  }
+  if (isEmpty(ext)) return;
+  map.getView().fit(ext, { padding: [40, 40, 40, 40], maxZoom: 15, duration: animate ? 300 : 0 });
+  autoFitted = !animate;
+}
+
+/** 選んだ行に寄せる。寄せる行がなければ false。 */
+export function fitSelected(): boolean {
+  if (!map) return false;
+  const sel = sql.selected.value;
+  const ext = createEmpty();
+  for (const rec of recs.values()) {
+    if (!rec.layer.spec.visible || !ms.linked(rec.layer)) continue;
+    for (const f of rec.built.features) if (sel.has(f.get("row"))) extend(ext, f.getGeometry()!.getExtent());
+    for (const p of rec.built.points) if (sel.has(p[2])) extend(ext, [p[0], p[1], p[0], p[1]]);
+  }
+  if (isEmpty(ext)) return false;
+  map.getView().fit(ext, { padding: [60, 60, 60, 60], maxZoom: 15, duration: 300 });
+  return true;
+}
+
+/** 次に層ができたら全体に寄せる（ノートを開いたときなど）。 */
+export const fitWhenReady = () => { fitPending = true; };
+
+/** 地図の大きさを測り直す（画面を出したとき）。寄せる予定があれば寄せる。 */
+export function updateSize(): void {
+  if (!map) return;
+  const before = map.getSize()?.join(",");
+  map.updateSize();
+  if (autoFitted && !fitPending && hasSize() && map.getSize()!.join(",") !== before) fitAll(false);
+  if (fitPending && hasSize() && ms.layers.value.some((l) => l.spec.visible)) {
+    fitPending = false;
+    fitAll(false);
+  }
+}
+
+// ---- 保存 ----------------------------------------------------------------------------------------
+
+const textOf = (html: string) => {
+  const d = document.createElement("div");
+  d.innerHTML = html;
+  return (d.textContent ?? "").replace(/\s+/g, " ").trim();
+};
+
+/** 地図を PNG に（凡例と背景地図の出典を下に描く）。 */
+export function exportPng(name = "地図.png"): void {
+  if (!map) return;
+  map.once("rendercomplete", () => {
+    const size = map!.getSize()!;
+    const dpr = window.devicePixelRatio || 1;
+    const out = document.createElement("canvas");
+    out.width = Math.round(size[0] * dpr);
+    out.height = Math.round(size[1] * dpr);
+    const ctx = out.getContext("2d")!;
+    ctx.fillStyle = surface();
+    ctx.fillRect(0, 0, out.width, out.height);
+    for (const canvas of map!.getViewport()!.querySelectorAll<HTMLCanvasElement>(".ol-layer canvas, canvas.ol-layer")) {
+      if (!canvas.width) continue;
+      const parent = canvas.parentNode as HTMLElement;
+      const opacity = parent.style.opacity || canvas.style.opacity;
+      ctx.globalAlpha = opacity === "" ? 1 : Number(opacity);
+      const m = /^matrix\(([^(]*)\)$/.exec(canvas.style.transform);
+      const matrix = m ? m[1].split(",").map(Number) : [parseFloat(canvas.style.width) / canvas.width, 0, 0, parseFloat(canvas.style.height) / canvas.height, 0, 0];
+      ctx.setTransform(matrix[0] * dpr, matrix[1] * dpr, matrix[2] * dpr, matrix[3] * dpr, matrix[4] * dpr, matrix[5] * dpr);
+      ctx.drawImage(canvas, 0, 0);
+    }
+    ctx.globalAlpha = 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawLegend(ctx, size);
+    try {
+      out.toBlob((blob) => {
+        if (!blob) return;
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      });
+    } catch {
+      status("背景地図のタイルが画像にできない（サーバーが CORS を許していない）。背景地図を「なし」にして保存する", "bad");
+    }
+  });
+  map.renderSync();
+}
+
+function drawLegend(ctx: CanvasRenderingContext2D, size: number[]): void {
+  const legs = legends.value;
+  const credit = base ? textOf(ms.baseMaps().find((b) => b.id === baseFor)?.attributions ?? "") : "";
+  ctx.font = "12px system-ui, sans-serif";
+  const lines: [string, string | null, boolean][] = [];
+  for (const l of legs) {
+    lines.push([`${l.name}（${l.draw}）`, null, true]);
+    for (const [c, t] of l.items.slice(0, 6)) lines.push([t, c, false]);
+    if (l.heat) lines.push(["少ない → 多い", "#338ced", false]);
+  }
+  const w = Math.min(size[0] - 20, Math.max(120, ...lines.map(([t, c]) => ctx.measureText(t).width + (c ? 22 : 0))) + 16);
+  const h = lines.length * 17 + 10;
+  if (lines.length) {
+    ctx.fillStyle = withAlpha(surface(), 0.88);
+    ctx.fillRect(8, size[1] - h - 8, w, h);
+    lines.forEach(([t, c, head], i) => {
+      const y = size[1] - h - 8 + 18 + i * 17;
+      ctx.font = head ? "600 12px system-ui, sans-serif" : "12px system-ui, sans-serif";
+      let x = 16;
+      if (c) {
+        ctx.fillStyle = c;
+        ctx.fillRect(x, y - 10, 12, 12);
+        x += 20;
+      }
+      ctx.fillStyle = ink();
+      ctx.fillText(t, x, y);
+    });
+  }
+  if (credit) {
+    ctx.font = "11px system-ui, sans-serif";
+    const cw = ctx.measureText(credit).width + 10;
+    ctx.fillStyle = withAlpha(surface(), 0.85);
+    ctx.fillRect(size[0] - cw - 4, size[1] - 20, cw, 16);
+    ctx.fillStyle = ink();
+    ctx.fillText(credit, size[0] - cw + 1, size[1] - 8);
+  }
+}
+
+/** 層を GeoJSON に（行の列を属性に。形状の WKT の列は入れない）。 */
+export function geojsonOf(id: number): string | null {
+  const rec = recs.get(id);
+  if (!rec) return null;
+  const { columns, rows } = rec.layer.data;
+  const keep = columns.map((c, i) => [c, i] as const).filter(([, i]) => !rows.slice(0, 50).some((r) => typeof r[i] === "string" && WKT_LIKE.test(r[i] as string)));
+  const attrs = (i: number) => Object.fromEntries(keep.map(([c, k]) => [c, rows[i][k]]));
+  let features: Feature[];
+  const s = rec.layer.spec;
+  if (s.draw === "grid") features = cellFeatures(gridCells(rec, true)).map((f) => new Feature({ geometry: f.getGeometry(), count: f.get("count"), value: f.get("value") }));
+  else if (s.draw === "heat") features = rec.built.points.map((p) => new Feature({ geometry: new Point([p[0], p[1]]), ...attrs(p[2]) }));
+  else features = rec.built.features.filter((f) => !f.get("vertex")).map((f) => new Feature({ geometry: f.getGeometry(), ...attrs(f.get("row")), ...(f.get("seg") ? { GAP: Boolean(f.get("gap")) } : {}) }));
+  return new GeoJSON().writeFeatures(features, { featureProjection: "EPSG:3857", dataProjection: "EPSG:4326", decimals: 7 });
+}
+
+/** テスト用: 今の層の描いた形の数。 */
+export function counts(): Record<string, number> {
+  return Object.fromEntries([...recs.values()].map((r) => [r.layer.spec.name, r.layer.spec.draw === "grid" ? r.cells?.length ?? 0 : r.layer.spec.draw === "heat" ? heatPoints(r).length : r.built.features.filter((f) => !r.timed || inWindow(f.get("t"), f.get("t0"))).length]));
+}

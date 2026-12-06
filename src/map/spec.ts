@@ -1,0 +1,141 @@
+// 地図の層の決め方（分析ノートにも残す。列は名前で持つので、同じ問いを実行し直しても使える）。
+export type DrawKind = "point" | "track" | "pair" | "area" | "heat" | "grid";
+
+/** 位置の取り方: 形状の WKT の列・経度と緯度の列・地域の ID の列（地域の形と結ぶ）。 */
+export type Place =
+  | { kind: "wkt"; col: string }
+  | { kind: "lonlat"; lon: string; lat: string }
+  | { kind: "area"; col: string };
+
+export type ColorMode = "category" | "value" | "diverging";
+
+export interface LayerSpec {
+  name: string;
+  draw: DrawKind;
+  /** 位置（線（2 点）は始まり）。 */
+  place: Place;
+  /** 線（2 点）の終わり。 */
+  place2: Place | null;
+  /** 時刻の列（""はなし）。 */
+  time: string;
+  /** 線（動き）でまとめる列（個体）。 */
+  group: string;
+  /** 色を決める列（""は 1 色）。 */
+  color: string;
+  colorMode: ColorMode;
+  /** 点の大きさを決める列（""は同じ大きさ）。 */
+  size: string;
+  /** ヒートマップの重み・格子で足す列（""は件数）。 */
+  weight: string;
+  /** ヒートマップの半径（px）。 */
+  radius: number;
+  /** 格子の大きさ（km）。 */
+  cell: number;
+  cellShape: "hex" | "square";
+  agg: "count" | "sum" | "mean";
+  /** 近い点を件数でまとめる。 */
+  cluster: boolean;
+  opacity: number;
+  visible: boolean;
+}
+
+export const DRAW_LABEL: Record<DrawKind, string> = {
+  point: "点", track: "線（動き）", pair: "線（2 点を結ぶ）", area: "面", heat: "ヒートマップ", grid: "格子で集計",
+};
+export const DRAW_ORDER: DrawKind[] = ["point", "track", "pair", "area", "heat", "grid"];
+export const AGG_LABEL = { count: "件数", sum: "合計", mean: "平均" } as const;
+
+const SHAPE = /^SHAPE$/i;
+const LON = /^(LON|LNG|LONGITUDE|X|経度)$|_(LON|LNG|LONGITUDE)$|経度$/i;
+const LAT = /^(LAT|LATITUDE|Y|緯度)$|_(LAT|LATITUDE)$|緯度$/i;
+const AREA = /^(NAMED_AREA_ID|AREA_ID)$|_NAMED_AREA_ID$/i;
+const WKT = /^\s*(POINT|MULTIPOINT|LINESTRING|MULTILINESTRING|POLYGON|MULTIPOLYGON|GEOMETRYCOLLECTION)\s*(Z|M|ZM)?\s*\(/i;
+const KIND_NAME = /KIND|TYPE|CATEGORY|CLASS|STATUS|STATE|種類|分類|区分|状態/i;
+const DATE = /^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2})?)?/;
+
+const sample = (rows: unknown[][], i: number, n = 200) => rows.slice(0, n).map((r) => r[i]).filter((v) => v !== null && v !== undefined && v !== "");
+const isNum = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+
+/** 列の種類（位置を探すため）。 */
+export function columnRoles(columns: string[], rows: unknown[][]) {
+  const wkt: string[] = [];
+  const lon: string[] = [];
+  const lat: string[] = [];
+  const area: string[] = [];
+  const time: string[] = [];
+  const num: string[] = [];
+  const text: string[] = [];
+  columns.forEach((c, i) => {
+    const vals = sample(rows, i);
+    if (!vals.length) return;
+    if (vals.every((v) => typeof v === "string" && WKT.test(v))) wkt.push(c);
+    else if (vals.every(isNum)) {
+      num.push(c);
+      if (LON.test(c) && vals.every((v) => Math.abs(v as number) <= 180)) lon.push(c);
+      if (LAT.test(c) && vals.every((v) => Math.abs(v as number) <= 90)) lat.push(c);
+    } else if (vals.every((v) => typeof v === "string" && DATE.test(v))) time.push(c);
+    else {
+      text.push(c);
+      if (AREA.test(c)) area.push(c);
+    }
+  });
+  if (wkt.length > 1) wkt.sort((a, b) => Number(SHAPE.test(b)) - Number(SHAPE.test(a)));
+  return { wkt, lon, lat, area, time, num, text };
+}
+
+/** WKT の形の種類（最初の値）。 */
+export function wktKind(rows: unknown[][], i: number): string {
+  for (const v of sample(rows, i, 50)) {
+    const m = typeof v === "string" ? /^\s*([A-Z]+)/i.exec(v) : null;
+    if (m) return m[1].toUpperCase();
+  }
+  return "";
+}
+
+/** 結果から、いちばん合う層（位置の列がなければ null と理由）。 */
+export function autoLayer(name: string, columns: string[], rows: unknown[][]): LayerSpec | string {
+  const r = columnRoles(columns, rows);
+  let place: Place | null = null;
+  let draw: DrawKind = "point";
+  if (r.wkt.length) {
+    place = { kind: "wkt", col: r.wkt[0] };
+    const k = wktKind(rows, columns.indexOf(r.wkt[0]));
+    draw = k.includes("POLYGON") ? "area" : k.includes("LINESTRING") ? "pair" : "point";
+    if (draw === "pair") draw = "area"; // 線の形はそのまま面の層で描く（塗りなし）
+  } else if (r.lon.length && r.lat.length) {
+    place = { kind: "lonlat", lon: r.lon[0], lat: r.lat[0] };
+  } else if (r.area.length) {
+    place = { kind: "area", col: r.area[0] };
+    draw = "area";
+  }
+  if (!place) return "位置の列がない（SQL で SHAPE を SELECT に入れる、経度・緯度の列、地域の ID の列のどれか）";
+  const nums = r.num.filter((c) => !r.lon.includes(c) && !r.lat.includes(c) && !/^OBJECTID$/i.test(c));
+  const cats = r.text.filter((c) => !r.area.includes(c) && !/(_ID|^ID)$/i.test(c));
+  // 種類分けの色（2〜12 種類の列）: 値がくり返す列、種類らしい名前の列、種類の少ない列の順に選ぶ
+  let cat = "";
+  let best = Infinity;
+  for (const c of cats) {
+    const vals = sample(rows, columns.indexOf(c), 2000);
+    const kinds = new Set(vals).size;
+    if (kinds < 2 || kinds > 12) continue;
+    const score = (kinds < vals.length ? 0 : 1000) + (KIND_NAME.test(c) ? 0 : 100) + kinds;
+    if (score < best) [cat, best] = [c, score];
+  }
+  const color = draw === "area" ? (nums[0] ?? cat) : cat;
+  return {
+    name, draw, place, place2: null, time: r.time[0] ?? "", group: "", color, colorMode: color && color === nums[0] ? "value" : "category",
+    size: "", weight: "", radius: 16, cell: 1, cellShape: "hex", agg: "count", cluster: false, opacity: 0.85, visible: true,
+  };
+}
+
+/** 決め方が結果の列で使えるか（使えない列の名前）。 */
+export function missingColumns(spec: LayerSpec, columns: string[]): string[] {
+  const has = new Set(columns);
+  const used = [
+    ...placeColumns(spec.place), ...(spec.place2 ? placeColumns(spec.place2) : []),
+    spec.time, spec.group, spec.color, spec.size, spec.weight,
+  ].filter(Boolean);
+  return [...new Set(used.filter((c) => !has.has(c)))];
+}
+
+export const placeColumns = (p: Place): string[] => (p.kind === "lonlat" ? [p.lon, p.lat] : [p.col]);

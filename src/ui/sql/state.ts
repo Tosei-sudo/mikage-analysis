@@ -21,6 +21,8 @@ import { sparqlExamples } from "../../sparql/examples";
 import { fingerprint, toRdf } from "../../sparql/rdf";
 import { projection, tableOf } from "../../sparql/results";
 import type { Plain } from "../../sparql/worker";
+import type { ChartSpec } from "./Chart";
+import { type WorkTable, tablesOfWork, work, workTable } from "../../work/store";
 
 /** 実行の前に確かめる、要求の数（これより多ければ聞く）。 */
 export const CONFIRM_REQUESTS = 50;
@@ -55,6 +57,10 @@ export interface Outcome extends Result {
   at: number;
 }
 export const result = signal<Outcome | null>(null);
+/** 結果の見せ方（表・グラフ）。 */
+export const resultTab = signal<"table" | "chart">("table");
+/** グラフの決め方（null は結果に合わせて決める。新しい結果で null に戻す）。 */
+export const chartSpec = signal<ChartSpec | null>(null);
 /** 結果で選んだ行（元の行の番号）。 */
 export const selected = signal<Set<number>>(new Set());
 /** 選んだ行だけを見る。 */
@@ -66,6 +72,9 @@ export const columnsOf = signal<Record<string, Column[]>>({});
 export const askedParameters = computed(() => (lang.value === "sql" ? parameters(sql.value) : []));
 
 let cancelFlag = false;
+/** 「取消」を押したか（作業データを最新にするときなど）。 */
+export const stopRequested = () => cancelFlag;
+export const resetStop = () => { cancelFlag = false; };
 export const cancel = () => {
   cancelFlag = true;
   // SPARQL の問いの途中なら、ワーカーごと止める（次の問いで作り直す）
@@ -75,10 +84,10 @@ export const cancel = () => {
 /** 設定ファイルを開いたとき: 表の一覧を作り直す。 */
 export function configChanged(): void {
   const cfg = S.cfg as { srcs: Map<string, Source[]>; raw?: Record<string, unknown> } | null;
-  tables.value = cfg ? sqlTables(cfg.srcs) : [];
+  tables.value = cfg ? sqlTables(cfg.srcs) : work.value ? tablesOfWork(work.value) : [];
   const minutes = cfg?.raw?.analysisCacheMinutes;
   cacheMinutes.value = typeof minutes === "number" && minutes >= 0 ? minutes : cache.DEFAULT_MINUTES;
-  columnsOf.value = {};
+  columnsOf.value = Object.fromEntries([...(work.value?.tables.values() ?? [])].map((t) => [t.name, t.columns.filter((c) => c.name.toUpperCase() !== "SHAPE")]));
   cache.clear();
   if (!sparql.value.trim()) sparql.value = sparqlExamples(tables.value)[0]?.text ?? "";
 }
@@ -124,9 +133,14 @@ function prepared(text: string): [Table, LocalReader | null][] {
   const used = referenced(text, names);
   return used.map((n) => {
     const t = tables.value.find((x) => x.name === n);
-    return t ? [t, null] : [localTable(n), localReader(n)];
+    if (!t) return [localTable(n), localReader(n)];
+    const saved = workTable(t);
+    return [t, saved ? workReader(saved) : null];
   });
 }
+
+/** 作業データの表（サーバーに聞かない）。 */
+const workReader = (x: WorkTable): LocalReader => ({ columns: x.columns, label: "作業データから", read: () => ({ columns: x.columns, rows: x.rows }) });
 
 const valuesOf = (text: string) => Object.fromEntries(parameters(text).map((n) => [n, values.value[n] ?? ""]).filter(([, v]) => v !== ""));
 
@@ -205,6 +219,7 @@ export async function run(): Promise<void> {
     });
     progress.value = "SQL を実行しています…";
     const r = runOn(reads, text, valuesOf(text), cancelled);
+    chartSpec.value = null;
     result.value = { ...r, sql: text, lang: "sql", reads: reads.map((x) => [x.table.name, x.rows.length, x.note]), seconds: (performance.now() - started) / 1000, at: Date.now() };
     selected.value = new Set();
     onlySelected.value = false;
@@ -296,6 +311,7 @@ export async function runSparql(): Promise<void> {
     if (cancelled()) throw new Stopped();
     const raw = await sparqlEngine.query(`${prologue()}\n${text}`, a.form, RESULT_LIMIT);
     const t = tableOf(a.form, raw, a.form === "select" ? projection(tokens(text)) : null);
+    chartSpec.value = null;
     result.value = {
       columns: t.columns, rows: t.rows, cut: t.cut, triples: t.triples, lang: "sparql", form: a.form, loaded: rdf.triples,
       sql: text, reads: notes, seconds: (performance.now() - started) / 1000, at: Date.now(),

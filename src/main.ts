@@ -1,33 +1,45 @@
+import "ol/ol.css";
 import "./styles.css";
 import "./ui/sql/sql.css";
+import "./ui/map/map.css";
 import { h, render } from "preact";
 import { S } from "./core/data.js";
 import { start } from "./ui/ui.js";
 import { resize } from "./graph/graph.js";
 import { SqlView } from "./ui/sql/SqlView";
+import { MapView } from "./ui/map/MapView";
 import * as sql from "./ui/sql/state";
+import * as map from "./ui/map/state";
+import * as mapCtl from "./ui/map/ctl";
+import * as notes from "./ui/sql/Side";
 import * as sparqlEngine from "./sparql/engine";
+import { views, type View } from "./ui/views";
+import { work } from "./work/store";
 
-type View = "graph" | "sql";
 const $ = (id: string) => document.getElementById(id)!;
+const TABS: [string, View][] = [["viewGraph", "graph"], ["viewSql", "sql"], ["viewMap", "map"]];
 
-/** 画面を切り替える（ネットワーク図・SQL）。 */
+/** 画面を切り替える（ネットワーク図・SQL・地図）。 */
 export function showView(view: View): void {
-  const graph = view === "graph";
-  $("toolbar").classList.toggle("hidden", !graph);
-  $("graphView").classList.toggle("hidden", !graph);
-  $("sqlView").classList.toggle("hidden", graph);
-  for (const [id, v] of [["viewGraph", "graph"], ["viewSql", "sql"]] as const) {
+  views.current = view;
+  $("toolbar").classList.toggle("hidden", view !== "graph");
+  $("graphView").classList.toggle("hidden", view !== "graph");
+  $("sqlView").classList.toggle("hidden", view !== "sql");
+  $("mapView").classList.toggle("hidden", view !== "map");
+  for (const [id, v] of TABS) {
     $(id).classList.toggle("on", v === view);
     $(id).setAttribute("aria-selected", String(v === view));
   }
   // 隠れていた間は図の大きさが 0 なので、出したらすぐ測り直す（このあとの「寄せる」が正しい大きさで動くように）。
-  if (graph) { resize(); S.dirty = true; }
+  if (view === "graph") { resize(); S.dirty = true; }
+  if (view === "map") mapCtl.updateSize();
 }
+views.show = showView;
 
 start();
-$("viewGraph").addEventListener("click", () => showView("graph"));
-$("viewSql").addEventListener("click", () => showView("sql"));
-window.addEventListener("mikage:config", () => sql.configChanged());
-render(h(SqlView, { showGraph: () => showView("graph") }), $("sqlView"));
-(window as unknown as { __analysis: unknown }).__analysis = { S, sql, showView, sparqlEngine };
+for (const [id, v] of TABS) $(id).addEventListener("click", () => showView(v));
+window.addEventListener("mikage:config", () => { sql.configChanged(); map.configChanged(); });
+map.configChanged();
+render(h(SqlView, { showGraph: () => showView("graph"), showMap: () => showView("map") }), $("sqlView"));
+render(h(MapView, {}), $("mapView"));
+(window as unknown as { __analysis: unknown }).__analysis = { S, sql, map, mapCtl, notes, work, showView, sparqlEngine };

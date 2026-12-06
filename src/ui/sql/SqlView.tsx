@@ -16,6 +16,10 @@ import { sparqlCandidates, sparqlPieces } from "./sparql-words";
 import { LinkBuilder, SparqlNav, sparqlToGraph } from "./SparqlParts";
 import { turtle } from "../../sparql/results";
 import * as st from "./state";
+import { refresh as refreshWork } from "./work";
+import { NotesBox, WorkBox, addToNote } from "./Side";
+import { work } from "../../work/store";
+import * as ms from "../map/state";
 
 /** 表の列（聞いたもの、なければ MIKAGE の表の定義からの見込み）。 */
 function columnsFor(t: Table): Column[] {
@@ -279,12 +283,14 @@ function showInGraph(ids: string[]): number {
   return vids.length;
 }
 
-function Results({ showGraph }: { showGraph: () => void }) {
+function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () => void }) {
   const r = st.result.value;
-  const [tab, setTab] = useState<"table" | "chart">("table");
+  const tab = st.resultTab.value;
+  const setTab = (t: "table" | "chart") => { st.resultTab.value = t; };
   const [sort, setSort] = useState<[number, 1 | -1] | null>(null);
-  const [spec, setSpec] = useState<ChartSpec | null>(null);
-  useEffect(() => { setSort(null); setSpec(null); }, [r]);
+  const spec = st.chartSpec.value;
+  const setSpec = (x: ChartSpec) => { st.chartSpec.value = x; };
+  useEffect(() => { setSort(null); }, [r]);
   if (!r) return <div class="results empty"><p class="note">{st.lang.value === "sparql" ? "結果はここに出る。種類・関係の名前を押して SPARQL を書くか、左の「例」から選ぶ。" : "結果はここに出る。表の名前を押して SQL を書くか、左の「例」から選ぶ。"}</p></div>;
   const sel = st.selected.value;
   const view = viewOf(r.rows, sort, st.onlySelected.value ? sel : null);
@@ -323,6 +329,8 @@ function Results({ showGraph }: { showGraph: () => void }) {
         <button type="button" class="small" disabled={!sel.size && !st.onlySelected.value} onClick={() => { st.onlySelected.value = !st.onlySelected.value; }}>{st.onlySelected.value ? "絞りを外す" : "選んだもので絞る"}</button>
         <button type="button" class="small" disabled={!sel.size} onClick={() => { st.selected.value = new Set(); st.onlySelected.value = false; }}>選択を外す</button>
         <button type="button" class="small" disabled={!sel.size && !graphForm} title={graphForm ? "3 つ組（選んだもの、なければ全部）の記録どうしを、関係の線でつないで出す" : "選んだ行の ID に合う点を、ネットワーク図で出す"} onClick={() => void toGraph()}>ネットワーク図で見る</button>
+        <button type="button" class="small" disabled={!r.rows.length} title="位置の列（SHAPE・経度と緯度・地域の ID）から地図に層を作る" onClick={() => { if (ms.addFromResult(r)) showMap(); }}>地図で見る</button>
+        <button type="button" class="small" title="問いと見せ方を分析ノートに足す" onClick={() => void addToNote()}>ノートに足す</button>
         <button type="button" class="small" onClick={() => download("結果.csv", csvText(r.columns, view.map((i) => r.rows[i])), "text/csv")}>CSV で保存</button>
         {graphForm ? <button type="button" class="small" title="RDF の Turtle（選んだもの、なければ全部）" onClick={() => download("結果.ttl", turtle((sel.size ? [...sel].sort((a, b) => a - b) : r.triples!.map((_t, i) => i)).map((i) => r.triples![i])), "text/turtle")}>Turtle で保存</button> : null}
         <button type="button" class="small" title="表計算ソフトに貼れる形（タブ区切り）" onClick={async () => { await navigator.clipboard.writeText(tsvText(r.columns, view.map((i) => r.rows[i]))); status("コピーした（表計算ソフトに貼れる）"); }}>コピー</button>
@@ -362,7 +370,7 @@ function Results({ showGraph }: { showGraph: () => void }) {
 
 // ---- 画面 --------------------------------------------------------------------------------------
 
-export function SqlView({ showGraph }: { showGraph: () => void }) {
+export function SqlView({ showGraph, showMap }: { showGraph: () => void; showMap: () => void }) {
   const area = useRef<HTMLTextAreaElement>(null);
   const sparql = st.lang.value === "sparql";
   const insert = (text: string) => {
@@ -377,7 +385,11 @@ export function SqlView({ showGraph }: { showGraph: () => void }) {
   const asked = st.askedParameters.value;
   return (
     <div class="sqlLayout">
-      {sparql ? <SparqlNav insert={insert} /> : <TableList insert={insert} />}
+      <div class="sqlSide">
+        <WorkBox />
+        <NotesBox />
+        {sparql ? <SparqlNav insert={insert} /> : <TableList insert={insert} />}
+      </div>
       <section class="sqlMain">
         <div class="sqlBar">
           <span class="seg">
@@ -393,7 +405,7 @@ export function SqlView({ showGraph }: { showGraph: () => void }) {
           <label title="1 つの表から読む行の上限（超えたらエラー。読み込み条件か WHERE で絞る）">1 表の上限 <select value={st.tableLimit.value} onChange={(e) => { st.tableLimit.value = Number((e.target as HTMLSelectElement).value); }}>
             <option value={10000}>10,000 行</option><option value={100000}>100,000 行</option><option value={300000}>300,000 行</option>
           </select></label>
-          <button type="button" title={`覚えた答え（${st.cacheMinutes.value} 分）を忘れ、次の実行でサーバーから読み直す`} onClick={() => { st.forgetAnswers(); status("覚えた答えを忘れた。次の実行はサーバーから読み直す"); }}>最新にする</button>
+          <button type="button" disabled={st.running.value} title={work.value ? "作業データの表は、サーバーで変わった行だけ読み直す（ほかの表は覚えた答えを忘れる）" : `覚えた答え（${st.cacheMinutes.value} 分）を忘れ、次の実行でサーバーから読み直す`} onClick={() => void refreshWork()}>最新にする</button>
         </div>
         {st.mode.value === "builder" || st.mode.value === "links" ? (
           <span class="seg sub">
@@ -411,7 +423,7 @@ export function SqlView({ showGraph }: { showGraph: () => void }) {
           </div>
         ) : null}
         {st.error.value ? <div class="box bad" role="alert">{st.error.value}</div> : null}
-        <Results showGraph={showGraph} />
+        <Results showGraph={showGraph} showMap={showMap} />
       </section>
     </div>
   );
