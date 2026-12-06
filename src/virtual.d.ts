@@ -8,3 +8,5 @@ declare module "virtual:oxigraph-wasm" {
   const text: string;
   export default text;
 }
+/** 版（package.json の version と、ビルドしたときのコミット）。vite.config.ts の define。 */
+declare const __MIKAGE_ANALYSIS_VERSION__: string;

@@ -4,7 +4,7 @@ import "./ui/sql/sql.css";
 import "./ui/map/map.css";
 import { h, render } from "preact";
 import { S } from "./core/data.js";
-import { start } from "./ui/ui.js";
+import { about, openFromMikage, start } from "./ui/ui.js";
 import { resize } from "./graph/graph.js";
 import { SqlView } from "./ui/sql/SqlView";
 import { MapView } from "./ui/map/MapView";
@@ -16,6 +16,7 @@ import * as notes from "./ui/sql/Side";
 import * as sparqlEngine from "./sparql/engine";
 import { views, type View } from "./ui/views";
 import { work } from "./work/store";
+import { mikage } from "./core/mikage";
 
 const $ = (id: string) => document.getElementById(id)!;
 const TABS: [string, View][] = [["viewGraph", "graph"], ["viewSql", "sql"], ["viewMap", "map"]];
@@ -38,9 +39,12 @@ export function showView(view: View): void {
 views.show = showView;
 
 start();
+$("btnAbout").addEventListener("click", about);
 for (const [id, v] of TABS) $(id).addEventListener("click", () => showView(v));
 window.addEventListener("mikage:config", () => { sql.configChanged(); map.configChanged(); });
 map.configChanged();
 render(h(SqlView, { showGraph: () => showView("graph"), showMap: () => showView("map") }), $("sqlView"));
 render(h(MapView, {}), $("mapView"));
-(window as unknown as { __analysis: unknown }).__analysis = { S, sql, map, mapCtl, an, notes, work, showView, sparqlEngine };
+(window as unknown as { __analysis: unknown }).__analysis = { S, sql, map, mapCtl, an, notes, work, showView, sparqlEngine, mikage };
+// MIKAGE から開いたとき（127.0.0.1）は、MIKAGE の設定ファイルですぐ開く。
+void openFromMikage();

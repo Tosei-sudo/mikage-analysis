@@ -126,6 +126,7 @@ dialog.modal p { margin: 6px 0; }
 dialog.modal .err { color: var(--bad); font-size: 13px; white-space: pre-wrap; }
 dialog.modal.busy { cursor: progress; }
 dialog.modal.busy button { pointer-events: none; opacity: .6; }
+dialog.modal pre.licenses { max-height: 42vh; overflow: auto; margin: 6px 0 0; padding: 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 11px; line-height: 1.45; white-space: pre-wrap; }
 dialog.modal .bar { display: flex; gap: 6px; justify-content: flex-end; margin-top: 10px; }
 .fld { padding: 4px 0; }
 .fld > .lab { font-size: 12px; }
