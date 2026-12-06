@@ -36,6 +36,7 @@ describe("ネットワーク図", () => {
   it("起点から 2 段たどる", async () => {
     await page.fill("#search", "横須賀本港");
     await page.waitForSelector("#hits:not(.hidden)");
+    await page.waitForFunction(() => !document.getElementById("hits")!.textContent!.includes("探しています"), null, { timeout: 30_000 });
     expect(await page.textContent("#hits")).toContain("NA-000102");
     await page.keyboard.press("Enter");
     await page.waitForTimeout(300);

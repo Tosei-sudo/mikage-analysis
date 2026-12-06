@@ -354,6 +354,7 @@ export async function openConfigText(src, name, remember = true) {
   S.cfg = parseConfig(value);
   S.fileName = name;
   $("fileName").textContent = name;
+  window.dispatchEvent(new CustomEvent("mikage:config"));
   for (const p of S.cfg.problems) note(p.level, p.text);
   if (remember) store.set(STORE_LAST, JSON.stringify({ name, at: Date.now(), config: withoutTokens(value) }));
   $("search").disabled = false;

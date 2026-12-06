@@ -1,0 +1,108 @@
+// SQL の文字の扱い（MIKAGE の mikage/core/analysis.py・analysis_plan.py と同じ決まり）。
+
+/** 形状の列（WKT、WGS 84）。 */
+export const SHAPE = "SHAPE";
+
+const L = "\\p{L}\\p{M}_";
+const W = "\\p{L}\\p{M}\\p{N}_";
+const STRING_OR_COMMENT = /'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g;
+const WORD = new RegExp(`"((?:[^"]|"")+)"|\\[([^\\]]+)\\]|\`([^\`]+)\`|([${L}][${W}]*)`, "gu");
+const PARAMETER = new RegExp(`(?<![${W}:]):([${L}][${W}]*)`, "gu");
+
+/** 文字列とコメントを空白にした SQL。 */
+export function code(sql: string): string {
+  return (sql || "").replace(STRING_OR_COMMENT, " ");
+}
+
+/** SQL の中の名前（引用符の名前は外して）。文字列・コメントの中は見ない。 */
+export function words(sql: string): string[] {
+  const out: string[] = [];
+  for (const m of code(sql).matchAll(WORD)) out.push(m[1] !== undefined ? m[1].replace(/""/g, '"') : (m[2] ?? m[3] ?? m[4]));
+  return out;
+}
+
+/** `names` のうち SQL に出てくる表（`names` の順。大文字・小文字は問わない）。 */
+export function referenced(sql: string, names: Iterable<string>): string[] {
+  const used = new Set(words(sql).map((w) => w.toLowerCase()));
+  return [...names].filter((n) => used.has(n.toLowerCase()));
+}
+
+export function wantsShape(sql: string): boolean {
+  return words(sql).some((w) => w.toUpperCase() === SHAPE);
+}
+
+/** SQL が実行のときに聞く `:名前`（出てくる順、1 回ずつ）。 */
+export function parameters(sql: string): string[] {
+  return [...new Set([...code(sql).matchAll(PARAMETER)].map((m) => m[1]))];
+}
+
+/** SQLite が名前を比べるときの形（a〜z だけ大文字・小文字を問わない）。 */
+export function fold(name: string): string {
+  return (name || "").replace(/[A-Z]/g, (c) => c.toLowerCase());
+}
+
+export function asciiUpper(text: string): string {
+  return text.replace(/[a-z]/g, (c) => c.toUpperCase());
+}
+
+export function quoteName(name: string): string {
+  return `"${name.replace(/"/g, '""')}"`;
+}
+
+export function sqlQuote(text: string): string {
+  return `'${String(text).replace(/'/g, "''")}'`;
+}
+
+// ---- 字句 -----------------------------------------------------------------------------------------
+
+export type Tok = [kind: string, value: string];
+
+const KEYWORDS = new Set(`SELECT FROM WHERE GROUP HAVING WINDOW ORDER LIMIT OFFSET UNION INTERSECT EXCEPT WITH VALUES JOIN INNER LEFT RIGHT FULL OUTER
+  CROSS NATURAL ON USING AS INDEXED AND OR NOT IN BETWEEN IS NULL LIKE GLOB REGEXP MATCH ESCAPE CASE WHEN THEN ELSE END EXISTS
+  COLLATE DISTINCT ALL BY ISNULL NOTNULL CAST`.split(/\s+/));
+const TOKEN = new RegExp(
+  [
+    "(?<space>\\s+)",
+    "(?<comment>--[^\\n]*|\\/\\*[\\s\\S]*?(?:\\*\\/|$))",
+    "(?<blob>[xX]'[^']*')",
+    "(?<str>'(?:[^']|'')*')",
+    '(?<qid>"(?:[^"]|"")*"|\\[[^\\]]*\\]|`(?:[^`]|``)*`)',
+    "(?<num>0[xX][0-9a-fA-F]+|(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)",
+    `(?<param>:[${L}][${W}]*|[@$][${L}][${W}]*|\\?\\d*)`,
+    `(?<word>[${L}][${W}]*)`,
+    "(?<op>\\|\\||<<|>>|<=|>=|<>|!=|==|->>|->|[=<>])",
+    "(?<punct>[(),.;])",
+    "(?<other>[^'\"\\[`])",
+  ].join("|"),
+  "uy",
+);
+const KINDS = ["space", "comment", "blob", "str", "qid", "num", "param", "word", "op", "punct", "other"];
+
+/** SQL の字句（種類と文字。コメントは除き、キーワードは大文字で種類 kw）。引用符が閉じていなければ null。 */
+export function tokens(sql: string): Tok[] | null {
+  const out: Tok[] = [];
+  const text = sql || "";
+  let i = 0;
+  while (i < text.length) {
+    TOKEN.lastIndex = i;
+    const m = TOKEN.exec(text);
+    if (!m || m.index !== i || m[0].length === 0) return null;
+    const kind = KINDS.find((k) => m.groups![k] !== undefined)!;
+    if (kind !== "space" && kind !== "comment") {
+      const value = m[0];
+      if (kind === "word" && KEYWORDS.has(value.toUpperCase())) out.push(["kw", value.toUpperCase()]);
+      else out.push([kind, value]);
+    }
+    i += m[0].length;
+  }
+  return out;
+}
+
+export const is = (t: Tok | undefined, kind: string, value?: string) => !!t && t[0] === kind && (value === undefined || t[1] === value);
+
+/** 引用符の名前（"…"・[…]・`…`）を外した名前。 */
+export function tokName(kind: string, value: string): string {
+  if (kind !== "qid") return value;
+  const inner = value.slice(1, -1);
+  return value[0] === '"' ? inner.replace(/""/g, '"') : value[0] === "`" ? inner.replace(/``/g, "`") : inner;
+}

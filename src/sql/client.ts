@@ -1,0 +1,42 @@
+// ブラウザのサーバーへの道（core/esri.js の esri() を、読み込み計画の Client に）。
+import { EsriError, esri, serverRoot, tokens } from "../core/esri.js";
+import { Client, EsriFailure, LayerInfo } from "./esri-read";
+
+/** レイヤーの情報を覚えておく秒数（refresh でも、これより新しければ聞き直さない）。 */
+const FRESH_SECONDS = 60;
+
+function failure(e: unknown): EsriFailure {
+  if (e instanceof EsriFailure) return e;
+  const err = e as { message?: string; code?: number };
+  const code = err.code ?? 0;
+  // つながらない・サインインできない: 読み方を変えても直らない。
+  const fatal = code === 0 || code === 498 || code === 499 || code === 401 || code === 403;
+  return new EsriFailure(err.message ?? String(e), code, fatal);
+}
+
+export function browserClient(): Client {
+  const kept = new Map<string, { at: number; info: LayerInfo }>();
+  return {
+    async layer(url: string, refresh = false) {
+      const k = kept.get(url);
+      if (k && (!refresh || performance.now() / 1000 - k.at < FRESH_SECONDS)) return k.info;
+      try {
+        const raw = await esri(url, {});
+        if (!Array.isArray(raw.fields)) throw new EsriError("レイヤーの情報に fields がない（テーブルの URL か確かめる）");
+        const info = new LayerInfo(raw);
+        kept.set(url, { at: performance.now() / 1000, info });
+        return info;
+      } catch (e) {
+        throw failure(e);
+      }
+    },
+    async ask(url: string, params: Record<string, string>) {
+      try {
+        return await esri(url, params);
+      } catch (e) {
+        throw failure(e);
+      }
+    },
+    tokenOf: (url: string) => tokens.get(serverRoot(url))?.token ?? "",
+  };
+}
