@@ -8,6 +8,8 @@ import * as sql from "../sql/state";
 import * as ms from "./state";
 import * as ctl from "./ctl";
 import { addToNote } from "../sql/Side";
+import { AnalysisPanel } from "./Analysis";
+import * as an from "./analysis";
 
 const fmt = (n: number) => n.toLocaleString("ja-JP");
 
@@ -148,8 +150,21 @@ function Side() {
   const list = ms.layers.value;
   const bases = ms.baseMaps();
   const legs = ctl.legends.value;
+  const tab = an.sideTab.value;
   return (
     <nav class="mapSide">
+      <div class="seg sideTabs" role="tablist">
+        <button type="button" role="tab" aria-selected={tab === "layers"} class={tab === "layers" ? "on" : ""} onClick={() => { an.sideTab.value = "layers"; }}>層と背景</button>
+        <button type="button" role="tab" aria-selected={tab === "analysis"} class={tab === "analysis" ? "on" : ""} onClick={() => { an.sideTab.value = "analysis"; }}>分析</button>
+      </div>
+      {tab === "analysis" ? <AnalysisPanel /> : <LayersPanel list={list} bases={bases} legs={legs} />}
+    </nav>
+  );
+}
+
+function LayersPanel({ list, bases, legs }: { list: ms.MapLayer[]; bases: ReturnType<typeof ms.baseMaps>; legs: typeof ctl.legends.value }) {
+  return (
+    <>
       <h3>背景地図</h3>
       <div class="pad">
         <select aria-label="背景地図" value={ms.baseMap.value} onChange={(e) => ms.chooseBaseMap((e.target as HTMLSelectElement).value)}>
@@ -184,7 +199,7 @@ function Side() {
           </div>
         );
       })}
-    </nav>
+    </>
   );
 }
 
@@ -288,7 +303,7 @@ export function MapView() {
   }, []);
   const sel = sql.selected.value.size;
   return (
-    <div class="mapLayout">
+    <div class={`mapLayout${an.sideTab.value === "analysis" ? " wide" : ""}`}>
       <Side />
       <section class="mapMain">
         <div class="mapBar">

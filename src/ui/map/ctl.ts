@@ -290,7 +290,8 @@ function updateStats(): void {
     if (s.size && rec.built.sizeRange) parts.push(`大きさ: ${s.size}`);
     if (s.draw === "grid") parts.push(`${s.cellShape === "hex" ? "六角形" : "四角"} ${s.cell} km・${s.weight ? `${s.weight} の${AGG_LABEL[s.agg]}` : "件数"}`);
     if (s.draw === "heat") parts.push(s.weight ? `重み: ${s.weight}` : "件数");
-    if (!ms.linked(l)) parts.push("前の結果");
+    if (l.analysis) parts.push(l.onPick ? "分析の答え（格子を押すと時系列）" : "分析の答え");
+    else if (!ms.linked(l)) parts.push("前の結果");
     legs.push({
       id: l.id, name: s.name, draw: DRAW_LABEL[s.draw], note: parts.join("・"), heat: s.draw === "heat",
       items: s.draw === "heat" ? [] : s.draw === "grid" ? rec.gridScale?.legend ?? [] : rec.built.scale.legend.map(([c, t]) => [c, s.color ? `${t}` : t]),
@@ -433,6 +434,10 @@ function showTip(hit: Hit | null, pixel: number[]): void {
 }
 
 function pick(rec: Rec, rows: number[], add: boolean): void {
+  if (rec.layer.onPick) {
+    rec.layer.onPick(rows[0]);
+    return;
+  }
   if (!ms.linked(rec.layer)) {
     status(`「${rec.layer.spec.name}」は前の結果から作った層。行を選ぶには、層の決め方で「今の結果に入れ替える」`, "warn");
     return;

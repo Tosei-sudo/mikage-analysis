@@ -3,11 +3,12 @@ import { signal } from "@preact/signals";
 import { status, modal } from "../../core/esri.js";
 import { el } from "../../core/util.js";
 import { work, workLabel } from "../../work/store";
-import { NoteError, chartFromNote, chartToNote, noteJson, parseNote, type Note, type NoteEntry } from "../../notes/note";
+import { NoteError, chartFromNote, chartToNote, noteJson, parseNote, type Note, type NoteAnalysis, type NoteEntry } from "../../notes/note";
 import { missingColumns } from "../../map/spec";
 import { views } from "../views";
 import * as ms from "../map/state";
 import * as ctl from "../map/ctl";
+import * as an from "../map/analysis";
 import * as st from "./state";
 import { closeWork, openWork, saveWork } from "./work";
 import { autoSpec } from "./Chart";
@@ -78,6 +79,8 @@ export async function addToNote(view?: NoteEntry["view"]): Promise<void> {
     chart: spec ? chartToNote(spec, r.columns) : null,
     map: ms.layers.value.filter((l) => l.data.at === r.at).map((l) => l.spec),
   };
+  const analysis = an.forNote(entry.map.map((m) => m.name));
+  if (analysis) entry.analysis = analysis as unknown as NoteAnalysis;
   note.value = { title: n?.title ?? "分析ノート", savedAt: n?.savedAt ?? "", entries: [...(n?.entries ?? []), entry] };
   status(`ノートに「${entry.title}」を足した（${note.value.entries.length} 件）。ファイルに残すには「保存」`);
 }
@@ -135,7 +138,13 @@ export async function runEntry(i: number): Promise<void> {
       added++;
     }
     if (added) ctl.fitWhenReady();
-    if (e.view === "map" && added) views.show("map");
+    const analysis = e.analysis && added ? an.fromNote(e.analysis) : null;
+    if (analysis) {
+      an.params.value = analysis;
+      an.sideTab.value = "analysis";
+      views.show("map");
+      await an.run();
+    } else if (e.view === "map" && added) views.show("map");
     else if (views.current !== "sql") views.show("sql");
   } finally {
     runningEntry.value = null;
@@ -170,7 +179,7 @@ export function NotesBox() {
           {n.entries.map((e, i) => (
             <li key={i} class={runningEntry.value === i ? "busy" : ""}>
               <button type="button" class="link" title={`${e.lang === "sparql" ? "SPARQL" : "SQL"}・${VIEW_LABEL[e.view]}で見る。押すと実行`} disabled={st.running.value} onClick={() => void runEntry(i)}>{e.title}</button>
-              <span class="kind">{e.lang === "sparql" ? "SPARQL" : "SQL"}・{VIEW_LABEL[e.view]}</span>
+              <span class="kind">{e.lang === "sparql" ? "SPARQL" : "SQL"}・{e.analysis && an.AN_ORDER.includes(e.analysis.kind as an.AnKind) ? an.AN_LABEL[e.analysis.kind as an.AnKind] : `${VIEW_LABEL[e.view]}${e.map.length && e.view !== "map" ? "・地図" : ""}`}</span>
               <button type="button" class="icon" title="上へ" onClick={() => moveEntry(i, -1)}>↑</button>
               <button type="button" class="icon" title="外す" onClick={() => removeEntry(i)}>×</button>
             </li>

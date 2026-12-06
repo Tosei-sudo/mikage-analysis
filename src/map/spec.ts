@@ -7,7 +7,8 @@ export type Place =
   | { kind: "lonlat"; lon: string; lat: string }
   | { kind: "area"; col: string };
 
-export type ColorMode = "category" | "value" | "diverging";
+/** hotspot・emerging は空間・時空間の分析の層（段 −3〜3、エマージングの種類の名前）。 */
+export type ColorMode = "category" | "value" | "diverging" | "hotspot" | "emerging";
 
 export interface LayerSpec {
   name: string;

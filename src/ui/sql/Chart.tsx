@@ -58,7 +58,7 @@ export function autoSpec(columns: string[], rows: SqlValue[][]): ChartSpec {
 }
 
 /** きりのよい目盛り。 */
-function ticks(lo: number, hi: number, n = 5): number[] {
+export function ticks(lo: number, hi: number, n = 5): number[] {
   if (!(hi > lo)) return [lo];
   const raw = (hi - lo) / n;
   const p = 10 ** Math.floor(Math.log10(raw));
@@ -67,7 +67,7 @@ function ticks(lo: number, hi: number, n = 5): number[] {
   for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(Number(v.toPrecision(12)));
   return out;
 }
-const fmtNum = (v: number) => (Math.abs(v) >= 1e6 || (Math.abs(v) < 1e-3 && v !== 0) ? v.toExponential(2) : v.toLocaleString("ja-JP", { maximumFractionDigits: 3 }));
+export const fmtNum = (v: number) => (Math.abs(v) >= 1e6 || (Math.abs(v) < 1e-3 && v !== 0) ? v.toExponential(2) : v.toLocaleString("ja-JP", { maximumFractionDigits: 3 }));
 const timeOf = (v: unknown) => (typeof v === "string" && DATE.test(v) ? Date.parse(v.slice(0, 19).replace(" ", "T")) : isNum(v) ? v : NaN);
 const fmtTime = (ms: number, span: number) => {
   const d = new Date(ms);
