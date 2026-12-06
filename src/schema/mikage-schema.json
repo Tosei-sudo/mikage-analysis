@@ -1,0 +1,4637 @@
+{
+ "format": 1,
+ "tables": {
+  "TBL_IMAGE_CATALOG": {
+   "title": "画像カタログ",
+   "geometry": "POLYGON",
+   "setting": "imageCatalogs[].url",
+   "writable": false,
+   "editTracking": false,
+   "fields": [
+    {
+     "name": "IMAGE_ID",
+     "alias": "画像ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 255
+    },
+    {
+     "name": "ACQUIRED_AT",
+     "alias": "撮像日時",
+     "type": "DATE",
+     "role": "acquired"
+    },
+    {
+     "name": "REGISTERED_AT",
+     "alias": "登録日時",
+     "type": "DATE",
+     "role": "registered"
+    },
+    {
+     "name": "SYSTEM_REGISTERED_AT",
+     "alias": "システム登録日時",
+     "type": "DATE",
+     "role": "systemRegistered"
+    },
+    {
+     "name": "SENSOR",
+     "alias": "センサー",
+     "type": "TEXT",
+     "role": "sensor",
+     "length": 255
+    },
+    {
+     "name": "OFF_NADIR",
+     "alias": "オフナディア角",
+     "type": "DOUBLE",
+     "role": "angle"
+    },
+    {
+     "name": "SAT_AZIMUTH",
+     "alias": "衛星方位角",
+     "type": "DOUBLE",
+     "role": "azimuth"
+    },
+    {
+     "name": "FILE_PATH",
+     "alias": "ファイルパス",
+     "type": "TEXT",
+     "role": "source",
+     "length": 1000
+    },
+    {
+     "name": "COG_URL",
+     "alias": "画像URL",
+     "type": "TEXT",
+     "role": "source",
+     "length": 1000
+    }
+   ]
+  },
+  "TBL_SATELLITE": {
+   "title": "衛星カタログ",
+   "geometry": null,
+   "setting": "satelliteCatalogs[].url",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "SAT_NAME",
+     "alias": "衛星名",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "NORAD_ID",
+     "alias": "NORAD番号",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "TLE_LINE1",
+     "alias": "TLE1行目",
+     "type": "TEXT",
+     "role": "tle1",
+     "length": 255
+    },
+    {
+     "name": "TLE_LINE2",
+     "alias": "TLE2行目",
+     "type": "TEXT",
+     "role": "tle2",
+     "length": 255
+    },
+    {
+     "name": "MAX_OFF_NADIR",
+     "alias": "最大オフナディア角",
+     "type": "DOUBLE",
+     "role": "maxOffNadir"
+    },
+    {
+     "name": "MIN_OFF_NADIR",
+     "alias": "最小オフナディア角",
+     "type": "DOUBLE",
+     "role": "minOffNadir"
+    },
+    {
+     "name": "SWATH",
+     "alias": "観測幅",
+     "type": "DOUBLE",
+     "role": "swath"
+    },
+    {
+     "name": "SCENE_LENGTH",
+     "alias": "シーン長",
+     "type": "DOUBLE",
+     "role": "length"
+    },
+    {
+     "name": "LOOK_SIDE",
+     "alias": "観測方向",
+     "type": "TEXT",
+     "role": "lookSide",
+     "length": 16
+    },
+    {
+     "name": "SENSOR_TYPE",
+     "alias": "センサー種別",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 64
+    },
+    {
+     "name": "SCENES_PER_PASS",
+     "alias": "1パスのシーン数",
+     "type": "LONG",
+     "role": "scenesPerPass"
+    },
+    {
+     "name": "MIN_INTERVAL_MIN",
+     "alias": "最小撮像間隔",
+     "type": "DOUBLE",
+     "role": "minInterval"
+    },
+    {
+     "name": "MAX_PER_DAY",
+     "alias": "1日の上限",
+     "type": "LONG",
+     "role": "maxPerDay"
+    },
+    {
+     "name": "SHOTS_PER_PASS",
+     "alias": "1パスの撮像回数",
+     "type": "LONG",
+     "role": "shotsPerPass"
+    },
+    {
+     "name": "SERIES",
+     "alias": "シリーズ",
+     "type": "TEXT",
+     "role": "series",
+     "length": 255
+    },
+    {
+     "name": "LEAD_TIME_H",
+     "alias": "発注リードタイム",
+     "type": "DOUBLE",
+     "role": "leadTime"
+    },
+    {
+     "name": "MIN_SUN_ELEVATION",
+     "alias": "太陽高度の下限",
+     "type": "DOUBLE",
+     "role": "minSunElevation"
+    },
+    {
+     "name": "MAX_SQUINT",
+     "alias": "前後の傾きの上限",
+     "type": "DOUBLE",
+     "role": "maxSquint"
+    },
+    {
+     "name": "SENSOR",
+     "alias": "センサー",
+     "type": "TEXT",
+     "role": "sensor",
+     "length": 255
+    },
+    {
+     "name": "SENSOR_MODE",
+     "alias": "センサーモード",
+     "type": "TEXT",
+     "role": "mode",
+     "length": 255
+    },
+    {
+     "name": "RESOLUTION_M",
+     "alias": "分解能",
+     "type": "DOUBLE",
+     "role": "resolution"
+    },
+    {
+     "name": "SAT_SYSTEM",
+     "alias": "衛星システム",
+     "type": "TEXT",
+     "role": "system",
+     "length": 255
+    }
+   ]
+  },
+  "TBL_SENSOR_MODE": {
+   "title": "センサーモード",
+   "geometry": null,
+   "setting": "sensorCatalogs[].url",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "SENSOR",
+     "alias": "センサー",
+     "type": "TEXT",
+     "role": "sensor",
+     "length": 255
+    },
+    {
+     "name": "SENSOR_MODE",
+     "alias": "センサーモード",
+     "type": "TEXT",
+     "role": "mode",
+     "length": 255
+    },
+    {
+     "name": "SENSOR_TYPE",
+     "alias": "センサー種別",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 64
+    },
+    {
+     "name": "MAX_OFF_NADIR",
+     "alias": "最大オフナディア角",
+     "type": "DOUBLE",
+     "role": "maxOffNadir"
+    },
+    {
+     "name": "MIN_OFF_NADIR",
+     "alias": "最小オフナディア角",
+     "type": "DOUBLE",
+     "role": "minOffNadir"
+    },
+    {
+     "name": "SWATH",
+     "alias": "観測幅",
+     "type": "DOUBLE",
+     "role": "swath"
+    },
+    {
+     "name": "SCENE_LENGTH",
+     "alias": "シーン長",
+     "type": "DOUBLE",
+     "role": "length"
+    },
+    {
+     "name": "LOOK_SIDE",
+     "alias": "観測方向",
+     "type": "TEXT",
+     "role": "lookSide",
+     "length": 16
+    },
+    {
+     "name": "SCENES_PER_PASS",
+     "alias": "1パスのシーン数",
+     "type": "LONG",
+     "role": "scenesPerPass"
+    },
+    {
+     "name": "MIN_INTERVAL_MIN",
+     "alias": "最小撮像間隔",
+     "type": "DOUBLE",
+     "role": "minInterval"
+    },
+    {
+     "name": "MAX_PER_DAY",
+     "alias": "1日の上限",
+     "type": "LONG",
+     "role": "maxPerDay"
+    },
+    {
+     "name": "SHOTS_PER_PASS",
+     "alias": "1パスの撮像回数",
+     "type": "LONG",
+     "role": "shotsPerPass"
+    },
+    {
+     "name": "LEAD_TIME_H",
+     "alias": "発注リードタイム",
+     "type": "DOUBLE",
+     "role": "leadTime"
+    },
+    {
+     "name": "MIN_SUN_ELEVATION",
+     "alias": "太陽高度の下限",
+     "type": "DOUBLE",
+     "role": "minSunElevation"
+    },
+    {
+     "name": "MAX_SQUINT",
+     "alias": "前後の傾きの上限",
+     "type": "DOUBLE",
+     "role": "maxSquint"
+    },
+    {
+     "name": "RESOLUTION_M",
+     "alias": "分解能",
+     "type": "DOUBLE",
+     "role": "resolution"
+    },
+    {
+     "name": "IS_DEFAULT",
+     "alias": "既定モード",
+     "type": "SHORT",
+     "role": "primary"
+    }
+   ]
+  },
+  "TBL_SATELLITE_ALIAS": {
+   "title": "衛星名の対応表",
+   "geometry": null,
+   "setting": "satelliteAliases.url",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "SAT_NAME",
+     "alias": "衛星名",
+     "type": "TEXT",
+     "role": "satellite",
+     "length": 255
+    },
+    {
+     "name": "ALIAS",
+     "alias": "別名",
+     "type": "TEXT",
+     "role": "alias",
+     "length": 1000
+    }
+   ]
+  },
+  "TBL_IMAGING_REQUEST": {
+   "title": "撮像依頼台帳",
+   "geometry": "POLYGON",
+   "setting": "requestStores[].url",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "REQ_ID",
+     "alias": "依頼ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "REQ_NAME",
+     "alias": "名称",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "MANAGEMENT_NO",
+     "alias": "管理番号",
+     "type": "TEXT",
+     "role": "managementNo",
+     "length": 255
+    },
+    {
+     "name": "IDENTIFICATION_NO",
+     "alias": "識別番号",
+     "type": "TEXT",
+     "role": "identificationNo",
+     "length": 255
+    },
+    {
+     "name": "REQUEST_GROUP",
+     "alias": "依頼グループ",
+     "type": "TEXT",
+     "role": "group",
+     "length": 255
+    },
+    {
+     "name": "CATEGORY",
+     "alias": "区分",
+     "type": "TEXT",
+     "role": "category",
+     "length": 16
+    },
+    {
+     "name": "ACHIEVE",
+     "alias": "達成条件",
+     "type": "TEXT",
+     "role": "achieve",
+     "length": 16
+    },
+    {
+     "name": "START_AT",
+     "alias": "開始",
+     "type": "DATE",
+     "role": "start"
+    },
+    {
+     "name": "END_AT",
+     "alias": "終了",
+     "type": "DATE",
+     "role": "end"
+    },
+    {
+     "name": "REPEAT",
+     "alias": "繰り返し",
+     "type": "TEXT",
+     "role": "repeat",
+     "length": 64
+    },
+    {
+     "name": "STATUS",
+     "alias": "状態",
+     "type": "TEXT",
+     "role": "status",
+     "length": 16
+    },
+    {
+     "name": "PRIORITY",
+     "alias": "優先度",
+     "type": "LONG",
+     "role": "priority"
+    },
+    {
+     "name": "BOOST",
+     "alias": "繰り上げ量",
+     "type": "LONG",
+     "role": "boost"
+    },
+    {
+     "name": "KIND",
+     "alias": "種別",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 16
+    },
+    {
+     "name": "SERIES",
+     "alias": "衛星シリーズ",
+     "type": "TEXT",
+     "role": "series",
+     "length": 1000
+    },
+    {
+     "name": "SATELLITES",
+     "alias": "衛星",
+     "type": "TEXT",
+     "role": "satellites",
+     "length": 1000
+    },
+    {
+     "name": "SENSOR_MODES",
+     "alias": "センサーモード",
+     "type": "TEXT",
+     "role": "modes",
+     "length": 1000
+    },
+    {
+     "name": "OFF_NADIR_MIN",
+     "alias": "オフナディア角下限",
+     "type": "DOUBLE",
+     "role": "offNadirMin"
+    },
+    {
+     "name": "OFF_NADIR_MAX",
+     "alias": "オフナディア角上限",
+     "type": "DOUBLE",
+     "role": "offNadirMax"
+    },
+    {
+     "name": "INCIDENCE_MIN",
+     "alias": "入射角下限",
+     "type": "DOUBLE",
+     "role": "incidenceMin"
+    },
+    {
+     "name": "INCIDENCE_MAX",
+     "alias": "入射角上限",
+     "type": "DOUBLE",
+     "role": "incidenceMax"
+    },
+    {
+     "name": "LOOK_SIDE",
+     "alias": "観測方向",
+     "type": "TEXT",
+     "role": "lookSide",
+     "length": 16
+    },
+    {
+     "name": "ORBIT_DIR",
+     "alias": "軌道方向",
+     "type": "TEXT",
+     "role": "orbitDir",
+     "length": 16
+    },
+    {
+     "name": "RESOLUTION_MAX",
+     "alias": "分解能",
+     "type": "DOUBLE",
+     "role": "resolution"
+    },
+    {
+     "name": "TIME_OF_DAY",
+     "alias": "時間帯",
+     "type": "TEXT",
+     "role": "timeOfDay",
+     "length": 16
+    },
+    {
+     "name": "TIME_FROM",
+     "alias": "時刻（から）",
+     "type": "TEXT",
+     "role": "timeFrom",
+     "length": 5
+    },
+    {
+     "name": "TIME_TO",
+     "alias": "時刻（まで）",
+     "type": "TEXT",
+     "role": "timeTo",
+     "length": 5
+    },
+    {
+     "name": "CLOUD_NO_GO",
+     "alias": "実施しない雲量",
+     "type": "LONG",
+     "role": "cloudNoGo"
+    },
+    {
+     "name": "TIMES_MIN",
+     "alias": "1日の回数下限",
+     "type": "LONG",
+     "role": "timesMin"
+    },
+    {
+     "name": "TIMES_MAX",
+     "alias": "1日の回数上限",
+     "type": "LONG",
+     "role": "timesMax"
+    },
+    {
+     "name": "TIMES_GAP",
+     "alias": "回の間隔",
+     "type": "DOUBLE",
+     "role": "timesGap"
+    },
+    {
+     "name": "SYSTEMS",
+     "alias": "優先システム",
+     "type": "TEXT",
+     "role": "systems",
+     "length": 1000
+    },
+    {
+     "name": "SHAPE_KIND",
+     "alias": "範囲の種類",
+     "type": "TEXT",
+     "role": "shapeKind",
+     "length": 16
+    },
+    {
+     "name": "NAMED_AREA_ID",
+     "alias": "地域の管理番号",
+     "type": "TEXT",
+     "role": "namedAreaId",
+     "length": 255
+    },
+    {
+     "name": "AREA_FOLLOW",
+     "alias": "地域の形に合わせる",
+     "type": "SHORT",
+     "role": "areaFollow"
+    },
+    {
+     "name": "REQUESTER",
+     "alias": "依頼者",
+     "type": "TEXT",
+     "role": "requester",
+     "length": 255
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 4000
+    },
+    {
+     "name": "CREATED_AT",
+     "alias": "登録日時",
+     "type": "DATE",
+     "role": "created"
+    },
+    {
+     "name": "UPDATED_AT",
+     "alias": "更新日時",
+     "type": "DATE",
+     "role": "updated"
+    },
+    {
+     "name": "APPROVED_BY",
+     "alias": "承認者",
+     "type": "TEXT",
+     "role": "approvedBy",
+     "length": 255
+    },
+    {
+     "name": "APPROVED_AT",
+     "alias": "承認日時",
+     "type": "DATE",
+     "role": "approvedAt"
+    }
+   ]
+  },
+  "TBL_REQUEST_HISTORY": {
+   "title": "撮像依頼の出力履歴",
+   "geometry": "POLYGON",
+   "setting": "requestStores[].history",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "RUN_ID",
+     "alias": "出力ID",
+     "type": "TEXT",
+     "role": "runId",
+     "length": 64
+    },
+    {
+     "name": "RUN_DATE",
+     "alias": "出力日時",
+     "type": "DATE",
+     "role": "runDate"
+    },
+    {
+     "name": "TARGET_DAY",
+     "alias": "対象日",
+     "type": "TEXT",
+     "role": "day",
+     "length": 16
+    },
+    {
+     "name": "TARGET_DATE",
+     "alias": "対象日（日付）",
+     "type": "DATE",
+     "role": "targetDate"
+    },
+    {
+     "name": "REQ_ID",
+     "alias": "依頼ID",
+     "type": "TEXT",
+     "role": "requestId",
+     "length": 64
+    },
+    {
+     "name": "REQ_NAME",
+     "alias": "名称",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "MANAGEMENT_NO",
+     "alias": "管理番号",
+     "type": "TEXT",
+     "role": "managementNo",
+     "length": 255
+    },
+    {
+     "name": "REQUESTER",
+     "alias": "依頼者",
+     "type": "TEXT",
+     "role": "requester",
+     "length": 255
+    },
+    {
+     "name": "REQUEST_GROUP",
+     "alias": "依頼グループ",
+     "type": "TEXT",
+     "role": "group",
+     "length": 255
+    },
+    {
+     "name": "SYSTEM",
+     "alias": "システム",
+     "type": "TEXT",
+     "role": "system",
+     "length": 255
+    },
+    {
+     "name": "SATELLITE",
+     "alias": "衛星",
+     "type": "TEXT",
+     "role": "satellite",
+     "length": 255
+    },
+    {
+     "name": "PRIORITY_OUT",
+     "alias": "出力優先度",
+     "type": "TEXT",
+     "role": "priority",
+     "length": 64
+    },
+    {
+     "name": "CLOUD",
+     "alias": "雲量予報",
+     "type": "DOUBLE",
+     "role": "cloud"
+    },
+    {
+     "name": "SCENES",
+     "alias": "シーン数",
+     "type": "LONG",
+     "role": "scenes"
+    },
+    {
+     "name": "RESULT",
+     "alias": "結果",
+     "type": "TEXT",
+     "role": "result",
+     "length": 64
+    },
+    {
+     "name": "REASON",
+     "alias": "理由",
+     "type": "TEXT",
+     "role": "reason",
+     "length": 1000
+    },
+    {
+     "name": "OUTPUT_FILE",
+     "alias": "出力ファイル",
+     "type": "TEXT",
+     "role": "file",
+     "length": 1000
+    },
+    {
+     "name": "CAPTURED",
+     "alias": "撮像結果",
+     "type": "TEXT",
+     "role": "captured",
+     "length": 16
+    },
+    {
+     "name": "IMAGE_ID",
+     "alias": "画像ID",
+     "type": "TEXT",
+     "role": "imageId",
+     "length": 255
+    },
+    {
+     "name": "BOOST_DONE",
+     "alias": "繰り上げ済み",
+     "type": "LONG",
+     "role": "boostDone"
+    },
+    {
+     "name": "ADOPTION",
+     "alias": "採否",
+     "type": "TEXT",
+     "role": "adoption",
+     "length": 16
+    },
+    {
+     "name": "ADOPTION_REASON",
+     "alias": "採否の理由",
+     "type": "TEXT",
+     "role": "adoptionReason",
+     "length": 1000
+    },
+    {
+     "name": "PLANNED_AT",
+     "alias": "撮像予定日時",
+     "type": "DATE",
+     "role": "plannedAt"
+    },
+    {
+     "name": "EXTERNAL_ID",
+     "alias": "システム側の番号",
+     "type": "TEXT",
+     "role": "externalId",
+     "length": 255
+    },
+    {
+     "name": "ADOPTION_SOURCE",
+     "alias": "採否の入力元",
+     "type": "TEXT",
+     "role": "adoptionSource",
+     "length": 1000
+    },
+    {
+     "name": "MERGED_INTO",
+     "alias": "まとめ先の依頼ID",
+     "type": "TEXT",
+     "role": "mergedInto",
+     "length": 255
+    },
+    {
+     "name": "SHOT_ID",
+     "alias": "撮像ID",
+     "type": "TEXT",
+     "role": "shotId",
+     "length": 64
+    },
+    {
+     "name": "OCCURRENCE",
+     "alias": "その日の回",
+     "type": "LONG",
+     "role": "occurrence"
+    },
+    {
+     "name": "LINK_ID",
+     "alias": "外部連携ID",
+     "type": "TEXT",
+     "role": "linkId",
+     "length": 32
+    },
+    {
+     "name": "PART_NO",
+     "alias": "分担の番号",
+     "type": "LONG",
+     "role": "part"
+    },
+    {
+     "name": "NAMED_AREA_ID",
+     "alias": "地域の管理番号",
+     "type": "TEXT",
+     "role": "namedAreaId",
+     "length": 255
+    }
+   ]
+  },
+  "TBL_OBSERVATION": {
+   "title": "観測記録",
+   "geometry": "POINT",
+   "setting": "observationStores[].url",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "OBS_ID",
+     "alias": "記録ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "IMAGE_ID",
+     "alias": "画像ID",
+     "type": "TEXT",
+     "role": "imageId",
+     "length": 255
+    },
+    {
+     "name": "IMAGE_NAME",
+     "alias": "画像名",
+     "type": "TEXT",
+     "role": "imageName",
+     "length": 255
+    },
+    {
+     "name": "IMAGE_TIME",
+     "alias": "撮像日時",
+     "type": "DATE",
+     "role": "imageTime"
+    },
+    {
+     "name": "OBJECT_ID",
+     "alias": "モノID",
+     "type": "TEXT",
+     "role": "objectId",
+     "length": 64
+    },
+    {
+     "name": "OBJECT_NAME",
+     "alias": "モノの名前",
+     "type": "TEXT",
+     "role": "objectName",
+     "length": 255
+    },
+    {
+     "name": "KIND",
+     "alias": "種別",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 1000
+    },
+    {
+     "name": "ACTIVITY",
+     "alias": "活動",
+     "type": "TEXT",
+     "role": "activity",
+     "length": 255
+    },
+    {
+     "name": "PRESENT",
+     "alias": "在不在",
+     "type": "SHORT",
+     "role": "present"
+    },
+    {
+     "name": "NOTE",
+     "alias": "備考",
+     "type": "TEXT",
+     "role": "note",
+     "length": 4000
+    },
+    {
+     "name": "LENGTH_M",
+     "alias": "長さ",
+     "type": "DOUBLE",
+     "role": "length"
+    },
+    {
+     "name": "HEADING",
+     "alias": "向き",
+     "type": "DOUBLE",
+     "role": "heading"
+    },
+    {
+     "name": "WIDTH_M",
+     "alias": "幅",
+     "type": "DOUBLE",
+     "role": "width"
+    },
+    {
+     "name": "PIXEL_X",
+     "alias": "画素X",
+     "type": "DOUBLE",
+     "role": "pixelX"
+    },
+    {
+     "name": "PIXEL_Y",
+     "alias": "画素Y",
+     "type": "DOUBLE",
+     "role": "pixelY"
+    },
+    {
+     "name": "IMAGE_FILE",
+     "alias": "画像ファイル",
+     "type": "TEXT",
+     "role": "imageFile",
+     "length": 255
+    },
+    {
+     "name": "SATELLITE",
+     "alias": "衛星名",
+     "type": "TEXT",
+     "role": "satellite",
+     "length": 255
+    },
+    {
+     "name": "QUANTITY",
+     "alias": "数量",
+     "type": "LONG",
+     "role": "quantity"
+    },
+    {
+     "name": "BUILDING_ID",
+     "alias": "建物ID",
+     "type": "TEXT",
+     "role": "buildingId",
+     "length": 64
+    },
+    {
+     "name": "CLASS_ID",
+     "alias": "分類ID",
+     "type": "TEXT",
+     "role": "classId",
+     "length": 64
+    },
+    {
+     "name": "MEMBER_ID",
+     "alias": "個体ID",
+     "type": "TEXT",
+     "role": "memberId",
+     "length": 64
+    },
+    {
+     "name": "READ_KIND",
+     "alias": "判読の種別",
+     "type": "TEXT",
+     "role": "readKind",
+     "length": 255
+    },
+    {
+     "name": "REVIEW_STATE",
+     "alias": "確認の状態",
+     "type": "TEXT",
+     "role": "reviewState",
+     "length": 20
+    },
+    {
+     "name": "CONFIDENCE",
+     "alias": "確度",
+     "type": "TEXT",
+     "role": "confidence",
+     "length": 64
+    },
+    {
+     "name": "OBSERVER",
+     "alias": "記録者",
+     "type": "TEXT",
+     "role": "recordedBy",
+     "length": 255
+    },
+    {
+     "name": "UPDATED_BY",
+     "alias": "更新者名",
+     "type": "TEXT",
+     "role": "updatedBy",
+     "length": 255
+    },
+    {
+     "name": "CREATED_AT",
+     "alias": "記録日時",
+     "type": "DATE",
+     "role": "created"
+    },
+    {
+     "name": "UPDATED_AT",
+     "alias": "修正日時",
+     "type": "DATE",
+     "role": "updated"
+    },
+    {
+     "name": "DELETED_AT",
+     "alias": "削除日時",
+     "type": "DATE",
+     "role": "deleted"
+    },
+    {
+     "name": "UNSEEN_REASON",
+     "alias": "不可の理由",
+     "type": "TEXT",
+     "role": "unseen",
+     "length": 40
+    },
+    {
+     "name": "NAMED_AREA_OBJECTID",
+     "alias": "地名のOBJECTID",
+     "type": "LONG",
+     "role": "namedAreaObjectId"
+    },
+    {
+     "name": "SOURCE",
+     "alias": "出どころ",
+     "type": "TEXT",
+     "role": "aiSource",
+     "length": 20
+    },
+    {
+     "name": "AI_LAYER",
+     "alias": "AI結果のレイヤー",
+     "type": "TEXT",
+     "role": "aiLayer",
+     "length": 255
+    },
+    {
+     "name": "AI_RESULT_ID",
+     "alias": "AI結果ID",
+     "type": "TEXT",
+     "role": "aiResultId",
+     "length": 64
+    },
+    {
+     "name": "AI_SCORE",
+     "alias": "AI確信度",
+     "type": "DOUBLE",
+     "role": "aiScore"
+    },
+    {
+     "name": "AI_MODEL",
+     "alias": "AIモデル",
+     "type": "TEXT",
+     "role": "aiModel",
+     "length": 255
+    },
+    {
+     "name": "AI_DETECTED_AT",
+     "alias": "AI検出日時",
+     "type": "DATE",
+     "role": "aiDetectedAt"
+    },
+    {
+     "name": "AI_CONTINUATION",
+     "alias": "継続の判定",
+     "type": "TEXT",
+     "role": "aiContinuation",
+     "length": 255
+    }
+   ]
+  },
+  "TBL_OBSERVATION_AREA": {
+   "title": "不可範囲・誤検出",
+   "geometry": "POLYGON",
+   "setting": "observationStores[].areas",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "AREA_ID",
+     "alias": "範囲ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "IMAGE_ID",
+     "alias": "画像ID",
+     "type": "TEXT",
+     "role": "imageId",
+     "length": 255
+    },
+    {
+     "name": "IMAGE_NAME",
+     "alias": "画像名",
+     "type": "TEXT",
+     "role": "imageName",
+     "length": 255
+    },
+    {
+     "name": "IMAGE_TIME",
+     "alias": "撮像日時",
+     "type": "DATE",
+     "role": "imageTime"
+    },
+    {
+     "name": "NOTE",
+     "alias": "備考",
+     "type": "TEXT",
+     "role": "note",
+     "length": 4000
+    },
+    {
+     "name": "OBSERVER",
+     "alias": "記録者",
+     "type": "TEXT",
+     "role": "recordedBy",
+     "length": 255
+    },
+    {
+     "name": "CREATED_AT",
+     "alias": "記録日時",
+     "type": "DATE",
+     "role": "created"
+    },
+    {
+     "name": "UPDATED_AT",
+     "alias": "修正日時",
+     "type": "DATE",
+     "role": "updated"
+    },
+    {
+     "name": "DELETED_AT",
+     "alias": "削除日時",
+     "type": "DATE",
+     "role": "deleted"
+    },
+    {
+     "name": "UNSEEN_REASON",
+     "alias": "不可の理由",
+     "type": "TEXT",
+     "role": "unseen",
+     "length": 40
+    },
+    {
+     "name": "SATELLITE",
+     "alias": "衛星名",
+     "type": "TEXT",
+     "role": "satellite",
+     "length": 255
+    },
+    {
+     "name": "SOURCE",
+     "alias": "出どころ",
+     "type": "TEXT",
+     "role": "aiSource",
+     "length": 20
+    },
+    {
+     "name": "AI_LAYER",
+     "alias": "AI結果のレイヤー",
+     "type": "TEXT",
+     "role": "aiLayer",
+     "length": 255
+    },
+    {
+     "name": "AI_RESULT_ID",
+     "alias": "AI結果ID",
+     "type": "TEXT",
+     "role": "aiResultId",
+     "length": 64
+    },
+    {
+     "name": "AI_SCORE",
+     "alias": "AI確信度",
+     "type": "DOUBLE",
+     "role": "aiScore"
+    },
+    {
+     "name": "AI_MODEL",
+     "alias": "AIモデル",
+     "type": "TEXT",
+     "role": "aiModel",
+     "length": 255
+    },
+    {
+     "name": "AI_DETECTED_AT",
+     "alias": "AI検出日時",
+     "type": "DATE",
+     "role": "aiDetectedAt"
+    }
+   ]
+  },
+  "TBL_TAXONOMY": {
+   "title": "分類体系",
+   "geometry": null,
+   "setting": "observationStores[].taxonomyTable",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "PATH",
+     "alias": "分類",
+     "type": "TEXT",
+     "role": "path",
+     "length": 1000
+    },
+    {
+     "name": "CLASS_ID",
+     "alias": "分類ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "LEVELS",
+     "alias": "階層名",
+     "type": "TEXT",
+     "role": "levels",
+     "length": 1000
+    },
+    {
+     "name": "NAME_LABEL",
+     "alias": "名前の見出し",
+     "type": "TEXT",
+     "role": "nameLabel",
+     "length": 255
+    },
+    {
+     "name": "MEMBERS",
+     "alias": "個体",
+     "type": "TEXT",
+     "role": "members",
+     "length": 8000
+    },
+    {
+     "name": "SPECS",
+     "alias": "諸元",
+     "type": "TEXT",
+     "role": "specs",
+     "length": 16000
+    },
+    {
+     "name": "LENGTH_M",
+     "alias": "全長（m）",
+     "type": "DOUBLE",
+     "role": "length"
+    },
+    {
+     "name": "PHOTOS",
+     "alias": "参考写真",
+     "type": "TEXT",
+     "role": "photos",
+     "length": 8000
+    },
+    {
+     "name": "ACTIVITIES",
+     "alias": "活動",
+     "type": "TEXT",
+     "role": "activities",
+     "length": 2000
+    },
+    {
+     "name": "PART_PLAN",
+     "alias": "可動部の平面図",
+     "type": "TEXT",
+     "role": "plan",
+     "length": 4000
+    },
+    {
+     "name": "SPEC_FIELDS",
+     "alias": "諸元の項目",
+     "type": "TEXT",
+     "role": "fields",
+     "length": 4000
+    },
+    {
+     "name": "SORT_ORDER",
+     "alias": "並び順",
+     "type": "LONG",
+     "role": "order"
+    }
+   ]
+  },
+  "TBL_ALERT_RULE": {
+   "title": "通報の条件",
+   "geometry": null,
+   "setting": "alertReports.rules",
+   "writable": false,
+   "editTracking": false,
+   "fields": [
+    {
+     "name": "KIND",
+     "alias": "分類",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 1000
+    },
+    {
+     "name": "ACTIVITIES",
+     "alias": "活動",
+     "type": "TEXT",
+     "role": "activities",
+     "length": 2000
+    },
+    {
+     "name": "MIN_CONFIDENCE",
+     "alias": "確度の下限",
+     "type": "TEXT",
+     "role": "minConfidence",
+     "length": 64
+    },
+    {
+     "name": "GEOFENCE_NAME",
+     "alias": "ジオフェンス",
+     "type": "TEXT",
+     "role": "area",
+     "length": 255
+    },
+    {
+     "name": "ACTIVE",
+     "alias": "有効",
+     "type": "SHORT",
+     "role": "active"
+    },
+    {
+     "name": "NOTE",
+     "alias": "備考",
+     "type": "TEXT",
+     "role": "note",
+     "length": 1000
+    },
+    {
+     "name": "WEIGHT",
+     "alias": "重み",
+     "type": "DOUBLE",
+     "role": "weight"
+    },
+    {
+     "name": "PART_NAME",
+     "alias": "可動部",
+     "type": "TEXT",
+     "role": "part",
+     "length": 100
+    },
+    {
+     "name": "PART_STATES",
+     "alias": "可動部の状態",
+     "type": "TEXT",
+     "role": "partStates",
+     "length": 1000
+    },
+    {
+     "name": "PART_CHANGE",
+     "alias": "状態が変わった",
+     "type": "SHORT",
+     "role": "partChange"
+    },
+    {
+     "name": "PART_TURN_DEG",
+     "alias": "角度の変化（度）",
+     "type": "DOUBLE",
+     "role": "partTurn"
+    }
+   ]
+  },
+  "TBL_ALERT_GEOFENCE": {
+   "title": "ジオフェンス",
+   "geometry": "POLYGON",
+   "setting": "alertReports.geofences",
+   "writable": false,
+   "editTracking": false,
+   "fields": [
+    {
+     "name": "NAME",
+     "alias": "名前",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "ACTIVE",
+     "alias": "有効",
+     "type": "SHORT",
+     "role": "active"
+    },
+    {
+     "name": "WEIGHT",
+     "alias": "重み",
+     "type": "DOUBLE",
+     "role": "weight"
+    },
+    {
+     "name": "NAME_EN",
+     "alias": "英語名",
+     "type": "TEXT",
+     "role": "nameEn",
+     "length": 255
+    }
+   ]
+  },
+  "TBL_NAMED_AREA": {
+   "title": "地名のポリゴン",
+   "geometry": "POLYGON",
+   "setting": "namedAreas・alertReports.namedAreas",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "NAME",
+     "alias": "地名",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "KIND",
+     "alias": "種類",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 64
+    },
+    {
+     "name": "ACTIVE",
+     "alias": "有効",
+     "type": "SHORT",
+     "role": "active"
+    },
+    {
+     "name": "NAME_EN",
+     "alias": "英語名",
+     "type": "TEXT",
+     "role": "nameEn",
+     "length": 255
+    },
+    {
+     "name": "KIND_EN",
+     "alias": "種類（英語）",
+     "type": "TEXT",
+     "role": "kindEn",
+     "length": 64
+    },
+    {
+     "name": "NAMED_AREA_ID",
+     "alias": "管理番号",
+     "type": "TEXT",
+     "role": "id",
+     "length": 255
+    },
+    {
+     "name": "AREA_USE",
+     "alias": "用途",
+     "type": "TEXT",
+     "role": "use",
+     "length": 16
+    },
+    {
+     "name": "NAME_KANA",
+     "alias": "よみがな",
+     "type": "TEXT",
+     "role": "kana",
+     "length": 255
+    },
+    {
+     "name": "NAME_ALIAS",
+     "alias": "別名",
+     "type": "TEXT",
+     "role": "alias",
+     "length": 1000
+    },
+    {
+     "name": "COUNTRY_CODE",
+     "alias": "国",
+     "type": "TEXT",
+     "role": "country",
+     "length": 8
+    },
+    {
+     "name": "CATEGORY_ID",
+     "alias": "カテゴリー",
+     "type": "TEXT",
+     "role": "category",
+     "length": 64
+    },
+    {
+     "name": "PARENT_ID",
+     "alias": "上位の管理番号",
+     "type": "TEXT",
+     "role": "parent",
+     "length": 255
+    },
+    {
+     "name": "OWNER_GROUP",
+     "alias": "担当グループ",
+     "type": "TEXT",
+     "role": "ownerGroup",
+     "length": 255
+    },
+    {
+     "name": "PRIORITY",
+     "alias": "重要度",
+     "type": "LONG",
+     "role": "priority"
+    },
+    {
+     "name": "COLOR",
+     "alias": "色",
+     "type": "TEXT",
+     "role": "color",
+     "length": 32
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 4000
+    }
+   ]
+  },
+  "TBL_ALERT_LOG": {
+   "title": "通報記録",
+   "geometry": null,
+   "setting": "alertReports.table",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "OBS_ID",
+     "alias": "記録ID",
+     "type": "TEXT",
+     "role": "obsId",
+     "length": 64
+    },
+    {
+     "name": "REPORT_NAME",
+     "alias": "フォーマット名",
+     "type": "TEXT",
+     "role": "report",
+     "length": 255
+    },
+    {
+     "name": "TEXT",
+     "alias": "通報文",
+     "type": "TEXT",
+     "role": "text",
+     "length": 4000
+    },
+    {
+     "name": "REPORTED_AT",
+     "alias": "通報日時",
+     "type": "DATE",
+     "role": "reportedAt"
+    },
+    {
+     "name": "REPORTED_BY",
+     "alias": "通報者",
+     "type": "TEXT",
+     "role": "reportedBy",
+     "length": 255
+    },
+    {
+     "name": "BATCH_ID",
+     "alias": "通報ID",
+     "type": "TEXT",
+     "role": "batch",
+     "length": 64
+    },
+    {
+     "name": "MANUAL",
+     "alias": "手動",
+     "type": "SHORT",
+     "role": "manual"
+    },
+    {
+     "name": "ITEM_TYPE",
+     "alias": "項目の種類",
+     "type": "TEXT",
+     "role": "itemType",
+     "length": 32
+    }
+   ]
+  },
+  "TBL_ASSIGNMENT": {
+   "title": "分担",
+   "geometry": null,
+   "setting": "assignments",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "IMAGE_ID",
+     "alias": "画像ID",
+     "type": "TEXT",
+     "role": "imageId",
+     "length": 255
+    },
+    {
+     "name": "IMAGE_NAME",
+     "alias": "画像名",
+     "type": "TEXT",
+     "role": "imageName",
+     "length": 255
+    },
+    {
+     "name": "IMAGE_TIME",
+     "alias": "撮像日時",
+     "type": "DATE",
+     "role": "imageTime"
+    },
+    {
+     "name": "ASSIGNEE",
+     "alias": "担当者",
+     "type": "TEXT",
+     "role": "assignee",
+     "length": 255
+    },
+    {
+     "name": "STATUS",
+     "alias": "状態",
+     "type": "TEXT",
+     "role": "status",
+     "length": 16
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 2000
+    },
+    {
+     "name": "TAKEN_AT",
+     "alias": "担当開始",
+     "type": "DATE",
+     "role": "takenAt"
+    },
+    {
+     "name": "DONE_AT",
+     "alias": "完了日時",
+     "type": "DATE",
+     "role": "doneAt"
+    }
+   ]
+  },
+  "TBL_HANDOVER_MEMO": {
+   "title": "引き継ぎメモ",
+   "geometry": null,
+   "setting": "handover.table",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "TEXT",
+     "alias": "本文",
+     "type": "TEXT",
+     "role": "text",
+     "length": 100000
+    },
+    {
+     "name": "MEMO",
+     "alias": "申し送り",
+     "type": "TEXT",
+     "role": "memo",
+     "length": 4000
+    },
+    {
+     "name": "PERIOD_START",
+     "alias": "期間開始",
+     "type": "DATE",
+     "role": "start"
+    },
+    {
+     "name": "PERIOD_END",
+     "alias": "期間終了",
+     "type": "DATE",
+     "role": "end"
+    },
+    {
+     "name": "WRITTEN_AT",
+     "alias": "作成日時",
+     "type": "DATE",
+     "role": "writtenAt"
+    },
+    {
+     "name": "WRITTEN_BY",
+     "alias": "作成者名",
+     "type": "TEXT",
+     "role": "writtenBy",
+     "length": 255
+    }
+   ]
+  },
+  "TBL_EVENT": {
+   "title": "イベント",
+   "geometry": "POLYGON",
+   "setting": "events.layer",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "EVENT_ID",
+     "alias": "イベントID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "EVENT_NAME",
+     "alias": "イベント名",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "EVENT_KIND",
+     "alias": "種類",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 64
+    },
+    {
+     "name": "STATUS",
+     "alias": "状態",
+     "type": "TEXT",
+     "role": "status",
+     "length": 16
+    },
+    {
+     "name": "START_AT",
+     "alias": "開始",
+     "type": "DATE",
+     "role": "start"
+    },
+    {
+     "name": "END_AT",
+     "alias": "終了",
+     "type": "DATE",
+     "role": "end"
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 4000
+    }
+   ]
+  },
+  "TBL_EVENT_LINK": {
+   "title": "イベントの紐付け",
+   "geometry": null,
+   "setting": "events.links",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "EVENT_ID",
+     "alias": "イベントID",
+     "type": "TEXT",
+     "role": "event",
+     "length": 64
+    },
+    {
+     "name": "ITEM_TYPE",
+     "alias": "項目の種類",
+     "type": "TEXT",
+     "role": "type",
+     "length": 16
+    },
+    {
+     "name": "ITEM_ID",
+     "alias": "項目ID",
+     "type": "TEXT",
+     "role": "item",
+     "length": 128
+    },
+    {
+     "name": "ITEM_LABEL",
+     "alias": "項目名",
+     "type": "TEXT",
+     "role": "label",
+     "length": 1000
+    },
+    {
+     "name": "ITEM_TIME",
+     "alias": "項目の日時",
+     "type": "DATE",
+     "role": "time"
+    },
+    {
+     "name": "SOURCE",
+     "alias": "出典",
+     "type": "TEXT",
+     "role": "source",
+     "length": 1000
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 4000
+    }
+   ]
+  },
+  "TBL_AI_RESULT": {
+   "title": "外部 AI の結果",
+   "geometry": "POLYGON",
+   "setting": "aiResultSources[].url",
+   "writable": false,
+   "editTracking": false,
+   "fields": [
+    {
+     "name": "RESULT_ID",
+     "alias": "結果ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 128
+    },
+    {
+     "name": "IMAGE_ID",
+     "alias": "画像ID",
+     "type": "TEXT",
+     "role": "imageId",
+     "length": 255
+    },
+    {
+     "name": "CLASS",
+     "alias": "クラス",
+     "type": "TEXT",
+     "role": "class",
+     "length": 255
+    },
+    {
+     "name": "SCORE",
+     "alias": "確信度",
+     "type": "DOUBLE",
+     "role": "score"
+    },
+    {
+     "name": "MODEL",
+     "alias": "モデル",
+     "type": "TEXT",
+     "role": "model",
+     "length": 255
+    },
+    {
+     "name": "DETECTED_AT",
+     "alias": "検出日時",
+     "type": "DATE",
+     "role": "detectedAt"
+    },
+    {
+     "name": "OBJECT_NAME",
+     "alias": "モノの名前",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "KIND",
+     "alias": "種別",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 1000
+    },
+    {
+     "name": "ACTIVITY",
+     "alias": "活動",
+     "type": "TEXT",
+     "role": "activity",
+     "length": 255
+    },
+    {
+     "name": "LENGTH_M",
+     "alias": "長さ",
+     "type": "DOUBLE",
+     "role": "length"
+    },
+    {
+     "name": "HEADING",
+     "alias": "向き",
+     "type": "DOUBLE",
+     "role": "heading"
+    },
+    {
+     "name": "WIDTH_M",
+     "alias": "幅",
+     "type": "DOUBLE",
+     "role": "width"
+    },
+    {
+     "name": "NOTE",
+     "alias": "備考",
+     "type": "TEXT",
+     "role": "note",
+     "length": 4000
+    }
+   ]
+  },
+  "TBL_DETECTION": {
+   "title": "検出結果の転記先",
+   "geometry": "POLYGON",
+   "setting": "detectionOutputs[].url",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "IMAGE_ID",
+     "alias": "画像ID",
+     "type": "TEXT",
+     "role": "imageId",
+     "length": 255
+    },
+    {
+     "name": "FILE_NAME",
+     "alias": "ファイル名",
+     "type": "TEXT",
+     "role": "fileName",
+     "length": 255
+    },
+    {
+     "name": "IMAGE_TIME",
+     "alias": "撮像日時",
+     "type": "DATE",
+     "role": "imageTime"
+    },
+    {
+     "name": "DETECTED_AT",
+     "alias": "検出日時",
+     "type": "DATE",
+     "role": "detectedAt"
+    },
+    {
+     "name": "SENT_AT",
+     "alias": "転記日時",
+     "type": "DATE",
+     "role": "sentAt"
+    },
+    {
+     "name": "CLASS",
+     "alias": "クラス",
+     "type": "TEXT",
+     "role": "class",
+     "length": 255
+    },
+    {
+     "name": "CLASS_ID",
+     "alias": "クラス番号",
+     "type": "LONG",
+     "role": "classId"
+    },
+    {
+     "name": "SCORE",
+     "alias": "確信度",
+     "type": "DOUBLE",
+     "role": "score"
+    },
+    {
+     "name": "MODEL",
+     "alias": "モデル",
+     "type": "TEXT",
+     "role": "model",
+     "length": 255
+    },
+    {
+     "name": "STATUS",
+     "alias": "状態",
+     "type": "TEXT",
+     "role": "status",
+     "length": 16
+    },
+    {
+     "name": "LON",
+     "alias": "経度",
+     "type": "DOUBLE",
+     "role": "lon"
+    },
+    {
+     "name": "LAT",
+     "alias": "緯度",
+     "type": "DOUBLE",
+     "role": "lat"
+    },
+    {
+     "name": "AREA_M2",
+     "alias": "面積",
+     "type": "DOUBLE",
+     "role": "area"
+    },
+    {
+     "name": "LENGTH_M",
+     "alias": "長辺",
+     "type": "DOUBLE",
+     "role": "length"
+    },
+    {
+     "name": "WIDTH_M",
+     "alias": "短辺",
+     "type": "DOUBLE",
+     "role": "width"
+    },
+    {
+     "name": "HEADING",
+     "alias": "向き",
+     "type": "DOUBLE",
+     "role": "angle"
+    },
+    {
+     "name": "NOTE",
+     "alias": "備考",
+     "type": "TEXT",
+     "role": "note",
+     "length": 4000
+    }
+   ]
+  },
+  "TBL_PLACE_NAME": {
+   "title": "地名検索",
+   "geometry": "POINT",
+   "setting": "geocoders[]",
+   "writable": false,
+   "editTracking": false,
+   "fields": [
+    {
+     "name": "PLACE_NAME",
+     "alias": "地名",
+     "type": "TEXT",
+     "role": "",
+     "length": 255
+    },
+    {
+     "name": "PLACE_NAME_KANA",
+     "alias": "読み",
+     "type": "TEXT",
+     "role": "",
+     "length": 255
+    },
+    {
+     "name": "PLACE_ALIAS",
+     "alias": "別名",
+     "type": "TEXT",
+     "role": "",
+     "length": 255
+    }
+   ]
+  },
+  "TBL_COUNTRY": {
+   "title": "国",
+   "geometry": "POLYGON",
+   "setting": "alertReports.countries",
+   "writable": false,
+   "editTracking": false,
+   "fields": [
+    {
+     "name": "COUNTRY_CODE",
+     "alias": "国コード",
+     "type": "TEXT",
+     "role": "code",
+     "length": 8
+    },
+    {
+     "name": "COUNTRY_NAME",
+     "alias": "国名",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "COUNTRY_NAME_EN",
+     "alias": "国名（英語）",
+     "type": "TEXT",
+     "role": "nameEn",
+     "length": 255
+    },
+    {
+     "name": "ACTIVE",
+     "alias": "有効",
+     "type": "SHORT",
+     "role": "active"
+    }
+   ]
+  },
+  "TBL_REQUEST_GROUP": {
+   "title": "依頼グループ",
+   "geometry": null,
+   "setting": "requestStores[].groups",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "GROUP_NAME",
+     "alias": "グループ名",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "MEMBERS",
+     "alias": "メンバー",
+     "type": "TEXT",
+     "role": "users",
+     "length": 4000
+    },
+    {
+     "name": "SORT_ORDER",
+     "alias": "表示順",
+     "type": "LONG",
+     "role": "order"
+    },
+    {
+     "name": "ACTIVE",
+     "alias": "有効",
+     "type": "SHORT",
+     "role": "active"
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 1000
+    },
+    {
+     "name": "PARENT_GROUP",
+     "alias": "親グループ",
+     "type": "TEXT",
+     "role": "parent",
+     "length": 255
+    },
+    {
+     "name": "PORTAL_GROUP",
+     "alias": "ポータルのグループ",
+     "type": "TEXT",
+     "role": "portalGroup",
+     "length": 64
+    },
+    {
+     "name": "COORDINATOR_GROUP",
+     "alias": "まとめ役のポータルのグループ",
+     "type": "TEXT",
+     "role": "coordinatorGroup",
+     "length": 64
+    },
+    {
+     "name": "COORDINATORS",
+     "alias": "まとめ役",
+     "type": "TEXT",
+     "role": "coordinators",
+     "length": 4000
+    }
+   ]
+  },
+  "TBL_REQUEST_SHOT": {
+   "title": "撮像の範囲",
+   "geometry": "POLYGON",
+   "setting": "requestStores[].shots",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "SHOT_ID",
+     "alias": "撮像ID",
+     "type": "TEXT",
+     "role": "shotId",
+     "length": 64
+    },
+    {
+     "name": "RUN_ID",
+     "alias": "出力ID",
+     "type": "TEXT",
+     "role": "runId",
+     "length": 64
+    },
+    {
+     "name": "RUN_DATE",
+     "alias": "出力日時",
+     "type": "DATE",
+     "role": "runDate"
+    },
+    {
+     "name": "TARGET_DAY",
+     "alias": "対象日",
+     "type": "TEXT",
+     "role": "day",
+     "length": 16
+    },
+    {
+     "name": "TARGET_DATE",
+     "alias": "対象日（日付）",
+     "type": "DATE",
+     "role": "targetDate"
+    },
+    {
+     "name": "SYSTEM",
+     "alias": "システム",
+     "type": "TEXT",
+     "role": "system",
+     "length": 255
+    },
+    {
+     "name": "SATELLITE",
+     "alias": "衛星",
+     "type": "TEXT",
+     "role": "satellite",
+     "length": 255
+    },
+    {
+     "name": "PASS_TIME",
+     "alias": "撮像時刻",
+     "type": "DATE",
+     "role": "passTime"
+    },
+    {
+     "name": "OFF_NADIR",
+     "alias": "オフナディア角",
+     "type": "DOUBLE",
+     "role": "offNadir"
+    },
+    {
+     "name": "INCIDENCE",
+     "alias": "入射角",
+     "type": "DOUBLE",
+     "role": "incidence"
+    },
+    {
+     "name": "ORBIT_DIR",
+     "alias": "軌道方向",
+     "type": "TEXT",
+     "role": "orbitDir",
+     "length": 16
+    },
+    {
+     "name": "LOOK_SIDE",
+     "alias": "観測方向",
+     "type": "TEXT",
+     "role": "lookSide",
+     "length": 16
+    },
+    {
+     "name": "SCENES",
+     "alias": "シーン数",
+     "type": "LONG",
+     "role": "scenes"
+    },
+    {
+     "name": "SHOT_COUNT",
+     "alias": "撮像回数",
+     "type": "LONG",
+     "role": "shots"
+    },
+    {
+     "name": "COVERAGE",
+     "alias": "範囲の割合",
+     "type": "DOUBLE",
+     "role": "coverage"
+    },
+    {
+     "name": "REQ_ID",
+     "alias": "依頼ID",
+     "type": "TEXT",
+     "role": "requestId",
+     "length": 64
+    },
+    {
+     "name": "REQ_IDS",
+     "alias": "まとめた依頼ID",
+     "type": "TEXT",
+     "role": "requestIds",
+     "length": 4000
+    },
+    {
+     "name": "REQ_NAMES",
+     "alias": "まとめた依頼の名称",
+     "type": "TEXT",
+     "role": "names",
+     "length": 4000
+    },
+    {
+     "name": "REQ_COUNT",
+     "alias": "依頼件数",
+     "type": "LONG",
+     "role": "count"
+    },
+    {
+     "name": "OUTPUT_FILE",
+     "alias": "出力ファイル",
+     "type": "TEXT",
+     "role": "file",
+     "length": 1000
+    },
+    {
+     "name": "SENSOR",
+     "alias": "センサー",
+     "type": "TEXT",
+     "role": "sensor",
+     "length": 255
+    },
+    {
+     "name": "SENSOR_MODE",
+     "alias": "センサーモード",
+     "type": "TEXT",
+     "role": "mode",
+     "length": 255
+    },
+    {
+     "name": "CAPTURED",
+     "alias": "撮像結果",
+     "type": "TEXT",
+     "role": "captured",
+     "length": 16
+    },
+    {
+     "name": "IMAGE_ID",
+     "alias": "画像ID",
+     "type": "TEXT",
+     "role": "imageId",
+     "length": 255
+    },
+    {
+     "name": "UNCOUNTED_SCENES",
+     "alias": "数えない枚数",
+     "type": "LONG",
+     "role": "uncounted"
+    },
+    {
+     "name": "UNCOUNTED_REASON",
+     "alias": "数えない理由",
+     "type": "TEXT",
+     "role": "uncountedReason",
+     "length": 1000
+    },
+    {
+     "name": "USE_START",
+     "alias": "使用開始",
+     "type": "DATE",
+     "role": "useStart"
+    },
+    {
+     "name": "USE_END",
+     "alias": "使用終了",
+     "type": "DATE",
+     "role": "useEnd"
+    },
+    {
+     "name": "PASS_ID",
+     "alias": "パス番号",
+     "type": "TEXT",
+     "role": "passId",
+     "length": 20
+    }
+   ]
+  },
+  "TBL_IMAGING_QUOTA": {
+   "title": "年間撮像上限",
+   "geometry": null,
+   "setting": "requestStores[].quotas",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "SENSOR",
+     "alias": "センサー",
+     "type": "TEXT",
+     "role": "sensor",
+     "length": 255
+    },
+    {
+     "name": "SENSOR_MODE",
+     "alias": "センサーモード",
+     "type": "TEXT",
+     "role": "mode",
+     "length": 255
+    },
+    {
+     "name": "ANNUAL_LIMIT",
+     "alias": "年間上限",
+     "type": "LONG",
+     "role": "limit"
+    },
+    {
+     "name": "YEAR_START_MONTH",
+     "alias": "年の始まりの月",
+     "type": "SHORT",
+     "role": "startMonth"
+    },
+    {
+     "name": "INITIAL_USED",
+     "alias": "当初の消費枚数",
+     "type": "LONG",
+     "role": "initialUsed"
+    },
+    {
+     "name": "COUNT_FROM",
+     "alias": "数え始める日",
+     "type": "DATE",
+     "role": "countFrom"
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 1000
+    }
+   ]
+  },
+  "TBL_INTEREST_POINT": {
+   "title": "関心地点",
+   "geometry": "POINT",
+   "setting": "interests.points",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "INTEREST_ID",
+     "alias": "関心ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "INTEREST_NAME",
+     "alias": "名前",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "OWNER_USER",
+     "alias": "持ち主",
+     "type": "TEXT",
+     "role": "owner",
+     "length": 255
+    },
+    {
+     "name": "COLOR",
+     "alias": "色",
+     "type": "TEXT",
+     "role": "color",
+     "length": 32
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 4000
+    }
+   ]
+  },
+  "TBL_INTEREST_AREA": {
+   "title": "関心地域",
+   "geometry": "POLYGON",
+   "setting": "interests.areas",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "INTEREST_ID",
+     "alias": "関心ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "INTEREST_NAME",
+     "alias": "名前",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "OWNER_USER",
+     "alias": "持ち主",
+     "type": "TEXT",
+     "role": "owner",
+     "length": 255
+    },
+    {
+     "name": "COLOR",
+     "alias": "色",
+     "type": "TEXT",
+     "role": "color",
+     "length": 32
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 4000
+    }
+   ]
+  },
+  "TBL_USER_ROLE": {
+   "title": "担当",
+   "geometry": null,
+   "setting": "userRoles",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "USER_NAME",
+     "alias": "利用者名",
+     "type": "TEXT",
+     "role": "user",
+     "length": 255
+    },
+    {
+     "name": "ROLE_NAME",
+     "alias": "担当",
+     "type": "TEXT",
+     "role": "role",
+     "length": 32
+    }
+   ]
+  },
+  "TBL_SATELLITE_OUTAGE": {
+   "title": "衛星の障害情報",
+   "geometry": null,
+   "setting": "satelliteOutages",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "OUTAGE_ID",
+     "alias": "障害ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "SAT_NAME",
+     "alias": "衛星名",
+     "type": "TEXT",
+     "role": "satellite",
+     "length": 255
+    },
+    {
+     "name": "SYSTEM_NAME",
+     "alias": "システム名",
+     "type": "TEXT",
+     "role": "system",
+     "length": 255
+    },
+    {
+     "name": "SENSOR",
+     "alias": "センサー",
+     "type": "TEXT",
+     "role": "sensor",
+     "length": 255
+    },
+    {
+     "name": "SENSOR_MODE",
+     "alias": "センサーモード",
+     "type": "TEXT",
+     "role": "mode",
+     "length": 255
+    },
+    {
+     "name": "OUTAGE_REASON",
+     "alias": "理由",
+     "type": "TEXT",
+     "role": "reason",
+     "length": 1000
+    },
+    {
+     "name": "START_TIME",
+     "alias": "発生日時",
+     "type": "DATE",
+     "role": "start"
+    },
+    {
+     "name": "EXPECTED_END",
+     "alias": "復旧見込み",
+     "type": "DATE",
+     "role": "expected"
+    },
+    {
+     "name": "RECOVERED_AT",
+     "alias": "復旧日時",
+     "type": "DATE",
+     "role": "recovered"
+    },
+    {
+     "name": "STOP_IMAGING",
+     "alias": "撮像停止",
+     "type": "SHORT",
+     "role": "stop"
+    },
+    {
+     "name": "NO_ASC_RIGHT",
+     "alias": "昇交右不可",
+     "type": "SHORT",
+     "role": "noAscRight"
+    },
+    {
+     "name": "NO_ASC_LEFT",
+     "alias": "昇交左不可",
+     "type": "SHORT",
+     "role": "noAscLeft"
+    },
+    {
+     "name": "NO_DESC_RIGHT",
+     "alias": "降交右不可",
+     "type": "SHORT",
+     "role": "noDescRight"
+    },
+    {
+     "name": "NO_DESC_LEFT",
+     "alias": "降交左不可",
+     "type": "SHORT",
+     "role": "noDescLeft"
+    },
+    {
+     "name": "LIMIT_OFF_NADIR",
+     "alias": "オフナディア角の上限",
+     "type": "DOUBLE",
+     "role": "maxOffNadir"
+    },
+    {
+     "name": "LIMIT_PER_DAY",
+     "alias": "1日の撮像回数の上限",
+     "type": "LONG",
+     "role": "maxPerDay"
+    },
+    {
+     "name": "LIMIT_SCENES_PER_PASS",
+     "alias": "1パスのシーン数の上限",
+     "type": "LONG",
+     "role": "scenesPerPass"
+    },
+    {
+     "name": "LIMIT_INTERVAL_MIN",
+     "alias": "撮像間隔の下限",
+     "type": "DOUBLE",
+     "role": "minInterval"
+    },
+    {
+     "name": "NO_NIGHT",
+     "alias": "夜間不可",
+     "type": "SHORT",
+     "role": "noNight"
+    },
+    {
+     "name": "LIMIT_ORDERS_PER_DAY",
+     "alias": "1日の件数の上限",
+     "type": "LONG",
+     "role": "ordersPerDay"
+    },
+    {
+     "name": "LIMIT_SCENES_PER_DAY",
+     "alias": "1日の枚数の上限",
+     "type": "LONG",
+     "role": "scenesPerDay"
+    },
+    {
+     "name": "OTHER_IMPACT",
+     "alias": "その他の影響",
+     "type": "TEXT",
+     "role": "other",
+     "length": 1000
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 4000
+    }
+   ]
+  },
+  "TBL_GLOSSARY": {
+   "title": "備考の単語集",
+   "geometry": null,
+   "setting": "glossary",
+   "writable": false,
+   "editTracking": false,
+   "fields": [
+    {
+     "name": "TERM",
+     "alias": "語",
+     "type": "TEXT",
+     "role": "term",
+     "length": 255
+    },
+    {
+     "name": "VARIANTS",
+     "alias": "表記ゆれ",
+     "type": "TEXT",
+     "role": "variants",
+     "length": 1000
+    },
+    {
+     "name": "READING",
+     "alias": "よみ",
+     "type": "TEXT",
+     "role": "reading",
+     "length": 255
+    },
+    {
+     "name": "ROOT_KIND",
+     "alias": "大分類",
+     "type": "TEXT",
+     "role": "kinds",
+     "length": 1000
+    },
+    {
+     "name": "DESCRIPTION",
+     "alias": "説明",
+     "type": "TEXT",
+     "role": "description",
+     "length": 1000
+    },
+    {
+     "name": "SORT_ORDER",
+     "alias": "並び順",
+     "type": "LONG",
+     "role": "order"
+    }
+   ]
+  },
+  "TBL_TRAINING_EXERCISE": {
+   "title": "判読の練習の問題",
+   "geometry": "POLYGON",
+   "setting": "training.exercises.exercises",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "EXERCISE_ID",
+     "alias": "問題ID",
+     "type": "TEXT",
+     "role": "",
+     "length": 64
+    },
+    {
+     "name": "TITLE",
+     "alias": "題名",
+     "type": "TEXT",
+     "role": "",
+     "length": 255
+    },
+    {
+     "name": "INSTRUCTION",
+     "alias": "指示文",
+     "type": "TEXT",
+     "role": "",
+     "length": 4000
+    },
+    {
+     "name": "EXERCISE_TYPE",
+     "alias": "種類",
+     "type": "TEXT",
+     "role": "",
+     "length": 32
+    },
+    {
+     "name": "IMAGE_ID",
+     "alias": "画像ID",
+     "type": "TEXT",
+     "role": "",
+     "length": 255
+    },
+    {
+     "name": "IMAGE_SOURCE",
+     "alias": "画像のファイル",
+     "type": "TEXT",
+     "role": "",
+     "length": 1000
+    },
+    {
+     "name": "BEFORE_IMAGE_ID",
+     "alias": "前の画像ID",
+     "type": "TEXT",
+     "role": "",
+     "length": 255
+    },
+    {
+     "name": "BEFORE_IMAGE_SOURCE",
+     "alias": "前の画像のファイル",
+     "type": "TEXT",
+     "role": "",
+     "length": 1000
+    },
+    {
+     "name": "TARGET_KINDS",
+     "alias": "対象の種別",
+     "type": "TEXT",
+     "role": "",
+     "length": 1000
+    },
+    {
+     "name": "DIFFICULTY",
+     "alias": "難しさ",
+     "type": "TEXT",
+     "role": "",
+     "length": 32
+    },
+    {
+     "name": "TIME_LIMIT_MIN",
+     "alias": "制限時間",
+     "type": "DOUBLE",
+     "role": ""
+    },
+    {
+     "name": "EXERCISE_MODE",
+     "alias": "形式",
+     "type": "TEXT",
+     "role": "",
+     "length": 16
+    },
+    {
+     "name": "SHOW_ANSWERS",
+     "alias": "答えを見せる",
+     "type": "SHORT",
+     "role": ""
+    },
+    {
+     "name": "PASS_SCORE",
+     "alias": "合格点",
+     "type": "DOUBLE",
+     "role": ""
+    },
+    {
+     "name": "SCORING",
+     "alias": "採点の決まり",
+     "type": "TEXT",
+     "role": "",
+     "length": 4000
+    },
+    {
+     "name": "COURSE_NAME",
+     "alias": "コース",
+     "type": "TEXT",
+     "role": "",
+     "length": 255
+    },
+    {
+     "name": "COURSE_ORDER",
+     "alias": "コースの中の順番",
+     "type": "LONG",
+     "role": ""
+    },
+    {
+     "name": "ROLES",
+     "alias": "対象の担当",
+     "type": "TEXT",
+     "role": "",
+     "length": 1000
+    },
+    {
+     "name": "ACTIVE",
+     "alias": "出す",
+     "type": "SHORT",
+     "role": ""
+    }
+   ]
+  },
+  "TBL_TRAINING_ANSWER": {
+   "title": "判読の練習の正解",
+   "geometry": "POINT",
+   "setting": "training.exercises.answers",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "EXERCISE_ID",
+     "alias": "問題ID",
+     "type": "TEXT",
+     "role": "",
+     "length": 64
+    },
+    {
+     "name": "ANSWER_NO",
+     "alias": "番号",
+     "type": "LONG",
+     "role": ""
+    },
+    {
+     "name": "KIND",
+     "alias": "種別",
+     "type": "TEXT",
+     "role": "",
+     "length": 1000
+    },
+    {
+     "name": "ACTIVITY",
+     "alias": "活動",
+     "type": "TEXT",
+     "role": "",
+     "length": 255
+    },
+    {
+     "name": "LENGTH_M",
+     "alias": "長さ",
+     "type": "DOUBLE",
+     "role": ""
+    },
+    {
+     "name": "WIDTH_M",
+     "alias": "幅",
+     "type": "DOUBLE",
+     "role": ""
+    },
+    {
+     "name": "HEADING",
+     "alias": "向き",
+     "type": "DOUBLE",
+     "role": ""
+    },
+    {
+     "name": "CHANGE_KIND",
+     "alias": "変化",
+     "type": "TEXT",
+     "role": "",
+     "length": 16
+    },
+    {
+     "name": "ANSWER_POINTS",
+     "alias": "配点",
+     "type": "DOUBLE",
+     "role": ""
+    },
+    {
+     "name": "TOLERANCE_M",
+     "alias": "位置の許容",
+     "type": "DOUBLE",
+     "role": ""
+    },
+    {
+     "name": "REQUIRED",
+     "alias": "必ず見つける",
+     "type": "SHORT",
+     "role": ""
+    },
+    {
+     "name": "EXPLANATION",
+     "alias": "解説",
+     "type": "TEXT",
+     "role": "",
+     "length": 4000
+    },
+    {
+     "name": "REFERENCE_IMAGE",
+     "alias": "参考写真",
+     "type": "TEXT",
+     "role": "",
+     "length": 1000
+    }
+   ]
+  },
+  "TBL_TRAINING_RESULT": {
+   "title": "判読の練習の結果",
+   "geometry": null,
+   "setting": "training.exercises.results",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "EXERCISE_ID",
+     "alias": "問題ID",
+     "type": "TEXT",
+     "role": "",
+     "length": 64
+    },
+    {
+     "name": "TITLE",
+     "alias": "題名",
+     "type": "TEXT",
+     "role": "",
+     "length": 255
+    },
+    {
+     "name": "COURSE_NAME",
+     "alias": "コース",
+     "type": "TEXT",
+     "role": "",
+     "length": 255
+    },
+    {
+     "name": "USER_NAME",
+     "alias": "解いた人",
+     "type": "TEXT",
+     "role": "",
+     "length": 255
+    },
+    {
+     "name": "EXERCISE_MODE",
+     "alias": "形式",
+     "type": "TEXT",
+     "role": "",
+     "length": 16
+    },
+    {
+     "name": "ATTEMPT",
+     "alias": "何回目",
+     "type": "LONG",
+     "role": ""
+    },
+    {
+     "name": "STARTED",
+     "alias": "始めた日時",
+     "type": "DATE",
+     "role": ""
+    },
+    {
+     "name": "FINISHED",
+     "alias": "提出した日時",
+     "type": "DATE",
+     "role": ""
+    },
+    {
+     "name": "SECONDS",
+     "alias": "かかった秒数",
+     "type": "LONG",
+     "role": ""
+    },
+    {
+     "name": "SCORE",
+     "alias": "点",
+     "type": "DOUBLE",
+     "role": ""
+    },
+    {
+     "name": "PASSED",
+     "alias": "合格",
+     "type": "SHORT",
+     "role": ""
+    },
+    {
+     "name": "FOUND",
+     "alias": "見つけた数",
+     "type": "LONG",
+     "role": ""
+    },
+    {
+     "name": "MISSED",
+     "alias": "見落とした数",
+     "type": "LONG",
+     "role": ""
+    },
+    {
+     "name": "EXTRA",
+     "alias": "誤りの数",
+     "type": "LONG",
+     "role": ""
+    },
+    {
+     "name": "KIND_SCORE",
+     "alias": "種別の正しさ",
+     "type": "DOUBLE",
+     "role": ""
+    },
+    {
+     "name": "HINTS",
+     "alias": "ヒントを見た回数",
+     "type": "LONG",
+     "role": ""
+    },
+    {
+     "name": "DETAIL",
+     "alias": "答えごとの結果",
+     "type": "TEXT",
+     "role": "",
+     "length": 30000
+    }
+   ]
+  },
+  "TBL_IMAGE_CORRECTION": {
+   "title": "画像の幾何補正",
+   "geometry": null,
+   "setting": "imageCorrections",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "IMAGE_ID",
+     "alias": "画像ID",
+     "type": "TEXT",
+     "role": "imageId",
+     "length": 255
+    },
+    {
+     "name": "IMAGE_FILE",
+     "alias": "画像のファイル",
+     "type": "TEXT",
+     "role": "imageFile",
+     "length": 1000
+    },
+    {
+     "name": "TIE_POINTS",
+     "alias": "目印の点",
+     "type": "TEXT",
+     "role": "points",
+     "length": 4000
+    },
+    {
+     "name": "USE_DEM",
+     "alias": "地形の補正",
+     "type": "SHORT",
+     "role": "terrain"
+    },
+    {
+     "name": "LOOK_AZIMUTH",
+     "alias": "衛星の方角",
+     "type": "DOUBLE",
+     "role": "toward"
+    },
+    {
+     "name": "INCIDENCE_ANGLE",
+     "alias": "入射角",
+     "type": "DOUBLE",
+     "role": "incidence"
+    },
+    {
+     "name": "RESIDUAL_M",
+     "alias": "残差",
+     "type": "DOUBLE",
+     "role": "residual"
+    },
+    {
+     "name": "CORRECTED_BY",
+     "alias": "補正した人",
+     "type": "TEXT",
+     "role": "by",
+     "length": 255
+    },
+    {
+     "name": "CORRECTED_AT",
+     "alias": "補正した日時",
+     "type": "DATE",
+     "role": "at"
+    }
+   ]
+  },
+  "TBL_AREA_CATEGORY": {
+   "title": "地域のカテゴリー",
+   "geometry": null,
+   "setting": "namedAreas.categories",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "CATEGORY_ID",
+     "alias": "カテゴリーID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "CATEGORY_NAME",
+     "alias": "カテゴリー名",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "CATEGORY_NAME_EN",
+     "alias": "カテゴリー名（英語）",
+     "type": "TEXT",
+     "role": "nameEn",
+     "length": 255
+    },
+    {
+     "name": "PARENT_ID",
+     "alias": "上位のカテゴリー",
+     "type": "TEXT",
+     "role": "parent",
+     "length": 64
+    },
+    {
+     "name": "SORT_ORDER",
+     "alias": "表示順",
+     "type": "LONG",
+     "role": "order"
+    },
+    {
+     "name": "COLOR",
+     "alias": "色",
+     "type": "TEXT",
+     "role": "color",
+     "length": 32
+    },
+    {
+     "name": "ACTIVE",
+     "alias": "有効",
+     "type": "SHORT",
+     "role": "active"
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 1000
+    }
+   ]
+  },
+  "TBL_REQUEST_AREA_CHANGE": {
+   "title": "依頼の範囲の変更記録",
+   "geometry": "POLYGON",
+   "setting": "requestStores[].areaChanges",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "CHANGE_ID",
+     "alias": "変更ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "NAMED_AREA_ID",
+     "alias": "地域の管理番号",
+     "type": "TEXT",
+     "role": "areaId",
+     "length": 255
+    },
+    {
+     "name": "REQ_ID",
+     "alias": "依頼ID",
+     "type": "TEXT",
+     "role": "requestId",
+     "length": 64
+    },
+    {
+     "name": "REQ_NAME",
+     "alias": "依頼の名称",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "CHANGE_ACTION",
+     "alias": "結果",
+     "type": "TEXT",
+     "role": "action",
+     "length": 16
+    },
+    {
+     "name": "REASON",
+     "alias": "理由",
+     "type": "TEXT",
+     "role": "reason",
+     "length": 1000
+    }
+   ]
+  },
+  "TBL_IMAGE_REVIEW": {
+   "title": "画像の評価",
+   "geometry": "POLYGON",
+   "setting": "imageReviews",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "REVIEW_ID",
+     "alias": "評価ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "IMAGE_ID",
+     "alias": "画像ID",
+     "type": "TEXT",
+     "role": "imageId",
+     "length": 255
+    },
+    {
+     "name": "IMAGE_NAME",
+     "alias": "画像名",
+     "type": "TEXT",
+     "role": "imageName",
+     "length": 255
+    },
+    {
+     "name": "IMAGE_TIME",
+     "alias": "撮像日時",
+     "type": "DATE",
+     "role": "imageTime"
+    },
+    {
+     "name": "SATELLITE",
+     "alias": "衛星",
+     "type": "TEXT",
+     "role": "satellite",
+     "length": 255
+    },
+    {
+     "name": "NAMED_AREA_ID",
+     "alias": "地名の管理番号",
+     "type": "TEXT",
+     "role": "areaId",
+     "length": 255
+    },
+    {
+     "name": "NAMED_AREA_NAME",
+     "alias": "地名",
+     "type": "TEXT",
+     "role": "areaName",
+     "length": 255
+    },
+    {
+     "name": "RATING",
+     "alias": "評価",
+     "type": "TEXT",
+     "role": "rating",
+     "length": 16
+    },
+    {
+     "name": "CLOUD_PCT",
+     "alias": "雲量（%）",
+     "type": "DOUBLE",
+     "role": "cloud"
+    },
+    {
+     "name": "REASONS",
+     "alias": "理由",
+     "type": "TEXT",
+     "role": "reasons",
+     "length": 1000
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 2000
+    },
+    {
+     "name": "REVIEWED_BY",
+     "alias": "評価者",
+     "type": "TEXT",
+     "role": "reviewedBy",
+     "length": 255
+    },
+    {
+     "name": "REVIEWED_AT",
+     "alias": "評価日時",
+     "type": "DATE",
+     "role": "reviewedAt"
+    }
+   ]
+  },
+  "TBL_REFERENCE_INFO": {
+   "title": "参考情報",
+   "geometry": "POINT",
+   "setting": "referenceInfo.layer",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "INFO_ID",
+     "alias": "情報ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "TITLE",
+     "alias": "題名",
+     "type": "TEXT",
+     "role": "title",
+     "length": 255
+    },
+    {
+     "name": "INFO_TIME",
+     "alias": "出来事の日時",
+     "type": "DATE",
+     "role": "time"
+    },
+    {
+     "name": "PUBLISHED_AT",
+     "alias": "発表日時",
+     "type": "DATE",
+     "role": "published"
+    },
+    {
+     "name": "SOURCE",
+     "alias": "出典",
+     "type": "TEXT",
+     "role": "source",
+     "length": 255
+    },
+    {
+     "name": "SOURCE_REF",
+     "alias": "文書番号・URL",
+     "type": "TEXT",
+     "role": "sourceRef",
+     "length": 1000
+    },
+    {
+     "name": "RELIABILITY",
+     "alias": "確からしさ",
+     "type": "TEXT",
+     "role": "reliability",
+     "length": 64
+    },
+    {
+     "name": "SUMMARY",
+     "alias": "要旨",
+     "type": "TEXT",
+     "role": "summary",
+     "length": 4000
+    },
+    {
+     "name": "KIND",
+     "alias": "分類",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 1000
+    },
+    {
+     "name": "NAMED_AREA_ID",
+     "alias": "地名の管理番号",
+     "type": "TEXT",
+     "role": "areaId",
+     "length": 255
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 2000
+    }
+   ]
+  },
+  "TBL_REFERENCE_LINK": {
+   "title": "参考情報の紐付け",
+   "geometry": null,
+   "setting": "referenceInfo.links",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "INFO_ID",
+     "alias": "情報ID",
+     "type": "TEXT",
+     "role": "info",
+     "length": 64
+    },
+    {
+     "name": "ITEM_TYPE",
+     "alias": "項目の種類",
+     "type": "TEXT",
+     "role": "type",
+     "length": 16
+    },
+    {
+     "name": "ITEM_ID",
+     "alias": "項目ID",
+     "type": "TEXT",
+     "role": "item",
+     "length": 255
+    },
+    {
+     "name": "LABEL",
+     "alias": "項目名",
+     "type": "TEXT",
+     "role": "label",
+     "length": 255
+    }
+   ]
+  },
+  "TBL_TAXONOMY_MEMBER": {
+   "title": "分類の既知の個体",
+   "geometry": null,
+   "setting": "observationStores[].taxonomyTable.members",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "MEMBER_ID",
+     "alias": "個体ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "CLASS_PATH",
+     "alias": "分類",
+     "type": "TEXT",
+     "role": "path",
+     "length": 1000
+    },
+    {
+     "name": "MEMBER_NAME",
+     "alias": "個体名",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "ALIASES",
+     "alias": "別名",
+     "type": "TEXT",
+     "role": "aliases",
+     "length": 1000
+    },
+    {
+     "name": "SPECS",
+     "alias": "諸元",
+     "type": "TEXT",
+     "role": "specs",
+     "length": 16000
+    },
+    {
+     "name": "LENGTH_M",
+     "alias": "全長（m）",
+     "type": "DOUBLE",
+     "role": "length"
+    },
+    {
+     "name": "PHOTOS",
+     "alias": "参考写真",
+     "type": "TEXT",
+     "role": "photos",
+     "length": 8000
+    },
+    {
+     "name": "NOTE",
+     "alias": "備考",
+     "type": "TEXT",
+     "role": "note",
+     "length": 4000
+    },
+    {
+     "name": "SPEC_FIELDS",
+     "alias": "諸元の項目",
+     "type": "TEXT",
+     "role": "fields",
+     "length": 4000
+    },
+    {
+     "name": "SORT_ORDER",
+     "alias": "並び順",
+     "type": "LONG",
+     "role": "order"
+    }
+   ]
+  },
+  "TBL_FEATURE_USE": {
+   "title": "機能の使われ方",
+   "geometry": null,
+   "setting": "featureUse",
+   "writable": true,
+   "editTracking": false,
+   "fields": [
+    {
+     "name": "USE_DATE",
+     "alias": "日",
+     "type": "DATE",
+     "role": "date"
+    },
+    {
+     "name": "USER_KEY",
+     "alias": "利用者の符号",
+     "type": "TEXT",
+     "role": "user",
+     "length": 32
+    },
+    {
+     "name": "ROLE_NAMES",
+     "alias": "担当",
+     "type": "TEXT",
+     "role": "roles",
+     "length": 255
+    },
+    {
+     "name": "DOCK_NAME",
+     "alias": "ドック",
+     "type": "TEXT",
+     "role": "dock",
+     "length": 255
+    },
+    {
+     "name": "FEATURE_NAME",
+     "alias": "機能",
+     "type": "TEXT",
+     "role": "feature",
+     "length": 255
+    },
+    {
+     "name": "PLACE_KIND",
+     "alias": "どこから",
+     "type": "TEXT",
+     "role": "place",
+     "length": 16
+    },
+    {
+     "name": "USE_COUNT",
+     "alias": "回数",
+     "type": "LONG",
+     "role": "count"
+    },
+    {
+     "name": "USE_MINUTES",
+     "alias": "時間（分）",
+     "type": "DOUBLE",
+     "role": "minutes"
+    },
+    {
+     "name": "PLUGIN_VERSION",
+     "alias": "プラグインの版",
+     "type": "TEXT",
+     "role": "version",
+     "length": 32
+    },
+    {
+     "name": "SEND_ID",
+     "alias": "送信ID",
+     "type": "TEXT",
+     "role": "send",
+     "length": 32
+    }
+   ]
+  },
+  "TBL_BUILDING_OPENING": {
+   "title": "開口部",
+   "geometry": "POLYLINE",
+   "setting": "buildings.openings",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "OPENING_ID",
+     "alias": "開口部ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "OPENING_NAME",
+     "alias": "口の名前",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "OPENING_KIND",
+     "alias": "口の種類",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 16
+    },
+    {
+     "name": "BUILDING_ID",
+     "alias": "建物ID",
+     "type": "TEXT",
+     "role": "building",
+     "length": 64
+    },
+    {
+     "name": "FACING_AZIMUTH",
+     "alias": "口の向き",
+     "type": "DOUBLE",
+     "role": "facing"
+    },
+    {
+     "name": "BOTTOM_HEIGHT_M",
+     "alias": "下端の高さ（m）",
+     "type": "DOUBLE",
+     "role": "bottom"
+    },
+    {
+     "name": "TOP_HEIGHT_M",
+     "alias": "上端の高さ（m）",
+     "type": "DOUBLE",
+     "role": "top"
+    },
+    {
+     "name": "OPEN_STATE",
+     "alias": "開閉",
+     "type": "TEXT",
+     "role": "state",
+     "length": 8
+    },
+    {
+     "name": "STATE_DATE",
+     "alias": "開閉の確認日時",
+     "type": "DATE",
+     "role": "stateDate"
+    },
+    {
+     "name": "STATE_SOURCE",
+     "alias": "開閉の確認のもと",
+     "type": "TEXT",
+     "role": "stateSource",
+     "length": 255
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 2000
+    }
+   ]
+  },
+  "TBL_SIGHT_TARGET": {
+   "title": "見通しの対象",
+   "geometry": "POINT",
+   "setting": "sight.targets",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "TARGET_ID",
+     "alias": "対象ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "TARGET_NAME",
+     "alias": "対象名",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "TARGET_HEIGHT_M",
+     "alias": "点の高さ（m）",
+     "type": "DOUBLE",
+     "role": "height"
+    },
+    {
+     "name": "OPENING_ID",
+     "alias": "開口部ID",
+     "type": "TEXT",
+     "role": "opening",
+     "length": 64
+    },
+    {
+     "name": "BLOCK_DISTANCE_M",
+     "alias": "遮蔽物の距離（m）",
+     "type": "DOUBLE",
+     "role": "blockDistance"
+    },
+    {
+     "name": "BLOCK_HEIGHT_M",
+     "alias": "遮蔽物の高さ（m）",
+     "type": "DOUBLE",
+     "role": "blockHeight"
+    },
+    {
+     "name": "NAMED_AREA_ID",
+     "alias": "地名の管理番号",
+     "type": "TEXT",
+     "role": "namedArea",
+     "length": 255
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 2000
+    }
+   ]
+  },
+  "TBL_BUILDING": {
+   "title": "建物台帳",
+   "geometry": "POLYGON",
+   "setting": "buildings",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "BUILDING_ID",
+     "alias": "建物ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "BUILDING_NAME",
+     "alias": "建物名",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "CATEGORY_ID",
+     "alias": "用途（カテゴリー）",
+     "type": "TEXT",
+     "role": "category",
+     "length": 64
+    },
+    {
+     "name": "BUILDING_STATE",
+     "alias": "状態",
+     "type": "TEXT",
+     "role": "state",
+     "length": 16
+    },
+    {
+     "name": "STATE_DATE",
+     "alias": "状態の確認日",
+     "type": "DATE",
+     "role": "stateDate"
+    },
+    {
+     "name": "HEIGHT_M",
+     "alias": "高さ（m）",
+     "type": "DOUBLE",
+     "role": "height"
+    },
+    {
+     "name": "EAVE_HEIGHT_M",
+     "alias": "軒の高さ（m）",
+     "type": "DOUBLE",
+     "role": "eave"
+    },
+    {
+     "name": "LEVELS",
+     "alias": "階数",
+     "type": "SHORT",
+     "role": "levels"
+    },
+    {
+     "name": "BASE_ELEVATION",
+     "alias": "地面の標高（m）",
+     "type": "DOUBLE",
+     "role": "base"
+    },
+    {
+     "name": "HEIGHT_SOURCE",
+     "alias": "高さのもと",
+     "type": "TEXT",
+     "role": "heightSource",
+     "length": 255
+    },
+    {
+     "name": "MANUAL_FIELDS",
+     "alias": "手で直した項目",
+     "type": "TEXT",
+     "role": "manual",
+     "length": 255
+    },
+    {
+     "name": "SOURCE",
+     "alias": "出典",
+     "type": "TEXT",
+     "role": "source",
+     "length": 255
+    },
+    {
+     "name": "SOURCE_DATE",
+     "alias": "出典の日付",
+     "type": "DATE",
+     "role": "sourceDate"
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 2000
+    },
+    {
+     "name": "ROOF_SHAPE",
+     "alias": "屋根の形",
+     "type": "TEXT",
+     "role": "roofShape",
+     "length": 16
+    },
+    {
+     "name": "ROOF_DIRECTION",
+     "alias": "棟の向き（度）",
+     "type": "DOUBLE",
+     "role": "roofDirection"
+    }
+   ]
+  },
+  "TBL_BUILDING_3D": {
+   "title": "建物の 3D",
+   "geometry": "MULTIPATCH",
+   "setting": "buildings.threeD",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "BUILDING_ID",
+     "alias": "建物ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "BUILDING_NAME",
+     "alias": "建物名",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "LOD",
+     "alias": "詳細度",
+     "type": "SHORT",
+     "role": "lod"
+    },
+    {
+     "name": "BASE_ELEVATION",
+     "alias": "地面の標高（m）",
+     "type": "DOUBLE",
+     "role": "base"
+    },
+    {
+     "name": "SOURCE",
+     "alias": "出典",
+     "type": "TEXT",
+     "role": "source",
+     "length": 255
+    },
+    {
+     "name": "SOURCE_DATE",
+     "alias": "出典の日付",
+     "type": "DATE",
+     "role": "sourceDate"
+    }
+   ]
+  },
+  "TBL_BUILDING_AREA_LINK": {
+   "title": "建物と地名の紐付け",
+   "geometry": null,
+   "setting": "buildings.areaLinks",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "BUILDING_ID",
+     "alias": "建物ID",
+     "type": "TEXT",
+     "role": "building",
+     "length": 64
+    },
+    {
+     "name": "NAMED_AREA_ID",
+     "alias": "地名の管理番号",
+     "type": "TEXT",
+     "role": "namedArea",
+     "length": 255
+    },
+    {
+     "name": "LINK_KIND",
+     "alias": "関係",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 16
+    },
+    {
+     "name": "SOURCE",
+     "alias": "出典",
+     "type": "TEXT",
+     "role": "source",
+     "length": 255
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 2000
+    }
+   ]
+  },
+  "TBL_BUILDING_CHANGE": {
+   "title": "建物の変更記録",
+   "geometry": "POLYGON",
+   "setting": "buildings.changes",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "CHANGE_ID",
+     "alias": "変更ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "BUILDING_ID",
+     "alias": "建物ID",
+     "type": "TEXT",
+     "role": "building",
+     "length": 64
+    },
+    {
+     "name": "FIELD_NAME",
+     "alias": "項目",
+     "type": "TEXT",
+     "role": "field",
+     "length": 64
+    },
+    {
+     "name": "OLD_VALUE",
+     "alias": "前の値",
+     "type": "TEXT",
+     "role": "old",
+     "length": 2000
+    },
+    {
+     "name": "NEW_VALUE",
+     "alias": "新しい値",
+     "type": "TEXT",
+     "role": "new",
+     "length": 2000
+    },
+    {
+     "name": "CHANGE_SOURCE",
+     "alias": "確認のもと",
+     "type": "TEXT",
+     "role": "source",
+     "length": 255
+    },
+    {
+     "name": "IMAGE_ID",
+     "alias": "確認した画像",
+     "type": "TEXT",
+     "role": "image",
+     "length": 255
+    }
+   ]
+  },
+  "TBL_ORGANIZATION": {
+   "title": "組織台帳",
+   "geometry": null,
+   "setting": "organizations",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "ORG_ID",
+     "alias": "組織ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "ORG_NAME",
+     "alias": "組織名",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "ORG_NAME_EN",
+     "alias": "組織名（英語）",
+     "type": "TEXT",
+     "role": "nameEn",
+     "length": 255
+    },
+    {
+     "name": "NAME_KANA",
+     "alias": "よみがな",
+     "type": "TEXT",
+     "role": "kana",
+     "length": 255
+    },
+    {
+     "name": "NAME_ALIAS",
+     "alias": "別名",
+     "type": "TEXT",
+     "role": "alias",
+     "length": 1000
+    },
+    {
+     "name": "PARENT_ID",
+     "alias": "上位の組織",
+     "type": "TEXT",
+     "role": "parent",
+     "length": 64
+    },
+    {
+     "name": "ORG_KIND",
+     "alias": "種類",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 64
+    },
+    {
+     "name": "COUNTRY_CODE",
+     "alias": "国",
+     "type": "TEXT",
+     "role": "country",
+     "length": 8
+    },
+    {
+     "name": "ACTIVE",
+     "alias": "有効",
+     "type": "SHORT",
+     "role": "active"
+    },
+    {
+     "name": "SORT_ORDER",
+     "alias": "表示順",
+     "type": "LONG",
+     "role": "order"
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 4000
+    }
+   ]
+  },
+  "TBL_ORG_LINK": {
+   "title": "組織の紐付け",
+   "geometry": null,
+   "setting": "organizations.links",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "LINK_ID",
+     "alias": "紐付けID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "ORG_ID",
+     "alias": "組織ID",
+     "type": "TEXT",
+     "role": "org",
+     "length": 64
+    },
+    {
+     "name": "ITEM_TYPE",
+     "alias": "項目の種類",
+     "type": "TEXT",
+     "role": "type",
+     "length": 16
+    },
+    {
+     "name": "ITEM_ID",
+     "alias": "項目ID",
+     "type": "TEXT",
+     "role": "item",
+     "length": 255
+    },
+    {
+     "name": "ITEM_LABEL",
+     "alias": "項目名",
+     "type": "TEXT",
+     "role": "label",
+     "length": 255
+    },
+    {
+     "name": "LINK_KIND",
+     "alias": "関係",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 32
+    },
+    {
+     "name": "START_AT",
+     "alias": "いつから",
+     "type": "DATE",
+     "role": "start"
+    },
+    {
+     "name": "END_AT",
+     "alias": "いつまで",
+     "type": "DATE",
+     "role": "end"
+    },
+    {
+     "name": "SOURCE",
+     "alias": "出典",
+     "type": "TEXT",
+     "role": "source",
+     "length": 255
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 2000
+    }
+   ]
+  },
+  "TBL_OBS_PART": {
+   "title": "観測記録の可動部",
+   "geometry": null,
+   "setting": "observationStores[].parts",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "OBS_ID",
+     "alias": "記録ID",
+     "type": "TEXT",
+     "role": "recordId",
+     "length": 64
+    },
+    {
+     "name": "PART_ID",
+     "alias": "可動部ID",
+     "type": "TEXT",
+     "role": "partId",
+     "length": 64
+    },
+    {
+     "name": "PART_NAME",
+     "alias": "可動部",
+     "type": "TEXT",
+     "role": "name",
+     "length": 100
+    },
+    {
+     "name": "PART_STATE",
+     "alias": "状態",
+     "type": "TEXT",
+     "role": "state",
+     "length": 100
+    },
+    {
+     "name": "PART_ANGLE",
+     "alias": "角度",
+     "type": "DOUBLE",
+     "role": "angle"
+    },
+    {
+     "name": "PART_VALUE",
+     "alias": "数値",
+     "type": "DOUBLE",
+     "role": "value"
+    }
+   ]
+  },
+  "TBL_OBS_REVIEW": {
+   "title": "観測記録の確認",
+   "geometry": null,
+   "setting": "observationStores[].reviews",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "REVIEW_ID",
+     "alias": "確認ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "IMAGE_ID",
+     "alias": "画像ID",
+     "type": "TEXT",
+     "role": "imageId",
+     "length": 255
+    },
+    {
+     "name": "IMAGE_NAME",
+     "alias": "画像名",
+     "type": "TEXT",
+     "role": "imageName",
+     "length": 255
+    },
+    {
+     "name": "AREA_ID",
+     "alias": "地域ID",
+     "type": "TEXT",
+     "role": "areaId",
+     "length": 255
+    },
+    {
+     "name": "AREA_NAME",
+     "alias": "地域名",
+     "type": "TEXT",
+     "role": "areaName",
+     "length": 255
+    },
+    {
+     "name": "AREA_SHAPE",
+     "alias": "地域の範囲",
+     "type": "TEXT",
+     "role": "areaShape",
+     "length": 4000
+    },
+    {
+     "name": "SUBJECT_USER",
+     "alias": "対象者",
+     "type": "TEXT",
+     "role": "subject",
+     "length": 1000
+    },
+    {
+     "name": "STATE",
+     "alias": "状態",
+     "type": "TEXT",
+     "role": "state",
+     "length": 20
+    },
+    {
+     "name": "SUBMITTED_AT",
+     "alias": "確認待ちの日時",
+     "type": "DATE",
+     "role": "submittedAt"
+    },
+    {
+     "name": "REVIEWER",
+     "alias": "確認者",
+     "type": "TEXT",
+     "role": "reviewer",
+     "length": 255
+    },
+    {
+     "name": "TAKEN_AT",
+     "alias": "確認の開始日時",
+     "type": "DATE",
+     "role": "takenAt"
+    },
+    {
+     "name": "DONE_AT",
+     "alias": "確認の終了日時",
+     "type": "DATE",
+     "role": "doneAt"
+    },
+    {
+     "name": "RECORD_IDS",
+     "alias": "記録ID",
+     "type": "TEXT",
+     "role": "records",
+     "length": 4000
+    },
+    {
+     "name": "FINDINGS",
+     "alias": "指摘",
+     "type": "TEXT",
+     "role": "findings",
+     "length": 4000
+    },
+    {
+     "name": "CHECK_NOTES",
+     "alias": "点検の結果",
+     "type": "TEXT",
+     "role": "checkNotes",
+     "length": 1000
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 2000
+    },
+    {
+     "name": "PREVIOUS_ID",
+     "alias": "前の確認ID",
+     "type": "TEXT",
+     "role": "previous",
+     "length": 1000
+    },
+    {
+     "name": "SELF_REVIEW",
+     "alias": "本人の確認",
+     "type": "SHORT",
+     "role": "selfReview"
+    }
+   ]
+  },
+  "TBL_NAMED_AREA_LIST": {
+   "title": "管理番号リスト",
+   "geometry": null,
+   "setting": "namedAreas.lists",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "LIST_ID",
+     "alias": "リストID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "LIST_NAME",
+     "alias": "リスト名",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "SHARE_LEVEL",
+     "alias": "公開範囲",
+     "type": "TEXT",
+     "role": "share",
+     "length": 16
+    },
+    {
+     "name": "TEAM_NAME",
+     "alias": "チーム",
+     "type": "TEXT",
+     "role": "team",
+     "length": 255
+    },
+    {
+     "name": "OWNER_USER",
+     "alias": "作成者",
+     "type": "TEXT",
+     "role": "owner",
+     "length": 255
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 1000
+    }
+   ]
+  },
+  "TBL_NAMED_AREA_LIST_ITEM": {
+   "title": "管理番号リストの中身",
+   "geometry": null,
+   "setting": "namedAreas.listItems",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "LIST_ID",
+     "alias": "リストID",
+     "type": "TEXT",
+     "role": "list",
+     "length": 64
+    },
+    {
+     "name": "NAMED_AREA_ID",
+     "alias": "地名の管理番号",
+     "type": "TEXT",
+     "role": "areaId",
+     "length": 255
+    },
+    {
+     "name": "SORT_ORDER",
+     "alias": "並び順",
+     "type": "LONG",
+     "role": "order"
+    }
+   ]
+  },
+  "TBL_REQUEST_APPROVAL": {
+   "title": "撮像依頼の承認の記録",
+   "geometry": null,
+   "setting": "requestStores[].approvals",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "APPROVAL_ID",
+     "alias": "記録ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "REQ_ID",
+     "alias": "依頼ID",
+     "type": "TEXT",
+     "role": "requestId",
+     "length": 64
+    },
+    {
+     "name": "REQ_NAME",
+     "alias": "依頼の名称",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "REQUEST_GROUP",
+     "alias": "依頼グループ",
+     "type": "TEXT",
+     "role": "group",
+     "length": 255
+    },
+    {
+     "name": "ACTION",
+     "alias": "操作",
+     "type": "TEXT",
+     "role": "action",
+     "length": 32
+    },
+    {
+     "name": "ACTOR",
+     "alias": "操作した人",
+     "type": "TEXT",
+     "role": "actor",
+     "length": 255
+    },
+    {
+     "name": "ACTED_AT",
+     "alias": "操作日時",
+     "type": "DATE",
+     "role": "at"
+    },
+    {
+     "name": "NOTE",
+     "alias": "理由・メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 1000
+    },
+    {
+     "name": "CHANGES",
+     "alias": "変更した項目",
+     "type": "TEXT",
+     "role": "changes",
+     "length": 4000
+    }
+   ]
+  }
+ },
+ "editTrackingFields": [
+  {
+   "name": "CREATED_DATE",
+   "alias": "作成日時",
+   "type": "DATE",
+   "role": "createdAt"
+  },
+  {
+   "name": "CREATED_USER",
+   "alias": "作成者",
+   "type": "TEXT",
+   "role": "createdBy",
+   "length": 255
+  },
+  {
+   "name": "UPDATED_DATE",
+   "alias": "更新日時",
+   "type": "DATE",
+   "role": "updatedAt"
+  },
+  {
+   "name": "UPDATED_USER",
+   "alias": "更新者",
+   "type": "TEXT",
+   "role": "updatedBy",
+   "length": 255
+  }
+ ],
+ "itemTypes": {
+  "TBL_ORG_LINK": [
+   "member",
+   "class",
+   "thing",
+   "observation",
+   "namedArea",
+   "building",
+   "event",
+   "referenceInfo"
+  ],
+  "TBL_EVENT_LINK": [
+   "image",
+   "observation",
+   "request",
+   "building"
+  ],
+  "TBL_REFERENCE_LINK": [
+   "event",
+   "thing",
+   "observation",
+   "building"
+  ]
+ },
+ "signInMethods": [
+  [
+   "iwa",
+   "統合 Windows 認証（IWA）"
+  ],
+  [
+   "saml",
+   "SAML（OAuth2）"
+  ],
+  [
+   "none",
+   "サインインなし"
+  ]
+ ]
+}

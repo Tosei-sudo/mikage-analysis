@@ -1,0 +1,28 @@
+{
+  "name": "mikage-analysis",
+  "private": true,
+  "version": "0.1.0",
+  "description": "MIKAGE の管理データの統合データ分析（SQL・SPARQL・ネットワーク図）。ブラウザで動く外部ツール",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "e2e": "vite build && vitest run --config vitest.e2e.config.ts",
+    "sync-schema": "node scripts/sync-schema.mjs"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^22.20.7",
+    "playwright": "^1.63.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@preact/signals": "^2.11.4",
+    "preact": "^11.3.0"
+  }
+}
