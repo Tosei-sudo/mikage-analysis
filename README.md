@@ -1,16 +1,16 @@
 # mikage-analysis
 
-MIKAGE の管理データ（観測記録・撮像依頼・画像・地域・組織・建物・イベントなど）を、QGIS の外のブラウザで分析するツール。ビルドすると 1 つの HTML になり、ファイルとして開くだけで動く（インストール不要、外から何も読み込まないので閉じたネットワークでも動く）。
+MIKAGE の管理データ（観測記録・撮像依頼・画像・地域・組織・建物・イベントなど）を、QGIS の外のブラウザで分析するツール。ビルドすると 1 つの HTML になり、ファイルとして開くだけで動く（インストール不要、外から何も読み込まないので閉じたネットワークでも動く。背景地図を選んだときだけ、設定ファイルに書いた地図のタイルを読む）。
 
-いまできること: データのつながりのネットワーク図（QGIS_SKYWATCH の `tools/data_network.html` から移した）、SQL（SQLite）での集計、SPARQL（Oxigraph）でのつながりの問い。地図・分析ノート・MIKAGE からの起動を順に足す。
+いまできること: データのつながりのネットワーク図（QGIS_SKYWATCH の `tools/data_network.html` から移した）、SQL（SQLite）での集計、SPARQL（Oxigraph）でのつながりの問い、結果の地図（時間の帯と再生つき）、作業データ（.sqlite）と分析ノート（.json）。MIKAGE からの起動を次に足す。
 
 ## 使い方
 
 1. `mikage-analysis.html`（リリースに付けたもの。自分でビルドしたときは `dist/index.html`）を Edge か Chrome で開く
 2. 「設定ファイルを開く…」で MIKAGE の設定ファイル（`config.json`）を選ぶ（ページに落としてもよい）。サインインは設定ファイルの `signIn` のとおり（統合 Windows 認証・ポータルのトークン・ユーザー名とパスワード）
-3. 上の「ネットワーク図」「SQL・SPARQL」で画面を切り替える
+3. 上の「ネットワーク図」「SQL・SPARQL」「地図」で画面を切り替える
 
-テーブルには書き込まない（ArcGIS REST の `query` とレイヤーの情報だけを読む）。読んだデータはブラウザを閉じると消える。
+テーブルには書き込まない（ArcGIS REST の `query` とレイヤーの情報だけを読む）。読んだデータはブラウザを閉じると消える（「作業データ」で .sqlite に保存したときだけファイルに残る）。
 
 ### ネットワーク図
 
@@ -48,6 +48,34 @@ QGIS の「データ分析」と同じ書き方（SQLite の SQL。表は `TBL_�
 - 結果は SQL と同じ表とグラフ。`CONSTRUCT`・`DESCRIBE` の結果は「ネットワーク図で見る」で関係の線つきの図になり、「Turtle で保存」できる。`SELECT` は選んだ行の記録を図に出す
 - 実行はワーカーの中なので、重い問いでも画面は止まらない。「取消」でワーカーごと止める。同じデータなら読み込み直さずに次の問いを実行する
 
+### 地図
+
+SQL・SPARQL の結果の「地図で見る」で、結果を地図の層にする。層はいくつでも重ねられ、層ごとに描き方を選べる。
+
+- 位置は 形状の列（SQL で `SHAPE` を SELECT に入れる。WGS 84 の WKT）・経度と緯度の列・地域の ID の列（地域の表 `TBL_NAMED_AREA` の形を読んで使う）から取る。結果に合うものを自動で選び、層の名前を押すと変えられる
+- 描き方: 点（大きさの列・近い点を件数でまとめる）・線（動き）（個体の列ごとに時刻の順につなぎ、ふだんの 3 倍より間が空いたところは点線）・線（2 点を結ぶ）（始まりと終わりの位置、向きの矢印）・面・ヒートマップ（重みの列・半径）・格子で集計（六角形か四角、大きさは km、件数・合計・平均）
+- 色: 種類（多い 3 つに色、ほかは「その他」の灰色）・値の大きさ（青の濃さ 5 段）・正と負（青 ↔ 赤、0 のまわりは灰色）。凡例は左の層の下
+- 時刻の列がある層は、下の「時間」の帯に行の数が出る。ドラッグで期間を選ぶ・押すとその目盛りの幅・「▶ 再生」で選んだ幅のまま時間を進める（速さ 3 段、「通った跡を残す」で始まりからの累積）
+- 押すと行を選ぶ（Shift・Ctrl で足す）、Ctrl を押しながらドラッグで囲んで選ぶ。選んだ行は結果の表・グラフでも選ばれる（今の結果から作った層だけ。前の結果の層は「今の結果に入れ替える」で今の行にできる）。指すと行の値が出る
+- 「PNG で保存」（凡例と背景地図の出典つき）・層ごとの「GeoJSON で保存」（行の列を属性に）
+- 背景地図: はじめは「なし」（設定ファイルの `defaultBaseMap` があればそれ）。一覧は設定ファイルの `baseMaps`（書いていなければ MIKAGE と同じ 地理院・OpenStreetMap など）。種類は MIKAGE と同じ xyz・mvt・style（Mapbox / MapLibre のスタイル。地理院の最適化ベクトルタイルの PMTiles は {z}/{x}/{y} のタイルで読む）・esri（ArcGIS の VectorTileServer）。選んだものはこの PC に覚える。描くのは Canvas なので、WebGL のない端末（仮想デスクトップなど）でも動く
+
+### 作業データ
+
+SQL・SPARQL の画面の左上「作業データ」。読んだ表をそのまま SQLite のファイル（.sqlite）に保存し、次はそのファイルを開いて続きから分析する。
+
+- 「保存…」で入れる表を選ぶ（はじめはこの画面で読んだ表）。作業データにない表は、すべての列（形状は `SHAPE` の WKT）を読み込み条件どおりにサーバーから読む
+- 開いている間、その表はサーバーに聞かずに作業データの行を使う（結果の「読んだ表」に「作業データから」と出る）。設定ファイルを開いていれば、名前と URL が合う表だけ使う。設定ファイルがなくても作業データの表だけで分析できる
+- 「最新にする」: レイヤーが編集の日時の列（`editFieldsInfo`）を言えば、前に読んだときの 2 日前より後に変わった行だけを読み、なくなった行を消す。言わない表はまるごと読み直す。ファイルに残すにはもう一度「保存…」
+- ファイルは普通の SQLite なので、ほかの道具でも開ける（表は MIKAGE の属性名のまま。`_MIKAGE_TABLES` に読んだ URL・条件・時刻）。業務データのファイルなので、置き場所に気をつける
+
+### 分析ノート
+
+SQL・SPARQL の画面の左「分析ノート」。結果の「ノートに足す」（地図の画面からも）で、問いと `:名前` の値・見せ方（表・グラフの決め方・その結果から作った地図の層）を並べて残し、「保存」で .json にする。
+
+- 「開く…」でノートを開き、題名を押すと値を入れて実行し、残した見せ方（グラフ・地図）で出す
+- 行は入れない（開いた人が読める表から読み直す）。列は名前で残すので、列の順が変わっても使える
+
 ## 開発
 
 Node.js 22 以降。
@@ -64,6 +92,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 
 - ブラウザのテストは QGIS_SKYWATCH の `scripts/mock_esri`（Python の標準ライブラリだけで動く模擬の ArcGIS サーバー）を、毎回サンプルのデータで立てて使う
 - MIKAGE の表・属性名・役割・型は `src/schema/mikage-schema.json`（QGIS_SKYWATCH の `tools/arcgis/export_schema.py` の出力）から知る。MIKAGE の表を変えたら `npm run sync-schema` で取り込み、`npm test` で図の読み方と食い違いがないか確かめる
+- 背景地図のタイルとスタイルは、設定ファイルに書いた URL から読む（ページの部品ではなく、表の URL と同じ読み先）。何も選ばなければ読まない。ol-mapbox-style の字体はネットから読まない（`webfonts: false`）
 - 1 つの HTML にする理由: ファイルとして開いたページ（`file://`）は、別ファイルのモジュールも WebAssembly も読めない。ライブラリと WebAssembly はビルドで中に入れる（SQLite と Oxigraph の wasm は gzip と base64 にして中に入れ、`DecompressionStream` で戻す。`vite.config.ts`。Oxigraph はページの中に入れたワーカーで動かし、wasm はページで組み立てて渡す）
 - 同梱したライブラリのライセンスは `THIRD_PARTY_LICENSES`。ライブラリを足したら全文を足す
 
@@ -73,9 +102,12 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 |---|---|
 | `src/core/` | 表の読み方（`schema.js`）、設定ファイル（`config.js`）、サインインと ArcGIS への問い合わせ（`esri.js`）、読んだ記録（`data.js`） |
 | `src/graph/` | ネットワーク図（Canvas と力学の配置） |
-| `src/ui/` | 画面（凡例・詳細・探す・ツールバー）。`src/ui/sql/` は SQL・SPARQL の画面（Preact） |
+| `src/ui/` | 画面（凡例・詳細・探す・ツールバー）。`src/ui/sql/` は SQL・SPARQL の画面と作業データ・分析ノートの欄、`src/ui/map/` は地図の画面（Preact と OpenLayers） |
 | `src/sql/` | SQL: SQLite の実行と守り（`engine.ts`）、読み込み計画（`plan.ts`、MIKAGE の `analysis_plan.py` を移したもの）、ArcGIS から表を読む（`esri-read.ts`）、覚えた答え（`cache.ts`）、かんたん集計（`builder.ts`）、CSV（`csv.ts`） |
 | `src/sparql/` | SPARQL: 名前と IRI（`names.ts`）、表の行を RDF に（`rdf.ts`）、問いの名前から読む表と列を決める（`query.ts`・`plan.ts`）、Oxigraph のワーカー（`worker.ts`・`engine.ts`）、結果の表と Turtle（`results.ts`）、例とつながりで数える（`examples.ts`） |
+| `src/map/` | 地図: 層の決め方と位置の列の見つけ方（`spec.ts`）、結果の行 → 形（`build.ts`）、色（`colors.ts`）、格子（`grid.ts`）、時刻（`time.ts`）、Canvas のヒートマップ（`heat.ts`）、背景地図（`basemap.ts`、MIKAGE の `basemaps.py` と同じ決まり） |
+| `src/work/` | 作業データ: 開いている作業データ（`store.ts`）、.sqlite のファイル（`file.ts`）、最新にする（`refresh.ts`） |
+| `src/notes/` | 分析ノートのファイル（`note.ts`） |
 | `src/schema/mikage-schema.json` | MIKAGE から取り込んだ表の定義 |
 | `tests/unit/`・`tests/e2e/` | 単体テストとブラウザのテスト |
 

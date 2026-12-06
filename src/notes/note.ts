@@ -1,0 +1,111 @@
+// 分析ノート（.json）: 問い（SQL・SPARQL）と値、見せ方（表・グラフ・地図の決め方）を並べて残し、開いて実行し直す。
+// 行は入れない（業務データを残さない。開いた人の読める表から読み直す）。列は名前で持つので、列の順が変わっても使える。
+import type { LayerSpec, Place } from "../map/spec";
+
+export const NOTE_FORMAT = "mikage-analysis-note";
+export const NOTE_VERSION = 1;
+
+export interface NoteChart {
+  kind: "bar" | "line" | "scatter" | "hist";
+  /** 列の名前（"" は件数・なし）。 */
+  x: string;
+  ys: string[];
+  color: string;
+}
+
+export interface NoteEntry {
+  title: string;
+  lang: "sql" | "sparql";
+  text: string;
+  /** :名前 の値。 */
+  values: Record<string, string>;
+  /** 開いたとき見せるもの。 */
+  view: "table" | "chart" | "map";
+  chart: NoteChart | null;
+  map: LayerSpec[];
+}
+
+export interface Note {
+  title: string;
+  savedAt: string;
+  entries: NoteEntry[];
+}
+
+export class NoteError extends Error {}
+
+const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+const str = (v: unknown, d = "") => (typeof v === "string" ? v : d);
+
+export function noteJson(note: Note): string {
+  return JSON.stringify({ format: NOTE_FORMAT, version: NOTE_VERSION, title: note.title, savedAt: note.savedAt, entries: note.entries }, null, 2) + "\n";
+}
+
+function placeOf(v: unknown): Place | null {
+  if (!isObj(v)) return null;
+  if (v.kind === "lonlat" && typeof v.lon === "string" && typeof v.lat === "string") return { kind: "lonlat", lon: v.lon, lat: v.lat };
+  if ((v.kind === "wkt" || v.kind === "area") && typeof v.col === "string") return { kind: v.kind, col: v.col };
+  return null;
+}
+
+const DRAWS = ["point", "track", "pair", "area", "heat", "grid"];
+
+function layerOf(v: unknown): LayerSpec | null {
+  if (!isObj(v)) return null;
+  const place = placeOf(v.place);
+  if (!place || !DRAWS.includes(v.draw as string)) return null;
+  const n = (x: unknown, d: number, lo: number, hi: number) => (typeof x === "number" && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d);
+  return {
+    name: str(v.name, "層"), draw: v.draw as LayerSpec["draw"], place, place2: placeOf(v.place2),
+    time: str(v.time), group: str(v.group), color: str(v.color),
+    colorMode: v.colorMode === "value" || v.colorMode === "diverging" ? v.colorMode : "category",
+    size: str(v.size), weight: str(v.weight), radius: n(v.radius, 16, 4, 60), cell: n(v.cell, 1, 0.001, 10000),
+    cellShape: v.cellShape === "square" ? "square" : "hex", agg: v.agg === "sum" || v.agg === "mean" ? v.agg : "count",
+    cluster: v.cluster === true, opacity: n(v.opacity, 0.85, 0.1, 1), visible: v.visible !== false,
+  };
+}
+
+/** ファイルの中身 → ノート（読めないところは落とし、落としたことを problems に）。 */
+export function parseNote(text: string, problems: string[] = []): Note {
+  let v: unknown;
+  try {
+    v = JSON.parse(text.replace(/^﻿/, ""));
+  } catch (e) {
+    throw new NoteError(`JSON として読めない: ${(e as Error).message}`);
+  }
+  if (!isObj(v) || v.format !== NOTE_FORMAT) throw new NoteError("分析ノートのファイルではない（format が mikage-analysis-note でない）");
+  if (typeof v.version !== "number" || v.version > NOTE_VERSION) throw new NoteError(`新しい版のノート（version ${String(v.version)}）。このツールを新しくする`);
+  const entries: NoteEntry[] = [];
+  (Array.isArray(v.entries) ? v.entries : []).forEach((e, i) => {
+    if (!isObj(e) || typeof e.text !== "string" || !e.text.trim()) {
+      problems.push(`${i + 1} 番目に問いがない`);
+      return;
+    }
+    const c = isObj(e.chart) && ["bar", "line", "scatter", "hist"].includes(e.chart.kind as string) ? e.chart : null;
+    const map = (Array.isArray(e.map) ? e.map : []).map(layerOf);
+    if (map.some((m) => !m)) problems.push(`${i + 1} 番目の地図の層で読めないものを外した`);
+    entries.push({
+      title: str(e.title, `問い ${i + 1}`), lang: e.lang === "sparql" ? "sparql" : "sql", text: e.text,
+      values: isObj(e.values) ? Object.fromEntries(Object.entries(e.values).filter(([, x]) => typeof x === "string")) as Record<string, string> : {},
+      view: e.view === "chart" || e.view === "map" ? e.view : "table",
+      chart: c ? { kind: c.kind as NoteChart["kind"], x: str(c.x), ys: Array.isArray(c.ys) ? c.ys.filter((y): y is string => typeof y === "string") : [], color: str(c.color) } : null,
+      map: map.filter((m): m is LayerSpec => Boolean(m)),
+    });
+  });
+  return { title: str(v.title, "分析ノート"), savedAt: str(v.savedAt), entries };
+}
+
+/** グラフの決め方（列の番号）→ ノート（列の名前）。 */
+export function chartToNote(spec: { kind: NoteChart["kind"]; x: number; ys: number[]; color: number }, columns: string[]): NoteChart {
+  const name = (i: number) => (i >= 0 && i < columns.length ? columns[i] : "");
+  return { kind: spec.kind, x: name(spec.x), ys: spec.ys.map(name), color: name(spec.color) };
+}
+
+/** ノートのグラフ → 列の番号（列がなければ null）。 */
+export function chartFromNote(c: NoteChart, columns: string[]): { kind: NoteChart["kind"]; x: number; ys: number[]; color: number } | null {
+  const at = (n: string) => (n ? columns.indexOf(n) : -1);
+  const x = at(c.x);
+  if (x < 0) return null;
+  const ys = c.ys.map(at);
+  if (c.ys.some((n, k) => n && ys[k] < 0)) return null;
+  return { kind: c.kind, x, ys: ys.length ? ys : [-1], color: at(c.color) };
+}

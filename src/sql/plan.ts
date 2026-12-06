@@ -13,6 +13,7 @@ import * as cache from "./cache";
 import { AnalysisError, Column, Database, RESULT_LIMIT, checkSingle, plain, sqlMessage, sqlite, withAuthorizer, readingOnly } from "./engine";
 import { CHUNK, Client, EsriFailure, LayerInfo, Table, esriColumns, ownCondition, readEsri, shapeColumn } from "./esri-read";
 import { SHAPE, Tok, asciiUpper, fold, is, quoteName, sqlQuote, tokName, tokens } from "./text";
+import { workTable } from "../work/store";
 
 /** 件数の分からない表に、IN で聞いてよい回数。 */
 export const UNKNOWN_CHUNKS = 10;
@@ -815,6 +816,8 @@ export function worth(keys: number, count: number | null, page: number, limit: n
 /** PC の中の表（ネットワーク図の RECORDS・LINKS など）。 */
 export interface LocalReader {
   columns: Column[];
+  /** 読み込み計画と読んだ表の一覧に出すこと（なければ「このページの中の表」）。 */
+  label?: string;
   read(cancelled?: () => boolean): { columns: Column[]; rows: unknown[][] } | Promise<{ columns: Column[]; rows: unknown[][] }>;
 }
 
@@ -873,6 +876,8 @@ export function base(table: Table, condition: string): string[] | null {
 }
 
 export async function countOf(client: Client, table: Table, clauses: string[], stamp: number | null, minutes: number): Promise<number | null> {
+  const saved = client.ignoreWork ? null : workTable(table);
+  if (saved) return saved.rows.length;
   const where = clauses.join(" AND ") || "1=1";
   const token = client.tokenOf(table.url);
   const known = cache.count(table.url, where, token, stamp, minutes);
@@ -1017,7 +1022,7 @@ export async function readTables(client: Client, reading: Reading, opt: ReadTabl
     const t = r.table;
     if (!isEsri(r)) {
       const got = await r.reader!.read(opt.cancelled);
-      const x = { table: t, columns: [...got.columns], rows: [...got.rows], note: "" };
+      const x = { table: t, columns: [...got.columns], rows: [...got.rows], note: r.reader!.label ?? "" };
       read.set(t.name, x);
       out.push(x);
       continue;
@@ -1105,7 +1110,7 @@ export function describe(reading: Reading, conditions: Record<string, string> = 
     const shown = names.get(r.alias) ?? r.alias;
     const alias = r.alias && fold(shown) !== fold(t.name) ? `  SQL では ${shown}` : "";
     lines.push(`${i}. ${title}${alias}`);
-    if (!isEsri(r)) lines.push("   このページの中の表（サーバーには聞かない）");
+    if (!isEsri(r)) lines.push(`   ${r.reader!.label ?? "このページの中の表"}（サーバーには聞かない）`);
     else if (!r.info) lines.push(`   レイヤーの情報を読めない: ${r.problem}`);
     else {
       const b = base(t, conditions[t.name] ?? "") ?? [];

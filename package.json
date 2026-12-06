@@ -24,6 +24,8 @@
   "dependencies": {
     "@preact/signals": "^2.11.4",
     "@sqlite.org/sqlite-wasm": "^3.54.1-build1",
+    "ol": "^10.11.0",
+    "ol-mapbox-style": "^13.10.0",
     "oxigraph": "^0.5.13",
     "preact": "^11.3.0"
   }

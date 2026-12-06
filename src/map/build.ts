@@ -1,0 +1,196 @@
+// 結果の行から地図の形を作る（層の決め方 LayerSpec に従う）。座標は Web メルカトル（EPSG:3857）。
+import Feature from "ol/Feature";
+import WKT from "ol/format/WKT";
+import type Geometry from "ol/geom/Geometry";
+import LineString from "ol/geom/LineString";
+import MultiPoint from "ol/geom/MultiPoint";
+import MultiPolygon from "ol/geom/MultiPolygon";
+import Point from "ol/geom/Point";
+import Polygon from "ol/geom/Polygon";
+import MultiLineString from "ol/geom/MultiLineString";
+import { fromLonLat } from "ol/proj";
+import { getCenter, type Extent, createEmpty, extend, isEmpty } from "ol/extent";
+import type { LayerSpec, Place } from "./spec";
+import { categoryScale, divergingScale, oneColor, valueScale, type Scale } from "./colors";
+import { timeOf } from "./time";
+
+export interface LayerData {
+  columns: string[];
+  rows: unknown[][];
+  /** 結果を作った時刻（今の結果と同じなら、地図で選んだ行を結果でも選ぶ）。 */
+  at: number;
+  /** 問い（SQL か SPARQL）。 */
+  text: string;
+}
+
+/** 地域の ID → 形（地域の ID の列で位置を取るとき）。 */
+export type AreaShapes = Map<string, Geometry>;
+
+export interface Built {
+  /** 点・線・面の層の形（ヒートマップ・格子では空）。 */
+  features: Feature[];
+  /** ヒートマップ・格子の点: [x, y, 行の番号, 重み, 時刻]。 */
+  points: [number, number, number, number, number | null][];
+  scale: Scale;
+  /** 大きさの列の [最小, 最大]。 */
+  sizeRange: [number, number] | null;
+  /** 位置がなくて描けなかった行の数。 */
+  skipped: number;
+  /** 時刻のある行の [最初, 最後]。 */
+  timeRange: [number, number] | null;
+  extent: Extent;
+}
+
+const wkt = new WKT();
+const IN = { dataProjection: "EPSG:4326", featureProjection: "EPSG:3857" } as const;
+
+const num = (v: unknown): number | null => {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) return Number(v);
+  return null;
+};
+
+/** 位置の列の値 → 形（読めなければ null）。 */
+export function geometryOf(place: Place, row: unknown[], idx: (c: string) => number, areas?: AreaShapes): Geometry | null {
+  if (place.kind === "lonlat") {
+    const lon = num(row[idx(place.lon)]);
+    const lat = num(row[idx(place.lat)]);
+    if (lon === null || lat === null || Math.abs(lon) > 180 || Math.abs(lat) > 90) return null;
+    return new Point(fromLonLat([lon, lat]));
+  }
+  const v = row[idx(place.col)];
+  if (v === null || v === undefined || v === "") return null;
+  if (place.kind === "area") {
+    // SPARQL の結果の 地域:NA-000001 のような IRI でも合わせる
+    const key = String(v).trim();
+    return (areas?.get(key) ?? areas?.get(key.replace(/^[^:\s]+:/, "")))?.clone() ?? null;
+  }
+  if (typeof v !== "string") return null;
+  try {
+    const g = wkt.readGeometry(v, IN);
+    return g && !isEmpty(g.getExtent()) ? g : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 形の代表の点（面は内側の点、線は中ほど）。 */
+export function centerOf(g: Geometry): [number, number] {
+  if (g instanceof Point) return g.getCoordinates() as [number, number];
+  if (g instanceof Polygon) return g.getInteriorPoint().getCoordinates().slice(0, 2) as [number, number];
+  if (g instanceof MultiPolygon) {
+    const polys = g.getPolygons();
+    const big = polys.reduce((a, b) => (b.getArea() > a.getArea() ? b : a), polys[0]);
+    return big.getInteriorPoint().getCoordinates().slice(0, 2) as [number, number];
+  }
+  if (g instanceof LineString) return g.getCoordinateAt(0.5) as [number, number];
+  if (g instanceof MultiLineString) return g.getLineString(0)!.getCoordinateAt(0.5) as [number, number];
+  if (g instanceof MultiPoint) return g.getPoint(0)!.getCoordinates() as [number, number];
+  return getCenter(g.getExtent()) as [number, number];
+}
+
+function scaleOf(spec: LayerSpec, rows: unknown[][], idx: (c: string) => number): Scale {
+  if (!spec.color || idx(spec.color) < 0) return oneColor(spec.name);
+  const i = idx(spec.color);
+  const values = rows.map((r) => r[i]);
+  if (spec.colorMode === "value") return valueScale(values);
+  if (spec.colorMode === "diverging") return divergingScale(values);
+  return categoryScale(values);
+}
+
+/** 層を作る。 */
+export function build(spec: LayerSpec, data: LayerData, areas?: AreaShapes): Built {
+  const cols = new Map(data.columns.map((c, i) => [c, i]));
+  const idx = (c: string) => cols.get(c) ?? -1;
+  const ti = spec.time ? idx(spec.time) : -1;
+  const ci = spec.color ? idx(spec.color) : -1;
+  const si = spec.size ? idx(spec.size) : -1;
+  const wi = spec.weight ? idx(spec.weight) : -1;
+  const gi = spec.group ? idx(spec.group) : -1;
+  const scale = scaleOf(spec, data.rows, idx);
+  const extent = createEmpty();
+  const features: Feature[] = [];
+  const points: Built["points"] = [];
+  let skipped = 0;
+  let tmin = Infinity;
+  let tmax = -Infinity;
+  const timeAt = (r: unknown[]) => {
+    if (ti < 0) return null;
+    const t = timeOf(r[ti]);
+    if (t !== null) {
+      if (t < tmin) tmin = t;
+      if (t > tmax) tmax = t;
+    }
+    return t;
+  };
+  let sizeRange: [number, number] | null = null;
+  if (si >= 0) {
+    const vals = data.rows.map((r) => num(r[si])).filter((v): v is number => v !== null);
+    if (vals.length) sizeRange = [vals.reduce((a, b) => Math.min(a, b)), vals.reduce((a, b) => Math.max(a, b))];
+  }
+  const props = (r: unknown[], i: number, t: number | null) => ({ row: i, t, c: ci >= 0 ? r[ci] : null, s: si >= 0 ? num(r[si]) : null });
+
+  if (spec.draw === "heat" || spec.draw === "grid") {
+    data.rows.forEach((r, i) => {
+      const g = geometryOf(spec.place, r, idx, areas);
+      if (!g) return void skipped++;
+      const [x, y] = centerOf(g);
+      extend(extent, [x, y, x, y]);
+      const w = wi >= 0 ? num(r[wi]) ?? 0 : 1;
+      points.push([x, y, i, w, timeAt(r)]);
+    });
+  } else if (spec.draw === "pair") {
+    data.rows.forEach((r, i) => {
+      const a = geometryOf(spec.place, r, idx, areas);
+      const b = spec.place2 ? geometryOf(spec.place2, r, idx, areas) : null;
+      if (!a || !b) return void skipped++;
+      const line = new LineString([centerOf(a), centerOf(b)]);
+      extend(extent, line.getExtent());
+      features.push(new Feature({ geometry: line, ...props(r, i, timeAt(r)) }));
+    });
+  } else if (spec.draw === "track") {
+    // 個体ごとに時刻の順につなぐ。間が空いたところ（ふだんの間隔の 3 倍より長い）は点線
+    const groups = new Map<string, { xy: [number, number]; t: number | null; i: number }[]>();
+    data.rows.forEach((r, i) => {
+      const g = geometryOf(spec.place, r, idx, areas);
+      if (!g) return void skipped++;
+      const xy = centerOf(g);
+      extend(extent, [xy[0], xy[1], xy[0], xy[1]]);
+      const key = gi >= 0 ? String(r[gi] ?? "") : "";
+      const list = groups.get(key) ?? [];
+      list.push({ xy, t: timeAt(r), i });
+      groups.set(key, list);
+    });
+    for (const list of groups.values()) {
+      if (ti >= 0) list.sort((a, b) => (a.t ?? Infinity) - (b.t ?? Infinity));
+      const dts = list.slice(1).map((p, k) => (p.t ?? 0) - (list[k].t ?? 0)).filter((d) => d > 0).sort((a, b) => a - b);
+      const usual = dts.length ? dts[Math.floor(dts.length / 2)] : 0;
+      for (let k = 1; k < list.length; k++) {
+        const a = list[k - 1];
+        const b = list[k];
+        const r = data.rows[b.i];
+        const gap = usual > 0 && a.t !== null && b.t !== null && b.t - a.t > 3 * usual;
+        features.push(new Feature({ geometry: new LineString([a.xy, b.xy]), ...props(r, b.i, b.t), t0: a.t, gap, seg: true }));
+      }
+      for (const p of list) features.push(new Feature({ geometry: new Point(p.xy), ...props(data.rows[p.i], p.i, p.t), vertex: true }));
+    }
+  } else {
+    data.rows.forEach((r, i) => {
+      let g = geometryOf(spec.place, r, idx, areas);
+      if (!g) return void skipped++;
+      if (spec.draw === "point" && !(g instanceof Point) && !(g instanceof MultiPoint)) g = new Point(centerOf(g));
+      extend(extent, g.getExtent());
+      features.push(new Feature({ geometry: g, ...props(r, i, timeAt(r)) }));
+    });
+  }
+  return { features, points, scale, sizeRange, skipped, timeRange: tmin <= tmax ? [tmin, tmax] : null, extent };
+}
+
+/** 大きさの列の値 → 点の半径（px）。 */
+export function radiusOf(v: number | null, range: [number, number] | null): number {
+  if (v === null || !range) return 5;
+  const [lo, hi] = range;
+  if (hi <= lo) return 7;
+  const f = Math.sqrt(Math.max(0, (v - lo) / (hi - lo)));
+  return 3 + f * 11;
+}

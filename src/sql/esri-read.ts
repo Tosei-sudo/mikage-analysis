@@ -2,6 +2,7 @@
 import * as cache from "./cache";
 import { AnalysisError, Column, localText } from "./engine";
 import { SHAPE, fold } from "./text";
+import { project, readThisSession, workTable } from "../work/store";
 
 /** 1 回の IN (…) に入れる値の数（Oracle は 1,000 まで）。 */
 export const CHUNK = { size: 500 };
@@ -64,6 +65,8 @@ export interface Client {
   ask(url: string, params: Record<string, string>): Promise<Record<string, any>>;
   /** キャッシュのキーに入れるトークン（サインインが変われば別）。 */
   tokenOf(url: string): string;
+  /** 開いている作業データを使わず、サーバーに聞く（「最新にする」・作業データの保存）。 */
+  ignoreWork?: boolean;
 }
 
 export type Feature = { attributes?: Record<string, any>; geometry?: any };
@@ -299,6 +302,16 @@ export interface ReadOptions {
 export async function readEsri(client: Client, table: Table, where: string, opt: ReadOptions = {}): Promise<{ columns: Column[]; rows: unknown[][] }> {
   const limit = opt.limit ?? 100_000;
   const notes = opt.notes ?? [];
+  // 作業データにある表は、サーバーに聞かずに作業データの行（読み込み条件・結合キーは SQLite・SPARQL の側で効く）
+  const saved = client.ignoreWork ? null : workTable(table);
+  if (saved) {
+    if (saved.rows.length > limit) throw new AnalysisError(`${table.name}: 作業データの行が上限（${limit.toLocaleString("en-US")} 行）を超える`, "E_TOO_MANY");
+    notes.push("work");
+    const got = project(saved, opt.fields ?? null, Boolean(opt.shape));
+    table.spatial = Boolean(saved.info.geometryType);
+    table.columns = saved.columns.filter((c) => c.name.toUpperCase() !== SHAPE || opt.shape);
+    return got;
+  }
   const clauses = table.where && table.where.trim() ? [`(${table.where})`] : [];
   if (where && where.trim()) {
     try {
@@ -344,6 +357,7 @@ export async function readEsri(client: Client, table: Table, where: string, opt:
     throw new AnalysisError(`${table.name} の取得に失敗: ${err.message}`, err.code ?? 0);
   }
   table.spatial = Boolean(info.geometryType);
+  readThisSession.add(table.name);
   const dates = new Set(info.fields.filter((f) => String(f.type ?? "").toLowerCase() === "esrifieldtypedate").map((f) => f.name as string));
   const rows = features.map((f) => {
     const a = f.attributes || {};

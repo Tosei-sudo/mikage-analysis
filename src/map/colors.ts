@@ -1,0 +1,142 @@
+// 地図の色。種類分け（決まった順の --s1〜 の 3 色 + その他）・値の大きさ（青 1 色の濃淡）・正負（青 ↔ 赤、0 は灰色）。
+// 地図はほとんど明るい背景地図の上に描くので、いちばん薄い段も背景と見分けられる段から始める。
+
+/** 種類分けの色の数（地図では隣り合う色がどの組でも見分けられる 3 色まで。ほかは「その他」）。 */
+export const CATEGORY_SLOTS = 3;
+/** 値の大きさの 5 段（薄い → 濃い）。 */
+export const SEQUENTIAL = ["#84b9f3", "#519ced", "#257de0", "#1757ac", "#0e3d7e"];
+/** 正負の 5 段（負 ← 灰色 → 正）。 */
+export const DIVERGING = ["#1b64be", "#84b9f3", "#c9c9c9", "#f39a92", "#c22b2b"];
+/** ヒートマップ（透明 → 青の濃淡）。 */
+export const HEAT = ["rgba(132,185,243,0)", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"];
+export const OTHER = "#8c95a6";
+
+/** CSS の色の変数（--s1 など）。テスト（DOM なし）では決まった値。 */
+const FALLBACK: Record<string, string> = { "--s1": "#257de0", "--s2": "#f47230", "--s3": "#00b894", "--text": "#1d2433", "--surface": "#ffffff" };
+export function cssColor(name: string): string {
+  if (typeof document === "undefined") return FALLBACK[name] ?? "#888888";
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || FALLBACK[name] || "#888888";
+}
+
+export interface Scale {
+  kind: "one" | "category" | "value" | "diverging";
+  /** 値 → 色。 */
+  color: (v: unknown) => string;
+  /** 凡例（色と言葉）。 */
+  legend: [string, string][];
+}
+
+const num = (v: unknown): number | null => {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) return Number(v);
+  return null;
+};
+export const fmt = (v: number) => (Math.abs(v) >= 1000 || Number.isInteger(v) ? Math.round(v).toLocaleString("ja-JP") : v.toLocaleString("ja-JP", { maximumFractionDigits: 3 }));
+
+/** 1 色（--s1）。 */
+export const oneColor = (label: string): Scale => {
+  const c = cssColor("--s1");
+  return { kind: "one", color: () => c, legend: [[c, label]] };
+};
+
+/**
+ * 種類分け: 多い順の 3 つに --s1〜--s3、ほかは「その他」。色は層を作ったときの全部の行で決め、時間で絞っても変えない。
+ */
+export function categoryScale(values: unknown[]): Scale {
+  const count = new Map<string, number>();
+  let empty = 0;
+  for (const v of values) {
+    if (v === null || v === undefined || v === "") empty++;
+    else count.set(String(v), (count.get(String(v)) ?? 0) + 1);
+  }
+  const top = [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ja")).slice(0, CATEGORY_SLOTS).map(([k]) => k);
+  const colors = new Map(top.map((k, i) => [k, cssColor(`--s${i + 1}`)]));
+  const legend: [string, string][] = top.map((k) => [colors.get(k)!, k]);
+  const rest = count.size - top.length;
+  if (rest || empty) legend.push([OTHER, [rest ? `その他（${rest.toLocaleString("ja-JP")} 種類）` : "", empty ? "値なし" : ""].filter(Boolean).join("・")]);
+  return {
+    kind: "category",
+    color: (v) => (v === null || v === undefined || v === "" ? OTHER : colors.get(String(v)) ?? OTHER),
+    legend,
+  };
+}
+
+/** 段の区切り（等間隔。外れ値に引っ張られないよう、2%〜98% の範囲で）。 */
+export function breaks(values: number[], n: number): number[] {
+  const s = values.filter(Number.isFinite).sort((a, b) => a - b);
+  if (!s.length) return [];
+  const q = (p: number) => s[Math.min(s.length - 1, Math.max(0, Math.round(p * (s.length - 1))))];
+  const lo = s.length >= 50 ? q(0.02) : s[0];
+  const hi = s.length >= 50 ? q(0.98) : s[s.length - 1];
+  if (hi === lo) return [];
+  return Array.from({ length: n - 1 }, (_x, i) => lo + ((hi - lo) * (i + 1)) / n);
+}
+
+const step = (v: number, cuts: number[]) => {
+  let i = 0;
+  while (i < cuts.length && v >= cuts[i]) i++;
+  return i;
+};
+
+/** 値の大きさ: 5 段の青（値がみな整数なら、区切りも整数にして「3〜4」のように出す）。 */
+export function valueScale(values: unknown[], label = ""): Scale {
+  const nums = values.map(num).filter((v): v is number => v !== null);
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const v of nums) {
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  const ints = nums.length > 0 && nums.every(Number.isInteger);
+  let cuts = breaks(nums, SEQUENTIAL.length);
+  if (ints) cuts = [...new Set(cuts.map(Math.ceil))].filter((c) => c > lo && c <= hi);
+  if (!cuts.length) {
+    return { kind: "value", color: (v) => (num(v) === null ? OTHER : SEQUENTIAL[2]), legend: [[SEQUENTIAL[2], nums.length ? `${label}${fmt(lo)}${hi > lo ? ` 〜 ${fmt(hi)}` : ""}` : "値なし"]] };
+  }
+  const n = cuts.length + 1;
+  const colorAt = (k: number) => SEQUENTIAL[n === 1 ? 2 : Math.round((k * (SEQUENTIAL.length - 1)) / (n - 1))];
+  const legend: [string, string][] = Array.from({ length: n }, (_x, k) => {
+    const a = k === 0 ? lo : cuts[k - 1];
+    const b = k === n - 1 ? hi : cuts[k];
+    if (!ints) return [colorAt(k), `${fmt(a)} 〜 ${fmt(b)}`];
+    const top = k === n - 1 ? b : b - 1;
+    return [colorAt(k), top <= a ? fmt(a) : `${fmt(a)} 〜 ${fmt(top)}`];
+  });
+  return { kind: "value", color: (v) => { const x = num(v); return x === null ? OTHER : colorAt(step(x, cuts)); }, legend };
+}
+
+/** 正負: 0 を灰色に、正と負で同じ幅の段。 */
+export function divergingScale(values: unknown[]): Scale {
+  const nums = values.map(num).filter((v): v is number => v !== null);
+  const s = nums.map(Math.abs).sort((a, b) => a - b);
+  const m = s.length ? s[Math.min(s.length - 1, Math.round(0.98 * (s.length - 1)))] || s[s.length - 1] : 0;
+  const near = m / 5; // 0 のまわり（灰色）
+  const color = (v: unknown) => {
+    const x = num(v);
+    if (x === null) return OTHER;
+    if (Math.abs(x) <= near) return DIVERGING[2];
+    if (x < 0) return x < -3 * near ? DIVERGING[0] : DIVERGING[1];
+    return x > 3 * near ? DIVERGING[4] : DIVERGING[3];
+  };
+  const legend: [string, string][] = m ? [
+    [DIVERGING[0], `${fmt(-3 * near)} より下`], [DIVERGING[1], `${fmt(-3 * near)} 〜 ${fmt(-near)}`], [DIVERGING[2], `±${fmt(near)}`],
+    [DIVERGING[3], `${fmt(near)} 〜 ${fmt(3 * near)}`], [DIVERGING[4], `${fmt(3 * near)} より上`],
+  ] : [[DIVERGING[2], "0"]];
+  return { kind: "diverging", color, legend };
+}
+
+/** 色の値の 16 進 → [r, g, b]。 */
+export function rgb(hex: string): [number, number, number] {
+  const short = /^#?([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(hex.trim());
+  if (short) return [parseInt(short[1] + short[1], 16), parseInt(short[2] + short[2], 16), parseInt(short[3] + short[3], 16)];
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
+  if (!m) {
+    const r = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(hex);
+    return r ? [Number(r[1]), Number(r[2]), Number(r[3])] : [136, 136, 136];
+  }
+  return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+}
+export const withAlpha = (hex: string, a: number) => {
+  const [r, g, b] = rgb(hex);
+  return `rgba(${r},${g},${b},${a})`;
+};
