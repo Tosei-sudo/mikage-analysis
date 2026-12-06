@@ -73,6 +73,9 @@ describe("地図", () => {
     expect(all.map((s) => s.draw)).toEqual(["area", "point"]);
     expect(all[1]).toMatchObject({ place: { kind: "lonlat", lon: "LON", lat: "LAT" }, time: "AT", color: "KIND" });
     expect((await counts())[all[1].name]).toBe(120);
+    // 時間の帯が出て地図が低くなっても、全部が地図の中に入る（寄せ直す）
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => (window as unknown as Win).__analysis.mapCtl.allInView())).toBe(true);
     await page.selectOption(".layerEdit label:has-text('描き方') select", "track");
     await page.selectOption(".layerEdit label:has-text('個体') select", "ID");
     expect((await counts())[all[1].name]).toBe(117 + 120); // 線 117 本 + 点 120

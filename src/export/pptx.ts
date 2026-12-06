@@ -238,6 +238,32 @@ export function tableDeck(head: string[], rows: string[][], t: DeckText, fill?: 
  * .pptx のバイト列。グラフの値のない所（色分けの組にない行など）は、PowerPoint が直しを求めないよう
  * 空の値の点を XML から除く（点がないのは「値なし」の決まった書き方）。
  */
+/**
+ * グラフの軸を直す（PptxGenJS の書き方の足りないところ）:
+ * - 日付の軸・値の軸から、項目の軸だけの要素（lblAlgn・noMultiLvlLbl・tickLblSkip・auto）を外す
+ * - 日ごとの日付の軸に目盛りの間隔を足す（期間が長いと毎日・2 日ごとの目盛りで字が詰まる）
+ * - 散布図の軸の数字は下と左に置く（値が負のとき、0 の線の上に数字が並ばないように）
+ */
+export function tidyAxes(xml: string): string {
+  const scatter = xml.includes("<c:scatterChart>");
+  return xml.replace(/<c:(dateAx|valAx)>[\s\S]*?<\/c:\1>/g, (ax, kind: string) => {
+    ax = ax.replace(/\s*<c:(?:lblAlgn|noMultiLvlLbl|tickLblSkip) [^>]*\/>/g, "");
+    if (kind === "valAx") {
+      ax = ax.replace(/\s*<c:auto [^>]*\/>/g, "");
+      return scatter ? ax.replace('<c:tickLblPos val="nextTo"/>', '<c:tickLblPos val="low"/>') : ax;
+    }
+    if (!ax.includes('<c:baseTimeUnit val="days"/>') || ax.includes("<c:majorUnit")) return ax;
+    const days = [...xml.matchAll(/<c:cat>([\s\S]*?)<\/c:cat>/g)].flatMap((m) => [...m[1].matchAll(/<c:v>([-\d.]+)<\/c:v>/g)].map((v) => Number(v[1])));
+    if (!days.length) return ax;
+    const span = Math.max(...days) - Math.min(...days);
+    const unit = span <= 16 ? null
+      : span <= 120 ? { n: 7, u: "days" }
+      : span <= 900 ? { n: Math.max(1, Math.ceil(span / 30.4 / 10)), u: "months" }
+      : { n: Math.max(1, Math.ceil(span / 365.25 / 10)), u: "years" };
+    return unit ? ax.replace('<c:baseTimeUnit val="days"/>', `<c:baseTimeUnit val="days"/><c:majorUnit val="${unit.n}"/><c:majorTimeUnit val="${unit.u}"/>`) : ax;
+  });
+}
+
 export async function pptxBytes(pptx: PptxGenJS): Promise<Uint8Array> {
   const raw = (await pptx.write({ outputType: "uint8array" })) as Uint8Array;
   const zip = await JSZip.loadAsync(raw);
@@ -245,7 +271,7 @@ export async function pptxBytes(pptx: PptxGenJS): Promise<Uint8Array> {
   if (!charts.length) return raw;
   for (const n of charts) {
     const xml = await zip.file(n)!.async("string");
-    zip.file(n, xml.replace(/<c:pt idx="\d+"><c:v><\/c:v><\/c:pt>/g, ""));
+    zip.file(n, tidyAxes(xml.replace(/<c:pt idx="\d+"><c:v><\/c:v><\/c:pt>/g, "")));
   }
   return zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
 }
