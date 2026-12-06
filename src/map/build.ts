@@ -90,14 +90,14 @@ export function centerOf(g: Geometry): [number, number] {
 }
 
 function scaleOf(spec: LayerSpec, rows: unknown[][], idx: (c: string) => number): Scale {
-  if (!spec.color || idx(spec.color) < 0) return oneColor(spec.name);
+  if (!spec.color || idx(spec.color) < 0) return oneColor(spec.name, spec.icon?.color);
   const i = idx(spec.color);
   const values = rows.map((r) => r[i]);
   if (spec.colorMode === "value") return valueScale(values);
   if (spec.colorMode === "diverging") return divergingScale(values);
   if (spec.colorMode === "hotspot") return hotspotScale(values);
   if (spec.colorMode === "emerging") return emergingScale(values);
-  return categoryScale(values);
+  return categoryScale(values, spec.icons);
 }
 
 /** 層を作る。 */

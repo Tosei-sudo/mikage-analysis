@@ -16,7 +16,7 @@ import { defaults as defaultControls } from "ol/control/defaults";
 import ScaleLine from "ol/control/ScaleLine";
 import { fromLonLat } from "ol/proj";
 import { createEmpty, extend, isEmpty, type Extent } from "ol/extent";
-import { Circle as CircleStyle, Fill, RegularShape, Stroke, Style, Text } from "ol/style";
+import { Circle as CircleStyle, Fill, Icon, RegularShape, Stroke, Style, Text } from "ol/style";
 import type BaseLayer from "ol/layer/Base";
 import type Layer from "ol/layer/Layer";
 import { status } from "../../core/esri.js";
@@ -24,10 +24,16 @@ import { build, radiusOf, type Built } from "../../map/build";
 import { binPoints, type Cell } from "../../map/grid";
 import { heatLayer } from "../../map/heat";
 import { OTHER, cssColor, valueScale, withAlpha, type Scale } from "../../map/colors";
-import { baseLayer } from "../../map/basemap";
+import { baseLayer, viaMikageUrl } from "../../map/basemap";
+import { mikage } from "../../core/mikage";
 import { DRAW_LABEL, AGG_LABEL } from "../../map/spec";
 import * as sql from "../sql/state";
 import * as ms from "./state";
+import { drawMark, markCanvas, onImageReady, plainIcon, type IconSpec } from "../../icons/icons";
+import { sourceNote } from "../../export/figure";
+import { PPTX_TYPE, pictureDeck, pptxBytes } from "../../export/pptx";
+import { fileStamp, saveBlob } from "../../export/save";
+import { S } from "../../core/data.js";
 
 interface Rec {
   layer: ms.MapLayer;
@@ -42,12 +48,14 @@ interface Rec {
   cells?: Cell[];
   /** 時間の列がある層。 */
   timed: boolean;
+  /** 点の記号（凡例の値ごと。ふつうの丸は null）。 */
+  icons: Map<string, { icon: IconSpec; id: number } | null>;
 }
 
 /** 時間の帯に出す、見えている層の時刻（行ごと）。 */
 export const timeStats = signal<{ range: [number, number]; times: number[] } | null>(null);
 /** 見えている層の凡例。 */
-export const legends = signal<{ id: number; name: string; draw: string; items: [string, string][]; note: string; heat?: boolean }[]>([]);
+export const legends = signal<{ id: number; name: string; draw: string; items: [string, string, IconSpec?][]; note: string; heat?: boolean }[]>([]);
 
 let map: OlMap | null = null;
 let base: BaseLayer | null = null;
@@ -91,6 +99,37 @@ function pointStyle(color: string, r: number, sel: boolean): Style {
   }));
 }
 
+/** 記号の点（形・絵・画像を Canvas に描いて使う。2 倍で描いて半分に）。 */
+function iconStyle(id: number, icon: IconSpec, color: string, r: number, sel: boolean): Style {
+  return cached(`i|${id}|${color}|${r}|${sel}`, () => new Style({
+    image: new Icon({ img: markCanvas(icon, sel ? r + 2 : r, { fill: color, edge: surface(), ring: sel ? ink() : undefined, ringWidth: 2.5 }, 2), scale: 0.5 }),
+    zIndex: sel ? 10 : 1,
+  }));
+}
+
+let iconSeq = 0;
+/** 層の記号と値ごとの記号を合わせたもの（値ごとに形・絵・画像のどれかを選んでいればそれ、なければ層の記号）。 */
+export function symbolOf(spec: ms.MapLayer["spec"], key: string | null): IconSpec | undefined {
+  const per = key !== null ? spec.icons?.[key] : undefined;
+  const pick = (i?: IconSpec): IconSpec | undefined => (i && (i.shape || i.glyph || i.image) ? { ...(i.shape ? { shape: i.shape } : {}), ...(i.glyph ? { glyph: i.glyph } : {}), ...(i.image ? { image: i.image } : {}) } : undefined);
+  return pick(per) ?? pick(spec.icon);
+}
+
+/** 点の記号（ふつうの丸なら null）。 */
+function iconFor(rec: Rec, v: unknown): { icon: IconSpec; id: number } | null {
+  const s = rec.layer.spec;
+  if (s.draw !== "point" || (!s.icon && !s.icons)) return null;
+  const key = rec.built.scale.key?.(v) ?? null;
+  const k = key ?? "\u0000";
+  let got = rec.icons.get(k);
+  if (got === undefined) {
+    const icon = symbolOf(s, key);
+    got = plainIcon(icon) ? null : { icon: icon!, id: ++iconSeq };
+    rec.icons.set(k, got);
+  }
+  return got;
+}
+
 function lineStyle(color: string, sel: boolean, gap: boolean): Style {
   return cached(`l|${color}|${sel}|${gap}`, () => new Style({ stroke: new Stroke({ color: sel ? ink() : color, width: sel ? 4 : 2, lineDash: gap ? [4, 6] : undefined, lineCap: "round" }), zIndex: sel ? 10 : 1 }));
 }
@@ -121,7 +160,10 @@ function featureStyle(rec: Rec) {
     const type = f.getGeometry()!.getType();
     if (type === "Point" || type === "MultiPoint") {
       const r = f.get("vertex") ? 2.5 : radiusOf(f.get("s"), rec.built.sizeRange);
-      return rec.layer.spec.draw === "area" ? areaStyle(color, sel) : pointStyle(color, Math.round(r * 2) / 2, sel);
+      if (rec.layer.spec.draw === "area") return areaStyle(color, sel);
+      const ic = iconFor(rec, f.get("c"));
+      if (ic) return iconStyle(ic.id, ic.icon, color, Math.round(Math.max(r, ic.icon.glyph || ic.icon.image ? 8 : r) * 2) / 2, sel);
+      return pointStyle(color, Math.round(r * 2) / 2, sel);
     }
     if (type === "LineString" || type === "MultiLineString") {
       const s = lineStyle(color, sel, Boolean(f.get("gap")));
@@ -183,7 +225,7 @@ function cellFeatures(cells: Cell[]): Feature[] {
 function makeRec(layer: ms.MapLayer): Rec {
   const built = build(layer.spec, layer.data, ms.areaShapes.value ?? undefined);
   const timed = Boolean(layer.spec.time) && built.timeRange !== null;
-  const rec = { layer, built, timed } as Rec;
+  const rec = { layer, built, timed, icons: new Map() } as Rec;
   const s = layer.spec;
   if (s.draw === "heat") {
     rec.ol = heatLayer({ points: () => heatPoints(rec), radius: () => rec.layer.spec.radius, opacity: () => 1 }) as unknown as Layer;
@@ -264,7 +306,7 @@ function sync(): void {
   }
 }
 
-const SHAPE_KEYS = ["draw", "place", "place2", "time", "group", "color", "colorMode", "size", "weight", "cell", "cellShape", "agg", "cluster"] as const;
+const SHAPE_KEYS = ["draw", "place", "place2", "time", "group", "color", "colorMode", "size", "weight", "cell", "cellShape", "agg", "cluster", "icon", "icons"] as const;
 function sameShape(a: ms.MapLayer["spec"], b: ms.MapLayer["spec"]): boolean {
   return SHAPE_KEYS.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k])) && a.name === b.name;
 }
@@ -294,7 +336,11 @@ function updateStats(): void {
     else if (!ms.linked(l)) parts.push("前の結果");
     legs.push({
       id: l.id, name: s.name, draw: DRAW_LABEL[s.draw], note: parts.join("・"), heat: s.draw === "heat",
-      items: s.draw === "heat" ? [] : s.draw === "grid" ? rec.gridScale?.legend ?? [] : rec.built.scale.legend.map(([c, t]) => [c, s.color ? `${t}` : t]),
+      items: s.draw === "heat" ? [] : s.draw === "grid" ? rec.gridScale?.legend ?? []
+        : rec.built.scale.legend.map(([c, t], i): [string, string, IconSpec?] => {
+          const icon = s.draw === "point" ? symbolOf(s, rec.built.scale.keys?.[i] ?? null) : undefined;
+          return plainIcon(icon) ? [c, t] : [c, t, icon];
+        }),
     });
   }
   timeStats.value = lo <= hi ? { range: [lo, hi], times } : null;
@@ -310,6 +356,12 @@ export function mount(target: HTMLElement, tipEl: HTMLDivElement): void {
     return;
   }
   tip = tipEl;
+  // 読み込んだ画像の記号が描けるようになったら描き直す
+  onImageReady(() => {
+    styleCache.clear();
+    for (const rec of recs.values()) rec.ol.changed();
+    updateStats();
+  });
   map = new OlMap({
     target,
     controls: defaultControls({ rotate: false, attributionOptions: { collapsible: true } }).extend([new ScaleLine()]),
@@ -365,7 +417,8 @@ async function setBase(id: string): Promise<void> {
   const b = ms.baseMaps().find((x) => x.id === id);
   if (!b) return;
   try {
-    const layer = await baseLayer(b);
+    // MIKAGE から開いたときは MIKAGE を通して読む（サーバーの CORS の設定が要らない。画像にもできる）
+    const layer = await baseLayer(b, mikage.on ? viaMikageUrl : undefined);
     if (baseFor !== id) return;
     layer.setZIndex(0);
     base = layer;
@@ -529,55 +582,76 @@ const textOf = (html: string) => {
   return (d.textContent ?? "").replace(/\s+/g, " ").trim();
 };
 
-/** 地図を PNG に（凡例と背景地図の出典を下に描く）。 */
-export function exportPng(name = "地図.png"): void {
-  if (!map) return;
-  map.once("rendercomplete", () => {
-    const size = map!.getSize()!;
-    const dpr = window.devicePixelRatio || 1;
-    const out = document.createElement("canvas");
-    out.width = Math.round(size[0] * dpr);
-    out.height = Math.round(size[1] * dpr);
-    const ctx = out.getContext("2d")!;
-    ctx.fillStyle = surface();
-    ctx.fillRect(0, 0, out.width, out.height);
-    for (const canvas of map!.getViewport()!.querySelectorAll<HTMLCanvasElement>(".ol-layer canvas, canvas.ol-layer")) {
-      if (!canvas.width) continue;
-      const parent = canvas.parentNode as HTMLElement;
-      const opacity = parent.style.opacity || canvas.style.opacity;
-      ctx.globalAlpha = opacity === "" ? 1 : Number(opacity);
-      const m = /^matrix\(([^(]*)\)$/.exec(canvas.style.transform);
-      const matrix = m ? m[1].split(",").map(Number) : [parseFloat(canvas.style.width) / canvas.width, 0, 0, parseFloat(canvas.style.height) / canvas.height, 0, 0];
-      ctx.setTransform(matrix[0] * dpr, matrix[1] * dpr, matrix[2] * dpr, matrix[3] * dpr, matrix[4] * dpr, matrix[5] * dpr);
-      ctx.drawImage(canvas, 0, 0);
-    }
-    ctx.globalAlpha = 1;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawLegend(ctx, size);
-    try {
-      out.toBlob((blob) => {
-        if (!blob) return;
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      });
-    } catch {
-      status("背景地図のタイルが画像にできない（サーバーが CORS を許していない）。背景地図を「なし」にして保存する", "bad");
-    }
+/** 地図の今の絵（凡例と背景地図の出典を左下・右下に描く）。背景地図が画像にできなければ null。 */
+function mapCanvas(): Promise<HTMLCanvasElement | null> {
+  return new Promise((res) => {
+    if (!map) return res(null);
+    map.once("rendercomplete", () => {
+      const size = map!.getSize()!;
+      const dpr = window.devicePixelRatio || 1;
+      const out = document.createElement("canvas");
+      out.width = Math.round(size[0] * dpr);
+      out.height = Math.round(size[1] * dpr);
+      const ctx = out.getContext("2d")!;
+      ctx.fillStyle = surface();
+      ctx.fillRect(0, 0, out.width, out.height);
+      for (const canvas of map!.getViewport()!.querySelectorAll<HTMLCanvasElement>(".ol-layer canvas, canvas.ol-layer")) {
+        if (!canvas.width) continue;
+        const parent = canvas.parentNode as HTMLElement;
+        const opacity = parent.style.opacity || canvas.style.opacity;
+        ctx.globalAlpha = opacity === "" ? 1 : Number(opacity);
+        const m = /^matrix\(([^(]*)\)$/.exec(canvas.style.transform);
+        const matrix = m ? m[1].split(",").map(Number) : [parseFloat(canvas.style.width) / canvas.width, 0, 0, parseFloat(canvas.style.height) / canvas.height, 0, 0];
+        ctx.setTransform(matrix[0] * dpr, matrix[1] * dpr, matrix[2] * dpr, matrix[3] * dpr, matrix[4] * dpr, matrix[5] * dpr);
+        ctx.drawImage(canvas, 0, 0);
+      }
+      ctx.globalAlpha = 1;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawLegend(ctx, size);
+      try {
+        ctx.getImageData(0, 0, 1, 1);
+        res(out);
+      } catch {
+        status(
+          mikage.on
+            ? "背景地図のタイルが画像にできない。背景地図を「なし」にして保存する"
+            : "背景地図のタイルが画像にできない（サーバーが CORS を許していない）。MIKAGE から開くか、背景地図を「なし」にして保存する",
+          "bad",
+        );
+        res(null);
+      }
+    });
+    map.renderSync();
   });
-  map.renderSync();
+}
+
+/** 地図を PNG に（凡例と背景地図の出典つき）。 */
+export async function exportPng(name = `地図_${fileStamp()}.png`): Promise<void> {
+  const c = await mapCanvas();
+  c?.toBlob((blob) => { if (blob) saveBlob(name, blob); });
+}
+
+/** 地図を PowerPoint に（凡例つきの画像を 1 枚に）。 */
+export async function exportPptx(): Promise<void> {
+  const c = await mapCanvas();
+  if (!c) return;
+  const shown = ms.layers.value.filter((l) => l.spec.visible);
+  const w = ms.timeWindow.value;
+  const credit = base ? textOf(ms.baseMaps().find((b) => b.id === baseFor)?.attributions ?? "") : "";
+  const sub = [shown.map((l) => l.spec.name).join("・"), w ? `時間 ${new Date(w[0]).toLocaleString("ja-JP")} 〜 ${new Date(w[1]).toLocaleString("ja-JP")}` : ""].filter(Boolean).join("・");
+  const pptx = pictureDeck(c.toDataURL("image/png"), c.width, c.height, { title: "地図", subtitle: sub, note: sourceNote(S.fileName, credit ? `背景地図: ${credit}` : "") });
+  const bytes = await pptxBytes(pptx);
+  saveBlob(`地図_${fileStamp()}.pptx`, new Blob([bytes as BlobPart], { type: PPTX_TYPE }));
 }
 
 function drawLegend(ctx: CanvasRenderingContext2D, size: number[]): void {
   const legs = legends.value;
   const credit = base ? textOf(ms.baseMaps().find((b) => b.id === baseFor)?.attributions ?? "") : "";
   ctx.font = "12px system-ui, sans-serif";
-  const lines: [string, string | null, boolean][] = [];
+  const lines: [string, string | null, boolean, IconSpec?][] = [];
   for (const l of legs) {
     lines.push([`${l.name}（${l.draw}）`, null, true]);
-    for (const [c, t] of l.items.slice(0, 6)) lines.push([t, c, false]);
+    for (const [c, t, icon] of l.items.slice(0, 8)) lines.push([t, c, false, icon]);
     if (l.heat) lines.push(["少ない → 多い", "#338ced", false]);
   }
   const w = Math.min(size[0] - 20, Math.max(120, ...lines.map(([t, c]) => ctx.measureText(t).width + (c ? 22 : 0))) + 16);
@@ -585,11 +659,14 @@ function drawLegend(ctx: CanvasRenderingContext2D, size: number[]): void {
   if (lines.length) {
     ctx.fillStyle = withAlpha(surface(), 0.88);
     ctx.fillRect(8, size[1] - h - 8, w, h);
-    lines.forEach(([t, c, head], i) => {
+    lines.forEach(([t, c, head, icon], i) => {
       const y = size[1] - h - 8 + 18 + i * 17;
       ctx.font = head ? "600 12px system-ui, sans-serif" : "12px system-ui, sans-serif";
       let x = 16;
-      if (c) {
+      if (icon && c) {
+        drawMark(ctx, icon, x + 6, y - 4, 6, { fill: c, edge: surface() });
+        x += 20;
+      } else if (c) {
         ctx.fillStyle = c;
         ctx.fillRect(x, y - 10, 12, 12);
         x += 20;

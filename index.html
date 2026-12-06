@@ -45,7 +45,15 @@
   <span class="spacer"></span>
   <label title="表ごとに 1 点にまとめ、表どうしのつながりを件数つきで出す"><input type="checkbox" id="byKind"> 種類でまとめる</label>
   <button type="button" id="btnFit" title="図の全体を表示（F）">全体を表示</button>
-  <button type="button" id="btnPng">PNG で保存</button>
+  <details class="menu" id="saveMenu">
+    <summary title="図を画像・PowerPoint に、点と線を CSV に保存">保存</summary>
+    <div class="menuList">
+      <button type="button" id="btnPng">画像（PNG）</button>
+      <button type="button" id="btnPptx" title="点・線・名前を図形で入れる（PowerPoint で動かせる）">PowerPoint</button>
+      <button type="button" id="btnNodesCsv">点の一覧（CSV）</button>
+      <button type="button" id="btnEdgesCsv">線の一覧（CSV）</button>
+    </div>
+  </details>
   <button type="button" id="btnClear" title="図を空にする（読み込んだデータは残る）">消去</button>
 </div>
 <div class="layout" id="graphView">

@@ -10,15 +10,18 @@ import * as ctl from "./ctl";
 import { addToNote } from "../sql/Side";
 import { AnalysisPanel } from "./Analysis";
 import * as an from "./analysis";
+import { categoryScale } from "../../map/colors";
+import { iconMarkup, plainIcon, type IconSpec } from "../../icons/icons";
+import { hexColor, iconDiff, openIconDialog, pickIcon } from "../../icons/picker";
+import { forgetValueIcon } from "../../icons/prefs";
+import { mikage } from "../../core/mikage";
+import { fileStamp, safeName, saveText } from "../../export/save";
 
 const fmt = (n: number) => n.toLocaleString("ja-JP");
 
-function download(name: string, text: string, type: string) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([text], { type }));
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+/** 凡例・決め方の小さな記号。 */
+function Ico({ icon, color, size = 14 }: { icon: IconSpec; color: string; size?: number }) {
+  return <span class="icoWrap" dangerouslySetInnerHTML={{ __html: iconMarkup(icon, color, size) }} />;
 }
 
 // ---- 決め方 --------------------------------------------------------------------------------------
@@ -57,6 +60,83 @@ function PlaceEdit({ place, onChange, columns, label }: { place: Place; onChange
           <ColSelect label="緯度" value={place.lat} columns={columns} onChange={(v) => onChange({ ...place, lat: v })} />
         </>
       ) : <ColSelect label="列" value={place.col} columns={columns} onChange={(v) => onChange({ ...place, col: v })} />}
+    </div>
+  );
+}
+
+/** 形・絵・画像だけ（色を除く）。 */
+const symbolPart = (i: IconSpec = {}): IconSpec => (i.image ? { image: i.image } : { shape: i.shape ?? "circle", ...(i.glyph ? { glyph: i.glyph } : {}) });
+
+/** 点の層の「記号」: 層の記号（1 色なら色も）と、種類の色分けの値ごとの記号と色。 */
+function SymbolEdit({ layer }: { layer: ms.MapLayer }) {
+  const s = layer.spec;
+  const one = !s.color;
+  const category = Boolean(s.color) && s.colorMode === "category";
+  const ci = layer.data.columns.indexOf(s.color);
+  // 選ぶ前の色（値ごとの色を選んでいないときの色）と、値の多い順
+  const plain = useMemo(() => (category && ci >= 0 ? categoryScale(layer.data.rows.map((r) => r[ci])) : null), [layer.data, category, ci]);
+  const ranked = useMemo(() => {
+    if (!category || ci < 0) return [] as string[];
+    const n = new Map<string, number>();
+    for (const r of layer.data.rows) if (r[ci] !== null && r[ci] !== undefined && r[ci] !== "") n.set(String(r[ci]), (n.get(String(r[ci])) ?? 0) + 1);
+    return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ja")).map(([k]) => k);
+  }, [layer.data, category, ci]);
+  const leg = ctl.legends.value.find((x) => x.id === layer.id);
+  const layerColor = one ? s.icon?.color ?? "var(--s1)" : leg?.items[0]?.[0] ?? "var(--s1)";
+  const layerSym = ctl.symbolOf(s, null);
+  const editLayer = async () => {
+    const got = await pickIcon({ title: `${s.name}の記号`, current: { ...layerSym, ...(one && s.icon?.color ? { color: s.icon.color } : {}) }, base: {}, colors: one, color: one ? "var(--s1)" : layerColor });
+    if (got === null) return;
+    const icon = got === "reset" ? undefined : iconDiff(one ? got : { ...got, color: undefined }, {}, hexColor("var(--s1)"));
+    ms.updateSpec(layer.id, { icon });
+  };
+  const named = (leg?.items.length ? ranked.filter((k) => plain && (plain.key?.(k) !== null || s.icons?.[k])) : []).slice(0, 12);
+  const others = ranked.filter((k) => !named.includes(k)).slice(0, 200);
+  const editValue = async (key: string) => {
+    const base = plain?.color(key) ?? "var(--s1)";
+    const cur = s.icons?.[key];
+    const got = await pickIcon({ title: `「${key}」の記号と色`, current: { ...symbolPart(ctl.symbolOf(s, key)), ...(cur?.color ? { color: cur.color } : {}) }, base: symbolPart(layerSym), colors: true, color: base });
+    if (got === null) return;
+    const rest = { ...s.icons };
+    delete rest[key];
+    if (got === "reset") forgetValueIcon(key);
+    else {
+      const sym = symbolPart(got);
+      const out: IconSpec = JSON.stringify(sym) === JSON.stringify(symbolPart(layerSym)) ? {} : sym;
+      if (got.color && got.color.toLowerCase() !== hexColor(base)) out.color = got.color;
+      if (Object.keys(out).length) rest[key] = out;
+      else forgetValueIcon(key);
+    }
+    ms.updateSpec(layer.id, { icons: Object.keys(rest).length ? rest : undefined });
+  };
+  return (
+    <div class="symbols">
+      <div class="symRow">
+        <span class="lbl">記号</span>
+        <Ico icon={layerSym ?? {}} color={layerColor} size={20} />
+        <button type="button" class="small" aria-label={`${s.name}の記号を変える`} onClick={() => void editLayer()}>変える…</button>
+        <button type="button" class="small" disabled={!s.icon} onClick={() => ms.updateSpec(layer.id, { icon: undefined })}>元に戻す</button>
+      </div>
+      {category ? (
+        <>
+          {named.map((k) => (
+            <div key={k} class="symRow value">
+              <Ico icon={ctl.symbolOf(s, k) ?? {}} color={s.icons?.[k]?.color ?? plain?.color(k) ?? "var(--s1)"} size={18} />
+              <span class="val" title={k}>{k}</span>
+              <button type="button" class="small" aria-label={`「${k}」の記号と色を変える`} onClick={() => void editValue(k)}>変える…</button>
+              {s.icons?.[k] ? <button type="button" class="small" onClick={() => { const rest = { ...s.icons }; delete rest[k]; forgetValueIcon(k); ms.updateSpec(layer.id, { icons: Object.keys(rest).length ? rest : undefined }); }}>元に戻す</button> : null}
+            </div>
+          ))}
+          {others.length ? (
+            <label>ほかの値
+              <select value="" onChange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) void editValue(v); }}>
+                <option value="">（選ぶと記号と色を変えられる）</option>
+                {others.map((k) => <option key={k} value={k}>{k}</option>)}
+              </select>
+            </label>
+          ) : null}
+        </>
+      ) : s.color ? <p class="note">値の大きさ・正負で色分けしているので、色は変えない（記号だけ）。</p> : null}
     </div>
   );
 }
@@ -105,6 +185,7 @@ function LayerEdit({ layer }: { layer: ms.MapLayer }) {
         <>
           <ColSelect label="大きさ" value={s.size} columns={nums.filter((c) => !placeCols.has(c))} empty="（同じ）" onChange={(v) => set({ size: v })} />
           <label class="check"><input type="checkbox" checked={s.cluster} onChange={(e) => set({ cluster: (e.target as HTMLInputElement).checked })} /> 近い点を件数でまとめる</label>
+          <SymbolEdit layer={layer} />
         </>
       ) : null}
       {s.draw === "heat" ? (
@@ -136,8 +217,9 @@ function LayerEdit({ layer }: { layer: ms.MapLayer }) {
         <button type="button" class="small" disabled={!r || r.at === layer.data.at} title="決め方はそのままで、行を今の SQL・SPARQL の結果にする" onClick={() => ms.replaceData(layer.id)}>今の結果に入れ替える</button>
         <button type="button" class="small" onClick={() => {
           const text = ctl.geojsonOf(layer.id);
-          if (text) download(`${s.name}.geojson`, text, "application/geo+json");
+          if (text) saveText(`${safeName(s.name)}_${fileStamp()}.geojson`, text, "application/geo+json");
         }}>GeoJSON で保存</button>
+        <button type="button" class="small" title="この層の行（全部の列。形は WKT の文字）" onClick={() => ms.layerCsv(layer)}>CSV で保存</button>
       </div>
       <details class="src"><summary>この層の問い（{fmt(layer.data.rows.length)} 行）</summary><pre>{layer.data.text}</pre></details>
     </div>
@@ -171,9 +253,9 @@ function LayersPanel({ list, bases, legs }: { list: ms.MapLayer[]; bases: Return
           <option value="">なし</option>
           {bases.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
         </select>
-        <p class="note">設定ファイルの baseMaps の地図。タイルはその URL から読む。</p>
+        <p class="note">設定ファイルの baseMaps の地図。{mikage.on ? "タイルは MIKAGE を通して読む。" : "タイルはその URL から読む。"}</p>
       </div>
-      <h3>層（{list.length}）</h3>
+      <div class="bar sideHead"><h3>層（{list.length}）</h3><span class="spacer" /><button type="button" class="small" title="ネットワーク図の種類のアイコンと、アイコンのファイルの書き出し・読み込み（地図の値ごとの記号も入る）" onClick={() => void openIconDialog()}>アイコン…</button></div>
       {!list.length ? <p class="note pad">SQL・SPARQL の結果の「地図で見る」で、ここに層ができる。位置は形状（SHAPE）・経度と緯度・地域の ID の列から取る。</p> : null}
       {[...list].reverse().map((l) => {
         const open = ms.editing.value === l.id;
@@ -191,7 +273,7 @@ function LayersPanel({ list, bases, legs }: { list: ms.MapLayer[]; bases: Return
             {leg && l.spec.visible ? (
               <div class="legend">
                 {leg.heat ? <span class="chip"><i class="ramp" style={{ background: heatCss() }} />少ない → 多い</span> : null}
-                {leg.items.map(([c, t]) => <span key={c + t} class="chip"><i style={{ background: c }} />{t}</span>)}
+                {leg.items.map(([c, t, icon]) => <span key={c + t} class="chip">{icon && !plainIcon(icon) ? <Ico icon={icon} color={c} /> : <i style={{ background: c }} />}{t}</span>)}
                 <div class="note">{leg.note}</div>
               </div>
             ) : null}
@@ -310,7 +392,8 @@ export function MapView() {
           <button type="button" onClick={() => ctl.fitAll()} disabled={!ms.layers.value.length}>全体を表示</button>
           <button type="button" disabled={!sel} onClick={() => { if (!ctl.fitSelected()) status("選んだ行は、見えている層にない", "warn"); }}>選んだ行に寄る{sel ? `（${fmt(sel)}）` : ""}</button>
           <button type="button" disabled={!sel} onClick={() => { sql.selected.value = new Set(); }}>選択を外す</button>
-          <button type="button" disabled={!ms.layers.value.length} onClick={() => ctl.exportPng()}>PNG で保存</button>
+          <button type="button" disabled={!ms.layers.value.length} onClick={() => void ctl.exportPng()}>PNG で保存</button>
+          <button type="button" disabled={!ms.layers.value.length} title="凡例つきの地図の画像を 1 枚のスライドに" onClick={() => void ctl.exportPptx()}>PowerPoint で保存</button>
           <button type="button" disabled={!sql.result.value || !ms.layers.value.some(ms.linked)} title="今の結果の問いと、その結果から作った層の決め方を、分析ノートに足す（開くと地図で出る）" onClick={() => void addToNote("map")}>ノートに足す</button>
           <span class="note">押すと行を選ぶ（Shift・Ctrl で足す）。Ctrl を押しながらドラッグで囲んで選ぶ。選んだ行は SQL・SPARQL の結果の表でも選ばれる。</span>
         </div>

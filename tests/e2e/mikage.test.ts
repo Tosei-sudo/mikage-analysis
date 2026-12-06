@@ -1,6 +1,9 @@
 // MIKAGE から開く: MIKAGE の中の小さな Web サーバー（QGIS_SKYWATCH の mikage/core/analysis_server.py を MIKAGE なしで立てる）が
 // ページと設定ファイルを出し、読み込みを通す。ページは CORS を気にせず（--disable-web-security なしで）読め、書き込みは MIKAGE が断る。
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
@@ -13,11 +16,29 @@ let url = "";
 const errors: string[] = [];
 /** ページが直接サーバーに送った要求（MIKAGE を通すので、ないはず）。 */
 const direct: string[] = [];
+const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
+const PYTHON = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
+
+// 背景地図のタイルを出す手元のサーバー（CORS の応答なし。MIKAGE を通せば読める）
+let tiles: Server;
+let tilePort = 0;
+const tileAsked: string[] = [];
+// 256 px 四方の灰色の PNG
+const TILE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAAAAAB5Gfe6AAABOElEQVR42u3QgQAAAAwEofdnO6iBrBBaz02AAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAioA1UPC/VEqV9mAAAAAElFTkSuQmCC", "base64");
+let tmp = "";
+
+/** 模擬サーバーの設定ファイルに、手元のタイルの背景地図（はじめから選ぶ）を足したもの。 */
+function configWithTiles(): string {
+  tmp = mkdtempSync(join(tmpdir(), "mikage-analysis-base-"));
+  const out = join(tmp, "config.mock.jsonc");
+  const code = `import json, sys\nfrom mikage.core.config import load_jsonc\nc = load_jsonc(open(sys.argv[1], encoding="utf-8-sig").read())\nc["baseMaps"] = [{"id": "local", "label": "手元のタイル", "url": "http://127.0.0.1:${tilePort}/tiles/{z}/{x}/{y}.png", "attributions": "手元"}]\nc["defaultBaseMap"] = "local"\njson.dump(c, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False)`;
+  const r = spawnSync(PYTHON, ["-c", code, inject("config"), out], { cwd: DIR, encoding: "utf8" });
+  if (r.status !== 0) throw new Error(r.stderr);
+  return out;
+}
 
 function start(): Promise<string> {
-  const dir = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
-  const python = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
-  server = spawn(python, ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", inject("config")], { cwd: dir, stdio: ["ignore", "pipe", "inherit"] });
+  server = spawn(PYTHON, ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", configWithTiles()], { cwd: DIR, stdio: ["ignore", "pipe", "inherit"] });
   return new Promise((ok, fail) => {
     let out = "";
     server.stdout!.on("data", (b: Buffer) => {
@@ -31,17 +52,26 @@ function start(): Promise<string> {
 }
 
 beforeAll(async () => {
+  tiles = createServer((req, res) => {
+    tileAsked.push(req.url ?? "");
+    res.writeHead(200, { "Content-Type": "image/png" });
+    res.end(TILE);
+  });
+  await new Promise<void>((ok) => tiles.listen(0, "127.0.0.1", ok));
+  tilePort = (tiles.address() as { port: number }).port;
   url = await start();
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
-  page.on("request", (r) => { if (/\/(FeatureServer|MapServer)\//.test(r.url())) direct.push(r.url()); });
+  page.on("request", (r) => { if (/\/(FeatureServer|MapServer)\//.test(r.url()) || r.url().includes(`:${tilePort}/`)) direct.push(r.url()); });
   await page.goto(url);
 });
 afterAll(async () => {
   await browser?.close();
   server?.kill();
+  tiles?.close();
+  if (tmp) rmSync(tmp, { recursive: true, force: true });
 });
 
 describe("MIKAGE から開く", () => {
@@ -81,6 +111,28 @@ describe("MIKAGE から開く", () => {
     });
     expect(r.error).toBe("");
     expect(Number(r.rows![0][0])).toBeGreaterThan(0);
+    expect(direct).toEqual([]);
+  });
+
+  it("背景地図のタイルも MIKAGE を通して読み（タイルのサーバーに CORS がなくても）、地図を画像にできる", async () => {
+    await page.fill(".editor textarea", "SELECT 'A' AS NAME, 139.6 AS LON, 35.3 AS LAT UNION ALL SELECT 'B', 139.7, 35.4");
+    await page.click(".sqlBar button.primary");
+    await page.waitForTimeout(100);
+    await page.waitForFunction(() => !(window as unknown as { __analysis: { sql: { running: { value: boolean } } } }).__analysis.sql.running.value, null, { timeout: 60_000 });
+    await page.click(".resBar button:has-text('地図で見る')");
+    await page.waitForSelector("#mapView:not(.hidden)");
+    expect(await page.inputValue(".mapSide select[aria-label=背景地図]")).toBe("local");
+    expect(await page.textContent(".mapSide")).toContain("MIKAGE を通して読む");
+    await page.waitForFunction(() => performance.getEntriesByType("resource").some((e) => e.name.includes("mikage/base?u=")), null, { timeout: 30_000 });
+    await page.waitForTimeout(500);
+    expect(tileAsked.length).toBeGreaterThan(0);
+    expect(tileAsked[0]).toMatch(/^\/tiles\/\d+\/\d+\/\d+\.png$/);
+    // 設定ファイルにない所は断る
+    const refused = await page.evaluate(async () => (await fetch("mikage/base?u=" + encodeURIComponent("http://127.0.0.1:1/other.png"))).status);
+    expect(refused).toBe(403);
+    const [png] = await Promise.all([page.waitForEvent("download"), page.click(".mapBar button:has-text('PNG で保存')")]);
+    expect((await png.path()) && png.suggestedFilename()).toMatch(/\.png$/);
+    expect(await page.textContent("#status")).not.toContain("画像にできない");
     expect(direct).toEqual([]);
   });
 

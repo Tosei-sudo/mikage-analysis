@@ -10,10 +10,12 @@
     "check": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "vite build && vitest run --config vitest.e2e.config.ts",
-    "sync-schema": "node scripts/sync-schema.mjs"
+    "sync-schema": "node scripts/sync-schema.mjs",
+    "icons": "node scripts/icons.mjs"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
+    "@tabler/icons": "^3.55.0",
     "@types/node": "^22.20.7",
     "playwright": "^1.63.0",
     "typescript": "^7.0.2",
@@ -24,9 +26,11 @@
   "dependencies": {
     "@preact/signals": "^2.11.4",
     "@sqlite.org/sqlite-wasm": "^3.54.1-build1",
+    "jszip": "^3.10.1",
     "ol": "^10.11.0",
     "ol-mapbox-style": "^13.10.0",
     "oxigraph": "^0.5.13",
+    "pptxgenjs": "^4.0.1",
     "preact": "^11.3.0"
   }
 }

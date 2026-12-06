@@ -6,7 +6,13 @@ import { DATE_TYPES, fieldName, modal, serverRoot, showSignState, signIn, status
 import { mikage, mikageSettings } from "../core/mikage";
 import licenses from "../../THIRD_PARTY_LICENSES?raw";
 import { S, loadAll, loadDetails, loadKind, neighbors, note, preload, rowText, searchAll, srcsOf, startFrom } from "../core/data.js";
-import { H, W, draw, edgeText, expandView, fit, hideNode, loop, readColors, refresh, resize, select, shapeSvg, sim, underlying, viewEdge, viewNeighbors } from "../graph/graph.js";
+import { edgeText, expandView, fit, hideNode, loop, readColors, refresh, resize, select, shapeSvg, sim, underlying, viewEdge, viewNeighbors } from "../graph/graph.js";
+import { edgesCsv, graphPng, graphPptx, nodesCsv } from "./graph-export";
+import { openIconDialog, kindColor } from "../icons/picker";
+import { onIcons } from "../icons/prefs";
+import { onImageReady } from "../icons/icons";
+import { csvText } from "../sql/csv";
+import { fileStamp, saveCsv } from "../export/save";
 
 // ---------------------------------------------------------------- 左: 種類とまとめ方
 
@@ -20,10 +26,12 @@ export function renderLegend() {
   }
   const known = new Map();
   for (const n of S.nodes.values()) if (S.shown.has(n.id)) add(known, n.kind, 1);
-  const box = [el("h3", { text: "種類（押すと出す・隠す）" })];
+  const box = [el("h3", {}, "種類（押すと出す・隠す）", el("button", { type: "button", class: "small", id: "btnIcons", text: "アイコン…", title: "種類ごとに形・色・絵を変える", onclick: () => void openIconDialog() }))];
   for (const g of GROUPS) {
     const kinds = KIND_ORDER.filter((k) => KINDS[k].group === g.id);
-    box.push(el("div", { class: "grpHead" }, el("span", { style: `width:10px;height:10px;border-radius:2px;background:var(--s${g.slot})` }), g.label));
+    // 見出しの色は、まとまりの種類がみな同じ色のときだけ
+    const same = new Set(kinds.map(kindColor)).size === 1;
+    box.push(el("div", { class: "grpHead" }, same ? el("span", { style: `width:10px;height:10px;border-radius:2px;background:${kindColor(kinds[0])}` }) : null, g.label));
     for (const k of kinds) {
       const off = S.hiddenKinds.has(k);
       const n = inView.get(k) || 0, all = known.get(k) || 0;
@@ -89,22 +97,37 @@ export function attrValue(src, f, v) {
   return s.length > 400 ? `${s.slice(0, 400)}…` : s;
 }
 export const SKIP_ATTRS = new Set(["shape", "shape_length", "shape_area", "shape.starea()", "shape.stlength()", "globalid"]);
-export function attrTable(rows) {
-  const t = el("table", { class: "attrs" });
+/** 属性の行: [表, 項目, 列名, 値]（表ごとに 1 度）。 */
+export function attrRows(rows) {
+  const out = [];
   const seen = new Set();
   for (const { src, a } of rows) {
     if (seen.has(src)) continue;
     seen.add(src);
-    if (rows.length > 1 || seen.size > 1) t.append(el("tr", { class: "tbl" }, el("th", { colspan: "2", text: (src.info && src.info.name) || src.spec.t })));
+    const table = (src.info && src.info.name) || src.spec.t;
     for (const f of (src.info && src.info.fields) || []) {
       if (SKIP_ATTRS.has(f.name.toLowerCase()) || f.type === "esriFieldTypeGeometry") continue;
       const v = attrValue(src, f, attr(a, f.name));
       if (v === null) continue;
-      t.append(el("tr", {}, el("th", { text: f.alias && f.alias !== f.name ? f.alias : f.name, title: f.name }), el("td", { text: v })));
+      out.push([table, f.alias && f.alias !== f.name ? f.alias : f.name, f.name, v]);
     }
+  }
+  return out;
+}
+export function attrTable(rows) {
+  const t = el("table", { class: "attrs" });
+  const list = attrRows(rows);
+  const many = new Set(list.map((r) => r[0])).size > 1 || rows.length > 1;
+  let last = null;
+  for (const [table, label, name, v] of list) {
+    if (many && table !== last) t.append(el("tr", { class: "tbl" }, el("th", { colspan: "2", text: table })));
+    last = table;
+    t.append(el("tr", {}, el("th", { text: label, title: name }), el("td", { text: v })));
   }
   return t;
 }
+/** 見出しの横の「CSV」ボタン。 */
+const csvButton = (name, head, rows) => el("button", { type: "button", class: "small csv", text: "CSV", title: "この表を CSV で保存", onclick: () => saveCsv(`${name}_${fileStamp()}.csv`, csvText(head, rows())) });
 export function nodeLink(id, extra) {
   const n = S.nodes.get(id) || (S.view && S.view.byId.get(id));
   const label = n ? n.label || n.key : id;
@@ -204,7 +227,7 @@ export function renderDetail() {
     parts.push(el("div", { class: "links" }, det));
   }
   parts.push(el("h3", { text: "つながり" }), linksSection(underlying(v)));
-  if (n.rows.length) parts.push(el("h3", { text: "属性" }), attrTable(n.rows.slice(0, 3)));
+  if (n.rows.length) parts.push(el("h3", {}, "属性", csvButton(`属性_${(v.label || "").slice(0, 30)}`, ["表", "項目", "列名", "値"], () => attrRows(n.rows.slice(0, 3)))), attrTable(n.rows.slice(0, 3)));
   const details = TABLES.filter((s) => s.detailOf && s.detailOf.kind === n.kind && srcsOf(s).length);
   if (details.length && !n.key.startsWith("oid:")) {
     const holder = el("div", {});
@@ -212,10 +235,11 @@ export function renderDetail() {
       btn.disabled = true;
       const res = await loadDetails(n);
       holder.replaceChildren(...res.map(({ spec, src, rows, more: m }) => {
-        const head = el("h3", { text: `${spec.detailOf.title}（${fmt(rows.length)}${m ? "+" : ""}）` });
-        if (!rows.length) return el("div", {}, head, el("p", { class: "note", text: "なし" }));
         const roles = spec.detailOf.show.filter((r) => fieldName(src, r));
-        const t = el("table", { class: "detail" }, el("tr", {}, roles.map((r) => { const f = src.byLower.get(fieldName(src, r).toLowerCase()); return el("th", { text: (f && f.alias) || r }); })));
+        const heads = roles.map((r) => { const f = src.byLower.get(fieldName(src, r).toLowerCase()); return (f && f.alias) || r; });
+        const head = el("h3", {}, `${spec.detailOf.title}（${fmt(rows.length)}${m ? "+" : ""}）`, rows.length ? csvButton(`${spec.detailOf.title}_${(v.label || "").slice(0, 30)}`, heads, () => rows.map((a) => roles.map((r) => rowText(src, a, r)))) : null);
+        if (!rows.length) return el("div", {}, head, el("p", { class: "note", text: "なし" }));
+        const t = el("table", { class: "detail" }, el("tr", {}, heads.map((h) => el("th", { text: h }))));
         for (const a of rows) t.append(el("tr", {}, roles.map((r) => el("td", { text: rowText(src, a, r) }))));
         return el("div", {}, head, t);
       }));
@@ -279,18 +303,20 @@ $("btnClear").addEventListener("click", () => {
   S.cam = { x: 0, y: 0, k: 1 };
   refresh(true);
 });
-$("btnPng").addEventListener("click", () => {
-  if (!S.view || !S.view.nodes.length) return;
-  const c = document.createElement("canvas");
-  const scale = 2;
-  c.width = Math.round(W * scale); c.height = Math.round(H * scale);
-  draw(c.getContext("2d"), W, H, scale, true);
-  c.toBlob((blob) => {
-    const a = el("a", { href: URL.createObjectURL(blob), download: `データのつながり_${localTime(Date.now()).replace(/[-: ]/g, "").slice(0, 12)}.png` });
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  }, "image/png");
-});
+// 保存のメニュー: 押したら閉じる
+const saveMenu = $("saveMenu");
+const saveAction = (fn) => async () => {
+  saveMenu.open = false;
+  try { await fn(); } catch (e) { status(`保存できない: ${e.message}`, "bad"); }
+};
+$("btnPng").addEventListener("click", saveAction(graphPng));
+$("btnPptx").addEventListener("click", saveAction(graphPptx));
+$("btnNodesCsv").addEventListener("click", saveAction(nodesCsv));
+$("btnEdgesCsv").addEventListener("click", saveAction(edgesCsv));
+document.addEventListener("click", (e) => { if (saveMenu.open && !saveMenu.contains(e.target)) saveMenu.open = false; });
+// アイコンを変えたら図・凡例を描き直す（大きさが変わるので少し並べ直す）。画像が読めたら描き直す
+onIcons(() => { if (S.view) refresh(0.1); else renderLegend(); S.dirty = true; });
+onImageReady(() => { S.dirty = true; });
 export const searchInput = $("search");
 export let searchTimer = 0, hitList = [], hitCur = -1;
 searchInput.addEventListener("input", () => {

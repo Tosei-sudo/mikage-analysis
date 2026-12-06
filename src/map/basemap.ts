@@ -1,5 +1,6 @@
 // 背景地図（MIKAGE の設定ファイルの baseMaps・defaultBaseMap と同じ決まり。mikage/core/basemaps.py）。
 // 地図のタイルは設定ファイルの URL から読む（ページの部品ではなく、表の URL と同じ「読み先」）。何も選ばなければ読まない。
+// MIKAGE から開いたときは MIKAGE を通して読む（via。サーバーの CORS の設定が要らず、MIKAGE のサインイン・プロキシのまま）。
 import LayerGroup from "ol/layer/Group";
 import TileLayer from "ol/layer/Tile";
 import VectorTileLayer from "ol/layer/VectorTile";
@@ -163,6 +164,11 @@ function absolutize(style: GlStyle, styleUrl: string): GlStyle {
   return style;
 }
 
+/** MIKAGE を通す読み先（{z}・{x}・{y} はそのまま残す。地図の部品が埋める）。 */
+export function viaMikageUrl(url: string): string {
+  return "mikage/base?u=" + encodeURIComponent(url).replace(/%7B(-?[a-z]+)%7D/gi, "{$1}");
+}
+
 async function getJson(url: string): Promise<GlStyle> {
   const res = await fetch(url, { credentials: "omit" });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}（${url}）`);
@@ -172,16 +178,16 @@ async function getJson(url: string): Promise<GlStyle> {
 /** 線と面を灰色で描く（スタイルのない {z}/{x}/{y}.pbf のタイル）。 */
 const plainVector = new Style({ stroke: new Stroke({ color: "rgba(110,118,132,0.7)", width: 0.8 }), fill: new Fill({ color: "rgba(160,168,180,0.18)" }) });
 
-/** 背景地図の層（いちばん下に置く）。スタイルの読み込みに失敗したら投げる。 */
-export async function baseLayer(b: BaseMap): Promise<BaseLayer> {
+/** 背景地図の層（いちばん下に置く）。スタイルの読み込みに失敗したら投げる。via は読み先の書き換え（MIKAGE を通す）。 */
+export async function baseLayer(b: BaseMap, via: (url: string) => string = (u) => u): Promise<BaseLayer> {
   const url = resolveUrl(b.url);
   if (!url) throw new Error(`相対パスの URL（${b.url}）は、ページを http で開いたときだけ読める`);
   const attributions = b.attributions || undefined;
   if (b.type === "xyz") {
-    return new TileLayer({ source: new XYZ({ url, maxZoom: b.maxZoom, crossOrigin: "anonymous", attributions }) });
+    return new TileLayer({ source: new XYZ({ url: via(url), maxZoom: b.maxZoom, crossOrigin: "anonymous", attributions }) });
   }
   if (b.type === "mvt") {
-    return new VectorTileLayer({ source: new VectorTileSource({ url, format: new MVT(), maxZoom: b.maxZoom, attributions }), style: plainVector, declutter: true });
+    return new VectorTileLayer({ source: new VectorTileSource({ url: via(url), format: new MVT(), maxZoom: b.maxZoom, attributions }), style: plainVector, declutter: true });
   }
   const { apply } = await import("ol-mapbox-style");
   const group = new LayerGroup();
@@ -190,17 +196,17 @@ export async function baseLayer(b: BaseMap): Promise<BaseLayer> {
   if (b.type === "esri") {
     const server = url.split("?", 1)[0].replace(/\/+$/, "");
     styleUrl = b.style ? resolveUrl(b.style) ?? `${server}/resources/styles/root.json` : `${server}/resources/styles/root.json`;
-    const [s, service] = await Promise.all([getJson(styleUrl), getJson(`${server}?f=json`)]);
+    const [s, service] = await Promise.all([getJson(via(styleUrl)), getJson(via(`${server}?f=json`))]);
     style = esriStyle(s, service as never, server);
   } else {
     styleUrl = url;
-    style = await getJson(url);
+    style = await getJson(via(url));
     const missing = rewritePmtiles(style);
     if (missing.length) throw new Error(`PMTiles（${missing.join("、")}）は読めない。{z}/{x}/{y} のタイルの URL のスタイルにする`);
   }
   absolutize(style, styleUrl);
   // webfonts: false … 文字の形をネットから読まない（字はブラウザの字体で描く）
-  await apply(group, style as never, { styleUrl, webfonts: false });
+  await apply(group, style as never, { styleUrl, webfonts: false, ...(via(url) !== url ? { transformRequest: (u: string) => via(u) } : {}) });
   if (attributions) group.getLayers().forEach((l) => (l as TileLayer).getSource?.()?.setAttributions?.(attributions));
   return group;
 }

@@ -89,3 +89,12 @@
 .anTable.knox td.s1 { background: #fbe3e0; }
 .anTable.knox td.s2 { background: #f6bdb7; }
 .anTable.knox td.s3 { background: #ee968d; }
+.anSave { flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
+.mapSide .sideHead { display: flex; align-items: center; gap: 6px; padding-right: 12px; }
+.mapSide .sideHead h3 { flex: none; }
+.icoWrap { display: inline-flex; align-items: center; line-height: 0; }
+.layerEdit .symbols { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line); padding-top: 6px; margin-top: 2px; }
+.layerEdit .symRow { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.layerEdit .symRow .lbl { font-size: 13px; }
+.layerEdit .symRow .val { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layerEdit .symRow.value { padding-left: 8px; }
