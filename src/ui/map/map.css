@@ -45,3 +45,47 @@
 .mapCanvas .ol-scale-line { background: color-mix(in srgb, var(--panel) 80%, transparent); }
 .mapCanvas .ol-scale-line-inner { color: var(--text); border-color: var(--text); }
 .mapCanvas .ol-dragbox { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+/* 空間・時空間の分析（地図の横の「分析」） */
+.mapLayout.wide { grid-template-columns: 440px minmax(0, 1fr); }
+.mapSide .sideTabs { display: flex; margin: 0 12px 4px; }
+.mapSide .sideTabs button { flex: 1; }
+.anPanel { display: flex; flex-direction: column; gap: 10px; padding: 6px 12px; }
+.anForm { display: flex; flex-direction: column; gap: 6px; }
+.anForm > label { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.anForm > label > select, .anForm > label > input[type=text] { flex: 1; min-width: 0; }
+.anForm input[type=number] { width: 7em; }
+.anForm .note { margin: 0; }
+.anForm .err, .anPanel .err { color: var(--bad); font-size: 12px; }
+.anForm .bar, .anResult .bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.anForm .progress { flex: 1; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.anForm .progress i { display: block; height: 100%; background: var(--accent); transition: width .15s; }
+.anResult { border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.anResult h3 { margin: 0; font-size: 14px; color: var(--text); }
+.anResult h4 { margin: 4px 0 0; font-size: 13px; }
+.anResult > .note { margin: 0; }
+.anResult .seg.small button { font-size: 12px; padding: 2px 10px; }
+.anSum { margin: 0; padding-left: 18px; font-size: 13px; }
+.anSum li + li { margin-top: 2px; }
+.anChart { min-height: 0; flex: none; }
+.anChart .legend span { display: inline-flex; align-items: center; gap: 4px; }
+.anChart .legend i.band { background: color-mix(in srgb, var(--muted) 30%, transparent); }
+.anChart .envelope { fill: color-mix(in srgb, var(--muted) 22%, transparent); stroke: none; }
+.anChart .guide { stroke: var(--muted); stroke-dasharray: 3 3; stroke-width: 1; opacity: .7; }
+.anChart .cross { stroke: var(--muted); stroke-width: 1; pointer-events: none; }
+.anChart .edge { stroke: var(--s1); opacity: .55; }
+.anChart .node { fill: var(--s1); stroke: var(--surface); stroke-width: 2; }
+.anTable { max-height: 280px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.anTable table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.anTable th { position: sticky; top: 0; background: var(--panel2); text-align: left; font-weight: 600; padding: 3px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.anTable td { padding: 3px 6px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); font-variant-numeric: tabular-nums; }
+.anTable tr.click { cursor: pointer; }
+.anTable tr.click:hover { background: var(--panel2); }
+.anTable tr.on { background: var(--accent-bg); }
+.anTable .chip i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; }
+.anTable.knox td { text-align: center; vertical-align: top; }
+.anTable.knox td > * { display: block; white-space: nowrap; }
+.anChart .axisNames { font-size: 11px; color: var(--muted); padding: 0 6px 2px; }
+.anTable.knox tbody th { position: static; background: var(--panel2); }
+.anTable.knox td.s1 { background: #fbe3e0; }
+.anTable.knox td.s2 { background: #f6bdb7; }
+.anTable.knox td.s3 { background: #ee968d; }

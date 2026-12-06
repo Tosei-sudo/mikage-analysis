@@ -147,6 +147,8 @@ describe("分析ノート", () => {
 
   it("ほかのファイルはノートとして開かない", async () => {
     await page.setInputFiles(".sideBox[aria-label=分析ノート] input[type=file]", workFile);
+    // ファイルを読むのは非同期なので、出るまで待つ
+    await page.waitForFunction(() => /分析ノートを開けない/.test(document.getElementById("status")?.textContent ?? ""), null, { timeout: 10_000 });
     expect(await page.textContent("#status")).toContain("分析ノートを開けない");
   });
 

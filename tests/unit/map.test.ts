@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { autoLayer, columnRoles, missingColumns, type LayerSpec } from "../../src/map/spec";
 import { build, centerOf, radiusOf } from "../../src/map/build";
 import { binPoints, latOf, mercatorScale } from "../../src/map/grid";
-import { CATEGORY_SLOTS, OTHER, SEQUENTIAL, DIVERGING, categoryScale, divergingScale, rgb, valueScale } from "../../src/map/colors";
+import { CATEGORY_SLOTS, OTHER, SEQUENTIAL, DIVERGING, HOTSPOT, EMERGING, categoryScale, divergingScale, emergingScale, hotspotScale, rgb, valueScale } from "../../src/map/colors";
 import { histogram, timeOf, binWidth, DAY } from "../../src/map/time";
 import { DEFAULT_BASE_MAPS, baseMapType, baseMapsOf, esriStyle, resolveUrl, rewritePmtiles } from "../../src/map/basemap";
 import Polygon from "ol/geom/Polygon";
@@ -257,5 +257,21 @@ describe("背景地図（MIKAGE の baseMaps・defaultBaseMap と同じ）", () 
   it("ArcGIS のスタイルの読み先をサーバーのタイルに", () => {
     const s = esriStyle({ sources: { esri: { type: "vector", url: "../../" } } }, { tiles: ["tile/{z}/{y}/{x}.pbf"], tileInfo: { lods: new Array(16) } }, "https://s/arcgis/rest/services/X/VectorTileServer");
     expect(s.sources!.esri).toEqual({ type: "vector", tiles: ["https://s/arcgis/rest/services/X/VectorTileServer/tile/{z}/{y}/{x}.pbf"], maxzoom: 15 });
+  });
+});
+
+describe("分析の答えの層の色", () => {
+  it("ホットスポットの段: 出てくる段だけ強い順に凡例", () => {
+    const s = hotspotScale([3, 0, -2, 3, null]);
+    expect(s.legend.map(([, t]) => t)).toEqual(["ホットスポット 99%", "有意でない", "コールドスポット 95%"]);
+    expect(s.color(3)).toBe(HOTSPOT[3]);
+    expect(s.color(-2)).toBe(HOTSPOT[-2]);
+    expect(s.color(null)).toBe(OTHER);
+  });
+
+  it("エマージングの種類: 決まった順と数", () => {
+    const s = emergingScale(["傾向なし", "新しいホットスポット", "傾向なし", "強まるコールドスポット"]);
+    expect(s.legend.map(([, t]) => t)).toEqual(["新しいホットスポット（1）", "強まるコールドスポット（1）", "傾向なし（2）"]);
+    expect(s.color("新しいホットスポット")).toBe(new Map(EMERGING).get("新しいホットスポット"));
   });
 });

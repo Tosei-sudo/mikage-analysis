@@ -23,7 +23,12 @@ export interface NoteEntry {
   view: "table" | "chart" | "map";
   chart: NoteChart | null;
   map: LayerSpec[];
+  /** 空間・時空間の分析の条件（地図の横の「分析」。層は名前。ないこともある）。 */
+  analysis?: NoteAnalysis | null;
 }
+
+/** 分析の条件（中身は画面の決め方のまま。開くときに画面の側で確かめる）。 */
+export type NoteAnalysis = { kind: string; layer: string } & Record<string, unknown>;
 
 export interface Note {
   title: string;
@@ -89,6 +94,7 @@ export function parseNote(text: string, problems: string[] = []): Note {
       view: e.view === "chart" || e.view === "map" ? e.view : "table",
       chart: c ? { kind: c.kind as NoteChart["kind"], x: str(c.x), ys: Array.isArray(c.ys) ? c.ys.filter((y): y is string => typeof y === "string") : [], color: str(c.color) } : null,
       map: map.filter((m): m is LayerSpec => Boolean(m)),
+      ...(isObj(e.analysis) && typeof e.analysis.kind === "string" && typeof e.analysis.layer === "string" ? { analysis: e.analysis as NoteAnalysis } : {}),
     });
   });
   return { title: str(v.title, "分析ノート"), savedAt: str(v.savedAt), entries };

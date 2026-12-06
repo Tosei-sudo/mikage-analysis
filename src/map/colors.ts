@@ -19,7 +19,7 @@ export function cssColor(name: string): string {
 }
 
 export interface Scale {
-  kind: "one" | "category" | "value" | "diverging";
+  kind: "one" | "category" | "value" | "diverging" | "hotspot" | "emerging";
   /** 値 → 色。 */
   color: (v: unknown) => string;
   /** 凡例（色と言葉）。 */
@@ -140,3 +140,45 @@ export const withAlpha = (hex: string, a: number) => {
   const [r, g, b] = rgb(hex);
   return `rgba(${r},${g},${b},${a})`;
 };
+
+// ---- 空間・時空間の分析の層 -------------------------------------------------------------------------
+
+/** ホットスポットの段（−3〜3）の色: 赤（ホット）・青（コールド）の 3 段と、有意でない灰色。 */
+export const HOTSPOT: Record<number, string> = {
+  3: "#c22b2b", 2: "#e8675f", 1: "#f4a59e", 0: "#d5d9e0", [-1]: "#9cc6f5", [-2]: "#4f8fe0", [-3]: "#1757ac",
+};
+const HOTSPOT_LABEL: Record<number, string> = {
+  3: "ホットスポット 99%", 2: "ホットスポット 95%", 1: "ホットスポット 90%", 0: "有意でない",
+  [-1]: "コールドスポット 90%", [-2]: "コールドスポット 95%", [-3]: "コールドスポット 99%",
+};
+
+/** ホットスポットの段の列で塗る（凡例は出てくる段だけ、強い順）。 */
+export function hotspotScale(values: unknown[]): Scale {
+  const seen = new Set(values.map(num).filter((v): v is number => v !== null).map((v) => Math.max(-3, Math.min(3, Math.round(v)))));
+  const legend = [3, 2, 1, 0, -1, -2, -3].filter((k) => seen.has(k)).map((k) => [HOTSPOT[k], HOTSPOT_LABEL[k]] as [string, string]);
+  return {
+    kind: "hotspot",
+    color: (v) => {
+      const x = num(v);
+      return x === null ? OTHER : HOTSPOT[Math.max(-3, Math.min(3, Math.round(x)))];
+    },
+    legend,
+  };
+}
+
+/** エマージングホットスポットの種類の順と色（ホットは赤の濃い順、コールドは青の濃い順）。 */
+export const EMERGING: [string, string][] = [
+  ["強まるホットスポット", "#8f1a1a"], ["持続するホットスポット", "#c22b2b"], ["連続するホットスポット", "#d9483f"], ["新しいホットスポット", "#e8675f"],
+  ["散発するホットスポット", "#f08a80"], ["振動するホットスポット", "#f4a59e"], ["弱まるホットスポット", "#f7beb8"], ["過去のホットスポット", "#f9d5d1"],
+  ["強まるコールドスポット", "#0e3d7e"], ["持続するコールドスポット", "#1757ac"], ["連続するコールドスポット", "#1f6bd0"], ["新しいコールドスポット", "#3d85e0"],
+  ["散発するコールドスポット", "#5e9ae6"], ["振動するコールドスポット", "#84b9f3"], ["弱まるコールドスポット", "#a9cdf6"], ["過去のコールドスポット", "#cfe2fa"],
+  ["傾向なし", "#e3e6eb"],
+];
+
+export function emergingScale(values: unknown[]): Scale {
+  const colors = new Map(EMERGING);
+  const count = new Map<string, number>();
+  for (const v of values) if (typeof v === "string") count.set(v, (count.get(v) ?? 0) + 1);
+  const legend = EMERGING.filter(([k]) => count.has(k)).map(([k, c]) => [c, `${k}（${count.get(k)!.toLocaleString("ja-JP")}）`] as [string, string]);
+  return { kind: "emerging", color: (v) => colors.get(String(v)) ?? OTHER, legend };
+}

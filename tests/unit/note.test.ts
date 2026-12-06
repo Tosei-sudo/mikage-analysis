@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { NOTE_FORMAT, NoteError, chartFromNote, chartToNote, noteJson, parseNote, type Note } from "../../src/notes/note";
 import type { LayerSpec } from "../../src/map/spec";
+import { DEFAULT_PARAMS, fromNote } from "../../src/stats/params";
 
 const layer: LayerSpec = {
   name: "動き", draw: "track", place: { kind: "lonlat", lon: "LON", lat: "LAT" }, place2: null, time: "AT", group: "ID", color: "KIND", colorMode: "category",
@@ -21,6 +22,20 @@ describe("分析ノート", () => {
     expect(JSON.parse(text).format).toBe(NOTE_FORMAT);
     expect(parseNote(text)).toEqual(note);
     expect(parseNote("﻿" + text)).toEqual(note);
+  });
+
+  it("空間・時空間の分析の条件も残し、開くときは型の合うところだけ使う", () => {
+    const note: Note = {
+      title: "分析", savedAt: "",
+      entries: [{ title: "近さ", lang: "sql", text: "SELECT 1", values: {}, view: "map", chart: null, map: [layer], analysis: { kind: "knox", layer: "動き", dsList: "500", nsim: 99 } }],
+    };
+    const back = parseNote(noteJson(note));
+    expect(back.entries[0].analysis).toEqual({ kind: "knox", layer: "動き", dsList: "500", nsim: 99 });
+    const p = fromNote({ kind: "knox", layer: "動き", dsList: "500", nsim: "たくさん", shape: "円" })!;
+    expect(p).toMatchObject({ kind: "knox", layer: "動き", dsList: "500", nsim: DEFAULT_PARAMS.nsim, shape: "hex" });
+    expect(fromNote({ kind: "ない分析", layer: "動き" })).toBe(null);
+    // 分析の条件がなければ項目にも入れない
+    expect("analysis" in parseNote(noteJson({ ...note, entries: [{ ...note.entries[0], analysis: undefined }] })).entries[0]).toBe(false);
   });
 
   it("ほかのファイル・新しい版は開かない", () => {

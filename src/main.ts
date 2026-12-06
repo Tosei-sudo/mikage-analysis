@@ -11,6 +11,7 @@ import { MapView } from "./ui/map/MapView";
 import * as sql from "./ui/sql/state";
 import * as map from "./ui/map/state";
 import * as mapCtl from "./ui/map/ctl";
+import * as an from "./ui/map/analysis";
 import * as notes from "./ui/sql/Side";
 import * as sparqlEngine from "./sparql/engine";
 import { views, type View } from "./ui/views";
@@ -42,4 +43,4 @@ window.addEventListener("mikage:config", () => { sql.configChanged(); map.config
 map.configChanged();
 render(h(SqlView, { showGraph: () => showView("graph"), showMap: () => showView("map") }), $("sqlView"));
 render(h(MapView, {}), $("mapView"));
-(window as unknown as { __analysis: unknown }).__analysis = { S, sql, map, mapCtl, notes, work, showView, sparqlEngine };
+(window as unknown as { __analysis: unknown }).__analysis = { S, sql, map, mapCtl, an, notes, work, showView, sparqlEngine };

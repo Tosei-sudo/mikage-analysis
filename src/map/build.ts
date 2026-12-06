@@ -11,7 +11,7 @@ import MultiLineString from "ol/geom/MultiLineString";
 import { fromLonLat } from "ol/proj";
 import { getCenter, type Extent, createEmpty, extend, isEmpty } from "ol/extent";
 import type { LayerSpec, Place } from "./spec";
-import { categoryScale, divergingScale, oneColor, valueScale, type Scale } from "./colors";
+import { categoryScale, divergingScale, emergingScale, hotspotScale, oneColor, valueScale, type Scale } from "./colors";
 import { timeOf } from "./time";
 
 export interface LayerData {
@@ -95,6 +95,8 @@ function scaleOf(spec: LayerSpec, rows: unknown[][], idx: (c: string) => number)
   const values = rows.map((r) => r[i]);
   if (spec.colorMode === "value") return valueScale(values);
   if (spec.colorMode === "diverging") return divergingScale(values);
+  if (spec.colorMode === "hotspot") return hotspotScale(values);
+  if (spec.colorMode === "emerging") return emergingScale(values);
   return categoryScale(values);
 }
 

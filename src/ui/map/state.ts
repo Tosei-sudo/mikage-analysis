@@ -16,6 +16,10 @@ export interface MapLayer {
   id: number;
   spec: LayerSpec;
   data: LayerData;
+  /** 空間・時空間の分析の答えの層（分析の元にしない。ノートにも残さない）。 */
+  analysis?: boolean;
+  /** 地図で押したとき（分析の答えの層: 行を選ぶ代わりに）。 */
+  onPick?: (row: number) => void;
 }
 
 export const STORE_BASEMAP = "mikage.analysis.baseMap";
@@ -88,8 +92,8 @@ export function addFromResult(r: sql.Outcome): boolean {
 /** 重なりの順の決まり: 面・格子・ヒートマップは、点や線より下に足す。 */
 const UNDER: Record<LayerSpec["draw"], number> = { area: 0, grid: 1, heat: 2, track: 3, pair: 3, point: 3 };
 
-export function addLayer(spec: LayerSpec, data: LayerData): MapLayer {
-  const layer = { id: nextId++, spec, data };
+export function addLayer(spec: LayerSpec, data: LayerData, extra: Pick<MapLayer, "analysis" | "onPick"> = {}): MapLayer {
+  const layer: MapLayer = { id: nextId++, spec, data, ...extra };
   const list = [...layers.value];
   let at = list.length;
   while (at > 0 && UNDER[list[at - 1].spec.draw] > UNDER[spec.draw]) at--;
