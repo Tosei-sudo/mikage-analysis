@@ -89,3 +89,5 @@
 .chartTip .k { color: var(--muted); }
 pre.plan { font: 12px/1.5 var(--mono); white-space: pre-wrap; background: var(--code); padding: 8px 10px; border-radius: 6px; max-height: 60vh; overflow: auto; }
 dialog.modal:has(pre.plan) { width: min(860px, calc(100vw - 32px)); }
+.sqlMain > .seg.sub { align-self: flex-start; }
+.sqlMain > .seg.sub button { font-size: 12px; padding: 3px 10px; }

@@ -860,7 +860,7 @@ export interface Reading {
 const isEsri = (r: TableRead) => r.reader === null;
 
 /** 設定ファイルの where と読み込み条件（送れなければ null: readEsri が理由を言う）。 */
-function base(table: Table, condition: string): string[] | null {
+export function base(table: Table, condition: string): string[] | null {
   const out = table.where && table.where.trim() ? [`(${table.where})`] : [];
   if (condition && condition.trim()) {
     try {
@@ -872,7 +872,7 @@ function base(table: Table, condition: string): string[] | null {
   return out;
 }
 
-async function countOf(client: Client, table: Table, clauses: string[], stamp: number | null, minutes: number): Promise<number | null> {
+export async function countOf(client: Client, table: Table, clauses: string[], stamp: number | null, minutes: number): Promise<number | null> {
   const where = clauses.join(" AND ") || "1=1";
   const token = client.tokenOf(table.url);
   const known = cache.count(table.url, where, token, stamp, minutes);
@@ -1069,8 +1069,8 @@ async function spanOf(client: Client, r: TableRead, name: string, keys: string[]
   return pages < Math.ceil(keys.length / CHUNK.size) && pages < whole ? [clause, low, high] : null;
 }
 
-const fmt = (n: number) => n.toLocaleString("en-US");
-const ago = (seconds: number) => (seconds < 60 ? "1 分以内" : `${Math.floor(seconds / 60)} 分前`);
+export const fmt = (n: number) => n.toLocaleString("en-US");
+export const ago = (seconds: number) => (seconds < 60 ? "1 分以内" : `${Math.floor(seconds / 60)} 分前`);
 
 function noteOf(r: TableRead, key: [string, string[]] | null, span: [string, string, string] | null, columns: Column[], notes: string[]): string {
   let text: string;

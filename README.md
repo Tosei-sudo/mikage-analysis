@@ -2,13 +2,13 @@
 
 MIKAGE の管理データ（観測記録・撮像依頼・画像・地域・組織・建物・イベントなど）を、QGIS の外のブラウザで分析するツール。ビルドすると 1 つの HTML になり、ファイルとして開くだけで動く（インストール不要、外から何も読み込まないので閉じたネットワークでも動く）。
 
-いまできること: データのつながりのネットワーク図（QGIS_SKYWATCH の `tools/data_network.html` から移した）と、SQL（SQLite）での集計。SPARQL・地図・分析ノート・MIKAGE からの起動を順に足す。
+いまできること: データのつながりのネットワーク図（QGIS_SKYWATCH の `tools/data_network.html` から移した）、SQL（SQLite）での集計、SPARQL（Oxigraph）でのつながりの問い。地図・分析ノート・MIKAGE からの起動を順に足す。
 
 ## 使い方
 
 1. `mikage-analysis.html`（リリースに付けたもの。自分でビルドしたときは `dist/index.html`）を Edge か Chrome で開く
 2. 「設定ファイルを開く…」で MIKAGE の設定ファイル（`config.json`）を選ぶ（ページに落としてもよい）。サインインは設定ファイルの `signIn` のとおり（統合 Windows 認証・ポータルのトークン・ユーザー名とパスワード）
-3. 上の「ネットワーク図」「SQL」で画面を切り替える
+3. 上の「ネットワーク図」「SQL・SPARQL」で画面を切り替える
 
 テーブルには書き込まない（ArcGIS REST の `query` とレイヤーの情報だけを読む）。読んだデータはブラウザを閉じると消える。
 
@@ -35,6 +35,19 @@ QGIS の「データ分析」と同じ書き方（SQLite の SQL。表は `TBL_�
 - 結果は「表」と「グラフ」（棒・折れ線・散布図・ヒストグラム）。表の行・グラフの棒や点を押す（Shift・Ctrl で足す、グラフはドラッグで範囲）と両方で選ばれる。「選んだもので絞る」「ネットワーク図で見る」「CSV で保存」「コピー」（タブ区切り）
 - 1 表の上限（既定 100,000 行）を超えたら止まる。読み込み条件か WHERE で絞る
 
+### SPARQL
+
+「SQL・SPARQL」の画面で「SPARQL」を選ぶ。記録どうしのつながりを、何段もたどって問える（`関係:上位+` など）。
+
+- 記録は `種類:組織` などの種類を持ち、名前は `rdfs:label`、列の値は `属性:列名`（数は数、日付は日時）、ID の列でのつながりは `関係:名前`（ネットワーク図の線の名前と同じ）。紐付け・履歴の表の行は `行:表名-OBJECTID` で、`関係:元`・`関係:先` と行の列を持つ
+- 記録の IRI は `組織:ORG-0001` のように「種類:ID」。接頭辞（`種類:`・`関係:`・`属性:`・`行:`・種類ごとの `地域:` など、`rdf:`・`rdfs:`・`xsd:`）は書かなくてよい
+- 「実行」で、問いに出てくる 種類・関係・属性 から読む表と列を決め、読んだ行を RDF にして Oxigraph で問う。読み方（サーバーで絞る・4 つずつ・覚えた答え・50 回を超えたら確かめる）は SQL と同じで、表ごとの読み込み条件もそのまま効く。述語が変数の問いと `DESCRIBE` は全部の表を読む
+- 「読み込み計画」で、表ごとに読む理由（どの名前で読むか）・読む列・件数を見られる
+- 読み取り（`SELECT`・`ASK`・`CONSTRUCT`・`DESCRIBE`）だけ。`INSERT` などの書き換えと `SERVICE`（外のサーバー）は断る。書き方の誤りは書いた行と文字の位置で出る
+- 左に種類（▸ で属性）・紐付けの表・関係の名前・例。「かんたん集計」→「つながりで数える」: 起点の種類・たどる関係・相手の種類を選ぶと SPARQL ができる
+- 結果は SQL と同じ表とグラフ。`CONSTRUCT`・`DESCRIBE` の結果は「ネットワーク図で見る」で関係の線つきの図になり、「Turtle で保存」できる。`SELECT` は選んだ行の記録を図に出す
+- 実行はワーカーの中なので、重い問いでも画面は止まらない。「取消」でワーカーごと止める。同じデータなら読み込み直さずに次の問いを実行する
+
 ## 開発
 
 Node.js 22 以降。
@@ -51,7 +64,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 
 - ブラウザのテストは QGIS_SKYWATCH の `scripts/mock_esri`（Python の標準ライブラリだけで動く模擬の ArcGIS サーバー）を、毎回サンプルのデータで立てて使う
 - MIKAGE の表・属性名・役割・型は `src/schema/mikage-schema.json`（QGIS_SKYWATCH の `tools/arcgis/export_schema.py` の出力）から知る。MIKAGE の表を変えたら `npm run sync-schema` で取り込み、`npm test` で図の読み方と食い違いがないか確かめる
-- 1 つの HTML にする理由: ファイルとして開いたページ（`file://`）は、別ファイルのモジュールも WebAssembly も読めない。ライブラリと WebAssembly はビルドで中に入れる（SQLite の wasm は gzip と base64 にして中に入れ、`DecompressionStream` で戻す。`vite.config.ts`）
+- 1 つの HTML にする理由: ファイルとして開いたページ（`file://`）は、別ファイルのモジュールも WebAssembly も読めない。ライブラリと WebAssembly はビルドで中に入れる（SQLite と Oxigraph の wasm は gzip と base64 にして中に入れ、`DecompressionStream` で戻す。`vite.config.ts`。Oxigraph はページの中に入れたワーカーで動かし、wasm はページで組み立てて渡す）
 - 同梱したライブラリのライセンスは `THIRD_PARTY_LICENSES`。ライブラリを足したら全文を足す
 
 ### 構成
@@ -60,8 +73,9 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 |---|---|
 | `src/core/` | 表の読み方（`schema.js`）、設定ファイル（`config.js`）、サインインと ArcGIS への問い合わせ（`esri.js`）、読んだ記録（`data.js`） |
 | `src/graph/` | ネットワーク図（Canvas と力学の配置） |
-| `src/ui/` | 画面（凡例・詳細・探す・ツールバー）。`src/ui/sql/` は SQL の画面（Preact） |
+| `src/ui/` | 画面（凡例・詳細・探す・ツールバー）。`src/ui/sql/` は SQL・SPARQL の画面（Preact） |
 | `src/sql/` | SQL: SQLite の実行と守り（`engine.ts`）、読み込み計画（`plan.ts`、MIKAGE の `analysis_plan.py` を移したもの）、ArcGIS から表を読む（`esri-read.ts`）、覚えた答え（`cache.ts`）、かんたん集計（`builder.ts`）、CSV（`csv.ts`） |
+| `src/sparql/` | SPARQL: 名前と IRI（`names.ts`）、表の行を RDF に（`rdf.ts`）、問いの名前から読む表と列を決める（`query.ts`・`plan.ts`）、Oxigraph のワーカー（`worker.ts`・`engine.ts`）、結果の表と Turtle（`results.ts`）、例とつながりで数える（`examples.ts`） |
 | `src/schema/mikage-schema.json` | MIKAGE から取り込んだ表の定義 |
 | `tests/unit/`・`tests/e2e/` | 単体テストとブラウザのテスト |
 

@@ -8,6 +8,8 @@ MIKAGE データ分析（mikage-analysis）に同梱したライブラリのラ�
 - Preact 11.3.0: MIT License
 - @preact/signals 2.11.4: MIT License
 - @preact/signals-core 1.14.5: MIT License
+- Oxigraph 0.5.13（SPARQL。WebAssembly と、それを動かす JavaScript）: MIT License（MIT OR Apache-2.0 から MIT を選ぶ）。
+  WebAssembly の中には Rust のクレートが入っている（一覧と著作権の表示は Oxigraph の節のあと）
 
 
 --------------------------------------------------------------------
@@ -310,3 +312,244 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+--------------------------------------------------------------------
+Oxigraph（https://github.com/oxigraph/oxigraph）
+--------------------------------------------------------------------
+
+Oxigraph は「MIT OR Apache-2.0」。ここでは MIT License で使う。
+
+Copyright (c) 2018 Oxigraph developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+
+--------------------------------------------------------------------
+Oxigraph の WebAssembly の中に入っている Rust のクレート
+--------------------------------------------------------------------
+
+Oxigraph 0.5.13 の JavaScript 版（js/Cargo.toml: 既定の geosparql・rdf-12）を
+wasm32-unknown-unknown 向けに作るときに中に入るクレート（cargo tree -e normal,no-proc-macro
+で調べたもの。版は Oxigraph 0.5.13 の Cargo.lock）。
+「ライセンス → 使うもの（著作権の表示）」の順。
+
+- MIT を使うものは、上の Oxigraph の節と同じ MIT License の本文が、それぞれの著作権の表示に付く。
+- Apache-2.0 を使うもの（approx、ryu-js）は、上の @sqlite.org/sqlite-wasm の節の Apache License 2.0 の全文。
+- ISC（earcutr）・Zlib（foldhash）・Unicode-3.0（unicode-ident）の全文は、この一覧のあと。
+
+- aho-corasick 1.1.5: Unlicense OR MIT → MIT（Copyright (c) 2015 Andrew Gallant）
+- allocator-api2 0.2.21: MIT OR Apache-2.0 → MIT（the allocator-api2 developers）
+- approx 0.5.1: Apache-2.0 → Apache-2.0（the approx developers）
+- block-buffer 0.12.1: MIT OR Apache-2.0 → MIT（Copyright (c) 2018-2025 The RustCrypto Project Developers）
+- byteorder 1.5.0: Unlicense OR MIT → MIT（Copyright (c) 2015 Andrew Gallant）
+- bytes 1.12.1: MIT → MIT（Copyright (c) 2018 Carl Lerche）
+- cfg-if 1.0.5: MIT OR Apache-2.0 → MIT（Copyright (c) 2014 Alex Crichton）
+- console_error_panic_hook 0.1.7: Apache-2.0/MIT → MIT（Copyright (c) 2018 Nick Fitzgerald）
+- const-oid 0.10.2: Apache-2.0 OR MIT → MIT（Copyright (c) 2020-2026 The RustCrypto Project Developers）
+- crossbeam-deque 0.8.8: MIT OR Apache-2.0 → MIT（Copyright (c) 2019 The Crossbeam Project Developers）
+- crossbeam-epoch 0.9.21: MIT OR Apache-2.0 → MIT（Copyright (c) 2019 The Crossbeam Project Developers）
+- crossbeam-utils 0.8.23: MIT OR Apache-2.0 → MIT（Copyright (c) 2019 The Crossbeam Project Developers）
+- crypto-common 0.2.2: MIT OR Apache-2.0 → MIT（Copyright (c) 2021-2026 RustCrypto Developers）
+- dashmap 6.2.1: MIT → MIT（Copyright (c) 2019 Acrimon）
+- digest 0.11.3: MIT OR Apache-2.0 → MIT（Copyright (c) 2017 Artyom Pavlov; Copyright (c) 2017-2025 RustCrypto Developers）
+- earcutr 0.4.3: ISC → ISC（Copyright (c) 2016, Mapbox; Copyright (c) 2018, Tree Cricket）
+- either 1.19.0: MIT OR Apache-2.0 → MIT（Copyright (c) 2015）
+- equivalent 1.0.3: Apache-2.0 OR MIT → MIT（Copyright (c) 2016--2023）
+- float_next_after 1.0.0: MIT → MIT（Copyright (c) 2020 Scripta Qumranica Electronica）
+- foldhash 0.2.0: Zlib → Zlib（Copyright (c) 2024 Orson Peters）
+- futures-core 0.3.34: MIT OR Apache-2.0 → MIT（Copyright (c) 2016 Alex Crichton; Copyright (c) 2017 The Tokio Authors）
+- futures-task 0.3.34: MIT OR Apache-2.0 → MIT（Copyright (c) 2016 Alex Crichton; Copyright (c) 2017 The Tokio Authors）
+- futures-util 0.3.34: MIT OR Apache-2.0 → MIT（Copyright (c) 2016 Alex Crichton; Copyright (c) 2017 The Tokio Authors）
+- geo 0.31.0: MIT OR Apache-2.0 → MIT（the geo developers）
+- geo-traits 0.3.0: MIT OR Apache-2.0 → MIT（the geo-traits developers）
+- geo-types 0.7.20: MIT OR Apache-2.0 → MIT（Copyright (c) 2017 The GeoRust Project Developers）
+- geographiclib-rs 0.2.7: MIT → MIT（Copyright (c) 2019）
+- geojson 1.0.0: MIT/Apache-2.0 → MIT（Copyright (c) 2010 The Rust Project Developers）
+- getrandom 0.3.4: MIT OR Apache-2.0 → MIT（Copyright (c) 2014 The Rust Project Developers; Copyright (c) 2018-2025 The rust-random Project Developers）
+- hash32 0.3.1: MIT OR Apache-2.0 → MIT（Copyright (c) 2018 Jorge Aparicio）
+- hashbrown 0.14.5: MIT OR Apache-2.0 → MIT（Copyright (c) 2016 Amanieu d'Antras）
+- hashbrown 0.16.1: MIT OR Apache-2.0 → MIT（Copyright (c) 2016 Amanieu d'Antras）
+- heapless 0.8.0: MIT OR Apache-2.0 → MIT（Copyright (c) 2017 Jorge Aparicio）
+- hex 0.4.3: MIT OR Apache-2.0 → MIT（Copyright (c) 2013-2014 The Rust Project Developers.; Copyright (c) 2015-2020 The rust-hex Developers）
+- hybrid-array 0.4.15: MIT OR Apache-2.0 → MIT（Copyright (c) 2022-2026 The RustCrypto Project Developers）
+- i_float 1.15.0: MIT → MIT（Copyright (c) 2023 iShape-Rust）
+- i_key_sort 0.6.0: MIT → MIT（Copyright (c) 2024 iShape-Rust）
+- i_overlay 4.0.7: MIT → MIT（the i_overlay developers）
+- i_shape 1.14.0: MIT → MIT（Copyright (c) 2023 iShape-Rust）
+- i_tree 0.16.0: MIT → MIT（Copyright (c) 2024 iShape-Rust）
+- itertools 0.11.0: MIT OR Apache-2.0 → MIT（Copyright (c) 2015）
+- itoa 1.0.18: MIT OR Apache-2.0 → MIT（the itoa developers）
+- js-sys 0.3.106: MIT OR Apache-2.0 → MIT（Copyright (c) 2014 Alex Crichton）
+- json-event-parser 0.2.3: MIT OR Apache-2.0 → MIT（Copyright (c) 2018 Oxigraph developers）
+- libm 0.2.16: MIT → MIT（Copyright (c) 2018 Jorge Aparicio; Copyright © 1993,2004 Sun Microsystems or; Copyright © 2003-2009 Bruce D. Evans or; Copyright © 2003-2009 Steven G. Kargl or; Copyright © 2003-2011 David Schultz or; Copyright © 2005-2020 Rich Felker, et al.; Copyright © 2008 Stephen L. Moshier or; Copyright © 2017-2018 Arm Limited）
+- lock_api 0.4.14: MIT OR Apache-2.0 → MIT（Copyright (c) 2016 The Rust Project Developers）
+- log 0.4.34: MIT OR Apache-2.0 → MIT（Copyright (c) 2014 The Rust Project Developers）
+- md-5 0.11.0: MIT OR Apache-2.0 → MIT（Copyright (c) 2006-2009 Graydon Hoare; Copyright (c) 2009-2013 Mozilla Foundation; Copyright (c) 2016 Artyom Pavlov; Copyright (c) 2016-2026 The RustCrypto Project Developers）
+- memchr 2.8.3: Unlicense OR MIT → MIT（Copyright (c) 2015 Andrew Gallant）
+- num-traits 0.2.19: MIT OR Apache-2.0 → MIT（Copyright (c) 2014 The Rust Project Developers）
+- once_cell 1.21.4: MIT OR Apache-2.0 → MIT（the once_cell developers）
+- oxigraph 0.5.13: MIT OR Apache-2.0 → MIT（Oxigraph developers）
+- oxilangtag 0.1.6: MIT → MIT（Copyright (c) 2015-2021 Pyfisch Tpt）
+- oxiri 0.2.11: MIT OR Apache-2.0 → MIT（Copyright (c) 2018 Oxigraph developers）
+- oxjsonld 0.2.7: MIT OR Apache-2.0 → MIT（Oxigraph developers）
+- oxrdf 0.3.5: MIT OR Apache-2.0 → MIT（Oxigraph developers）
+- oxrdfio 0.2.7: MIT OR Apache-2.0 → MIT（Oxigraph developers）
+- oxrdfxml 0.2.5: MIT OR Apache-2.0 → MIT（Oxigraph developers）
+- oxsdatatypes 0.2.4: MIT OR Apache-2.0 → MIT（Oxigraph developers）
+- oxttl 0.2.5: MIT OR Apache-2.0 → MIT（Oxigraph developers）
+- parking_lot_core 0.9.12: MIT OR Apache-2.0 → MIT（Copyright (c) 2016 The Rust Project Developers）
+- peg 0.8.6: MIT → MIT（Copyright (C) 2013 Kevin Mehall）
+- peg-runtime 0.8.6: MIT → MIT（Copyright (C) 2013 Kevin Mehall）
+- pin-project-lite 0.2.17: Apache-2.0 OR MIT → MIT（the pin-project-lite developers）
+- ppv-lite86 0.2.21: MIT OR Apache-2.0 → MIT（Copyright (c) 2019 The CryptoCorrosion Contributors; Copyright 2019 The CryptoCorrosion Contributors）
+- quick-xml 0.37.5: MIT → MIT（Copyright (c) 2016 Johann Tuffe）
+- rand 0.9.5: MIT OR Apache-2.0 → MIT（Copyright (c) 2014 The Rust Project Developers; Copyright 2018 Developers of the Rand project）
+- rand_chacha 0.9.0: MIT OR Apache-2.0 → MIT（Copyright (c) 2014 The Rust Project Developers; Copyright 2018 Developers of the Rand project）
+- rand_core 0.9.5: MIT OR Apache-2.0 → MIT（Copyright (c) 2014 The Rust Project Developers; Copyright 2018 Developers of the Rand project）
+- rayon 1.12.0: MIT OR Apache-2.0 → MIT（Copyright (c) 2010 The Rust Project Developers）
+- rayon-core 1.13.0: MIT OR Apache-2.0 → MIT（Copyright (c) 2010 The Rust Project Developers）
+- regex 1.13.1: MIT OR Apache-2.0 → MIT（Copyright (c) 2014 The Rust Project Developers）
+- regex-automata 0.4.18: MIT OR Apache-2.0 → MIT（Copyright (c) 2014 The Rust Project Developers）
+- regex-syntax 0.8.11: MIT OR Apache-2.0 → MIT（Copyright (c) 2014 The Rust Project Developers）
+- robust 1.2.0: MIT OR Apache-2.0 → MIT（Copyright (c) 2017 The Spade Developers; Copyright (c) 2020 The GeoRust Project Developers）
+- rstar 0.12.2: MIT OR Apache-2.0 → MIT（the rstar developers）
+- rustc-hash 2.1.3: Apache-2.0 OR MIT → MIT（the rustc-hash developers）
+- ryu-js 1.0.3: Apache-2.0 OR BSL-1.0 → Apache-2.0（the ryu-js developers）
+- scopeguard 1.2.0: MIT OR Apache-2.0 → MIT（Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers）
+- serde 1.0.229: MIT OR Apache-2.0 → MIT（the serde developers）
+- serde_core 1.0.229: MIT OR Apache-2.0 → MIT（the serde_core developers）
+- serde_json 1.0.154: MIT OR Apache-2.0 → MIT（the serde_json developers）
+- sha1 0.11.0: MIT OR Apache-2.0 → MIT（Copyright (c) 2006-2009 Graydon Hoare; Copyright (c) 2009-2013 Mozilla Foundation; Copyright (c) 2016 Artyom Pavlov; Copyright (c) 2016-2026 The RustCrypto Project Developers）
+- sha2 0.11.1: MIT OR Apache-2.0 → MIT（Copyright (c) 2006-2009 Graydon Hoare; Copyright (c) 2009-2013 Mozilla Foundation; Copyright (c) 2016 Artyom Pavlov; Copyright (c) 2016-2026 The RustCrypto Project Developers）
+- siphasher 1.0.4: MIT OR Apache-2.0 → MIT（Copyright 2012-2016 The Rust Project Developers.; Copyright 2016-2026 Frank Denis.）
+- slab 0.4.12: MIT → MIT（Copyright (c) 2019 Carl Lerche）
+- smallvec 1.16.3: MIT OR Apache-2.0 → MIT（Copyright (c) 2018 The Servo Project Developers）
+- spade 2.15.1: MIT OR Apache-2.0 → MIT（Copyright (c) 2017 The Spade Developers）
+- sparesults 0.3.5: MIT OR Apache-2.0 → MIT（Oxigraph developers）
+- spareval 0.2.9: MIT OR Apache-2.0 → MIT（Oxigraph developers）
+- spargebra 0.4.8: MIT OR Apache-2.0 → MIT（Oxigraph developers）
+- spargeo 0.5.7: MIT OR Apache-2.0 → MIT（Oxigraph developers）
+- sparopt 0.3.9: MIT OR Apache-2.0 → MIT（Oxigraph developers）
+- stable_deref_trait 1.2.1: MIT OR Apache-2.0 → MIT（Copyright (c) 2017 Robert Grosse）
+- thiserror 1.0.69: MIT OR Apache-2.0 → MIT（the thiserror developers）
+- thiserror 2.0.21: MIT OR Apache-2.0 → MIT（the thiserror developers）
+- tinyvec 1.13.3: Zlib OR Apache-2.0 OR MIT → MIT（Copyright (c) 2019 Daniel "Lokathor" Gee.）
+- tokio 1.54.1: MIT → MIT（Copyright (c) Tokio Contributors）
+- typenum 1.20.1: MIT OR Apache-2.0 → MIT（Copyright (c) 2014 Paho Lurie-Gregg; Copyright 2014 Paho Lurie-Gregg）
+- unicode-ident 1.0.27: (MIT OR Apache-2.0) AND Unicode-3.0 → MIT AND Unicode-3.0（Copyright © 1991-2023 Unicode, Inc.）
+- wasm-bindgen 0.2.129: MIT OR Apache-2.0 → MIT（Copyright (c) 2014 Alex Crichton）
+- wasm-bindgen-futures 0.4.79: MIT OR Apache-2.0 → MIT（Copyright (c) 2014 Alex Crichton）
+- wasm-bindgen-shared 0.2.129: MIT OR Apache-2.0 → MIT（Copyright (c) 2014 Alex Crichton）
+- wkt 0.14.0: MIT OR Apache-2.0 → MIT（Copyright (c) 2017 The GeoRust Project Developers）
+- zerocopy 0.8.63: BSD-2-Clause OR Apache-2.0 OR MIT → MIT（Copyright 2019 The Fuchsia Authors.; Copyright 2023 The Fuchsia Authors）
+- zmij 1.0.23: MIT → MIT（the zmij developers）
+
+
+
+ISC License（earcutr）
+
+ISC License
+
+Copyright (c) 2016, Mapbox
+Copyright (c) 2018, Tree Cricket
+
+Permission to use, copy, modify, and/or distribute this software for any purpose
+with or without fee is hereby granted, provided that the above copyright notice
+and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.
+
+
+zlib License（foldhash）
+
+Copyright (c) 2024 Orson Peters
+
+This software is provided 'as-is', without any express or implied warranty. In
+no event will the authors be held liable for any damages arising from the use of
+this software.
+
+Permission is granted to anyone to use this software for any purpose, including
+commercial applications, and to alter it and redistribute it freely, subject to
+the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim
+    that you wrote the original software. If you use this software in a product,
+    an acknowledgment in the product documentation would be appreciated but is
+    not required.
+
+2. Altered source versions must be plainly marked as such, and must not be
+    misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
+
+
+Unicode License v3（unicode-ident）
+
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2023 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
