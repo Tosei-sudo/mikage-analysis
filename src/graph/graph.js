@@ -4,8 +4,9 @@ import { $, el, fmt, localTime, pad, text } from "../core/util.js";
 import { status } from "../core/esri.js";
 import { NODE_LIMIT, S, busy, expandStep, neighbors, note } from "../core/data.js";
 import { renderDetail, renderInfo, renderLegend, saveOpts } from "../ui/ui.js";
-import { drawMark, iconElement, shapePath } from "../icons/icons";
+import { drawMark, iconElement, shapePath, shapePoints } from "../icons/icons";
 import { kindColor, kindNow, kindSlot } from "../icons/picker";
+import { fixNode, heat, lay, pumpLocal, releaseNode, startLayout } from "./layout-ctl";
 
 // ---------------------------------------------------------------- 図に出すもの（まとめ方）
 
@@ -153,9 +154,8 @@ export function refresh(reheat = false) {
 
 // ---------------------------------------------------------------- 配置（力学モデル）
 
-export const ALPHA_MIN = 0.002;
-export const ALPHA_DECAY = 1 - Math.pow(ALPHA_MIN, 1 / 300);
-export const sim = { alpha: 0, target: 0, nodes: [], links: [] };
+/** 図の点（S.pos の物）と線。位置の計算は layout-ctl（ワーカー）。 */
+export const sim = { nodes: [], links: [] };
 export function radiusOf(v) {
   if (v.kindNode) return Math.min(64, 9 + 2.6 * Math.sqrt(v.count));
   if (v.group) return Math.min(30, 7 + 1.8 * Math.sqrt(v.count));
@@ -208,90 +208,18 @@ export function setupSim(reheat) {
     l.bias = cnt[l.s] / (cnt[l.s] + cnt[l.t]);
   }
   sim.links = links;
-  sim.alpha = Math.max(sim.alpha, reheat);
+  simIndex = index;
+  startLayout(sim.nodes, links, V.kinds ? 0.02 : 0.012, Math.max(lay.running ? lay.alpha : 0, reheat));
   S.dirty = true;
 }
-export function quad(x, y, s) { return { x, y, s, kids: null, pts: null, m: 0, cx: 0, cy: 0 }; }
-export function qInsert(q, i, N, depth) {
-  for (;;) {
-    if (!q.kids) {
-      if (!q.pts) { q.pts = [i]; return; }
-      if (depth > 32) { q.pts.push(i); return; }
-      const old = q.pts;
-      q.pts = null;
-      q.kids = [null, null, null, null];
-      for (const j of old) qKid(q, j, N, depth);
-    }
-    const k = qIndex(q, N[i]);
-    if (!q.kids[k]) { const h = q.s / 2; q.kids[k] = quad(q.x + (k & 1) * h, q.y + (k >> 1) * h, h); }
-    q = q.kids[k];
-    depth++;
-  }
-}
-export function qIndex(q, p) { const h = q.s / 2; return (p.y >= q.y + h ? 2 : 0) + (p.x >= q.x + h ? 1 : 0); }
-export function qKid(q, j, N, depth) {
-  const k = qIndex(q, N[j]);
-  if (!q.kids[k]) { const h = q.s / 2; q.kids[k] = quad(q.x + (k & 1) * h, q.y + (k >> 1) * h, h); }
-  qInsert(q.kids[k], j, N, depth + 1);
-}
-export function qSum(q, N) {
-  let m = 0, cx = 0, cy = 0;
-  if (q.pts) for (const j of q.pts) { const p = N[j]; m += p.w; cx += p.x * p.w; cy += p.y * p.w; }
-  else for (const c of q.kids) if (c) { qSum(c, N); m += c.m; cx += c.cx * c.m; cy += c.cy * c.m; }
-  q.m = m; q.cx = m ? cx / m : 0; q.cy = m ? cy / m : 0;
-}
-export const THETA2 = 0.81, DIST_MIN2 = 4, DIST_MAX2 = 1400 * 1400;
-export function qApply(q, i, p, N, alpha) {
-  if (!q || !q.m) return;
-  let dx = q.cx - p.x, dy = q.cy - p.y, l = dx * dx + dy * dy;
-  if (q.pts) {
-    for (const j of q.pts) {
-      if (j === i) continue;
-      const o = N[j];
-      let ex = o.x - p.x, ey = o.y - p.y, d = ex * ex + ey * ey;
-      if (d === 0) { ex = (Math.random() - 0.5) * 1e-3; ey = (Math.random() - 0.5) * 1e-3; d = ex * ex + ey * ey; }
-      if (d > DIST_MAX2) continue;
-      if (d < DIST_MIN2) d = Math.sqrt(DIST_MIN2 * d);
-      const f = o.w * alpha / d;
-      p.vx -= ex * f; p.vy -= ey * f;
-    }
-    return;
-  }
-  if ((q.s * q.s) / THETA2 < l) {
-    if (l < DIST_MAX2) {
-      if (l < DIST_MIN2) l = Math.sqrt(DIST_MIN2 * l);
-      const f = q.m * alpha / l;
-      p.vx -= dx * f; p.vy -= dy * f;
-    }
-    return;
-  }
-  for (const c of q.kids) if (c) qApply(c, i, p, N, alpha);
-}
-export function tick() {
-  const N = sim.nodes, alpha = sim.alpha;
-  if (!N.length) return;
-  for (const l of sim.links) {
-    const s = N[l.s], t = N[l.t];
-    let dx = t.x + t.vx - s.x - s.vx, dy = t.y + t.vy - s.y - s.vy;
-    let d = Math.sqrt(dx * dx + dy * dy) || 1e-6;
-    const k = (d - l.dist) / d * alpha * l.strength;
-    dx *= k; dy *= k;
-    t.vx -= dx * l.bias; t.vy -= dy * l.bias;
-    s.vx += dx * (1 - l.bias); s.vy += dy * (1 - l.bias);
-  }
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const p of N) { if (p.x < x0) x0 = p.x; if (p.y < y0) y0 = p.y; if (p.x > x1) x1 = p.x; if (p.y > y1) y1 = p.y; }
-  const root = quad(x0, y0, Math.max(x1 - x0, y1 - y0) + 1);
-  for (let i = 0; i < N.length; i++) qInsert(root, i, N, 0);
-  qSum(root, N);
-  for (let i = 0; i < N.length; i++) qApply(root, i, N[i], N, alpha);
-  const pull = S.view && S.view.kinds ? 0.02 : 0.012;
-  for (const p of N) {
-    p.vx -= p.x * pull * alpha; p.vy -= p.y * pull * alpha;
-    if (p.fx !== null) { p.x = p.fx; p.vx = 0; } else { p.vx *= 0.6; p.x += p.vx; }
-    if (p.fy !== null) { p.y = p.fy; p.vy = 0; } else { p.vy *= 0.6; p.y += p.vy; }
-  }
-  sim.alpha += (sim.target - sim.alpha) * ALPHA_DECAY;
+/** 点の ID → sim.nodes の番号。 */
+export let simIndex = new Map();
+/** 固定を外す（右の欄のボタン）。 */
+export function releaseFixed(p) {
+  p.fx = null; p.fy = null;
+  const i = sim.nodes.indexOf(p);
+  if (i >= 0) releaseNode(i);
+  heat(0.2);
 }
 
 // ---------------------------------------------------------------- 描く
@@ -315,12 +243,36 @@ const ringShape = (icon) => (icon.image ? "circle" : icon.shape);
 const ringR = (icon, r) => (icon.image ? r * 1.25 : r);
 export const canvas = $("graph");
 export const ctx = canvas.getContext("2d");
+// 上に重ねる絵（指している点の輪と名前）と、最後に描いた図の控え（動かす間はこれをずらして見せる）
+const over = document.createElement("canvas");
+over.id = "graphOver";
+over.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
+canvas.after(over);
+const octx = over.getContext("2d");
+const base = document.createElement("canvas");
+const bctx = base.getContext("2d");
+/** 控えを描いたときの見る位置（なければ控えなし）と、いま画面に出ている見る位置。 */
+let baseCam = null;
+let shownKey = "";
+const camKey = () => `${S.cam.x},${S.cam.y},${S.cam.k}`;
+/** 控えの絵には、指している点の輪を入れない。 */
+let baseMode = false;
+let overDirty = false;
+let lastGesture = 0;
+/** 描き直しを始めた時刻（次のコマで、塗りまで含めた重さを測る）。 */
+let drawAt = 0;
+let seenVersion = -1;
+/** 描き直しの重さ（間引き・控えを使うかを決める。速さのテストも読む）。 */
+export const perf = { lastDraw: 0, cost: 0, lastFull: 0, fulls: 0, blits: 0, maxDraw: 0 };
 export let W = 0, H = 0, DPR = 1;
 export function resize() {
   const r = $("main").getBoundingClientRect();
   DPR = window.devicePixelRatio || 1;
   W = Math.max(1, r.width); H = Math.max(1, r.height);
   canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  over.width = canvas.width; over.height = canvas.height;
+  baseCam = null;
+  overDirty = true;
   S.dirty = true;
 }
 export const toScreen = (x, y) => [(x - S.cam.x) * S.cam.k + W / 2, (y - S.cam.y) * S.cam.k + H / 2];
@@ -409,23 +361,51 @@ export function draw(target = ctx, w = W, h = H, dpr = DPR, forExport = false, s
   }
   // 点
   const pad = 40;
+  const hov = baseMode ? null : S.hover;
+  // 小さく見える点（画面で半径 5.5 px 未満）は、色と形ごとにまとめて塗る（縁取りをしない。とても小さい点は四角）
+  const lod = !forExport && !scene;
+  const kc = new Map();
+  const kindOf = (kind) => { let o = kc.get(kind); if (!o) kc.set(kind, (o = { color: colorOf(kind), icon: kindNow(kind) })); return o; };
+  const dots = new Map();
+  const full = [];
   for (const v of V.nodes) {
     const p = S.pos.get(v.id);
     const x = sx(p.x), y = sy(p.y), r = Math.max(2.5, p.r * Math.min(1.6, Math.max(0.55, Math.sqrt(k))));
     if (x < -pad || y < -pad || x > w + pad || y > h + pad) continue;
+    p.sr = r;
+    if (lod && r < 5.5 && !v.group && !v.kindNode && !v.stub && v.id !== S.sel && v.id !== hov && !S.starts.has(v.id) && !(S.path && S.path.includes(v.id))) {
+      const o = kindOf(v.kind);
+      if (!o.icon.image && !(o.icon.glyph && r >= 5)) {
+        const dim = Boolean(focus && !focus.has(v.id));
+        const shape = r <= 3.2 ? "dot" : o.icon.shape || "circle";
+        const key = `${o.color}|${shape}|${dim}`;
+        let list = dots.get(key);
+        if (!list) dots.set(key, (list = { color: o.color, shape, dim, xy: [] }));
+        list.xy.push(x, y, r);
+        continue;
+      }
+    }
+    full.push([v, p, x, y, r]);
+  }
+  for (const d of dots.values()) {
+    g.globalAlpha = d.dim ? 0.22 : 1;
+    g.fillStyle = d.color;
+    g.beginPath();
+    for (let i = 0; i < d.xy.length; i += 3) addShape(g, d.shape, d.xy[i], d.xy[i + 1], d.xy[i + 2]);
+    g.fill();
+  }
+  for (const [v, p, x, y, r] of full) {
     const dim = focus && !focus.has(v.id);
     g.globalAlpha = dim ? 0.22 : 1;
-    const color = colorOf(v.kind);
-    const icon = kindNow(v.kind);
+    const { color, icon } = lod ? kindOf(v.kind) : { color: colorOf(v.kind), icon: kindNow(v.kind) };
     drawMark(g, icon, x, y, r, { fill: color, edge: C.surface, hollow: Boolean(v.stub), dash: v.missing ? [2, 2] : [] });
     if (scene) scene.nodes.push({ x, y, r, icon, color, hollow: Boolean(v.stub) });
     if (v.group || v.kindNode) { shapePath(g, ringShape(icon), x, y, ringR(icon, r) + 3); g.lineWidth = 1.2; g.strokeStyle = color; g.stroke(); }
-    if (v.id === S.sel || v.id === S.hover || (S.path && (v.id === S.path[0] || v.id === S.path[S.path.length - 1]))) {
+    if (v.id === S.sel || v.id === hov || (S.path && (v.id === S.path[0] || v.id === S.path[S.path.length - 1]))) {
       shapePath(g, ringShape(icon), x, y, ringR(icon, r) + 4.5);
       g.lineWidth = 2.2; g.strokeStyle = v.id === S.sel ? C.strong : C.muted; g.stroke();
     }
     if (S.starts.has(v.id)) { g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fillStyle = C.surface; g.fill(); }
-    p.sr = r;
   }
   g.globalAlpha = 1;
   // 点の名前（重ならないものだけ）
@@ -438,7 +418,7 @@ export function draw(target = ctx, w = W, h = H, dpr = DPR, forExport = false, s
     if (x < -pad || y < -pad || x > w + pad || y > h + pad) continue;
     let pri;
     if (v.id === S.sel) pri = 1e6;
-    else if (v.id === S.hover) pri = 9e5;
+    else if (v.id === hov) pri = 9e5;
     else if (S.path && S.path.includes(v.id)) pri = 8e5;
     else if (focus && focus.has(v.id)) pri = 7e5 + p.r;
     else if (focus) continue;
@@ -518,19 +498,88 @@ export function fit(ids) {
   S.cam.k = Math.max(0.03, Math.min(2.2, Math.min((W - 80) / Math.max(1, x1 - x0), (H - 80) / Math.max(1, y1 - y0))));
   S.dirty = true;
 }
-/** 読み込んだあと、配置が落ち着くまで全体を表示し続ける（見る位置を動かしたらやめる）。 */
+/** 毎コマ: 届いた位置を受け取り、要るときだけ描く。 */
 export function loop() {
-  const t0 = performance.now();
-  if (sim.alpha > ALPHA_MIN || sim.target > 0) {
-    do tick(); while (performance.now() - t0 < 14 && sim.alpha > ALPHA_MIN);
-    S.dirty = true;
-    if (S.autoFit) fit(Array.isArray(S.autoFit) ? S.autoFit : undefined); // true は全体、点の ID の並びはその点に寄せる
-    if (sim.alpha <= ALPHA_MIN) S.autoFit = false;
-  }
-  if (S.dirty) { draw(); S.dirty = false; }
+  frame();
   requestAnimationFrame(loop);
 }
-
+/** 位置が届いたら、全体を表示し続ける（見る位置を動かしたらやめる）。 */
+function followLayout() {
+  if (lay.version === seenVersion) return false;
+  seenVersion = lay.version;
+  if (S.autoFit) fit(Array.isArray(S.autoFit) ? S.autoFit : undefined);
+  if (!lay.running) S.autoFit = false;
+  return true;
+}
+/**
+ * 描くのが重い（8 ms より長い）図は、動かしている間は控えの絵をずらして見せ、止めて 0.15 秒たったら描き直す。
+ * 配置が動いている間は、描き直しを間引く（3,000 点より多いと 0.2 秒に 1 回まで）。
+ */
+function frame() {
+  // 描き直しの重さは、塗りが終わって次のコマが来るまでで測る（Canvas の塗りはあとでまとめて行われるため、描く関数の時間だけでは短く出る）
+  if (drawAt) { perf.cost = Math.max(perf.lastDraw, performance.now() - drawAt - 16); perf.maxDraw = Math.max(perf.maxDraw, perf.cost); drawAt = 0; }
+  pumpLocal();
+  if (followLayout()) S.dirty = true;
+  const now = performance.now();
+  if (S.dirty) {
+    const moving = now - lastGesture < 150 || (drag && drag.kind === "pan" && drag.moved);
+    const wait = lay.running && now - perf.lastFull < Math.max(2 * perf.cost, sim.nodes.length > 3000 ? 200 : 0);
+    if (baseCam && baseCam.W === W && baseCam.H === H && (moving || wait)) {
+      // 控えをずらすのは、人が動かしているときだけ（配置に合わせて全体を表示し続ける動きは、次の描き直しを待つ）
+      if (moving && camKey() !== shownKey) { blit(); shownKey = camKey(); overDirty = true; }
+    } else fullDraw();
+  }
+  if (overDirty) drawOver();
+}
+function fullDraw() {
+  const t0 = performance.now();
+  baseMode = true;
+  try { draw(); } finally { baseMode = false; }
+  const dt = performance.now() - t0;
+  perf.lastDraw = dt; perf.lastFull = performance.now(); perf.fulls++; perf.maxDraw = Math.max(perf.maxDraw, dt);
+  drawAt = t0;
+  S.dirty = false;
+  if (Math.max(dt, perf.cost) > 8) {
+    if (base.width !== canvas.width || base.height !== canvas.height) { base.width = canvas.width; base.height = canvas.height; }
+    bctx.setTransform(1, 0, 0, 1, 0, 0);
+    bctx.drawImage(canvas, 0, 0);
+    baseCam = { x: S.cam.x, y: S.cam.y, k: S.cam.k, W, H };
+  } else baseCam = null;
+  shownKey = camKey();
+  overDirty = true;
+}
+/** 控えの絵を、いまの見る位置に合わせて置く。 */
+function blit() {
+  const f = S.cam.k / baseCam.k;
+  const tx = (W / 2) * (1 - f) + (baseCam.x - S.cam.x) * S.cam.k;
+  const ty = (H / 2) * (1 - f) + (baseCam.y - S.cam.y) * S.cam.k;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = C.surface;
+  ctx.fillRect(0, 0, W, H);
+  ctx.drawImage(base, 0, 0, base.width, base.height, tx, ty, W * f, H * f);
+  perf.blits++;
+}
+/** 指している点の輪と名前を、上の絵に描く（図全体は描き直さない）。 */
+function drawOver() {
+  overDirty = false;
+  const g = octx;
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.clearRect(0, 0, W, H);
+  if (!S.view || !S.hover || S.hover === S.sel) return;
+  const v = S.view.byId.get(S.hover), p = S.pos.get(S.hover);
+  if (!v || !p) return;
+  const [x, y] = toScreen(p.x, p.y);
+  const r = Math.max(2.5, p.r * Math.min(1.6, Math.max(0.55, Math.sqrt(S.cam.k))));
+  const icon = kindNow(v.kind), color = colorOf(v.kind);
+  drawMark(g, icon, x, y, r, { fill: color, edge: C.surface, hollow: Boolean(v.stub), dash: v.missing ? [2, 2] : [] });
+  shapePath(g, ringShape(icon), x, y, ringR(icon, r) + 4.5);
+  g.lineWidth = 2.2; g.strokeStyle = C.muted; g.stroke();
+  let t = v.label || "";
+  if (t.length > 28) t = `${t.slice(0, 27)}…`;
+  g.font = "12px system-ui, sans-serif"; g.lineJoin = "round";
+  g.lineWidth = 3; g.strokeStyle = C.surface; g.strokeText(t, x + r + 6, y + 4);
+  g.fillStyle = C.text; g.fillText(t, x + r + 6, y + 4);
+}
 // ---------------------------------------------------------------- 操作
 
 export function hitTest(sx, sy) {
@@ -552,7 +601,7 @@ canvas.addEventListener("pointerdown", (e) => {
   const v = hitTest(e.offsetX, e.offsetY);
   if (v) {
     const p = S.pos.get(v.id);
-    drag = { kind: "node", id: v.id, x0: e.offsetX, y0: e.offsetY, moved: false, wasFixed: p.fx !== null };
+    drag = { kind: "node", id: v.id, x0: e.offsetX, y0: e.offsetY, moved: false, wasFixed: p.fx !== null, i: simIndex.get(v.id) };
   } else drag = { kind: "pan", x0: e.offsetX, y0: e.offsetY, cx: S.cam.x, cy: S.cam.y, moved: false };
   canvas.classList.add("grabbing");
 });
@@ -560,18 +609,20 @@ canvas.addEventListener("pointermove", (e) => {
   if (drag) {
     const dx = e.offsetX - drag.x0, dy = e.offsetY - drag.y0;
     if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
-    if (drag.kind === "pan") { if (drag.moved) S.autoFit = false; S.cam.x = drag.cx - dx / S.cam.k; S.cam.y = drag.cy - dy / S.cam.k; S.dirty = true; }
+    if (drag.kind === "pan") { if (drag.moved) S.autoFit = false; S.cam.x = drag.cx - dx / S.cam.k; S.cam.y = drag.cy - dy / S.cam.k; S.dirty = true; lastGesture = performance.now(); }
     else if (drag.moved) {
       const p = S.pos.get(drag.id);
       [p.fx, p.fy] = toWorld(e.offsetX, e.offsetY);
-      sim.target = 0.25; sim.alpha = Math.max(sim.alpha, 0.25);
+      p.x = p.fx; p.y = p.fy;
+      if (drag.i !== undefined) fixNode(drag.i, p.fx, p.fy);
+      S.dirty = true;
     }
     $("tip").classList.add("hidden");
     return;
   }
   const v = hitTest(e.offsetX, e.offsetY);
   const id = v ? v.id : null;
-  if (id !== S.hover) { S.hover = id; S.dirty = true; }
+  if (id !== S.hover) { S.hover = id; overDirty = true; }
   canvas.classList.toggle("point", Boolean(v));
   const tip = $("tip");
   if (!v) { tip.classList.add("hidden"); return; }
@@ -585,18 +636,18 @@ canvas.addEventListener("pointerup", (e) => {
   if (!drag) return;
   const d = drag;
   drag = null;
-  sim.target = 0;
+  if (d.kind === "node" && d.moved) heat(0, 0);
   if (d.kind === "node") {
     const p = S.pos.get(d.id);
     if (!d.moved) {
-      if (!d.wasFixed) { p.fx = null; p.fy = null; }
+      if (!d.wasFixed) { p.fx = null; p.fy = null; if (d.i !== undefined) releaseNode(d.i); }
       if (e.shiftKey && S.sel && S.sel !== d.id) findPath(S.sel, d.id);
       else select(d.id);
     }
     renderDetail();
   } else if (!d.moved) { select(null); }
 });
-canvas.addEventListener("pointerleave", () => { if (S.hover) { S.hover = null; S.dirty = true; } $("tip").classList.add("hidden"); });
+canvas.addEventListener("pointerleave", () => { if (S.hover) { S.hover = null; overDirty = true; } $("tip").classList.add("hidden"); });
 canvas.addEventListener("dblclick", (e) => {
   const v = hitTest(e.offsetX, e.offsetY);
   if (v) expandView(v);
@@ -610,6 +661,7 @@ canvas.addEventListener("wheel", (e) => {
   S.cam.x = wx - (e.offsetX - W / 2) / k;
   S.cam.y = wy - (e.offsetY - H / 2) / k;
   S.dirty = true;
+  lastGesture = performance.now();
 }, { passive: false });
 document.addEventListener("keydown", (e) => {
   if (e.target.closest && e.target.closest("input, textarea, select, dialog")) return;
@@ -628,6 +680,18 @@ export function select(id, center = false) {
     const p = S.pos.get(id);
     if (p) { S.cam.x = p.x; S.cam.y = p.y; if (S.cam.k < 0.6) S.cam.k = 0.9; }
   }
+}
+/** 形を、いまの線の続きに足す（まとめて 1 回で塗るため）。 */
+const unitPts = new Map();
+function addShape(g, shape, x, y, r) {
+  if (shape === "dot") { g.rect(x - r, y - r, 2 * r, 2 * r); return; }
+  if (shape === "circle") { g.moveTo(x + r, y); g.arc(x, y, r, 0, Math.PI * 2); return; }
+  if (shape === "square") { const s = r * 0.88; g.rect(x - s, y - s, 2 * s, 2 * s); return; }
+  let pts = unitPts.get(shape);
+  if (!pts) unitPts.set(shape, (pts = shapePoints(shape, 1)));
+  g.moveTo(x + pts[0][0] * r, y + pts[0][1] * r);
+  for (let i = 1; i < pts.length; i++) g.lineTo(x + pts[i][0] * r, y + pts[i][1] * r);
+  g.closePath();
 }
 /** 図の点の、もとの点（まとめた観測記録も）。 */
 export function underlying(v) {

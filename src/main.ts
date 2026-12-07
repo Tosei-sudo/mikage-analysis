@@ -6,6 +6,9 @@ import { h, render } from "preact";
 import { S } from "./core/data.js";
 import { about, openFromMikage, start } from "./ui/ui.js";
 import { resize } from "./graph/graph.js";
+import * as graph from "./graph/graph.js";
+import * as graphData from "./core/data.js";
+import * as layout from "./graph/layout-ctl";
 import { SqlView } from "./ui/sql/SqlView";
 import { MapView } from "./ui/map/MapView";
 import * as sql from "./ui/sql/state";
@@ -45,6 +48,6 @@ window.addEventListener("mikage:config", () => { sql.configChanged(); map.config
 map.configChanged();
 render(h(SqlView, { showGraph: () => showView("graph"), showMap: () => showView("map") }), $("sqlView"));
 render(h(MapView, {}), $("mapView"));
-(window as unknown as { __analysis: unknown }).__analysis = { S, sql, map, mapCtl, an, notes, work, showView, sparqlEngine, mikage };
+(window as unknown as { __analysis: unknown }).__analysis = { S, sql, map, mapCtl, an, notes, work, showView, sparqlEngine, mikage, graph, graphData, layout };
 // MIKAGE から開いたとき（127.0.0.1）は、MIKAGE の設定ファイルですぐ開く。
 void openFromMikage();
