@@ -31,6 +31,7 @@ MIKAGE のメニュー「解析・処理 ▸ 統合データ分析（ブラウ�
 - 名前・ID で探した点から「起点から」たどるか、「全部」で期間の記録をまとめて読む
 - 観測記録はモノにまとめる・端の点は件数でまとめる・つながりのない点も出す、を左で切り替え
 - 「保存」: 画像（PNG、2 倍の細かさで凡例つき）・PowerPoint（点・線・名前を図形で。点が 1,500 か線が 4,000 を超えたら画像）・点の一覧と線の一覧（CSV）。詳細の「属性」と記録の表にも「CSV」
+- 1 万点でも動かせるように: 配置の計算はワーカー（画面とは別のスレッド）で行い、動きが小さくなったら止める。描くのが重い図は、ドラッグ・ホイールの間は描いた絵をずらすだけにして、止めて 0.15 秒たったら描き直す。マウスの下の点の輪は上に重ねた Canvas に描く。遠目で小さい点は縁取りを省き、色と形ごとにまとめて塗る。速さは `tests/e2e/graph-speed.test.ts`（1 万点で、落ち着くまで 16 秒以内・止まるのは 0.4 秒未満・動かすのは 15 コマ/秒以上）
 - 左の「アイコン…」: 種類ごとに形（丸・四角・ひし形・三角・六角形・星）・色（自由に選べる）・絵（同梱の 48 個）か自分の画像（64 px 四方に縮める）を変える。このブラウザに残る（表示の好み）。「書き出す」で .json にすると、ほかの人も「読み込む」で同じアイコンにできる（地図の値ごとの記号も入る）
 
 ### SQL
@@ -140,7 +141,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 | 場所 | 中身 |
 |---|---|
 | `src/core/` | 表の読み方（`schema.js`）、設定ファイル（`config.js`）、サインインと ArcGIS への問い合わせ（`esri.js`）、MIKAGE から開いたとき（`mikage.ts`）、読んだ記録（`data.js`） |
-| `src/graph/` | ネットワーク図（Canvas と力学の配置） |
+| `src/graph/` | ネットワーク図（Canvas の描画と操作 `graph.js`、力学の配置 `layout-core.ts`・ワーカー `layout-worker.ts`・`layout-ctl.ts`） |
 | `src/ui/` | 画面（凡例・詳細・探す・ツールバー）。`src/ui/sql/` は SQL・SPARQL の画面と作業データ・分析ノートの欄、`src/ui/map/` は地図の画面（Preact と OpenLayers） |
 | `src/sql/` | SQL: SQLite の実行と守り（`engine.ts`）、読み込み計画（`plan.ts`、MIKAGE の `analysis_plan.py` を移したもの）、ArcGIS から表を読む（`esri-read.ts`）、覚えた答え（`cache.ts`）、かんたん集計（`builder.ts`）、CSV（`csv.ts`） |
 | `src/sparql/` | SPARQL: 名前と IRI（`names.ts`）、表の行を RDF に（`rdf.ts`）、問いの名前から読む表と列を決める（`query.ts`・`plan.ts`）、Oxigraph のワーカー（`worker.ts`・`engine.ts`）、結果の表と Turtle（`results.ts`）、例とつながりで数える（`examples.ts`） |
