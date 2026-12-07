@@ -26,6 +26,7 @@
   "dependencies": {
     "@preact/signals": "^2.11.4",
     "@sqlite.org/sqlite-wasm": "^3.54.1-build1",
+    "cytoscape": "^3.35.0",
     "jszip": "^3.10.1",
     "ol": "^10.11.0",
     "ol-mapbox-style": "^13.10.0",

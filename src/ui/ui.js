@@ -6,7 +6,8 @@ import { DATE_TYPES, fieldName, modal, serverRoot, showSignState, signIn, status
 import { mikage, mikageSettings } from "../core/mikage";
 import licenses from "../../THIRD_PARTY_LICENSES?raw";
 import { S, loadAll, loadDetails, loadKind, neighbors, note, preload, rowText, searchAll, srcsOf, startFrom } from "../core/data.js";
-import { edgeText, expandView, fit, hideNode, loop, readColors, refresh, resize, select, shapeSvg, sim, underlying, viewEdge, viewNeighbors } from "../graph/graph.js";
+import { edgeText, expandView, fit, hideNode, loop, readColors, refresh, releaseFixed, resize, select, shapeSvg, switchEngine, underlying, viewEdge, viewNeighbors } from "../graph/graph.js";
+import { eng, saveEngine } from "../graph/engine";
 import { edgesCsv, graphPng, graphPptx, nodesCsv } from "./graph-export";
 import { openIconDialog, kindColor } from "../icons/picker";
 import { onIcons } from "../icons/prefs";
@@ -216,7 +217,7 @@ export function renderDetail() {
   parts.push(el("div", { class: "bar" },
     el("button", { type: "button", class: "primary", text: n.queried ? "もう一度広げる" : "つながりを広げる", title: "ダブルクリック・Enter でも", onclick: () => { for (const x of underlying(v)) x.queried = false; expandView(v); } }),
     el("button", { type: "button", text: "隠す", title: "Delete でも", onclick: () => hideNode(v.id) }),
-    p && p.fx !== null ? el("button", { type: "button", text: "固定を外す", onclick: () => { p.fx = null; p.fy = null; sim.alpha = Math.max(sim.alpha, 0.2); renderDetail(); } }) : null));
+    p && p.fx !== null ? el("button", { type: "button", text: "固定を外す", onclick: () => { releaseFixed(p); renderDetail(); } }) : null));
   const more = underlying(v).flatMap((x) => x.more);
   if (more.length) parts.push(el("div", { class: "box warn", text: [...new Set(more)].join("。") }));
   if (v.merged && v.merged.length) {
@@ -295,6 +296,8 @@ $("btnLoadAll").addEventListener("click", async () => {
   refresh(true);
   S.autoFit = true;
 });
+$("graphEngine").value = eng.now;
+$("graphEngine").addEventListener("change", (e) => { saveEngine(e.target.value); switchEngine(e.target.value); });
 $("byKind").addEventListener("change", (e) => { S.byKind = e.target.checked; S.sel = null; S.path = null; refresh(true); S.autoFit = true; });
 $("btnFit").addEventListener("click", () => fit());
 $("btnClear").addEventListener("click", () => {
@@ -475,7 +478,7 @@ export function start() {
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", readColors);
   new ResizeObserver(resize).observe($("main"));
   readColors();
-  resize();
+  switchEngine(eng.now);
   loadOpts();
   welcome();
   renderLegend();

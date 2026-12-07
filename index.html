@@ -43,6 +43,9 @@
     <option value="1000">1,000 件</option><option value="5000" selected>5,000 件</option><option value="20000">20,000 件</option>
   </select></label>
   <span class="spacer"></span>
+  <label title="比べるための試作。A は今の図の描き方を直したもの、B は Cytoscape.js で描いたもの">描き方（試作） <select id="graphEngine">
+    <option value="old">今まで</option><option value="a">A: 今の図を直す</option><option value="b">B: Cytoscape.js</option>
+  </select></label>
   <label title="表ごとに 1 点にまとめ、表どうしのつながりを件数つきで出す"><input type="checkbox" id="byKind"> 種類でまとめる</label>
   <button type="button" id="btnFit" title="図の全体を表示（F）">全体を表示</button>
   <details class="menu" id="saveMenu">
