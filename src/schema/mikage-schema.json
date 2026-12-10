@@ -394,7 +394,7 @@
     },
     {
      "name": "REQUEST_GROUP",
-     "alias": "依頼グループ",
+     "alias": "チーム",
      "type": "TEXT",
      "role": "group",
      "length": 255
@@ -699,7 +699,7 @@
     },
     {
      "name": "REQUEST_GROUP",
-     "alias": "依頼グループ",
+     "alias": "チーム",
      "type": "TEXT",
      "role": "group",
      "length": 255
@@ -1013,6 +1013,13 @@
      "type": "TEXT",
      "role": "reviewState",
      "length": 20
+    },
+    {
+     "name": "KIND_CANDIDATES",
+     "alias": "候補の種別",
+     "type": "TEXT",
+     "role": "candidates",
+     "length": 2000
     },
     {
      "name": "CONFIDENCE",
@@ -1537,7 +1544,7 @@
     },
     {
      "name": "OWNER_GROUP",
-     "alias": "担当グループ",
+     "alias": "担当チーム",
      "type": "TEXT",
      "role": "ownerGroup",
      "length": 255
@@ -2129,7 +2136,7 @@
    ]
   },
   "TBL_REQUEST_GROUP": {
-   "title": "依頼グループ",
+   "title": "チーム",
    "geometry": null,
    "setting": "requestStores[].groups",
    "writable": true,
@@ -2137,7 +2144,7 @@
    "fields": [
     {
      "name": "GROUP_NAME",
-     "alias": "グループ名",
+     "alias": "チーム名",
      "type": "TEXT",
      "role": "name",
      "length": 255
@@ -2170,7 +2177,7 @@
     },
     {
      "name": "PARENT_GROUP",
-     "alias": "親グループ",
+     "alias": "親チーム",
      "type": "TEXT",
      "role": "parent",
      "length": 255
@@ -2195,6 +2202,19 @@
      "type": "TEXT",
      "role": "coordinators",
      "length": 4000
+    },
+    {
+     "name": "DOUBLE_CHECK",
+     "alias": "二重確認",
+     "type": "SHORT",
+     "role": "doubleCheck"
+    },
+    {
+     "name": "JOIN_RULES",
+     "alias": "結合ルール",
+     "type": "TEXT",
+     "role": "joinRules",
+     "length": 1000
     }
    ]
   },
@@ -4526,7 +4546,7 @@
     },
     {
      "name": "REQUEST_GROUP",
-     "alias": "依頼グループ",
+     "alias": "チーム",
      "type": "TEXT",
      "role": "group",
      "length": 255
@@ -4564,6 +4584,146 @@
      "type": "TEXT",
      "role": "changes",
      "length": 4000
+    }
+   ]
+  },
+  "TBL_IMAGE_JOIN": {
+   "title": "結合画像",
+   "geometry": null,
+   "setting": "imageJoins",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "JOIN_ID",
+     "alias": "結合画像ID",
+     "type": "TEXT",
+     "role": "joinId",
+     "length": 255
+    },
+    {
+     "name": "IMAGE_ID",
+     "alias": "画像ID",
+     "type": "TEXT",
+     "role": "imageId",
+     "length": 255
+    },
+    {
+     "name": "SORT_ORDER",
+     "alias": "順番",
+     "type": "LONG",
+     "role": "order"
+    }
+   ]
+  },
+  "TBL_USERS": {
+   "title": "利用者",
+   "geometry": null,
+   "setting": "users",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "USER_NAME",
+     "alias": "利用者名",
+     "type": "TEXT",
+     "role": "user",
+     "length": 255
+    },
+    {
+     "name": "PRIMARY_TEAM",
+     "alias": "主たるチーム",
+     "type": "TEXT",
+     "role": "team",
+     "length": 255
+    },
+    {
+     "name": "RECORDER_NAME",
+     "alias": "記録者名",
+     "type": "TEXT",
+     "role": "recorder",
+     "length": 255
+    }
+   ]
+  },
+  "TBL_IMAGE_JOIN_RULE": {
+   "title": "結合ルール",
+   "geometry": null,
+   "setting": "imageJoinRules",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "RULE_NAME",
+     "alias": "名前",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "CATALOG",
+     "alias": "カタログ",
+     "type": "TEXT",
+     "role": "catalog",
+     "length": 255
+    },
+    {
+     "name": "SENSORS",
+     "alias": "センサー",
+     "type": "TEXT",
+     "role": "sensors",
+     "length": 1000
+    },
+    {
+     "name": "SAME_KEYS",
+     "alias": "同じ属性",
+     "type": "TEXT",
+     "role": "same",
+     "length": 1000
+    },
+    {
+     "name": "CONSECUTIVE",
+     "alias": "連続する属性",
+     "type": "TEXT",
+     "role": "consecutive",
+     "length": 255
+    },
+    {
+     "name": "STEP",
+     "alias": "連続の差",
+     "type": "DOUBLE",
+     "role": "step"
+    },
+    {
+     "name": "WITHIN_MIN",
+     "alias": "隣のシーンとの差（分）",
+     "type": "DOUBLE",
+     "role": "within"
+    },
+    {
+     "name": "OVERLAP_ONLY",
+     "alias": "範囲が重なるシーンだけ",
+     "type": "SHORT",
+     "role": "overlap"
+    },
+    {
+     "name": "ACTIVE",
+     "alias": "使用中",
+     "type": "SHORT",
+     "role": "active"
+    },
+    {
+     "name": "SORT_ORDER",
+     "alias": "順番",
+     "type": "LONG",
+     "role": "order"
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 1000
     }
    ]
   }
