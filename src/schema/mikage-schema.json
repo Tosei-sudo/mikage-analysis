@@ -3379,10 +3379,10 @@
      "length": 16
     },
     {
-     "name": "CLOUD_PCT",
-     "alias": "雲量（%）",
+     "name": "VISIBLE_PCT",
+     "alias": "可視率（%）",
      "type": "DOUBLE",
-     "role": "cloud"
+     "role": "visible"
     },
     {
      "name": "REASONS",
