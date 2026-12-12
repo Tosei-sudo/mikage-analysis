@@ -1,0 +1,96 @@
+// 新着画像の画面の決まり: 更新で入った画像はいちばん下に、条件から外れた画像は消える、絞り込み、条件の説明。
+import { describe, expect, it } from "vitest";
+import {
+  NO_FILTERS, clock, conditionsProblem, conditionsText, dateOk, defaultConditions, fold, intervalText, matches, mergeCards, nextAt, pageTitle,
+  type Card, type CatalogEntry, type Details, type Head,
+} from "../../src/feed/model";
+
+function head(key: string, extra: Partial<Head> = {}): Head {
+  return {
+    key, id: key.toUpperCase(), catalog: "衛星画像", acquired: 0, registered: null, sensor: "S1", rows: [], footprint: null,
+    files: true, thumb: false, details: true, read: false, records: 0, ...extra,
+  };
+}
+const card = (key: string, extra: Partial<Card> = {}): Card => ({ ...head(key), arrived: null, ...extra });
+const CATALOGS: CatalogEntry[] = [{ label: "衛星画像", kind: "catalog", roles: {}, keyword: [], files: true, withoutFiles: false }];
+
+describe("更新で重ねる", () => {
+  it("はじめは答えの順（古いものが上）、新着の印なし", () => {
+    const { cards, arrived } = mergeCards([], [head("a"), head("b")], 1000, true);
+    expect(cards.map((c) => [c.key, c.arrived])).toEqual([["a", null], ["b", null]]);
+    expect(arrived).toEqual([]);
+  });
+  it("残った画像は今の順のまま、外れた画像は消え、入った画像はいちばん下に入った時刻つき", () => {
+    const before = [card("a"), card("b"), card("c", { arrived: 500 })];
+    // 答えは撮像日時の順: 遅れて登録された古い画像 x も、いちばん下に入る
+    const { cards, arrived } = mergeCards(before, [head("x"), head("b", { read: true }), head("c"), head("d")], 2000, false);
+    expect(cards.map((c) => [c.key, c.arrived])).toEqual([["b", null], ["c", 500], ["x", 2000], ["d", 2000]]);
+    expect(cards[0].read).toBe(true);
+    expect(arrived.map((c) => c.key)).toEqual(["x", "d"]);
+  });
+  it("条件を変えたら並べ直す（新着の印は付けない）", () => {
+    const { cards } = mergeCards([card("a")], [head("b"), head("a")], 3000, true);
+    expect(cards.map((c) => [c.key, c.arrived])).toEqual([["b", null], ["a", null]]);
+  });
+});
+
+describe("絞り込み", () => {
+  const d: Details = { key: "a", sections: [{ heading: "施設（1 件）", lines: [{ text: "横須賀本港（Yokosuka Port）", color: null }] }], pending: false };
+  it("未読のみ: この画面で既読にしたカードは切り替えるまで残る", () => {
+    const f = { ...NO_FILTERS, unreadOnly: true };
+    expect(matches(card("a", { read: true }), f, undefined, new Set())).toBe(false);
+    expect(matches(card("a", { read: true }), f, undefined, new Set(["a"]))).toBe(true);
+    expect(matches(card("a"), f, undefined, new Set())).toBe(true);
+  });
+  it("観測記録: まだない・ある", () => {
+    expect(matches(card("a", { records: 2 }), { ...NO_FILTERS, records: "none" }, undefined, new Set())).toBe(false);
+    expect(matches(card("a", { records: 0 }), { ...NO_FILTERS, records: "none" }, undefined, new Set())).toBe(true);
+    expect(matches(card("a", { records: 2 }), { ...NO_FILTERS, records: "some" }, undefined, new Set())).toBe(true);
+    expect(matches(card("a", { records: null }), { ...NO_FILTERS, records: "some" }, undefined, new Set())).toBe(false);
+  });
+  it("センサー", () => {
+    expect(matches(card("a", { sensor: "S2" }), { ...NO_FILTERS, sensor: "S1" }, undefined, new Set())).toBe(false);
+  });
+  it("写っている地物: 読んだカードだけで決め、まだなら調べ中。全角・カタカナも同じに比べる", () => {
+    const f = { ...NO_FILTERS, feature: "ﾖｺｽｶ" };
+    expect(matches(card("a"), { ...NO_FILTERS, feature: "横須賀" }, d, new Set())).toBe(true);
+    expect(matches(card("a"), { ...NO_FILTERS, feature: "yokosuka" }, d, new Set())).toBe(true);
+    expect(matches(card("a"), { ...NO_FILTERS, feature: "長浦" }, d, new Set())).toBe(false);
+    expect(matches(card("a"), f, undefined, new Set())).toBeUndefined();
+    expect(matches(card("a", { details: false }), f, undefined, new Set())).toBe(false);
+    expect(fold("ヨコスカ ＡＢＣ")).toBe("よこすか abc");
+  });
+});
+
+describe("条件", () => {
+  it("はじめの条件は直近 7 日・範囲なし", () => {
+    expect(defaultConditions("衛星画像")).toEqual({ catalog: "衛星画像", area: { kind: "none" }, acquired: { kind: "days", days: 7 }, registered: { kind: "none" }, sensors: [], keyword: "" });
+  });
+  it("短い説明", () => {
+    const c = { ...defaultConditions(""), area: { kind: "region" as const, id: "NA-1", name: "横須賀港" }, sensors: ["S1", "S2"], maxAngle: 20, keyword: "臨時" };
+    expect(conditionsText(c, CATALOGS)).toBe("衛星画像・地域「横須賀港」・撮像 直近 7 日・S1、S2・角度 20° まで・「臨時」");
+    expect(conditionsText({ ...defaultConditions("x"), acquired: { kind: "dates", from: "2026-12-01", to: "" } }, CATALOGS)).toBe("x・範囲なし・撮像 2026-12-01〜…");
+  });
+  it("おかしい条件は理由", () => {
+    expect(conditionsProblem(defaultConditions("x"))).toBe("");
+    expect(conditionsProblem({ ...defaultConditions("x"), acquired: { kind: "days", days: 0 } })).toBe("撮像日時の日数は 1 以上");
+    expect(conditionsProblem({ ...defaultConditions("x"), acquired: { kind: "dates", from: "12/1", to: "" } })).toContain("書き方");
+    expect(conditionsProblem({ ...defaultConditions("x"), area: { kind: "drawn", rings: [] } })).toContain("描く");
+    expect(dateOk("2026-12-01 10:00")).toBe(true);
+    expect(dateOk("2026-12-01T10:00")).toBe(true);
+    expect(dateOk("2026/12/01")).toBe(false);
+  });
+});
+
+describe("時刻と題", () => {
+  it("次の更新・間隔の名前・タブの題", () => {
+    expect(nextAt(1000, 5)).toBe(301000);
+    expect(nextAt(1000, 0)).toBeNull();
+    expect(nextAt(null, 5)).toBeNull();
+    expect(intervalText(10)).toBe("10 分ごと");
+    expect(intervalText(0)).toBe("止める");
+    expect(pageTitle(3)).toBe("（3）新着画像 - MIKAGE");
+    expect(pageTitle(0)).toBe("新着画像 - MIKAGE");
+    expect(clock(new Date(2026, 11, 12, 9, 5).getTime())).toBe("09:05");
+  });
+});
