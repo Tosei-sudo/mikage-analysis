@@ -5,7 +5,10 @@ import { effect } from "@preact/signals";
 import * as st from "./state";
 import * as fm from "./feed-map";
 import { thumbUrl } from "./api";
-import { clock, conditionsText, intervalText, nextAt, timeText, type Area, type Card, type Conditions, type Period } from "./model";
+import {
+  CHOSEN_KINDS, clock, conditionsText, intervalText, nextAt, timeText, type Area, type AreaChoices, type Card, type ChosenKind, type Conditions,
+  type Period,
+} from "./model";
 
 const fmt = (n: number) => n.toLocaleString("ja-JP");
 const val = (e: Event) => (e.target as HTMLInputElement | HTMLSelectElement).value;
@@ -26,7 +29,7 @@ function SavedBox() {
       <div class="row">
         <select aria-label="保存した条件" value={name} onChange={(e) => st.chooseSaved(val(e))}>
           <option value="">{s.saved.length ? "（保存していない条件）" : "（保存した条件なし）"}</option>
-          {s.saved.map((x) => <option key={x.name} value={x.name} title={conditionsText(x.conditions, s.catalogs)}>{x.name}</option>)}
+          {s.saved.map((x) => <option key={x.name} value={x.name} title={conditionsText(x.conditions, s.catalogs, st.areaChoices.value.labels)}>{x.name}</option>)}
         </select>
         <button type="button" onClick={() => { setMode("save"); setText(name); setMenu(false); }} title="左の条件と更新の間隔に名前を付けて保存">保存…</button>
         <span class="menuWrap">
@@ -91,23 +94,98 @@ function PeriodEdit({ label, value, onChange, optional }: { label: string; value
   );
 }
 
+const GEOMETRY = { polygon: "面", line: "線", point: "点" } as const;
+
+interface ChoiceItem { id: string; name: string; label: string; title?: string }
+
+/** 種類ごとの選べるもの（名前は条件に残す名前、label は一覧の見せ方）。 */
+function choiceItems(kind: ChosenKind, ch: AreaChoices): ChoiceItem[] {
+  switch (kind) {
+    case "saved":
+      return (ch.saved ?? []).map((a) => ({ id: a.id, name: a.name, label: a.name, title: `保存: ${a.saved || "-"}${a.parts > 1 ? `・${a.parts} か所` : ""}` }));
+    case "region":
+      return (ch.region ?? []).map((r) => ({ id: r.id, name: r.name, label: r.category ? `${r.name}（${r.category}）` : r.name }));
+    case "interest":
+      return (ch.interest ?? []).map((i) => ({ id: i.id, name: i.name, label: `${i.name}（${i.point ? "地点" : "地域"}）` }));
+    case "list":
+      return (ch.list ?? []).map((x) => ({ id: x.id, name: x.name, label: `${x.name}（${fmt(x.count)} 件）`, title: `公開: ${x.share}` }));
+    case "layer":
+      return (ch.layer ?? []).map((l) => ({
+        id: l.id, name: l.name, label: `${l.name}（${GEOMETRY[l.geometry]}）`, title: l.selected ? `選択している地物 ${fmt(l.selected)} 件` : "選択している地物なし",
+      }));
+  }
+}
+
+/** 選べるものがないときの説明。 */
+function emptyText(kind: ChosenKind, ch: AreaChoices): string {
+  if (ch.pending.includes(kind)) return "MIKAGE が読んでいるところ…";
+  const failure = ch.failures[kind];
+  if (failure) return `取得に失敗: ${failure}`;
+  return {
+    saved: "保存した範囲なし（描いた範囲を「保存…」、または MIKAGE の画像カタログで保存）",
+    region: `${ch.labels.region}なし（用途が「関心地域」か「両方」の地域）`,
+    interest: `${ch.labels.interest}なし（MIKAGE の「${ch.labels.interest}」で作る）`,
+    list: "管理番号リストなし（MIKAGE の「管理番号リスト」で作る）",
+    layer: "QGIS に点・線・面のベクターレイヤーなし",
+  }[kind];
+}
+
+const NOTES: Record<ChosenKind, string> = {
+  saved: "MIKAGE の画像カタログと同じ保存した範囲（この PC）",
+  region: "検索のたびに MIKAGE が地域の形を読む",
+  interest: "地点はその点が写っている画像",
+  list: "リストの地域をまとめて 1 つの範囲に（停止中・形なしの管理番号は入れない）",
+  layer: "検索のたびに QGIS のレイヤーの今の地物で（選択も）",
+};
+
+function DrawnSave({ rings }: { rings: number[][][] }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  if (!open) {
+    return <button type="button" onClick={() => { setText(`範囲 ${timeText(Date.now())}`); setOpen(true); }} title="描いた範囲に名前を付けて MIKAGE の「保存した範囲」に保存（画像カタログでも選べる）">保存…</button>;
+  }
+  return (
+    <form class="inline" onSubmit={async (e) => {
+      e.preventDefault();
+      if (await st.saveDrawnArea(text, rings)) setOpen(false);
+    }}>
+      <input type="text" value={text} placeholder="範囲の名前" aria-label="範囲の名前" onInput={(e) => setText(val(e))} ref={(i) => i?.focus()} />
+      <button type="submit" class="primary">保存</button>
+      <button type="button" onClick={() => setOpen(false)}>取消</button>
+      {(st.areaChoices.value.saved ?? []).some((a) => a.name === text.trim()) ? <div class="note">同じ名前の範囲を置き換える</div> : null}
+    </form>
+  );
+}
+
 function AreaEdit({ value }: { value: Area }) {
-  const s = st.state.value!;
+  const ch = st.areaChoices.value;
   const drawing = st.drawingArea.value;
   const setArea = (a: Area) => st.edit({ area: a });
+  const chosen = CHOSEN_KINDS.includes(value.kind as ChosenKind) ? (value.kind as ChosenKind) : null;
+  const items = chosen ? choiceItems(chosen, ch) : [];
+  const chosenId = chosen ? (value as { id: string }).id : "";
+  const choose = (kind: ChosenKind, id: string, more: Partial<{ selectedOnly: boolean }> = {}) => {
+    const item = choiceItems(kind, ch).find((x) => x.id === id);
+    const name = item?.name ?? (value as { name?: string }).name ?? "";
+    setArea(kind === "layer"
+      ? { kind, id, name, selectedOnly: more.selectedOnly ?? (value.kind === "layer" ? !!value.selectedOnly : false) }
+      : { kind, id, name });
+  };
+  const offered = (kind: ChosenKind) => ch[kind] !== null || value.kind === kind;
   return (
     <div class="fieldRow">
       <span class="lab">範囲</span>
-      <select aria-label="範囲" value={value.kind} onChange={(e) => {
+      <select aria-label="範囲" value={value.kind} onFocus={() => void st.loadAreas()} onChange={(e) => {
         const k = val(e);
         if (k === "map") setArea({ kind: "map" });
         else if (k === "drawn") setArea({ kind: "drawn", rings: value.kind === "drawn" ? value.rings : [] });
-        else if (k === "region") setArea({ kind: "region", id: s.regions[0]?.id ?? "", name: s.regions[0]?.name ?? "" });
+        else if ((CHOSEN_KINDS as string[]).includes(k)) choose(k as ChosenKind, choiceItems(k as ChosenKind, ch)[0]?.id ?? "");
         else setArea({ kind: "none" });
+        if ((CHOSEN_KINDS as string[]).includes(k)) void st.loadAreas();
       }}>
         <option value="map">右の地図の範囲</option>
         <option value="drawn">描いた範囲</option>
-        {s.regions.length || value.kind === "region" ? <option value="region">共有の関心地域</option> : null}
+        {CHOSEN_KINDS.filter(offered).map((k) => <option key={k} value={k}>{k === "layer" ? "レイヤー（QGIS）" : ch.labels[k]}</option>)}
         <option value="none">指定なし（全域）</option>
       </select>
       {value.kind === "map" ? <div class="note">「この条件で表示」を押したときの地図の範囲（更新しても同じ範囲）</div> : null}
@@ -118,20 +196,29 @@ function AreaEdit({ value }: { value: Area }) {
             st.drawingArea.value = true;
             fm.startDraw((rings) => {
               st.drawingArea.value = false;
-              if (rings) { setArea({ kind: "drawn", rings }); fm.setArea(rings); }
+              if (rings) { setArea({ kind: "drawn", rings }); fm.setArea({ rings }); }
             });
           }}>{drawing ? "描くのをやめる" : "地図に描く"}</button>
+          {value.rings.length && ch.saved !== null && !drawing ? <DrawnSave rings={value.rings} /> : null}
           <span class="note">{drawing ? "右の地図でクリックして頂点、ダブルクリックで終わり（Esc で取消）" : value.rings.length ? `描いた範囲（${fmt(value.rings[0].length - 1)} 点）` : "まだ描いていない"}</span>
         </span>
       ) : null}
-      {value.kind === "region" ? (
-        <select aria-label="共有の関心地域" value={value.id} onChange={(e) => {
-          const r = s.regions.find((x) => x.id === val(e));
-          setArea({ kind: "region", id: val(e), name: r?.name ?? "" });
-        }}>
-          {s.regions.some((r) => r.id === value.id) ? null : <option value={value.id}>{value.name || value.id}（ない）</option>}
-          {s.regions.map((r) => <option key={r.id} value={r.id}>{r.name}{r.category ? `（${r.category}）` : ""}</option>)}
-        </select>
+      {chosen ? (
+        <span class="chosenRow">
+          <select aria-label={chosen === "layer" ? "レイヤー" : ch.labels[chosen]} value={chosenId} onFocus={() => void st.loadAreas()}
+            onChange={(e) => choose(chosen, val(e))}>
+            {!chosenId && !items.length ? <option value="">（なし）</option> : null}
+            {chosenId && !items.some((x) => x.id === chosenId) ? <option value={chosenId}>{(value as { name?: string }).name || chosenId}（ない）</option> : null}
+            {items.map((x) => <option key={x.id} value={x.id} title={x.title}>{x.label}</option>)}
+          </select>
+          {chosen === "layer" ? (
+            <label class="check" title="QGIS でいま選択している地物だけ（検索のたびに今の選択で）">
+              <input type="checkbox" checked={value.kind === "layer" && !!value.selectedOnly}
+                onChange={(e) => choose("layer", chosenId, { selectedOnly: checked(e) })} /> 選択した地物だけ
+            </label>
+          ) : null}
+          <span class="note">{items.length ? NOTES[chosen] : emptyText(chosen, ch)}</span>
+        </span>
       ) : null}
     </div>
   );
@@ -437,9 +524,11 @@ function TopBar() {
     <div class="feedTop">
       <div class="counts">
         <b>{fmt(cards.length)} 件</b>・未読 {fmt(st.unread.value)} 件{filtered ? `（絞り込み ${fmt(v.cards.length)} 件）` : ""}
-        {c ? <span class="cond" title="カードを出している条件">{st.savedName.value ? `「${st.savedName.value}」 ` : ""}{conditionsText(c, s.catalogs)}</span> : null}
+        {c ? (() => {
+          const text = `${st.savedName.value ? `「${st.savedName.value}」 ` : ""}${conditionsText(c, s.catalogs, st.areaChoices.value.labels)}`;
+          return <span class="cond" title={`カードを出している条件: ${text}`}>{text}</span>;
+        })() : null}
       </div>
-      <span class="spacer" />
       <label class="check" title="「MIKAGE で開く」のたびに、前にこの画面から開いた画像を閉じる">
         <input type="checkbox" checked={st.choices.value.closePrevious} onChange={(e) => void st.setChoice("closePrevious", checked(e))} /> 前の画像を閉じる
       </label>

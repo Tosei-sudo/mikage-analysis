@@ -220,8 +220,61 @@ describe("新着画像", () => {
     expect(shown.area.kind).toBe("map");
     expect(shown.area.box).toHaveLength(4);
     expect(await page.inputValue("select[aria-label=保存した条件]")).toBe("");
-    expect(await page.evaluate(() => ((window as unknown as Win).__analysis.feed.area.value as unknown[] | null)?.length)).toBe(1);
+    expect(await page.evaluate(() => ((window as unknown as Win).__analysis.feed.area.value as { rings: unknown[] } | null)?.rings.length)).toBe(1);
     expect(await cardCount()).toBe(4);
+  });
+
+  it("範囲: 描いた範囲を MIKAGE の保存した範囲に保存し、選んで探す", async () => {
+    await page.selectOption("select[aria-label=範囲]", "drawn");
+    await page.click("#feedView button:has-text('地図に描く')");
+    const map = (await page.locator("#feedView .feedMap").boundingBox())!;
+    const at = (fx: number, fy: number) => [map.x + map.width * fx, map.y + map.height * fy] as const;
+    for (const [fx, fy] of [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8]]) {
+      await page.mouse.click(...at(fx, fy));
+      await page.waitForTimeout(150);
+    }
+    await page.mouse.dblclick(...at(0.2, 0.8));
+    await page.waitForSelector("#feedView .drawRow .note:has-text('描いた範囲（4 点）')");
+    await page.click("#feedView .drawRow button:has-text('保存…')");
+    expect(await page.inputValue("input[aria-label=範囲の名前]")).toMatch(/^範囲 \d{4}-\d\d-\d\d \d\d:\d\d$/);
+    await page.fill("input[aria-label=範囲の名前]", "港の北");
+    await page.click("#feedView .drawRow form.inline button[type=submit]");
+    await page.waitForFunction(() => document.getElementById("status")!.textContent!.includes("範囲「港の北」を保存した範囲に保存"));
+    await page.selectOption("select[aria-label=範囲]", "saved");
+    expect(await page.locator("select[aria-label=保存した範囲] option").allTextContents()).toEqual(["港の北"]);
+    await page.click("#feedView button:has-text('この条件で表示')");
+    await idle();
+    expect(await page.textContent(".feedTop .cond")).toContain("保存した範囲「港の北」");
+    expect(await page.evaluate(() => ((window as unknown as Win).__analysis.feed.area.value as { rings: number[][][] }).rings[0].length)).toBe(5);
+    expect(await page.evaluate(() => (window as unknown as Win).__analysis.feed.error.value)).toBe("");
+  });
+
+  it("範囲: 共有の関心地域・関心地域・地点・管理番号リストは MIKAGE が読み、使えない管理番号を知らせる", async () => {
+    await page.selectOption("select[aria-label=範囲]", "region");
+    expect(await page.locator("select[aria-label=共有の関心地域] option").allTextContents()).toContain("横須賀港（港湾）");
+    await page.selectOption("select[aria-label=共有の関心地域]", { label: "横須賀港（港湾）" });
+    await page.click("#feedView button:has-text('この条件で表示')");
+    await idle();
+    expect(await page.textContent(".feedTop .cond")).toContain("共有の関心地域「横須賀港」");
+    expect(await cardCount()).toBe(4);
+    // 個人の関心地域・地点（設定ファイルの呼び方）: 地点はその点が写っている画像。地図には点で
+    await page.selectOption("select[aria-label=範囲]", { label: "関心地域・地点" });
+    expect(await page.locator("select[aria-label=関心地域・地点] option").allTextContents()).toEqual(["サンプルの岸壁（地点）"]);
+    await page.click("#feedView button:has-text('この条件で表示')");
+    await idle();
+    expect(await page.evaluate(() => ((window as unknown as Win).__analysis.feed.area.value as { points: number[][] }).points.length)).toBe(1);
+    // 管理番号リスト: 見つからない管理番号は状況の欄に
+    await page.selectOption("select[aria-label=範囲]", "list");
+    await page.selectOption("select[aria-label=管理番号リスト]", { label: "自分の確認用（2 件）" });
+    await page.click("#feedView button:has-text('この条件で表示')");
+    await idle();
+    expect(await page.textContent("#feedView")).toContain("管理番号リスト「自分の確認用」で範囲に入れていない管理番号（見つからない: NA-999999）");
+    // MIKAGE なし（QGIS なし）ではレイヤーは選べない
+    expect(await page.locator("select[aria-label=範囲] option").allTextContents()).toEqual([
+      "右の地図の範囲", "描いた範囲", "保存した範囲", "共有の関心地域", "関心地域・地点", "管理番号リスト", "指定なし（全域）"]);
+    await page.selectOption("select[aria-label=範囲]", "none");
+    await page.click("#feedView button:has-text('この条件で表示')");
+    await idle();
   });
 
   it("保存した条件の名前の変更と削除", async () => {

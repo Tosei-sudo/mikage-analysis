@@ -1,7 +1,7 @@
 // 新着画像の画面の決まり: 更新で入った画像はいちばん下に、条件から外れた画像は消える、絞り込み、条件の説明。
 import { describe, expect, it } from "vitest";
 import {
-  NO_FILTERS, clock, conditionsProblem, conditionsText, dateOk, defaultConditions, fold, intervalText, matches, mergeCards, nextAt, pageTitle,
+  NO_FILTERS, areaText, clock, conditionsProblem, conditionsText, dateOk, defaultConditions, fold, intervalText, matches, mergeCards, nextAt, pageTitle,
   type Card, type CatalogEntry, type Details, type Head,
 } from "../../src/feed/model";
 
@@ -68,8 +68,15 @@ describe("条件", () => {
   });
   it("短い説明", () => {
     const c = { ...defaultConditions(""), area: { kind: "region" as const, id: "NA-1", name: "横須賀港" }, sensors: ["S1", "S2"], maxAngle: 20, keyword: "臨時" };
-    expect(conditionsText(c, CATALOGS)).toBe("衛星画像・地域「横須賀港」・撮像 直近 7 日・S1、S2・角度 20° まで・「臨時」");
+    expect(conditionsText(c, CATALOGS)).toBe("衛星画像・共有の関心地域「横須賀港」・撮像 直近 7 日・S1、S2・角度 20° まで・「臨時」");
     expect(conditionsText({ ...defaultConditions("x"), acquired: { kind: "dates", from: "2026-12-01", to: "" } }, CATALOGS)).toBe("x・範囲なし・撮像 2026-12-01〜…");
+    // MIKAGE の持つ範囲は種類の呼び方（設定ファイルのもの）と名前で。レイヤーは選択した地物だけかも。
+    const labels = { saved: "保存した範囲", region: "共有の関心地域", interest: "私の関心", list: "管理番号リスト", layer: "レイヤー" };
+    expect(areaText({ kind: "interest", id: "p1", name: "岸壁" }, labels)).toBe("私の関心「岸壁」");
+    expect(areaText({ kind: "layer", id: "l1", name: "港の点", selectedOnly: true }, labels)).toBe("レイヤー「港の点」（選択した地物）");
+    expect(areaText({ kind: "list", id: "x" })).toBe("管理番号リスト「x」");
+    expect(conditionsProblem({ ...defaultConditions("x"), area: { kind: "saved", id: "" } })).toBe("範囲を選ぶ");
+    expect(conditionsProblem({ ...defaultConditions("x"), area: { kind: "saved", id: "a" } })).toBe("");
   });
   it("おかしい条件は理由", () => {
     expect(conditionsProblem(defaultConditions("x"))).toBe("");
