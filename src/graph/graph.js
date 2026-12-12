@@ -1,6 +1,6 @@
 // @ts-nocheck — data_network.html（QGIS_SKYWATCH）から移したコード。型は付けていない
 import { KINDS, KIND_ORDER } from "../core/schema.js";
-import { $, el, fmt, localTime, pad, text } from "../core/util.js";
+import { el, fmt, localTime, pad, text } from "../core/util.js";
 import { status } from "../core/esri.js";
 import { NODE_LIMIT, S, busy, expandStep, neighbors, note } from "../core/data.js";
 import { renderDetail, renderInfo, renderLegend, saveOpts } from "../ui/ui.js";
@@ -148,7 +148,6 @@ export function refresh(reheat = false) {
   renderLegend();
   renderDetail();
   renderInfo();
-  $("welcome").classList.toggle("hidden", Boolean(S.cfg));
   saveOpts();
 }
 
@@ -228,7 +227,7 @@ export let C = {};
 export function readColors() {
   const cs = getComputedStyle(document.documentElement);
   const v = (n) => cs.getPropertyValue(n).trim();
-  C = { surface: v("--surface"), edge: v("--edge"), strong: v("--edge-strong"), text: v("--text"), muted: v("--muted"), accent: v("--accent"), line: v("--line"),
+  C = { surface: v("--surface"), edge: v("--edge"), strong: v("--edge-strong"), text: v("--foreground"), muted: v("--muted-foreground"), accent: v("--primary"), line: v("--border"),
         series: [1, 2, 3, 4, 5, 6, 7, 8].map((i) => v(`--s${i}`)) };
   S.dirty = true;
 }
@@ -241,13 +240,21 @@ export function shapeSvg(kind, size = 14) {
 /** 選んだ点などの輪（画像のアイコンは丸で）。 */
 const ringShape = (icon) => (icon.image ? "circle" : icon.shape);
 const ringR = (icon, r) => (icon.image ? r * 1.25 : r);
-export const canvas = $("graph");
+// 図の canvas と、指した点の札は、ここで作る（画面の部品 GraphView が図の欄に入れる）
+export const canvas = document.createElement("canvas");
+canvas.id = "graph";
+canvas.className = "grab absolute inset-0 block size-full touch-none";
+export const tipBox = el("div", { id: "tip", class: "hidden pointer-events-none absolute z-[4] max-w-[360px] rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md" });
 export const ctx = canvas.getContext("2d");
 // 上に重ねる絵（指している点の輪と名前）と、最後に描いた図の控え（動かす間はこれをずらして見せる）
 const over = document.createElement("canvas");
 over.id = "graphOver";
 over.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
-canvas.after(over);
+/** 図の欄に canvas・重ねる絵・札を入れる（画面の部品が呼ぶ）。 */
+export function mountGraph(box) {
+  box.prepend(canvas, over, tipBox);
+  resize();
+}
 const octx = over.getContext("2d");
 const base = document.createElement("canvas");
 const bctx = base.getContext("2d");
@@ -266,7 +273,7 @@ let seenVersion = -1;
 export const perf = { lastDraw: 0, cost: 0, lastFull: 0, fulls: 0, blits: 0, maxDraw: 0 };
 export let W = 0, H = 0, DPR = 1;
 export function resize() {
-  const r = $("main").getBoundingClientRect();
+  const r = (canvas.parentElement || canvas).getBoundingClientRect();
   DPR = window.devicePixelRatio || 1;
   W = Math.max(1, r.width); H = Math.max(1, r.height);
   canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
@@ -617,16 +624,16 @@ canvas.addEventListener("pointermove", (e) => {
       if (drag.i !== undefined) fixNode(drag.i, p.fx, p.fy);
       S.dirty = true;
     }
-    $("tip").classList.add("hidden");
+    tipBox.classList.add("hidden");
     return;
   }
   const v = hitTest(e.offsetX, e.offsetY);
   const id = v ? v.id : null;
   if (id !== S.hover) { S.hover = id; overDirty = true; }
   canvas.classList.toggle("point", Boolean(v));
-  const tip = $("tip");
+  const tip = tipBox;
   if (!v) { tip.classList.add("hidden"); return; }
-  tip.replaceChildren(el("b", { text: v.label }), el("div", { class: "k", text: [v.kindNode ? "種類" : KINDS[v.kind].label, v.sub, v.stub ? (v.missing ? "表にない ID" : "ID だけ（ダブルクリックで読む）") : "", v.merged && v.merged.length ? `観測記録 ${fmt(v.merged.length)} 件` : ""].filter(Boolean).join("・") }));
+  tip.replaceChildren(el("b", { text: v.label }), el("div", { class: "text-muted-foreground", text: [v.kindNode ? "種類" : KINDS[v.kind].label, v.sub, v.stub ? (v.missing ? "表にない ID" : "ID だけ（ダブルクリックで読む）") : "", v.merged && v.merged.length ? `観測記録 ${fmt(v.merged.length)} 件` : ""].filter(Boolean).join("・") }));
   tip.classList.remove("hidden");
   const tx = Math.min(e.offsetX + 14, W - tip.offsetWidth - 8), ty = Math.min(e.offsetY + 14, H - tip.offsetHeight - 8);
   tip.style.left = `${tx}px`; tip.style.top = `${ty}px`;
@@ -647,7 +654,7 @@ canvas.addEventListener("pointerup", (e) => {
     renderDetail();
   } else if (!d.moved) { select(null); }
 });
-canvas.addEventListener("pointerleave", () => { if (S.hover) { S.hover = null; overDirty = true; } $("tip").classList.add("hidden"); });
+canvas.addEventListener("pointerleave", () => { if (S.hover) { S.hover = null; overDirty = true; } tipBox.classList.add("hidden"); });
 canvas.addEventListener("dblclick", (e) => {
   const v = hitTest(e.offsetX, e.offsetY);
   if (v) expandView(v);

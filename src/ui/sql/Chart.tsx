@@ -1,8 +1,11 @@
 // 結果のグラフ（SVG）。棒・折れ線・散布図・ヒストグラム。表と選んだ行を共有する（グラフで選ぶと表でも選ばれる）。
 // 色は決まった順の 8 色（--s1〜--s8）。散布図の色分けは 3 つまで（ほかは「その他」）。軸と目盛りは控えめに。
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState, type ReactElement, type MouseEvent as ReactMouseEvent } from "react";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { cellText } from "../../sql/csv";
+import { cn } from "@/lib/utils";
+import { Note } from "@/components/app";
+import { CHART } from "./parts";
 
 export type ChartKind = "bar" | "line" | "scatter" | "hist";
 export interface ChartSpec {
@@ -100,7 +103,7 @@ export function Chart({ columns, rows, view, spec, selected, onSelect }: Props) 
   }, []);
   const some = selected.size > 0;
   const model = useMemo(() => build(columns, rows, view, spec), [columns, rows, view, spec]);
-  if (!model) return <div ref={box} class="chartBox"><p class="note">この結果ではグラフを描けない（数の列がない・行がない）。</p></div>;
+  if (!model) return <div ref={box} className={CHART.box}><Note className="p-2">この結果ではグラフを描けない（数の列がない・行がない）。</Note></div>;
   const legend = model.kind === "line" || model.kind === "scatter" ? model.groups : model.kind === "bar" ? model.series.map((name) => ({ name, other: false })) : [];
   const legendH = legend.length >= 2 ? 24 : 0;
   const { w } = size;
@@ -108,10 +111,10 @@ export function Chart({ columns, rows, view, spec, selected, onSelect }: Props) 
   const m = { l: model.kind === "bar" ? Math.min(220, Math.max(80, model.labelWidth)) : 64, r: 20, t: 12, b: 36 };
   const pw = w - m.l - m.r;
   const ph = h - m.t - m.b;
-  const click = (e: MouseEvent, idx: number[]) => onSelect(idx, e.shiftKey || e.ctrlKey || e.metaKey);
-  const marks: preact.JSX.Element[] = [];
-  const axes: preact.JSX.Element[] = [];
-  const hover = (e: MouseEvent, lines: [string, string][]) => {
+  const click = (e: ReactMouseEvent, idx: number[]) => onSelect(idx, e.shiftKey || e.ctrlKey || e.metaKey);
+  const marks: ReactElement[] = [];
+  const axes: ReactElement[] = [];
+  const hover = (e: ReactMouseEvent, lines: [string, string][]) => {
     const r = box.current!.getBoundingClientRect();
     setTip({ x: e.clientX - r.left + 12, y: e.clientY - r.top + 12, lines });
   };
@@ -127,17 +130,17 @@ export function Chart({ columns, rows, view, spec, selected, onSelect }: Props) 
     const band = ph / Math.max(1, model.bars.length);
     const series = model.series.length;
     const thick = Math.max(3, Math.min(22, (band - 4) / series));
-    for (const v of tk) axes.push(<g key={`t${v}`}><line class="grid" x1={sx(v)} x2={sx(v)} y1={m.t} y2={m.t + ph} /><text class="tick" x={sx(v)} y={m.t + ph + 16} text-anchor="middle">{fmtNum(v)}</text></g>);
-    axes.push(<line key="zero" class="axis" x1={sx(0)} x2={sx(0)} y1={m.t} y2={m.t + ph} />);
+    for (const v of tk) axes.push(<g key={`t${v}`}><line className={CHART.grid} x1={sx(v)} x2={sx(v)} y1={m.t} y2={m.t + ph} /><text className={CHART.tick} x={sx(v)} y={m.t + ph + 16} textAnchor="middle">{fmtNum(v)}</text></g>);
+    axes.push(<line key="zero" className={CHART.axis} x1={sx(0)} x2={sx(0)} y1={m.t} y2={m.t + ph} />);
     model.bars.forEach((b, i) => {
       const y0 = m.t + i * band + (band - thick * series) / 2;
       const on = !some || b.rows.some((r) => selected.has(r));
-      axes.push(<text key={`l${i}`} class="cat" x={m.l - 6} y={m.t + i * band + band / 2 + 4} text-anchor="end">{clip(b.label, m.l - 10)}</text>);
+      axes.push(<text key={`l${i}`} className={CHART.cat} x={m.l - 6} y={m.t + i * band + band / 2 + 4} textAnchor="end">{clip(b.label, m.l - 10)}</text>);
       b.values.forEach((v, s) => {
         const [a, z] = [sx(Math.min(0, v)), sx(Math.max(0, v))];
-        marks.push(<rect key={`b${i}.${s}`} class={on ? "mark" : "mark dim"} x={a} y={y0 + s * thick + 1} width={Math.max(1, z - a)} height={Math.max(1, thick - 2)} rx={Math.min(4, thick / 3)}
-          fill={`var(--s${(s % SLOTS) + 1})`} onClick={(e) => click(e as MouseEvent, b.rows)}
-          onMouseMove={(e) => hover(e as MouseEvent, [[columns[spec.x], b.label], ...model.series.map((n, k) => [n, fmtNum(b.values[k])] as [string, string]), ["行", `${b.rows.length}`]])}
+        marks.push(<rect key={`b${i}.${s}`} className={cn(CHART.mark, !on && CHART.dim)} x={a} y={y0 + s * thick + 1} width={Math.max(1, z - a)} height={Math.max(1, thick - 2)} rx={Math.min(4, thick / 3)}
+          fill={`var(--s${(s % SLOTS) + 1})`} onClick={(e) => click(e, b.rows)}
+          onMouseMove={(e) => hover(e, [[columns[spec.x], b.label], ...model.series.map((n, k) => [n, fmtNum(b.values[k])] as [string, string]), ["行", `${b.rows.length}`]])}
           onMouseLeave={() => setTip(null)} />);
       });
     });
@@ -148,16 +151,16 @@ export function Chart({ columns, rows, view, spec, selected, onSelect }: Props) 
     const top = Math.max(maxN, ty[ty.length - 1]);
     sx = (v) => m.l + ((v - model.lo) / (model.hi - model.lo || 1)) * pw;
     sy = (v) => m.t + ph - (v / top) * ph;
-    for (const v of ty) axes.push(<g key={`y${v}`}><line class="grid" x1={m.l} x2={m.l + pw} y1={sy(v)} y2={sy(v)} /><text class="tick" x={m.l - 6} y={sy(v) + 4} text-anchor="end">{fmtNum(v)}</text></g>);
-    for (const v of tk) if (v >= model.lo && v <= model.hi) axes.push(<text key={`x${v}`} class="tick" x={sx(v)} y={m.t + ph + 16} text-anchor="middle">{fmtNum(v)}</text>);
+    for (const v of ty) axes.push(<g key={`y${v}`}><line className={CHART.grid} x1={m.l} x2={m.l + pw} y1={sy(v)} y2={sy(v)} /><text className={CHART.tick} x={m.l - 6} y={sy(v) + 4} textAnchor="end">{fmtNum(v)}</text></g>);
+    for (const v of tk) if (v >= model.lo && v <= model.hi) axes.push(<text key={`x${v}`} className={CHART.tick} x={sx(v)} y={m.t + ph + 16} textAnchor="middle">{fmtNum(v)}</text>);
     model.bins.forEach((b, i) => {
       const on = !some || b.rows.some((r) => selected.has(r));
       const x = sx(b.lo) + 1;
-      marks.push(<rect key={`h${i}`} class={on ? "mark" : "mark dim"} x={x} y={sy(b.rows.length)} width={Math.max(1, sx(b.hi) - sx(b.lo) - 2)} height={m.t + ph - sy(b.rows.length)} rx={2}
-        fill="var(--s1)" onClick={(e) => click(e as MouseEvent, b.rows)} onMouseMove={(e) => hover(e as MouseEvent, [[columns[spec.x], `${fmtNum(b.lo)} 〜 ${fmtNum(b.hi)}`], ["行", `${b.rows.length}`]])}
+      marks.push(<rect key={`h${i}`} className={cn(CHART.mark, !on && CHART.dim)} x={x} y={sy(b.rows.length)} width={Math.max(1, sx(b.hi) - sx(b.lo) - 2)} height={m.t + ph - sy(b.rows.length)} rx={2}
+        fill="var(--s1)" onClick={(e) => click(e, b.rows)} onMouseMove={(e) => hover(e, [[columns[spec.x], `${fmtNum(b.lo)} 〜 ${fmtNum(b.hi)}`], ["行", `${b.rows.length}`]])}
         onMouseLeave={() => setTip(null)} />);
     });
-    axes.push(<line key="base" class="axis" x1={m.l} x2={m.l + pw} y1={m.t + ph} y2={m.t + ph} />);
+    axes.push(<line key="base" className={CHART.axis} x1={m.l} x2={m.l + pw} y1={m.t + ph} y2={m.t + ph} />);
   } else {
     const { xlo, xhi, ylo, yhi } = model;
     const tx = model.time ? [] : ticks(xlo, xhi);
@@ -165,40 +168,40 @@ export function Chart({ columns, rows, view, spec, selected, onSelect }: Props) 
     const [y0, y1] = [Math.min(ylo, ty[0]), Math.max(yhi, ty[ty.length - 1])];
     sx = (v) => m.l + ((v - xlo) / (xhi - xlo || 1)) * pw;
     sy = (v) => m.t + ph - ((v - y0) / (y1 - y0 || 1)) * ph;
-    for (const v of ty) axes.push(<g key={`y${v}`}><line class="grid" x1={m.l} x2={m.l + pw} y1={sy(v)} y2={sy(v)} /><text class="tick" x={m.l - 6} y={sy(v) + 4} text-anchor="end">{fmtNum(v)}</text></g>);
+    for (const v of ty) axes.push(<g key={`y${v}`}><line className={CHART.grid} x1={m.l} x2={m.l + pw} y1={sy(v)} y2={sy(v)} /><text className={CHART.tick} x={m.l - 6} y={sy(v) + 4} textAnchor="end">{fmtNum(v)}</text></g>);
     if (model.time) {
       const n = Math.max(2, Math.min(7, Math.floor(pw / 110)));
       for (let i = 0; i < n; i++) {
         const v = xlo + ((xhi - xlo) * i) / (n - 1);
-        axes.push(<text key={`x${i}`} class="tick" x={sx(v)} y={m.t + ph + 16} text-anchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"}>{fmtTime(v, xhi - xlo)}</text>);
+        axes.push(<text key={`x${i}`} className={CHART.tick} x={sx(v)} y={m.t + ph + 16} textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"}>{fmtTime(v, xhi - xlo)}</text>);
       }
-    } else for (const v of tx) axes.push(<text key={`x${v}`} class="tick" x={sx(v)} y={m.t + ph + 16} text-anchor="middle">{fmtNum(v)}</text>);
-    axes.push(<line key="base" class="axis" x1={m.l} x2={m.l + pw} y1={m.t + ph} y2={m.t + ph} />);
+    } else for (const v of tx) axes.push(<text key={`x${v}`} className={CHART.tick} x={sx(v)} y={m.t + ph + 16} textAnchor="middle">{fmtNum(v)}</text>);
+    axes.push(<line key="base" className={CHART.axis} x1={m.l} x2={m.l + pw} y1={m.t + ph} y2={m.t + ph} />);
     const xText = (v: number) => (model.time ? fmtTime(v, 0) + (xhi - xlo < 2 * 86400000 ? "" : "") : fmtNum(v));
     model.groups.forEach((g, s) => {
-      const color = g.other ? "var(--muted)" : `var(--s${(s % SLOTS) + 1})`;
+      const color = g.other ? "var(--muted-foreground)" : `var(--s${(s % SLOTS) + 1})`;
       if (model.kind === "line" && g.points.length > 1) {
-        marks.push(<path key={`p${s}`} class="line" d={g.points.map((p, i) => `${i ? "L" : "M"}${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join("")} stroke={color} />);
+        marks.push(<path key={`p${s}`} className={CHART.line} d={g.points.map((p, i) => `${i ? "L" : "M"}${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join("")} stroke={color} />);
       }
       const dots = model.kind === "scatter" || g.points.length <= 80;
       if (!dots) return;
       g.points.forEach((p, i) => {
         const on = !some || p.rows.some((r) => selected.has(r));
-        marks.push(<circle key={`c${s}.${i}`} class={on ? "dot" : "dot dim"} cx={sx(p.x)} cy={sy(p.y)} r={model.kind === "scatter" ? 4 : 3.5} fill={color}
-          onClick={(e) => click(e as MouseEvent, p.rows)}
-          onMouseMove={(e) => hover(e as MouseEvent, [[columns[spec.x], model.time ? cellText(rows[p.rows[0]][spec.x]) : xText(p.x)], [g.name, fmtNum(p.y)], ...(p.rows.length > 1 ? [["行", `${p.rows.length}`] as [string, string]] : [])])}
+        marks.push(<circle key={`c${s}.${i}`} className={cn(CHART.dot, !on && CHART.dim)} cx={sx(p.x)} cy={sy(p.y)} r={model.kind === "scatter" ? 4 : 3.5} fill={color}
+          onClick={(e) => click(e, p.rows)}
+          onMouseMove={(e) => hover(e, [[columns[spec.x], model.time ? cellText(rows[p.rows[0]][spec.x]) : xText(p.x)], [g.name, fmtNum(p.y)], ...(p.rows.length > 1 ? [["行", `${p.rows.length}`] as [string, string]] : [])])}
           onMouseLeave={() => setTip(null)} />);
       });
     });
     // ドラッグで範囲を選ぶ（散布図は四角、折れ線は横の範囲）。
     const toData = (px: number, py: number) => [xlo + ((px - m.l) / pw) * (xhi - xlo), y0 + ((m.t + ph - py) / ph) * (y1 - y0)];
-    const local = (e: MouseEvent) => {
+    const local = (e: ReactMouseEvent) => {
       const r = (e.currentTarget as SVGElement).closest("svg")!.getBoundingClientRect();
       return [e.clientX - r.left, e.clientY - r.top];
     };
-    axes.unshift(<rect key="hit" class="hit" x={m.l} y={m.t} width={pw} height={ph}
-      onMouseDown={(e) => { const [x, y] = local(e as MouseEvent); setDrag({ x0: x, y0: y, x1: x, y1: y }); }}
-      onMouseMove={(e) => { if (drag) { const [x, y] = local(e as MouseEvent); setDrag({ ...drag, x1: x, y1: y }); } }}
+    axes.unshift(<rect key="hit" className={CHART.hit} x={m.l} y={m.t} width={pw} height={ph}
+      onMouseDown={(e) => { const [x, y] = local(e); setDrag({ x0: x, y0: y, x1: x, y1: y }); }}
+      onMouseMove={(e) => { if (drag) { const [x, y] = local(e); setDrag({ ...drag, x1: x, y1: y }); } }}
       onMouseUp={(e) => {
         if (!drag) return;
         const [ax, ay] = toData(Math.min(drag.x0, drag.x1), Math.max(drag.y0, drag.y1));
@@ -206,24 +209,24 @@ export function Chart({ columns, rows, view, spec, selected, onSelect }: Props) 
         setDrag(null);
         if (Math.abs(drag.x1 - drag.x0) < 4 && Math.abs(drag.y1 - drag.y0) < 4) return onSelect([], false);
         const hit = model.groups.flatMap((g) => g.points).filter((p) => p.x >= ax && p.x <= bx && (model.kind === "line" || (p.y >= ay && p.y <= by))).flatMap((p) => p.rows);
-        click(e as MouseEvent, [...new Set(hit)]);
+        click(e, [...new Set(hit)]);
       }} />);
     if (drag) {
       const line = model.kind === "line";
-      axes.push(<rect key="brush" class="brush" x={Math.min(drag.x0, drag.x1)} y={line ? m.t : Math.min(drag.y0, drag.y1)} width={Math.abs(drag.x1 - drag.x0)} height={line ? ph : Math.abs(drag.y1 - drag.y0)} />);
+      axes.push(<rect key="brush" className={CHART.brush} x={Math.min(drag.x0, drag.x1)} y={line ? m.t : Math.min(drag.y0, drag.y1)} width={Math.abs(drag.x1 - drag.x0)} height={line ? ph : Math.abs(drag.y1 - drag.y0)} />);
     }
   }
   return (
-    <div ref={box} class="chartBox" onMouseLeave={() => { setTip(null); setDrag(null); }}>
+    <div ref={box} className={CHART.box} onMouseLeave={() => { setTip(null); setDrag(null); }}>
       {legend.length >= 2 ? (
-        <div class="legend">{legend.map((g, s) => <span key={g.name} class="chip"><i style={{ background: g.other ? "var(--muted)" : `var(--s${(s % SLOTS) + 1})` }} />{g.name}</span>)}</div>
+        <div className={CHART.legend}>{legend.map((g, s) => <span key={g.name} className="chip inline-flex items-center gap-1"><i className={CHART.swatch} style={{ background: g.other ? "var(--muted-foreground)" : `var(--s${(s % SLOTS) + 1})` }} />{g.name}</span>)}</div>
       ) : null}
       <svg width={w} height={h} role="img" aria-label={`${columns[spec.x]} のグラフ`}>
         {axes}
         {marks}
       </svg>
-      {model.note ? <p class="note">{model.note}</p> : null}
-      {tip ? <div class="chartTip" style={{ left: tip.x, top: tip.y }}>{tip.lines.map(([k, v]) => <div key={k}><span class="k">{k}</span> {v}</div>)}</div> : null}
+      {model.note ? <Note className={CHART.note}>{model.note}</Note> : null}
+      {tip ? <div className={CHART.tip} style={{ left: tip.x, top: tip.y }}>{tip.lines.map(([k, v]) => <div key={k}><span className="text-muted-foreground">{k}</span> {v}</div>)}</div> : null}
     </div>
   );
 }

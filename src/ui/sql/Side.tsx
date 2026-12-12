@@ -1,5 +1,5 @@
 // SQL・SPARQL の画面の左上: 作業データ（.sqlite）と分析ノート（.json）。
-import { signal } from "@preact/signals";
+import { signal } from "@preact/signals-react";
 import { status, modal } from "../../core/esri.js";
 import { el } from "../../core/util.js";
 import { work, workLabel } from "../../work/store";
@@ -12,29 +12,42 @@ import * as an from "../map/analysis";
 import * as st from "./state";
 import { closeWork, openWork, saveWork } from "./work";
 import { autoSpec } from "./Chart";
+import { LinkButton } from "./parts";
+import { ArrowUpIcon, FolderOpenIcon, NotebookPenIcon, SaveIcon, XIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Bar, Note as Hint, Section } from "@/components/app";
 
 // ---- 作業データ ----------------------------------------------------------------------------------
+
+/** 左の欄の小さなファイルの入口（「開く…」）。ボタンの見た目のラベルの中に、隠したファイルの入力。 */
+function OpenFile({ accept, title, onFile }: { accept: string; title?: string; onFile: (f: File) => void }) {
+  return (
+    <Button asChild variant="outline" size="xs" title={title}>
+      <label className="cursor-pointer"><FolderOpenIcon />開く…
+        <input type="file" accept={accept} className="hidden" onChange={(e) => {
+          const input = e.target;
+          const f = input.files?.[0];
+          input.value = "";
+          if (f) onFile(f);
+        }} />
+      </label>
+    </Button>
+  );
+}
 
 export function WorkBox() {
   const w = work.value;
   return (
-    <div class="sideBox" aria-label="作業データ">
-      <h3>作業データ</h3>
-      {w ? <div class="note on" title="この表はサーバーに聞かずに、このファイルの行を使う">{workLabel(w)}</div>
-        : <p class="note">読んだ表を .sqlite に保存すると、次はサーバーに聞かずに続きから分析できる。</p>}
-      <div class="btns">
-        <button type="button" class="small" disabled={st.running.value} onClick={() => void saveWork()}>保存…</button>
-        <label class="button small" title="保存した作業データ（.sqlite）を開く">開く…
-          <input type="file" accept=".sqlite,.sqlite3,.db,application/vnd.sqlite3" class="hidden" onChange={(e) => {
-            const input = e.target as HTMLInputElement;
-            const f = input.files?.[0];
-            input.value = "";
-            if (f) void openWork(f);
-          }} />
-        </label>
-        {w ? <button type="button" class="small" onClick={closeWork}>閉じる</button> : null}
-      </div>
-    </div>
+    <Section title="作業データ" label="作業データ" className="sideBox">
+      {w ? <div className="note on rounded bg-accent px-1.5 py-0.5 text-xs text-accent-foreground" title="この表はサーバーに聞かずに、このファイルの行を使う">{workLabel(w)}</div>
+        : <Hint>読んだ表を .sqlite に保存すると、次はサーバーに聞かずに続きから分析できる。</Hint>}
+      <Bar className="btns mt-1.5 gap-1">
+        <Button variant="outline" size="xs" disabled={st.running.value} onClick={() => void saveWork()}><SaveIcon />保存…</Button>
+        <OpenFile accept=".sqlite,.sqlite3,.db,application/vnd.sqlite3" title="保存した作業データ（.sqlite）を開く" onFile={(f) => void openWork(f)} />
+        {w ? <Button variant="ghost" size="xs" onClick={closeWork}>閉じる</Button> : null}
+      </Bar>
+    </Section>
   );
 }
 
@@ -172,33 +185,29 @@ const VIEW_LABEL = { table: "表", chart: "グラフ", map: "地図" } as const;
 export function NotesBox() {
   const n = note.value;
   return (
-    <div class="sideBox" aria-label="分析ノート">
-      <h3>分析ノート{n ? `（${n.entries.length}）` : ""}</h3>
-      {!n?.entries.length ? <p class="note">結果の「ノートに足す」で、問いと見せ方を並べて残せる（.json）。</p> : (
-        <ol class="entries">
+    <Section title={`分析ノート${n ? `（${n.entries.length}）` : ""}`} label="分析ノート" className="sideBox">
+      {!n?.entries.length ? <Hint>結果の「ノートに足す」で、問いと見せ方を並べて残せる（.json）。</Hint> : (
+        <ol className="entries flex max-h-40 list-decimal flex-col overflow-auto pl-5 text-xs marker:text-muted-foreground">
           {n.entries.map((e, i) => (
-            <li key={i} class={runningEntry.value === i ? "busy" : ""}>
-              <button type="button" class="link" title={`${e.lang === "sparql" ? "SPARQL" : "SQL"}・${VIEW_LABEL[e.view]}で見る。押すと実行`} disabled={st.running.value} onClick={() => void runEntry(i)}>{e.title}</button>
-              <span class="kind">{e.lang === "sparql" ? "SPARQL" : "SQL"}・{e.analysis && an.AN_ORDER.includes(e.analysis.kind as an.AnKind) ? an.AN_LABEL[e.analysis.kind as an.AnKind] : `${VIEW_LABEL[e.view]}${e.map.length && e.view !== "map" ? "・地図" : ""}`}</span>
-              <button type="button" class="icon" title="上へ" onClick={() => moveEntry(i, -1)}>↑</button>
-              <button type="button" class="icon" title="外す" onClick={() => removeEntry(i)}>×</button>
+            <li key={i} className={cn("py-px", runningEntry.value === i && "busy")}>
+              <div className="flex items-center gap-1">
+                <LinkButton className="flex-1 overflow-hidden text-ellipsis whitespace-nowrap" title={`${e.lang === "sparql" ? "SPARQL" : "SQL"}・${VIEW_LABEL[e.view]}で見る。押すと実行`} disabled={st.running.value} onClick={() => void runEntry(i)}>
+                  {e.title}{runningEntry.value === i ? " …" : ""}
+                </LinkButton>
+                <span className="kind text-[11px] whitespace-nowrap text-muted-foreground">{e.lang === "sparql" ? "SPARQL" : "SQL"}・{e.analysis && an.AN_ORDER.includes(e.analysis.kind as an.AnKind) ? an.AN_LABEL[e.analysis.kind as an.AnKind] : `${VIEW_LABEL[e.view]}${e.map.length && e.view !== "map" ? "・地図" : ""}`}</span>
+                <Button variant="ghost" size="icon-xs" className="text-muted-foreground" title="上へ" aria-label="上へ" onClick={() => moveEntry(i, -1)}><ArrowUpIcon /></Button>
+                <Button variant="ghost" size="icon-xs" className="text-muted-foreground" title="外す" aria-label="外す" onClick={() => removeEntry(i)}><XIcon /></Button>
+              </div>
             </li>
           ))}
         </ol>
       )}
-      <div class="btns">
-        <button type="button" class="small" disabled={!st.result.value} onClick={() => void addToNote()}>ノートに足す</button>
-        <button type="button" class="small" disabled={!n?.entries.length} onClick={saveNote}>保存</button>
-        <label class="button small">開く…
-          <input type="file" accept=".json,application/json" class="hidden" onChange={(e) => {
-            const input = e.target as HTMLInputElement;
-            const f = input.files?.[0];
-            input.value = "";
-            if (f) void openNote(f);
-          }} />
-        </label>
-        {n ? <button type="button" class="small" title="ノートを空にする（ファイルは消えない）" onClick={() => { note.value = null; }}>閉じる</button> : null}
-      </div>
-    </div>
+      <Bar className="btns mt-1.5 gap-1">
+        <Button variant="outline" size="xs" disabled={!st.result.value} onClick={() => void addToNote()}><NotebookPenIcon />ノートに足す</Button>
+        <Button variant="outline" size="xs" disabled={!n?.entries.length} onClick={saveNote}><SaveIcon />保存</Button>
+        <OpenFile accept=".json,application/json" onFile={(f) => void openNote(f)} />
+        {n ? <Button variant="ghost" size="xs" title="ノートを空にする（ファイルは消えない）" onClick={() => { note.value = null; }}>閉じる</Button> : null}
+      </Bar>
+    </Section>
   );
 }

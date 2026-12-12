@@ -1,9 +1,13 @@
 // 結果の表（見えている行だけ描く: 20 万行でも軽い）。見出しで並べ替え、行を選ぶ（Shift で範囲、Ctrl で足す・外す）。
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
+import { cn } from "@/lib/utils";
 import { cellText } from "../../sql/csv";
 
 const ROW = 26;
+/** 見出しと升目（行の高さは ROW に合わせる）。 */
+const TH = "sticky top-0 z-[1] h-8 overflow-hidden text-ellipsis whitespace-nowrap border-b bg-muted px-1.5 text-left font-semibold";
+const TD = "h-[26px] overflow-hidden text-ellipsis whitespace-nowrap border-b border-border/60 px-1.5";
 
 interface Props {
   columns: string[];
@@ -39,7 +43,7 @@ export function ResultTable({ columns, rows, view, selected, onSelect, sort, onS
   }), [columns, rows]);
   const first = Math.max(0, Math.floor(top / ROW) - 10);
   const last = Math.min(view.length, Math.ceil((top + height) / ROW) + 10);
-  const pick = (e: MouseEvent, pos: number) => {
+  const pick = (e: ReactMouseEvent, pos: number) => {
     const r = view[pos];
     if (e.shiftKey && anchor.current !== null) {
       const [a, b] = [Math.min(anchor.current, pos), Math.max(anchor.current, pos)];
@@ -55,14 +59,15 @@ export function ResultTable({ columns, rows, view, selected, onSelect, sort, onS
     onSort(next);
   };
   return (
-    <div class="resultTable" ref={box} onScroll={(e) => setTop((e.currentTarget as HTMLDivElement).scrollTop)} tabIndex={0}>
-      <table style={{ width: `calc(${widths.reduce((s, w) => s + w, 0) + 6}ch + ${columns.length * 12}px)` }}>
+    <div className="resultTable min-h-[120px] flex-1 overflow-auto rounded-md border bg-surface outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" ref={box}
+      onScroll={(e) => setTop(e.currentTarget.scrollTop)} tabIndex={0}>
+      <table className="table-fixed border-collapse text-xs" style={{ width: `calc(${widths.reduce((s, w) => s + w, 0) + 6}ch + ${columns.length * 12}px)` }}>
         <colgroup><col style={{ width: "6ch" }} />{widths.map((w, i) => <col key={i} style={{ width: `calc(${w}ch + 12px)` }} />)}</colgroup>
         <thead>
           <tr>
-            <th class="num">#</th>
+            <th className={cn(TH, "num text-right font-normal text-muted-foreground")}>#</th>
             {columns.map((c, i) => (
-              <th key={i} onClick={() => head(i)} title="クリックで並べ替え（もう一度で逆順、3 回目で元の順）">
+              <th key={i} className={cn(TH, "cursor-pointer hover:text-primary")} onClick={() => head(i)} title="クリックで並べ替え（もう一度で逆順、3 回目で元の順）">
                 {c}{sort && sort[0] === i ? (sort[1] === 1 ? " ▲" : " ▼") : ""}
               </th>
             ))}
@@ -71,9 +76,13 @@ export function ResultTable({ columns, rows, view, selected, onSelect, sort, onS
         <tbody>
           {first > 0 ? <tr style={{ height: `${first * ROW}px` }} /> : null}
           {view.slice(first, last).map((r, k) => (
-            <tr key={r} class={selected.has(r) ? "sel" : ""} onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }} onClick={(e) => pick(e as MouseEvent, first + k)}>
-              <td class="num">{r + 1}</td>
-              {rows[r].map((v, i) => <td key={i} class={typeof v === "number" ? "n" : v === null ? "null" : ""} title={cellText(v).length > 40 ? cellText(v) : undefined}>{v === null ? "NULL" : cellText(v)}</td>)}
+            <tr key={r} className={cn("cursor-default hover:bg-muted/60", selected.has(r) && "sel bg-accent hover:bg-accent")} onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }} onClick={(e) => pick(e, first + k)}>
+              <td className={cn(TD, "num text-right text-muted-foreground tabular-nums")}>{r + 1}</td>
+              {rows[r].map((v, i) => (
+                <td key={i} className={cn(TD, typeof v === "number" && "n text-right tabular-nums", v === null && "null text-muted-foreground italic")} title={cellText(v).length > 40 ? cellText(v) : undefined}>
+                  {v === null ? "NULL" : cellText(v)}
+                </td>
+              ))}
             </tr>
           ))}
           {last < view.length ? <tr style={{ height: `${(view.length - last) * ROW}px` }} /> : null}

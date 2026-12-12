@@ -12,7 +12,7 @@ export const HEAT = ["rgba(132,185,243,0)", "#84b9f3", "#338ced", "#1b64be", "#0
 export const OTHER = "#8c95a6";
 
 /** CSS の色の変数（--s1 など）。テスト（DOM なし）では決まった値。 */
-const FALLBACK: Record<string, string> = { "--s1": "#257de0", "--s2": "#f47230", "--s3": "#00b894", "--text": "#1d2433", "--surface": "#ffffff" };
+const FALLBACK: Record<string, string> = { "--s1": "#257de0", "--s2": "#f47230", "--s3": "#00b894", "--foreground": "#1d2433", "--muted-foreground": "#5d6677", "--surface": "#ffffff" };
 export function cssColor(name: string): string {
   if (typeof document === "undefined") return FALLBACK[name] ?? "#888888";
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || FALLBACK[name] || "#888888";

@@ -109,17 +109,17 @@ describe("ネットワーク図", () => {
   });
 
   it("保存: PNG・PowerPoint（点と線を図形で）・点と線の一覧（CSV は BOM つき）", async () => {
-    const png = await save(async () => { await page.click("#saveMenu summary"); await page.click("#btnPng"); });
+    const png = await save(async () => { await page.click("#saveMenu"); await page.click("#btnPng"); });
     expect(isPng(png.bytes)).toBe(true);
-    const ppt = await save(async () => { await page.click("#saveMenu summary"); await page.click("#btnPptx"); });
+    const ppt = await save(async () => { await page.click("#saveMenu"); await page.click("#btnPptx"); });
     const p = await pptx(ppt.bytes);
     expect(p.slide).toContain("データのつながり");
     expect(p.slide).toContain('prst="star5"');
     expect(p.slide).toContain("7A3FC0");
-    const nodes = await save(async () => { await page.click("#saveMenu summary"); await page.click("#btnNodesCsv"); });
+    const nodes = await save(async () => { await page.click("#saveMenu"); await page.click("#btnNodesCsv"); });
     expect(bom(nodes.bytes)).toBe(true);
     expect(nodes.bytes.toString("utf8").slice(1).split("\n")[0]).toContain("点の ID");
-    const edges = await save(async () => { await page.click("#saveMenu summary"); await page.click("#btnEdgesCsv"); });
+    const edges = await save(async () => { await page.click("#saveMenu"); await page.click("#btnEdgesCsv"); });
     expect(bom(edges.bytes)).toBe(true);
     expect(edges.bytes.toString("utf8")).toContain("関係");
   });

@@ -4,6 +4,8 @@ import { $, el, isNum, quote, store, text } from "./util.js";
 import { signInRuleFor } from "./config.js";
 import { busy, note } from "./data.js";
 import { MIKAGE_GONE, mikage, viaMikage } from "./mikage";
+import { pushStatus, signState } from "../ui/graph/state";
+import { buttonVariants } from "@/components/ui/button";
 
 // ---------------------------------------------------------------- ArcGIS REST（読むだけ）
 
@@ -251,21 +253,21 @@ export function field2(label, input) {
   return el("div", { class: "fld" }, el("div", { class: "lab", text: label }), input);
 }
 export function showSignState() {
-  if (mikage.on) { $("signState").textContent = "サインイン: MIKAGE のまま"; return; }
+  if (mikage.on) { signState.value = "サインイン: MIKAGE のまま"; return; }
   const parts = [...tokens.entries()].map(([root, t]) => `${t.user}（${root.replace(/^https?:\/\//, "")}）`);
   if (sendCredentials) parts.push("ブラウザの資格情報");
-  $("signState").textContent = parts.length ? `サインイン: ${parts.join("・")}` : "";
+  signState.value = parts.length ? `サインイン: ${parts.join("・")}` : "";
 }
+/** 右下の知らせ（ok・warn・bad。bad と sticky は閉じるまで出す）。 */
 export function status(msg, level = "ok", sticky = false) {
-  const box = el("div", { class: `msg ${level}`, text: msg });
-  box.append(el("button", { type: "button", text: "×", title: "閉じる", onclick: () => box.remove() }));
-  $("status").append(box);
-  while ($("status").children.length > 4) $("status").firstChild.remove();
-  if (!sticky && level !== "bad") setTimeout(() => box.remove(), level === "warn" ? 9000 : 4500);
+  pushStatus(msg, level, sticky);
 }
+/** ダイアログのボタンの見た目（primary・danger・ほか）。 */
+const BUTTON = { primary: "default", danger: "destructive" };
 /** 待つダイアログ（ボタンの値を返す。act があれば押したときに実行し、失敗すれば開いたまま理由を出す）。 */
 export function modal(title, content, buttons, act) {
   return new Promise((resolve) => {
+    // 見た目は shadcn/ui の Dialog に合わせる（中の入力などは styles.css の dialog.modal）
     const d = el("dialog", { class: "modal" });
     const msg = el("div", { class: "err" });
     const bar = el("div", { class: "bar" });
@@ -273,7 +275,7 @@ export function modal(title, content, buttons, act) {
     const finish = (v) => { d.close(); d.remove(); resolve(v); };
     for (const b of buttons) {
       bar.append(el("button", {
-        type: "button", class: b.cls, text: b.label,
+        type: "button", class: `${b.cls || ""} ${buttonVariants({ variant: BUTTON[b.cls] || "outline" })}`, text: b.label,
         onclick: async () => {
           if (busy) return;
           if (b.value === null || !act) return finish(b.value);

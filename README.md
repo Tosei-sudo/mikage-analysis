@@ -29,7 +29,7 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
 
 ### ファイルとして開く
 
-1. `mikage-analysis.html`（リリースに付けたもの。自分でビルドしたときは `dist/index.html`）を Edge か Chrome で開く
+1. `mikage-analysis.html`（リリースに付けたもの。自分でビルドしたときは `dist/index.html`）を Edge か Chrome（111 以降）で開く
 2. 「設定ファイルを開く…」で MIKAGE の設定ファイル（`config.json`）を選ぶ（ページに落としてもよい）。サインインは設定ファイルの `signIn` のとおり（統合 Windows 認証・ポータルのトークン・ユーザー名とパスワード）
 3. 上の「ネットワーク図」「SQL・SPARQL」「地図」で画面を切り替える
 
@@ -153,15 +153,28 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 |---|---|
 | `src/core/` | 表の読み方（`schema.js`）、設定ファイル（`config.js`）、サインインと ArcGIS への問い合わせ（`esri.js`）、MIKAGE から開いたとき（`mikage.ts`）、読んだ記録（`data.js`） |
 | `src/graph/` | ネットワーク図（Canvas の描画と操作 `graph.js`、力学の配置 `layout-core.ts`・ワーカー `layout-worker.ts`・`layout-ctl.ts`） |
-| `src/ui/` | 画面（凡例・詳細・探す・ツールバー）。`src/ui/sql/` は SQL・SPARQL の画面と作業データ・分析ノートの欄、`src/ui/map/` は地図の画面（Preact と OpenLayers） |
+| `src/app/` | 画面の外枠（上の欄・画面の切り替え・知らせ。`App.tsx`） |
+| `src/components/` | 画面の部品。`ui/` は shadcn/ui の部品（写したもの）、`app.tsx` はこのツールでよく使う組み合わせ（欄・ラベルと入力の行・説明・知らせ・チェックボックス・入れ終えたときに渡す入力）、`icon.tsx` は記号 |
+| `src/ui/` | 画面。`src/ui/graph/` はネットワーク図の画面（`GraphView.tsx`・状態 `state.ts`。`ui.js` は動き）、`src/ui/sql/` は SQL・SPARQL の画面と作業データ・分析ノートの欄（共通の小さな部品とグラフの見た目は `parts.tsx`）、`src/ui/map/` は地図の画面（OpenLayers） |
 | `src/sql/` | SQL: SQLite の実行と守り（`engine.ts`）、読み込み計画（`plan.ts`、MIKAGE の `analysis_plan.py` を移したもの）、ArcGIS から表を読む（`esri-read.ts`）、覚えた答え（`cache.ts`）、かんたん集計（`builder.ts`）、CSV（`csv.ts`） |
 | `src/sparql/` | SPARQL: 名前と IRI（`names.ts`）、表の行を RDF に（`rdf.ts`）、問いの名前から読む表と列を決める（`query.ts`・`plan.ts`）、Oxigraph のワーカー（`worker.ts`・`engine.ts`）、結果の表と Turtle（`results.ts`）、例とつながりで数える（`examples.ts`） |
 | `src/stats/` | 空間・時空間の分析の計算（DOM なし）: 平面・凸包・範囲・近い組（`geom.ts`）、K 関数（`kfunc.ts`）、ノックス・マンテル（`knox.ts`）、Gi* とエマージング（`hotspot.ts`）、共起（`colocation.ts`）、乱数・p 値・FDR・Mann-Kendall（`basic.ts`）、ワーカー（`worker.ts`・`run.ts`） |
 | `src/map/` | 地図: 層の決め方と位置の列の見つけ方（`spec.ts`）、結果の行 → 形（`build.ts`）、色（`colors.ts`）、格子（`grid.ts`）、時刻（`time.ts`）、Canvas のヒートマップ（`heat.ts`）、背景地図（`basemap.ts`、MIKAGE の `basemaps.py` と同じ決まり） |
 | `src/work/` | 作業データ: 開いている作業データ（`store.ts`）、.sqlite のファイル（`file.ts`）、最新にする（`refresh.ts`） |
 | `src/notes/` | 分析ノートのファイル（`note.ts`） |
-| `src/feed/` | 新着画像の画面: 型と並べ方・絞り込み（`model.ts`）、MIKAGE への問い合わせ（`api.ts`）、状態と定期の検索（`state.ts`）、小さな地図（`feed-map.ts`）、画面（`FeedView.tsx`・`feed.css`） |
+| `src/feed/` | 新着画像の画面: 型と並べ方・絞り込み（`model.ts`）、MIKAGE への問い合わせ（`api.ts`）、状態と定期の検索（`state.ts`）、小さな地図（`feed-map.ts`）、画面（`FeedView.tsx`） |
 | `src/schema/mikage-schema.json` | MIKAGE から取り込んだ表の定義 |
 | `tests/unit/`・`tests/e2e/` | 単体テストとブラウザのテスト |
+
+### 画面の作り方
+
+- React 19 と shadcn/ui（Radix UI・Tailwind CSS v4）。状態は `@preact/signals-react` の signal（Babel の変換で、読んだ部品だけが描き直る）
+- 新しい画面は `src/components/ui` の部品と `src/components/app.tsx` の組み合わせを並べて作る。見た目を 1 から決めない（CSS のファイルを足さない。色は `src/styles.css` の名前: `primary`・`muted-foreground`・`border`・`destructive`・`warning`・`success`・グラフの 8 色 `--s1`〜`--s8`）
+- shadcn/ui の部品を足すとき: `npx shadcn add <名前>`（`components.json`）。つながらないときは shadcn/ui の GitHub の `apps/v4/registry/new-york-v4/ui/<名前>.tsx` を `src/components/ui/` に写し、`@/registry/new-york-v4/ui/` を `@/components/ui/` に直す。ボタン・入力の高さは詰めてある（ふつう h-8、小さい h-7）
+- `core/esri.js` の `modal()` のダイアログは、`el()` で作る素の `<dialog class="modal">`。見た目は `src/styles.css` の `dialog.modal`
+- Tailwind の `truncate` は書かない（読むだけのテストが「truncate」の文字を探す）。`overflow-hidden text-ellipsis whitespace-nowrap` と書く
+- テストが探す印のクラス（`sqlBar`・`resBar`・`builder`・`mlayer`・`layerEdit`・`anForm`・`card` など）と id は消さない
+- メニュー（`dropdown-menu`）・`popover` には閉じる動きを付けない（閉じきる前に開き直すと Radix がすぐ閉じる）。shadcn/ui から写し直したら `data-[state=closed]:…` を消す
+- Tailwind CSS v4 なので、Edge・Chrome は 111 以降
 
 `src/core`・`src/graph`・`src/ui` の `.js` は `tools/data_network.html`（QGIS_SKYWATCH PR #464）から移したままのもので、型を付けていない（`@ts-nocheck`）。新しく書くところは TypeScript にする。

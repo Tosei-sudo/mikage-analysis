@@ -1,0 +1,89 @@
+// 画面全体: 上の欄（設定ファイル・画面の切り替え・サインイン）と、4 つの画面（ネットワーク図・SQL・地図・新着画像）。
+import { useLayoutEffect, type ReactNode } from "react";
+import { XIcon } from "lucide-react";
+import { currentView, views, type View } from "@/ui/views";
+import * as G from "@/ui/graph/state";
+import * as ui from "@/ui/ui.js";
+import { GraphView } from "@/ui/graph/GraphView";
+import { SqlView } from "@/ui/sql/SqlView";
+import { MapView } from "@/ui/map/MapView";
+import { FeedView } from "@/feed/FeedView";
+import { servedByMikage } from "@/core/mikage";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
+
+const TABS: [View, string, string, string?][] = [
+  ["graph", "viewGraph", "ネットワーク図"],
+  ["sql", "viewSql", "SQL・SPARQL"],
+  ["map", "viewMap", "地図"],
+  ["feed", "viewFeed", "新着画像", "画像カタログの新着画像（MIKAGE から開いたときだけ）"],
+];
+
+function Header() {
+  const mikageOn = G.fromMikage.value;
+  const ready = G.configReady.value;
+  const feed = servedByMikage();
+  return (
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background px-4 py-2">
+      <h1 className="mr-2 text-base font-semibold">MIKAGE 統合データ分析</h1>
+      {mikageOn ? null : (
+        <>
+          <label htmlFor="configInput" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "cursor-pointer")}>設定ファイルを開く…</label>
+          <input id="configInput" type="file" accept=".json,.jsonc,application/json" className="hidden" onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            await ui.openConfigFile(file);
+          }} />
+        </>
+      )}
+      <span id="fileName" className="file text-xs text-muted-foreground">{G.fileName.value}</span>
+      <Tabs value={currentView.value} onValueChange={(v) => views.show(v as View)}>
+        <TabsList id="views" aria-label="画面">
+          {TABS.filter(([v]) => v !== "feed" || feed).map(([v, id, label, title]) => (
+            <TabsTrigger key={v} id={id} value={v} title={title} className="px-3">{label}</TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+      <span className="flex-1" />
+      <span id="signState" className="text-xs text-muted-foreground">{G.signState.value}</span>
+      {mikageOn ? null : <Button id="btnSignIn" variant="outline" size="sm" disabled={!ready} onClick={() => void ui.signInAll()}>サインイン…</Button>}
+      <Button id="btnAbout" variant="ghost" size="sm" title="版・動き方・同梱したライブラリのライセンス" onClick={() => ui.about()}>このツールについて</Button>
+    </header>
+  );
+}
+
+function StatusStack() {
+  const list = G.statusList.value;
+  return (
+    <div id="status" className="fixed right-4 bottom-4 z-30 flex max-w-[min(560px,calc(100vw-32px))] flex-col gap-1.5">
+      {list.map((m) => (
+        <div key={m.id} role="status" className={cn("msg relative rounded-md border border-l-4 bg-popover py-2 pr-8 pl-3 text-sm whitespace-pre-wrap text-popover-foreground shadow-md",
+          m.level, m.level === "ok" && "border-l-success", m.level === "warn" && "border-l-warning", m.level === "bad" && "border-l-destructive")}>
+          {m.msg}
+          <Button variant="ghost" size="icon-xs" className="absolute top-1.5 right-1.5 text-muted-foreground" title="閉じる" aria-label="閉じる" onClick={() => G.closeStatus(m.id)}><XIcon /></Button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Pane({ id, on, children }: { id: string; on: boolean; children: ReactNode }) {
+  return <div id={id} className={cn("flex min-h-0 flex-1", !on && "hidden")}>{children}</div>;
+}
+
+export function App() {
+  const view = currentView.value;
+  const feedShown = G.feedShown.value;
+  useLayoutEffect(() => { views.shown(view); }, [view]);
+  return (
+    <>
+      <Header />
+      <GraphView hidden={view !== "graph"} />
+      <Pane id="sqlView" on={view === "sql"}><SqlView showGraph={() => views.show("graph")} showMap={() => views.show("map")} /></Pane>
+      <Pane id="mapView" on={view === "map"}><MapView /></Pane>
+      {feedShown ? <Pane id="feedView" on={view === "feed"}><FeedView /></Pane> : null}
+      <StatusStack />
+    </>
+  );
+}

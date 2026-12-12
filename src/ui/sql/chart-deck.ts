@@ -3,7 +3,7 @@ import type { ChartDeck, ChartSeries } from "../../export/pptx";
 import { SLOTS, fmtNum, type ChartSpec, type Model } from "./Chart";
 
 /** 系列の色（画面と同じ: 決まった順の 8 色、「その他」は灰色）。 */
-export const seriesColor = (i: number, other = false) => (other ? "var(--muted)" : `var(--s${(i % SLOTS) + 1})`);
+export const seriesColor = (i: number, other = false) => (other ? "var(--muted-foreground)" : `var(--s${(i % SLOTS) + 1})`);
 
 /** 値の名前（件数か列の名前）。 */
 export const valueName = (columns: string[], spec: ChartSpec) => (spec.ys[0] === undefined || spec.ys[0] < 0 ? "件数" : columns[spec.ys[0]]);
