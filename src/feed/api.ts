@@ -1,7 +1,7 @@
 // 新着画像の窓口（MIKAGE の mikage/feed/…。QGIS_SKYWATCH の mikage/core/feed.py）。
 // ページが送るのはカードの鍵とファイルの番号だけ（パス・URL は送らない）。検索・開く・既読は MIKAGE がする。
 import { MIKAGE_GONE } from "../core/mikage";
-import type { Conditions, Choices, Details, FeedState, Last, Saved, SearchResult } from "./model";
+import type { AreaChoices, Conditions, Choices, Details, FeedState, Last, Saved, SearchResult } from "./model";
 
 /** 頼みが通らなかったとき（MIKAGE の理由をそのまま）。 */
 export class FeedError extends Error {}
@@ -38,6 +38,9 @@ export const feedLast = (last: { conditions: Conditions; interval: number; name:
 export const feedSave = (name: string, conditions: Conditions, interval: number) => call<{ saved: Saved[]; name: string }>("save", { name, conditions, interval });
 export const feedRename = (name: string, to: string) => call<{ saved: Saved[]; last: Last | null }>("rename", { name, to });
 export const feedDelete = (name: string) => call<{ saved: Saved[]; last: Last | null }>("delete", { name });
+export const feedAreas = () => call<AreaChoices>("areas");
+export const feedSaveArea = (name: string, rings: number[][][]) =>
+  call<{ saved: NonNullable<AreaChoices["saved"]>[number]; areas: AreaChoices }>("areas/save", { name, rings });
 
 export interface Done {
   ok: boolean;

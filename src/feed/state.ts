@@ -4,8 +4,8 @@ import { status } from "../core/esri.js";
 import * as api from "./api";
 import * as fm from "./feed-map";
 import {
-  DEFAULT_CHOICES, NO_FILTERS, conditionsProblem, defaultConditions, matches, mergeCards, nextAt, pageTitle,
-  type Card, type Choices, type Conditions, type Details, type FeedState, type Filters, type Saved,
+  DEFAULT_CHOICES, NO_AREA_CHOICES, NO_FILTERS, conditionsProblem, defaultConditions, matches, mergeCards, nextAt, pageTitle,
+  type AreaChoices, type Card, type Choices, type Conditions, type Details, type FeedState, type Filters, type Saved, type Shape,
 } from "./model";
 
 export const state = signal<FeedState | null>(null);
@@ -22,7 +22,9 @@ export const choices = signal<Choices>({ ...DEFAULT_CHOICES });
 export const cards = signal<Card[]>([]);
 export const notes = signal<string[]>([]);
 /** 検索の範囲（地図に破線で）。 */
-export const area = signal<number[][][] | null>(null);
+export const area = signal<Shape | null>(null);
+/** 範囲の欄で選べる MIKAGE の範囲（保存した範囲・関心地域・管理番号リスト・レイヤー）。 */
+export const areaChoices = signal<AreaChoices>(NO_AREA_CHOICES);
 export const lastAt = signal<number | null>(null);
 export const busy = signal(false);
 export const error = signal("");
@@ -82,6 +84,8 @@ export async function start(): Promise<void> {
     const s = await api.feedState();
     state.value = s;
     problem.value = s.problem;
+    areaChoices.value = s.areas ?? NO_AREA_CHOICES;
+    if (s.areas?.pending.length) void loadAreas();
     if (s.problem) return;
     const last = s.last;
     batch(() => {
@@ -99,6 +103,34 @@ export async function start(): Promise<void> {
     fm.fitTo(area.value);
   } catch (e) {
     problem.value = (e as Error).message;
+  }
+}
+
+let areasAsked = 0;
+let areasTimer = 0;
+
+/** 範囲の欄で選べるものを MIKAGE に聞き直す（まだ読んでいる種類があれば少しして、20 回まで）。 */
+export async function loadAreas(again = 0): Promise<void> {
+  const mine = ++areasAsked;
+  clearTimeout(areasTimer);
+  try {
+    const got = await api.feedAreas();
+    if (mine !== areasAsked) return;
+    areaChoices.value = got;
+    if (got.pending.length && again < 20) areasTimer = window.setTimeout(() => { void loadAreas(again + 1); }, 1500);
+  } catch { /* 前のまま */ }
+}
+
+/** 描いた範囲を MIKAGE の「保存した範囲」に（画像カタログと同じもの）。 */
+export async function saveDrawnArea(name: string, rings: number[][][]): Promise<boolean> {
+  try {
+    const r = await api.feedSaveArea(name, rings);
+    areaChoices.value = r.areas;
+    status(`範囲「${r.saved.name}」を保存した範囲に保存`);
+    return true;
+  } catch (e) {
+    status((e as Error).message, "bad");
+    return false;
   }
 }
 
@@ -131,7 +163,7 @@ export async function search(first: boolean): Promise<void> {
     batch(() => {
       cards.value = next;
       notes.value = r.notes;
-      area.value = r.area ? r.area.rings : null;
+      area.value = r.area;
       lastAt.value = r.at;
       error.value = "";
       if (first) { seen.value = new Set(); keptRead.value = new Set(); }

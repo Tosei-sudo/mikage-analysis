@@ -7,17 +7,21 @@ import Feature from "ol/Feature";
 import VectorLayer from "ol/layer/Vector";
 import VectorSource from "ol/source/Vector";
 import Polygon from "ol/geom/Polygon";
+import MultiLineString from "ol/geom/MultiLineString";
+import MultiPoint from "ol/geom/MultiPoint";
+import type Geometry from "ol/geom/Geometry";
 import Draw from "ol/interaction/Draw";
 import { defaults as defaultControls } from "ol/control/defaults";
 import ScaleLine from "ol/control/ScaleLine";
 import { fromLonLat, toLonLat, transformExtent } from "ol/proj";
 import { containsExtent, createEmpty, extend, isEmpty, type Extent } from "ol/extent";
-import { Fill, Stroke, Style } from "ol/style";
+import { Circle as CircleStyle, Fill, Stroke, Style } from "ol/style";
 import type BaseLayer from "ol/layer/Base";
 import { baseLayer, viaMikageUrl } from "../map/basemap";
 import { mikage } from "../core/mikage";
 import { status } from "../core/esri.js";
 import * as ms from "../ui/map/state";
+import type { Shape } from "./model";
 
 let map: OlMap | null = null;
 const areaSource = new VectorSource();
@@ -31,7 +35,13 @@ let picked: (key: string) => void = () => {};
 const cssVar = (name: string, fallback: string) =>
   (typeof document !== "undefined" && getComputedStyle(document.documentElement).getPropertyValue(name).trim()) || fallback;
 
-const areaStyle = () => new Style({ stroke: new Stroke({ color: cssVar("--bad", "#c62828"), width: 2, lineDash: [8, 6] }) });
+const areaStyle = () => {
+  const color = cssVar("--bad", "#c62828");
+  return new Style({
+    stroke: new Stroke({ color, width: 2, lineDash: [8, 6] }),
+    image: new CircleStyle({ radius: 7, stroke: new Stroke({ color, width: 2.5 }), fill: new Fill({ color: "rgba(198,40,40,0.15)" }) }),
+  });
+};
 
 function footStyle(f: Feature): Style {
   const on = f.get("key") === current;
@@ -46,6 +56,16 @@ function footStyle(f: Feature): Style {
 
 function polygonOf(rings: number[][][]): Polygon {
   return new Polygon(rings.map((r) => r.map(([x, y]) => fromLonLat([x, y]))));
+}
+
+/** 範囲の形（面・線・点）を地図の形に。 */
+function geometriesOf(shape: Shape | null): Geometry[] {
+  if (!shape) return [];
+  const out: Geometry[] = [];
+  if (shape.rings?.length) out.push(polygonOf(shape.rings));
+  if (shape.paths?.length) out.push(new MultiLineString(shape.paths.map((p) => p.map(([x, y]) => fromLonLat([x, y])))));
+  if (shape.points?.length) out.push(new MultiPoint(shape.points.map(([x, y]) => fromLonLat([x, y]))));
+  return out;
 }
 
 /** 地図を置く（2 回目からは置き場所を変えるだけ）。 */
@@ -101,9 +121,9 @@ async function setBase(id: string): Promise<void> {
 }
 
 /** 検索の範囲（null は範囲なし）。 */
-export function setArea(rings: number[][][] | null): void {
+export function setArea(shape: Shape | null): void {
   areaSource.clear();
-  if (rings && rings.length) areaSource.addFeature(new Feature({ geometry: polygonOf(rings) }));
+  for (const g of geometriesOf(shape)) areaSource.addFeature(new Feature({ geometry: g }));
 }
 
 /** カードの範囲（絞り込みに合うカード）。 */
@@ -128,11 +148,11 @@ export function highlight(key: string | null, pan = false): void {
 }
 
 /** 範囲（なければカードすべて）が入るように寄せる。 */
-export function fitTo(rings: number[][][] | null): void {
+export function fitTo(shape: Shape | null): void {
   if (!map) return;
-  let ext: Extent = createEmpty();
-  if (rings && rings.length) ext = polygonOf(rings).getExtent();
-  else for (const f of footSource.getFeatures()) extend(ext, f.getGeometry()!.getExtent());
+  const ext: Extent = createEmpty();
+  for (const g of geometriesOf(shape)) extend(ext, g.getExtent());
+  if (isEmpty(ext)) for (const f of footSource.getFeatures()) extend(ext, f.getGeometry()!.getExtent());
   if (isEmpty(ext)) return;
   map.getView().fit(ext, { padding: [30, 30, 30, 30], maxZoom: 14 });
 }

@@ -4,12 +4,28 @@
 /** 期間: 直近 n 日・日付（"2026-12-01" か "2026-12-01 10:00"）・指定なし。 */
 export type Period = { kind: "days"; days: number } | { kind: "dates"; from: string; to: string } | { kind: "none" };
 
-/** 範囲: 右の地図（「この条件で表示」を押したときの範囲、経緯度）・描いた範囲・共有の関心地域・指定なし。 */
+/** MIKAGE の持つ範囲の種類（MIKAGE が検索のたびに形を読む）。 */
+export type ChosenKind = "saved" | "region" | "interest" | "list" | "layer";
+export const CHOSEN_KINDS: ChosenKind[] = ["saved", "region", "interest", "list", "layer"];
+
+/**
+ * 範囲: 右の地図（「この条件で表示」を押したときの範囲、経緯度）・描いた範囲・MIKAGE の持つ範囲
+ * （保存した範囲・共有の関心地域・個人の関心地域・地点・管理番号リスト・QGIS のレイヤー）・指定なし。
+ */
 export type Area =
   | { kind: "map"; box?: [number, number, number, number] }
   | { kind: "drawn"; rings: number[][][] }
-  | { kind: "region"; id: string; name?: string }
+  | { kind: Exclude<ChosenKind, "layer">; id: string; name?: string }
+  | { kind: "layer"; id: string; name?: string; selectedOnly?: boolean }
   | { kind: "none" };
+
+/** 地図に出す形（経緯度。点の範囲は points、線は paths）。box: 大きすぎて外枠だけ。 */
+export interface Shape {
+  rings?: number[][][];
+  paths?: number[][][];
+  points?: number[][];
+  box?: boolean;
+}
 
 export interface Conditions {
   catalog: string;
@@ -60,12 +76,30 @@ export interface Region {
   category: string;
 }
 
+/** 範囲の欄で選べるもの（MIKAGE が答える）。null はこの設定では使えない種類。 */
+export interface AreaChoices {
+  saved: { id: string; name: string; parts: number; saved: string }[] | null;
+  region: Region[] | null;
+  interest: { id: string; name: string; point: boolean; color: string }[] | null;
+  list: { id: string; name: string; count: number; share: string }[] | null;
+  layer: { id: string; name: string; geometry: "polygon" | "line" | "point"; selected: number }[] | null;
+  /** まだ読んでいる種類（少しして聞き直す）。 */
+  pending: ChosenKind[];
+  failures: Partial<Record<ChosenKind, string>>;
+  labels: Record<ChosenKind, string>;
+}
+
+export const NO_AREA_CHOICES: AreaChoices = {
+  saved: null, region: null, interest: null, list: null, layer: null, pending: [], failures: {},
+  labels: { saved: "保存した範囲", region: "共有の関心地域", interest: "個人の関心地域・地点", list: "管理番号リスト", layer: "レイヤー" },
+};
+
 export interface FeedState {
   problem: string;
   catalogs: CatalogEntry[];
   saved: Saved[];
   last: Last | null;
-  regions: Region[];
+  areas: AreaChoices;
   intervals: number[];
   defaultInterval: number;
   observations: boolean;
@@ -106,7 +140,7 @@ export interface SearchResult {
   images: Head[];
   notes: string[];
   at: number;
-  area: { rings: number[][][] } | null;
+  area: Shape | null;
   conditions: Conditions;
   catalog: string;
 }
@@ -201,13 +235,19 @@ function periodText(p: Period, name: string): string {
   return "";
 }
 
+/** 範囲の短い説明（labels: MIKAGE の設定ファイルでの呼び方）。 */
+export function areaText(a: Area, labels: Record<ChosenKind, string> = NO_AREA_CHOICES.labels): string {
+  if (a.kind === "map") return "地図の範囲";
+  if (a.kind === "drawn") return "描いた範囲";
+  if (a.kind === "none") return "範囲なし";
+  const text = `${labels[a.kind] ?? NO_AREA_CHOICES.labels[a.kind]}「${a.name || a.id}」`;
+  return a.kind === "layer" && a.selectedOnly ? `${text}（選択した地物）` : text;
+}
+
 /** 条件の短い説明（保存した条件の一覧・状況の欄）。 */
-export function conditionsText(c: Conditions, catalogs: CatalogEntry[]): string {
+export function conditionsText(c: Conditions, catalogs: CatalogEntry[], labels?: Record<ChosenKind, string>): string {
   const parts: string[] = [c.catalog || catalogs[0]?.label || "カタログ"];
-  if (c.area.kind === "map") parts.push("地図の範囲");
-  else if (c.area.kind === "drawn") parts.push("描いた範囲");
-  else if (c.area.kind === "region") parts.push(`地域「${c.area.name || c.area.id}」`);
-  else parts.push("範囲なし");
+  parts.push(areaText(c.area, labels));
   for (const t of [periodText(c.acquired, "撮像"), periodText(c.registered, "登録")]) if (t) parts.push(t);
   if (c.sensors.length) parts.push(c.sensors.join("、"));
   if (c.maxAngle !== undefined) parts.push(`角度 ${c.maxAngle}° まで`);
@@ -239,7 +279,7 @@ export function conditionsProblem(c: Conditions): string {
     if (p.kind === "dates" && !p.from.trim() && !p.to.trim()) return `${name}の日付が空`;
   }
   if (c.area.kind === "drawn" && !c.area.rings.length) return "範囲を地図に描く（右の地図の「範囲を描く」）";
-  if (c.area.kind === "region" && !c.area.id) return "共有の関心地域を選ぶ";
+  if (CHOSEN_KINDS.includes(c.area.kind as ChosenKind) && !(c.area as { id: string }).id) return "範囲を選ぶ";
   if (c.maxAngle !== undefined && !(c.maxAngle >= 0 && c.maxAngle <= 90)) return "角度の上限は 0〜90";
   return "";
 }
