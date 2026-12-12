@@ -1,0 +1,248 @@
+// 新着画像（MIKAGE から #feed で開く）: MIKAGE の窓口（QGIS_SKYWATCH の mikage/core/feed.py を MIKAGE なしで立てたもの）が
+// 検索し、既読と条件を覚え、開く・表示を受ける。カタログは模擬サーバー（scripts/mock_esri）の 6 枚（直近 6 日）。
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { chromium, type Browser, type Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+
+const DIST = join(__dirname, "..", "..", "dist", "index.html");
+const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
+const PYTHON = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
+const MOCK_PORT = Number(process.env.MOCK_PORT || 8790);
+let browser: Browser;
+let page: Page;
+let server: ChildProcess;
+let url = "";
+let tmp = "";
+const errors: string[] = [];
+/** ページが直接サーバーに送った要求（MIKAGE を通すので、ないはず）。 */
+const direct: string[] = [];
+
+// サムネイルと背景地図を出す手元のサーバー（CORS の応答なし。MIKAGE が読む）
+let pics: Server;
+let picPort = 0;
+const picAsked: string[] = [];
+// 256 px 四方の灰色の PNG
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAAAAAB5Gfe6AAABOElEQVR42u3QgQAAAAwEofdnO6iBrBBaz02AAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAioA1UPC/VEqV9mAAAAAElFTkSuQmCC", "base64");
+
+/** 模擬サーバーの設定ファイルに、サムネイル（手元のサーバー）・写っている地物（共有の関心地域の表）・背景地図を足したもの。 */
+function config(): string {
+  tmp = mkdtempSync(join(tmpdir(), "mikage-analysis-feed-"));
+  const out = join(tmp, "config.json");
+  const code = `import json, sys
+from mikage.core.config import load_jsonc
+c = load_jsonc(open(sys.argv[1], encoding="utf-8-sig").read())
+cat = c["imageCatalogs"][0]
+rest = cat["url"].split("/Catalog/")[0]
+cat["thumbnail"] = {"url": "http://127.0.0.1:${picPort}/ql/{id}.png", "width": 270, "height": 200}
+cat["footprintLayers"] = [{"label": "地域", "url": rest + "/Alerts/FeatureServer/3", "fields": ["NAME", "NAME_EN", "KIND"], "format": "{NAME}（{NAME_EN}）",
+                           "background": {"field": "KIND", "colors": {"港": "#e0f2fe", "施設": "#fde2e2"}}}]
+c["baseMaps"] = [{"id": "local", "label": "手元のタイル", "url": "http://127.0.0.1:${picPort}/tiles/{z}/{x}/{y}.png", "attributions": "手元"}]
+c["defaultBaseMap"] = "local"
+json.dump(c, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False)`;
+  const r = spawnSync(PYTHON, ["-c", code, inject("config"), out], { cwd: DIR, encoding: "utf8" });
+  if (r.status !== 0) throw new Error(r.stderr);
+  return out;
+}
+
+function start(): Promise<string> {
+  server = spawn(PYTHON, ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", config(), "--feed-store", join(tmp, "feed.sqlite")],
+    { cwd: DIR, stdio: ["ignore", "pipe", "inherit"] });
+  return new Promise((ok, fail) => {
+    let out = "";
+    server.stdout!.on("data", (b: Buffer) => {
+      out += b.toString();
+      const m = out.match(/http:\/\/127\.0\.0\.1:\d+\/\S+\//);
+      if (m) ok(m[0]);
+    });
+    server.on("exit", (code) => fail(new Error(`analysis_server が終わった（${code}）`)));
+    setTimeout(() => fail(new Error("analysis_server が 20 秒で立たない")), 20_000);
+  });
+}
+
+type Win = { __analysis: { feed: Record<string, { value: unknown }> } };
+const cardCount = () => page.locator("#feedView article.card").count();
+const idle = () => page.waitForFunction(() => !(window as unknown as Win).__analysis.feed.busy.value, null, { timeout: 60_000 });
+
+async function open(): Promise<void> {
+  await page.goto(url + "#feed");
+  await page.waitForSelector("#feedView article.card", { timeout: 60_000 });
+  await idle();
+}
+
+beforeAll(async () => {
+  pics = createServer((req, res) => {
+    picAsked.push(req.url ?? "");
+    res.writeHead(200, { "Content-Type": "image/png" });
+    res.end(PNG);
+  });
+  await new Promise<void>((ok) => pics.listen(0, "127.0.0.1", ok));
+  picPort = (pics.address() as { port: number }).port;
+  url = await start();
+  browser = await chromium.launch();
+  page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("request", (r) => { if (/\/(FeatureServer|MapServer)\//.test(r.url()) || r.url().includes(`:${picPort}/`)) direct.push(r.url()); });
+  await open();
+});
+afterAll(async () => {
+  await browser?.close();
+  server?.kill();
+  pics?.close();
+  if (tmp) rmSync(tmp, { recursive: true, force: true });
+});
+
+describe("新着画像", () => {
+  it("#feed で新着画像の画面が開き、直近 7 日の画像が古いものから並ぶ（未読はタブの題に）", async () => {
+    expect(await page.isVisible("#viewFeed")).toBe(true);
+    expect(await page.getAttribute("#viewFeed", "aria-selected")).toBe("true");
+    expect(await page.isVisible("#graphView")).toBe(false);
+    expect(await cardCount()).toBe(6);
+    const times = await page.locator("#feedView article.card .when").allTextContents();
+    expect([...times].sort()).toEqual(times);
+    expect(await page.title()).toBe("（6）新着画像 - MIKAGE");
+    expect(await page.textContent(".feedTop")).toContain("6 件・未読 6 件");
+    expect(await page.inputValue("select[aria-label=撮像日時の決め方]")).toBe("days");
+    expect(await page.inputValue("input[aria-label=撮像日時の日数]")).toBe("7");
+  });
+
+  it("カード: サムネイル・画像ファイル・写っている地物（色つき）・観測記録の件数を MIKAGE からもらう", async () => {
+    const card = page.locator("#feedView article.card").last();
+    await card.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => {
+      const c = [...document.querySelectorAll("#feedView article.card")].pop()!;
+      const img = c.querySelector(".thumb img") as HTMLImageElement | null;
+      return img && img.complete && img.naturalWidth > 0 && c.querySelector(".features .sect");
+    }, null, { timeout: 30_000 });
+    expect(picAsked.some((p) => /^\/ql\/\w+\.png$/.test(p))).toBe(true);
+    const id = await card.locator(".id").textContent();
+    expect(await card.locator(".files label").allTextContents()).toEqual([` ${id}.tif`]);
+    expect(await card.locator(".files input[type=checkbox]").isChecked()).toBe(true);
+    const features = await card.locator(".features").textContent();
+    expect(features).toContain("横須賀本港（Yokosuka Main Port）");
+    const colored = card.locator(".features li.colored", { hasText: "横須賀本港" });
+    expect(await colored.evaluate((li) => getComputedStyle(li).backgroundColor)).toBe("rgb(253, 226, 226)");
+    expect(await page.locator("#feedView .recs").count()).toBe(6);
+    // サムネイルは MIKAGE を通す（ページはカードの鍵だけ送る）
+    expect(await card.locator(".thumb img").getAttribute("src")).toMatch(/^mikage\/feed\/thumb\?key=id%3A/);
+    expect(direct).toEqual([]);
+  });
+
+  it("既読は MIKAGE が覚える（開き直しても既読のまま）", async () => {
+    const first = page.locator("#feedView article.card").first();
+    const id = await first.locator(".id").textContent();
+    await first.locator("button", { hasText: "既読" }).click();
+    await page.waitForFunction(() => document.title.startsWith("（5）"));
+    await open();
+    const again = page.locator("#feedView article.card", { has: page.locator(".id", { hasText: id! }) });
+    expect(await again.getAttribute("class")).not.toContain("unread");
+    expect(await page.title()).toBe("（5）新着画像 - MIKAGE");
+  });
+
+  it("条件を変えて表示し、名前を付けて保存すると、開き直しても同じ条件で始まる", async () => {
+    await page.fill("input[aria-label=撮像日時の日数]", "3");
+    await page.click("#feedView button:has-text('この条件で表示')");
+    await idle();
+    expect(await cardCount()).toBe(3);
+    await page.click("#feedView button:has-text('保存…')");
+    await page.fill("input[aria-label=条件の名前]", "直近3日");
+    await page.click(".feedBox form.inline button[type=submit]");
+    await page.waitForFunction(() => (document.querySelector("select[aria-label=保存した条件]") as HTMLSelectElement).value === "直近3日");
+    await page.selectOption("select[aria-label=更新の間隔]", "10");
+    await page.waitForTimeout(300);
+    await open();
+    expect(await page.inputValue("select[aria-label=保存した条件]")).toBe("直近3日");
+    expect(await page.inputValue("input[aria-label=撮像日時の日数]")).toBe("3");
+    expect(await page.inputValue("select[aria-label=更新の間隔]")).toBe("10");
+    expect(await cardCount()).toBe(3);
+    // 保存はブラウザではなく MIKAGE（ページのブラウザには残さない）
+    expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /feed|直近/.test(k + localStorage.getItem(k))))).toEqual([]);
+  });
+
+  it("更新で入った画像はいちばん下に「新着」で入り、画面は動かず「↓ 新着」で移る", async () => {
+    await page.locator("#feedView .cardScroll").evaluate((el) => { el.scrollTop = 0; });
+    const r = spawnSync(PYTHON, [join(DIR, "scripts", "mock_esri", "mock_esri.py"), "new-image", "--data", dirname(inject("config")), "--port", String(MOCK_PORT)], { cwd: DIR, encoding: "utf8" });
+    expect(r.status, r.stderr).toBe(0);
+    const id = r.stdout.match(/新着画像を登録: (\S+)/)![1];
+    await page.click("#feedView button:has-text('今すぐ更新')");
+    await idle();
+    expect(await cardCount()).toBe(4);
+    const last = page.locator("#feedView article.card").last();
+    expect(await last.locator(".id").textContent()).toBe(id);
+    expect(await last.locator(".new").textContent()).toMatch(/^新着 \d\d:\d\d$/);
+    expect(await page.locator("#feedView .cardScroll").evaluate((el) => el.scrollTop)).toBe(0);
+    const below = page.locator("button.newBelow");
+    expect(await below.textContent()).toBe("↓ 新着 1 件");
+    await below.click();
+    await page.waitForSelector("button.newBelow", { state: "detached", timeout: 10_000 });
+    expect(await page.textContent(".feedBox:has(h3:text('更新'))")).toMatch(/前の更新 \d\d:\d\d・次 \d\d:\d\d/);
+  });
+
+  it("MIKAGE で開く・MIKAGE の地図に表示（MIKAGE が受けて既読に）", async () => {
+    const card = page.locator("#feedView article.card.unread").first();
+    const id = await card.locator(".id").textContent();
+    await card.locator("button", { hasText: "MIKAGE で開く" }).click();
+    await page.waitForFunction((i) => document.getElementById("status")!.textContent!.includes(`${i}: 開いた（MIKAGE なしの試験）`), id);
+    const same = page.locator("#feedView article.card", { has: page.locator(".id", { hasText: id! }) });
+    expect(await same.getAttribute("class")).not.toContain("unread");
+    await same.locator("button", { hasText: "MIKAGE の地図に表示" }).click();
+    await page.waitForFunction((i) => document.getElementById("status")!.textContent!.includes(`${i}: 地図に表示した`), id);
+    // 画像ファイルのチェックを全部外すと開かない
+    await same.locator(".files input[type=checkbox]").uncheck();
+    await same.locator("button", { hasText: "MIKAGE で開く" }).click();
+    await page.waitForFunction(() => document.getElementById("status")!.textContent!.includes("開く画像ファイルにチェックなし"));
+  });
+
+  it("絞り込み: 未読のみ・写っている地物の名前", async () => {
+    await page.check("label:has-text('未読のみ') input");
+    const unread = await page.locator("#feedView article.card.unread").count();
+    expect(await cardCount()).toBe(unread);
+    // 既読にしたカードは切り替えるまで残る
+    await page.locator("#feedView article.card").first().locator("button", { hasText: "既読" }).click();
+    expect(await cardCount()).toBe(unread);
+    await page.uncheck("label:has-text('未読のみ') input");
+    await page.fill("input[aria-label=写っている地物の名前]", "どこにもない港");
+    await page.waitForSelector(".emptyList:has-text('絞り込みに合う画像なし')", { timeout: 30_000 });
+    await page.fill("input[aria-label=写っている地物の名前]", "横須賀本港");
+    await page.waitForFunction(() => document.querySelectorAll("#feedView article.card").length === 4, null, { timeout: 30_000 });
+    await page.fill("input[aria-label=写っている地物の名前]", "");
+  });
+
+  it("範囲を右の地図にすると、その範囲で探し、地図に破線で出す", async () => {
+    await page.selectOption("select[aria-label=範囲]", "map");
+    await page.click("#feedView button:has-text('この条件で表示')");
+    await idle();
+    const shown = await page.evaluate(() => (window as unknown as Win).__analysis.feed.shown.value as { area: { kind: string; box?: number[] } });
+    expect(shown.area.kind).toBe("map");
+    expect(shown.area.box).toHaveLength(4);
+    expect(await page.inputValue("select[aria-label=保存した条件]")).toBe("");
+    expect(await page.evaluate(() => ((window as unknown as Win).__analysis.feed.area.value as unknown[] | null)?.length)).toBe(1);
+    expect(await cardCount()).toBe(4);
+  });
+
+  it("保存した条件の名前の変更と削除", async () => {
+    await page.selectOption("select[aria-label=保存した条件]", "直近3日");
+    await idle();
+    await page.click("button[aria-label=保存した条件の操作]");
+    await page.click(".menuList button:has-text('名前の変更…')");
+    await page.fill("input[aria-label=条件の名前]", "直近3日（横須賀）");
+    await page.click(".feedBox form.inline button[type=submit]");
+    await page.waitForFunction(() => (document.querySelector("select[aria-label=保存した条件]") as HTMLSelectElement).value === "直近3日（横須賀）");
+    await page.click("button[aria-label=保存した条件の操作]");
+    await page.click(".menuList button:has-text('削除…')");
+    await page.click(".feedBox .inline button.danger");
+    await page.waitForFunction(() => (document.querySelector("select[aria-label=保存した条件]") as HTMLSelectElement).value === "");
+    expect(await page.locator("select[aria-label=保存した条件] option").allTextContents()).toEqual(["（保存した条件なし）"]);
+  });
+
+  it("背景地図も MIKAGE を通し、ページのエラーはない", async () => {
+    await page.waitForFunction(() => performance.getEntriesByType("resource").some((e) => e.name.includes("mikage/base?u=")), null, { timeout: 30_000 });
+    expect(picAsked.some((p) => p.startsWith("/tiles/"))).toBe(true);
+    expect(direct).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+});

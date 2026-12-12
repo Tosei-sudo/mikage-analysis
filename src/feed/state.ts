@@ -1,0 +1,364 @@
+// 新着画像の画面の状態と動き（検索・定期的な更新・既読・開く・条件の保存）。中身は MIKAGE が持つ（mikage/feed/…）。
+import { batch, computed, signal } from "@preact/signals";
+import { status } from "../core/esri.js";
+import * as api from "./api";
+import * as fm from "./feed-map";
+import {
+  DEFAULT_CHOICES, NO_FILTERS, conditionsProblem, defaultConditions, matches, mergeCards, nextAt, pageTitle,
+  type Card, type Choices, type Conditions, type Details, type FeedState, type Filters, type Saved,
+} from "./model";
+
+export const state = signal<FeedState | null>(null);
+/** 開けない理由（MIKAGE に届かない・設定ファイルがない）。 */
+export const problem = signal("");
+/** 左の欄で決めている条件。 */
+export const form = signal<Conditions>(defaultConditions());
+/** カードを出している条件（「この条件で表示」を押したもの）。 */
+export const shown = signal<Conditions | null>(null);
+/** 選んでいる保存した条件の名前（左の欄を変えたら空）。 */
+export const savedName = signal("");
+export const interval = signal(5);
+export const choices = signal<Choices>({ ...DEFAULT_CHOICES });
+export const cards = signal<Card[]>([]);
+export const notes = signal<string[]>([]);
+/** 検索の範囲（地図に破線で）。 */
+export const area = signal<number[][][] | null>(null);
+export const lastAt = signal<number | null>(null);
+export const busy = signal(false);
+export const error = signal("");
+export const details = signal<Map<string, Details>>(new Map());
+/** カードの「画像ファイル」でチェックを外した番号。 */
+export const unchecked = signal<Map<string, Set<number>>>(new Map());
+export const filters = signal<Filters>({ ...NO_FILTERS });
+/** 未読のみの間にこの画面で既読にしたカード（絞り込みを切り替えるまで残す）。 */
+export const keptRead = signal<Set<string>>(new Set());
+/** 新着のうち、画面に出たもの（「↓ 新着 n 件」から外す）。 */
+export const seen = signal<Set<string>>(new Set());
+export const sensors = signal<string[]>([]);
+/** 指しているカード（地図で強調）。 */
+export const current = signal<string | null>(null);
+/** この画面を出している（タブの題を変える）。 */
+export const active = signal(false);
+/** 描いている。 */
+export const drawingArea = signal(false);
+
+export const unread = computed(() => cards.value.filter((c) => !c.read).length);
+/** 絞り込みに合うカード（地物の名前は読んだものだけで決める。まだのものは pending）。 */
+export const visible = computed(() => {
+  const f = filters.value, d = details.value, kept = keptRead.value;
+  const out: Card[] = [];
+  let pending = 0;
+  for (const c of cards.value) {
+    const m = matches(c, f, d.get(c.key), kept);
+    if (m === undefined) pending++;
+    else if (m) out.push(c);
+  }
+  return { cards: out, pending };
+});
+export const unseenArrivals = computed(() => {
+  const s = seen.value;
+  const shownKeys = new Set(visible.value.cards.map((c) => c.key));
+  return cards.value.filter((c) => c.arrived !== null && !s.has(c.key) && shownKeys.has(c.key));
+});
+
+let timer = 0;
+let token = 0;
+const originalTitle = typeof document !== "undefined" ? document.title : "";
+
+export function updateTitle(): void {
+  if (typeof document === "undefined") return;
+  document.title = active.value ? pageTitle(unread.value) : originalTitle;
+}
+
+function setLastInfo(): void {
+  const s = shown.value;
+  if (!s) return;
+  api.feedLast({ conditions: s, interval: interval.value, name: savedName.value, choices: choices.value }).catch((e) => status((e as Error).message, "warn"));
+}
+
+/** はじめに: MIKAGE から状態を読み、最後の条件（なければはじめの条件）で検索する。 */
+export async function start(): Promise<void> {
+  try {
+    const s = await api.feedState();
+    state.value = s;
+    problem.value = s.problem;
+    if (s.problem) return;
+    const last = s.last;
+    batch(() => {
+      interval.value = last?.interval ?? s.defaultInterval;
+      choices.value = last ? { ...DEFAULT_CHOICES, ...last.choices } : { ...DEFAULT_CHOICES };
+      filters.value = { ...filters.value, unreadOnly: choices.value.unreadOnly };
+      const known = last && s.catalogs.some((c) => c.label === last.conditions.catalog || !last.conditions.catalog);
+      form.value = known ? last!.conditions : defaultConditions(s.catalogs[0]?.label ?? "");
+      if (!form.value.catalog) form.value = { ...form.value, catalog: s.catalogs[0]?.label ?? "" };
+      savedName.value = last?.name && s.saved.some((x) => x.name === last.name) ? last.name : "";
+      shown.value = form.value;
+    });
+    void loadSensors(form.value.catalog);
+    await search(true);
+    fm.fitTo(area.value);
+  } catch (e) {
+    problem.value = (e as Error).message;
+  }
+}
+
+export async function loadSensors(catalog: string): Promise<void> {
+  try {
+    sensors.value = (await api.feedSensors(catalog)).sensors;
+  } catch {
+    sensors.value = [];
+  }
+}
+
+function schedule(): void {
+  clearTimeout(timer);
+  const at = nextAt(lastAt.value, interval.value);
+  if (at === null) return;
+  timer = window.setTimeout(() => { void search(false); }, Math.max(1000, at - Date.now()));
+}
+
+/** 検索する（first: 条件を変えた・はじめて。カードを並べ直し、新着の印は付けない）。 */
+export async function search(first: boolean): Promise<void> {
+  const c = shown.value;
+  if (!c) return;
+  if (busy.value && !first) { schedule(); return; }
+  const mine = ++token;
+  busy.value = true;
+  try {
+    const r = await api.feedSearch(c);
+    if (mine !== token) return;
+    const { cards: next, arrived } = mergeCards(cards.value, r.images, r.at, first);
+    batch(() => {
+      cards.value = next;
+      notes.value = r.notes;
+      area.value = r.area ? r.area.rings : null;
+      lastAt.value = r.at;
+      error.value = "";
+      if (first) { seen.value = new Set(); keptRead.value = new Set(); }
+    });
+    fm.setArea(area.value);
+    if (arrived.length) tell(arrived);
+  } catch (e) {
+    if (mine !== token) return;
+    error.value = (e as Error).message;
+    lastAt.value = Date.now();
+  } finally {
+    if (mine === token) {
+      busy.value = false;
+      schedule();
+      updateTitle();
+    }
+  }
+}
+
+/** 新着をブラウザの通知で（選んでいて、ブラウザが許しているとき）。 */
+function tell(arrived: Card[]): void {
+  if (!choices.value.notify || typeof Notification === "undefined" || Notification.permission !== "granted") return;
+  try {
+    const n = new Notification(`新着画像 ${arrived.length} 件`, { body: arrived.slice(-5).map((c) => c.id).join("、"), tag: "mikage-feed" });
+    n.onclick = () => { window.focus(); n.close(); };
+  } catch { /* 通知を出せないブラウザ */ }
+}
+
+/** 「この条件で表示」。 */
+export async function showConditions(box: [number, number, number, number] | null): Promise<boolean> {
+  let c = form.value;
+  if (c.area.kind === "map") {
+    if (!box) { status("右の地図がまだない", "warn"); return false; }
+    c = { ...c, area: { kind: "map", box } };
+    form.value = c;
+  }
+  const why = conditionsProblem(c);
+  if (why) { status(why, "warn"); return false; }
+  shown.value = c;
+  setLastInfo();
+  await search(true);
+  return true;
+}
+
+/** 左の欄を変えた（保存した条件の名前は外す）。 */
+export function edit(change: Partial<Conditions>): void {
+  form.value = { ...form.value, ...change };
+  savedName.value = "";
+}
+
+export function chooseSaved(name: string): void {
+  const s = state.value?.saved.find((x) => x.name === name);
+  if (!s) { savedName.value = ""; return; }
+  batch(() => {
+    form.value = s.conditions;
+    interval.value = s.interval;
+    savedName.value = name;
+    shown.value = s.conditions;
+  });
+  void loadSensors(s.conditions.catalog);
+  setLastInfo();
+  void search(true).then(() => fm.fitTo(area.value));
+}
+
+function savedChanged(saved: Saved[]): void {
+  if (state.value) state.value = { ...state.value, saved };
+}
+
+export async function save(name: string): Promise<boolean> {
+  const c = form.value.area.kind === "map" && !("box" in form.value.area && form.value.area.box) && shown.value?.area.kind === "map" ? shown.value : form.value;
+  try {
+    const r = await api.feedSave(name, c, interval.value);
+    savedChanged(r.saved);
+    savedName.value = r.name;
+    if (shown.value) setLastInfo();
+    status(`条件「${r.name}」を保存`);
+    return true;
+  } catch (e) {
+    status((e as Error).message, "bad");
+    return false;
+  }
+}
+
+export async function rename(name: string, to: string): Promise<boolean> {
+  try {
+    const r = await api.feedRename(name, to);
+    savedChanged(r.saved);
+    if (savedName.value === name) savedName.value = to.trim();
+    return true;
+  } catch (e) {
+    status((e as Error).message, "bad");
+    return false;
+  }
+}
+
+export async function remove(name: string): Promise<void> {
+  try {
+    const r = await api.feedDelete(name);
+    savedChanged(r.saved);
+    if (savedName.value === name) savedName.value = "";
+  } catch (e) {
+    status((e as Error).message, "bad");
+  }
+}
+
+export function setInterval_(minutes: number): void {
+  interval.value = minutes;
+  schedule();
+  setLastInfo();
+}
+
+export async function setChoice(key: keyof Choices, on: boolean): Promise<void> {
+  if (key === "notify" && on) {
+    if (typeof Notification === "undefined") { status("このブラウザは通知を出せない", "warn"); return; }
+    const p = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+    if (p !== "granted") { status("ブラウザが通知を断っている（ブラウザのサイトの設定で通知を許可）", "warn"); return; }
+  }
+  choices.value = { ...choices.value, [key]: on };
+  if (key === "unreadOnly") setFilters({ unreadOnly: on });
+  setLastInfo();
+}
+
+export function setFilters(change: Partial<Filters>): void {
+  batch(() => {
+    filters.value = { ...filters.value, ...change };
+    keptRead.value = new Set();
+  });
+}
+
+function markLocally(keys: string[]): void {
+  const set = new Set(keys);
+  batch(() => {
+    cards.value = cards.value.map((c) => (set.has(c.key) && !c.read ? { ...c, read: true } : c));
+    if (filters.value.unreadOnly) keptRead.value = new Set([...keptRead.value, ...keys]);
+  });
+  updateTitle();
+}
+
+export async function markRead(keys: string[]): Promise<void> {
+  if (!keys.length) return;
+  markLocally(keys);
+  try {
+    await api.feedRead(keys, true);
+  } catch (e) {
+    status((e as Error).message, "bad");
+  }
+}
+
+export function markAllRead(): Promise<void> {
+  return markRead(cards.value.filter((c) => !c.read).map((c) => c.key));
+}
+
+/** 「MIKAGE で開く」・「MIKAGE の地図に表示」・「ファイルなしで記録」。 */
+export async function command(name: "open" | "map" | "record", card: Card): Promise<void> {
+  const extra: { files?: number[]; closePrevious?: boolean } = { closePrevious: choices.value.closePrevious };
+  if (name === "open") {
+    const names = details.value.get(card.key)?.files?.names ?? [];
+    if (names.length) {
+      const off = unchecked.value.get(card.key) ?? new Set();
+      extra.files = names.map((_n, i) => i).filter((i) => !off.has(i));
+      if (!extra.files.length) { status("開く画像ファイルにチェックなし", "warn"); return; }
+    }
+  }
+  try {
+    const done = await api.feedCommand(name, card.key, extra);
+    markLocally([card.key]);
+    if (done.message) status(`${card.id}: ${done.message}`);
+  } catch (e) {
+    status(`${card.id}: ${(e as Error).message}`, "bad");
+  }
+}
+
+export function toggleFile(key: string, index: number, on: boolean): void {
+  const next = new Map(unchecked.value);
+  const set = new Set(next.get(key) ?? []);
+  if (on) set.delete(index);
+  else set.add(index);
+  next.set(key, set);
+  unchecked.value = next;
+}
+
+// ---- カードの中身（画像ファイル・写っている地物）: 見えたカードの分だけ、2 件ずつ聞く ----------------------
+
+const queue: string[] = [];
+const asking = new Set<string>();
+const tries = new Map<string, number>();
+let running = 0;
+
+export function want(key: string): void {
+  if (details.value.has(key) && !details.value.get(key)!.pending) return;
+  if (asking.has(key) || queue.includes(key)) return;
+  queue.push(key);
+  pump();
+}
+
+function pump(): void {
+  while (running < 2 && queue.length) {
+    const key = queue.shift()!;
+    asking.add(key);
+    running++;
+    api.feedDetails(key).then((d) => {
+      const next = new Map(details.value);
+      next.set(key, d);
+      details.value = next;
+      const n = (tries.get(key) ?? 0) + 1;
+      tries.set(key, n);
+      // 関心地域をまだ読んでいる: 少しして聞き直す
+      if (d.pending && n < 20) setTimeout(() => { asking.delete(key); want(key); }, 1500);
+      else asking.delete(key);
+    }).catch((e) => {
+      const next = new Map(details.value);
+      next.set(key, { key, sections: [{ heading: "写っている地物", lines: [{ text: `取得に失敗: ${(e as Error).message}`, color: null }] }], pending: false });
+      details.value = next;
+      asking.delete(key);
+    }).finally(() => {
+      running--;
+      pump();
+    });
+  }
+}
+
+/** 地物の名前で絞るときは、まだ読んでいないカードもすべて聞く。 */
+export function wantAll(): void {
+  for (const c of cards.value) if (c.details && !details.value.has(c.key)) want(c.key);
+}
+
+export function sawArrival(key: string): void {
+  if (seen.value.has(key)) return;
+  seen.value = new Set([...seen.value, key]);
+}
