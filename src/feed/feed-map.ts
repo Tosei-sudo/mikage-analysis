@@ -1,6 +1,6 @@
 // 新着画像の右の地図（OpenLayers）: 検索の範囲（破線）・カードの範囲（フットプリント）・指したカードの強調・範囲を描く。
 // 背景地図は地図の画面と同じ選び方（設定ファイルの baseMaps、MIKAGE を通して読む）。
-import { effect } from "@preact/signals";
+import { effect } from "@preact/signals-react";
 import OlMap from "ol/Map";
 import View from "ol/View";
 import Feature from "ol/Feature";
@@ -36,7 +36,7 @@ const cssVar = (name: string, fallback: string) =>
   (typeof document !== "undefined" && getComputedStyle(document.documentElement).getPropertyValue(name).trim()) || fallback;
 
 const areaStyle = () => {
-  const color = cssVar("--bad", "#c62828");
+  const color = cssVar("--destructive", "#c62828");
   return new Style({
     stroke: new Stroke({ color, width: 2, lineDash: [8, 6] }),
     image: new CircleStyle({ radius: 7, stroke: new Stroke({ color, width: 2.5 }), fill: new Fill({ color: "rgba(198,40,40,0.15)" }) }),
@@ -45,7 +45,7 @@ const areaStyle = () => {
 
 function footStyle(f: Feature): Style {
   const on = f.get("key") === current;
-  const accent = cssVar("--accent", "#2257c9");
+  const accent = cssVar("--primary", "#2257c9");
   if (on) return new Style({ stroke: new Stroke({ color: "#f47230", width: 3 }), fill: new Fill({ color: "rgba(244,114,48,0.25)" }), zIndex: 2 });
   return new Style({
     stroke: new Stroke({ color: accent, width: f.get("read") ? 1 : 2 }),

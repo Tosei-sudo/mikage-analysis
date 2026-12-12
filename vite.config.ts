@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { defineConfig, type Plugin } from "vite";
-import preact from "@preact/preset-vite";
+import react from "@vitejs/plugin-react";
+import babel from "@rolldown/plugin-babel";
+import tailwindcss from "@tailwindcss/vite";
 import { viteSingleFile } from "vite-plugin-singlefile";
 
 const SQLITE_DIST = fileURLToPath(new URL("./node_modules/@sqlite.org/sqlite-wasm/dist/", import.meta.url));
@@ -74,8 +76,17 @@ function versionMeta(): Plugin {
 }
 
 // 1 つの HTML にまとめる（ファイルとして開いたページは、別ファイルのモジュールも WebAssembly も読めないため）
+// 画面は React と shadcn/ui（Tailwind CSS）。signal は @preact/signals-react（部品が読んだ signal が変わると描き直す変換を Babel で）
 export default defineConfig({
-  plugins: [inlineWasm(), preact(), versionMeta(), viteSingleFile()],
+  plugins: [
+    inlineWasm(),
+    react(),
+    babel({ include: /src[\\/].*\.tsx$/, plugins: [["module:@preact/signals-react-transform", { mode: "auto" }]] }),
+    tailwindcss(),
+    versionMeta(),
+    viteSingleFile(),
+  ],
+  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   define: { __MIKAGE_ANALYSIS_VERSION__: JSON.stringify(VERSION) },
   build: { target: "es2022", outDir: "dist", assetsInlineLimit: Infinity },
   // SPARQL のワーカーも HTML の中に（?worker&inline: Blob から立てる）

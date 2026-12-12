@@ -1,9 +1,10 @@
 // @ts-nocheck — data_network.html（QGIS_SKYWATCH）から移したコード。型は付けていない
 import { KINDS, KIND_HAS_TABLE, KIND_ORDER, TABLES } from "./schema.js";
-import { $, attr, fmt, isNum, localTime, plain, quote, text, utcText } from "./util.js";
+import { attr, fmt, isNum, localTime, plain, quote, text, utcText } from "./util.js";
 import { DATE_TYPES, NUMBER_TYPES, fieldName, fieldType, inClause, layerInfo, queryRows } from "./esri.js";
 import { refresh, select } from "../graph/graph.js";
 import { renderNotes } from "../ui/ui.js";
+import { cap as capSetting, period as periodSetting, progressText, steps as stepsSetting } from "../ui/graph/state";
 
 // ---------------------------------------------------------------- 点と線
 
@@ -176,10 +177,7 @@ export async function fetchRows(src, where, cap, orderRole) {
   }
 }
 export function progress(msg) {
-  const box = $("progress");
-  if (!msg) { box.classList.add("hidden"); return; }
-  box.textContent = msg;
-  box.classList.remove("hidden");
+  progressText.value = msg || "";
 }
 export async function busy(label, fn) {
   S.busy++;
@@ -219,9 +217,9 @@ export async function preload() {
 }
 /** 「全部」: 期間の記録と基礎情報を読む。 */
 export async function loadAll() {
-  const days = Number($("period").value);
+  const days = Number(periodSetting.peek());
   const from = days ? Date.now() - days * 86400000 : null;
-  const cap = Number($("cap").value);
+  const cap = Number(capSetting.peek());
   const specs = TABLES.filter((s) => !s.master && !s.linkedOnly && (s.kind || s.edges) && srcsOf(s).length && !(s.kind && S.hiddenKinds.has(s.kind)));
   await busy("読み込み中…", async () => {
     let done = 0;
@@ -358,7 +356,7 @@ export async function startFrom(node) {
   S.starts.add(node.id);
   S.shown.add(node.id);
   S.hiddenNodes.delete(node.id);
-  const steps = Number($("steps").value);
+  const steps = Number(stepsSetting.peek());
   await busy(`「${node.label || node.key}」からたどっています…`, async () => {
     let frontier = [node];
     for (let i = 0; i < steps && frontier.length; i++) {
@@ -377,9 +375,9 @@ export async function loadKind(kind) {
   if (!specs.length || S.loadedAll.has(kind)) return;
   await busy(`${KINDS[kind].label}を読み込み中…`, async () => {
     if (S.mode === "all") {
-      const days = Number($("period").value);
+      const days = Number(periodSetting.peek());
       const from = days ? Date.now() - days * 86400000 : null;
-      const cap = Number($("cap").value);
+      const cap = Number(capSetting.peek());
       for (const spec of specs) for (const src of srcsOf(spec)) {
         if (!(await layerInfo(src))) continue;
         const r = await fetchRows(src, whereFor(spec, src, from), cap, spec.time || spec.ends);

@@ -1,0 +1,46 @@
+// ネットワーク図の画面の状態（React の部品が読む signal）。図そのもの（点・線・位置）は core/data.js の S。
+import { batch, signal } from "@preact/signals-react";
+
+/** 凡例・右の欄・下の情報を描き直す合図（S が変わったら ui.js が上げる）。 */
+export const graphTick = signal(0);
+/** 上の欄: 読み方と、その値（core/data.js が読む）。 */
+export const mode = signal<"start" | "all">("start");
+export const steps = signal("2");
+export const period = signal("30");
+export const cap = signal("5000");
+export const byKind = signal(false);
+/** 読み込みの途中の知らせ（図の上のまん中）。 */
+export const progressText = signal("");
+/** 設定ファイルの名前（上）。 */
+export const fileName = signal("設定ファイル未選択");
+/** 設定ファイルを読んだか（探す・読み込む・サインインを使えるように）。 */
+export const configReady = signal(false);
+/** MIKAGE から開いたか（設定ファイルを選ぶ・サインインのボタンは出さない）。 */
+export const fromMikage = signal(false);
+/** サインインの状態（上の右）。 */
+export const signState = signal("");
+/** はじめの画面の代わりに出す説明（MIKAGE から開いたとき）。 */
+export const welcomeNote = signal<{ title: string; help?: string } | null>(null);
+/** 起点の検索: 入れた文字・結果（null は探している途中）・矢印キーで選んでいる行・出しているか。 */
+export const search = signal({ text: "", hits: [] as unknown[] | null, cur: -1, open: false });
+/** 右下の知らせ。 */
+export interface StatusMessage { id: number; msg: string; level: "ok" | "warn" | "bad" }
+export const statusList = signal<StatusMessage[]>([]);
+
+let statusId = 0;
+/** 右下に知らせを出す（bad と sticky は閉じるまで）。 */
+export function pushStatus(msg: string, level: StatusMessage["level"] = "ok", sticky = false): void {
+  const id = ++statusId;
+  statusList.value = [...statusList.value, { id, msg, level }].slice(-4);
+  if (!sticky && level !== "bad") setTimeout(() => closeStatus(id), level === "warn" ? 9000 : 4500);
+}
+export function closeStatus(id: number): void {
+  statusList.value = statusList.value.filter((m) => m.id !== id);
+}
+
+/** 図の欄を描き直す。 */
+export function redrawPanels(): void {
+  batch(() => { graphTick.value++; });
+}
+/** 新着画像の画面を一度でも出したか（はじめて出すときに作る）。 */
+export const feedShown = signal(false);

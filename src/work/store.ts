@@ -1,6 +1,6 @@
 // 作業データ: 保存した表の行（.sqlite のファイルから開いたもの）。開いている間は、その表をサーバーに聞かずにここから読む
 // （SQL・SPARQL・地図。読み込み計画にもそう出る）。ブラウザには残さない（ページを閉じると消える）。
-import { signal } from "@preact/signals";
+import { signal } from "@preact/signals-react";
 import type { Column } from "../sql/engine";
 import { LayerInfo, type Table } from "../sql/esri-read";
 import { SHAPE, fold } from "../sql/text";

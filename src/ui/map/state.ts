@@ -1,5 +1,5 @@
 // 地図の画面の状態: 層（結果の行 + 決め方）・背景地図・時間の帯。
-import { signal } from "@preact/signals";
+import { signal } from "@preact/signals-react";
 import { S } from "../../core/data.js";
 import { status } from "../../core/esri.js";
 import { store } from "../../core/util.js";

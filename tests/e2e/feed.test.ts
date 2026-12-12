@@ -120,8 +120,8 @@ describe("新着画像", () => {
     }, null, { timeout: 30_000 });
     expect(picAsked.some((p) => /^\/ql\/\w+\.png$/.test(p))).toBe(true);
     const id = await card.locator(".id").textContent();
-    expect(await card.locator(".files label").allTextContents()).toEqual([` ${id}.tif`]);
-    expect(await card.locator(".files input[type=checkbox]").isChecked()).toBe(true);
+    expect(await card.locator(".files label").allTextContents()).toEqual([`${id}.tif`]);
+    expect(await card.locator(".files [role=checkbox]").isChecked()).toBe(true);
     const features = await card.locator(".features").textContent();
     expect(features).toContain("横須賀本港（Yokosuka Main Port）");
     const colored = card.locator(".features li.colored", { hasText: "横須賀本港" });
@@ -150,7 +150,7 @@ describe("新着画像", () => {
     expect(await cardCount()).toBe(3);
     await page.click("#feedView button:has-text('保存…')");
     await page.fill("input[aria-label=条件の名前]", "直近3日");
-    await page.click(".feedBox form.inline button[type=submit]");
+    await page.click(".feedBox form.inlineForm button[type=submit]");
     await page.waitForFunction(() => (document.querySelector("select[aria-label=保存した条件]") as HTMLSelectElement).value === "直近3日");
     await page.selectOption("select[aria-label=更新の間隔]", "10");
     await page.waitForTimeout(300);
@@ -176,7 +176,7 @@ describe("新着画像", () => {
     expect(await last.locator(".new").textContent()).toMatch(/^新着 \d\d:\d\d$/);
     expect(await page.locator("#feedView .cardScroll").evaluate((el) => el.scrollTop)).toBe(0);
     const below = page.locator("button.newBelow");
-    expect(await below.textContent()).toBe("↓ 新着 1 件");
+    expect(await below.textContent()).toBe("新着 1 件");
     await below.click();
     await page.waitForSelector("button.newBelow", { state: "detached", timeout: 10_000 });
     expect(await page.textContent(".feedBox:has(h3:text('更新'))")).toMatch(/前の更新 \d\d:\d\d・次 \d\d:\d\d/);
@@ -192,19 +192,19 @@ describe("新着画像", () => {
     await same.locator("button", { hasText: "MIKAGE の地図に表示" }).click();
     await page.waitForFunction((i) => document.getElementById("status")!.textContent!.includes(`${i}: 地図に表示した`), id);
     // 画像ファイルのチェックを全部外すと開かない
-    await same.locator(".files input[type=checkbox]").uncheck();
+    await same.locator(".files [role=checkbox]").uncheck();
     await same.locator("button", { hasText: "MIKAGE で開く" }).click();
     await page.waitForFunction(() => document.getElementById("status")!.textContent!.includes("開く画像ファイルにチェックなし"));
   });
 
   it("絞り込み: 未読のみ・写っている地物の名前", async () => {
-    await page.check("label:has-text('未読のみ') input");
+    await page.check("label:has-text('未読のみ') [role=checkbox]");
     const unread = await page.locator("#feedView article.card.unread").count();
     expect(await cardCount()).toBe(unread);
     // 既読にしたカードは切り替えるまで残る
     await page.locator("#feedView article.card").first().locator("button", { hasText: "既読" }).click();
     expect(await cardCount()).toBe(unread);
-    await page.uncheck("label:has-text('未読のみ') input");
+    await page.uncheck("label:has-text('未読のみ') [role=checkbox]");
     await page.fill("input[aria-label=写っている地物の名前]", "どこにもない港");
     await page.waitForSelector(".emptyList:has-text('絞り込みに合う画像なし')", { timeout: 30_000 });
     await page.fill("input[aria-label=写っている地物の名前]", "横須賀本港");
@@ -238,7 +238,7 @@ describe("新着画像", () => {
     await page.click("#feedView .drawRow button:has-text('保存…')");
     expect(await page.inputValue("input[aria-label=範囲の名前]")).toMatch(/^範囲 \d{4}-\d\d-\d\d \d\d:\d\d$/);
     await page.fill("input[aria-label=範囲の名前]", "港の北");
-    await page.click("#feedView .drawRow form.inline button[type=submit]");
+    await page.click("#feedView .drawRow form.inlineForm button[type=submit]");
     await page.waitForFunction(() => document.getElementById("status")!.textContent!.includes("範囲「港の北」を保存した範囲に保存"));
     await page.selectOption("select[aria-label=範囲]", "saved");
     expect(await page.locator("select[aria-label=保存した範囲] option").allTextContents()).toEqual(["港の北"]);
@@ -281,13 +281,13 @@ describe("新着画像", () => {
     await page.selectOption("select[aria-label=保存した条件]", "直近3日");
     await idle();
     await page.click("button[aria-label=保存した条件の操作]");
-    await page.click(".menuList button:has-text('名前の変更…')");
+    await page.click("[role=menuitem]:has-text('名前の変更…')");
     await page.fill("input[aria-label=条件の名前]", "直近3日（横須賀）");
-    await page.click(".feedBox form.inline button[type=submit]");
+    await page.click(".feedBox form.inlineForm button[type=submit]");
     await page.waitForFunction(() => (document.querySelector("select[aria-label=保存した条件]") as HTMLSelectElement).value === "直近3日（横須賀）");
     await page.click("button[aria-label=保存した条件の操作]");
-    await page.click(".menuList button:has-text('削除…')");
-    await page.click(".feedBox .inline button.danger");
+    await page.click("[role=menuitem]:has-text('削除…')");
+    await page.click(".feedBox .inlineForm button.danger");
     await page.waitForFunction(() => (document.querySelector("select[aria-label=保存した条件]") as HTMLSelectElement).value === "");
     expect(await page.locator("select[aria-label=保存した条件] option").allTextContents()).toEqual(["（保存した条件なし）"]);
   });

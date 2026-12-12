@@ -13,8 +13,8 @@ export interface FigureText {
 
 const css = (name: string, fallback: string) => (typeof document === "undefined" ? fallback : getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback);
 export const surface = () => css("--surface", "#ffffff");
-export const ink = () => css("--text", "#1d2433");
-export const muted = () => css("--muted", "#5b6478");
+export const ink = () => css("--foreground", "#1d2433");
+export const muted = () => css("--muted-foreground", "#5b6478");
 const FONT = "system-ui, 'Segoe UI', 'Meiryo UI', 'Yu Gothic UI', sans-serif";
 
 /** SVG を書き出すときに、計算した見た目を要素に書き込む（CSS のクラス・変数は画像の中では効かない）。 */
@@ -179,7 +179,7 @@ export function tableFigure(tb: TableFigure, t: FigureText, scale = 2): HTMLCanv
   const w = widths.reduce((s, x) => s + x, 0);
   const h = headH + tb.rows.reduce((s, r) => s + rowH(r), 0);
   return compose(t, w, h, (g, x0, y0) => {
-    const edge = css("--line", "#d5d9e0");
+    const edge = css("--border", "#d5d9e0");
     g.font = `600 12px ${FONT}`;
     let x = x0;
     tb.head.forEach((hd, c) => {

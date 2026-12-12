@@ -1,5 +1,5 @@
 // SQL の画面の状態（signals）と、実行のながれ（読み込み計画 → 確認 → 読む → SQLite で実行）。
-import { computed, signal } from "@preact/signals";
+import { computed, signal } from "@preact/signals-react";
 import { S } from "../../core/data.js";
 import { KINDS } from "../../core/schema.js";
 import { modal } from "../../core/esri.js";

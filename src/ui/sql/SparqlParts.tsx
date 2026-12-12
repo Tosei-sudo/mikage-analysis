@@ -1,5 +1,5 @@
 // SPARQL の画面の部品: 左の種類・関係・例、「つながりで数える」、結果をネットワーク図に。
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "react";
 import { S, link, nodeOf, resolveStubs } from "../../core/data.js";
 import { KINDS, TABLES } from "../../core/schema.js";
 import type { Column } from "../../sql/engine";
@@ -9,6 +9,9 @@ import { KIND_NAME, RDFS_LABEL, ROW_KIND_NAME, compact } from "../../sparql/name
 import { recordOfCell, recordOfTerm } from "../../sparql/results";
 import { guessColumns } from "./words";
 import * as st from "./state";
+import { BUILDER, BUILDER_ROW, ColumnList, ExampleButton, NavBox, NavHead, NavItem, PREVIEW } from "./parts";
+import { InlineField, Note } from "@/components/app";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 
 const specOf = (t: Table) => (TABLES as any[]).find((s) => s.t === t.kind);
 const columnsFor = (t: Table): Column[] => st.columnsOf.value[t.name] ?? guessColumns(t);
@@ -23,48 +26,36 @@ export function SparqlNav({ insert }: { insert: (text: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const tablesOf = (k: string) => list.filter((t) => specOf(t)?.kind === k);
   return (
-    <nav class="sqlNav">
-      <h3>種類（{kinds.length}）</h3>
-      {!list.length ? <p class="note pad">設定ファイルを開くと、問える種類がここに並ぶ。</p> : (
-        <p class="note pad">名前を押すと SPARQL に入る。▸ で属性（列）。表ごとの読み込み条件は「SQL」の表の一覧で決める（SPARQL も同じ条件で読む）。</p>
-      )}
+    <NavBox>
+      <NavHead>種類（{kinds.length}）</NavHead>
+      <Note className="px-3 pb-1">{!list.length ? "設定ファイルを開くと、問える種類がここに並ぶ。"
+        : "名前を押すと SPARQL に入る。▸ で属性（列）。表ごとの読み込み条件は「SQL」の表の一覧で決める（SPARQL も同じ条件で読む）。"}</Note>
       {kinds.map((k) => {
         const ts = tablesOf(k);
         const cols = [...new Map(ts.flatMap(columnsFor).map((c) => [c.name, c])).values()];
         return (
-          <div key={k} class={`tbl${open === k ? " open" : ""}`}>
-            <div class="tblRow">
-              {ts.length ? <button type="button" class="twist" aria-expanded={open === k} title="属性（列）" onClick={() => setOpen(open === k ? null : k)}>{open === k ? "▾" : "▸"}</button> : <span class="twist" />}
-              <button type="button" class="link name" title="SPARQL に入れる" onClick={() => insert(`種類:${KIND_NAME[k]}`)}>種類:{KIND_NAME[k]}</button>
-            </div>
-            <div class="sub">{(KINDS as any)[k].label}{ts.length ? `（${ts.map((t) => t.name).join("・")}）` : "（表はない。指す側の表から）"}・IRI は {KIND_NAME[k]}:ID</div>
-            {open === k ? (
-              <div class="cols"><ul>
-                {cols.map((c) => <li key={c.name}><button type="button" class="link" onClick={() => insert(`属性:${c.name}`)}>属性:{c.name}</button> <small>{c.alias}</small></li>)}
-              </ul></div>
-            ) : null}
-          </div>
+          <NavItem key={k} name={`種類:${KIND_NAME[k]}`} title="SPARQL に入れる" onName={() => insert(`種類:${KIND_NAME[k]}`)}
+            open={open === k} onToggle={ts.length ? () => setOpen(open === k ? null : k) : undefined} toggleTitle="属性（列）"
+            sub={`${(KINDS as any)[k].label}${ts.length ? `（${ts.map((t) => t.name).join("・")}）` : "（表はない。指す側の表から）"}・IRI は ${KIND_NAME[k]}:ID`}>
+            <ColumnList items={cols.map((c) => ({ name: `属性:${c.name}`, note: c.alias, onClick: () => insert(`属性:${c.name}`) }))} />
+          </NavItem>
         );
       })}
-      {rows.length ? <h3>行の表（紐付け・履歴・詳細）</h3> : null}
+      {rows.length ? <NavHead>行の表（紐付け・履歴・詳細）</NavHead> : null}
       {rows.map((t) => (
-        <div key={t.name} class="tbl">
-          <div class="tblRow"><span class="twist" /><button type="button" class="link name" onClick={() => insert(`種類:${ROW_KIND_NAME[t.kind]}`)}>種類:{ROW_KIND_NAME[t.kind]}</button></div>
-          <div class="sub">{t.name}・関係:元 で{specOf(t).detailOf ? "記録" : "紐付けの元"}{specOf(t).edges?.length ? "、関係:先 で相手" : ""}</div>
-        </div>
+        <NavItem key={t.name} name={`種類:${ROW_KIND_NAME[t.kind]}`} title="SPARQL に入れる" onName={() => insert(`種類:${ROW_KIND_NAME[t.kind]}`)}
+          sub={`${t.name}・関係:元 で${specOf(t).detailOf ? "記録" : "紐付けの元"}${specOf(t).edges?.length ? "、関係:先 で相手" : ""}`} />
       ))}
-      {relations.length ? <h3>関係</h3> : null}
+      {relations.length ? <NavHead>関係</NavHead> : null}
       {relations.map((r) => (
-        <div key={`${r.relation}|${r.from}|${r.to}`} class="tbl">
-          <div class="tblRow"><span class="twist" /><button type="button" class="link name" onClick={() => insert(`関係:${r.relation}`)}>関係:{r.relation}</button></div>
-          <div class="sub">{KIND_NAME[r.from]} → {KIND_NAME[r.to]}{r.note ? `（${r.note}）` : ""}</div>
-        </div>
+        <NavItem key={`${r.relation}|${r.from}|${r.to}`} name={`関係:${r.relation}`} title="SPARQL に入れる" onName={() => insert(`関係:${r.relation}`)}
+          sub={`${KIND_NAME[r.from]} → ${KIND_NAME[r.to]}${r.note ? `（${r.note}）` : ""}`} />
       ))}
-      {examples.length ? <h3>例</h3> : null}
+      {examples.length ? <NavHead>例</NavHead> : null}
       {examples.map((x) => (
-        <button key={x.name} type="button" class="example" onClick={() => { st.sparql.value = x.text; st.mode.value = "sparql"; }}>{x.name}</button>
+        <ExampleButton key={x.name} onClick={() => { st.sparql.value = x.text; st.mode.value = "sparql"; }}>{x.name}</ExampleButton>
       ))}
-    </nav>
+    </NavBox>
   );
 }
 
@@ -79,25 +70,31 @@ export function LinkBuilder() {
   useEffect(() => { if (text) st.sparql.value = text; }, [text]);
   const set = (patch: Partial<typeof p>) => { st.linkPick.value = { ...p, ...patch }; };
   return (
-    <div class="builder">
-      <div class="row">
-        <label>起点の種類 <select value={p.from} onChange={(e) => set({ from: (e.target as HTMLSelectElement).value, step: -1, to: "" })}>
-          <option value="">（選ぶ）</option>
-          {kinds.map((k) => <option key={k} value={k}>{KIND_NAME[k]}</option>)}
-        </select></label>
-        <label>たどる関係 <select value={p.step} disabled={!p.from} onChange={(e) => {
-          const i = Number((e.target as HTMLSelectElement).value);
-          set({ step: i, to: steps[i]?.to ?? "" });
-        }}>
-          <option value={-1}>（たどらない: 起点を並べる）</option>
-          {steps.map((s, i) => <option key={i} value={i}>{stepLabel(s)}</option>)}
-        </select></label>
-        <label>数える相手の種類 <select value={p.to} disabled={!step} onChange={(e) => set({ to: (e.target as HTMLSelectElement).value })}>
-          <option value="">（どれでも）</option>
-          {kinds.map((k) => <option key={k} value={k}>{KIND_NAME[k]}</option>)}
-        </select></label>
+    <div className={BUILDER}>
+      <div className={BUILDER_ROW}>
+        <InlineField label="起点の種類">
+          <NativeSelect size="sm" value={p.from} onChange={(e) => set({ from: e.target.value, step: -1, to: "" })}>
+            <NativeSelectOption value="">（選ぶ）</NativeSelectOption>
+            {kinds.map((k) => <NativeSelectOption key={k} value={k}>{KIND_NAME[k]}</NativeSelectOption>)}
+          </NativeSelect>
+        </InlineField>
+        <InlineField label="たどる関係">
+          <NativeSelect size="sm" value={p.step} disabled={!p.from} onChange={(e) => {
+            const i = Number(e.target.value);
+            set({ step: i, to: steps[i]?.to ?? "" });
+          }}>
+            <NativeSelectOption value={-1}>（たどらない: 起点を並べる）</NativeSelectOption>
+            {steps.map((s, i) => <NativeSelectOption key={i} value={i}>{stepLabel(s)}</NativeSelectOption>)}
+          </NativeSelect>
+        </InlineField>
+        <InlineField label="数える相手の種類">
+          <NativeSelect size="sm" value={p.to} disabled={!step} onChange={(e) => set({ to: e.target.value })}>
+            <NativeSelectOption value="">（どれでも）</NativeSelectOption>
+            {kinds.map((k) => <NativeSelectOption key={k} value={k}>{KIND_NAME[k]}</NativeSelectOption>)}
+          </NativeSelect>
+        </InlineField>
       </div>
-      {text ? <pre class="preview">{text}</pre> : <p class="note">起点の種類を選ぶと、SPARQL がここにできる（「SPARQL」で書き足せる）。</p>}
+      {text ? <pre className={PREVIEW}>{text}</pre> : <Note>起点の種類を選ぶと、SPARQL がここにできる（「SPARQL」で書き足せる）。</Note>}
     </div>
   );
 }

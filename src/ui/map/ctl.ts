@@ -1,5 +1,5 @@
 // 地図（OpenLayers）の操作: 層を作り直す・時間と選択で描き直す・指した行・選ぶ・寄せる・画像と GeoJSON で保存。
-import { effect, signal } from "@preact/signals";
+import { effect, signal } from "@preact/signals-react";
 import OlMap from "ol/Map";
 import View from "ol/View";
 import Feature, { type FeatureLike } from "ol/Feature";
@@ -70,7 +70,7 @@ let fitSize = "";
 let tip: HTMLDivElement | null = null;
 
 const surface = () => cssColor("--surface") || "#ffffff";
-const ink = () => cssColor("--text") || "#1d2433";
+const ink = () => cssColor("--foreground") || "#1d2433";
 
 function inWindow(t: number | null | undefined, t0?: number | null): boolean {
   const w = ms.timeWindow.value;

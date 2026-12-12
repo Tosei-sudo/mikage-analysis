@@ -1,5 +1,18 @@
 // SQL の画面: 左に表の一覧（列・読み込み条件）と例、まん中に SQL（またはかんたん集計）と値、下に結果（表・グラフ）。
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChartColumnIcon, CopyIcon, DownloadIcon, FileTextIcon, FilterIcon, FilterXIcon, MapIcon, NotebookPenIcon, PlayIcon, PlusIcon,
+  RefreshCwIcon, ScrollTextIcon, SearchIcon, Share2Icon, TableIcon, XIcon,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Spinner } from "@/components/ui/spinner";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Bar, Check, CommitInput, InlineField, Note, Notice } from "@/components/app";
 import { S } from "../../core/data.js";
 import { fit, refresh, select } from "../../graph/graph.js";
 import { status } from "../../core/esri.js";
@@ -16,6 +29,7 @@ import { ResultTable, viewOf } from "./ResultTable";
 import { candidates, guessColumns, pieces } from "./words";
 import { sparqlCandidates, sparqlPieces } from "./sparql-words";
 import { LinkBuilder, SparqlNav, sparqlToGraph } from "./SparqlParts";
+import { BUILDER, BUILDER_ROW, ColumnList, ExampleButton, Flag, NavBox, NavHead, NavItem, PREVIEW } from "./parts";
 import { turtle } from "../../sparql/results";
 import * as st from "./state";
 import { refresh as refreshWork } from "./work";
@@ -53,45 +67,33 @@ function TableList({ insert }: { insert: (text: string) => void }) {
   };
   const cond = st.conditions.value;
   return (
-    <nav class="sqlNav">
-      <h3>設定ファイルの表（{list.length}）</h3>
-      <div class="find"><input type="search" placeholder="表を探す" value={filter} onInput={(e) => setFilter((e.target as HTMLInputElement).value)} /></div>
-      {!list.length ? <p class="note pad">設定ファイルを開くと、読める表がここに並ぶ。</p> : null}
+    <NavBox>
+      <NavHead>設定ファイルの表（{list.length}）</NavHead>
+      <div className="relative px-3 pb-1.5">
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Input type="search" className="h-7 pl-7 text-xs" placeholder="表を探す" aria-label="表を探す" value={filter} onChange={(e) => setFilter(e.target.value)} />
+      </div>
+      {!list.length ? <Note className="px-3">設定ファイルを開くと、読める表がここに並ぶ。</Note> : null}
       {shown.map((t) => (
-        <div key={t.name} class={`tbl${open === t.name ? " open" : ""}`}>
-          <div class="tblRow">
-            <button type="button" class="twist" aria-expanded={open === t.name} title="列と読み込み条件" onClick={() => expand(t)}>{open === t.name ? "▾" : "▸"}</button>
-            <button type="button" class="link name" title="SQL に入れる" onClick={() => insert(t.name)}>{t.name}</button>
-            {cond[t.name] ? <span class="flag" title={`読み込み条件: ${cond[t.name]}`}>条件</span> : null}
-          </div>
-          <div class="sub">{t.title}</div>
-          {open === t.name ? (
-            <div class="cols">
-              <label class="lab">読み込み条件（サーバーの WHERE。この表はいつもこれで絞る）
-                <input type="text" value={cond[t.name] ?? ""} placeholder="例: CREATED_DATE >= DATE '2026-11-01'"
-                  onChange={(e) => { st.conditions.value = { ...cond, [t.name]: (e.target as HTMLInputElement).value.trim() }; }} />
-              </label>
-              {cond[t.name] && conditionProblem(cond[t.name]) ? <div class="err">{conditionProblem(cond[t.name])}</div> : null}
-              {t.where ? <div class="note">設定ファイルの where: <code>{t.where}</code></div> : null}
-              <ul>
-                {columnsFor(t).map((c) => (
-                  <li key={c.name}><button type="button" class="link" onClick={() => insert(c.name)}>{c.name}</button> <small>{[c.alias, c.type === "TEXT" ? "" : c.type].filter(Boolean).join("・")}</small></li>
-                ))}
-              </ul>
-              {!st.columnsOf.value[t.name] ? <p class="note">（MIKAGE の表の定義からの見込み。レイヤーの情報を読めば実際の列になる）</p> : null}
-            </div>
-          ) : null}
-        </div>
+        <NavItem key={t.name} name={t.name} title="SQL に入れる" onName={() => insert(t.name)}
+          open={open === t.name} onToggle={() => void expand(t)} toggleTitle="列と読み込み条件"
+          flag={cond[t.name] ? <Flag title={`読み込み条件: ${cond[t.name]}`}>条件</Flag> : null} sub={t.title}>
+          <label className="flex flex-col gap-1 text-muted-foreground">読み込み条件（サーバーの WHERE。この表はいつもこれで絞る）
+            <CommitInput className="h-7 font-mono text-xs" value={cond[t.name] ?? ""} placeholder="例: CREATED_DATE >= DATE '2026-11-01'"
+              onCommit={(v) => { st.conditions.value = { ...st.conditions.value, [t.name]: v.trim() }; }} />
+          </label>
+          {cond[t.name] && conditionProblem(cond[t.name]) ? <div className="err text-destructive">{conditionProblem(cond[t.name])}</div> : null}
+          {t.where ? <Note>設定ファイルの where: <code className="font-mono">{t.where}</code></Note> : null}
+          <ColumnList items={columnsFor(t).map((c) => ({ name: c.name, note: [c.alias, c.type === "TEXT" ? "" : c.type].filter(Boolean).join("・"), onClick: () => insert(c.name) }))} />
+          {!st.columnsOf.value[t.name] ? <Note>（MIKAGE の表の定義からの見込み。レイヤーの情報を読めば実際の列になる）</Note> : null}
+        </NavItem>
       ))}
-      <h3>このページの表</h3>
+      <NavHead>このページの表</NavHead>
       {st.LOCAL_TABLES.map((t) => (
-        <div key={t.name} class="tbl">
-          <div class="tblRow"><button type="button" class="link name" onClick={() => insert(t.name)}>{t.name}</button></div>
-          <div class="sub">{t.title}（{t.columns.map((c) => c.name).join(", ")}）</div>
-        </div>
+        <NavItem key={t.name} name={t.name} title="SQL に入れる" onName={() => insert(t.name)} sub={`${t.title}（${t.columns.map((c) => c.name).join(", ")}）`} />
       ))}
       <Examples />
-    </nav>
+    </NavBox>
   );
 }
 
@@ -100,19 +102,33 @@ function Examples() {
   if (!list.length) return null;
   return (
     <>
-      <h3>例</h3>
+      <NavHead>例</NavHead>
       {list.map((x) => (
-        <button key={x.name} type="button" class="example" onClick={() => {
+        <ExampleButton key={x.name} onClick={() => {
           st.sql.value = x.sql;
           if (x.builder) st.builder.value = x.builder;
           st.mode.value = "sql";
-        }}>{x.name}</button>
+        }}>{x.name}</ExampleButton>
       ))}
     </>
   );
 }
 
 // ---- SQL の入力 --------------------------------------------------------------------------------
+
+/** 色分けの部品の見た目（words.ts の kind ごと）。 */
+const TOKEN: Record<string, string> = {
+  kw: "font-semibold text-primary",
+  fn: "text-(--s7)",
+  str: "text-(--s6)",
+  num: "text-(--s2)",
+  comment: "italic text-muted-foreground",
+  param: "font-semibold text-(--s5)",
+  tbl: "font-semibold text-(--s3)",
+  qid: "text-foreground",
+};
+/** 色分けの下書きと入力の文字は、ぴったり重ねる（同じ字・行の高さ・余白）。 */
+const CODE = "absolute inset-0 m-0 px-2.5 py-2 font-mono text-[13px] leading-normal break-words whitespace-pre-wrap [tab-size:2]";
 
 function Editor({ area }: { area: { current: HTMLTextAreaElement | null } }) {
   const pre = useRef<HTMLPreElement>(null);
@@ -137,15 +153,18 @@ function Editor({ area }: { area: { current: HTMLTextAreaElement | null } }) {
     if (pre.current && area.current) { pre.current.scrollTop = area.current.scrollTop; pre.current.scrollLeft = area.current.scrollLeft; }
   };
   return (
-    <div class="editorWrap">
-      <div class="editor">
-        <pre ref={pre} aria-hidden="true">{parts.map(([k, v], i) => (k === "plain" ? v : <span key={i} class={`t-${k}`}>{v}</span>))}</pre>
-        <textarea ref={area} spellcheck={false} value={text} aria-label={sparql ? "SPARQL" : "SQL"}
+    <div className="editorWrap flex flex-col gap-1">
+      <div className="editor relative h-44 min-h-24 resize-y overflow-hidden rounded-md border border-input bg-surface shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
+        <pre ref={pre} aria-hidden="true" className={cn(CODE, "pointer-events-none overflow-hidden text-foreground")}>
+          {parts.map(([k, v], i) => (k === "plain" || !TOKEN[k] ? v : <span key={i} className={TOKEN[k]}>{v}</span>))}
+        </pre>
+        <textarea ref={area} spellCheck={false} value={text} aria-label={sparql ? "SPARQL" : "SQL"}
+          className={cn(CODE, "size-full resize-none overflow-auto border-0 bg-transparent text-transparent caret-foreground outline-none placeholder:text-muted-foreground")}
           placeholder={sparql ? "SELECT ?地域 ?名前 WHERE { ?地域 a 種類:地域 ; rdfs:label ?名前 }（左の種類・関係を押すと入る。Ctrl+Enter で実行）"
             : "SELECT … FROM 表 WHERE …（左の表の名前を押すと入る。Ctrl+Enter で実行）"}
-          onInput={(e) => { const a = e.currentTarget as HTMLTextAreaElement; target.value = a.value; setCaret(a.selectionStart); setHide(false); }}
-          onKeyUp={(e) => setCaret((e.currentTarget as HTMLTextAreaElement).selectionStart)}
-          onClick={(e) => setCaret((e.currentTarget as HTMLTextAreaElement).selectionStart)}
+          onChange={(e) => { const a = e.currentTarget; target.value = a.value; setCaret(a.selectionStart); setHide(false); }}
+          onKeyUp={(e) => setCaret(e.currentTarget.selectionStart)}
+          onClick={(e) => setCaret(e.currentTarget.selectionStart)}
           onScroll={sync}
           onKeyDown={(e) => {
             if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); void st.run(); return; }
@@ -154,11 +173,14 @@ function Editor({ area }: { area: { current: HTMLTextAreaElement | null } }) {
             if (e.key === " " && e.ctrlKey) { e.preventDefault(); setHide(false); }
           }} />
       </div>
-      <div class="sugg" aria-live="polite">
-        {sugg.items.length ? <span class="note">候補（Tab で 1 つ目）:</span> : sparql
-          ? <span class="note">Ctrl+Enter で実行。接頭辞（種類: 関係: 属性: 地域: など）の宣言は書かなくてよい。読むだけ（SELECT・ASK・CONSTRUCT・DESCRIBE）。</span>
-          : <span class="note">Ctrl+Enter で実行。:名前 と書くと、実行のときに値を聞く。</span>}
-        {sugg.items.map((c) => <button key={c.kind + c.text} type="button" class={`small k-${c.kind}`} title={c.note} onClick={() => accept(c.text)}>{c.text}</button>)}
+      <div className="sugg flex min-h-6 flex-wrap items-center gap-1" aria-live="polite">
+        {sugg.items.length ? <Note>候補（Tab で 1 つ目）:</Note> : sparql
+          ? <Note>Ctrl+Enter で実行。接頭辞（種類: 関係: 属性: 地域: など）の宣言は書かなくてよい。読むだけ（SELECT・ASK・CONSTRUCT・DESCRIBE）。</Note>
+          : <Note>Ctrl+Enter で実行。:名前 と書くと、実行のときに値を聞く。</Note>}
+        {sugg.items.map((c) => (
+          <Button key={c.kind + c.text} variant="outline" size="xs" title={c.note} onClick={() => accept(c.text)}
+            className={cn("font-mono font-normal", c.kind === "table" && "border-(--s3)", c.kind === "column" && "border-dashed")}>{c.text}</Button>
+        ))}
       </div>
     </div>
   );
@@ -178,62 +200,90 @@ function BuilderForm() {
   let problem = "";
   try { preview = b.table ? buildSql(b) : ""; } catch (e) { problem = e instanceof AnalysisError ? e.message : String(e); }
   useEffect(() => { if (preview) st.sql.value = preview; }, [preview]);
-  const colSelect = (value: string, onChange: (v: string) => void, options = allCols, empty = "（選ぶ）") => (
-    <select value={value} onChange={(e) => onChange((e.target as HTMLSelectElement).value)}>
-      <option value="">{empty}</option>
-      {options.map((c) => <option key={c} value={c}>{c}</option>)}
-    </select>
+  const colSelect = (value: string, onChange: (v: string) => void, options = allCols, empty = "（選ぶ）", label = "列") => (
+    <NativeSelect size="sm" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+      <NativeSelectOption value="">{empty}</NativeSelectOption>
+      {options.map((c) => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}
+    </NativeSelect>
   );
   return (
-    <div class="builder">
-      <div class="row"><label>基にする表 <select value={b.table} onChange={(e) => set({ table: (e.target as HTMLSelectElement).value, joins: [], group: [], figures: b.figures.length ? b.figures : [newFigure()] })}>
-        <option value="">（選ぶ）</option>{list.map((t) => <option key={t.name} value={t.name}>{t.name}（{t.title}）</option>)}
-      </select></label> <span class="note">t0</span></div>
+    <div className={BUILDER}>
+      <div className={BUILDER_ROW}>
+        <InlineField label="基にする表">
+          <NativeSelect size="sm" value={b.table} onChange={(e) => set({ table: e.target.value, joins: [], group: [], figures: b.figures.length ? b.figures : [newFigure()] })}>
+            <NativeSelectOption value="">（選ぶ）</NativeSelectOption>
+            {list.map((t) => <NativeSelectOption key={t.name} value={t.name}>{t.name}（{t.title}）</NativeSelectOption>)}
+          </NativeSelect>
+        </InlineField>
+        <Badge variant="secondary" className="font-mono">t0</Badge>
+      </div>
       {b.joins.map((j, i) => {
         const left = colsOfAlias(j.of || "t0").map((c) => c.name);
         const right = tableOf(j.table) ? columnsFor(tableOf(j.table)!).map((c) => c.name) : [];
         const upd = (patch: Partial<typeof j>) => set({ joins: b.joins.map((x, k) => (k === i ? { ...x, ...patch } : x)) });
         return (
-          <div class="row" key={i}>
-            <label>結合 t{i + 1} <select value={j.table} onChange={(e) => {
-              const name = (e.target as HTMLSelectElement).value;
-              const l = tableOf(al.find(([x]) => x === (j.of || "t0"))?.[1] ?? "");
-              const r = tableOf(name);
-              const pair = l && r ? suggestJoin({ ...l, columns: columnsFor(l) }, { ...r, columns: columnsFor(r) }) : null;
-              upd({ table: name, left: pair?.[0] ?? "", right: pair?.[1] ?? "" });
-            }}><option value="">（選ぶ）</option>{list.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}</select></label>
-            <select value={j.of || "t0"} title="左の表" onChange={(e) => upd({ of: (e.target as HTMLSelectElement).value })}>{al.slice(0, i + 1).map(([a]) => <option key={a} value={a}>{a}</option>)}</select>
-            .{colSelect(j.left, (v) => upd({ left: v }), left)} = t{i + 1}.{colSelect(j.right, (v) => upd({ right: v }), right)}
-            <select value={j.type} onChange={(e) => upd({ type: (e.target as HTMLSelectElement).value as "inner" | "left" })}>
-              {Object.entries(JOIN_TYPES).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
-            </select>
-            <button type="button" class="small" onClick={() => set({ joins: b.joins.filter((_x, k) => k !== i) })}>外す</button>
+          <div className={BUILDER_ROW} key={i}>
+            <InlineField label={`結合 t${i + 1}`}>
+              <NativeSelect size="sm" value={j.table} onChange={(e) => {
+                const name = e.target.value;
+                const l = tableOf(al.find(([x]) => x === (j.of || "t0"))?.[1] ?? "");
+                const r = tableOf(name);
+                const pair = l && r ? suggestJoin({ ...l, columns: columnsFor(l) }, { ...r, columns: columnsFor(r) }) : null;
+                upd({ table: name, left: pair?.[0] ?? "", right: pair?.[1] ?? "" });
+              }}>
+                <NativeSelectOption value="">（選ぶ）</NativeSelectOption>
+                {list.map((t) => <NativeSelectOption key={t.name} value={t.name}>{t.name}</NativeSelectOption>)}
+              </NativeSelect>
+            </InlineField>
+            <span className="inline-flex items-center gap-1 font-mono text-xs">
+              <NativeSelect size="sm" value={j.of || "t0"} title="左の表" aria-label="左の表" onChange={(e) => upd({ of: e.target.value })}>
+                {al.slice(0, i + 1).map(([a]) => <NativeSelectOption key={a} value={a}>{a}</NativeSelectOption>)}
+              </NativeSelect>
+              .{colSelect(j.left, (v) => upd({ left: v }), left, "（選ぶ）", "左の列")} = t{i + 1}.{colSelect(j.right, (v) => upd({ right: v }), right, "（選ぶ）", "右の列")}
+            </span>
+            <NativeSelect size="sm" value={j.type} aria-label="結合のしかた" onChange={(e) => upd({ type: e.target.value as "inner" | "left" })}>
+              {Object.entries(JOIN_TYPES).map(([k, [label]]) => <NativeSelectOption key={k} value={k}>{label}</NativeSelectOption>)}
+            </NativeSelect>
+            <Button variant="ghost" size="xs" onClick={() => set({ joins: b.joins.filter((_x, k) => k !== i) })}>外す</Button>
           </div>
         );
       })}
-      <div class="row"><button type="button" class="small" disabled={!b.table} onClick={() => set({ joins: [...b.joins, newJoin("", "", "")] })}>＋ 表を結合</button></div>
-      <div class="row"><label class="grow">条件（WHERE） <input type="text" value={b.where} placeholder="例: t0.SCORE >= 0.5 AND t1.SENSOR = :sensor" onChange={(e) => set({ where: (e.target as HTMLInputElement).value })} /></label></div>
-      <div class="row">まとめる列
-        {b.group.map((g, i) => <span key={i} class="pick">{colSelect(g, (v) => set({ group: b.group.map((x, k) => (k === i ? v : x)).filter(Boolean) }))}</span>)}
-        <span class="pick">{colSelect("", (v) => v && set({ group: [...b.group, v] }), allCols, "＋ 足す")}</span>
+      <div className={BUILDER_ROW}>
+        <Button variant="outline" size="xs" disabled={!b.table} onClick={() => set({ joins: [...b.joins, newJoin("", "", "")] })}><PlusIcon />表を結合</Button>
       </div>
-      <div class="row">集計
+      <div className={BUILDER_ROW}>
+        <InlineField label="条件（WHERE）" className="flex-1">
+          <CommitInput className="h-7 flex-1 font-mono text-xs" value={b.where} placeholder="例: t0.SCORE >= 0.5 AND t1.SENSOR = :sensor"
+            onCommit={(v) => { st.builder.value = { ...st.builder.value, where: v }; }} />
+        </InlineField>
+      </div>
+      <div className={BUILDER_ROW}>
+        <span className="text-xs text-muted-foreground">まとめる列</span>
+        {b.group.map((g, i) => <span key={i} className="inline-flex">{colSelect(g, (v) => set({ group: b.group.map((x, k) => (k === i ? v : x)).filter(Boolean) }))}</span>)}
+        <span className="inline-flex">{colSelect("", (v) => v && set({ group: [...b.group, v] }), allCols, "＋ 足す", "まとめる列を足す")}</span>
+      </div>
+      <div className={BUILDER_ROW}>
+        <span className="text-xs text-muted-foreground">集計</span>
         {b.figures.map((f, i) => (
-          <span key={i} class="pick">
-            <select value={f.function} onChange={(e) => set({ figures: b.figures.map((x, k) => (k === i ? { ...x, function: (e.target as HTMLSelectElement).value } : x)) })}>
-              {Object.entries(AGGREGATES).map(([k, [label]]) => <option key={k} value={k}>{label}</option>)}
-            </select>
+          <ButtonGroup key={i}>
+            <NativeSelect size="sm" aria-label="集計のしかた" value={f.function} onChange={(e) => set({ figures: b.figures.map((x, k) => (k === i ? { ...x, function: e.target.value } : x)) })}>
+              {Object.entries(AGGREGATES).map(([k, [label]]) => <NativeSelectOption key={k} value={k}>{label}</NativeSelectOption>)}
+            </NativeSelect>
             {f.function !== "count" ? colSelect(f.column, (v) => set({ figures: b.figures.map((x, k) => (k === i ? { ...x, column: v } : x)) })) : null}
-            <button type="button" class="small" onClick={() => set({ figures: b.figures.filter((_x, k) => k !== i) })}>×</button>
-          </span>
+            <Button variant="outline" size="icon-sm" title="この集計を外す" onClick={() => set({ figures: b.figures.filter((_x, k) => k !== i) })}><XIcon /></Button>
+          </ButtonGroup>
         ))}
-        <button type="button" class="small" onClick={() => set({ figures: [...b.figures, newFigure()] })}>＋ 集計</button>
+        <Button variant="outline" size="xs" onClick={() => set({ figures: [...b.figures, newFigure()] })}><PlusIcon />集計</Button>
       </div>
-      <div class="row">
-        <label><input type="checkbox" checked={b.descending} onChange={(e) => set({ descending: (e.target as HTMLInputElement).checked })} /> 1 つ目の集計の大きい順</label>
-        <label>上位 <input type="number" min={0} value={b.limit || ""} placeholder="すべて" onChange={(e) => set({ limit: Math.max(0, Math.trunc(Number((e.target as HTMLInputElement).value) || 0)) })} /> 件</label>
+      <div className={BUILDER_ROW}>
+        <Check checked={b.descending} onChange={(v) => set({ descending: v })}>1 つ目の集計の大きい順</Check>
+        <InlineField label="上位">
+          <CommitInput type="number" min={0} className="h-7 w-24 text-xs" value={b.limit || ""} placeholder="すべて"
+            onCommit={(v) => { st.builder.value = { ...st.builder.value, limit: Math.max(0, Math.trunc(Number(v) || 0)) }; }} />
+          <span>件</span>
+        </InlineField>
       </div>
-      {problem ? <div class="err">{problem}</div> : preview ? <pre class="preview">{preview}</pre> : <p class="note">基にする表を選ぶと、SQL がここにできる。</p>}
+      {problem ? <div className="err text-xs text-destructive">{problem}</div> : preview ? <pre className={PREVIEW}>{preview}</pre> : <Note>基にする表を選ぶと、SQL がここにできる。</Note>}
     </div>
   );
 }
@@ -279,12 +329,17 @@ function showInGraph(ids: string[]): number {
 function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () => void }) {
   const r = st.result.value;
   const tab = st.resultTab.value;
-  const setTab = (t: "table" | "chart") => { st.resultTab.value = t; };
   const [sort, setSort] = useState<[number, 1 | -1] | null>(null);
   const spec = st.chartSpec.value;
   const setSpec = (x: ChartSpec) => { st.chartSpec.value = x; };
   useEffect(() => { setSort(null); }, [r]);
-  if (!r) return <div class="results empty"><p class="note">{st.lang.value === "sparql" ? "結果はここに出る。種類・関係の名前を押して SPARQL を書くか、左の「例」から選ぶ。" : "結果はここに出る。表の名前を押して SQL を書くか、左の「例」から選ぶ。"}</p></div>;
+  if (!r) {
+    return (
+      <div className="results empty flex flex-1 items-center justify-center rounded-md border border-dashed">
+        <Note className="max-w-md text-center">{st.lang.value === "sparql" ? "結果はここに出る。種類・関係の名前を押して SPARQL を書くか、左の「例」から選ぶ。" : "結果はここに出る。表の名前を押して SQL を書くか、左の「例」から選ぶ。"}</Note>
+      </div>
+    );
+  }
   const sel = st.selected.value;
   const view = viewOf(r.rows, sort, st.onlySelected.value ? sel : null);
   const chart = spec ?? autoSpec(r.columns, r.rows);
@@ -308,56 +363,77 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
   };
   const setChart = (patch: Partial<ChartSpec>) => setSpec({ ...chart, ...patch });
   const chartSrc = { columns: r.columns, rows: r.rows, view, spec: chart, lang: r.lang };
-  const colOptions = (filter?: (k: string) => boolean) => r.columns.map((c, i) => (!filter || filter(kinds[i]) ? <option key={i} value={i}>{c}</option> : null));
+  const colOptions = (filter?: (k: string) => boolean) => r.columns.map((c, i) => (!filter || filter(kinds[i]) ? <NativeSelectOption key={i} value={i}>{c}</NativeSelectOption> : null));
+  const n = (v: number) => v.toLocaleString("ja-JP");
   return (
-    <div class="results">
-      <div class="resBar">
-        <span class="seg">
-          <button type="button" class={tab === "table" ? "on" : ""} onClick={() => setTab("table")}>表</button>
-          <button type="button" class={tab === "chart" ? "on" : ""} onClick={() => setTab("chart")}>グラフ</button>
-        </span>
-        <b>{r.rows.length.toLocaleString("ja-JP")} 行</b>
-        <span class="note">{r.seconds.toFixed(1)} 秒{r.cut ? `・上限 ${r.rows.length.toLocaleString("ja-JP")} 行で切った` : ""}</span>
-        {sel.size ? <span class="note">選択 {sel.size.toLocaleString("ja-JP")} 行</span> : null}
-        <span class="spacer" />
-        <button type="button" class="small" disabled={!sel.size && !st.onlySelected.value} onClick={() => { st.onlySelected.value = !st.onlySelected.value; }}>{st.onlySelected.value ? "絞りを外す" : "選んだもので絞る"}</button>
-        <button type="button" class="small" disabled={!sel.size} onClick={() => { st.selected.value = new Set(); st.onlySelected.value = false; }}>選択を外す</button>
-        <button type="button" class="small" disabled={!sel.size && !graphForm} title={graphForm ? "3 つ組（選んだもの、なければ全部）の記録どうしを、関係の線でつないで出す" : "選んだ行の ID に合う点を、ネットワーク図で出す"} onClick={() => void toGraph()}>ネットワーク図で見る</button>
-        <button type="button" class="small" disabled={!r.rows.length} title="位置の列（SHAPE・経度と緯度・地域の ID）から地図に層を作る" onClick={() => { if (ms.addFromResult(r)) showMap(); }}>地図で見る</button>
-        <button type="button" class="small" title="問いと見せ方を分析ノートに足す" onClick={() => void addToNote()}>ノートに足す</button>
-        <button type="button" class="small" onClick={() => saveCsv(`結果_${fileStamp()}.csv`, csvText(r.columns, view.map((i) => r.rows[i])))}>CSV で保存</button>
-        {graphForm ? <button type="button" class="small" title="RDF の Turtle（選んだもの、なければ全部）" onClick={() => saveText(`結果_${fileStamp()}.ttl`, turtle((sel.size ? [...sel].sort((a, b) => a - b) : r.triples!.map((_t, i) => i)).map((i) => r.triples![i])), "text/turtle")}>Turtle で保存</button> : null}
-        <button type="button" class="small" title="表計算ソフトに貼れる形（タブ区切り）" onClick={async () => { await navigator.clipboard.writeText(tsvText(r.columns, view.map((i) => r.rows[i]))); status("コピーした（表計算ソフトに貼れる）"); }}>コピー</button>
-      </div>
+    <div className="results flex min-h-0 flex-1 flex-col gap-1.5">
+      <Bar className="resBar gap-2">
+        <ToggleGroup type="single" variant="outline" size="sm" value={tab} aria-label="結果の見せ方" onValueChange={(v) => { if (v) st.resultTab.value = v as "table" | "chart"; }}>
+          <ToggleGroupItem value="table" className="px-2.5"><TableIcon />表</ToggleGroupItem>
+          <ToggleGroupItem value="chart" className="px-2.5"><ChartColumnIcon />グラフ</ToggleGroupItem>
+        </ToggleGroup>
+        <span className="text-sm font-semibold tabular-nums">{n(r.rows.length)} 行</span>
+        <Note>{r.seconds.toFixed(1)} 秒{r.cut ? `・上限 ${n(r.rows.length)} 行で切った` : ""}</Note>
+        {sel.size ? <Badge variant="secondary" className="tabular-nums">選択 {n(sel.size)} 行</Badge> : null}
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <ButtonGroup>
+            <Button variant="outline" size="sm" disabled={!sel.size && !st.onlySelected.value} onClick={() => { st.onlySelected.value = !st.onlySelected.value; }}>
+              {st.onlySelected.value ? <><FilterXIcon />絞りを外す</> : <><FilterIcon />選んだもので絞る</>}
+            </Button>
+            <Button variant="outline" size="sm" disabled={!sel.size} onClick={() => { st.selected.value = new Set(); st.onlySelected.value = false; }}>選択を外す</Button>
+          </ButtonGroup>
+          <ButtonGroup>
+            <Button variant="outline" size="sm" disabled={!sel.size && !graphForm} title={graphForm ? "3 つ組（選んだもの、なければ全部）の記録どうしを、関係の線でつないで出す" : "選んだ行の ID に合う点を、ネットワーク図で出す"} onClick={() => void toGraph()}><Share2Icon />ネットワーク図で見る</Button>
+            <Button variant="outline" size="sm" disabled={!r.rows.length} title="位置の列（SHAPE・経度と緯度・地域の ID）から地図に層を作る" onClick={() => { if (ms.addFromResult(r)) showMap(); }}><MapIcon />地図で見る</Button>
+          </ButtonGroup>
+          <Button variant="outline" size="sm" title="問いと見せ方を分析ノートに足す" onClick={() => void addToNote()}><NotebookPenIcon />ノートに足す</Button>
+          <ButtonGroup>
+            <Button variant="outline" size="sm" onClick={() => saveCsv(`結果_${fileStamp()}.csv`, csvText(r.columns, view.map((i) => r.rows[i])))}><DownloadIcon />CSV で保存</Button>
+            {graphForm ? <Button variant="outline" size="sm" title="RDF の Turtle（選んだもの、なければ全部）" onClick={() => saveText(`結果_${fileStamp()}.ttl`, turtle((sel.size ? [...sel].sort((a, b) => a - b) : r.triples!.map((_t, i) => i)).map((i) => r.triples![i])), "text/turtle")}><FileTextIcon />Turtle で保存</Button> : null}
+            <Button variant="outline" size="sm" title="表計算ソフトに貼れる形（タブ区切り）" onClick={async () => { await navigator.clipboard.writeText(tsvText(r.columns, view.map((i) => r.rows[i]))); status("コピーした（表計算ソフトに貼れる）"); }}><CopyIcon />コピー</Button>
+          </ButtonGroup>
+        </div>
+      </Bar>
       {r.reads.length ? (
-        <details class="reads"><summary>読んだ表（{r.reads.map(([n, k]) => `${n} ${k.toLocaleString("ja-JP")} 行`).join("・")}）{r.loaded !== undefined ? `・RDF ${r.loaded.toLocaleString("ja-JP")} トリプル` : ""}</summary>
-          <ul>{r.reads.map(([n, k, note]) => <li key={n}><code>{n}</code> {k.toLocaleString("ja-JP")} 行{note ? `（${note}）` : ""}</li>)}</ul>
+        <details className="reads group text-xs text-muted-foreground">
+          <summary className="cursor-pointer select-none hover:text-foreground">読んだ表（{r.reads.map(([name, k]) => `${name} ${n(k)} 行`).join("・")}）{r.loaded !== undefined ? `・RDF ${n(r.loaded)} トリプル` : ""}</summary>
+          <ul className="mt-1 list-disc pl-5">{r.reads.map(([name, k, note]) => <li key={name}><code className="font-mono">{name}</code> {n(k)} 行{note ? `（${note}）` : ""}</li>)}</ul>
         </details>
       ) : null}
       {tab === "table" ? (
         <ResultTable columns={r.columns} rows={r.rows} view={view} selected={sel} onSelect={onSelect} sort={sort} onSort={setSort} />
       ) : (
-        <div class="chartPane">
-          <div class="chartBar">
-            <label>形 <select value={chart.kind} onChange={(e) => setChart({ kind: (e.target as HTMLSelectElement).value as ChartSpec["kind"] })}>
-              <option value="bar">棒</option><option value="line">折れ線</option><option value="scatter">散布図</option><option value="hist">ヒストグラム</option>
-            </select></label>
-            <label>{chart.kind === "bar" ? "項目" : "横軸"} <select value={chart.x} onChange={(e) => setChart({ x: Number((e.target as HTMLSelectElement).value) })}>{colOptions()}</select></label>
+        <div className="chartPane flex min-h-0 flex-1 flex-col gap-1.5">
+          <Bar className="chartBar gap-x-3">
+            <InlineField label="形">
+              <NativeSelect size="sm" value={chart.kind} onChange={(e) => setChart({ kind: e.target.value as ChartSpec["kind"] })}>
+                <NativeSelectOption value="bar">棒</NativeSelectOption><NativeSelectOption value="line">折れ線</NativeSelectOption>
+                <NativeSelectOption value="scatter">散布図</NativeSelectOption><NativeSelectOption value="hist">ヒストグラム</NativeSelectOption>
+              </NativeSelect>
+            </InlineField>
+            <InlineField label={chart.kind === "bar" ? "項目" : "横軸"}>
+              <NativeSelect size="sm" value={chart.x} onChange={(e) => setChart({ x: Number(e.target.value) })}>{colOptions()}</NativeSelect>
+            </InlineField>
             {chart.kind !== "hist" ? (
-              <label>値 <select value={chart.ys[0] ?? -1} onChange={(e) => setChart({ ys: [Number((e.target as HTMLSelectElement).value)] })}>
-                {chart.kind !== "scatter" ? <option value={-1}>件数</option> : null}{colOptions((k) => k === "number")}
-              </select></label>
+              <InlineField label="値">
+                <NativeSelect size="sm" value={chart.ys[0] ?? -1} onChange={(e) => setChart({ ys: [Number(e.target.value)] })}>
+                  {chart.kind !== "scatter" ? <NativeSelectOption value={-1}>件数</NativeSelectOption> : null}{colOptions((k) => k === "number")}
+                </NativeSelect>
+              </InlineField>
             ) : null}
             {chart.kind === "line" || chart.kind === "scatter" ? (
-              <label>色分け <select value={chart.color} onChange={(e) => setChart({ color: Number((e.target as HTMLSelectElement).value) })}>
-                <option value={-1}>なし</option>{colOptions((k) => k !== "number")}
-              </select></label>
+              <InlineField label="色分け">
+                <NativeSelect size="sm" value={chart.color} onChange={(e) => setChart({ color: Number(e.target.value) })}>
+                  <NativeSelectOption value={-1}>なし</NativeSelectOption>{colOptions((k) => k !== "number")}
+                </NativeSelect>
+              </InlineField>
             ) : null}
-            <span class="note">{chart.kind === "scatter" || chart.kind === "line" ? "ドラッグで範囲を選ぶ。" : "棒を押すと、その行を選ぶ。"}Shift・Ctrl で足す。</span>
-            <span class="spacer" />
-            <button type="button" class="small" title="題と凡例をつけた画像" onClick={() => void chartPng(chartSrc)}>PNG で保存</button>
-            <button type="button" class="small" title="PowerPoint のグラフ（値も入り、あとで直せる）" onClick={() => void chartPptx(chartSrc)}>PowerPoint で保存</button>
-          </div>
+            <Note>{chart.kind === "scatter" || chart.kind === "line" ? "ドラッグで範囲を選ぶ。" : "棒を押すと、その行を選ぶ。"}Shift・Ctrl で足す。</Note>
+            <ButtonGroup className="ml-auto">
+              <Button variant="outline" size="sm" title="題と凡例をつけた画像" onClick={() => void chartPng(chartSrc)}><DownloadIcon />PNG で保存</Button>
+              <Button variant="outline" size="sm" title="PowerPoint のグラフ（値も入り、あとで直せる）" onClick={() => void chartPptx(chartSrc)}>PowerPoint で保存</Button>
+            </ButtonGroup>
+          </Bar>
           <Chart columns={r.columns} rows={r.rows} view={view} spec={chart} selected={sel} onSelect={onSelect} />
         </div>
       )}
@@ -366,6 +442,9 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
 }
 
 // ---- 画面 --------------------------------------------------------------------------------------
+
+/** 上の切り替え（SQL・SPARQL・かんたん集計）の値。 */
+const modeKey = (m: typeof st.mode.value) => (m === "builder" || m === "links" ? "easy" : m);
 
 export function SqlView({ showGraph, showMap }: { showGraph: () => void; showMap: () => void }) {
   const area = useRef<HTMLTextAreaElement>(null);
@@ -380,46 +459,60 @@ export function SqlView({ showGraph, showMap }: { showGraph: () => void; showMap
     requestAnimationFrame(() => { a?.focus(); a?.setSelectionRange(s + text.length, s + text.length); });
   };
   const asked = st.askedParameters.value;
+  const mode = st.mode.value;
+  const busy = st.running.value;
   return (
-    <div class="sqlLayout">
-      <div class="sqlSide">
+    <div className="sqlLayout grid min-h-0 flex-1 grid-cols-[280px_minmax(0,1fr)]">
+      <aside className="sqlSide flex min-h-0 flex-col border-r bg-surface">
         <WorkBox />
         <NotesBox />
         {sparql ? <SparqlNav insert={insert} /> : <TableList insert={insert} />}
-      </div>
-      <section class="sqlMain">
-        <div class="sqlBar">
-          <span class="seg">
-            <button type="button" class={st.mode.value === "sql" ? "on" : ""} onClick={() => { st.mode.value = "sql"; }}>SQL</button>
-            <button type="button" class={st.mode.value === "sparql" ? "on" : ""} onClick={() => { st.mode.value = "sparql"; }}>SPARQL</button>
-            <button type="button" class={st.mode.value === "builder" || st.mode.value === "links" ? "on" : ""} onClick={() => { st.mode.value = sparql ? "links" : "builder"; }}>かんたん集計</button>
-          </span>
-          <button type="button" class="primary" disabled={st.running.value || !st.currentSql()} onClick={() => void st.run()} title="Ctrl+Enter">実行</button>
-          <button type="button" disabled={st.running.value || !st.currentSql()} onClick={() => void st.showPlan()} title="サーバーへ送る条件・読む列・件数を、読まずに見る">読み込み計画</button>
-          {st.running.value ? <button type="button" onClick={st.cancel}>取消</button> : null}
-          {st.progress.value ? <span class="note busy">{st.progress.value}</span> : null}
-          <span class="spacer" />
-          <label title="1 つの表から読む行の上限（超えたらエラー。読み込み条件か WHERE で絞る）">1 表の上限 <select value={st.tableLimit.value} onChange={(e) => { st.tableLimit.value = Number((e.target as HTMLSelectElement).value); }}>
-            <option value={10000}>10,000 行</option><option value={100000}>100,000 行</option><option value={300000}>300,000 行</option>
-          </select></label>
-          <button type="button" disabled={st.running.value} title={work.value ? "作業データの表は、サーバーで変わった行だけ読み直す（ほかの表は覚えた答えを忘れる）" : `覚えた答え（${st.cacheMinutes.value} 分）を忘れ、次の実行でサーバーから読み直す`} onClick={() => void refreshWork()}>最新にする</button>
-        </div>
-        {st.mode.value === "builder" || st.mode.value === "links" ? (
-          <span class="seg sub">
-            <button type="button" class={st.mode.value === "builder" ? "on" : ""} onClick={() => { st.mode.value = "builder"; }}>表で集計（SQL）</button>
-            <button type="button" class={st.mode.value === "links" ? "on" : ""} onClick={() => { st.mode.value = "links"; }}>つながりで数える（SPARQL）</button>
-          </span>
+      </aside>
+      <section className="sqlMain flex min-h-0 min-w-0 flex-col gap-2 overflow-hidden px-3 py-2.5">
+        <Bar className="sqlBar gap-2">
+          <ToggleGroup type="single" variant="outline" size="sm" value={modeKey(mode)} aria-label="書き方" onValueChange={(v) => {
+            if (v === "easy") st.mode.value = sparql ? "links" : "builder";
+            else if (v) st.mode.value = v as "sql" | "sparql";
+          }}>
+            <ToggleGroupItem value="sql" className="px-3">SQL</ToggleGroupItem>
+            <ToggleGroupItem value="sparql" className="px-3">SPARQL</ToggleGroupItem>
+            <ToggleGroupItem value="easy" className="px-3">かんたん集計</ToggleGroupItem>
+          </ToggleGroup>
+          <Button size="sm" className="primary" disabled={busy || !st.currentSql()} onClick={() => void st.run()} title="Ctrl+Enter"><PlayIcon />実行</Button>
+          <Button variant="outline" size="sm" disabled={busy || !st.currentSql()} onClick={() => void st.showPlan()} title="サーバーへ送る条件・読む列・件数を、読まずに見る"><ScrollTextIcon />読み込み計画</Button>
+          {busy ? <Button variant="outline" size="sm" onClick={st.cancel}><XIcon />取消</Button> : null}
+          {st.progress.value ? <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><Spinner className="size-3.5 text-primary" />{st.progress.value}</span> : null}
+          <div className="ml-auto flex items-center gap-2">
+            <InlineField label="1 表の上限" title="1 つの表から読む行の上限（超えたらエラー。読み込み条件か WHERE で絞る）">
+              <NativeSelect size="sm" value={st.tableLimit.value} onChange={(e) => { st.tableLimit.value = Number(e.target.value); }}>
+                <NativeSelectOption value={10000}>10,000 行</NativeSelectOption>
+                <NativeSelectOption value={100000}>100,000 行</NativeSelectOption>
+                <NativeSelectOption value={300000}>300,000 行</NativeSelectOption>
+              </NativeSelect>
+            </InlineField>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => void refreshWork()}
+              title={work.value ? "作業データの表は、サーバーで変わった行だけ読み直す（ほかの表は覚えた答えを忘れる）" : `覚えた答え（${st.cacheMinutes.value} 分）を忘れ、次の実行でサーバーから読み直す`}><RefreshCwIcon />最新にする</Button>
+          </div>
+        </Bar>
+        {mode === "builder" || mode === "links" ? (
+          <ToggleGroup type="single" variant="outline" size="sm" className="seg sub" value={mode} aria-label="かんたん集計の種類" onValueChange={(v) => { if (v) st.mode.value = v as "builder" | "links"; }}>
+            <ToggleGroupItem value="builder" className="px-3 text-xs">表で集計（SQL）</ToggleGroupItem>
+            <ToggleGroupItem value="links" className="px-3 text-xs">つながりで数える（SPARQL）</ToggleGroupItem>
+          </ToggleGroup>
         ) : null}
-        {st.mode.value === "sql" || st.mode.value === "sparql" ? <Editor area={area} /> : st.mode.value === "builder" ? <BuilderForm /> : <LinkBuilder />}
+        {mode === "sql" || mode === "sparql" ? <Editor area={area} /> : mode === "builder" ? <BuilderForm /> : <LinkBuilder />}
         {asked.length ? (
-          <div class="params">値:
-            {asked.map((n) => (
-              <label key={n}>:{n} <input type="text" value={st.values.value[n] ?? ""} onInput={(e) => { st.values.value = { ...st.values.value, [n]: (e.target as HTMLInputElement).value }; }}
-                onKeyDown={(e) => { if (e.key === "Enter") void st.run(); }} /></label>
+          <div className="params flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <span className="text-xs text-muted-foreground">値</span>
+            {asked.map((name) => (
+              <label key={name} className="inline-flex items-center gap-1.5 font-mono text-xs">:{name}
+                <Input className="h-7 w-44 text-xs" value={st.values.value[name] ?? ""} onChange={(e) => { st.values.value = { ...st.values.value, [name]: e.target.value }; }}
+                  onKeyDown={(e) => { if (e.key === "Enter") void st.run(); }} />
+              </label>
             ))}
           </div>
         ) : null}
-        {st.error.value ? <div class="box bad" role="alert">{st.error.value}</div> : null}
+        {st.error.value ? <Notice tone="bad">{st.error.value}</Notice> : null}
         <Results showGraph={showGraph} showMap={showMap} />
       </section>
     </div>

@@ -6,73 +6,7 @@
 <title>MIKAGE 統合データ分析</title>
 </head>
 <body>
-<header>
-  <h1>MIKAGE 統合データ分析</h1>
-  <label class="button" for="configInput">設定ファイルを開く…</label>
-  <input id="configInput" type="file" accept=".json,.jsonc,application/json" class="hidden">
-  <span class="file" id="fileName">設定ファイル未選択</span>
-  <span class="seg" id="views" role="tablist" aria-label="画面">
-    <button type="button" role="tab" id="viewGraph" class="on" aria-selected="true">ネットワーク図</button>
-    <button type="button" role="tab" id="viewSql" aria-selected="false">SQL・SPARQL</button>
-    <button type="button" role="tab" id="viewMap" aria-selected="false">地図</button>
-    <button type="button" role="tab" id="viewFeed" aria-selected="false" class="hidden" title="画像カタログの新着画像（MIKAGE から開いたときだけ）">新着画像</button>
-  </span>
-  <span class="spacer"></span>
-  <span id="signState"></span>
-  <button id="btnSignIn" type="button" disabled>サインイン…</button>
-  <button id="btnAbout" type="button" title="版・動き方・同梱したライブラリのライセンス">このツールについて</button>
-</header>
-<div class="toolbar" id="toolbar">
-  <span class="seg" role="tablist" aria-label="読み方">
-    <button type="button" id="modeStart" class="on" title="名前・ID で探した点から、つながりをたどる">起点から</button>
-    <button type="button" id="modeAll" title="期間の記録と、基礎情報をまとめて読む">全部</button>
-  </span>
-  <span id="startTools" style="display:contents">
-    <span class="searchBox">
-      <input id="search" type="search" placeholder="地域・組織・建物・モノ・依頼・イベント・画像 ID などで探す" autocomplete="off" disabled>
-      <div id="hits" class="hidden"></div>
-    </span>
-    <label title="起点からたどる段数（2 段目からは分類・カテゴリーなど多くにつながる点は広げない）">段数 <select id="steps"><option>1</option><option selected>2</option><option>3</option></select></label>
-  </span>
-  <span id="allTools" style="display:none">
-    <label title="観測記録・撮像依頼・通報など日時のある記録を絞る期間（基礎情報はすべて）">期間 <select id="period">
-      <option value="7">直近 7 日</option><option value="30" selected>直近 30 日</option><option value="90">直近 90 日</option><option value="365">直近 1 年</option><option value="0">すべて</option>
-    </select></label>
-    <button type="button" id="btnLoadAll" class="primary" disabled>読み込む</button>
-  </span>
-  <label title="1 つの表から読む件数の上限（日時のある表は新しい順）">1 表の上限 <select id="cap">
-    <option value="1000">1,000 件</option><option value="5000" selected>5,000 件</option><option value="20000">20,000 件</option>
-  </select></label>
-  <span class="spacer"></span>
-  <label title="表ごとに 1 点にまとめ、表どうしのつながりを件数つきで出す"><input type="checkbox" id="byKind"> 種類でまとめる</label>
-  <button type="button" id="btnFit" title="図の全体を表示（F）">全体を表示</button>
-  <details class="menu" id="saveMenu">
-    <summary title="図を画像・PowerPoint に、点と線を CSV に保存">保存</summary>
-    <div class="menuList">
-      <button type="button" id="btnPng">画像（PNG）</button>
-      <button type="button" id="btnPptx" title="点・線・名前を図形で入れる（PowerPoint で動かせる）">PowerPoint</button>
-      <button type="button" id="btnNodesCsv">点の一覧（CSV）</button>
-      <button type="button" id="btnEdgesCsv">線の一覧（CSV）</button>
-    </div>
-  </details>
-  <button type="button" id="btnClear" title="図を空にする（読み込んだデータは残る）">消去</button>
-</div>
-<div class="layout" id="graphView">
-  <nav id="legend"></nav>
-  <main id="main">
-    <canvas id="graph" class="grab"></canvas>
-    <div id="tip" class="hidden"></div>
-    <div id="info"></div>
-    <div id="progress" class="hidden"></div>
-    <div id="welcome"></div>
-  </main>
-  <aside id="detail"></aside>
-</div>
-<div id="sqlView" class="hidden"></div>
-<div id="mapView" class="hidden"></div>
-<div id="feedView" class="hidden"></div>
-<div id="status"></div>
-
+<div id="app" class="contents"></div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

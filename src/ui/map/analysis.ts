@@ -1,5 +1,5 @@
 // 空間・時空間の分析の状態と実行: 地図の層から点（平面 m）・時刻・種類を取り出し、ワーカーで計算し、答えを地図の層にもする。
-import { signal } from "@preact/signals";
+import { signal } from "@preact/signals-react";
 import { status } from "../../core/esri.js";
 import { build, centerOf, geometryOf } from "../../map/build";
 import type { LayerSpec } from "../../map/spec";

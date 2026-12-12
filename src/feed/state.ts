@@ -1,5 +1,5 @@
 // 新着画像の画面の状態と動き（検索・定期的な更新・既読・開く・条件の保存）。中身は MIKAGE が持つ（mikage/feed/…）。
-import { batch, computed, signal } from "@preact/signals";
+import { batch, computed, signal } from "@preact/signals-react";
 import { status } from "../core/esri.js";
 import * as api from "./api";
 import * as fm from "./feed-map";

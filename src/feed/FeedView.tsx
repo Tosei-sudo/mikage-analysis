@@ -1,7 +1,8 @@
 // 新着画像の画面（MIKAGE から開いたときだけ。MIKAGE の「画像 ▸ 新着画像（ブラウザ）」・Ctrl+Alt+N で #feed）:
 // 左に条件（保存・更新・絞り込み）、まん中にカード（古いものが上、いちばん下が新しい）、右に地図。
-import { useEffect, useRef, useState } from "preact/hooks";
-import { effect } from "@preact/signals";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { effect } from "@preact/signals-react";
+import { ArrowDownIcon, EllipsisIcon, MapPinIcon, PencilIcon, RefreshCwIcon } from "lucide-react";
 import * as st from "./state";
 import * as fm from "./feed-map";
 import { thumbUrl } from "./api";
@@ -9,10 +10,31 @@ import {
   CHOSEN_KINDS, clock, conditionsText, intervalText, nextAt, timeText, type Area, type AreaChoices, type Card, type ChosenKind, type Conditions,
   type Period,
 } from "./model";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Bar, Check, FieldRow, Note, Notice, Section } from "@/components/app";
+import { cn } from "@/lib/utils";
 
 const fmt = (n: number) => n.toLocaleString("ja-JP");
-const val = (e: Event) => (e.target as HTMLInputElement | HTMLSelectElement).value;
-const checked = (e: Event) => (e.target as HTMLInputElement).checked;
+
+/** 名前を付けて保存する小さな欄（保存した条件・描いた範囲）。 */
+function NameForm({ value, onChange, label, submit, onSubmit, onCancel, note }: {
+  value: string; onChange: (v: string) => void; label: string; submit: string; onSubmit: () => void; onCancel: () => void; note?: ReactNode;
+}) {
+  return (
+    <form className="inlineForm mt-1.5 flex w-full min-w-0 flex-wrap items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
+      <Input type="text" value={value} placeholder={label} aria-label={label} className="basis-full" onChange={(e) => onChange(e.target.value)} autoFocus />
+      <Button type="submit" size="sm">{submit}</Button>
+      <Button type="button" variant="outline" size="sm" onClick={onCancel}>取消</Button>
+      {note ? <Note className="basis-full">{note}</Note> : null}
+    </form>
+  );
+}
 
 // ---- 左: 保存した条件 ------------------------------------------------------------------------------
 
@@ -20,48 +42,41 @@ function SavedBox() {
   const s = st.state.value!;
   const [mode, setMode] = useState<"" | "save" | "rename" | "delete">("");
   const [text, setText] = useState("");
-  const [menu, setMenu] = useState(false);
+  const toForm = useRef(false);
   const name = st.savedName.value;
   const close = () => { setMode(""); setText(""); };
   return (
-    <section class="feedBox">
-      <h3>保存した条件</h3>
-      <div class="row">
-        <select aria-label="保存した条件" value={name} onChange={(e) => st.chooseSaved(val(e))}>
-          <option value="">{s.saved.length ? "（保存していない条件）" : "（保存した条件なし）"}</option>
-          {s.saved.map((x) => <option key={x.name} value={x.name} title={conditionsText(x.conditions, s.catalogs, st.areaChoices.value.labels)}>{x.name}</option>)}
-        </select>
-        <button type="button" onClick={() => { setMode("save"); setText(name); setMenu(false); }} title="左の条件と更新の間隔に名前を付けて保存">保存…</button>
-        <span class="menuWrap">
-          <button type="button" class="dots" aria-label="保存した条件の操作" disabled={!name} onClick={() => setMenu(!menu)}>⋯</button>
-          {menu && name ? (
-            <div class="menuList">
-              <button type="button" onClick={() => { setMode("rename"); setText(name); setMenu(false); }}>名前の変更…</button>
-              <button type="button" onClick={() => { setMode("delete"); setMenu(false); }}>削除…</button>
-            </div>
-          ) : null}
-        </span>
+    <Section title="保存した条件" className="feedBox">
+      <div className="flex items-center gap-1.5">
+        <NativeSelect aria-label="保存した条件" containerClassName="min-w-0 flex-1" value={name} onChange={(e) => st.chooseSaved(e.target.value)}>
+          <NativeSelectOption value="">{s.saved.length ? "（保存していない条件）" : "（保存した条件なし）"}</NativeSelectOption>
+          {s.saved.map((x) => <NativeSelectOption key={x.name} value={x.name} title={conditionsText(x.conditions, s.catalogs, st.areaChoices.value.labels)}>{x.name}</NativeSelectOption>)}
+        </NativeSelect>
+        <Button variant="outline" onClick={() => { setMode("save"); setText(name); }} title="左の条件と更新の間隔に名前を付けて保存">保存…</Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="icon" aria-label="保存した条件の操作" disabled={!name}><EllipsisIcon /></Button>
+          </DropdownMenuTrigger>
+          {/* 選んだらその下の入力に移る（メニューのボタンに戻さない） */}
+          <DropdownMenuContent align="end" onCloseAutoFocus={(e) => { if (toForm.current) { e.preventDefault(); toForm.current = false; } }}>
+            <DropdownMenuItem onSelect={() => { toForm.current = true; setMode("rename"); setText(name); }}>名前の変更…</DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onSelect={() => { toForm.current = true; setMode("delete"); }}>削除…</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       {mode === "save" || mode === "rename" ? (
-        <form class="inline" onSubmit={async (e) => {
-          e.preventDefault();
-          const ok = mode === "save" ? await st.save(text) : await st.rename(name, text);
-          if (ok) close();
-        }}>
-          <input type="text" value={text} placeholder="条件の名前" aria-label="条件の名前" onInput={(e) => setText(val(e))} ref={(i) => i?.focus()} />
-          <button type="submit" class="primary">{mode === "save" ? "保存" : "変更"}</button>
-          <button type="button" onClick={close}>取消</button>
-          {mode === "save" && s.saved.some((x) => x.name === text.trim()) ? <div class="note">同じ名前の条件を置き換える</div> : null}
-        </form>
+        <NameForm value={text} onChange={setText} label="条件の名前" submit={mode === "save" ? "保存" : "変更"} onCancel={close}
+          onSubmit={async () => { if (mode === "save" ? await st.save(text) : await st.rename(name, text)) close(); }}
+          note={mode === "save" && s.saved.some((x) => x.name === text.trim()) ? "同じ名前の条件を置き換える" : null} />
       ) : null}
       {mode === "delete" ? (
-        <div class="inline">
+        <div className="inlineForm mt-1.5 flex flex-wrap items-center gap-1.5">
           <span>「{name}」を削除する</span>
-          <button type="button" class="danger" onClick={async () => { await st.remove(name); close(); }}>削除</button>
-          <button type="button" onClick={close}>取消</button>
+          <Button variant="destructive" size="sm" className="danger" autoFocus onClick={async () => { await st.remove(name); close(); }}>削除</Button>
+          <Button variant="outline" size="sm" onClick={close}>取消</Button>
         </div>
       ) : null}
-    </section>
+    </Section>
   );
 }
 
@@ -69,28 +84,29 @@ function SavedBox() {
 
 function PeriodEdit({ label, value, onChange, optional }: { label: string; value: Period; onChange: (p: Period) => void; optional: boolean }) {
   return (
-    <div class="fieldRow">
-      <span class="lab">{label}</span>
-      <select aria-label={`${label}の決め方`} value={value.kind} onChange={(e) => {
-        const k = val(e);
+    <FieldRow label={label}>
+      <NativeSelect aria-label={`${label}の決め方`} value={value.kind} onChange={(e) => {
+        const k = e.target.value;
         onChange(k === "days" ? { kind: "days", days: 7 } : k === "dates" ? { kind: "dates", from: "", to: "" } : { kind: "none" });
       }}>
-        <option value="days">直近</option>
-        <option value="dates">日付</option>
-        {optional ? <option value="none">指定なし</option> : null}
-      </select>
+        <NativeSelectOption value="days">直近</NativeSelectOption>
+        <NativeSelectOption value="dates">日付</NativeSelectOption>
+        {optional ? <NativeSelectOption value="none">指定なし</NativeSelectOption> : null}
+      </NativeSelect>
       {value.kind === "days" ? (
-        <span class="days"><input type="number" min="1" max="3650" step="1" aria-label={`${label}の日数`} value={value.days}
-          onInput={(e) => onChange({ kind: "days", days: Number(val(e)) })} /> 日</span>
-      ) : null}
-      {value.kind === "dates" ? (
-        <span class="dates">
-          <input type="text" aria-label={`${label}の始め`} placeholder="2026-12-01" value={value.from} onInput={(e) => onChange({ ...value, from: val(e) })} />
-          〜
-          <input type="text" aria-label={`${label}の終わり`} placeholder="2026-12-12 18:00" value={value.to} onInput={(e) => onChange({ ...value, to: val(e) })} />
+        <span className="inline-flex items-center gap-1">
+          <Input type="number" min="1" max="3650" step="1" className="w-16" aria-label={`${label}の日数`} value={value.days}
+            onChange={(e) => onChange({ kind: "days", days: Number(e.target.value) })} />日
         </span>
       ) : null}
-    </div>
+      {value.kind === "dates" ? (
+        <span className="flex w-full items-center gap-1">
+          <Input type="text" className="min-w-0 flex-1" aria-label={`${label}の始め`} placeholder="2026-12-01" value={value.from} onChange={(e) => onChange({ ...value, from: e.target.value })} />
+          〜
+          <Input type="text" className="min-w-0 flex-1" aria-label={`${label}の終わり`} placeholder="2026-12-12 18:00" value={value.to} onChange={(e) => onChange({ ...value, to: e.target.value })} />
+        </span>
+      ) : null}
+    </FieldRow>
   );
 }
 
@@ -142,18 +158,12 @@ function DrawnSave({ rings }: { rings: number[][][] }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   if (!open) {
-    return <button type="button" onClick={() => { setText(`範囲 ${timeText(Date.now())}`); setOpen(true); }} title="描いた範囲に名前を付けて MIKAGE の「保存した範囲」に保存（画像カタログでも選べる）">保存…</button>;
+    return <Button variant="outline" size="sm" onClick={() => { setText(`範囲 ${timeText(Date.now())}`); setOpen(true); }} title="描いた範囲に名前を付けて MIKAGE の「保存した範囲」に保存（画像カタログでも選べる）">保存…</Button>;
   }
   return (
-    <form class="inline" onSubmit={async (e) => {
-      e.preventDefault();
-      if (await st.saveDrawnArea(text, rings)) setOpen(false);
-    }}>
-      <input type="text" value={text} placeholder="範囲の名前" aria-label="範囲の名前" onInput={(e) => setText(val(e))} ref={(i) => i?.focus()} />
-      <button type="submit" class="primary">保存</button>
-      <button type="button" onClick={() => setOpen(false)}>取消</button>
-      {(st.areaChoices.value.saved ?? []).some((a) => a.name === text.trim()) ? <div class="note">同じ名前の範囲を置き換える</div> : null}
-    </form>
+    <NameForm value={text} onChange={setText} label="範囲の名前" submit="保存" onCancel={() => setOpen(false)}
+      onSubmit={async () => { if (await st.saveDrawnArea(text, rings)) setOpen(false); }}
+      note={(st.areaChoices.value.saved ?? []).some((a) => a.name === text.trim()) ? "同じ名前の範囲を置き換える" : null} />
   );
 }
 
@@ -173,54 +183,51 @@ function AreaEdit({ value }: { value: Area }) {
   };
   const offered = (kind: ChosenKind) => ch[kind] !== null || value.kind === kind;
   return (
-    <div class="fieldRow">
-      <span class="lab">範囲</span>
-      <select aria-label="範囲" value={value.kind} onFocus={() => void st.loadAreas()} onChange={(e) => {
-        const k = val(e);
+    <FieldRow label="範囲">
+      <NativeSelect aria-label="範囲" containerClassName="w-full" value={value.kind} onFocus={() => void st.loadAreas()} onChange={(e) => {
+        const k = e.target.value;
         if (k === "map") setArea({ kind: "map" });
         else if (k === "drawn") setArea({ kind: "drawn", rings: value.kind === "drawn" ? value.rings : [] });
         else if ((CHOSEN_KINDS as string[]).includes(k)) choose(k as ChosenKind, choiceItems(k as ChosenKind, ch)[0]?.id ?? "");
         else setArea({ kind: "none" });
         if ((CHOSEN_KINDS as string[]).includes(k)) void st.loadAreas();
       }}>
-        <option value="map">右の地図の範囲</option>
-        <option value="drawn">描いた範囲</option>
-        {CHOSEN_KINDS.filter(offered).map((k) => <option key={k} value={k}>{k === "layer" ? "レイヤー（QGIS）" : ch.labels[k]}</option>)}
-        <option value="none">指定なし（全域）</option>
-      </select>
-      {value.kind === "map" ? <div class="note">「この条件で表示」を押したときの地図の範囲（更新しても同じ範囲）</div> : null}
+        <NativeSelectOption value="map">右の地図の範囲</NativeSelectOption>
+        <NativeSelectOption value="drawn">描いた範囲</NativeSelectOption>
+        {CHOSEN_KINDS.filter(offered).map((k) => <NativeSelectOption key={k} value={k}>{k === "layer" ? "レイヤー（QGIS）" : ch.labels[k]}</NativeSelectOption>)}
+        <NativeSelectOption value="none">指定なし（全域）</NativeSelectOption>
+      </NativeSelect>
+      {value.kind === "map" ? <Note>「この条件で表示」を押したときの地図の範囲（更新しても同じ範囲）</Note> : null}
       {value.kind === "drawn" ? (
-        <span class="drawRow">
-          <button type="button" class={drawing ? "on" : ""} onClick={() => {
+        <div className="drawRow flex w-full min-w-0 flex-wrap items-center gap-1.5">
+          <Button variant={drawing ? "secondary" : "outline"} size="sm" className={cn(drawing && "on border-primary text-primary")} onClick={() => {
             if (drawing) { fm.stopDraw(); st.drawingArea.value = false; return; }
             st.drawingArea.value = true;
             fm.startDraw((rings) => {
               st.drawingArea.value = false;
               if (rings) { setArea({ kind: "drawn", rings }); fm.setArea({ rings }); }
             });
-          }}>{drawing ? "描くのをやめる" : "地図に描く"}</button>
+          }}><PencilIcon />{drawing ? "描くのをやめる" : "地図に描く"}</Button>
           {value.rings.length && ch.saved !== null && !drawing ? <DrawnSave rings={value.rings} /> : null}
-          <span class="note">{drawing ? "右の地図でクリックして頂点、ダブルクリックで終わり（Esc で取消）" : value.rings.length ? `描いた範囲（${fmt(value.rings[0].length - 1)} 点）` : "まだ描いていない"}</span>
-        </span>
+          <Note className="basis-full">{drawing ? "右の地図でクリックして頂点、ダブルクリックで終わり（Esc で取消）" : value.rings.length ? `描いた範囲（${fmt(value.rings[0].length - 1)} 点）` : "まだ描いていない"}</Note>
+        </div>
       ) : null}
       {chosen ? (
-        <span class="chosenRow">
-          <select aria-label={chosen === "layer" ? "レイヤー" : ch.labels[chosen]} value={chosenId} onFocus={() => void st.loadAreas()}
-            onChange={(e) => choose(chosen, val(e))}>
-            {!chosenId && !items.length ? <option value="">（なし）</option> : null}
-            {chosenId && !items.some((x) => x.id === chosenId) ? <option value={chosenId}>{(value as { name?: string }).name || chosenId}（ない）</option> : null}
-            {items.map((x) => <option key={x.id} value={x.id} title={x.title}>{x.label}</option>)}
-          </select>
+        <div className="chosenRow flex w-full min-w-0 flex-wrap items-center gap-1.5">
+          <NativeSelect aria-label={chosen === "layer" ? "レイヤー" : ch.labels[chosen]} containerClassName="w-full" value={chosenId} onFocus={() => void st.loadAreas()}
+            onChange={(e) => choose(chosen, e.target.value)}>
+            {!chosenId && !items.length ? <NativeSelectOption value="">（なし）</NativeSelectOption> : null}
+            {chosenId && !items.some((x) => x.id === chosenId) ? <NativeSelectOption value={chosenId}>{(value as { name?: string }).name || chosenId}（ない）</NativeSelectOption> : null}
+            {items.map((x) => <NativeSelectOption key={x.id} value={x.id} title={x.title}>{x.label}</NativeSelectOption>)}
+          </NativeSelect>
           {chosen === "layer" ? (
-            <label class="check" title="QGIS でいま選択している地物だけ（検索のたびに今の選択で）">
-              <input type="checkbox" checked={value.kind === "layer" && !!value.selectedOnly}
-                onChange={(e) => choose("layer", chosenId, { selectedOnly: checked(e) })} /> 選択した地物だけ
-            </label>
+            <Check checked={value.kind === "layer" && !!value.selectedOnly} onChange={(v) => choose("layer", chosenId, { selectedOnly: v })}
+              title="QGIS でいま選択している地物だけ（検索のたびに今の選択で）">選択した地物だけ</Check>
           ) : null}
-          <span class="note">{items.length ? NOTES[chosen] : emptyText(chosen, ch)}</span>
-        </span>
+          <Note className="basis-full">{items.length ? NOTES[chosen] : emptyText(chosen, ch)}</Note>
+        </div>
       ) : null}
-    </div>
+    </FieldRow>
   );
 }
 
@@ -228,16 +235,18 @@ function SensorEdit({ value }: { value: string[] }) {
   const all = [...new Set([...st.sensors.value, ...value])];
   if (!all.length) return null;
   return (
-    <details class="fieldRow sensors">
-      <summary><span class="lab">センサー</span> {value.length ? value.join("、") : "すべて"}</summary>
-      <div class="sensorList">
+    <Collapsible className="sensors">
+      <FieldRow label="センサー">
+        <CollapsibleTrigger className="group flex min-w-0 items-center gap-1 text-left text-sm hover:underline">
+          <span className="overflow-hidden text-ellipsis whitespace-nowrap">{value.length ? value.join("、") : "すべて"}</span>
+        </CollapsibleTrigger>
+      </FieldRow>
+      <CollapsibleContent className="sensorList flex max-h-40 flex-col gap-1 overflow-auto pt-1 pl-24">
         {all.map((n) => (
-          <label key={n}><input type="checkbox" checked={value.includes(n)} onChange={(e) => {
-            st.edit({ sensors: checked(e) ? [...value, n] : value.filter((x) => x !== n) });
-          }} /> {n}</label>
+          <Check key={n} checked={value.includes(n)} onChange={(v) => st.edit({ sensors: v ? [...value, n] : value.filter((x) => x !== n) })}>{n}</Check>
         ))}
-      </div>
-    </details>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -248,48 +257,41 @@ function ConditionsBox() {
   const roles = entry?.roles ?? {};
   const num = (v: string): number | undefined => (v.trim() === "" || !Number.isFinite(Number(v)) ? undefined : Number(v));
   return (
-    <section class="feedBox">
-      <h3>検索条件</h3>
-      <div class="fieldRow">
-        <span class="lab">カタログ</span>
-        <select aria-label="カタログ" value={c.catalog} onChange={(e) => { st.edit({ catalog: val(e), sensors: [] }); void st.loadSensors(val(e)); }}>
-          {s.catalogs.map((x) => <option key={x.label} value={x.label}>{x.label}</option>)}
-        </select>
-      </div>
+    <Section title="検索条件" className="feedBox">
+      <FieldRow label="カタログ">
+        <NativeSelect aria-label="カタログ" containerClassName="w-full" value={c.catalog} onChange={(e) => { st.edit({ catalog: e.target.value, sensors: [] }); void st.loadSensors(e.target.value); }}>
+          {s.catalogs.map((x) => <NativeSelectOption key={x.label} value={x.label}>{x.label}</NativeSelectOption>)}
+        </NativeSelect>
+      </FieldRow>
       <AreaEdit value={c.area} />
       {roles.acquired ? <PeriodEdit label={roles.acquired} value={c.acquired} optional onChange={(p) => st.edit({ acquired: p })} /> : null}
       {roles.registered ? <PeriodEdit label={roles.registered} value={c.registered} optional onChange={(p) => st.edit({ registered: p })} /> : null}
       {roles.sensor ? <SensorEdit value={c.sensors} /> : null}
       {roles.angle ? (
-        <div class="fieldRow">
-          <span class="lab">{roles.angle}</span>
-          <span><input type="number" min="0" max="90" step="1" aria-label={`${roles.angle}の上限`} value={c.maxAngle ?? ""}
-            onInput={(e) => st.edit({ maxAngle: num(val(e)) })} /> ° まで</span>
-        </div>
+        <FieldRow label={roles.angle}>
+          <Input type="number" min="0" max="90" step="1" className="w-16" aria-label={`${roles.angle}の上限`} value={c.maxAngle ?? ""}
+            onChange={(e) => st.edit({ maxAngle: num(e.target.value) })} />° まで
+        </FieldRow>
       ) : null}
       {roles.azimuth ? (
-        <div class="fieldRow">
-          <span class="lab">{roles.azimuth}</span>
-          <span>
-            <input type="number" min="0" max="360" aria-label={`${roles.azimuth}の始め`} value={c.azimuthFrom ?? ""} onInput={(e) => st.edit({ azimuthFrom: num(val(e)) })} />
-            〜
-            <input type="number" min="0" max="360" aria-label={`${roles.azimuth}の終わり`} value={c.azimuthTo ?? ""} onInput={(e) => st.edit({ azimuthTo: num(val(e)) })} /> °
-          </span>
-        </div>
+        <FieldRow label={roles.azimuth}>
+          <Input type="number" min="0" max="360" className="w-16" aria-label={`${roles.azimuth}の始め`} value={c.azimuthFrom ?? ""} onChange={(e) => st.edit({ azimuthFrom: num(e.target.value) })} />
+          〜
+          <Input type="number" min="0" max="360" className="w-16" aria-label={`${roles.azimuth}の終わり`} value={c.azimuthTo ?? ""} onChange={(e) => st.edit({ azimuthTo: num(e.target.value) })} />°
+        </FieldRow>
       ) : null}
       {entry && entry.keyword.length ? (
-        <div class="fieldRow">
-          <span class="lab">フリーワード</span>
-          <input type="search" aria-label="フリーワード" value={c.keyword} placeholder={entry.keyword.join("・") + " に部分一致"}
-            onInput={(e) => st.edit({ keyword: val(e) })}
+        <FieldRow label="フリーワード">
+          <Input type="search" aria-label="フリーワード" value={c.keyword} placeholder={entry.keyword.join("・") + " に部分一致"}
+            onChange={(e) => st.edit({ keyword: e.target.value })}
             onKeyDown={(e) => { if (e.key === "Enter") void st.showConditions(fm.viewBox()); }} />
-        </div>
+        </FieldRow>
       ) : null}
-      <div class="bar">
-        <button type="button" class="primary" onClick={() => void st.showConditions(fm.viewBox())}>この条件で表示</button>
-        <button type="button" onClick={() => st.edit({ ...clearOf(c) })}>条件を消去</button>
-      </div>
-    </section>
+      <Bar className="mt-2">
+        <Button onClick={() => void st.showConditions(fm.viewBox())}>この条件で表示</Button>
+        <Button variant="outline" onClick={() => st.edit({ ...clearOf(c) })}>条件を消去</Button>
+      </Bar>
+    </Section>
   );
 }
 
@@ -304,19 +306,20 @@ function UpdateBox() {
   const last = st.lastAt.value;
   const next = nextAt(last, st.interval.value);
   return (
-    <section class="feedBox">
-      <h3>更新</h3>
-      <div class="row">
-        <select aria-label="更新の間隔" value={String(st.interval.value)} onChange={(e) => st.setInterval_(Number(val(e)))}>
-          {s.intervals.map((m) => <option key={m} value={String(m)}>{intervalText(m)}</option>)}
-        </select>
-        <button type="button" disabled={st.busy.value || !st.shown.value} onClick={() => void st.search(false)}>今すぐ更新</button>
+    <Section title="更新" className="feedBox">
+      <div className="flex items-center gap-1.5">
+        <NativeSelect aria-label="更新の間隔" containerClassName="min-w-0 flex-1" value={String(st.interval.value)} onChange={(e) => st.setInterval_(Number(e.target.value))}>
+          {s.intervals.map((m) => <NativeSelectOption key={m} value={String(m)}>{intervalText(m)}</NativeSelectOption>)}
+        </NativeSelect>
+        <Button variant="outline" disabled={st.busy.value || !st.shown.value} onClick={() => void st.search(false)}>
+          <RefreshCwIcon className={cn(st.busy.value && "animate-spin")} />今すぐ更新
+        </Button>
       </div>
-      <div class="note" aria-live="polite">
+      <Note className="mt-1" aria-live="polite">
         {st.busy.value ? "検索しています…" : last ? `前の更新 ${clock(last)}${next ? `・次 ${clock(next)}` : "・自動の更新は止めている"}` : ""}
-      </div>
-      <div class="note">このページを開いている間だけ、同じ条件で検索し直す</div>
-    </section>
+      </Note>
+      <Note>このページを開いている間だけ、同じ条件で検索し直す</Note>
+    </Section>
   );
 }
 
@@ -325,42 +328,40 @@ function FilterBox() {
   const f = st.filters.value;
   const cardSensors = [...new Set(st.cards.value.map((c) => c.sensor).filter(Boolean))].sort();
   return (
-    <section class="feedBox">
-      <h3>絞り込み</h3>
-      <label class="check"><input type="checkbox" checked={st.choices.value.unreadOnly} onChange={(e) => void st.setChoice("unreadOnly", checked(e))} /> 未読のみ</label>
+    <Section title="絞り込み" className="feedBox">
+      <Check checked={st.choices.value.unreadOnly} onChange={(v) => void st.setChoice("unreadOnly", v)} className="py-0.5">未読のみ</Check>
       {s.observations ? (
-        <div class="fieldRow">
-          <span class="lab">観測記録</span>
-          <select aria-label="観測記録で絞る" value={f.records} onChange={(e) => st.setFilters({ records: val(e) as "all" | "none" | "some" })}>
-            <option value="all">すべて</option>
-            <option value="none">まだない</option>
-            <option value="some">ある</option>
-          </select>
-        </div>
+        <FieldRow label="観測記録">
+          <NativeSelect aria-label="観測記録で絞る" containerClassName="w-full" value={f.records} onChange={(e) => st.setFilters({ records: e.target.value as "all" | "none" | "some" })}>
+            <NativeSelectOption value="all">すべて</NativeSelectOption>
+            <NativeSelectOption value="none">まだない</NativeSelectOption>
+            <NativeSelectOption value="some">ある</NativeSelectOption>
+          </NativeSelect>
+        </FieldRow>
       ) : null}
       {cardSensors.length > 1 || f.sensor ? (
-        <div class="fieldRow">
-          <span class="lab">センサー</span>
-          <select aria-label="センサーで絞る" value={f.sensor} onChange={(e) => st.setFilters({ sensor: val(e) })}>
-            <option value="">すべて</option>
-            {[...new Set([...cardSensors, ...(f.sensor ? [f.sensor] : [])])].map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
-        </div>
+        <FieldRow label="センサー">
+          <NativeSelect aria-label="センサーで絞る" containerClassName="w-full" value={f.sensor} onChange={(e) => st.setFilters({ sensor: e.target.value })}>
+            <NativeSelectOption value="">すべて</NativeSelectOption>
+            {[...new Set([...cardSensors, ...(f.sensor ? [f.sensor] : [])])].map((n) => <NativeSelectOption key={n} value={n}>{n}</NativeSelectOption>)}
+          </NativeSelect>
+        </FieldRow>
       ) : null}
-      <div class="fieldRow">
-        <span class="lab">写っている地物</span>
-        <input type="search" aria-label="写っている地物の名前" placeholder="名前の一部" value={f.feature}
-          onInput={(e) => { st.setFilters({ feature: val(e) }); if (val(e).trim()) st.wantAll(); }} />
-      </div>
-    </section>
+      <FieldRow label="写っている地物">
+        <Input type="search" aria-label="写っている地物の名前" placeholder="名前の一部" value={f.feature}
+          onChange={(e) => { st.setFilters({ feature: e.target.value }); if (e.target.value.trim()) st.wantAll(); }} />
+      </FieldRow>
+    </Section>
   );
 }
 
 // ---- まん中: カード -----------------------------------------------------------------------------------
 
+const THUMB = "thumb relative grid h-[200px] w-[270px] place-items-center overflow-hidden rounded-md bg-muted @max-[620px]:h-[148px] @max-[620px]:w-[200px]";
+
 /** フットプリントの形（サムネイルがないとき・読めないとき）。 */
 function Shape({ rings, note }: { rings: number[][][] | null; note?: string }) {
-  if (!rings || !rings.length) return <div class="thumb empty">{note || "形なし"}</div>;
+  if (!rings || !rings.length) return <div className={cn(THUMB, "empty text-xs text-muted-foreground")}>{note || "形なし"}</div>;
   const pts = rings.flat();
   const lat = pts.reduce((a, p) => a + p[1], 0) / pts.length;
   const k = Math.cos((lat * Math.PI) / 180) || 1;
@@ -371,9 +372,9 @@ function Shape({ rings, note }: { rings: number[][][] | null; note?: string }) {
   const ox = (w - (x1 - x0) * sc) / 2, oy = (h - (y1 - y0) * sc) / 2;
   const d = rings.map((r) => "M" + r.map((p) => `${(ox + (p[0] * k - x0) * sc).toFixed(1)},${(h - oy - (p[1] - y0) * sc).toFixed(1)}`).join("L") + "Z").join("");
   return (
-    <div class="thumb shape">
-      <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} aria-hidden="true"><path d={d} /></svg>
-      {note ? <span class="thumbNote">{note}</span> : null}
+    <div className={cn(THUMB, "shape")}>
+      <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} aria-hidden="true" className="size-full"><path d={d} className="fill-primary/15 stroke-primary stroke-[1.5]" /></svg>
+      {note ? <span className="absolute bottom-1 left-1.5 text-[11px] text-muted-foreground">{note}</span> : null}
     </div>
   );
 }
@@ -382,7 +383,11 @@ function Thumb({ card }: { card: Card }) {
   const [failed, setFailed] = useState(false);
   if (!card.thumb) return <Shape rings={card.footprint} />;
   if (failed) return <Shape rings={card.footprint} note="サムネイルを取得できず" />;
-  return <div class="thumb"><img src={thumbUrl(card.key)} alt={`${card.id} のサムネイル`} loading="lazy" width={270} height={200} onError={() => setFailed(true)} /></div>;
+  return <div className={THUMB}><img src={thumbUrl(card.key)} alt={`${card.id} のサムネイル`} loading="lazy" width={270} height={200} className="block size-full object-contain" onError={() => setFailed(true)} /></div>;
+}
+
+function ColHead({ children }: { children: ReactNode }) {
+  return <h4 className="mb-1 text-xs font-semibold text-muted-foreground">{children}</h4>;
 }
 
 function Files({ card }: { card: Card }) {
@@ -390,14 +395,18 @@ function Files({ card }: { card: Card }) {
   if (!card.files) return null;
   const off = st.unchecked.value.get(card.key);
   return (
-    <div class="col files">
-      <h4>画像ファイル</h4>
-      {!d ? <div class="note">調べています…</div> : !d.files ? null : d.files.problem ? <div class="bad">{d.files.problem}</div> : (
-        <ul>
+    <div className="col files @max-[880px]:col-start-2 @max-[620px]:col-start-1">
+      <ColHead>画像ファイル</ColHead>
+      {!d ? <Note>調べています…</Note> : !d.files ? null : d.files.problem ? <div className="bad text-xs text-destructive">{d.files.problem}</div> : (
+        <ul className="space-y-1 text-[13px]">
           {d.files.names.map((n, i) => (
-            <li key={i}><label title={n}><input type="checkbox" checked={!off?.has(i)} onChange={(e) => st.toggleFile(card.key, i, checked(e))} /> {n.split(/[\\/]/).pop()}</label></li>
+            <li key={i}>
+              <label title={n} className="flex cursor-pointer items-start gap-1.5 [overflow-wrap:anywhere]">
+                <Checkbox className="mt-0.5" checked={!off?.has(i)} onCheckedChange={(v) => st.toggleFile(card.key, i, v === true)} />{n.split(/[\\/]/).pop()}
+              </label>
+            </li>
           ))}
-          {d.files.more ? <li class="note">（ほかにもある）</li> : null}
+          {d.files.more ? <li><Note>（ほかにもある）</Note></li> : null}
         </ul>
       )}
     </div>
@@ -407,16 +416,21 @@ function Files({ card }: { card: Card }) {
 function Features({ card }: { card: Card }) {
   const d = st.details.value.get(card.key);
   if (!card.details) return null;
-  if (!d) return <div class="col features"><div class="note">写っている地物を調べています…</div></div>;
+  const col = "col features @max-[880px]:col-start-2 @max-[620px]:col-start-1";
+  if (!d) return <div className={col}><Note>写っている地物を調べています…</Note></div>;
   return (
-    <div class="col features">
+    <div className={col}>
       {d.sections.map((s, i) => (
-        <div class="sect" key={i}>
-          <h4>{s.heading}</h4>
-          <ul>{s.lines.map((l, j) => <li key={j} class={l.color ? "colored" : ""} style={l.color ? { background: l.color, color: textOn(l.color) } : undefined}>{l.text}</li>)}</ul>
+        <div className="sect mb-1" key={i}>
+          <ColHead>{s.heading}</ColHead>
+          <ul className="text-[13px]">
+            {s.lines.map((l, j) => (
+              <li key={j} className={cn("rounded-sm px-1 py-px [overflow-wrap:anywhere]", l.color && "colored my-px")} style={l.color ? { background: l.color, color: textOn(l.color) } : undefined}>{l.text}</li>
+            ))}
+          </ul>
         </div>
       ))}
-      {!d.sections.length ? <div class="note">写っている地物なし</div> : null}
+      {!d.sections.length ? <Note>写っている地物なし</Note> : null}
     </div>
   );
 }
@@ -435,28 +449,34 @@ function CardView({ card, observe }: { card: Card; observe: (el: Element | null)
   const withoutFiles = entry ? !entry.files : !card.files;
   const on = st.current.value === card.key;
   return (
-    <article class={`card${card.read ? "" : " unread"}${on ? " current" : ""}`} data-key={card.key} ref={observe}
-      onMouseEnter={() => { st.current.value = card.key; fm.highlight(card.key); }}>
-      <header>
-        {card.read ? null : <span class="dot" title="未読" aria-label="未読" />}
-        <b class="id">{card.id}</b>
-        <span class="when">{timeText(card.acquired)}</span>
-        {card.arrived !== null ? <span class="new">新着 {clock(card.arrived)}</span> : null}
-        {card.records !== null ? <span class={`recs${card.records ? " some" : ""}`}>{card.records ? `観測記録 ${fmt(card.records)} 件` : "観測記録なし"}</span> : null}
-        <span class="actions">
-        {withoutFiles
-          ? <button type="button" class="primary" onClick={() => void st.command("record", card)} title="観測記録の画像一覧に入れる（画像 ID・撮像日時・範囲はカタログから）">ファイルなしで記録</button>
-          : <button type="button" class="primary" onClick={() => void st.command("open", card)} title="チェックした画像ファイルを MIKAGE（QGIS）で開いて、その画像へ移動">MIKAGE で開く</button>}
-        <button type="button" onClick={() => void st.command("map", card)} title="QGIS の地図をこの画像の範囲へ移動して点滅">MIKAGE の地図に表示</button>
-        <button type="button" disabled={card.read} onClick={() => void st.markRead([card.key])}>既読</button>
+    <article data-key={card.key} ref={observe} onMouseEnter={() => { st.current.value = card.key; fm.highlight(card.key); }}
+      className={cn("card mb-2.5 scroll-m-2 rounded-lg border bg-card px-3 pt-2 pb-3 text-card-foreground shadow-xs", !card.read && "unread border-l-4 border-l-primary", on && "current ring-2 ring-[#f47230]/40")}>
+      <header className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        {card.read ? null : <span className="size-2 rounded-full bg-primary" title="未読" aria-label="未読" />}
+        <b className="id text-[15px] font-semibold break-all">{card.id}</b>
+        <span className="when text-muted-foreground tabular-nums">{timeText(card.acquired)}</span>
+        {card.arrived !== null ? <Badge className="new bg-[#f47230] text-white">新着 {clock(card.arrived)}</Badge> : null}
+        {card.records !== null ? (
+          <Badge variant="outline" className={cn("recs font-normal text-muted-foreground", card.records && "some border-success text-success")}>
+            {card.records ? `観測記録 ${fmt(card.records)} 件` : "観測記録なし"}
+          </Badge>
+        ) : null}
+        <span className="ml-auto flex flex-wrap gap-1.5">
+          {withoutFiles
+            ? <Button size="sm" onClick={() => void st.command("record", card)} title="観測記録の画像一覧に入れる（画像 ID・撮像日時・範囲はカタログから）">ファイルなしで記録</Button>
+            : <Button size="sm" onClick={() => void st.command("open", card)} title="チェックした画像ファイルを MIKAGE（QGIS）で開いて、その画像へ移動">MIKAGE で開く</Button>}
+          <Button variant="outline" size="sm" onClick={() => void st.command("map", card)} title="QGIS の地図をこの画像の範囲へ移動して点滅"><MapPinIcon />MIKAGE の地図に表示</Button>
+          <Button variant="outline" size="sm" disabled={card.read} onClick={() => void st.markRead([card.key])}>既読</Button>
         </span>
       </header>
-      <div class="body">
+      <div className="body grid grid-cols-[270px_minmax(230px,1.2fr)_minmax(130px,0.7fr)_minmax(170px,1fr)] items-start gap-x-3.5 gap-y-2.5 @max-[880px]:grid-cols-[270px_minmax(0,1fr)] @max-[620px]:grid-cols-1">
         <Thumb card={card} />
-        <div class="col attrs">
-          <table>
+        <div className="col attrs">
+          <table className="w-full border-collapse text-[13px]">
             <tbody>
-              {card.rows.map(([k, v], i) => <tr key={i}><th>{k}</th><td>{v}</td></tr>)}
+              {card.rows.map(([k, v], i) => (
+                <tr key={i}><th className="w-px py-px pr-2.5 text-left align-top font-normal whitespace-nowrap text-muted-foreground">{k}</th><td className="py-px [overflow-wrap:anywhere]">{v}</td></tr>
+              ))}
             </tbody>
           </table>
         </div>
@@ -469,22 +489,30 @@ function CardView({ card, observe }: { card: Card; observe: (el: Element | null)
 
 function CardList() {
   const list = useRef<HTMLDivElement>(null);
-  const io = useRef<IntersectionObserver | null>(null);
+  const near = useRef<IntersectionObserver | null>(null);
+  const seen = useRef<IntersectionObserver | null>(null);
   const placed = useRef<string>("");
   const v = st.visible.value;
-  if (!io.current && typeof IntersectionObserver !== "undefined") {
-    io.current = new IntersectionObserver((entries) => {
+  const cardOf = (e: IntersectionObserverEntry) => st.cards.value.find((c) => c.key === (e.target as HTMLElement).dataset.key);
+  if (!near.current && typeof IntersectionObserver !== "undefined") {
+    // 近づいたら写っている地物を調べる（少し先まで）
+    near.current = new IntersectionObserver((entries) => {
       for (const e of entries) {
-        if (!e.isIntersecting) continue;
-        const key = (e.target as HTMLElement).dataset.key!;
-        const card = st.cards.value.find((c) => c.key === key);
-        if (!card) continue;
-        if (card.details) st.want(key);
-        if (card.arrived !== null) st.sawArrival(key);
+        const card = e.isIntersecting ? cardOf(e) : undefined;
+        if (card?.details) st.want(card.key);
       }
     }, { root: null, rootMargin: "200px 0px" });
+    // 新着を見たことにするのは、カードの半分（または 150px）以上が見えたときだけ
+    seen.current = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting || e.intersectionRect.height < Math.min(150, e.boundingClientRect.height * 0.5)) continue;
+        const card = cardOf(e);
+        if (card && card.arrived !== null) st.sawArrival(card.key);
+      }
+    }, { root: null, threshold: [0, 0.25, 0.5, 0.75, 1] });
   }
-  const observe = (el: Element | null) => { if (el) io.current?.observe(el); };
+  useEffect(() => () => { near.current?.disconnect(); seen.current?.disconnect(); }, []);
+  const observe = (el: Element | null) => { if (el) { near.current?.observe(el); seen.current?.observe(el); } };
   // 条件を変えて並べ直したら: いちばん古い未読（なければいちばん下）を出す
   useEffect(() => {
     const at = st.lastAt.value;
@@ -498,17 +526,17 @@ function CardList() {
   });
   const arrivals = st.unseenArrivals.value;
   return (
-    <div class="cardScroll" ref={list}>
+    <div className="cardScroll @container relative min-h-0 flex-1 overflow-auto pb-16" ref={list}>
       {v.cards.map((c) => <CardView key={c.key} card={c} observe={observe} />)}
       {!v.cards.length && !st.busy.value ? (
-        <div class="emptyList">{st.cards.value.length ? "絞り込みに合う画像なし" : st.lastAt.value ? "条件に合う画像なし" : ""}</div>
+        <div className="emptyList py-10 text-center text-muted-foreground">{st.cards.value.length ? "絞り込みに合う画像なし" : st.lastAt.value ? "条件に合う画像なし" : ""}</div>
       ) : null}
-      {v.pending ? <div class="note pad">写っている地物を調べています（あと {fmt(v.pending)} 件）</div> : null}
+      {v.pending ? <Note className="px-1 py-2">写っている地物を調べています（あと {fmt(v.pending)} 件）</Note> : null}
       {arrivals.length ? (
-        <button type="button" class="newBelow primary" onClick={() => {
+        <Button className="newBelow sticky bottom-3 z-[5] mx-auto flex rounded-full px-4 shadow-lg" onClick={() => {
           const el = list.current?.querySelector(`[data-key="${CSS.escape(arrivals[0].key)}"]`);
           (el as HTMLElement | null)?.scrollIntoView({ block: "start", behavior: "smooth" });
-        }}>↓ 新着 {fmt(arrivals.length)} 件</button>
+        }}><ArrowDownIcon />新着 {fmt(arrivals.length)} 件</Button>
       ) : null}
     </div>
   );
@@ -520,22 +548,16 @@ function TopBar() {
   const s = st.state.value!;
   const c = st.shown.value;
   const filtered = v.cards.length !== cards.length;
+  const text = c ? `${st.savedName.value ? `「${st.savedName.value}」 ` : ""}${conditionsText(c, s.catalogs, st.areaChoices.value.labels)}` : "";
   return (
-    <div class="feedTop">
-      <div class="counts">
-        <b>{fmt(cards.length)} 件</b>・未読 {fmt(st.unread.value)} 件{filtered ? `（絞り込み ${fmt(v.cards.length)} 件）` : ""}
-        {c ? (() => {
-          const text = `${st.savedName.value ? `「${st.savedName.value}」 ` : ""}${conditionsText(c, s.catalogs, st.areaChoices.value.labels)}`;
-          return <span class="cond" title={`カードを出している条件: ${text}`}>{text}</span>;
-        })() : null}
+    <div className="feedTop flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[13px]">
+      <div className="counts flex min-w-0 flex-1 items-baseline gap-x-2.5 whitespace-nowrap">
+        <span><b>{fmt(cards.length)} 件</b>・未読 {fmt(st.unread.value)} 件{filtered ? `（絞り込み ${fmt(v.cards.length)} 件）` : ""}</span>
+        {c ? <span className="cond min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground" title={`カードを出している条件: ${text}`}>{text}</span> : null}
       </div>
-      <label class="check" title="「MIKAGE で開く」のたびに、前にこの画面から開いた画像を閉じる">
-        <input type="checkbox" checked={st.choices.value.closePrevious} onChange={(e) => void st.setChoice("closePrevious", checked(e))} /> 前の画像を閉じる
-      </label>
-      <label class="check" title="新着があったらブラウザの通知で知らせる（このページを開いている間）">
-        <input type="checkbox" checked={st.choices.value.notify} onChange={(e) => void st.setChoice("notify", checked(e))} /> 通知を受け取る
-      </label>
-      <button type="button" disabled={!st.unread.value} onClick={() => void st.markAllRead()}>すべて既読</button>
+      <Check checked={st.choices.value.closePrevious} onChange={(v2) => void st.setChoice("closePrevious", v2)} title="「MIKAGE で開く」のたびに、前にこの画面から開いた画像を閉じる">前の画像を閉じる</Check>
+      <Check checked={st.choices.value.notify} onChange={(v2) => void st.setChoice("notify", v2)} title="新着があったらブラウザの通知で知らせる（このページを開いている間）">通知を受け取る</Check>
+      <Button variant="outline" size="sm" disabled={!st.unread.value} onClick={() => void st.markAllRead()}>すべて既読</Button>
     </div>
   );
 }
@@ -552,8 +574,8 @@ export function FeedView() {
       fm.highlight(key);
       const el = document.querySelector(`#feedView [data-key="${CSS.escape(key)}"]`) as HTMLElement | null;
       el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-      el?.classList.add("flash");
-      setTimeout(() => el?.classList.remove("flash"), 1200);
+      el?.classList.add("animate-flash");
+      setTimeout(() => el?.classList.remove("animate-flash"), 1200);
     });
     const stop = effect(() => {
       fm.setFootprints(st.visible.value.cards);
@@ -566,8 +588,8 @@ export function FeedView() {
   const s = st.state.value;
   const why = st.problem.value;
   return (
-    <div class="feedLayout">
-      <aside class="feedSide">
+    <div className="feedLayout grid min-h-0 flex-1 grid-cols-[300px_minmax(0,1fr)_380px] max-[1300px]:grid-cols-[270px_minmax(0,1fr)_300px] max-[1000px]:grid-cols-[250px_minmax(0,1fr)]">
+      <aside className="feedSide min-h-0 overflow-auto border-r bg-background pb-6 text-[13px]">
         {s && !why ? (
           <>
             <SavedBox />
@@ -577,19 +599,22 @@ export function FeedView() {
           </>
         ) : null}
       </aside>
-      <section class="feedMain">
-        {why ? <div class="box warn">{why}</div> : s ? (
+      <section className="feedMain flex min-h-0 min-w-0 flex-col gap-1.5 px-3 pt-2">
+        {why ? <Notice tone="warn">{why}</Notice> : s ? (
           <>
             <TopBar />
-            {st.error.value ? <div class="box warn">{st.error.value}</div> : null}
-            {st.notes.value.map((n, i) => <div class="box info" key={i}>{n}</div>)}
+            {st.error.value ? <Notice tone="warn">{st.error.value}</Notice> : null}
+            {st.notes.value.map((n, i) => <Notice key={i}>{n}</Notice>)}
             <CardList />
           </>
-        ) : <div class="note pad">MIKAGE に聞いています…</div>}
+        ) : <Note className="px-1 py-2">MIKAGE に聞いています…</Note>}
       </section>
-      <div class="feedMapBox">
-        <div class="feedMap" ref={mapEl} />
-        <div class="note mapNote"><span class="dash" /> 検索の範囲　<span class="foot" /> 画像の範囲（クリックでカードへ）</div>
+      <div className="feedMapBox flex min-h-0 flex-col border-l bg-background max-[1000px]:hidden">
+        <div className="feedMap relative min-h-[200px] flex-1 bg-surface" ref={mapEl} />
+        <Note className="mapNote flex flex-wrap items-center gap-1 px-2.5 pt-1 pb-1.5">
+          <span className="inline-block w-5.5 border-t-2 border-dashed border-destructive" /> 検索の範囲
+          <span className="ml-1.5 inline-block h-2.5 w-3.5 border-2 border-primary bg-primary/10" /> 画像の範囲（クリックでカードへ）
+        </Note>
       </div>
     </div>
   );
