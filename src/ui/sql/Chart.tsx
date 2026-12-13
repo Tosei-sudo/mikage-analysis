@@ -103,7 +103,7 @@ export function Chart({ columns, rows, view, spec, selected, onSelect }: Props) 
   }, []);
   const some = selected.size > 0;
   const model = useMemo(() => build(columns, rows, view, spec), [columns, rows, view, spec]);
-  if (!model) return <div ref={box} className={CHART.box}><Note className="p-2">この結果ではグラフを描けない（数値の列か行がない）</Note></div>;
+  if (!model) return <div ref={box} className={CHART.box}><Note className="p-2">この結果ではグラフの描画不可（数値の列か行なし）</Note></div>;
   const legend = model.kind === "line" || model.kind === "scatter" ? model.groups : model.kind === "bar" ? model.series.map((name) => ({ name, other: false })) : [];
   const legendH = legend.length >= 2 ? 24 : 0;
   const { w } = size;

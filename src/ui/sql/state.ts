@@ -209,7 +209,7 @@ export async function run(): Promise<void> {
     if (n > CONFIRM_REQUESTS) {
       const ok = await modal("読み込みが多い", [
         el("p", { text: `この SQL の実行で、サーバーへ約 ${n.toLocaleString("ja-JP")} 回の要求を送信（同じサーバーへは 4 件ずつ）` }),
-        el("p", { class: "note", text: "表の読み込み条件か SQL の WHERE で絞ると減る。表ごとの件数は「読み込み計画」で確認" }),
+        el("p", { class: "note", text: "表の読み込み条件か SQL の WHERE で絞ると減少。表ごとの件数は「読み込み計画」で確認" }),
       ], [{ label: "取消", value: null }, { label: "実行", value: true, cls: "primary" }]);
       if (!ok) return;
     }
@@ -295,7 +295,7 @@ export async function runSparql(): Promise<void> {
     if (n > CONFIRM_REQUESTS) {
       const ok = await modal("読み込みが多い", [
         el("p", { text: `この SPARQL の実行で、サーバーへ約 ${n.toLocaleString("ja-JP")} 回の要求を送信（同じサーバーへは 4 件ずつ）` }),
-        el("p", { class: "note", text: "種類:・関係: を書くと取得する表が減る。表の読み込み条件（SQL の表の一覧）でも絞り込める。表ごとの件数は「読み込み計画」で確認" }),
+        el("p", { class: "note", text: "種類:・関係: を書くと取得する表が減少。表の読み込み条件（SQL の表の一覧）でも絞り込み可能。表ごとの件数は「読み込み計画」で確認" }),
       ], [{ label: "取消", value: null }, { label: "実行", value: true, cls: "primary" }]);
       if (!ok) return;
     }

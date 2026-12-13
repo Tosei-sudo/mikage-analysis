@@ -129,7 +129,7 @@ function Scatter({ pts, xName, yName }: { pts: [number, number][]; xName: string
 
 /** 種類どうしのつながり（リフト）の小さな図: 円に並べ、線の太さがリフト。 */
 function LiftGraph({ names, counts, edges }: { names: string[]; counts: number[]; edges: [number, number, number][] }) {
-  if (!edges.length) return <Note>リフトが 1 を超える 2 種類の組がない</Note>;
+  if (!edges.length) return <Note>リフトが 1 を超える 2 種類の組なし</Note>;
   const lay = liftLayout(counts, edges);
   return (
     <div className={AN_CHART}>
@@ -168,7 +168,7 @@ function Select({ value, onChange, options, empty }: { value: string; onChange: 
   return (
     <NativeSelect size="sm" containerClassName="w-full" value={value} onChange={(e) => onChange(e.target.value)}>
       {empty !== undefined ? <NativeSelectOption value="">{empty}</NativeSelectOption> : null}
-      {value && !options.some(([v]) => v === value) ? <NativeSelectOption value={value}>{value}（一覧にない）</NativeSelectOption> : null}
+      {value && !options.some(([v]) => v === value) ? <NativeSelectOption value={value}>{value}（一覧になし）</NativeSelectOption> : null}
       {options.map(([v, t]) => <NativeSelectOption key={v} value={v}>{t}</NativeSelectOption>)}
     </NativeSelect>
   );
@@ -206,17 +206,17 @@ function Form() {
       <Field label="レイヤー">
         <Select value={p.layer} onChange={(v) => set({ layer: v, typeCol: "", a: "", b: "", groupCol: "", weight: "" })} options={sources.map((l) => [l.spec.name, `${l.spec.name}（${fmt(l.data.rows.length)} 行）`])} empty="（選択）" />
       </Field>
-      {layer && !layer.spec.time && (k === "knox" || k === "mantel" || k === "hotspot" || k === "emerging") ? <div className="err text-xs text-destructive">このレイヤーには時刻の列がない（レイヤーの設定で選択）</div> : null}
+      {layer && !layer.spec.time && (k === "knox" || k === "mantel" || k === "hotspot" || k === "emerging") ? <div className="err text-xs text-destructive">このレイヤーに時刻の列なし（レイヤーの設定で選択）</div> : null}
       {usesType && layer ? (
         <>
-          {k === "items" ? <Field label="まとまりの列" hint="同じ値の行を 1 つのまとまりにする（画像の ID・地域・日など）"><Select value={p.groupCol} onChange={(v) => set({ groupCol: v })} options={[...(roles?.time ?? []).map((c) => [`${an.DAY_PREFIX}${c}`, `${c} の日`] as [string, string]), ...textCols.map((c) => [c, c] as [string, string])]} empty="（選択）" /></Field> : null}
+          {k === "items" ? <Field label="まとまりの列" hint="同じ値の行で 1 つのまとまり（画像の ID・地域・日など）"><Select value={p.groupCol} onChange={(v) => set({ groupCol: v })} options={[...(roles?.time ?? []).map((c) => [`${an.DAY_PREFIX}${c}`, `${c} の日`] as [string, string]), ...textCols.map((c) => [c, c] as [string, string])]} empty="（選択）" /></Field> : null}
           <Field label="種類の列"><Select value={p.typeCol} onChange={(v) => set({ typeCol: v, a: "", b: "" })} options={textCols.map((c) => [c, c])} empty={k === "k" ? "（なし: すべての行が A）" : "（選択）"} /></Field>
         </>
       ) : null}
       {k === "k" && layer ? (
         <>
           {p.typeCol ? <Field label="A"><Select value={p.a} onChange={(v) => set({ a: v, b: p.b === `v:${v}` ? "" : p.b })} options={kinds.map(([v, n]) => [v, `${v}（${fmt(n)}）`])} empty="（すべての行）" /></Field> : null}
-          <Field label="B" hint="A のまわりの B を数える。なしなら A どうし（1 種類の K 関数）">
+          <Field label="B" hint="A のまわりの B を計数。なしなら A どうし（1 種類の K 関数）">
             <Select value={p.b} onChange={(v) => set({ b: v })} empty="（なし: A どうし）" options={[
               ...kinds.filter(([v]) => v !== p.a).map(([v, n]) => [`v:${v}`, `${v}（${fmt(n)}）`] as [string, string]),
               ...sources.filter((l) => l.spec.name !== p.layer).map((l) => [`l:${l.spec.name}`, `レイヤー「${l.spec.name}」のすべての行`] as [string, string]),
@@ -228,7 +228,7 @@ function Form() {
       {k === "coloc" ? (
         <>
           <Field label="近さ"><Num value={p.dist} min={0.001} onChange={(v) => set({ dist: v })} /> m 以内</Field>
-          <Field label="時間差" hint="0 は時間を考慮しない"><Num value={p.dtDays} onChange={(v) => set({ dtDays: v })} /> 日以内（0 は考慮しない）</Field>
+          <Field label="時間差" hint="0 は時間の考慮なし"><Num value={p.dtDays} onChange={(v) => set({ dtDays: v })} /> 日以内（0 は考慮なし）</Field>
           <Field label="参加指数の下限"><Num value={p.minPI} step="0.05" onChange={(v) => set({ minPI: Math.min(1, v) })} /></Field>
           <Field label="組の大きさ"><Pick value={p.maxSize} onChange={(v) => set({ maxSize: Number(v) })} options={SIZES} /></Field>
         </>
@@ -246,7 +246,7 @@ function Form() {
           <Field label="時間の近さ" hint="カンマ区切りで複数指定"><Text value={p.dtList} onChange={(v) => set({ dtList: v })} /> 日</Field>
         </>
       ) : null}
-      {k === "mantel" ? <Field label="点の上限" hint="超えた分は抜き出して計算（多いと時間がかかる）"><Num value={p.maxN} min={10} step="100" onChange={(v) => set({ maxN: v })} /></Field> : null}
+      {k === "mantel" ? <Field label="点の上限" hint="超えた分は抜き出して計算（多いほど計算時間が増加）"><Num value={p.maxN} min={10} step="100" onChange={(v) => set({ maxN: v })} /></Field> : null}
       {k === "hotspot" || k === "emerging" ? (
         <>
           <Field label="格子">
@@ -257,15 +257,15 @@ function Form() {
             <Num value={p.step} min={0.001} onChange={(v) => set({ step: v })} width="5em" />
             <Pick value={p.stepUnit} onChange={(v) => set({ stepUnit: v as "hour" | "day" })} options={[["hour", "時間"], ["day", "日"]]} />
           </Field>
-          <Field label="場所の近さ" hint="中心どうしがこの距離以内の格子をまわりとする。0 は隣の格子"><Num value={p.nearKm} onChange={(v) => set({ nearKm: v })} width="5em" /> km（0 は隣）</Field>
+          <Field label="場所の近さ" hint="まわりは、中心どうしがこの距離以内の格子。0 は隣の格子"><Num value={p.nearKm} onChange={(v) => set({ nearKm: v })} width="5em" /> km（0 は隣）</Field>
           <Field label="時間の近さ" hint="まわりに入れる、前の時間の幅の数"><Num value={p.back} step="1" onChange={(v) => set({ back: Math.floor(v) })} width="4em" /> 個前まで</Field>
           <Field label="数える値"><Select value={p.weight} onChange={(v) => set({ weight: v })} options={numCols.map((c) => [c, `${c} の合計`])} empty="（点の数）" /></Field>
         </>
       ) : null}
-      {k !== "items" ? <Field label="範囲" hint="範囲の外の点は数えない"><Select value={p.area} onChange={(v) => set({ area: v })} options={an.areaLayers().map((l) => [l.spec.name, `面のレイヤー「${l.spec.name}」`])} empty="点を囲む凸包" /></Field> : null}
+      {k !== "items" ? <Field label="範囲" hint="範囲の外の点は対象外"><Select value={p.area} onChange={(v) => set({ area: v })} options={an.areaLayers().map((l) => [l.spec.name, `面のレイヤー「${l.spec.name}」`])} empty="点を囲む凸包" /></Field> : null}
       {ms.timeWindow.value ? <Check className="text-xs" checked={p.onlyWindow} onChange={(v) => set({ onlyWindow: v })}>時間の帯で選択した期間のみ</Check> : null}
       {usesSim ? (
-        <Field label="入れ替えの回数" hint="多いほど p 値が細かくなる（時間もかかる）">
+        <Field label="入れ替えの回数" hint="多いほど p 値の精度が向上（計算時間も増加）">
           <Pick value={p.nsim} onChange={(v) => set({ nsim: Number(v) })} options={[[19, "19 回"], [99, "99 回"], [999, "999 回"]]} />
           <span className="text-muted-foreground">乱数のシード</span> <Num value={p.seed} min={1} step="1" width="5em" onChange={(v) => set({ seed: Math.floor(v) })} />
         </Field>
@@ -351,13 +351,13 @@ function KView({ v }: { v: Extract<an.AnValue, { kind: "k" }> }) {
   return (
     <>
       <Summary>
-        {k.above.map((r) => <li key={`a${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} のまわりに {b} が偶然より<b>多い</b>（集まる）</li>)}
-        {k.below.map((r) => <li key={`b${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} のまわりに {b} が偶然より<b>少ない</b>（離れる）</li>)}
-        {!k.above.length && !k.below.length ? <li>どの距離でも包絡線の中（偶然と見分けられない）</li> : null}
+        {k.above.map((r) => <li key={`a${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} のまわりに {b} が偶然より<b>多数</b>（集中）</li>)}
+        {k.below.map((r) => <li key={`b${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} のまわりに {b} が偶然より<b>少数</b>（分散）</li>)}
+        {!k.above.length && !k.below.length ? <li>どの距離でも包絡線の中（偶然との区別不可）</li> : null}
       </Summary>
       <div ref={fig}><LineChart xs={k.r} xName={km ? "距離（km）" : "距離（m）"} yName="L(r) − r（m）" xFmt={km ? (x) => fmtNum(x / 1000) : fmtNum} lines={[{ ys: k.l, color: cssColor("--s1"), label: "L(r) − r（観測）" }]}
         band={k.nsim ? { lo: k.lo, hi: k.hi, label: bandLabel } : undefined} /></div>
-      <Note>0 より上はその距離で偶然より多い、下は少ない。包絡線の外が有意（各距離で {k.nsim ? fixed(2 / (k.nsim + 1) * 100, 1) : "—"}% 水準）。端の補正: 境界から r より内側の点のみを中心に計算</Note>
+      <Note>0 より上はその距離で偶然より多数、下は少数。包絡線の外が有意（各距離で {k.nsim ? fixed(2 / (k.nsim + 1) * 100, 1) : "—"}% 水準）。端の補正: 境界から r より内側の点のみを中心に計算</Note>
       <Saves title={title} svg={fig} axes={`横: ${km ? "距離（km）" : "距離（m）"}・縦: L(r) − r（m）`}
         legend={[{ label: "L(r) − r（観測）", color: cssColor("--s1") }, ...(k.nsim ? [{ label: bandLabel, color: opaque(cssColor("--muted-foreground"), cssColor("--surface"), 0.3) }] : [])]}
         deck={(t) => chartDeck(kDeck(k, { line: hexColor("var(--s1)"), band: hexColor("var(--muted-foreground)") }), t)}
@@ -379,7 +379,7 @@ function KnoxView({ v }: { v: Extract<an.AnValue, { kind: "knox" }> }) {
     <>
       <Summary>
         <li>点 {fmt(knox.n)}・組 {fmt(knox.pairs)}・時刻の入れ替え {fmt(knox.nsim)} 回</li>
-        {best && best.p <= 0.05 && best.ratio > 1 ? <li><b>{meters(best.ds)} 以内・{fixed(best.dt / 86400000, 2)} 日以内</b>の組が期待の {fixed(best.ratio, 2)} 倍（p = {pText(best.p)}）。近い場所・近い時期に<b>続けて起きている</b></li> : <li>近い場所・近い時期の組は、偶然と見分けられない</li>}
+        {best && best.p <= 0.05 && best.ratio > 1 ? <li><b>{meters(best.ds)} 以内・{fixed(best.dt / 86400000, 2)} 日以内</b>の組が期待の {fixed(best.ratio, 2)} 倍（p = {pText(best.p)}）。近い場所・近い時期に<b>続けて発生</b></li> : <li>近い場所・近い時期の組は、偶然との区別不可</li>}
       </Summary>
       <div className={cn(TABLE_BOX, "knox")}>
         <table className={cn(TABLE, "[&_td]:text-center [&_td]:align-top [&_td]:whitespace-nowrap [&_tbody_th]:static [&_tbody_th]:font-normal")}>
@@ -390,7 +390,7 @@ function KnoxView({ v }: { v: Extract<an.AnValue, { kind: "knox" }> }) {
           })}</tr>)}</tbody>
         </table>
       </div>
-      <Note>各ますは「観測 / 期待」と比。色は、期待より多く p ≤ 0.1・0.05・0.01 で濃くなる</Note>
+      <Note>各ますは「観測 / 期待」と比。色は、期待より多く p ≤ 0.1・0.05・0.01 ほど濃い色</Note>
       <Saves title={an.AN_LABEL.knox}
         png={(t) => { const tb = knoxTable(knox); return tableFigure({ ...tb, rowHead: true }, { ...t, note: [t.note, "比・観測 / 期待・p。色は期待より多く p ≤ 0.1・0.05・0.01"].join("。") }); }}
         deck={(t) => { const tb = knoxTable(knox); return tableDeck(tb.head, tb.rows, { ...t, note: [t.note, "比・観測 / 期待・p。色は期待より多く p ≤ 0.1・0.05・0.01"].join("。") }, tb.fill); }}
@@ -406,7 +406,7 @@ function MantelView({ v }: { v: Extract<an.AnValue, { kind: "mantel" }> }) {
     <>
       <Summary>
         <li>相関 r = <b>{fixed(m.r, 3)}</b>、p = <b>{pText(m.p)}</b>（時刻の入れ替え {fmt(m.nsim)} 回、点 {fmt(m.n)}）</li>
-        <li>{m.p <= 0.05 && m.r > 0 ? "近い場所どうしは近い時期に起きている（正の相関が有意）" : "場所の離れ方と時間の離れ方に、偶然を超える相関はない"}</li>
+        <li>{m.p <= 0.05 && m.r > 0 ? "近い場所どうしは近い時期に発生（正の相関が有意）" : "場所の離れ方と時間の離れ方に、偶然を超える相関なし"}</li>
       </Summary>
       <div ref={fig}><Scatter pts={m.sample} xName="場所の距離（km）" yName="時間の差（日）" /></div>
       <Note>散布図は組から {fmt(m.sample.length)} 組を抜き出したもの。p は相関が観測以上になる割合（片側）</Note>
@@ -475,7 +475,7 @@ function CoView({ v }: { v: Extract<an.AnValue, { kind: "coloc" }> }) {
   return (
     <>
       <Summary>
-        <li>点 {fmt(co.n)}・{co.patterns.length ? `${fmt(co.patterns.length)} 組が参加指数の下限を超過` : "参加指数の下限を超えた組はない"}{co.nsim ? `・種類の入れ替え ${fmt(co.nsim)} 回` : ""}</li>
+        <li>点 {fmt(co.n)}・{co.patterns.length ? `${fmt(co.patterns.length)} 組が参加指数の下限を超過` : "参加指数の下限を超えた組なし"}{co.nsim ? `・種類の入れ替え ${fmt(co.nsim)} 回` : ""}</li>
         {co.note ? <li>{co.note}</li> : null}
       </Summary>
       {co.patterns.length ? <Table head={["組", "参加指数", "参加率", "例", "p"]} active={shown}
@@ -505,11 +505,11 @@ function ItemsView({ v }: { v: Extract<an.AnValue, { kind: "items" }> }) {
         <ToggleGroupItem value="sets" className="px-3 text-xs">組</ToggleGroupItem>
         <ToggleGroupItem value="graph" className="px-3 text-xs">リフトの図</ToggleGroupItem>
       </ToggleGroup>
-      {tab === "rules" ? <Table head={["あれば", "ある", "支持度", "確信度", "リフト"]} rows={items.rules.slice(0, 300).map((r) => [label(r.from), label(r.to), fixed(r.support, 3), fixed(r.confidence, 3), fixed(r.lift, 2)])} /> : null}
+      {tab === "rules" ? <Table head={["条件部", "結論部", "支持度", "確信度", "リフト"]} rows={items.rules.slice(0, 300).map((r) => [label(r.from), label(r.to), fixed(r.support, 3), fixed(r.confidence, 3), fixed(r.lift, 2)])} /> : null}
       {tab === "sets" ? <Table head={["組", "まとまり", "支持度"]} rows={items.sets.slice(0, 300).map((s) => [label(s.items), fmt(s.count), fixed(s.support, 3)])} /> : null}
       {tab === "graph" ? <div ref={fig}><LiftGraph names={names} counts={items.itemCounts} edges={pairs} /></div> : null}
-      <Note>支持度 = その組が出るまとまりの割合。確信度 = 「あれば」の組があるまとまりのうち「ある」もある割合。リフト = 確信度 ÷ 「ある」のみの割合（1 より大きいと一緒に出やすい）</Note>
-      {tab === "rules" ? <Saves title="共起ルール" csv={[{ name: "共起ルール", head: ["あれば", "ある", "支持度", "確信度", "リフト", "まとまりの数"], rows: () => items.rules.map((r) => [label(r.from), label(r.to), r.support, r.confidence, r.lift, r.count]) }]} /> : null}
+      <Note>支持度 = その組が出るまとまりの割合。確信度 = 条件部の組を含むまとまりのうち、結論部も含む割合。リフト = 確信度 ÷ 結論部のみの割合（1 超で共起の傾向）</Note>
+      {tab === "rules" ? <Saves title="共起ルール" csv={[{ name: "共起ルール", head: ["条件部", "結論部", "支持度", "確信度", "リフト", "まとまりの数"], rows: () => items.rules.map((r) => [label(r.from), label(r.to), r.support, r.confidence, r.lift, r.count]) }]} /> : null}
       {tab === "sets" ? <Saves title="よく出る組" csv={[{ name: "よく出る組", head: ["組", "大きさ", "まとまり", "支持度"], rows: () => items.sets.map((x) => [label(x.items), x.items.length, x.count, x.support]) }]} /> : null}
       {tab === "graph" && pairs.length ? <Saves title="種類どうしのリフト" svg={fig} legend={[{ label: "線の太さ = リフト、点の大きさ = まとまりの数", color: cssColor("--s1"), icon: { shape: "circle" } }]}
         deck={(t) => sceneDeck(liftScene(liftLayout(items.itemCounts, pairs), names, {
@@ -531,7 +531,7 @@ function Result() {
       <Bar className="gap-2">
         <h3 className="text-sm font-semibold">{an.AN_LABEL[r.params.kind]}</h3>
         <Note>{r.seconds.toFixed(1)} 秒</Note>
-        <Button variant="outline" size="xs" className="ml-auto" disabled={!linked} title={linked ? "結果の問い・地図のレイヤー・この分析の条件を分析ノートに追加" : "分析したレイヤーが現在の結果のものでないため追加できない"} onClick={() => void addToNote("map")}><NotebookPenIcon />ノートに追加</Button>
+        <Button variant="outline" size="xs" className="ml-auto" disabled={!linked} title={linked ? "結果の問い・地図のレイヤー・この分析の条件を分析ノートに追加" : "分析したレイヤーが現在の結果のものでないため追加不可"} onClick={() => void addToNote("map")}><NotebookPenIcon />ノートに追加</Button>
       </Bar>
       <Note>{r.params.layer}: {r.note}</Note>
       {v.kind === "k" ? <KView v={v} /> : null}

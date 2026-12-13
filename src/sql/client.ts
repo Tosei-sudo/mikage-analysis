@@ -27,7 +27,7 @@ export function browserClient(opt: { ignoreWork?: boolean } = {}): Client {
       if (k && (!refresh || performance.now() / 1000 - k.at < FRESH_SECONDS)) return k.info;
       try {
         const raw = await esri(url, {});
-        if (!Array.isArray(raw.fields)) throw new EsriError("レイヤーの情報に fields がない。表の URL か確認");
+        if (!Array.isArray(raw.fields)) throw new EsriError("レイヤーの情報に fields なし。表の URL か確認");
         const info = new LayerInfo(raw);
         kept.set(url, { at: performance.now() / 1000, info });
         return info;

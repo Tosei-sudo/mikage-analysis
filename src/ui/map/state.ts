@@ -156,7 +156,7 @@ export function replaceData(id: number): void {
   if (!r || !l) return;
   const missing = missingColumns(l.spec, r.columns);
   if (missing.length) {
-    status(`現在の結果に列がない: ${missing.join("、")}`, "warn");
+    status(`現在の結果に列なし: ${missing.join("、")}`, "warn");
     return;
   }
   layers.value = layers.value.map((x) => (x.id === id ? { ...x, data: dataOf(r) } : x));
@@ -193,7 +193,7 @@ export function loadAreas(): Promise<void> {
   areaLoading ??= (async () => {
     const t = sql.tables.value.find((x) => x.kind === "TBL_NAMED_AREA");
     if (!t) {
-      areaProblem.value = "地域の表がないため、地域の ID から形を取得できない（管理者に連絡: namedAreas）";
+      areaProblem.value = "地域の表がないため、地域の ID から形の取得不可（管理者に連絡: namedAreas）";
       return;
     }
     areaProblem.value = "";
@@ -203,7 +203,7 @@ export function loadAreas(): Promise<void> {
       const idCol = (t.roles.id ?? "NAMED_AREA_ID").toUpperCase();
       const ii = got.columns.findIndex((c) => c.name.toUpperCase() === idCol);
       const si = got.columns.findIndex((c) => c.name.toUpperCase() === "SHAPE");
-      if (ii < 0 || si < 0) throw new Error(`${t.name} に ${idCol} か形状がない`);
+      if (ii < 0 || si < 0) throw new Error(`${t.name} に ${idCol} か形状なし`);
       const wkt = new WKT();
       const out: AreaShapes = new Map();
       for (const r of got.rows) {

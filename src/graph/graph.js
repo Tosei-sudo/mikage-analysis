@@ -83,7 +83,7 @@ export function computeView() {
   let list = [...ids];
   if (list.length > NODE_LIMIT) {
     list.sort((x, y) => deg(y) - deg(x));
-    note("warn", `図の点が ${fmt(list.length)} あるため、つながりの多い ${fmt(NODE_LIMIT)} 点のみ表示。種類を非表示にするか、集約の件数を下げる`);
+    note("warn", `図の点が ${fmt(list.length)} あるため、つながりの多い ${fmt(NODE_LIMIT)} 点のみ表示。種類の非表示か、集約の件数の引き下げで軽減`);
     list = list.slice(0, NODE_LIMIT);
   }
   const keep = new Set(list);
@@ -708,7 +708,7 @@ export function underlying(v) {
 }
 export async function expandView(v) {
   if (!v || S.busy) return;
-  if (v.kindNode) { status("種類ごとに集約した図では展開できない。「種類ごとに集約」を解除", "warn"); return; }
+  if (v.kindNode) { status("種類ごとに集約した図では展開不可。「種類ごとに集約」を解除", "warn"); return; }
   if (v.group) { S.openGroups.add(v.id); refresh(0.5); return; }
   const before = S.shown.size;
   await busy(`「${v.label}」のつながりを取得中…`, () => expandStep(underlying(v)));
@@ -734,7 +734,7 @@ export function findPath(from, to) {
     if (id === to) break;
     for (const n of viewNeighbors(id)) if (!prev.has(n)) { prev.set(n, id); q.push(n); }
   }
-  if (!prev.has(to)) { status("図の中ではこの 2 点はつながっていない。展開してから再試行", "warn"); return; }
+  if (!prev.has(to)) { status("図の中ではこの 2 点のつながりなし。展開してから再試行", "warn"); return; }
   const path = [];
   for (let id = to; id !== null; id = prev.get(id)) path.unshift(id);
   S.path = path;

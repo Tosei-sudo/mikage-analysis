@@ -46,7 +46,7 @@ function ColSelect({ value, onChange, columns, empty, label }: { value: string; 
     <Row label={label}>
       <NativeSelect size="sm" containerClassName="w-full" value={value} onChange={(e) => onChange(e.target.value)}>
         {empty !== undefined ? <NativeSelectOption value="">{empty}</NativeSelectOption> : null}
-        {value && !columns.includes(value) ? <NativeSelectOption value={value}>{value}（結果にない）</NativeSelectOption> : null}
+        {value && !columns.includes(value) ? <NativeSelectOption value={value}>{value}（結果になし）</NativeSelectOption> : null}
         {columns.map((c) => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}
       </NativeSelect>
     </Row>
@@ -151,7 +151,7 @@ function SymbolEdit({ layer }: { layer: ms.MapLayer }) {
             </Row>
           ) : null}
         </>
-      ) : s.color ? <Note>値の大きさ・正負で色分け中のため、変更できるのは記号のみ</Note> : null}
+      ) : s.color ? <Note>値の大きさ・正負で色分け中のため、変更可能なのは記号のみ</Note> : null}
     </div>
   );
 }
@@ -368,13 +368,13 @@ function TimeBand() {
     <div className="timeBand flex flex-col gap-1">
       <Bar className="gap-x-3">
         <span className="text-sm font-semibold">時間</span>
-        <Button variant="outline" size="sm" onClick={play} title="選択した幅のまま、時間を進める">{ms.playing.value ? <><SquareIcon />停止</> : <><PlayIcon />再生</>}</Button>
+        <Button variant="outline" size="sm" onClick={play} title="選択した幅のまま時間を再生">{ms.playing.value ? <><SquareIcon />停止</> : <><PlayIcon />再生</>}</Button>
         <InlineField label="速さ">
           <NativeSelect size="sm" value={ms.speed.value} onChange={(e) => { ms.speed.value = Number(e.target.value); }}>
             <NativeSelectOption value={60}>遅い（60 秒）</NativeSelectOption><NativeSelectOption value={20}>標準（20 秒）</NativeSelectOption><NativeSelectOption value={8}>速い（8 秒）</NativeSelectOption>
           </NativeSelect>
         </InlineField>
-        <Check className="text-xs" checked={ms.cumulative.value} onChange={(v) => { ms.cumulative.value = v; }}>軌跡を残す</Check>
+        <Check className="text-xs" checked={ms.cumulative.value} onChange={(v) => { ms.cumulative.value = v; }}>軌跡を表示</Check>
         <Note className="tabular-nums">{win ? `${timeLabel(win[0], hist.width)} 〜 ${timeLabel(win[1], hist.width)}` : `${timeLabel(lo, hist.width)} 〜 ${timeLabel(hi, hist.width)}（すべて）`}・{fmt(shown)} 行</Note>
         <Button variant="outline" size="sm" className="ml-auto" disabled={!win} onClick={() => { ms.playing.value = false; ms.timeWindow.value = null; }}>すべての時間</Button>
       </Bar>
@@ -427,7 +427,7 @@ export function MapView() {
         <Bar className="mapBar gap-2">
           <Button variant="outline" size="sm" onClick={() => ctl.fitAll()} disabled={none}><Maximize2Icon />全体を表示</Button>
           <ButtonGroup>
-            <Button variant="outline" size="sm" disabled={!sel} onClick={() => { if (!ctl.fitSelected()) status("選択した行は表示中のレイヤーにない", "warn"); }}><CrosshairIcon />選択した行へ移動{sel ? `（${fmt(sel)}）` : ""}</Button>
+            <Button variant="outline" size="sm" disabled={!sel} onClick={() => { if (!ctl.fitSelected()) status("選択した行は表示中のレイヤーになし", "warn"); }}><CrosshairIcon />選択した行へ移動{sel ? `（${fmt(sel)}）` : ""}</Button>
             <Button variant="outline" size="sm" disabled={!sel} onClick={() => { sql.selected.value = new Set(); }}>選択を解除</Button>
           </ButtonGroup>
           <ButtonGroup>

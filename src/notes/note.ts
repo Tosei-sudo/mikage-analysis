@@ -78,19 +78,19 @@ export function parseNote(text: string, problems: string[] = []): Note {
   try {
     v = JSON.parse(text.replace(/^﻿/, ""));
   } catch (e) {
-    throw new NoteError(`JSON として読めない: ${(e as Error).message}`);
+    throw new NoteError(`JSON として読み込み不可: ${(e as Error).message}`);
   }
-  if (!isObj(v) || v.format !== NOTE_FORMAT) throw new NoteError("分析ノートのファイルではない（format が mikage-analysis-note でない）");
+  if (!isObj(v) || v.format !== NOTE_FORMAT) throw new NoteError("分析ノート以外のファイル（format が mikage-analysis-note 以外）");
   if (typeof v.version !== "number" || v.version > NOTE_VERSION) throw new NoteError(`新しい版のノート（version ${String(v.version)}）。このツールを更新`);
   const entries: NoteEntry[] = [];
   (Array.isArray(v.entries) ? v.entries : []).forEach((e, i) => {
     if (!isObj(e) || typeof e.text !== "string" || !e.text.trim()) {
-      problems.push(`${i + 1} 番目に問いがない`);
+      problems.push(`${i + 1} 番目に問いなし`);
       return;
     }
     const c = isObj(e.chart) && ["bar", "line", "scatter", "hist"].includes(e.chart.kind as string) ? e.chart : null;
     const map = (Array.isArray(e.map) ? e.map : []).map(layerOf);
-    if (map.some((m) => !m)) problems.push(`${i + 1} 番目の地図のレイヤーで読めないものを除外`);
+    if (map.some((m) => !m)) problems.push(`${i + 1} 番目の地図のレイヤーで読み込み不可のものを除外`);
     entries.push({
       title: str(e.title, `問い ${i + 1}`), lang: e.lang === "sparql" ? "sparql" : "sql", text: e.text,
       values: isObj(e.values) ? Object.fromEntries(Object.entries(e.values).filter(([, x]) => typeof x === "string")) as Record<string, string> : {},

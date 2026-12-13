@@ -132,7 +132,7 @@ describe("MIKAGE から開く", () => {
     expect(refused).toBe(403);
     const [png] = await Promise.all([page.waitForEvent("download"), page.click(".mapBar button:has-text('PNG で保存')")]);
     expect((await png.path()) && png.suggestedFilename()).toMatch(/\.png$/);
-    expect(await page.textContent("#status")).not.toContain("画像にできない");
+    expect(await page.textContent("#status")).not.toContain("画像化不可");
     expect(direct).toEqual([]);
   });
 
@@ -173,7 +173,7 @@ describe("MIKAGE から開く", () => {
     await page.waitForTimeout(100);
     await page.waitForFunction(() => !(window as unknown as { __analysis: { sql: { running: { value: boolean } } } }).__analysis.sql.running.value, null, { timeout: 60_000 });
     const error = await page.evaluate(() => (window as unknown as { __analysis: { sql: { error: { value: string } } } }).__analysis.sql.error.value);
-    expect(error).toContain("MIKAGE に届かない");
+    expect(error).toContain("MIKAGE に接続不可");
   });
 
   it("ページのエラーがない", () => {

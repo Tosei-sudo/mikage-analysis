@@ -145,8 +145,8 @@ describe("アイコン", () => {
     const back = readIconFile("﻿" + text);
     expect(back.kinds).toEqual({ thing: { glyph: "ship", color: "#123456" } });
     expect(back.values).toEqual({ 貨物船: { glyph: "ship" } });
-    expect(() => readIconFile("{}")).toThrow("アイコンのファイルでない");
-    expect(() => readIconFile("not json")).toThrow("JSON として読めない");
+    expect(() => readIconFile("{}")).toThrow("アイコン以外のファイル");
+    expect(() => readIconFile("not json")).toThrow("JSON として読み込み不可");
   });
 });
 

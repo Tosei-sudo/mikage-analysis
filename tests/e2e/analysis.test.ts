@@ -81,7 +81,7 @@ describe("空間・時空間の分析", () => {
     expect(result!.value.k.nB).toBe(100);
     expect(result!.value.k.r).toHaveLength(40);
     expect(result!.value.k.above.length).toBeGreaterThan(0);
-    expect(await page.textContent(".anResult")).toContain("偶然より多い");
+    expect(await page.textContent(".anResult")).toContain("偶然より多数");
     expect(await page.$$(".anResult svg path.envelope")).toHaveLength(1);
     // 1 種類: B を「なし」
     const uni = await analyse({ b: "" });

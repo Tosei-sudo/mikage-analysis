@@ -120,20 +120,20 @@ export function conditionProblem(text: string): string | null {
   let depth = 0;
   for (const m of (text || "").matchAll(CONDITION_TOKEN)) {
     const t = m[0];
-    if (t === "'" || t === '"') return "引用符（' または \"）が閉じていない";
+    if (t === "'" || t === '"') return "引用符（' または \"）の閉じ忘れ";
     if (t === "(") depth++;
     else if (t === ")") {
       depth--;
       if (depth < 0) return "閉じ括弧 ) が開き括弧より多い";
-    } else if (t === "--" || t === "/*") return "コメント（-- や /*）は使用できない";
-    else if (t === ";") return "; は使用できない（条件は 1 つの式）";
+    } else if (t === "--" || t === "/*") return "コメント（-- や /*）は使用不可";
+    else if (t === ";") return "; は使用不可（条件は 1 つの式）";
   }
-  return depth ? "括弧 ( が閉じていない" : null;
+  return depth ? "括弧 ( の閉じ忘れ" : null;
 }
 
 export function ownCondition(text: string): string {
   const problem = conditionProblem(text);
-  if (problem) throw new EsriFailure(`条件を使用できない: ${problem}（${text.trim()}）`);
+  if (problem) throw new EsriFailure(`条件は使用不可: ${problem}（${text.trim()}）`);
   return `(${text.trim()})`;
 }
 

@@ -94,7 +94,7 @@ export function LinkBuilder() {
           </NativeSelect>
         </InlineField>
       </div>
-      {text ? <pre className={PREVIEW}>{text}</pre> : <Note>起点の種類を選択すると、ここに SPARQL を表示。「SPARQL」で追記できる</Note>}
+      {text ? <pre className={PREVIEW}>{text}</pre> : <Note>起点の種類を選択すると、ここに SPARQL を表示。「SPARQL」で追記可能</Note>}
     </div>
   );
 }

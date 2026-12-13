@@ -53,7 +53,7 @@ export async function refreshTable(client: Client, t: WorkTable, opt: { limit: n
   };
   if (!known) return whole();
   const clauses = base(table, t.condition);
-  if (!clauses) throw new AnalysisError(`${t.name} の読み込み条件を使用できない: ${t.condition}`);
+  if (!clauses) throw new AnalysisError(`${t.name} の読み込み条件は使用不可: ${t.condition}`);
   const where = clauses.join(" AND ") || "1=1";
   const idsAnswer = await client.ask(`${t.url}/query`, { where, returnIdsOnly: "true" });
   const ids = new Set<unknown>((idsAnswer.objectIds || []).map((n: unknown) => Number(n)));

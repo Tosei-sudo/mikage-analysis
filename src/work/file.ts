@@ -31,7 +31,7 @@ export function exportWork(w: Work, config: string, now = Date.now()): Uint8Arra
     db.add(META, [{ name: "KEY", type: "TEXT" }, { name: "VALUE", type: "TEXT" }], meta);
     const list = [...w.tables.values()];
     for (const t of list) {
-      if (t.name.startsWith("_MIKAGE")) throw new WorkFileError(`表の名前 ${t.name} は使用できない`);
+      if (t.name.startsWith("_MIKAGE")) throw new WorkFileError(`表の名前 ${t.name} は使用不可`);
       db.add(t.name, t.columns, t.rows);
     }
     db.add(TABLES, TABLE_COLUMNS, list.map((t) => [
@@ -45,8 +45,8 @@ export function exportWork(w: Work, config: string, now = Date.now()): Uint8Arra
 
 /** ファイルのバイトから作業データを（name はファイルの名前）。 */
 export function importWork(bytes: Uint8Array, name: string): Work {
-  if (bytes.length > MAX_BYTES) throw new WorkFileError(`ファイルが大きすぎる（${Math.round(bytes.length / 1048576).toLocaleString("ja-JP")} MB。1 GB まで）`);
-  if (bytes.length < 100 || new TextDecoder().decode(bytes.subarray(0, 15)) !== "SQLite format 3") throw new WorkFileError("SQLite のファイルではない");
+  if (bytes.length > MAX_BYTES) throw new WorkFileError(`ファイルのサイズが過大（${Math.round(bytes.length / 1048576).toLocaleString("ja-JP")} MB。1 GB まで）`);
+  if (bytes.length < 100 || new TextDecoder().decode(bytes.subarray(0, 15)) !== "SQLite format 3") throw new WorkFileError("SQLite 以外のファイル");
   const s = sqlite();
   const capi = s.capi;
   const db = new s.oo1.DB(":memory:", "c");
@@ -56,7 +56,7 @@ export function importWork(bytes: Uint8Array, name: string): Work {
       capi.SQLITE_DESERIALIZE_FREEONCLOSE | capi.SQLITE_DESERIALIZE_READONLY);
     // 失敗しても、FREEONCLOSE なので SQLite がバッファを解放する（ここで解放すると二重になる）
     if (rc) {
-      throw new WorkFileError(`ファイルを開けない（${capi.sqlite3_js_rc_str(rc)}）`);
+      throw new WorkFileError(`ファイルの読み込みに失敗（${capi.sqlite3_js_rc_str(rc)}）`);
     }
     const rows = (sql: string): unknown[][] => {
       const out: unknown[][] = [];
@@ -72,15 +72,15 @@ export function importWork(bytes: Uint8Array, name: string): Work {
     try {
       meta = new Map(rows(`SELECT KEY, VALUE FROM ${META}`).map(([k, v]) => [String(k), String(v)]));
     } catch {
-      throw new WorkFileError("MIKAGE 統合データ分析の作業データではない（_MIKAGE_ANALYSIS の表がない）");
+      throw new WorkFileError("MIKAGE 統合データ分析の作業データ以外のファイル（_MIKAGE_ANALYSIS の表なし）");
     }
-    if (meta.get("format") !== FORMAT) throw new WorkFileError("MIKAGE 統合データ分析の作業データではない");
+    if (meta.get("format") !== FORMAT) throw new WorkFileError("MIKAGE 統合データ分析の作業データ以外のファイル");
     if (Number(meta.get("version")) > VERSION) throw new WorkFileError(`新しい版の作業データ（${meta.get("version")}）。このツールを更新`);
     const tables = new Map<string, WorkTable>();
     for (const r of rows(`SELECT ${TABLE_COLUMNS.map((c) => c.name).join(", ")} FROM ${TABLES} ORDER BY rowid`)) {
       const [tname, title, kind, url, where, roles, condition, readAt, info, columns] = r as [string, string, string, string, string | null, string, string, number, string, string];
       const cols = JSON.parse(columns) as Column[];
-      if (!Array.isArray(cols) || !cols.length || cols.some((c) => typeof c?.name !== "string")) throw new WorkFileError(`${tname} の列を読めない`);
+      if (!Array.isArray(cols) || !cols.length || cols.some((c) => typeof c?.name !== "string")) throw new WorkFileError(`${tname} の列が読み込み不可`);
       const names = cols.map((c) => quoteName(c.name)).join(", ");
       tables.set(String(tname), {
         name: String(tname), title: String(title ?? tname), kind: String(kind ?? ""), url: String(url ?? ""), where: where ? String(where) : null,

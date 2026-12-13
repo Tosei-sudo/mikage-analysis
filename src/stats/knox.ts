@@ -136,7 +136,7 @@ export function mantel(inp: MantelInput, progress: Progress = () => {}, stopped:
     sst += d * g;
   }
   const den = Math.sqrt(M * ss2 - ss * ss) * Math.sqrt(M * st2 - st * st);
-  if (!(den > 0)) throw new TooBig("場所か時刻がすべて同じため、相関を計算できない");
+  if (!(den > 0)) throw new TooBig("場所か時刻がすべて同じため、相関の計算不可");
   const corr = (cross: number) => (M * cross - ss * st) / den;
   const r = corr(sst);
   const perm = t.slice();

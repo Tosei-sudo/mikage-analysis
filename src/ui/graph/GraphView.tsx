@@ -101,13 +101,13 @@ function Toolbar() {
   return (
     <div id="toolbar" className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b bg-background px-4 py-1.5">
       <ToggleGroup type="single" variant="outline" size="sm" value={mode} aria-label="取得の方法" onValueChange={(v) => { if (v) ui.setMode(v); }}>
-        <ToggleGroupItem id="modeStart" value="start" title="名前・ID で検索した点から、つながりをたどる" className="px-3">起点から</ToggleGroupItem>
+        <ToggleGroupItem id="modeStart" value="start" title="名前・ID で検索した点を起点に、つながりを取得" className="px-3">起点から</ToggleGroupItem>
         <ToggleGroupItem id="modeAll" value="all" title="期間内の記録と基礎情報をまとめて取得" className="px-3">すべて</ToggleGroupItem>
       </ToggleGroup>
       {/* どちらの読み方の欄も置いておき、使わないほうを隠す（読み込み直しても #search がある） */}
       <span className={cn("contents", mode !== "start" && "hidden")}>
         <SearchBox />
-        <Choice id="steps" label="段数" title="起点からたどる段数。2 段目からは、分類・カテゴリーなど多くの点につながる点は展開しない" options={[["1", "1"], ["2", "2"], ["3", "3"]]} />
+        <Choice id="steps" label="段数" title="起点からたどる段数。2 段目からは、分類・カテゴリーなど多くの点につながる点は展開対象外" options={[["1", "1"], ["2", "2"], ["3", "3"]]} />
       </span>
       <span className={cn("contents", mode === "start" && "hidden")}>
         <Choice id="period" label="期間" title="観測記録・撮像依頼・通報など日時のある記録の期間（基礎情報はすべて取得）"
@@ -124,7 +124,7 @@ function Toolbar() {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="menuList">
           <DropdownMenuItem id="btnPng" onSelect={() => void ui.saveGraph("png")}>PNG で保存</DropdownMenuItem>
-          <DropdownMenuItem id="btnPptx" title="点・線・名前を図形で保存（PowerPoint で移動できる）" onSelect={() => void ui.saveGraph("pptx")}>PowerPoint で保存</DropdownMenuItem>
+          <DropdownMenuItem id="btnPptx" title="点・線・名前を図形で保存（PowerPoint で移動可能）" onSelect={() => void ui.saveGraph("pptx")}>PowerPoint で保存</DropdownMenuItem>
           <DropdownMenuItem id="btnNodesCsv" onSelect={() => void ui.saveGraph("nodes")}>点の一覧を CSV で保存</DropdownMenuItem>
           <DropdownMenuItem id="btnEdgesCsv" onSelect={() => void ui.saveGraph("edges")}>線の一覧を CSV で保存</DropdownMenuItem>
         </DropdownMenuContent>
@@ -480,9 +480,9 @@ function Welcome() {
             <h2 className="mb-1.5 text-xl font-semibold">管理データのつながりを図で表示</h2>
             <p className="help my-1 mb-3 text-muted-foreground">観測記録・モノ・分類・個体・共有の地域・建物・撮像依頼・画像・イベント・参考情報・組織・通報などの行を点、ID の列と紐付けの表を線にして描画。表は読み取りのみ（書き込みなし）</p>
             <ol className="steps list-decimal space-y-1 pl-5">
-              <li>上の「設定ファイルを開く…」で、プラグインの設定ファイル（config.json）を選択。ここにドロップしても開ける</li>
+              <li>上の「設定ファイルを開く…」で、プラグインの設定ファイル（config.json）を選択。ここへのドロップも可能</li>
               <li>サインインの窓が出たら、ポータル（サーバー）のアカウントでサインイン</li>
-              <li>「起点から」は、地域・組織・建物・モノ・依頼などを名前で検索し、そこからつながりをたどる。「すべて」は、期間内の記録と基礎情報をまとめて取得</li>
+              <li>「起点から」は、地域・組織・建物・モノ・依頼などを名前で検索し、そこからつながりを取得。「すべて」は、期間内の記録と基礎情報をまとめて取得</li>
               <li>点をダブルクリックで、その点のつながりを展開</li>
             </ol>
             <div className="drop my-4 rounded-lg border-2 border-dashed p-7 text-center text-muted-foreground [.dragging_&]:border-primary [.dragging_&]:text-primary">設定ファイル（.json・.jsonc）をここにドロップ</div>

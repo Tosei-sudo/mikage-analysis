@@ -94,7 +94,7 @@ export function loadJsonc(src) {
   try {
     return JSON.parse(stripJsonc(src));
   } catch (e) {
-    throw new Error(`JSON として読めない（${e.message}）`);
+    throw new Error(`JSON として読み込み不可（${e.message}）`);
   }
 }
 /** token を除いた写し（ブラウザに控えるとき）。 */

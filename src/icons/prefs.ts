@@ -86,9 +86,9 @@ export function readIconFile(text: string): IconFile {
   try {
     o = JSON.parse(text.replace(/^﻿/, ""));
   } catch {
-    throw new Error("JSON として読めない");
+    throw new Error("JSON として読み込み不可");
   }
-  if (!o || typeof o !== "object" || (o as Record<string, unknown>).format !== ICON_FILE) throw new Error("アイコンのファイルでない（「アイコン」の「JSON で保存」で作ったファイルを選択）");
+  if (!o || typeof o !== "object" || (o as Record<string, unknown>).format !== ICON_FILE) throw new Error("アイコン以外のファイル（「アイコン」の「JSON で保存」で作ったファイルを選択）");
   const f = o as Record<string, unknown>;
   return { kinds: cleanMap(f.kinds), values: cleanMap(f.values) };
 }

@@ -519,7 +519,7 @@ function selectInExtent(ext: Extent): void {
     }
   }
   if (!any) {
-    status("囲んで選択できるのは、現在の結果のレイヤーのみ", "warn");
+    status("囲んで選択可能なのは、現在の結果のレイヤーのみ", "warn");
     return;
   }
   sql.selected.value = next;
@@ -633,8 +633,8 @@ function mapCanvas(): Promise<HTMLCanvasElement | null> {
       } catch {
         status(
           mikage.on
-            ? "背景地図のタイルを画像にできない。背景地図を「なし」にして保存"
-            : "背景地図のタイルを画像にできない（タイルのサーバーが CORS を許可していない）。MIKAGE から起動するか、背景地図を「なし」にして保存",
+            ? "背景地図のタイルは画像化不可。背景地図を「なし」にして保存"
+            : "背景地図のタイルは画像化不可（タイルのサーバーが CORS を許可していない）。MIKAGE から起動するか、背景地図を「なし」にして保存",
           "bad",
         );
         res(null);

@@ -158,7 +158,7 @@ function DrawnSave({ rings }: { rings: number[][][] }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   if (!open) {
-    return <Button variant="outline" size="sm" onClick={() => { setText(`範囲 ${timeText(Date.now())}`); setOpen(true); }} title="描いた範囲に名前を付けて MIKAGE の「保存した範囲」に保存（画像カタログでも選択できる）">保存…</Button>;
+    return <Button variant="outline" size="sm" onClick={() => { setText(`範囲 ${timeText(Date.now())}`); setOpen(true); }} title="描いた範囲に名前を付けて MIKAGE の「保存した範囲」に保存（画像カタログでも選択可能）">保存…</Button>;
   }
   return (
     <NameForm value={text} onChange={setText} label="範囲の名前" submit="保存" onCancel={() => setOpen(false)}
@@ -217,7 +217,7 @@ function AreaEdit({ value }: { value: Area }) {
           <NativeSelect aria-label={chosen === "layer" ? "レイヤー" : ch.labels[chosen]} containerClassName="w-full" value={chosenId} onFocus={() => void st.loadAreas()}
             onChange={(e) => choose(chosen, e.target.value)}>
             {!chosenId && !items.length ? <NativeSelectOption value="">（なし）</NativeSelectOption> : null}
-            {chosenId && !items.some((x) => x.id === chosenId) ? <NativeSelectOption value={chosenId}>{(value as { name?: string }).name || chosenId}（一覧にない）</NativeSelectOption> : null}
+            {chosenId && !items.some((x) => x.id === chosenId) ? <NativeSelectOption value={chosenId}>{(value as { name?: string }).name || chosenId}（一覧になし）</NativeSelectOption> : null}
             {items.map((x) => <NativeSelectOption key={x.id} value={x.id} title={x.title}>{x.label}</NativeSelectOption>)}
           </NativeSelect>
           {chosen === "layer" ? (
@@ -332,7 +332,7 @@ function FilterBox() {
       <Check checked={st.choices.value.unreadOnly} onChange={(v) => void st.setChoice("unreadOnly", v)} className="py-0.5">未読のみ</Check>
       {s.observations ? (
         <FieldRow label="観測記録">
-          <NativeSelect aria-label="観測記録で絞る" containerClassName="w-full" value={f.records} onChange={(e) => st.setFilters({ records: e.target.value as "all" | "none" | "some" })}>
+          <NativeSelect aria-label="観測記録で絞り込み" containerClassName="w-full" value={f.records} onChange={(e) => st.setFilters({ records: e.target.value as "all" | "none" | "some" })}>
             <NativeSelectOption value="all">すべて</NativeSelectOption>
             <NativeSelectOption value="none">なし</NativeSelectOption>
             <NativeSelectOption value="some">あり</NativeSelectOption>
@@ -341,7 +341,7 @@ function FilterBox() {
       ) : null}
       {cardSensors.length > 1 || f.sensor ? (
         <FieldRow label="センサー">
-          <NativeSelect aria-label="センサーで絞る" containerClassName="w-full" value={f.sensor} onChange={(e) => st.setFilters({ sensor: e.target.value })}>
+          <NativeSelect aria-label="センサーで絞り込み" containerClassName="w-full" value={f.sensor} onChange={(e) => st.setFilters({ sensor: e.target.value })}>
             <NativeSelectOption value="">すべて</NativeSelectOption>
             {[...new Set([...cardSensors, ...(f.sensor ? [f.sensor] : [])])].map((n) => <NativeSelectOption key={n} value={n}>{n}</NativeSelectOption>)}
           </NativeSelect>
@@ -382,7 +382,7 @@ function Shape({ rings, note }: { rings: number[][][] | null; note?: string }) {
 function Thumb({ card }: { card: Card }) {
   const [failed, setFailed] = useState(false);
   if (!card.thumb) return <Shape rings={card.footprint} />;
-  if (failed) return <Shape rings={card.footprint} note="サムネイルを取得できない" />;
+  if (failed) return <Shape rings={card.footprint} note="サムネイルは取得不可" />;
   return <div className={THUMB}><img src={thumbUrl(card.key)} alt={`${card.id} のサムネイル`} loading="lazy" width={270} height={200} className="block size-full object-contain" onError={() => setFailed(true)} /></div>;
 }
 
@@ -556,7 +556,7 @@ function TopBar() {
         {c ? <span className="cond min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground" title={`表示中の条件: ${text}`}>{text}</span> : null}
       </div>
       <Check checked={st.choices.value.closePrevious} onChange={(v2) => void st.setChoice("closePrevious", v2)} title="「MIKAGE で開く」のたびに、前にこの画面から開いた画像を閉じる">前の画像を閉じる</Check>
-      <Check checked={st.choices.value.notify} onChange={(v2) => void st.setChoice("notify", v2)} title="新着をブラウザの通知で表示（このページを開いている間）">通知を受け取る</Check>
+      <Check checked={st.choices.value.notify} onChange={(v2) => void st.setChoice("notify", v2)} title="新着をブラウザの通知で表示（このページを開いている間）">通知を受信</Check>
       <Button variant="outline" size="sm" disabled={!st.unread.value} onClick={() => void st.markAllRead()}>すべて既読</Button>
     </div>
   );

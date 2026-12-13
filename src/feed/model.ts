@@ -278,7 +278,7 @@ export function conditionsProblem(c: Conditions): string {
     if (p.kind === "dates" && (!dateOk(p.from) || !dateOk(p.to))) return `${name}は 2026-12-01 か 2026-12-01 10:00 の形式で入力`;
     if (p.kind === "dates" && !p.from.trim() && !p.to.trim()) return `${name}の日付を入力`;
   }
-  if (c.area.kind === "drawn" && !c.area.rings.length) return "右の地図の「範囲を描く」で範囲を描く";
+  if (c.area.kind === "drawn" && !c.area.rings.length) return "範囲は右の地図の「範囲を描く」から";
   if (CHOSEN_KINDS.includes(c.area.kind as ChosenKind) && !(c.area as { id: string }).id) return "範囲を選択";
   if (c.maxAngle !== undefined && !(c.maxAngle >= 0 && c.maxAngle <= 90)) return "角度の上限は 0〜90 で入力";
   return "";

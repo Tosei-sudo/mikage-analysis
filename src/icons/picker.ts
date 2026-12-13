@@ -161,7 +161,7 @@ export function openIconDialog(): Promise<unknown> {
     }
   });
   return modal("アイコン", [
-    el("p", { class: "note", text: "ネットワーク図の種類ごとに、形・色・図柄（または自分の画像）を変更。このブラウザに残る。地図の点の記号は、地図のレイヤーの「記号」で変更。「JSON で保存」したファイルを他の人が「ファイルからインポート」すると、同じアイコンになる（地図の値ごとの記号も含む）" }),
+    el("p", { class: "note", text: "ネットワーク図の種類ごとに、形・色・図柄（または自分の画像）を変更。このブラウザに保存。地図の点の記号は、地図のレイヤーの「記号」で変更。「JSON で保存」したファイルを他の人が「ファイルからインポート」すると、同じアイコンを再現（地図の値ごとの記号も含む）" }),
     list,
     el("div", { class: "bar left" },
       el("button", { type: "button", class: "small", text: "JSON で保存", onclick: () => {

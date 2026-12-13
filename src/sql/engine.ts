@@ -71,10 +71,10 @@ export function readingOnly(action: number, _arg1: string | 0, arg2: string | 0)
 export function sqlMessage(error: unknown): string {
   let text = error instanceof Error ? error.message : String(error);
   text = text.replace(/^SQLITE_\w+:\s*(sqlite3 result code \d+:\s*)?/, "");
-  if (text.includes("not authorized")) return "読み取り（SELECT）以外の文は実行できない";
-  if (text.includes("one statement at a time")) return "一度に実行できる文は 1 つ";
-  if (text.startsWith("no such table:")) return `表がない: ${text.split(":").slice(1).join(":").trim()}。左の一覧の名前で入力`;
-  if (text.startsWith("no such column:")) return `列がない: ${text.split(":").slice(1).join(":").trim()}`;
+  if (text.includes("not authorized")) return "読み取り（SELECT）以外の文は実行不可";
+  if (text.includes("one statement at a time")) return "一度に実行可能な文は 1 つ";
+  if (text.startsWith("no such table:")) return `該当する表なし: ${text.split(":").slice(1).join(":").trim()}。左の一覧の名前で入力`;
+  if (text.startsWith("no such column:")) return `該当する列なし: ${text.split(":").slice(1).join(":").trim()}`;
   return `SQL のエラー: ${text}`;
 }
 
@@ -139,7 +139,7 @@ export function checkSingle(db: Db, text: string): void {
       if (stmt) s.capi.sqlite3_finalize(stmt as never);
       if (rc !== 0) return; // 誤りは本番の準備で出す
       const tail = w.cstrToJs(w.peekPtr(pzTail) as never) as string;
-      if (tail.replace(/--[^\n]*|\/\*[\s\S]*?(\*\/|$)/g, "").trim()) throw new AnalysisError("一度に実行できる文は 1 つ");
+      if (tail.replace(/--[^\n]*|\/\*[\s\S]*?(\*\/|$)/g, "").trim()) throw new AnalysisError("一度に実行可能な文は 1 つ");
     } finally {
       w.dealloc(sql as never);
     }
@@ -167,7 +167,7 @@ export class Database {
 
   /** 表 `name` を `columns` で作り、`rows` を入れる。入れた行の数。 */
   add(name: string, columns: Column[], rows: Iterable<unknown[]>): number {
-    if (!columns.length) throw new AnalysisError(`${name} に列がない`);
+    if (!columns.length) throw new AnalysisError(`${name} に列なし`);
     const seen = new Set<string>();
     for (const c of columns) {
       if (seen.has(c.name.toLowerCase())) throw new AnalysisError(`${name} に同じ名前の列が 2 つ（${c.name}）`);

@@ -122,7 +122,7 @@ interface Plane {
 
 /** 点を平面にし、範囲（凸包か面の層）を決め、範囲の外を外す。 */
 function toPlaneSet(p: Picked, area: string): Plane {
-  if (!p.rows.length) throw new Error("位置を取得できる行がない");
+  if (!p.rows.length) throw new Error("位置を取得可能な行なし");
   const o = originOf(p.lon, p.lat);
   const xs = new Float64Array(p.rows.length);
   const ys = new Float64Array(p.rows.length);
@@ -130,13 +130,13 @@ function toPlaneSet(p: Picked, area: string): Plane {
   let win: Win;
   if (area) {
     const al = layerByName(area);
-    if (!al) throw new Error(`範囲のレイヤー「${area}」が地図にない`);
+    if (!al) throw new Error(`範囲のレイヤー「${area}」が地図になし`);
     const rings = areaRings(al, o);
-    if (!rings.length) throw new Error(`範囲のレイヤー「${area}」に面がない`);
+    if (!rings.length) throw new Error(`範囲のレイヤー「${area}」に面なし`);
     win = new Win(rings);
   } else {
     const hull = convexHull(xs, ys);
-    if (hull.length < 3) throw new Error("点が一直線に並ぶため、範囲（凸包）を作成できない");
+    if (hull.length < 3) throw new Error("点が一直線に並ぶため、範囲（凸包）の作成不可");
     win = new Win([hull]);
   }
   const keep: number[] = [];
@@ -266,7 +266,7 @@ async function compute(p: AnParams, layer: ms.MapLayer, onProgress: (f: number) 
       if (b) b.push(c);
       else baskets.set(g, [c]);
     }
-    if (!baskets.size) throw new Error("まとまりの列と種類の列の両方に値のある行がない");
+    if (!baskets.size) throw new Error("まとまりの列と種類の列の両方に値のある行なし");
     const items = await runJob<ItemResult>({ op: "items", input: { baskets: [...baskets.values()], names, minSupport: p.minSupport, minConfidence: p.minConfidence, maxSize: p.maxSize } }, onProgress);
     return { value: { kind: "items", items, names }, note: `まとまり ${fmt(items.baskets)}・種類 ${fmt(names.length)}` };
   }
@@ -286,7 +286,7 @@ async function compute(p: AnParams, layer: ms.MapLayer, onProgress: (f: number) 
       bLabel = v;
     } else if (p.b.startsWith("l:")) {
       bLayer = layerByName(p.b.slice(2));
-      if (!bLayer) throw new Error(`B のレイヤー「${p.b.slice(2)}」が地図にない`);
+      if (!bLayer) throw new Error(`B のレイヤー「${p.b.slice(2)}」が地図になし`);
       isB = () => true;
       bLabel = bLayer.spec.name;
     }

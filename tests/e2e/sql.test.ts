@@ -97,8 +97,8 @@ describe("SQL", () => {
   });
 
   it("読み取り以外の文・2 つの文・ない列は実行しない", async () => {
-    expect((await run("DELETE FROM TBL_OBSERVATION")).error).toBe("読み取り（SELECT）以外の文は実行できない");
-    expect((await run("SELECT 1; SELECT 2")).error).toBe("一度に実行できる文は 1 つ");
+    expect((await run("DELETE FROM TBL_OBSERVATION")).error).toBe("読み取り（SELECT）以外の文は実行不可");
+    expect((await run("SELECT 1; SELECT 2")).error).toBe("一度に実行可能な文は 1 つ");
     const bad = await run("SELECT NOPE FROM TBL_OBSERVATION");
     expect(bad.error).toContain("NOPE");
     expect(bad.rows).toBeNull();

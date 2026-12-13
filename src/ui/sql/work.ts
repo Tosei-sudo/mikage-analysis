@@ -40,7 +40,7 @@ const fileStamp = (ms: number) => {
 export async function saveWork(): Promise<void> {
   const list = st.tables.value;
   if (!list.length) {
-    status("保存する表がない。先に設定ファイルを開く", "warn");
+    status("保存する表なし。先に設定ファイルを開く", "warn");
     return;
   }
   const current = work.value;
@@ -57,7 +57,7 @@ export async function saveWork(): Promise<void> {
   const progress = el("p", { class: "note" });
   let cancelled = false;
   const ok = await modal("作業データを保存", [
-    el("p", { text: "選択した表の行を SQLite のファイル（.sqlite）に保存。次回そのファイルを開くと、その表はサーバーから取得せずに続きを分析できる（「最新を取得」で変更された行のみ再取得）" }),
+    el("p", { text: "選択した表の行を SQLite のファイル（.sqlite）に保存。次回そのファイルを開くと、その表はサーバーから取得せずに続きの分析が可能（「最新を取得」で変更された行のみ再取得）" }),
     el("p", { class: "note", text: "作業データにない表は、すべての列（形状は SHAPE の WKT）を読み込み条件のとおりに取得。業務データのファイルのため、置き場所に注意" }),
     el("div", { class: "bar left" }, all, none),
     el("div", { class: "pickList" }, ...boxes.map(([, l]) => l)),
@@ -109,13 +109,13 @@ export async function openWork(file: File): Promise<void> {
       // 設定ファイルの表と、名前と URL が合うものだけ使う
       const skipped = [...w.tables.values()].filter((t) => !list.some((x) => x.name === t.name && x.url.replace(/\/+$/, "").toLowerCase() === t.url.replace(/\/+$/, "").toLowerCase()));
       for (const t of skipped) w.tables.delete(t.name);
-      if (skipped.length) status(`設定ファイルにない表は使用しない: ${skipped.map((t) => t.name).join("、")}`, "warn");
+      if (skipped.length) status(`設定ファイルにない表は除外: ${skipped.map((t) => t.name).join("、")}`, "warn");
     }
-    if (!w.tables.size) throw new AnalysisError("使用できる表がない");
+    if (!w.tables.size) throw new AnalysisError("使用可能な表なし");
     work.value = w;
     remember(w);
     cache.clear();
-    status(`作業データを読み込み: ${workLabel(w)}。この表はサーバーから取得しない`);
+    status(`作業データを読み込み: ${workLabel(w)}。この表はサーバーからの取得なし`);
   } catch (e) {
     status(`作業データの読み込みに失敗: ${(e as Error).message}`, "bad");
   }

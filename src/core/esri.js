@@ -59,13 +59,13 @@ export async function esri(url, params = {}, opt = {}) {
     }
   } catch (e) {
     if (e instanceof EsriError) throw e;
-    throw new EsriError(`サーバーに届かない（${url}）。URL とネットワーク、サーバーの CORS の設定（このページからの要求を許可しているか）を確認`);
+    throw new EsriError(`サーバーに接続不可（${url}）。URL とネットワーク、サーバーの CORS の設定（このページからの要求を許可しているか）を確認`);
   } finally {
     release(root);
   }
   let json;
   try { json = JSON.parse(body); } catch (e) {
-    throw new EsriError(`応答が JSON でない（HTTP ${res.status}${res.status === 401 || res.status === 403 ? "。サインインが必要な可能性" : ""}）`, res.status);
+    throw new EsriError(`応答が JSON 以外（HTTP ${res.status}${res.status === 401 || res.status === 403 ? "。サインインが必要な可能性" : ""}）`, res.status);
   }
   if (json && json.error) {
     const code = Number(json.error.code) || res.status;
@@ -83,7 +83,7 @@ export async function layerInfo(src) {
   if (src.info || src.error) return src.info;
   try {
     const info = await esri(src.url, {});
-    if (!Array.isArray(info.fields)) throw new EsriError("レイヤーの情報に fields がない。表の URL か確認");
+    if (!Array.isArray(info.fields)) throw new EsriError("レイヤーの情報に fields なし。表の URL か確認");
     src.info = info;
     src.byLower = new Map(info.fields.map((f) => [f.name.toLowerCase(), f]));
     src.oidField = info.objectIdField || (info.fields.find((f) => f.type === "esriFieldTypeOID") || {}).name || "OBJECTID";
@@ -209,7 +209,7 @@ export async function signInDialog(root, reason, rule) {
   const how = el("div", { class: "choices" });
   const panes = {
     password: el("div", {}, field2("ユーザー名", user), field2("パスワード", pass),
-      el("p", { class: "note", text: "サーバー（またはポータル）の generateToken でトークンを発行。パスワードは控えない。トークンはこのページを閉じると消える" })),
+      el("p", { class: "note", text: "サーバー（またはポータル）の generateToken でトークンを発行。パスワードの保存なし。トークンはこのページを閉じると消去" })),
     token: el("div", { class: "hidden" }, field2("トークン", pasted)),
     browser: el("div", { class: "hidden" }, el("p", { class: "note", text: "ブラウザがサインイン済みの資格情報（統合 Windows 認証・Cookie）を要求に付加。サーバーの CORS の設定で、このページの許可が必要" })),
   };
@@ -238,7 +238,7 @@ export async function signInDialog(root, reason, rule) {
     if (!user.value.trim() || !pass.value) throw new Error("ユーザー名とパスワードを入力");
     const info = await esri(`${root}/rest/info`, {}, { noToken: true });
     const auth = info.authInfo || {};
-    if (!auth.tokenServicesUrl) throw new Error(auth.isTokenBasedSecurity === false ? "このサーバーはトークンでのサインインを使用しない設定。「ブラウザの資格情報」で再試行" : "サーバーの情報にトークンの発行先（tokenServicesUrl）がない");
+    if (!auth.tokenServicesUrl) throw new Error(auth.isTokenBasedSecurity === false ? "このサーバーはトークンでのサインインを使用しない設定。「ブラウザの資格情報」で再試行" : "サーバーの情報にトークンの発行先（tokenServicesUrl）なし");
     const tokenUrl = new URL(auth.tokenServicesUrl, `${root}/`).href;
     const r = await esri(tokenUrl, { username: user.value.trim(), password: pass.value, client: "requestip", expiration: "240" }, { noToken: true });
     if (!r.token) throw new Error("トークンの発行に失敗");

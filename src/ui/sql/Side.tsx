@@ -41,7 +41,7 @@ export function WorkBox() {
   return (
     <Section title="作業データ" label="作業データ" className="sideBox">
       {w ? <div className="note on rounded bg-accent px-1.5 py-0.5 text-xs text-accent-foreground" title="この表はサーバーから取得せず、このファイルの行を使用">{workLabel(w)}</div>
-        : <Hint>取得した表を .sqlite に保存すると、次回はサーバーから取得せずに続きを分析できる</Hint>}
+        : <Hint>取得した表を .sqlite に保存すると、次回はサーバーから取得せずに続きの分析が可能</Hint>}
       <Bar className="btns mt-1.5 gap-1">
         <Button variant="outline" size="xs" disabled={st.running.value} onClick={() => void saveWork()}><SaveIcon />保存…</Button>
         <OpenFile accept=".sqlite,.sqlite3,.db,application/vnd.sqlite3" title="保存した作業データ（.sqlite）を開く" onFile={(f) => void openWork(f)} />
@@ -70,13 +70,13 @@ function firstLine(text: string): string {
 export async function addToNote(view?: NoteEntry["view"]): Promise<void> {
   const r = st.result.value;
   if (!r) {
-    status("ノートに追加する結果がない。先に実行", "warn");
+    status("ノートに追加する結果なし。先に実行", "warn");
     return;
   }
   const n = note.value;
   const input = el("input", { type: "text", value: firstLine(r.sql) || `問い ${(n?.entries.length ?? 0) + 1}`, style: "width: 100%" }) as HTMLInputElement;
   const ok = await modal("分析ノートに追加", [
-    el("p", { text: "問いと値、表示方法（表・グラフ・地図の設定）をノートに追加。行は入れない（開くときに再取得）" }),
+    el("p", { text: "問いと値、表示方法（表・グラフ・地図の設定）をノートに追加。行の保存なし（開くときに再取得）" }),
     el("label", { class: "lab" }, "題名 ", input),
   ], [{ label: "取消", value: null }, { label: "追加", value: true, cls: "primary" }]);
   if (!ok) return;
@@ -142,7 +142,7 @@ export async function runEntry(i: number): Promise<void> {
     for (const spec of e.map) {
       const missing = missingColumns(spec, r.columns);
       if (missing.length) {
-        status(`地図のレイヤー「${spec.name}」の列が結果にない: ${missing.join("、")}`, "warn");
+        status(`地図のレイヤー「${spec.name}」の列が結果になし: ${missing.join("、")}`, "warn");
         continue;
       }
       const same = ms.layers.value.find((l) => l.spec.name === spec.name);
@@ -186,7 +186,7 @@ export function NotesBox() {
   const n = note.value;
   return (
     <Section title={`分析ノート${n ? `（${n.entries.length}）` : ""}`} label="分析ノート" className="sideBox">
-      {!n?.entries.length ? <Hint>結果の「ノートに追加」で、問いと表示方法を .json に残せる</Hint> : (
+      {!n?.entries.length ? <Hint>結果の「ノートに追加」で、問いと表示方法を .json に保存可能</Hint> : (
         <ol className="entries flex max-h-40 list-decimal flex-col overflow-auto pl-5 text-xs marker:text-muted-foreground">
           {n.entries.map((e, i) => (
             <li key={i} className={cn("py-px", runningEntry.value === i && "busy")}>

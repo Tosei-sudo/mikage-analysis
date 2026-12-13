@@ -40,7 +40,7 @@ describe("分析ノート", () => {
 
   it("ほかのファイル・新しい版は開かない", () => {
     expect(() => parseNote("{")).toThrow(NoteError);
-    expect(() => parseNote(JSON.stringify({ format: "x" }))).toThrow("分析ノートのファイルではない");
+    expect(() => parseNote(JSON.stringify({ format: "x" }))).toThrow("分析ノート以外のファイル");
     expect(() => parseNote(JSON.stringify({ format: NOTE_FORMAT, version: 99, entries: [] }))).toThrow("新しい版");
   });
 

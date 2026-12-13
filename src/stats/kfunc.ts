@@ -104,7 +104,7 @@ export function outside(rs: number[], l: number[], lo: number[], hi: number[]): 
 
 export function kFunction(win: Win, inp: KInput, progress: Progress = () => {}, stopped: () => boolean = () => false): KResult {
   const rs = inp.rs;
-  if (!rs.length) throw new TooBig("距離がない");
+  if (!rs.length) throw new TooBig("距離なし");
   const rmax = rs[rs.length - 1];
   // A（と B）の点だけ（点は範囲の中にあるとする。凸包の辺の上の点も入れるため、ここでは内外を見ない）
   const keep: number[] = [];

@@ -354,7 +354,7 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
   const toGraph = async () => {
     const ids = r.lang === "sparql" ? await sparqlToGraph(r, [...sel].sort((a, b) => a - b)) : nodesFor(picked);
     if (!ids.length) {
-      status(r.lang === "sparql" ? "記録（地域:… など）の値がないため、図に表示する点なし" : "選択した行の値に合う点がネットワーク図にない。ネットワーク図で取得してから選択", "warn");
+      status(r.lang === "sparql" ? "記録（地域:… など）の値がないため、図に表示する点なし" : "選択した行の値に合う点がネットワーク図になし。ネットワーク図で取得してから選択", "warn");
       return;
     }
     showGraph();
@@ -390,7 +390,7 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
           <ButtonGroup>
             <Button variant="outline" size="sm" onClick={() => saveCsv(`結果_${fileStamp()}.csv`, csvText(r.columns, view.map((i) => r.rows[i])))}><DownloadIcon />CSV で保存</Button>
             {graphForm ? <Button variant="outline" size="sm" title="RDF の Turtle（選択した行、なければすべて）" onClick={() => saveText(`結果_${fileStamp()}.ttl`, turtle((sel.size ? [...sel].sort((a, b) => a - b) : r.triples!.map((_t, i) => i)).map((i) => r.triples![i])), "text/turtle")}><FileTextIcon />Turtle で保存</Button> : null}
-            <Button variant="outline" size="sm" title="表計算ソフトに貼れる形（タブ区切り）" onClick={async () => { await navigator.clipboard.writeText(tsvText(r.columns, view.map((i) => r.rows[i]))); status("クリップボードへコピー（表計算ソフトに貼り付けできる）"); }}><CopyIcon />コピー</Button>
+            <Button variant="outline" size="sm" title="表計算ソフトに貼り付け可能な形式（タブ区切り）" onClick={async () => { await navigator.clipboard.writeText(tsvText(r.columns, view.map((i) => r.rows[i]))); status("クリップボードへコピー（表計算ソフトに貼り付け可能）"); }}><CopyIcon />コピー</Button>
           </ButtonGroup>
         </div>
       </Bar>
@@ -431,7 +431,7 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
             <Note>{chart.kind === "scatter" || chart.kind === "line" ? "ドラッグで範囲を選択。" : "棒をクリックでその行を選択。"}Shift・Ctrl で追加</Note>
             <ButtonGroup className="ml-auto">
               <Button variant="outline" size="sm" title="題と凡例付きの画像" onClick={() => void chartPng(chartSrc)}><DownloadIcon />PNG で保存</Button>
-              <Button variant="outline" size="sm" title="PowerPoint のグラフ（値付きで、あとから編集できる）" onClick={() => void chartPptx(chartSrc)}>PowerPoint で保存</Button>
+              <Button variant="outline" size="sm" title="PowerPoint のグラフ（値付きで、あとから編集可能）" onClick={() => void chartPptx(chartSrc)}>PowerPoint で保存</Button>
             </ButtonGroup>
           </Bar>
           <Chart columns={r.columns} rows={r.rows} view={view} spec={chart} selected={sel} onSelect={onSelect} />

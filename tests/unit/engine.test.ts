@@ -22,7 +22,7 @@ describe("Database", () => {
     for (const sql of ["DELETE FROM TBL_A", "INSERT INTO TBL_A VALUES (2)", "DROP TABLE TBL_A", "ATTACH ':memory:' AS x", "PRAGMA table_info(TBL_A)", "CREATE TABLE x(a)"]) {
       expect(() => db.run(sql), sql).toThrow(AnalysisError);
     }
-    expect(() => db.run("SELECT 1; DELETE FROM TBL_A")).toThrow("一度に実行できる文は 1 つ");
+    expect(() => db.run("SELECT 1; DELETE FROM TBL_A")).toThrow("一度に実行可能な文は 1 つ");
     expect(() => db.run("SELECT 1; -- note")).not.toThrow();
     expect(() => db.run("SELECT load_extension('x')")).toThrow(AnalysisError);
     expect(db.run("SELECT COUNT(*) FROM TBL_A").rows).toEqual([[1]]);
@@ -31,8 +31,8 @@ describe("Database", () => {
   it("explains errors in Japanese and asks for missing values", () => {
     const db = new Database();
     db.add("TBL_A", [col("ID", "INTEGER")], [[1]]);
-    expect(() => db.run("SELECT X FROM TBL_A")).toThrow("列がない: X");
-    expect(() => db.run("SELECT * FROM TBL_B")).toThrow("表がない: TBL_B");
+    expect(() => db.run("SELECT X FROM TBL_A")).toThrow("該当する列なし: X");
+    expect(() => db.run("SELECT * FROM TBL_B")).toThrow("該当する表なし: TBL_B");
     expect(() => db.run("SELECT * FROM TBL_A WHERE ID = :id")).toThrow("値が未入力: :id");
   });
 

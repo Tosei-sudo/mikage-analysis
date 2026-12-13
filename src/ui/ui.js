@@ -220,7 +220,7 @@ export async function openFromMikage() {
   showSignState();
   if (!m.config) {
     G.fileName.value = "MIKAGE（設定ファイルなし）";
-    G.welcomeNote.value = { title: "MIKAGE から起動", help: `${m.problem || "MIKAGE に設定ファイルがない"}。MIKAGE で設定ファイルを読み込んでから、このページを再読み込み（F5）` };
+    G.welcomeNote.value = { title: "MIKAGE から起動", help: `${m.problem || "MIKAGE に設定ファイルなし"}。MIKAGE で設定ファイルを読み込んでから、このページを再読み込み（F5）` };
     return true;
   }
   G.welcomeNote.value = { title: "MIKAGE の設定ファイルを取得中…" };
@@ -236,9 +236,9 @@ export function about() {
   modal("このツールについて", [
     el("p", {}, el("b", { text: "MIKAGE 統合データ分析" }), el("span", { class: "note", text: ` 版 ${__MIKAGE_ANALYSIS_VERSION__}` })),
     el("p", { class: "note", text: mikage.on
-      ? "MIKAGE から起動中。設定ファイルは MIKAGE のものを使い、サーバーからの取得も MIKAGE 経由（読み取りのみ）。MIKAGE を閉じると取得できない"
+      ? "MIKAGE から起動中。設定ファイルは MIKAGE のものを使い、サーバーからの取得も MIKAGE 経由（読み取りのみ）。MIKAGE を閉じると取得不可"
       : "ファイルとして起動中。設定ファイルを選択し、サーバーにはこのページからサインインして取得（読み取りのみ）" }),
-    el("p", { class: "note", text: "取得したデータはこのページの中のみにあり、閉じると消える。残すには「作業データを保存」。使い方は MIKAGE のヘルプ「データを分析する（統合データ分析）」" }),
+    el("p", { class: "note", text: "取得したデータはこのページの中のみにあり、閉じると消去。残すには「作業データを保存」。使い方は MIKAGE のヘルプ「データを分析する（統合データ分析）」" }),
     el("p", { text: "同梱したライブラリ: SQLite（@sqlite.org/sqlite-wasm）・Oxigraph・React・shadcn/ui（Radix UI・Tailwind CSS）・OpenLayers・ol-mapbox-style ほか。ライセンスの全文:" }),
     el("pre", { class: "licenses", text: licenses }),
   ], [{ label: "閉じる", value: null }]);
