@@ -47,7 +47,7 @@ function loadSvg(text: string): Promise<HTMLImageElement> {
   return new Promise((res, rej) => {
     const im = new Image();
     im.onload = () => res(im);
-    im.onerror = () => rej(new Error("図を画像にできない"));
+    im.onerror = () => rej(new Error("図の画像化に失敗"));
     im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(text);
   });
 }

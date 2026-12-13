@@ -85,8 +85,8 @@ export const AGGREGATES: Record<string, [string, string]> = {
   max: ["最大", "MAX({c})"],
 };
 export const JOIN_TYPES: Record<"inner" | "left", [string, string]> = {
-  inner: ["ある行だけ（内部結合）", "JOIN"],
-  left: ["なくても残す（左外部結合）", "LEFT JOIN"],
+  inner: ["両方にある行のみ（内部結合）", "JOIN"],
+  left: ["左の行をすべて保持（左外部結合）", "LEFT JOIN"],
 };
 
 const ID_COLUMNS = new Set(["objectid", "fid", "gid", "oid", "globalid", "shape", "shape_length", "shape_area", "shape__length", "shape__area"]);
@@ -169,7 +169,7 @@ export const aliases = (b: Builder): [string, string][] => [["t0", b.table], ...
 
 const ALIAS = /^t\d{1,3}$/;
 function alias(a: string): string {
-  if (!ALIAS.test(a || "")) throw new AnalysisError(`表の別名が t0, t1 … でない: ${a}`);
+  if (!ALIAS.test(a || "")) throw new AnalysisError(`表の別名が t0, t1 … 以外: ${a}`);
   return a;
 }
 function column(ref: string): string {

@@ -161,7 +161,7 @@ export class Win {
         y[k] = py;
         k++;
       }
-      if (++tries > n * 10000) throw new TooBig("範囲が細すぎて、点をばらまけない");
+      if (++tries > n * 10000) throw new TooBig("範囲が細すぎるため、点の配置不可");
     }
     return { x, y };
   }
@@ -218,7 +218,7 @@ export function pairsWithin(xs: ArrayLike<number>, ys: ArrayLike<number>, r: num
         const d2 = dx * dx + dy * dy;
         if (d2 > r2) continue;
         if (m === cap) {
-          if (cap >= limit) throw new TooBig(`近い組が ${limit.toLocaleString("ja-JP")} を超えた。距離を短くするか、範囲・期間を絞る`);
+          if (cap >= limit) throw new TooBig(`近い組が ${limit.toLocaleString("ja-JP")} を超過。距離の短縮か、範囲・期間の絞り込み`);
           cap = Math.min(limit, cap * 2);
           const I2 = new Int32Array(cap), J2 = new Int32Array(cap), D2 = new Float64Array(cap);
           I2.set(I);

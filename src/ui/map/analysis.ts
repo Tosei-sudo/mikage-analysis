@@ -122,7 +122,7 @@ interface Plane {
 
 /** 点を平面にし、範囲（凸包か面の層）を決め、範囲の外を外す。 */
 function toPlaneSet(p: Picked, area: string): Plane {
-  if (!p.rows.length) throw new Error("位置の取れる行がない");
+  if (!p.rows.length) throw new Error("位置を取得可能な行なし");
   const o = originOf(p.lon, p.lat);
   const xs = new Float64Array(p.rows.length);
   const ys = new Float64Array(p.rows.length);
@@ -130,13 +130,13 @@ function toPlaneSet(p: Picked, area: string): Plane {
   let win: Win;
   if (area) {
     const al = layerByName(area);
-    if (!al) throw new Error(`範囲の層「${area}」が地図にない`);
+    if (!al) throw new Error(`範囲のレイヤー「${area}」が地図になし`);
     const rings = areaRings(al, o);
-    if (!rings.length) throw new Error(`範囲の層「${area}」に面がない`);
+    if (!rings.length) throw new Error(`範囲のレイヤー「${area}」に面なし`);
     win = new Win(rings);
   } else {
     const hull = convexHull(xs, ys);
-    if (hull.length < 3) throw new Error("点が一直線に並んでいて、範囲（凸包）を作れない");
+    if (hull.length < 3) throw new Error("点が一直線に並ぶため、範囲（凸包）の作成不可");
     win = new Win([hull]);
   }
   const keep: number[] = [];
@@ -200,7 +200,7 @@ export async function run(): Promise<void> {
   const layer = layerByName(p.layer);
   error.value = "";
   if (!layer) {
-    error.value = "分析する層を選ぶ（SQL・SPARQL の結果の「地図で見る」で層ができる）";
+    error.value = "分析するレイヤーを選択（SQL・SPARQL の結果の「地図に追加」でレイヤーを作成）";
     return;
   }
   if (autoWindow && ms.timeWindow.value === autoWindow && !p.onlyWindow) {
@@ -220,7 +220,7 @@ export async function run(): Promise<void> {
     const value = await compute(p, layer, onProgress);
     result.value = { params: p, value: value.value, note: value.note, seconds: (performance.now() - started) / 1000 };
   } catch (e) {
-    if (e instanceof Cancelled) status("分析を取り消した");
+    if (e instanceof Cancelled) status("分析を取消");
     else error.value = (e as Error).message;
   } finally {
     running.value = false;
@@ -233,12 +233,12 @@ async function compute(p: AnParams, layer: ms.MapLayer, onProgress: (f: number) 
   const seed = Math.max(0, Math.floor(p.seed)) || 1;
   const nsim = Math.max(0, Math.floor(p.nsim));
   const needTime = p.kind === "knox" || p.kind === "mantel" || p.kind === "hotspot" || p.kind === "emerging" || (p.kind === "coloc" && p.dtDays > 0);
-  if (needTime && !layer.spec.time) throw new Error(`「${AN_LABEL[p.kind]}」には時刻が要る。層の決め方で時刻の列を選ぶ`);
+  if (needTime && !layer.spec.time) throw new Error(`「${AN_LABEL[p.kind]}」には時刻が必要。レイヤーの設定で時刻の列を選択`);
 
   if (p.kind === "items") {
     const byDay = p.groupCol.startsWith(DAY_PREFIX);
     const gi = colIndex(layer, byDay ? p.groupCol.slice(DAY_PREFIX.length) : p.groupCol), ti = colIndex(layer, p.typeCol);
-    if (gi < 0 || ti < 0) throw new Error("まとまりの列と種類の列を選ぶ");
+    if (gi < 0 || ti < 0) throw new Error("まとまりの列と種類の列を選択");
     const groupOf = (v: unknown) => {
       if (!byDay) return textOf(v);
       const t = timeOf(v);
@@ -266,7 +266,7 @@ async function compute(p: AnParams, layer: ms.MapLayer, onProgress: (f: number) 
       if (b) b.push(c);
       else baskets.set(g, [c]);
     }
-    if (!baskets.size) throw new Error("まとまりの列と種類の列の両方に値のある行がない");
+    if (!baskets.size) throw new Error("まとまりの列と種類の列の両方に値のある行なし");
     const items = await runJob<ItemResult>({ op: "items", input: { baskets: [...baskets.values()], names, minSupport: p.minSupport, minConfidence: p.minConfidence, maxSize: p.maxSize } }, onProgress);
     return { value: { kind: "items", items, names }, note: `まとまり ${fmt(items.baskets)}・種類 ${fmt(names.length)}` };
   }
@@ -279,14 +279,14 @@ async function compute(p: AnParams, layer: ms.MapLayer, onProgress: (f: number) 
     let bLabel = "";
     if (p.b.startsWith("v:")) {
       const v = p.b.slice(2);
-      if (ai < 0) throw new Error("B を値で選ぶには、種類の列を選ぶ");
-      if (v === p.a) throw new Error("A と B に同じ値を選んでいる（A どうしなら B を「なし」に）");
+      if (ai < 0) throw new Error("B を値で選択するには、種類の列を選択");
+      if (v === p.a) throw new Error("A と B に同じ値を選択中（A どうしなら B を「なし」に）");
       isB = (r) => textOf(r[ai]) === v;
       bLayer = layer;
       bLabel = v;
     } else if (p.b.startsWith("l:")) {
       bLayer = layerByName(p.b.slice(2));
-      if (!bLayer) throw new Error(`B の層「${p.b.slice(2)}」が地図にない`);
+      if (!bLayer) throw new Error(`B のレイヤー「${p.b.slice(2)}」が地図になし`);
       isB = () => true;
       bLabel = bLayer.spec.name;
     }
@@ -298,7 +298,7 @@ async function compute(p: AnParams, layer: ms.MapLayer, onProgress: (f: number) 
     const rs = defaultRs(pl.win, 40, p.rmax > 0 ? p.rmax : undefined);
     const k = await runJob<KResult>({ op: "k", win: pl.win.rings, input: { x: pl.x, y: pl.y, type, mode: isB ? "cross" : "uni", rs, nsim, seed } }, onProgress);
     const aLabel = p.a || layer.spec.name;
-    return { value: { kind: "k", k, aLabel, bLabel }, note: `A ${fmt(k.nA)} 点${isB ? `・B ${fmt(k.nB)} 点` : ""}・範囲 ${(k.area / 1e6).toLocaleString("ja-JP", { maximumFractionDigits: 1 })} km²${pl.outside ? `・範囲の外の ${fmt(pl.outside)} 点を外した` : ""}` };
+    return { value: { kind: "k", k, aLabel, bLabel }, note: `A ${fmt(k.nA)} 点${isB ? `・B ${fmt(k.nB)} 点` : ""}・範囲 ${(k.area / 1e6).toLocaleString("ja-JP", { maximumFractionDigits: 1 })} km²${pl.outside ? `・範囲の外の ${fmt(pl.outside)} 点を除外` : ""}` };
   }
 
   // ここからは 1 つの層の点
@@ -314,11 +314,11 @@ async function compute(p: AnParams, layer: ms.MapLayer, onProgress: (f: number) 
   });
   const pl = toPlaneSet(pick, p.area);
   const dropped = [noTime ? `時刻のない ${fmt(noTime)} 点` : "", pl.outside ? `範囲の外の ${fmt(pl.outside)} 点` : ""].filter(Boolean).join("・");
-  const used = `${fmt(pl.x.length)} 点${dropped ? `（${dropped}を外した）` : ""}`;
+  const used = `${fmt(pl.x.length)} 点${dropped ? `（${dropped}を除外）` : ""}`;
 
   if (p.kind === "knox") {
     const ds = numList(p.dsList), dt = numList(p.dtList).map((d) => d * DAY);
-    if (!ds.length || !dt.length) throw new Error("場所の近さ（m）と時間の近さ（日）を 1 つ以上");
+    if (!ds.length || !dt.length) throw new Error("場所の近さ（m）と時間の近さ（日）を 1 つ以上入力");
     if (ds.length * dt.length > 64) throw new Error("近さの組み合わせは 64 まで");
     const knox = await runJob<KnoxResult>({ op: "knox", input: { x: pl.x, y: pl.y, t: pl.t, ds, dt, nsim, seed } }, onProgress);
     return { value: { kind: "knox", knox }, note: used };
@@ -331,7 +331,7 @@ async function compute(p: AnParams, layer: ms.MapLayer, onProgress: (f: number) 
     const wi = p.weight ? colIndex(layer, p.weight) : -1;
     const w = wi >= 0 ? Float64Array.from(pl.rows, (r) => { const v = Number(layer.data.rows[r][wi]); return Number.isFinite(v) ? v : 0; }) : null;
     const stepMs = p.step * (p.stepUnit === "hour" ? 3600000 : DAY);
-    if (!(stepMs > 0)) throw new Error("時間の幅は 0 より大きく");
+    if (!(stepMs > 0)) throw new Error("時間の幅は 0 より大きい値で入力");
     let tmax = -Infinity;
     for (const t of pl.t) tmax = Math.max(tmax, t);
     // 最後の箱が最後の点の日（時間）の終わりで終わるように
@@ -341,12 +341,12 @@ async function compute(p: AnParams, layer: ms.MapLayer, onProgress: (f: number) 
     const near = p.nearKm > 0 ? p.nearKm * 1000 : cell * 1.01;
     const out = await runJob<{ cube: Cube; emerging: Emerging | null }>({ op: "hotspot", input: { x: pl.x, y: pl.y, t: pl.t, w, cell, shape: p.shape, step: stepMs, end, near, back: Math.max(0, Math.floor(p.back)) }, emerging: p.kind === "emerging" }, onProgress);
     const layerId = hotspotLayer(p, out.cube, out.emerging, pl.o, stepMs);
-    const short = out.cube.T < 10 && p.kind === "emerging" ? "。時間の区切りが 10 より少ないので、傾向の判断は弱い" : "";
+    const short = out.cube.T < 10 && p.kind === "emerging" ? "。時間の区切りが 10 未満のため、傾向の判定は弱い" : "";
     return { value: { kind: p.kind, cube: out.cube, emerging: out.emerging, layerId, stepMs }, note: `${used}・格子 ${fmt(out.cube.L)}・時間 ${fmt(out.cube.T)} 区切り${short}` };
   }
   // 共起（場所）
   const ti = colIndex(layer, p.typeCol);
-  if (ti < 0) throw new Error("種類の列を選ぶ");
+  if (ti < 0) throw new Error("種類の列を選択");
   const names: string[] = [];
   const code = new Map<string, number>();
   const type = new Uint8Array(pl.rows.length).fill(255);

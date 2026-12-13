@@ -156,11 +156,11 @@ export function replaceData(id: number): void {
   if (!r || !l) return;
   const missing = missingColumns(l.spec, r.columns);
   if (missing.length) {
-    status(`今の結果に列がない: ${missing.join("、")}`, "warn");
+    status(`現在の結果に列なし: ${missing.join("、")}`, "warn");
     return;
   }
   layers.value = layers.value.map((x) => (x.id === id ? { ...x, data: dataOf(r) } : x));
-  status(`${l.spec.name} を今の結果（${r.rows.length.toLocaleString("ja-JP")} 行）に入れ替えた`);
+  status(`${l.spec.name} を現在の結果（${r.rows.length.toLocaleString("ja-JP")} 行）に置換`);
 }
 
 export function removeLayer(id: number): void {
@@ -193,7 +193,7 @@ export function loadAreas(): Promise<void> {
   areaLoading ??= (async () => {
     const t = sql.tables.value.find((x) => x.kind === "TBL_NAMED_AREA");
     if (!t) {
-      areaProblem.value = "設定ファイルに地域の表（namedAreas）がないので、地域の ID から形を取れない";
+      areaProblem.value = "地域の表がないため、地域の ID から形の取得不可（管理者に連絡: namedAreas）";
       return;
     }
     areaProblem.value = "";
@@ -203,7 +203,7 @@ export function loadAreas(): Promise<void> {
       const idCol = (t.roles.id ?? "NAMED_AREA_ID").toUpperCase();
       const ii = got.columns.findIndex((c) => c.name.toUpperCase() === idCol);
       const si = got.columns.findIndex((c) => c.name.toUpperCase() === "SHAPE");
-      if (ii < 0 || si < 0) throw new Error(`${t.name} に ${idCol} か形状がない`);
+      if (ii < 0 || si < 0) throw new Error(`${t.name} に ${idCol} か形状なし`);
       const wkt = new WKT();
       const out: AreaShapes = new Map();
       for (const r of got.rows) {
@@ -218,7 +218,7 @@ export function loadAreas(): Promise<void> {
       }
       areaShapes.value = out;
     } catch (e) {
-      areaProblem.value = `地域の形を読めない: ${(e as Error).message}`;
+      areaProblem.value = `地域の形の取得に失敗: ${(e as Error).message}`;
     }
   })().finally(() => { areaLoading = null; });
   return areaLoading;

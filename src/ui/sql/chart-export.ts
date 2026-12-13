@@ -32,7 +32,7 @@ function ready(src: ChartSource) {
   const svg = chartSvg();
   const x = texts(src);
   if (!svg || !x) {
-    status("描いたグラフがない（グラフの形と列を選ぶ）", "warn");
+    status("グラフなし。グラフの種類と列を選択", "warn");
     return null;
   }
   return { svg, ...x };
@@ -52,8 +52,8 @@ export async function chartPptx(src: ChartSource): Promise<void> {
   let pptx;
   if (chartPoints(r.model) > CHART_POINT_LIMIT) {
     const pic = await svgFigure(r.svg, { title: "", legend: r.t.legend });
-    pptx = pictureDeck(pic.toDataURL("image/png"), pic.width, pic.height, { ...deckText, note: `${deckText.note}・点が ${CHART_POINT_LIMIT.toLocaleString("ja-JP")} を超えるので画像で入れた` });
-    status(`点が ${CHART_POINT_LIMIT.toLocaleString("ja-JP")} を超えるので、PowerPoint にはグラフの画像を入れた`, "warn");
+    pptx = pictureDeck(pic.toDataURL("image/png"), pic.width, pic.height, { ...deckText, note: `${deckText.note}・点が ${CHART_POINT_LIMIT.toLocaleString("ja-JP")} を超えるため画像で保存` });
+    status(`点が ${CHART_POINT_LIMIT.toLocaleString("ja-JP")} を超えるため、PowerPoint にはグラフを画像で保存`, "warn");
   } else {
     pptx = chartDeck(chartDeckOf(r.model, src.columns, src.spec, hexColor), deckText);
   }

@@ -17,7 +17,7 @@ const TABS: [View, string, string, string?][] = [
   ["graph", "viewGraph", "ネットワーク図"],
   ["sql", "viewSql", "SQL・SPARQL"],
   ["map", "viewMap", "地図"],
-  ["feed", "viewFeed", "新着画像", "画像カタログの新着画像（MIKAGE から開いたときだけ）"],
+  ["feed", "viewFeed", "新着画像", "画像カタログの新着画像（MIKAGE から起動したときのみ）"],
 ];
 
 function Header() {
@@ -48,7 +48,7 @@ function Header() {
       <span className="flex-1" />
       <span id="signState" className="text-xs text-muted-foreground">{G.signState.value}</span>
       {mikageOn ? null : <Button id="btnSignIn" variant="outline" size="sm" disabled={!ready} onClick={() => void ui.signInAll()}>サインイン…</Button>}
-      <Button id="btnAbout" variant="ghost" size="sm" title="版・動き方・同梱したライブラリのライセンス" onClick={() => ui.about()}>このツールについて</Button>
+      <Button id="btnAbout" variant="ghost" size="sm" title="版・動作・同梱したライブラリのライセンス" onClick={() => ui.about()}>このツールについて</Button>
     </header>
   );
 }

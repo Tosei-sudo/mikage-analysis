@@ -83,7 +83,7 @@ describe("SQL", () => {
     const r = await run("SELECT KIND, COUNT(*) AS n FROM TBL_OBSERVATION WHERE IMAGE_TIME >= '2000-01-01' GROUP BY KIND ORDER BY n DESC");
     expect(r.reads![0][2]).toContain("キャッシュ");
     expect(queries.filter((q) => q.includes("outFields="))).toHaveLength(0);
-    await page.click(".sqlBar button:has-text('最新にする')");
+    await page.click(".sqlBar button:has-text('最新を取得')");
     const again = await run("SELECT KIND, COUNT(*) AS n FROM TBL_OBSERVATION WHERE IMAGE_TIME >= '2000-01-01' GROUP BY KIND ORDER BY n DESC");
     expect(again.reads![0][2]).not.toContain("キャッシュ");
     expect(queries.some((q) => q.includes("outFields="))).toBe(true);
@@ -97,8 +97,8 @@ describe("SQL", () => {
   });
 
   it("読み取り以外の文・2 つの文・ない列は実行しない", async () => {
-    expect((await run("DELETE FROM TBL_OBSERVATION")).error).toBe("読み取り（SELECT）以外の文は実行できない");
-    expect((await run("SELECT 1; SELECT 2")).error).toBe("一度に実行できる文は 1 つ");
+    expect((await run("DELETE FROM TBL_OBSERVATION")).error).toBe("読み取り（SELECT）以外の文は実行不可");
+    expect((await run("SELECT 1; SELECT 2")).error).toBe("一度に実行可能な文は 1 つ");
     const bad = await run("SELECT NOPE FROM TBL_OBSERVATION");
     expect(bad.error).toContain("NOPE");
     expect(bad.rows).toBeNull();
@@ -125,10 +125,10 @@ describe("SQL", () => {
     await page.click(".resultTable tbody tr >> nth=0");
     await page.click(".resultTable tbody tr >> nth=2", { modifiers: ["Shift"] });
     expect((await outcome()).selected).toBe(3);
-    await page.click(".resBar button:has-text('選んだもので絞る')");
+    await page.click(".resBar button:has-text('選択した行で絞り込み')");
     expect(await page.$$(".resultTable tbody tr.sel")).toHaveLength(3);
-    await page.click(".resBar button:has-text('絞りを外す')");
-    await page.click(".resBar button:has-text('ネットワーク図で見る')");
+    await page.click(".resBar button:has-text('絞り込みを解除')");
+    await page.click(".resBar button:has-text('ネットワーク図に表示')");
     await page.waitForTimeout(300);
     expect(await page.isHidden("#sqlView")).toBe(true);
     expect(await page.isVisible("#graphView")).toBe(true);
@@ -154,9 +154,9 @@ describe("SQL", () => {
   });
 
   it("かんたん集計: 表と結合を選ぶと SQL ができ、実行できる", async () => {
-    await page.click(".sqlBar button:has-text('かんたん集計')");
+    await page.click(".sqlBar button:has-text('簡易集計')");
     await page.selectOption(".builder select >> nth=0", "TBL_AI_RESULT");
-    await page.click(".builder button:has-text('表を結合')");
+    await page.click(".builder button:has-text('結合を追加')");
     await page.selectOption(".builder .row:nth-child(2) select >> nth=0", "TBL_IMAGE_CATALOG");
     const sql = await page.textContent(".builder pre.preview");
     expect(sql).toContain('FROM "TBL_AI_RESULT" AS t0');

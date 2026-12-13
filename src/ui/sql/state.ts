@@ -95,7 +95,7 @@ export function configChanged(): void {
 // ---- このページの中の表（ネットワーク図に読んだ点と線） --------------------------------------------
 
 export const LOCAL_TABLES: { name: string; title: string; columns: Column[] }[] = [
-  { name: "RECORDS", title: "ネットワーク図の点（読んだ行）", columns: [col("ID"), col("KIND"), col("KIND_NAME"), col("KEY"), col("LABEL"), col("SUB"), col("LINKS", "INTEGER"), col("SHOWN", "INTEGER")] },
+  { name: "RECORDS", title: "ネットワーク図の点（取得した行）", columns: [col("ID"), col("KIND"), col("KIND_NAME"), col("KEY"), col("LABEL"), col("SUB"), col("LINKS", "INTEGER"), col("SHOWN", "INTEGER")] },
   { name: "LINKS", title: "ネットワーク図の線（つながり）", columns: [col("FROM_ID"), col("FROM_KIND"), col("TO_ID"), col("TO_KIND"), col("RELATION"), col("N", "INTEGER")] },
 ];
 
@@ -164,7 +164,7 @@ export async function showPlan(): Promise<void> {
   if (!text) return;
   error.value = "";
   running.value = true;
-  progress.value = "読み込み計画を立てています…";
+  progress.value = "読み込み計画を作成中…";
   try {
     const { reading } = await planFor(text);
     const words = describe(reading, conditions.value, cacheMinutes.value, tableLimit.value);
@@ -172,7 +172,7 @@ export async function showPlan(): Promise<void> {
     running.value = false;
     progress.value = "";
     await modal("読み込み計画", [el("pre", { class: "plan", text: words }),
-      el("p", { class: "note", text: `サーバーへの要求の見込み: 約 ${n.toLocaleString("ja-JP")} 回（同じサーバーへは 4 つずつ並べて送る）` })],
+      el("p", { class: "note", text: `サーバーへの要求の見込み: 約 ${n.toLocaleString("ja-JP")} 回（同じサーバーへは 4 件ずつ並行して送信）` })],
       [{ label: "閉じる", value: null }]);
   } catch (e) {
     error.value = (e as Error).message;
@@ -194,7 +194,7 @@ export async function run(): Promise<void> {
   if (!text || running.value) return;
   const missing = parameters(text).filter((n) => !(values.value[n] ?? "").trim());
   if (missing.length) {
-    error.value = `値が未入力: ${missing.map((n) => ":" + n).join("、")}`;
+    error.value = `値を入力: ${missing.map((n) => ":" + n).join("、")}`;
     return;
   }
   error.value = "";
@@ -203,21 +203,21 @@ export async function run(): Promise<void> {
   const cancelled = () => cancelFlag;
   const started = performance.now();
   try {
-    progress.value = "読み込み計画を立てています…";
+    progress.value = "読み込み計画を作成中…";
     const { client, reading } = await planFor(text);
     const n = requestEstimate(reading, tableLimit.value);
     if (n > CONFIRM_REQUESTS) {
       const ok = await modal("読み込みが多い", [
-        el("p", { text: `この SQL のために、サーバーへ約 ${n.toLocaleString("ja-JP")} 回の要求を送る（同じサーバーへは 4 つずつ）。` }),
-        el("p", { class: "note", text: "表の読み込み条件や SQL の WHERE で絞ると減る。「読み込み計画」で表ごとの件数を見られる。" }),
-      ], [{ label: "やめる", value: null }, { label: "読み込む", value: true, cls: "primary" }]);
+        el("p", { text: `この SQL の実行で、サーバーへ約 ${n.toLocaleString("ja-JP")} 回の要求を送信（同じサーバーへは 4 件ずつ）` }),
+        el("p", { class: "note", text: "表の読み込み条件か SQL の WHERE で絞ると減少。表ごとの件数は「読み込み計画」で確認" }),
+      ], [{ label: "取消", value: null }, { label: "実行", value: true, cls: "primary" }]);
       if (!ok) return;
     }
     const reads: Read[] = await readTables(client, reading, {
       conditions: conditions.value, limit: tableLimit.value, cancelled, cacheMinutes: cacheMinutes.value,
-      progress: (_p, t) => { progress.value = `${t.name} を読んでいます…`; },
+      progress: (_p, t) => { progress.value = `${t.name} を取得中…`; },
     });
-    progress.value = "SQL を実行しています…";
+    progress.value = "SQL を実行中…";
     const r = runOn(reads, text, valuesOf(text), cancelled);
     chartSpec.value = null;
     result.value = { ...r, sql: text, lang: "sql", reads: reads.map((x) => [x.table.name, x.rows.length, x.note]), seconds: (performance.now() - started) / 1000, at: Date.now() };
@@ -244,7 +244,7 @@ export function sparqlMessage(message: string): string {
   if (m) {
     const line = Math.max(1, Number(m[1]) - 1);
     const rest = m[3].trim();
-    return `SPARQL の書き方が違う（${line} 行 ${m[2]} 文字目）${rest.length <= 80 ? `: ${rest}` : ""}`;
+    return `SPARQL の書き方に誤り（${line} 行 ${m[2]} 文字目）${rest.length <= 80 ? `: ${rest}` : ""}`;
   }
   return `SPARQL: ${message}`;
 }
@@ -261,7 +261,7 @@ async function showSparqlPlan(): Promise<void> {
   if (!text) return;
   error.value = "";
   running.value = true;
-  progress.value = "読み込み計画を立てています…";
+  progress.value = "読み込み計画を作成中…";
   try {
     const { a, reads } = await sparqlPlan(text);
     const words = describeSparql(a, reads, conditions.value, cacheMinutes.value, tableLimit.value);
@@ -269,7 +269,7 @@ async function showSparqlPlan(): Promise<void> {
     running.value = false;
     progress.value = "";
     await modal("読み込み計画", [el("pre", { class: "plan", text: words }),
-      el("p", { class: "note", text: `サーバーへの要求の見込み: 約 ${n.toLocaleString("ja-JP")} 回（同じサーバーへは 4 つずつ並べて送る）` })],
+      el("p", { class: "note", text: `サーバーへの要求の見込み: 約 ${n.toLocaleString("ja-JP")} 回（同じサーバーへは 4 件ずつ並行して送信）` })],
       [{ label: "閉じる", value: null }]);
   } catch (e) {
     error.value = e instanceof AnalysisError ? e.message : (e as Error).message;
@@ -289,24 +289,24 @@ export async function runSparql(): Promise<void> {
   const cancelled = () => cancelFlag;
   const started = performance.now();
   try {
-    progress.value = "読み込み計画を立てています…";
+    progress.value = "読み込み計画を作成中…";
     const { a, client, reads } = await sparqlPlan(text);
     const n = sparqlEstimate(reads, tableLimit.value);
     if (n > CONFIRM_REQUESTS) {
       const ok = await modal("読み込みが多い", [
-        el("p", { text: `この SPARQL のために、サーバーへ約 ${n.toLocaleString("ja-JP")} 回の要求を送る（同じサーバーへは 4 つずつ）。` }),
-        el("p", { class: "note", text: "種類:・関係: を書くと読む表が減る。表の読み込み条件（SQL の表の一覧）でも絞れる。「読み込み計画」で表ごとの件数を見られる。" }),
-      ], [{ label: "やめる", value: null }, { label: "読み込む", value: true, cls: "primary" }]);
+        el("p", { text: `この SPARQL の実行で、サーバーへ約 ${n.toLocaleString("ja-JP")} 回の要求を送信（同じサーバーへは 4 件ずつ）` }),
+        el("p", { class: "note", text: "種類:・関係: を書くと取得する表が減少。表の読み込み条件（SQL の表の一覧）でも絞り込み可能。表ごとの件数は「読み込み計画」で確認" }),
+      ], [{ label: "取消", value: null }, { label: "実行", value: true, cls: "primary" }]);
       if (!ok) return;
     }
     const { tables: read, notes } = await readSparql(client, reads, {
       conditions: conditions.value, limit: tableLimit.value, cancelled, cacheMinutes: cacheMinutes.value,
-      progress: (t) => { progress.value = `${t.name} を読んでいます…`; },
+      progress: (t) => { progress.value = `${t.name} を取得中…`; },
     });
     if (cancelled()) throw new Stopped();
-    progress.value = "RDF にしています…";
+    progress.value = "RDF に変換中…";
     const rdf = toRdf(read);
-    progress.value = "SPARQL を実行しています…";
+    progress.value = "SPARQL を実行中…";
     await sparqlEngine.load(fingerprint(rdf.chunks), () => rdf.chunks);
     if (cancelled()) throw new Stopped();
     const raw = await sparqlEngine.query(`${prologue()}\n${text}`, a.form, RESULT_LIMIT);

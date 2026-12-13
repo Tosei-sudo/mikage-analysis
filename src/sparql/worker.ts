@@ -34,7 +34,7 @@ function run(m: Request): unknown {
     store = new Store();
     return true;
   }
-  if (!store) throw new Error("SPARQL の準備ができていない");
+  if (!store) throw new Error("SPARQL の準備中");
   if (m.op === "load") {
     store = new Store();
     if (m.nt.length) store.load(m.nt, { format: "application/n-triples", no_transaction: true, lenient: true });

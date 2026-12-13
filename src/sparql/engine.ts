@@ -44,7 +44,7 @@ function start(): Promise<unknown> {
     else p.reject(new Error(e.data.error));
   };
   w.onerror = (e) => {
-    for (const p of pending.values()) p.reject(new Error(`SPARQL のワーカーが止まった: ${e.message || "原因不明"}`));
+    for (const p of pending.values()) p.reject(new Error(`SPARQL の処理が停止: ${e.message || "原因不明"}`));
     pending.clear();
     stop();
   };

@@ -140,7 +140,7 @@ export function clearGraph() {
 /** 保存のメニューの動き。 */
 export const SAVES = { png: graphPng, pptx: graphPptx, nodes: nodesCsv, edges: edgesCsv };
 export async function saveGraph(kind) {
-  try { await SAVES[kind](); } catch (e) { status(`保存できない: ${e.message}`, "bad"); }
+  try { await SAVES[kind](); } catch (e) { status(`保存に失敗: ${e.message}`, "bad"); }
 }
 // アイコンを変えたら図・凡例を描き直す（大きさが変わるので少し並べ直す）。画像が読めたら描き直す
 onIcons(() => { if (S.view) refresh(0.1); else renderLegend(); S.dirty = true; });
@@ -199,7 +199,7 @@ export async function openConfigText(src, name, remember = true) {
   refresh(true);
   await preload();
   const tables = [...S.cfg.srcs.values()].flat();
-  status(`${name}: ${tables.length} 表を見つけ、基礎情報 ${fmt(S.nodes.size)} 件を読んだ`);
+  status(`${name}: ${tables.length} 表、基礎情報 ${fmt(S.nodes.size)} 件を取得`);
   refresh(true);
   document.getElementById("search")?.focus();
 }
@@ -220,10 +220,10 @@ export async function openFromMikage() {
   showSignState();
   if (!m.config) {
     G.fileName.value = "MIKAGE（設定ファイルなし）";
-    G.welcomeNote.value = { title: "MIKAGE から開いた", help: `${m.problem || "MIKAGE に設定ファイルがない"}。MIKAGE で設定ファイルを読めたら、このページを読み込み直す（F5）` };
+    G.welcomeNote.value = { title: "MIKAGE から起動", help: `${m.problem || "MIKAGE に設定ファイルなし"}。MIKAGE で設定ファイルを読み込んでから、このページを再読み込み（F5）` };
     return true;
   }
-  G.welcomeNote.value = { title: "MIKAGE の設定ファイルを読んでいます…" };
+  G.welcomeNote.value = { title: "MIKAGE の設定ファイルを取得中…" };
   await openConfigText(JSON.stringify(m.config), `MIKAGE: ${m.name}`, false);
   return true;
 }
@@ -236,9 +236,9 @@ export function about() {
   modal("このツールについて", [
     el("p", {}, el("b", { text: "MIKAGE 統合データ分析" }), el("span", { class: "note", text: ` 版 ${__MIKAGE_ANALYSIS_VERSION__}` })),
     el("p", { class: "note", text: mikage.on
-      ? "MIKAGE から開いている。設定ファイルは MIKAGE のもの、サーバーへの読み込みは MIKAGE を通す（読むだけ）。MIKAGE を閉じると読めなくなる"
-      : "ファイルとして開いている。設定ファイルを選び、サーバーにはこのページからサインインして読む（読むだけ）" }),
-    el("p", { class: "note", text: "読んだデータはこのページの中だけにあり、閉じると消える。残すときは「作業データを保存」。使い方は MIKAGE のヘルプ「データを分析する（統合データ分析）」" }),
+      ? "MIKAGE から起動中。設定ファイルは MIKAGE のものを使い、サーバーからの取得も MIKAGE 経由（読み取りのみ）。MIKAGE を閉じると取得不可"
+      : "ファイルとして起動中。設定ファイルを選択し、サーバーにはこのページからサインインして取得（読み取りのみ）" }),
+    el("p", { class: "note", text: "取得したデータはこのページの中のみにあり、閉じると消去。残すには「作業データを保存」。使い方は MIKAGE のヘルプ「データを分析する（統合データ分析）」" }),
     el("p", { text: "同梱したライブラリ: SQLite（@sqlite.org/sqlite-wasm）・Oxigraph・React・shadcn/ui（Radix UI・Tailwind CSS）・OpenLayers・ol-mapbox-style ほか。ライセンスの全文:" }),
     el("pre", { class: "licenses", text: licenses }),
   ], [{ label: "閉じる", value: null }]);

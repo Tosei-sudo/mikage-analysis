@@ -181,7 +181,7 @@ const plainVector = new Style({ stroke: new Stroke({ color: "rgba(110,118,132,0.
 /** 背景地図の層（いちばん下に置く）。スタイルの読み込みに失敗したら投げる。via は読み先の書き換え（MIKAGE を通す）。 */
 export async function baseLayer(b: BaseMap, via: (url: string) => string = (u) => u): Promise<BaseLayer> {
   const url = resolveUrl(b.url);
-  if (!url) throw new Error(`相対パスの URL（${b.url}）は、ページを http で開いたときだけ読める`);
+  if (!url) throw new Error(`相対パスの URL（${b.url}）は、ページを http で開いたときのみ取得可能`);
   const attributions = b.attributions || undefined;
   if (b.type === "xyz") {
     return new TileLayer({ source: new XYZ({ url: via(url), maxZoom: b.maxZoom, crossOrigin: "anonymous", attributions }) });
@@ -202,7 +202,7 @@ export async function baseLayer(b: BaseMap, via: (url: string) => string = (u) =
     styleUrl = url;
     style = await getJson(via(url));
     const missing = rewritePmtiles(style);
-    if (missing.length) throw new Error(`PMTiles（${missing.join("、")}）は読めない。{z}/{x}/{y} のタイルの URL のスタイルにする`);
+    if (missing.length) throw new Error(`PMTiles（${missing.join("、")}）は読み込み不可。{z}/{x}/{y} のタイルの URL のスタイルに変更`);
   }
   absolutize(style, styleUrl);
   // webfonts: false … 文字の形をネットから読まない（字はブラウザの字体で描く）

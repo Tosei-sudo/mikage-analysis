@@ -116,7 +116,7 @@ async function setBase(id: string): Promise<void> {
     base = layer;
     map.getLayers().insertAt(0, layer);
   } catch (e) {
-    if (baseFor === id) status(`背景地図「${b.label}」を読めない: ${(e as Error).message}`, "bad");
+    if (baseFor === id) status(`背景地図「${b.label}」の取得に失敗: ${(e as Error).message}`, "bad");
   }
 }
 

@@ -25,7 +25,7 @@ const view = () => S.view as { nodes: ViewNode[]; edges: ViewEdge[]; byId: Map<s
 const empty = () => {
   const v = view();
   if (v && v.nodes.length) return false;
-  status("図が空（先に読み込む）", "warn");
+  status("図が空。先にデータを取得", "warn");
   return true;
 };
 const kindsInView = (): string[] => KIND_ORDER.filter((k: string) => view()!.nodes.some((n) => n.kind === k));
@@ -69,14 +69,14 @@ export async function graphPptx(): Promise<void> {
   const v = view()!;
   const { pptx, shapes } = sceneDeck(scene, {
     title: "データのつながり",
-    subtitle: `点 ${v.nodes.length.toLocaleString("ja-JP")}・線 ${v.edges.length.toLocaleString("ja-JP")}${v.kinds ? "（種類でまとめた図）" : ""}`,
+    subtitle: `点 ${v.nodes.length.toLocaleString("ja-JP")}・線 ${v.edges.length.toLocaleString("ja-JP")}${v.kinds ? "（種類ごとに集約した図）" : ""}`,
     note: sourceNote(S.fileName),
   }, { png: pic.toDataURL("image/png"), w: W, h: H });
   saveBlob(`データのつながり_${fileStamp()}.pptx`, new Blob([await pptxBytes(pptx) as BlobPart], { type: PPTX_TYPE }));
-  status(shapes ? "PowerPoint に保存した（点・線・名前は図形なので、PowerPoint で動かせる）" : "点が多いので、図を画像にして PowerPoint に入れた");
+  status(shapes ? "PowerPoint で保存（点・線・名前は図形）" : "点が多いため、図を画像で PowerPoint に保存");
 }
 
-const stateOf = (v: ViewNode) => (v.kindNode ? "種類のまとめ" : v.group ? "まとめた点" : v.stub ? (v.missing ? "表にない ID" : "ID だけ") : "");
+const stateOf = (v: ViewNode) => (v.kindNode ? "種類の集約" : v.group ? "集約した点" : v.stub ? (v.missing ? "表にない ID" : "ID のみ") : "");
 
 /** 図に出ている点の一覧。 */
 export function nodesCsv(): void {

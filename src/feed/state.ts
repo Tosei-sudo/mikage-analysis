@@ -196,7 +196,7 @@ function tell(arrived: Card[]): void {
 export async function showConditions(box: [number, number, number, number] | null): Promise<boolean> {
   let c = form.value;
   if (c.area.kind === "map") {
-    if (!box) { status("右の地図がまだない", "warn"); return false; }
+    if (!box) { status("右の地図の準備中", "warn"); return false; }
     c = { ...c, area: { kind: "map", box } };
     form.value = c;
   }
@@ -277,9 +277,9 @@ export function setInterval_(minutes: number): void {
 
 export async function setChoice(key: keyof Choices, on: boolean): Promise<void> {
   if (key === "notify" && on) {
-    if (typeof Notification === "undefined") { status("このブラウザは通知を出せない", "warn"); return; }
+    if (typeof Notification === "undefined") { status("このブラウザでは通知は使用不可", "warn"); return; }
     const p = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
-    if (p !== "granted") { status("ブラウザが通知を断っている（ブラウザのサイトの設定で通知を許可）", "warn"); return; }
+    if (p !== "granted") { status("ブラウザが通知を拒否中。ブラウザのサイトの設定で通知を許可", "warn"); return; }
   }
   choices.value = { ...choices.value, [key]: on };
   if (key === "unreadOnly") setFilters({ unreadOnly: on });

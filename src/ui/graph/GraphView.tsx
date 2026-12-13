@@ -39,8 +39,8 @@ function Hits() {
   let last = "";
   return (
     <div id="hits" role="listbox" className="absolute top-[calc(100%+4px)] left-0 z-20 max-h-[60vh] w-[460px] overflow-auto rounded-md border bg-popover py-1 text-popover-foreground shadow-md">
-      {hits === null ? <div className="px-3 py-1.5 text-sm text-muted-foreground">探しています…</div>
-        : !hits.length ? <div className="px-3 py-1.5 text-sm text-muted-foreground">見つからない</div>
+      {hits === null ? <div className="px-3 py-1.5 text-sm text-muted-foreground">検索中…</div>
+        : !hits.length ? <div className="px-3 py-1.5 text-sm text-muted-foreground">該当なし</div>
           : hits.map((n, i) => {
             const head = n.kind !== last ? (last = n.kind, (
               <h4 key={`h${n.kind}`} className="mx-3 mt-1.5 mb-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground"><KindIcon kind={n.kind} />{KINDS[n.kind].label}</h4>
@@ -71,7 +71,7 @@ function SearchBox() {
     <span className="searchBox relative" ref={box}>
       <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input id="search" type="search" className="w-[340px] pl-8 max-[1100px]:w-[240px]" autoComplete="off" disabled={!ready}
-        placeholder="地域・組織・建物・モノ・依頼・イベント・画像 ID などで探す" value={s.text}
+        placeholder="地域・組織・建物・モノ・依頼・イベント・画像 ID などで検索" value={s.text}
         onChange={(e) => ui.searchFor(e.target.value)}
         onFocus={() => { if (s.text.trim() && (s.hits?.length ?? 0)) G.search.value = { ...s, open: true }; }}
         onKeyDown={(e) => {
@@ -100,36 +100,36 @@ function Toolbar() {
   const ready = G.configReady.value;
   return (
     <div id="toolbar" className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b bg-background px-4 py-1.5">
-      <ToggleGroup type="single" variant="outline" size="sm" value={mode} aria-label="読み方" onValueChange={(v) => { if (v) ui.setMode(v); }}>
-        <ToggleGroupItem id="modeStart" value="start" title="名前・ID で探した点から、つながりをたどる" className="px-3">起点から</ToggleGroupItem>
-        <ToggleGroupItem id="modeAll" value="all" title="期間の記録と、基礎情報をまとめて読む" className="px-3">全部</ToggleGroupItem>
+      <ToggleGroup type="single" variant="outline" size="sm" value={mode} aria-label="取得の方法" onValueChange={(v) => { if (v) ui.setMode(v); }}>
+        <ToggleGroupItem id="modeStart" value="start" title="名前・ID で検索した点を起点に、つながりを取得" className="px-3">起点から</ToggleGroupItem>
+        <ToggleGroupItem id="modeAll" value="all" title="期間内の記録と基礎情報をまとめて取得" className="px-3">すべて</ToggleGroupItem>
       </ToggleGroup>
       {/* どちらの読み方の欄も置いておき、使わないほうを隠す（読み込み直しても #search がある） */}
       <span className={cn("contents", mode !== "start" && "hidden")}>
         <SearchBox />
-        <Choice id="steps" label="段数" title="起点からたどる段数（2 段目からは分類・カテゴリーなど多くにつながる点は広げない）" options={[["1", "1"], ["2", "2"], ["3", "3"]]} />
+        <Choice id="steps" label="段数" title="起点からたどる段数。2 段目からは、分類・カテゴリーなど多くの点につながる点は展開対象外" options={[["1", "1"], ["2", "2"], ["3", "3"]]} />
       </span>
       <span className={cn("contents", mode === "start" && "hidden")}>
-        <Choice id="period" label="期間" title="観測記録・撮像依頼・通報など日時のある記録を絞る期間（基礎情報はすべて）"
+        <Choice id="period" label="期間" title="観測記録・撮像依頼・通報など日時のある記録の期間（基礎情報はすべて取得）"
           options={[["7", "直近 7 日"], ["30", "直近 30 日"], ["90", "直近 90 日"], ["365", "直近 1 年"], ["0", "すべて"]]} />
-        <Button id="btnLoadAll" size="sm" disabled={!ready} onClick={() => void ui.loadAllNow()}>読み込む</Button>
+        <Button id="btnLoadAll" size="sm" disabled={!ready} onClick={() => void ui.loadAllNow()}>取得</Button>
       </span>
-      <Choice id="cap" label="1 表の上限" title="1 つの表から読む件数の上限（日時のある表は新しい順）" options={[["1000", "1,000 件"], ["5000", "5,000 件"], ["20000", "20,000 件"]]} />
+      <Choice id="cap" label="表ごとの上限" title="1 つの表から取得する件数の上限（日時のある表は新しい順）" options={[["1000", "1,000 件"], ["5000", "5,000 件"], ["20000", "20,000 件"]]} />
       <span className="flex-1" />
-      <Check id="byKind" checked={G.byKind.value} onChange={ui.setByKind} title="表ごとに 1 点にまとめ、表どうしのつながりを件数つきで出す">種類でまとめる</Check>
+      <Check id="byKind" checked={G.byKind.value} onChange={ui.setByKind} title="表ごとに 1 点に集約し、表どうしのつながりを件数付きで表示">種類ごとに集約</Check>
       <Button id="btnFit" variant="outline" size="sm" title="図の全体を表示（F）" onClick={() => ui.fitAll()}><Maximize2Icon />全体を表示</Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button id="saveMenu" variant="outline" size="sm" title="図を画像・PowerPoint に、点と線を CSV に保存"><DownloadIcon />保存<ChevronDownIcon className="opacity-60" /></Button>
+          <Button id="saveMenu" variant="outline" size="sm" title="図を PNG・PowerPoint で、点と線を CSV で保存"><DownloadIcon />保存<ChevronDownIcon className="opacity-60" /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="menuList">
-          <DropdownMenuItem id="btnPng" onSelect={() => void ui.saveGraph("png")}>画像（PNG）</DropdownMenuItem>
-          <DropdownMenuItem id="btnPptx" title="点・線・名前を図形で入れる（PowerPoint で動かせる）" onSelect={() => void ui.saveGraph("pptx")}>PowerPoint</DropdownMenuItem>
-          <DropdownMenuItem id="btnNodesCsv" onSelect={() => void ui.saveGraph("nodes")}>点の一覧（CSV）</DropdownMenuItem>
-          <DropdownMenuItem id="btnEdgesCsv" onSelect={() => void ui.saveGraph("edges")}>線の一覧（CSV）</DropdownMenuItem>
+          <DropdownMenuItem id="btnPng" onSelect={() => void ui.saveGraph("png")}>PNG で保存</DropdownMenuItem>
+          <DropdownMenuItem id="btnPptx" title="点・線・名前を図形で保存（PowerPoint で移動可能）" onSelect={() => void ui.saveGraph("pptx")}>PowerPoint で保存</DropdownMenuItem>
+          <DropdownMenuItem id="btnNodesCsv" onSelect={() => void ui.saveGraph("nodes")}>点の一覧を CSV で保存</DropdownMenuItem>
+          <DropdownMenuItem id="btnEdgesCsv" onSelect={() => void ui.saveGraph("edges")}>線の一覧を CSV で保存</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Button id="btnClear" variant="outline" size="sm" title="図を空にする（読み込んだデータは残る）" onClick={() => ui.clearGraph()}><Trash2Icon />消去</Button>
+      <Button id="btnClear" variant="outline" size="sm" title="図を消去（取得したデータは残る）" onClick={() => ui.clearGraph()}><Trash2Icon />消去</Button>
     </div>
   );
 }
@@ -152,8 +152,8 @@ function Legend() {
   const o = S.opts as Any;
   return (
     <nav id="legend" className="min-h-0 overflow-auto border-r bg-background pb-6">
-      <Section label="種類" title={<>種類<span className="ml-1.5 font-normal">押すと出す・隠す</span></>} className="border-b-0 px-0 pb-1" headClassName="px-3"
-        actions={<Button id="btnIcons" variant="outline" size="xs" title="種類ごとに形・色・絵を変える" onClick={() => void openIconDialog()}>アイコン…</Button>}>
+      <Section label="種類" title={<>種類<span className="ml-1.5 font-normal">クリックで表示・非表示</span></>} className="border-b-0 px-0 pb-1" headClassName="px-3"
+        actions={<Button id="btnIcons" variant="outline" size="xs" title="種類ごとに形・色・図柄を変更" onClick={() => void openIconDialog()}>アイコン…</Button>}>
         {GROUPS.map((g: Any) => {
           const kinds = KIND_ORDER.filter((k: string) => KINDS[k].group === g.id);
           const same = new Set(kinds.map(kindColor)).size === 1;
@@ -166,11 +166,11 @@ function Legend() {
                 const off = S.hiddenKinds.has(k);
                 const n = inView.get(k) || 0, all = known.get(k) || 0;
                 return (
-                  <div key={k} role="checkbox" aria-checked={!off} tabIndex={0} title={off ? "隠している（押すと出す）" : "出している（押すと隠す）"}
+                  <div key={k} role="checkbox" aria-checked={!off} tabIndex={0} title={off ? "非表示（クリックで表示）" : "表示中（クリックで非表示）"}
                     className={cn("kindRow flex cursor-pointer items-center gap-1.5 px-3 py-px text-[13px] hover:bg-muted", off && "off text-muted-foreground [&_svg]:opacity-35")}
                     onClick={() => void ui.toggleKind(k)} onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); void ui.toggleKind(k); } }}>
                     <KindIcon kind={k} /><span>{KINDS[k].label}</span>
-                    <span className="cnt ml-auto text-xs text-muted-foreground tabular-nums">{off ? (all ? `隠す（${fmt(all)}）` : "隠す") : n || all ? fmt(n) : ""}</span>
+                    <span className="cnt ml-auto text-xs text-muted-foreground tabular-nums">{off ? (all ? `非表示（${fmt(all)}）` : "非表示") : n || all ? fmt(n) : ""}</span>
                   </div>
                 );
               })}
@@ -179,24 +179,24 @@ function Legend() {
         })}
       </Section>
       <Separator className="my-2" />
-      <Section title="まとめ方" className="border-b-0 py-1">
+      <Section title="集約" className="border-b-0 py-1">
         <div className="flex flex-col gap-1 text-[13px]">
-          <Check checked={o.mergeObs} onChange={(v) => ui.setOpt("mergeObs", v)} title="同じモノの観測記録を、モノの 1 点にまとめる（記録の線はモノに付ける）">観測記録をモノにまとめる</Check>
-          <span className="inline-flex flex-wrap items-center gap-1" title="1 つの点にだけつながる同じ種類の点が、この数以上あれば「観測記録 ×120」のように 1 点にまとめる（ダブルクリックでばらす）">
+          <Check checked={o.mergeObs} onChange={(v) => ui.setOpt("mergeObs", v)} title="同じモノの観測記録を、モノの 1 点に集約（記録の線はモノにつなぐ）">観測記録をモノに集約</Check>
+          <span className="inline-flex flex-wrap items-center gap-1" title="1 つの点のみにつながる同じ種類の点がこの数以上あれば、「観測記録 ×120」のように 1 点に集約（ダブルクリックで解除）">
             <Check checked={o.groupLeaves} onChange={(v) => ui.setOpt("groupLeaves", v)}>端の点を</Check>
             <Input type="number" min={2} max={500} className="h-7 w-16 px-1.5" defaultValue={String(o.groupMin)} key={o.groupMin}
               onBlur={(e) => ui.setOpt("groupMin", Math.max(2, Math.min(500, Number(e.target.value) || 12)))}
-              onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />件からまとめる
+              onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />件から集約
           </span>
-          <Check checked={o.isolated} onChange={(v) => ui.setOpt("isolated", v)} title="線が 1 本もない点も出す">つながりのない点も出す</Check>
-          <Check checked={o.edgeLabels} onChange={(v) => ui.setOpt("edgeLabels", v)} title="拡大したとき、すべての線に関係の名前を出す（選んだ点の線はいつも出す）">線の名前を出す</Check>
+          <Check checked={o.isolated} onChange={(v) => ui.setOpt("isolated", v)} title="線が 1 本もない点も表示">つながりのない点も表示</Check>
+          <Check checked={o.edgeLabels} onChange={(v) => ui.setOpt("edgeLabels", v)} title="拡大時、すべての線に関係の名前を表示（選択した点の線は常に表示）">線の名前を表示</Check>
         </div>
       </Section>
-      <Section title="図の中を探す" className="border-b-0 py-1">
-        <Input type="search" placeholder="名前で図の中を探す" value={find} onChange={(e) => setFind(e.target.value)} />
+      <Section title="図の中を検索" className="border-b-0 py-1">
+        <Input type="search" placeholder="名前で図の中を検索" value={find} onChange={(e) => setFind(e.target.value)} />
         {q ? (
           <div className="found mt-1 -mx-3">
-            {!hits.length ? <Note className="px-3 py-0.5">図の中にない（上の検索で表から探す）</Note> : hits.map((v) => (
+            {!hits.length ? <Note className="px-3 py-0.5">図の中になし。上の検索で表から検索</Note> : hits.map((v) => (
               <button key={v.id} type="button" title={v.sub || ""} onClick={() => select(v.id, true)}
                 className="block w-full overflow-hidden text-ellipsis whitespace-nowrap px-3 py-0.5 text-left text-[13px] hover:bg-accent">
                 {v.label}<span className="text-xs text-muted-foreground">（{KINDS[v.kind].label}）</span>
@@ -206,7 +206,7 @@ function Legend() {
         ) : null}
       </Section>
       {S.notes.length ? (
-        <Section title="お知らせ" className="border-b-0 py-1" actions={<Button variant="ghost" size="xs" onClick={() => ui.clearNotes()}>消す</Button>}>
+        <Section title="お知らせ" className="border-b-0 py-1" actions={<Button variant="ghost" size="xs" onClick={() => ui.clearNotes()}>消去</Button>}>
           <div className="notes text-xs">
             {(S.notes as Any[]).slice(-30).map((n, i) => (
               <div key={i} className={cn("border-b border-dashed py-0.5", n.level === "warn" && "warn text-warning", n.level === "bad" && "bad text-destructive")}>{n.msg}</div>
@@ -255,7 +255,7 @@ function Rel({ children, className }: { children: ReactNode; className?: string 
 
 function LinksList({ nodes }: { nodes: Any[] }) {
   const groups = ui.linksOf(nodes) as [string, [string, string][]][];
-  if (!groups.length) return <Note>読み込んだ中では、ほかにつながりがない</Note>;
+  if (!groups.length) return <Note>取得した範囲では、他のつながりなし</Note>;
   return (
     <div className="links text-[13px]">
       {groups.map(([k, items]) => (
@@ -263,11 +263,11 @@ function LinksList({ nodes }: { nodes: Any[] }) {
           <CollapsibleTrigger className="group flex w-full items-center gap-1 py-0.5 text-left text-[13px]">
             <ChevronDownIcon className="size-3.5 text-muted-foreground transition-transform group-data-[state=closed]:-rotate-90" />
             <Chip kind={k} /><span className="cnt text-muted-foreground">{fmt(items.length)}</span>
-            {S.hiddenKinds.has(k) ? <span className="text-xs text-muted-foreground">（隠している種類）</span> : null}
+            {S.hiddenKinds.has(k) ? <span className="text-xs text-muted-foreground">（非表示の種類）</span> : null}
           </CollapsibleTrigger>
           <CollapsibleContent className="pl-5">
             {items.slice(0, 300).map(([id, rel]) => <Lk key={id}><NodeLink id={id} /><Rel>{rel}</Rel></Lk>)}
-            {items.length > 300 ? <Note>ほか {fmt(items.length - 300)} 件</Note> : null}
+            {items.length > 300 ? <Note>他 {fmt(items.length - 300)} 件</Note> : null}
           </CollapsibleContent>
         </Collapsible>
       ))}
@@ -305,7 +305,7 @@ function DetailTables({ n, label }: { n: Any; label: string }) {
     <>
       <H3>記録</H3>
       <Button variant="outline" size="xs" disabled={busy} onClick={async () => { setBusy(true); setRes(await loadDetails(n)); }}>
-        {details.map((s: Any) => s.detailOf.title).join("・")}を読む
+        {details.map((s: Any) => s.detailOf.title).join("・")}を取得
       </Button>
       {(res ?? []).map(({ spec, src, rows, more }: Any, i: number) => {
         const roles = spec.detailOf.show.filter((r: string) => fieldName(src, r));
@@ -333,16 +333,16 @@ function Overview() {
     <>
       <h2 className="mt-1 mb-0.5 text-[17px] font-semibold">使い方</h2>
       <ul className="keys my-1.5 list-disc space-y-0.5 pl-4.5 text-xs text-muted-foreground">
-        <li>点を押すと、属性とつながりの一覧</li>
-        <li>ダブルクリック（<Key>Enter</Key>）で、その点のつながりを読んで広げる。まとめた点はばらす</li>
-        <li><Key>Shift</Key>＋クリックで、選んだ点からの経路</li>
-        <li>ドラッグで点を固定・図を動かす。ホイールで拡大</li>
-        <li><Key>Delete</Key>で選んだ点を隠す、<Key>F</Key>で全体を表示</li>
+        <li>クリックで、点の属性とつながりを表示</li>
+        <li>ダブルクリック（<Key>Enter</Key>）で、その点のつながりを展開。集約した点は解除</li>
+        <li><Key>Shift</Key>＋クリックで、選択した点からの経路を表示</li>
+        <li>ドラッグで点を固定・図を移動。ホイールで拡大・縮小</li>
+        <li><Key>Delete</Key>で選択した点を非表示。<Key>F</Key>で全体を表示</li>
       </ul>
       <H3>色と形</H3>
-      <Note>色はまとまり（左の見出し）、形は種類。白抜きは ID だけの点（ほかの表から指されているが、行をまだ読んでいない）、破線は表にない ID。二重の線は、まとめた点</Note>
+      <Note>色はまとまり（左の見出し）、形は種類。白抜きは ID のみの点（他の表から参照され、行は未取得）、破線は表にない ID。二重の線は集約した点</Note>
       <H3>線</H3>
-      <Note>ID の列と紐付けの表だけで結ぶ（位置の重なりでは結ばない）。太い線は、同じ 2 点の間に何件も（出力履歴の日ごとなど）</Note>
+      <Note>ID の列と紐付けの表のみで結ぶ（位置の重なりでは結ばない）。太い線は、同じ 2 点の間に複数件あるもの（出力履歴の日ごとなど）</Note>
     </>
   );
 }
@@ -352,7 +352,7 @@ function PathDetail() {
   return (
     <>
       <h2 className="mt-1 mb-0.5 text-[17px] font-semibold">経路（{ids.length - 1} 本の線）</h2>
-      <Note>いちばん少ない線でつながる道（図に出ている点の中で）</Note>
+      <Note>図に表示中の点で、線の数が最も少ない経路</Note>
       <div className="links mt-2 text-[13px]">
         {ids.map((id, i) => {
           const v: Any = S.view.byId.get(id);
@@ -365,7 +365,7 @@ function PathDetail() {
           );
         })}
       </div>
-      <Bar className="mt-2.5"><Button variant="outline" size="sm" onClick={() => { S.path = null; S.dirty = true; ui.renderDetail(); }}>経路を消す</Button></Bar>
+      <Bar className="mt-2.5"><Button variant="outline" size="sm" onClick={() => { S.path = null; S.dirty = true; ui.renderDetail(); }}>経路を消去</Button></Bar>
     </>
   );
 }
@@ -383,10 +383,10 @@ function NodeDetail({ v }: { v: Any }) {
     return (
       <>
         {head}
-        <Note className="mt-1">表ごとにまとめた図。線の太さと名前が、表どうしのつながりの件数</Note>
+        <Note className="mt-1">表ごとに集約した図。線の太さと名前は、表どうしのつながりの件数</Note>
         <H3>つながる種類</H3>
         <div className="links">{rows.map(([id, e]) => <Lk key={id}><Chip kind={S.view.byId.get(id).kind} /><Rel>{fmt(e.n)} 本（{edgeText(e)}）</Rel></Lk>)}</div>
-        <Bar className="mt-2.5"><Button variant="outline" size="sm" onClick={() => hideNode(v.id)}>この種類を隠す</Button></Bar>
+        <Bar className="mt-2.5"><Button variant="outline" size="sm" onClick={() => hideNode(v.id)}>この種類を非表示</Button></Bar>
       </>
     );
   }
@@ -396,12 +396,12 @@ function NodeDetail({ v }: { v: Any }) {
     return (
       <>
         {head}
-        <Note className="mt-1">「{parent ? parent.label : ""}」にだけつながる{KINDS[v.kind].label}をまとめた点</Note>
+        <Note className="mt-1">「{parent ? parent.label : ""}」のみにつながる{KINDS[v.kind].label}を集約した点</Note>
         <Bar className="mt-2.5">
-          <Button size="sm" onClick={() => void expandView(v)}>ばらす</Button>
-          <Button variant="outline" size="sm" onClick={() => hideNode(v.id)}>隠す</Button>
+          <Button size="sm" onClick={() => void expandView(v)}>集約を解除</Button>
+          <Button variant="outline" size="sm" onClick={() => hideNode(v.id)}>非表示</Button>
         </Bar>
-        <H3>中身（{fmt(list.length)}）</H3>
+        <H3>内訳（{fmt(list.length)}）</H3>
         <div className="links">{list.slice(0, 300).map((n) => <Lk key={n.id}><NodeLink id={n.id} /><Rel>{n.sub}</Rel></Lk>)}</div>
       </>
     );
@@ -410,7 +410,7 @@ function NodeDetail({ v }: { v: Any }) {
   const p: Any = S.pos.get(v.id);
   const flags: string[] = [];
   if (S.starts.has(v.id)) flags.push("起点");
-  if (n.stub) flags.push(n.missing ? "表にない ID" : "ID だけ（まだ読んでいない）");
+  if (n.stub) flags.push(n.missing ? "表にない ID" : "ID のみ（未取得）");
   if (p && p.fx !== null) flags.push("固定");
   const more = [...new Set((underlying(v) as Any[]).flatMap((x) => x.more))];
   const recs = v.merged && v.merged.length ? (v.merged as string[]).map((id) => S.nodes.get(id) as Any).sort((a, b) => (b.sub || "").localeCompare(a.sub || "")) : null;
@@ -420,20 +420,20 @@ function NodeDetail({ v }: { v: Any }) {
       {flags.length ? <div className="sub text-xs text-muted-foreground">{flags.join("・")}</div> : null}
       <Bar className="mt-2.5">
         <Button size="sm" title="ダブルクリック・Enter でも" onClick={() => { for (const x of underlying(v) as Any[]) x.queried = false; void expandView(v); }}>
-          {n.queried ? "もう一度広げる" : "つながりを広げる"}
+          {n.queried ? "再展開" : "つながりを展開"}
         </Button>
-        <Button variant="outline" size="sm" title="Delete でも" onClick={() => hideNode(v.id)}>隠す</Button>
-        {p && p.fx !== null ? <Button variant="outline" size="sm" onClick={() => { releaseFixed(p); ui.renderDetail(); }}>固定を外す</Button> : null}
+        <Button variant="outline" size="sm" title="Delete でも" onClick={() => hideNode(v.id)}>非表示</Button>
+        {p && p.fx !== null ? <Button variant="outline" size="sm" onClick={() => { releaseFixed(p); ui.renderDetail(); }}>固定を解除</Button> : null}
       </Bar>
       {more.length ? <Notice tone="warn" className="mt-2">{more.join("。")}</Notice> : null}
       {recs ? (
         <Collapsible className="links mt-2 text-[13px]">
           <CollapsibleTrigger className="group flex items-center gap-1 text-left">
-            <ChevronDownIcon className="size-3.5 text-muted-foreground transition-transform group-data-[state=closed]:-rotate-90" />観測記録 {fmt(recs.length)} 件をまとめて出している
+            <ChevronDownIcon className="size-3.5 text-muted-foreground transition-transform group-data-[state=closed]:-rotate-90" />観測記録 {fmt(recs.length)} 件を集約して表示中
           </CollapsibleTrigger>
           <CollapsibleContent className="pl-5">
             {recs.slice(0, 200).map((r) => <Lk key={r.id}><span>{r.sub || r.label}</span></Lk>)}
-            <Button variant="outline" size="xs" className="mt-1" onClick={() => ui.setOpt("mergeObs", false)}>記録を分けて出す</Button>
+            <Button variant="outline" size="xs" className="mt-1" onClick={() => ui.setOpt("mergeObs", false)}>記録を分けて表示</Button>
           </CollapsibleContent>
         </Collapsible>
       ) : null}
@@ -477,19 +477,19 @@ function Welcome() {
           </>
         ) : (
           <>
-            <h2 className="mb-1.5 text-xl font-semibold">管理しているデータのつながりを図にする</h2>
-            <p className="help my-1 mb-3 text-muted-foreground">観測記録・モノ・分類・個体・共有の地域・建物・撮像依頼・画像・イベント・参考情報・組織・通報などの行を点に、ID の列と紐付けの表を線にして描く。テーブルは読むだけで、書き込まない。</p>
+            <h2 className="mb-1.5 text-xl font-semibold">管理データのつながりを図で表示</h2>
+            <p className="help my-1 mb-3 text-muted-foreground">観測記録・モノ・分類・個体・共有の地域・建物・撮像依頼・画像・イベント・参考情報・組織・通報などの行を点、ID の列と紐付けの表を線にして描画。表は読み取りのみ（書き込みなし）</p>
             <ol className="steps list-decimal space-y-1 pl-5">
-              <li>上の「設定ファイルを開く…」でプラグインの設定ファイル（config.json）を選ぶ（ここに落としてもよい）</li>
-              <li>サインインを求められたら、ポータル（サーバー）のアカウントで入る</li>
-              <li>「起点から」は、地域・組織・建物・モノ・依頼などを名前で探して、そこからつながりをたどる。「全部」は、期間の記録と基礎情報をまとめて読む</li>
-              <li>点をダブルクリックすると、その点のつながりを読んで広げる</li>
+              <li>上の「設定ファイルを開く…」で、プラグインの設定ファイル（config.json）を選択。ここへのドロップも可能</li>
+              <li>サインインの窓が出たら、ポータル（サーバー）のアカウントでサインイン</li>
+              <li>「起点から」は、地域・組織・建物・モノ・依頼などを名前で検索し、そこからつながりを取得。「すべて」は、期間内の記録と基礎情報をまとめて取得</li>
+              <li>点をダブルクリックで、その点のつながりを展開</li>
             </ol>
-            <div className="drop my-4 rounded-lg border-2 border-dashed p-7 text-center text-muted-foreground [.dragging_&]:border-primary [.dragging_&]:text-primary">設定ファイル（.json・.jsonc）をここに落とす</div>
+            <div className="drop my-4 rounded-lg border-2 border-dashed p-7 text-center text-muted-foreground [.dragging_&]:border-primary [.dragging_&]:text-primary">設定ファイル（.json・.jsonc）をここにドロップ</div>
             {last && last.config ? (
               <p className="flex flex-wrap items-center gap-2">
                 <Button variant="outline" onClick={() => void ui.openConfigText(JSON.stringify(last.config), last.name, false)}>前回の設定ファイル（{last.name}、{new Date(last.at).toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}）で開く</Button>
-                <span className="text-xs text-muted-foreground">サインインはブラウザに控えないので、要ればサインインし直す</span>
+                <span className="text-xs text-muted-foreground">サインインは控えないため、必要なら再度サインイン</span>
               </p>
             ) : null}
           </>
@@ -506,7 +506,7 @@ function Info() {
   const total = (V.nodes as Any[]).reduce((s, v) => s + (v.kindNode || v.group ? v.count : 1 + (v.merged ? v.merged.length : 0)), 0);
   return (
     <div id="info" className="absolute bottom-2 left-2.5 rounded-md bg-surface/85 px-2 py-0.5 text-xs text-muted-foreground tabular-nums">
-      点 {fmt(V.nodes.length)}（データ {fmt(total)} 件）・線 {fmt(V.edges.length)}　読み込んだ点 {fmt(S.nodes.size)}
+      点 {fmt(V.nodes.length)}（データ {fmt(total)} 件）・線 {fmt(V.edges.length)}　取得した点 {fmt(S.nodes.size)}
     </div>
   );
 }

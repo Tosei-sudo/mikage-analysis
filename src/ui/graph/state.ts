@@ -12,7 +12,7 @@ export const byKind = signal(false);
 /** 読み込みの途中の知らせ（図の上のまん中）。 */
 export const progressText = signal("");
 /** 設定ファイルの名前（上）。 */
-export const fileName = signal("設定ファイル未選択");
+export const fileName = signal("設定ファイルが未選択");
 /** 設定ファイルを読んだか（探す・読み込む・サインインを使えるように）。 */
 export const configReady = signal(false);
 /** MIKAGE から開いたか（設定ファイルを選ぶ・サインインのボタンは出さない）。 */

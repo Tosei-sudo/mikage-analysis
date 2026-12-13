@@ -75,13 +75,13 @@ describe("条件", () => {
     expect(areaText({ kind: "interest", id: "p1", name: "岸壁" }, labels)).toBe("私の関心「岸壁」");
     expect(areaText({ kind: "layer", id: "l1", name: "港の点", selectedOnly: true }, labels)).toBe("レイヤー「港の点」（選択した地物）");
     expect(areaText({ kind: "list", id: "x" })).toBe("管理番号リスト「x」");
-    expect(conditionsProblem({ ...defaultConditions("x"), area: { kind: "saved", id: "" } })).toBe("範囲を選ぶ");
+    expect(conditionsProblem({ ...defaultConditions("x"), area: { kind: "saved", id: "" } })).toBe("範囲を選択");
     expect(conditionsProblem({ ...defaultConditions("x"), area: { kind: "saved", id: "a" } })).toBe("");
   });
   it("おかしい条件は理由", () => {
     expect(conditionsProblem(defaultConditions("x"))).toBe("");
-    expect(conditionsProblem({ ...defaultConditions("x"), acquired: { kind: "days", days: 0 } })).toBe("撮像日時の日数は 1 以上");
-    expect(conditionsProblem({ ...defaultConditions("x"), acquired: { kind: "dates", from: "12/1", to: "" } })).toContain("書き方");
+    expect(conditionsProblem({ ...defaultConditions("x"), acquired: { kind: "days", days: 0 } })).toBe("撮像日時の日数は 1 以上で入力");
+    expect(conditionsProblem({ ...defaultConditions("x"), acquired: { kind: "dates", from: "12/1", to: "" } })).toContain("形式");
     expect(conditionsProblem({ ...defaultConditions("x"), area: { kind: "drawn", rings: [] } })).toContain("描く");
     expect(dateOk("2026-12-01 10:00")).toBe(true);
     expect(dateOk("2026-12-01T10:00")).toBe(true);
@@ -95,7 +95,7 @@ describe("時刻と題", () => {
     expect(nextAt(1000, 0)).toBeNull();
     expect(nextAt(null, 5)).toBeNull();
     expect(intervalText(10)).toBe("10 分ごと");
-    expect(intervalText(0)).toBe("止める");
+    expect(intervalText(0)).toBe("停止");
     expect(pageTitle(3)).toBe("（3）新着画像 - MIKAGE");
     expect(pageTitle(0)).toBe("新着画像 - MIKAGE");
     expect(clock(new Date(2026, 11, 12, 9, 5).getTime())).toBe("09:05");

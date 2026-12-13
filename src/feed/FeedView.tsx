@@ -49,7 +49,7 @@ function SavedBox() {
     <Section title="保存した条件" className="feedBox">
       <div className="flex items-center gap-1.5">
         <NativeSelect aria-label="保存した条件" containerClassName="min-w-0 flex-1" value={name} onChange={(e) => st.chooseSaved(e.target.value)}>
-          <NativeSelectOption value="">{s.saved.length ? "（保存していない条件）" : "（保存した条件なし）"}</NativeSelectOption>
+          <NativeSelectOption value="">{s.saved.length ? "（未保存の条件）" : "（保存した条件なし）"}</NativeSelectOption>
           {s.saved.map((x) => <NativeSelectOption key={x.name} value={x.name} title={conditionsText(x.conditions, s.catalogs, st.areaChoices.value.labels)}>{x.name}</NativeSelectOption>)}
         </NativeSelect>
         <Button variant="outline" onClick={() => { setMode("save"); setText(name); }} title="左の条件と更新の間隔に名前を付けて保存">保存…</Button>
@@ -67,11 +67,11 @@ function SavedBox() {
       {mode === "save" || mode === "rename" ? (
         <NameForm value={text} onChange={setText} label="条件の名前" submit={mode === "save" ? "保存" : "変更"} onCancel={close}
           onSubmit={async () => { if (mode === "save" ? await st.save(text) : await st.rename(name, text)) close(); }}
-          note={mode === "save" && s.saved.some((x) => x.name === text.trim()) ? "同じ名前の条件を置き換える" : null} />
+          note={mode === "save" && s.saved.some((x) => x.name === text.trim()) ? "同じ名前の条件を上書き" : null} />
       ) : null}
       {mode === "delete" ? (
         <div className="inlineForm mt-1.5 flex flex-wrap items-center gap-1.5">
-          <span>「{name}」を削除する</span>
+          <span>「{name}」を削除</span>
           <Button variant="destructive" size="sm" className="danger" autoFocus onClick={async () => { await st.remove(name); close(); }}>削除</Button>
           <Button variant="outline" size="sm" onClick={close}>取消</Button>
         </div>
@@ -85,7 +85,7 @@ function SavedBox() {
 function PeriodEdit({ label, value, onChange, optional }: { label: string; value: Period; onChange: (p: Period) => void; optional: boolean }) {
   return (
     <FieldRow label={label}>
-      <NativeSelect aria-label={`${label}の決め方`} value={value.kind} onChange={(e) => {
+      <NativeSelect aria-label={`${label}の指定方法`} value={value.kind} onChange={(e) => {
         const k = e.target.value;
         onChange(k === "days" ? { kind: "days", days: 7 } : k === "dates" ? { kind: "dates", from: "", to: "" } : { kind: "none" });
       }}>
@@ -134,36 +134,36 @@ function choiceItems(kind: ChosenKind, ch: AreaChoices): ChoiceItem[] {
 
 /** 選べるものがないときの説明。 */
 function emptyText(kind: ChosenKind, ch: AreaChoices): string {
-  if (ch.pending.includes(kind)) return "MIKAGE が読んでいるところ…";
+  if (ch.pending.includes(kind)) return "MIKAGE から取得中…";
   const failure = ch.failures[kind];
   if (failure) return `取得に失敗: ${failure}`;
   return {
     saved: "保存した範囲なし（描いた範囲を「保存…」、または MIKAGE の画像カタログで保存）",
     region: `${ch.labels.region}なし（用途が「関心地域」か「両方」の地域）`,
-    interest: `${ch.labels.interest}なし（MIKAGE の「${ch.labels.interest}」で作る）`,
-    list: "管理番号リストなし（MIKAGE の「管理番号リスト」で作る）",
+    interest: `${ch.labels.interest}なし（MIKAGE の「${ch.labels.interest}」で作成）`,
+    list: "管理番号リストなし（MIKAGE の「管理番号リスト」で作成）",
     layer: "QGIS に点・線・面のベクターレイヤーなし",
   }[kind];
 }
 
 const NOTES: Record<ChosenKind, string> = {
   saved: "MIKAGE の画像カタログと同じ保存した範囲（この PC）",
-  region: "検索のたびに MIKAGE が地域の形を読む",
+  region: "検索のたびに MIKAGE が地域の形を取得",
   interest: "地点はその点が写っている画像",
-  list: "リストの地域をまとめて 1 つの範囲に（停止中・形なしの管理番号は入れない）",
-  layer: "検索のたびに QGIS のレイヤーの今の地物で（選択も）",
+  list: "リストの地域をまとめて 1 つの範囲に（停止中・形のない管理番号は除外）",
+  layer: "検索のたびに QGIS のレイヤーの現在の地物を使用（選択も）",
 };
 
 function DrawnSave({ rings }: { rings: number[][][] }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   if (!open) {
-    return <Button variant="outline" size="sm" onClick={() => { setText(`範囲 ${timeText(Date.now())}`); setOpen(true); }} title="描いた範囲に名前を付けて MIKAGE の「保存した範囲」に保存（画像カタログでも選べる）">保存…</Button>;
+    return <Button variant="outline" size="sm" onClick={() => { setText(`範囲 ${timeText(Date.now())}`); setOpen(true); }} title="描いた範囲に名前を付けて MIKAGE の「保存した範囲」に保存（画像カタログでも選択可能）">保存…</Button>;
   }
   return (
     <NameForm value={text} onChange={setText} label="範囲の名前" submit="保存" onCancel={() => setOpen(false)}
       onSubmit={async () => { if (await st.saveDrawnArea(text, rings)) setOpen(false); }}
-      note={(st.areaChoices.value.saved ?? []).some((a) => a.name === text.trim()) ? "同じ名前の範囲を置き換える" : null} />
+      note={(st.areaChoices.value.saved ?? []).some((a) => a.name === text.trim()) ? "同じ名前の範囲を上書き" : null} />
   );
 }
 
@@ -207,9 +207,9 @@ function AreaEdit({ value }: { value: Area }) {
               st.drawingArea.value = false;
               if (rings) { setArea({ kind: "drawn", rings }); fm.setArea({ rings }); }
             });
-          }}><PencilIcon />{drawing ? "描くのをやめる" : "地図に描く"}</Button>
+          }}><PencilIcon />{drawing ? "描画を終了" : "範囲を描く"}</Button>
           {value.rings.length && ch.saved !== null && !drawing ? <DrawnSave rings={value.rings} /> : null}
-          <Note className="basis-full">{drawing ? "右の地図でクリックして頂点、ダブルクリックで終わり（Esc で取消）" : value.rings.length ? `描いた範囲（${fmt(value.rings[0].length - 1)} 点）` : "まだ描いていない"}</Note>
+          <Note className="basis-full">{drawing ? "右の地図でクリックで頂点、ダブルクリックで終了（Esc で取消）" : value.rings.length ? `描いた範囲（${fmt(value.rings[0].length - 1)} 点）` : "範囲なし"}</Note>
         </div>
       ) : null}
       {chosen ? (
@@ -217,12 +217,12 @@ function AreaEdit({ value }: { value: Area }) {
           <NativeSelect aria-label={chosen === "layer" ? "レイヤー" : ch.labels[chosen]} containerClassName="w-full" value={chosenId} onFocus={() => void st.loadAreas()}
             onChange={(e) => choose(chosen, e.target.value)}>
             {!chosenId && !items.length ? <NativeSelectOption value="">（なし）</NativeSelectOption> : null}
-            {chosenId && !items.some((x) => x.id === chosenId) ? <NativeSelectOption value={chosenId}>{(value as { name?: string }).name || chosenId}（ない）</NativeSelectOption> : null}
+            {chosenId && !items.some((x) => x.id === chosenId) ? <NativeSelectOption value={chosenId}>{(value as { name?: string }).name || chosenId}（一覧になし）</NativeSelectOption> : null}
             {items.map((x) => <NativeSelectOption key={x.id} value={x.id} title={x.title}>{x.label}</NativeSelectOption>)}
           </NativeSelect>
           {chosen === "layer" ? (
             <Check checked={value.kind === "layer" && !!value.selectedOnly} onChange={(v) => choose("layer", chosenId, { selectedOnly: v })}
-              title="QGIS でいま選択している地物だけ（検索のたびに今の選択で）">選択した地物だけ</Check>
+              title="QGIS で選択中の地物のみ（検索のたびに現在の選択を使用）">選択した地物のみ</Check>
           ) : null}
           <Note className="basis-full">{items.length ? NOTES[chosen] : emptyText(chosen, ch)}</Note>
         </div>
@@ -289,7 +289,7 @@ function ConditionsBox() {
       ) : null}
       <Bar className="mt-2">
         <Button onClick={() => void st.showConditions(fm.viewBox())}>この条件で表示</Button>
-        <Button variant="outline" onClick={() => st.edit({ ...clearOf(c) })}>条件を消去</Button>
+        <Button variant="outline" onClick={() => st.edit({ ...clearOf(c) })}>条件をクリア</Button>
       </Bar>
     </Section>
   );
@@ -312,13 +312,13 @@ function UpdateBox() {
           {s.intervals.map((m) => <NativeSelectOption key={m} value={String(m)}>{intervalText(m)}</NativeSelectOption>)}
         </NativeSelect>
         <Button variant="outline" disabled={st.busy.value || !st.shown.value} onClick={() => void st.search(false)}>
-          <RefreshCwIcon className={cn(st.busy.value && "animate-spin")} />今すぐ更新
+          <RefreshCwIcon className={cn(st.busy.value && "animate-spin")} />最新を取得
         </Button>
       </div>
       <Note className="mt-1" aria-live="polite">
-        {st.busy.value ? "検索しています…" : last ? `前の更新 ${clock(last)}${next ? `・次 ${clock(next)}` : "・自動の更新は止めている"}` : ""}
+        {st.busy.value ? "検索中…" : last ? `前の更新 ${clock(last)}${next ? `・次 ${clock(next)}` : "・自動更新は停止中"}` : ""}
       </Note>
-      <Note>このページを開いている間だけ、同じ条件で検索し直す</Note>
+      <Note>このページを開いている間のみ、同じ条件で再検索</Note>
     </Section>
   );
 }
@@ -332,16 +332,16 @@ function FilterBox() {
       <Check checked={st.choices.value.unreadOnly} onChange={(v) => void st.setChoice("unreadOnly", v)} className="py-0.5">未読のみ</Check>
       {s.observations ? (
         <FieldRow label="観測記録">
-          <NativeSelect aria-label="観測記録で絞る" containerClassName="w-full" value={f.records} onChange={(e) => st.setFilters({ records: e.target.value as "all" | "none" | "some" })}>
+          <NativeSelect aria-label="観測記録で絞り込み" containerClassName="w-full" value={f.records} onChange={(e) => st.setFilters({ records: e.target.value as "all" | "none" | "some" })}>
             <NativeSelectOption value="all">すべて</NativeSelectOption>
-            <NativeSelectOption value="none">まだない</NativeSelectOption>
-            <NativeSelectOption value="some">ある</NativeSelectOption>
+            <NativeSelectOption value="none">なし</NativeSelectOption>
+            <NativeSelectOption value="some">あり</NativeSelectOption>
           </NativeSelect>
         </FieldRow>
       ) : null}
       {cardSensors.length > 1 || f.sensor ? (
         <FieldRow label="センサー">
-          <NativeSelect aria-label="センサーで絞る" containerClassName="w-full" value={f.sensor} onChange={(e) => st.setFilters({ sensor: e.target.value })}>
+          <NativeSelect aria-label="センサーで絞り込み" containerClassName="w-full" value={f.sensor} onChange={(e) => st.setFilters({ sensor: e.target.value })}>
             <NativeSelectOption value="">すべて</NativeSelectOption>
             {[...new Set([...cardSensors, ...(f.sensor ? [f.sensor] : [])])].map((n) => <NativeSelectOption key={n} value={n}>{n}</NativeSelectOption>)}
           </NativeSelect>
@@ -382,7 +382,7 @@ function Shape({ rings, note }: { rings: number[][][] | null; note?: string }) {
 function Thumb({ card }: { card: Card }) {
   const [failed, setFailed] = useState(false);
   if (!card.thumb) return <Shape rings={card.footprint} />;
-  if (failed) return <Shape rings={card.footprint} note="サムネイルを取得できず" />;
+  if (failed) return <Shape rings={card.footprint} note="サムネイルは取得不可" />;
   return <div className={THUMB}><img src={thumbUrl(card.key)} alt={`${card.id} のサムネイル`} loading="lazy" width={270} height={200} className="block size-full object-contain" onError={() => setFailed(true)} /></div>;
 }
 
@@ -397,7 +397,7 @@ function Files({ card }: { card: Card }) {
   return (
     <div className="col files @max-[880px]:col-start-2 @max-[620px]:col-start-1">
       <ColHead>画像ファイル</ColHead>
-      {!d ? <Note>調べています…</Note> : !d.files ? null : d.files.problem ? <div className="bad text-xs text-destructive">{d.files.problem}</div> : (
+      {!d ? <Note>確認中…</Note> : !d.files ? null : d.files.problem ? <div className="bad text-xs text-destructive">{d.files.problem}</div> : (
         <ul className="space-y-1 text-[13px]">
           {d.files.names.map((n, i) => (
             <li key={i}>
@@ -406,7 +406,7 @@ function Files({ card }: { card: Card }) {
               </label>
             </li>
           ))}
-          {d.files.more ? <li><Note>（ほかにもある）</Note></li> : null}
+          {d.files.more ? <li><Note>（他にもあり）</Note></li> : null}
         </ul>
       )}
     </div>
@@ -417,7 +417,7 @@ function Features({ card }: { card: Card }) {
   const d = st.details.value.get(card.key);
   if (!card.details) return null;
   const col = "col features @max-[880px]:col-start-2 @max-[620px]:col-start-1";
-  if (!d) return <div className={col}><Note>写っている地物を調べています…</Note></div>;
+  if (!d) return <div className={col}><Note>写っている地物を確認中…</Note></div>;
   return (
     <div className={col}>
       {d.sections.map((s, i) => (
@@ -463,7 +463,7 @@ function CardView({ card, observe }: { card: Card; observe: (el: Element | null)
         ) : null}
         <span className="ml-auto flex flex-wrap gap-1.5">
           {withoutFiles
-            ? <Button size="sm" onClick={() => void st.command("record", card)} title="観測記録の画像一覧に入れる（画像 ID・撮像日時・範囲はカタログから）">ファイルなしで記録</Button>
+            ? <Button size="sm" onClick={() => void st.command("record", card)} title="観測記録の画像一覧に追加（画像 ID・撮像日時・範囲はカタログから取得）">ファイルなしで記録</Button>
             : <Button size="sm" onClick={() => void st.command("open", card)} title="チェックした画像ファイルを MIKAGE（QGIS）で開いて、その画像へ移動">MIKAGE で開く</Button>}
           <Button variant="outline" size="sm" onClick={() => void st.command("map", card)} title="QGIS の地図をこの画像の範囲へ移動して点滅"><MapPinIcon />MIKAGE の地図に表示</Button>
           <Button variant="outline" size="sm" disabled={card.read} onClick={() => void st.markRead([card.key])}>既読</Button>
@@ -531,7 +531,7 @@ function CardList() {
       {!v.cards.length && !st.busy.value ? (
         <div className="emptyList py-10 text-center text-muted-foreground">{st.cards.value.length ? "絞り込みに合う画像なし" : st.lastAt.value ? "条件に合う画像なし" : ""}</div>
       ) : null}
-      {v.pending ? <Note className="px-1 py-2">写っている地物を調べています（あと {fmt(v.pending)} 件）</Note> : null}
+      {v.pending ? <Note className="px-1 py-2">写っている地物を確認中（残り {fmt(v.pending)} 件）</Note> : null}
       {arrivals.length ? (
         <Button className="newBelow sticky bottom-3 z-[5] mx-auto flex rounded-full px-4 shadow-lg" onClick={() => {
           const el = list.current?.querySelector(`[data-key="${CSS.escape(arrivals[0].key)}"]`);
@@ -553,10 +553,10 @@ function TopBar() {
     <div className="feedTop flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[13px]">
       <div className="counts flex min-w-0 flex-1 items-baseline gap-x-2.5 whitespace-nowrap">
         <span><b>{fmt(cards.length)} 件</b>・未読 {fmt(st.unread.value)} 件{filtered ? `（絞り込み ${fmt(v.cards.length)} 件）` : ""}</span>
-        {c ? <span className="cond min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground" title={`カードを出している条件: ${text}`}>{text}</span> : null}
+        {c ? <span className="cond min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground" title={`表示中の条件: ${text}`}>{text}</span> : null}
       </div>
       <Check checked={st.choices.value.closePrevious} onChange={(v2) => void st.setChoice("closePrevious", v2)} title="「MIKAGE で開く」のたびに、前にこの画面から開いた画像を閉じる">前の画像を閉じる</Check>
-      <Check checked={st.choices.value.notify} onChange={(v2) => void st.setChoice("notify", v2)} title="新着があったらブラウザの通知で知らせる（このページを開いている間）">通知を受け取る</Check>
+      <Check checked={st.choices.value.notify} onChange={(v2) => void st.setChoice("notify", v2)} title="新着をブラウザの通知で表示（このページを開いている間）">通知を受信</Check>
       <Button variant="outline" size="sm" disabled={!st.unread.value} onClick={() => void st.markAllRead()}>すべて既読</Button>
     </div>
   );
@@ -607,7 +607,7 @@ export function FeedView() {
             {st.notes.value.map((n, i) => <Notice key={i}>{n}</Notice>)}
             <CardList />
           </>
-        ) : <Note className="px-1 py-2">MIKAGE に聞いています…</Note>}
+        ) : <Note className="px-1 py-2">MIKAGE に問い合わせ中…</Note>}
       </section>
       <div className="feedMapBox flex min-h-0 flex-col border-l bg-background max-[1000px]:hidden">
         <div className="feedMap relative min-h-[200px] flex-1 bg-surface" ref={mapEl} />

@@ -114,7 +114,7 @@ export function autoLayer(name: string, columns: string[], rows: unknown[][]): L
     place = { kind: "area", col: r.area[0] };
     draw = "area";
   }
-  if (!place) return "位置の列がない（SQL で SHAPE を SELECT に入れる、経度・緯度の列、地域の ID の列のどれか）";
+  if (!place) return "位置の列なし。SHAPE・経度と緯度・地域の ID のいずれかの列を SELECT に追加";
   const nums = r.num.filter((c) => !r.lon.includes(c) && !r.lat.includes(c) && !/^OBJECTID$/i.test(c));
   const cats = r.text.filter((c) => !r.area.includes(c) && !/(_ID|^ID)$/i.test(c));
   // 種類分けの色（2〜12 種類の列）: 値がくり返す列、種類らしい名前の列、種類の少ない列の順に選ぶ

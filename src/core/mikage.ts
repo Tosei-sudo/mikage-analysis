@@ -34,7 +34,7 @@ export async function mikageSettings(): Promise<MikageSettings | null> {
 }
 
 /** MIKAGE に届かないとき（QGIS を閉じた・MIKAGE を読み込み直した）。 */
-export const MIKAGE_GONE = "MIKAGE に届かない（QGIS を閉じたか、MIKAGE を読み込み直した）。MIKAGE のメニュー「解析・処理 ▸ 統合データ分析（ブラウザ）」から開き直す";
+export const MIKAGE_GONE = "MIKAGE に接続不可（QGIS の終了か、MIKAGE の再読み込み）。MIKAGE のメニュー「解析・処理 ▸ 統合データ分析（ブラウザ）」から再度開く";
 
 /** MIKAGE を通した読み込み（ArcGIS の JSON。断られたときも {error: {code, message}}）。届かなければ null。 */
 export async function viaMikage(url: string, params: Record<string, string>): Promise<{ status: number; text: string } | null> {

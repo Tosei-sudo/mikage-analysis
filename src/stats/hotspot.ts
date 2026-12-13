@@ -68,12 +68,12 @@ const key = (i: number, j: number) => (i + 1048576) * 2097152 + (j + 1048576);
 /** 時空間キューブを作り、Gi* を出す。 */
 export function hotSpots(inp: CubeInput, progress: Progress = () => {}): Cube {
   const n = inp.x.length;
-  if (!n) throw new TooBig("点がない");
-  if (!(inp.cell > 0) || !(inp.step > 0)) throw new TooBig("格子の大きさと時間の幅は 0 より大きく");
+  if (!n) throw new TooBig("点なし");
+  if (!(inp.cell > 0) || !(inp.step > 0)) throw new TooBig("格子の大きさと時間の幅は 0 より大きい値で入力");
   let tmin = Infinity;
   for (let i = 0; i < n; i++) tmin = Math.min(tmin, inp.t[i]);
   const T = Math.max(1, Math.ceil((inp.end - tmin) / inp.step));
-  if (T > 2000) throw new TooBig(`時間の区切りが ${T.toLocaleString("ja-JP")} 個になる。時間の幅を広げる`);
+  if (T > 2000) throw new TooBig(`時間の区切りが ${T.toLocaleString("ja-JP")} 個。時間の幅の拡大`);
   const starts = Array.from({ length: T }, (_x, k) => inp.end - (T - k) * inp.step);
   const size = inp.shape === "hex" ? inp.cell / SQ3 : inp.cell;
   const locs = new Map<number, number>();
@@ -91,7 +91,7 @@ export function hotSpots(inp: CubeInput, progress: Progress = () => {}): Cube {
     at[i] = l;
   }
   const L = cellIJ.length;
-  if (L * T > 5_000_000) throw new TooBig(`箱が ${(L * T).toLocaleString("ja-JP")} 個になる。格子か時間の幅を大きくする`);
+  if (L * T > 5_000_000) throw new TooBig(`箱が ${(L * T).toLocaleString("ja-JP")} 個。格子か時間の幅の拡大`);
   const value = new Float64Array(L * T);
   const count = new Int32Array(L * T);
   for (let i = 0; i < n; i++) {

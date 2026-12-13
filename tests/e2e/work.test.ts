@@ -74,7 +74,7 @@ describe("作業データ", () => {
 
   it("閉じるとサーバーから、開き直すとまた作業データから", async () => {
     await page.click(".sideBox[aria-label=作業データ] button:has-text('閉じる')");
-    await page.click(".sqlBar button:has-text('最新にする')");
+    await page.click(".sqlBar button:has-text('最新を取得')");
     expect((await run(SQL)).rows).toEqual(before);
     expect(toNamedArea().length).toBeGreaterThan(0);
     await page.setInputFiles(".sideBox[aria-label=作業データ] input[type=file]", workFile);
@@ -85,10 +85,10 @@ describe("作業データ", () => {
   });
 
   it("「最新にする」で作業データをサーバーから読み直す（編集の日時を言わないレイヤーはまるごと）", async () => {
-    await page.click(".sqlBar button:has-text('最新にする')");
+    await page.click(".sqlBar button:has-text('最新を取得')");
     await page.waitForTimeout(100);
     await idle();
-    expect(await page.textContent("#status")).toContain("TBL_NAMED_AREA はまるごと 4 行");
+    expect(await page.textContent("#status")).toContain("TBL_NAMED_AREA はすべて 4 行");
     expect(toNamedArea().length).toBeGreaterThan(0);
     await page.click(".sideBox[aria-label=作業データ] button:has-text('閉じる')");
   });
@@ -102,17 +102,17 @@ describe("分析ノート", () => {
     await page.press(".params input", "Enter");
     await page.waitForTimeout(100);
     await idle();
-    await page.click(".resBar button:has-text('地図で見る')");
+    await page.click(".resBar button:has-text('地図に追加')");
     await page.waitForSelector("#mapView:not(.hidden)");
     await page.selectOption(".layerEdit label:has-text('描き方') select", "point");
-    await page.click(".mapBar button:has-text('ノートに足す')");
+    await page.click(".mapBar button:has-text('ノートに追加')");
     await page.waitForSelector("dialog.modal");
     expect(await page.inputValue("dialog.modal input")).toBe("種類で絞る");
     await page.click("dialog.modal button.primary");
     await page.click("#viewSql");
     await run(SQL);
     await page.click(".resBar button:has-text('グラフ')");
-    await page.click(".resBar button:has-text('ノートに足す')");
+    await page.click(".resBar button:has-text('ノートに追加')");
     await page.fill("dialog.modal input", "地域の種類");
     await page.click("dialog.modal button.primary");
     const note = await page.evaluate(() => (window as unknown as Win).__analysis.notes.note.value);
@@ -148,8 +148,8 @@ describe("分析ノート", () => {
   it("ほかのファイルはノートとして開かない", async () => {
     await page.setInputFiles(".sideBox[aria-label=分析ノート] input[type=file]", workFile);
     // ファイルを読むのは非同期なので、出るまで待つ
-    await page.waitForFunction(() => /分析ノートを開けない/.test(document.getElementById("status")?.textContent ?? ""), null, { timeout: 10_000 });
-    expect(await page.textContent("#status")).toContain("分析ノートを開けない");
+    await page.waitForFunction(() => /分析ノートの読み込みに失敗/.test(document.getElementById("status")?.textContent ?? ""), null, { timeout: 10_000 });
+    expect(await page.textContent("#status")).toContain("分析ノートの読み込みに失敗");
   });
 
   it("ページのエラーがなく、外へは何も読みに行かない", () => {

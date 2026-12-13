@@ -20,7 +20,7 @@ export const KIND_NAME: Record<string, string> = {
   building: "建物", opening: "開口部", sight: "見通しの対象",
 };
 export const KIND_OF_NAME = new Map(Object.entries(KIND_NAME).map(([k, n]) => [n, k]));
-for (const k of Object.keys(KINDS)) if (!(k in KIND_NAME)) throw new Error(`KIND_NAME に ${k} がない`);
+for (const k of Object.keys(KINDS)) if (!(k in KIND_NAME)) throw new Error(`KIND_NAME に ${k} なし`);
 
 const nospace = (s: string) => s.replace(/\s+/g, "");
 const titles = SCHEMA.tables as Record<string, { title: string }>;

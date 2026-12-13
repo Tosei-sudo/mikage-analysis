@@ -40,7 +40,7 @@ const fileStamp = (ms: number) => {
 export async function saveWork(): Promise<void> {
   const list = st.tables.value;
   if (!list.length) {
-    status("保存する表がない（設定ファイルを開く）", "warn");
+    status("保存する表なし。先に設定ファイルを開く", "warn");
     return;
   }
   const current = work.value;
@@ -48,24 +48,24 @@ export async function saveWork(): Promise<void> {
     const saved = current ? workTable(t) : null;
     const input = el("input", { type: "checkbox", checked: Boolean(saved) || readThisSession.has(t.name), value: t.name }) as HTMLInputElement;
     const cond = st.conditions.value[t.name];
-    const what = saved ? `作業データの ${fmt(saved.rows.length)} 行` : "サーバーからまるごと読む";
+    const what = saved ? `作業データの ${fmt(saved.rows.length)} 行` : "サーバーからすべて取得";
     return [input, el("label", { class: "pick" }, input, el("code", { text: t.name }), ` ${t.title}`,
       el("span", { class: "note", text: ` … ${what}${!saved && cond ? `（読み込み条件 ${cond}）` : ""}` }))] as const;
   });
-  const all = el("button", { type: "button", class: "small", text: "すべて選ぶ", onclick: () => boxes.forEach(([i]) => { i.checked = true; }) });
-  const none = el("button", { type: "button", class: "small", text: "選択を外す", onclick: () => boxes.forEach(([i]) => { i.checked = false; }) });
+  const all = el("button", { type: "button", class: "small", text: "すべて選択", onclick: () => boxes.forEach(([i]) => { i.checked = true; }) });
+  const none = el("button", { type: "button", class: "small", text: "すべて解除", onclick: () => boxes.forEach(([i]) => { i.checked = false; }) });
   const progress = el("p", { class: "note" });
   let cancelled = false;
   const ok = await modal("作業データを保存", [
-    el("p", { text: "選んだ表の行を、SQLite のファイル（.sqlite）に保存する。次はそのファイルを開くと、その表はサーバーに聞かずに続きから分析できる（「最新にする」で変わった行だけ読み直す）。" }),
-    el("p", { class: "note", text: "作業データにない表は、すべての列（形状は SHAPE の WKT）を読み込み条件どおりに読む。業務データのファイルなので、置き場所に気をつける。" }),
+    el("p", { text: "選択した表の行を SQLite のファイル（.sqlite）に保存。次回そのファイルを開くと、その表はサーバーから取得せずに続きの分析が可能（「最新を取得」で変更された行のみ再取得）" }),
+    el("p", { class: "note", text: "作業データにない表は、すべての列（形状は SHAPE の WKT）を読み込み条件のとおりに取得。業務データのファイルのため、置き場所に注意" }),
     el("div", { class: "bar left" }, all, none),
     el("div", { class: "pickList" }, ...boxes.map(([, l]) => l)),
     progress,
-  ], [{ label: "やめる", value: null }, { label: "保存", value: true, cls: "primary" }], async (_v: unknown, msg: HTMLElement) => {
+  ], [{ label: "取消", value: null }, { label: "保存", value: true, cls: "primary" }], async (_v: unknown, msg: HTMLElement) => {
     const names = boxes.filter(([i]) => i.checked).map(([i]) => i.value);
     if (!names.length) {
-      msg.textContent = "表を 1 つ以上選ぶ";
+      msg.textContent = "表を 1 つ以上選択";
       return false;
     }
     await loadSqlite();
@@ -79,14 +79,14 @@ export async function saveWork(): Promise<void> {
         tables.set(name, saved);
         continue;
       }
-      progress.textContent = `${name} を読んでいます…`;
+      progress.textContent = `${name} を取得中…`;
       const condition = st.conditions.value[name] ?? "";
       const readAt = Date.now();
       const info = await client.layer(t.url, true);
       const got = await readEsri(client, t, condition, { shape: true, limit: st.tableLimit.value, cacheMinutes: st.cacheMinutes.value, cancelled: () => cancelled });
       tables.set(name, { name, title: t.title, kind: t.kind, url: t.url, where: t.where, roles: t.roles, condition, readAt, info, columns: got.columns, rows: got.rows });
     }
-    progress.textContent = "ファイルにしています…";
+    progress.textContent = "ファイルを作成中…";
     const now = Date.now();
     const next: Work = { name: `作業データ_${fileStamp(now)}.sqlite`, savedAt: now, tables };
     const bytes = exportWork(next, S.fileName || "", now);
@@ -96,7 +96,7 @@ export async function saveWork(): Promise<void> {
     return true;
   });
   cancelled = true;
-  if (ok) status(`作業データを保存した: ${workLabel(work.value!)}`);
+  if (ok) status(`作業データを保存: ${workLabel(work.value!)}`);
 }
 
 /** 「作業データを開く…」のファイル。 */
@@ -109,22 +109,22 @@ export async function openWork(file: File): Promise<void> {
       // 設定ファイルの表と、名前と URL が合うものだけ使う
       const skipped = [...w.tables.values()].filter((t) => !list.some((x) => x.name === t.name && x.url.replace(/\/+$/, "").toLowerCase() === t.url.replace(/\/+$/, "").toLowerCase()));
       for (const t of skipped) w.tables.delete(t.name);
-      if (skipped.length) status(`設定ファイルにない表は使わない: ${skipped.map((t) => t.name).join("、")}`, "warn");
+      if (skipped.length) status(`設定ファイルにない表は除外: ${skipped.map((t) => t.name).join("、")}`, "warn");
     }
-    if (!w.tables.size) throw new AnalysisError("使える表がない");
+    if (!w.tables.size) throw new AnalysisError("使用可能な表なし");
     work.value = w;
     remember(w);
     cache.clear();
-    status(`作業データを開いた: ${workLabel(w)}。この表はサーバーに聞かずに読む`);
+    status(`作業データを読み込み: ${workLabel(w)}。この表はサーバーからの取得なし`);
   } catch (e) {
-    status(`作業データを開けない: ${(e as Error).message}`, "bad");
+    status(`作業データの読み込みに失敗: ${(e as Error).message}`, "bad");
   }
 }
 
 export function closeWork(): void {
   work.value = null;
   if (!S.cfg) st.tables.value = [];
-  status("作業データを閉じた。表はサーバーから読む");
+  status("作業データの使用を終了。表はサーバーから取得");
 }
 
 /** 「最新にする」: 作業データがあれば変わった行を読み直し、覚えた答えを忘れる。 */
@@ -132,7 +132,7 @@ export async function refresh(): Promise<void> {
   cache.clear();
   const w = work.value;
   if (!w) {
-    status("覚えた答えを忘れた。次の実行はサーバーから読み直す");
+    status("取得済みの結果を破棄。次の実行でサーバーから再取得");
     return;
   }
   if (st.running.value) return;
@@ -141,14 +141,14 @@ export async function refresh(): Promise<void> {
   st.error.value = "";
   try {
     const [next, done] = await refreshWork(browserClient({ ignoreWork: true }), w, {
-      limit: st.tableLimit.value, cancelled: () => st.stopRequested(), progress: (name) => { st.progress.value = `${name} を最新にしています…`; },
+      limit: st.tableLimit.value, cancelled: () => st.stopRequested(), progress: (name) => { st.progress.value = `${name} の最新を取得中…`; },
     });
     work.value = { ...next, savedAt: w.savedAt };
     remember(work.value);
-    const parts = done.map((d) => d.how === "whole" ? `${d.name} はまるごと ${fmt(d.rows)} 行` : `${d.name} は変わった行 ${fmt(d.read)}・消えた行 ${fmt(d.removed)}`);
-    status(`作業データを最新にした（${stamp(Date.now())}）: ${parts.join("、")}。ファイルに残すには「保存…」`);
+    const parts = done.map((d) => d.how === "whole" ? `${d.name} はすべて ${fmt(d.rows)} 行` : `${d.name} は変更 ${fmt(d.read)} 行・削除 ${fmt(d.removed)} 行`);
+    status(`作業データの最新を取得（${stamp(Date.now())}）: ${parts.join("、")}。ファイルに残すには「保存…」`);
   } catch (e) {
-    st.error.value = `作業データを最新にできない: ${(e as Error).message}`;
+    st.error.value = `作業データの最新の取得に失敗: ${(e as Error).message}`;
   } finally {
     st.running.value = false;
     st.progress.value = "";

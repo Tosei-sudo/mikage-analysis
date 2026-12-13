@@ -73,7 +73,7 @@ GROUP BY ?イベント ?名前 ?種類
 ORDER BY ?イベント ?種類`,
   });
   if (has("TBL_ORGANIZATION")) out.push({
-    name: "組織の上下を図にする（CONSTRUCT → ネットワーク図で見る）",
+    name: "組織の上下を図で表示（CONSTRUCT → ネットワーク図に表示）",
     text: `CONSTRUCT { ?下 関係:上位 ?上 . ?下 rdfs:label ?名前 }
 WHERE { ?下 a 種類:組織 ; 関係:上位 ?上 ; rdfs:label ?名前 }`,
   });

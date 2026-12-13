@@ -226,7 +226,7 @@ export function timeText(ms: number | null): string {
 
 /** 更新の間隔の名前。 */
 export function intervalText(minutes: number): string {
-  return minutes > 0 ? `${minutes} 分ごと` : "止める";
+  return minutes > 0 ? `${minutes} 分ごと` : "停止";
 }
 
 function periodText(p: Period, name: string): string {
@@ -274,12 +274,12 @@ export function dateOk(text: string): boolean {
 /** 足りない・おかしい条件（なければ空）。 */
 export function conditionsProblem(c: Conditions): string {
   for (const [p, name] of [[c.acquired, "撮像日時"], [c.registered, "登録日時"]] as const) {
-    if (p.kind === "days" && !(p.days > 0)) return `${name}の日数は 1 以上`;
-    if (p.kind === "dates" && (!dateOk(p.from) || !dateOk(p.to))) return `${name}は 2026-12-01 か 2026-12-01 10:00 の書き方で`;
-    if (p.kind === "dates" && !p.from.trim() && !p.to.trim()) return `${name}の日付が空`;
+    if (p.kind === "days" && !(p.days > 0)) return `${name}の日数は 1 以上で入力`;
+    if (p.kind === "dates" && (!dateOk(p.from) || !dateOk(p.to))) return `${name}は 2026-12-01 か 2026-12-01 10:00 の形式で入力`;
+    if (p.kind === "dates" && !p.from.trim() && !p.to.trim()) return `${name}の日付を入力`;
   }
-  if (c.area.kind === "drawn" && !c.area.rings.length) return "範囲を地図に描く（右の地図の「範囲を描く」）";
-  if (CHOSEN_KINDS.includes(c.area.kind as ChosenKind) && !(c.area as { id: string }).id) return "範囲を選ぶ";
-  if (c.maxAngle !== undefined && !(c.maxAngle >= 0 && c.maxAngle <= 90)) return "角度の上限は 0〜90";
+  if (c.area.kind === "drawn" && !c.area.rings.length) return "範囲は右の地図の「範囲を描く」から";
+  if (CHOSEN_KINDS.includes(c.area.kind as ChosenKind) && !(c.area as { id: string }).id) return "範囲を選択";
+  if (c.maxAngle !== undefined && !(c.maxAngle >= 0 && c.maxAngle <= 90)) return "角度の上限は 0〜90 で入力";
   return "";
 }

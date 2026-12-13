@@ -44,7 +44,7 @@ export function sourcesOf(cfg, spec, problems) {
         if (typeof it.v.where === "string" && it.v.where.trim()) where = it.v.where.trim();
       } else continue;
       if (!/^https?:\/\//i.test(url) || !LAYER_URL.test(url.split("?")[0])) {
-        problems.push(warnP(`${it.at} は …/FeatureServer/0 のようなレイヤー・テーブルの URL でない（読まない）`));
+        problems.push(warnP(`${it.at} は …/FeatureServer/0 のようなレイヤー・表の URL でないため、取得対象外`));
         continue;
       }
       const clean = url.split("?")[0].replace(/\/+$/, "");
@@ -73,7 +73,7 @@ export function parseConfig(v) {
     if (list.length) out.srcs.set(spec.t, list);
   }
   out.signIn = signInRules(v.signIn, problems);
-  if (!out.srcs.size) problems.push(badP("設定ファイルに読める表がない（observationStores・namedAreas・organizations など）"));
+  if (!out.srcs.size) problems.push(badP("設定ファイルに取得可能な表なし（observationStores・namedAreas・organizations など）"));
   return out;
 }
 /** signIn（core/sign_in.py の sign_in_rules_of）: サーバーのドメインごとのサインインの仕方。 */

@@ -151,7 +151,7 @@ const GLYPH_FIT: Record<Shape, [number, number]> = {
 /** 図形のスライド（点が多すぎるときは picture を貼る）。戻り値の shapes は図形で入れたか。 */
 export function sceneDeck(s: Scene, t: DeckText, picture?: { png: string; w: number; h: number }): { pptx: PptxGenJS; shapes: boolean } {
   if (picture && (s.nodes.length > SHAPE_LIMIT.nodes || s.edges.length > SHAPE_LIMIT.edges)) {
-    return { pptx: pictureDeck(picture.png, picture.w, picture.h, { ...t, note: [t.note, `点が ${SHAPE_LIMIT.nodes.toLocaleString("ja-JP")} を超えるので画像で入れた`].filter(Boolean).join("・") }), shapes: false };
+    return { pptx: pictureDeck(picture.png, picture.w, picture.h, { ...t, note: [t.note, `点が ${SHAPE_LIMIT.nodes.toLocaleString("ja-JP")} を超えるため画像で保存`].filter(Boolean).join("・") }), shapes: false };
   }
   const { pptx, slide, body } = deck(t);
   const legendW = s.legend.length ? 2.3 : 0;

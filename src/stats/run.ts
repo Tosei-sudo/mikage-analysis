@@ -29,7 +29,7 @@ function ensure(): Worker {
     current = null;
     worker?.terminate();
     worker = null;
-    c?.reject(new Error(`分析のワーカーが止まった: ${e.message || "原因不明（メモリが足りないかもしれない）"}`));
+    c?.reject(new Error(`分析の処理が停止: ${e.message || "原因不明（メモリ不足の可能性）"}`));
   };
   worker = w;
   return w;

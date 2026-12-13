@@ -166,14 +166,14 @@ export function loadImages(srcs: Iterable<string>): Promise<void> {
 
 /** 画像のファイルを 64 px 四方に縮めた PNG の data URL に（縦横の比はそのまま、余りは透明）。 */
 export async function readImageFile(file: File): Promise<string> {
-  if (file.size > 5_000_000) throw new Error("画像が大きすぎる（5 MB まで）");
-  if (!/^image\//.test(file.type) && !/\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i.test(file.name)) throw new Error("画像のファイルでない（PNG・JPEG・SVG など）");
+  if (file.size > 5_000_000) throw new Error("画像のサイズが過大（5 MB まで）");
+  if (!/^image\//.test(file.type) && !/\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i.test(file.name)) throw new Error("画像以外のファイル（PNG・JPEG・SVG など）");
   const url = URL.createObjectURL(file);
   try {
     const im = new Image();
     await new Promise<void>((res, rej) => {
       im.onload = () => res();
-      im.onerror = () => rej(new Error("画像として読めない"));
+      im.onerror = () => rej(new Error("画像として読み込み不可"));
       im.src = url;
     });
     const w = im.naturalWidth || IMAGE_PX, h = im.naturalHeight || IMAGE_PX;
@@ -185,7 +185,7 @@ export async function readImageFile(file: File): Promise<string> {
     g.imageSmoothingQuality = "high";
     g.drawImage(im, (IMAGE_PX - w * k) / 2, (IMAGE_PX - h * k) / 2, w * k, h * k);
     const out = c.toDataURL("image/png");
-    if (out.length > MAX_IMAGE) throw new Error("縮めても画像が大きすぎる");
+    if (out.length > MAX_IMAGE) throw new Error("縮小しても画像のサイズが過大");
     return out;
   } finally {
     URL.revokeObjectURL(url);

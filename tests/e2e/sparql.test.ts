@@ -113,7 +113,7 @@ describe("SPARQL", () => {
 
   it("誤り: 書き方の誤りは書いた行で、書き込みは送る前に断る", async () => {
     let r = await run("SELECT ?x\nWHERE { ?x a 種類:地域 ");
-    expect(r.error).toMatch(/^SPARQL の書き方が違う（2 行/);
+    expect(r.error).toMatch(/^SPARQL の書き方に誤り（2 行/);
     r = await run("INSERT DATA { 地域:a 関係:上位 地域:b }");
     expect(r.error).toContain("読み取り");
     expect(queries).toHaveLength(0);
@@ -123,8 +123,8 @@ describe("SPARQL", () => {
   });
 
   it("つながりで数える: 起点・関係・相手を選ぶと SPARQL ができて数える", async () => {
-    await page.click(".sqlBar button:has-text('かんたん集計')");
-    await page.click(".seg.sub button:has-text('つながりで数える')");
+    await page.click(".sqlBar button:has-text('簡易集計')");
+    await page.click(".seg.sub button:has-text('つながりで集計')");
     await page.selectOption(".builder select >> nth=0", "org");
     const steps = await page.$$eval(".builder select", (s) => [...(s[1] as HTMLSelectElement).options].map((o) => o.textContent ?? ""));
     const up = steps.findIndex((t) => t.startsWith("関係:上位 →"));
@@ -149,7 +149,7 @@ describe("SPARQL", () => {
     expect(ttl.charCodeAt(0)).not.toBe(0xfeff); // Turtle には BOM を付けない
     expect(ttl).toContain("@prefix 組織: <urn:mikage:組織:> .");
     expect(ttl).toContain("関係:上位 組織:");
-    await page.click(".resBar button:has-text('ネットワーク図で見る')");
+    await page.click(".resBar button:has-text('ネットワーク図に表示')");
     await page.waitForTimeout(300);
     expect(await page.isVisible("#graphView")).toBe(true);
     const g = await page.evaluate(() => {

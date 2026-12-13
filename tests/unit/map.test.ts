@@ -42,7 +42,7 @@ describe("位置の列を見つける", () => {
   it("経度・緯度、地域の ID でも作り、位置がなければ理由を返す", () => {
     expect(autoLayer("x", ["経度", "緯度"], [[139.7, 35.6]])).toMatchObject({ place: { kind: "lonlat", lon: "経度", lat: "緯度" } });
     expect(autoLayer("x", ["NAMED_AREA_ID", "N"], [["NA-1", 2]])).toMatchObject({ draw: "area", place: { kind: "area", col: "NAMED_AREA_ID" } });
-    expect(autoLayer("x", ["NAME", "N"], [["a", 1]])).toMatch(/位置の列がない/);
+    expect(autoLayer("x", ["NAME", "N"], [["a", 1]])).toMatch(/位置の列なし/);
   });
 
   it("使えない列を言う（ノートを別の結果で開いたとき）", () => {

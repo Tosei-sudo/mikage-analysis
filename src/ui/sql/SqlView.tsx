@@ -1,4 +1,4 @@
-// SQL の画面: 左に表の一覧（列・読み込み条件）と例、まん中に SQL（またはかんたん集計）と値、下に結果（表・グラフ）。
+// SQL の画面: 左に表の一覧（列・読み込み条件）と例、まん中に SQL（または簡易集計）と値、下に結果（表・グラフ）。
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChartColumnIcon, CopyIcon, DownloadIcon, FileTextIcon, FilterIcon, FilterXIcon, MapIcon, NotebookPenIcon, PlayIcon, PlusIcon,
@@ -61,7 +61,7 @@ function TableList({ insert }: { insert: (text: string) => void }) {
         const info = await browserClient().layer(t.url, false);
         st.columnsOf.value = { ...st.columnsOf.value, [t.name]: esriColumns(t, info.fields) };
       } catch (e) {
-        status(`${t.name} の列を読めない: ${(e as Error).message}`, "warn");
+        status(`${t.name} の列の取得に失敗: ${(e as Error).message}`, "warn");
       }
     }
   };
@@ -71,26 +71,26 @@ function TableList({ insert }: { insert: (text: string) => void }) {
       <NavHead>設定ファイルの表（{list.length}）</NavHead>
       <div className="relative px-3 pb-1.5">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input type="search" className="h-7 pl-7 text-xs" placeholder="表を探す" aria-label="表を探す" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <Input type="search" className="h-7 pl-7 text-xs" placeholder="表を検索" aria-label="表を検索" value={filter} onChange={(e) => setFilter(e.target.value)} />
       </div>
-      {!list.length ? <Note className="px-3">設定ファイルを開くと、読める表がここに並ぶ。</Note> : null}
+      {!list.length ? <Note className="px-3">設定ファイルを開くと、表の一覧を表示</Note> : null}
       {shown.map((t) => (
-        <NavItem key={t.name} name={t.name} title="SQL に入れる" onName={() => insert(t.name)}
+        <NavItem key={t.name} name={t.name} title="SQL に入力" onName={() => insert(t.name)}
           open={open === t.name} onToggle={() => void expand(t)} toggleTitle="列と読み込み条件"
           flag={cond[t.name] ? <Flag title={`読み込み条件: ${cond[t.name]}`}>条件</Flag> : null} sub={t.title}>
-          <label className="flex flex-col gap-1 text-muted-foreground">読み込み条件（サーバーの WHERE。この表はいつもこれで絞る）
+          <label className="flex flex-col gap-1 text-muted-foreground" title="サーバーで絞る WHERE 句。この表は常にこの条件で取得">読み込み条件
             <CommitInput className="h-7 font-mono text-xs" value={cond[t.name] ?? ""} placeholder="例: CREATED_DATE >= DATE '2026-11-01'"
               onCommit={(v) => { st.conditions.value = { ...st.conditions.value, [t.name]: v.trim() }; }} />
           </label>
           {cond[t.name] && conditionProblem(cond[t.name]) ? <div className="err text-destructive">{conditionProblem(cond[t.name])}</div> : null}
           {t.where ? <Note>設定ファイルの where: <code className="font-mono">{t.where}</code></Note> : null}
           <ColumnList items={columnsFor(t).map((c) => ({ name: c.name, note: [c.alias, c.type === "TEXT" ? "" : c.type].filter(Boolean).join("・"), onClick: () => insert(c.name) }))} />
-          {!st.columnsOf.value[t.name] ? <Note>（MIKAGE の表の定義からの見込み。レイヤーの情報を読めば実際の列になる）</Note> : null}
+          {!st.columnsOf.value[t.name] ? <Note>MIKAGE の表の定義からの推定。レイヤーの情報を取得すると実際の列を表示</Note> : null}
         </NavItem>
       ))}
       <NavHead>このページの表</NavHead>
       {st.LOCAL_TABLES.map((t) => (
-        <NavItem key={t.name} name={t.name} title="SQL に入れる" onName={() => insert(t.name)} sub={`${t.title}（${t.columns.map((c) => c.name).join(", ")}）`} />
+        <NavItem key={t.name} name={t.name} title="SQL に入力" onName={() => insert(t.name)} sub={`${t.title}（${t.columns.map((c) => c.name).join(", ")}）`} />
       ))}
       <Examples />
     </NavBox>
@@ -160,8 +160,8 @@ function Editor({ area }: { area: { current: HTMLTextAreaElement | null } }) {
         </pre>
         <textarea ref={area} spellCheck={false} value={text} aria-label={sparql ? "SPARQL" : "SQL"}
           className={cn(CODE, "size-full resize-none overflow-auto border-0 bg-transparent text-transparent caret-foreground outline-none placeholder:text-muted-foreground")}
-          placeholder={sparql ? "SELECT ?地域 ?名前 WHERE { ?地域 a 種類:地域 ; rdfs:label ?名前 }（左の種類・関係を押すと入る。Ctrl+Enter で実行）"
-            : "SELECT … FROM 表 WHERE …（左の表の名前を押すと入る。Ctrl+Enter で実行）"}
+          placeholder={sparql ? "SELECT ?地域 ?名前 WHERE { ?地域 a 種類:地域 ; rdfs:label ?名前 }（左の種類・関係をクリックで入力。Ctrl+Enter で実行）"
+            : "SELECT … FROM 表 WHERE …（左の表の名前をクリックで入力。Ctrl+Enter で実行）"}
           onChange={(e) => { const a = e.currentTarget; target.value = a.value; setCaret(a.selectionStart); setHide(false); }}
           onKeyUp={(e) => setCaret(e.currentTarget.selectionStart)}
           onClick={(e) => setCaret(e.currentTarget.selectionStart)}
@@ -175,8 +175,8 @@ function Editor({ area }: { area: { current: HTMLTextAreaElement | null } }) {
       </div>
       <div className="sugg flex min-h-6 flex-wrap items-center gap-1" aria-live="polite">
         {sugg.items.length ? <Note>候補（Tab で 1 つ目）:</Note> : sparql
-          ? <Note>Ctrl+Enter で実行。接頭辞（種類: 関係: 属性: 地域: など）の宣言は書かなくてよい。読むだけ（SELECT・ASK・CONSTRUCT・DESCRIBE）。</Note>
-          : <Note>Ctrl+Enter で実行。:名前 と書くと、実行のときに値を聞く。</Note>}
+          ? <Note>Ctrl+Enter で実行。接頭辞（種類: 関係: 属性: 地域: など）の宣言は不要。読み取りのみ（SELECT・ASK・CONSTRUCT・DESCRIBE）</Note>
+          : <Note>Ctrl+Enter で実行。:名前 は実行時に入力</Note>}
         {sugg.items.map((c) => (
           <Button key={c.kind + c.text} variant="outline" size="xs" title={c.note} onClick={() => accept(c.text)}
             className={cn("font-mono font-normal", c.kind === "table" && "border-(--s3)", c.kind === "column" && "border-dashed")}>{c.text}</Button>
@@ -186,7 +186,7 @@ function Editor({ area }: { area: { current: HTMLTextAreaElement | null } }) {
   );
 }
 
-// ---- かんたん集計 ------------------------------------------------------------------------------
+// ---- 簡易集計 ------------------------------------------------------------------------------
 
 function BuilderForm() {
   const b = st.builder.value;
@@ -200,7 +200,7 @@ function BuilderForm() {
   let problem = "";
   try { preview = b.table ? buildSql(b) : ""; } catch (e) { problem = e instanceof AnalysisError ? e.message : String(e); }
   useEffect(() => { if (preview) st.sql.value = preview; }, [preview]);
-  const colSelect = (value: string, onChange: (v: string) => void, options = allCols, empty = "（選ぶ）", label = "列") => (
+  const colSelect = (value: string, onChange: (v: string) => void, options = allCols, empty = "（選択）", label = "列") => (
     <NativeSelect size="sm" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
       <NativeSelectOption value="">{empty}</NativeSelectOption>
       {options.map((c) => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}
@@ -211,7 +211,7 @@ function BuilderForm() {
       <div className={BUILDER_ROW}>
         <InlineField label="基にする表">
           <NativeSelect size="sm" value={b.table} onChange={(e) => set({ table: e.target.value, joins: [], group: [], figures: b.figures.length ? b.figures : [newFigure()] })}>
-            <NativeSelectOption value="">（選ぶ）</NativeSelectOption>
+            <NativeSelectOption value="">（選択）</NativeSelectOption>
             {list.map((t) => <NativeSelectOption key={t.name} value={t.name}>{t.name}（{t.title}）</NativeSelectOption>)}
           </NativeSelect>
         </InlineField>
@@ -231,7 +231,7 @@ function BuilderForm() {
                 const pair = l && r ? suggestJoin({ ...l, columns: columnsFor(l) }, { ...r, columns: columnsFor(r) }) : null;
                 upd({ table: name, left: pair?.[0] ?? "", right: pair?.[1] ?? "" });
               }}>
-                <NativeSelectOption value="">（選ぶ）</NativeSelectOption>
+                <NativeSelectOption value="">（選択）</NativeSelectOption>
                 {list.map((t) => <NativeSelectOption key={t.name} value={t.name}>{t.name}</NativeSelectOption>)}
               </NativeSelect>
             </InlineField>
@@ -239,17 +239,17 @@ function BuilderForm() {
               <NativeSelect size="sm" value={j.of || "t0"} title="左の表" aria-label="左の表" onChange={(e) => upd({ of: e.target.value })}>
                 {al.slice(0, i + 1).map(([a]) => <NativeSelectOption key={a} value={a}>{a}</NativeSelectOption>)}
               </NativeSelect>
-              .{colSelect(j.left, (v) => upd({ left: v }), left, "（選ぶ）", "左の列")} = t{i + 1}.{colSelect(j.right, (v) => upd({ right: v }), right, "（選ぶ）", "右の列")}
+              .{colSelect(j.left, (v) => upd({ left: v }), left, "（選択）", "左の列")} = t{i + 1}.{colSelect(j.right, (v) => upd({ right: v }), right, "（選択）", "右の列")}
             </span>
-            <NativeSelect size="sm" value={j.type} aria-label="結合のしかた" onChange={(e) => upd({ type: e.target.value as "inner" | "left" })}>
+            <NativeSelect size="sm" value={j.type} aria-label="結合の方法" onChange={(e) => upd({ type: e.target.value as "inner" | "left" })}>
               {Object.entries(JOIN_TYPES).map(([k, [label]]) => <NativeSelectOption key={k} value={k}>{label}</NativeSelectOption>)}
             </NativeSelect>
-            <Button variant="ghost" size="xs" onClick={() => set({ joins: b.joins.filter((_x, k) => k !== i) })}>外す</Button>
+            <Button variant="ghost" size="xs" onClick={() => set({ joins: b.joins.filter((_x, k) => k !== i) })}>削除</Button>
           </div>
         );
       })}
       <div className={BUILDER_ROW}>
-        <Button variant="outline" size="xs" disabled={!b.table} onClick={() => set({ joins: [...b.joins, newJoin("", "", "")] })}><PlusIcon />表を結合</Button>
+        <Button variant="outline" size="xs" disabled={!b.table} onClick={() => set({ joins: [...b.joins, newJoin("", "", "")] })}><PlusIcon />結合を追加</Button>
       </div>
       <div className={BUILDER_ROW}>
         <InlineField label="条件（WHERE）" className="flex-1">
@@ -258,32 +258,32 @@ function BuilderForm() {
         </InlineField>
       </div>
       <div className={BUILDER_ROW}>
-        <span className="text-xs text-muted-foreground">まとめる列</span>
+        <span className="text-xs text-muted-foreground">グループ</span>
         {b.group.map((g, i) => <span key={i} className="inline-flex">{colSelect(g, (v) => set({ group: b.group.map((x, k) => (k === i ? v : x)).filter(Boolean) }))}</span>)}
-        <span className="inline-flex">{colSelect("", (v) => v && set({ group: [...b.group, v] }), allCols, "＋ 足す", "まとめる列を足す")}</span>
+        <span className="inline-flex">{colSelect("", (v) => v && set({ group: [...b.group, v] }), allCols, "＋ 追加", "グループの列を追加")}</span>
       </div>
       <div className={BUILDER_ROW}>
         <span className="text-xs text-muted-foreground">集計</span>
         {b.figures.map((f, i) => (
           <ButtonGroup key={i}>
-            <NativeSelect size="sm" aria-label="集計のしかた" value={f.function} onChange={(e) => set({ figures: b.figures.map((x, k) => (k === i ? { ...x, function: e.target.value } : x)) })}>
+            <NativeSelect size="sm" aria-label="集計の方法" value={f.function} onChange={(e) => set({ figures: b.figures.map((x, k) => (k === i ? { ...x, function: e.target.value } : x)) })}>
               {Object.entries(AGGREGATES).map(([k, [label]]) => <NativeSelectOption key={k} value={k}>{label}</NativeSelectOption>)}
             </NativeSelect>
             {f.function !== "count" ? colSelect(f.column, (v) => set({ figures: b.figures.map((x, k) => (k === i ? { ...x, column: v } : x)) })) : null}
-            <Button variant="outline" size="icon-sm" title="この集計を外す" onClick={() => set({ figures: b.figures.filter((_x, k) => k !== i) })}><XIcon /></Button>
+            <Button variant="outline" size="icon-sm" title="この集計を削除" onClick={() => set({ figures: b.figures.filter((_x, k) => k !== i) })}><XIcon /></Button>
           </ButtonGroup>
         ))}
-        <Button variant="outline" size="xs" onClick={() => set({ figures: [...b.figures, newFigure()] })}><PlusIcon />集計</Button>
+        <Button variant="outline" size="xs" onClick={() => set({ figures: [...b.figures, newFigure()] })}><PlusIcon />集計を追加</Button>
       </div>
       <div className={BUILDER_ROW}>
-        <Check checked={b.descending} onChange={(v) => set({ descending: v })}>1 つ目の集計の大きい順</Check>
+        <Check checked={b.descending} onChange={(v) => set({ descending: v })}>1 つ目の集計の多い順</Check>
         <InlineField label="上位">
           <CommitInput type="number" min={0} className="h-7 w-24 text-xs" value={b.limit || ""} placeholder="すべて"
             onCommit={(v) => { st.builder.value = { ...st.builder.value, limit: Math.max(0, Math.trunc(Number(v) || 0)) }; }} />
           <span>件</span>
         </InlineField>
       </div>
-      {problem ? <div className="err text-xs text-destructive">{problem}</div> : preview ? <pre className={PREVIEW}>{preview}</pre> : <Note>基にする表を選ぶと、SQL がここにできる。</Note>}
+      {problem ? <div className="err text-xs text-destructive">{problem}</div> : preview ? <pre className={PREVIEW}>{preview}</pre> : <Note>基にする表を選択すると、ここに SQL を表示</Note>}
     </div>
   );
 }
@@ -336,7 +336,7 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
   if (!r) {
     return (
       <div className="results empty flex flex-1 items-center justify-center rounded-md border border-dashed">
-        <Note className="max-w-md text-center">{st.lang.value === "sparql" ? "結果はここに出る。種類・関係の名前を押して SPARQL を書くか、左の「例」から選ぶ。" : "結果はここに出る。表の名前を押して SQL を書くか、左の「例」から選ぶ。"}</Note>
+        <Note className="max-w-md text-center">{st.lang.value === "sparql" ? "ここに結果を表示。種類・関係の名前をクリックして SPARQL を書くか、左の「例」から選択" : "ここに結果を表示。表の名前をクリックして SQL を書くか、左の「例」から選択"}</Note>
       </div>
     );
   }
@@ -354,12 +354,12 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
   const toGraph = async () => {
     const ids = r.lang === "sparql" ? await sparqlToGraph(r, [...sel].sort((a, b) => a - b)) : nodesFor(picked);
     if (!ids.length) {
-      status(r.lang === "sparql" ? "記録（地域:… など）の値がないので、図に出す点がない" : "選んだ行の値に合う点は、ネットワーク図にまだない（ネットワーク図で読んでから選ぶ）", "warn");
+      status(r.lang === "sparql" ? "記録（地域:… など）の値がないため、図に表示する点なし" : "選択した行の値に合う点がネットワーク図になし。ネットワーク図で取得してから選択", "warn");
       return;
     }
     showGraph();
     const shown = showInGraph(ids);
-    status(`ネットワーク図で ${shown} 点を出した`);
+    status(`ネットワーク図に ${shown} 点を表示`);
   };
   const setChart = (patch: Partial<ChartSpec>) => setSpec({ ...chart, ...patch });
   const chartSrc = { columns: r.columns, rows: r.rows, view, spec: chart, lang: r.lang };
@@ -368,35 +368,35 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
   return (
     <div className="results flex min-h-0 flex-1 flex-col gap-1.5">
       <Bar className="resBar gap-2">
-        <ToggleGroup type="single" variant="outline" size="sm" value={tab} aria-label="結果の見せ方" onValueChange={(v) => { if (v) st.resultTab.value = v as "table" | "chart"; }}>
+        <ToggleGroup type="single" variant="outline" size="sm" value={tab} aria-label="結果の表示方法" onValueChange={(v) => { if (v) st.resultTab.value = v as "table" | "chart"; }}>
           <ToggleGroupItem value="table" className="px-2.5"><TableIcon />表</ToggleGroupItem>
           <ToggleGroupItem value="chart" className="px-2.5"><ChartColumnIcon />グラフ</ToggleGroupItem>
         </ToggleGroup>
         <span className="text-sm font-semibold tabular-nums">{n(r.rows.length)} 行</span>
-        <Note>{r.seconds.toFixed(1)} 秒{r.cut ? `・上限 ${n(r.rows.length)} 行で切った` : ""}</Note>
+        <Note>{r.seconds.toFixed(1)} 秒{r.cut ? `・上限 ${n(r.rows.length)} 行で打ち切り` : ""}</Note>
         {sel.size ? <Badge variant="secondary" className="tabular-nums">選択 {n(sel.size)} 行</Badge> : null}
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <ButtonGroup>
             <Button variant="outline" size="sm" disabled={!sel.size && !st.onlySelected.value} onClick={() => { st.onlySelected.value = !st.onlySelected.value; }}>
-              {st.onlySelected.value ? <><FilterXIcon />絞りを外す</> : <><FilterIcon />選んだもので絞る</>}
+              {st.onlySelected.value ? <><FilterXIcon />絞り込みを解除</> : <><FilterIcon />選択した行で絞り込み</>}
             </Button>
-            <Button variant="outline" size="sm" disabled={!sel.size} onClick={() => { st.selected.value = new Set(); st.onlySelected.value = false; }}>選択を外す</Button>
+            <Button variant="outline" size="sm" disabled={!sel.size} onClick={() => { st.selected.value = new Set(); st.onlySelected.value = false; }}>選択を解除</Button>
           </ButtonGroup>
           <ButtonGroup>
-            <Button variant="outline" size="sm" disabled={!sel.size && !graphForm} title={graphForm ? "3 つ組（選んだもの、なければ全部）の記録どうしを、関係の線でつないで出す" : "選んだ行の ID に合う点を、ネットワーク図で出す"} onClick={() => void toGraph()}><Share2Icon />ネットワーク図で見る</Button>
-            <Button variant="outline" size="sm" disabled={!r.rows.length} title="位置の列（SHAPE・経度と緯度・地域の ID）から地図に層を作る" onClick={() => { if (ms.addFromResult(r)) showMap(); }}><MapIcon />地図で見る</Button>
+            <Button variant="outline" size="sm" disabled={!sel.size && !graphForm} title={graphForm ? "3 つ組（選択した行、なければすべて）の記録どうしを関係の線でつないで表示" : "選択した行の ID に合う点をネットワーク図に表示"} onClick={() => void toGraph()}><Share2Icon />ネットワーク図に表示</Button>
+            <Button variant="outline" size="sm" disabled={!r.rows.length} title="位置の列（SHAPE・経度と緯度・地域の ID）から地図にレイヤーを追加" onClick={() => { if (ms.addFromResult(r)) showMap(); }}><MapIcon />地図に追加</Button>
           </ButtonGroup>
-          <Button variant="outline" size="sm" title="問いと見せ方を分析ノートに足す" onClick={() => void addToNote()}><NotebookPenIcon />ノートに足す</Button>
+          <Button variant="outline" size="sm" title="問いと表示方法を分析ノートに追加" onClick={() => void addToNote()}><NotebookPenIcon />ノートに追加</Button>
           <ButtonGroup>
             <Button variant="outline" size="sm" onClick={() => saveCsv(`結果_${fileStamp()}.csv`, csvText(r.columns, view.map((i) => r.rows[i])))}><DownloadIcon />CSV で保存</Button>
-            {graphForm ? <Button variant="outline" size="sm" title="RDF の Turtle（選んだもの、なければ全部）" onClick={() => saveText(`結果_${fileStamp()}.ttl`, turtle((sel.size ? [...sel].sort((a, b) => a - b) : r.triples!.map((_t, i) => i)).map((i) => r.triples![i])), "text/turtle")}><FileTextIcon />Turtle で保存</Button> : null}
-            <Button variant="outline" size="sm" title="表計算ソフトに貼れる形（タブ区切り）" onClick={async () => { await navigator.clipboard.writeText(tsvText(r.columns, view.map((i) => r.rows[i]))); status("コピーした（表計算ソフトに貼れる）"); }}><CopyIcon />コピー</Button>
+            {graphForm ? <Button variant="outline" size="sm" title="RDF の Turtle（選択した行、なければすべて）" onClick={() => saveText(`結果_${fileStamp()}.ttl`, turtle((sel.size ? [...sel].sort((a, b) => a - b) : r.triples!.map((_t, i) => i)).map((i) => r.triples![i])), "text/turtle")}><FileTextIcon />Turtle で保存</Button> : null}
+            <Button variant="outline" size="sm" title="表計算ソフトに貼り付け可能な形式（タブ区切り）" onClick={async () => { await navigator.clipboard.writeText(tsvText(r.columns, view.map((i) => r.rows[i]))); status("クリップボードへコピー（表計算ソフトに貼り付け可能）"); }}><CopyIcon />コピー</Button>
           </ButtonGroup>
         </div>
       </Bar>
       {r.reads.length ? (
         <details className="reads group text-xs text-muted-foreground">
-          <summary className="cursor-pointer select-none hover:text-foreground">読んだ表（{r.reads.map(([name, k]) => `${name} ${n(k)} 行`).join("・")}）{r.loaded !== undefined ? `・RDF ${n(r.loaded)} トリプル` : ""}</summary>
+          <summary className="cursor-pointer select-none hover:text-foreground">取得した表（{r.reads.map(([name, k]) => `${name} ${n(k)} 行`).join("・")}）{r.loaded !== undefined ? `・RDF ${n(r.loaded)} トリプル` : ""}</summary>
           <ul className="mt-1 list-disc pl-5">{r.reads.map(([name, k, note]) => <li key={name}><code className="font-mono">{name}</code> {n(k)} 行{note ? `（${note}）` : ""}</li>)}</ul>
         </details>
       ) : null}
@@ -405,7 +405,7 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
       ) : (
         <div className="chartPane flex min-h-0 flex-1 flex-col gap-1.5">
           <Bar className="chartBar gap-x-3">
-            <InlineField label="形">
+            <InlineField label="グラフの種類">
               <NativeSelect size="sm" value={chart.kind} onChange={(e) => setChart({ kind: e.target.value as ChartSpec["kind"] })}>
                 <NativeSelectOption value="bar">棒</NativeSelectOption><NativeSelectOption value="line">折れ線</NativeSelectOption>
                 <NativeSelectOption value="scatter">散布図</NativeSelectOption><NativeSelectOption value="hist">ヒストグラム</NativeSelectOption>
@@ -428,10 +428,10 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
                 </NativeSelect>
               </InlineField>
             ) : null}
-            <Note>{chart.kind === "scatter" || chart.kind === "line" ? "ドラッグで範囲を選ぶ。" : "棒を押すと、その行を選ぶ。"}Shift・Ctrl で足す。</Note>
+            <Note>{chart.kind === "scatter" || chart.kind === "line" ? "ドラッグで範囲を選択。" : "棒をクリックでその行を選択。"}Shift・Ctrl で追加</Note>
             <ButtonGroup className="ml-auto">
-              <Button variant="outline" size="sm" title="題と凡例をつけた画像" onClick={() => void chartPng(chartSrc)}><DownloadIcon />PNG で保存</Button>
-              <Button variant="outline" size="sm" title="PowerPoint のグラフ（値も入り、あとで直せる）" onClick={() => void chartPptx(chartSrc)}>PowerPoint で保存</Button>
+              <Button variant="outline" size="sm" title="題と凡例付きの画像" onClick={() => void chartPng(chartSrc)}><DownloadIcon />PNG で保存</Button>
+              <Button variant="outline" size="sm" title="PowerPoint のグラフ（値付きで、あとから編集可能）" onClick={() => void chartPptx(chartSrc)}>PowerPoint で保存</Button>
             </ButtonGroup>
           </Bar>
           <Chart columns={r.columns} rows={r.rows} view={view} spec={chart} selected={sel} onSelect={onSelect} />
@@ -443,7 +443,7 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
 
 // ---- 画面 --------------------------------------------------------------------------------------
 
-/** 上の切り替え（SQL・SPARQL・かんたん集計）の値。 */
+/** 上の切り替え（SQL・SPARQL・簡易集計）の値。 */
 const modeKey = (m: typeof st.mode.value) => (m === "builder" || m === "links" ? "easy" : m);
 
 export function SqlView({ showGraph, showMap }: { showGraph: () => void; showMap: () => void }) {
@@ -470,20 +470,20 @@ export function SqlView({ showGraph, showMap }: { showGraph: () => void; showMap
       </aside>
       <section className="sqlMain flex min-h-0 min-w-0 flex-col gap-2 overflow-hidden px-3 py-2.5">
         <Bar className="sqlBar gap-2">
-          <ToggleGroup type="single" variant="outline" size="sm" value={modeKey(mode)} aria-label="書き方" onValueChange={(v) => {
+          <ToggleGroup type="single" variant="outline" size="sm" value={modeKey(mode)} aria-label="入力方法" onValueChange={(v) => {
             if (v === "easy") st.mode.value = sparql ? "links" : "builder";
             else if (v) st.mode.value = v as "sql" | "sparql";
           }}>
             <ToggleGroupItem value="sql" className="px-3">SQL</ToggleGroupItem>
             <ToggleGroupItem value="sparql" className="px-3">SPARQL</ToggleGroupItem>
-            <ToggleGroupItem value="easy" className="px-3">かんたん集計</ToggleGroupItem>
+            <ToggleGroupItem value="easy" className="px-3">簡易集計</ToggleGroupItem>
           </ToggleGroup>
           <Button size="sm" className="primary" disabled={busy || !st.currentSql()} onClick={() => void st.run()} title="Ctrl+Enter"><PlayIcon />実行</Button>
-          <Button variant="outline" size="sm" disabled={busy || !st.currentSql()} onClick={() => void st.showPlan()} title="サーバーへ送る条件・読む列・件数を、読まずに見る"><ScrollTextIcon />読み込み計画</Button>
+          <Button variant="outline" size="sm" disabled={busy || !st.currentSql()} onClick={() => void st.showPlan()} title="サーバーへ送る条件・取得する列・件数を、取得せずに確認"><ScrollTextIcon />読み込み計画</Button>
           {busy ? <Button variant="outline" size="sm" onClick={st.cancel}><XIcon />取消</Button> : null}
           {st.progress.value ? <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><Spinner className="size-3.5 text-primary" />{st.progress.value}</span> : null}
           <div className="ml-auto flex items-center gap-2">
-            <InlineField label="1 表の上限" title="1 つの表から読む行の上限（超えたらエラー。読み込み条件か WHERE で絞る）">
+            <InlineField label="表ごとの上限" title="1 つの表から取得する行の上限。超えたら中止（読み込み条件か WHERE で絞る）">
               <NativeSelect size="sm" value={st.tableLimit.value} onChange={(e) => { st.tableLimit.value = Number(e.target.value); }}>
                 <NativeSelectOption value={10000}>10,000 行</NativeSelectOption>
                 <NativeSelectOption value={100000}>100,000 行</NativeSelectOption>
@@ -491,13 +491,13 @@ export function SqlView({ showGraph, showMap }: { showGraph: () => void; showMap
               </NativeSelect>
             </InlineField>
             <Button variant="outline" size="sm" disabled={busy} onClick={() => void refreshWork()}
-              title={work.value ? "作業データの表は、サーバーで変わった行だけ読み直す（ほかの表は覚えた答えを忘れる）" : `覚えた答え（${st.cacheMinutes.value} 分）を忘れ、次の実行でサーバーから読み直す`}><RefreshCwIcon />最新にする</Button>
+              title={work.value ? "作業データの表は、サーバーで変更された行のみ再取得（他の表は取得済みの結果を破棄）" : `取得済みの結果（${st.cacheMinutes.value} 分保持）を破棄し、次の実行でサーバーから再取得`}><RefreshCwIcon />最新を取得</Button>
           </div>
         </Bar>
         {mode === "builder" || mode === "links" ? (
-          <ToggleGroup type="single" variant="outline" size="sm" className="seg sub" value={mode} aria-label="かんたん集計の種類" onValueChange={(v) => { if (v) st.mode.value = v as "builder" | "links"; }}>
+          <ToggleGroup type="single" variant="outline" size="sm" className="seg sub" value={mode} aria-label="簡易集計の種類" onValueChange={(v) => { if (v) st.mode.value = v as "builder" | "links"; }}>
             <ToggleGroupItem value="builder" className="px-3 text-xs">表で集計（SQL）</ToggleGroupItem>
-            <ToggleGroupItem value="links" className="px-3 text-xs">つながりで数える（SPARQL）</ToggleGroupItem>
+            <ToggleGroupItem value="links" className="px-3 text-xs">つながりで集計（SPARQL）</ToggleGroupItem>
           </ToggleGroup>
         ) : null}
         {mode === "sql" || mode === "sparql" ? <Editor area={area} /> : mode === "builder" ? <BuilderForm /> : <LinkBuilder />}

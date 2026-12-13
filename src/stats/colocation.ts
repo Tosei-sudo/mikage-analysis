@@ -101,7 +101,7 @@ function instancesOf(types: number[], nb: Int32Array[], lab: Uint8Array, byType:
       if (keep && keep.length < MAX_EXAMPLES) keep.push(Array.from(chosen));
       return;
     }
-    if (--budget.left < 0) throw new TooBig(`組の例が多すぎる（${MAX_INSTANCES.toLocaleString("ja-JP")} を超えた）。距離を短くするか、組の大きさを小さくする`);
+    if (--budget.left < 0) throw new TooBig(`組の例が過多（${MAX_INSTANCES.toLocaleString("ja-JP")} を超過）。距離の短縮か、組の大きさの縮小`);
     const want = types[depth];
     for (const c of nb[chosen[0]]) {
       if (lab[c] !== want) continue;
@@ -136,8 +136,8 @@ function piOf(types: number[], part: Uint8Array[], byType: Int32Array[]): { pr: 
 
 export function coLocation(inp: CoInput, progress: Progress = () => {}, stopped: () => boolean = () => false): CoResult {
   const kinds = inp.names.length;
-  if (kinds < 2) throw new TooBig("種類が 2 つ以上要る");
-  if (kinds > 254) throw new TooBig("種類が多すぎる（254 まで）");
+  if (kinds < 2) throw new TooBig("種類が 2 つ以上必要");
+  if (kinds > 254) throw new TooBig("種類が過多（254 まで）");
   const nb = neighborsOf(inp);
   const byType = indexByType(inp.type, kinds);
   const counts = byType.map((l) => l.length);
@@ -178,7 +178,7 @@ export function coLocation(inp: CoInput, progress: Progress = () => {}, stopped:
   let simulated = 0;
   const totalInst = found.reduce((s, f) => s + f.instances, 0);
   if (inp.nsim > 0 && found.length) {
-    if (totalInst * inp.nsim > 50_000_000) note = "組の例が多いので、p 値は出していない（距離を短くするか、範囲を絞ると出る）";
+    if (totalInst * inp.nsim > 50_000_000) note = "組の例が多いため p 値は省略（距離を短くするか、範囲を絞ると計算）";
     else {
       const rnd = rng(inp.seed);
       const perm = inp.type.slice();
@@ -232,7 +232,7 @@ export interface ItemResult { baskets: number; sets: ItemSet[]; rules: Rule[]; i
 /** Apriori。まとまりの数が多くても、種類が少なければ速い。 */
 export function itemSets(inp: ItemInput): ItemResult {
   const N = inp.baskets.length;
-  if (!N) throw new TooBig("まとまりがない");
+  if (!N) throw new TooBig("まとまりなし");
   const minCount = Math.max(1, Math.ceil(inp.minSupport * N));
   const baskets = inp.baskets.map((b) => [...new Set(b)].sort((x, y) => x - y));
   const countOf = new Map<string, number>();
@@ -250,7 +250,7 @@ export function itemSets(inp: ItemInput): ItemResult {
       const c = [...a, b[b.length - 1]].sort((p, q) => p - q);
       if (c.every((_v, k) => okKeys.has(c.filter((_w, m) => m !== k).join(",")))) cands.push(c);
     }
-    if (cands.length > 200_000) throw new TooBig("組の候補が多すぎる。支持度の下限を上げる");
+    if (cands.length > 200_000) throw new TooBig("組の候補が過多。支持度の下限の引き上げ");
     const cnt = new Map<string, number>(cands.map((c) => [c.join(","), 0]));
     for (const b of baskets) {
       if (b.length < size) continue;

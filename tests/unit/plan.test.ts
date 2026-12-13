@@ -141,8 +141,8 @@ group("計画", () => {
     expect(plainOf(usedColumns("WITH q AS (SELECT NAME FROM A WHERE V > 1) SELECT COUNT(*) FROM q, B WHERE B.x IN (SELECT id FROM a)", schemas)))
       .toEqual({ a: ["id", "name", "v"], b: ["x"] });
     expect(plainOf(usedColumns("SELECT rowid FROM A", schemas))!.a).toEqual(["rowid"]);
-    for (const [sql, message] of [["SELECT NOPE FROM A", "列がない: NOPE"], ["SELECT * FROM C", "表がない"], ["DELETE FROM A", "読み取り（SELECT）以外"],
-      ["SELECT ID FROM A JOIN B", "SQL のエラー: ambiguous"], ["SELECT 1; SELECT 2", "一度に実行できる文は 1 つ"]]) {
+    for (const [sql, message] of [["SELECT NOPE FROM A", "該当する列なし: NOPE"], ["SELECT * FROM C", "該当する表なし"], ["DELETE FROM A", "読み取り（SELECT）以外"],
+      ["SELECT ID FROM A JOIN B", "SQL のエラー: ambiguous"], ["SELECT 1; SELECT 2", "一度に実行可能な文は 1 つ"]]) {
       expect(() => usedColumns(sql, schemas), sql).toThrow(message);
     }
     expect(usedColumns("EXPLAIN SELECT * FROM A", schemas)).toBeNull();

@@ -104,7 +104,7 @@ export function outside(rs: number[], l: number[], lo: number[], hi: number[]): 
 
 export function kFunction(win: Win, inp: KInput, progress: Progress = () => {}, stopped: () => boolean = () => false): KResult {
   const rs = inp.rs;
-  if (!rs.length) throw new TooBig("距離がない");
+  if (!rs.length) throw new TooBig("距離なし");
   const rmax = rs[rs.length - 1];
   // A（と B）の点だけ（点は範囲の中にあるとする。凸包の辺の上の点も入れるため、ここでは内外を見ない）
   const keep: number[] = [];
@@ -117,7 +117,7 @@ export function kFunction(win: Win, inp: KInput, progress: Progress = () => {}, 
   const lab = Uint8Array.from(keep, (i) => inp.type[i]);
   let nA = 0, nB = 0;
   for (const t of lab) t === 0 ? nA++ : nB++;
-  if (nA < 2 || (inp.mode === "cross" && nB < 1)) throw new TooBig(inp.mode === "cross" ? "範囲の中に A と B の点が要る（A は 2 つ以上）" : "範囲の中に点が 2 つ以上要る");
+  if (nA < 2 || (inp.mode === "cross" && nB < 1)) throw new TooBig(inp.mode === "cross" ? "範囲の中に A と B の点が必要（A は 2 つ以上）" : "範囲の中に点が 2 つ以上必要");
   const m = rs.length;
   const binOf = (pairs: { d: Float64Array; length: number }) => {
     const bin = new Uint16Array(pairs.length);

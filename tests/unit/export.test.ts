@@ -93,7 +93,7 @@ describe("PowerPoint", () => {
     expect(shapes).toBe(false);
     const slide = await (await open(await pptxBytes(pptx))).text("ppt/slides/slide1.xml");
     expect(slide).not.toContain('prst="star5"');
-    expect(slide).toContain("画像で入れた");
+    expect(slide).toContain("画像で保存");
   });
 
   it("表: 見出しと塗ったます", async () => {
@@ -145,8 +145,8 @@ describe("アイコン", () => {
     const back = readIconFile("﻿" + text);
     expect(back.kinds).toEqual({ thing: { glyph: "ship", color: "#123456" } });
     expect(back.values).toEqual({ 貨物船: { glyph: "ship" } });
-    expect(() => readIconFile("{}")).toThrow("アイコンのファイルでない");
-    expect(() => readIconFile("not json")).toThrow("JSON として読めない");
+    expect(() => readIconFile("{}")).toThrow("アイコン以外のファイル");
+    expect(() => readIconFile("not json")).toThrow("JSON として読み込み不可");
   });
 });
 
