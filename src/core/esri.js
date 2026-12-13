@@ -59,13 +59,13 @@ export async function esri(url, params = {}, opt = {}) {
     }
   } catch (e) {
     if (e instanceof EsriError) throw e;
-    throw new EsriError(`サーバーに届かない（${url}）。URL・ネットワーク、またはサーバーの CORS の設定（このページからの要求を許しているか）を確かめる`);
+    throw new EsriError(`サーバーに届かない（${url}）。URL とネットワーク、サーバーの CORS の設定（このページからの要求を許可しているか）を確認`);
   } finally {
     release(root);
   }
   let json;
   try { json = JSON.parse(body); } catch (e) {
-    throw new EsriError(`応答が JSON でない（HTTP ${res.status}${res.status === 401 || res.status === 403 ? "。サインインが要るかもしれない" : ""}）`, res.status);
+    throw new EsriError(`応答が JSON でない（HTTP ${res.status}${res.status === 401 || res.status === 403 ? "。サインインが必要な可能性" : ""}）`, res.status);
   }
   if (json && json.error) {
     const code = Number(json.error.code) || res.status;
@@ -83,17 +83,17 @@ export async function layerInfo(src) {
   if (src.info || src.error) return src.info;
   try {
     const info = await esri(src.url, {});
-    if (!Array.isArray(info.fields)) throw new EsriError("レイヤーの情報に fields がない（テーブルの URL か確かめる）");
+    if (!Array.isArray(info.fields)) throw new EsriError("レイヤーの情報に fields がない。表の URL か確認");
     src.info = info;
     src.byLower = new Map(info.fields.map((f) => [f.name.toLowerCase(), f]));
     src.oidField = info.objectIdField || (info.fields.find((f) => f.type === "esriFieldTypeOID") || {}).name || "OBJECTID";
     src.paging = Boolean(info.advancedQueryCapabilities && info.advancedQueryCapabilities.supportsPagination);
     src.pageSize = Math.max(1, Math.min(2000, info.maxRecordCount || 1000));
     src.missing = usedRoles(src.spec).filter((r) => src.fields[r] && !src.byLower.has(src.fields[r].toLowerCase()));
-    if (src.missing.length) note("warn", `${src.spec.t}（${src.at}）に ${src.missing.map((r) => src.fields[r]).join("・")} がない: その線は引かない`);
+    if (src.missing.length) note("warn", `${src.spec.t}（${src.at}）に ${src.missing.map((r) => src.fields[r]).join("・")} がないため、その線は省略`);
   } catch (e) {
     src.error = e.message;
-    note("bad", `${src.spec.t}（${src.at}）を読めない: ${e.message}`);
+    note("bad", `${src.spec.t}（${src.at}）の取得に失敗: ${e.message}`);
   }
   return src.info;
 }
@@ -183,7 +183,7 @@ export function signIn(root, reason, url) {
   const rule = signInRuleFor(url || root);
   const p = (async () => {
     if (rule && rule.method === "iwa" && !windowsTried.has(root)) {
-      try { await windowsToken(root, rule); showSignState(); return true; } catch (e) { windowsTried.add(root); reason = `${reason}。統合 Windows 認証で取れない: ${e.message}`; }
+      try { await windowsToken(root, rule); showSignState(); return true; } catch (e) { windowsTried.add(root); reason = `${reason}。統合 Windows 認証での取得に失敗: ${e.message}`; }
     }
     return signInDialog(root, reason, rule);
   })().finally(() => pendingSignIns.delete(root));
@@ -193,7 +193,7 @@ export function signIn(root, reason, url) {
 export const windowsTried = new Set();
 export async function windowsToken(root, rule) {
   const r = await esri(`${rule.portal}/sharing/rest/generateToken`, { request: "getToken", client: "requestip", expiration: "240" }, { noToken: true, windows: true });
-  if (!r.token) throw new Error("トークンが発行されなかった");
+  if (!r.token) throw new Error("トークンの発行に失敗");
   let user = "Windows";
   try {
     const me = await esri(`${rule.portal}/sharing/rest/community/self`, { token: r.token }, { noToken: true, windows: true });
@@ -209,9 +209,9 @@ export async function signInDialog(root, reason, rule) {
   const how = el("div", { class: "choices" });
   const panes = {
     password: el("div", {}, field2("ユーザー名", user), field2("パスワード", pass),
-      el("p", { class: "note", text: "サーバー（かポータル）の generateToken でトークンを発行する。パスワードは控えない。トークンはこのページを閉じれば消える" })),
+      el("p", { class: "note", text: "サーバー（またはポータル）の generateToken でトークンを発行。パスワードは控えない。トークンはこのページを閉じると消える" })),
     token: el("div", { class: "hidden" }, field2("トークン", pasted)),
-    browser: el("div", { class: "hidden" }, el("p", { class: "note", text: "ブラウザがサーバーにサインイン済みの資格情報（統合 Windows 認証・Cookie）を要求に付ける。サーバーの CORS の設定でこのページが許されている必要がある" })),
+    browser: el("div", { class: "hidden" }, el("p", { class: "note", text: "ブラウザがサインイン済みの資格情報（統合 Windows 認証・Cookie）を要求に付加。サーバーの CORS の設定で、このページの許可が必要" })),
   };
   let mode = rule && rule.method === "iwa" ? "browser" : rule && rule.method === "saml" ? "token" : "password";
   for (const [n, p] of Object.entries(panes)) p.classList.toggle("hidden", n !== mode);
@@ -222,12 +222,12 @@ export async function signInDialog(root, reason, rule) {
   const ok = await modal("サインイン", [
     el("p", {}, el("b", { text: root }), reason ? el("span", { class: "note", text: `（${reason}）` }) : null),
     rule ? el("p", { class: "note", text: rule.method === "saml"
-      ? `設定ファイルの signIn「${rule.label}」は SAML。ポータル（${rule.portal}）にブラウザでサインインして発行したトークンを貼り付ける`
+      ? `設定ファイルの signIn「${rule.label}」は SAML。ポータル（${rule.portal}）にブラウザでサインインし、発行したトークンを貼り付け`
       : `設定ファイルの signIn「${rule.label}」（${SC.signInMethods.find(([k]) => k === rule.method)[1]}）` }) : null,
     how, panes.password, panes.token, panes.browser,
-  ], [{ label: "やめる", value: null }, { label: "サインイン", value: true, cls: "primary" }], async () => {
+  ], [{ label: "取消", value: null }, { label: "サインイン", value: true, cls: "primary" }], async () => {
     if (mode === "token") {
-      if (!pasted.value.trim()) throw new Error("トークンを貼り付ける");
+      if (!pasted.value.trim()) throw new Error("トークンを貼り付け");
       tokens.set(root, { token: pasted.value.trim(), user: "（トークン）", expires: 0 });
       return true;
     }
@@ -235,13 +235,13 @@ export async function signInDialog(root, reason, rule) {
       if (rule && rule.method === "iwa") { await windowsToken(root, rule); return true; }
       sendCredentials = true; tokens.delete(root); return true;
     }
-    if (!user.value.trim() || !pass.value) throw new Error("ユーザー名とパスワードを入れる");
+    if (!user.value.trim() || !pass.value) throw new Error("ユーザー名とパスワードを入力");
     const info = await esri(`${root}/rest/info`, {}, { noToken: true });
     const auth = info.authInfo || {};
-    if (!auth.tokenServicesUrl) throw new Error(auth.isTokenBasedSecurity === false ? "このサーバーはトークンでのサインインを使わない設定（「ブラウザの資格情報」を試す）" : "サーバーの情報にトークンの発行先（tokenServicesUrl）がない");
+    if (!auth.tokenServicesUrl) throw new Error(auth.isTokenBasedSecurity === false ? "このサーバーはトークンでのサインインを使用しない設定。「ブラウザの資格情報」で再試行" : "サーバーの情報にトークンの発行先（tokenServicesUrl）がない");
     const tokenUrl = new URL(auth.tokenServicesUrl, `${root}/`).href;
     const r = await esri(tokenUrl, { username: user.value.trim(), password: pass.value, client: "requestip", expiration: "240" }, { noToken: true });
-    if (!r.token) throw new Error("トークンが発行されなかった");
+    if (!r.token) throw new Error("トークンの発行に失敗");
     tokens.set(root, { token: r.token, user: user.value.trim(), expires: isNum(r.expires) ? r.expires : 0 });
     store.set(STORE_LOGIN, user.value.trim());
     return true;
@@ -253,7 +253,7 @@ export function field2(label, input) {
   return el("div", { class: "fld" }, el("div", { class: "lab", text: label }), input);
 }
 export function showSignState() {
-  if (mikage.on) { signState.value = "サインイン: MIKAGE のまま"; return; }
+  if (mikage.on) { signState.value = "サインイン: MIKAGE 経由"; return; }
   const parts = [...tokens.entries()].map(([root, t]) => `${t.user}（${root.replace(/^https?:\/\//, "")}）`);
   if (sendCredentials) parts.push("ブラウザの資格情報");
   signState.value = parts.length ? `サインイン: ${parts.join("・")}` : "";

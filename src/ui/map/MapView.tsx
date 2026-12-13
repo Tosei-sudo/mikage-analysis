@@ -129,8 +129,8 @@ function SymbolEdit({ layer }: { layer: ms.MapLayer }) {
       <div className="flex min-w-0 items-center gap-1.5">
         <span className="w-[4.5rem] shrink-0 text-xs text-muted-foreground">記号</span>
         <Ico icon={layerSym ?? {}} color={layerColor} size={20} />
-        <Button variant="outline" size="xs" aria-label={`${s.name}の記号を変える`} onClick={() => void editLayer()}>変える…</Button>
-        <Button variant="ghost" size="xs" disabled={!s.icon} onClick={() => ms.updateSpec(layer.id, { icon: undefined })}>元に戻す</Button>
+        <Button variant="outline" size="xs" aria-label={`${s.name}の記号を変更`} onClick={() => void editLayer()}>変更…</Button>
+        <Button variant="ghost" size="xs" disabled={!s.icon} onClick={() => ms.updateSpec(layer.id, { icon: undefined })}>標準に戻す</Button>
       </div>
       {category ? (
         <>
@@ -138,20 +138,20 @@ function SymbolEdit({ layer }: { layer: ms.MapLayer }) {
             <div key={k} className="flex min-w-0 items-center gap-1.5 pl-2">
               <Ico icon={ctl.symbolOf(s, k) ?? {}} color={s.icons?.[k]?.color ?? plain?.color(k) ?? "var(--s1)"} size={18} />
               <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-xs" title={k}>{k}</span>
-              <Button variant="outline" size="xs" aria-label={`「${k}」の記号と色を変える`} onClick={() => void editValue(k)}>変える…</Button>
-              {s.icons?.[k] ? <Button variant="ghost" size="xs" onClick={() => { const rest = { ...s.icons }; delete rest[k]; forgetValueIcon(k); ms.updateSpec(layer.id, { icons: Object.keys(rest).length ? rest : undefined }); }}>元に戻す</Button> : null}
+              <Button variant="outline" size="xs" aria-label={`「${k}」の記号と色を変更`} onClick={() => void editValue(k)}>変更…</Button>
+              {s.icons?.[k] ? <Button variant="ghost" size="xs" onClick={() => { const rest = { ...s.icons }; delete rest[k]; forgetValueIcon(k); ms.updateSpec(layer.id, { icons: Object.keys(rest).length ? rest : undefined }); }}>標準に戻す</Button> : null}
             </div>
           ))}
           {others.length ? (
-            <Row label="ほかの値">
+            <Row label="他の値">
               <NativeSelect size="sm" containerClassName="w-full" value="" onChange={(e) => { const v = e.target.value; if (v) void editValue(v); }}>
-                <NativeSelectOption value="">（選ぶと記号と色を変えられる）</NativeSelectOption>
+                <NativeSelectOption value="">（選択で記号と色を変更）</NativeSelectOption>
                 {others.map((k) => <NativeSelectOption key={k} value={k}>{k}</NativeSelectOption>)}
               </NativeSelect>
             </Row>
           ) : null}
         </>
-      ) : s.color ? <Note>値の大きさ・正負で色分けしているので、色は変えない（記号だけ）。</Note> : null}
+      ) : s.color ? <Note>値の大きさ・正負で色分け中のため、変更できるのは記号のみ</Note> : null}
     </div>
   );
 }
@@ -177,12 +177,12 @@ function LayerEdit({ layer }: { layer: ms.MapLayer }) {
           {DRAW_ORDER.map((d) => <NativeSelectOption key={d} value={d}>{DRAW_LABEL[d]}</NativeSelectOption>)}
         </NativeSelect>
       </Row>
-      <PlaceEdit label={s.draw === "pair" ? "始まりの位置" : "位置"} place={s.place} columns={cols} onChange={(p) => set({ place: p })} />
-      {s.draw === "pair" ? <PlaceEdit label="終わりの位置" place={s.place2 ?? s.place} columns={cols} onChange={(p) => set({ place2: p })} /> : null}
+      <PlaceEdit label={s.draw === "pair" ? "始点の位置" : "位置"} place={s.place} columns={cols} onChange={(p) => set({ place: p })} />
+      {s.draw === "pair" ? <PlaceEdit label="終点の位置" place={s.place2 ?? s.place} columns={cols} onChange={(p) => set({ place2: p })} /> : null}
       {areaPlace && ms.areaProblem.value ? <div className="err text-xs text-destructive">{ms.areaProblem.value}</div> : null}
-      {areaPlace && !ms.areaShapes.value && !ms.areaProblem.value ? <Note className="inline-flex items-center gap-1.5"><Spinner className="size-3" />地域の形を読んでいます…</Note> : null}
+      {areaPlace && !ms.areaShapes.value && !ms.areaProblem.value ? <Note className="inline-flex items-center gap-1.5"><Spinner className="size-3" />地域の形を取得中…</Note> : null}
       <ColSelect label="時刻" value={s.time} columns={[...roles.time, ...others.filter((c) => !roles.time.includes(c))]} empty="（なし）" onChange={(v) => set({ time: v })} />
-      {s.draw === "track" ? <ColSelect label="個体（線を分ける列）" value={s.group} columns={others} empty="（全部で 1 本）" onChange={(v) => set({ group: v })} /> : null}
+      {s.draw === "track" ? <ColSelect label="個体（線を分ける列）" value={s.group} columns={others} empty="（すべて 1 本）" onChange={(v) => set({ group: v })} /> : null}
       {s.draw !== "heat" && s.draw !== "grid" ? (
         <>
           <ColSelect label="色" value={s.color} columns={others} empty="（1 色）" onChange={(v) => set({ color: v, colorMode: v && nums.includes(v) && s.colorMode === "category" ? "value" : v && !nums.includes(v) ? "category" : s.colorMode })} />
@@ -199,8 +199,8 @@ function LayerEdit({ layer }: { layer: ms.MapLayer }) {
       ) : null}
       {s.draw === "point" ? (
         <>
-          <ColSelect label="大きさ" value={s.size} columns={nums.filter((c) => !placeCols.has(c))} empty="（同じ）" onChange={(v) => set({ size: v })} />
-          <Check className="text-xs" checked={s.cluster} onChange={(v) => set({ cluster: v })}>近い点を件数でまとめる</Check>
+          <ColSelect label="大きさ" value={s.size} columns={nums.filter((c) => !placeCols.has(c))} empty="（一定）" onChange={(v) => set({ size: v })} />
+          <Check className="text-xs" checked={s.cluster} onChange={(v) => set({ cluster: v })}>近い点を件数で集約</Check>
           <SymbolEdit layer={layer} />
         </>
       ) : null}
@@ -218,7 +218,7 @@ function LayerEdit({ layer }: { layer: ms.MapLayer }) {
             </NativeSelect>
             <CommitInput type="number" min={0.01} step="any" className="h-7 w-20 text-xs" value={s.cell} onCommit={(t) => { const v = Number(t); if (v > 0) set({ cell: v }); }} /> km
           </Row>
-          <ColSelect label="足す列" value={s.weight} columns={nums.filter((c) => !placeCols.has(c))} empty="（件数を数える）" onChange={(v) => set({ weight: v, agg: v ? (s.agg === "count" ? "sum" : s.agg) : "count" })} />
+          <ColSelect label="合計する列" value={s.weight} columns={nums.filter((c) => !placeCols.has(c))} empty="（件数）" onChange={(v) => set({ weight: v, agg: v ? (s.agg === "count" ? "sum" : s.agg) : "count" })} />
           {s.weight ? (
             <Row label="集計">
               <NativeSelect size="sm" containerClassName="w-full" value={s.agg} onChange={(e) => set({ agg: e.target.value as LayerSpec["agg"] })}>
@@ -230,15 +230,15 @@ function LayerEdit({ layer }: { layer: ms.MapLayer }) {
       ) : null}
       <Row label="不透明度"><Range label="不透明度" min={0.1} max={1} step={0.05} value={s.opacity} onChange={(v) => set({ opacity: v })} /><span className="w-12 text-right tabular-nums">{Math.round(s.opacity * 100)}%</span></Row>
       <Bar className="mt-1 gap-1">
-        <Button variant="outline" size="xs" disabled={!r || r.at === layer.data.at} title="決め方はそのままで、行を今の SQL・SPARQL の結果にする" onClick={() => ms.replaceData(layer.id)}>今の結果に入れ替える</Button>
+        <Button variant="outline" size="xs" disabled={!r || r.at === layer.data.at} title="設定はそのままで、行を現在の SQL・SPARQL の結果に置換" onClick={() => ms.replaceData(layer.id)}>現在の結果に置換</Button>
         <Button variant="outline" size="xs" onClick={() => {
           const text = ctl.geojsonOf(layer.id);
           if (text) saveText(`${safeName(s.name)}_${fileStamp()}.geojson`, text, "application/geo+json");
         }}><DownloadIcon />GeoJSON で保存</Button>
-        <Button variant="outline" size="xs" title="この層の行（全部の列。形は WKT の文字）" onClick={() => ms.layerCsv(layer)}><DownloadIcon />CSV で保存</Button>
+        <Button variant="outline" size="xs" title="このレイヤーの行（すべての列。形状は WKT の文字）" onClick={() => ms.layerCsv(layer)}><DownloadIcon />CSV で保存</Button>
       </Bar>
       <details className="src text-xs">
-        <summary className="cursor-pointer text-muted-foreground select-none hover:text-foreground">この層の問い（{fmt(layer.data.rows.length)} 行）</summary>
+        <summary className="cursor-pointer text-muted-foreground select-none hover:text-foreground">このレイヤーの問い（{fmt(layer.data.rows.length)} 行）</summary>
         <pre className="mt-1 max-h-32 overflow-auto rounded-md bg-muted px-1.5 py-1 font-mono text-[11px] leading-snug whitespace-pre-wrap">{layer.data.text}</pre>
       </details>
     </div>
@@ -256,7 +256,7 @@ function Side() {
     <nav className="mapSide min-h-0 overflow-auto border-r bg-surface pt-2.5 pb-6 text-sm">
       <Tabs value={tab} onValueChange={(v) => { an.sideTab.value = v as typeof tab; }} className="px-3">
         <TabsList className="sideTabs w-full">
-          <TabsTrigger value="layers">層と背景</TabsTrigger>
+          <TabsTrigger value="layers">レイヤー</TabsTrigger>
           <TabsTrigger value="analysis">分析</TabsTrigger>
         </TabsList>
       </Tabs>
@@ -274,26 +274,26 @@ function LayersPanel({ list, bases, legs }: { list: ms.MapLayer[]; bases: Return
           <NativeSelectOption value="">なし</NativeSelectOption>
           {bases.map((b) => <NativeSelectOption key={b.id} value={b.id}>{b.label}</NativeSelectOption>)}
         </NativeSelect>
-        <Note>設定ファイルの baseMaps の地図。{mikage.on ? "タイルは MIKAGE を通して読む。" : "タイルはその URL から読む。"}</Note>
+        <Note>{mikage.on ? "タイルは MIKAGE 経由で取得" : "タイルはその URL から取得"}。一覧の変更は管理者に連絡: baseMaps</Note>
       </div>
       <div className="flex items-center gap-2 pr-3">
-        <NavHead className="flex-1">層（{list.length}）</NavHead>
-        <Button variant="outline" size="xs" className="mt-2" title="ネットワーク図の種類のアイコンと、アイコンのファイルの書き出し・読み込み（地図の値ごとの記号も入る）" onClick={() => void openIconDialog()}>アイコン…</Button>
+        <NavHead className="flex-1">レイヤー（{list.length}）</NavHead>
+        <Button variant="outline" size="xs" className="mt-2" title="ネットワーク図の種類のアイコンと、アイコンのファイルの保存・インポート（地図の値ごとの記号も含む）" onClick={() => void openIconDialog()}>アイコン…</Button>
       </div>
-      {!list.length ? <Note className="px-3">SQL・SPARQL の結果の「地図で見る」で、ここに層ができる。位置は形状（SHAPE）・経度と緯度・地域の ID の列から取る。</Note> : null}
+      {!list.length ? <Note className="px-3">SQL・SPARQL の結果で「地図に追加」を押すと、ここにレイヤーを追加。位置は形状（SHAPE）・経度と緯度・地域の ID の列から取得</Note> : null}
       {[...list].reverse().map((l) => {
         const open = ms.editing.value === l.id;
         const leg = legs.find((x) => x.id === l.id);
         return (
           <div key={l.id} className={cn("mlayer border-b border-border/50 px-3 py-1", open && "open bg-muted/60")}>
             <div className="flex items-center gap-1.5">
-              <Check checked={l.spec.visible} title="見せる" label={`${l.spec.name} を見せる`} onChange={(v) => ms.updateSpec(l.id, { visible: v })} />
+              <Check checked={l.spec.visible} title="表示" label={`${l.spec.name} を表示`} onChange={(v) => ms.updateSpec(l.id, { visible: v })} />
               <LinkButton className="name flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-sm font-semibold" aria-expanded={open} onClick={() => { ms.editing.value = open ? null : l.id; }}>{l.spec.name}</LinkButton>
               <span className="kind text-[11px] whitespace-nowrap text-muted-foreground">{DRAW_LABEL[l.spec.draw]}</span>
               <span className="flex">
-                <Button variant="ghost" size="icon-xs" className="icon text-muted-foreground" title="上へ（前に描く）" aria-label="上へ" onClick={() => ms.moveLayer(l.id, 1)}><ArrowUpIcon /></Button>
+                <Button variant="ghost" size="icon-xs" className="icon text-muted-foreground" title="上へ（手前に表示）" aria-label="上へ" onClick={() => ms.moveLayer(l.id, 1)}><ArrowUpIcon /></Button>
                 <Button variant="ghost" size="icon-xs" className="icon text-muted-foreground" title="下へ" aria-label="下へ" onClick={() => ms.moveLayer(l.id, -1)}><ArrowDownIcon /></Button>
-                <Button variant="ghost" size="icon-xs" className="icon text-muted-foreground" title="外す" aria-label="外す" onClick={() => ms.removeLayer(l.id)}><XIcon /></Button>
+                <Button variant="ghost" size="icon-xs" className="icon text-muted-foreground" title="消去" aria-label="消去" onClick={() => ms.removeLayer(l.id)}><XIcon /></Button>
               </span>
             </div>
             {leg && l.spec.visible ? (
@@ -368,17 +368,17 @@ function TimeBand() {
     <div className="timeBand flex flex-col gap-1">
       <Bar className="gap-x-3">
         <span className="text-sm font-semibold">時間</span>
-        <Button variant="outline" size="sm" onClick={play} title="選んだ幅のまま、時間を進める">{ms.playing.value ? <><SquareIcon />止める</> : <><PlayIcon />再生</>}</Button>
+        <Button variant="outline" size="sm" onClick={play} title="選択した幅のまま、時間を進める">{ms.playing.value ? <><SquareIcon />停止</> : <><PlayIcon />再生</>}</Button>
         <InlineField label="速さ">
           <NativeSelect size="sm" value={ms.speed.value} onChange={(e) => { ms.speed.value = Number(e.target.value); }}>
-            <NativeSelectOption value={60}>ゆっくり（60 秒）</NativeSelectOption><NativeSelectOption value={20}>ふつう（20 秒）</NativeSelectOption><NativeSelectOption value={8}>はやく（8 秒）</NativeSelectOption>
+            <NativeSelectOption value={60}>遅い（60 秒）</NativeSelectOption><NativeSelectOption value={20}>標準（20 秒）</NativeSelectOption><NativeSelectOption value={8}>速い（8 秒）</NativeSelectOption>
           </NativeSelect>
         </InlineField>
-        <Check className="text-xs" checked={ms.cumulative.value} onChange={(v) => { ms.cumulative.value = v; }}>通った跡を残す</Check>
+        <Check className="text-xs" checked={ms.cumulative.value} onChange={(v) => { ms.cumulative.value = v; }}>軌跡を残す</Check>
         <Note className="tabular-nums">{win ? `${timeLabel(win[0], hist.width)} 〜 ${timeLabel(win[1], hist.width)}` : `${timeLabel(lo, hist.width)} 〜 ${timeLabel(hi, hist.width)}（すべて）`}・{fmt(shown)} 行</Note>
         <Button variant="outline" size="sm" className="ml-auto" disabled={!win} onClick={() => { ms.playing.value = false; ms.timeWindow.value = null; }}>すべての時間</Button>
       </Bar>
-      <svg ref={svg} className="band h-[46px] w-full cursor-crosshair touch-none rounded-md border bg-surface" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" role="img" aria-label="時刻ごとの行の数。ドラッグで期間を選ぶ"
+      <svg ref={svg} className="band h-[46px] w-full cursor-crosshair touch-none rounded-md border bg-surface" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" role="img" aria-label="時刻ごとの行の数。ドラッグで期間を選択"
         onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); ms.playing.value = false; setDrag(tOf(e.clientX)); }}
         onPointerMove={(e) => {
           if (drag === null) return;
@@ -427,15 +427,15 @@ export function MapView() {
         <Bar className="mapBar gap-2">
           <Button variant="outline" size="sm" onClick={() => ctl.fitAll()} disabled={none}><Maximize2Icon />全体を表示</Button>
           <ButtonGroup>
-            <Button variant="outline" size="sm" disabled={!sel} onClick={() => { if (!ctl.fitSelected()) status("選んだ行は、見えている層にない", "warn"); }}><CrosshairIcon />選んだ行に寄る{sel ? `（${fmt(sel)}）` : ""}</Button>
-            <Button variant="outline" size="sm" disabled={!sel} onClick={() => { sql.selected.value = new Set(); }}>選択を外す</Button>
+            <Button variant="outline" size="sm" disabled={!sel} onClick={() => { if (!ctl.fitSelected()) status("選択した行は表示中のレイヤーにない", "warn"); }}><CrosshairIcon />選択した行へ移動{sel ? `（${fmt(sel)}）` : ""}</Button>
+            <Button variant="outline" size="sm" disabled={!sel} onClick={() => { sql.selected.value = new Set(); }}>選択を解除</Button>
           </ButtonGroup>
           <ButtonGroup>
             <Button variant="outline" size="sm" disabled={none} onClick={() => void ctl.exportPng()}><DownloadIcon />PNG で保存</Button>
-            <Button variant="outline" size="sm" disabled={none} title="凡例つきの地図の画像を 1 枚のスライドに" onClick={() => void ctl.exportPptx()}>PowerPoint で保存</Button>
+            <Button variant="outline" size="sm" disabled={none} title="凡例付きの地図の画像を 1 枚のスライドで保存" onClick={() => void ctl.exportPptx()}>PowerPoint で保存</Button>
           </ButtonGroup>
-          <Button variant="outline" size="sm" disabled={!sql.result.value || !ms.layers.value.some(ms.linked)} title="今の結果の問いと、その結果から作った層の決め方を、分析ノートに足す（開くと地図で出る）" onClick={() => void addToNote("map")}><NotebookPenIcon />ノートに足す</Button>
-          <Note className="min-w-60 flex-1">押すと行を選ぶ（Shift・Ctrl で足す）。Ctrl を押しながらドラッグで囲んで選ぶ。選んだ行は SQL・SPARQL の結果の表でも選ばれる。</Note>
+          <Button variant="outline" size="sm" disabled={!sql.result.value || !ms.layers.value.some(ms.linked)} title="現在の結果の問いと、そのレイヤーの設定を分析ノートに追加（開くと地図に表示）" onClick={() => void addToNote("map")}><NotebookPenIcon />ノートに追加</Button>
+          <Note className="min-w-60 flex-1">クリックで行を選択（Shift・Ctrl で追加）。Ctrl＋ドラッグで囲んで選択。選択した行は SQL・SPARQL の結果の表でも選択</Note>
         </Bar>
         <div className="mapCanvas relative min-h-[200px] flex-1 overflow-hidden rounded-md border bg-surface" ref={host}>
           <div className={cn(TIP, "hidden")} ref={tip} />

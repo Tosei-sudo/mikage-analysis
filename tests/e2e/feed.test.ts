@@ -106,7 +106,7 @@ describe("新着画像", () => {
     expect([...times].sort()).toEqual(times);
     expect(await page.title()).toBe("（6）新着画像 - MIKAGE");
     expect(await page.textContent(".feedTop")).toContain("6 件・未読 6 件");
-    expect(await page.inputValue("select[aria-label=撮像日時の決め方]")).toBe("days");
+    expect(await page.inputValue("select[aria-label=撮像日時の指定方法]")).toBe("days");
     expect(await page.inputValue("input[aria-label=撮像日時の日数]")).toBe("7");
   });
 
@@ -168,7 +168,7 @@ describe("新着画像", () => {
     const r = spawnSync(PYTHON, [join(DIR, "scripts", "mock_esri", "mock_esri.py"), "new-image", "--data", dirname(inject("config")), "--port", String(MOCK_PORT)], { cwd: DIR, encoding: "utf8" });
     expect(r.status, r.stderr).toBe(0);
     const id = r.stdout.match(/新着画像を登録: (\S+)/)![1];
-    await page.click("#feedView button:has-text('今すぐ更新')");
+    await page.click("#feedView button:has-text('最新を取得')");
     await idle();
     expect(await cardCount()).toBe(4);
     const last = page.locator("#feedView article.card").last();
@@ -226,7 +226,7 @@ describe("新着画像", () => {
 
   it("範囲: 描いた範囲を MIKAGE の保存した範囲に保存し、選んで探す", async () => {
     await page.selectOption("select[aria-label=範囲]", "drawn");
-    await page.click("#feedView button:has-text('地図に描く')");
+    await page.click("#feedView button:has-text('範囲を描く')");
     const map = (await page.locator("#feedView .feedMap").boundingBox())!;
     const at = (fx: number, fy: number) => [map.x + map.width * fx, map.y + map.height * fy] as const;
     for (const [fx, fy] of [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8]]) {

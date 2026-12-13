@@ -7,7 +7,7 @@ describe("設定ファイルの読み込み", () => {
     expect(v).toEqual({ a: "http://x/y", b: [1, 2] });
   });
   it("壊れた JSON は日本語の理由", () => {
-    expect(() => loadJsonc("{ a: }")).toThrow(/JSON として読み込み不可/);
+    expect(() => loadJsonc("{ a: }")).toThrow(/JSON として読めない/);
   });
   it("トークンを残さない", () => {
     expect(withoutTokens({ url: "u", token: "t", list: [{ token: "x", y: 1 }] })).toEqual({ url: "u", list: [{ y: 1 }] });

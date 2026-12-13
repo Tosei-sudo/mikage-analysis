@@ -75,8 +75,8 @@ export function formOf(toks: Token[]): Form {
   if (!t) throw new AnalysisError("問いが空");
   if (t.k === "word" && UPDATES.includes(t.v.toUpperCase())) throw new AnalysisError("読み取り（SELECT・ASK・CONSTRUCT・DESCRIBE）以外は実行できない");
   const form = t.k === "word" ? FORMS[t.v.toUpperCase()] : undefined;
-  if (!form) throw new AnalysisError("SELECT・ASK・CONSTRUCT・DESCRIBE のどれかで始める");
-  if (toks.some((x) => word(x, "SERVICE"))) throw new AnalysisError("SERVICE（外のサーバーへの問い合わせ）は使えない");
+  if (!form) throw new AnalysisError("SELECT・ASK・CONSTRUCT・DESCRIBE のいずれかで開始");
+  if (toks.some((x) => word(x, "SERVICE"))) throw new AnalysisError("SERVICE（外のサーバーへの問い合わせ）は使用できない");
   return form;
 }
 
@@ -222,7 +222,7 @@ export function analyze(text: string): Analysis {
   const empty = !names.kinds.size && !names.rowTables.size && !names.relations.size && !names.attributes.size;
   const varPred = variablePredicate(toks);
   const everything = form === "describe" || varPred || empty;
-  const why = form === "describe" ? "DESCRIBE（記録のすべてを出す）" : varPred ? "述語が変数（どの関係・属性か決まらない）" : empty ? "種類:・関係:・属性: の名前がない" : "";
+  const why = form === "describe" ? "DESCRIBE（記録のすべてを返す）" : varPred ? "述語が変数（どの関係・属性か決まらない）" : empty ? "種類:・関係:・属性: の名前がない" : "";
   return { form, names, everything, why };
 }
 

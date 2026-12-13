@@ -101,7 +101,7 @@ function instancesOf(types: number[], nb: Int32Array[], lab: Uint8Array, byType:
       if (keep && keep.length < MAX_EXAMPLES) keep.push(Array.from(chosen));
       return;
     }
-    if (--budget.left < 0) throw new TooBig(`組の例が多すぎる（${MAX_INSTANCES.toLocaleString("ja-JP")} を超えた）。距離を短くするか、組の大きさを小さくする`);
+    if (--budget.left < 0) throw new TooBig(`組の例が多すぎる（${MAX_INSTANCES.toLocaleString("ja-JP")} を超過）。距離を短くするか、組の大きさを下げる`);
     const want = types[depth];
     for (const c of nb[chosen[0]]) {
       if (lab[c] !== want) continue;
@@ -136,7 +136,7 @@ function piOf(types: number[], part: Uint8Array[], byType: Int32Array[]): { pr: 
 
 export function coLocation(inp: CoInput, progress: Progress = () => {}, stopped: () => boolean = () => false): CoResult {
   const kinds = inp.names.length;
-  if (kinds < 2) throw new TooBig("種類が 2 つ以上要る");
+  if (kinds < 2) throw new TooBig("種類が 2 つ以上必要");
   if (kinds > 254) throw new TooBig("種類が多すぎる（254 まで）");
   const nb = neighborsOf(inp);
   const byType = indexByType(inp.type, kinds);
@@ -178,7 +178,7 @@ export function coLocation(inp: CoInput, progress: Progress = () => {}, stopped:
   let simulated = 0;
   const totalInst = found.reduce((s, f) => s + f.instances, 0);
   if (inp.nsim > 0 && found.length) {
-    if (totalInst * inp.nsim > 50_000_000) note = "組の例が多いので、p 値は出していない（距離を短くするか、範囲を絞ると出る）";
+    if (totalInst * inp.nsim > 50_000_000) note = "組の例が多いため p 値は省略（距離を短くするか、範囲を絞ると計算）";
     else {
       const rnd = rng(inp.seed);
       const perm = inp.type.slice();

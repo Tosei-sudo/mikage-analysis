@@ -29,14 +29,14 @@ describe("ネットワーク図", () => {
     await page.setInputFiles("#configInput", inject("config"));
     await page.waitForFunction(() => !(document.getElementById("search") as HTMLInputElement).disabled, null, { timeout: 60_000 });
     await idle();
-    expect(await page.textContent("#status")).toMatch(/表を見つけ、基礎情報 \d+ 件を読んだ/);
+    expect(await page.textContent("#status")).toMatch(/表、基礎情報 \d+ 件を取得/);
     expect((await S()).nodes).toBeGreaterThan(5);
   });
 
   it("起点から 2 段たどる", async () => {
     await page.fill("#search", "横須賀本港");
     await page.waitForSelector("#hits:not(.hidden)");
-    await page.waitForFunction(() => !document.getElementById("hits")!.textContent!.includes("探しています"), null, { timeout: 30_000 });
+    await page.waitForFunction(() => !document.getElementById("hits")!.textContent!.includes("検索中"), null, { timeout: 30_000 });
     expect(await page.textContent("#hits")).toContain("NA-000102");
     await page.keyboard.press("Enter");
     await page.waitForTimeout(300);

@@ -28,27 +28,27 @@ export function SparqlNav({ insert }: { insert: (text: string) => void }) {
   return (
     <NavBox>
       <NavHead>種類（{kinds.length}）</NavHead>
-      <Note className="px-3 pb-1">{!list.length ? "設定ファイルを開くと、問える種類がここに並ぶ。"
-        : "名前を押すと SPARQL に入る。▸ で属性（列）。表ごとの読み込み条件は「SQL」の表の一覧で決める（SPARQL も同じ条件で読む）。"}</Note>
+      <Note className="px-3 pb-1">{!list.length ? "設定ファイルを開くと、種類の一覧を表示"
+        : "名前をクリックで SPARQL に入力。▸ で属性（列）を表示。読み込み条件は「SQL」の表の一覧で指定（SPARQL も同じ条件で取得）"}</Note>
       {kinds.map((k) => {
         const ts = tablesOf(k);
         const cols = [...new Map(ts.flatMap(columnsFor).map((c) => [c.name, c])).values()];
         return (
-          <NavItem key={k} name={`種類:${KIND_NAME[k]}`} title="SPARQL に入れる" onName={() => insert(`種類:${KIND_NAME[k]}`)}
+          <NavItem key={k} name={`種類:${KIND_NAME[k]}`} title="SPARQL に入力" onName={() => insert(`種類:${KIND_NAME[k]}`)}
             open={open === k} onToggle={ts.length ? () => setOpen(open === k ? null : k) : undefined} toggleTitle="属性（列）"
-            sub={`${(KINDS as any)[k].label}${ts.length ? `（${ts.map((t) => t.name).join("・")}）` : "（表はない。指す側の表から）"}・IRI は ${KIND_NAME[k]}:ID`}>
+            sub={`${(KINDS as any)[k].label}${ts.length ? `（${ts.map((t) => t.name).join("・")}）` : "（表なし。参照する側の表から取得）"}・IRI は ${KIND_NAME[k]}:ID`}>
             <ColumnList items={cols.map((c) => ({ name: `属性:${c.name}`, note: c.alias, onClick: () => insert(`属性:${c.name}`) }))} />
           </NavItem>
         );
       })}
       {rows.length ? <NavHead>行の表（紐付け・履歴・詳細）</NavHead> : null}
       {rows.map((t) => (
-        <NavItem key={t.name} name={`種類:${ROW_KIND_NAME[t.kind]}`} title="SPARQL に入れる" onName={() => insert(`種類:${ROW_KIND_NAME[t.kind]}`)}
+        <NavItem key={t.name} name={`種類:${ROW_KIND_NAME[t.kind]}`} title="SPARQL に入力" onName={() => insert(`種類:${ROW_KIND_NAME[t.kind]}`)}
           sub={`${t.name}・関係:元 で${specOf(t).detailOf ? "記録" : "紐付けの元"}${specOf(t).edges?.length ? "、関係:先 で相手" : ""}`} />
       ))}
       {relations.length ? <NavHead>関係</NavHead> : null}
       {relations.map((r) => (
-        <NavItem key={`${r.relation}|${r.from}|${r.to}`} name={`関係:${r.relation}`} title="SPARQL に入れる" onName={() => insert(`関係:${r.relation}`)}
+        <NavItem key={`${r.relation}|${r.from}|${r.to}`} name={`関係:${r.relation}`} title="SPARQL に入力" onName={() => insert(`関係:${r.relation}`)}
           sub={`${KIND_NAME[r.from]} → ${KIND_NAME[r.to]}${r.note ? `（${r.note}）` : ""}`} />
       ))}
       {examples.length ? <NavHead>例</NavHead> : null}
@@ -74,7 +74,7 @@ export function LinkBuilder() {
       <div className={BUILDER_ROW}>
         <InlineField label="起点の種類">
           <NativeSelect size="sm" value={p.from} onChange={(e) => set({ from: e.target.value, step: -1, to: "" })}>
-            <NativeSelectOption value="">（選ぶ）</NativeSelectOption>
+            <NativeSelectOption value="">（選択）</NativeSelectOption>
             {kinds.map((k) => <NativeSelectOption key={k} value={k}>{KIND_NAME[k]}</NativeSelectOption>)}
           </NativeSelect>
         </InlineField>
@@ -83,18 +83,18 @@ export function LinkBuilder() {
             const i = Number(e.target.value);
             set({ step: i, to: steps[i]?.to ?? "" });
           }}>
-            <NativeSelectOption value={-1}>（たどらない: 起点を並べる）</NativeSelectOption>
+            <NativeSelectOption value={-1}>（なし: 起点の一覧）</NativeSelectOption>
             {steps.map((s, i) => <NativeSelectOption key={i} value={i}>{stepLabel(s)}</NativeSelectOption>)}
           </NativeSelect>
         </InlineField>
         <InlineField label="数える相手の種類">
           <NativeSelect size="sm" value={p.to} disabled={!step} onChange={(e) => set({ to: e.target.value })}>
-            <NativeSelectOption value="">（どれでも）</NativeSelectOption>
+            <NativeSelectOption value="">（指定なし）</NativeSelectOption>
             {kinds.map((k) => <NativeSelectOption key={k} value={k}>{KIND_NAME[k]}</NativeSelectOption>)}
           </NativeSelect>
         </InlineField>
       </div>
-      {text ? <pre className={PREVIEW}>{text}</pre> : <Note>起点の種類を選ぶと、SPARQL がここにできる（「SPARQL」で書き足せる）。</Note>}
+      {text ? <pre className={PREVIEW}>{text}</pre> : <Note>起点の種類を選択すると、ここに SPARQL を表示。「SPARQL」で追記できる</Note>}
     </div>
   );
 }

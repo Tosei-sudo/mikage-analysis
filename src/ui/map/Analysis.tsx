@@ -129,7 +129,7 @@ function Scatter({ pts, xName, yName }: { pts: [number, number][]; xName: string
 
 /** 種類どうしのつながり（リフト）の小さな図: 円に並べ、線の太さがリフト。 */
 function LiftGraph({ names, counts, edges }: { names: string[]; counts: number[]; edges: [number, number, number][] }) {
-  if (!edges.length) return <Note>リフトが 1 を超える 2 種類の組がない。</Note>;
+  if (!edges.length) return <Note>リフトが 1 を超える 2 種類の組がない</Note>;
   const lay = liftLayout(counts, edges);
   return (
     <div className={AN_CHART}>
@@ -168,7 +168,7 @@ function Select({ value, onChange, options, empty }: { value: string; onChange: 
   return (
     <NativeSelect size="sm" containerClassName="w-full" value={value} onChange={(e) => onChange(e.target.value)}>
       {empty !== undefined ? <NativeSelectOption value="">{empty}</NativeSelectOption> : null}
-      {value && !options.some(([v]) => v === value) ? <NativeSelectOption value={value}>{value}（ない）</NativeSelectOption> : null}
+      {value && !options.some(([v]) => v === value) ? <NativeSelectOption value={value}>{value}（一覧にない）</NativeSelectOption> : null}
       {options.map(([v, t]) => <NativeSelectOption key={v} value={v}>{t}</NativeSelectOption>)}
     </NativeSelect>
   );
@@ -203,14 +203,14 @@ function Form() {
         <Pick full value={k} onChange={(v) => set({ kind: v as an.AnKind })} options={an.AN_ORDER.map((x) => [x, an.AN_LABEL[x]])} />
       </Field>
       <Note className="mb-1">{an.AN_HINT[k]}</Note>
-      <Field label="層">
-        <Select value={p.layer} onChange={(v) => set({ layer: v, typeCol: "", a: "", b: "", groupCol: "", weight: "" })} options={sources.map((l) => [l.spec.name, `${l.spec.name}（${fmt(l.data.rows.length)} 行）`])} empty="（選ぶ）" />
+      <Field label="レイヤー">
+        <Select value={p.layer} onChange={(v) => set({ layer: v, typeCol: "", a: "", b: "", groupCol: "", weight: "" })} options={sources.map((l) => [l.spec.name, `${l.spec.name}（${fmt(l.data.rows.length)} 行）`])} empty="（選択）" />
       </Field>
-      {layer && !layer.spec.time && (k === "knox" || k === "mantel" || k === "hotspot" || k === "emerging") ? <div className="err text-xs text-destructive">この層には時刻の列がない（層の決め方で選ぶ）</div> : null}
+      {layer && !layer.spec.time && (k === "knox" || k === "mantel" || k === "hotspot" || k === "emerging") ? <div className="err text-xs text-destructive">このレイヤーには時刻の列がない（レイヤーの設定で選択）</div> : null}
       {usesType && layer ? (
         <>
-          {k === "items" ? <Field label="まとまりの列" hint="同じ値の行を 1 つのまとまりにする（画像の ID・地域・日など）"><Select value={p.groupCol} onChange={(v) => set({ groupCol: v })} options={[...(roles?.time ?? []).map((c) => [`${an.DAY_PREFIX}${c}`, `${c} の日`] as [string, string]), ...textCols.map((c) => [c, c] as [string, string])]} empty="（選ぶ）" /></Field> : null}
-          <Field label="種類の列"><Select value={p.typeCol} onChange={(v) => set({ typeCol: v, a: "", b: "" })} options={textCols.map((c) => [c, c])} empty={k === "k" ? "（なし: すべての行が A）" : "（選ぶ）"} /></Field>
+          {k === "items" ? <Field label="まとまりの列" hint="同じ値の行を 1 つのまとまりにする（画像の ID・地域・日など）"><Select value={p.groupCol} onChange={(v) => set({ groupCol: v })} options={[...(roles?.time ?? []).map((c) => [`${an.DAY_PREFIX}${c}`, `${c} の日`] as [string, string]), ...textCols.map((c) => [c, c] as [string, string])]} empty="（選択）" /></Field> : null}
+          <Field label="種類の列"><Select value={p.typeCol} onChange={(v) => set({ typeCol: v, a: "", b: "" })} options={textCols.map((c) => [c, c])} empty={k === "k" ? "（なし: すべての行が A）" : "（選択）"} /></Field>
         </>
       ) : null}
       {k === "k" && layer ? (
@@ -219,7 +219,7 @@ function Form() {
           <Field label="B" hint="A のまわりの B を数える。なしなら A どうし（1 種類の K 関数）">
             <Select value={p.b} onChange={(v) => set({ b: v })} empty="（なし: A どうし）" options={[
               ...kinds.filter(([v]) => v !== p.a).map(([v, n]) => [`v:${v}`, `${v}（${fmt(n)}）`] as [string, string]),
-              ...sources.filter((l) => l.spec.name !== p.layer).map((l) => [`l:${l.spec.name}`, `層「${l.spec.name}」のすべての行`] as [string, string]),
+              ...sources.filter((l) => l.spec.name !== p.layer).map((l) => [`l:${l.spec.name}`, `レイヤー「${l.spec.name}」のすべての行`] as [string, string]),
             ]} />
           </Field>
           <Field label="最大の距離" hint="0 は自動（範囲の短い辺の 1/4）"><Num value={p.rmax} onChange={(v) => set({ rmax: v })} /> m（0 は自動）</Field>
@@ -228,7 +228,7 @@ function Form() {
       {k === "coloc" ? (
         <>
           <Field label="近さ"><Num value={p.dist} min={0.001} onChange={(v) => set({ dist: v })} /> m 以内</Field>
-          <Field label="時間差" hint="0 は時間を見ない"><Num value={p.dtDays} onChange={(v) => set({ dtDays: v })} /> 日以内（0 は見ない）</Field>
+          <Field label="時間差" hint="0 は時間を考慮しない"><Num value={p.dtDays} onChange={(v) => set({ dtDays: v })} /> 日以内（0 は考慮しない）</Field>
           <Field label="参加指数の下限"><Num value={p.minPI} step="0.05" onChange={(v) => set({ minPI: Math.min(1, v) })} /></Field>
           <Field label="組の大きさ"><Pick value={p.maxSize} onChange={(v) => set({ maxSize: Number(v) })} options={SIZES} /></Field>
         </>
@@ -242,11 +242,11 @@ function Form() {
       ) : null}
       {k === "knox" ? (
         <>
-          <Field label="場所の近さ" hint="カンマで区切っていくつでも"><Text value={p.dsList} onChange={(v) => set({ dsList: v })} /> m</Field>
-          <Field label="時間の近さ" hint="カンマで区切っていくつでも"><Text value={p.dtList} onChange={(v) => set({ dtList: v })} /> 日</Field>
+          <Field label="場所の近さ" hint="カンマ区切りで複数指定"><Text value={p.dsList} onChange={(v) => set({ dsList: v })} /> m</Field>
+          <Field label="時間の近さ" hint="カンマ区切りで複数指定"><Text value={p.dtList} onChange={(v) => set({ dtList: v })} /> 日</Field>
         </>
       ) : null}
-      {k === "mantel" ? <Field label="点の上限" hint="多いと時間がかかるので、超えたら抜き出す"><Num value={p.maxN} min={10} step="100" onChange={(v) => set({ maxN: v })} /></Field> : null}
+      {k === "mantel" ? <Field label="点の上限" hint="超えた分は抜き出して計算（多いと時間がかかる）"><Num value={p.maxN} min={10} step="100" onChange={(v) => set({ maxN: v })} /></Field> : null}
       {k === "hotspot" || k === "emerging" ? (
         <>
           <Field label="格子">
@@ -258,16 +258,16 @@ function Form() {
             <Pick value={p.stepUnit} onChange={(v) => set({ stepUnit: v as "hour" | "day" })} options={[["hour", "時間"], ["day", "日"]]} />
           </Field>
           <Field label="場所の近さ" hint="中心どうしがこの距離以内の格子をまわりとする。0 は隣の格子"><Num value={p.nearKm} onChange={(v) => set({ nearKm: v })} width="5em" /> km（0 は隣）</Field>
-          <Field label="時間の近さ" hint="前のいくつの時間の幅までまわりに入れるか"><Num value={p.back} step="1" onChange={(v) => set({ back: Math.floor(v) })} width="4em" /> 個前まで</Field>
+          <Field label="時間の近さ" hint="まわりに入れる、前の時間の幅の数"><Num value={p.back} step="1" onChange={(v) => set({ back: Math.floor(v) })} width="4em" /> 個前まで</Field>
           <Field label="数える値"><Select value={p.weight} onChange={(v) => set({ weight: v })} options={numCols.map((c) => [c, `${c} の合計`])} empty="（点の数）" /></Field>
         </>
       ) : null}
-      {k !== "items" ? <Field label="範囲" hint="範囲の外の点は数えない"><Select value={p.area} onChange={(v) => set({ area: v })} options={an.areaLayers().map((l) => [l.spec.name, `面の層「${l.spec.name}」`])} empty="点を囲む凸包" /></Field> : null}
-      {ms.timeWindow.value ? <Check className="text-xs" checked={p.onlyWindow} onChange={(v) => set({ onlyWindow: v })}>時間の帯で選んだ期間だけ</Check> : null}
+      {k !== "items" ? <Field label="範囲" hint="範囲の外の点は数えない"><Select value={p.area} onChange={(v) => set({ area: v })} options={an.areaLayers().map((l) => [l.spec.name, `面のレイヤー「${l.spec.name}」`])} empty="点を囲む凸包" /></Field> : null}
+      {ms.timeWindow.value ? <Check className="text-xs" checked={p.onlyWindow} onChange={(v) => set({ onlyWindow: v })}>時間の帯で選択した期間のみ</Check> : null}
       {usesSim ? (
         <Field label="入れ替えの回数" hint="多いほど p 値が細かくなる（時間もかかる）">
           <Pick value={p.nsim} onChange={(v) => set({ nsim: Number(v) })} options={[[19, "19 回"], [99, "99 回"], [999, "999 回"]]} />
-          <span className="text-muted-foreground">乱数の種</span> <Num value={p.seed} min={1} step="1" width="5em" onChange={(v) => set({ seed: Math.floor(v) })} />
+          <span className="text-muted-foreground">乱数のシード</span> <Num value={p.seed} min={1} step="1" width="5em" onChange={(v) => set({ seed: Math.floor(v) })} />
         </Field>
       ) : null}
       <Bar className="mt-1.5">
@@ -333,7 +333,7 @@ function Saves({ title, legend, axes, svg, png, deck, csv = [] }: {
   };
   return (
     <Bar className="anSave gap-1">
-      {svg || png ? <Button variant="outline" size="xs" title="題と凡例をつけた画像" onClick={() => void toPng()}><DownloadIcon />PNG で保存</Button> : null}
+      {svg || png ? <Button variant="outline" size="xs" title="題と凡例付きの画像" onClick={() => void toPng()}><DownloadIcon />PNG で保存</Button> : null}
       {deck ? <Button variant="outline" size="xs" title="PowerPoint の 1 枚" onClick={() => void toPptx()}>PowerPoint で保存</Button> : null}
       {csv.map((c) => <Button key={c.name} variant="outline" size="xs" onClick={() => saveCsv(`${safeName(c.name)}_${fileStamp()}.csv`, csvText(c.head, c.rows()))}><DownloadIcon />{c.label ?? "CSV で保存"}</Button>)}
     </Bar>
@@ -346,7 +346,7 @@ function KView({ v }: { v: Extract<an.AnValue, { kind: "k" }> }) {
   const span = (r: [number, number]) => (r[0] === r[1] ? meters(r[0]) : `${meters(r[0])}〜${meters(r[1])}`);
   const km = k.r[k.r.length - 1] >= 5000;
   const fig = useRef<HTMLDivElement>(null);
-  const bandLabel = `包絡線（${v.bLabel ? "種類の入れ替え" : "一様にばらまいた点"} ${fmt(k.nsim)} 回）`;
+  const bandLabel = `包絡線（${v.bLabel ? "種類の入れ替え" : "一様に配置した点"} ${fmt(k.nsim)} 回）`;
   const title = `${an.AN_LABEL.k}: ${v.aLabel}${v.bLabel ? ` と ${v.bLabel}` : ""}`;
   return (
     <>
@@ -357,7 +357,7 @@ function KView({ v }: { v: Extract<an.AnValue, { kind: "k" }> }) {
       </Summary>
       <div ref={fig}><LineChart xs={k.r} xName={km ? "距離（km）" : "距離（m）"} yName="L(r) − r（m）" xFmt={km ? (x) => fmtNum(x / 1000) : fmtNum} lines={[{ ys: k.l, color: cssColor("--s1"), label: "L(r) − r（観測）" }]}
         band={k.nsim ? { lo: k.lo, hi: k.hi, label: bandLabel } : undefined} /></div>
-      <Note>0 より上はその距離で偶然より多い、下は少ない。包絡線の外が有意（各距離で {k.nsim ? fixed(2 / (k.nsim + 1) * 100, 1) : "—"}% 水準）。端の補正: 境界から r より内側の点だけを中心にする。</Note>
+      <Note>0 より上はその距離で偶然より多い、下は少ない。包絡線の外が有意（各距離で {k.nsim ? fixed(2 / (k.nsim + 1) * 100, 1) : "—"}% 水準）。端の補正: 境界から r より内側の点のみを中心に計算</Note>
       <Saves title={title} svg={fig} axes={`横: ${km ? "距離（km）" : "距離（m）"}・縦: L(r) − r（m）`}
         legend={[{ label: "L(r) − r（観測）", color: cssColor("--s1") }, ...(k.nsim ? [{ label: bandLabel, color: opaque(cssColor("--muted-foreground"), cssColor("--surface"), 0.3) }] : [])]}
         deck={(t) => chartDeck(kDeck(k, { line: hexColor("var(--s1)"), band: hexColor("var(--muted-foreground)") }), t)}
@@ -390,7 +390,7 @@ function KnoxView({ v }: { v: Extract<an.AnValue, { kind: "knox" }> }) {
           })}</tr>)}</tbody>
         </table>
       </div>
-      <Note>各ますは「観測 / 期待」と比。色: 期待より多く p ≤ 0.1・0.05・0.01 で濃くなる。</Note>
+      <Note>各ますは「観測 / 期待」と比。色は、期待より多く p ≤ 0.1・0.05・0.01 で濃くなる</Note>
       <Saves title={an.AN_LABEL.knox}
         png={(t) => { const tb = knoxTable(knox); return tableFigure({ ...tb, rowHead: true }, { ...t, note: [t.note, "比・観測 / 期待・p。色は期待より多く p ≤ 0.1・0.05・0.01"].join("。") }); }}
         deck={(t) => { const tb = knoxTable(knox); return tableDeck(tb.head, tb.rows, { ...t, note: [t.note, "比・観測 / 期待・p。色は期待より多く p ≤ 0.1・0.05・0.01"].join("。") }, tb.fill); }}
@@ -409,7 +409,7 @@ function MantelView({ v }: { v: Extract<an.AnValue, { kind: "mantel" }> }) {
         <li>{m.p <= 0.05 && m.r > 0 ? "近い場所どうしは近い時期に起きている（正の相関が有意）" : "場所の離れ方と時間の離れ方に、偶然を超える相関はない"}</li>
       </Summary>
       <div ref={fig}><Scatter pts={m.sample} xName="場所の距離（km）" yName="時間の差（日）" /></div>
-      <Note>散布図は組から {fmt(m.sample.length)} 組を抜き出したもの。p は相関が観測以上になる割合（片側）。</Note>
+      <Note>散布図は組から {fmt(m.sample.length)} 組を抜き出したもの。p は相関が観測以上になる割合（片側）</Note>
       <Saves title={`${an.AN_LABEL.mantel}（r = ${fixed(m.r, 3)}・p = ${pText(m.p)}）`} svg={fig} axes="横: 場所の距離（km）・縦: 時間の差（日）"
         deck={(t) => chartDeck(mantelDeck(m, hexColor("var(--s1)")), t)}
         csv={[{ name: "マンテル検定の組", head: ["場所の距離_km", "時間の差_日"], rows: () => m.sample }]} />
@@ -425,16 +425,16 @@ function HotView({ v }: { v: Extract<an.AnValue, { kind: "hotspot" | "emerging" 
   const allCount = (lv: number) => cube.level.reduce((n, x) => n + (x === lv ? 1 : 0), 0);
   const fig = useRef<HTMLDivElement>(null);
   const layer = ms.layers.value.find((l) => l.id === v.layerId);
-  const cellsButton = layer ? <Button variant="outline" size="xs" title="地図の層の行（格子・時間ごとの値と判定、形は WKT）" onClick={() => ms.layerCsv(layer)}><DownloadIcon />格子ごと（CSV）</Button> : null;
+  const cellsButton = layer ? <Button variant="outline" size="xs" title="地図のレイヤーの行（格子・時間ごとの値と判定。形状は WKT）" onClick={() => ms.layerCsv(layer)}><DownloadIcon />格子ごと（CSV）</Button> : null;
   if (!e) {
     return (
       <>
         <Summary><li>格子 {fmt(cube.L)}・時間 {fmt(cube.T)} 区切り（箱 {fmt(cube.L * cube.T)}）・まわりの格子 平均 {fixed(cube.neighbors, 1)}（自分を入れる）</li></Summary>
-        <Table head={["判定", "最後の区切り", "全部の箱"]} rows={levels.map((lv) => [<Chip color={HOTSPOT[lv]}>{HOT_LABEL[lv]}</Chip>, fmt(lastCount(lv)), fmt(allCount(lv))])} />
-        <Note>地図の層「時空間ホットスポット」で、時間の帯は最後の区切りにしてある。帯を動かすか「再生」で移り変わりを見る。有意は FDR で補正した Gi*。</Note>
+        <Table head={["判定", "最後の区切り", "すべての箱"]} rows={levels.map((lv) => [<Chip color={HOTSPOT[lv]}>{HOT_LABEL[lv]}</Chip>, fmt(lastCount(lv)), fmt(allCount(lv))])} />
+        <Note>地図のレイヤー「時空間ホットスポット」の時間の帯は、最後の区切りに設定済み。帯を動かすか「再生」で推移を確認。有意は FDR で補正した Gi*</Note>
         <Bar className="anSave gap-1">
-          <Button variant="outline" size="xs" onClick={() => { ms.timeWindow.value = [cube.starts[cube.T - 1], cube.starts[cube.T - 1] + v.stepMs - 1]; }}>最後の区切りを見る</Button>
-          <Button variant="outline" size="xs" onClick={() => saveCsv(`${an.AN_LABEL.hotspot}_${fileStamp()}.csv`, csvText(["判定", "段", "最後の区切り", "全部の箱"], levels.map((lv) => [HOT_LABEL[lv], lv, lastCount(lv), allCount(lv)])))}><DownloadIcon />CSV で保存</Button>
+          <Button variant="outline" size="xs" onClick={() => { ms.timeWindow.value = [cube.starts[cube.T - 1], cube.starts[cube.T - 1] + v.stepMs - 1]; }}>最後の区切りを表示</Button>
+          <Button variant="outline" size="xs" onClick={() => saveCsv(`${an.AN_LABEL.hotspot}_${fileStamp()}.csv`, csvText(["判定", "段", "最後の区切り", "すべての箱"], levels.map((lv) => [HOT_LABEL[lv], lv, lastCount(lv), allCount(lv)])))}><DownloadIcon />CSV で保存</Button>
           {cellsButton}
         </Bar>
       </>
@@ -458,13 +458,13 @@ function HotView({ v }: { v: Extract<an.AnValue, { kind: "hotspot" | "emerging" 
           <div ref={fig}><LineChart xs={cube.starts} xName="時間" yName="Gi* の z" xFmt={(t) => an.timeText(t).slice(5, 10)}
             lines={[{ ys: series, color: cssColor("--foreground"), label: "Gi* の z" }]} dots={Array.from(cube.level.subarray(pick! * cube.T, (pick! + 1) * cube.T), (lv) => HOTSPOT[lv])}
             guides={[{ y: 1.645, label: "" }, { y: 1.96, label: "" }, { y: -1.645, label: "" }, { y: -1.96, label: "" }]} /></div>
-          <Note>点の色はその時間の判定（FDR で補正したあと）。破線は補正前の 90%・95% の目安（±1.645・±1.96）。</Note>
+          <Note>点の色はその時間の判定（FDR で補正したあと）。破線は補正前の 90%・95% の目安（±1.645・±1.96）</Note>
           <Saves title={`格子 ${pick! + 1} の Gi* の z（${patternName(e.pattern[pick!], e.hot[pick!])}）`} svg={fig} axes="横: 時間・縦: Gi* の z"
             legend={[3, 2, 1, 0, -1, -2, -3].filter((lv) => cube.level.subarray(pick! * cube.T, (pick! + 1) * cube.T).includes(lv)).map((lv) => ({ label: HOT_LABEL[lv], color: HOTSPOT[lv], icon: { shape: "circle" as const } }))}
             deck={(t) => chartDeck(giDeck(cube.starts, series, v.stepMs, hexColor("var(--foreground)")), t)}
             csv={[{ name: `格子${pick! + 1}_Gi`, head: ["時間", "点の数", "Gi* の z", "p 値", "判定"], rows: () => Array.from({ length: cube.T }, (_x, t) => { const b = pick! * cube.T + t; return [an.timeText(cube.starts[t]), cube.count[b], cube.z[b], cube.p[b], HOT_LABEL[cube.level[b]]]; }) }]} />
         </>
-      ) : <Note>地図の格子を押すと、その場所の Gi* の時系列が出る。</Note>}
+      ) : <Note>地図の格子をクリックで、その場所の Gi* の時系列を表示</Note>}
     </>
   );
 }
@@ -475,13 +475,13 @@ function CoView({ v }: { v: Extract<an.AnValue, { kind: "coloc" }> }) {
   return (
     <>
       <Summary>
-        <li>点 {fmt(co.n)}・{co.patterns.length ? `${fmt(co.patterns.length)} 組が参加指数の下限を超えた` : "参加指数の下限を超えた組はない"}{co.nsim ? `・種類の入れ替え ${fmt(co.nsim)} 回` : ""}</li>
+        <li>点 {fmt(co.n)}・{co.patterns.length ? `${fmt(co.patterns.length)} 組が参加指数の下限を超過` : "参加指数の下限を超えた組はない"}{co.nsim ? `・種類の入れ替え ${fmt(co.nsim)} 回` : ""}</li>
         {co.note ? <li>{co.note}</li> : null}
       </Summary>
       {co.patterns.length ? <Table head={["組", "参加指数", "参加率", "例", "p"]} active={shown}
         onRow={(i) => an.showPattern(i)}
         rows={co.patterns.slice(0, 300).map((p) => [p.types.map((t) => names[t]).join(" + "), fixed(p.pi, 3), p.pr.map((x) => fixed(x, 2)).join("・"), fmt(p.instances), pText(p.p)])} /> : null}
-      <Note>参加指数 = 組の種類ごとの「例に入る点の割合」（参加率）のいちばん小さい値。行を押すと、その組の例を地図に線で出す。</Note>
+      <Note>参加指数 = 組の種類ごとの「例に入る点の割合」（参加率）の最小値。行をクリックで、その組の例を地図に線で表示</Note>
       {co.patterns.length ? <Saves title={an.AN_LABEL.coloc} csv={[{ name: "共起パターン", head: ["組", "大きさ", "参加指数", "参加率", "例", "p"], rows: () => co.patterns.map((p) => [p.types.map((t) => names[t]).join(" + "), p.types.length, p.pi, p.pr.join(" / "), p.instances, p.p]) }]} /> : null}
     </>
   );
@@ -500,7 +500,7 @@ function ItemsView({ v }: { v: Extract<an.AnValue, { kind: "items" }> }) {
   return (
     <>
       <Summary><li>まとまり {fmt(items.baskets)}・よく出る組 {fmt(items.sets.filter((s) => s.items.length > 1).length)}・規則 {fmt(items.rules.length)}</li></Summary>
-      <ToggleGroup type="single" variant="outline" size="sm" className="seg" value={tab} aria-label="見せ方" onValueChange={(t) => { if (t) setTab(t as typeof tab); }}>
+      <ToggleGroup type="single" variant="outline" size="sm" className="seg" value={tab} aria-label="表示方法" onValueChange={(t) => { if (t) setTab(t as typeof tab); }}>
         <ToggleGroupItem value="rules" className="px-3 text-xs">規則</ToggleGroupItem>
         <ToggleGroupItem value="sets" className="px-3 text-xs">組</ToggleGroupItem>
         <ToggleGroupItem value="graph" className="px-3 text-xs">リフトの図</ToggleGroupItem>
@@ -508,7 +508,7 @@ function ItemsView({ v }: { v: Extract<an.AnValue, { kind: "items" }> }) {
       {tab === "rules" ? <Table head={["あれば", "ある", "支持度", "確信度", "リフト"]} rows={items.rules.slice(0, 300).map((r) => [label(r.from), label(r.to), fixed(r.support, 3), fixed(r.confidence, 3), fixed(r.lift, 2)])} /> : null}
       {tab === "sets" ? <Table head={["組", "まとまり", "支持度"]} rows={items.sets.slice(0, 300).map((s) => [label(s.items), fmt(s.count), fixed(s.support, 3)])} /> : null}
       {tab === "graph" ? <div ref={fig}><LiftGraph names={names} counts={items.itemCounts} edges={pairs} /></div> : null}
-      <Note>支持度 = その組が出るまとまりの割合。確信度 = 「あれば」の組があるまとまりのうち「ある」もある割合。リフト = 確信度 ÷ 「ある」だけの割合（1 より大きいと一緒に出やすい）。</Note>
+      <Note>支持度 = その組が出るまとまりの割合。確信度 = 「あれば」の組があるまとまりのうち「ある」もある割合。リフト = 確信度 ÷ 「ある」のみの割合（1 より大きいと一緒に出やすい）</Note>
       {tab === "rules" ? <Saves title="共起ルール" csv={[{ name: "共起ルール", head: ["あれば", "ある", "支持度", "確信度", "リフト", "まとまりの数"], rows: () => items.rules.map((r) => [label(r.from), label(r.to), r.support, r.confidence, r.lift, r.count]) }]} /> : null}
       {tab === "sets" ? <Saves title="よく出る組" csv={[{ name: "よく出る組", head: ["組", "大きさ", "まとまり", "支持度"], rows: () => items.sets.map((x) => [label(x.items), x.items.length, x.count, x.support]) }]} /> : null}
       {tab === "graph" && pairs.length ? <Saves title="種類どうしのリフト" svg={fig} legend={[{ label: "線の太さ = リフト、点の大きさ = まとまりの数", color: cssColor("--s1"), icon: { shape: "circle" } }]}
@@ -531,7 +531,7 @@ function Result() {
       <Bar className="gap-2">
         <h3 className="text-sm font-semibold">{an.AN_LABEL[r.params.kind]}</h3>
         <Note>{r.seconds.toFixed(1)} 秒</Note>
-        <Button variant="outline" size="xs" className="ml-auto" disabled={!linked} title={linked ? "結果の問い・地図の層・この分析の条件を分析ノートに足す" : "分析した層が今の結果のものでないので足せない"} onClick={() => void addToNote("map")}><NotebookPenIcon />ノートに足す</Button>
+        <Button variant="outline" size="xs" className="ml-auto" disabled={!linked} title={linked ? "結果の問い・地図のレイヤー・この分析の条件を分析ノートに追加" : "分析したレイヤーが現在の結果のものでないため追加できない"} onClick={() => void addToNote("map")}><NotebookPenIcon />ノートに追加</Button>
       </Bar>
       <Note>{r.params.layer}: {r.note}</Note>
       {v.kind === "k" ? <KView v={v} /> : null}
@@ -551,7 +551,7 @@ export function AnalysisPanel() {
   }, [first]);
   return (
     <div className="anPanel flex flex-col gap-2.5 px-3 py-2">
-      {!an.sourceLayers().length ? <Note>先に SQL・SPARQL の結果の「地図で見る」で層を作る。分析はその層の点（位置・時刻・種類の列）で計算する。</Note> : <Form />}
+      {!an.sourceLayers().length ? <Note>先に SQL・SPARQL の結果の「地図に追加」でレイヤーを作成。分析はそのレイヤーの点（位置・時刻・種類の列）で計算</Note> : <Form />}
       <Result />
     </div>
   );

@@ -103,7 +103,7 @@ export function Chart({ columns, rows, view, spec, selected, onSelect }: Props) 
   }, []);
   const some = selected.size > 0;
   const model = useMemo(() => build(columns, rows, view, spec), [columns, rows, view, spec]);
-  if (!model) return <div ref={box} className={CHART.box}><Note className="p-2">この結果ではグラフを描けない（数の列がない・行がない）。</Note></div>;
+  if (!model) return <div ref={box} className={CHART.box}><Note className="p-2">この結果ではグラフを描けない（数値の列か行がない）</Note></div>;
   const legend = model.kind === "line" || model.kind === "scatter" ? model.groups : model.kind === "bar" ? model.series.map((name) => ({ name, other: false })) : [];
   const legendH = legend.length >= 2 ? 24 : 0;
   const { w } = size;
@@ -266,7 +266,7 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
     const all = [...by.values()];
     const bars = all.slice(0, MAX_BARS);
     return { kind: "bar", bars, series: ys.map((y) => (y < 0 ? "件数" : columns[y])), labelWidth: Math.max(...bars.map((b) => textWidth(b.label))) + 12,
-      note: all.length > MAX_BARS ? `はじめの ${MAX_BARS} 件（ほか ${all.length - MAX_BARS} 件は表で見る）` : "" };
+      note: all.length > MAX_BARS ? `先頭の ${MAX_BARS} 件（他 ${all.length - MAX_BARS} 件は表で確認）` : "" };
   }
   if (spec.kind === "hist") {
     const pts = view.map((r) => [num(rows[r][spec.x]), r] as const).filter(([v]) => Number.isFinite(v));
@@ -330,6 +330,6 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
   if (spec.kind === "line") ylo = Math.min(0, ylo);
   if (ylo === yhi) { ylo -= 1; yhi += 1; }
   const dropped = spec.color >= 0 || groups.length === 1 ? view.length - used : 0;
-  const notes = [merged ? "同じ横軸の行は値を足して 1 点にした" : "", dropped > 0 ? `値のない ${dropped} 行は描いていない` : ""].filter(Boolean);
+  const notes = [merged ? "同じ横軸の行は値を合計して 1 点に表示" : "", dropped > 0 ? `値のない ${dropped} 行は表示なし` : ""].filter(Boolean);
   return { kind: spec.kind, groups, time, xlo, xhi, ylo, yhi, labelWidth: 0, note: notes.join("。") };
 }

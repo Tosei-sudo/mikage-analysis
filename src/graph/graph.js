@@ -83,7 +83,7 @@ export function computeView() {
   let list = [...ids];
   if (list.length > NODE_LIMIT) {
     list.sort((x, y) => deg(y) - deg(x));
-    note("warn", `図の点が ${fmt(list.length)} あるので、つながりの多い ${fmt(NODE_LIMIT)} 点だけ出す（種類を隠すか、まとめる件数を下げる）`);
+    note("warn", `図の点が ${fmt(list.length)} あるため、つながりの多い ${fmt(NODE_LIMIT)} 点のみ表示。種類を非表示にするか、集約の件数を下げる`);
     list = list.slice(0, NODE_LIMIT);
   }
   const keep = new Set(list);
@@ -321,7 +321,7 @@ export function draw(target = ctx, w = W, h = H, dpr = DPR, forExport = false, s
       g.fillStyle = C.muted;
       g.font = "14px system-ui, sans-serif";
       g.textAlign = "center";
-      g.fillText(S.mode === "all" ? "「読み込む」で期間の記録と基礎情報を読む" : "上の検索で、起点にする地域・組織・建物・モノ・依頼などを選ぶ", w / 2, h / 2);
+      g.fillText(S.mode === "all" ? "「取得」で期間内の記録と基礎情報を取得" : "上の検索で、起点にする地域・組織・建物・モノ・依頼などを選択", w / 2, h / 2);
       g.textAlign = "left";
     }
     return;
@@ -633,7 +633,7 @@ canvas.addEventListener("pointermove", (e) => {
   canvas.classList.toggle("point", Boolean(v));
   const tip = tipBox;
   if (!v) { tip.classList.add("hidden"); return; }
-  tip.replaceChildren(el("b", { text: v.label }), el("div", { class: "text-muted-foreground", text: [v.kindNode ? "種類" : KINDS[v.kind].label, v.sub, v.stub ? (v.missing ? "表にない ID" : "ID だけ（ダブルクリックで読む）") : "", v.merged && v.merged.length ? `観測記録 ${fmt(v.merged.length)} 件` : ""].filter(Boolean).join("・") }));
+  tip.replaceChildren(el("b", { text: v.label }), el("div", { class: "text-muted-foreground", text: [v.kindNode ? "種類" : KINDS[v.kind].label, v.sub, v.stub ? (v.missing ? "表にない ID" : "ID のみ（ダブルクリックで取得）") : "", v.merged && v.merged.length ? `観測記録 ${fmt(v.merged.length)} 件` : ""].filter(Boolean).join("・") }));
   tip.classList.remove("hidden");
   const tx = Math.min(e.offsetX + 14, W - tip.offsetWidth - 8), ty = Math.min(e.offsetY + 14, H - tip.offsetHeight - 8);
   tip.style.left = `${tx}px`; tip.style.top = `${ty}px`;
@@ -708,13 +708,13 @@ export function underlying(v) {
 }
 export async function expandView(v) {
   if (!v || S.busy) return;
-  if (v.kindNode) { status("種類でまとめた図では広げられない。「種類でまとめる」を外す", "warn"); return; }
+  if (v.kindNode) { status("種類ごとに集約した図では展開できない。「種類ごとに集約」を解除", "warn"); return; }
   if (v.group) { S.openGroups.add(v.id); refresh(0.5); return; }
   const before = S.shown.size;
-  await busy(`「${v.label}」のつながりを読み込み中…`, () => expandStep(underlying(v)));
+  await busy(`「${v.label}」のつながりを取得中…`, () => expandStep(underlying(v)));
   refresh(0.6);
   const added = S.shown.size - before;
-  status(added ? `「${v.label}」につながる ${fmt(added)} 点を足した` : `「${v.label}」にほかのつながりはない`, added ? "ok" : "warn");
+  status(added ? `「${v.label}」につながる ${fmt(added)} 点を追加` : `「${v.label}」に他のつながりなし`, added ? "ok" : "warn");
 }
 export function hideNode(id) {
   const v = S.view.byId.get(id);
@@ -734,7 +734,7 @@ export function findPath(from, to) {
     if (id === to) break;
     for (const n of viewNeighbors(id)) if (!prev.has(n)) { prev.set(n, id); q.push(n); }
   }
-  if (!prev.has(to)) { status("図の中では、この 2 点はつながっていない（広げてから試す）", "warn"); return; }
+  if (!prev.has(to)) { status("図の中ではこの 2 点はつながっていない。展開してから再試行", "warn"); return; }
   const path = [];
   for (let id = to; id !== null; id = prev.get(id)) path.unshift(id);
   S.path = path;

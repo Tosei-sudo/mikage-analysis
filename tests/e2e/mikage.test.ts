@@ -79,8 +79,8 @@ describe("MIKAGE から開く", () => {
     await page.waitForFunction(() => !(document.getElementById("search") as HTMLInputElement).disabled, null, { timeout: 60_000 });
     await page.waitForFunction(() => document.getElementById("progress")!.classList.contains("hidden"), null, { timeout: 60_000 });
     expect(await page.textContent("#fileName")).toBe("MIKAGE: config.mock.jsonc");
-    expect(await page.textContent("#status")).toMatch(/表を見つけ、基礎情報 \d+ 件を読んだ/);
-    expect(await page.textContent("#signState")).toBe("サインイン: MIKAGE のまま");
+    expect(await page.textContent("#status")).toMatch(/表、基礎情報 \d+ 件を取得/);
+    expect(await page.textContent("#signState")).toBe("サインイン: MIKAGE 経由");
     expect(await page.isVisible("#btnSignIn")).toBe(false);
     expect(await page.isVisible("label[for=configInput]")).toBe(false);
     // 設定ファイルはこのページのブラウザに残さない（MIKAGE から毎回もらう）。
@@ -90,7 +90,7 @@ describe("MIKAGE から開く", () => {
   it("起点からたどる（読み込みは MIKAGE を通る）", async () => {
     await page.fill("#search", "横須賀本港");
     await page.waitForSelector("#hits:not(.hidden)");
-    await page.waitForFunction(() => !document.getElementById("hits")!.textContent!.includes("探しています"), null, { timeout: 30_000 });
+    await page.waitForFunction(() => !document.getElementById("hits")!.textContent!.includes("検索中"), null, { timeout: 30_000 });
     await page.keyboard.press("Enter");
     await page.waitForTimeout(300);
     await page.waitForFunction(() => document.getElementById("progress")!.classList.contains("hidden"), null, { timeout: 60_000 });
@@ -119,10 +119,10 @@ describe("MIKAGE から開く", () => {
     await page.click(".sqlBar button.primary");
     await page.waitForTimeout(100);
     await page.waitForFunction(() => !(window as unknown as { __analysis: { sql: { running: { value: boolean } } } }).__analysis.sql.running.value, null, { timeout: 60_000 });
-    await page.click(".resBar button:has-text('地図で見る')");
+    await page.click(".resBar button:has-text('地図に追加')");
     await page.waitForSelector("#mapView:not(.hidden)");
     expect(await page.inputValue(".mapSide select[aria-label=背景地図]")).toBe("local");
-    expect(await page.textContent(".mapSide")).toContain("MIKAGE を通して読む");
+    expect(await page.textContent(".mapSide")).toContain("MIKAGE 経由で取得");
     await page.waitForFunction(() => performance.getEntriesByType("resource").some((e) => e.name.includes("mikage/base?u=")), null, { timeout: 30_000 });
     await page.waitForTimeout(500);
     expect(tileAsked.length).toBeGreaterThan(0);
@@ -160,7 +160,7 @@ describe("MIKAGE から開く", () => {
     const d = await page.waitForSelector("dialog.modal pre.licenses");
     expect(await d.textContent()).toContain("Oxigraph");
     expect(await page.textContent("dialog.modal")).toMatch(/版 \d+\.\d+\.\d+/);
-    expect(await page.textContent("dialog.modal")).toContain("MIKAGE から開いている");
+    expect(await page.textContent("dialog.modal")).toContain("MIKAGE から起動中");
     await page.click("dialog.modal button:has-text('閉じる')");
   });
 

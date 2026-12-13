@@ -25,7 +25,7 @@ async function run(sql: string): Promise<{ error: string; rows: number }> {
   return page.evaluate(() => { const s = (window as unknown as Win).__analysis.sql; return { error: s.error.value, rows: s.result.value?.rows.length ?? -1 }; });
 }
 async function toMap() {
-  await page.click(".resBar button:has-text('地図で見る')");
+  await page.click(".resBar button:has-text('地図に追加')");
   await page.waitForSelector("#mapView:not(.hidden)");
   await page.waitForTimeout(300);
 }
@@ -51,7 +51,7 @@ afterAll(async () => { await browser?.close(); });
 describe("地図", () => {
   it("層がないときは作り方を言い、背景地図ははじめなし（設定ファイルの一覧から選べる）", async () => {
     await page.click("#viewMap");
-    expect(await page.textContent(".mapSide")).toContain("地図で見る");
+    expect(await page.textContent(".mapSide")).toContain("地図に追加");
     const options = await page.$$eval(".mapSide select[aria-label=背景地図] option", (o) => o.map((x) => (x as HTMLOptionElement).textContent));
     expect(options[0]).toBe("なし");
     expect(options).toContain("地理院 淡色");
@@ -103,7 +103,7 @@ describe("地図", () => {
     await page.waitForTimeout(600);
     const w2 = await page.evaluate(() => (window as unknown as Win).__analysis.map.timeWindow.value as [number, number]);
     expect(w2[1]).toBeGreaterThan(w1[1]);
-    await page.click(".timeBand button:has-text('止める')");
+    await page.click(".timeBand button:has-text('停止')");
     await page.click(".timeBand button:has-text('すべての時間')");
   });
 
@@ -123,8 +123,8 @@ describe("地図", () => {
       }
     }
     expect(picked).toBe(1);
-    expect(await page.textContent(".mapBar")).toContain("選んだ行に寄る（1）");
-    await page.click(".mapBar button:has-text('選択を外す')");
+    expect(await page.textContent(".mapBar")).toContain("選択した行へ移動（1）");
+    await page.click(".mapBar button:has-text('選択を解除')");
   });
 
   it("ヒートマップと格子で集計", async () => {
@@ -167,11 +167,11 @@ describe("地図", () => {
     expect(await run("SELECT NAMED_AREA_ID, NAME, KIND, SHAPE FROM TBL_NAMED_AREA WHERE KIND = '港'")).toMatchObject({ error: "" });
     await page.click("#viewMap");
     expect(await page.textContent(".mapSide")).toContain("前の結果");
-    await page.click(".layerEdit button:has-text('今の結果に入れ替える')");
+    await page.click(".layerEdit button:has-text('現在の結果に置換')");
     const first = (await specs()).find((x) => x.name === "結果 1")!;
     expect((await counts())[first.name]).toBeLessThan(4);
     const n = (await specs()).length;
-    await page.click(".mlayer.open .icon[title='外す']");
+    await page.click(".mlayer.open .icon[title='消去']");
     expect(await specs()).toHaveLength(n - 1);
   });
 

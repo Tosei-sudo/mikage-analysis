@@ -86,16 +86,16 @@ describe("ネットワーク図", () => {
     // 模擬サーバーのデータで図に出る種類（地域）
     kind = "共有の地域";
     await page.click("#btnIcons");
-    await top().locator(`button[aria-label='${kind}のアイコンを変える']`).click();
+    await top().locator(`button[aria-label='${kind}のアイコンを変更']`).click();
     await top().locator("[aria-label=形] button[aria-label=星]").click();
-    await top().locator("[aria-label=絵] button[aria-label=船]").click();
+    await top().locator("[aria-label=図柄] button[aria-label=船]").click();
     await top().locator("input.colorPick").fill("#7a3fc0");
     await top().locator("button.primary").click();
     await page.waitForTimeout(100);
     const stored = JSON.parse((await page.evaluate(() => localStorage.getItem("mikage.analysis.icons")))!);
     expect(Object.values(stored.kinds)).toContainEqual({ shape: "star", glyph: "ship", color: "#7a3fc0" });
     // 書き出したファイルにも入る
-    const file = await save(() => top().locator("button:has-text('書き出す…')").click());
+    const file = await save(() => top().locator("button:has-text('JSON で保存')").click());
     expect(file.name).toMatch(/\.json$/);
     expect(JSON.parse(file.bytes.toString("utf8"))).toMatchObject({ format: "mikage-analysis-icons", version: 1 });
     await top().locator("button:has-text('閉じる')").click();
@@ -146,12 +146,12 @@ describe("結果のグラフ", () => {
 describe("地図", () => {
   it("値ごとの記号と色を選ぶと、地図と凡例に出て、ノートに残す決め方に入る", async () => {
     expect(await run(SITES)).toMatchObject({ error: "", rows: 300 });
-    await page.click(".resBar button:has-text('地図で見る')");
+    await page.click(".resBar button:has-text('地図に追加')");
     await page.waitForSelector("#mapView:not(.hidden)");
     await page.selectOption(".layerEdit label:has-text('色') select", "KIND");
-    await page.click("button[aria-label='「船」の記号と色を変える']");
+    await page.click("button[aria-label='「船」の記号と色を変更']");
     await top().locator("[aria-label=形] button[aria-label=三角]").click();
-    await top().locator("[aria-label=絵] button[aria-label=船]").click();
+    await top().locator("[aria-label=図柄] button[aria-label=船]").click();
     await top().locator("input.colorPick").fill("#c0392b");
     await top().locator("button.primary").click();
     await page.waitForTimeout(200);
@@ -161,7 +161,7 @@ describe("地図", () => {
     expect(chip).toContain("svg");
     expect(chip).toContain("#c0392b");
     // 層の記号（全部の点を四角に）
-    await page.click("button[aria-label='結果 1の記号を変える']");
+    await page.click("button[aria-label='結果 1の記号を変更']");
     await top().locator("[aria-label=形] button[aria-label=四角]").click();
     await top().locator("button.primary").click();
     await page.waitForTimeout(200);

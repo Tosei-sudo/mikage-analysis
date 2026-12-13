@@ -85,8 +85,8 @@ export const AGGREGATES: Record<string, [string, string]> = {
   max: ["最大", "MAX({c})"],
 };
 export const JOIN_TYPES: Record<"inner" | "left", [string, string]> = {
-  inner: ["ある行だけ（内部結合）", "JOIN"],
-  left: ["なくても残す（左外部結合）", "LEFT JOIN"],
+  inner: ["両方にある行のみ（内部結合）", "JOIN"],
+  left: ["左の行をすべて残す（左外部結合）", "LEFT JOIN"],
 };
 
 const ID_COLUMNS = new Set(["objectid", "fid", "gid", "oid", "globalid", "shape", "shape_length", "shape_area", "shape__length", "shape__area"]);

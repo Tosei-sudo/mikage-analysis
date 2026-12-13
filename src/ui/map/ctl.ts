@@ -334,7 +334,7 @@ function updateStats(): void {
     if (s.size && rec.built.sizeRange) parts.push(`大きさ: ${s.size}`);
     if (s.draw === "grid") parts.push(`${s.cellShape === "hex" ? "六角形" : "四角"} ${s.cell} km・${s.weight ? `${s.weight} の${AGG_LABEL[s.agg]}` : "件数"}`);
     if (s.draw === "heat") parts.push(s.weight ? `重み: ${s.weight}` : "件数");
-    if (l.analysis) parts.push(l.onPick ? "分析の答え（格子を押すと時系列）" : "分析の答え");
+    if (l.analysis) parts.push(l.onPick ? "分析の結果（格子をクリックで時系列）" : "分析の結果");
     else if (!ms.linked(l)) parts.push("前の結果");
     legs.push({
       id: l.id, name: s.name, draw: DRAW_LABEL[s.draw], note: parts.join("・"), heat: s.draw === "heat",
@@ -427,7 +427,7 @@ async function setBase(id: string): Promise<void> {
     base = layer;
     map.getLayers().insertAt(0, layer);
   } catch (e) {
-    if (baseFor === id) status(`背景地図「${b.label}」を読めない: ${(e as Error).message}`, "bad");
+    if (baseFor === id) status(`背景地図「${b.label}」の取得に失敗: ${(e as Error).message}`, "bad");
   }
 }
 
@@ -473,7 +473,7 @@ function showTip(hit: Hit | null, pixel: number[]): void {
     const s = rec.layer.spec;
     html += `<div>${(f.get("count") as number).toLocaleString("ja-JP")} 行${s.weight && s.agg !== "count" ? `・${esc(s.weight)} の${AGG_LABEL[s.agg]} ${short(f.get("value"))}` : ""}</div>`;
   } else if (rows.length > 1) {
-    html += `<div>${rows.length.toLocaleString("ja-JP")} 行（押すと選ぶ。ダブルクリックで寄る）</div>`;
+    html += `<div>${rows.length.toLocaleString("ja-JP")} 行（クリックで選択、ダブルクリックで移動）</div>`;
   } else {
     const r = d.rows[rows[0]] ?? [];
     const cells = d.columns.map((c, i) => [c, r[i]] as const).filter(([, v]) => !(typeof v === "string" && WKT_LIKE.test(v))).slice(0, 12);
@@ -495,7 +495,7 @@ function pick(rec: Rec, rows: number[], add: boolean): void {
     return;
   }
   if (!ms.linked(rec.layer)) {
-    status(`「${rec.layer.spec.name}」は前の結果から作った層。行を選ぶには、層の決め方で「今の結果に入れ替える」`, "warn");
+    status(`「${rec.layer.spec.name}」は前の結果のレイヤー。行を選択するには、レイヤーの設定で「現在の結果に置換」`, "warn");
     return;
   }
   const next = new Set(add ? sql.selected.value : []);
@@ -519,11 +519,11 @@ function selectInExtent(ext: Extent): void {
     }
   }
   if (!any) {
-    status("囲んで選べるのは、今の結果から作った層だけ", "warn");
+    status("囲んで選択できるのは、現在の結果のレイヤーのみ", "warn");
     return;
   }
   sql.selected.value = next;
-  status(`囲んだ ${next.size.toLocaleString("ja-JP")} 行を選んだ`);
+  status(`囲んだ ${next.size.toLocaleString("ja-JP")} 行を選択`);
 }
 
 const hasSize = () => {
@@ -633,8 +633,8 @@ function mapCanvas(): Promise<HTMLCanvasElement | null> {
       } catch {
         status(
           mikage.on
-            ? "背景地図のタイルが画像にできない。背景地図を「なし」にして保存する"
-            : "背景地図のタイルが画像にできない（サーバーが CORS を許していない）。MIKAGE から開くか、背景地図を「なし」にして保存する",
+            ? "背景地図のタイルを画像にできない。背景地図を「なし」にして保存"
+            : "背景地図のタイルを画像にできない（タイルのサーバーが CORS を許可していない）。MIKAGE から起動するか、背景地図を「なし」にして保存",
           "bad",
         );
         res(null);

@@ -46,7 +46,7 @@ export function setSqlite(s: Sqlite3Static): void {
   lib = s;
 }
 export function sqlite(): Sqlite3Static {
-  if (!lib) throw new AnalysisError("SQLite がまだ読み込まれていない");
+  if (!lib) throw new AnalysisError("SQLite の準備中。少し待ってから再実行");
   return lib;
 }
 
@@ -73,7 +73,7 @@ export function sqlMessage(error: unknown): string {
   text = text.replace(/^SQLITE_\w+:\s*(sqlite3 result code \d+:\s*)?/, "");
   if (text.includes("not authorized")) return "読み取り（SELECT）以外の文は実行できない";
   if (text.includes("one statement at a time")) return "一度に実行できる文は 1 つ";
-  if (text.startsWith("no such table:")) return `表がない: ${text.split(":").slice(1).join(":").trim()}（左の一覧の名前で書く）`;
+  if (text.startsWith("no such table:")) return `表がない: ${text.split(":").slice(1).join(":").trim()}。左の一覧の名前で入力`;
   if (text.startsWith("no such column:")) return `列がない: ${text.split(":").slice(1).join(":").trim()}`;
   return `SQL のエラー: ${text}`;
 }
@@ -215,7 +215,7 @@ export class Database {
           throw new AnalysisError(sqlMessage(e));
         }
         try {
-          if (!st.columnCount) throw new AnalysisError("結果を返す SELECT 文（または WITH …）で書く");
+          if (!st.columnCount) throw new AnalysisError("結果を返す SELECT 文（または WITH …）で入力");
           if (st.parameterCount) st.bind(bindings(text, values));
           const columns = st.getColumnNames();
           const rows: SqlValue[][] = [];

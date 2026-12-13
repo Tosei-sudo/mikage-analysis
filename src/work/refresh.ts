@@ -53,11 +53,11 @@ export async function refreshTable(client: Client, t: WorkTable, opt: { limit: n
   };
   if (!known) return whole();
   const clauses = base(table, t.condition);
-  if (!clauses) throw new AnalysisError(`${t.name} の読み込み条件を使えない: ${t.condition}`);
+  if (!clauses) throw new AnalysisError(`${t.name} の読み込み条件を使用できない: ${t.condition}`);
   const where = clauses.join(" AND ") || "1=1";
   const idsAnswer = await client.ask(`${t.url}/query`, { where, returnIdsOnly: "true" });
   const ids = new Set<unknown>((idsAnswer.objectIds || []).map((n: unknown) => Number(n)));
-  if (ids.size > opt.limit) throw new AnalysisError(`${t.name}: 件数が上限（${opt.limit.toLocaleString("en-US")} 行）を超える`, "E_TOO_MANY");
+  if (ids.size > opt.limit) throw new AnalysisError(`${t.name}: 件数が上限（${opt.limit.toLocaleString("en-US")} 行）を超過`, "E_TOO_MANY");
   const since = utcTimestamp(t.readAt - MARGIN_MS);
   const got = await readEsri(client, table, t.condition, {
     shape, limit: opt.limit, cancelled: opt.cancelled, cacheMinutes: 0, pushed: [`${editField} >= ${since}`],

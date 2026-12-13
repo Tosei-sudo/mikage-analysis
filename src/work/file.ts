@@ -31,7 +31,7 @@ export function exportWork(w: Work, config: string, now = Date.now()): Uint8Arra
     db.add(META, [{ name: "KEY", type: "TEXT" }, { name: "VALUE", type: "TEXT" }], meta);
     const list = [...w.tables.values()];
     for (const t of list) {
-      if (t.name.startsWith("_MIKAGE")) throw new WorkFileError(`表の名前 ${t.name} は使えない`);
+      if (t.name.startsWith("_MIKAGE")) throw new WorkFileError(`表の名前 ${t.name} は使用できない`);
       db.add(t.name, t.columns, t.rows);
     }
     db.add(TABLES, TABLE_COLUMNS, list.map((t) => [
@@ -75,12 +75,12 @@ export function importWork(bytes: Uint8Array, name: string): Work {
       throw new WorkFileError("MIKAGE 統合データ分析の作業データではない（_MIKAGE_ANALYSIS の表がない）");
     }
     if (meta.get("format") !== FORMAT) throw new WorkFileError("MIKAGE 統合データ分析の作業データではない");
-    if (Number(meta.get("version")) > VERSION) throw new WorkFileError(`新しい版の作業データ（${meta.get("version")}）。このツールを新しくする`);
+    if (Number(meta.get("version")) > VERSION) throw new WorkFileError(`新しい版の作業データ（${meta.get("version")}）。このツールを更新`);
     const tables = new Map<string, WorkTable>();
     for (const r of rows(`SELECT ${TABLE_COLUMNS.map((c) => c.name).join(", ")} FROM ${TABLES} ORDER BY rowid`)) {
       const [tname, title, kind, url, where, roles, condition, readAt, info, columns] = r as [string, string, string, string, string | null, string, string, number, string, string];
       const cols = JSON.parse(columns) as Column[];
-      if (!Array.isArray(cols) || !cols.length || cols.some((c) => typeof c?.name !== "string")) throw new WorkFileError(`${tname} の列が読めない`);
+      if (!Array.isArray(cols) || !cols.length || cols.some((c) => typeof c?.name !== "string")) throw new WorkFileError(`${tname} の列を読めない`);
       const names = cols.map((c) => quoteName(c.name)).join(", ");
       tables.set(String(tname), {
         name: String(tname), title: String(title ?? tname), kind: String(kind ?? ""), url: String(url ?? ""), where: where ? String(where) : null,

@@ -125,8 +125,8 @@ export function conditionProblem(text: string): string | null {
     else if (t === ")") {
       depth--;
       if (depth < 0) return "閉じ括弧 ) が開き括弧より多い";
-    } else if (t === "--" || t === "/*") return "コメント（-- や /*）は書けない";
-    else if (t === ";") return "; は書けない（条件は 1 つの式）";
+    } else if (t === "--" || t === "/*") return "コメント（-- や /*）は使用できない";
+    else if (t === ";") return "; は使用できない（条件は 1 つの式）";
   }
   return depth ? "括弧 ( が閉じていない" : null;
 }
@@ -147,7 +147,7 @@ export interface QueryOptions {
   cancelled?: () => boolean;
 }
 
-const tooMany = (limit: number) => new TooManyError(`件数が上限（${limit.toLocaleString("en-US")} 件）を超えた。条件で絞って取得`);
+const tooMany = (limit: number) => new TooManyError(`件数が上限（${limit.toLocaleString("en-US")} 件）を超過。条件で絞って再取得`);
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 /**
@@ -305,7 +305,7 @@ export async function readEsri(client: Client, table: Table, where: string, opt:
   // 作業データにある表は、サーバーに聞かずに作業データの行（読み込み条件・結合キーは SQLite・SPARQL の側で効く）
   const saved = client.ignoreWork ? null : workTable(table);
   if (saved) {
-    if (saved.rows.length > limit) throw new AnalysisError(`${table.name}: 作業データの行が上限（${limit.toLocaleString("en-US")} 行）を超える`, "E_TOO_MANY");
+    if (saved.rows.length > limit) throw new AnalysisError(`${table.name}: 作業データの行が上限（${limit.toLocaleString("en-US")} 行）を超過`, "E_TOO_MANY");
     notes.push("work");
     const got = project(saved, opt.fields ?? null, Boolean(opt.shape));
     table.spatial = Boolean(saved.info.geometryType);
@@ -373,7 +373,7 @@ async function esriFeatures(client: Client, table: Table, info: LayerInfo, claus
   const wanted = names ? new Set(names.map((n) => n.toLowerCase())) : null;
   const stamp = cache.stampOf(info.raw);
   const token = client.tokenOf(table.url);
-  const over = () => new TooManyError(`件数が上限（${limit.toLocaleString("en-US")} 件）を超えたため読み込みを中止（条件で絞るか、古い行を整理）`);
+  const over = () => new TooManyError(`件数が上限（${limit.toLocaleString("en-US")} 件）を超えたため取得を中止。条件で絞るか、古い行を整理`);
   const query = async (where: string): Promise<Feature[]> => {
     const got = cache.features(table.url, where, token, wanted, geometry, stamp, minutes);
     if (got) {

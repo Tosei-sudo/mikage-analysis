@@ -117,7 +117,7 @@ export function kFunction(win: Win, inp: KInput, progress: Progress = () => {}, 
   const lab = Uint8Array.from(keep, (i) => inp.type[i]);
   let nA = 0, nB = 0;
   for (const t of lab) t === 0 ? nA++ : nB++;
-  if (nA < 2 || (inp.mode === "cross" && nB < 1)) throw new TooBig(inp.mode === "cross" ? "範囲の中に A と B の点が要る（A は 2 つ以上）" : "範囲の中に点が 2 つ以上要る");
+  if (nA < 2 || (inp.mode === "cross" && nB < 1)) throw new TooBig(inp.mode === "cross" ? "範囲の中に A と B の点が必要（A は 2 つ以上）" : "範囲の中に点が 2 つ以上必要");
   const m = rs.length;
   const binOf = (pairs: { d: Float64Array; length: number }) => {
     const bin = new Uint16Array(pairs.length);

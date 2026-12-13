@@ -25,7 +25,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   const message = (value as { error?: { message?: string } } | null)?.error?.message;
   // 合言葉が違う（MIKAGE が新しく立てたサーバー）・新着画像のない MIKAGE
   if (res.status === 404) throw new FeedError(message && message !== "ない" ? message : MIKAGE_GONE);
-  if (!res.ok) throw new FeedError(message || `MIKAGE が答えない（${res.status}）`);
+  if (!res.ok) throw new FeedError(message || `MIKAGE から応答なし（${res.status}）`);
   return value as T;
 }
 

@@ -35,7 +35,7 @@ export interface KnoxResult {
 
 export function knox(inp: KnoxInput, progress: Progress = () => {}, stopped: () => boolean = () => false): KnoxResult {
   const n = inp.x.length;
-  if (n < 3) throw new TooBig("点が 3 つ以上要る");
+  if (n < 3) throw new TooBig("点が 3 つ以上必要");
   const { ds, dt } = inp;
   const A = ds.length, B = dt.length;
   const pairs = pairsWithin(inp.x, inp.y, ds[A - 1]);
@@ -118,7 +118,7 @@ export function mantel(inp: MantelInput, progress: Progress = () => {}, stopped:
   let idx = Int32Array.from({ length: total }, (_x, i) => i);
   if (total > inp.maxN) idx = shuffle(idx, rnd).slice(0, inp.maxN).sort();
   const n = idx.length;
-  if (n < 4) throw new TooBig("点が 4 つ以上要る");
+  if (n < 4) throw new TooBig("点が 4 つ以上必要");
   const x = Float64Array.from(idx, (i) => inp.x[i]);
   const y = Float64Array.from(idx, (i) => inp.y[i]);
   const t = Float64Array.from(idx, (i) => inp.t[i] / 86400000);
@@ -136,7 +136,7 @@ export function mantel(inp: MantelInput, progress: Progress = () => {}, stopped:
     sst += d * g;
   }
   const den = Math.sqrt(M * ss2 - ss * ss) * Math.sqrt(M * st2 - st * st);
-  if (!(den > 0)) throw new TooBig("場所か時刻がみな同じで、相関を出せない");
+  if (!(den > 0)) throw new TooBig("場所か時刻がすべて同じため、相関を計算できない");
   const corr = (cross: number) => (M * cross - ss * st) / den;
   const r = corr(sst);
   const perm = t.slice();

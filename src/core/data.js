@@ -204,13 +204,13 @@ export function whereFor(spec, src, from) {
 /** 基礎情報（地域・カテゴリー・リスト・国・組織と紐付け・分類・個体・依頼グループ・衛星）を読む。 */
 export async function preload() {
   const specs = TABLES.filter((s) => s.master && srcsOf(s).length);
-  await busy("基礎情報を読み込み中…", async () => {
+  await busy("基礎情報を取得中…", async () => {
     await Promise.all(TABLES.flatMap((s) => srcsOf(s)).map(layerInfo));
     const results = await Promise.all(specs.map((spec) => Promise.all(srcsOf(spec).map((src) => fetchRows(src, null, MASTER_CAP)))));
     // 表の順に取り込む（地域の OBJECTID・分類のパスを先に知る）。
     specs.forEach((spec, i) => results[i].forEach((r) => {
       for (const a of r.rows) ingest(r.src, a);
-      if (r.more) note("warn", `${KINDS[spec.kind] ? KINDS[spec.kind].label : spec.t}は ${fmt(MASTER_CAP)} 件まで読んだ（全 ${fmt(r.total)} 件）`);
+      if (r.more) note("warn", `${KINDS[spec.kind] ? KINDS[spec.kind].label : spec.t}は ${fmt(MASTER_CAP)} 件まで取得（全 ${fmt(r.total)} 件）`);
       if (!r.failed && !r.more && !r.src.where) r.src.full = true;
     }));
   });
@@ -221,22 +221,22 @@ export async function loadAll() {
   const from = days ? Date.now() - days * 86400000 : null;
   const cap = Number(capSetting.peek());
   const specs = TABLES.filter((s) => !s.master && !s.linkedOnly && (s.kind || s.edges) && srcsOf(s).length && !(s.kind && S.hiddenKinds.has(s.kind)));
-  await busy("読み込み中…", async () => {
+  await busy("取得中…", async () => {
     let done = 0;
     const results = await Promise.all(specs.map((spec) => Promise.all(srcsOf(spec).map(async (src) => {
       if (!(await layerInfo(src))) return null;
       const r = await fetchRows(src, whereFor(spec, src, from), cap, spec.time || spec.ends);
-      progress(`読み込み中… ${++done} 表`);
+      progress(`取得中… ${++done} 表`);
       return r;
     }))));
     specs.forEach((spec, i) => results[i].forEach((r) => {
       if (!r) return;
       for (const a of r.rows) ingest(r.src, a);
-      if (r.more) note("warn", `${spec.kind ? KINDS[spec.kind].label : TABLE_TITLE(spec)}は ${fmt(cap)} 件まで読んだ（${days ? "期間内" : "全"} ${fmt(r.total)} 件）。上限を上げるか期間を短く`);
+      if (r.more) note("warn", `${spec.kind ? KINDS[spec.kind].label : TABLE_TITLE(spec)}は ${fmt(cap)} 件まで取得（${days ? "期間内" : "全"} ${fmt(r.total)} 件）。上限を上げるか、期間を短くして再取得`);
       if (spec.kind) S.loadedAll.add(spec.kind);
     }));
     for (const n of S.nodes.values()) S.shown.add(n.id);
-    progress("ID だけの点の名前を読み込み中…");
+    progress("ID のみの点の名前を取得中…");
     await resolveStubs([...S.nodes.values()].filter((n) => n.stub && !S.hiddenKinds.has(n.kind)));
   });
 }
@@ -254,7 +254,7 @@ export async function resolveStubs(nodes) {
     const specs = TABLES.filter((s) => s.kind === kind && srcsOf(s).length);
     if (!specs.length) continue;
     const want = list.slice(0, RESOLVE_CAP);
-    if (list.length > RESOLVE_CAP) note("warn", `${KINDS[kind].label}は ${fmt(RESOLVE_CAP)} 件まで名前を読んだ（ほかは ID で出す）`);
+    if (list.length > RESOLVE_CAP) note("warn", `${KINDS[kind].label}は ${fmt(RESOLVE_CAP)} 件まで名前を取得（他は ID で表示）`);
     for (const spec of specs) for (const src of srcsOf(spec)) {
       if (src.full || !(await layerInfo(src))) continue;
       const byOid = want.filter((n) => n.stub && n.key.startsWith("oid:")).map((n) => n.key.slice(4));
@@ -357,12 +357,12 @@ export async function startFrom(node) {
   S.shown.add(node.id);
   S.hiddenNodes.delete(node.id);
   const steps = Number(stepsSetting.peek());
-  await busy(`「${node.label || node.key}」からたどっています…`, async () => {
+  await busy(`「${node.label || node.key}」からつながりを取得中…`, async () => {
     let frontier = [node];
     for (let i = 0; i < steps && frontier.length; i++) {
       const list = i === 0 ? frontier : frontier.filter((n) => !KINDS[n.kind].hub && !S.hiddenKinds.has(n.kind));
-      if (S.shown.size > NODE_LIMIT) { note("warn", `点が ${fmt(NODE_LIMIT)} を超えたので、たどるのを止めた`); break; }
-      progress(`「${node.label || node.key}」から ${i + 1} 段目をたどっています…`);
+      if (S.shown.size > NODE_LIMIT) { note("warn", `点が ${fmt(NODE_LIMIT)} を超えたため、つながりの取得を停止`); break; }
+      progress(`「${node.label || node.key}」から ${i + 1} 段目を取得中…`);
       frontier = await expandStep(list);
     }
   });
@@ -373,7 +373,7 @@ export async function startFrom(node) {
 export async function loadKind(kind) {
   const specs = TABLES.filter((s) => s.kind === kind && srcsOf(s).length && !s.master);
   if (!specs.length || S.loadedAll.has(kind)) return;
-  await busy(`${KINDS[kind].label}を読み込み中…`, async () => {
+  await busy(`${KINDS[kind].label}を取得中…`, async () => {
     if (S.mode === "all") {
       const days = Number(periodSetting.peek());
       const from = days ? Date.now() - days * 86400000 : null;
@@ -382,7 +382,7 @@ export async function loadKind(kind) {
         if (!(await layerInfo(src))) continue;
         const r = await fetchRows(src, whereFor(spec, src, from), cap, spec.time || spec.ends);
         for (const a of r.rows) { const n = ingest(src, a); if (n) S.shown.add(n.id); }
-        if (r.more) note("warn", `${KINDS[kind].label}は ${fmt(cap)} 件まで読んだ（全 ${fmt(r.total)} 件）`);
+        if (r.more) note("warn", `${KINDS[kind].label}は ${fmt(cap)} 件まで取得（全 ${fmt(r.total)} 件）`);
       }
       S.loadedAll.add(kind);
       for (const n of S.nodes.values()) if (n.kind === kind) S.shown.add(n.id);

@@ -185,7 +185,7 @@ export async function readImageFile(file: File): Promise<string> {
     g.imageSmoothingQuality = "high";
     g.drawImage(im, (IMAGE_PX - w * k) / 2, (IMAGE_PX - h * k) / 2, w * k, h * k);
     const out = c.toDataURL("image/png");
-    if (out.length > MAX_IMAGE) throw new Error("縮めても画像が大きすぎる");
+    if (out.length > MAX_IMAGE) throw new Error("縮小しても画像が大きすぎる");
     return out;
   } finally {
     URL.revokeObjectURL(url);

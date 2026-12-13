@@ -93,7 +93,7 @@ describe("PowerPoint", () => {
     expect(shapes).toBe(false);
     const slide = await (await open(await pptxBytes(pptx))).text("ppt/slides/slide1.xml");
     expect(slide).not.toContain('prst="star5"');
-    expect(slide).toContain("画像で入れた");
+    expect(slide).toContain("画像で保存");
   });
 
   it("表: 見出しと塗ったます", async () => {

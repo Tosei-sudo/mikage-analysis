@@ -49,16 +49,16 @@ export function pickIcon(o: PickOptions): Promise<IconSpec | "reset" | null> {
   const preview = el("div", { class: "icoPreview" });
   const shapeRow = el("div", { class: "icoChoices", role: "group", "aria-label": "形" });
   const colorRow = el("div", { class: "icoChoices", role: "group", "aria-label": "色" });
-  const glyphGrid = el("div", { class: "icoChoices glyphs", role: "group", "aria-label": "絵" });
+  const glyphGrid = el("div", { class: "icoChoices glyphs", role: "group", "aria-label": "図柄" });
   const imageNote = el("p", { class: "note" });
   const color = () => (o.colors && cur.color ? cur.color : o.color);
   const press = (b: HTMLElement, on: boolean) => { b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); };
   const shapeButtons = SHAPES.map(([s, label]) => el("button", { type: "button", class: "ico", title: label, "aria-label": label, onclick: () => { cur = { ...cur, shape: s, image: undefined }; render(); } }));
   const swatchHex = SWATCHES.map(hexColor);
   const colorButtons = SWATCHES.map((c, i) => el("button", { type: "button", class: "swatch", title: `色 ${i + 1}`, "aria-label": `色 ${i + 1}`, style: `background:${c}`, onclick: () => { cur = { ...cur, color: swatchHex[i] }; render(); } }));
-  const picker = el("input", { type: "color", class: "colorPick", title: "色を自由に選ぶ", "aria-label": "色を選ぶ", oninput: (e: Event) => { cur = { ...cur, color: (e.target as HTMLInputElement).value }; render(); } }) as HTMLInputElement;
+  const picker = el("input", { type: "color", class: "colorPick", title: "色を自由に選択", "aria-label": "色を選択", oninput: (e: Event) => { cur = { ...cur, color: (e.target as HTMLInputElement).value }; render(); } }) as HTMLInputElement;
   const baseHex = hexColor(o.color);
-  const none = el("button", { type: "button", class: "ico none", title: "絵なし", "aria-label": "絵なし", text: "なし", onclick: () => { cur = { ...cur, glyph: undefined, image: undefined }; render(); } });
+  const none = el("button", { type: "button", class: "ico none", title: "図柄なし", "aria-label": "図柄なし", text: "なし", onclick: () => { cur = { ...cur, glyph: undefined, image: undefined }; render(); } });
   const glyphButtons = GLYPHS.map((g) => el("button", { type: "button", class: "ico", title: g.label, "aria-label": g.label, onclick: () => { cur = { ...cur, glyph: g.id, image: undefined }; render(); } }));
   const file = el("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/bmp,.svg", class: "hidden", "aria-label": "画像のファイル" }) as HTMLInputElement;
   const err = el("p", { class: "err" });
@@ -74,8 +74,8 @@ export function pickIcon(o: PickOptions): Promise<IconSpec | "reset" | null> {
       err.textContent = (e as Error).message;
     }
   });
-  const pickImage = el("button", { type: "button", class: "small", text: "画像を選ぶ…", onclick: () => file.click() });
-  const dropImage = el("button", { type: "button", class: "small", text: "画像を外す", onclick: () => { cur = { ...cur, image: undefined }; render(); } });
+  const pickImage = el("button", { type: "button", class: "small", text: "参照", onclick: () => file.click() });
+  const dropImage = el("button", { type: "button", class: "small", text: "画像を解除", onclick: () => { cur = { ...cur, image: undefined }; render(); } });
   function render() {
     const c = color();
     preview.replaceChildren(iconElement(cur, c, 48, false, "見本"));
@@ -85,7 +85,7 @@ export function pickIcon(o: PickOptions): Promise<IconSpec | "reset" | null> {
     picker.value = now;
     press(none, !cur.glyph && !cur.image);
     glyphButtons.forEach((b, i) => { b.replaceChildren(iconElement({ shape: cur.shape, glyph: GLYPHS[i].id }, c, 26)); press(b, !cur.image && cur.glyph === GLYPHS[i].id); });
-    imageNote.textContent = cur.image ? "画像を選んでいる（形と絵は使わない）。" : "PNG・JPEG・SVG などを 64 px 四方に縮めて持つ。";
+    imageNote.textContent = cur.image ? "画像を使用中（形と図柄は使わない）" : "PNG・JPEG・SVG などを 64 px 四方に縮小して保持";
     dropImage.toggleAttribute("disabled", !cur.image);
   }
   shapeRow.append(...shapeButtons);
@@ -97,10 +97,10 @@ export function pickIcon(o: PickOptions): Promise<IconSpec | "reset" | null> {
       preview,
       el("div", {},
         el("div", { class: "icoLabel", text: "形" }), shapeRow,
-        o.colors ? el("div", { class: "icoLabel", text: "色（右端で自由に選ぶ）" }) : null, o.colors ? colorRow : null)),
-    el("div", { class: "icoLabel", text: "絵（形の中に白で描く）" }), glyphGrid,
+        o.colors ? el("div", { class: "icoLabel", text: "色（右端で自由に選択）" }) : null, o.colors ? colorRow : null)),
+    el("div", { class: "icoLabel", text: "図柄（形の中に白で表示）" }), glyphGrid,
     el("div", { class: "icoLabel", text: "自分の画像" }), el("div", { class: "bar left" }, pickImage, dropImage, file), imageNote, err,
-  ], [{ label: "やめる", value: null }, { label: "元に戻す", value: "reset" }, { label: "決める", value: "ok", cls: "primary" }],
+  ], [{ label: "取消", value: null }, { label: "標準に戻す", value: "reset" }, { label: "決定", value: "ok", cls: "primary" }],
   async (v: string) => (v === "reset" ? "reset" : cur)) as Promise<IconSpec | "reset" | null>;
 }
 
@@ -131,14 +131,14 @@ export function openIconDialog(): Promise<unknown> {
           iconElement(now, kindColor(k), 20),
           el("span", { text: KINDS[k].label }),
           el("span", { class: "spacer" }),
-          el("button", { type: "button", class: "small", text: "変える…", "aria-label": `${KINDS[k].label}のアイコンを変える`, onclick: async () => {
+          el("button", { type: "button", class: "small", text: "変更…", "aria-label": `${KINDS[k].label}のアイコンを変更`, onclick: async () => {
             const base = `var(--s${kindSlot(k)})`;
             const got = await pickIcon({ title: `${KINDS[k].label}のアイコン`, current: now, base: kindBase(k), colors: true, color: base });
             if (got === null) return;
             setKindIcon(k, got === "reset" ? undefined : iconDiff(got, kindBase(k), hexColor(base)));
             render();
           } }),
-          el("button", { type: "button", class: "small", text: "元に戻す", disabled: !custom, "aria-label": `${KINDS[k].label}のアイコンを元に戻す`, onclick: () => { setKindIcon(k, undefined); render(); } })));
+          el("button", { type: "button", class: "small", text: "標準に戻す", disabled: !custom, "aria-label": `${KINDS[k].label}のアイコンを標準に戻す`, onclick: () => { setKindIcon(k, undefined); render(); } })));
       }
     }
   };
@@ -154,22 +154,22 @@ export function openIconDialog(): Promise<unknown> {
       setKindIcons(got.kinds);
       rememberValueIcons(got.values);
       const n = valueSource().apply(got.values);
-      msg.textContent = `読み込んだ: 種類 ${Object.keys(got.kinds).length}・地図の値 ${Object.keys(got.values).length}${n ? `（今の層の ${n} 個に使った）` : ""}`;
+      msg.textContent = `インポート: 種類 ${Object.keys(got.kinds).length}・地図の値 ${Object.keys(got.values).length}${n ? `（現在のレイヤーの ${n} 個に適用）` : ""}`;
       render();
     } catch (e) {
-      msg.textContent = `読み込めない: ${(e as Error).message}`;
+      msg.textContent = `インポートに失敗: ${(e as Error).message}`;
     }
   });
   return modal("アイコン", [
-    el("p", { class: "note", text: "ネットワーク図の種類ごとに、形・色・絵（または自分の画像）を変える。このブラウザに残る。地図の点の記号は、地図の層の「記号」で変える。「書き出す」で .json にすると、ほかの人も「読み込む」で同じアイコンにできる（地図の値ごとの記号も入る）。" }),
+    el("p", { class: "note", text: "ネットワーク図の種類ごとに、形・色・図柄（または自分の画像）を変更。このブラウザに残る。地図の点の記号は、地図のレイヤーの「記号」で変更。「JSON で保存」したファイルを他の人が「ファイルからインポート」すると、同じアイコンになる（地図の値ごとの記号も含む）" }),
     list,
     el("div", { class: "bar left" },
-      el("button", { type: "button", class: "small", text: "書き出す…", onclick: () => {
+      el("button", { type: "button", class: "small", text: "JSON で保存", onclick: () => {
         saveText(`アイコン_${fileStamp()}.json`, iconFileText({ kinds: kindIcons(), values: valueSource().get() }), "application/json");
-        status("アイコンを書き出した");
+        status("アイコンを保存");
       } }),
-      el("button", { type: "button", class: "small", text: "読み込む…", onclick: () => input.click() }),
-      el("button", { type: "button", class: "small", text: "すべて元に戻す", onclick: () => { setKindIcons({}); render(); } }),
+      el("button", { type: "button", class: "small", text: "ファイルからインポート", onclick: () => input.click() }),
+      el("button", { type: "button", class: "small", text: "すべて標準に戻す", onclick: () => { setKindIcons({}); render(); } }),
       input),
     msg,
   ], [{ label: "閉じる", value: null, cls: "primary" }]);

@@ -61,12 +61,12 @@ describe("空間・時空間の分析", () => {
   it("層がないときは作り方を言い、層を作ると分析する層に入る", async () => {
     await page.click("#viewMap");
     await page.click(".sideTabs button:has-text('分析')");
-    expect(await page.textContent(".anPanel")).toContain("地図で見る");
+    expect(await page.textContent(".anPanel")).toContain("地図に追加");
     expect(await run(SITES)).toMatchObject({ error: "", rows: 300 });
-    await page.click(".resBar button:has-text('地図で見る')");
+    await page.click(".resBar button:has-text('地図に追加')");
     await page.waitForSelector("#mapView:not(.hidden)");
     await page.waitForSelector(".anForm");
-    expect(await page.inputValue(".anForm label:has-text('層') select")).toBe("結果 1");
+    expect(await page.inputValue(".anForm label:has-text('レイヤー') select")).toBe("結果 1");
     expect(await page.$eval(".mapLayout", (e) => e.classList.contains("wide"))).toBe(true);
   });
 
@@ -86,7 +86,7 @@ describe("空間・時空間の分析", () => {
     // 1 種類: B を「なし」
     const uni = await analyse({ b: "" });
     expect(uni.result!.value.k.nB).toBe(0);
-    expect(await page.textContent(".anResult")).toContain("一様にばらまいた点");
+    expect(await page.textContent(".anResult")).toContain("一様に配置した点");
   });
 
   it("ノックス検定: 近さの表と期待との比", async () => {
@@ -188,7 +188,7 @@ describe("空間・時空間の分析", () => {
 
   it("分析ノートに条件を残し、開いて流し直すと同じ分析をする", async () => {
     await analyse({ kind: "knox", dsList: "500", dtList: "2", nsim: 19 });
-    await page.click(".anResult button:has-text('ノートに足す')");
+    await page.click(".anResult button:has-text('ノートに追加')");
     await page.waitForSelector("dialog.modal");
     await page.fill("dialog.modal input", "近さの検定");
     await page.click("dialog.modal button.primary");
