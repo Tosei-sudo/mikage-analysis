@@ -27,7 +27,7 @@ export const GROUPS = [
   { id: "evt", label: "イベント・参考情報", slot: 4 },
   { id: "org", label: "組織", slot: 5 },
   { id: "area", label: "地域", slot: 6 },
-  { id: "thing", label: "モノ・分類", slot: 7 },
+  { id: "thing", label: "対象物・分類", slot: 7 },
   { id: "bld", label: "建物", slot: 8 },
 ];
 /** 点の種類。hidden: 最初は隠す（何にでもつながって絡まる・数が多い）。hub: 2 段目からは広げない。 */
@@ -49,7 +49,7 @@ export const KINDS = {
   category: { label: "カテゴリー", group: "area", shape: "square", hub: true },
   areaList: { label: "管理番号リスト", group: "area", shape: "diamond", hub: true },
   country: { label: "国", group: "area", shape: "triangle", hidden: true, hub: true },
-  thing: { label: "モノ", group: "thing", shape: "circle" },
+  thing: { label: "対象物", group: "thing", shape: "circle" },
   class: { label: "分類", group: "thing", shape: "square", hub: true },
   member: { label: "既知の個体", group: "thing", shape: "diamond" },
   building: { label: "建物", group: "bld", shape: "square" },
@@ -106,7 +106,7 @@ export const TABLES = [
     detailOf: { kind: "building", role: "id", title: "建物の 3D", show: ["lod", "source", "sourceDate"] } },
   { t: "TBL_OBSERVATION", at: ["observationStores[].url"], fieldsAt: "fields", kind: "obs", key: "id", oidKey: true, label: ["objectName", "kind"],
     sub: ["imageTime", "kind"], time: "imageTime", alive: "deleted", search: ["objectName"], searchAs: "thing",
-    refs: [{ role: "objectId", kind: "thing", label: "モノ", hint: "objectName" }, { role: "imageId", kind: "image", label: "画像" },
+    refs: [{ role: "objectId", kind: "thing", label: "対象物", hint: "objectName" }, { role: "imageId", kind: "image", label: "画像" },
            { role: "classId", kind: "class", label: "分類", fallback: { role: "kind", by: "path" } }, { role: "memberId", kind: "member", label: "個体" },
            { role: "buildingId", kind: "building", label: "建物" }, { role: "namedAreaObjectId", kind: "area", by: "oid", label: "地域" },
            { role: "aiResultId", kind: "ai", label: "AI 結果" }, { role: "satellite", kind: "satellite", label: "衛星" }] },
@@ -180,6 +180,6 @@ export const ALL_SPECS = (() => {
   return Object.keys(SCHEMA.tables).filter((t) => by.has(t)).map((t) => by.get(t));
 })();
 export const TABLE_OF = Object.fromEntries(TABLES.map((s) => [s.t, s]));
-/** 表のある種類（ない種類＝モノは、ID と名前だけで完結する）。 */
+/** 表のある種類（ない種類＝対象物は、ID と名前だけで完結する）。 */
 export const KIND_HAS_TABLE = new Set(TABLES.map((s) => s.kind).filter(Boolean));
 

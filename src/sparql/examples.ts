@@ -11,14 +11,14 @@ export function sparqlExamples(tables: Table[]): SparqlExample[] {
   const role = (t: string, r: string, fallback: string) => tables.find((y) => y.kind === t)?.roles[r] || fallback;
   const out: SparqlExample[] = [];
   if (has("TBL_ORGANIZATION", "TBL_ORG_LINK")) out.push({
-    name: "組織ごとの、所属するモノの数",
-    text: `SELECT ?組織 ?名前 (COUNT(DISTINCT ?モノ) AS ?モノの数)
+    name: "組織ごとの、所属する対象物の数",
+    text: `SELECT ?組織 ?名前 (COUNT(DISTINCT ?対象物) AS ?対象物の数)
 WHERE {
-  ?組織 a 種類:組織 ; rdfs:label ?名前 ; 関係:所属 ?モノ .
-  ?モノ a 種類:モノ .
+  ?組織 a 種類:組織 ; rdfs:label ?名前 ; 関係:所属 ?対象物 .
+  ?対象物 a 種類:対象物 .
 }
 GROUP BY ?組織 ?名前
-ORDER BY DESC(?モノの数)`,
+ORDER BY DESC(?対象物の数)`,
   });
   if (has("TBL_NAMED_AREA")) out.push({
     name: "地域ごとの、下にあるすべての地域の数（関係:上位 を何段もたどる）",
@@ -31,13 +31,13 @@ GROUP BY ?地域 ?名前
 ORDER BY DESC(?下の地域の数)`,
   });
   if (has("TBL_OBSERVATION")) out.push({
-    name: "モノごとの、観測記録の数と最後の撮像日時",
-    text: `SELECT ?モノ ?名前 (COUNT(?記録) AS ?記録の数) (MAX(?日時) AS ?最後)
+    name: "対象物ごとの、観測記録の数と最後の撮像日時",
+    text: `SELECT ?対象物 ?名前 (COUNT(?記録) AS ?記録の数) (MAX(?日時) AS ?最後)
 WHERE {
-  ?記録 a 種類:観測記録 ; 関係:モノ ?モノ ; 属性:${role("TBL_OBSERVATION", "imageTime", "IMAGE_TIME")} ?日時 .
-  ?モノ rdfs:label ?名前 .
+  ?記録 a 種類:観測記録 ; 関係:対象物 ?対象物 ; 属性:${role("TBL_OBSERVATION", "imageTime", "IMAGE_TIME")} ?日時 .
+  ?対象物 rdfs:label ?名前 .
 }
-GROUP BY ?モノ ?名前
+GROUP BY ?対象物 ?名前
 ORDER BY DESC(?記録の数)`,
   });
   if (has("TBL_IMAGING_REQUEST", "TBL_REQUEST_HISTORY")) out.push({
@@ -128,7 +128,7 @@ export function linkSparql(from: string, step: Step | null, to: string): string 
   return `SELECT ?起点 ?名前 (COUNT(DISTINCT ?相手) AS ?数)\nWHERE {\n${lines.join("\n")}\n}\nGROUP BY ?起点 ?名前\nORDER BY DESC(?数)`;
 }
 
-/** 設定ファイルにある表から作れる種類（表のない モノ は、観測記録などがあれば）。 */
+/** 設定ファイルにある表から作れる種類（表のない 対象物 は、観測記録などがあれば）。 */
 export function kindsIn(tables: Table[]): string[] {
   const have = new Set(tables.map((t) => t.kind));
   const out = new Set<string>();

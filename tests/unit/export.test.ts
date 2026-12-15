@@ -71,7 +71,7 @@ describe("PowerPoint", () => {
     nodes: Array.from({ length: n }, (_x, i) => ({ x: 20 + (i % 40) * 18, y: 20 + Math.floor(i / 40) * 18, r: 6, icon: { shape: i % 2 ? "square" : "star" }, color: "#257de0", glyphPng: i === 0 ? PNG : undefined })),
     edges: [{ x1: 20, y1: 20, x2: 38, y2: 20, width: 1, color: "#c8ccd4" }, { x1: 38, y1: 38, x2: 20, y2: 20, width: 2, color: "#c8ccd4" }],
     texts: [{ text: "東京湾", x: 30, y: 10, w: 40, size: 12, color: "#1d2433" }],
-    legend: [{ label: "モノ", icon: { shape: "circle", glyph: "ship" }, color: "#00b894", glyphPng: PNG }],
+    legend: [{ label: "対象物", icon: { shape: "circle", glyph: "ship" }, color: "#00b894", glyphPng: PNG }],
   });
 
   it("ネットワーク図: 点・線・名前・凡例を図形で（PowerPoint で動かせる）", async () => {
@@ -84,7 +84,7 @@ describe("PowerPoint", () => {
     expect((slide.match(/<a:srgbClr val="257DE0"\/>/g) ?? []).length).toBeGreaterThanOrEqual(3);
     expect((slide.match(/prst="line"/g) ?? []).length).toBe(2);
     expect(slide).toContain("東京湾");
-    expect(slide).toContain("モノ");
+    expect(slide).toContain("対象物");
     expect(f.names.filter((n) => n.startsWith("ppt/media/")).length).toBeGreaterThanOrEqual(1);
   });
 

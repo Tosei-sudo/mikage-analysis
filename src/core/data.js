@@ -341,7 +341,7 @@ export async function expand(nodes, cap = EXPAND_CAP) {
   await resolveStubs(added.filter((n) => n.stub && !S.hiddenKinds.has(n.kind)));
   return added;
 }
-/** 広げる。観測記録をモノにまとめているときは、モノから見つけた記録も同じ段で広げる（図では記録はモノの 1 点なので）。 */
+/** 広げる。観測記録を対象物にまとめているときは、対象物から見つけた記録も同じ段で広げる（図では記録は対象物の 1 点なので）。 */
 export async function expandStep(list) {
   let added = await expand(list);
   if (!S.opts.mergeObs) return added;

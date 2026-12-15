@@ -64,10 +64,10 @@ describe("SPARQL", () => {
     expect(await page.inputValue(".editor textarea")).toContain("種類:組織");
   });
 
-  it("例: 組織ごとのモノの数を、要る表と列だけ読んで数える", async () => {
+  it("例: 組織ごとの対象物の数を、要る表と列だけ読んで数える", async () => {
     const r = await example(0);
     expect(r.error).toBe("");
-    expect(r.columns).toEqual(["組織", "名前", "モノの数"]);
+    expect(r.columns).toEqual(["組織", "名前", "対象物の数"]);
     const names = r.reads!.map(([n]) => n);
     expect(names).toContain("TBL_ORGANIZATION");
     expect(names).toContain("TBL_ORG_LINK");
@@ -78,12 +78,12 @@ describe("SPARQL", () => {
     expect(await page.textContent(".results .reads summary")).toMatch(/RDF [\d,]+ トリプル/);
   });
 
-  it("例: モノごとの観測記録の数（数は数、日時は日時で返る）", async () => {
+  it("例: 対象物ごとの観測記録の数（数は数、日時は日時で返る）", async () => {
     const r = await example(2);
     expect(r.error).toBe("");
-    expect(r.columns).toEqual(["モノ", "名前", "記録の数", "最後"]);
+    expect(r.columns).toEqual(["対象物", "名前", "記録の数", "最後"]);
     expect(r.rows!.length).toBeGreaterThan(0);
-    expect(String(r.rows![0][0])).toMatch(/^モノ:/);
+    expect(String(r.rows![0][0])).toMatch(/^対象物:/);
     expect(typeof r.rows![0][2]).toBe("number");
     expect(String(r.rows![0][3])).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
   });
