@@ -80,9 +80,9 @@ describe("問いを読む", () => {
     expect(v("SELECT * WHERE { ?s 関係:上位 ?o ; ?p ?x }")).toBe(true);
     expect(v("SELECT * WHERE { ?s 関係:上位 [ ?p ?x ] }")).toBe(true);
     expect(v("SELECT ?a ?b WHERE { ?a 関係:上位+ ?b . ?b a ?種類 } GROUP BY ?a ?b ORDER BY ?a ?b")).toBe(false);
-    expect(v("SELECT * WHERE { ?a ^関係:画像/関係:モノ ?b , ?c ; rdfs:label ?n FILTER(?n != ?b) }")).toBe(false);
-    expect(v("SELECT * WHERE { ?a (関係:上位|関係:カテゴリー)* ?b . [] 関係:モノ ?a }")).toBe(false);
-    expect(v("SELECT * WHERE { { SELECT ?a (COUNT(?b) AS ?n) WHERE { ?a 関係:モノ ?b } GROUP BY ?a } ?a rdfs:label ?l }")).toBe(false);
+    expect(v("SELECT * WHERE { ?a ^関係:画像/関係:対象物 ?b , ?c ; rdfs:label ?n FILTER(?n != ?b) }")).toBe(false);
+    expect(v("SELECT * WHERE { ?a (関係:上位|関係:カテゴリー)* ?b . [] 関係:対象物 ?a }")).toBe(false);
+    expect(v("SELECT * WHERE { { SELECT ?a (COUNT(?b) AS ?n) WHERE { ?a 関係:対象物 ?b } GROUP BY ?a } ?a rdfs:label ?l }")).toBe(false);
     expect(v('SELECT * WHERE { ?a rdfs:label "x"@ja ; 属性:N "1"^^xsd:integer . VALUES (?a ?b) { (1 2) } }')).toBe(false);
     expect(v("SELECT * WHERE { ?a 関係:x ?b FILTER NOT EXISTS { ?b ?q ?c } }")).toBe(true);
   });
@@ -90,12 +90,12 @@ describe("問いを読む", () => {
   it("出てくる名前から読む表と列を決める", () => {
     const tables = DATA.map((d) => d.table).concat([table("TBL_IMAGING_REQUEST"), table("TBL_EVENT")]);
     const cols = (t: Table) => Object.values(t.roles);
-    const a = analyze("SELECT ?組織 (COUNT(DISTINCT ?モノ) AS ?数) WHERE { ?組織 a 種類:組織 ; 関係:所属 ?モノ . ?モノ a 種類:モノ } GROUP BY ?組織");
+    const a = analyze("SELECT ?組織 (COUNT(DISTINCT ?対象物) AS ?数) WHERE { ?組織 a 種類:組織 ; 関係:所属 ?対象物 . ?対象物 a 種類:対象物 } GROUP BY ?組織");
     expect(a.form).toBe("select");
     expect(a.everything).toBe(false);
     expect([...a.names.kinds].sort()).toEqual(["org", "thing"]);
     const p = picks(a, tables, cols);
-    // 組織・モノ（観測記録と紐付けから）、関係:所属 は値が名前になる表（組織の紐付け）、観測記録の地域・分類を引く表
+    // 組織・対象物（観測記録と紐付けから）、関係:所属 は値が名前になる表（組織の紐付け）、観測記録の地域・分類を引く表
     expect(p.map((x) => x.table.name).sort()).toEqual(["TBL_NAMED_AREA", "TBL_OBSERVATION", "TBL_ORGANIZATION", "TBL_ORG_LINK", "TBL_TAXONOMY"]);
     const obs = p.find((x) => x.table.name === "TBL_OBSERVATION")!;
     expect(obs.fields!.has("OBJECT_NAME")).toBe(true);
@@ -113,11 +113,11 @@ describe("表から RDF", () => {
     const s = store();
     expect(select(s, "SELECT ?n WHERE { 地域:NA-000102 rdfs:label ?n }")).toEqual([{ n: "横須賀本港" }]);
     expect(select(s, "SELECT ?下 WHERE { ?下 関係:上位+ 地域:NA-000001 } ORDER BY ?下")).toEqual([{ 下: "地域:NA-000101" }, { 下: "地域:NA-000102" }]);
-    // 組織ごとの所属するモノの数（設計書の例）
-    expect(select(s, "SELECT ?組織 (COUNT(DISTINCT ?モノ) AS ?数) WHERE { ?組織 a 種類:組織 ; 関係:所属 ?モノ . ?モノ a 種類:モノ } GROUP BY ?組織"))
+    // 組織ごとの所属する対象物の数（設計書の例）
+    expect(select(s, "SELECT ?組織 (COUNT(DISTINCT ?対象物) AS ?数) WHERE { ?組織 a 種類:組織 ; 関係:所属 ?対象物 . ?対象物 a 種類:対象物 } GROUP BY ?組織"))
       .toEqual([{ 組織: "組織:ORG-1", 数: "2" }]);
-    // モノの名前は指す側（観測記録・紐付け）の名前
-    expect(select(s, "SELECT ?n WHERE { モノ:T-1 rdfs:label ?n }")).toEqual([{ n: "あさひ丸" }]);
+    // 対象物の名前は指す側（観測記録・紐付け）の名前
+    expect(select(s, "SELECT ?n WHERE { 対象物:T-1 rdfs:label ?n }")).toEqual([{ n: "あさひ丸" }]);
     // 数と日時は型つき
     expect(select(s, "SELECT ?r WHERE { ?r 属性:LENGTH_M ?l FILTER(?l > 180) }")).toEqual([{ r: "観測記録:O-2" }]);
     expect(select(s, 'SELECT ?r WHERE { ?r 属性:IMAGE_TIME ?t FILTER(?t >= "2026-12-02T00:00:00"^^xsd:dateTime) } ORDER BY ?r')).toEqual([{ r: "観測記録:O-2" }, { r: "観測記録:O-3" }]);
@@ -127,11 +127,11 @@ describe("表から RDF", () => {
     expect(select(s, "SELECT ?a WHERE { 観測記録:O-1 関係:地域 ?a }")).toEqual([{ a: "地域:NA-000102" }]);
     // 紐付けの行: 元・先・いつから
     expect(select(s, 'SELECT ?元 ?先 WHERE { ?行 a 種類:組織の紐付け ; 関係:元 ?元 ; 関係:先 ?先 ; 属性:START_AT ?t }'))
-      .toEqual([{ 元: "組織:ORG-1", 先: "モノ:T-1" }]);
+      .toEqual([{ 元: "組織:ORG-1", 先: "対象物:T-1" }]);
     // 詳細の表の行は、元の記録へ
     expect(select(s, "SELECT ?n WHERE { ?行 関係:元 観測記録:O-1 ; 属性:PART_NAME ?n }")).toEqual([{ n: "クレーン" }]);
     // 引用符を含む文字
-    expect(select(s, "SELECT ?n WHERE { モノ:T-3 rdfs:label ?n }")).toEqual([{ n: '名無し "引用"' }]);
+    expect(select(s, "SELECT ?n WHERE { 対象物:T-3 rdfs:label ?n }")).toEqual([{ n: '名無し "引用"' }]);
   });
 
   it("同じデータは同じ印", () => {

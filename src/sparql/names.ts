@@ -16,7 +16,7 @@ export const KIND_NAME: Record<string, string> = {
   image: "画像", ai: "AI結果", satellite: "衛星",
   event: "イベント", ref: "参考情報", org: "組織",
   area: "地域", category: "カテゴリー", areaList: "管理番号リスト", country: "国",
-  thing: "モノ", class: "分類", member: "個体",
+  thing: "対象物", class: "分類", member: "個体",
   building: "建物", opening: "開口部", sight: "見通しの対象",
 };
 export const KIND_OF_NAME = new Map(Object.entries(KIND_NAME).map(([k, n]) => [n, k]));

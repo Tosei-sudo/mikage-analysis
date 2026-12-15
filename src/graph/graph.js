@@ -12,7 +12,7 @@ import { fixNode, heat, lay, pumpLocal, releaseNode, startLayout } from "./layou
 
 export const isGroupId = (id) => id.startsWith("g|");
 export const isKindId = (id) => id.startsWith("k|");
-/** 図に出す点と線（観測記録をモノにまとめる・多い葉をまとめる・つながりのない点を除く）。 */
+/** 図に出す点と線（観測記録を対象物にまとめる・多い葉をまとめる・つながりのない点を除く）。 */
 export function computeView() {
   const vis = (id) => { const n = S.nodes.get(id); return n && !S.hiddenKinds.has(n.kind) && !S.hiddenNodes.has(id); };
   const rep = new Map();
@@ -321,7 +321,7 @@ export function draw(target = ctx, w = W, h = H, dpr = DPR, forExport = false, s
       g.fillStyle = C.muted;
       g.font = "14px system-ui, sans-serif";
       g.textAlign = "center";
-      g.fillText(S.mode === "all" ? "「取得」で期間内の記録と基礎情報を取得" : "上の検索で、起点にする地域・組織・建物・モノ・依頼などを選択", w / 2, h / 2);
+      g.fillText(S.mode === "all" ? "「取得」で期間内の記録と基礎情報を取得" : "上の検索で、起点にする地域・組織・建物・対象物・依頼などを選択", w / 2, h / 2);
       g.textAlign = "left";
     }
     return;
