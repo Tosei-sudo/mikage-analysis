@@ -1,6 +1,7 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { Database, col, setSqlite, localText, AnalysisError } from "../../src/sql/engine";
+import { setZone } from "../../src/core/zone";
 
 beforeAll(async () => {
   setSqlite(await sqlite3InitModule());
@@ -51,9 +52,12 @@ describe("Database", () => {
 });
 
 describe("localText", () => {
-  it("formats ms in local time", () => {
-    const d = new Date(2026, 11, 6, 9, 5, 7).getTime();
+  afterEach(() => setZone("jst"));
+  it("formats ms in the chosen zone (日本時間 unless MIKAGE says UTC), with no mark (a value)", () => {
+    const d = Date.UTC(2026, 11, 6, 0, 5, 7);
     expect(localText(d)).toBe("2026-12-06 09:05:07");
+    setZone("utc");
+    expect(localText(d)).toBe("2026-12-06 00:05:07");
     expect(localText(null)).toBeNull();
   });
 });

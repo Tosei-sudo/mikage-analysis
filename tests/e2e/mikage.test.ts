@@ -81,6 +81,8 @@ describe("MIKAGE から開く", () => {
     expect(await page.textContent("#fileName")).toBe("MIKAGE: config.mock.jsonc");
     expect(await page.textContent("#status")).toMatch(/表、基礎情報 \d+ 件を取得/);
     expect(await page.textContent("#signState")).toBe("サインイン: MIKAGE 経由");
+    // 日時は MIKAGE の「時刻の表示」（既定の日本時間。UTC は新着画像のテスト）
+    expect(await page.evaluate(() => (window as unknown as { __analysis: { zone: { zoneName: { value: string } } } }).__analysis.zone.zoneName.value)).toBe("jst");
     expect(await page.isVisible("#btnSignIn")).toBe(false);
     expect(await page.isVisible("label[for=configInput]")).toBe(false);
     // 設定ファイルはこのページのブラウザに残さない（MIKAGE から毎回もらう）。

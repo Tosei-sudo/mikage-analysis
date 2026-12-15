@@ -18,6 +18,8 @@ export interface MikageSettings {
   name: string;
   config: unknown;
   problem: string;
+  /** MIKAGE の個人設定「時刻の表示」（"jst"・"utc"。古い MIKAGE にはない: 日本時間）。ページを開いたときのものを使う。 */
+  timeZone?: string;
 }
 
 /** MIKAGE の設定ファイル（MIKAGE から開いていなければ null）。 */

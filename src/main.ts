@@ -20,6 +20,7 @@ import { work } from "./work/store";
 import { mikage, servedByMikage } from "./core/mikage";
 import * as feed from "./feed/state";
 import * as feedMap from "./feed/feed-map";
+import * as zone from "./core/zone";
 import { App } from "./app/App";
 
 /** 画面を切り替える（ネットワーク図・SQL・地図・新着画像）。 */
@@ -45,7 +46,7 @@ window.addEventListener("mikage:config", () => { sql.configChanged(); map.config
 map.configChanged();
 createRoot(document.getElementById("app")!).render(createElement(App));
 start();
-(window as unknown as { __analysis: unknown }).__analysis = { S, sql, map, mapCtl, an, notes, work, showView, sparqlEngine, mikage, graph, graphData, layout, feed };
+(window as unknown as { __analysis: unknown }).__analysis = { S, sql, map, mapCtl, an, notes, work, showView, sparqlEngine, mikage, graph, graphData, layout, feed, zone };
 // 新着画像（MIKAGE の「画像 ▸ 新着画像（ブラウザ）」は #feed で開く）
 if (servedByMikage()) {
   if (location.hash === "#feed") showView("feed");

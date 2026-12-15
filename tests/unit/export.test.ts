@@ -45,7 +45,8 @@ describe("PowerPoint", () => {
   });
 
   it("時刻の折れ線: 日付の軸（Excel の日付の数）", async () => {
-    const t0 = new Date(2026, 11, 1).getTime();
+    // 2026-12-01 0 時（時刻の表示の時刻: 既定は日本時間）
+    const t0 = Date.UTC(2026, 10, 30, 15);
     expect(excelDate(t0)).toBe(46357);
     const p = chartDeck({ kind: "time", times: [t0, t0 + 86400000], withTime: false, markers: true, xTitle: "日", yTitle: "件数", series: [{ name: "件数", values: [3, 4], color: "#257de0" }] }, { title: "日ごと" });
     const xml = await (await open(await pptxBytes(p))).chart();

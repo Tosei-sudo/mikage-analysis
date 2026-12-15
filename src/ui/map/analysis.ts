@@ -14,6 +14,7 @@ import type { CoResult, ItemResult } from "../../stats/colocation";
 import { Cancelled, runJob, stopJob } from "../../stats/run";
 import { AN_LABEL, DEFAULT_PARAMS, type AnParams } from "../../stats/params";
 import * as ms from "./state";
+import { msAt, partsOf, valueText } from "../../core/zone";
 
 export { AN_HINT, AN_LABEL, AN_ORDER, DEFAULT_PARAMS, fromNote, type AnKind, type AnParams } from "../../stats/params";
 
@@ -151,11 +152,8 @@ function toPlaneSet(p: Picked, area: string): Plane {
 const colIndex = (layer: ms.MapLayer, c: string) => layer.data.columns.indexOf(c);
 const textOf = (v: unknown) => (v === null || v === undefined || v === "" ? "" : String(v));
 const fmt = (n: number) => n.toLocaleString("ja-JP");
-const p2 = (n: number) => String(n).padStart(2, "0");
-export const timeText = (ms_: number) => {
-  const d = new Date(ms_);
-  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
-};
+/** 表の値の日時（時刻の表示の時刻、印なし）。 */
+export const timeText = (ms_: number) => valueText(ms_);
 const numList = (s: string) => [...new Set(s.split(/[,\s、]+/).map(Number).filter((v) => Number.isFinite(v) && v > 0))].sort((a, b) => a - b);
 
 /** 層の列の値（多い順、上限つき）。 */
@@ -335,8 +333,8 @@ async function compute(p: AnParams, layer: ms.MapLayer, onProgress: (f: number) 
     let tmax = -Infinity;
     for (const t of pl.t) tmax = Math.max(tmax, t);
     // 最後の箱が最後の点の日（時間）の終わりで終わるように
-    const d = new Date(tmax);
-    const end = p.stepUnit === "day" ? new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() : new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() + 1).getTime();
+    const d = partsOf(tmax);
+    const end = p.stepUnit === "day" ? msAt(d.year, d.month, d.day + 1) : msAt(d.year, d.month, d.day, d.hour + 1);
     const cell = p.cellKm * 1000;
     const near = p.nearKm > 0 ? p.nearKm * 1000 : cell * 1.01;
     const out = await runJob<{ cube: Cube; emerging: Emerging | null }>({ op: "hotspot", input: { x: pl.x, y: pl.y, t: pl.t, w, cell, shape: p.shape, step: stepMs, end, near, back: Math.max(0, Math.floor(p.back)) }, emerging: p.kind === "emerging" }, onProgress);

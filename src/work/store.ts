@@ -4,6 +4,7 @@ import { signal } from "@preact/signals-react";
 import type { Column } from "../sql/engine";
 import { LayerInfo, type Table } from "../sql/esri-read";
 import { SHAPE, fold } from "../sql/text";
+import { mark, partsOf } from "../core/zone";
 
 export interface WorkTable {
   /** SQL の表の名前（TBL_…）。 */
@@ -71,11 +72,11 @@ export function workLabel(w: Work): string {
   return `${w.name || "（未保存）"}（${at ? `${at} 時点・` : ""}${w.tables.size} 表 ${rows.toLocaleString("ja-JP")} 行）`;
 }
 
-/** 12/06 17:40 */
+/** 12/06 17:40（時刻の表示の時刻。UTC のときは後ろに「 UTC」） */
 export function stamp(ms: number): string {
-  const d = new Date(ms);
+  const d = partsOf(ms);
   const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return `${p(d.month)}/${p(d.day)} ${p(d.hour)}:${p(d.minute)}${mark()}`;
 }
 
 /** このページでサーバーから読んだ表の名前（作業データを保存するときの既定）。 */

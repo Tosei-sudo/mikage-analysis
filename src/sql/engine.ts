@@ -2,6 +2,7 @@
 // MIKAGE の mikage/core/analysis.py の Database と同じ決まり（authorizer で SELECT 以外を断る・値の長さの上限）。
 import type { Database as Db, SqlValue, Sqlite3Static } from "@sqlite.org/sqlite-wasm";
 import { parameters, quoteName } from "./text";
+import { valueText } from "../core/zone";
 
 /** 1 つの表から読む行の上限（超えたらエラー。条件で絞る）。 */
 export const DEFAULT_TABLE_LIMIT = 100_000;
@@ -89,15 +90,16 @@ export function plain(value: unknown): SqlValue {
   return String(value);
 }
 
-const pad = (n: number, w = 2) => String(n).padStart(w, "0");
-/** Esri の日時（1970 年からのミリ秒、UTC）を、この PC の時刻の文字 'YYYY-MM-DD HH:MM:SS' に。 */
+/**
+ * Esri の日時（1970 年からのミリ秒、UTC）を、時刻の表示（日本時間・UTC、core/zone.ts）の文字 'YYYY-MM-DD HH:MM:SS' に
+ * （印なし: SQL で比べる値）。
+ */
 export function localText(ms: unknown): string | null {
   if (ms === null || ms === undefined || typeof ms === "boolean") return null;
   const n = Number(ms);
   if (!Number.isFinite(n)) return String(ms);
-  const d = new Date(n);
-  if (Number.isNaN(d.getTime())) return String(ms);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  if (Number.isNaN(new Date(n).getTime())) return String(ms);
+  return valueText(n);
 }
 
 /** 文が 1 つだけか（最後の ; は除いて）。 */

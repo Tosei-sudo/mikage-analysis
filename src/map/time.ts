@@ -1,4 +1,6 @@
-// 時刻の値（結果の日時は「YYYY-MM-DD HH:MM:SS」の地方時の文字、数ならエポックのミリ秒）→ ミリ秒。
+import { dayText, msOfText, timeText } from "../core/zone";
+
+// 時刻の値（結果の日時は「YYYY-MM-DD HH:MM:SS」の時刻の表示（日本時間・UTC、core/zone.ts）の文字、数ならエポックのミリ秒）→ ミリ秒。
 const DATE = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?)?(Z|[+-]\d{2}:?\d{2})?$/;
 
 export function timeOf(v: unknown): number | null {
@@ -6,12 +8,7 @@ export function timeOf(v: unknown): number | null {
   if (typeof v !== "string") return null;
   const m = DATE.exec(v.trim());
   if (!m) return null;
-  if (m[8]) {
-    const t = Date.parse(v.trim().replace(" ", "T"));
-    return Number.isFinite(t) ? t : null;
-  }
-  const t = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] ?? 0), Number(m[5] ?? 0), Number(m[6] ?? 0), Number((m[7] ?? "0").slice(0, 3).padEnd(3, "0"))).getTime();
-  return Number.isFinite(t) ? t : null;
+  return msOfText(v);
 }
 
 export const DAY = 86400000;
@@ -35,10 +32,7 @@ export function histogram(times: number[], lo: number, hi: number): { width: num
   return { width, start, counts };
 }
 
-const p2 = (n: number) => String(n).padStart(2, "0");
-/** 帯の目盛りの言葉。 */
+/** 帯の目盛りの言葉（時刻の表示の時刻。UTC のときは時分の後ろに「 UTC」）。 */
 export function timeLabel(t: number, width: number): string {
-  const d = new Date(t);
-  const day = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
-  return width < DAY ? `${day} ${p2(d.getHours())}:${p2(d.getMinutes())}` : day;
+  return width < DAY ? timeText(t) : dayText(t);
 }

@@ -1,5 +1,6 @@
 // 図を PNG にする: 画面の SVG（グラフ・分析の図）や表を、題・凡例・出どころつきの Canvas に描く（2 倍の細かさ）。
 import { drawMark, type IconSpec } from "../icons/icons";
+import { timeText } from "../core/zone";
 
 export interface LegendItem { label: string; color: string; icon?: IconSpec; dash?: boolean }
 export interface FigureText {
@@ -215,8 +216,6 @@ export function tableFigure(tb: TableFigure, t: FigureText, scale = 2): HTMLCanv
 
 /** 出どころの文字（設定ファイルの名前と時刻）。 */
 export function sourceNote(file: string, extra = ""): string {
-  const d = new Date();
-  const p = (v: number) => String(v).padStart(2, "0");
-  const at = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  const at = timeText(Date.now());
   return ["MIKAGE 統合データ分析", file, extra, `${at} に作成`].filter(Boolean).join("・");
 }

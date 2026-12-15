@@ -4,6 +4,7 @@ import {
   NO_FILTERS, areaText, clock, conditionsProblem, conditionsText, dateOk, defaultConditions, fold, intervalText, matches, mergeCards, nextAt, pageTitle, timeText,
   type Card, type CatalogEntry, type Details, type Head,
 } from "../../src/feed/model";
+import { setZone } from "../../src/core/zone";
 
 function head(key: string, extra: Partial<Head> = {}): Head {
   return {
@@ -98,13 +99,25 @@ describe("時刻と題", () => {
     expect(intervalText(0)).toBe("停止");
     expect(pageTitle(3)).toBe("（3）新着画像 - MIKAGE");
     expect(pageTitle(0)).toBe("新着画像 - MIKAGE");
-    expect(clock(new Date(2026, 11, 12, 9, 5).getTime())).toBe("09:05");
+    expect(clock(Date.UTC(2026, 11, 12, 0, 5))).toBe("09:05");
   });
 
   it("カードの撮像日時は秒まで（MIKAGE の画像カタログと同じ）、ほかは分まで", () => {
-    const t = new Date(2026, 11, 15, 9, 5, 7).getTime();
+    const t = Date.UTC(2026, 11, 15, 0, 5, 7);
     expect(timeText(t, true)).toBe("2026-12-15 09:05:07");
     expect(timeText(t)).toBe("2026-12-15 09:05");
     expect(timeText(null, true)).toBe("");
+  });
+
+  it("MIKAGE の「時刻の表示」が UTC なら UTC で、後ろに UTC", () => {
+    const t = Date.UTC(2026, 11, 15, 0, 5, 7);
+    setZone("utc");
+    try {
+      expect(timeText(t, true)).toBe("2026-12-15 00:05:07 UTC");
+      expect(timeText(t)).toBe("2026-12-15 00:05 UTC");
+      expect(clock(t)).toBe("00:05 UTC");
+    } finally {
+      setZone("jst");
+    }
   });
 });
