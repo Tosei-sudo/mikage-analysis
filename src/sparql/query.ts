@@ -246,7 +246,7 @@ function relationTables(): { fixed: Map<string, Set<string>>; dynamic: Set<strin
 }
 const REL = relationTables();
 
-/** 種類 → それを作る表（表のある種類はその表。モノのように表のない種類は、指す側の表）。 */
+/** 種類 → それを作る表（表のある種類はその表。対象物のように表のない種類は、指す側の表）。 */
 function kindTables(kind: string): string[] {
   if (KIND_HAS_TABLE.has(kind)) return (TABLES as any[]).filter((s) => s.kind === kind).map((s) => s.t);
   const out = new Set<string>();

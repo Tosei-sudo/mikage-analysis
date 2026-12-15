@@ -304,7 +304,7 @@ function nodesFor(rows: unknown[][]): string[] {
 
 /**
  * 点をネットワーク図に出す: 隠した種類・点を戻し、まとめた点は開き、図を作り直して、出した点が見えるように寄せる。
- * 観測記録をモノにまとめているときは、そのモノの点になる。戻り値は図の点の数。
+ * 観測記録を対象物にまとめているときは、その対象物の点になる。戻り値は図の点の数。
  */
 function showInGraph(ids: string[]): number {
   const want = new Set(ids);

@@ -147,7 +147,7 @@ export function toRdf(tables: RdfTable[]): Rdf {
   };
   const hinted = (kind: string, key: string, hint: string) => {
     const iri = w.record(kind, key);
-    // 表のない種類（モノ）は、指す側の名前を名前にする
+    // 表のない種類（対象物）は、指す側の名前を名前にする
     if (hint && !KIND_HAS_TABLE.has(kind) && !w.labeled.has(iri)) {
       w.labeled.add(iri);
       w.add(iri, RDFS_LABEL, literal(hint, false)!);

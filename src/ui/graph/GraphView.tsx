@@ -71,7 +71,7 @@ function SearchBox() {
     <span className="searchBox relative" ref={box}>
       <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input id="search" type="search" className="w-[340px] pl-8 max-[1100px]:w-[240px]" autoComplete="off" disabled={!ready}
-        placeholder="地域・組織・建物・モノ・依頼・イベント・画像 ID などで検索" value={s.text}
+        placeholder="地域・組織・建物・対象物・依頼・イベント・画像 ID などで検索" value={s.text}
         onChange={(e) => ui.searchFor(e.target.value)}
         onFocus={() => { if (s.text.trim() && (s.hits?.length ?? 0)) G.search.value = { ...s, open: true }; }}
         onKeyDown={(e) => {
@@ -181,7 +181,7 @@ function Legend() {
       <Separator className="my-2" />
       <Section title="集約" className="border-b-0 py-1">
         <div className="flex flex-col gap-1 text-[13px]">
-          <Check checked={o.mergeObs} onChange={(v) => ui.setOpt("mergeObs", v)} title="同じモノの観測記録を、モノの 1 点に集約（記録の線はモノにつなぐ）">観測記録をモノに集約</Check>
+          <Check checked={o.mergeObs} onChange={(v) => ui.setOpt("mergeObs", v)} title="同じ対象物の観測記録を、対象物の 1 点に集約（記録の線は対象物につなぐ）">観測記録を対象物に集約</Check>
           <span className="inline-flex flex-wrap items-center gap-1" title="1 つの点のみにつながる同じ種類の点がこの数以上あれば、「観測記録 ×120」のように 1 点に集約（ダブルクリックで解除）">
             <Check checked={o.groupLeaves} onChange={(v) => ui.setOpt("groupLeaves", v)}>端の点を</Check>
             <Input type="number" min={2} max={500} className="h-7 w-16 px-1.5" defaultValue={String(o.groupMin)} key={o.groupMin}
@@ -478,11 +478,11 @@ function Welcome() {
         ) : (
           <>
             <h2 className="mb-1.5 text-xl font-semibold">管理データのつながりを図で表示</h2>
-            <p className="help my-1 mb-3 text-muted-foreground">観測記録・モノ・分類・個体・共有の地域・建物・撮像依頼・画像・イベント・参考情報・組織・通報などの行を点、ID の列と紐付けの表を線にして描画。表は読み取りのみ（書き込みなし）</p>
+            <p className="help my-1 mb-3 text-muted-foreground">観測記録・対象物・分類・個体・共有の地域・建物・撮像依頼・画像・イベント・参考情報・組織・通報などの行を点、ID の列と紐付けの表を線にして描画。表は読み取りのみ（書き込みなし）</p>
             <ol className="steps list-decimal space-y-1 pl-5">
               <li>上の「設定ファイルを開く…」で、プラグインの設定ファイル（config.json）を選択。ここへのドロップも可能</li>
               <li>サインインの窓が出たら、ポータル（サーバー）のアカウントでサインイン</li>
-              <li>「起点から」は、地域・組織・建物・モノ・依頼などを名前で検索し、そこからつながりを取得。「すべて」は、期間内の記録と基礎情報をまとめて取得</li>
+              <li>「起点から」は、地域・組織・建物・対象物・依頼などを名前で検索し、そこからつながりを取得。「すべて」は、期間内の記録と基礎情報をまとめて取得</li>
               <li>点をダブルクリックで、その点のつながりを展開</li>
             </ol>
             <div className="drop my-4 rounded-lg border-2 border-dashed p-7 text-center text-muted-foreground [.dragging_&]:border-primary [.dragging_&]:text-primary">設定ファイル（.json・.jsonc）をここにドロップ</div>
