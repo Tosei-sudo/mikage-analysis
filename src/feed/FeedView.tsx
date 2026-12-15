@@ -454,7 +454,7 @@ function CardView({ card, observe }: { card: Card; observe: (el: Element | null)
       <header className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
         {card.read ? null : <span className="size-2 rounded-full bg-primary" title="未読" aria-label="未読" />}
         <b className="id text-[15px] font-semibold break-all">{card.id}</b>
-        <span className="when text-muted-foreground tabular-nums">{timeText(card.acquired)}</span>
+        <span className="when text-muted-foreground tabular-nums">{timeText(card.acquired, true)}</span>
         {card.arrived !== null ? <Badge className="new bg-[#f47230] text-white">新着 {clock(card.arrived)}</Badge> : null}
         {card.records !== null ? (
           <Badge variant="outline" className={cn("recs font-normal text-muted-foreground", card.records && "some border-success text-success")}>

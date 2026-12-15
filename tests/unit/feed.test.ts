@@ -1,7 +1,7 @@
 // 新着画像の画面の決まり: 更新で入った画像はいちばん下に、条件から外れた画像は消える、絞り込み、条件の説明。
 import { describe, expect, it } from "vitest";
 import {
-  NO_FILTERS, areaText, clock, conditionsProblem, conditionsText, dateOk, defaultConditions, fold, intervalText, matches, mergeCards, nextAt, pageTitle,
+  NO_FILTERS, areaText, clock, conditionsProblem, conditionsText, dateOk, defaultConditions, fold, intervalText, matches, mergeCards, nextAt, pageTitle, timeText,
   type Card, type CatalogEntry, type Details, type Head,
 } from "../../src/feed/model";
 
@@ -99,5 +99,12 @@ describe("時刻と題", () => {
     expect(pageTitle(3)).toBe("（3）新着画像 - MIKAGE");
     expect(pageTitle(0)).toBe("新着画像 - MIKAGE");
     expect(clock(new Date(2026, 11, 12, 9, 5).getTime())).toBe("09:05");
+  });
+
+  it("カードの撮像日時は秒まで（MIKAGE の画像カタログと同じ）、ほかは分まで", () => {
+    const t = new Date(2026, 11, 15, 9, 5, 7).getTime();
+    expect(timeText(t, true)).toBe("2026-12-15 09:05:07");
+    expect(timeText(t)).toBe("2026-12-15 09:05");
+    expect(timeText(null, true)).toBe("");
   });
 });
