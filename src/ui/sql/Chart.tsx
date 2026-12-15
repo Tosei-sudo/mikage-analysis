@@ -6,6 +6,7 @@ import { cellText } from "../../sql/csv";
 import { cn } from "@/lib/utils";
 import { Note } from "@/components/app";
 import { CHART } from "./parts";
+import { clockText, dayText, msOfText } from "../../core/zone";
 
 export type ChartKind = "bar" | "line" | "scatter" | "hist";
 export interface ChartSpec {
@@ -71,13 +72,9 @@ export function ticks(lo: number, hi: number, n = 5): number[] {
   return out;
 }
 export const fmtNum = (v: number) => (Math.abs(v) >= 1e6 || (Math.abs(v) < 1e-3 && v !== 0) ? v.toExponential(2) : v.toLocaleString("ja-JP", { maximumFractionDigits: 3 }));
-export const timeOf = (v: unknown) => (typeof v === "string" && DATE.test(v) ? Date.parse(v.slice(0, 19).replace(" ", "T")) : isNum(v) ? v : NaN);
-const fmtTime = (ms: number, span: number) => {
-  const d = new Date(ms);
-  const p = (n: number) => String(n).padStart(2, "0");
-  const day = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-  return span < 2 * 86400000 ? `${p(d.getHours())}:${p(d.getMinutes())}` : day;
-};
+// 表の日時の文字は時刻の表示（日本時間・UTC、core/zone.ts）の時刻。
+export const timeOf = (v: unknown) => (typeof v === "string" && DATE.test(v) ? msOfText(v.slice(0, 19)) ?? NaN : isNum(v) ? v : NaN);
+const fmtTime = (ms: number, span: number) => (span < 2 * 86400000 ? clockText(ms) : dayText(ms));
 
 interface Props {
   columns: string[];

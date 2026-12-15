@@ -1,3 +1,4 @@
+import { clockText, timeText as zoneTimeText } from "../core/zone";
 // 新着画像の画面の決まり（画面の部品なし。単体のテストで確かめる）。
 // 検索・既読・保存は MIKAGE がする（QGIS_SKYWATCH の mikage/core/feed.py）。ページは見せる・選ぶ・頼むだけ。
 
@@ -210,22 +211,18 @@ export function matches(card: Card, f: Filters, details: Details | undefined, ke
   return true;
 }
 
-/** 時刻（この PC の時刻、hh:mm）。 */
+/** 時刻（hh:mm）。時刻の表示（MIKAGE の個人設定: 日本時間・UTC、core/zone.ts）で、UTC のときは後ろに「 UTC」。 */
 export function clock(ms: number): string {
-  const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return clockText(ms);
 }
 
 /**
- * 日時（この PC の時刻、YYYY-MM-DD hh:mm）。`seconds` なら秒まで（YYYY-MM-DD hh:mm:ss）:
- * 画像の撮像日時は MIKAGE の画像カタログと同じく秒まで出す（tsudo 2026-12-15）。
+ * 日時（YYYY-MM-DD hh:mm）。`seconds` なら秒まで（YYYY-MM-DD hh:mm:ss）: 画像の撮像日時は MIKAGE の画像カタログと
+ * 同じく秒まで出す（tsudo 2026-12-15）。時刻の表示（日本時間・UTC）で、UTC のときは後ろに「 UTC」。
  */
 export function timeText(ms: number | null, seconds = false): string {
   if (ms === null || !Number.isFinite(ms)) return "";
-  const d = new Date(ms);
-  const p = (n: number) => String(n).padStart(2, "0");
-  const text = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-  return seconds ? `${text}:${p(d.getSeconds())}` : text;
+  return zoneTimeText(ms, seconds);
 }
 
 /** 更新の間隔の名前。 */

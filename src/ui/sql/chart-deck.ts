@@ -1,6 +1,7 @@
 // 結果のグラフの題・凡例と、PowerPoint のグラフの中身（DOM を使わない。色は呼ぶ側で 16 進にする）。
 import type { ChartDeck, ChartSeries } from "../../export/pptx";
 import { SLOTS, fmtNum, type ChartSpec, type Model } from "./Chart";
+import { isMidnight } from "../../core/zone";
 
 /** 系列の色（画面と同じ: 決まった順の 8 色、「その他」は灰色）。 */
 export const seriesColor = (i: number, other = false) => (other ? "var(--muted-foreground)" : `var(--s${(i % SLOTS) + 1})`);
@@ -30,10 +31,8 @@ export const chartPoints = (m: Model) => (m.kind === "bar" ? m.bars.length * m.s
 /** これを超えたら、PowerPoint にはグラフでなく画像を貼る。 */
 export const CHART_POINT_LIMIT = 20_000;
 
-const localMidnight = (ms: number) => {
-  const d = new Date(ms);
-  return d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0;
-};
+// 0 時ちょうど（時刻の表示の時刻で）なら日付だけの軸。
+const localMidnight = (ms: number) => isMidnight(ms);
 
 /** PowerPoint のグラフの中身。color は CSS の色（var(--s1) など）を #rrggbb にする。 */
 export function chartDeckOf(model: Model, columns: string[], spec: ChartSpec, color: (css: string) => string): ChartDeck {

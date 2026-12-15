@@ -1,5 +1,6 @@
 // 新着画像（MIKAGE から #feed で開く）: MIKAGE の窓口（QGIS_SKYWATCH の mikage/core/feed.py を MIKAGE なしで立てたもの）が
 // 検索し、既読と条件を覚え、開く・表示を受ける。カタログは模擬サーバー（scripts/mock_esri）の 6 枚（直近 6 日）。
+// MIKAGE の「時刻の表示」は UTC で立てる（日時の後ろに UTC。日本時間はほかの画面のテスト）。
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -49,7 +50,7 @@ json.dump(c, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False)`;
 }
 
 function start(): Promise<string> {
-  server = spawn(PYTHON, ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", config(), "--feed-store", join(tmp, "feed.sqlite")],
+  server = spawn(PYTHON, ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", config(), "--feed-store", join(tmp, "feed.sqlite"), "--time-zone", "utc"],
     { cwd: DIR, stdio: ["ignore", "pipe", "inherit"] });
   return new Promise((ok, fail) => {
     let out = "";
@@ -104,6 +105,8 @@ describe("新着画像", () => {
     expect(await cardCount()).toBe(6);
     const times = await page.locator("#feedView article.card .when").allTextContents();
     expect([...times].sort()).toEqual(times);
+    // MIKAGE の「時刻の表示」（UTC）で、秒まで、後ろに UTC
+    for (const t of times) expect(t).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC$/);
     expect(await page.title()).toBe("（6）新着画像 - MIKAGE");
     expect(await page.textContent(".feedTop")).toContain("6 件・未読 6 件");
     expect(await page.inputValue("select[aria-label=撮像日時の指定方法]")).toBe("days");
@@ -173,13 +176,13 @@ describe("新着画像", () => {
     expect(await cardCount()).toBe(4);
     const last = page.locator("#feedView article.card").last();
     expect(await last.locator(".id").textContent()).toBe(id);
-    expect(await last.locator(".new").textContent()).toMatch(/^新着 \d\d:\d\d$/);
+    expect(await last.locator(".new").textContent()).toMatch(/^新着 \d\d:\d\d UTC$/);
     expect(await page.locator("#feedView .cardScroll").evaluate((el) => el.scrollTop)).toBe(0);
     const below = page.locator("button.newBelow");
     expect(await below.textContent()).toBe("新着 1 件");
     await below.click();
     await page.waitForSelector("button.newBelow", { state: "detached", timeout: 10_000 });
-    expect(await page.textContent(".feedBox:has(h3:text('更新'))")).toMatch(/前の更新 \d\d:\d\d・次 \d\d:\d\d/);
+    expect(await page.textContent(".feedBox:has(h3:text('更新'))")).toMatch(/前の更新 \d\d:\d\d UTC・次 \d\d:\d\d UTC/);
   });
 
   it("MIKAGE で開く・MIKAGE の地図に表示（MIKAGE が受けて既読に）", async () => {
@@ -236,7 +239,7 @@ describe("新着画像", () => {
     await page.mouse.dblclick(...at(0.2, 0.8));
     await page.waitForSelector("#feedView .drawRow .note:has-text('描いた範囲（4 点）')");
     await page.click("#feedView .drawRow button:has-text('保存…')");
-    expect(await page.inputValue("input[aria-label=範囲の名前]")).toMatch(/^範囲 \d{4}-\d\d-\d\d \d\d:\d\d$/);
+    expect(await page.inputValue("input[aria-label=範囲の名前]")).toMatch(/^範囲 \d{4}-\d\d-\d\d \d\d:\d\d UTC$/);
     await page.fill("input[aria-label=範囲の名前]", "港の北");
     await page.click("#feedView .drawRow form.inlineForm button[type=submit]");
     await page.waitForFunction(() => document.getElementById("status")!.textContent!.includes("範囲「港の北」を保存した範囲に保存"));

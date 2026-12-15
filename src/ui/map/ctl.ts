@@ -34,6 +34,7 @@ import { sourceNote } from "../../export/figure";
 import { PPTX_TYPE, pictureDeck, pptxBytes } from "../../export/pptx";
 import { fileStamp, saveBlob } from "../../export/save";
 import { S } from "../../core/data.js";
+import { timeText } from "../../core/zone";
 
 interface Rec {
   layer: ms.MapLayer;
@@ -657,7 +658,7 @@ export async function exportPptx(): Promise<void> {
   const shown = ms.layers.value.filter((l) => l.spec.visible);
   const w = ms.timeWindow.value;
   const credit = base ? textOf(ms.baseMaps().find((b) => b.id === baseFor)?.attributions ?? "") : "";
-  const sub = [shown.map((l) => l.spec.name).join("・"), w ? `時間 ${new Date(w[0]).toLocaleString("ja-JP")} 〜 ${new Date(w[1]).toLocaleString("ja-JP")}` : ""].filter(Boolean).join("・");
+  const sub = [shown.map((l) => l.spec.name).join("・"), w ? `時間 ${timeText(w[0], true)} 〜 ${timeText(w[1], true)}` : ""].filter(Boolean).join("・");
   const pptx = pictureDeck(c.toDataURL("image/png"), c.width, c.height, { title: "地図", subtitle: sub, note: sourceNote(S.fileName, credit ? `背景地図: ${credit}` : "") });
   const bytes = await pptxBytes(pptx);
   saveBlob(`地図_${fileStamp()}.pptx`, new Blob([bytes as BlobPart], { type: PPTX_TYPE }));

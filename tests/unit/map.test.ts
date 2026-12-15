@@ -8,6 +8,7 @@ import { histogram, timeOf, binWidth, DAY } from "../../src/map/time";
 import { DEFAULT_BASE_MAPS, baseMapType, baseMapsOf, esriStyle, resolveUrl, rewritePmtiles } from "../../src/map/basemap";
 import Polygon from "ol/geom/Polygon";
 import { fromLonLat, toLonLat } from "ol/proj";
+import { setZone } from "../../src/core/zone";
 
 const spec = (patch: Partial<LayerSpec>): LayerSpec => ({
   name: "層", draw: "point", place: { kind: "wkt", col: "SHAPE" }, place2: null, time: "", group: "", color: "", colorMode: "category",
@@ -192,9 +193,12 @@ describe("色", () => {
 });
 
 describe("時刻", () => {
-  it("結果の日時の文字（地方時）・ISO・エポック", () => {
-    expect(timeOf("2026-11-01 09:30:00")).toBe(new Date(2026, 10, 1, 9, 30).getTime());
-    expect(timeOf("2026-11-01")).toBe(new Date(2026, 10, 1).getTime());
+  it("結果の日時の文字（時刻の表示の時刻: 日本時間・UTC）・ISO・エポック", () => {
+    expect(timeOf("2026-11-01 09:30:00")).toBe(Date.UTC(2026, 10, 1, 0, 30));
+    expect(timeOf("2026-11-01")).toBe(Date.UTC(2026, 9, 31, 15));
+    setZone("utc");
+    expect(timeOf("2026-11-01 09:30:00")).toBe(Date.UTC(2026, 10, 1, 9, 30));
+    setZone("jst");
     expect(timeOf("2026-11-01T00:00:00Z")).toBe(Date.UTC(2026, 10, 1));
     expect(timeOf(1793404800000)).toBe(1793404800000);
     expect(timeOf(1793404800)).toBe(1793404800000);

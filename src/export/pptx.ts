@@ -4,6 +4,7 @@ import PptxGenJS from "pptxgenjs";
 import JSZip from "jszip";
 import type { IconSpec, Shape } from "../icons/icons";
 import { alphaOf, rgb } from "../map/colors";
+import { offsetMs } from "../core/zone";
 
 export const FONT = "Meiryo UI";
 const SLIDE = { w: 13.333, h: 7.5 };
@@ -64,8 +65,8 @@ export type ChartDeck =
   /** 数の横軸（散布図、lines で線をつなぐ）。 */
   | { kind: "xy"; xs: number[]; series: ChartSeries[]; xTitle: string; yTitle: string; lines: boolean };
 
-/** ミリ秒（この端末の時刻）→ Excel の日付の数。 */
-export const excelDate = (ms: number) => (ms - new Date(ms).getTimezoneOffset() * 60000) / 86400000 + 25569;
+/** ミリ秒 → Excel の日付の数（時刻の表示の時刻: 日本時間・UTC、core/zone.ts）。 */
+export const excelDate = (ms: number) => (ms + offsetMs()) / 86400000 + 25569;
 
 export function chartDeck(c: ChartDeck, t: DeckText): PptxGenJS {
   const { pptx, slide, body } = deck(t);

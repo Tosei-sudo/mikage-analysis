@@ -5,6 +5,7 @@ import { attr, isNum, isObj, loadJsonc, localTime, plain, store, withoutTokens }
 import { parseConfig } from "../core/config.js";
 import { DATE_TYPES, modal, serverRoot, showSignState, signIn, status } from "../core/esri.js";
 import { mikage, mikageSettings } from "../core/mikage";
+import { setZone } from "../core/zone";
 import licenses from "../../THIRD_PARTY_LICENSES?raw";
 import { S, loadAll, loadKind, neighbors, note, preload, searchAll, startFrom } from "../core/data.js";
 import { fit, loop, readColors, refresh, select } from "../graph/graph.js";
@@ -214,6 +215,8 @@ export function lastConfig() {
 export async function openFromMikage() {
   const m = await mikageSettings();
   if (!m) return false;
+  // 日時は MIKAGE の「時刻の表示」（日本時間・UTC）で出す・読む。表の日時の文字がそろうように、表を読む前に。
+  setZone(m.timeZone);
   mikage.on = true;
   mikage.name = m.name;
   G.fromMikage.value = true;
