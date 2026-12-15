@@ -216,12 +216,16 @@ export function clock(ms: number): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-/** 日時（この PC の時刻、YYYY-MM-DD hh:mm）。 */
-export function timeText(ms: number | null): string {
+/**
+ * 日時（この PC の時刻、YYYY-MM-DD hh:mm）。`seconds` なら秒まで（YYYY-MM-DD hh:mm:ss）:
+ * 画像の撮像日時は MIKAGE の画像カタログと同じく秒まで出す（tsudo 2026-12-15）。
+ */
+export function timeText(ms: number | null, seconds = false): string {
   if (ms === null || !Number.isFinite(ms)) return "";
   const d = new Date(ms);
   const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  const text = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return seconds ? `${text}:${p(d.getSeconds())}` : text;
 }
 
 /** 更新の間隔の名前。 */
