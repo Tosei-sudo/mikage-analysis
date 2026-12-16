@@ -4726,6 +4726,62 @@
      "length": 1000
     }
    ]
+  },
+  "TBL_DASHBOARD": {
+   "title": "ダッシュボード",
+   "geometry": null,
+   "setting": "dashboards",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "DASHBOARD_ID",
+     "alias": "ダッシュボードID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "TITLE",
+     "alias": "題名",
+     "type": "TEXT",
+     "role": "title",
+     "length": 255
+    },
+    {
+     "name": "DESCRIPTION",
+     "alias": "説明",
+     "type": "TEXT",
+     "role": "description",
+     "length": 1000
+    },
+    {
+     "name": "LAYOUT",
+     "alias": "構成",
+     "type": "TEXT",
+     "role": "layout",
+     "length": 100000
+    },
+    {
+     "name": "OWNER_USER",
+     "alias": "作成者",
+     "type": "TEXT",
+     "role": "owner",
+     "length": 255
+    },
+    {
+     "name": "SHARED",
+     "alias": "全員の一覧に表示",
+     "type": "SHORT",
+     "role": "shared"
+    },
+    {
+     "name": "REVISION",
+     "alias": "版",
+     "type": "LONG",
+     "role": "revision"
+    }
+   ]
   }
  },
  "editTrackingFields": [

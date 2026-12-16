@@ -13,7 +13,9 @@ import * as st from "./state";
 import { closeWork, openWork, saveWork } from "./work";
 import { autoSpec } from "./Chart";
 import { LinkButton } from "./parts";
-import { ArrowUpIcon, FolderOpenIcon, NotebookPenIcon, SaveIcon, XIcon } from "lucide-react";
+import { ArrowUpIcon, FolderOpenIcon, LayoutDashboardIcon, NotebookPenIcon, SaveIcon, XIcon } from "lucide-react";
+import * as dash from "../../dash/state";
+import { panelFromEntry, panelId } from "../../dash/model";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Bar, Note as Hint, Section } from "@/components/app";
@@ -195,6 +197,7 @@ export function NotesBox() {
                   {e.title}{runningEntry.value === i ? " …" : ""}
                 </LinkButton>
                 <span className="kind text-[11px] whitespace-nowrap text-muted-foreground">{e.lang === "sparql" ? "SPARQL" : "SQL"}・{e.analysis && an.AN_ORDER.includes(e.analysis.kind as an.AnKind) ? an.AN_LABEL[e.analysis.kind as an.AnKind] : `${VIEW_LABEL[e.view]}${e.map.length && e.view !== "map" ? "・地図" : ""}`}</span>
+                <Button variant="ghost" size="icon-xs" className="text-muted-foreground" title="ダッシュボードに追加" aria-label="ダッシュボードに追加" onClick={() => { dash.adding.value = { panel: panelFromEntry(e, panelId()), fromResult: false }; }}><LayoutDashboardIcon /></Button>
                 <Button variant="ghost" size="icon-xs" className="text-muted-foreground" title="上へ" aria-label="上へ" onClick={() => moveEntry(i, -1)}><ArrowUpIcon /></Button>
                 <Button variant="ghost" size="icon-xs" className="text-muted-foreground" title="削除" aria-label="削除" onClick={() => removeEntry(i)}><XIcon /></Button>
               </div>

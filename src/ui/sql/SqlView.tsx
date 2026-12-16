@@ -1,7 +1,7 @@
 // SQL の画面: 左に表の一覧（列・読み込み条件）と例、まん中に SQL（または簡易集計）と値、下に結果（表・グラフ）。
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ChartColumnIcon, CopyIcon, DownloadIcon, FileTextIcon, FilterIcon, FilterXIcon, MapIcon, NotebookPenIcon, PlayIcon, PlusIcon,
+  ChartColumnIcon, CopyIcon, DownloadIcon, FileTextIcon, FilterIcon, FilterXIcon, LayoutDashboardIcon, MapIcon, NotebookPenIcon, PlayIcon, PlusIcon,
   RefreshCwIcon, ScrollTextIcon, SearchIcon, Share2Icon, TableIcon, XIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -36,6 +36,7 @@ import { refresh as refreshWork } from "./work";
 import { NotesBox, WorkBox, addToNote } from "./Side";
 import { work } from "../../work/store";
 import * as ms from "../map/state";
+import * as dash from "../../dash/state";
 
 /** 表の列（聞いたもの、なければ MIKAGE の表の定義からの見込み）。 */
 function columnsFor(t: Table): Column[] {
@@ -387,6 +388,8 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
             <Button variant="outline" size="sm" disabled={!r.rows.length} title="位置の列（SHAPE・経度と緯度・地域の ID）から地図にレイヤーを追加" onClick={() => { if (ms.addFromResult(r)) showMap(); }}><MapIcon />地図に追加</Button>
           </ButtonGroup>
           <Button variant="outline" size="sm" title="問いと表示方法を分析ノートに追加" onClick={() => void addToNote()}><NotebookPenIcon />ノートに追加</Button>
+          <Button id="btnAddToDash" variant="outline" size="sm" title="問いと表示方法をダッシュボードのパネルとして追加（地図にした結果は地図のパネルにも）"
+            onClick={() => { const p = dash.panelFromResult(tab === "chart" ? "chart" : "table"); if (p) dash.adding.value = { panel: p, fromResult: true }; }}><LayoutDashboardIcon />ダッシュボードに追加</Button>
           <ButtonGroup>
             <Button variant="outline" size="sm" onClick={() => saveCsv(`結果_${fileStamp()}.csv`, csvText(r.columns, view.map((i) => r.rows[i])))}><DownloadIcon />CSV で保存</Button>
             {graphForm ? <Button variant="outline" size="sm" title="RDF の Turtle（選択した行、なければすべて）" onClick={() => saveText(`結果_${fileStamp()}.ttl`, turtle((sel.size ? [...sel].sort((a, b) => a - b) : r.triples!.map((_t, i) => i)).map((i) => r.triples![i])), "text/turtle")}><FileTextIcon />Turtle で保存</Button> : null}
@@ -494,6 +497,15 @@ export function SqlView({ showGraph, showMap }: { showGraph: () => void; showMap
               title={work.value ? "作業データの表は、サーバーで変更された行のみ再取得（他の表は取得済みの結果を破棄）" : `取得済みの結果（${st.cacheMinutes.value} 分保持）を破棄し、次の実行でサーバーから再取得`}><RefreshCwIcon />最新を取得</Button>
           </div>
         </Bar>
+        {dash.sqlEdit.value ? (
+          <Notice className="dashEditing">
+            <span className="mr-2">ダッシュボードのパネル「{dash.sqlEdit.value.title}」を編集中。問いを直して実行し、「パネルに反映」で戻す</span>
+            <span className="mt-1 inline-flex gap-1.5">
+              <Button id="btnTakeToPanel" size="xs" onClick={() => dash.takeFromSql()}>パネルに反映</Button>
+              <Button variant="outline" size="xs" onClick={() => dash.cancelSqlEdit()}>反映せずに戻る</Button>
+            </span>
+          </Notice>
+        ) : null}
         {mode === "builder" || mode === "links" ? (
           <ToggleGroup type="single" variant="outline" size="sm" className="seg sub" value={mode} aria-label="簡易集計の種類" onValueChange={(v) => { if (v) st.mode.value = v as "builder" | "links"; }}>
             <ToggleGroupItem value="builder" className="px-3 text-xs">表で集計（SQL）</ToggleGroupItem>
