@@ -1,0 +1,150 @@
+// ダッシュボードの窓口。MIKAGE から開いたときは MIKAGE（mikage/dashboards/…。QGIS_SKYWATCH の mikage/core/dashboards.py）が
+// 表 TBL_DASHBOARD を読み書きする（このツールは ArcGIS へ query しか送らない）。
+// 設定ファイルを開いて使うときは、共有のダッシュボードを query で読んで見るだけ。
+import { MIKAGE_GONE, servedByMikage } from "../core/mikage";
+import { esri } from "../core/esri.js";
+import { S } from "../core/data.js";
+import { type DashItem, type Layout, parseLayout } from "./model";
+
+/** 頼みが通らなかったとき（MIKAGE の理由をそのまま）。 */
+export class DashError extends Error {}
+
+export interface Listing {
+  /** 表が使えるか（設定ファイルに dashboards があるか）。 */
+  ready: boolean;
+  why: string;
+  /** サインインのユーザー名（自分のものを見分ける）。 */
+  user: string;
+  items: DashItem[];
+  /** 見るだけ（設定ファイルを開いて使うとき）。 */
+  readOnly: boolean;
+}
+
+const BASE = "mikage/dashboards/";
+
+async function call<T>(path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, body === undefined
+      ? { cache: "no-store" }
+      : { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" }, cache: "no-store" });
+  } catch {
+    throw new DashError(MIKAGE_GONE);
+  }
+  const text = await res.text();
+  let value: unknown = null;
+  try {
+    value = JSON.parse(text);
+  } catch { /* JSON 以外の答え */ }
+  const message = (value as { error?: { message?: string } } | null)?.error?.message;
+  if (res.status === 404) throw new DashError(message && message !== "ない" ? message : MIKAGE_GONE);
+  if (!res.ok) throw new DashError(message || `MIKAGE から応答なし（${res.status}）`);
+  return value as T;
+}
+
+/** MIKAGE の答えの 1 件（構成は読み直す）。 */
+function itemOf(v: DashItem, problems: string[] = []): DashItem {
+  return v.layout === undefined ? v : { ...v, layout: parseLayout(v.layout, problems) };
+}
+
+// ---- 設定ファイルを開いて使うとき（見るだけ） -----------------------------------------------------------
+
+const FIELDS = { id: "DASHBOARD_ID", title: "TITLE", description: "DESCRIPTION", layout: "LAYOUT", owner: "OWNER_USER", shared: "SHARED", revision: "REVISION" };
+type Fields = typeof FIELDS;
+
+function fileSource(): { url: string; fields: Fields } | null {
+  const raw = (S.cfg as { raw?: Record<string, unknown> } | null)?.raw?.dashboards;
+  const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+  const url = typeof raw === "string" ? raw : isObj(raw) && typeof raw.url === "string" ? raw.url : "";
+  if (!/^https?:\/\/.+\/(FeatureServer|MapServer)\/\d+\/?$/i.test(url.split("?")[0])) return null;
+  const fields = { ...FIELDS };
+  if (isObj(raw) && isObj(raw.fields)) for (const k of Object.keys(fields) as (keyof Fields)[]) if (typeof raw.fields[k] === "string") fields[k] = raw.fields[k] as string;
+  return { url: url.split("?")[0].replace(/\/+$/, ""), fields };
+}
+
+async function fileRows(where: string, withLayout: boolean): Promise<DashItem[]> {
+  const src = fileSource();
+  if (!src) return [];
+  const f = src.fields;
+  const out = [f.id, f.title, f.description, f.owner, f.shared, f.revision, ...(withLayout ? [f.layout] : [])];
+  const info = (await esri(src.url, {})) as { fields?: { name: string }[]; editFieldsInfo?: { editDateField?: string } };
+  const have = new Set((info.fields ?? []).map((x) => x.name.toUpperCase()));
+  const edited = info.editFieldsInfo?.editDateField ?? "";
+  const fields = [...out, edited].filter((n) => n && have.has(n.toUpperCase()));
+  const got = (await esri(`${src.url}/query`, { where, outFields: fields.join(","), returnGeometry: "false", resultRecordCount: "2000" })) as { features?: { attributes: Record<string, unknown> }[] };
+  const items = new Map<string, DashItem>();
+  for (const { attributes: a } of got.features ?? []) {
+    const id = String(a[f.id] ?? "");
+    if (!id) continue;
+    let layout: Layout | undefined;
+    if (withLayout) {
+      try {
+        layout = parseLayout(JSON.parse(String(a[f.layout] ?? "")));
+      } catch {
+        layout = parseLayout(null);
+      }
+    }
+    const updated = typeof a[edited] === "number" ? (a[edited] as number) : null;
+    const prev = items.get(id);
+    if (prev && (prev.updated ?? 0) >= (updated ?? 0)) continue;
+    items.set(id, {
+      id, title: String(a[f.title] ?? id), description: String(a[f.description] ?? ""), owner: String(a[f.owner] ?? ""),
+      shared: a[f.shared] !== 0, revision: typeof a[f.revision] === "number" ? (a[f.revision] as number) : 0, updated, mine: false,
+      ...(layout ? { layout } : {}),
+    });
+  }
+  return [...items.values()].sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0));
+}
+
+const quote = (s: string) => `'${s.replace(/'/g, "''")}'`;
+
+// ---- 窓口 ---------------------------------------------------------------------------------------
+
+/** 一覧（自分のもの・共有のもの。構成なし）。 */
+export async function list(): Promise<Listing> {
+  if (servedByMikage()) {
+    const v = await call<{ ready: boolean; why: string; user: string; items: DashItem[] }>("list");
+    return { ...v, items: v.items.map((x) => itemOf(x)), readOnly: false };
+  }
+  const src = fileSource();
+  if (!src) return { ready: false, why: "設定ファイルに dashboards（ダッシュボードの表）なし", user: "", items: [], readOnly: true };
+  const f = src.fields;
+  return { ready: true, why: "", user: "", items: await fileRows(`${f.shared} <> 0 OR ${f.shared} IS NULL`, false), readOnly: true };
+}
+
+/** 1 件（構成つき）。problems に読めなかったところ。 */
+export async function one(id: string, problems: string[] = []): Promise<DashItem> {
+  if (servedByMikage()) {
+    const v = await call<{ item: DashItem }>(`one?id=${encodeURIComponent(id)}`);
+    return itemOf(v.item, problems);
+  }
+  const src = fileSource();
+  if (!src) throw new DashError("設定ファイルに dashboards（ダッシュボードの表）なし");
+  const got = await fileRows(`${src.fields.id} = ${quote(id)}`, true);
+  if (!got.length) throw new DashError(`ダッシュボード ${id} なし（削除済みか ID の誤り）`);
+  return got[0];
+}
+
+export interface SaveRequest {
+  /** なければ新しいダッシュボード。 */
+  id?: string;
+  title: string;
+  description: string;
+  shared: boolean;
+  layout: Layout;
+  /** 読んだときの版（ほかの人が先に保存していれば断られる）。 */
+  revision?: number;
+}
+
+/** 保存（MIKAGE が書く。作成者のみ）。 */
+export async function save(req: SaveRequest): Promise<DashItem> {
+  if (!servedByMikage()) throw new DashError("保存は MIKAGE から開いたときのみ可能");
+  const v = await call<{ item: DashItem }>("save", req);
+  return itemOf(v.item);
+}
+
+/** 削除（作成者のみ）。 */
+export async function remove(id: string, revision?: number): Promise<void> {
+  if (!servedByMikage()) throw new DashError("削除は MIKAGE から開いたときのみ可能");
+  await call<{ deleted: string }>("delete", revision === undefined ? { id } : { id, revision });
+}

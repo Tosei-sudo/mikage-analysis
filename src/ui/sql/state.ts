@@ -21,6 +21,7 @@ import { sparqlExamples } from "../../sparql/examples";
 import { fingerprint, toRdf } from "../../sparql/rdf";
 import { projection, tableOf } from "../../sparql/results";
 import type { Plain } from "../../sparql/worker";
+import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import type { ChartSpec } from "./Chart";
 import { type WorkTable, tablesOfWork, work, workTable } from "../../work/store";
 
@@ -142,13 +143,13 @@ function prepared(text: string): [Table, LocalReader | null][] {
 /** 作業データの表（サーバーに聞かない）。 */
 const workReader = (x: WorkTable): LocalReader => ({ columns: x.columns, label: "作業データから", read: () => ({ columns: x.columns, rows: x.rows }) });
 
-const valuesOf = (text: string) => Object.fromEntries(parameters(text).map((n) => [n, values.value[n] ?? ""]).filter(([, v]) => v !== ""));
+const valuesOf = (text: string, from: Record<string, string> = values.value) => Object.fromEntries(parameters(text).map((n) => [n, from[n] ?? ""]).filter(([, v]) => v !== ""));
 
-async function planFor(text: string) {
+async function planFor(text: string, vals: Record<string, string> = valuesOf(text), conds: Record<string, string> = conditions.value) {
   await loadSqlite();
   const client = browserClient();
   const reading = await prepareReads(client, prepared(text), text, {
-    values: valuesOf(text), conditions: conditions.value, shape: wantsShape(text), countAll: true, cacheMinutes: cacheMinutes.value,
+    values: vals, conditions: conds, shape: wantsShape(text), countAll: true, cacheMinutes: cacheMinutes.value,
   });
   // 一覧に列を出す（聞いたレイヤーの情報から）。
   const known = { ...columnsOf.value };
@@ -230,6 +231,62 @@ export async function run(): Promise<void> {
   } finally {
     running.value = false;
     progress.value = "";
+  }
+}
+
+// ---- 画面の外から問う（ダッシュボードのパネル） ------------------------------------------------------
+
+/** 読み込みが多い（パネルの「このまま実行」で force）。 */
+export class ManyReads extends Error {
+  constructor(public requests: number) {
+    super(`読み込みが多い（サーバーへ約 ${requests.toLocaleString("ja-JP")} 回の要求）`);
+  }
+}
+
+export interface Answer {
+  columns: string[];
+  rows: SqlValue[][];
+  cut: boolean;
+  at: number;
+}
+
+/**
+ * SQL の画面の状態を変えずに問う（ダッシュボードのパネル）。:名前 の値は渡したもの（なければ ''）、表の読み込み条件はなし。
+ * 要求が多ければ ManyReads（force で読む）。誤りは画面と同じ言葉の Error。
+ */
+export async function query(language: "sql" | "sparql", text: string, vals: Record<string, string>, opt: { force?: boolean; cancelled?: () => boolean } = {}): Promise<Answer> {
+  const cancelled = opt.cancelled ?? (() => false);
+  const limit = DEFAULT_TABLE_LIMIT;
+  try {
+    if (language === "sql") {
+      // 空の値は '' のまま渡す（(:種類 = '' OR KIND = :種類) のように「指定なしはすべて」と書ける）
+      const own = Object.fromEntries(parameters(text).map((n) => [n, vals[n] ?? ""]));
+      const { client, reading } = await planFor(text, own, {});
+      const n = requestEstimate(reading, limit);
+      if (n > CONFIRM_REQUESTS && !opt.force) throw new ManyReads(n);
+      const reads = await readTables(client, reading, { conditions: {}, limit, cancelled, cacheMinutes: cacheMinutes.value });
+      if (cancelled()) throw new Stopped();
+      const r = runOn(reads, text, own, cancelled);
+      return { columns: r.columns, rows: r.rows, cut: r.cut, at: Date.now() };
+    }
+    const a = analyze(text);
+    const client = browserClient();
+    const reads = await prepareSparql(client, a, tables.value, { conditions: {}, cacheMinutes: cacheMinutes.value });
+    const n = sparqlEstimate(reads, limit);
+    if (n > CONFIRM_REQUESTS && !opt.force) throw new ManyReads(n);
+    const { tables: read } = await readSparql(client, reads, { conditions: {}, limit, cancelled, cacheMinutes: cacheMinutes.value });
+    if (cancelled()) throw new Stopped();
+    const rdf = toRdf(read);
+    await sparqlEngine.load(fingerprint(rdf.chunks), () => rdf.chunks);
+    const raw = await sparqlEngine.query(`${prologue()}\n${text}`, a.form, RESULT_LIMIT);
+    if (a.form === "construct" || a.form === "describe") throw new AnalysisError("CONSTRUCT・DESCRIBE はパネルに表示不可（SELECT で問う）");
+    const t = tableOf(a.form, raw, a.form === "select" ? projection(tokens(text)) : null);
+    return { columns: t.columns, rows: t.rows, cut: t.cut, at: Date.now() };
+  } catch (e) {
+    if (e instanceof ManyReads) throw e;
+    if (e instanceof Stopped || e instanceof sparqlEngine.Cancelled) throw new Error("取消");
+    if (e instanceof AnalysisError) throw e;
+    throw new Error(language === "sparql" ? sparqlMessage((e as Error).message) : `エラー: ${(e as Error).message}`);
   }
 }
 

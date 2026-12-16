@@ -20,18 +20,22 @@ import { work } from "./work/store";
 import { mikage, servedByMikage } from "./core/mikage";
 import * as feed from "./feed/state";
 import * as feedMap from "./feed/feed-map";
+import * as dash from "./dash/state";
+import { parseHash } from "./dash/model";
 import * as zone from "./core/zone";
 import { App } from "./app/App";
 
-/** 画面を切り替える（ネットワーク図・SQL・地図・新着画像）。 */
+/** 画面を切り替える（ネットワーク図・SQL・地図・新着画像・ダッシュボード）。 */
 export function showView(view: View): void {
   if (view === "feed" && !servedByMikage()) return;
   // 新着画像は MIKAGE から開いたときだけ（MIKAGE が検索し、開く）。はじめて出すときに作る。
   if (view === "feed") feedShown.value = true;
   currentView.value = view;
   feed.active.value = view === "feed";
-  if (location.hash !== (view === "feed" ? "#feed" : "") && (view === "feed" || location.hash === "#feed")) {
-    history.replaceState(null, "", view === "feed" ? "#feed" : location.pathname + location.search);
+  // アドレスの #: 新着画像は #feed、ダッシュボードは #dashboard/<ID>（ほかの画面では外す）
+  const own = view === "feed" ? "#feed" : view === "dashboard" ? null : "";
+  if (own !== null && location.hash !== own && (own || location.hash === "#feed" || location.hash.startsWith("#dashboard"))) {
+    history.replaceState(null, "", own || location.pathname + location.search);
   }
 }
 views.show = showView;
@@ -40,17 +44,44 @@ views.shown = (view) => {
   if (view === "graph") { resize(); S.dirty = true; }
   if (view === "map") mapCtl.updateSize();
   if (view === "feed") feedMap.updateFeedMapSize();
+  if (view === "dashboard") dash.shown();
 };
 
 window.addEventListener("mikage:config", () => { sql.configChanged(); map.configChanged(); });
 map.configChanged();
 createRoot(document.getElementById("app")!).render(createElement(App));
 start();
-(window as unknown as { __analysis: unknown }).__analysis = { S, sql, map, mapCtl, an, notes, work, showView, sparqlEngine, mikage, graph, graphData, layout, feed, zone };
+(window as unknown as { __analysis: unknown }).__analysis = { S, sql, map, mapCtl, an, notes, work, showView, sparqlEngine, mikage, graph, graphData, layout, feed, zone, dash };
 // 新着画像（MIKAGE の「画像 ▸ 新着画像（ブラウザ）」は #feed で開く）
 if (servedByMikage()) {
   if (location.hash === "#feed") showView("feed");
   window.addEventListener("hashchange", () => { if (location.hash === "#feed") showView("feed"); });
 }
+// ダッシュボード（共有のリンク http://127.0.0.1:<ポート>/dashboard/<ID> は MIKAGE が #dashboard/<ID> に送り直す）。
+// 設定ファイルを読み終えてから開く（パネルの問いが表を使うため）。
+let dashWanted = parseHash(location.hash);
+function openDashFromHash(): void {
+  const want = parseHash(location.hash);
+  if (!want && location.hash !== "#dashboard") return;
+  showView("dashboard");
+  if (!want) return;
+  if (!S.cfg) {
+    dashWanted = want;
+    return;
+  }
+  if (dash.item.peek()?.id !== want.id) void dash.open(want.id, want.values);
+}
+window.addEventListener("hashchange", openDashFromHash);
+window.addEventListener("mikage:config", () => {
+  // 設定ファイルが変わった: 一覧を読み直す（表の場所が変わりうる）
+  dash.listing.value = null;
+  if (currentView.peek() === "dashboard") void dash.loadList();
+  if (!dashWanted) return;
+  const want = dashWanted;
+  dashWanted = null;
+  showView("dashboard");
+  void dash.open(want.id, want.values);
+});
+if (dashWanted || location.hash === "#dashboard") showView("dashboard");
 // MIKAGE から開いたとき（127.0.0.1）は、MIKAGE の設定ファイルですぐ開く。
 void openFromMikage();

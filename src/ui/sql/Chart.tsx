@@ -19,6 +19,8 @@ export interface ChartSpec {
 }
 
 export const SLOTS = 8;
+/** 小さな枠（ダッシュボードのパネル。パネルの枠があるので線なし）。 */
+const SMALL_BOX = "min-h-[100px] rounded-none border-0 bg-transparent p-0";
 const SCATTER_SLOTS = 3;
 const MAX_BARS = 40;
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -84,23 +86,27 @@ interface Props {
   spec: ChartSpec;
   selected: Set<number>;
   onSelect: (rows: number[], add: boolean) => void;
+  /** 印ごとの色と添える文字（ダッシュボードの式。鍵は markKeys と同じ）。 */
+  look?: Record<string, { color?: string; label?: string }>;
+  /** 小さな枠に収める（ダッシュボードのパネル）。 */
+  small?: boolean;
 }
 
 interface Tip { x: number; y: number; lines: [string, string][] }
 
-export function Chart({ columns, rows, view, spec, selected, onSelect }: Props) {
+export function Chart({ columns, rows, view, spec, selected, onSelect, look, small }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 640, h: 320 });
   const [tip, setTip] = useState<Tip | null>(null);
   const [drag, setDrag] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   useEffect(() => {
-    const ro = new ResizeObserver(([e]) => setSize({ w: Math.max(320, e.contentRect.width), h: Math.max(220, e.contentRect.height - 8) }));
+    const ro = new ResizeObserver(([e]) => setSize({ w: Math.max(small ? 160 : 320, e.contentRect.width), h: Math.max(small ? 100 : 220, e.contentRect.height - 8) }));
     if (box.current) ro.observe(box.current);
     return () => ro.disconnect();
-  }, []);
+  }, [small]);
   const some = selected.size > 0;
   const model = useMemo(() => build(columns, rows, view, spec), [columns, rows, view, spec]);
-  if (!model) return <div ref={box} className={CHART.box}><Note className="p-2">この結果ではグラフの描画不可（数値の列か行なし）</Note></div>;
+  if (!model) return <div ref={box} className={cn(CHART.box, small && SMALL_BOX)}><Note className="p-2">この結果ではグラフの描画不可（数値の列か行なし）</Note></div>;
   const legend = model.kind === "line" || model.kind === "scatter" ? model.groups : model.kind === "bar" ? model.series.map((name) => ({ name, other: false })) : [];
   const legendH = legend.length >= 2 ? 24 : 0;
   const { w } = size;
@@ -135,8 +141,10 @@ export function Chart({ columns, rows, view, spec, selected, onSelect }: Props) 
       axes.push(<text key={`l${i}`} className={CHART.cat} x={m.l - 6} y={m.t + i * band + band / 2 + 4} textAnchor="end">{clip(b.label, m.l - 10)}</text>);
       b.values.forEach((v, s) => {
         const [a, z] = [sx(Math.min(0, v)), sx(Math.max(0, v))];
+        const lk = look?.[`b${i}.${s}`];
+        if (lk?.label) axes.push(<text key={`v${i}.${s}`} className={CHART.tick} x={z + 4} y={y0 + s * thick + thick / 2 + 4}>{clip(lk.label, 120)}</text>);
         marks.push(<rect key={`b${i}.${s}`} className={cn(CHART.mark, !on && CHART.dim)} x={a} y={y0 + s * thick + 1} width={Math.max(1, z - a)} height={Math.max(1, thick - 2)} rx={Math.min(4, thick / 3)}
-          fill={`var(--s${(s % SLOTS) + 1})`} onClick={(e) => click(e, b.rows)}
+          fill={lk?.color ?? `var(--s${(s % SLOTS) + 1})`} onClick={(e) => click(e, b.rows)}
           onMouseMove={(e) => hover(e, [[columns[spec.x], b.label], ...model.series.map((n, k) => [n, fmtNum(b.values[k])] as [string, string]), ["行", `${b.rows.length}`]])}
           onMouseLeave={() => setTip(null)} />);
       });
@@ -153,8 +161,10 @@ export function Chart({ columns, rows, view, spec, selected, onSelect }: Props) 
     model.bins.forEach((b, i) => {
       const on = !some || b.rows.some((r) => selected.has(r));
       const x = sx(b.lo) + 1;
+      const lk = look?.[`h${i}`];
+      if (lk?.label) axes.push(<text key={`v${i}`} className={CHART.tick} x={(sx(b.lo) + sx(b.hi)) / 2} y={sy(b.rows.length) - 4} textAnchor="middle">{clip(lk.label, 80)}</text>);
       marks.push(<rect key={`h${i}`} className={cn(CHART.mark, !on && CHART.dim)} x={x} y={sy(b.rows.length)} width={Math.max(1, sx(b.hi) - sx(b.lo) - 2)} height={m.t + ph - sy(b.rows.length)} rx={2}
-        fill="var(--s1)" onClick={(e) => click(e, b.rows)} onMouseMove={(e) => hover(e, [[columns[spec.x], `${fmtNum(b.lo)} 〜 ${fmtNum(b.hi)}`], ["行", `${b.rows.length}`]])}
+        fill={lk?.color ?? "var(--s1)"} onClick={(e) => click(e, b.rows)} onMouseMove={(e) => hover(e, [[columns[spec.x], `${fmtNum(b.lo)} 〜 ${fmtNum(b.hi)}`], ["行", `${b.rows.length}`]])}
         onMouseLeave={() => setTip(null)} />);
     });
     axes.push(<line key="base" className={CHART.axis} x1={m.l} x2={m.l + pw} y1={m.t + ph} y2={m.t + ph} />);
@@ -180,11 +190,13 @@ export function Chart({ columns, rows, view, spec, selected, onSelect }: Props) 
       if (model.kind === "line" && g.points.length > 1) {
         marks.push(<path key={`p${s}`} className={CHART.line} d={g.points.map((p, i) => `${i ? "L" : "M"}${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join("")} stroke={color} />);
       }
-      const dots = model.kind === "scatter" || g.points.length <= 80;
+      const dots = model.kind === "scatter" || g.points.length <= 80 || Boolean(look);
       if (!dots) return;
       g.points.forEach((p, i) => {
         const on = !some || p.rows.some((r) => selected.has(r));
-        marks.push(<circle key={`c${s}.${i}`} className={cn(CHART.dot, !on && CHART.dim)} cx={sx(p.x)} cy={sy(p.y)} r={model.kind === "scatter" ? 4 : 3.5} fill={color}
+        const lk = look?.[`c${s}.${i}`];
+        if (lk?.label) axes.push(<text key={`v${s}.${i}`} className={CHART.tick} x={sx(p.x)} y={sy(p.y) - 8} textAnchor="middle">{clip(lk.label, 80)}</text>);
+        marks.push(<circle key={`c${s}.${i}`} className={cn(CHART.dot, !on && CHART.dim)} cx={sx(p.x)} cy={sy(p.y)} r={model.kind === "scatter" ? 4 : 3.5} fill={lk?.color ?? color}
           onClick={(e) => click(e, p.rows)}
           onMouseMove={(e) => hover(e, [[columns[spec.x], model.time ? cellText(rows[p.rows[0]][spec.x]) : xText(p.x)], [g.name, fmtNum(p.y)], ...(p.rows.length > 1 ? [["行", `${p.rows.length}`] as [string, string]] : [])])}
           onMouseLeave={() => setTip(null)} />);
@@ -214,7 +226,7 @@ export function Chart({ columns, rows, view, spec, selected, onSelect }: Props) 
     }
   }
   return (
-    <div ref={box} className={CHART.box} onMouseLeave={() => { setTip(null); setDrag(null); }}>
+    <div ref={box} className={cn(CHART.box, small && SMALL_BOX)} onMouseLeave={() => { setTip(null); setDrag(null); }}>
       {legend.length >= 2 ? (
         <div className={CHART.legend}>{legend.map((g, s) => <span key={g.name} className="chip inline-flex items-center gap-1"><i className={CHART.swatch} style={{ background: g.other ? "var(--muted-foreground)" : `var(--s${(s % SLOTS) + 1})` }} />{g.name}</span>)}</div>
       ) : null}
@@ -329,4 +341,11 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
   const dropped = spec.color >= 0 || groups.length === 1 ? view.length - used : 0;
   const notes = [merged ? "同じ横軸の行は値を合計して 1 点に表示" : "", dropped > 0 ? `値のない ${dropped} 行は表示なし` : ""].filter(Boolean);
   return { kind: spec.kind, groups, time, xlo, xhi, ylo, yhi, labelWidth: 0, note: notes.join("。") };
+}
+
+/** 印ごとの [鍵, 中身]（ダッシュボードの式 style(x) に渡す。x は横軸の値、y は縦軸の値、series は系列、row は元の行の番号）。 */
+export function markKeys(model: Model, columns: string[], rows: SqlValue[][], spec: ChartSpec): [string, { x: unknown; y: number; series: string; row: number | null }][] {
+  if (model.kind === "bar") return model.bars.flatMap((b, i) => b.values.map((v, s) => [`b${i}.${s}`, { x: b.label, y: v, series: model.series[s], row: b.rows[0] ?? null }] as [string, { x: unknown; y: number; series: string; row: number | null }]));
+  if (model.kind === "hist") return model.bins.map((b, i) => [`h${i}`, { x: `${fmtNum(b.lo)} 〜 ${fmtNum(b.hi)}`, y: b.rows.length, series: "件数", row: b.rows[0] ?? null }]);
+  return model.groups.flatMap((g, s) => g.points.map((p, i) => [`c${s}.${i}`, { x: model.time ? rows[p.rows[0]]?.[spec.x] ?? null : p.x, y: p.y, series: g.name, row: p.rows[0] ?? null }] as [string, { x: unknown; y: number; series: string; row: number | null }]));
 }
