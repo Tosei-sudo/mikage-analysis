@@ -78,11 +78,12 @@ export function NumberBody({ p, a }: { p: Panel; a: Answer }) {
   const diff = n !== null && r !== null ? n - r : null;
   const missing = spec.value && vi < 0 ? `列「${spec.value}」なし` : "";
   return (
-    <div className="flex h-full min-h-0 flex-col items-center justify-center rounded-md px-2 text-center" style={{ background: look?.background }}>
-      <div className="number max-w-full overflow-hidden text-4xl leading-tight font-semibold tabular-nums text-ellipsis whitespace-nowrap" style={{ color: look?.color }} title={cellText(value)}>
+    // 文字の大きさはパネルの高さに合わせる（「画面に合わせる」で段が低くなっても収まるように）
+    <div className="flex h-full min-h-0 flex-col items-center justify-center overflow-hidden rounded-md px-2 text-center [container-type:size]" style={{ background: look?.background }}>
+      <div className="number max-w-full overflow-hidden text-[clamp(1rem,46cqh,2.25rem)] leading-tight font-semibold tabular-nums text-ellipsis whitespace-nowrap" style={{ color: look?.color }} title={cellText(value)}>
         {look?.text ?? (missing ? "—" : `${show(value)}${spec.unit ? ` ${spec.unit}` : ""}`)}
       </div>
-      <div className="mt-1 text-xs text-muted-foreground">
+      <div className="mt-[min(0.25rem,3cqh)] max-w-full overflow-hidden text-[clamp(0.625rem,17cqh,0.75rem)] text-ellipsis whitespace-nowrap text-muted-foreground">
         {look?.sub ?? (missing || (diff !== null ? `${spec.reference} ${fmtNum(r!)}（${diff >= 0 ? "+" : ""}${fmtNum(diff)}）` : ""))}
       </div>
       {error ? <Note className="mt-1 text-destructive">{error}</Note> : null}

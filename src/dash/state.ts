@@ -283,10 +283,10 @@ export async function cancelEdit(): Promise<void> {
 }
 
 /** 動かす・大きさを変える。 */
-export function place(id: string, box: { x: number; y: number; w: number; h: number }): void {
+export function place(id: string, box: { x: number; y: number; w: number; h: number }, from: Panel[] = layout.peek().panels): void {
   const before = layout.peek().panels.find((p) => p.id === id);
   if (before && before.x === box.x && before.y === box.y && before.w === box.w && before.h === box.h) return;
-  change({ ...layout.peek(), panels: moveTo(layout.peek().panels, id, box) });
+  change({ ...layout.peek(), panels: moveTo(from, id, box) });
 }
 
 /** 新しいパネル（種類ごとのはじめの中身）。 */
@@ -327,7 +327,7 @@ export function copyPanel(id: string): void {
   putPanel({ ...p, id: panelId(layout.peek().panels.map((x) => x.id)), title: p.title ? `${p.title}（コピー）` : "" });
 }
 
-export function setLayoutProps(patch: Partial<Pick<Layout, "refresh">>): void {
+export function setLayoutProps(patch: Partial<Pick<Layout, "refresh" | "height">>): void {
   change({ ...layout.peek(), ...patch });
 }
 

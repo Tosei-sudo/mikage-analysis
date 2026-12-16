@@ -1,5 +1,5 @@
 // ダッシュボードの画面: 一覧（自分の・全員の）と、開いたダッシュボード（12 列の格子に並べたパネル、共通の条件、編集）。
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import {
   ArrowLeftIcon, CopyIcon, EllipsisIcon, ExpandIcon, LinkIcon, PencilIcon, PlusIcon, RefreshCwIcon, SettingsIcon, ShrinkIcon, XIcon,
 } from "lucide-react";
@@ -14,12 +14,14 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { status } from "../core/esri.js";
 import { timeText } from "../core/zone";
-import { COLS, KIND_LABEL, PANEL_KINDS, REFRESH_MINUTES, ROW_PX, compact, gridRows, type Panel } from "./model";
+import { COLS, GAP_PX as GAP, KIND_LABEL, PANEL_KINDS, REFRESH_MINUTES, ROW_PX, compact, gridRows, rowPx, type Panel } from "./model";
 import * as st from "./state";
 import { ChartBody, MapBody, NumberBody, TableBody, TextBody } from "./Panels";
 import { AddDialog, PanelEditor, SettingsDialog } from "./Editor";
 
-const GAP = 8;
+/** 編集中にパネルを運んで端に寄せたとき、自動でスクロールし始める幅（px）と、1 こまに動く量の上限（px）。 */
+const EDGE_PX = 56;
+const EDGE_STEP = 18;
 
 function when(ms: number | null): string {
   return ms ? timeText(ms) : "";
@@ -180,49 +182,107 @@ function PanelBox({ p, narrow, onGrab }: { p: Panel; narrow: boolean; onGrab: (e
   );
 }
 
-function Grid() {
+interface Drag {
+  id: string;
+  mode: "move" | "size";
+  /** 押したところ（画面の座標）と、そのときのスクロールの位置。 */
+  x0: number;
+  y0: number;
+  s0: number;
+  /** 運んでいる間の 1 列の幅・1 段の高さ（px。運んでいる間は変えない）。 */
+  col: number;
+  row: number;
+  box: { x: number; y: number; w: number; h: number };
+  /** 押したときの並び（運んでいる間は、いつもこの並びから動かす。通り過ぎたパネルを押しのけたままにしない）。 */
+  from: Panel[];
+  /** 今のポインターの位置。 */
+  at: { x: number; y: number };
+  raf: number;
+}
+
+function Grid({ scroller, room }: { scroller: RefObject<HTMLDivElement | null>; room: number }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1200);
-  const drag = useRef<{ id: string; mode: "move" | "size"; x0: number; y0: number; box: { x: number; y: number; w: number; h: number } } | null>(null);
+  // 運んでいる間は段の高さを変えない（「画面に合わせる」では段の数で高さが変わるため）
+  const [frozen, setFrozen] = useState<number | null>(null);
+  const drag = useRef<Drag | null>(null);
   useEffect(() => {
     const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
     if (box.current) ro.observe(box.current);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      if (drag.current) cancelAnimationFrame(drag.current.raf);
+    };
   }, []);
   const panels = st.layout.value.panels;
+  const mode = st.layout.value.height;
+  const editing = st.editing.value;
   const narrow = width < 640;
   const ordered = narrow ? [...panels].sort((a, b) => a.y - b.y || a.x - b.x) : panels;
-  const grab = (e: ReactPointerEvent, p: Panel, mode: "move" | "size") => {
+  const used = gridRows(panels);
+  const px = frozen ?? (narrow ? ROW_PX : rowPx(mode, room, used));
+  // 編集中は下に空きの段を見せ、そこへ運べるように（運ぶと格子が伸びる）
+  const rows = Math.max(1, used + (editing && !narrow ? (mode === "fit" ? 2 : 4) : 0));
+  const apply = () => {
+    const d = drag.current;
+    if (!d) return;
+    const scrolled = (scroller.current?.scrollTop ?? 0) - d.s0;
+    const dx = Math.round((d.at.x - d.x0) / d.col);
+    const dy = Math.round((d.at.y - d.y0 + scrolled) / d.row);
+    const b = d.mode === "move" ? { ...d.box, x: d.box.x + dx, y: d.box.y + dy } : { ...d.box, w: Math.max(1, d.box.w + dx), h: Math.max(1, d.box.h + dy) };
+    st.place(d.id, b, d.from);
+  };
+  // 端に寄せている間はスクロールし続ける（寄せるほど速く）
+  const edge = () => {
+    const d = drag.current;
+    const sc = scroller.current;
+    if (!d || !sc) return;
+    const r = sc.getBoundingClientRect();
+    const down = d.at.y - (r.bottom - EDGE_PX);
+    const up = r.top + EDGE_PX - d.at.y;
+    const v = down > 0 ? Math.ceil(Math.min(1, down / EDGE_PX) * EDGE_STEP) : up > 0 ? -Math.ceil(Math.min(1, up / EDGE_PX) * EDGE_STEP) : 0;
+    if (v) {
+      const before = sc.scrollTop;
+      sc.scrollTop += v;
+      if (sc.scrollTop !== before) apply();
+    }
+    d.raf = requestAnimationFrame(edge);
+  };
+  const grab = (e: ReactPointerEvent, p: Panel, how: "move" | "size") => {
     // メニューなど、ポータルの中からの pointerdown も React の上の要素へ届く: 見えている枠の中で押したときだけ
     if (e.button !== 0 || narrow || !(e.currentTarget as HTMLElement).contains(e.target as Node)) return;
     if ((e.target as HTMLElement).closest("button")) return;
     e.preventDefault();
     e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    drag.current = { id: p.id, mode, x0: e.clientX, y0: e.clientY, box: { x: p.x, y: p.y, w: p.w, h: p.h } };
+    drag.current = {
+      id: p.id, mode: how, x0: e.clientX, y0: e.clientY, s0: scroller.current?.scrollTop ?? 0,
+      col: (width + GAP) / COLS, row: px + GAP, box: { x: p.x, y: p.y, w: p.w, h: p.h }, from: panels, at: { x: e.clientX, y: e.clientY }, raf: 0,
+    };
+    drag.current.raf = requestAnimationFrame(edge);
+    setFrozen(px);
   };
   const move = (e: ReactPointerEvent) => {
     const d = drag.current;
     if (!d) return;
-    const colW = (width + GAP) / COLS;
-    const dx = Math.round((e.clientX - d.x0) / colW);
-    const dy = Math.round((e.clientY - d.y0) / (ROW_PX + GAP));
-    const b = d.mode === "move" ? { ...d.box, x: d.box.x + dx, y: d.box.y + dy } : { ...d.box, w: Math.max(1, d.box.w + dx), h: Math.max(1, d.box.h + dy) };
-    st.place(d.id, b);
+    d.at = { x: e.clientX, y: e.clientY };
+    apply();
   };
   const drop = () => {
-    if (!drag.current) return;
+    const d = drag.current;
+    if (!d) return;
+    cancelAnimationFrame(d.raf);
     drag.current = null;
+    setFrozen(null);
     const l = st.layout.peek();
     st.layout.value = { ...l, panels: compact(l.panels) };
   };
-  const rows = Math.max(gridRows(panels), st.editing.value ? gridRows(panels) + 3 : 1);
   return (
-    <div ref={box} className="dashGrid relative grid min-h-0" onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}
-      style={{ gridTemplateColumns: narrow ? "minmax(0,1fr)" : `repeat(${COLS}, minmax(0, 1fr))`, gridAutoRows: `${ROW_PX}px`, gap: GAP, minHeight: narrow ? undefined : rows * (ROW_PX + GAP) }}>
-      {st.editing.value && !narrow ? (
+    <div ref={box} className="dashGrid relative grid min-h-0" data-row-px={px} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}
+      style={{ gridTemplateColumns: narrow ? "minmax(0,1fr)" : `repeat(${COLS}, minmax(0, 1fr))`, gridAutoRows: `${px}px`, gap: GAP, minHeight: narrow ? undefined : rows * (px + GAP) - GAP }}>
+      {editing && !narrow ? (
         <div aria-hidden className="pointer-events-none absolute inset-0 rounded-md"
-          style={{ backgroundImage: `linear-gradient(to right, color-mix(in oklab, var(--border) 70%, transparent) 1px, transparent 1px)`, backgroundSize: `${(width + GAP) / COLS}px ${ROW_PX + GAP}px` }} />
+          style={{ backgroundImage: `linear-gradient(to right, color-mix(in oklab, var(--border) 70%, transparent) 1px, transparent 1px)`, backgroundSize: `${(width + GAP) / COLS}px ${px + GAP}px` }} />
       ) : null}
       {ordered.map((p) => <PanelBox key={p.id} p={p} narrow={narrow} onGrab={grab} />)}
     </div>
@@ -320,14 +380,27 @@ function Board() {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void root.current?.requestFullscreen?.();
   };
+  // 「画面に合わせる」の基準: パネルを並べる欄の見えている高さ（上下の余白を除く）
+  const scroller = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(0);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      const cs = getComputedStyle(el);
+      setRoom(el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const panels = st.layout.value.panels;
   return (
     <div ref={root} className="dashBoard flex min-h-0 flex-1 flex-col bg-background">
       <Toolbar full={full} toggleFull={toggleFull} />
       <Params />
       {st.problems.value.length ? <Notice tone="warn" className="mx-4 mt-2">{st.problems.value.join("\n")}</Notice> : null}
-      <div className="min-h-0 flex-1 overflow-auto p-4">
-        {panels.length ? <Grid /> : (
+      <div ref={scroller} className="dashScroll min-h-0 flex-1 overflow-auto p-4">
+        {panels.length ? <Grid scroller={scroller} room={room} /> : (
           <Note className="py-10 text-center">
             {st.editing.value ? "「パネルを追加」か、SQL の結果の「ダッシュボードに追加」でパネルを作成" : "パネルなし"}
           </Note>
