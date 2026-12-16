@@ -282,6 +282,54 @@ function style(r) {
     await page.waitForFunction(() => !(window as unknown as Win).__analysis.dash.editing.value);
   });
 
+  it("高さ: 既定は画面に合わせる。「縦にスクロール」で縦長に、端へ運ぶと自動でスクロール", async () => {
+    const box = () => page.evaluate(() => {
+      const s = document.querySelector(".dashScroll")!;
+      return { sh: s.scrollHeight, ch: s.clientHeight, top: s.scrollTop, row: Number((document.querySelector(".dashGrid") as HTMLElement).dataset.rowPx) };
+    });
+    const layout = () => page.evaluate(() => (window as unknown as Win).__analysis.dash.layout.value as { height: string; panels: { id: string; x: number; y: number; w: number; h: number }[] });
+    await page.click("button[aria-label=一覧に戻る]");
+    await page.locator(".dashItem").first().click();
+    await page.waitForSelector("#dashEdit");
+    expect((await layout()).height).toBe("fit");
+    let b = await box();
+    expect(b.sh).toBeLessThanOrEqual(b.ch);
+    expect(b.row).toBeGreaterThan(56);
+    await page.click("#dashEdit");
+    await page.click("button:has-text('設定…')");
+    await page.selectOption("select[aria-label=高さ]", "scroll");
+    await page.click("[role=dialog] button:has-text('反映')");
+    await page.evaluate(() => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const panels = (d.layout.value as { panels: { kind: string }[] }).panels;
+      const base = panels.find((p) => p.kind !== "number") ?? panels[0];
+      for (let i = 0; i < 4; i++) d.putPanel({ ...base, id: `tall${i}`, title: `下の ${i + 1}`, x: 0, y: 0, w: 12, h: 8, pick: null });
+    });
+    b = await box();
+    expect(b.row).toBe(56);
+    expect(b.sh).toBeGreaterThan(b.ch + 1000);
+    // 上のパネルを画面の下の端へ運んで待つ → 自動でスクロールし、パネルも下へ
+    const first = (await layout()).panels.find((p) => p.y === 0)!;
+    const head = page.locator(`[data-panel="${first.id}"] header`);
+    const hb = (await head.boundingBox())!;
+    await page.mouse.move(hb.x + 30, hb.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(hb.x + 30, 990, { steps: 10 });
+    await page.waitForFunction(() => document.querySelector(".dashScroll")!.scrollTop > 600, null, { timeout: 10_000 });
+    await page.mouse.up();
+    const moved = (await layout()).panels.find((p) => p.id === first.id)!;
+    // 上の空きへ戻らず、下の全幅のパネルの間か下に止まる
+    expect(moved.y).toBeGreaterThan(8);
+    await page.click("#dashSave");
+    await page.waitForFunction(() => !(window as unknown as Win).__analysis.dash.editing.value, null, { timeout: 30_000 });
+    await page.click("button[aria-label=一覧に戻る]");
+    await page.locator(".dashItem").first().click();
+    await page.waitForSelector("#dashEdit");
+    expect((await layout()).height).toBe("scroll");
+    expect((await layout()).panels.find((p) => p.id === first.id)!.y).toBe(moved.y);
+    await settled(page);
+  });
+
   it("ArcGIS へは query とレイヤーの情報だけ（保存は MIKAGE が書く）。ページの誤りなし", () => {
     expect(writes).toEqual([]);
     expect(errors).toEqual([]);

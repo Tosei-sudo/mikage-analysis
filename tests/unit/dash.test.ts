@@ -1,8 +1,8 @@
 // ダッシュボードの決め方（構成の読み込み・格子・共通の条件・アドレス）と、式の答えの確かめ。
 import { describe, expect, it } from "vitest";
 import {
-  COLS, DASH_FORMAT, affected, compact, freeSpot, hashOf, isParamName, layoutValue, moveTo, overlaps, panelFromEntry, paramsOf,
-  parseHash, parseLayout, portOf, shareUrl, titleFor, type Panel,
+  COLS, DASH_FORMAT, GAP_PX, MIN_ROW_PX, ROW_PX, affected, compact, freeSpot, hashOf, isParamName, layoutValue, moveTo, overlaps, panelFromEntry, paramsOf,
+  parseHash, parseLayout, portOf, rowPx, shareUrl, titleFor, type Panel,
 } from "../../src/dash/model";
 import { cleanLook, hasFunction } from "../../src/dash/script";
 
@@ -46,16 +46,49 @@ describe("構成の読み込み", () => {
   });
 
   it("保存する値は上に詰めたもの", () => {
-    const v = layoutValue({ format: DASH_FORMAT, version: 1, refresh: 5, params: [], panels: [panel("a", 0, 4, 6, 2)] });
+    const v = layoutValue({ format: DASH_FORMAT, version: 1, refresh: 5, height: "scroll", params: [], panels: [panel("a", 0, 4, 6, 2)] });
     expect(v.panels[0].y).toBe(0);
     expect(v.refresh).toBe(5);
+    expect(v.height).toBe("scroll");
+  });
+
+  it("高さの決め方: 既定は画面に合わせる", () => {
+    expect(parseLayout({ format: DASH_FORMAT }).height).toBe("fit");
+    expect(parseLayout({ format: DASH_FORMAT, height: "scroll" }).height).toBe("scroll");
+    expect(parseLayout({ format: DASH_FORMAT, height: "tall" }).height).toBe("fit");
+  });
+});
+
+describe("段の高さ", () => {
+  it("縦にスクロール: 決まった高さ", () => {
+    expect(rowPx("scroll", 900, 30)).toBe(ROW_PX);
+  });
+
+  it("画面に合わせる: 段の数でちょうど収まる高さ", () => {
+    // 10 段・間 9 つ: (800 - 8 × 9) / 10 = 72.8 → 72
+    const px = rowPx("fit", 800, 10);
+    expect(px).toBe(72);
+    expect(px * 10 + GAP_PX * 9).toBeLessThanOrEqual(800);
+    expect(rowPx("fit", 800, 0)).toBe(800);
+  });
+
+  it("画面に合わせる: 小さくなりすぎるときは下限で縦にスクロール", () => {
+    expect(rowPx("fit", 400, 40)).toBe(MIN_ROW_PX);
+    expect(rowPx("fit", 0, 10)).toBe(ROW_PX);
   });
 });
 
 describe("格子", () => {
-  it("上に詰める", () => {
+  it("上に詰める（すぐ上が空いている間だけ。ほかのパネルは飛び越えない）", () => {
     const out = compact([panel("a", 0, 3, 6, 2), panel("b", 6, 9, 6, 2), panel("c", 0, 7, 12, 1)]);
-    expect(out.map((p) => [p.id, p.y])).toEqual([["a", 0], ["b", 0], ["c", 2]]);
+    expect(out.map((p) => [p.id, p.y])).toEqual([["a", 0], ["c", 2], ["b", 3]]);
+  });
+
+  it("縦長: 下へ運んだパネルは上の空きへ飛んでいかない", () => {
+    // a は右上（9〜11 列）。下の全幅のパネル c の下へ運ぶと、c の下に止まる（右上の空きへは戻らない）
+    const panels = [panel("a", 9, 0, 3, 2), panel("b", 0, 0, 9, 4), panel("c", 0, 4, 12, 6)];
+    const out = compact(moveTo(panels, "a", { x: 9, y: 12, w: 3, h: 2 }));
+    expect(Object.fromEntries(out.map((p) => [p.id, p.y]))).toEqual({ b: 0, c: 4, a: 10 });
   });
 
   it("空いているところ", () => {

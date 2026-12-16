@@ -10,8 +10,15 @@ export const DASH_FORMAT = "mikage-dashboard";
 export const DASH_VERSION = 1;
 /** 格子の列の数。 */
 export const COLS = 12;
-/** 格子の 1 段の高さ（px）。 */
+/** 格子の 1 段の高さ（px。「縦にスクロール」と狭い画面のとき）。 */
 export const ROW_PX = 56;
+/** パネルの間（px）。 */
+export const GAP_PX = 8;
+/** 「画面に合わせる」で縮めるときの 1 段の下限（px。これより小さくなるときは縦にスクロール）。 */
+export const MIN_ROW_PX = 32;
+/** 高さの決め方: fit は画面の高さに合わせて 1 画面に収める、scroll は 1 段の高さを決めたまま縦に伸ばす。 */
+export type HeightMode = "fit" | "scroll";
+export const HEIGHT_MODES: [HeightMode, string][] = [["fit", "画面に合わせる（1 画面に収める）"], ["scroll", "縦にスクロール（縦長）"]];
 /** パネルの数の上限。 */
 export const MAX_PANELS = 60;
 /** 式の長さの上限（文字）。 */
@@ -73,6 +80,8 @@ export interface Layout {
   version: number;
   /** 自動更新（分。0 は止める）。 */
   refresh: number;
+  /** 高さの決め方。 */
+  height: HeightMode;
   params: Param[];
   panels: Panel[];
 }
@@ -90,7 +99,7 @@ export interface DashItem {
   layout?: Layout;
 }
 
-export const newLayout = (): Layout => ({ format: DASH_FORMAT, version: DASH_VERSION, refresh: 0, params: [], panels: [] });
+export const newLayout = (): Layout => ({ format: DASH_FORMAT, version: DASH_VERSION, refresh: 0, height: "fit", params: [], panels: [] });
 
 const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown, d = "", max = 100_000) => (typeof v === "string" ? v.slice(0, max) : d);
@@ -157,7 +166,8 @@ export function parseLayout(v: unknown, problems: string[] = []): Layout {
     if (isObj(p) && typeof p.name === "string" && isParamName(p.name) && !params.some((q) => q.name === p.name)) params.push({ name: p.name, value: str(p.value, "", 1000) });
   }
   const refresh = REFRESH_MINUTES.includes(v.refresh as never) ? (v.refresh as number) : 0;
-  return { format: DASH_FORMAT, version: DASH_VERSION, refresh, params, panels: compact(panels) };
+  const height: HeightMode = v.height === "scroll" ? "scroll" : "fit";
+  return { format: DASH_FORMAT, version: DASH_VERSION, refresh, height, params, panels: compact(panels) };
 }
 
 // ---- 共通の条件 --------------------------------------------------------------------------------------
@@ -185,15 +195,23 @@ export function affected(panels: Panel[], names: string[]): Panel[] {
 type Box = Pick<Panel, "x" | "y" | "w" | "h">;
 export const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-/** 上に詰める（上から順に、ほかと重ならないところまで上げる）。並びは上・左の順に。 */
+/**
+ * 置いたパネルと重ならないよう下へずらし、上が空いている間だけ上げる（ほかのパネルを飛び越えては上げない。
+ * 縦長のダッシュボードで、下に置いたパネルが上の空きへ飛んでいかないように）。
+ */
+function settle<T extends Box>(q: T, placed: Box[]): T {
+  while (placed.some((o) => overlaps(o, q))) q.y++;
+  while (q.y > 0 && !placed.some((o) => overlaps(o, { ...q, y: q.y - 1 }))) q.y--;
+  return q;
+}
+
+/** 上に詰める（上のパネルから順に、すぐ上が空いている間だけ上げる）。並びは上・左の順に。 */
 export function compact<T extends Box>(panels: T[]): T[] {
   const sorted = [...panels].sort((a, b) => a.y - b.y || a.x - b.x);
   const placed: T[] = [];
   for (const p of sorted) {
-    const q = { ...p, x: Math.min(Math.max(0, p.x), COLS - Math.min(p.w, COLS)), w: Math.min(p.w, COLS) };
-    q.y = 0;
-    while (placed.some((o) => overlaps(o, q))) q.y++;
-    placed.push(q);
+    const w = Math.min(p.w, COLS);
+    placed.push(settle({ ...p, x: Math.min(Math.max(0, p.x), COLS - w), w, y: Math.max(0, p.y) }, placed));
   }
   return placed.sort((a, b) => a.y - b.y || a.x - b.x);
 }
@@ -216,18 +234,23 @@ export function moveTo<T extends Panel>(panels: T[], id: string, box: Box): T[] 
   const moved = { ...me, w, h: Math.max(1, Math.round(box.h)), x: Math.min(COLS - w, Math.max(0, Math.round(box.x))), y: Math.max(0, Math.round(box.y)) };
   const others = panels.filter((p) => p.id !== id).sort((a, b) => a.y - b.y || a.x - b.x);
   const placed: T[] = [moved];
-  for (const o of others) {
-    const q = { ...o };
-    // 上に詰める（動かしたパネルを避けて）
-    q.y = 0;
-    while (placed.some((p) => overlaps(p, q))) q.y++;
-    placed.push(q);
-  }
+  // ほかは上から順に、動かしたパネルと重なれば下へずらし、すぐ上が空いていれば上げる
+  for (const o of others) placed.push(settle({ ...o }, placed));
   return placed.sort((a, b) => a.y - b.y || a.x - b.x);
 }
 
 /** 格子の高さ（段）。 */
 export const gridRows = (panels: Box[]) => panels.reduce((m, p) => Math.max(m, p.y + p.h), 0);
+
+/**
+ * 1 段の高さ（px）。scroll は決まった高さ。fit は、見えている高さ room に rows 段がちょうど収まる高さ
+ * （MIN_ROW_PX より小さくなるときは MIN_ROW_PX にして縦にスクロール）。
+ */
+export function rowPx(mode: HeightMode, room: number, rows: number): number {
+  if (mode !== "fit" || !(room > 0)) return ROW_PX;
+  const n = Math.max(1, rows);
+  return Math.max(MIN_ROW_PX, Math.floor((room - GAP_PX * (n - 1)) / n));
+}
 
 // ---- 分析ノート・結果から ---------------------------------------------------------------------------
 
@@ -279,5 +302,5 @@ export function portOf(config: unknown): number {
 
 /** 保存する JSON の値（MIKAGE に送る）。 */
 export function layoutValue(l: Layout): Layout {
-  return { format: DASH_FORMAT, version: DASH_VERSION, refresh: l.refresh, params: l.params, panels: compact(l.panels) };
+  return { format: DASH_FORMAT, version: DASH_VERSION, refresh: l.refresh, height: l.height, params: l.params, panels: compact(l.panels) };
 }

@@ -9,7 +9,7 @@ import { Check, FieldRow, Note, Notice } from "@/components/app";
 import { autoLayer, DRAW_LABEL } from "../map/spec";
 import * as sql from "../ui/sql/state";
 import type { NoteChart } from "../notes/note";
-import { DEFAULT_SIZE, KIND_LABEL, PANEL_KINDS, REFRESH_MINUTES, isParamName, type Panel, type PanelKind } from "./model";
+import { DEFAULT_SIZE, HEIGHT_MODES, KIND_LABEL, PANEL_KINDS, REFRESH_MINUTES, isParamName, type HeightMode, type Panel, type PanelKind } from "./model";
 import { SCRIPT_EXAMPLES, SCRIPT_MS } from "./script";
 import * as st from "./state";
 
@@ -160,12 +160,14 @@ export function SettingsDialog() {
   const [description, setDescription] = useState("");
   const [shared, setShared] = useState(true);
   const [refresh, setRefresh] = useState(0);
+  const [height, setHeight] = useState<HeightMode>("fit");
   useEffect(() => {
     if (!open || !it) return;
     setTitle(it.title);
     setDescription(it.description);
     setShared(it.shared);
     setRefresh(st.layout.peek().refresh);
+    setHeight(st.layout.peek().height);
   }, [open, it]);
   if (!open || !it) return null;
   const close = () => { st.settingsOpen.value = false; };
@@ -187,12 +189,17 @@ export function SettingsDialog() {
               {REFRESH_MINUTES.map((m) => <NativeSelectOption key={m} value={String(m)}>{m ? `${m} 分ごと` : "なし"}</NativeSelectOption>)}
             </NativeSelect>
           </FieldRow>
+          <FieldRow label="高さ" note={height === "fit" ? "段の高さを画面に合わせて伸び縮み（壁の画面・全画面向き）" : "段の高さは決まったまま、下へいくらでも伸ばせる（編集中は端へ運ぶと自動でスクロール）"}>
+            <NativeSelect size="sm" value={height} aria-label="高さ" onChange={(e) => setHeight(e.target.value as HeightMode)}>
+              {HEIGHT_MODES.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+            </NativeSelect>
+          </FieldRow>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={close}>やめる</Button>
           <Button onClick={() => {
             st.setItemProps({ title: title.trim() || it.title, description: description.trim(), shared });
-            if (refresh !== st.layout.peek().refresh) st.setLayoutProps({ refresh });
+            if (refresh !== st.layout.peek().refresh || height !== st.layout.peek().height) st.setLayoutProps({ refresh, height });
             close();
           }}>反映</Button>
         </DialogFooter>
