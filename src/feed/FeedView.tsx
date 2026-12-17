@@ -2,14 +2,16 @@
 // 左に条件（保存・更新・絞り込み）、まん中にカード（古いものが上、いちばん下が新しい）、右に地図。
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { effect } from "@preact/signals-react";
-import { ArrowDownIcon, EllipsisIcon, MapPinIcon, PencilIcon, RefreshCwIcon } from "lucide-react";
+import { ArrowDownIcon, EllipsisIcon, MapPinIcon, PencilIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import * as st from "./state";
 import * as fm from "./feed-map";
 import { thumbUrl } from "./api";
 import {
-  CHOSEN_KINDS, clock, conditionsText, intervalText, nextAt, timeText, type Area, type AreaChoices, type Card, type ChosenKind, type Conditions,
-  type Period,
+  CHOSEN_KINDS, clock, conditionsText, daysAgo, intervalText, joinWhen, nextAt, splitWhen, timeText, type Area, type AreaChoices, type Card,
+  type ChosenKind, type Conditions, type Period,
 } from "./model";
+import { status } from "../core/esri.js";
+import { zoneName } from "../core/zone";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -82,32 +84,75 @@ function SavedBox() {
 
 // ---- 左: 検索条件 ------------------------------------------------------------------------------------
 
+/**
+ * 期間の端: 日付はブラウザのカレンダー（打っても可）、時刻は空なら終日（始めは 0:00 から、終わりはその日の終わりまで）。
+ * tsudo 2026-12-18「Webだから、カレンダーインプットしたいな」「でも時間まで入力できるようにね」。
+ */
+function WhenEdit({ label, short, value, onChange }: { label: string; short: string; value: string; onChange: (v: string) => void }) {
+  const { day, time } = splitWhen(value);
+  // 日付より先に入れた時刻（日付が入ったら使う）
+  const [early, setEarly] = useState("");
+  const dayEl = useRef<HTMLInputElement>(null);
+  const timeEl = useRef<HTMLInputElement>(null);
+  return (
+    <div className="whenBox">
+      <div className="text-xs text-muted-foreground">{short}</div>
+      <div className="when flex min-w-0 flex-wrap items-center gap-1">
+        <Input ref={dayEl} type="date" max="9999-12-31" aria-label={`${label}の日付`} value={day} className="w-auto min-w-[7.75rem] flex-1 px-2 [color-scheme:light_dark]"
+          onChange={(e) => onChange(joinWhen(e.target.value, time || early))} />
+        <Input ref={timeEl} type="time" aria-label={`${label}の時刻`} value={day ? time : early} className="w-[5.75rem] px-2 [color-scheme:light_dark]" title="空なら終日"
+          onChange={(e) => (day ? onChange(joinWhen(day, e.target.value)) : setEarly(e.target.value))} />
+        {/* 打ちかけの欄も空にする（値が空のままだと React は欄を直さない） */}
+        <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" aria-label={`${label}を消去`} title="消去"
+          onClick={() => { if (dayEl.current) dayEl.current.value = ""; if (timeEl.current) timeEl.current.value = ""; setEarly(""); onChange(""); }}><XIcon /></Button>
+      </div>
+    </div>
+  );
+}
+
 function PeriodEdit({ label, value, onChange, optional }: { label: string; value: Period; onChange: (p: Period) => void; optional: boolean }) {
   return (
-    <FieldRow label={label}>
-      <NativeSelect aria-label={`${label}の指定方法`} value={value.kind} onChange={(e) => {
-        const k = e.target.value;
-        onChange(k === "days" ? { kind: "days", days: 7 } : k === "dates" ? { kind: "dates", from: "", to: "" } : { kind: "none" });
-      }}>
-        <NativeSelectOption value="days">直近</NativeSelectOption>
-        <NativeSelectOption value="dates">日付</NativeSelectOption>
-        {optional ? <NativeSelectOption value="none">指定なし</NativeSelectOption> : null}
-      </NativeSelect>
-      {value.kind === "days" ? (
-        <span className="inline-flex items-center gap-1">
-          <Input type="number" min="1" max="3650" step="1" className="w-16" aria-label={`${label}の日数`} value={value.days}
-            onChange={(e) => onChange({ kind: "days", days: Number(e.target.value) })} />日
-        </span>
-      ) : null}
+    <>
+      <FieldRow label={label}>
+        <NativeSelect aria-label={`${label}の指定方法`} value={value.kind} onChange={(e) => {
+          const k = e.target.value;
+          // 直近 n 日から日時へは、始めに今の n 日前を入れておく（終わりは空: 最新まで）
+          const days = value.kind === "days" && value.days > 0 ? value.days : 7;
+          onChange(k === "days" ? { kind: "days", days: 7 } : k === "dates" ? { kind: "dates", from: daysAgo(days), to: "" } : { kind: "none" });
+        }}>
+          <NativeSelectOption value="days">直近</NativeSelectOption>
+          <NativeSelectOption value="dates">日時</NativeSelectOption>
+          {optional ? <NativeSelectOption value="none">指定なし</NativeSelectOption> : null}
+        </NativeSelect>
+        {value.kind === "days" ? (
+          <span className="inline-flex items-center gap-1">
+            <Input type="number" min="1" max="3650" step="1" className="w-16" aria-label={`${label}の日数`} value={value.days}
+              onChange={(e) => onChange({ kind: "days", days: Number(e.target.value) })} />日
+          </span>
+        ) : null}
+      </FieldRow>
       {value.kind === "dates" ? (
-        <span className="flex w-full items-center gap-1">
-          <Input type="text" className="min-w-0 flex-1" aria-label={`${label}の始め`} placeholder="2026-12-01" value={value.from} onChange={(e) => onChange({ ...value, from: e.target.value })} />
-          〜
-          <Input type="text" className="min-w-0 flex-1" aria-label={`${label}の終わり`} placeholder="2026-12-12 18:00" value={value.to} onChange={(e) => onChange({ ...value, to: e.target.value })} />
-        </span>
+        <div role="group" aria-label={`${label}の範囲`} className="period flex flex-col gap-1 pb-1.5">
+          <WhenEdit label={`${label}の始め`} short="始め" value={value.from} onChange={(v) => onChange({ ...value, from: v })} />
+          <WhenEdit label={`${label}の終わり`} short="終わり" value={value.to} onChange={(v) => onChange({ ...value, to: v })} />
+          <Note>時刻なしは終日・終わりなしは最新まで（{zoneName.value === "utc" ? "UTC" : "日本時間"}）</Note>
+        </div>
       ) : null}
-    </FieldRow>
+    </>
   );
+}
+
+/** 日付・時刻の欄で打ちかけのもの（ブラウザは値を空にするので、欄に聞く）。 */
+function unfinished(): string {
+  const el = document.querySelector<HTMLInputElement>("#feedView .feedSide input[type=date]:invalid, #feedView .feedSide input[type=time]:invalid");
+  return el?.getAttribute("aria-label") ?? "";
+}
+
+/** 「この条件で表示」。 */
+function showNow(): void {
+  const u = unfinished();
+  if (u) { status(`${u}が入力途中。最後まで入力か消去`, "warn"); return; }
+  void st.showConditions(fm.viewBox());
 }
 
 const GEOMETRY = { polygon: "面", line: "線", point: "点" } as const;
@@ -284,11 +329,11 @@ function ConditionsBox() {
         <FieldRow label="フリーワード">
           <Input type="search" aria-label="フリーワード" value={c.keyword} placeholder={entry.keyword.join("・") + " に部分一致"}
             onChange={(e) => st.edit({ keyword: e.target.value })}
-            onKeyDown={(e) => { if (e.key === "Enter") void st.showConditions(fm.viewBox()); }} />
+            onKeyDown={(e) => { if (e.key === "Enter") showNow(); }} />
         </FieldRow>
       ) : null}
       <Bar className="mt-2">
-        <Button onClick={() => void st.showConditions(fm.viewBox())}>この条件で表示</Button>
+        <Button onClick={showNow}>この条件で表示</Button>
         <Button variant="outline" onClick={() => st.edit({ ...clearOf(c) })}>条件をクリア</Button>
       </Bar>
     </Section>
@@ -316,7 +361,7 @@ function UpdateBox() {
         </Button>
       </div>
       <Note className="mt-1" aria-live="polite">
-        {st.busy.value ? "検索中…" : last ? `前の更新 ${clock(last)}${next ? `・次 ${clock(next)}` : "・自動更新は停止中"}` : ""}
+        {st.busy.value ? "検索中…" : last ? `前の更新 ${clock(last)}${next ? `・次 ${clock(next)}` : "・自動更新は停止中"}` : !st.shown.value ? "「この条件で表示」のあと自動更新を開始" : ""}
       </Note>
       <Note>このページを開いている間のみ、同じ条件で再検索</Note>
     </Section>
@@ -528,7 +573,12 @@ function CardList() {
   return (
     <div className="cardScroll @container relative min-h-0 flex-1 overflow-auto pb-16" ref={list}>
       {v.cards.map((c) => <CardView key={c.key} card={c} observe={observe} />)}
-      {!v.cards.length && !st.busy.value ? (
+      {!st.shown.value && !st.busy.value ? (
+        <div className="emptyList notYet flex flex-col items-center gap-3 py-10 text-center text-muted-foreground">
+          <span>検索前。左の条件を確認して「この条件で表示」</span>
+          <Button onClick={showNow}>この条件で表示</Button>
+        </div>
+      ) : !v.cards.length && !st.busy.value ? (
         <div className="emptyList py-10 text-center text-muted-foreground">{st.cards.value.length ? "絞り込みに合う画像なし" : st.lastAt.value ? "条件に合う画像なし" : ""}</div>
       ) : null}
       {v.pending ? <Note className="px-1 py-2">写っている地物を確認中（残り {fmt(v.pending)} 件）</Note> : null}
@@ -552,7 +602,7 @@ function TopBar() {
   return (
     <div className="feedTop flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[13px]">
       <div className="counts flex min-w-0 flex-1 items-baseline gap-x-2.5 whitespace-nowrap">
-        <span><b>{fmt(cards.length)} 件</b>・未読 {fmt(st.unread.value)} 件{filtered ? `（絞り込み ${fmt(v.cards.length)} 件）` : ""}</span>
+        {c ? <span><b>{fmt(cards.length)} 件</b>・未読 {fmt(st.unread.value)} 件{filtered ? `（絞り込み ${fmt(v.cards.length)} 件）` : ""}</span> : <span>検索前</span>}
         {c ? <span className="cond min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground" title={`表示中の条件: ${text}`}>{text}</span> : null}
       </div>
       <Check checked={st.choices.value.closePrevious} onChange={(v2) => void st.setChoice("closePrevious", v2)} title="「MIKAGE で開く」のたびに、前にこの画面から開いた画像を閉じる">前の画像を閉じる</Check>

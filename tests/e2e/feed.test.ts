@@ -21,6 +21,8 @@ let tmp = "";
 const errors: string[] = [];
 /** ページが直接サーバーに送った要求（MIKAGE を通すので、ないはず）。 */
 const direct: string[] = [];
+/** ページが MIKAGE に頼んだ検索。 */
+const searches: string[] = [];
 
 // サムネイルと背景地図を出す手元のサーバー（CORS の応答なし。MIKAGE が読む）
 let pics: Server;
@@ -68,9 +70,17 @@ type Win = { __analysis: { feed: Record<string, { value: unknown }> } };
 const cardCount = () => page.locator("#feedView article.card").count();
 const idle = () => page.waitForFunction(() => !(window as unknown as Win).__analysis.feed.busy.value, null, { timeout: 60_000 });
 
+/** 開く（開いただけでは検索しない: 左に前の条件、まん中に案内）。 */
 async function open(): Promise<void> {
+  // 同じアドレスへの移動はページを読み直さないので、いったん離れる
+  await page.goto("about:blank");
   await page.goto(url + "#feed");
-  await page.waitForSelector("#feedView article.card", { timeout: 60_000 });
+  await page.waitForSelector("#feedView .emptyList.notYet", { timeout: 60_000 });
+}
+
+/** 「この条件で表示」で検索する。 */
+async function show(): Promise<void> {
+  await page.click("#feedView .feedSide button:has-text('この条件で表示')");
   await idle();
 }
 
@@ -87,7 +97,10 @@ beforeAll(async () => {
   page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
-  page.on("request", (r) => { if (/\/(FeatureServer|MapServer)\//.test(r.url()) || r.url().includes(`:${picPort}/`)) direct.push(r.url()); });
+  page.on("request", (r) => {
+    if (/\/(FeatureServer|MapServer)\//.test(r.url()) || r.url().includes(`:${picPort}/`)) direct.push(r.url());
+    if (r.url().includes("/mikage/feed/search")) searches.push(r.url());
+  });
   await open();
 });
 afterAll(async () => {
@@ -98,10 +111,25 @@ afterAll(async () => {
 });
 
 describe("新着画像", () => {
-  it("#feed で新着画像の画面が開き、直近 7 日の画像が古いものから並ぶ（未読はタブの題に）", async () => {
+  it("#feed で新着画像の画面が開くが、検索は「この条件で表示」を押してから", async () => {
     expect(await page.isVisible("#viewFeed")).toBe(true);
     expect(await page.getAttribute("#viewFeed", "aria-selected")).toBe("true");
     expect(await page.isVisible("#graphView")).toBe(false);
+    await page.waitForTimeout(800);
+    expect(searches).toEqual([]);
+    expect(await cardCount()).toBe(0);
+    expect(await page.textContent("#feedView .emptyList")).toContain("検索前。左の条件を確認して「この条件で表示」");
+    expect(await page.textContent(".feedTop")).toContain("検索前");
+    expect(await page.textContent(".feedBox:has(h3:text('更新'))")).toContain("「この条件で表示」のあと自動更新を開始");
+    expect(await page.title()).toBe("新着画像 - MIKAGE");
+    expect(await page.isDisabled("#feedView button:has-text('最新を取得')")).toBe(true);
+    // まん中の案内のボタンでも検索
+    await page.click("#feedView .emptyList button:has-text('この条件で表示')");
+    await idle();
+    expect(searches).toHaveLength(1);
+  });
+
+  it("直近 7 日の画像が古いものから並ぶ（未読はタブの題に）", async () => {
     expect(await cardCount()).toBe(6);
     const times = await page.locator("#feedView article.card .when").allTextContents();
     expect([...times].sort()).toEqual(times);
@@ -141,15 +169,15 @@ describe("新着画像", () => {
     await first.locator("button", { hasText: "既読" }).click();
     await page.waitForFunction(() => document.title.startsWith("（5）"));
     await open();
+    await show();
     const again = page.locator("#feedView article.card", { has: page.locator(".id", { hasText: id! }) });
     expect(await again.getAttribute("class")).not.toContain("unread");
     expect(await page.title()).toBe("（5）新着画像 - MIKAGE");
   });
 
-  it("条件を変えて表示し、名前を付けて保存すると、開き直しても同じ条件で始まる", async () => {
+  it("条件を変えて表示し、名前を付けて保存すると、開き直しても同じ条件が左に入る", async () => {
     await page.fill("input[aria-label=撮像日時の日数]", "3");
-    await page.click("#feedView button:has-text('この条件で表示')");
-    await idle();
+    await show();
     expect(await cardCount()).toBe(3);
     await page.click("#feedView button:has-text('保存…')");
     await page.fill("input[aria-label=条件の名前]", "直近3日");
@@ -161,6 +189,8 @@ describe("新着画像", () => {
     expect(await page.inputValue("select[aria-label=保存した条件]")).toBe("直近3日");
     expect(await page.inputValue("input[aria-label=撮像日時の日数]")).toBe("3");
     expect(await page.inputValue("select[aria-label=更新の間隔]")).toBe("10");
+    expect(await cardCount()).toBe(0);
+    await show();
     expect(await cardCount()).toBe(3);
     // 保存はブラウザではなく MIKAGE（ページのブラウザには残さない）
     expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /feed|直近/.test(k + localStorage.getItem(k))))).toEqual([]);
@@ -278,6 +308,53 @@ describe("新着画像", () => {
     await page.selectOption("select[aria-label=範囲]", "none");
     await page.click("#feedView button:has-text('この条件で表示')");
     await idle();
+  });
+
+  it("撮像日時の「日時」: カレンダーの日付と時刻（空なら終日）。始めは今の n 日前、打ちかけは知らせる", async () => {
+    await page.fill("input[aria-label=撮像日時の日数]", "3");
+    await show();
+    const recent = await cardCount();
+    await page.selectOption("select[aria-label=撮像日時の指定方法]", "dates");
+    // 始めは今の 3 日前（MIKAGE の「時刻の表示」= UTC）、終わりは空（最新まで）
+    const day = await page.inputValue("input[aria-label=撮像日時の始めの日付]");
+    const time = await page.inputValue("input[aria-label=撮像日時の始めの時刻]");
+    expect(Math.abs(Date.parse(`${day}T${time}:00Z`) - (Date.now() - 3 * 86_400_000))).toBeLessThan(120_000);
+    expect(await page.inputValue("input[aria-label=撮像日時の終わりの日付]")).toBe("");
+    expect(await page.inputValue("input[aria-label=撮像日時の終わりの時刻]")).toBe("");
+    expect(await page.textContent("#feedView .period")).toContain("時刻なしは終日・終わりなしは最新まで（UTC）");
+    // 始めと終わりは別の行で、日付の欄は広い
+    const [a, b] = await Promise.all(["始め", "終わり"].map((x) => page.locator(`input[aria-label=撮像日時の${x}の日付]`).boundingBox()));
+    expect(b!.y).toBeGreaterThan(a!.y + a!.height - 1);
+    expect(a!.width).toBeGreaterThanOrEqual(120);
+    await show();
+    expect(await cardCount()).toBe(recent);
+    expect(await page.textContent(".feedTop .cond")).toContain(`撮像 ${day} ${time}〜…`);
+    // 時刻を消すと日付だけ（その日の 0:00 から）
+    await page.fill("input[aria-label=撮像日時の始めの日付]", "2000-01-01");
+    await page.fill("input[aria-label=撮像日時の始めの時刻]", "");
+    await show();
+    expect(await page.textContent(".feedTop .cond")).toContain("撮像 2000-01-01〜…");
+    expect(await cardCount()).toBe(7);
+    // 終わりに日付と時刻
+    await page.fill("input[aria-label=撮像日時の終わりの日付]", "2000-01-02");
+    await page.fill("input[aria-label=撮像日時の終わりの時刻]", "10:30");
+    expect(await page.evaluate(() => ((window as unknown as Win).__analysis.feed.form.value as { acquired: unknown }).acquired))
+      .toEqual({ kind: "dates", from: "2000-01-01", to: "2000-01-02 10:30" });
+    await show();
+    expect(await cardCount()).toBe(0);
+    // 打ちかけの日付は検索せずに知らせ、×で空に
+    await page.click("button[aria-label=撮像日時の終わりを消去]");
+    await page.click("input[aria-label=撮像日時の終わりの日付]");
+    await page.keyboard.type("12");
+    const before = searches.length;
+    await page.click("#feedView .feedSide button:has-text('この条件で表示')");
+    await page.waitForFunction(() => document.getElementById("status")!.textContent!.includes("撮像日時の終わりの日付が入力途中。最後まで入力か消去"));
+    expect(searches.length).toBe(before);
+    await page.click("button[aria-label=撮像日時の終わりを消去]");
+    expect(await page.locator("input[aria-label=撮像日時の終わりの日付]").evaluate((el) => (el as HTMLInputElement).validity.badInput)).toBe(false);
+    await show();
+    expect(await cardCount()).toBe(7);
+    await page.selectOption("select[aria-label=撮像日時の指定方法]", "days");
   });
 
   it("保存した条件の名前の変更と削除", async () => {

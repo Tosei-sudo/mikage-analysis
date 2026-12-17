@@ -1,8 +1,11 @@
-import { clockText, timeText as zoneTimeText } from "../core/zone";
+import { clockText, timeText as zoneTimeText, valueText } from "../core/zone";
 // 新着画像の画面の決まり（画面の部品なし。単体のテストで確かめる）。
 // 検索・既読・保存は MIKAGE がする（QGIS_SKYWATCH の mikage/core/feed.py）。ページは見せる・選ぶ・頼むだけ。
 
-/** 期間: 直近 n 日・日付（"2026-12-01" か "2026-12-01 10:00"）・指定なし。 */
+/**
+ * 期間: 直近 n 日・日時（始め・終わりとも "2026-12-01" か "2026-12-01 10:00"。日付だけなら終日、空なら端なし）・指定なし。
+ * 時刻は MIKAGE の「時刻の表示」（日本時間・UTC）で読む（MIKAGE の core/catalog/query.py の local_time）。
+ */
 export type Period = { kind: "days"; days: number } | { kind: "dates"; from: string; to: string } | { kind: "none" };
 
 /** MIKAGE の持つ範囲の種類（MIKAGE が検索のたびに形を読む）。 */
@@ -267,6 +270,26 @@ export function pageTitle(unread: number): string {
   return `${unread > 0 ? `（${unread}）` : ""}新着画像 - MIKAGE`;
 }
 
+/**
+ * 期間の端の文字を、日付の欄（カレンダー、`YYYY-MM-DD`）と時刻の欄（`hh:mm`、空なら終日）の値に分ける。
+ * 読めない文字は両方とも空。
+ */
+export function splitWhen(text: string): { day: string; time: string } {
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}(?::\d{2})?))?$/.exec(text.trim());
+  return m ? { day: m[1], time: m[2] ?? "" } : { day: "", time: "" };
+}
+
+/** 日付の欄と時刻の欄から期間の端の文字（日付がなければ空、時刻がなければ日付だけ）。 */
+export function joinWhen(day: string, time: string): string {
+  if (!day.trim()) return "";
+  return time.trim() ? `${day.trim()} ${time.trim()}` : day.trim();
+}
+
+/** 今から n 日前（選んだ時刻の YYYY-MM-DD hh:mm）: 「直近 n 日」を「日時」に切り替えたときの始め。 */
+export function daysAgo(days: number, now = Date.now()): string {
+  return valueText(now - days * 86_400_000, true);
+}
+
 /** 日付の欄の値が MIKAGE に渡せる書き方か（空・YYYY-MM-DD・YYYY-MM-DD hh:mm）。 */
 export function dateOk(text: string): boolean {
   return text.trim() === "" || /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/.test(text.trim().replace("T", " "));
@@ -277,7 +300,7 @@ export function conditionsProblem(c: Conditions): string {
   for (const [p, name] of [[c.acquired, "撮像日時"], [c.registered, "登録日時"]] as const) {
     if (p.kind === "days" && !(p.days > 0)) return `${name}の日数は 1 以上で入力`;
     if (p.kind === "dates" && (!dateOk(p.from) || !dateOk(p.to))) return `${name}は 2026-12-01 か 2026-12-01 10:00 の形式で入力`;
-    if (p.kind === "dates" && !p.from.trim() && !p.to.trim()) return `${name}の日付を入力`;
+    if (p.kind === "dates" && !p.from.trim() && !p.to.trim()) return `${name}の始めか終わりの日付を入力`;
   }
   if (c.area.kind === "drawn" && !c.area.rings.length) return "範囲は右の地図の「範囲を描く」から";
   if (CHOSEN_KINDS.includes(c.area.kind as ChosenKind) && !(c.area as { id: string }).id) return "範囲を選択";

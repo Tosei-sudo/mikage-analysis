@@ -1,7 +1,8 @@
 // 新着画像の画面の決まり: 更新で入った画像はいちばん下に、条件から外れた画像は消える、絞り込み、条件の説明。
 import { describe, expect, it } from "vitest";
 import {
-  NO_FILTERS, areaText, clock, conditionsProblem, conditionsText, dateOk, defaultConditions, fold, intervalText, matches, mergeCards, nextAt, pageTitle, timeText,
+  NO_FILTERS, areaText, clock, conditionsProblem, conditionsText, dateOk, daysAgo, defaultConditions, fold, intervalText, joinWhen, matches, mergeCards, nextAt,
+  pageTitle, splitWhen, timeText,
   type Card, type CatalogEntry, type Details, type Head,
 } from "../../src/feed/model";
 import { setZone } from "../../src/core/zone";
@@ -87,6 +88,29 @@ describe("条件", () => {
     expect(dateOk("2026-12-01 10:00")).toBe(true);
     expect(dateOk("2026-12-01T10:00")).toBe(true);
     expect(dateOk("2026/12/01")).toBe(false);
+    expect(conditionsProblem({ ...defaultConditions("x"), acquired: { kind: "dates", from: "", to: "" } })).toBe("撮像日時の始めか終わりの日付を入力");
+  });
+  it("日時の欄: 日付（カレンダー）と時刻（空なら終日）に分け、つなぎ直す", () => {
+    expect(splitWhen("2026-12-01 10:30")).toEqual({ day: "2026-12-01", time: "10:30" });
+    expect(splitWhen("2026-12-01T10:30:15")).toEqual({ day: "2026-12-01", time: "10:30:15" });
+    // 前に保存した日付だけの条件は、時刻の欄が空（終日）
+    expect(splitWhen("2026-12-01")).toEqual({ day: "2026-12-01", time: "" });
+    expect(splitWhen("")).toEqual({ day: "", time: "" });
+    expect(splitWhen("12/1")).toEqual({ day: "", time: "" });
+    expect(joinWhen("2026-12-01", "10:30")).toBe("2026-12-01 10:30");
+    expect(joinWhen("2026-12-01", "")).toBe("2026-12-01");
+    // 時刻だけでは端にならない
+    expect(joinWhen("", "10:30")).toBe("");
+    for (const t of ["2026-12-01 10:30", "2026-12-01"]) expect(dateOk(joinWhen(splitWhen(t).day, splitWhen(t).time))).toBe(true);
+  });
+  it("直近 n 日から日時へ: 始めは今の n 日前（MIKAGE の「時刻の表示」で）", () => {
+    const now = Date.UTC(2026, 11, 17, 19, 26, 40);
+    setZone("jst");
+    expect(daysAgo(7, now)).toBe("2026-12-11 04:26");
+    setZone("utc");
+    expect(daysAgo(7, now)).toBe("2026-12-10 19:26");
+    expect(daysAgo(0.5, now)).toBe("2026-12-17 07:26");
+    setZone("jst");
   });
 });
 
