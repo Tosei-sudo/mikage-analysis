@@ -120,6 +120,8 @@ export class PanelMap {
       (this.map.getTargetElement() as HTMLElement).style.cursor = row !== null ? "pointer" : "";
       this.onHover(row !== null ? this.tipOf(row) : "", e.pixel[0], e.pixel[1]);
     });
+    // 地図の外へ出たら吹き出しを消す（pointermove は地図の中だけ）
+    target.addEventListener("pointerleave", () => this.onHover("", 0, 0));
     this.ro = new ResizeObserver(() => {
       this.map.updateSize();
       if (this.fitLater) this.fit();

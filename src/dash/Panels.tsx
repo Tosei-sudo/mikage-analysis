@@ -144,8 +144,8 @@ export function ChartBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-0 flex-1 flex-col">
         <Chart columns={a.columns} rows={a.rows} view={view} spec={spec} selected={selected} small look={look} base={base}
-          onSelect={(rows, add) => {
-            if (p.data) st.selectRows(p, rows, add);
+          onSelect={(rows, add, range) => {
+            if (p.data) st.selectRows(p, rows, add, false, range);
             else if (rows.length) pickRow(p, a, rows[0]);
             else if (p.pick) st.setValues({ [p.pick.param]: "" });
           }} />

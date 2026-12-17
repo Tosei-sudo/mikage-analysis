@@ -103,9 +103,15 @@ const short = (v: SqlValue) => {
   return t.length > 24 ? `${t.slice(0, 24)}…` : t;
 };
 
-/** 選択の言葉（「種類 = 貨物船」「種類 = 貨物船 ほか 2」「ID 12 件」）。 */
-export function labelOf(dims: string[], tuples: SqlValue[][], key: string): string {
+/** 選択の言葉（「種類 = 貨物船」「種類 = 貨物船 ほか 2」「ID 12 件」。range: グラフの範囲 →「撮像日時 2026-11-25〜2026-12-08（61 点）」）。 */
+export function labelOf(dims: string[], tuples: SqlValue[][], key: string, range = false): string {
   if (!tuples.length) return "";
+  if (range && tuples.length > 1 && dims.length) {
+    const vs = tuples.map((t) => t[0]).filter((v) => v !== null && v !== undefined);
+    const nums = vs.every((v) => typeof v === "number");
+    const sorted = nums ? [...(vs as number[])].sort((a, b) => a - b) : vs.map(String).sort();
+    if (sorted.length) return `${dims[0]} ${short(sorted[0] as SqlValue)}〜${short(sorted[sorted.length - 1] as SqlValue)}（${tuples.length.toLocaleString("ja-JP")} 点）`;
+  }
   if (dims.length === 1 && dims[0] === key && tuples.length > 1) return `${key} ${tuples.length.toLocaleString("ja-JP")} 件`;
   const first = dims.map((d, i) => `${d} = ${short(tuples[0][i])}`).join("・");
   return tuples.length > 1 ? `${first} ほか ${(tuples.length - 1).toLocaleString("ja-JP")}` : first;

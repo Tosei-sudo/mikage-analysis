@@ -427,7 +427,7 @@ export function relink(ids?: string[]): void {
 }
 
 /** パネルで行を選ぶ（add: Ctrl・Shift で足す・外す。行なしで解除）。 */
-export function selectRows(p: Panel, rows: number[], add = false, extent = false): void {
+export function selectRows(p: Panel, rows: number[], add = false, extent = false, range = false): void {
   const r = results.peek()[p.id];
   const a = r?.answer;
   const dims = r?.dims ?? [];
@@ -451,7 +451,7 @@ export function selectRows(p: Panel, rows: number[], add = false, extent = false
     tuples = [];
   }
   const sel: Selection | null = tuples.length
-    ? { panel: p.id, data: p.data, dims, tuples, where: whereOf(dims, tuples), label: extent ? `地図の表示範囲（${tuples.length.toLocaleString("ja-JP")} 件）` : labelOf(dims, tuples, d.key), extent }
+    ? { panel: p.id, data: p.data, dims, tuples, where: whereOf(dims, tuples), label: extent ? `地図の表示範囲（${tuples.length.toLocaleString("ja-JP")} 件）` : labelOf(dims, tuples, d.key, range && !(add && own)), extent }
     : null;
   selections.value = sel ? [...others, sel] : others;
   relink();

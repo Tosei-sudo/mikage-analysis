@@ -35,7 +35,8 @@ interface Props {
   view: number[];
   spec: ChartSpec;
   selected: Set<number>;
-  onSelect: (rows: number[], add: boolean) => void;
+  /** range: 折れ線・散布図のドラッグの範囲で選んだ。 */
+  onSelect: (rows: number[], add: boolean, range?: boolean) => void;
   /** 印ごとの色と添える文字（ダッシュボードの式。鍵は markKeys と同じ）。 */
   look?: Looks;
   /** 小さな枠に収める（ダッシュボードのパネル）。 */
@@ -154,7 +155,7 @@ export function Chart({ columns, rows, view, spec, selected, onSelect, look, sma
     dragged.current = true;
     const [ax, ay] = inst.current.convertFromPixel({ gridIndex: 0 }, [b.x0, b.y0]) as number[];
     const [bx, by] = inst.current.convertFromPixel({ gridIndex: 0 }, [b.x1, b.y1]) as number[];
-    select.current(rowsInRange(modelRef.current, ax, bx, ay, by), e.shiftKey || e.ctrlKey || e.metaKey);
+    select.current(rowsInRange(modelRef.current, ax, bx, ay, by), e.shiftKey || e.ctrlKey || e.metaKey, true);
   };
   const grid = brush && inst.current ? gridRect(inst.current) : null;
   return (
