@@ -4,7 +4,8 @@
 import type { LayerSpec } from "../map/spec";
 import type { NoteChart, NoteEntry } from "../notes/note";
 import { parseNote, NOTE_FORMAT, NOTE_VERSION } from "../notes/note";
-import { parameters } from "../sql/text";
+import { parameters, quoteName } from "../sql/text";
+import { type DataLink, isDataName } from "./link";
 
 export const DASH_FORMAT = "mikage-dashboard";
 export const DASH_VERSION = 1;
@@ -47,6 +48,42 @@ export interface PickSpec {
   param: string;
 }
 
+/** ほかのパネルの選択への反応: 絞り込む・強調する・連動しない。 */
+export type LinkMode = "filter" | "highlight" | "none";
+export const LINK_MODES: [LinkMode, string][] = [["filter", "絞り込む"], ["highlight", "強調する"], ["none", "連動しない"]];
+/** 既定（地図は強調する、ほかは絞り込む）。 */
+export const defaultLink = (kind: PanelKind): LinkMode => (kind === "map" ? "highlight" : "filter");
+
+/** データから作るパネルの集計（項目の列ごとに、値の列を件数・合計・平均…で）。 */
+export type Measure = "count" | "sum" | "avg" | "max" | "min";
+export const MEASURES: [Measure, string][] = [["count", "件数"], ["sum", "合計"], ["avg", "平均"], ["max", "最大"], ["min", "最小"]];
+/** 日時の項目のまとめ方（日時の頭で切る）。 */
+export type TimeBin = "" | "day" | "month" | "year";
+export const TIME_BINS: [TimeBin, string][] = [["", "そのまま"], ["day", "日ごと"], ["month", "月ごと"], ["year", "年ごと"]];
+const BIN_LEN: Record<Exclude<TimeBin, "">, number> = { day: 10, month: 7, year: 4 };
+
+export interface BuildSpec {
+  /** 項目の列（"" は分けない）。 */
+  group: string;
+  time: TimeBin;
+  measure: Measure;
+  /** 値の列（件数のときは ""）。 */
+  of: string;
+  /** 色分けの列（折れ線のみ。"" はなし）。 */
+  split: string;
+}
+
+/** データ: 記録 1 件が 1 行の問い。開いたとき・更新のときに読み、ページの中の SQLite の表（データの名前）に入れる。 */
+export interface DataDef {
+  name: string;
+  lang: "sql" | "sparql";
+  text: string;
+  /** ID の列（地図・表の選択はこの列の値で。"" は結果の列で見分ける）。 */
+  key: string;
+}
+/** データの数の上限。 */
+export const MAX_DATA = 12;
+
 export interface Panel {
   id: string;
   kind: PanelKind;
@@ -67,6 +104,12 @@ export interface Panel {
   /** 式（JavaScript。transform・style の関数）。"" はなし。 */
   script: string;
   pick: PickSpec | null;
+  /** 元のデータの名前（"" は自分の問い）。 */
+  data: string;
+  /** ほかのパネルの選択への反応（データのパネルのみ）。 */
+  link: LinkMode;
+  /** データから項目・値を選んで作ったときの決め方（text はこれから作った SQL）。 */
+  build: BuildSpec | null;
 }
 
 export interface Param {
@@ -83,6 +126,10 @@ export interface Layout {
   /** 高さの決め方。 */
   height: HeightMode;
   params: Param[];
+  /** データ（連動の元）。 */
+  data: DataDef[];
+  /** データどうしをつなぐ列。 */
+  links: DataLink[];
   panels: Panel[];
 }
 
@@ -99,7 +146,7 @@ export interface DashItem {
   layout?: Layout;
 }
 
-export const newLayout = (): Layout => ({ format: DASH_FORMAT, version: DASH_VERSION, refresh: 0, height: "fit", params: [], panels: [] });
+export const newLayout = (): Layout => ({ format: DASH_FORMAT, version: DASH_VERSION, refresh: 0, height: "fit", params: [], data: [], links: [], panels: [] });
 
 const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown, d = "", max = 100_000) => (typeof v === "string" ? v.slice(0, max) : d);
@@ -135,6 +182,8 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
   const pick = isObj(v.pick) && typeof v.pick.column === "string" && typeof v.pick.param === "string" && v.pick.column && isParamName(v.pick.param)
     ? { column: v.pick.column, param: v.pick.param } : null;
   const w = int(v.w, dw, 1, COLS);
+  const data = str(v.data, "", 200);
+  const link = LINK_MODES.some(([k]) => k === v.link) ? (v.link as LinkMode) : defaultLink(kind);
   return {
     id: str(v.id, "", 64) || `p${i + 1}`, kind, title: str(v.title, "", 200),
     x: int(v.x, 0, 0, COLS - w), y: int(v.y, 0, 0, 10_000), w, h: int(v.h, dh, 1, 40),
@@ -142,7 +191,21 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
     chart: entry?.chart ?? null, map: entry?.map ?? [],
     number: n ? { value: str(n.value, "", 200), reference: str(n.reference, "", 200), unit: str(n.unit, "", 40) } : null,
     body: str(v.body, "", MAX_BODY), script: str(v.script, "", MAX_SCRIPT), pick,
+    data: isDataName(data) ? data : "", link, build: buildOf(v.build),
   };
+}
+
+function buildOf(v: unknown): BuildSpec | null {
+  if (!isObj(v)) return null;
+  const measure = MEASURES.some(([k]) => k === v.measure) ? (v.measure as Measure) : "count";
+  const time = TIME_BINS.some(([k]) => k === v.time) ? (v.time as TimeBin) : "";
+  return { group: str(v.group, "", 200), time, measure, of: measure === "count" ? "" : str(v.of, "", 200), split: str(v.split, "", 200) };
+}
+
+/** 読み込んだ値 → データ（読めなければ null）。 */
+export function dataOf(v: unknown): DataDef | null {
+  if (!isObj(v) || typeof v.name !== "string" || !isDataName(v.name)) return null;
+  return { name: v.name.slice(0, 64), lang: v.lang === "sparql" ? "sparql" : "sql", text: str(v.text), key: str(v.key, "", 200) };
 }
 
 /** LAYOUT の値 → 決め方（読めないところは落とし、problems に）。 */
@@ -167,7 +230,48 @@ export function parseLayout(v: unknown, problems: string[] = []): Layout {
   }
   const refresh = REFRESH_MINUTES.includes(v.refresh as never) ? (v.refresh as number) : 0;
   const height: HeightMode = v.height === "scroll" ? "scroll" : "fit";
-  return { format: DASH_FORMAT, version: DASH_VERSION, refresh, height, params, panels: compact(panels) };
+  const data: DataDef[] = [];
+  for (const d of Array.isArray(v.data) ? v.data : []) {
+    const x = dataOf(d);
+    if (x && !data.some((y) => y.name === x.name) && data.length < MAX_DATA) data.push(x);
+  }
+  const names = new Set(data.map((d) => d.name));
+  const links: DataLink[] = [];
+  for (const l of Array.isArray(v.links) ? v.links : []) {
+    if (!isObj(l)) continue;
+    const x = { from: str(l.from, "", 64), fromColumn: str(l.fromColumn, "", 200), to: str(l.to, "", 64), toColumn: str(l.toColumn, "", 200) };
+    if (names.has(x.from) && names.has(x.to) && x.from !== x.to && x.fromColumn && x.toColumn) links.push(x);
+  }
+  for (const p of panels) if (p.data && !names.has(p.data)) problems.push(`パネル「${p.title || p.id}」のデータ「${p.data}」なし`);
+  return { format: DASH_FORMAT, version: DASH_VERSION, refresh, height, params, data, links, panels: compact(panels) };
+}
+
+// ---- データから作るパネル ---------------------------------------------------------------------------
+
+/** 値の列の名前（「件数」「長さの合計」）。 */
+export function measureName(b: BuildSpec): string {
+  if (b.measure === "count" || !b.of) return "件数";
+  return `${b.of}の${MEASURES.find(([k]) => k === b.measure)![1]}`;
+}
+
+/** 集計の SQL（データの名前の表に問う）。項目の列は同じ名前で返す（選んだ値をデータの条件にするため）。 */
+export function buildSql(kind: PanelKind, data: string, b: BuildSpec | null): string {
+  const t = quoteName(data);
+  if (kind === "map" || !b || (kind === "table" && !b.group)) return `SELECT * FROM ${t}`;
+  const m = b.measure === "count" || !b.of ? "COUNT(*)" : `${b.measure.toUpperCase()}(${quoteName(b.of)})`;
+  const value = `${m} AS ${quoteName(measureName(b))}`;
+  if (kind === "number" || !b.group) return `SELECT ${value} FROM ${t}`;
+  const g = quoteName(b.group);
+  const group = b.time ? `substr(${g}, 1, ${BIN_LEN[b.time]}) AS ${g}` : g;
+  const split = kind === "chart" && b.split && b.split !== b.group ? quoteName(b.split) : "";
+  const order = b.time ? "1" : `${quoteName(measureName(b))} DESC`;
+  return `SELECT ${group}${split ? `, ${split}` : ""}, ${value} FROM ${t} GROUP BY 1${split ? ", 2" : ""} ORDER BY ${order}${split ? ", 2" : ""}`;
+}
+
+/** 集計に合うグラフ（日ごとは折れ線、ほかは棒）。 */
+export function buildChart(b: BuildSpec, keep: NoteChart | null = null): NoteChart {
+  const kind = b.time === "day" ? "line" : keep?.kind === "line" && !b.time ? "bar" : keep?.kind ?? "bar";
+  return { ...(keep?.colors ? { colors: keep.colors } : {}), ...(keep?.legend ? { legend: keep.legend } : {}), kind, x: b.group, ys: [measureName(b)], color: kind === "line" ? b.split : "" };
 }
 
 // ---- 共通の条件 --------------------------------------------------------------------------------------
@@ -268,7 +372,7 @@ export function titleFor(columns: string[], rows: unknown[][], chart?: NoteChart
 export function panelFromEntry(e: NoteEntry, id: string): Panel {
   const kind: PanelKind = e.view === "map" ? "map" : e.view === "chart" ? "chart" : "table";
   const [w, h] = DEFAULT_SIZE[kind];
-  return { id, kind, title: e.title, x: 0, y: 0, w, h, lang: e.lang, text: e.text, chart: e.chart, map: e.map, number: null, body: "", script: "", pick: null };
+  return { id, kind, title: e.title, x: 0, y: 0, w, h, lang: e.lang, text: e.text, chart: e.chart, map: e.map, number: null, body: "", script: "", pick: null, data: "", link: defaultLink(kind), build: null };
 }
 
 // ---- アドレス ----------------------------------------------------------------------------------------
@@ -302,5 +406,5 @@ export function portOf(config: unknown): number {
 
 /** 保存する JSON の値（MIKAGE に送る）。 */
 export function layoutValue(l: Layout): Layout {
-  return { format: DASH_FORMAT, version: DASH_VERSION, refresh: l.refresh, height: l.height, params: l.params, panels: compact(l.panels) };
+  return { format: DASH_FORMAT, version: DASH_VERSION, refresh: l.refresh, height: l.height, params: l.params, data: l.data, links: l.links, panels: compact(l.panels) };
 }

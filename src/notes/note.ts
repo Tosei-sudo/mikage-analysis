@@ -2,6 +2,7 @@
 // 行は入れない（業務データを残さない。開いた人の読める表から読み直す）。列は名前で持つので、列の順が変わっても使える。
 import type { LayerSpec, Place } from "../map/spec";
 import { cleanIcon, cleanIcons } from "../icons/icons";
+import { colorsOf } from "../ui/sql/chart-model";
 
 export const NOTE_FORMAT = "mikage-analysis-note";
 export const NOTE_VERSION = 1;
@@ -12,6 +13,10 @@ export interface NoteChart {
   x: string;
   ys: string[];
   color: string;
+  /** 系列ごとの色（系列の名前 → #rrggbb）。 */
+  colors?: Record<string, string>;
+  /** 凡例（auto・show・hide）。 */
+  legend?: "auto" | "show" | "hide";
 }
 
 export interface NoteEntry {
@@ -95,7 +100,7 @@ export function parseNote(text: string, problems: string[] = []): Note {
       title: str(e.title, `問い ${i + 1}`), lang: e.lang === "sparql" ? "sparql" : "sql", text: e.text,
       values: isObj(e.values) ? Object.fromEntries(Object.entries(e.values).filter(([, x]) => typeof x === "string")) as Record<string, string> : {},
       view: e.view === "chart" || e.view === "map" ? e.view : "table",
-      chart: c ? { kind: c.kind as NoteChart["kind"], x: str(c.x), ys: Array.isArray(c.ys) ? c.ys.filter((y): y is string => typeof y === "string") : [], color: str(c.color) } : null,
+      chart: c ? chartLook({ kind: c.kind as NoteChart["kind"], x: str(c.x), ys: Array.isArray(c.ys) ? c.ys.filter((y): y is string => typeof y === "string") : [], color: str(c.color) }, c) : null,
       map: map.filter((m): m is LayerSpec => Boolean(m)),
       ...(isObj(e.analysis) && typeof e.analysis.kind === "string" && typeof e.analysis.layer === "string" ? { analysis: e.analysis as NoteAnalysis } : {}),
     });
@@ -103,18 +108,27 @@ export function parseNote(text: string, problems: string[] = []): Note {
   return { title: str(v.title, "分析ノート"), savedAt: str(v.savedAt), entries };
 }
 
+/** 色と凡例の決め方を足す（読めるものだけ）。 */
+function chartLook<T extends object>(base: T, v: { colors?: unknown; legend?: unknown }): T & Pick<NoteChart, "colors" | "legend"> {
+  const colors = colorsOf(v.colors);
+  const legend = v.legend === "show" || v.legend === "hide" ? v.legend : undefined;
+  return { ...base, ...(colors ? { colors } : {}), ...(legend ? { legend } : {}) };
+}
+
+type SpecLike = { kind: NoteChart["kind"]; x: number; ys: number[]; color: number; colors?: Record<string, string>; legend?: "auto" | "show" | "hide" };
+
 /** グラフの決め方（列の番号）→ ノート（列の名前）。 */
-export function chartToNote(spec: { kind: NoteChart["kind"]; x: number; ys: number[]; color: number }, columns: string[]): NoteChart {
+export function chartToNote(spec: SpecLike, columns: string[]): NoteChart {
   const name = (i: number) => (i >= 0 && i < columns.length ? columns[i] : "");
-  return { kind: spec.kind, x: name(spec.x), ys: spec.ys.map(name), color: name(spec.color) };
+  return chartLook({ kind: spec.kind, x: name(spec.x), ys: spec.ys.map(name), color: name(spec.color) }, spec);
 }
 
 /** ノートのグラフ → 列の番号（列がなければ null）。 */
-export function chartFromNote(c: NoteChart, columns: string[]): { kind: NoteChart["kind"]; x: number; ys: number[]; color: number } | null {
+export function chartFromNote(c: NoteChart, columns: string[]): SpecLike | null {
   const at = (n: string) => (n ? columns.indexOf(n) : -1);
   const x = at(c.x);
   if (x < 0) return null;
   const ys = c.ys.map(at);
   if (c.ys.some((n, k) => n && ys[k] < 0)) return null;
-  return { kind: c.kind, x, ys: ys.length ? ys : [-1], color: at(c.color) };
+  return chartLook({ kind: c.kind, x, ys: ys.length ? ys : [-1], color: at(c.color) }, c);
 }

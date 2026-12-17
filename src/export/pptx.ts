@@ -57,20 +57,24 @@ function deck(t: DeckText): { pptx: PptxGenJS; slide: PptxGenJS.Slide; body: Box
 // ---- グラフ --------------------------------------------------------------------------------------
 
 export interface ChartSeries { name: string; values: (number | null)[]; color: string }
-export type ChartDeck =
+export type ChartDeck = (
   /** 棒（horizontal で横向き。ヒストグラムは縦で隙間を狭く）。 */
   | { kind: "bar"; horizontal: boolean; hist?: boolean; categories: string[]; series: ChartSeries[]; xTitle: string; yTitle: string }
   /** 時刻の折れ線（日付の軸）。times はミリ秒。 */
   | { kind: "time"; times: number[]; series: ChartSeries[]; xTitle: string; yTitle: string; withTime: boolean; markers: boolean }
   /** 数の横軸（散布図、lines で線をつなぐ）。 */
-  | { kind: "xy"; xs: number[]; series: ChartSeries[]; xTitle: string; yTitle: string; lines: boolean };
+  | { kind: "xy"; xs: number[]; series: ChartSeries[]; xTitle: string; yTitle: string; lines: boolean }
+) & {
+  /** 凡例（なければ系列が 2 つ以上のとき）。 */
+  legend?: boolean;
+};
 
 /** ミリ秒 → Excel の日付の数（時刻の表示の時刻: 日本時間・UTC、core/zone.ts）。 */
 export const excelDate = (ms: number) => (ms + offsetMs()) / 86400000 + 25569;
 
 export function chartDeck(c: ChartDeck, t: DeckText): PptxGenJS {
   const { pptx, slide, body } = deck(t);
-  const many = c.series.length > 1;
+  const many = c.legend ?? c.series.length > 1;
   const common = {
     ...body,
     chartColors: c.series.map((s) => hex(s.color)),

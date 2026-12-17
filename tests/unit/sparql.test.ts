@@ -142,7 +142,7 @@ describe("表から RDF", () => {
 
 describe("SPARQL の結果のグラフ", () => {
   it("項目は IRI の列より名前の列を使う", async () => {
-    const { autoSpec } = await import("../../src/ui/sql/Chart");
+    const { autoSpec } = await import("../../src/ui/sql/chart-model");
     const spec = autoSpec(["地域", "名前", "数"], [["地域:NA-000001", "東京湾", 7], ["地域:NA-000101", "横須賀港", 2]]);
     expect(spec).toMatchObject({ kind: "bar", x: 1, ys: [2] });
     // 名前の列がなければ IRI の列
