@@ -4727,55 +4727,6 @@
     }
    ]
   },
-  "TBL_IMAGE_DONE": {
-   "title": "判読済み",
-   "geometry": null,
-   "setting": "imageDone",
-   "writable": true,
-   "editTracking": true,
-   "fields": [
-    {
-     "name": "IMAGE_ID",
-     "alias": "画像ID",
-     "type": "TEXT",
-     "role": "imageId",
-     "length": 255
-    },
-    {
-     "name": "CATALOG_NAME",
-     "alias": "カタログ",
-     "type": "TEXT",
-     "role": "catalog",
-     "length": 255
-    },
-    {
-     "name": "SENSOR",
-     "alias": "センサー",
-     "type": "TEXT",
-     "role": "sensor",
-     "length": 255
-    },
-    {
-     "name": "IMAGE_TIME",
-     "alias": "撮像日時",
-     "type": "DATE",
-     "role": "imageTime"
-    },
-    {
-     "name": "DONE_USER",
-     "alias": "判読者",
-     "type": "TEXT",
-     "role": "user",
-     "length": 255
-    },
-    {
-     "name": "DONE_AT",
-     "alias": "判読済みの日時",
-     "type": "DATE",
-     "role": "at"
-    }
-   ]
-  },
   "TBL_DASHBOARD": {
    "title": "ダッシュボード",
    "geometry": null,
@@ -4829,6 +4780,55 @@
      "alias": "版",
      "type": "LONG",
      "role": "revision"
+    }
+   ]
+  },
+  "TBL_IMAGE_DONE": {
+   "title": "判読済み",
+   "geometry": null,
+   "setting": "imageDone",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "IMAGE_ID",
+     "alias": "画像ID",
+     "type": "TEXT",
+     "role": "imageId",
+     "length": 255
+    },
+    {
+     "name": "CATALOG_NAME",
+     "alias": "カタログ",
+     "type": "TEXT",
+     "role": "catalog",
+     "length": 255
+    },
+    {
+     "name": "SENSOR",
+     "alias": "センサー",
+     "type": "TEXT",
+     "role": "sensor",
+     "length": 255
+    },
+    {
+     "name": "IMAGE_TIME",
+     "alias": "撮像日時",
+     "type": "DATE",
+     "role": "imageTime"
+    },
+    {
+     "name": "DONE_USER",
+     "alias": "判読者",
+     "type": "TEXT",
+     "role": "user",
+     "length": 255
+    },
+    {
+     "name": "DONE_AT",
+     "alias": "判読済みの日時",
+     "type": "DATE",
+     "role": "at"
     }
    ]
   }
