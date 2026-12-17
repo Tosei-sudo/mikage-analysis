@@ -2,13 +2,13 @@
 // 左に条件（保存・更新・絞り込み）、まん中にカード（古いものが上、いちばん下が新しい）、右に地図。
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { effect } from "@preact/signals-react";
-import { ArrowDownIcon, EllipsisIcon, MapPinIcon, PencilIcon, RefreshCwIcon, XIcon } from "lucide-react";
+import { ArrowDownIcon, CheckIcon, EllipsisIcon, HistoryIcon, MapPinIcon, PencilIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import * as st from "./state";
 import * as fm from "./feed-map";
 import { thumbUrl } from "./api";
 import {
-  CHOSEN_KINDS, clock, conditionsText, daysAgo, intervalText, joinWhen, nextAt, splitWhen, timeText, type Area, type AreaChoices, type Card,
-  type ChosenKind, type Conditions, type Period,
+  CHOSEN_KINDS, clock, conditionsText, daysAgo, doneText, historyByDay, intervalText, joinWhen, lineRating, nextAt, ratingOf, ratingTone, splitWhen,
+  timeText, undone, type Area, type AreaChoices, type Card, type ChosenKind, type Conditions, type Period, type Review,
 } from "./model";
 import { status } from "../core/esri.js";
 import { zoneName } from "../core/zone";
@@ -19,6 +19,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Bar, Check, FieldRow, Note, Notice, Section } from "@/components/app";
 import { cn } from "@/lib/utils";
 
@@ -374,7 +375,10 @@ function FilterBox() {
   const cardSensors = [...new Set(st.cards.value.map((c) => c.sensor).filter(Boolean))].sort();
   return (
     <Section title="絞り込み" className="feedBox">
-      <Check checked={st.choices.value.unreadOnly} onChange={(v) => void st.setChoice("unreadOnly", v)} className="py-0.5">未読のみ</Check>
+      {s.done ? (
+        <Check checked={st.choices.value.undoneOnly} onChange={(v) => void st.setChoice("undoneOnly", v)} className="py-0.5"
+          title="判読済みにしていない画像のみ（この画面で判読済みにしたものは、切り替えるまで残す）">未判読のみ</Check>
+      ) : null}
       {s.observations ? (
         <FieldRow label="観測記録">
           <NativeSelect aria-label="観測記録で絞り込み" containerClassName="w-full" value={f.records} onChange={(e) => st.setFilters({ records: e.target.value as "all" | "none" | "some" })}>
@@ -458,6 +462,30 @@ function Files({ card }: { card: Card }) {
   );
 }
 
+/** 評価の色（MIKAGE の画像カタログの「評価」の列と同じ: 可は緑、一部は黄、不可は赤）。 */
+const TONE = {
+  good: "border-success/60 bg-success/10 text-success",
+  part: "border-warning/60 bg-warning/10 text-warning",
+  bad: "border-destructive/60 bg-destructive/10 text-destructive",
+  "": "text-muted-foreground",
+} as const;
+/** 色つきの行の上の評価（白地に評価の色の文字）。 */
+const PILL = {
+  good: "border-success/60 text-success",
+  part: "border-warning/60 text-warning",
+  bad: "border-destructive/60 text-destructive",
+  "": "text-muted-foreground",
+} as const;
+
+/** カードの頭の評価（画像カタログの「評価」の列と同じ文字。行ごとはポインターを置くと）。 */
+function ReviewBadge({ review }: { review: Review }) {
+  return (
+    <Badge variant="outline" className={cn("review font-normal", TONE[ratingTone(review.rating)])} title={["画像の評価", ...review.lines].join("\n")}>
+      評価 {review.text}
+    </Badge>
+  );
+}
+
 function Features({ card }: { card: Card }) {
   const d = st.details.value.get(card.key);
   if (!card.details) return null;
@@ -469,9 +497,16 @@ function Features({ card }: { card: Card }) {
         <div className="sect mb-1" key={i}>
           <ColHead>{s.heading}</ColHead>
           <ul className="text-[13px]">
-            {s.lines.map((l, j) => (
-              <li key={j} className={cn("rounded-sm px-1 py-px [overflow-wrap:anywhere]", l.color && "colored my-px")} style={l.color ? { background: l.color, color: textOn(l.color) } : undefined}>{l.text}</li>
-            ))}
+            {s.lines.map((l, j) => {
+              // 共有の関心地域の行: その地域の画像の評価（tsudo 2026-12-18「画像の評価ついたらそれも画面に反映したい」）
+              const r = lineRating(l, card.review);
+              return (
+                <li key={j} data-area={l.key} className={cn("rounded-sm px-1 py-px [overflow-wrap:anywhere]", l.color && "colored my-px")} style={l.color ? { background: l.color, color: textOn(l.color) } : undefined}>
+                  {l.text}
+                  {r ? <span className={cn("rating ml-1.5 inline-block rounded-sm border bg-background px-1 text-[11px] leading-4 font-semibold", PILL[ratingTone(ratingOf(r))])} title="画像の評価">{r}</span> : null}
+                </li>
+              );
+            })}
           </ul>
         </div>
       ))}
@@ -493,13 +528,16 @@ function CardView({ card, observe }: { card: Card; observe: (el: Element | null)
   const entry = s.catalogs.find((x) => x.label === card.catalog);
   const withoutFiles = entry ? !entry.files : !card.files;
   const on = st.current.value === card.key;
+  const todo = undone(card);
+  const marking = st.marking.value.has(card.key);
   return (
     <article data-key={card.key} ref={observe} onMouseEnter={() => { st.current.value = card.key; fm.highlight(card.key); }}
-      className={cn("card mb-2.5 scroll-m-2 rounded-lg border bg-card px-3 pt-2 pb-3 text-card-foreground shadow-xs", !card.read && "unread border-l-4 border-l-primary", on && "current ring-2 ring-[#f47230]/40")}>
+      className={cn("card mb-2.5 scroll-m-2 rounded-lg border bg-card px-3 pt-2 pb-3 text-card-foreground shadow-xs", todo && "undone border-l-4 border-l-primary", card.done !== null && "done", on && "current ring-2 ring-[#f47230]/40")}>
       <header className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-        {card.read ? null : <span className="size-2 rounded-full bg-primary" title="未読" aria-label="未読" />}
+        {todo ? <span className="size-2 rounded-full bg-primary" title="未判読" aria-label="未判読" /> : null}
         <b className="id text-[15px] font-semibold break-all">{card.id}</b>
         <span className="when text-muted-foreground tabular-nums">{timeText(card.acquired, true)}</span>
+        {card.review ? <ReviewBadge review={card.review} /> : null}
         {card.arrived !== null ? <Badge className="new bg-[#f47230] text-white">新着 {clock(card.arrived)}</Badge> : null}
         {card.records !== null ? (
           <Badge variant="outline" className={cn("recs font-normal text-muted-foreground", card.records && "some border-success text-success")}>
@@ -511,7 +549,17 @@ function CardView({ card, observe }: { card: Card; observe: (el: Element | null)
             ? <Button size="sm" onClick={() => void st.command("record", card)} title="観測記録の画像一覧に追加（画像 ID・撮像日時・範囲はカタログから取得）">ファイルなしで記録</Button>
             : <Button size="sm" onClick={() => void st.command("open", card)} title="チェックした画像ファイルを MIKAGE（QGIS）で開いて、その画像へ移動">MIKAGE で開く</Button>}
           <Button variant="outline" size="sm" onClick={() => void st.command("map", card)} title="QGIS の地図をこの画像の範囲へ移動して点滅"><MapPinIcon />MIKAGE の地図に表示</Button>
-          <Button variant="outline" size="sm" disabled={card.read} onClick={() => void st.markRead([card.key])}>既読</Button>
+          {card.markable && card.done === null ? (
+            <Button variant="outline" size="sm" className="markDone" disabled={marking} onClick={() => void st.setDone([card.key], true)}
+              title="この画像の判読を終えた印（自分の進捗。どの PC でも同じ。判読の履歴に入る）"><CheckIcon />判読済み</Button>
+          ) : null}
+          {card.markable && card.done !== null ? (
+            <span className="doneMark inline-flex items-center gap-1">
+              <Badge className="doneBadge bg-success text-white"><CheckIcon />判読済み{card.done ? ` ${doneText(card.done)}` : ""}</Badge>
+              <Button variant="ghost" size="sm" className="undo h-7 px-2 text-muted-foreground" disabled={marking} onClick={() => void st.setDone([card.key], false)}
+                title="判読済みを取消（判読の履歴からも消える）">取消</Button>
+            </span>
+          ) : null}
         </span>
       </header>
       <div className="body grid grid-cols-[270px_minmax(230px,1.2fr)_minmax(130px,0.7fr)_minmax(170px,1fr)] items-start gap-x-3.5 gap-y-2.5 @max-[880px]:grid-cols-[270px_minmax(0,1fr)] @max-[620px]:grid-cols-1">
@@ -558,16 +606,16 @@ function CardList() {
   }
   useEffect(() => () => { near.current?.disconnect(); seen.current?.disconnect(); }, []);
   const observe = (el: Element | null) => { if (el) { near.current?.observe(el); seen.current?.observe(el); } };
-  // 条件を変えて並べ直したら: いちばん古い未読（なければいちばん下）を出す
+  // 条件を変えて並べ直したら: いちばん古い未判読（なければいちばん下）を出す
   useEffect(() => {
     const at = st.lastAt.value;
     const first = st.shown.value;
     const mark = JSON.stringify(first);
     if (!at || !list.current || placed.current === mark) return;
     placed.current = mark;
-    const target = v.cards.find((c) => !c.read) ?? v.cards[v.cards.length - 1];
+    const target = v.cards.find(undone) ?? v.cards[v.cards.length - 1];
     const el = target && list.current.querySelector(`[data-key="${CSS.escape(target.key)}"]`);
-    if (el) (el as HTMLElement).scrollIntoView({ block: v.cards.find((c) => !c.read) ? "start" : "end" });
+    if (el) (el as HTMLElement).scrollIntoView({ block: v.cards.find(undone) ? "start" : "end" });
   });
   const arrivals = st.unseenArrivals.value;
   return (
@@ -592,22 +640,106 @@ function CardList() {
   );
 }
 
+/** 「表示中をすべて判読済み」（押すと確かめる欄）。 */
+function DoneAll() {
+  const [asking, setAsking] = useState(false);
+  const keys = st.shownUndone();
+  if (!asking) {
+    return <Button variant="outline" size="sm" className="doneAll" disabled={!keys.length} onClick={() => setAsking(true)}
+      title="絞り込みで表示中のカードのうち、未判読のものをすべて判読済みに"><CheckIcon />表示中をすべて判読済み</Button>;
+  }
+  return (
+    <span className="doneAllAsk inline-flex flex-wrap items-center gap-1.5 rounded-md border border-primary/40 bg-primary/5 px-2 py-0.5">
+      <span>表示中の未判読 {fmt(keys.length)} 件を判読済みに</span>
+      <Button size="sm" autoFocus disabled={!keys.length} onClick={async () => { if (await st.setDone(keys, true)) setAsking(false); }}>判読済みにする</Button>
+      <Button variant="outline" size="sm" onClick={() => setAsking(false)}>取消</Button>
+    </span>
+  );
+}
+
+const HISTORY_DAYS = [1, 7, 30, 90, 366];
+
+/** 判読の履歴（自分の判読済み、新しいものが先。日ごとの件数）。 */
+function HistoryDialog({ onClose }: { onClose: () => void }) {
+  const s = st.state.value!;
+  const [days, setDays] = useState(s.historyDays || 30);
+  useEffect(() => { void st.loadHistory(days); }, [days]);
+  const h = st.history.value;
+  const groups = h ? historyByDay(h.items) : [];
+  const inCards = new Map(st.cards.value.map((c) => [c.id, c.key] as const));
+  const goTo = (key: string) => {
+    onClose();
+    setTimeout(() => {
+      const el = document.querySelector(`#feedView [data-key="${CSS.escape(key)}"]`) as HTMLElement | null;
+      el?.scrollIntoView({ block: "start", behavior: "smooth" });
+      st.current.value = key;
+      fm.highlight(key);
+    }, 50);
+  };
+  return (
+    <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
+      <DialogContent className="historyDialog max-h-[85vh] overflow-hidden sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>判読の履歴</DialogTitle>
+          <DialogDescription>自分が判読済みにした画像（どの PC でも同じ）。取消したものは除外</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-wrap items-center gap-2 text-[13px]">
+          <NativeSelect aria-label="判読の履歴の期間" value={String(days)} onChange={(e) => setDays(Number(e.target.value))}>
+            {HISTORY_DAYS.map((n) => <NativeSelectOption key={n} value={String(n)}>{`直近 ${n} 日`}</NativeSelectOption>)}
+          </NativeSelect>
+          <span className="total" aria-live="polite">{st.historyBusy.value ? "取得中…" : h ? `${fmt(h.items.length)} 件${h.cut ? "（多すぎるため新しいものから一部）" : ""}` : ""}</span>
+        </div>
+        {st.historyError.value ? <Notice tone="warn">{st.historyError.value}</Notice> : null}
+        <div className="historyList -mx-1 min-h-0 overflow-auto px-1" style={{ maxHeight: "calc(85vh - 10rem)" }}>
+          {h && !h.items.length && !st.historyBusy.value ? <Note className="py-4 text-center">この期間の判読済みなし</Note> : null}
+          {groups.map((g) => (
+            <section key={g.day} className="historyDay mb-2">
+              <h4 className="sticky top-0 flex items-baseline gap-2 border-b bg-background py-1 text-[13px] font-semibold">{g.day}<span className="count font-normal text-muted-foreground">{fmt(g.items.length)} 件</span></h4>
+              <table className="w-full table-fixed border-collapse text-[13px]">
+                <colgroup><col className="w-16" /><col /><col className="w-[34%]" /><col className="w-36" /></colgroup>
+                <tbody>
+                  {g.items.map((x, i) => {
+                    const key = inCards.get(x.imageId);
+                    return (
+                      <tr key={i} className="border-b border-border/50">
+                        <td className="py-0.5 pr-3 whitespace-nowrap text-muted-foreground tabular-nums">{x.at ? clock(x.at) : ""}</td>
+                        <td className="py-0.5 pr-3 [overflow-wrap:anywhere]">
+                          {key ? <button type="button" className="text-left text-primary hover:underline" onClick={() => goTo(key)} title="一覧のカードへ">{x.imageId}</button> : x.imageId}
+                        </td>
+                        <td className="py-0.5 pr-3 text-muted-foreground [overflow-wrap:anywhere]">{[x.catalog, x.sensor].filter(Boolean).join("・")}</td>
+                        <td className="py-0.5 text-right whitespace-nowrap text-muted-foreground tabular-nums" title="撮像日時">{timeText(x.imageTime)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </section>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function TopBar() {
   const cards = st.cards.value;
   const v = st.visible.value;
   const s = st.state.value!;
   const c = st.shown.value;
+  const [historyOpen, setHistoryOpen] = useState(false);
   const filtered = v.cards.length !== cards.length;
   const text = c ? `${st.savedName.value ? `「${st.savedName.value}」 ` : ""}${conditionsText(c, s.catalogs, st.areaChoices.value.labels)}` : "";
   return (
     <div className="feedTop flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[13px]">
-      <div className="counts flex min-w-0 flex-1 items-baseline gap-x-2.5 whitespace-nowrap">
-        {c ? <span><b>{fmt(cards.length)} 件</b>・未読 {fmt(st.unread.value)} 件{filtered ? `（絞り込み ${fmt(v.cards.length)} 件）` : ""}</span> : <span>検索前</span>}
+      <div className="counts flex min-w-0 grow basis-40 items-baseline gap-x-2.5 whitespace-nowrap">
+        {c ? <span className="shrink-0"><b>{fmt(cards.length)} 件</b>{s.done ? `・未判読 ${fmt(st.undoneCount.value)} 件` : ""}{filtered ? `（絞り込み ${fmt(v.cards.length)} 件）` : ""}</span> : <span>検索前</span>}
         {c ? <span className="cond min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground" title={`表示中の条件: ${text}`}>{text}</span> : null}
       </div>
       <Check checked={st.choices.value.closePrevious} onChange={(v2) => void st.setChoice("closePrevious", v2)} title="「MIKAGE で開く」のたびに、前にこの画面から開いた画像を閉じる">前の画像を閉じる</Check>
       <Check checked={st.choices.value.notify} onChange={(v2) => void st.setChoice("notify", v2)} title="新着をブラウザの通知で表示（このページを開いている間）">通知を受信</Check>
-      <Button variant="outline" size="sm" disabled={!st.unread.value} onClick={() => void st.markAllRead()}>すべて既読</Button>
+      {s.done && c ? <DoneAll /> : null}
+      {s.done ? <Button variant="outline" size="sm" className="historyButton" onClick={() => setHistoryOpen(true)} title="自分が判読済みにした画像（日ごとの件数）"><HistoryIcon />判読の履歴</Button> : null}
+      {historyOpen ? <HistoryDialog onClose={() => setHistoryOpen(false)} /> : null}
     </div>
   );
 }
@@ -631,7 +763,7 @@ export function FeedView() {
       fm.setFootprints(st.visible.value.cards);
       fm.highlight(st.current.peek());
     });
-    const title = effect(() => { void st.unread.value; void st.active.value; st.updateTitle(); });
+    const title = effect(() => { void st.undoneCount.value; void st.active.value; st.updateTitle(); });
     if (!started) { started = true; void st.start(); }
     return () => { stop(); title(); };
   }, []);

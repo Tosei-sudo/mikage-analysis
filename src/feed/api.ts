@@ -1,7 +1,8 @@
 // 新着画像の窓口（MIKAGE の mikage/feed/…。QGIS_SKYWATCH の mikage/core/feed.py）。
-// ページが送るのはカードの鍵とファイルの番号だけ（パス・URL は送らない）。検索・開く・既読は MIKAGE がする。
+// ページが送るのはカードの鍵とファイルの番号だけ（パス・URL は送らない）。検索・開く・判読済みは MIKAGE がする
+// （判読済みの表に書くのは MIKAGE。このページは ArcGIS へ書かない）。
 import { MIKAGE_GONE } from "../core/mikage";
-import type { AreaChoices, Conditions, Choices, Details, FeedState, Last, Saved, SearchResult } from "./model";
+import type { AreaChoices, Conditions, Choices, Details, FeedState, History, Last, Saved, SearchResult } from "./model";
 
 /** 頼みが通らなかったとき（MIKAGE の理由をそのまま）。 */
 export class FeedError extends Error {}
@@ -33,7 +34,10 @@ export const feedState = () => call<FeedState>("state");
 export const feedSensors = (catalog: string) => call<{ sensors: string[] }>(`sensors?catalog=${encodeURIComponent(catalog)}`);
 export const feedSearch = (conditions: Conditions) => call<SearchResult>("search", { conditions });
 export const feedDetails = (key: string) => call<Details>("details", { key });
-export const feedRead = (keys: string[], read = true) => call<{ ok: boolean }>("read", { keys, read });
+/** 「判読済み」（done: false で取消）: カードごとの判読済みの時刻（取消は null）。 */
+export const feedDone = (keys: string[], done = true) => call<{ ok: boolean; done: Record<string, number | null> }>("done", { keys, done });
+/** 判読の履歴（直近 days 日の自分の判読済み）。 */
+export const feedHistory = (days: number) => call<History>(`history?days=${encodeURIComponent(String(days))}`);
 export const feedLast = (last: { conditions: Conditions; interval: number; name: string; choices: Choices }) => call<{ last: Last }>("last", last);
 export const feedSave = (name: string, conditions: Conditions, interval: number) => call<{ saved: Saved[]; name: string }>("save", { name, conditions, interval });
 export const feedRename = (name: string, to: string) => call<{ saved: Saved[]; last: Last | null }>("rename", { name, to });

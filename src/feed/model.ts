@@ -1,6 +1,6 @@
-import { clockText, timeText as zoneTimeText, valueText } from "../core/zone";
+import { clockText, dayText, partsOf, timeText as zoneTimeText, valueText } from "../core/zone";
 // 新着画像の画面の決まり（画面の部品なし。単体のテストで確かめる）。
-// 検索・既読・保存は MIKAGE がする（QGIS_SKYWATCH の mikage/core/feed.py）。ページは見せる・選ぶ・頼むだけ。
+// 検索・判読済み・保存は MIKAGE がする（QGIS_SKYWATCH の mikage/core/feed.py）。ページは見せる・選ぶ・頼むだけ。
 
 /**
  * 期間: 直近 n 日・日時（始め・終わりとも "2026-12-01" か "2026-12-01 10:00"。日付だけなら終日、空なら端なし）・指定なし。
@@ -45,7 +45,8 @@ export interface Conditions {
 
 /** ページの表示の選び方（MIKAGE が最後の条件と一緒に覚える）。 */
 export interface Choices {
-  unreadOnly: boolean;
+  /** 未判読のみ。 */
+  undoneOnly: boolean;
   closePrevious: boolean;
   notify: boolean;
 }
@@ -108,6 +109,24 @@ export interface FeedState {
   defaultInterval: number;
   observations: boolean;
   maxImages: number;
+  /** 判読済みの表（imageDone）がある: 「判読済み」のボタン・未判読のみ・判読の履歴。 */
+  done: boolean;
+  /** 画像の評価の表（imageReviews）がある。 */
+  reviews: boolean;
+  /** 判読の履歴の既定の日数。 */
+  historyDays: number;
+}
+
+/**
+ * 画像の評価（MIKAGE の画像の評価。画像 × 共有の関心地域ごと）: text は画像カタログの「評価」の列と同じ文字、
+ * rating はその色（可・一部・不可）、lines は行ごと、whole は画像全体の評価、areas は共有の関心地域の鍵ごと。
+ */
+export interface Review {
+  text: string;
+  rating: string;
+  lines: string[];
+  whole: string;
+  areas: Record<string, string>;
 }
 
 /** カードの頭（検索の答え）。 */
@@ -123,7 +142,12 @@ export interface Head {
   files: boolean;
   thumb: boolean;
   details: boolean;
-  read: boolean;
+  /** 判読済みにできる（判読済みの表があり、画像 ID がある）。 */
+  markable: boolean;
+  /** 自分が判読済みにした時刻（表に時刻がなければ 0）。まだなら null。 */
+  done: number | null;
+  /** 画像の評価（なければ null）。 */
+  review: Review | null;
   /** 観測記録の件数（保存先がなければ null）。 */
   records: number | null;
 }
@@ -131,6 +155,8 @@ export interface Head {
 export interface Line {
   text: string;
   color: string | null;
+  /** 共有の関心地域の鍵（画像の評価がこの鍵で付く）。 */
+  key?: string;
 }
 
 export interface Details {
@@ -155,7 +181,7 @@ export interface Card extends Head {
   arrived: number | null;
 }
 
-export const DEFAULT_CHOICES: Choices = { unreadOnly: false, closePrevious: true, notify: false };
+export const DEFAULT_CHOICES: Choices = { undoneOnly: false, closePrevious: true, notify: false };
 
 /** はじめの条件（最初のカタログ・範囲なし・撮像日時は直近 7 日）。 */
 export function defaultConditions(catalog = ""): Conditions {
@@ -182,26 +208,32 @@ export function mergeCards(cards: Card[], images: Head[], at: number, first: boo
 export type RecordFilter = "all" | "none" | "some";
 
 export interface Filters {
-  unreadOnly: boolean;
+  /** 未判読のみ。 */
+  undoneOnly: boolean;
   records: RecordFilter;
   sensor: string;
   /** 写っている地物の名前（部分一致、大文字小文字・全角半角は区別しない）。 */
   feature: string;
 }
 
-export const NO_FILTERS: Filters = { unreadOnly: false, records: "all", sensor: "", feature: "" };
+export const NO_FILTERS: Filters = { undoneOnly: false, records: "all", sensor: "", feature: "" };
 
 /** 比べるための文字（NFKC・小文字・カタカナをひらがなに）。 */
 export function fold(text: string): string {
   return text.normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
 }
 
+/** まだ判読済みにしていない（判読済みにできるカードだけ）。 */
+export function undone(card: Head): boolean {
+  return card.markable && card.done === null;
+}
+
 /**
- * 絞り込みに合うか。kept: 未読のみの間にこの画面で既読にしたカード（切り替えるまで残す）。
+ * 絞り込みに合うか。kept: 未判読のみの間にこの画面で判読済みにしたカード（切り替えるまで残す）。
  * 地物の名前は、写っている地物を読んだカードだけで決める（まだのものは undefined: 調べ中）。
  */
 export function matches(card: Card, f: Filters, details: Details | undefined, kept: Set<string>): boolean | undefined {
-  if (f.unreadOnly && card.read && !kept.has(card.key)) return false;
+  if (f.undoneOnly && card.markable && card.done !== null && !kept.has(card.key)) return false;
   if (f.records === "none" && (card.records ?? 0) > 0) return false;
   if (f.records === "some" && !(card.records && card.records > 0)) return false;
   if (f.sensor && card.sensor !== f.sensor) return false;
@@ -265,9 +297,60 @@ export function nextAt(last: number | null, minutes: number): number | null {
   return last !== null && minutes > 0 ? last + minutes * 60_000 : null;
 }
 
-/** タブの題（未読があれば数を前に）。 */
-export function pageTitle(unread: number): string {
-  return `${unread > 0 ? `（${unread}）` : ""}新着画像 - MIKAGE`;
+/** タブの題（未判読があれば数を前に）。 */
+export function pageTitle(undoneCount: number): string {
+  return `${undoneCount > 0 ? `（${undoneCount}）` : ""}新着画像 - MIKAGE`;
+}
+
+/** 判読済みの印の時刻（「12/18 05:10」、UTC のときは後ろに「 UTC」。表に時刻がなければ空）。 */
+export function doneText(at: number | null): string {
+  if (!at) return "";
+  const p = partsOf(at);
+  return `${p.month}/${p.day} ${clockText(at)}`;
+}
+
+/** 評価の色の種類（MIKAGE の画像カタログの「評価」の列と同じ: 可は緑、一部は黄、不可は赤）。 */
+export function ratingTone(rating: string): "good" | "part" | "bad" | "" {
+  return rating === "可" ? "good" : rating === "一部" ? "part" : rating === "不可" ? "bad" : "";
+}
+
+/** 共有の関心地域の行に付ける評価（その地域の評価。なければ空）。 */
+export function lineRating(line: Line, review: Review | null): string {
+  return line.key && review ? review.areas[line.key] ?? "" : "";
+}
+
+/** 評価の文字の頭の評価（「不可（可視率 20%）」→「不可」）。 */
+export function ratingOf(text: string): string {
+  return /^(可|一部|不可)/.exec(text)?.[1] ?? "";
+}
+
+/** 判読の履歴の 1 件（MIKAGE の imageDone の自分の行）。 */
+export interface HistoryItem {
+  imageId: string;
+  at: number | null;
+  catalog: string;
+  sensor: string;
+  imageTime: number | null;
+}
+
+export interface History {
+  items: HistoryItem[];
+  /** 多すぎて途中まで。 */
+  cut: boolean;
+  days: number;
+}
+
+/** 判読の履歴を日ごとに（選んだ時刻の日。新しい日が先、日の中も新しいものが先。時刻のない行は「日時なし」）。 */
+export function historyByDay(items: HistoryItem[]): { day: string; items: HistoryItem[] }[] {
+  const out: { day: string; items: HistoryItem[] }[] = [];
+  const sorted = [...items].sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+  for (const item of sorted) {
+    const day = item.at ? dayText(item.at) : "日時なし";
+    const last = out[out.length - 1];
+    if (last && last.day === day) last.items.push(item);
+    else out.push({ day, items: [item] });
+  }
+  return out;
 }
 
 /**

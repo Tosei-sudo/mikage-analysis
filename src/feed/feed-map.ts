@@ -48,9 +48,10 @@ function footStyle(f: Feature): Style {
   const accent = cssVar("--primary", "#2257c9");
   if (on) return new Style({ stroke: new Stroke({ color: "#f47230", width: 3 }), fill: new Fill({ color: "rgba(244,114,48,0.25)" }), zIndex: 2 });
   return new Style({
-    stroke: new Stroke({ color: accent, width: f.get("read") ? 1 : 2 }),
-    fill: new Fill({ color: f.get("read") ? "rgba(34,87,201,0.03)" : "rgba(34,87,201,0.10)" }),
-    zIndex: f.get("read") ? 0 : 1,
+    // 判読済みは薄く
+    stroke: new Stroke({ color: accent, width: f.get("done") ? 1 : 2 }),
+    fill: new Fill({ color: f.get("done") ? "rgba(34,87,201,0.03)" : "rgba(34,87,201,0.10)" }),
+    zIndex: f.get("done") ? 0 : 1,
   });
 }
 
@@ -127,10 +128,10 @@ export function setArea(shape: Shape | null): void {
 }
 
 /** カードの範囲（絞り込みに合うカード）。 */
-export function setFootprints(cards: { key: string; footprint: number[][][] | null; read: boolean }[]): void {
+export function setFootprints(cards: { key: string; footprint: number[][][] | null; done: number | null }[]): void {
   footSource.clear();
   for (const c of cards) {
-    if (c.footprint && c.footprint.length) footSource.addFeature(new Feature({ geometry: polygonOf(c.footprint), key: c.key, read: c.read }));
+    if (c.footprint && c.footprint.length) footSource.addFeature(new Feature({ geometry: polygonOf(c.footprint), key: c.key, done: c.done !== null }));
   }
 }
 
