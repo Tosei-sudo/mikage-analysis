@@ -1,11 +1,11 @@
-// 新着画像の画面の状態と動き（検索・定期的な更新・既読・開く・条件の保存）。中身は MIKAGE が持つ（mikage/feed/…）。
+// 新着画像の画面の状態と動き（検索・定期的な更新・判読済み・開く・条件の保存）。中身は MIKAGE が持つ（mikage/feed/…）。
 import { batch, computed, signal } from "@preact/signals-react";
 import { status } from "../core/esri.js";
 import * as api from "./api";
 import * as fm from "./feed-map";
 import {
-  DEFAULT_CHOICES, NO_AREA_CHOICES, NO_FILTERS, conditionsProblem, defaultConditions, matches, mergeCards, nextAt, pageTitle,
-  type AreaChoices, type Card, type Choices, type Conditions, type Details, type FeedState, type Filters, type Saved, type Shape,
+  DEFAULT_CHOICES, NO_AREA_CHOICES, NO_FILTERS, conditionsProblem, defaultConditions, matches, mergeCards, nextAt, pageTitle, undone,
+  type AreaChoices, type Card, type Choices, type Conditions, type Details, type FeedState, type Filters, type History, type Saved, type Shape,
 } from "./model";
 
 export const state = signal<FeedState | null>(null);
@@ -32,8 +32,14 @@ export const details = signal<Map<string, Details>>(new Map());
 /** カードの「画像ファイル」でチェックを外した番号。 */
 export const unchecked = signal<Map<string, Set<number>>>(new Map());
 export const filters = signal<Filters>({ ...NO_FILTERS });
-/** 未読のみの間にこの画面で既読にしたカード（絞り込みを切り替えるまで残す）。 */
-export const keptRead = signal<Set<string>>(new Set());
+/** 未判読のみの間にこの画面で判読済みにしたカード（絞り込みを切り替えるまで残す）。 */
+export const keptDone = signal<Set<string>>(new Set());
+/** 判読済みを MIKAGE に頼んでいるカード（ボタンを押せなくする）。 */
+export const marking = signal<Set<string>>(new Set());
+/** 判読の履歴（開いたときに読む）。 */
+export const history = signal<History | null>(null);
+export const historyBusy = signal(false);
+export const historyError = signal("");
 /** 新着のうち、画面に出たもの（「↓ 新着 n 件」から外す）。 */
 export const seen = signal<Set<string>>(new Set());
 export const sensors = signal<string[]>([]);
@@ -44,10 +50,11 @@ export const active = signal(false);
 /** 描いている。 */
 export const drawingArea = signal(false);
 
-export const unread = computed(() => cards.value.filter((c) => !c.read).length);
+/** 未判読のカードの数（判読済みの表がなければ 0）。 */
+export const undoneCount = computed(() => cards.value.filter(undone).length);
 /** 絞り込みに合うカード（地物の名前は読んだものだけで決める。まだのものは pending）。 */
 export const visible = computed(() => {
-  const f = filters.value, d = details.value, kept = keptRead.value;
+  const f = filters.value, d = details.value, kept = keptDone.value;
   const out: Card[] = [];
   let pending = 0;
   for (const c of cards.value) {
@@ -69,7 +76,7 @@ const originalTitle = typeof document !== "undefined" ? document.title : "";
 
 export function updateTitle(): void {
   if (typeof document === "undefined") return;
-  document.title = active.value ? pageTitle(unread.value) : originalTitle;
+  document.title = active.value ? pageTitle(undoneCount.value) : originalTitle;
 }
 
 /** MIKAGE に最後の条件・間隔・選び方を覚えてもらう（まだ表示していなければ左の欄の条件）。 */
@@ -94,7 +101,7 @@ export async function start(): Promise<void> {
     batch(() => {
       interval.value = last?.interval ?? s.defaultInterval;
       choices.value = last ? { ...DEFAULT_CHOICES, ...last.choices } : { ...DEFAULT_CHOICES };
-      filters.value = { ...filters.value, unreadOnly: choices.value.unreadOnly };
+      filters.value = { ...filters.value, undoneOnly: choices.value.undoneOnly && s.done };
       const known = last && s.catalogs.some((c) => c.label === last.conditions.catalog || !last.conditions.catalog);
       form.value = known ? last!.conditions : defaultConditions(s.catalogs[0]?.label ?? "");
       if (!form.value.catalog) form.value = { ...form.value, catalog: s.catalogs[0]?.label ?? "" };
@@ -169,17 +176,23 @@ export async function search(first: boolean): Promise<void> {
   if (busy.value && !first) { schedule(); return; }
   const mine = ++token;
   busy.value = true;
+  const started = Date.now();
   try {
     const r = await api.feedSearch(c);
     if (mine !== token) return;
-    const { cards: next, arrived } = mergeCards(cards.value, r.images, r.at, first);
+    // 検索の間に判読済み・取消にしたカードは、その結果のまま（検索は前の状態を読んだかもしれない）
+    const images = r.images.map((h) => {
+      const m = marked.get(h.key);
+      return m && m.at >= started ? { ...h, done: m.done } : h;
+    });
+    const { cards: next, arrived } = mergeCards(cards.value, images, r.at, first);
     batch(() => {
       cards.value = next;
       notes.value = r.notes;
       area.value = r.area;
       lastAt.value = r.at;
       error.value = "";
-      if (first) { seen.value = new Set(); keptRead.value = new Set(); }
+      if (first) { seen.value = new Set(); keptDone.value = new Set(); }
     });
     fm.setArea(area.value);
     if (arrived.length) tell(arrived);
@@ -299,38 +312,66 @@ export async function setChoice(key: keyof Choices, on: boolean): Promise<void> 
     if (p !== "granted") { status("ブラウザが通知を拒否中。ブラウザのサイトの設定で通知を許可", "warn"); return; }
   }
   choices.value = { ...choices.value, [key]: on };
-  if (key === "unreadOnly") setFilters({ unreadOnly: on });
+  if (key === "undoneOnly") setFilters({ undoneOnly: on });
   setLastInfo();
 }
 
 export function setFilters(change: Partial<Filters>): void {
   batch(() => {
     filters.value = { ...filters.value, ...change };
-    keptRead.value = new Set();
+    keptDone.value = new Set();
   });
 }
 
-function markLocally(keys: string[]): void {
-  const set = new Set(keys);
-  batch(() => {
-    cards.value = cards.value.map((c) => (set.has(c.key) && !c.read ? { ...c, read: true } : c));
-    if (filters.value.unreadOnly) keptRead.value = new Set([...keptRead.value, ...keys]);
-  });
-  updateTitle();
-}
+/** 判読済み・取消にしたカードと、MIKAGE が答えた時刻（その前に始まった検索の結果より優先）。 */
+const marked = new Map<string, { done: number | null; at: number }>();
 
-export async function markRead(keys: string[]): Promise<void> {
-  if (!keys.length) return;
-  markLocally(keys);
+/**
+ * 「判読済み」（done: false で取消）。MIKAGE が判読済みの表（imageDone）の自分の行を足す・消す
+ * （tsudo 2026-12-18「DB管理して…履歴みたいに完了ボタン」）。書けたらカードを変える。
+ */
+export async function setDone(keys: string[], done: boolean): Promise<boolean> {
+  keys = keys.filter((k) => !marking.value.has(k));
+  if (!keys.length) return false;
+  marking.value = new Set([...marking.value, ...keys]);
   try {
-    await api.feedRead(keys, true);
+    const r = await api.feedDone(keys, done);
+    const at = Date.now();
+    for (const [k, v] of Object.entries(r.done)) marked.set(k, { done: v, at });
+    batch(() => {
+      cards.value = cards.value.map((c) => (c.key in r.done ? { ...c, done: r.done[c.key] } : c));
+      if (filters.value.undoneOnly && done) keptDone.value = new Set([...keptDone.value, ...keys]);
+      if (history.value) history.value = null;
+    });
+    updateTitle();
+    if (keys.length > 1) status(`${keys.length} 件を判読済みに`);
+    return true;
   } catch (e) {
     status((e as Error).message, "bad");
+    return false;
+  } finally {
+    const left = new Set(marking.value);
+    for (const k of keys) left.delete(k);
+    marking.value = left;
   }
 }
 
-export function markAllRead(): Promise<void> {
-  return markRead(cards.value.filter((c) => !c.read).map((c) => c.key));
+/** 「表示中をすべて判読済み」: 絞り込みで見えているカードのうち、未判読のもの。 */
+export function shownUndone(): string[] {
+  return visible.value.cards.filter(undone).map((c) => c.key);
+}
+
+/** 判読の履歴を読む（直近 days 日）。 */
+export async function loadHistory(days: number): Promise<void> {
+  historyBusy.value = true;
+  try {
+    history.value = await api.feedHistory(days);
+    historyError.value = "";
+  } catch (e) {
+    historyError.value = (e as Error).message;
+  } finally {
+    historyBusy.value = false;
+  }
 }
 
 /** 「MIKAGE で開く」・「MIKAGE の地図に表示」・「ファイルなしで記録」。 */
@@ -345,8 +386,8 @@ export async function command(name: "open" | "map" | "record", card: Card): Prom
     }
   }
   try {
+    // 開いても判読済みにしない（判読済みは本人がボタンで。tsudo 2026-12-18）
     const done = await api.feedCommand(name, card.key, extra);
-    markLocally([card.key]);
     if (done.message) status(`${card.id}: ${done.message}`);
   } catch (e) {
     status(`${card.id}: ${(e as Error).message}`, "bad");
