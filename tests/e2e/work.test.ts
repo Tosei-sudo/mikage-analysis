@@ -141,7 +141,7 @@ describe("分析ノート", () => {
     await page.click("#viewSql");
     await page.click(".sideBox .entries li >> nth=1 >> button.link");
     await idle();
-    expect(await page.$(".chartPane svg")).not.toBeNull();
+    expect(await page.$(".chartPane .echart canvas")).not.toBeNull();
     expect(await page.evaluate(() => (window as unknown as Win).__analysis.sql.resultTab.value)).toBe("chart");
   });
 

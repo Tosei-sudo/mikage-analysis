@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import JSZip from "jszip";
 import { chromium, type Browser, type Download, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { chartReady } from "./chart";
 
 const PAGE = pathToFileURL(join(__dirname, "..", "..", "dist", "index.html")).href;
 let browser: Browser;
@@ -129,7 +130,7 @@ describe("結果のグラフ", () => {
   it("棒のグラフを PNG と PowerPoint のグラフで保存（値が入る）", async () => {
     expect(await run(`SELECT KIND, COUNT(*) AS N FROM (${SITES}) GROUP BY KIND ORDER BY N DESC, KIND`)).toMatchObject({ error: "", rows: 3 });
     await page.click(".resBar button:has-text('グラフ')");
-    await page.waitForSelector(".chartBox svg");
+    await chartReady(page, ".chartPane");
     const png = await save(() => page.click(".chartBar button:has-text('PNG で保存')"));
     expect(isPng(png.bytes)).toBe(true);
     expect(png.name).toMatch(/^N（KIND/);

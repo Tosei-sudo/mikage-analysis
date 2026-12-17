@@ -35,6 +35,12 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
 - 編集: 見出しをドラッグして動かし、右下をドラッグして大きさを変える。パネルの「⋯」で「編集…」（題・問い・数値の列・グラフ・押して絞り込み・式）と「SQL で開いて編集」（SQL の画面で直して実行し、「パネルに反映」で戻る）
 - 共通の条件: パネルの SQL の `:名前` を上の欄でまとめて決める。空の値は `''`（`(:種類 = '' OR KIND = :種類)` で「指定なしはすべて」）。表・グラフ・地図のパネルの「押して絞り込み」は、押した行の列の値を `:名前` に入れる（もう一度押すと外す）
 - 式（JavaScript）: `transform(rows)` で値の変更、`style(x)` で色・文字（数値・表の行とセル・グラフの棒と点・地図の点）。道具は `num(v, 桁)`・`date(v, "YYYY-MM-DD")`・`scale(v, 最小, 最大, [色…])`・`palette(i)`。式は見えない iframe（`sandbox="allow-scripts"`）の中のワーカーで動き、外への通信・このページ・ブラウザの保存に届かない。3 秒で打ち切る。返した文字は文字のまま出し、色は CSS の色として読めるものだけ使う
+- データと連動（「編集」→「データ…」、SQL の結果の「ダッシュボードに追加」で見せ方「データ（連動の元）」）: データ = 記録 1 件が 1 行の問い（例: 観測記録の ID・種類・活動・撮像日時・位置）。開いたとき・更新のときに 1 回読み、ページの中の SQLite にデータの名前の表として入れる（ブラウザには残さない）。パネルの「元」をデータにすると、「項目と値を選ぶ」（項目の列・日／月／年ごと・件数／合計／平均／最小／最大・色分け）か、データの名前の表への SQL で作る
+  - 選ぶ: グラフの棒・点を押す（Ctrl・Shift で足す・外す）、折れ線・散布図はドラッグで範囲、地図は「四角で選ぶ」「投げ縄で選ぶ」「表示範囲で絞り込む」、表は行を押す。上の欄に「選択中: 種類 = 貨物船 ×」、Esc か「すべて解除」で外す。選択はアドレスに入れない
+  - ほかのパネルの反応（パネルの「⋯」→「ほかの選択で」）: 「絞り込む」（グラフ・数値・表の既定。グラフは絞った値を濃く、全体を薄く後ろに）・「強調する」（地図の既定。表は該当行を選んで先頭へ）・「連動しない」。自分の選択では自分を絞り込まない
+  - つなぐ列（「データ…」の下）: 別のデータどうしを列で結ぶ（例: 観測記録の IMAGE_ID ＝ 画像の IMG_ID）。片方で選ぶと、もう片方も同じ値の記録に絞り込む（3 つ以上も順にたどる）
+  - 絞り込みはページの中の SQLite だけで（ArcGIS へは読み直さない）。10 万行・8 パネルで、選んでから描き終わるまで 0.2 秒ほど
+- グラフの「色と凡例」（パネルの編集・SQL の画面）: 系列ごとの色、凡例の表示（自動＝系列が 2 つ以上・表示・非表示）。凡例を押すとその系列の表示・非表示、ダブルクリックでその系列のみ（もう一度で全部）
 - 自動更新（なし・1・5・10・30 分）と全画面
 - 高さ（「設定…」）: 「画面に合わせる」（既定。段の高さを見えている高さに合わせて 1 画面に収める。1 段 32 px 未満になるときは縦にスクロール）か「縦にスクロール」（1 段 56 px のまま縦長に）。編集中にパネルを上下の端へ運ぶと自動でスクロール。パネルはすぐ上が空いている間だけ上に詰める（ほかのパネルを飛び越えない）
 - 保存・複製・削除は MIKAGE が書く（`mikage/dashboards/…`、QGIS_SKYWATCH の `mikage/core/dashboards.py`。このページは ArcGIS へ `query` しか送らない）。変えられるのは作成者だけ（ほかの人は「複製」）。開いたあとにほかの画面で保存されていれば上書きしない（E301）
@@ -72,7 +78,7 @@ QGIS の「データ分析」と同じ書き方（SQLite の SQL。表は `TBL_�
 - 「読み込み計画」で、読まずに表ごとの条件・読む列・件数・要求の数を見られる
 - 読み取り（SELECT）の 1 文だけ。`:名前` と書くと実行のときに値を聞く
 - 「簡易集計」: 表・結合・条件・まとめる列・集計を選ぶと SQL ができる。左の「例」は設定ファイルの表に合わせた集計の例
-- 結果は「表」と「グラフ」（棒・折れ線・散布図・ヒストグラム）。表の行・グラフの棒や点を押す（Shift・Ctrl で足す、グラフはドラッグで範囲）と両方で選ばれる。「選択した行で絞り込み」「ネットワーク図に表示」「CSV で保存」「コピー」（タブ区切り）。グラフは「PNG で保存」（題と凡例つき）と「PowerPoint で保存」（PowerPoint のグラフ。値が入り、あとで直せる。点が 20,000 を超えたら画像）
+- 結果は「表」と「グラフ」（棒・折れ線・散布図・ヒストグラム。Apache ECharts で描く）。表の行・グラフの棒や点を押す（Shift・Ctrl で足す、折れ線・散布図はドラッグで範囲、何もないところを押すと解除）と両方で選ばれる。「色と凡例」で系列ごとの色と凡例の表示（凡例を押すと表示・非表示、ダブルクリックでその系列のみ）。「選択した行で絞り込み」「ネットワーク図に表示」「CSV で保存」「コピー」（タブ区切り）。グラフは「PNG で保存」（題と凡例つき）と「PowerPoint で保存」（PowerPoint のグラフ。値が入り、あとで直せる。点が 20,000 を超えたら画像）
 - 表ごとの上限（既定 100,000 行）を超えたら止まる。読み込み条件か WHERE で絞る
 
 ### SPARQL
@@ -176,7 +182,8 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 | `src/map/` | 地図: レイヤーの決め方と位置の列の見つけ方（`spec.ts`）、結果の行 → 形（`build.ts`）、色（`colors.ts`）、格子（`grid.ts`）、時刻（`time.ts`）、Canvas のヒートマップ（`heat.ts`）、背景地図（`basemap.ts`、MIKAGE の `basemaps.py` と同じ決まり） |
 | `src/work/` | 作業データ: 開いている作業データ（`store.ts`）、.sqlite のファイル（`file.ts`）、最新にする（`refresh.ts`） |
 | `src/notes/` | 分析ノートのファイル（`note.ts`） |
-| `src/dash/` | ダッシュボードの画面: 構成の形と格子・共通の条件・アドレス（`model.ts`）、MIKAGE への問い合わせ（`api.ts`）、式を閉じた場所で動かす（`script.ts`）、状態とパネルの問い（`state.ts`）、パネルの地図（`panel-map.ts`）、パネルの中身（`Panels.tsx`）、窓（`Editor.tsx`）、画面（`DashView.tsx`） |
+| `src/dash/` | ダッシュボードの画面: 構成の形と格子・共通の条件・アドレス・データから作るパネルの SQL（`model.ts`）、選択 → データの条件とつなぐ列（`link.ts`）、データの置き場（ページの中の SQLite、`data.ts`）、MIKAGE への問い合わせ（`api.ts`）、式を閉じた場所で動かす（`script.ts`）、状態とパネルの問い・連動（`state.ts`）、パネルの地図（`panel-map.ts`）、表のパネル（TanStack Table・Virtual、`TablePanel.tsx`）、パネルの中身（`Panels.tsx`）、窓（`Editor.tsx`）、画面（`DashView.tsx`） |
+| `src/chart/`・`src/ui/sql/chart-*.ts` | グラフ: ECharts の使う部品だけ（`src/chart/echarts.ts`）、結果 → 棒・点・系列（`chart-model.ts`、DOM なし）、ECharts の option（`chart-option.ts`、DOM なし）、描画と押す・範囲・凡例（`Chart.tsx`）、色と凡例（`ChartLook.tsx`）、PNG・PowerPoint（`chart-export.ts`・`chart-deck.ts`） |
 | `src/feed/` | 新着画像の画面: 型と並べ方・絞り込み（`model.ts`）、MIKAGE への問い合わせ（`api.ts`）、状態と定期の検索（`state.ts`）、小さな地図（`feed-map.ts`）、画面（`FeedView.tsx`） |
 | `src/schema/mikage-schema.json` | MIKAGE から取り込んだ表の定義 |
 | `tests/unit/`・`tests/e2e/` | 単体テストとブラウザのテスト |
@@ -187,7 +194,8 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 - 新しい画面は `src/components/ui` の部品と `src/components/app.tsx` の組み合わせを並べて作る。見た目を 1 から決めない（CSS のファイルを足さない。色は `src/styles.css` の名前: `primary`・`muted-foreground`・`border`・`destructive`・`warning`・`success`・グラフの 8 色 `--s1`〜`--s8`）
 - shadcn/ui の部品を足すとき: `npx shadcn add <名前>`（`components.json`）。つながらないときは shadcn/ui の GitHub の `apps/v4/registry/new-york-v4/ui/<名前>.tsx` を `src/components/ui/` に写し、`@/registry/new-york-v4/ui/` を `@/components/ui/` に直す。ボタン・入力の高さは詰めてある（ふつう h-8、小さい h-7）
 - `core/esri.js` の `modal()` のダイアログは、`el()` で作る素の `<dialog class="modal">`。見た目は `src/styles.css` の `dialog.modal`
-- Tailwind の `truncate` は書かない（読むだけのテストが「truncate」の文字を探す）。`overflow-hidden text-ellipsis whitespace-nowrap` と書く
+- Tailwind の `truncate` は書かない（読むだけのテストが「truncate」の文字を探す）。`overflow-hidden text-ellipsis whitespace-nowrap` と書く。ECharts の軸の文字も `overflow: "truncate"` ではなく formatter で切る（`chart-model.ts` の `clip`）
+- グラフは ECharts（Canvas）。押す・範囲・凡例の動きは `Chart.tsx`、テストは `window.__analysis.chart.markAt(要素, 系列 id, 番号)` で印の位置を読んで押す（`tests/e2e/chart.ts`）
 - テストが探す印のクラス（`sqlBar`・`resBar`・`builder`・`mlayer`・`layerEdit`・`anForm`・`card` など）と id は消さない
 - メニュー（`dropdown-menu`）・`popover` には閉じる動きを付けない（閉じきる前に開き直すと Radix がすぐ閉じる）。shadcn/ui から写し直したら `data-[state=closed]:…` を消す
 - Tailwind CSS v4 なので、Edge・Chrome は 111 以降

@@ -22,7 +22,8 @@ import { conditionProblem, esriColumns, Table } from "../../sql/esri-read";
 import { AGGREGATES, Builder, JOIN_TYPES, aliases, buildSql, examples, newFigure, newJoin, suggestJoin } from "../../sql/builder";
 import { csvText, tsvText } from "../../sql/csv";
 import { AnalysisError } from "../../sql/engine";
-import { Chart, ChartSpec, autoSpec, columnKinds } from "./Chart";
+import { Chart, ChartSpec, autoSpec, build, columnKinds, seriesOf } from "./Chart";
+import { ChartLookButton } from "./ChartLook";
 import { chartPng, chartPptx } from "./chart-export";
 import { fileStamp, saveCsv, saveText } from "../../export/save";
 import { ResultTable, viewOf } from "./ResultTable";
@@ -432,7 +433,10 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
               </InlineField>
             ) : null}
             <Note>{chart.kind === "scatter" || chart.kind === "line" ? "ドラッグで範囲を選択。" : "棒をクリックでその行を選択。"}Shift・Ctrl で追加</Note>
-            <ButtonGroup className="ml-auto">
+            <span className="ml-auto" />
+            <ChartLookButton value={chart} onChange={(v) => setSpec({ ...chart, colors: v.colors, legend: v.legend })}
+              series={() => { const m = build(r.columns, r.rows, view, chart); return m ? seriesOf(m) : []; }} />
+            <ButtonGroup>
               <Button variant="outline" size="sm" title="題と凡例付きの画像" onClick={() => void chartPng(chartSrc)}><DownloadIcon />PNG で保存</Button>
               <Button variant="outline" size="sm" title="PowerPoint のグラフ（値付きで、あとから編集可能）" onClick={() => void chartPptx(chartSrc)}>PowerPoint で保存</Button>
             </ButtonGroup>

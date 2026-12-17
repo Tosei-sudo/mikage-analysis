@@ -1,7 +1,8 @@
 // パネルの中身（数値・表・グラフ・地図・文字）。式の style はここで問う（見えているものだけ）。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { LassoIcon, ScanIcon, SquareDashedIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
-import { cn } from "@/lib/utils";
 import { Note } from "@/components/app";
 import { cellText } from "../sql/csv";
 import { Chart, autoSpec, build, fmtNum, markKeys } from "../ui/sql/Chart";
@@ -9,13 +10,15 @@ import { chartFromNote } from "../notes/note";
 import { autoLayer, type LayerSpec } from "../map/spec";
 import * as ms from "../ui/map/state";
 import type { Answer } from "../ui/sql/state";
-import { PanelMap } from "./panel-map";
+import { PanelMap, type MapTool } from "./panel-map";
+import { TablePanel } from "./TablePanel";
 import { type Look, rowObjects, style } from "./script";
 import type { Panel } from "./model";
 import * as st from "./state";
 
-/** 表のパネルに出す行の上限。 */
-const TABLE_ROWS = 500;
+/** 表のパネルで式の style を問う行の上限。 */
+const TABLE_STYLE_ROWS = 5000;
+const NONE = new Set<number>();
 /** 地図のパネルで式の style を問う行の上限。 */
 const MAP_STYLE_ROWS = 20_000;
 
@@ -65,7 +68,13 @@ function pickRow(p: Panel, a: Answer, row: number): void {
 
 // ---- 数値 ------------------------------------------------------------------------------------------
 
-export function NumberBody({ p, a }: { p: Panel; a: Answer }) {
+/** 数値の値（1 行目のこの列、列なしは行数）。 */
+function numberValue(spec: { value: string }, a: Answer): unknown {
+  const vi = spec.value ? a.columns.indexOf(spec.value) : -1;
+  return spec.value ? (vi >= 0 ? a.rows[0]?.[vi] ?? null : null) : a.rows.length;
+}
+
+export function NumberBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }) {
   const spec = p.number ?? { value: "", reference: "", unit: "" };
   const vi = spec.value ? a.columns.indexOf(spec.value) : -1;
   const ri = spec.reference ? a.columns.indexOf(spec.reference) : -1;
@@ -74,9 +83,11 @@ export function NumberBody({ p, a }: { p: Panel; a: Answer }) {
   const items = useMemo(() => [{ value, reference, rows: rowObjects(a.columns, a.rows.slice(0, 1000)) }], [a, value, reference]);
   const { looks, error } = useLooks(p.script, items);
   const look = looks?.[0] ?? null;
-  const [n, r] = [num(value), num(reference)];
-  const diff = n !== null && r !== null ? n - r : null;
+  const [n, rv] = [num(value), num(reference)];
+  const diff = n !== null && rv !== null ? n - rv : null;
   const missing = spec.value && vi < 0 ? `列「${spec.value}」なし` : "";
+  // ほかの選択で絞り込んだときは、全体の値を下に
+  const whole = r?.base ? numberValue(spec, r.base) : undefined;
   return (
     // 文字の大きさはパネルの高さに合わせる（「画面に合わせる」で段が低くなっても収まるように）
     <div className="flex h-full min-h-0 flex-col items-center justify-center overflow-hidden rounded-md px-2 text-center [container-type:size]" style={{ background: look?.background }}>
@@ -84,7 +95,7 @@ export function NumberBody({ p, a }: { p: Panel; a: Answer }) {
         {look?.text ?? (missing ? "—" : `${show(value)}${spec.unit ? ` ${spec.unit}` : ""}`)}
       </div>
       <div className="mt-[min(0.25rem,3cqh)] max-w-full overflow-hidden text-[clamp(0.625rem,17cqh,0.75rem)] text-ellipsis whitespace-nowrap text-muted-foreground">
-        {look?.sub ?? (missing || (diff !== null ? `${spec.reference} ${fmtNum(r!)}（${diff >= 0 ? "+" : ""}${fmtNum(diff)}）` : ""))}
+        {look?.sub ?? (missing || (whole !== undefined ? `絞り込み中（全体 ${show(whole)}${spec.unit ? ` ${spec.unit}` : ""}）` : diff !== null ? `${spec.reference} ${fmtNum(rv!)}（${diff >= 0 ? "+" : ""}${fmtNum(diff)}）` : ""))}
       </div>
       {error ? <Note className="mt-1 text-destructive">{error}</Note> : null}
     </div>
@@ -93,37 +104,16 @@ export function NumberBody({ p, a }: { p: Panel; a: Answer }) {
 
 // ---- 表 --------------------------------------------------------------------------------------------
 
-export function TableBody({ p, a }: { p: Panel; a: Answer }) {
-  const shown = useMemo(() => a.rows.slice(0, TABLE_ROWS), [a]);
-  const items = useMemo(() => (p.script.trim() ? rowObjects(a.columns, shown) : null), [a, shown, p.script]);
+export function TableBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }) {
+  const items = useMemo(() => (p.script.trim() ? rowObjects(a.columns, a.rows.slice(0, TABLE_STYLE_ROWS)) : null), [a, p.script]);
   const { looks, error } = useLooks(p.script, items);
-  const picked = pickedRows(p, a);
+  const marked = p.data ? r?.marked ?? NONE : pickedRows(p, a);
+  const clickable = Boolean(p.data ? r?.dims?.length : p.pick);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="min-h-0 flex-1 overflow-auto rounded-md border">
-        <table className="w-max min-w-full border-collapse text-xs">
-          <thead>
-            <tr>{a.columns.map((c) => <th key={c} className="sticky top-0 z-[1] h-7 border-b bg-muted px-1.5 text-left font-semibold whitespace-nowrap">{c}</th>)}</tr>
-          </thead>
-          <tbody>
-            {shown.map((r, k) => {
-              const look = looks?.[k] ?? null;
-              return (
-                <tr key={k} className={cn(p.pick && "cursor-pointer hover:bg-accent/60", picked.has(k) && "bg-accent")} style={{ color: look?.color, background: picked.has(k) ? undefined : look?.background }}
-                  onClick={() => pickRow(p, a, k)}>
-                  {a.columns.map((c, i) => {
-                    const cell = look?.cells?.[c];
-                    return <td key={c} className="h-6 max-w-[24rem] overflow-hidden border-b border-border/60 px-1.5 text-ellipsis whitespace-nowrap" style={{ color: cell?.color, background: cell?.background }}>
-                      {cell?.text ?? show(r[i])}
-                    </td>;
-                  })}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {a.rows.length > TABLE_ROWS ? <Note className="pt-1">先頭の {TABLE_ROWS.toLocaleString("ja-JP")} 行（全 {a.rows.length.toLocaleString("ja-JP")} 行）</Note> : null}
+      <TablePanel columns={a.columns} rows={a.rows} marked={marked} clickable={clickable} looks={looks}
+        onPick={(row, add) => (p.data ? st.selectRows(p, [row], add) : pickRow(p, a, row))} />
+      {r?.base ? <Note className="pt-1">{a.rows.length.toLocaleString("ja-JP")} 行（全体 {r.base.rows.length.toLocaleString("ja-JP")} 行から絞り込み）</Note> : null}
       {error ? <Note className="pt-1 text-destructive">{error}</Note> : null}
     </div>
   );
@@ -131,7 +121,7 @@ export function TableBody({ p, a }: { p: Panel; a: Answer }) {
 
 // ---- グラフ ----------------------------------------------------------------------------------------
 
-export function ChartBody({ p, a }: { p: Panel; a: Answer }) {
+export function ChartBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }) {
   const spec = useMemo(() => (p.chart ? chartFromNote(p.chart, a.columns) : null) ?? autoSpec(a.columns, a.rows), [p.chart, a]);
   const view = useMemo(() => a.rows.map((_r, i) => i), [a]);
   const keys = useMemo(() => {
@@ -147,12 +137,18 @@ export function ChartBody({ p, a }: { p: Panel; a: Answer }) {
     keys.forEach(([k], i) => { const l = looks[i]; if (l) out[k] = { color: l.color, label: l.label }; });
     return out;
   }, [keys, looks]);
-  const selected = pickedRows(p, a);
+  const selected = p.data ? r?.marked ?? NONE : pickedRows(p, a);
+  // 絞り込んだときは全体を薄く重ねる（列が同じとき）
+  const base = r?.base && r.base.columns.join("\u0001") === a.columns.join("\u0001") ? r.base.rows : null;
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-0 flex-1 flex-col">
-        <Chart columns={a.columns} rows={a.rows} view={view} spec={spec} selected={selected} small look={look}
-          onSelect={(rows) => { if (rows.length) pickRow(p, a, rows[0]); else if (p.pick) st.setValues({ [p.pick.param]: "" }); }} />
+        <Chart columns={a.columns} rows={a.rows} view={view} spec={spec} selected={selected} small look={look} base={base}
+          onSelect={(rows, add) => {
+            if (p.data) st.selectRows(p, rows, add);
+            else if (rows.length) pickRow(p, a, rows[0]);
+            else if (p.pick) st.setValues({ [p.pick.param]: "" });
+          }} />
       </div>
       {error ? <Note className="pt-1 text-destructive">{error}</Note> : null}
     </div>
@@ -161,10 +157,14 @@ export function ChartBody({ p, a }: { p: Panel; a: Answer }) {
 
 // ---- 地図 ------------------------------------------------------------------------------------------
 
-export function MapBody({ p, a }: { p: Panel; a: Answer }) {
+export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }) {
   const box = useRef<HTMLDivElement>(null);
   const ctl = useRef<PanelMap | null>(null);
   const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
+  const [tool, setTool] = useState<MapTool>("");
+  const own = st.selections.value.find((x) => x.panel === p.id);
+  const byExtent = Boolean(own?.extent);
+  const selectable = Boolean(p.data && r?.dims?.length);
   const specs = useMemo((): LayerSpec[] | string => {
     if (p.map.length) return p.map;
     const auto = autoLayer(p.title || "結果", a.columns, a.rows);
@@ -175,24 +175,59 @@ export function MapBody({ p, a }: { p: Panel; a: Answer }) {
   useEffect(() => { if (needsAreas && !areas) void ms.loadAreas(); }, [needsAreas, areas]);
   const items = useMemo(() => (p.script.trim() && a.rows.length <= MAP_STYLE_ROWS ? rowObjects(a.columns, a.rows) : null), [a, p.script]);
   const { looks, error } = useLooks(p.script, items);
-  const picked = pickedRows(p, a);
-  const pickedKey = [...picked].join(",");
-  const pickRef = useRef((row: number) => pickRow(p, a, row));
-  pickRef.current = (row: number) => pickRow(p, a, row);
+  const picked = p.data ? r?.marked ?? NONE : pickedRows(p, a);
+  const pickedKey = p.data ? picked : [...picked].join(",");
+  const pickRef = useRef((_row: number | null, _add: boolean) => {});
+  pickRef.current = (row, add) => {
+    if (p.data) st.selectRows(p, row === null ? [] : [row], add);
+    else if (row !== null) pickRow(p, a, row);
+  };
+  const areaRef = useRef((_rows: number[], _add: boolean, _extent: boolean) => {});
+  areaRef.current = (rows, add, extent) => { if (p.data) st.selectRows(p, rows, add, extent); };
   useEffect(() => {
     if (!box.current) return;
-    ctl.current = new PanelMap(box.current, (row) => pickRef.current(row), (text, x, y) => setTip(text ? { text, x, y } : null));
+    ctl.current = new PanelMap(box.current, (row, add) => pickRef.current(row, add), (text, x, y) => setTip(text ? { text, x, y } : null),
+      (rows, add, extent) => areaRef.current(rows, add, extent));
     return () => { ctl.current?.dispose(); ctl.current = null; };
   }, []);
+  // 絞り込んでも寄せ直さない（全体の答えが変わったときだけ）
+  const fitKey = p.data ? `${p.data}|${r?.base?.at ?? a.at}` : String(a.at);
   useEffect(() => {
     if (!ctl.current || typeof specs === "string") return;
-    ctl.current.set({ specs, data: { columns: a.columns, rows: a.rows as unknown[][], at: a.at, text: p.text }, looks, selected: picked, areas });
+    ctl.current.set({ specs, data: { columns: a.columns, rows: a.rows as unknown[][], at: a.at, text: p.text }, looks, selected: picked, areas, fitKey });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [specs, a, looks, pickedKey, areas, p.text]);
+  }, [specs, a, looks, areas, p.text]);
+  useEffect(() => { ctl.current?.select(picked); /* 描き直さずに印だけ */ }, [pickedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { ctl.current?.setTool(tool); }, [tool]);
+  useEffect(() => {
+    const off = () => setTool("");
+    window.addEventListener("dash:clear-tools", off);
+    return () => window.removeEventListener("dash:clear-tools", off);
+  }, []);
+  const toggleExtent = () => {
+    if (byExtent) {
+      ctl.current?.setExtentFilter(false);
+      st.clearSelection(p.id);
+    } else {
+      setTool("");
+      ctl.current?.setExtentFilter(true);
+    }
+  };
+  useEffect(() => { if (!byExtent) ctl.current?.setExtentFilter(false); }, [byExtent]);
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="relative min-h-0 flex-1 overflow-hidden rounded-md border">
         <div ref={box} className="panelMap absolute inset-0" />
+        {selectable ? (
+          <div className="mapTools absolute top-1.5 right-1.5 z-10 flex gap-0.5 rounded-md border bg-card/90 p-0.5 shadow-xs">
+            <Button variant={tool === "box" ? "secondary" : "ghost"} size="icon-xs" aria-pressed={tool === "box"} title="四角で囲んで選ぶ（Ctrl で足す）" aria-label="四角で選ぶ"
+              onClick={() => setTool(tool === "box" ? "" : "box")}><SquareDashedIcon /></Button>
+            <Button variant={tool === "lasso" ? "secondary" : "ghost"} size="icon-xs" aria-pressed={tool === "lasso"} title="投げ縄で囲んで選ぶ（Ctrl で足す）" aria-label="投げ縄で選ぶ"
+              onClick={() => setTool(tool === "lasso" ? "" : "lasso")}><LassoIcon /></Button>
+            <Button variant={byExtent ? "secondary" : "ghost"} size="icon-xs" aria-pressed={byExtent} title="表示範囲で絞り込む（地図を動かすと選び直す）" aria-label="表示範囲で絞り込む"
+              onClick={toggleExtent}><ScanIcon /></Button>
+          </div>
+        ) : null}
         {tip ? <div className="pointer-events-none absolute z-10 max-w-64 rounded border bg-popover px-2 py-1 text-xs whitespace-pre-wrap shadow" style={{ left: tip.x + 12, top: tip.y + 12 }}>{tip.text}</div> : null}
         {typeof specs === "string" ? <div className="absolute inset-0 flex items-center justify-center p-3"><Note>{specs}</Note></div> : null}
       </div>

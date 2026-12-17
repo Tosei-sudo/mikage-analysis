@@ -7,7 +7,7 @@ import {
 import { cleanLook, hasFunction } from "../../src/dash/script";
 
 const panel = (id: string, x: number, y: number, w: number, h: number, extra: Partial<Panel> = {}): Panel => ({
-  id, kind: "table", title: id, x, y, w, h, lang: "sql", text: "SELECT 1", chart: null, map: [], number: null, body: "", script: "", pick: null, ...extra,
+  id, kind: "table", title: id, x, y, w, h, lang: "sql", text: "SELECT 1", chart: null, map: [], number: null, body: "", script: "", pick: null, data: "", link: "filter", build: null, ...extra,
 });
 
 describe("構成の読み込み", () => {
@@ -46,7 +46,7 @@ describe("構成の読み込み", () => {
   });
 
   it("保存する値は上に詰めたもの", () => {
-    const v = layoutValue({ format: DASH_FORMAT, version: 1, refresh: 5, height: "scroll", params: [], panels: [panel("a", 0, 4, 6, 2)] });
+    const v = layoutValue({ format: DASH_FORMAT, version: 1, refresh: 5, height: "scroll", params: [], data: [], links: [], panels: [panel("a", 0, 4, 6, 2)] });
     expect(v.panels[0].y).toBe(0);
     expect(v.refresh).toBe(5);
     expect(v.height).toBe("scroll");

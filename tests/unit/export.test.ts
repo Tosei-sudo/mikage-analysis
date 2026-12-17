@@ -152,7 +152,7 @@ describe("アイコン", () => {
 });
 
 describe("結果のグラフ → PowerPoint", async () => {
-  const { build } = await import("../../src/ui/sql/Chart");
+  const { build } = await import("../../src/ui/sql/chart-model");
   const { chartDeckOf, chartLegend, chartTitle } = await import("../../src/ui/sql/chart-deck");
   const columns = ["種類", "日", "数", "重さ"];
   const rows = [["船", "2026-12-01", 3, 10], ["車", "2026-12-01", 2, 4], ["船", "2026-12-02", 5, 12], ["機", "2026-12-03", 1, 30]];

@@ -3,10 +3,10 @@ import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { S } from "../../core/data.js";
 import { status } from "../../core/esri.js";
 import { hexColor } from "../../icons/picker";
-import { sourceNote, svgFigure, type FigureText } from "../../export/figure";
+import { canvasFigure, sourceNote, type FigureText } from "../../export/figure";
 import { PPTX_TYPE, chartDeck, pictureDeck, pptxBytes } from "../../export/pptx";
 import { fileStamp, safeName, saveBlob, saveCanvas } from "../../export/save";
-import { build, type ChartSpec } from "./Chart";
+import { build, chartCanvas, type ChartSpec } from "./Chart";
 import { CHART_POINT_LIMIT, chartDeckOf, chartLegend, chartPoints, chartTitle } from "./chart-deck";
 
 export interface ChartSource {
@@ -17,31 +17,41 @@ export interface ChartSource {
   lang: "sql" | "sparql";
 }
 
-const chartSvg = () => document.querySelector<SVGSVGElement>(".chartPane .chartBox svg");
+/** 画面のグラフの大きさ（保存する図も同じ大きさで描く）。 */
+function chartSize(): { w: number; h: number } {
+  const r = document.querySelector(".chartPane .chartBox .echart")?.getBoundingClientRect();
+  return r && r.width > 100 && r.height > 80 ? { w: Math.round(r.width), h: Math.round(r.height) } : { w: 960, h: 480 };
+}
 
 function texts(src: ChartSource) {
   const model = build(src.columns, src.rows, src.view, src.spec);
   if (!model) return null;
   const title = chartTitle(model, src.columns, src.spec);
   const subtitle = [`${src.view.length.toLocaleString("ja-JP")} 行（${src.lang === "sparql" ? "SPARQL" : "SQL"} の結果）`, model.note].filter(Boolean).join("・");
-  const legend = chartLegend(model).map((l) => ({ label: l.label, color: hexColor(l.color) }));
+  const legend = chartLegend(model, src.spec).map((l) => ({ label: l.label, color: hexColor(l.color) }));
   return { model, t: { title, subtitle, legend, note: sourceNote(S.fileName) } as FigureText };
 }
 
 function ready(src: ChartSource) {
-  const svg = chartSvg();
   const x = texts(src);
-  if (!svg || !x) {
+  if (!x) {
     status("グラフなし。グラフの種類と列を選択", "warn");
     return null;
   }
-  return { svg, ...x };
+  return x;
+}
+
+/** グラフを題・凡例つきの Canvas に（ECharts で画面に出さずに描く）。 */
+function figure(src: ChartSource, model: NonNullable<ReturnType<typeof build>>, t: FigureText): HTMLCanvasElement {
+  const { w, h } = chartSize();
+  const c = chartCanvas({ model, columns: src.columns, rows: src.rows, spec: src.spec }, w, h);
+  return canvasFigure(c, w, h, t);
 }
 
 export async function chartPng(src: ChartSource): Promise<void> {
   const r = ready(src);
   if (!r) return;
-  const c = await svgFigure(r.svg, r.t);
+  const c = figure(src, r.model, r.t);
   await saveCanvas(`${safeName(r.t.title)}_${fileStamp()}.png`, c);
 }
 
@@ -51,7 +61,7 @@ export async function chartPptx(src: ChartSource): Promise<void> {
   const deckText = { title: r.t.title, subtitle: r.t.subtitle, note: r.t.note };
   let pptx;
   if (chartPoints(r.model) > CHART_POINT_LIMIT) {
-    const pic = await svgFigure(r.svg, { title: "", legend: r.t.legend });
+    const pic = figure(src, r.model, { title: "", legend: r.t.legend });
     pptx = pictureDeck(pic.toDataURL("image/png"), pic.width, pic.height, { ...deckText, note: `${deckText.note}・点が ${CHART_POINT_LIMIT.toLocaleString("ja-JP")} を超えるため画像で保存` });
     status(`点が ${CHART_POINT_LIMIT.toLocaleString("ja-JP")} を超えるため、PowerPoint にはグラフを画像で保存`, "warn");
   } else {

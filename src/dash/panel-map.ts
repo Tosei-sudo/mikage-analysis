@@ -7,8 +7,13 @@ import VectorLayer from "ol/layer/Vector";
 import VectorSource from "ol/source/Vector";
 import Polygon from "ol/geom/Polygon";
 import { defaults as defaultControls } from "ol/control/defaults";
+import DragBox from "ol/interaction/DragBox";
+import Draw from "ol/interaction/Draw";
+import DragPan from "ol/interaction/DragPan";
+import type { Geometry } from "ol/geom";
+import type { Extent } from "ol/extent";
 import { fromLonLat } from "ol/proj";
-import { createEmpty, extend, isEmpty } from "ol/extent";
+import { createEmpty, extend, intersects, isEmpty } from "ol/extent";
 import { Circle as CircleStyle, Fill, Stroke, Style, Text } from "ol/style";
 import type BaseLayer from "ol/layer/Base";
 import type Layer from "ol/layer/Layer";
@@ -46,10 +51,15 @@ export interface MapInput {
   data: LayerData;
   /** 行ごとの見た目（式の style）。 */
   looks: (Look | null)[] | null;
-  /** 押して絞り込みで選んでいる行。 */
+  /** 印を付ける行（選択・強調。押して絞り込みで選んでいる行）。 */
   selected: Set<number>;
   areas: AreaShapes | null;
+  /** 寄せ直す目印（同じなら、描き直しても寄せない）。 */
+  fitKey?: string;
 }
+
+/** 地図で選ぶ道具: 四角・投げ縄。 */
+export type MapTool = "" | "box" | "lasso";
 
 export class PanelMap {
   private map: OlMap;
@@ -64,16 +74,46 @@ export class PanelMap {
   private input: MapInput | null = null;
   private ro: ResizeObserver;
 
-  constructor(target: HTMLElement, private onPick: (row: number) => void, private onHover: (text: string, x: number, y: number) => void) {
+  private tool: MapTool = "";
+  private box: DragBox;
+  private lasso: Draw;
+  private byExtent = false;
+
+  constructor(target: HTMLElement, private onPick: (row: number | null, add: boolean) => void, private onHover: (text: string, x: number, y: number) => void,
+    private onArea: (rows: number[], add: boolean, extent: boolean) => void = () => {}) {
     this.map = new OlMap({
       target,
       controls: defaultControls({ rotate: false, attributionOptions: { collapsible: true } }),
       view: new View({ center: fromLonLat([137.5, 37.5]), zoom: 4, maxZoom: 21 }),
     });
     this.map.on("singleclick", (e) => {
-      const row = this.rowAt(e.pixel);
-      if (row !== null) this.onPick(row);
+      if (this.tool) return;
+      const ev = e.originalEvent as MouseEvent;
+      this.onPick(this.rowAt(e.pixel), ev.ctrlKey || ev.metaKey || ev.shiftKey);
     });
+    // 四角・投げ縄で囲んで選ぶ（道具を選んでいる間は地図を動かさない）
+    let add = false;
+    const keep = (e: { originalEvent: Event }) => { const ev = e.originalEvent as MouseEvent; add = ev.ctrlKey || ev.metaKey || ev.shiftKey; return true; };
+    this.box = new DragBox({ condition: keep, className: "ol-dragbox panelBox" });
+    this.box.on("boxend", () => {
+      const g = this.box.getGeometry();
+      this.onArea(this.rowsWhere((geom) => geom.intersectsExtent(g.getExtent()) && (geom.getType() !== "Point" || g.intersectsCoordinate((geom as unknown as { getCoordinates(): number[] }).getCoordinates()))), add, false);
+    });
+    this.lasso = new Draw({ type: "Polygon", freehand: true, freehandCondition: () => true, condition: keep, stopClick: true });
+    this.lasso.on("drawend", (e) => {
+      const poly = e.feature.getGeometry() as Polygon;
+      const ext = poly.getExtent();
+      this.onArea(this.rowsWhere((geom) => {
+        if (!intersects(geom.getExtent(), ext)) return false;
+        const pts = vertices(geom);
+        return pts.some((c) => poly.intersectsCoordinate(c));
+      }), add, false);
+    });
+    this.box.setActive(false);
+    this.lasso.setActive(false);
+    this.map.addInteraction(this.box);
+    this.map.addInteraction(this.lasso);
+    this.map.on("moveend", () => { if (this.byExtent) this.extentRows(); });
     this.map.on("pointermove", (e) => {
       if (e.dragging) return;
       const row = this.rowAt(e.pixel);
@@ -85,6 +125,52 @@ export class PanelMap {
       if (this.fitLater) this.fit();
     });
     this.ro.observe(target);
+  }
+
+  /** 道具を選ぶ（"" で地図を動かす）。 */
+  setTool(tool: MapTool): void {
+    this.tool = tool;
+    this.box.setActive(tool === "box");
+    this.lasso.setActive(tool === "lasso");
+    for (const i of this.map.getInteractions().getArray()) if (i instanceof DragPan) i.setActive(!tool);
+    (this.map.getTargetElement() as HTMLElement).style.cursor = tool ? "crosshair" : "";
+  }
+
+  /** 表示範囲で絞り込む（地図を動かすたびに、見えている行を選び直す）。 */
+  setExtentFilter(on: boolean): void {
+    this.byExtent = on;
+    if (on) this.extentRows();
+  }
+
+  private extentRows(): void {
+    const size = this.map.getSize();
+    if (!size || !size[0] || !size[1]) return;
+    const ext: Extent = this.map.getView().calculateExtent(size);
+    this.onArea(this.rowsWhere((geom) => geom.intersectsExtent(ext)), false, true);
+  }
+
+  /** 形が条件に合う行（点・線・面・格子のマス）。 */
+  private rowsWhere(test: (geom: Geometry) => boolean): number[] {
+    const out = new Set<number>();
+    for (const l of this.layers) {
+      const src = (l as VectorLayer).getSource?.() as VectorSource | null | undefined;
+      if (!src || typeof src.getFeatures !== "function") continue;
+      for (const f of src.getFeatures()) {
+        const geom = f.getGeometry();
+        if (!geom || !test(geom)) continue;
+        const r = f.get("row");
+        if (typeof r === "number") out.add(r);
+        for (const x of (f.get("rows") as number[] | undefined) ?? []) out.add(x);
+      }
+    }
+    return [...out];
+  }
+
+  /** 印を付ける行だけ変える（描き直さない）。 */
+  select(selected: Set<number>): void {
+    if (!this.input) return;
+    this.input = { ...this.input, selected };
+    for (const l of this.layers) l.changed();
   }
 
   private rowAt(pixel: number[]): number | null {
@@ -129,12 +215,12 @@ export class PanelMap {
       } else if (spec.draw === "grid") {
         const cells = binPoints(built.points.map((p) => [p[0], p[1], p[2], p[3]]), spec.cell, spec.cellShape, spec.weight ? spec.agg : "count");
         const scale = valueScale(cells.map((c) => c.value));
-        const sel = input.selected;
         layer = new VectorLayer({
           source: new VectorSource({ features: cells.map((c) => new Feature({ geometry: new Polygon([c.ring]), rows: c.rows, value: c.value })) }),
           style: (f) => {
+            const sel = this.input?.selected ?? new Set<number>();
             const any = sel.size > 0 && (f.get("rows") as number[]).some((i) => sel.has(i));
-            return new Style({ fill: new Fill({ color: rgba(scale.color(f.get("value")) ?? OTHER, 0.78) }), stroke: new Stroke({ color: any ? ink() : rgba(surface(), 0.8), width: any ? 2.5 : 0.6 }) });
+            return new Style({ fill: new Fill({ color: rgba(scale.color(f.get("value")) ?? OTHER, sel.size && !any ? 0.3 : 0.78) }), stroke: new Stroke({ color: any ? ink() : rgba(surface(), 0.8), width: any ? 2.5 : 0.6 }) });
           },
         });
       } else {
@@ -144,7 +230,7 @@ export class PanelMap {
       this.layers.push(layer);
       this.map.addLayer(layer);
     }
-    const key = `${input.data.at}|${input.specs.length}`;
+    const key = `${input.fitKey ?? input.data.at}|${input.specs.length}`;
     if (key !== this.fitted && !isEmpty(extent)) {
       this.fitted = key;
       this.extent = extent;
@@ -161,13 +247,14 @@ export class PanelMap {
   }
 
   private featureStyle(spec: LayerSpec, color: (v: unknown) => string, sizeRange: [number, number] | null) {
-    const input = this.input!;
     return (f: FeatureLike): Style | Style[] => {
+      const input = this.input!;
       const row = f.get("row") as number;
       const look = input.looks?.[row] ?? null;
       const sel = input.selected.has(row);
       const c = look?.color ?? color(f.get("c"));
-      const alpha = look?.opacity ?? 1;
+      // 印があるときは、印のないものを薄く
+      const alpha = (look?.opacity ?? 1) * (input.selected.size && !sel ? 0.3 : 1);
       const type = f.getGeometry()!.getType();
       const text = look?.label ? new Text({ text: look.label, font: "11px system-ui, sans-serif", offsetY: -14, fill: new Fill({ color: ink() }), stroke: new Stroke({ color: surface(), width: 3 }) }) : undefined;
       if (type === "Point" || type === "MultiPoint") {
@@ -202,8 +289,25 @@ export class PanelMap {
     }
   }
 
+  /** 地図の大きさを測り直す。 */
+  updateSize(): void {
+    this.map.updateSize();
+  }
+
   dispose(): void {
     this.ro.disconnect();
     this.map.setTarget(undefined);
   }
+}
+
+/** 形の頂点（投げ縄に入るかを見る）。 */
+function vertices(geom: Geometry): number[][] {
+  const c = (geom as unknown as { getCoordinates?(): unknown }).getCoordinates?.();
+  const out: number[][] = [];
+  const walk = (v: unknown) => {
+    if (Array.isArray(v) && typeof v[0] === "number") out.push(v as number[]);
+    else if (Array.isArray(v)) for (const x of v) walk(x);
+  };
+  walk(c);
+  return out;
 }

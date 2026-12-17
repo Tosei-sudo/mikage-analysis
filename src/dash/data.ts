@@ -1,0 +1,119 @@
+// ダッシュボードのデータの置き場（ページの中の SQLite。開いている間だけ。ブラウザには残さない）。
+// データ X は表 "__データ_<番号>" に入れ、問うたびに一時ビュー X（条件で絞った表）を作り直す。データから作ったパネルの SQL は X に問う。
+import type { SqlValue } from "@sqlite.org/sqlite-wasm";
+import { Database, type Column, type ColumnType } from "../sql/engine";
+import { quoteName } from "../sql/text";
+import { viewSql } from "./link";
+
+export interface Table {
+  columns: string[];
+  rows: SqlValue[][];
+  cut: boolean;
+}
+
+/** 列の型（数だけの列は数、ほかは文字）。 */
+export function typesOf(columns: string[], rows: SqlValue[][]): ColumnType[] {
+  return columns.map((_c, i) => {
+    let seen = false, int = true;
+    for (const r of rows) {
+      const v = r[i];
+      if (v === null || v === undefined) continue;
+      if (typeof v === "bigint") { seen = true; continue; }
+      if (typeof v !== "number") return "TEXT";
+      seen = true;
+      if (!Number.isInteger(v)) int = false;
+    }
+    return seen ? (int ? "INTEGER" : "REAL") : "TEXT";
+  });
+}
+
+export class DataStore {
+  private db: Database | null = null;
+  private tables = new Map<string, { table: string; columns: string[]; rows: number }>();
+  /** 今の一時ビューの中身（同じなら作り直さない）。 */
+  private views = new Map<string, string>();
+  private seq = 0;
+  /** 入れ直すたびに増える（パネルの答えを覚え直す目印）。 */
+  version = 0;
+
+  private open(): Database {
+    this.db ??= new Database();
+    return this.db;
+  }
+
+  has(name: string): boolean {
+    return this.tables.has(name);
+  }
+
+  columns(name: string): string[] {
+    return this.tables.get(name)?.columns ?? [];
+  }
+
+  rows(name: string): number {
+    return this.tables.get(name)?.rows ?? 0;
+  }
+
+  names(): string[] {
+    return [...this.tables.keys()];
+  }
+
+  /** 元の表の名前（つなぐ列の副問い合わせが使う）。 */
+  table(name: string): string {
+    return quoteName(this.tables.get(name)?.table ?? `__データ_なし`);
+  }
+
+  /** データを入れる（同じ名前があれば入れ替え）。 */
+  load(name: string, t: Table): void {
+    const db = this.open();
+    const old = this.tables.get(name);
+    const table = old?.table ?? `__データ_${this.seq++}`;
+    const types = typesOf(t.columns, t.rows);
+    const columns: Column[] = t.columns.map((c, i) => ({ name: c, type: types[i] }));
+    this.dropView(name);
+    db.add(table, columns, t.rows);
+    this.tables.set(name, { table, columns: [...t.columns], rows: t.rows.length });
+    this.version++;
+  }
+
+  drop(name: string): void {
+    const t = this.tables.get(name);
+    if (!t || !this.db) return;
+    this.dropView(name);
+    this.db.db.exec(`DROP TABLE IF EXISTS ${quoteName(t.table)}`);
+    this.tables.delete(name);
+    this.version++;
+  }
+
+  private dropView(name: string): void {
+    if (!this.db || !this.views.has(name)) return;
+    this.db.db.exec(`DROP VIEW IF EXISTS temp.${quoteName(name)}`);
+    this.views.delete(name);
+  }
+
+  /** 一時ビュー（データの名前）を条件で絞った形に。 */
+  private setView(name: string, conds: string[]): void {
+    const t = this.tables.get(name)!;
+    const body = viewSql(quoteName(t.table), conds);
+    if (this.views.get(name) === body) return;
+    const db = this.db!;
+    db.db.exec(`DROP VIEW IF EXISTS temp.${quoteName(name)}`);
+    db.db.exec(`CREATE TEMP VIEW ${quoteName(name)} AS ${body}`);
+    this.views.set(name, body);
+  }
+
+  /** 問う（conds: データごとの条件。データの名前の表は、その条件で絞ったもの）。 */
+  run(sql: string, values: Record<string, unknown>, conds: (name: string) => string[] = () => []): Table {
+    const db = this.open();
+    for (const name of this.tables.keys()) this.setView(name, conds(name));
+    const r = db.run(sql, values);
+    return { columns: r.columns, rows: r.rows, cut: r.cut };
+  }
+
+  close(): void {
+    this.db?.close();
+    this.db = null;
+    this.tables.clear();
+    this.views.clear();
+    this.version++;
+  }
+}

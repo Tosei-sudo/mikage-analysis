@@ -1,7 +1,7 @@
 // ダッシュボードの画面: 一覧（自分の・全員の）と、開いたダッシュボード（12 列の格子に並べたパネル、共通の条件、編集）。
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import {
-  ArrowLeftIcon, CopyIcon, EllipsisIcon, ExpandIcon, LinkIcon, PencilIcon, PlusIcon, RefreshCwIcon, SettingsIcon, ShrinkIcon, XIcon,
+  ArrowLeftIcon, CopyIcon, DatabaseIcon, EllipsisIcon, ExpandIcon, LinkIcon, PencilIcon, PlusIcon, RefreshCwIcon, SettingsIcon, ShrinkIcon, XIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
@@ -11,13 +11,15 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { status } from "../core/esri.js";
 import { timeText } from "../core/zone";
-import { COLS, GAP_PX as GAP, KIND_LABEL, PANEL_KINDS, REFRESH_MINUTES, ROW_PX, compact, gridRows, rowPx, type Panel } from "./model";
+import { COLS, GAP_PX as GAP, KIND_LABEL, LINK_MODES, PANEL_KINDS, REFRESH_MINUTES, ROW_PX, compact, gridRows, rowPx, type LinkMode, type Panel } from "./model";
 import * as st from "./state";
 import { ChartBody, MapBody, NumberBody, TableBody, TextBody } from "./Panels";
-import { AddDialog, PanelEditor, SettingsDialog } from "./Editor";
+import { AddDialog, DataDialog, PanelEditor, SettingsDialog } from "./Editor";
 
 /** 編集中にパネルを運んで端に寄せたとき、自動でスクロールし始める幅（px）と、1 こまに動く量の上限（px）。 */
 const EDGE_PX = 56;
@@ -113,8 +115,19 @@ function PanelMenu({ p }: { p: Panel }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {editing ? <DropdownMenuItem onSelect={() => { st.editorPanel.value = p; }}>編集…</DropdownMenuItem> : null}
-        {p.kind !== "text" ? <DropdownMenuItem onSelect={() => st.openInSql(p, editing)}>{editing ? "SQL で開いて編集" : "SQL で開く"}</DropdownMenuItem> : null}
-        {p.kind !== "text" ? <DropdownMenuItem onSelect={() => st.schedule([p.id], true)}>実行し直す</DropdownMenuItem> : null}
+        {p.kind !== "text" && !p.data ? <DropdownMenuItem onSelect={() => st.openInSql(p, editing)}>{editing ? "SQL で開いて編集" : "SQL で開く"}</DropdownMenuItem> : null}
+        {p.data && st.sqlWithData(p) !== null ? <DropdownMenuItem onSelect={() => st.openInSql(p, false)} title="データの問いを WITH で前に付けた SQL">SQL で開く</DropdownMenuItem> : null}
+        {p.kind !== "text" && !p.data ? <DropdownMenuItem onSelect={() => st.schedule([p.id], true)}>実行し直す</DropdownMenuItem> : null}
+        {p.data ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs text-muted-foreground">ほかの選択で</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={p.link} onValueChange={(v) => st.setLink(p.id, v as LinkMode)}>
+              {LINK_MODES.map(([k, label]) => <DropdownMenuRadioItem key={k} value={k}>{label}</DropdownMenuRadioItem>)}
+            </DropdownMenuRadioGroup>
+            {st.selections.value.some((x) => x.panel === p.id) ? <DropdownMenuItem onSelect={() => st.clearSelection(p.id)}>このパネルの選択を解除</DropdownMenuItem> : null}
+          </>
+        ) : null}
         {editing ? (
           <>
             <DropdownMenuItem onSelect={() => st.copyPanel(p.id)}>複製</DropdownMenuItem>
@@ -136,7 +149,7 @@ function PanelBody({ p }: { p: Panel }) {
     return (
       <div className="m-auto flex flex-col items-center gap-2 text-center">
         <Note>{r.error}</Note>
-        <Button variant="outline" size="xs" onClick={() => st.schedule([p.id], true)}>このまま実行</Button>
+        <Button variant="outline" size="xs" onClick={() => (p.data ? st.loadData([p.data], true) : st.schedule([p.id], true))}>このまま実行</Button>
       </div>
     );
   }
@@ -148,7 +161,7 @@ function PanelBody({ p }: { p: Panel }) {
       {r.state === "error" ? <Notice tone="bad" className="mb-1">{r.error}</Notice> : null}
       {r.scriptError ? <Note className="pb-1 text-destructive">{r.scriptError}</Note> : null}
       <div className="min-h-0 flex-1">
-        {p.kind === "number" ? <NumberBody p={p} a={a} /> : p.kind === "table" ? <TableBody p={p} a={a} /> : p.kind === "chart" ? <ChartBody p={p} a={a} /> : <MapBody p={p} a={a} />}
+        {p.kind === "number" ? <NumberBody p={p} a={a} r={r} /> : p.kind === "table" ? <TableBody p={p} a={a} r={r} /> : p.kind === "chart" ? <ChartBody p={p} a={a} r={r} /> : <MapBody p={p} a={a} r={r} />}
       </div>
       {a.cut ? <Note className="pt-1">結果が多いため一部のみ</Note> : null}
     </div>
@@ -167,7 +180,8 @@ function PanelBox({ p, narrow, onGrab }: { p: Panel; narrow: boolean; onGrab: (e
       <header className={cn("flex h-8 shrink-0 items-center gap-1.5 px-2.5", editing && "cursor-move touch-none select-none")}
         onPointerDown={editing ? (e) => onGrab(e, p, "move") : undefined}>
         <h3 className="min-w-0 flex-1 overflow-hidden text-sm font-semibold text-ellipsis whitespace-nowrap" title={p.title}>{p.title || (editing ? `（${KIND_LABEL[p.kind]}）` : "")}</h3>
-        {p.pick ? <span className="text-[11px] text-muted-foreground" title={`押すと :${p.pick.param} に ${p.pick.column} の値`}>押して絞り込み</span> : null}
+        {p.pick && !p.data ? <span className="text-[11px] text-muted-foreground" title={`押すと :${p.pick.param} に ${p.pick.column} の値`}>押して絞り込み</span> : null}
+        {r?.base ? <span className="linkState text-[11px] font-medium text-primary" title="ほかのパネルの選択で絞り込み中（薄い色は全体）">絞り込み中</span> : null}
         {r?.state === "running" ? <Spinner className="size-3.5" /> : null}
         <PanelMenu p={p} />
       </header>
@@ -334,6 +348,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
               {PANEL_KINDS.map(([k, label]) => <DropdownMenuItem key={k} onSelect={() => { st.editorPanel.value = st.blankPanel(k); }}>{label}</DropdownMenuItem>)}
             </DropdownMenuContent>
           </DropdownMenu>
+          <Button id="dashData" variant="outline" size="sm" onClick={() => { st.dataOpen.value = true; }} title="連動の元になるデータ（記録 1 件が 1 行の問い）とつなぐ列"><DatabaseIcon />データ…</Button>
           <Button variant="outline" size="sm" onClick={() => { st.settingsOpen.value = true; }}><SettingsIcon />設定…</Button>
           {it.id ? (
             <DropdownMenu>
@@ -368,6 +383,44 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
   );
 }
 
+// ---- データと選択 ------------------------------------------------------------------------------------
+
+function LinkBar() {
+  const data = st.layout.value.data;
+  const dr = st.dataResults.value;
+  const sels = st.selections.value;
+  const panels = st.layout.value.panels;
+  const bad = data.filter((d) => dr[d.name] && dr[d.name].state !== "done" && dr[d.name].state !== "running");
+  const busy = data.filter((d) => dr[d.name]?.state === "running");
+  if (!sels.length && !bad.length && !busy.length) return null;
+  return (
+    <div className="dashLink flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-4 py-1.5 text-xs">
+      {busy.length ? <span className="inline-flex items-center gap-1 text-muted-foreground"><Spinner className="size-3" />データを読み込み中（{busy.map((d) => d.name).join("・")}）</span> : null}
+      {bad.map((d) => (
+        <span key={d.name} className="inline-flex items-center gap-1 text-destructive">
+          データ「{d.name}」: {dr[d.name].error}
+          {dr[d.name].state === "many" ? <Button variant="outline" size="xs" onClick={() => st.loadData([d.name], true)}>このまま読み込む</Button> : null}
+        </span>
+      ))}
+      {sels.length ? (
+        <>
+          <span className="font-semibold text-muted-foreground">選択中</span>
+          {sels.map((x) => {
+            const p = panels.find((q) => q.id === x.panel);
+            return (
+              <Badge key={x.panel} variant="secondary" className="selChip gap-1 pr-0.5" title={`${p?.title || KIND_LABEL[p?.kind ?? "table"]}（データ「${x.data}」）`}>
+                {x.label}
+                <Button variant="ghost" size="icon-xs" className="size-4" aria-label={`選択「${x.label}」を解除`} onClick={() => st.clearSelection(x.panel)}><XIcon className="size-3" /></Button>
+              </Badge>
+            );
+          })}
+          <Button variant="ghost" size="xs" onClick={() => st.clearSelection()} title="Esc でも解除">すべて解除</Button>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 function Board() {
   const root = useRef<HTMLDivElement>(null);
   const [full, setFull] = useState(false);
@@ -380,6 +433,16 @@ function Board() {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void root.current?.requestFullscreen?.();
   };
+  // Esc で選択をすべて解除（窓・メニューが開いていないとき。全画面の Esc はブラウザが先に使う）
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector("[role=dialog],[role=menu]")) return;
+      window.dispatchEvent(new Event("dash:clear-tools"));
+      st.clearSelection();
+    };
+    document.addEventListener("keydown", on);
+    return () => document.removeEventListener("keydown", on);
+  }, []);
   // 「画面に合わせる」の基準: パネルを並べる欄の見えている高さ（上下の余白を除く）
   const scroller = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(0);
@@ -398,6 +461,7 @@ function Board() {
     <div ref={root} className="dashBoard flex min-h-0 flex-1 flex-col bg-background">
       <Toolbar full={full} toggleFull={toggleFull} />
       <Params />
+      <LinkBar />
       {st.problems.value.length ? <Notice tone="warn" className="mx-4 mt-2">{st.problems.value.join("\n")}</Notice> : null}
       <div ref={scroller} className="dashScroll min-h-0 flex-1 overflow-auto p-4">
         {panels.length ? <Grid scroller={scroller} room={room} /> : (
@@ -417,6 +481,7 @@ export function DashView() {
       {st.opening.value && !it ? <div className="m-auto"><Spinner /></div> : it ? <Board /> : <List />}
       <PanelEditor />
       <SettingsDialog />
+      <DataDialog />
       <AddDialog />
     </div>
   );

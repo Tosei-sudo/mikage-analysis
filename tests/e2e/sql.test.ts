@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { chartReady, clickMark } from "./chart";
 
 const PAGE = pathToFileURL(join(__dirname, "..", "..", "dist", "index.html")).href;
 let browser: Browser;
@@ -145,11 +146,17 @@ describe("SQL", () => {
   it("グラフ: 結果に合う形で描き、押した棒の行を選ぶ", async () => {
     await run("SELECT KIND_NAME, COUNT(*) AS n FROM RECORDS GROUP BY 1 ORDER BY 2 DESC");
     await page.click(".resBar button:has-text('グラフ')");
-    await page.waitForSelector(".chartBox svg rect.mark");
+    await chartReady(page, ".chartPane");
     expect(await page.$eval(".chartBar select", (s) => (s as HTMLSelectElement).value)).toBe("bar");
-    await page.click(".chartBox svg rect.mark >> nth=0");
+    expect(await page.getAttribute(".chartPane .echart", "data-kind")).toBe("bar");
+    await clickMark(page, ".chartPane", "v0", 0);
     expect((await outcome()).selected).toBe(1);
-    expect(await page.$$(".chartBox svg rect.mark.dim")).not.toHaveLength(0);
+    // Ctrl で 2 つ目を足し、何もないところを押すと外れる
+    await clickMark(page, ".chartPane", "v0", 1, true);
+    expect((await outcome()).selected).toBe(2);
+    const box = (await page.locator(".chartPane .echart").boundingBox())!;
+    await page.mouse.click(box.x + box.width - 20, box.y + 4);
+    expect((await outcome()).selected).toBe(0);
     await page.click(".resBar button:has-text('表')");
   });
 

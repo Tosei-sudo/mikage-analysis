@@ -9,8 +9,11 @@ import { chartToNote } from "../notes/note";
 import { currentView, views } from "../ui/views";
 import * as api from "./api";
 import * as script from "./script";
+import { DataStore } from "./data";
+import { type DataLink, type Selection, condsFor, dimsOf, labelOf, matching, tuplesOf, whereOf } from "./link";
+import { parameters, quoteName } from "../sql/text";
 import {
-  type DashItem, type Layout, type Panel, type PanelKind, DEFAULT_SIZE, affected, freeSpot, hashOf, layoutValue, moveTo, newLayout,
+  type DashItem, type DataDef, type Layout, type LinkMode, type Panel, type PanelKind, DEFAULT_SIZE, affected, buildSql, defaultLink, freeSpot, hashOf, layoutValue, moveTo, newLayout,
   panelId, paramsOf, portOf, shareUrl, titleFor,
 } from "./model";
 
@@ -23,6 +26,21 @@ export interface PanelResult {
   requests?: number;
   /** 式の誤り（答えは式の前のまま出す）。 */
   scriptError?: string;
+  /** データのパネル: 全体（ほかの選択で絞り込んだときの、絞る前の答え）。 */
+  base?: sql.Answer;
+  /** データのパネル: 印を付ける行（自分の選択・強調）。 */
+  marked?: Set<number>;
+  /** データのパネル: 行を見分ける列（選べる列。空なら選べない）。 */
+  dims?: string[];
+}
+
+export interface DataResult {
+  state: "running" | "done" | "error" | "many";
+  rows?: number;
+  columns?: string[];
+  error?: string;
+  requests?: number;
+  cut?: boolean;
 }
 
 /** 確かめる（はい: true）。 */
@@ -59,6 +77,15 @@ export const adding = signal<{ panel: Panel; fromResult: boolean } | null>(null)
 /** SQL の画面でパネルを書き直している（「パネルに反映」で戻る）。 */
 export const sqlEdit = signal<{ panelId: string; title: string } | null>(null);
 export const lastRun = signal<number | null>(null);
+/** データの読み込みの様子（名前ごと）。 */
+export const dataResults = signal<Record<string, DataResult>>({});
+/** 選択（パネルごとに 1 つ）。 */
+export const selections = signal<Selection[]>([]);
+/** データの窓を開いている。 */
+export const dataOpen = signal(false);
+/** データの置き場（開いているダッシュボードの分だけ）。 */
+let store = new DataStore();
+export const dataStore = () => store;
 
 export const readOnly = computed(() => listing.value?.readOnly ?? true);
 export const canEdit = computed(() => !readOnly.value && Boolean(item.value) && (item.value!.id === "" || item.value!.mine));
@@ -107,6 +134,7 @@ export async function open(id: string, given: Record<string, string> = {}): Prom
     if (!listing.peek()) void loadList();
     const found: string[] = [];
     const it = await api.one(id, found);
+    resetData();
     batch(() => {
       item.value = it;
       layout.value = it.layout ?? newLayout();
@@ -130,6 +158,7 @@ export async function open(id: string, given: Record<string, string> = {}): Prom
 export async function close(force = false): Promise<void> {
   if (!force && editing.peek() && dirty.peek() && !(await sure("一覧に戻る", "保存していない変更あり。破棄して一覧に戻る", DISCARD, true))) return;
   stopRuns();
+  resetData();
   batch(() => {
     item.value = null;
     layout.value = newLayout();
@@ -144,10 +173,13 @@ export async function close(force = false): Promise<void> {
 }
 
 /** 新しいダッシュボード（保存するまで表にない）。 */
-export function create(panels: Panel[] = []): void {
+export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLink[] = []): void {
   stopRuns();
+  resetData();
   const l = newLayout();
   l.panels = panels;
+  l.data = data;
+  l.links = links;
   batch(() => {
     item.value = { id: "", title: "新しいダッシュボード", description: "", owner: listing.peek()?.user ?? "", shared: true, revision: 0, updated: null, mine: true };
     layout.value = l;
@@ -183,10 +215,15 @@ function stopRuns(): void {
 /** パネルを問い直す（並べた順に 1 つずつ）。 */
 export function schedule(ids: string[], force = false): void {
   const next = { ...results.peek() };
+  const local: string[] = [];
   for (const id of ids) {
     const p = layout.peek().panels.find((x) => x.id === id);
     if (!p || p.kind === "text" || !p.text.trim()) {
       delete next[id];
+      continue;
+    }
+    if (p.data) {
+      local.push(id);
       continue;
     }
     queue.add(id);
@@ -194,10 +231,15 @@ export function schedule(ids: string[], force = false): void {
     next[id] = { ...next[id], state: "running" };
   }
   results.value = next;
-  if (!looping) void loop();
+  if (local.length) relink(local);
+  if (!looping && queue.size) void loop();
 }
 
-export const runAll = () => schedule(layout.peek().panels.map((p) => p.id));
+/** すべて問い直す（データは読み直す）。 */
+export function runAll(): void {
+  loadData(layout.peek().data.map((d) => d.name));
+  schedule(layout.peek().panels.filter((p) => !p.data).map((p) => p.id));
+}
 
 async function loop(): Promise<void> {
   looping = true;
@@ -248,6 +290,9 @@ export function setValues(patch: Record<string, string>): void {
   if (!changed.length) return;
   values.value = { ...values.peek(), ...patch };
   syncHash();
+  const set = new Set(changed);
+  const reload = layout.peek().data.filter((d) => d.lang === "sql" && parameters(d.text).some((n) => set.has(n))).map((d) => d.name);
+  if (reload.length) loadData(reload);
   schedule(affected(layout.peek().panels, changed).map((p) => p.id));
 }
 
@@ -256,6 +301,248 @@ export function pick(p: Panel, value: unknown): void {
   if (!p.pick) return;
   const v = value === null || value === undefined ? "" : String(value);
   setValues({ [p.pick.param]: values.peek()[p.pick.param] === v ? "" : v });
+}
+
+// ---- データと連動 ------------------------------------------------------------------------------------
+
+/** データのパネルの全体の答え（絞る前。データを入れ直す・パネルを変えるまで覚える）。 */
+const full = new Map<string, { sig: string; answer: sql.Answer }>();
+let dataEpoch = 0;
+
+function resetData(): void {
+  dataEpoch++;
+  store.close();
+  store = new DataStore();
+  full.clear();
+  batch(() => {
+    dataResults.value = {};
+    selections.value = [];
+  });
+}
+
+function setData(name: string, r: DataResult | null): void {
+  const next = { ...dataResults.peek() };
+  if (r) next[name] = r;
+  else delete next[name];
+  dataResults.value = next;
+}
+
+/** データを読む（MIKAGE から。読めたらページの中の SQLite に入れ、データのパネルを問い直す）。force で要求が多くても読む。 */
+export function loadData(names: string[], force = false): void {
+  const defs = layout.peek().data.filter((d) => names.includes(d.name));
+  if (!defs.length) return;
+  for (const d of defs) setData(d.name, { ...dataResults.peek()[d.name], state: "running" });
+  markRunning(defs.map((d) => d.name));
+  const mine = dataEpoch;
+  void (async () => {
+    for (const d of defs) {
+      let r: DataResult;
+      try {
+        if (!d.text.trim()) throw new Error("問いなし");
+        const own = Object.fromEntries(parameters(d.text).map((n) => [n, values.peek()[n] ?? ""]));
+        const a = await sql.query(d.lang, d.text, own, { force, cancelled: () => mine !== dataEpoch });
+        if (mine !== dataEpoch) return;
+        store.load(d.name, a);
+        r = { state: "done", rows: a.rows.length, columns: a.columns, cut: a.cut };
+      } catch (e) {
+        if (mine !== dataEpoch) return;
+        r = e instanceof sql.ManyReads ? { state: "many", requests: e.requests, error: e.message } : { state: "error", error: (e as Error).message };
+      }
+      setData(d.name, r);
+      relink();
+    }
+    lastRun.value = Date.now();
+  })();
+}
+
+/** データを使うパネルを「実行中」に（答えは残したまま）。 */
+function markRunning(names: string[]): void {
+  const set = new Set(names);
+  const next = { ...results.peek() };
+  for (const p of layout.peek().panels) if (p.data && set.has(p.data)) next[p.id] = { ...next[p.id], state: "running" };
+  results.value = next;
+}
+
+/** データのパネルの全体の答え（覚えていればそれ）。 */
+function fullAnswer(p: Panel, vals: Record<string, string>): sql.Answer {
+  const sig = `${store.version}|${p.text}|${JSON.stringify(vals)}`;
+  const had = full.get(p.id);
+  if (had?.sig === sig) return had.answer;
+  const t = store.run(p.text, vals);
+  const answer = { ...t, at: Date.now() };
+  full.set(p.id, { sig, answer });
+  return answer;
+}
+
+/** データのパネルの今の答え（ほかの選択で絞る・強調する）。 */
+function linkedResult(p: Panel): PanelResult {
+  const d = layout.peek().data.find((x) => x.name === p.data);
+  if (!d) return { state: "error", error: `データ「${p.data}」なし（「データ…」で追加）` };
+  const dr = dataResults.peek()[p.data];
+  if (!dr || dr.state === "running") return { ...results.peek()[p.id], state: "running" };
+  if (dr.state !== "done") return { state: "error", error: `データ「${p.data}」: ${dr.error ?? "読み込みに失敗"}` };
+  const vals = Object.fromEntries(parameters(p.text).map((n) => [n, values.peek()[n] ?? ""]));
+  try {
+    const all = fullAnswer(p, vals);
+    const dims = dimsOf(all.columns, store.columns(p.data), d.key);
+    const sels = selections.peek();
+    const links = layout.peek().links;
+    const own = sels.find((x) => x.panel === p.id);
+    const table = (n: string) => store.table(n);
+    const names = store.names();
+    const ownMarks = (a: sql.Answer) => (own ? matching(a.columns, a.rows, own.dims, own.tuples) : new Set<number>());
+    if (p.link === "filter") {
+      const conds = (n: string) => condsFor(n, sels, links, p.id, table);
+      if (!names.some((n) => conds(n).length)) return { state: "done", answer: all, dims, marked: ownMarks(all) };
+      const t = store.run(p.text, vals, conds);
+      const answer = { ...t, at: Date.now() };
+      return { state: "done", answer, base: all, dims, marked: ownMarks(answer) };
+    }
+    if (p.link === "highlight") {
+      const conds = (n: string) => condsFor(n, sels, links, null, table);
+      if (!names.some((n) => conds(n).length)) return { state: "done", answer: all, dims, marked: new Set() };
+      if (!dims.length) return { state: "done", answer: all, dims, marked: new Set() };
+      const t = store.run(p.text, vals, conds);
+      return { state: "done", answer: all, dims, marked: matching(all.columns, all.rows, dims, tuplesOf(t.columns, t.rows, t.rows.map((_r, i) => i), dims)) };
+    }
+    return { state: "done", answer: all, dims, marked: ownMarks(all) };
+  } catch (e) {
+    return { state: "error", error: (e as Error).message };
+  }
+}
+
+/** データのパネルを問い直す（ページの中の SQLite だけ。ids なしはデータのパネルすべて）。 */
+export function relink(ids?: string[]): void {
+  const want = ids ? new Set(ids) : null;
+  const next = { ...results.peek() };
+  for (const p of layout.peek().panels) {
+    if (!p.data || p.kind === "text" || (want && !want.has(p.id))) continue;
+    if (!p.text.trim()) {
+      delete next[p.id];
+      continue;
+    }
+    next[p.id] = linkedResult(p);
+  }
+  results.value = next;
+}
+
+/** パネルで行を選ぶ（add: Ctrl・Shift で足す・外す。行なしで解除）。 */
+export function selectRows(p: Panel, rows: number[], add = false, extent = false): void {
+  const r = results.peek()[p.id];
+  const a = r?.answer;
+  const dims = r?.dims ?? [];
+  const d = layout.peek().data.find((x) => x.name === p.data);
+  if (!a || !d) return;
+  const others = selections.peek().filter((x) => x.panel !== p.id);
+  const own = selections.peek().find((x) => x.panel === p.id);
+  let tuples = tuplesOf(a.columns, a.rows, rows, dims);
+  if (rows.length && !dims.length) {
+    status("この結果では選択不可（データと同じ名前の列なし）", "warn");
+    return;
+  }
+  if (add && own && !own.extent && !extent) {
+    const key = (t: unknown[]) => JSON.stringify(t);
+    const had = new Set(own.tuples.map(key));
+    const clicked = new Set(tuples.map(key));
+    // 1 つだけ押して、もう選んでいたら外す（範囲・囲みは足すだけ）
+    if (tuples.length === 1 && had.has(key(tuples[0]))) tuples = own.tuples.filter((t) => !clicked.has(key(t)));
+    else tuples = [...own.tuples, ...tuples.filter((t) => !had.has(key(t)))];
+  } else if (!add && own && !extent && tuples.length === 1 && own.tuples.length === 1 && JSON.stringify(own.tuples[0]) === JSON.stringify(tuples[0])) {
+    tuples = [];
+  }
+  const sel: Selection | null = tuples.length
+    ? { panel: p.id, data: p.data, dims, tuples, where: whereOf(dims, tuples), label: extent ? `地図の表示範囲（${tuples.length.toLocaleString("ja-JP")} 件）` : labelOf(dims, tuples, d.key), extent }
+    : null;
+  selections.value = sel ? [...others, sel] : others;
+  relink();
+}
+
+/** ほかのパネルの選択への反応を変える（見ているときは保存しない一時の変更）。 */
+export function setLink(id: string, link: LinkMode): void {
+  const l = layout.peek();
+  const panels = l.panels.map((p) => (p.id === id ? { ...p, link } : p));
+  if (editing.peek()) change({ ...l, panels });
+  else layout.value = { ...l, panels };
+  relink([id]);
+}
+
+/** 選択を外す（panel なしはすべて）。 */
+export function clearSelection(panel?: string): void {
+  if (!selections.peek().length) return;
+  selections.value = panel ? selections.peek().filter((x) => x.panel !== panel) : [];
+  relink();
+}
+
+/** データとつなぐ列を変える（変えたデータは読み直す。renames: 名前を変えたデータ 前 → 後。そのデータのパネルも付け替える）。 */
+export function setDataDefs(data: DataDef[], links: DataLink[], renames: Record<string, string> = {}): void {
+  const before = layout.peek().data.map((d) => (renames[d.name] ? { ...d, name: renames[d.name] } : d));
+  for (const [from, to] of Object.entries(renames)) {
+    if (from === to) continue;
+    // 置き場は前の名前のまま: 落として、新しい名前で読み直す
+    if (store.has(from)) store.drop(from);
+    setData(from, null);
+  }
+  const names = new Set(data.map((d) => d.name));
+  const panels = layout.peek().panels.map((p) => {
+    const to = renames[p.data];
+    if (!to || to === p.data) return p;
+    return { ...p, data: to, text: p.build ? buildSql(p.kind, to, p.build) : p.text };
+  });
+  change({ ...layout.peek(), data, links: links.filter((l) => names.has(l.from) && names.has(l.to)), panels });
+  for (const d of before) if (!names.has(d.name)) {
+    store.drop(d.name);
+    setData(d.name, null);
+  }
+  selections.value = selections.peek().filter((x) => names.has(x.data));
+  const changed = data.filter((d) => { const b = before.find((x) => x.name === d.name); return !b || b.text !== d.text || b.lang !== d.lang || dataResults.peek()[d.name]?.state !== "done"; });
+  full.clear();
+  if (changed.length) loadData(changed.map((d) => d.name));
+  relink();
+}
+
+/** 「データとして追加」: SQL の結果の問いを、開いているもの・自分のもの・新しいもののデータに足す。 */
+export async function addDataTo(target: string, d: DataDef): Promise<void> {
+  adding.value = null;
+  const unique = (taken: DataDef[]) => {
+    let name = d.name, n = 2;
+    while (taken.some((x) => x.name === name)) name = `${d.name}${n++}`;
+    return { ...d, name };
+  };
+  if (target === "") {
+    views.show("dashboard");
+    create([], [d]);
+    loadData([d.name]);
+    dataOpen.value = true;
+    return;
+  }
+  const it = item.peek();
+  if (it && it.id === target && editing.peek()) {
+    views.show("dashboard");
+    const x = unique(layout.peek().data);
+    setDataDefs([...layout.peek().data, x], layout.peek().links);
+    return;
+  }
+  try {
+    const got = await api.one(target);
+    const l = got.layout ?? newLayout();
+    const x = unique(l.data);
+    l.data = [...l.data, x];
+    const saved = await api.save({ id: got.id, revision: got.revision, title: got.title, description: got.description, shared: got.shared, layout: layoutValue(l) });
+    status(`「${saved.title}」にデータ「${x.name}」を追加`);
+    views.show("dashboard");
+    await open(saved.id, values.peek());
+  } catch (e) {
+    status(`追加に失敗: ${(e as Error).message}`, "bad", true);
+  }
+}
+
+/** データの列（読めていれば）。 */
+export const dataColumns = (name: string) => store.columns(name);
+
+/** データのパネルを試しに問う（編集の窓。ページの中の SQLite で）。 */
+export function tryLocal(text: string): sql.Answer {
+  const vals = Object.fromEntries(parameters(text).map((n) => [n, values.peek()[n] ?? ""]));
+  return { ...store.run(text, vals), at: Date.now() };
 }
 
 // ---- 編集 ------------------------------------------------------------------------------------------
@@ -274,12 +561,20 @@ export async function cancelEdit(): Promise<void> {
   if (dirty.peek() && !(await sure("編集をやめる", "保存していない変更あり。破棄して編集前に戻す", DISCARD, true))) return;
   const it = item.peek();
   if (!it?.id) return close(true);
+  const before = layout.peek().data;
   batch(() => {
     layout.value = it.layout ?? newLayout();
     editing.value = false;
     dirty.value = false;
   });
-  runAll();
+  selections.value = selections.peek().filter((x) => layout.peek().panels.some((p) => p.id === x.panel && p.data === x.data));
+  full.clear();
+  // データを変えていたら読み直す（変えていなければ置き場のまま）
+  const now = layout.peek().data;
+  const changed = now.filter((d) => { const b = before.find((x) => x.name === d.name); return !b || b.text !== d.text || b.lang !== d.lang; }).map((d) => d.name);
+  for (const d of before) if (!now.some((x) => x.name === d.name)) store.drop(d.name);
+  if (changed.length) loadData(changed);
+  schedule(layout.peek().panels.map((p) => p.id));
 }
 
 /** 動かす・大きさを変える。 */
@@ -296,7 +591,8 @@ export function blankPanel(kind: PanelKind): Panel {
   return {
     id: panelId(layout.peek().panels.map((p) => p.id)), kind, title: "", ...at, w, h, lang: "sql", text: "",
     chart: null, map: [], number: kind === "number" ? { value: "", reference: "", unit: "" } : null,
-    body: "", script: "", pick: null,
+    body: "", script: "", pick: null, data: kind === "text" ? "" : layout.peek().data[0]?.name ?? "", link: defaultLink(kind),
+    build: kind === "text" || !layout.peek().data.length ? null : { group: "", time: "", measure: "count", of: "", split: "" },
   };
 }
 
@@ -313,12 +609,20 @@ export function putPanel(p: Panel): void {
   change({ ...layout.peek(), panels: next });
   const kept = Object.fromEntries(paramsOf(next, layout.peek().params).map((x) => [x.name, values.peek()[x.name] ?? x.value]));
   values.value = kept;
-  if (!had || had.text !== p.text || had.lang !== p.lang || had.script !== p.script || had.kind !== p.kind) schedule([p.id]);
+  if (p.data) {
+    full.delete(p.id);
+    if (had?.data !== p.data || !p.data) selections.value = selections.peek().filter((x) => x.panel !== p.id);
+    schedule([p.id]);
+  } else if (!had || had.text !== p.text || had.lang !== p.lang || had.script !== p.script || had.kind !== p.kind || had.data) schedule([p.id]);
 }
 
 export function removePanel(id: string): void {
   change({ ...layout.peek(), panels: layout.peek().panels.filter((p) => p.id !== id) });
   setResult(id, null);
+  if (selections.peek().some((x) => x.panel === id)) {
+    selections.value = selections.peek().filter((x) => x.panel !== id);
+    relink();
+  }
 }
 
 export function copyPanel(id: string): void {
@@ -405,14 +709,23 @@ export function shareLink(withValues = true): string {
 
 /** パネルの問いを SQL の画面で開く（edit: 「パネルに反映」で戻す）。 */
 export function openInSql(p: Panel, edit: boolean): void {
+  const text = p.data ? sqlWithData(p) : p.text;
+  if (text === null) return;
   batch(() => {
-    sql.mode.value = p.lang === "sparql" ? "sparql" : "sql";
-    if (p.lang === "sparql") sql.sparql.value = p.text;
-    else sql.sql.value = p.text;
+    sql.mode.value = p.lang === "sparql" && !p.data ? "sparql" : "sql";
+    if (p.lang === "sparql" && !p.data) sql.sparql.value = text;
+    else sql.sql.value = text;
     sql.values.value = { ...sql.values.peek(), ...values.peek() };
-    sqlEdit.value = edit ? { panelId: p.id, title: p.title || "（題なし）" } : null;
+    sqlEdit.value = edit && !p.data ? { panelId: p.id, title: p.title || "（題なし）" } : null;
   });
   views.show("sql");
+}
+
+/** データのパネルの SQL を、データの問いを WITH で前に付けて 1 つの SQL に（SQL の画面で開く。SPARQL のデータは不可で null）。 */
+export function sqlWithData(p: Panel): string | null {
+  const d = layout.peek().data.find((x) => x.name === p.data);
+  if (!d || d.lang !== "sql") return null;
+  return `WITH ${quoteName(d.name)} AS (\n${d.text.trim().replace(/;+\s*$/, "")}\n)\n${p.text}`;
 }
 
 /** 「パネルに反映」: SQL の画面の問い（とグラフ・地図の決め方）をパネルに戻す。 */
@@ -453,7 +766,7 @@ export function panelFromResult(kind: PanelKind): Panel | null {
     chart: kind === "chart" ? chart : null,
     map: kind === "map" ? ms.layers.peek().filter((l) => l.data.at === r.at).map((l) => l.spec) : [],
     number: kind === "number" ? { value: r.columns.find((_c, i) => typeof r.rows[0]?.[i] === "number") ?? "", reference: "", unit: "" } : null,
-    body: "", script: "", pick: null,
+    body: "", script: "", pick: null, data: "", link: defaultLink(kind), build: null,
   };
   return p;
 }

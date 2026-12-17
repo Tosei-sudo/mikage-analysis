@@ -5,6 +5,7 @@ import { createServer, type Server } from "node:http";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { chartReady, clickMark } from "./chart";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -100,7 +101,7 @@ describe("ダッシュボード", () => {
     expect(await page.inputValue("select[aria-label=追加先]")).toBe("");
     await page.click("#dashAddOk");
     expect(await page.getAttribute("#viewDashboard", "aria-selected")).toBe("true");
-    await page.waitForSelector("[data-kind=chart] svg rect.mark", { timeout: 60_000 });
+    await chartReady(page, "section[data-kind=chart]");
     expect(await page.textContent("#dashTitle")).toContain("新しいダッシュボード");
     // 設定で題を変えて保存
     await page.click("button:has-text('設定…')");
@@ -117,7 +118,7 @@ describe("ダッシュボード", () => {
     await page.waitForSelector(".dashItem", { timeout: 30_000 });
     expect(await page.locator(".dashItem").allTextContents()).toEqual([expect.stringContaining("観測の様子")]);
     await page.click(".dashItem");
-    await page.waitForSelector("[data-kind=chart] svg rect.mark", { timeout: 60_000 });
+    await chartReady(page, "section[data-kind=chart]");
   });
 
   it("編集: パネルを足す（数値）・共通の条件・押して絞り込み", async () => {
@@ -149,13 +150,13 @@ describe("ダッシュボード", () => {
         .find((x) => x.answer?.columns[0] === "KIND")!;
       return { kind: String(r.answer!.rows[0][0]), n: Number(r.answer!.rows[0][1]) };
     });
-    await page.locator("[data-kind=chart] svg rect.mark").first().click();
+    await clickMark(page, "section[data-kind=chart]");
     await settled(page);
     expect(await page.inputValue(".dashParams input[aria-label=':種類 の値']")).toBe(first.kind);
     expect(Number((await page.textContent("[data-kind=number] .number"))!.replace(/\D/g, ""))).toBe(first.n);
     expect(decodeURIComponent(await page.evaluate(() => location.hash))).toBe(`#dashboard/${id}?種類=${first.kind}`.replace(/ /g, "+"));
     // もう一度押すと外れる
-    await page.locator("[data-kind=chart] svg rect.mark").first().click();
+    await clickMark(page, "section[data-kind=chart]");
     await settled(page);
     expect(await page.inputValue(".dashParams input[aria-label=':種類 の値']")).toBe("");
     expect(Number((await page.textContent("[data-kind=number] .number"))!.replace(/\D/g, ""))).toBe(all);
@@ -328,6 +329,122 @@ function style(r) {
     expect((await layout()).height).toBe("scroll");
     expect((await layout()).panels.find((p) => p.id === first.id)!.y).toBe(moved.y);
     await settled(page);
+  });
+
+  it("連動: SQL の結果を「データ」に。データから作ったパネルどうしで選ぶと絞り込む・強調する。つなぐ列で別のデータも", async () => {
+    type R = Record<string, { state: string; error?: string; answer?: { columns: string[]; rows: unknown[][] }; base?: unknown; marked?: Set<number> }>;
+    const res = () => page.evaluate(() => {
+      const r = (window as unknown as Win).__analysis.dash.results.value as R;
+      return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, { state: v.state, error: v.error ?? "", rows: v.answer?.rows.length ?? -1, cols: v.answer?.columns ?? [], filtered: Boolean(v.base), marked: v.marked?.size ?? 0, first: v.answer?.rows[0] ?? [] }]));
+    });
+    const loaded = (n: number) => page.waitForFunction((n) => Object.values((window as unknown as Win).__analysis.dash.dataResults.value as Record<string, { state: string }>).filter((x) => x.state === "done").length >= n, n, { timeout: 60_000 });
+    // SQL の結果 → 「データ（連動の元）」として新しいダッシュボードへ
+    await runSql("SELECT OBJECTID, IMAGE_ID, KIND, ACTIVITY, SHAPE FROM TBL_OBSERVATION");
+    await page.waitForFunction(() => ((window as unknown as Win).__analysis.sql.result.value as { columns: string[] } | null)?.columns.includes("IMAGE_ID"), null, { timeout: 60_000 });
+    await page.click("#btnAddToDash");
+    await page.selectOption("select[aria-label=見せ方]", "data");
+    await page.fill("input[aria-label=パネルの題]", "観測記録");
+    await page.selectOption("select[aria-label=追加先]", "");
+    await page.click("#dashAddOk");
+    await page.waitForSelector("[role=dialog] .dataDef");
+    await loaded(1);
+    await page.waitForSelector("[role=dialog] .dataDef:has-text('読み込み済み 2 行')");
+    expect(await page.inputValue("[role=dialog] .dataDef >> nth=0 >> select[aria-label='ID の列']")).toBe("OBJECTID");
+    // 2 つ目のデータ（画像）とつなぐ列
+    await page.click("[role=dialog] button:has-text('データを追加')");
+    const second = page.locator("[role=dialog] .dataDef").nth(1);
+    await second.locator("input[aria-label=データの名前]").fill("画像");
+    await second.locator("textarea[aria-label=データの問い]").fill("SELECT IMG_ID, SENSOR_NAME AS センサー FROM TBL_IMAGE_CATALOG");
+    await second.locator("button:has-text('試しに実行')").click();
+    await second.locator(".note:has-text('6 行')").waitFor({ timeout: 60_000 });
+    expect(await second.locator("select[aria-label='ID の列']").inputValue()).toBe("IMG_ID");
+    await page.click("[role=dialog] button:has-text('つなぐ列を追加')");
+    await page.selectOption("select[aria-label='つなぐ列（1 つ目）']", "IMAGE_ID");
+    await page.selectOption("select[aria-label='つなぐ列（2 つ目）']", "IMG_ID");
+    await page.click("#dataApply");
+    await loaded(2);
+    // データから作るパネル: 項目と値を選ぶ（種類ごとの件数のグラフ）
+    await page.click("#dashAddPanel");
+    await page.click("[role=menuitem]:has-text('グラフ')");
+    expect(await page.inputValue("select[aria-label=元のデータ]")).toBe("観測記録");
+    await page.fill("input[aria-label=題]", "種類");
+    await page.selectOption("select[aria-label=項目の列]", "KIND");
+    await page.click("#panelApply");
+    // ほかは中身を直に（画像のセンサーのグラフ・画像の数・観測記録の表・地図）
+    await page.evaluate(() => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const base = { title: "", lang: "sql", chart: null, map: [], number: null, body: "", script: "", pick: null, build: null };
+      d.putPanel({ ...base, id: "sens", kind: "chart", title: "センサー", x: 0, y: 20, w: 6, h: 5, data: "画像", link: "filter", text: 'SELECT "センサー", COUNT(*) AS "件数" FROM "画像" GROUP BY 1 ORDER BY 1', chart: { kind: "bar", x: "センサー", ys: ["件数"], color: "" } });
+      d.putPanel({ ...base, id: "imgs", kind: "number", title: "画像", x: 6, y: 20, w: 3, h: 2, data: "画像", link: "filter", text: 'SELECT COUNT(*) AS "件数" FROM "画像"', number: { value: "件数", reference: "", unit: "枚" } });
+      d.putPanel({ ...base, id: "list", kind: "table", title: "一覧", x: 0, y: 25, w: 6, h: 5, data: "観測記録", link: "filter", text: 'SELECT OBJECTID, KIND FROM "観測記録" ORDER BY OBJECTID' });
+      d.putPanel({ ...base, id: "where", kind: "map", title: "場所", x: 6, y: 25, w: 6, h: 5, data: "観測記録", link: "highlight", text: 'SELECT * FROM "観測記録"' });
+    });
+    await settled(page);
+    let r = await res();
+    const kindPanel = Object.keys(r).find((k) => r[k].cols[0] === "KIND" && r[k].cols[1] === "件数")!;
+    expect(r[kindPanel].rows).toBe(2);
+    expect(r.sens.rows).toBe(4);
+    expect(r.imgs.first).toEqual([6]);
+    expect(r.list.rows).toBe(2);
+    await page.click("#dashSave");
+    await page.waitForFunction(() => !(window as unknown as Win).__analysis.dash.editing.value, null, { timeout: 30_000 });
+    // 種類の棒を押す → 表は絞り込み、地図は強調、画像はつなぐ列で 1 枚に。自分は絞らず、押した棒に印
+    const sec = `section[data-panel="${kindPanel}"]`;
+    await clickMark(page, sec, "v0", 0);
+    await page.waitForSelector(".selChip");
+    r = await res();
+    expect(r.list.rows).toBe(1);
+    expect(r.list.filtered).toBe(true);
+    expect(r.where.rows).toBe(2);
+    expect(r.where.marked).toBe(1);
+    expect(r.imgs.first).toEqual([1]);
+    expect(r[kindPanel].rows).toBe(2);
+    expect(r[kindPanel].marked).toBe(1);
+    expect(await page.textContent(".selChip")).toContain("KIND = ");
+    expect(await page.textContent("section[data-panel=imgs]")).toContain("絞り込み中");
+    // Ctrl でもう 1 本 → 2 件
+    await clickMark(page, sec, "v0", 1, true);
+    await page.waitForFunction(() => {
+      const r = (window as unknown as Win).__analysis.dash.results.value as R;
+      return r.list.answer?.rows.length === 2;
+    });
+    expect((await res())[kindPanel].marked).toBe(2);
+    // 選択はアドレスに入れない
+    expect(await page.evaluate(() => location.hash)).not.toContain("KIND");
+    // 「すべて解除」→ 画像のセンサー（観測記録のない SAR）を押す → 観測記録は 0 件（つなぐ列で）
+    await page.click(".dashLink button:has-text('すべて解除')");
+    await page.waitForFunction(() => ((window as unknown as Win).__analysis.dash.results.value as R).sens.answer?.rows.length === 4);
+    const sar = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.results.value as R).sens.answer!.rows.findIndex((x) => String(x[0]).startsWith("SAR")));
+    await clickMark(page, "section[data-panel=sens]", "v0", sar);
+    await page.waitForFunction(() => ((window as unknown as Win).__analysis.dash.results.value as R).list.answer?.rows.length === 0);
+    expect(await page.locator(".selChip").count()).toBe(1);
+    expect(await page.textContent(".selChip")).toContain("センサー = SAR");
+    // 表の「ほかの選択で: 連動しない」→ 全部に戻る
+    await page.click("section[data-panel=list] button[aria-label^=パネル]");
+    await page.click("[role=menuitemradio]:has-text('連動しない')");
+    await page.waitForFunction(() => ((window as unknown as Win).__analysis.dash.results.value as R).list.answer?.rows.length === 2);
+    // Esc ですべて解除
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !((window as unknown as Win).__analysis.dash.selections.value as unknown[]).length);
+    r = await res();
+    expect(r.imgs.first).toEqual([6]);
+    expect(r.where.marked).toBe(0);
+    // 表の行を押す → ほかのパネル（地図）は強調
+    await page.locator("section[data-panel=list] tbody tr[data-row]").first().click();
+    await page.waitForFunction(() => ((window as unknown as Win).__analysis.dash.results.value as R).where.marked?.size === 1);
+    expect(await page.textContent(".selChip")).toContain("OBJECTID = ");
+    // 開き直してもデータとつなぐ列が残る（選択は残さない）
+    const did = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.item.value as { id: string }).id);
+    await page.click("button[aria-label=一覧に戻る]");
+    await page.goto(`${url}#dashboard/${did}`);
+    await ready(page);
+    await loaded(2);
+    await settled(page);
+    const l = await page.evaluate(() => (window as unknown as Win).__analysis.dash.layout.value as { data: { name: string; key: string }[]; links: unknown[] });
+    expect(l.data.map((d) => [d.name, d.key])).toEqual([["観測記録", "OBJECTID"], ["画像", "IMG_ID"]]);
+    expect(l.links).toEqual([{ from: "観測記録", fromColumn: "IMAGE_ID", to: "画像", toColumn: "IMG_ID" }]);
+    expect(await page.locator(".selChip").count()).toBe(0);
+    expect((await res()).list.rows).toBe(2);
   });
 
   it("ArcGIS へは query とレイヤーの情報だけ（保存は MIKAGE が書く）。ページの誤りなし", () => {
