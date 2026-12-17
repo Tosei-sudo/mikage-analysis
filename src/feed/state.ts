@@ -72,13 +72,16 @@ export function updateTitle(): void {
   document.title = active.value ? pageTitle(unread.value) : originalTitle;
 }
 
+/** MIKAGE に最後の条件・間隔・選び方を覚えてもらう（まだ表示していなければ左の欄の条件）。 */
 function setLastInfo(): void {
-  const s = shown.value;
-  if (!s) return;
+  const s = shown.value ?? form.value;
   api.feedLast({ conditions: s, interval: interval.value, name: savedName.value, choices: choices.value }).catch((e) => status((e as Error).message, "warn"));
 }
 
-/** はじめに: MIKAGE から状態を読み、最後の条件（なければはじめの条件）で検索する。 */
+/**
+ * はじめに: MIKAGE から状態を読み、最後の条件（なければはじめの条件）を左の欄に入れる。検索と定期の更新は
+ * 「この条件で表示」を押してから（tsudo 2026-12-18「開いたら検索が回るのはよろしくないね」）。
+ */
 export async function start(): Promise<void> {
   try {
     const s = await api.feedState();
@@ -96,13 +99,23 @@ export async function start(): Promise<void> {
       form.value = known ? last!.conditions : defaultConditions(s.catalogs[0]?.label ?? "");
       if (!form.value.catalog) form.value = { ...form.value, catalog: s.catalogs[0]?.label ?? "" };
       savedName.value = last?.name && s.saved.some((x) => x.name === last.name) ? last.name : "";
-      shown.value = form.value;
     });
     void loadSensors(form.value.catalog);
-    await search(true);
-    fm.fitTo(area.value);
+    showFormArea(form.value.area);
   } catch (e) {
     problem.value = (e as Error).message;
+  }
+}
+
+/**
+ * 検索の前に、左の欄の範囲を右の地図に: 右の地図の範囲はその範囲に地図を合わせ（「この条件で表示」で同じ範囲になる）、
+ * 描いた範囲は破線で出す。MIKAGE の持つ範囲は検索のときに MIKAGE が形を読む。
+ */
+function showFormArea(a: Conditions["area"]): void {
+  if (a.kind === "map" && a.box) fm.fitBox(a.box);
+  else if (a.kind === "drawn" && a.rings.length) {
+    fm.setArea({ rings: a.rings });
+    fm.fitTo({ rings: a.rings });
   }
 }
 
@@ -202,9 +215,13 @@ export async function showConditions(box: [number, number, number, number] | nul
   }
   const why = conditionsProblem(c);
   if (why) { status(why, "warn"); return false; }
+  // 範囲を変えた（はじめて表示した）ら、地図をその範囲に寄せる（右の地図の範囲は動かさない）
+  const before = shown.value;
+  const moved = c.area.kind !== "map" && (!before || JSON.stringify(before.area) !== JSON.stringify(c.area));
   shown.value = c;
   setLastInfo();
   await search(true);
+  if (moved && shown.value === c) fm.fitTo(area.value);
   return true;
 }
 

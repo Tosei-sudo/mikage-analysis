@@ -157,6 +157,12 @@ export function fitTo(shape: Shape | null): void {
   map.getView().fit(ext, { padding: [30, 30, 30, 30], maxZoom: 14 });
 }
 
+/** 経緯度の四角（[西, 南, 東, 北]）がちょうど入るように（余白なし: 「右の地図の範囲」を開き直しても広げない）。 */
+export function fitBox(box: [number, number, number, number]): void {
+  if (!map) return;
+  map.getView().fit(transformExtent(box, "EPSG:4326", "EPSG:3857"), { padding: [0, 0, 0, 0] });
+}
+
 /** 今の地図の範囲（経緯度 [西, 南, 東, 北]）。 */
 export function viewBox(): [number, number, number, number] | null {
   if (!map || !map.getSize()) return null;
