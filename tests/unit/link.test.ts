@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { setSqlite } from "../../src/sql/engine";
 import { type DataLink, type Selection, condsFor, dimsOf, guessKey, isDataName, labelOf, literal, matching, tuplesOf, viewSql, whereOf } from "../../src/dash/link";
-import { DataStore, typesOf } from "../../src/dash/data";
+import { DataStore, typesOf, uniqueColumns } from "../../src/dash/data";
 import { buildChart, buildSql, layoutValue, measureName, newLayout, parseLayout } from "../../src/dash/model";
 import { build, type ChartSpec } from "../../src/ui/sql/chart-model";
 import { chartOption, type Palette } from "../../src/ui/sql/chart-option";
@@ -47,6 +47,16 @@ describe("選択 → データの条件", () => {
     expect(dimsOf(["OBJECTID", "種類"], ["OBJECTID", "種類", "活動"], "OBJECTID")).toEqual(["OBJECTID"]);
     expect(dimsOf(["種類", "件数"], ["OBJECTID", "種類", "活動"], "OBJECTID")).toEqual(["種類"]);
     expect(dimsOf(["日", "件数"], ["OBJECTID", "撮像日時"], "OBJECTID")).toEqual([]);
+    // 形状の WKT では見分けない（ほかに列がなければ使う）
+    expect(dimsOf(["SHAPE", "種類"], ["SHAPE", "種類"], "")).toEqual(["種類"]);
+    expect(dimsOf(["SHAPE"], ["SHAPE", "種類"], "")).toEqual(["SHAPE"]);
+  });
+
+  it("同じ名前の列（SELECT *, SHAPE など）: 同じ値なら落とし、違えば名前_2 に", () => {
+    expect(uniqueColumns({ columns: ["ID", "SHAPE", "shape"], rows: [[1, "POINT (1 2)", "POINT (1 2)"]], cut: false })).toEqual({ columns: ["ID", "SHAPE"], rows: [[1, "POINT (1 2)"]], cut: false });
+    expect(uniqueColumns({ columns: ["ID", "名前", "ID"], rows: [[1, "a", 2]], cut: false }).columns).toEqual(["ID", "名前", "ID_2"]);
+    const t = { columns: ["A", "B"], rows: [[1, 2]], cut: false };
+    expect(uniqueColumns(t)).toBe(t);
   });
 
   it("選んだ行の値は重ねない。印を付ける行は値の組で探す", () => {

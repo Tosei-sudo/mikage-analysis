@@ -7,8 +7,10 @@ import VectorTileLayer from "ol/layer/VectorTile";
 import XYZ from "ol/source/XYZ";
 import VectorTileSource from "ol/source/VectorTile";
 import MVT from "ol/format/MVT";
+import TileGrid from "ol/tilegrid/TileGrid";
 import { Fill, Stroke, Style } from "ol/style";
 import type BaseLayer from "ol/layer/Base";
+import { type EsriService, tileScheme } from "./tile-scheme";
 
 export type BaseMapType = "xyz" | "mvt" | "style" | "esri";
 export const TYPES: BaseMapType[] = ["xyz", "mvt", "style", "esri"];
@@ -189,24 +191,48 @@ export async function baseLayer(b: BaseMap, via: (url: string) => string = (u) =
   if (b.type === "mvt") {
     return new VectorTileLayer({ source: new VectorTileSource({ url: via(url), format: new MVT(), maxZoom: b.maxZoom, attributions }), style: plainVector, declutter: true });
   }
-  const { apply } = await import("ol-mapbox-style");
-  const group = new LayerGroup();
-  let style: GlStyle;
-  let styleUrl: string;
+  // webfonts: false … 文字の形をネットから読まない（字はブラウザの字体で描く）
+  const options = (styleUrl: string) => ({ styleUrl, webfonts: false as const, ...(via(url) !== url ? { transformRequest: (u: string) => via(u) } : {}) });
   if (b.type === "esri") {
     const server = url.split("?", 1)[0].replace(/\/+$/, "");
-    styleUrl = b.style ? resolveUrl(b.style) ?? `${server}/resources/styles/root.json` : `${server}/resources/styles/root.json`;
+    const styleUrl = b.style ? resolveUrl(b.style) ?? `${server}/resources/styles/root.json` : `${server}/resources/styles/root.json`;
     const [s, service] = await Promise.all([getJson(via(styleUrl)), getJson(via(`${server}?f=json`))]);
-    style = esriStyle(s, service as never, server);
-  } else {
-    styleUrl = url;
-    style = await getJson(via(url));
-    const missing = rewritePmtiles(style);
-    if (missing.length) throw new Error(`PMTiles（${missing.join("、")}）は読み込み不可。{z}/{x}/{y} のタイルの URL のスタイルに変更`);
+    return esriLayer(absolutize(esriStyle(s, service as never, server), styleUrl), service as EsriService, options(styleUrl), via, attributions);
   }
-  absolutize(style, styleUrl);
-  // webfonts: false … 文字の形をネットから読まない（字はブラウザの字体で描く）
-  await apply(group, style as never, { styleUrl, webfonts: false, ...(via(url) !== url ? { transformRequest: (u: string) => via(u) } : {}) });
+  const { apply } = await import("ol-mapbox-style");
+  const group = new LayerGroup();
+  const style = await getJson(via(url));
+  const missing = rewritePmtiles(style);
+  if (missing.length) throw new Error(`PMTiles（${missing.join("、")}）は読み込み不可。{z}/{x}/{y} のタイルの URL のスタイルに変更`);
+  absolutize(style, url);
+  await apply(group, style as never, options(url));
   if (attributions) group.getLayers().forEach((l) => (l as TileLayer).getSource?.()?.setAttributions?.(attributions));
   return group;
+}
+
+/**
+ * ArcGIS の VectorTileServer の層。タイルはサーバーの区切り方（tileInfo）のまま読む（Web メルカトルでなければ、地図の上で座標を変えて描く）。
+ * ol-mapbox-style にタイルの読み方を任せると、Web メルカトルの標準の区切りと決めつけるため。
+ */
+async function esriLayer(style: GlStyle, service: EsriService, options: Record<string, unknown>, via: (url: string) => string, attributions: string | undefined): Promise<BaseLayer> {
+  const scheme = tileScheme(service);
+  const src = Object.values(style.sources ?? {}).find((s) => s.type === "vector");
+  const tiles = Array.isArray(src?.tiles) ? (src.tiles as string[]) : [];
+  if (!tiles.length) throw new Error("背景地図のスタイルに、ベクトルタイルの読み先がない");
+  const source = new VectorTileSource({
+    projection: scheme.projection,
+    tileGrid: new TileGrid({ origin: scheme.origin, resolutions: scheme.resolutions, tileSize: scheme.tileSize, minZoom: scheme.minZoom, extent: scheme.extent }),
+    urls: tiles.map(via),
+    // ol-mapbox-style のスタイルは、タイルの中の層の名前を mvt:layer で見る
+    format: new MVT({ layerName: "mvt:layer" }),
+    attributions,
+    wrapX: scheme.projection === "EPSG:3857",
+  });
+  source.set("mapbox-source", src);
+  const layer = new VectorTileLayer({ source, declutter: true });
+  const { applyStyle, applyBackground } = await import("ol-mapbox-style");
+  const opts = { ...options, resolutions: scheme.styleResolutions, updateSource: false };
+  await applyStyle(layer, style as never, opts);
+  await applyBackground(layer, style as never, opts);
+  return new LayerGroup({ layers: [layer] });
 }

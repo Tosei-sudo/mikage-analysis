@@ -110,7 +110,7 @@ SQL・SPARQL の結果の「地図に追加」で、結果を地図のレイヤ�
 - 点のレイヤーの「記号」: レイヤーの記号（形・図柄・画像。1 色のときは色も）と、種類で色分けした値ごとの記号と色（多い 3 つのほかの値も選べる。選んだ値は凡例に自分の行を持つ）。決め方に入るので分析ノートに残る（ブラウザには残さない）
 - 「PNG で保存」（凡例と背景地図の出典つき）・「PowerPoint で保存」（同じ画像を 1 枚に）・レイヤーごとの「GeoJSON で保存」（行の列を属性に）と「CSV で保存」（全部の行と列）
 - ファイルとして開いたときは、タイルのサーバーが CORS を許していないと背景地図ごとの画像にできない（MIKAGE から開けば MIKAGE を通すのでできる）
-- 背景地図: はじめは「なし」（設定ファイルの `defaultBaseMap` があればそれ）。一覧は設定ファイルの `baseMaps`（書いていなければ MIKAGE と同じ 地理院・OpenStreetMap など）。種類は MIKAGE と同じ xyz・mvt・style（Mapbox / MapLibre のスタイル。地理院の最適化ベクトルタイルの PMTiles は {z}/{x}/{y} のタイルで読む）・esri（ArcGIS の VectorTileServer）。選んだものはこの PC に覚える。描くのは Canvas なので、WebGL のない端末（仮想デスクトップなど）でも動く
+- 背景地図: はじめは「なし」（設定ファイルの `defaultBaseMap` があればそれ）。一覧は設定ファイルの `baseMaps`（書いていなければ MIKAGE と同じ 地理院・OpenStreetMap など）。種類は MIKAGE と同じ xyz・mvt・style（Mapbox / MapLibre のスタイル。地理院の最適化ベクトルタイルの PMTiles は {z}/{x}/{y} のタイルで読む）・esri（ArcGIS の VectorTileServer）。esri のタイルはサーバーの区切り方（`?f=json` の tileInfo: 原点・段の解像度・座標系）のまま読む。社内のサーバーには Web メルカトルでないもの（緯度経度・平面直角座標系）があり、標準の区切りと決めつけると地図が大きくずれる（緯度経度のタイルなら、データの位置に南極のあたりが重なる）。座標系は Web メルカトル・緯度経度（JGD2011・JGD2000・WGS84）・横メルカトル（平面直角座標系 I〜XIX 系・UTM。`src/map/tm.ts`、国土地理院の式）に対応し、ほか（旧日本測地系など）はずれた地図を出さずに座標系の番号を言う。選んだものはこの PC に覚える。描くのは Canvas なので、WebGL のない端末（仮想デスクトップなど）でも動く
 
 ### 空間・時空間の分析
 
@@ -183,7 +183,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 | `src/sql/` | SQL: SQLite の実行と守り（`engine.ts`）、読み込み計画（`plan.ts`、MIKAGE の `analysis_plan.py` を移したもの）、ArcGIS から表を読む（`esri-read.ts`）、覚えた答え（`cache.ts`）、簡易集計（`builder.ts`）、CSV（`csv.ts`） |
 | `src/sparql/` | SPARQL: 名前と IRI（`names.ts`）、表の行を RDF に（`rdf.ts`）、問いの名前から読む表と列を決める（`query.ts`・`plan.ts`）、Oxigraph のワーカー（`worker.ts`・`engine.ts`）、結果の表と Turtle（`results.ts`）、例とつながりで数える（`examples.ts`） |
 | `src/stats/` | 空間・時空間の分析の計算（DOM なし）: 平面・凸包・範囲・近い組（`geom.ts`）、K 関数（`kfunc.ts`）、ノックス・マンテル（`knox.ts`）、Gi* とエマージング（`hotspot.ts`）、共起（`colocation.ts`）、乱数・p 値・FDR・Mann-Kendall（`basic.ts`）、ワーカー（`worker.ts`・`run.ts`） |
-| `src/map/` | 地図: レイヤーの決め方と位置の列の見つけ方（`spec.ts`）、結果の行 → 形（`build.ts`）、色（`colors.ts`）、格子（`grid.ts`）、時刻（`time.ts`）、Canvas のヒートマップ（`heat.ts`）、背景地図（`basemap.ts`、MIKAGE の `basemaps.py` と同じ決まり） |
+| `src/map/` | 地図: レイヤーの決め方と位置の列の見つけ方（`spec.ts`）、結果の行 → 形（`build.ts`）、色（`colors.ts`）、格子（`grid.ts`）、時刻（`time.ts`）、Canvas のヒートマップ（`heat.ts`）、背景地図（`basemap.ts`、MIKAGE の `basemaps.py` と同じ決まり。VectorTileServer のタイルの区切り方は `tile-scheme.ts`） |
 | `src/work/` | 作業データ: 開いている作業データ（`store.ts`）、.sqlite のファイル（`file.ts`）、最新にする（`refresh.ts`） |
 | `src/notes/` | 分析ノートのファイル（`note.ts`） |
 | `src/dash/` | ダッシュボードの画面: 構成の形と格子・共通の条件・アドレス・データから作るパネルの SQL（`model.ts`）、選択 → データの条件とつなぐ列（`link.ts`）、データの置き場（ページの中の SQLite、`data.ts`）、MIKAGE への問い合わせ（`api.ts`）、式を閉じた場所で動かす（`script.ts`）、状態とパネルの問い・連動（`state.ts`）、パネルの地図（`panel-map.ts`）、表のパネル（TanStack Table・Virtual、`TablePanel.tsx`）、パネルの中身（`Panels.tsx`）、窓（`Editor.tsx`）、画面（`DashView.tsx`） |

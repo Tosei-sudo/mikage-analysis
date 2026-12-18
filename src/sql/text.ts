@@ -31,6 +31,11 @@ export function wantsShape(sql: string): boolean {
   return words(sql).some((w) => w.toUpperCase() === SHAPE);
 }
 
+/** SQL がすべての列（* か 表.*）を選ぶか（COUNT(*) は数えない）。 */
+export function selectsAll(sql: string): boolean {
+  return /(?:\bSELECT\s+(?:(?:DISTINCT|ALL)\s+)?|,\s*|\.\s*)\*/iu.test(code(sql));
+}
+
 /** SQL が実行のときに聞く `:名前`（出てくる順、1 回ずつ）。 */
 export function parameters(sql: string): string[] {
   return [...new Set([...code(sql).matchAll(PARAMETER)].map((m) => m[1]))];

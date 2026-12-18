@@ -190,6 +190,8 @@ let areaLoading: Promise<void> | null = null;
 /** 地域（TBL_NAMED_AREA）の形を読む（地域の ID の列で位置を取る層のため）。 */
 export function loadAreas(): Promise<void> {
   if (areaShapes.value) return Promise.resolve();
+  // 表の一覧をまだ読んでいない（設定ファイルを読み込み中）: 読めてから呼び直す
+  if (!sql.tables.value.length) return Promise.resolve();
   areaLoading ??= (async () => {
     const t = sql.tables.value.find((x) => x.kind === "TBL_NAMED_AREA");
     if (!t) {

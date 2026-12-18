@@ -67,11 +67,13 @@ function columnCond(col: string, values: SqlValue[]): string {
   return parts.length === 1 ? parts[0] : `(${parts.join(" OR ")})`;
 }
 
-/** 行を見分ける列（ID の列が結果にあればそれだけ。なければ、結果の列のうちデータにもある列）。 */
+/** 行を見分ける列（ID の列が結果にあればそれだけ。なければ、結果の列のうちデータにもある列。形状の WKT はほかになければ）。 */
 export function dimsOf(columns: string[], dataColumns: string[], key: string): string[] {
   if (key && columns.includes(key)) return [key];
   const have = new Set(dataColumns);
-  return columns.filter((c) => have.has(c));
+  const dims = columns.filter((c) => have.has(c));
+  const plain = dims.filter((c) => !/^SHAPE$/i.test(c));
+  return plain.length ? plain : dims;
 }
 
 /** 選んだ行の値（dims の順）。 */

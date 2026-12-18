@@ -59,10 +59,20 @@ const WKT = /^\s*(POINT|MULTIPOINT|LINESTRING|MULTILINESTRING|POLYGON|MULTIPOLYG
 const KIND_NAME = /KIND|TYPE|CATEGORY|CLASS|STATUS|STATE|種類|分類|区分|状態/i;
 const DATE = /^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2})?)?/;
 
-const sample = (rows: unknown[][], i: number, n = 200) => rows.slice(0, n).map((r) => r[i]).filter((v) => v !== null && v !== undefined && v !== "");
+/** 列の空でない値を、はじめから n 個まで（はじめの行が空でも、その先の値で見る）。 */
+function sample(rows: unknown[][], i: number, n = 200): unknown[] {
+  const out: unknown[] = [];
+  for (const r of rows) {
+    const v = r[i];
+    if (v === null || v === undefined || v === "") continue;
+    out.push(v);
+    if (out.length >= n) break;
+  }
+  return out;
+}
 const isNum = (v: unknown) => typeof v === "number" && Number.isFinite(v);
 
-/** 列の種類（位置を探すため）。 */
+/** 列の種類（位置を探すため）。値のない列（0 件の結果・空の列）は名前で見る。 */
 export function columnRoles(columns: string[], rows: unknown[][]) {
   const wkt: string[] = [];
   const lon: string[] = [];
@@ -73,7 +83,14 @@ export function columnRoles(columns: string[], rows: unknown[][]) {
   const text: string[] = [];
   columns.forEach((c, i) => {
     const vals = sample(rows, i);
-    if (!vals.length) return;
+    if (!vals.length) {
+      // 値がなくても、位置の列の名前なら位置の列とみなす（0 件でも「位置の列なし」としない）
+      if (SHAPE.test(c)) wkt.push(c);
+      else if (LON.test(c)) lon.push(c);
+      else if (LAT.test(c)) lat.push(c);
+      else if (AREA.test(c)) area.push(c);
+      return;
+    }
     if (vals.every((v) => typeof v === "string" && WKT.test(v))) wkt.push(c);
     else if (vals.every(isNum)) {
       num.push(c);

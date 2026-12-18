@@ -11,7 +11,7 @@ import * as api from "./api";
 import * as script from "./script";
 import { DataStore } from "./data";
 import { type DataLink, type Selection, condsFor, dimsOf, labelOf, matching, tuplesOf, whereOf } from "./link";
-import { parameters, quoteName } from "../sql/text";
+import { parameters, quoteName, selectsAll } from "../sql/text";
 import {
   type DashItem, type DataDef, type Layout, type LinkMode, type Panel, type PanelKind, DEFAULT_SIZE, affected, buildSql, defaultLink, freeSpot, hashOf, layoutValue, moveTo, newLayout,
   panelId, paramsOf, portOf, shareUrl, titleFor,
@@ -194,6 +194,12 @@ export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLi
 
 // ---- 問う ------------------------------------------------------------------------------------------
 
+/**
+ * SELECT * でも形状（SHAPE）を読むか: データ（記録 1 件が 1 行。地図のパネルの元になる）と、地図のパネル。
+ * ほかのパネル・SHAPE と書いた SQL は書いたとおり。
+ */
+export const wantsShapeFor = (kind: PanelKind | "data", text: string) => (kind === "data" || kind === "map") && selectsAll(text);
+
 const queue = new Set<string>();
 const forced = new Set<string>();
 let looping = false;
@@ -262,7 +268,7 @@ async function runOne(p: Panel, force: boolean): Promise<void> {
   const mine = epoch;
   let r: PanelResult;
   try {
-    let a = await sql.query(p.lang, p.text, values.peek(), { force, cancelled: () => mine !== epoch });
+    let a = await sql.query(p.lang, p.text, values.peek(), { force, cancelled: () => mine !== epoch, shape: wantsShapeFor(p.kind, p.text) });
     let scriptError = "";
     if (p.script.trim()) {
       try {
@@ -308,6 +314,8 @@ export function pick(p: Panel, value: unknown): void {
 /** データのパネルの全体の答え（絞る前。データを入れ直す・パネルを変えるまで覚える）。 */
 const full = new Map<string, { sig: string; answer: sql.Answer }>();
 let dataEpoch = 0;
+/** データごとの読み込みの番（読み直すたびに増える）。 */
+const loadTurn = new Map<string, number>();
 
 function resetData(): void {
   dataEpoch++;
@@ -334,18 +342,23 @@ export function loadData(names: string[], force = false): void {
   for (const d of defs) setData(d.name, { ...dataResults.peek()[d.name], state: "running" });
   markRunning(defs.map((d) => d.name));
   const mine = dataEpoch;
+  // 同じデータを読み直し始めたら、前の読み込みの答えは捨てる（後から届いた古い答えで上書きしない）
+  const turn = new Map(defs.map((d) => [d.name, (loadTurn.get(d.name) ?? 0) + 1]));
+  for (const [n, t] of turn) loadTurn.set(n, t);
+  const stale = (name: string) => mine !== dataEpoch || loadTurn.get(name) !== turn.get(name);
   void (async () => {
     for (const d of defs) {
+      if (stale(d.name)) continue;
       let r: DataResult;
       try {
         if (!d.text.trim()) throw new Error("問いなし");
         const own = Object.fromEntries(parameters(d.text).map((n) => [n, values.peek()[n] ?? ""]));
-        const a = await sql.query(d.lang, d.text, own, { force, cancelled: () => mine !== dataEpoch });
-        if (mine !== dataEpoch) return;
+        const a = await sql.query(d.lang, d.text, own, { force, cancelled: () => stale(d.name), shape: wantsShapeFor("data", d.text) });
+        if (stale(d.name)) continue;
         store.load(d.name, a);
-        r = { state: "done", rows: a.rows.length, columns: a.columns, cut: a.cut };
+        r = { state: "done", rows: a.rows.length, columns: store.columns(d.name), cut: a.cut };
       } catch (e) {
-        if (mine !== dataEpoch) return;
+        if (stale(d.name)) continue;
         r = e instanceof sql.ManyReads ? { state: "many", requests: e.requests, error: e.message } : { state: "error", error: (e as Error).message };
       }
       setData(d.name, r);
