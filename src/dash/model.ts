@@ -7,6 +7,10 @@ import type { ChartKind } from "../ui/sql/chart-model";
 import { parseNote, NOTE_FORMAT, NOTE_VERSION } from "../notes/note";
 import { parameters, quoteName } from "../sql/text";
 import { type DataLink, isDataName } from "./link";
+import { type GoalSpec, goalSpecOf } from "./forecast";
+import { type AlertRule, alertsOf } from "./alerts";
+import { type Metric, metricsOf } from "./metrics";
+import { type DrillSpec, type ThroughSpec, drillOf, throughOf } from "./drill";
 
 export const DASH_FORMAT = "mikage-dashboard";
 export const DASH_VERSION = 1;
@@ -37,9 +41,10 @@ export const REFRESH_MINUTES = [0, 1, 5, 10, 30] as const;
 /** MIKAGE の統合データ分析のポート（設定ファイルの analysisPort の既定。MIKAGE の core/config.py ANALYSIS_PORT と同じ）。 */
 export const DEFAULT_PORT = 47632;
 
-export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "text" | "selector";
+export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "text" | "selector" | "goal";
 export const PANEL_KINDS: [PanelKind, string][] = [
   ["number", "数値"], ["gauge", "ゲージ"], ["table", "表"], ["list", "リスト"], ["details", "詳細"], ["chart", "グラフ"], ["map", "地図"], ["text", "文字"], ["selector", "条件"],
+  ["goal", "目標・見通し"],
 ];
 export const KIND_LABEL = Object.fromEntries(PANEL_KINDS) as Record<PanelKind, string>;
 /** 項目の列ごとに集計する種類（ほかは 1 つの値か、記録の一覧）。 */
@@ -265,6 +270,12 @@ export interface Panel {
   stack?: string;
   /** 色のルール（表・グラフ・地図。式なしで値に色を付ける）。 */
   rules?: CellRule[];
+  /** 目標・見通し（目標・見通しのパネル）。 */
+  goal?: GoalSpec | null;
+  /** ドリルダウン（押した値の中を細かく: 年 → 月 → 日、地域 → 地名）。 */
+  drill?: DrillSpec;
+  /** ドリルスルー（押した値を条件にして別のダッシュボードを開く）。 */
+  through?: ThroughSpec;
 }
 
 export interface Param {
@@ -294,6 +305,10 @@ export interface Layout {
   period?: string;
   /** 条件の組（名前を付けた共通の条件と選択）。 */
   bookmarks?: Bookmark[];
+  /** 計算した指標（指標(名前) でどのパネルからも使う）。 */
+  metrics?: Metric[];
+  /** しきい値で知らせ。 */
+  alerts?: AlertRule[];
 }
 
 // ---- 色のルール（表・グラフ・地図） -------------------------------------------------------------------
@@ -356,7 +371,7 @@ const int = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "nu
 
 /** 既定の大きさ（列・段）。 */
 export const DEFAULT_SIZE: Record<PanelKind, [number, number]> = {
-  number: [3, 2], gauge: [3, 3], table: [6, 5], list: [4, 6], details: [4, 5], chart: [6, 5], map: [6, 6], text: [4, 2], selector: [3, 2],
+  number: [3, 2], gauge: [3, 3], table: [6, 5], list: [4, 6], details: [4, 5], chart: [6, 5], map: [6, 6], text: [4, 2], selector: [3, 2], goal: [4, 4],
 };
 
 let seq = 0;
@@ -404,6 +419,9 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
     ...(typeof v.empty === "string" && v.empty.trim() ? { empty: str(v.empty, "", 200) } : {}),
     ...(typeof v.stack === "string" && v.stack && kind !== "selector" ? { stack: str(v.stack, "", 64) } : {}),
     ...(RULED.has(kind) && Array.isArray(v.rules) && cellRulesOf(v.rules).length ? { rules: cellRulesOf(v.rules) } : {}),
+    ...(kind === "goal" ? { goal: goalSpecOf(v.goal) } : {}),
+    ...(drillOf(v.drill) ? { drill: drillOf(v.drill)! } : {}),
+    ...(throughOf(v.through) ? { through: throughOf(v.through)! } : {}),
   };
 }
 
@@ -576,9 +594,12 @@ export function parseLayout(v: unknown, problems: string[] = []): Layout {
   const splash = str(v.splash, "", MAX_NOTE);
   const period = str(v.period, "", 40);
   const bookmarks = bookmarksOf(v.bookmarks);
+  const metrics = metricsOf(v.metrics, problems).map((m) => (m.data && !names.has(m.data) ? { ...m, data: "" } : m));
+  const alerts = alertsOf(v.alerts, panels, problems);
   return {
     format: DASH_FORMAT, version: DASH_VERSION, refresh, height, params, data, links, panels: compact(fixStacks(panels)), ...(theme ? { theme } : {}), ...(splash.trim() ? { splash } : {}),
     ...(period ? { period } : {}), ...(bookmarks.length ? { bookmarks } : {}),
+    ...(metrics.length ? { metrics } : {}), ...(alerts.length ? { alerts } : {}),
   };
 }
 
@@ -804,5 +825,7 @@ export function layoutValue(l: Layout): Layout {
     format: DASH_FORMAT, version: DASH_VERSION, refresh: l.refresh, height: l.height, params: l.params, data: l.data, links: l.links, panels: compact(fixStacks(l.panels)),
     ...(l.theme ? { theme: l.theme } : {}), ...(l.splash?.trim() ? { splash: l.splash } : {}),
     ...(l.period ? { period: l.period } : {}), ...(l.bookmarks?.length ? { bookmarks: l.bookmarks } : {}),
+    ...(l.metrics?.length ? { metrics: l.metrics } : {}),
+    ...(l.alerts?.length ? { alerts: l.alerts.filter((a) => l.panels.some((p) => p.id === a.panel)) } : {}),
   };
 }
