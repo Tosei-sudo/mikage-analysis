@@ -16,9 +16,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { status } from "../core/esri.js";
 import { timeText } from "../core/zone";
-import { COLS, GAP_PX as GAP, KIND_LABEL, LINK_MODES, PANEL_KINDS, REFRESH_MINUTES, ROW_PX, compact, gridRows, rowPx, type LinkMode, type Panel } from "./model";
+import { COLS, GAP_PX as GAP, KIND_LABEL, LINK_MODES, PANEL_KINDS, REFRESH_MINUTES, ROW_PX, compact, docked, gridRows, rowPx, selectorParams, type LinkMode, type Panel } from "./model";
+import type { Answer } from "../ui/sql/state";
 import * as st from "./state";
-import { ChartBody, MapBody, NumberBody, TableBody, TextBody } from "./Panels";
+import { ChartBody, GaugeBody, MapBody, NumberBody, TableBody, TextBody, pickRow } from "./Panels";
+import { DetailsBody, ListBody } from "./RecordPanels";
+import { SelectorBody } from "./SelectorPanel";
 import { AddDialog, DataDialog, PanelEditor, SettingsDialog } from "./Editor";
 
 /** 編集中にパネルを運んで端に寄せたとき、自動でスクロールし始める幅（px）と、1 こまに動く量の上限（px）。 */
@@ -78,7 +81,9 @@ function List() {
 // ---- 共通の条件 --------------------------------------------------------------------------------------
 
 function Params() {
-  const params = st.params.value;
+  // 条件のパネルが入れる :名前 は、そのパネルで（ここには出さない）
+  const own = new Set(st.layout.value.panels.flatMap(selectorParams));
+  const params = st.params.value.filter((x) => !own.has(x.name));
   const values = st.values.value;
   const [draft, setDraft] = useState<Record<string, string>>({});
   useEffect(() => setDraft({}), [values]);
@@ -115,9 +120,9 @@ function PanelMenu({ p }: { p: Panel }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {editing ? <DropdownMenuItem onSelect={() => { st.editorPanel.value = p; }}>編集…</DropdownMenuItem> : null}
-        {p.kind !== "text" && !p.data ? <DropdownMenuItem onSelect={() => st.openInSql(p, editing)}>{editing ? "SQL で開いて編集" : "SQL で開く"}</DropdownMenuItem> : null}
+        {p.text.trim() && !p.data ? <DropdownMenuItem onSelect={() => st.openInSql(p, editing)}>{editing ? "SQL で開いて編集" : "SQL で開く"}</DropdownMenuItem> : null}
         {p.data && st.sqlWithData(p) !== null ? <DropdownMenuItem onSelect={() => st.openInSql(p, false)} title="データの問いを WITH で前に付けた SQL">SQL で開く</DropdownMenuItem> : null}
-        {p.kind !== "text" && !p.data ? <DropdownMenuItem onSelect={() => st.schedule([p.id], true)}>実行し直す</DropdownMenuItem> : null}
+        {p.text.trim() && !p.data ? <DropdownMenuItem onSelect={() => st.schedule([p.id], true)}>実行し直す</DropdownMenuItem> : null}
         {p.data ? (
           <>
             <DropdownMenuSeparator />
@@ -140,9 +145,11 @@ function PanelMenu({ p }: { p: Panel }) {
   );
 }
 
-function PanelBody({ p }: { p: Panel }) {
-  if (p.kind === "text") return <TextBody p={p} />;
+function PanelBody({ p, docked = "" }: { p: Panel; docked?: "" | "top" | "side" }) {
   const r = st.results.value[p.id];
+  if (p.kind === "text" && !p.text.trim()) return <TextBody p={p} />;
+  // 決めた候補・共通の条件に入れる範囲は、問いなしで出す
+  if (p.kind === "selector" && (!p.text.trim() || docked)) return <SelectorBody p={p} r={r} docked={docked} />;
   if (!p.text.trim()) return <Note className="m-auto">問いなし{st.editing.value ? "（「編集…」で入力）" : ""}</Note>;
   if (!r) return null;
   if (r.state === "many") {
@@ -161,9 +168,44 @@ function PanelBody({ p }: { p: Panel }) {
       {r.state === "error" ? <Notice tone="bad" className="mb-1">{r.error}</Notice> : null}
       {r.scriptError ? <Note className="pb-1 text-destructive">{r.scriptError}</Note> : null}
       <div className="min-h-0 flex-1">
-        {p.kind === "number" ? <NumberBody p={p} a={a} r={r} /> : p.kind === "table" ? <TableBody p={p} a={a} r={r} /> : p.kind === "chart" ? <ChartBody p={p} a={a} r={r} /> : <MapBody p={p} a={a} r={r} />}
+        <KindBody p={p} a={a} r={r} />
       </div>
       {a.cut ? <Note className="pt-1">結果が多いため一部のみ</Note> : null}
+    </div>
+  );
+}
+
+function KindBody({ p, a, r }: { p: Panel; a: Answer; r: st.PanelResult }) {
+  switch (p.kind) {
+    case "number": return <NumberBody p={p} a={a} r={r} />;
+    case "gauge": return <GaugeBody p={p} a={a} />;
+    case "table": return <TableBody p={p} a={a} r={r} />;
+    case "list": return <ListBody p={p} a={a} r={r} onPick={(row, add) => (p.data ? st.selectRows(p, [row], add) : pickRow(p, a, row))} />;
+    case "details": return <DetailsBody p={p} a={a} r={r} />;
+    case "chart": return <ChartBody p={p} a={a} r={r} />;
+    case "map": return <MapBody p={p} a={a} r={r} />;
+    case "text": return <TextBody p={p} a={a} />;
+    case "selector": return <SelectorBody p={p} r={r} />;
+  }
+}
+
+/** 上の欄・左の欄の条件のパネル。 */
+function Docked({ where }: { where: "top" | "side" }) {
+  const list = st.layout.value.panels.filter((p) => p.kind === "selector" && p.dock === where);
+  const editing = st.editing.value;
+  if (!list.length) return null;
+  return (
+    <div className={cn(where === "top" ? "dashTop flex flex-wrap items-start gap-x-4 gap-y-2 border-b bg-muted/40 px-4 py-2" : "dashSide flex w-72 shrink-0 flex-col gap-3 overflow-auto border-r bg-muted/30 p-3")}>
+      {list.map((p) => (
+        <section key={p.id} aria-label={p.title || KIND_LABEL[p.kind]} data-panel={p.id} data-kind={p.kind}
+          className={cn("flex min-w-0 gap-1.5", where === "top" ? "max-w-full flex-row flex-wrap items-center" : "flex-col")}>
+          <header className="flex items-center gap-1">
+            <h3 className="text-xs font-semibold text-muted-foreground">{p.title || p.selector?.column || KIND_LABEL[p.kind]}</h3>
+            {editing ? <PanelMenu p={p} /> : null}
+          </header>
+          <PanelBody p={p} docked={where} />
+        </section>
+      ))}
     </div>
   );
 }
@@ -228,7 +270,8 @@ function Grid({ scroller, room }: { scroller: RefObject<HTMLDivElement | null>; 
       if (drag.current) cancelAnimationFrame(drag.current.raf);
     };
   }, []);
-  const panels = st.layout.value.panels;
+  const all = st.layout.value.panels;
+  const panels = all.filter((p) => !docked(p));
   const mode = st.layout.value.height;
   const editing = st.editing.value;
   const narrow = width < 640;
@@ -271,7 +314,7 @@ function Grid({ scroller, room }: { scroller: RefObject<HTMLDivElement | null>; 
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     drag.current = {
       id: p.id, mode: how, x0: e.clientX, y0: e.clientY, s0: scroller.current?.scrollTop ?? 0,
-      col: (width + GAP) / COLS, row: px + GAP, box: { x: p.x, y: p.y, w: p.w, h: p.h }, from: panels, at: { x: e.clientX, y: e.clientY }, raf: 0,
+      col: (width + GAP) / COLS, row: px + GAP, box: { x: p.x, y: p.y, w: p.w, h: p.h }, from: all, at: { x: e.clientX, y: e.clientY }, raf: 0,
     };
     drag.current.raf = requestAnimationFrame(edge);
     setFrozen(px);
@@ -461,14 +504,18 @@ function Board() {
     <div ref={root} className="dashBoard flex min-h-0 flex-1 flex-col bg-background">
       <Toolbar full={full} toggleFull={toggleFull} />
       <Params />
+      <Docked where="top" />
       <LinkBar />
       {st.problems.value.length ? <Notice tone="warn" className="mx-4 mt-2">{st.problems.value.join("\n")}</Notice> : null}
-      <div ref={scroller} className="dashScroll min-h-0 flex-1 overflow-auto p-4">
-        {panels.length ? <Grid scroller={scroller} room={room} /> : (
-          <Note className="py-10 text-center">
-            {st.editing.value ? "「パネルを追加」か、SQL の結果の「ダッシュボードに追加」でパネルを作成" : "パネルなし"}
-          </Note>
-        )}
+      <div className="flex min-h-0 flex-1">
+        <Docked where="side" />
+        <div ref={scroller} className="dashScroll min-h-0 min-w-0 flex-1 overflow-auto p-4">
+          {panels.some((p) => !docked(p)) ? <Grid scroller={scroller} room={room} /> : (
+            <Note className="py-10 text-center">
+              {st.editing.value ? "「パネルを追加」か、SQL の結果の「ダッシュボードに追加」でパネルを作成" : "パネルなし"}
+            </Note>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -453,6 +453,81 @@ function style(r) {
     expect((await res()).list.rows).toBe(2);
   });
 
+  it("ArcGIS の要素: 条件（上の欄・左の欄）・ゲージ・リスト・詳細・文字の差し込み・数値の色の決まり・地図の凡例", async () => {
+    type R = Record<string, { state: string; error?: string; answer?: { rows: unknown[][] }; base?: unknown }>;
+    const rows = (id: string) => page.evaluate((id) => ((window as unknown as Win).__analysis.dash.results.value as R)[id]?.answer?.rows.length ?? -1, id);
+    await page.click("#viewDashboard");
+    if (await page.locator("button[aria-label=一覧に戻る]").count()) await page.click("button[aria-label=一覧に戻る]");
+    await page.click("#dashNew");
+    // データ（観測記録）
+    await page.evaluate(() => {
+      const d = (window as unknown as Win).__analysis.dash;
+      d.setDataDefs([{ name: "観測", lang: "sql", text: "SELECT OBJECTID, KIND, ACTIVITY, IMAGE_TIME, LENGTH_M, SHAPE FROM TBL_OBSERVATION", key: "OBJECTID" }], []);
+    });
+    await page.waitForFunction(() => Object.values((window as unknown as Win).__analysis.dash.dataResults.value as Record<string, { state: string }>).some((x) => x.state === "done"), null, { timeout: 60_000 });
+    // 条件のパネルを編集の窓から: 種類をボタンで、上の欄に
+    await page.click("#dashAddPanel");
+    await page.click("[role=menuitem]:has-text('条件')");
+    expect(await page.inputValue("select[aria-label=元のデータ]")).toBe("観測");
+    await page.selectOption("select[aria-label=一覧の見せ方]", "buttons");
+    await page.selectOption("select[aria-label=条件の列]", "KIND");
+    await page.selectOption("select[aria-label=置くところ]", "top");
+    await page.click("#panelApply");
+    // ほかは中身を直に
+    await page.evaluate(() => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const base = { title: "", lang: "sql", chart: null, map: [], number: null, body: "", script: "", pick: null, build: null, data: "観測", link: "filter" };
+      d.putPanel({ ...base, id: "len", kind: "selector", title: "長さ", x: 0, y: 0, w: 3, h: 2, dock: "side", text: 'SELECT MIN("LENGTH_M") AS "最小", MAX("LENGTH_M") AS "最大" FROM "観測"', selector: { mode: "number", column: "LENGTH_M", param: "", param2: "", style: "dropdown", multiple: false, values: [], initial: null } });
+      d.putPanel({ ...base, id: "cnt", kind: "number", title: "件数", x: 0, y: 0, w: 3, h: 2, text: 'SELECT COUNT(*) AS "件数" FROM "観測"', number: { value: "件数", reference: "", unit: "件", top: "選んだ記録", bottom: "全体 {全体} 件", rules: [{ on: "value", op: "<", value: 2, color: "#c22b2b", background: "" }] } });
+      d.putPanel({ ...base, id: "gau", kind: "gauge", title: "長さの平均", x: 3, y: 0, w: 3, h: 3, text: 'SELECT AVG("LENGTH_M") AS "平均" FROM "観測"', gauge: { value: "平均", min: 0, max: 500, maxColumn: "", style: "bar", unit: "m", factor: 1, digits: 0, bands: [] } });
+      d.putPanel({ ...base, id: "lst", kind: "list", title: "一覧", x: 6, y: 0, w: 3, h: 5, text: 'SELECT * FROM "観測"', list: { line: "{KIND}", sub: "{ACTIVITY}", search: true } });
+      d.putPanel({ ...base, id: "det", kind: "details", title: "詳細", x: 9, y: 0, w: 3, h: 5, text: 'SELECT * FROM "観測"' });
+      d.putPanel({ ...base, id: "txt", kind: "text", title: "メモ", x: 0, y: 3, w: 6, h: 2, text: 'SELECT COUNT(*) AS "件数" FROM "観測"', body: "# 今の条件で {件数} 件" });
+      d.putPanel({ ...base, id: "map", kind: "map", title: "場所", x: 0, y: 5, w: 6, h: 5, link: "highlight", text: 'SELECT * FROM "観測"', mapOpts: { popup: true, legend: true } });
+    });
+    await settled(page);
+    expect(await rows("lst")).toBe(2);
+    expect(await page.textContent("section[data-panel=txt]")).toContain("今の条件で 2 件");
+    expect(await page.locator(".dashTop section[data-kind=selector] [role=group] button").count()).toBe(3);
+    expect(await page.locator(".dashSide section[data-panel=len] [role=slider]").count()).toBe(2);
+    expect(await page.locator("section[data-panel=gau] [role=meter]").count()).toBe(1);
+    expect(await page.locator("section[data-panel=map] .mapLegend").count()).toBe(1);
+    // 上の欄で 1 つ目の種類を押す → ほかは 1 件に。選択の欄に条件
+    const kind = (await page.locator(".dashTop section[data-kind=selector] [role=group] button").nth(1).textContent())!.replace(/（\d+）$/, "");
+    await page.locator(".dashTop section[data-kind=selector] [role=group] button").nth(1).click();
+    await page.waitForFunction(() => ((window as unknown as Win).__analysis.dash.results.value as R).lst?.answer?.rows.length === 1);
+    expect(await page.textContent(".selChip")).toContain(`KIND = ${kind}`);
+    expect(await page.textContent("section[data-panel=txt]")).toContain("今の条件で 1 件");
+    expect(await page.textContent("section[data-panel=det] .detailsAt")).toBe("1 / 1");
+    expect(await page.textContent("section[data-panel=cnt]")).toContain("全体 2 件");
+    expect(await page.getAttribute("section[data-panel=cnt] .number", "style")).toContain("rgb(194, 43, 43)");
+    // もう一度押すと外れる
+    await page.locator(".dashTop section[data-kind=selector] [role=group] button[aria-pressed=true]").last().click();
+    await page.waitForFunction(() => ((window as unknown as Win).__analysis.dash.results.value as R).lst?.answer?.rows.length === 2);
+    // リストの検索・押すと選ぶ（地図は強調）
+    await page.fill("section[data-panel=lst] input[aria-label$=検索]", kind);
+    expect(await page.locator("section[data-panel=lst] .listItem").count()).toBe(1);
+    await page.locator("section[data-panel=lst] .listItem").first().click();
+    await page.waitForFunction(() => (((window as unknown as Win).__analysis.dash.results.value as Record<string, { marked?: Set<number> }>).map?.marked?.size ?? 0) === 1);
+    await page.keyboard.press("Escape");
+    // 保存して開き直しても、上の欄・左の欄の条件とパネルの決め方が残る
+    await page.click("#dashSave");
+    await page.waitForFunction(() => !(window as unknown as Win).__analysis.dash.editing.value, null, { timeout: 30_000 });
+    const did = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.item.value as { id: string }).id);
+    await page.click("button[aria-label=一覧に戻る]");
+    await page.goto(`${url}#dashboard/${did}`);
+    await ready(page);
+    await page.waitForSelector(".dashTop section[data-kind=selector] [role=group] button");
+    await settled(page);
+    expect(await page.locator(".dashSide section[data-panel=len]").count()).toBe(1);
+    const l = await page.evaluate(() => (window as unknown as Win).__analysis.dash.layout.value as { panels: { id: string; kind: string; dock?: string; gauge?: { style: string }; list?: { line: string }; mapOpts?: { legend: boolean } }[] });
+    const by = Object.fromEntries(l.panels.map((p) => [p.id, p]));
+    expect(by.gau.gauge?.style).toBe("bar");
+    expect(by.lst.list?.line).toBe("{KIND}");
+    expect(by.map.mapOpts?.legend).toBe(true);
+    expect(l.panels.filter((p) => p.kind === "selector").map((p) => p.dock).sort()).toEqual(["side", "top"]);
+  });
+
   it("ArcGIS へは query とレイヤーの情報だけ（保存は MIKAGE が書く）。ページの誤りなし", () => {
     expect(writes).toEqual([]);
     expect(errors).toEqual([]);

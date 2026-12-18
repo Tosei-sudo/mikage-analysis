@@ -2,13 +2,13 @@
 // 行は入れない（業務データを残さない。開いた人の読める表から読み直す）。列は名前で持つので、列の順が変わっても使える。
 import type { LayerSpec, Place } from "../map/spec";
 import { cleanIcon, cleanIcons } from "../icons/icons";
-import { colorsOf } from "../ui/sql/chart-model";
+import { type ChartKind, type ChartOpts, colorsOf, isChartKind, optsOf } from "../ui/sql/chart-model";
 
 export const NOTE_FORMAT = "mikage-analysis-note";
 export const NOTE_VERSION = 1;
 
 export interface NoteChart {
-  kind: "bar" | "line" | "scatter" | "hist";
+  kind: ChartKind;
   /** 列の名前（"" は件数・なし）。 */
   x: string;
   ys: string[];
@@ -17,6 +17,8 @@ export interface NoteChart {
   colors?: Record<string, string>;
   /** 凡例（auto・show・hide）。 */
   legend?: "auto" | "show" | "hide";
+  /** 細かな決め方（向き・積み上げ・基準線など）。 */
+  opts?: ChartOpts;
 }
 
 export interface NoteEntry {
@@ -93,7 +95,7 @@ export function parseNote(text: string, problems: string[] = []): Note {
       problems.push(`${i + 1} 番目に問いなし`);
       return;
     }
-    const c = isObj(e.chart) && ["bar", "line", "scatter", "hist"].includes(e.chart.kind as string) ? e.chart : null;
+    const c = isObj(e.chart) && isChartKind(e.chart.kind) ? e.chart : null;
     const map = (Array.isArray(e.map) ? e.map : []).map(layerOf);
     if (map.some((m) => !m)) problems.push(`${i + 1} 番目の地図のレイヤーで読み込み不可のものを除外`);
     entries.push({
@@ -108,14 +110,15 @@ export function parseNote(text: string, problems: string[] = []): Note {
   return { title: str(v.title, "分析ノート"), savedAt: str(v.savedAt), entries };
 }
 
-/** 色と凡例の決め方を足す（読めるものだけ）。 */
-function chartLook<T extends object>(base: T, v: { colors?: unknown; legend?: unknown }): T & Pick<NoteChart, "colors" | "legend"> {
+/** 色と凡例・細かな決め方を足す（読めるものだけ）。 */
+function chartLook<T extends object>(base: T, v: { colors?: unknown; legend?: unknown; opts?: unknown }): T & Pick<NoteChart, "colors" | "legend" | "opts"> {
   const colors = colorsOf(v.colors);
   const legend = v.legend === "show" || v.legend === "hide" ? v.legend : undefined;
-  return { ...base, ...(colors ? { colors } : {}), ...(legend ? { legend } : {}) };
+  const opts = optsOf(v.opts);
+  return { ...base, ...(colors ? { colors } : {}), ...(legend ? { legend } : {}), ...(opts ? { opts } : {}) };
 }
 
-type SpecLike = { kind: NoteChart["kind"]; x: number; ys: number[]; color: number; colors?: Record<string, string>; legend?: "auto" | "show" | "hide" };
+type SpecLike = { kind: NoteChart["kind"]; x: number; ys: number[]; color: number; colors?: Record<string, string>; legend?: "auto" | "show" | "hide"; opts?: ChartOpts };
 
 /** グラフの決め方（列の番号）→ ノート（列の名前）。 */
 export function chartToNote(spec: SpecLike, columns: string[]): NoteChart {

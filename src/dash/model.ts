@@ -3,6 +3,7 @@
 // DOM なし（単体テストが読む）。
 import type { LayerSpec } from "../map/spec";
 import type { NoteChart, NoteEntry } from "../notes/note";
+import type { ChartKind } from "../ui/sql/chart-model";
 import { parseNote, NOTE_FORMAT, NOTE_VERSION } from "../notes/note";
 import { parameters, quoteName } from "../sql/text";
 import { type DataLink, isDataName } from "./link";
@@ -31,16 +32,121 @@ export const REFRESH_MINUTES = [0, 1, 5, 10, 30] as const;
 /** MIKAGE の統合データ分析のポート（設定ファイルの analysisPort の既定。MIKAGE の core/config.py ANALYSIS_PORT と同じ）。 */
 export const DEFAULT_PORT = 47632;
 
-export type PanelKind = "number" | "table" | "chart" | "map" | "text";
-export const PANEL_KINDS: [PanelKind, string][] = [["number", "数値"], ["table", "表"], ["chart", "グラフ"], ["map", "地図"], ["text", "文字"]];
+export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "text" | "selector";
+export const PANEL_KINDS: [PanelKind, string][] = [
+  ["number", "数値"], ["gauge", "ゲージ"], ["table", "表"], ["list", "リスト"], ["details", "詳細"], ["chart", "グラフ"], ["map", "地図"], ["text", "文字"], ["selector", "条件"],
+];
 export const KIND_LABEL = Object.fromEntries(PANEL_KINDS) as Record<PanelKind, string>;
+/** 項目の列ごとに集計する種類（ほかは 1 つの値か、記録の一覧）。 */
+const GROUPED = new Set<PanelKind>(["chart", "table"]);
+/** 1 つの値を見せる種類。 */
+export const ONE_VALUE = new Set<PanelKind>(["number", "gauge"]);
+/** 記録の一覧を見せる種類（データから作ると SELECT *）。 */
+export const RECORDS = new Set<PanelKind>(["map", "list", "details"]);
 
-/** 数値のパネル: 1 行目のこの列の値を大きく（列が "" なら件数）。比べる値の列・単位。 */
+/** 色の決まりの比べ方。 */
+export type RuleOp = ">" | ">=" | "<" | "<=" | "=" | "!=";
+export const RULE_OPS: RuleOp[] = [">", ">=", "<", "<=", "=", "!="];
+/** 色の決まり（値・差が条件に合えば、文字と背景をこの色に。上から順に最初に合ったもの）。 */
+export interface ColorRule {
+  on: "value" | "diff";
+  op: RuleOp;
+  value: number;
+  color: string;
+  background: string;
+}
+export const MAX_RULES = 8;
+
+/** 数値のパネルのアイコン（ページの中に持っている形だけ）。 */
+export const NUMBER_ICONS: [string, string][] = [
+  ["", "なし"], ["ship", "船"], ["plane", "航空機"], ["car", "車両"], ["image", "画像"], ["eye", "目"], ["alert", "注意"], ["check", "済み"], ["clock", "時計"], ["pin", "場所"], ["up", "上向き"], ["down", "下向き"],
+];
+
+/**
+ * 数値のパネル: 1 行目のこの列の値を大きく（列が "" なら件数）。比べる値の列・単位。
+ * 上・中・下の文字は {値}・{比べる値}・{差}・{比}・{行数}・{列名} を差し込む（"" は既定の出し方）。
+ */
 export interface NumberSpec {
   value: string;
   reference: string;
   unit: string;
+  top?: string;
+  middle?: string;
+  bottom?: string;
+  /** 値に掛ける数（単位の換算。m → km は 0.001。既定 1）。 */
+  factor?: number;
+  /** 小数の桁（null・なしは自動）。 */
+  digits?: number | null;
+  rules?: ColorRule[];
+  icon?: string;
 }
+
+/** ゲージ: 値を最小〜最大の中で（メーター・横の帯）。 */
+export type GaugeStyle = "meter" | "bar";
+export const GAUGE_STYLES: [GaugeStyle, string][] = [["meter", "メーター"], ["bar", "横の帯"]];
+export interface GaugeSpec {
+  /** 値の列（"" は行数）。 */
+  value: string;
+  min: number;
+  max: number;
+  /** 最大の列（1 行目の値。"" は max の数）。 */
+  maxColumn: string;
+  style: GaugeStyle;
+  unit: string;
+  factor: number;
+  digits: number | null;
+  /** 色の帯（この値まで → 色。小さい順。なしは主の色）。 */
+  bands: { to: number; color: string }[];
+}
+export const newGauge = (): GaugeSpec => ({ value: "", min: 0, max: 100, maxColumn: "", style: "meter", unit: "", factor: 1, digits: null, bands: [] });
+
+/** リスト: 行ごとに 1 行目（太字）と 2 行目の文字（{列名} を差し込む。"" は先頭の列）。検索の欄。 */
+export interface ListSpec {
+  line: string;
+  sub: string;
+  search: boolean;
+}
+export const newList = (): ListSpec => ({ line: "", sub: "", search: true });
+
+/** 条件のパネル: 一覧から選ぶ・数の範囲・日付の範囲。 */
+export type SelectorMode = "list" | "number" | "date";
+export const SELECTOR_MODES: [SelectorMode, string][] = [["list", "一覧から選ぶ"], ["number", "数の範囲"], ["date", "日付の範囲"]];
+/** 一覧から選ぶときの見せ方: 選ぶ欄・ボタン・チェック（チェックは複数）。 */
+export type SelectorStyle = "dropdown" | "buttons" | "checks";
+export const SELECTOR_STYLES: [SelectorStyle, string][] = [["dropdown", "選ぶ欄"], ["buttons", "ボタン"], ["checks", "チェックの一覧"]];
+/** 選んだ値（一覧: 値の並び。範囲: 下限・上限の文字。日付は決まった範囲の名前も）。 */
+export interface SelValue {
+  list?: (string | number | null)[];
+  lo?: string;
+  hi?: string;
+  preset?: string;
+}
+export interface SelectorSpec {
+  mode: SelectorMode;
+  /** データの列（候補・範囲を読み、データを絞る列）。 */
+  column: string;
+  /** "" はデータを絞る。名前があれば共通の条件 :名前 に入れる（範囲は下限を param、上限を param2）。 */
+  param: string;
+  param2: string;
+  style: SelectorStyle;
+  multiple: boolean;
+  /** 決めた候補（空はデータの値）。 */
+  values: string[];
+  /** 開いたときの値（データを絞るとき）。 */
+  initial: SelValue | null;
+}
+export const newSelector = (): SelectorSpec => ({ mode: "list", column: "", param: "", param2: "", style: "dropdown", multiple: false, values: [], initial: null });
+
+/** 条件のパネルを置くところ: 格子の中・上の欄・左の欄。 */
+export type Dock = "" | "top" | "side";
+export const DOCKS: [Dock, string][] = [["", "パネルとして（格子の中）"], ["top", "上の欄"], ["side", "左の欄"]];
+
+/** 地図のパネル: 押したときの属性の窓・凡例。 */
+export interface MapOpts {
+  popup: boolean;
+  legend: boolean;
+}
+export const MAP_OPTS: MapOpts = { popup: true, legend: false };
 
 /** 押して絞り込み: 押した行のこの列の値を、共通の条件 :param に入れる。 */
 export interface PickSpec {
@@ -55,12 +161,34 @@ export const LINK_MODES: [LinkMode, string][] = [["filter", "絞り込む"], ["h
 export const defaultLink = (kind: PanelKind): LinkMode => (kind === "map" ? "highlight" : "filter");
 
 /** データから作るパネルの集計（項目の列ごとに、値の列を件数・合計・平均…で）。 */
-export type Measure = "count" | "sum" | "avg" | "max" | "min";
-export const MEASURES: [Measure, string][] = [["count", "件数"], ["sum", "合計"], ["avg", "平均"], ["max", "最大"], ["min", "最小"]];
-/** 日時の項目のまとめ方（日時の頭で切る）。 */
-export type TimeBin = "" | "day" | "month" | "year";
-export const TIME_BINS: [TimeBin, string][] = [["", "そのまま"], ["day", "日ごと"], ["month", "月ごと"], ["year", "年ごと"]];
-const BIN_LEN: Record<Exclude<TimeBin, "">, number> = { day: 10, month: 7, year: 4 };
+export type Measure = "count" | "sum" | "avg" | "max" | "min" | "median" | "stddev" | "distinct";
+export const MEASURES: [Measure, string][] = [
+  ["count", "件数"], ["sum", "合計"], ["avg", "平均"], ["max", "最大"], ["min", "最小"], ["median", "中央値"], ["stddev", "標準偏差"], ["distinct", "値の種類の数"],
+];
+/** 集計の SQL の関数（MEDIAN・STDDEV はページの中の SQLite に足したもの。sql/engine.ts）。 */
+const MEASURE_SQL: Record<Exclude<Measure, "count">, (c: string) => string> = {
+  sum: (c) => `SUM(${c})`, avg: (c) => `AVG(${c})`, max: (c) => `MAX(${c})`, min: (c) => `MIN(${c})`,
+  median: (c) => `MEDIAN(${c})`, stddev: (c) => `STDDEV(${c})`, distinct: (c) => `COUNT(DISTINCT ${c})`,
+};
+/** 日時の項目のまとめ方（日時の文字「YYYY-MM-DD HH:MM:SS」を切る。週は月曜の日付、四半期は「YYYY-Q1」）。 */
+export type TimeBin = "" | "minute" | "hour" | "day" | "week" | "month" | "quarter" | "year";
+export const TIME_BINS: [TimeBin, string][] = [
+  ["", "そのまま"], ["minute", "分ごと"], ["hour", "時ごと"], ["day", "日ごと"], ["week", "週ごと（月曜から）"], ["month", "月ごと"], ["quarter", "四半期ごと"], ["year", "年ごと"],
+];
+export const isTimeBin = (v: unknown): v is TimeBin => TIME_BINS.some(([k]) => k === v);
+
+/** 日時の列 g（SQL の式）をまとめ方で切る SQL。 */
+export function binSql(g: string, bin: Exclude<TimeBin, "">): string {
+  switch (bin) {
+    case "minute": return `substr(${g}, 1, 10) || ' ' || substr(${g}, 12, 5)`;
+    case "hour": return `substr(${g}, 1, 10) || ' ' || substr(${g}, 12, 2) || ':00'`;
+    case "day": return `substr(${g}, 1, 10)`;
+    case "week": return `date(substr(${g}, 1, 10), '-6 days', 'weekday 1')`;
+    case "month": return `substr(${g}, 1, 7)`;
+    case "quarter": return `substr(${g}, 1, 4) || '-Q' || ((CAST(substr(${g}, 6, 2) AS INTEGER) + 2) / 3)`;
+    case "year": return `substr(${g}, 1, 4)`;
+  }
+}
 
 export interface BuildSpec {
   /** 項目の列（"" は分けない）。 */
@@ -110,6 +238,12 @@ export interface Panel {
   link: LinkMode;
   /** データから項目・値を選んで作ったときの決め方（text はこれから作った SQL）。 */
   build: BuildSpec | null;
+  gauge?: GaugeSpec | null;
+  list?: ListSpec | null;
+  selector?: SelectorSpec | null;
+  /** 条件のパネルを置くところ（"" は格子の中）。 */
+  dock?: Dock;
+  mapOpts?: MapOpts;
 }
 
 export interface Param {
@@ -153,7 +287,9 @@ const str = (v: unknown, d = "", max = 100_000) => (typeof v === "string" ? v.sl
 const int = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d);
 
 /** 既定の大きさ（列・段）。 */
-export const DEFAULT_SIZE: Record<PanelKind, [number, number]> = { number: [3, 2], table: [6, 5], chart: [6, 5], map: [6, 6], text: [4, 2] };
+export const DEFAULT_SIZE: Record<PanelKind, [number, number]> = {
+  number: [3, 2], gauge: [3, 3], table: [6, 5], list: [4, 6], details: [4, 5], chart: [6, 5], map: [6, 6], text: [4, 2], selector: [3, 2],
+};
 
 let seq = 0;
 /** 新しいパネルの id（ダッシュボードの中で重ならなければよい）。 */
@@ -189,16 +325,78 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
     x: int(v.x, 0, 0, COLS - w), y: int(v.y, 0, 0, 10_000), w, h: int(v.h, dh, 1, 40),
     lang: v.lang === "sparql" ? "sparql" : "sql", text: str(v.text),
     chart: entry?.chart ?? null, map: entry?.map ?? [],
-    number: n ? { value: str(n.value, "", 200), reference: str(n.reference, "", 200), unit: str(n.unit, "", 40) } : null,
+    number: n ? numberOf(n) : null,
     body: str(v.body, "", MAX_BODY), script: str(v.script, "", MAX_SCRIPT), pick,
     data: isDataName(data) ? data : "", link, build: buildOf(v.build),
+    ...(kind === "gauge" ? { gauge: gaugeOf(v.gauge) } : {}),
+    ...(kind === "list" ? { list: listOf(v.list) } : {}),
+    ...(kind === "selector" ? { selector: selectorOf(v.selector), dock: DOCKS.some(([k]) => k === v.dock) ? (v.dock as Dock) : "" } : {}),
+    ...(kind === "map" && isObj(v.mapOpts) ? { mapOpts: { popup: v.mapOpts.popup !== false, legend: v.mapOpts.legend === true } } : {}),
+  };
+}
+
+const COLOR = /^(#[0-9a-f]{3,8}|[a-z]+|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%deg]+\))$/i;
+const color = (v: unknown) => (typeof v === "string" && COLOR.test(v.trim()) ? v.trim() : "");
+const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
+const digitsOf = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 6 ? v : null);
+
+function numberOf(n: Record<string, unknown>): NumberSpec {
+  const out: NumberSpec = { value: str(n.value, "", 200), reference: str(n.reference, "", 200), unit: str(n.unit, "", 40) };
+  for (const k of ["top", "middle", "bottom"] as const) if (typeof n[k] === "string" && n[k]) out[k] = str(n[k], "", 400);
+  if (typeof n.factor === "number" && Number.isFinite(n.factor) && n.factor !== 0 && n.factor !== 1) out.factor = n.factor;
+  if (digitsOf(n.digits) !== null) out.digits = digitsOf(n.digits);
+  const rules = Array.isArray(n.rules) ? n.rules.flatMap((r) => (isObj(r) && RULE_OPS.includes(r.op as RuleOp) && typeof r.value === "number" && Number.isFinite(r.value)
+    ? [{ on: r.on === "diff" ? "diff" as const : "value" as const, op: r.op as RuleOp, value: r.value, color: color(r.color), background: color(r.background) }] : [])).slice(0, MAX_RULES) : [];
+  if (rules.length) out.rules = rules;
+  if (typeof n.icon === "string" && NUMBER_ICONS.some(([k]) => k && k === n.icon)) out.icon = n.icon;
+  return out;
+}
+
+function gaugeOf(v: unknown): GaugeSpec {
+  const g = newGauge();
+  if (!isObj(v)) return g;
+  const min = num(v.min, 0);
+  const bands = Array.isArray(v.bands) ? v.bands.flatMap((b) => (isObj(b) && typeof b.to === "number" && Number.isFinite(b.to) && color(b.color) ? [{ to: b.to, color: color(b.color) }] : [])).slice(0, MAX_RULES) : [];
+  return {
+    value: str(v.value, "", 200), min, max: Math.max(num(v.max, 100), min), maxColumn: str(v.maxColumn, "", 200),
+    style: GAUGE_STYLES.some(([k]) => k === v.style) ? (v.style as GaugeStyle) : "meter", unit: str(v.unit, "", 40),
+    factor: num(v.factor, 1) || 1, digits: digitsOf(v.digits), bands: bands.sort((a, b) => a.to - b.to),
+  };
+}
+
+function listOf(v: unknown): ListSpec {
+  if (!isObj(v)) return newList();
+  return { line: str(v.line, "", 400), sub: str(v.sub, "", 400), search: v.search !== false };
+}
+
+function selValueOf(v: unknown): SelValue | null {
+  if (!isObj(v)) return null;
+  const out: SelValue = {};
+  if (Array.isArray(v.list)) out.list = v.list.filter((x) => x === null || typeof x === "string" || (typeof x === "number" && Number.isFinite(x))).slice(0, 500) as SelValue["list"];
+  for (const k of ["lo", "hi", "preset"] as const) if (typeof v[k] === "string" && v[k]) out[k] = str(v[k], "", 40);
+  return Object.keys(out).length ? out : null;
+}
+
+function selectorOf(v: unknown): SelectorSpec {
+  const s = newSelector();
+  if (!isObj(v)) return s;
+  const param = typeof v.param === "string" && isParamName(v.param) ? v.param : "";
+  const param2 = typeof v.param2 === "string" && isParamName(v.param2) ? v.param2 : "";
+  const mode = SELECTOR_MODES.some(([k]) => k === v.mode) ? (v.mode as SelectorMode) : "list";
+  const style = SELECTOR_STYLES.some(([k]) => k === v.style) ? (v.style as SelectorStyle) : "dropdown";
+  return {
+    mode, column: str(v.column, "", 200), param, param2: mode === "list" ? "" : param2, style,
+    // 共通の条件に入れるときは 1 つだけ（:名前 は値 1 つ）
+    multiple: mode === "list" && !param && (style === "checks" || (style === "buttons" && v.multiple === true)),
+    values: Array.isArray(v.values) ? v.values.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 200)).slice(0, 200) : [],
+    initial: param ? null : selValueOf(v.initial),
   };
 }
 
 function buildOf(v: unknown): BuildSpec | null {
   if (!isObj(v)) return null;
   const measure = MEASURES.some(([k]) => k === v.measure) ? (v.measure as Measure) : "count";
-  const time = TIME_BINS.some(([k]) => k === v.time) ? (v.time as TimeBin) : "";
+  const time = isTimeBin(v.time) ? v.time : "";
   return { group: str(v.group, "", 200), time, measure, of: measure === "count" ? "" : str(v.of, "", 200), split: str(v.split, "", 200) };
 }
 
@@ -257,34 +455,67 @@ export function measureName(b: BuildSpec): string {
 /** 集計の SQL（データの名前の表に問う）。項目の列は同じ名前で返す（選んだ値をデータの条件にするため）。 */
 export function buildSql(kind: PanelKind, data: string, b: BuildSpec | null): string {
   const t = quoteName(data);
-  if (kind === "map" || !b || (kind === "table" && !b.group)) return `SELECT * FROM ${t}`;
-  const m = b.measure === "count" || !b.of ? "COUNT(*)" : `${b.measure.toUpperCase()}(${quoteName(b.of)})`;
+  if (RECORDS.has(kind) || !b || (kind === "table" && !b.group)) return `SELECT * FROM ${t}`;
+  const m = b.measure === "count" || !b.of ? "COUNT(*)" : MEASURE_SQL[b.measure](quoteName(b.of));
   const value = `${m} AS ${quoteName(measureName(b))}`;
-  if (kind === "number" || !b.group) return `SELECT ${value} FROM ${t}`;
+  if (!b.group || !GROUPED.has(kind)) return `SELECT ${value} FROM ${t}`;
   const g = quoteName(b.group);
-  const group = b.time ? `substr(${g}, 1, ${BIN_LEN[b.time]}) AS ${g}` : g;
+  const group = b.time ? `${binSql(g, b.time)} AS ${g}` : g;
   const split = kind === "chart" && b.split && b.split !== b.group ? quoteName(b.split) : "";
   const order = b.time ? "1" : `${quoteName(measureName(b))} DESC`;
   return `SELECT ${group}${split ? `, ${split}` : ""}, ${value} FROM ${t} GROUP BY 1${split ? ", 2" : ""} ORDER BY ${order}${split ? ", 2" : ""}`;
 }
 
-/** 集計に合うグラフ（日ごとは折れ線、ほかは棒）。 */
+/** 時刻の軸に置けるまとめ方（日時の文字のまま: 分・時・日・週）。 */
+const TIME_AXIS = new Set<TimeBin>(["minute", "hour", "day", "week"]);
+
+/** 集計から作れるグラフの形（はじめが既定）。月・四半期・年は項目として棒・円。 */
+export function buildKinds(b: BuildSpec): ChartKind[] {
+  if (TIME_AXIS.has(b.time)) return ["line", "area", "bar", "heat"];
+  if (b.time) return ["bar", "pie"];
+  return ["bar", "pie", "line", "area", "heat"];
+}
+
+/** 色分けできる形（系列を分ける）。 */
+export const splits = (kind: ChartKind) => kind === "bar" || kind === "line" || kind === "area";
+
+/** 集計に合うグラフ（選んだ形が合えばそのまま、合わなければ日・時ごとは折れ線、ほかは棒。色と凡例・見た目は残す）。 */
 export function buildChart(b: BuildSpec, keep: NoteChart | null = null): NoteChart {
-  const kind = b.time === "day" ? "line" : keep?.kind === "line" && !b.time ? "bar" : keep?.kind ?? "bar";
-  return { ...(keep?.colors ? { colors: keep.colors } : {}), ...(keep?.legend ? { legend: keep.legend } : {}), kind, x: b.group, ys: [measureName(b)], color: kind === "line" ? b.split : "" };
+  const kinds = buildKinds(b);
+  const kind = keep && kinds.includes(keep.kind) ? keep.kind : kinds[0];
+  return {
+    ...(keep?.colors ? { colors: keep.colors } : {}), ...(keep?.legend ? { legend: keep.legend } : {}), ...(keep?.opts ? { opts: keep.opts } : {}),
+    kind, x: b.group, ys: [measureName(b)], color: splits(kind) ? b.split : "",
+  };
+}
+
+/** 条件のパネルの候補・範囲を読む SQL（データの名前の表に）。 */
+export function selectorSql(data: string, s: SelectorSpec): string {
+  const t = quoteName(data);
+  if (!s.column) return "";
+  const c = quoteName(s.column);
+  if (s.mode === "list") return `SELECT ${c}, COUNT(*) AS "件数" FROM ${t} GROUP BY 1 ORDER BY 1`;
+  const v = s.mode === "date" ? `substr(${c}, 1, 10)` : c;
+  return `SELECT MIN(${v}) AS "最小", MAX(${v}) AS "最大" FROM ${t}`;
 }
 
 // ---- 共通の条件 --------------------------------------------------------------------------------------
 
 /** パネルの問いが聞く :名前（SQL のみ。SPARQL は :名前 を接頭辞に使うので聞かない）。 */
 export function panelParams(p: Panel): string[] {
-  return p.kind === "text" || p.lang !== "sql" ? [] : parameters(p.text);
+  return p.lang !== "sql" ? [] : parameters(p.text);
+}
+
+/** 条件のパネルが入れる :名前。 */
+export function selectorParams(p: Panel): string[] {
+  const s = p.kind === "selector" ? p.selector : null;
+  return s?.param ? [s.param, ...(s.param2 ? [s.param2] : [])] : [];
 }
 
 /** ダッシュボードの共通の条件（パネルの :名前 を出てくる順に。決めた値はそのまま）。 */
 export function paramsOf(panels: Panel[], kept: Param[] = []): Param[] {
   const names: string[] = [];
-  for (const p of panels) for (const n of [...panelParams(p), ...(p.pick ? [p.pick.param] : [])]) if (!names.includes(n)) names.push(n);
+  for (const p of panels) for (const n of [...panelParams(p), ...(p.pick ? [p.pick.param] : []), ...selectorParams(p)]) if (!names.includes(n)) names.push(n);
   return names.map((name) => ({ name, value: kept.find((k) => k.name === name)?.value ?? "" }));
 }
 
@@ -296,7 +527,9 @@ export function affected(panels: Panel[], names: string[]): Panel[] {
 
 // ---- 格子 -------------------------------------------------------------------------------------------
 
-type Box = Pick<Panel, "x" | "y" | "w" | "h">;
+type Box = Pick<Panel, "x" | "y" | "w" | "h" | "dock">;
+/** 上の欄・左の欄に置いた条件のパネル（格子には並べない）。 */
+export const docked = (p: { dock?: Dock }) => Boolean(p.dock);
 export const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /**
@@ -311,17 +544,18 @@ function settle<T extends Box>(q: T, placed: Box[]): T {
 
 /** 上に詰める（上のパネルから順に、すぐ上が空いている間だけ上げる）。並びは上・左の順に。 */
 export function compact<T extends Box>(panels: T[]): T[] {
-  const sorted = [...panels].sort((a, b) => a.y - b.y || a.x - b.x);
+  const sorted = panels.filter((p) => !docked(p)).sort((a, b) => a.y - b.y || a.x - b.x);
   const placed: T[] = [];
   for (const p of sorted) {
     const w = Math.min(p.w, COLS);
     placed.push(settle({ ...p, x: Math.min(Math.max(0, p.x), COLS - w), w, y: Math.max(0, p.y) }, placed));
   }
-  return placed.sort((a, b) => a.y - b.y || a.x - b.x);
+  return [...placed.sort((a, b) => a.y - b.y || a.x - b.x), ...panels.filter(docked)];
 }
 
 /** 空いているところ（いちばん上・左）。 */
-export function freeSpot(panels: Box[], w: number, h: number): { x: number; y: number } {
+export function freeSpot(all: Box[], w: number, h: number): { x: number; y: number } {
+  const panels = all.filter((p) => !docked(p));
   w = Math.min(COLS, Math.max(1, w));
   for (let y = 0; y < 10_000; y++) for (let x = 0; x + w <= COLS; x++) if (!panels.some((o) => overlaps(o, { x, y, w, h }))) return { x, y };
   return { x: 0, y: 0 };
@@ -336,15 +570,15 @@ export function moveTo<T extends Panel>(panels: T[], id: string, box: Box): T[] 
   if (!me) return panels;
   const w = Math.min(COLS, Math.max(1, Math.round(box.w)));
   const moved = { ...me, w, h: Math.max(1, Math.round(box.h)), x: Math.min(COLS - w, Math.max(0, Math.round(box.x))), y: Math.max(0, Math.round(box.y)) };
-  const others = panels.filter((p) => p.id !== id).sort((a, b) => a.y - b.y || a.x - b.x);
+  const others = panels.filter((p) => p.id !== id && !docked(p)).sort((a, b) => a.y - b.y || a.x - b.x);
   const placed: T[] = [moved];
   // ほかは上から順に、動かしたパネルと重なれば下へずらし、すぐ上が空いていれば上げる
   for (const o of others) placed.push(settle({ ...o }, placed));
-  return placed.sort((a, b) => a.y - b.y || a.x - b.x);
+  return [...placed.sort((a, b) => a.y - b.y || a.x - b.x), ...panels.filter((p) => p.id !== id && docked(p))];
 }
 
 /** 格子の高さ（段）。 */
-export const gridRows = (panels: Box[]) => panels.reduce((m, p) => Math.max(m, p.y + p.h), 0);
+export const gridRows = (panels: Box[]) => panels.reduce((m, p) => (docked(p) ? m : Math.max(m, p.y + p.h)), 0);
 
 /**
  * 1 段の高さ（px）。scroll は決まった高さ。fit は、見えている高さ room に rows 段がちょうど収まる高さ

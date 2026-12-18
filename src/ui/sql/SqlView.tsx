@@ -22,7 +22,7 @@ import { conditionProblem, esriColumns, Table } from "../../sql/esri-read";
 import { AGGREGATES, Builder, JOIN_TYPES, aliases, buildSql, examples, newFigure, newJoin, suggestJoin } from "../../sql/builder";
 import { csvText, tsvText } from "../../sql/csv";
 import { AnalysisError } from "../../sql/engine";
-import { Chart, ChartSpec, autoSpec, build, columnKinds, seriesOf } from "./Chart";
+import { CHART_KINDS, Chart, ChartSpec, autoSpec, build, columnKinds, seriesOf } from "./Chart";
 import { ChartLookButton } from "./ChartLook";
 import { chartPng, chartPptx } from "./chart-export";
 import { fileStamp, saveCsv, saveText } from "../../export/save";
@@ -411,11 +411,10 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
           <Bar className="chartBar gap-x-3">
             <InlineField label="グラフの種類">
               <NativeSelect size="sm" value={chart.kind} onChange={(e) => setChart({ kind: e.target.value as ChartSpec["kind"] })}>
-                <NativeSelectOption value="bar">棒</NativeSelectOption><NativeSelectOption value="line">折れ線</NativeSelectOption>
-                <NativeSelectOption value="scatter">散布図</NativeSelectOption><NativeSelectOption value="hist">ヒストグラム</NativeSelectOption>
+                {CHART_KINDS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
               </NativeSelect>
             </InlineField>
-            <InlineField label={chart.kind === "bar" ? "項目" : "横軸"}>
+            <InlineField label={chart.kind === "bar" || chart.kind === "pie" ? "項目" : chart.kind === "heat" ? "日時" : "横軸"}>
               <NativeSelect size="sm" value={chart.x} onChange={(e) => setChart({ x: Number(e.target.value) })}>{colOptions()}</NativeSelect>
             </InlineField>
             {chart.kind !== "hist" ? (
@@ -425,16 +424,16 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
                 </NativeSelect>
               </InlineField>
             ) : null}
-            {chart.kind === "line" || chart.kind === "scatter" ? (
+            {chart.kind === "line" || chart.kind === "area" || chart.kind === "scatter" || chart.kind === "bar" ? (
               <InlineField label="色分け">
                 <NativeSelect size="sm" value={chart.color} onChange={(e) => setChart({ color: Number(e.target.value) })}>
                   <NativeSelectOption value={-1}>なし</NativeSelectOption>{colOptions((k) => k !== "number")}
                 </NativeSelect>
               </InlineField>
             ) : null}
-            <Note>{chart.kind === "scatter" || chart.kind === "line" ? "ドラッグで範囲を選択。" : "棒をクリックでその行を選択。"}Shift・Ctrl で追加</Note>
+            <Note>{chart.kind === "scatter" || chart.kind === "line" || chart.kind === "area" ? "ドラッグで範囲を選択。" : "印をクリックでその行を選択。"}Shift・Ctrl で追加</Note>
             <span className="ml-auto" />
-            <ChartLookButton value={chart} onChange={(v) => setSpec({ ...chart, colors: v.colors, legend: v.legend })}
+            <ChartLookButton kind={chart.kind} value={chart} onChange={(v) => setSpec({ ...chart, colors: v.colors, legend: v.legend, opts: v.opts })}
               series={() => { const m = build(r.columns, r.rows, view, chart); return m ? seriesOf(m) : []; }} />
             <ButtonGroup>
               <Button variant="outline" size="sm" title="題と凡例付きの画像" onClick={() => void chartPng(chartSrc)}><DownloadIcon />PNG で保存</Button>

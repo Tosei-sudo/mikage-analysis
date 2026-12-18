@@ -1,5 +1,5 @@
-// 結果のグラフ（Apache ECharts で描く）。棒・折れ線・散布図・ヒストグラム。表と選んだ行を共有する（グラフで選ぶと表でも選ばれる）。
-// 押す・Ctrl（Shift）で足す・外す、折れ線は横に、散布図は四角にドラッグして範囲で選ぶ。何もないところを押すと解除。
+// 結果のグラフ（Apache ECharts で描く）。棒・折れ線・面・散布図・ヒストグラム・円・カレンダーヒート。表と選んだ行を共有する（グラフで選ぶと表でも選ばれる）。
+// 押す・Ctrl（Shift）で足す・外す、折れ線・面は横に、散布図は四角にドラッグして範囲で選ぶ。何もないところを押すと解除。
 // base（全体の行）を渡すと、全体を薄く後ろに重ね、rows を濃く出す（ダッシュボードの絞り込み）。
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
@@ -62,7 +62,7 @@ export function Chart({ columns, rows, view, spec, selected, onSelect, look, sma
   const hiddenRef = useRef(hidden);
   hiddenRef.current = hidden;
   const lastLegend = useRef<{ name: string; at: number; before: Set<string> } | null>(null);
-  const specKey = `${spec.kind}|${spec.x}|${spec.ys.join(",")}|${spec.color}`;
+  const specKey = `${spec.kind}|${spec.x}|${spec.ys.join(",")}|${spec.color}|${spec.opts?.orient ?? ""}`;
   useEffect(() => setHidden(new Set()), [specKey]);
   const baseModel = useMemo(() => (base ? build(columns, base, base.map((_r, i) => i), spec) : null), [columns, base, spec]);
   const model = useMemo(() => build(columns, rows, view, spec, baseModel), [columns, rows, view, spec, baseModel]);
@@ -109,7 +109,8 @@ export function Chart({ columns, rows, view, spec, selected, onSelect, look, sma
     };
   }, []);
 
-  const shape = model ? `${model.kind}|${baseModel ? 1 : 0}|${model.kind === "line" ? Number(model.time) : ""}` : "";
+  const o = spec.opts;
+  const shape = model ? `${model.kind}|${baseModel ? 1 : 0}|${model.kind === "line" || model.kind === "area" ? Number(model.time) : ""}|${o?.orient ?? ""}|${o?.stack ?? ""}|${(o?.right ?? []).join(",")}|${o?.legendAt ?? ""}` : "";
   const lastShape = useRef("");
   useEffect(() => {
     const chart = inst.current;
@@ -123,8 +124,8 @@ export function Chart({ columns, rows, view, spec, selected, onSelect, look, sma
     lastShape.current = shape;
   }, [out, shape]);
 
-  // 範囲で選ぶ（折れ線・散布図）
-  const ranged = model?.kind === "line" || model?.kind === "scatter";
+  // 範囲で選ぶ（折れ線・面・散布図）
+  const ranged = model?.kind === "line" || model?.kind === "area" || model?.kind === "scatter";
   const local = (e: ReactPointerEvent) => {
     const r = host.current!.getBoundingClientRect();
     return [e.clientX - r.left, e.clientY - r.top];
@@ -163,7 +164,7 @@ export function Chart({ columns, rows, view, spec, selected, onSelect, look, sma
       <div ref={host} className="echart absolute inset-1" role="img" aria-label={`${columns[spec.x] ?? ""} のグラフ`} data-kind={model?.kind ?? ""} />
       {brush && grid ? (
         <div className="brush pointer-events-none absolute border border-dashed border-primary bg-accent/50"
-          style={model?.kind === "line"
+          style={model?.kind === "line" || model?.kind === "area"
             ? { left: 4 + Math.min(brush.x0, brush.x1), top: 4 + grid.y, width: Math.abs(brush.x1 - brush.x0), height: grid.height }
             : { left: 4 + Math.min(brush.x0, brush.x1), top: 4 + Math.min(brush.y0, brush.y1), width: Math.abs(brush.x1 - brush.x0), height: Math.abs(brush.y1 - brush.y0) }} />
       ) : null}

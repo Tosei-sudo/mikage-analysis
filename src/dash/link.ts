@@ -4,6 +4,7 @@
 // つなぐ列: データ A の列と B の列を結ぶ。A の選択は B に「B の列 IN (SELECT A の列 FROM 絞った A)」として届く。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { quoteName } from "../sql/text";
+import type { SelValue, TimeBin } from "./model";
 
 export interface DataLink {
   /** データの名前と列（どちら向きでも同じ）。 */
@@ -28,6 +29,8 @@ export interface Selection {
   label: string;
   /** 地図の表示範囲で絞り込む（地図を動かすと選び直す）。 */
   extent?: boolean;
+  /** 条件のパネルで選んだ値（パネルの見た目を戻す）。 */
+  pick?: SelValue;
 }
 
 /** SQL の値の書き方。 */
@@ -39,11 +42,47 @@ export function literal(v: SqlValue): string {
   return `'${String(v).replace(/'/g, "''")}'`;
 }
 
-/** 日付の頭（年・年月・年月日）: データの日時をこの長さで切って比べる（「日ごと」のグラフの点でも、その日の記録を選ぶ）。 */
-const DATE_HEAD = /^\d{4}(-\d{2}(-\d{2})?)?$/;
+/**
+ * 日時の頭（年・年月・年月日・時・分）: データの日時をこの長さで切って比べる（「日ごと」のグラフの点でも、その日の記録を選ぶ）。
+ * データから作ったパネルは、まとめ方（bins）どおりに比べる（週・四半期・「HH:00」の時は頭では比べられない）。
+ */
+const DATE_HEAD = /^\d{4}(-\d{2}(-\d{2}([ T]\d{2}(:\d{2})?)?)?)?$/;
 
-/** 1 つの列の条件（値の並び）。 */
-function columnCond(col: string, values: SqlValue[]): string {
+/** 日付の文字に日を足す（YYYY-MM-DD）。 */
+function addDays(day: string, n: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+}
+
+/** まとめ方 bin の値 v（model.ts の binSql の形）の記録の条件（形が違えば null）。 */
+export function binCond(col: string, v: string, bin: TimeBin): string | null {
+  const name = quoteName(col);
+  const day = `substr(${name}, 1, 10)`;
+  let m: RegExpExecArray | null;
+  switch (bin) {
+    case "minute":
+      return (m = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})$/.exec(v)) ? `(${day} = ${literal(m[1])} AND substr(${name}, 12, 5) = ${literal(m[2])})` : null;
+    case "hour":
+      return (m = /^(\d{4}-\d{2}-\d{2}) (\d{2}):00$/.exec(v)) ? `(${day} = ${literal(m[1])} AND substr(${name}, 12, 2) = ${literal(m[2])})` : null;
+    case "day":
+      return /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${day} = ${literal(v)}` : null;
+    case "week":
+      return /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v)) ? `${day} BETWEEN ${literal(v)} AND ${literal(addDays(v, 6))}` : null;
+    case "month":
+      return /^\d{4}-\d{2}$/.test(v) ? `substr(${name}, 1, 7) = ${literal(v)}` : null;
+    case "quarter": {
+      if (!(m = /^(\d{4})-Q([1-4])$/.exec(v))) return null;
+      const q = Number(m[2]);
+      return `substr(${name}, 1, 7) BETWEEN ${literal(`${m[1]}-${String(q * 3 - 2).padStart(2, "0")}`)} AND ${literal(`${m[1]}-${String(q * 3).padStart(2, "0")}`)}`;
+    }
+    case "year":
+      return /^\d{4}$/.test(v) ? `substr(${name}, 1, 4) = ${literal(v)}` : null;
+    default:
+      return null;
+  }
+}
+
+/** 1 つの列の条件（値の並び。bin: データから作ったパネルのまとめ方）。 */
+function columnCond(col: string, values: SqlValue[], bin: TimeBin = ""): string {
   const name = quoteName(col);
   const parts: string[] = [];
   const nulls = values.some((v) => v === null || v === undefined);
@@ -51,7 +90,9 @@ function columnCond(col: string, values: SqlValue[]): string {
   const heads = new Map<number, string[]>();
   for (const v of values) {
     if (v === null || v === undefined) continue;
-    if (typeof v === "string" && DATE_HEAD.test(v)) {
+    const binned = bin && typeof v === "string" ? binCond(col, v, bin) : null;
+    if (binned) parts.push(binned);
+    else if (!bin && typeof v === "string" && DATE_HEAD.test(v)) {
       const list = heads.get(v.length) ?? [];
       list.push(literal(v));
       heads.set(v.length, list);
@@ -61,7 +102,7 @@ function columnCond(col: string, values: SqlValue[]): string {
   // 頭が同じでも続きが日付の区切りでないもの（「1234」と「12345」）は別の値
   for (const [n, list] of heads) {
     const set = list.length === 1 ? ` = ${list[0]}` : ` IN (${[...new Set(list)].join(", ")})`;
-    parts.push(`${name}${set}`, `(substr(${name}, 1, ${n})${set} AND substr(${name}, ${n + 1}, 1) IN ('-', ' ', 'T'))`);
+    parts.push(`${name}${set}`, `(substr(${name}, 1, ${n})${set} AND substr(${name}, ${n + 1}, 1) IN ('-', ' ', 'T', ':'))`);
   }
   if (nulls) parts.push(`${name} IS NULL`);
   return parts.length === 1 ? parts[0] : `(${parts.join(" OR ")})`;
@@ -93,11 +134,11 @@ export function tuplesOf(columns: string[], rows: SqlValue[][], picked: number[]
   return out;
 }
 
-/** 選んだ値 → データの条件（列が 1 つなら IN、2 つ以上なら組ごとの AND を OR で）。 */
-export function whereOf(dims: string[], tuples: SqlValue[][]): string {
+/** 選んだ値 → データの条件（列が 1 つなら IN、2 つ以上なら組ごとの AND を OR で。bins: 列ごとのまとめ方）。 */
+export function whereOf(dims: string[], tuples: SqlValue[][], bins: Record<string, TimeBin> = {}): string {
   if (!dims.length || !tuples.length) return "0";
-  if (dims.length === 1) return columnCond(dims[0], tuples.map((t) => t[0]));
-  return tuples.map((t) => `(${dims.map((d, i) => columnCond(d, [t[i]])).join(" AND ")})`).join(" OR ");
+  if (dims.length === 1) return columnCond(dims[0], tuples.map((t) => t[0]), bins[dims[0]]);
+  return tuples.map((t) => `(${dims.map((d, i) => columnCond(d, [t[i]], bins[d])).join(" AND ")})`).join(" OR ");
 }
 
 const short = (v: SqlValue) => {

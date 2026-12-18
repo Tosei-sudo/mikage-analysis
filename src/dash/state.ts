@@ -13,9 +13,10 @@ import { DataStore } from "./data";
 import { type DataLink, type Selection, condsFor, dimsOf, labelOf, matching, tuplesOf, whereOf } from "./link";
 import { parameters, quoteName, selectsAll } from "../sql/text";
 import {
-  type DashItem, type DataDef, type Layout, type LinkMode, type Panel, type PanelKind, DEFAULT_SIZE, affected, buildSql, defaultLink, freeSpot, hashOf, layoutValue, moveTo, newLayout,
-  panelId, paramsOf, portOf, shareUrl, titleFor,
+  type DashItem, type DataDef, type Layout, type LinkMode, type Panel, type PanelKind, type SelValue, DEFAULT_SIZE, affected, buildSql, defaultLink, freeSpot, hashOf, layoutValue, moveTo,
+  newGauge, newLayout, newList, newSelector, panelId, paramsOf, portOf, shareUrl, titleFor,
 } from "./model";
+import { isEmpty, selectorLabel, selectorValues, selectorWhere } from "./selector";
 
 export interface PanelResult {
   state: "running" | "done" | "error" | "many";
@@ -143,6 +144,7 @@ export async function open(id: string, given: Record<string, string> = {}): Prom
       editing.value = false;
       dirty.value = false;
       results.value = {};
+      selections.value = initialSelections(layout.value);
     });
     syncHash();
     runAll();
@@ -224,7 +226,7 @@ export function schedule(ids: string[], force = false): void {
   const local: string[] = [];
   for (const id of ids) {
     const p = layout.peek().panels.find((x) => x.id === id);
-    if (!p || p.kind === "text" || !p.text.trim()) {
+    if (!p || !p.text.trim()) {
       delete next[id];
       continue;
     }
@@ -243,6 +245,7 @@ export function schedule(ids: string[], force = false): void {
 
 /** すべて問い直す（データは読み直す）。 */
 export function runAll(): void {
+  refreshPresets();
   loadData(layout.peek().data.map((d) => d.name));
   schedule(layout.peek().panels.filter((p) => !p.data).map((p) => p.id));
 }
@@ -307,6 +310,51 @@ export function pick(p: Panel, value: unknown): void {
   if (!p.pick) return;
   const v = value === null || value === undefined ? "" : String(value);
   setValues({ [p.pick.param]: values.peek()[p.pick.param] === v ? "" : v });
+}
+
+// ---- 条件のパネル ------------------------------------------------------------------------------------
+
+/** 条件のパネルの選択（データを絞るとき。値がなければ null）。 */
+function selectorSelection(p: Panel, v: SelValue | null): Selection | null {
+  const s = p.selector;
+  if (!s || s.param || !p.data || isEmpty(v)) return null;
+  const where = selectorWhere(s, v);
+  return where ? { panel: p.id, data: p.data, dims: [s.column], tuples: [], where, label: selectorLabel(s, v), pick: v! } : null;
+}
+
+/** 開いたときの条件のパネルの値。 */
+function initialSelections(l: Layout): Selection[] {
+  return l.panels.flatMap((p) => (p.kind === "selector" && p.selector?.initial ? [selectorSelection(p, p.selector.initial)].filter((x): x is Selection => Boolean(x)) : []));
+}
+
+/** 日付の決まった範囲（今日・直近 7 日…）を今日から数え直す（更新のとき。日をまたいでも合うように）。 */
+function refreshPresets(): void {
+  let changed = false;
+  const next = selections.peek().map((x) => {
+    if (!x.pick?.preset) return x;
+    const p = layout.peek().panels.find((q) => q.id === x.panel);
+    const y = p ? selectorSelection(p, x.pick) : null;
+    if (y && y.where !== x.where) {
+      changed = true;
+      return y;
+    }
+    return x;
+  });
+  if (changed) selections.value = next;
+}
+
+/** 条件のパネルで選ぶ（データを絞る・共通の条件に入れる。null は解除）。 */
+export function setSelector(p: Panel, v: SelValue | null): void {
+  const s = p.selector;
+  if (!s) return;
+  if (s.param) {
+    setValues(selectorValues(s, v));
+    return;
+  }
+  const sel = selectorSelection(p, v);
+  const others = selections.peek().filter((x) => x.panel !== p.id);
+  selections.value = sel ? [...others, sel] : others;
+  relink();
 }
 
 // ---- データと連動 ------------------------------------------------------------------------------------
@@ -429,7 +477,7 @@ export function relink(ids?: string[]): void {
   const want = ids ? new Set(ids) : null;
   const next = { ...results.peek() };
   for (const p of layout.peek().panels) {
-    if (!p.data || p.kind === "text" || (want && !want.has(p.id))) continue;
+    if (!p.data || (want && !want.has(p.id))) continue;
     if (!p.text.trim()) {
       delete next[p.id];
       continue;
@@ -464,7 +512,7 @@ export function selectRows(p: Panel, rows: number[], add = false, extent = false
     tuples = [];
   }
   const sel: Selection | null = tuples.length
-    ? { panel: p.id, data: p.data, dims, tuples, where: whereOf(dims, tuples), label: extent ? `地図の表示範囲（${tuples.length.toLocaleString("ja-JP")} 件）` : labelOf(dims, tuples, d.key, range && !(add && own)), extent }
+    ? { panel: p.id, data: p.data, dims, tuples, where: whereOf(dims, tuples, p.build?.time && p.build.group ? { [p.build.group]: p.build.time } : {}), label: extent ? `地図の表示範囲（${tuples.length.toLocaleString("ja-JP")} 件）` : labelOf(dims, tuples, d.key, range && !(add && own)), extent }
     : null;
   selections.value = sel ? [...others, sel] : others;
   relink();
@@ -605,7 +653,10 @@ export function blankPanel(kind: PanelKind): Panel {
     id: panelId(layout.peek().panels.map((p) => p.id)), kind, title: "", ...at, w, h, lang: "sql", text: "",
     chart: null, map: [], number: kind === "number" ? { value: "", reference: "", unit: "" } : null,
     body: "", script: "", pick: null, data: kind === "text" ? "" : layout.peek().data[0]?.name ?? "", link: defaultLink(kind),
-    build: kind === "text" || !layout.peek().data.length ? null : { group: "", time: "", measure: "count", of: "", split: "" },
+    build: kind === "text" || kind === "selector" || !layout.peek().data.length ? null : { group: "", time: "", measure: "count", of: "", split: "" },
+    ...(kind === "gauge" ? { gauge: newGauge() } : {}),
+    ...(kind === "list" ? { list: newList() } : {}),
+    ...(kind === "selector" ? { selector: newSelector(), dock: "" as const } : {}),
   };
 }
 

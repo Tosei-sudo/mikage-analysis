@@ -1,10 +1,100 @@
-// 結果のグラフの中身（棒・折れ線・散布図・ヒストグラム）。DOM なし（単体テストが読む）。描くのは Chart.tsx（ECharts）。
+// 結果のグラフの中身（棒・折れ線・面・散布図・ヒストグラム・円・カレンダーヒート）。DOM なし（単体テストが読む）。描くのは Chart.tsx（ECharts）。
 // 色は決まった順の 8 色（--s1〜--s8）。散布図の色分けは 3 つまで（ほかは「その他」）。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { cellText } from "../../sql/csv";
-import { clockText, dayText, msOfText } from "../../core/zone";
+import { clockText, dayText, msOfText, partsOf } from "../../core/zone";
 
-export type ChartKind = "bar" | "line" | "scatter" | "hist";
+export type ChartKind = "bar" | "line" | "area" | "scatter" | "hist" | "pie" | "heat";
+export const CHART_KINDS: [ChartKind, string][] = [
+  ["bar", "棒"], ["line", "折れ線"], ["area", "面"], ["scatter", "散布図"], ["hist", "ヒストグラム"], ["pie", "円"], ["heat", "カレンダーヒート"],
+];
+export const isChartKind = (v: unknown): v is ChartKind => CHART_KINDS.some(([k]) => k === v);
+
+/** カレンダーヒートの行・列（日時の列から取り出すもの）。 */
+export type TimePart = "weekday" | "hour" | "day" | "month" | "year";
+export const TIME_PARTS: [TimePart, string][] = [["weekday", "曜日"], ["hour", "時"], ["day", "日"], ["month", "月"], ["year", "年"]];
+
+/** 基準線（値の軸の上の線。目標・上限など）。 */
+export interface ChartGuide { value: number; label: string; color?: string }
+/** 網掛け（横軸・項目の範囲。日付の範囲など）。 */
+export interface ChartBand { from: string; to: string; label: string; color?: string }
+
+/** グラフの細かな決め方（なければ既定）。 */
+export interface ChartOpts {
+  /** 棒の向き（h: 横棒＝既定、v: 縦棒）。 */
+  orient?: "h" | "v";
+  /** 積み上げ（棒・面・折れ線）。percent は 100% 積み上げ。 */
+  stack?: "stack" | "percent";
+  /** 滑らかな線（折れ線・面）。 */
+  smooth?: boolean;
+  /** 棒・円の並び（value: 値の大きい順、valueAsc: 小さい順、name: 名前の順。なしは問いの順）。 */
+  sort?: "value" | "valueAsc" | "name";
+  /** 値を印に添える。 */
+  labels?: boolean;
+  /** 凡例の位置。 */
+  legendAt?: "top" | "bottom" | "left" | "right";
+  /** 横軸の文字を斜めに。 */
+  rotate?: boolean;
+  /** ヒストグラムのビンの数（なしは行の数から）。 */
+  bins?: number;
+  /** 平均・中央値の線（ヒストグラム・折れ線・面・棒）。 */
+  marks?: ("avg" | "median")[];
+  /** 右の軸に出す系列（値の列の名前。折れ線・面・縦棒）。 */
+  right?: string[];
+  guides?: ChartGuide[];
+  bands?: ChartBand[];
+  /** 円の内側の半径（%。0 は円、30〜70 でドーナツ）。 */
+  donut?: number;
+  /** 円で、全体のこの割合（%）より小さいものを「その他」に。 */
+  other?: number;
+  /** カレンダーヒートの行と列。 */
+  heat?: { rows: TimePart; cols: TimePart };
+}
+
+const ORIENTS = ["h", "v"], STACKS = ["stack", "percent"], SORTS = ["value", "valueAsc", "name"], LEGEND_AT = ["top", "bottom", "left", "right"];
+const PARTS = TIME_PARTS.map(([k]) => k as string);
+const optText = (v: unknown, max = 200) => (typeof v === "string" ? v.slice(0, max) : "");
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+/** グラフの細かな決め方を読む（読めるものだけ。空なら undefined）。 */
+export function optsOf(v: unknown): ChartOpts | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const o = v as Record<string, unknown>;
+  const out: ChartOpts = {};
+  if (ORIENTS.includes(o.orient as string)) out.orient = o.orient as ChartOpts["orient"];
+  if (STACKS.includes(o.stack as string)) out.stack = o.stack as ChartOpts["stack"];
+  if (o.smooth === true) out.smooth = true;
+  if (SORTS.includes(o.sort as string)) out.sort = o.sort as ChartOpts["sort"];
+  if (o.labels === true) out.labels = true;
+  if (LEGEND_AT.includes(o.legendAt as string)) out.legendAt = o.legendAt as ChartOpts["legendAt"];
+  if (o.rotate === true) out.rotate = true;
+  if (finite(o.bins)) out.bins = Math.min(100, Math.max(2, Math.round(o.bins)));
+  if (Array.isArray(o.marks)) {
+    const m = (["avg", "median"] as const).filter((k) => (o.marks as unknown[]).includes(k));
+    if (m.length) out.marks = m;
+  }
+  if (Array.isArray(o.right)) {
+    const r = o.right.filter((x): x is string => typeof x === "string" && x.length > 0).slice(0, 8).map((x) => x.slice(0, 200));
+    if (r.length) out.right = r;
+  }
+  if (Array.isArray(o.guides)) {
+    const g = o.guides.flatMap((x) => (x && typeof x === "object" && finite((x as ChartGuide).value)
+      ? [{ value: (x as ChartGuide).value, label: optText((x as ChartGuide).label, 80), ...(isHex((x as ChartGuide).color) ? { color: (x as ChartGuide).color } : {}) }] : [])).slice(0, 8);
+    if (g.length) out.guides = g;
+  }
+  if (Array.isArray(o.bands)) {
+    const b = o.bands.flatMap((x) => {
+      const y = x as ChartBand;
+      return x && typeof x === "object" && optText(y.from) && optText(y.to) ? [{ from: optText(y.from), to: optText(y.to), label: optText(y.label, 80), ...(isHex(y.color) ? { color: y.color } : {}) }] : [];
+    }).slice(0, 8);
+    if (b.length) out.bands = b;
+  }
+  if (finite(o.donut) && o.donut > 0) out.donut = Math.min(80, Math.round(o.donut));
+  if (finite(o.other) && o.other > 0) out.other = Math.min(50, o.other);
+  const h = o.heat as Record<string, unknown> | undefined;
+  if (h && typeof h === "object" && PARTS.includes(h.rows as string) && PARTS.includes(h.cols as string)) out.heat = { rows: h.rows as TimePart, cols: h.cols as TimePart };
+  return Object.keys(out).length ? out : undefined;
+}
 /** 凡例: auto は系列が 2 つ以上のとき、show はいつも、hide は出さない。 */
 export type LegendMode = "auto" | "show" | "hide";
 export const LEGEND_MODES: [LegendMode, string][] = [["auto", "自動（系列が 2 つ以上）"], ["show", "表示"], ["hide", "非表示"]];
@@ -18,6 +108,8 @@ export interface ChartSpec {
   /** 系列ごとの色（系列の名前 → #rrggbb。ないものは決まった順の色）。 */
   colors?: Record<string, string>;
   legend?: LegendMode;
+  /** 細かな決め方。 */
+  opts?: ChartOpts;
 }
 
 /** 色として使える値（#rrggbb）。 */
@@ -108,12 +200,52 @@ export interface Point { x: number; y: number; rows: number[] }
 export interface Bar { label: string; values: number[]; rows: number[] }
 export interface Bin { lo: number; hi: number; rows: number[] }
 export interface Group { name: string; points: Point[]; other: boolean }
+export interface Cell { r: number; c: number; value: number; rows: number[] }
+/** 平均・中央値（線を引く値）。 */
+export interface Stats { avg: number | null; median: number | null }
+interface BarLike { bars: Bar[]; series: string[]; /** 「その他」の系列の番号（なしは -1）。 */ otherAt: number; labelWidth: number; note: string; stats: Stats }
+interface XyLike { groups: Group[]; time: boolean; xlo: number; xhi: number; ylo: number; yhi: number; note: string; labelWidth: number; stats: Stats }
 export type Model =
-  | { kind: "bar"; bars: Bar[]; series: string[]; labelWidth: number; note: string }
-  | { kind: "hist"; bins: Bin[]; lo: number; hi: number; note: string; labelWidth: number }
-  | { kind: "line" | "scatter"; groups: Group[]; time: boolean; xlo: number; xhi: number; ylo: number; yhi: number; note: string; labelWidth: number };
+  | ({ kind: "bar" } & BarLike) | ({ kind: "pie" } & BarLike)
+  | { kind: "hist"; bins: Bin[]; lo: number; hi: number; note: string; labelWidth: number; stats: Stats }
+  | ({ kind: "line" } & XyLike) | ({ kind: "area" } & XyLike) | ({ kind: "scatter" } & XyLike)
+  | { kind: "heat"; rowNames: string[]; colNames: string[]; cells: Cell[]; max: number; note: string; labelWidth: number; stats: Stats };
+export type XyModel = Model & { kind: "line" | "area" | "scatter" };
 
 const num = (v: unknown) => (isNum(v) ? v : typeof v === "bigint" ? Number(v) : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : NaN);
+const NO_STATS: Stats = { avg: null, median: null };
+
+/** 平均と中央値。 */
+export function statsOf(values: number[]): Stats {
+  const v = values.filter((x) => Number.isFinite(x));
+  if (!v.length) return NO_STATS;
+  const s = [...v].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  return { avg: v.reduce((a, b) => a + b, 0) / v.length, median: s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2 };
+}
+
+/** 円で 1 つずつ見せる数の上限（ほかは「その他」）。 */
+export const PIE_SLICES = 12;
+const WEEKDAYS = ["月", "火", "水", "木", "金", "土", "日"];
+
+/** 日時（ミリ秒）の部分（曜日は月曜 0、時 0〜23、日 1〜31、月 1〜12、年）。時刻の表示の時刻で。 */
+export function partOf(ms: number, part: TimePart): number {
+  const p = partsOf(ms);
+  if (part === "hour") return p.hour;
+  if (part === "day") return p.day;
+  if (part === "month") return p.month;
+  if (part === "year") return p.year;
+  return (new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay() + 6) % 7;
+}
+/** 部分の名前（「月」「9 時」「3 日」「11 月」「2026 年」）。 */
+export const partName = (part: TimePart, v: number) => (part === "weekday" ? WEEKDAYS[v] : part === "hour" ? `${v} 時` : part === "day" ? `${v} 日` : part === "month" ? `${v} 月` : `${v} 年`);
+const PART_RANGE: Record<Exclude<TimePart, "year">, [number, number]> = { weekday: [0, 6], hour: [0, 23], day: [1, 31], month: [1, 12] };
+
+/** 名前の比べ方（数は数として、ほかは日本語の順）。 */
+const byName = (a: string, b: string) => {
+  const [x, y] = [Number(a), Number(b)];
+  return a.trim() !== "" && b.trim() !== "" && Number.isFinite(x) && Number.isFinite(y) ? x - y : a.localeCompare(b, "ja");
+};
 
 /**
  * グラフの中身。frame（同じ決め方で全体から作った中身）を渡すと、それに合わせる: 棒の並び・ヒストグラムの区切り・
@@ -123,24 +255,70 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
   if (spec.x < 0 || spec.x >= columns.length) return null;
   if (frame && frame.kind !== spec.kind) frame = null;
   if (!view.length && !frame) return null;
-  if (spec.kind === "bar") {
-    const ys = spec.ys.length ? spec.ys.slice(0, SLOTS) : [-1];
+  const opts = spec.opts ?? {};
+  if (spec.kind === "bar" || spec.kind === "pie") {
+    const pie = spec.kind === "pie";
+    // 棒の色分け: 色分けの列の値ごとの系列（多い順の 8 つ、ほかは「その他」）
+    const split = !pie && spec.color >= 0 && spec.color < columns.length && spec.color !== spec.x;
+    const ys = pie || split ? [spec.ys[0] ?? -1] : spec.ys.length ? spec.ys.slice(0, SLOTS) : [-1];
+    const valueOf = (r: number, y: number) => (y < 0 ? 1 : num(rows[r][y]) || 0);
+    let series: string[];
+    let otherAt = -1;
+    let seriesOfRow: (r: number) => number;
+    if (split) {
+      let keep: string[];
+      if (frame?.kind === "bar") keep = frame.series.filter((_s, i) => i !== frame!.otherAt);
+      else {
+        const totals = new Map<string, number>();
+        for (const r of view) { const k = cellText(rows[r][spec.color]) || "（空）"; totals.set(k, (totals.get(k) ?? 0) + Math.abs(valueOf(r, ys[0]))); }
+        keep = [...totals].sort((a, b) => b[1] - a[1] || byName(a[0], b[0])).slice(0, SLOTS).map(([k]) => k);
+      }
+      const at = new Map(keep.map((k, i) => [k, i]));
+      const hasOther = view.some((r) => !at.has(cellText(rows[r][spec.color]) || "（空）")) || (frame?.kind === "bar" && frame.otherAt >= 0);
+      series = hasOther ? [...keep, "その他"] : keep;
+      otherAt = hasOther ? keep.length : -1;
+      seriesOfRow = (r) => at.get(cellText(rows[r][spec.color]) || "（空）") ?? otherAt;
+    } else {
+      series = ys.map((y) => (y < 0 ? "件数" : columns[y]));
+      seriesOfRow = () => -1;
+    }
+    const n = series.length;
     const by = new Map<string, Bar>();
     for (const r of view) {
       const label = cellText(rows[r][spec.x]) || "（空）";
       let b = by.get(label);
-      if (!b) by.set(label, (b = { label, values: ys.map(() => 0), rows: [] }));
-      ys.forEach((y, k) => { b!.values[k] += y < 0 ? 1 : num(rows[r][y]) || 0; });
+      if (!b) by.set(label, (b = { label, values: Array(n).fill(0), rows: [] }));
+      if (split) b.values[seriesOfRow(r)] += valueOf(r, ys[0]);
+      else ys.forEach((y, k) => { b!.values[k] += valueOf(r, y); });
       b.rows.push(r);
     }
     let all = [...by.values()];
-    if (frame?.kind === "bar") {
+    if (frame?.kind === spec.kind) {
       const known = new Set(frame.bars.map((b) => b.label));
-      all = [...frame.bars.map((f) => by.get(f.label) ?? { label: f.label, values: ys.map(() => 0), rows: [] }), ...all.filter((b) => !known.has(b.label))];
+      all = [...frame.bars.map((f) => by.get(f.label) ?? { label: f.label, values: Array(n).fill(0), rows: [] }), ...all.filter((b) => !known.has(b.label))];
+    } else if (opts.sort) {
+      const total = (b: Bar) => b.values.reduce((a, v) => a + v, 0);
+      all.sort(opts.sort === "name" ? (a, b) => byName(a.label, b.label) : opts.sort === "value" ? (a, b) => total(b) - total(a) : (a, b) => total(a) - total(b));
+    }
+    let note = "";
+    if (pie) {
+      // 円: 小さいもの（全体の other % 未満・12 を超える分）を「その他」に
+      const sum = all.reduce((a, b) => a + Math.abs(b.values[0]), 0) || 1;
+      const order = frame?.kind === "pie" ? all : [...all].sort((a, b) => Math.abs(b.values[0]) - Math.abs(a.values[0]));
+      const big = order.filter((b, i) => i < PIE_SLICES && Math.abs(b.values[0]) / sum * 100 >= (opts.other ?? 0) && b.label !== "その他");
+      const keepSet = new Set(big);
+      const rest = all.filter((b) => !keepSet.has(b));
+      all = all.filter((b) => keepSet.has(b));
+      if (rest.length) {
+        all.push({ label: "その他", values: [rest.reduce((a, b) => a + b.values[0], 0)], rows: rest.flatMap((b) => b.rows) });
+        note = `${rest.length} 件を「その他」に`;
+      }
+      return { kind: "pie", bars: all, series, otherAt: -1, labelWidth: 0, note, stats: NO_STATS };
     }
     const bars = all.slice(0, MAX_BARS);
-    return { kind: "bar", bars, series: ys.map((y) => (y < 0 ? "件数" : columns[y])), labelWidth: Math.max(0, ...bars.map((b) => textWidth(b.label))) + 12,
-      note: all.length > MAX_BARS ? `先頭の ${MAX_BARS} 件（他 ${all.length - MAX_BARS} 件は表で確認）` : "" };
+    return { kind: "bar", bars, series, otherAt, labelWidth: Math.max(0, ...bars.map((b) => textWidth(b.label))) + 12,
+      note: all.length > MAX_BARS ? `先頭の ${MAX_BARS} 件（他 ${all.length - MAX_BARS} 件は表で確認）` : "",
+      stats: n === 1 ? statsOf(bars.map((b) => b.values[0])) : NO_STATS };
   }
   if (spec.kind === "hist") {
     const pts = view.map((r) => [num(rows[r][spec.x]), r] as const).filter(([v]) => Number.isFinite(v));
@@ -153,7 +331,7 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
       lo = Math.min(...pts.map(([v]) => v));
       hi = Math.max(...pts.map(([v]) => v));
       if (lo === hi) { lo -= 0.5; hi += 0.5; }
-      n = Math.min(30, Math.max(5, Math.round(Math.sqrt(pts.length))));
+      n = opts.bins ?? Math.min(30, Math.max(5, Math.round(Math.sqrt(pts.length))));
     }
     const width = (hi - lo) / n;
     const bins: Bin[] = Array.from({ length: n }, (_v, i) => ({ lo: lo + i * width, hi: lo + (i + 1) * width, rows: [] as number[] }));
@@ -161,10 +339,12 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
       const i = Math.floor((v - lo) / width);
       if (i >= 0 && i <= n) bins[Math.min(n - 1, i)].rows.push(r);
     }
-    return { kind: "hist", bins, lo, hi, note: "", labelWidth: 0 };
+    return { kind: "hist", bins, lo, hi, note: "", labelWidth: 0, stats: statsOf(pts.map(([v]) => v)) };
   }
-  const f = frame?.kind === "line" || frame?.kind === "scatter" ? frame : null;
-  const time = spec.kind === "line" && (f ? f.time : typeof rows[view[0]]?.[spec.x] === "string");
+  if (spec.kind === "heat") return heatModel(columns, rows, view, spec, frame?.kind === "heat" ? frame : null);
+  const f = frame?.kind === "line" || frame?.kind === "area" || frame?.kind === "scatter" ? frame : null;
+  const lineLike = spec.kind === "line" || spec.kind === "area";
+  const time = lineLike && (f ? f.time : typeof rows[view[0]]?.[spec.x] === "string");
   const xOf = (v: unknown) => (time ? timeOf(v) : num(v));
   const ys = spec.ys.length ? spec.ys : [-1];
   const groups: Group[] = [];
@@ -198,9 +378,9 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
       groups.push({ name: y < 0 ? "件数" : columns[y], points, other: false });
     }
   }
-  // 折れ線: 横軸の順に並べ、同じ横軸の値は足して 1 点にする（線が縦に行き来しないように）。
+  // 折れ線・面: 横軸の順に並べ、同じ横軸の値は足して 1 点にする（線が縦に行き来しないように）。
   let merged = false;
-  if (spec.kind === "line") for (const g of groups) {
+  if (lineLike) for (const g of groups) {
     g.points.sort((a, b) => a.x - b.x);
     const out: Point[] = [];
     for (const p of g.points) {
@@ -216,32 +396,75 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
   let [ylo, yhi] = [Math.min(...all.map((p) => p.y), f?.ylo ?? Infinity), Math.max(...all.map((p) => p.y), f?.yhi ?? -Infinity)];
   if (!Number.isFinite(xlo)) [xlo, xhi, ylo, yhi] = [0, 1, 0, 1];
   if (xlo === xhi) { xlo -= 1; xhi += 1; }
-  if (spec.kind === "line") ylo = Math.min(0, ylo);
+  if (lineLike) ylo = Math.min(0, ylo);
   if (ylo === yhi) { ylo -= 1; yhi += 1; }
   const dropped = spec.color >= 0 || groups.length === 1 ? view.length - used : 0;
   const notes = [merged ? "同じ横軸の行は値を合計して 1 点に表示" : "", dropped > 0 ? `値のない ${dropped} 行は表示なし` : ""].filter(Boolean);
-  return { kind: spec.kind, groups, time, xlo, xhi, ylo, yhi, labelWidth: 0, note: notes.join("。") };
+  return { kind: spec.kind as "line", groups, time, xlo, xhi, ylo, yhi, labelWidth: 0, note: notes.join("。"),
+    stats: groups.length === 1 ? statsOf(groups[0].points.map((p) => p.y)) : NO_STATS };
 }
 
-/** 系列の名前（凡例・色の決め方の並び。「その他」は other）。 */
+/** カレンダーヒート: 日時の列（横軸の列）の曜日・時などを行と列に、件数（値の列があれば合計）で塗る。 */
+function heatModel(columns: string[], rows: SqlValue[][], view: number[], spec: ChartSpec, frame: (Model & { kind: "heat" }) | null): Model | null {
+  const { rows: rp, cols: cp } = spec.opts?.heat ?? { rows: "weekday", cols: "hour" };
+  const y = spec.ys[0] ?? -1;
+  const cells = new Map<string, Cell>();
+  const years = new Set<number>();
+  let skipped = 0;
+  for (const r of view) {
+    const t = timeOf(rows[r][spec.x]);
+    if (!Number.isFinite(t)) { skipped++; continue; }
+    const [a, b] = [partOf(t, rp), partOf(t, cp)];
+    if (rp === "year") years.add(a);
+    if (cp === "year") years.add(b);
+    const v = y < 0 ? 1 : num(rows[r][y]);
+    if (!Number.isFinite(v)) { skipped++; continue; }
+    const k = `${a}|${b}`;
+    const c = cells.get(k) ?? { r: a, c: b, value: 0, rows: [] };
+    c.value += v;
+    c.rows.push(r);
+    cells.set(k, c);
+  }
+  if (!cells.size && !frame) return null;
+  const range = (part: TimePart, had: string[] | undefined): number[] => {
+    if (part !== "year") { const [lo, hi] = PART_RANGE[part]; return Array.from({ length: hi - lo + 1 }, (_v, i) => lo + i); }
+    const ys = new Set([...years, ...(had ?? []).map((n) => Number.parseInt(n, 10))]);
+    return [...ys].filter(Number.isFinite).sort((a, b) => a - b);
+  };
+  const rv = range(rp, frame?.rowNames);
+  const cv = range(cp, frame?.colNames);
+  const out = [...cells.values()].map((c) => ({ ...c, r: rv.indexOf(c.r), c: cv.indexOf(c.c) })).filter((c) => c.r >= 0 && c.c >= 0);
+  const max = Math.max(frame?.max ?? 0, ...out.map((c) => c.value), 0);
+  return {
+    kind: "heat", rowNames: rv.map((v) => partName(rp, v)), colNames: cv.map((v) => partName(cp, v)), cells: out, max,
+    note: skipped ? `日時のない ${skipped} 行は表示なし` : "", labelWidth: Math.max(0, ...rv.map((v) => textWidth(partName(rp, v)))) + 12, stats: NO_STATS,
+  };
+}
+
+/** 系列の名前（凡例・色の決め方の並び。「その他」は other）。円は項目ごと。 */
 export function seriesOf(model: Model): { name: string; other: boolean }[] {
-  if (model.kind === "bar") return model.series.map((name) => ({ name, other: false }));
+  if (model.kind === "pie") return model.bars.map((b) => ({ name: b.label, other: b.label === "その他" }));
+  if (model.kind === "bar") return model.series.map((name, i) => ({ name, other: i === model.otherAt }));
   if (model.kind === "hist") return [{ name: "件数", other: false }];
+  if (model.kind === "heat") return [];
   return model.groups.map((g) => ({ name: g.name, other: g.other }));
 }
 
+type MarkKey = [string, { x: unknown; y: number; series: string; row: number | null }];
+
 /** 印ごとの [鍵, 中身]（ダッシュボードの式 style(x) に渡す。x は横軸の値、y は縦軸の値、series は系列、row は元の行の番号）。 */
-export function markKeys(model: Model, columns: string[], rows: SqlValue[][], spec: ChartSpec): [string, { x: unknown; y: number; series: string; row: number | null }][] {
-  if (model.kind === "bar") return model.bars.flatMap((b, i) => b.values.map((v, s) => [`b${i}.${s}`, { x: b.label, y: v, series: model.series[s], row: b.rows[0] ?? null }] as [string, { x: unknown; y: number; series: string; row: number | null }]));
+export function markKeys(model: Model, columns: string[], rows: SqlValue[][], spec: ChartSpec): MarkKey[] {
+  if (model.kind === "bar" || model.kind === "pie") return model.bars.flatMap((b, i) => b.values.map((v, s) => [`b${i}.${s}`, { x: b.label, y: v, series: model.series[s], row: b.rows[0] ?? null }] as MarkKey));
   if (model.kind === "hist") return model.bins.map((b, i) => [`h${i}`, { x: `${fmtNum(b.lo)} 〜 ${fmtNum(b.hi)}`, y: b.rows.length, series: "件数", row: b.rows[0] ?? null }]);
-  return model.groups.flatMap((g, s) => g.points.map((p, i) => [`c${s}.${i}`, { x: model.time ? rows[p.rows[0]]?.[spec.x] ?? null : p.x, y: p.y, series: g.name, row: p.rows[0] ?? null }] as [string, { x: unknown; y: number; series: string; row: number | null }]));
+  if (model.kind === "heat") return model.cells.map((c, i) => [`m${i}`, { x: `${model.rowNames[c.r]}・${model.colNames[c.c]}`, y: c.value, series: "", row: c.rows[0] ?? null }]);
+  return model.groups.flatMap((g, s) => g.points.map((p, i) => [`c${s}.${i}`, { x: model.time ? rows[p.rows[0]]?.[spec.x] ?? null : p.x, y: p.y, series: g.name, row: p.rows[0] ?? null }] as MarkKey));
 }
 
-/** 範囲（データの値）に入る点の行（折れ線は横の範囲だけ、散布図は四角）。 */
+/** 範囲（データの値）に入る点の行（折れ線・面は横の範囲だけ、散布図は四角）。 */
 export function rowsInRange(model: Model, x0: number, x1: number, y0: number, y1: number): number[] {
-  if (model.kind !== "line" && model.kind !== "scatter") return [];
+  if (model.kind !== "line" && model.kind !== "area" && model.kind !== "scatter") return [];
   const [ax, bx] = [Math.min(x0, x1), Math.max(x0, x1)];
   const [ay, by] = [Math.min(y0, y1), Math.max(y0, y1)];
-  const hit = model.groups.flatMap((g) => g.points).filter((p) => p.x >= ax && p.x <= bx && (model.kind === "line" || (p.y >= ay && p.y <= by))).flatMap((p) => p.rows);
+  const hit = model.groups.flatMap((g) => g.points).filter((p) => p.x >= ax && p.x <= bx && (model.kind !== "scatter" || (p.y >= ay && p.y <= by))).flatMap((p) => p.rows);
   return [...new Set(hit)];
 }

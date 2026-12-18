@@ -1,20 +1,26 @@
 // パネルの中身（数値・表・グラフ・地図・文字）。式の style はここで問う（見えているものだけ）。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { LassoIcon, ScanIcon, SquareDashedIcon } from "lucide-react";
+import {
+  CarIcon, CircleCheckIcon, ClockIcon, EyeIcon, ImageIcon, LassoIcon, ListIcon, MapPinIcon, XIcon, PlaneIcon, ScanIcon, ShipIcon, SquareDashedIcon, TrendingDownIcon, TrendingUpIcon, TriangleAlertIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { Note } from "@/components/app";
 import { cellText } from "../sql/csv";
-import { Chart, autoSpec, build, fmtNum, markKeys } from "../ui/sql/Chart";
+import { Chart, autoSpec, build, markKeys, palette } from "../ui/sql/Chart";
+import { echarts, type EChartsType } from "../chart/echarts";
 import { chartFromNote } from "../notes/note";
 import { autoLayer, type LayerSpec } from "../map/spec";
 import * as ms from "../ui/map/state";
 import { tables, type Answer } from "../ui/sql/state";
 import { parameters } from "../sql/text";
-import { PanelMap, baseProblem, type MapTool } from "./panel-map";
+import { heatCss } from "../map/heat";
+import { PanelMap, baseProblem, type LegendGroup, type MapTool } from "./panel-map";
 import { TablePanel } from "./TablePanel";
 import { type Look, rowObjects, style } from "./script";
-import type { Panel } from "./model";
+import { type GaugeSpec, type Panel, MAP_OPTS, newGauge } from "./model";
+import { bandColor, fill, fmtDigits, gaugeMax, numOf, numberVars, ruleFor, valueText } from "./values";
 import * as st from "./state";
 
 /** 表のパネルで式の style を問う行の上限。 */
@@ -38,18 +44,6 @@ function useLooks(code: string, items: unknown[] | null): { looks: (Look | null)
   return out;
 }
 
-const num = (v: unknown): number | null => {
-  if (typeof v === "number" && Number.isFinite(v)) return v;
-  if (typeof v === "bigint") return Number(v);
-  if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) return Number(v);
-  return null;
-};
-
-const show = (v: unknown) => {
-  const n = num(v);
-  return n !== null && typeof v !== "string" ? fmtNum(n) : cellText(v);
-};
-
 /** 押して絞り込みで選んでいる行（押す列の値が今の値と同じ行）。 */
 function pickedRows(p: Panel, a: Answer): Set<number> {
   const out = new Set<number>();
@@ -61,7 +55,7 @@ function pickedRows(p: Panel, a: Answer): Set<number> {
   return out;
 }
 
-function pickRow(p: Panel, a: Answer, row: number): void {
+export function pickRow(p: Panel, a: Answer, row: number): void {
   if (!p.pick) return;
   const i = a.columns.indexOf(p.pick.column);
   if (i >= 0) st.pick(p, cellText(a.rows[row]?.[i]));
@@ -75,6 +69,11 @@ function numberValue(spec: { value: string }, a: Answer): unknown {
   return spec.value ? (vi >= 0 ? a.rows[0]?.[vi] ?? null : null) : a.rows.length;
 }
 
+const ICONS: Record<string, LucideIcon> = {
+  ship: ShipIcon, plane: PlaneIcon, car: CarIcon, image: ImageIcon, eye: EyeIcon, alert: TriangleAlertIcon, check: CircleCheckIcon, clock: ClockIcon, pin: MapPinIcon,
+  up: TrendingUpIcon, down: TrendingDownIcon,
+};
+
 export function NumberBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }) {
   const spec = p.number ?? { value: "", reference: "", unit: "" };
   const vi = spec.value ? a.columns.indexOf(spec.value) : -1;
@@ -84,21 +83,118 @@ export function NumberBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResul
   const items = useMemo(() => [{ value, reference, rows: rowObjects(a.columns, a.rows.slice(0, 1000)) }], [a, value, reference]);
   const { looks, error } = useLooks(p.script, items);
   const look = looks?.[0] ?? null;
-  const [n, rv] = [num(value), num(reference)];
-  const diff = n !== null && rv !== null ? n - rv : null;
+  const factor = spec.factor ?? 1;
+  const digits = spec.digits ?? null;
+  const nv = numberVars(value, reference, a.rows.length, spec.unit, factor, digits);
   const missing = spec.value && vi < 0 ? `列「${spec.value}」なし` : "";
   // ほかの選択で絞り込んだときは、全体の値を下に
   const whole = r?.base ? numberValue(spec, r.base) : undefined;
+  const wholeText = whole !== undefined ? valueText(whole, factor, digits) : "";
+  const vars = { ...nv.vars, 全体: whole !== undefined ? wholeText : nv.vars.値 };
+  const unit = spec.unit ? ` ${spec.unit}` : "";
+  const put = (t: string) => fill(t, vars, a.columns, a.rows[0], digits);
+  const middle = spec.middle ? put(spec.middle) : missing ? "—" : `${nv.vars.値}${unit}`;
+  const bottom = spec.bottom ? put(spec.bottom)
+    : missing || (whole !== undefined ? `絞り込み中（全体 ${wholeText}${unit}）` : nv.diff !== null ? `${spec.reference} ${nv.vars.比べる値}（${nv.vars.差}）` : "");
+  const rule = ruleFor(spec.rules, nv.value, nv.diff);
+  const color = look?.color ?? (rule?.color || undefined);
+  const Icon = spec.icon ? ICONS[spec.icon] : null;
   return (
     // 文字の大きさはパネルの高さに合わせる（「画面に合わせる」で段が低くなっても収まるように）
-    <div className="flex h-full min-h-0 flex-col items-center justify-center overflow-hidden rounded-md px-2 text-center [container-type:size]" style={{ background: look?.background }}>
-      <div className="number max-w-full overflow-hidden text-[clamp(1rem,46cqh,2.25rem)] leading-tight font-semibold tabular-nums text-ellipsis whitespace-nowrap" style={{ color: look?.color }} title={cellText(value)}>
-        {look?.text ?? (missing ? "—" : `${show(value)}${spec.unit ? ` ${spec.unit}` : ""}`)}
+    <div className="flex h-full min-h-0 flex-col items-center justify-center overflow-hidden rounded-md px-2 text-center [container-type:size]" style={{ background: look?.background ?? (rule?.background || undefined) }}>
+      {spec.top ? <div className="numberTop max-w-full overflow-hidden text-[clamp(0.625rem,15cqh,0.8125rem)] text-ellipsis whitespace-nowrap text-muted-foreground">{put(spec.top)}</div> : null}
+      <div className="flex max-w-full items-center gap-[min(0.5rem,4cqh)]">
+        {Icon ? <Icon className="size-[clamp(1rem,36cqh,2rem)] shrink-0" style={{ color }} aria-hidden /> : null}
+        <div className="number max-w-full overflow-hidden text-[clamp(1rem,46cqh,2.25rem)] leading-tight font-semibold tabular-nums text-ellipsis whitespace-nowrap" style={{ color }} title={cellText(value)}>
+          {look?.text ?? middle}
+        </div>
       </div>
-      <div className="mt-[min(0.25rem,3cqh)] max-w-full overflow-hidden text-[clamp(0.625rem,17cqh,0.75rem)] text-ellipsis whitespace-nowrap text-muted-foreground">
-        {look?.sub ?? (missing || (whole !== undefined ? `絞り込み中（全体 ${show(whole)}${spec.unit ? ` ${spec.unit}` : ""}）` : diff !== null ? `${spec.reference} ${fmtNum(rv!)}（${diff >= 0 ? "+" : ""}${fmtNum(diff)}）` : ""))}
+      <div className="numberSub mt-[min(0.25rem,3cqh)] max-w-full overflow-hidden text-[clamp(0.625rem,17cqh,0.75rem)] text-ellipsis whitespace-nowrap text-muted-foreground">
+        {look?.sub ?? bottom}
       </div>
       {error ? <Note className="mt-1 text-destructive">{error}</Note> : null}
+    </div>
+  );
+}
+
+// ---- ゲージ ----------------------------------------------------------------------------------------
+
+export function GaugeBody({ p, a }: { p: Panel; a: Answer }) {
+  const g = p.gauge ?? newGauge();
+  const vi = g.value ? a.columns.indexOf(g.value) : -1;
+  const raw = g.value ? (vi >= 0 ? a.rows[0]?.[vi] ?? null : null) : a.rows.length;
+  const n = numOf(raw);
+  const v = n === null ? null : n * g.factor;
+  const max = gaugeMax(g, a.columns, a.rows[0]);
+  const lo = g.min;
+  const hi = max > lo ? max : lo + 1;
+  const text = v === null ? (g.value && vi < 0 ? `列「${g.value}」なし` : "—") : `${fmtDigits(v, g.digits)}${g.unit ? ` ${g.unit}` : ""}`;
+  const share = v === null ? 0 : Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
+  const col = (v !== null ? bandColor(g, v) : null) ?? palette().series[0];
+  if (g.style === "bar") {
+    return (
+      <div className="gauge flex h-full min-h-0 flex-col justify-center gap-1.5 px-1 [container-type:size]">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="number text-[clamp(1rem,30cqh,1.75rem)] font-semibold tabular-nums" style={{ color: col }}>{text}</span>
+          <span className="text-xs text-muted-foreground tabular-nums">{Math.round(share * 100)}%</span>
+        </div>
+        <div className="relative h-[clamp(0.5rem,16cqh,1rem)] overflow-hidden rounded-full bg-muted" role="meter" aria-valuemin={lo} aria-valuemax={hi} aria-valuenow={v ?? undefined} aria-label={p.title || "ゲージ"}>
+          <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${share * 100}%`, background: col }} />
+        </div>
+        <div className="flex justify-between text-[11px] text-muted-foreground tabular-nums"><span>{fmtDigits(lo, g.digits)}</span><span>{fmtDigits(hi, g.digits)}</span></div>
+      </div>
+    );
+  }
+  return <Meter g={g} value={v} lo={lo} hi={hi} text={text} color={col} title={p.title} />;
+}
+
+function Meter({ g, value, lo, hi, text, color, title }: { g: GaugeSpec; value: number | null; lo: number; hi: number; text: string; color: string; title: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const chart = useRef<EChartsType | null>(null);
+  useEffect(() => {
+    if (!box.current) return;
+    const c = echarts.init(box.current, undefined, { renderer: "canvas" });
+    chart.current = c;
+    const ro = new ResizeObserver(() => { c.resize(); setSize([c.getWidth(), c.getHeight()]); });
+    ro.observe(box.current);
+    return () => { ro.disconnect(); c.dispose(); chart.current = null; };
+  }, []);
+  // 値の文字は円の内側に収まる大きさに
+  const [size, setSize] = useState<[number, number]>([200, 150]);
+  const font = Math.round(Math.max(12, Math.min(28, (Math.min(size[0], size[1] * 1.15) / 2) * 0.3)));
+  useEffect(() => {
+    const c = palette();
+    const span = hi - lo;
+    // 色の帯は外側の細い線に（値の色は帯の色）
+    const bands: [number, string][] = g.bands.length
+      ? [...g.bands.filter((b) => b.to < hi).map((b) => [Math.min(1, Math.max(0, (b.to - lo) / span)), b.color] as [number, string]), [1, g.bands.find((b) => b.to >= hi)?.color ?? g.bands[g.bands.length - 1].color]]
+      : [[1, c.grid]];
+    chart.current?.setOption({
+      animation: false,
+      series: [
+        {
+          type: "gauge", min: lo, max: hi, startAngle: 210, endAngle: -30, radius: "92%", center: ["50%", "58%"],
+          progress: { show: true, width: 12, roundCap: true, itemStyle: { color } },
+          axisLine: { roundCap: true, lineStyle: { width: 12, color: [[1, c.grid]] } },
+          pointer: { show: false }, axisTick: { show: false }, splitLine: { show: false },
+          axisLabel: { show: false }, anchor: { show: false }, title: { show: false },
+          detail: { valueAnimation: false, offsetCenter: [0, "8%"], fontSize: font, fontWeight: 600, color, fontFamily: c.font, formatter: () => text },
+          data: [{ value: value ?? lo }],
+        },
+        ...(g.bands.length ? [{
+          type: "gauge", min: lo, max: hi, startAngle: 210, endAngle: -30, radius: "100%", center: ["50%", "58%"], silent: true,
+          axisLine: { lineStyle: { width: 3, color: bands } }, pointer: { show: false }, axisTick: { show: false }, splitLine: { show: false },
+          axisLabel: { show: false }, detail: { show: false }, title: { show: false }, data: [],
+        }] : []),
+      ],
+    }, true);
+  }, [g, value, lo, hi, text, color, font]);
+  return (
+    <div className="gauge relative h-full min-h-0" role="meter" aria-valuemin={lo} aria-valuemax={hi} aria-valuenow={value ?? undefined} aria-label={title || "ゲージ"}>
+      <div ref={box} className="absolute inset-0" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-1 flex justify-between px-[12%] text-[11px] text-muted-foreground tabular-nums">
+        <span>{fmtDigits(lo, g.digits)}</span><span>{fmtDigits(hi, g.digits)}</span>
+      </div>
     </div>
   );
 }
@@ -163,6 +259,11 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   const ctl = useRef<PanelMap | null>(null);
   const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
   const [tool, setTool] = useState<MapTool>("");
+  const opts = p.mapOpts ?? MAP_OPTS;
+  const [popup, setPopup] = useState<{ row: number; x: number; y: number } | null>(null);
+  const [legend, setLegend] = useState<LegendGroup[]>([]);
+  const [showLegend, setShowLegend] = useState(opts.legend);
+  useEffect(() => setShowLegend(opts.legend), [opts.legend]);
   const own = st.selections.value.find((x) => x.panel === p.id);
   const byExtent = Boolean(own?.extent);
   const selectable = Boolean(p.data && r?.dims?.length);
@@ -181,8 +282,9 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   const { looks, error } = useLooks(p.script, items);
   const picked = p.data ? r?.marked ?? NONE : pickedRows(p, a);
   const pickedKey = p.data ? picked : [...picked].join(",");
-  const pickRef = useRef((_row: number | null, _add: boolean) => {});
-  pickRef.current = (row, add) => {
+  const pickRef = useRef((_row: number | null, _add: boolean, _pixel: number[]) => {});
+  pickRef.current = (row, add, pixel) => {
+    setPopup(row !== null && opts.popup ? { row, x: pixel[0], y: pixel[1] } : null);
     if (p.data) st.selectRows(p, row === null ? [] : [row], add);
     else if (row !== null) pickRow(p, a, row);
   };
@@ -190,8 +292,8 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   areaRef.current = (rows, add, extent) => { if (p.data) st.selectRows(p, rows, add, extent); };
   useEffect(() => {
     if (!box.current) return;
-    ctl.current = new PanelMap(box.current, (row, add) => pickRef.current(row, add), (text, x, y) => setTip(text ? { text, x, y } : null),
-      (rows, add, extent) => areaRef.current(rows, add, extent));
+    ctl.current = new PanelMap(box.current, (row, add, pixel) => pickRef.current(row, add, pixel), (text, x, y) => setTip(text ? { text, x, y } : null),
+      (rows, add, extent) => areaRef.current(rows, add, extent), () => setPopup(null));
     return () => { ctl.current?.dispose(); ctl.current = null; };
   }, []);
   // 寄せ直すのは、問い・共通の条件の値が変わったときと、読み直した全体の答え（地図を動かしていなければ）。絞り込みでは寄せ直さない
@@ -201,7 +303,8 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   useEffect(() => {
     if (!ctl.current) return;
     // 位置の列がない結果では、前の答えの印を残さない（地図は背景だけに）
-    ctl.current.set({ specs: typeof specs === "string" ? [] : specs, data: { columns: a.columns, rows: a.rows as unknown[][], at: a.at, text: p.text }, looks, selected: picked, areas, fitKey, dataKey });
+    setLegend(ctl.current.set({ specs: typeof specs === "string" ? [] : specs, data: { columns: a.columns, rows: a.rows as unknown[][], at: a.at, text: p.text }, looks, selected: picked, areas, fitKey, dataKey }));
+    setPopup(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [specs, a, looks, areas, p.text]);
   // 背景地図は地図の画面で選んだもの（変えたらパネルも変える）
@@ -227,16 +330,22 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
     <div className="flex h-full min-h-0 flex-col">
       <div className="relative min-h-0 flex-1 overflow-hidden rounded-md border">
         <div ref={box} className="panelMap absolute inset-0" />
-        {selectable ? (
-          <div className="mapTools absolute top-1.5 right-1.5 z-10 flex gap-0.5 rounded-md border bg-card/90 p-0.5 shadow-xs">
-            <Button variant={tool === "box" ? "secondary" : "ghost"} size="icon-xs" aria-pressed={tool === "box"} title="四角で囲んで選ぶ（Ctrl で足す）" aria-label="四角で選ぶ"
-              onClick={() => setTool(tool === "box" ? "" : "box")}><SquareDashedIcon /></Button>
-            <Button variant={tool === "lasso" ? "secondary" : "ghost"} size="icon-xs" aria-pressed={tool === "lasso"} title="投げ縄で囲んで選ぶ（Ctrl で足す）" aria-label="投げ縄で選ぶ"
-              onClick={() => setTool(tool === "lasso" ? "" : "lasso")}><LassoIcon /></Button>
-            <Button variant={byExtent ? "secondary" : "ghost"} size="icon-xs" aria-pressed={byExtent} title="表示範囲で絞り込む（地図を動かすと選び直す）" aria-label="表示範囲で絞り込む"
-              onClick={toggleExtent}><ScanIcon /></Button>
-          </div>
-        ) : null}
+        <div className="mapTools absolute top-1.5 right-1.5 z-10 flex gap-0.5 rounded-md border bg-card/90 p-0.5 shadow-xs">
+          {selectable ? (
+            <>
+              <Button variant={tool === "box" ? "secondary" : "ghost"} size="icon-xs" aria-pressed={tool === "box"} title="四角で囲んで選ぶ（Ctrl で足す）" aria-label="四角で選ぶ"
+                onClick={() => setTool(tool === "box" ? "" : "box")}><SquareDashedIcon /></Button>
+              <Button variant={tool === "lasso" ? "secondary" : "ghost"} size="icon-xs" aria-pressed={tool === "lasso"} title="投げ縄で囲んで選ぶ（Ctrl で足す）" aria-label="投げ縄で選ぶ"
+                onClick={() => setTool(tool === "lasso" ? "" : "lasso")}><LassoIcon /></Button>
+              <Button variant={byExtent ? "secondary" : "ghost"} size="icon-xs" aria-pressed={byExtent} title="表示範囲で絞り込む（地図を動かすと選び直す）" aria-label="表示範囲で絞り込む"
+                onClick={toggleExtent}><ScanIcon /></Button>
+            </>
+          ) : null}
+          <Button variant={showLegend ? "secondary" : "ghost"} size="icon-xs" aria-pressed={showLegend} title="凡例" aria-label="凡例" disabled={!legend.length}
+            onClick={() => setShowLegend(!showLegend)}><ListIcon /></Button>
+        </div>
+        {showLegend && legend.length ? <MapLegend groups={legend} /> : null}
+        {popup && a.rows[popup.row] ? <MapPopup columns={a.columns} row={a.rows[popup.row]} at={popup} box={box.current} title={p.title} onClose={() => setPopup(null)} /> : null}
         {tip ? <div className="pointer-events-none absolute z-10 max-w-64 rounded border bg-popover px-2 py-1 text-xs whitespace-pre-wrap shadow" style={{ left: tip.x + 12, top: tip.y + 12 }}>{tip.text}</div> : null}
         {typeof specs === "string" ? <div className="absolute inset-0 flex items-center justify-center p-3"><Note className="rounded bg-card/90 px-2 py-1">{specs}</Note></div>
           : !a.rows.length ? <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center"><Note className="noRows rounded bg-card/90 px-2 py-0.5">該当する記録なし（0 件）</Note></div> : null}
@@ -251,8 +360,8 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
 
 // ---- 文字 ------------------------------------------------------------------------------------------
 
-/** 文字のパネル（# 見出し・- 箇条書き・空行で段落。HTML にはしない）。 */
-export function TextBody({ p }: { p: Panel }) {
+/** 文字のパネル（# 見出し・- 箇条書き・空行で段落。HTML にはしない）。問いがあれば {列名}・{行数} に 1 行目の値を差し込む。 */
+export function TextBody({ p, a }: { p: Panel; a?: Answer }) {
   const blocks: ReactNode[] = [];
   let list: string[] = [];
   let para: string[] = [];
@@ -262,7 +371,8 @@ export function TextBody({ p }: { p: Panel }) {
     list = [];
     para = [];
   };
-  for (const line of p.body.split(/\r?\n/)) {
+  const body = a ? fill(p.body, { 行数: a.rows.length.toLocaleString("ja-JP") }, a.columns, a.rows[0]) : p.body;
+  for (const line of body.split(/\r?\n/)) {
     const h = /^(#{1,3})\s+(.*)$/.exec(line);
     const li = /^\s*[-・]\s+(.*)$/.exec(line);
     if (h) {
@@ -279,6 +389,52 @@ export function TextBody({ p }: { p: Panel }) {
   }
   flush();
   return <div className="textPanel flex h-full flex-col gap-1.5 overflow-auto text-sm">{blocks.length ? blocks : <Note>（文字なし）</Note>}</div>;
+}
+
+// ---- 地図の凡例・属性の窓 ------------------------------------------------------------------------
+
+function MapLegend({ groups }: { groups: LegendGroup[] }) {
+  return (
+    <div className="mapLegend absolute bottom-6 left-1.5 z-10 max-h-[70%] max-w-[60%] overflow-auto rounded-md border bg-card/95 px-2 py-1.5 text-[11px] shadow-xs">
+      {groups.map((g, i) => (
+        <div key={i} className="flex flex-col gap-0.5 not-first:mt-1.5">
+          {groups.length > 1 || g.heat ? <div className="font-semibold">{g.name}</div> : null}
+          {g.heat ? (
+            <div className="flex items-center gap-1"><span>少</span><span className="h-2 w-20 rounded-sm" style={{ background: heatCss() }} /><span>多</span></div>
+          ) : g.items.map(([c, l], k) => (
+            <div key={k} className="flex items-center gap-1.5"><span className="size-2.5 shrink-0 rounded-sm" style={{ background: c }} /><span className="overflow-hidden text-ellipsis whitespace-nowrap">{l}</span></div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const POPUP_W = 260;
+
+function MapPopup({ columns, row, at, box, title, onClose }: { columns: string[]; row: unknown[]; at: { x: number; y: number }; box: HTMLElement | null; title: string; onClose: () => void }) {
+  const w = box?.clientWidth ?? 600;
+  const h = box?.clientHeight ?? 400;
+  const left = Math.max(4, Math.min(at.x + 10, w - POPUP_W - 4));
+  const up = at.y > h / 2;
+  const cols = columns.filter((c) => !/^SHAPE$/i.test(c));
+  return (
+    <div role="dialog" aria-label={`${title || "地図"}の記録`} className="mapPopup absolute z-20 flex flex-col rounded-md border bg-popover text-xs shadow-md"
+      style={{ left, width: POPUP_W, ...(up ? { bottom: h - at.y + 8, maxHeight: at.y - 12 } : { top: at.y + 8, maxHeight: h - at.y - 12 }) }}>
+      <div className="flex items-center justify-between border-b py-0.5 pr-0.5 pl-2">
+        <span className="font-semibold">記録</span>
+        <Button variant="ghost" size="icon-xs" aria-label="閉じる" onClick={onClose}><XIcon /></Button>
+      </div>
+      <dl className="grid min-h-0 grid-cols-[minmax(4rem,max-content)_1fr] gap-x-2 gap-y-0.5 overflow-auto px-2 py-1">
+        {cols.map((c) => (
+          <div key={c} className="contents">
+            <dt className="overflow-hidden text-ellipsis whitespace-nowrap text-muted-foreground" title={c}>{c}</dt>
+            <dd className="break-words">{valueText(row[columns.indexOf(c)])}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
 }
 
 export type { SqlValue };
