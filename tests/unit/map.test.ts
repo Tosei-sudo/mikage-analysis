@@ -7,7 +7,9 @@ import { CATEGORY_SLOTS, OTHER, SEQUENTIAL, DIVERGING, HOTSPOT, EMERGING, catego
 import { histogram, timeOf, binWidth, DAY } from "../../src/map/time";
 import { DEFAULT_BASE_MAPS, baseMapType, baseMapsOf, esriStyle, resolveUrl, rewritePmtiles } from "../../src/map/basemap";
 import Polygon from "ol/geom/Polygon";
-import { fromLonLat, toLonLat } from "ol/proj";
+import { fromLonLat, getTransform, toLonLat } from "ol/proj";
+import { tileScheme } from "../../src/map/tile-scheme";
+import { tmForward, tmInverse, tmOfWkid, tmOfWkt } from "../../src/map/tm";
 import { setZone } from "../../src/core/zone";
 
 const spec = (patch: Partial<LayerSpec>): LayerSpec => ({
@@ -28,6 +30,14 @@ describe("位置の列を見つける", () => {
     expect(r.area).toEqual(["NAMED_AREA_ID"]);
     expect(r.time).toEqual(["IMAGE_TIME"]);
     expect(r.text).toContain("KIND");
+  });
+
+  it("0 件の答え・先頭が空の列: 名前と、空でない値で見る（「位置の列なし」と言わない）", () => {
+    const none = columnRoles(["OBJECTID", "SHAPE", "KIND"], []);
+    expect(none.wkt).toEqual(["SHAPE"]);
+    expect(typeof autoLayer("層", ["OBJECTID", "SHAPE", "KIND"], [])).not.toBe("string");
+    const late = columnRoles(["SHAPE", "KIND"], [...Array.from({ length: 300 }, () => [null, "船"]), ["POINT (139.7 35.6)", "船"]]);
+    expect(late.wkt).toEqual(["SHAPE"]);
   });
 
   it("面の WKT は面の層、点は点の層で、時刻と種類の色を選ぶ", () => {
@@ -261,6 +271,79 @@ describe("背景地図（MIKAGE の baseMaps・defaultBaseMap と同じ）", () 
   it("ArcGIS のスタイルの読み先をサーバーのタイルに", () => {
     const s = esriStyle({ sources: { esri: { type: "vector", url: "../../" } } }, { tiles: ["tile/{z}/{y}/{x}.pbf"], tileInfo: { lods: new Array(16) } }, "https://s/arcgis/rest/services/X/VectorTileServer");
     expect(s.sources!.esri).toEqual({ type: "vector", tiles: ["https://s/arcgis/rest/services/X/VectorTileServer/tile/{z}/{y}/{x}.pbf"], maxzoom: 15 });
+  });
+});
+
+describe("ArcGIS のベクトルタイルの区切り方（社内のサーバーは Web メルカトルとは限らない）", () => {
+  const lods = (res0: number, n: number) => Array.from({ length: n }, (_, i) => ({ level: i, resolution: res0 / 2 ** i }));
+
+  it("Web メルカトル: Esri の標準の区切り。タイルは maxLOD まで、スタイルの zoom は 24 段まで", () => {
+    const s = tileScheme({
+      maxzoom: 22, minLOD: 0, maxLOD: 16,
+      tileInfo: { rows: 512, origin: { x: -20037508.342787, y: 20037508.342787 }, spatialReference: { wkid: 102100, latestWkid: 3857 }, lods: lods(78271.516964, 23) },
+    });
+    expect(s.projection).toBe("EPSG:3857");
+    expect(s.resolutions).toHaveLength(17);
+    expect(s.styleResolutions[0]).toBeCloseTo(78271.516964, 5);
+    expect(s.styleResolutions.length).toBeGreaterThanOrEqual(25);
+    // tileInfo がなければ標準
+    expect(tileScheme({}).projection).toBe("EPSG:3857");
+  });
+
+  it("緯度経度（JGD2011）: タイルは緯度経度のまま読み、スタイルの zoom は段の番号", () => {
+    const s = tileScheme({
+      tileInfo: { rows: 512, origin: { x: -180, y: 90 }, spatialReference: { wkid: 6668 }, lods: lods(0.703125, 18) },
+      fullExtent: { xmin: 122, ymin: 20, xmax: 154, ymax: 46, spatialReference: { wkid: 6668 } },
+    });
+    expect(s.projection).toBe("EPSG:4326");
+    expect(s.origin).toEqual([-180, 90]);
+    expect(s.extent).toEqual([122, 20, 154, 46]);
+    expect(s.styleResolutions[3]).toBeCloseTo((0.703125 / 8) * 111319.49079327357, 3);
+  });
+
+  it("平面直角座標系（IX 系）: 原点は東京のあたり、地図の Web メルカトルへ移せる", () => {
+    const s = tileScheme({ tileInfo: { rows: 512, origin: { x: -200000, y: 200000 }, spatialReference: { wkid: 6677 }, lods: lods(400000 / 512, 14) } });
+    expect(s.projection).toMatch(/^MIKAGE-TM:/);
+    const [x, y] = getTransform(s.projection, "EPSG:3857")!([0, 0]);
+    const [lon, lat] = toLonLat([x, y]);
+    expect(lon).toBeCloseTo(139 + 5 / 6, 9);
+    expect(lat).toBeCloseTo(36, 9);
+    // 1 m は Web メルカトルでは 1 / cos(36°) m ほど
+    expect(s.styleResolutions[0] / s.resolutions[0]).toBeCloseTo(1 / Math.cos((36 * Math.PI) / 180), 6);
+  });
+
+  it("対応しない座標系（旧日本測地系）はずれた地図を出さずに止める", () => {
+    expect(() => tileScheme({ tileInfo: { origin: { x: 0, y: 0 }, spatialReference: { wkid: 30169 }, lods: lods(100, 3) } })).toThrow("wkid 30169");
+  });
+
+  it("横メルカトルの計算は PROJ と 0.1 mm まで合う（平面直角座標系・UTM）", () => {
+    // pyproj 3.8（JGD2011 → 各座標系、x = 東・y = 北）で出した値
+    const cases: [number, number, number, number, number][] = [
+      [6677, 139.7671, 35.6812, -5995.1852, -35367.2301],
+      [6677, 140.0879, 36.1038, 22920.2841, 11546.4958],
+      [6669, 130.4017, 33.5902, 83694.2347, 65816.7469],
+      [6680, 141.3544, 43.0618, -72947.7694, -103837.2003],
+      [6684, 127.6809, 26.2124, 367976.696, 28755.0547],
+      [6691, 141.3544, 43.0618, 528857.6052, 4767738.5562],
+      [32654, 139.7671, 35.6812, 388433.3746, 3949290.0135],
+    ];
+    for (const [wkid, lon, lat, x, y] of cases) {
+      const p = tmOfWkid(wkid)!;
+      const [ex, ey] = tmForward(p, [lon, lat]);
+      expect(Math.abs(ex - x)).toBeLessThan(1e-4);
+      expect(Math.abs(ey - y)).toBeLessThan(1e-4);
+      const [blon, blat] = tmInverse(p, [ex, ey]);
+      expect(blon).toBeCloseTo(lon, 10);
+      expect(blat).toBeCloseTo(lat, 10);
+    }
+  });
+
+  it("Esri の WKT の横メルカトルを読む（GRS80・m のみ）", () => {
+    const wkt =
+      'PROJCS["JGD_2011_Japan_Zone_9",GEOGCS["GCS_JGD_2011",DATUM["D_JGD_2011",SPHEROID["GRS_1980",6378137.0,298.257222101]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",0.0],PARAMETER["False_Northing",0.0],PARAMETER["Central_Meridian",139.8333333333333],PARAMETER["Scale_Factor",0.9999],PARAMETER["Latitude_Of_Origin",36.0],UNIT["Meter",1.0]]';
+    expect(tmOfWkt(wkt)).toEqual({ lat0: 36, lon0: 139.8333333333333, k0: 0.9999, fe: 0, fn: 0 });
+    expect(tmOfWkt(wkt.replace("6378137.0,298.257222101", "6377397.155,299.1528128"))).toBeNull();
+    expect(tmOfWkt(wkt.replace('UNIT["Meter",1.0]', 'UNIT["Foot_US",0.3048006096012192]'))).toBeNull();
   });
 });
 

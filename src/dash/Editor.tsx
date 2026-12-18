@@ -86,7 +86,7 @@ export function PanelEditor() {
     setTrial("");
     try {
       const q = finish();
-      const a = isData ? st.tryLocal(q.text) : await sql.query(p.lang, p.text, st.values.peek(), { force: true });
+      const a = isData ? st.tryLocal(q.text) : await sql.query(p.lang, p.text, st.values.peek(), { force: true, shape: st.wantsShapeFor(p.kind, p.text) });
       setAnswer(a);
       setTrial(`${a.rows.length.toLocaleString("ja-JP")} 行・列 ${a.columns.join("、")}`);
     } catch (e) {
@@ -354,7 +354,7 @@ export function DataDialog() {
     const d = defs[i];
     setBusy(d.name);
     try {
-      const a = await sql.query(d.lang, d.text, st.values.peek(), { force: true });
+      const a = await sql.query(d.lang, d.text, st.values.peek(), { force: true, shape: st.wantsShapeFor("data", d.text) });
       const key = d.key || guessKey(a.columns, a.rows);
       setDefs((now) => now.map((x, k) => (k === i ? { ...x, key, trial: { columns: a.columns, rows: a.rows.length } } : x)));
     } catch (e) {

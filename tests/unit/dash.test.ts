@@ -5,6 +5,8 @@ import {
   parseHash, parseLayout, portOf, rowPx, shareUrl, titleFor, type Panel,
 } from "../../src/dash/model";
 import { cleanLook, hasFunction } from "../../src/dash/script";
+import { selectsAll } from "../../src/sql/text";
+import { autoSpec } from "../../src/ui/sql/chart-model";
 
 const panel = (id: string, x: number, y: number, w: number, h: number, extra: Partial<Panel> = {}): Panel => ({
   id, kind: "table", title: id, x, y, w, h, lang: "sql", text: "SELECT 1", chart: null, map: [], number: null, body: "", script: "", pick: null, data: "", link: "filter", build: null, ...extra,
@@ -172,5 +174,22 @@ describe("式", () => {
     expect(look?.cells).toEqual({ A: { text: "a" } });
     expect(cleanLook(null)).toBeNull();
     expect(cleanLook({ nothing: 1 })).toBeNull();
+  });
+});
+
+describe("形状を読む問い", () => {
+  it("SELECT *（表.* も）なら形状も読む。文字列・注釈の * は数えない", () => {
+    expect(selectsAll("SELECT * FROM TBL_OBSERVATION")).toBe(true);
+    expect(selectsAll("select distinct o.* from TBL_OBSERVATION o")).toBe(true);
+    expect(selectsAll("SELECT KIND, * FROM T")).toBe(true);
+    expect(selectsAll("SELECT COUNT(*) AS N FROM T")).toBe(false);
+    expect(selectsAll("SELECT A * 2 FROM T")).toBe(false);
+    expect(selectsAll("SELECT '*' AS S, A FROM T -- SELECT *")).toBe(false);
+  });
+
+  it("グラフの軸を自動で選ぶとき、形状（SHAPE の WKT）は使わない", () => {
+    const rows = [["POINT (139.7 35.6)", "船", 3], ["POINT (139.8 35.5)", "車", 2]];
+    expect(autoSpec(["SHAPE", "種類", "件数"], rows)).toMatchObject({ kind: "bar", x: 1, ys: [2] });
+    expect(autoSpec(["GEOM", "種類", "件数"], rows)).toMatchObject({ kind: "bar", x: 1, ys: [2] });
   });
 });

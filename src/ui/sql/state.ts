@@ -145,11 +145,11 @@ const workReader = (x: WorkTable): LocalReader => ({ columns: x.columns, label: 
 
 const valuesOf = (text: string, from: Record<string, string> = values.value) => Object.fromEntries(parameters(text).map((n) => [n, from[n] ?? ""]).filter(([, v]) => v !== ""));
 
-async function planFor(text: string, vals: Record<string, string> = valuesOf(text), conds: Record<string, string> = conditions.value) {
+async function planFor(text: string, vals: Record<string, string> = valuesOf(text), conds: Record<string, string> = conditions.value, shape = wantsShape(text)) {
   await loadSqlite();
   const client = browserClient();
   const reading = await prepareReads(client, prepared(text), text, {
-    values: vals, conditions: conds, shape: wantsShape(text), countAll: true, cacheMinutes: cacheMinutes.value,
+    values: vals, conditions: conds, shape, countAll: true, cacheMinutes: cacheMinutes.value,
   });
   // 一覧に列を出す（聞いたレイヤーの情報から）。
   const known = { ...columnsOf.value };
@@ -252,16 +252,18 @@ export interface Answer {
 
 /**
  * SQL の画面の状態を変えずに問う（ダッシュボードのパネル）。:名前 の値は渡したもの（なければ ''）、表の読み込み条件はなし。
- * 要求が多ければ ManyReads（force で読む）。誤りは画面と同じ言葉の Error。
+ * 要求が多ければ ManyReads（force で読む）。誤りは画面と同じ言葉の Error。shape: SQL が SHAPE と書かなくても形状を読む
+ * （ダッシュボードのデータの SELECT * に形状を入れ、地図のパネルで使えるように）。
  */
-export async function query(language: "sql" | "sparql", text: string, vals: Record<string, string>, opt: { force?: boolean; cancelled?: () => boolean } = {}): Promise<Answer> {
+export async function query(language: "sql" | "sparql", text: string, vals: Record<string, string>,
+  opt: { force?: boolean; cancelled?: () => boolean; shape?: boolean } = {}): Promise<Answer> {
   const cancelled = opt.cancelled ?? (() => false);
   const limit = DEFAULT_TABLE_LIMIT;
   try {
     if (language === "sql") {
       // 空の値は '' のまま渡す（(:種類 = '' OR KIND = :種類) のように「指定なしはすべて」と書ける）
       const own = Object.fromEntries(parameters(text).map((n) => [n, vals[n] ?? ""]));
-      const { client, reading } = await planFor(text, own, {});
+      const { client, reading } = await planFor(text, own, {}, opt.shape || wantsShape(text));
       const n = requestEstimate(reading, limit);
       if (n > CONFIRM_REQUESTS && !opt.force) throw new ManyReads(n);
       const reads = await readTables(client, reading, { conditions: {}, limit, cancelled, cacheMinutes: cacheMinutes.value });

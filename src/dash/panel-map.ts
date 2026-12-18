@@ -1,5 +1,6 @@
 // 地図のパネル（パネルごとに小さな OpenLayers の地図）。地図の画面のレイヤーの決め方（LayerSpec）で描き、式の色・大きさ・文字を重ねる。
 // 時間の帯・まとめる・記号は使わない（パネルは全体を一目で見るもの。詳しくは「SQL で開く」から地図の画面で）。
+import { signal } from "@preact/signals-react";
 import OlMap from "ol/Map";
 import View from "ol/View";
 import Feature, { type FeatureLike } from "ol/Feature";
@@ -54,9 +55,14 @@ export interface MapInput {
   /** 印を付ける行（選択・強調。押して絞り込みで選んでいる行）。 */
   selected: Set<number>;
   areas: AreaShapes | null;
-  /** 寄せ直す目印（同じなら、描き直しても寄せない）。 */
+  /** 問いの目印（変われば寄せ直す: 問い・共通の条件の値）。 */
   fitKey?: string;
+  /** 全体の答えの目印（自動更新・更新で読み直すと変わる。地図を動かしていなければ寄せ直す。絞り込みでは変えない）。 */
+  dataKey?: string;
 }
+
+/** 背景地図を読めなかった理由（パネルはどれも同じ背景地図。読めたら空）。 */
+export const baseProblem = signal("");
 
 /** 地図で選ぶ道具: 四角・投げ縄。 */
 export type MapTool = "" | "box" | "lasso";
@@ -66,8 +72,11 @@ export class PanelMap {
   private layers: Layer[] = [];
   private base: BaseLayer | null = null;
   private baseFor = "";
-  /** 寄せた結果（同じ結果なら寄せ直さない）。 */
+  /** 寄せた問い・答え（同じなら寄せ直さない）。 */
   private fitted = "";
+  private fittedData = "";
+  /** 寄せてから、人が地図を動かした（読み直しても寄せ直さない）。 */
+  private moved = false;
   /** 大きさが 0 の間に寄せようとした（見えたら寄せる）。 */
   private fitLater = false;
   private extent = createEmpty();
@@ -122,6 +131,12 @@ export class PanelMap {
     });
     // 地図の外へ出たら吹き出しを消す（pointermove は地図の中だけ）
     target.addEventListener("pointerleave", () => this.onHover("", 0, 0));
+    // 人が動かした（ドラッグ・ホイール・ダブルクリック・＋−）: 自動更新で読み直しても、見ている範囲のまま
+    const moved = () => { this.moved = true; };
+    this.map.on("pointerdrag", moved);
+    this.map.on("dblclick", moved);
+    target.addEventListener("wheel", moved, { passive: true });
+    target.addEventListener("click", (e) => { if ((e.target as Element | null)?.closest?.(".ol-zoom")) moved(); });
     this.ro = new ResizeObserver(() => {
       this.map.updateSize();
       if (this.fitLater) this.fit();
@@ -233,12 +248,15 @@ export class PanelMap {
       this.map.addLayer(layer);
     }
     const key = `${input.fitKey ?? input.data.at}|${input.specs.length}`;
-    if (key !== this.fitted && !isEmpty(extent)) {
+    const dataKey = input.dataKey ?? String(input.data.at);
+    if (!isEmpty(extent) && (key !== this.fitted || (dataKey !== this.fittedData && !this.moved))) {
       this.fitted = key;
+      this.fittedData = dataKey;
+      this.moved = false;
       this.extent = extent;
       this.fit();
     }
-    void this.setBase(ms.baseMap.peek());
+    this.setBase(ms.baseMap.peek());
   }
 
   private fit(): void {
@@ -273,21 +291,31 @@ export class PanelMap {
     };
   }
 
-  private async setBase(id: string): Promise<void> {
+  /** 背景地図を変える（"" はなし）。 */
+  setBase(id: string): void {
+    void this.loadBase(id);
+  }
+
+  private async loadBase(id: string): Promise<void> {
     if (id === this.baseFor) return;
     this.baseFor = id;
     if (this.base) this.map.removeLayer(this.base);
     this.base = null;
     const b = ms.baseMaps().find((x) => x.id === id);
-    if (!b) return;
+    if (!b) {
+      baseProblem.value = "";
+      return;
+    }
     try {
       const layer = await baseLayer(b, mikage.on ? viaMikageUrl : undefined);
       if (this.baseFor !== id) return;
       layer.setZIndex(-1);
       this.base = layer;
       this.map.getLayers().insertAt(0, layer);
-    } catch {
-      /* 背景地図なしで描く（地図の画面が理由を出す） */
+      baseProblem.value = "";
+    } catch (e) {
+      // 背景地図なしで描き、理由はパネルの下に（ダッシュボードだけ開いた人には地図の画面が見えない）
+      if (this.baseFor === id) baseProblem.value = `背景地図「${b.label}」の取得に失敗: ${(e as Error).message}`;
     }
   }
 

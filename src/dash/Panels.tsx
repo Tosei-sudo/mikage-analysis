@@ -9,8 +9,9 @@ import { Chart, autoSpec, build, fmtNum, markKeys } from "../ui/sql/Chart";
 import { chartFromNote } from "../notes/note";
 import { autoLayer, type LayerSpec } from "../map/spec";
 import * as ms from "../ui/map/state";
-import type { Answer } from "../ui/sql/state";
-import { PanelMap, type MapTool } from "./panel-map";
+import { tables, type Answer } from "../ui/sql/state";
+import { parameters } from "../sql/text";
+import { PanelMap, baseProblem, type MapTool } from "./panel-map";
 import { TablePanel } from "./TablePanel";
 import { type Look, rowObjects, style } from "./script";
 import type { Panel } from "./model";
@@ -172,7 +173,10 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   }, [p.map, p.title, a]);
   const needsAreas = typeof specs !== "string" && specs.some((s) => s.place.kind === "area" || s.place2?.kind === "area");
   const areas = ms.areaShapes.value;
-  useEffect(() => { if (needsAreas && !areas) void ms.loadAreas(); }, [needsAreas, areas]);
+  // 表の一覧を読み終える前に開いたとき（共有のリンク）・読み直したときにも、地域の形を読み直す
+  const tableCount = tables.value.length;
+  useEffect(() => { if (needsAreas && !areas) void ms.loadAreas(); }, [needsAreas, areas, tableCount, a]);
+  const baseId = ms.baseMap.value;
   const items = useMemo(() => (p.script.trim() && a.rows.length <= MAP_STYLE_ROWS ? rowObjects(a.columns, a.rows) : null), [a, p.script]);
   const { looks, error } = useLooks(p.script, items);
   const picked = p.data ? r?.marked ?? NONE : pickedRows(p, a);
@@ -190,13 +194,18 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
       (rows, add, extent) => areaRef.current(rows, add, extent));
     return () => { ctl.current?.dispose(); ctl.current = null; };
   }, []);
-  // 絞り込んでも寄せ直さない（全体の答えが変わったときだけ）
-  const fitKey = p.data ? `${p.data}|${r?.base?.at ?? a.at}` : String(a.at);
+  // 寄せ直すのは、問い・共通の条件の値が変わったときと、読み直した全体の答え（地図を動かしていなければ）。絞り込みでは寄せ直さない
+  const vals = st.values.value;
+  const fitKey = `${p.data}|${p.lang}|${p.text}|${JSON.stringify(parameters(p.text).map((n) => vals[n] ?? ""))}`;
+  const dataKey = String(r?.base?.at ?? a.at);
   useEffect(() => {
-    if (!ctl.current || typeof specs === "string") return;
-    ctl.current.set({ specs, data: { columns: a.columns, rows: a.rows as unknown[][], at: a.at, text: p.text }, looks, selected: picked, areas, fitKey });
+    if (!ctl.current) return;
+    // 位置の列がない結果では、前の答えの印を残さない（地図は背景だけに）
+    ctl.current.set({ specs: typeof specs === "string" ? [] : specs, data: { columns: a.columns, rows: a.rows as unknown[][], at: a.at, text: p.text }, looks, selected: picked, areas, fitKey, dataKey });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [specs, a, looks, areas, p.text]);
+  // 背景地図は地図の画面で選んだもの（変えたらパネルも変える）
+  useEffect(() => { ctl.current?.setBase(baseId); }, [baseId]);
   useEffect(() => { ctl.current?.select(picked); /* 描き直さずに印だけ */ }, [pickedKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { ctl.current?.setTool(tool); }, [tool]);
   useEffect(() => {
@@ -229,9 +238,11 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
           </div>
         ) : null}
         {tip ? <div className="pointer-events-none absolute z-10 max-w-64 rounded border bg-popover px-2 py-1 text-xs whitespace-pre-wrap shadow" style={{ left: tip.x + 12, top: tip.y + 12 }}>{tip.text}</div> : null}
-        {typeof specs === "string" ? <div className="absolute inset-0 flex items-center justify-center p-3"><Note>{specs}</Note></div> : null}
+        {typeof specs === "string" ? <div className="absolute inset-0 flex items-center justify-center p-3"><Note className="rounded bg-card/90 px-2 py-1">{specs}</Note></div>
+          : !a.rows.length ? <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center"><Note className="noRows rounded bg-card/90 px-2 py-0.5">該当する記録なし（0 件）</Note></div> : null}
       </div>
       {needsAreas && ms.areaProblem.value ? <Note className="pt-1 text-destructive">{ms.areaProblem.value}</Note> : null}
+      {baseProblem.value ? <Note className="baseProblem pt-1 text-destructive">{baseProblem.value}</Note> : null}
       {error ? <Note className="pt-1 text-destructive">{error}</Note> : null}
       {items === null && p.script.trim() && a.rows.length > MAP_STYLE_ROWS ? <Note className="pt-1">{MAP_STYLE_ROWS.toLocaleString("ja-JP")} 行を超えるため式の見た目は不使用</Note> : null}
     </div>

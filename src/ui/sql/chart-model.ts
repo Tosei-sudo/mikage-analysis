@@ -54,14 +54,17 @@ export function columnKinds(columns: string[], rows: SqlValue[][]): ("number" | 
 
 /** SPARQL の結果の、接頭辞つきの IRI（地域:NA-000001・種類:建物 など）。 */
 const IRI = /^[^\s:]+:\S+$/;
+/** 形状の WKT。 */
+const WKT = /^\s*(?:MULTI)?(?:POINT|LINESTRING|POLYGON)\s*(?:Z\s*|M\s*|ZM\s*)?\(/i;
 
 /** 結果に合うグラフ（文字の列と数の列 → 棒、日付 → 折れ線、数 2 つ → 散布図、数 1 つ → ヒストグラム）。 */
 export function autoSpec(columns: string[], rows: SqlValue[][]): ChartSpec {
   const kinds = columnKinds(columns, rows);
   const nums = kinds.flatMap((k, i) => (k === "number" ? [i] : []));
   const date = kinds.indexOf("date");
-  // 文字の列は、IRI（SPARQL の「組織:ORG-0001」など）でない列（名前）を先に使う。
-  const texts = kinds.flatMap((k, i) => (k === "text" ? [i] : []));
+  // 文字の列は、IRI（SPARQL の「組織:ORG-0001」など）でない列（名前）を先に使う。形状（SHAPE の WKT）は軸にしない。
+  const wkt = (i: number) => /^SHAPE$/i.test(columns[i]) || rows.slice(0, 200).some((r) => typeof r[i] === "string" && WKT.test(r[i] as string));
+  const texts = kinds.flatMap((k, i) => (k === "text" && !wkt(i) ? [i] : []));
   const iri = (i: number) => rows.slice(0, 200).every((r) => r[i] === null || (typeof r[i] === "string" && IRI.test(r[i] as string)));
   const text = texts.find((i) => !iri(i)) ?? texts[0] ?? -1;
   // 日付と文字の列があれば、文字の列で色分けした折れ線（日ごと・種別ごとの件数など）。

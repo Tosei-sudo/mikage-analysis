@@ -27,6 +27,36 @@ export function typesOf(columns: string[], rows: SqlValue[][]): ColumnType[] {
   });
 }
 
+/**
+ * 同じ名前の列（SELECT *, SHAPE の SHAPE・結合した表の ID など。SQLite は大文字・小文字を問わない）を表に入れられる形に:
+ * 前の同じ名前の列と値がすべて同じなら落とし、違えば「名前_2」…と名前を変える。
+ */
+export function uniqueColumns(t: Table): Table {
+  const key = (c: string) => c.replace(/[A-Z]/g, (x) => x.toLowerCase());
+  const first = new Map<string, number>();
+  const taken = new Set(t.columns.map(key));
+  const keep: number[] = [];
+  const names: string[] = [];
+  t.columns.forEach((c, i) => {
+    const k = key(c);
+    const j = first.get(k);
+    if (j === undefined) {
+      first.set(k, i);
+      keep.push(i);
+      names.push(c);
+      return;
+    }
+    if (t.rows.every((r) => r[i] === r[j])) return;
+    let n = 2;
+    while (taken.has(key(`${c}_${n}`))) n++;
+    taken.add(key(`${c}_${n}`));
+    keep.push(i);
+    names.push(`${c}_${n}`);
+  });
+  if (keep.length === t.columns.length && names.every((c, i) => c === t.columns[i])) return t;
+  return { columns: names, rows: t.rows.map((r) => keep.map((i) => r[i])), cut: t.cut };
+}
+
 export class DataStore {
   private db: Database | null = null;
   private tables = new Map<string, { table: string; columns: string[]; rows: number }>();
@@ -63,7 +93,8 @@ export class DataStore {
   }
 
   /** データを入れる（同じ名前があれば入れ替え）。 */
-  load(name: string, t: Table): void {
+  load(name: string, given: Table): void {
+    const t = uniqueColumns(given);
     const db = this.open();
     const old = this.tables.get(name);
     const table = old?.table ?? `__データ_${this.seq++}`;

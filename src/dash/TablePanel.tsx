@@ -42,10 +42,17 @@ export interface TableProps {
 
 export function TablePanel({ columns, rows, marked, clickable, onPick, looks }: TableProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
-  useEffect(() => setSorting([]), [columns]);
-  const defs = useMemo<ColumnDef<typeof features, Row>[]>(() => columns.map((c, i) => ({
-    id: `c${i}`, header: c, accessorFn: (r: Row) => r[i], sortFn: (a, b, id) => compare(a.getValue(id) as SqlValue, b.getValue(id) as SqlValue), sortUndefined: "last",
-  })), [columns]);
+  // 並べ替えは列が変わったときだけ戻す（ほかのパネルの選択で行が絞られても、並べ替えたまま）
+  const names = columns.join("\u0001");
+  useEffect(() => setSorting([]), [names]);
+  // 形状の WKT の列は出さない（長い座標の文字。地図のパネル・地図の画面で見る）
+  const shown = useMemo(() => {
+    const out = columns.map((_c, i) => i).filter((i) => !/^SHAPE$/i.test(columns[i]));
+    return out.length ? out : columns.map((_c, i) => i);
+  }, [names]); // eslint-disable-line react-hooks/exhaustive-deps
+  const defs = useMemo<ColumnDef<typeof features, Row>[]>(() => shown.map((i) => ({
+    id: `c${i}`, header: columns[i], accessorFn: (r: Row) => r[i], sortFn: (a, b, id) => compare(a.getValue(id) as SqlValue, b.getValue(id) as SqlValue), sortUndefined: "last",
+  })), [shown]); // eslint-disable-line react-hooks/exhaustive-deps
   const table = useTable({
     features, columns: defs, data: rows, state: { sorting }, onSortingChange: setSorting, getRowId: (_r: Row, i: number) => String(i), enableSortingRemoval: true,
   });
@@ -70,13 +77,13 @@ export function TablePanel({ columns, rows, marked, clickable, onPick, looks }: 
       <table className="w-max min-w-full border-collapse text-xs">
         <thead>
           <tr>
-            {headers.map((h, i) => {
+            {headers.map((h) => {
               const sorted = h.column.getIsSorted();
               return (
                 <th key={h.id} className="sticky top-0 z-[1] h-7 border-b bg-muted px-1.5 text-left font-semibold whitespace-nowrap">
                   <button type="button" className="inline-flex items-center gap-0.5 hover:text-primary" title="押すと並べ替え（昇順・降順・元の順）"
                     onClick={h.column.getToggleSortingHandler()}>
-                    {columns[i]}
+                    {String(h.column.columnDef.header)}
                     {sorted === "asc" ? <ArrowUpIcon className="size-3" /> : sorted === "desc" ? <ArrowDownIcon className="size-3" /> : null}
                   </button>
                 </th>
@@ -95,10 +102,11 @@ export function TablePanel({ columns, rows, marked, clickable, onPick, looks }: 
               <tr key={row.id} data-row={k} aria-selected={on} className={cn(clickable && "cursor-pointer hover:bg-accent/60", on && "bg-accent font-medium")}
                 style={{ height: ROW_H, color: look?.color, background: on ? undefined : look?.background }}
                 onClick={(e) => { if (clickable) onPick(k, e.ctrlKey || e.metaKey || e.shiftKey); }}>
-                {columns.map((c, i) => {
+                {shown.map((i) => {
+                  const c = columns[i];
                   const cell = look?.cells?.[c];
                   return (
-                    <td key={c} className="max-w-[24rem] overflow-hidden border-b border-border/60 px-1.5 text-ellipsis whitespace-nowrap" style={{ color: cell?.color, background: cell?.background }}>
+                    <td key={i} className="max-w-[24rem] overflow-hidden border-b border-border/60 px-1.5 text-ellipsis whitespace-nowrap" style={{ color: cell?.color, background: cell?.background }}>
                       {cell?.text ?? show(rows[k][i])}
                     </td>
                   );

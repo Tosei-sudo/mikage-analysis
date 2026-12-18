@@ -350,13 +350,19 @@ function style(r) {
     await loaded(1);
     await page.waitForSelector("[role=dialog] .dataDef:has-text('読み込み済み 2 行')");
     expect(await page.inputValue("[role=dialog] .dataDef >> nth=0 >> select[aria-label='ID の列']")).toBe("OBJECTID");
+    // 画像の数・センサーの数（新着画像のテストが先に走ると、模擬サーバーの画像が 1 枚増えている）
+    const [images, sensors] = await page.evaluate(async () => {
+      const a = await (window as unknown as Win).__analysis.sql.query("sql", "SELECT COUNT(*), COUNT(DISTINCT SENSOR_NAME) FROM TBL_IMAGE_CATALOG", {}, { force: true });
+      return (a as { rows: number[][] }).rows[0].map(Number);
+    });
+    expect(images).toBeGreaterThanOrEqual(6);
     // 2 つ目のデータ（画像）とつなぐ列
     await page.click("[role=dialog] button:has-text('データを追加')");
     const second = page.locator("[role=dialog] .dataDef").nth(1);
     await second.locator("input[aria-label=データの名前]").fill("画像");
     await second.locator("textarea[aria-label=データの問い]").fill("SELECT IMG_ID, SENSOR_NAME AS センサー FROM TBL_IMAGE_CATALOG");
     await second.locator("button:has-text('試しに実行')").click();
-    await second.locator(".note:has-text('6 行')").waitFor({ timeout: 60_000 });
+    await second.locator(`.note:has-text('${images} 行')`).waitFor({ timeout: 60_000 });
     expect(await second.locator("select[aria-label='ID の列']").inputValue()).toBe("IMG_ID");
     await page.click("[role=dialog] button:has-text('つなぐ列を追加')");
     await page.selectOption("select[aria-label='つなぐ列（1 つ目）']", "IMAGE_ID");
@@ -383,8 +389,8 @@ function style(r) {
     let r = await res();
     const kindPanel = Object.keys(r).find((k) => r[k].cols[0] === "KIND" && r[k].cols[1] === "件数")!;
     expect(r[kindPanel].rows).toBe(2);
-    expect(r.sens.rows).toBe(4);
-    expect(r.imgs.first).toEqual([6]);
+    expect(r.sens.rows).toBe(sensors);
+    expect(r.imgs.first).toEqual([images]);
     expect(r.list.rows).toBe(2);
     await page.click("#dashSave");
     await page.waitForFunction(() => !(window as unknown as Win).__analysis.dash.editing.value, null, { timeout: 30_000 });
@@ -413,7 +419,7 @@ function style(r) {
     expect(await page.evaluate(() => location.hash)).not.toContain("KIND");
     // 「すべて解除」→ 画像のセンサー（観測記録のない SAR）を押す → 観測記録は 0 件（つなぐ列で）
     await page.click(".dashLink button:has-text('すべて解除')");
-    await page.waitForFunction(() => ((window as unknown as Win).__analysis.dash.results.value as R).sens.answer?.rows.length === 4);
+    await page.waitForFunction((n) => ((window as unknown as Win).__analysis.dash.results.value as R).sens.answer?.rows.length === n, sensors);
     const sar = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.results.value as R).sens.answer!.rows.findIndex((x) => String(x[0]).startsWith("SAR")));
     await clickMark(page, "section[data-panel=sens]", "v0", sar);
     await page.waitForFunction(() => ((window as unknown as Win).__analysis.dash.results.value as R).list.answer?.rows.length === 0);
@@ -427,7 +433,7 @@ function style(r) {
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !((window as unknown as Win).__analysis.dash.selections.value as unknown[]).length);
     r = await res();
-    expect(r.imgs.first).toEqual([6]);
+    expect(r.imgs.first).toEqual([images]);
     expect(r.where.marked).toBe(0);
     // 表の行を押す → ほかのパネル（地図）は強調
     await page.locator("section[data-panel=list] tbody tr[data-row]").first().click();
