@@ -36,13 +36,19 @@ export interface DeckText {
 
 interface Box { x: number; y: number; w: number; h: number }
 
-/** 1 枚のスライドと、題・出どころ。戻り値の body が中身を置く所（インチ）。 */
-function deck(t: DeckText): { pptx: PptxGenJS; slide: PptxGenJS.Slide; body: Box } {
+/** 空の資料（16:9）。 */
+export function newDeck(title: string): PptxGenJS {
   const pptx = new PptxGenJS();
   pptx.layout = "LAYOUT_WIDE";
   pptx.author = "MIKAGE 統合データ分析";
-  pptx.title = t.title;
+  pptx.title = title;
   pptx.theme = { headFontFace: FONT, bodyFontFace: FONT };
+  return pptx;
+}
+
+/** 1 枚のスライドと、題・出どころ（into があればその資料の最後に足す）。戻り値の body が中身を置く所（インチ）。 */
+function deck(t: DeckText, into?: PptxGenJS): { pptx: PptxGenJS; slide: PptxGenJS.Slide; body: Box } {
+  const pptx = into ?? newDeck(t.title);
   const slide = pptx.addSlide();
   slide.addText(t.title, { x: 0.4, y: 0.22, w: SLIDE.w - 0.8, h: 0.55, fontFace: FONT, fontSize: 22, bold: true, color: INK, margin: 0, valign: "middle" });
   let top = 0.85;
@@ -74,8 +80,8 @@ export type ChartDeck = (
 /** ミリ秒 → Excel の日付の数（時刻の表示の時刻: 日本時間・UTC、core/zone.ts）。 */
 export const excelDate = (ms: number) => (ms + offsetMs()) / 86400000 + 25569;
 
-export function chartDeck(c: ChartDeck, t: DeckText): PptxGenJS {
-  const { pptx, slide, body } = deck(t);
+export function chartDeck(c: ChartDeck, t: DeckText, into?: PptxGenJS): PptxGenJS {
+  const { pptx, slide, body } = deck(t, into);
   const many = c.legend ?? c.series.length > 1;
   const common = {
     ...body,
@@ -227,16 +233,16 @@ function addMark(pptx: PptxGenJS, slide: PptxGenJS.Slide, n: SceneNode, cx: numb
 // ---- 画像・表 ------------------------------------------------------------------------------------
 
 /** 画像（PNG の data URL）を貼った 1 枚。w・h は画像の比を決める。 */
-export function pictureDeck(png: string, w: number, h: number, t: DeckText): PptxGenJS {
-  const { pptx, slide, body } = deck(t);
+export function pictureDeck(png: string, w: number, h: number, t: DeckText, into?: PptxGenJS): PptxGenJS {
+  const { pptx, slide, body } = deck(t, into);
   const k = Math.min(body.w / w, body.h / h);
   slide.addImage({ data: png, x: body.x + (body.w - w * k) / 2, y: body.y + (body.h - h * k) / 2, w: w * k, h: h * k });
   return pptx;
 }
 
 /** 表の 1 枚（fill でますを塗る）。 */
-export function tableDeck(head: string[], rows: string[][], t: DeckText, fill?: (r: number, c: number) => string | null): PptxGenJS {
-  const { pptx, slide, body } = deck(t);
+export function tableDeck(head: string[], rows: string[][], t: DeckText, fill?: (r: number, c: number) => string | null, into?: PptxGenJS): PptxGenJS {
+  const { pptx, slide, body } = deck(t, into);
   const cell = (text: string, o: PptxGenJS.TableCellProps = {}) => ({ text, options: { fontFace: FONT, fontSize: 11, color: INK, valign: "middle" as const, ...o } });
   const data: PptxGenJS.TableRow[] = [
     head.map((h) => cell(h, { bold: true, fill: { color: "EEF1F5" } })),
