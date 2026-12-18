@@ -102,3 +102,12 @@ export function bandColor(g: GaugeSpec, value: number): string | null {
   for (const b of g.bands) if (value <= b.to) return b.color;
   return g.bands.length ? g.bands[g.bands.length - 1].color : null;
 }
+
+/** 長さ・面積の文字（m・km、m²・ha・km²）。 */
+export function measureText(kind: "length" | "area", v: number): string {
+  const f = (x: number, d: number) => x.toLocaleString("ja-JP", { maximumFractionDigits: d });
+  if (kind === "length") return v >= 1000 ? `${f(v / 1000, 2)} km` : `${f(v, 0)} m`;
+  if (v >= 1e6) return `${f(v / 1e6, 2)} km²`;
+  if (v >= 1e4) return `${f(v / 1e4, 2)} ha`;
+  return `${f(v, 0)} m²`;
+}

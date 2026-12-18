@@ -13,10 +13,10 @@ import { DataStore } from "./data";
 import { type DataLink, type Selection, condsFor, dimsOf, labelOf, matching, tuplesOf, whereOf } from "./link";
 import { parameters, quoteName, selectsAll } from "../sql/text";
 import {
-  type DashItem, type DataDef, type Layout, type LinkMode, type Panel, type PanelKind, type SelValue, DEFAULT_SIZE, affected, buildSql, defaultLink, freeSpot, hashOf, layoutValue, moveTo,
+  type DashItem, type DataDef, type Layout, type LinkMode, type Panel, type PanelKind, type SelValue, DEFAULT_SIZE, affected, buildSql, compact, defaultLink, freeSpot, hashOf, layoutValue, moveTo,
   newGauge, newLayout, newList, newSelector, panelId, paramsOf, portOf, shareUrl, titleFor,
 } from "./model";
-import { isEmpty, selectorLabel, selectorValues, selectorWhere } from "./selector";
+import { isEmpty, selectorFromText, selectorKey, selectorLabel, selectorText, selectorValues, selectorWhere } from "./selector";
 
 export interface PanelResult {
   state: "running" | "done" | "error" | "many";
@@ -84,6 +84,14 @@ export const dataResults = signal<Record<string, DataResult>>({});
 export const selections = signal<Selection[]>([]);
 /** データの窓を開いている。 */
 export const dataOpen = signal(false);
+/** 大きく出しているパネル（null はなし）。 */
+export const maximized = signal<string | null>(null);
+/** 重ねたパネルの、今出しているタブ（重ねる先の id → 出すパネルの id）。 */
+export const activeTab = signal<Record<string, string>>({});
+/** 開いたときの案内を出しているか。 */
+export const splashOpen = signal(false);
+/** パネルの答えを表で見る窓（パネルの id。null は閉じる）。 */
+export const dataView = signal<string | null>(null);
 /** データの置き場（開いているダッシュボードの分だけ）。 */
 let store = new DataStore();
 export const dataStore = () => store;
@@ -144,7 +152,10 @@ export async function open(id: string, given: Record<string, string> = {}): Prom
       editing.value = false;
       dirty.value = false;
       results.value = {};
-      selections.value = initialSelections(layout.value);
+      selections.value = initialSelections(layout.value, given);
+      maximized.value = null;
+      activeTab.value = {};
+      splashOpen.value = Boolean(layout.value.splash?.trim());
     });
     syncHash();
     runAll();
@@ -322,9 +333,32 @@ function selectorSelection(p: Panel, v: SelValue | null): Selection | null {
   return where ? { panel: p.id, data: p.data, dims: [s.column], tuples: [], where, label: selectorLabel(s, v), pick: v! } : null;
 }
 
-/** 開いたときの条件のパネルの値。 */
-function initialSelections(l: Layout): Selection[] {
-  return l.panels.flatMap((p) => (p.kind === "selector" && p.selector?.initial ? [selectorSelection(p, p.selector.initial)].filter((x): x is Selection => Boolean(x)) : []));
+/** 開いたときの条件のパネルの値（given はアドレスの ?名前=値。共通の条件の名前と同じものは共通の条件に）。 */
+function initialSelections(l: Layout, given: Record<string, string> = {}): Selection[] {
+  const params = new Set(paramsOf(l.panels, l.params).map((x) => x.name));
+  return l.panels.flatMap((p) => {
+    const s = p.selector;
+    if (p.kind !== "selector" || !s || s.param) return [];
+    const key = selectorKey(p.title, s);
+    const v = key in given && !params.has(key) ? selectorFromText(s, given[key]) : s.initial;
+    const sel = v ? selectorSelection(p, v) : null;
+    return sel ? [sel] : [];
+  });
+}
+
+/** 条件のパネルの今の値（共有のリンクに入れる。データを絞る条件のみ）。 */
+function selectorLinkValues(): Record<string, string> {
+  const l = layout.peek();
+  const params = new Set(paramsOf(l.panels, l.params).map((x) => x.name));
+  const out: Record<string, string> = {};
+  for (const x of selections.peek()) {
+    const p = l.panels.find((q) => q.id === x.panel);
+    if (p?.kind !== "selector" || !p.selector || !x.pick) continue;
+    const key = selectorKey(p.title, p.selector);
+    const text = selectorText(p.selector, x.pick);
+    if (key && text && !params.has(key)) out[key] = text;
+  }
+  return out;
 }
 
 /** 日付の決まった範囲（今日・直近 7 日…）を今日から数え直す（更新のとき。日をまたいでも合うように）。 */
@@ -665,8 +699,15 @@ export function putPanel(p: Panel): void {
   const panels = layout.peek().panels;
   const had = panels.find((x) => x.id === p.id);
   let next: Panel[];
-  if (had) next = panels.map((x) => (x.id === p.id ? p : x));
-  else {
+  if (had) {
+    next = panels.map((x) => (x.id === p.id ? p : x));
+    // 重ねた・外した: 外したパネルは空いているところへ、空いた場所は詰める
+    if (had.stack && !p.stack) {
+      const others = next.filter((x) => x.id !== p.id);
+      next = [...others, { ...p, ...freeSpot(others, p.w, p.h) }];
+    }
+    if (Boolean(had.stack) !== Boolean(p.stack)) next = compact(next);
+  } else {
     const at = freeSpot(panels, p.w, p.h);
     next = [...panels, { ...p, ...at }];
   }
@@ -681,7 +722,15 @@ export function putPanel(p: Panel): void {
 }
 
 export function removePanel(id: string): void {
-  change({ ...layout.peek(), panels: layout.peek().panels.filter((p) => p.id !== id) });
+  // 重ねていたパネルは、空いているところへ出す
+  let panels = layout.peek().panels.filter((p) => p.id !== id);
+  for (const q of panels.filter((x) => x.stack === id)) {
+    const { stack: _drop, ...rest } = q;
+    const others = panels.filter((x) => x.id !== q.id);
+    panels = [...others, { ...rest, ...freeSpot(others, q.w, q.h) }];
+  }
+  if (maximized.peek() === id) maximized.value = null;
+  change({ ...layout.peek(), panels });
   setResult(id, null);
   if (selections.peek().some((x) => x.panel === id)) {
     selections.value = selections.peek().filter((x) => x.panel !== id);
@@ -695,7 +744,7 @@ export function copyPanel(id: string): void {
   putPanel({ ...p, id: panelId(layout.peek().panels.map((x) => x.id)), title: p.title ? `${p.title}（コピー）` : "" });
 }
 
-export function setLayoutProps(patch: Partial<Pick<Layout, "refresh" | "height">>): void {
+export function setLayoutProps(patch: Partial<Pick<Layout, "refresh" | "height" | "theme" | "splash">>): void {
   change({ ...layout.peek(), ...patch });
 }
 
@@ -766,7 +815,7 @@ export const sharePort = () => portOf((S.cfg as { raw?: unknown } | null)?.raw);
 
 export function shareLink(withValues = true): string {
   const it = item.peek();
-  return it?.id ? shareUrl(it.id, sharePort(), withValues ? values.peek() : {}) : "";
+  return it?.id ? shareUrl(it.id, sharePort(), withValues ? { ...selectorLinkValues(), ...values.peek() } : {}) : "";
 }
 
 // ---- SQL の画面と行き来する --------------------------------------------------------------------------

@@ -1,0 +1,142 @@
+// 形状（WKT）が重なるか: SQL の ST_INTERSECTS(形状, 形状)（ダッシュボードの「位置でつなぐ」も使う）。
+// 経度・緯度のまま平面として見る（地域・港などの範囲の中の点を選ぶ用途。数 km の誤差を問わない）。DOM なし。
+
+type Pt = [number, number];
+/** 点・線（頂点の列）・面（外周と穴の輪）。 */
+interface Shape {
+  points: Pt[];
+  lines: Pt[][];
+  polys: Pt[][][];
+  box: [number, number, number, number];
+}
+
+const HEAD = /^\s*(POINT|MULTIPOINT|LINESTRING|MULTILINESTRING|POLYGON|MULTIPOLYGON)\s*(?:Z|M|ZM)?\s*/i;
+
+/** 括弧の入れ子 → 数の列の入れ子（"(1 2, 3 4)" → [[1,2],[3,4]]）。 */
+function nest(text: string): unknown {
+  let i = 0;
+  const read = (): unknown => {
+    while (text[i] === " ") i++;
+    if (text[i] === "(") {
+      i++;
+      const out: unknown[] = [];
+      for (;;) {
+        out.push(read());
+        while (text[i] === " ") i++;
+        if (text[i] === ",") { i++; continue; }
+        if (text[i] === ")") { i++; return out; }
+        throw new Error("WKT");
+      }
+    }
+    const m = /^[-+\d.eE\s]+/.exec(text.slice(i));
+    if (!m) throw new Error("WKT");
+    i += m[0].length;
+    return m[0].trim().split(/\s+/).map(Number);
+  };
+  return read();
+}
+
+const pt = (v: unknown): Pt | null => {
+  const a = Array.isArray(v) && v.length === 1 && Array.isArray(v[0]) ? v[0] : v;
+  return Array.isArray(a) && typeof a[0] === "number" && typeof a[1] === "number" && Number.isFinite(a[0]) && Number.isFinite(a[1]) ? [a[0], a[1]] : null;
+};
+const ring = (v: unknown): Pt[] => (Array.isArray(v) ? v.map(pt).filter((p): p is Pt => p !== null) : []);
+
+/** WKT → 形（読めなければ null）。 */
+export function parseShape(wkt: string): Shape | null {
+  const h = HEAD.exec(wkt);
+  if (!h) return null;
+  const body = wkt.slice(h[0].length).trim();
+  if (/^EMPTY$/i.test(body)) return null;
+  let v: unknown;
+  try {
+    v = nest(body);
+  } catch {
+    return null;
+  }
+  const s: Shape = { points: [], lines: [], polys: [], box: [Infinity, Infinity, -Infinity, -Infinity] };
+  const kind = h[1].toUpperCase();
+  const arr = Array.isArray(v) ? v : [];
+  if (kind === "POINT") { const p = pt(arr); if (p) s.points.push(p); }
+  else if (kind === "MULTIPOINT") for (const x of arr) { const p = pt(x); if (p) s.points.push(p); }
+  else if (kind === "LINESTRING") s.lines.push(ring(arr));
+  else if (kind === "MULTILINESTRING") for (const x of arr) s.lines.push(ring(x));
+  else if (kind === "POLYGON") s.polys.push(arr.map(ring));
+  else for (const x of arr) s.polys.push(Array.isArray(x) ? x.map(ring) : []);
+  for (const p of [...s.points, ...s.lines.flat(), ...s.polys.flat(2)]) {
+    s.box[0] = Math.min(s.box[0], p[0]);
+    s.box[1] = Math.min(s.box[1], p[1]);
+    s.box[2] = Math.max(s.box[2], p[0]);
+    s.box[3] = Math.max(s.box[3], p[1]);
+  }
+  return Number.isFinite(s.box[0]) ? s : null;
+}
+
+/** 点が輪の中か（偶奇）。 */
+function inRing(p: Pt, r: Pt[]): boolean {
+  let inside = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, yi] = r[i];
+    const [xj, yj] = r[j];
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** 点が面の中か（外周の中で、穴の外。縁の上も中）。 */
+const inPoly = (p: Pt, poly: Pt[][]) => poly.length > 0 && inRing(p, poly[0]) && !poly.slice(1).some((h) => inRing(p, h));
+
+const cross = (a: Pt, b: Pt, c: Pt) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+/** 線分が交わるか（端で触れるのも）。 */
+function segs(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
+  const d1 = cross(c, d, a);
+  const d2 = cross(c, d, b);
+  const d3 = cross(a, b, c);
+  const d4 = cross(a, b, d);
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
+  const on = (p: Pt, q: Pt, r: Pt) => Math.min(p[0], q[0]) <= r[0] && r[0] <= Math.max(p[0], q[0]) && Math.min(p[1], q[1]) <= r[1] && r[1] <= Math.max(p[1], q[1]);
+  return (d1 === 0 && on(c, d, a)) || (d2 === 0 && on(c, d, b)) || (d3 === 0 && on(a, b, c)) || (d4 === 0 && on(a, b, d));
+}
+
+/** 形の線分（線と面の輪）。 */
+function* edges(s: Shape): Generator<[Pt, Pt]> {
+  for (const l of [...s.lines, ...s.polys.flat()]) for (let i = 1; i < l.length; i++) yield [l[i - 1], l[i]];
+}
+
+/** 2 つの形が重なるか（触れるのも）。 */
+export function shapesIntersect(a: Shape, b: Shape): boolean {
+  if (a.box[0] > b.box[2] || b.box[0] > a.box[2] || a.box[1] > b.box[3] || b.box[1] > a.box[3]) return false;
+  const verts = (s: Shape) => [...s.points, ...s.lines.flat(), ...s.polys.map((p) => p[0] ?? []).flat()];
+  // 片方の頂点がもう片方の面の中・同じ点
+  if (verts(a).some((p) => b.polys.some((q) => inPoly(p, q)))) return true;
+  if (verts(b).some((p) => a.polys.some((q) => inPoly(p, q)))) return true;
+  if (a.points.some((p) => b.points.some((q) => p[0] === q[0] && p[1] === q[1]))) return true;
+  // 点が線の上
+  const onEdge = (p: Pt, s: Shape) => [...edges(s)].some(([u, v]) => segs(u, v, p, p));
+  if (a.points.some((p) => onEdge(p, b)) || b.points.some((p) => onEdge(p, a))) return true;
+  // 線分どうし
+  const eb = [...edges(b)];
+  for (const [u, v] of edges(a)) for (const [x, y] of eb) if (segs(u, v, x, y)) return true;
+  return false;
+}
+
+const cache = new Map<string, Shape | null>();
+/** 読んだ形を覚える（同じ WKT を何度も読まない。多すぎたら忘れる）。 */
+export function shapeOf(wkt: string): Shape | null {
+  let s = cache.get(wkt);
+  if (s === undefined) {
+    if (cache.size > 20_000) cache.clear();
+    s = parseShape(wkt);
+    cache.set(wkt, s);
+  }
+  return s;
+}
+
+/** SQL の ST_INTERSECTS（どちらかが形でなければ NULL）。 */
+export function stIntersects(a: unknown, b: unknown): number | null {
+  if (typeof a !== "string" || typeof b !== "string") return null;
+  const x = shapeOf(a);
+  const y = shapeOf(b);
+  if (!x || !y) return null;
+  return shapesIntersect(x, y) ? 1 : 0;
+}

@@ -1,7 +1,7 @@
 // ダッシュボードの画面: 一覧（自分の・全員の）と、開いたダッシュボード（12 列の格子に並べたパネル、共通の条件、編集）。
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import {
-  ArrowLeftIcon, CopyIcon, DatabaseIcon, EllipsisIcon, ExpandIcon, LinkIcon, PencilIcon, PlusIcon, RefreshCwIcon, SettingsIcon, ShrinkIcon, XIcon,
+  ArrowLeftIcon, CopyIcon, DatabaseIcon, EllipsisIcon, ExpandIcon, LinkIcon, Minimize2Icon, PencilIcon, PlusIcon, RefreshCwIcon, SettingsIcon, ShrinkIcon, XIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
@@ -16,13 +16,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { status } from "../core/esri.js";
 import { timeText } from "../core/zone";
-import { COLS, GAP_PX as GAP, KIND_LABEL, LINK_MODES, PANEL_KINDS, REFRESH_MINUTES, ROW_PX, compact, docked, gridRows, rowPx, selectorParams, type LinkMode, type Panel } from "./model";
+import { COLS, GAP_PX as GAP, KIND_LABEL, LINK_MODES, PANEL_KINDS, REFRESH_MINUTES, ROW_PX, EMPTY_KINDS, compact, docked, gridRows, rowPx, selectorParams, stackOf, type LinkMode, type Panel } from "./model";
 import type { Answer } from "../ui/sql/state";
 import * as st from "./state";
 import { ChartBody, GaugeBody, MapBody, NumberBody, TableBody, TextBody, pickRow } from "./Panels";
 import { DetailsBody, ListBody } from "./RecordPanels";
 import { SelectorBody } from "./SelectorPanel";
 import { AddDialog, DataDialog, PanelEditor, SettingsDialog } from "./Editor";
+import { DataViewDialog, Empty, PanelInfo, SplashDialog, hasRows, panelTitle, savePanelCsv } from "./PanelExtras";
 
 /** 編集中にパネルを運んで端に寄せたとき、自動でスクロールし始める幅（px）と、1 こまに動く量の上限（px）。 */
 const EDGE_PX = 56;
@@ -120,6 +121,13 @@ function PanelMenu({ p }: { p: Panel }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {editing ? <DropdownMenuItem onSelect={() => { st.editorPanel.value = p; }}>編集…</DropdownMenuItem> : null}
+        {!p.dock ? (
+          <DropdownMenuItem onSelect={() => { st.maximized.value = st.maximized.peek() === (p.stack || p.id) ? null : p.stack || p.id; }}>
+            {st.maximized.value === (p.stack || p.id) ? "元の大きさに戻す" : "大きく表示"}
+          </DropdownMenuItem>
+        ) : null}
+        {hasRows(p) ? <DropdownMenuItem onSelect={() => { st.dataView.value = p.id; }}>データを見る</DropdownMenuItem> : null}
+        {hasRows(p) ? <DropdownMenuItem onSelect={() => savePanelCsv(p)}>CSV で保存</DropdownMenuItem> : null}
         {p.text.trim() && !p.data ? <DropdownMenuItem onSelect={() => st.openInSql(p, editing)}>{editing ? "SQL で開いて編集" : "SQL で開く"}</DropdownMenuItem> : null}
         {p.data && st.sqlWithData(p) !== null ? <DropdownMenuItem onSelect={() => st.openInSql(p, false)} title="データの問いを WITH で前に付けた SQL">SQL で開く</DropdownMenuItem> : null}
         {p.text.trim() && !p.data ? <DropdownMenuItem onSelect={() => st.schedule([p.id], true)}>実行し直す</DropdownMenuItem> : null}
@@ -163,6 +171,8 @@ function PanelBody({ p, docked = "" }: { p: Panel; docked?: "" | "top" | "side" 
   if (r.state === "error" && !r.answer) return <Notice tone="bad" className="m-1">{r.error}</Notice>;
   const a = r.answer;
   if (!a) return <div className="m-auto"><Spinner /></div>;
+  // 行がない（地図は背景を出す）
+  if (!a.rows.length && r.state !== "error" && EMPTY_KINDS.has(p.kind)) return <Empty p={p} />;
   return (
     <div className="flex h-full min-h-0 flex-col">
       {r.state === "error" ? <Notice tone="bad" className="mb-1">{r.error}</Notice> : null}
@@ -212,25 +222,44 @@ function Docked({ where }: { where: "top" | "side" }) {
 
 function PanelBox({ p, narrow, onGrab }: { p: Panel; narrow: boolean; onGrab: (e: ReactPointerEvent, p: Panel, mode: "move" | "size") => void }) {
   const editing = st.editing.value;
-  const r = st.results.value[p.id];
-  const style = narrow
+  const tabs = stackOf(st.layout.value.panels, p);
+  const shown = tabs.find((t) => t.id === st.activeTab.value[p.id]) ?? p;
+  const r = st.results.value[shown.id];
+  const big = st.maximized.value === p.id;
+  const style = big ? undefined : narrow
     ? { gridColumn: "1 / -1", gridRow: `span ${p.h}` }
     : { gridColumn: `${p.x + 1} / span ${p.w}`, gridRow: `${p.y + 1} / span ${p.h}` };
+  const title = panelTitle(shown);
   return (
-    <section aria-label={p.title || KIND_LABEL[p.kind]} data-panel={p.id} data-kind={p.kind}
-      className={cn("dashPanel relative flex min-h-0 min-w-0 flex-col rounded-lg border bg-card shadow-xs", editing && "ring-1 ring-primary/20")} style={style}>
-      <header className={cn("flex h-8 shrink-0 items-center gap-1.5 px-2.5", editing && "cursor-move touch-none select-none")}
-        onPointerDown={editing ? (e) => onGrab(e, p, "move") : undefined}>
-        <h3 className="min-w-0 flex-1 overflow-hidden text-sm font-semibold text-ellipsis whitespace-nowrap" title={p.title}>{p.title || (editing ? `（${KIND_LABEL[p.kind]}）` : "")}</h3>
-        {p.pick && !p.data ? <span className="text-[11px] text-muted-foreground" title={`押すと :${p.pick.param} に ${p.pick.column} の値`}>押して絞り込み</span> : null}
+    <section aria-label={title || KIND_LABEL[shown.kind]} data-panel={p.id} data-shown={shown.id} data-kind={shown.kind}
+      className={cn("dashPanel relative flex min-h-0 min-w-0 flex-col rounded-lg border bg-card shadow-xs", editing && "ring-1 ring-primary/20", big && "dashBig fixed inset-6 z-40 shadow-lg")} style={style}>
+      <header className={cn("flex h-8 shrink-0 items-center gap-1.5 px-2.5 select-none", editing && !big && "cursor-move touch-none")}
+        onPointerDown={editing && !big ? (e) => onGrab(e, p, "move") : undefined}
+        onDoubleClick={editing ? undefined : (e) => { if (!(e.target as HTMLElement).closest("button")) st.maximized.value = big ? null : p.id; }}>
+        {tabs.length > 1 ? (
+          <div role="tablist" aria-label="重ねたパネル" className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
+            {tabs.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={t.id === shown.id} onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => { st.activeTab.value = { ...st.activeTab.peek(), [p.id]: t.id }; }}
+                className={cn("min-w-0 shrink overflow-hidden rounded-sm px-1.5 py-0.5 text-sm text-ellipsis whitespace-nowrap", t.id === shown.id ? "bg-muted font-semibold" : "text-muted-foreground hover:bg-muted/60")}>
+                {panelTitle(t) || KIND_LABEL[t.kind]}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <h3 className="min-w-0 flex-1 overflow-hidden text-sm font-semibold text-ellipsis whitespace-nowrap" title={title}>{title || (editing ? `（${KIND_LABEL[p.kind]}）` : "")}</h3>
+        )}
+        <PanelInfo p={shown} />
+        {shown.pick && !shown.data ? <span className="text-[11px] text-muted-foreground" title={`押すと :${shown.pick.param} に ${shown.pick.column} の値`}>押して絞り込み</span> : null}
         {r?.base ? <span className="linkState text-[11px] font-medium text-primary" title="ほかのパネルの選択で絞り込み中（薄い色は全体）">絞り込み中</span> : null}
         {r?.state === "running" ? <Spinner className="size-3.5" /> : null}
-        <PanelMenu p={p} />
+        {big ? <Button variant="ghost" size="icon-xs" aria-label="元の大きさに戻す" title="元の大きさに戻す（Esc）" onClick={() => { st.maximized.value = null; }}><Minimize2Icon /></Button> : null}
+        <PanelMenu p={shown} />
       </header>
       <div className="min-h-0 flex-1 px-2.5 pb-2.5">
-        <PanelBody p={p} />
+        <PanelBody key={shown.id} p={shown} />
       </div>
-      {editing && !narrow ? (
+      {editing && !narrow && !big ? (
         <span role="presentation" title="大きさを変える" className="absolute right-0.5 bottom-0.5 size-3.5 cursor-se-resize touch-none rounded-sm border-r-2 border-b-2 border-primary/60"
           onPointerDown={(e) => onGrab(e, p, "size")} />
       ) : null}
@@ -452,7 +481,7 @@ function LinkBar() {
             const p = panels.find((q) => q.id === x.panel);
             return (
               <Badge key={x.panel} variant="secondary" className="selChip gap-1 pr-0.5" title={`${p?.title || KIND_LABEL[p?.kind ?? "table"]}（データ「${x.data}」）`}>
-                {x.label}
+                <span className="max-w-[28rem] overflow-hidden text-ellipsis whitespace-nowrap">{x.label}</span>
                 <Button variant="ghost" size="icon-xs" className="size-4" aria-label={`選択「${x.label}」を解除`} onClick={() => st.clearSelection(x.panel)}><XIcon className="size-3" /></Button>
               </Badge>
             );
@@ -479,12 +508,17 @@ function Board() {
   // Esc で選択をすべて解除（窓・メニューが開いていないとき。全画面の Esc はブラウザが先に使う）
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || document.querySelector("[role=dialog],[role=menu]")) return;
+      if (e.key !== "Escape" || document.querySelector("[role=dialog],[role=menu],[role=listbox]")) return;
+      if (st.maximized.peek()) {
+        st.maximized.value = null;
+        return;
+      }
       window.dispatchEvent(new Event("dash:clear-tools"));
       st.clearSelection();
     };
-    document.addEventListener("keydown", on);
-    return () => document.removeEventListener("keydown", on);
+    // 窓・メニュー・説明が Esc で閉じる前に見る（閉じた後に選択まで外さないように）
+    window.addEventListener("keydown", on, true);
+    return () => window.removeEventListener("keydown", on, true);
   }, []);
   // 「画面に合わせる」の基準: パネルを並べる欄の見えている高さ（上下の余白を除く）
   const scroller = useRef<HTMLDivElement>(null);
@@ -499,9 +533,18 @@ function Board() {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  // 明るさ（ダッシュボードを出している間だけ。ページ全体の色の変数を切り替える）
+  const theme = st.layout.value.theme ?? "";
+  useLayoutEffect(() => {
+    const el = document.documentElement;
+    el.classList.toggle("dark", theme === "dark");
+    el.classList.toggle("light", theme === "light");
+    return () => el.classList.remove("dark", "light");
+  }, [theme]);
   const panels = st.layout.value.panels;
   return (
     <div ref={root} className="dashBoard flex min-h-0 flex-1 flex-col bg-background">
+      {st.maximized.value ? <div role="presentation" className="fixed inset-0 z-30 bg-background/80 backdrop-blur-[1px]" onClick={() => { st.maximized.value = null; }} /> : null}
       <Toolbar full={full} toggleFull={toggleFull} />
       <Params />
       <Docked where="top" />
@@ -510,7 +553,7 @@ function Board() {
       <div className="flex min-h-0 flex-1">
         <Docked where="side" />
         <div ref={scroller} className="dashScroll min-h-0 min-w-0 flex-1 overflow-auto p-4">
-          {panels.some((p) => !docked(p)) ? <Grid scroller={scroller} room={room} /> : (
+          {panels.some((p) => !docked(p)) ? <Grid key={theme} scroller={scroller} room={room} /> : (
             <Note className="py-10 text-center">
               {st.editing.value ? "「パネルを追加」か、SQL の結果の「ダッシュボードに追加」でパネルを作成" : "パネルなし"}
             </Note>
@@ -530,6 +573,8 @@ export function DashView() {
       <SettingsDialog />
       <DataDialog />
       <AddDialog />
+      <DataViewDialog />
+      <SplashDialog />
     </div>
   );
 }

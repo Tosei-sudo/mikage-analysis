@@ -528,6 +528,88 @@ function style(r) {
     expect(l.panels.filter((p) => p.kind === "selector").map((p) => p.dock).sort()).toEqual(["side", "top"]);
   });
 
+  it("操作と見た目: 位置でつなぐ・タブで重ねる・大きく表示・データを見る・行がないとき・説明・明るさ・開いたときの案内", async () => {
+    type R = Record<string, { state: string; answer?: { rows: unknown[][] } }>;
+    const val = (id: string) => page.evaluate((id) => ((window as unknown as Win).__analysis.dash.results.value as R)[id]?.answer?.rows[0]?.[0], id);
+    await page.click("#viewDashboard");
+    if (await page.locator("button[aria-label=一覧に戻る]").count()) await page.click("button[aria-label=一覧に戻る]");
+    await page.click("#dashNew");
+    await page.evaluate(() => {
+      const d = (window as unknown as Win).__analysis.dash;
+      d.setDataDefs([
+        { name: "観測", lang: "sql", text: "SELECT OBJECTID, KIND, SHAPE FROM TBL_OBSERVATION", key: "OBJECTID" },
+        { name: "地域", lang: "sql", text: "SELECT NAMED_AREA_ID, NAME, SHAPE FROM TBL_NAMED_AREA", key: "NAMED_AREA_ID" },
+      ], [{ from: "観測", fromColumn: "SHAPE", to: "地域", toColumn: "SHAPE", spatial: true }]);
+    });
+    await page.waitForFunction(() => Object.values((window as unknown as Win).__analysis.dash.dataResults.value as Record<string, { state: string }>).filter((x) => x.state === "done").length === 2, null, { timeout: 60_000 });
+    await page.evaluate(() => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const base = { title: "", lang: "sql", chart: null, map: [], number: null, body: "", script: "", pick: null, build: null, data: "観測", link: "filter" };
+      d.putPanel({ ...base, id: "cnt", kind: "number", title: "地域の中の観測記録", note: "地域を押すと、その中の観測記録の数", x: 0, y: 0, w: 4, h: 3, text: 'SELECT COUNT(*) AS "件数" FROM "観測"', number: { value: "件数", reference: "", unit: "件" } });
+      d.putPanel({ ...base, id: "ar", kind: "list", title: "地域（{行数}）", data: "地域", link: "none", x: 4, y: 0, w: 4, h: 5, text: 'SELECT * FROM "地域"', list: { line: "{NAME}", sub: "", search: false } });
+      d.putPanel({ ...base, id: "tb", kind: "table", title: "観測の表", x: 8, y: 0, w: 4, h: 5, stack: "ar", text: 'SELECT * FROM "観測"' });
+      d.putPanel({ ...base, id: "emp", kind: "chart", title: "なし", x: 0, y: 3, w: 4, h: 3, empty: "該当なし", text: `SELECT "KIND", COUNT(*) AS "件数" FROM "観測" WHERE "KIND" = '存在しない' GROUP BY 1` });
+    });
+    await settled(page);
+    // 1 つ目の地域の中の観測記録の数（ページの中の SQLite で数える）
+    const total = await val("cnt");
+    const counts = await page.evaluate(() => {
+      const d = (window as unknown as Win).__analysis.dash;
+      return ((d.results.value as R).ar.answer!.rows.map((r) => r[1] as string)).map((name) => ({
+        name, n: (d.tryLocal(`SELECT COUNT(*) FROM "観測" o WHERE EXISTS (SELECT 1 FROM "地域" a WHERE a.NAME = '${name.replace(/'/g, "''")}' AND ST_INTERSECTS(o.SHAPE, a.SHAPE) = 1)`) as { rows: unknown[][] }).rows[0][0],
+      }));
+    });
+    // 全体と数が違う地域（モックの地域のどれかは、観測記録の一部だけを含む）
+    const first = counts.find((c) => c.n !== total)!;
+    expect(first).toBeTruthy();
+    // タブ: 地域のリストと観測の表を同じ場所に（題に行数）
+    expect(await page.locator("section[data-panel=ar] [role=tab]").allTextContents()).toEqual([expect.stringMatching(/^地域（\d+）$/), "観測の表"]);
+    expect(await page.locator("section[data-panel=tb]").count()).toBe(0);
+    // 地域を押すと、その中の観測記録に絞る
+    await page.locator("section[data-panel=ar] .listItem", { hasText: first.name }).first().click();
+    await page.waitForFunction((n) => ((window as unknown as Win).__analysis.dash.results.value as R).cnt?.answer?.rows[0]?.[0] === n, first.n);
+    // 説明（ⓘ）
+    await page.click("button[aria-label='「地域の中の観測記録」の説明']");
+    expect(await page.textContent("[role=dialog]")).toContain("その中の観測記録の数");
+    await page.keyboard.press("Escape");
+    expect(await page.locator(".selChip").count()).toBe(1);
+    // 表のタブへ
+    await page.locator("section[data-panel=ar] [role=tab]", { hasText: "観測の表" }).click();
+    expect(await page.getAttribute("section[data-panel=ar]", "data-shown")).toBe("tb");
+    // 大きく表示（パネルの操作から。見るときは題のダブルクリックでも）→ Esc で戻る（選択はそのまま）
+    await page.click("section[data-panel=cnt] button[aria-label='パネル「地域の中の観測記録」の操作']");
+    await page.click("[role=menuitem]:has-text('大きく表示')");
+    expect(await page.locator("section[data-panel=cnt].dashBig").count()).toBe(1);
+    await page.keyboard.press("Escape");
+    expect(await page.locator(".dashBig").count()).toBe(0);
+    expect(await page.locator(".selChip").count()).toBe(1);
+    // データを見る（絞った行）
+    await page.click("section[data-panel=ar] button[aria-label='パネル「観測の表」の操作']");
+    await page.click("[role=menuitem]:has-text('データを見る')");
+    expect(await page.textContent("[role=dialog]")).toContain(`${first.n} 行`);
+    await page.click("[role=dialog] button:has-text('閉じる')");
+    // 行がないとき
+    expect(await page.textContent("section[data-panel=emp] .panelEmpty")).toBe("該当なし");
+    // 明るさ・開いたときの案内を決めて保存 → 開き直すと案内と暗い色
+    await page.evaluate(() => (window as unknown as Win).__analysis.dash.setLayoutProps({ theme: "dark", splash: "地域を押して見る" }));
+    expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(true);
+    await page.click("#dashSave");
+    await page.waitForFunction(() => !(window as unknown as Win).__analysis.dash.editing.value, null, { timeout: 30_000 });
+    const did = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.item.value as { id: string }).id);
+    await page.click("button[aria-label=一覧に戻る]");
+    expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(false);
+    await page.goto(`${url}#dashboard/${did}`);
+    await ready(page);
+    await page.waitForSelector(".dashSplash");
+    expect(await page.textContent(".dashSplash")).toContain("地域を押して見る");
+    await page.click(".dashSplash button:has-text('はじめる')");
+    expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(true);
+    const l = await page.evaluate(() => (window as unknown as Win).__analysis.dash.layout.value as { links: { spatial?: boolean }[]; panels: { id: string; stack?: string; empty?: string }[] });
+    expect(l.links[0].spatial).toBe(true);
+    expect(l.panels.find((p) => p.id === "tb")?.stack).toBe("ar");
+    await page.click("button[aria-label=一覧に戻る]");
+  });
+
   it("ArcGIS へは query とレイヤーの情報だけ（保存は MIKAGE が書く）。ページの誤りなし", () => {
     expect(writes).toEqual([]);
     expect(errors).toEqual([]);

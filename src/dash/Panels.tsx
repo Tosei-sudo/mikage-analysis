@@ -1,10 +1,14 @@
 // パネルの中身（数値・表・グラフ・地図・文字）。式の style はここで問う（見えているものだけ）。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  CarIcon, CircleCheckIcon, ClockIcon, EyeIcon, ImageIcon, LassoIcon, ListIcon, MapPinIcon, XIcon, PlaneIcon, ScanIcon, ShipIcon, SquareDashedIcon, TrendingDownIcon, TrendingUpIcon, TriangleAlertIcon,
+  CarIcon, CircleCheckIcon, CircleDashedIcon, ClockIcon, EyeIcon, HouseIcon, ImageIcon, LassoIcon, LayersIcon, ListIcon, LocateFixedIcon, MapPinIcon, XIcon, PlaneIcon, RulerIcon, ScanIcon,
+  ShipIcon, SquareDashedIcon, TrendingDownIcon, TrendingUpIcon, TriangleAlertIcon,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { Note } from "@/components/app";
 import { cellText } from "../sql/csv";
@@ -264,6 +268,10 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   const [legend, setLegend] = useState<LegendGroup[]>([]);
   const [showLegend, setShowLegend] = useState(opts.legend);
   useEffect(() => setShowLegend(opts.legend), [opts.legend]);
+  const [measure, setMeasure] = useState("");
+  // 背景地図: パネルで選んだもの（見ている間だけ）→ パネルの決め方 → 地図の画面のもの
+  const [base, setBase] = useState<string | null>(null);
+  useEffect(() => setBase(null), [opts.base]);
   const own = st.selections.value.find((x) => x.panel === p.id);
   const byExtent = Boolean(own?.extent);
   const selectable = Boolean(p.data && r?.dims?.length);
@@ -294,6 +302,7 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
     if (!box.current) return;
     ctl.current = new PanelMap(box.current, (row, add, pixel) => pickRef.current(row, add, pixel), (text, x, y) => setTip(text ? { text, x, y } : null),
       (rows, add, extent) => areaRef.current(rows, add, extent), () => setPopup(null));
+    ctl.current.onMeasure = setMeasure;
     return () => { ctl.current?.dispose(); ctl.current = null; };
   }, []);
   // 寄せ直すのは、問い・共通の条件の値が変わったときと、読み直した全体の答え（地図を動かしていなければ）。絞り込みでは寄せ直さない
@@ -307,8 +316,18 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
     setPopup(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [specs, a, looks, areas, p.text]);
-  // 背景地図は地図の画面で選んだもの（変えたらパネルも変える）
-  useEffect(() => { ctl.current?.setBase(baseId); }, [baseId]);
+  // 背景地図は、決めていなければ地図の画面で選んだもの（変えたらパネルも変える）
+  const baseNow = base ?? (opts.base && ms.baseMaps().some((b) => b.id === opts.base) ? opts.base : baseId);
+  useEffect(() => { ctl.current?.setBase(baseNow); }, [baseNow]);
+  useEffect(() => { ctl.current?.setScale(Boolean(opts.scale)); }, [opts.scale]);
+  // ほかのパネルで選んだら寄せて光らせる（選びが消えたら全体に戻す）
+  const othersKey = st.selections.value.filter((x) => x.panel !== p.id).map((x) => x.where).join("|");
+  const followed = useRef(othersKey);
+  useEffect(() => {
+    if (!opts.follow || !p.data || followed.current === othersKey) return;
+    followed.current = othersKey;
+    if (!(othersKey && picked.size && ctl.current?.zoomTo(picked))) ctl.current?.home();
+  }, [othersKey, a, pickedKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { ctl.current?.select(picked); /* 描き直さずに印だけ */ }, [pickedKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { ctl.current?.setTool(tool); }, [tool]);
   useEffect(() => {
@@ -335,15 +354,41 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
             <>
               <Button variant={tool === "box" ? "secondary" : "ghost"} size="icon-xs" aria-pressed={tool === "box"} title="四角で囲んで選ぶ（Ctrl で足す）" aria-label="四角で選ぶ"
                 onClick={() => setTool(tool === "box" ? "" : "box")}><SquareDashedIcon /></Button>
+              <Button variant={tool === "circle" ? "secondary" : "ghost"} size="icon-xs" aria-pressed={tool === "circle"} title="円で囲んで選ぶ（中心から引っ張る。Ctrl で足す）" aria-label="円で選ぶ"
+                onClick={() => setTool(tool === "circle" ? "" : "circle")}><CircleDashedIcon /></Button>
               <Button variant={tool === "lasso" ? "secondary" : "ghost"} size="icon-xs" aria-pressed={tool === "lasso"} title="投げ縄で囲んで選ぶ（Ctrl で足す）" aria-label="投げ縄で選ぶ"
                 onClick={() => setTool(tool === "lasso" ? "" : "lasso")}><LassoIcon /></Button>
               <Button variant={byExtent ? "secondary" : "ghost"} size="icon-xs" aria-pressed={byExtent} title="表示範囲で絞り込む（地図を動かすと選び直す）" aria-label="表示範囲で絞り込む"
                 onClick={toggleExtent}><ScanIcon /></Button>
             </>
           ) : null}
+          {picked.size ? (
+            <Button variant="ghost" size="icon-xs" title="選んだ記録へ寄せる" aria-label="選んだ記録へ寄せる" onClick={() => ctl.current?.zoomTo(picked)}><LocateFixedIcon /></Button>
+          ) : null}
+          <Button variant="ghost" size="icon-xs" title="全体に戻す（すべての記録が入る範囲）" aria-label="全体に戻す" disabled={!a.rows.length} onClick={() => ctl.current?.home()}><HouseIcon /></Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant={tool === "length" || tool === "area" ? "secondary" : "ghost"} size="icon-xs" title="測る・背景地図" aria-label="測る・背景地図"><RulerIcon /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuLabel className="text-xs text-muted-foreground">測る（ダブルクリックで終わり）</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={tool === "length" || tool === "area" ? tool : ""} onValueChange={(v) => setTool(v === tool ? "" : (v as MapTool))}>
+                <DropdownMenuRadioItem value="length">距離</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="area">面積</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="">測らない</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="inline-flex items-center gap-1 text-xs text-muted-foreground"><LayersIcon className="size-3.5" />背景地図</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={baseNow} onValueChange={setBase}>
+                <DropdownMenuRadioItem value="">なし</DropdownMenuRadioItem>
+                {ms.baseMaps().map((b) => <DropdownMenuRadioItem key={b.id} value={b.id}>{b.label}</DropdownMenuRadioItem>)}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button variant={showLegend ? "secondary" : "ghost"} size="icon-xs" aria-pressed={showLegend} title="凡例" aria-label="凡例" disabled={!legend.length}
             onClick={() => setShowLegend(!showLegend)}><ListIcon /></Button>
         </div>
+        {measure ? <div className="mapMeasure pointer-events-none absolute bottom-1.5 left-1/2 z-10 -translate-x-1/2 rounded border bg-card/90 px-2 py-0.5 text-xs font-medium shadow-xs">{measure}</div> : null}
         {showLegend && legend.length ? <MapLegend groups={legend} /> : null}
         {popup && a.rows[popup.row] ? <MapPopup columns={a.columns} row={a.rows[popup.row]} at={popup} box={box.current} title={p.title} onClose={() => setPopup(null)} /> : null}
         {tip ? <div className="pointer-events-none absolute z-10 max-w-64 rounded border bg-popover px-2 py-1 text-xs whitespace-pre-wrap shadow" style={{ left: tip.x + 12, top: tip.y + 12 }}>{tip.text}</div> : null}

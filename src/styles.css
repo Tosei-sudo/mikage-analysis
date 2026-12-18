@@ -1,10 +1,23 @@
 /*
  * 画面の見た目: Tailwind CSS と shadcn/ui（src/components/ui）。
- * 色はここの変数だけ（shadcn/ui の名前。MIKAGE の青を primary に）。暗い色はパソコンの設定（prefers-color-scheme）に合わせる。
+ * 色はここの変数だけ（shadcn/ui の名前。MIKAGE の青を primary に）。暗い色はパソコンの設定（prefers-color-scheme）に合わせる
+ * （ダッシュボードの「明るさ」は html に .light・.dark を付けて決める）。
  * 部品にない見た目は、なるべく Tailwind のクラスで書く（CSS を足さない）。
  */
 @import "tailwindcss";
 @import "tw-animate-css";
+
+/* dark: の見た目も同じ決め方で */
+@custom-variant dark {
+  &:where(.dark, .dark *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not(.light), :root:not(.light) *) {
+      @slot;
+    }
+  }
+}
 
 :root {
   --radius: 0.5rem;
@@ -37,8 +50,10 @@
   --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
 }
 
+/* 暗い色: パソコンの設定（ダッシュボードの「明るさ」で .light・.dark に決めたときはそちら） */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not(.light) {
+    color-scheme: dark;
     --background: #1d2129;
     --foreground: #e4e7ec;
     --card: #1d2129;
@@ -65,6 +80,35 @@
     --edge-strong: #efefef;
     --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
   }
+}
+
+:root.dark {
+  color-scheme: dark;
+  --background: #1d2129;
+  --foreground: #e4e7ec;
+  --card: #1d2129;
+  --card-foreground: #e4e7ec;
+  --popover: #252a33;
+  --popover-foreground: #e4e7ec;
+  --primary: #7ea6ff;
+  --primary-foreground: #0d1a33;
+  --secondary: #2a303a;
+  --secondary-foreground: #e4e7ec;
+  --muted: #252a33;
+  --muted-foreground: #9aa3b2;
+  --accent: #23314f;
+  --accent-foreground: #e4e7ec;
+  --destructive: #ff7b7b;
+  --border: #343a46;
+  --input: #3d4452;
+  --ring: #7ea6ff;
+  --warning: #f0b75a;
+  --success: #6fd28f;
+  --page: #15181e;
+  --surface: #191919;
+  --edge: rgba(220, 224, 232, 0.22);
+  --edge-strong: #efefef;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
 }
 
 @theme inline {
@@ -189,3 +233,7 @@
   #graph.grabbing { cursor: grabbing; }
   #graph.point { cursor: pointer; }
 }
+
+/* ダッシュボードの地図のパネルの縮尺（右下、出典の i の左）。OpenLayers の CSS（層の外）より強く */
+.panelMap .ol-scale-line { left: auto; right: 2.25rem; bottom: 0.375rem; background: color-mix(in srgb, var(--card) 80%, transparent); }
+.panelMap .ol-scale-line-inner { border-color: var(--foreground); color: var(--foreground); font-size: 10px; }

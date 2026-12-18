@@ -20,6 +20,9 @@ export const GAP_PX = 8;
 export const MIN_ROW_PX = 32;
 /** 高さの決め方: fit は画面の高さに合わせて 1 画面に収める、scroll は 1 段の高さを決めたまま縦に伸ばす。 */
 export type HeightMode = "fit" | "scroll";
+/** 明るさ（"" はパソコンの設定に合わせる）。 */
+export type Theme = "" | "light" | "dark";
+export const THEMES: [Theme, string][] = [["", "パソコンの設定に合わせる"], ["light", "明るい"], ["dark", "暗い"]];
 export const HEIGHT_MODES: [HeightMode, string][] = [["fit", "画面に合わせる（1 画面に収める）"], ["scroll", "縦にスクロール（縦長）"]];
 /** パネルの数の上限。 */
 export const MAX_PANELS = 60;
@@ -27,6 +30,8 @@ export const MAX_PANELS = 60;
 export const MAX_SCRIPT = 20_000;
 /** 文字のパネルの長さの上限。 */
 export const MAX_BODY = 4000;
+/** 説明・開いたときの案内の長さ。 */
+export const MAX_NOTE = 2000;
 /** 自動更新の間隔（分。0 は止める）。 */
 export const REFRESH_MINUTES = [0, 1, 5, 10, 30] as const;
 /** MIKAGE の統合データ分析のポート（設定ファイルの analysisPort の既定。MIKAGE の core/config.py ANALYSIS_PORT と同じ）。 */
@@ -145,6 +150,12 @@ export const DOCKS: [Dock, string][] = [["", "パネルとして（格子の中�
 export interface MapOpts {
   popup: boolean;
   legend: boolean;
+  /** 縮尺を出す。 */
+  scale?: boolean;
+  /** ほかのパネルで選んだら、その記録へ寄せて光らせる。 */
+  follow?: boolean;
+  /** 背景地図（設定ファイルの背景地図の id。"" は地図の画面と同じ）。 */
+  base?: string;
 }
 export const MAP_OPTS: MapOpts = { popup: true, legend: false };
 
@@ -244,6 +255,12 @@ export interface Panel {
   /** 条件のパネルを置くところ（"" は格子の中）。 */
   dock?: Dock;
   mapOpts?: MapOpts;
+  /** 説明（題の横の ⓘ で出す）。 */
+  note?: string;
+  /** 行がないときの文字（"" は「データなし」）。 */
+  empty?: string;
+  /** 重ねる先のパネル（タブにして同じ場所に出す。格子には並べない）。 */
+  stack?: string;
 }
 
 export interface Param {
@@ -265,6 +282,10 @@ export interface Layout {
   /** データどうしをつなぐ列。 */
   links: DataLink[];
   panels: Panel[];
+  /** 明るさ。 */
+  theme?: Theme;
+  /** 開いたときに出す案内（"" はなし）。 */
+  splash?: string;
 }
 
 /** MIKAGE が返す 1 件（一覧では layout なし）。 */
@@ -331,9 +352,36 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
     ...(kind === "gauge" ? { gauge: gaugeOf(v.gauge) } : {}),
     ...(kind === "list" ? { list: listOf(v.list) } : {}),
     ...(kind === "selector" ? { selector: selectorOf(v.selector), dock: DOCKS.some(([k]) => k === v.dock) ? (v.dock as Dock) : "" } : {}),
-    ...(kind === "map" && isObj(v.mapOpts) ? { mapOpts: { popup: v.mapOpts.popup !== false, legend: v.mapOpts.legend === true } } : {}),
+    ...(kind === "map" && isObj(v.mapOpts) ? { mapOpts: mapOptsOf(v.mapOpts) } : {}),
+    ...(typeof v.note === "string" && v.note.trim() ? { note: str(v.note, "", MAX_NOTE) } : {}),
+    ...(typeof v.empty === "string" && v.empty.trim() ? { empty: str(v.empty, "", 200) } : {}),
+    ...(typeof v.stack === "string" && v.stack && kind !== "selector" ? { stack: str(v.stack, "", 64) } : {}),
   };
 }
+
+/** 行がないときに「データなし」（パネルの編集の「行がないとき」）を出す種類。 */
+export const EMPTY_KINDS = new Set<PanelKind>(["table", "list", "details", "chart"]);
+
+function mapOptsOf(v: Record<string, unknown>): MapOpts {
+  const base = str(v.base, "", 100);
+  return {
+    popup: v.popup !== false, legend: v.legend === true,
+    ...(v.scale === true ? { scale: true } : {}), ...(v.follow === true ? { follow: true } : {}), ...(base ? { base } : {}),
+  };
+}
+
+/** 重ねる先が格子のパネルでなければ外す（重ねたパネルにさらに重ねない）。 */
+export function fixStacks(panels: Panel[]): Panel[] {
+  const hosts = new Set(panels.filter((p) => !p.dock && !p.stack).map((p) => p.id));
+  return panels.map((p) => {
+    if (!p.stack || hosts.has(p.stack)) return p;
+    const { stack: _drop, ...rest } = p;
+    return rest;
+  });
+}
+
+/** 重ねたパネル（host のタブ。host 自身が先頭）。 */
+export const stackOf = (panels: Panel[], host: Panel): Panel[] => [host, ...panels.filter((p) => p.stack === host.id)];
 
 const COLOR = /^(#[0-9a-f]{3,8}|[a-z]+|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%deg]+\))$/i;
 const color = (v: unknown) => (typeof v === "string" && COLOR.test(v.trim()) ? v.trim() : "");
@@ -437,11 +485,13 @@ export function parseLayout(v: unknown, problems: string[] = []): Layout {
   const links: DataLink[] = [];
   for (const l of Array.isArray(v.links) ? v.links : []) {
     if (!isObj(l)) continue;
-    const x = { from: str(l.from, "", 64), fromColumn: str(l.fromColumn, "", 200), to: str(l.to, "", 64), toColumn: str(l.toColumn, "", 200) };
+    const x: DataLink = { from: str(l.from, "", 64), fromColumn: str(l.fromColumn, "", 200), to: str(l.to, "", 64), toColumn: str(l.toColumn, "", 200), ...(l.spatial === true ? { spatial: true } : {}) };
     if (names.has(x.from) && names.has(x.to) && x.from !== x.to && x.fromColumn && x.toColumn) links.push(x);
   }
   for (const p of panels) if (p.data && !names.has(p.data)) problems.push(`パネル「${p.title || p.id}」のデータ「${p.data}」なし`);
-  return { format: DASH_FORMAT, version: DASH_VERSION, refresh, height, params, data, links, panels: compact(panels) };
+  const theme: Theme = v.theme === "light" || v.theme === "dark" ? v.theme : "";
+  const splash = str(v.splash, "", MAX_NOTE);
+  return { format: DASH_FORMAT, version: DASH_VERSION, refresh, height, params, data, links, panels: compact(fixStacks(panels)), ...(theme ? { theme } : {}), ...(splash.trim() ? { splash } : {}) };
 }
 
 // ---- データから作るパネル ---------------------------------------------------------------------------
@@ -527,9 +577,9 @@ export function affected(panels: Panel[], names: string[]): Panel[] {
 
 // ---- 格子 -------------------------------------------------------------------------------------------
 
-type Box = Pick<Panel, "x" | "y" | "w" | "h" | "dock">;
-/** 上の欄・左の欄に置いた条件のパネル（格子には並べない）。 */
-export const docked = (p: { dock?: Dock }) => Boolean(p.dock);
+type Box = Pick<Panel, "x" | "y" | "w" | "h" | "dock" | "stack">;
+/** 格子に並べないパネル（上の欄・左の欄に置いた条件、ほかのパネルに重ねたタブ）。 */
+export const docked = (p: { dock?: Dock; stack?: string }) => Boolean(p.dock) || Boolean(p.stack);
 export const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /**
@@ -640,5 +690,8 @@ export function portOf(config: unknown): number {
 
 /** 保存する JSON の値（MIKAGE に送る）。 */
 export function layoutValue(l: Layout): Layout {
-  return { format: DASH_FORMAT, version: DASH_VERSION, refresh: l.refresh, height: l.height, params: l.params, data: l.data, links: l.links, panels: compact(l.panels) };
+  return {
+    format: DASH_FORMAT, version: DASH_VERSION, refresh: l.refresh, height: l.height, params: l.params, data: l.data, links: l.links, panels: compact(fixStacks(l.panels)),
+    ...(l.theme ? { theme: l.theme } : {}), ...(l.splash?.trim() ? { splash: l.splash } : {}),
+  };
 }

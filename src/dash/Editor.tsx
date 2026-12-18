@@ -13,7 +13,7 @@ import { chartFromNote } from "../notes/note";
 import { CHART_KINDS, autoSpec, build, seriesOf, type ChartKind } from "../ui/sql/chart-model";
 import { ChartLookFields, ChartOptsFields } from "../ui/sql/ChartLook";
 import {
-  DEFAULT_SIZE, HEIGHT_MODES, KIND_LABEL, LINK_MODES, MEASURES, PANEL_KINDS, RECORDS, REFRESH_MINUTES, TIME_BINS, buildChart, buildKinds, buildSql, defaultLink, isParamName, measureName,
+  DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, KIND_LABEL, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, RECORDS, REFRESH_MINUTES, TIME_BINS, buildChart, buildKinds, buildSql, defaultLink, isParamName, measureName,
   newGauge, newList, newSelector, selectorSql, splits,
   type BuildSpec, type DataDef, type HeightMode, type LinkMode, type Measure, type Panel, type PanelKind, type TimeBin,
 } from "./model";
@@ -84,7 +84,8 @@ export function PanelEditor() {
     set({ build: next, chart });
   };
   /** 反映する形（データから項目・値を選んだときは SQL・グラフ・数値の列をここで作る）。 */
-  const finish = (): Panel => {
+  const finish = (): Panel => tidy(finishKind());
+  const finishKind = (): Panel => {
     if (p.kind === "selector") {
       const s = p.selector ?? newSelector();
       return { ...p, build: null, pick: null, ...(isData ? { lang: "sql" as const, text: selectorSql(p.data, s) } : {}), title: p.title.trim() ? p.title : s.column };
@@ -126,6 +127,9 @@ export function PanelEditor() {
     return m ? seriesOf(m) : [];
   };
   const kinds = b ? CHART_KINDS.filter(([k]) => buildKinds(b).includes(k)) : CHART_KINDS;
+  // 重ねる先: 格子のパネル（自分と、自分に重ねたパネルがあるときは除く）
+  const all = st.layout.value.panels;
+  const hosts = all.some((x) => x.stack === p.id) ? [] : all.filter((x) => x.id !== p.id && !x.dock && !x.stack);
   const runnable = p.kind !== "text" || Boolean(p.text.trim()) || isData;
   const cols = isData && b ? dcols : columns;
   return (
@@ -275,6 +279,22 @@ export function PanelEditor() {
               </NativeSelect>
             </FieldRow>
           ) : null}
+          <FieldRow label="説明" note="題の横の ⓘ で出す（データの出どころ・見方など）">
+            <Textarea rows={2} value={p.note ?? ""} aria-label="説明" onChange={(e) => set({ note: e.target.value })} />
+          </FieldRow>
+          {EMPTY_KINDS.has(p.kind) ? (
+            <FieldRow label="行がないとき">
+              <Input className="h-8" value={p.empty ?? ""} aria-label="行がないときの文字" placeholder="データなし" onChange={(e) => set({ empty: e.target.value })} />
+            </FieldRow>
+          ) : null}
+          {p.kind !== "selector" && hosts.length ? (
+            <FieldRow label="重ねる" note="ほかのパネルと同じ場所にタブで重ねる（押して切り替え）">
+              <NativeSelect size="sm" value={p.stack ?? ""} aria-label="重ねる先" onChange={(e) => set({ stack: e.target.value || undefined })}>
+                <NativeSelectOption value="">重ねない</NativeSelectOption>
+                {hosts.map((h) => <NativeSelectOption key={h.id} value={h.id}>「{h.title || KIND_LABEL[h.kind]}」のタブに</NativeSelectOption>)}
+              </NativeSelect>
+            </FieldRow>
+          ) : null}
           {SCRIPTED.has(p.kind) ? (
             <FieldRow label="式" note={<>JavaScript。transform(rows) で値の変更{isData ? "（データのパネルでは不使用）" : ""}、style(x) で色・文字。道具: num(v, 桁)・date(v, "YYYY-MM-DD")・scale(v, 最小, 最大, [色…])・palette(i)。外への通信・このページへの操作は不可、{SCRIPT_MS / 1000} 秒で打ち切り</>}>
               <Button variant="outline" size="xs" onClick={() => set({ script: p.script.trim() ? p.script : SCRIPT_EXAMPLES[p.kind] ?? "" })} disabled={Boolean(p.script.trim())}>手本を入れる</Button>
@@ -292,6 +312,17 @@ export function PanelEditor() {
   );
 }
 
+/** 空の説明・行がないときの文字・重ねる先を落とす（条件のパネルは重ねない）。 */
+function tidy(p: Panel): Panel {
+  const { note, empty, stack, ...rest } = p;
+  return {
+    ...rest,
+    ...(note?.trim() ? { note } : {}),
+    ...(empty?.trim() && EMPTY_KINDS.has(p.kind) ? { empty } : {}),
+    ...(stack && p.kind !== "selector" ? { stack } : {}),
+  };
+}
+
 // ---- ダッシュボードの設定 --------------------------------------------------------------------------------
 
 export function SettingsDialog() {
@@ -302,6 +333,8 @@ export function SettingsDialog() {
   const [shared, setShared] = useState(true);
   const [refresh, setRefresh] = useState(0);
   const [height, setHeight] = useState<HeightMode>("fit");
+  const [theme, setTheme] = useState<Theme>("");
+  const [splash, setSplash] = useState("");
   useEffect(() => {
     if (!open || !it) return;
     setTitle(it.title);
@@ -309,6 +342,8 @@ export function SettingsDialog() {
     setShared(it.shared);
     setRefresh(st.layout.peek().refresh);
     setHeight(st.layout.peek().height);
+    setTheme(st.layout.peek().theme ?? "");
+    setSplash(st.layout.peek().splash ?? "");
   }, [open, it]);
   if (!open || !it) return null;
   const close = () => { st.settingsOpen.value = false; };
@@ -335,12 +370,21 @@ export function SettingsDialog() {
               {HEIGHT_MODES.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
             </NativeSelect>
           </FieldRow>
+          <FieldRow label="明るさ" note="壁の画面・暗い部屋では「暗い」（このダッシュボードを出している間だけ）">
+            <NativeSelect size="sm" value={theme} aria-label="明るさ" onChange={(e) => setTheme(e.target.value as Theme)}>
+              {THEMES.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+            </NativeSelect>
+          </FieldRow>
+          <FieldRow label="開いたときの案内" note="開くたびに最初に出す文（見方・データの説明など。空なら出さない）">
+            <Textarea rows={3} value={splash} aria-label="開いたときの案内" onChange={(e) => setSplash(e.target.value)} />
+          </FieldRow>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={close}>やめる</Button>
           <Button onClick={() => {
             st.setItemProps({ title: title.trim() || it.title, description: description.trim(), shared });
-            if (refresh !== st.layout.peek().refresh || height !== st.layout.peek().height) st.setLayoutProps({ refresh, height });
+            const l = st.layout.peek();
+            if (refresh !== l.refresh || height !== l.height || theme !== (l.theme ?? "") || splash !== (l.splash ?? "")) st.setLayoutProps({ refresh, height, theme, splash });
             close();
           }}>反映</Button>
         </DialogFooter>
@@ -449,7 +493,7 @@ export function DataDialog() {
           <div><Button variant="outline" size="sm" onClick={add}><PlusIcon />データを追加</Button></div>
           <section className="flex flex-col gap-1.5 rounded-md border p-2.5" aria-label="つなぐ列">
             <h3 className="text-sm font-semibold">つなぐ列</h3>
-            <Note>別のデータどうしを属性で結ぶ（例: 観測記録の IMAGE_ID ＝ 画像の IMAGE_ID）。片方で選ぶと、もう片方も同じ値の記録に絞り込み</Note>
+            <Note>別のデータどうしを属性か位置で結ぶ（例: 観測記録の IMAGE_ID ＝ 画像の IMAGE_ID、観測記録の SHAPE と位置が重なる 地域の SHAPE）。片方で選ぶと、もう片方も結びつく記録に絞り込み（位置は形状の列どうし。多いと重い）</Note>
             {links.map((l, i) => {
               const setL = (patch: Partial<DataLink>) => setLinks(links.map((x, k) => (k === i ? { ...x, ...patch } : x)));
               return (
@@ -458,7 +502,14 @@ export function DataDialog() {
                     {names.map((n) => <NativeSelectOption key={n} value={n}>{n}</NativeSelectOption>)}
                   </NativeSelect>
                   {column(l.from, l.fromColumn, (v) => setL({ fromColumn: v }), "つなぐ列（1 つ目）")}
-                  <span>＝</span>
+                  <NativeSelect size="sm" value={l.spatial ? "spatial" : "equal"} aria-label="つなぎ方" onChange={(e) => {
+                    const spatial = e.target.value === "spatial";
+                    const shape = (n: string, now: string) => (spatial ? colsOf(defs.find((d) => d.name === n)!).find((c) => /^SHAPE$/i.test(c)) ?? now : now);
+                    setL({ spatial: spatial || undefined, fromColumn: shape(l.from, l.fromColumn), toColumn: shape(l.to, l.toColumn) });
+                  }}>
+                    <NativeSelectOption value="equal">＝（同じ値）</NativeSelectOption>
+                    <NativeSelectOption value="spatial">と位置が重なる</NativeSelectOption>
+                  </NativeSelect>
                   <NativeSelect size="sm" value={l.to} aria-label="つなぐデータ（2 つ目）" onChange={(e) => setL({ to: e.target.value, toColumn: "" })}>
                     {names.map((n) => <NativeSelectOption key={n} value={n}>{n}</NativeSelectOption>)}
                   </NativeSelect>
