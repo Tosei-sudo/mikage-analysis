@@ -3,6 +3,7 @@
 import type { Database as Db, SqlValue, Sqlite3Static } from "@sqlite.org/sqlite-wasm";
 import { parameters, quoteName } from "./text";
 import { valueText } from "../core/zone";
+import { stIntersects } from "./geo";
 
 /** 1 つの表から読む行の上限（超えたらエラー。条件で絞る）。 */
 export const DEFAULT_TABLE_LIMIT = 100_000;
@@ -173,7 +174,10 @@ export function stddevOf(values: number[]): number | null {
   return Math.sqrt(values.reduce((a, v) => a + (v - avg) ** 2, 0) / (values.length - 1));
 }
 
-/** 集計の関数 MEDIAN・STDDEV（Oracle と同じ名前。SQLite にはないので足す）。数でない値・NULL は数えない。 */
+/**
+ * 集計の関数 MEDIAN・STDDEV（Oracle と同じ名前。SQLite にはないので足す。数でない値・NULL は数えない）と、
+ * 形の関数 ST_INTERSECTS（WKT どうしが重なれば 1）。
+ */
 function addAggregates(db: Db): void {
   const capi = sqlite().capi;
   const bags = new Map<number, number[]>();
@@ -195,6 +199,8 @@ function addAggregates(db: Db): void {
   };
   db.createFunction({ name: "median", arity: 1, deterministic: true, xStep: step, xFinal: (ctx) => medianOf(take(ctx)) });
   db.createFunction({ name: "stddev", arity: 1, deterministic: true, xStep: step, xFinal: (ctx) => stddevOf(take(ctx)) });
+  // 形状（WKT）が重なるか（ArcGIS の ST_Geometry と同じ名前。ダッシュボードの「位置でつなぐ」も）
+  db.createFunction({ name: "st_intersects", arity: 2, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue) => stIntersects(a, b) });
 }
 
 /** 読んだ表を入れた、メモリの中のデータベース。 */

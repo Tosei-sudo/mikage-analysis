@@ -10,6 +10,7 @@ import {
 } from "./model";
 import { listTemplates } from "./RecordPanels";
 import { selectorValue } from "./SelectorPanel";
+import * as ms from "../ui/map/state";
 
 type Set = (patch: Partial<Panel>) => void;
 
@@ -174,6 +175,12 @@ export function MapOptsFields({ p, set }: { p: Panel; set: Set }) {
     <FieldRow label="地図">
       <Check checked={o.popup} onChange={(v) => set({ mapOpts: { ...o, popup: v } })}>押すと記録の属性を表示</Check>
       <Check checked={o.legend} onChange={(v) => set({ mapOpts: { ...o, legend: v } })}>凡例を表示</Check>
+      <Check checked={Boolean(o.scale)} onChange={(v) => set({ mapOpts: { ...o, scale: v } })}>縮尺を表示</Check>
+      {p.data ? <Check checked={Boolean(o.follow)} onChange={(v) => set({ mapOpts: { ...o, follow: v } })}>ほかのパネルで選んだら、その記録へ寄せて光らせる</Check> : null}
+      <NativeSelect size="sm" value={o.base ?? ""} aria-label="背景地図" onChange={(e) => set({ mapOpts: { ...o, base: e.target.value } })}>
+        <NativeSelectOption value="">背景地図: 地図の画面と同じ</NativeSelectOption>
+        {ms.baseMaps().map((b) => <NativeSelectOption key={b.id} value={b.id}>背景地図: {b.label}</NativeSelectOption>)}
+      </NativeSelect>
     </FieldRow>
   );
 }

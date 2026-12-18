@@ -2,6 +2,7 @@
 // データ = 記録 1 件が 1 行の問い。ページの中の SQLite に表として入れ、データから作ったパネルはその表に問う。
 // 選択 = あるパネルで選んだ行 → データの条件（SQL の WHERE）。ほかのパネルは、その条件で絞った表（同じ名前の一時ビュー）に問い直す。
 // つなぐ列: データ A の列と B の列を結ぶ。A の選択は B に「B の列 IN (SELECT A の列 FROM 絞った A)」として届く。
+// 位置でつなぐ: 「絞った A のどれかと形が重なる B の記録」（ST_INTERSECTS。地域を選ぶと、その中の観測記録に絞る）。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { quoteName } from "../sql/text";
 import type { SelValue, TimeBin } from "./model";
@@ -12,6 +13,8 @@ export interface DataLink {
   fromColumn: string;
   to: string;
   toColumn: string;
+  /** 位置でつなぐ（列は形状の WKT。形が重なる記録どうしを結ぶ）。 */
+  spatial?: boolean;
 }
 
 export interface Selection {
@@ -187,7 +190,11 @@ export function condsFor(d: string, sels: Selection[], links: DataLink[], except
     if (seen.has(other)) continue;
     const sub = condsFor(other, sels, links, except, table, new Set([...seen, other]));
     if (!sub.length) continue;
-    out.push(`${quoteName(mine)} IN (SELECT ${quoteName(theirs)} FROM ${table(other)} WHERE ${sub.map((c) => `(${c})`).join(" AND ")})`);
+    const where = sub.map((c) => `(${c})`).join(" AND ");
+    out.push(l.spatial
+      // 外の表の列は表の名前で書く（中の FROM は相手の表。相手の条件の列は相手の列として読まれる）
+      ? `EXISTS (SELECT 1 FROM ${table(other)} WHERE ${where} AND ST_INTERSECTS(${table(d)}.${quoteName(mine)}, ${table(other)}.${quoteName(theirs)}) = 1)`
+      : `${quoteName(mine)} IN (SELECT ${quoteName(theirs)} FROM ${table(other)} WHERE ${where})`);
   }
   return out;
 }

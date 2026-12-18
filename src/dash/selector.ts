@@ -95,3 +95,47 @@ export function selectorLabel(s: SelectorSpec, v: SelValue | null | undefined): 
   const [lo, hi] = [v.lo ?? "", v.hi ?? ""];
   return `${s.column} ${lo && hi ? `${lo}〜${hi}` : lo ? `${lo} 以上` : `${hi} 以下`}`;
 }
+
+// ---- 共有のリンクの値（?種類=船舶,漁船・?撮像日=30d・?長さ=10~200） ---------------------------------------
+
+/** アドレスに入れる名前（題、なければ列）。 */
+export const selectorKey = (title: string, s: SelectorSpec) => (title.trim() || s.column).slice(0, 80);
+
+/** 値 → アドレスの文字（一覧は , でつなぐ。値の中の , と \ は \ を前に。空は「（空）」）。 */
+export function selectorText(s: SelectorSpec, v: SelValue | null | undefined): string {
+  if (isEmpty(v)) return "";
+  if (s.mode === "list") return (v!.list ?? []).map((x) => (x === null ? EMPTY : String(x).replace(/[\\,]/g, "\\$&"))).join(",");
+  if (v!.preset) return v!.preset;
+  return `${v!.lo ?? ""}~${v!.hi ?? ""}`;
+}
+
+const EMPTY = "（空）";
+
+/** アドレスの文字 → 値（読めなければ null）。 */
+export function selectorFromText(s: SelectorSpec, text: string): SelValue | null {
+  const t = text.trim();
+  if (!t) return null;
+  if (s.mode === "list") {
+    const list: string[] = [];
+    let cur = "";
+    for (let i = 0; i < t.length; i++) {
+      if (t[i] === "\\" && i + 1 < t.length) cur += t[++i];
+      else if (t[i] === ",") { list.push(cur); cur = ""; }
+      else cur += t[i];
+    }
+    list.push(cur);
+    const out = list.map((x): string | null => (x === EMPTY ? null : x.trim())).filter((x) => x !== "");
+    return out.length ? { list: (s.multiple ? out : out.slice(0, 1)).slice(0, 500) } : null;
+  }
+  if (s.mode === "date") {
+    const key = DATE_PRESETS.find(([k, l]) => k === t || l.replace(/\s/g, "") === t.replace(/\s/g, ""))?.[0];
+    if (key) return { preset: key };
+  }
+  const m = /^([^~]*)~([^~]*)$/.exec(t);
+  if (!m) return null;
+  const ok = (x: string) => (s.mode === "date" ? DAY.test(x) : NUM.test(x));
+  const lo = m[1].trim();
+  const hi = m[2].trim();
+  if ((lo && !ok(lo)) || (hi && !ok(hi)) || (!lo && !hi)) return null;
+  return { ...(lo ? { lo } : {}), ...(hi ? { hi } : {}) };
+}
