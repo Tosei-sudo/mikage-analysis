@@ -39,7 +39,7 @@ describe("選択 → データの条件", () => {
   it("日・月・年の値は、その日・月・年の記録（日時の頭が同じで、続きが区切り）", () => {
     const w = whereOf(["撮像日時"], [["2026-11-03"], ["2026-11-04"]]);
     expect(w).toContain(`substr("撮像日時", 1, 10) IN ('2026-11-03', '2026-11-04')`);
-    expect(w).toContain(`substr("撮像日時", 11, 1) IN ('-', ' ', 'T')`);
+    expect(w).toContain(`substr("撮像日時", 11, 1) IN ('-', ' ', 'T', ':')`);
     expect(whereOf(["月"], [["2026-11"]])).toContain(`substr("月", 1, 7) = '2026-11'`);
   });
 

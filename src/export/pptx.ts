@@ -59,9 +59,11 @@ function deck(t: DeckText): { pptx: PptxGenJS; slide: PptxGenJS.Slide; body: Box
 export interface ChartSeries { name: string; values: (number | null)[]; color: string }
 export type ChartDeck = (
   /** 棒（horizontal で横向き。ヒストグラムは縦で隙間を狭く）。 */
-  | { kind: "bar"; horizontal: boolean; hist?: boolean; categories: string[]; series: ChartSeries[]; xTitle: string; yTitle: string }
-  /** 時刻の折れ線（日付の軸）。times はミリ秒。 */
-  | { kind: "time"; times: number[]; series: ChartSeries[]; xTitle: string; yTitle: string; withTime: boolean; markers: boolean }
+  | { kind: "bar"; horizontal: boolean; hist?: boolean; categories: string[]; series: ChartSeries[]; xTitle: string; yTitle: string; stack?: "stack" | "percent" }
+  /** 円（donut は内側の半径 %。0 で円）。 */
+  | { kind: "pie"; categories: string[]; series: ChartSeries[]; colors: string[]; donut: number; xTitle: string; yTitle: string }
+  /** 時刻の折れ線（日付の軸。area で面）。times はミリ秒。 */
+  | { kind: "time"; times: number[]; series: ChartSeries[]; xTitle: string; yTitle: string; withTime: boolean; markers: boolean; area?: boolean; stack?: "stack" | "percent" }
   /** 数の横軸（散布図、lines で線をつなぐ）。 */
   | { kind: "xy"; xs: number[]; series: ChartSeries[]; xTitle: string; yTitle: string; lines: boolean }
 ) & {
@@ -93,11 +95,21 @@ export function chartDeck(c: ChartDeck, t: DeckText): PptxGenJS {
       // 横向きは上から表と同じ順に
       ...(c.horizontal ? { catAxisOrientation: "maxMin" as "minMax", valAxisCrossesAt: "autoZero" as const } : {}),
       barGapWidthPct: c.hist ? 6 : 60,
-      barGrouping: "clustered",
+      barGrouping: c.stack === "percent" ? "percentStacked" : c.stack ? "stacked" : "clustered",
+      ...(c.stack ? { barOverlapPct: 100 } : {}),
+    });
+  } else if (c.kind === "pie") {
+    slide.addChart(c.donut > 0 ? pptx.ChartType.doughnut : pptx.ChartType.pie, [{ name: c.series[0]?.name ?? "", labels: c.categories, values: (c.series[0]?.values ?? []).map((v) => v ?? 0) }], {
+      ...common,
+      chartColors: c.colors.map(hex),
+      showLegend: true, legendPos: "r" as const,
+      showPercent: true, dataLabelColor: INK, dataLabelFontFace: FONT, dataLabelFontSize: 10,
+      ...(c.donut > 0 ? { holeSize: c.donut } : {}),
     });
   } else if (c.kind === "time") {
-    slide.addChart(pptx.ChartType.line, c.series.map((s) => ({ name: s.name, labels: c.times.map((ms) => String(Number(excelDate(ms).toFixed(6)))), values: s.values as number[] })), {
+    slide.addChart(c.area ? pptx.ChartType.area : pptx.ChartType.line, c.series.map((s) => ({ name: s.name, labels: c.times.map((ms) => String(Number(excelDate(ms).toFixed(6)))), values: s.values as number[] })), {
       ...common,
+      ...(c.area ? { barGrouping: c.stack === "percent" ? "percentStacked" : c.stack ? "stacked" : "standard" } : {}),
       catLabelFormatCode: c.withTime ? "m/d h:mm" : "yyyy/m/d",
       catAxisBaseTimeUnit: c.withTime ? undefined : "days",
       lineSize: 2,

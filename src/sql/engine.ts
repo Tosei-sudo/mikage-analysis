@@ -150,6 +150,53 @@ export function checkSingle(db: Db, text: string): void {
   }
 }
 
+/** 数として読める値（数の文字も。ほかは null）。 */
+function numberOf(v: SqlValue): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v === "bigint") return Number(v);
+  if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) return Number(v);
+  return null;
+}
+
+/** 中央値（数の並び。空なら null）。 */
+export function medianOf(values: number[]): number | null {
+  if (!values.length) return null;
+  const s = [...values].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/** 標準偏差（標本。2 つ未満なら null）。 */
+export function stddevOf(values: number[]): number | null {
+  if (values.length < 2) return null;
+  const avg = values.reduce((a, v) => a + v, 0) / values.length;
+  return Math.sqrt(values.reduce((a, v) => a + (v - avg) ** 2, 0) / (values.length - 1));
+}
+
+/** 集計の関数 MEDIAN・STDDEV（Oracle と同じ名前。SQLite にはないので足す）。数でない値・NULL は数えない。 */
+function addAggregates(db: Db): void {
+  const capi = sqlite().capi;
+  const bags = new Map<number, number[]>();
+  const bag = (ctx: number) => {
+    const k = Number(capi.sqlite3_js_aggregate_context(ctx as never, 4));
+    let b = bags.get(k);
+    if (!b) bags.set(k, (b = []));
+    return b;
+  };
+  const take = (ctx: number) => {
+    const k = Number(capi.sqlite3_js_aggregate_context(ctx as never, 0));
+    const b = (k && bags.get(k)) || [];
+    bags.delete(k);
+    return b;
+  };
+  const step = (ctx: number, v: SqlValue) => {
+    const n = numberOf(v);
+    if (n !== null) bag(ctx).push(n);
+  };
+  db.createFunction({ name: "median", arity: 1, deterministic: true, xStep: step, xFinal: (ctx) => medianOf(take(ctx)) });
+  db.createFunction({ name: "stddev", arity: 1, deterministic: true, xStep: step, xFinal: (ctx) => stddevOf(take(ctx)) });
+}
+
 /** 読んだ表を入れた、メモリの中のデータベース。 */
 export class Database {
   db: Db;
@@ -161,6 +208,7 @@ export class Database {
     // authorizer と二重に: ほかのデータベースはつながず、大きすぎる値は作らない
     s.capi.sqlite3_limit(this.db.pointer as never, s.capi.SQLITE_LIMIT_ATTACHED, 0);
     s.capi.sqlite3_limit(this.db.pointer as never, s.capi.SQLITE_LIMIT_LENGTH, LENGTH_LIMIT);
+    addAggregates(this.db);
   }
 
   close(): void {

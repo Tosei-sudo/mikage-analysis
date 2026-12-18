@@ -9,18 +9,23 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Check, FieldRow, Note, Notice } from "@/components/app";
 import { autoLayer, DRAW_LABEL } from "../map/spec";
 import * as sql from "../ui/sql/state";
-import { chartFromNote, type NoteChart } from "../notes/note";
-import { autoSpec, build, seriesOf } from "../ui/sql/chart-model";
-import { ChartLookFields } from "../ui/sql/ChartLook";
+import { chartFromNote } from "../notes/note";
+import { CHART_KINDS, autoSpec, build, seriesOf, type ChartKind } from "../ui/sql/chart-model";
+import { ChartLookFields, ChartOptsFields } from "../ui/sql/ChartLook";
 import {
-  DEFAULT_SIZE, HEIGHT_MODES, KIND_LABEL, LINK_MODES, MEASURES, PANEL_KINDS, REFRESH_MINUTES, TIME_BINS, buildChart, buildSql, defaultLink, isParamName, measureName,
+  DEFAULT_SIZE, HEIGHT_MODES, KIND_LABEL, LINK_MODES, MEASURES, PANEL_KINDS, RECORDS, REFRESH_MINUTES, TIME_BINS, buildChart, buildKinds, buildSql, defaultLink, isParamName, measureName,
+  newGauge, newList, newSelector, selectorSql, splits,
   type BuildSpec, type DataDef, type HeightMode, type LinkMode, type Measure, type Panel, type PanelKind, type TimeBin,
 } from "./model";
+import { GaugeFields, ListFields, MapOptsFields, NumberFields, SelectorFields, selectorOk } from "./EditorFields";
 import { type DataLink, guessKey, isDataName } from "./link";
 import { SCRIPT_EXAMPLES, SCRIPT_MS } from "./script";
 import * as st from "./state";
 
-const CHART_KINDS: [NoteChart["kind"], string][] = [["bar", "棒"], ["line", "折れ線"], ["scatter", "散布図"], ["hist", "ヒストグラム"]];
+/** 押して絞り込みができる種類（自分の問いのとき）。 */
+const PICKABLE = new Set<PanelKind>(["table", "list", "chart", "map"]);
+/** 式（transform・style）を使う種類。 */
+const SCRIPTED = new Set<PanelKind>(["number", "table", "chart", "map"]);
 
 function ColumnSelect({ value, columns, onChange, none, label }: { value: string; columns: string[]; onChange: (v: string) => void; none: string; label: string }) {
   const list = value && !columns.includes(value) ? [value, ...columns] : columns;
@@ -39,8 +44,9 @@ const EMPTY_BUILD: BuildSpec = { group: "", time: "", measure: "count", of: "", 
 /** データから作るパネルの題の見当（「種類ごとの件数」「件数」）。 */
 function buildTitle(kind: PanelKind, data: string, b: BuildSpec): string {
   if (kind === "map") return data;
-  if (kind === "table" && !b.group) return `${data}の一覧`;
-  if (kind === "number" || !b.group) return measureName(b);
+  if (kind === "details") return `${data}の詳細`;
+  if (kind === "list" || (kind === "table" && !b.group)) return `${data}の一覧`;
+  if (kind === "number" || kind === "gauge" || !b.group) return measureName(b);
   return `${b.group}${b.time ? `（${TIME_BINS.find(([k]) => k === b.time)![1]}）` : ""}ごとの${measureName(b)}`;
 }
 
@@ -64,20 +70,34 @@ export function PanelEditor() {
   const columns = answer?.columns ?? [];
   const set = (patch: Partial<Panel>) => setP({ ...p, ...patch });
   const dataNames = st.layout.value.data.map((d) => d.name);
-  const isData = p.kind !== "text" && Boolean(p.data);
+  const isData = Boolean(p.data);
+  /** 項目と値を選んで作れる種類（文字・条件は SQL か決め方から）。 */
+  const buildable = p.kind !== "text" && p.kind !== "selector";
   const dcols = isData ? st.dataColumns(p.data) : [];
-  const b = p.build;
-  const setBuild = (patch: Partial<BuildSpec>) => set({ build: { ...(b ?? EMPTY_BUILD), ...patch } });
+  const b = buildable ? p.build : null;
+  const setBuild = (patch: Partial<BuildSpec>) => {
+    const next = { ...(b ?? EMPTY_BUILD), ...patch };
+    // まとめ方を変えたら、合う形に（日・時ごとは折れ線、月・年ごとは棒）
+    const was = p.chart ?? { kind: "bar" as const, x: "", ys: [], color: "" };
+    const keep = buildKinds(next).includes(was.kind) && !(b && was.kind === buildKinds(b)[0]);
+    const chart = p.kind === "chart" && patch.time !== undefined && patch.time !== b?.time ? buildChart(next, keep ? was : { ...was, kind: buildKinds(next)[0] }) : p.chart;
+    set({ build: next, chart });
+  };
   /** 反映する形（データから項目・値を選んだときは SQL・グラフ・数値の列をここで作る）。 */
   const finish = (): Panel => {
-    if (!isData) return { ...p, data: p.kind === "text" ? "" : p.data, build: null };
+    if (p.kind === "selector") {
+      const s = p.selector ?? newSelector();
+      return { ...p, build: null, pick: null, ...(isData ? { lang: "sql" as const, text: selectorSql(p.data, s) } : {}), title: p.title.trim() ? p.title : s.column };
+    }
+    if (!isData) return { ...p, data: "", build: null };
     const base = { ...p, lang: "sql" as const, pick: null };
-    if (!b) return base;
+    if (!b) return { ...base, build: null };
     const text = buildSql(p.kind, p.data, b);
     return {
       ...base, text,
       chart: p.kind === "chart" ? buildChart(b, p.chart) : p.chart,
       number: p.kind === "number" ? { reference: "", unit: "", ...p.number, value: measureName(b) } : p.number,
+      ...(p.kind === "gauge" ? { gauge: { ...(p.gauge ?? newGauge()), value: measureName(b), maxColumn: "" } } : {}),
       title: p.title.trim() ? p.title : buildTitle(p.kind, p.data, b),
     };
   };
@@ -105,7 +125,9 @@ export function PanelEditor() {
     const m = build(answer.columns, answer.rows, answer.rows.map((_r, i) => i), spec);
     return m ? seriesOf(m) : [];
   };
-  const numCols = dcols;
+  const kinds = b ? CHART_KINDS.filter(([k]) => buildKinds(b).includes(k)) : CHART_KINDS;
+  const runnable = p.kind !== "text" || Boolean(p.text.trim()) || isData;
+  const cols = isData && b ? dcols : columns;
   return (
     <Dialog open onOpenChange={(v) => { if (!v) close(); }}>
       <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-2xl" aria-describedby={undefined}>
@@ -118,90 +140,89 @@ export function PanelEditor() {
             <NativeSelect size="sm" value={p.kind} aria-label="種類" onChange={(e) => {
               const kind = e.target.value as PanelKind;
               const [w, h] = DEFAULT_SIZE[kind];
-              set({ kind, link: p.link === defaultLink(p.kind) ? defaultLink(kind) : p.link, number: kind === "number" ? p.number ?? { value: "", reference: "", unit: "" } : p.number, ...(p.text || p.body ? {} : { w, h }) });
+              const toBuild = kind !== "text" && kind !== "selector";
+              set({
+                kind, link: p.link === defaultLink(p.kind) ? defaultLink(kind) : p.link, number: kind === "number" ? p.number ?? { value: "", reference: "", unit: "" } : p.number,
+                gauge: kind === "gauge" ? p.gauge ?? newGauge() : p.gauge, list: kind === "list" ? p.list ?? newList() : p.list,
+                selector: kind === "selector" ? p.selector ?? newSelector() : p.selector, dock: kind === "selector" ? p.dock ?? "" : undefined,
+                build: toBuild && p.data ? p.build ?? (p.text.trim() ? null : { ...EMPTY_BUILD }) : null,
+                ...(p.text || p.body ? {} : { w, h }),
+              });
             }}>
               {PANEL_KINDS.map(([k, label]) => <NativeSelectOption key={k} value={k}>{label}</NativeSelectOption>)}
             </NativeSelect>
           </FieldRow>
-          {p.kind !== "text" ? (
-            <FieldRow label="元" note={dataNames.length ? "データから作ると、同じデータのパネルどうしが選択で連動" : "データ（連動の元）は上の「データ…」で追加"}>
-              <NativeSelect size="sm" value={p.data} aria-label="元のデータ" onChange={(e) => {
-                const data = e.target.value;
-                set({ data, build: data ? p.build ?? { ...EMPTY_BUILD } : null, text: data && !p.build ? "" : p.text, lang: data ? "sql" : p.lang });
-              }}>
-                <NativeSelectOption value="">自分の問い（SQL・SPARQL）</NativeSelectOption>
-                {dataNames.map((n) => <NativeSelectOption key={n} value={n}>データ「{n}」</NativeSelectOption>)}
+          <FieldRow label="元" note={p.kind === "text" ? "問いがあれば、本文の {列名} に 1 行目の値（{行数} は行の数）" : p.kind === "selector" ? "データから: 列の値を候補に、データを絞る" : dataNames.length ? "データから作ると、同じデータのパネルどうしが選択で連動" : "データ（連動の元）は上の「データ…」で追加"}>
+            <NativeSelect size="sm" value={p.data} aria-label="元のデータ" onChange={(e) => {
+              const data = e.target.value;
+              set({
+                data, build: data && buildable ? p.build ?? { ...EMPTY_BUILD } : null, text: data && !p.build ? "" : p.text, lang: data ? "sql" : p.lang,
+                ...(p.kind === "selector" && !data && p.selector && !p.selector.param ? { selector: { ...p.selector, param: "値" } } : {}),
+              });
+            }}>
+              <NativeSelectOption value="">{p.kind === "text" ? "自分の問い（なしは文字だけ）" : p.kind === "selector" ? "自分の問い・決めた候補" : "自分の問い（SQL・SPARQL）"}</NativeSelectOption>
+              {dataNames.map((n) => <NativeSelectOption key={n} value={n}>データ「{n}」</NativeSelectOption>)}
+            </NativeSelect>
+            {isData && buildable ? (
+              <NativeSelect size="sm" value={b ? "build" : "sql"} aria-label="作り方" onChange={(e) => set(e.target.value === "build" ? { build: { ...EMPTY_BUILD } } : { build: null, text: b ? buildSql(p.kind, p.data, b) : p.text })}>
+                <NativeSelectOption value="build">項目と値を選ぶ</NativeSelectOption>
+                <NativeSelectOption value="sql">SQL で書く</NativeSelectOption>
               </NativeSelect>
-              {isData ? (
-                <NativeSelect size="sm" value={b ? "build" : "sql"} aria-label="作り方" onChange={(e) => set(e.target.value === "build" ? { build: { ...EMPTY_BUILD } } : { build: null, text: b ? buildSql(p.kind, p.data, b) : p.text })}>
-                  <NativeSelectOption value="build">項目と値を選ぶ</NativeSelectOption>
-                  <NativeSelectOption value="sql">SQL で書く</NativeSelectOption>
-                </NativeSelect>
-              ) : null}
-            </FieldRow>
-          ) : null}
+            ) : null}
+          </FieldRow>
           {p.kind === "text" ? (
             <FieldRow label="本文" note="# 見出し・- 箇条書き・空行で段落">
               <Textarea rows={8} value={p.body} aria-label="本文" onChange={(e) => set({ body: e.target.value })} />
             </FieldRow>
-          ) : isData && b ? (
+          ) : null}
+          {isData && b ? (
             <>
               {!dcols.length ? <Notice tone="warn">データ「{p.data}」の読み込み待ち（読めると列を選択可能）</Notice> : null}
-              {p.kind === "map" ? <FieldRow label="位置"><Note>データの記録をそのまま地図に（位置の列は自動。細かな決め方は「SQL で書く」から）</Note></FieldRow> : null}
+              {RECORDS.has(p.kind) ? <FieldRow label="記録"><Note>データの記録をそのまま{p.kind === "map" ? "地図に（位置の列は自動。細かな決め方は「SQL で書く」から）" : "1 件ずつ"}</Note></FieldRow> : null}
               {p.kind === "chart" || p.kind === "table" ? (
-                <FieldRow label="項目" note={p.kind === "table" ? "なしは記録の一覧" : "この列の値ごとに集計（日時はまとめ方で日・月・年ごと）"}>
+                <FieldRow label="項目" note={p.kind === "table" ? "なしは記録の一覧" : "この列の値ごとに集計（日時はまとめ方で分・時・日・週・月・四半期・年ごと）"}>
                   <ColumnSelect value={b.group} columns={dcols} none={p.kind === "table" ? "なし（記録の一覧）" : "列を選択"} label="項目の列" onChange={(v) => setBuild({ group: v })} />
                   <NativeSelect size="sm" value={b.time} aria-label="まとめ方" onChange={(e) => setBuild({ time: e.target.value as TimeBin })}>
                     {TIME_BINS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
                   </NativeSelect>
                 </FieldRow>
               ) : null}
-              {p.kind !== "map" && (p.kind !== "table" || b.group) ? (
+              {!RECORDS.has(p.kind) && (p.kind !== "table" || b.group) ? (
                 <FieldRow label="値">
                   <NativeSelect size="sm" value={b.measure} aria-label="集計" onChange={(e) => setBuild({ measure: e.target.value as Measure })}>
                     {MEASURES.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
                   </NativeSelect>
-                  {b.measure !== "count" ? <ColumnSelect value={b.of} columns={numCols} none="値の列を選択" label="値の列" onChange={(v) => setBuild({ of: v })} /> : null}
+                  {b.measure !== "count" ? <ColumnSelect value={b.of} columns={dcols} none="値の列を選択" label="値の列" onChange={(v) => setBuild({ of: v })} /> : null}
                 </FieldRow>
               ) : null}
               {p.kind === "chart" ? (
-                <FieldRow label="グラフ" note={b.time === "day" ? "日ごとは折れ線（色分けで系列を分ける）" : undefined}>
-                  <NativeSelect size="sm" value={chart.kind} aria-label="グラフの形" onChange={(e) => set({ chart: { ...chart, kind: e.target.value as NoteChart["kind"] } })} disabled={b.time === "day"}>
-                    {CHART_KINDS.filter(([k]) => k === "bar" || k === "line").map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+                <FieldRow label="グラフ" note={b.time && buildKinds(b)[0] === "bar" ? "月・四半期・年ごとは棒・円" : undefined}>
+                  <NativeSelect size="sm" value={kinds.some(([k]) => k === chart.kind) ? chart.kind : kinds[0][0]} aria-label="グラフの形" onChange={(e) => set({ chart: { ...chart, kind: e.target.value as ChartKind } })}>
+                    {kinds.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
                   </NativeSelect>
-                  {b.time === "day" ? <ColumnSelect value={b.split} columns={dcols} none="色分けなし" label="色分け" onChange={(v) => setBuild({ split: v })} /> : null}
+                  {splits(chart.kind) ? <ColumnSelect value={b.split} columns={dcols} none="色分けなし" label="色分け" onChange={(v) => setBuild({ split: v })} /> : null}
                 </FieldRow>
               ) : null}
             </>
-          ) : (
+          ) : p.kind === "selector" && isData ? null : (p.kind !== "text" || p.text.trim() || !isData) ? (
             <>
-              <FieldRow label="問い" note={isData ? <>データの名前を表として使う（例: SELECT 種類, COUNT(*) AS 件数 FROM {p.data} GROUP BY 1）。選択の連動は、結果の列のうちデータと同じ名前の列で</> : "共通の条件は SQL の :名前（ダッシュボードの上に入力欄）"}>
+              <FieldRow label="問い" note={isData ? <>データの名前を表として使う（例: SELECT 種類, COUNT(*) AS 件数 FROM {p.data} GROUP BY 1）。選択の連動は、結果の列のうちデータと同じ名前の列で</> : p.kind === "selector" ? "候補を読む問い（決めた候補だけなら空）" : p.kind === "text" ? "なしは文字だけ" : "共通の条件は SQL の :名前（ダッシュボードの上に入力欄）"}>
                 {!isData ? (
                   <NativeSelect size="sm" value={p.lang} aria-label="問いの言語" onChange={(e) => set({ lang: e.target.value as "sql" | "sparql" })}>
                     <NativeSelectOption value="sql">SQL</NativeSelectOption>
                     <NativeSelectOption value="sparql">SPARQL</NativeSelectOption>
                   </NativeSelect>
                 ) : null}
-                <Textarea rows={6} className="font-mono text-xs" value={p.text} aria-label="問い" spellCheck={false} onChange={(e) => set({ text: e.target.value })} />
+                <Textarea rows={p.kind === "text" || p.kind === "selector" ? 3 : 6} className="font-mono text-xs" value={p.text} aria-label="問い" spellCheck={false} onChange={(e) => set({ text: e.target.value })} />
               </FieldRow>
-              {p.kind === "number" ? (
-                <>
-                  <FieldRow label="値" note="1 行目のこの列の値（なしは行数）">
-                    <ColumnSelect value={p.number?.value ?? ""} columns={columns} none="行数" label="値の列" onChange={(v) => set({ number: { ...p.number!, value: v } })} />
-                  </FieldRow>
-                  <FieldRow label="比べる値" note="1 行目のこの列の値との差を下に">
-                    <ColumnSelect value={p.number?.reference ?? ""} columns={columns} none="なし" label="比べる値の列" onChange={(v) => set({ number: { ...p.number!, reference: v } })} />
-                  </FieldRow>
-                </>
-              ) : null}
               {p.kind === "chart" ? (
                 <FieldRow label="グラフ" note="横軸なしは結果に合わせて自動">
-                  <NativeSelect size="sm" value={chart.kind} aria-label="グラフの形" onChange={(e) => set({ chart: { ...chart, kind: e.target.value as NoteChart["kind"] } })}>
+                  <NativeSelect size="sm" value={chart.kind} aria-label="グラフの形" onChange={(e) => set({ chart: { ...chart, kind: e.target.value as ChartKind } })}>
                     {CHART_KINDS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
                   </NativeSelect>
                   <ColumnSelect value={chart.x} columns={columns} none="横軸: 自動" label="横軸" onChange={(v) => set({ chart: v ? { ...chart, x: v } : null })} />
                   {chart.kind !== "hist" ? <ColumnSelect value={chart.ys[0] ?? ""} columns={columns} none="値: 件数" label="値" onChange={(v) => set({ chart: { ...chart, ys: v ? [v] : [] } })} /> : null}
-                  {chart.kind === "line" || chart.kind === "scatter" ? <ColumnSelect value={chart.color} columns={columns} none="色分けなし" label="色分け" onChange={(v) => set({ chart: { ...chart, color: v } })} /> : null}
+                  {splits(chart.kind) || chart.kind === "scatter" ? <ColumnSelect value={chart.color} columns={columns} none="色分けなし" label="色分け" onChange={(v) => set({ chart: { ...chart, color: v } })} /> : null}
                 </FieldRow>
               ) : null}
               {p.kind === "map" ? (
@@ -216,7 +237,7 @@ export function PanelEditor() {
                   ) : null}
                 </FieldRow>
               ) : null}
-              {p.kind !== "number" && !isData ? (
+              {PICKABLE.has(p.kind) && !isData ? (
                 <FieldRow label="押して絞り込み" note="押した行のこの列の値を、共通の条件 :名前 に入れる（ほかのパネルがその :名前 で絞る）">
                   <ColumnSelect value={p.pick?.column ?? ""} columns={columns} none="なし" label="押す列" onChange={(v) => set({ pick: v ? { column: v, param: p.pick?.param ?? "" } : null })} />
                   {p.pick ? (
@@ -227,31 +248,34 @@ export function PanelEditor() {
                 </FieldRow>
               ) : null}
             </>
-          )}
-          {p.kind === "number" ? (
-            <FieldRow label="単位">
-              <Input className="h-8 w-28" value={p.number?.unit ?? ""} aria-label="単位" onChange={(e) => set({ number: { value: "", reference: "", ...p.number, unit: e.target.value } })} />
-            </FieldRow>
           ) : null}
-          {p.kind !== "text" ? (
+          {p.kind === "number" ? <NumberFields p={p} set={set} columns={columns} built={Boolean(isData && b)} /> : null}
+          {p.kind === "gauge" ? <GaugeFields p={p} set={set} columns={columns} built={Boolean(isData && b)} /> : null}
+          {p.kind === "list" ? <ListFields p={p} set={set} columns={cols} /> : null}
+          {p.kind === "selector" ? <SelectorFields p={p} set={set} columns={isData ? dcols : columns} /> : null}
+          {p.kind === "map" ? <MapOptsFields p={p} set={set} /> : null}
+          {runnable && p.kind !== "selector" ? (
             <FieldRow label="">
               <Button variant="outline" size="xs" disabled={busy || (!isData && !p.text.trim())} onClick={() => void tryRun()}>試しに実行</Button>
               {trial ? <Note className="w-full">{trial}</Note> : null}
             </FieldRow>
           ) : null}
           {p.kind === "chart" ? (
-            <FieldRow label="色と凡例">
-              <div className="w-full max-w-sm"><ChartLookFields value={chart} series={seriesNow()} onChange={(v) => set({ chart: { ...chart, colors: v.colors, legend: v.legend } })} /></div>
+            <FieldRow label="見た目">
+              <div className="flex w-full max-w-md flex-col gap-2">
+                <ChartOptsFields kind={chart.kind} value={chart.opts} series={seriesNow().map((x) => x.name)} onChange={(opts) => set({ chart: { ...chart, opts } })} />
+                <ChartLookFields value={chart} series={seriesNow()} onChange={(v) => set({ chart: { ...chart, colors: v.colors, legend: v.legend } })} />
+              </div>
             </FieldRow>
           ) : null}
           {isData ? (
-            <FieldRow label="ほかの選択で" note="同じデータ（つないだデータも）のほかのパネルで選んだとき。地図は「強調する」が既定">
+            <FieldRow label="ほかの選択で" note={p.kind === "selector" ? "ほかの条件・選択で候補を絞る（絞り込む）か、すべて出す（連動しない）" : "同じデータ（つないだデータも）のほかのパネルで選んだとき。地図は「強調する」が既定"}>
               <NativeSelect size="sm" value={p.link} aria-label="ほかの選択で" onChange={(e) => set({ link: e.target.value as LinkMode })}>
                 {LINK_MODES.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
               </NativeSelect>
             </FieldRow>
           ) : null}
-          {p.kind !== "text" ? (
+          {SCRIPTED.has(p.kind) ? (
             <FieldRow label="式" note={<>JavaScript。transform(rows) で値の変更{isData ? "（データのパネルでは不使用）" : ""}、style(x) で色・文字。道具: num(v, 桁)・date(v, "YYYY-MM-DD")・scale(v, 最小, 最大, [色…])・palette(i)。外への通信・このページへの操作は不可、{SCRIPT_MS / 1000} 秒で打ち切り</>}>
               <Button variant="outline" size="xs" onClick={() => set({ script: p.script.trim() ? p.script : SCRIPT_EXAMPLES[p.kind] ?? "" })} disabled={Boolean(p.script.trim())}>手本を入れる</Button>
               <Textarea rows={7} className="font-mono text-xs" value={p.script} aria-label="式" spellCheck={false} placeholder="// 式なし" onChange={(e) => set({ script: e.target.value })} />
@@ -261,7 +285,7 @@ export function PanelEditor() {
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={close}>やめる</Button>
-          <Button id="panelApply" disabled={!pickOk} onClick={() => { st.putPanel(finish()); close(); }}>反映</Button>
+          <Button id="panelApply" disabled={!pickOk || !selectorOk(p)} onClick={() => { st.putPanel(finish()); close(); }}>反映</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

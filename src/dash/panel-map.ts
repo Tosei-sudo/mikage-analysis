@@ -67,6 +67,13 @@ export const baseProblem = signal("");
 /** 地図で選ぶ道具: 四角・投げ縄。 */
 export type MapTool = "" | "box" | "lasso";
 
+/** 凡例（レイヤーごと。heat は色の帯）。 */
+export interface LegendGroup {
+  name: string;
+  items: [string, string][];
+  heat?: boolean;
+}
+
 export class PanelMap {
   private map: OlMap;
   private layers: Layer[] = [];
@@ -88,8 +95,8 @@ export class PanelMap {
   private lasso: Draw;
   private byExtent = false;
 
-  constructor(target: HTMLElement, private onPick: (row: number | null, add: boolean) => void, private onHover: (text: string, x: number, y: number) => void,
-    private onArea: (rows: number[], add: boolean, extent: boolean) => void = () => {}) {
+  constructor(target: HTMLElement, private onPick: (row: number | null, add: boolean, pixel: number[]) => void, private onHover: (text: string, x: number, y: number) => void,
+    private onArea: (rows: number[], add: boolean, extent: boolean) => void = () => {}, onMove: () => void = () => {}) {
     this.map = new OlMap({
       target,
       controls: defaultControls({ rotate: false, attributionOptions: { collapsible: true } }),
@@ -98,8 +105,9 @@ export class PanelMap {
     this.map.on("singleclick", (e) => {
       if (this.tool) return;
       const ev = e.originalEvent as MouseEvent;
-      this.onPick(this.rowAt(e.pixel), ev.ctrlKey || ev.metaKey || ev.shiftKey);
+      this.onPick(this.rowAt(e.pixel), ev.ctrlKey || ev.metaKey || ev.shiftKey, e.pixel);
     });
+    this.map.on("movestart", () => onMove());
     // 四角・投げ縄で囲んで選ぶ（道具を選んでいる間は地図を動かさない）
     let add = false;
     const keep = (e: { originalEvent: Event }) => { const ev = e.originalEvent as MouseEvent; add = ev.ctrlKey || ev.metaKey || ev.shiftKey; return true; };
@@ -215,11 +223,12 @@ export class PanelMap {
     return [look?.label, ...lines].filter(Boolean).join("\n");
   }
 
-  /** 描き直す。 */
-  set(input: MapInput): void {
+  /** 描き直す（凡例を返す）。 */
+  set(input: MapInput): LegendGroup[] {
     this.input = input;
     for (const l of this.layers) this.map.removeLayer(l);
     this.layers = [];
+    const legend: LegendGroup[] = [];
     const extent = createEmpty();
     for (const spec of input.specs) {
       if (!spec.visible) continue;
@@ -229,9 +238,11 @@ export class PanelMap {
       if (spec.draw === "heat") {
         const max = built.points.reduce((m, p) => Math.max(m, Math.abs(p[3])), 1e-9);
         layer = heatLayer({ points: () => built.points.map((p) => [p[0], p[1], spec.weight ? Math.abs(p[3]) / max : 1]), radius: () => spec.radius, opacity: () => 1 }) as unknown as Layer;
+        legend.push({ name: spec.name, items: [], heat: true });
       } else if (spec.draw === "grid") {
         const cells = binPoints(built.points.map((p) => [p[0], p[1], p[2], p[3]]), spec.cell, spec.cellShape, spec.weight ? spec.agg : "count");
         const scale = valueScale(cells.map((c) => c.value));
+        legend.push({ name: spec.name, items: scale.legend });
         layer = new VectorLayer({
           source: new VectorSource({ features: cells.map((c) => new Feature({ geometry: new Polygon([c.ring]), rows: c.rows, value: c.value })) }),
           style: (f) => {
@@ -242,6 +253,7 @@ export class PanelMap {
         });
       } else {
         layer = new VectorLayer({ source: new VectorSource({ features: built.features }), style: this.featureStyle(spec, built.scale.color, built.sizeRange), renderBuffer: 40 });
+        legend.push({ name: spec.name, items: built.scale.legend });
       }
       layer.setOpacity(spec.opacity);
       this.layers.push(layer);
@@ -257,6 +269,7 @@ export class PanelMap {
       this.fit();
     }
     this.setBase(ms.baseMap.peek());
+    return legend;
   }
 
   private fit(): void {
