@@ -44,10 +44,16 @@ export const imageTarget = (most: number): InputTarget => ({ word: "画像", kin
 
 /** 部品（1 行 1 部品。並びは「パネルを追加 ▸ MIKAGE の入力」の順）。 */
 export const INPUT_PARTS: InputPart[] = [
+  // 段 1
   { id: "review", label: "画像の評価", hint: "選んだ画像を地名ごとに 可・一部・不可（可視率・理由・メモ）で評価して保存（観測記録の「評価…」と同じ）", size: [6, 8], target: imageTarget(1) },
   { id: "work", label: "判読済み・分担", hint: "選んだ画像の判読済み（自分の印）と分担（担当にする・保留・解除。画像ごとに 1 人）", size: [5, 6], target: imageTarget(50) },
   { id: "check", label: "観測記録の確認", hint: "確認待ち・自分に差し戻しの一覧から、確認する・確認済み・差し戻し（理由）（観測記録の「記録の確認…」と同じ）", size: [7, 8], target: null },
   { id: "handover", label: "引き継ぎメモ", hint: "期間と申し送りから引き継ぎメモを作成し、直してから保存・コピー（観測記録の「分担と引き継ぎ…」と同じ）", size: [6, 8], target: null },
+
+  // 段 2
+
+  // 段 3
+
 ];
 
 export const inputPart = (id: string | undefined): InputPart | null => INPUT_PARTS.find((x) => x.id === id) ?? null;

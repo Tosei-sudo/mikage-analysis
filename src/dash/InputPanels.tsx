@@ -12,17 +12,29 @@ import { type PartState, inputCall, inputState, inputStateError, loadInputState 
 import { type InputProps, WALL_NOTE } from "./inputs/common";
 import { cardColumns } from "./image-cards";
 import { catalogOfData } from "./mikage-views";
+// 段 1
 import { ReviewInput } from "./inputs/Review";
 import { WorkInput } from "./inputs/Work";
 import { CheckInput } from "./inputs/Check";
 import { HandoverInput } from "./inputs/Handover";
 
+// 段 2
+
+// 段 3
+
+
 /** 部品の本体（1 行 1 部品）。 */
 const BODIES: Record<string, ComponentType<InputProps>> = {
+  // 段 1
   review: ReviewInput,
   work: WorkInput,
   check: CheckInput,
   handover: HandoverInput,
+
+  // 段 2
+
+  // 段 3
+
 };
 
 function Center({ children }: { children: ReactNode }) {

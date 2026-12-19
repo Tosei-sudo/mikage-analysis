@@ -41,10 +41,16 @@ import { CardBody, PresenceBody } from "./ObsPanels";
 
 /** 入力の部品のアイコン（なければ鉛筆。1 行 1 部品）。 */
 const INPUT_ICONS: Record<string, ReactNode> = {
+  // 段 1
   review: <ClipboardCheckIcon />,
   work: <UserCheckIcon />,
   check: <ListChecksIcon />,
   handover: <NotebookPenIcon />,
+
+  // 段 2
+
+  // 段 3
+
 };
 
 /** 編集中にパネルを運んで端に寄せたとき、自動でスクロールし始める幅（px）と、1 こまに動く量の上限（px）。 */
