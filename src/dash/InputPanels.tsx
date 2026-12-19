@@ -30,6 +30,10 @@ import { AlertInput } from "./inputs/Alert";
 import { RequestInput } from "./inputs/Request";
 import { OutageInput } from "./inputs/Outage";
 
+// 追加の部品
+import { RequestBoardInput } from "./inputs/RequestBoard";
+import { RequestDetailInput } from "./inputs/RequestDetail";
+
 /** 部品の本体（1 行 1 部品）。 */
 const BODIES: Record<string, ComponentType<InputProps>> = {
   // 段 1
@@ -49,6 +53,10 @@ const BODIES: Record<string, ComponentType<InputProps>> = {
   alert: AlertInput,
   request: RequestInput,
   outage: OutageInput,
+
+  // 追加の部品
+  request_board: RequestBoardInput,
+  request_detail: RequestDetailInput,
 };
 
 function Center({ children }: { children: ReactNode }) {
@@ -87,7 +95,7 @@ function Ready({ p, r, part, state, user }: { p: Panel; r?: st.PanelResult; part
     <div className="inputPart flex h-full min-h-0 flex-col gap-1.5" data-part={part.id}>
       {t.bar}
       <div className="min-h-0 flex-1 overflow-auto">
-        {t.wait ? <div className="flex h-full"><Center>{t.wait}</Center></div> : <Body p={p} part={part} state={state} user={user} wall={wall} targets={t.rows} call={call} />}
+        {t.wait ? <div className="flex h-full"><Center>{t.wait}</Center></div> : <Body p={p} part={part} state={state} user={user} wall={wall} targets={t.rows} scope={t.scope} column={t.column ?? ""} call={call} />}
       </div>
       <Note className="inputWho shrink-0 text-[11px]">{wall ? WALL_NOTE : `書き込み: MIKAGE${user ? `（${user}）` : ""}`}</Note>
     </div>
@@ -97,8 +105,9 @@ function Ready({ p, r, part, state, user }: { p: Panel; r?: st.PanelResult; part
 /**
  * 対象: ほかのパネルで選んだ行（このパネルのデータを、つなぐ列で絞り込んだもの）。何も選んでいなければ、ここで選ぶ（新しい順）。
  * 1 つずつの部品は、いくつも選んだらその中から選ぶ。
+ * 一覧を自分で出す部品（target.scope）: 対象は選ばず、選択で絞った行の ID（scope。選んでいなければ null）を渡す。
  */
-function useTargets(p: Panel, r: st.PanelResult | undefined, part: InputPart): { rows: TargetRow[]; bar: ReactNode; wait: ReactNode } {
+function useTargets(p: Panel, r: st.PanelResult | undefined, part: InputPart): { rows: TargetRow[]; bar: ReactNode; wait: ReactNode; scope: Set<string> | null; column?: string } {
   const [picked, setPicked] = useState("");
   const tg = part.target;
   const d = st.layout.value.data.find((x) => x.name === p.data);
@@ -109,12 +118,15 @@ function useTargets(p: Panel, r: st.PanelResult | undefined, part: InputPart): {
     return cat ? cardColumns(cat.table).id : "";
   }, [tg, p.data]);
   const column = a && tg ? targetColumn(a.columns, p.input?.column ?? "", d?.key ?? "", roleColumn, tg.guesses) : "";
-  const found = useMemo(() => (a && column ? targetRows(a.columns, a.rows, column, selected && tg && tg.most > 1 ? tg.most : 300) : { list: [], more: false }), [a, column, selected, tg]);
-  if (!tg) return { rows: [], bar: null, wait: null };
-  if (!p.data) return { rows: [], bar: null, wait: <Note>対象のデータなし（「編集…」で元のデータを選ぶ）</Note> };
-  if (r?.state === "error") return { rows: [], bar: null, wait: <Notice tone="bad">{r.error}</Notice> };
-  if (!a) return { rows: [], bar: null, wait: <Spinner /> };
-  if (!column) return { rows: [], bar: null, wait: <Note>{tg.word} ID の列なし（「編集…」で対象の列を選ぶ）</Note> };
+  const found = useMemo(() => (a && column && !tg?.scope ? targetRows(a.columns, a.rows, column, selected && tg && tg.most > 1 ? tg.most : 300) : { list: [], more: false }), [a, column, selected, tg]);
+  const scope = useMemo(() => (a && column && tg?.scope && selected ? new Set(targetRows(a.columns, a.rows, column, Number.MAX_SAFE_INTEGER).list.map((x) => x.id)) : null), [a, column, selected, tg]);
+  if (!tg) return { rows: [], bar: null, wait: null, scope: null };
+  // 一覧を自分で出す部品は、データ・ID の列がなくても出す（絞らないだけ）
+  if (tg.scope) return { rows: [], bar: null, wait: null, scope, column };
+  if (!p.data) return { rows: [], bar: null, wait: <Note>対象のデータなし（「編集…」で元のデータを選ぶ）</Note>, scope: null };
+  if (r?.state === "error") return { rows: [], bar: null, wait: <Notice tone="bad">{r.error}</Notice>, scope: null };
+  if (!a) return { rows: [], bar: null, wait: <Spinner />, scope: null };
+  if (!column) return { rows: [], bar: null, wait: <Note>{tg.word} ID の列なし（「編集…」で対象の列を選ぶ）</Note>, scope: null };
   const time = st.timeColumnOf(p.data);
   const label = (x: TargetRow) => {
     const v = valueOf(x.row, time);
@@ -137,7 +149,7 @@ function useTargets(p: Panel, r: st.PanelResult | undefined, part: InputPart): {
   let rows: TargetRow[];
   let bar: ReactNode;
   if (selected) {
-    if (!list.length) return { rows: [], bar: null, wait: <Note>選んだ行に{tg.word}なし（{column} が空）</Note> };
+    if (!list.length) return { rows: [], bar: null, wait: <Note>選んだ行に{tg.word}なし（{column} が空）</Note>, scope: null };
     if (one && list.length > 1) {
       const c = choose(list, "");
       rows = c.now ? [c.now] : [];
@@ -147,12 +159,12 @@ function useTargets(p: Panel, r: st.PanelResult | undefined, part: InputPart): {
       bar = <TargetLine word={tg.word}><span className="targetText min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-medium">{list.length === 1 ? label(list[0]) : `選択中 ${list.length}${found.more ? "（上限）" : ""} 件`}</span></TargetLine>;
     }
   } else {
-    if (!list.length) return { rows: [], bar: null, wait: tg.optional ? null : <Note>{tg.word}なし</Note> };
+    if (!list.length) return { rows: [], bar: null, wait: tg.optional ? null : <Note>{tg.word}なし</Note>, scope: null };
     const c = choose(list, `（ほかのパネルで${tg.word}を選ぶか、ここで選ぶ）`);
     rows = c.now ? [c.now] : [];
     bar = <TargetLine word={tg.word}>{c.el}</TargetLine>;
   }
-  return { rows, bar, wait: rows.length || tg.optional ? null : <Note>ほかのパネル（表・画像のカード・地図など）で{tg.word}を選ぶか、上で選ぶ</Note> };
+  return { rows, bar, wait: rows.length || tg.optional ? null : <Note>ほかのパネル（表・画像のカード・地図など）で{tg.word}を選ぶか、上で選ぶ</Note>, scope: null };
 }
 
 function TargetLine({ word, children }: { word: string; children: ReactNode }) {
