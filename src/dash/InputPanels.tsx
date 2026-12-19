@@ -138,7 +138,7 @@ function useTargets(p: Panel, r: st.PanelResult | undefined, part: InputPart): {
       bar = <TargetLine word={tg.word}>{c.el}<Note className="shrink-0">選択 {list.length}{found.more ? " 以上" : ""} 件から</Note></TargetLine>;
     } else {
       rows = list;
-      bar = <TargetLine word={tg.word}><span className="targetText min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-medium">{one ? label(list[0]) : `選択中 ${list.length}${found.more ? "（上限）" : ""} 件`}</span></TargetLine>;
+      bar = <TargetLine word={tg.word}><span className="targetText min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-medium">{list.length === 1 ? label(list[0]) : `選択中 ${list.length}${found.more ? "（上限）" : ""} 件`}</span></TargetLine>;
     }
   } else {
     if (!list.length) return { rows: [], bar: null, wait: tg.optional ? null : <Note>{tg.word}なし</Note> };
