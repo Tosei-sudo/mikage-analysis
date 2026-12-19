@@ -146,6 +146,12 @@ describe("入力の部品", () => {
     const box = await panelOf("review");
     await expect.poll(async () => (await box.locator(".targetText").textContent())?.toLowerCase(), { timeout: 30_000 }).toContain(key.replace(/^id:/, ""));
     await box.locator(".reviewRow[data-key='']").waitFor({ timeout: 60_000 });
+    // 1 つずつの部品（画像の評価）は、いくつも選んだらその中から選ぶ
+    await page.locator("section[data-kind=imageCards] article[data-key]").nth(1).click({ modifiers: ["Control"] });
+    await box.getByText("選択 2 件から").waitFor({ timeout: 30_000 });
+    expect(await box.locator(`select[aria-label=対象の画像] option`).count()).toBe(2);
+    await card.click();
+    await expect.poll(async () => (await box.locator(".targetText").textContent())?.toLowerCase(), { timeout: 30_000 }).toContain(key.replace(/^id:/, ""));
   });
 
   it("判読済み・分担: 選んだ画像に判読済み・担当にする・保留・解除。MIKAGE が判読済みと分担の表に書く", async () => {
