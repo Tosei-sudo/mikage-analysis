@@ -775,6 +775,25 @@ export function selectRowsAs(p: Panel, rows: number[], label: string, add = fals
   if (own && label) selections.value = selections.peek().map((x) => (x === own ? { ...x, label } : x));
 }
 
+/**
+ * 部品から行を選ぶ（データの列 column の値 keys。撮像依頼の有効・無効のカード。add: Ctrl で足す・外す。keys なし・同じ 1 つを
+ * もう一度で解除）。label は 1 つのときの上の欄の言葉（依頼の名前）。
+ */
+export function selectKeys(p: Panel, column: string, keys: string[], label = "", add = false): void {
+  const own = selections.peek().find((x) => x.panel === p.id);
+  const others = selections.peek().filter((x) => x.panel !== p.id);
+  const had = own && own.dims.length === 1 && own.dims[0] === column && !own.not ? own.tuples.map((t) => String(t[0])) : [];
+  let list = keys;
+  if (add && had.length) list = keys.length === 1 && had.includes(keys[0]) ? had.filter((k) => k !== keys[0]) : [...had, ...keys.filter((k) => !had.includes(k))];
+  else if (!add && had.length === 1 && keys.length === 1 && had[0] === keys[0]) list = [];
+  const tuples = list.map((k) => [k]);
+  const sel: Selection | null = tuples.length && p.data && column
+    ? { panel: p.id, data: p.data, dims: [column], tuples, where: whereOf([column], tuples), label: list.length === 1 && label && !add ? label : labelOf([column], tuples, column) }
+    : null;
+  selections.value = sel ? [...others, sel] : others;
+  relink();
+}
+
 /** パネルの今の答えの行を見分ける値の組の、データのまとめ方（日ごと・月ごとのグラフ）。 */
 const binsOf = (p: Panel) => { const bin = binOf(p.build); return bin !== "" && p.build!.group ? { [p.build!.group]: bin } : {}; };
 

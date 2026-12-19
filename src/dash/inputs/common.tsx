@@ -19,6 +19,10 @@ export interface InputProps {
   wall: boolean;
   /** 対象（ほかのパネルで選んだ行。対象のない部品は []）。 */
   targets: TargetRow[];
+  /** 一覧を自分で出す部品（target.scope）: ほかのパネルの選択で絞ったこのパネルのデータの ID（選んでいなければ null）。 */
+  scope?: Set<string> | null;
+  /** 一覧を自分で出す部品: このパネルのデータの ID の列（部品から選ぶとき。なければ ""）。 */
+  column?: string;
   /** 部品への頼み（POST mikage/input/<部品>/<path>。答えに wrote があれば読み直す）。 */
   call: <T>(path: string, body?: unknown) => Promise<T>;
 }
