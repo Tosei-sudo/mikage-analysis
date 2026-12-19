@@ -185,8 +185,8 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
             {f.id ? <Button size="xs" variant="ghost" className="ml-auto" onClick={fresh}><PlusIcon />新しく</Button> : null}
           </Bar>
           <FieldRow label="題名" as="label"><Input className="h-7 flex-1" value={f.title} aria-label="題名" onChange={(e) => set({ title: e.target.value })} /></FieldRow>
-          <FieldRow label="出来事の日時" as="label"><Input className="h-7 w-40" value={f.time} placeholder="YYYY-MM-DD HH:MM" aria-label="出来事の日時" onChange={(e) => set({ time: e.target.value })} /></FieldRow>
-          <FieldRow label="発表日時" as="label"><Input className="h-7 w-40" value={f.published} placeholder="YYYY-MM-DD HH:MM" aria-label="発表日時" onChange={(e) => set({ published: e.target.value })} /></FieldRow>
+          <FieldRow label="出来事の日時" as="label"><Input className="h-7 w-44" value={f.time} placeholder="YYYY-MM-DD HH:MM" aria-label="出来事の日時" onChange={(e) => set({ time: e.target.value })} /></FieldRow>
+          <FieldRow label="発表日時" as="label"><Input className="h-7 w-44" value={f.published} placeholder="YYYY-MM-DD HH:MM" aria-label="発表日時" onChange={(e) => set({ published: e.target.value })} /></FieldRow>
           <FieldRow label="出典"><Input className="h-7 min-w-24 flex-1" value={f.source} placeholder="〇〇新聞・〇〇省 など" aria-label="出典" onChange={(e) => set({ source: e.target.value })} /></FieldRow>
           <FieldRow label="文書番号・URL"><Input className="h-7 flex-1" value={f.sourceRef} aria-label="文書番号・URL" onChange={(e) => set({ sourceRef: e.target.value })} /></FieldRow>
           <FieldRow label="確度">
