@@ -34,6 +34,7 @@ import { OutageInput } from "./inputs/Outage";
 import { RequestBoardInput } from "./inputs/RequestBoard";
 import { RequestDetailInput } from "./inputs/RequestDetail";
 import { OrgAreasInput } from "./inputs/OrgAreas";
+import { PlanFilesInput } from "./inputs/PlanFiles";
 
 /** 部品の本体（1 行 1 部品）。 */
 const BODIES: Record<string, ComponentType<InputProps>> = {
@@ -59,6 +60,7 @@ const BODIES: Record<string, ComponentType<InputProps>> = {
   request_board: RequestBoardInput,
   request_detail: RequestDetailInput,
   org_areas: OrgAreasInput,
+  plan_files: PlanFilesInput,
 };
 
 function Center({ children }: { children: ReactNode }) {
