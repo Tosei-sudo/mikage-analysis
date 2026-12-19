@@ -390,16 +390,19 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
       (rows, add, extent) => areaRef.current(rows, add, extent), () => setPopup(null));
     ctl.current.onMeasure = setMeasure;
     ctl.current.onDrawn = dr.finishDraw;
+    ctl.current.onEdited = dr.editShape;
+    ctl.current.onPart = (i) => { dr.removePart(i); };
     return () => { ctl.current?.dispose(); ctl.current = null; };
   }, []);
   // 入力の部品の「地図で置く・描く」: どの地図でも描ける。描いた形・部品の今の形を重ねる
   const drawAsk = dr.drawAsk.value;
   const drawnShapes = dr.drawnShapes.value;
   const shownShapes = dr.shownShapes.value;
-  useEffect(() => { ctl.current?.setDraw(drawAsk?.kind ?? null); if (drawAsk) setPopup(null); }, [drawAsk]);
+  useEffect(() => { ctl.current?.setDraw(drawAsk); if (drawAsk) setPopup(null); }, [drawAsk]);
   useEffect(() => {
     const owners = new Set([...Object.keys(shownShapes), ...Object.keys(drawnShapes)]);
-    ctl.current?.setSketch([...owners].flatMap((o): { shape: dr.Shape; drawn: boolean }[] => (drawnShapes[o] ? [{ shape: drawnShapes[o], drawn: true }] : shownShapes[o] ? [{ shape: shownShapes[o], drawn: false }] : [])));
+    ctl.current?.setSketch([...owners].flatMap((o): { owner: string; shape: dr.Shape; drawn: boolean }[] =>
+      (drawnShapes[o] ? [{ owner: o, shape: drawnShapes[o], drawn: true }] : shownShapes[o] ? [{ owner: o, shape: shownShapes[o], drawn: false }] : [])));
   }, [drawnShapes, shownShapes]);
   const focus = dr.focusShapes.value;
   useEffect(() => { if (focus) ctl.current?.showSketch(); }, [focus]);
@@ -507,8 +510,8 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
         </div>
         {drawAsk ? (
           <div className="mapDrawAsk absolute bottom-1.5 left-1/2 z-10 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1.5 rounded border border-orange-400 bg-card/95 px-2 py-0.5 text-xs shadow-xs">
-            <span className="overflow-hidden text-ellipsis whitespace-nowrap"><b>{drawAsk.label}</b>: {drawAsk.kind === "point" ? "地図をクリックして置く" : drawAsk.add ? "足す範囲の頂点をクリック、ダブルクリックで終わり" : "頂点をクリック、ダブルクリックで終わり"}（Esc でやめる）</span>
-            <Button variant="ghost" size="xs" className="h-5 px-1.5" onClick={() => dr.stopDraw()}>やめる</Button>
+            <span className="overflow-hidden text-ellipsis whitespace-nowrap"><b>{drawAsk.label}</b>: {dr.askText(drawAsk)}（Esc {drawAsk.how === "vertices" || drawAsk.how === "remove" ? "で終わる" : "でやめる"}）</span>
+            <Button variant="ghost" size="xs" className="h-5 px-1.5" onClick={() => dr.stopDraw()}>{drawAsk.how === "vertices" || drawAsk.how === "remove" ? "終わる" : "やめる"}</Button>
           </div>
         ) : null}
         {measure ? <div className="mapMeasure pointer-events-none absolute bottom-1.5 left-1/2 z-10 -translate-x-1/2 rounded border bg-card/90 px-2 py-0.5 text-xs font-medium shadow-xs">{measure}</div> : null}

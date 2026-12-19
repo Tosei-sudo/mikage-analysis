@@ -3,7 +3,7 @@
 // 「新規」と同じ（承認制のチームでは申請中、まとめ役は有効。申請を記録）。そのほかの条件と、依頼を直すのは QGIS の撮像依頼で。
 // 書くのは MIKAGE（mikage/input/request/teams・save）。
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDownIcon, ChevronRightIcon, PenLineIcon, PlusIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, EraserIcon, MoveIcon, PenLineIcon, PlusIcon, XIcon } from "lucide-react";
 import { Bar, FieldRow, Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -12,7 +12,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { status } from "../../core/esri.js";
-import { askDraw, closedRings, drawAsk, drawnOf, hasShape, setDrawn, shapeText, stopDraw } from "../drawn";
+import { askDraw, askEdit, closedRings, drawAsk, drawnOf, hasShape, partsOf, setDrawn, shapeText, stopDraw } from "../drawn";
 import * as masters from "../masters";
 import { type InputProps, useAct } from "./common";
 import { type SatNode, addDays, leavesOf, satText } from "./forms";
@@ -98,7 +98,7 @@ export function RequestInput({ p, state, wall, call }: InputProps) {
     });
   };
   const shape = drawnOf(owner);
-  const drawing = drawAsk.value?.owner === owner;
+  const how = drawAsk.value?.owner === owner ? drawAsk.value.how : null;
   const areas = useMemo(() => (masters.areas.value?.areas ?? []).filter((a) => a.active && a.id), [masters.areas.value]); // eslint-disable-line react-hooks/exhaustive-deps
   const area = by === "area" ? areas.find((a) => areaText.trim() && (a.id === areaText.trim() || `${a.name}（${a.id}）` === areaText.trim() || a.name === areaText.trim())) ?? null : null;
   const where = by === "draw" ? (hasShape(shape) ? { rings: closedRings(shape!) } : null) : area ? { namedAreaId: area.id } : null;
@@ -132,11 +132,17 @@ export function RequestInput({ p, state, wall, call }: InputProps) {
         </NativeSelect>
         {by === "draw" ? (
           <>
-            <Button size="xs" variant={drawing ? "default" : "outline"} className="drawArea" disabled={wall} title="ダッシュボードの地図のパネルで範囲を描く（もう一度押すとやめる）"
-              onClick={() => askDraw(owner, "polygon", "撮像依頼の範囲")}><PenLineIcon />{drawing ? "描いている…" : "地図で描く"}</Button>
+            <Button size="xs" variant={how === "new" ? "default" : "outline"} className="drawArea" disabled={wall} title="ダッシュボードの地図のパネルで範囲を描く（もう一度押すとやめる）"
+              onClick={() => askDraw(owner, "polygon", "撮像依頼の範囲")}><PenLineIcon />{how === "new" ? "描いている…" : "地図で描く"}</Button>
             {hasShape(shape) ? (
               <>
-                <Button size="xs" variant="ghost" title="範囲をもう 1 か所" disabled={wall} onClick={() => askDraw(owner, "polygon", "撮像依頼の範囲", true)}><PlusIcon />足す</Button>
+                <Button size="xs" variant={how === "add" ? "default" : "ghost"} title="範囲をもう 1 か所（重なる部分は 1 つにまとめる）" disabled={wall} onClick={() => askDraw(owner, "polygon", "撮像依頼の範囲", true)}><PlusIcon />足す</Button>
+                <Button size="xs" variant={how === "vertices" ? "default" : "ghost"} title="地図で頂点をドラッグで動かす・辺をドラッグで頂点を足す・ダブルクリックで頂点を消す" disabled={wall}
+                  onClick={() => askEdit(owner, "vertices", "撮像依頼の範囲")}><MoveIcon />頂点を直す</Button>
+                {partsOf(shape?.rings ?? []).length > 1 ? (
+                  <Button size="xs" variant={how === "remove" ? "default" : "ghost"} title="地図で押した部分を外す" disabled={wall}
+                    onClick={() => askEdit(owner, "remove", "撮像依頼の範囲")}><EraserIcon />部分を消す</Button>
+                ) : null}
                 <Button size="xs" variant="ghost" title="描いた範囲を消す" disabled={wall} onClick={() => setDrawn(owner, null)}><XIcon />消す</Button>
               </>
             ) : null}

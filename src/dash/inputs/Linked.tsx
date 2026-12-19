@@ -1,7 +1,7 @@
 // 入力の部品（2 段目: 参考情報・イベント・個人の関心地域）が共に使うもの: ほかのパネルで選んだ行を MIKAGE の項目に
 // （何の行かは、データの表の種類と対象の列から）、地図のパネルで置く・描く形の欄。
 import { useEffect, useMemo } from "react";
-import { CrosshairIcon, MapPinIcon, PentagonIcon, PlusIcon, XIcon } from "lucide-react";
+import { CrosshairIcon, EraserIcon, MapPinIcon, MoveIcon, PentagonIcon, PlusIcon, XIcon } from "lucide-react";
 import { Note } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import * as sql from "../../ui/sql/state";
@@ -31,7 +31,7 @@ export function useLinkItems(p: Panel, part: InputPart, targets: TargetRow[]): {
   return { table, type, thing, items: (of = "row") => (type ? linkItems(targets, table, type, of) : []) };
 }
 
-/** 地図のパネルで置く・描く形の欄（今の形・描いた形・地図で置く／描く・足す・外す・地図で見る）。 */
+/** 地図のパネルで置く・描く形の欄（今の形・描いた形・地図で置く／描く・足す・頂点を直す・部分を消す・外す・地図で見る）。 */
 export function ShapeField({ owner, kind, label, shown, word, disabled, onClear, empty = "なし" }: {
   owner: string; kind: dr.DrawKind; label: string; shown: dr.Shape | null; word: string; disabled?: boolean; onClear?: () => void; empty?: string;
 }) {
@@ -43,6 +43,8 @@ export function ShapeField({ owner, kind, label, shown, word, disabled, onClear,
   useEffect(() => () => dr.forget(owner), [owner]);
   const now = drawn ?? shown;
   const Icon = kind === "point" ? MapPinIcon : PentagonIcon;
+  const how = asking ? ask.how : null;
+  const parts = kind === "polygon" && dr.hasShape(now) ? dr.partsOf(now?.rings ?? []).length : 0;
   return (
     <div className="shapeField flex min-w-0 flex-wrap items-center gap-1.5">
       <span className={drawn ? "shapeText font-medium text-orange-600 dark:text-orange-400" : "shapeText"}>
@@ -50,19 +52,27 @@ export function ShapeField({ owner, kind, label, shown, word, disabled, onClear,
       </span>
       {!disabled ? (
         <>
-          <Button size="xs" variant={asking && !ask?.add ? "default" : "outline"} className="drawButton" onClick={() => dr.askDraw(owner, kind, label)}
+          <Button size="xs" variant={how === "new" ? "default" : "outline"} className="drawButton" onClick={() => dr.askDraw(owner, kind, label)}
             title={kind === "point" ? "ダッシュボードの地図のパネルをクリックして置く" : "ダッシュボードの地図のパネルで頂点をクリック、ダブルクリックで終わり"}>
             <Icon />{kind === "point" ? "地図で置く" : "地図で描く"}
           </Button>
-          {kind === "polygon" && dr.hasShape(now) ? (
-            <Button size="xs" variant={asking && ask?.add ? "default" : "ghost"} onClick={() => dr.askDraw(owner, kind, label, true)} title="もう 1 か所描いて足す"><PlusIcon />足す</Button>
+          {parts ? (
+            <>
+              <Button size="xs" variant={how === "add" ? "default" : "ghost"} className="addPartButton" onClick={() => dr.askDraw(owner, kind, label, true)} title="もう 1 か所描いて足す（重なる部分は 1 つにまとめる）"><PlusIcon />足す</Button>
+              <Button size="xs" variant={how === "vertices" ? "default" : "ghost"} className="editVerticesButton" onClick={() => dr.askEdit(owner, "vertices", label)}
+                title="地図で頂点をドラッグで動かす・辺をドラッグで頂点を足す・ダブルクリックで頂点を消す"><MoveIcon />頂点を直す</Button>
+              {parts > 1 ? (
+                <Button size="xs" variant={how === "remove" ? "default" : "ghost"} className="removePartButton" onClick={() => dr.askEdit(owner, "remove", label)}
+                  title="地図で押した部分を外す（最後の 1 つは外さない）"><EraserIcon />部分を消す</Button>
+              ) : null}
+            </>
           ) : null}
           {drawn ? <Button size="xs" variant="ghost" onClick={() => dr.setDrawn(owner, null)} title="描いた形を取り消す（今の形に戻す）">描き直し</Button> : null}
           {!drawn && dr.hasShape(shown) && onClear ? <Button size="xs" variant="ghost" onClick={onClear} title={`${word}を外す`}><XIcon />外す</Button> : null}
         </>
       ) : null}
       {dr.hasShape(now) ? <Button size="icon-xs" variant="ghost" aria-label="地図で見る" title="地図のパネルで見る" onClick={dr.focusOnMap}><CrosshairIcon /></Button> : null}
-      {asking ? <Note className="w-full">ダッシュボードの地図のパネルで{kind === "point" ? "クリックして置く" : "描く"}（地図のパネルがなければ「パネルを追加」で地図を）</Note> : null}
+      {asking ? <Note className="w-full">ダッシュボードの地図のパネルで{dr.askText(ask)}（地図のパネルがなければ「パネルを追加」で地図を）</Note> : null}
     </div>
   );
 }

@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 // 段 3 の入力の部品のアイコン
 import { CameraIcon, FilePenLineIcon, MegaphoneIcon, SatelliteDishIcon } from "lucide-react";
-import { FileTextIcon, KanbanIcon } from "lucide-react"; // 入力の部品（追加）
+import { FileTextIcon, KanbanIcon, LandPlotIcon } from "lucide-react"; // 入力の部品（追加）
 import { FerrisWheelIcon } from "lucide-react"; // 隠し部品
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
@@ -69,6 +69,7 @@ const INPUT_ICONS: Record<string, ReactNode> = {
   // 追加の部品
   request_board: <KanbanIcon />,
   request_detail: <FileTextIcon />,
+  org_areas: <LandPlotIcon />,
 };
 
 /** 編集中にパネルを運んで端に寄せたとき、自動でスクロールし始める幅（px）と、1 こまに動く量の上限（px）。 */
