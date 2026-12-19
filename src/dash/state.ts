@@ -17,7 +17,9 @@ import { dateNames } from "../sql/dates";
 import {
   type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Layout, type LinkMode, type Panel, type PanelKind, type SelValue, type TreeMode, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql,
   binOf, builtPanel, compact, defaultLink, freeSpot, hashOf, isTreeMode, layoutValue, moveTo, newGauge, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor,
+  LAYER_SEP, ofPanel, sameAnswer, withLayers,
 } from "./model";
+import type { KeptQuery } from "../sql/plan";
 import { isEmpty, selectorFromText, selectorKey, selectorLabel, selectorText, selectorValues, selectorWhere, selectorWithin } from "./selector";
 import { isPeriod, periodLabel, periodRange, periodWhere } from "./period";
 import { type Metric, expandMetrics, metricsFor, renameMetric } from "./metrics";
@@ -29,7 +31,7 @@ import { type Arrange, arrange } from "./arrange";
 import { forget, touch } from "./prefs";
 import { type Suggestion, suggestPanels } from "./suggest";
 import { prefs } from "./prefs";
-import type { Made } from "./templates";
+import { type Made, Resolver, satelliteData, satelliteMap } from "./templates";
 import * as masters from "./masters";
 import { COLUMN_NAMES, guessColumn, treeSelector } from "./trees";
 
@@ -286,6 +288,9 @@ export function createFrom(m: Made): void {
  */
 export const wantsShapeFor = (kind: PanelKind | "data", text: string) => (kind === "data" || kind === "map") && selectsAll(text);
 
+/** id のパネル（地図に重ねたレイヤーのパネル「<パネル>~<レイヤー>」も）。 */
+export const panelById = (id: string, panels: Panel[] = layout.peek().panels): Panel | undefined => withLayers(panels).find((x) => x.id === id);
+
 const queue = new Set<string>();
 const forced = new Set<string>();
 let looping = false;
@@ -302,6 +307,7 @@ function stopRuns(): void {
   epoch++;
   queue.clear();
   forced.clear();
+  dropKept();
 }
 
 /** パネルを問い直す（並べた順に 1 つずつ）。 */
@@ -309,7 +315,7 @@ export function schedule(ids: string[], force = false): void {
   const next = { ...results.peek() };
   const local: string[] = [];
   for (const id of ids) {
-    const p = layout.peek().panels.find((x) => x.id === id);
+    const p = panelById(id);
     if (!p || !p.text.trim()) {
       delete next[id];
       continue;
@@ -332,18 +338,18 @@ export function runAll(): void {
   refreshPresets();
   loadMasters();
   loadData(layout.peek().data.map((d) => d.name));
-  schedule(layout.peek().panels.filter((p) => !p.data).map((p) => p.id));
+  schedule(withLayers(layout.peek().panels).filter((p) => !p.data).map((p) => p.id));
 }
 
 async function loop(): Promise<void> {
   looping = true;
   try {
     while (queue.size) {
-      const order = layout.peek().panels.map((p) => p.id);
+      const order = withLayers(layout.peek().panels).map((p) => p.id);
       const id = [...queue].sort((a, b) => order.indexOf(a) - order.indexOf(b))[0];
       queue.delete(id);
       const force = forced.delete(id);
-      const p = layout.peek().panels.find((x) => x.id === id);
+      const p = panelById(id);
       if (p) await runOne(p, force);
     }
     lastRun.value = Date.now();
@@ -365,8 +371,11 @@ export function panelText(p: Panel): string {
 async function runOne(p: Panel, force: boolean): Promise<void> {
   const mine = epoch;
   let r: PanelResult;
+  let held: KeptQuery | null = null;
   try {
-    let a = await sql.query(p.lang, panelText(p), values.peek(), { force, cancelled: () => mine !== epoch, shape: wantsShapeFor(p.kind, p.text) });
+    // 更新の間隔のある SQL のパネル: 読んだ表を持っておき、あとはサーバーへ聞かずに計算し直す
+    const keep = p.tick && p.lang === "sql" ? (k: KeptQuery) => { held = k; } : undefined;
+    let a = await sql.query(p.lang, panelText(p), values.peek(), { force, cancelled: () => mine !== epoch, shape: wantsShapeFor(p.kind, p.text), keep });
     let scriptError = "";
     if (p.script.trim()) {
       try {
@@ -380,10 +389,18 @@ async function runOne(p: Panel, force: boolean): Promise<void> {
   } catch (e) {
     r = e instanceof sql.ManyReads ? { state: "many", requests: e.requests, error: e.message } : { state: "error", error: (e as Error).message };
   }
-  if (mine !== epoch) return;
+  const k = held as KeptQuery | null;
+  if (mine !== epoch) {
+    k?.close();
+    return;
+  }
   // 問うている間にパネルを変えたら、その結果は捨てる（もう一度問う）
-  const now = layout.peek().panels.find((x) => x.id === p.id);
-  if (!now || now.text !== p.text || now.lang !== p.lang || now.script !== p.script) return;
+  const now = panelById(p.id);
+  if (!now || now.text !== p.text || now.lang !== p.lang || now.script !== p.script) {
+    k?.close();
+    return;
+  }
+  setKept(p.id, k);
   setResult(p.id, r);
 }
 
@@ -530,12 +547,17 @@ function setData(name: string, r: DataResult | null): void {
   dataResults.value = next;
 }
 
-/** データを読む（MIKAGE から。読めたらページの中の SQLite に入れ、データのパネルを問い直す）。force で要求が多くても読む。 */
-export function loadData(names: string[], force = false): void {
+/**
+ * データを読む（MIKAGE から。読めたらページの中の SQLite に入れ、データのパネルを問い直す）。force で要求が多くても読む。
+ * quiet: 読み直す間隔で読み直す（読み込み中の印を出さず、読めるまで今の答えのまま）。
+ */
+export function loadData(names: string[], force = false, quiet = false): void {
   const defs = layout.peek().data.filter((d) => names.includes(d.name));
   if (!defs.length) return;
-  for (const d of defs) setData(d.name, { ...dataResults.peek()[d.name], state: "running" });
-  markRunning(defs.map((d) => d.name));
+  if (!quiet) {
+    for (const d of defs) setData(d.name, { ...dataResults.peek()[d.name], state: "running" });
+    markRunning(defs.map((d) => d.name));
+  }
   const mine = dataEpoch;
   // 同じデータを読み直し始めたら、前の読み込みの答えは捨てる（後から届いた古い答えで上書きしない）
   const turn = new Map(defs.map((d) => [d.name, (loadTurn.get(d.name) ?? 0) + 1]));
@@ -548,20 +570,24 @@ export function loadData(names: string[], force = false): void {
       try {
         if (!d.text.trim()) throw new Error("問いなし");
         const own = Object.fromEntries(parameters(d.text).map((n) => [n, values.peek()[n] ?? ""]));
-        const a = await sql.query(d.lang, d.text, own, { force, cancelled: () => stale(d.name), shape: wantsShapeFor("data", d.text) });
+        let seen = "";
+        const a = await sql.query(d.lang, d.text, own, { force, cancelled: () => stale(d.name), shape: wantsShapeFor("data", d.text), stamps: (x) => { seen = x; } });
         if (stale(d.name)) continue;
+        stamps.set(d.name, seen);
         const problems: string[] = [];
         store.load(d.name, withCalc(a, d.calc, problems));
         r = { state: "done", rows: a.rows.length, columns: store.columns(d.name), cut: a.cut, ...(problems.length ? { problems } : {}) };
         if (problems.length) status(`データ「${d.name}」: ${problems.join("。")}`, "warn");
       } catch (e) {
         if (stale(d.name)) continue;
+        // 読み直す間隔で読めなかった: 前のデータのまま（次の間隔でまた）
+        if (quiet && dataResults.peek()[d.name]?.state === "done") continue;
         r = e instanceof sql.ManyReads ? { state: "many", requests: e.requests, error: e.message } : { state: "error", error: (e as Error).message };
       }
       setData(d.name, r);
       // 組織で絞る条件はデータの列（日時・対象物）を見る
       refreshTrees();
-      relink();
+      relink(undefined, quiet);
     }
     lastRun.value = Date.now();
   })();
@@ -571,7 +597,7 @@ export function loadData(names: string[], force = false): void {
 function markRunning(names: string[]): void {
   const set = new Set(names);
   const next = { ...results.peek() };
-  for (const p of layout.peek().panels) if (p.data && set.has(p.data)) next[p.id] = { ...next[p.id], state: "running" };
+  for (const p of withLayers(layout.peek().panels)) if (p.data && set.has(p.data)) next[p.id] = { ...next[p.id], state: "running" };
   results.value = next;
 }
 
@@ -676,17 +702,27 @@ function linkedResult(p: Panel): PanelResult {
   }
 }
 
-/** データのパネルを問い直す（ページの中の SQLite だけ。ids なしはデータのパネルすべて）。 */
-export function relink(ids?: string[]): void {
+/**
+ * データのパネルを問い直す（ページの中の SQLite だけ。ids なしはデータのパネルすべて）。
+ * keepAt: 読み直す間隔で読み直したとき（「いつの答え」を前のままにして、地図を寄せ直さない）。
+ */
+export function relink(ids?: string[], keepAt = false): void {
   const want = ids ? new Set(ids) : null;
   const next = { ...results.peek() };
-  for (const p of layout.peek().panels) {
+  for (const p of withLayers(layout.peek().panels)) {
     if (!p.data || (want && !want.has(p.id))) continue;
     if (!p.text.trim()) {
       delete next[p.id];
       continue;
     }
-    next[p.id] = linkedResult(p);
+    const was = next[p.id];
+    const r = linkedResult(p);
+    if (keepAt && was?.answer && r.answer) {
+      r.answer.at = was.answer.at;
+      if (r.base && was.base) r.base.at = was.base.at;
+      else if (r.base) r.base.at = was.answer.at;
+    }
+    next[p.id] = r;
   }
   results.value = next;
 }
@@ -744,7 +780,9 @@ export function excludeRows(p: Panel, rows: number[]): void {
 /** ほかのパネルの選択への反応を変える（見ているときは保存しない一時の変更）。 */
 export function setLink(id: string, link: LinkMode): void {
   const l = layout.peek();
-  const panels = l.panels.map((p) => (p.id === id ? { ...p, link } : p));
+  const [host, layer] = id.split(LAYER_SEP);
+  const panels = l.panels.map((p) => (p.id === id ? { ...p, link }
+    : layer && p.id === host ? { ...p, layers: (p.layers ?? []).map((x) => (x.id === layer ? { ...x, link } : x)) } : p));
   if (editing.peek()) change({ ...l, panels });
   else layout.value = { ...l, panels };
   relink([id]);
@@ -769,8 +807,11 @@ export function setDataDefs(data: DataDef[], links: DataLink[], renames: Record<
   const names = new Set(data.map((d) => d.name));
   const panels = layout.peek().panels.map((p) => {
     const to = renames[p.data];
-    if (!to || to === p.data) return p;
-    return { ...p, data: to, text: p.build ? buildSql(p.kind, to, p.build) : p.text };
+    // 地図に重ねたレイヤーのデータも付け替える
+    const layers = p.layers?.some((l) => renames[l.data] && renames[l.data] !== l.data)
+      ? { layers: p.layers.map((l) => (renames[l.data] && renames[l.data] !== l.data ? { ...l, data: renames[l.data] } : l)) } : {};
+    if (!to || to === p.data) return { ...p, ...layers };
+    return { ...p, ...layers, data: to, text: p.build ? buildSql(p.kind, to, p.build) : p.text };
   });
   change({ ...layout.peek(), data, links: links.filter((l) => names.has(l.from) && names.has(l.to)), panels });
   for (const d of before) if (!names.has(d.name)) {
@@ -921,15 +962,20 @@ function swap(to: Layout): void {
     store.drop(d.name);
     setData(d.name, null);
   }
-  for (const p of before.panels) if (!to.panels.some((x) => x.id === p.id)) setResult(p.id, null);
+  const was = withLayers(before.panels);
+  const all = withLayers(to.panels);
+  for (const p of was) if (!all.some((x) => x.id === p.id)) {
+    setResult(p.id, null);
+    setKept(p.id, null);
+  }
   if (maximized.peek() && !to.panels.some((x) => x.id === maximized.peek())) maximized.value = null;
-  selections.value = selections.peek().filter((x) => to.panels.some((p) => p.id === x.panel && p.data === x.data));
+  selections.value = selections.peek().filter((x) => all.some((p) => p.id === x.panel && p.data === x.data));
   full.clear();
   const reload = to.data.filter((d) => { const b = before.data.find((x) => x.name === d.name); return !b || b.text !== d.text || b.lang !== d.lang; }).map((d) => d.name);
   if (reload.length) loadData(reload);
-  const changed = to.panels.filter((p) => {
-    const b = before.panels.find((x) => x.id === p.id);
-    return !b || b.text !== p.text || b.lang !== p.lang || b.script !== p.script || b.kind !== p.kind || b.data !== p.data;
+  const changed = all.filter((p) => {
+    const b = was.find((x) => x.id === p.id);
+    return !b || b.text !== p.text || b.lang !== p.lang || b.script !== p.script || b.kind !== p.kind || b.data !== p.data || (b.tick ?? 0) !== (p.tick ?? 0);
   });
   if (changed.length) schedule(changed.map((p) => p.id));
   relink();
@@ -977,14 +1023,14 @@ export async function cancelEdit(): Promise<void> {
     dirty.value = false;
   });
   clearHistory();
-  selections.value = selections.peek().filter((x) => layout.peek().panels.some((p) => p.id === x.panel && p.data === x.data));
+  selections.value = selections.peek().filter((x) => withLayers(layout.peek().panels).some((p) => p.id === x.panel && p.data === x.data));
   full.clear();
   // データを変えていたら読み直す（変えていなければ置き場のまま）
   const now = layout.peek().data;
   const changed = now.filter((d) => { const b = before.find((x) => x.name === d.name); return !b || b.text !== d.text || b.lang !== d.lang; }).map((d) => d.name);
   for (const d of before) if (!now.some((x) => x.name === d.name)) store.drop(d.name);
   if (changed.length) loadData(changed);
-  schedule(layout.peek().panels.map((p) => p.id));
+  schedule(withLayers(layout.peek().panels).map((p) => p.id));
 }
 
 /** 動かす・大きさを変える。 */
@@ -1023,6 +1069,41 @@ export function blankTree(mode: TreeMode): Panel {
   return { ...p, ...freeSpot(layout.peek().panels, w, h), w, h, data, title, selector: treeSelector(mode, store.columns(data), {}, data ? timeColumnOf(data) : "") };
 }
 
+/** 設定ファイルの表（ひな形・MIKAGE の部品の表と列の名前）。 */
+export const resolver = () => new Resolver(sql.tables.peek().map((t) => ({ name: t.name, kind: t.kind, roles: t.roles, columns: t.columns })));
+
+/**
+ * MIKAGE の部品「衛星の位置」: 地図（今の位置・前後 15 分の軌跡）を足す。データ「衛星」（衛星カタログの TLE）がなければ足し、
+ * 衛星の条件（ほかのデータの衛星の列）があれば、その列と衛星の名前をつなぐ（条件で地図も絞る）。
+ */
+export function addSatellitePositions(): void {
+  const r = resolver();
+  if (!r.has("TBL_SATELLITE")) {
+    status("設定ファイルに衛星カタログ（satelliteCatalogs）なし", "bad");
+    return;
+  }
+  const l = layout.peek();
+  const made = satelliteData(r);
+  let name = l.data.find((d) => d.text === made.text)?.name;
+  const data = [...l.data];
+  if (!name) {
+    name = made.name;
+    for (let n = 2; data.some((d) => d.name === name); n++) name = `${made.name}${n}`;
+    data.push({ ...made, name });
+  }
+  const links = [...l.links];
+  for (const p of l.panels) {
+    const s = p.kind === "selector" ? p.selector : undefined;
+    if (!s || s.mode !== "satellite" || !p.data || p.data === name || !s.column) continue;
+    if (links.some((x) => (x.from === p.data && x.to === name) || (x.from === name && x.to === p.data))) continue;
+    links.push({ from: p.data, fromColumn: s.column, to: name, toColumn: "衛星" });
+  }
+  if (data.length !== l.data.length || links.length !== l.links.length) setDataDefs(data, links);
+  const [w, h] = [8, 8];
+  putPanel(satelliteMap(panelId(layout.peek().panels.map((p) => p.id)), name, [0, 0, w, h]));
+  status("「衛星の位置」を追加（パネルの編集で変更）");
+}
+
 /** パネルを入れる（同じ id があれば置き換え、なければ空いているところに足す）。 */
 export function putPanel(given: Panel): void {
   // データから項目と値を選んだパネルは、SQL・グラフをここで（ひな形・言葉・式から入れたときも）
@@ -1050,7 +1131,28 @@ export function putPanel(given: Panel): void {
     full.delete(p.id);
     if (had?.data !== p.data || !p.data) selections.value = selections.peek().filter((x) => x.panel !== p.id);
     schedule([p.id]);
-  } else if (!had || had.text !== p.text || had.lang !== p.lang || had.script !== p.script || had.kind !== p.kind || had.data) schedule([p.id]);
+  } else if (!had || had.text !== p.text || had.lang !== p.lang || had.script !== p.script || had.kind !== p.kind || had.data || (had.tick ?? 0) !== (p.tick ?? 0)) schedule([p.id]);
+  putLayers(had, p);
+}
+
+/** 地図に重ねたレイヤーを変えた: 消したレイヤーの答え・選択を落とし、変えたレイヤーを問い直す。 */
+function putLayers(had: Panel | undefined, p: Panel): void {
+  const before = had ? withLayers([had]).slice(1) : [];
+  const now = withLayers([p]).slice(1);
+  const gone = before.filter((b) => !now.some((x) => x.id === b.id));
+  for (const b of gone) {
+    setResult(b.id, null);
+    setKept(b.id, null);
+  }
+  const changed = now.filter((x) => {
+    const b = before.find((y) => y.id === x.id);
+    return !b || b.text !== x.text || b.lang !== x.lang || b.data !== x.data || (b.tick ?? 0) !== (x.tick ?? 0);
+  });
+  const dropped = new Set([...gone, ...changed.filter((x) => before.find((y) => y.id === x.id)?.data !== x.data)].map((x) => x.id));
+  if (dropped.size && selections.peek().some((x) => dropped.has(x.panel))) selections.value = selections.peek().filter((x) => !dropped.has(x.panel));
+  for (const x of changed) full.delete(x.id);
+  if (changed.length) schedule(changed.map((x) => x.id));
+  else if (gone.length) relink();
 }
 
 export function removePanel(id: string): void {
@@ -1062,10 +1164,14 @@ export function removePanel(id: string): void {
     panels = [...others, { ...rest, ...freeSpot(others, q.w, q.h) }];
   }
   if (maximized.peek() === id) maximized.value = null;
+  const gone = withLayers(layout.peek().panels).filter((p) => ofPanel(p.id, id));
   change({ ...layout.peek(), panels });
-  setResult(id, null);
-  if (selections.peek().some((x) => x.panel === id)) {
-    selections.value = selections.peek().filter((x) => x.panel !== id);
+  for (const p of gone) {
+    setResult(p.id, null);
+    setKept(p.id, null);
+  }
+  if (selections.peek().some((x) => ofPanel(x.panel, id))) {
+    selections.value = selections.peek().filter((x) => !ofPanel(x.panel, id));
     relink();
   }
 }
@@ -1205,7 +1311,7 @@ export function applyBookmark(b: Bookmark, run = true): void {
   const l = layout.peek();
   const sels: Selection[] = [];
   for (const x of b.sels) {
-    const p = l.panels.find((q) => q.id === x.panel);
+    const p = panelById(x.panel, l.panels);
     if (!p?.data) continue;
     if (x.pick) {
       const y = selectorSelection(p, x.pick);
@@ -1451,6 +1557,137 @@ export async function addTo(target: string, p: Panel): Promise<void> {
     status(`追加に失敗: ${(e as Error).message}`, "bad", true);
   }
 }
+
+// ---- 更新の間隔・読み直す間隔 --------------------------------------------------------------------------
+
+/** 更新の間隔のある自分の問いのパネル: 読んだ表を入れたままのデータベース（パネルの id → 問い）。 */
+const kept = new Map<string, KeptQuery>();
+
+function setKept(id: string, k: KeptQuery | null): void {
+  const had = kept.get(id);
+  if (had && had !== k) had.close();
+  if (k) kept.set(id, k);
+  else kept.delete(id);
+}
+
+function dropKept(): void {
+  for (const k of kept.values()) k.close();
+  kept.clear();
+}
+
+
+const sameSet = (a?: Set<number>, b?: Set<number>) => a === b || (Boolean(a) && Boolean(b) && a!.size === b!.size && [...a!].every((x) => b!.has(x)));
+
+/** 計算し直している途中のパネル（重ねて計算しない）。 */
+const ticking = new Set<string>();
+
+/**
+ * パネル（地図に重ねたレイヤーも）を、ページの中で計算し直す（更新の間隔。サーバーへは聞かない）。
+ * 答えが変わったときだけ値を差し替え、「いつの答え」はそのまま（地図を寄せ直さない・表のスクロールを保つ）。
+ */
+export async function tick(id: string): Promise<void> {
+  const p = panelById(id);
+  const r = results.peek()[id];
+  if (ticking.has(id) || !p || !r?.answer || r.state !== "done") return;
+  ticking.add(id);
+  const mine = epoch;
+  try {
+    let next: PanelResult;
+    if (p.data) {
+      if (dataResults.peek()[p.data]?.state !== "done") return;
+      const had = full.get(id);
+      full.delete(id);
+      next = linkedResult(p);
+      const now = full.get(id);
+      if (had && now) now.answer.at = had.answer.at;
+      if (next.state !== "done" || !next.answer) return;
+    } else {
+      const k = kept.get(id);
+      if (!k) return;
+      const t = k.run();
+      let a: sql.Answer = { columns: t.columns, rows: t.rows, cut: t.cut, at: r.answer.at };
+      if (p.script.trim()) {
+        try {
+          const x = await script.transform(p.script, a.columns, a.rows);
+          if (x) a = { ...a, ...x, cut: a.cut || x.cut };
+        } catch {
+          /* 式の誤りは前の答えのまま（問い直したときに出す） */
+        }
+      }
+      next = { ...r, answer: a };
+    }
+    // 途中で問い直した・開き直したら捨てる
+    if (mine !== epoch || results.peek()[id] !== r) return;
+    const answer = sameAnswer(next.answer!, r.answer) ? r.answer : { ...next.answer!, at: r.answer.at };
+    const base = next.base && r.base ? (sameAnswer(next.base, r.base) ? r.base : { ...next.base, at: r.base.at }) : next.base;
+    if (answer === r.answer && base === r.base && sameSet(next.marked, r.marked)) return;
+    setResult(id, { ...next, answer, base, ...(next.marked && r.marked && sameSet(next.marked, r.marked) ? { marked: r.marked } : {}) });
+  } catch {
+    /* 計算し直せなかった: 前の答えのまま（次の間隔でまた） */
+  } finally {
+    ticking.delete(id);
+  }
+}
+
+/** データを読んだときの表の更新日時の組（データの名前 → 組）。 */
+const stamps = new Map<string, string>();
+const checking = new Set<string>();
+
+/** 読み直す間隔: 表の更新日時だけを聞き、変わったとき（と、更新日時を言わない表があるとき）だけ読み直す。 */
+export async function reloadIfChanged(name: string): Promise<void> {
+  const d = layout.peek().data.find((x) => x.name === name);
+  if (!d || d.lang !== "sql" || checking.has(name) || dataResults.peek()[name]?.state !== "done") return;
+  checking.add(name);
+  try {
+    const now = await sql.stampsOf(d.text);
+    if (!now.unknown.length && stamps.get(name) === now.key) return;
+    sql.forgetTables(now.unknown);
+    if (layout.peek().data.some((x) => x.name === name && x.text === d.text)) loadData([name], false, true);
+  } catch {
+    /* 聞けなかった: 次の間隔で */
+  } finally {
+    checking.delete(name);
+  }
+}
+
+/** 間隔の時計の目印（パネルの id・「データ:名前」→ 最後に計算した・聞いた時刻）。 */
+const lastBeat = new Map<string, number>();
+let beat = 0;
+/**
+ * 更新の間隔・読み直す間隔があるもの（見ているダッシュボードで、パネル・データの編集の窓を開いていないとき。
+ * 並べ替えの間は動かしたまま: 計算し直すのは答えだけで、並び・元に戻すの記録は変えない）。
+ */
+export const beats = computed(() => {
+  const l = layout.value;
+  const on = currentView.value === "dashboard" && Boolean(item.value) && !editorPanel.value && !dataOpen.value;
+  return {
+    ticks: on ? withLayers(l.panels).filter((p) => p.tick).map((p) => [p.id, p.tick!] as const) : [],
+    reloads: on ? l.data.filter((d) => d.reload && d.lang === "sql").map((d) => [d.name, d.reload!] as const) : [],
+  };
+});
+effect(() => {
+  const { ticks, reloads } = beats.value;
+  clearInterval(beat);
+  beat = 0;
+  if (!ticks.length && !reloads.length) return;
+  // 1 秒ごとに見て、間隔の来たものを計算し直す・聞く（画面が隠れている間は止める）
+  beat = window.setInterval(() => {
+    if (document.hidden) return;
+    const now = Date.now();
+    const due = (key: string, s: number) => {
+      // はじめは数えはじめるだけ（開いた・読んだばかり）
+      if (!lastBeat.has(key)) {
+        lastBeat.set(key, now);
+        return false;
+      }
+      if (now - lastBeat.get(key)! < s * 1000 - 150) return false;
+      lastBeat.set(key, now);
+      return true;
+    };
+    for (const [id, s] of ticks) if (due(id, s)) void tick(id);
+    for (const [name, s] of reloads) if (due(`データ:${name}`, s)) void reloadIfChanged(name);
+  }, 1000);
+});
 
 // ---- 自動更新 --------------------------------------------------------------------------------------
 

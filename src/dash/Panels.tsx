@@ -21,10 +21,10 @@ import * as ms from "../ui/map/state";
 import { tables, type Answer } from "../ui/sql/state";
 import { parameters } from "../sql/text";
 import { heatCss } from "../map/heat";
-import { PanelMap, baseProblem, type LegendGroup, type MapTool } from "./panel-map";
+import { PanelMap, baseProblem, type Hit, type LegendGroup, type MapInput, type MapTool } from "./panel-map";
 import { TablePanel } from "./TablePanel";
 import { type Look, rowObjects, style } from "./script";
-import { type GaugeSpec, type Panel, MAP_OPTS, newGauge } from "./model";
+import { type GaugeSpec, type MapLayer, type Panel, MAP_OPTS, layerPanel, newGauge } from "./model";
 import { bandColor, fill, fmtDigits, gaugeMax, numOf, numberVars, ruleFor, valueText } from "./values";
 import { markColor, mergeLooks, ruleLooks } from "./rules";
 import { ValueMenu, useValueMenu } from "./ValueMenu";
@@ -280,13 +280,28 @@ export function ChartBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
 
 // ---- 地図 ------------------------------------------------------------------------------------------
 
+/** 地図の組の入力を、中身が同じなら同じものに（同じ組は描き直さない）。 */
+function useSteady(): (key: string, deps: unknown[], make: () => MapInput) => MapInput {
+  const kept = useRef(new Map<string, { deps: unknown[]; input: MapInput }>());
+  return (key, deps, make) => {
+    const had = kept.current.get(key);
+    if (had && had.deps.length === deps.length && had.deps.every((d, i) => d === deps[i])) return had.input;
+    const input = make();
+    kept.current.set(key, { deps, input });
+    return input;
+  };
+}
+
+/** 重ねたレイヤーの題（なければ「レイヤー n」）。 */
+const layerTitle = (l: MapLayer, i: number) => l.title.trim() || `レイヤー ${i + 2}`;
+
 export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }) {
   const box = useRef<HTMLDivElement>(null);
   const ctl = useRef<PanelMap | null>(null);
   const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
   const [tool, setTool] = useState<MapTool>("");
   const opts = p.mapOpts ?? MAP_OPTS;
-  const [popup, setPopup] = useState<{ row: number; x: number; y: number } | null>(null);
+  const [popup, setPopup] = useState<{ hit: Hit; x: number; y: number } | null>(null);
   const [legend, setLegend] = useState<LegendGroup[]>([]);
   const [showLegend, setShowLegend] = useState(opts.legend);
   useEffect(() => setShowLegend(opts.legend), [opts.legend]);
@@ -294,15 +309,27 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   // 背景地図: パネルで選んだもの（見ている間だけ）→ パネルの決め方 → 地図の画面のもの
   const [base, setBase] = useState<string | null>(null);
   useEffect(() => setBase(null), [opts.base]);
-  const own = st.selections.value.find((x) => x.panel === p.id);
-  const byExtent = Boolean(own?.extent);
-  const selectable = Boolean(p.data && r?.dims?.length);
+  const results = st.results.value;
+  // 重ねたレイヤー（出すもの）と、その答え
+  const layers = useMemo(() => (p.layers ?? []).map((l, i) => ({ l, i, lp: layerPanel(p, l) })).filter((x) => !x.l.hidden), [p]);
+  const groupPanels = useMemo(() => [p, ...layers.map((x) => x.lp)], [p, layers]);
+  const sels = st.selections.value;
+  const byExtent = groupPanels.some((g) => sels.some((x) => x.panel === g.id && x.extent));
+  const selectable = groupPanels.some((g) => Boolean(g.data && results[g.id]?.dims?.length));
   const specs = useMemo((): LayerSpec[] | string => {
     if (p.map.length) return p.map;
     const auto = autoLayer(p.title || "結果", a.columns, a.rows);
     return typeof auto === "string" ? auto : [auto];
   }, [p.map, p.title, a]);
-  const needsAreas = typeof specs !== "string" && specs.some((s) => s.place.kind === "area" || s.place2?.kind === "area");
+  const layerSpecs = layers.map(({ l, lp }) => {
+    const la = results[lp.id]?.answer;
+    if (!la) return null;
+    if (l.map.length) return l.map;
+    const auto = autoLayer(l.title || "レイヤー", la.columns, la.rows);
+    return typeof auto === "string" ? auto : [auto];
+  });
+  const areaOf = (x: LayerSpec[] | string | null) => Array.isArray(x) && x.some((s) => s.place.kind === "area" || s.place2?.kind === "area");
+  const needsAreas = areaOf(specs) || layerSpecs.some(areaOf);
   const areas = ms.areaShapes.value;
   // 表の一覧を読み終える前に開いたとき（共有のリンク）・読み直したときにも、地域の形を読み直す
   const tableCount = tables.value.length;
@@ -313,47 +340,86 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   // 色のルールは記録の色に（式の見た目が勝つ）
   const ruled = useMemo(() => ruleLooks(p.rules, a.columns, a.rows)?.map((l) => (l ? { color: markColor(l) } : null)) ?? null, [p.rules, a]);
   const looks = useMemo(() => mergeLooks(ruled, scripted), [ruled, scripted]);
+  /** 組ごとの印（選択・強調。押して絞り込み）。 */
   const picked = p.data ? r?.marked ?? NONE : pickedRows(p, a);
-  const pickedKey = p.data ? picked : [...picked].join(",");
-  const pickRef = useRef((_row: number | null, _add: boolean, _pixel: number[]) => {});
-  pickRef.current = (row, add, pixel) => {
-    setPopup(row !== null && opts.popup ? { row, x: pixel[0], y: pixel[1] } : null);
-    if (p.data) st.selectRows(p, row === null ? [] : [row], add);
-    else if (row !== null) pickRow(p, a, row);
+  const marks = new Map<string, Set<number>>([[p.id, picked], ...layers.map(({ lp }) => [lp.id, results[lp.id]?.marked ?? NONE] as [string, Set<number>])]);
+  const marksKey = [...marks].map(([k, v]) => `${k}:${v.size ? [...v].slice(0, 2000).join(",") : ""}`).join("|");
+  const anyMarked = [...marks.values()].some((v) => v.size > 0);
+  const steady = useSteady();
+  const multi = layers.length > 0;
+  const inputs: MapInput[] = [];
+  if (typeof specs !== "string") {
+    inputs.push(steady(p.id, [specs, a, looks, areas, p.text, multi], () => ({
+      key: p.id, specs, data: { columns: a.columns, rows: a.rows as unknown[][], at: a.at, text: p.text }, looks, selected: picked, areas,
+      ...(multi ? { title: p.title.trim() || "パネルの問い" } : {}),
+    })));
+  }
+  layers.forEach(({ l, i, lp }, k) => {
+    const la = results[lp.id]?.answer;
+    const sp = layerSpecs[k];
+    if (!la || !Array.isArray(sp)) return;
+    // 色のルールは、その列があるレイヤーにも
+    inputs.push(steady(lp.id, [sp, la, areas, lp.text, layerTitle(l, i), p.rules], () => ({
+      key: lp.id, specs: sp, data: { columns: la.columns, rows: la.rows as unknown[][], at: la.at, text: lp.text },
+      looks: ruleLooks(p.rules, la.columns, la.rows)?.map((x) => (x ? { color: markColor(x) } : null)) ?? null,
+      selected: marks.get(lp.id) ?? NONE, areas, title: layerTitle(l, i),
+    })));
+  });
+  const groupOf = (key: string) => groupPanels.find((g) => g.id === key);
+  /** 押した: その組の記録を選ぶ（Ctrl なしはほかの組の選択を外す）。何もないところは、この地図の選択を外す。 */
+  const pickRef = useRef((_hit: Hit | null, _add: boolean, _pixel: number[]) => {});
+  pickRef.current = (hit, add, pixel) => {
+    setPopup(hit && opts.popup ? { hit, x: pixel[0], y: pixel[1] } : null);
+    const g = hit ? groupOf(hit.key) : undefined;
+    if (!add) for (const o of groupPanels) if (o.data && o !== g && st.selections.peek().some((x) => x.panel === o.id)) st.clearSelection(o.id);
+    if (!hit) return;
+    if (g?.data) st.selectRows(g, [hit.row], add);
+    else if (g === p) pickRow(p, a, hit.row);
   };
-  const areaRef = useRef((_rows: number[], _add: boolean, _extent: boolean) => {});
-  areaRef.current = (rows, add, extent) => { if (p.data) st.selectRows(p, rows, add, extent); };
+  const areaRef = useRef((_rows: Map<string, number[]>, _add: boolean, _extent: boolean) => {});
+  areaRef.current = (rows, add, extent) => {
+    for (const g of groupPanels) {
+      const got = rows.get(g.id);
+      if (g.data && got && results[g.id]?.dims?.length) st.selectRows(g, got, add, extent);
+    }
+  };
   useEffect(() => {
     if (!box.current) return;
-    ctl.current = new PanelMap(box.current, (row, add, pixel) => pickRef.current(row, add, pixel), (text, x, y) => setTip(text ? { text, x, y } : null),
+    ctl.current = new PanelMap(box.current, (hit, add, pixel) => pickRef.current(hit, add, pixel), (text, x, y) => setTip(text ? { text, x, y } : null),
       (rows, add, extent) => areaRef.current(rows, add, extent), () => setPopup(null));
     ctl.current.onMeasure = setMeasure;
     return () => { ctl.current?.dispose(); ctl.current = null; };
   }, []);
-  // 寄せ直すのは、問い・共通の条件の値が変わったときと、読み直した全体の答え（地図を動かしていなければ）。絞り込みでは寄せ直さない
+  // 寄せ直すのは、問い・共通の条件の値が変わったときと、読み直した全体の答え（地図を動かしていなければ）。
+  // 絞り込み・更新の間隔の計算し直しでは寄せ直さない
   const vals = st.values.value;
-  const fitKey = `${p.data}|${p.lang}|${p.text}|${JSON.stringify(parameters(p.text).map((n) => vals[n] ?? ""))}`;
-  const dataKey = String(r?.base?.at ?? a.at);
+  const fitKey = [p, ...layers.map((x) => x.lp)].map((g) => `${g.data}|${g.lang}|${g.text}|${JSON.stringify(parameters(g.text).map((n) => vals[n] ?? ""))}`).join("||");
+  const dataKey = [String(r?.base?.at ?? a.at), ...layers.map(({ lp }) => { const x = results[lp.id]; return String(x?.base?.at ?? x?.answer?.at ?? ""); })].join("|");
+  const drawn = useRef<MapInput[]>([]);
   useEffect(() => {
     if (!ctl.current) return;
     // 位置の列がない結果では、前の答えの印を残さない（地図は背景だけに）
-    setLegend(ctl.current.set({ specs: typeof specs === "string" ? [] : specs, data: { columns: a.columns, rows: a.rows as unknown[][], at: a.at, text: p.text }, looks, selected: picked, areas, fitKey, dataKey }));
-    setPopup(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [specs, a, looks, areas, p.text]);
+    if (inputs.length === drawn.current.length && inputs.every((x, i) => x === drawn.current[i])) return;
+    drawn.current = inputs;
+    setLegend(ctl.current.set(inputs, fitKey, dataKey));
+    for (const [k, v] of marks) ctl.current.select(k, v);
+  });
+  // 問いが変わったら、開いていた記録の窓を閉じる
+  useEffect(() => setPopup(null), [fitKey]);
   // 背景地図は、決めていなければ地図の画面で選んだもの（変えたらパネルも変える）
   const baseNow = base ?? (opts.base && ms.baseMaps().some((b) => b.id === opts.base) ? opts.base : baseId);
   useEffect(() => { ctl.current?.setBase(baseNow); }, [baseNow]);
   useEffect(() => { ctl.current?.setScale(Boolean(opts.scale)); }, [opts.scale]);
   // ほかのパネルで選んだら寄せて光らせる（選びが消えたら全体に戻す）
-  const othersKey = st.selections.value.filter((x) => x.panel !== p.id).map((x) => x.where).join("|");
+  const mine = new Set(groupPanels.map((g) => g.id));
+  const othersKey = sels.filter((x) => !mine.has(x.panel)).map((x) => x.where).join("|");
   const followed = useRef(othersKey);
   useEffect(() => {
-    if (!opts.follow || !p.data || followed.current === othersKey) return;
+    if (!opts.follow || !groupPanels.some((g) => g.data) || followed.current === othersKey) return;
     followed.current = othersKey;
-    if (!(othersKey && picked.size && ctl.current?.zoomTo(picked))) ctl.current?.home();
-  }, [othersKey, a, pickedKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { ctl.current?.select(picked); /* 描き直さずに印だけ */ }, [pickedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!(othersKey && anyMarked && ctl.current?.zoomTo(marks))) ctl.current?.home();
+  }, [othersKey, a, marksKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { for (const [k, v] of marks) ctl.current?.select(k, v); /* 描き直さずに印だけ */ }, [marksKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { ctl.current?.setTool(tool); }, [tool]);
   useEffect(() => {
     const off = () => setTool("");
@@ -363,13 +429,22 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   const toggleExtent = () => {
     if (byExtent) {
       ctl.current?.setExtentFilter(false);
-      st.clearSelection(p.id);
+      for (const g of groupPanels) if (sels.some((x) => x.panel === g.id && x.extent)) st.clearSelection(g.id);
     } else {
       setTool("");
       ctl.current?.setExtentFilter(true);
     }
   };
   useEffect(() => { if (!byExtent) ctl.current?.setExtentFilter(false); }, [byExtent]);
+  const rowsAll = a.rows.length + layers.reduce((n, { lp }) => n + (results[lp.id]?.answer?.rows.length ?? 0), 0);
+  const pop = popup ? inputs.find((x) => x.key === popup.hit.key) : undefined;
+  const popRow = pop?.data.rows[popup!.hit.row];
+  // 重ねたレイヤーの読めなかった理由・位置の列なし
+  const layerNotes = layers.flatMap(({ l, i, lp }, k) => {
+    const x = results[lp.id];
+    const why = x?.state === "error" || x?.state === "many" ? x.error : typeof layerSpecs[k] === "string" ? layerSpecs[k] : "";
+    return why ? [`${layerTitle(l, i)}: ${why}`] : [];
+  });
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="relative min-h-0 flex-1 overflow-hidden rounded-md border">
@@ -387,10 +462,10 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
                 onClick={toggleExtent}><ScanIcon /></Button>
             </>
           ) : null}
-          {picked.size ? (
-            <Button variant="ghost" size="icon-xs" title="選んだ記録へ寄せる" aria-label="選んだ記録へ寄せる" onClick={() => ctl.current?.zoomTo(picked)}><LocateFixedIcon /></Button>
+          {anyMarked ? (
+            <Button variant="ghost" size="icon-xs" title="選んだ記録へ寄せる" aria-label="選んだ記録へ寄せる" onClick={() => ctl.current?.zoomTo(marks)}><LocateFixedIcon /></Button>
           ) : null}
-          <Button variant="ghost" size="icon-xs" title="全体に戻す（すべての記録が入る範囲）" aria-label="全体に戻す" disabled={!a.rows.length} onClick={() => ctl.current?.home()}><HouseIcon /></Button>
+          <Button variant="ghost" size="icon-xs" title="全体に戻す（すべての記録が入る範囲）" aria-label="全体に戻す" disabled={!rowsAll} onClick={() => ctl.current?.home()}><HouseIcon /></Button>
           {canShowOnMap() && a.rows.length ? (
             <Button variant="ghost" size="icon-xs" title={picked.size ? "選んだ記録を MIKAGE（QGIS）の地図で見る" : "記録を MIKAGE（QGIS）の地図で見る"} aria-label="MIKAGE の地図で見る"
               onClick={() => void st.showOnMap(p, p.data ? undefined : picked.size ? [...picked] : undefined)}><MapIcon /></Button>
@@ -419,11 +494,13 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
         </div>
         {measure ? <div className="mapMeasure pointer-events-none absolute bottom-1.5 left-1/2 z-10 -translate-x-1/2 rounded border bg-card/90 px-2 py-0.5 text-xs font-medium shadow-xs">{measure}</div> : null}
         {showLegend && legend.length ? <MapLegend groups={legend} /> : null}
-        {popup && a.rows[popup.row] ? <MapPopup columns={a.columns} row={a.rows[popup.row]} at={popup} box={box.current} title={p.title} onClose={() => setPopup(null)} /> : null}
+        {pop && popRow ? <MapPopup columns={pop.data.columns} row={popRow} at={popup!} box={box.current} title={multi ? pop.title ?? p.title : p.title} onClose={() => setPopup(null)} /> : null}
         {tip ? <div className="pointer-events-none absolute z-10 max-w-64 rounded border bg-popover px-2 py-1 text-xs whitespace-pre-wrap shadow" style={{ left: tip.x + 12, top: tip.y + 12 }}>{tip.text}</div> : null}
-        {typeof specs === "string" ? <div className="absolute inset-0 flex items-center justify-center p-3"><Note className="rounded bg-card/90 px-2 py-1">{specs}</Note></div>
-          : !a.rows.length ? <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center"><Note className="noRows rounded bg-card/90 px-2 py-0.5">該当する記録なし（0 件）</Note></div> : null}
+        {typeof specs === "string" && !inputs.length ? <div className="absolute inset-0 flex items-center justify-center p-3"><Note className="rounded bg-card/90 px-2 py-1">{specs}</Note></div>
+          : !rowsAll ? <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center"><Note className="noRows rounded bg-card/90 px-2 py-0.5">該当する記録なし（0 件）</Note></div> : null}
       </div>
+      {typeof specs === "string" && inputs.length ? <Note className="pt-1 text-destructive">{p.title || "パネルの問い"}: {specs}</Note> : null}
+      {layerNotes.map((t) => <Note key={t} className="layerProblem pt-1 text-destructive">{t}</Note>)}
       {needsAreas && ms.areaProblem.value ? <Note className="pt-1 text-destructive">{ms.areaProblem.value}</Note> : null}
       {baseProblem.value ? <Note className="baseProblem pt-1 text-destructive">{baseProblem.value}</Note> : null}
       {error ? <Note className="pt-1 text-destructive">{error}</Note> : null}

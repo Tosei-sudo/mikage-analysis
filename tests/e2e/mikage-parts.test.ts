@@ -89,7 +89,7 @@ const treeRows = (title: string) => panel(title).locator(".treeRow").evaluateAll
 describe("MIKAGE の部品（分類のツリー・衛星）", () => {
   it("パネルを追加 ▸ MIKAGE: 列の見当つき（分類 KIND・個体 MEMBER_ID、衛星 SATELLITE）", async () => {
     await page.click("#dashAddPanel");
-    expect(await page.locator("[role=menuitem].mikagePart").allTextContents()).toEqual(["分類のツリー", "衛星", "地域", "チーム・人", "イベント"]);
+    expect(await page.locator("[role=menuitem].mikagePart").allTextContents()).toEqual(["分類のツリー", "衛星", "地域", "チーム・人", "イベント", "衛星の位置"]);
     await page.click("[role=menuitem]:has-text('分類のツリー')");
     expect(await page.inputValue("select[aria-label=分類の列]")).toBe("KIND");
     expect(await page.inputValue("select[aria-label=個体の列]")).toBe("MEMBER_ID");
@@ -101,7 +101,7 @@ describe("MIKAGE の部品（分類のツリー・衛星）", () => {
     await page.fill("input[aria-label=題]", "分類（段ごと）");
     await page.click("#panelApply");
     await page.click("#dashAddPanel");
-    await page.click("[role=menuitem]:has-text('衛星')");
+    await page.click("[role=menuitem]:text-is('衛星')");
     expect(await page.inputValue("select[aria-label=衛星の列]")).toBe("SATELLITE");
     await page.click("#panelApply");
     await page.evaluate(() => {

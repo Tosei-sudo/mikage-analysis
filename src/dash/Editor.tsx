@@ -12,7 +12,6 @@ import { CALC_KINDS, CALC_UNITS, MAX_CALC, type CalcColumn, type CalcKind, type 
 import { type ColumnKind, kindsOf } from "./data";
 import { dateMinus, fixDateMinus } from "../sql/dates";
 import { DateMinusNotice } from "../ui/sql/parts";
-import { autoLayer, DRAW_LABEL } from "../map/spec";
 import * as sql from "../ui/sql/state";
 import { chartFromNote } from "../notes/note";
 import { CHART_KINDS, autoSpec, barVertical, build, seriesOf, type ChartKind } from "../ui/sql/chart-model";
@@ -32,6 +31,7 @@ import { PERIOD_STARTS } from "./period";
 import { type DataLink, guessKey, isDataName } from "./link";
 import { SCRIPT_EXAMPLES, SCRIPT_MS } from "./script";
 import * as st from "./state";
+import { DrawFields, LayersFields, RELOAD_NOTE, ReloadSelect, TICK_NOTE, TickSelect } from "./LayerFields";
 
 /** 押して絞り込みができる種類（自分の問いのとき）。 */
 const PICKABLE = new Set<PanelKind>(["table", "list", "chart", "map"]);
@@ -270,16 +270,8 @@ export function PanelEditor() {
                 </FieldRow>
               ) : null}
               {p.kind === "map" ? (
-                <FieldRow label="レイヤー" note="細かな決め方は「SQL で開いて編集」から地図の画面で（「パネルに反映」で戻す）">
-                  <span className="text-xs">{p.map.length ? p.map.map((m) => `${m.name}（${DRAW_LABEL[m.draw]}）`).join("、") : "結果に合わせて自動"}</span>
-                  {p.map.length ? <Button variant="outline" size="xs" onClick={() => set({ map: [] })}>自動に戻す</Button> : null}
-                  {answer && !p.map.length && !isData ? (
-                    <Button variant="outline" size="xs" onClick={() => {
-                      const auto = autoLayer(p.title || "結果", answer.columns, answer.rows);
-                      if (typeof auto !== "string") set({ map: [auto] });
-                    }}>今の結果で決める</Button>
-                  ) : null}
-                </FieldRow>
+                <DrawFields map={p.map} title={p.title} answer={answer} onChange={(map) => set({ map })}
+                  note="細かな決め方（大きさ・記号・時刻など）は「SQL で開いて編集」から地図の画面で（「パネルに反映」で戻す）" />
               ) : null}
               {PICKABLE.has(p.kind) && !isData ? (
                 <FieldRow label="押して絞り込み" note="押した行のこの列の値を、共通の条件 :名前 に入れる（ほかのパネルがその :名前 で絞る）">
@@ -298,6 +290,7 @@ export function PanelEditor() {
           {p.kind === "list" ? <ListFields p={p} set={set} columns={cols} /> : null}
           {p.kind === "selector" ? <SelectorFields p={p} set={set} columns={isData ? dcols : columns} /> : null}
           {p.kind === "map" ? <MapOptsFields p={p} set={set} /> : null}
+          {p.kind === "map" ? <LayersFields p={p} set={set} /> : null}
           {p.kind === "goal" ? <GoalFields p={p} set={set} columns={isData && b ? dcols : columns} /> : null}
           {isData && COMPARED.has(p.kind) ? <CompareField p={p} set={set} /> : null}
           {isData && b && (p.kind === "chart" || p.kind === "table") && !b.spatial ? <DrillFields p={p} set={set} b={b} columns={dcols} /> : null}
@@ -315,6 +308,11 @@ export function PanelEditor() {
                 <ChartOptsFields kind={chart.kind} value={chart.opts} series={seriesNow().map((x) => x.name)} ordered={(() => { const m = modelNow(); return Boolean(m && barVertical(m, undefined)); })()} onChange={(opts) => set({ chart: { ...chart, opts } })} />
                 <ChartLookFields value={chart} series={seriesNow()} onChange={(v) => set({ chart: { ...chart, colors: v.colors, legend: v.legend } })} />
               </div>
+            </FieldRow>
+          ) : null}
+          {tickable(p) ? (
+            <FieldRow label="更新の間隔" note={TICK_NOTE}>
+              <TickSelect value={p.tick} onChange={(tick) => set({ tick })} />
             </FieldRow>
           ) : null}
           {isData ? (
@@ -359,7 +357,9 @@ export function PanelEditor() {
 
 /** 空の説明・行がないときの文字・重ねる先を落とす（条件のパネルは重ねない）。 */
 function tidy(p: Panel): Panel {
-  const { note, empty, stack, rules, goal, drill, through, compare, ...rest } = p;
+  const { note, empty, stack, rules, goal, drill, through, compare, tick, layers, ...rest } = p;
+  // 問いのないレイヤーは落とす
+  const usedLayers = (layers ?? []).filter((l) => l.data || l.text.trim());
   const kept = (rules ?? []).filter((r) => r.column && (r.color || r.background));
   const levels = (drill?.levels ?? []).filter((l) => l.column);
   const grouped = p.kind === "chart" || p.kind === "table";
@@ -373,8 +373,13 @@ function tidy(p: Panel): Panel {
     ...(empty?.trim() && EMPTY_KINDS.has(p.kind) ? { empty } : {}),
     ...(stack && p.kind !== "selector" ? { stack } : {}),
     ...(kept.length && RULED.has(p.kind) ? { rules: kept } : {}),
+    ...(tick && tickable(p) ? { tick } : {}),
+    ...(usedLayers.length && p.kind === "map" ? { layers: usedLayers.map((l) => (l.lang === "sparql" && !l.data ? { ...l, tick: undefined } : l)) } : {}),
   };
 }
+
+/** 更新の間隔を決められるパネル（問いのあるもの。自分の SPARQL の問いは除く）。 */
+const tickable = (p: Panel) => p.kind !== "text" && p.kind !== "selector" && !(!p.data && p.lang === "sparql");
 
 // ---- ダッシュボードの設定 --------------------------------------------------------------------------------
 
@@ -576,7 +581,7 @@ export function DataDialog() {
     const renames: Record<string, string> = {};
     for (const d of defs) if (d.orig && d.orig !== d.name) renames[d.orig] = d.name;
     const fixed = links.map((l) => ({ ...l }));
-    st.setDataDefs(defs.map(({ name, lang, text, key, time, calc }) => ({ name, lang, text, key, ...(time ? { time } : {}),
+    st.setDataDefs(defs.map(({ name, lang, text, key, time, calc, reload }) => ({ name, lang, text, key, ...(time ? { time } : {}), ...(reload && lang === "sql" ? { reload } : {}),
       ...(calc?.length ? { calc: calc.map((c) => ({ ...c, name: c.name.trim() })) } : {}) })), fixed, renames);
     close();
   };
@@ -623,6 +628,11 @@ export function DataDialog() {
                   {d.trial ? <Note className="w-full">{"error" in d.trial ? d.trial.error : `${d.trial.rows.toLocaleString("ja-JP")} 行・列 ${d.trial.columns.join("、")}`}</Note>
                     : loaded?.state === "done" ? <Note className="w-full">読み込み済み {loaded.rows?.toLocaleString("ja-JP")} 行</Note> : null}
                 </FieldRow>
+                {d.lang === "sql" ? (
+                  <FieldRow label="読み直す間隔" note={RELOAD_NOTE}>
+                    <ReloadSelect value={d.reload} onChange={(reload) => set(i, { reload })} />
+                  </FieldRow>
+                ) : null}
                 <FieldRow label="ID の列" note="地図・表で選んだ記録をこの列の値で見分ける（なしは結果の列で）">
                   <ColumnSelect value={d.key} columns={cols} none="なし" label="ID の列" onChange={(v) => set(i, { key: v })} />
                 </FieldRow>

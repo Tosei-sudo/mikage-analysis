@@ -43,6 +43,16 @@ export const MAX_BODY = 4000;
 export const MAX_NOTE = 2000;
 /** 自動更新の間隔（分。0 は止める）。 */
 export const REFRESH_MINUTES = [0, 1, 5, 10, 30] as const;
+/**
+ * 更新の間隔（秒。0 はなし）: パネル・地図のレイヤーを、ページの中で計算し直す（サーバーへは聞かない）。
+ * NOW()・SAT_POINT など、時刻で変わる値に（衛星の今の位置は 1 秒）。
+ */
+export const TICK_SECONDS = [0, 1, 2, 5, 10, 30, 60] as const;
+/** データを読み直す間隔（秒。0 はなし。最短 5 秒）: 表の更新日時だけを聞き、変わったときだけ読み直す。 */
+export const RELOAD_SECONDS = [0, 5, 10, 30, 60, 300, 600] as const;
+/** 間隔の言葉（「1 秒ごと」「5 分ごと」）。 */
+export const everyText = (s: number): string => (!s ? "なし" : s < 60 ? `${s} 秒ごと` : `${s / 60} 分ごと`);
+const secondsOf = (v: unknown, list: readonly number[]): number => (typeof v === "number" && list.includes(v) && v > 0 ? v : 0);
 /** MIKAGE の統合データ分析のポート（設定ファイルの analysisPort の既定。MIKAGE の core/config.py ANALYSIS_PORT と同じ）。 */
 export const DEFAULT_PORT = 47632;
 
@@ -205,6 +215,34 @@ export interface MapOpts {
 }
 export const MAP_OPTS: MapOpts = { popup: true, legend: false };
 
+/**
+ * 地図のパネルに重ねるレイヤー（パネルの問いの上に、後のものほど上に描く）。レイヤーごとに元（データか自分の問い）・描き方・
+ * ほかの選択への反応・更新の間隔を持つ。ダッシュボードの動き（state.ts）では、パネルの id「<パネル>~<レイヤー>」の
+ * 地図のパネルとして扱う（layerPanel）。
+ */
+export interface MapLayer {
+  /** パネルの中で重ならない名前（英数字・_・-）。 */
+  id: string;
+  title: string;
+  /** 元のデータの名前（"" は自分の問い）。 */
+  data: string;
+  lang: "sql" | "sparql";
+  /** 問い（データのときは "" で記録をそのまま。データの名前を表として使う SQL も書ける）。 */
+  text: string;
+  /** 描き方（空は結果に合わせて自動）。 */
+  map: LayerSpec[];
+  link: LinkMode;
+  /** 更新の間隔（秒）。 */
+  tick?: number;
+  /** 出さない（凡例・選択にも出ない）。 */
+  hidden?: boolean;
+}
+/** 1 つの地図に重ねるレイヤーの上限（パネルの問いのほかに）。 */
+export const MAX_LAYERS = 8;
+/** レイヤーのパネルの id の区切り（<パネル>~<レイヤー>）。 */
+export const LAYER_SEP = "~";
+const LAYER_ID = /^[A-Za-z0-9_-]{1,32}$/;
+
 /** 押して絞り込み: 押した行のこの列の値を、共通の条件 :param に入れる。 */
 export interface PickSpec {
   column: string;
@@ -259,6 +297,8 @@ export interface DataDef {
   time?: string;
   /** 計算する列（日時の差・前の記録からの間隔。読んだあとに足す）。 */
   calc?: CalcColumn[];
+  /** 読み直す間隔（秒。表の更新日時が変わったときだけ読み直す）。 */
+  reload?: number;
 }
 /** データの数の上限。 */
 export const MAX_DATA = 12;
@@ -311,6 +351,12 @@ export interface Panel {
   through?: ThroughSpec;
   /** 前の期間と比べる（数値・ゲージ・グラフ・表。データのパネルで、上の欄の期間をずらして）。 */
   compare?: CompareHow;
+  /** 更新の間隔（秒。ページの中で計算し直す）。 */
+  tick?: number;
+  /** 地図に重ねるレイヤー（地図のパネル）。 */
+  layers?: MapLayer[];
+  /** レイヤーのパネルのとき、元の地図のパネルの id（ページの中だけ。残さない）。 */
+  host?: string;
 }
 
 export interface Param {
@@ -442,8 +488,10 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
   const w = int(v.w, dw, 1, COLS);
   const data = str(v.data, "", 200);
   const link = LINK_MODES.some(([k]) => k === v.link) ? (v.link as LinkMode) : defaultLink(kind);
+  const layers = kind === "map" && Array.isArray(v.layers) ? layersOf(v.layers, problems) : [];
   return {
-    id: str(v.id, "", 64) || `p${i + 1}`, kind, title: str(v.title, "", 200),
+    // レイヤーの区切り（~）は id に使わない
+    id: str(v.id, "", 64).replaceAll(LAYER_SEP, "_") || `p${i + 1}`, kind, title: str(v.title, "", 200),
     x: int(v.x, 0, 0, COLS - w), y: int(v.y, 0, 0, 10_000), w, h: int(v.h, dh, 1, 40),
     lang: v.lang === "sparql" ? "sparql" : "sql", text: str(v.text),
     chart: entry?.chart ?? null, map: entry?.map ?? [],
@@ -462,8 +510,56 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
     ...(drillOf(v.drill) ? { drill: drillOf(v.drill)! } : {}),
     ...(throughOf(v.through) ? { through: throughOf(v.through)! } : {}),
     ...(isCompareHow(v.compare) && COMPARED.has(kind) ? { compare: v.compare } : {}),
+    ...(secondsOf(v.tick, TICK_SECONDS) && kind !== "text" && kind !== "selector" ? { tick: secondsOf(v.tick, TICK_SECONDS) } : {}),
+    ...(layers.length ? { layers } : {}),
   };
 }
+
+/** 読み込んだ値 → 地図に重ねるレイヤー（読めないものは落とす）。 */
+export function layersOf(v: unknown[], problems: string[] = []): MapLayer[] {
+  const out: MapLayer[] = [];
+  for (const x of v) {
+    if (!isObj(x)) continue;
+    let id = typeof x.id === "string" && LAYER_ID.test(x.id) ? x.id : `l${out.length + 1}`;
+    while (out.some((l) => l.id === id)) id = `${id}x`;
+    const data = str(x.data, "", 200);
+    const entry = parseNote(JSON.stringify({ format: NOTE_FORMAT, version: NOTE_VERSION, entries: [{ text: "x", map: x.map }] })).entries[0];
+    const l: MapLayer = {
+      id, title: str(x.title, "", 200), data: isDataName(data) ? data : "", lang: x.lang === "sparql" && !data ? "sparql" : "sql", text: str(x.text),
+      map: entry?.map ?? [], link: LINK_MODES.some(([k]) => k === x.link) ? (x.link as LinkMode) : "highlight",
+      ...(secondsOf(x.tick, TICK_SECONDS) ? { tick: secondsOf(x.tick, TICK_SECONDS) } : {}), ...(x.hidden === true ? { hidden: true } : {}),
+    };
+    if (!l.data && !l.text.trim()) {
+      problems.push(`レイヤー「${l.title || l.id}」に問いなし`);
+      continue;
+    }
+    out.push(l);
+    if (out.length >= MAX_LAYERS) break;
+  }
+  return out;
+}
+
+/** レイヤーの問い（データのときに問いがなければ、記録をそのまま）。 */
+export const layerText = (l: MapLayer): string => l.text.trim() ? l.text : l.data ? `SELECT * FROM ${quoteName(l.data)}` : "";
+
+/** 地図のパネルに重ねたレイヤー → ダッシュボードの動きで扱うパネル（id は <パネル>~<レイヤー>）。 */
+export function layerPanel(host: Panel, l: MapLayer): Panel {
+  return {
+    id: `${host.id}${LAYER_SEP}${l.id}`, kind: "map", title: l.title, x: host.x, y: host.y, w: host.w, h: host.h,
+    lang: l.data ? "sql" : l.lang, text: layerText(l), chart: null, map: l.map, number: null, body: "", script: "", pick: null,
+    data: l.data, link: l.link, build: null, host: host.id, ...(l.tick ? { tick: l.tick } : {}),
+  };
+}
+
+/** パネルと、地図に重ねたレイヤーのパネル（並べた順。レイヤーはその地図のすぐ後）。 */
+export function withLayers(panels: Panel[]): Panel[] {
+  return panels.flatMap((p) => (p.kind === "map" && p.layers?.length ? [p, ...p.layers.map((l) => layerPanel(p, l))] : [p]));
+}
+
+/** レイヤーのパネルの id か（<パネル>~<レイヤー>）。 */
+export const isLayerId = (id: string) => id.includes(LAYER_SEP);
+/** id がこのパネルのもの（パネル自身か、そのレイヤー）か。 */
+export const ofPanel = (id: string, panel: string) => id === panel || id.startsWith(`${panel}${LAYER_SEP}`);
 
 /** 読み込んだ値 → 色のルール（読めないものは落とす）。 */
 export function cellRulesOf(v: unknown[]): CellRule[] {
@@ -616,7 +712,11 @@ export function dataOf(v: unknown): DataDef | null {
   if (!isObj(v) || typeof v.name !== "string" || !isDataName(v.name)) return null;
   const time = str(v.time, "", 200);
   const calc = calcOf(v.calc);
-  return { name: v.name.slice(0, 64), lang: v.lang === "sparql" ? "sparql" : "sql", text: str(v.text), key: str(v.key, "", 200), ...(time ? { time } : {}), ...(calc.length ? { calc } : {}) };
+  const reload = secondsOf(v.reload, RELOAD_SECONDS);
+  return {
+    name: v.name.slice(0, 64), lang: v.lang === "sparql" ? "sparql" : "sql", text: str(v.text), key: str(v.key, "", 200), ...(time ? { time } : {}), ...(calc.length ? { calc } : {}),
+    ...(reload ? { reload } : {}),
+  };
 }
 
 /** LAYOUT の値 → 決め方（読めないところは落とし、problems に）。 */
@@ -654,6 +754,7 @@ export function parseLayout(v: unknown, problems: string[] = []): Layout {
     if (names.has(x.from) && names.has(x.to) && x.from !== x.to && x.fromColumn && x.toColumn) links.push(x);
   }
   for (const p of panels) if (p.data && !names.has(p.data)) problems.push(`パネル「${p.title || p.id}」のデータ「${p.data}」なし`);
+  for (const p of panels) for (const l of p.layers ?? []) if (l.data && !names.has(l.data)) problems.push(`地図「${p.title || p.id}」のレイヤー「${l.title || l.id}」のデータ「${l.data}」なし`);
   const theme: Theme = v.theme === "light" || v.theme === "dark" ? v.theme : "";
   const splash = str(v.splash, "", MAX_NOTE);
   const period = str(v.period, "", 40);
@@ -790,14 +891,14 @@ export function selectorParams(p: Panel): string[] {
 /** ダッシュボードの共通の条件（パネルの :名前 を出てくる順に。決めた値はそのまま）。 */
 export function paramsOf(panels: Panel[], kept: Param[] = []): Param[] {
   const names: string[] = [];
-  for (const p of panels) for (const n of [...panelParams(p), ...(p.pick ? [p.pick.param] : []), ...selectorParams(p)]) if (!names.includes(n)) names.push(n);
+  for (const p of withLayers(panels)) for (const n of [...panelParams(p), ...(p.pick ? [p.pick.param] : []), ...selectorParams(p)]) if (!names.includes(n)) names.push(n);
   return names.map((name) => ({ name, value: kept.find((k) => k.name === name)?.value ?? "" }));
 }
 
 /** 値が変わった :名前 を使うパネル（実行し直すもの）。 */
 export function affected(panels: Panel[], names: string[]): Panel[] {
   const set = new Set(names);
-  return panels.filter((p) => panelParams(p).some((n) => set.has(n)));
+  return withLayers(panels).filter((p) => panelParams(p).some((n) => set.has(n)));
 }
 
 // ---- 格子 -------------------------------------------------------------------------------------------
@@ -923,4 +1024,18 @@ export function layoutValue(l: Layout): Layout {
     ...(l.alerts?.length ? { alerts: l.alerts.filter((a) => l.panels.some((p) => p.id === a.panel)) } : {}),
     ...(l.timebar ? { timebar: l.timebar } : {}),
   };
+}
+
+/** 同じ答えか（列と行の値）。 */
+export function sameAnswer(a: { columns: string[]; rows: unknown[][] }, b: { columns: string[]; rows: unknown[][] }): boolean {
+  if (a === b) return true;
+  if (a.columns.length !== b.columns.length || a.rows.length !== b.rows.length) return false;
+  if (a.columns.some((c, i) => c !== b.columns[i])) return false;
+  for (let i = 0; i < a.rows.length; i++) {
+    const x = a.rows[i];
+    const y = b.rows[i];
+    if (x.length !== y.length) return false;
+    for (let j = 0; j < x.length; j++) if (x[j] !== y[j]) return false;
+  }
+  return true;
 }

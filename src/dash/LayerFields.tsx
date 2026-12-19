@@ -1,0 +1,191 @@
+// 地図のパネルの描き方・重ねるレイヤー・更新の間隔（パネルの編集の中）。
+import { useState } from "react";
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Check, FieldRow, Note } from "@/components/app";
+import { DRAW_LABEL, columnRoles, drawAs, type DrawKind, type LayerSpec } from "../map/spec";
+import * as sql from "../ui/sql/state";
+import {
+  LAYER_SEP, LINK_MODES, MAX_LAYERS, RELOAD_SECONDS, TICK_SECONDS, everyText, layerText,
+  type LinkMode, type MapLayer, type Panel,
+} from "./model";
+import * as st from "./state";
+
+/** 更新の間隔の説明（パネル・レイヤー）。 */
+export const TICK_NOTE = "ページの中で計算し直す（サーバーには問い合わせない。NOW()・SAT_ で始まる衛星の関数の値が進む）。パネル・データの編集の窓を開いている間・ページが隠れている間は止める";
+/** 読み直す間隔の説明（データ）。 */
+export const RELOAD_NOTE = "表のレイヤーの情報を先に聞いて、変わったときだけ読み直す（変わったかわからない表は毎回読む）。編集の窓を開いている間・ページが隠れている間は止める";
+
+/** 更新の間隔（秒）を選ぶ。 */
+export function TickSelect({ value, onChange, label = "更新の間隔", list = TICK_SECONDS }: {
+  value: number | undefined; onChange: (v: number | undefined) => void; label?: string; list?: readonly number[];
+}) {
+  return (
+    <NativeSelect size="sm" value={String(value ?? 0)} aria-label={label} onChange={(e) => onChange(Number(e.target.value) || undefined)}>
+      {list.map((s) => <NativeSelectOption key={s} value={String(s)}>{everyText(s)}</NativeSelectOption>)}
+    </NativeSelect>
+  );
+}
+
+/** データの読み直す間隔。 */
+export function ReloadSelect({ value, onChange }: { value: number | undefined; onChange: (v: number | undefined) => void }) {
+  return <TickSelect value={value} onChange={onChange} label="読み直す間隔" list={RELOAD_SECONDS} />;
+}
+
+/** 簡単な描き方で選べる形（線（2 点）は「SQL で開いて編集」の地図の画面で）。 */
+const DRAWS: DrawKind[] = ["point", "track", "area", "heat", "grid"];
+/** 面は線の形（衛星の軌跡など）もそのまま描く。 */
+const drawLabel = (k: DrawKind) => (k === "area" ? "面・線（形のまま）" : DRAW_LABEL[k]);
+
+/** 描き方（1 つの層: 形・色分け・まとめる列）。層が 2 つ以上のときは名前と「自動に戻す」だけ。 */
+export function DrawFields({ map, title, answer, onChange, note, labelWidth }: {
+  map: LayerSpec[]; title: string; answer: sql.Answer | null; onChange: (map: LayerSpec[]) => void; note?: string; labelWidth?: string;
+}) {
+  const columns = answer?.columns ?? [];
+  const rows = (answer?.rows ?? []) as unknown[][];
+  const spec = map.length === 1 ? map[0] : undefined;
+  const [problem, setProblem] = useState("");
+  if (map.length > 1) {
+    return (
+      <FieldRow label="描き方" note={note} labelWidth={labelWidth}>
+        <span className="text-xs">{map.map((m) => `${m.name}（${drawLabel(m.draw)}）`).join("、")}</span>
+        <Button variant="outline" size="xs" onClick={() => onChange([])}>自動に戻す</Button>
+      </FieldRow>
+    );
+  }
+  const nums = new Set(columnRoles(columns, rows).num);
+  const cols = columns.filter((c) => !/^SHAPE$/i.test(c));
+  const put = (patch: Partial<LayerSpec>) => spec && onChange([{ ...spec, ...patch }]);
+  return (
+    <FieldRow label="描き方" note={problem || note} labelWidth={labelWidth}>
+      <NativeSelect size="sm" value={spec?.draw ?? ""} aria-label="描き方" disabled={!spec && !columns.length} onChange={(e) => {
+        const v = e.target.value as DrawKind | "";
+        if (!v) { setProblem(""); onChange([]); return; }
+        const next = drawAs(v, spec, title, columns, rows);
+        if (typeof next === "string") setProblem(next);
+        else { setProblem(""); onChange([next]); }
+      }}>
+        <NativeSelectOption value="">自動（結果に合わせる）</NativeSelectOption>
+        {DRAWS.map((k) => <NativeSelectOption key={k} value={k}>{drawLabel(k)}</NativeSelectOption>)}
+        {spec && !DRAWS.includes(spec.draw) ? <NativeSelectOption value={spec.draw}>{drawLabel(spec.draw)}</NativeSelectOption> : null}
+      </NativeSelect>
+      {spec && spec.draw !== "heat" ? (
+        <NativeSelect size="sm" value={spec.color} aria-label="色分け" onChange={(e) => {
+          const c = e.target.value;
+          put({ color: c, colorMode: c && nums.has(c) ? "value" : "category" });
+        }}>
+          <NativeSelectOption value="">色分けなし</NativeSelectOption>
+          {(spec.color && !cols.includes(spec.color) ? [spec.color, ...cols] : cols).map((c) => <NativeSelectOption key={c} value={c}>色分け: {c}</NativeSelectOption>)}
+        </NativeSelect>
+      ) : null}
+      {spec?.draw === "track" ? (
+        <NativeSelect size="sm" value={spec.group} aria-label="まとめる列" onChange={(e) => put({ group: e.target.value })}>
+          <NativeSelectOption value="">まとめない（1 本の線）</NativeSelectOption>
+          {(spec.group && !cols.includes(spec.group) ? [spec.group, ...cols] : cols).map((c) => <NativeSelectOption key={c} value={c}>まとめる: {c}</NativeSelectOption>)}
+        </NativeSelect>
+      ) : null}
+      {!spec && !columns.length ? <Note>「試しに実行」で列を読むと選べる</Note> : null}
+    </FieldRow>
+  );
+}
+
+/** レイヤーの新しい id（パネルの中で重ならない）。 */
+function newLayerId(layers: MapLayer[]): string {
+  let n = layers.length + 1;
+  while (layers.some((l) => l.id === `l${n}`)) n++;
+  return `l${n}`;
+}
+
+/** 新しいレイヤー（データがあれば 1 つ目のデータの記録をそのまま）。 */
+export function newLayer(layers: MapLayer[], data: string): MapLayer {
+  return { id: newLayerId(layers), title: "", data, lang: "sql", text: "", map: [], link: "highlight" };
+}
+
+/** 「重ねるレイヤー」の一覧（パネルの問いの上に重ねる。後のほど上）。 */
+export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>) => void }) {
+  const layers = p.layers ?? [];
+  const dataNames = st.layout.value.data.map((d) => d.name);
+  const [trials, setTrials] = useState<Record<string, { answer?: sql.Answer; note: string }>>({});
+  const [busy, setBusy] = useState("");
+  const put = (next: MapLayer[]) => set({ layers: next.length ? next : undefined });
+  const edit = (i: number, patch: Partial<MapLayer>) => put(layers.map((l, k) => (k === i ? { ...l, ...patch } : l)));
+  const move = (i: number, d: -1 | 1) => {
+    const next = [...layers];
+    [next[i], next[i + d]] = [next[i + d], next[i]];
+    put(next);
+  };
+  const tryRun = async (l: MapLayer) => {
+    setBusy(l.id);
+    try {
+      const text = layerText(l);
+      const a = l.data ? st.tryLocal(text) : await sql.query(l.lang, text, st.values.peek(), { force: true, shape: st.wantsShapeFor("map", text) });
+      setTrials((t) => ({ ...t, [l.id]: { answer: a, note: `${a.rows.length.toLocaleString("ja-JP")} 行・列 ${a.columns.join("、")}` } }));
+    } catch (e) {
+      setTrials((t) => ({ ...t, [l.id]: { note: (e as Error).message } }));
+    } finally {
+      setBusy("");
+    }
+  };
+  const answerOf = (l: MapLayer) => trials[l.id]?.answer ?? st.results.peek()[`${p.id}${LAYER_SEP}${l.id}`]?.answer ?? null;
+  return (
+    <FieldRow label="重ねるレイヤー" note="パネルの問いの上に重ねる（後のレイヤーほど上）。レイヤーごとに元・描き方・更新の間隔・ほかの選択での動き">
+      <div className="flex w-full flex-col gap-1.5">
+        {layers.map((l, i) => {
+          const trial = trials[l.id];
+          return (
+            <section key={l.id} className="mapLayer flex flex-col gap-0.5 rounded-md border p-2" aria-label={`レイヤー ${i + 1}`}>
+              <FieldRow label="題" labelWidth="4.5rem">
+                <Input className="h-7 w-48 text-xs" value={l.title} placeholder={`レイヤー ${i + 1}`} aria-label="レイヤーの題" onChange={(e) => edit(i, { title: e.target.value })} />
+                <Check checked={!l.hidden} onChange={(v) => edit(i, { hidden: v ? undefined : true })}>表示</Check>
+                <span className="flex-1" />
+                <Button variant="ghost" size="icon-xs" aria-label="上へ（下に描く）" title="上へ（下に描く）" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUpIcon /></Button>
+                <Button variant="ghost" size="icon-xs" aria-label="下へ（上に描く）" title="下へ（上に描く）" disabled={i === layers.length - 1} onClick={() => move(i, 1)}><ArrowDownIcon /></Button>
+                <Button variant="ghost" size="icon-xs" aria-label="このレイヤーを削除" title="このレイヤーを削除" onClick={() => put(layers.filter((_x, k) => k !== i))}><XIcon /></Button>
+              </FieldRow>
+              <FieldRow label="元" labelWidth="4.5rem">
+                <NativeSelect size="sm" value={l.data} aria-label="レイヤーの元" onChange={(e) => {
+                  const data = e.target.value;
+                  edit(i, { data, lang: data ? "sql" : l.lang, ...(data ? {} : { link: "highlight" as LinkMode }) });
+                }}>
+                  <NativeSelectOption value="">自分の問い（SQL・SPARQL）</NativeSelectOption>
+                  {dataNames.map((n) => <NativeSelectOption key={n} value={n}>データ「{n}」</NativeSelectOption>)}
+                  {l.data && !dataNames.includes(l.data) ? <NativeSelectOption value={l.data}>データ「{l.data}」（なし）</NativeSelectOption> : null}
+                </NativeSelect>
+                {!l.data ? (
+                  <NativeSelect size="sm" value={l.lang} aria-label="レイヤーの問いの言語" onChange={(e) => edit(i, { lang: e.target.value as "sql" | "sparql", ...(e.target.value === "sparql" ? { tick: undefined } : {}) })}>
+                    <NativeSelectOption value="sql">SQL</NativeSelectOption>
+                    <NativeSelectOption value="sparql">SPARQL</NativeSelectOption>
+                  </NativeSelect>
+                ) : null}
+              </FieldRow>
+              <FieldRow label="問い" labelWidth="4.5rem" note={l.data ? <>空はデータの記録をそのまま。データの名前を表として使う SQL も（例: SELECT *, SAT_POINT(TLE1, TLE2) AS SHAPE FROM {l.data}）</> : undefined}>
+                <Textarea rows={3} className="font-mono text-xs" value={l.text} aria-label="レイヤーの問い" spellCheck={false}
+                  placeholder={l.data ? `SELECT * FROM ${l.data}` : ""} onChange={(e) => edit(i, { text: e.target.value })} />
+              </FieldRow>
+              <DrawFields map={l.map} title={l.title || `レイヤー ${i + 1}`} answer={answerOf(l)} onChange={(map) => edit(i, { map })} labelWidth="4.5rem" />
+              <FieldRow label="更新の間隔" labelWidth="4.5rem">
+                {l.lang === "sparql" && !l.data ? <Note>SPARQL の問いは更新の間隔なし</Note> : <TickSelect value={l.tick} onChange={(tick) => edit(i, { tick })} label="レイヤーの更新の間隔" />}
+                {l.data ? (
+                  <NativeSelect size="sm" value={l.link} aria-label="レイヤーのほかの選択で" onChange={(e) => edit(i, { link: e.target.value as LinkMode })}>
+                    {LINK_MODES.map(([k, label]) => <NativeSelectOption key={k} value={k}>ほかの選択で: {label}</NativeSelectOption>)}
+                  </NativeSelect>
+                ) : null}
+                <Button variant="outline" size="xs" disabled={Boolean(busy) || (!l.data && !l.text.trim())} onClick={() => void tryRun(l)}>試しに実行</Button>
+              </FieldRow>
+              {trial ? <Note className="pl-[5rem]">{trial.note}</Note> : null}
+            </section>
+          );
+        })}
+        <div>
+          <Button variant="outline" size="xs" disabled={layers.length >= MAX_LAYERS} onClick={() => put([...layers, newLayer(layers, p.data || dataNames[0] || "")])}>
+            <PlusIcon />レイヤーを追加
+          </Button>
+          {layers.length >= MAX_LAYERS ? <Note className="inline pl-2">{MAX_LAYERS} つまで</Note> : null}
+        </div>
+      </div>
+    </FieldRow>
+  );
+}

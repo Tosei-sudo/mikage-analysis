@@ -1,5 +1,7 @@
 // 地図のパネル（パネルごとに小さな OpenLayers の地図）。地図の画面のレイヤーの決め方（LayerSpec）で描き、式の色・大きさ・文字を重ねる。
 // 時間の帯・まとめる・記号は使わない（パネルは全体を一目で見るもの。詳しくは「SQL で開く」から地図の画面で）。
+// 1 つの地図に、元の違うレイヤー（パネルの問いと、重ねたレイヤー）を描く。元ごとに「組」（key はパネル・レイヤーのパネルの id）で、
+// 変わった組だけ描き直す（1 秒ごとに動く衛星の位置だけを描き直し、ほかはそのまま）。
 import { signal } from "@preact/signals-react";
 import OlMap from "ol/Map";
 import View from "ol/View";
@@ -21,7 +23,7 @@ import { fromLonLat } from "ol/proj";
 import { createEmpty, extend, intersects, isEmpty } from "ol/extent";
 import { unByKey } from "ol/Observable";
 import type { EventsKey } from "ol/events";
-import { Circle as CircleStyle, Fill, Stroke, Style, Text } from "ol/style";
+import { Circle as CircleStyle, Fill, Icon, Stroke, Style, Text } from "ol/style";
 import type BaseLayer from "ol/layer/Base";
 import type Layer from "ol/layer/Layer";
 import { build, radiusOf, type AreaShapes, type LayerData } from "../map/build";
@@ -32,6 +34,8 @@ import { baseLayer } from "../map/basemap";
 import { baseWay } from "../map/base-way";
 import type { LayerSpec } from "../map/spec";
 import * as ms from "../ui/map/state";
+import { symbolOf } from "../ui/map/ctl";
+import { markCanvas } from "../icons/icons";
 import type { Look } from "./script";
 import { measureText } from "./values";
 
@@ -54,7 +58,10 @@ function rgba(color: string, alpha: number): string {
   return `rgba(${r},${g},${b},${Math.round(a * 1000) / 1000})`;
 }
 
+/** 1 つの元のレイヤー（組）。 */
 export interface MapInput {
+  /** 組の名前（パネル・レイヤーのパネルの id）。 */
+  key: string;
   specs: LayerSpec[];
   data: LayerData;
   /** 行ごとの見た目（式の style）。 */
@@ -62,10 +69,24 @@ export interface MapInput {
   /** 印を付ける行（選択・強調。押して絞り込みで選んでいる行）。 */
   selected: Set<number>;
   areas: AreaShapes | null;
-  /** 問いの目印（変われば寄せ直す: 問い・共通の条件の値）。 */
-  fitKey?: string;
-  /** 全体の答えの目印（自動更新・更新で読み直すと変わる。地図を動かしていなければ寄せ直す。絞り込みでは変えない）。 */
-  dataKey?: string;
+  /** 凡例の見出しの前に付ける題（重ねたレイヤーの題）。 */
+  title?: string;
+}
+
+/** 地図で押した記録（組と行）。 */
+export interface Hit {
+  key: string;
+  row: number;
+}
+
+interface Group {
+  /** 描いたときに渡されたもの（同じなら描き直さない）。 */
+  source: MapInput;
+  /** 描いているもの（印を付ける行だけ select で変わる）。 */
+  input: MapInput;
+  layers: Layer[];
+  legend: LegendGroup[];
+  extent: Extent;
 }
 
 /** 背景地図を読めなかった理由（パネルはどれも同じ背景地図。読めたら空）。 */
@@ -83,7 +104,7 @@ export interface LegendGroup {
 
 export class PanelMap {
   private map: OlMap;
-  private layers: Layer[] = [];
+  private groups = new Map<string, Group>();
   private base: BaseLayer | null = null;
   private baseFor = "";
   /** 寄せた問い・答え（同じなら寄せ直さない）。 */
@@ -94,7 +115,6 @@ export class PanelMap {
   /** 大きさが 0 の間に寄せようとした（見えたら寄せる）。 */
   private fitLater = false;
   private extent = createEmpty();
-  private input: MapInput | null = null;
   private ro: ResizeObserver;
 
   private tool: MapTool = "";
@@ -106,16 +126,18 @@ export class PanelMap {
   private byExtent = false;
   /** 今の答えの範囲（全体に戻す）。 */
   private dataExtent = createEmpty();
-  /** 光らせている行（寄せたとき）。 */
-  private flashing = new Set<number>();
+  /** 光らせている行（寄せたとき。組 → 行）。 */
+  private flashing = new Map<string, Set<number>>();
+  /** 記号の点の見た目（記号・色・大きさ・印ごと）。 */
+  private iconStyles = new Map<string, Style>();
   private flashOn = false;
   private flashTimer = 0;
   private scale: ScaleLine | null = null;
   /** 測った長さ・面積（道具を変えるまで残す）。 */
   onMeasure: (text: string) => void = () => {};
 
-  constructor(target: HTMLElement, private onPick: (row: number | null, add: boolean, pixel: number[]) => void, private onHover: (text: string, x: number, y: number) => void,
-    private onArea: (rows: number[], add: boolean, extent: boolean) => void = () => {}, onMove: () => void = () => {}) {
+  constructor(target: HTMLElement, private onPick: (hit: Hit | null, add: boolean, pixel: number[]) => void, private onHover: (text: string, x: number, y: number) => void,
+    private onArea: (rows: Map<string, number[]>, add: boolean, extent: boolean) => void = () => {}, onMove: () => void = () => {}) {
     this.map = new OlMap({
       target,
       controls: defaultControls({ rotate: false, attributionOptions: { collapsible: true } }),
@@ -124,7 +146,7 @@ export class PanelMap {
     this.map.on("singleclick", (e) => {
       if (this.tool) return;
       const ev = e.originalEvent as MouseEvent;
-      this.onPick(this.rowAt(e.pixel), ev.ctrlKey || ev.metaKey || ev.shiftKey, e.pixel);
+      this.onPick(this.hitAt(e.pixel), ev.ctrlKey || ev.metaKey || ev.shiftKey, e.pixel);
     });
     this.map.on("movestart", () => onMove());
     // 四角・投げ縄で囲んで選ぶ（道具を選んでいる間は地図を動かさない）
@@ -154,7 +176,7 @@ export class PanelMap {
     });
     // 測る（球面の長さ・面積。描いた線は次に描くか道具を変えるまで残す）
     const measured = new VectorLayer({
-      source: this.measured, zIndex: 50,
+      source: this.measured, zIndex: 10_000,
       style: new Style({ stroke: new Stroke({ color: ink(), width: 2, lineDash: [6, 4] }), fill: new Fill({ color: rgba(ink(), 0.08) }), image: new CircleStyle({ radius: 3, fill: new Fill({ color: ink() }) }) }),
     });
     this.map.addLayer(measured);
@@ -181,9 +203,9 @@ export class PanelMap {
     this.map.on("moveend", () => { if (this.byExtent) this.extentRows(); });
     this.map.on("pointermove", (e) => {
       if (e.dragging) return;
-      const row = this.rowAt(e.pixel);
-      (this.map.getTargetElement() as HTMLElement).style.cursor = row !== null ? "pointer" : "";
-      this.onHover(row !== null ? this.tipOf(row) : "", e.pixel[0], e.pixel[1]);
+      const hit = this.hitAt(e.pixel);
+      (this.map.getTargetElement() as HTMLElement).style.cursor = hit ? "pointer" : "";
+      this.onHover(hit ? this.tipOf(hit) : "", e.pixel[0], e.pixel[1]);
     });
     // 地図の外へ出たら吹き出しを消す（pointermove は地図の中だけ）
     target.addEventListener("pointerleave", () => this.onHover("", 0, 0));
@@ -241,19 +263,33 @@ export class PanelMap {
     this.fit();
   }
 
-  /** 行の範囲へ寄せて光らせる（寄せる行がなければ何もしない）。 */
-  zoomTo(rows: Iterable<number>, flash = true): boolean {
-    const want = new Set(rows);
+  /** すべての組の層（描いている順）。 */
+  private allLayers(): Layer[] {
+    return [...this.groups.values()].flatMap((g) => g.layers);
+  }
+
+  /** 組の層の形（key は組の名前）。 */
+  private *features(): Generator<[string, Feature]> {
+    for (const [key, g] of this.groups) {
+      for (const l of g.layers) {
+        const src = (l as VectorLayer).getSource?.() as VectorSource | null | undefined;
+        if (!src || typeof src.getFeatures !== "function") continue;
+        for (const f of src.getFeatures()) yield [key, f as Feature];
+      }
+    }
+  }
+
+  /** 行の範囲へ寄せて光らせる（組 → 行。寄せる行がなければ何もしない）。 */
+  zoomTo(rows: Map<string, Iterable<number>>, flash = true): boolean {
+    const want = new Map([...rows].map(([k, v]) => [k, new Set(v)] as const).filter(([, v]) => v.size));
     if (!want.size) return false;
     const ext = createEmpty();
-    for (const l of this.layers) {
-      const src = (l as VectorLayer).getSource?.() as VectorSource | null | undefined;
-      if (!src || typeof src.getFeatures !== "function") continue;
-      for (const f of src.getFeatures()) {
-        const r = f.get("row");
-        const rs = (f.get("rows") as number[] | undefined) ?? [];
-        if ((typeof r === "number" && want.has(r)) || rs.some((x) => want.has(x))) extend(ext, f.getGeometry()!.getExtent());
-      }
+    for (const [key, f] of this.features()) {
+      const w = want.get(key);
+      if (!w) continue;
+      const r = f.get("row");
+      const rs = (f.get("rows") as number[] | undefined) ?? [];
+      if ((typeof r === "number" && w.has(r)) || rs.some((x) => w.has(x))) extend(ext, f.getGeometry()!.getExtent());
     }
     if (isEmpty(ext)) return false;
     const size = this.map.getSize();
@@ -263,16 +299,16 @@ export class PanelMap {
   }
 
   /** 少しの間、点滅させる（選んだものがどこにあるかを見せる）。 */
-  private flash(rows: Set<number>): void {
+  private flash(rows: Map<string, Set<number>>): void {
     window.clearInterval(this.flashTimer);
     this.flashing = rows;
     let n = 0;
     this.flashTimer = window.setInterval(() => {
       this.flashOn = n % 2 === 0 && n < 6;
-      for (const l of this.layers) l.changed();
+      for (const l of this.allLayers()) l.changed();
       if (++n > 6) {
         window.clearInterval(this.flashTimer);
-        this.flashing = new Set();
+        this.flashing = new Map();
       }
     }, 220);
   }
@@ -290,94 +326,91 @@ export class PanelMap {
     this.onArea(this.rowsWhere((geom) => geom.intersectsExtent(ext)), false, true);
   }
 
-  /** 形が条件に合う行（点・線・面・格子のマス）。 */
-  private rowsWhere(test: (geom: Geometry) => boolean): number[] {
-    const out = new Set<number>();
-    for (const l of this.layers) {
-      const src = (l as VectorLayer).getSource?.() as VectorSource | null | undefined;
-      if (!src || typeof src.getFeatures !== "function") continue;
-      for (const f of src.getFeatures()) {
-        const geom = f.getGeometry();
-        if (!geom || !test(geom)) continue;
-        const r = f.get("row");
-        if (typeof r === "number") out.add(r);
-        for (const x of (f.get("rows") as number[] | undefined) ?? []) out.add(x);
-      }
+  /** 形が条件に合う行（点・線・面・格子のマス。組 → 行）。 */
+  private rowsWhere(test: (geom: Geometry) => boolean): Map<string, number[]> {
+    const out = new Map<string, Set<number>>();
+    for (const key of this.groups.keys()) out.set(key, new Set());
+    for (const [key, f] of this.features()) {
+      const geom = f.getGeometry();
+      if (!geom || !test(geom)) continue;
+      const set = out.get(key)!;
+      const r = f.get("row");
+      if (typeof r === "number") set.add(r);
+      for (const x of (f.get("rows") as number[] | undefined) ?? []) set.add(x);
     }
-    return [...out];
+    return new Map([...out].map(([k, v]) => [k, [...v]]));
   }
 
   /** 印を付ける行だけ変える（描き直さない）。 */
-  select(selected: Set<number>): void {
-    if (!this.input) return;
-    this.input = { ...this.input, selected };
-    for (const l of this.layers) l.changed();
+  select(key: string, selected: Set<number>): void {
+    const g = this.groups.get(key);
+    if (!g || g.input.selected === selected) return;
+    g.input = { ...g.input, selected };
+    for (const l of g.layers) l.changed();
   }
 
-  private rowAt(pixel: number[]): number | null {
-    let row: number | null = null;
+  /** 押したところの記録（上に描いた組から）。 */
+  private hitAt(pixel: number[]): Hit | null {
+    let hit: Hit | null = null;
     this.map.forEachFeatureAtPixel(pixel, (f) => {
+      const key = f.get("g");
+      if (typeof key !== "string") return false;
       const r = f.get("row");
-      if (typeof r === "number") row = r;
       const rows = f.get("rows") as number[] | undefined;
-      if (rows?.length) row = rows[0];
-      return row !== null;
+      const row = typeof r === "number" ? r : rows?.length ? rows[0] : null;
+      if (row !== null) hit = { key, row };
+      return hit !== null;
     }, { hitTolerance: 4 });
-    return row;
+    return hit;
   }
 
-  private tipOf(row: number): string {
-    const d = this.input?.data;
+  /** 記録の行（組と行）。 */
+  rowOf(hit: Hit): { columns: string[]; row: unknown[] } | null {
+    const d = this.groups.get(hit.key)?.input.data;
+    return d && d.rows[hit.row] ? { columns: d.columns, row: d.rows[hit.row] } : null;
+  }
+
+  private tipOf(hit: Hit): string {
+    const input = this.groups.get(hit.key)?.input;
+    const d = input?.data;
     if (!d) return "";
+    const row = hit.row;
     const r = d.rows[row];
-    const look = this.input?.looks?.[row];
+    if (!r) return "";
+    const look = input?.looks?.[row];
     const lines = d.columns.filter((c) => !/^SHAPE$/i.test(c)).slice(0, 6).map((c) => {
       const v = r[d.columns.indexOf(c)];
       const t = v === null || v === undefined ? "" : String(v);
       return `${c}: ${t.length > 40 ? t.slice(0, 40) + "…" : t}`;
     });
-    return [look?.label, ...lines].filter(Boolean).join("\n");
+    return [look?.label ?? (this.groups.size > 1 ? input?.title : ""), ...lines].filter(Boolean).join("\n");
   }
 
-  /** 描き直す（凡例を返す）。 */
-  set(input: MapInput): LegendGroup[] {
-    this.input = input;
-    for (const l of this.layers) this.map.removeLayer(l);
-    this.layers = [];
-    const legend: LegendGroup[] = [];
-    const extent = createEmpty();
-    for (const spec of input.specs) {
-      if (!spec.visible) continue;
-      const built = build(spec, input.data, input.areas ?? undefined);
-      if (!isEmpty(built.extent)) extend(extent, built.extent);
-      let layer: Layer;
-      if (spec.draw === "heat") {
-        const max = built.points.reduce((m, p) => Math.max(m, Math.abs(p[3])), 1e-9);
-        layer = heatLayer({ points: () => built.points.map((p) => [p[0], p[1], spec.weight ? Math.abs(p[3]) / max : 1]), radius: () => spec.radius, opacity: () => 1 }) as unknown as Layer;
-        legend.push({ name: spec.name, items: [], heat: true });
-      } else if (spec.draw === "grid") {
-        const cells = binPoints(built.points.map((p) => [p[0], p[1], p[2], p[3]]), spec.cell, spec.cellShape, spec.weight ? spec.agg : "count");
-        const scale = valueScale(cells.map((c) => c.value));
-        legend.push({ name: spec.name, items: scale.legend });
-        layer = new VectorLayer({
-          source: new VectorSource({ features: cells.map((c) => new Feature({ geometry: new Polygon([c.ring]), rows: c.rows, value: c.value })) }),
-          style: (f) => {
-            const sel = this.input?.selected ?? new Set<number>();
-            const any = sel.size > 0 && (f.get("rows") as number[]).some((i) => sel.has(i));
-            return new Style({ fill: new Fill({ color: rgba(scale.color(f.get("value")) ?? OTHER, sel.size && !any ? 0.3 : 0.78) }), stroke: new Stroke({ color: any ? ink() : rgba(surface(), 0.8), width: any ? 2.5 : 0.6 }) });
-          },
-        });
-      } else {
-        layer = new VectorLayer({ source: new VectorSource({ features: built.features }), style: this.featureStyle(spec, built.scale.color, built.sizeRange), renderBuffer: 40 });
-        legend.push({ name: spec.name, items: built.scale.legend });
-      }
-      layer.setOpacity(spec.opacity);
-      this.layers.push(layer);
-      this.map.addLayer(layer);
+  /**
+   * 描く（組ごと。前と同じ組（同じ入力）は描き直さない）。凡例を返す。
+   * fitKey: 問いの目印（変われば寄せ直す: 問い・共通の条件の値）。dataKey: 全体の答えの目印（読み直すと変わる。地図を動かしていなければ
+   * 寄せ直す。絞り込み・更新の間隔の計算し直しでは変えない）。
+   */
+  set(inputs: MapInput[], fitKey: string, dataKey: string): LegendGroup[] {
+    const keys = new Set(inputs.map((x) => x.key));
+    for (const [key, g] of this.groups) {
+      if (keys.has(key)) continue;
+      for (const l of g.layers) this.map.removeLayer(l);
+      this.groups.delete(key);
     }
+    const next = new Map<string, Group>();
+    inputs.forEach((input, gi) => {
+      const had = this.groups.get(input.key);
+      const g = had && had.source === input ? had : this.draw(input, had);
+      // 後の組ほど上に（組の中は決めた順）
+      g.layers.forEach((l, i) => l.setZIndex(gi * 100 + i));
+      next.set(input.key, g);
+    });
+    this.groups = next;
+    const extent = createEmpty();
+    for (const g of next.values()) if (!isEmpty(g.extent)) extend(extent, g.extent);
     this.dataExtent = extent;
-    const key = `${input.fitKey ?? input.data.at}|${input.specs.length}`;
-    const dataKey = input.dataKey ?? String(input.data.at);
+    const key = `${fitKey}|${inputs.map((x) => x.specs.length).join(",")}`;
     if (!isEmpty(extent) && (key !== this.fitted || (dataKey !== this.fittedData && !this.moved))) {
       this.fitted = key;
       this.fittedData = dataKey;
@@ -386,7 +419,46 @@ export class PanelMap {
       this.fit();
     }
     this.setBase(ms.baseMap.peek());
-    return legend;
+    return [...next.values()].flatMap((g) => g.legend);
+  }
+
+  /** 1 つの組を描き直す（前の層は外す）。 */
+  private draw(input: MapInput, had: Group | undefined): Group {
+    for (const l of had?.layers ?? []) this.map.removeLayer(l);
+    const g: Group = { source: input, input, layers: [], legend: [], extent: createEmpty() };
+    const key = input.key;
+    const name = (n: string) => (input.title ? (n && n !== input.title ? `${input.title}: ${n}` : input.title) : n);
+    for (const spec of input.specs) {
+      if (!spec.visible) continue;
+      const built = build(spec, input.data, input.areas ?? undefined);
+      if (!isEmpty(built.extent)) extend(g.extent, built.extent);
+      let layer: Layer;
+      if (spec.draw === "heat") {
+        const max = built.points.reduce((m, p) => Math.max(m, Math.abs(p[3])), 1e-9);
+        layer = heatLayer({ points: () => built.points.map((p) => [p[0], p[1], spec.weight ? Math.abs(p[3]) / max : 1]), radius: () => spec.radius, opacity: () => 1 }) as unknown as Layer;
+        g.legend.push({ name: name(spec.name), items: [], heat: true });
+      } else if (spec.draw === "grid") {
+        const cells = binPoints(built.points.map((p) => [p[0], p[1], p[2], p[3]]), spec.cell, spec.cellShape, spec.weight ? spec.agg : "count");
+        const scale = valueScale(cells.map((c) => c.value));
+        g.legend.push({ name: name(spec.name), items: scale.legend });
+        layer = new VectorLayer({
+          source: new VectorSource({ features: cells.map((c) => new Feature({ geometry: new Polygon([c.ring]), rows: c.rows, value: c.value, g: key })) }),
+          style: (f) => {
+            const sel = this.groups.get(key)?.input.selected ?? new Set<number>();
+            const any = sel.size > 0 && (f.get("rows") as number[]).some((i) => sel.has(i));
+            return new Style({ fill: new Fill({ color: rgba(scale.color(f.get("value")) ?? OTHER, sel.size && !any ? 0.3 : 0.78) }), stroke: new Stroke({ color: any ? ink() : rgba(surface(), 0.8), width: any ? 2.5 : 0.6 }) });
+          },
+        });
+      } else {
+        for (const f of built.features) f.set("g", key, true);
+        layer = new VectorLayer({ source: new VectorSource({ features: built.features }), style: this.featureStyle(key, spec, built.scale.color, built.sizeRange), renderBuffer: 40 });
+        g.legend.push({ name: name(spec.name), items: built.scale.legend });
+      }
+      layer.setOpacity(spec.opacity);
+      g.layers.push(layer);
+      this.map.addLayer(layer);
+    }
+    return g;
   }
 
   private fit(): void {
@@ -396,12 +468,13 @@ export class PanelMap {
     this.map.getView().fit(this.extent, { padding: [24, 24, 24, 24], maxZoom: 15 });
   }
 
-  private featureStyle(spec: LayerSpec, color: (v: unknown) => string, sizeRange: [number, number] | null) {
+  private featureStyle(key: string, spec: LayerSpec, color: (v: unknown) => string, sizeRange: [number, number] | null) {
     return (f: FeatureLike): Style | Style[] => {
-      const input = this.input!;
+      const input = this.groups.get(key)?.input;
+      if (!input) return [];
       const row = f.get("row") as number;
       const look = input.looks?.[row] ?? null;
-      const sel = input.selected.has(row) || (this.flashOn && this.flashing.has(row));
+      const sel = input.selected.has(row) || (this.flashOn && Boolean(this.flashing.get(key)?.has(row)));
       const c = look?.color ?? color(f.get("c"));
       // 印があるときは、印のないものを薄く
       const alpha = (look?.opacity ?? 1) * (input.selected.size && !sel ? 0.3 : 1);
@@ -409,6 +482,21 @@ export class PanelMap {
       const text = look?.label ? new Text({ text: look.label, font: "11px system-ui, sans-serif", offsetY: -14, fill: new Fill({ color: ink() }), stroke: new Stroke({ color: surface(), width: 3 }) }) : undefined;
       if (type === "Point" || type === "MultiPoint") {
         const r = f.get("vertex") ? 2.5 : look?.size ?? radiusOf(f.get("s"), sizeRange);
+        // 点の記号（形・絵・画像。値ごとの記号があればそれ）
+        const v = f.get("c");
+        const icon = spec.draw === "point" && (spec.icon || spec.icons) ? symbolOf(spec, v === null || v === undefined || v === "" ? null : String(v)) : undefined;
+        if (icon) {
+          const size = Math.max(r, icon.glyph || icon.image ? 8 : r) + (sel ? 2 : 0);
+          const fill = rgba(c, alpha);
+          const id = `${JSON.stringify(icon)}|${fill}|${size}|${sel}`;
+          let mark = this.iconStyles.get(id);
+          if (!mark) {
+            if (this.iconStyles.size > 500) this.iconStyles.clear();
+            mark = new Style({ image: new Icon({ img: markCanvas(icon, size, { fill, edge: surface(), ring: sel ? ink() : undefined, ringWidth: 2.5 }, 2), scale: 0.5 }), zIndex: sel ? 10 : 1 });
+            this.iconStyles.set(id, mark);
+          }
+          return text ? [mark, new Style({ text })] : mark;
+        }
         return new Style({
           image: new CircleStyle({ radius: sel ? r + 2 : r, fill: new Fill({ color: rgba(c, alpha) }), stroke: new Stroke({ color: sel ? ink() : surface(), width: sel ? 2.5 : 1.2 }) }),
           text, zIndex: sel ? 10 : 1,
