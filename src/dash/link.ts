@@ -34,7 +34,12 @@ export interface Selection {
   extent?: boolean;
   /** 条件のパネルで選んだ値（パネルの見た目を戻す）。 */
   pick?: SelValue;
+  /** 「これを除く」（where は除く条件。tuples は除いた値）。 */
+  not?: boolean;
 }
+
+/** 除く条件（値が空の記録は残す）。 */
+export const notWhere = (where: string) => `NOT COALESCE((${where}), 0)`;
 
 /** SQL の値の書き方。 */
 export function literal(v: SqlValue): string {
@@ -179,8 +184,12 @@ const keyOf = (t: SqlValue[]) => JSON.stringify(t, (_k, v) => (typeof v === "big
 /**
  * データ d に効く条件（except のパネルの選択は除く: 自分の選択では自分を絞り込まない）。
  * つなぐ列で結んだデータの選択も、そのデータを絞った結果の列の値として届く（たどったデータには戻らない）。
+ * base: データごとのいつもの条件（期間）。つないだ相手の選択を相手の期間の中で読むときに足す（d 自身の分は呼ぶ側で）。
  */
-export function condsFor(d: string, sels: Selection[], links: DataLink[], except: string | null, table: (name: string) => string, seen: Set<string> = new Set([d])): string[] {
+export function condsFor(
+  d: string, sels: Selection[], links: DataLink[], except: string | null, table: (name: string) => string, seen: Set<string> = new Set([d]),
+  base: (name: string) => string[] = () => [],
+): string[] {
   const out = sels.filter((s) => s.data === d && s.panel !== except).map((s) => s.where);
   for (const l of links) {
     let other: string, mine: string, theirs: string;
@@ -188,9 +197,10 @@ export function condsFor(d: string, sels: Selection[], links: DataLink[], except
     else if (l.to === d) [other, mine, theirs] = [l.from, l.toColumn, l.fromColumn];
     else continue;
     if (seen.has(other)) continue;
-    const sub = condsFor(other, sels, links, except, table, new Set([...seen, other]));
+    const sub = condsFor(other, sels, links, except, table, new Set([...seen, other]), base);
     if (!sub.length) continue;
-    const where = sub.map((c) => `(${c})`).join(" AND ");
+    // 相手の選択は、相手の期間の中の記録で（期間そのものはつないだ先へ届けない）
+    const where = [...base(other), ...sub].map((c) => `(${c})`).join(" AND ");
     out.push(l.spatial
       // 外の表の列は表の名前で書く（中の FROM は相手の表。相手の条件の列は相手の列として読まれる）
       ? `EXISTS (SELECT 1 FROM ${table(other)} WHERE ${where} AND ST_INTERSECTS(${table(d)}.${quoteName(mine)}, ${table(other)}.${quoteName(theirs)}) = 1)`

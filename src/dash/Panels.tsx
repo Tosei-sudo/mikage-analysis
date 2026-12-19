@@ -1,11 +1,12 @@
 // パネルの中身（数値・表・グラフ・地図・文字）。式の style はここで問う（見えているものだけ）。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  CarIcon, CircleCheckIcon, CircleDashedIcon, ClockIcon, EyeIcon, HouseIcon, ImageIcon, LassoIcon, LayersIcon, ListIcon, LocateFixedIcon, MapPinIcon, XIcon, PlaneIcon, RulerIcon, ScanIcon,
+  CarIcon, CircleCheckIcon, CircleDashedIcon, ClockIcon, EyeIcon, HouseIcon, ImageIcon, LassoIcon, LayersIcon, ListIcon, LocateFixedIcon, MapIcon, MapPinIcon, XIcon, PlaneIcon, RulerIcon, ScanIcon,
   ShipIcon, SquareDashedIcon, TrendingDownIcon, TrendingUpIcon, TriangleAlertIcon,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -25,6 +26,9 @@ import { TablePanel } from "./TablePanel";
 import { type Look, rowObjects, style } from "./script";
 import { type GaugeSpec, type Panel, MAP_OPTS, newGauge } from "./model";
 import { bandColor, fill, fmtDigits, gaugeMax, numOf, numberVars, ruleFor, valueText } from "./values";
+import { markColor, mergeLooks, ruleLooks } from "./rules";
+import { ValueMenu, useValueMenu } from "./ValueMenu";
+import { canShowOnMap } from "../core/mikage";
 import * as st from "./state";
 
 /** 表のパネルで式の style を問う行の上限。 */
@@ -103,9 +107,13 @@ export function NumberBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResul
   const rule = ruleFor(spec.rules, nv.value, nv.diff);
   const color = look?.color ?? (rule?.color || undefined);
   const Icon = spec.icon ? ICONS[spec.icon] : null;
+  const open = p.data ? () => st.showRecords(p) : undefined;
   return (
     // 文字の大きさはパネルの高さに合わせる（「画面に合わせる」で段が低くなっても収まるように）
-    <div className="flex h-full min-h-0 flex-col items-center justify-center overflow-hidden rounded-md px-2 text-center [container-type:size]" style={{ background: look?.background ?? (rule?.background || undefined) }}>
+    <div className={cn("flex h-full min-h-0 flex-col items-center justify-center overflow-hidden rounded-md px-2 text-center [container-type:size]", open && "cursor-pointer hover:bg-accent/40")}
+      style={{ background: look?.background ?? (rule?.background || undefined) }}
+      onClick={open} role={open ? "button" : undefined} tabIndex={open ? 0 : undefined} title={open ? "押すと元の記録" : undefined}
+      onKeyDown={open ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } : undefined}>
       {spec.top ? <div className="numberTop max-w-full overflow-hidden text-[clamp(0.625rem,15cqh,0.8125rem)] text-ellipsis whitespace-nowrap text-muted-foreground">{put(spec.top)}</div> : null}
       <div className="flex max-w-full items-center gap-[min(0.5rem,4cqh)]">
         {Icon ? <Icon className="size-[clamp(1rem,36cqh,2rem)] shrink-0" style={{ color }} aria-hidden /> : null}
@@ -207,13 +215,18 @@ function Meter({ g, value, lo, hi, text, color, title }: { g: GaugeSpec; value: 
 
 export function TableBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }) {
   const items = useMemo(() => (p.script.trim() ? rowObjects(a.columns, a.rows.slice(0, TABLE_STYLE_ROWS)) : null), [a, p.script]);
-  const { looks, error } = useLooks(p.script, items);
+  const { looks: scripted, error } = useLooks(p.script, items);
+  const ruled = useMemo(() => ruleLooks(p.rules, a.columns, a.rows), [p.rules, a]);
+  const looks = useMemo(() => mergeLooks(ruled, scripted), [ruled, scripted]);
   const marked = p.data ? r?.marked ?? NONE : pickedRows(p, a);
   const clickable = Boolean(p.data ? r?.dims?.length : p.pick);
+  const [menu, setMenu] = useValueMenu();
   return (
     <div className="flex h-full min-h-0 flex-col">
       <TablePanel columns={a.columns} rows={a.rows} marked={marked} clickable={clickable} looks={looks}
-        onPick={(row, add) => (p.data ? st.selectRows(p, [row], add) : pickRow(p, a, row))} />
+        onPick={(row, add) => (p.data ? st.selectRows(p, [row], add) : pickRow(p, a, row))}
+        onContext={(row, column, x, y) => setMenu({ rows: [row], column, x, y })} />
+      <ValueMenu p={p} a={a} at={menu} onClose={() => setMenu(null)} />
       {r?.base ? <Note className="pt-1">{a.rows.length.toLocaleString("ja-JP")} 行（全体 {r.base.rows.length.toLocaleString("ja-JP")} 行から絞り込み）</Note> : null}
       {error ? <Note className="pt-1 text-destructive">{error}</Note> : null}
     </div>
@@ -225,19 +238,26 @@ export function TableBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
 export function ChartBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }) {
   const spec = useMemo(() => (p.chart ? chartFromNote(p.chart, a.columns) : null) ?? autoSpec(a.columns, a.rows), [p.chart, a]);
   const view = useMemo(() => a.rows.map((_r, i) => i), [a]);
+  const ruled = useMemo(() => ruleLooks(p.rules, a.columns, a.rows), [p.rules, a]);
   const keys = useMemo(() => {
-    if (!p.script.trim()) return null;
+    if (!p.script.trim() && !ruled) return null;
     const model = build(a.columns, a.rows, view, spec);
     return model ? markKeys(model, a.columns, a.rows, spec) : null;
-  }, [a, view, spec, p.script]);
-  const items = useMemo(() => keys?.map(([, x]) => ({ ...x, row: x.row === null ? null : rowObjects(a.columns, [a.rows[x.row]])[0] })) ?? null, [keys, a]);
+  }, [a, view, spec, p.script, ruled]);
+  const items = useMemo(() => (p.script.trim() ? keys?.map(([, x]) => ({ ...x, row: x.row === null ? null : rowObjects(a.columns, [a.rows[x.row]])[0] })) ?? null : null), [keys, a, p.script]);
   const { looks, error } = useLooks(p.script, items);
+  // 色のルール（印の行の値で）の上に、式の見た目
   const look = useMemo(() => {
-    if (!keys || !looks) return undefined;
+    if (!keys || (!looks && !ruled)) return undefined;
     const out: Record<string, { color?: string; label?: string }> = {};
-    keys.forEach(([k], i) => { const l = looks[i]; if (l) out[k] = { color: l.color, label: l.label }; });
+    keys.forEach(([k, x], i) => {
+      const byRule = ruled && x.row !== null ? markColor(ruled[x.row]) : undefined;
+      const l = looks?.[i];
+      if (byRule || l) out[k] = { color: l?.color ?? byRule, label: l?.label };
+    });
     return out;
-  }, [keys, looks]);
+  }, [keys, looks, ruled]);
+  const [menu, setMenu] = useValueMenu();
   const selected = p.data ? r?.marked ?? NONE : pickedRows(p, a);
   // 絞り込んだときは全体を薄く重ねる（列が同じとき）
   const base = r?.base && r.base.columns.join("\u0001") === a.columns.join("\u0001") ? r.base.rows : null;
@@ -249,8 +269,10 @@ export function ChartBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
             if (p.data) st.selectRows(p, rows, add, false, range);
             else if (rows.length) pickRow(p, a, rows[0]);
             else if (p.pick) st.setValues({ [p.pick.param]: "" });
-          }} />
+          }}
+          onContext={(rows, x, y) => setMenu({ rows, column: a.columns[spec.x] ?? "", x, y })} />
       </div>
+      <ValueMenu p={p} a={a} at={menu} onClose={() => setMenu(null)} />
       {error ? <Note className="pt-1 text-destructive">{error}</Note> : null}
     </div>
   );
@@ -287,7 +309,10 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   useEffect(() => { if (needsAreas && !areas) void ms.loadAreas(); }, [needsAreas, areas, tableCount, a]);
   const baseId = ms.baseMap.value;
   const items = useMemo(() => (p.script.trim() && a.rows.length <= MAP_STYLE_ROWS ? rowObjects(a.columns, a.rows) : null), [a, p.script]);
-  const { looks, error } = useLooks(p.script, items);
+  const { looks: scripted, error } = useLooks(p.script, items);
+  // 色のルールは記録の色に（式の見た目が勝つ）
+  const ruled = useMemo(() => ruleLooks(p.rules, a.columns, a.rows)?.map((l) => (l ? { color: markColor(l) } : null)) ?? null, [p.rules, a]);
+  const looks = useMemo(() => mergeLooks(ruled, scripted), [ruled, scripted]);
   const picked = p.data ? r?.marked ?? NONE : pickedRows(p, a);
   const pickedKey = p.data ? picked : [...picked].join(",");
   const pickRef = useRef((_row: number | null, _add: boolean, _pixel: number[]) => {});
@@ -366,6 +391,10 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
             <Button variant="ghost" size="icon-xs" title="選んだ記録へ寄せる" aria-label="選んだ記録へ寄せる" onClick={() => ctl.current?.zoomTo(picked)}><LocateFixedIcon /></Button>
           ) : null}
           <Button variant="ghost" size="icon-xs" title="全体に戻す（すべての記録が入る範囲）" aria-label="全体に戻す" disabled={!a.rows.length} onClick={() => ctl.current?.home()}><HouseIcon /></Button>
+          {canShowOnMap() && a.rows.length ? (
+            <Button variant="ghost" size="icon-xs" title={picked.size ? "選んだ記録を MIKAGE（QGIS）の地図で見る" : "記録を MIKAGE（QGIS）の地図で見る"} aria-label="MIKAGE の地図で見る"
+              onClick={() => void st.showOnMap(p, p.data ? undefined : picked.size ? [...picked] : undefined)}><MapIcon /></Button>
+          ) : null}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant={tool === "length" || tool === "area" ? "secondary" : "ghost"} size="icon-xs" title="測る・背景地図" aria-label="測る・背景地図"><RulerIcon /></Button>

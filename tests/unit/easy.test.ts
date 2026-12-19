@@ -1,0 +1,252 @@
+// ダッシュボードの第 3 弾（簡単に操作できる 10 項目）: 期間の切り替え・色の決まり・整える・お気に入りの好み・データから提案・ひな形・
+// 条件の組・これを除く・データから作るパネル。
+import { beforeAll, describe, expect, it } from "vitest";
+import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
+import { Database, setSqlite } from "../../src/sql/engine";
+import { condsFor, notWhere, type Selection } from "../../src/dash/link";
+import { bookmarksOf, builtPanel, cellRulesOf, layoutValue, newLayout, parseLayout, type CellRule, type Panel } from "../../src/dash/model";
+import { guessTimeColumn, isPeriod, periodLabel, periodRange, periodWhere } from "../../src/dash/period";
+import { markColor, mergeLooks, ruleLooks, ruleMatches } from "../../src/dash/rules";
+import { arrange } from "../../src/dash/arrange";
+import { RECENT_MAX, readPrefs } from "../../src/dash/prefs";
+import { suggestPanels } from "../../src/dash/suggest";
+import { Resolver, TEMPLATES, missing, type TableInfo } from "../../src/dash/templates";
+
+beforeAll(async () => {
+  setSqlite(await sqlite3InitModule());
+});
+
+const P = (id: string, extra: Partial<Panel> = {}): Panel => ({
+  id, kind: "chart", title: id, x: 0, y: 0, w: 4, h: 3, lang: "sql", text: "SELECT 1", chart: null, map: [], number: null, body: "", script: "", pick: null, data: "", link: "filter", build: null, ...extra,
+});
+
+// 2026-12-18 12:00（日本時間）
+const NOW = Date.UTC(2026, 11, 18, 3);
+
+describe("期間の切り替え", () => {
+  it("読める値・言葉・範囲", () => {
+    for (const v of ["all", "today", "7d", "30d", "thisMonth", "thisYear", "2026-12-01~2026-12-18", "2026-12-01~", "~2026-12-18"]) expect(isPeriod(v)).toBe(true);
+    for (const v of ["", "8d", "~", "2026-12~", "x~y", "2026-12-01~2026-12-18~2026-12-19"]) expect(isPeriod(v)).toBe(false);
+    expect(periodLabel("all")).toBe("すべて");
+    expect(periodLabel("7d")).toBe("直近 7 日");
+    expect(periodLabel("2026-12-01~2026-12-18")).toBe("2026-12-01〜2026-12-18");
+    expect(periodLabel("~2026-12-18")).toBe("2026-12-18 まで");
+    expect(periodRange("today", NOW)).toEqual(["2026-12-18", "2026-12-18"]);
+    expect(periodRange("thisMonth", NOW)).toEqual(["2026-12-01", "2026-12-31"]);
+    expect(periodRange("all", NOW)).toEqual(["", ""]);
+  });
+
+  it("日時の列を期間で絞る（SQLite で数える）", () => {
+    const db = new Database();
+    const days = ["2026-12-18 09:00:00", "2026-12-17T23:00:00", "2026-12-10", "2026-11-30 10:00", "2025-12-31", null];
+    const values = days.map((d) => `(${d === null ? "NULL" : `'${d}'`})`).join(", ");
+    const n = (v: string) => {
+      const w = periodWhere("T", v, NOW);
+      return Number(db.run(`WITH x(T) AS (VALUES ${values}) SELECT COUNT(*) FROM x${w ? ` WHERE ${w}` : ""}`, {}).rows[0][0]);
+    };
+    expect(periodWhere("T", "all", NOW)).toBe("");
+    expect(periodWhere("", "7d", NOW)).toBe("");
+    expect(periodWhere("T", "8d", NOW)).toBe("");
+    expect(n("all")).toBe(6);
+    expect(n("today")).toBe(1);
+    expect(n("7d")).toBe(2);
+    expect(n("thisMonth")).toBe(3);
+    expect(n("thisYear")).toBe(4);
+    expect(n("2026-11-30~2026-12-10")).toBe(2);
+    expect(n("~2026-11-30")).toBe(2);
+  });
+
+  it("日時の列の見当: 作った・変えた日時より、撮像・判読の日時", () => {
+    const columns = ["OBJECTID", "CREATED_DATE", "KIND", "IMAGE_TIME", "UPDATED_AT"];
+    const rows = [[1, "2026-12-01 00:00:00", "船", "2026-11-30T10:00:00", "2026-12-02"], [2, "2026-12-02 00:00:00", "車", null, "2026-12-03"]];
+    expect(guessTimeColumn(columns, rows)).toBe("IMAGE_TIME");
+    expect(guessTimeColumn(["CREATED_DATE", "N"], [["2026-12-01", 1]])).toBe("CREATED_DATE");
+    expect(guessTimeColumn(["NOTE"], [["2026-12-01 ほか"]])).toBe("");
+    expect(guessTimeColumn(["T"], [[null], [""]])).toBe("");
+  });
+});
+
+describe("色の決まり", () => {
+  it("比べ方: 数どうしは数・ほかは文字・空の値は「と違う」だけ", () => {
+    expect(ruleMatches(10, ">", "9")).toBe(true);
+    expect(ruleMatches("10", ">", "9")).toBe(true);
+    expect(ruleMatches("b", ">", "a")).toBe(true);
+    expect(ruleMatches(5, "<=", "5")).toBe(true);
+    expect(ruleMatches("貨物船", "contains", "貨物")).toBe(true);
+    expect(ruleMatches("貨物船", "contains", "")).toBe(false);
+    expect(ruleMatches(null, "=", "")).toBe(false);
+    expect(ruleMatches(null, "!=", "x")).toBe(true);
+    expect(ruleMatches(undefined, ">", "0")).toBe(false);
+    expect(ruleMatches(3, "!=", "3.0")).toBe(false);
+  });
+
+  it("行・マスの色: 上の決まりが先・式の色が勝つ・印の色", () => {
+    const rules: CellRule[] = [
+      { column: "N", op: ">=", value: "10", color: "#ff0000", background: "", row: true },
+      { column: "KIND", op: "=", value: "船", color: "", background: "#00ff00" },
+      { column: "N", op: ">", value: "0", color: "#0000ff", background: "", row: true },
+      { column: "ZZ", op: "=", value: "1", color: "#123456", background: "" },
+    ];
+    const looks = ruleLooks(rules, ["KIND", "N"], [["船", 12], ["車", 3], ["車", 0]])!;
+    expect(looks[0]).toEqual({ color: "#ff0000", cells: { KIND: { background: "#00ff00" } } });
+    expect(looks[1]).toEqual({ color: "#0000ff" });
+    expect(looks[2]).toBeNull();
+    expect(ruleLooks([], ["N"], [[1]])).toBeNull();
+    expect(ruleLooks([{ column: "ZZ", op: "=", value: "1", color: "#123456", background: "" }], ["N"], [[1]])).toBeNull();
+    expect(markColor(looks[0])).toBe("#ff0000");
+    expect(markColor({ cells: { KIND: { background: "#00ff00" } } })).toBe("#00ff00");
+    expect(markColor(null)).toBeUndefined();
+    const merged = mergeLooks(looks, [{ color: "#999999", cells: { N: { color: "#111111" } } }, null, { background: "#eeeeee" }])!;
+    expect(merged[0]).toEqual({ color: "#999999", cells: { KIND: { background: "#00ff00" }, N: { color: "#111111" } } });
+    expect(merged[1]).toEqual({ color: "#0000ff" });
+    expect(merged[2]).toEqual({ background: "#eeeeee" });
+  });
+
+  it("読み込み: 色のない決まり・知らない比べ方を落とす", () => {
+    const got = cellRulesOf([
+      { column: "N", op: ">", value: 10, color: "#ff0000" },
+      { column: "N", op: "~", value: "1", color: "#ff0000" },
+      { column: "N", op: "=", value: "1" },
+      { column: "", op: "=", value: "1", color: "#ff0000" },
+      { column: "KIND", op: "contains", value: "船", background: "#00ff00", row: true },
+    ]);
+    expect(got).toEqual([
+      { column: "N", op: ">", value: "10", color: "#ff0000", background: "" },
+      { column: "KIND", op: "contains", value: "船", color: "", background: "#00ff00", row: true },
+    ]);
+    const l = parseLayout({ ...newLayout(), panels: [{ ...P("t", { kind: "table" }), rules: got }, { ...P("n", { kind: "number" }), rules: got }] });
+    expect(l.panels[0].rules).toEqual(got);
+    expect(l.panels[1].rules).toBeUndefined();
+  });
+});
+
+describe("整える", () => {
+  const panels = () => [P("a", { x: 0, y: 0, w: 3, h: 2 }), P("b", { x: 5, y: 0, w: 3, h: 4 }), P("c", { x: 0, y: 4, w: 5, h: 3 }), P("s", { kind: "selector", dock: "top" })];
+  it("段ごとに幅を等分・高さを高いほうへ・横の隙間を詰める", () => {
+    const at = (list: Panel[]) => Object.fromEntries(list.map((p) => [p.id, [p.x, p.y, p.w, p.h]]));
+    expect(at(arrange(panels(), "widths"))).toMatchObject({ a: [0, 0, 6, 2], b: [6, 0, 6, 4], c: [0, 4, 12, 3] });
+    expect(at(arrange(panels(), "heights"))).toMatchObject({ a: [0, 0, 3, 4], b: [5, 0, 3, 4] });
+    expect(at(arrange(panels(), "gaps"))).toMatchObject({ a: [0, 0, 3, 2], b: [3, 0, 3, 4], c: [0, 4, 5, 3] });
+    // 上の欄のパネルはそのまま
+    expect(arrange(panels(), "widths").find((p) => p.id === "s")).toMatchObject({ dock: "top" });
+  });
+});
+
+describe("お気に入り・最近・開いたときに出すもの", () => {
+  it("このブラウザに残すのはダッシュボードの ID だけ（読めないものは落とす）", () => {
+    expect(readPrefs(null)).toEqual({ fav: [], recent: [], home: "" });
+    expect(readPrefs("{")).toEqual({ fav: [], recent: [], home: "" });
+    const many = Array.from({ length: 20 }, (_, i) => `DB-${i}`);
+    const got = readPrefs(JSON.stringify({ fav: ["DB-A", "DB-A", "../x", 3], recent: many, home: "DB-B", title: "秘密" }));
+    expect(got).toEqual({ fav: ["DB-A"], recent: many.slice(0, RECENT_MAX), home: "DB-B" });
+    expect(readPrefs(JSON.stringify({ home: "a b" })).home).toBe("");
+  });
+});
+
+describe("データから提案", () => {
+  const columns = ["OBJECTID", "IMAGE_TIME", "KIND", "ACTIVITY", "LENGTH", "NOTE", "SHAPE"];
+  const kinds = ["船", "車", "航空機"];
+  const rows = Array.from({ length: 30 }, (_, i) => [
+    i + 1, `2026-12-${String((i % 18) + 1).padStart(2, "0")} 10:00:00`, kinds[i % 3], i % 2 ? "停泊" : "航行", 10 + i, `メモ ${i}`, "POINT (139 35)",
+  ]);
+  it("列の形から: 件数・日ごと・種類ごと・平均・地図・一覧・選ぶ欄・期間", () => {
+    const got = suggestPanels("観測記録", columns, rows, "OBJECTID", "IMAGE_TIME");
+    expect(got.map((s) => s.key)).toEqual([
+      "count", "time:IMAGE_TIME", "kind:KIND", "kind:ACTIVITY", "avg:LENGTH", "map", "table", "sel:KIND", "period",
+    ]);
+    expect(got.find((s) => s.key === "time:IMAGE_TIME")).toMatchObject({ title: "日ごとの件数", chartKind: "line", build: { group: "IMAGE_TIME", time: "day" } });
+    expect(got.find((s) => s.key === "kind:KIND")).toMatchObject({ chartKind: "bar", on: true });
+    expect(got.find((s) => s.key === "kind:ACTIVITY")).toMatchObject({ chartKind: "pie", on: true });
+    expect(got.filter((s) => s.on).map((s) => s.key)).toEqual(["count", "time:IMAGE_TIME", "kind:KIND", "kind:ACTIVITY", "map", "table", "period"]);
+  });
+  it("長い期間は月ごと・日時も位置もなければ出さない", () => {
+    const long = [[1, "2025-01-01", "a"], [2, "2026-12-01", "b"]];
+    expect(suggestPanels("x", ["ID", "T", "K"], long).find((s) => s.key === "time:T")).toMatchObject({ title: "月ごとの件数", chartKind: "bar", build: { time: "month" } });
+    const plain = suggestPanels("x", ["N"], [[1], [2]]);
+    expect(plain.map((s) => s.key)).toEqual(["count", "avg:N", "table"]);
+  });
+});
+
+describe("ひな形", () => {
+  const tables: TableInfo[] = [
+    { name: "TBL_OBSERVATION", kind: "TBL_OBSERVATION", roles: {}, columns: [] },
+    { name: "TBL_IMAGE_CATALOG", kind: "TBL_IMAGE_CATALOG", roles: { id: "IMG_ID", acquired: "ACQ_TIME", sensor: "SENSOR_NAME" }, columns: [] },
+  ];
+  it("設定ファイルの表がなければ作れない・名前を変えた属性はその名前で", () => {
+    const r = new Resolver(tables);
+    const by = Object.fromEntries(TEMPLATES.map((t) => [t.id, t]));
+    expect(missing(by.observations, r)).toBe("");
+    expect(missing(by.done, r)).toBe("設定ファイルに TBL_IMAGE_DONE なし");
+    expect(missing(by.areas, r)).toBe("設定ファイルに TBL_NAMED_AREA なし");
+    const images = by.images.make(r);
+    expect(images.period).toBe("7d");
+    expect(images.data[0]).toMatchObject({ key: "IMG_ID", time: "ACQ_TIME" });
+    expect(images.panels.some((p) => p.text.includes("SENSOR_NAME"))).toBe(true);
+  });
+  it("作ったものは保存の形を通る（パネル・データ・つなぐ列・期間）", () => {
+    const all = [...tables,
+      { name: "TBL_IMAGE_DONE", kind: "TBL_IMAGE_DONE", roles: {}, columns: [] },
+      { name: "TBL_NAMED_AREA", kind: "TBL_NAMED_AREA", roles: {}, columns: [] }];
+    const r = new Resolver(all);
+    for (const t of TEMPLATES) {
+      const m = t.make(r);
+      const problems: string[] = [];
+      const l = parseLayout(layoutValue({ ...newLayout(), data: m.data, links: m.links, panels: m.panels, period: m.period }), problems);
+      expect(problems, t.id).toEqual([]);
+      expect(l.panels.length, t.id).toBe(m.panels.length);
+      expect(l.data.map((d) => d.name), t.id).toEqual(m.data.map((d) => d.name));
+      expect(l.links.length, t.id).toBe(m.links.length);
+      expect(l.period, t.id).toBe(m.period);
+      // データから作るパネルは SQL が入っている
+      for (const p of l.panels) if (p.data && p.kind !== "selector" && p.kind !== "text") expect(p.text, `${t.id} ${p.id}`).not.toBe("");
+    }
+  });
+});
+
+describe("条件の組", () => {
+  it("読み込み: 名前のないもの・同じ名前・読めない値を落とす", () => {
+    const got = bookmarksOf([
+      { name: " 船だけ ", values: { 種類: "船", "bad name": "x", n: 3 }, sels: [{ panel: "c1", dims: ["KIND"], tuples: [["船"]], not: true, label: "除く: 船" }, { panel: "" }], period: "7d" },
+      { name: "船だけ", values: {}, sels: [] },
+      { name: "", values: {}, sels: [] },
+      "x",
+    ]);
+    expect(got).toEqual([{ name: "船だけ", values: { 種類: "船" }, sels: [{ panel: "c1", dims: ["KIND"], tuples: [["船"]], not: true, label: "除く: 船" }], period: "7d" }]);
+    const l = parseLayout({ ...newLayout(), period: "30d", bookmarks: got });
+    expect(l.period).toBe("30d");
+    expect(layoutValue(l).bookmarks).toEqual(got);
+  });
+});
+
+describe("これを除く・期間はつないだ先へ届けない", () => {
+  const sel = (panel: string, data: string, where: string, not = false): Selection => ({ panel, data, dims: [], tuples: [], where, label: "", ...(not ? { not } : {}) });
+  it("除く条件は NULL でも外れない", () => {
+    const db = new Database();
+    const w = notWhere(`"K" IN ('船')`);
+    const n = Number(db.run(`WITH x(K) AS (VALUES ('船'), ('車'), (NULL)) SELECT COUNT(*) FROM x WHERE ${w}`, {}).rows[0][0]);
+    expect(n).toBe(2);
+  });
+  it("つないだ相手の選択は相手の期間の中で", () => {
+    const links = [{ from: "画像", fromColumn: "ID", to: "観測", toColumn: "IMAGE_ID" }];
+    const base = (name: string) => (name === "観測" ? ["substr(\"T\", 1, 10) >= '2026-12-01'"] : []);
+    const got = condsFor("画像", [sel("c1", "観測", `"K" = '船'`)], links, null, (n) => n, new Set(["画像"]), base);
+    expect(got).toEqual([`"ID" IN (SELECT "IMAGE_ID" FROM 観測 WHERE (substr("T", 1, 10) >= '2026-12-01') AND ("K" = '船'))`]);
+    // 相手の選択がなければ、期間だけでは絞らない
+    expect(condsFor("画像", [], links, null, (n) => n, new Set(["画像"]), base)).toEqual([]);
+  });
+});
+
+describe("データから作るパネル", () => {
+  it("SQL・グラフ・数の値・題を入れる", () => {
+    const b = { group: "KIND", time: "" as const, measure: "count" as const, of: "", split: "" };
+    const chart = builtPanel(P("c", { title: "", data: "観測", build: b }));
+    expect(chart.text).toContain("GROUP BY");
+    expect(chart.chart).not.toBeNull();
+    expect(chart.title).not.toBe("");
+    const num = builtPanel(P("n", { kind: "number", title: "数", data: "観測", build: { ...b, group: "" } }));
+    expect(num.number?.value).toBeTruthy();
+    expect(num.title).toBe("数");
+    const plain = P("p", { text: "SELECT 2" });
+    expect(builtPanel(plain)).toBe(plain);
+  });
+});

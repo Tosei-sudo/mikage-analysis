@@ -5,7 +5,7 @@ import { createServer, type Server } from "node:http";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
-import { chartReady, clickMark } from "./chart";
+import { chartReady, clickMark, markPoint } from "./chart";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -608,6 +608,120 @@ function style(r) {
     expect(l.links[0].spatial).toBe(true);
     expect(l.panels.find((p) => p.id === "tb")?.stack).toBe("ar");
     await page.click("button[aria-label=一覧に戻る]");
+  });
+
+  it("簡単に操作: ひな形・期間の切り替え・これを除く・元の記録・データから提案・元に戻す・整える・色の決まり・条件の組・お気に入りと最初に出す", async () => {
+    type R = Record<string, { state: string; answer?: { rows: unknown[][] }; marked?: Set<number> }>;
+    const first = (id: string) => page.evaluate((id) => Number(((window as unknown as Win).__analysis.dash.results.value as R)[id]?.answer?.rows[0]?.[0] ?? -1), id);
+    const count = () => page.evaluate(() => ((window as unknown as Win).__analysis.dash.layout.value as { panels: unknown[] }).panels.length);
+    const periodTo = async (label: string) => {
+      await page.locator(".dashPeriod button", { hasText: label }).first().click();
+      await settled(page);
+    };
+    await page.click("#viewDashboard");
+    if (await page.locator("button[aria-label=一覧に戻る]").count()) await page.click("button[aria-label=一覧に戻る]");
+    // ひな形「観測の件数」: データ・パネル・期間（はじめは 30 日）を一式で
+    await page.click("#dashTemplates");
+    expect(await page.locator(".dashTemplate").count()).toBe(4);
+    await page.click(".dashTemplate[data-template=observations]");
+    await page.waitForSelector("section[data-panel=t2]");
+    await page.waitForFunction(() => Object.values((window as unknown as Win).__analysis.dash.dataResults.value as Record<string, { state: string }>).some((x) => x.state === "done"), null, { timeout: 60_000 });
+    await settled(page);
+    expect(await page.evaluate(() => (window as unknown as Win).__analysis.dash.period.value)).toBe("30d");
+    expect(await page.getAttribute(".dashPeriod button:has-text('30 日')", "aria-pressed")).toBe("true");
+    const in30 = await first("t2");
+    await periodTo("すべて");
+    const all = await first("t2");
+    expect(all).toBeGreaterThan(0);
+    expect(in30).toBeLessThanOrEqual(all);
+    // 期間を指定（撮像の日時のある記録すべて）
+    await page.click(".dashPeriod button:has-text('期間を指定')");
+    await page.fill("input[aria-label=期間の始まり]", "2000-01-01");
+    await page.fill("input[aria-label=期間の終わり]", "2099-12-31");
+    await page.click("button:has-text('この期間')");
+    await settled(page);
+    expect(await page.evaluate(() => (window as unknown as Win).__analysis.dash.period.value)).toBe("2000-01-01~2099-12-31");
+    const ranged = await first("t2");
+    expect(ranged).toBeGreaterThan(0);
+    expect(ranged).toBeLessThanOrEqual(all);
+    await periodTo("すべて");
+    // 棒を右クリック →「これを除く」: ほかのパネルはその種類を除いた数、自分の棒は残りに印
+    await chartReady(page, "section[data-panel=t5]");
+    const kinds = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.results.value as R).t5.answer!.rows.map((r) => [String(r[0]), Number(r[1])] as [string, number]));
+    const at = await markPoint(page, "section[data-panel=t5]", "v0", 0);
+    await page.mouse.click(at.x, at.y, { button: "right" });
+    await page.click("[role=menuitem]:has-text('これを除く')");
+    await page.waitForFunction((n) => Number(((window as unknown as Win).__analysis.dash.results.value as R).t2?.answer?.rows[0]?.[0]) === n, all - kinds[0][1]);
+    expect(await page.textContent(".selChip")).toContain(`除く: KIND = ${kinds[0][0]}`);
+    expect(await page.evaluate(() => ((window as unknown as Win).__analysis.dash.results.value as R).t5.marked?.size)).toBe(kinds.length - 1);
+    // 数値を押す → 元の記録（今の条件の記録）
+    await page.click("section[data-panel=t2] [role=button]");
+    await page.waitForSelector(".dashRecords");
+    expect(await page.textContent(".dashRecords")).toContain(`${(all - kinds[0][1]).toLocaleString("ja-JP")} 件`);
+    await page.click(".dashRecords button:has-text('閉じる')");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !((window as unknown as Win).__analysis.dash.selections.value as unknown[]).length);
+    // 地図で見るは MIKAGE（QGIS）からのみ（MIKAGE なしのサーバーでは出さない）
+    expect(await page.locator("section[data-panel=t7] button[title='MIKAGE の地図で見る']").count()).toBe(0);
+    // データから提案 → 追加 → Ctrl+Z で戻す・Ctrl+Y でやり直す
+    const before = await count();
+    await page.click("#dashSuggest");
+    await page.waitForSelector(".suggestList");
+    await page.click("#suggestApply");
+    await settled(page);
+    const added = await count();
+    expect(added).toBeGreaterThan(before);
+    await page.keyboard.press("Control+z");
+    expect(await count()).toBe(before);
+    await page.keyboard.press("Control+y");
+    expect(await count()).toBe(added);
+    await page.keyboard.press("Control+z");
+    // 整える: 段ごとに幅をそろえる（いちばん上の段は 12 列を等分）
+    await page.click("#dashArrange");
+    await page.click("[role=menuitem]:has-text('幅をそろえる')");
+    const top = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.layout.value as { panels: { y: number; w: number; dock?: string; stack?: string }[] }).panels.filter((p) => p.y === 0 && !p.dock && !p.stack).map((p) => p.w));
+    expect(top.reduce((a, b) => a + b, 0)).toBe(12);
+    expect(new Set(top).size).toBe(1);
+    // 色の決まり（一覧の行の背景）
+    await page.evaluate((kind) => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const p = (d.layout.value as { panels: { id: string }[] }).panels.find((x) => x.id === "t8")!;
+      d.putPanel({ ...p, rules: [{ column: "KIND", op: "=", value: kind, color: "", background: "#fde68a", row: true }] });
+    }, kinds[0][0]);
+    await settled(page);
+    await page.waitForSelector("section[data-panel=t8] tbody tr[data-row][style*='rgb(253, 230, 138)']");
+    // 保存 → 条件の組（期間に名前）→ 別の期間から戻す
+    await page.click("#dashSave");
+    await page.waitForFunction(() => !(window as unknown as Win).__analysis.dash.editing.value, null, { timeout: 30_000 });
+    const did = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.item.value as { id: string }).id);
+    await periodTo("今年");
+    await page.click("#dashMarks");
+    await page.click("[role=menuitem]:has-text('今の条件に名前を付ける')");
+    await page.fill("input[aria-label=条件の組の名前]", "今年");
+    await page.click("[role=dialog] button:has-text('名前を付ける')");
+    await page.click("[role=dialog] button:has-text('閉じる')");
+    await periodTo("すべて");
+    await page.click("#dashMarks");
+    await page.click("[role=menuitem]:has-text('今年')");
+    await page.waitForFunction(() => (window as unknown as Win).__analysis.dash.period.value === "thisYear");
+    // 一覧: お気に入り・開いたときに出す（このブラウザにはダッシュボードの ID だけ）
+    await page.click("button[aria-label=一覧に戻る]");
+    const card = page.locator("li", { has: page.locator(".dashItem", { hasText: "観測の件数" }) }).first();
+    await card.locator("button[aria-label$='をお気に入りに追加']").click();
+    await card.locator("button[aria-label$='を開いたときに出す']").click();
+    await page.click("[role=tab]:has-text('お気に入り')");
+    expect(await page.locator(".dashItem").allTextContents()).toEqual([expect.stringContaining("観測の件数")]);
+    expect(JSON.parse(await page.evaluate(() => localStorage.getItem("mikage.analysis.dashboards") ?? "{}"))).toEqual({ fav: [did], recent: expect.any(Array), home: did });
+    await page.goto(url);
+    await ready(page);
+    await page.click("#viewDashboard");
+    await page.waitForFunction((id) => location.hash === `#dashboard/${id}`, did, { timeout: 30_000 });
+    await settled(page);
+    // 片付け（ほかのテストのために）
+    await page.click("button[aria-label=一覧に戻る]");
+    await page.click("[role=tab]:has-text('自分の')");
+    const again = page.locator("li", { has: page.locator(".dashItem", { hasText: "観測の件数" }) }).first();
+    await again.locator("button[aria-label$='を開いたときに出すのをやめる']").click();
   });
 
   it("ArcGIS へは query とレイヤーの情報だけ（保存は MIKAGE が書く）。ページの誤りなし", () => {

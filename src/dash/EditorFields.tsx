@@ -5,8 +5,8 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Check, CommitInput, FieldRow, Note } from "@/components/app";
 import {
-  DOCKS, GAUGE_STYLES, MAP_OPTS, MAX_RULES, NUMBER_ICONS, RULE_OPS, SELECTOR_MODES, SELECTOR_STYLES, isParamName, newGauge, newList, newSelector,
-  type ColorRule, type Dock, type GaugeSpec, type GaugeStyle, type NumberSpec, type Panel, type RuleOp, type SelectorMode, type SelectorStyle,
+  CELL_OPS, DOCKS, GAUGE_STYLES, MAP_OPTS, MAX_RULES, NUMBER_ICONS, RULE_OPS, SELECTOR_MODES, SELECTOR_STYLES, isParamName, newGauge, newList, newSelector,
+  type CellOp, type CellRule, type ColorRule, type Dock, type GaugeSpec, type GaugeStyle, type NumberSpec, type Panel, type RuleOp, type SelectorMode, type SelectorStyle,
 } from "./model";
 import { listTemplates } from "./RecordPanels";
 import { selectorValue } from "./SelectorPanel";
@@ -261,4 +261,42 @@ export function selectorOk(p: Panel): boolean {
   if (s.param2 && !isParamName(s.param2)) return false;
   if (!s.param && !p.data) return false;
   return true;
+}
+
+// ---- 色のルール（表・グラフ・地図） ------------------------------------------------------------------------
+
+/** 列の値で色を決める（式なし）。表は行全体かマス、グラフは棒・点、地図は記録の色。 */
+export function RulesFields({ p, set, columns }: { p: Panel; set: Set; columns: string[] }) {
+  const rules = p.rules ?? [];
+  const put = (next: CellRule[]) => set({ rules: next.length ? next : undefined });
+  const setRule = (i: number, patch: Partial<CellRule>) => put(rules.map((r, k) => (k === i ? { ...r, ...patch } : r)));
+  const cols = columns.filter((c) => !/^SHAPE$/i.test(c));
+  const target = p.kind === "table" ? "マス（行全体も）" : p.kind === "chart" ? "棒・点" : "記録";
+  return (
+    <FieldRow label="色のルール" note={`列の値が条件に合えば、${target}をその色に（上から順に最初に合ったもの。数どうしは数として比べる。式の見た目が勝つ）`}>
+      <div className="flex w-full flex-col gap-1">
+        {rules.map((r, i) => (
+          <div key={i} className="cellRule flex flex-wrap items-center gap-1">
+            <ColumnPick value={r.column} columns={cols} none="列を選択" label="比べる列" onChange={(v) => setRule(i, { column: v })} />
+            <span className="text-xs text-muted-foreground">が</span>
+            <CommitInput className="h-7 w-24 text-xs" value={r.value} aria-label="比べる値" onCommit={(t) => setRule(i, { value: t.trim() })} />
+            <NativeSelect size="sm" value={r.op} aria-label="比べ方" onChange={(e) => setRule(i, { op: e.target.value as CellOp })}>
+              {CELL_OPS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+            </NativeSelect>
+            <span className="text-xs text-muted-foreground">文字</span><ColorPick value={r.color} label="文字の色" fallback="#c22b2b" onChange={(c) => setRule(i, { color: c })} />
+            <span className="text-xs text-muted-foreground">背景</span><ColorPick value={r.background} label="背景の色" fallback="#fde2e2" onChange={(c) => setRule(i, { background: c })} />
+            {p.kind === "table" ? <Check checked={Boolean(r.row)} onChange={(v) => setRule(i, { row: v || undefined })}>行全体</Check> : null}
+            <Button variant="ghost" size="icon-xs" aria-label="このルールを消す" onClick={() => put(rules.filter((_r, k) => k !== i))}><XIcon /></Button>
+          </div>
+        ))}
+        {rules.length < MAX_RULES ? (
+          <Button variant="outline" size="xs" className="self-start" disabled={!cols.length}
+            onClick={() => put([...rules, { column: cols.find((c) => c !== cols[0]) ?? cols[0] ?? "", op: ">=", value: "", color: "#c22b2b", background: p.kind === "table" ? "#fde2e2" : "" }])}>
+            <PlusIcon />ルールを追加
+          </Button>
+        ) : null}
+        {!cols.length ? <Note>「試しに実行」で列を読むと選択可能</Note> : null}
+      </div>
+    </FieldRow>
+  );
 }

@@ -219,6 +219,7 @@ export async function openFromMikage() {
   setZone(m.timeZone);
   mikage.on = true;
   mikage.name = m.name;
+  mikage.map = m.qgisMap === true;
   G.fromMikage.value = true;
   showSignState();
   if (!m.config) {

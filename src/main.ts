@@ -76,7 +76,9 @@ window.addEventListener("hashchange", openDashFromHash);
 window.addEventListener("mikage:config", () => {
   // 設定ファイルが変わった: 一覧を読み直す（表の場所が変わりうる）
   dash.listing.value = null;
-  if (currentView.peek() === "dashboard") void dash.loadList();
+  // （一覧を読み直す。開いたときに出すダッシュボードは、設定ファイルを読んでから開く）
+  if (currentView.peek() === "dashboard" && !dashWanted) dash.shown();
+  else if (currentView.peek() === "dashboard") void dash.loadList();
   if (!dashWanted) return;
   const want = dashWanted;
   dashWanted = null;

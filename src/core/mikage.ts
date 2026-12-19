@@ -7,7 +7,12 @@ export const mikage = {
   on: false,
   /** MIKAGE の設定ファイルの名前。 */
   name: "",
+  /** QGIS の地図へ送れる（MIKAGE のプラグインから開いた。MIKAGE なしで立てたサーバーは不可）。 */
+  map: false,
 };
+
+/** ダッシュボードの「MIKAGE の地図で見る」を出すか。 */
+export const canShowOnMap = (): boolean => mikage.on && mikage.map;
 
 /** MIKAGE が出したページか（http の 127.0.0.1。ファイルとして開いたときは違う）。 */
 export function servedByMikage(loc: { protocol: string; hostname: string } = location): boolean {
@@ -20,6 +25,8 @@ export interface MikageSettings {
   problem: string;
   /** MIKAGE の個人設定「時刻の表示」（"jst"・"utc"。古い MIKAGE にはない: 日本時間）。ページを開いたときのものを使う。 */
   timeZone?: string;
+  /** QGIS の地図へ送れる（MIKAGE のプラグイン。古い MIKAGE・MIKAGE なしのサーバーにはない）。 */
+  qgisMap?: boolean;
 }
 
 /** MIKAGE の設定ファイル（MIKAGE から開いていなければ null）。 */

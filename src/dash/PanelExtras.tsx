@@ -78,7 +78,7 @@ export function DataViewDialog() {
           <DialogTitle>{panelTitle(p) || KIND_LABEL[p.kind]} のデータ</DialogTitle>
           <DialogDescription>{a.rows.length.toLocaleString("ja-JP")} 行{r?.base ? `（全体 ${r.base.rows.length.toLocaleString("ja-JP")} 行から絞り込み）` : ""}{a.cut ? "・結果が多いため一部のみ" : ""}</DialogDescription>
         </DialogHeader>
-        <div className="min-h-0 flex-1 rounded-md border">
+        <div className="flex min-h-0 flex-1 flex-col">
           <ResultTable columns={a.columns} rows={a.rows} view={view} selected={selected} sort={sort} onSort={setSort}
             onSelect={(rows, add) => setSelected(new Set(add ? [...selected, ...rows] : rows))} />
         </div>

@@ -38,9 +38,11 @@ export interface TableProps {
   onPick: (row: number, add: boolean) => void;
   /** 行ごとの見た目（式の style。元の番号の順）。 */
   looks: (Look | null)[] | null;
+  /** マスを右クリック（元の行の番号・列の名前・画面の座標）。 */
+  onContext?: (row: number, column: string, x: number, y: number) => void;
 }
 
-export function TablePanel({ columns, rows, marked, clickable, onPick, looks }: TableProps) {
+export function TablePanel({ columns, rows, marked, clickable, onPick, looks, onContext }: TableProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
   // 並べ替えは列が変わったときだけ戻す（ほかのパネルの選択で行が絞られても、並べ替えたまま）
   const names = columns.join("\u0001");
@@ -106,7 +108,8 @@ export function TablePanel({ columns, rows, marked, clickable, onPick, looks }: 
                   const c = columns[i];
                   const cell = look?.cells?.[c];
                   return (
-                    <td key={i} className="max-w-[24rem] overflow-hidden border-b border-border/60 px-1.5 text-ellipsis whitespace-nowrap" style={{ color: cell?.color, background: cell?.background }}>
+                    <td key={i} className="max-w-[24rem] overflow-hidden border-b border-border/60 px-1.5 text-ellipsis whitespace-nowrap" style={{ color: cell?.color, background: cell?.background }}
+                      onContextMenu={onContext ? (e) => { e.preventDefault(); onContext(k, c, e.clientX, e.clientY); } : undefined}>
                       {cell?.text ?? show(rows[k][i])}
                     </td>
                   );
