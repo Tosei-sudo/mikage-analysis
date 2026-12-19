@@ -19,7 +19,8 @@ import Draw from "ol/interaction/Draw";
 import DragPan from "ol/interaction/DragPan";
 import type { Geometry } from "ol/geom";
 import type { Extent } from "ol/extent";
-import { fromLonLat } from "ol/proj";
+import { fromLonLat, toLonLat } from "ol/proj";
+import Point from "ol/geom/Point";
 import { createEmpty, extend, intersects, isEmpty } from "ol/extent";
 import { unByKey } from "ol/Observable";
 import type { EventsKey } from "ol/events";
@@ -39,6 +40,7 @@ import { symbolOf } from "../ui/map/ctl";
 import { markCanvas } from "../icons/icons";
 import type { Look } from "./script";
 import { measureText } from "./values";
+import { hasShape, type DrawKind, type Shape } from "./drawn";
 
 const surface = () => cssColor("--surface") || "#ffffff";
 const ink = () => cssColor("--foreground") || "#1d2433";
@@ -136,6 +138,14 @@ export class PanelMap {
   private scale: ScaleLine | null = null;
   /** 測った長さ・面積（道具を変えるまで残す）。 */
   onMeasure: (text: string) => void = () => {};
+  /** 入力の部品のために点を置く・範囲を描く（drawn.ts）。描いている間は押しても記録を選ばない。 */
+  private drawing: DrawKind | null = null;
+  private drawPoint: Draw;
+  private drawPolygon: Draw;
+  /** 描いた形・部品の今の形（地図の上に重ねる）。 */
+  private sketch = new VectorSource();
+  /** 描き終えた（経度・緯度の形）。 */
+  onDrawn: (shape: Shape) => void = () => {};
 
   constructor(target: HTMLElement, private onPick: (hit: Hit | null, add: boolean, pixel: number[]) => void, private onHover: (text: string, x: number, y: number) => void,
     private onArea: (rows: Map<string, number[]>, add: boolean, extent: boolean) => void = () => {}, onMove: () => void = () => {}) {
@@ -145,7 +155,7 @@ export class PanelMap {
       view: new View({ center: fromLonLat([137.5, 37.5]), zoom: 4, maxZoom: 21 }),
     });
     this.map.on("singleclick", (e) => {
-      if (this.tool) return;
+      if (this.tool || this.drawing) return;
       const ev = e.originalEvent as MouseEvent;
       this.onPick(this.hitAt(e.pixel), ev.ctrlKey || ev.metaKey || ev.shiftKey, e.pixel);
     });
@@ -201,11 +211,33 @@ export class PanelMap {
       i.setActive(false);
       this.map.addInteraction(i);
     }
+    // 入力の部品の点・範囲（描いた形は部品のものになり、地図の上には sketch で出す）
+    this.map.addLayer(new VectorLayer({ source: this.sketch, zIndex: 10_001, style: sketchStyle }));
+    const drawStyle = new Style({ stroke: new Stroke({ color: SKETCH, width: 2, lineDash: [6, 4] }), fill: new Fill({ color: rgba(SKETCH, 0.12) }),
+      image: new CircleStyle({ radius: 5, stroke: new Stroke({ color: SKETCH, width: 2 }), fill: new Fill({ color: rgba(SKETCH, 0.3) }) }) });
+    this.drawPoint = new Draw({ type: "Point", stopClick: true, style: drawStyle });
+    this.drawPolygon = new Draw({ type: "Polygon", stopClick: true, style: drawStyle });
+    const done = (geom: Geometry) => {
+      if (geom instanceof Point) {
+        const [x, y] = toLonLat(geom.getCoordinates());
+        this.onDrawn({ kind: "point", point: [x, y] });
+      } else if (geom instanceof Polygon) {
+        const outer = geom.getCoordinates()[0] ?? [];
+        const ring = outer.map((c) => toLonLat(c) as [number, number]);
+        if (ring.length > 1) ring.pop();
+        if (ring.length >= 3) this.onDrawn({ kind: "polygon", rings: [ring] });
+      }
+    };
+    for (const d of [this.drawPoint, this.drawPolygon]) {
+      d.on("drawend", (e) => done(e.feature.getGeometry()!));
+      d.setActive(false);
+      this.map.addInteraction(d);
+    }
     this.map.on("moveend", () => { if (this.byExtent) this.extentRows(); });
     this.map.on("pointermove", (e) => {
       if (e.dragging) return;
       const hit = this.hitAt(e.pixel);
-      (this.map.getTargetElement() as HTMLElement).style.cursor = hit ? "pointer" : "";
+      (this.map.getTargetElement() as HTMLElement).style.cursor = hit && !this.drawing ? "pointer" : this.drawing ? "crosshair" : "";
       this.onHover(hit ? this.tipOf(hit) : "", e.pixel[0], e.pixel[1]);
     });
     // 地図の外へ出たら吹き出しを消す（pointermove は地図の中だけ）
@@ -225,6 +257,12 @@ export class PanelMap {
 
   /** 道具を選ぶ（"" で地図を動かす。測るときは地図も動かせる）。 */
   setTool(tool: MapTool): void {
+    if (tool && this.drawing) {
+      // 選ぶ・測る道具に替えた: この地図では描かない
+      this.drawing = null;
+      this.drawPoint.setActive(false);
+      this.drawPolygon.setActive(false);
+    }
     this.tool = tool;
     this.box.setActive(tool === "box");
     this.lasso.setActive(tool === "lasso");
@@ -243,6 +281,49 @@ export class PanelMap {
   private measureOf(g: LineString | Polygon): string {
     const proj = this.map.getView().getProjection();
     return g.getType() === "Polygon" ? `面積 ${measureText("area", getArea(g, { projection: proj }))}` : `距離 ${measureText("length", getLength(g, { projection: proj }))}`;
+  }
+
+  /** 入力の部品のために点を置く・範囲を描く（null でやめる）。ほかの道具は外す。 */
+  setDraw(kind: DrawKind | null): void {
+    if (kind === this.drawing) return;
+    if (kind && this.tool) this.setTool("");
+    this.drawing = kind;
+    this.drawPoint.abortDrawing();
+    this.drawPolygon.abortDrawing();
+    this.drawPoint.setActive(kind === "point");
+    this.drawPolygon.setActive(kind === "polygon");
+    (this.map.getTargetElement() as HTMLElement).style.cursor = kind ? "crosshair" : this.tool ? "crosshair" : "";
+  }
+
+  /** 描いた形・部品の今の形を重ねる（drawn: 描いたばかりの形。今の形は薄く）。 */
+  setSketch(shapes: { shape: Shape; drawn: boolean }[]): void {
+    this.sketch.clear();
+    for (const { shape, drawn } of shapes) {
+      if (!hasShape(shape)) continue;
+      if (shape.kind === "polygon") {
+        // 1 か所ずつ（穴にしない）
+        for (const r of shape.rings ?? []) {
+          if (r.length < 3) continue;
+          const f = new Feature(new Polygon([[...r, r[0]].map((c) => fromLonLat(c))]));
+          f.set("drawn", drawn);
+          this.sketch.addFeature(f);
+        }
+        continue;
+      }
+      const f = new Feature(new Point(fromLonLat(shape.point!)));
+      f.set("drawn", drawn);
+      this.sketch.addFeature(f);
+    }
+  }
+
+  /** 描いた形へ寄せる（見えていなければ）。 */
+  showSketch(): void {
+    const ext = this.sketch.getExtent();
+    if (!ext || isEmpty(ext)) return;
+    const view = this.map.getView();
+    const now = view.calculateExtent(this.map.getSize());
+    if (intersects(now, ext) && !(this.sketch.getFeatures().length === 1 && (view.getZoom() ?? 0) < 5)) return;
+    view.fit(ext, { padding: [40, 40, 40, 40], maxZoom: 14, duration: 250 });
   }
 
   /** 縮尺を出す・消す。 */
@@ -562,4 +643,17 @@ function vertices(geom: Geometry): number[][] {
   };
   walk(c);
   return out;
+}
+
+/** 描いた形の色（MIKAGE の「関心地域・地点」の既定の色）。 */
+const SKETCH = "#f97316";
+/** 描いた形（濃い）と部品の今の形（薄い点線）。 */
+function sketchStyle(f: FeatureLike): Style {
+  const drawn = Boolean(f.get("drawn"));
+  const c = drawn ? SKETCH : "#64748b";
+  return new Style({
+    stroke: new Stroke({ color: c, width: drawn ? 2.5 : 1.5, lineDash: drawn ? undefined : [4, 4] }),
+    fill: new Fill({ color: rgba(c, drawn ? 0.15 : 0.06) }),
+    image: new CircleStyle({ radius: drawn ? 6 : 5, stroke: new Stroke({ color: c, width: 2 }), fill: new Fill({ color: rgba(c, drawn ? 0.45 : 0.15) }) }),
+  });
 }
