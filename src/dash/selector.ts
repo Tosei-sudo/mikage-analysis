@@ -2,6 +2,10 @@
 // DOM なし（単体テストが読む）。日付は時刻の表示（日本時間・UTC。core/zone.ts）の日。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { quoteName } from "../sql/text";
+import {
+  type AreaBook, type AreaBy, type EventBook, type EventBy, type TeamBook, type TeamBy, LIST_HEAD, areaText, areaWhere, eventText, eventWhere, listAreas,
+  listWhere, splitHead, teamText, teamWhere,
+} from "./places";
 import { dayText, msAt, partsOf } from "../core/zone";
 import { literal } from "./link";
 import { type SelValue, type SelectorSpec, isListMode } from "./model";
@@ -15,6 +19,9 @@ export interface Masters {
   taxonomy: TaxonomyMaster | null;
   satellites: SatelliteMaster | null;
   orgs?: OrgBook | null;
+  areas?: AreaBook | null;
+  teams?: TeamBook | null;
+  events?: EventBook | null;
   /** データの列（組織の紐付けの対象物・記録の列の見当）と、日時の列（紐付けの期間を見る。"" は見ない）。 */
   columns?: string[];
   time?: string;
@@ -29,6 +36,11 @@ export function splitOrg(keys: string[]): { org: string; keys: string[] } {
 
 /** 組織で絞る条件（組織台帳を読む前は ""。台帳にない組織は "0"）。分類のツリーのパネル自身の件数もこれで絞る。 */
 export function selectorWithin(s: SelectorSpec, v: SelValue | null | undefined, m: Masters = NO_MASTERS): string {
+  if (s.mode === "area" && s.column && v) {
+    // 管理番号リスト: リストの地域だけ（基礎情報を読む前は ""）
+    const { head } = splitHead((v.list ?? []).filter((x): x is string => typeof x === "string"), LIST_HEAD);
+    return head && m.areas ? listWhere(s.column, (s.by ?? "id") as AreaBy, head, m.areas) : "";
+  }
   if (s.mode !== "taxonomy" || !s.column || !v) return "";
   const { org } = splitOrg((v.list ?? []).filter((x): x is string => typeof x === "string"));
   if (!org || !m.orgs) return "";
@@ -91,6 +103,18 @@ export function selectorWhere(s: SelectorSpec, v: SelValue | null | undefined, n
     return within && picked ? `(${within}) AND (${picked})` : within || picked;
   }
   if (s.mode === "satellite") return satelliteWhere(s.column, keys, m.satellites);
+  if (s.mode === "area") {
+    const { head, keys: rest } = splitHead(keys, LIST_HEAD);
+    const within = selectorWithin(s, v, m);
+    const scope = head && m.areas ? listAreas(m.areas, head) : null;
+    const picked = rest.length ? areaWhere(s.column, (s.by ?? "id") as AreaBy, rest, m.areas ?? null, scope) : "";
+    return within && picked ? `(${within}) AND (${picked})` : within || picked;
+  }
+  if (s.mode === "team") return teamWhere(s.column, (s.by ?? "team") as TeamBy, keys, m.teams ?? null);
+  if (s.mode === "event") {
+    const by = (s.by ?? "link") as EventBy;
+    return eventWhere({ link: by === "period" ? "" : s.column, time: s.time ?? "", shape: s.shape ?? "" }, by, s.item ?? "observation", keys, m.events ?? null, dayText);
+  }
   const c = quoteName(s.column);
   if (s.mode === "list") {
     const list = v.list ?? [];
@@ -130,6 +154,15 @@ const short = (t: string) => (t.length > 24 ? `${t.slice(0, 24)}…` : t);
 /** 上の欄の言葉（「種類 = 貨物船」「長さ 10〜50」「撮像日時 直近 7 日」「分類 = 支援船」）。title は分類・衛星の見出し。 */
 export function selectorLabel(s: SelectorSpec, v: SelValue | null | undefined, m: Masters = NO_MASTERS, title = ""): string {
   if (!v || isEmpty(v)) return "";
+  if (s.mode === "area" || s.mode === "team" || s.mode === "event") {
+    const raw = (v.list ?? []).filter((x): x is string => typeof x === "string");
+    const { head: listId, keys: list } = s.mode === "area" ? splitHead(raw, LIST_HEAD) : { head: "", keys: raw };
+    const head = title.trim() || (s.mode === "area" ? "地域" : s.mode === "team" ? "チーム・人" : "イベント");
+    const listText = listId ? `リスト ${short(m.areas?.lists.find((x) => x.id === listId)?.name || listId)}` : "";
+    if (!list.length) return listText ? `${short(head)} = ${listText}` : "";
+    const name = (k: string) => (s.mode === "area" ? areaText(k, m.areas ?? null) : s.mode === "team" ? teamText(k, m.teams ?? null) : eventText(k, m.events ?? null));
+    return `${short(head)} = ${short(name(list[0]))}${list.length > 1 ? ` ほか ${list.length - 1}` : ""}${listText ? `・${listText}` : ""}`;
+  }
   if (s.mode === "taxonomy" || s.mode === "satellite") {
     const { org, keys: list } = splitOrg((v.list ?? []).filter((x): x is string => typeof x === "string"));
     const name = (id: string) => m.taxonomy?.members.find((x) => x.id === id)?.name ?? null;

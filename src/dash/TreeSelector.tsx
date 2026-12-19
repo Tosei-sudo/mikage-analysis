@@ -18,7 +18,9 @@ import {
   type OrgScope, type TreeNode, type ValueCount, MEMBER_HEAD, ORG_HEAD, foldText, levelCaptions, narrowedAt, nodeMatches, orgFind, orgScope, orgTree, orgsWithClasses,
   pathOf, satelliteTree, scopeIsEmpty, taxonomyTree,
 } from "./trees";
-import { selectorLabel, splitOrg } from "./selector";
+import { selectorLabel } from "./selector";
+import { dayText } from "../core/zone";
+import { type AreaBy, type AreaGroup, type EventBy, type TeamBy, LIST_HEAD, areaTree, eventTree, splitHead, teamTree } from "./places";
 import * as masters from "./masters";
 import type * as st from "./state";
 
@@ -36,11 +38,15 @@ export function valueCounts(r: st.PanelResult | undefined): ValueCount[] {
   const base = r?.base ?? now;
   if (!base) return [];
   const at = (a: { columns: string[] }, c: string) => a.columns.indexOf(c);
-  const key = (row: SqlValue[], a: { columns: string[] }) => JSON.stringify([txt(row[at(a, "値")]), at(a, "個体") >= 0 ? txt(row[at(a, "個体")]) : null]);
+  const opt = (row: SqlValue[], a: { columns: string[] }, c: string) => (at(a, c) >= 0 ? txt(row[at(a, c)]) : null);
+  const key = (row: SqlValue[], a: { columns: string[] }) => JSON.stringify([txt(row[at(a, "値")]), opt(row, a, "個体"), opt(row, a, "日"), opt(row, a, "形")]);
   const out = new Map<string, ValueCount>();
   for (const row of base.rows) {
     const k = key(row, base);
-    const v = out.get(k) ?? { value: txt(row[at(base, "値")]), member: at(base, "個体") >= 0 ? txt(row[at(base, "個体")]) : null, name: at(base, "名前") >= 0 ? txt(row[at(base, "名前")]) : null, count: 0, all: 0 };
+    const v = out.get(k) ?? {
+      value: txt(row[at(base, "値")]), member: opt(row, base, "個体"), name: opt(row, base, "名前"), count: 0, all: 0,
+      ...(at(base, "日") >= 0 ? { day: opt(row, base, "日"), shape: opt(row, base, "形") } : {}),
+    };
     v.all += num(row[at(base, "件数")]);
     out.set(k, v);
   }
@@ -63,14 +69,24 @@ function useScope(org: string): OrgScope | null {
 }
 
 /** パネルの木（基礎情報とデータの値から）。 */
-export function useTree(p: Panel, r: st.PanelResult | undefined, chosen: string[], scope: OrgScope | null = null): TreeNode[] {
+export function useTree(p: Panel, r: st.PanelResult | undefined, chosen: string[], scope: OrgScope | null = null, list = ""): TreeNode[] {
   const s = p.selector!;
   const tax = masters.taxonomy.value;
   const sats = masters.satellites.value;
+  const areas = masters.areas.value;
+  const teams = masters.teams.value;
+  const events = masters.events.value;
   return useMemo(() => {
     const counts = valueCounts(r);
-    return s.mode === "taxonomy" ? taxonomyTree(tax, counts, { all: s.all, keep: chosen, scope }) : satelliteTree(sats, counts, { all: s.all, keep: chosen });
-  }, [r, s.mode, s.all, tax, sats, chosen.join("\u0000"), scope]); // eslint-disable-line react-hooks/exhaustive-deps
+    const keep = chosen;
+    switch (s.mode) {
+      case "taxonomy": return taxonomyTree(tax, counts, { all: s.all, keep, scope });
+      case "area": return areaTree(areas, counts, { by: (s.by ?? "id") as AreaBy, group: (s.group ?? "parent") as AreaGroup, all: s.all, keep, list });
+      case "team": return teamTree(teams, counts, { by: (s.by ?? "team") as TeamBy, all: s.all, keep });
+      case "event": return eventTree(events, counts, { by: (s.by ?? "link") as EventBy, item: s.item, all: s.all, keep, dayOf: dayText });
+      default: return satelliteTree(sats, counts, { all: s.all, keep });
+    }
+  }, [r, s.mode, s.all, s.by, s.group, s.item, tax, sats, areas, teams, events, chosen.join("\u0000"), scope, list]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** 木の鍵 → 上の鍵（親）。 */
@@ -87,32 +103,47 @@ const isMember = (n: TreeNode) => n.key.startsWith(MEMBER_HEAD);
 
 /** 見出しの横の状態（読み込み中・基礎情報なし）。 */
 function MasterNote({ p }: { p: Panel }) {
-  const kind = p.selector!.mode === "taxonomy" ? "taxonomy" : "satellite";
+  const kind = p.selector!.mode as masters.MasterKind;
   const i = masters.info.value[kind];
-  if (i.state === "running") return <Note>{kind === "taxonomy" ? "分類体系" : "衛星カタログ"}の読み込み中…</Note>;
-  if (i.state === "error") return <Note className="text-destructive" title={i.error}>{kind === "taxonomy" ? "分類体系" : "衛星カタログ"}の読み込みに失敗（データの値で表示）</Note>;
+  const name = masters.MASTER_LABEL[kind] ?? "基礎情報";
+  if (!i) return null;
+  if (i.state === "running") return <Note>{name}の読み込み中…</Note>;
+  if (i.state === "error") return <Note className="text-destructive" title={i.error}>{name}の読み込みに失敗（データの値で表示）</Note>;
   return null;
 }
 
+/** 木の上の検索欄の言葉（MIKAGE の一覧と同じ）。 */
+const PLACEHOLDER: Record<string, string> = {
+  taxonomy: "名前・別名で絞り込み", satellite: "衛星名・別名・シリーズで絞り込み", area: "名前・よみがな・別名・管理番号で絞り込み",
+  team: "チーム名・ユーザー名・記録者名で絞り込み", event: "イベント名・種別・メモで絞り込み",
+};
+
 export function TreeSelectorBody({ p, r, v, set, docked = "" }: { p: Panel; r?: st.PanelResult; v: SelValue | null; set: (v: SelValue | null) => void; docked?: "" | "top" | "side" }) {
   const s = p.selector!;
-  const { org, keys } = splitOrg((v?.list ?? []).filter((x): x is string => typeof x === "string"));
-  const scope = useScope(s.mode === "taxonomy" ? org : "");
-  const nodes = useTree(p, r, keys, scope);
+  const raw = (v?.list ?? []).filter((x): x is string => typeof x === "string");
+  // 上の行の鍵（分類は組織、地域は管理番号リスト）
+  const HEAD = s.mode === "taxonomy" ? ORG_HEAD : s.mode === "area" ? LIST_HEAD : "";
+  const { head: up, keys } = HEAD ? splitHead(raw, HEAD) : { head: "", keys: raw };
+  const org = s.mode === "taxonomy" ? up : "";
+  const scope = useScope(org);
+  const nodes = useTree(p, r, keys, scope, s.mode === "area" ? up : "");
   if (r?.state === "error" && !r.answer) return <Note className="m-auto text-destructive">{r.error}</Note>;
-  /** 分類・個体の鍵を入れる（組織はそのまま）。 */
+  /** 木の鍵を入れる（組織・リストはそのまま）。 */
   const setKeys = (next: string[]) => {
-    const list = [...(org ? [ORG_HEAD + org] : []), ...next];
+    const list = [...(up ? [HEAD + up] : []), ...next];
     set(list.length ? { list } : null);
   };
-  const setOrg = (id: string) => {
-    const list = [...(id ? [ORG_HEAD + id] : []), ...keys];
+  const setUp = (id: string) => {
+    const list = [...(id ? [HEAD + id] : []), ...keys];
     set(list.length ? { list } : null);
   };
-  const head = s.mode === "taxonomy" ? <OrgRow org={org} scope={scope} set={setOrg} /> : null;
+  const head = s.mode === "taxonomy" ? <OrgRow org={org} scope={scope} set={setUp} /> : s.mode === "area" ? <ListRow list={up} set={setUp} /> : null;
+  const headLabel = s.mode === "area" ? "リスト:" : "組織:";
+  const label = p.title || (MIKAGE_TITLES[s.mode] ?? s.column);
   const body = s.mode === "taxonomy" && s.look === "levels"
     ? <LevelButtons nodes={nodes} chosen={keys[0] ?? ""} set={(k) => setKeys(k ? [k] : [])} head={head} scoped={Boolean(scope)} />
-    : <Tree nodes={nodes} chosen={keys} set={setKeys} label={p.title || (s.mode === "taxonomy" ? "分類" : "衛星")} head={head} satellite={s.mode === "satellite"} />;
+    : <Tree nodes={nodes} chosen={keys} set={setKeys} label={label} head={head} headLabel={headLabel} placeholder={PLACEHOLDER[s.mode] ?? PLACEHOLDER.taxonomy}
+      empty={s.mode === "event" ? "当たるイベントなし（すべて出すには「データにないイベントも出す」）" : "値なし"} />;
   if (docked === "top") {
     const text = selectorLabel(s, v, masters.context(), p.title).replace(/^.*? = /, "") || "すべて";
     return (
@@ -238,10 +269,33 @@ function OrgRow({ org, scope, set }: { org: string; scope: OrgScope | null; set:
   );
 }
 
+// ---- 管理番号リスト（MIKAGE の「管理番号リスト」: 全員・自分のチーム・自分のもの） -------------------------------------
+
+/** 「リスト [すべて ▾] ×」: 選ぶと、そのリストの地域だけにする。管理番号リストの表があるときだけ。 */
+function ListRow({ list, set }: { list: string; set: (id: string) => void }) {
+  const book = masters.areas.value;
+  const items = useMemo((): PickItem[] => (book?.lists ?? []).map((l) => ({
+    text: l.name, value: l.id, note: `${l.items.length.toLocaleString("ja-JP")} 件`, keys: [l.share, l.team].filter(Boolean),
+    tip: [l.share ? `公開 ${l.share}${l.team ? `（${l.team}）` : ""}` : "", l.owner ? `作成者 ${l.owner}` : ""].filter(Boolean).join("\n") || undefined,
+  })), [book]);
+  if (!book || (!items.length && !list)) return null;
+  const name = list ? book.lists.find((l) => l.id === list)?.name ?? list : "すべて";
+  return (
+    <>
+      <PickButton label={<span className="overflow-hidden text-ellipsis whitespace-nowrap">{name}</span>} chosen={list} placeholder="リストを名前で絞り込み"
+        items={[{ text: "すべて", value: "" }, ...items]} pick={set} className="listPick min-w-28" tip="地域を、この管理番号リストの地域に絞る" />
+      {list ? <Button variant="ghost" size="icon-xs" aria-label="リストでの絞り込みを解除" title="リストでの絞り込みを解除" onClick={() => set("")}><XIcon /></Button> : null}
+    </>
+  );
+}
+
+/** 部品の既定の題。 */
+const MIKAGE_TITLES: Record<string, string> = { taxonomy: "分類", satellite: "衛星", area: "地域", team: "チーム・人", event: "イベント" };
+
 // ---- 木 ---------------------------------------------------------------------------------------------------
 
-function Tree({ nodes, chosen, set, label, head, satellite }: {
-  nodes: TreeNode[]; chosen: string[]; set: (keys: string[]) => void; label: string; head: ReactNode; satellite: boolean;
+function Tree({ nodes, chosen, set, label, head, headLabel = "組織:", placeholder, empty = "値なし" }: {
+  nodes: TreeNode[]; chosen: string[]; set: (keys: string[]) => void; label: string; head: ReactNode; headLabel?: string; placeholder: string; empty?: string;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -313,10 +367,9 @@ function Tree({ nodes, chosen, set, label, head, satellite }: {
       </li>
     );
   };
-  const placeholder = satellite ? "衛星名・別名・シリーズで絞り込み" : "名前・別名で絞り込み";
   return (
     <>
-      {head ? <div className="flex items-center gap-1.5"><span className="text-xs text-muted-foreground">組織:</span>{head}</div> : null}
+      {head ? <div className="flex items-center gap-1.5"><span className="text-xs text-muted-foreground">{headLabel}</span>{head}</div> : null}
       {size > 8 ? (
         <div className="relative">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -328,7 +381,7 @@ function Tree({ nodes, chosen, set, label, head, satellite }: {
       <ul className="tree min-h-0 flex-1 overflow-auto" role="tree" aria-label={label} aria-multiselectable>
         {nodes.map((n) => row(n, 0))}
       </ul>
-      {!nodes.length ? <Note>値なし</Note> : shown && !shown.size ? <Note>「{query}」に当たる名前なし</Note> : null}
+      {!nodes.length ? <Note>{empty}</Note> : shown && !shown.size ? <Note>「{query}」に当たる名前なし</Note> : null}
     </>
   );
 }

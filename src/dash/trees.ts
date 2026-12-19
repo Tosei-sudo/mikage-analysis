@@ -47,6 +47,9 @@ export interface ValueCount {
   member?: string | null;
   /** 個体の名前（データの名前の列）。 */
   name?: string | null;
+  /** 日（イベントの期間で絞るとき。日時の列の YYYY-MM-DD）と形（WKT）。 */
+  day?: string | null;
+  shape?: string | null;
   count: number;
   all: number;
 }
@@ -810,6 +813,18 @@ export const COLUMN_NAMES = {
   /** 組織の紐付けを見る対象物・記録の列。 */
   thing: ["OBJECT_ID", "対象物ID", "モノID"],
   record: ["OBS_ID", "記録ID"],
+  /** 地域の列（管理番号・地名の OBJECTID・地名・形状）。 */
+  areaId: ["NAMED_AREA_ID", "AREA_ID", "管理番号", "地名の管理番号"],
+  areaOid: ["NAMED_AREA_OBJECTID"],
+  areaName: ["PLACE_NAME", "地名", "AREA_NAME", "NAMED_AREA_NAME", "PLACE"],
+  shape: ["SHAPE", "形状"],
+  /** チームの列・人の列。 */
+  team: ["REQUEST_GROUP", "TEAM_NAME", "OWNER_GROUP", "PRIMARY_TEAM", "GROUP_NAME", "チーム", "依頼グループ"],
+  person: ["OBSERVER", "RECORDED_BY", "CREATED_USER", "OWNER_USER", "REVIEWER", "USER_NAME", "UPDATED_USER", "記録者", "作成者", "利用者名"],
+  /** イベントの紐付けを見る列（項目の種類ごと）。 */
+  image: ["IMAGE_ID", "IMG_ID", "画像ID"],
+  request: ["REQUEST_ID", "依頼ID"],
+  building: ["BUILDING_ID", "建物ID"],
 } as const;
 
 /** 列の見当（names の順に、大文字・小文字を問わず最初に当たる列。なければ ""）。 */
@@ -821,8 +836,33 @@ export function guessColumn(columns: string[], names: readonly string[]): string
   return "";
 }
 
-/** 分類のツリー・衛星の決め方（列の見当つき）。データを絞るだけ。 */
-export function treeSelector(mode: SelectorMode, columns: string[], keep: Partial<SelectorSpec> = {}): SelectorSpec {
+/** 地域・チーム・人・イベントの決め方（列の見当つき）。time はデータの期間の列。 */
+function placeSelector(mode: SelectorMode, columns: string[], keep: Partial<SelectorSpec>, time: string): SelectorSpec {
+  const base = { ...newSelector(), mode, style: "checks" as const, multiple: true, initial: null };
+  const g = (names: readonly string[]) => guessColumn(columns, names);
+  const kept = keep.column && columns.includes(keep.column) ? keep.column : "";
+  if (mode === "area") {
+    const tries: [string, string][] = [["id", g(COLUMN_NAMES.areaId)], ["oid", g(COLUMN_NAMES.areaOid)], ["name", g(COLUMN_NAMES.areaName)], ["shape", g(COLUMN_NAMES.shape)]];
+    const [by, column] = tries.find(([, c]) => c) ?? ["id", kept];
+    return { ...base, column, by, group: "parent" };
+  }
+  if (mode === "team") {
+    const team = g(COLUMN_NAMES.team);
+    const person = g(COLUMN_NAMES.person);
+    return { ...base, column: team || person || kept, by: team || !person ? "team" : "person" };
+  }
+  // イベント: 紐付けの列があれば紐付けで、なければ期間と範囲で
+  const items: [string, string][] = [["observation", g(COLUMN_NAMES.record)], ["image", g(COLUMN_NAMES.image)], ["request", g(COLUMN_NAMES.request)], ["building", g(COLUMN_NAMES.building)]];
+  const [item, link] = items.find(([, c]) => c) ?? ["observation", ""];
+  const shape = g(COLUMN_NAMES.shape);
+  const t = time && columns.includes(time) ? time : "";
+  const by = link ? "link" : "period";
+  return { ...base, column: link || t || kept, by, item, ...(t ? { time: t } : {}), ...(shape ? { shape } : {}) };
+}
+
+/** 分類のツリー・衛星（地域・チーム・人・イベントも）の決め方（列の見当つき）。データを絞るだけ。time はデータの期間の列。 */
+export function treeSelector(mode: SelectorMode, columns: string[], keep: Partial<SelectorSpec> = {}, time = ""): SelectorSpec {
+  if (mode === "area" || mode === "team" || mode === "event") return placeSelector(mode, columns, keep, time);
   const tax = mode === "taxonomy";
   const column = guessColumn(columns, tax ? COLUMN_NAMES.taxonomy : COLUMN_NAMES.satellite) || (keep.column && columns.includes(keep.column) ? keep.column : "");
   const member = tax ? guessColumn(columns, COLUMN_NAMES.member) : "";
