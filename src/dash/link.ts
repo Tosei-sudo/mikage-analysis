@@ -7,6 +7,7 @@ import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { quoteName } from "../sql/text";
 import type { SelValue } from "./model";
 import { type Bin, binCond } from "../sql/bins";
+import { emptySql, isListColumn, isSatColumn, requestColumns } from "../sql/keys";
 
 export { binCond };
 
@@ -156,12 +157,13 @@ const keyOf = (t: SqlValue[]) => JSON.stringify(t, (_k, v) => (typeof v === "big
 /**
  * データ d に効く条件（except のパネルの選択は除く: 自分の選択では自分を絞り込まない）。
  * つなぐ列で結んだデータの選択も、そのデータを絞った結果の列の値として届く（たどったデータには戻らない）。
+ * 輪になったつなぎでは、d から一番近い道だけを通る（tree: pathTree。ID の列の道を衛星名・位置の道より先に）。
  * base: データごとのいつもの条件（期間）。つないだ相手の選択を相手の期間の中で読むときに足す（d 自身の分は呼ぶ側で）。
  * columns: データの列（分類のデータとつないだときに使う。classLink）。
  */
 export function condsFor(
   d: string, sels: Selection[], links: DataLink[], except: string | null, table: (name: string) => string, seen: Set<string> = new Set([d]),
-  base: (name: string) => string[] = () => [], columns: (name: string) => string[] = () => [],
+  base: (name: string) => string[] = () => [], columns: (name: string) => string[] = () => [], tree: Map<string, string> = pathTree(d, links),
 ): string[] {
   const out = sels.filter((s) => s.data === d && s.panel !== except).map((s) => s.where);
   for (const l of links) {
@@ -169,8 +171,9 @@ export function condsFor(
     if (l.from === d) [other, mine, theirs] = [l.to, l.fromColumn, l.toColumn];
     else if (l.to === d) [other, mine, theirs] = [l.from, l.toColumn, l.fromColumn];
     else continue;
-    if (seen.has(other)) continue;
-    const sub = condsFor(other, sels, links, except, table, new Set([...seen, other]), base, columns);
+    // 一番近い道だけ（輪があっても、ほかの道からは届けない）
+    if (seen.has(other) || tree.get(other) !== d) continue;
+    const sub = condsFor(other, sels, links, except, table, new Set([...seen, other]), base, columns, tree);
     if (!sub.length) continue;
     // 相手の選択は、相手の期間の中の記録で（期間そのものはつないだ先へ届けない）
     const where = [...base(other), ...sub].map((c) => `(${c})`).join(" AND ");
@@ -178,9 +181,62 @@ export function condsFor(
     out.push(byClass || (l.spatial
       // 外の表の列は表の名前で書く（中の FROM は相手の表。相手の条件の列は相手の列として読まれる）
       ? `EXISTS (SELECT 1 FROM ${table(other)} WHERE ${where} AND ST_INTERSECTS(${table(d)}.${quoteName(mine)}, ${table(other)}.${quoteName(theirs)}) = 1)`
-      : `${quoteName(mine)} IN (SELECT ${quoteName(theirs)} FROM ${table(other)} WHERE ${where})`));
+      : keyLink(mine, theirs, columns(d), columns(other), table(d), table(other), where)));
   }
   return out;
+}
+
+// ---- 並びの列・衛星名でつなぐ ------------------------------------------------------------------------------
+
+export { isListColumn, isSatColumn, requestColumns, emptySql };
+
+const linkKeySql = (x: string, mode: string) => `LINK_KEY(${x}, '${mode}')`;
+const listKeysSql = (x: string, mode: string) => `LIST_KEYS(${x}, '${mode}')`;
+const requestSats = (col: string, cols: string[]) => requestColumns(col, cols);
+
+/** 相手の値の比べる形の集まり（1 列の SELECT。並びの列は区切って 1 行ずつ。extra: 相手の条件に足すもの）。 */
+function theirKeys(col: string, list: boolean, mode: string, oTable: string, where: string, extra = ""): string {
+  const c = `${oTable}.${quoteName(col)}`;
+  return list
+    ? `SELECT "__k".value FROM (SELECT ${listKeysSql(c, mode)} AS "__l" FROM ${oTable} WHERE ${where}${extra}) AS "__s", json_each("__s"."__l") AS "__k"`
+    : `SELECT ${linkKeySql(c, mode)} FROM ${oTable} WHERE ${where}${extra}`;
+}
+
+/** 値の比べる形が、集まり keys のどれかか（並びの値はどれか 1 つ）。 */
+const hitSql = (v: string, list: boolean, mode: string, keys: string) => (list
+  ? `EXISTS (SELECT 1 FROM json_each(${listKeysSql(v, mode)}) AS "__e" WHERE "__e".value IN (${keys}))`
+  : `${linkKeySql(v, mode)} IN (${keys})`);
+
+/** 自分の列の値のうち test に当たるもの（関数は値ごとに 1 回だけ: 10 万行でも、違う値の数だけ）。 */
+const mineIn = (mine: string, dTable: string, test: (v: string) => string) =>
+  `${quoteName(mine)} IN (SELECT "__v" FROM (SELECT DISTINCT ${quoteName(mine)} AS "__v" FROM ${dTable}) WHERE ${test(`"__v"`)})`;
+
+/**
+ * 同じ値でつなぐ条件。並びの列は区切ってどれか 1 つが合えば、衛星名どうしは別名も同じ衛星として。どちらでもなければ IN。
+ * 撮像依頼の衛星（SATELLITES）と衛星名をつないだときは MIKAGE の依頼と同じ見方: 衛星を指定した依頼はその衛星、衛星を
+ * 指定せずシリーズを指定した依頼はそのシリーズの衛星。どちらも指定していない依頼（種別だけ）は当たらない。
+ */
+function keyLink(mine: string, theirs: string, mineCols: string[], theirCols: string[], dTable: string, oTable: string, where: string): string {
+  const listMine = isListColumn(mine);
+  const listTheirs = isListColumn(theirs);
+  const sat = isSatColumn(mine) && isSatColumn(theirs);
+  if (!listMine && !listTheirs && !sat) return `${quoteName(mine)} IN (SELECT ${quoteName(theirs)} FROM ${oTable} WHERE ${where})`;
+  const mode = sat ? "sat" : "";
+  const plain = mineIn(mine, dTable, (v) => hitSql(v, listMine, mode, theirKeys(theirs, listTheirs, mode, oTable, where)));
+  if (!sat) return plain;
+  // 自分が撮像依頼: 衛星を指定せず、シリーズが相手の衛星のシリーズのもの
+  const myReq = requestSats(mine, mineCols);
+  if (myReq?.series && !listTheirs) {
+    const series = `SELECT NAME_KEY(SAT_SERIES(${oTable}.${quoteName(theirs)})) FROM ${oTable} WHERE ${where}`;
+    return `(${plain} OR (${emptySql(quoteName(mine))} AND ${mineIn(myReq.series, dTable, (v) => hitSql(v, true, "name", series))}))`;
+  }
+  // 相手が撮像依頼: 選んだ依頼の衛星と、衛星を指定していない依頼のシリーズの衛星
+  const theirReq = requestSats(theirs, theirCols);
+  if (theirReq?.series && !listMine) {
+    const series = theirKeys(theirReq.series, true, "name", oTable, where, ` AND ${emptySql(`${oTable}.${quoteName(theirs)}`)}`);
+    return mineIn(mine, dTable, (v) => `(${hitSql(v, false, mode, theirKeys(theirs, true, mode, oTable, where))} OR NAME_KEY(SAT_SERIES(${v})) IN (${series}))`);
+  }
+  return plain;
 }
 
 // ---- 分類でつなぐ（MIKAGE の分類体系と観測記録） ----------------------------------------------------------
@@ -286,4 +342,152 @@ export function guessKey(columns: string[], rows: SqlValue[][]): string {
     if (i >= 0) return columns[i];
   }
   return "";
+}
+
+// ---- MIKAGE の表どうしを決まった組で自動でつなぐ -------------------------------------------------------------
+
+/** データの名前と列。 */
+export interface DataCols {
+  name: string;
+  columns: string[];
+}
+
+/** 自動でつなぐ組（上ほど先。データ 2 つの組は 1 つだけ: 同じ値の列がいくつあっても一番上の列で）。 */
+const AUTO_KEYS: { names: string[]; lists?: string[]; needTaxonomy?: boolean }[] = [
+  { names: ["OBS_ID", "記録ID"] },
+  { names: ["SHOT_ID"] },
+  // 撮像の範囲の依頼 ID の並び（REQ_IDS）は、どれか 1 つが合えば
+  { names: ["REQ_ID", "依頼ID"], lists: ["REQ_IDS"] },
+  { names: ["IMAGE_ID", "画像ID", "IMG_ID"] },
+  { names: ["EVENT_ID"] },
+  { names: ["BUILDING_ID", "建物ID"] },
+  { names: ["INFO_ID"] },
+  // 分類 ID は分類体系（PATH と CLASS_ID）とだけ（検出結果の CLASS_ID は AI の番号で別のもの）
+  { names: ["CLASS_ID"], needTaxonomy: true },
+  { names: ["MEMBER_ID", "個体ID"] },
+  { names: ["NAMED_AREA_ID"] },
+];
+/** 衛星カタログ（衛星の表）の衛星名の列と、ほかのデータの衛星名の列の見当（撮像依頼は衛星の並び、画像はセンサー）。 */
+const SAT_CATALOG = ["SAT_NAME", "衛星"];
+const SAT_OTHER = ["SATELLITES", "SATELLITE", "SAT_NAME", "SENSOR", "衛星", "衛星名", "SENSOR_NAME"];
+/** 記録の ID の列（あれば衛星カタログではない: 衛星名のある記録の表）。 */
+const RECORD_KEYS = ["OBS_ID", "IMAGE_ID", "REQ_ID", "SHOT_ID", "RUN_ID"];
+
+const has = (cols: string[], name: string) => columnNamed(cols, name.toUpperCase());
+const firstOf = (cols: string[], names: readonly string[]) => names.map((n) => has(cols, n)).find(Boolean) ?? "";
+const isSatCatalog = (cols: string[]) => Boolean(firstOf(cols, SAT_CATALOG)) && !RECORD_KEYS.some((k) => has(cols, k));
+/** 撮像依頼の ID で見分ける記録か・画像 ID で見分ける記録か（依頼の履歴は両方: 画像と依頼をつなぐ）。 */
+const reqKeyOf = (cols: string[]) => firstOf(cols, ["REQ_ID", "依頼ID", "REQ_IDS"]);
+const imageKeyOf = (cols: string[]) => firstOf(cols, AUTO_KEYS[3].names);
+
+/** データ a と b を ID の列でつなぐ組（[a の列, b の列, 順位]。順位は小さいほど先。なければ null）。 */
+function idPair(a: string[], b: string[]): [string, string, number] | null {
+  // 同じ表を 2 つ（期間違いなど）はつながない
+  if (a.length === b.length && a.every((c, i) => c.toUpperCase() === b[i]?.toUpperCase())) return null;
+  for (const [rank, k] of AUTO_KEYS.entries()) {
+    if (k.needTaxonomy && !classColumns(a) && !classColumns(b)) continue;
+    const pick = (cols: string[]) => firstOf(cols, k.names) || firstOf(cols, k.lists ?? []);
+    const x = pick(a), y = pick(b);
+    // 並びどうし（REQ_IDS と REQ_IDS）は同じ表なので見ない
+    if (x && y && !(isListColumn(x) && isListColumn(y))) return [x, y, rank];
+  }
+  // 地域: 観測記録の地名の OBJECTID と、地名のポリゴンの OBJECTID
+  const areaOid = (p: string[], q: string[]) => has(p, "NAMED_AREA_OBJECTID") && has(q, "NAMED_AREA_ID") && has(q, "OBJECTID") && !has(q, "NAMED_AREA_OBJECTID");
+  if (areaOid(a, b)) return [has(a, "NAMED_AREA_OBJECTID"), has(b, "OBJECTID"), AUTO_KEYS.length];
+  if (areaOid(b, a)) return [has(a, "OBJECTID"), has(b, "NAMED_AREA_OBJECTID"), AUTO_KEYS.length];
+  return null;
+}
+
+/** 衛星カタログと、衛星名の列のあるデータ（観測記録・画像・撮像依頼…）の組（[a の列, b の列]。なければ null）。 */
+function satPair(a: string[], b: string[]): [string, string] | null {
+  if (isSatCatalog(a) && !isSatCatalog(b) && firstOf(b, SAT_OTHER)) return [firstOf(a, SAT_CATALOG), firstOf(b, SAT_OTHER)];
+  if (isSatCatalog(b) && !isSatCatalog(a) && firstOf(a, SAT_OTHER)) return [firstOf(a, SAT_OTHER), firstOf(b, SAT_CATALOG)];
+  return null;
+}
+
+/** データ a と b をつなぐ列（[a の列, b の列, 順位]。ID の列が先、衛星名は後。なければ null）。 */
+export function autoPair(a: string[], b: string[]): [string, string, number] | null {
+  const id = idPair(a, b);
+  if (id) return id;
+  const sat = satPair(a, b);
+  return sat ? [sat[0], sat[1], AUTO_KEYS.length + 1] : null;
+}
+
+/** 弱いつなぎ（衛星名どうし・位置）か。選択は強いつなぎ（ID の列）の道を先に通る（pathTree）。 */
+export const weakLink = (l: DataLink) => Boolean(l.spatial) || (isSatColumn(l.fromColumn) && isSatColumn(l.toColumn));
+
+/**
+ * MIKAGE の表どうしを決まった組で自動でつなぐ（つなぐ列の案）。targets のデータを 1 つずつ:
+ * - ID の列（観測記録・撮像依頼・画像・分類・地域…）: まだ ID でつながっていないまとまりそれぞれと、一番上の組で 1 本。
+ * - 衛星名: 衛星カタログのデータと、衛星名の列のあるデータを直接（衛星で選んだら、その衛星の依頼・画像・記録に）。
+ * 輪になっても、選択はデータからデータへ一番近い道だけを通る（condsFor の pathTree）。
+ * bridge: 画像 ID の記録と撮像依頼が ID でつながらないまま（依頼の履歴の IMAGE_ID でたどるデータを足すとよい）。
+ */
+export function autoLinks(data: DataCols[], links: DataLink[], targets: string[] = data.map((d) => d.name)): { links: DataLink[]; bridge: boolean } {
+  const up = new Map(data.map((d) => [d.name, d.name]));
+  const find = (n: string): string => {
+    let r = n;
+    while (up.get(r) !== r && up.has(r)) r = up.get(r)!;
+    return r;
+  };
+  const join = (a: string, b: string) => up.set(find(a), find(b));
+  const direct = (a: string, b: string) => [...links, ...out].some((l) => (l.from === a && l.to === b) || (l.from === b && l.to === a));
+  for (const l of links) if (up.has(l.from) && up.has(l.to) && !weakLink(l)) join(l.from, l.to);
+  const out: DataLink[] = [];
+  for (const t of targets) {
+    const me = data.find((d) => d.name === t);
+    if (!me) continue;
+    // ID の列: まとまりごとに一番上の組
+    const best = new Map<string, { link: DataLink; rank: number }>();
+    for (const d of data) {
+      if (find(d.name) === find(t)) continue;
+      const p = idPair(me.columns, d.columns);
+      if (!p) continue;
+      const k = find(d.name);
+      if (!best.has(k) || p[2] < best.get(k)!.rank) best.set(k, { link: { from: t, fromColumn: p[0], to: d.name, toColumn: p[1] }, rank: p[2] });
+    }
+    for (const { link } of best.values()) {
+      if (find(link.from) === find(link.to)) continue;
+      out.push(link);
+      join(link.from, link.to);
+    }
+    // 衛星名: 衛星カタログと直接
+    for (const d of data) {
+      if (d.name === t || direct(t, d.name)) continue;
+      const p = satPair(me.columns, d.columns);
+      if (p) out.push({ from: t, fromColumn: p[0], to: d.name, toColumn: p[1] });
+    }
+  }
+  // 画像 → 撮像依頼は依頼の履歴の画像 ID でたどる（画像の記録と依頼が ID でつながらないとき）
+  const touched = new Set(targets);
+  const reqs = data.filter((d) => reqKeyOf(d.columns) && !imageKeyOf(d.columns));
+  const imgs = data.filter((d) => imageKeyOf(d.columns) && !reqKeyOf(d.columns));
+  const bridge = reqs.some((r) => imgs.some((i) => find(r.name) !== find(i.name) && (touched.has(r.name) || touched.has(i.name))));
+  return { links: out, bridge };
+}
+
+/**
+ * データ root から、ほかのデータへの一番近い道（子 → 親）。ID の列のつなぎは 1、衛星名・位置のつなぎは 2 と数え、同じなら
+ * つなぎの順。輪があっても、選択はこの道だけを通る（どの道でも絞ると、ほかの道にない記録が欠ける）。
+ */
+export function pathTree(root: string, links: DataLink[]): Map<string, string> {
+  const dist = new Map<string, number>([[root, 0]]);
+  const parent = new Map<string, string>();
+  const done = new Set<string>();
+  for (;;) {
+    let u = "";
+    for (const [n, d] of dist) if (!done.has(n) && (!u || d < dist.get(u)!)) u = n;
+    if (!u) break;
+    done.add(u);
+    for (const l of links) {
+      const v = l.from === u ? l.to : l.to === u ? l.from : "";
+      if (!v || done.has(v)) continue;
+      const d = dist.get(u)! + (weakLink(l) ? 2 : 1);
+      if (!dist.has(v) || d < dist.get(v)!) {
+        dist.set(v, d);
+        parent.set(v, u);
+      }
+    }
+  }
+  return parent;
 }

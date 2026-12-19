@@ -6,6 +6,7 @@ import type { NoteChart, NoteEntry } from "../notes/note";
 import type { ChartKind } from "../ui/sql/chart-model";
 import { parseNote, NOTE_FORMAT, NOTE_VERSION } from "../notes/note";
 import { parameters, quoteName } from "../sql/text";
+import { satelliteCountSql } from "../sql/keys";
 import { type DataLink, isDataName } from "./link";
 import { type CalcColumn, calcOf } from "./calc";
 import { type Bin, type TimeBin, PART_BINS, binLabel, binOrder, binSql, isTimeBin, widthOrder, widthSql } from "../sql/bins";
@@ -891,8 +892,8 @@ export function builtPanel(p: Panel): Panel {
   };
 }
 
-/** 条件のパネルの候補・範囲を読む SQL（データの名前の表に）。 */
-export function selectorSql(data: string, s: SelectorSpec): string {
+/** 条件のパネルの候補・範囲を読む SQL（データの名前の表に。columns: データの列。撮像依頼の衛星の並びはシリーズ・種別の列も見る）。 */
+export function selectorSql(data: string, s: SelectorSpec, columns: string[] = []): string {
   const t = quoteName(data);
   if (!s.column) return "";
   const c = quoteName(s.column);
@@ -903,7 +904,8 @@ export function selectorSql(data: string, s: SelectorSpec): string {
     const n = s.member && s.memberName ? `MAX(${quoteName(s.memberName)})` : "NULL";
     return `SELECT ${c} AS "値", ${m} AS "個体", ${n} AS "名前", COUNT(*) AS "件数" FROM ${t} GROUP BY 1, 2`;
   }
-  if (s.mode === "satellite" || s.mode === "area" || s.mode === "team") return `SELECT ${c} AS "値", COUNT(*) AS "件数" FROM ${t} GROUP BY 1`;
+  if (s.mode === "satellite") return satelliteCountSql(t, s.column, columns);
+  if (s.mode === "area" || s.mode === "team") return `SELECT ${c} AS "値", COUNT(*) AS "件数" FROM ${t} GROUP BY 1`;
   // イベント: 紐付けの列の値と、期間と範囲で見るなら日と形も
   if (s.mode === "event") {
     const link = s.by !== "period";
