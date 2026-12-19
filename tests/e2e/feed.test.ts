@@ -1,5 +1,6 @@
-// 新着画像（MIKAGE から #feed で開く）: MIKAGE の窓口（QGIS_SKYWATCH の mikage/core/feed.py を MIKAGE なしで立てたもの）が
-// 検索し、条件を覚え、開く・表示を受け、判読済みを模擬サーバーの判読済みの表に書く（画像の評価も読む）。
+// 新着画像（MIKAGE から #feed で開く）: カタログはページが読み（MIKAGE に検索の作りを聞いて、MIKAGE を通すか直接）、
+// MIKAGE の窓口（QGIS_SKYWATCH の mikage/core/feed.py を MIKAGE なしで立てたもの）が条件を覚え、開く・表示を受け、
+// 判読済みを模擬サーバーの判読済みの表に書く（画像の評価も読む）。
 // カタログは模擬サーバー（scripts/mock_esri）の 6 枚（直近 6 日）。
 // MIKAGE の「時刻の表示」は UTC で立てる（日時の後ろに UTC。日本時間はほかの画面のテスト）。
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -23,8 +24,10 @@ let tmp = "";
 const errors: string[] = [];
 /** ページが直接サムネイルのサーバーに送った要求と、ArcGIS への読み取りでない要求（ないはず）。 */
 const direct: string[] = [];
-/** ページが MIKAGE に頼んだ検索。 */
+/** ページが MIKAGE に聞いた検索の作り（検索 1 回に 1 つ）。 */
 const searches: string[] = [];
+/** ページがカタログに聞いた問い（直接か MIKAGE を通して）。 */
+const catalogAsks: string[] = [];
 
 // サムネイルと背景地図を出す手元のサーバー（CORS の応答なし。MIKAGE が読む）
 let pics: Server;
@@ -121,7 +124,9 @@ beforeAll(async () => {
     if (r.url().includes(`:${picPort}/`) && !r.url().includes(`:${picPort}/tiles/`)) direct.push(r.url());
     const write = notARead(r);
     if (write) direct.push(write);
-    if (r.url().includes("/mikage/feed/search")) searches.push(r.url());
+    if (r.url().includes("/mikage/feed/plan")) searches.push(r.url());
+    const asked = r.url().endsWith("mikage/esri") ? (JSON.parse(r.postData() || "{}") as { url?: string }).url ?? "" : r.url();
+    if (/\/Catalog\/FeatureServer\/\d+\/query$/.test(asked.split("?")[0])) catalogAsks.push(r.postData() ?? "");
   });
   await open();
 });
@@ -149,6 +154,9 @@ describe("新着画像", () => {
     await page.click("#feedView .emptyList button:has-text('この条件で表示')");
     await idle();
     expect(searches).toHaveLength(1);
+    // カタログを読むのはページ（MIKAGE に聞くのは検索の作りと、見つけた画像の判読済み・評価・観測記録の数だけ）
+    expect(catalogAsks.length).toBeGreaterThan(0);
+    expect(catalogAsks[0]).toContain("orderByFields");
   });
 
   it("直近 7 日の画像が古いものから並ぶ（未判読の数はタブの題に）", async () => {
