@@ -1,6 +1,6 @@
 // 入力「参考情報」: 出典つきの参考情報を入れる・直す・消す（作った人か管理者）。場所は地図のパネルで置く。ほかのパネルで選んだ
 // 観測記録（か、その対象物）に紐付ける・外す。MIKAGE の「参考情報」と同じ（書くのは MIKAGE: mikage/input/reference/…）。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LinkIcon, PlusIcon, RefreshCwIcon, UnlinkIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Bar, Check, FieldRow, Note, Notice } from "@/components/app";
@@ -88,14 +88,19 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
   const act = useAct();
   const seen = written.value.at;
   const key = items.map((x) => `${x.type}:${x.id}`).join(",");
+  // 前の頼みの答えがあとから来ても使わない（選び直した・書いたあとの読み直しが重なったとき）
+  const asked = useRef(0);
   const load = () => void act.run(async () => {
+    const n = ++asked.current;
     if (items.length) {
       const v = await call<Of>("of", { items });
+      if (n !== asked.current) return;
       setList(v.infos);
       setLinks(v.links);
       setMore(false);
     } else {
       const v = await call<{ infos: Info[]; more: boolean }>("recent", { days: 30 });
+      if (n !== asked.current) return;
       setList(v.infos);
       setLinks([]);
       setMore(v.more);

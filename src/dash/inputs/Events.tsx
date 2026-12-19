@@ -1,6 +1,6 @@
 // 入力「イベント」: イベントを作る・直す・終了・再開（範囲は地図のパネルで描く）。ほかのパネルで選んだ画像（観測記録・撮像依頼・
 // 建物の行でも）をイベントに入れる・外す。MIKAGE の「イベント」と同じ（書くのは MIKAGE: mikage/input/events/…。削除は MIKAGE で）。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MinusIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Bar, Check, FieldRow, Note, Notice } from "@/components/app";
@@ -75,20 +75,26 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
   const act = useAct();
   const seen = written.value.at;
   const key = items.map((x) => `${x.type}:${x.id}`).join(",");
+  // 前の頼みの答えがあとから来ても使わない
+  const asked = useRef({ list: 0, inside: 0 });
   const load = () => void act.run(async () => {
+    const n = ++asked.current.list;
     const v = await call<{ events: Ev[]; closed: number }>("list");
+    if (n !== asked.current.list) return;
     setEvents(v.events);
     setClosed(v.closed);
   });
   const loadInside = () => void act.run(async () => {
+    const n = ++asked.current.inside;
     if (!items.length) {
       setInside({});
       return;
     }
     const v = await call<{ items: Record<string, string[]> }>("of", { items });
-    const n: Record<string, number> = {};
-    for (const ids of Object.values(v.items)) for (const id of ids) n[id] = (n[id] ?? 0) + 1;
-    setInside(n);
+    if (n !== asked.current.inside) return;
+    const count: Record<string, number> = {};
+    for (const ids of Object.values(v.items)) for (const id of ids) count[id] = (count[id] ?? 0) + 1;
+    setInside(count);
   });
   useEffect(load, [seen]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(loadInside, [key, seen]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -1,6 +1,6 @@
 // 入力「個人の関心地域・地点」: 自分の関心地点・地域を地図のパネルで置く・描いて保存し、名前・色・メモ・形を直す・消す。
 // MIKAGE の「関心地域・地点」と同じ（自分の行だけ。書くのは MIKAGE: mikage/input/interests/…）。新着画像のカードにも効く。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PlusIcon, RefreshCwIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Bar, FieldRow, Note, Notice } from "@/components/app";
@@ -50,7 +50,13 @@ export function InterestsInput({ p, state, wall, call }: InputProps) {
   const [f, setF] = useState<Form>(() => blank());
   const act = useAct();
   const seen = written.value.at;
-  const load = () => void act.run(async () => setItems((await call<{ items: Item[] }>("list")).items));
+  // 前の頼みの答えがあとから来ても使わない
+  const asked = useRef(0);
+  const load = () => void act.run(async () => {
+    const n = ++asked.current;
+    const v = await call<{ items: Item[] }>("list");
+    if (n === asked.current) setItems(v.items);
+  });
   useEffect(load, [seen]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (patch: Partial<Form>) => setF({ ...f, ...patch });
   const pick = (x: Item) => {

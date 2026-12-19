@@ -1,7 +1,7 @@
 // 入力「撮像依頼の承認」: まとめ役が、自分のチーム（下のチームも）の申請中の撮像依頼を承認・差し戻し・却下（理由）。
 // ほかのパネルで依頼を選べば、その依頼の状態（申請中・差し戻し…）と、決められるものを。MIKAGE の「依頼の承認…」と同じ
 // （書くのは MIKAGE: mikage/input/approval/…）。中身を変えてから承認する（調整）のは MIKAGE の撮像依頼のフォームで。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RefreshCwIcon } from "lucide-react";
 import { Bar, Check, Note, Notice } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
@@ -46,16 +46,21 @@ export function ApprovalInput({ state, wall, targets, call }: InputProps) {
   const seen = written.value.at;
   const ids = targets.map((t) => t.id);
   const key = ids.join(",");
+  // 前の頼みの答えがあとから来ても使わない
+  const asked = useRef(0);
   const load = () => void act.run(async () => {
+    const n = ++asked.current;
     if (ids.length) {
       const v = await call<{ requests: Req[]; missing: string[] }>("of", { ids });
+      if (n !== asked.current) return;
       setChosen(v.requests);
       setMissing(v.missing ?? []);
     } else {
       setChosen(null);
       setMissing([]);
     }
-    setW(await call<Waiting>("waiting"));
+    const w = await call<Waiting>("waiting");
+    if (n === asked.current) setW(w);
   });
   useEffect(load, [key, seen]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = chosen ?? w?.waiting ?? null;
