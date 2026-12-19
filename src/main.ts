@@ -52,6 +52,8 @@ window.addEventListener("mikage:config", () => { sql.configChanged(); map.config
 map.configChanged();
 createRoot(document.getElementById("app")!).render(createElement(App));
 start();
+// 試作（DuckDB を試す）: #duckdb-bench で開くと、比べる道具（window.__duckBench）を読み込む
+if (location.hash === "#duckdb-bench") void import("./sql/duck-bench");
 (window as unknown as { __analysis: unknown }).__analysis = { S, sql, map, mapCtl, an, notes, work, showView, sparqlEngine, mikage, graph, graphData, layout, feed, zone, dash, chart: { markAt } };
 // 新着画像（MIKAGE の「画像 ▸ 新着画像（ブラウザ）」は #feed で開く）
 if (servedByMikage()) {

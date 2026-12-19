@@ -16,6 +16,8 @@ const OXIGRAPH = fileURLToPath(new URL("./node_modules/oxigraph/", import.meta.u
 const WASM_MODULES: Record<string, string> = {
   "virtual:sqlite-wasm": SQLITE_DIST + "sqlite3.wasm",
   "virtual:oxigraph-wasm": OXIGRAPH + "web_bg.wasm",
+  // 試作（DuckDB を試す）
+  "virtual:duckdb-wasm": fileURLToPath(new URL("./node_modules/@duckdb/duckdb-wasm/dist/duckdb-eh.wasm", import.meta.url)),
 };
 
 /**
@@ -86,7 +88,11 @@ export default defineConfig({
     versionMeta(),
     viteSingleFile(),
   ],
-  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+  resolve: { alias: {
+    "@": fileURLToPath(new URL("./src", import.meta.url)),
+    // 試作（DuckDB を試す）: パッケージの exports にないブラウザの blocking 版
+    "duckdb-browser-blocking": fileURLToPath(new URL("./node_modules/@duckdb/duckdb-wasm/dist/duckdb-browser-blocking.mjs", import.meta.url)),
+  } },
   define: { __MIKAGE_ANALYSIS_VERSION__: JSON.stringify(VERSION) },
   build: { target: "es2022", outDir: "dist", assetsInlineLimit: Infinity },
   // SPARQL のワーカーも HTML の中に（?worker&inline: Blob から立てる）

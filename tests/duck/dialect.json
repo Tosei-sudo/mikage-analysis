@@ -1,0 +1,1401 @@
+[
+ {
+  "name": "整数の割り算",
+  "sql": "SELECT N / 2 AS v FROM T ORDER BY OBJECTID",
+  "verdict": "答えが違う",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     3
+    ],
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     null
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     3.5
+    ],
+    [
+     1
+    ],
+    [
+     2.5
+    ],
+    [
+     null
+    ]
+   ]
+  }
+ },
+ {
+  "name": "LIKE の大文字・小文字",
+  "sql": "SELECT COUNT(*) AS v FROM T WHERE NAME LIKE 'alpha'",
+  "verdict": "答えが違う",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     2
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "name": "文字と数の比べ（'7' = 7）",
+  "sql": "SELECT COUNT(*) AS v FROM T WHERE N = '7'",
+  "verdict": "同じ",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     1
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "name": "二重引用符の文字（\"船\"）",
+  "sql": "SELECT COUNT(*) AS v FROM T WHERE KIND = \"船\"",
+  "verdict": "答えが違う",
+  "sqlite": {
+   "error": "該当する列なし: \"船\" - should this be a string literal in single-quotes?"
+  },
+  "duck": {
+   "error": "該当する列なし: 船"
+  }
+ },
+ {
+  "name": "GROUP BY にない列（bare column）",
+  "sql": "SELECT KIND, NAME, MAX(SCORE) AS v FROM T GROUP BY KIND ORDER BY KIND",
+  "verdict": "DuckDB でエラー",
+  "sqlite": {
+   "columns": [
+    "KIND",
+    "NAME",
+    "v"
+   ],
+   "rows": [
+    [
+     null,
+     "ガンマ",
+     0.7
+    ],
+    [
+     "船",
+     "Alpha",
+     0.9
+    ],
+    [
+     "車",
+     "Beta",
+     null
+    ]
+   ]
+  },
+  "duck": {
+   "error": "SQL のエラー: Binder Error: column \"NAME\" must appear in the GROUP BY clause or must be part of an aggregate function."
+  }
+ },
+ {
+  "name": "date(日時)",
+  "sql": "SELECT date(ACQ_TIME) AS v FROM T ORDER BY OBJECTID",
+  "verdict": "同じ",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "2026-11-01"
+    ],
+    [
+     "2026-11-15"
+    ],
+    [
+     "2026-12-02"
+    ],
+    [
+     "2025-01-31"
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "2026-11-01"
+    ],
+    [
+     "2026-11-15"
+    ],
+    [
+     "2026-12-02"
+    ],
+    [
+     "2025-01-31"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "date('now')",
+  "sql": "SELECT date('now') IS NOT NULL AS v",
+  "verdict": "DuckDB でエラー",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     1
+    ]
+   ]
+  },
+  "duck": {
+   "error": "SQL のエラー: Conversion Error: invalid date field format: \"now\", expected format is (YYYY-MM-DD)"
+  }
+ },
+ {
+  "name": "date(…, '+1 day')",
+  "sql": "SELECT date(ACQ_TIME, '+1 day') AS v FROM T ORDER BY OBJECTID",
+  "verdict": "DuckDB でエラー",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "2026-11-02"
+    ],
+    [
+     "2026-11-16"
+    ],
+    [
+     "2026-12-03"
+    ],
+    [
+     "2025-02-01"
+    ]
+   ]
+  },
+  "duck": {
+   "error": "SQL のエラー: Parser Error: Wrong number of arguments provided to DATE function"
+  }
+ },
+ {
+  "name": "strftime('%Y-%m', 日時)",
+  "sql": "SELECT strftime('%Y-%m', ACQ_TIME) AS v FROM T ORDER BY OBJECTID",
+  "verdict": "DuckDB でエラー",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "2026-11"
+    ],
+    [
+     "2026-11"
+    ],
+    [
+     "2026-12"
+    ],
+    [
+     "2025-01"
+    ]
+   ]
+  },
+  "duck": {
+   "error": "SQL のエラー: Binder Error: Could not choose a best candidate function for the function call \"strftime(STRING_LITERAL, VARCHAR)\". In order to select one, please add explicit type casts."
+  }
+ },
+ {
+  "name": "strftime('%w', 日時)（曜日）",
+  "sql": "SELECT strftime('%w', ACQ_TIME) AS v FROM T ORDER BY OBJECTID",
+  "verdict": "DuckDB でエラー",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "0"
+    ],
+    [
+     "0"
+    ],
+    [
+     "3"
+    ],
+    [
+     "5"
+    ]
+   ]
+  },
+  "duck": {
+   "error": "SQL のエラー: Binder Error: Could not choose a best candidate function for the function call \"strftime(STRING_LITERAL, VARCHAR)\". In order to select one, please add explicit type casts."
+  }
+ },
+ {
+  "name": "julianday の差（日数）",
+  "sql": "SELECT ROUND(julianday(REG_TIME) - julianday(ACQ_TIME), 2) AS v FROM T ORDER BY OBJECTID",
+  "verdict": "DuckDB でエラー",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     2.5
+    ],
+    [
+     1
+    ],
+    [
+     null
+    ],
+    [
+     1
+    ]
+   ]
+  },
+  "duck": {
+   "error": "SQL のエラー: Catalog Error: Scalar Function with name julianday does not exist!"
+  }
+ },
+ {
+  "name": "日時 - 日時（文字のまま）",
+  "sql": "SELECT REG_TIME - ACQ_TIME AS v FROM T ORDER BY OBJECTID",
+  "verdict": "DuckDB でエラー",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     0
+    ],
+    [
+     0
+    ],
+    [
+     null
+    ],
+    [
+     0
+    ]
+   ]
+  },
+  "duck": {
+   "error": "SQL のエラー: Binder Error: No function matches the given name and argument types '-(VARCHAR, VARCHAR)'. You might need to add explicit type casts."
+  }
+ },
+ {
+  "name": "substr(日時, 1, 7)",
+  "sql": "SELECT substr(ACQ_TIME, 1, 7) AS v FROM T ORDER BY OBJECTID",
+  "verdict": "同じ",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "2026-11"
+    ],
+    [
+     "2026-11"
+    ],
+    [
+     "2026-12"
+    ],
+    [
+     "2025-01"
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "2026-11"
+    ],
+    [
+     "2026-11"
+    ],
+    [
+     "2026-12"
+    ],
+    [
+     "2025-01"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "日時 >= '2026-11-10'",
+  "sql": "SELECT COUNT(*) AS v FROM T WHERE ACQ_TIME >= '2026-11-10'",
+  "verdict": "同じ",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     2
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "name": "IIF",
+  "sql": "SELECT IIF(SCORE > 0.5, '高', '低') AS v FROM T ORDER BY OBJECTID",
+  "verdict": "DuckDB でエラー",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "高"
+    ],
+    [
+     "低"
+    ],
+    [
+     "低"
+    ],
+    [
+     "高"
+    ]
+   ]
+  },
+  "duck": {
+   "error": "SQL のエラー: Catalog Error: Scalar Function with name iif does not exist!"
+  }
+ },
+ {
+  "name": "IFNULL",
+  "sql": "SELECT IFNULL(KIND, '不明') AS v FROM T ORDER BY OBJECTID",
+  "verdict": "同じ",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "船"
+    ],
+    [
+     "船"
+    ],
+    [
+     "車"
+    ],
+    [
+     "不明"
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "船"
+    ],
+    [
+     "船"
+    ],
+    [
+     "車"
+    ],
+    [
+     "不明"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "MAX(a, b)（2 つのうち大きい方）",
+  "sql": "SELECT MAX(N, 3) AS v FROM T ORDER BY OBJECTID",
+  "verdict": "DuckDB でエラー",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     7
+    ],
+    [
+     3
+    ],
+    [
+     5
+    ],
+    [
+     null
+    ]
+   ]
+  },
+  "duck": {
+   "error": "SQL のエラー: Binder Error: column \"OBJECTID\" must appear in the GROUP BY clause or must be part of an aggregate function."
+  }
+ },
+ {
+  "name": "MIN(a, b)",
+  "sql": "SELECT MIN(N, 3) AS v FROM T ORDER BY OBJECTID",
+  "verdict": "DuckDB でエラー",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     3
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ],
+    [
+     null
+    ]
+   ]
+  },
+  "duck": {
+   "error": "SQL のエラー: Binder Error: column \"OBJECTID\" must appear in the GROUP BY clause or must be part of an aggregate function."
+  }
+ },
+ {
+  "name": "TOTAL",
+  "sql": "SELECT TOTAL(SCORE) AS v FROM T",
+  "verdict": "DuckDB でエラー",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     2
+    ]
+   ]
+  },
+  "duck": {
+   "error": "SQL のエラー: Catalog Error: Scalar Function with name total does not exist!"
+  }
+ },
+ {
+  "name": "GROUP_CONCAT",
+  "sql": "SELECT GROUP_CONCAT(NAME) AS v FROM (SELECT NAME FROM T ORDER BY OBJECTID)",
+  "verdict": "同じ",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "Alpha,alpha,Beta,ガンマ"
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "Alpha,alpha,Beta,ガンマ"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "GROUP_CONCAT(x, '、')",
+  "sql": "SELECT GROUP_CONCAT(NAME, '、') AS v FROM (SELECT NAME FROM T ORDER BY OBJECTID)",
+  "verdict": "同じ",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "Alpha、alpha、Beta、ガンマ"
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "Alpha、alpha、Beta、ガンマ"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "printf",
+  "sql": "SELECT printf('%.1f', SCORE) AS v FROM T ORDER BY OBJECTID",
+  "verdict": "答えが違う",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "0.9"
+    ],
+    [
+     "0.4"
+    ],
+    [
+     "0.0"
+    ],
+    [
+     "0.7"
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "0.9"
+    ],
+    [
+     "0.4"
+    ],
+    [
+     null
+    ],
+    [
+     "0.7"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "INSTR",
+  "sql": "SELECT INSTR(NAME, 'a') AS v FROM T ORDER BY OBJECTID",
+  "verdict": "同じ",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     5
+    ],
+    [
+     1
+    ],
+    [
+     4
+    ],
+    [
+     0
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     5
+    ],
+    [
+     1
+    ],
+    [
+     4
+    ],
+    [
+     0
+    ]
+   ]
+  }
+ },
+ {
+  "name": "数 || 文字",
+  "sql": "SELECT N || '件' AS v FROM T ORDER BY OBJECTID",
+  "verdict": "同じ",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "7件"
+    ],
+    [
+     "2件"
+    ],
+    [
+     "5件"
+    ],
+    [
+     null
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "7件"
+    ],
+    [
+     "2件"
+    ],
+    [
+     "5件"
+    ],
+    [
+     null
+    ]
+   ]
+  }
+ },
+ {
+  "name": "substr(数, …)",
+  "sql": "SELECT substr(N, 1, 1) AS v FROM T ORDER BY OBJECTID",
+  "verdict": "DuckDB でエラー",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "7"
+    ],
+    [
+     "2"
+    ],
+    [
+     "5"
+    ],
+    [
+     null
+    ]
+   ]
+  },
+  "duck": {
+   "error": "SQL のエラー: Binder Error: No function matches the given name and argument types 'substr(BIGINT, INTEGER_LITERAL, INTEGER_LITERAL)'. You might need to add explicit type casts."
+  }
+ },
+ {
+  "name": "CAST('12abc' AS INTEGER)",
+  "sql": "SELECT CAST('12abc' AS INTEGER) AS v",
+  "verdict": "DuckDB でエラー",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     12
+    ]
+   ]
+  },
+  "duck": {
+   "error": "SQL のエラー: Conversion Error: Could not convert string '12abc' to INT32"
+  }
+ },
+ {
+  "name": "CAST(数 AS TEXT)",
+  "sql": "SELECT CAST(N AS TEXT) AS v FROM T ORDER BY OBJECTID",
+  "verdict": "同じ",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "7"
+    ],
+    [
+     "2"
+    ],
+    [
+     "5"
+    ],
+    [
+     null
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "7"
+    ],
+    [
+     "2"
+    ],
+    [
+     "5"
+    ],
+    [
+     null
+    ]
+   ]
+  }
+ },
+ {
+  "name": "typeof",
+  "sql": "SELECT typeof(SCORE) AS v FROM T ORDER BY OBJECTID",
+  "verdict": "答えが違う",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "real"
+    ],
+    [
+     "real"
+    ],
+    [
+     "null"
+    ],
+    [
+     "real"
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "DOUBLE"
+    ],
+    [
+     "DOUBLE"
+    ],
+    [
+     "DOUBLE"
+    ],
+    [
+     "DOUBLE"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "比べた結果の合計 SUM(x > y)",
+  "sql": "SELECT SUM(SCORE > 0.5) AS v FROM T",
+  "verdict": "同じ",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     2
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "name": "比べた結果を返す",
+  "sql": "SELECT SCORE > 0.5 AS v FROM T ORDER BY OBJECTID",
+  "verdict": "同じ",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     1
+    ],
+    [
+     0
+    ],
+    [
+     null
+    ],
+    [
+     1
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     1
+    ],
+    [
+     0
+    ],
+    [
+     null
+    ],
+    [
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "name": "NULL の並び（ORDER BY 昇順）",
+  "sql": "SELECT KIND AS v FROM T ORDER BY KIND",
+  "verdict": "答えが違う",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     null
+    ],
+    [
+     "船"
+    ],
+    [
+     "船"
+    ],
+    [
+     "車"
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "船"
+    ],
+    [
+     "船"
+    ],
+    [
+     "車"
+    ],
+    [
+     null
+    ]
+   ]
+  }
+ },
+ {
+  "name": "LIMIT -1",
+  "sql": "SELECT OBJECTID AS v FROM T ORDER BY OBJECTID LIMIT -1",
+  "verdict": "DuckDB でエラー",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ]
+   ]
+  },
+  "duck": {
+   "error": "SQL のエラー: Binder Error: LIMIT/OFFSET cannot be negative"
+  }
+ },
+ {
+  "name": "CASE で数と文字をまぜる",
+  "sql": "SELECT CASE WHEN N > 4 THEN N ELSE 'なし' END AS v FROM T ORDER BY OBJECTID",
+  "verdict": "DuckDB でエラー",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     7
+    ],
+    [
+     "なし"
+    ],
+    [
+     5
+    ],
+    [
+     "なし"
+    ]
+   ]
+  },
+  "duck": {
+   "error": "SQL のエラー: Conversion Error: Could not convert string 'なし' to INT64"
+  }
+ },
+ {
+  "name": "UNION で型をまぜる",
+  "sql": "SELECT N AS v FROM T WHERE OBJECTID = 1 UNION ALL SELECT NAME FROM T WHERE OBJECTID = 2",
+  "verdict": "答えが違う",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     7
+    ],
+    [
+     "alpha"
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "7"
+    ],
+    [
+     "alpha"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "AVG(文字の列)",
+  "sql": "SELECT AVG(NAME) AS v FROM T",
+  "verdict": "DuckDB でエラー",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     0
+    ]
+   ]
+  },
+  "duck": {
+   "error": "SQL のエラー: Binder Error: No function matches the given name and argument types 'avg(VARCHAR)'. You might need to add explicit type casts."
+  }
+ },
+ {
+  "name": "列の名前（別名なし）",
+  "sql": "SELECT COUNT(*), AVG(SCORE), KIND FROM T GROUP BY KIND ORDER BY KIND",
+  "verdict": "答えが違う",
+  "sqlite": {
+   "columns": [
+    "COUNT(*)",
+    "AVG(SCORE)",
+    "KIND"
+   ],
+   "rows": [
+    [
+     1,
+     0.7,
+     null
+    ],
+    [
+     2,
+     0.65,
+     "船"
+    ],
+    [
+     1,
+     null,
+     "車"
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "count_star()",
+    "avg(SCORE)",
+    "KIND"
+   ],
+   "rows": [
+    [
+     2,
+     0.65,
+     "船"
+    ],
+    [
+     1,
+     null,
+     "車"
+    ],
+    [
+     1,
+     0.7,
+     null
+    ]
+   ]
+  }
+ },
+ {
+  "name": "カンマと JOIN のまぜ書き",
+  "sql": "SELECT COUNT(*) AS v FROM T a, T b LEFT JOIN T c ON a.OBJECTID = c.OBJECTID WHERE a.OBJECTID = b.OBJECTID",
+  "verdict": "DuckDB でエラー",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     4
+    ]
+   ]
+  },
+  "duck": {
+   "error": "SQL のエラー: Not implemented Error: Non-inner join on correlated columns not supported"
+  }
+ },
+ {
+  "name": "GLOB",
+  "sql": "SELECT COUNT(*) AS v FROM T WHERE NAME GLOB 'A*'",
+  "verdict": "同じ",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     1
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "name": "rowid",
+  "sql": "SELECT rowid AS v FROM T ORDER BY OBJECTID LIMIT 1",
+  "verdict": "答えが違う",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     1
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     0
+    ]
+   ]
+  }
+ },
+ {
+  "name": "MEDIAN（足した関数）",
+  "sql": "SELECT MEDIAN(N) AS v FROM T",
+  "verdict": "同じ",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     5
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     5
+    ]
+   ]
+  }
+ },
+ {
+  "name": "ST_INTERSECTS（足した関数）",
+  "sql": "SELECT COUNT(*) AS v FROM T WHERE ST_INTERSECTS(SHAPE, 'POLYGON ((139.65 35.35, 139.75 35.35, 139.75 35.45, 139.65 35.45, 139.65 35.35))') = 1",
+  "verdict": "同じ",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     1
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "name": ":値（:from）",
+  "sql": "SELECT COUNT(*) AS v FROM T WHERE ACQ_TIME >= :from",
+  "verdict": "同じ",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     2
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "name": "WITH RECURSIVE（日付の並び）",
+  "sql": "WITH RECURSIVE d(x) AS (SELECT '2026-11-01' UNION ALL SELECT date(x, '+1 day') FROM d WHERE x < '2026-11-03') SELECT x AS v FROM d",
+  "verdict": "DuckDB でエラー",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     "2026-11-01"
+    ],
+    [
+     "2026-11-02"
+    ],
+    [
+     "2026-11-03"
+    ]
+   ]
+  },
+  "duck": {
+   "error": "SQL のエラー: Parser Error: Wrong number of arguments provided to DATE function"
+  }
+ },
+ {
+  "name": "窓関数 LAG",
+  "sql": "SELECT OBJECTID - LAG(OBJECTID) OVER (ORDER BY OBJECTID) AS v FROM T ORDER BY OBJECTID",
+  "verdict": "同じ",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     null
+    ],
+    [
+     1
+    ],
+    [
+     1
+    ],
+    [
+     1
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     null
+    ],
+    [
+     1
+    ],
+    [
+     1
+    ],
+    [
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "name": "COUNT(*) FILTER",
+  "sql": "SELECT COUNT(*) FILTER (WHERE SCORE > 0.5) AS v FROM T",
+  "verdict": "同じ",
+  "sqlite": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     2
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "v"
+   ],
+   "rows": [
+    [
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "name": "日本語の列名・別名",
+  "sql": "SELECT KIND AS 種別, COUNT(*) AS 件数 FROM T GROUP BY 1 ORDER BY 1",
+  "verdict": "答えが違う",
+  "sqlite": {
+   "columns": [
+    "種別",
+    "件数"
+   ],
+   "rows": [
+    [
+     null,
+     1
+    ],
+    [
+     "船",
+     2
+    ],
+    [
+     "車",
+     1
+    ]
+   ]
+  },
+  "duck": {
+   "columns": [
+    "種別",
+    "件数"
+   ],
+   "rows": [
+    [
+     "船",
+     2
+    ],
+    [
+     "車",
+     1
+    ],
+    [
+     null,
+     1
+    ]
+   ]
+  }
+ }
+]

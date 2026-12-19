@@ -32,6 +32,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@duckdb/duckdb-wasm": "^1.33.1-dev57.0",
     "@preact/signals-react": "^3.13.0",
     "@sqlite.org/sqlite-wasm": "^3.54.1-build1",
     "@tanstack/react-table": "^9.3.1",

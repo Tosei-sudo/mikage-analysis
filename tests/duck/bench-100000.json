@@ -1,0 +1,174 @@
+{
+ "n": 100000,
+ "sqliteLoad": {
+  "gunzip": 30.300000000046566,
+  "instantiate": 17.600000000093132
+ },
+ "duckLoad": {
+  "gunzip": 548.4000000001397,
+  "instantiate": 513.5,
+  "open": 89.30000000004657,
+  "version": "v1.5.4"
+ },
+ "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.88 Safari/537.36",
+ "tableLoad": {
+  "sqlite": 1482.6999999999534,
+  "duck": 1141.8999999999069
+ },
+ "queries": [
+  {
+   "name": "件数",
+   "sqlite": 0.8000000000465661,
+   "duck": 1.1999999999534339,
+   "rows": [
+    1,
+    1
+   ],
+   "errors": [
+    "",
+    ""
+   ],
+   "rewritten": false
+  },
+  {
+   "name": "種別ごとの件数",
+   "sqlite": 36,
+   "duck": 7.599999999860302,
+   "rows": [
+    8,
+    8
+   ],
+   "errors": [
+    "",
+    ""
+   ],
+   "rewritten": false
+  },
+  {
+   "name": "月ごと・種別ごと",
+   "sqlite": 95.10000000009313,
+   "duck": 12.899999999906868,
+   "rows": [
+    192,
+    192
+   ],
+   "errors": [
+    "",
+    ""
+   ],
+   "rewritten": false
+  },
+  {
+   "name": "月ごと（日付の関数）",
+   "sqlite": 76.10000000009313,
+   "duck": 13.899999999906868,
+   "rows": [
+    24,
+    24
+   ],
+   "errors": [
+    "",
+    ""
+   ],
+   "rewritten": true
+  },
+  {
+   "name": "個体ごとの中央値・標準偏差",
+   "sqlite": 168.39999999990687,
+   "duck": 11.800000000046566,
+   "rows": [
+    500,
+    500
+   ],
+   "errors": [
+    "",
+    ""
+   ],
+   "rewritten": false
+  },
+  {
+   "name": "画像と結合・衛星ごと",
+   "sqlite": 112.70000000018626,
+   "duck": 15.400000000139698,
+   "rows": [
+    32,
+    32
+   ],
+   "errors": [
+    "",
+    ""
+   ],
+   "rewritten": false
+  },
+  {
+   "name": "前の記録からの日数（窓関数）",
+   "sqlite": 224,
+   "duck": 62.799999999813735,
+   "rows": [
+    500,
+    500
+   ],
+   "errors": [
+    "",
+    ""
+   ],
+   "rewritten": true
+  },
+  {
+   "name": "異なる画像の数",
+   "sqlite": 64.80000000004657,
+   "duck": 13,
+   "rows": [
+    8,
+    8
+   ],
+   "errors": [
+    "",
+    ""
+   ],
+   "rewritten": false
+  },
+  {
+   "name": "文字で絞る（LIKE）",
+   "sqlite": 10.099999999860302,
+   "duck": 5.300000000046566,
+   "rows": [
+    1,
+    1
+   ],
+   "errors": [
+    "",
+    ""
+   ],
+   "rewritten": false
+  },
+  {
+   "name": "並べ替えて上位 100",
+   "sqlite": 10.800000000046566,
+   "duck": 11.399999999906868,
+   "rows": [
+    100,
+    100
+   ],
+   "errors": [
+    "",
+    ""
+   ],
+   "rewritten": false
+  },
+  {
+   "name": "すべての行（SELECT *）",
+   "sqlite": 459.69999999995343,
+   "duck": 288.89999999990687,
+   "rows": [
+    100000,
+    100000
+   ],
+   "errors": [
+    "",
+    ""
+   ],
+   "rewritten": false
+  }
+ ]
+}

@@ -203,12 +203,41 @@ function addAggregates(db: Db): void {
   db.createFunction({ name: "st_intersects", arity: 2, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue) => stIntersects(a, b) });
 }
 
+/** 試作（DuckDB を試す）: テストで同じ表・同じ文を DuckDB にも流して比べる影（globalThis.__duckShadow があるときだけ）。 */
+interface ShadowDb {
+  add(name: string, columns: Column[], rows: unknown[][]): number;
+  run(sql: string, values?: Record<string, unknown>, cancelled?: () => boolean, limit?: number): Result;
+  exec(sql: string): void;
+  close(): void;
+}
+interface Shadow {
+  open(): ShadowDb;
+  record(entry: { sql: string; values?: Record<string, unknown>; sqlite: Result | { error: string }; duck: Result | { error: string } }): void;
+}
+const shadow = (): Shadow | undefined => (globalThis as { __duckShadow?: Shadow }).__duckShadow;
+
 /** 読んだ表を入れた、メモリの中のデータベース。 */
 export class Database {
   db: Db;
   tables = new Map<string, Column[]>();
+  mirror: ShadowDb | null = null;
+  mirrorBroken = "";
+
+  /** 表・ビューを変える文（ダッシュボードの一時ビュー）。影にも。 */
+  exec(sql: string): void {
+    this.db.exec(sql);
+    if (this.mirror && !this.mirrorBroken) {
+      try {
+        this.mirror.exec(sql);
+      } catch (e) {
+        this.mirrorBroken = `exec: ${sql}: ${(e as Error).message}`;
+      }
+    }
+  }
 
   constructor() {
+    const sh = shadow();
+    if (sh) this.mirror = sh.open();
     const s = sqlite();
     this.db = new s.oo1.DB(":memory:", "c");
     // authorizer と二重に: ほかのデータベースはつながず、大きすぎる値は作らない
@@ -219,10 +248,21 @@ export class Database {
 
   close(): void {
     this.db.close();
+    try {
+      this.mirror?.close();
+    } catch { /* 影 */ }
   }
 
   /** 表 `name` を `columns` で作り、`rows` を入れる。入れた行の数。 */
-  add(name: string, columns: Column[], rows: Iterable<unknown[]>): number {
+  add(name: string, columns: Column[], given: Iterable<unknown[]>): number {
+    const rows = this.mirror ? [...given] : given;
+    if (this.mirror && !this.mirrorBroken) {
+      try {
+        this.mirror.add(name, columns, rows as unknown[][]);
+      } catch (e) {
+        this.mirrorBroken = `add ${name}: ${(e as Error).message}`;
+      }
+    }
     if (!columns.length) throw new AnalysisError(`${name} に列なし`);
     const seen = new Set<string>();
     for (const c of columns) {
@@ -254,6 +294,32 @@ export class Database {
 
   /** 読み取りの文を 1 つ実行する（ほかは断る）。列と行。 */
   run(sql: string, values?: Record<string, unknown>, cancelled?: () => boolean, limit = RESULT_LIMIT): Result {
+    if (!this.mirror) return this.runSqlite(sql, values, cancelled, limit);
+    let mine: Result | { error: string };
+    let thrown: unknown = null;
+    try {
+      mine = this.runSqlite(sql, values, cancelled, limit);
+    } catch (e) {
+      thrown = e;
+      mine = { error: (e as Error).message };
+    }
+    let theirs: Result | { error: string };
+    if (this.mirrorBroken) theirs = { error: `影が壊れている: ${this.mirrorBroken}` };
+    // SQLite で取り消した問い（終わらない WITH RECURSIVE …）は、取り消せない DuckDB（blocking 版）に流さない
+    else if (cancelled?.()) theirs = { error: "取消（DuckDB の blocking 版は取り消せないので流さない）" };
+    else {
+      try {
+        theirs = this.mirror.run(sql, values, undefined, limit);
+      } catch (e) {
+        theirs = { error: (e as Error).message };
+      }
+    }
+    shadow()?.record({ sql, values, sqlite: mine, duck: theirs });
+    if (thrown) throw thrown;
+    return mine as Result;
+  }
+
+  runSqlite(sql: string, values?: Record<string, unknown>, cancelled?: () => boolean, limit = RESULT_LIMIT): Result {
     const text = oneStatement(sql);
     if (!text) throw new AnalysisError("SQL が空");
     const missing = parameters(text).filter((n) => values?.[n] === undefined || values?.[n] === null);

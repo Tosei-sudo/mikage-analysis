@@ -116,14 +116,14 @@ export class DataStore {
     const t = this.tables.get(name);
     if (!t || !this.db) return;
     this.dropView(name);
-    this.db.db.exec(`DROP TABLE IF EXISTS ${quoteName(t.table)}`);
+    this.db.exec(`DROP TABLE IF EXISTS ${quoteName(t.table)}`);
     this.tables.delete(name);
     this.version++;
   }
 
   private dropView(name: string): void {
     if (!this.db || !this.views.has(name)) return;
-    this.db.db.exec(`DROP VIEW IF EXISTS temp.${quoteName(name)}`);
+    this.db.exec(`DROP VIEW IF EXISTS temp.${quoteName(name)}`);
     this.views.delete(name);
   }
 
@@ -133,8 +133,8 @@ export class DataStore {
     const body = viewSql(quoteName(t.table), conds);
     if (this.views.get(name) === body) return;
     const db = this.db!;
-    db.db.exec(`DROP VIEW IF EXISTS temp.${quoteName(name)}`);
-    db.db.exec(`CREATE TEMP VIEW ${quoteName(name)} AS ${body}`);
+    db.exec(`DROP VIEW IF EXISTS temp.${quoteName(name)}`);
+    db.exec(`CREATE TEMP VIEW ${quoteName(name)} AS ${body}`);
     this.views.set(name, body);
   }
 
