@@ -4,7 +4,7 @@ import { SC } from "../core/schema.js";
 import { quoteName } from "../sql/text";
 import type { DataLink } from "./link";
 import {
-  type BuildSpec, type DataDef, type Panel, type PanelKind, DEFAULT_SIZE, builtPanel, defaultLink, newGauge, newList, newSelector, selectorSql,
+  type BuildSpec, type CellRule, type DataDef, type Panel, type PanelKind, DEFAULT_SIZE, builtPanel, defaultLink, newGauge, newList, newSelector, selectorSql,
 } from "./model";
 
 /** 設定ファイルの表（SQL の画面の表の一覧の形のうち、ここで使うもの）。 */
@@ -81,6 +81,19 @@ const OBS = "TBL_OBSERVATION";
 const IMG = "TBL_IMAGE_CATALOG";
 const DONE = "TBL_IMAGE_DONE";
 const AREA = "TBL_NAMED_AREA";
+const MEMBER = "TBL_TAXONOMY_MEMBER";
+
+/** 確認の古さの色（地図の点・一覧の行）: 90 日より前は赤、30 日より前は橙、ほかは青。 */
+const AGE_RULES = (row: boolean): CellRule[] => row
+  ? [
+    { column: "経過日数", op: ">=", value: "90", color: "", background: "#fee2e2", row: true },
+    { column: "経過日数", op: ">=", value: "30", color: "", background: "#fef3c7", row: true },
+  ]
+  : [
+    { column: "経過日数", op: ">=", value: "90", color: "#dc2626", background: "" },
+    { column: "経過日数", op: ">=", value: "30", color: "#f59e0b", background: "" },
+    { column: "経過日数", op: "<", value: "30", color: "#2563eb", background: "" },
+  ];
 
 export const TEMPLATES: Template[] = [
   {
@@ -195,6 +208,70 @@ export const TEMPLATES: Template[] = [
           panel("t4", "chart", "種類ごとの件数", [6, 2, 3, 4], { data: obs, build: count({ group: kind }), chart: chart("pie") }),
           panel("t5", "map", "記録の場所", [0, 6, 6, 6], { data: obs, build: count(), mapOpts: { popup: true, legend: false, follow: true } }),
           panel("t6", "table", "記録の一覧", [6, 6, 6, 6], { data: obs, build: count() }),
+        ],
+      };
+    },
+  },
+  {
+    id: "lastSeen", title: "個体の最後の確認", needs: [OBS],
+    description: "個体（モノ）ごとに、最後に確認した日時・場所・その時の画像を、地図・一覧・詳細で。確認が古いものに色。上の欄で種別、期間は最後の確認の日時で絞る",
+    make: (r) => {
+      const d = "最後の確認";
+      const c = (role: string) => `o.${q(r.col(OBS, role))}`;
+      const member = r.has(MEMBER) && r.hasCol(OBS, "memberId");
+      // 個体: 個体リスト（分類の個体）の個体はその ID、ほかはモノの ID。名前は個体名 → モノの名前 → ID
+      const who = member ? `COALESCE(${c("memberId")}, ${c("objectId")})` : c("objectId");
+      const name = member ? `COALESCE(m.${q(r.col(MEMBER, "name"))}, ${c("objectName")}, ${who})` : `COALESCE(${c("objectName")}, ${who})`;
+      const join = member ? `\n  LEFT JOIN ${r.table(MEMBER)} m ON m.${q(r.col(MEMBER, "id"))} = ${c("memberId")}` : "";
+      const deleted = r.hasCol(OBS, "deleted") ? `\n    AND ${c("deleted")} IS NULL` : "";
+      const time = c("imageTime");
+      const text = `SELECT * FROM (
+  SELECT o."OBJECTID", ${who} AS "個体ID", ${name} AS "名前",
+    ${c("kind")} AS "種別", ${c("activity")} AS "活動", ${time} AS "最後の確認",
+    CAST(DAYS_BETWEEN(${time}, NOW()) AS INTEGER) AS "経過日数",
+    CASE WHEN DAYS_BETWEEN(${time}, NOW()) < 7 THEN '7 日以内' WHEN DAYS_BETWEEN(${time}, NOW()) < 30 THEN '30 日以内'
+      WHEN DAYS_BETWEEN(${time}, NOW()) < 90 THEN '90 日以内' ELSE '90 日より前' END AS "確認の古さ",
+    ${c("imageId")} AS "画像ID", ${c("imageName")} AS "画像名", ${c("satellite")} AS "衛星", o."SHAPE",
+    ROW_NUMBER() OVER (PARTITION BY ${who} ORDER BY ${time} DESC, o."OBJECTID" DESC) AS "順"
+  FROM ${r.table(OBS)} o${join}
+  WHERE ${c("present")} = 1 AND ${who} IS NOT NULL${deleted}
+    -- 個体リストを絞るときは、ここに条件を足す（例: AND ${c("kind")} LIKE '船舶%'${member ? `、個体リストに載っている個体だけ: AND ${c("memberId")} IS NOT NULL` : ""}）
+) WHERE "順" = 1`;
+      const img = "その時の画像";
+      const images = r.has(IMG);
+      const imgId = r.col(IMG, "id");
+      const kinds = { ...newSelector(), column: "種別", style: "dropdown" as const };
+      const details = ["名前", "種別", "活動", "最後の確認", "経過日数", "画像名", "画像ID", "衛星", "個体ID"].map(q).join(", ");
+      return {
+        title: "個体の最後の確認", description: "個体ごとに最後に確認した日時・場所・その時の画像", period: "all",
+        data: [
+          { name: d, lang: "sql", text, key: "個体ID", time: "最後の確認" },
+          ...(images ? [{
+            name: img, lang: "sql" as const, key: imgId, time: "-",
+            // 個体が確認された画像（範囲を地図に。個体を選ぶと、その時の画像に絞る）
+            text: `SELECT * FROM ${r.table(IMG)} WHERE ${q(imgId)} IN (SELECT ${q(r.col(OBS, "imageId"))} FROM ${r.table(OBS)} WHERE ${q(r.col(OBS, "present"))} = 1)`,
+          }] : []),
+        ],
+        links: images ? [{ from: d, fromColumn: "画像ID", to: img, toColumn: imgId }] : [],
+        panels: [
+          panel("t1", "selector", "種別", [0, 0, 3, 2], { data: d, dock: "top", selector: kinds, text: selectorSql(d, kinds) }),
+          panel("t2", "number", "個体", [0, 0, 3, 2], { data: d, build: count(), number: { value: "", reference: "", unit: "件" } }),
+          panel("t3", "number", "30 日以上確認なし", [3, 0, 3, 2], {
+            data: d, text: `SELECT COUNT(*) AS "件数" FROM ${q(d)} WHERE "経過日数" >= 30`, number: { value: "件数", reference: "", unit: "件" },
+          }),
+          panel("t4", "chart", "確認の古さ", [6, 0, 6, 4], { data: d, build: count({ group: "確認の古さ" }), chart: chart("pie") }),
+          panel("t5", "map", "最後に確認した場所", [0, 2, 6, 6], {
+            data: d, text: `SELECT * FROM ${q(d)}`, mapOpts: { popup: true, legend: false, scale: true, follow: true }, rules: AGE_RULES(false),
+          }),
+          panel("t6", "table", "個体の一覧（確認が古い順）", [6, 4, 6, 6], {
+            data: d, rules: AGE_RULES(true),
+            // 個体ID も出す（押したときに、その個体だけを選ぶ）
+            text: `SELECT "名前", "種別", "最後の確認", "経過日数", "活動", "画像名", "衛星", "個体ID" FROM ${q(d)} ORDER BY "最後の確認"`,
+          }),
+          panel("t7", "details", "選んだ個体の最後の確認", [0, 8, 6, images ? 7 : 5], { data: d, text: `SELECT ${details} FROM ${q(d)} ORDER BY "最後の確認" DESC` }),
+          ...(images ? [panel("t8", "map", "その時の画像の範囲", [6, 10, 6, 5], {
+            data: img, link: "filter", text: `SELECT * FROM ${q(img)}`, mapOpts: { popup: true, legend: false, follow: true },
+          })] : []),
         ],
       };
     },

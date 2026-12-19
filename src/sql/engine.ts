@@ -207,7 +207,7 @@ export function datePart(name: keyof typeof PART_FUNCTIONS, v: SqlValue): number
 
 /**
  * 集計の関数 MEDIAN・STDDEV（Oracle と同じ名前。SQLite にはないので足す。数でない値・NULL は数えない）と、
- * 日時の差の関数 DAYS_BETWEEN・HOURS_BETWEEN・MINUTES_BETWEEN（始め, 終わり）、日時の部分の関数 YEAR・QUARTER・MONTH・DAY・HOUR・
+ * 日時の差の関数 DAYS_BETWEEN・HOURS_BETWEEN・MINUTES_BETWEEN（始め, 終わり）、今の日時 NOW()、日時の部分の関数 YEAR・QUARTER・MONTH・DAY・HOUR・
  * WEEKDAY（月曜 1〜日曜 7）、形の関数 ST_INTERSECTS（WKT どうしが重なれば 1）。
  */
 function addAggregates(db: Db): void {
@@ -235,6 +235,8 @@ function addAggregates(db: Db): void {
   for (const [name, unit] of Object.entries(BETWEEN_UNITS)) {
     db.createFunction({ name, arity: 2, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue) => between(a, b, unit) });
   }
+  // 今の日時（時刻の表示の時刻の「YYYY-MM-DD HH:MM:SS」。DAYS_BETWEEN(撮像日時, NOW()) で今日までの日数）
+  db.createFunction({ name: "now", arity: 0, deterministic: false, xFunc: () => valueText(Date.now()) });
   // 日時の部分（月だけ取り出して月ごとに集計 など）
   for (const name of Object.keys(PART_FUNCTIONS)) {
     db.createFunction({ name, arity: 1, deterministic: true, xFunc: (_ctx, v: SqlValue) => datePart(name, v) });
