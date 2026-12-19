@@ -386,7 +386,7 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
           </ButtonGroup>
           <ButtonGroup>
             <Button variant="outline" size="sm" disabled={!sel.size && !graphForm} title={graphForm ? "3 つ組（選択した行、なければすべて）の記録どうしを関係の線でつないで表示" : "選択した行の ID に合う点をネットワーク図に表示"} onClick={() => void toGraph()}><Share2Icon />ネットワーク図に表示</Button>
-            <Button variant="outline" size="sm" disabled={!r.rows.length} title="位置の列（SHAPE・経度と緯度・地域の ID）から地図にレイヤーを追加" onClick={() => { if (ms.addFromResult(r)) showMap(); }}><MapIcon />地図に追加</Button>
+            <Button variant="outline" size="sm" disabled={!r.rows.length} title="位置の列（SHAPE・経度と緯度・地域の ID・地名）から地図にレイヤーを追加" onClick={() => { if (ms.addFromResult(r)) showMap(); }}><MapIcon />地図に追加</Button>
           </ButtonGroup>
           <Button variant="outline" size="sm" title="問いと表示方法を分析ノートに追加" onClick={() => void addToNote()}><NotebookPenIcon />ノートに追加</Button>
           <Button id="btnAddToDash" variant="outline" size="sm" title="問いと表示方法をダッシュボードのパネルとして追加（地図にした結果は地図のパネルにも）"

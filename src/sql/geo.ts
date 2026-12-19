@@ -140,3 +140,66 @@ export function stIntersects(a: unknown, b: unknown): number | null {
   if (!x || !y) return null;
   return shapesIntersect(x, y) ? 1 : 0;
 }
+
+// ---- 距離（km）: 「近くの記録」。2 つの形の中ほどの緯度で、経度・緯度を km の平面にして測る（数十 km までの用途） ----
+
+const KM_LAT = 110.574;
+const KM_LON = 111.32;
+
+/** 点と線分の距離（km の平面）。 */
+function segDist(p: Pt, a: Pt, b: Pt): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len = dx * dx + dy * dy;
+  const t = len ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len)) : 0;
+  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+}
+
+/** 2 つの形のいちばん近いところの距離（km。重なれば 0）。 */
+export function shapesDistanceKm(a: Shape, b: Shape): number {
+  if (shapesIntersect(a, b)) return 0;
+  const lat = ((a.box[1] + a.box[3]) / 2 + (b.box[1] + b.box[3]) / 2) / 2;
+  const kx = KM_LON * Math.cos((lat * Math.PI) / 180);
+  const km = (p: Pt): Pt => [p[0] * kx, p[1] * KM_LAT];
+  const verts = (s: Shape) => [...s.points, ...s.lines.flat(), ...s.polys.flat(2)].map(km);
+  const segsOf = (s: Shape) => [...edges(s)].map(([u, v]) => [km(u), km(v)] as [Pt, Pt]);
+  const va = verts(a);
+  const vb = verts(b);
+  const ea = segsOf(a);
+  const eb = segsOf(b);
+  let best = Infinity;
+  for (const p of va) {
+    for (const q of vb) best = Math.min(best, Math.hypot(p[0] - q[0], p[1] - q[1]));
+    for (const [u, v] of eb) best = Math.min(best, segDist(p, u, v));
+  }
+  for (const p of vb) for (const [u, v] of ea) best = Math.min(best, segDist(p, u, v));
+  return best;
+}
+
+/** 形の箱どうしの距離（km。大まかに、遠いものを早く外す）。 */
+function boxKm(a: Shape, b: Shape): number {
+  const lat = (Math.max(Math.abs(a.box[1]), Math.abs(a.box[3]), Math.abs(b.box[1]), Math.abs(b.box[3])));
+  const kx = KM_LON * Math.cos((Math.min(lat, 89) * Math.PI) / 180);
+  const gx = Math.max(0, a.box[0] - b.box[2], b.box[0] - a.box[2]) * kx;
+  const gy = Math.max(0, a.box[1] - b.box[3], b.box[1] - a.box[3]) * KM_LAT;
+  return Math.hypot(gx, gy);
+}
+
+/** SQL の ST_DISTANCE_KM（形でなければ NULL）。 */
+export function stDistanceKm(a: unknown, b: unknown): number | null {
+  if (typeof a !== "string" || typeof b !== "string") return null;
+  const x = shapeOf(a);
+  const y = shapeOf(b);
+  if (!x || !y) return null;
+  return shapesDistanceKm(x, y);
+}
+
+/** SQL の ST_NEAR(形, 形, km): km 以内なら 1（形でなければ NULL）。遠いものは箱で早く外す。 */
+export function stNear(a: unknown, b: unknown, km: unknown): number | null {
+  if (typeof a !== "string" || typeof b !== "string" || typeof km !== "number" || !Number.isFinite(km)) return null;
+  const x = shapeOf(a);
+  const y = shapeOf(b);
+  if (!x || !y) return null;
+  if (boxKm(x, y) > km) return 0;
+  return shapesDistanceKm(x, y) <= km ? 1 : 0;
+}
