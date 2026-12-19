@@ -19,10 +19,11 @@ import { CHART_KINDS, autoSpec, barVertical, build, seriesOf, type ChartKind } f
 import { ChartLookFields, ChartOptsFields } from "../ui/sql/ChartLook";
 import {
   COMPARED, DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, KIND_LABEL, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, PART_BINS, RECORDS, REFRESH_MINUTES, TIME_BINS, binOf, buildChart, buildKinds, buildSql, buildTitle, builtPanel, defaultLink, isParamName, measureName,
-  newGauge, newList, newSelector, selectorSql, splits,
+  isTreeMode, newGauge, newList, newSelector, selectorSql, splits,
   type BuildSpec, type DataDef, type HeightMode, type LinkMode, type Measure, type Panel, type PanelKind, type TimeBin,
 } from "./model";
 import { GaugeFields, ListFields, MapOptsFields, NumberFields, RulesFields, SelectorFields, selectorOk } from "./EditorFields";
+import { treeSelector } from "./trees";
 import { CompareField, DrillFields, GoalFields, SpatialFields, ThroughFields, throughOk } from "./AdvancedFields";
 import { newGoal } from "./forecast";
 import { metricsFor } from "./metrics";
@@ -100,7 +101,8 @@ export function PanelEditor() {
   const finishKind = (): Panel => {
     if (p.kind === "selector") {
       const s = p.selector ?? newSelector();
-      return { ...p, build: null, pick: null, ...(isData ? { lang: "sql" as const, text: selectorSql(p.data, s) } : {}), title: p.title.trim() ? p.title : s.column };
+      const title = s.mode === "taxonomy" ? "分類" : s.mode === "satellite" ? "衛星" : s.column;
+      return { ...p, build: null, pick: null, ...(isData ? { lang: "sql" as const, text: selectorSql(p.data, s) } : {}), title: p.title.trim() ? p.title : title };
     }
     if (!isData) return { ...p, data: "", build: null };
     const base = { ...p, lang: "sql" as const, pick: null };
@@ -172,7 +174,9 @@ export function PanelEditor() {
               const data = e.target.value;
               set({
                 data, build: data && buildable ? p.build ?? { ...EMPTY_BUILD } : null, text: data && !p.build ? "" : p.text, lang: data ? "sql" : p.lang,
-                ...(p.kind === "selector" && !data && p.selector && !p.selector.param ? { selector: { ...p.selector, param: "値" } } : {}),
+                ...(p.kind === "selector" && !data && p.selector && !p.selector.param && !isTreeMode(p.selector.mode) ? { selector: { ...p.selector, param: "値" } } : {}),
+                // 分類のツリー・衛星: 新しいデータの列で見当を付け直す
+                ...(p.kind === "selector" && data && p.selector && isTreeMode(p.selector.mode) ? { selector: { ...treeSelector(p.selector.mode, st.dataColumns(data), { column: p.selector.column }), look: p.selector.look, all: p.selector.all } } : {}),
               });
             }}>
               <NativeSelectOption value="">{p.kind === "text" ? "自分の問い（なしは文字だけ）" : p.kind === "selector" ? "自分の問い・決めた候補" : "自分の問い（SQL・SPARQL）"}</NativeSelectOption>

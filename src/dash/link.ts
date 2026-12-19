@@ -35,6 +35,8 @@ export interface Selection {
   label: string;
   /** 地図の表示範囲で絞り込む（地図を動かすと選び直す）。 */
   extent?: boolean;
+  /** 選んだパネル自身も絞る条件（分類のツリーの「組織」: 木の件数を組織のものに）。 */
+  within?: string;
   /** 条件のパネルで選んだ値（パネルの見た目を戻す）。 */
   pick?: SelValue;
   /** 「これを除く」（where は除く条件。tuples は除いた値）。 */

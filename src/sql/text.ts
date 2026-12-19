@@ -58,6 +58,11 @@ export function sqlQuote(text: string): string {
   return `'${String(text).replace(/'/g, "''")}'`;
 }
 
+/** 名前を比べる形（NFKC・小文字・文字と数字だけ。MIKAGE の plain と同じ考え: WorldView-3 → worldview3。SQL の NAME_KEY）。 */
+export function nameKey(s: unknown): string {
+  return String(s ?? "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+}
+
 // ---- 字句 -----------------------------------------------------------------------------------------
 
 export type Tok = [kind: string, value: string];
