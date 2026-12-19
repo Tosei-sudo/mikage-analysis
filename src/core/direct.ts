@@ -89,8 +89,11 @@ function shown(): void {
 }
 
 function wentBy(url: string, direct: boolean, why = "", byBlock = false): void {
-  const key = layerKey(url);
-  const server = serverOf(url);
+  noteWay(layerKey(url), serverOf(url), direct, why, byBlock);
+}
+
+/** 読んだ道を表示に足す（key: レイヤー・背景地図の目印、server: そのオリジン）。 */
+export function noteWay(key: string, server: string, direct: boolean, why = "", byBlock = false): void {
   const old = ways.get(key);
   if (old && old.direct === direct && old.why === why) return;
   ways.set(key, { server, direct, why, blocked: byBlock });
@@ -99,13 +102,13 @@ function wentBy(url: string, direct: boolean, why = "", byBlock = false): void {
   shown();
 }
 
-/** MIKAGE に聞く（届かなければ null）。 */
-async function ask(url: string, renew: boolean): Promise<Route | null> {
+/** MIKAGE に聞く（届かなければ null）。base: 背景地図の URL（設定ファイルの baseMaps）。 */
+async function ask(url: string, renew: boolean, base: boolean): Promise<Route | null> {
   let res: Response;
   try {
     res = await fetch("mikage/token", {
       method: "POST",
-      body: JSON.stringify({ url, renew }),
+      body: JSON.stringify(base ? { url, renew, base } : { url, renew }),
       headers: { "Content-Type": "application/json" },
       cache: "no-store",
     });
@@ -127,14 +130,14 @@ async function ask(url: string, renew: boolean): Promise<Route | null> {
   };
 }
 
-/** レイヤーの道（覚えたもの。トークンが期限に近い・renew のときは聞き直す）。MIKAGE に届かなければ null。 */
-export async function routeFor(url: string, renew = false, now: () => number = Date.now): Promise<Route | null> {
-  const key = layerKey(url);
+/** レイヤーの道（覚えたもの。トークンが期限に近い・renew のときは聞き直す）。MIKAGE に届かなければ null。base: 背景地図の URL。 */
+export async function routeFor(url: string, renew = false, now: () => number = Date.now, base = false): Promise<Route | null> {
+  const key = (base ? "base:" : "") + layerKey(url);
   const k = kept.get(key);
   if (k && !renew && !(k.direct && k.token && k.expires && k.expires - now() < RENEW_MS)) return k;
   const pending = asking.get(key);
   if (pending) return pending;
-  const p = ask(url, renew)
+  const p = ask(url, renew, base)
     .then((r) => {
       if (r) kept.set(key, r);
       return r;

@@ -26,6 +26,7 @@ import { hexColor, iconDiff, openIconDialog, pickIcon } from "../../icons/picker
 import { forgetValueIcon } from "../../icons/prefs";
 import { mikage } from "../../core/mikage";
 import { fileStamp, safeName, saveText } from "../../export/save";
+import { baseWayNote } from "../../map/base-way";
 
 const fmt = (n: number) => n.toLocaleString("ja-JP");
 
@@ -274,7 +275,7 @@ function LayersPanel({ list, bases, legs }: { list: ms.MapLayer[]; bases: Return
           <NativeSelectOption value="">なし</NativeSelectOption>
           {bases.map((b) => <NativeSelectOption key={b.id} value={b.id}>{b.label}</NativeSelectOption>)}
         </NativeSelect>
-        <Note>{mikage.on ? "タイルは MIKAGE 経由で取得" : "タイルはその URL から取得"}。一覧の変更は管理者に連絡: baseMaps</Note>
+        <Note>{mikage.on ? baseWayNote(ms.baseMap.value) : "タイルはその URL から取得"}。一覧の変更は管理者に連絡: baseMaps</Note>
       </div>
       <div className="flex items-center gap-2 pr-3">
         <NavHead className="flex-1">レイヤー（{list.length}）</NavHead>

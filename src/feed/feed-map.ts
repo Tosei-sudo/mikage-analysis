@@ -1,5 +1,5 @@
 // 新着画像の右の地図（OpenLayers）: 検索の範囲（破線）・カードの範囲（フットプリント）・指したカードの強調・範囲を描く。
-// 背景地図は地図の画面と同じ選び方（設定ファイルの baseMaps、MIKAGE を通して読む）。
+// 背景地図は地図の画面と同じ選び方（設定ファイルの baseMaps、直接か MIKAGE を通して読む）。
 import { effect } from "@preact/signals-react";
 import OlMap from "ol/Map";
 import View from "ol/View";
@@ -17,8 +17,8 @@ import { fromLonLat, toLonLat, transformExtent } from "ol/proj";
 import { containsExtent, createEmpty, extend, isEmpty, type Extent } from "ol/extent";
 import { Circle as CircleStyle, Fill, Stroke, Style } from "ol/style";
 import type BaseLayer from "ol/layer/Base";
-import { baseLayer, viaMikageUrl } from "../map/basemap";
-import { mikage } from "../core/mikage";
+import { baseLayer } from "../map/basemap";
+import { baseWay } from "../map/base-way";
 import { status } from "../core/esri.js";
 import * as ms from "../ui/map/state";
 import type { Shape } from "./model";
@@ -111,7 +111,7 @@ async function setBase(id: string): Promise<void> {
   const b = ms.baseMaps().find((x) => x.id === id);
   if (!b) return;
   try {
-    const layer = await baseLayer(b, mikage.on ? viaMikageUrl : undefined);
+    const layer = await baseLayer(b, await baseWay(b));
     if (baseFor !== id) return;
     layer.setZIndex(0);
     base = layer;
