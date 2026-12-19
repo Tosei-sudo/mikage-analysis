@@ -8,6 +8,7 @@ import {
 // 段 3 の入力の部品のアイコン
 import { CameraIcon, FilePenLineIcon, MegaphoneIcon, SatelliteDishIcon } from "lucide-react";
 import { FileTextIcon, KanbanIcon } from "lucide-react"; // 入力の部品（追加）
+import { FerrisWheelIcon } from "lucide-react"; // 隠し部品
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { status } from "../core/esri.js";
 import { timeText } from "../core/zone";
-import { COLS, GAP_PX as GAP, KIND_LABEL, LINK_MODES, MIKAGE_PARTS, MIKAGE_VIEWS, OBS_KINDS, OBS_PARTS, PANEL_KINDS, REFRESH_MINUTES, ROW_PX, EMPTY_KINDS, compact, docked, gridRows, rowPx, selectorParams, stackOf, type LinkMode, type Panel } from "./model";
+import { COLS, GAP_PX as GAP, HIDDEN_KINDS, KIND_LABEL, LINK_MODES, MIKAGE_PARTS, MIKAGE_VIEWS, OBS_KINDS, OBS_PARTS, PANEL_KINDS, REFRESH_MINUTES, ROW_PX, EMPTY_KINDS, compact, docked, gridRows, rowPx, selectorParams, stackOf, type LinkMode, type Panel } from "./model";
 import { type Answer, tables } from "../ui/sql/state";
 import * as st from "./state";
 import { ChartBody, GaugeBody, MapBody, NumberBody, TableBody, TextBody, pickRow } from "./Panels";
@@ -42,6 +43,8 @@ import { InputBody } from "./InputPanels";
 import { INPUT_PARTS } from "./inputs";
 import { BookOpenTextIcon, StampIcon } from "lucide-react"; // 入力の部品（段 2）
 import { CardBody, PresenceBody } from "./ObsPanels";
+import { RouletteBody, blankRoulette, rouletteShown } from "./RoulettePanel";
+import { secretStep } from "./roulette";
 
 /** 入力の部品のアイコン（なければ鉛筆。1 行 1 部品）。 */
 const INPUT_ICONS: Record<string, ReactNode> = {
@@ -230,6 +233,8 @@ function PanelBody({ p, docked = "" }: { p: Panel; docked?: "" | "top" | "side" 
   const r = st.results.value[p.id];
   // 入力の部品（対象はデータの行。問いなし・行なしも部品が出す）
   if (p.kind === "input") return <InputBody p={p} r={r} />;
+  // ルーレット（手で書いた候補は問いなし）
+  if (p.kind === "roulette") return <RouletteBody p={p} r={r} />;
   if (p.kind === "text" && !p.text.trim()) return <TextBody p={p} />;
   // 決めた候補・共通の条件に入れる範囲は、問いなしで出す
   if (p.kind === "selector" && (!p.text.trim() || docked)) return <SelectorBody p={p} r={r} docked={docked} />;
@@ -289,6 +294,7 @@ function KindBody({ p, a, r }: { p: Panel; a: Answer; r: st.PanelResult }) {
     case "presence": return <PresenceBody p={p} a={a} r={r} />;
     case "card": return <CardBody p={p} a={a} r={r} />;
     case "input": return <InputBody p={p} r={r} />;
+    case "roulette": return <RouletteBody p={p} r={r} />;
   }
 }
 
@@ -528,7 +534,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
                 <MessageSquareTextIcon />言葉で作る…
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              {PANEL_KINDS.filter(([k]) => !OBS_KINDS.has(k) && !MIKAGE_VIEWS.has(k)).map(([k, label]) => <DropdownMenuItem key={k} onSelect={() => { st.editorPanel.value = st.blankPanel(k); }}>{label}</DropdownMenuItem>)}
+              {PANEL_KINDS.filter(([k]) => !OBS_KINDS.has(k) && !MIKAGE_VIEWS.has(k) && !HIDDEN_KINDS.has(k)).map(([k, label]) => <DropdownMenuItem key={k} onSelect={() => { st.editorPanel.value = st.blankPanel(k); }}>{label}</DropdownMenuItem>)}
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-xs text-muted-foreground">MIKAGE</DropdownMenuLabel>
               {MIKAGE_PARTS.map(([k, label, hint]) => (
@@ -571,6 +577,14 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
                   {{ presence: <CalendarRangeIcon />, card: <IdCardIcon />, map: <MapPinIcon /> }[k]}{label}
                 </DropdownMenuItem>
               ))}
+              {rouletteShown.value ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem id="addRoulette" title="候補（手で書く・データの列）から 1 つを回して決める" onSelect={() => { st.editorPanel.value = blankRoulette(); }}>
+                    <FerrisWheelIcon />ルーレット（隠し部品）
+                  </DropdownMenuItem>
+                </>
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
           <Button id="dashSuggest" variant="outline" size="sm" disabled={!st.layout.value.data.length} onClick={() => { st.suggestOpen.value = true; }}
@@ -698,6 +712,22 @@ function Board() {
     // 窓・メニュー・説明が Esc で閉じる前に見る（閉じた後に選択まで外さないように）
     window.addEventListener("keydown", on, true);
     return () => window.removeEventListener("keydown", on, true);
+  }, []);
+  // 隠し部品: 編集中に ↑↑↓↓←→←→BA で「パネルを追加」にルーレットを出す（ページを開いている間だけ。dash/roulette.ts）
+  useEffect(() => {
+    let typed: string[] = [];
+    const on = (e: KeyboardEvent) => {
+      if (!st.editing.peek() || rouletteShown.peek() || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input,textarea,select,[contenteditable=true]") || document.querySelector("[role=dialog],[role=menu]")) return;
+      const s = secretStep(typed, e.code);
+      typed = s.typed;
+      if (!s.open) return;
+      rouletteShown.value = true;
+      status("隠し部品「ルーレット」を「パネルを追加」に表示（この画面を開いている間だけ）");
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
   }, []);
   // 編集中の Ctrl+Z（元に戻す）・Ctrl+Y / Ctrl+Shift+Z（やり直す）。入力欄・窓の中では入力欄のもの
   useEffect(() => {

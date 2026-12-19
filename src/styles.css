@@ -237,3 +237,17 @@
 /* ダッシュボードの地図のパネルの縮尺（右下、出典の i の左）。OpenLayers の CSS（層の外）より強く */
 .panelMap .ol-scale-line { left: auto; right: 2.25rem; bottom: 0.375rem; background: color-mix(in srgb, var(--card) 80%, transparent); }
 .panelMap .ol-scale-line-inner { border-color: var(--foreground); color: var(--foreground); font-size: 10px; }
+
+/* ダッシュボードの隠し部品「ルーレット」の紙吹雪（src/dash/RoulettePanel.tsx。止まったときに少しだけ） */
+@keyframes roulette-confetti {
+  0% { transform: translate(-50%, 0) rotate(0deg); opacity: 1; }
+  80% { opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--dx)), var(--dy)) rotate(var(--rot)); opacity: 0; }
+}
+.rouletteBit {
+  position: absolute; left: 50%; top: 42%; width: 7px; height: 11px; border-radius: 1px; pointer-events: none;
+  animation: roulette-confetti 1.7s cubic-bezier(0.15, 0.6, 0.3, 1) var(--delay) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rouletteBit { display: none; }
+}
