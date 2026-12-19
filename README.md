@@ -218,13 +218,22 @@ MIKAGE_DIR=../QGIS_SKYWATCH npm run e2e   # ブラウザのテスト（MIKAGE �
 npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込む
 ```
 
-- ブラウザのテストは QGIS_SKYWATCH の `scripts/mock_esri`（Python の標準ライブラリだけで動く模擬の ArcGIS サーバー）を、毎回サンプルのデータで立てて使う
+- ブラウザのテストは QGIS_SKYWATCH の `scripts/mock_esri`（Python の標準ライブラリで動く模擬の ArcGIS サーバー）を、毎回サンプルのデータで立てて使う
 - MIKAGE の表・属性名・役割・型は `src/schema/mikage-schema.json`（QGIS_SKYWATCH の `tools/arcgis/export_schema.py` の出力）から知る。MIKAGE の表を変えたら `npm run sync-schema` で取り込み、`npm test` で図の読み方と食い違いがないか確かめる
 - 背景地図のタイルとスタイルは、設定ファイルに書いた URL から読む（ページの部品ではなく、表の URL と同じ読み先）。何も選ばなければ読まない。ol-mapbox-style の字体はネットから読まない（`webfonts: false`）
 - 1 つの HTML にする理由: ファイルとして開いたページ（`file://`）は、別ファイルのモジュールも WebAssembly も読めない。ライブラリと WebAssembly はビルドで中に入れる（SQLite と Oxigraph の wasm は gzip と base64 にして中に入れ、`DecompressionStream` で戻す。`vite.config.ts`。Oxigraph はページの中に入れたワーカーで動かし、wasm はページで組み立てて渡す）
 - 同梱したライブラリのライセンスは `THIRD_PARTY_LICENSES`。ライブラリを足したら全文を足す（ページの「このツールについて」にも同じ全文が出る）
 - MIKAGE に入れる: `npm run build` のあと、QGIS_SKYWATCH で `python3 scripts/import_mikage_analysis.py <このフォルダ>`（`dist/index.html` と `THIRD_PARTY_LICENSES` を `mikage/web/` に写す。ページの頭の `<meta name="mikage-analysis-version">` が版とコミット）
-- MIKAGE から開いたときの読み込みは `src/core/mikage.ts`。ブラウザのテスト `tests/e2e/mikage.test.ts` は、MIKAGE の Web サーバーを MIKAGE なしで立てて（`python3 -m mikage.core.analysis_server`）試す
+- MIKAGE から開いたときの読み込みは `src/core/mikage.ts`。ブラウザのテスト `tests/e2e/mikage.test.ts` は、MIKAGE の Web サーバーを MIKAGE なしで立てて（`python3 -m mikage.core.analysis_server`）試す。Python は標準ライブラリと NumPy があればよい（QGIS はいらない）
+
+### 自動のテストとレビュー（GitHub Actions）
+
+- **テスト**（`.github/workflows/tests.yml`）: PR と main への push で、型の確認・単体テスト・ブラウザのテストを回す。MIKAGE は公開の QGIS_SKYWATCH を隣に置いて使う。PR と同じ名前のブランチが QGIS_SKYWATCH にあればそれ（両方を同時に変えるとき）、なければ main。手で回すときは Actions の「テスト」→「Run workflow」で MIKAGE のブランチも選べる
+- **Claude のレビュー**（`.github/workflows/claude-review.yml`）: PR を Claude が読み、確かな不具合と CLAUDE.md の約束に反するところを行ごとのコメントで残す（公式の code-review プラグイン。なければ「問題なし」のまとめを 1 つ）。読むだけで、マージは止めない。1 つの PR に 1 回（下書き・ささいな PR・Claude のコメントがもう付いた PR は飛ばす）
+  - 動かすには、リポジトリの Settings → Secrets and variables → Actions に鍵を 1 つ登録する: `CLAUDE_CODE_OAUTH_TOKEN`（Claude のサブスクリプションで動かす。手元で `claude setup-token` を実行して出た値）か、`ANTHROPIC_API_KEY`（Claude Console の API キー。使った分の請求）。どちらもなければ何もせずに通る
+  - Claude の GitHub アプリがこのリポジトリに入っていること（コメントはアプリの名前で付く）
+  - レビューのワークフローを変えた PR では、そのレビューは動かない（main と同じ中身のときだけ動く）
+- どちらも GitHub Actions の時間を使う（非公開のリポジトリは月の無料の枠がある）
 
 ### 構成
 
