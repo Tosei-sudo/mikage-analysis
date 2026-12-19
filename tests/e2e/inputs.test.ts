@@ -102,7 +102,8 @@ describe("入力の部品", () => {
   it("パネルを追加 ▸ MIKAGE の入力: 1 段目の 4 部品（MIKAGE から開いたときだけ）", async () => {
     await page.click("#dashAddPanel");
     const names = await page.locator(".mikageInput").allTextContents();
-    expect(names).toEqual(["画像の評価", "判読済み・分担", "観測記録の確認", "引き継ぎメモ"]);
+    // 1 段目が先頭（2 段目・3 段目はその後ろに足す）
+    expect(names.slice(0, 4)).toEqual(["画像の評価", "判読済み・分担", "観測記録の確認", "引き継ぎメモ"]);
     await page.keyboard.press("Escape");
   });
 
