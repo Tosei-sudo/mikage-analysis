@@ -622,7 +622,7 @@ function style(r) {
     if (await page.locator("button[aria-label=一覧に戻る]").count()) await page.click("button[aria-label=一覧に戻る]");
     // ひな形「観測の件数」: データ・パネル・期間（はじめは 30 日）を一式で
     await page.click("#dashTemplates");
-    expect(await page.locator(".dashTemplate").count()).toBe(4);
+    expect(await page.locator(".dashTemplate").count()).toBe(5);
     await page.click(".dashTemplate[data-template=observations]");
     await page.waitForSelector("section[data-panel=t2]");
     await page.waitForFunction(() => Object.values((window as unknown as Win).__analysis.dash.dataResults.value as Record<string, { state: string }>).some((x) => x.state === "done"), null, { timeout: 60_000 });
@@ -795,6 +795,42 @@ function style(r) {
     await settled(page);
     r = await res();
     expect(sum(ids["分布"])).toBe(inFirst);
+    await page.keyboard.press("Escape");
+  });
+
+  it("ひな形「個体の最後の確認」: 個体ごとに最後に確認した記録。一覧で押すと、その個体の詳細とその時の画像", async () => {
+    type R = Record<string, { state: string; error?: string; answer?: { columns: string[]; rows: unknown[][] } }>;
+    const res = () => page.evaluate(() => (window as unknown as Win).__analysis.dash.results.value as R);
+    await page.click("#viewDashboard");
+    // 前のテストの保存していないダッシュボードは捨てて一覧へ
+    await page.evaluate(() => (window as unknown as Win).__analysis.dash.close(true));
+    await page.click("#dashTemplates");
+    await page.click(".dashTemplate[data-template=lastSeen]");
+    await page.waitForSelector("section[data-panel=t6]");
+    await page.waitForFunction(() => Object.values((window as unknown as Win).__analysis.dash.dataResults.value as Record<string, { state: string }>).filter((x) => x.state === "done").length === 2, null, { timeout: 60_000 });
+    await settled(page);
+    let r = await res();
+    expect(Object.values(r).filter((x) => x.error)).toEqual([]);
+    // 個体の数 = いた記録のあるモノ・個体の数（ページの SQL で数え直す）
+    const individuals = await page.evaluate(async () => {
+      const a = await (window as unknown as Win).__analysis.sql.query("sql", "SELECT COUNT(DISTINCT COALESCE(MEMBER_ID, OBJECT_ID)) FROM TBL_OBSERVATION WHERE PRESENT = 1 AND DELETED_AT IS NULL", {}, { force: true });
+      return Number((a as { rows: number[][] }).rows[0][0]);
+    });
+    expect(Number(r.t2.answer!.rows[0][0])).toBe(individuals);
+    expect(r.t6.answer!.rows.length).toBe(individuals);
+    // 一覧の行（いちばん古い確認）を押す → 詳細はその個体、その時の画像に絞る
+    const cols = r.t6.answer!.columns;
+    const first = r.t6.answer!.rows[0];
+    await page.locator("section[data-panel=t6] tbody tr[data-row]").first().click();
+    await page.waitForFunction(() => ((window as unknown as Win).__analysis.dash.results.value as R).t7?.answer?.rows.length === 1);
+    await settled(page);
+    r = await res();
+    const d = r.t7.answer!;
+    expect(d.rows[0][d.columns.indexOf("名前")]).toBe(first[cols.indexOf("名前")]);
+    expect(d.rows[0][d.columns.indexOf("個体ID")]).toBe(first[cols.indexOf("個体ID")]);
+    expect(d.rows[0][d.columns.indexOf("画像名")]).toBe(first[cols.indexOf("画像名")]);
+    expect(r.t8.answer!.rows.length).toBeLessThanOrEqual(1);
+    expect(await page.textContent(".selChip")).toContain("個体ID = ");
     await page.keyboard.press("Escape");
   });
 

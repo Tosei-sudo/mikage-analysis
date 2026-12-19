@@ -190,6 +190,7 @@ describe("ひな形", () => {
     const r = new Resolver(all);
     for (const t of TEMPLATES) {
       const m = t.make(r);
+      expect(missing(t, r), t.id).toBe("");
       const problems: string[] = [];
       const l = parseLayout(layoutValue({ ...newLayout(), data: m.data, links: m.links, panels: m.panels, period: m.period }), problems);
       expect(problems, t.id).toEqual([]);
@@ -200,6 +201,60 @@ describe("ひな形", () => {
       // データから作るパネルは SQL が入っている
       for (const p of l.panels) if (p.data && p.kind !== "selector" && p.kind !== "text") expect(p.text, `${t.id} ${p.id}`).not.toBe("");
     }
+  });
+});
+
+describe("ひな形「個体の最後の確認」", () => {
+  const TEXT = "TEXT" as const;
+  const db = () => {
+    const d = new Database();
+    const cols = ["OBJECTID", "OBS_ID", "IMAGE_ID", "IMAGE_NAME", "IMAGE_TIME", "OBJECT_ID", "OBJECT_NAME", "KIND", "ACTIVITY", "PRESENT", "MEMBER_ID", "SATELLITE", "DELETED_AT", "SHAPE"];
+    const row = (oid: number, time: string, obj: string, present: number, extra: Record<string, unknown> = {}) => {
+      const v: Record<string, unknown> = { OBJECTID: oid, OBS_ID: `o${oid}`, IMAGE_ID: `IMG${oid}`, IMAGE_NAME: `IMG${oid}.tif`, IMAGE_TIME: time, OBJECT_ID: obj, OBJECT_NAME: `名前${obj}`, KIND: "船舶 > 貨物船", ACTIVITY: "停泊", PRESENT: present, MEMBER_ID: null, SATELLITE: "X", DELETED_AT: null, SHAPE: `POINT (139 ${35 + oid / 100})`, ...extra };
+      return cols.map((c) => v[c] ?? null);
+    };
+    d.add("TBL_OBSERVATION", cols.map((name) => ({ name, type: ["OBJECTID", "PRESENT"].includes(name) ? "INTEGER" : TEXT })), [
+      row(1, "2026-12-01 10:00:00", "A", 1),
+      row(2, "2026-12-05 10:00:00", "A", 1),
+      row(3, "2026-12-08 10:00:00", "A", 0), // いなかった記録は確認ではない
+      row(4, "2026-12-10 10:00:00", "A", 1, { DELETED_AT: "2026-12-11 00:00:00" }), // 消した記録
+      row(5, "2026-11-01 10:00:00", "B", 1, { MEMBER_ID: "M1" }),
+      row(6, "2026-11-20 10:00:00", "C", 1, { MEMBER_ID: "M1" }), // 同じ個体（個体リスト）を別のモノで
+      row(7, "2026-09-01 10:00:00", "D", 1),
+    ]);
+    d.add("TBL_TAXONOMY_MEMBER", [{ name: "MEMBER_ID", type: TEXT }, { name: "MEMBER_NAME", type: TEXT }], [["M1", "かが"]]);
+    return d;
+  };
+  const tables: TableInfo[] = [
+    { name: "TBL_OBSERVATION", kind: "TBL_OBSERVATION", roles: {}, columns: [] },
+    { name: "TBL_TAXONOMY_MEMBER", kind: "TBL_TAXONOMY_MEMBER", roles: {}, columns: [] },
+  ];
+  const t = TEMPLATES.find((x) => x.id === "lastSeen")!;
+  it("個体ごとに、いた記録のうち最後のもの（消した記録・いなかった記録は数えない）。個体リストの個体は個体名で", () => {
+    const m = t.make(new Resolver(tables));
+    const a = db().run(m.data[0].text, {});
+    const at = (c: string) => a.columns.indexOf(c);
+    const got = a.rows.map((r) => [r[at("個体ID")], r[at("名前")], r[at("最後の確認")], r[at("画像ID")]]).sort((x, y) => String(x[0]).localeCompare(String(y[0])));
+    expect(got).toEqual([
+      ["A", "名前A", "2026-12-05 10:00:00", "IMG2"],
+      ["D", "名前D", "2026-09-01 10:00:00", "IMG7"],
+      ["M1", "かが", "2026-11-20 10:00:00", "IMG6"],
+    ]);
+    expect(a.columns).toEqual(expect.arrayContaining(["OBJECTID", "SHAPE", "経過日数", "確認の古さ", "画像名", "衛星"]));
+    const days = Number(a.rows.find((r) => r[at("個体ID")] === "D")![at("経過日数")]);
+    expect(days).toBeGreaterThan(90);
+    expect(a.rows.find((r) => r[at("個体ID")] === "D")![at("確認の古さ")]).toBe("90 日より前");
+    // 期間は最後の確認の日時で。画像の表がなければ画像のデータ・地図は作らない
+    expect(m.data).toEqual([expect.objectContaining({ key: "個体ID", time: "最後の確認" })]);
+    expect(m.panels.map((p) => p.id)).not.toContain("t8");
+  });
+  it("個体リストの表がなければモノごと。画像の表があれば、その時の画像とつなぐ", () => {
+    const m = t.make(new Resolver([tables[0], { name: "TBL_IMAGE_CATALOG", kind: "TBL_IMAGE_CATALOG", roles: { id: "IMG_ID" }, columns: [] }]));
+    expect(m.data[0].text).not.toContain("TBL_TAXONOMY_MEMBER");
+    const a = db().run(m.data[0].text, {});
+    expect(a.rows.length).toBe(4);
+    expect(m.links).toEqual([{ from: "最後の確認", fromColumn: "画像ID", to: "その時の画像", toColumn: "IMG_ID" }]);
+    expect(m.panels.find((p) => p.id === "t8")).toMatchObject({ data: "その時の画像", link: "filter" });
   });
 });
 
