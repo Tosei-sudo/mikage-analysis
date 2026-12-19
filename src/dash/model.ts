@@ -10,6 +10,7 @@ import { type DataLink, isDataName } from "./link";
 import { type CalcColumn, calcOf } from "./calc";
 import { type Bin, type TimeBin, PART_BINS, binLabel, binOrder, binSql, isTimeBin, widthOrder, widthSql } from "../sql/bins";
 import { type GoalSpec, goalSpecOf } from "./forecast";
+import { type ObsSpec, obsSpecOf } from "./obs";
 import { type AlertRule, alertsOf } from "./alerts";
 import { type Metric, metricsOf } from "./metrics";
 import { type DrillSpec, type ThroughSpec, drillOf, throughOf } from "./drill";
@@ -56,12 +57,15 @@ const secondsOf = (v: unknown, list: readonly number[]): number => (typeof v ===
 /** MIKAGE の統合データ分析のポート（設定ファイルの analysisPort の既定。MIKAGE の core/config.py ANALYSIS_PORT と同じ）。 */
 export const DEFAULT_PORT = 47632;
 
-export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "text" | "selector" | "goal" | "satStatus" | "imageCards";
+export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "text" | "selector" | "goal" | "presence" | "card" | "satStatus" | "imageCards";
 export const PANEL_KINDS: [PanelKind, string][] = [
   ["number", "数値"], ["gauge", "ゲージ"], ["table", "表"], ["list", "リスト"], ["details", "詳細"], ["chart", "グラフ"], ["map", "地図"], ["text", "文字"], ["selector", "条件"],
-  ["goal", "目標・見通し"], ["satStatus", "衛星の状況"], ["imageCards", "画像のカード"],
+  ["goal", "目標・見通し"], ["presence", "動静表（MIKAGE）"], ["card", "個体・分類のカード（MIKAGE）"],
+  ["satStatus", "衛星の状況（MIKAGE）"], ["imageCards", "画像のカード（MIKAGE）"],
 ];
-/** MIKAGE の見せ方の部品（「パネルを追加 ▸ MIKAGE」から。問いは部品が作り、「項目と値を選ぶ」はない）。 */
+/** MIKAGE の観測記録の見方のパネル（「パネルを追加 ▸ MIKAGE」から。汎用の一覧には出さない）。 */
+export const OBS_KINDS = new Set<PanelKind>(["presence", "card"]);
+/** MIKAGE の見せ方の部品（「パネルを追加 ▸ MIKAGE」から。問いは部品が作り、「項目と値を選ぶ」はない。汎用の一覧には出さない）。 */
 export const MIKAGE_VIEWS = new Set<PanelKind>(["satStatus", "imageCards"]);
 export const KIND_LABEL = Object.fromEntries(PANEL_KINDS) as Record<PanelKind, string>;
 /** 項目の列ごとに集計する種類（ほかは 1 つの値か、記録の一覧）。 */
@@ -69,7 +73,7 @@ const GROUPED = new Set<PanelKind>(["chart", "table"]);
 /** 1 つの値を見せる種類。 */
 export const ONE_VALUE = new Set<PanelKind>(["number", "gauge"]);
 /** 記録の一覧を見せる種類（データから作ると SELECT *。目標・見通しは記録を日時で足す）。 */
-export const RECORDS = new Set<PanelKind>(["map", "list", "details", "goal"]);
+export const RECORDS = new Set<PanelKind>(["map", "list", "details", "goal", "presence", "card"]);
 
 /** 色の決まりの比べ方。 */
 export type RuleOp = ">" | ">=" | "<" | "<=" | "=" | "!=";
@@ -155,6 +159,12 @@ export const MIKAGE_PARTS: [TreeMode, string, string][] = [
   ["area", "地域", "国 ▸ 上位の地域 ▸ 地域・カテゴリー・管理番号リストで絞る（共有の関心地域・地名）"],
   ["team", "チーム・人", "チーム ▸ 下のチーム ▸ 人で絞る（チームの列か、記録者・作成者などの人の列）"],
   ["event", "イベント", "種別 ▸ イベントで、紐付けた項目・期間と範囲で絞る"],
+];
+/** 「パネルを追加」の MIKAGE の観測記録の見方（動静表・個体・分類のカード・観測記録の地図）。 */
+export const OBS_PARTS: ["presence" | "card" | "map", string, string][] = [
+  ["presence", "動静表", "行が個体（分類でまとめる）、列が日・週・月で、在・消失・不在・不可を MIKAGE の色で（ますを押すとその記録を選ぶ）"],
+  ["card", "個体・分類のカード", "個体（分類）ごとに諸元・全長・活動・最後の確認（いつ・どこ・どの画像）・確認の数の推移"],
+  ["map", "観測記録の地図", "観測記録を MIKAGE と同じ印で（大分類の色・向きと長さ・外形、消失・不在は白抜き、不可は「?」）"],
 ];
 /** 分類のツリーの見せ方: 木（チェックで複数）・段ごとのボタン（観測記録のフォームと同じ。1 つ）。 */
 export type TreeLook = "tree" | "levels";
@@ -347,6 +357,8 @@ export interface Panel {
   rules?: CellRule[];
   /** 目標・見通し（目標・見通しのパネル）。 */
   goal?: GoalSpec | null;
+  /** 観測記録の列と見せ方（動静表・個体・分類のカード）。 */
+  obs?: ObsSpec | null;
   /** ドリルダウン（押した値の中を細かく: 年 → 月 → 日、地域 → 地名）。 */
   drill?: DrillSpec;
   /** ドリルスルー（押した値を条件にして別のダッシュボードを開く）。 */
@@ -458,7 +470,7 @@ const int = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "nu
 
 /** 既定の大きさ（列・段）。 */
 export const DEFAULT_SIZE: Record<PanelKind, [number, number]> = {
-  number: [3, 2], gauge: [3, 3], table: [6, 5], list: [4, 6], details: [4, 5], chart: [6, 5], map: [6, 6], text: [4, 2], selector: [3, 2], goal: [4, 4],
+  number: [3, 2], gauge: [3, 3], table: [6, 5], list: [4, 6], details: [4, 5], chart: [6, 5], map: [6, 6], text: [4, 2], selector: [3, 2], goal: [4, 4], presence: [8, 6], card: [4, 6],
   satStatus: [6, 7], imageCards: [8, 8],
 };
 
@@ -510,6 +522,7 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
     ...(typeof v.stack === "string" && v.stack && kind !== "selector" ? { stack: str(v.stack, "", 64) } : {}),
     ...(RULED.has(kind) && Array.isArray(v.rules) && cellRulesOf(v.rules).length ? { rules: cellRulesOf(v.rules) } : {}),
     ...(kind === "goal" ? { goal: goalSpecOf(v.goal) } : {}),
+    ...(OBS_KINDS.has(kind) ? { obs: obsSpecOf(v.obs) } : {}),
     ...(drillOf(v.drill) ? { drill: drillOf(v.drill)! } : {}),
     ...(throughOf(v.through) ? { through: throughOf(v.through)! } : {}),
     ...(isCompareHow(v.compare) && COMPARED.has(kind) ? { compare: v.compare } : {}),
@@ -599,7 +612,7 @@ export function bookmarksOf(v: unknown): Bookmark[] {
 }
 
 /** 行がないときに「データなし」（パネルの編集の「行がないとき」）を出す種類。 */
-export const EMPTY_KINDS = new Set<PanelKind>(["table", "list", "details", "chart", "satStatus", "imageCards"]);
+export const EMPTY_KINDS = new Set<PanelKind>(["table", "list", "details", "chart", "presence", "card", "satStatus", "imageCards"]);
 
 function mapOptsOf(v: Record<string, unknown>): MapOpts {
   const base = str(v.base, "", 100);

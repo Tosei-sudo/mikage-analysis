@@ -8,11 +8,13 @@ import MultiPolygon from "ol/geom/MultiPolygon";
 import Point from "ol/geom/Point";
 import Polygon from "ol/geom/Polygon";
 import MultiLineString from "ol/geom/MultiLineString";
-import { fromLonLat } from "ol/proj";
+import { fromLonLat, toLonLat } from "ol/proj";
 import { getCenter, type Extent, createEmpty, extend, isEmpty } from "ol/extent";
 import type { LayerSpec, Place } from "./spec";
 import { categoryScale, divergingScale, emergingScale, hotspotScale, oneColor, valueScale, type Scale } from "./colors";
 import { timeOf } from "./time";
+import { CLASS_COLORS, type ObsState, endsOf, obsColumns, obsRows, outlineOf, topClass } from "../dash/obs";
+import { type ObsMark, obsLegendExtras } from "./obs-marks";
 
 export interface LayerData {
   columns: string[];
@@ -109,7 +111,8 @@ export function build(spec: LayerSpec, data: LayerData, areas?: AreaShapes): Bui
   const si = spec.size ? idx(spec.size) : -1;
   const wi = spec.weight ? idx(spec.weight) : -1;
   const gi = spec.group ? idx(spec.group) : -1;
-  const scale = scaleOf(spec, data.rows, idx);
+  const obsList = spec.draw === "obs" ? obsRows(data.columns, data.rows, obsColumns(data.columns, spec.obs ?? {})) : null;
+  const scale = obsList ? obsScale(obsList.map((o) => topClass(o.kind)), new Set(obsList.map((o) => o.state))) : scaleOf(spec, data.rows, idx);
   const extent = createEmpty();
   const features: Feature[] = [];
   const points: Built["points"] = [];
@@ -176,6 +179,27 @@ export function build(spec: LayerSpec, data: LayerData, areas?: AreaShapes): Bui
       }
       for (const p of list) features.push(new Feature({ geometry: new Point(p.xy), ...props(data.rows[p.i], p.i, p.t), vertex: true }));
     }
+  } else if (obsList) {
+    // 観測記録の印: 記録の位置に、長さと向き（前端・後端）・幅（外形）を地図の座標で
+    const cols = obsColumns(data.columns, spec.obs ?? {});
+    const [li, wd, hd] = [idx(cols.length), idx(cols.width), idx(cols.heading)];
+    const byRow = new Map(obsList.map((o) => [o.i, o]));
+    data.rows.forEach((r, i) => {
+      const o = byRow.get(i);
+      let g = o ? geometryOf(spec.place, r, idx, areas) : null;
+      if (!g || !o) return void skipped++;
+      if (!(g instanceof Point)) g = new Point(centerOf(g));
+      const [lon, lat] = toLonLat((g as Point).getCoordinates());
+      const [len, wid, head] = [li >= 0 ? num(r[li]) : null, wd >= 0 ? num(r[wd]) : null, hd >= 0 ? num(r[hd]) : null];
+      const ends = o.state === "不可" ? null : endsOf(lon, lat, len, head);
+      const outline = o.state === "在" ? outlineOf(lon, lat, len, wid, head) : null;
+      const mark: ObsMark = {
+        state: o.state, label: `${o.name}${o.state === "在" ? (o.activity ? `・${o.activity}` : "") : `（${o.state}）`}`,
+        ends: ends ? [fromLonLat(ends[0]), fromLonLat(ends[1])] : null, outline: outline ? outline.map((p) => fromLonLat(p)) : null,
+      };
+      extend(extent, g.getExtent());
+      features.push(new Feature({ geometry: g, ...props(r, i, timeAt(r)), c: topClass(o.kind) || null, obs: mark }));
+    });
   } else {
     data.rows.forEach((r, i) => {
       let g = geometryOf(spec.place, r, idx, areas);
@@ -186,6 +210,14 @@ export function build(spec: LayerSpec, data: LayerData, areas?: AreaShapes): Bui
     });
   }
   return { features, points, scale, sizeRange, skipped, timeRange: tmin <= tmax ? [tmin, tmax] : null, extent };
+}
+
+/** 観測記録の印の色（大分類ごと。MIKAGE の印の色の順を名前の順に）と凡例（消失・不在・不可の印も）。 */
+function obsScale(tops: string[], states: Set<ObsState>): Scale {
+  const named = [...new Set(tops.filter(Boolean))].sort((a, b) => a.localeCompare(b, "ja"));
+  const custom = Object.fromEntries(named.map((k, i) => [k, { color: CLASS_COLORS[i % CLASS_COLORS.length] }]));
+  const s = categoryScale(tops, custom);
+  return { ...s, legend: [...s.legend, ...obsLegendExtras(states)] };
 }
 
 /** 大きさの列の値 → 点の半径（px）。 */

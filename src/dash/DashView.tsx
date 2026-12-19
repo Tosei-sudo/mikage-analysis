@@ -2,7 +2,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import {
   ArrowLeftIcon, CopyIcon, DatabaseIcon, EllipsisIcon, ExpandIcon, HouseIcon, LayoutTemplateIcon, LinkIcon, Minimize2Icon, PencilIcon, PlusIcon, Redo2Icon, RefreshCwIcon,
-  SettingsIcon, ShrinkIcon, SparklesIcon, StarIcon, Undo2Icon, XIcon, AlignHorizontalSpaceAroundIcon, MessageSquareTextIcon, ListTreeIcon, SatelliteIcon, MapPinnedIcon, UsersIcon, SirenIcon, OrbitIcon, ActivityIcon, ImagesIcon,
+  SettingsIcon, ShrinkIcon, SparklesIcon, StarIcon, Undo2Icon, XIcon, AlignHorizontalSpaceAroundIcon, MessageSquareTextIcon, ListTreeIcon, SatelliteIcon, MapPinnedIcon, UsersIcon, SirenIcon, OrbitIcon,
+  CalendarRangeIcon, IdCardIcon, MapPinIcon, ActivityIcon, ImagesIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
@@ -17,7 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { status } from "../core/esri.js";
 import { timeText } from "../core/zone";
-import { COLS, GAP_PX as GAP, KIND_LABEL, LINK_MODES, MIKAGE_PARTS, MIKAGE_VIEWS, PANEL_KINDS, REFRESH_MINUTES, ROW_PX, EMPTY_KINDS, compact, docked, gridRows, rowPx, selectorParams, stackOf, type LinkMode, type Panel } from "./model";
+import { COLS, GAP_PX as GAP, KIND_LABEL, LINK_MODES, MIKAGE_PARTS, MIKAGE_VIEWS, OBS_KINDS, OBS_PARTS, PANEL_KINDS, REFRESH_MINUTES, ROW_PX, EMPTY_KINDS, compact, docked, gridRows, rowPx, selectorParams, stackOf, type LinkMode, type Panel } from "./model";
 import { type Answer, tables } from "../ui/sql/state";
 import * as st from "./state";
 import { ChartBody, GaugeBody, MapBody, NumberBody, TableBody, TextBody, pickRow } from "./Panels";
@@ -34,6 +35,7 @@ import { AlertsDialog, MetricsDialog, WordsDialog, alertsOpen, metricsOpen, word
 import { GoalBody } from "./GoalPanel";
 import { ImageCardsBody, SatStatusBody } from "./MikageViews";
 import { addImageCards, addSatelliteStatus } from "./mikage-views";
+import { CardBody, PresenceBody } from "./ObsPanels";
 
 /** 編集中にパネルを運んで端に寄せたとき、自動でスクロールし始める幅（px）と、1 こまに動く量の上限（px）。 */
 const EDGE_PX = 56;
@@ -251,6 +253,8 @@ function KindBody({ p, a, r }: { p: Panel; a: Answer; r: st.PanelResult }) {
     case "goal": return <GoalBody p={p} a={a} />;
     case "satStatus": return <SatStatusBody p={p} a={a} r={r} />;
     case "imageCards": return <ImageCardsBody p={p} a={a} r={r} />;
+    case "presence": return <PresenceBody p={p} a={a} r={r} />;
+    case "card": return <CardBody p={p} a={a} r={r} />;
   }
 }
 
@@ -490,7 +494,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
                 <MessageSquareTextIcon />言葉で作る…
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              {PANEL_KINDS.filter(([k]) => !MIKAGE_VIEWS.has(k)).map(([k, label]) => <DropdownMenuItem key={k} onSelect={() => { st.editorPanel.value = st.blankPanel(k); }}>{label}</DropdownMenuItem>)}
+              {PANEL_KINDS.filter(([k]) => !OBS_KINDS.has(k) && !MIKAGE_VIEWS.has(k)).map(([k, label]) => <DropdownMenuItem key={k} onSelect={() => { st.editorPanel.value = st.blankPanel(k); }}>{label}</DropdownMenuItem>)}
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-xs text-muted-foreground">MIKAGE</DropdownMenuLabel>
               {MIKAGE_PARTS.map(([k, label, hint]) => (
@@ -515,6 +519,13 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
                   <ImagesIcon />画像のカード
                 </DropdownMenuItem>
               ) : null}
+              <DropdownMenuSeparator />
+              {OBS_PARTS.map(([k, label, hint]) => (
+                <DropdownMenuItem key={k} className="mikagePart" title={hint} disabled={!st.layout.value.data.length}
+                  onSelect={() => { st.editorPanel.value = k === "map" ? st.blankObsMap() : st.blankObs(k); }}>
+                  {{ presence: <CalendarRangeIcon />, card: <IdCardIcon />, map: <MapPinIcon /> }[k]}{label}
+                </DropdownMenuItem>
+              ))}
             </DropdownMenuContent>
           </DropdownMenu>
           <Button id="dashSuggest" variant="outline" size="sm" disabled={!st.layout.value.data.length} onClick={() => { st.suggestOpen.value = true; }}

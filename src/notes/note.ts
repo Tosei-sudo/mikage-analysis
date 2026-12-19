@@ -60,7 +60,8 @@ function placeOf(v: unknown): Place | null {
   return null;
 }
 
-const DRAWS = ["point", "track", "pair", "area", "heat", "grid"];
+const DRAWS = ["point", "track", "pair", "area", "heat", "grid", "obs"];
+const OBS_KEYS = ["member", "object", "name", "kind", "time", "present", "unseen", "activity", "deleted", "length", "width", "heading"];
 
 function layerOf(v: unknown): LayerSpec | null {
   if (!isObj(v)) return null;
@@ -76,6 +77,7 @@ function layerOf(v: unknown): LayerSpec | null {
     cluster: v.cluster === true, opacity: n(v.opacity, 0.85, 0.1, 1), visible: v.visible !== false,
     ...(cleanIcon(v.icon) ? { icon: cleanIcon(v.icon) } : {}),
     ...(Object.keys(cleanIcons(v.icons)).length ? { icons: cleanIcons(v.icons) } : {}),
+    ...(v.draw === "obs" && isObj(v.obs) ? { obs: Object.fromEntries(OBS_KEYS.filter((k) => typeof (v.obs as Record<string, unknown>)[k] === "string").map((k) => [k, (v.obs as Record<string, string>)[k]])) } : {}),
   };
 }
 
