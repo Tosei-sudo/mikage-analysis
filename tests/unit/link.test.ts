@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { setSqlite } from "../../src/sql/engine";
-import { type DataLink, type Selection, condsFor, dimsOf, guessKey, isDataName, labelOf, literal, matching, tuplesOf, viewSql, whereOf } from "../../src/dash/link";
+import { type DataLink, type Selection, classColumns, condsFor, dimsOf, guessKey, guessLinkColumns, isDataName, labelOf, literal, matching, tuplesOf, viewSql, whereOf } from "../../src/dash/link";
 import { DataStore, typesOf, uniqueColumns } from "../../src/dash/data";
 import { buildChart, buildSql, layoutValue, measureName, newLayout, parseLayout } from "../../src/dash/model";
 import { build, type ChartSpec } from "../../src/ui/sql/chart-model";
@@ -160,6 +160,100 @@ describe("データの置き場（ページの中の SQLite）", () => {
     // 書き込みは不可
     expect(() => s.run(`DELETE FROM "観測記録"`, {})).toThrow();
     s.close();
+  });
+});
+
+describe("分類でつなぐ（分類体系の CLASS_ID・PATH と観測記録）", () => {
+  // 分類体系: CLASS_ID を入れる前の分類（空）もある。観測記録: CLASS_ID が空の記録・道筋が古い記録・分類体系にない下の段の記録もある
+  const load = () => {
+    const s = new DataStore();
+    s.load("分類", { columns: ["OBJECTID", "PATH", "CLASS_ID"], cut: false, rows: [
+      [1, "船舶", "c-ship"], [2, "船舶 > 貨物船", "c-cargo"], [3, "船舶 > 貨物船 > コンテナ船", null], [4, "船舶 > 支援船", "c-sup"], [5, "航空機", "c-air"], [6, "船舶X", "c-x"],
+    ] });
+    s.load("観測", { columns: ["ID", "KIND", "CLASS_ID", "撮像日時"], cut: false, rows: [
+      [1, "船舶 > 貨物船", "c-cargo", "2026-12-01"], [2, "船舶 > 貨物船 > コンテナ船", null, "2026-12-01"], [3, "船舶 > 旧名", "c-sup", "2026-12-02"],
+      [4, "船舶 > 支援船", null, "2026-12-02"], [5, "航空機", "c-air", "2026-12-03"], [6, "船舶 > 貨物船 > 未登録の級", null, "2026-12-03"], [7, "船舶X", "c-x", "2026-12-03"], [8, null, null, "2026-12-03"],
+      // 種別が今の分類なら、分類 ID が別の分類でも種別の分類（MIKAGE の決まり）。種別が分類体系にない下の段でも、分類 ID があればその分類
+      [9, "航空機", "c-cargo", "2026-12-04"], [10, "船舶 > 貨物船 > 未登録の級2", "c-air", "2026-12-04"],
+    ] });
+    return s;
+  };
+  const ids = (s: DataStore, links: DataLink[], sels: Selection[]) =>
+    s.run(`SELECT ID FROM "観測" ORDER BY 1`, {}, (n) => condsFor(n, sels, links, null, (m) => s.table(m), new Set([n]), () => [], (m) => s.columns(m))).rows.map((r) => r[0]);
+  const paths = (s: DataStore, links: DataLink[], sels: Selection[]) =>
+    s.run(`SELECT PATH FROM "分類" ORDER BY 1`, {}, (n) => condsFor(n, sels, links, null, (m) => s.table(m), new Set([n]), () => [], (m) => s.columns(m))).rows.map((r) => r[0]);
+  const byId: DataLink[] = [{ from: "分類", fromColumn: "CLASS_ID", to: "観測", toColumn: "CLASS_ID" }];
+
+  it("分類のデータの見分け方", () => {
+    expect(classColumns(["OBJECTID", "path", "Class_Id"])).toEqual({ path: "path", id: "Class_Id" });
+    expect(classColumns(["KIND", "CLASS_ID"])).toBeNull();
+  });
+
+  it("分類を選ぶと、その分類とその下の分類の記録（CLASS_ID が空なら KIND で。道筋が古くても CLASS_ID で）", () => {
+    const s = load();
+    // 上の段「船舶」: 貨物船・コンテナ船（ID なし）・支援船（ID なし・道筋が古い）・分類体系にない級も。「船舶X」は別の分類
+    expect(ids(s, byId, [sel("t", "分類", ["OBJECTID"], [[1]])])).toEqual([1, 2, 3, 4, 6]);
+    expect(ids(s, byId, [sel("t", "分類", ["OBJECTID"], [[2]])])).toEqual([1, 2, 6]);
+    // CLASS_ID のない分類（コンテナ船）を選んでも、KIND で
+    expect(ids(s, byId, [sel("t", "分類", ["OBJECTID"], [[3]])])).toEqual([2]);
+    expect(ids(s, byId, [sel("t", "分類", ["OBJECTID"], [[5], [6]])])).toEqual([5, 7, 9, 10]);
+    // 向きを逆に書いても同じ
+    expect(ids(s, [{ from: "観測", fromColumn: "CLASS_ID", to: "分類", toColumn: "CLASS_ID" }], [sel("t", "分類", ["OBJECTID"], [[4]])])).toEqual([3, 4]);
+    // PATH と KIND で結んでも同じ（CLASS_ID でも結ぶ）
+    expect(ids(s, [{ from: "分類", fromColumn: "PATH", to: "観測", toColumn: "KIND" }], [sel("t", "分類", ["OBJECTID"], [[4]])])).toEqual([3, 4]);
+    s.close();
+  });
+
+  it("記録を選ぶと、その記録の分類（CLASS_ID が空なら KIND で）", () => {
+    const s = load();
+    expect(paths(s, byId, [sel("c", "観測", ["撮像日時"], [["2026-12-01"]])])).toEqual(["船舶 > 貨物船", "船舶 > 貨物船 > コンテナ船"]);
+    expect(paths(s, byId, [sel("c", "観測", ["ID"], [[3]])])).toEqual(["船舶 > 支援船"]);
+    // 種別が今の分類なら種別の分類だけ、でなければ分類 ID の分類
+    expect(paths(s, byId, [sel("c", "観測", ["撮像日時"], [["2026-12-04"]])])).toEqual(["航空機"]);
+    expect(paths(s, [{ from: "分類", fromColumn: "PATH", to: "観測", toColumn: "KIND" }], [sel("c", "観測", ["ID"], [[9], [3]])])).toEqual(["航空機", "船舶 > 支援船"]);
+    s.close();
+  });
+
+  it("分類体系でないデータの CLASS_ID は、これまでどおり同じ値で", () => {
+    const s = load();
+    s.load("検出", { columns: ["DET", "CLASS_ID"], cut: false, rows: [["a", "c-ship"], ["b", "c-cargo"]] });
+    const l: DataLink[] = [{ from: "検出", fromColumn: "CLASS_ID", to: "観測", toColumn: "CLASS_ID" }];
+    expect(ids(s, l, [sel("d", "検出", ["DET"], [["b"]])])).toEqual([1, 9]);
+    s.close();
+  });
+
+  it("10 万件の記録・300 の分類でも速い", () => {
+    const s = new DataStore();
+    const classes: [number, string, string | null][] = [];
+    for (let a = 0; a < 10; a++) {
+      classes.push([classes.length + 1, `大${a}`, `c${classes.length}`]);
+      for (let b = 0; b < 5; b++) {
+        classes.push([classes.length + 1, `大${a} > 種${b}`, `c${classes.length}`]);
+        for (let k = 0; k < 5; k++) classes.push([classes.length + 1, `大${a} > 種${b} > 級${k}`, k % 2 ? null : `c${classes.length}`]);
+      }
+    }
+    s.load("分類", { columns: ["OBJECTID", "PATH", "CLASS_ID"], cut: false, rows: classes });
+    const rows: unknown[][] = [];
+    for (let i = 0; i < 100_000; i++) {
+      const c = classes[(i * 7919) % classes.length];
+      rows.push([i, i % 50 ? c[1] : `${c[1]} > 未登録`, i % 2 ? c[2] : null, "2026-12-01"]);
+    }
+    s.load("観測", { columns: ["ID", "KIND", "CLASS_ID", "撮像日時"], cut: false, rows: rows as Selection["tuples"] });
+    const t0 = performance.now();
+    const n = s.run(`SELECT COUNT(*) FROM "観測"`, {}, (m) => condsFor(m, [sel("t", "分類", ["OBJECTID"], [[1]])], byId, null, (x) => s.table(x), new Set([m]), () => [], (x) => s.columns(x))).rows[0][0];
+    const ms = performance.now() - t0;
+    expect(n).toBe(10_000);
+    expect(ms).toBeLessThan(1500);
+    s.close();
+  });
+});
+
+describe("つなぐ列の見当", () => {
+  it("どちらにもある列（分類 ID・…ID を先に。OBJECTID・作成日時などのシステムの列は使わない）", () => {
+    expect(guessLinkColumns(["OBJECTID", "PATH", "CLASS_ID", "CREATED_DATE"], ["OBJECTID", "KIND", "class_id", "CREATED_DATE"])).toEqual(["CLASS_ID", "class_id"]);
+    expect(guessLinkColumns(["OBJECTID", "IMAGE_ID", "KIND"], ["OBJECTID", "KIND", "IMAGE_ID"])).toEqual(["IMAGE_ID", "IMAGE_ID"]);
+    expect(guessLinkColumns(["OBJECTID", "KIND"], ["OBJECTID", "KIND"])).toEqual(["KIND", "KIND"]);
+    expect(guessLinkColumns(["OBJECTID", "SHAPE", "UPDATED_USER"], ["OBJECTID", "SHAPE", "UPDATED_USER"])).toEqual(["", ""]);
   });
 });
 

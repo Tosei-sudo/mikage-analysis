@@ -606,6 +606,9 @@ function markRunning(names: string[]): void {
   results.value = next;
 }
 
+/** データ n の列（つなぐ列の分類のつなぎ方を決める）。 */
+const columnsOf = (n: string): string[] => store.columns(n);
+
 /** データ n の期間で絞る日時の列（決めた列か見当。ないときは ""）。 */
 export function timeColumnOf(n: string): string {
   const d = layout.peek().data.find((x) => x.name === n);
@@ -670,7 +673,7 @@ function linkedResult(p: Panel): PanelResult {
     const ownMarks = (a: sql.Answer) => marksOf(a, own);
     const periodConds = periodFor(p);
     // 選択の条件（期間はいつもの条件として前に。全体 = 期間の中の全部）
-    const picked = (except: string | null) => (n: string) => condsFor(n, sels, links, except, table, new Set([n]), periodConds);
+    const picked = (except: string | null) => (n: string) => condsFor(n, sels, links, except, table, new Set([n]), periodConds, columnsOf);
     const withPeriod = (c: (n: string) => string[]) => (n: string) => [...periodConds(n), ...c(n)];
     const text = panelText(p);
     // 前の期間と比べる（同じ絞り込みで、期間だけずらして）
@@ -1407,7 +1410,7 @@ export function recordsOf(p: Panel, rows?: number[]): { answer: sql.Answer; what
   const own = sels.find((x) => x.panel === p.id);
   const links = layout.peek().links;
   const table = (n: string) => store.table(n);
-  const others = p.link === "filter" ? (n: string) => condsFor(n, sels, links, p.id, table, new Set([n]), periodConds) : () => [];
+  const others = p.link === "filter" ? (n: string) => condsFor(n, sels, links, p.id, table, new Set([n]), periodConds, columnsOf) : () => [];
   let extra = "";
   let what = "";
   if (rows?.length && a && dims.length) {
