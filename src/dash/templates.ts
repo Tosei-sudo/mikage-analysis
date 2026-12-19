@@ -32,6 +32,8 @@ export interface Template {
   description: string;
   /** 使う表（TBL_…）。 */
   needs: string[];
+  /** あれば使う表（列を確かめてから作る）。 */
+  uses?: string[];
   make: (r: Resolver) => Made;
 }
 
@@ -90,6 +92,33 @@ const AREA = "TBL_NAMED_AREA";
 const MEMBER = "TBL_TAXONOMY_MEMBER";
 const SAT = "TBL_SATELLITE";
 const OUTAGE = "TBL_SATELLITE_OUTAGE";
+const ALIAS = "TBL_SATELLITE_ALIAS";
+/** 衛星の障害の当て方に使う表（作る前に列を確かめる: ない列は問いに入れない）。 */
+export const SATELLITE_TABLES = [SAT, OUTAGE, ALIAS];
+
+/**
+ * 障害情報の行 o が衛星カタログの衛星 s に当たる条件（MIKAGE の撮像計画の障害情報と同じ: 衛星名の列が衛星名・NORAD 番号・別名
+ * （衛星名の対応表。別名の列は「OX1, OPTX-01」のような並び）・衛星シリーズのどれか。衛星名が空の行はシステム名が同じ衛星すべて）。
+ * ない列は使わない（列を聞いていない表は、あるとみなす: 作る前に learnColumns）。当たるものがなければ 0。
+ */
+export function outageHitSql(r: Resolver, s = "s", o = "o"): string {
+  const sc = (role: string) => (r.hasCol(SAT, role) ? `${s}.${q(r.col(SAT, role))}` : null);
+  const oc = (role: string) => (r.hasCol(OUTAGE, role) ? `${o}.${q(r.col(OUTAGE, role))}` : null);
+  const name = `${s}.${q(r.col(SAT, "name"))}`;
+  const sat = oc("satellite");
+  const parts: string[] = [];
+  if (sat) {
+    const keys = [name, sc("id"), sc("series")].filter((x): x is string => Boolean(x)).map((x) => `NAME_KEY(${x})`);
+    const alias = r.hasCol(ALIAS, "satellite") && r.hasCol(ALIAS, "alias")
+      ? `\n      OR EXISTS (SELECT 1 FROM ${r.table(ALIAS)} a WHERE NAME_KEY(a.${q(r.col(ALIAS, "satellite"))}) = NAME_KEY(${name}) AND NAME_IN_LIST(${sat}, a.${q(r.col(ALIAS, "alias"))}) = 1)`
+      : "";
+    parts.push(`(COALESCE(${sat}, '') <> '' AND (NAME_KEY(${sat}) IN (${keys.join(", ")})${alias}))`);
+  }
+  const sys = oc("system");
+  const own = sc("system");
+  if (sys && own) parts.push(`(${sat ? `COALESCE(${sat}, '') = '' AND ` : ""}COALESCE(${sys}, '') <> '' AND NAME_KEY(${sys}) = NAME_KEY(${own}))`);
+  return parts.length ? `(${parts.join("\n    OR ")})` : "0";
+}
 
 // ---- 衛星の位置 ---------------------------------------------------------------------------------------
 
@@ -115,18 +144,19 @@ export const satKindSql = (k: string) => `CASE WHEN UPPER(${k}) LIKE '%SAR%' OR 
 
 export function satelliteData(r: Resolver, name = "衛星"): DataDef {
   const c = (role: string) => `s.${q(r.col(SAT, role))}`;
-  const kind = satKindSql(c("kind"));
+  const kind = r.hasCol(SAT, "kind") ? satKindSql(c("kind")) : "'光学'";
   let outage = "NULL";
   if (r.has(OUTAGE)) {
-    const o = (role: string) => `o.${q(r.col(OUTAGE, role))}`;
-    // 衛星名か、衛星名のない行はシステム名で（MIKAGE の障害情報と同じ）。復旧していないもの
-    const hit = `FROM ${r.table(OUTAGE)} o WHERE (NAME_KEY(${o("satellite")}) = NAME_KEY(${c("name")})
-        OR (COALESCE(${o("satellite")}, '') = '' AND NAME_KEY(${o("system")}) = NAME_KEY(${c("system")})))
-      AND (${o("recovered")} IS NULL OR ${o("recovered")} > NOW())`;
-    outage = `CASE WHEN EXISTS (SELECT 1 ${hit} AND (${o("start")} IS NULL OR ${o("start")} <= NOW())) THEN '障害'
+    const o = (role: string) => (r.hasCol(OUTAGE, role) ? `o.${q(r.col(OUTAGE, role))}` : null);
+    // 衛星名・NORAD 番号・別名・シリーズか、衛星名のない行はシステム名で（MIKAGE の障害情報と同じ）。復旧していないもの
+    const recovered = o("recovered");
+    const start = o("start");
+    const hit = `FROM ${r.table(OUTAGE)} o WHERE ${outageHitSql(r)}${recovered ? `
+      AND (${recovered} IS NULL OR ${recovered} > NOW())` : ""}`;
+    outage = `CASE WHEN EXISTS (SELECT 1 ${hit}${start ? ` AND (${start} IS NULL OR ${start} <= NOW())` : ""}) THEN '障害'
     WHEN EXISTS (SELECT 1 ${hit}) THEN '障害予定' END`;
   }
-  const text = `SELECT ${c("name")} AS "衛星", ${c("series")} AS "シリーズ",
+  const text = `SELECT ${c("name")} AS "衛星", ${r.hasCol(SAT, "series") ? c("series") : "NULL"} AS "シリーズ",
   ${kind} AS "種別",
   ${outage} AS "障害",
   ${c("tle1")} AS "TLE1", ${c("tle2")} AS "TLE2"
@@ -360,7 +390,7 @@ export const TEMPLATES: Template[] = [
     },
   },
   {
-    id: "satellites", title: "衛星の今の位置", needs: [SAT],
+    id: "satellites", title: "衛星の今の位置", needs: [SAT], uses: [OUTAGE, ALIAS],
     description: `衛星カタログの衛星の今の位置と前後 15 分の軌跡を地図に、緯度・経度・高度・TLE の元期を一覧に（1 秒ごと）。左の衛星で絞る。TLE が ${TLE_OLD_DAYS} 日より古いものに色`,
     make: (r) => {
       const d = "衛星";

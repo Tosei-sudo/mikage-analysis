@@ -11,10 +11,9 @@
 import { nameKey, quoteName as q, sqlQuote } from "../sql/text";
 import { valueText } from "../core/zone";
 import type { DataDef, Panel } from "./model";
-import { type Resolver, satKindSql } from "./templates";
+import { type Resolver, outageHitSql, satKindSql } from "./templates";
 
 const SAT = "TBL_SATELLITE";
-const ALIAS = "TBL_SATELLITE_ALIAS";
 const OUTAGE = "TBL_SATELLITE_OUTAGE";
 const IMG = "TBL_IMAGE_CATALOG";
 
@@ -76,11 +75,6 @@ export function satStatusData(r: Resolver, name = "衛星の状況"): DataDef {
     const sys = o("system") ?? "NULL";
     const sensor = o("sensor") ?? "NULL";
     const mode = o("mode") ?? "NULL";
-    const keys = [`NAME_KEY(${c("name")})`, ...(r.hasCol(SAT, "id") ? [`NAME_KEY(${c("id")})`] : []), ...(series !== "NULL" ? [`NAME_KEY(${series})`] : [])];
-    const alias = r.has(ALIAS)
-      ? `\n      OR EXISTS (SELECT 1 FROM ${r.table(ALIAS)} a WHERE NAME_KEY(a.${q(r.col(ALIAS, "satellite"))}) = NAME_KEY(${c("name")}) AND NAME_IN_LIST(${sat}, a.${q(r.col(ALIAS, "alias"))}) = 1)`
-      : "";
-    const bySystem = system !== "NULL" ? `\n    OR (COALESCE(${sat}, '') = '' AND COALESCE(${sys}, '') <> '' AND NAME_KEY(${sys}) = NAME_KEY(${system}))` : "";
     const recovered = o("recovered");
     const stopAll = o("stop") ? `CASE WHEN CAST(COALESCE(${o("stop")}, 0) AS INTEGER) = 1 AND COALESCE(${sensor}, '') = '' AND COALESCE(${mode}, '') = '' THEN 1 ELSE 0 END` : "0";
     const target = `CASE WHEN COALESCE(${sat}, '') = '' THEN 'システム ' || COALESCE(${sys}, '') || ': '
@@ -90,7 +84,7 @@ export function satStatusData(r: Resolver, name = "衛星の状況"): DataDef {
   ${o("reason") ?? "NULL"} AS "理由",
   CASE WHEN o."__障害" IS NULL THEN NULL ELSE ${target} || ${impactSql(o)} END AS "影響"`;
     join = `
-LEFT JOIN (SELECT *, 1 AS "__障害" FROM ${r.table(OUTAGE)}) o ON ((COALESCE(${sat}, '') <> '' AND (NAME_KEY(${sat}) IN (${keys.join(", ")})${alias}))${bySystem})${recovered ? `
+LEFT JOIN (SELECT *, 1 AS "__障害" FROM ${r.table(OUTAGE)}) o ON ${outageHitSql(r)}${recovered ? `
   AND (${recovered} IS NULL OR ${recovered} > NOW())` : ""}`;
   }
   const text = `SELECT ${c("name")} AS "衛星", ${series} AS "シリーズ", ${kind} AS "種別", ${system} AS "システム",

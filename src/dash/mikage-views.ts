@@ -5,7 +5,7 @@ import { S } from "../core/data.js";
 import * as sql from "../ui/sql/state";
 import { panelId, type DataDef } from "./model";
 import type { DataLink } from "./link";
-import { satelliteData } from "./templates";
+import { SATELLITE_TABLES, satelliteData } from "./templates";
 import { satStatusData, satStatusPanel } from "./satstatus";
 import { type CatalogSource, type CatalogTable, catalogLabel, catalogOfText, imageCardsPanel, imageData } from "./image-cards";
 import * as st from "./state";
@@ -37,17 +37,13 @@ function satelliteLinks(name: string, links: DataLink[]): DataLink[] {
   return out;
 }
 
-/** 「衛星の状況」を足す（障害情報の表は先に読んで列を確かめる: ない列は問いに入れない）。 */
+/** 「衛星の状況」を足す（衛星カタログ・障害情報・衛星名の対応表の列を先に確かめる: ない列は問いに入れない）。 */
 export async function addSatelliteStatus(): Promise<void> {
   if (!st.resolver().has("TBL_SATELLITE")) {
     status("設定ファイルに衛星カタログ（satelliteCatalogs）なし", "bad");
     return;
   }
-  const outage = sql.tables.peek().find((t) => t.kind === "TBL_SATELLITE_OUTAGE");
-  if (outage && !outage.columns.length) {
-    status("衛星の障害情報の列を確認中…");
-    await sql.query("sql", `SELECT * FROM ${outage.name}`, {}).catch(() => null);
-  }
+  await st.learnColumns(SATELLITE_TABLES);
   const { name, data } = useData(satStatusData(st.resolver()));
   const links = satelliteLinks(name, st.layout.peek().links);
   if (data.length !== st.layout.peek().data.length || links.length !== st.layout.peek().links.length) st.setDataDefs(data, links);

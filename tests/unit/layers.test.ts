@@ -127,9 +127,10 @@ function catalog(): Database {
 }
 
 describe("衛星の位置（データ「衛星」・地図・ひな形）", () => {
+  // 列は作る前に確かめてある（learnColumns）。NORAD 番号の列はない
   const all: TableInfo[] = [
-    { name: "TBL_SATELLITE", kind: "TBL_SATELLITE", roles: {}, columns: [] },
-    { name: "TBL_SATELLITE_OUTAGE", kind: "TBL_SATELLITE_OUTAGE", roles: {}, columns: [] },
+    { name: "TBL_SATELLITE", kind: "TBL_SATELLITE", roles: {}, columns: cols(["SAT_NAME", "SERIES", "SENSOR_TYPE", "SAT_SYSTEM", "TLE_LINE1", "TLE_LINE2"]) },
+    { name: "TBL_SATELLITE_OUTAGE", kind: "TBL_SATELLITE_OUTAGE", roles: {}, columns: cols(["SAT_NAME", "SYSTEM_NAME", "START_TIME", "EXPECTED_END", "RECOVERED_AT"]) },
   ];
 
   it("データ「衛星」: TLE のある衛星、種別（光学・SAR・IR）、障害・障害予定", () => {
@@ -145,6 +146,26 @@ describe("衛星の位置（データ「衛星」・地図・ひな形）", () =
     const none = satelliteData(new Resolver([all[0]]));
     expect(none.text).not.toContain("TBL_SATELLITE_OUTAGE");
     expect(catalog().run(none.text, {}).rows.every((r) => r[3] === null)).toBe(true);
+  });
+
+  it("データ「衛星」: 衛星カタログにない列（システム名・シリーズ・種別）は使わない。別名（並び）・NORAD 番号・シリーズでも当てる（衛星の状況と同じ）", () => {
+    const d = new Database();
+    d.add("TBL_SATELLITE", cols(["SAT_NAME", "NORAD_ID", "TLE_LINE1", "TLE_LINE2"]), [["OPT-1", "40001", L1, L2], ["OPT-2", "40002", L1, L2], ["OPT-3", "40003", L1, L2]]);
+    d.add("TBL_SATELLITE_ALIAS", cols(["SAT_NAME", "ALIAS"]), [["OPT-1", "OX1, OPTX-01"]]);
+    d.add("TBL_SATELLITE_OUTAGE", cols(["SAT_NAME", "SYSTEM_NAME", "START_TIME", "RECOVERED_AT"]), [
+      ["optx-01", null, "2020-01-01 00:00:00", null], // 別名
+      ["40002", null, "2099-01-01 00:00:00", null], // NORAD 番号・予定
+      [null, "SYS-A", null, null], // システムの行（衛星カタログにシステム名の列がない: 当てない）
+    ]);
+    const known: TableInfo[] = [
+      { name: "TBL_SATELLITE", kind: "TBL_SATELLITE", roles: {}, columns: cols(["SAT_NAME", "NORAD_ID", "TLE_LINE1", "TLE_LINE2"]) },
+      { name: "TBL_SATELLITE_ALIAS", kind: "TBL_SATELLITE_ALIAS", roles: {}, columns: cols(["SAT_NAME", "ALIAS"]) },
+      { name: "TBL_SATELLITE_OUTAGE", kind: "TBL_SATELLITE_OUTAGE", roles: {}, columns: cols(["SAT_NAME", "SYSTEM_NAME", "START_TIME", "RECOVERED_AT"]) },
+    ];
+    const text = satelliteData(new Resolver(known)).text;
+    expect(text).not.toMatch(/SAT_SYSTEM|"SERIES"|SENSOR_TYPE|EXPECTED_END/);
+    const a = d.run(text, {});
+    expect(a.rows.map((r) => [r[0], r[1], r[2], r[3]])).toEqual([["OPT-1", null, "光学", "障害"], ["OPT-2", null, "光学", "障害予定"], ["OPT-3", null, "光学", null]]);
   });
 
   it("地図: 軌跡（10 秒ごと）の上に今の位置（1 秒ごと）、種別の色、障害は赤・TLE が古いものは橙", () => {
