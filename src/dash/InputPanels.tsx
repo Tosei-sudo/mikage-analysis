@@ -103,7 +103,7 @@ function useTargets(p: Panel, r: st.PanelResult | undefined, part: InputPart): {
     return cat ? cardColumns(cat.table).id : "";
   }, [tg, p.data]);
   const column = a && tg ? targetColumn(a.columns, p.input?.column ?? "", d?.key ?? "", roleColumn, tg.guesses) : "";
-  const found = useMemo(() => (a && column ? targetRows(a.columns, a.rows, column, selected ? (tg?.most ?? 1) : 300) : { list: [], more: false }), [a, column, selected, tg]);
+  const found = useMemo(() => (a && column ? targetRows(a.columns, a.rows, column, selected && tg && tg.most > 1 ? tg.most : 300) : { list: [], more: false }), [a, column, selected, tg]);
   if (!tg) return { rows: [], bar: null, wait: null };
   if (!p.data) return { rows: [], bar: null, wait: <Note>対象のデータなし（「編集…」で元のデータを選ぶ）</Note> };
   if (r?.state === "error") return { rows: [], bar: null, wait: <Notice tone="bad">{r.error}</Notice> };

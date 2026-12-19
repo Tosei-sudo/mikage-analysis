@@ -146,14 +146,26 @@ describe("入力の部品", () => {
     const box = await panelOf("review");
     await expect.poll(async () => (await box.locator(".targetText").textContent())?.toLowerCase(), { timeout: 30_000 }).toContain(key.replace(/^id:/, ""));
     await box.locator(".reviewRow[data-key='']").waitFor({ timeout: 60_000 });
+    // 1 つずつの部品（画像の評価）は、いくつも選んだらその中から選ぶ
+    await page.locator("section[data-kind=imageCards] article[data-key]").nth(1).click({ modifiers: ["Control"] });
+    await box.getByText("選択 2 件から").waitFor({ timeout: 30_000 });
+    expect(await box.locator(`select[aria-label=対象の画像] option`).count()).toBe(2);
+    await card.click();
+    await expect.poll(async () => (await box.locator(".targetText").textContent())?.toLowerCase(), { timeout: 30_000 }).toContain(key.replace(/^id:/, ""));
   });
 
   it("判読済み・分担: 選んだ画像に判読済み・担当にする・保留・解除。MIKAGE が判読済みと分担の表に書く", async () => {
     await addInput("work");
     const box = await panelOf("work");
     const row = box.locator(".workRow").first();
-    await row.locator(".markDone").waitFor({ timeout: 60_000 });
+    await row.locator(".markDone, .doneMark").first().waitFor({ timeout: 60_000 });
     const id = (await row.getAttribute("data-image"))!;
+    // ほかの e2e（新着画像の「すべて判読済み」）で判読済みのことがある: いったん取消して、最後に戻す
+    const was = await row.locator(".doneMark").count() > 0;
+    if (was) {
+      await row.getByRole("button", { name: "取消" }).click();
+      await expect.poll(async () => (await rows("Work/FeatureServer/3", `IMAGE_ID='${id}'`)).length, { timeout: 30_000 }).toBe(0);
+    }
     await row.locator(".markDone").click();
     await expect.poll(async () => (await rows("Work/FeatureServer/3", `IMAGE_ID='${id}'`)).length, { timeout: 30_000 }).toBe(1);
     await row.locator(".doneMark").waitFor();
@@ -163,8 +175,10 @@ describe("入力の部品", () => {
     await expect.poll(async () => (await rows("Work/FeatureServer/0", `IMAGE_ID='${id}'`)).map((x) => x.STATUS), { timeout: 30_000 }).toEqual(["保留"]);
     await row.getByRole("button", { name: "解除" }).click();
     await expect.poll(async () => (await rows("Work/FeatureServer/0", `IMAGE_ID='${id}'`)).length, { timeout: 30_000 }).toBe(0);
-    await row.getByRole("button", { name: "取消" }).click();
-    await expect.poll(async () => (await rows("Work/FeatureServer/3", `IMAGE_ID='${id}'`)).length, { timeout: 30_000 }).toBe(0);
+    if (!was) {
+      await row.getByRole("button", { name: "取消" }).click();
+      await expect.poll(async () => (await rows("Work/FeatureServer/3", `IMAGE_ID='${id}'`)).length, { timeout: 30_000 }).toBe(0);
+    }
   });
 
   it("観測記録の確認: 確認待ちの一覧から、確認する → 記録に一言 → 確認済み", async () => {
@@ -180,7 +194,9 @@ describe("入力の部品", () => {
     expect(await item.locator(".state").textContent()).toBe("確認中");
     await item.locator("[data-record] input").first().fill("向きを確認");
     await item.locator(".finishReview").click();
-    await expect.poll(() => item.locator(".state").textContent(), { timeout: 30_000 }).toBe("確認済み");
+    // 確認済みにした行は、一覧（確認待ち・確認中）の読み直しのあとも残って結果を見せる。一言は記録に残る
+    await item.locator(".reviewDetail").getByText("「向きを確認」").waitFor({ timeout: 30_000 });
+    expect(await item.locator(".state").textContent()).toBe("確認済み");
   });
 
   it("引き継ぎメモ: 期間と申し送りから作成し、直して保存。MIKAGE が引き継ぎメモの表に書く", async () => {
