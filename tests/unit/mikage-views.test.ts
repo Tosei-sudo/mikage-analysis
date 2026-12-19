@@ -132,7 +132,7 @@ describe("衛星の状況", () => {
     ] }, problems);
     expect(problems).toEqual([]);
     expect(l.panels.map((p) => [p.kind, p.tick])).toEqual([["satStatus", 60], ["imageCards", undefined]]);
-    expect(PANEL_KINDS.filter(([k]) => MIKAGE_VIEWS.has(k)).map(([, label]) => label)).toEqual(["衛星の状況", "画像のカード"]);
+    expect(PANEL_KINDS.filter(([k]) => MIKAGE_VIEWS.has(k)).map(([, label]) => label)).toEqual(["衛星の状況（MIKAGE）", "画像のカード（MIKAGE）"]);
   });
 });
 

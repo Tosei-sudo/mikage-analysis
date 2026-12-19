@@ -143,13 +143,16 @@ describe("画像のカード", () => {
     const l = await layout();
     expect(l.data.find((d) => d.name === "画像")?.text).toBe("SELECT * FROM TBL_IMAGE_CATALOG");
     const box = page.locator("section[data-kind=imageCards]");
-    expect(await box.locator("article.imageCard").count()).toBe(6);
+    // 画像カタログの画像すべて（模擬サーバーは 6 枚。ほかの試験が足した画像も）
+    const n = Object.values(await catalogBySensor()).reduce((a, b) => a + b, 0);
+    expect(n).toBeGreaterThanOrEqual(6);
+    expect(await box.locator("article.imageCard").count()).toBe(n);
     // MIKAGE に渡したあとでボタンが使える（カードの鍵は新着画像と同じ「id:画像 ID」）
-    await expect.poll(() => marked.length).toBe(6);
+    await expect.poll(() => marked.length).toBe(n);
     expect(marked.every((k) => k.startsWith("id:"))).toBe(true);
     await box.locator("article.imageCard button:has-text('MIKAGE で開く')").first().waitFor({ state: "visible" });
     // 模擬の設定ファイルの画像カタログにはサムネイルなし: MIKAGE に頼まない
-    await expect.poll(() => box.locator("article.imageCard .thumb:has-text('サムネイルなし')").count()).toBe(6);
+    await expect.poll(() => box.locator("article.imageCard .thumb:has-text('サムネイルなし')").count()).toBe(n);
     expect(await box.locator("article.imageCard button:has-text('MIKAGE で開く')").first().isEnabled()).toBe(true);
     // 新しい順
     const r = await results();
@@ -159,7 +162,9 @@ describe("画像のカード", () => {
   });
 
   it("MIKAGE で開く・地図に表示・判読済み（MIKAGE が判読済みの表に書く）・取消", async () => {
-    const card = page.locator("section[data-kind=imageCards] article.imageCard").first();
+    // まだ判読済みでない画像（ほかの試験が判読済みにした画像もある）
+    const key = (await page.locator("section[data-kind=imageCards] article.imageCard:has(button.markDone)").first().getAttribute("data-key"))!;
+    const card = page.locator(`section[data-kind=imageCards] article.imageCard[data-key="${key}"]`);
     const id = (await card.locator(".id").textContent())!;
     await card.locator("button:has-text('MIKAGE で開く')").click();
     await page.waitForFunction((i) => document.getElementById("status")!.textContent!.includes(`${i}: 開いた（MIKAGE なしの試験）`), id);
