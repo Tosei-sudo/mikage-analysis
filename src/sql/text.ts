@@ -83,9 +83,12 @@ const TOKEN = new RegExp(
 );
 const KINDS = ["space", "comment", "blob", "str", "qid", "num", "param", "word", "op", "punct", "other"];
 
-/** SQL の字句（種類と文字。コメントは除き、キーワードは大文字で種類 kw）。引用符が閉じていなければ null。 */
-export function tokens(sql: string): Tok[] | null {
-  const out: Tok[] = [];
+/** 字句と、SQL の中の位置（始め・終わりの文字の番号）。 */
+export type Span = [kind: string, value: string, start: number, end: number];
+
+/** SQL の字句と位置（コメント・空白は除き、キーワードは大文字で種類 kw）。引用符が閉じていなければ null。 */
+export function spans(sql: string): Span[] | null {
+  const out: Span[] = [];
   const text = sql || "";
   let i = 0;
   while (i < text.length) {
@@ -95,12 +98,18 @@ export function tokens(sql: string): Tok[] | null {
     const kind = KINDS.find((k) => m.groups![k] !== undefined)!;
     if (kind !== "space" && kind !== "comment") {
       const value = m[0];
-      if (kind === "word" && KEYWORDS.has(value.toUpperCase())) out.push(["kw", value.toUpperCase()]);
-      else out.push([kind, value]);
+      if (kind === "word" && KEYWORDS.has(value.toUpperCase())) out.push(["kw", value.toUpperCase(), i, i + value.length]);
+      else out.push([kind, value, i, i + value.length]);
     }
     i += m[0].length;
   }
   return out;
+}
+
+/** SQL の字句（種類と文字。コメントは除き、キーワードは大文字で種類 kw）。引用符が閉じていなければ null。 */
+export function tokens(sql: string): Tok[] | null {
+  const s = spans(sql);
+  return s ? s.map(([k, v]) => [k, v] as Tok) : null;
 }
 
 export const is = (t: Tok | undefined, kind: string, value?: string) => !!t && t[0] === kind && (value === undefined || t[1] === value);

@@ -21,7 +21,7 @@ export interface ChartBand { from: string; to: string; label: string; color?: st
 
 /** グラフの細かな決め方（なければ既定）。 */
 export interface ChartOpts {
-  /** 棒の向き（h: 横棒＝既定、v: 縦棒）。 */
+  /** 棒の向き（h: 横棒、v: 縦棒。なしは自動: 並びのある項目（日付・月・曜日・幅）は縦棒、ほかは横棒）。 */
   orient?: "h" | "v";
   /** 積み上げ（棒・面・折れ線）。percent は 100% 積み上げ。 */
   stack?: "stack" | "percent";
@@ -124,6 +124,8 @@ export function colorsOf(v: unknown): Record<string, string> | undefined {
 export const SLOTS = 8;
 const SCATTER_SLOTS = 3;
 export const MAX_BARS = 40;
+/** 並びのある項目の棒の上限（日ごとの 2 年分ほど。抜けも 0 の棒で並べる）。 */
+export const MAX_SEQ_BARS = 1000;
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const DATE = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?/;
 
@@ -203,7 +205,11 @@ export interface Group { name: string; points: Point[]; other: boolean }
 export interface Cell { r: number; c: number; value: number; rows: number[] }
 /** 平均・中央値（線を引く値）。 */
 export interface Stats { avg: number | null; median: number | null }
-interface BarLike { bars: Bar[]; series: string[]; /** 「その他」の系列の番号（なしは -1）。 */ otherAt: number; labelWidth: number; note: string; stats: Stats }
+interface BarLike {
+  bars: Bar[]; series: string[]; /** 「その他」の系列の番号（なしは -1）。 */ otherAt: number; labelWidth: number; note: string; stats: Stats;
+  /** 並びのある項目（日付・時刻のまとめ・月や曜日・数の幅）: 抜けも 0 の棒で並べた。既定の向きは縦棒。 */
+  ordered?: boolean;
+}
 interface XyLike { groups: Group[]; time: boolean; xlo: number; xhi: number; ylo: number; yhi: number; note: string; labelWidth: number; stats: Stats }
 export type Model =
   | ({ kind: "bar" } & BarLike) | ({ kind: "pie" } & BarLike)
@@ -246,6 +252,79 @@ const byName = (a: string, b: string) => {
   const [x, y] = [Number(a), Number(b)];
   return a.trim() !== "" && b.trim() !== "" && Number.isFinite(x) && Number.isFinite(y) ? x - y : a.localeCompare(b, "ja");
 };
+
+// ---- 並びのある項目（日付の軸の棒） -------------------------------------------------------------------
+// 項目の文字が日付（2026-07-01）・時刻のまとめ（2026-07-01 09:00）・月（2026-07）・四半期（2026-Q3）・年（2026）、
+// 日時の部分（7 月・月・3 日・9 時）、数の幅（0〜1）なら、並びの順に、抜けた日・月なども 0 の棒で並べる。
+
+/** 並び: 項目の文字 → 番号（step おき）と、番号 → 文字。lo・hi は決まった範囲（月 1〜12 など）。 */
+interface Seq { at: (label: string) => number; label: (i: number) => string; step: number; lo?: number; hi?: number }
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const DAY_MS = 86_400_000;
+const WIDTH_LABEL = /^(-?\d+(?:\.\d+)?(?:e[+-]\d+)?)〜(-?\d+(?:\.\d+)?(?:e[+-]\d+)?)$/;
+
+/** SQLite の printf('%g') と同じ数の文字（有効数字 6 桁、桁が大きい・小さいときは 1e+06 の形）。 */
+export function gText(v: number): string {
+  if (v === 0 || !Number.isFinite(v)) return v === 0 ? "0" : String(v);
+  const r = Number(v.toPrecision(6));
+  const e = Math.floor(Math.log10(Math.abs(r)));
+  if (e < -4 || e >= 6) {
+    const [m, x] = r.toExponential(5).split("e");
+    const mant = m.includes(".") ? m.replace(/0+$/, "").replace(/\.$/, "") : m;
+    const n = Number(x);
+    return `${mant}e${n < 0 ? "-" : "+"}${pad2(Math.abs(n))}`;
+  }
+  return String(r);
+}
+
+/** 項目の文字の並び（どの形でもなければ null）。 */
+export function seqOf(labels: string[]): Seq | null {
+  if (!labels.length) return null;
+  const all = (re: RegExp) => labels.every((l) => re.test(l));
+  if (all(/^\d{4}-\d{2}-\d{2}$/)) {
+    const at = (l: string) => Date.parse(`${l}T00:00:00Z`) / DAY_MS;
+    // 週ごと（月曜の日付だけ）は 7 日おき
+    const week = labels.length >= 2 && labels.every((l) => new Date(at(l) * DAY_MS).getUTCDay() === 1);
+    return { at, label: (i) => new Date(i * DAY_MS).toISOString().slice(0, 10), step: week ? 7 : 1 };
+  }
+  if (all(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)) {
+    const at = (l: string) => Date.parse(`${l.replace(" ", "T")}:00Z`) / 60_000;
+    return { at, label: (i) => new Date(i * 60_000).toISOString().slice(0, 16).replace("T", " "), step: labels.every((l) => l.endsWith(":00")) ? 60 : 1 };
+  }
+  if (all(/^\d{4}-\d{2}$/)) return { at: (l) => Number(l.slice(0, 4)) * 12 + Number(l.slice(5, 7)) - 1, label: (i) => `${Math.floor(i / 12)}-${pad2((i % 12) + 1)}`, step: 1 };
+  if (all(/^\d{4}-Q[1-4]$/)) return { at: (l) => Number(l.slice(0, 4)) * 4 + Number(l[6]) - 1, label: (i) => `${Math.floor(i / 4)}-Q${(i % 4) + 1}`, step: 1 };
+  if (all(/^\d{4}$/)) return { at: Number, label: String, step: 1 };
+  const part = (unit: string, lo: number, hi: number): Seq => ({ at: (l) => Number(l.slice(0, -unit.length - 1)), label: (i) => `${i} ${unit}`, step: 1, lo, hi });
+  if (all(/^\d{1,2} 月$/)) return part("月", 1, 12);
+  if (all(/^\d{1,2} 日$/)) return part("日", 1, 31);
+  if (all(/^\d{1,2} 時$/)) return part("時", 0, 23);
+  if (all(/^[月火水木金土日]$/)) return { at: (l) => WEEKDAYS.indexOf(l), label: (i) => WEEKDAYS[i], step: 1, lo: 0, hi: 6 };
+  const widths = labels.map((l) => WIDTH_LABEL.exec(l)).map((m) => (m ? Number(m[2]) - Number(m[1]) : NaN));
+  if (widths.every((w) => w > 0) && widths.every((w) => Math.abs(w - widths[0]) <= Math.abs(widths[0]) * 1e-6)) {
+    const w = Number(widths[0].toPrecision(6));
+    return { at: (l) => Math.round(Number(WIDTH_LABEL.exec(l)![1]) / w), label: (i) => `${gText(i * w)}〜${gText(i * w + w)}`, step: 1 };
+  }
+  return null;
+}
+
+/** 並びのある項目の棒: 並びの順に、抜けも 0 の棒で（多すぎれば抜けは埋めずに並べるだけ）。並びでなければ null。 */
+export function seqBars(all: Bar[], n: number): Bar[] | null {
+  const seq = seqOf(all.map((b) => b.label));
+  if (!seq) return null;
+  const by = new Map(all.map((b) => [seq.at(b.label), b]));
+  const idx = [...by.keys()];
+  if (by.size !== all.length || idx.some((i) => !Number.isFinite(i))) return null;
+  const lo = Math.min(seq.lo ?? Infinity, ...idx), hi = Math.max(seq.hi ?? -Infinity, ...idx);
+  const sorted = () => [...all].sort((a, b) => seq.at(a.label) - seq.at(b.label));
+  if ((hi - lo) / seq.step + 1 > MAX_SEQ_BARS) return sorted();
+  const out: Bar[] = [];
+  for (let i = lo; i <= hi; i += seq.step) out.push(by.get(i) ?? { label: seq.label(i), values: Array(n).fill(0), rows: [] });
+  // 刻みに乗らない項目があれば埋めずに並べるだけ
+  return out.length - out.filter((b) => !b.rows.length && !by.has(seq.at(b.label))).length === all.length ? out : sorted();
+}
+
+/** 棒を縦に並べるか（向きの決め方。なしは並びのある項目なら縦棒）。 */
+export const barVertical = (model: Model, opts: ChartOpts | undefined) => (opts?.orient ? opts.orient === "v" : model.kind === "bar" && Boolean(model.ordered));
 
 /**
  * グラフの中身。frame（同じ決め方で全体から作った中身）を渡すと、それに合わせる: 棒の並び・ヒストグラムの区切り・
@@ -293,9 +372,15 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
       b.rows.push(r);
     }
     let all = [...by.values()];
+    let ordered = false;
+    const seq = !frame && !pie && !opts.sort ? seqBars(all, n) : null;
     if (frame?.kind === spec.kind) {
       const known = new Set(frame.bars.map((b) => b.label));
       all = [...frame.bars.map((f) => by.get(f.label) ?? { label: f.label, values: Array(n).fill(0), rows: [] }), ...all.filter((b) => !known.has(b.label))];
+      ordered = frame.kind === "bar" && Boolean(frame.ordered);
+    } else if (seq) {
+      all = seq;
+      ordered = true;
     } else if (opts.sort) {
       const total = (b: Bar) => b.values.reduce((a, v) => a + v, 0);
       all.sort(opts.sort === "name" ? (a, b) => byName(a.label, b.label) : opts.sort === "value" ? (a, b) => total(b) - total(a) : (a, b) => total(a) - total(b));
@@ -315,10 +400,12 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
       }
       return { kind: "pie", bars: all, series, otherAt: -1, labelWidth: 0, note, stats: NO_STATS };
     }
-    const bars = all.slice(0, MAX_BARS);
+    const max = ordered ? MAX_SEQ_BARS : MAX_BARS;
+    const bars = all.slice(0, max);
+    const real = ordered ? bars.filter((b) => b.rows.length) : bars;
     return { kind: "bar", bars, series, otherAt, labelWidth: Math.max(0, ...bars.map((b) => textWidth(b.label))) + 12,
-      note: all.length > MAX_BARS ? `先頭の ${MAX_BARS} 件（他 ${all.length - MAX_BARS} 件は表で確認）` : "",
-      stats: n === 1 ? statsOf(bars.map((b) => b.values[0])) : NO_STATS };
+      note: all.length > max ? `先頭の ${max} 件（他 ${all.length - max} 件は表で確認）` : "",
+      stats: n === 1 ? statsOf(real.map((b) => b.values[0])) : NO_STATS, ...(ordered ? { ordered } : {}) };
   }
   if (spec.kind === "hist") {
     const pts = view.map((r) => [num(rows[r][spec.x]), r] as const).filter(([v]) => Number.isFinite(v));

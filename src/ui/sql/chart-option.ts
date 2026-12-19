@@ -3,7 +3,7 @@
 // 細かな決め方（spec.opts）: 縦棒・積み上げ・100% 積み上げ・滑らかな線・値の表示・凡例の位置・斜めの文字・右の軸・基準線・網掛け・平均と中央値の線。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { cellText } from "../../sql/csv";
-import { type ChartSpec, type Model, type Point, type XyModel, SLOTS, clip, fmtNum, fmtTime, timeOf } from "./chart-model";
+import { type ChartSpec, type Model, type Point, type XyModel, SLOTS, barVertical, clip, fmtNum, fmtTime, timeOf } from "./chart-model";
 
 export interface Palette {
   /** 系列の 8 色（--s1〜--s8）。 */
@@ -111,7 +111,7 @@ export function chartOption(o: OptionInput): Built {
   };
 
   if (model.kind === "bar") {
-    const vertical = opts.orient === "v";
+    const vertical = barVertical(model, opts);
     const labels = model.bars.map((b) => b.label);
     const width = Math.min(o.small ? 140 : 220, Math.max(60, model.labelWidth));
     const cat = vertical

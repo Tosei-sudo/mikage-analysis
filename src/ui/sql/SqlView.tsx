@@ -20,9 +20,10 @@ import { browserClient } from "../../sql/client";
 import type { Column } from "../../sql/engine";
 import { conditionProblem, esriColumns, Table } from "../../sql/esri-read";
 import { AGGREGATES, Builder, JOIN_TYPES, aliases, buildSql, examples, newFigure, newJoin, suggestJoin } from "../../sql/builder";
+import { TIME_BINS, type TimeBin } from "../../sql/bins";
 import { csvText, tsvText } from "../../sql/csv";
 import { AnalysisError } from "../../sql/engine";
-import { CHART_KINDS, Chart, ChartSpec, autoSpec, build, columnKinds, seriesOf } from "./Chart";
+import { CHART_KINDS, Chart, ChartSpec, autoSpec, build, columnKinds } from "./Chart";
 import { ChartLookButton } from "./ChartLook";
 import { chartPng, chartPptx } from "./chart-export";
 import { fileStamp, saveCsv, saveText } from "../../export/save";
@@ -30,7 +31,8 @@ import { ResultTable, viewOf } from "./ResultTable";
 import { candidates, guessColumns, pieces } from "./words";
 import { sparqlCandidates, sparqlPieces } from "./sparql-words";
 import { LinkBuilder, SparqlNav, sparqlToGraph } from "./SparqlParts";
-import { BUILDER, BUILDER_ROW, ColumnList, ExampleButton, Flag, NavBox, NavHead, NavItem, PREVIEW } from "./parts";
+import { BUILDER, BUILDER_ROW, ColumnList, DateMinusNotice, ExampleButton, Flag, NavBox, NavHead, NavItem, PREVIEW } from "./parts";
+import { dateMinus, fixDateMinus } from "../../sql/dates";
 import { turtle } from "../../sparql/results";
 import * as st from "./state";
 import { refresh as refreshWork } from "./work";
@@ -86,7 +88,7 @@ function TableList({ insert }: { insert: (text: string) => void }) {
           </label>
           {cond[t.name] && conditionProblem(cond[t.name]) ? <div className="err text-destructive">{conditionProblem(cond[t.name])}</div> : null}
           {t.where ? <Note>設定ファイルの where: <code className="font-mono">{t.where}</code></Note> : null}
-          <ColumnList items={columnsFor(t).map((c) => ({ name: c.name, note: [c.alias, c.type === "TEXT" ? "" : c.type].filter(Boolean).join("・"), onClick: () => insert(c.name) }))} />
+          <ColumnList items={columnsFor(t).map((c) => ({ name: c.name, note: [c.alias, c.date ? "日時" : c.type === "TEXT" ? "" : c.type].filter(Boolean).join("・"), onClick: () => insert(c.name) }))} />
           {!st.columnsOf.value[t.name] ? <Note>MIKAGE の表の定義からの推定。レイヤーの情報を取得すると実際の列を表示</Note> : null}
         </NavItem>
       ))}
@@ -198,6 +200,13 @@ function BuilderForm() {
   const al = aliases(b);
   const colsOfAlias = (a: string) => { const t = tableOf(al.find(([x]) => x === a)?.[1] ?? ""); return t ? columnsFor(t) : []; };
   const allCols = al.flatMap(([a]) => colsOfAlias(a).map((c) => `${a}.${c.name}`));
+  const dateRefs = new Set(al.flatMap(([a]) => colsOfAlias(a).filter((c) => c.date).map((c) => `${a}.${c.name}`)));
+  const isDateRef = (ref: string) => dateRefs.has(ref);
+  /** まとめ方（まとめる列にある日時の列だけ残す。change で変える）。 */
+  const binsFor = (group: string[], change: Record<string, TimeBin> = {}): Record<string, TimeBin> | undefined => {
+    const next = Object.fromEntries(Object.entries({ ...(b.bins ?? {}), ...change }).filter(([k, v]) => v && group.includes(k) && isDateRef(k)));
+    return Object.keys(next).length ? next : undefined;
+  };
   let preview = "";
   let problem = "";
   try { preview = b.table ? buildSql(b) : ""; } catch (e) { problem = e instanceof AnalysisError ? e.message : String(e); }
@@ -261,7 +270,16 @@ function BuilderForm() {
       </div>
       <div className={BUILDER_ROW}>
         <span className="text-xs text-muted-foreground">グループ</span>
-        {b.group.map((g, i) => <span key={i} className="inline-flex">{colSelect(g, (v) => set({ group: b.group.map((x, k) => (k === i ? v : x)).filter(Boolean) }))}</span>)}
+        {b.group.map((g, i) => (
+          <ButtonGroup key={i}>
+            {colSelect(g, (v) => set({ group: b.group.map((x, k) => (k === i ? v : x)).filter(Boolean), bins: binsFor(b.group.map((x, k) => (k === i ? v : x)).filter(Boolean)) }))}
+            {isDateRef(g) ? (
+              <NativeSelect size="sm" aria-label="まとめ方" value={b.bins?.[g] ?? ""} onChange={(e) => set({ bins: binsFor(b.group, { [g]: e.target.value as TimeBin }) })}>
+                {TIME_BINS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+              </NativeSelect>
+            ) : null}
+          </ButtonGroup>
+        ))}
         <span className="inline-flex">{colSelect("", (v) => v && set({ group: [...b.group, v] }), allCols, "＋ 追加", "グループの列を追加")}</span>
       </div>
       <div className={BUILDER_ROW}>
@@ -278,7 +296,8 @@ function BuilderForm() {
         <Button variant="outline" size="xs" onClick={() => set({ figures: [...b.figures, newFigure()] })}><PlusIcon />集計を追加</Button>
       </div>
       <div className={BUILDER_ROW}>
-        <Check checked={b.descending} onChange={(v) => set({ descending: v })}>1 つ目の集計の多い順</Check>
+        {Object.keys(b.bins ?? {}).length ? <Note>まとめ方つきの列の順（月の順など）</Note>
+          : <Check checked={b.descending} onChange={(v) => set({ descending: v })}>1 つ目の集計の多い順</Check>}
         <InlineField label="上位">
           <CommitInput type="number" min={0} className="h-7 w-24 text-xs" value={b.limit || ""} placeholder="すべて"
             onCommit={(v) => { st.builder.value = { ...st.builder.value, limit: Math.max(0, Math.trunc(Number(v) || 0)) }; }} />
@@ -367,6 +386,7 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
   const chartSrc = { columns: r.columns, rows: r.rows, view, spec: chart, lang: r.lang };
   const colOptions = (filter?: (k: string) => boolean) => r.columns.map((c, i) => (!filter || filter(kinds[i]) ? <NativeSelectOption key={i} value={i}>{c}</NativeSelectOption> : null));
   const n = (v: number) => v.toLocaleString("ja-JP");
+  const minus = r.lang === "sql" ? dateMinus(r.sql, st.isDateIn(r.sql)) : [];
   return (
     <div className="results flex min-h-0 flex-1 flex-col gap-1.5">
       <Bar className="resBar gap-2">
@@ -404,6 +424,7 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
           <ul className="mt-1 list-disc pl-5">{r.reads.map(([name, k, note]) => <li key={name}><code className="font-mono">{name}</code> {n(k)} 行{note ? `（${note}）` : ""}</li>)}</ul>
         </details>
       ) : null}
+      {minus.length ? <DateMinusNotice found={minus} onFix={st.mode.value === "sql" && st.sql.value.trim() === r.sql ? () => { st.sql.value = fixDateMinus(r.sql, minus); void st.run(); } : undefined} /> : null}
       {tab === "table" ? (
         <ResultTable columns={r.columns} rows={r.rows} view={view} selected={sel} onSelect={onSelect} sort={sort} onSort={setSort} />
       ) : (
@@ -434,7 +455,7 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
             <Note>{chart.kind === "scatter" || chart.kind === "line" || chart.kind === "area" ? "ドラッグで範囲を選択。" : "印をクリックでその行を選択。"}Shift・Ctrl で追加</Note>
             <span className="ml-auto" />
             <ChartLookButton kind={chart.kind} value={chart} onChange={(v) => setSpec({ ...chart, colors: v.colors, legend: v.legend, opts: v.opts })}
-              series={() => { const m = build(r.columns, r.rows, view, chart); return m ? seriesOf(m) : []; }} />
+              model={() => build(r.columns, r.rows, view, chart)} />
             <ButtonGroup>
               <Button variant="outline" size="sm" title="題と凡例付きの画像" onClick={() => void chartPng(chartSrc)}><DownloadIcon />PNG で保存</Button>
               <Button variant="outline" size="sm" title="PowerPoint のグラフ（値付きで、あとから編集可能）" onClick={() => void chartPptx(chartSrc)}>PowerPoint で保存</Button>

@@ -8,7 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Check, Note } from "@/components/app";
 import { hexColor } from "../../icons/picker";
 import { seriesColor } from "./chart-deck";
-import { LEGEND_MODES, TIME_PARTS, type ChartBand, type ChartGuide, type ChartKind, type ChartOpts, type LegendMode, type TimePart } from "./chart-model";
+import { LEGEND_MODES, TIME_PARTS, barVertical, seriesOf, type ChartBand, type ChartGuide, type ChartKind, type ChartOpts, type LegendMode, type Model, type TimePart } from "./chart-model";
 
 export interface LookValue {
   colors?: Record<string, string>;
@@ -35,11 +35,12 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** グラフの細かな決め方（種類に合うものだけ）。series は今の結果の系列（右の軸を選ぶ）。 */
-export function ChartOptsFields({ kind, value, series, onChange }: { kind: ChartKind; value: ChartOpts | undefined; series: string[]; onChange: (v: ChartOpts | undefined) => void }) {
+/** グラフの細かな決め方（種類に合うものだけ）。series は今の結果の系列（右の軸を選ぶ）、ordered は項目に並びがある（自動の向きが縦棒）。 */
+export function ChartOptsFields({ kind, value, series, ordered = false, onChange }: { kind: ChartKind; value: ChartOpts | undefined; series: string[]; ordered?: boolean; onChange: (v: ChartOpts | undefined) => void }) {
   const o = value ?? {};
   const set = (patch: Partial<ChartOpts>) => onChange(tidy({ ...o, ...patch }));
   const bar = kind === "bar";
+  const columns = bar && (o.orient ? o.orient === "v" : ordered);
   const lineLike = kind === "line" || kind === "area";
   const guides = o.guides ?? [];
   const bands = o.bands ?? [];
@@ -52,7 +53,8 @@ export function ChartOptsFields({ kind, value, series, onChange }: { kind: Chart
     <div className="chartOpts flex flex-col gap-2 text-xs">
       {bar ? (
         <Row label="向き">
-          <NativeSelect size="sm" value={o.orient ?? "h"} aria-label="棒の向き" onChange={(e) => set({ orient: e.target.value === "v" ? "v" : undefined })}>
+          <NativeSelect size="sm" value={o.orient ?? ""} aria-label="棒の向き" onChange={(e) => set({ orient: e.target.value === "v" || e.target.value === "h" ? e.target.value : undefined })}>
+            <NativeSelectOption value="">自動（日付・月・曜日・幅は縦棒、ほかは横棒）</NativeSelectOption>
             <NativeSelectOption value="h">横棒</NativeSelectOption><NativeSelectOption value="v">縦棒</NativeSelectOption>
           </NativeSelect>
         </Row>
@@ -99,7 +101,7 @@ export function ChartOptsFields({ kind, value, series, onChange }: { kind: Chart
       ) : null}
       <Row label="文字">
         <Check checked={Boolean(o.labels)} onChange={(v) => set({ labels: v || undefined })} className="text-xs">値を表示</Check>
-        {lineLike || (bar && o.orient === "v") || kind === "hist" ? <Check checked={Boolean(o.rotate)} onChange={(v) => set({ rotate: v || undefined })} className="text-xs">横軸の文字を斜めに</Check> : null}
+        {lineLike || columns || kind === "hist" ? <Check checked={Boolean(o.rotate)} onChange={(v) => set({ rotate: v || undefined })} className="text-xs">横軸の文字を斜めに</Check> : null}
       </Row>
       {kind !== "heat" ? (
         <Row label="凡例の位置">
@@ -108,7 +110,7 @@ export function ChartOptsFields({ kind, value, series, onChange }: { kind: Chart
           </NativeSelect>
         </Row>
       ) : null}
-      {(lineLike || (bar && o.orient === "v")) && series.length >= 2 && o.stack !== "percent" ? (
+      {(lineLike || columns) && series.length >= 2 && o.stack !== "percent" ? (
         <Row label="右の軸">
           {series.map((n) => (
             <Check key={n} checked={(o.right ?? []).includes(n)} className="text-xs" label={`「${n}」を右の軸に`}
@@ -195,10 +197,11 @@ export function ChartLookFields({ value, series, onChange }: { value: LookValue;
   );
 }
 
-/** 「見た目」のボタン（色と凡例・細かな決め方。押すと欄を開く。系列は開いたときに求める）。 */
-export function ChartLookButton({ kind, value, series, onChange }: { kind: ChartKind; value: LookValue; series: () => { name: string; other: boolean }[]; onChange: (v: LookValue) => void }) {
+/** 「見た目」のボタン（色と凡例・細かな決め方。押すと欄を開く。グラフの中身（系列・並び）は開いたときに求める）。 */
+export function ChartLookButton({ kind, value, model, onChange }: { kind: ChartKind; value: LookValue; model: () => Model | null; onChange: (v: LookValue) => void }) {
   const [open, setOpen] = useState(false);
-  const list = open ? series() : [];
+  const m = open ? model() : null;
+  const list = m ? seriesOf(m) : [];
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -207,7 +210,7 @@ export function ChartLookButton({ kind, value, series, onChange }: { kind: Chart
       <PopoverContent align="end" className="max-h-[70vh] w-96 overflow-auto p-3">
         {open ? (
           <div className="flex flex-col gap-3">
-            <ChartOptsFields kind={kind} value={value.opts} series={list.filter((x) => !x.other).map((x) => x.name)} onChange={(opts) => onChange({ ...value, opts })} />
+            <ChartOptsFields kind={kind} value={value.opts} series={list.filter((x) => !x.other).map((x) => x.name)} ordered={Boolean(m && barVertical(m, undefined))} onChange={(opts) => onChange({ ...value, opts })} />
             {kind !== "heat" ? <ChartLookFields value={value} series={list} onChange={onChange} /> : null}
           </div>
         ) : null}

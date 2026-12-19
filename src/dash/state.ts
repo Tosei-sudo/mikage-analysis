@@ -10,11 +10,13 @@ import { currentView, views } from "../ui/views";
 import * as api from "./api";
 import * as script from "./script";
 import { DataStore } from "./data";
+import { withCalc } from "./calc";
 import { type DataLink, type Selection, condsFor, dimsOf, labelOf, matching, notWhere, tuplesOf, whereOf } from "./link";
-import { parameters, quoteName, selectsAll } from "../sql/text";
+import { parameters, quoteName, referenced, selectsAll } from "../sql/text";
+import { dateNames } from "../sql/dates";
 import {
   type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Layout, type LinkMode, type Panel, type PanelKind, type SelValue, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql,
-  builtPanel, compact, defaultLink, freeSpot, hashOf, layoutValue, moveTo, newGauge, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor,
+  binOf, builtPanel, compact, defaultLink, freeSpot, hashOf, layoutValue, moveTo, newGauge, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor,
 } from "./model";
 import { isEmpty, selectorFromText, selectorKey, selectorLabel, selectorText, selectorValues, selectorWhere } from "./selector";
 import { isPeriod, periodLabel, periodWhere } from "./period";
@@ -48,6 +50,8 @@ export interface DataResult {
   error?: string;
   requests?: number;
   cut?: boolean;
+  /** 計算する列を足せなかった理由。 */
+  problems?: string[];
 }
 
 /** 確かめる（はい: true）。 */
@@ -488,8 +492,10 @@ export function loadData(names: string[], force = false): void {
         const own = Object.fromEntries(parameters(d.text).map((n) => [n, values.peek()[n] ?? ""]));
         const a = await sql.query(d.lang, d.text, own, { force, cancelled: () => stale(d.name), shape: wantsShapeFor("data", d.text) });
         if (stale(d.name)) continue;
-        store.load(d.name, a);
-        r = { state: "done", rows: a.rows.length, columns: store.columns(d.name), cut: a.cut };
+        const problems: string[] = [];
+        store.load(d.name, withCalc(a, d.calc, problems));
+        r = { state: "done", rows: a.rows.length, columns: store.columns(d.name), cut: a.cut, ...(problems.length ? { problems } : {}) };
+        if (problems.length) status(`データ「${d.name}」: ${problems.join("。")}`, "warn");
       } catch (e) {
         if (stale(d.name)) continue;
         r = e instanceof sql.ManyReads ? { state: "many", requests: e.requests, error: e.message } : { state: "error", error: (e as Error).message };
@@ -628,7 +634,7 @@ export function selectRows(p: Panel, rows: number[], add = false, extent = false
 }
 
 /** パネルの今の答えの行を見分ける値の組の、データのまとめ方（日ごと・月ごとのグラフ）。 */
-const binsOf = (p: Panel) => (p.build?.time && p.build.group ? { [p.build.group]: p.build.time } : {});
+const binsOf = (p: Panel) => { const bin = binOf(p.build); return bin !== "" && p.build!.group ? { [p.build!.group]: bin } : {}; };
 
 /** 「これを除く」: 押した行の値を除く（もう除いていれば足す）。 */
 export function excludeRows(p: Panel, rows: number[]): void {
@@ -683,7 +689,10 @@ export function setDataDefs(data: DataDef[], links: DataLink[], renames: Record<
     setData(d.name, null);
   }
   selections.value = selections.peek().filter((x) => names.has(x.data));
-  const changed = data.filter((d) => { const b = before.find((x) => x.name === d.name); return !b || b.text !== d.text || b.lang !== d.lang || dataResults.peek()[d.name]?.state !== "done"; });
+  const changed = data.filter((d) => {
+    const b = before.find((x) => x.name === d.name);
+    return !b || b.text !== d.text || b.lang !== d.lang || JSON.stringify(b.calc ?? []) !== JSON.stringify(d.calc ?? []) || dataResults.peek()[d.name]?.state !== "done";
+  });
   full.clear();
   if (changed.length) loadData(changed.map((d) => d.name));
   relink();
@@ -727,6 +736,17 @@ export async function addDataTo(target: string, d: DataDef): Promise<void> {
 
 /** データの列（読めていれば）。 */
 export const dataColumns = (name: string) => store.columns(name);
+/** 問いに出てくる表・データの日時の列か（日時の列どうしの引き算の注意に）。 */
+export function isDateFor(text: string): (name: string) => boolean {
+  const names = sql.dateColumnsIn(text);
+  for (const n of referenced(text, store.names())) for (const [c, k] of Object.entries(store.kinds(n))) if (k === "date") names.push(c);
+  return dateNames(names);
+}
+
+/** データの列の種類（数・日時・文字。読めていれば）。 */
+export const dataKinds = (name: string) => store.kinds(name);
+/** データの数の列の最小・最大（幅の見当）。 */
+export const dataRange = (name: string, column: string) => store.range(name, column);
 
 /** データのパネルを試しに問う（編集の窓。ページの中の SQLite で）。 */
 export function tryLocal(text: string): sql.Answer {

@@ -39,7 +39,7 @@ function start(): Promise<string> {
 }
 
 type Dash = Record<string, { value: unknown; peek?: () => unknown } & ((...a: unknown[]) => unknown)>;
-type Win = { __analysis: { S: { cfg: unknown }; dash: Dash; sql: Dash } };
+type Win = { __analysis: { S: { cfg: unknown }; dash: Dash; sql: Dash; chart: { markAt(el: Element, series?: string, index?: number): { x: number; y: number } | null } } };
 
 async function ready(p: Page): Promise<void> {
   await p.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
@@ -722,6 +722,80 @@ function style(r) {
     await page.click("[role=tab]:has-text('自分の')");
     const again = page.locator("li", { has: page.locator(".dashItem", { hasText: "観測の件数" }) }).first();
     await again.locator("button[aria-label$='を開いたときに出すのをやめる']").click();
+  });
+
+  it("日付: 計算する列（日時の差）・幅ごと・月（1〜12 月）・日付の軸の棒（抜けた日も 0）。月を押すとほかを絞り込む", async () => {
+    type R = Record<string, { state: string; answer?: { columns: string[]; rows: unknown[][] }; base?: unknown }>;
+    const res = () => page.evaluate(() => (window as unknown as Win).__analysis.dash.results.value as R);
+    await page.click("#viewDashboard");
+    if (await page.locator("button[aria-label=一覧に戻る]").count()) await page.click("button[aria-label=一覧に戻る]");
+    await page.click("#dashNew");
+    await page.click("#dashData");
+    await page.click("[role=dialog] button:has-text('データを追加')");
+    const d0 = page.locator("[role=dialog] .dataDef").nth(0);
+    await d0.locator("input[aria-label=データの名前]").fill("画像");
+    await d0.locator("textarea[aria-label=データの問い]").fill("SELECT IMG_ID, SENSOR_NAME, ACQ_TIME, REG_TIME FROM TBL_IMAGE_CATALOG");
+    await d0.locator("button:has-text('試しに実行')").click();
+    await d0.locator(".note:has-text(' 行・列')").waitFor({ timeout: 60_000 });
+    // 計算する列: 日時の列 2 つから、名前の見当つき
+    await page.click("[role=dialog] button:has-text('計算する列を追加')");
+    expect(await page.inputValue("select[aria-label=始めの日時]")).toBe("ACQ_TIME");
+    expect(await page.inputValue("select[aria-label=終わりの日時]")).toBe("REG_TIME");
+    expect(await page.inputValue("input[aria-label=計算する列の名前]")).toBe("ACQ_TIMEからREG_TIMEまでの日数");
+    await page.fill("input[aria-label=計算する列の名前]", "登録までの日数");
+    await page.click("#dataApply");
+    await page.waitForFunction(() => Object.values((window as unknown as Win).__analysis.dash.dataResults.value as Record<string, { state: string }>).some((x) => x.state === "done"), null, { timeout: 60_000 });
+    const [n, months, days] = await page.evaluate(async () => {
+      const a = await (window as unknown as Win).__analysis.sql.query("sql", "SELECT COUNT(*), COUNT(DISTINCT MONTH(ACQ_TIME)), CAST(DAYS_BETWEEN(MIN(substr(ACQ_TIME, 1, 10)), MAX(substr(ACQ_TIME, 1, 10))) AS INTEGER) + 1 FROM TBL_IMAGE_CATALOG", {}, { force: true });
+      return (a as { rows: number[][] }).rows[0].map(Number);
+    });
+    const add = async (title: string, group: string, then: () => Promise<void>) => {
+      await page.click("#dashAddPanel");
+      await page.click("[role=menuitem]:has-text('グラフ')");
+      await page.fill("input[aria-label=題]", title);
+      await page.selectOption("select[aria-label=項目の列]", group);
+      await then();
+      await page.click("#panelApply");
+    };
+    await add("分布", "登録までの日数", async () => {
+      await page.selectOption("select[aria-label=まとめ方]", "width");
+      expect(Number(await page.inputValue("input[aria-label=幅]"))).toBeGreaterThan(0);
+    });
+    await add("月", "ACQ_TIME", async () => { await page.selectOption("select[aria-label=まとめ方]", "monthOfYear"); });
+    await add("日", "ACQ_TIME", async () => {
+      await page.selectOption("select[aria-label=まとめ方]", "day");
+      await page.selectOption("select[aria-label=グラフの形]", "bar");
+    });
+    await settled(page);
+    const ids = await page.evaluate(() => Object.fromEntries(((window as unknown as Win).__analysis.dash.layout.value as { panels: { id: string; title: string }[] }).panels.map((p) => [p.title, p.id])));
+    let r = await res();
+    const sum = (id: string) => r[id].answer!.rows.reduce((a: number, x) => a + Number(x[1]), 0);
+    expect(r[ids["分布"]].answer!.columns).toEqual(["登録までの日数", "件数"]);
+    expect(String(r[ids["分布"]].answer!.rows[0][0])).toMatch(/^-?[\d.]+〜-?[\d.]+$/);
+    expect(sum(ids["分布"])).toBe(n);
+    expect(r[ids["月"]].answer!.rows.map((x) => x[0])).toEqual([...r[ids["月"]].answer!.rows.map((x) => x[0])].sort((a, b) => parseInt(String(a)) - parseInt(String(b))));
+    expect(r[ids["月"]].answer!.rows.length).toBe(months);
+    // 日付の軸の棒: 最初の日から最後の日まで 1 日ずつ（抜けた日も 0 の棒）。月（1〜12 月）は 12 本。どちらも縦棒
+    const marks = (id: string, i: number) => page.evaluate(([id, i]) => Boolean((window as unknown as Win).__analysis.chart.markAt(document.querySelector(`section[data-panel="${id}"] .echart`)!, "v0", i as number)), [id, i] as const);
+    await chartReady(page, `section[data-panel="${ids["日"]}"]`, "v0", days - 1);
+    expect(await marks(ids["日"], days)).toBe(false);
+    await chartReady(page, `section[data-panel="${ids["月"]}"]`, "v0", 11);
+    const box = (await page.locator(`section[data-panel="${ids["月"]}"] .echart`).boundingBox())!;
+    const [p0, p1] = await page.evaluate((id) => [0, 1].map((i) => (window as unknown as Win).__analysis.chart.markAt(document.querySelector(`section[data-panel="${id}"] .echart`)!, "v0", i)!), ids["月"]);
+    expect(p1.x - p0.x).toBeGreaterThan(Math.abs(p1.y - p0.y));
+    expect(p0.x).toBeLessThan(box.x + box.width / 2);
+    // 最初の月の棒を押す → ほかのパネルはその月の記録に
+    const first = String(r[ids["月"]].answer!.rows[0][0]);
+    const inFirst = Number(r[ids["月"]].answer!.rows[0][1]);
+    const at = parseInt(first) - 1;
+    await clickMark(page, `section[data-panel="${ids["月"]}"]`, "v0", at);
+    await page.waitForSelector(".selChip");
+    expect(await page.textContent(".selChip")).toContain(`ACQ_TIME = ${first}`);
+    await page.waitForFunction((id) => Boolean(((window as unknown as Win).__analysis.dash.results.value as R)[id]?.base), ids["分布"], { timeout: 30_000 });
+    await settled(page);
+    r = await res();
+    expect(sum(ids["分布"])).toBe(inFirst);
+    await page.keyboard.press("Escape");
   });
 
   it("ArcGIS へは query とレイヤーの情報だけ（保存は MIKAGE が書く）。ページの誤りなし", () => {

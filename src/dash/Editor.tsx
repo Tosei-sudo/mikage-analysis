@@ -6,14 +6,19 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Check, FieldRow, Note, Notice } from "@/components/app";
+import { Check, CommitInput, FieldRow, Note, Notice } from "@/components/app";
+import { niceWidth } from "../sql/bins";
+import { CALC_KINDS, CALC_UNITS, MAX_CALC, type CalcColumn, type CalcKind, type CalcUnit, calcName } from "./calc";
+import { type ColumnKind, kindsOf } from "./data";
+import { dateMinus, fixDateMinus } from "../sql/dates";
+import { DateMinusNotice } from "../ui/sql/parts";
 import { autoLayer, DRAW_LABEL } from "../map/spec";
 import * as sql from "../ui/sql/state";
 import { chartFromNote } from "../notes/note";
-import { CHART_KINDS, autoSpec, build, seriesOf, type ChartKind } from "../ui/sql/chart-model";
+import { CHART_KINDS, autoSpec, barVertical, build, seriesOf, type ChartKind } from "../ui/sql/chart-model";
 import { ChartLookFields, ChartOptsFields } from "../ui/sql/ChartLook";
 import {
-  DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, KIND_LABEL, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, RECORDS, REFRESH_MINUTES, TIME_BINS, buildChart, buildKinds, buildSql, buildTitle, builtPanel, defaultLink, isParamName, measureName,
+  DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, KIND_LABEL, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, PART_BINS, RECORDS, REFRESH_MINUTES, TIME_BINS, binOf, buildChart, buildKinds, buildSql, buildTitle, builtPanel, defaultLink, isParamName, measureName,
   newGauge, newList, newSelector, selectorSql, splits,
   type BuildSpec, type DataDef, type HeightMode, type LinkMode, type Measure, type Panel, type PanelKind, type TimeBin,
 } from "./model";
@@ -72,9 +77,18 @@ export function PanelEditor() {
     // まとめ方を変えたら、合う形に（日・時ごとは折れ線、月・年ごとは棒）
     const was = p.chart ?? { kind: "bar" as const, x: "", ys: [], color: "" };
     const keep = buildKinds(next).includes(was.kind) && !(b && was.kind === buildKinds(b)[0]);
-    const chart = p.kind === "chart" && patch.time !== undefined && patch.time !== b?.time ? buildChart(next, keep ? was : { ...was, kind: buildKinds(next)[0] }) : p.chart;
+    const chart = p.kind === "chart" && binOf(next) !== binOf(b) ? buildChart(next, keep ? was : { ...was, kind: buildKinds(next)[0] }) : p.chart;
     set({ build: next, chart });
   };
+  const dkinds = isData ? st.dataKinds(p.data) : {};
+  const minus = (isData || p.lang === "sql") && p.text.trim() && !b ? dateMinus(p.text, st.isDateFor(p.text)) : [];
+  /** 項目の列を選ぶ（列の種類に合わないまとめ方は外す）。 */
+  const setGroup = (group: string) => {
+    const k = dkinds[group];
+    setBuild({ group, ...(k === "date" ? { width: undefined } : k === "number" ? { time: "" } : k === "text" ? { time: "", width: undefined } : {}) });
+  };
+  /** 数の項目の幅（「幅ごと」を選んだとき。値の幅をおよそ 10 に分ける）。 */
+  const autoWidth = (group: string) => { const r = st.dataRange(p.data, group); return r ? niceWidth(r[0], r[1]) : 1; };
   /** 反映する形（データから項目・値を選んだときは SQL・グラフ・数値の列をここで作る）。 */
   const finish = (): Panel => tidy(finishKind());
   const finishKind = (): Panel => {
@@ -104,13 +118,14 @@ export function PanelEditor() {
   const chart = p.chart ?? { kind: "bar" as const, x: "", ys: [], color: "" };
   const pickOk = !p.pick || (p.pick.column && isParamName(p.pick.param));
   const close = () => { st.editorPanel.value = null; };
-  const seriesNow = () => {
+  /** 今の結果で描くグラフの中身（系列・並び。結果がなければ null）。 */
+  const modelNow = () => {
     const q = finish();
-    if (!answer || !q.chart) return [];
+    if (!answer || !q.chart) return null;
     const spec = chartFromNote(q.chart, answer.columns) ?? autoSpec(answer.columns, answer.rows);
-    const m = build(answer.columns, answer.rows, answer.rows.map((_r, i) => i), spec);
-    return m ? seriesOf(m) : [];
+    return build(answer.columns, answer.rows, answer.rows.map((_r, i) => i), spec);
   };
+  const seriesNow = () => { const m = modelNow(); return m ? seriesOf(m) : []; };
   const kinds = b ? CHART_KINDS.filter(([k]) => buildKinds(b).includes(k)) : CHART_KINDS;
   // 重ねる先: 格子のパネル（自分と、自分に重ねたパネルがあるときは除く）
   const all = st.layout.value.panels;
@@ -172,11 +187,26 @@ export function PanelEditor() {
               {!dcols.length ? <Notice tone="warn">データ「{p.data}」の読み込み待ち（読めると列を選択可能）</Notice> : null}
               {RECORDS.has(p.kind) ? <FieldRow label="記録"><Note>データの記録をそのまま{p.kind === "map" ? "地図に（位置の列は自動。細かな決め方は「SQL で書く」から）" : "1 件ずつ"}</Note></FieldRow> : null}
               {p.kind === "chart" || p.kind === "table" ? (
-                <FieldRow label="項目" note={p.kind === "table" ? "なしは記録の一覧" : "この列の値ごとに集計（日時はまとめ方で分・時・日・週・月・四半期・年ごと）"}>
-                  <ColumnSelect value={b.group} columns={dcols} none={p.kind === "table" ? "なし（記録の一覧）" : "列を選択"} label="項目の列" onChange={(v) => setBuild({ group: v })} />
-                  <NativeSelect size="sm" value={b.time} aria-label="まとめ方" onChange={(e) => setBuild({ time: e.target.value as TimeBin })}>
-                    {TIME_BINS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
-                  </NativeSelect>
+                <FieldRow label="項目" note={p.kind === "table" ? "なしは記録の一覧" : "この列の値ごとに集計（日時は分〜年ごと、月（1〜12 月）・曜日などの取り出し。数は幅ごと）"}>
+                  <ColumnSelect value={b.group} columns={dcols} none={p.kind === "table" ? "なし（記録の一覧）" : "列を選択"} label="項目の列" onChange={setGroup} />
+                  {b.group && dkinds[b.group] === "number" && !b.time ? (
+                    <>
+                      <NativeSelect size="sm" value={b.width ? "width" : ""} aria-label="まとめ方" onChange={(e) => setBuild({ width: e.target.value === "width" ? autoWidth(b.group) : undefined })}>
+                        <NativeSelectOption value="">そのまま</NativeSelectOption>
+                        <NativeSelectOption value="width">幅ごと</NativeSelectOption>
+                      </NativeSelect>
+                      {b.width ? (
+                        <span className="inline-flex items-center gap-1 text-xs">幅
+                          <CommitInput className="h-7 w-20 text-xs" type="number" min="0" step="any" value={String(b.width)} aria-label="幅"
+                            onCommit={(v) => { const w = Number(v); if (Number.isFinite(w) && w > 0) setBuild({ width: w }); }} />
+                        </span>
+                      ) : null}
+                    </>
+                  ) : b.group && dkinds[b.group] === "text" && !b.time ? null : (
+                    <NativeSelect size="sm" value={b.time} aria-label="まとめ方" onChange={(e) => setBuild({ time: e.target.value as TimeBin, width: undefined })}>
+                      {TIME_BINS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+                    </NativeSelect>
+                  )}
                 </FieldRow>
               ) : null}
               {!RECORDS.has(p.kind) && (p.kind !== "table" || b.group) ? (
@@ -188,7 +218,7 @@ export function PanelEditor() {
                 </FieldRow>
               ) : null}
               {p.kind === "chart" ? (
-                <FieldRow label="グラフ" note={b.time && buildKinds(b)[0] === "bar" ? "月・四半期・年ごとは棒・円" : undefined}>
+                <FieldRow label="グラフ" note={PART_BINS.has(b.time) ? "月（1〜12 月）・曜日・日・時は棒・折れ線・面・円" : b.time && buildKinds(b)[0] === "bar" ? "月・四半期・年ごとは棒・円" : binOf(b) ? "幅ごとは棒・折れ線・面" : undefined}>
                   <NativeSelect size="sm" value={kinds.some(([k]) => k === chart.kind) ? chart.kind : kinds[0][0]} aria-label="グラフの形" onChange={(e) => set({ chart: { ...chart, kind: e.target.value as ChartKind } })}>
                     {kinds.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
                   </NativeSelect>
@@ -206,6 +236,7 @@ export function PanelEditor() {
                   </NativeSelect>
                 ) : null}
                 <Textarea rows={p.kind === "text" || p.kind === "selector" ? 3 : 6} className="font-mono text-xs" value={p.text} aria-label="問い" spellCheck={false} onChange={(e) => set({ text: e.target.value })} />
+                {minus.length ? <DateMinusNotice found={minus} fixLabel="日数の差に直す" onFix={() => set({ text: fixDateMinus(p.text, minus) })} /> : null}
               </FieldRow>
               {p.kind === "chart" ? (
                 <FieldRow label="グラフ" note="横軸なしは結果に合わせて自動">
@@ -256,7 +287,7 @@ export function PanelEditor() {
           {p.kind === "chart" ? (
             <FieldRow label="見た目">
               <div className="flex w-full max-w-md flex-col gap-2">
-                <ChartOptsFields kind={chart.kind} value={chart.opts} series={seriesNow().map((x) => x.name)} onChange={(opts) => set({ chart: { ...chart, opts } })} />
+                <ChartOptsFields kind={chart.kind} value={chart.opts} series={seriesNow().map((x) => x.name)} ordered={(() => { const m = modelNow(); return Boolean(m && barVertical(m, undefined)); })()} onChange={(opts) => set({ chart: { ...chart, opts } })} />
                 <ChartLookFields value={chart} series={seriesNow()} onChange={(v) => set({ chart: { ...chart, colors: v.colors, legend: v.legend } })} />
               </div>
             </FieldRow>
@@ -398,8 +429,51 @@ export function SettingsDialog() {
 interface DraftData extends DataDef {
   /** 開いたときの名前（名前を変えたら付け替える）。"" は新しいデータ。 */
   orig: string;
-  /** 試しに実行した結果（列・行の数）か誤り。 */
-  trial?: { columns: string[]; rows: number } | { error: string };
+  /** 試しに実行した結果（列・行の数・列の種類）か誤り。 */
+  trial?: { columns: string[]; rows: number; kinds: Record<string, ColumnKind> } | { error: string };
+}
+
+/** 計算する列 1 行（名前・種類・元の列・単位）。cols は元の列、dates はそのうちの日時の列。 */
+function CalcRow({ c, cols, dates, bad, onChange, onRemove }: {
+  c: CalcColumn; cols: string[]; dates: string[]; bad: string; onChange: (c: CalcColumn) => void; onRemove: () => void;
+}) {
+  // 名前を変えていなければ、元の列・単位に合わせて名前も変える
+  const put = (patch: Partial<CalcColumn>) => {
+    const next = { ...c, ...patch };
+    onChange(c.name === calcName(c) ? { ...next, name: calcName(next) } : next);
+  };
+  const pick = (value: string, label: string, onPick: (v: string) => void, list = dates) => (
+    <NativeSelect size="sm" value={value} aria-label={label} aria-invalid={!value} onChange={(e) => onPick(e.target.value)}>
+      <NativeSelectOption value="">{label}</NativeSelectOption>
+      {(value && !list.includes(value) ? [value, ...list] : list).map((x) => <NativeSelectOption key={x} value={x}>{x}</NativeSelectOption>)}
+    </NativeSelect>
+  );
+  return (
+    <div className="calcRow flex flex-wrap items-center gap-1.5 text-xs">
+      <Input className="h-7 w-52 text-xs" value={c.name} aria-label="計算する列の名前" aria-invalid={Boolean(bad)} onChange={(e) => onChange({ ...c, name: e.target.value })} />
+      <span>＝</span>
+      <NativeSelect size="sm" value={c.kind} aria-label="計算の種類" onChange={(e) => put({ kind: e.target.value as CalcKind, to: "", by: "" })}>
+        {CALC_KINDS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+      </NativeSelect>
+      {c.kind === "diff" ? (
+        <>{pick(c.from, "始めの日時", (v) => put({ from: v }))}<span>から</span>{pick(c.to, "終わりの日時", (v) => put({ to: v }))}<span>まで</span></>
+      ) : (
+        <>
+          {pick(c.from, "日時の列", (v) => put({ from: v }))}
+          <NativeSelect size="sm" value={c.by} aria-label="ごとに分ける列" onChange={(e) => put({ by: e.target.value })}>
+            <NativeSelectOption value="">すべてで 1 つの並び</NativeSelectOption>
+            {cols.filter((x) => !/^SHAPE$/i.test(x)).map((x) => <NativeSelectOption key={x} value={x}>{x}ごと</NativeSelectOption>)}
+          </NativeSelect>
+        </>
+      )}
+      <span>・単位</span>
+      <NativeSelect size="sm" value={c.unit} aria-label="単位" onChange={(e) => put({ unit: e.target.value as CalcUnit })}>
+        {CALC_UNITS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+      </NativeSelect>
+      <Button variant="ghost" size="icon-xs" aria-label="この計算する列を削除" onClick={onRemove}><XIcon /></Button>
+      {bad ? <span className="text-destructive">{bad}</span> : null}
+    </div>
+  );
 }
 
 export function DataDialog() {
@@ -414,7 +488,18 @@ export function DataDialog() {
   }, [open]);
   if (!open) return null;
   const close = () => { st.dataOpen.value = false; };
-  const colsOf = (d: DraftData) => (d.trial && "columns" in d.trial ? d.trial.columns : st.dataColumns(d.orig || d.name));
+  // 読んだ列（計算する列は除く）と、その種類
+  const colsOf = (d: DraftData) => {
+    const own = new Set((d.calc ?? []).map((c) => c.name));
+    return (d.trial && "columns" in d.trial ? d.trial.columns : st.dataColumns(d.orig || d.name)).filter((c) => !own.has(c));
+  };
+  const kindsFor = (d: DraftData): Record<string, ColumnKind> => (d.trial && "kinds" in d.trial ? d.trial.kinds : st.dataKinds(d.orig || d.name));
+  const calcBad = (d: DraftData) => (d.calc ?? []).map((c, j) => {
+    if (!c.name.trim()) return "名前を入力";
+    if (colsOf(d).some((x) => x.toLowerCase() === c.name.trim().toLowerCase()) || (d.calc ?? []).findIndex((x) => x.name.trim().toLowerCase() === c.name.trim().toLowerCase()) !== j) return "同じ名前の列あり";
+    if (!c.from || (c.kind === "diff" && !c.to)) return "日時の列を選択";
+    return "";
+  });
   const set = (i: number, patch: Partial<DraftData>) => setDefs(defs.map((d, k) => (k === i ? { ...d, ...patch } : d)));
   const names = defs.map((d) => d.name);
   const bad = defs.map((d, i) => (!isDataName(d.name) ? "名前は文字で始まり、文字・数字・_ のみ（__ で始まる名前は不可）" : names.indexOf(d.name) !== i ? "同じ名前のデータあり" : ""));
@@ -424,7 +509,8 @@ export function DataDialog() {
     try {
       const a = await sql.query(d.lang, d.text, st.values.peek(), { force: true, shape: st.wantsShapeFor("data", d.text) });
       const key = d.key || guessKey(a.columns, a.rows);
-      setDefs((now) => now.map((x, k) => (k === i ? { ...x, key, trial: { columns: a.columns, rows: a.rows.length } } : x)));
+      const kinds = kindsOf(a.columns, a.rows);
+      setDefs((now) => now.map((x, k) => (k === i ? { ...x, key, trial: { columns: a.columns, rows: a.rows.length, kinds: Object.fromEntries(a.columns.map((c, j) => [c, kinds[j]])) } } : x)));
     } catch (e) {
       setDefs((now) => now.map((x, k) => (k === i ? { ...x, trial: { error: (e as Error).message } } : x)));
     } finally {
@@ -437,12 +523,13 @@ export function DataDialog() {
     setDefs([...defs, { name: `データ${n}`, lang: "sql", text: "", key: "", orig: "" }]);
   };
   const linkOk = (l: DataLink) => names.includes(l.from) && names.includes(l.to) && l.from !== l.to && l.fromColumn && l.toColumn;
-  const ok = bad.every((b) => !b) && links.every(linkOk);
+  const ok = bad.every((b) => !b) && links.every(linkOk) && defs.every((d) => calcBad(d).every((x) => !x));
   const apply = () => {
     const renames: Record<string, string> = {};
     for (const d of defs) if (d.orig && d.orig !== d.name) renames[d.orig] = d.name;
     const fixed = links.map((l) => ({ ...l }));
-    st.setDataDefs(defs.map(({ name, lang, text, key, time }) => ({ name, lang, text, key, ...(time ? { time } : {}) })), fixed, renames);
+    st.setDataDefs(defs.map(({ name, lang, text, key, time, calc }) => ({ name, lang, text, key, ...(time ? { time } : {}),
+      ...(calc?.length ? { calc: calc.map((c) => ({ ...c, name: c.name.trim() })) } : {}) })), fixed, renames);
     close();
   };
   const column = (data: string, value: string, onChange: (v: string) => void, label: string) => {
@@ -481,6 +568,10 @@ export function DataDialog() {
                   </NativeSelect>
                   <Button variant="outline" size="xs" disabled={!d.text.trim() || Boolean(busy)} onClick={() => void tryRun(i)}>試しに実行</Button>
                   <Textarea rows={4} className="font-mono text-xs" value={d.text} aria-label="データの問い" spellCheck={false} onChange={(e) => set(i, { text: e.target.value, trial: undefined })} />
+                  {(() => {
+                    const minus = d.lang === "sql" ? dateMinus(d.text, sql.isDateIn(d.text)) : [];
+                    return minus.length ? <DateMinusNotice found={minus} fixLabel="日数の差に直す" onFix={() => set(i, { text: fixDateMinus(d.text, minus), trial: undefined })} /> : null;
+                  })()}
                   {d.trial ? <Note className="w-full">{"error" in d.trial ? d.trial.error : `${d.trial.rows.toLocaleString("ja-JP")} 行・列 ${d.trial.columns.join("、")}`}</Note>
                     : loaded?.state === "done" ? <Note className="w-full">読み込み済み {loaded.rows?.toLocaleString("ja-JP")} 行</Note> : null}
                 </FieldRow>
@@ -496,6 +587,26 @@ export function DataDialog() {
                     </NativeSelect>
                   </FieldRow>
                 ) : null}
+                <FieldRow label="計算する列" note="日時の差・前の記録からの間隔を数の列として足す（項目・値・条件・色のルールで使用可能）">
+                  <div className="flex w-full flex-col gap-1">
+                    {(d.calc ?? []).map((c, j) => {
+                      const kinds = kindsFor(d);
+                      const dates = cols.filter((x) => kinds[x] === "date" || !(x in kinds));
+                      return <CalcRow key={j} c={c} cols={cols} dates={dates} bad={calcBad(d)[j]}
+                        onChange={(x) => set(i, { calc: (d.calc ?? []).map((y, k) => (k === j ? x : y)) })}
+                        onRemove={() => set(i, { calc: (d.calc ?? []).filter((_y, k) => k !== j) })} />;
+                    })}
+                    <div>
+                      <Button variant="outline" size="xs" disabled={!cols.length || (d.calc?.length ?? 0) >= MAX_CALC} onClick={() => {
+                        const kinds = kindsFor(d);
+                        const dates = cols.filter((x) => kinds[x] === "date");
+                        const c = { kind: "diff" as const, from: dates[0] ?? "", to: dates[1] ?? "", by: "", unit: "day" as const };
+                        set(i, { calc: [...(d.calc ?? []), { ...c, name: calcName(c) }] });
+                      }}><PlusIcon />計算する列を追加</Button>
+                      {!cols.length ? <Note className="inline pl-2">列が読めると追加可能（「試しに実行」）</Note> : null}
+                    </div>
+                  </div>
+                </FieldRow>
               </section>
             );
           })}

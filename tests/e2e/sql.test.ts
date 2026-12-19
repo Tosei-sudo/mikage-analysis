@@ -177,6 +177,41 @@ describe("SQL", () => {
     await page.click(".sqlBar button:has-text('SQL')");
   });
 
+  it("日付: 日時の列どうしの引き算に注意し「日数の差に直して実行」。月でまとめる（関数・簡易集計）", async () => {
+    const raw = await run("SELECT IMG_ID, ACQ_TIME, REG_TIME, REG_TIME - ACQ_TIME AS d FROM TBL_IMAGE_CATALOG ORDER BY IMG_ID");
+    expect(raw.error).toBe("");
+    expect(raw.rows!.every((r) => r[3] === 0)).toBe(true);
+    expect(await page.textContent(".dateMinus")).toContain("REG_TIME - ACQ_TIME");
+    await page.click(".dateMinus button");
+    await page.waitForTimeout(100);
+    await idle();
+    expect(await page.inputValue(".editor textarea")).toContain("DAYS_BETWEEN(ACQ_TIME, REG_TIME) AS d");
+    const fixed = await outcome();
+    const days = (a: unknown, b: unknown) => (Date.parse(String(b).replace(" ", "T") + "Z") - Date.parse(String(a).replace(" ", "T") + "Z")) / 86_400_000;
+    expect(fixed.rows!.map((r) => Number(r[3]).toFixed(6))).toEqual(raw.rows!.map((r) => days(r[1], r[2]).toFixed(6)));
+    expect(fixed.rows!.some((r) => r[3] !== 0)).toBe(true);
+    expect(await page.locator(".dateMinus").count()).toBe(0);
+    const month = await run("SELECT MONTH(ACQ_TIME) AS m, COUNT(*) AS n, AVG(DAYS_BETWEEN(ACQ_TIME, REG_TIME)) AS avg FROM TBL_IMAGE_CATALOG GROUP BY 1 ORDER BY 1");
+    expect(month.error).toBe("");
+    expect(month.rows!.reduce((a, r) => a + Number(r[1]), 0)).toBe(raw.rows!.length);
+    // 簡易集計: 日時の列に「まとめ方」
+    await page.click(".sqlBar button:has-text('簡易集計')");
+    await page.selectOption(".builder select >> nth=0", "TBL_IMAGE_CATALOG");
+    while (await page.locator(".builder button:has-text('削除')").count()) await page.locator(".builder button:has-text('削除')").first().click();
+    await page.selectOption(".builder select[aria-label=グループの列を追加]", "t0.ACQ_TIME");
+    await page.selectOption(".builder select[aria-label=まとめ方]", "monthOfYear");
+    if (!(await page.locator(".builder select[aria-label=集計の方法]").count())) await page.click(".builder button:has-text('集計を追加')");
+    expect(await page.textContent(".builder pre.preview")).toContain(`MONTH(t0."ACQ_TIME") || ' 月' AS "ACQ_TIME（月（1〜12 月））"`);
+    await page.click(".sqlBar button.primary");
+    await page.waitForTimeout(100);
+    await idle();
+    const built = await outcome();
+    expect(built.error).toBe("");
+    expect(built.columns).toEqual(["ACQ_TIME（月（1〜12 月））", "件数"]);
+    expect(built.rows!.map((r) => r[1])).toEqual(month.rows!.map((r) => r[1]));
+    await page.click(".sqlBar button:has-text('SQL')");
+  });
+
   it("ページのエラーがなく、外へは何も読みに行かない", () => {
     expect(errors).toEqual([]);
     expect(outside).toEqual([]);

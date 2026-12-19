@@ -3,6 +3,8 @@ import type { ComponentProps, ReactNode } from "react";
 import { ChevronRightIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/app";
+import type { DateMinus } from "../../sql/dates";
 
 /** 左の一覧の入れ物（SQL・SPARQL で同じ）。 */
 export function NavBox({ children }: { children: ReactNode }) {
@@ -108,3 +110,14 @@ export const CHART = {
   note: "absolute right-2 bottom-1",
   tip: "chartTip pointer-events-none absolute z-[4] rounded-md border bg-popover px-2 py-1 text-xs whitespace-nowrap text-popover-foreground shadow-md",
 } as const;
+
+/** 日時の列どうしの引き算の注意（日時は文字のため年の差になる）と、DAYS_BETWEEN に直すボタン。 */
+export function DateMinusNotice({ found, fixLabel = "日数の差に直して実行", onFix }: { found: DateMinus[]; fixLabel?: string; onFix?: () => void }) {
+  if (!found.length) return null;
+  return (
+    <Notice tone="warn" className="dateMinus">
+      {`日時の列どうしの引き算（${found.map((f) => f.text).join("、")}）は文字の引き算のため、日数ではなく年の差（多くは 0）。日数は DAYS_BETWEEN(始め, 終わり)、時間は HOURS_BETWEEN、分は MINUTES_BETWEEN`}
+      {onFix ? <> <Button variant="outline" size="xs" className="ml-1 align-middle" onClick={onFix}>{fixLabel}</Button></> : null}
+    </Notice>
+  );
+}

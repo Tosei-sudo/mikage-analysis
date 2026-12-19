@@ -28,6 +28,24 @@ export function typesOf(columns: string[], rows: SqlValue[][]): ColumnType[] {
   });
 }
 
+export type ColumnKind = "number" | "date" | "text";
+const DATE = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?(?:Z|[+-]\d{2}:?\d{2})?$/;
+
+/** 列の種類（数だけ → 数、日時の文字が 9 割以上 → 日時、ほかは文字。値がなければ文字）。 */
+export function kindsOf(columns: string[], rows: SqlValue[][]): ColumnKind[] {
+  return columns.map((_c, i) => {
+    let n = 0, num = 0, date = 0;
+    for (const r of rows.length > 5000 ? rows.slice(0, 5000) : rows) {
+      const v = r[i];
+      if (v === null || v === undefined) continue;
+      n++;
+      if (typeof v === "number" || typeof v === "bigint") num++;
+      else if (typeof v === "string" && DATE.test(v)) date++;
+    }
+    return !n ? "text" : num === n ? "number" : date >= n * 0.9 ? "date" : "text";
+  });
+}
+
 /**
  * 同じ名前の列（SELECT *, SHAPE の SHAPE・結合した表の ID など。SQLite は大文字・小文字を問わない）を表に入れられる形に:
  * 前の同じ名前の列と値がすべて同じなら落とし、違えば「名前_2」…と名前を変える。
@@ -60,7 +78,7 @@ export function uniqueColumns(t: Table): Table {
 
 export class DataStore {
   private db: Database | null = null;
-  private tables = new Map<string, { table: string; columns: string[]; rows: number; time: string }>();
+  private tables = new Map<string, { table: string; columns: string[]; rows: number; time: string; kinds: Record<string, ColumnKind> }>();
   /** 今の一時ビューの中身（同じなら作り直さない）。 */
   private views = new Map<string, string>();
   private seq = 0;
@@ -82,6 +100,20 @@ export class DataStore {
 
   rows(name: string): number {
     return this.tables.get(name)?.rows ?? 0;
+  }
+
+  /** 列の種類（列の名前 → 数・日時・文字）。 */
+  kinds(name: string): Record<string, ColumnKind> {
+    return this.tables.get(name)?.kinds ?? {};
+  }
+
+  /** 数の列の最小・最大（なければ null）。 */
+  range(name: string, column: string): [number, number] | null {
+    const t = this.tables.get(name);
+    if (!t || !this.db || !t.columns.includes(column)) return null;
+    const c = quoteName(column);
+    const [lo, hi] = this.db.db.selectArray(`SELECT MIN(${c}), MAX(${c}) FROM ${quoteName(t.table)}`) ?? [];
+    return typeof lo === "number" && typeof hi === "number" ? [lo, hi] : null;
   }
 
   /** 期間で絞る日時の列の見当（なければ ""）。 */
@@ -108,7 +140,8 @@ export class DataStore {
     const columns: Column[] = t.columns.map((c, i) => ({ name: c, type: types[i] }));
     this.dropView(name);
     db.add(table, columns, t.rows);
-    this.tables.set(name, { table, columns: [...t.columns], rows: t.rows.length, time: guessTimeColumn(t.columns, t.rows) });
+    const kinds = kindsOf(t.columns, t.rows);
+    this.tables.set(name, { table, columns: [...t.columns], rows: t.rows.length, time: guessTimeColumn(t.columns, t.rows), kinds: Object.fromEntries(t.columns.map((c, i) => [c, kinds[i]])) });
     this.version++;
   }
 
