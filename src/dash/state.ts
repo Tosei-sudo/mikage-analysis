@@ -20,6 +20,7 @@ import { isEmpty, selectorFromText, selectorKey, selectorLabel, selectorText, se
 import { isPeriod, periodLabel, periodRange, periodWhere } from "./period";
 import { type Metric, expandMetrics, metricsFor, renameMetric } from "./metrics";
 import { type DrillStep, canDrill, drillBuild, drillSql, levelAt, stepLabel } from "./drill";
+import { newGoal } from "./forecast";
 import { type CompareHow, type Shift, compareRange, shiftOf } from "./compare";
 import { type Fired, checkAlerts, panelLevels } from "./alerts";
 import { type Arrange, arrange } from "./arrange";
@@ -949,6 +950,7 @@ export function blankPanel(kind: PanelKind): Panel {
     ...(kind === "gauge" ? { gauge: newGauge() } : {}),
     ...(kind === "list" ? { list: newList() } : {}),
     ...(kind === "selector" ? { selector: newSelector(), dock: "" as const } : {}),
+    ...(kind === "goal" ? { goal: newGoal() } : {}),
   };
 }
 

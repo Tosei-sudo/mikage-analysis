@@ -1,8 +1,8 @@
 // ダッシュボードの画面: 一覧（自分の・全員の）と、開いたダッシュボード（12 列の格子に並べたパネル、共通の条件、編集）。
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import {
   ArrowLeftIcon, CopyIcon, DatabaseIcon, EllipsisIcon, ExpandIcon, HouseIcon, LayoutTemplateIcon, LinkIcon, Minimize2Icon, PencilIcon, PlusIcon, Redo2Icon, RefreshCwIcon,
-  SettingsIcon, ShrinkIcon, SparklesIcon, StarIcon, Undo2Icon, XIcon, AlignHorizontalSpaceAroundIcon,
+  SettingsIcon, ShrinkIcon, SparklesIcon, StarIcon, Undo2Icon, XIcon, AlignHorizontalSpaceAroundIcon, MessageSquareTextIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
@@ -28,7 +28,10 @@ import { DataViewDialog, Empty, PanelInfo, SplashDialog, hasRows, panelTitle, sa
 import { BookmarksDialog, BookmarksMenu, PeriodBar, RecordsDialog, SuggestDialog, TemplatesDialog } from "./EasyParts";
 import { ARRANGES } from "./arrange";
 import { prefs, toggleFav, toggleHome } from "./prefs";
-import { canShowOnMap } from "../core/mikage";
+import { canShowOnMap, mikage } from "../core/mikage";
+import { AlertBanner, BackButton, CompareLine, DrillCrumbs, ExportMenu, TimeBar, compareView } from "./AdvancedParts";
+import { AlertsDialog, MetricsDialog, WordsDialog, alertsOpen, metricsOpen, wordsOpen } from "./AdvancedDialogs";
+import { GoalBody } from "./GoalPanel";
 
 /** 編集中にパネルを運んで端に寄せたとき、自動でスクロールし始める幅（px）と、1 こまに動く量の上限（px）。 */
 const EDGE_PX = 56;
@@ -212,11 +215,23 @@ function PanelBody({ p, docked = "" }: { p: Panel; docked?: "" | "top" | "side" 
     <div className="flex h-full min-h-0 flex-col">
       {r.state === "error" ? <Notice tone="bad" className="mb-1">{r.error}</Notice> : null}
       {r.scriptError ? <Note className="pb-1 text-destructive">{r.scriptError}</Note> : null}
-      <div className="min-h-0 flex-1">
-        <KindBody p={p} a={a} r={r} />
-      </div>
+      <Compared p={p} a={a} r={r} />
       {a.cut ? <Note className="pt-1">結果が多いため一部のみ</Note> : null}
     </div>
+  );
+}
+
+/** 前の期間と比べるパネル: グラフ・表は前の期間の値を並べ、数値・ゲージは下に増減。 */
+function Compared({ p, a, r }: { p: Panel; a: Answer; r: st.PanelResult }) {
+  const v = useMemo(() => compareView(p, a, r), [p, a, r]);
+  return (
+    <>
+      <div className="min-h-0 flex-1">
+        <KindBody p={v.p} a={v.a} r={r} />
+      </div>
+      {v.note ? <Note className="pt-1">{v.note}</Note> : null}
+      {p.kind === "number" || p.kind === "gauge" ? <CompareLine p={p} a={a} r={r} /> : null}
+    </>
   );
 }
 
@@ -231,6 +246,7 @@ function KindBody({ p, a, r }: { p: Panel; a: Answer; r: st.PanelResult }) {
     case "map": return <MapBody p={p} a={a} r={r} />;
     case "text": return <TextBody p={p} a={a} />;
     case "selector": return <SelectorBody p={p} r={r} />;
+    case "goal": return <GoalBody p={p} a={a} />;
   }
 }
 
@@ -265,9 +281,14 @@ function PanelBox({ p, narrow, onGrab }: { p: Panel; narrow: boolean; onGrab: (e
     ? { gridColumn: "1 / -1", gridRow: `span ${p.h}` }
     : { gridColumn: `${p.x + 1} / span ${p.w}`, gridRow: `${p.y + 1} / span ${p.h}` };
   const title = panelTitle(shown);
+  // 知らせの当たったパネルは縁の色（重ねたパネルはどれか 1 つでも）
+  const levels = st.alertLevels.value;
+  const alert = tabs.some((t) => levels[t.id] === "bad") ? "bad" : tabs.some((t) => levels[t.id] === "warn") ? "warn" : "";
   return (
-    <section aria-label={title || KIND_LABEL[shown.kind]} data-panel={p.id} data-shown={shown.id} data-kind={shown.kind}
-      className={cn("dashPanel relative flex min-h-0 min-w-0 flex-col rounded-lg border bg-card shadow-xs", editing && "ring-1 ring-primary/20", big && "dashBig fixed inset-6 z-40 shadow-lg")} style={style}>
+    <section aria-label={title || KIND_LABEL[shown.kind]} data-panel={p.id} data-shown={shown.id} data-kind={shown.kind} data-alert={alert || undefined} tabIndex={alert ? -1 : undefined}
+      className={cn("dashPanel relative flex min-h-0 min-w-0 flex-col rounded-lg border bg-card shadow-xs", editing && "ring-1 ring-primary/20",
+        alert === "bad" ? "border-destructive ring-2 ring-destructive/70" : alert === "warn" ? "border-amber-400 ring-2 ring-amber-400/80" : "",
+        big && "dashBig fixed inset-6 z-40 shadow-lg")} style={style}>
       <header className={cn("flex h-8 shrink-0 items-center gap-1.5 px-2.5 select-none", editing && !big && "cursor-move touch-none")}
         onPointerDown={editing && !big ? (e) => onGrab(e, p, "move") : undefined}
         onDoubleClick={editing ? undefined : (e) => { if (!(e.target as HTMLElement).closest("button")) st.maximized.value = big ? null : p.id; }}>
@@ -291,8 +312,9 @@ function PanelBox({ p, narrow, onGrab }: { p: Panel; narrow: boolean; onGrab: (e
         {big ? <Button variant="ghost" size="icon-xs" aria-label="元の大きさに戻す" title="元の大きさに戻す（Esc）" onClick={() => { st.maximized.value = null; }}><Minimize2Icon /></Button> : null}
         <PanelMenu p={shown} />
       </header>
-      <div className="min-h-0 flex-1 px-2.5 pb-2.5">
-        <PanelBody key={shown.id} p={shown} />
+      <div className="flex min-h-0 flex-1 flex-col px-2.5 pb-2.5">
+        <DrillCrumbs p={shown} />
+        <div className="min-h-0 flex-1"><PanelBody key={shown.id} p={shown} /></div>
       </div>
       {editing && !narrow && !big ? (
         <span role="presentation" title="大きさを変える" className="absolute right-0.5 bottom-0.5 size-3.5 cursor-se-resize touch-none rounded-sm border-r-2 border-b-2 border-primary/60"
@@ -445,6 +467,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
   return (
     <div className="dashBar flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-4 py-2 md:flex-nowrap">
       {full ? null : <Button variant="ghost" size="sm" onClick={() => void st.close()} aria-label="一覧に戻る"><ArrowLeftIcon />一覧</Button>}
+      <BackButton />
       <div className="min-w-0 flex-1">
         <h2 id="dashTitle" className="overflow-hidden text-base font-semibold text-ellipsis whitespace-nowrap">{it.title}{st.dirty.value ? " *" : ""}</h2>
         {it.description ? <div className="overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground">{it.description}</div> : null}
@@ -456,6 +479,11 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button id="dashAddPanel" variant="outline" size="sm"><PlusIcon />パネルを追加</Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              <DropdownMenuItem id="dashWords" disabled={!mikage.words} onSelect={() => { wordsOpen.value = true; }}
+                title={mikage.words ? "作りたいパネルを言葉で（MIKAGE の生成 AI が問いを作成）" : "MIKAGE の生成 AI（ミカゲと話す）の設定なし"}>
+                <MessageSquareTextIcon />言葉で作る…
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
               {PANEL_KINDS.map(([k, label]) => <DropdownMenuItem key={k} onSelect={() => { st.editorPanel.value = st.blankPanel(k); }}>{label}</DropdownMenuItem>)}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -469,14 +497,19 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
           </DropdownMenu>
           <Button id="dashData" variant="outline" size="sm" onClick={() => { st.dataOpen.value = true; }} title="連動の元になるデータ（記録 1 件が 1 行の問い）とつなぐ列"><DatabaseIcon />データ…</Button>
           <Button variant="outline" size="sm" onClick={() => { st.settingsOpen.value = true; }}><SettingsIcon />設定…</Button>
-          {it.id ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="ダッシュボードの操作"><EllipsisIcon /></Button></DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem variant="destructive" onSelect={() => void st.removeNow()}>削除…</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button id="dashMore" variant="outline" size="icon" aria-label="ダッシュボードの操作"><EllipsisIcon /></Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem id="dashMetrics" onSelect={() => { metricsOpen.value = true; }}>指標…（計算した値に名前）</DropdownMenuItem>
+              <DropdownMenuItem id="dashAlerts" onSelect={() => { alertsOpen.value = true; }}>知らせ…（しきい値）</DropdownMenuItem>
+              {it.id ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" onSelect={() => void st.removeNow()}>削除…</DropdownMenuItem>
+                </>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button variant="outline" size="sm" onClick={() => void st.cancelEdit()}>やめる</Button>
           <Button id="dashSave" size="sm" onClick={() => void st.saveNow()}>保存</Button>
         </>
@@ -492,6 +525,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
           </label>
           <Button variant="outline" size="sm" onClick={() => st.runAll()}><RefreshCwIcon />更新</Button>
           {it.id ? <ShareButton /> : null}
+          <ExportMenu />
           {!ro && it.id ? <Button variant="outline" size="sm" onClick={() => void st.duplicate()} title="自分のダッシュボードとして保存"><CopyIcon />複製</Button> : null}
           {st.canEdit.value ? <Button id="dashEdit" variant="outline" size="sm" onClick={() => st.startEdit()}><PencilIcon />編集</Button> : null}
           {!ro && !st.canEdit.value && it.id ? <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title="作成者以外は変更不可。「複製」で自分のものに">{it.owner} 作成</span> : null}
@@ -618,7 +652,9 @@ function Board() {
     <div ref={root} className="dashBoard flex min-h-0 flex-1 flex-col bg-background">
       {st.maximized.value ? <div role="presentation" className="fixed inset-0 z-30 bg-background/80 backdrop-blur-[1px]" onClick={() => { st.maximized.value = null; }} /> : null}
       <Toolbar full={full} toggleFull={toggleFull} />
+      <AlertBanner />
       <PeriodBar />
+      <TimeBar />
       <Params />
       <Docked where="top" />
       <LinkBar />
@@ -652,6 +688,9 @@ export function DashView() {
       <SuggestDialog />
       <BookmarksDialog />
       <RecordsDialog />
+      <WordsDialog />
+      <MetricsDialog />
+      <AlertsDialog />
     </div>
   );
 }

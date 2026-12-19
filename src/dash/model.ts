@@ -54,8 +54,8 @@ export const KIND_LABEL = Object.fromEntries(PANEL_KINDS) as Record<PanelKind, s
 const GROUPED = new Set<PanelKind>(["chart", "table"]);
 /** 1 つの値を見せる種類。 */
 export const ONE_VALUE = new Set<PanelKind>(["number", "gauge"]);
-/** 記録の一覧を見せる種類（データから作ると SELECT *）。 */
-export const RECORDS = new Set<PanelKind>(["map", "list", "details"]);
+/** 記録の一覧を見せる種類（データから作ると SELECT *。目標・見通しは記録を日時で足す）。 */
+export const RECORDS = new Set<PanelKind>(["map", "list", "details", "goal"]);
 
 /** 色の決まりの比べ方。 */
 export type RuleOp = ">" | ">=" | "<" | "<=" | "=" | "!=";
