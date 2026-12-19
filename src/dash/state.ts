@@ -955,7 +955,9 @@ export function blankPanel(kind: PanelKind): Panel {
 }
 
 /** パネルを入れる（同じ id があれば置き換え、なければ空いているところに足す）。 */
-export function putPanel(p: Panel): void {
+export function putPanel(given: Panel): void {
+  // データから項目と値を選んだパネルは、SQL・グラフをここで（ひな形・言葉・式から入れたときも）
+  const p = given.data && given.build && !given.text.trim() ? builtPanel(given) : given;
   const panels = layout.peek().panels;
   const had = panels.find((x) => x.id === p.id);
   let next: Panel[];
@@ -1540,7 +1542,9 @@ export function setMetrics(metrics: Metric[], renames: Record<string, string> = 
     let text = p.text;
     for (const [a, b] of moved) text = renameMetric(text, a, b);
     const m = p.build?.metric ? moved.find(([a]) => a === p.build!.metric)?.[1] : undefined;
-    return text === p.text && !m ? p : { ...p, text, ...(m && p.build ? { build: { ...p.build, metric: m } } : {}) };
+    // データから作ったパネルは、新しい名前で作り直す（値の列の名前・グラフの値も）
+    if (m && p.build && p.data) return builtPanel({ ...p, build: { ...p.build, metric: m } });
+    return text === p.text ? p : { ...p, text };
   }) : l.panels;
   if (panels !== l.panels) {
     together(() => {
