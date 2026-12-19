@@ -17,6 +17,11 @@ import { getArea, getLength } from "ol/sphere";
 import DragBox from "ol/interaction/DragBox";
 import Draw from "ol/interaction/Draw";
 import DragPan from "ol/interaction/DragPan";
+import DoubleClickZoom from "ol/interaction/DoubleClickZoom";
+import Modify from "ol/interaction/Modify";
+import Collection from "ol/Collection";
+import MultiPoint from "ol/geom/MultiPoint";
+import { altKeyOnly, doubleClick, singleClick } from "ol/events/condition";
 import type { Geometry } from "ol/geom";
 import type { Extent } from "ol/extent";
 import { fromLonLat, toLonLat } from "ol/proj";
@@ -40,7 +45,7 @@ import { symbolOf } from "../ui/map/ctl";
 import { markCanvas } from "../icons/icons";
 import type { Look } from "./script";
 import { measureText } from "./values";
-import { hasShape, type DrawKind, type Shape } from "./drawn";
+import { hasShape, partsOf, type DrawAsk, type DrawKind, type Shape } from "./drawn";
 
 const surface = () => cssColor("--surface") || "#ffffff";
 const ink = () => cssColor("--foreground") || "#1d2433";
@@ -144,8 +149,18 @@ export class PanelMap {
   private drawPolygon: Draw;
   /** 描いた形・部品の今の形（地図の上に重ねる）。 */
   private sketch = new VectorSource();
+  private sketchLayer: VectorLayer<VectorSource>;
   /** 描き終えた（経度・緯度の形）。 */
   onDrawn: (shape: Shape) => void = () => {};
+  /** 部品の範囲を地図で直している（vertices: 頂点を動かす。remove: 押した部分を外す）。 */
+  private editing: { owner: string; how: "vertices" | "remove" } | null = null;
+  private modify: Modify;
+  /** 頂点を直している部品の部分（Modify が動かす）。 */
+  private editFeatures = new Collection<Feature<Geometry>>();
+  /** 頂点を直した（経度・緯度の形: 部品の範囲すべて）。 */
+  onEdited: (shape: Shape) => void = () => {};
+  /** 部分を消すで押した部分（partsOf の順の番号）。 */
+  onPart: (index: number) => void = () => {};
 
   constructor(target: HTMLElement, private onPick: (hit: Hit | null, add: boolean, pixel: number[]) => void, private onHover: (text: string, x: number, y: number) => void,
     private onArea: (rows: Map<string, number[]>, add: boolean, extent: boolean) => void = () => {}, onMove: () => void = () => {}) {
@@ -155,7 +170,12 @@ export class PanelMap {
       view: new View({ center: fromLonLat([137.5, 37.5]), zoom: 4, maxZoom: 21 }),
     });
     this.map.on("singleclick", (e) => {
-      if (this.tool || this.drawing) return;
+      if (this.editing?.how === "remove") {
+        const part = this.partAt(e.pixel);
+        if (part !== null) this.onPart(part);
+        return;
+      }
+      if (this.tool || this.drawing || this.editing) return;
       const ev = e.originalEvent as MouseEvent;
       this.onPick(this.hitAt(e.pixel), ev.ctrlKey || ev.metaKey || ev.shiftKey, e.pixel);
     });
@@ -212,7 +232,8 @@ export class PanelMap {
       this.map.addInteraction(i);
     }
     // 入力の部品の点・範囲（描いた形は部品のものになり、地図の上には sketch で出す）
-    this.map.addLayer(new VectorLayer({ source: this.sketch, zIndex: 10_001, style: sketchStyle }));
+    this.sketchLayer = new VectorLayer({ source: this.sketch, zIndex: 10_001, style: sketchStyle });
+    this.map.addLayer(this.sketchLayer);
     const drawStyle = new Style({ stroke: new Stroke({ color: SKETCH, width: 2, lineDash: [6, 4] }), fill: new Fill({ color: rgba(SKETCH, 0.12) }),
       image: new CircleStyle({ radius: 5, stroke: new Stroke({ color: SKETCH, width: 2 }), fill: new Fill({ color: rgba(SKETCH, 0.3) }) }) });
     this.drawPoint = new Draw({ type: "Point", stopClick: true, style: drawStyle });
@@ -233,11 +254,41 @@ export class PanelMap {
       d.setActive(false);
       this.map.addInteraction(d);
     }
+    // 頂点を直す: 頂点をドラッグで動かす・辺をドラッグで頂点を足す・ダブルクリック（Alt＋クリック）で頂点を消す
+    this.modify = new Modify({
+      features: this.editFeatures, pixelTolerance: 12,
+      deleteCondition: (e) => doubleClick(e) || (altKeyOnly(e) && singleClick(e)),
+      style: new Style({ image: new CircleStyle({ radius: 7, stroke: new Stroke({ color: SKETCH, width: 2 }), fill: new Fill({ color: "#ffffff" }) }) }),
+    });
+    this.modify.on("modifyend", () => {
+      const ed = this.editing;
+      if (ed?.how !== "vertices") return;
+      const rings: [number, number][][] = [];
+      for (const f of this.editFeatures.getArray()) {
+        const g = f.getGeometry();
+        if (!(g instanceof Polygon)) continue;
+        for (const ring of g.getCoordinates()) {
+          const r = ring.map((c) => toLonLat(c) as [number, number]);
+          if (r.length > 1) r.pop();
+          if (r.length >= 3) rings.push(r);
+        }
+      }
+      if (rings.length) this.onEdited({ kind: "polygon", rings });
+    });
+    this.modify.setActive(false);
+    this.map.addInteraction(this.modify);
     this.map.on("moveend", () => { if (this.byExtent) this.extentRows(); });
     this.map.on("pointermove", (e) => {
       if (e.dragging) return;
       const hit = this.hitAt(e.pixel);
-      (this.map.getTargetElement() as HTMLElement).style.cursor = hit && !this.drawing ? "pointer" : this.drawing ? "crosshair" : "";
+      const el = this.map.getTargetElement() as HTMLElement;
+      if (this.editing) {
+        // 部分を消す: 消せる部分の上で指の形。頂点を直す: Modify の印に任せる
+        el.style.cursor = this.editing.how === "remove" && this.partAt(e.pixel) !== null ? "pointer" : "";
+        this.onHover("", 0, 0);
+        return;
+      }
+      el.style.cursor = hit && !this.drawing ? "pointer" : this.drawing ? "crosshair" : "";
       this.onHover(hit ? this.tipOf(hit) : "", e.pixel[0], e.pixel[1]);
     });
     // 地図の外へ出たら吹き出しを消す（pointermove は地図の中だけ）
@@ -257,11 +308,12 @@ export class PanelMap {
 
   /** 道具を選ぶ（"" で地図を動かす。測るときは地図も動かせる）。 */
   setTool(tool: MapTool): void {
-    if (tool && this.drawing) {
-      // 選ぶ・測る道具に替えた: この地図では描かない
+    if (tool && (this.drawing || this.editing)) {
+      // 選ぶ・測る道具に替えた: この地図では描かない・直さない
       this.drawing = null;
       this.drawPoint.setActive(false);
       this.drawPolygon.setActive(false);
+      this.setEditing(null);
     }
     this.tool = tool;
     this.box.setActive(tool === "box");
@@ -283,37 +335,83 @@ export class PanelMap {
     return g.getType() === "Polygon" ? `面積 ${measureText("area", getArea(g, { projection: proj }))}` : `距離 ${measureText("length", getLength(g, { projection: proj }))}`;
   }
 
-  /** 入力の部品のために点を置く・範囲を描く（null でやめる）。ほかの道具は外す。 */
-  setDraw(kind: DrawKind | null): void {
-    if (kind === this.drawing) return;
-    if (kind && this.tool) this.setTool("");
-    this.drawing = kind;
-    this.drawPoint.abortDrawing();
-    this.drawPolygon.abortDrawing();
-    this.drawPoint.setActive(kind === "point");
-    this.drawPolygon.setActive(kind === "polygon");
-    (this.map.getTargetElement() as HTMLElement).style.cursor = kind ? "crosshair" : this.tool ? "crosshair" : "";
+  /**
+   * 入力の部品の頼み（drawn.ts の DrawAsk。null でやめる）: new・add は点を置く・範囲を描く、vertices は部品の範囲の頂点を
+   * 直す、remove は押した部分を外す。ほかの道具は外す。
+   */
+  setDraw(ask: Pick<DrawAsk, "owner" | "kind" | "how"> | null): void {
+    const draw = ask && (ask.how === "new" || ask.how === "add") ? ask.kind : null;
+    const edit = ask && (ask.how === "vertices" || ask.how === "remove") ? { owner: ask.owner, how: ask.how } : null;
+    if ((draw || edit) && this.tool) this.setTool("");
+    if (draw !== this.drawing) {
+      this.drawing = draw;
+      this.drawPoint.abortDrawing();
+      this.drawPolygon.abortDrawing();
+      this.drawPoint.setActive(draw === "point");
+      this.drawPolygon.setActive(draw === "polygon");
+    }
+    this.setEditing(edit);
+    (this.map.getTargetElement() as HTMLElement).style.cursor = draw || this.tool ? "crosshair" : "";
   }
 
-  /** 描いた形・部品の今の形を重ねる（drawn: 描いたばかりの形。今の形は薄く）。 */
-  setSketch(shapes: { shape: Shape; drawn: boolean }[]): void {
+  /** 範囲を直すのを始める・やめる（頂点を直す間はダブルクリックで寄らない: 頂点を消す）。 */
+  private setEditing(edit: { owner: string; how: "vertices" | "remove" } | null): void {
+    const had = this.editing;
+    if (had?.owner === edit?.owner && had?.how === edit?.how) return;
+    this.editing = edit;
+    this.modify.setActive(edit?.how === "vertices");
+    for (const i of this.map.getInteractions().getArray()) if (i instanceof DoubleClickZoom) i.setActive(edit?.how !== "vertices");
+    this.markEditing();
+  }
+
+  /** 直している部品の部分に印（頂点の点・押せる部分）を付け、Modify に渡す。 */
+  private markEditing(): void {
+    const ed = this.editing;
+    this.editFeatures.clear();
+    for (const f of this.sketch.getFeatures()) {
+      const mine = Boolean(ed && f.get("owner") === ed.owner && f.get("drawn") && f.getGeometry() instanceof Polygon);
+      f.set("editing", mine ? ed!.how : "", true);
+      if (mine && ed!.how === "vertices") this.editFeatures.push(f);
+    }
+    this.sketch.changed();
+  }
+
+  /** 部分を消すで押した部分の番号（直している部品の部分の上でなければ null）。 */
+  private partAt(pixel: number[]): number | null {
+    const ed = this.editing;
+    if (!ed) return null;
+    let found: number | null = null;
+    this.map.forEachFeatureAtPixel(pixel, (f) => {
+      if (f.get("owner") === ed.owner && f.get("drawn") && typeof f.get("part") === "number") {
+        found = f.get("part") as number;
+        return true;
+      }
+      return false;
+    }, { layerFilter: (l) => l === this.sketchLayer, hitTolerance: 2 });
+    return found;
+  }
+
+  /**
+   * 描いた形・部品の今の形を重ねる（drawn: 描いたばかりの形。今の形は薄く）。範囲は部分ごと（外の輪と穴: MIKAGE と同じ
+   * 入れ子の決め方）に 1 つの形（part: partsOf の順の番号。部分を消すで押した部分を知る）。
+   */
+  setSketch(shapes: { owner?: string; shape: Shape; drawn: boolean }[]): void {
     this.sketch.clear();
-    for (const { shape, drawn } of shapes) {
+    for (const { owner, shape, drawn } of shapes) {
       if (!hasShape(shape)) continue;
       if (shape.kind === "polygon") {
-        // 1 か所ずつ（穴にしない）
-        for (const r of shape.rings ?? []) {
-          if (r.length < 3) continue;
-          const f = new Feature(new Polygon([[...r, r[0]].map((c) => fromLonLat(c))]));
-          f.set("drawn", drawn);
+        partsOf(shape.rings ?? []).forEach((part, i) => {
+          const f = new Feature(new Polygon(part.map((r) => [...r, r[0]].map((c) => fromLonLat(c)))));
+          f.setProperties({ drawn, owner: owner ?? "", part: i });
           this.sketch.addFeature(f);
-        }
+        });
         continue;
       }
       const f = new Feature(new Point(fromLonLat(shape.point!)));
-      f.set("drawn", drawn);
+      f.setProperties({ drawn, owner: owner ?? "" });
       this.sketch.addFeature(f);
     }
+    this.markEditing();
   }
 
   /** 描いた形へ寄せる（見えていなければ）。 */
@@ -647,13 +745,23 @@ function vertices(geom: Geometry): number[][] {
 
 /** 描いた形の色（MIKAGE の「関心地域・地点」の既定の色）。 */
 const SKETCH = "#f97316";
-/** 描いた形（濃い）と部品の今の形（薄い点線）。 */
-function sketchStyle(f: FeatureLike): Style {
+/** 頂点を直している形の頂点の印。 */
+const VERTEX = new Style({
+  image: new CircleStyle({ radius: 4, stroke: new Stroke({ color: SKETCH, width: 1.5 }), fill: new Fill({ color: "#ffffff" }) }),
+  geometry: (f) => {
+    const g = f.getGeometry();
+    return g instanceof Polygon ? new MultiPoint(g.getCoordinates().flatMap((r) => r.slice(0, -1))) : undefined;
+  },
+});
+/** 描いた形（濃い）と部品の今の形（薄い点線）。直している形は頂点の印・消せる部分は太い点線。 */
+function sketchStyle(f: FeatureLike): Style | Style[] {
   const drawn = Boolean(f.get("drawn"));
+  const editing = String(f.get("editing") ?? "");
   const c = drawn ? SKETCH : "#64748b";
-  return new Style({
-    stroke: new Stroke({ color: c, width: drawn ? 2.5 : 1.5, lineDash: drawn ? undefined : [4, 4] }),
-    fill: new Fill({ color: rgba(c, drawn ? 0.15 : 0.06) }),
+  const base = new Style({
+    stroke: new Stroke({ color: c, width: editing === "remove" ? 3 : drawn ? 2.5 : 1.5, lineDash: drawn && editing !== "remove" ? undefined : [6, 4] }),
+    fill: new Fill({ color: rgba(c, editing === "remove" ? 0.22 : drawn ? 0.15 : 0.06) }),
     image: new CircleStyle({ radius: drawn ? 6 : 5, stroke: new Stroke({ color: c, width: 2 }), fill: new Fill({ color: rgba(c, drawn ? 0.45 : 0.15) }) }),
   });
+  return editing === "vertices" ? [base, VERTEX] : base;
 }
