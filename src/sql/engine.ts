@@ -3,7 +3,7 @@
 import type { Database as Db, SqlValue, Sqlite3Static } from "@sqlite.org/sqlite-wasm";
 import { nameKey, parameters, quoteName } from "./text";
 import { msOfText, partsOf, valueText } from "../core/zone";
-import { stDistanceKm, stIntersects, stNear } from "./geo";
+import { inNamedShapes, stDistanceKm, stIntersects, stNear } from "./geo";
 
 /** 1 つの表から読む行の上限（超えたらエラー。条件で絞る）。 */
 export const DEFAULT_TABLE_LIMIT = 100_000;
@@ -249,6 +249,8 @@ function addAggregates(db: Db): void {
   db.createFunction({ name: "st_near", arity: 3, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue, km: SqlValue) => stNear(a, b, typeof km === "bigint" ? Number(km) : km) });
   // 名前を比べる形（NFKC・小文字・文字と数字だけ。NULL は NULL）
   db.createFunction({ name: "name_key", arity: 1, deterministic: true, xFunc: (_ctx, v: SqlValue) => (v === null || v === undefined ? null : nameKey(v)) });
+  // MIKAGE の基礎情報の地域・イベントの範囲と重なるか（ダッシュボードの地域・イベントの条件。形はページが基礎情報を読んで入れる）
+  db.createFunction({ name: "mikage_in_shapes", arity: 2, deterministic: false, xFunc: (_ctx, a: SqlValue, keys: SqlValue) => inNamedShapes(a, keys) });
 }
 
 /** 読んだ表を入れた、メモリの中のデータベース。 */

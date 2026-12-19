@@ -101,7 +101,7 @@ export function PanelEditor() {
   const finishKind = (): Panel => {
     if (p.kind === "selector") {
       const s = p.selector ?? newSelector();
-      const title = s.mode === "taxonomy" ? "分類" : s.mode === "satellite" ? "衛星" : s.column;
+      const title = ({ taxonomy: "分類", satellite: "衛星", area: "地域", team: "チーム・人", event: "イベント" } as Record<string, string>)[s.mode] ?? s.column;
       return { ...p, build: null, pick: null, ...(isData ? { lang: "sql" as const, text: selectorSql(p.data, s) } : {}), title: p.title.trim() ? p.title : title };
     }
     if (!isData) return { ...p, data: "", build: null };
@@ -176,7 +176,7 @@ export function PanelEditor() {
                 data, build: data && buildable ? p.build ?? { ...EMPTY_BUILD } : null, text: data && !p.build ? "" : p.text, lang: data ? "sql" : p.lang,
                 ...(p.kind === "selector" && !data && p.selector && !p.selector.param && !isTreeMode(p.selector.mode) ? { selector: { ...p.selector, param: "値" } } : {}),
                 // 分類のツリー・衛星: 新しいデータの列で見当を付け直す
-                ...(p.kind === "selector" && data && p.selector && isTreeMode(p.selector.mode) ? { selector: { ...treeSelector(p.selector.mode, st.dataColumns(data), { column: p.selector.column }), look: p.selector.look, all: p.selector.all } } : {}),
+                ...(p.kind === "selector" && data && p.selector && isTreeMode(p.selector.mode) ? { selector: { ...treeSelector(p.selector.mode, st.dataColumns(data), { column: p.selector.column }, st.timeColumnOf(data)), look: p.selector.look, all: p.selector.all, ...(p.selector.group ? { group: p.selector.group } : {}) } } : {}),
               });
             }}>
               <NativeSelectOption value="">{p.kind === "text" ? "自分の問い（なしは文字だけ）" : p.kind === "selector" ? "自分の問い・決めた候補" : "自分の問い（SQL・SPARQL）"}</NativeSelectOption>
