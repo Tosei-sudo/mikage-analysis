@@ -71,7 +71,8 @@ export function WorkInput({ p, state, wall, targets, call }: InputProps) {
                           {!wall ? <Button size="xs" variant="ghost" disabled={act.busy} onClick={() => take("done", { images: [x], done: false }, `判読済みを取消（${x.id}）`)}>取消</Button> : null}
                         </span>
                       )
-                      : <Button size="xs" variant="outline" className="markDone" disabled={act.busy || wall} onClick={() => take("done", { images: [x] }, `判読済み（${x.id}）`)}>判読済み</Button>
+                      : wall ? <Badge variant="outline" className="font-normal text-muted-foreground">未判読</Badge>
+                        : <Button size="xs" variant="outline" className="markDone" disabled={act.busy} onClick={() => take("done", { images: [x] }, `判読済み（${x.id}）`)}>判読済み</Button>
                   ) : null}
                   {shared ? (
                     <span className="inline-flex flex-wrap items-center gap-1">

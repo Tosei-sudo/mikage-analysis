@@ -70,7 +70,7 @@ export function ReviewInput({ p, state, wall, targets, call }: InputProps) {
   const put = (k: string, patch: Partial<Row>) => setRows(rows.map((r) => (r.key === k ? { ...r, ...patch } : r)));
   const save = () => void act.run(async () => {
     const v = await call<Saved>("save", { image, rows: rows.map((r) => ({ key: r.key, rating: r.rating, visible: r.visible, reasons: r.reasons, note: r.note })) });
-    setForm(v);
+    setForm({ ...v, canSave: v.canSave ?? form.canSave });
     setRows(v.rows);
     setProblems(v.problems ?? []);
     setSaid(v.summary ? `保存: ${v.summary}` : "保存");
