@@ -1,0 +1,58 @@
+name: Claude のレビュー
+
+# PR を Claude が読み、見つけた問題を行ごとのコメントで残す（anthropics/claude-code-action と、公式の code-review プラグイン）。
+# - 見るのは、確かな不具合と CLAUDE.md の約束に反するところだけ。書き方の好み・前からある問題・型の確認で分かることは指摘しない
+# - 読むだけ: コードを変えない・push しない・マージを止めない（コメントだけ）
+# - 鍵はリポジトリの Secrets に 1 つ: CLAUDE_CODE_OAUTH_TOKEN（Claude のサブスクリプション。`claude setup-token` で作る）か
+#   ANTHROPIC_API_KEY（Claude Console の API キー。使った分の請求）。どちらもなければ、何もせずに通る
+# - 1 つの PR に 1 回。Claude のコメントがもう付いた PR・下書き・閉じた PR・ささいな PR は飛ばす
+# - このファイルを変えた PR では動かない（main と同じ中身のときだけ動く。claude-code-action の決まり）
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+# 同じ PR に新しい push が来たら、古いレビューは止めて新しい中身で見直す
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Claude のレビュー
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # コメントは Claude の GitHub アプリとして書く（id-token でアプリの鍵に替える）。このジョブの GITHUB_TOKEN は読むだけ
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      id-token: write
+    steps:
+      - name: 鍵があるか
+        id: key
+        env:
+          HAS_KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' || secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          echo "ok=$HAS_KEY" >> "$GITHUB_OUTPUT"
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "Secrets に CLAUDE_CODE_OAUTH_TOKEN も ANTHROPIC_API_KEY もないので、レビューは飛ばした（README「自動のテストとレビュー」）" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.key.outputs.ok == 'true'
+        with:
+          fetch-depth: 1
+
+      - uses: anthropics/claude-code-action@v1
+        if: steps.key.outputs.ok == 'true'
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          plugin_marketplaces: "https://github.com/anthropics/claude-plugins-official.git"
+          plugins: "code-review@claude-plugins-official"
+          prompt: "/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
+          # 行ごとのコメントを書く道具は、ここで名前を挙げたときだけ立つ
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment"
+            --append-system-prompt "PR に書くコメント（行ごとのコメントとまとめ）は日本語で書く。画面の言葉や用語は CLAUDE.md と README にそろえる。"

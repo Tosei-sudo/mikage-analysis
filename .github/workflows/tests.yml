@@ -1,0 +1,95 @@
+name: テスト
+
+# PR と main への push で、マージの前に流す 3 つ（CLAUDE.md）を回す: 型の確認・単体テスト・ブラウザのテスト（e2e）。
+# ブラウザのテストは MIKAGE（公開リポジトリ Tosei-sudo/QGIS_SKYWATCH）の模擬サーバー scripts/mock_esri と
+# mikage.core.analysis_server を立てて使う。MIKAGE は、PR と同じ名前のブランチが QGIS_SKYWATCH にあればそれ
+# （両方を同時に変えるとき）、なければ main を使う。
+# 結果は PR のチェックと、この実行の「Summary」に出る（マージは止めない。必須にするならリポジトリの設定で「テスト」を必須のチェックにする）。
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      mikage_ref:
+        description: "MIKAGE（QGIS_SKYWATCH）のブランチ。空なら同じ名前のブランチ、なければ main"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+# 同じ PR に新しい push が来たら、古い実行は止める。main の実行は最後まで回す。
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: テスト（型・単体・ブラウザ）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mikage-analysis
+    env:
+      # 日本語の名前のファイルを保存するテストのため（ないと Chromium が "download" という名前にする）
+      LANG: C.UTF-8
+      # 隣に QGIS_SKYWATCH を置く（npm run e2e の既定の ../QGIS_SKYWATCH と同じ並び）
+      MIKAGE_DIR: ${{ github.workspace }}/QGIS_SKYWATCH
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: mikage-analysis
+          persist-credentials: false
+
+      - name: MIKAGE のブランチを決める
+        id: mikage
+        working-directory: .
+        env:
+          INPUT: ${{ inputs.mikage_ref }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          ref="$INPUT"
+          if [ -z "$ref" ] && git ls-remote --exit-code --heads https://github.com/Tosei-sudo/QGIS_SKYWATCH "refs/heads/$BRANCH" > /dev/null; then
+            ref="$BRANCH"
+          fi
+          ref="${ref:-main}"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "MIKAGE（QGIS_SKYWATCH）のブランチ: $ref" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@v7
+        with:
+          repository: Tosei-sudo/QGIS_SKYWATCH
+          ref: ${{ steps.mikage.outputs.ref }}
+          path: QGIS_SKYWATCH
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mikage-analysis/package-lock.json
+
+      # 模擬サーバーと analysis_server は Python の標準ライブラリと NumPy で動く（QGIS はいらない）
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: 部品を入れる
+        run: |
+          npm ci --no-audit --no-fund
+          python -m pip install --quiet numpy
+          # Playwright の版に合う Chromium と、その動作に要るもの（日本語の字体を含む）
+          npx playwright install --with-deps chromium
+
+      - name: 型の確認
+        run: npm run check
+
+      - name: 単体テスト
+        run: npm test
+
+      - name: ブラウザのテスト
+        env:
+          PYTHON: python
+        run: npm run e2e
