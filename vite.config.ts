@@ -31,13 +31,19 @@ const URL_FIXES: [string, [string, string][]][] = [
   ["oxigraph/web.js", [["new URL('web_bg.wasm', import.meta.url)", "'web_bg.wasm'"]]],
 ];
 
-/** SQLite と Oxigraph の WebAssembly を HTML の中に。 */
+/** SQLite と Oxigraph の WebAssembly を HTML の中に（satellite.js の WebAssembly 版は入れない）。 */
 function inlineWasm(): Plugin {
   return {
     name: "mikage-inline-wasm",
     enforce: "pre",
-    resolveId: (source) => (source in WASM_MODULES ? "\0" + source : null),
+    resolveId: (source, importer) => {
+      if (source in WASM_MODULES) return "\0" + source;
+      // satellite.js の WebAssembly 版（まとめて計算する道具。ワーカーと別ファイルの wasm を読む）は使わない: 空のモジュールに
+      if (source === "./wasm/index.js" && importer?.replaceAll("\\", "/").includes("satellite.js/dist/index.js")) return "\0satellite-no-wasm";
+      return null;
+    },
     load(source) {
+      if (source === "\0satellite-no-wasm") return "export {};";
       const file = source.startsWith("\0") ? WASM_MODULES[source.slice(1)] : undefined;
       if (!file) return null;
       const gz = gzipSync(readFileSync(file), { level: 9 });

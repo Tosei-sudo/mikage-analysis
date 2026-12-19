@@ -4,6 +4,7 @@ import type { Database as Db, SqlValue, Sqlite3Static } from "@sqlite.org/sqlite
 import { nameKey, parameters, quoteName } from "./text";
 import { msOfText, partsOf, valueText } from "../core/zone";
 import { stDistanceKm, stIntersects, stNear } from "./geo";
+import { TRACK_MINUTES, epochMs, lineWkt, pointWkt, positionAt, satrecOf, trackAt } from "../orbit/sat";
 
 /** 1 つの表から読む行の上限（超えたらエラー。条件で絞る）。 */
 export const DEFAULT_TABLE_LIMIT = 100_000;
@@ -179,6 +180,47 @@ export function stddevOf(values: number[]): number | null {
 /** 日時の差の関数の単位（ミリ秒）。 */
 export const BETWEEN_UNITS = { days_between: 86_400_000, hours_between: 3_600_000, minutes_between: 60_000 } as const;
 
+/** 文を実行し始めた時刻（NOW()・衛星の位置の「今」を 1 つの文の中でそろえる。実行していないときは 0）。 */
+let runAt = 0;
+/** 今の時刻（ms。文の中では実行し始めた時刻）。 */
+export const nowMs = (): number => runAt || Date.now();
+
+/** 衛星の位置の時刻の引数（日時の文字は時刻の表示の時刻で。数は 1970 年からのミリ秒。なし・NULL は今）。読めなければ null。 */
+function satTime(v: SqlValue | undefined): number | null {
+  if (v === undefined || v === null) return nowMs();
+  if (typeof v === "number" || typeof v === "bigint") return Number(v);
+  return typeof v === "string" ? msOfText(v) : null;
+}
+
+/** TLE の 2 行と時刻 → 真下の点（読めなければ null）。 */
+function satAt(l1: SqlValue, l2: SqlValue, t?: SqlValue) {
+  const rec = satrecOf(l1, l2);
+  const ms = satTime(t);
+  return rec && ms !== null ? positionAt(rec, ms) : null;
+}
+
+/**
+ * 衛星の位置の関数（衛星カタログの TLE_LINE1・TLE_LINE2 から SGP4 で。最後の引数に日時を入れると、その時点）:
+ * SAT_POINT（真下の点の WKT）・SAT_LAT・SAT_LON（度）・SAT_ALT_KM（高度 km）・SAT_TRACK（前後の分の地上軌跡の線。既定 15 分）・
+ * SAT_EPOCH（TLE の元期。時刻の表示の時刻の文字）。
+ */
+export const SAT_FUNCTIONS: Record<string, { arity: number[]; f: (...a: SqlValue[]) => SqlValue }> = {
+  sat_point: { arity: [2, 3], f: (a, b, t) => { const p = satAt(a, b, t); return p ? pointWkt(p) : null; } },
+  sat_lat: { arity: [2, 3], f: (a, b, t) => satAt(a, b, t)?.lat ?? null },
+  sat_lon: { arity: [2, 3], f: (a, b, t) => satAt(a, b, t)?.lon ?? null },
+  sat_alt_km: { arity: [2, 3], f: (a, b, t) => satAt(a, b, t)?.altKm ?? null },
+  sat_track: {
+    arity: [2, 3, 4],
+    f: (a, b, m, t) => {
+      const rec = satrecOf(a, b);
+      const ms = satTime(t);
+      const minutes = m === undefined || m === null ? TRACK_MINUTES : Number(m);
+      return rec && ms !== null && Number.isFinite(minutes) ? lineWkt(trackAt(rec, ms, minutes)) : null;
+    },
+  },
+  sat_epoch: { arity: [1], f: (a) => { const ms = epochMs(a); return ms === null ? null : valueText(ms); } },
+};
+
 /** 日時の値 → ミリ秒（日時の文字のほかは null。数は日時と見なさない）。 */
 function timeMs(v: SqlValue): number | null {
   return typeof v === "string" ? msOfText(v) : null;
@@ -237,7 +279,7 @@ function addAggregates(db: Db): void {
     db.createFunction({ name, arity: 2, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue) => between(a, b, unit) });
   }
   // 今の日時（時刻の表示の時刻の「YYYY-MM-DD HH:MM:SS」。DAYS_BETWEEN(撮像日時, NOW()) で今日までの日数）
-  db.createFunction({ name: "now", arity: 0, deterministic: false, xFunc: () => valueText(Date.now()) });
+  db.createFunction({ name: "now", arity: 0, deterministic: false, xFunc: () => valueText(nowMs()) });
   // 日時の部分（月だけ取り出して月ごとに集計 など）
   for (const name of Object.keys(PART_FUNCTIONS)) {
     db.createFunction({ name, arity: 1, deterministic: true, xFunc: (_ctx, v: SqlValue) => datePart(name, v) });
@@ -249,6 +291,10 @@ function addAggregates(db: Db): void {
   db.createFunction({ name: "st_near", arity: 3, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue, km: SqlValue) => stNear(a, b, typeof km === "bigint" ? Number(km) : km) });
   // 名前を比べる形（NFKC・小文字・文字と数字だけ。NULL は NULL）
   db.createFunction({ name: "name_key", arity: 1, deterministic: true, xFunc: (_ctx, v: SqlValue) => (v === null || v === undefined ? null : nameKey(v)) });
+  // 衛星の位置（時刻を入れないものは今の位置なので、同じ引数でも毎回計算する）
+  for (const [name, { arity, f }] of Object.entries(SAT_FUNCTIONS)) {
+    for (const n of arity) db.createFunction({ name, arity: n, deterministic: name === "sat_epoch", xFunc: (_ctx, ...args: SqlValue[]) => f(...args) });
+  }
 }
 
 /** 読んだ表を入れた、メモリの中のデータベース。 */
@@ -308,6 +354,8 @@ export class Database {
     if (missing.length) throw new AnalysisError(`値が未入力: ${missing.map((n) => ":" + n).join("、")}`);
     const start = performance.now();
     const capi = sqlite().capi;
+    const outer = runAt;
+    runAt ||= Date.now();
     if (cancelled) capi.sqlite3_progress_handler(this.db.pointer as never, 10_000, () => (cancelled() ? 1 : 0), 0 as never);
     try {
       return withAuthorizer(this.db, readingOnly, () => {
@@ -337,6 +385,7 @@ export class Database {
         }
       });
     } finally {
+      runAt = outer;
       if (cancelled) capi.sqlite3_progress_handler(this.db.pointer as never, 0, 0 as never, 0 as never);
     }
   }

@@ -9,7 +9,7 @@ import { AnalysisError, Column, DEFAULT_TABLE_LIMIT, RESULT_LIMIT, Result, col }
 import { Table } from "../../sql/esri-read";
 import { browserClient } from "../../sql/client";
 import { loadSqlite } from "../../sql/load";
-import { LocalReader, Read, describe, prepareReads, readTables, requestEstimate, runOn } from "../../sql/plan";
+import { KeptQuery, LocalReader, Read, Reading, describe, prepareReads, readTables, requestEstimate, runOn } from "../../sql/plan";
 import { Source, sqlTables } from "../../sql/tables";
 import type { ExtraSource } from "../../sql/extra";
 import { fold, parameters, referenced, wantsShape } from "../../sql/text";
@@ -267,7 +267,7 @@ export interface Answer {
  * （ダッシュボードのデータの SELECT * に形状を入れ、地図のパネルで使えるように）。
  */
 export async function query(language: "sql" | "sparql", text: string, vals: Record<string, string>,
-  opt: { force?: boolean; cancelled?: () => boolean; shape?: boolean } = {}): Promise<Answer> {
+  opt: { force?: boolean; cancelled?: () => boolean; shape?: boolean; keep?: (k: KeptQuery) => void; stamps?: (s: string) => void } = {}): Promise<Answer> {
   const cancelled = opt.cancelled ?? (() => false);
   const limit = DEFAULT_TABLE_LIMIT;
   try {
@@ -279,8 +279,18 @@ export async function query(language: "sql" | "sparql", text: string, vals: Reco
       if (n > CONFIRM_REQUESTS && !opt.force) throw new ManyReads(n);
       const reads = await readTables(client, reading, { conditions: {}, limit, cancelled, cacheMinutes: cacheMinutes.value });
       if (cancelled()) throw new Stopped();
-      const r = runOn(reads, text, own, cancelled);
-      return { columns: r.columns, rows: r.rows, cut: r.cut, at: Date.now() };
+      opt.stamps?.(stampsFrom(reading));
+      // 更新の間隔のあるパネル: 読んだ表を入れたままにして、あとはサーバーへ聞かずに計算し直す
+      let kept: KeptQuery | null = null;
+      try {
+        kept = opt.keep ? new KeptQuery(reads, text, own) : null;
+        const r = kept ? kept.run(cancelled) : runOn(reads, text, own, cancelled);
+        if (kept) opt.keep!(kept);
+        kept = null;
+        return { columns: r.columns, rows: r.rows, cut: r.cut, at: Date.now() };
+      } finally {
+        kept?.close();
+      }
     }
     const a = analyze(text);
     const client = browserClient();
@@ -302,6 +312,34 @@ export async function query(language: "sql" | "sparql", text: string, vals: Reco
     throw new Error(language === "sparql" ? sparqlMessage((e as Error).message) : `エラー: ${(e as Error).message}`);
   }
 }
+
+/** 表の更新日時の組（表の名前の順の JSON）。 */
+const stampKey = (list: [string, number | null][]) => JSON.stringify(list.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)));
+
+/** 読んだ ArcGIS の表の更新日時の組（読んだときのもの。stampsOf と比べる）。 */
+function stampsFrom(reading: Reading): string {
+  return stampKey(reading.tables.filter((r) => !r.reader).map((r) => [r.table.name, r.info ? cache.stampOf(r.info.raw) : null]));
+}
+
+/**
+ * SQL が読む ArcGIS の表の、今の更新日時の組（レイヤーの情報だけを表ごとに 1 回聞く。行は読まない）と、更新日時を言わない表の URL。
+ * データの「読み直す間隔」で、変わったときだけ読み直すために。
+ */
+export async function stampsOf(text: string): Promise<{ key: string; unknown: string[] }> {
+  const client = browserClient();
+  const list: [string, number | null][] = [];
+  const unknown: string[] = [];
+  for (const [t, reader] of prepared(text)) {
+    if (reader) continue; // 作業データ・PC の表（このページの中で変わらない）
+    const stamp = cache.stampOf((await client.layer(t.url, true)).raw);
+    list.push([t.name, stamp]);
+    if (stamp === null) unknown.push(t.url);
+  }
+  return { key: stampKey(list), unknown };
+}
+
+/** 覚えた答えを忘れる（表の URL ごと。次は読み直す）。 */
+export const forgetTables = (urls: string[]) => { for (const u of urls) cache.forget(u); };
 
 // ---- SPARQL --------------------------------------------------------------------------------------
 

@@ -10,7 +10,7 @@
 // 3. 結合キー: 件数の少ない表から読み、結合する表は前に読んだ表のキーの値だけ（KEY IN (…) を CHUNK 個ずつ、数で多ければ範囲）
 // 4. 答えは数分覚えておく（cache.ts）
 import * as cache from "./cache";
-import { AnalysisError, Column, Database, RESULT_LIMIT, checkSingle, plain, sqlMessage, sqlite, withAuthorizer, readingOnly } from "./engine";
+import { AnalysisError, Column, Database, RESULT_LIMIT, type Result, checkSingle, plain, sqlMessage, sqlite, withAuthorizer, readingOnly } from "./engine";
 import { CHUNK, Client, EsriFailure, LayerInfo, Table, esriColumns, ownCondition, readEsri, shapeColumn } from "./esri-read";
 import { SHAPE, Tok, asciiUpper, fold, is, quoteName, sqlQuote, tokName, tokens } from "./text";
 import { workTable } from "../work/store";
@@ -1139,6 +1139,32 @@ export function describe(reading: Reading, conditions: Record<string, string> = 
 }
 
 /** 読んだ表を入れたデータベースで SQL を実行する（Database を作って閉じる）。 */
+/**
+ * 読んだ表を入れたままのデータベース（同じ問いを、サーバーへ聞かずに計算し直す。ダッシュボードの「更新の間隔」で
+ * NOW()・SAT_POINT など時刻で変わる値を出し直す）。使い終えたら close。
+ */
+export class KeptQuery {
+  private db: Database | null = new Database();
+  constructor(reads: Read[], readonly sql: string, private values: Record<string, unknown> = {}) {
+    try {
+      for (const r of reads) this.db!.add(r.table.name, r.columns, r.rows);
+    } catch (e) {
+      this.close();
+      throw e;
+    }
+  }
+
+  run(cancelled?: () => boolean, limit = RESULT_LIMIT): Result {
+    if (!this.db) throw new AnalysisError("問い直す表なし（読み直しが必要）");
+    return this.db.run(this.sql, this.values, cancelled, limit);
+  }
+
+  close(): void {
+    this.db?.close();
+    this.db = null;
+  }
+}
+
 export function runOn(reads: Read[], sql: string, values: Record<string, unknown> = {}, cancelled?: () => boolean, limit = RESULT_LIMIT) {
   const db = new Database();
   try {

@@ -163,3 +163,22 @@ export function missingColumns(spec: LayerSpec, columns: string[]): string[] {
 }
 
 export const placeColumns = (p: Place): string[] => (p.kind === "lonlat" ? [p.lon, p.lat] : [p.col]);
+
+/** 描き方を変える（位置は前の決め方か、結果から見当を付ける）。位置の列がなければ理由の文字。 */
+export function drawAs(draw: DrawKind, prev: LayerSpec | undefined, title: string, columns: string[], rows: unknown[][]): LayerSpec | string {
+  const base = prev ?? autoLayer(title || "結果", columns, rows);
+  if (typeof base === "string") return base;
+  const spec: LayerSpec = { ...base, draw, place2: draw === "pair" ? base.place2 : null };
+  if (draw === "track" && !spec.group) {
+    // 線（動き）は個体ごとに: 値がくり返す文字の列のうち、値の種類がいちばん多い列（個体の ID・名前）でまとめる
+    const roles = columnRoles(columns, rows);
+    let best = 1;
+    for (const c of roles.text) {
+      if (roles.area.includes(c)) continue;
+      const vals = sample(rows, columns.indexOf(c), 5000);
+      const kinds = new Set(vals).size;
+      if (kinds > best && kinds < vals.length) [spec.group, best] = [c, kinds];
+    }
+  }
+  return spec;
+}

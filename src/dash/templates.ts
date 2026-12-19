@@ -3,9 +3,11 @@
 import { SC } from "../core/schema.js";
 import { quoteName } from "../sql/text";
 import type { DataLink } from "./link";
+import type { LayerSpec } from "../map/spec";
 import {
-  type BuildSpec, type CellRule, type DataDef, type Panel, type PanelKind, DEFAULT_SIZE, builtPanel, defaultLink, newGauge, newList, newSelector, selectorSql,
+  type BuildSpec, type CellRule, type DataDef, type MapLayer, type Panel, type PanelKind, DEFAULT_SIZE, builtPanel, defaultLink, newGauge, newList, newSelector, selectorSql,
 } from "./model";
+import { treeSelector } from "./trees";
 
 /** 設定ファイルの表（SQL の画面の表の一覧の形のうち、ここで使うもの）。 */
 export interface TableInfo {
@@ -82,6 +84,78 @@ const IMG = "TBL_IMAGE_CATALOG";
 const DONE = "TBL_IMAGE_DONE";
 const AREA = "TBL_NAMED_AREA";
 const MEMBER = "TBL_TAXONOMY_MEMBER";
+const SAT = "TBL_SATELLITE";
+const OUTAGE = "TBL_SATELLITE_OUTAGE";
+
+// ---- 衛星の位置 ---------------------------------------------------------------------------------------
+
+/** 衛星の種別の色（地図の軌跡・今の位置）。 */
+export const SAT_KIND_COLORS: Record<string, string> = { 光学: "#2563eb", SAR: "#16a34a", IR: "#c026d3" };
+/** TLE がこの日数より古ければ知らせる（位置がずれる）。 */
+export const TLE_OLD_DAYS = 14;
+/** 衛星の地図・一覧の色: 障害（発生中・見込み超過）は赤、TLE が古いものは橙。 */
+const SAT_RULES = (row: boolean): CellRule[] => [
+  { column: "障害", op: "=", value: "障害", color: row ? "" : "#dc2626", background: row ? "#fee2e2" : "", ...(row ? { row: true } : {}) },
+  { column: "TLE の経過日数", op: ">=", value: String(TLE_OLD_DAYS), color: row ? "" : "#f59e0b", background: row ? "#fef3c7" : "", ...(row ? { row: true } : {}) },
+];
+const TLE = `"TLE1", "TLE2"`;
+
+/**
+ * データ「衛星」: 衛星カタログの TLE・シリーズ・種別（光学・SAR・IR）・障害（障害情報の表があるとき。読んだときの状態: 障害・障害予定）。
+ * 種別は MIKAGE の既定の分け方（SAR・レーダ → SAR、赤外・サーマル・IR → IR、ほかは光学）。
+ */
+export function satelliteData(r: Resolver, name = "衛星"): DataDef {
+  const c = (role: string) => `s.${q(r.col(SAT, role))}`;
+  const k = c("kind");
+  const kind = `CASE WHEN UPPER(${k}) LIKE '%SAR%' OR UPPER(${k}) LIKE '%RADAR%' OR ${k} LIKE '%レーダ%' THEN 'SAR'
+    WHEN ${k} LIKE '%赤外%' OR ${k} LIKE '%サーマル%' OR UPPER(${k}) IN ('IR', 'TIR', 'LWIR', 'MWIR') OR UPPER(${k}) LIKE '%THERMAL%' OR UPPER(${k}) LIKE '%INFRARED%' THEN 'IR'
+    ELSE '光学' END`;
+  let outage = "NULL";
+  if (r.has(OUTAGE)) {
+    const o = (role: string) => `o.${q(r.col(OUTAGE, role))}`;
+    // 衛星名か、衛星名のない行はシステム名で（MIKAGE の障害情報と同じ）。復旧していないもの
+    const hit = `FROM ${r.table(OUTAGE)} o WHERE (NAME_KEY(${o("satellite")}) = NAME_KEY(${c("name")})
+        OR (COALESCE(${o("satellite")}, '') = '' AND NAME_KEY(${o("system")}) = NAME_KEY(${c("system")})))
+      AND (${o("recovered")} IS NULL OR ${o("recovered")} > NOW())`;
+    outage = `CASE WHEN EXISTS (SELECT 1 ${hit} AND (${o("start")} IS NULL OR ${o("start")} <= NOW())) THEN '障害'
+    WHEN EXISTS (SELECT 1 ${hit}) THEN '障害予定' END`;
+  }
+  const text = `SELECT ${c("name")} AS "衛星", ${c("series")} AS "シリーズ",
+  ${kind} AS "種別",
+  ${outage} AS "障害",
+  ${c("tle1")} AS "TLE1", ${c("tle2")} AS "TLE2"
+FROM ${r.table(SAT)} s
+WHERE ${c("tle1")} IS NOT NULL AND ${c("tle2")} IS NOT NULL`;
+  return { name, lang: "sql", text, key: "衛星", time: "-", reload: 300 };
+}
+
+const satIcons = (glyph?: string) => Object.fromEntries(Object.entries(SAT_KIND_COLORS).map(([k, color]) => [k, { color, ...(glyph ? { glyph } : {}) }]));
+const satLayer = (name: string, draw: "point" | "area", glyph?: string): LayerSpec => ({
+  name, draw, place: { kind: "wkt", col: "SHAPE" }, place2: null, time: "", group: "", color: "種別", colorMode: "category", size: "", weight: "",
+  radius: 16, cell: 1, cellShape: "hex", agg: "count", cluster: false, opacity: draw === "area" ? 0.7 : 1, visible: true, icons: satIcons(glyph),
+});
+
+/**
+ * 地図「衛星の位置」: 衛星カタログの衛星の今の位置（1 秒ごと）と前後 15 分の軌跡（10 秒ごと）。種別で色分け、障害は赤・TLE が古いものは橙。
+ * 衛星の条件・ほかの選択で絞る。
+ */
+export function satelliteMap(id: string, data: string, at: [number, number, number, number]): Panel {
+  const d = q(data);
+  const now: MapLayer = {
+    id: "now", title: "今の位置", data, lang: "sql", link: "filter", tick: 1, map: [satLayer("今の位置", "point", "satellite")],
+    text: `SELECT "衛星", "シリーズ", "種別", "障害",
+  ROUND(SAT_LAT(${TLE}), 3) AS "緯度", ROUND(SAT_LON(${TLE}), 3) AS "経度", ROUND(SAT_ALT_KM(${TLE}), 1) AS "高度（km）",
+  SAT_EPOCH("TLE1") AS "TLE の元期", CAST(DAYS_BETWEEN(SAT_EPOCH("TLE1"), NOW()) AS INTEGER) AS "TLE の経過日数",
+  SAT_POINT(${TLE}) AS "SHAPE"
+FROM ${d}`,
+  };
+  return panel(id, "map", "衛星の位置", at, {
+    data, link: "filter", tick: 10, map: [satLayer("前後 15 分の軌跡", "area")],
+    text: `SELECT "衛星", "シリーズ", "種別", "障害", SAT_TRACK(${TLE}, 15) AS "SHAPE" FROM ${d}`,
+    layers: [now], rules: SAT_RULES(false), mapOpts: { popup: true, legend: true, scale: true, follow: false },
+    note: `衛星カタログの TLE から計算（SGP4。MIKAGE の撮像計画と同じ計算）。色は種別、障害は赤、TLE が ${TLE_OLD_DAYS} 日より古い衛星は橙（位置がずれる）`,
+  });
+}
 
 /** 確認の古さの色（地図の点・一覧の行）: 90 日より前は赤、30 日より前は橙、ほかは青。 */
 const AGE_RULES = (row: boolean): CellRule[] => row
@@ -275,6 +349,30 @@ export const TEMPLATES: Template[] = [
           ...(images ? [panel("t8", "map", "その時の画像の範囲", [6, 10, 6, 5], {
             data: img, link: "filter", text: `SELECT * FROM ${q(img)}`, mapOpts: { popup: true, legend: false, follow: true },
           })] : []),
+        ],
+      };
+    },
+  },
+  {
+    id: "satellites", title: "衛星の今の位置", needs: [SAT],
+    description: `衛星カタログの衛星の今の位置と前後 15 分の軌跡を地図に、緯度・経度・高度・TLE の元期を一覧に（1 秒ごと）。左の衛星で絞る。TLE が ${TLE_OLD_DAYS} 日より古いものに色`,
+    make: (r) => {
+      const d = "衛星";
+      const sats = treeSelector("satellite", ["衛星", "シリーズ", "種別"]);
+      return {
+        title: "衛星の今の位置", description: "衛星カタログの衛星の今の位置・軌跡・TLE の元期", period: "",
+        data: [satelliteData(r, d)],
+        links: [],
+        panels: [
+          panel("t1", "selector", "衛星", [0, 0, 3, 9], { data: d, selector: sats, text: selectorSql(d, sats) }),
+          satelliteMap("t2", d, [3, 0, 9, 9]),
+          panel("t3", "table", "衛星の一覧", [0, 9, 12, 6], {
+            data: d, link: "filter", tick: 1, rules: SAT_RULES(true),
+            text: `SELECT "衛星", "シリーズ", "種別",
+  ROUND(SAT_LAT(${TLE}), 3) AS "緯度", ROUND(SAT_LON(${TLE}), 3) AS "経度", ROUND(SAT_ALT_KM(${TLE}), 1) AS "高度（km）",
+  SAT_EPOCH("TLE1") AS "TLE の元期", CAST(DAYS_BETWEEN(SAT_EPOCH("TLE1"), NOW()) AS INTEGER) AS "TLE の経過日数", "障害"
+FROM ${q(d)} ORDER BY "種別", "衛星"`,
+          }),
         ],
       };
     },

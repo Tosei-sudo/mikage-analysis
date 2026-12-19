@@ -186,7 +186,8 @@ describe("ひな形", () => {
   it("作ったものは保存の形を通る（パネル・データ・つなぐ列・期間）", () => {
     const all = [...tables,
       { name: "TBL_IMAGE_DONE", kind: "TBL_IMAGE_DONE", roles: {}, columns: [] },
-      { name: "TBL_NAMED_AREA", kind: "TBL_NAMED_AREA", roles: {}, columns: [] }];
+      { name: "TBL_NAMED_AREA", kind: "TBL_NAMED_AREA", roles: {}, columns: [] },
+      { name: "TBL_SATELLITE", kind: "TBL_SATELLITE", roles: {}, columns: [] }];
     const r = new Resolver(all);
     for (const t of TEMPLATES) {
       const m = t.make(r);
@@ -197,7 +198,7 @@ describe("ひな形", () => {
       expect(l.panels.length, t.id).toBe(m.panels.length);
       expect(l.data.map((d) => d.name), t.id).toEqual(m.data.map((d) => d.name));
       expect(l.links.length, t.id).toBe(m.links.length);
-      expect(l.period, t.id).toBe(m.period);
+      expect(l.period ?? "", t.id).toBe(m.period);
       // データから作るパネルは SQL が入っている
       for (const p of l.panels) if (p.data && p.kind !== "selector" && p.kind !== "text") expect(p.text, `${t.id} ${p.id}`).not.toBe("");
     }

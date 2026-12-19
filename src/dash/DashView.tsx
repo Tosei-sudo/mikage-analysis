@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import {
   ArrowLeftIcon, CopyIcon, DatabaseIcon, EllipsisIcon, ExpandIcon, HouseIcon, LayoutTemplateIcon, LinkIcon, Minimize2Icon, PencilIcon, PlusIcon, Redo2Icon, RefreshCwIcon,
-  SettingsIcon, ShrinkIcon, SparklesIcon, StarIcon, Undo2Icon, XIcon, AlignHorizontalSpaceAroundIcon, MessageSquareTextIcon, ListTreeIcon, SatelliteIcon,
+  SettingsIcon, ShrinkIcon, SparklesIcon, StarIcon, Undo2Icon, XIcon, AlignHorizontalSpaceAroundIcon, MessageSquareTextIcon, ListTreeIcon, SatelliteIcon, OrbitIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
@@ -18,7 +18,7 @@ import {
 import { status } from "../core/esri.js";
 import { timeText } from "../core/zone";
 import { COLS, GAP_PX as GAP, KIND_LABEL, LINK_MODES, MIKAGE_PARTS, PANEL_KINDS, REFRESH_MINUTES, ROW_PX, EMPTY_KINDS, compact, docked, gridRows, rowPx, selectorParams, stackOf, type LinkMode, type Panel } from "./model";
-import type { Answer } from "../ui/sql/state";
+import { type Answer, tables } from "../ui/sql/state";
 import * as st from "./state";
 import { ChartBody, GaugeBody, MapBody, NumberBody, TableBody, TextBody, pickRow } from "./Panels";
 import { DetailsBody, ListBody } from "./RecordPanels";
@@ -464,6 +464,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
   const it = st.item.value!;
   const editing = st.editing.value;
   const ro = st.readOnly.value;
+  const satCatalog = tables.value.some((t) => t.kind === "TBL_SATELLITE");
   return (
     <div className="dashBar flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-4 py-2 md:flex-nowrap">
       {full ? null : <Button variant="ghost" size="sm" onClick={() => void st.close()} aria-label="一覧に戻る"><ArrowLeftIcon />一覧</Button>}
@@ -492,6 +493,11 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
                   {k === "taxonomy" ? <ListTreeIcon /> : <SatelliteIcon />}{label}
                 </DropdownMenuItem>
               ))}
+              <DropdownMenuItem id="addSatPositions" className="mikagePart" disabled={!satCatalog}
+                title={satCatalog ? "衛星カタログの衛星の今の位置と前後 15 分の軌跡（1 秒ごと。種別で色分け、障害・古い TLE に色）" : "設定ファイルに衛星カタログ（satelliteCatalogs）なし"}
+                onSelect={() => st.addSatellitePositions()}>
+                <OrbitIcon />衛星の位置
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           <Button id="dashSuggest" variant="outline" size="sm" disabled={!st.layout.value.data.length} onClick={() => { st.suggestOpen.value = true; }}
@@ -576,9 +582,11 @@ function LinkBar() {
         <>
           <span className="font-semibold text-muted-foreground">選択中</span>
           {sels.map((x) => {
-            const p = panels.find((q) => q.id === x.panel);
+            const p = st.panelById(x.panel, panels);
+            const host = p?.host ? panels.find((q) => q.id === p.host) : undefined;
+            const name = host ? `${host.title || KIND_LABEL.map} ▸ ${p!.title || "レイヤー"}` : p?.title || KIND_LABEL[p?.kind ?? "table"];
             return (
-              <Badge key={x.panel} variant="secondary" className="selChip gap-1 pr-0.5" title={`${p?.title || KIND_LABEL[p?.kind ?? "table"]}（データ「${x.data}」）`}>
+              <Badge key={x.panel} variant="secondary" className="selChip gap-1 pr-0.5" title={`${name}（データ「${x.data}」）`}>
                 <span className="max-w-[28rem] overflow-hidden text-ellipsis whitespace-nowrap">{x.label}</span>
                 <Button variant="ghost" size="icon-xs" className="size-4" aria-label={`選択「${x.label}」を解除`} onClick={() => st.clearSelection(x.panel)}><XIcon className="size-3" /></Button>
               </Badge>
