@@ -17,7 +17,7 @@ import { chartFromNote } from "../notes/note";
 import { CHART_KINDS, autoSpec, barVertical, build, seriesOf, type ChartKind } from "../ui/sql/chart-model";
 import { ChartLookFields, ChartOptsFields } from "../ui/sql/ChartLook";
 import {
-  COMPARED, DASH_USES, DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, KIND_LABEL, MIKAGE_VIEWS, OBS_KINDS, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, PART_BINS, RECORDS, REFRESH_MINUTES, TIME_BINS, binOf, buildChart, buildKinds, buildSql, buildTitle, builtPanel, defaultLink, isParamName, measureName,
+  COMPARED, DASH_USES, DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, HIDDEN_KINDS, KIND_LABEL, MIKAGE_VIEWS, OBS_KINDS, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, PART_BINS, RECORDS, REFRESH_MINUTES, TIME_BINS, binOf, buildChart, buildKinds, buildSql, buildTitle, builtPanel, defaultLink, isParamName, measureName,
   MAX_DATA, isTreeMode, newGauge, newList, newSelector, selectorSql, splits,
   type BuildSpec, type DashUse, type DataDef, type HeightMode, type LinkMode, type Measure, type Panel, type PanelKind, type TimeBin,
 } from "./model";
@@ -34,6 +34,7 @@ import { type DataLink, autoLinks, guessKey, guessLinkColumns, isDataName } from
 import { SCRIPT_EXAMPLES, SCRIPT_MS } from "./script";
 import * as st from "./state";
 import { DrawFields, LayersFields, RELOAD_NOTE, ReloadSelect, TICK_NOTE, TickSelect } from "./LayerFields";
+import { RouletteEditor } from "./RoulettePanel";
 
 /** 押して絞り込みができる種類（自分の問いのとき）。 */
 const PICKABLE = new Set<PanelKind>(["table", "list", "chart", "map"]);
@@ -72,6 +73,8 @@ export function PanelEditor() {
     setTrial("");
     setAnswer(answerOf(open));
   }, [open]);
+  // 隠し部品のルーレットは専用の窓
+  if (open?.kind === "roulette") return <RouletteEditor key={open.id} open={open} />;
   if (!open || !p) return null;
   const columns = answer?.columns ?? [];
   const set = (patch: Partial<Panel>) => setP({ ...p, ...patch });
@@ -170,7 +173,7 @@ export function PanelEditor() {
                 ...(p.text || p.body ? {} : { w, h }),
               });
             }}>
-              {PANEL_KINDS.map(([k, label]) => <NativeSelectOption key={k} value={k}>{label}</NativeSelectOption>)}
+              {PANEL_KINDS.filter(([k]) => !HIDDEN_KINDS.has(k)).map(([k, label]) => <NativeSelectOption key={k} value={k}>{label}</NativeSelectOption>)}
             </NativeSelect>
           </FieldRow>
           <FieldRow label="元" note={p.kind === "text" ? "問いがあれば、本文の {列名} に 1 行目の値（{行数} は行の数）" : p.kind === "selector" ? "データから: 列の値を候補に、データを絞る" : dataNames.length ? "データから作ると、同じデータのパネルどうしが選択で連動" : "データ（連動の元）は上の「データ…」で追加"}>
@@ -794,7 +797,7 @@ export function AddDialog() {
           </FieldRow>
           <FieldRow label="見せ方">
             <NativeSelect size="sm" value={kind} aria-label="見せ方" onChange={(e) => setKind(e.target.value as PanelKind | "data")}>
-              {PANEL_KINDS.filter(([k]) => k !== "text").map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+              {PANEL_KINDS.filter(([k]) => k !== "text" && !HIDDEN_KINDS.has(k)).map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
               {adding.fromResult && adding.panel.text ? <NativeSelectOption value="data">データ（連動の元）</NativeSelectOption> : null}
             </NativeSelect>
           </FieldRow>

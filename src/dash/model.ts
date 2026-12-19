@@ -18,6 +18,7 @@ import { type DrillSpec, type ThroughSpec, drillOf, throughOf } from "./drill";
 import { type CompareHow, isCompareHow } from "./compare";
 import { type SpatialSpec, spatialAgg, spatialOf, spatialSql } from "./spatial";
 import { type TimebarSpec, timebarOf } from "./timebar";
+import { type RouletteSpec, rouletteOf, rouletteSql } from "./roulette";
 
 export const DASH_FORMAT = "mikage-dashboard";
 export const DASH_VERSION = 1;
@@ -58,12 +59,15 @@ const secondsOf = (v: unknown, list: readonly number[]): number => (typeof v ===
 /** MIKAGE の統合データ分析のポート（設定ファイルの analysisPort の既定。MIKAGE の core/config.py ANALYSIS_PORT と同じ）。 */
 export const DEFAULT_PORT = 47632;
 
-export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "text" | "selector" | "goal" | "presence" | "card" | "satStatus" | "imageCards" | "input";
+export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "text" | "selector" | "goal" | "presence" | "card" | "satStatus" | "imageCards" | "input" | "roulette";
 export const PANEL_KINDS: [PanelKind, string][] = [
   ["number", "数値"], ["gauge", "ゲージ"], ["table", "表"], ["list", "リスト"], ["details", "詳細"], ["chart", "グラフ"], ["map", "地図"], ["text", "文字"], ["selector", "条件"],
   ["goal", "目標・見通し"], ["presence", "動静表（MIKAGE）"], ["card", "個体・分類のカード（MIKAGE）"],
   ["satStatus", "衛星の状況（MIKAGE）"], ["imageCards", "画像のカード（MIKAGE）"], ["input", "入力（MIKAGE）"],
+  ["roulette", "ルーレット"],
 ];
+/** 隠し部品（「パネルを追加」に出すのは隠しコマンドのあと。種類の切り替えにも出さない。dash/roulette.ts）。 */
+export const HIDDEN_KINDS = new Set<PanelKind>(["roulette"]);
 /** MIKAGE の観測記録の見方のパネル（「パネルを追加 ▸ MIKAGE」から。汎用の一覧には出さない）。 */
 export const OBS_KINDS = new Set<PanelKind>(["presence", "card"]);
 /** MIKAGE の見せ方の部品（「パネルを追加 ▸ MIKAGE」から。問いは部品が作り、「項目と値を選ぶ」はない。汎用の一覧には出さない）。 */
@@ -374,6 +378,8 @@ export interface Panel {
   host?: string;
   /** 入力の部品（入力のパネル。dash/inputs.ts）。 */
   input?: InputSpec | null;
+  /** ルーレットの候補と回し方（隠し部品。dash/roulette.ts）。 */
+  roulette?: RouletteSpec | null;
 }
 
 /** 入力のパネルの部品（MIKAGE の入力の窓口 mikage/input/<part>）。 */
@@ -487,7 +493,7 @@ const int = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "nu
 /** 既定の大きさ（列・段）。 */
 export const DEFAULT_SIZE: Record<PanelKind, [number, number]> = {
   number: [3, 2], gauge: [3, 3], table: [6, 5], list: [4, 6], details: [4, 5], chart: [6, 5], map: [6, 6], text: [4, 2], selector: [3, 2], goal: [4, 4], presence: [8, 6], card: [4, 6],
-  satStatus: [6, 7], imageCards: [8, 8], input: [5, 7],
+  satStatus: [6, 7], imageCards: [8, 8], input: [5, 7], roulette: [4, 7],
 };
 
 let seq = 0;
@@ -520,15 +526,18 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
   const data = str(v.data, "", 200);
   const link = LINK_MODES.some(([k]) => k === v.link) ? (v.link as LinkMode) : defaultLink(kind);
   const layers = kind === "map" && Array.isArray(v.layers) ? layersOf(v.layers, problems) : [];
+  const roulette = kind === "roulette" ? rouletteOf(v.roulette) : null;
   return {
     // レイヤーの区切り（~）は id に使わない
     id: str(v.id, "", 64).replaceAll(LAYER_SEP, "_") || `p${i + 1}`, kind, title: str(v.title, "", 200),
     x: int(v.x, 0, 0, COLS - w), y: int(v.y, 0, 0, 10_000), w, h: int(v.h, dh, 1, 40),
-    lang: v.lang === "sparql" ? "sparql" : "sql", text: str(v.text),
+    lang: v.lang === "sparql" && !roulette ? "sparql" : "sql",
+    // ルーレットの問いは決め方から作り直す（データの列から のときだけ）
+    text: roulette ? (roulette.from === "data" && isDataName(data) ? rouletteSql(data, roulette) : "") : str(v.text),
     chart: entry?.chart ?? null, map: entry?.map ?? [],
     number: n ? numberOf(n) : null,
     body: str(v.body, "", MAX_BODY), script: str(v.script, "", MAX_SCRIPT), pick,
-    data: isDataName(data) ? data : "", link, build: buildOf(v.build),
+    data: isDataName(data) && roulette?.from !== "hand" ? data : "", link: roulette && link === "highlight" ? "filter" : link, build: roulette ? null : buildOf(v.build),
     ...(kind === "gauge" ? { gauge: gaugeOf(v.gauge) } : {}),
     ...(kind === "list" ? { list: listOf(v.list) } : {}),
     ...(kind === "selector" ? { selector: selectorOf(v.selector), dock: DOCKS.some(([k]) => k === v.dock) ? (v.dock as Dock) : "" } : {}),
@@ -545,6 +554,7 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
     ...(secondsOf(v.tick, TICK_SECONDS) && kind !== "text" && kind !== "selector" ? { tick: secondsOf(v.tick, TICK_SECONDS) } : {}),
     ...(layers.length ? { layers } : {}),
     ...(kind === "input" ? { input: inputSpecOf(v.input) } : {}),
+    ...(roulette ? { roulette } : {}),
   };
 }
 
