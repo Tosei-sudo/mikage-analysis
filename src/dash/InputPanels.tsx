@@ -21,7 +21,10 @@ import { HandoverInput } from "./inputs/Handover";
 // 段 2
 
 // 段 3
-
+import { ObsEditInput } from "./inputs/ObsEdit";
+import { AlertInput } from "./inputs/Alert";
+import { RequestInput } from "./inputs/Request";
+import { OutageInput } from "./inputs/Outage";
 
 /** 部品の本体（1 行 1 部品）。 */
 const BODIES: Record<string, ComponentType<InputProps>> = {
@@ -34,7 +37,10 @@ const BODIES: Record<string, ComponentType<InputProps>> = {
   // 段 2
 
   // 段 3
-
+  obs_edit: ObsEditInput,
+  alert: AlertInput,
+  request: RequestInput,
+  outage: OutageInput,
 };
 
 function Center({ children }: { children: ReactNode }) {
