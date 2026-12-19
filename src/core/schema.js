@@ -15,6 +15,7 @@ export const SC = {
 };
 export const STORE_LAST = "mikage.analysis.lastConfig";
 export const STORE_LOGIN = "mikage.analysis.login";
+export const STORE_SIGNED = "mikage.analysis.signedIn";
 export const STORE_OPTS = "mikage.analysis.options";
 
 // ---------------------------------------------------------------- 点の種類と、表の読み方

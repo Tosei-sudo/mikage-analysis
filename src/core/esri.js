@@ -1,5 +1,5 @@
 // @ts-nocheck — data_network.html（QGIS_SKYWATCH）から移したコード。型は付けていない
-import { SC, STORE_LOGIN } from "./schema.js";
+import { SC, STORE_LOGIN, STORE_SIGNED } from "./schema.js";
 import { $, el, isNum, quote, store, text } from "./util.js";
 import { signInRuleFor } from "./config.js";
 import { busy, note } from "./data.js";
@@ -246,10 +246,23 @@ export async function signInDialog(root, reason, rule) {
     if (!r.token) throw new Error("トークンの発行に失敗");
     tokens.set(root, { token: r.token, user: user.value.trim(), expires: isNum(r.expires) ? r.expires : 0 });
     store.set(STORE_LOGIN, user.value.trim());
+    store.set(STORE_SIGNED, JSON.stringify({ root, ...tokens.get(root) }));
     return true;
   });
   showSignState();
   return Boolean(ok);
+}
+/** 前にサインインしたものがまだ使えるなら、開き直しても使う（サインインし直さなくてよい）。 */
+export function restoreSignIn() {
+  const saved = store.get(STORE_SIGNED);
+  if (!saved) return;
+  try {
+    const t = JSON.parse(saved);
+    if (t.root && t.token && (!t.expires || t.expires > Date.now() / 1000)) tokens.set(t.root, { token: t.token, user: t.user, expires: t.expires });
+  } catch (e) {
+    store.set(STORE_SIGNED, null);
+  }
+  showSignState();
 }
 export function field2(label, input) {
   return el("div", { class: "fld" }, el("div", { class: "lab", text: label }), input);

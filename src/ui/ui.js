@@ -3,7 +3,7 @@
 import { KINDS, KIND_ORDER, STORE_LAST, STORE_OPTS } from "../core/schema.js";
 import { attr, isNum, isObj, loadJsonc, localTime, plain, store, withoutTokens } from "../core/util.js";
 import { configUrls, openExtra, parseConfig } from "../core/config.js";
-import { DATE_TYPES, esri, modal, serverRoot, showSignState, signIn, status } from "../core/esri.js";
+import { DATE_TYPES, esri, modal, restoreSignIn, serverRoot, showSignState, signIn, status } from "../core/esri.js";
 import { mikage, mikageSettings } from "../core/mikage";
 import { wayLines } from "../core/direct";
 import { setZone } from "../core/zone";
@@ -286,6 +286,7 @@ export function start() {
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", readColors);
   readColors();
   loadOpts();
+  restoreSignIn();
   renderLegend();
   requestAnimationFrame(loop);
 }
