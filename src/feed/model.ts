@@ -1,6 +1,6 @@
 import { clockText, dayText, partsOf, timeText as zoneTimeText, valueText } from "../core/zone";
 // 新着画像の画面の決まり（画面の部品なし。単体のテストで確かめる）。
-// 検索・判読済み・保存は MIKAGE がする（QGIS_SKYWATCH の mikage/core/feed.py）。ページは見せる・選ぶ・頼むだけ。
+// カタログの検索はこのページ（search.ts）。条件の作り・判読済み・保存は MIKAGE がする（QGIS_SKYWATCH の mikage/core/feed.py）。
 
 /**
  * 期間: 直近 n 日・日時（始め・終わりとも "2026-12-01" か "2026-12-01 10:00"。日付だけなら終日、空なら端なし）・指定なし。
