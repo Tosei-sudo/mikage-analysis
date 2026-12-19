@@ -1,0 +1,177 @@
+// 入力のパネル: 部品の共通の作り（MIKAGE から開いたときだけ・大画面は表示だけ・部品が使えない理由・対象の選び方・書き込む人）と、
+// 部品の本体の一覧（BODIES: 1 行 1 部品。本体は inputs/<名前>.tsx）。決まりは inputs.ts の頭に。
+import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
+import { Note, Notice } from "@/components/app";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Spinner } from "@/components/ui/spinner";
+import { mikage } from "../core/mikage";
+import type { Panel } from "./model";
+import * as st from "./state";
+import { INPUT_PARTS, type InputPart, type TargetRow, inputPart, targetColumn, targetRows, valueOf } from "./inputs";
+import { type PartState, inputCall, inputState, inputStateError, loadInputState } from "./input-api";
+import { type InputProps, WALL_NOTE } from "./inputs/common";
+import { cardColumns } from "./image-cards";
+import { catalogOfData } from "./mikage-views";
+// 段 1
+import { ReviewInput } from "./inputs/Review";
+import { WorkInput } from "./inputs/Work";
+import { CheckInput } from "./inputs/Check";
+import { HandoverInput } from "./inputs/Handover";
+
+// 段 2
+
+// 段 3
+
+
+/** 部品の本体（1 行 1 部品）。 */
+const BODIES: Record<string, ComponentType<InputProps>> = {
+  // 段 1
+  review: ReviewInput,
+  work: WorkInput,
+  check: CheckInput,
+  handover: HandoverInput,
+
+  // 段 2
+
+  // 段 3
+
+};
+
+function Center({ children }: { children: ReactNode }) {
+  return <div className="m-auto max-w-md px-2 text-center">{children}</div>;
+}
+
+export function InputBody({ p, r }: { p: Panel; r?: st.PanelResult }) {
+  const part = inputPart(p.input?.part);
+  const on = mikage.on && mikage.inputs;
+  useEffect(() => { if (on) void loadInputState(); }, [on]);
+  if (!part) return <Center><Note>入力の部品が不明（「{p.input?.part ?? ""}」。このツールを更新）</Note></Center>;
+  if (!on) {
+    return (
+      <Center>
+        <Note>{part.label}: 入力は MIKAGE から開いたときだけ（書き込むのは MIKAGE）。MIKAGE の「解析・処理 ▸ 統合データ分析（ブラウザ）」から開く</Note>
+      </Center>
+    );
+  }
+  const all = inputState.value;
+  if (!all) {
+    const why = inputStateError.value;
+    return <Center>{why ? <Notice tone="bad">{why}</Notice> : <Spinner />}</Center>;
+  }
+  const s = all.parts[part.id];
+  if (!s) return <Center><Note>この MIKAGE に「{part.label}」なし（MIKAGE を更新）</Note></Center>;
+  if (!s.ok) return <Center><Notice tone="warn">{part.label}: {s.why || all.problem}</Notice></Center>;
+  return <Ready p={p} r={r} part={part} state={s} user={all.user} />;
+}
+
+function Ready({ p, r, part, state, user }: { p: Panel; r?: st.PanelResult; part: InputPart; state: PartState; user: string }) {
+  const wall = st.layout.value.use === "wall";
+  const t = useTargets(p, r, part);
+  const Body = BODIES[part.id];
+  const call = <T,>(path: string, body?: unknown) => inputCall<T>(part.id, path, body);
+  return (
+    <div className="inputPart flex h-full min-h-0 flex-col gap-1.5" data-part={part.id}>
+      {t.bar}
+      <div className="min-h-0 flex-1 overflow-auto">
+        {t.wait ? <div className="flex h-full"><Center>{t.wait}</Center></div> : <Body p={p} part={part} state={state} user={user} wall={wall} targets={t.rows} call={call} />}
+      </div>
+      <Note className="inputWho shrink-0 text-[11px]">{wall ? WALL_NOTE : `書き込み: MIKAGE${user ? `（${user}）` : ""}`}</Note>
+    </div>
+  );
+}
+
+/**
+ * 対象: ほかのパネルで選んだ行（このパネルのデータを、つなぐ列で絞り込んだもの）。何も選んでいなければ、ここで選ぶ（新しい順）。
+ * 1 つずつの部品は、いくつも選んだらその中から選ぶ。
+ */
+function useTargets(p: Panel, r: st.PanelResult | undefined, part: InputPart): { rows: TargetRow[]; bar: ReactNode; wait: ReactNode } {
+  const [picked, setPicked] = useState("");
+  const tg = part.target;
+  const d = st.layout.value.data.find((x) => x.name === p.data);
+  const a = r?.answer;
+  const selected = Boolean(r?.base);
+  const roleColumn = useMemo(() => {
+    const cat = tg?.kind === "TBL_IMAGE_CATALOG" ? catalogOfData(p.data) : null;
+    return cat ? cardColumns(cat.table).id : "";
+  }, [tg, p.data]);
+  const column = a && tg ? targetColumn(a.columns, p.input?.column ?? "", d?.key ?? "", roleColumn, tg.guesses) : "";
+  const found = useMemo(() => (a && column ? targetRows(a.columns, a.rows, column, selected && tg && tg.most > 1 ? tg.most : 300) : { list: [], more: false }), [a, column, selected, tg]);
+  if (!tg) return { rows: [], bar: null, wait: null };
+  if (!p.data) return { rows: [], bar: null, wait: <Note>対象のデータなし（「編集…」で元のデータを選ぶ）</Note> };
+  if (r?.state === "error") return { rows: [], bar: null, wait: <Notice tone="bad">{r.error}</Notice> };
+  if (!a) return { rows: [], bar: null, wait: <Spinner /> };
+  if (!column) return { rows: [], bar: null, wait: <Note>{tg.word} ID の列なし（「編集…」で対象の列を選ぶ）</Note> };
+  const time = st.timeColumnOf(p.data);
+  const label = (x: TargetRow) => {
+    const v = valueOf(x.row, time);
+    return v === null || v === undefined || v === "" ? x.id : `${x.id}（${String(v).slice(0, 16)}）`;
+  };
+  const list = found.list;
+  const one = tg.most === 1;
+  const choose = (options: TargetRow[], placeholder: string) => {
+    const now = options.find((x) => x.id === picked) ?? (placeholder ? null : options[0]);
+    return {
+      now,
+      el: (
+        <NativeSelect size="sm" className="min-w-0 flex-1" value={now?.id ?? ""} aria-label={`対象の${tg.word}`} onChange={(e) => setPicked(e.target.value)}>
+          {placeholder ? <NativeSelectOption value="">{placeholder}</NativeSelectOption> : null}
+          {options.map((x) => <NativeSelectOption key={x.id} value={x.id}>{label(x)}</NativeSelectOption>)}
+        </NativeSelect>
+      ),
+    };
+  };
+  let rows: TargetRow[];
+  let bar: ReactNode;
+  if (selected) {
+    if (!list.length) return { rows: [], bar: null, wait: <Note>選んだ行に{tg.word}なし（{column} が空）</Note> };
+    if (one && list.length > 1) {
+      const c = choose(list, "");
+      rows = c.now ? [c.now] : [];
+      bar = <TargetLine word={tg.word}>{c.el}<Note className="shrink-0">選択 {list.length}{found.more ? " 以上" : ""} 件から</Note></TargetLine>;
+    } else {
+      rows = list;
+      bar = <TargetLine word={tg.word}><span className="targetText min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-medium">{list.length === 1 ? label(list[0]) : `選択中 ${list.length}${found.more ? "（上限）" : ""} 件`}</span></TargetLine>;
+    }
+  } else {
+    if (!list.length) return { rows: [], bar: null, wait: <Note>{tg.word}なし</Note> };
+    const c = choose(list, `（ほかのパネルで${tg.word}を選ぶか、ここで選ぶ）`);
+    rows = c.now ? [c.now] : [];
+    bar = <TargetLine word={tg.word}>{c.el}</TargetLine>;
+  }
+  return { rows, bar, wait: rows.length ? null : <Note>ほかのパネル（表・画像のカード・地図など）で{tg.word}を選ぶか、上で選ぶ</Note> };
+}
+
+function TargetLine({ word, children }: { word: string; children: ReactNode }) {
+  return (
+    <div className="inputTarget flex shrink-0 items-center gap-2 text-sm">
+      <span className="shrink-0 text-xs text-muted-foreground">対象の{word}</span>
+      {children}
+    </div>
+  );
+}
+
+/** パネルの編集: 部品と対象の列。 */
+export function InputFields({ p, set, columns }: { p: Panel; set: (patch: Partial<Panel>) => void; columns: string[] }) {
+  const part = inputPart(p.input?.part);
+  return (
+    <>
+      <div className="flex items-center gap-2 py-1 text-sm">
+        <span className="w-[5.5rem] shrink-0 text-muted-foreground">部品</span>
+        <NativeSelect size="sm" value={p.input?.part ?? ""} aria-label="入力の部品" onChange={(e) => set({ input: { ...p.input, part: e.target.value } })}>
+          {INPUT_OPTIONS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+        </NativeSelect>
+      </div>
+      {part?.target ? (
+        <div className="flex items-center gap-2 py-1 text-sm">
+          <span className="w-[5.5rem] shrink-0 text-muted-foreground">{part.target.word} ID の列</span>
+          <NativeSelect size="sm" value={p.input?.column ?? ""} aria-label="対象の列" onChange={(e) => set({ input: { part: p.input?.part ?? "", ...(e.target.value ? { column: e.target.value } : {}) } })}>
+            <NativeSelectOption value="">自動（データの ID の列・{part.target.guesses.join("・")}）</NativeSelectOption>
+            {columns.map((c) => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}
+          </NativeSelect>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+const INPUT_OPTIONS: [string, string][] = INPUT_PARTS.map((x) => [x.id, x.label]);

@@ -15,6 +15,8 @@ export const mikage = {
   words: false,
   /** サーバーをこのページから直接読むか（設定ファイルの analysisDirect。core/direct.ts）。 */
   direct: false,
+  /** ダッシュボードの入力の部品が使えるか（MIKAGE の入力の窓口 mikage/input。dash/input-api.ts）。 */
+  inputs: false,
 };
 
 /** ダッシュボードの「MIKAGE の地図で見る」を出すか。 */
@@ -37,6 +39,8 @@ export interface MikageSettings {
   words?: boolean;
   /** サーバーをこのページから直接読むか（古い MIKAGE にはない: MIKAGE 経由）。 */
   direct?: boolean;
+  /** 入力の窓口があるか（古い MIKAGE にはない: 入力の部品は使えない）。 */
+  inputs?: boolean;
 }
 
 /** MIKAGE の設定ファイル（MIKAGE から開いていなければ null）。 */
