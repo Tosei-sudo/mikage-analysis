@@ -162,10 +162,15 @@ describe("画像のカード", () => {
   });
 
   it("MIKAGE で開く・地図に表示・判読済み（MIKAGE が判読済みの表に書く）・取消", async () => {
-    // まだ判読済みでない画像（ほかの試験が判読済みにした画像もある）
-    const key = (await page.locator("section[data-kind=imageCards] article.imageCard:has(button.markDone)").first().getAttribute("data-key"))!;
-    const card = page.locator(`section[data-kind=imageCards] article.imageCard[data-key="${key}"]`);
+    // 1 枚目（ほかの試験が判読済みにしていれば、いったん取り消し、終わりに戻す）
+    const card = page.locator("section[data-kind=imageCards] article.imageCard").first();
     const id = (await card.locator(".id").textContent())!;
+    await card.locator("button.markDone, button.undo").first().waitFor();
+    const wasDone = (await card.locator("button.undo").count()) > 0;
+    if (wasDone) {
+      await card.locator("button.undo").click();
+      await card.locator("button.markDone").waitFor();
+    }
     await card.locator("button:has-text('MIKAGE で開く')").click();
     await page.waitForFunction((i) => document.getElementById("status")!.textContent!.includes(`${i}: 開いた（MIKAGE なしの試験）`), id);
     await card.locator("button[aria-label='MIKAGE の地図に表示']").click();
@@ -178,6 +183,10 @@ describe("画像のカード", () => {
     await card.locator("button.undo").click();
     await card.locator("button.markDone").waitFor();
     await expect.poll(async () => (await doneRows()).length).toBe(before);
+    if (wasDone) {
+      await card.locator("button.markDone").click();
+      await card.locator(".doneBadge").waitFor();
+    }
   });
 
   it("カードを押すとその画像を選ぶ（ほかのパネルを絞る）", async () => {
