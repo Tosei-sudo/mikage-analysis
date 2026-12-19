@@ -25,10 +25,7 @@ export default async function setup(project: TestProject) {
   if (!existsSync(join(__dirname, "..", "..", "dist", "index.html"))) throw new Error("dist/index.html がない: 先に npm run build");
   const data = mkdtempSync(join(tmpdir(), "mikage-analysis-e2e-"));
   const python = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
-  // サンプルのデータの「自分」（チーム 第1班の人）は環境変数 USERNAME（なければ OS のユーザー名）。
-  // テストは root で書いてあるので、どの機械（GitHub Actions は runner、Windows は各自の名前）でも root にそろえる
-  const env = { ...process.env, USERNAME: "root" };
-  const server: ChildProcess = spawn(python, [script, "--data", data, "--port", String(PORT), "--reset", "--quiet"], { stdio: "inherit", env });
+  const server: ChildProcess = spawn(python, [script, "--data", data, "--port", String(PORT), "--reset", "--quiet"], { stdio: "inherit" });
   await waitFor(`http://127.0.0.1:${PORT}/arcgis/rest/services?f=json`, 30_000);
   project.provide("config", join(data, "config.mock.jsonc"));
   return () => {
