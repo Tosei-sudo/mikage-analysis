@@ -1,6 +1,7 @@
 // 設定ファイルの Esri の表を、SQL の名前で（MIKAGE の analysis.py の esri_tables と同じ: TBL_…、同じ種類の 2 つ目は TBL_…_2）。
 import SCHEMA from "../schema/mikage-schema.json";
 import type { Table } from "./esri-read";
+import type { ExtraSource } from "./extra";
 
 /** 設定ファイルを読んだ表の読み先（core/config.js の sourcesOf の形）。 */
 export interface Source {
@@ -22,8 +23,11 @@ export function uniqueName(base: string, taken: Set<string>): string {
 
 const titles = SCHEMA.tables as Record<string, { title: string }>;
 
-/** 設定ファイルのすべての Esri の表（MIKAGE の表の定義の順）。 */
-export function sqlTables(srcs: Map<string, Source[]>): Table[] {
+/** このページの表の名前（state.ts の LOCAL_TABLES。analysisTables の表はこの名前にしない）。 */
+const LOCAL_NAMES = ["RECORDS", "LINKS"];
+
+/** 設定ファイルのすべての Esri の表（MIKAGE の表の定義の順）と、そのあとに analysisTables の表（ビューなど）。 */
+export function sqlTables(srcs: Map<string, Source[]>, extra: ExtraSource[] = []): Table[] {
   const out: Table[] = [];
   const taken = new Set<string>();
   for (const t of Object.keys(titles)) {
@@ -35,6 +39,11 @@ export function sqlTables(srcs: Map<string, Source[]>): Table[] {
         roles: Object.fromEntries(Object.entries(src.fields || {}).filter(([, v]) => typeof v === "string" && v)), spatial: null, columns: [], at: src.at,
       });
     }
+  }
+  // analysisTables: MIKAGE の表の名前（設定ファイルにないものも）・このページの表の名前とは重ねない。
+  for (const n of [...Object.keys(titles), ...LOCAL_NAMES]) taken.add(n.toLowerCase());
+  for (const x of extra) {
+    out.push({ name: uniqueName(x.name, taken), title: x.title, kind: "", url: x.url, where: x.where, roles: {}, spatial: null, columns: [], at: x.at, extra: true });
   }
   return out;
 }

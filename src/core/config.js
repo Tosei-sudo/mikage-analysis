@@ -3,6 +3,7 @@ import { ALL_SPECS, SC } from "./schema.js";
 import { $, isName, isObj, text } from "./util.js";
 import { signIn } from "./esri.js";
 import { S } from "./data.js";
+import { expandExtra, extraEntries } from "../sql/extra";
 
 // ---------------------------------------------------------------- 設定ファイル
 
@@ -66,16 +67,29 @@ export function sourcesOf(cfg, spec, problems) {
 }
 export function parseConfig(v) {
   const problems = [];
-  const out = { srcs: new Map(), signIn: [], problems, raw: isObj(v) ? v : {} };
+  const out = { srcs: new Map(), extraEntries: [], extra: [], signIn: [], problems, raw: isObj(v) ? v : {} };
   if (!isObj(v)) { problems.push(badP("設定はオブジェクトで指定")); return out; }
   for (const spec of ALL_SPECS) {
     const list = sourcesOf(v, spec, problems);
     if (list.length) out.srcs.set(spec.t, list);
   }
   out.signIn = signInRules(v.signIn, problems);
-  if (!out.srcs.size) problems.push(badP("設定ファイルに取得可能な表なし（observationStores・namedAreas・organizations など）"));
+  const said = [];
+  out.extraEntries = extraEntries(v.analysisTables, said);
+  for (const t of said) problems.push(warnP(t));
+  if (!out.srcs.size && !out.extraEntries.length) problems.push(badP("設定ファイルに取得可能な表なし（observationStores・namedAreas・organizations など）"));
   return out;
 }
+/** analysisTables のサービス・レイヤーを開いて、読む表にする（cfg.extra。サービスの情報を 1 回ずつ聞く）。 */
+export async function openExtra(cfg, ask) {
+  if (!cfg || !cfg.extraEntries.length) return;
+  const known = new Set([...cfg.srcs.values()].flat().map((s) => s.url.toLowerCase()));
+  const said = [];
+  cfg.extra = await expandExtra(cfg.extraEntries, ask, known, said);
+  for (const t of said) cfg.problems.push(warnP(t));
+}
+/** 設定ファイルが読むサーバーの URL（MIKAGE の表と analysisTables。サインインの先）。 */
+export const configUrls = (cfg) => [...[...cfg.srcs.values()].flat().map((s) => s.url), ...cfg.extraEntries.map((e) => e.url)];
 /** signIn（core/sign_in.py の sign_in_rules_of）: サーバーのドメインごとのサインインの仕方。 */
 export function signInRules(v, problems) {
   if (v === undefined || v === null) return [];

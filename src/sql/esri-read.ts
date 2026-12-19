@@ -88,6 +88,8 @@ export interface Table {
   columns: Column[];
   /** 設定ファイルのどこか（例 observationStores[0].url）。 */
   at?: string;
+  /** 設定ファイルの analysisTables の表（MIKAGE の表の定義にないもの。データベースのビューなど）。 */
+  extra?: boolean;
 }
 
 export function roleOf(table: Table, column: string): string {

@@ -85,5 +85,5 @@ export const readThisSession = new Set<string>();
 /** 作業データだけで開いたとき（設定ファイルなし）の表の一覧。 */
 export const tablesOfWork = (w: Work): Table[] => [...w.tables.values()].map((t) => ({
   name: t.name, title: t.title, kind: t.kind, url: t.url, where: t.where, roles: t.roles, spatial: Boolean(t.info.geometryType),
-  columns: t.columns.filter((c) => c.name.toUpperCase() !== SHAPE), at: "作業データ",
+  columns: t.columns.filter((c) => c.name.toUpperCase() !== SHAPE), at: "作業データ", ...(t.kind ? {} : { extra: true }),
 }));

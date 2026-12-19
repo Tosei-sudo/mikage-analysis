@@ -11,6 +11,7 @@ import { browserClient } from "../../sql/client";
 import { loadSqlite } from "../../sql/load";
 import { LocalReader, Read, describe, prepareReads, readTables, requestEstimate, runOn } from "../../sql/plan";
 import { Source, sqlTables } from "../../sql/tables";
+import type { ExtraSource } from "../../sql/extra";
 import { fold, parameters, referenced, wantsShape } from "../../sql/text";
 import { dateNames } from "../../sql/dates";
 import { guessColumns } from "./words";
@@ -86,8 +87,8 @@ export const cancel = () => {
 
 /** 設定ファイルを開いたとき: 表の一覧を作り直す。 */
 export function configChanged(): void {
-  const cfg = S.cfg as { srcs: Map<string, Source[]>; raw?: Record<string, unknown> } | null;
-  tables.value = cfg ? sqlTables(cfg.srcs) : work.value ? tablesOfWork(work.value) : [];
+  const cfg = S.cfg as { srcs: Map<string, Source[]>; extra?: ExtraSource[]; raw?: Record<string, unknown> } | null;
+  tables.value = cfg ? sqlTables(cfg.srcs, cfg.extra) : work.value ? tablesOfWork(work.value) : [];
   const minutes = cfg?.raw?.analysisCacheMinutes;
   cacheMinutes.value = typeof minutes === "number" && minutes >= 0 ? minutes : cache.DEFAULT_MINUTES;
   columnsOf.value = Object.fromEntries([...(work.value?.tables.values() ?? [])].map((t) => [t.name, t.columns.filter((c) => c.name.toUpperCase() !== "SHAPE")]));
