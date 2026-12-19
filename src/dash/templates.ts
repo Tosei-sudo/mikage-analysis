@@ -44,6 +44,10 @@ export class Resolver {
   has(kind: string): boolean {
     return Boolean(this.of(kind));
   }
+  /** 同じ種類の表の名前すべて（画像カタログは複数ありうる）。 */
+  tablesOf(kind: string): string[] {
+    return this.tables.filter((t) => t.kind === kind).map((t) => t.name);
+  }
   table(kind: string): string {
     return this.of(kind)?.name ?? kind;
   }
@@ -104,12 +108,14 @@ const TLE = `"TLE1", "TLE2"`;
  * データ「衛星」: 衛星カタログの TLE・シリーズ・種別（光学・SAR・IR）・障害（障害情報の表があるとき。読んだときの状態: 障害・障害予定）。
  * 種別は MIKAGE の既定の分け方（SAR・レーダ → SAR、赤外・サーマル・IR → IR、ほかは光学）。
  */
-export function satelliteData(r: Resolver, name = "衛星"): DataDef {
-  const c = (role: string) => `s.${q(r.col(SAT, role))}`;
-  const k = c("kind");
-  const kind = `CASE WHEN UPPER(${k}) LIKE '%SAR%' OR UPPER(${k}) LIKE '%RADAR%' OR ${k} LIKE '%レーダ%' THEN 'SAR'
+/** 衛星の種別（光学・SAR・IR）を出す SQL の式（k は衛星カタログの種別の列）。 */
+export const satKindSql = (k: string) => `CASE WHEN UPPER(${k}) LIKE '%SAR%' OR UPPER(${k}) LIKE '%RADAR%' OR ${k} LIKE '%レーダ%' THEN 'SAR'
     WHEN ${k} LIKE '%赤外%' OR ${k} LIKE '%サーマル%' OR UPPER(${k}) IN ('IR', 'TIR', 'LWIR', 'MWIR') OR UPPER(${k}) LIKE '%THERMAL%' OR UPPER(${k}) LIKE '%INFRARED%' THEN 'IR'
     ELSE '光学' END`;
+
+export function satelliteData(r: Resolver, name = "衛星"): DataDef {
+  const c = (role: string) => `s.${q(r.col(SAT, role))}`;
+  const kind = satKindSql(c("kind"));
   let outage = "NULL";
   if (r.has(OUTAGE)) {
     const o = (role: string) => `o.${q(r.col(OUTAGE, role))}`;

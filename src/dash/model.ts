@@ -56,11 +56,13 @@ const secondsOf = (v: unknown, list: readonly number[]): number => (typeof v ===
 /** MIKAGE の統合データ分析のポート（設定ファイルの analysisPort の既定。MIKAGE の core/config.py ANALYSIS_PORT と同じ）。 */
 export const DEFAULT_PORT = 47632;
 
-export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "text" | "selector" | "goal";
+export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "text" | "selector" | "goal" | "satStatus" | "imageCards";
 export const PANEL_KINDS: [PanelKind, string][] = [
   ["number", "数値"], ["gauge", "ゲージ"], ["table", "表"], ["list", "リスト"], ["details", "詳細"], ["chart", "グラフ"], ["map", "地図"], ["text", "文字"], ["selector", "条件"],
-  ["goal", "目標・見通し"],
+  ["goal", "目標・見通し"], ["satStatus", "衛星の状況"], ["imageCards", "画像のカード"],
 ];
+/** MIKAGE の見せ方の部品（「パネルを追加 ▸ MIKAGE」から。問いは部品が作り、「項目と値を選ぶ」はない）。 */
+export const MIKAGE_VIEWS = new Set<PanelKind>(["satStatus", "imageCards"]);
 export const KIND_LABEL = Object.fromEntries(PANEL_KINDS) as Record<PanelKind, string>;
 /** 項目の列ごとに集計する種類（ほかは 1 つの値か、記録の一覧）。 */
 const GROUPED = new Set<PanelKind>(["chart", "table"]);
@@ -457,6 +459,7 @@ const int = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "nu
 /** 既定の大きさ（列・段）。 */
 export const DEFAULT_SIZE: Record<PanelKind, [number, number]> = {
   number: [3, 2], gauge: [3, 3], table: [6, 5], list: [4, 6], details: [4, 5], chart: [6, 5], map: [6, 6], text: [4, 2], selector: [3, 2], goal: [4, 4],
+  satStatus: [6, 7], imageCards: [8, 8],
 };
 
 let seq = 0;
@@ -596,7 +599,7 @@ export function bookmarksOf(v: unknown): Bookmark[] {
 }
 
 /** 行がないときに「データなし」（パネルの編集の「行がないとき」）を出す種類。 */
-export const EMPTY_KINDS = new Set<PanelKind>(["table", "list", "details", "chart"]);
+export const EMPTY_KINDS = new Set<PanelKind>(["table", "list", "details", "chart", "satStatus", "imageCards"]);
 
 function mapOptsOf(v: Record<string, unknown>): MapOpts {
   const base = str(v.base, "", 100);

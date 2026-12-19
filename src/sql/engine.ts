@@ -1,7 +1,7 @@
 // ブラウザの中の SQLite（公式の WebAssembly 版）。読んだ表を入れて、読み取りの文だけを実行する。
 // MIKAGE の mikage/core/analysis.py の Database と同じ決まり（authorizer で SELECT 以外を断る・値の長さの上限）。
 import type { Database as Db, SqlValue, Sqlite3Static } from "@sqlite.org/sqlite-wasm";
-import { nameKey, parameters, quoteName } from "./text";
+import { nameInList, nameKey, parameters, quoteName } from "./text";
 import { msOfText, partsOf, valueText } from "../core/zone";
 import { inNamedShapes, stDistanceKm, stIntersects, stNear } from "./geo";
 import { TRACK_MINUTES, epochMs, lineWkt, pointWkt, positionAt, satrecOf, trackAt } from "../orbit/sat";
@@ -291,6 +291,8 @@ function addAggregates(db: Db): void {
   db.createFunction({ name: "st_near", arity: 3, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue, km: SqlValue) => stNear(a, b, typeof km === "bigint" ? Number(km) : km) });
   // 名前を比べる形（NFKC・小文字・文字と数字だけ。NULL は NULL）
   db.createFunction({ name: "name_key", arity: 1, deterministic: true, xFunc: (_ctx, v: SqlValue) => (v === null || v === undefined ? null : nameKey(v)) });
+  // 名前が区切った名前の並び（衛星名の対応表の別名「OX1, OPTX-01」など）のどれかか（1・0。名前を比べる形で）
+  db.createFunction({ name: "name_in_list", arity: 2, deterministic: true, xFunc: (_ctx, v: SqlValue, list: SqlValue) => (nameInList(v, list) ? 1 : 0) });
   // MIKAGE の基礎情報の地域・イベントの範囲と重なるか（ダッシュボードの地域・イベントの条件。形はページが基礎情報を読んで入れる）
   db.createFunction({ name: "mikage_in_shapes", arity: 2, deterministic: false, xFunc: (_ctx, a: SqlValue, keys: SqlValue) => inNamedShapes(a, keys) });
   // 衛星の位置（時刻を入れないものは今の位置なので、同じ引数でも毎回計算する）
