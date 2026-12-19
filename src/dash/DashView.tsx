@@ -39,6 +39,7 @@ import { ImageCardsBody, SatStatusBody } from "./MikageViews";
 import { addImageCards, addInput, addSatelliteStatus } from "./mikage-views";
 import { InputBody } from "./InputPanels";
 import { INPUT_PARTS } from "./inputs";
+import { BookOpenTextIcon, StampIcon } from "lucide-react"; // 入力の部品（段 2）
 import { CardBody, PresenceBody } from "./ObsPanels";
 
 /** 入力の部品のアイコン（なければ鉛筆。1 行 1 部品）。 */
@@ -50,6 +51,10 @@ const INPUT_ICONS: Record<string, ReactNode> = {
   handover: <NotebookPenIcon />,
 
   // 段 2
+  reference: <BookOpenTextIcon />,
+  events: <CalendarRangeIcon />,
+  approval: <StampIcon />,
+  interests: <MapPinnedIcon />,
 
   // 段 3
   obs_edit: <FilePenLineIcon />,

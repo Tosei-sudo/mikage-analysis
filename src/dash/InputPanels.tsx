@@ -19,6 +19,10 @@ import { CheckInput } from "./inputs/Check";
 import { HandoverInput } from "./inputs/Handover";
 
 // 段 2
+import { ReferenceInput } from "./inputs/Reference";
+import { EventsInput } from "./inputs/Events";
+import { ApprovalInput } from "./inputs/Approval";
+import { InterestsInput } from "./inputs/Interests";
 
 // 段 3
 import { ObsEditInput } from "./inputs/ObsEdit";
@@ -35,6 +39,10 @@ const BODIES: Record<string, ComponentType<InputProps>> = {
   handover: HandoverInput,
 
   // 段 2
+  reference: ReferenceInput,
+  events: EventsInput,
+  approval: ApprovalInput,
+  interests: InterestsInput,
 
   // 段 3
   obs_edit: ObsEditInput,
@@ -139,12 +147,12 @@ function useTargets(p: Panel, r: st.PanelResult | undefined, part: InputPart): {
       bar = <TargetLine word={tg.word}><span className="targetText min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-medium">{list.length === 1 ? label(list[0]) : `選択中 ${list.length}${found.more ? "（上限）" : ""} 件`}</span></TargetLine>;
     }
   } else {
-    if (!list.length) return { rows: [], bar: null, wait: <Note>{tg.word}なし</Note> };
+    if (!list.length) return { rows: [], bar: null, wait: tg.optional ? null : <Note>{tg.word}なし</Note> };
     const c = choose(list, `（ほかのパネルで${tg.word}を選ぶか、ここで選ぶ）`);
     rows = c.now ? [c.now] : [];
     bar = <TargetLine word={tg.word}>{c.el}</TargetLine>;
   }
-  return { rows, bar, wait: rows.length ? null : <Note>ほかのパネル（表・画像のカード・地図など）で{tg.word}を選ぶか、上で選ぶ</Note> };
+  return { rows, bar, wait: rows.length || tg.optional ? null : <Note>ほかのパネル（表・画像のカード・地図など）で{tg.word}を選ぶか、上で選ぶ</Note> };
 }
 
 function TargetLine({ word, children }: { word: string; children: ReactNode }) {
