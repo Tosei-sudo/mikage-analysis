@@ -17,9 +17,9 @@ import { chartFromNote } from "../notes/note";
 import { CHART_KINDS, autoSpec, barVertical, build, seriesOf, type ChartKind } from "../ui/sql/chart-model";
 import { ChartLookFields, ChartOptsFields } from "../ui/sql/ChartLook";
 import {
-  COMPARED, DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, KIND_LABEL, MIKAGE_VIEWS, OBS_KINDS, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, PART_BINS, RECORDS, REFRESH_MINUTES, TIME_BINS, binOf, buildChart, buildKinds, buildSql, buildTitle, builtPanel, defaultLink, isParamName, measureName,
+  COMPARED, DASH_USES, DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, KIND_LABEL, MIKAGE_VIEWS, OBS_KINDS, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, PART_BINS, RECORDS, REFRESH_MINUTES, TIME_BINS, binOf, buildChart, buildKinds, buildSql, buildTitle, builtPanel, defaultLink, isParamName, measureName,
   isTreeMode, newGauge, newList, newSelector, selectorSql, splits,
-  type BuildSpec, type DataDef, type HeightMode, type LinkMode, type Measure, type Panel, type PanelKind, type TimeBin,
+  type BuildSpec, type DashUse, type DataDef, type HeightMode, type LinkMode, type Measure, type Panel, type PanelKind, type TimeBin,
 } from "./model";
 import { GaugeFields, ListFields, MapOptsFields, NumberFields, ObsFields, RulesFields, SelectorFields, selectorOk } from "./EditorFields";
 import { treeSelector } from "./trees";
@@ -28,6 +28,8 @@ import { newGoal } from "./forecast";
 import { metricsFor } from "./metrics";
 import { TIME_STEPS, SPEEDS, newTimebar, type TimebarSpec } from "./timebar";
 import { PERIOD_STARTS } from "./period";
+import { InputFields } from "./InputPanels";
+import { INPUT_PARTS } from "./inputs";
 import { type DataLink, guessKey, guessLinkColumns, isDataName } from "./link";
 import { SCRIPT_EXAMPLES, SCRIPT_MS } from "./script";
 import * as st from "./state";
@@ -163,6 +165,7 @@ export function PanelEditor() {
                 selector: kind === "selector" ? p.selector ?? newSelector() : p.selector, dock: kind === "selector" ? p.dock ?? "" : undefined,
                 goal: kind === "goal" ? p.goal ?? newGoal() : p.goal,
                 obs: OBS_KINDS.has(kind) ? p.obs ?? {} : p.obs,
+                input: kind === "input" ? p.input ?? { part: INPUT_PARTS[0].id } : p.input,
                 build: toBuild && p.data ? p.build ?? (p.text.trim() ? null : { ...EMPTY_BUILD }) : null,
                 ...(p.text || p.body ? {} : { w, h }),
               });
@@ -190,6 +193,7 @@ export function PanelEditor() {
               </NativeSelect>
             ) : null}
           </FieldRow>
+          {p.kind === "input" ? <InputFields p={p} set={set} columns={dcols.length ? dcols : columns} /> : null}
           {p.kind === "text" ? (
             <FieldRow label="本文" note="# 見出し・- 箇条書き・空行で段落">
               <Textarea rows={8} value={p.body} aria-label="本文" onChange={(e) => set({ body: e.target.value })} />
@@ -398,9 +402,11 @@ export function SettingsDialog() {
   const [splash, setSplash] = useState("");
   const [period, setPeriod] = useState("");
   const [timebar, setTimebar] = useState<TimebarSpec | null>(null);
+  const [use, setUse] = useState<DashUse>("");
   useEffect(() => {
     if (!open || !it) return;
     setPeriod(st.layout.peek().period ?? "");
+    setUse(st.layout.peek().use ?? "");
     setTimebar(st.layout.peek().timebar ?? null);
     setTitle(it.title);
     setDescription(it.description);
@@ -428,6 +434,11 @@ export function SettingsDialog() {
           <FieldRow label="自動更新">
             <NativeSelect size="sm" value={String(refresh)} aria-label="自動更新の既定" onChange={(e) => setRefresh(Number(e.target.value))}>
               {REFRESH_MINUTES.map((m) => <NativeSelectOption key={m} value={String(m)}>{m ? `${m} 分ごと` : "なし"}</NativeSelectOption>)}
+            </NativeSelect>
+          </FieldRow>
+          <FieldRow label="使い方" note={use === "wall" ? "大画面で全体の状況を見る。入力の部品は表示だけ（書き込みのボタンなし）" : "手元で分析・作業の補助に。入力の部品（MIKAGE から開いたとき）で書き込み可"}>
+            <NativeSelect size="sm" value={use} aria-label="使い方" onChange={(e) => setUse(e.target.value as DashUse)}>
+              {DASH_USES.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
             </NativeSelect>
           </FieldRow>
           <FieldRow label="高さ" note={height === "fit" ? "段の高さを画面に合わせて伸び縮み（壁の画面・全画面向き）" : "段の高さは決まったまま、下へいくらでも伸ばせる（編集中は端へ運ぶと自動でスクロール）"}>
@@ -468,8 +479,8 @@ export function SettingsDialog() {
           <Button onClick={() => {
             st.setItemProps({ title: title.trim() || it.title, description: description.trim(), shared });
             const l = st.layout.peek();
-            if (refresh !== l.refresh || height !== l.height || theme !== (l.theme ?? "") || splash !== (l.splash ?? "") || period !== (l.period ?? "")) {
-              st.setLayoutProps({ refresh, height, theme, splash, period: period || undefined });
+            if (refresh !== l.refresh || height !== l.height || theme !== (l.theme ?? "") || splash !== (l.splash ?? "") || period !== (l.period ?? "") || use !== (l.use ?? "")) {
+              st.setLayoutProps({ refresh, height, theme, splash, period: period || undefined, use: use || undefined });
             }
             if (JSON.stringify(timebar ?? null) !== JSON.stringify(st.layout.peek().timebar ?? null)) st.setAdvanced({ timebar: timebar ?? undefined });
             close();

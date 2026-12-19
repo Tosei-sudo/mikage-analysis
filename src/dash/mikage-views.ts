@@ -8,6 +8,8 @@ import type { DataLink } from "./link";
 import { SATELLITE_TABLES, satelliteData } from "./templates";
 import { satStatusData, satStatusPanel } from "./satstatus";
 import { type CatalogSource, type CatalogTable, catalogLabel, catalogOfText, imageCardsPanel, imageData } from "./image-cards";
+import { inputPart } from "./inputs";
+import { quoteName, referenced } from "../sql/text";
 import * as st from "./state";
 
 /** データを足す（同じ問いのデータがあればその名前。名前が重なれば 2・3 … を付ける）。 */
@@ -83,4 +85,43 @@ export function addImageCards(): void {
   if (data.length !== l.data.length) st.setDataDefs(data, l.links);
   st.putPanel(imageCardsPanel(panelId(st.layout.peek().panels.map((p) => p.id)), name, table, [0, 0, 8, 8]));
   status("「画像のカード」を追加（パネルの編集で変更）");
+}
+
+/**
+ * 入力の部品を足す（対象のある部品は、その表を読むデータを使い、なければ足す。パネルはそのデータの行を新しい順に。
+ * ほかのパネルで選ぶと、その行が対象に）。
+ */
+export function addInput(id: string): void {
+  const part = inputPart(id);
+  if (!part) return;
+  const l = st.layout.peek();
+  let data = "";
+  let time = "";
+  if (part.target) {
+    const t = part.target;
+    const tables = sql.tables.peek().filter((x) => x.kind === t.kind);
+    if (!tables.length) {
+      status(`設定ファイルに${t.word}の表なし`, "bad");
+      return;
+    }
+    const plain = new Set(tables.map((x) => `select * from ${x.name}`.toLowerCase()));
+    const had = l.data.find((d) => plain.has(d.text.trim().replace(/\s+/g, " ").toLowerCase())) ?? l.data.find((d) => referenced(d.text, tables.map((x) => x.name)).length);
+    if (had) {
+      data = had.name;
+      time = had.time && had.time !== "-" ? had.time : "";
+    } else {
+      const made: DataDef = t.kind === "TBL_IMAGE_CATALOG" ? imageData(tables[0]) : { name: t.word, lang: "sql", text: `SELECT * FROM ${tables[0].name}`, key: tables[0].roles[t.role] ?? "" };
+      const u = useData(made);
+      data = u.name;
+      time = made.time ?? "";
+      st.setDataDefs(u.data, l.links);
+    }
+  }
+  const [w, h] = part.size;
+  st.putPanel({
+    id: panelId(st.layout.peek().panels.map((p) => p.id)), kind: "input", title: part.label, x: 0, y: 0, w, h, lang: "sql",
+    text: data ? `SELECT * FROM ${quoteName(data)}${time ? ` ORDER BY ${quoteName(time)} DESC` : ""}` : "",
+    chart: null, map: [], number: null, body: "", script: "", pick: null, data, link: "filter", build: null, input: { part: part.id }, note: part.hint,
+  });
+  status(`「${part.label}」を追加${part.target ? `（ほかのパネルで${part.target.word}を選ぶと対象に）` : ""}`);
 }

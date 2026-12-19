@@ -225,6 +225,7 @@ export async function openFromMikage() {
   mikage.map = m.qgisMap === true;
   mikage.words = m.words === true;
   mikage.direct = m.direct === true;
+  mikage.inputs = m.inputs === true;
   G.fromMikage.value = true;
   showSignState();
   if (!m.config) {

@@ -1,9 +1,9 @@
 // ダッシュボードの画面: 一覧（自分の・全員の）と、開いたダッシュボード（12 列の格子に並べたパネル、共通の条件、編集）。
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import {
   ArrowLeftIcon, CopyIcon, DatabaseIcon, EllipsisIcon, ExpandIcon, HouseIcon, LayoutTemplateIcon, LinkIcon, Minimize2Icon, PencilIcon, PlusIcon, Redo2Icon, RefreshCwIcon,
   SettingsIcon, ShrinkIcon, SparklesIcon, StarIcon, Undo2Icon, XIcon, AlignHorizontalSpaceAroundIcon, MessageSquareTextIcon, ListTreeIcon, SatelliteIcon, MapPinnedIcon, UsersIcon, SirenIcon, OrbitIcon,
-  CalendarRangeIcon, IdCardIcon, MapPinIcon, ActivityIcon, ImagesIcon,
+  CalendarRangeIcon, IdCardIcon, MapPinIcon, ActivityIcon, ImagesIcon, ClipboardCheckIcon, UserCheckIcon, ListChecksIcon, NotebookPenIcon, PenLineIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
@@ -34,8 +34,18 @@ import { AlertBanner, BackButton, CompareLine, DrillCrumbs, ExportMenu, TimeBar,
 import { AlertsDialog, MetricsDialog, WordsDialog, alertsOpen, metricsOpen, wordsOpen } from "./AdvancedDialogs";
 import { GoalBody } from "./GoalPanel";
 import { ImageCardsBody, SatStatusBody } from "./MikageViews";
-import { addImageCards, addSatelliteStatus } from "./mikage-views";
+import { addImageCards, addInput, addSatelliteStatus } from "./mikage-views";
+import { InputBody } from "./InputPanels";
+import { INPUT_PARTS } from "./inputs";
 import { CardBody, PresenceBody } from "./ObsPanels";
+
+/** 入力の部品のアイコン（なければ鉛筆。1 行 1 部品）。 */
+const INPUT_ICONS: Record<string, ReactNode> = {
+  review: <ClipboardCheckIcon />,
+  work: <UserCheckIcon />,
+  check: <ListChecksIcon />,
+  handover: <NotebookPenIcon />,
+};
 
 /** 編集中にパネルを運んで端に寄せたとき、自動でスクロールし始める幅（px）と、1 こまに動く量の上限（px）。 */
 const EDGE_PX = 56;
@@ -197,6 +207,8 @@ function hasShape(p: Panel): boolean {
 
 function PanelBody({ p, docked = "" }: { p: Panel; docked?: "" | "top" | "side" }) {
   const r = st.results.value[p.id];
+  // 入力の部品（対象はデータの行。問いなし・行なしも部品が出す）
+  if (p.kind === "input") return <InputBody p={p} r={r} />;
   if (p.kind === "text" && !p.text.trim()) return <TextBody p={p} />;
   // 決めた候補・共通の条件に入れる範囲は、問いなしで出す
   if (p.kind === "selector" && (!p.text.trim() || docked)) return <SelectorBody p={p} r={r} docked={docked} />;
@@ -255,6 +267,7 @@ function KindBody({ p, a, r }: { p: Panel; a: Answer; r: st.PanelResult }) {
     case "imageCards": return <ImageCardsBody p={p} a={a} r={r} />;
     case "presence": return <PresenceBody p={p} a={a} r={r} />;
     case "card": return <CardBody p={p} a={a} r={r} />;
+    case "input": return <InputBody p={p} r={r} />;
   }
 }
 
@@ -518,6 +531,17 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
                   onSelect={() => addImageCards()}>
                   <ImagesIcon />画像のカード
                 </DropdownMenuItem>
+              ) : null}
+              {mikage.on && mikage.inputs ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-xs text-muted-foreground">MIKAGE の入力（手元用。書き込むのは MIKAGE）</DropdownMenuLabel>
+                  {INPUT_PARTS.map((x) => (
+                    <DropdownMenuItem key={x.id} id={`addInput-${x.id}`} className="mikageInput" title={x.hint} onSelect={() => addInput(x.id)}>
+                      {INPUT_ICONS[x.id] ?? <PenLineIcon />}{x.label}
+                    </DropdownMenuItem>
+                  ))}
+                </>
               ) : null}
               <DropdownMenuSeparator />
               {OBS_PARTS.map(([k, label, hint]) => (

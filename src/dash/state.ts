@@ -1235,7 +1235,7 @@ export function copyPanel(id: string): void {
   putPanel({ ...p, id: panelId(layout.peek().panels.map((x) => x.id)), title: p.title ? `${p.title}（コピー）` : "" });
 }
 
-export function setLayoutProps(patch: Partial<Pick<Layout, "refresh" | "height" | "theme" | "splash" | "period">>): void {
+export function setLayoutProps(patch: Partial<Pick<Layout, "refresh" | "height" | "theme" | "splash" | "period" | "use">>): void {
   const before = layout.peek().period ?? "";
   change({ ...layout.peek(), ...patch });
   // 期間の切り替えを出した・やめた・はじめの期間を変えた: 今の期間もそれに

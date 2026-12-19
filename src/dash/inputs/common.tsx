@@ -1,0 +1,57 @@
+// 入力の部品の本体（inputs/<名前>.tsx）が使う共通のもの: 本体に渡すもの・画像の渡し方・押して待つ・日時の言葉。
+import { useState } from "react";
+import { timeText } from "../../core/zone";
+import type { Panel } from "../model";
+import type { PartState } from "../input-api";
+import { type ImageItem, type InputPart, type TargetRow, imageItem } from "../inputs";
+import { cardColumns } from "../image-cards";
+import { catalogOfData } from "../mikage-views";
+
+/** 部品の本体に渡すもの。 */
+export interface InputProps {
+  p: Panel;
+  part: InputPart;
+  /** 部品の今の様子（MIKAGE の state。ok・why のほかは部品ごと）。 */
+  state: PartState;
+  /** 書き込む人（MIKAGE の利用者のユーザー名）。 */
+  user: string;
+  /** 大画面（表示だけ。書き込みのボタンは出さないか押せない）。 */
+  wall: boolean;
+  /** 対象（ほかのパネルで選んだ行。対象のない部品は []）。 */
+  targets: TargetRow[];
+  /** 部品への頼み（POST mikage/input/<部品>/<path>。答えに wrote があれば読み直す）。 */
+  call: <T>(path: string, body?: unknown) => Promise<T>;
+}
+
+/** 大画面のときの言葉。 */
+export const WALL_NOTE = "大画面の設定のため表示だけ（「設定…」の使い方を「手元」にすると入力可）";
+
+/** 対象の行 → MIKAGE に渡す画像（データの表の画像カタログの列で）。 */
+export function imageItems(p: Panel, rows: TargetRow[]): ImageItem[] {
+  const cat = catalogOfData(p.data);
+  const cols = cat ? cardColumns(cat.table) : { acquired: "", sensor: "" };
+  return rows.map((t) => imageItem(t, cols, cat?.label ?? ""));
+}
+
+/** 押して待つ（busy の間は押せない。失敗の理由は error に）。 */
+export function useAct(): { busy: boolean; error: string; setError: (s: string) => void; run: <T>(work: () => Promise<T>) => Promise<T | undefined> } {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const run = async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
+    setBusy(true);
+    setError("");
+    try {
+      return await work();
+    } catch (e) {
+      setError((e as Error).message);
+      return undefined;
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, error, setError, run };
+}
+
+/** 日時（ms）の画面の言葉（なしは ""）。 */
+export const when = (ms: unknown): string => (typeof ms === "number" && Number.isFinite(ms) ? timeText(ms) : "");
+
