@@ -244,6 +244,11 @@ describe("ひな形「個体の最後の確認」", () => {
     const days = Number(a.rows.find((r) => r[at("個体ID")] === "D")![at("経過日数")]);
     expect(days).toBeGreaterThan(90);
     expect(a.rows.find((r) => r[at("個体ID")] === "D")![at("確認の古さ")]).toBe("90 日より前");
+    // 円グラフの色は確認の古さの 4 つの区切りすべてに（地図の点・一覧の行と同じ色）
+    const pie = m.panels.find((p) => p.id === "t4")!.chart!;
+    expect(Object.keys(pie.colors ?? {})).toEqual(["7 日以内", "30 日以内", "90 日以内", "90 日より前"]);
+    expect(pie.colors!["90 日より前"]).toBe("#dc2626");
+    for (const label of Object.keys(pie.colors!)) expect(m.data[0].text).toContain(`'${label}'`);
     // 期間は最後の確認の日時で。画像の表がなければ画像のデータ・地図は作らない
     expect(m.data).toEqual([expect.objectContaining({ key: "個体ID", time: "最後の確認" })]);
     expect(m.panels.map((p) => p.id)).not.toContain("t8");
