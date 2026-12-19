@@ -24,6 +24,8 @@ export interface InputTarget {
   guesses: string[];
   /** 一度に扱う数の上限（1 は 1 つずつ: いくつも選んだら、その中から選ぶ）。 */
   most: number;
+  /** 選ばなくても部品を出す（対象なしでできること（新しく入れる・一覧から選ぶ）がある部品）。 */
+  optional?: boolean;
 }
 
 /** 入力の部品。 */
@@ -51,6 +53,10 @@ export const INPUT_PARTS: InputPart[] = [
   { id: "handover", label: "引き継ぎメモ", hint: "期間と申し送りから引き継ぎメモを作成し、直してから保存・コピー（観測記録の「分担と引き継ぎ…」と同じ）", size: [6, 8], target: null },
 
   // 段 2
+  { id: "reference", label: "参考情報", hint: "出典つきの参考情報を入れる・直す（場所は地図のパネルで置く）。選んだ観測記録・その対象物に紐付け（MIKAGE の「参考情報」と同じ）", size: [6, 10], target: { word: "観測記録", kind: "TBL_OBSERVATION", role: "id", guesses: ["OBS_ID"], most: 100, optional: true } },
+  { id: "events", label: "イベント", hint: "イベントを作る・直す・終了（範囲は地図のパネルで描く）。選んだ画像（観測記録・撮像依頼の行でも）をイベントに入れる・外す（MIKAGE の「イベント」と同じ）", size: [6, 10], target: { ...imageTarget(100), optional: true } },
+  { id: "approval", label: "撮像依頼の承認", hint: "まとめ役が承認待ちの撮像依頼を承認・差し戻し・却下（MIKAGE の「依頼の承認…」と同じ。調整は MIKAGE で）。依頼を選べばその状態", size: [7, 8], target: { word: "撮像依頼", kind: "TBL_IMAGING_REQUEST", role: "id", guesses: ["REQ_ID"], most: 100, optional: true } },
+  { id: "interests", label: "個人の関心地域・地点", hint: "自分の関心地点・地域を地図のパネルで置く・描いて保存。名前・色・メモ・形を直す・削除（MIKAGE の「関心地域・地点」と同じ）", size: [5, 8], target: null },
 
   // 段 3
 

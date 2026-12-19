@@ -22,6 +22,7 @@ import { tables, type Answer } from "../ui/sql/state";
 import { parameters } from "../sql/text";
 import { heatCss } from "../map/heat";
 import { PanelMap, baseProblem, type Hit, type LegendGroup, type MapInput, type MapTool } from "./panel-map";
+import * as dr from "./drawn";
 import { TablePanel } from "./TablePanel";
 import { type Look, rowObjects, style } from "./script";
 import { type GaugeSpec, type MapLayer, type Panel, MAP_OPTS, layerPanel, newGauge } from "./model";
@@ -388,8 +389,20 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
     ctl.current = new PanelMap(box.current, (hit, add, pixel) => pickRef.current(hit, add, pixel), (text, x, y) => setTip(text ? { text, x, y } : null),
       (rows, add, extent) => areaRef.current(rows, add, extent), () => setPopup(null));
     ctl.current.onMeasure = setMeasure;
+    ctl.current.onDrawn = dr.finishDraw;
     return () => { ctl.current?.dispose(); ctl.current = null; };
   }, []);
+  // 入力の部品の「地図で置く・描く」: どの地図でも描ける。描いた形・部品の今の形を重ねる
+  const drawAsk = dr.drawAsk.value;
+  const drawnShapes = dr.drawnShapes.value;
+  const shownShapes = dr.shownShapes.value;
+  useEffect(() => { ctl.current?.setDraw(drawAsk?.kind ?? null); if (drawAsk) setPopup(null); }, [drawAsk]);
+  useEffect(() => {
+    const owners = new Set([...Object.keys(shownShapes), ...Object.keys(drawnShapes)]);
+    ctl.current?.setSketch([...owners].flatMap((o): { shape: dr.Shape; drawn: boolean }[] => (drawnShapes[o] ? [{ shape: drawnShapes[o], drawn: true }] : shownShapes[o] ? [{ shape: shownShapes[o], drawn: false }] : [])));
+  }, [drawnShapes, shownShapes]);
+  const focus = dr.focusShapes.value;
+  useEffect(() => { if (focus) ctl.current?.showSketch(); }, [focus]);
   // 寄せ直すのは、問い・共通の条件の値が変わったときと、読み直した全体の答え（地図を動かしていなければ）。
   // 絞り込み・更新の間隔の計算し直しでは寄せ直さない
   const vals = st.values.value;
@@ -492,6 +505,12 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
           <Button variant={showLegend ? "secondary" : "ghost"} size="icon-xs" aria-pressed={showLegend} title="凡例" aria-label="凡例" disabled={!legend.length}
             onClick={() => setShowLegend(!showLegend)}><ListIcon /></Button>
         </div>
+        {drawAsk ? (
+          <div className="mapDrawAsk absolute bottom-1.5 left-1/2 z-10 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1.5 rounded border border-orange-400 bg-card/95 px-2 py-0.5 text-xs shadow-xs">
+            <span className="overflow-hidden text-ellipsis whitespace-nowrap"><b>{drawAsk.label}</b>: {drawAsk.kind === "point" ? "地図をクリックして置く" : drawAsk.add ? "足す範囲の頂点をクリック、ダブルクリックで終わり" : "頂点をクリック、ダブルクリックで終わり"}（Esc でやめる）</span>
+            <Button variant="ghost" size="xs" className="h-5 px-1.5" onClick={() => dr.stopDraw()}>やめる</Button>
+          </div>
+        ) : null}
         {measure ? <div className="mapMeasure pointer-events-none absolute bottom-1.5 left-1/2 z-10 -translate-x-1/2 rounded border bg-card/90 px-2 py-0.5 text-xs font-medium shadow-xs">{measure}</div> : null}
         {showLegend && legend.length ? <MapLegend groups={legend} /> : null}
         {pop && popRow ? <MapPopup columns={pop.data.columns} row={popRow} at={popup!} box={box.current} title={multi ? pop.title ?? p.title : p.title} onClose={() => setPopup(null)} /> : null}
