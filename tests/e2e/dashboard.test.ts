@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { chartReady, clickMark, markPoint } from "./chart";
+import { notARead } from "./reads";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -77,9 +78,8 @@ beforeAll(async () => {
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   page.on("request", (r) => {
-    if (/\/(FeatureServer|MapServer)\//.test(r.url())) writes.push(r.url());
-    const body = r.postData() ?? "";
-    if (r.url().endsWith("mikage/esri") && !/"url":"[^"]*\/(query|FeatureServer\/\d+|MapServer\/\d+)"/.test(body)) writes.push(body);
+    const write = notARead(r);
+    if (write) writes.push(write);
   });
   await page.goto(url);
   await ready(page);
@@ -420,6 +420,9 @@ function style(r) {
     // 「すべて解除」→ 画像のセンサー（観測記録のない SAR）を押す → 観測記録は 0 件（つなぐ列で）
     await page.click(".dashLink button:has-text('すべて解除')");
     await page.waitForFunction((n) => ((window as unknown as Win).__analysis.dash.results.value as R).sens.answer?.rows.length === n, sensors);
+    // 解除で読み直すパネルが落ち着いてから押す（描き直しの途中の印は押しても選ばれない）
+    await page.waitForFunction(() => ((window as unknown as Win).__analysis.dash.results.value as R).list.answer?.rows.length === 2);
+    await settled(page);
     const sar = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.results.value as R).sens.answer!.rows.findIndex((x) => String(x[0]).startsWith("SAR")));
     await clickMark(page, "section[data-panel=sens]", "v0", sar);
     await page.waitForFunction(() => ((window as unknown as Win).__analysis.dash.results.value as R).list.answer?.rows.length === 0);

@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { notARead } from "./reads";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -115,7 +116,10 @@ beforeAll(async () => {
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   page.on("request", (r) => {
-    if (/\/(FeatureServer|MapServer)\//.test(r.url()) || r.url().includes(`:${picPort}/`)) direct.push(r.url());
+    // 画像・タイルのサーバーへは MIKAGE を通す。ArcGIS へは直接でも読み取りだけ
+    if (r.url().includes(`:${picPort}/`)) direct.push(r.url());
+    const write = notARead(r);
+    if (write) direct.push(write);
     if (r.url().includes("/mikage/feed/search")) searches.push(r.url());
   });
   await open();

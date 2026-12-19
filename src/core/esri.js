@@ -3,7 +3,8 @@ import { SC, STORE_LOGIN } from "./schema.js";
 import { $, el, isNum, quote, store, text } from "./util.js";
 import { signInRuleFor } from "./config.js";
 import { busy, note } from "./data.js";
-import { MIKAGE_GONE, mikage, viaMikage } from "./mikage";
+import { MIKAGE_GONE, mikage } from "./mikage";
+import { readFromMikage, showWays } from "./direct";
 import { pushStatus, signState } from "../ui/graph/state";
 import { buttonVariants } from "@/components/ui/button";
 
@@ -46,10 +47,11 @@ export async function esri(url, params = {}, opt = {}) {
   await acquire(root);
   try {
     if (mikage.on) {
-      // MIKAGE から開いたとき: MIKAGE が自分のサインインで読む（トークンも f も MIKAGE が付ける）。
+      // MIKAGE から開いたとき: MIKAGE にもらったトークンでこのページから直接、できなければ MIKAGE が自分のサインインで読む
+      // （トークンも f も core/direct.ts か MIKAGE が付ける）。
       form.delete("token");
       form.delete("f");
-      const r = await viaMikage(url, Object.fromEntries(form));
+      const r = await readFromMikage(url, Object.fromEntries(form));
       if (!r) throw new EsriError(MIKAGE_GONE, 0);
       res = { status: r.status };
       body = r.text;
@@ -253,7 +255,7 @@ export function field2(label, input) {
   return el("div", { class: "fld" }, el("div", { class: "lab", text: label }), input);
 }
 export function showSignState() {
-  if (mikage.on) { signState.value = "サインイン: MIKAGE 経由"; return; }
+  if (mikage.on) { showWays(); return; }
   const parts = [...tokens.entries()].map(([root, t]) => `${t.user}（${root.replace(/^https?:\/\//, "")}）`);
   if (sendCredentials) parts.push("ブラウザの資格情報");
   signState.value = parts.length ? `サインイン: ${parts.join("・")}` : "";

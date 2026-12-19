@@ -5,6 +5,7 @@ import { attr, isNum, isObj, loadJsonc, localTime, plain, store, withoutTokens }
 import { configUrls, openExtra, parseConfig } from "../core/config.js";
 import { DATE_TYPES, esri, modal, serverRoot, showSignState, signIn, status } from "../core/esri.js";
 import { mikage, mikageSettings } from "../core/mikage";
+import { wayLines } from "../core/direct";
 import { setZone } from "../core/zone";
 import licenses from "../../THIRD_PARTY_LICENSES?raw";
 import { S, loadAll, loadKind, neighbors, note, preload, searchAll, startFrom } from "../core/data.js";
@@ -223,6 +224,7 @@ export async function openFromMikage() {
   mikage.name = m.name;
   mikage.map = m.qgisMap === true;
   mikage.words = m.words === true;
+  mikage.direct = m.direct === true;
   G.fromMikage.value = true;
   showSignState();
   if (!m.config) {
@@ -242,9 +244,12 @@ export async function signInAll() {
 export function about() {
   modal("このツールについて", [
     el("p", {}, el("b", { text: "MIKAGE 統合データ分析" }), el("span", { class: "note", text: ` 版 ${__MIKAGE_ANALYSIS_VERSION__}` })),
-    el("p", { class: "note", text: mikage.on
-      ? "MIKAGE から起動中。設定ファイルは MIKAGE のものを使い、サーバーからの取得も MIKAGE 経由（読み取りのみ）。MIKAGE を閉じると取得不可"
-      : "ファイルとして起動中。設定ファイルを選択し、サーバーにはこのページからサインインして取得（読み取りのみ）" }),
+    el("p", { class: "note", text: !mikage.on
+      ? "ファイルとして起動中。設定ファイルを選択し、サーバーにはこのページからサインインして取得（読み取りのみ）"
+      : mikage.direct
+        ? "MIKAGE から起動中。設定ファイルは MIKAGE のものを使い、サーバーからは MIKAGE が発行したトークンでこのページから直接取得（読み取りのみ。直接取得できないサーバーは MIKAGE 経由）。MIKAGE を閉じるとトークンの更新不可"
+        : "MIKAGE から起動中。設定ファイルは MIKAGE のものを使い、サーバーからの取得も MIKAGE 経由（読み取りのみ）。MIKAGE を閉じると取得不可" }),
+    mikage.on && wayLines.value.length ? el("p", { class: "note", text: `通信: ${wayLines.value.join(" / ")}` }) : null,
     el("p", { class: "note", text: "取得したデータはこのページの中のみにあり、閉じると消去。残すには「作業データを保存」。使い方は MIKAGE のヘルプ「データを分析する（統合データ分析）」" }),
     el("p", { text: "同梱したライブラリ: SQLite（@sqlite.org/sqlite-wasm）・Oxigraph・React・shadcn/ui（Radix UI・Tailwind CSS）・OpenLayers・ol-mapbox-style ほか。ライセンスの全文:" }),
     el("pre", { class: "licenses", text: licenses }),

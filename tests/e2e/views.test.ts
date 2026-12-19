@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { notARead } from "./reads";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -19,8 +20,9 @@ let views: ChildProcess;
 let server: ChildProcess;
 let tmp = "";
 const errors: string[] = [];
-/** ページが ArcGIS へ直接送った要求と、MIKAGE に頼んだ読み込みの URL。 */
-const direct: string[] = [];
+/** ArcGIS への要求のうち読み取りでないもの。 */
+const writes: string[] = [];
+/** ページが読んだ ArcGIS の URL（直接と、MIKAGE に頼んだもの）。 */
 const asked: string[] = [];
 
 // ビュー 2 本（集計の表・点のレイヤー）と、グループのレイヤー（表にしない）
@@ -102,7 +104,9 @@ beforeAll(async () => {
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   page.on("request", (r) => {
-    if (/\/(FeatureServer|MapServer)(\/|$|\?)/.test(r.url())) direct.push(r.url());
+    const write = notARead(r);
+    if (write) writes.push(write);
+    if (/\/(FeatureServer|MapServer)(\/|$|\?)/.test(r.url())) asked.push(r.url().split("?")[0]);
     const m = r.url().endsWith("mikage/esri") ? /"url":"([^"]+)"/.exec(r.postData() ?? "") : null;
     if (m) asked.push(m[1]);
   });
@@ -137,7 +141,7 @@ describe("そのほかの表（analysisTables）", () => {
     expect(await page.locator(".sqlNav").textContent()).toContain("MIKAGE.VW_KIND_DAY（MIKAGE_DASHBOARD）");
   });
 
-  it("SQL でビューを集計し、MIKAGE の表と並べて使える（読み込みは MIKAGE を通る）", async () => {
+  it("SQL でビューを集計し、MIKAGE の表と並べて使える（読み込みは直接でも MIKAGE 経由でも読み取りだけ）", async () => {
     const r = await runSql("SELECT KIND, SUM(N) AS N, MIN(DAY) AS FIRST_DAY FROM VW_KIND_DAY GROUP BY KIND ORDER BY N DESC");
     expect(r.error).toBe("");
     expect(r.rows.map((x) => [x[0], Number(x[1])])).toEqual([["船", 7], ["車", 1]]);
@@ -149,7 +153,7 @@ describe("そのほかの表（analysisTables）", () => {
     const shape = await runSql("SELECT PLACE, SHAPE FROM VW_PLACE_LAST WHERE LAST_DAYS > 30");
     expect(shape.error).toBe("");
     expect(shape.rows).toEqual([["東京湾", expect.stringMatching(/^POINT ?\(139\.8 35\.5\)$/)]]);
-    expect(direct).toEqual([]);
+    expect(writes).toEqual([]);
     // 頼んだのはサービスの情報と、中のレイヤーの情報・query だけ
     expect(asked.filter((u) => u.startsWith(SERVICE)).every((u) => u === SERVICE || /\/FeatureServer\/\d+(\/query)?$/.test(u))).toBe(true);
     expect(asked).toContain(SERVICE);

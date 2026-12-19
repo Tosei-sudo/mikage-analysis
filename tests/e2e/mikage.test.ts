@@ -1,21 +1,31 @@
 // MIKAGE から開く: MIKAGE の中の小さな Web サーバー（QGIS_SKYWATCH の mikage/core/analysis_server.py を MIKAGE なしで立てる）が
-// ページと設定ファイルを出し、読み込みを通す。ページは CORS を気にせず（--disable-web-security なしで）読め、書き込みは MIKAGE が断る。
+// ページと設定ファイルとトークンを出す。ページは表をトークンつきでサーバーへ直接読み（ブラウザの CORS の決まりのまま。
+// --disable-web-security なし）、CORS の許可がないサーバーは MIKAGE を通す。書き込みは MIKAGE が断る。
+// 模擬サーバーはトークンを求めるもの（--token）をこのテストで立てる。
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { createServer, request as httpRequest, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
-import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 let browser: Browser;
 let page: Page;
 let server: ChildProcess;
+let mock: ChildProcess;
 let url = "";
 const errors: string[] = [];
-/** ページが直接サーバーに送った要求（MIKAGE を通すので、ないはず）。 */
-const direct: string[] = [];
+/** ページが直接サーバーに送った要求（URL と、POST の中身）。 */
+const direct: { url: string; body: string }[] = [];
+/** トークンを求める模擬サーバー（このテストのもの）と、そのトークン。 */
+const MOCK = Number(process.env.MOCK_TOKEN_PORT || 8791);
+const TOKEN = "e2e-secret";
+/** CORS の答えを付けない中継（画像カタログの表だけここを通す: ページからは直接読めず、MIKAGE を通す）。 */
+let relay: Server;
+let relayPort = 0;
+const relayed: string[] = [];
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
 const PYTHON = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
 
@@ -27,18 +37,32 @@ const tileAsked: string[] = [];
 const TILE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAAAAAB5Gfe6AAABOElEQVR42u3QgQAAAAwEofdnO6iBrBBaz02AAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAioA1UPC/VEqV9mAAAAAElFTkSuQmCC", "base64");
 let tmp = "";
 
-/** 模擬サーバーの設定ファイルに、手元のタイルの背景地図（はじめから選ぶ）を足したもの。 */
-function configWithTiles(): string {
-  tmp = mkdtempSync(join(tmpdir(), "mikage-analysis-base-"));
+/** トークンを求める模擬サーバーを立てる（設定ファイルは tmp/data/config.mock.jsonc）。 */
+async function startMock(): Promise<string> {
+  const data = join(tmp, "data");
+  mock = spawn(PYTHON, [join(DIR, "scripts", "mock_esri", "mock_esri.py"), "--data", data, "--port", String(MOCK), "--reset", "--quiet", "--token", TOKEN], { stdio: "inherit" });
+  const end = Date.now() + 30_000;
+  for (;;) {
+    try {
+      if ((await fetch(`http://127.0.0.1:${MOCK}/arcgis/rest/info?f=json`)).ok) break;
+    } catch { /* まだ */ }
+    if (Date.now() > end) throw new Error("トークンつきの模擬サーバーが立たない");
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return join(data, "config.mock.jsonc");
+}
+
+/** 模擬サーバーの設定ファイルに、手元のタイルの背景地図（はじめから選ぶ）を足し、画像カタログの表を中継を通すようにしたもの。 */
+function configWithTiles(mockConfig: string): string {
   const out = join(tmp, "config.mock.jsonc");
-  const code = `import json, sys\nfrom mikage.core.config import load_jsonc\nc = load_jsonc(open(sys.argv[1], encoding="utf-8-sig").read())\nc["baseMaps"] = [{"id": "local", "label": "手元のタイル", "url": "http://127.0.0.1:${tilePort}/tiles/{z}/{x}/{y}.png", "attributions": "手元"}]\nc["defaultBaseMap"] = "local"\njson.dump(c, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False)`;
-  const r = spawnSync(PYTHON, ["-c", code, inject("config"), out], { cwd: DIR, encoding: "utf8" });
+  const code = `import json, sys\nfrom mikage.core.config import load_jsonc\nc = load_jsonc(open(sys.argv[1], encoding="utf-8-sig").read())\nc["baseMaps"] = [{"id": "local", "label": "手元のタイル", "url": "http://127.0.0.1:${tilePort}/tiles/{z}/{x}/{y}.png", "attributions": "手元"}]\nc["defaultBaseMap"] = "local"\nfor x in c["imageCatalogs"]: x["url"] = x["url"].replace(":${MOCK}/", ":${relayPort}/")\njson.dump(c, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False)`;
+  const r = spawnSync(PYTHON, ["-c", code, mockConfig, out], { cwd: DIR, encoding: "utf8" });
   if (r.status !== 0) throw new Error(r.stderr);
   return out;
 }
 
-function start(): Promise<string> {
-  server = spawn(PYTHON, ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", configWithTiles()], { cwd: DIR, stdio: ["ignore", "pipe", "inherit"] });
+function start(config: string): Promise<string> {
+  server = spawn(PYTHON, ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", config, "--token", TOKEN], { cwd: DIR, stdio: ["ignore", "pipe", "inherit"] });
   return new Promise((ok, fail) => {
     let out = "";
     server.stdout!.on("data", (b: Buffer) => {
@@ -59,20 +83,44 @@ beforeAll(async () => {
   });
   await new Promise<void>((ok) => tiles.listen(0, "127.0.0.1", ok));
   tilePort = (tiles.address() as { port: number }).port;
-  url = await start();
+  relay = createServer((req, res) => {
+    relayed.push(req.url ?? "");
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", () => {
+      const up = httpRequest({ host: "127.0.0.1", port: MOCK, path: req.url, method: req.method, headers: { ...req.headers, host: `127.0.0.1:${MOCK}` } }, (r) => {
+        const headers = Object.fromEntries(Object.entries(r.headers).filter(([k]) => !k.startsWith("access-control-")));
+        res.writeHead(r.statusCode ?? 502, headers);
+        r.pipe(res);
+      });
+      up.end(Buffer.concat(chunks));
+    });
+  });
+  await new Promise<void>((ok) => relay.listen(0, "127.0.0.1", ok));
+  relayPort = (relay.address() as { port: number }).port;
+  tmp = mkdtempSync(join(tmpdir(), "mikage-analysis-base-"));
+  url = await start(configWithTiles(await startMock()));
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
-  page.on("request", (r) => { if (/\/(FeatureServer|MapServer)\//.test(r.url()) || r.url().includes(`:${tilePort}/`)) direct.push(r.url()); });
+  // CORS の許可のない中継で断られた読み込み（そのあと MIKAGE を通す）はのぞく
+  page.on("console", (m) => { if (m.type() === "error" && !/CORS policy|ERR_FAILED/.test(m.text())) errors.push(m.text()); });
+  page.on("request", (r) => {
+    if (/\/(FeatureServer|MapServer)\//.test(r.url()) || r.url().includes(`:${tilePort}/`)) direct.push({ url: r.url(), body: r.postData() ?? "" });
+  });
   await page.goto(url);
 });
 afterAll(async () => {
   await browser?.close();
   server?.kill();
+  mock?.kill();
   tiles?.close();
+  relay?.close();
   if (tmp) rmSync(tmp, { recursive: true, force: true });
 });
+
+/** ページから直接、トークンつきで模擬サーバーへ送った要求。 */
+const signedDirect = () => direct.filter((d) => d.url.startsWith(`http://127.0.0.1:${MOCK}/`) && new URLSearchParams(d.body).get("token") === TOKEN);
 
 describe("MIKAGE から開く", () => {
   it("MIKAGE の設定ファイルで開き、サインインと設定ファイルのボタンは出さない", async () => {
@@ -80,7 +128,9 @@ describe("MIKAGE から開く", () => {
     await page.waitForFunction(() => document.getElementById("progress")!.classList.contains("hidden"), null, { timeout: 60_000 });
     expect(await page.textContent("#fileName")).toBe("MIKAGE: config.mock.jsonc");
     expect(await page.textContent("#status")).toMatch(/表、基礎情報 \d+ 件を取得/);
-    expect(await page.textContent("#signState")).toBe("サインイン: MIKAGE 経由");
+    // 表はトークンつきで直接（画像カタログの表だけは中継に CORS の許可がなく MIKAGE 経由: 下のテスト）
+    expect(await page.textContent("#signState")).toMatch(/^通信: (ArcGIS へ直接|直接・一部 MIKAGE 経由)$/);
+    expect(await page.getAttribute("#signState", "title")).toContain(`127.0.0.1:${MOCK}: 直接`);
     // 日時は MIKAGE の「時刻の表示」（既定の日本時間。UTC は新着画像のテスト）
     expect(await page.evaluate(() => (window as unknown as { __analysis: { zone: { zoneName: { value: string } } } }).__analysis.zone.zoneName.value)).toBe("jst");
     expect(await page.isVisible("#btnSignIn")).toBe(false);
@@ -89,7 +139,7 @@ describe("MIKAGE から開く", () => {
     expect(await page.evaluate(() => localStorage.getItem("mikage.analysis.lastConfig"))).toBeNull();
   });
 
-  it("起点からたどる（読み込みは MIKAGE を通る）", async () => {
+  it("起点からたどる（読み込みはトークンつきで直接）", async () => {
     await page.fill("#search", "横須賀本港");
     await page.waitForSelector("#hits:not(.hidden)");
     await page.waitForFunction(() => !document.getElementById("hits")!.textContent!.includes("検索中"), null, { timeout: 30_000 });
@@ -97,10 +147,12 @@ describe("MIKAGE から開く", () => {
     await page.waitForTimeout(300);
     await page.waitForFunction(() => document.getElementById("progress")!.classList.contains("hidden"), null, { timeout: 60_000 });
     expect(await page.textContent("#detail")).toContain("横須賀本港");
-    expect(direct).toEqual([]);
+    expect(signedDirect().length).toBeGreaterThan(0);
+    // トークンは URL に入れない
+    expect(direct.filter((d) => d.url.includes("token="))).toEqual([]);
   });
 
-  it("SQL も MIKAGE を通して読む", async () => {
+  it("SQL も直接読む", async () => {
     await page.click("#viewSql");
     await page.waitForSelector(".sqlNav");
     await page.fill(".editor textarea", "SELECT COUNT(*) AS n FROM TBL_OBSERVATION");
@@ -113,7 +165,26 @@ describe("MIKAGE から開く", () => {
     });
     expect(r.error).toBe("");
     expect(Number(r.rows![0][0])).toBeGreaterThan(0);
-    expect(direct).toEqual([]);
+    expect(signedDirect().some((d) => /\/query$/.test(d.url))).toBe(true);
+  });
+
+  it("CORS の許可がないサーバーは MIKAGE を通して読み、そう出す", async () => {
+    const before = relayed.length;
+    await page.fill(".editor textarea", "SELECT COUNT(*) AS n FROM TBL_IMAGE_CATALOG");
+    await page.click(".sqlBar button.primary");
+    await page.waitForTimeout(100);
+    await page.waitForFunction(() => !(window as unknown as { __analysis: { sql: { running: { value: boolean } } } }).__analysis.sql.running.value, null, { timeout: 60_000 });
+    const r = await page.evaluate(() => {
+      const s = (window as unknown as { __analysis: { sql: Record<string, { value: unknown }> } }).__analysis.sql;
+      return { error: s.error.value as string, rows: (s.result.value as { rows: unknown[][] } | null)?.rows ?? null };
+    });
+    expect(r.error).toBe("");
+    expect(Number(r.rows![0][0])).toBeGreaterThan(0);
+    // ページは試し（中継まで届くが、答えは読めない）、MIKAGE が中継を通して読んだ
+    expect(direct.some((d) => d.url.startsWith(`http://127.0.0.1:${relayPort}/`))).toBe(true);
+    expect(relayed.length - before).toBeGreaterThan(1);
+    expect(await page.textContent("#signState")).toBe("通信: 直接・一部 MIKAGE 経由");
+    expect(await page.getAttribute("#signState", "title")).toContain(`127.0.0.1:${relayPort}: MIKAGE 経由（直接の接続不可`);
   });
 
   it("背景地図のタイルも MIKAGE を通して読み（タイルのサーバーに CORS がなくても）、地図を画像にできる", async () => {
@@ -135,7 +206,7 @@ describe("MIKAGE から開く", () => {
     const [png] = await Promise.all([page.waitForEvent("download"), page.click(".mapBar button:has-text('PNG で保存')")]);
     expect((await png.path()) && png.suggestedFilename()).toMatch(/\.png$/);
     expect(await page.textContent("#status")).not.toContain("画像化不可");
-    expect(direct).toEqual([]);
+    expect(direct.filter((d) => d.url.includes(`:${tilePort}/`))).toEqual([]);
   });
 
   it("書き込みと設定ファイルにない所は MIKAGE が断る", async () => {
@@ -146,12 +217,18 @@ describe("MIKAGE から開く", () => {
         const r = await fetch("mikage/esri", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: u, params: { features: "[]" } }) });
         return [r.status, (await r.json()).error?.message ?? ""];
       };
-      return [await ask(`${layer}/applyEdits`), await ask(`${layer}/addFeatures`), await ask("http://127.0.0.1:1/arcgis/rest/services/X/FeatureServer/0/query")];
+      const token = async (u: string) => (await fetch("mikage/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: u }) })).status;
+      return {
+        esri: [await ask(`${layer}/applyEdits`), await ask(`${layer}/addFeatures`), await ask("http://127.0.0.1:1/arcgis/rest/services/X/FeatureServer/0/query")],
+        token: [await token(`${layer}/applyEdits`), await token("http://127.0.0.1:1/arcgis/rest/services/X/FeatureServer/0")],
+      };
     });
-    for (const [status, message] of answers) {
+    for (const [status, message] of answers.esri) {
       expect(status).toBe(403);
       expect(message).toMatch(/読む/);
     }
+    // トークンも、設定ファイルの表のレイヤーにしか渡さない
+    expect(answers.token).toEqual([403, 403]);
     // 合言葉のない所は何も返さない。
     const origin = new URL(url).origin;
     expect((await page.evaluate(async (o) => (await fetch(`${o}/mikage/config`)).status, origin))).toBe(404);
@@ -162,20 +239,24 @@ describe("MIKAGE から開く", () => {
     const d = await page.waitForSelector("dialog.modal pre.licenses");
     expect(await d.textContent()).toContain("Oxigraph");
     expect(await page.textContent("dialog.modal")).toMatch(/版 \d+\.\d+\.\d+/);
-    expect(await page.textContent("dialog.modal")).toContain("MIKAGE から起動中");
+    expect(await page.textContent("dialog.modal")).toContain("MIKAGE が発行したトークンでこのページから直接取得");
+    expect(await page.textContent("dialog.modal")).toContain(`通信: 127.0.0.1:${MOCK}: 直接`);
     await page.click("dialog.modal button:has-text('閉じる')");
   });
 
-  it("MIKAGE を閉じたら、開き直すよう知らせる", async () => {
+  it("MIKAGE を閉じたら、MIKAGE を通す表は開き直すよう知らせる（直接読む表はトークンの期限まで読める）", async () => {
     server.kill();
     await new Promise((r) => setTimeout(r, 500));
     await page.click("#viewSql");
-    await page.fill(".editor textarea", "SELECT COUNT(*) AS n FROM TBL_IMAGE_CATALOG");
-    await page.click(".sqlBar button.primary");
-    await page.waitForTimeout(100);
-    await page.waitForFunction(() => !(window as unknown as { __analysis: { sql: { running: { value: boolean } } } }).__analysis.sql.running.value, null, { timeout: 60_000 });
-    const error = await page.evaluate(() => (window as unknown as { __analysis: { sql: { error: { value: string } } } }).__analysis.sql.error.value);
-    expect(error).toContain("MIKAGE に接続不可");
+    const run = async (sql: string) => {
+      await page.fill(".editor textarea", sql);
+      await page.click(".sqlBar button.primary");
+      await page.waitForTimeout(100);
+      await page.waitForFunction(() => !(window as unknown as { __analysis: { sql: { running: { value: boolean } } } }).__analysis.sql.running.value, null, { timeout: 60_000 });
+      return page.evaluate(() => (window as unknown as { __analysis: { sql: { error: { value: string } } } }).__analysis.sql.error.value);
+    };
+    expect(await run("SELECT COUNT(*) AS n FROM TBL_ALERT_LOG WHERE OBJECTID > 0")).toBe("");
+    expect(await run("SELECT COUNT(*) AS n FROM TBL_IMAGE_CATALOG WHERE IMG_ID = 'X'")).toContain("MIKAGE に接続不可");
   });
 
   it("ページのエラーがない", () => {
