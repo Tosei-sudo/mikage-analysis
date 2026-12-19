@@ -1,6 +1,7 @@
 // 地図の層の決め方（分析ノートにも残す。列は名前で持つので、同じ問いを実行し直しても使える）。
 import type { IconSpec } from "../icons/icons";
-export type DrawKind = "point" | "track" | "pair" | "area" | "heat" | "grid";
+import { type ObsCols, obsColumns } from "../dash/obs";
+export type DrawKind = "point" | "track" | "pair" | "area" | "heat" | "grid" | "obs";
 
 /** 位置の取り方: 形状の WKT の列・経度と緯度の列・地域の ID か地名の列（地域の形と結ぶ）。 */
 export type Place =
@@ -43,12 +44,16 @@ export interface LayerSpec {
   icon?: IconSpec;
   /** 種類の色分けの値ごとの記号と色（キーは値の文字）。 */
   icons?: Record<string, IconSpec>;
+  /** 観測記録の印の列（見当と違うときだけ。書いていない役割は列の名前で見当）。 */
+  obs?: Partial<ObsCols>;
 }
 
 export const DRAW_LABEL: Record<DrawKind, string> = {
-  point: "点", track: "線（動き）", pair: "線（2 点を結ぶ）", area: "面", heat: "ヒートマップ", grid: "格子で集計",
+  point: "点", track: "線（動き）", pair: "線（2 点を結ぶ）", area: "面", heat: "ヒートマップ", grid: "格子で集計", obs: "観測記録の印（MIKAGE）",
 };
-export const DRAW_ORDER: DrawKind[] = ["point", "track", "pair", "area", "heat", "grid"];
+export const DRAW_ORDER: DrawKind[] = ["point", "track", "pair", "area", "heat", "grid", "obs"];
+/** 観測記録の印で描けるか（在不在の列がある）。 */
+export const obsDrawable = (columns: string[]) => Boolean(obsColumns(columns).present);
 export const AGG_LABEL = { count: "件数", sum: "合計", mean: "平均" } as const;
 
 const SHAPE = /^SHAPE$/i;
@@ -146,6 +151,13 @@ export function autoLayer(name: string, columns: string[], rows: unknown[][]): L
     if (score < best) [cat, best] = [c, score];
   }
   const color = draw === "area" ? (nums[0] ?? cat) : cat;
+  // MIKAGE の観測記録（在不在の列がある点）は MIKAGE と同じ印（大分類の色・向きと長さ・消失の白抜き）
+  if (draw === "point" && obsDrawable(columns)) {
+    return {
+      name, draw: "obs", place, place2: null, time: r.time[0] ?? "", group: "", color: "", colorMode: "category",
+      size: "", weight: "", radius: 16, cell: 1, cellShape: "hex", agg: "count", cluster: false, opacity: 1, visible: true,
+    };
+  }
   return {
     name, draw, place, place2: null, time: r.time[0] ?? "", group: "", color, colorMode: color && color === nums[0] ? "value" : "category",
     size: "", weight: "", radius: 16, cell: 1, cellShape: "hex", agg: "count", cluster: false, opacity: 0.85, visible: true,
@@ -168,6 +180,7 @@ export const placeColumns = (p: Place): string[] => (p.kind === "lonlat" ? [p.lo
 export function drawAs(draw: DrawKind, prev: LayerSpec | undefined, title: string, columns: string[], rows: unknown[][]): LayerSpec | string {
   const base = prev ?? autoLayer(title || "結果", columns, rows);
   if (typeof base === "string") return base;
+  if (draw === "obs" && !obsDrawable(columns)) return "観測記録の列なし（在不在 PRESENT の列を SELECT に追加）";
   const spec: LayerSpec = { ...base, draw, place2: draw === "pair" ? base.place2 : null };
   if (draw === "track" && !spec.group) {
     // 線（動き）は個体ごとに: 値がくり返す文字の列のうち、値の種類がいちばん多い列（個体の ID・名前）でまとめる

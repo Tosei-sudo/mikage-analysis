@@ -27,6 +27,7 @@ import { Circle as CircleStyle, Fill, Icon, Stroke, Style, Text } from "ol/style
 import type BaseLayer from "ol/layer/Base";
 import type Layer from "ol/layer/Layer";
 import { build, radiusOf, type AreaShapes, type LayerData } from "../map/build";
+import { obsMarkStyles } from "../map/obs-marks";
 import { binPoints } from "../map/grid";
 import { heatLayer } from "../map/heat";
 import { OTHER, cssColor, rgb, valueScale } from "../map/colors";
@@ -451,7 +452,7 @@ export class PanelMap {
         });
       } else {
         for (const f of built.features) f.set("g", key, true);
-        layer = new VectorLayer({ source: new VectorSource({ features: built.features }), style: this.featureStyle(key, spec, built.scale.color, built.sizeRange), renderBuffer: 40 });
+        layer = new VectorLayer({ source: new VectorSource({ features: built.features }), style: this.featureStyle(key, spec, built.scale.color, built.sizeRange), renderBuffer: 40, declutter: spec.draw === "obs" });
         g.legend.push({ name: name(spec.name), items: built.scale.legend });
       }
       layer.setOpacity(spec.opacity);
@@ -469,7 +470,7 @@ export class PanelMap {
   }
 
   private featureStyle(key: string, spec: LayerSpec, color: (v: unknown) => string, sizeRange: [number, number] | null) {
-    return (f: FeatureLike): Style | Style[] => {
+    return (f: FeatureLike, resolution: number): Style | Style[] => {
       const input = this.groups.get(key)?.input;
       if (!input) return [];
       const row = f.get("row") as number;
@@ -478,6 +479,8 @@ export class PanelMap {
       const c = look?.color ?? color(f.get("c"));
       // 印があるときは、印のないものを薄く
       const alpha = (look?.opacity ?? 1) * (input.selected.size && !sel ? 0.3 : 1);
+      // 観測記録の印（MIKAGE と同じ形）
+      if (spec.draw === "obs") return obsMarkStyles(f, c, sel, alpha, ink(), resolution);
       const type = f.getGeometry()!.getType();
       const text = look?.label ? new Text({ text: look.label, font: "11px system-ui, sans-serif", offsetY: -14, fill: new Fill({ color: ink() }), stroke: new Stroke({ color: surface(), width: 3 }) }) : undefined;
       if (type === "Point" || type === "MultiPoint") {

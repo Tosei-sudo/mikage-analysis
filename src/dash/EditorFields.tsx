@@ -13,6 +13,7 @@ import { COLUMN_NAMES, guessColumn, treeSelector } from "./trees";
 import { AREA_BY, AREA_GROUPS, EVENT_BY, EVENT_ITEMS, TEAM_BY } from "./places";
 import { timeColumnOf } from "./state";
 import { listTemplates } from "./RecordPanels";
+import { type CardBy, type ObsRole, type ObsSpec, type PresenceUnit, CARD_BYS, PRESENCE_UNITS, obsColumns } from "./obs";
 import { selectorValue } from "./SelectorPanel";
 import * as ms from "../ui/map/state";
 
@@ -427,5 +428,52 @@ export function RulesFields({ p, set, columns }: { p: Panel; set: Set; columns: 
         {!cols.length ? <Note>「試しに実行」で列を読むと選択可能</Note> : null}
       </div>
     </FieldRow>
+  );
+}
+
+// ---- MIKAGE の観測記録の見方（動静表・個体・分類のカード） ------------------------------------------------
+
+/** 列を選ぶ役割（見出し・説明）。 */
+const OBS_FIELDS: [ObsRole, string][] = [
+  ["member", "個体 ID"], ["object", "モノ ID"], ["name", "名前"], ["kind", "分類"], ["time", "撮像日時"], ["present", "在不在"], ["unseen", "不可の理由"], ["activity", "活動"],
+];
+
+export function ObsFields({ p, set, columns }: { p: Panel; set: Set; columns: string[] }) {
+  const o = p.obs ?? {};
+  const guess = obsColumns(columns);
+  const put = (patch: ObsSpec) => set({ obs: { ...o, ...patch } });
+  return (
+    <>
+      <FieldRow label="列" note="観測記録の列（自動は列の名前で見当。個体は個体 ID、なければモノ ID でまとめる。消失・不在はモノごとに MIKAGE と同じ決め方）">
+        <div className="grid w-full grid-cols-2 gap-1 sm:grid-cols-4">
+          {OBS_FIELDS.map(([role, label]) => (
+            <NativeSelect key={role} size="sm" value={o[role] ?? "*"} aria-label={`${label}の列`} onChange={(e) => {
+              const v = e.target.value;
+              const next = { ...o };
+              if (v === "*") delete next[role];
+              else next[role] = v;
+              set({ obs: next });
+            }}>
+              <NativeSelectOption value="*">{label}: 自動（{guess[role] || "なし"}）</NativeSelectOption>
+              <NativeSelectOption value="">{label}: なし</NativeSelectOption>
+              {columns.filter((c) => !/^SHAPE$/i.test(c)).map((c) => <NativeSelectOption key={c} value={c}>{label}: {c}</NativeSelectOption>)}
+            </NativeSelect>
+          ))}
+        </div>
+      </FieldRow>
+      {p.kind === "presence" ? (
+        <FieldRow label="ますの幅" note="見ている人も表の上で切り替え可能。期間は上の欄の期間（なしは記録の最初から最後まで）">
+          <NativeSelect size="sm" value={o.unit ?? "day"} aria-label="ますの幅" onChange={(e) => put({ unit: e.target.value as PresenceUnit })}>
+            {PRESENCE_UNITS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}ごと</NativeSelectOption>)}
+          </NativeSelect>
+        </FieldRow>
+      ) : (
+        <FieldRow label="まとめ方" note="1 つに絞ると大きなカード（ほかのパネルで個体・分類を選ぶ）">
+          <NativeSelect size="sm" value={o.by ?? "member"} aria-label="カードのまとめ方" onChange={(e) => put({ by: e.target.value as CardBy })}>
+            {CARD_BYS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+          </NativeSelect>
+        </FieldRow>
+      )}
+    </>
   );
 }

@@ -17,8 +17,9 @@ import { dateNames } from "../sql/dates";
 import {
   type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Layout, type LinkMode, type Panel, type PanelKind, type SelValue, type TreeMode, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql,
   binOf, builtPanel, compact, defaultLink, freeSpot, hashOf, isTreeMode, layoutValue, moveTo, newGauge, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor,
-  LAYER_SEP, ofPanel, sameAnswer, withLayers,
+  LAYER_SEP, OBS_KINDS, ofPanel, sameAnswer, withLayers,
 } from "./model";
+import { isObsData } from "./obs";
 import type { KeptQuery } from "../sql/plan";
 import { isEmpty, selectorFromText, selectorKey, selectorLabel, selectorText, selectorValues, selectorWhere, selectorWithin } from "./selector";
 import { isPeriod, periodLabel, periodRange, periodWhere } from "./period";
@@ -438,7 +439,9 @@ function selectorSelection(p: Panel, v: SelValue | null): Selection | null {
 
 /** MIKAGE の基礎情報を読む（分類のツリー・衛星の条件のパネルがあれば）。読めたら、その選択の条件を作り直す。 */
 function loadMasters(panels: Panel[] = layout.peek().panels): void {
-  const want = [...new Set(panels.flatMap((p) => (p.kind === "selector" && p.selector && isTreeMode(p.selector.mode) ? [p.selector.mode as masters.MasterKind] : [])))];
+  // 動静表・個体のカードは個体名・分類の並び・諸元（分類体系）、カードは地名も
+  const want = [...new Set(panels.flatMap((p): masters.MasterKind[] => (p.kind === "selector" && p.selector && isTreeMode(p.selector.mode) ? [p.selector.mode as masters.MasterKind]
+    : p.kind === "presence" ? ["taxonomy"] : p.kind === "card" ? ["taxonomy", "area"] : [])))];
   if (want.length) void masters.load(want, reselectTrees);
 }
 
@@ -618,7 +621,8 @@ export function periodConds(n: string, v: string = period.peek()): string[] {
 
 /** パネルを期間で絞る条件（目標・見通しのパネルは期間の始めから見るので絞らない）。 */
 const noPeriod = (_n: string): string[] => [];
-const periodFor = (p: Panel) => (p.kind === "goal" ? noPeriod : (n: string) => periodOf(n));
+// 動静表・個体のカードも期間で絞らずに読む（期間の前の記録で消失・不在を決める。ますとカードは期間の中だけ）
+const periodFor = (p: Panel) => (p.kind === "goal" || OBS_KINDS.has(p.kind) ? noPeriod : (n: string) => periodOf(n));
 const periodOf = (n: string, v?: string) => periodConds(n, v);
 
 /** データのパネルの全体の答え（期間の中の全部。覚えていればそれ）。 */
@@ -756,6 +760,14 @@ export function selectRows(p: Panel, rows: number[], add = false, extent = false
     : null;
   selections.value = sel ? [...others, sel] : others;
   relink();
+}
+
+/** 行を選び、選択の言葉を label に（動静表・個体のカード: 「しらせ 2026-12-17」。足すときは件数の言葉のまま）。 */
+export function selectRowsAs(p: Panel, rows: number[], label: string, add = false): void {
+  selectRows(p, rows, add);
+  if (add) return;
+  const own = selections.peek().find((x) => x.panel === p.id);
+  if (own && label) selections.value = selections.peek().map((x) => (x === own ? { ...x, label } : x));
 }
 
 /** パネルの今の答えの行を見分ける値の組の、データのまとめ方（日ごと・月ごとのグラフ）。 */
@@ -1069,6 +1081,24 @@ export function blankTree(mode: TreeMode): Panel {
   return { ...p, ...freeSpot(layout.peek().panels, w, h), w, h, data, title, selector: treeSelector(mode, store.columns(data), {}, data ? timeColumnOf(data) : "") };
 }
 
+/** MIKAGE の観測記録の見方のパネル（動静表・個体・分類のカード）。元は観測記録らしいデータ（在不在の列があるもの。なければ 1 つ目）。 */
+export function blankObs(kind: "presence" | "card"): Panel {
+  const data = obsData();
+  const p = blankPanel(kind);
+  const [w, h] = DEFAULT_SIZE[kind];
+  return { ...p, ...freeSpot(layout.peek().panels, w, h), w, h, data, title: kind === "presence" ? "動静表" : "個体のカード", obs: {} };
+}
+
+/** 観測記録らしいデータ（在不在の列があるもの。なければ 1 つ目）。 */
+const obsData = () => layout.peek().data.find((d) => isObsData(store.columns(d.name)))?.name ?? layout.peek().data[0]?.name ?? "";
+
+/** MIKAGE の部品「観測記録の地図」: 観測記録のデータを地図に、MIKAGE と同じ印（向きと長さ・消失の白抜き）で。 */
+export function blankObsMap(): Panel {
+  const data = obsData();
+  const p = blankPanel("map");
+  return { ...p, data, title: "観測記録の地図", mapOpts: { ...(p.mapOpts ?? {}), popup: true, legend: true } };
+}
+
 /** 設定ファイルの表（ひな形・MIKAGE の部品の表と列の名前）。 */
 export const resolver = () => new Resolver(sql.tables.peek().map((t) => ({ name: t.name, kind: t.kind, roles: t.roles, columns: t.columns })));
 
@@ -1126,7 +1156,7 @@ export function putPanel(given: Panel): void {
   change({ ...layout.peek(), panels: next });
   const kept = Object.fromEntries(paramsOf(next, layout.peek().params).map((x) => [x.name, values.peek()[x.name] ?? x.value]));
   values.value = kept;
-  if (p.kind === "selector" && p.selector && isTreeMode(p.selector.mode)) loadMasters([p]);
+  if ((p.kind === "selector" && p.selector && isTreeMode(p.selector.mode)) || OBS_KINDS.has(p.kind)) loadMasters([p]);
   if (p.data) {
     full.delete(p.id);
     if (had?.data !== p.data || !p.data) selections.value = selections.peek().filter((x) => x.panel !== p.id);
