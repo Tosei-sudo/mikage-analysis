@@ -1,0 +1,118 @@
+// 入力「通報」: 選んだ観測記録を、通報の書式（設定ファイルの alertReports）の行にして（「通報文の作成…」の「通報に追加」と同じ:
+// ジオフェンス・地名・国・センサーを付ける）、行を直してから「記録してコピー」（書式のとおりクリップボード・ファイル、通報の表に 1 件 1 行。
+// ほかの人には通報済み）か「記録せずにコピー」。メールの設定があれば、通知の「メールを作成」と同じメールも。
+// 書くのは MIKAGE（mikage/input/alert/lines・send）。練習モードではメールソフトを開かず、中身をここに表示。
+import { useEffect, useState } from "react";
+import { Bar, Check, FieldRow, Note, Notice } from "@/components/app";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Spinner } from "@/components/ui/spinner";
+import { status } from "../../core/esri.js";
+import { written } from "../input-api";
+import { type InputProps, useAct } from "./common";
+import { type AlertFormatInfo as Format, outputsOf } from "./forms";
+
+interface Item {
+  id: string;
+  line: string;
+  name: string;
+  kind: string;
+  reported: boolean;
+  correction: string;
+}
+interface Lines {
+  format: string;
+  items: Item[];
+  text: string;
+  notes: string[];
+  missing: number;
+}
+interface Sent {
+  said: string;
+  text: string;
+  notes: string[];
+  mail?: { opened: boolean; practice?: boolean; subject?: string; body?: string; to?: string[]; said: string };
+}
+
+export function AlertInput({ state, wall, targets, call }: InputProps) {
+  const ids = targets.map((t) => t.id);
+  const key = ids.join("\n");
+  const formats = (state.formats as Format[] | undefined) ?? [];
+  const [format, setFormat] = useState(String(state.default ?? formats[0]?.name ?? ""));
+  const [got, setGot] = useState<Lines | null>(null);
+  const [lines, setLines] = useState<string[]>([]);
+  const [mail, setMail] = useState(false);
+  const [sent, setSent] = useState<Sent | null>(null);
+  const act = useAct();
+  const seen = written.value.at;
+  useEffect(() => {
+    if (!ids.length) return;
+    void act.run(async () => {
+      const v = await call<Lines>("lines", { ids, format });
+      setGot(v);
+      setLines(v.items.map((x) => x.line));
+    });
+  }, [key, format, seen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const f = formats.find((x) => x.name === format);
+  const edited = got ? lines.some((l, i) => l !== got.items[i]?.line) : false;
+  const send = (record: boolean) => void act.run(async () => {
+    const v = await call<Sent>("send", { ids: got?.items.map((x) => x.id) ?? ids, format, record, mail: record && mail, ...(edited ? { lines } : {}) });
+    setSent(v);
+    status(v.said, v.mail && !v.mail.opened && !v.mail.practice ? "warn" : undefined);
+  });
+  const reported = got?.items.filter((x) => x.reported).length ?? 0;
+  return (
+    <div className="alertInput flex h-full min-h-0 flex-col gap-1.5 text-sm">
+      <FieldRow label="書式">
+        <NativeSelect size="sm" value={format} aria-label="通報の書式" onChange={(e) => setFormat(e.target.value)}>
+          {formats.map((x) => <NativeSelectOption key={x.name} value={x.name}>{x.name}</NativeSelectOption>)}
+        </NativeSelect>
+        <Note>出力先: {outputsOf(f, state.log === true)}</Note>
+      </FieldRow>
+      {!got && act.busy ? <Spinner /> : null}
+      {got ? (
+        <>
+          <Note className="alertCount">
+            {got.items.length} 件{reported ? `（うち通報済み ${reported} 件）` : ""}{got.missing ? `。見つからない記録 ${got.missing} 件` : ""}
+          </Note>
+          <ul className="alertLines min-h-0 flex-1 overflow-auto rounded border">
+            {got.items.map((x, i) => (
+              <li key={x.id} data-record={x.id} className="flex flex-col gap-0.5 border-b px-1.5 py-1 last:border-b-0">
+                <div className="flex items-center gap-1.5 text-xs">
+                  <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-medium" title={x.id}>{x.name || x.id}</span>
+                  <span className="text-muted-foreground">{x.kind}</span>
+                  {x.reported ? <Badge variant="secondary" className="reportedMark h-4 px-1 text-[10px]">通報済み</Badge> : null}
+                  {x.correction ? <Badge variant="outline" className="h-4 px-1 text-[10px]" title="前の通報から変わった項目">{x.correction}</Badge> : null}
+                </div>
+                <Input className="alertLine h-7 font-mono text-xs" value={lines[i] ?? ""} aria-label={`通報の行 ${i + 1}`} readOnly={wall}
+                  onChange={(e) => setLines(lines.map((l, j) => (j === i ? e.target.value : l)))} />
+              </li>
+            ))}
+          </ul>
+          {got.notes.length ? <Notice tone="warn">{got.notes.join("。")}</Notice> : null}
+          <Bar>
+            <Button size="sm" className="sendAlert" disabled={wall || act.busy || !got.items.length} onClick={() => send(true)}
+              title={`${outputsOf(f, state.log === true)}へ（通報の表に記録すると、ほかの人には通報済み）`}>
+              {act.busy ? <Spinner /> : null}記録してコピー
+            </Button>
+            <Button size="sm" variant="outline" className="copyAlert" disabled={wall || act.busy || !got.items.length} onClick={() => send(false)}
+              title="クリップボードへだけ（通報の表には記録しない）">記録せずにコピー</Button>
+            {state.mail === true ? <Check checked={mail} disabled={wall} onChange={setMail}>メールも作成</Check> : null}
+            {edited ? <Button size="xs" variant="ghost" onClick={() => setLines(got.items.map((x) => x.line))}>行を元に戻す</Button> : null}
+          </Bar>
+        </>
+      ) : null}
+      {sent ? <Note className="alertSaid">{sent.said}</Note> : null}
+      {sent?.mail?.practice ? (
+        <div className="practiceMail rounded border bg-muted/40 p-1.5 text-xs">
+          <div>宛先: {(sent.mail.to ?? []).join(", ")}</div>
+          <div>件名: {sent.mail.subject}</div>
+          <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap">{sent.mail.body}</pre>
+        </div>
+      ) : null}
+      {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
+    </div>
+  );
+}

@@ -44,6 +44,9 @@ export interface InputPart {
 /** 画像（画像カタログの行。観測記録など画像 ID の列のあるデータでも）。 */
 export const imageTarget = (most: number): InputTarget => ({ word: "画像", kind: "TBL_IMAGE_CATALOG", role: "id", guesses: ["IMAGE_ID", "IMG_ID"], most });
 
+/** 観測記録（観測記録の表の行。記録 ID の列のあるデータでも）。 */
+export const obsTarget = (most: number): InputTarget => ({ word: "観測記録", kind: "TBL_OBSERVATION", role: "id", guesses: ["OBS_ID", "RECORD_ID", "OBSERVATION_ID"], most });
+
 /** 部品（1 行 1 部品。並びは「パネルを追加 ▸ MIKAGE の入力」の順）。 */
 export const INPUT_PARTS: InputPart[] = [
   // 段 1
@@ -59,7 +62,10 @@ export const INPUT_PARTS: InputPart[] = [
   { id: "interests", label: "個人の関心地域・地点", hint: "自分の関心地点・地域を地図のパネルで置く・描いて保存。名前・色・メモ・形を直す・削除（MIKAGE の「関心地域・地点」と同じ）", size: [5, 8], target: null },
 
   // 段 3
-
+  { id: "obs_edit", label: "観測記録の直し", hint: "選んだ観測記録の種別・活動・確度・数量・備考と、1 つの対象物の個体を直して保存（観測記録の「一括編集」と同じ決まり。形は QGIS で）", size: [5, 9], target: obsTarget(200) },
+  { id: "alert", label: "通報", hint: "選んだ観測記録を通報の書式の行にして、記録してコピー（通報の表に記録）・メールも（「通報文の作成…」と同じ）", size: [6, 8], target: obsTarget(500) },
+  { id: "request", label: "撮像依頼（簡易）", hint: "地図のパネルで描いた範囲か共有の関心地域で、臨時の撮像依頼（期間内 1 回）を作って保存（承認制のチームは申請）", size: [5, 11], target: null },
+  { id: "outage", label: "衛星の障害情報", hint: "衛星・システムの障害の一覧と、新規・編集・復旧・削除（「衛星・システムの障害情報…」と同じ。撮像計画にすぐ効く）", size: [6, 9], target: null },
 ];
 
 export const inputPart = (id: string | undefined): InputPart | null => INPUT_PARTS.find((x) => x.id === id) ?? null;

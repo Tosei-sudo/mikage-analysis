@@ -5,6 +5,8 @@ import {
   SettingsIcon, ShrinkIcon, SparklesIcon, StarIcon, Undo2Icon, XIcon, AlignHorizontalSpaceAroundIcon, MessageSquareTextIcon, ListTreeIcon, SatelliteIcon, MapPinnedIcon, UsersIcon, SirenIcon, OrbitIcon,
   CalendarRangeIcon, IdCardIcon, MapPinIcon, ActivityIcon, ImagesIcon, ClipboardCheckIcon, UserCheckIcon, ListChecksIcon, NotebookPenIcon, PenLineIcon,
 } from "lucide-react";
+// 段 3 の入力の部品のアイコン
+import { CameraIcon, FilePenLineIcon, MegaphoneIcon, SatelliteDishIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
@@ -55,7 +57,10 @@ const INPUT_ICONS: Record<string, ReactNode> = {
   interests: <MapPinnedIcon />,
 
   // 段 3
-
+  obs_edit: <FilePenLineIcon />,
+  alert: <MegaphoneIcon />,
+  request: <CameraIcon />,
+  outage: <SatelliteDishIcon />,
 };
 
 /** 編集中にパネルを運んで端に寄せたとき、自動でスクロールし始める幅（px）と、1 こまに動く量の上限（px）。 */
