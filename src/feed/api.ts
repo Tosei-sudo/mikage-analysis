@@ -1,8 +1,10 @@
 // 新着画像の窓口（MIKAGE の mikage/feed/…。QGIS_SKYWATCH の mikage/core/feed.py）。
-// ページが送るのはカードの鍵とファイルの番号だけ（パス・URL は送らない）。検索・開く・判読済みは MIKAGE がする
-// （判読済みの表に書くのは MIKAGE。このページは ArcGIS へ書かない）。
+// カタログを読むのはこのページ（search.ts）。MIKAGE には検索の作り（plan）を聞き、見つけた画像（カードの鍵・画像 ID・
+// 版のオブジェクト ID）を渡す（marks）。ほかに送るのはカードの鍵とファイルの番号だけ（パス・URL は送らない）。
+// サムネイル・画像ファイル・写っている地物・開く・判読済みは MIKAGE がする（判読済みの表に書くのは MIKAGE。このページは ArcGIS へ書かない）。
 import { MIKAGE_GONE } from "../core/mikage";
-import type { AreaChoices, Conditions, Choices, Details, FeedState, History, Last, Saved, SearchResult } from "./model";
+import type { AreaChoices, Conditions, Choices, Details, FeedState, History, Last, Saved } from "./model";
+import type { Found, Marks, Plan } from "./search";
 
 /** 頼みが通らなかったとき（MIKAGE の理由をそのまま）。 */
 export class FeedError extends Error {}
@@ -32,7 +34,10 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 
 export const feedState = () => call<FeedState>("state");
 export const feedSensors = (catalog: string) => call<{ sensors: string[] }>(`sensors?catalog=${encodeURIComponent(catalog)}`);
-export const feedSearch = (conditions: Conditions) => call<SearchResult>("search", { conditions });
+/** 検索の作り（カタログごとの問い・役割・列）。 */
+export const feedPlan = (conditions: Conditions) => call<Plan>("plan", { conditions });
+/** 見つけた画像を MIKAGE に渡し（カードが要るときに MIKAGE が読む）、判読済み・画像の評価・観測記録の数を聞く。 */
+export const feedMarks = (images: Found[]) => call<Marks>("marks", { images });
 export const feedDetails = (key: string) => call<Details>("details", { key });
 /** 「判読済み」（done: false で取消）: カードごとの判読済みの時刻（取消は null）。 */
 export const feedDone = (keys: string[], done = true) => call<{ ok: boolean; done: Record<string, number | null> }>("done", { keys, done });

@@ -1,8 +1,10 @@
-// 新着画像の画面の状態と動き（検索・定期的な更新・判読済み・開く・条件の保存）。中身は MIKAGE が持つ（mikage/feed/…）。
+// 新着画像の画面の状態と動き（検索・定期的な更新・判読済み・開く・条件の保存）。カタログを読むのはこのページ（search.ts）、
+// 条件・判読済み・サムネイル・開く処理は MIKAGE（mikage/feed/…）。
 import { batch, computed, signal } from "@preact/signals-react";
 import { status } from "../core/esri.js";
 import * as api from "./api";
 import * as fm from "./feed-map";
+import { searchFeed } from "./search";
 import {
   DEFAULT_CHOICES, NO_AREA_CHOICES, NO_FILTERS, conditionsProblem, defaultConditions, matches, mergeCards, nextAt, pageTitle, undone,
   type AreaChoices, type Card, type Choices, type Conditions, type Details, type FeedState, type Filters, type History, type Saved, type Shape,
@@ -178,7 +180,7 @@ export async function search(first: boolean): Promise<void> {
   busy.value = true;
   const started = Date.now();
   try {
-    const r = await api.feedSearch(c);
+    const r = await searchFeed(c, { plan: api.feedPlan, marks: api.feedMarks });
     if (mine !== token) return;
     // 検索の間に判読済み・取消にしたカードは、その結果のまま（検索は前の状態を読んだかもしれない）
     const images = r.images.map((h) => {
