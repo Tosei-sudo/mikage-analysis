@@ -24,7 +24,7 @@ export function palette(): Palette {
   return {
     series: Array.from({ length: 8 }, (_v, i) => cssColor(`--s${i + 1}`)),
     other: cssColor("--muted-foreground"), ink: cssColor("--foreground"), muted: cssColor("--muted-foreground"),
-    grid: cssColor("--border"), surface: cssColor("--surface") || "#ffffff", font: FONT,
+    grid: cssColor("--border"), surface: cssColor("--surface") || "#ffffff", font: FONT, bad: cssColor("--destructive") || "#d92d20",
   };
 }
 

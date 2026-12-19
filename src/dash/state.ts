@@ -18,9 +18,10 @@ import {
 } from "./model";
 import { isEmpty, selectorFromText, selectorKey, selectorLabel, selectorText, selectorValues, selectorWhere } from "./selector";
 import { isPeriod, periodLabel, periodRange, periodWhere } from "./period";
-import { expandMetrics, metricsFor } from "./metrics";
+import { type Metric, expandMetrics, metricsFor, renameMetric } from "./metrics";
 import { type DrillStep, canDrill, drillBuild, drillSql, levelAt, stepLabel } from "./drill";
 import { type CompareHow, type Shift, compareRange, shiftOf } from "./compare";
+import { type Fired, checkAlerts, panelLevels } from "./alerts";
 import { type Arrange, arrange } from "./arrange";
 import { forget, touch } from "./prefs";
 import { type Suggestion, suggestPanels } from "./suggest";
@@ -548,8 +549,14 @@ export function periodConds(n: string, v: string = period.peek()): string[] {
   return where ? [where] : [];
 }
 
+/** パネルを期間で絞る条件（目標・見通しのパネルは期間の始めから見るので絞らない）。 */
+const noPeriod = (_n: string): string[] => [];
+const periodFor = (p: Panel) => (p.kind === "goal" ? noPeriod : (n: string) => periodOf(n));
+const periodOf = (n: string, v?: string) => periodConds(n, v);
+
 /** データのパネルの全体の答え（期間の中の全部。覚えていればそれ）。 */
 function fullAnswer(p: Panel, vals: Record<string, string>): sql.Answer {
+  const periodConds = periodFor(p);
   const span = JSON.stringify(store.names().map((n) => periodConds(n)));
   const text = panelText(p);
   const sig = `${store.version}|${text}|${JSON.stringify(vals)}|${span}`;
@@ -588,6 +595,7 @@ function linkedResult(p: Panel): PanelResult {
     const table = (n: string) => store.table(n);
     const names = store.names();
     const ownMarks = (a: sql.Answer) => marksOf(a, own);
+    const periodConds = periodFor(p);
     // 選択の条件（期間はいつもの条件として前に。全体 = 期間の中の全部）
     const picked = (except: string | null) => (n: string) => condsFor(n, sels, links, except, table, new Set([n]), periodConds);
     const withPeriod = (c: (n: string) => string[]) => (n: string) => [...periodConds(n), ...c(n)];
@@ -601,7 +609,7 @@ function linkedResult(p: Panel): PanelResult {
       const shift = back ? shiftOf(range, p.compare) : null;
       if (!back || !shift) return { how: p.compare, why: "比べるには期間を選択（上の欄の期間）" };
       const v = `${back[0]}~${back[1]}`;
-      const t = store.run(text, vals, (n) => [...periodConds(n, v), ...c(n)]);
+      const t = store.run(text, vals, (n) => [...periodOf(n, v), ...c(n)]);
       return { how: p.compare, range: back, shift, answer: { ...t, at: Date.now() } };
     };
     const none = () => [] as string[];
@@ -1493,4 +1501,49 @@ export function timeExtent(): [string, string] | null {
     }
   }
   return lo && hi ? [lo, hi] : null;
+}
+
+/** 指標・知らせ・時刻の帯を変える（指標を変えたらパネルを問い直す）。 */
+export function setAdvanced(patch: Partial<Pick<Layout, "metrics" | "alerts" | "timebar">>): void {
+  const before = layout.peek();
+  const next: Layout = { ...before, ...patch };
+  for (const k of ["metrics", "alerts", "timebar"] as const) {
+    const v = next[k];
+    if (v === undefined || (Array.isArray(v) && !v.length)) delete next[k];
+  }
+  change(next);
+  if (patch.metrics !== undefined && JSON.stringify(patch.metrics) !== JSON.stringify(before.metrics ?? [])) {
+    full.clear();
+    relink();
+    schedule(next.panels.filter((p) => !p.data && p.text.includes("指標")).map((p) => p.id));
+  }
+}
+
+/** しきい値で知らせ: 今の答えで当たったもの（更新のたびに見直す）。 */
+export const fired = computed<Fired[]>(() => {
+  const rules = layout.value.alerts ?? [];
+  if (!rules.length) return [];
+  const r = results.value;
+  const answers = Object.fromEntries(Object.entries(r).map(([id, x]) => [id, x.state === "done" ? x.answer : undefined]));
+  return checkAlerts(rules, layout.value.panels, answers, lastRun.value ?? Date.now());
+});
+/** 知らせの当たったパネルの縁の色。 */
+export const alertLevels = computed(() => panelLevels(fired.value));
+
+/** 指標を変える（renames: 名前を変えた指標 前 → 後。使っているパネルの SQL・集計も付け替える）。 */
+export function setMetrics(metrics: Metric[], renames: Record<string, string> = {}): void {
+  const l = layout.peek();
+  const moved = Object.entries(renames).filter(([a, b]) => a && b && a !== b);
+  const panels = moved.length ? l.panels.map((p) => {
+    let text = p.text;
+    for (const [a, b] of moved) text = renameMetric(text, a, b);
+    const m = p.build?.metric ? moved.find(([a]) => a === p.build!.metric)?.[1] : undefined;
+    return text === p.text && !m ? p : { ...p, text, ...(m && p.build ? { build: { ...p.build, metric: m } } : {}) };
+  }) : l.panels;
+  if (panels !== l.panels) {
+    together(() => {
+      change({ ...layout.peek(), panels });
+      setAdvanced({ metrics });
+    });
+  } else setAdvanced({ metrics });
 }
