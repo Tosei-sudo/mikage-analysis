@@ -15,7 +15,7 @@ import { type DataLink, type Selection, condsFor, dimsOf, labelOf, matching, not
 import { parameters, quoteName, referenced, selectsAll } from "../sql/text";
 import { dateNames } from "../sql/dates";
 import {
-  type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Layout, type LinkMode, type Panel, type PanelKind, type SelValue, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql,
+  type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Layout, type LinkMode, type Panel, type PanelKind, type SelValue, type TreeMode, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql,
   binOf, builtPanel, compact, defaultLink, freeSpot, hashOf, isTreeMode, layoutValue, moveTo, newGauge, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor,
 } from "./model";
 import { isEmpty, selectorFromText, selectorKey, selectorLabel, selectorText, selectorValues, selectorWhere, selectorWithin } from "./selector";
@@ -1011,12 +1011,16 @@ export function blankPanel(kind: PanelKind): Panel {
 }
 
 /** MIKAGE の条件のパネル（分類のツリー・衛星）。元は列の見当が付くデータ（なければ 1 つ目）、木なので縦長に。 */
-export function blankTree(mode: "taxonomy" | "satellite"): Panel {
-  const names = mode === "taxonomy" ? COLUMN_NAMES.taxonomy : COLUMN_NAMES.satellite;
+export function blankTree(mode: TreeMode): Panel {
+  const names: readonly string[] = {
+    taxonomy: COLUMN_NAMES.taxonomy, satellite: COLUMN_NAMES.satellite, area: [...COLUMN_NAMES.areaId, ...COLUMN_NAMES.areaOid, ...COLUMN_NAMES.areaName, ...COLUMN_NAMES.shape],
+    team: [...COLUMN_NAMES.team, ...COLUMN_NAMES.person], event: [...COLUMN_NAMES.record, ...COLUMN_NAMES.image, ...COLUMN_NAMES.request, ...COLUMN_NAMES.building],
+  }[mode];
   const data = layout.peek().data.find((d) => guessColumn(store.columns(d.name), names))?.name ?? layout.peek().data[0]?.name ?? "";
   const p = blankPanel("selector");
   const [w, h] = [3, 6];
-  return { ...p, ...freeSpot(layout.peek().panels, w, h), w, h, data, title: mode === "taxonomy" ? "分類" : "衛星", selector: treeSelector(mode, store.columns(data)) };
+  const title = { taxonomy: "分類", satellite: "衛星", area: "地域", team: "チーム・人", event: "イベント" }[mode];
+  return { ...p, ...freeSpot(layout.peek().panels, w, h), w, h, data, title, selector: treeSelector(mode, store.columns(data), {}, data ? timeColumnOf(data) : "") };
 }
 
 /** パネルを入れる（同じ id があれば置き換え、なければ空いているところに足す）。 */

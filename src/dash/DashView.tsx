@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import {
   ArrowLeftIcon, CopyIcon, DatabaseIcon, EllipsisIcon, ExpandIcon, HouseIcon, LayoutTemplateIcon, LinkIcon, Minimize2Icon, PencilIcon, PlusIcon, Redo2Icon, RefreshCwIcon,
-  SettingsIcon, ShrinkIcon, SparklesIcon, StarIcon, Undo2Icon, XIcon, AlignHorizontalSpaceAroundIcon, MessageSquareTextIcon, ListTreeIcon, SatelliteIcon,
+  SettingsIcon, ShrinkIcon, SparklesIcon, StarIcon, Undo2Icon, XIcon, AlignHorizontalSpaceAroundIcon, MessageSquareTextIcon, ListTreeIcon, SatelliteIcon, MapPinnedIcon, UsersIcon, SirenIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
@@ -489,7 +489,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
               <DropdownMenuLabel className="text-xs text-muted-foreground">MIKAGE</DropdownMenuLabel>
               {MIKAGE_PARTS.map(([k, label, hint]) => (
                 <DropdownMenuItem key={k} className="mikagePart" title={hint} disabled={!st.layout.value.data.length} onSelect={() => { st.editorPanel.value = st.blankTree(k); }}>
-                  {k === "taxonomy" ? <ListTreeIcon /> : <SatelliteIcon />}{label}
+                  {{ taxonomy: <ListTreeIcon />, satellite: <SatelliteIcon />, area: <MapPinnedIcon />, team: <UsersIcon />, event: <SirenIcon /> }[k]}{label}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>

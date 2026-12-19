@@ -10,6 +10,8 @@ import {
   type TreeLook,
 } from "./model";
 import { COLUMN_NAMES, guessColumn, treeSelector } from "./trees";
+import { AREA_BY, AREA_GROUPS, EVENT_BY, EVENT_ITEMS, TEAM_BY } from "./places";
+import { timeColumnOf } from "./state";
 import { listTemplates } from "./RecordPanels";
 import { selectorValue } from "./SelectorPanel";
 import * as ms from "../ui/map/state";
@@ -189,7 +191,85 @@ export function MapOptsFields({ p, set }: { p: Panel; set: Set }) {
 
 // ---- 条件 -------------------------------------------------------------------------------------------
 
+/** イベントの紐付けの列の見当（項目の種類ごと）。 */
+const ITEM_COLUMNS: Record<string, readonly string[]> = { observation: COLUMN_NAMES.record, image: COLUMN_NAMES.image, request: COLUMN_NAMES.request, building: COLUMN_NAMES.building };
+
+/** 地域・チーム・人・イベントの欄。 */
+function PlaceFields({ p, s, put, columns }: { p: Panel; s: SelectorSpec; put: (patch: Partial<SelectorSpec>) => void; columns: string[] }) {
+  const all = <Check checked={Boolean(s.all)} onChange={(v) => put({ all: v || undefined })}>{s.mode === "area" ? "データにない地域も出す" : s.mode === "team" ? "データにないチーム・人も出す" : "データにないイベントも出す"}</Check>;
+  if (s.mode === "area") {
+    return (
+      <>
+        <FieldRow label="地域の列" note="観測記録の NAMED_AREA_OBJECTID・撮像依頼の NAMED_AREA_ID・地名の列、または形状（SHAPE: 地域の範囲と重なる記録）。上位の地域・国・カテゴリーを選ぶと、その下の地域すべて">
+          <ColumnPick value={s.column} columns={columns} none="列を選択" label="地域の列" onChange={(v) => put({ column: v })} />
+          <NativeSelect size="sm" value={s.by ?? "id"} aria-label="地域の列の中身" onChange={(e) => put({ by: e.target.value })}>
+            {AREA_BY.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+          </NativeSelect>
+        </FieldRow>
+        <FieldRow label="見せ方" note="MIKAGE の「関心地域・地点」の「共有」の一覧と同じ分け方。上に「リスト」（管理番号リストがあるとき）: 選んだリストの地域に絞る">
+          <NativeSelect size="sm" value={s.group ?? "parent"} aria-label="地域の見せ方" onChange={(e) => put({ group: e.target.value })}>
+            {AREA_GROUPS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+          </NativeSelect>
+        </FieldRow>
+        <FieldRow label="出すもの" note="地名・共有の関心地域（地名のレイヤー）・カテゴリー・国。停止中の地域に「停止中」">{all}</FieldRow>
+      </>
+    );
+  }
+  if (s.mode === "team") {
+    return (
+      <>
+        <FieldRow label="チーム・人の列" note="チームの列（REQUEST_GROUP など）か、人の列（記録者 OBSERVER・作成者 CREATED_USER など。記録者名も同じ人）。チームを選ぶと、下のチームとメンバーも">
+          <ColumnPick value={s.column} columns={columns} none="列を選択" label="チーム・人の列" onChange={(v) => put({ column: v, by: guessColumn([v], COLUMN_NAMES.person) ? "person" : guessColumn([v], COLUMN_NAMES.team) ? "team" : s.by })} />
+          <NativeSelect size="sm" value={s.by ?? "team"} aria-label="チーム・人の列の中身" onChange={(e) => put({ by: e.target.value })}>
+            {TEAM_BY.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+          </NativeSelect>
+        </FieldRow>
+        <FieldRow label="出すもの" note="チームの表の並び順。人の列なら、チームの下にメンバー（2 つのチームに入る人はどちらにも）">{all}</FieldRow>
+      </>
+    );
+  }
+  const by = s.by ?? "link";
+  const time = s.time ?? "";
+  const linkColumn = (item: string) => guessColumn(columns, ITEM_COLUMNS[item] ?? []);
+  return (
+    <>
+      <FieldRow label="絞り方" note="紐付けた項目: MIKAGE の「イベント」に入れた画像・観測記録などの ID。期間と範囲: 日時がイベントの期間の中で、形がイベントの範囲と重なる（範囲のないイベントは期間だけ）">
+        <NativeSelect size="sm" value={by} aria-label="イベントの絞り方" onChange={(e) => {
+          const next = e.target.value;
+          const t = time || timeColumnOf(p.data);
+          put({ by: next, ...(t ? { time: t } : {}), column: next === "period" ? t : (s.by === "period" ? linkColumn(s.item ?? "observation") : s.column) || linkColumn(s.item ?? "observation") });
+        }}>
+          {EVENT_BY.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+        </NativeSelect>
+      </FieldRow>
+      {by !== "period" ? (
+        <FieldRow label="紐付けの列" note="イベントに入れた項目の ID の列と、その種類">
+          <ColumnPick value={s.column} columns={columns} none="列を選択" label="紐付けの列" onChange={(v) => put({ column: v })} />
+          <NativeSelect size="sm" value={s.item ?? "observation"} aria-label="紐付けの項目の種類" onChange={(e) => put({ item: e.target.value, column: linkColumn(e.target.value) || s.column })}>
+            {EVENT_ITEMS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+          </NativeSelect>
+        </FieldRow>
+      ) : null}
+      {by !== "link" ? (
+        <FieldRow label="日時の列・形の列" note="日時の列の日がイベントの期間（開始〜終了。終了がなければ今も）の中、形の列がイベントの範囲と重なるもの">
+          <ColumnPick value={time} columns={columns} none="列を選択" label="日時の列" onChange={(v) => put({ time: v || undefined, ...(by === "period" ? { column: v } : {}) })} />
+          <ColumnPick value={s.shape ?? ""} columns={columns} none="形で見ない" label="形の列" onChange={(v) => put({ shape: v || undefined })} />
+        </FieldRow>
+      ) : null}
+      <FieldRow label="出すもの" note="種別 ▸ イベント（対応中が先、始まりの新しい順）。対応中のイベントに「対応中」">{all}</FieldRow>
+    </>
+  );
+}
+
 function TreeFields({ p, s, put, columns }: { p: Panel; s: SelectorSpec; put: (patch: Partial<SelectorSpec>) => void; columns: string[] }) {
+  if (s.mode === "area" || s.mode === "team" || s.mode === "event") {
+    return (
+      <>
+        <PlaceFields p={p} s={s} put={put} columns={columns} />
+        {!p.data ? <Note className="text-destructive">元のデータを選択（この条件はデータを絞る）</Note> : null}
+      </>
+    );
+  }
   const tax = s.mode === "taxonomy";
   return (
     <>
@@ -237,8 +317,8 @@ export function SelectorFields({ p, set, columns }: { p: Panel; set: Set; column
       <FieldRow label="決め方">
         <NativeSelect size="sm" value={s.mode} aria-label="条件の決め方" onChange={(e) => {
           const mode = e.target.value as SelectorMode;
-          if (isTreeMode(mode)) set({ selector: treeSelector(mode, columns, { column: s.column }) });
-          else put({ mode, style: "dropdown", initial: null, multiple: false, member: undefined, memberName: undefined, look: undefined, all: undefined });
+          if (isTreeMode(mode)) set({ selector: treeSelector(mode, columns, { column: s.column }, p.data ? timeColumnOf(p.data) : "") });
+          else put({ mode, style: "dropdown", initial: null, multiple: false, member: undefined, memberName: undefined, look: undefined, all: undefined, by: undefined, group: undefined, item: undefined, time: undefined, shape: undefined });
         }}>
           {SELECTOR_MODES.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
         </NativeSelect>
@@ -305,7 +385,7 @@ function PlainFields({ p, s, put, columns }: { p: Panel; s: SelectorSpec; put: (
 export function selectorOk(p: Panel): boolean {
   const s = p.selector;
   if (!s) return true;
-  if (isTreeMode(s.mode)) return Boolean(p.data && s.column);
+  if (isTreeMode(s.mode)) return Boolean(p.data && s.column && (s.mode !== "event" || s.by === "link" || s.time));
   if (s.param && !isParamName(s.param)) return false;
   if (s.param2 && !isParamName(s.param2)) return false;
   if (!s.param && !p.data) return false;

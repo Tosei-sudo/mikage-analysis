@@ -203,3 +203,61 @@ export function stNear(a: unknown, b: unknown, km: unknown): number | null {
   if (boxKm(x, y) > km) return 0;
   return shapesDistanceKm(x, y) <= km ? 1 : 0;
 }
+
+// ---- 名前を付けた形（MIKAGE の基礎情報の地域・イベントの範囲）: ダッシュボードの地域・イベントの条件が位置で絞る ----
+
+/** まとまり（"area"・"event"）→ 鍵 → 形。ページの中だけ（基礎情報を読んだときに入れ替える）。 */
+const named = new Map<string, Map<string, Shape>>();
+/** 鍵の並びの文字 → 形の並び（同じ条件を何行にも使う）。 */
+const lists = new Map<string, Shape[]>();
+
+/** まとまりの形を入れ替える（WKT が読めないものは落とす）。 */
+export function setNamedShapes(group: string, wkts: Map<string, string>): void {
+  const m = new Map<string, Shape>();
+  for (const [k, w] of wkts) {
+    const s = w ? parseShape(w) : null;
+    if (s) m.set(k, s);
+  }
+  named.set(group, m);
+  lists.clear();
+}
+
+/** 鍵の並び（"area:NA-000101\narea:NA-000102"。"area:*" はそのまとまりのすべて）→ 形。 */
+function namedList(keys: string): Shape[] {
+  let out = lists.get(keys);
+  if (out) return out;
+  out = [];
+  for (const k of keys.split("\n")) {
+    const at = k.indexOf(":");
+    if (at < 0) continue;
+    const m = named.get(k.slice(0, at));
+    const key = k.slice(at + 1);
+    if (!m) continue;
+    if (key === "*") out.push(...m.values());
+    else {
+      const s = m.get(key);
+      if (s) out.push(s);
+    }
+  }
+  if (lists.size > 200) lists.clear();
+  lists.set(keys, out);
+  return out;
+}
+
+/** SQL の MIKAGE_IN_SHAPES(形, '鍵\n鍵'): 名前を付けた形のどれかと重なれば 1（形でなければ NULL）。 */
+export function inNamedShapes(a: unknown, keys: unknown): number | null {
+  if (typeof a !== "string" || typeof keys !== "string") return null;
+  const x = shapeOf(a);
+  if (!x) return null;
+  return namedList(keys).some((y) => shapesIntersect(x, y)) ? 1 : 0;
+}
+
+/** 形（WKT）が重なる名前を付けた形の鍵（group の中。読めない形は []）。 */
+export function namedHits(group: string, wkt: string): string[] {
+  const x = wkt ? shapeOf(wkt) : null;
+  const m = named.get(group);
+  if (!x || !m) return [];
+  const out: string[] = [];
+  for (const [k, y] of m) if (shapesIntersect(x, y)) out.push(k);
+  return out;
+}
