@@ -84,6 +84,9 @@ export interface TaxClass {
   /** 個体の名前の見出し（艦名・機番）。 */
   nameLabel: string;
   order: number;
+  /** 諸元（項目 → 値）と全長（m）。個体・分類のカードに出す。 */
+  specs?: Record<string, string>;
+  length?: number | null;
 }
 export interface TaxMember {
   id: string;
@@ -91,6 +94,8 @@ export interface TaxMember {
   name: string;
   aliases: string[];
   order: number;
+  specs?: Record<string, string>;
+  length?: number | null;
 }
 export interface TaxonomyMaster {
   classes: TaxClass[];

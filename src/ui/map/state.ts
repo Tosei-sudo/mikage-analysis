@@ -94,7 +94,7 @@ export function addFromResult(r: sql.Outcome): boolean {
 }
 
 /** 重なりの順の決まり: 面・格子・ヒートマップは、点や線より下に足す。 */
-const UNDER: Record<LayerSpec["draw"], number> = { area: 0, grid: 1, heat: 2, track: 3, pair: 3, point: 3 };
+const UNDER: Record<LayerSpec["draw"], number> = { area: 0, grid: 1, heat: 2, track: 3, pair: 3, point: 3, obs: 3 };
 
 // ---- 値ごとの記号（アイコンのファイル・ほかの層で選んだもの） -----------------------------------------
 

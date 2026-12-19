@@ -11,6 +11,7 @@ import { quoteName } from "../sql/text";
 import { setNamedShapes } from "../sql/geo";
 import { tokens } from "../core/esri.js";
 import type { TreeMode } from "./model";
+import { specsOf } from "./obs";
 import {
   type Area, type AreaBook, type AreaCategory, type AreaList, type EventBook, type EventLink, type EventRow, type Team, type TeamBook, type UserRow, areaKey, visibleLists,
 } from "./places";
@@ -68,18 +69,28 @@ const msOf = (v: unknown): number | null => {
 const yes = (v: unknown) => v === 1 || v === true || v === "1" || /^(true|yes|はい|停止|○)$/i.test(text(v));
 
 async function readTaxonomy(): Promise<{ master: TaxonomyMaster | null; note: string }> {
-  const t = await rows("TBL_TAXONOMY", ["path", "id", "levels", "nameLabel", "order"]);
+  const t = await rows("TBL_TAXONOMY", ["path", "id", "levels", "nameLabel", "order", "specs", "length"]);
   if (!t) return { master: null, note: "設定ファイルに分類体系の表なし（データの値で木を作成）" };
-  const classes = t.rows.map((r, i) => taxClassOf({ path: t.get(r, "path"), id: t.get(r, "id"), levels: t.get(r, "levels"), nameLabel: t.get(r, "nameLabel"), order: t.get(r, "order") }, i))
-    .filter((c): c is TaxClass => Boolean(c));
+  // 諸元と全長（個体・分類のカード）
+  const sized = (get: (role: string) => unknown) => {
+    const length = Number(get("length"));
+    return { specs: specsOf(get("specs")), length: get("length") !== null && get("length") !== "" && Number.isFinite(length) && length > 0 ? length : null };
+  };
+  const classes = t.rows.map((r, i): TaxClass | null => {
+    const c = taxClassOf({ path: t.get(r, "path"), id: t.get(r, "id"), levels: t.get(r, "levels"), nameLabel: t.get(r, "nameLabel"), order: t.get(r, "order") }, i);
+    return c ? { ...c, ...sized((role) => t.get(r, role)) } : null;
+  }).filter((c): c is TaxClass => Boolean(c));
   const members: TaxMember[] = [];
-  const m = await rows("TBL_TAXONOMY_MEMBER", ["id", "path", "name", "aliases", "order"]).catch(() => null);
+  const m = await rows("TBL_TAXONOMY_MEMBER", ["id", "path", "name", "aliases", "order", "specs", "length"]).catch(() => null);
   m?.rows.forEach((r, i) => {
     const id = text(m.get(r, "id"));
     const name = text(m.get(r, "name"));
     if (!id || !name) return;
     const order = Number(m.get(r, "order"));
-    members.push({ id, path: pathOf(text(m.get(r, "path"))), name, aliases: splitList(m.get(r, "aliases")), order: Number.isFinite(order) && m.get(r, "order") !== null ? order : i });
+    members.push({
+      id, path: pathOf(text(m.get(r, "path"))), name, aliases: splitList(m.get(r, "aliases")), order: Number.isFinite(order) && m.get(r, "order") !== null ? order : i,
+      ...sized((role) => m.get(r, role)),
+    });
   });
   return { master: { classes, members }, note: "" };
 }

@@ -17,11 +17,11 @@ import { chartFromNote } from "../notes/note";
 import { CHART_KINDS, autoSpec, barVertical, build, seriesOf, type ChartKind } from "../ui/sql/chart-model";
 import { ChartLookFields, ChartOptsFields } from "../ui/sql/ChartLook";
 import {
-  COMPARED, DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, KIND_LABEL, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, PART_BINS, RECORDS, REFRESH_MINUTES, TIME_BINS, binOf, buildChart, buildKinds, buildSql, buildTitle, builtPanel, defaultLink, isParamName, measureName,
+  COMPARED, DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, KIND_LABEL, OBS_KINDS, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, PART_BINS, RECORDS, REFRESH_MINUTES, TIME_BINS, binOf, buildChart, buildKinds, buildSql, buildTitle, builtPanel, defaultLink, isParamName, measureName,
   isTreeMode, newGauge, newList, newSelector, selectorSql, splits,
   type BuildSpec, type DataDef, type HeightMode, type LinkMode, type Measure, type Panel, type PanelKind, type TimeBin,
 } from "./model";
-import { GaugeFields, ListFields, MapOptsFields, NumberFields, RulesFields, SelectorFields, selectorOk } from "./EditorFields";
+import { GaugeFields, ListFields, MapOptsFields, NumberFields, ObsFields, RulesFields, SelectorFields, selectorOk } from "./EditorFields";
 import { treeSelector } from "./trees";
 import { CompareField, DrillFields, GoalFields, SpatialFields, ThroughFields, throughOk } from "./AdvancedFields";
 import { newGoal } from "./forecast";
@@ -162,6 +162,7 @@ export function PanelEditor() {
                 gauge: kind === "gauge" ? p.gauge ?? newGauge() : p.gauge, list: kind === "list" ? p.list ?? newList() : p.list,
                 selector: kind === "selector" ? p.selector ?? newSelector() : p.selector, dock: kind === "selector" ? p.dock ?? "" : undefined,
                 goal: kind === "goal" ? p.goal ?? newGoal() : p.goal,
+                obs: OBS_KINDS.has(kind) ? p.obs ?? {} : p.obs,
                 build: toBuild && p.data ? p.build ?? (p.text.trim() ? null : { ...EMPTY_BUILD }) : null,
                 ...(p.text || p.body ? {} : { w, h }),
               });
@@ -198,7 +199,7 @@ export function PanelEditor() {
             <>
               {!dcols.length ? <Notice tone="warn">データ「{p.data}」の読み込み待ち（読めると列を選択可能）</Notice> : null}
               {RECORDS.has(p.kind) && !(p.kind === "map" && b.spatial) ? (
-                <FieldRow label="記録"><Note>{p.kind === "goal" ? "データの記録を日時の順に足して、目標・上限と比べる" : `データの記録をそのまま${p.kind === "map" ? "地図に（位置の列は自動。細かな決め方は「SQL で書く」から）" : "1 件ずつ"}`}</Note></FieldRow>
+                <FieldRow label="記録"><Note>{p.kind === "goal" ? "データの記録を日時の順に足して、目標・上限と比べる" : p.kind === "presence" ? "データの観測記録を個体 × 日・週・月の表に（期間の前の記録も消失・不在を決めるのに使う）" : p.kind === "card" ? "データの観測記録を個体・分類ごとのカードに（諸元・全長は MIKAGE の分類体系から）" : `データの記録をそのまま${p.kind === "map" ? "地図に（位置の列は自動。細かな決め方は「SQL で書く」から）" : "1 件ずつ"}`}</Note></FieldRow>
               ) : null}
               {SPATIAL.has(p.kind) ? <SpatialFields p={p} b={b} setBuild={setBuild} /> : null}
               {p.kind === "chart" || p.kind === "table" || (p.kind === "map" && b.spatial) ? (
@@ -292,6 +293,7 @@ export function PanelEditor() {
           {p.kind === "map" ? <MapOptsFields p={p} set={set} /> : null}
           {p.kind === "map" ? <LayersFields p={p} set={set} /> : null}
           {p.kind === "goal" ? <GoalFields p={p} set={set} columns={isData && b ? dcols : columns} /> : null}
+          {OBS_KINDS.has(p.kind) ? <ObsFields p={p} set={set} columns={isData ? dcols : columns} /> : null}
           {isData && COMPARED.has(p.kind) ? <CompareField p={p} set={set} /> : null}
           {isData && b && (p.kind === "chart" || p.kind === "table") && !b.spatial ? <DrillFields p={p} set={set} b={b} columns={dcols} /> : null}
           {p.kind === "chart" || p.kind === "table" ? <ThroughFields p={p} set={set} columns={columns.length ? columns : ruleCols} /> : null}
@@ -357,7 +359,7 @@ export function PanelEditor() {
 
 /** 空の説明・行がないときの文字・重ねる先を落とす（条件のパネルは重ねない）。 */
 function tidy(p: Panel): Panel {
-  const { note, empty, stack, rules, goal, drill, through, compare, tick, layers, ...rest } = p;
+  const { note, empty, stack, rules, goal, drill, through, compare, tick, layers, obs, ...rest } = p;
   // 問いのないレイヤーは落とす
   const usedLayers = (layers ?? []).filter((l) => l.data || l.text.trim());
   const kept = (rules ?? []).filter((r) => r.column && (r.color || r.background));
@@ -366,6 +368,7 @@ function tidy(p: Panel): Panel {
   return {
     ...rest,
     ...(p.kind === "goal" ? { goal: goal ?? newGoal() } : {}),
+    ...(OBS_KINDS.has(p.kind) ? { obs: obs ?? {} } : {}),
     ...(levels.length && grouped && p.data && p.build && !p.build.spatial ? { drill: { levels } } : {}),
     ...(through && grouped ? { through } : {}),
     ...(compare && COMPARED.has(p.kind) && p.data ? { compare } : {}),

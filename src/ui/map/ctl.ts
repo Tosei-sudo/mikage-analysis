@@ -28,6 +28,7 @@ import { baseLayer } from "../../map/basemap";
 import { baseWay } from "../../map/base-way";
 import { mikage } from "../../core/mikage";
 import { DRAW_LABEL, AGG_LABEL } from "../../map/spec";
+import { obsMarkStyles } from "../../map/obs-marks";
 import * as sql from "../sql/state";
 import * as ms from "./state";
 import { drawMark, markCanvas, onImageReady, plainIcon, type IconSpec } from "../../icons/icons";
@@ -157,10 +158,11 @@ function arrowStyle(line: LineString, color: string, sel: boolean): Style {
 }
 
 function featureStyle(rec: Rec) {
-  return (f: FeatureLike): Style | Style[] | undefined => {
+  return (f: FeatureLike, resolution = 1): Style | Style[] | undefined => {
     if (rec.timed && !inWindow(f.get("t"), f.get("t0"))) return undefined;
     const sel = Boolean(selectedSet(rec)?.has(f.get("row")));
     const color = rec.built.scale.color(f.get("c"));
+    if (rec.layer.spec.draw === "obs") return obsMarkStyles(f, color, sel, 1, ink(), resolution);
     const type = f.getGeometry()!.getType();
     if (type === "Point" || type === "MultiPoint") {
       const r = f.get("vertex") ? 2.5 : radiusOf(f.get("s"), rec.built.sizeRange);
@@ -245,7 +247,7 @@ function makeRec(layer: ms.MapLayer): Rec {
     rec.ol = new VectorLayer({ source: new Cluster({ source: rec.inner, distance: 36, minDistance: 8 }), style: clusterStyle(rec) });
   } else {
     rec.source = new VectorSource({ features: built.features });
-    rec.ol = new VectorLayer({ source: rec.source, style: featureStyle(rec), declutter: false, renderBuffer: 40 });
+    rec.ol = new VectorLayer({ source: rec.source, style: featureStyle(rec), declutter: s.draw === "obs", renderBuffer: 40 });
   }
   rec.ol.setOpacity(s.opacity);
   rec.ol.setVisible(s.visible);
