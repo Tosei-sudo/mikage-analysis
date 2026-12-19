@@ -28,7 +28,7 @@ import { newGoal } from "./forecast";
 import { metricsFor } from "./metrics";
 import { TIME_STEPS, SPEEDS, newTimebar, type TimebarSpec } from "./timebar";
 import { PERIOD_STARTS } from "./period";
-import { type DataLink, guessKey, isDataName } from "./link";
+import { type DataLink, guessKey, guessLinkColumns, isDataName } from "./link";
 import { SCRIPT_EXAMPLES, SCRIPT_MS } from "./script";
 import * as st from "./state";
 import { DrawFields, LayersFields, RELOAD_NOTE, ReloadSelect, TICK_NOTE, TickSelect } from "./LayerFields";
@@ -674,7 +674,7 @@ export function DataDialog() {
           <div><Button variant="outline" size="sm" onClick={add}><PlusIcon />データを追加</Button></div>
           <section className="flex flex-col gap-1.5 rounded-md border p-2.5" aria-label="つなぐ列">
             <h3 className="text-sm font-semibold">つなぐ列</h3>
-            <Note>別のデータどうしを属性か位置で結ぶ（例: 観測記録の IMAGE_ID ＝ 画像の IMAGE_ID、観測記録の SHAPE と位置が重なる 地域の SHAPE）。片方で選ぶと、もう片方も結びつく記録に絞り込み（位置は形状の列どうし。多いと重い）</Note>
+            <Note>別のデータどうしを属性か位置で結ぶ（例: 観測記録の IMAGE_ID ＝ 画像の IMAGE_ID、観測記録の SHAPE と位置が重なる 地域の SHAPE）。片方で選ぶと、もう片方も結びつく記録に絞り込み（位置は形状の列どうし。多いと重い）。分類体系とは CLASS_ID か PATH で結ぶと、選んだ分類とその下の分類の記録に絞り込み（CLASS_ID が空の記録は KIND で）</Note>
             {links.map((l, i) => {
               const setL = (patch: Partial<DataLink>) => setLinks(links.map((x, k) => (k === i ? { ...x, ...patch } : x)));
               return (
@@ -703,8 +703,8 @@ export function DataDialog() {
             <div>
               <Button variant="outline" size="xs" disabled={defs.length < 2} onClick={() => {
                 const [a, b] = [defs[0], defs[1]];
-                const shared = colsOf(a).find((c) => colsOf(b).includes(c)) ?? "";
-                setLinks([...links, { from: a.name, fromColumn: shared, to: b.name, toColumn: shared }]);
+                const [fromColumn, toColumn] = guessLinkColumns(colsOf(a), colsOf(b));
+                setLinks([...links, { from: a.name, fromColumn, to: b.name, toColumn }]);
               }}><PlusIcon />つなぐ列を追加</Button>
               {defs.length < 2 ? <Note className="inline pl-2">データが 2 つ以上のとき</Note> : null}
             </div>

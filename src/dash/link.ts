@@ -157,10 +157,11 @@ const keyOf = (t: SqlValue[]) => JSON.stringify(t, (_k, v) => (typeof v === "big
  * データ d に効く条件（except のパネルの選択は除く: 自分の選択では自分を絞り込まない）。
  * つなぐ列で結んだデータの選択も、そのデータを絞った結果の列の値として届く（たどったデータには戻らない）。
  * base: データごとのいつもの条件（期間）。つないだ相手の選択を相手の期間の中で読むときに足す（d 自身の分は呼ぶ側で）。
+ * columns: データの列（分類のデータとつないだときに使う。classLink）。
  */
 export function condsFor(
   d: string, sels: Selection[], links: DataLink[], except: string | null, table: (name: string) => string, seen: Set<string> = new Set([d]),
-  base: (name: string) => string[] = () => [],
+  base: (name: string) => string[] = () => [], columns: (name: string) => string[] = () => [],
 ): string[] {
   const out = sels.filter((s) => s.data === d && s.panel !== except).map((s) => s.where);
   for (const l of links) {
@@ -169,16 +170,84 @@ export function condsFor(
     else if (l.to === d) [other, mine, theirs] = [l.from, l.toColumn, l.fromColumn];
     else continue;
     if (seen.has(other)) continue;
-    const sub = condsFor(other, sels, links, except, table, new Set([...seen, other]), base);
+    const sub = condsFor(other, sels, links, except, table, new Set([...seen, other]), base, columns);
     if (!sub.length) continue;
     // 相手の選択は、相手の期間の中の記録で（期間そのものはつないだ先へ届けない）
     const where = [...base(other), ...sub].map((c) => `(${c})`).join(" AND ");
-    out.push(l.spatial
+    const byClass = l.spatial ? "" : classLink(mine, theirs, columns(d), columns(other), table(d), table(other), where);
+    out.push(byClass || (l.spatial
       // 外の表の列は表の名前で書く（中の FROM は相手の表。相手の条件の列は相手の列として読まれる）
       ? `EXISTS (SELECT 1 FROM ${table(other)} WHERE ${where} AND ST_INTERSECTS(${table(d)}.${quoteName(mine)}, ${table(other)}.${quoteName(theirs)}) = 1)`
-      : `${quoteName(mine)} IN (SELECT ${quoteName(theirs)} FROM ${table(other)} WHERE ${where})`);
+      : `${quoteName(mine)} IN (SELECT ${quoteName(theirs)} FROM ${table(other)} WHERE ${where})`));
   }
   return out;
+}
+
+// ---- 分類でつなぐ（MIKAGE の分類体系と観測記録） ----------------------------------------------------------
+
+/** 分類の道筋の区切り（PATH・KIND。MIKAGE と同じ）。 */
+const CLASS_SEP = " > ";
+
+/** 列の名前（大文字・小文字を問わない。なければ ""）。 */
+const columnNamed = (columns: string[], name: string) => columns.find((c) => c.toUpperCase() === name) ?? "";
+
+/** 分類のデータの列（MIKAGE の分類体系 TBL_TAXONOMY: 分類の道筋 PATH「船舶 > 支援船」と分類 ID CLASS_ID。なければ null）。 */
+export function classColumns(columns: string[]): { path: string; id: string } | null {
+  const path = columnNamed(columns, "PATH");
+  const id = columnNamed(columns, "CLASS_ID");
+  return path && id ? { path, id } : null;
+}
+
+/**
+ * 分類のデータの CLASS_ID か PATH でつないだときの条件（"" はふつうのつなぎ方）。
+ * - 分類を選ぶ → 記録は、選んだ分類とその下の分類のもの（MIKAGE の分類のツリーと同じ。「船舶」で「船舶 > 貨物船」も）。
+ * - 記録を選ぶ → 分類は、その記録の分類。
+ * どちらも、分類 ID でつないだら分類 ID が空の記録は種別（KIND）で、種別でつないだら分類 ID でも結ぶ
+ * （MIKAGE の決まり: 種別が今の分類ならその分類、でなければ分類 ID の分類。分類 ID を入れる前の記録は種別だけ）。
+ */
+function classLink(mine: string, theirs: string, mineCols: string[], theirCols: string[], dTable: string, oTable: string, where: string): string {
+  const q = quoteName;
+  const up = (s: string) => s.toUpperCase();
+  const theirClass = classColumns(theirCols);
+  if (theirClass && (theirs === theirClass.id || theirs === theirClass.path)) {
+    // 相手が分類: 選んだ分類とその下（ID が同じか、道筋が同じか「道筋 > 」で始まる分類）
+    const P = q(theirClass.path), I = q(theirClass.id);
+    const picked = (c: string) => `EXISTS (SELECT 1 FROM ${oTable} WHERE (${where}) AND (${c}.${I} = ${oTable}.${I} OR ${c}.${P} = ${oTable}.${P} OR (${oTable}.${P} <> '' AND instr(${c}.${P}, ${oTable}.${P} || ${literal(CLASS_SEP)}) = 1)))`;
+    const classes = (col: string) => `SELECT "__分類".${col} FROM ${oTable} AS "__分類" WHERE "__分類".${col} IS NOT NULL AND ${picked(`"__分類"`)}`;
+    const byId = theirs === theirClass.id ? mine : up(mine) === "KIND" ? columnNamed(mineCols, "CLASS_ID") : "";
+    const byPath = theirs === theirClass.path ? mine : up(mine) === "CLASS_ID" ? columnNamed(mineCols, "KIND") : "";
+    const parts: string[] = [];
+    if (byId) parts.push(`${dTable}.${q(byId)} IN (${classes(I)})`);
+    if (byPath) {
+      const k = `${dTable}.${q(byPath)}`;
+      parts.push(`${k} IN (${classes(P)})`);
+      // 分類体系にない種別（下の段が登録されていない）は道筋の頭で（数が少ないので、ここだけ記録ごとに見る）
+      parts.push(`(${k} NOT IN (SELECT ${P} FROM ${oTable} WHERE ${P} IS NOT NULL) AND EXISTS (SELECT 1 FROM ${oTable} WHERE (${where}) AND ${oTable}.${P} <> '' AND instr(${k}, ${oTable}.${P} || ${literal(CLASS_SEP)}) = 1))`);
+    }
+    return parts.length > 1 ? `(${parts.join(" OR ")})` : parts[0] ?? "";
+  }
+  const myClass = classColumns(mineCols);
+  if (myClass && (mine === myClass.id || mine === myClass.path)) {
+    // 自分が分類: 選んだ記録の分類（分類 ID・種別のどちらかで）
+    const byId = mine === myClass.id ? theirs : up(theirs) === "KIND" ? columnNamed(theirCols, "CLASS_ID") : "";
+    const byPath = mine === myClass.path ? theirs : up(theirs) === "CLASS_ID" ? columnNamed(theirCols, "KIND") : "";
+    const parts: string[] = [];
+    if (byId) parts.push(`${q(myClass.id)} IN (SELECT ${q(byId)} FROM ${oTable} WHERE ${where})`);
+    if (byPath) parts.push(`${q(myClass.path)} IN (SELECT ${q(byPath)} FROM ${oTable} WHERE ${where})`);
+    return parts.length > 1 ? `(${parts.join(" OR ")})` : parts[0] ?? "";
+  }
+  return "";
+}
+
+/** システムの列（つなぐ列の見当にしない: どの表にもあり、値に意味がない）。 */
+const SYSTEM_COLUMN = /^(OBJECTID|FID|OID|GLOBALID|SHAPE|SHAPE_(LENGTH|AREA)|(CREATED|UPDATED|DELETED|LAST_EDITED)_(DATE|USER|AT|BY))$/i;
+
+/** 2 つのデータのつなぐ列の見当（どちらにもある列。分類 ID・…ID を先に、システムの列は使わない。なければ ["", ""]）。 */
+export function guessLinkColumns(a: string[], b: string[]): [string, string] {
+  const inB = new Map(b.map((c) => [c.toUpperCase(), c]));
+  const shared = a.filter((c) => inB.has(c.toUpperCase()) && !SYSTEM_COLUMN.test(c));
+  const pick = shared.find((c) => c.toUpperCase() === "CLASS_ID") ?? shared.find((c) => /ID$/i.test(c)) ?? shared[0];
+  return pick ? [pick, inB.get(pick.toUpperCase())!] : ["", ""];
 }
 
 /** 絞った表の SQL（条件なしなら全部）。 */

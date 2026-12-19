@@ -837,6 +837,53 @@ function style(r) {
     await page.keyboard.press("Escape");
   });
 
+  it("分類体系と観測記録を CLASS_ID でつなぐ: 分類の表で選ぶと、種別ごとの折れ線がその分類とその下の分類に（CLASS_ID が空の記録も KIND で）", async () => {
+    type R = Record<string, { state: string; error?: string; answer?: { columns: string[]; rows: unknown[][] }; base?: unknown }>;
+    const kinds = () => page.evaluate(() => {
+      const a = ((window as unknown as Win).__analysis.dash.results.value as R).ln?.answer;
+      return a ? [...new Set(a.rows.map((r) => String(r[a.columns.indexOf("KIND")])))].sort() : null;
+    });
+    await page.click("#viewDashboard");
+    await page.evaluate(() => (window as unknown as Win).__analysis.dash.close(true));
+    await page.click("#dashNew");
+    // 模擬サーバーの分類体系・観測記録は CLASS_ID が空（分類 ID を入れる前の記録）
+    await page.evaluate(() => (window as unknown as Win).__analysis.dash.setDataDefs([
+      { name: "分類", lang: "sql", text: "SELECT OBJECTID, PATH, CLASS_ID, CREATED_DATE FROM TBL_TAXONOMY", key: "OBJECTID" },
+      { name: "観測", lang: "sql", text: "SELECT OBJECTID, KIND, CLASS_ID, IMAGE_TIME, CREATED_DATE FROM TBL_OBSERVATION", key: "OBJECTID" },
+    ], []));
+    await page.waitForFunction(() => Object.values((window as unknown as Win).__analysis.dash.dataResults.value as Record<string, { state: string }>).filter((x) => x.state === "done").length === 2, null, { timeout: 60_000 });
+    // つなぐ列の見当は CLASS_ID（どちらにもある OBJECTID・CREATED_DATE は使わない）
+    await page.click("#dashData");
+    await page.click("[role=dialog] button:has-text('つなぐ列を追加')");
+    expect(await page.inputValue("select[aria-label='つなぐ列（1 つ目）']")).toBe("CLASS_ID");
+    expect(await page.inputValue("select[aria-label='つなぐ列（2 つ目）']")).toBe("CLASS_ID");
+    await page.click("#dataApply");
+    await page.evaluate(() => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const base = { title: "", lang: "sql", chart: null, map: [], number: null, body: "", script: "", pick: null, link: "filter" };
+      d.putPanel({ ...base, id: "tx", kind: "table", title: "分類", x: 0, y: 0, w: 4, h: 6, data: "分類", build: null, text: 'SELECT OBJECTID, PATH FROM "分類" ORDER BY OBJECTID' });
+      d.putPanel({ ...base, id: "ln", kind: "chart", title: "種別ごと", x: 4, y: 0, w: 8, h: 6, data: "観測", text: "", build: { group: "IMAGE_TIME", time: "day", measure: "count", of: "", split: "KIND" } });
+    });
+    await settled(page);
+    const all = await kinds();
+    expect(all).toEqual(["船舶 > 支援船", "船舶 > 貨物船"]);
+    const row = (path: string) => page.locator("section[data-panel=tx] tbody tr[data-row]", { has: page.locator(`td:text-is('${path}')`) }).first();
+    // 上の段「船舶」→ 下の貨物船・支援船の記録
+    await row("船舶").click();
+    await page.waitForFunction(() => Boolean(((window as unknown as Win).__analysis.dash.results.value as R).ln?.base));
+    await settled(page);
+    expect(await kinds()).toEqual(all);
+    // 「船舶 > 貨物船」→ 貨物船だけ
+    await row("船舶 > 貨物船").click();
+    await page.waitForFunction(() => ((window as unknown as Win).__analysis.dash.results.value as R).ln?.answer?.rows.every((r) => String(r[1]) === "船舶 > 貨物船"));
+    expect(await kinds()).toEqual(["船舶 > 貨物船"]);
+    // 記録のない「航空機」→ なし
+    await row("航空機").click();
+    await page.waitForFunction(() => ((window as unknown as Win).__analysis.dash.results.value as R).ln?.answer?.rows.length === 0);
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !((window as unknown as Win).__analysis.dash.selections.value as unknown[]).length);
+  });
+
   it("ArcGIS へは query とレイヤーの情報だけ（保存は MIKAGE が書く）。ページの誤りなし", () => {
     expect(writes).toEqual([]);
     expect(errors).toEqual([]);
