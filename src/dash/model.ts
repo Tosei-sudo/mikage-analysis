@@ -57,16 +57,16 @@ const secondsOf = (v: unknown, list: readonly number[]): number => (typeof v ===
 /** MIKAGE の統合データ分析のポート（設定ファイルの analysisPort の既定。MIKAGE の core/config.py ANALYSIS_PORT と同じ）。 */
 export const DEFAULT_PORT = 47632;
 
-export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "text" | "selector" | "goal" | "presence" | "card" | "satStatus" | "imageCards";
+export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "text" | "selector" | "goal" | "presence" | "card" | "satStatus" | "imageCards" | "input";
 export const PANEL_KINDS: [PanelKind, string][] = [
   ["number", "数値"], ["gauge", "ゲージ"], ["table", "表"], ["list", "リスト"], ["details", "詳細"], ["chart", "グラフ"], ["map", "地図"], ["text", "文字"], ["selector", "条件"],
   ["goal", "目標・見通し"], ["presence", "動静表（MIKAGE）"], ["card", "個体・分類のカード（MIKAGE）"],
-  ["satStatus", "衛星の状況（MIKAGE）"], ["imageCards", "画像のカード（MIKAGE）"],
+  ["satStatus", "衛星の状況（MIKAGE）"], ["imageCards", "画像のカード（MIKAGE）"], ["input", "入力（MIKAGE）"],
 ];
 /** MIKAGE の観測記録の見方のパネル（「パネルを追加 ▸ MIKAGE」から。汎用の一覧には出さない）。 */
 export const OBS_KINDS = new Set<PanelKind>(["presence", "card"]);
 /** MIKAGE の見せ方の部品（「パネルを追加 ▸ MIKAGE」から。問いは部品が作り、「項目と値を選ぶ」はない。汎用の一覧には出さない）。 */
-export const MIKAGE_VIEWS = new Set<PanelKind>(["satStatus", "imageCards"]);
+export const MIKAGE_VIEWS = new Set<PanelKind>(["satStatus", "imageCards", "input"]);
 export const KIND_LABEL = Object.fromEntries(PANEL_KINDS) as Record<PanelKind, string>;
 /** 項目の列ごとに集計する種類（ほかは 1 つの値か、記録の一覧）。 */
 const GROUPED = new Set<PanelKind>(["chart", "table"]);
@@ -371,7 +371,20 @@ export interface Panel {
   layers?: MapLayer[];
   /** レイヤーのパネルのとき、元の地図のパネルの id（ページの中だけ。残さない）。 */
   host?: string;
+  /** 入力の部品（入力のパネル。dash/inputs.ts）。 */
+  input?: InputSpec | null;
 }
+
+/** 入力のパネルの部品（MIKAGE の入力の窓口 mikage/input/<part>）。 */
+export interface InputSpec {
+  /** 部品の名前（dash/inputs.ts の INPUT_PARTS の id）。 */
+  part: string;
+  /** 対象の ID の列（"" か なしは見当: データの ID の列・部品の候補の列）。 */
+  column?: string;
+}
+/** ダッシュボードの使い方（手元: 入力の部品で書き込める。大画面: 見るだけ）。 */
+export type DashUse = "" | "wall";
+export const DASH_USES: [DashUse, string][] = [["", "手元（入力の部品で書き込み可）"], ["wall", "大画面（入力の部品は表示だけ）"]];
 
 export interface Param {
   name: string;
@@ -406,6 +419,8 @@ export interface Layout {
   alerts?: AlertRule[];
   /** 時刻の帯と再生（上に出す。期間を 1 こまずつ進める）。 */
   timebar?: TimebarSpec;
+  /** 使い方（"" か なしは手元。"wall" は大画面: 入力の部品は表示だけ）。 */
+  use?: DashUse;
 }
 
 // ---- 色のルール（表・グラフ・地図） -------------------------------------------------------------------
@@ -471,7 +486,7 @@ const int = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "nu
 /** 既定の大きさ（列・段）。 */
 export const DEFAULT_SIZE: Record<PanelKind, [number, number]> = {
   number: [3, 2], gauge: [3, 3], table: [6, 5], list: [4, 6], details: [4, 5], chart: [6, 5], map: [6, 6], text: [4, 2], selector: [3, 2], goal: [4, 4], presence: [8, 6], card: [4, 6],
-  satStatus: [6, 7], imageCards: [8, 8],
+  satStatus: [6, 7], imageCards: [8, 8], input: [5, 7],
 };
 
 let seq = 0;
@@ -528,7 +543,16 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
     ...(isCompareHow(v.compare) && COMPARED.has(kind) ? { compare: v.compare } : {}),
     ...(secondsOf(v.tick, TICK_SECONDS) && kind !== "text" && kind !== "selector" ? { tick: secondsOf(v.tick, TICK_SECONDS) } : {}),
     ...(layers.length ? { layers } : {}),
+    ...(kind === "input" ? { input: inputSpecOf(v.input) } : {}),
   };
+}
+
+/** 読み込んだ値 → 入力の部品（部品の名前は英小文字・数字・_）。 */
+export function inputSpecOf(v: unknown): InputSpec {
+  const x = isObj(v) ? v : {};
+  const part = typeof x.part === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(x.part) ? x.part : "";
+  const column = str(x.column, "", 200);
+  return { part, ...(column ? { column } : {}) };
 }
 
 /** 読み込んだ値 → 地図に重ねるレイヤー（読めないものは落とす）。 */
@@ -778,10 +802,11 @@ export function parseLayout(v: unknown, problems: string[] = []): Layout {
   const metrics = metricsOf(v.metrics, problems).map((m) => (m.data && !names.has(m.data) ? { ...m, data: "" } : m));
   const alerts = alertsOf(v.alerts, panels, problems);
   const timebar = timebarOf(v.timebar);
+  const use: DashUse = v.use === "wall" ? "wall" : "";
   return {
     format: DASH_FORMAT, version: DASH_VERSION, refresh, height, params, data, links, panels: compact(fixStacks(panels)), ...(theme ? { theme } : {}), ...(splash.trim() ? { splash } : {}),
     ...(period ? { period } : {}), ...(bookmarks.length ? { bookmarks } : {}),
-    ...(metrics.length ? { metrics } : {}), ...(alerts.length ? { alerts } : {}), ...(timebar ? { timebar } : {}),
+    ...(metrics.length ? { metrics } : {}), ...(alerts.length ? { alerts } : {}), ...(timebar ? { timebar } : {}), ...(use ? { use } : {}),
   };
 }
 
@@ -1038,7 +1063,7 @@ export function layoutValue(l: Layout): Layout {
     ...(l.period ? { period: l.period } : {}), ...(l.bookmarks?.length ? { bookmarks: l.bookmarks } : {}),
     ...(l.metrics?.length ? { metrics: l.metrics } : {}),
     ...(l.alerts?.length ? { alerts: l.alerts.filter((a) => l.panels.some((p) => p.id === a.panel)) } : {}),
-    ...(l.timebar ? { timebar: l.timebar } : {}),
+    ...(l.timebar ? { timebar: l.timebar } : {}), ...(l.use ? { use: l.use } : {}),
   };
 }
 

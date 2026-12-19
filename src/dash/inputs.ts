@@ -1,0 +1,138 @@
+// ダッシュボードの入力の部品（手元用のダッシュボードで作業の補助: 画像の評価・判読済み・記録の確認・引き継ぎメモ …）。
+// 汎用の編集はしない。部品ごとに決まった書き込みだけを MIKAGE の入力の窓口（mikage/input/<部品>/…。QGIS_SKYWATCH の
+// mikage/core/dash_inputs）に頼み、MIKAGE が QGIS の画面と同じ関数・同じ利用者・同じ担当の決まりで書く。このページは ArcGIS へ書かない。
+// 対象（画像・記録 …）は、ほかのパネルで選んだ行（つなぐ列で絞り込んだ、このパネルのデータの行）。
+//
+// 部品を足すとき（1 部品 1 行ずつ）:
+//   ページ: このファイルの INPUT_PARTS に 1 行、InputPanels.tsx の BODIES に 1 行、本体は inputs/<名前>.tsx
+//   MIKAGE: core/dash_inputs/<名前>.py と、core/dash_inputs/__init__.py の PARTS に 1 行
+// DOM なし（単体テストが読む）。
+import type { SqlValue } from "@sqlite.org/sqlite-wasm";
+import { msOfText } from "../core/zone";
+import { referenced } from "../sql/text";
+import { withLayers, type DataDef, type Panel } from "./model";
+
+/** 部品の対象（ほかのパネルで選ぶもの）。 */
+export interface InputTarget {
+  /** 画面の言葉（「画像」）。 */
+  word: string;
+  /** その表を読むデータを使う（なければ足す）表の種類（設定ファイルの TBL_…）。 */
+  kind: string;
+  /** 行の ID の列の役割（設定ファイルの fields の名前）。 */
+  role: string;
+  /** ID の列の名前の候補（役割の列が答えにないとき。大文字・小文字は問わない）。 */
+  guesses: string[];
+  /** 一度に扱う数の上限（1 は 1 つずつ: いくつも選んだら、その中から選ぶ）。 */
+  most: number;
+}
+
+/** 入力の部品。 */
+export interface InputPart {
+  /** MIKAGE の部品の名前（mikage/input/<id>/…。パネルの input.part）。 */
+  id: string;
+  label: string;
+  /** 「パネルを追加」の説明。 */
+  hint: string;
+  /** 既定の大きさ（列・段）。 */
+  size: [number, number];
+  /** 対象（null はなし: 部品が自分で一覧を出す）。 */
+  target: InputTarget | null;
+}
+
+/** 画像（画像カタログの行。観測記録など画像 ID の列のあるデータでも）。 */
+export const imageTarget = (most: number): InputTarget => ({ word: "画像", kind: "TBL_IMAGE_CATALOG", role: "id", guesses: ["IMAGE_ID", "IMG_ID"], most });
+
+/** 部品（1 行 1 部品。並びは「パネルを追加 ▸ MIKAGE の入力」の順）。 */
+export const INPUT_PARTS: InputPart[] = [
+  // 段 1
+  { id: "review", label: "画像の評価", hint: "選んだ画像を地名ごとに 可・一部・不可（可視率・理由・メモ）で評価して保存（観測記録の「評価…」と同じ）", size: [6, 8], target: imageTarget(1) },
+  { id: "work", label: "判読済み・分担", hint: "選んだ画像の判読済み（自分の印）と分担（担当にする・保留・解除。画像ごとに 1 人）", size: [5, 6], target: imageTarget(50) },
+  { id: "check", label: "観測記録の確認", hint: "確認待ち・自分に差し戻しの一覧から、確認する・確認済み・差し戻し（理由）（観測記録の「記録の確認…」と同じ）", size: [7, 8], target: null },
+  { id: "handover", label: "引き継ぎメモ", hint: "期間と申し送りから引き継ぎメモを作成し、直してから保存・コピー（観測記録の「分担と引き継ぎ…」と同じ）", size: [6, 8], target: null },
+
+  // 段 2
+
+  // 段 3
+
+];
+
+export const inputPart = (id: string | undefined): InputPart | null => INPUT_PARTS.find((x) => x.id === id) ?? null;
+
+// ---- 対象 ----------------------------------------------------------------------------------------
+
+/** 対象の 1 つ（ID と、その行の値: 列の名前 → 値）。 */
+export interface TargetRow {
+  id: string;
+  row: Record<string, SqlValue>;
+}
+
+const same = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
+const textOf = (v: unknown): string => (v === null || v === undefined ? "" : typeof v === "number" && Number.isInteger(v) ? String(v) : String(v).trim());
+
+/** 対象の ID の列（決めた列・データの ID の列・役割の列・候補の列の順に、答えにあるもの。なければ ""）。 */
+export function targetColumn(columns: string[], given: string, dataKey: string, roleColumn: string, guesses: string[]): string {
+  for (const c of [given, roleColumn, ...guesses, dataKey]) {
+    if (!c) continue;
+    const hit = columns.find((x) => same(x, c));
+    if (hit) return hit;
+  }
+  return "";
+}
+
+/** 答えの行 → 対象（ID の列の値が空の行は除き、同じ ID は 1 つ。most まで。more: まだある）。 */
+export function targetRows(columns: string[], rows: SqlValue[][], column: string, most = 500): { list: TargetRow[]; more: boolean } {
+  const i = columns.findIndex((c) => c === column);
+  if (i < 0) return { list: [], more: false };
+  const seen = new Set<string>();
+  const list: TargetRow[] = [];
+  for (const r of rows) {
+    const id = textOf(r[i]);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    if (list.length >= most) return { list, more: true };
+    list.push({ id, row: Object.fromEntries(columns.map((c, j) => [c, r[j]])) });
+  }
+  return { list, more: false };
+}
+
+/** 行の列の値（大文字・小文字は問わない。"" の列はなし）。 */
+export function valueOf(row: Record<string, SqlValue>, column: string): SqlValue | undefined {
+  if (!column) return undefined;
+  if (column in row) return row[column];
+  const k = Object.keys(row).find((x) => same(x, column));
+  return k === undefined ? undefined : row[k];
+}
+
+/** MIKAGE に渡す画像（{id, catalog, time, sensor}。MIKAGE はカタログから読み直す）。 */
+export interface ImageItem {
+  id: string;
+  catalog: string;
+  time: number | null;
+  sensor: string;
+}
+
+/** 対象の行 → 画像（カタログは「カタログ」の列があればその名前、なければデータの表のカタログ）。 */
+export function imageItem(t: TargetRow, cols: { acquired: string; sensor: string }, catalog: string): ImageItem {
+  const when = valueOf(t.row, cols.acquired);
+  const time = typeof when === "number" && Number.isFinite(when) ? when : when ? msOfText(String(when)) : null;
+  return { id: t.id, catalog: textOf(valueOf(t.row, "カタログ")) || catalog, time, sensor: textOf(valueOf(t.row, cols.sensor)) };
+}
+
+// ---- 書いたあと --------------------------------------------------------------------------------------
+
+const norm = (u: string) => (u || "").replace(/[?#].*$/, "").replace(/\/+$/, "").toLowerCase();
+
+/** MIKAGE が書いた表（レイヤーの URL）→ SQL の画面の表の名前。 */
+export function tablesWritten(urls: string[], tables: { name: string; url: string }[]): string[] {
+  const set = new Set(urls.map(norm));
+  return tables.filter((t) => t.url && set.has(norm(t.url))).map((t) => t.name);
+}
+
+/** 読み直すもの: その表を読むデータの名前と、自分の問いでその表を読むパネル（レイヤーも）の id。 */
+export function toReload(names: string[], data: DataDef[], panels: Panel[]): { data: string[]; panels: string[] } {
+  if (!names.length) return { data: [], panels: [] };
+  return {
+    data: data.filter((d) => referenced(d.text, names).length).map((d) => d.name),
+    panels: withLayers(panels).filter((p) => !p.data && p.kind !== "input" && p.text.trim() && referenced(p.text, names).length).map((p) => p.id),
+  };
+}
