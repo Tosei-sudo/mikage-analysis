@@ -11,13 +11,13 @@ import * as api from "./api";
 import * as script from "./script";
 import { DataStore } from "./data";
 import { withCalc } from "./calc";
-import { type DataLink, type Selection, condsFor, dimsOf, labelOf, matching, notWhere, tuplesOf, whereOf } from "./link";
+import { type DataLink, type Selection, autoLinks, condsFor, dimsOf, isSatColumn, labelOf, matching, notWhere, tuplesOf, whereOf } from "./link";
 import { parameters, quoteName, referenced, selectsAll } from "../sql/text";
 import { dateNames } from "../sql/dates";
 import {
   type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Layout, type LinkMode, type Panel, type PanelKind, type SelValue, type TreeMode, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql,
   binOf, builtPanel, compact, defaultLink, freeSpot, hashOf, isTreeMode, layoutValue, moveTo, newGauge, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor,
-  LAYER_SEP, OBS_KINDS, ofPanel, sameAnswer, withLayers,
+  LAYER_SEP, MAX_DATA, OBS_KINDS, ofPanel, sameAnswer, withLayers,
 } from "./model";
 import { isObsData } from "./obs";
 import type { KeptQuery } from "../sql/plan";
@@ -444,7 +444,19 @@ function loadMasters(panels: Panel[] = layout.peek().panels): void {
   // 動静表・個体のカードは個体名・分類の並び・諸元（分類体系）、カードは地名も
   const want = [...new Set(panels.flatMap((p): masters.MasterKind[] => (p.kind === "selector" && p.selector && isTreeMode(p.selector.mode) ? [p.selector.mode as masters.MasterKind]
     : p.kind === "presence" ? ["taxonomy"] : p.kind === "card" ? ["taxonomy", "area"] : [])))];
-  if (want.length) void masters.load(want, reselectTrees);
+  if (!want.includes("satellite") && satLinked()) want.push("satellite");
+  // 衛星名でつないでいれば、別名が読めたら全部を問い直す（つなぐ列の条件も衛星カタログの別名で比べるため）
+  if (want.length) void masters.load(want, () => (want.includes("satellite") && satLinked() ? (refreshTrees(), relink()) : reselectTrees()));
+}
+
+/** 衛星名でつないだデータがあるか（衛星名の対応表の別名・衛星のシリーズで比べる: 衛星カタログを読む）。 */
+const satLinked = () => layout.peek().links.some((l) => !l.spatial && isSatColumn(l.fromColumn) && isSatColumn(l.toColumn));
+
+/** 衛星名でつないだら、衛星カタログをまだ読んでいなければ読む（読めたら問い直す）。 */
+function loadSatNames(): void {
+  const s = masters.info.peek().satellite.state;
+  // 読んでいる最中（衛星の条件のパネルから）でも、読み終えたら全部を問い直す
+  if (satLinked() && (s === "idle" || s === "running")) void masters.load(["satellite"], () => relink());
 }
 
 /** 分類のツリー・衛星の選択の条件を、今の基礎情報で作り直す（衛星の別名などが読めたあと）。 */
@@ -590,6 +602,8 @@ export function loadData(names: string[], force = false, quiet = false): void {
         r = e instanceof sql.ManyReads ? { state: "many", requests: e.requests, error: e.message } : { state: "error", error: (e as Error).message };
       }
       setData(d.name, r);
+      // 足したばかりのデータは、読めたら MIKAGE の表の決まった組でほかのデータとつなぐ
+      if (fresh.delete(d.name) && r.state === "done") autoLink([d.name]);
       // 組織で絞る条件はデータの列（日時・対象物）を見る
       refreshTrees();
       relink(undefined, quiet);
@@ -812,9 +826,59 @@ export function clearSelection(panel?: string): void {
   relink();
 }
 
+// ---- MIKAGE の表を自動でつなぐ ------------------------------------------------------------------------
+
+/** 足したばかりのデータ（読めたら、MIKAGE の表の決まった組でほかのデータと自動でつなぐ）。 */
+const fresh = new Set<string>();
+
+const HISTORY = "TBL_REQUEST_HISTORY";
+
+/** データ「依頼の履歴」（画像 → 撮像依頼をたどる: 撮像した画像の画像 ID と依頼 ID だけ。期間では絞らない）。表がなければ null。 */
+export function historyBridge(): DataDef | null {
+  const r = resolver();
+  if (!r.has(HISTORY)) return null;
+  const req = quoteName(r.col(HISTORY, "requestId"));
+  const img = quoteName(r.col(HISTORY, "imageId"));
+  const text = `SELECT DISTINCT ${req} AS "REQ_ID", ${img} AS "IMAGE_ID"\nFROM ${quoteName(r.table(HISTORY))}\nWHERE ${img} IS NOT NULL AND ${img} <> ''`;
+  return { name: "依頼の履歴", lang: "sql", text, key: "", time: "-" };
+}
+
+/**
+ * MIKAGE の表の決まった組でつなぐ（names のデータを、読めたほかのデータと。link.ts の autoLinks）。画像の記録と撮像依頼が
+ * つながらなければ、依頼の履歴を足して画像 ID でたどる。つないだものは下の欄で知らせる（「データ…」で外せる）。
+ */
+function autoLink(names: string[]): void {
+  const l = layout.peek();
+  const loaded = l.data.filter((d) => store.has(d.name)).map((d) => ({ name: d.name, columns: store.columns(d.name) }));
+  const plan = autoLinks(loaded, l.links, names.filter((n) => store.has(n)));
+  let bridge: DataDef | null = null;
+  if (plan.bridge && l.data.length < MAX_DATA) {
+    const b = historyBridge();
+    if (b && !l.data.some((d) => d.text === b.text)) {
+      let name = b.name;
+      for (let n = 2; l.data.some((d) => d.name === name); n++) name = `${b.name}${n}`;
+      bridge = { ...b, name };
+    }
+  }
+  if (!plan.links.length && !bridge) return;
+  const links = [...l.links, ...plan.links];
+  if (bridge) setDataDefs([...l.data, bridge], links);
+  else {
+    change({ ...l, links });
+    full.clear();
+    loadSatNames();
+    relink();
+  }
+  const words = plan.links.map((x) => `${x.from}・${x.to}（${x.fromColumn === x.toColumn ? x.fromColumn : `${x.fromColumn} ＝ ${x.toColumn}`}）`);
+  if (bridge) words.push(`画像と撮像依頼は「${bridge.name}」でたどる`);
+  status(`つなぐ列を自動で追加: ${words.join("、")}（「データ…」で変更）`);
+}
+
 /** データとつなぐ列を変える（変えたデータは読み直す。renames: 名前を変えたデータ 前 → 後。そのデータのパネルも付け替える）。 */
 export function setDataDefs(data: DataDef[], links: DataLink[], renames: Record<string, string> = {}): void {
   const before = layout.peek().data.map((d) => (renames[d.name] ? { ...d, name: renames[d.name] } : d));
+  // 足したデータ（読めたら自動でつなぐ）
+  for (const d of data) if (!before.some((b) => b.name === d.name)) fresh.add(d.name);
   for (const [from, to] of Object.entries(renames)) {
     if (from === to) continue;
     // 置き場は前の名前のまま: 落として、新しい名前で読み直す
@@ -842,6 +906,7 @@ export function setDataDefs(data: DataDef[], links: DataLink[], renames: Record<
   });
   full.clear();
   if (changed.length) loadData(changed.map((d) => d.name));
+  loadSatNames();
   relink();
 }
 
@@ -1510,7 +1575,7 @@ export function addSuggestions(name: string, list: Suggestion[]): void {
         // 円は凡例なし（切れに名前と割合）
         ...(s.chartKind ? { chart: { kind: s.chartKind, x: "", ys: [], color: "", ...(s.chartKind === "pie" ? { legend: "hide" as const } : {}) } } : {}),
         ...(s.kind === "number" ? { number: { value: "", reference: "", unit: s.build?.measure === "count" ? "件" : "" } } : {}),
-        ...(s.selector ? { selector: s.selector, dock: s.dock ?? "", build: null, lang: "sql" as const, text: selectorSql(name, s.selector) } : {}),
+        ...(s.selector ? { selector: s.selector, dock: s.dock ?? "", build: null, lang: "sql" as const, text: selectorSql(name, s.selector, store.columns(name)) } : {}),
       };
       putPanel(builtPanel(p));
     }

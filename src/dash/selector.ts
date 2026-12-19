@@ -102,7 +102,7 @@ export function selectorWhere(s: SelectorSpec, v: SelValue | null | undefined, n
     const picked = taxonomyWhere(s.column, s.member ?? "", splitOrg(keys).keys, memberPathOf(m));
     return within && picked ? `(${within}) AND (${picked})` : within || picked;
   }
-  if (s.mode === "satellite") return satelliteWhere(s.column, keys, m.satellites);
+  if (s.mode === "satellite") return satelliteWhere(s.column, keys, m.satellites, m.columns ?? []);
   if (s.mode === "area") {
     const { head, keys: rest } = splitHead(keys, LIST_HEAD);
     const within = selectorWithin(s, v, m);

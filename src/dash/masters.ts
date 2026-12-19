@@ -9,6 +9,7 @@ import * as sql from "../ui/sql/state";
 import { msOfText } from "../core/zone";
 import { quoteName } from "../sql/text";
 import { setNamedShapes } from "../sql/geo";
+import { setSatNames } from "../sql/keys";
 import { tokens } from "../core/esri.js";
 import type { TreeMode } from "./model";
 import { specsOf } from "./obs";
@@ -17,7 +18,7 @@ import {
 } from "./places";
 import {
   type OrgBook, type OrgLink, type Org, type SatOutage, type SatRow, type SatelliteMaster, type TaxClass, type TaxMember, type TaxonomyMaster,
-  pathOf, satKindsOf, splitList, taxClassOf,
+  pathOf, satIndex, satKindsOf, splitList, taxClassOf,
 } from "./trees";
 
 export type MasterKind = TreeMode;
@@ -213,6 +214,8 @@ export function load(kinds: MasterKind[], done: () => void = () => {}): Promise<
         } else if (k === "satellite") {
           const t = await readSatellites();
           satellites.value = t.master;
+          // つなぐ列の衛星名（SQL の LINK_KEY・SAT_SERIES）も別名を同じ衛星に
+          setSatNames(t.master ? satIndex(t.master) : new Map(), new Map((t.master?.sats ?? []).map((x) => [x.name, x.series])));
           r = t;
         } else if (k === "area") {
           const t = await readAreas();

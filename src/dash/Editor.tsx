@@ -1,6 +1,6 @@
 // ダッシュボードの窓: パネルの編集・ダッシュボードの設定・「ダッシュボードに追加」。
 import { useEffect, useState } from "react";
-import { PlusIcon, XIcon } from "lucide-react";
+import { Link2Icon, PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,7 +18,7 @@ import { CHART_KINDS, autoSpec, barVertical, build, seriesOf, type ChartKind } f
 import { ChartLookFields, ChartOptsFields } from "../ui/sql/ChartLook";
 import {
   COMPARED, DASH_USES, DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, KIND_LABEL, MIKAGE_VIEWS, OBS_KINDS, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, PART_BINS, RECORDS, REFRESH_MINUTES, TIME_BINS, binOf, buildChart, buildKinds, buildSql, buildTitle, builtPanel, defaultLink, isParamName, measureName,
-  isTreeMode, newGauge, newList, newSelector, selectorSql, splits,
+  MAX_DATA, isTreeMode, newGauge, newList, newSelector, selectorSql, splits,
   type BuildSpec, type DashUse, type DataDef, type HeightMode, type LinkMode, type Measure, type Panel, type PanelKind, type TimeBin,
 } from "./model";
 import { GaugeFields, ListFields, MapOptsFields, NumberFields, ObsFields, RulesFields, SelectorFields, selectorOk } from "./EditorFields";
@@ -30,7 +30,7 @@ import { TIME_STEPS, SPEEDS, newTimebar, type TimebarSpec } from "./timebar";
 import { PERIOD_STARTS } from "./period";
 import { InputFields } from "./InputPanels";
 import { INPUT_PARTS } from "./inputs";
-import { type DataLink, guessKey, guessLinkColumns, isDataName } from "./link";
+import { type DataLink, autoLinks, guessKey, guessLinkColumns, isDataName } from "./link";
 import { SCRIPT_EXAMPLES, SCRIPT_MS } from "./script";
 import * as st from "./state";
 import { DrawFields, LayersFields, RELOAD_NOTE, ReloadSelect, TICK_NOTE, TickSelect } from "./LayerFields";
@@ -104,7 +104,7 @@ export function PanelEditor() {
     if (p.kind === "selector") {
       const s = p.selector ?? newSelector();
       const title = ({ taxonomy: "分類", satellite: "衛星", area: "地域", team: "チーム・人", event: "イベント" } as Record<string, string>)[s.mode] ?? s.column;
-      return { ...p, build: null, pick: null, ...(isData ? { lang: "sql" as const, text: selectorSql(p.data, s) } : {}), title: p.title.trim() ? p.title : title };
+      return { ...p, build: null, pick: null, ...(isData ? { lang: "sql" as const, text: selectorSql(p.data, s, st.dataStore().columns(p.data)) } : {}), title: p.title.trim() ? p.title : title };
     }
     if (!isData) return { ...p, data: "", build: null };
     const base = { ...p, lang: "sql" as const, pick: null };
@@ -543,15 +543,20 @@ function CalcRow({ c, cols, dates, bad, onChange, onRemove }: {
   );
 }
 
+/** 自動でつなぐ組の説明（ボタンのポインターの説明）。 */
+const AUTO_LINK_NOTE = "MIKAGE の表どうしを決まった列で: 観測記録 ID・撮像依頼 ID・画像 ID・イベント・建物・分類 ID（分類体系と）・個体・地域の管理番号、衛星カタログの衛星名と、ほかの表の衛星名（撮像依頼は衛星の並び、画像はセンサー）。まとまりごとに 1 本だけ（輪にしない）。画像と撮像依頼は依頼の履歴の画像 ID でたどる";
+
 export function DataDialog() {
   const open = st.dataOpen.value;
   const [defs, setDefs] = useState<DraftData[]>([]);
   const [links, setLinks] = useState<DataLink[]>([]);
   const [busy, setBusy] = useState("");
+  const [autoNote, setAutoNote] = useState("");
   useEffect(() => {
     if (!open) return;
     setDefs(st.layout.peek().data.map((d) => ({ ...d, orig: d.name })));
     setLinks(st.layout.peek().links.map((l) => ({ ...l })));
+    setAutoNote("");
   }, [open]);
   if (!open) return null;
   const close = () => { st.dataOpen.value = false; };
@@ -685,7 +690,7 @@ export function DataDialog() {
           <div><Button variant="outline" size="sm" onClick={add}><PlusIcon />データを追加</Button></div>
           <section className="flex flex-col gap-1.5 rounded-md border p-2.5" aria-label="つなぐ列">
             <h3 className="text-sm font-semibold">つなぐ列</h3>
-            <Note>別のデータどうしを属性か位置で結ぶ（例: 観測記録の IMAGE_ID ＝ 画像の IMAGE_ID、観測記録の SHAPE と位置が重なる 地域の SHAPE）。片方で選ぶと、もう片方も結びつく記録に絞り込み（位置は形状の列どうし。多いと重い）。分類体系とは CLASS_ID か PATH で結ぶと、選んだ分類とその下の分類の記録に絞り込み（CLASS_ID が空の記録は KIND で）</Note>
+            <Note>別のデータどうしを属性か位置で結ぶ（例: 観測記録の IMAGE_ID ＝ 画像の IMAGE_ID、観測記録の SHAPE と位置が重なる 地域の SHAPE）。片方で選ぶと、もう片方も結びつく記録に絞り込み（位置は形状の列どうし。多いと重い）。分類体系とは CLASS_ID か PATH で結ぶと、選んだ分類とその下の分類の記録に絞り込み（CLASS_ID が空の記録は KIND で）。撮像依頼の衛星（SATELLITES）のように値がいくつも入る列は、どれか 1 つが合えば。衛星名どうしは別名も同じ衛星。MIKAGE の表のデータを足すと、決まった組で自動でつなぐ</Note>
             {links.map((l, i) => {
               const setL = (patch: Partial<DataLink>) => setLinks(links.map((x, k) => (k === i ? { ...x, ...patch } : x)));
               return (
@@ -717,7 +722,20 @@ export function DataDialog() {
                 const [fromColumn, toColumn] = guessLinkColumns(colsOf(a), colsOf(b));
                 setLinks([...links, { from: a.name, fromColumn, to: b.name, toColumn }]);
               }}><PlusIcon />つなぐ列を追加</Button>
-              {defs.length < 2 ? <Note className="inline pl-2">データが 2 つ以上のとき</Note> : null}
+              <Button variant="outline" size="xs" className="ml-1.5" id="dataAutoLink" disabled={defs.length < 2} title={AUTO_LINK_NOTE} onClick={() => {
+                // 読めたデータ（列がわかるもの）どうしを、決まった組で。画像と撮像依頼は依頼の履歴を足してたどる
+                const known = defs.map((d) => ({ name: d.name, columns: colsOf(d) })).filter((d) => d.columns.length);
+                const plan = autoLinks(known, links);
+                const bridge = plan.bridge ? st.historyBridge() : null;
+                const add = bridge && defs.length < MAX_DATA && !defs.some((d) => d.text === bridge.text);
+                let name = bridge?.name ?? "";
+                for (let n = 2; add && names.includes(name); n++) name = `${bridge!.name}${n}`;
+                setLinks([...links, ...plan.links]);
+                if (add) setDefs([...defs, { ...bridge!, name, orig: "" }]);
+                setAutoNote(!plan.links.length && !add ? "新しくつなぐ組なし（列が読めたデータどうしで見る。読めていなければ「試しに実行」）"
+                  : `${plan.links.length} 組を追加${add ? `。画像と撮像依頼は「${name}」を足してたどる（反映後に読み、つなぐ）` : ""}`);
+              }}><Link2Icon />MIKAGE の表を自動でつなぐ</Button>
+              {defs.length < 2 ? <Note className="inline pl-2">データが 2 つ以上のとき</Note> : autoNote ? <Note className="inline pl-2">{autoNote}</Note> : null}
             </div>
           </section>
         </div>

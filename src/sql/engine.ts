@@ -4,6 +4,7 @@ import type { Database as Db, SqlValue, Sqlite3Static } from "@sqlite.org/sqlite
 import { nameInList, nameKey, parameters, quoteName } from "./text";
 import { msOfText, partsOf, valueText } from "../core/zone";
 import { inNamedShapes, stDistanceKm, stIntersects, stNear } from "./geo";
+import { linkKey, listKeys, satSeries } from "./keys";
 import { TRACK_MINUTES, epochMs, lineWkt, pointWkt, positionAt, satrecOf, trackAt } from "../orbit/sat";
 
 /** 1 つの表から読む行の上限（超えたらエラー。条件で絞る）。 */
@@ -251,7 +252,7 @@ export function datePart(name: keyof typeof PART_FUNCTIONS, v: SqlValue): number
  * 集計の関数 MEDIAN・STDDEV（Oracle と同じ名前。SQLite にはないので足す。数でない値・NULL は数えない）と、
  * 日時の差の関数 DAYS_BETWEEN・HOURS_BETWEEN・MINUTES_BETWEEN（始め, 終わり）、今の日時 NOW()、日時の部分の関数 YEAR・QUARTER・MONTH・DAY・HOUR・
  * WEEKDAY（月曜 1〜日曜 7）、形の関数 ST_INTERSECTS（WKT どうしが重なれば 1）、名前を比べる形 NAME_KEY（衛星名の
- * WorldView-3 と WORLDVIEW 3 を同じに。ダッシュボードの衛星の条件）。
+ * WorldView-3 と WORLDVIEW 3 を同じに。ダッシュボードの衛星の条件）、つなぐ列の比べる形 LINK_KEY・LIST_KEYS・SAT_SERIES（sql/keys.ts）。
  */
 function addAggregates(db: Db): void {
   const capi = sqlite().capi;
@@ -293,6 +294,12 @@ function addAggregates(db: Db): void {
   db.createFunction({ name: "name_key", arity: 1, deterministic: true, xFunc: (_ctx, v: SqlValue) => (v === null || v === undefined ? null : nameKey(v)) });
   // 名前が区切った名前の並び（衛星名の対応表の別名「OX1, OPTX-01」など）のどれかか（1・0。名前を比べる形で）
   db.createFunction({ name: "name_in_list", arity: 2, deterministic: true, xFunc: (_ctx, v: SqlValue, list: SqlValue) => (nameInList(v, list) ? 1 : 0) });
+  // つなぐ列の比べる形（ダッシュボードの連動）: 1 つの値・並びの値（JSON の配列）。比べ方 'sat' は衛星名（別名も同じ衛星）・'name'・''
+  // 衛星名の対応表はページが読んだら入れ替わるので、同じ引数でも毎回
+  db.createFunction({ name: "link_key", arity: 2, deterministic: false, xFunc: (_ctx, v: SqlValue, mode: SqlValue) => linkKey(v, mode) });
+  db.createFunction({ name: "list_keys", arity: 2, deterministic: false, xFunc: (_ctx, v: SqlValue, mode: SqlValue) => listKeys(v, mode) });
+  // 衛星のシリーズ（衛星カタログから。撮像依頼の衛星シリーズとつなぐ）
+  db.createFunction({ name: "sat_series", arity: 1, deterministic: false, xFunc: (_ctx, v: SqlValue) => satSeries(v) });
   // MIKAGE の基礎情報の地域・イベントの範囲と重なるか（ダッシュボードの地域・イベントの条件。形はページが基礎情報を読んで入れる）
   db.createFunction({ name: "mikage_in_shapes", arity: 2, deterministic: false, xFunc: (_ctx, a: SqlValue, keys: SqlValue) => inNamedShapes(a, keys) });
   // 衛星の位置（時刻を入れないものは今の位置なので、同じ引数でも毎回計算する）

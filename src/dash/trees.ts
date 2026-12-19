@@ -3,6 +3,7 @@
 // 言葉と決まりは MIKAGE（QGIS_SKYWATCH）の core/obs/taxonomy.py・core/plan/kinds.py・core/plan/names.py に合わせる。
 // DOM なし（単体テストが読む）。
 import { nameKey, quoteName, sqlQuote } from "../sql/text";
+import { SAT_KIND_HEAD, SAT_SERIES_HEAD, emptySql, isListColumn, requestColumns } from "../sql/keys";
 import { partsOf } from "../core/zone";
 import { type SelectorMode, type SelectorSpec, newSelector } from "./model";
 
@@ -641,7 +642,7 @@ export function activeOutages(m: SatelliteMaster, now: number = Date.now()): Map
   return out;
 }
 
-const SAT_HEAD = { kind: "種別:", series: "シリーズ:", sat: "衛星:", value: "値:" } as const;
+const SAT_HEAD = { kind: SAT_KIND_HEAD, series: SAT_SERIES_HEAD, sat: "衛星:", value: "値:" } as const;
 /** 衛星カタログにない値をまとめた枝の鍵。 */
 export const OTHER_SATS = "他:";
 
@@ -678,11 +679,20 @@ export function satelliteTree(master: SatelliteMaster | null, counts: ValueCount
   const now = opts.now ?? Date.now();
   const leaf = (key: string, label: string, extra: Partial<TreeNode> = {}): TreeNode => ({ key, label, level: "衛星", children: [], count: 0, all: 0, words: wordsOf(label), ...extra });
   const empty = leaf(EMPTY_KEY, "（衛星名なし）", { level: "" });
+  const kinds = master?.kinds.length ? master.kinds : BUILT_IN_KINDS;
+  /** 撮像依頼の「種別:光学」（衛星もシリーズも指定していない依頼）の種別（木の種別でなければ ""）。 */
+  const kindNamed = (k: string) => kinds.find((x) => nameKey(x.name) === nameKey(k))?.name ?? "";
   if (!master || !master.sats.length) {
     const out = new Map<string, TreeNode>();
     for (const v of counts) {
       let n = empty;
-      if (v.value !== null && v.value !== "") {
+      const series = v.value?.startsWith(SAT_HEAD.series) ? v.value.slice(SAT_HEAD.series.length) : "";
+      const kind = v.value?.startsWith(SAT_HEAD.kind) ? kindNamed(v.value.slice(SAT_HEAD.kind.length)) : "";
+      if (series || kind) {
+        const key = series ? SAT_HEAD.series + series : SAT_HEAD.kind + kind;
+        n = out.get(key) ?? leaf(key, series || kind, { level: series ? "衛星シリーズ" : "種別" });
+        out.set(key, n);
+      } else if (v.value !== null && v.value !== "" && !v.value.startsWith(SAT_HEAD.kind)) {
         n = out.get(v.value) ?? leaf(SAT_HEAD.value + v.value, v.value);
         out.set(v.value, n);
       }
@@ -694,7 +704,6 @@ export function satelliteTree(master: SatelliteMaster | null, counts: ValueCount
   }
   const index = satIndex(master);
   const outages = activeOutages(master, now);
-  const kinds = master.kinds.length ? master.kinds : BUILT_IN_KINDS;
   const sats = new Map<string, SatRow>();
   for (const s of master.sats) if (s.name && !sats.has(s.name)) sats.set(s.name, s);
   const nodes = new Map<string, TreeNode>();
@@ -729,11 +738,29 @@ export function satelliteTree(master: SatelliteMaster | null, counts: ValueCount
     return n;
   };
   if (opts.all) for (const name of sats.keys()) satNode(name);
-  const others = { key: OTHER_SATS, label: "（衛星カタログにない）", level: "", children: [] as TreeNode[], count: 0, all: 0, words: "" };
+  const others: TreeNode = { key: OTHER_SATS, label: "（衛星カタログにない）", level: "", children: [], count: 0, all: 0, words: "" };
+  /** シリーズの枝（そのシリーズの衛星の枝を作って。カタログにないシリーズは「（衛星カタログにない）」の下に）。 */
+  const seriesNode = (series: string): TreeNode => {
+    const s = master.sats.find((x) => x.series && nameKey(x.series) === nameKey(series));
+    if (s) {
+      satNode(s.name);
+      const g = nodes.get(`${kindNode(kindOfSat(s.kind, kinds)).label}\u0000${s.series}`);
+      if (g) return g;
+    }
+    const key = SAT_HEAD.series + series;
+    let n = others.children.find((x) => x.key === key);
+    if (!n) others.children.push((n = leaf(key, series, { level: "衛星シリーズ" })));
+    return n;
+  };
   for (const v of counts) {
     let n: TreeNode;
     if (v.value === null || v.value === "") n = empty;
-    else {
+    // 撮像依頼の衛星を指定していない依頼: シリーズだけ → そのシリーズ、種別だけ → その種別（任意は衛星名なし）
+    else if (v.value.startsWith(SAT_HEAD.series)) n = seriesNode(v.value.slice(SAT_HEAD.series.length));
+    else if (v.value.startsWith(SAT_HEAD.kind)) {
+      const k = kindNamed(v.value.slice(SAT_HEAD.kind.length));
+      n = k ? kindNode(k) : empty;
+    } else {
       const name = index.get(nameKey(v.value));
       if (name) n = satNode(name);
       else {
@@ -766,34 +793,69 @@ export function satelliteTree(master: SatelliteMaster | null, counts: ValueCount
 /**
  * 衛星で絞る SQL の条件（"" は絞らない）。種別・シリーズ・衛星は、その衛星の名前と別名のどれか（比べる形で。NAME_KEY は
  * ページの中の SQLite に足した関数）。カタログにない値はその値、（衛星カタログにない）はカタログの名前のどれでもない値。
+ * 並びの列（撮像依頼の SATELLITES「ASNARO-2,StriX-α」）は、どれか 1 つが合えば。撮像依頼は MIKAGE の依頼と同じ見方で、
+ * 衛星を指定せずシリーズを指定した依頼はそのシリーズの衛星を選んだとき、種別だけの依頼は種別を選んだときだけ当たる。
+ * columns: データの列（撮像依頼のシリーズ・種別の列を見る）。
  */
-export function satelliteWhere(column: string, keys: string[], master: SatelliteMaster | null): string {
+export function satelliteWhere(column: string, keys: string[], master: SatelliteMaster | null, columns: string[] = []): string {
   if (!column) return "";
   const c = quoteName(column);
+  const list = isListColumn(column);
+  const req = requestColumns(column, columns);
+  const series = req?.series ? quoteName(req.series) : "";
+  const kind = req?.kind ? quoteName(req.kind) : "";
   const index = master ? satIndex(master) : new Map<string, string>();
   const kinds = master?.kinds.length ? master.kinds : BUILT_IN_KINDS;
   const want = new Set<string>();
   const raw: string[] = [];
   const parts: string[] = [];
+  /** 撮像依頼の衛星を指定していない依頼に当てるシリーズ・種別（比べる形）。 */
+  const pickedSeries = new Set<string>();
+  const pickedKinds = new Set<string>();
+  /** 並びの値のどれかが set のどれか（NOT: どれでもないものがある）。 */
+  const anyOf = (set: string[], not = false) => `EXISTS (SELECT 1 FROM json_each(LIST_KEYS(${c}, 'name')) AS "__e" WHERE "__e".value ${not ? "NOT " : ""}IN (${set.map(sqlQuote).join(", ")}))`;
   for (const k of new Set(keys)) {
-    if (k === EMPTY_KEY) parts.push(`(${c} IS NULL OR ${c} = '')`);
-    else if (k === OTHER_SATS) {
+    if (k === EMPTY_KEY) {
+      // 撮像依頼: 衛星もシリーズも指定せず、種別が木の種別でもない（任意）
+      const kindNames = kinds.map((x) => sqlQuote(nameKey(x.name)));
+      parts.push(!list ? `(${c} IS NULL OR ${c} = '')` : `(${[emptySql(c), ...(series ? [emptySql(series)] : []), ...(kind ? [`(${emptySql(kind)} OR NAME_KEY(${kind}) NOT IN (${kindNames.join(", ")}))`] : [])].join(" AND ")})`);
+    } else if (k === OTHER_SATS) {
       const all = [...index.keys()];
-      parts.push(`(${c} IS NOT NULL AND ${c} <> ''${all.length ? ` AND NAME_KEY(${c}) NOT IN (${all.map(sqlQuote).join(", ")})` : ""})`);
+      parts.push(list ? (all.length ? anyOf(all, true) : `NOT ${emptySql(c)}`)
+        : `(${c} IS NOT NULL AND ${c} <> ''${all.length ? ` AND NAME_KEY(${c}) NOT IN (${all.map(sqlQuote).join(", ")})` : ""})`);
     } else if (k.startsWith(SAT_HEAD.value)) raw.push(k.slice(SAT_HEAD.value.length));
     else {
-      const names = !master ? [] : k.startsWith(SAT_HEAD.kind)
-        ? master.sats.filter((s) => kindOfSat(s.kind, kinds) === k.slice(SAT_HEAD.kind.length)).map((s) => s.name)
-        : k.startsWith(SAT_HEAD.series) ? master.sats.filter((s) => s.series === k.slice(SAT_HEAD.series.length)).map((s) => s.name)
-          : k.startsWith(SAT_HEAD.sat) ? [k.slice(SAT_HEAD.sat.length)] : [];
+      const kindName = k.startsWith(SAT_HEAD.kind) ? k.slice(SAT_HEAD.kind.length) : "";
+      const seriesName = k.startsWith(SAT_HEAD.series) ? k.slice(SAT_HEAD.series.length) : "";
+      const picked = !master ? [] : kindName ? master.sats.filter((s) => kindOfSat(s.kind, kinds) === kindName)
+        : seriesName ? master.sats.filter((s) => s.series === seriesName)
+          : k.startsWith(SAT_HEAD.sat) ? master.sats.filter((s) => s.name === k.slice(SAT_HEAD.sat.length)) : [];
+      const names = master && k.startsWith(SAT_HEAD.sat) && !picked.length ? [k.slice(SAT_HEAD.sat.length)] : picked.map((s) => s.name);
       const set = new Set(names);
       for (const n of names) want.add(nameKey(n));
       for (const [key, n] of index) if (set.has(n)) want.add(key);
+      // 撮像依頼: シリーズだけの依頼は、選んだ衛星のシリーズ（シリーズを選んだらそのシリーズ）。種別だけの依頼は種別を選んだとき
+      for (const s of picked) if (s.series) pickedSeries.add(nameKey(s.series));
+      if (seriesName) pickedSeries.add(nameKey(seriesName));
+      if (kindName) pickedKinds.add(nameKey(kindName));
     }
   }
   want.delete("");
-  if (want.size) parts.push(`NAME_KEY(${c}) IN (${[...want].sort().map(sqlQuote).join(", ")})`);
-  if (raw.length) parts.push(raw.length === 1 ? `${c} = ${sqlQuote(raw[0])}` : `${c} IN (${raw.map(sqlQuote).join(", ")})`);
+  pickedSeries.delete("");
+  if (list) {
+    for (const r of raw) want.add(nameKey(r));
+    want.delete("");
+    if (want.size) parts.push(anyOf([...want].sort()));
+    if (series && pickedSeries.size) {
+      parts.push(`(${emptySql(c)} AND EXISTS (SELECT 1 FROM json_each(LIST_KEYS(${series}, 'name')) AS "__e" WHERE "__e".value IN (${[...pickedSeries].sort().map(sqlQuote).join(", ")})))`);
+    }
+    if (kind && pickedKinds.size) {
+      parts.push(`(${emptySql(c)}${series ? ` AND ${emptySql(series)}` : ""} AND NAME_KEY(${kind}) IN (${[...pickedKinds].sort().map(sqlQuote).join(", ")}))`);
+    }
+  } else {
+    if (want.size) parts.push(`NAME_KEY(${c}) IN (${[...want].sort().map(sqlQuote).join(", ")})`);
+    if (raw.length) parts.push(raw.length === 1 ? `${c} = ${sqlQuote(raw[0])}` : `${c} IN (${raw.map(sqlQuote).join(", ")})`);
+  }
   // 選んだ衛星・シリーズ・種別に当たる衛星がない（カタログが変わった）: 何も当たらない
   if (!parts.length) return keys.length ? "0" : "";
   return parts.length > 1 ? `(${parts.join(" OR ")})` : parts[0];
@@ -814,7 +876,7 @@ export const COLUMN_NAMES = {
   taxonomy: ["KIND", "種別", "分類", "CLASS_PATH", "KIND_PATH"],
   member: ["MEMBER_ID", "個体ID"],
   memberName: ["OBJECT_NAME", "名前", "個体名", "MEMBER_NAME", "モノの名前"],
-  satellite: ["SATELLITE", "SENSOR", "SAT_NAME", "SENSOR_NAME", "衛星", "衛星名", "センサー"],
+  satellite: ["SAT_NAME", "SATELLITE", "SATELLITES", "SENSOR", "SENSOR_NAME", "衛星", "衛星名", "センサー"],
   /** 組織の紐付けを見る対象物・記録の列。 */
   thing: ["OBJECT_ID", "対象物ID", "モノID"],
   record: ["OBS_ID", "記録ID"],
