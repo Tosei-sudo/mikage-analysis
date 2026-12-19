@@ -95,6 +95,9 @@ const AGE_RULES = (row: boolean): CellRule[] => row
     { column: "経過日数", op: "<", value: "30", color: "#2563eb", background: "" },
   ];
 
+/** 確認の古さの円グラフの色（地図の点・一覧の行と同じ: 30 日より前は青、90 日まで橙、それより前は赤）。 */
+const AGE_COLORS: Record<string, string> = { "7 日以内": "#2563eb", "30 日以内": "#60a5fa", "90 日以内": "#f59e0b", "90 日より前": "#dc2626" };
+
 export const TEMPLATES: Template[] = [
   {
     id: "observations", title: "観測の件数", needs: [OBS],
@@ -259,7 +262,7 @@ export const TEMPLATES: Template[] = [
           panel("t3", "number", "30 日以上確認なし", [3, 0, 3, 2], {
             data: d, text: `SELECT COUNT(*) AS "件数" FROM ${q(d)} WHERE "経過日数" >= 30`, number: { value: "件数", reference: "", unit: "件" },
           }),
-          panel("t4", "chart", "確認の古さ", [6, 0, 6, 4], { data: d, build: count({ group: "確認の古さ" }), chart: chart("pie") }),
+          panel("t4", "chart", "確認の古さ", [6, 0, 6, 4], { data: d, build: count({ group: "確認の古さ" }), chart: { ...chart("pie"), colors: AGE_COLORS } }),
           panel("t5", "map", "最後に確認した場所", [0, 2, 6, 6], {
             data: d, text: `SELECT * FROM ${q(d)}`, mapOpts: { popup: true, legend: false, scale: true, follow: true }, rules: AGE_RULES(false),
           }),
