@@ -33,6 +33,7 @@ import { OutageInput } from "./inputs/Outage";
 // 追加の部品
 import { RequestBoardInput } from "./inputs/RequestBoard";
 import { RequestDetailInput } from "./inputs/RequestDetail";
+import { QuotaInput } from "./inputs/Quota";
 
 /** 部品の本体（1 行 1 部品）。 */
 const BODIES: Record<string, ComponentType<InputProps>> = {
@@ -57,6 +58,7 @@ const BODIES: Record<string, ComponentType<InputProps>> = {
   // 追加の部品
   request_board: RequestBoardInput,
   request_detail: RequestDetailInput,
+  quota: QuotaInput,
 };
 
 function Center({ children }: { children: ReactNode }) {
