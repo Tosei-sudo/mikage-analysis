@@ -32,7 +32,9 @@ import { type Arrange, arrange } from "./arrange";
 import { forget, touch } from "./prefs";
 import { type Suggestion, suggestPanels } from "./suggest";
 import { prefs } from "./prefs";
-import { type Made, Resolver, satelliteData, satelliteMap } from "./templates";
+import { type Made, Resolver, SATELLITE_TABLES, satelliteData, satelliteMap } from "./templates";
+import { browserClient } from "../sql/client";
+import { esriColumns } from "../sql/esri-read";
 import * as masters from "./masters";
 import { COLUMN_NAMES, guessColumn, treeSelector } from "./trees";
 
@@ -1103,10 +1105,28 @@ export function blankObsMap(): Panel {
 export const resolver = () => new Resolver(sql.tables.peek().map((t) => ({ name: t.name, kind: t.kind, roles: t.roles, columns: t.columns })));
 
 /**
+ * 表の列を確かめる（まだ読んでいない表は、レイヤーの情報だけ聞く）。ひな形・MIKAGE の部品が、ない列（設定ファイルで役割を決めて
+ * いない任意の列: 衛星のシステム名など）を問いに入れないよう、作る前に。聞けない表はそのまま（読むときに理由が出る）。
+ */
+export async function learnColumns(kinds: string[]): Promise<void> {
+  const todo = sql.tables.peek().filter((t) => kinds.includes(t.kind) && !t.columns.length && t.url);
+  if (!todo.length) return;
+  status("表の列を確認中…");
+  const client = browserClient();
+  await Promise.all(todo.map(async (t) => {
+    try {
+      const info = await client.layer(t.url);
+      if (!t.columns.length) t.columns = esriColumns(t, info.fields ?? []);
+    } catch { /* 聞けない表 */ }
+  }));
+}
+
+/**
  * MIKAGE の部品「衛星の位置」: 地図（今の位置・前後 15 分の軌跡）を足す。データ「衛星」（衛星カタログの TLE）がなければ足し、
  * 衛星の条件（ほかのデータの衛星の列）があれば、その列と衛星の名前をつなぐ（条件で地図も絞る）。
  */
-export function addSatellitePositions(): void {
+export async function addSatellitePositions(): Promise<void> {
+  await learnColumns(SATELLITE_TABLES);
   const r = resolver();
   if (!r.has("TBL_SATELLITE")) {
     status("設定ファイルに衛星カタログ（satelliteCatalogs）なし", "bad");

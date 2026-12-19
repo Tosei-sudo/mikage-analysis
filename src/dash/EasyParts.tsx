@@ -81,7 +81,12 @@ export function TemplatesDialog() {
               <li key={t.id}>
                 <button type="button" disabled={Boolean(why)} data-template={t.id}
                   className="dashTemplate flex h-full w-full flex-col gap-1 rounded-lg border bg-card p-3 text-left shadow-xs transition-colors enabled:hover:border-primary/50 enabled:hover:bg-accent/40 disabled:opacity-60"
-                  onClick={() => { close(); st.createFrom(t.make(r)); }}>
+                  onClick={async () => {
+                    close();
+                    // 使う表の列を確かめてから作る（ない列は問いに入れない）
+                    await st.learnColumns([...t.needs, ...(t.uses ?? [])]);
+                    st.createFrom(t.make(st.resolver()));
+                  }}>
                   <span className="font-semibold">{t.title}</span>
                   <span className="text-xs text-muted-foreground">{t.description}</span>
                   {why ? <span className="text-xs text-destructive">{why}</span> : null}

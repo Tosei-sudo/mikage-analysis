@@ -478,7 +478,7 @@ const PILL = {
 } as const;
 
 /** カードの頭の評価（画像カタログの「評価」の列と同じ文字。行ごとはポインターを置くと）。 */
-function ReviewBadge({ review }: { review: Review }) {
+export function ReviewBadge({ review }: { review: Review }) {
   return (
     <Badge variant="outline" className={cn("review font-normal", TONE[ratingTone(review.rating)])} title={["画像の評価", ...review.lines].join("\n")}>
       評価 {review.text}

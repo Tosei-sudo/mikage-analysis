@@ -63,6 +63,15 @@ export function nameKey(s: unknown): string {
   return String(s ?? "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 }
 
+/**
+ * 名前が、区切った名前の並び（「OX1, OPTX-01」: 、，;； でも区切る。衛星名の対応表の別名など）のどれかと同じか（名前を比べる形で）。
+ * SQL の NAME_IN_LIST(名前, 並び)。
+ */
+export function nameInList(name: unknown, list: unknown): boolean {
+  const k = nameKey(name);
+  return Boolean(k) && String(list ?? "").split(/[,、，;；]/).some((x) => nameKey(x) === k);
+}
+
 // ---- 字句 -----------------------------------------------------------------------------------------
 
 export type Tok = [kind: string, value: string];

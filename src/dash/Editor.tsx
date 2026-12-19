@@ -17,7 +17,7 @@ import { chartFromNote } from "../notes/note";
 import { CHART_KINDS, autoSpec, barVertical, build, seriesOf, type ChartKind } from "../ui/sql/chart-model";
 import { ChartLookFields, ChartOptsFields } from "../ui/sql/ChartLook";
 import {
-  COMPARED, DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, KIND_LABEL, OBS_KINDS, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, PART_BINS, RECORDS, REFRESH_MINUTES, TIME_BINS, binOf, buildChart, buildKinds, buildSql, buildTitle, builtPanel, defaultLink, isParamName, measureName,
+  COMPARED, DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, KIND_LABEL, MIKAGE_VIEWS, OBS_KINDS, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, PART_BINS, RECORDS, REFRESH_MINUTES, TIME_BINS, binOf, buildChart, buildKinds, buildSql, buildTitle, builtPanel, defaultLink, isParamName, measureName,
   isTreeMode, newGauge, newList, newSelector, selectorSql, splits,
   type BuildSpec, type DataDef, type HeightMode, type LinkMode, type Measure, type Panel, type PanelKind, type TimeBin,
 } from "./model";
@@ -76,7 +76,7 @@ export function PanelEditor() {
   const dataNames = st.layout.value.data.map((d) => d.name);
   const isData = Boolean(p.data);
   /** 項目と値を選んで作れる種類（文字・条件は SQL か決め方から）。 */
-  const buildable = p.kind !== "text" && p.kind !== "selector";
+  const buildable = p.kind !== "text" && p.kind !== "selector" && !MIKAGE_VIEWS.has(p.kind);
   const dcols = isData ? st.dataColumns(p.data) : [];
   const b = buildable ? p.build : null;
   const setBuild = (patch: Partial<BuildSpec>) => {
