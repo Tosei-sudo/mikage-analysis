@@ -1,9 +1,11 @@
 // グラフの中身（chart-model）→ ECharts の option。DOM なし（色は呼ぶ側で解いて渡す。単体テストが読む）。
 // 系列の id: 値 v<番号>、選んだ点 p<番号>（折れ線・面・散布図）、全体（絞り込む前）g<番号>。全体は薄く後ろに重ね、押せない。
 // 細かな決め方（spec.opts）: 縦棒・積み上げ・100% 積み上げ・滑らかな線・値の表示・凡例の位置・斜めの文字・右の軸・基準線・網掛け・平均と中央値の線。
+// いつもと違う（model.unusual）: 折れ線・面はふだんの幅を帯（w<番号>: 下の線と幅を積み上げ）、外れた点に輪（u<番号>）。棒は外れた棒の縁を赤に。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { cellText } from "../../sql/csv";
 import { type ChartSpec, type Model, type Point, type XyModel, SLOTS, barVertical, clip, fmtNum, fmtTime, timeOf } from "./chart-model";
+import { unusualText } from "./chart-unusual";
 
 export interface Palette {
   /** 系列の 8 色（--s1〜--s8）。 */
@@ -15,6 +17,8 @@ export interface Palette {
   grid: string;
   surface: string;
   font: string;
+  /** いつもと違うの印の色（なければ赤）。 */
+  bad?: string;
 }
 
 /** 印ごとの色と添える文字（ダッシュボードの式。鍵は markKeys と同じ）。 */
@@ -56,6 +60,13 @@ const LARGE = 4000;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
+/** 網掛け（markArea）に、ふだんの幅の帯を足す。 */
+function withBands(area: Record<string, unknown> | undefined, more: unknown[][]): Record<string, unknown> | undefined {
+  if (!more.length) return area;
+  if (!area) return { silent: true, animation: false, label: { show: false }, data: more };
+  return { ...area, data: [...(area.data as unknown[]), ...more] };
+}
+
 export function chartOption(o: OptionInput): Built {
   const { model, columns, rows, spec, palette: c } = o;
   const opts = spec.opts ?? {};
@@ -91,6 +102,7 @@ export function chartOption(o: OptionInput): Built {
   let visualMap: unknown;
   const x = columns[spec.x] ?? "";
   const right = new Set(opts.right ?? []);
+  const bad = c.bad || "#d92d20";
   /** 基準線・平均と中央値の線（値の軸 dim の上に）。 */
   const valueMarks = (dim: "xAxis" | "yAxis", stats: { avg: number | null; median: number | null } | null) => {
     const data: Record<string, unknown>[] = [];
@@ -133,6 +145,10 @@ export function chartOption(o: OptionInput): Built {
       return vertical ? (v >= 0 ? [4, 4, 0, 0] : [0, 0, 4, 4]) : v >= 0 ? [0, 4, 4, 0] : [4, 0, 0, 4];
     };
     const fromBase = base?.kind === "bar" ? new Map(base.bars.map((b) => [b.label, b])) : null;
+    const u = model.unusual?.[0];
+    // 全体の平均から: 幅は棒によらず同じなので、値の軸の帯に
+    const usual = u && u.by === "all" && u.lo[0] !== null && u.hi[0] !== null
+      ? [[{ [vertical ? "yAxis" : "xAxis"]: u.lo[0], name: "ふだん", itemStyle: { color: color(0, false, model.series[0]), opacity: 0.1 } }, { [vertical ? "yAxis" : "xAxis"]: u.hi[0] }]] : [];
     const baseTotals = fromBase ? model.bars.map((b) => fromBase.get(b.label)?.values.reduce((a, v) => a + Math.abs(v), 0) || 1) : [];
     model.series.forEach((name, s) => {
       const axis = useRight && right.has(name) ? 1 : 0;
@@ -144,9 +160,10 @@ export function chartOption(o: OptionInput): Built {
         data: model.bars.map((b, i) => {
           const v = shown(b.values[s], i);
           const lk = look?.[`b${i}.${s}`];
-          return { value: v, itemStyle: { color: lk?.color ?? color(s, s === model.otherAt, name), opacity: on(b.rows) ? 1 : DIM, borderRadius: radius(v, s, i) }, label: label(lk?.label, vertical ? "top" : "right") };
+          const odd = u?.flag[i] ? { borderColor: bad, borderWidth: 2 } : {};
+          return { value: v, itemStyle: { color: lk?.color ?? color(s, s === model.otherAt, name), opacity: on(b.rows) ? 1 : DIM, borderRadius: radius(v, s, i), ...odd }, label: label(lk?.label, vertical ? "top" : "right") };
         }),
-        ...(s === 0 ? { markLine: valueMarks(vertical ? "yAxis" : "xAxis", model.series.length === 1 ? model.stats : null), markArea: bandMarks(vertical ? "xAxis" : "yAxis", (v) => (labels.includes(v) ? v : null)) } : {}),
+        ...(s === 0 ? { markLine: valueMarks(vertical ? "yAxis" : "xAxis", model.series.length === 1 ? model.stats : null), markArea: withBands(bandMarks(vertical ? "xAxis" : "yAxis", (v) => (labels.includes(v) ? v : null)), usual) } : {}),
       });
       if (fromBase) series.push({
         ...common, id: `g${s}`, name: `${name}（全体）`, [catKey]: 1, [valKey]: axis, z: 1, silent: true, tooltip: { show: false }, ...(stacked ? { stack: "g" } : {}),
@@ -161,7 +178,9 @@ export function chartOption(o: OptionInput): Built {
       if (!b || !id.startsWith("v")) return [];
       const all = fromBase?.get(b.label);
       const pct = (k: number) => (percent ? `（${fmtNum(Math.round(shown(b.values[k], i) * 10) / 10)}%）` : "");
-      return [[x, b.label], ...model.series.map((n, k) => [n, fmtNum(b.values[k]) + pct(k) + (all ? `（全体 ${fmtNum(all.values[k])}）` : "")] as [string, string]), ...(b.rows.length > 1 ? [["行", `${b.rows.length}`] as [string, string]] : [])];
+      const odd = u ? unusualText(u, i, fmtNum) : "";
+      return [[x, b.label], ...model.series.map((n, k) => [n, fmtNum(b.values[k]) + pct(k) + (all ? `（全体 ${fmtNum(all.values[k])}）` : "")] as [string, string]), ...(b.rows.length > 1 ? [["行", `${b.rows.length}`] as [string, string]] : []),
+        ...(odd ? [["いつもと違う", odd] as [string, string]] : [])];
     };
   } else if (model.kind === "pie") {
     const sum = model.bars.reduce((a, b) => a + Math.abs(b.values[0]), 0) || 1;
@@ -256,6 +275,9 @@ export function chartOption(o: OptionInput): Built {
     const totals = stackXs && percent ? stackXs.map((xv) => m.groups.reduce((a, g) => a + Math.abs(g.points.find((p) => p.x === xv)?.y ?? 0), 0) || 1) : null;
     const picked: Point[][] = m.groups.map((g) => (some ? g.points.filter((p) => p.rows.some((r) => sel.has(r))) : []));
     const at = (v: string) => { const t = m.time ? timeOf(v) : Number(v); return Number.isFinite(t) ? t : null; };
+    /** いつもと違う点（系列ごとの点の番号。印の系列 u<番号> の並び）。 */
+    const oddAt: number[][] = m.groups.map(() => []);
+    const shownGroups = m.groups.filter((g) => !hidden.has(g.name)).length;
     m.groups.forEach((g, s) => {
       const col = color(s, g.other, g.name);
       const dots = !line || g.points.length <= 80 || Boolean(look);
@@ -291,6 +313,22 @@ export function chartOption(o: OptionInput): Built {
           itemStyle: { color: col, borderColor: c.surface, borderWidth: large ? 0 : 1, opacity: some ? DIM : 0.9 }, emphasis: { focus: "none", scale: 1.3 }, ...marks,
         });
       }
+      const u = m.unusual?.[s];
+      if (u && line && !stackXs && !hidden.has(g.name)) {
+        // ふだんの幅の帯（系列が 1 つ見えているときだけ。重なって読めなくならないように）: 下の線に幅を積み上げて塗る
+        if (shownGroups === 1 && u.lo.some((v) => v !== null)) {
+          const band = { type: "line", z: 1, silent: true, tooltip: { show: false }, showSymbol: false, symbol: "none", yAxisIndex: axis, stack: `w${s}`, lineStyle: { opacity: 0 }, itemStyle: { color: col }, connectNulls: false, animation: false };
+          series.push({ ...band, id: `wl${s}`, name: `${g.name}（ふだんの下）`, data: g.points.map((p, i) => [p.x, u.lo[i]]) });
+          series.push({ ...band, id: `wh${s}`, name: `${g.name}（ふだんの幅）`, areaStyle: { color: col, opacity: 0.13 },
+            data: g.points.map((p, i) => [p.x, u.lo[i] === null || u.hi[i] === null ? null : u.hi[i]! - u.lo[i]!]) });
+        }
+        oddAt[s] = u.flag.flatMap((f, i) => (f ? [i] : []));
+        if (oddAt[s].length) series.push({
+          id: `u${s}`, type: "scatter", name: `${g.name}（いつもと違う）`, z: 4, yAxisIndex: axis, symbol: "circle", symbolSize: 14,
+          itemStyle: { color: "rgba(0,0,0,0)", borderColor: bad, borderWidth: 2 }, emphasis: { scale: 1.15 },
+          data: oddAt[s].map((i) => [g.points[i].x, g.points[i].y]),
+        });
+      }
       if (picked[s].length && !hidden.has(g.name) && !stackXs) series.push({
         id: `p${s}`, type: "scatter", name: `${g.name}（選択）`, z: 3, symbolSize: line ? 8 : 9, yAxisIndex: axis,
         itemStyle: { color: col, borderColor: c.ink, borderWidth: 1.2, opacity: 1 }, data: picked[s].map((p) => [p.x, p.y]),
@@ -309,22 +347,27 @@ export function chartOption(o: OptionInput): Built {
       });
     }
     legend = m.groups.map((g, s) => ({ label: g.name, color: color(s, g.other, g.name) }));
-    const pointAt = (id: string, i: number): [Point | undefined, string] => {
+    /** 印 → [点, 系列の名前, 系列の中の点の番号（分からなければ -1）]。 */
+    const pointAt = (id: string, i: number): [Point | undefined, string, number] => {
       const s = Number(id.slice(1));
+      const name = m.groups[s]?.name ?? "";
       if (id.startsWith("v")) {
-        if (stackXs) { const xv = stackXs[i]; return [m.groups[s]?.points.find((p) => p.x === xv), m.groups[s]?.name ?? ""]; }
-        return [m.groups[s]?.points[i], m.groups[s]?.name ?? ""];
+        if (stackXs) { const xv = stackXs[i]; const k = m.groups[s]?.points.findIndex((p) => p.x === xv) ?? -1; return [m.groups[s]?.points[k], name, k]; }
+        return [m.groups[s]?.points[i], name, i];
       }
-      if (id.startsWith("p")) return [picked[s]?.[i], m.groups[s]?.name ?? ""];
-      return [undefined, ""];
+      if (id.startsWith("u")) { const k = oddAt[s]?.[i] ?? -1; return [m.groups[s]?.points[k], name, k]; }
+      if (id.startsWith("p")) { const p = picked[s]?.[i]; return [p, name, p ? m.groups[s].points.indexOf(p) : -1]; }
+      return [undefined, "", -1];
     };
     rowsAt = (id, i) => pointAt(id, i)[0]?.rows ?? [];
     tipAt = (id, i) => {
-      const [p, name] = pointAt(id, i);
+      const [p, name, k] = pointAt(id, i);
       if (!p) return [];
       const xs = m.time ? cellText(rows[p.rows[0]]?.[spec.x]) : fmtNum(p.x);
       const pct = totals && stackXs ? `（${fmtNum(Math.round((Math.abs(p.y) / totals[stackXs.indexOf(p.x)]) * 1000) / 10)}%）` : "";
-      return [[x, xs], [name, fmtNum(p.y) + pct], ...(p.rows.length > 1 ? [["行", `${p.rows.length}`] as [string, string]] : [])];
+      const u = m.unusual?.[Number(id.slice(1))];
+      const odd = u && k >= 0 ? unusualText(u, k, fmtNum) : "";
+      return [[x, xs], [name, fmtNum(p.y) + pct], ...(p.rows.length > 1 ? [["行", `${p.rows.length}`] as [string, string]] : []), ...(odd ? [["いつもと違う", odd] as [string, string]] : [])];
     };
   }
 

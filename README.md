@@ -62,6 +62,17 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
   - 編集の「元に戻す・やり直す」（Ctrl+Z・Ctrl+Y、60 回まで）と「整える」（段ごとに幅をそろえる・高さをそろえる・横の隙間を詰める、`src/dash/arrange.ts`）
   - 一覧の「お気に入り」「最近」と、「開いたときに出す」（家の印。ダッシュボードの画面を開くとそれを出す）。このブラウザに残すのはダッシュボードの ID だけ（`src/dash/prefs.ts`）
   - MIKAGE の地図で見る（地図のパネル・形状の列のある記録）: 記録の形を QGIS の「受け取った図形」にレイヤーで出して寄せる（同じパネルをもう一度で置き換え、1,000 件まで。MIKAGE のプラグインから開いたときだけ。QGIS_SKYWATCH の `mikage/ui/dashboard_map.py`）
+- 高度に使う（第 4 弾、2026-12-19）:
+  - 前と比べる（データから作る数値・ゲージ・グラフ・表の編集、パネルの `compare`）: 上の期間を前の期間・前の週・前の月・前の年にずらして同じ問いをもう 1 度。数値・ゲージは下に増減と増減率、グラフ・表は「値（前の年）」の系列・列を並べる（項目の日付はずらして合わせる。`src/dash/compare.ts`）
+  - いつもと違うに印（グラフの「見た目」、`opts.unusual`）: 全体・同じ曜日・同じ月の平均 ± kσ（1.5・2・3）の外の点に印。折れ線・面はふだんの幅の帯（`src/ui/sql/chart-unusual.ts`）
+  - ドリルダウン（グラフ・表の編集、`drill.levels`）: 右クリックの「の中を見る」で次の段（列とまとめ方。日時は年 → 月 → 日）へ、パンくずで戻る。ドリルスルー（`through`）: 押した値を別のダッシュボードの共通の条件 `:名前` に入れて開き、開いた先の「戻る」で戻る（`src/dash/drill.ts`）
+  - 時刻の帯と再生（「設定…」→「時刻の帯」、構成の `timebar`）: データの日時の範囲を 1 日・1 週・1 か月のこまにして、▶ で期間を進め、データのパネルを一緒に動かす（累計も。`src/dash/timebar.ts`）
+  - 空間の集計（面のデータから作る表・グラフ・地図の編集、`build.spatial`）: 別のデータの記録のうち面の中（`ST_INTERSECTS`）・近く（`ST_NEAR(面, 点, km)`）のものを面ごとに数える・足す。地図は面を色分け（`src/dash/spatial.ts`、`src/sql/geo.ts` の `ST_NEAR`・`ST_DISTANCE_KM`）。SQL の結果の地名の列（`PLACE_NAME`・`地名`）も地域の形と結んで地図に
+  - 目標・見通し（パネルの種類 `goal`）: 目標・上限、今月・今の四半期・今年・今年度、直線か去年の伸び方で期末の見通し。期間の切り替えでは絞らない（`src/dash/forecast.ts`、`GoalPanel.tsx`）
+  - 計算した指標（編集の「⋯」→「指標…」、構成の `metrics`）: 式に名前。SQL では `指標(名前)`、データから作るパネルは「値」で選ぶ（`build.metric`）。名前を変えると使っているパネルも（`src/dash/metrics.ts`）
+  - しきい値で知らせ（編集の「⋯」→「知らせ…」、構成の `alerts`）: 値・行の数・いつもと違う点の数・見通しの割合がしきい値に当たれば、更新のたびに上の帯・パネルの縁（黄・赤）・タブの題の ⚠（`src/dash/alerts.ts`）
+  - 全体を書き出す（見ているときの「書き出す」）: 全体の PNG と PowerPoint（全体 1 枚・パネルごと 1 枚）。共通の条件・期間・選択・ドリルの段と時刻を書き込む（`src/dash/board-export.ts`）
+  - 言葉で作る（「パネルを追加」→「言葉で作る…」）: MIKAGE の `mikage/words` に問いを送り、MIKAGE の生成 AI（ミカゲと話すと同じモデル）が書いた SQL（消した記録を除く条件は MIKAGE が足す）をページで実行して見せ方を選んで置く。誤りは 1 度だけ伝えて書き直させる。MIKAGE に生成 AI の設定があるときだけ（`src/dash/words.ts`、QGIS_SKYWATCH の `mikage/core/dashboard_words.py`）
 - グラフの形: 棒（横・縦、積み上げ・100% 積み上げ）・折れ線・面・散布図・ヒストグラム・円（ドーナツ、小さな項目は「その他」）・カレンダーヒート（曜日 × 時 など）。「見た目」（パネルの編集・SQL の画面）: 並べ方、滑らかな線、値の表示、横軸の文字を斜めに、凡例の位置、右の軸（系列ごと）、平均・中央値の線、基準線（目標・上限）、網掛け（横軸の範囲）、ビンの数、系列ごとの色と凡例の表示（自動＝系列が 2 つ以上・表示・非表示）。凡例を押すとその系列の表示・非表示、ダブルクリックでその系列のみ（もう一度で全部）。PowerPoint では積み上げ・面・円もグラフのまま（カレンダーヒートは画像）
 - SQL の集計の関数 `MEDIAN(列)`・`STDDEV(列)`（標本の標準偏差。Oracle と同じ名前）と、形の関数 `ST_INTERSECTS(形状, 形状)`（WKT が重なれば 1。ArcGIS の ST_Geometry と同じ名前、`src/sql/geo.ts`）をページの中の SQLite に足している（SQL の画面でも使える）
 - 日付を日付として（2026-12-19）: 下の「日付・時刻」。ダッシュボードでは、データの「計算する列」（2 つの日時の差・前の記録からの間隔。数の列として足し、項目・値・条件・色の決まりで使える。`src/dash/calc.ts`）、項目の「まとめ方」に月（1〜12 月）・曜日・日（1〜31 日）・時（0〜23 時）、数の項目の「幅ごと」（0〜1・1〜2 …。幅の見当は値の幅をおよそ 10 に分ける数、`src/sql/bins.ts`）。まとめた棒を押すと、その月・曜日・幅の記録に絞る
@@ -208,7 +219,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 | `src/map/` | 地図: レイヤーの決め方と位置の列の見つけ方（`spec.ts`）、結果の行 → 形（`build.ts`）、色（`colors.ts`）、格子（`grid.ts`）、時刻（`time.ts`）、Canvas のヒートマップ（`heat.ts`）、背景地図（`basemap.ts`、MIKAGE の `basemaps.py` と同じ決まり。VectorTileServer のタイルの区切り方は `tile-scheme.ts`） |
 | `src/work/` | 作業データ: 開いている作業データ（`store.ts`）、.sqlite のファイル（`file.ts`）、最新にする（`refresh.ts`） |
 | `src/notes/` | 分析ノートのファイル（`note.ts`） |
-| `src/dash/` | ダッシュボードの画面: 構成の形と格子・共通の条件・アドレス・データから作るパネルの SQL（`model.ts`）、選択 → データの条件とつなぐ列（`link.ts`）、データの置き場（ページの中の SQLite、`data.ts`）、MIKAGE への問い合わせ（`api.ts`）、式を閉じた場所で動かす（`script.ts`）、状態とパネルの問い・連動（`state.ts`）、パネルの地図（`panel-map.ts`）、表のパネル（TanStack Table・Virtual、`TablePanel.tsx`）、パネルの中身（`Panels.tsx`、リスト・詳細は `RecordPanels.tsx`、条件は `SelectorPanel.tsx`、題・説明・データを見る・開いたときの案内は `PanelExtras.tsx`）、条件の値 → データの条件（`selector.ts`、DOM なし）、数値・ゲージの値と差し込み（`values.ts`、DOM なし）、期間（`period.ts`）・色の決まり（`rules.ts`）・整える（`arrange.ts`）・提案（`suggest.ts`）・ひな形（`templates.ts`）・一覧の好み（`prefs.ts`）、期間の欄・ひな形・提案・条件の組・元の記録の窓（`EasyParts.tsx`）、値の右クリック（`ValueMenu.tsx`）、窓（`Editor.tsx`・種類ごとの欄 `EditorFields.tsx`）、画面（`DashView.tsx`） |
+| `src/dash/` | ダッシュボードの画面: 構成の形と格子・共通の条件・アドレス・データから作るパネルの SQL（`model.ts`）、選択 → データの条件とつなぐ列（`link.ts`）、データの置き場（ページの中の SQLite、`data.ts`）、MIKAGE への問い合わせ（`api.ts`）、式を閉じた場所で動かす（`script.ts`）、状態とパネルの問い・連動（`state.ts`）、パネルの地図（`panel-map.ts`）、表のパネル（TanStack Table・Virtual、`TablePanel.tsx`）、パネルの中身（`Panels.tsx`、リスト・詳細は `RecordPanels.tsx`、条件は `SelectorPanel.tsx`、題・説明・データを見る・開いたときの案内は `PanelExtras.tsx`）、条件の値 → データの条件（`selector.ts`、DOM なし）、数値・ゲージの値と差し込み（`values.ts`、DOM なし）、期間（`period.ts`）・色の決まり（`rules.ts`）・整える（`arrange.ts`）・提案（`suggest.ts`）・ひな形（`templates.ts`）・一覧の好み（`prefs.ts`）、期間の欄・ひな形・提案・条件の組・元の記録の窓（`EasyParts.tsx`）、値の右クリック（`ValueMenu.tsx`）、第 4 弾の計算（`compare.ts`・`drill.ts`・`timebar.ts`・`spatial.ts`・`forecast.ts`・`metrics.ts`・`alerts.ts`・`words.ts`・`board-export.ts`、DOM なし）と画面の部品（知らせの帯・時刻の帯・パンくず・書き出す `AdvancedParts.tsx`、言葉で作る・指標・知らせの窓 `AdvancedDialogs.tsx`、編集の欄 `AdvancedFields.tsx`、目標のパネル `GoalPanel.tsx`）、窓（`Editor.tsx`・種類ごとの欄 `EditorFields.tsx`）、画面（`DashView.tsx`） |
 | `src/chart/`・`src/ui/sql/chart-*.ts` | グラフ: ECharts の使う部品だけ（`src/chart/echarts.ts`）、結果 → 棒・点・系列（`chart-model.ts`、DOM なし）、ECharts の option（`chart-option.ts`、DOM なし）、描画と押す・範囲・凡例（`Chart.tsx`）、見た目と色と凡例（`ChartLook.tsx`）、PNG・PowerPoint（`chart-export.ts`・`chart-deck.ts`） |
 | `src/feed/` | 新着画像の画面: 型と並べ方・絞り込み（`model.ts`）、MIKAGE への問い合わせ（`api.ts`）、状態と定期の検索（`state.ts`）、小さな地図（`feed-map.ts`）、画面（`FeedView.tsx`） |
 | `src/schema/mikage-schema.json` | MIKAGE から取り込んだ表の定義 |

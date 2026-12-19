@@ -18,11 +18,15 @@ import { chartFromNote } from "../notes/note";
 import { CHART_KINDS, autoSpec, barVertical, build, seriesOf, type ChartKind } from "../ui/sql/chart-model";
 import { ChartLookFields, ChartOptsFields } from "../ui/sql/ChartLook";
 import {
-  DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, KIND_LABEL, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, PART_BINS, RECORDS, REFRESH_MINUTES, TIME_BINS, binOf, buildChart, buildKinds, buildSql, buildTitle, builtPanel, defaultLink, isParamName, measureName,
+  COMPARED, DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, KIND_LABEL, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, PART_BINS, RECORDS, REFRESH_MINUTES, TIME_BINS, binOf, buildChart, buildKinds, buildSql, buildTitle, builtPanel, defaultLink, isParamName, measureName,
   newGauge, newList, newSelector, selectorSql, splits,
   type BuildSpec, type DataDef, type HeightMode, type LinkMode, type Measure, type Panel, type PanelKind, type TimeBin,
 } from "./model";
 import { GaugeFields, ListFields, MapOptsFields, NumberFields, RulesFields, SelectorFields, selectorOk } from "./EditorFields";
+import { CompareField, DrillFields, GoalFields, SpatialFields, ThroughFields, throughOk } from "./AdvancedFields";
+import { newGoal } from "./forecast";
+import { metricsFor } from "./metrics";
+import { TIME_STEPS, SPEEDS, newTimebar, type TimebarSpec } from "./timebar";
 import { PERIOD_STARTS } from "./period";
 import { type DataLink, guessKey, isDataName } from "./link";
 import { SCRIPT_EXAMPLES, SCRIPT_MS } from "./script";
@@ -30,6 +34,8 @@ import * as st from "./state";
 
 /** 押して絞り込みができる種類（自分の問いのとき）。 */
 const PICKABLE = new Set<PanelKind>(["table", "list", "chart", "map"]);
+/** 空間の集計ができる種類（面ごとの数: 表・グラフ・地図の色分け）。 */
+const SPATIAL = new Set<PanelKind>(["chart", "table", "map"]);
 /** 式（transform・style）を使う種類。 */
 const SCRIPTED = new Set<PanelKind>(["number", "table", "chart", "map"]);
 
@@ -127,6 +133,7 @@ export function PanelEditor() {
   };
   const seriesNow = () => { const m = modelNow(); return m ? seriesOf(m) : []; };
   const kinds = b ? CHART_KINDS.filter(([k]) => buildKinds(b).includes(k)) : CHART_KINDS;
+  const metrics = isData ? metricsFor(st.layout.value.metrics ?? [], p.data) : [];
   // 重ねる先: 格子のパネル（自分と、自分に重ねたパネルがあるときは除く）
   const all = st.layout.value.panels;
   const hosts = all.some((x) => x.stack === p.id) ? [] : all.filter((x) => x.id !== p.id && !x.dock && !x.stack);
@@ -152,6 +159,7 @@ export function PanelEditor() {
                 kind, link: p.link === defaultLink(p.kind) ? defaultLink(kind) : p.link, number: kind === "number" ? p.number ?? { value: "", reference: "", unit: "" } : p.number,
                 gauge: kind === "gauge" ? p.gauge ?? newGauge() : p.gauge, list: kind === "list" ? p.list ?? newList() : p.list,
                 selector: kind === "selector" ? p.selector ?? newSelector() : p.selector, dock: kind === "selector" ? p.dock ?? "" : undefined,
+                goal: kind === "goal" ? p.goal ?? newGoal() : p.goal,
                 build: toBuild && p.data ? p.build ?? (p.text.trim() ? null : { ...EMPTY_BUILD }) : null,
                 ...(p.text || p.body ? {} : { w, h }),
               });
@@ -185,11 +193,14 @@ export function PanelEditor() {
           {isData && b ? (
             <>
               {!dcols.length ? <Notice tone="warn">データ「{p.data}」の読み込み待ち（読めると列を選択可能）</Notice> : null}
-              {RECORDS.has(p.kind) ? <FieldRow label="記録"><Note>データの記録をそのまま{p.kind === "map" ? "地図に（位置の列は自動。細かな決め方は「SQL で書く」から）" : "1 件ずつ"}</Note></FieldRow> : null}
-              {p.kind === "chart" || p.kind === "table" ? (
-                <FieldRow label="項目" note={p.kind === "table" ? "なしは記録の一覧" : "この列の値ごとに集計（日時は分〜年ごと、月（1〜12 月）・曜日などの取り出し。数は幅ごと）"}>
-                  <ColumnSelect value={b.group} columns={dcols} none={p.kind === "table" ? "なし（記録の一覧）" : "列を選択"} label="項目の列" onChange={setGroup} />
-                  {b.group && dkinds[b.group] === "number" && !b.time ? (
+              {RECORDS.has(p.kind) && !(p.kind === "map" && b.spatial) ? (
+                <FieldRow label="記録"><Note>{p.kind === "goal" ? "データの記録を日時の順に足して、目標・上限と比べる" : `データの記録をそのまま${p.kind === "map" ? "地図に（位置の列は自動。細かな決め方は「SQL で書く」から）" : "1 件ずつ"}`}</Note></FieldRow>
+              ) : null}
+              {SPATIAL.has(p.kind) ? <SpatialFields p={p} b={b} setBuild={setBuild} /> : null}
+              {p.kind === "chart" || p.kind === "table" || (p.kind === "map" && b.spatial) ? (
+                <FieldRow label="項目" note={b.spatial ? "面の名前の列（地名・関心地域の名前）ごとに数える" : p.kind === "table" ? "なしは記録の一覧" : "この列の値ごとに集計（日時は分〜年ごと、月（1〜12 月）・曜日などの取り出し。数は幅ごと）"}>
+                  <ColumnSelect value={b.group} columns={dcols} none={p.kind === "table" && !b.spatial ? "なし（記録の一覧）" : "列を選択"} label="項目の列" onChange={setGroup} />
+                  {b.spatial ? null : b.group && dkinds[b.group] === "number" && !b.time ? (
                     <>
                       <NativeSelect size="sm" value={b.width ? "width" : ""} aria-label="まとめ方" onChange={(e) => setBuild({ width: e.target.value === "width" ? autoWidth(b.group) : undefined })}>
                         <NativeSelectOption value="">そのまま</NativeSelectOption>
@@ -209,12 +220,18 @@ export function PanelEditor() {
                   )}
                 </FieldRow>
               ) : null}
-              {!RECORDS.has(p.kind) && (p.kind !== "table" || b.group) ? (
-                <FieldRow label="値">
-                  <NativeSelect size="sm" value={b.measure} aria-label="集計" onChange={(e) => setBuild({ measure: e.target.value as Measure })}>
+              {(!RECORDS.has(p.kind) || (p.kind === "map" && b.spatial)) && (p.kind !== "table" || b.group) ? (
+                <FieldRow label="値" note={b.metric ? "「指標…」で決めた式で集計" : b.spatial ? `値の列はデータ「${b.spatial.records}」の列` : undefined}>
+                  <NativeSelect size="sm" value={b.metric && !b.spatial ? `指標:${b.metric}` : b.measure} aria-label="集計" onChange={(e) => {
+                    const v = e.target.value;
+                    if (v.startsWith("指標:")) setBuild({ metric: v.slice(3), measure: "count", of: "" });
+                    else setBuild({ measure: v as Measure, metric: undefined });
+                  }}>
                     {MEASURES.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+                    {!b.spatial ? metrics.map((m) => <NativeSelectOption key={m.name} value={`指標:${m.name}`}>指標「{m.name}」{m.unit ? `（${m.unit}）` : ""}</NativeSelectOption>) : null}
+                    {b.metric && !b.spatial && !metrics.some((m) => m.name === b.metric) ? <NativeSelectOption value={`指標:${b.metric}`}>指標「{b.metric}」（なし）</NativeSelectOption> : null}
                   </NativeSelect>
-                  {b.measure !== "count" ? <ColumnSelect value={b.of} columns={dcols} none="値の列を選択" label="値の列" onChange={(v) => setBuild({ of: v })} /> : null}
+                  {b.measure !== "count" && !(b.metric && !b.spatial) ? <ColumnSelect value={b.of} columns={b.spatial ? st.dataColumns(b.spatial.records) : dcols} none="値の列を選択" label="値の列" onChange={(v) => setBuild({ of: v })} /> : null}
                 </FieldRow>
               ) : null}
               {p.kind === "chart" ? (
@@ -277,6 +294,10 @@ export function PanelEditor() {
           {p.kind === "list" ? <ListFields p={p} set={set} columns={cols} /> : null}
           {p.kind === "selector" ? <SelectorFields p={p} set={set} columns={isData ? dcols : columns} /> : null}
           {p.kind === "map" ? <MapOptsFields p={p} set={set} /> : null}
+          {p.kind === "goal" ? <GoalFields p={p} set={set} columns={isData && b ? dcols : columns} /> : null}
+          {isData && COMPARED.has(p.kind) ? <CompareField p={p} set={set} /> : null}
+          {isData && b && (p.kind === "chart" || p.kind === "table") && !b.spatial ? <DrillFields p={p} set={set} b={b} columns={dcols} /> : null}
+          {p.kind === "chart" || p.kind === "table" ? <ThroughFields p={p} set={set} columns={columns.length ? columns : ruleCols} /> : null}
           {RULED.has(p.kind) ? <RulesFields p={p} set={set} columns={ruleCols} /> : null}
           {runnable && p.kind !== "selector" ? (
             <FieldRow label="">
@@ -325,7 +346,7 @@ export function PanelEditor() {
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={close}>やめる</Button>
-          <Button id="panelApply" disabled={!pickOk || !selectorOk(p)} onClick={() => { st.putPanel(finish()); close(); }}>反映</Button>
+          <Button id="panelApply" disabled={!pickOk || !selectorOk(p) || !throughOk(p)} onClick={() => { st.putPanel(finish()); close(); }}>反映</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -334,10 +355,16 @@ export function PanelEditor() {
 
 /** 空の説明・行がないときの文字・重ねる先を落とす（条件のパネルは重ねない）。 */
 function tidy(p: Panel): Panel {
-  const { note, empty, stack, rules, ...rest } = p;
+  const { note, empty, stack, rules, goal, drill, through, compare, ...rest } = p;
   const kept = (rules ?? []).filter((r) => r.column && (r.color || r.background));
+  const levels = (drill?.levels ?? []).filter((l) => l.column);
+  const grouped = p.kind === "chart" || p.kind === "table";
   return {
     ...rest,
+    ...(p.kind === "goal" ? { goal: goal ?? newGoal() } : {}),
+    ...(levels.length && grouped && p.data && p.build && !p.build.spatial ? { drill: { levels } } : {}),
+    ...(through && grouped ? { through } : {}),
+    ...(compare && COMPARED.has(p.kind) && p.data ? { compare } : {}),
     ...(note?.trim() ? { note } : {}),
     ...(empty?.trim() && EMPTY_KINDS.has(p.kind) ? { empty } : {}),
     ...(stack && p.kind !== "selector" ? { stack } : {}),
@@ -358,9 +385,11 @@ export function SettingsDialog() {
   const [theme, setTheme] = useState<Theme>("");
   const [splash, setSplash] = useState("");
   const [period, setPeriod] = useState("");
+  const [timebar, setTimebar] = useState<TimebarSpec | null>(null);
   useEffect(() => {
     if (!open || !it) return;
     setPeriod(st.layout.peek().period ?? "");
+    setTimebar(st.layout.peek().timebar ?? null);
     setTitle(it.title);
     setDescription(it.description);
     setShared(it.shared);
@@ -404,6 +433,20 @@ export function SettingsDialog() {
               {PERIOD_STARTS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
             </NativeSelect>
           </FieldRow>
+          <FieldRow label="時刻の帯" note="上に時刻の帯と ▶。1 日（1 週・1 か月）ずつ期間を進めて、データのパネル（地図・グラフ・数値）を一緒に動かす">
+            <NativeSelect size="sm" value={timebar?.step ?? ""} aria-label="時刻の帯" onChange={(e) => setTimebar(e.target.value ? { ...(timebar ?? newTimebar()), step: e.target.value as TimebarSpec["step"] } : null)}>
+              <NativeSelectOption value="">出さない</NativeSelectOption>
+              {TIME_STEPS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+            </NativeSelect>
+            {timebar ? (
+              <>
+                <NativeSelect size="sm" value={String(timebar.ms)} aria-label="再生の速さ" onChange={(e) => setTimebar({ ...timebar, ms: Number(e.target.value) })}>
+                  {SPEEDS.map(([k, l]) => <NativeSelectOption key={k} value={String(k)}>{l}</NativeSelectOption>)}
+                </NativeSelect>
+                <Check checked={timebar.cumulative} onChange={(v) => setTimebar({ ...timebar, cumulative: v })}>はじめからの累計</Check>
+              </>
+            ) : null}
+          </FieldRow>
           <FieldRow label="開いたときの案内" note="開くたびに最初に出す文（見方・データの説明など。空なら出さない）">
             <Textarea rows={3} value={splash} aria-label="開いたときの案内" onChange={(e) => setSplash(e.target.value)} />
           </FieldRow>
@@ -416,6 +459,7 @@ export function SettingsDialog() {
             if (refresh !== l.refresh || height !== l.height || theme !== (l.theme ?? "") || splash !== (l.splash ?? "") || period !== (l.period ?? "")) {
               st.setLayoutProps({ refresh, height, theme, splash, period: period || undefined });
             }
+            if (JSON.stringify(timebar ?? null) !== JSON.stringify(st.layout.peek().timebar ?? null)) st.setAdvanced({ timebar: timebar ?? undefined });
             close();
           }}>反映</Button>
         </DialogFooter>

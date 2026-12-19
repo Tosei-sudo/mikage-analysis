@@ -9,6 +9,8 @@ export const mikage = {
   name: "",
   /** QGIS の地図へ送れる（MIKAGE のプラグインから開いた。MIKAGE なしで立てたサーバーは不可）。 */
   map: false,
+  /** ダッシュボードの「言葉で作る」が使えるか（MIKAGE の生成 AI「ミカゲと話す」の設定あり）。 */
+  words: false,
 };
 
 /** ダッシュボードの「MIKAGE の地図で見る」を出すか。 */
@@ -27,6 +29,8 @@ export interface MikageSettings {
   timeZone?: string;
   /** QGIS の地図へ送れる（MIKAGE のプラグイン。古い MIKAGE・MIKAGE なしのサーバーにはない）。 */
   qgisMap?: boolean;
+  /** 「言葉で作る」が使えるか（古い MIKAGE にはない: 使えない）。 */
+  words?: boolean;
 }
 
 /** MIKAGE の設定ファイル（MIKAGE から開いていなければ null）。 */

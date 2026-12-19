@@ -3,6 +3,7 @@
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { cellText } from "../../sql/csv";
 import { clockText, dayText, msOfText, partsOf } from "../../core/zone";
+import { type Unusual, type UnusualOpt, labelTime, unusualOf, unusualOptOf, unusualByName } from "./chart-unusual";
 
 export type ChartKind = "bar" | "line" | "area" | "scatter" | "hist" | "pie" | "heat";
 export const CHART_KINDS: [ChartKind, string][] = [
@@ -49,6 +50,8 @@ export interface ChartOpts {
   other?: number;
   /** カレンダーヒートの行と列。 */
   heat?: { rows: TimePart; cols: TimePart };
+  /** いつもと違うに印（折れ線・面・棒。ふだんの幅の外の点に印、折れ線・面は幅を帯に）。 */
+  unusual?: UnusualOpt;
 }
 
 const ORIENTS = ["h", "v"], STACKS = ["stack", "percent"], SORTS = ["value", "valueAsc", "name"], LEGEND_AT = ["top", "bottom", "left", "right"];
@@ -93,6 +96,8 @@ export function optsOf(v: unknown): ChartOpts | undefined {
   if (finite(o.other) && o.other > 0) out.other = Math.min(50, o.other);
   const h = o.heat as Record<string, unknown> | undefined;
   if (h && typeof h === "object" && PARTS.includes(h.rows as string) && PARTS.includes(h.cols as string)) out.heat = { rows: h.rows as TimePart, cols: h.cols as TimePart };
+  const u = unusualOptOf(o.unusual);
+  if (u) out.unusual = u;
   return Object.keys(out).length ? out : undefined;
 }
 /** 凡例: auto は系列が 2 つ以上のとき、show はいつも、hide は出さない。 */
@@ -205,12 +210,14 @@ export interface Group { name: string; points: Point[]; other: boolean }
 export interface Cell { r: number; c: number; value: number; rows: number[] }
 /** 平均・中央値（線を引く値）。 */
 export interface Stats { avg: number | null; median: number | null }
-interface BarLike {
+/** いつもと違う（棒は系列 1 つのときの [0]、折れ線・面は系列ごと）。 */
+interface Unusuals { unusual?: Unusual[] }
+interface BarLike extends Unusuals {
   bars: Bar[]; series: string[]; /** 「その他」の系列の番号（なしは -1）。 */ otherAt: number; labelWidth: number; note: string; stats: Stats;
   /** 並びのある項目（日付・時刻のまとめ・月や曜日・数の幅）: 抜けも 0 の棒で並べた。既定の向きは縦棒。 */
   ordered?: boolean;
 }
-interface XyLike { groups: Group[]; time: boolean; xlo: number; xhi: number; ylo: number; yhi: number; note: string; labelWidth: number; stats: Stats }
+interface XyLike extends Unusuals { groups: Group[]; time: boolean; xlo: number; xhi: number; ylo: number; yhi: number; note: string; labelWidth: number; stats: Stats }
 export type Model =
   | ({ kind: "bar" } & BarLike) | ({ kind: "pie" } & BarLike)
   | { kind: "hist"; bins: Bin[]; lo: number; hi: number; note: string; labelWidth: number; stats: Stats }
@@ -326,6 +333,13 @@ export function seqBars(all: Bar[], n: number): Bar[] | null {
 /** 棒を縦に並べるか（向きの決め方。なしは並びのある項目なら縦棒）。 */
 export const barVertical = (model: Model, opts: ChartOpts | undefined) => (opts?.orient ? opts.orient === "v" : model.kind === "bar" && Boolean(model.ordered));
 
+/** いつもと違う点の注記（「いつもと違う 3 点（同じ曜日の平均 ±2σ の外）」。なければ ""）。 */
+function unusualNote(u: Unusual[] | undefined): string {
+  if (!u?.length) return "";
+  const count = u.reduce((a, x) => a + x.count, 0);
+  return count ? `いつもと違う ${count} 点（${unusualByName(u[0].by)}の平均から外れた点）` : "";
+}
+
 /**
  * グラフの中身。frame（同じ決め方で全体から作った中身）を渡すと、それに合わせる: 棒の並び・ヒストグラムの区切り・
  * 色分けの組・軸の幅を同じにする（ダッシュボードで、絞り込んだ分を全体に重ねて出すため）。
@@ -402,10 +416,13 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
     }
     const max = ordered ? MAX_SEQ_BARS : MAX_BARS;
     const bars = all.slice(0, max);
+    // 平均・中央値の線は記録のある棒で（抜けを埋めた 0 の棒は入れない）
     const real = ordered ? bars.filter((b) => b.rows.length) : bars;
+    // いつもと違う: 系列が 1 つで、100% 積み上げでないとき（項目が日付なら同じ曜日・同じ月とも比べられる）
+    const unusual = opts.unusual && n === 1 && opts.stack !== "percent" ? [unusualOf(bars.map((b) => labelTime(b.label)), bars.map((b) => b.values[0]), opts.unusual)] : undefined;
+    const notes = [all.length > max ? `先頭の ${max} 件（他 ${all.length - max} 件は表で確認）` : "", unusualNote(unusual)].filter(Boolean);
     return { kind: "bar", bars, series, otherAt, labelWidth: Math.max(0, ...bars.map((b) => textWidth(b.label))) + 12,
-      note: all.length > max ? `先頭の ${max} 件（他 ${all.length - max} 件は表で確認）` : "",
-      stats: n === 1 ? statsOf(real.map((b) => b.values[0])) : NO_STATS, ...(ordered ? { ordered } : {}) };
+      note: notes.join("。"), stats: n === 1 ? statsOf(real.map((b) => b.values[0])) : NO_STATS, ...(unusual ? { unusual } : {}), ...(ordered ? { ordered } : {}) };
   }
   if (spec.kind === "hist") {
     const pts = view.map((r) => [num(rows[r][spec.x]), r] as const).filter(([v]) => Number.isFinite(v));
@@ -486,9 +503,11 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
   if (lineLike) ylo = Math.min(0, ylo);
   if (ylo === yhi) { ylo -= 1; yhi += 1; }
   const dropped = spec.color >= 0 || groups.length === 1 ? view.length - used : 0;
-  const notes = [merged ? "同じ横軸の行は値を合計して 1 点に表示" : "", dropped > 0 ? `値のない ${dropped} 行は表示なし` : ""].filter(Boolean);
+  // いつもと違う: 折れ線・面の系列ごと（積み上げでないとき）
+  const unusual = opts.unusual && lineLike && !opts.stack ? groups.map((g) => unusualOf(g.points.map((p) => (time ? p.x : NaN)), g.points.map((p) => p.y), opts.unusual!)) : undefined;
+  const notes = [merged ? "同じ横軸の行は値を合計して 1 点に表示" : "", dropped > 0 ? `値のない ${dropped} 行は表示なし` : "", unusualNote(unusual)].filter(Boolean);
   return { kind: spec.kind as "line", groups, time, xlo, xhi, ylo, yhi, labelWidth: 0, note: notes.join("。"),
-    stats: groups.length === 1 ? statsOf(groups[0].points.map((p) => p.y)) : NO_STATS };
+    stats: groups.length === 1 ? statsOf(groups[0].points.map((p) => p.y)) : NO_STATS, ...(unusual ? { unusual } : {}) };
 }
 
 /** カレンダーヒート: 日時の列（横軸の列）の曜日・時などを行と列に、件数（値の列があれば合計）で塗る。 */

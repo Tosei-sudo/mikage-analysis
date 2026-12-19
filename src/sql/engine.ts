@@ -3,7 +3,7 @@
 import type { Database as Db, SqlValue, Sqlite3Static } from "@sqlite.org/sqlite-wasm";
 import { parameters, quoteName } from "./text";
 import { msOfText, partsOf, valueText } from "../core/zone";
-import { stIntersects } from "./geo";
+import { stDistanceKm, stIntersects, stNear } from "./geo";
 
 /** 1 つの表から読む行の上限（超えたらエラー。条件で絞る）。 */
 export const DEFAULT_TABLE_LIMIT = 100_000;
@@ -241,6 +241,9 @@ function addAggregates(db: Db): void {
   }
   // 形状（WKT）が重なるか（ArcGIS の ST_Geometry と同じ名前。ダッシュボードの「位置でつなぐ」も）
   db.createFunction({ name: "st_intersects", arity: 2, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue) => stIntersects(a, b) });
+  // 距離（km）と、km 以内か（ダッシュボードの「近くの記録」。経度・緯度を中ほどの緯度で km の平面にして測る）
+  db.createFunction({ name: "st_distance_km", arity: 2, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue) => stDistanceKm(a, b) });
+  db.createFunction({ name: "st_near", arity: 3, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue, km: SqlValue) => stNear(a, b, typeof km === "bigint" ? Number(km) : km) });
 }
 
 /** 読んだ表を入れた、メモリの中のデータベース。 */

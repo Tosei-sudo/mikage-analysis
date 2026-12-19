@@ -206,18 +206,26 @@ export function loadAreas(): Promise<void> {
       const ii = got.columns.findIndex((c) => c.name.toUpperCase() === idCol);
       const si = got.columns.findIndex((c) => c.name.toUpperCase() === "SHAPE");
       if (ii < 0 || si < 0) throw new Error(`${t.name} に ${idCol} か形状なし`);
+      // 地名でも引けるように（地名の列の層。ID と同じ文字の地名は ID を優先、同じ地名が 2 つなら先のもの）
+      const nameCol = (t.roles.name ?? "NAME").toUpperCase();
+      const ni = got.columns.findIndex((c) => c.name.toUpperCase() === nameCol);
       const wkt = new WKT();
       const out: AreaShapes = new Map();
+      const named: [string, ReturnType<WKT["readGeometry"]>][] = [];
       for (const r of got.rows) {
         const id = r[ii];
         const w = r[si];
         if (id === null || id === undefined || typeof w !== "string") continue;
         try {
-          out.set(String(id).trim(), wkt.readGeometry(w, { dataProjection: "EPSG:4326", featureProjection: "EPSG:3857" }));
+          const g = wkt.readGeometry(w, { dataProjection: "EPSG:4326", featureProjection: "EPSG:3857" });
+          out.set(String(id).trim(), g);
+          const name = ni >= 0 ? r[ni] : null;
+          if (typeof name === "string" && name.trim()) named.push([name.trim(), g]);
         } catch {
           /* 読めない形は飛ばす */
         }
       }
+      for (const [name, g] of named) if (!out.has(name)) out.set(name, g);
       areaShapes.value = out;
     } catch (e) {
       areaProblem.value = `地域の形の取得に失敗: ${(e as Error).message}`;
