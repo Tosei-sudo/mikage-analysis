@@ -78,6 +78,7 @@ export const INPUT_PARTS: InputPart[] = [
   // 追加の部品（思いついたもの）
   { id: "request_board", label: "撮像依頼の有効・無効", hint: "まとめ役が自分のチームの撮像依頼を、申請中・差し戻し・有効・無効の枠へドラッグして承認・差し戻し・却下・停止・再開（承認制の決まりのまま）。カードを押すと選択（詳細・表・地図へ）。ほかのパネルの選択で絞る", size: [9, 10], target: requestTarget(5000, { scope: true }) },
   { id: "request_detail", label: "撮像依頼の詳細", hint: "ほかのパネル（撮像依頼の有効・無効・表・地図）で選んだ撮像依頼の中身（状態・条件・承認後の変更・重なる依頼・承認の記録）。見るだけ", size: [5, 10], target: requestTarget(1, { optional: true }) },
+  { id: "plan_files", label: "撮像計画ファイル出力", hint: "対象日の撮像計画を計算し（ドックの「計算」と同じ）、採用・見送りと順番をドラッグで決めて、確認のうえシステムのファイルを書き出し（出力履歴も）。ほかのパネルの選択でカードを絞る", size: [10, 11], target: requestTarget(5000, { scope: true }) },
 ];
 
 export const inputPart = (id: string | undefined): InputPart | null => INPUT_PARTS.find((x) => x.id === id) ?? null;

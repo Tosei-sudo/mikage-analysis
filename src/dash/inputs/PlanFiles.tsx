@@ -1,0 +1,354 @@
+// 入力「撮像計画ファイル出力」: 対象日の撮像計画を計算し（MIKAGE のドックの「計算」と同じ: 雲量・パス・枠・年間上限）、採用・見送りと
+// 順番をカードのドラッグで決めて、確認のうえシステムのファイルを書き出す（出力履歴・撮像の範囲・繰り上げも。tsudo 2026-12-19:
+// 「ファイル出力コマンドまでできたらいいな」）。採用の中で上下 = 順番、見送りとのあいだ = 手動で採用・見送り（枠を超えても採用）。
+// 計算・詰め直し・書き出しは MIKAGE（mikage/input/plan_files/…）。カードを押すとダッシュボードの選択に。ほかのパネルの選択でカードを絞る。
+import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { CalculatorIcon, FolderOpenIcon, RotateCcwIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Bar, Check, Note, Notice } from "@/components/app";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Spinner } from "@/components/ui/spinner";
+import { status } from "../../core/esri.js";
+import * as st from "../state";
+import {
+  type PlanCard, type PlanDrop, type PlanLane, type PlanState, type PlanView, type Prepared, type Written,
+  PLAN_LANE_WORDS, TAKEN, cardLine, dayChoices, dropOf, lanes, movable, reasonTag, teamsOf,
+} from "../plan-files";
+import { type InputProps, useAct } from "./common";
+
+/** ドラッグと見る動きの大きさ（px）。 */
+const DRAG_PX = 6;
+
+interface Drag {
+  card: PlanCard;
+  x: number;
+  y: number;
+  over: PlanLane | null;
+  before: string | null;
+  drop: PlanDrop | null;
+}
+
+export function PlanFilesInput({ p, state, wall, scope, column, call }: InputProps) {
+  const s = state as PlanState & typeof state;
+  const systems = s.systems ?? [];
+  const stores = s.stores ?? [];
+  const canWrite = s.canWrite === true;
+  const canMove = canWrite && !wall;
+  const [day, setDay] = useState(s.tomorrow ?? "");
+  const [system, setSystem] = useState(systems.length === 1 ? systems[0].system : "");
+  const [store, setStore] = useState(stores[0] ?? "");
+  const [team, setTeam] = useState("");
+  const [view, setView] = useState<PlanView | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const [confirm, setConfirm] = useState<Prepared | null>(null);
+  const [result, setResult] = useState<Written | null>(null);
+  const [localPick, setLocalPick] = useState<Set<string>>(new Set());
+  const act = useAct();
+  const session = useRef(`${p.id}-${Math.random().toString(36).slice(2, 10)}`);
+  const root = useRef<HTMLDivElement>(null);
+  const start = useRef<{ x: number; y: number; card: PlanCard; id: number } | null>(null);
+  const dragged = useRef(false);
+  const days = useMemo(() => dayChoices(s.today ?? "", s.tomorrow ?? ""), [s.today, s.tomorrow]);
+
+  // 選んだ依頼（このパネルの選択）。列がなければこの中だけで
+  const own = st.selections.value.find((x) => x.panel === p.id);
+  const picked = column ? new Set((own && !own.not && own.dims.length === 1 && own.dims[0] === column ? own.tuples : []).map((t) => String(t[0]))) : localPick;
+  const cards = (view?.cards ?? []).filter((c) => !scope || scope.has(c.id));
+  const lane = lanes(cards, team);
+  const teams = teamsOf(view?.cards ?? []);
+  const targetLabel = systems.find((x) => x.system === (view?.target ?? system))?.label ?? "";
+
+  // ---- MIKAGE への頼み ----
+  const change = (body: Record<string, unknown>) => void act.run(async () => {
+    setResult(null);
+    setView(await call<PlanView>("change", { session: session.current, ...body }));
+  });
+  const run = () => void act.run(async () => {
+    setResult(null);
+    setConfirm(null);
+    setView(await call<PlanView>("run", { session: session.current, store, day, system }));
+  });
+  const chooseSystem = (v: string) => {
+    setSystem(v);
+    if (view) change({ op: "system", system: v });
+  };
+  const chooseDay = (v: string) => {
+    setDay(v);
+    if (view && view.day !== v) {
+      setView(null);
+      setResult(null);
+    }
+  };
+  const prepare = () => void act.run(async () => {
+    setResult(null);
+    const v = await call<Prepared>("prepare", { session: session.current });
+    if (!v.ok) act.setError(v.text ?? "");
+    else setConfirm(v);
+  });
+  const write = (replace: boolean) => {
+    const c = confirm;
+    setConfirm(null);
+    if (!c?.token) return;
+    void act.run(async () => {
+      const v = await call<Written>("write", { session: session.current, token: c.token, replace });
+      setResult(v);
+      setView((x) => (x ? { ...x, folders: v.folders } : x));
+      status(v.text.split("\n")[0], v.ok ? undefined : "warn");
+    });
+  };
+  const open = (folder: string) => void act.run(async () => {
+    const v = await call<{ message?: string }>("open", { session: session.current, folder });
+    if (v.message) status(v.message);
+  });
+
+  const choose = (c: PlanCard, add: boolean) => {
+    if (column) st.selectKeys(p, column, [c.id], c.name, add);
+    else {
+      const next = new Set(add ? localPick : []);
+      if (localPick.has(c.id) && (add || localPick.size === 1)) next.delete(c.id);
+      else next.add(c.id);
+      setLocalPick(next);
+    }
+  };
+
+  // ---- ドラッグ（マウス・ペン・タッチ） ----
+  const at = (x: number, y: number, card: PlanCard): { over: PlanLane | null; before: string | null } => {
+    const el = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-lane]");
+    if (!el || !root.current?.contains(el)) return { over: null, before: null };
+    const over = el.dataset.lane as PlanLane;
+    if (over !== "taken") return { over, before: null };
+    const items = [...el.querySelectorAll<HTMLElement>("[data-key]")].filter((x) => x.dataset.key !== card.key);
+    const next = items.find((x) => {
+      const r = x.getBoundingClientRect();
+      return y < r.top + r.height / 2;
+    });
+    return { over, before: next?.dataset.key ?? null };
+  };
+  const down = (e: ReactPointerEvent<HTMLElement>, c: PlanCard) => {
+    if (!canMove || !movable(c) || e.button !== 0 || act.busy) return;
+    start.current = { x: e.clientX, y: e.clientY, card: c, id: e.pointerId };
+    dragged.current = false;
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const moveTo = (e: ReactPointerEvent<HTMLElement>) => {
+    const s0 = start.current;
+    if (!s0 || s0.id !== e.pointerId) return;
+    if (!drag && Math.hypot(e.clientX - s0.x, e.clientY - s0.y) < DRAG_PX) return;
+    dragged.current = true;
+    const { over, before } = at(e.clientX, e.clientY, s0.card);
+    setDrag({ card: s0.card, x: e.clientX, y: e.clientY, over, before, drop: over ? dropOf(s0.card, over, before, lane.taken) : null });
+  };
+  const up = (e: ReactPointerEvent<HTMLElement>) => {
+    const s0 = start.current;
+    if (!s0 || s0.id !== e.pointerId) return;
+    start.current = null;
+    const d = drag;
+    setDrag(null);
+    if (!d) return;
+    const { over, before } = at(e.clientX, e.clientY, s0.card);
+    const drop = over ? dropOf(s0.card, over, before, lane.taken) : null;
+    if (drop) change({ op: drop.op, keys: drop.keys, ...(drop.before ? { before: drop.before } : {}), ...(drop.last ? { last: true } : {}) });
+  };
+  const cancel = () => {
+    start.current = null;
+    setDrag(null);
+  };
+
+  // 対象日・システムが変わったら確認を閉じる
+  useEffect(() => setConfirm(null), [day, system]);
+
+  // ---- 見せ方 ----
+  const badge = (text: string, tone = "", title?: string) => (
+    <Badge variant="outline" title={title} className={cn("font-normal", tone)}>{text}</Badge>
+  );
+  const amber = "border-amber-300 bg-amber-50 text-amber-700";
+  const blue = "border-sky-300 bg-sky-50 text-sky-700";
+
+  const cardView = (c: PlanCard, n: number | null) => {
+    const taken = c.result === TAKEN;
+    const tag = taken ? "" : reasonTag(c);
+    const line = (
+      <div className="flex flex-wrap items-center gap-1">
+        {n !== null ? <span className="w-4 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{n}</span> : null}
+        <span className="font-medium">{c.name}</span>
+        {c.times ? badge(c.times) : null}
+        {badge(c.group || "チームなし")}
+        {taken && c.together ? badge(`まとめ ${c.together} 件`, blue, c.merged) : null}
+        {c.member ? badge("同乗", blue, c.merged) : null}
+        {c.boost && c.boost.offer ? badge(`繰り上げ +${c.boost.offer}`, amber, c.boost.reason) : null}
+        {c.manual === TAKEN ? badge("手動で採用", blue) : null}
+        {tag ? badge(tag, tag === "手動で見送り" ? "" : amber, c.reason) : null}
+        {c.pinned ? badge(`書き出し済み（${c.pinned.split(" ")[0]}）`, "text-muted-foreground", "ほかのシステムで書き出し済み（動かせない）") : null}
+        {c.carried ? badge("前日から") : null}
+        {!view?.target && c.system && taken ? <span className="ml-auto text-[11px] text-muted-foreground">{c.system}</span> : null}
+      </div>
+    );
+    return (
+      <div
+        key={c.key}
+        data-key={c.key}
+        data-request={c.id}
+        data-result={c.result}
+        role="button"
+        tabIndex={0}
+        title={[...c.notes, canMove && movable(c) ? "ドラッグで順番・採用と見送り。押すと選択（Ctrl で複数）" : "押すと選択（Ctrl で複数）"].filter(Boolean).join("\n")}
+        onPointerDown={(e) => down(e, c)}
+        onPointerMove={moveTo}
+        onPointerUp={up}
+        onPointerCancel={cancel}
+        onClick={(e: ReactMouseEvent) => {
+          if (dragged.current) {
+            dragged.current = false;
+            return;
+          }
+          choose(c, e.ctrlKey || e.metaKey || e.shiftKey);
+        }}
+        className={cn(
+          "planCard select-none rounded-md border bg-background px-2 py-1 text-left",
+          canMove && movable(c) ? "cursor-grab touch-none" : "cursor-pointer",
+          c.sub && "ml-4",
+          picked.has(c.id) && "border-primary bg-primary/5 ring-1 ring-inset ring-primary",
+          drag?.card.key === c.key && "opacity-40",
+        )}
+      >
+        {line}
+        <div className={cn("text-xs text-muted-foreground", n !== null && "pl-5")}>{cardLine(c)}</div>
+        {c.warnings.length ? <div className={cn("text-[11px] text-amber-700", n !== null && "pl-5")}>{c.warnings.join("・")}</div> : null}
+        {c.boost && c.boost.offer ? (
+          <div className={cn("text-xs", n !== null && "pl-5")} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+            <Check checked={c.boost.taken} disabled={!canMove || act.busy} label={`${c.name}を繰り上げる`} className="text-xs" onChange={(v) => change({ op: "boost", keys: [c.key], on: v })}>繰り上げる</Check>
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+  const insertLine = (before: string | null) => (drag && drag.over === "taken" && drag.drop && drag.before === before ? (
+    <div key={`line-${before ?? "end"}`} className="planInsert relative h-0.5 shrink-0 rounded bg-primary">
+      <span className="absolute -top-2 right-1 rounded bg-primary px-1.5 text-[10px] leading-4 text-primary-foreground">{drag.drop.word}</span>
+    </div>
+  ) : null);
+  const zone = (k: PlanLane) => cn(drag && drag.over === k && (drag.drop ? "border-primary bg-primary/5" : "border-dashed"));
+
+  if (!canWrite) return <Note className="p-1">撮像計画ファイル出力は撮像計画の担当だけ（MIKAGE の担当）</Note>;
+  const writeWord = view?.target ? `${targetLabel || view.target} を書き出し` : "書き出し";
+  const taken = lane.taken;
+  const held = lane.held;
+
+  return (
+    <div ref={root} className="planFiles flex h-full min-h-[22rem] flex-col gap-1.5 text-sm">
+      <Bar className="shrink-0 flex-wrap">
+        <span className="text-xs text-muted-foreground">対象日</span>
+        <NativeSelect size="sm" value={day} aria-label="対象日" onChange={(e) => chooseDay(e.target.value)}>
+          {days.map(([v, w]) => <NativeSelectOption key={v} value={v}>{w}</NativeSelectOption>)}
+        </NativeSelect>
+        {stores.length > 1 ? (
+          <NativeSelect size="sm" value={store} aria-label="保存先" onChange={(e) => { setStore(e.target.value); setView(null); }}>
+            {stores.map((x) => <NativeSelectOption key={x} value={x}>{x}</NativeSelectOption>)}
+          </NativeSelect>
+        ) : null}
+        <span className="text-xs text-muted-foreground">システム</span>
+        <NativeSelect size="sm" value={view ? view.target : system} aria-label="システム" disabled={act.busy} onChange={(e) => chooseSystem(e.target.value)}>
+          <NativeSelectOption value="">すべて</NativeSelectOption>
+          {systems.map((x) => <NativeSelectOption key={x.system} value={x.system}>{x.label}</NativeSelectOption>)}
+        </NativeSelect>
+        {teams.length > 1 ? (
+          <>
+            <span className="text-xs text-muted-foreground">チーム</span>
+            <NativeSelect size="sm" value={team} aria-label="チーム" onChange={(e) => setTeam(e.target.value)}>
+              <NativeSelectOption value="">すべて</NativeSelectOption>
+              {teams.map((x) => <NativeSelectOption key={x} value={x}>{x}</NativeSelectOption>)}
+            </NativeSelect>
+          </>
+        ) : null}
+        <Button size="sm" variant="outline" className="planRun" disabled={act.busy || !day} onClick={run}><CalculatorIcon />計算</Button>
+        {act.busy ? <Spinner className="size-3" /> : null}
+        {scope ? <Badge variant="outline" className="border-primary/40 bg-primary/5 font-normal text-primary" title="ほかのパネルで選んだもので絞り込み中">ほかのパネルの選択で絞り込み（{scope.size} 件中）</Badge> : null}
+      </Bar>
+      {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
+      {!view ? (
+        <Note className="py-2">対象日とシステムを選んで「計算」（MIKAGE の「撮像計画ファイル出力」と同じ計算: 雲量・パス・枠・年間上限）</Note>
+      ) : (
+        <>
+          {view.quota.length ? (
+            <div className={cn("planQuota shrink-0 rounded-md border px-2 py-1 text-xs", view.low ? amber : "bg-muted/40 text-muted-foreground")}>{view.quota.join("　・　")}</div>
+          ) : null}
+          {view.text ? <Note className="planText shrink-0 whitespace-pre-wrap">{view.text}</Note> : null}
+          <div className="planGrid grid min-h-0 flex-1 grid-cols-[3fr_2fr] gap-1.5">
+            <section className={cn("planLane flex min-h-0 flex-col gap-1 rounded-lg border bg-muted/40 p-1.5", zone("taken"))} data-lane="taken" aria-label="採用">
+              <div className="flex shrink-0 items-center gap-1.5 px-0.5 text-xs">
+                <span className="size-2 rounded-full bg-green-600" />
+                <span className="font-medium">{PLAN_LANE_WORDS.taken} {taken.length} 件</span>
+                <Note className="text-[11px]">上から優先</Note>
+                <Note className="ml-auto text-[11px]">{view.rooms.map((r) => r.text).filter(Boolean).join("　")}</Note>
+              </div>
+              <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-auto">
+                {taken.flatMap((c, i) => [insertLine(c.key), cardView(c, i + 1)])}
+                {insertLine(null)}
+                {!taken.length ? <Note className="px-1 text-xs">採用の依頼なし</Note> : null}
+              </div>
+            </section>
+            <section className={cn("planLane flex min-h-0 flex-col gap-1 rounded-lg border bg-muted/60 p-1.5", zone("held"))} data-lane="held" aria-label="見送り">
+              <div className="flex shrink-0 items-center gap-1.5 px-0.5 text-xs">
+                <span className="size-2 rounded-full bg-zinc-400" />
+                <span className="font-medium">{PLAN_LANE_WORDS.held} {held.length} 件</span>
+                <Note className="ml-auto text-[11px]">採用へ入れると枠を超えても採用</Note>
+              </div>
+              <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-auto">
+                {held.map((c) => cardView(c, null))}
+                {!held.length ? <Note className="px-1 text-xs">見送りの依頼なし</Note> : null}
+              </div>
+            </section>
+          </div>
+          {result ? (
+            <div className="planResult shrink-0">
+              <Notice tone={result.ok ? "info" : "warn"}>{result.text}</Notice>
+            </div>
+          ) : null}
+          <Bar className="shrink-0">
+            {view.folders.map((f) => (
+              <Button key={f} size="xs" variant="ghost" className="planOpen max-w-80" title={f} disabled={act.busy || wall} onClick={() => open(f)}>
+                <FolderOpenIcon /><span className="overflow-hidden text-ellipsis whitespace-nowrap">フォルダを開く（{f}）</span>
+              </Button>
+            ))}
+            <div className="ml-auto flex items-center gap-1.5">
+              <Button size="sm" variant="outline" className="planReset" disabled={!canMove || act.busy} onClick={() => change({ op: "reset" })}><RotateCcwIcon />初期化</Button>
+              <Button size="sm" className="planWrite" disabled={!canMove || act.busy || !view.counts.taken} onClick={prepare}>{writeWord}</Button>
+            </div>
+          </Bar>
+        </>
+      )}
+      {drag ? (
+        <div className="planGhost pointer-events-none fixed z-50 flex max-w-72 flex-col gap-0.5" style={{ left: drag.x + 12, top: drag.y + 8 }}>
+          <div className="rotate-[-2deg] rounded-md border bg-background px-2.5 py-1.5 text-sm shadow-xl"><span className="font-medium">{drag.card.name}</span></div>
+          {drag.drop && drag.over === "held" ? <span className="w-fit rounded bg-primary px-1.5 py-0.5 text-[11px] text-white">{drag.drop.word}</span> : null}
+        </div>
+      ) : null}
+      {confirm ? (
+        <Dialog open onOpenChange={(v) => { if (!v) setConfirm(null); }}>
+          <DialogContent className="planConfirm sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle>書き出し（{confirm.label || targetLabel || "すべてのシステム"}）</DialogTitle>
+              <DialogDescription>{confirm.files} 件のファイルを書き出し、出力履歴を保存</DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-col gap-1 text-sm">
+              {(confirm.lines ?? []).map((x) => <div key={x} className="break-all">{x}</div>)}
+              {confirm.earlierLine ? <div className="text-amber-700">{confirm.earlierLine}</div> : null}
+            </div>
+            <DialogFooter>
+              {confirm.earlier ? (
+                <>
+                  <Button className="planReplace" onClick={() => write(true)}>置き換えて書き出し</Button>
+                  <Button variant="outline" className="planAdd" onClick={() => write(false)}>追加して書き出し</Button>
+                </>
+              ) : <Button className="planGo" onClick={() => write(true)}>書き出し</Button>}
+              <Button variant="outline" onClick={() => setConfirm(null)}>取消</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+    </div>
+  );
+}
