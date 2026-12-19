@@ -10,6 +10,7 @@ import { MapView } from "@/ui/map/MapView";
 import { FeedView } from "@/feed/FeedView";
 import { DashView } from "@/dash/DashView";
 import { servedByMikage } from "@/core/mikage";
+import { wayLines, wayText } from "@/core/direct";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
@@ -48,7 +49,8 @@ function Header() {
         </TabsList>
       </Tabs>
       <span className="flex-1" />
-      <span id="signState" className="min-w-0 overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground" title={G.signState.value}>{G.signState.value}</span>
+      <span id="signState" className="min-w-0 overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground"
+        title={mikageOn ? wayLines.value.join("\n") || wayText.value : G.signState.value}>{mikageOn ? wayText.value : G.signState.value}</span>
       {mikageOn ? null : <Button id="btnSignIn" variant="outline" size="sm" disabled={!ready} onClick={() => void ui.signInAll()}>サインイン…</Button>}
       <Button id="btnAbout" variant="ghost" size="sm" title="版・動作・同梱したライブラリのライセンス" onClick={() => ui.about()}>このツールについて</Button>
     </header>

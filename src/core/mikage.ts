@@ -1,6 +1,8 @@
 // MIKAGE から開いたとき（MIKAGE の「解析・処理 ▸ 統合データ分析（ブラウザ）」。MIKAGE の中の小さな Web サーバー、127.0.0.1）:
-// 設定ファイルは MIKAGE が使っているもの、サーバーへの読み込みは MIKAGE を通す（MIKAGE のサインイン・プロキシ・時間帯の設定のまま）。
-// MIKAGE の側（QGIS_SKYWATCH の mikage/core/analysis_server.py）も、設定ファイルの表のレイヤーの情報と query しか通さない。
+// 設定ファイルは MIKAGE が使っているもの。サーバーへの読み込みは、MIKAGE にもらったトークンでこのページから直接（core/direct.ts）。
+// 直接読めないレイヤーは MIKAGE を通す（MIKAGE のサインイン・プロキシ・時間帯の設定のまま）。
+// MIKAGE の側（QGIS_SKYWATCH の mikage/core/analysis_server.py）は、設定ファイルの表のレイヤーの情報と query しか通さず、
+// トークンもそのレイヤーにしか渡さない。
 
 export const mikage = {
   /** MIKAGE から開いている。 */
@@ -11,6 +13,8 @@ export const mikage = {
   map: false,
   /** ダッシュボードの「言葉で作る」が使えるか（MIKAGE の生成 AI「ミカゲと話す」の設定あり）。 */
   words: false,
+  /** サーバーをこのページから直接読むか（設定ファイルの analysisDirect。core/direct.ts）。 */
+  direct: false,
 };
 
 /** ダッシュボードの「MIKAGE の地図で見る」を出すか。 */
@@ -31,6 +35,8 @@ export interface MikageSettings {
   qgisMap?: boolean;
   /** 「言葉で作る」が使えるか（古い MIKAGE にはない: 使えない）。 */
   words?: boolean;
+  /** サーバーをこのページから直接読むか（古い MIKAGE にはない: MIKAGE 経由）。 */
+  direct?: boolean;
 }
 
 /** MIKAGE の設定ファイル（MIKAGE から開いていなければ null）。 */

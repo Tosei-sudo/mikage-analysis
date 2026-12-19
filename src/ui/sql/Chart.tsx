@@ -194,11 +194,13 @@ function gridRect(chart: EChartsType): { x: number; y: number; width: number; he
   return grid?.coordinateSystem?.getRect() ?? null;
 }
 
-/** 印の真ん中（画面の座標。試験で押すため）。el はグラフの枠かその中。 */
+/** 印の真ん中（画面の座標。試験で押すため）。el はグラフの枠かその中。描いている途中（動き）は null
+ * （伸びている途中の棒は真ん中を押しても当たらない）。 */
 export function markAt(el: Element, seriesId = "v0", index = 0): { x: number; y: number } | null {
   const node = el.matches(".echart") ? el : el.querySelector(".echart");
   const chart = node ? echarts.getInstanceByDom(node as HTMLElement) : undefined;
   if (!chart || !node) return null;
+  if ((chart.getZr() as unknown as { animation?: { isFinished?(): boolean } }).animation?.isFinished?.() === false) return null;
   type Data = { getItemLayout(i: number): unknown; count(): number };
   const s = (chart as unknown as { getModel(): { getSeries(): { id: string; getData(): Data }[] } }).getModel().getSeries().find((x) => x.id === seriesId);
   if (!s || index >= s.getData().count()) return null;

@@ -9,6 +9,7 @@ import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { chartReady, markPoint } from "./chart";
+import { notARead } from "./reads";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -89,9 +90,8 @@ beforeAll(async () => {
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   page.on("request", (r) => {
-    if (/\/(FeatureServer|MapServer)\//.test(r.url())) writes.push(r.url());
-    const body = r.postData() ?? "";
-    if (r.url().endsWith("mikage/esri") && !/"url":"[^"]*\/(query|FeatureServer\/\d+|MapServer\/\d+)"/.test(body)) writes.push(body);
+    const write = notARead(r);
+    if (write) writes.push(write);
   });
   await page.goto(url);
   await ready(page);
