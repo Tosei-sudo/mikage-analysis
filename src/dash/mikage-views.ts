@@ -100,13 +100,16 @@ export function addInput(id: string): void {
   if (part.target) {
     const t = part.target;
     const tables = sql.tables.peek().filter((x) => x.kind === t.kind);
-    if (!tables.length) {
+    // 一覧を自分で出す部品は、表がなくても出す（ほかのパネルの選択で絞らないだけ）
+    if (!tables.length && !t.scope) {
       status(`設定ファイルに${t.word}の表なし`, "bad");
       return;
     }
     const plain = new Set(tables.map((x) => `select * from ${x.name}`.toLowerCase()));
     const had = l.data.find((d) => plain.has(d.text.trim().replace(/\s+/g, " ").toLowerCase())) ?? l.data.find((d) => referenced(d.text, tables.map((x) => x.name)).length);
-    if (had) {
+    if (!tables.length) {
+      // データなし
+    } else if (had) {
       data = had.name;
       time = had.time && had.time !== "-" ? had.time : "";
     } else {
