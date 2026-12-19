@@ -62,7 +62,7 @@ function GoalChart({ goal, digits, unit, limit }: { goal: Goal; digits: number |
         type: "time", min: goal.start, max: goal.end, axisLine: { lineStyle: { color: c.grid } }, splitLine: { show: false },
         axisLabel: { color: c.muted, hideOverlap: true, formatter: (v: number) => dayText(v).slice(5).replace("-", "/") },
       },
-      yAxis: { type: "value", min: 0, splitLine: { lineStyle: { color: c.grid } }, axisLabel: { color: c.muted, formatter: (v: number) => fmtDigits(v, digits) } },
+      yAxis: { type: "value", min: 0, splitNumber: 3, splitLine: { lineStyle: { color: c.grid } }, axisLabel: { color: c.muted, hideOverlap: true, formatter: (v: number) => fmtDigits(v, digits) } },
       series: [
         ...(goal.lastYear.length ? [{ name: "去年", type: "line", data: goal.lastYear, showSymbol: false, lineStyle: { width: 1.5, color: c.muted, opacity: 0.6 }, itemStyle: { color: c.muted }, z: 1 }] : []),
         { name: "累計", type: "line", data: goal.path, showSymbol: false, lineStyle: { width: 2.5, color: line }, itemStyle: { color: line }, areaStyle: { color: line, opacity: 0.08 }, z: 3 },
@@ -74,7 +74,7 @@ function GoalChart({ goal, digits, unit, limit }: { goal: Goal; digits: number |
         }] : []),
         {
           name: "今日", type: "line", data: [], silent: true,
-          markLine: { symbol: "none", label: { formatter: "今日", position: "insideEndTop", color: c.muted, fontSize: 10 }, lineStyle: { color: c.muted, type: "dotted", width: 1 }, data: [{ xAxis: goal.now }] },
+          markLine: { symbol: "none", label: { formatter: "今日", position: "insideStartTop", color: c.muted, fontSize: 10 }, lineStyle: { color: c.muted, type: "dotted", width: 1 }, data: [{ xAxis: goal.now }] },
         },
       ],
     }, true);

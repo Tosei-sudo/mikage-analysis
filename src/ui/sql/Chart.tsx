@@ -173,7 +173,7 @@ export function Chart({ columns, rows, view, spec, selected, onSelect, look, sma
   const grid = brush && inst.current ? gridRect(inst.current) : null;
   return (
     <div className={cn(CHART.box, small && SMALL_BOX)} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { brushRef.current = null; setBrush(null); }}>
-      <div ref={host} className="echart absolute inset-1" role="img" aria-label={`${columns[spec.x] ?? ""} のグラフ`} data-kind={model?.kind ?? ""} />
+      <div ref={host} className={cn("echart absolute inset-1", model?.note && "bottom-6")} role="img" aria-label={`${columns[spec.x] ?? ""} のグラフ`} data-kind={model?.kind ?? ""} />
       {brush && grid ? (
         <div className="brush pointer-events-none absolute border border-dashed border-primary bg-accent/50"
           style={model?.kind === "line" || model?.kind === "area"
