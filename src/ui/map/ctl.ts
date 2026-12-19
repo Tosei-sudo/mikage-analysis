@@ -24,7 +24,8 @@ import { build, radiusOf, type Built } from "../../map/build";
 import { binPoints, type Cell } from "../../map/grid";
 import { heatLayer } from "../../map/heat";
 import { OTHER, cssColor, valueScale, withAlpha, type Scale } from "../../map/colors";
-import { baseLayer, viaMikageUrl } from "../../map/basemap";
+import { baseLayer } from "../../map/basemap";
+import { baseWay } from "../../map/base-way";
 import { mikage } from "../../core/mikage";
 import { DRAW_LABEL, AGG_LABEL } from "../../map/spec";
 import * as sql from "../sql/state";
@@ -421,8 +422,8 @@ async function setBase(id: string): Promise<void> {
   const b = ms.baseMaps().find((x) => x.id === id);
   if (!b) return;
   try {
-    // MIKAGE から開いたときは MIKAGE を通して読む（サーバーの CORS の設定が要らない。画像にもできる）
-    const layer = await baseLayer(b, mikage.on ? viaMikageUrl : undefined);
+    // MIKAGE から開いたときは地図のサーバーへ直接（届かない地図は MIKAGE を通す。どちらも画像にできる）
+    const layer = await baseLayer(b, await baseWay(b));
     if (baseFor !== id) return;
     layer.setZIndex(0);
     base = layer;

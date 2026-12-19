@@ -1,6 +1,6 @@
 // 背景地図（MIKAGE の設定ファイルの baseMaps・defaultBaseMap と同じ決まり。mikage/core/basemaps.py）。
 // 地図のタイルは設定ファイルの URL から読む（ページの部品ではなく、表の URL と同じ「読み先」）。何も選ばなければ読まない。
-// MIKAGE から開いたときは MIKAGE を通して読む（via。サーバーの CORS の設定が要らず、MIKAGE のサインイン・プロキシのまま）。
+// MIKAGE から開いたときは、地図のサーバーへ直接読み、読めない地図は MIKAGE を通す（読み方は src/map/base-way.ts の Way）。
 import LayerGroup from "ol/layer/Group";
 import TileLayer from "ol/layer/Tile";
 import VectorTileLayer from "ol/layer/VectorTile";
@@ -8,6 +8,11 @@ import XYZ from "ol/source/XYZ";
 import VectorTileSource from "ol/source/VectorTile";
 import MVT from "ol/format/MVT";
 import TileGrid from "ol/tilegrid/TileGrid";
+import TileState from "ol/TileState";
+import type ImageTile from "ol/ImageTile";
+import type VectorTile from "ol/VectorTile";
+import type { LoadFunction } from "ol/Tile";
+import type { FeatureLike } from "ol/Feature";
 import { Fill, Stroke, Style } from "ol/style";
 import type BaseLayer from "ol/layer/Base";
 import { type EsriService, tileScheme } from "./tile-scheme";
@@ -171,37 +176,82 @@ export function viaMikageUrl(url: string): string {
   return "mikage/base?u=" + encodeURIComponent(url).replace(/%7B(-?[a-z]+)%7D/gi, "{$1}");
 }
 
-async function getJson(url: string): Promise<GlStyle> {
-  const res = await fetch(url, { credentials: "omit" });
+/**
+ * 背景地図の読み方（MIKAGE から開いたとき、src/map/base-way.ts）。via: 読み先の書き換え（MIKAGE を通す）。
+ * load: 直接の読み込み（トークンを付け、地図のサーバーに届かなければ MIKAGE を通す）。どちらもなければ URL のまま。
+ */
+export interface Way {
+  via?: (url: string) => string;
+  load?: (url: string) => Promise<Response>;
+}
+
+async function getJson(url: string, way?: Way): Promise<GlStyle> {
+  const res = way?.load ? await way.load(url) : await fetch(way?.via ? way.via(url) : url, { credentials: "omit" });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}（${url}）`);
   return (await res.json()) as GlStyle;
+}
+
+/** 画像のタイルを load で読む（ページの中の blob にするので、地図を画像にできる）。 */
+function imageLoader(load: (url: string) => Promise<Response>): LoadFunction {
+  return (tile, src) => {
+    const img = (tile as ImageTile).getImage() as HTMLImageElement;
+    load(src)
+      .then(async (r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        const u = URL.createObjectURL(await r.blob());
+        const done = () => URL.revokeObjectURL(u);
+        img.addEventListener("load", done, { once: true });
+        img.addEventListener("error", done, { once: true });
+        img.src = u;
+      })
+      .catch(() => tile.setState(TileState.ERROR));
+  };
+}
+
+/** ベクトルタイルを load で読む。 */
+function vectorLoader(load: (url: string) => Promise<Response>): LoadFunction {
+  return (tile, src) => {
+    const t = tile as VectorTile<FeatureLike>;
+    t.setLoader((extent, _resolution, projection) => {
+      load(src)
+        .then(async (r) => {
+          if (!r.ok) throw new Error(String(r.status));
+          const data = await r.arrayBuffer();
+          t.setFeatures(t.getFormat().readFeatures(data, { extent, featureProjection: projection }) as FeatureLike[]);
+        })
+        .catch(() => t.setState(TileState.ERROR));
+    });
+  };
 }
 
 /** 線と面を灰色で描く（スタイルのない {z}/{x}/{y}.pbf のタイル）。 */
 const plainVector = new Style({ stroke: new Stroke({ color: "rgba(110,118,132,0.7)", width: 0.8 }), fill: new Fill({ color: "rgba(160,168,180,0.18)" }) });
 
-/** 背景地図の層（いちばん下に置く）。スタイルの読み込みに失敗したら投げる。via は読み先の書き換え（MIKAGE を通す）。 */
-export async function baseLayer(b: BaseMap, via: (url: string) => string = (u) => u): Promise<BaseLayer> {
+/** 背景地図の層（いちばん下に置く）。スタイルの読み込みに失敗したら投げる。way は読み方（MIKAGE から開いたとき）。 */
+export async function baseLayer(b: BaseMap, way?: Way): Promise<BaseLayer> {
   const url = resolveUrl(b.url);
   if (!url) throw new Error(`相対パスの URL（${b.url}）は、ページを http で開いたときのみ取得可能`);
   const attributions = b.attributions || undefined;
+  const via = way?.load ? (u: string) => u : way?.via ?? ((u: string) => u);
+  const load = way?.load;
   if (b.type === "xyz") {
-    return new TileLayer({ source: new XYZ({ url: via(url), maxZoom: b.maxZoom, crossOrigin: "anonymous", attributions }) });
+    return new TileLayer({ source: new XYZ({ url: via(url), maxZoom: b.maxZoom, crossOrigin: "anonymous", attributions, ...(load ? { tileLoadFunction: imageLoader(load) } : {}) }) });
   }
   if (b.type === "mvt") {
-    return new VectorTileLayer({ source: new VectorTileSource({ url: via(url), format: new MVT(), maxZoom: b.maxZoom, attributions }), style: plainVector, declutter: true });
+    return new VectorTileLayer({ source: new VectorTileSource({ url: via(url), format: new MVT(), maxZoom: b.maxZoom, attributions, ...(load ? { tileLoadFunction: vectorLoader(load) } : {}) }), style: plainVector, declutter: true });
   }
   // webfonts: false … 文字の形をネットから読まない（字はブラウザの字体で描く）
-  const options = (styleUrl: string) => ({ styleUrl, webfonts: false as const, ...(via(url) !== url ? { transformRequest: (u: string) => via(u) } : {}) });
+  const transformRequest = load ? (u: string) => load(u) : via(url) !== url ? (u: string) => via(u) : null;
+  const options = (styleUrl: string) => ({ styleUrl, webfonts: false as const, ...(transformRequest ? { transformRequest } : {}) });
   if (b.type === "esri") {
     const server = url.split("?", 1)[0].replace(/\/+$/, "");
     const styleUrl = b.style ? resolveUrl(b.style) ?? `${server}/resources/styles/root.json` : `${server}/resources/styles/root.json`;
-    const [s, service] = await Promise.all([getJson(via(styleUrl)), getJson(via(`${server}?f=json`))]);
-    return esriLayer(absolutize(esriStyle(s, service as never, server), styleUrl), service as EsriService, options(styleUrl), via, attributions);
+    const [s, service] = await Promise.all([getJson(styleUrl, way), getJson(`${server}?f=json`, way)]);
+    return esriLayer(absolutize(esriStyle(s, service as never, server), styleUrl), service as EsriService, options(styleUrl), via, load, attributions);
   }
   const { apply } = await import("ol-mapbox-style");
   const group = new LayerGroup();
-  const style = await getJson(via(url));
+  const style = await getJson(url, way);
   const missing = rewritePmtiles(style);
   if (missing.length) throw new Error(`PMTiles（${missing.join("、")}）は読み込み不可。{z}/{x}/{y} のタイルの URL のスタイルに変更`);
   absolutize(style, url);
@@ -214,7 +264,7 @@ export async function baseLayer(b: BaseMap, via: (url: string) => string = (u) =
  * ArcGIS の VectorTileServer の層。タイルはサーバーの区切り方（tileInfo）のまま読む（Web メルカトルでなければ、地図の上で座標を変えて描く）。
  * ol-mapbox-style にタイルの読み方を任せると、Web メルカトルの標準の区切りと決めつけるため。
  */
-async function esriLayer(style: GlStyle, service: EsriService, options: Record<string, unknown>, via: (url: string) => string, attributions: string | undefined): Promise<BaseLayer> {
+async function esriLayer(style: GlStyle, service: EsriService, options: Record<string, unknown>, via: (url: string) => string, load: ((url: string) => Promise<Response>) | undefined, attributions: string | undefined): Promise<BaseLayer> {
   const scheme = tileScheme(service);
   const src = Object.values(style.sources ?? {}).find((s) => s.type === "vector");
   const tiles = Array.isArray(src?.tiles) ? (src.tiles as string[]) : [];
@@ -223,6 +273,7 @@ async function esriLayer(style: GlStyle, service: EsriService, options: Record<s
     projection: scheme.projection,
     tileGrid: new TileGrid({ origin: scheme.origin, resolutions: scheme.resolutions, tileSize: scheme.tileSize, minZoom: scheme.minZoom, extent: scheme.extent }),
     urls: tiles.map(via),
+    ...(load ? { tileLoadFunction: vectorLoader(load) } : {}),
     // ol-mapbox-style のスタイルは、タイルの中の層の名前を mvt:layer で見る
     format: new MVT({ layerName: "mvt:layer" }),
     attributions,

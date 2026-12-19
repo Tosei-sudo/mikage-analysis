@@ -29,7 +29,7 @@ const relayed: string[] = [];
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
 const PYTHON = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
 
-// 背景地図のタイルを出す手元のサーバー（CORS の応答なし。MIKAGE を通せば読める）
+// 背景地図のタイルを出す手元のサーバー（/tiles/ は CORS の応答なし: 直接は読めず MIKAGE を通す。/open/ は CORS を許す: 直接読む）
 let tiles: Server;
 let tilePort = 0;
 const tileAsked: string[] = [];
@@ -55,7 +55,7 @@ async function startMock(): Promise<string> {
 /** 模擬サーバーの設定ファイルに、手元のタイルの背景地図（はじめから選ぶ）を足し、画像カタログの表を中継を通すようにしたもの。 */
 function configWithTiles(mockConfig: string): string {
   const out = join(tmp, "config.mock.jsonc");
-  const code = `import json, sys\nfrom mikage.core.config import load_jsonc\nc = load_jsonc(open(sys.argv[1], encoding="utf-8-sig").read())\nc["baseMaps"] = [{"id": "local", "label": "手元のタイル", "url": "http://127.0.0.1:${tilePort}/tiles/{z}/{x}/{y}.png", "attributions": "手元"}]\nc["defaultBaseMap"] = "local"\nfor x in c["imageCatalogs"]: x["url"] = x["url"].replace(":${MOCK}/", ":${relayPort}/")\njson.dump(c, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False)`;
+  const code = `import json, sys\nfrom mikage.core.config import load_jsonc\nc = load_jsonc(open(sys.argv[1], encoding="utf-8-sig").read())\nc["baseMaps"] = [{"id": "local", "label": "手元のタイル", "url": "http://127.0.0.1:${tilePort}/tiles/{z}/{x}/{y}.png", "attributions": "手元"}, {"id": "open", "label": "CORS を許すタイル", "url": "http://127.0.0.1:${tilePort}/open/{z}/{x}/{y}.png", "attributions": "手元"}]\nc["defaultBaseMap"] = "local"\nfor x in c["imageCatalogs"]: x["url"] = x["url"].replace(":${MOCK}/", ":${relayPort}/")\njson.dump(c, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False)`;
   const r = spawnSync(PYTHON, ["-c", code, mockConfig, out], { cwd: DIR, encoding: "utf8" });
   if (r.status !== 0) throw new Error(r.stderr);
   return out;
@@ -78,7 +78,7 @@ function start(config: string): Promise<string> {
 beforeAll(async () => {
   tiles = createServer((req, res) => {
     tileAsked.push(req.url ?? "");
-    res.writeHead(200, { "Content-Type": "image/png" });
+    res.writeHead(200, { "Content-Type": "image/png", ...(req.url?.startsWith("/open/") ? { "Access-Control-Allow-Origin": "*" } : {}) });
     res.end(TILE);
   });
   await new Promise<void>((ok) => tiles.listen(0, "127.0.0.1", ok));
@@ -187,7 +187,7 @@ describe("MIKAGE から開く", () => {
     expect(await page.getAttribute("#signState", "title")).toContain(`127.0.0.1:${relayPort}: MIKAGE 経由（直接の接続不可`);
   });
 
-  it("背景地図のタイルも MIKAGE を通して読み（タイルのサーバーに CORS がなくても）、地図を画像にできる", async () => {
+  it("背景地図: タイルのサーバーに CORS がなければ MIKAGE 経由に切り替えて読み、地図を画像にできる", async () => {
     await page.fill(".editor textarea", "SELECT 'A' AS NAME, 139.6 AS LON, 35.3 AS LAT UNION ALL SELECT 'B', 139.7, 35.4");
     await page.click(".sqlBar button.primary");
     await page.waitForTimeout(100);
@@ -195,18 +195,35 @@ describe("MIKAGE から開く", () => {
     await page.click(".resBar button:has-text('地図に追加')");
     await page.waitForSelector("#mapView:not(.hidden)");
     expect(await page.inputValue(".mapSide select[aria-label=背景地図]")).toBe("local");
-    expect(await page.textContent(".mapSide")).toContain("MIKAGE 経由で取得");
     await page.waitForFunction(() => performance.getEntriesByType("resource").some((e) => e.name.includes("mikage/base?u=")), null, { timeout: 30_000 });
     await page.waitForTimeout(500);
-    expect(tileAsked.length).toBeGreaterThan(0);
+    // ページはまず直接読みに行き（CORS で読めない）、MIKAGE を通して読み直す
+    expect(direct.some((d) => /:\d+\/tiles\/\d+\/\d+\/\d+\.png$/.test(d.url) && d.url.includes(`:${tilePort}/`))).toBe(true);
     expect(tileAsked[0]).toMatch(/^\/tiles\/\d+\/\d+\/\d+\.png$/);
+    expect(await page.textContent(".mapSide")).toContain("タイルは MIKAGE 経由で取得（直接の接続不可");
     // 設定ファイルにない所は断る
     const refused = await page.evaluate(async () => (await fetch("mikage/base?u=" + encodeURIComponent("http://127.0.0.1:1/other.png"))).status);
     expect(refused).toBe(403);
     const [png] = await Promise.all([page.waitForEvent("download"), page.click(".mapBar button:has-text('PNG で保存')")]);
     expect((await png.path()) && png.suggestedFilename()).toMatch(/\.png$/);
     expect(await page.textContent("#status")).not.toContain("画像化不可");
-    expect(direct.filter((d) => d.url.includes(`:${tilePort}/`))).toEqual([]);
+  });
+
+  it("背景地図: CORS を許すタイルのサーバーは直接読み（MIKAGE を通さない）、地図を画像にできる", async () => {
+    const before = await page.evaluate(() => performance.getEntriesByType("resource").length);
+    const asked = tileAsked.length;
+    await page.selectOption(".mapSide select[aria-label=背景地図]", "open");
+    await page.waitForFunction((n) => performance.getEntriesByType("resource").slice(n).some((e) => e.name.includes("/open/")), before, { timeout: 30_000 });
+    await page.waitForTimeout(500);
+    const names = await page.evaluate((n) => performance.getEntriesByType("resource").slice(n).map((e) => e.name), before);
+    expect(names.some((x) => /\/open\/\d+\/\d+\/\d+\.png$/.test(x))).toBe(true);
+    expect(names.filter((x) => x.includes("mikage/base?u="))).toEqual([]);
+    expect(tileAsked.slice(asked).every((p) => p.startsWith("/open/"))).toBe(true);
+    expect(await page.textContent(".mapSide")).toContain("タイルは地図のサーバーから直接取得");
+    expect(await page.getAttribute("#signState", "title")).toContain(`127.0.0.1:${tilePort}: 直接`);
+    const [png] = await Promise.all([page.waitForEvent("download"), page.click(".mapBar button:has-text('PNG で保存')")]);
+    expect((await png.path()) && png.suggestedFilename()).toMatch(/\.png$/);
+    expect(await page.textContent("#status")).not.toContain("画像化不可");
   });
 
   it("書き込みと設定ファイルにない所は MIKAGE が断る", async () => {

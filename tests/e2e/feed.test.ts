@@ -21,7 +21,7 @@ let server: ChildProcess;
 let url = "";
 let tmp = "";
 const errors: string[] = [];
-/** ページが直接サーバーに送った要求（MIKAGE を通すので、ないはず）。 */
+/** ページが直接サムネイルのサーバーに送った要求と、ArcGIS への読み取りでない要求（ないはず）。 */
 const direct: string[] = [];
 /** ページが MIKAGE に頼んだ検索。 */
 const searches: string[] = [];
@@ -114,10 +114,11 @@ beforeAll(async () => {
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  // 背景地図のタイルを直接読もうとして CORS で断られたもの（そのあと MIKAGE を通す）はのぞく
+  page.on("console", (m) => { if (m.type() === "error" && !/CORS policy|ERR_FAILED/.test(m.text())) errors.push(m.text()); });
   page.on("request", (r) => {
-    // 画像・タイルのサーバーへは MIKAGE を通す。ArcGIS へは直接でも読み取りだけ
-    if (r.url().includes(`:${picPort}/`)) direct.push(r.url());
+    // サムネイルは MIKAGE を通す（背景地図のタイルは直接を試し、CORS がなければ MIKAGE を通す）。ArcGIS へは直接でも読み取りだけ
+    if (r.url().includes(`:${picPort}/`) && !r.url().includes(`:${picPort}/tiles/`)) direct.push(r.url());
     const write = notARead(r);
     if (write) direct.push(write);
     if (r.url().includes("/mikage/feed/search")) searches.push(r.url());
@@ -464,7 +465,7 @@ describe("新着画像", () => {
     await page.waitForFunction((i) => document.querySelector("#feedView article.card.current .id")?.textContent === i, id);
   });
 
-  it("背景地図も MIKAGE を通し、ページのエラーはない", async () => {
+  it("背景地図はタイルのサーバーに CORS がないので MIKAGE を通し、ページのエラーはない", async () => {
     await page.waitForFunction(() => performance.getEntriesByType("resource").some((e) => e.name.includes("mikage/base?u=")), null, { timeout: 30_000 });
     expect(picAsked.some((p) => p.startsWith("/tiles/"))).toBe(true);
     expect(direct).toEqual([]);

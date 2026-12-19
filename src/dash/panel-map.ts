@@ -28,9 +28,9 @@ import { build, radiusOf, type AreaShapes, type LayerData } from "../map/build";
 import { binPoints } from "../map/grid";
 import { heatLayer } from "../map/heat";
 import { OTHER, cssColor, rgb, valueScale } from "../map/colors";
-import { baseLayer, viaMikageUrl } from "../map/basemap";
+import { baseLayer } from "../map/basemap";
+import { baseWay } from "../map/base-way";
 import type { LayerSpec } from "../map/spec";
-import { mikage } from "../core/mikage";
 import * as ms from "../ui/map/state";
 import type { Look } from "./script";
 import { measureText } from "./values";
@@ -437,7 +437,7 @@ export class PanelMap {
       return;
     }
     try {
-      const layer = await baseLayer(b, mikage.on ? viaMikageUrl : undefined);
+      const layer = await baseLayer(b, await baseWay(b));
       if (this.baseFor !== id) return;
       layer.setZIndex(-1);
       this.base = layer;
