@@ -1,6 +1,6 @@
 // 入力「観測記録の確認」: 確認待ち・確認中／自分に差し戻し／確認済み／すべての一覧から、確認する・確認済み・差し戻し（理由）・
 // 確認をやめる（記録ごとに一言）。MIKAGE の観測記録の「記録の確認…」と同じ（書くのは MIKAGE: mikage/input/check/list・records・act・open）。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RefreshCwIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
@@ -69,12 +69,20 @@ export function CheckInput({ state, wall, call }: InputProps) {
   const [open, setOpen] = useState<string>("");
   const act = useAct();
   const seen = written.value.at;
-  const load = () => void act.run(async () => {
+  // 書いたあとの読み直しでは、開いている行を一覧から外さない（確認済み・差し戻しにすると「確認待ち・確認中」から消えるが、結果を見せておく）
+  const load = (keepOpen = false) => void act.run(async () => {
     const v = await call<{ items: Review[]; more: boolean }>("list", { which: tab });
-    setItems(v.items);
+    setItems((before) => {
+      const kept = keepOpen && open ? before?.find((x) => x.id === open) : undefined;
+      if (!kept || v.items.some((x) => x.id === open)) return v.items;
+      const at = before!.indexOf(kept);
+      return [...v.items.slice(0, at), kept, ...v.items.slice(at)];
+    });
     setMore(v.more);
   });
-  useEffect(load, [tab, seen]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => load(), [tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  const seenFirst = useRef(seen);
+  useEffect(() => { if (seen !== seenFirst.current) load(true); }, [seen]); // eslint-disable-line react-hooks/exhaustive-deps
   const replace = (r: Review) => setItems((list) => (list ?? []).map((x) => (x.id === r.id ? r : x)));
   return (
     <div className="checkInput flex flex-col gap-1.5 text-sm">
@@ -82,7 +90,7 @@ export function CheckInput({ state, wall, call }: InputProps) {
         <NativeSelect size="sm" value={tab} aria-label="一覧" onChange={(e) => { setTab(e.target.value); setOpen(""); }}>
           {which.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
         </NativeSelect>
-        <Button size="icon-sm" variant="ghost" aria-label="最新を取得" title="最新を取得" disabled={act.busy} onClick={load}><RefreshCwIcon /></Button>
+        <Button size="icon-sm" variant="ghost" aria-label="最新を取得" title="最新を取得" disabled={act.busy} onClick={() => load()}><RefreshCwIcon /></Button>
         {items ? <Note>{items.length}{more ? " 件以上（新しい順）" : " 件"}</Note> : null}
       </Bar>
       {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
@@ -113,7 +121,8 @@ function ReviewDetail({ r, canDecide, wall, call, onChange }: { r: Review; canDe
   const load = () => void act.run(async () => {
     const v = await call<Detail>("records", { id: r.id });
     setD(v);
-    setFindings(Object.fromEntries(v.records.filter((x) => x.finding).map((x) => [x.id, x.finding])));
+    // 読み直しのあいだに打った一言は残す
+    setFindings((typed) => ({ ...Object.fromEntries(v.records.filter((x) => x.finding).map((x) => [x.id, x.finding])), ...typed }));
   });
   useEffect(load, [r.id, r.state]); // eslint-disable-line react-hooks/exhaustive-deps
   const holding = r.holding;
