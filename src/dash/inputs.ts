@@ -26,6 +26,11 @@ export interface InputTarget {
   most: number;
   /** 選ばなくても部品を出す（対象なしでできること（新しく入れる・一覧から選ぶ）がある部品）。 */
   optional?: boolean;
+  /**
+   * 部品が自分で一覧を出し、ほかのパネルの選択はその一覧を絞る（上の欄の対象選びは出さない）。部品には、選択で絞った
+   * このパネルのデータの ID（InputProps.scope。何も選んでいなければ null）を渡す。
+   */
+  scope?: boolean;
 }
 
 /** 入力の部品。 */
@@ -47,6 +52,9 @@ export const imageTarget = (most: number): InputTarget => ({ word: "画像", kin
 /** 観測記録（観測記録の表の行。記録 ID の列のあるデータでも）。 */
 export const obsTarget = (most: number): InputTarget => ({ word: "観測記録", kind: "TBL_OBSERVATION", role: "id", guesses: ["OBS_ID", "RECORD_ID", "OBSERVATION_ID"], most });
 
+/** 撮像依頼（撮像依頼の表の行。依頼 ID の列のあるデータでも）。 */
+export const requestTarget = (most: number, more: Partial<InputTarget> = {}): InputTarget => ({ word: "撮像依頼", kind: "TBL_IMAGING_REQUEST", role: "id", guesses: ["REQ_ID"], most, ...more });
+
 /** 部品（1 行 1 部品。並びは「パネルを追加 ▸ MIKAGE の入力」の順）。 */
 export const INPUT_PARTS: InputPart[] = [
   // 段 1
@@ -66,6 +74,10 @@ export const INPUT_PARTS: InputPart[] = [
   { id: "alert", label: "通報", hint: "選んだ観測記録を通報の書式の行にして、記録してコピー（通報の表に記録）・メールも（「通報文の作成…」と同じ）", size: [6, 8], target: obsTarget(500) },
   { id: "request", label: "撮像依頼（簡易）", hint: "地図のパネルで描いた範囲か共有の関心地域で、臨時の撮像依頼（期間内 1 回）を作って保存（承認制のチームは申請）", size: [5, 11], target: null },
   { id: "outage", label: "衛星の障害情報", hint: "衛星・システムの障害の一覧と、新規・編集・復旧・削除（「衛星・システムの障害情報…」と同じ。撮像計画にすぐ効く）", size: [6, 9], target: null },
+
+  // 追加の部品（思いついたもの）
+  { id: "request_board", label: "撮像依頼の有効・無効", hint: "まとめ役が自分のチームの撮像依頼を、申請中・差し戻し・有効・無効の枠へドラッグして承認・差し戻し・却下・停止・再開（承認制の決まりのまま）。カードを押すと選択（詳細・表・地図へ）。ほかのパネルの選択で絞る", size: [9, 10], target: requestTarget(5000, { scope: true }) },
+  { id: "request_detail", label: "撮像依頼の詳細", hint: "ほかのパネル（撮像依頼の有効・無効・表・地図）で選んだ撮像依頼の中身（状態・条件・承認後の変更・重なる依頼・承認の記録）。見るだけ", size: [5, 10], target: requestTarget(1, { optional: true }) },
 ];
 
 export const inputPart = (id: string | undefined): InputPart | null => INPUT_PARTS.find((x) => x.id === id) ?? null;

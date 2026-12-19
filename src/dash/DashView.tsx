@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 // 段 3 の入力の部品のアイコン
 import { CameraIcon, FilePenLineIcon, MegaphoneIcon, SatelliteDishIcon } from "lucide-react";
+import { FileTextIcon, KanbanIcon } from "lucide-react"; // 入力の部品（追加）
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
@@ -61,6 +62,10 @@ const INPUT_ICONS: Record<string, ReactNode> = {
   alert: <MegaphoneIcon />,
   request: <CameraIcon />,
   outage: <SatelliteDishIcon />,
+
+  // 追加の部品
+  request_board: <KanbanIcon />,
+  request_detail: <FileTextIcon />,
 };
 
 /** 編集中にパネルを運んで端に寄せたとき、自動でスクロールし始める幅（px）と、1 こまに動く量の上限（px）。 */
