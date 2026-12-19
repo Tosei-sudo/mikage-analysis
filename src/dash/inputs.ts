@@ -80,6 +80,7 @@ export const INPUT_PARTS: InputPart[] = [
   { id: "request_detail", label: "撮像依頼の詳細", hint: "ほかのパネル（撮像依頼の有効・無効・表・地図）で選んだ撮像依頼の中身（状態・条件・承認後の変更・重なる依頼・承認の記録）。見るだけ", size: [5, 10], target: requestTarget(1, { optional: true }) },
   { id: "org_areas", label: "共有の関心地域", hint: "組織の関心地域を地図のパネルで描いて登録・直す（足す・頂点を直す・部分を消す）。一覧で見直しの目印・つながる依頼・最後の画像を見る。ほかのパネルの選択で絞る（MIKAGE の「関心地域・地点 ▸ 共有」と同じ）", size: [6, 12], target: { word: "共有の関心地域", kind: "TBL_NAMED_AREA", role: "id", guesses: ["NAMED_AREA_ID"], most: 5000, scope: true, optional: true } },
   { id: "plan_files", label: "撮像計画ファイル出力", hint: "対象日の撮像計画を計算し（ドックの「計算」と同じ）、採用・見送りと順番をドラッグで決めて、確認のうえシステムのファイルを書き出し（出力履歴も）。ほかのパネルの選択でカードを絞る", size: [10, 11], target: requestTarget(5000, { scope: true }) },
+  { id: "quota", label: "年間撮像上限", hint: "年間撮像上限ごとの撮像済み・見込み・残り・ペースと、チームの配分・使用・残り。チームの残りを別のチームへドラッグして移す・年の配分を設定（撮像計画の計算はチームの残りを超えて採用しない）", size: [8, 10], target: null },
 ];
 
 export const inputPart = (id: string | undefined): InputPart | null => INPUT_PARTS.find((x) => x.id === id) ?? null;

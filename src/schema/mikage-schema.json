@@ -2415,6 +2415,13 @@
      "type": "TEXT",
      "role": "passId",
      "length": 20
+    },
+    {
+     "name": "REQUEST_GROUP",
+     "alias": "チーム",
+     "type": "TEXT",
+     "role": "team",
+     "length": 255
     }
    ]
   },
@@ -4827,6 +4834,147 @@
     {
      "name": "DONE_AT",
      "alias": "判読済みの日時",
+     "type": "DATE",
+     "role": "at"
+    }
+   ]
+  },
+  "TBL_QUOTA_SHARE": {
+   "title": "チームの配分",
+   "geometry": null,
+   "setting": "requestStores[].quotaShares",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "SENSOR",
+     "alias": "センサー",
+     "type": "TEXT",
+     "role": "sensor",
+     "length": 255
+    },
+    {
+     "name": "SENSOR_MODE",
+     "alias": "センサーモード",
+     "type": "TEXT",
+     "role": "mode",
+     "length": 255
+    },
+    {
+     "name": "YEAR_START",
+     "alias": "年の始まりの日",
+     "type": "TEXT",
+     "role": "yearStart",
+     "length": 16
+    },
+    {
+     "name": "REQUEST_GROUP",
+     "alias": "チーム",
+     "type": "TEXT",
+     "role": "team",
+     "length": 255
+    },
+    {
+     "name": "SHARE_SCENES",
+     "alias": "配分の枚数",
+     "type": "LONG",
+     "role": "share"
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 1000
+    }
+   ]
+  },
+  "TBL_QUOTA_SHARE_LOG": {
+   "title": "配分の記録",
+   "geometry": null,
+   "setting": "requestStores[].quotaShareLog",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "LOG_ID",
+     "alias": "記録ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "SENSOR",
+     "alias": "センサー",
+     "type": "TEXT",
+     "role": "sensor",
+     "length": 255
+    },
+    {
+     "name": "SENSOR_MODE",
+     "alias": "センサーモード",
+     "type": "TEXT",
+     "role": "mode",
+     "length": 255
+    },
+    {
+     "name": "YEAR_START",
+     "alias": "年の始まりの日",
+     "type": "TEXT",
+     "role": "yearStart",
+     "length": 16
+    },
+    {
+     "name": "ACTION",
+     "alias": "操作",
+     "type": "TEXT",
+     "role": "action",
+     "length": 16
+    },
+    {
+     "name": "FROM_GROUP",
+     "alias": "移したチーム",
+     "type": "TEXT",
+     "role": "fromTeam",
+     "length": 255
+    },
+    {
+     "name": "TO_GROUP",
+     "alias": "移した先のチーム",
+     "type": "TEXT",
+     "role": "toTeam",
+     "length": 255
+    },
+    {
+     "name": "SCENES",
+     "alias": "枚数",
+     "type": "LONG",
+     "role": "scenes"
+    },
+    {
+     "name": "SHARES",
+     "alias": "設定した配分",
+     "type": "TEXT",
+     "role": "shares",
+     "length": 4000
+    },
+    {
+     "name": "REASON",
+     "alias": "理由",
+     "type": "TEXT",
+     "role": "reason",
+     "length": 1000
+    },
+    {
+     "name": "ACTOR",
+     "alias": "操作した人",
+     "type": "TEXT",
+     "role": "actor",
+     "length": 255
+    },
+    {
+     "name": "ACTED_AT",
+     "alias": "操作日時",
      "type": "DATE",
      "role": "at"
     }
