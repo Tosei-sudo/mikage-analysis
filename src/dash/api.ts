@@ -1,7 +1,7 @@
 // ダッシュボードの窓口。MIKAGE から開いたときは MIKAGE（mikage/dashboards/…。QGIS_SKYWATCH の mikage/core/dashboards.py）が
 // 表 TBL_DASHBOARD を読み書きする（このツールは ArcGIS へ query しか送らない）。
 // 設定ファイルを開いて使うときは、共有のダッシュボードを query で読んで見るだけ。
-import { MIKAGE_GONE, servedByMikage } from "../core/mikage";
+import { MIKAGE_GONE, canShowOnMap, servedByMikage } from "../core/mikage";
 import { esri } from "../core/esri.js";
 import { S } from "../core/data.js";
 import { type DashItem, type Layout, parseLayout } from "./model";
@@ -147,4 +147,10 @@ export async function save(req: SaveRequest): Promise<DashItem> {
 export async function remove(id: string, revision?: number): Promise<void> {
   if (!servedByMikage()) throw new DashError("削除は MIKAGE から開いたときのみ可能");
   await call<{ deleted: string }>("delete", revision === undefined ? { id } : { id, revision });
+}
+
+/** 記録の形（WKT・緯度経度）を MIKAGE（QGIS）の地図に出して寄せる（MIKAGE から開いたときのみ）。 */
+export async function showOnMap(title: string, shapes: string[]): Promise<{ message: string; shown: number }> {
+  if (!canShowOnMap()) throw new DashError("MIKAGE の地図で見るのは、MIKAGE（QGIS）から開いたときのみ可能");
+  return call<{ message: string; shown: number }>("show", { title, shapes });
 }

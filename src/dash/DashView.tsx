@@ -1,7 +1,8 @@
 // ダッシュボードの画面: 一覧（自分の・全員の）と、開いたダッシュボード（12 列の格子に並べたパネル、共通の条件、編集）。
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import {
-  ArrowLeftIcon, CopyIcon, DatabaseIcon, EllipsisIcon, ExpandIcon, LinkIcon, Minimize2Icon, PencilIcon, PlusIcon, RefreshCwIcon, SettingsIcon, ShrinkIcon, XIcon,
+  ArrowLeftIcon, CopyIcon, DatabaseIcon, EllipsisIcon, ExpandIcon, HouseIcon, LayoutTemplateIcon, LinkIcon, Minimize2Icon, PencilIcon, PlusIcon, Redo2Icon, RefreshCwIcon,
+  SettingsIcon, ShrinkIcon, SparklesIcon, StarIcon, Undo2Icon, XIcon, AlignHorizontalSpaceAroundIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
@@ -24,6 +25,10 @@ import { DetailsBody, ListBody } from "./RecordPanels";
 import { SelectorBody } from "./SelectorPanel";
 import { AddDialog, DataDialog, PanelEditor, SettingsDialog } from "./Editor";
 import { DataViewDialog, Empty, PanelInfo, SplashDialog, hasRows, panelTitle, savePanelCsv } from "./PanelExtras";
+import { BookmarksDialog, BookmarksMenu, PeriodBar, RecordsDialog, SuggestDialog, TemplatesDialog } from "./EasyParts";
+import { ARRANGES } from "./arrange";
+import { prefs, toggleFav, toggleHome } from "./prefs";
+import { canShowOnMap } from "../core/mikage";
 
 /** 編集中にパネルを運んで端に寄せたとき、自動でスクロールし始める幅（px）と、1 こまに動く量の上限（px）。 */
 const EDGE_PX = 56;
@@ -38,42 +43,62 @@ function when(ms: number | null): string {
 function List() {
   const l = st.listing.value;
   const items = st.listed.value;
+  const pr = prefs.value;
+  const tab = st.listTab.value;
+  const empty = tab === "mine" ? "自分のダッシュボードなし。「新しいダッシュボード」「ひな形から」か、SQL の結果の「ダッシュボードに追加」で作成"
+    : tab === "fav" ? "お気に入りなし（一覧の ☆ で追加）" : tab === "recent" ? "最近開いたものなし" : "ダッシュボードなし";
   return (
     <div className="dashList mx-auto flex w-full max-w-5xl flex-col gap-3 overflow-auto p-4">
       <Bar>
         <h2 className="mr-2 text-base font-semibold">ダッシュボード</h2>
-        <Tabs value={st.listTab.value} onValueChange={(v) => { st.listTab.value = v as "mine" | "all"; }}>
+        <Tabs value={tab} onValueChange={(v) => { st.listTab.value = v as st.ListTab; }}>
           <TabsList aria-label="一覧">
             <TabsTrigger value="mine" className="px-3">自分の</TabsTrigger>
             <TabsTrigger value="all" className="px-3">全員の</TabsTrigger>
+            <TabsTrigger value="fav" className="px-3">お気に入り</TabsTrigger>
+            <TabsTrigger value="recent" className="px-3">最近</TabsTrigger>
           </TabsList>
         </Tabs>
         <span className="flex-1" />
         <Button variant="outline" size="sm" onClick={() => void st.loadList()} disabled={st.listBusy.value}><RefreshCwIcon className={cn(st.listBusy.value && "animate-spin")} />一覧を更新</Button>
+        {l && !l.readOnly && l.ready ? <Button id="dashTemplates" variant="outline" size="sm" onClick={() => { st.templatesOpen.value = true; }}><LayoutTemplateIcon />ひな形から</Button> : null}
         {l && !l.readOnly && l.ready ? <Button id="dashNew" size="sm" onClick={() => st.create()}><PlusIcon />新しいダッシュボード</Button> : null}
       </Bar>
       {st.listError.value ? <Notice tone="bad">{st.listError.value}</Notice> : null}
       {st.openError.value ? <Notice tone="bad">{st.openError.value}</Notice> : null}
       {l && !l.ready ? <Notice tone="warn">{l.why}</Notice> : null}
       {l?.readOnly && l.ready ? <Notice>設定ファイルを開いて使うときは、共有のダッシュボードの表示のみ（作成・編集は MIKAGE の「統合データ分析（ブラウザ）」から）</Notice> : null}
-      {l && l.ready && !items.length ? (
-        <Note className="py-6 text-center">{st.listTab.value === "mine" ? "自分のダッシュボードなし。「新しいダッシュボード」か、SQL の結果の「ダッシュボードに追加」で作成" : "ダッシュボードなし"}</Note>
-      ) : null}
+      {l && l.ready && !items.length ? <Note className="py-6 text-center">{empty}</Note> : null}
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
-        {items.map((it) => (
-          <li key={it.id}>
-            <button type="button" className="dashItem flex h-full w-full flex-col gap-1 rounded-lg border bg-card p-3 text-left shadow-xs transition-colors hover:border-primary/50 hover:bg-accent/40"
-              onClick={() => void st.open(it.id)}>
-              <span className="font-semibold">{it.title}</span>
-              {it.description ? <span className="line-clamp-2 text-xs text-muted-foreground">{it.description}</span> : null}
-              <span className="mt-auto flex flex-wrap items-center gap-1.5 pt-1 text-xs text-muted-foreground">
-                <span>{it.owner || "作成者不明"}</span>
-                {it.updated ? <span>· {when(it.updated)}</span> : null}
-                {it.mine && !it.shared ? <Badge variant="outline">自分のみ</Badge> : null}
+        {items.map((it) => {
+          const fav = pr.fav.includes(it.id);
+          const home = pr.home === it.id;
+          return (
+            <li key={it.id} className="relative">
+              <button type="button" className="dashItem flex h-full w-full flex-col gap-1 rounded-lg border bg-card p-3 pr-16 text-left shadow-xs transition-colors hover:border-primary/50 hover:bg-accent/40"
+                onClick={() => void st.open(it.id)}>
+                <span className="font-semibold">{it.title}</span>
+                {it.description ? <span className="line-clamp-2 text-xs text-muted-foreground">{it.description}</span> : null}
+                <span className="mt-auto flex flex-wrap items-center gap-1.5 pt-1 text-xs text-muted-foreground">
+                  <span>{it.owner || "作成者不明"}</span>
+                  {it.updated ? <span>· {when(it.updated)}</span> : null}
+                  {it.mine && !it.shared ? <Badge variant="outline">自分のみ</Badge> : null}
+                  {home ? <Badge variant="secondary">開いたときに出す</Badge> : null}
+                </span>
+              </button>
+              <span className="absolute top-2 right-2 flex gap-0.5">
+                <Button variant="ghost" size="icon-xs" aria-pressed={home} aria-label={home ? `「${it.title}」を開いたときに出すのをやめる` : `「${it.title}」をダッシュボードの画面を開いたときに出す`}
+                  title={home ? "開いたときに出すのをやめる" : "ダッシュボードの画面を開いたときに、これを出す"} onClick={() => toggleHome(it.id)}>
+                  <HouseIcon className={cn(home ? "text-primary" : "text-muted-foreground/60")} />
+                </Button>
+                <Button variant="ghost" size="icon-xs" aria-pressed={fav} aria-label={fav ? `「${it.title}」をお気に入りから外す` : `「${it.title}」をお気に入りに追加`}
+                  title={fav ? "お気に入りから外す" : "お気に入りに追加"} onClick={() => toggleFav(it.id)}>
+                  <StarIcon className={cn(fav ? "fill-amber-400 text-amber-500" : "text-muted-foreground/60")} />
+                </Button>
               </span>
-            </button>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -127,6 +152,10 @@ function PanelMenu({ p }: { p: Panel }) {
           </DropdownMenuItem>
         ) : null}
         {hasRows(p) ? <DropdownMenuItem onSelect={() => { st.dataView.value = p.id; }}>データを見る</DropdownMenuItem> : null}
+        {p.data && p.kind !== "text" && st.dataResults.value[p.data]?.state === "done" ? (
+          <DropdownMenuItem onSelect={() => st.showRecords(p)}>{st.selections.value.some((x) => x.panel === p.id) ? "選んだものの元の記録を見る" : "元の記録を見る"}</DropdownMenuItem>
+        ) : null}
+        {canShowOnMap() && hasShape(p) ? <DropdownMenuItem onSelect={() => void st.showOnMap(p)}>MIKAGE の地図で見る</DropdownMenuItem> : null}
         {hasRows(p) ? <DropdownMenuItem onSelect={() => savePanelCsv(p)}>CSV で保存</DropdownMenuItem> : null}
         {p.text.trim() && !p.data ? <DropdownMenuItem onSelect={() => st.openInSql(p, editing)}>{editing ? "SQL で開いて編集" : "SQL で開く"}</DropdownMenuItem> : null}
         {p.data && st.sqlWithData(p) !== null ? <DropdownMenuItem onSelect={() => st.openInSql(p, false)} title="データの問いを WITH で前に付けた SQL">SQL で開く</DropdownMenuItem> : null}
@@ -151,6 +180,12 @@ function PanelMenu({ p }: { p: Panel }) {
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/** 位置のある記録のパネルか（答えかデータに SHAPE の列）。 */
+function hasShape(p: Panel): boolean {
+  const a = st.results.value[p.id]?.answer;
+  return Boolean(a?.columns.some((c) => /^SHAPE$/i.test(c)) || (p.data && st.dataColumns(p.data).some((c) => /^SHAPE$/i.test(c))));
 }
 
 function PanelBody({ p, docked = "" }: { p: Panel; docked?: "" | "top" | "side" }) {
@@ -347,6 +382,7 @@ function Grid({ scroller, room }: { scroller: RefObject<HTMLDivElement | null>; 
     };
     drag.current.raf = requestAnimationFrame(edge);
     setFrozen(px);
+    st.beginMove();
   };
   const move = (e: ReactPointerEvent) => {
     const d = drag.current;
@@ -362,6 +398,7 @@ function Grid({ scroller, room }: { scroller: RefObject<HTMLDivElement | null>; 
     setFrozen(null);
     const l = st.layout.peek();
     st.layout.value = { ...l, panels: compact(l.panels) };
+    st.endMove();
   };
   return (
     <div ref={box} className="dashGrid relative grid min-h-0" data-row-px={px} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}
@@ -414,10 +451,20 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
       </div>
       {editing ? (
         <>
+          <Button variant="ghost" size="icon" aria-label="元に戻す" title="元に戻す（Ctrl+Z）" disabled={!st.undoState.value.undo} onClick={() => st.undo()}><Undo2Icon /></Button>
+          <Button variant="ghost" size="icon" aria-label="やり直す" title="やり直す（Ctrl+Y）" disabled={!st.undoState.value.redo} onClick={() => st.redo()}><Redo2Icon /></Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button id="dashAddPanel" variant="outline" size="sm"><PlusIcon />パネルを追加</Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {PANEL_KINDS.map(([k, label]) => <DropdownMenuItem key={k} onSelect={() => { st.editorPanel.value = st.blankPanel(k); }}>{label}</DropdownMenuItem>)}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button id="dashSuggest" variant="outline" size="sm" disabled={!st.layout.value.data.length} onClick={() => { st.suggestOpen.value = true; }}
+            title={st.layout.value.data.length ? "データの列から作れるパネルを提案（SQL なし）" : "データ（「データ…」で追加）から提案"}><SparklesIcon />データから提案</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button id="dashArrange" variant="outline" size="sm"><AlignHorizontalSpaceAroundIcon />整える</Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {ARRANGES.map(([k, label]) => <DropdownMenuItem key={k} onSelect={() => st.arrangeNow(k)}>{label}</DropdownMenuItem>)}
             </DropdownMenuContent>
           </DropdownMenu>
           <Button id="dashData" variant="outline" size="sm" onClick={() => { st.dataOpen.value = true; }} title="連動の元になるデータ（記録 1 件が 1 行の問い）とつなぐ列"><DatabaseIcon />データ…</Button>
@@ -450,6 +497,16 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
           {!ro && !st.canEdit.value && it.id ? <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title="作成者以外は変更不可。「複製」で自分のものに">{it.owner} 作成</span> : null}
         </>
       )}
+      {it.id || editing ? <BookmarksMenu /> : null}
+      {it.id && !editing ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="このダッシュボードの好み"><StarIcon className={cn(prefs.value.fav.includes(it.id) && "fill-amber-400 text-amber-500")} /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => toggleFav(it.id)}>{prefs.value.fav.includes(it.id) ? "お気に入りから外す" : "お気に入りに追加"}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => toggleHome(it.id)}>{prefs.value.home === it.id ? "開いたときに出すのをやめる" : "ダッシュボードの画面を開いたときに、これを出す"}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
       <Button variant="ghost" size="icon" onClick={toggleFull} aria-label={full ? "全画面を終了" : "全画面"} title={full ? "全画面を終了（Esc）" : "全画面"}>{full ? <ShrinkIcon /> : <ExpandIcon />}</Button>
     </div>
   );
@@ -520,6 +577,21 @@ function Board() {
     window.addEventListener("keydown", on, true);
     return () => window.removeEventListener("keydown", on, true);
   }, []);
+  // 編集中の Ctrl+Z（元に戻す）・Ctrl+Y / Ctrl+Shift+Z（やり直す）。入力欄・窓の中では入力欄のもの
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (!st.editing.peek() || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input,textarea,select,[contenteditable=true]") || document.querySelector("[role=dialog],[role=menu]")) return;
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) st.undo();
+      else if (k === "y" || (k === "z" && e.shiftKey)) st.redo();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, []);
   // 「画面に合わせる」の基準: パネルを並べる欄の見えている高さ（上下の余白を除く）
   const scroller = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(0);
@@ -546,6 +618,7 @@ function Board() {
     <div ref={root} className="dashBoard flex min-h-0 flex-1 flex-col bg-background">
       {st.maximized.value ? <div role="presentation" className="fixed inset-0 z-30 bg-background/80 backdrop-blur-[1px]" onClick={() => { st.maximized.value = null; }} /> : null}
       <Toolbar full={full} toggleFull={toggleFull} />
+      <PeriodBar />
       <Params />
       <Docked where="top" />
       <LinkBar />
@@ -575,6 +648,10 @@ export function DashView() {
       <AddDialog />
       <DataViewDialog />
       <SplashDialog />
+      <TemplatesDialog />
+      <SuggestDialog />
+      <BookmarksDialog />
+      <RecordsDialog />
     </div>
   );
 }

@@ -10,13 +10,19 @@ import { currentView, views } from "../ui/views";
 import * as api from "./api";
 import * as script from "./script";
 import { DataStore } from "./data";
-import { type DataLink, type Selection, condsFor, dimsOf, labelOf, matching, tuplesOf, whereOf } from "./link";
+import { type DataLink, type Selection, condsFor, dimsOf, labelOf, matching, notWhere, tuplesOf, whereOf } from "./link";
 import { parameters, quoteName, selectsAll } from "../sql/text";
 import {
-  type DashItem, type DataDef, type Layout, type LinkMode, type Panel, type PanelKind, type SelValue, DEFAULT_SIZE, affected, buildSql, compact, defaultLink, freeSpot, hashOf, layoutValue, moveTo,
-  newGauge, newLayout, newList, newSelector, panelId, paramsOf, portOf, shareUrl, titleFor,
+  type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Layout, type LinkMode, type Panel, type PanelKind, type SelValue, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql,
+  builtPanel, compact, defaultLink, freeSpot, hashOf, layoutValue, moveTo, newGauge, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor,
 } from "./model";
 import { isEmpty, selectorFromText, selectorKey, selectorLabel, selectorText, selectorValues, selectorWhere } from "./selector";
+import { isPeriod, periodLabel, periodWhere } from "./period";
+import { type Arrange, arrange } from "./arrange";
+import { forget, touch } from "./prefs";
+import { type Suggestion, suggestPanels } from "./suggest";
+import { prefs } from "./prefs";
+import type { Made } from "./templates";
 
 export interface PanelResult {
   state: "running" | "done" | "error" | "many";
@@ -54,7 +60,8 @@ const DISCARD = "編集中の変更を破棄";
 export const listing = signal<api.Listing | null>(null);
 export const listError = signal("");
 export const listBusy = signal(false);
-export const listTab = signal<"mine" | "all">("mine");
+export type ListTab = "mine" | "all" | "fav" | "recent";
+export const listTab = signal<ListTab>("mine");
 
 /** 開いているダッシュボード（新しく作っているときは id が ""）。 */
 export const item = signal<DashItem | null>(null);
@@ -92,6 +99,18 @@ export const activeTab = signal<Record<string, string>>({});
 export const splashOpen = signal(false);
 /** パネルの答えを表で見る窓（パネルの id。null は閉じる）。 */
 export const dataView = signal<string | null>(null);
+/** 期間の切り替えの今の値（"all"・決まった範囲の名前・「YYYY-MM-DD~YYYY-MM-DD」。"" は期間の切り替えを出さない）。 */
+export const period = signal("");
+/** 元の記録を見る窓（null は閉じる）。 */
+export const records = signal<{ title: string; note: string; answer: sql.Answer } | null>(null);
+/** この画面を閉じるまでの条件の組（見る人が付けたもの。保存しない）。 */
+export const sessionMarks = signal<Bookmark[]>([]);
+/** 元に戻す・やり直すの数（ボタンの使える・使えない）。 */
+export const undoState = signal({ undo: 0, redo: 0 });
+/** ひな形の窓・データから提案の窓・条件の組の窓。 */
+export const templatesOpen = signal(false);
+export const suggestOpen = signal(false);
+export const bookmarksOpen = signal(false);
 /** データの置き場（開いているダッシュボードの分だけ）。 */
 let store = new DataStore();
 export const dataStore = () => store;
@@ -127,6 +146,17 @@ function syncHash(): void {
   if (!want && now.startsWith("#dashboard")) history.replaceState(null, "", "#dashboard");
 }
 
+/** アドレスで期間・条件の組を渡す名前（?期間=7d・?条件の組=名前）。 */
+export const PERIOD_KEY = "期間";
+export const MARK_KEY = "条件の組";
+
+/** 開いたときの期間（アドレスの ?期間= か、決めたはじめの期間。期間の切り替えを出さないときは ""）。 */
+function initialPeriod(l: Layout, given: Record<string, string>): string {
+  if (!l.period) return "";
+  const v = given[PERIOD_KEY];
+  return v && isPeriod(v) ? v : isPeriod(l.period) ? l.period : "all";
+}
+
 function initialValues(l: Layout, given: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const p of paramsOf(l.panels, l.params)) out[p.name] = given[p.name] ?? p.value;
@@ -156,7 +186,14 @@ export async function open(id: string, given: Record<string, string> = {}): Prom
       maximized.value = null;
       activeTab.value = {};
       splashOpen.value = Boolean(layout.value.splash?.trim());
+      period.value = initialPeriod(layout.value, given);
+      sessionMarks.value = [];
+      records.value = null;
     });
+    clearHistory();
+    touch(it.id);
+    const mark = given[MARK_KEY] && !params.peek().some((x) => x.name === MARK_KEY) ? layout.peek().bookmarks?.find((b) => b.name === given[MARK_KEY]) : undefined;
+    if (mark) applyBookmark(mark, false);
     syncHash();
     runAll();
   } catch (e) {
@@ -180,29 +217,43 @@ export async function close(force = false): Promise<void> {
     results.value = {};
     openError.value = "";
     problems.value = [];
+    period.value = "";
+    sessionMarks.value = [];
   });
+  clearHistory();
   syncHash();
   void loadList();
 }
 
 /** 新しいダッシュボード（保存するまで表にない）。 */
-export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLink[] = []): void {
+export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLink[] = [], extra: Partial<Pick<Layout, "period">> & { title?: string; description?: string } = {}): void {
   stopRuns();
   resetData();
   const l = newLayout();
-  l.panels = panels;
+  l.panels = compact(panels);
   l.data = data;
   l.links = links;
+  if (extra.period) l.period = extra.period;
   batch(() => {
-    item.value = { id: "", title: "新しいダッシュボード", description: "", owner: listing.peek()?.user ?? "", shared: true, revision: 0, updated: null, mine: true };
+    item.value = { id: "", title: extra.title ?? "新しいダッシュボード", description: extra.description ?? "", owner: listing.peek()?.user ?? "", shared: true, revision: 0, updated: null, mine: true };
     layout.value = l;
     values.value = initialValues(l, {});
     editing.value = true;
     dirty.value = panels.length > 0;
     results.value = {};
     problems.value = [];
+    period.value = initialPeriod(l, {});
+    maximized.value = null;
+    activeTab.value = {};
+    sessionMarks.value = [];
   });
+  clearHistory();
   runAll();
+}
+
+/** ひな形から作る（保存するまで表にない）。 */
+export function createFrom(m: Made): void {
+  create(m.panels, m.data, m.links, { period: m.period, title: m.title, description: m.description });
 }
 
 // ---- 問う ------------------------------------------------------------------------------------------
@@ -458,15 +509,36 @@ function markRunning(names: string[]): void {
   results.value = next;
 }
 
-/** データのパネルの全体の答え（覚えていればそれ）。 */
+/** データ n を期間で絞る条件（期間の切り替えを出していて、日時の列があるとき）。 */
+export function periodConds(n: string): string[] {
+  const v = period.peek();
+  if (!v || v === "all") return [];
+  const d = layout.peek().data.find((x) => x.name === n);
+  const column = d?.time === "-" ? "" : d?.time || store.timeColumn(n);
+  const where = column && store.columns(n).includes(column) ? periodWhere(column, v) : "";
+  return where ? [where] : [];
+}
+
+/** データのパネルの全体の答え（期間の中の全部。覚えていればそれ）。 */
 function fullAnswer(p: Panel, vals: Record<string, string>): sql.Answer {
-  const sig = `${store.version}|${p.text}|${JSON.stringify(vals)}`;
+  const span = JSON.stringify(store.names().map(periodConds));
+  const sig = `${store.version}|${p.text}|${JSON.stringify(vals)}|${span}`;
   const had = full.get(p.id);
   if (had?.sig === sig) return had.answer;
-  const t = store.run(p.text, vals);
+  const t = store.run(p.text, vals, periodConds);
   const answer = { ...t, at: Date.now() };
   full.set(p.id, { sig, answer });
   return answer;
+}
+
+/** 印を付ける行（除いた選択は、除かずに残った行）。 */
+function marksOf(a: sql.Answer, own: Selection | undefined): Set<number> {
+  if (!own) return new Set();
+  const hit = matching(a.columns, a.rows, own.dims, own.tuples);
+  if (!own.not) return hit;
+  const out = new Set<number>();
+  a.rows.forEach((_r, i) => { if (!hit.has(i)) out.add(i); });
+  return out;
 }
 
 /** データのパネルの今の答え（ほかの選択で絞る・強調する）。 */
@@ -485,19 +557,22 @@ function linkedResult(p: Panel): PanelResult {
     const own = sels.find((x) => x.panel === p.id);
     const table = (n: string) => store.table(n);
     const names = store.names();
-    const ownMarks = (a: sql.Answer) => (own ? matching(a.columns, a.rows, own.dims, own.tuples) : new Set<number>());
+    const ownMarks = (a: sql.Answer) => marksOf(a, own);
+    // 選択の条件（期間はいつもの条件として前に。全体 = 期間の中の全部）
+    const picked = (except: string | null) => (n: string) => condsFor(n, sels, links, except, table, new Set([n]), periodConds);
+    const withPeriod = (c: (n: string) => string[]) => (n: string) => [...periodConds(n), ...c(n)];
     if (p.link === "filter") {
-      const conds = (n: string) => condsFor(n, sels, links, p.id, table);
+      const conds = picked(p.id);
       if (!names.some((n) => conds(n).length)) return { state: "done", answer: all, dims, marked: ownMarks(all) };
-      const t = store.run(p.text, vals, conds);
+      const t = store.run(p.text, vals, withPeriod(conds));
       const answer = { ...t, at: Date.now() };
       return { state: "done", answer, base: all, dims, marked: ownMarks(answer) };
     }
     if (p.link === "highlight") {
-      const conds = (n: string) => condsFor(n, sels, links, null, table);
+      const conds = picked(null);
       if (!names.some((n) => conds(n).length)) return { state: "done", answer: all, dims, marked: new Set() };
       if (!dims.length) return { state: "done", answer: all, dims, marked: new Set() };
-      const t = store.run(p.text, vals, conds);
+      const t = store.run(p.text, vals, withPeriod(conds));
       return { state: "done", answer: all, dims, marked: matching(all.columns, all.rows, dims, tuplesOf(t.columns, t.rows, t.rows.map((_r, i) => i), dims)) };
     }
     return { state: "done", answer: all, dims, marked: ownMarks(all) };
@@ -546,9 +621,28 @@ export function selectRows(p: Panel, rows: number[], add = false, extent = false
     tuples = [];
   }
   const sel: Selection | null = tuples.length
-    ? { panel: p.id, data: p.data, dims, tuples, where: whereOf(dims, tuples, p.build?.time && p.build.group ? { [p.build.group]: p.build.time } : {}), label: extent ? `地図の表示範囲（${tuples.length.toLocaleString("ja-JP")} 件）` : labelOf(dims, tuples, d.key, range && !(add && own)), extent }
+    ? { panel: p.id, data: p.data, dims, tuples, where: whereOf(dims, tuples, binsOf(p)), label: extent ? `地図の表示範囲（${tuples.length.toLocaleString("ja-JP")} 件）` : labelOf(dims, tuples, d.key, range && !(add && own)), extent }
     : null;
   selections.value = sel ? [...others, sel] : others;
+  relink();
+}
+
+/** パネルの今の答えの行を見分ける値の組の、データのまとめ方（日ごと・月ごとのグラフ）。 */
+const binsOf = (p: Panel) => (p.build?.time && p.build.group ? { [p.build.group]: p.build.time } : {});
+
+/** 「これを除く」: 押した行の値を除く（もう除いていれば足す）。 */
+export function excludeRows(p: Panel, rows: number[]): void {
+  const r = results.peek()[p.id];
+  const a = r?.answer;
+  const dims = r?.dims ?? [];
+  const d = layout.peek().data.find((x) => x.name === p.data);
+  if (!a || !d || !dims.length || !rows.length) return;
+  const own = selections.peek().find((x) => x.panel === p.id);
+  const key = (t: unknown[]) => JSON.stringify(t);
+  const fresh = tuplesOf(a.columns, a.rows, rows, dims);
+  const tuples = own?.not ? [...own.tuples, ...fresh.filter((t) => !own.tuples.some((o) => key(o) === key(t)))] : fresh;
+  const sel: Selection = { panel: p.id, data: p.data, dims, tuples, where: notWhere(whereOf(dims, tuples, binsOf(p))), label: `除く: ${labelOf(dims, tuples, d.key)}`, not: true };
+  selections.value = [...selections.peek().filter((x) => x.panel !== p.id), sel];
   relink();
 }
 
@@ -642,13 +736,124 @@ export function tryLocal(text: string): sql.Answer {
 
 // ---- 編集 ------------------------------------------------------------------------------------------
 
+// ---- 元に戻す・やり直す（編集の間だけ。保存・やめるで忘れる） -----------------------------------------------
+
+const HISTORY_MAX = 60;
+const undoStack: Layout[] = [];
+const redoStack: Layout[] = [];
+/** 運んでいる間・まとめて変える間は、変えるたびに覚えない（はじめに 1 度だけ）。 */
+let holding = false;
+
+function syncUndo(): void {
+  undoState.value = { undo: undoStack.length, redo: redoStack.length };
+}
+
+function clearHistory(): void {
+  undoStack.length = 0;
+  redoStack.length = 0;
+  holding = false;
+  syncUndo();
+}
+
+function remember(): void {
+  undoStack.push(layout.peek());
+  if (undoStack.length > HISTORY_MAX) undoStack.shift();
+  redoStack.length = 0;
+  syncUndo();
+}
+
 function change(next: Layout): void {
+  if (editing.peek() && !holding) remember();
   layout.value = next;
   dirty.value = true;
 }
 
+/** パネルを運び始めた（運び終えるまでを 1 つの変更に）。 */
+export function beginMove(): void {
+  if (!editing.peek() || holding) return;
+  remember();
+  holding = true;
+}
+
+/** 運び終えた（動いていなければ覚えたものを捨てる）。 */
+export function endMove(): void {
+  if (!holding) return;
+  holding = false;
+  const box = (l: Layout) => JSON.stringify(l.panels.map((p) => [p.id, p.x, p.y, p.w, p.h]));
+  const last = undoStack[undoStack.length - 1];
+  if (last && box(last) === box(layout.peek())) {
+    undoStack.pop();
+    syncUndo();
+  }
+}
+
+/** まとめて変える（1 つの変更として覚える）。 */
+function together(work: () => void): void {
+  const was = holding;
+  if (editing.peek() && !holding) {
+    remember();
+    holding = true;
+  }
+  try {
+    work();
+  } finally {
+    holding = was;
+  }
+}
+
+/** 覚えた構成に入れ替える（変わったデータは読み直し、変わったパネルは問い直す）。 */
+function swap(to: Layout): void {
+  const before = layout.peek();
+  layout.value = to;
+  dirty.value = true;
+  values.value = Object.fromEntries(paramsOf(to.panels, to.params).map((x) => [x.name, values.peek()[x.name] ?? x.value]));
+  for (const d of before.data) {
+    if (to.data.some((x) => x.name === d.name)) continue;
+    store.drop(d.name);
+    setData(d.name, null);
+  }
+  for (const p of before.panels) if (!to.panels.some((x) => x.id === p.id)) setResult(p.id, null);
+  if (maximized.peek() && !to.panels.some((x) => x.id === maximized.peek())) maximized.value = null;
+  selections.value = selections.peek().filter((x) => to.panels.some((p) => p.id === x.panel && p.data === x.data));
+  full.clear();
+  const reload = to.data.filter((d) => { const b = before.data.find((x) => x.name === d.name); return !b || b.text !== d.text || b.lang !== d.lang; }).map((d) => d.name);
+  if (reload.length) loadData(reload);
+  const changed = to.panels.filter((p) => {
+    const b = before.panels.find((x) => x.id === p.id);
+    return !b || b.text !== p.text || b.lang !== p.lang || b.script !== p.script || b.kind !== p.kind || b.data !== p.data;
+  });
+  if (changed.length) schedule(changed.map((p) => p.id));
+  relink();
+}
+
+export function undo(): void {
+  if (!editing.peek() || !undoStack.length) return;
+  redoStack.push(layout.peek());
+  swap(undoStack.pop()!);
+  syncUndo();
+}
+
+export function redo(): void {
+  if (!editing.peek() || !redoStack.length) return;
+  undoStack.push(layout.peek());
+  swap(redoStack.pop()!);
+  syncUndo();
+}
+
+/** 整える（幅・高さをそろえる、横の隙間を詰める）。 */
+export function arrangeNow(how: Arrange): void {
+  const l = layout.peek();
+  const panels = arrange(l.panels, how);
+  if (JSON.stringify(panels.map((p) => [p.id, p.x, p.y, p.w, p.h])) === JSON.stringify(l.panels.map((p) => [p.id, p.x, p.y, p.w, p.h]))) {
+    status("整える所なし（同じ段から始まるパネルがそろっている）");
+    return;
+  }
+  change({ ...l, panels });
+}
+
 export function startEdit(): void {
   if (!canEdit.peek()) return;
+  clearHistory();
   editing.value = true;
 }
 
@@ -662,6 +867,7 @@ export async function cancelEdit(): Promise<void> {
     editing.value = false;
     dirty.value = false;
   });
+  clearHistory();
   selections.value = selections.peek().filter((x) => layout.peek().panels.some((p) => p.id === x.panel && p.data === x.data));
   full.clear();
   // データを変えていたら読み直す（変えていなければ置き場のまま）
@@ -744,8 +950,19 @@ export function copyPanel(id: string): void {
   putPanel({ ...p, id: panelId(layout.peek().panels.map((x) => x.id)), title: p.title ? `${p.title}（コピー）` : "" });
 }
 
-export function setLayoutProps(patch: Partial<Pick<Layout, "refresh" | "height" | "theme" | "splash">>): void {
+export function setLayoutProps(patch: Partial<Pick<Layout, "refresh" | "height" | "theme" | "splash" | "period">>): void {
+  const before = layout.peek().period ?? "";
   change({ ...layout.peek(), ...patch });
+  // 期間の切り替えを出した・やめた・はじめの期間を変えた: 今の期間もそれに
+  if (patch.period !== undefined && patch.period !== before) setPeriod(patch.period ? patch.period : "");
+}
+
+/** 期間を変える（データのパネルを絞り直す）。 */
+export function setPeriod(v: string): void {
+  if (v === period.peek()) return;
+  period.value = v === "" || isPeriod(v) ? v : "all";
+  full.clear();
+  relink();
 }
 
 export function setItemProps(patch: Partial<Pick<DashItem, "title" | "description" | "shared">>): void {
@@ -770,6 +987,7 @@ export async function saveNow(): Promise<boolean> {
       editing.value = false;
       dirty.value = false;
     });
+    clearHistory();
     syncHash();
     status(`「${saved.title}」を保存`);
     void loadList();
@@ -800,6 +1018,7 @@ export async function removeNow(): Promise<void> {
   if (!(await sure("ダッシュボードの削除", `「${it.title}」を削除（取り消し不可。共有のリンクも使用不可に）`, "削除", true))) return;
   try {
     await api.remove(it.id, it.revision);
+    forget(it.id);
     dirty.value = false;
     editing.value = false;
     status(`「${it.title}」を削除`);
@@ -815,7 +1034,202 @@ export const sharePort = () => portOf((S.cfg as { raw?: unknown } | null)?.raw);
 
 export function shareLink(withValues = true): string {
   const it = item.peek();
-  return it?.id ? shareUrl(it.id, sharePort(), withValues ? { ...selectorLinkValues(), ...values.peek() } : {}) : "";
+  const span = period.peek();
+  const own: Record<string, string> = span && span !== (layout.peek().period ?? "") && !params.peek().some((x) => x.name === PERIOD_KEY) ? { [PERIOD_KEY]: span } : {};
+  return it?.id ? shareUrl(it.id, sharePort(), withValues ? { ...selectorLinkValues(), ...own, ...values.peek() } : {}) : "";
+}
+
+// ---- 条件の組 ----------------------------------------------------------------------------------------
+
+const plain = (v: unknown): v is string | number | null => v === null || typeof v === "string" || (typeof v === "number" && Number.isFinite(v));
+
+/** 今の共通の条件・選択・期間（地図の表示範囲の選択は除く）。 */
+function bookmarkNow(name: string): Bookmark {
+  const sels: BookmarkSel[] = selections.peek().filter((x) => !x.extent).flatMap((x): BookmarkSel[] => {
+    if (x.pick) return [{ panel: x.panel, pick: x.pick }];
+    if (!x.dims.length || !x.tuples.length || !x.tuples.every((t) => t.every(plain))) return [];
+    return [{ panel: x.panel, dims: x.dims, tuples: x.tuples as BookmarkSel["tuples"], ...(x.not ? { not: true } : {}), label: x.label }];
+  });
+  const vals = Object.fromEntries(Object.entries(values.peek()).filter(([, v]) => v !== ""));
+  return { name, values: vals, sels, ...(period.peek() ? { period: period.peek() } : {}) };
+}
+
+/** 今の条件に名前を付けて残す（編集中はダッシュボードに。見ているときはこの画面を閉じるまで）。 */
+export function addBookmark(name: string): void {
+  const n = name.trim().slice(0, 80);
+  if (!n) return;
+  const b = bookmarkNow(n);
+  if (editing.peek()) {
+    const list = (layout.peek().bookmarks ?? []).filter((x) => x.name !== n);
+    change({ ...layout.peek(), bookmarks: [...list, b].slice(-MAX_BOOKMARKS) });
+    status(`条件の組「${n}」を追加（保存で残る）`);
+  } else {
+    sessionMarks.value = [...sessionMarks.peek().filter((x) => x.name !== n), b].slice(-MAX_BOOKMARKS);
+    status(`条件の組「${n}」を追加（この画面を閉じるまで。残すには作成者が編集で）`);
+  }
+}
+
+export function removeBookmark(name: string, session: boolean): void {
+  if (session) sessionMarks.value = sessionMarks.peek().filter((x) => x.name !== name);
+  else if (editing.peek()) change({ ...layout.peek(), bookmarks: (layout.peek().bookmarks ?? []).filter((x) => x.name !== name) });
+}
+
+/** 条件の組を当てはめる（共通の条件・選択・期間を、組のとおりに。組にない共通の条件は空に）。 */
+export function applyBookmark(b: Bookmark, run = true): void {
+  const l = layout.peek();
+  const sels: Selection[] = [];
+  for (const x of b.sels) {
+    const p = l.panels.find((q) => q.id === x.panel);
+    if (!p?.data) continue;
+    if (x.pick) {
+      const y = selectorSelection(p, x.pick);
+      if (y) sels.push(y);
+      continue;
+    }
+    if (!x.dims?.length || !x.tuples?.length) continue;
+    const key = l.data.find((d) => d.name === p.data)?.key ?? "";
+    const where = whereOf(x.dims, x.tuples, binsOf(p));
+    sels.push({
+      panel: p.id, data: p.data, dims: x.dims, tuples: x.tuples, where: x.not ? notWhere(where) : where,
+      label: x.label || `${x.not ? "除く: " : ""}${labelOf(x.dims, x.tuples, key)}`, ...(x.not ? { not: true } : {}),
+    });
+  }
+  const next = Object.fromEntries(paramsOf(l.panels, l.params).map((x) => [x.name, b.values[x.name] ?? ""]));
+  batch(() => {
+    selections.value = sels;
+    if (period.peek() && b.period && isPeriod(b.period)) period.value = b.period;
+  });
+  full.clear();
+  if (!run) {
+    values.value = { ...values.peek(), ...next };
+    return;
+  }
+  setValues(next);
+  relink();
+  status(`条件の組「${b.name}」`);
+}
+
+// ---- 元の記録・MIKAGE の地図で見る --------------------------------------------------------------------
+
+/**
+ * データのパネルの元の記録（データの記録 1 件 1 行。期間・ほかのパネルの選択で絞ったうえで、rows の行の値の記録。
+ * rows なしはパネルの今の選択、選択もなければパネルの今の答えのもとの記録すべて）。
+ */
+export function recordsOf(p: Panel, rows?: number[]): { answer: sql.Answer; what: string } | null {
+  const d = layout.peek().data.find((x) => x.name === p.data);
+  if (!d || !store.has(d.name)) return null;
+  const r = results.peek()[p.id];
+  const a = r?.answer;
+  const dims = r?.dims ?? [];
+  const sels = selections.peek();
+  const own = sels.find((x) => x.panel === p.id);
+  const links = layout.peek().links;
+  const table = (n: string) => store.table(n);
+  const others = p.link === "filter" ? (n: string) => condsFor(n, sels, links, p.id, table, new Set([n]), periodConds) : () => [];
+  let extra = "";
+  let what = "";
+  if (rows?.length && a && dims.length) {
+    const tuples = tuplesOf(a.columns, a.rows, rows, dims);
+    extra = whereOf(dims, tuples, binsOf(p));
+    what = labelOf(dims, tuples, d.key);
+  } else if (own) {
+    extra = own.where;
+    what = own.label;
+  }
+  const conds = (n: string) => [...periodConds(n), ...others(n), ...(n === d.name && extra ? [extra] : [])];
+  const t = store.run(`SELECT * FROM ${quoteName(d.name)}`, {}, conds);
+  return { answer: { ...t, at: Date.now() }, what };
+}
+
+/** 元の記録を見る窓を開く。 */
+export function showRecords(p: Panel, rows?: number[]): void {
+  try {
+    const got = recordsOf(p, rows);
+    if (!got) {
+      status(`データ「${p.data}」の読み込み待ち`, "warn");
+      return;
+    }
+    const n = got.answer.rows.length.toLocaleString("ja-JP");
+    const span = period.peek() && period.peek() !== "all" ? `期間 ${periodLabel(period.peek())}・` : "";
+    records.value = { title: `${p.title || "パネル"} の元の記録`, note: `データ「${p.data}」の ${n} 件（${span}${got.what || "パネルの今の条件"}）`, answer: got.answer };
+  } catch (e) {
+    status(`元の記録を読めず: ${(e as Error).message}`, "bad", true);
+  }
+}
+
+/** MIKAGE（QGIS）の地図へ送る形の数・文字の上限（MIKAGE の受け取りの上限より小さく）。 */
+const SHOW_MAX = 1000;
+const SHOW_CHARS = 3_000_000;
+
+/** パネルの記録（rows なしは、選んでいればその記録、なければすべて）を MIKAGE（QGIS）の地図で見る。 */
+export async function showOnMap(p: Panel, rows?: number[]): Promise<void> {
+  const r = results.peek()[p.id];
+  let a: sql.Answer | null | undefined;
+  try {
+    if (p.data) a = recordsOf(p, rows ?? (r?.marked?.size && p.kind === "map" ? [...r.marked] : undefined))?.answer;
+    else a = r?.answer && rows?.length ? { ...r.answer, rows: rows.map((i) => r.answer!.rows[i]).filter(Boolean) } : r?.answer;
+  } catch (e) {
+    status(`記録を読めず: ${(e as Error).message}`, "bad", true);
+    return;
+  }
+  const i = a ? a.columns.findIndex((c) => /^SHAPE$/i.test(c)) : -1;
+  if (!a || i < 0) {
+    status("位置の列（SHAPE）なし。地図で見るのは位置のある記録のみ", "warn");
+    return;
+  }
+  const shapes: string[] = [];
+  let chars = 0;
+  for (const row of a.rows) {
+    const v = row[i];
+    if (typeof v !== "string" || !v) continue;
+    if (shapes.length >= SHOW_MAX || chars + v.length > SHOW_CHARS) {
+      status(`記録が多いため先頭の ${shapes.length.toLocaleString("ja-JP")} 件のみ送信`, "warn");
+      break;
+    }
+    shapes.push(v);
+    chars += v.length;
+  }
+  if (!shapes.length) {
+    status("位置のある記録なし", "warn");
+    return;
+  }
+  try {
+    const got = await api.showOnMap(p.title || item.peek()?.title || "ダッシュボード", shapes);
+    status(got.message || "MIKAGE の地図に表示");
+  } catch (e) {
+    status((e as Error).message, "bad", true);
+  }
+}
+
+// ---- データから提案 ------------------------------------------------------------------------------------
+
+/** データの列の形から、パネルの候補（読み込み前は空）。 */
+export function suggestionsFor(name: string): Suggestion[] {
+  const d = layout.peek().data.find((x) => x.name === name);
+  if (!d || !store.has(name)) return [];
+  const t = store.run(`SELECT * FROM ${quoteName(name)} LIMIT 2000`, {});
+  return suggestPanels(name, t.columns, t.rows, d.key, d.time === "-" ? "" : d.time || store.timeColumn(name));
+}
+
+/** 選んだ候補をパネルにして足す（1 つの変更として）。 */
+export function addSuggestions(name: string, list: Suggestion[]): void {
+  together(() => {
+    for (const s of list) {
+      if (s.kind === "period") {
+        if (!layout.peek().period) setLayoutProps({ period: "all" });
+        continue;
+      }
+      const blank = blankPanel(s.kind);
+      const p: Panel = {
+        ...blank, data: name, title: s.title, build: s.build ?? null,
+        // 円は凡例なし（切れに名前と割合）
+        ...(s.chartKind ? { chart: { kind: s.chartKind, x: "", ys: [], color: "", ...(s.chartKind === "pie" ? { legend: "hide" as const } : {}) } } : {}),
+        ...(s.kind === "number" ? { number: { value: "", reference: "", unit: s.build?.measure === "count" ? "件" : "" } } : {}),
+        ...(s.selector ? { selector: s.selector, dock: s.dock ?? "", build: null, lang: "sql" as const, text: selectorSql(name, s.selector) } : {}),
+      };
+      putPanel(builtPanel(p));
+    }
+  });
 }
 
 // ---- SQL の画面と行き来する --------------------------------------------------------------------------
@@ -922,16 +1336,33 @@ effect(() => {
   if (on) timer = window.setInterval(() => { if (!document.hidden) runAll(); }, minutes * 60_000);
 });
 
-/** 画面を出したとき（はじめは一覧を読む）。 */
+/** 開いたときに出すダッシュボードを、このページで開いたか（1 度だけ）。 */
+let homeTried = false;
+
+/** 画面を出したとき（はじめは一覧を読む。開いたときに出すものを決めていれば、はじめの 1 度だけそれを開く）。 */
 export function shown(): void {
   if (!listing.peek() && !listBusy.peek()) void loadList();
+  const home = prefs.peek().home;
+  if (!homeTried && S.cfg && !item.peek() && !opening.peek() && !location.hash.startsWith("#dashboard/")) {
+    homeTried = true;
+    if (home) {
+      void open(home);
+      return;
+    }
+  }
   syncHash();
 }
 
 /** 自分のもの・全員のもの（一覧のタブ）。 */
 export const listed = computed(() => {
   const items = listing.value?.items ?? [];
-  return listTab.value === "mine" ? items.filter((x) => x.mine) : items;
+  const p = prefs.value;
+  switch (listTab.value) {
+    case "mine": return items.filter((x) => x.mine);
+    case "fav": return items.filter((x) => p.fav.includes(x.id));
+    case "recent": return p.recent.flatMap((id) => items.filter((x) => x.id === id));
+    default: return items;
+  }
 });
 
 export const urlOf = (it: DashItem) => shareUrl(it.id, sharePort());

@@ -13,11 +13,12 @@ import { chartFromNote } from "../notes/note";
 import { CHART_KINDS, autoSpec, build, seriesOf, type ChartKind } from "../ui/sql/chart-model";
 import { ChartLookFields, ChartOptsFields } from "../ui/sql/ChartLook";
 import {
-  DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, KIND_LABEL, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, RECORDS, REFRESH_MINUTES, TIME_BINS, buildChart, buildKinds, buildSql, defaultLink, isParamName, measureName,
+  DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, KIND_LABEL, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, RECORDS, REFRESH_MINUTES, TIME_BINS, buildChart, buildKinds, buildSql, buildTitle, builtPanel, defaultLink, isParamName, measureName,
   newGauge, newList, newSelector, selectorSql, splits,
   type BuildSpec, type DataDef, type HeightMode, type LinkMode, type Measure, type Panel, type PanelKind, type TimeBin,
 } from "./model";
-import { GaugeFields, ListFields, MapOptsFields, NumberFields, SelectorFields, selectorOk } from "./EditorFields";
+import { GaugeFields, ListFields, MapOptsFields, NumberFields, RulesFields, SelectorFields, selectorOk } from "./EditorFields";
+import { PERIOD_STARTS } from "./period";
 import { type DataLink, guessKey, isDataName } from "./link";
 import { SCRIPT_EXAMPLES, SCRIPT_MS } from "./script";
 import * as st from "./state";
@@ -40,15 +41,6 @@ function ColumnSelect({ value, columns, onChange, none, label }: { value: string
 // ---- パネルの編集 ------------------------------------------------------------------------------------
 
 const EMPTY_BUILD: BuildSpec = { group: "", time: "", measure: "count", of: "", split: "" };
-
-/** データから作るパネルの題の見当（「種類ごとの件数」「件数」）。 */
-function buildTitle(kind: PanelKind, data: string, b: BuildSpec): string {
-  if (kind === "map") return data;
-  if (kind === "details") return `${data}の詳細`;
-  if (kind === "list" || (kind === "table" && !b.group)) return `${data}の一覧`;
-  if (kind === "number" || kind === "gauge" || !b.group) return measureName(b);
-  return `${b.group}${b.time ? `（${TIME_BINS.find(([k]) => k === b.time)![1]}）` : ""}ごとの${measureName(b)}`;
-}
 
 /** 編集の窓の答え（列とグラフの系列のため）。 */
 function answerOf(p: Panel | null): sql.Answer | null {
@@ -93,14 +85,7 @@ export function PanelEditor() {
     if (!isData) return { ...p, data: "", build: null };
     const base = { ...p, lang: "sql" as const, pick: null };
     if (!b) return { ...base, build: null };
-    const text = buildSql(p.kind, p.data, b);
-    return {
-      ...base, text,
-      chart: p.kind === "chart" ? buildChart(b, p.chart) : p.chart,
-      number: p.kind === "number" ? { reference: "", unit: "", ...p.number, value: measureName(b) } : p.number,
-      ...(p.kind === "gauge" ? { gauge: { ...(p.gauge ?? newGauge()), value: measureName(b), maxColumn: "" } } : {}),
-      title: p.title.trim() ? p.title : buildTitle(p.kind, p.data, b),
-    };
+    return builtPanel({ ...base, build: b });
   };
   const tryRun = async () => {
     setBusy(true);
@@ -132,6 +117,9 @@ export function PanelEditor() {
   const hosts = all.some((x) => x.stack === p.id) ? [] : all.filter((x) => x.id !== p.id && !x.dock && !x.stack);
   const runnable = p.kind !== "text" || Boolean(p.text.trim()) || isData;
   const cols = isData && b ? dcols : columns;
+  // 色のルールの列: 今の答えの列（まだなら、データから作るときの答えの列の見当）
+  const ruleCols = columns.length ? columns
+    : isData && b ? (RECORDS.has(p.kind) || (p.kind === "table" && !b.group) ? dcols : [b.group, p.kind === "chart" ? b.split : "", measureName(b)].filter(Boolean)) : [];
   return (
     <Dialog open onOpenChange={(v) => { if (!v) close(); }}>
       <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-2xl" aria-describedby={undefined}>
@@ -258,6 +246,7 @@ export function PanelEditor() {
           {p.kind === "list" ? <ListFields p={p} set={set} columns={cols} /> : null}
           {p.kind === "selector" ? <SelectorFields p={p} set={set} columns={isData ? dcols : columns} /> : null}
           {p.kind === "map" ? <MapOptsFields p={p} set={set} /> : null}
+          {RULED.has(p.kind) ? <RulesFields p={p} set={set} columns={ruleCols} /> : null}
           {runnable && p.kind !== "selector" ? (
             <FieldRow label="">
               <Button variant="outline" size="xs" disabled={busy || (!isData && !p.text.trim())} onClick={() => void tryRun()}>試しに実行</Button>
@@ -314,12 +303,14 @@ export function PanelEditor() {
 
 /** 空の説明・行がないときの文字・重ねる先を落とす（条件のパネルは重ねない）。 */
 function tidy(p: Panel): Panel {
-  const { note, empty, stack, ...rest } = p;
+  const { note, empty, stack, rules, ...rest } = p;
+  const kept = (rules ?? []).filter((r) => r.column && (r.color || r.background));
   return {
     ...rest,
     ...(note?.trim() ? { note } : {}),
     ...(empty?.trim() && EMPTY_KINDS.has(p.kind) ? { empty } : {}),
     ...(stack && p.kind !== "selector" ? { stack } : {}),
+    ...(kept.length && RULED.has(p.kind) ? { rules: kept } : {}),
   };
 }
 
@@ -335,8 +326,10 @@ export function SettingsDialog() {
   const [height, setHeight] = useState<HeightMode>("fit");
   const [theme, setTheme] = useState<Theme>("");
   const [splash, setSplash] = useState("");
+  const [period, setPeriod] = useState("");
   useEffect(() => {
     if (!open || !it) return;
+    setPeriod(st.layout.peek().period ?? "");
     setTitle(it.title);
     setDescription(it.description);
     setShared(it.shared);
@@ -375,6 +368,11 @@ export function SettingsDialog() {
               {THEMES.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
             </NativeSelect>
           </FieldRow>
+          <FieldRow label="期間の切り替え" note="上の欄に「すべて・今日・7 日・30 日・今月・今年・期間を指定」。データのパネルを、データごとの日時の列（「データ…」で変更可能）で絞る">
+            <NativeSelect size="sm" value={period} aria-label="期間の切り替え" onChange={(e) => setPeriod(e.target.value)}>
+              {PERIOD_STARTS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+            </NativeSelect>
+          </FieldRow>
           <FieldRow label="開いたときの案内" note="開くたびに最初に出す文（見方・データの説明など。空なら出さない）">
             <Textarea rows={3} value={splash} aria-label="開いたときの案内" onChange={(e) => setSplash(e.target.value)} />
           </FieldRow>
@@ -384,7 +382,9 @@ export function SettingsDialog() {
           <Button onClick={() => {
             st.setItemProps({ title: title.trim() || it.title, description: description.trim(), shared });
             const l = st.layout.peek();
-            if (refresh !== l.refresh || height !== l.height || theme !== (l.theme ?? "") || splash !== (l.splash ?? "")) st.setLayoutProps({ refresh, height, theme, splash });
+            if (refresh !== l.refresh || height !== l.height || theme !== (l.theme ?? "") || splash !== (l.splash ?? "") || period !== (l.period ?? "")) {
+              st.setLayoutProps({ refresh, height, theme, splash, period: period || undefined });
+            }
             close();
           }}>反映</Button>
         </DialogFooter>
@@ -442,7 +442,7 @@ export function DataDialog() {
     const renames: Record<string, string> = {};
     for (const d of defs) if (d.orig && d.orig !== d.name) renames[d.orig] = d.name;
     const fixed = links.map((l) => ({ ...l }));
-    st.setDataDefs(defs.map(({ name, lang, text, key }) => ({ name, lang, text, key })), fixed, renames);
+    st.setDataDefs(defs.map(({ name, lang, text, key, time }) => ({ name, lang, text, key, ...(time ? { time } : {}) })), fixed, renames);
     close();
   };
   const column = (data: string, value: string, onChange: (v: string) => void, label: string) => {
@@ -487,6 +487,15 @@ export function DataDialog() {
                 <FieldRow label="ID の列" note="地図・表で選んだ記録をこの列の値で見分ける（なしは結果の列で）">
                   <ColumnSelect value={d.key} columns={cols} none="なし" label="ID の列" onChange={(v) => set(i, { key: v })} />
                 </FieldRow>
+                {st.layout.value.period ? (
+                  <FieldRow label="期間の列" note="上の期間の切り替えで絞る日時の列">
+                    <NativeSelect size="sm" value={d.time ?? ""} aria-label="期間の列" onChange={(e) => set(i, { time: e.target.value || undefined })}>
+                      <NativeSelectOption value="">自動{st.dataStore().timeColumn(d.orig || d.name) ? `（${st.dataStore().timeColumn(d.orig || d.name)}）` : ""}</NativeSelectOption>
+                      <NativeSelectOption value="-">期間で絞らない</NativeSelectOption>
+                      {(d.time && d.time !== "-" && !cols.includes(d.time) ? [d.time, ...cols] : cols).filter((c) => !/^SHAPE$/i.test(c)).map((c) => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}
+                    </NativeSelect>
+                  </FieldRow>
+                ) : null}
               </section>
             );
           })}

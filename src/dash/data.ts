@@ -4,6 +4,7 @@ import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { Database, type Column, type ColumnType } from "../sql/engine";
 import { quoteName } from "../sql/text";
 import { viewSql } from "./link";
+import { guessTimeColumn } from "./period";
 
 export interface Table {
   columns: string[];
@@ -59,7 +60,7 @@ export function uniqueColumns(t: Table): Table {
 
 export class DataStore {
   private db: Database | null = null;
-  private tables = new Map<string, { table: string; columns: string[]; rows: number }>();
+  private tables = new Map<string, { table: string; columns: string[]; rows: number; time: string }>();
   /** 今の一時ビューの中身（同じなら作り直さない）。 */
   private views = new Map<string, string>();
   private seq = 0;
@@ -83,6 +84,11 @@ export class DataStore {
     return this.tables.get(name)?.rows ?? 0;
   }
 
+  /** 期間で絞る日時の列の見当（なければ ""）。 */
+  timeColumn(name: string): string {
+    return this.tables.get(name)?.time ?? "";
+  }
+
   names(): string[] {
     return [...this.tables.keys()];
   }
@@ -102,7 +108,7 @@ export class DataStore {
     const columns: Column[] = t.columns.map((c, i) => ({ name: c, type: types[i] }));
     this.dropView(name);
     db.add(table, columns, t.rows);
-    this.tables.set(name, { table, columns: [...t.columns], rows: t.rows.length });
+    this.tables.set(name, { table, columns: [...t.columns], rows: t.rows.length, time: guessTimeColumn(t.columns, t.rows) });
     this.version++;
   }
 

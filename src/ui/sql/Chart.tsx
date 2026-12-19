@@ -43,16 +43,20 @@ interface Props {
   small?: boolean;
   /** 全体の行（同じ列。絞り込む前）。あれば全体を薄く重ねる。 */
   base?: SqlValue[][] | null;
+  /** 印を右クリック（その印の行と、画面の座標）。なしはブラウザのメニュー。 */
+  onContext?: (rows: number[], x: number, y: number) => void;
 }
 
 interface Brush { x0: number; y0: number; x1: number; y1: number; on: boolean }
 
-export function Chart({ columns, rows, view, spec, selected, onSelect, look, small, base }: Props) {
+export function Chart({ columns, rows, view, spec, selected, onSelect, look, small, base, onContext }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const inst = useRef<EChartsType | null>(null);
   const built = useRef<Built | null>(null);
   const select = useRef(onSelect);
   select.current = onSelect;
+  const context = useRef(onContext);
+  context.current = onContext;
   const brushRef = useRef<Brush | null>(null);
   /** ドラッグのあとの click は選択にしない。 */
   const dragged = useRef(false);
@@ -80,6 +84,14 @@ export function Chart({ columns, rows, view, spec, selected, onSelect, look, sma
       const e = (p.event as { event?: MouseEvent } | undefined)?.event;
       const rs = built.current?.rowsAt(p.seriesId ?? "", p.dataIndex) ?? [];
       if (rs.length) select.current(rs, Boolean(e && (e.shiftKey || e.ctrlKey || e.metaKey)));
+    });
+    // 印を右クリック: 呼ぶ側のメニュー（印のないところはブラウザのメニュー）
+    chart.on("contextmenu", (p) => {
+      const e = (p.event as { event?: MouseEvent } | undefined)?.event;
+      const rs = built.current?.rowsAt(p.seriesId ?? "", p.dataIndex) ?? [];
+      if (!e || !rs.length || !context.current) return;
+      e.preventDefault();
+      context.current(rs, e.clientX, e.clientY);
     });
     // 凡例: 押すとその系列の表示・非表示、ダブルクリックでその系列だけ（もう一度で全部）
     chart.on("legendselectchanged", (raw) => {

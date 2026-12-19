@@ -219,6 +219,8 @@ export interface DataDef {
   text: string;
   /** ID の列（地図・表の選択はこの列の値で。"" は結果の列で見分ける）。 */
   key: string;
+  /** 期間で絞る日時の列（"" か なしは自動、"-" は絞らない）。 */
+  time?: string;
 }
 /** データの数の上限。 */
 export const MAX_DATA = 12;
@@ -261,6 +263,8 @@ export interface Panel {
   empty?: string;
   /** 重ねる先のパネル（タブにして同じ場所に出す。格子には並べない）。 */
   stack?: string;
+  /** 色のルール（表・グラフ・地図。式なしで値に色を付ける）。 */
+  rules?: CellRule[];
 }
 
 export interface Param {
@@ -286,7 +290,50 @@ export interface Layout {
   theme?: Theme;
   /** 開いたときに出す案内（"" はなし）。 */
   splash?: string;
+  /** 期間の切り替えを上に出す（はじめの期間。"" か なしは出さない。"all" はすべて）。 */
+  period?: string;
+  /** 条件の組（名前を付けた共通の条件と選択）。 */
+  bookmarks?: Bookmark[];
 }
+
+// ---- 色のルール（表・グラフ・地図） -------------------------------------------------------------------
+
+/** 色のルールの比べ方（数どうしは数として、ほかは文字として。「含む」は文字）。 */
+export type CellOp = RuleOp | "contains";
+export const CELL_OPS: [CellOp, string][] = [[">", "より大きい"], [">=", "以上"], ["<", "より小さい"], ["<=", "以下"], ["=", "と同じ"], ["!=", "と違う"], ["contains", "を含む"]];
+/** 列 column の値が value と op なら、文字と背景をこの色に（row: 行全体。上から順に最初に合ったもの）。 */
+export interface CellRule {
+  column: string;
+  op: CellOp;
+  value: string;
+  color: string;
+  background: string;
+  row?: boolean;
+}
+/** 色のルールを使う種類。 */
+export const RULED = new Set<PanelKind>(["table", "chart", "map"]);
+
+// ---- 条件の組 ----------------------------------------------------------------------------------------
+
+/** 条件の組の 1 つの選択（条件のパネルの値か、表・グラフ・地図で選んだ行の値）。 */
+export interface BookmarkSel {
+  panel: string;
+  pick?: SelValue;
+  dims?: string[];
+  tuples?: (string | number | null)[][];
+  /** 「これを除く」。 */
+  not?: boolean;
+  label?: string;
+}
+export interface Bookmark {
+  name: string;
+  /** 共通の条件の値。 */
+  values: Record<string, string>;
+  sels: BookmarkSel[];
+  /** 期間（期間の切り替えを出すとき）。 */
+  period?: string;
+}
+export const MAX_BOOKMARKS = 30;
 
 /** MIKAGE が返す 1 件（一覧では layout なし）。 */
 export interface DashItem {
@@ -356,7 +403,42 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
     ...(typeof v.note === "string" && v.note.trim() ? { note: str(v.note, "", MAX_NOTE) } : {}),
     ...(typeof v.empty === "string" && v.empty.trim() ? { empty: str(v.empty, "", 200) } : {}),
     ...(typeof v.stack === "string" && v.stack && kind !== "selector" ? { stack: str(v.stack, "", 64) } : {}),
+    ...(RULED.has(kind) && Array.isArray(v.rules) && cellRulesOf(v.rules).length ? { rules: cellRulesOf(v.rules) } : {}),
   };
+}
+
+/** 読み込んだ値 → 色のルール（読めないものは落とす）。 */
+export function cellRulesOf(v: unknown[]): CellRule[] {
+  return v.flatMap((r) => (isObj(r) && typeof r.column === "string" && r.column && CELL_OPS.some(([k]) => k === r.op) && (color(r.color) || color(r.background))
+    ? [{ column: str(r.column, "", 200), op: r.op as CellOp, value: typeof r.value === "number" ? String(r.value) : str(r.value, "", 200), color: color(r.color), background: color(r.background), ...(r.row === true ? { row: true } : {}) }]
+    : [])).slice(0, MAX_RULES);
+}
+
+const simple = (v: unknown): v is string | number | null => v === null || typeof v === "string" || (typeof v === "number" && Number.isFinite(v));
+
+/** 読み込んだ値 → 条件の組（読めないものは落とす）。 */
+export function bookmarksOf(v: unknown): Bookmark[] {
+  if (!Array.isArray(v)) return [];
+  const out: Bookmark[] = [];
+  for (const b of v) {
+    if (!isObj(b) || typeof b.name !== "string" || !b.name.trim()) continue;
+    const name = b.name.trim().slice(0, 80);
+    if (out.some((x) => x.name === name)) continue;
+    const values: Record<string, string> = {};
+    if (isObj(b.values)) for (const [k, x] of Object.entries(b.values)) if (isParamName(k) && typeof x === "string") values[k] = x.slice(0, 1000);
+    const sels: BookmarkSel[] = [];
+    for (const s of Array.isArray(b.sels) ? b.sels.slice(0, MAX_PANELS) : []) {
+      if (!isObj(s) || typeof s.panel !== "string" || !s.panel) continue;
+      const pick = selValueOf(s.pick);
+      const dims = Array.isArray(s.dims) ? s.dims.filter((d): d is string => typeof d === "string").slice(0, 20) : [];
+      const tuples = Array.isArray(s.tuples) ? s.tuples.filter((t): t is unknown[] => Array.isArray(t) && t.length === dims.length && t.every(simple)).slice(0, 2000) as BookmarkSel["tuples"] : [];
+      if (pick) sels.push({ panel: str(s.panel, "", 64), pick });
+      else if (dims.length && tuples!.length) sels.push({ panel: str(s.panel, "", 64), dims, tuples, ...(s.not === true ? { not: true } : {}), ...(typeof s.label === "string" ? { label: s.label.slice(0, 200) } : {}) });
+    }
+    out.push({ name, values, sels, ...(typeof b.period === "string" && b.period ? { period: b.period.slice(0, 40) } : {}) });
+    if (out.length >= MAX_BOOKMARKS) break;
+  }
+  return out;
 }
 
 /** 行がないときに「データなし」（パネルの編集の「行がないとき」）を出す種類。 */
@@ -451,7 +533,8 @@ function buildOf(v: unknown): BuildSpec | null {
 /** 読み込んだ値 → データ（読めなければ null）。 */
 export function dataOf(v: unknown): DataDef | null {
   if (!isObj(v) || typeof v.name !== "string" || !isDataName(v.name)) return null;
-  return { name: v.name.slice(0, 64), lang: v.lang === "sparql" ? "sparql" : "sql", text: str(v.text), key: str(v.key, "", 200) };
+  const time = str(v.time, "", 200);
+  return { name: v.name.slice(0, 64), lang: v.lang === "sparql" ? "sparql" : "sql", text: str(v.text), key: str(v.key, "", 200), ...(time ? { time } : {}) };
 }
 
 /** LAYOUT の値 → 決め方（読めないところは落とし、problems に）。 */
@@ -491,7 +574,12 @@ export function parseLayout(v: unknown, problems: string[] = []): Layout {
   for (const p of panels) if (p.data && !names.has(p.data)) problems.push(`パネル「${p.title || p.id}」のデータ「${p.data}」なし`);
   const theme: Theme = v.theme === "light" || v.theme === "dark" ? v.theme : "";
   const splash = str(v.splash, "", MAX_NOTE);
-  return { format: DASH_FORMAT, version: DASH_VERSION, refresh, height, params, data, links, panels: compact(fixStacks(panels)), ...(theme ? { theme } : {}), ...(splash.trim() ? { splash } : {}) };
+  const period = str(v.period, "", 40);
+  const bookmarks = bookmarksOf(v.bookmarks);
+  return {
+    format: DASH_FORMAT, version: DASH_VERSION, refresh, height, params, data, links, panels: compact(fixStacks(panels)), ...(theme ? { theme } : {}), ...(splash.trim() ? { splash } : {}),
+    ...(period ? { period } : {}), ...(bookmarks.length ? { bookmarks } : {}),
+  };
 }
 
 // ---- データから作るパネル ---------------------------------------------------------------------------
@@ -536,6 +624,28 @@ export function buildChart(b: BuildSpec, keep: NoteChart | null = null): NoteCha
   return {
     ...(keep?.colors ? { colors: keep.colors } : {}), ...(keep?.legend ? { legend: keep.legend } : {}), ...(keep?.opts ? { opts: keep.opts } : {}),
     kind, x: b.group, ys: [measureName(b)], color: splits(kind) ? b.split : "",
+  };
+}
+
+/** データから作るパネルの題の見当（「種類ごとの件数」「件数」）。 */
+export function buildTitle(kind: PanelKind, data: string, b: BuildSpec): string {
+  if (kind === "map") return data;
+  if (kind === "details") return `${data}の詳細`;
+  if (kind === "list" || (kind === "table" && !b.group)) return `${data}の一覧`;
+  if (kind === "number" || kind === "gauge" || !b.group) return measureName(b);
+  return `${b.group}${b.time ? `（${TIME_BINS.find(([k]) => k === b.time)![1]}）` : ""}ごとの${measureName(b)}`;
+}
+
+/** データから項目・値を選んだパネル → SQL・グラフ・数値の列・題（題が空なら見当）を入れたもの。 */
+export function builtPanel(p: Panel): Panel {
+  const b = p.build;
+  if (!p.data || !b) return p;
+  return {
+    ...p, lang: "sql", pick: null, text: buildSql(p.kind, p.data, b),
+    chart: p.kind === "chart" ? buildChart(b, p.chart) : p.chart,
+    number: p.kind === "number" ? { reference: "", unit: "", ...p.number, value: measureName(b) } : p.number,
+    ...(p.kind === "gauge" ? { gauge: { ...(p.gauge ?? newGauge()), value: measureName(b), maxColumn: "" } } : {}),
+    title: p.title.trim() ? p.title : buildTitle(p.kind, p.data, b),
   };
 }
 
@@ -693,5 +803,6 @@ export function layoutValue(l: Layout): Layout {
   return {
     format: DASH_FORMAT, version: DASH_VERSION, refresh: l.refresh, height: l.height, params: l.params, data: l.data, links: l.links, panels: compact(fixStacks(l.panels)),
     ...(l.theme ? { theme: l.theme } : {}), ...(l.splash?.trim() ? { splash: l.splash } : {}),
+    ...(l.period ? { period: l.period } : {}), ...(l.bookmarks?.length ? { bookmarks: l.bookmarks } : {}),
   };
 }
