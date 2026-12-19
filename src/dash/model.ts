@@ -11,6 +11,9 @@ import { type GoalSpec, goalSpecOf } from "./forecast";
 import { type AlertRule, alertsOf } from "./alerts";
 import { type Metric, metricsOf } from "./metrics";
 import { type DrillSpec, type ThroughSpec, drillOf, throughOf } from "./drill";
+import { type CompareHow, isCompareHow } from "./compare";
+import { type SpatialSpec, spatialAgg, spatialOf, spatialSql } from "./spatial";
+import { type TimebarSpec, timebarOf } from "./timebar";
 
 export const DASH_FORMAT = "mikage-dashboard";
 export const DASH_VERSION = 1;
@@ -215,6 +218,10 @@ export interface BuildSpec {
   of: string;
   /** 色分けの列（折れ線のみ。"" はなし）。 */
   split: string;
+  /** 計算した指標の名前（値を 指標(名前) で。"" か なしは measure）。 */
+  metric?: string;
+  /** 空間の集計（データは面のデータ。別のデータの記録のうち面の中・近くのものを数える）。 */
+  spatial?: SpatialSpec;
 }
 
 /** データ: 記録 1 件が 1 行の問い。開いたとき・更新のときに読み、ページの中の SQLite の表（データの名前）に入れる。 */
@@ -276,6 +283,8 @@ export interface Panel {
   drill?: DrillSpec;
   /** ドリルスルー（押した値を条件にして別のダッシュボードを開く）。 */
   through?: ThroughSpec;
+  /** 前の期間と比べる（数値・ゲージ・グラフ・表。データのパネルで、上の欄の期間をずらして）。 */
+  compare?: CompareHow;
 }
 
 export interface Param {
@@ -309,6 +318,8 @@ export interface Layout {
   metrics?: Metric[];
   /** しきい値で知らせ。 */
   alerts?: AlertRule[];
+  /** 時刻の帯と再生（上に出す。期間を 1 こまずつ進める）。 */
+  timebar?: TimebarSpec;
 }
 
 // ---- 色のルール（表・グラフ・地図） -------------------------------------------------------------------
@@ -325,6 +336,8 @@ export interface CellRule {
   background: string;
   row?: boolean;
 }
+/** 前の期間と比べられる種類。 */
+export const COMPARED = new Set<PanelKind>(["number", "gauge", "chart", "table"]);
 /** 色のルールを使う種類。 */
 export const RULED = new Set<PanelKind>(["table", "chart", "map"]);
 
@@ -422,6 +435,7 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
     ...(kind === "goal" ? { goal: goalSpecOf(v.goal) } : {}),
     ...(drillOf(v.drill) ? { drill: drillOf(v.drill)! } : {}),
     ...(throughOf(v.through) ? { through: throughOf(v.through)! } : {}),
+    ...(isCompareHow(v.compare) && COMPARED.has(kind) ? { compare: v.compare } : {}),
   };
 }
 
@@ -545,7 +559,12 @@ function buildOf(v: unknown): BuildSpec | null {
   if (!isObj(v)) return null;
   const measure = MEASURES.some(([k]) => k === v.measure) ? (v.measure as Measure) : "count";
   const time = isTimeBin(v.time) ? v.time : "";
-  return { group: str(v.group, "", 200), time, measure, of: measure === "count" ? "" : str(v.of, "", 200), split: str(v.split, "", 200) };
+  const metric = str(v.metric, "", 64);
+  const spatial = spatialOf(v.spatial);
+  return {
+    group: str(v.group, "", 200), time, measure, of: measure === "count" ? "" : str(v.of, "", 200), split: str(v.split, "", 200),
+    ...(metric ? { metric } : {}), ...(spatial ? { spatial } : {}),
+  };
 }
 
 /** 読み込んだ値 → データ（読めなければ null）。 */
@@ -596,10 +615,11 @@ export function parseLayout(v: unknown, problems: string[] = []): Layout {
   const bookmarks = bookmarksOf(v.bookmarks);
   const metrics = metricsOf(v.metrics, problems).map((m) => (m.data && !names.has(m.data) ? { ...m, data: "" } : m));
   const alerts = alertsOf(v.alerts, panels, problems);
+  const timebar = timebarOf(v.timebar);
   return {
     format: DASH_FORMAT, version: DASH_VERSION, refresh, height, params, data, links, panels: compact(fixStacks(panels)), ...(theme ? { theme } : {}), ...(splash.trim() ? { splash } : {}),
     ...(period ? { period } : {}), ...(bookmarks.length ? { bookmarks } : {}),
-    ...(metrics.length ? { metrics } : {}), ...(alerts.length ? { alerts } : {}),
+    ...(metrics.length ? { metrics } : {}), ...(alerts.length ? { alerts } : {}), ...(timebar ? { timebar } : {}),
   };
 }
 
@@ -607,6 +627,7 @@ export function parseLayout(v: unknown, problems: string[] = []): Layout {
 
 /** 値の列の名前（「件数」「長さの合計」）。 */
 export function measureName(b: BuildSpec): string {
+  if (b.metric) return b.metric;
   if (b.measure === "count" || !b.of) return "件数";
   return `${b.of}の${MEASURES.find(([k]) => k === b.measure)![1]}`;
 }
@@ -614,8 +635,12 @@ export function measureName(b: BuildSpec): string {
 /** 集計の SQL（データの名前の表に問う）。項目の列は同じ名前で返す（選んだ値をデータの条件にするため）。 */
 export function buildSql(kind: PanelKind, data: string, b: BuildSpec | null): string {
   const t = quoteName(data);
+  // 空間の集計: 面ごとに（地図は面の形も）
+  if (b?.spatial && b.group && (GROUPED.has(kind) || kind === "map")) {
+    return spatialSql(data, b.group, b.spatial, measureName({ ...b, metric: "" }), spatialAgg(b.measure, b.of), kind === "map");
+  }
   if (RECORDS.has(kind) || !b || (kind === "table" && !b.group)) return `SELECT * FROM ${t}`;
-  const m = b.measure === "count" || !b.of ? "COUNT(*)" : MEASURE_SQL[b.measure](quoteName(b.of));
+  const m = b.metric ? `指標(${JSON.stringify(b.metric)})` : b.measure === "count" || !b.of ? "COUNT(*)" : MEASURE_SQL[b.measure](quoteName(b.of));
   const value = `${m} AS ${quoteName(measureName(b))}`;
   if (!b.group || !GROUPED.has(kind)) return `SELECT ${value} FROM ${t}`;
   const g = quoteName(b.group);
@@ -827,5 +852,6 @@ export function layoutValue(l: Layout): Layout {
     ...(l.period ? { period: l.period } : {}), ...(l.bookmarks?.length ? { bookmarks: l.bookmarks } : {}),
     ...(l.metrics?.length ? { metrics: l.metrics } : {}),
     ...(l.alerts?.length ? { alerts: l.alerts.filter((a) => l.panels.some((p) => p.id === a.panel)) } : {}),
+    ...(l.timebar ? { timebar: l.timebar } : {}),
   };
 }
