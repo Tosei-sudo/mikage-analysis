@@ -123,9 +123,24 @@ export interface ListSpec {
 }
 export const newList = (): ListSpec => ({ line: "", sub: "", search: true });
 
-/** 条件のパネル: 一覧から選ぶ・数の範囲・日付の範囲。 */
-export type SelectorMode = "list" | "number" | "date";
-export const SELECTOR_MODES: [SelectorMode, string][] = [["list", "一覧から選ぶ"], ["number", "数の範囲"], ["date", "日付の範囲"]];
+/** 条件のパネル: 一覧から選ぶ・数の範囲・日付の範囲と、MIKAGE の基礎情報で選ぶ（分類のツリー・衛星）。 */
+export type SelectorMode = "list" | "number" | "date" | "taxonomy" | "satellite";
+export const SELECTOR_MODES: [SelectorMode, string][] = [
+  ["list", "一覧から選ぶ"], ["number", "数の範囲"], ["date", "日付の範囲"], ["taxonomy", "分類のツリー（MIKAGE）"], ["satellite", "衛星（MIKAGE）"],
+];
+/** MIKAGE の基礎情報で選ぶ条件（木で選ぶ。データを絞るだけ）。 */
+export const TREE_MODES = new Set<SelectorMode>(["taxonomy", "satellite"]);
+export const isTreeMode = (m: SelectorMode | undefined) => Boolean(m && TREE_MODES.has(m));
+/** 一覧の値で選ぶ条件（値の並びを持つ）。 */
+export const isListMode = (m: SelectorMode | undefined) => m === "list" || isTreeMode(m);
+/** 「パネルを追加」の MIKAGE の部品（種類・名前・説明）。 */
+export const MIKAGE_PARTS: ["taxonomy" | "satellite", string, string][] = [
+  ["taxonomy", "分類のツリー", "大分類 ▸ 分類 ▸ … ▸ 個体で絞る（MIKAGE の分類体系）"],
+  ["satellite", "衛星", "光学・SAR・IR ▸ 衛星シリーズ ▸ 衛星で絞る（衛星カタログ・衛星名の対応表・障害情報）"],
+];
+/** 分類のツリーの見せ方: 木（チェックで複数）・段ごとのボタン（観測記録のフォームと同じ。1 つ）。 */
+export type TreeLook = "tree" | "levels";
+export const TREE_LOOKS: [TreeLook, string][] = [["tree", "木（チェックで複数）"], ["levels", "段ごとのボタン（1 つ。観測記録ドックと同じ）"]];
 /** 一覧から選ぶときの見せ方: 選ぶ欄・ボタン・チェック（チェックは複数）。 */
 export type SelectorStyle = "dropdown" | "buttons" | "checks";
 export const SELECTOR_STYLES: [SelectorStyle, string][] = [["dropdown", "選ぶ欄"], ["buttons", "ボタン"], ["checks", "チェックの一覧"]];
@@ -149,6 +164,13 @@ export interface SelectorSpec {
   values: string[];
   /** 開いたときの値（データを絞るとき）。 */
   initial: SelValue | null;
+  /** 分類のツリー: 個体 ID の列（MEMBER_ID。"" は個体なし）と、個体の名前の列（個体の表にないときの名前）。 */
+  member?: string;
+  memberName?: string;
+  /** 分類のツリーの見せ方（なしは木）。 */
+  look?: TreeLook;
+  /** 基礎情報の分類・衛星を、データにないもの（件数 0）も出す。 */
+  all?: boolean;
 }
 export const newSelector = (): SelectorSpec => ({ mode: "list", column: "", param: "", param2: "", style: "dropdown", multiple: false, values: [], initial: null });
 
@@ -536,6 +558,16 @@ function selectorOf(v: unknown): SelectorSpec {
   const param2 = typeof v.param2 === "string" && isParamName(v.param2) ? v.param2 : "";
   const mode = SELECTOR_MODES.some(([k]) => k === v.mode) ? (v.mode as SelectorMode) : "list";
   const style = SELECTOR_STYLES.some(([k]) => k === v.style) ? (v.style as SelectorStyle) : "dropdown";
+  if (isTreeMode(mode)) {
+    // MIKAGE の木: データを絞るだけ（:名前 なし）。分類は段ごとのボタンなら 1 つ、木なら複数
+    const look: TreeLook = mode === "taxonomy" && v.look === "levels" ? "levels" : "tree";
+    const member = mode === "taxonomy" ? str(v.member, "", 200) : "";
+    const memberName = member ? str(v.memberName, "", 200) : "";
+    return {
+      mode, column: str(v.column, "", 200), param: "", param2: "", style: "checks", multiple: look === "tree", values: [], initial: selValueOf(v.initial),
+      ...(member ? { member } : {}), ...(memberName ? { memberName } : {}), ...(mode === "taxonomy" ? { look } : {}), ...(v.all === true ? { all: true } : {}),
+    };
+  }
   return {
     mode, column: str(v.column, "", 200), param, param2: mode === "list" ? "" : param2, style,
     // 共通の条件に入れるときは 1 つだけ（:名前 は値 1 つ）
@@ -702,6 +734,13 @@ export function selectorSql(data: string, s: SelectorSpec): string {
   if (!s.column) return "";
   const c = quoteName(s.column);
   if (s.mode === "list") return `SELECT ${c}, COUNT(*) AS "件数" FROM ${t} GROUP BY 1 ORDER BY 1`;
+  // 分類のツリー: 種別と個体ごとの件数（個体の名前は名前の列から）。衛星: 値ごとの件数
+  if (s.mode === "taxonomy") {
+    const m = s.member ? quoteName(s.member) : "NULL";
+    const n = s.member && s.memberName ? `MAX(${quoteName(s.memberName)})` : "NULL";
+    return `SELECT ${c} AS "値", ${m} AS "個体", ${n} AS "名前", COUNT(*) AS "件数" FROM ${t} GROUP BY 1, 2`;
+  }
+  if (s.mode === "satellite") return `SELECT ${c} AS "値", COUNT(*) AS "件数" FROM ${t} GROUP BY 1`;
   const v = s.mode === "date" ? `substr(${c}, 1, 10)` : c;
   return `SELECT MIN(${v}) AS "最小", MAX(${v}) AS "最大" FROM ${t}`;
 }

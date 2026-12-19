@@ -12,7 +12,8 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Note } from "@/components/app";
 import { cellText } from "../sql/csv";
 import { fmtNum } from "../ui/sql/chart-model";
-import { newSelector, type Panel, type SelValue } from "./model";
+import { isTreeMode, newSelector, type Panel, type SelValue } from "./model";
+import { TreeSelectorBody } from "./TreeSelector";
 import { DATE_PRESETS, isEmpty, selValueOfParams } from "./selector";
 import { numOf } from "./values";
 import * as st from "./state";
@@ -62,6 +63,10 @@ export function SelectorBody({ p, r, docked = "" }: { p: Panel; r?: st.PanelResu
   const v = selectorValue(p);
   const set = (next: SelValue | null) => st.setSelector(p, isEmpty(next) ? null : next);
   if (!s.column && !s.values.length && !(s.param && !p.data)) return <Note className="m-auto">列が未選択{st.editing.value ? "（「編集…」で選択）" : ""}</Note>;
+  if (isTreeMode(s.mode)) {
+    if (!p.data) return <Note className="m-auto">データなし{st.editing.value ? "（「編集…」で元のデータを選択）" : ""}</Note>;
+    return <div className={cn("selector flex min-h-0 flex-col gap-1.5", docked !== "top" && "h-full")} data-mode={s.mode}><TreeSelectorBody p={p} r={r} v={v} set={set} docked={docked} /></div>;
+  }
   if (r?.state === "error" && !r.answer) return <Note className="m-auto text-destructive">{r.error}</Note>;
   const body = s.mode === "list" ? <ListSel p={p} r={r} v={v} set={set} docked={docked} /> : s.mode === "number" ? <NumberSel p={p} r={r} v={v} set={set} /> : <DateSel p={p} r={r} v={v} set={set} />;
   return <div className={cn("selector flex min-h-0 flex-col gap-1.5", docked !== "top" && "h-full")} data-mode={s.mode}>{body}</div>;

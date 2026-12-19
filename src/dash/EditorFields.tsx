@@ -5,9 +5,11 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Check, CommitInput, FieldRow, Note } from "@/components/app";
 import {
-  CELL_OPS, DOCKS, GAUGE_STYLES, MAP_OPTS, MAX_RULES, NUMBER_ICONS, RULE_OPS, SELECTOR_MODES, SELECTOR_STYLES, isParamName, newGauge, newList, newSelector,
-  type CellOp, type CellRule, type ColorRule, type Dock, type GaugeSpec, type GaugeStyle, type NumberSpec, type Panel, type RuleOp, type SelectorMode, type SelectorStyle,
+  CELL_OPS, DOCKS, GAUGE_STYLES, MAP_OPTS, MAX_RULES, NUMBER_ICONS, RULE_OPS, SELECTOR_MODES, SELECTOR_STYLES, TREE_LOOKS, isParamName, isTreeMode, newGauge, newList, newSelector,
+  type CellOp, type CellRule, type ColorRule, type Dock, type GaugeSpec, type GaugeStyle, type NumberSpec, type Panel, type RuleOp, type SelectorMode, type SelectorSpec, type SelectorStyle,
+  type TreeLook,
 } from "./model";
+import { COLUMN_NAMES, guessColumn, treeSelector } from "./trees";
 import { listTemplates } from "./RecordPanels";
 import { selectorValue } from "./SelectorPanel";
 import * as ms from "../ui/map/state";
@@ -187,9 +189,41 @@ export function MapOptsFields({ p, set }: { p: Panel; set: Set }) {
 
 // ---- 条件 -------------------------------------------------------------------------------------------
 
+function TreeFields({ p, s, put, columns }: { p: Panel; s: SelectorSpec; put: (patch: Partial<SelectorSpec>) => void; columns: string[] }) {
+  const tax = s.mode === "taxonomy";
+  return (
+    <>
+      <FieldRow label={tax ? "分類の列" : "衛星の列"} note={tax ? "観測記録の種別のように「船舶 > 支援船」の形の列。選んだ分類と、その下のすべてで絞る" : "衛星名・センサーの列。衛星名の対応表の別名も同じ衛星として絞る"}>
+        <ColumnPick value={s.column} columns={columns} none="列を選択" label={tax ? "分類の列" : "衛星の列"} onChange={(v) => put({ column: v })} />
+      </FieldRow>
+      {tax ? (
+        <FieldRow label="個体の列" note="個体 ID（MEMBER_ID）の列。あれば分類の下に個体（艦名・機番）を出して、個体でも絞る">
+          <ColumnPick value={s.member ?? ""} columns={columns} none="なし" label="個体の列" onChange={(v) => put({ member: v || undefined, memberName: v ? s.memberName || guessColumn(columns, COLUMN_NAMES.memberName) || undefined : undefined })} />
+          {s.member ? <ColumnPick value={s.memberName ?? ""} columns={columns} none="名前の列なし" label="個体の名前の列" onChange={(v) => put({ memberName: v || undefined })} /> : null}
+        </FieldRow>
+      ) : null}
+      {tax ? (
+        <FieldRow label="見せ方" note="どちらも上に「組織」（組織台帳の紐付けがあるとき）: 選んだ組織（とその下）の分類・個体に絞る">
+          <NativeSelect size="sm" value={s.look ?? "tree"} aria-label="分類の見せ方" onChange={(e) => { const look = e.target.value as TreeLook; put({ look, multiple: look === "tree", initial: null }); }}>
+            {TREE_LOOKS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+          </NativeSelect>
+        </FieldRow>
+      ) : null}
+      <FieldRow label="出すもの" note={tax ? "分類体系（MIKAGE の分類の表・個体の表）の並び順。表がなければデータの値から" : "種別（光学・SAR・IR）▸ 衛星シリーズ ▸ 衛星。衛星カタログがなければデータの値の一覧。障害の衛星に「障害」「障害予定」"}>
+        <Check checked={Boolean(s.all)} onChange={(v) => put({ all: v || undefined })}>{tax ? "データにない分類・個体も出す" : "データにない衛星も出す"}</Check>
+      </FieldRow>
+      {!p.data ? <Note className="text-destructive">元のデータを選択（分類・衛星の条件はデータを絞る）</Note> : null}
+    </>
+  );
+}
+
 export function SelectorFields({ p, set, columns }: { p: Panel; set: Set; columns: string[] }) {
   const s = p.selector ?? newSelector();
   const put = (patch: Partial<typeof s>) => {
+    if (isTreeMode(patch.mode ?? s.mode)) {
+      set({ selector: { ...s, ...patch, param: "", param2: "" } });
+      return;
+    }
     const next = { ...s, ...patch };
     // 共通の条件に入れるとき・範囲は 1 つだけ。チェックの一覧は複数
     if (next.param || next.mode !== "list") next.multiple = false;
@@ -197,13 +231,15 @@ export function SelectorFields({ p, set, columns }: { p: Panel; set: Set; column
     set({ selector: next });
   };
   const target = s.param ? "param" : "data";
-  const paramOk = !s.param || isParamName(s.param);
-  const param2Ok = !s.param2 || isParamName(s.param2);
   const current = selectorValue(p);
   return (
     <>
       <FieldRow label="決め方">
-        <NativeSelect size="sm" value={s.mode} aria-label="条件の決め方" onChange={(e) => put({ mode: e.target.value as SelectorMode, style: "dropdown", initial: null })}>
+        <NativeSelect size="sm" value={s.mode} aria-label="条件の決め方" onChange={(e) => {
+          const mode = e.target.value as SelectorMode;
+          if (isTreeMode(mode)) set({ selector: treeSelector(mode, columns, { column: s.column }) });
+          else put({ mode, style: "dropdown", initial: null, multiple: false, member: undefined, memberName: undefined, look: undefined, all: undefined });
+        }}>
           {SELECTOR_MODES.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
         </NativeSelect>
         {s.mode === "list" ? (
@@ -216,6 +252,29 @@ export function SelectorFields({ p, set, columns }: { p: Panel; set: Set; column
         ) : null}
         {s.mode === "list" && s.style === "buttons" && !s.param ? <Check checked={s.multiple} onChange={(v) => put({ multiple: v })}>複数選択</Check> : null}
       </FieldRow>
+      {isTreeMode(s.mode) ? <TreeFields p={p} s={s} put={put} columns={columns} /> : <PlainFields p={p} s={s} put={put} columns={columns} />}
+      {isTreeMode(s.mode) || target === "data" ? (
+        <FieldRow label="開いたとき" note={s.initial ? "保存すると、開いたときにこの値で絞る" : "今選んでいる値を、開いたときの値に"}>
+          <Button variant="outline" size="xs" disabled={!current} onClick={() => put({ initial: current })}>今の値にする</Button>
+          {s.initial ? <Button variant="ghost" size="xs" onClick={() => put({ initial: null })}>なしにする</Button> : null}
+        </FieldRow>
+      ) : null}
+      <FieldRow label="置くところ">
+        <NativeSelect size="sm" value={p.dock ?? ""} aria-label="置くところ" onChange={(e) => set({ dock: e.target.value as Dock })}>
+          {DOCKS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+        </NativeSelect>
+      </FieldRow>
+    </>
+  );
+}
+
+/** 一覧から選ぶ・数の範囲・日付の範囲の欄（列・決めた候補・入れる先）。 */
+function PlainFields({ p, s, put, columns }: { p: Panel; s: SelectorSpec; put: (patch: Partial<SelectorSpec>) => void; columns: string[] }) {
+  const target = s.param ? "param" : "data";
+  const paramOk = !s.param || isParamName(s.param);
+  const param2Ok = !s.param2 || isParamName(s.param2);
+  return (
+    <>
       <FieldRow label="列" note={p.data ? `データ「${p.data}」のこの列の値で${s.mode === "list" ? "候補を出し、" : "範囲を読み、"}絞る` : "問いの答えのこの列の値を候補に（なしは 1 列目）"}>
         <ColumnPick value={s.column} columns={columns} none={p.data ? "列を選択" : "1 列目"} label="条件の列" onChange={(v) => put({ column: v })} />
       </FieldRow>
@@ -237,17 +296,6 @@ export function SelectorFields({ p, set, columns }: { p: Panel; set: Set; column
           </span>
         ) : null}
       </FieldRow>
-      {target === "data" ? (
-        <FieldRow label="開いたとき" note={s.initial ? "保存すると、開いたときにこの値で絞る" : "今選んでいる値を、開いたときの値に"}>
-          <Button variant="outline" size="xs" disabled={!current} onClick={() => put({ initial: current })}>今の値にする</Button>
-          {s.initial ? <Button variant="ghost" size="xs" onClick={() => put({ initial: null })}>なしにする</Button> : null}
-        </FieldRow>
-      ) : null}
-      <FieldRow label="置くところ">
-        <NativeSelect size="sm" value={p.dock ?? ""} aria-label="置くところ" onChange={(e) => set({ dock: e.target.value as Dock })}>
-          {DOCKS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
-        </NativeSelect>
-      </FieldRow>
       {!paramOk || !param2Ok ? <Note className="text-destructive">:名前 は文字で始まり、文字・数字・_ のみ</Note> : null}
     </>
   );
@@ -257,6 +305,7 @@ export function SelectorFields({ p, set, columns }: { p: Panel; set: Set; column
 export function selectorOk(p: Panel): boolean {
   const s = p.selector;
   if (!s) return true;
+  if (isTreeMode(s.mode)) return Boolean(p.data && s.column);
   if (s.param && !isParamName(s.param)) return false;
   if (s.param2 && !isParamName(s.param2)) return false;
   if (!s.param && !p.data) return false;

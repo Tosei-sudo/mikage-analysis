@@ -1,0 +1,834 @@
+// MIKAGE の条件のパネル（分類のツリー・衛星）の木と絞り方。MIKAGE の基礎情報（分類体系・分類の既知の個体・衛星カタログ・
+// 衛星名の対応表・衛星の障害情報）とデータの値から作る。基礎情報がなければデータの値だけで（分類は「 > 」で段に分ける）。
+// 言葉と決まりは MIKAGE（QGIS_SKYWATCH）の core/obs/taxonomy.py・core/plan/kinds.py・core/plan/names.py に合わせる。
+// DOM なし（単体テストが読む）。
+import { nameKey, quoteName, sqlQuote } from "../sql/text";
+import { partsOf } from "../core/zone";
+import { type SelectorMode, type SelectorSpec, newSelector } from "./model";
+
+export { nameKey };
+
+/** 分類の段の区切り（MIKAGE が書く形）。読むときは › ＞ も区切り。 */
+export const SEP = " > ";
+const SPLIT = /\s*[>›＞]\s*/;
+
+export const pathOf = (kind: string): string[] => String(kind ?? "").split(SPLIT).map((s) => s.trim()).filter(Boolean);
+export const kindOf = (path: string[]): string => path.join(SEP);
+
+/** 空の値（分類なし・衛星名なし）を選ぶ鍵。 */
+export const EMPTY_KEY = "（空）";
+/** 個体の鍵の頭（その後ろは個体 ID）。 */
+export const MEMBER_HEAD = "個体:";
+
+export interface TreeNode {
+  /** 選ぶときの鍵（共有のリンクにもそのまま）。 */
+  key: string;
+  label: string;
+  /** 段の名前（大分類・種別・級、個体は艦名・機番。"" はなし）。 */
+  level: string;
+  children: TreeNode[];
+  /** 自分と下の件数（ほかの条件で絞ったあと）。 */
+  count: number;
+  /** 自分と下の件数（絞る前）。 */
+  all: number;
+  /** 印（障害中など）。 */
+  badge?: string;
+  tone?: "warn" | "bad";
+  /** ポインターで出す説明。 */
+  hint?: string;
+  /** 検索で見る言葉（名前・別名。比べる形）。 */
+  words: string;
+}
+
+/** データの値ごとの件数（selectorSql の答えの行）。 */
+export interface ValueCount {
+  value: string | null;
+  /** 個体 ID（分類のツリーで個体の列があるとき）。 */
+  member?: string | null;
+  /** 個体の名前（データの名前の列）。 */
+  name?: string | null;
+  count: number;
+  all: number;
+}
+
+
+const byLabel = (a: TreeNode, b: TreeNode) => a.label.localeCompare(b.label, "ja");
+
+function sumUp(n: TreeNode): void {
+  for (const c of n.children) {
+    sumUp(c);
+    n.count += c.count;
+    n.all += c.all;
+  }
+}
+
+/** 件数 0 の枝を落とす（keep の鍵は残す）。 */
+function prune(nodes: TreeNode[], keep: Set<string>): TreeNode[] {
+  return nodes.flatMap((n) => {
+    const children = prune(n.children, keep);
+    return n.all > 0 || children.length || keep.has(n.key) ? [{ ...n, children }] : [];
+  });
+}
+
+// ---- 分類のツリー ----------------------------------------------------------------------------------------
+
+export interface TaxClass {
+  path: string[];
+  /** 分類 ID（CLASS_ID。組織の紐付けが指す。なしは ""）。 */
+  id: string;
+  /** 根からの段の名前（この分類が決めていれば）。 */
+  levels: string[] | null;
+  /** 個体の名前の見出し（艦名・機番）。 */
+  nameLabel: string;
+  order: number;
+}
+export interface TaxMember {
+  id: string;
+  path: string[];
+  name: string;
+  aliases: string[];
+  order: number;
+}
+export interface TaxonomyMaster {
+  classes: TaxClass[];
+  members: TaxMember[];
+}
+
+/** 読み込んだ分類体系の行 → 分類（MIKAGE の stores.py の _taxon_of_row の形。#諸元項目 の行は分類でない）。 */
+export function taxClassOf(a: { path: unknown; id?: unknown; levels?: unknown; nameLabel?: unknown; order?: unknown }, i: number): TaxClass | null {
+  const text = String(a.path ?? "").trim();
+  if (!text || text === "#諸元項目") return null;
+  const levels = splitList(a.levels);
+  const order = Number(a.order);
+  return {
+    path: pathOf(text), id: String(a.id ?? "").trim(), levels: levels.length ? levels : null, nameLabel: String(a.nameLabel ?? "").trim(),
+    order: Number.isFinite(order) && a.order !== null && a.order !== "" ? order : i,
+  };
+}
+
+/** 一覧の値（読点・カンマ区切り）。 */
+export function splitList(v: unknown): string[] {
+  return String(v ?? "").split(/[,、，;；]/).map((x) => x.trim()).filter(Boolean);
+}
+
+/** 段の名前（自分か上の分類が決めた段の名前の depth 番目。MIKAGE の level_name）。 */
+function levelName(byKind: Map<string, TaxClass>, path: string[], depth: number): string {
+  for (let i = path.length; i > 0; i--) {
+    const c = byKind.get(kindOf(path.slice(0, i)));
+    if (c?.levels) return c.levels[depth] ?? "";
+  }
+  return "";
+}
+
+/** 個体の名前の見出し（自分か上の分類の。なしは「個体」）。 */
+function nameLabelOf(byKind: Map<string, TaxClass>, path: string[]): string {
+  for (let i = path.length; i > 0; i--) {
+    const c = byKind.get(kindOf(path.slice(0, i)));
+    if (c?.nameLabel) return c.nameLabel;
+  }
+  return "個体";
+}
+
+/** 道 path が top かその下か。 */
+const atOrBelow = (path: string[], top: string[]) => top.length <= path.length && top.every((x, i) => path[i] === x);
+
+/** 段の見出しになりうる言葉すべて（大分類・各段の名前・個体の名前の見出し）。見出しの幅をそろえる（MIKAGE の level_captions）。 */
+export function levelCaptions(master: TaxonomyMaster | null): string[] {
+  const out = new Set<string>(["大分類", "個体"]);
+  for (const c of master?.classes ?? []) {
+    for (const l of c.levels ?? []) if (l) out.add(l);
+    if (c.nameLabel) out.add(c.nameLabel);
+    for (let d = 1; d <= c.path.length; d++) if (!c.levels?.[d]) out.add(`第 ${d + 1} 階層`);
+  }
+  return [...out];
+}
+
+/**
+ * 分類のツリー（大分類 ▸ 分類 ▸ … ▸ 個体）。件数は自分と下の分。all: 分類体系の分類・個体を件数 0 でも出す。
+ * keep: 選んでいる鍵（件数 0 でも残す）。scope: 組織で絞っているとき、その組織のもの（紐付いた分類とその下・個体）と
+ * 絞ったあとの件数のあるものだけ（観測記録ドックの「組織」と同じ）。
+ */
+export function taxonomyTree(master: TaxonomyMaster | null, counts: ValueCount[], opts: { all?: boolean; keep?: string[]; scope?: OrgScope | null } = {}): TreeNode[] {
+  const byKind = new Map<string, TaxClass>();
+  for (const c of master?.classes ?? []) if (c.path.length && !byKind.has(kindOf(c.path))) byKind.set(kindOf(c.path), c);
+  const members = new Map((master?.members ?? []).map((m) => [m.id, m]));
+  const order = new Map<string, number>();
+  [...byKind.values()].forEach((c) => order.set(kindOf(c.path), c.order));
+  for (const m of master?.members ?? []) order.set(MEMBER_HEAD + m.id, m.order);
+  const nodes = new Map<string, TreeNode>();
+  const roots: TreeNode[] = [];
+  const ensure = (path: string[]): TreeNode => {
+    const key = kindOf(path);
+    let n = nodes.get(key);
+    if (n) return n;
+    n = { key, label: path[path.length - 1], level: levelName(byKind, path, path.length - 1), children: [], count: 0, all: 0, words: wordsOf(path[path.length - 1]) };
+    nodes.set(key, n);
+    if (path.length === 1) roots.push(n);
+    else ensure(path.slice(0, -1)).children.push(n);
+    return n;
+  };
+  const memberNode = (path: string[], id: string, name: string): TreeNode => {
+    const key = MEMBER_HEAD + id;
+    let n = nodes.get(key);
+    if (n) return n;
+    const m = members.get(id);
+    const at = m?.path.length ? m.path : path;
+    n = {
+      key, label: m?.name || name || id, level: nameLabelOf(byKind, at), children: [], count: 0, all: 0,
+      words: wordsOf(m?.name || name, ...(m?.aliases ?? [])),
+      ...(m?.aliases.length ? { hint: `別名: ${m.aliases.join("、")}` } : {}),
+    };
+    nodes.set(key, n);
+    if (at.length) ensure(at).children.push(n);
+    else roots.push(n);
+    return n;
+  };
+  const scope = opts.scope ?? null;
+  if (opts.all) {
+    for (const c of byKind.values()) ensure(c.path);
+    for (const m of master?.members ?? []) if (m.id && m.path.length) memberNode(m.path, m.id, m.name);
+  } else if (scope) {
+    // 組織のもの: 紐付いた分類とその下、個体・対象物の分類、個体（データになくても）
+    for (const c of byKind.values()) if (scope.linked.some((l) => atOrBelow(c.path, l.path)) || scope.holding.some((h) => kindOf(h) === kindOf(c.path))) ensure(c.path);
+    for (const m of master?.members ?? []) if (m.id && m.path.length && keepsMember(scope, m.id, m.path)) memberNode(m.path, m.id, m.name);
+  }
+  let empty: TreeNode | null = null;
+  for (const v of counts) {
+    const path = v.value === null ? [] : pathOf(v.value);
+    let n: TreeNode;
+    if (v.member) n = memberNode(path, String(v.member), String(v.name ?? ""));
+    else if (path.length) n = ensure(path);
+    else {
+      empty ??= { key: EMPTY_KEY, label: "（分類なし）", level: "", children: [], count: 0, all: 0, words: "" };
+      n = empty;
+    }
+    n.count += v.count;
+    n.all += v.all;
+  }
+  const sortDeep = (list: TreeNode[]) => {
+    list.sort((a, b) => {
+      const x = order.get(a.key);
+      const y = order.get(b.key);
+      if (x !== undefined && y !== undefined && x !== y) return x - y;
+      if (x !== undefined && y === undefined) return -1;
+      if (x === undefined && y !== undefined) return 1;
+      // 個体は分類の後ろ
+      const am = a.key.startsWith(MEMBER_HEAD);
+      const bm = b.key.startsWith(MEMBER_HEAD);
+      if (am !== bm) return am ? 1 : -1;
+      return byLabel(a, b);
+    });
+    for (const n of list) sortDeep(n.children);
+  };
+  sortDeep(roots);
+  if (empty) roots.push(empty);
+  for (const r of roots) sumUp(r);
+  if (opts.all) return roots;
+  const keep = new Set(opts.keep ?? []);
+  if (!scope) return prune(roots, keep);
+  // 組織で絞っているとき: 組織のもの（紐付け）か、組織で絞ったあとの件数があるもの
+  const ofOrg = (n: TreeNode): boolean => {
+    if (n.key === EMPTY_KEY) return false;
+    if (n.key.startsWith(MEMBER_HEAD)) {
+      const id = n.key.slice(MEMBER_HEAD.length);
+      return keepsMember(scope, id, members.get(id)?.path ?? []);
+    }
+    return keepsClass(scope, pathOf(n.key));
+  };
+  const narrow = (list: TreeNode[]): TreeNode[] => list.flatMap((n) => {
+    const children = narrow(n.children);
+    return n.count > 0 || children.length || keep.has(n.key) || ofOrg(n) ? [{ ...n, children }] : [];
+  });
+  return narrow(roots);
+}
+
+/** 鍵のうち、上の分類も選んでいるもの（その分類に含まれる）を落とす。 */
+export function topKeys(keys: string[], memberPath: (id: string) => string[] | null = () => null): string[] {
+  const all = [...new Set(keys)];
+  const classes = all.filter((k) => k !== EMPTY_KEY && !k.startsWith(MEMBER_HEAD)).map(pathOf);
+  /** path が選んだ分類の下か（strict: 同じ分類は除く）。 */
+  const covered = (path: string[], strict: boolean) => classes.some((p) => (strict ? p.length < path.length : p.length <= path.length) && p.every((s, i) => path[i] === s));
+  return all.filter((k) => {
+    if (k === EMPTY_KEY) return true;
+    if (k.startsWith(MEMBER_HEAD)) {
+      const p = memberPath(k.slice(MEMBER_HEAD.length));
+      return !p || !covered(p, false);
+    }
+    return !covered(pathOf(k), true);
+  });
+}
+
+/**
+ * 分類で絞る SQL の条件（"" は絞らない）。分類はその分類と下のすべて（種別が「船舶 > 支援船」か「船舶 > 支援船 > …」）、
+ * 個体は個体の列の ID、（分類なし）は空の種別。
+ */
+export function taxonomyWhere(column: string, memberColumn: string, keys: string[], memberPath?: (id: string) => string[] | null): string {
+  if (!column) return "";
+  const c = quoteName(column);
+  const parts: string[] = [];
+  const ids: string[] = [];
+  for (const k of topKeys(keys, memberPath)) {
+    if (k === EMPTY_KEY) parts.push(`(${c} IS NULL OR ${c} = '')`);
+    else if (k.startsWith(MEMBER_HEAD)) {
+      if (memberColumn) ids.push(k.slice(MEMBER_HEAD.length));
+    } else {
+      const kind = kindOf(pathOf(k));
+      parts.push(`(${c} = ${sqlQuote(kind)} OR instr(${c}, ${sqlQuote(kind + SEP)}) = 1)`);
+    }
+  }
+  if (ids.length) parts.push(ids.length === 1 ? `${quoteName(memberColumn)} = ${sqlQuote(ids[0])}` : `${quoteName(memberColumn)} IN (${ids.map(sqlQuote).join(", ")})`);
+  return parts.length > 1 ? `(${parts.join(" OR ")})` : parts[0] ?? "";
+}
+
+/** 上の欄の言葉（分類は最後の段、個体は名前）。 */
+export function taxonomyText(key: string, memberName: (id: string) => string | null = () => null): string {
+  if (key === EMPTY_KEY) return "（分類なし）";
+  if (key.startsWith(MEMBER_HEAD)) return memberName(key.slice(MEMBER_HEAD.length)) ?? "個体";
+  const p = pathOf(key);
+  return p[p.length - 1] ?? key;
+}
+
+// ---- 組織で絞る（観測記録ドックの「組織」と同じ。MIKAGE の core/obs/org_scope.py） -----------------------------------
+
+/** 組織の鍵の頭（その後ろは組織 ID）。分類の鍵といっしょに選ぶ（組織のものに絞り、分類を選べば両方）。 */
+export const ORG_HEAD = "組織:";
+
+export interface Org {
+  id: string;
+  name: string;
+  kana: string;
+  aliases: string[];
+  /** 上位の組織の ID（"" はいちばん上）。 */
+  parent: string;
+  active: boolean;
+  order: number | null;
+}
+/** 組織の紐付け（TBL_ORG_LINK の 1 行）。type は member・class・thing・observation など。 */
+export interface OrgLink {
+  org: string;
+  type: string;
+  item: string;
+  /** いつから・いつまで（ミリ秒。いつまでは、その日を含む。なしは null）。 */
+  start: number | null;
+  end: number | null;
+}
+export interface OrgBook {
+  orgs: Org[];
+  links: OrgLink[];
+}
+
+const lower = (id: string) => (id ?? "").toLowerCase();
+
+export const orgFind = (book: OrgBook, id: string): Org | undefined => book.orgs.find((o) => lower(o.id) === lower(id));
+
+/** 組織と、その上の組織（近い順。輪になっていれば止める）。 */
+export function orgChain(book: OrgBook, id: string): Org[] {
+  const out: Org[] = [];
+  const seen = new Set<string>();
+  for (let o = orgFind(book, id); o && !seen.has(lower(o.id)); o = o.parent ? orgFind(book, o.parent) : undefined) {
+    seen.add(lower(o.id));
+    out.push(o);
+  }
+  return out;
+}
+
+/** 組織とその下の組織の ID（小文字）。 */
+export function orgBelow(book: OrgBook, id: string): Set<string> {
+  const out = new Set<string>([lower(id)]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const o of book.orgs) if (o.parent && out.has(lower(o.parent)) && !out.has(lower(o.id))) { out.add(lower(o.id)); grew = true; }
+  }
+  return out;
+}
+
+/** 組織の木の順（同じ上位の中は表示順、なければ後ろでよみがな順）と深さ。wanted: 出すもの（とその上）。 */
+export function orgTree(book: OrgBook, wanted?: (o: Org) => boolean): { org: Org; depth: number }[] {
+  let keep: Set<string> | null = null;
+  if (wanted) {
+    keep = new Set();
+    for (const o of book.orgs) if (wanted(o)) for (const x of orgChain(book, o.id)) keep.add(lower(x.id));
+  }
+  const ids = new Set(book.orgs.map((o) => lower(o.id)));
+  const sort = (a: Org, b: Org) => (a.order ?? Infinity) - (b.order ?? Infinity) || (a.kana || a.name).localeCompare(b.kana || b.name, "ja");
+  const out: { org: Org; depth: number }[] = [];
+  const seen = new Set<string>();
+  const walk = (parent: string | null, depth: number) => {
+    const list = book.orgs.filter((o) => (keep ? keep.has(lower(o.id)) : true) && !seen.has(lower(o.id))
+      && (parent === null ? !o.parent || !ids.has(lower(o.parent)) : lower(o.parent) === parent)).sort(sort);
+    for (const o of list) {
+      if (seen.has(lower(o.id))) continue;
+      seen.add(lower(o.id));
+      out.push({ org: o, depth });
+      walk(lower(o.id), depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
+}
+
+/** 分類体系のもの（個体・分類）か対象物に紐付いた組織と、その上の組織（小文字の ID）: 「組織」で選べる組織。 */
+export function orgsWithClasses(book: OrgBook, master: TaxonomyMaster | null): Set<string> {
+  const memberIds = new Set((master?.members ?? []).map((m) => m.id).filter(Boolean));
+  const classIds = new Set((master?.classes ?? []).map((c) => c.id).filter(Boolean));
+  const out = new Set<string>();
+  for (const x of book.links) {
+    if ((x.type === "member" && memberIds.has(x.item)) || (x.type === "class" && classIds.has(x.item)) || x.type === "thing") {
+      for (const o of orgChain(book, x.org)) out.add(lower(o.id));
+    }
+  }
+  return out;
+}
+
+/** 紐付けの期間（いつから・いつまで。なしは null）。 */
+export interface LinkWindow {
+  start: number | null;
+  end: number | null;
+}
+
+/** 組織（とその下の組織）が持つ分類体系のもの（MIKAGE の OrgScope）。紐付けの期間はデータの日時で見る（orgWhere）。 */
+export interface OrgScope {
+  id: string;
+  /** 紐付いた分類（ITEM_TYPE class）: その分類と下すべて。 */
+  linked: { path: string[]; win: LinkWindow }[];
+  /** 紐付いた個体の分類（ボタンで出す）。 */
+  holding: string[][];
+  /** 紐付いた個体（個体 ID → 期間）。 */
+  members: Map<string, LinkWindow[]>;
+  /** 紐付いた対象物（OBJECT_ID → 期間）。 */
+  things: Map<string, LinkWindow[]>;
+  /** 紐付いた観測記録（OBS_ID。例外の記録）。 */
+  records: Set<string>;
+  /** 紐付いた分類の個体のうち、ほかの組織に紐付いたもの（個体の紐付けが先）。 */
+  elsewhere: Set<string>;
+}
+
+/** 組織 orgId（とその下）の持つもの。組織がなければ null。 */
+export function orgScope(book: OrgBook, orgId: string, master: TaxonomyMaster | null): OrgScope | null {
+  if (!orgFind(book, orgId)) return null;
+  const ids = orgBelow(book, orgId);
+  const byClass = new Map((master?.classes ?? []).filter((c) => c.id).map((c) => [c.id, c.path]));
+  const byMember = new Map((master?.members ?? []).map((m) => [m.id, m]));
+  const scope: OrgScope = { id: orgId, linked: [], holding: [], members: new Map(), things: new Map(), records: new Set(), elsewhere: new Set() };
+  const add = (map: Map<string, LinkWindow[]>, k: string, w: LinkWindow) => map.set(k, [...(map.get(k) ?? []), w]);
+  for (const x of book.links) {
+    if (!ids.has(lower(x.org)) || !x.item) continue;
+    const win = { start: x.start, end: x.end };
+    if (x.type === "class") {
+      const path = byClass.get(x.item);
+      if (path?.length) scope.linked.push({ path, win });
+    } else if (x.type === "member") {
+      add(scope.members, x.item, win);
+      const m = byMember.get(x.item);
+      if (m?.path.length && !scope.holding.some((h) => kindOf(h) === kindOf(m.path))) scope.holding.push(m.path);
+    } else if (x.type === "thing") add(scope.things, x.item, win);
+    else if (x.type === "observation") scope.records.add(x.item);
+  }
+  if (scope.linked.length) {
+    const linkedMembers = new Set(book.links.filter((x) => x.type === "member").map((x) => x.item));
+    for (const m of master?.members ?? []) {
+      if (!scope.members.has(m.id) && linkedMembers.has(m.id) && scope.linked.some((l) => atOrBelow(m.path, l.path))) scope.elsewhere.add(m.id);
+    }
+  }
+  return scope;
+}
+
+/** 分類を出すか: 組織のものがその分類か下にある、または紐付いた分類かその下。 */
+export function keepsClass(scope: OrgScope, path: string[]): boolean {
+  if (!path.length) return true;
+  return scope.linked.some((l) => atOrBelow(l.path, path)) || scope.holding.some((h) => atOrBelow(h, path)) || scope.linked.some((l) => atOrBelow(path, l.path));
+}
+
+/** 個体を出すか: 組織に紐付いた個体、または紐付けのない個体で、紐付いた分類のもの。 */
+export function keepsMember(scope: OrgScope, id: string, path: string[]): boolean {
+  if (scope.members.has(id)) return true;
+  if (scope.elsewhere.has(id)) return false;
+  return scope.linked.some((l) => atOrBelow(path, l.path));
+}
+
+export const scopeIsEmpty = (s: OrgScope) => !s.linked.length && !s.holding.length && !s.members.size && !s.things.size && !s.records.size;
+
+/** 組織で絞るときに見るデータの列（分類・個体・対象物・記録・日時。ないものは ""）。 */
+export interface OrgColumns {
+  kind: string;
+  member: string;
+  thing: string;
+  record: string;
+  time: string;
+}
+
+/**
+ * 組織で絞る SQL の条件: 紐付いた個体・対象物・記録、紐付いた分類とその下（ほかの組織の個体は除く）。日時の列があれば
+ * 紐付けの期間の中の記録だけ（観測記録の組織は撮像日時を含む紐付けで決まる）。何もなければ "0"（当たらない）。
+ */
+export function orgWhere(scope: OrgScope, cols: OrgColumns, dayOf: (ms: number) => string, master: TaxonomyMaster | null = null): string {
+  const memberPaths = new Map((master?.members ?? []).map((m) => [m.id, m.path]));
+  const t = cols.time ? `substr(${quoteName(cols.time)}, 1, 10)` : "";
+  const within = (w: LinkWindow) => (t ? [...(w.start !== null ? [`${t} >= ${sqlQuote(dayOf(w.start))}`] : []), ...(w.end !== null ? [`${t} <= ${sqlQuote(dayOf(w.end))}`] : [])] : []);
+  const parts: string[] = [];
+  /** 列 column の値 → 期間ごとにまとめた条件。 */
+  const byWindow = (column: string, map: Map<string, LinkWindow[]>) => {
+    if (!column || !map.size) return;
+    const groups = new Map<string, { conds: string[]; ids: string[] }>();
+    for (const [id, wins] of map) {
+      // 期間のどれか（期間なしがあれば、いつでも）
+      const conds = wins.some((w) => !within(w).length) ? [] : wins.length === 1 ? within(wins[0]) : [`(${wins.map((w) => within(w).join(" AND ")).join(" OR ")})`];
+      const k = conds.join(" AND ");
+      const g = groups.get(k) ?? { conds, ids: [] };
+      g.ids.push(id);
+      groups.set(k, g);
+    }
+    const c = quoteName(column);
+    for (const g of groups.values()) {
+      const hit = g.ids.length === 1 ? `${c} = ${sqlQuote(g.ids[0])}` : `${c} IN (${g.ids.map(sqlQuote).join(", ")})`;
+      parts.push(g.conds.length ? `(${[hit, ...g.conds].join(" AND ")})` : hit);
+    }
+  };
+  byWindow(cols.member, scope.members);
+  if (cols.kind) {
+    const c = quoteName(cols.kind);
+    const m = cols.member ? quoteName(cols.member) : "";
+    for (const l of scope.linked) {
+      const kind = kindOf(l.path);
+      // ほかの組織に紐付いたこの分類の個体は除く
+      const away = m ? [...scope.elsewhere].filter((id) => atOrBelow(memberPaths.get(id) ?? [], l.path)) : [];
+      const conds = [`(${c} = ${sqlQuote(kind)} OR instr(${c}, ${sqlQuote(kind + SEP)}) = 1)`, ...within(l.win),
+        ...(away.length ? [`COALESCE(${m}, '') NOT IN (${away.map(sqlQuote).join(", ")})`] : [])];
+      parts.push(`(${conds.join(" AND ")})`);
+    }
+  }
+  byWindow(cols.thing, scope.things);
+  if (cols.record && scope.records.size) parts.push(`${quoteName(cols.record)} IN (${[...scope.records].map(sqlQuote).join(", ")})`);
+  if (!parts.length) return "0";
+  return parts.length > 1 ? `(${parts.join(" OR ")})` : parts[0];
+}
+
+// ---- 名前で絞り込む（MIKAGE の ui/pick_list.py: 幅・大文字小文字・カタカナとひらがなを見ない） ------------------------
+
+/** 比べる形: NFKC・小文字・カタカナはひらがなに。 */
+export function foldText(text: unknown): string {
+  return String(text ?? "").normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+}
+
+/** 打った言葉のすべてを、言葉のどれかに含むもの（はじめの言葉で始まるものが先、あとはもとの順）。 */
+export function narrowedAt(wordsOf: string[][], typed: string): number[] {
+  const words = foldText(typed).split(/\s+/).filter(Boolean);
+  if (!words.length) return wordsOf.map((_w, i) => i);
+  const hits = wordsOf.flatMap((ks, i) => (words.every((w) => ks.some((k) => k.includes(w))) ? [i] : []));
+  const first = hits.filter((i) => wordsOf[i].some((k) => k.startsWith(words[0])));
+  const taken = new Set(first);
+  return [...first, ...hits.filter((i) => !taken.has(i))];
+}
+
+/** 点の言葉（名前・別名。比べる形）。 */
+export const wordsOf = (...texts: unknown[]): string => texts.map(foldText).filter(Boolean).join("\n");
+/** 点が打った言葉のすべてを含むか。 */
+export const nodeMatches = (n: TreeNode, typed: string): boolean => narrowedAt([n.words.split("\n")], typed).length > 0;
+
+// ---- 衛星 -------------------------------------------------------------------------------------------
+
+/** 衛星の種別（光学・SAR・IR。設定ファイルの satelliteKinds で変えられる。MIKAGE の core/plan/kinds.py）。 */
+export interface SatKind {
+  name: string;
+  match: RegExp | null;
+}
+export const BUILT_IN_KINDS: SatKind[] = [
+  { name: "光学", match: null },
+  { name: "SAR", match: /SAR|radar|レーダ/i },
+  { name: "IR", match: /赤外|サーマル|(?<![A-Za-z])(?:T|LW|MW)?IR(?![A-Za-z])|thermal|infrared/i },
+];
+
+/** 設定ファイルの satelliteKinds → 種別（使えなければ光学・SAR・IR）。 */
+export function satKindsOf(v: unknown): SatKind[] {
+  if (!Array.isArray(v) || !v.length) return BUILT_IN_KINDS;
+  const out: SatKind[] = [];
+  for (const x of v) {
+    const o = typeof x === "string" ? { name: x } : x && typeof x === "object" ? (x as Record<string, unknown>) : null;
+    const name = typeof o?.name === "string" ? o.name.normalize("NFKC").trim() : "";
+    if (!name || name === "任意" || out.some((k) => k.name.toLowerCase() === name.toLowerCase())) continue;
+    const base = BUILT_IN_KINDS.find((k) => k.name.toLowerCase() === name.toLowerCase());
+    let match = base && !("match" in o!) ? base.match : null;
+    if (typeof o!.match === "string" && o!.match.trim()) {
+      try {
+        match = new RegExp(o!.match, "i");
+      } catch {
+        match = null;
+      }
+    }
+    out.push({ name, match });
+  }
+  return out.length ? out : BUILT_IN_KINDS;
+}
+
+/** 衛星カタログの種別の値（SENSOR_TYPE）→ 種別の名前（同じ名前、なければ match、なければ match のない最初の種別）。 */
+export function kindOfSat(text: unknown, kinds: SatKind[] = BUILT_IN_KINDS): string {
+  const other = (kinds.find((k) => !k.match) ?? kinds[0]).name;
+  const t = String(text ?? "").normalize("NFKC").trim();
+  if (!t) return other;
+  const own = kinds.find((k) => k.name.normalize("NFKC").toLowerCase() === t.toLowerCase());
+  if (own) return own.name;
+  return kinds.find((k) => k.match?.test(t))?.name ?? other;
+}
+
+export interface SatRow {
+  name: string;
+  series: string;
+  /** 衛星カタログの種別の値（そのまま）。 */
+  kind: string;
+  system: string;
+}
+export interface SatOutage {
+  satellite: string;
+  system: string;
+  reason: string;
+  /** 撮像停止（でなければ制限あり）。 */
+  stop: boolean;
+  /** 発生日時・復旧見込み・復旧日時（ミリ秒。なしは null）。 */
+  start: number | null;
+  expected: number | null;
+  recovered: number | null;
+}
+export interface SatelliteMaster {
+  sats: SatRow[];
+  /** 衛星名 → 別名（衛星名の対応表。1 行に複数はカンマ区切り）。 */
+  aliases: { name: string; alias: string }[];
+  outages: SatOutage[];
+  kinds: SatKind[];
+}
+
+/** 名前（比べる形）→ 衛星カタログの衛星名（衛星名・別名から）。 */
+export function satIndex(m: SatelliteMaster): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const s of m.sats) if (s.name && !out.has(nameKey(s.name))) out.set(nameKey(s.name), s.name);
+  const known = new Set(m.sats.map((s) => s.name));
+  for (const a of m.aliases) {
+    // 対応表の衛星名が衛星カタログにない（別のカタログの綴り）ときは、それを衛星名に
+    const target = known.has(a.name) ? a.name : out.get(nameKey(a.name)) ?? a.name;
+    if (!out.has(nameKey(a.name))) out.set(nameKey(a.name), target);
+    for (const x of splitList(a.alias)) if (nameKey(x) && !out.has(nameKey(x))) out.set(nameKey(x), target);
+  }
+  out.delete("");
+  return out;
+}
+
+/** 障害の状態（MIKAGE の core/plan/outages.py: 予定・発生中・見込み超過・復旧済み）。 */
+export function outageStatus(o: SatOutage, now: number = Date.now()): "予定" | "発生中" | "見込み超過" | "復旧済み" {
+  if (o.recovered !== null && o.recovered <= now) return "復旧済み";
+  if (o.start !== null && o.start > now) return "予定";
+  if (o.recovered === null && o.expected !== null && o.expected <= now) return "見込み超過";
+  return "発生中";
+}
+
+/** 衛星ごとのまだ復旧していない障害（予定・発生中・見込み超過）。システムの障害はそのシステムの衛星すべてに。 */
+export function activeOutages(m: SatelliteMaster, now: number = Date.now()): Map<string, SatOutage[]> {
+  const out = new Map<string, SatOutage[]>();
+  const index = satIndex(m);
+  for (const o of m.outages) {
+    if (outageStatus(o, now) === "復旧済み") continue;
+    const names = o.satellite
+      ? [index.get(nameKey(o.satellite)) ?? o.satellite]
+      : o.system ? m.sats.filter((s) => s.system && nameKey(s.system) === nameKey(o.system)).map((s) => s.name) : [];
+    for (const n of names) out.set(n, [...(out.get(n) ?? []), o]);
+  }
+  return out;
+}
+
+const SAT_HEAD = { kind: "種別:", series: "シリーズ:", sat: "衛星:", value: "値:" } as const;
+/** 衛星カタログにない値をまとめた枝の鍵。 */
+export const OTHER_SATS = "他:";
+
+/** 「12/25 18:00」（MIKAGE の when_text と同じ短い形。選んだ時刻で）。 */
+const whenText = (ms: number) => {
+  const p = partsOf(ms);
+  return `${p.month}/${p.day} ${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
+};
+
+/** 障害の 1 行（「衛星の障害（発生中）: 姿勢制御の不具合、撮像停止、復旧見込み 12/25 18:00」）。 */
+function outageLine(o: SatOutage, now: number): string {
+  const status = outageStatus(o, now);
+  const parts = [o.reason, o.stop ? (o.satellite ? "撮像停止" : "受付停止") : ""].filter(Boolean);
+  if (status === "見込み超過") parts.push(`復旧見込み ${whenText(o.expected!)} を超過`);
+  else {
+    if (status === "予定" && o.start !== null) parts.push(`${whenText(o.start)} から`);
+    if (o.expected !== null) parts.push(`復旧見込み ${whenText(o.expected)}`);
+  }
+  return `衛星の障害（${status}）${parts.length ? `: ${parts.join("、")}` : ""}`;
+}
+
+/** 障害の印（MIKAGE の衛星の一覧と同じ: 発生中・見込み超過は「障害」、予定だけなら「障害予定」）と説明。 */
+function outageMark(list: SatOutage[] | undefined, now: number): Pick<TreeNode, "badge" | "tone" | "hint"> {
+  if (!list?.length) return {};
+  const on = list.some((o) => outageStatus(o, now) !== "予定");
+  return { badge: on ? "障害" : "障害予定", tone: "warn", hint: list.map((o) => outageLine(o, now)).join("\n") };
+}
+
+/**
+ * 衛星の木（種別 ▸ 衛星シリーズ ▸ 衛星）。データの値は衛星名の対応表で衛星カタログの衛星名にまとめ、カタログにない値は
+ * 「（衛星カタログにない）」の下に。基礎情報がなければ値の一覧。all: 衛星カタログの衛星を件数 0 でも出す。
+ */
+export function satelliteTree(master: SatelliteMaster | null, counts: ValueCount[], opts: { all?: boolean; keep?: string[]; now?: number } = {}): TreeNode[] {
+  const now = opts.now ?? Date.now();
+  const leaf = (key: string, label: string, extra: Partial<TreeNode> = {}): TreeNode => ({ key, label, level: "衛星", children: [], count: 0, all: 0, words: wordsOf(label), ...extra });
+  const empty = leaf(EMPTY_KEY, "（衛星名なし）", { level: "" });
+  if (!master || !master.sats.length) {
+    const out = new Map<string, TreeNode>();
+    for (const v of counts) {
+      let n = empty;
+      if (v.value !== null && v.value !== "") {
+        n = out.get(v.value) ?? leaf(SAT_HEAD.value + v.value, v.value);
+        out.set(v.value, n);
+      }
+      n.count += v.count;
+      n.all += v.all;
+    }
+    const list = [...out.values()].sort(byLabel);
+    return empty.all || (opts.keep ?? []).includes(EMPTY_KEY) ? [...list, empty] : list;
+  }
+  const index = satIndex(master);
+  const outages = activeOutages(master, now);
+  const kinds = master.kinds.length ? master.kinds : BUILT_IN_KINDS;
+  const sats = new Map<string, SatRow>();
+  for (const s of master.sats) if (s.name && !sats.has(s.name)) sats.set(s.name, s);
+  const nodes = new Map<string, TreeNode>();
+  const kindNodes = new Map<string, TreeNode>();
+  const kindNode = (name: string) => {
+    let n = kindNodes.get(name);
+    if (!n) {
+      n = { key: SAT_HEAD.kind + name, label: name, level: "種別", children: [], count: 0, all: 0, words: wordsOf(name) };
+      kindNodes.set(name, n);
+    }
+    return n;
+  };
+  const satNode = (name: string): TreeNode => {
+    let n = nodes.get(name);
+    if (n) return n;
+    const s = sats.get(name);
+    const k = kindNode(kindOfSat(s?.kind, kinds));
+    const others = master.aliases.filter((a) => (index.get(nameKey(a.name)) ?? a.name) === name).flatMap((a) => [a.name, ...splitList(a.alias)]).filter((x) => x !== name);
+    n = leaf(SAT_HEAD.sat + name, name, { words: wordsOf(name, s?.series, ...others), ...outageMark(outages.get(name), now) });
+    if (others.length) n.hint = [`別名: ${others.join("、")}`, n.hint].filter(Boolean).join("\n");
+    nodes.set(name, n);
+    if (s?.series) {
+      const sk = `${k.label}\u0000${s.series}`;
+      let g = nodes.get(sk);
+      if (!g) {
+        g = { key: SAT_HEAD.series + s.series, label: s.series, level: "衛星シリーズ", children: [], count: 0, all: 0, words: wordsOf(s.series) };
+        nodes.set(sk, g);
+        k.children.push(g);
+      }
+      g.children.push(n);
+    } else k.children.push(n);
+    return n;
+  };
+  if (opts.all) for (const name of sats.keys()) satNode(name);
+  const others = { key: OTHER_SATS, label: "（衛星カタログにない）", level: "", children: [] as TreeNode[], count: 0, all: 0, words: "" };
+  for (const v of counts) {
+    let n: TreeNode;
+    if (v.value === null || v.value === "") n = empty;
+    else {
+      const name = index.get(nameKey(v.value));
+      if (name) n = satNode(name);
+      else {
+        const key = SAT_HEAD.value + v.value;
+        n = others.children.find((x) => x.key === key) ?? leaf(key, v.value);
+        if (!others.children.includes(n)) others.children.push(n);
+      }
+    }
+    n.count += v.count;
+    n.all += v.all;
+  }
+  const satOrder = [...sats.keys()];
+  const sortSats = (list: TreeNode[]) => list.sort((a, b) => {
+    const x = satOrder.indexOf(a.label);
+    const y = satOrder.indexOf(b.label);
+    return x >= 0 && y >= 0 ? x - y : byLabel(a, b);
+  });
+  const roots = kinds.map((k) => kindNodes.get(k.name)).filter((n): n is TreeNode => Boolean(n));
+  for (const r of roots) {
+    sortSats(r.children);
+    for (const c of r.children) sortSats(c.children);
+  }
+  others.children.sort(byLabel);
+  if (others.children.length) roots.push(others);
+  if (empty.all || (opts.keep ?? []).includes(EMPTY_KEY)) roots.push(empty);
+  for (const r of roots) sumUp(r);
+  return opts.all ? roots : prune(roots, new Set(opts.keep ?? []));
+}
+
+/**
+ * 衛星で絞る SQL の条件（"" は絞らない）。種別・シリーズ・衛星は、その衛星の名前と別名のどれか（比べる形で。NAME_KEY は
+ * ページの中の SQLite に足した関数）。カタログにない値はその値、（衛星カタログにない）はカタログの名前のどれでもない値。
+ */
+export function satelliteWhere(column: string, keys: string[], master: SatelliteMaster | null): string {
+  if (!column) return "";
+  const c = quoteName(column);
+  const index = master ? satIndex(master) : new Map<string, string>();
+  const kinds = master?.kinds.length ? master.kinds : BUILT_IN_KINDS;
+  const want = new Set<string>();
+  const raw: string[] = [];
+  const parts: string[] = [];
+  for (const k of new Set(keys)) {
+    if (k === EMPTY_KEY) parts.push(`(${c} IS NULL OR ${c} = '')`);
+    else if (k === OTHER_SATS) {
+      const all = [...index.keys()];
+      parts.push(`(${c} IS NOT NULL AND ${c} <> ''${all.length ? ` AND NAME_KEY(${c}) NOT IN (${all.map(sqlQuote).join(", ")})` : ""})`);
+    } else if (k.startsWith(SAT_HEAD.value)) raw.push(k.slice(SAT_HEAD.value.length));
+    else {
+      const names = !master ? [] : k.startsWith(SAT_HEAD.kind)
+        ? master.sats.filter((s) => kindOfSat(s.kind, kinds) === k.slice(SAT_HEAD.kind.length)).map((s) => s.name)
+        : k.startsWith(SAT_HEAD.series) ? master.sats.filter((s) => s.series === k.slice(SAT_HEAD.series.length)).map((s) => s.name)
+          : k.startsWith(SAT_HEAD.sat) ? [k.slice(SAT_HEAD.sat.length)] : [];
+      const set = new Set(names);
+      for (const n of names) want.add(nameKey(n));
+      for (const [key, n] of index) if (set.has(n)) want.add(key);
+    }
+  }
+  want.delete("");
+  if (want.size) parts.push(`NAME_KEY(${c}) IN (${[...want].sort().map(sqlQuote).join(", ")})`);
+  if (raw.length) parts.push(raw.length === 1 ? `${c} = ${sqlQuote(raw[0])}` : `${c} IN (${raw.map(sqlQuote).join(", ")})`);
+  // 選んだ衛星・シリーズ・種別に当たる衛星がない（カタログが変わった）: 何も当たらない
+  if (!parts.length) return keys.length ? "0" : "";
+  return parts.length > 1 ? `(${parts.join(" OR ")})` : parts[0];
+}
+
+/** 上の欄の言葉（鍵の名前の部分）。 */
+export function satelliteText(key: string): string {
+  if (key === EMPTY_KEY) return "（衛星名なし）";
+  if (key === OTHER_SATS) return "（衛星カタログにない）";
+  for (const h of Object.values(SAT_HEAD)) if (key.startsWith(h)) return key.slice(h.length);
+  return key;
+}
+
+// ---- 列の見当 --------------------------------------------------------------------------------------------
+
+/** 分類・個体・衛星の列のよくある名前（MIKAGE の表の既定の属性名と、ひな形・ビューの名前）。 */
+export const COLUMN_NAMES = {
+  taxonomy: ["KIND", "種別", "分類", "CLASS_PATH", "KIND_PATH"],
+  member: ["MEMBER_ID", "個体ID"],
+  memberName: ["OBJECT_NAME", "名前", "個体名", "MEMBER_NAME", "モノの名前"],
+  satellite: ["SATELLITE", "SENSOR", "SAT_NAME", "SENSOR_NAME", "衛星", "衛星名", "センサー"],
+  /** 組織の紐付けを見る対象物・記録の列。 */
+  thing: ["OBJECT_ID", "対象物ID", "モノID"],
+  record: ["OBS_ID", "記録ID"],
+} as const;
+
+/** 列の見当（names の順に、大文字・小文字を問わず最初に当たる列。なければ ""）。 */
+export function guessColumn(columns: string[], names: readonly string[]): string {
+  for (const n of names) {
+    const hit = columns.find((c) => c.toUpperCase() === n.toUpperCase());
+    if (hit) return hit;
+  }
+  return "";
+}
+
+/** 分類のツリー・衛星の決め方（列の見当つき）。データを絞るだけ。 */
+export function treeSelector(mode: SelectorMode, columns: string[], keep: Partial<SelectorSpec> = {}): SelectorSpec {
+  const tax = mode === "taxonomy";
+  const column = guessColumn(columns, tax ? COLUMN_NAMES.taxonomy : COLUMN_NAMES.satellite) || (keep.column && columns.includes(keep.column) ? keep.column : "");
+  const member = tax ? guessColumn(columns, COLUMN_NAMES.member) : "";
+  const memberName = member ? guessColumn(columns, COLUMN_NAMES.memberName) : "";
+  return {
+    ...newSelector(), mode, column, style: "checks", multiple: true, initial: null,
+    ...(member ? { member } : {}), ...(memberName ? { memberName } : {}), ...(tax ? { look: "tree" as const } : {}),
+  };
+}

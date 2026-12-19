@@ -16,9 +16,9 @@ import { parameters, quoteName, referenced, selectsAll } from "../sql/text";
 import { dateNames } from "../sql/dates";
 import {
   type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Layout, type LinkMode, type Panel, type PanelKind, type SelValue, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql,
-  binOf, builtPanel, compact, defaultLink, freeSpot, hashOf, layoutValue, moveTo, newGauge, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor,
+  binOf, builtPanel, compact, defaultLink, freeSpot, hashOf, isTreeMode, layoutValue, moveTo, newGauge, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor,
 } from "./model";
-import { isEmpty, selectorFromText, selectorKey, selectorLabel, selectorText, selectorValues, selectorWhere } from "./selector";
+import { isEmpty, selectorFromText, selectorKey, selectorLabel, selectorText, selectorValues, selectorWhere, selectorWithin } from "./selector";
 import { isPeriod, periodLabel, periodRange, periodWhere } from "./period";
 import { type Metric, expandMetrics, metricsFor, renameMetric } from "./metrics";
 import { type DrillStep, canDrill, drillBuild, drillSql, levelAt, stepLabel } from "./drill";
@@ -30,6 +30,8 @@ import { forget, touch } from "./prefs";
 import { type Suggestion, suggestPanels } from "./suggest";
 import { prefs } from "./prefs";
 import type { Made } from "./templates";
+import * as masters from "./masters";
+import { COLUMN_NAMES, guessColumn, treeSelector } from "./trees";
 
 export interface PanelResult {
   state: "running" | "done" | "error" | "many";
@@ -328,6 +330,7 @@ export function schedule(ids: string[], force = false): void {
 /** すべて問い直す（データは読み直す）。 */
 export function runAll(): void {
   refreshPresets();
+  loadMasters();
   loadData(layout.peek().data.map((d) => d.name));
   schedule(layout.peek().panels.filter((p) => !p.data).map((p) => p.id));
 }
@@ -410,8 +413,37 @@ export function pick(p: Panel, value: unknown): void {
 function selectorSelection(p: Panel, v: SelValue | null): Selection | null {
   const s = p.selector;
   if (!s || s.param || !p.data || isEmpty(v)) return null;
-  const where = selectorWhere(s, v);
-  return where ? { panel: p.id, data: p.data, dims: [s.column], tuples: [], where, label: selectorLabel(s, v), pick: v! } : null;
+  const m = { ...masters.context(), columns: store.columns(p.data), time: timeColumnOf(p.data) };
+  const where = selectorWhere(s, v, Date.now(), m);
+  const within = selectorWithin(s, v, m);
+  return where ? { panel: p.id, data: p.data, dims: [s.column], tuples: [], where, label: selectorLabel(s, v, m, p.title), pick: v!, ...(within ? { within } : {}) } : null;
+}
+
+/** MIKAGE の基礎情報を読む（分類のツリー・衛星の条件のパネルがあれば）。読めたら、その選択の条件を作り直す。 */
+function loadMasters(panels: Panel[] = layout.peek().panels): void {
+  const want = [...new Set(panels.flatMap((p) => (p.kind === "selector" && p.selector && isTreeMode(p.selector.mode) ? [p.selector.mode as masters.MasterKind] : [])))];
+  if (want.length) void masters.load(want, reselectTrees);
+}
+
+/** 分類のツリー・衛星の選択の条件を、今の基礎情報で作り直す（衛星の別名などが読めたあと）。 */
+function reselectTrees(): void {
+  if (refreshTrees()) relink();
+  else relink(layout.peek().panels.filter((p) => p.kind === "selector" && p.selector && isTreeMode(p.selector.mode)).map((p) => p.id));
+}
+
+/** 分類のツリー・衛星の選択の条件を作り直す（基礎情報・データの列が変わったとき）。変わったか。 */
+function refreshTrees(): boolean {
+  let changed = false;
+  const next = selections.peek().flatMap((x) => {
+    const p = layout.peek().panels.find((q) => q.id === x.panel);
+    if (!p?.selector || !isTreeMode(p.selector.mode) || !x.pick) return [x];
+    const y = selectorSelection(p, x.pick);
+    if (y?.where === x.where && y.label === x.label && y?.within === x.within) return [x];
+    changed = true;
+    return y ? [y] : [];
+  });
+  if (changed) selections.value = next;
+  return changed;
 }
 
 /** 開いたときの条件のパネルの値（given はアドレスの ?名前=値。共通の条件の名前と同じものは共通の条件に）。 */
@@ -527,6 +559,8 @@ export function loadData(names: string[], force = false): void {
         r = e instanceof sql.ManyReads ? { state: "many", requests: e.requests, error: e.message } : { state: "error", error: (e as Error).message };
       }
       setData(d.name, r);
+      // 組織で絞る条件はデータの列（日時・対象物）を見る
+      refreshTrees();
       relink();
     }
     lastRun.value = Date.now();
@@ -621,7 +655,9 @@ function linkedResult(p: Panel): PanelResult {
     };
     const none = () => [] as string[];
     if (p.link === "filter") {
-      const conds = picked(p.id);
+      // 分類のツリーの「組織」は、そのパネル自身の件数も絞る
+      const self = own?.within;
+      const conds = self ? (n: string) => [...picked(p.id)(n), ...(n === p.data ? [self] : [])] : picked(p.id);
       if (!names.some((n) => conds(n).length)) return { state: "done", answer: all, dims, marked: ownMarks(all), prev: prevOf(none) };
       const t = store.run(text, vals, withPeriod(conds));
       const answer = { ...t, at: Date.now() };
@@ -974,6 +1010,15 @@ export function blankPanel(kind: PanelKind): Panel {
   };
 }
 
+/** MIKAGE の条件のパネル（分類のツリー・衛星）。元は列の見当が付くデータ（なければ 1 つ目）、木なので縦長に。 */
+export function blankTree(mode: "taxonomy" | "satellite"): Panel {
+  const names = mode === "taxonomy" ? COLUMN_NAMES.taxonomy : COLUMN_NAMES.satellite;
+  const data = layout.peek().data.find((d) => guessColumn(store.columns(d.name), names))?.name ?? layout.peek().data[0]?.name ?? "";
+  const p = blankPanel("selector");
+  const [w, h] = [3, 6];
+  return { ...p, ...freeSpot(layout.peek().panels, w, h), w, h, data, title: mode === "taxonomy" ? "分類" : "衛星", selector: treeSelector(mode, store.columns(data)) };
+}
+
 /** パネルを入れる（同じ id があれば置き換え、なければ空いているところに足す）。 */
 export function putPanel(given: Panel): void {
   // データから項目と値を選んだパネルは、SQL・グラフをここで（ひな形・言葉・式から入れたときも）
@@ -996,6 +1041,7 @@ export function putPanel(given: Panel): void {
   change({ ...layout.peek(), panels: next });
   const kept = Object.fromEntries(paramsOf(next, layout.peek().params).map((x) => [x.name, values.peek()[x.name] ?? x.value]));
   values.value = kept;
+  if (p.kind === "selector" && p.selector && isTreeMode(p.selector.mode)) loadMasters([p]);
   if (p.data) {
     full.delete(p.id);
     if (had?.data !== p.data || !p.data) selections.value = selections.peek().filter((x) => x.panel !== p.id);

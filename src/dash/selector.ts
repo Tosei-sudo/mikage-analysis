@@ -4,7 +4,41 @@ import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { quoteName } from "../sql/text";
 import { dayText, msAt, partsOf } from "../core/zone";
 import { literal } from "./link";
-import type { SelValue, SelectorSpec } from "./model";
+import { type SelValue, type SelectorSpec, isListMode } from "./model";
+import {
+  type OrgBook, type SatelliteMaster, type TaxonomyMaster, COLUMN_NAMES, ORG_HEAD, guessColumn, orgFind, orgScope, orgWhere, satelliteText, satelliteWhere, taxonomyText,
+  taxonomyWhere,
+} from "./trees";
+
+/** MIKAGE の基礎情報（分類のツリー・衛星の条件が使う。読んでいなければ null）と、組織で絞るときに見るデータの列。 */
+export interface Masters {
+  taxonomy: TaxonomyMaster | null;
+  satellites: SatelliteMaster | null;
+  orgs?: OrgBook | null;
+  /** データの列（組織の紐付けの対象物・記録の列の見当）と、日時の列（紐付けの期間を見る。"" は見ない）。 */
+  columns?: string[];
+  time?: string;
+}
+const NO_MASTERS: Masters = { taxonomy: null, satellites: null };
+
+/** 分類のツリーの鍵 → 選んだ組織の ID（"" はなし）と、分類・個体の鍵。 */
+export function splitOrg(keys: string[]): { org: string; keys: string[] } {
+  const org = keys.find((k) => k.startsWith(ORG_HEAD));
+  return { org: org ? org.slice(ORG_HEAD.length) : "", keys: keys.filter((k) => !k.startsWith(ORG_HEAD)) };
+}
+
+/** 組織で絞る条件（組織台帳を読む前は ""。台帳にない組織は "0"）。分類のツリーのパネル自身の件数もこれで絞る。 */
+export function selectorWithin(s: SelectorSpec, v: SelValue | null | undefined, m: Masters = NO_MASTERS): string {
+  if (s.mode !== "taxonomy" || !s.column || !v) return "";
+  const { org } = splitOrg((v.list ?? []).filter((x): x is string => typeof x === "string"));
+  if (!org || !m.orgs) return "";
+  const scope = orgScope(m.orgs, org, m.taxonomy);
+  if (!scope) return "0";
+  const columns = m.columns ?? [];
+  return orgWhere(scope, {
+    kind: s.column, member: s.member ?? "", thing: guessColumn(columns, COLUMN_NAMES.thing), record: guessColumn(columns, COLUMN_NAMES.record), time: m.time ?? "",
+  }, dayText, m.taxonomy);
+}
 
 /** 日付の決まった範囲（今日から数える）。 */
 export const DATE_PRESETS: [string, string][] = [
@@ -44,9 +78,19 @@ export function rangeOf(s: SelectorSpec, v: SelValue, now: number = Date.now()):
   return [ok(v.lo), ok(v.hi)];
 }
 
-/** データの条件（SQL の WHERE。選んでいなければ ""）。 */
-export function selectorWhere(s: SelectorSpec, v: SelValue | null | undefined, now: number = Date.now()): string {
+/** 分類の個体 ID → 分類の道（個体の表から。なければ null）。 */
+const memberPathOf = (m: Masters) => (id: string) => m.taxonomy?.members.find((x) => x.id === id)?.path ?? null;
+
+/** データの条件（SQL の WHERE。選んでいなければ ""）。分類のツリー・衛星は MIKAGE の基礎情報 m で。 */
+export function selectorWhere(s: SelectorSpec, v: SelValue | null | undefined, now: number = Date.now(), m: Masters = NO_MASTERS): string {
   if (!s.column || !v || isEmpty(v)) return "";
+  const keys = (v.list ?? []).filter((x): x is string => typeof x === "string");
+  if (s.mode === "taxonomy") {
+    const within = selectorWithin(s, v, m);
+    const picked = taxonomyWhere(s.column, s.member ?? "", splitOrg(keys).keys, memberPathOf(m));
+    return within && picked ? `(${within}) AND (${picked})` : within || picked;
+  }
+  if (s.mode === "satellite") return satelliteWhere(s.column, keys, m.satellites);
   const c = quoteName(s.column);
   if (s.mode === "list") {
     const list = v.list ?? [];
@@ -64,7 +108,7 @@ export function selectorWhere(s: SelectorSpec, v: SelValue | null | undefined, n
 /** 共通の条件に入れる値（:param・:param2。選んでいなければ空の文字）。 */
 export function selectorValues(s: SelectorSpec, v: SelValue | null | undefined, now: number = Date.now()): Record<string, string> {
   if (!s.param) return {};
-  if (s.mode === "list") {
+  if (isListMode(s.mode)) {
     const x = v?.list?.[0];
     return { [s.param]: x === null || x === undefined ? "" : String(x) };
   }
@@ -76,16 +120,26 @@ export function selectorValues(s: SelectorSpec, v: SelValue | null | undefined, 
 export function selValueOfParams(s: SelectorSpec, values: Record<string, string>): SelValue | null {
   if (!s.param) return null;
   const a = values[s.param] ?? "";
-  if (s.mode === "list") return a ? { list: [a] } : null;
+  if (isListMode(s.mode)) return a ? { list: [a] } : null;
   const b = s.param2 ? values[s.param2] ?? "" : "";
   return a || b ? { ...(a ? { lo: a } : {}), ...(b ? { hi: b } : {}) } : null;
 }
 
 const short = (t: string) => (t.length > 24 ? `${t.slice(0, 24)}…` : t);
 
-/** 上の欄の言葉（「種類 = 貨物船」「長さ 10〜50」「撮像日時 直近 7 日」）。 */
-export function selectorLabel(s: SelectorSpec, v: SelValue | null | undefined): string {
+/** 上の欄の言葉（「種類 = 貨物船」「長さ 10〜50」「撮像日時 直近 7 日」「分類 = 支援船」）。title は分類・衛星の見出し。 */
+export function selectorLabel(s: SelectorSpec, v: SelValue | null | undefined, m: Masters = NO_MASTERS, title = ""): string {
   if (!v || isEmpty(v)) return "";
+  if (s.mode === "taxonomy" || s.mode === "satellite") {
+    const { org, keys: list } = splitOrg((v.list ?? []).filter((x): x is string => typeof x === "string"));
+    const name = (id: string) => m.taxonomy?.members.find((x) => x.id === id)?.name ?? null;
+    const head = title.trim() || (s.mode === "taxonomy" ? "分類" : "衛星");
+    // 組織で絞っていれば後ろに「・組織 第2支援群」
+    const orgText = org ? `組織 ${short((m.orgs && orgFind(m.orgs, org)?.name) || org)}` : "";
+    if (!list.length) return orgText ? `${short(head)} = ${orgText}` : "";
+    const first = s.mode === "taxonomy" ? taxonomyText(list[0], name) : satelliteText(list[0]);
+    return `${short(head)} = ${short(first)}${list.length > 1 ? ` ほか ${list.length - 1}` : ""}${orgText ? `・${orgText}` : ""}`;
+  }
   if (s.mode === "list") {
     const list = v.list ?? [];
     const first = list[0] === null ? "（空）" : short(String(list[0]));
@@ -104,7 +158,7 @@ export const selectorKey = (title: string, s: SelectorSpec) => (title.trim() || 
 /** 値 → アドレスの文字（一覧は , でつなぐ。値の中の , と \ は \ を前に。空は「（空）」）。 */
 export function selectorText(s: SelectorSpec, v: SelValue | null | undefined): string {
   if (isEmpty(v)) return "";
-  if (s.mode === "list") return (v!.list ?? []).map((x) => (x === null ? EMPTY : String(x).replace(/[\\,]/g, "\\$&"))).join(",");
+  if (isListMode(s.mode)) return (v!.list ?? []).map((x) => (x === null ? EMPTY : String(x).replace(/[\\,]/g, "\\$&"))).join(",");
   if (v!.preset) return v!.preset;
   return `${v!.lo ?? ""}~${v!.hi ?? ""}`;
 }
@@ -115,7 +169,7 @@ const EMPTY = "（空）";
 export function selectorFromText(s: SelectorSpec, text: string): SelValue | null {
   const t = text.trim();
   if (!t) return null;
-  if (s.mode === "list") {
+  if (isListMode(s.mode)) {
     const list: string[] = [];
     let cur = "";
     for (let i = 0; i < t.length; i++) {
@@ -124,7 +178,8 @@ export function selectorFromText(s: SelectorSpec, text: string): SelValue | null
       else cur += t[i];
     }
     list.push(cur);
-    const out = list.map((x): string | null => (x === EMPTY ? null : x.trim())).filter((x) => x !== "");
+    // 分類のツリー・衛星の「（空）」は鍵の文字のまま
+    const out = list.map((x): string | null => (x === EMPTY && s.mode === "list" ? null : x.trim())).filter((x) => x !== "");
     return out.length ? { list: (s.multiple ? out : out.slice(0, 1)).slice(0, 500) } : null;
   }
   if (s.mode === "date") {

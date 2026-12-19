@@ -1,7 +1,7 @@
 // ブラウザの中の SQLite（公式の WebAssembly 版）。読んだ表を入れて、読み取りの文だけを実行する。
 // MIKAGE の mikage/core/analysis.py の Database と同じ決まり（authorizer で SELECT 以外を断る・値の長さの上限）。
 import type { Database as Db, SqlValue, Sqlite3Static } from "@sqlite.org/sqlite-wasm";
-import { parameters, quoteName } from "./text";
+import { nameKey, parameters, quoteName } from "./text";
 import { msOfText, partsOf, valueText } from "../core/zone";
 import { stDistanceKm, stIntersects, stNear } from "./geo";
 
@@ -208,7 +208,8 @@ export function datePart(name: keyof typeof PART_FUNCTIONS, v: SqlValue): number
 /**
  * 集計の関数 MEDIAN・STDDEV（Oracle と同じ名前。SQLite にはないので足す。数でない値・NULL は数えない）と、
  * 日時の差の関数 DAYS_BETWEEN・HOURS_BETWEEN・MINUTES_BETWEEN（始め, 終わり）、今の日時 NOW()、日時の部分の関数 YEAR・QUARTER・MONTH・DAY・HOUR・
- * WEEKDAY（月曜 1〜日曜 7）、形の関数 ST_INTERSECTS（WKT どうしが重なれば 1）。
+ * WEEKDAY（月曜 1〜日曜 7）、形の関数 ST_INTERSECTS（WKT どうしが重なれば 1）、名前を比べる形 NAME_KEY（衛星名の
+ * WorldView-3 と WORLDVIEW 3 を同じに。ダッシュボードの衛星の条件）。
  */
 function addAggregates(db: Db): void {
   const capi = sqlite().capi;
@@ -246,6 +247,8 @@ function addAggregates(db: Db): void {
   // 距離（km）と、km 以内か（ダッシュボードの「近くの記録」。経度・緯度を中ほどの緯度で km の平面にして測る）
   db.createFunction({ name: "st_distance_km", arity: 2, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue) => stDistanceKm(a, b) });
   db.createFunction({ name: "st_near", arity: 3, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue, km: SqlValue) => stNear(a, b, typeof km === "bigint" ? Number(km) : km) });
+  // 名前を比べる形（NFKC・小文字・文字と数字だけ。NULL は NULL）
+  db.createFunction({ name: "name_key", arity: 1, deterministic: true, xFunc: (_ctx, v: SqlValue) => (v === null || v === undefined ? null : nameKey(v)) });
 }
 
 /** 読んだ表を入れた、メモリの中のデータベース。 */
