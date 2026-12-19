@@ -202,38 +202,49 @@ export function classColumns(columns: string[]): { path: string; id: string } | 
  * 分類のデータの CLASS_ID か PATH でつないだときの条件（"" はふつうのつなぎ方）。
  * - 分類を選ぶ → 記録は、選んだ分類とその下の分類のもの（MIKAGE の分類のツリーと同じ。「船舶」で「船舶 > 貨物船」も）。
  * - 記録を選ぶ → 分類は、その記録の分類。
- * どちらも、分類 ID でつないだら分類 ID が空の記録は種別（KIND）で、種別でつないだら分類 ID でも結ぶ
- * （MIKAGE の決まり: 種別が今の分類ならその分類、でなければ分類 ID の分類。分類 ID を入れる前の記録は種別だけ）。
+ * 記録の分類は MIKAGE の決まりで決める: 種別（KIND）が今の分類ならその分類、でなければ分類 ID（CLASS_ID）の分類
+ * （道筋が古い記録）、どちらもなければ種別の道筋の頭（分類体系に登録していない下の段）。
+ * つなぐ列が CLASS_ID でも KIND でも、記録のデータにもう片方の列があれば両方を使う（分類 ID を入れる前の記録は種別だけ）。
  */
 function classLink(mine: string, theirs: string, mineCols: string[], theirCols: string[], dTable: string, oTable: string, where: string): string {
   const q = quoteName;
   const up = (s: string) => s.toUpperCase();
+  const sep = literal(CLASS_SEP);
+  // 記録の列 col の値が、分類のデータ table の列 classCol にあるか（空・なしは 0）
+  const known = (col: string, table: string, classCol: string) => `COALESCE(${col} IN (SELECT ${classCol} FROM ${table} WHERE ${classCol} IS NOT NULL), 0)`;
   const theirClass = classColumns(theirCols);
   if (theirClass && (theirs === theirClass.id || theirs === theirClass.path)) {
     // 相手が分類: 選んだ分類とその下（ID が同じか、道筋が同じか「道筋 > 」で始まる分類）
     const P = q(theirClass.path), I = q(theirClass.id);
-    const picked = (c: string) => `EXISTS (SELECT 1 FROM ${oTable} WHERE (${where}) AND (${c}.${I} = ${oTable}.${I} OR ${c}.${P} = ${oTable}.${P} OR (${oTable}.${P} <> '' AND instr(${c}.${P}, ${oTable}.${P} || ${literal(CLASS_SEP)}) = 1)))`;
+    const picked = (c: string) => `EXISTS (SELECT 1 FROM ${oTable} WHERE (${where}) AND (${c}.${I} = ${oTable}.${I} OR ${c}.${P} = ${oTable}.${P} OR (${oTable}.${P} <> '' AND instr(${c}.${P}, ${oTable}.${P} || ${sep}) = 1)))`;
     const classes = (col: string) => `SELECT "__分類".${col} FROM ${oTable} AS "__分類" WHERE "__分類".${col} IS NOT NULL AND ${picked(`"__分類"`)}`;
     const byId = theirs === theirClass.id ? mine : up(mine) === "KIND" ? columnNamed(mineCols, "CLASS_ID") : "";
     const byPath = theirs === theirClass.path ? mine : up(mine) === "CLASS_ID" ? columnNamed(mineCols, "KIND") : "";
+    const id = byId ? `${dTable}.${q(byId)}` : "";
+    const k = byPath ? `${dTable}.${q(byPath)}` : "";
+    const kindIsClass = k ? known(k, oTable, P) : "0";
+    const idIsClass = id ? known(id, oTable, I) : "0";
     const parts: string[] = [];
-    if (byId) parts.push(`${dTable}.${q(byId)} IN (${classes(I)})`);
-    if (byPath) {
-      const k = `${dTable}.${q(byPath)}`;
-      parts.push(`${k} IN (${classes(P)})`);
-      // 分類体系にない種別（下の段が登録されていない）は道筋の頭で（数が少ないので、ここだけ記録ごとに見る）
-      parts.push(`(${k} NOT IN (SELECT ${P} FROM ${oTable} WHERE ${P} IS NOT NULL) AND EXISTS (SELECT 1 FROM ${oTable} WHERE (${where}) AND ${oTable}.${P} <> '' AND instr(${k}, ${oTable}.${P} || ${literal(CLASS_SEP)}) = 1))`);
-    }
+    // 種別が今の分類 → その分類で
+    if (k) parts.push(`(${kindIsClass} AND ${k} IN (${classes(P)}))`);
+    // 種別が今の分類でない（空・古い道筋）→ 分類 ID の分類で
+    if (id) parts.push(k ? `(NOT ${kindIsClass} AND ${id} IN (${classes(I)}))` : `${id} IN (${classes(I)})`);
+    // どちらでも分類が決まらない（分類体系にない下の段の種別）→ 道筋の頭で（数が少ないので、ここだけ記録ごとに見る）
+    if (k) parts.push(`(NOT ${kindIsClass} AND NOT ${idIsClass} AND EXISTS (SELECT 1 FROM ${oTable} WHERE (${where}) AND ${oTable}.${P} <> '' AND instr(${k}, ${oTable}.${P} || ${sep}) = 1))`);
     return parts.length > 1 ? `(${parts.join(" OR ")})` : parts[0] ?? "";
   }
   const myClass = classColumns(mineCols);
   if (myClass && (mine === myClass.id || mine === myClass.path)) {
-    // 自分が分類: 選んだ記録の分類（分類 ID・種別のどちらかで）
+    // 自分が分類: 選んだ記録の分類（種別が今の分類ならそれ、でなければ分類 ID の分類）
     const byId = mine === myClass.id ? theirs : up(theirs) === "KIND" ? columnNamed(theirCols, "CLASS_ID") : "";
     const byPath = mine === myClass.path ? theirs : up(theirs) === "CLASS_ID" ? columnNamed(theirCols, "KIND") : "";
+    const P = q(myClass.path);
     const parts: string[] = [];
-    if (byId) parts.push(`${q(myClass.id)} IN (SELECT ${q(byId)} FROM ${oTable} WHERE ${where})`);
-    if (byPath) parts.push(`${q(myClass.path)} IN (SELECT ${q(byPath)} FROM ${oTable} WHERE ${where})`);
+    if (byPath) parts.push(`${P} IN (SELECT ${q(byPath)} FROM ${oTable} WHERE ${where})`);
+    if (byId) {
+      const notKind = byPath ? ` AND NOT ${known(`${oTable}.${q(byPath)}`, dTable, P)}` : "";
+      parts.push(`${q(myClass.id)} IN (SELECT ${q(byId)} FROM ${oTable} WHERE (${where})${notKind})`);
+    }
     return parts.length > 1 ? `(${parts.join(" OR ")})` : parts[0] ?? "";
   }
   return "";
