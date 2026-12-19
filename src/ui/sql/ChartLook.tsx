@@ -9,6 +9,7 @@ import { Check, Note } from "@/components/app";
 import { hexColor } from "../../icons/picker";
 import { seriesColor } from "./chart-deck";
 import { LEGEND_MODES, TIME_PARTS, type ChartBand, type ChartGuide, type ChartKind, type ChartOpts, type LegendMode, type TimePart } from "./chart-model";
+import { UNUSUAL_BY, UNUSUAL_K, type UnusualBy } from "./chart-unusual";
 
 export interface LookValue {
   colors?: Record<string, string>;
@@ -120,6 +121,20 @@ export function ChartOptsFields({ kind, value, series, onChange }: { kind: Chart
         <Row label="線">
           <Check checked={marks.has("avg")} onChange={(v) => toggleMark("avg", v)} className="text-xs">平均</Check>
           <Check checked={marks.has("median")} onChange={(v) => toggleMark("median", v)} className="text-xs">中央値</Check>
+        </Row>
+      ) : null}
+      {bar || lineLike ? (
+        <Row label="いつもと違う">
+          <NativeSelect size="sm" value={o.unusual?.by ?? ""} aria-label="いつもと違うに印" title="ふだんの幅（平均 ± 標準偏差の何倍か）の外の点に印。折れ線・面は幅を帯で表示"
+            onChange={(e) => set({ unusual: e.target.value ? { by: e.target.value as UnusualBy, k: o.unusual?.k ?? 2 } : undefined })}>
+            <NativeSelectOption value="">印なし</NativeSelectOption>
+            {UNUSUAL_BY.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+          </NativeSelect>
+          {o.unusual ? (
+            <NativeSelect size="sm" value={String(o.unusual.k)} aria-label="ふだんの幅" onChange={(e) => set({ unusual: { ...o.unusual!, k: Number(e.target.value) } })}>
+              {UNUSUAL_K.map((k) => <NativeSelectOption key={k} value={String(k)}>± {k}σ</NativeSelectOption>)}
+            </NativeSelect>
+          ) : null}
         </Row>
       ) : null}
       {kind !== "pie" && kind !== "heat" ? (

@@ -66,7 +66,7 @@ function PlaceEdit({ place, onChange, columns, label }: { place: Place; onChange
         }}>
           <NativeSelectOption value="wkt">形状の列（WKT）</NativeSelectOption>
           <NativeSelectOption value="lonlat">経度と緯度の列</NativeSelectOption>
-          <NativeSelectOption value="area">地域の ID の列（地域の形）</NativeSelectOption>
+          <NativeSelectOption value="area">地域の ID・地名の列（地域の形）</NativeSelectOption>
         </NativeSelect>
       </Row>
       {place.kind === "lonlat" ? (
@@ -280,7 +280,7 @@ function LayersPanel({ list, bases, legs }: { list: ms.MapLayer[]; bases: Return
         <NavHead className="flex-1">レイヤー（{list.length}）</NavHead>
         <Button variant="outline" size="xs" className="mt-2" title="ネットワーク図の種類のアイコンと、アイコンのファイルの保存・インポート（地図の値ごとの記号も含む）" onClick={() => void openIconDialog()}>アイコン…</Button>
       </div>
-      {!list.length ? <Note className="px-3">SQL・SPARQL の結果で「地図に追加」を押すと、ここにレイヤーを追加。位置は形状（SHAPE）・経度と緯度・地域の ID の列から取得</Note> : null}
+      {!list.length ? <Note className="px-3">SQL・SPARQL の結果で「地図に追加」を押すと、ここにレイヤーを追加。位置は形状（SHAPE）・経度と緯度・地域の ID・地名の列から取得</Note> : null}
       {[...list].reverse().map((l) => {
         const open = ms.editing.value === l.id;
         const leg = legs.find((x) => x.id === l.id);

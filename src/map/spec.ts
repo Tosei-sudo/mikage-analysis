@@ -2,7 +2,7 @@
 import type { IconSpec } from "../icons/icons";
 export type DrawKind = "point" | "track" | "pair" | "area" | "heat" | "grid";
 
-/** 位置の取り方: 形状の WKT の列・経度と緯度の列・地域の ID の列（地域の形と結ぶ）。 */
+/** 位置の取り方: 形状の WKT の列・経度と緯度の列・地域の ID か地名の列（地域の形と結ぶ）。 */
 export type Place =
   | { kind: "wkt"; col: string }
   | { kind: "lonlat"; lon: string; lat: string }
@@ -54,7 +54,8 @@ export const AGG_LABEL = { count: "件数", sum: "合計", mean: "平均" } as c
 const SHAPE = /^SHAPE$/i;
 const LON = /^(LON|LNG|LONGITUDE|X|経度)$|_(LON|LNG|LONGITUDE)$|経度$/i;
 const LAT = /^(LAT|LATITUDE|Y|緯度)$|_(LAT|LATITUDE)$|緯度$/i;
-const AREA = /^(NAMED_AREA_ID|AREA_ID)$|_NAMED_AREA_ID$/i;
+// 地域の ID の列。地名（PLACE_NAME。MIKAGE の「ミカゲと話す」・言葉で作るの地名の列）でも地域の形と結ぶ。
+const AREA = /^(NAMED_AREA_ID|AREA_ID|PLACE_NAME|AREA_NAME|地名)$|_NAMED_AREA_ID$/i;
 const WKT = /^\s*(POINT|MULTIPOINT|LINESTRING|MULTILINESTRING|POLYGON|MULTIPOLYGON|GEOMETRYCOLLECTION)\s*(Z|M|ZM)?\s*\(/i;
 const KIND_NAME = /KIND|TYPE|CATEGORY|CLASS|STATUS|STATE|種類|分類|区分|状態/i;
 const DATE = /^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2})?)?/;
@@ -131,7 +132,7 @@ export function autoLayer(name: string, columns: string[], rows: unknown[][]): L
     place = { kind: "area", col: r.area[0] };
     draw = "area";
   }
-  if (!place) return "位置の列なし。SHAPE・経度と緯度・地域の ID のいずれかの列を SELECT に追加";
+  if (!place) return "位置の列なし。SHAPE・経度と緯度・地域の ID・地名のいずれかの列を SELECT に追加";
   const nums = r.num.filter((c) => !r.lon.includes(c) && !r.lat.includes(c) && !/^OBJECTID$/i.test(c));
   const cats = r.text.filter((c) => !r.area.includes(c) && !/(_ID|^ID)$/i.test(c));
   // 種類分けの色（2〜12 種類の列）: 値がくり返す列、種類らしい名前の列、種類の少ない列の順に選ぶ

@@ -10,6 +10,8 @@ import { cellText } from "../sql/csv";
 import type { Answer } from "../ui/sql/state";
 import type { Panel } from "./model";
 import { pickRow } from "./Panels";
+import { throughValue } from "./drill";
+import { valueLabel } from "./AdvancedParts";
 import * as st from "./state";
 
 export interface MenuAt {
@@ -34,6 +36,22 @@ export function ValueMenu({ p, a, at, onClose }: { p: Panel; a: Answer; at: Menu
   const hasShape = a.columns.some((c) => /^SHAPE$/i.test(c)) || Boolean(p.data && st.dataColumns(p.data).some((c) => /^SHAPE$/i.test(c)));
   const what = ci >= 0 ? `${at.column} = ${short(text || "（空）")}` : `${at.rows.length.toLocaleString("ja-JP")} 件`;
   const items: ReactNode[] = [];
+  // ドリルダウン（押した項目の中を次の段で）・ドリルスルー（押した値で別のダッシュボード）
+  if (at.rows.length === 1 && st.drillable(p)) {
+    const v = st.drillValue(p, a, at.rows[0]);
+    items.push(<DropdownMenuItem key="drill" onSelect={() => st.drillDown(p, v)}>「{short(valueLabel(v))}」の中を見る（ドリルダウン）</DropdownMenuItem>);
+  }
+  if (at.rows.length === 1 && p.through && !st.editing.value) {
+    const t = p.through;
+    const v = throughValue(t, a.columns, a.rows[at.rows[0]], text);
+    const name = st.listing.value?.items.find((x) => x.id === t.dashboard)?.title;
+    items.push(
+      <DropdownMenuItem key="through" disabled={!v} onSelect={() => void st.openThrough(p, v)}>
+        {t.label || (name ? `「${short(name)}」で開く` : "別のダッシュボードで開く")}（:{t.param} ＝ {short(v || "（空）")}）
+      </DropdownMenuItem>,
+    );
+  }
+  if (items.length) items.push(<DropdownMenuSeparator key="sep0" />);
   if (selectable) {
     items.push(<DropdownMenuItem key="only" onSelect={() => st.selectRows(p, at.rows)}>これだけ（ほかのパネルを絞る）</DropdownMenuItem>);
     items.push(<DropdownMenuItem key="not" onSelect={() => st.excludeRows(p, at.rows)}>これを除く</DropdownMenuItem>);
