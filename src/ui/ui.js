@@ -2,8 +2,8 @@
 // ネットワーク図の動き（設定ファイル・探す・読み方・保存）。画面は ui/graph/GraphView.tsx（S が変わったら redrawPanels で描き直す）。
 import { KINDS, KIND_ORDER, STORE_LAST, STORE_OPTS } from "../core/schema.js";
 import { attr, isNum, isObj, loadJsonc, localTime, plain, store, withoutTokens } from "../core/util.js";
-import { parseConfig } from "../core/config.js";
-import { DATE_TYPES, modal, serverRoot, showSignState, signIn, status } from "../core/esri.js";
+import { configUrls, openExtra, parseConfig } from "../core/config.js";
+import { DATE_TYPES, esri, modal, serverRoot, showSignState, signIn, status } from "../core/esri.js";
 import { mikage, mikageSettings } from "../core/mikage";
 import { setZone } from "../core/zone";
 import licenses from "../../THIRD_PARTY_LICENSES?raw";
@@ -191,6 +191,8 @@ export async function openConfigText(src, name, remember = true) {
   Object.assign(S, { nodes: new Map(), edges: new Map(), adj: new Map(), seenRows: new Set(), rowNode: new Map(), shown: new Set(), starts: new Set(),
     hiddenNodes: new Set(), openGroups: new Set(), loadedAll: new Set(), areaByOid: new Map(), classByPath: new Map(), notes: [], pos: new Map(), sel: null, path: null });
   S.cfg = parseConfig(value);
+  // analysisTables（ビューなど）のサービスの中を、表の一覧を作る前に聞く（共有のリンクで開くダッシュボードがすぐ使うため）。
+  await openExtra(S.cfg, (url) => esri(url, {}));
   S.fileName = name;
   G.fileName.value = name;
   G.configReady.value = true;
@@ -199,8 +201,8 @@ export async function openConfigText(src, name, remember = true) {
   if (remember) store.set(STORE_LAST, JSON.stringify({ name, at: Date.now(), config: withoutTokens(value) }));
   refresh(true);
   await preload();
-  const tables = [...S.cfg.srcs.values()].flat();
-  status(`${name}: ${tables.length} 表、基礎情報 ${fmt(S.nodes.size)} 件を取得`);
+  const tables = [...S.cfg.srcs.values()].flat().length + S.cfg.extra.length;
+  status(`${name}: ${tables} 表、基礎情報 ${fmt(S.nodes.size)} 件を取得`);
   refresh(true);
   document.getElementById("search")?.focus();
 }
@@ -233,7 +235,7 @@ export async function openFromMikage() {
   return true;
 }
 export async function signInAll() {
-  const roots = [...new Set([...S.cfg.srcs.values()].flat().map((s) => serverRoot(s.url)))];
+  const roots = [...new Set(configUrls(S.cfg).map((u) => serverRoot(u)))];
   for (const root of roots) await signIn(root, "", root);
 }
 /** 「このツールについて」: 版・動き方・同梱したライブラリとライセンスの全文。 */

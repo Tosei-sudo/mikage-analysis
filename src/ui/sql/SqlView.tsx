@@ -70,15 +70,9 @@ function TableList({ insert }: { insert: (text: string) => void }) {
     }
   };
   const cond = st.conditions.value;
-  return (
-    <NavBox>
-      <NavHead>設定ファイルの表（{list.length}）</NavHead>
-      <div className="relative px-3 pb-1.5">
-        <SearchIcon className="pointer-events-none absolute top-1/2 left-5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input type="search" className="h-7 pl-7 text-xs" placeholder="表を検索" aria-label="表を検索" value={filter} onChange={(e) => setFilter(e.target.value)} />
-      </div>
-      {!list.length ? <Note className="px-3">設定ファイルを開くと、表の一覧を表示</Note> : null}
-      {shown.map((t) => (
+  const own = list.filter((t) => !t.extra);
+  const extra = list.filter((t) => t.extra);
+  const item = (t: Table) => (
         <NavItem key={t.name} name={t.name} title="SQL に入力" onName={() => insert(t.name)}
           open={open === t.name} onToggle={() => void expand(t)} toggleTitle="列と読み込み条件"
           flag={cond[t.name] ? <Flag title={`読み込み条件: ${cond[t.name]}`}>条件</Flag> : null} sub={t.title}>
@@ -89,9 +83,22 @@ function TableList({ insert }: { insert: (text: string) => void }) {
           {cond[t.name] && conditionProblem(cond[t.name]) ? <div className="err text-destructive">{conditionProblem(cond[t.name])}</div> : null}
           {t.where ? <Note>設定ファイルの where: <code className="font-mono">{t.where}</code></Note> : null}
           <ColumnList items={columnsFor(t).map((c) => ({ name: c.name, note: [c.alias, c.date ? "日時" : c.type === "TEXT" ? "" : c.type].filter(Boolean).join("・"), onClick: () => insert(c.name) }))} />
-          {!st.columnsOf.value[t.name] ? <Note>MIKAGE の表の定義からの推定。レイヤーの情報を取得すると実際の列を表示</Note> : null}
+          {st.columnsOf.value[t.name] ? null : t.extra ? <Note>列はレイヤーの情報から（取得できなかったときは再度 ▸）</Note>
+            : <Note>MIKAGE の表の定義からの推定。レイヤーの情報を取得すると実際の列を表示</Note>}
         </NavItem>
-      ))}
+  );
+  return (
+    <NavBox>
+      <NavHead>設定ファイルの表（{own.length}）</NavHead>
+      <div className="relative px-3 pb-1.5">
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Input type="search" className="h-7 pl-7 text-xs" placeholder="表を検索" aria-label="表を検索" value={filter} onChange={(e) => setFilter(e.target.value)} />
+      </div>
+      {!list.length ? <Note className="px-3">設定ファイルを開くと、表の一覧を表示</Note> : null}
+      {shown.filter((t) => !t.extra).map(item)}
+      {extra.length ? <NavHead>そのほかの表（{extra.length}）</NavHead> : null}
+      {extra.length ? <Note className="px-3 pb-1">設定ファイルの analysisTables（データベースのビューなど）</Note> : null}
+      {shown.filter((t) => t.extra).map(item)}
       <NavHead>このページの表</NavHead>
       {st.LOCAL_TABLES.map((t) => (
         <NavItem key={t.name} name={t.name} title="SQL に入力" onName={() => insert(t.name)} sub={`${t.title}（${t.columns.map((c) => c.name).join(", ")}）`} />
