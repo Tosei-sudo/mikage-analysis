@@ -79,6 +79,8 @@ const statusOf = async (id: string) => (await rowsOf(LEDGER, `REQ_ID = '${id}'`)
 
 /** カードを枠へマウスでドラッグ（少しずつ動かす: ページはポインターの動きで枠を決める）。 */
 async function dragTo(card: Locator, lane: Locator): Promise<void> {
+  // 動かした後の読み直しが終わるまで、ボードはドラッグを受けない（遅い PC・CI で前の移動の読み直しが続いていることがある）
+  await page.locator('.inputPart[data-part=request_board] button[aria-label="最新を取得"]:not([disabled])').waitFor();
   await card.scrollIntoViewIfNeeded();
   const a = (await card.boundingBox())!;
   const b = (await lane.boundingBox())!;
