@@ -44,6 +44,7 @@
     "ol": "^10.11.0",
     "ol-mapbox-style": "^13.10.0",
     "oxigraph": "^0.5.13",
+    "polygon-clipping": "^0.15.7",
     "pptxgenjs": "^4.0.1",
     "radix-ui": "^1.8.4",
     "react": "^19.3.1",
