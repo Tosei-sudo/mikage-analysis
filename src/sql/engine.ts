@@ -2,7 +2,7 @@
 // MIKAGE の mikage/core/analysis.py の Database と同じ決まり（authorizer で SELECT 以外を断る・値の長さの上限）。
 import type { Database as Db, SqlValue, Sqlite3Static } from "@sqlite.org/sqlite-wasm";
 import { parameters, quoteName } from "./text";
-import { valueText } from "../core/zone";
+import { msOfText, partsOf, valueText } from "../core/zone";
 import { stDistanceKm, stIntersects, stNear } from "./geo";
 
 /** 1 つの表から読む行の上限（超えたらエラー。条件で絞る）。 */
@@ -32,6 +32,8 @@ export interface Column {
   alias?: string;
   /** オブジェクト ID（esriFieldTypeOID）。 */
   oid?: boolean;
+  /** 日時の列（Esri の日付・日付のみ・時差つき日時。SQLite には文字「YYYY-MM-DD HH:MM:SS」で入る）。 */
+  date?: boolean;
 }
 export const col = (name: string, type: ColumnType = "TEXT", extra: Partial<Column> = {}): Column => ({ name, type, ...extra });
 
@@ -174,9 +176,39 @@ export function stddevOf(values: number[]): number | null {
   return Math.sqrt(values.reduce((a, v) => a + (v - avg) ** 2, 0) / (values.length - 1));
 }
 
+/** 日時の差の関数の単位（ミリ秒）。 */
+export const BETWEEN_UNITS = { days_between: 86_400_000, hours_between: 3_600_000, minutes_between: 60_000 } as const;
+
+/** 日時の値 → ミリ秒（日時の文字のほかは null。数は日時と見なさない）。 */
+function timeMs(v: SqlValue): number | null {
+  return typeof v === "string" ? msOfText(v) : null;
+}
+
+/** 終わり − 始め（unit ミリ秒で。どちらかが日時でなければ null）。DAYS_BETWEEN などの中身。 */
+export function between(start: SqlValue, end: SqlValue, unit: number): number | null {
+  const a = timeMs(start);
+  const b = timeMs(end);
+  return a === null || b === null ? null : (b - a) / unit;
+}
+
+/** 日時の部分の関数（時刻の表示の時刻で。曜日は月曜 1〜日曜 7）。日時でなければ null。 */
+export const PART_FUNCTIONS: Record<string, (ms: number) => number> = {
+  year: (ms) => partsOf(ms).year,
+  quarter: (ms) => Math.floor((partsOf(ms).month + 2) / 3),
+  month: (ms) => partsOf(ms).month,
+  day: (ms) => partsOf(ms).day,
+  hour: (ms) => partsOf(ms).hour,
+  weekday: (ms) => { const p = partsOf(ms); return ((new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay() + 6) % 7) + 1; },
+};
+export function datePart(name: keyof typeof PART_FUNCTIONS, v: SqlValue): number | null {
+  const ms = timeMs(v);
+  return ms === null ? null : PART_FUNCTIONS[name](ms);
+}
+
 /**
  * 集計の関数 MEDIAN・STDDEV（Oracle と同じ名前。SQLite にはないので足す。数でない値・NULL は数えない）と、
- * 形の関数 ST_INTERSECTS（WKT どうしが重なれば 1）。
+ * 日時の差の関数 DAYS_BETWEEN・HOURS_BETWEEN・MINUTES_BETWEEN（始め, 終わり）、日時の部分の関数 YEAR・QUARTER・MONTH・DAY・HOUR・
+ * WEEKDAY（月曜 1〜日曜 7）、形の関数 ST_INTERSECTS（WKT どうしが重なれば 1）。
  */
 function addAggregates(db: Db): void {
   const capi = sqlite().capi;
@@ -199,6 +231,14 @@ function addAggregates(db: Db): void {
   };
   db.createFunction({ name: "median", arity: 1, deterministic: true, xStep: step, xFinal: (ctx) => medianOf(take(ctx)) });
   db.createFunction({ name: "stddev", arity: 1, deterministic: true, xStep: step, xFinal: (ctx) => stddevOf(take(ctx)) });
+  // 日時の差（日時は文字なので、引き算 b - a は年の数どうしの差になる。DAYS_BETWEEN(a, b) は b − a の日数）
+  for (const [name, unit] of Object.entries(BETWEEN_UNITS)) {
+    db.createFunction({ name, arity: 2, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue) => between(a, b, unit) });
+  }
+  // 日時の部分（月だけ取り出して月ごとに集計 など）
+  for (const name of Object.keys(PART_FUNCTIONS)) {
+    db.createFunction({ name, arity: 1, deterministic: true, xFunc: (_ctx, v: SqlValue) => datePart(name, v) });
+  }
   // 形状（WKT）が重なるか（ArcGIS の ST_Geometry と同じ名前。ダッシュボードの「位置でつなぐ」も）
   db.createFunction({ name: "st_intersects", arity: 2, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue) => stIntersects(a, b) });
   // 距離（km）と、km 以内か（ダッシュボードの「近くの記録」。経度・緯度を中ほどの緯度で km の平面にして測る）

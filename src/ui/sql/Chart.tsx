@@ -122,7 +122,7 @@ export function Chart({ columns, rows, view, spec, selected, onSelect, look, sma
   }, []);
 
   const o = spec.opts;
-  const shape = model ? `${model.kind}|${baseModel ? 1 : 0}|${model.kind === "line" || model.kind === "area" ? Number(model.time) : ""}|${o?.orient ?? ""}|${o?.stack ?? ""}|${(o?.right ?? []).join(",")}|${o?.legendAt ?? ""}` : "";
+  const shape = model ? `${model.kind}|${baseModel ? 1 : 0}|${model.kind === "line" || model.kind === "area" ? Number(model.time) : ""}|${o?.orient ?? ""}|${model.kind === "bar" && model.ordered ? 1 : ""}|${o?.stack ?? ""}|${(o?.right ?? []).join(",")}|${o?.legendAt ?? ""}` : "";
   const lastShape = useRef("");
   useEffect(() => {
     const chart = inst.current;

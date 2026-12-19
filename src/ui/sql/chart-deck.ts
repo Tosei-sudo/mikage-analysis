@@ -1,6 +1,6 @@
 // 結果のグラフの題・凡例と、PowerPoint のグラフの中身（DOM を使わない。色は呼ぶ側で 16 進にする）。
 import type { ChartDeck, ChartSeries } from "../../export/pptx";
-import { SLOTS, fmtNum, type ChartSpec, type Model, type XyModel } from "./chart-model";
+import { SLOTS, barVertical, fmtNum, type ChartSpec, type Model, type XyModel } from "./chart-model";
 import { isMidnight } from "../../core/zone";
 
 /** 系列の色（画面と同じ: 決めた色、なければ決まった順の 8 色、「その他」は灰色）。 */
@@ -48,7 +48,7 @@ export function chartDeckOf(model: Model, columns: string[], spec: ChartSpec, co
   const opts = spec.opts ?? {};
   if (model.kind === "bar") {
     return {
-      kind: "bar", horizontal: opts.orient !== "v", categories: model.bars.map((b) => b.label), stack: opts.stack,
+      kind: "bar", horizontal: !barVertical(model, opts), categories: model.bars.map((b) => b.label), stack: opts.stack,
       series: model.series.map((name, s): ChartSeries => ({ name, values: model.bars.map((b) => b.values[s]), color: color(seriesColor(s, s === model.otherAt, name, own)) })),
       xTitle: x, yTitle: model.series.length === 1 ? model.series[0] : "", legend,
     };

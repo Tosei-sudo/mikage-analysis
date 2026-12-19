@@ -11,7 +11,9 @@ import { browserClient } from "../../sql/client";
 import { loadSqlite } from "../../sql/load";
 import { LocalReader, Read, describe, prepareReads, readTables, requestEstimate, runOn } from "../../sql/plan";
 import { Source, sqlTables } from "../../sql/tables";
-import { parameters, referenced, wantsShape } from "../../sql/text";
+import { fold, parameters, referenced, wantsShape } from "../../sql/text";
+import { dateNames } from "../../sql/dates";
+import { guessColumns } from "./words";
 import { Builder, newBuilder } from "../../sql/builder";
 import * as sparqlEngine from "../../sparql/engine";
 import { prologue } from "../../sparql/names";
@@ -182,6 +184,14 @@ export async function showPlan(): Promise<void> {
     progress.value = "";
   }
 }
+
+/** SQL に出てくる設定ファイルの表の、日時の列（読んだ列、まだなら MIKAGE の表の定義からの見込み）。 */
+export function dateColumnsIn(text: string): string[] {
+  const used = new Set(referenced(text, tables.value.map((t) => t.name)).map(fold));
+  return tables.value.filter((t) => used.has(fold(t.name))).flatMap((t) => (columnsOf.value[t.name] ?? guessColumns(t)).filter((c) => c.date).map((c) => c.name));
+}
+/** dateColumnsIn の名前か。 */
+export const isDateIn = (text: string) => dateNames(dateColumnsIn(text));
 
 /** 今の SQL・SPARQL（「かんたん集計」なら組み立てたもの）。 */
 export function currentSql(): string {

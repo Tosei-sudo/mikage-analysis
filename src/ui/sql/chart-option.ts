@@ -4,7 +4,7 @@
 // いつもと違う（model.unusual）: 折れ線・面はふだんの幅を帯（w<番号>: 下の線と幅を積み上げ）、外れた点に輪（u<番号>）。棒は外れた棒の縁を赤に。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { cellText } from "../../sql/csv";
-import { type ChartSpec, type Model, type Point, type XyModel, SLOTS, clip, fmtNum, fmtTime, timeOf } from "./chart-model";
+import { type ChartSpec, type Model, type Point, type XyModel, SLOTS, barVertical, clip, fmtNum, fmtTime, timeOf } from "./chart-model";
 import { unusualText } from "./chart-unusual";
 
 export interface Palette {
@@ -123,7 +123,7 @@ export function chartOption(o: OptionInput): Built {
   };
 
   if (model.kind === "bar") {
-    const vertical = opts.orient === "v";
+    const vertical = barVertical(model, opts);
     const labels = model.bars.map((b) => b.label);
     const width = Math.min(o.small ? 140 : 220, Math.max(60, model.labelWidth));
     const cat = vertical

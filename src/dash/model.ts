@@ -7,6 +7,8 @@ import type { ChartKind } from "../ui/sql/chart-model";
 import { parseNote, NOTE_FORMAT, NOTE_VERSION } from "../notes/note";
 import { parameters, quoteName } from "../sql/text";
 import { type DataLink, isDataName } from "./link";
+import { type CalcColumn, calcOf } from "./calc";
+import { type Bin, type TimeBin, PART_BINS, binLabel, binOrder, binSql, isTimeBin, widthOrder, widthSql } from "../sql/bins";
 import { type GoalSpec, goalSpecOf } from "./forecast";
 import { type AlertRule, alertsOf } from "./alerts";
 import { type Metric, metricsOf } from "./metrics";
@@ -189,30 +191,16 @@ const MEASURE_SQL: Record<Exclude<Measure, "count">, (c: string) => string> = {
   sum: (c) => `SUM(${c})`, avg: (c) => `AVG(${c})`, max: (c) => `MAX(${c})`, min: (c) => `MIN(${c})`,
   median: (c) => `MEDIAN(${c})`, stddev: (c) => `STDDEV(${c})`, distinct: (c) => `COUNT(DISTINCT ${c})`,
 };
-/** 日時の項目のまとめ方（日時の文字「YYYY-MM-DD HH:MM:SS」を切る。週は月曜の日付、四半期は「YYYY-Q1」）。 */
-export type TimeBin = "" | "minute" | "hour" | "day" | "week" | "month" | "quarter" | "year";
-export const TIME_BINS: [TimeBin, string][] = [
-  ["", "そのまま"], ["minute", "分ごと"], ["hour", "時ごと"], ["day", "日ごと"], ["week", "週ごと（月曜から）"], ["month", "月ごと"], ["quarter", "四半期ごと"], ["year", "年ごと"],
-];
-export const isTimeBin = (v: unknown): v is TimeBin => TIME_BINS.some(([k]) => k === v);
-
-/** 日時の列 g（SQL の式）をまとめ方で切る SQL。 */
-export function binSql(g: string, bin: Exclude<TimeBin, "">): string {
-  switch (bin) {
-    case "minute": return `substr(${g}, 1, 10) || ' ' || substr(${g}, 12, 5)`;
-    case "hour": return `substr(${g}, 1, 10) || ' ' || substr(${g}, 12, 2) || ':00'`;
-    case "day": return `substr(${g}, 1, 10)`;
-    case "week": return `date(substr(${g}, 1, 10), '-6 days', 'weekday 1')`;
-    case "month": return `substr(${g}, 1, 7)`;
-    case "quarter": return `substr(${g}, 1, 4) || '-Q' || ((CAST(substr(${g}, 6, 2) AS INTEGER) + 2) / 3)`;
-    case "year": return `substr(${g}, 1, 4)`;
-  }
-}
+// 項目のまとめ方（日時の分〜年ごと・月（1〜12 月）などの部分、数の幅ごと）は sql/bins.ts（かんたん集計と共通）。
+export { type Bin, type TimeBin, TIME_BINS, PART_BINS, binSql, isTimeBin } from "../sql/bins";
 
 export interface BuildSpec {
   /** 項目の列（"" は分けない）。 */
   group: string;
+  /** 日時の項目のまとめ方（"" はそのまま）。 */
   time: TimeBin;
+  /** 数の項目の幅（0〜1・1〜2 …。なし・0 はそのまま。time があれば使わない）。 */
+  width?: number;
   measure: Measure;
   /** 値の列（件数のときは ""）。 */
   of: string;
@@ -233,6 +221,8 @@ export interface DataDef {
   key: string;
   /** 期間で絞る日時の列（"" か なしは自動、"-" は絞らない）。 */
   time?: string;
+  /** 計算する列（日時の差・前の記録からの間隔。読んだあとに足す）。 */
+  calc?: CalcColumn[];
 }
 /** データの数の上限。 */
 export const MAX_DATA = 12;
@@ -559,10 +549,11 @@ function buildOf(v: unknown): BuildSpec | null {
   if (!isObj(v)) return null;
   const measure = MEASURES.some(([k]) => k === v.measure) ? (v.measure as Measure) : "count";
   const time = isTimeBin(v.time) ? v.time : "";
+  const width = !time && typeof v.width === "number" && Number.isFinite(v.width) && v.width > 0 ? v.width : 0;
   const metric = str(v.metric, "", 64);
   const spatial = spatialOf(v.spatial);
   return {
-    group: str(v.group, "", 200), time, measure, of: measure === "count" ? "" : str(v.of, "", 200), split: str(v.split, "", 200),
+    group: str(v.group, "", 200), time, ...(width ? { width } : {}), measure, of: measure === "count" ? "" : str(v.of, "", 200), split: str(v.split, "", 200),
     ...(metric ? { metric } : {}), ...(spatial ? { spatial } : {}),
   };
 }
@@ -571,7 +562,8 @@ function buildOf(v: unknown): BuildSpec | null {
 export function dataOf(v: unknown): DataDef | null {
   if (!isObj(v) || typeof v.name !== "string" || !isDataName(v.name)) return null;
   const time = str(v.time, "", 200);
-  return { name: v.name.slice(0, 64), lang: v.lang === "sparql" ? "sparql" : "sql", text: str(v.text), key: str(v.key, "", 200), ...(time ? { time } : {}) };
+  const calc = calcOf(v.calc);
+  return { name: v.name.slice(0, 64), lang: v.lang === "sparql" ? "sparql" : "sql", text: str(v.text), key: str(v.key, "", 200), ...(time ? { time } : {}), ...(calc.length ? { calc } : {}) };
 }
 
 /** LAYOUT の値 → 決め方（読めないところは落とし、problems に）。 */
@@ -644,11 +636,17 @@ export function buildSql(kind: PanelKind, data: string, b: BuildSpec | null): st
   const value = `${m} AS ${quoteName(measureName(b))}`;
   if (!b.group || !GROUPED.has(kind)) return `SELECT ${value} FROM ${t}`;
   const g = quoteName(b.group);
-  const group = b.time ? `${binSql(g, b.time)} AS ${g}` : g;
+  const bin = binOf(b);
+  const group = typeof bin === "number" ? `${widthSql(g, bin)} AS ${g}` : bin ? `${binSql(g, bin)} AS ${g}` : g;
   const split = kind === "chart" && b.split && b.split !== b.group ? quoteName(b.split) : "";
-  const order = b.time ? "1" : `${quoteName(measureName(b))} DESC`;
-  return `SELECT ${group}${split ? `, ${split}` : ""}, ${value} FROM ${t} GROUP BY 1${split ? ", 2" : ""} ORDER BY ${order}${split ? ", 2" : ""}`;
+  // 並べ順: 部分（1 月・月曜…）と幅は元の値の順（ORDER BY の列は表の名前つき: 同じ名前の結果の列と取り違えない）、ほかのまとめ方は値の順、まとめなければ値の大きい順
+  const own = `${t}.${g}`;
+  const sorted = typeof bin === "number" ? widthOrder(own, bin) : bin ? binOrder(own, bin) ?? "1" : `${quoteName(measureName(b))} DESC`;
+  return `SELECT ${group}${split ? `, ${split}` : ""}, ${value} FROM ${t} GROUP BY 1${split ? ", 2" : ""} ORDER BY ${sorted}${split ? ", 2" : ""}`;
 }
+
+/** 項目のまとめ方（日時のまとめ方か数の幅。なければ ""）。 */
+export const binOf = (b: BuildSpec | null): Bin => (!b ? "" : b.time ? b.time : b.width && b.width > 0 ? b.width : "");
 
 /** 時刻の軸に置けるまとめ方（日時の文字のまま: 分・時・日・週）。 */
 const TIME_AXIS = new Set<TimeBin>(["minute", "hour", "day", "week"]);
@@ -656,7 +654,9 @@ const TIME_AXIS = new Set<TimeBin>(["minute", "hour", "day", "week"]);
 /** 集計から作れるグラフの形（はじめが既定）。月・四半期・年は項目として棒・円。 */
 export function buildKinds(b: BuildSpec): ChartKind[] {
   if (TIME_AXIS.has(b.time)) return ["line", "area", "bar", "heat"];
+  if (PART_BINS.has(b.time)) return ["bar", "line", "area", "pie"];
   if (b.time) return ["bar", "pie"];
+  if (binOf(b)) return ["bar", "line", "area"];
   return ["bar", "pie", "line", "area", "heat"];
 }
 
@@ -679,7 +679,8 @@ export function buildTitle(kind: PanelKind, data: string, b: BuildSpec): string 
   if (kind === "details") return `${data}の詳細`;
   if (kind === "list" || (kind === "table" && !b.group)) return `${data}の一覧`;
   if (kind === "number" || kind === "gauge" || !b.group) return measureName(b);
-  return `${b.group}${b.time ? `（${TIME_BINS.find(([k]) => k === b.time)![1]}）` : ""}ごとの${measureName(b)}`;
+  const bin = binOf(b);
+  return `${b.group}${typeof bin === "number" ? `（幅 ${bin}）` : bin ? `（${binLabel(bin)}）` : ""}ごとの${measureName(b)}`;
 }
 
 /** データから項目・値を選んだパネル → SQL・グラフ・数値の列・題（題が空なら見当）を入れたもの。 */

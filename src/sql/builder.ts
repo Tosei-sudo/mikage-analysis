@@ -3,6 +3,7 @@ import { TABLES } from "../core/schema.js";
 import { AnalysisError } from "./engine";
 import type { Table } from "./esri-read";
 import { quoteName } from "./text";
+import { type TimeBin, binLabel, binOrder, binSql, isTimeBin } from "./bins";
 
 /** RELATIONS で、役割でなく表の OBJECTID。 */
 export const OBJECT_ID = "@objectId";
@@ -142,6 +143,8 @@ export interface Builder {
   where: string;
   /** まとめる "別名.列"。 */
   group: string[];
+  /** 日時のまとめる列のまとめ方（"別名.列" → 月ごと・月（1〜12 月）など。なしはそのまま）。 */
+  bins?: Record<string, TimeBin>;
   figures: Figure[];
   /** 1 つ目の集計の大きい順。 */
   descending: boolean;
@@ -160,7 +163,10 @@ export function builderOf(value: any): Builder {
   const figures = (Array.isArray(value.figures) ? value.figures : []).filter((f: any) => f && typeof f === "object")
     .map((f: any) => newFigure(f.function in AGGREGATES ? f.function : "count", str(f.column), str(f.name)));
   const limit = Number.isInteger(value.limit) && value.limit > 0 ? value.limit : 0;
-  return newBuilder({ table: str(value.table), joins, where: str(value.where), group: (Array.isArray(value.group) ? value.group : []).filter((g: any) => typeof g === "string"),
+  const group: string[] = (Array.isArray(value.group) ? value.group : []).filter((g: any) => typeof g === "string");
+  const bins = Object.fromEntries(Object.entries(value.bins && typeof value.bins === "object" ? value.bins : {})
+    .filter(([k, v]) => group.includes(k) && isTimeBin(v) && v !== "")) as Record<string, TimeBin>;
+  return newBuilder({ table: str(value.table), joins, where: str(value.where), group, ...(Object.keys(bins).length ? { bins } : {}),
     figures, descending: value.descending === undefined ? true : Boolean(value.descending), limit });
 }
 
@@ -191,12 +197,16 @@ export function buildSql(b: Builder): string {
   const group = b.group.filter(Boolean);
   const picked: string[] = [];
   const names: string[] = [];
+  const binOfGroup = (g: string): TimeBin => b.bins?.[g] ?? "";
   for (const g of group) {
     let name = after(g) || g;
     // 2 つの表の同じ属性（t0.ID, t1.ID）: 2 つ目は表つきで。
     if (names.includes(name)) name = g.replace(".", "_");
+    // まとめ方つき: 「ACQ_TIME（月（1〜12 月））」
+    const bin = binOfGroup(g);
+    if (bin) name = `${name}（${binLabel(bin)}）`;
     names.push(name);
-    picked.push(`${column(g)} AS ${quoteName(name)}`);
+    picked.push(`${bin ? binSql(column(g), bin) : column(g)} AS ${quoteName(name)}`);
   }
   for (const f of b.figures) {
     if (f.function !== "count" && !f.column) throw new AnalysisError(`「${AGGREGATES[f.function][0]}」の列を選択`);
@@ -213,9 +223,18 @@ export function buildSql(b: Builder): string {
     lines.push(`${JOIN_TYPES[j.type][1]} ${quoteName(j.table)} AS ${a} ON ${alias(j.of || "t0")}.${quoteName(j.left)} = ${a}.${quoteName(j.right)}`);
   });
   if (b.where.trim()) lines.push(`WHERE ${b.where.trim()}`);
-  if (group.length && b.figures.length) lines.push("GROUP BY " + group.map(column).join(", "));
-  if (b.figures.length) lines.push(`ORDER BY ${quoteName(names[group.length])} ${b.descending ? "DESC" : "ASC"}`);
-  else if (group.length) lines.push("ORDER BY " + group.map(column).join(", "));
+  const binned = group.some((g) => binOfGroup(g));
+  const keyOf = (g: string, i: number) => {
+    const bin = binOfGroup(g);
+    if (!bin) return column(g);
+    const order = binOrder(column(g), bin);
+    // 部分（1 月・月曜…）は元の値の順。集計しないときは行ごとの値で
+    return order ? (b.figures.length ? order : order.replace(/^MIN\((.*)\)$/, "$1")) : String(i + 1);
+  };
+  if (group.length && b.figures.length) lines.push("GROUP BY " + group.map((g, i) => (binOfGroup(g) ? String(i + 1) : column(g))).join(", "));
+  // まとめ方つきの列があれば、その順（月の順など）。なければ 1 つ目の集計の大きい順
+  if (b.figures.length && !binned) lines.push(`ORDER BY ${quoteName(names[group.length])} ${b.descending ? "DESC" : "ASC"}`);
+  else if (group.length) lines.push("ORDER BY " + group.map(keyOf).join(", "));
   if (b.limit) lines.push(`LIMIT ${Math.trunc(b.limit)}`);
   return lines.join("\n");
 }

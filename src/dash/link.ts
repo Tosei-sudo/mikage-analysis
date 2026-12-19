@@ -5,7 +5,10 @@
 // 位置でつなぐ: 「絞った A のどれかと形が重なる B の記録」（ST_INTERSECTS。地域を選ぶと、その中の観測記録に絞る）。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { quoteName } from "../sql/text";
-import type { SelValue, TimeBin } from "./model";
+import type { SelValue } from "./model";
+import { type Bin, binCond } from "../sql/bins";
+
+export { binCond };
 
 export interface DataLink {
   /** データの名前と列（どちら向きでも同じ）。 */
@@ -56,41 +59,8 @@ export function literal(v: SqlValue): string {
  */
 const DATE_HEAD = /^\d{4}(-\d{2}(-\d{2}([ T]\d{2}(:\d{2})?)?)?)?$/;
 
-/** 日付の文字に日を足す（YYYY-MM-DD）。 */
-function addDays(day: string, n: number): string {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
-}
-
-/** まとめ方 bin の値 v（model.ts の binSql の形）の記録の条件（形が違えば null）。 */
-export function binCond(col: string, v: string, bin: TimeBin): string | null {
-  const name = quoteName(col);
-  const day = `substr(${name}, 1, 10)`;
-  let m: RegExpExecArray | null;
-  switch (bin) {
-    case "minute":
-      return (m = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})$/.exec(v)) ? `(${day} = ${literal(m[1])} AND substr(${name}, 12, 5) = ${literal(m[2])})` : null;
-    case "hour":
-      return (m = /^(\d{4}-\d{2}-\d{2}) (\d{2}):00$/.exec(v)) ? `(${day} = ${literal(m[1])} AND substr(${name}, 12, 2) = ${literal(m[2])})` : null;
-    case "day":
-      return /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${day} = ${literal(v)}` : null;
-    case "week":
-      return /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v)) ? `${day} BETWEEN ${literal(v)} AND ${literal(addDays(v, 6))}` : null;
-    case "month":
-      return /^\d{4}-\d{2}$/.test(v) ? `substr(${name}, 1, 7) = ${literal(v)}` : null;
-    case "quarter": {
-      if (!(m = /^(\d{4})-Q([1-4])$/.exec(v))) return null;
-      const q = Number(m[2]);
-      return `substr(${name}, 1, 7) BETWEEN ${literal(`${m[1]}-${String(q * 3 - 2).padStart(2, "0")}`)} AND ${literal(`${m[1]}-${String(q * 3).padStart(2, "0")}`)}`;
-    }
-    case "year":
-      return /^\d{4}$/.test(v) ? `substr(${name}, 1, 4) = ${literal(v)}` : null;
-    default:
-      return null;
-  }
-}
-
 /** 1 つの列の条件（値の並び。bin: データから作ったパネルのまとめ方）。 */
-function columnCond(col: string, values: SqlValue[], bin: TimeBin = ""): string {
+function columnCond(col: string, values: SqlValue[], bin: Bin = ""): string {
   const name = quoteName(col);
   const parts: string[] = [];
   const nulls = values.some((v) => v === null || v === undefined);
@@ -98,7 +68,7 @@ function columnCond(col: string, values: SqlValue[], bin: TimeBin = ""): string 
   const heads = new Map<number, string[]>();
   for (const v of values) {
     if (v === null || v === undefined) continue;
-    const binned = bin && typeof v === "string" ? binCond(col, v, bin) : null;
+    const binned = bin !== "" && typeof v === "string" ? binCond(col, v, bin) : null;
     if (binned) parts.push(binned);
     else if (!bin && typeof v === "string" && DATE_HEAD.test(v)) {
       const list = heads.get(v.length) ?? [];
@@ -143,7 +113,7 @@ export function tuplesOf(columns: string[], rows: SqlValue[][], picked: number[]
 }
 
 /** 選んだ値 → データの条件（列が 1 つなら IN、2 つ以上なら組ごとの AND を OR で。bins: 列ごとのまとめ方）。 */
-export function whereOf(dims: string[], tuples: SqlValue[][], bins: Record<string, TimeBin> = {}): string {
+export function whereOf(dims: string[], tuples: SqlValue[][], bins: Record<string, Bin> = {}): string {
   if (!dims.length || !tuples.length) return "0";
   if (dims.length === 1) return columnCond(dims[0], tuples.map((t) => t[0]), bins[dims[0]]);
   return tuples.map((t) => `(${dims.map((d, i) => columnCond(d, [t[i]], bins[d])).join(" AND ")})`).join(" OR ");

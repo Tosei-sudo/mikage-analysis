@@ -95,6 +95,9 @@ export function roleOf(table: Table, column: string): string {
   return "";
 }
 
+/** 日時の属性の型（日付・日付のみ・時差つき日時）。 */
+const DATE_FIELDS = new Set(["esrifieldtypedate", "esrifieldtypedateonly", "esrifieldtypetimestampoffset"]);
+
 export function esriType(fieldType: string): "INTEGER" | "REAL" | "TEXT" {
   const t = (fieldType || "").toLowerCase();
   if (["esrifieldtypeoid", "esrifieldtypeinteger", "esrifieldtypesmallinteger", "esrifieldtypebiginteger"].includes(t)) return "INTEGER";
@@ -106,7 +109,8 @@ export function esriType(fieldType: string): "INTEGER" | "REAL" | "TEXT" {
 export function esriColumns(table: Table, fields: Record<string, any>[]): Column[] {
   return fields
     .filter((f) => !["esrifieldtypegeometry", "esrifieldtypeblob", "esrifieldtyperaster"].includes(String(f.type ?? "").toLowerCase()))
-    .map((f) => ({ name: f.name, type: esriType(f.type), role: roleOf(table, f.name), alias: String(f.alias || ""), oid: String(f.type ?? "").toLowerCase() === "esrifieldtypeoid" }));
+    .map((f) => ({ name: f.name, type: esriType(f.type), role: roleOf(table, f.name), alias: String(f.alias || ""), oid: String(f.type ?? "").toLowerCase() === "esrifieldtypeoid",
+      ...(DATE_FIELDS.has(String(f.type ?? "").toLowerCase()) ? { date: true } : {}) }));
 }
 
 export const shapeColumn = (): Column => ({ name: SHAPE, type: "TEXT", role: "", alias: "形状（WKT）", oid: false });

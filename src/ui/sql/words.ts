@@ -9,7 +9,7 @@ AND OR NOT IN BETWEEN IS NULL LIKE GLOB ESCAPE CASE WHEN THEN ELSE END EXISTS DI
 PRECEDING FOLLOWING CURRENT ROW FILTER TRUE FALSE`.split(/\s+/);
 export const FUNCTIONS = `COUNT SUM AVG MIN MAX TOTAL GROUP_CONCAT STRING_AGG ABS ROUND COALESCE IFNULL NULLIF IIF LENGTH LOWER UPPER TRIM LTRIM RTRIM SUBSTR SUBSTRING
 REPLACE INSTR PRINTF FORMAT DATE TIME DATETIME JULIANDAY STRFTIME UNIXEPOCH ROW_NUMBER RANK DENSE_RANK NTILE LAG LEAD FIRST_VALUE LAST_VALUE
-JSON_EXTRACT JSON_EACH JSON_GROUP_ARRAY TYPEOF CHAR HEX RANDOM`.split(/\s+/);
+JSON_EXTRACT JSON_EACH JSON_GROUP_ARRAY TYPEOF CHAR HEX RANDOM MEDIAN STDDEV DAYS_BETWEEN HOURS_BETWEEN MINUTES_BETWEEN YEAR QUARTER MONTH DAY HOUR WEEKDAY ST_INTERSECTS`.split(/\s+/);
 const KW = new Set(KEYWORDS);
 const FN = new Set(FUNCTIONS);
 
@@ -64,7 +64,7 @@ export function guessColumns(table: Table): Column[] {
     const name = (f.role && table.roles[f.role]) || f.name;
     if (seen.has(name.toLowerCase())) continue;
     seen.add(name.toLowerCase());
-    out.push({ name, type: SCHEMA_TYPES[f.type] ?? esriType(f.type), role: f.role ?? "", alias: f.alias ?? "" });
+    out.push({ name, type: SCHEMA_TYPES[f.type] ?? esriType(f.type), role: f.role ?? "", alias: f.alias ?? "", ...(f.type === "DATE" ? { date: true } : {}) });
   }
   return out;
 }
