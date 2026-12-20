@@ -430,7 +430,8 @@ export function ImageView({ state, targets, opts: rawOpts, wall, call, blob }: V
       line.setStyle(shadowStyle(height !== null ? `高さ ${formatMetres(height)}` : formatMetres(shadow)));
       const dot = new Feature(new Point(fromLonLat(f)));
       dot.setStyle(footStyle);
-      sk.addFeatures([line, dot]);
+      sk.addFeature(line);
+      sk.addFeature(dot);
       setLive({ shadow, height });
     });
     return () => {
@@ -554,7 +555,7 @@ export function ImageView({ state, targets, opts: rawOpts, wall, call, blob }: V
           </div>
         ) : null}
         {main ? (
-          <div className="imageInfo pointer-events-none absolute right-8 bottom-1 max-w-[70%] truncate rounded bg-background/85 px-1.5 py-0.5 text-xs">
+          <div className="imageInfo pointer-events-none absolute right-8 bottom-1 max-w-[70%] overflow-hidden text-ellipsis whitespace-nowrap rounded bg-background/85 px-1.5 py-0.5 text-xs">
             {openedText(main.opened, (ms) => timeText(ms))}{compare ? ` ／ 比べる: ${compare.opened.name}` : ""}
           </div>
         ) : null}
@@ -672,7 +673,7 @@ function Correction({ main, presets, ops, preset, firstLook, look, setOps, setPr
         })}
         <div className="flex items-center gap-2 pt-1">
           <Button variant="ghost" size="xs" onClick={() => { setPreset(firstLook.preset); setOps(firstLook.ops); }}><RotateCcwIcon />はじめに戻す</Button>
-          {look && !look.eight ? <Note className="ml-auto truncate">引き伸ばし {look.black.map((b, i) => `${formatValue(b)}–${formatValue(look.white[i])}`).join("・")}</Note> : null}
+          {look && !look.eight ? <Note className="ml-auto overflow-hidden text-ellipsis whitespace-nowrap">引き伸ばし {look.black.map((b, i) => `${formatValue(b)}–${formatValue(look.white[i])}`).join("・")}</Note> : null}
         </div>
       </PopoverContent>
     </Popover>
@@ -739,7 +740,7 @@ function SpectrumPanel({ lines, labels, name, tool, remove, clear }: {
             {lines.map((l) => (
               <div key={l.n} className="spectrumLine flex items-center gap-1 text-xs">
                 <span className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: l.color }} />
-                <span className="min-w-0 flex-1 truncate" title={l.label}>{l.n} {l.label}</span>
+                <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap" title={l.label}>{l.n} {l.label}</span>
                 <Button variant="ghost" size="icon-xs" aria-label={`${l.n} を消す`} onClick={() => remove(l.n)}><XIcon /></Button>
               </div>
             ))}
