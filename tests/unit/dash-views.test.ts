@@ -65,7 +65,9 @@ describe("部品の一覧", () => {
     const text = readFileSync(init, "utf-8");
     const block = text.slice(text.indexOf("PARTS"), text.indexOf("\n)", text.indexOf("PARTS")));
     const mikageParts = [...block.matchAll(/^\s*"([a-z0-9_]+)",/gm)].map((m) => m[1]);
-    expect(VIEW_PARTS.filter((x) => x.mikage).map((x) => x.id).sort()).toEqual(mikageParts.sort());
+    // ページが聞く部品が MIKAGE にあれば足りる。MIKAGE にだけある部品（MIKAGE の PR を先に入れ、ページの PR がまだのとき）はかまわない
+    expect(mikageParts.length).toBeGreaterThan(0);
+    expect(VIEW_PARTS.filter((x) => x.mikage).map((x) => x.id).filter((id) => !mikageParts.includes(id))).toEqual([]);
   });
 });
 
