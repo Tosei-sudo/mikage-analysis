@@ -11,6 +11,7 @@ import { cellsOf, spreadOut } from "../../src/orbit/targets";
 import { applyClouds, cloudAt, DEFAULT_CLOUD_FORECAST, forecastUrls, keyOf } from "../../src/orbit/weather";
 import { plain } from "../../src/orbit/names";
 import { type SensorMode, sensorCatalogOf, sensorModeOf, withModes } from "../../src/orbit/modes";
+import { groundStateAt, passShapes } from "../../src/orbit/scene";
 import { mikageDir, runPython } from "./py";
 import { type Orbit } from "../../src/orbit/earth";
 
@@ -420,5 +421,44 @@ describe.skipIf(!HAS)("撮像計画の計算が MIKAGE（Python）と同じ", ()
       sats: out.map((x) => ({ ...Object.fromEntries(keys.map((k) => [k, x[k] ?? null])), primary: x.primary ?? null })),
     })).toEqual(py);
     expect(out.length).toBeGreaterThan(sats.length);
+  });
+
+  it("パスの地上の形（地上軌跡・届く範囲の縁・シーン・衛星の真下と横の点）", () => {
+    const r = rng(77);
+    const epoch = BASE + 20 * DAY;
+    const sats = satellites(r, 4, epoch).map((x, i) => ({ ...x, lookSide: (["both", "left", "right", "both"] as const)[i], maxSquint: i === 3 ? 20 : 0 }));
+    const ts = targets(r, 8);
+    const options: PlanOptions = { start: epoch, end: epoch + 2 * DAY, daylight: "none" };
+    const most = 12;
+    const py = runPython<{ time: number; shapes: Record<string, unknown> | null; ground: Record<string, unknown> | null }[][]>("plan_py.py",
+      [{ cmd: "shapes", sats, targets: jsonOf(ts), options, most }])![0];
+    const ops = planAccess(sats, ts, options).opportunities.slice(0, most);
+    expect(ops.length).toBe(py.length);
+    expect(ops.length).toBeGreaterThan(5);
+    const problems: string[] = [];
+    // 時刻が 0.15 秒まで違いうる: 地上で 1 km ほど（0.02°）
+    const near = (a: unknown, b: unknown, at: string): void => {
+      if (typeof a === "number" && typeof b === "number") {
+        let d = Math.abs(a - b);
+        if (d > 180) d = 360 - d;
+        if (d > 0.02) problems.push(`${at}: ${a} ≠ ${b}`);
+      } else if (Array.isArray(a) && Array.isArray(b)) {
+        if (a.length !== b.length) problems.push(`${at}: 長さ ${a.length} ≠ ${b.length}`);
+        else a.forEach((x, i) => near(x, b[i], `${at}[${i}]`));
+      } else if (a && b && typeof a === "object" && typeof b === "object") {
+        const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+        for (const k of keys) near((a as Record<string, unknown>)[k] ?? null, (b as Record<string, unknown>)[k] ?? null, `${at}.${k}`);
+      } else if (a !== b) problems.push(`${at}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
+    };
+    ops.forEach((op, i) => {
+      const sh = passShapes(sats[op.satellite], ts[op.target], op);
+      near(sh ? jsonOf(sh) : null, py[i].shapes, `機会 ${i} の形`);
+      const orbit = satrecOf(sats[op.satellite]) as Orbit;
+      const gs = groundStateAt(orbit, op.time + 30000, [-30, 0, 12.5]);
+      const want = py[i].ground as { height: number } | null;
+      near(gs ? jsonOf({ ...gs, height: 0 }) : null, want ? { ...want, height: 0 } : null, `機会 ${i} の真下`);
+      if (gs && want && Math.abs(gs.height - want.height) > 0.5) problems.push(`機会 ${i} の高さ: ${gs.height} ≠ ${want.height}`);
+    });
+    expect(problems.slice(0, 20).join("\n")).toBe("");
   });
 });
