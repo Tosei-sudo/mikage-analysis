@@ -2,6 +2,9 @@
 // 順番をカードのドラッグで決めて、確認のうえシステムのファイルを書き出す（出力履歴・撮像の範囲・繰り上げも。tsudo 2026-12-19:
 // 「ファイル出力コマンドまでできたらいいな」）。採用の中で上下 = 順番、見送りとのあいだ = 手動で採用・見送り（枠を超えても採用）。
 // 計算・詰め直し・書き出しは MIKAGE（mikage/input/plan_files/…）。カードを押すとダッシュボードの選択に。ほかのパネルの選択でカードを絞る。
+// MIKAGE の設定ファイルに Web ツール「日次の計算」（dailyService の use: server）があれば、計算と詰め直しはこのページが材料を読んで
+// ツールに頼む（plan-daily.ts）。書き出しは MIKAGE に、手の変更と見ていた計画の印を添えて頼む（MIKAGE が読み直して計算し、同じ計画の
+// ときだけ書く）。ツールを直接呼べないときは MIKAGE に計算を頼む。
 import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { CalculatorIcon, FolderOpenIcon, RotateCcwIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -18,6 +21,9 @@ import {
   PLAN_LANE_WORDS, TAKEN, cardLine, dayChoices, dropOf, lanes, movable, reasonTag, teamsOf,
 } from "../plan-files";
 import { type InputProps, useAct } from "./common";
+import { DailyTool, ToolStopped, ToolUnavailable, dailyServiceOf } from "../../daily/service";
+import { Stopped } from "../../daily/recorder";
+import { DailyPanel, type PlanChange } from "../plan-daily";
 
 /** ドラッグと見る動きの大きさ（px）。 */
 const DRAG_PX = 6;
@@ -52,6 +58,20 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
   const start = useRef<{ x: number; y: number; card: PlanCard; id: number } | null>(null);
   const dragged = useRef(false);
   const days = useMemo(() => dayChoices(s.today ?? "", s.tomorrow ?? ""), [s.today, s.tomorrow]);
+  const dailyKey = JSON.stringify(s.daily ?? null);
+  const daily = useMemo(() => dailyServiceOf(JSON.parse(dailyKey)), [dailyKey]);
+  // Web ツールで計算した計画（このページの材料）。onTool: 今の計画がそれ（false は MIKAGE の計画）
+  const panel = useRef<DailyPanel | null>(null);
+  const [onTool, setOnTool] = useState(false);
+  const [step, setStep] = useState("");
+  const [note, setNote] = useState("");
+  const [changed, setChanged] = useState("");
+  const [misses, setMisses] = useState<string[]>([]);
+  const gone = useRef(false);
+  useEffect(() => () => {
+    gone.current = true;
+    panel.current?.forget();
+  }, []);
 
   // 選んだ依頼（このパネルの選択）。列がなければこの中だけで
   const own = st.selections.value.find((x) => x.panel === p.id);
@@ -61,14 +81,60 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
   const teams = teamsOf(view?.cards ?? []);
   const targetLabel = systems.find((x) => x.system === (view?.target ?? system))?.label ?? "";
 
-  // ---- MIKAGE への頼み ----
-  const change = (body: Record<string, unknown>) => void act.run(async () => {
+  // ---- Web ツール・MIKAGE への頼み ----
+  const cancelled = () => gone.current;
+  const toMikage = (why: string) => {
+    panel.current?.forget();
+    setOnTool(false);
+    setMisses([]);
+    setNote(why ? `Web ツールを直接呼べないため MIKAGE が計算（${why}）` : "");
+  };
+  const change = (body: PlanChange) => void act.run(async () => {
     setResult(null);
+    setChanged("");
+    const pnl = panel.current;
+    if (onTool && pnl) {
+      try {
+        const r = await pnl.change(body, cancelled);
+        setView({ ...r.view, computed: { on: "server", why: "" } });
+        setMisses(r.misses);
+        return;
+      } catch (e) {
+        // ツールが断った変更は足さない（MIKAGE でも断られる）。届かないときは MIKAGE にそれまでの変更ごと頼む
+        if (!(e instanceof ToolUnavailable)) throw e;
+        const changes = [...pnl.changes, body];
+        const at = { store: pnl.store, day: pnl.day, system: pnl.target };
+        toMikage((e as Error).message);
+        setView(await call<PlanView>("run", { session: session.current, ...at, changes }));
+        return;
+      }
+    }
     setView(await call<PlanView>("change", { session: session.current, ...body }));
   });
   const run = () => void act.run(async () => {
     setResult(null);
     setConfirm(null);
+    setChanged("");
+    if (daily?.use === "server") {
+      if (panel.current?.tool.svc !== daily) {
+        panel.current?.forget();
+        panel.current = new DailyPanel(new DailyTool(daily));
+      }
+      const pnl = panel.current;
+      try {
+        const r = await pnl.start({ day, store, system, cancelled, step: setStep });
+        setView({ ...r.view, computed: { on: "server", why: "" } });
+        setMisses(r.misses);
+        setOnTool(true);
+        setNote("");
+        return;
+      } catch (e) {
+        if (e instanceof ToolStopped || e instanceof Stopped) throw e;
+        toMikage((e as Error).message);
+      } finally {
+        setStep("");
+      }
+    } else toMikage("");
     setView(await call<PlanView>("run", { session: session.current, store, day, system }));
   });
   const chooseSystem = (v: string) => {
@@ -80,10 +146,35 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
     if (view && view.day !== v) {
       setView(null);
       setResult(null);
+      toMikage("");
     }
   };
   const prepare = () => void act.run(async () => {
     setResult(null);
+    setChanged("");
+    const pnl = panel.current;
+    if (onTool && pnl) {
+      // 書くのは MIKAGE: 手の変更と見ていた計画の印を添えて頼む。MIKAGE が読み直して計算し、同じ計画のときだけ書く
+      const seen = view?.stamp ?? "";
+      const at = { store: pnl.store, day: pnl.day, system: pnl.target, changes: pnl.changes };
+      toMikage("");
+      setStep("MIKAGE が読み直して計算中");
+      let again: PlanView;
+      try {
+        again = await call<PlanView>("run", { session: session.current, ...at, stamp: seen });
+      } finally {
+        setStep("");
+      }
+      setView(again);
+      if (!again.same) {
+        const skipped = again.skipped ?? [];
+        setChanged([
+          "データが変わったため計画が変わった（MIKAGE が読み直して計算した計画）。確かめて、もう一度「書き出し」",
+          ...(skipped.length ? [`当てられない手の変更 ${skipped.length} 件は飛ばした（${skipped.join("・")}）`] : []),
+        ].join("\n"));
+        return;
+      }
+    }
     const v = await call<Prepared>("prepare", { session: session.current });
     if (!v.ok) act.setError(v.text ?? "");
     else setConfirm(v);
@@ -241,11 +332,11 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
     <div ref={root} className="planFiles flex h-full min-h-[22rem] flex-col gap-1.5 text-sm">
       <Bar className="shrink-0 flex-wrap">
         <span className="text-xs text-muted-foreground">対象日</span>
-        <NativeSelect size="sm" value={day} aria-label="対象日" onChange={(e) => chooseDay(e.target.value)}>
+        <NativeSelect size="sm" value={day} aria-label="対象日" disabled={act.busy} onChange={(e) => chooseDay(e.target.value)}>
           {days.map(([v, w]) => <NativeSelectOption key={v} value={v}>{w}</NativeSelectOption>)}
         </NativeSelect>
         {stores.length > 1 ? (
-          <NativeSelect size="sm" value={store} aria-label="保存先" onChange={(e) => { setStore(e.target.value); setView(null); }}>
+          <NativeSelect size="sm" value={store} aria-label="保存先" disabled={act.busy} onChange={(e) => { setStore(e.target.value); setView(null); toMikage(""); }}>
             {stores.map((x) => <NativeSelectOption key={x} value={x}>{x}</NativeSelectOption>)}
           </NativeSelect>
         ) : null}
@@ -265,9 +356,22 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
         ) : null}
         <Button size="sm" variant="outline" className="planRun" disabled={act.busy || !day} onClick={run}><CalculatorIcon />計算</Button>
         {act.busy ? <Spinner className="size-3" /> : null}
+        {act.busy && step ? <span className="planStep text-xs text-muted-foreground">{step}</span> : null}
+        {!act.busy && view && s.daily ? (
+          <Badge variant="outline" className="planWhere font-normal text-muted-foreground" title={view.computed?.why || undefined}>
+            {view.computed?.on === "server" ? "サーバーで計算" : "PC で計算"}
+          </Badge>
+        ) : null}
         {scope ? <Badge variant="outline" className="border-primary/40 bg-primary/5 font-normal text-primary" title="ほかのパネルで選んだもので絞り込み中">ほかのパネルの選択で絞り込み（{scope.size} 件中）</Badge> : null}
       </Bar>
       {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
+      {changed ? <Notice tone="warn" className="planChanged">{changed}</Notice> : null}
+      {note ? <Note className="planNote shrink-0">{note}</Note> : null}
+      {misses.length ? (
+        <Note className="planMisses shrink-0 text-amber-700" title={misses.join("\n")}>
+          材料に足りない読み込み {misses.length} 件（読めなかったときと同じに計算。書き出しでは MIKAGE が読み直す）
+        </Note>
+      ) : null}
       {!view ? (
         <Note className="py-2">対象日とシステムを選んで「計算」（MIKAGE の「撮像計画ファイル出力」と同じ計算: 雲量・パス・枠・年間上限）</Note>
       ) : (

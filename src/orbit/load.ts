@@ -42,6 +42,8 @@ export interface PlanInputs {
   catalog: string;
   /** 衛星ごとの発注のシステム（sats と同じ並び。"" はなし）。 */
   systems: string[];
+  /** 衛星名の対応表（satelliteAliases）の別名のまとまり（なければ NO_NAMES）。 */
+  names: SatelliteNames;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
@@ -238,7 +240,7 @@ export async function loadSatellites(opts: { catalog?: number; force?: boolean; 
   setKinds(kinds);
   const empty: PlanInputs = {
     sats: [], problems, outages: [], outageRows: [], stations: groundStationsOf(raw?.groundStations), clouds: !raw ? null : "cloudForecast" in raw ? cloudForecastOf(raw.cloudForecast, problems) : DEFAULT_CLOUD_FORECAST,
-    kinds, kindsValue, catalog: "", systems: [],
+    kinds, kindsValue, catalog: "", systems: [], names: NO_NAMES,
   };
   if (!raw) {
     problems.push("設定ファイルなし");
@@ -269,7 +271,7 @@ export async function loadSatellites(opts: { catalog?: number; force?: boolean; 
   const outages = outagesOf(outageRows);
   const systemOf = opts.systemOf ?? systemNamesOf(raw);
   const sats = attach(withModes(named, modes), outages, systemOf);
-  const value: PlanInputs = { ...empty, sats, outages, outageRows, catalog: c.catalog.label, systems: sats.map((s) => systemOf(s) || "") };
+  const value: PlanInputs = { ...empty, sats, outages, outageRows, catalog: c.catalog.label, systems: sats.map((s) => systemOf(s) || ""), names };
   if (!opts.systemOf) kept = { stamp, at: Date.now(), value };
   return value;
 }

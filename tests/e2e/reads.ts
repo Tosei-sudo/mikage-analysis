@@ -17,6 +17,12 @@ export function notARead(r: Request): string {
     if (!/\/sharing\/rest\/content\/items\/[0-9a-f]{32}(\/data)?$/i.test(path)) return url;
     if (/[?&]token=/.test(url)) return `URL にトークン: ${url}`;
   }
+  // 読むだけの例外: Web ツール「日次の計算」（MIKAGE の dailyService）への材料のアップロード・計算・結果・アップロードの削除だけ
+  if (/\/GPServer(\/|$)/i.test(url)) {
+    const path = url.split("?")[0];
+    if (!/\/GPServer\/(uploads\/upload|uploads\/[^/]+\/delete|DailyPlan\/submitJob|DailyPlan\/jobs\/[^/]+(\/results\/result|\/cancel)?)$/.test(path)) return url;
+    if (/[?&]token=/.test(url)) return `URL にトークン: ${url}`;
+  }
   if (url.endsWith("mikage/esri") && !/"url":"[^"]*\/(query|FeatureServer\/\d+|MapServer\/\d+|items\/[0-9a-f]{32}(\/data)?)"/.test(body)) return body;
   return "";
 }

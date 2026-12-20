@@ -1,5 +1,6 @@
 // テーブルには書き込まない（ArcGIS の query とレイヤーの情報だけ）。外からは何も読み込まない。
-// 例外は 1 つ: 空間 ETL の「Web ツールとして公開」（.sd を上げる・公開する・グループに共有する）。src/etl/publish.ts の中だけ。
+// 例外は 2 つ: 空間 ETL の「Web ツールとして公開」（.sd を上げる・公開する・グループに共有する。src/etl/publish.ts の中だけ）と、
+// Web ツール「日次の計算」への材料のアップロード・計算・結果・アップロードの削除（src/daily/service.ts の中だけ）。
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -25,10 +26,12 @@ describe("読むだけ", () => {
   });
 });
 
+const DAILY = join(root, "src", "daily", "service.ts");
+
 describe("読むだけの例外: 空間 ETL の Web ツールの公開", () => {
   const PUBLISH = join(root, "src", "etl", "publish.ts");
   it("ArcGIS への書き込み（アップロード・公開・共有）は src/etl/publish.ts にだけある", () => {
-    for (const f of sources.filter((x) => x !== PUBLISH)) {
+    for (const f of sources.filter((x) => x !== PUBLISH && x !== DAILY)) {
       expect(readFileSync(f, "utf-8"), f).not.toMatch(/PublishingTools|uploads\/upload|Publish%20Service%20Definition|\/share\b|\/unshare\b|\/addItem\b|\/updateItem\b/);
     }
   });
@@ -36,6 +39,21 @@ describe("読むだけの例外: 空間 ETL の Web ツールの公開", () => {
     const s = readFileSync(PUBLISH, "utf-8");
     expect(s).toMatch(/uploads\/upload/);
     expect(s).not.toMatch(/applyEdits|addFeatures|updateFeatures|deleteFeatures|deleteItems?\b|\/delete\b|deleteService|\/unshare\b|\/updateItem\b|\/addItem\b|\/edit\b/);
+  });
+});
+
+describe("読むだけの例外: Web ツール「日次の計算」", () => {
+  it("ジョブ・アップロードの操作（submitJob・uploads）は src/daily/service.ts にだけある（空間 ETL の公開・呼び出しの説明は別）", () => {
+    const etl = join(root, "src", "etl");
+    for (const f of sources.filter((x) => x !== DAILY && !x.startsWith(etl))) expect(readFileSync(f, "utf-8"), f).not.toMatch(/submitJob|\/uploads\//);
+  });
+  it("service.ts は材料のアップロード・計算・結果・アップロードの削除だけ（表・アイテム・サービス・公開には触れない）", () => {
+    const s = readFileSync(DAILY, "utf-8");
+    expect(s).toMatch(/uploads\/upload/);
+    expect(s).not.toMatch(/applyEdits|addFeatures|updateFeatures|deleteFeatures|PublishingTools|deleteItems?\b|deleteService|\/share\b|\/addItem\b|\/updateItem\b|\/edit\b|FeatureServer|MapServer/);
+    // 送る先はタスク（submitJob・jobs/…）とアップロード（upload・{itemID}/delete）だけ
+    const urls = [...s.matchAll(/`\$\{this\.svc\.(service|task)\}([^`]*)`/g)].map((m) => `${m[1]}${m[2].replace(/\$\{[^}]+\}/g, "{id}")}`);
+    expect(new Set(urls)).toEqual(new Set(["service/uploads/upload", "service/uploads/{id}/delete", "task/submitJob", "task/jobs/{id}", "task/jobs/{id}/results/result", "task/jobs/{id}/cancel"]));
   });
 });
 
