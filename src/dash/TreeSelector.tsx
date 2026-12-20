@@ -21,6 +21,7 @@ import {
 import { selectorLabel } from "./selector";
 import { dayText } from "../core/zone";
 import { type AreaBy, type AreaGroup, type EventBy, type TeamBy, LIST_HEAD, areaTree, eventTree, splitHead, teamTree } from "./places";
+import { type OrgBy, orgTreeOf } from "./org-select";
 import * as masters from "./masters";
 import type * as st from "./state";
 
@@ -76,6 +77,7 @@ export function useTree(p: Panel, r: st.PanelResult | undefined, chosen: string[
   const areas = masters.areas.value;
   const teams = masters.teams.value;
   const events = masters.events.value;
+  const orgBook = masters.orgs.value;
   return useMemo(() => {
     const counts = valueCounts(r);
     const keep = chosen;
@@ -84,9 +86,10 @@ export function useTree(p: Panel, r: st.PanelResult | undefined, chosen: string[
       case "area": return areaTree(areas, counts, { by: (s.by ?? "id") as AreaBy, group: (s.group ?? "parent") as AreaGroup, all: s.all, keep, list });
       case "team": return teamTree(teams, counts, { by: (s.by ?? "team") as TeamBy, all: s.all, keep });
       case "event": return eventTree(events, counts, { by: (s.by ?? "link") as EventBy, item: s.item, all: s.all, keep, dayOf: dayText });
+      case "org": return orgTreeOf(orgBook, tax, counts, { by: (s.by ?? "org") as OrgBy, all: s.all, keep });
       default: return satelliteTree(sats, counts, { all: s.all, keep });
     }
-  }, [r, s.mode, s.all, s.by, s.group, s.item, tax, sats, areas, teams, events, chosen.join("\u0000"), scope, list]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [r, s.mode, s.all, s.by, s.group, s.item, tax, sats, areas, teams, events, orgBook, chosen.join("\u0000"), scope, list]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** 木の鍵 → 上の鍵（親）。 */
@@ -115,7 +118,7 @@ function MasterNote({ p }: { p: Panel }) {
 /** 木の上の検索欄の言葉（MIKAGE の一覧と同じ）。 */
 const PLACEHOLDER: Record<string, string> = {
   taxonomy: "名前・別名で絞り込み", satellite: "衛星名・別名・シリーズで絞り込み", area: "名前・よみがな・別名・管理番号で絞り込み",
-  team: "チーム名・ユーザー名・記録者名で絞り込み", event: "イベント名・種別・メモで絞り込み",
+  team: "チーム名・ユーザー名・記録者名で絞り込み", event: "イベント名・種別・メモで絞り込み", org: "組織名・よみがな・別名・組織 ID で絞り込み",
 };
 
 export function TreeSelectorBody({ p, r, v, set, docked = "" }: { p: Panel; r?: st.PanelResult; v: SelValue | null; set: (v: SelValue | null) => void; docked?: "" | "top" | "side" }) {
@@ -290,7 +293,7 @@ function ListRow({ list, set }: { list: string; set: (id: string) => void }) {
 }
 
 /** 部品の既定の題。 */
-const MIKAGE_TITLES: Record<string, string> = { taxonomy: "分類", satellite: "衛星", area: "地域", team: "チーム・人", event: "イベント" };
+const MIKAGE_TITLES: Record<string, string> = { taxonomy: "分類", satellite: "衛星", area: "地域", team: "チーム・人", event: "イベント", org: "組織" };
 
 // ---- 木 ---------------------------------------------------------------------------------------------------
 

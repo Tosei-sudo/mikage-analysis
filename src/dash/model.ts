@@ -19,6 +19,7 @@ import { type CompareHow, isCompareHow } from "./compare";
 import { type SpatialSpec, spatialAgg, spatialOf, spatialSql } from "./spatial";
 import { type TimebarSpec, timebarOf } from "./timebar";
 import type { WebMapRef } from "./webmap";
+import { type MasterCardKind, type MasterCardSpec, MASTER_CARDS } from "./master-cards";
 import { type RouletteSpec, rouletteOf, rouletteSql } from "./roulette";
 import { type CalCols, type CalendarSpec, calColsOf, calendarOf } from "./calendar";
 
@@ -62,20 +63,21 @@ const secondsOf = (v: unknown, list: readonly number[]): number => (typeof v ===
 export const DEFAULT_PORT = 47632;
 
 export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "text" | "selector" | "goal" | "presence" | "card" | "satStatus" | "imageCards" | "input" | "roulette" | "calendar" | "view"
-  | "obsTrend" | "obsUnusual" | "obsChange" | "obsParts";
+  | "obsTrend" | "obsUnusual" | "obsChange" | "obsParts" | "masterCard";
 export const PANEL_KINDS: [PanelKind, string][] = [
   ["number", "数値"], ["gauge", "ゲージ"], ["table", "表"], ["list", "リスト"], ["details", "詳細"], ["chart", "グラフ"], ["map", "地図"], ["calendar", "カレンダー"], ["text", "文字"], ["selector", "条件"],
   ["goal", "目標・見通し"], ["presence", "動静表（MIKAGE）"], ["card", "個体・分類のカード（MIKAGE）"],
   ["satStatus", "衛星の状況（MIKAGE）"], ["imageCards", "画像のカード（MIKAGE）"], ["input", "入力（MIKAGE）"], ["view", "表示（MIKAGE）"],
   ["roulette", "ルーレット"],
   ["obsTrend", "活動の推移（MIKAGE）"], ["obsUnusual", "いつもと違う動き（MIKAGE）"], ["obsChange", "2 時期の変化（MIKAGE）"], ["obsParts", "可動部（MIKAGE）"],
+  ["masterCard", "基礎情報のカード（MIKAGE）"],
 ];
 /** 隠し部品（「パネルを追加」に出すのは隠しコマンドのあと。種類の切り替えにも出さない。dash/roulette.ts）。 */
 export const HIDDEN_KINDS = new Set<PanelKind>(["roulette"]);
 /** MIKAGE の観測記録の見方のパネル（「パネルを追加 ▸ MIKAGE」から。汎用の一覧には出さない）。 */
 export const OBS_KINDS = new Set<PanelKind>(["presence", "card", "obsTrend", "obsUnusual", "obsChange", "obsParts"]);
 /** MIKAGE の見せ方の部品（「パネルを追加 ▸ MIKAGE」から。問いは部品が作り、「項目と値を選ぶ」はない。汎用の一覧には出さない）。 */
-export const MIKAGE_VIEWS = new Set<PanelKind>(["satStatus", "imageCards", "input", "view"]);
+export const MIKAGE_VIEWS = new Set<PanelKind>(["satStatus", "imageCards", "input", "view", "masterCard"]);
 export const KIND_LABEL = Object.fromEntries(PANEL_KINDS) as Record<PanelKind, string>;
 /** 項目の列ごとに集計する種類（ほかは 1 つの値か、記録の一覧）。 */
 const GROUPED = new Set<PanelKind>(["chart", "table"]);
@@ -149,15 +151,15 @@ export interface ListSpec {
 export const newList = (): ListSpec => ({ line: "", sub: "", search: true });
 
 /** 条件のパネル: 一覧から選ぶ・数の範囲・日付の範囲と、MIKAGE の基礎情報で選ぶ（分類のツリー・衛星）。 */
-export type SelectorMode = "list" | "number" | "date" | "taxonomy" | "satellite" | "area" | "team" | "event";
+export type SelectorMode = "list" | "number" | "date" | "taxonomy" | "satellite" | "area" | "team" | "event" | "org";
 export const SELECTOR_MODES: [SelectorMode, string][] = [
   ["list", "一覧から選ぶ"], ["number", "数の範囲"], ["date", "日付の範囲"], ["taxonomy", "分類のツリー（MIKAGE）"], ["satellite", "衛星（MIKAGE）"],
-  ["area", "地域（MIKAGE）"], ["team", "チーム・人（MIKAGE）"], ["event", "イベント（MIKAGE）"],
+  ["area", "地域（MIKAGE）"], ["team", "チーム・人（MIKAGE）"], ["event", "イベント（MIKAGE）"], ["org", "組織（MIKAGE）"],
 ];
 /** MIKAGE の基礎情報で選ぶ条件（木で選ぶ。データを絞るだけ）。 */
-export const TREE_MODES = new Set<SelectorMode>(["taxonomy", "satellite", "area", "team", "event"]);
+export const TREE_MODES = new Set<SelectorMode>(["taxonomy", "satellite", "area", "team", "event", "org"]);
 /** MIKAGE の木の条件（基礎情報の種類と同じ名前）。 */
-export type TreeMode = "taxonomy" | "satellite" | "area" | "team" | "event";
+export type TreeMode = "taxonomy" | "satellite" | "area" | "team" | "event" | "org";
 export const isTreeMode = (m: SelectorMode | undefined) => Boolean(m && TREE_MODES.has(m));
 /** 一覧の値で選ぶ条件（値の並びを持つ）。 */
 export const isListMode = (m: SelectorMode | undefined) => m === "list" || isTreeMode(m);
@@ -168,6 +170,7 @@ export const MIKAGE_PARTS: [TreeMode, string, string][] = [
   ["area", "地域", "国 ▸ 上位の地域 ▸ 地域・カテゴリー・管理番号リストで絞る（共有の関心地域・地名）"],
   ["team", "チーム・人", "チーム ▸ 下のチーム ▸ 人で絞る（チームの列か、記録者・作成者などの人の列）"],
   ["event", "イベント", "種別 ▸ イベントで、紐付けた項目・期間と範囲で絞る"],
+  ["org", "組織", "組織 ▸ 下の組織で絞る（組織の列か、組織の持つ分類・個体・対象物の記録。選んだ組織の下の組織も）"],
 ];
 /** 「パネルを追加」の MIKAGE の観測記録の見方（動静表・個体・分類のカード・観測記録の地図）。 */
 export type ObsKind = "presence" | "card" | "obsTrend" | "obsUnusual" | "obsChange" | "obsParts";
@@ -397,6 +400,8 @@ export interface Panel {
   roulette?: RouletteSpec | null;
   /** カレンダーの列と見え方（カレンダーのパネル。重ねるレイヤーは layers の cal。dash/calendar.ts）。 */
   calendar?: CalendarSpec | null;
+  /** 基礎情報のカードの種類と鍵の列（dash/master-cards.ts）。 */
+  masterCard?: MasterCardSpec | null;
 }
 
 /** 入力のパネルの部品（MIKAGE の入力の窓口 mikage/input/<part>）。 */
@@ -540,7 +545,7 @@ const int = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "nu
 export const DEFAULT_SIZE: Record<PanelKind, [number, number]> = {
   number: [3, 2], gauge: [3, 3], table: [6, 5], list: [4, 6], details: [4, 5], chart: [6, 5], map: [6, 6], text: [4, 2], selector: [3, 2], goal: [4, 4], presence: [8, 6], card: [4, 6],
   satStatus: [6, 7], imageCards: [8, 8], input: [5, 7], roulette: [4, 7], calendar: [8, 8], view: [6, 7],
-  obsTrend: [6, 6], obsUnusual: [5, 6], obsChange: [6, 6], obsParts: [8, 6],
+  obsTrend: [6, 6], obsUnusual: [5, 6], obsChange: [6, 6], obsParts: [8, 6], masterCard: [6, 7],
 };
 
 let seq = 0;
@@ -602,6 +607,7 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
     ...(layers.length ? { layers } : {}),
     ...(kind === "input" ? { input: inputSpecOf(v.input) } : {}),
     ...(kind === "view" ? { view: viewSpecOf(v.view) } : {}),
+    ...(kind === "masterCard" ? { masterCard: masterCardOf(v.masterCard) } : {}),
     ...(roulette ? { roulette } : {}),
     ...(kind === "calendar" ? { calendar: calendarOf(v.calendar) } : {}),
   };
@@ -616,7 +622,14 @@ export function inputSpecOf(v: unknown): InputSpec {
 }
 
 /** 読み込んだ値 → 表示の部品（部品の名前は英小文字・数字・_。見え方は JSON のまま、大きすぎれば落とす）。 */
-export function viewSpecOf(v: unknown): ViewSpec {
+export /** 基礎情報のカードの種類と鍵の列。 */
+function masterCardOf(v: unknown): MasterCardSpec {
+  const o = isObj(v) ? v : {};
+  const kind = MASTER_CARDS.some((x) => x.id === o.kind) ? (o.kind as MasterCardKind) : "event";
+  return { kind, key: str(o.key, "", 200) };
+}
+
+function viewSpecOf(v: unknown): ViewSpec {
   const x = isObj(v) ? v : {};
   const part = typeof x.part === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(x.part) ? x.part : "";
   const column = str(x.column, "", 200);
@@ -715,7 +728,7 @@ export function bookmarksOf(v: unknown): Bookmark[] {
 }
 
 /** 行がないときに「データなし」（パネルの編集の「行がないとき」）を出す種類。 */
-export const EMPTY_KINDS = new Set<PanelKind>(["table", "list", "details", "chart", "presence", "card", "satStatus", "imageCards", "obsTrend", "obsUnusual", "obsChange", "obsParts"]);
+export const EMPTY_KINDS = new Set<PanelKind>(["table", "list", "details", "chart", "presence", "card", "satStatus", "imageCards", "obsTrend", "obsUnusual", "obsChange", "obsParts", "masterCard"]);
 
 function mapOptsOf(v: Record<string, unknown>): MapOpts {
   const base = str(v.base, "", 100);
@@ -790,11 +803,12 @@ function selectorOf(v: unknown): SelectorSpec {
   if (isTreeMode(mode)) {
     // MIKAGE の木: データを絞るだけ（:名前 なし）。分類は段ごとのボタンなら 1 つ、木なら複数
     const look: TreeLook = mode === "taxonomy" && v.look === "levels" ? "levels" : "tree";
-    const member = mode === "taxonomy" ? str(v.member, "", 200) : "";
+    const member = mode === "taxonomy" || (mode === "org" && v.by === "holding") ? str(v.member, "", 200) : "";
     const memberName = member ? str(v.memberName, "", 200) : "";
     const one = (x: unknown, keys: string[]) => (typeof x === "string" && keys.includes(x) ? x : keys[0]);
     const extra = mode === "area" ? { by: one(v.by, ["id", "oid", "name", "shape"]), group: one(v.group, ["parent", "category"]) }
       : mode === "team" ? { by: one(v.by, ["team", "person"]) }
+        : mode === "org" ? { by: one(v.by, ["org", "holding"]) }
         : mode === "event" ? {
           by: one(v.by, ["link", "period", "either"]), item: one(v.item, ["observation", "image", "request", "building"]),
           ...(str(v.time, "", 200) ? { time: str(v.time, "", 200) } : {}), ...(str(v.shape, "", 200) ? { shape: str(v.shape, "", 200) } : {}),
@@ -987,7 +1001,9 @@ export function selectorSql(data: string, s: SelectorSpec, columns: string[] = [
     return `SELECT ${c} AS "値", ${m} AS "個体", ${n} AS "名前", COUNT(*) AS "件数" FROM ${t} GROUP BY 1, 2`;
   }
   if (s.mode === "satellite") return satelliteCountSql(t, s.column, columns);
-  if (s.mode === "area" || s.mode === "team") return `SELECT ${c} AS "値", COUNT(*) AS "件数" FROM ${t} GROUP BY 1`;
+  if (s.mode === "area" || s.mode === "team" || (s.mode === "org" && s.by !== "holding")) return `SELECT ${c} AS "値", COUNT(*) AS "件数" FROM ${t} GROUP BY 1`;
+  // 組織の持つもの: 分類のツリーと同じ（分類と個体ごとの件数。組織ごとの件数は木が数える）
+  if (s.mode === "org") return `SELECT ${c} AS "値", ${s.member ? quoteName(s.member) : "NULL"} AS "個体", NULL AS "名前", COUNT(*) AS "件数" FROM ${t} GROUP BY 1, 2`;
   // イベント: 紐付けの列の値と、期間と範囲で見るなら日と形も
   if (s.mode === "event") {
     const link = s.by !== "period";
