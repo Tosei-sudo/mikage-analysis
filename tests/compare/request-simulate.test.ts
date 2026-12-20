@@ -1,10 +1,6 @@
 // MIKAGE の日次の計算（mikage/core/request）と、その TS への移し（src/request）の答えを比べる。
 // 乱数で作った場面（依頼・システム・衛星・雲量・出力履歴・年間撮像上限・チームの配分）を、同じ JSON で
 // Python（tests/compare/request_py.py、MIKAGE_DIR の mikage）と TS に通す。MIKAGE がなければ飛ばす。
-import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { allocate, chanceText, gather, kindText, occurrenceText, paceText, roomText } from "../../src/request/daily";
@@ -16,49 +12,9 @@ import { sharesOf } from "../../src/request/shares";
 import { changedSystems, missedIds, simulate, SUMMARY, type SystemChange } from "../../src/request/simulate";
 import { exportSystemsOf, type ExportSystem } from "../../src/request/systems";
 import { noClouds, type Clouds } from "../../src/request/weather";
-
-const here = dirname(fileURLToPath(import.meta.url));
-
-/** MIKAGE（QGIS_SKYWATCH）の場所: MIKAGE_DIR、なければ隣の ../QGIS_SKYWATCH。なければ null。 */
-function mikageDir(): string | null {
-  const given = process.env.MIKAGE_DIR;
-  for (const dir of [given, resolve(here, "../../../QGIS_SKYWATCH")]) {
-    if (dir && existsSync(resolve(dir, "mikage/core/request/daily.py"))) return dir;
-  }
-  return null;
-}
-
-const MIKAGE = mikageDir();
-
-function runPython(cases: unknown[]): any[] {
-  const got = spawnSync(process.env.PYTHON || "python3", [resolve(here, "request_py.py")], {
-    input: JSON.stringify(cases),
-    env: { ...process.env, PYTHONPATH: MIKAGE!, PYTHONIOENCODING: "utf-8" },
-    maxBuffer: 1 << 30,
-    encoding: "utf8",
-  });
-  if (got.status !== 0) throw new Error(`Python が止まった: ${got.stderr}`);
-  return JSON.parse(got.stdout);
-}
+import { MIKAGE, rng, runRequestPython as runPython } from "./request-run";
 
 // --- 場面を作る -----------------------------------------------------------------------------
-
-/** 決まった種からの乱数（mulberry32）。 */
-function rng(seed: number) {
-  let a = seed >>> 0;
-  const next = () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  const int = (lo: number, hi: number) => lo + Math.floor(next() * (hi - lo + 1));
-  const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(next() * xs.length)];
-  const chance = (p: number) => next() < p;
-  const some = <T,>(xs: readonly T[], most = xs.length): T[] => xs.filter(() => chance(0.5)).slice(0, most);
-  return { next, int, pick, chance, some };
-}
 
 type Rng = ReturnType<typeof rng>;
 
@@ -93,7 +49,7 @@ function satsOf(r: Rng): Record<string, unknown>[] {
       out.push({
         name: s.name, id: s.id, tle1: "", tle2: "", maxOffNadir: r.pick([25, 30, 45]), minOffNadir: r.pick([0, 0, 10]),
         swath: 10, length: 10, scenesPerPass, minInterval: 60, maxPerDay: r.chance(0.2) ? 0 : maxPerDay, leadTime: 24,
-        series: s.series, lookSide: r.pick(["両方", "両方", "右"]), sar: s.sar, source: "カタログ", sensor: s.sensor, mode,
+        series: s.series, lookSide: r.pick(["both", "both", "right", "left"]), sar: s.sar, source: "カタログ", sensor: s.sensor, mode,
         resolution, system: r.chance(0.3) ? r.pick(SYSTEMS) : null, aliases: r.chance(0.2) ? [`${s.name}別名`] : [],
         shotsPerPass: 0, kindName: s.kindName, daylight: s.daylight, minSunElevation: null, maxSquint: 0,
       });
@@ -108,7 +64,7 @@ function systemsOf(r: Rng, sats: Record<string, unknown>[]): unknown[] {
     const s: Record<string, unknown> = { system, columns: [{ key: "ID", source: "id" }] };
     if (r.chance(0.3)) s.label = `${system}（衛星会社）`;
     if (r.chance(0.6)) s.kind = r.pick(["両方", "光学", "SAR", ["光学", "IR"], "IR"]);
-    if (r.chance(0.3)) s.series = r.some(["ALOS", "ASNARO", "WorldView", "GRUS", "ICEYE", "Landsat"], 2);
+    if (r.chance(0.8)) s.series = r.some(["ALOS", "ASNARO", "WorldView", "GRUS", "ICEYE", "Landsat"], 4);
     if (r.chance(0.2) && sats.length) s.satellites = [r.pick(sats).name];
     if (r.chance(0.5)) s.order = r.int(0, 5);
     if (r.chance(0.8)) {
