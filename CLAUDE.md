@@ -1,8 +1,8 @@
 # mikage-analysis の約束
 
 - 画面の言葉は日本語。MIKAGE（QGIS_SKYWATCH）と同じ言い方にそろえる
-- 読むだけ: ArcGIS には `query` とレイヤーの情報しか送らない。`applyEdits` などの書き込みは書かない（`tests/unit/readonly.test.ts`）
-- 書き込みは MIKAGE の入力の窓口だけ（`mikage/input/<部品>`。`src/dash/input-api.ts` から。部品の足し方は `src/dash/inputs.ts` の頭）
+- 読むだけ: ArcGIS には `query` とレイヤーの情報しか送らない。`applyEdits` などの書き込みは書かない（`tests/unit/readonly.test.ts`）。例外は空間 ETL の Web ツールの公開（.sd のアップロード・Publish Service Definition・グループへの共有）だけで、`src/etl/publish.ts` の中に限る
+- 書き込みは MIKAGE の入力の窓口だけ（`mikage/input/<部品>`。`src/dash/input-api.ts` から。部品の足し方は `src/dash/inputs.ts` の頭）。上の公開の例外を除く
 - 1 つの HTML: 実行時に別ファイル・外の URL を読まない。ライブラリと WebAssembly はビルドで中に入れる。同梱したライブラリは `THIRD_PARTY_LICENSES` に全文を足す
 - 業務データをブラウザに残さない（localStorage には設定ファイルの中身・表示の好み・サインインのユーザー名だけ。トークンとパスワードは残さない）
 - MIKAGE の表を変えたら `npm run sync-schema -- <QGIS_SKYWATCH>` で取り込む

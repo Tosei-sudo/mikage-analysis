@@ -1,4 +1,4 @@
-// 画面全体: 上の欄（設定ファイル・画面の切り替え・サインイン）と、5 つの画面（ネットワーク図・SQL・地図・新着画像・ダッシュボード）。
+// 画面全体: 上の欄（設定ファイル・画面の切り替え・サインイン）と、6 つの画面（ネットワーク図・SQL・地図・新着画像・ダッシュボード・空間 ETL）。
 import { useLayoutEffect, type ReactNode } from "react";
 import { XIcon } from "lucide-react";
 import { currentView, views, type View } from "@/ui/views";
@@ -9,6 +9,7 @@ import { SqlView } from "@/ui/sql/SqlView";
 import { MapView } from "@/ui/map/MapView";
 import { FeedView } from "@/feed/FeedView";
 import { DashView } from "@/dash/DashView";
+import { EtlView } from "@/etl/EtlView";
 import { servedByMikage } from "@/core/mikage";
 import { wayLines, wayText } from "@/core/direct";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -21,12 +22,14 @@ const TABS: [View, string, string, string?][] = [
   ["map", "viewMap", "地図"],
   ["feed", "viewFeed", "新着画像", "画像カタログの新着画像（MIKAGE から起動したときのみ）"],
   ["dashboard", "viewDashboard", "ダッシュボード", "表・グラフ・地図を 1 画面に並べて共有"],
+  ["etl", "viewEtl", "空間 ETL", "読む・変換・空間結合・書くを組み立て、試し実行して Web ツールとして公開（MIKAGE から起動したときのみ）"],
 ];
 
 function Header() {
   const mikageOn = G.fromMikage.value;
   const ready = G.configReady.value;
   const feed = servedByMikage();
+  const etl = G.etlOn.value;
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background px-4 py-2 md:flex-nowrap">
       <h1 className="mr-2 shrink-0 text-base font-semibold whitespace-nowrap">MIKAGE 統合データ分析</h1>
@@ -43,7 +46,7 @@ function Header() {
       <span id="fileName" className="file min-w-0 overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground" title={G.fileName.value}>{G.fileName.value}</span>
       <Tabs className="shrink-0" value={currentView.value} onValueChange={(v) => views.show(v as View)}>
         <TabsList id="views" aria-label="画面">
-          {TABS.filter(([v]) => v !== "feed" || feed).map(([v, id, label, title]) => (
+          {TABS.filter(([v]) => (v !== "feed" || feed) && (v !== "etl" || etl)).map(([v, id, label, title]) => (
             <TabsTrigger key={v} id={id} value={v} title={title} className="px-3">{label}</TabsTrigger>
           ))}
         </TabsList>
@@ -79,6 +82,7 @@ function Pane({ id, on, children }: { id: string; on: boolean; children: ReactNo
 export function App() {
   const view = currentView.value;
   const feedShown = G.feedShown.value;
+  const etlShown = G.etlShown.value;
   useLayoutEffect(() => { views.shown(view); }, [view]);
   return (
     <>
@@ -88,6 +92,7 @@ export function App() {
       <Pane id="mapView" on={view === "map"}><MapView /></Pane>
       {feedShown ? <Pane id="feedView" on={view === "feed"}><FeedView /></Pane> : null}
       <Pane id="dashView" on={view === "dashboard"}><DashView /></Pane>
+      {etlShown ? <Pane id="etlView" on={view === "etl"}><EtlView /></Pane> : null}
       <StatusStack />
     </>
   );
