@@ -10,6 +10,7 @@ import { echarts, type EChartsType } from "../../chart/echarts";
 import { CHART } from "./parts";
 import { type ChartSpec, type Model, build, rowsInRange } from "./chart-model";
 import { type Built, type Looks, type OptionInput, type Palette, chartOption } from "./chart-option";
+import type { MarkExtra } from "./chart-more-option";
 
 export * from "./chart-model";
 
@@ -82,13 +83,13 @@ export function Chart({ columns, rows, view, spec, selected, onSelect, look, sma
     chart.on("click", (p) => {
       if (dragged.current) return;
       const e = (p.event as { event?: MouseEvent } | undefined)?.event;
-      const rs = built.current?.rowsAt(p.seriesId ?? "", p.dataIndex) ?? [];
+      const rs = built.current?.rowsAt(p.seriesId ?? "", p.dataIndex, p as MarkExtra) ?? [];
       if (rs.length) select.current(rs, Boolean(e && (e.shiftKey || e.ctrlKey || e.metaKey)));
     });
     // 印を右クリック: 呼ぶ側のメニュー（印のないところはブラウザのメニュー）
     chart.on("contextmenu", (p) => {
       const e = (p.event as { event?: MouseEvent } | undefined)?.event;
-      const rs = built.current?.rowsAt(p.seriesId ?? "", p.dataIndex) ?? [];
+      const rs = built.current?.rowsAt(p.seriesId ?? "", p.dataIndex, p as MarkExtra) ?? [];
       if (!e || !rs.length || !context.current) return;
       e.preventDefault();
       context.current(rs, e.clientX, e.clientY);
@@ -204,11 +205,29 @@ export function markAt(el: Element, seriesId = "v0", index = 0): { x: number; y:
   type Data = { getItemLayout(i: number): unknown; count(): number };
   const s = (chart as unknown as { getModel(): { getSeries(): { id: string; getData(): Data }[] } }).getModel().getSeries().find((x) => x.id === seriesId);
   if (!s || index >= s.getData().count()) return null;
-  const at = s.getData().getItemLayout(index) as number[] | { x: number; y: number; width: number; height: number } | null;
-  if (!at) return null;
   const r = node.getBoundingClientRect();
-  const [x, y] = Array.isArray(at) ? at : [at.x + at.width / 2, at.y + at.height / 2];
+  const at = s.getData().getItemLayout(index) as number[] | { x: number; y: number; width?: number; height?: number; dx?: number; dy?: number } | null;
+  if (!at) {
+    // 自分で描く系列（タイムラインの帯・点）: 値 [行, 始まり, 終わり] の真ん中
+    const item = ((chart.getOption() as { series?: { id?: string; data?: { value?: number[] }[] }[] }).series ?? []).find((x) => x.id === seriesId)?.data?.[index]?.value;
+    if (!item || item.length < 3) return null;
+    const px = chart.convertToPixel({ seriesId }, [(item[1] + item[2]) / 2, item[0]]) as number[] | undefined;
+    return px ? { x: r.left + px[0], y: r.top + px[1] } : null;
+  }
+  if (!Array.isArray(at) && at.dx !== undefined) {
+    // サンキーの節は x・y・dx・dy（系列の枠の中の位置）
+    const box = (s as unknown as { layoutInfo?: { x: number; y: number } }).layoutInfo ?? { x: 0, y: 0 };
+    return { x: r.left + box.x + at.x + at.dx / 2, y: r.top + box.y + at.y + (at.dy ?? 0) / 2 };
+  }
+  const [x, y] = Array.isArray(at) ? at : [at.x + (at.width ?? 0) / 2, at.y + (at.height ?? 0) / 2];
   return { x: r.left + x, y: r.top + y };
+}
+
+/** 描いた系列の種類（テストが読む）。 */
+export function typesAt(el: Element): string[] {
+  const node = el.matches(".echart") ? el : el.querySelector(".echart");
+  const chart = node ? echarts.getInstanceByDom(node as HTMLElement) : undefined;
+  return chart ? ((chart.getOption() as { series?: { type?: string }[] }).series ?? []).map((s) => s.type ?? "") : [];
 }
 
 /** グラフを画面に出さずに描いた Canvas（PNG・PowerPoint の保存。凡例なし、動きなし、2 倍の細かさ）。 */

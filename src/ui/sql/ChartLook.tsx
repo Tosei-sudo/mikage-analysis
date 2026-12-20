@@ -50,8 +50,25 @@ export function ChartOptsFields({ kind, value, series, ordered = false, onChange
   const marks = new Set(o.marks ?? []);
   const toggleMark = (m: "avg" | "median", on: boolean) => { const next = new Set(marks); if (on) next.add(m); else next.delete(m); set({ marks: [...next] as ("avg" | "median")[] }); };
   const heat = o.heat ?? { rows: "weekday" as TimePart, cols: "hour" as TimePart };
+  // 足した形: 箱ひげは向き・並べ方・基準線、タイムラインは行の並べ方、凡例はタイムラインとレーダー、値の表示は箱ひげ・タイムライン以外
+  const box = kind === "box";
+  const flat = kind === "sankey" || kind === "treemap" || kind === "sunburst";
   return (
     <div className="chartOpts flex flex-col gap-2 text-xs">
+      {box ? (
+        <Row label="向き">
+          <NativeSelect size="sm" value={o.orient ?? ""} aria-label="箱の向き" onChange={(e) => set({ orient: e.target.value === "h" ? "h" : undefined })}>
+            <NativeSelectOption value="">縦の箱</NativeSelectOption><NativeSelectOption value="h">横の箱</NativeSelectOption>
+          </NativeSelect>
+        </Row>
+      ) : null}
+      {box || kind === "timeline" ? (
+        <Row label="並べ方">
+          <NativeSelect size="sm" value={o.sort ?? ""} aria-label="並べ方" onChange={(e) => set({ sort: (e.target.value || undefined) as ChartOpts["sort"] })}>
+            {(box ? [["", "名前の順"], ["value", "中央値の大きい順"], ["valueAsc", "中央値の小さい順"]] : [["", "始まりの早い順"], ["name", "名前の順"]]).map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+          </NativeSelect>
+        </Row>
+      ) : null}
       {bar ? (
         <Row label="向き">
           <NativeSelect size="sm" value={o.orient ?? ""} aria-label="棒の向き" onChange={(e) => set({ orient: e.target.value === "v" || e.target.value === "h" ? e.target.value : undefined })}>
@@ -100,11 +117,11 @@ export function ChartOptsFields({ kind, value, series, ordered = false, onChange
           </NativeSelect>
         </Row>
       ) : null}
-      <Row label="文字">
+      {box || kind === "timeline" ? null : <Row label="文字">
         <Check checked={Boolean(o.labels)} onChange={(v) => set({ labels: v || undefined })} className="text-xs">値を表示</Check>
         {lineLike || columns || kind === "hist" ? <Check checked={Boolean(o.rotate)} onChange={(v) => set({ rotate: v || undefined })} className="text-xs">横軸の文字を斜めに</Check> : null}
-      </Row>
-      {kind !== "heat" ? (
+      </Row>}
+      {kind !== "heat" && !flat && !box ? (
         <Row label="凡例の位置">
           <NativeSelect size="sm" value={o.legendAt ?? "top"} aria-label="凡例の位置" onChange={(e) => set({ legendAt: e.target.value === "top" ? undefined : e.target.value as ChartOpts["legendAt"] })}>
             {LEGEND_AT.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
@@ -139,7 +156,7 @@ export function ChartOptsFields({ kind, value, series, ordered = false, onChange
           ) : null}
         </Row>
       ) : null}
-      {kind !== "pie" && kind !== "heat" ? (
+      {kind !== "pie" && kind !== "heat" && !flat && kind !== "radar" && kind !== "timeline" ? (
         <div className="flex flex-col gap-1">
           <span className="text-muted-foreground">基準線（目標・上限など、値の軸の上の線）</span>
           {guides.map((g, i) => (
