@@ -21,6 +21,7 @@ from mikage.core.plan.targets import cells_of  # noqa: E402
 from mikage.core.plan.weather import apply_clouds, cloud_at, CloudSeries, forecast_urls, key_of, CloudForecastConfig  # noqa: E402
 from mikage.core.plan.names import plain  # noqa: E402
 from mikage.core.plan.modes import sensor_catalog_of, sensor_mode_of, with_modes  # noqa: E402
+from mikage.core.plan.scene import ground_state_at, pass_shapes  # noqa: E402
 from datetime import date  # noqa: E402
 
 
@@ -202,7 +203,24 @@ def modes(case):
     }
 
 
-COMMANDS = {"plan": plan, "squint": squint, "outages": outages, "catalog": catalog, "misc": misc, "modes": modes}
+def shapes(case):
+    sats = [sat_of(d) for d in case["sats"]]
+    targets = [target_of(t) for t in case["targets"]]
+    result = plan_access(sats, targets, options_of(case["options"]))
+    out = []
+    for op in result.opportunities[:case["most"]]:
+        sh = pass_shapes(sats[op.satellite], targets[op.target], op)
+        orbit = satrec_of(sats[op.satellite])
+        gs = ground_state_at(orbit, op.time + 30000, [-30, 0, 12.5])
+        out.append({
+            "time": op.time,
+            "shapes": None if sh is None else {"track": sh.track, "reach": sh.reach, "scenes": sh.scenes, "position": sh.position, "sight": sh.sight},
+            "ground": None if gs is None else {"lonLat": gs.lon_lat, "height": gs.height, "ascending": gs.ascending, "across": gs.across},
+        })
+    return out
+
+
+COMMANDS = {"shapes": shapes, "plan": plan, "squint": squint, "outages": outages, "catalog": catalog, "misc": misc, "modes": modes}
 
 
 def main():

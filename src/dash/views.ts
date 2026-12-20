@@ -51,6 +51,8 @@ export const VIEW_PARTS: ViewPart[] = [
   { id: "connections", label: "接続の状態", hint: "設定ファイルの表ごとに、つながる・遅い・止まっている・最後の更新（レイヤーの情報だけを決めた間隔で確認。悪いものが上。大画面向け）", group: "link", size: [6, 7], mikage: false, target: null },
 
   // 撮像計画
+  { id: "plan_access", label: "撮像の機会", hint: "地点・地域のこの先 N 日に撮れる回を、衛星 × 時刻の帯と一覧で（MIKAGE の撮像計画と同じ計算）。押すと撮像範囲を地図に", group: "plan", size: [8, 9], mikage: false, target: { word: "関心地域", kind: "TBL_NAMED_AREA", role: "id", guesses: ["NAMED_AREA_ID", "AREA_ID"], most: 20, optional: true } },
+  { id: "next_shot", label: "次に撮れる日", hint: "関心地域ごとに、次に撮れるまでの時間を光学（雲を見込む）・SAR に分けて。地図を待ちの長さで色分け", group: "plan", size: [6, 9], mikage: false, target: { word: "関心地域", kind: "TBL_NAMED_AREA", role: "id", guesses: ["NAMED_AREA_ID", "AREA_ID"], most: 5000, optional: true, scope: true } },
 
   // 画像と地図
   { id: "image_view", label: "画像を見る", hint: "選んだ画像（QGIS で開いている画像も）を地図に。MIKAGE の画像補正・2 時期のスワイプ・押した点（範囲）のスペクトルのグラフ・影から高さ（MIKAGE が GDAL で読む。NITF・SICD も）", group: "image", size: [9, 12], mikage: true, target: { ...imageTarget(50), optional: true } },
@@ -61,6 +63,8 @@ export const VIEW_PARTS: ViewPart[] = [
   // 観測記録と基礎情報
 
   // 見せ方
+  { id: "spatial", label: "空間・時空間の分析", hint: "データの行で、地図の画面の「分析」の 7 つ（ホットスポット・エマージング・共起・ノックス・K 関数・マンテル）を計算。期間・ほかのパネルの選択で絞った行で計算し直し、格子・組・ますを押すとその行を選んでほかのパネルを絞る", group: "general", size: [6, 8], mikage: false, target: null },
+  { id: "network", label: "ネットワーク図", hint: "データの列の値を点、同じ行の値どうしを線にした図（個体と画像・依頼と衛星など）。点を押すとその行を選んでほかのパネルを絞り、ほかの選択で絞る・強調する", group: "general", size: [6, 8], mikage: false, target: null },
 ];
 
 export const viewPart = (id: string | undefined): ViewPart | null => VIEW_PARTS.find((x) => x.id === id) ?? null;
