@@ -9,6 +9,8 @@ export interface PlanState {
   systems?: { system: string; label: string; folder: boolean }[];
   today?: string;
   tomorrow?: string;
+  /** Web ツール「日次の計算」（MIKAGE の設定ファイルの dailyService。なければ null）。 */
+  daily?: unknown;
 }
 
 /** 候補 1 枚（ドックの表の 1 行と同じ中身）。 */
@@ -63,6 +65,14 @@ export interface PlanView {
   shown: number;
   total: number;
   folders: string[];
+  /** 計画の印（候補の採否・順・システム…から。書き出しを頼むときに添える）。 */
+  stamp?: string;
+  /** どこで計算したか（MIKAGE の答え。server: Web ツール、here: その PC。why: Web ツールで計算できなかったわけ）。 */
+  computed?: { on: string; why: string };
+  /** 書き出しを頼んだとき: ページの見た計画と MIKAGE が計算し直した計画が同じか。 */
+  same?: boolean;
+  /** 書き出しを頼んだとき: 計算のあとでデータが変わり、当てられずに飛ばした手の変更（わけ）。 */
+  skipped?: string[];
 }
 
 /** 書き出しの確認（MIKAGE の prepare の答え）。 */
