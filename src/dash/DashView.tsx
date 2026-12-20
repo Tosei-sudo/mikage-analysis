@@ -54,6 +54,7 @@ import { PartsBody } from "./PartsPanel";
 import { RouletteBody, blankRoulette, rouletteShown } from "./RoulettePanel";
 import { CalendarBody } from "./CalendarPanel";
 import { CalendarAddDialog, calendarAddOpen } from "./CalendarFields";
+import { TimelineMenu } from "./TimelineMenu";
 import { secretStep } from "./roulette";
 
 /** 入力の部品のアイコン（なければ鉛筆。1 行 1 部品）。 */
@@ -568,6 +569,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
                 onSelect={() => { calendarAddOpen.value = true; }}>
                 <CalendarDaysIcon />予定のカレンダー
               </DropdownMenuItem>
+              <TimelineMenu />
               <DropdownMenuItem id="addSatPositions" className="mikagePart" disabled={!satCatalog}
                 title={satCatalog ? "衛星カタログの衛星の今の位置と前後 15 分の軌跡（1 秒ごと。種別で色分け、障害・古い TLE に色）" : "設定ファイルに衛星カタログ（satelliteCatalogs）なし"}
                 onSelect={() => st.addSatellitePositions()}>

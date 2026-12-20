@@ -311,6 +311,8 @@ export interface BuildSpec {
   metric?: string;
   /** 空間の集計（データは面のデータ。別のデータの記録のうち面の中・近くのものを数える）。 */
   spatial?: SpatialSpec;
+  /** 記録をそのまま渡す（グラフの足した形: タイムライン・サンキー・箱ひげなど。集計はグラフがする。列はグラフの決め方）。 */
+  records?: boolean;
 }
 
 /** データ: 記録 1 件が 1 行の問い。開いたとき・更新のときに読み、ページの中の SQLite の表（データの名前）に入れる。 */
@@ -802,7 +804,7 @@ function buildOf(v: unknown): BuildSpec | null {
   const spatial = spatialOf(v.spatial);
   return {
     group: str(v.group, "", 200), time, ...(width ? { width } : {}), measure, of: measure === "count" ? "" : str(v.of, "", 200), split: str(v.split, "", 200),
-    ...(metric ? { metric } : {}), ...(spatial ? { spatial } : {}),
+    ...(metric ? { metric } : {}), ...(spatial ? { spatial } : {}), ...(v.records === true ? { records: true } : {}),
   };
 }
 
@@ -885,7 +887,7 @@ export function buildSql(kind: PanelKind, data: string, b: BuildSpec | null): st
   if (b?.spatial && b.group && (GROUPED.has(kind) || kind === "map")) {
     return spatialSql(data, b.group, b.spatial, measureName({ ...b, metric: "" }), spatialAgg(b.measure, b.of), kind === "map");
   }
-  if (RECORDS.has(kind) || !b || (kind === "table" && !b.group)) return `SELECT * FROM ${t}`;
+  if (RECORDS.has(kind) || !b || (kind === "table" && !b.group) || (kind === "chart" && b.records)) return `SELECT * FROM ${t}`;
   const m = b.metric ? `指標(${JSON.stringify(b.metric)})` : b.measure === "count" || !b.of ? "COUNT(*)" : MEASURE_SQL[b.measure](quoteName(b.of));
   const value = `${m} AS ${quoteName(measureName(b))}`;
   if (!b.group || !GROUPED.has(kind)) return `SELECT ${value} FROM ${t}`;
@@ -930,6 +932,7 @@ export function buildChart(b: BuildSpec, keep: NoteChart | null = null): NoteCha
 /** データから作るパネルの題の見当（「種類ごとの件数」「件数」）。 */
 export function buildTitle(kind: PanelKind, data: string, b: BuildSpec): string {
   if (kind === "map") return data;
+  if (kind === "chart" && b.records) return `${data}のグラフ`;
   if (kind === "details") return `${data}の詳細`;
   if (kind === "list" || (kind === "table" && !b.group)) return `${data}の一覧`;
   if (kind === "number" || kind === "gauge" || !b.group) return measureName(b);
@@ -943,7 +946,8 @@ export function builtPanel(p: Panel): Panel {
   if (!p.data || !b) return p;
   return {
     ...p, lang: "sql", pick: null, text: buildSql(p.kind, p.data, b),
-    chart: p.kind === "chart" ? buildChart(b, p.chart) : p.chart,
+    // 記録をそのまま渡すグラフ（足した形）は、列の決め方をそのまま
+    chart: p.kind === "chart" && !b.records ? buildChart(b, p.chart) : p.chart,
     number: p.kind === "number" ? { reference: "", unit: "", ...p.number, value: measureName(b) } : p.number,
     ...(p.kind === "gauge" ? { gauge: { ...(p.gauge ?? newGauge()), value: measureName(b), maxColumn: "" } } : {}),
     title: p.title.trim() ? p.title : buildTitle(p.kind, p.data, b),

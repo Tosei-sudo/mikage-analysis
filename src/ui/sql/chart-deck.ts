@@ -1,6 +1,7 @@
 // 結果のグラフの題・凡例と、PowerPoint のグラフの中身（DOM を使わない。色は呼ぶ側で 16 進にする）。
 import type { ChartDeck, ChartSeries } from "../../export/pptx";
-import { SLOTS, barVertical, fmtNum, type ChartSpec, type Model, type XyModel } from "./chart-model";
+import { SLOTS, barVertical, fmtNum, isMoreModel, type ChartSpec, type Model, type XyModel } from "./chart-model";
+import { moreSeries, moreTitle } from "./chart-more";
 import { isMidnight } from "../../core/zone";
 
 /** 系列の色（画面と同じ: 決めた色、なければ決まった順の 8 色、「その他」は灰色）。 */
@@ -12,6 +13,7 @@ export const valueName = (columns: string[], spec: ChartSpec) => (spec.ys[0] ===
 /** 題（例「件数（種類ごと）」「撮像日 の件数の推移」）。 */
 export function chartTitle(model: Model, columns: string[], spec: ChartSpec): string {
   const x = columns[spec.x];
+  if (isMoreModel(model)) return moreTitle(model);
   if (model.kind === "bar") return spec.color >= 0 && model.series.length > 1 ? `${valueName(columns, spec)}（${x}ごと・${columns[spec.color]}で色分け）` : `${model.series.join("・")}（${x}ごと）`;
   if (model.kind === "pie") return `${model.series[0] ?? "件数"}の内訳（${x}）`;
   if (model.kind === "hist") return `${x} の分布`;
@@ -23,7 +25,9 @@ export function chartTitle(model: Model, columns: string[], spec: ChartSpec): st
 /** 凡例（決め方が自動なら系列が 2 つ以上のときだけ、表示ならいつも、非表示なら出さない）。 */
 export function chartLegend(model: Model, spec?: Pick<ChartSpec, "colors" | "legend">): { label: string; color: string }[] {
   const colors = spec?.colors ?? {};
-  const items = model.kind === "bar" ? model.series.map((name, i) => ({ label: name, color: seriesColor(i, i === model.otherAt, name, colors) }))
+  // 足した形: 凡例はタイムラインの色分けとレーダーの名前だけ（ほかは図の中に名前）
+  const items = isMoreModel(model) ? (model.kind === "timeline" && model.groups.length > 1) || model.kind === "radar" ? moreSeries(model).map((s, i) => ({ label: s.name, color: seriesColor(i, s.other, s.name, colors) })) : []
+    : model.kind === "bar" ? model.series.map((name, i) => ({ label: name, color: seriesColor(i, i === model.otherAt, name, colors) }))
     : model.kind === "pie" ? model.bars.map((b, i) => ({ label: b.label, color: seriesColor(i, b.label === "その他", b.label, colors) }))
     : model.kind === "hist" ? [{ label: "件数", color: seriesColor(0, false, "件数", colors) }]
     : model.kind === "heat" ? []
@@ -33,7 +37,7 @@ export function chartLegend(model: Model, spec?: Pick<ChartSpec, "colors" | "leg
 }
 
 /** グラフの点の数（多すぎると PowerPoint が重い）。 */
-export const chartPoints = (m: Model) => (m.kind === "bar" || m.kind === "pie" ? m.bars.length * m.series.length : m.kind === "hist" ? m.bins.length : m.kind === "heat" ? Infinity : m.groups.reduce((n, g) => n + g.points.length, 0));
+export const chartPoints = (m: Model) => (isMoreModel(m) ? Infinity : m.kind === "bar" || m.kind === "pie" ? m.bars.length * m.series.length : m.kind === "hist" ? m.bins.length : m.kind === "heat" ? Infinity : m.groups.reduce((n, g) => n + g.points.length, 0));
 /** これを超えたら、PowerPoint にはグラフでなく画像を貼る。 */
 export const CHART_POINT_LIMIT = 20_000;
 
@@ -61,6 +65,7 @@ export function chartDeckOf(model: Model, columns: string[], spec: ChartSpec, co
     };
   }
   if (model.kind === "heat") throw new Error("カレンダーヒートは画像で保存");
+  if (isMoreModel(model)) throw new Error("この形は画像で保存");
   if (model.kind === "hist") {
     return {
       kind: "bar", horizontal: false, hist: true, categories: model.bins.map((b) => `${fmtNum(b.lo)}〜${fmtNum(b.hi)}`),
