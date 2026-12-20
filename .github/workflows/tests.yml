@@ -2,8 +2,9 @@ name: テスト
 
 # PR と main への push で、マージの前に流す 3 つ（CLAUDE.md）を回す: 型の確認・単体テスト・ブラウザのテスト（e2e）。
 # ブラウザのテストは MIKAGE（公開リポジトリ Tosei-sudo/QGIS_SKYWATCH）の模擬サーバー scripts/mock_esri と
-# mikage.core.analysis_server を立てて使う。MIKAGE は、PR と同じ名前のブランチが QGIS_SKYWATCH にあればそれ
-# （両方を同時に変えるとき）、なければ main を使う。
+# mikage.core.analysis_server を立てて使う。MIKAGE は、PR と同じ名前のブランチが QGIS_SKYWATCH にあって、まだその main に
+# 入っていなければそのブランチ（両方を同時に変えるとき）、それ以外は main を使う。main への push では、入れた PR のブランチで同じように選ぶ
+# （対になる MIKAGE の PR は、こちらより後にマージされることがあるため）。
 # 結果は PR のチェックと、この実行の「Summary」に出る（マージは止めない。必須にするならリポジトリの設定で「テスト」を必須のチェックにする）。
 on:
   pull_request:
@@ -18,6 +19,8 @@ on:
 
 permissions:
   contents: read
+  # main への push のとき、入れた PR のブランチ名を読む
+  pull-requests: read
 
 # 同じ PR に新しい push が来たら、古い実行は止める。main の実行は最後まで回す。
 concurrency:
@@ -49,14 +52,38 @@ jobs:
         env:
           INPUT: ${{ inputs.mikage_ref }}
           BRANCH: ${{ github.head_ref || github.ref_name }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          ref="$INPUT"
-          if [ -z "$ref" ] && git ls-remote --exit-code --heads https://github.com/Tosei-sudo/QGIS_SKYWATCH "refs/heads/$BRANCH" > /dev/null; then
-            ref="$BRANCH"
+          url=https://github.com/Tosei-sudo/QGIS_SKYWATCH
+          branch="$BRANCH"
+          if [ "$EVENT" = "push" ]; then
+            # main に入れた PR のブランチ名（PR を通さない push なら main のまま）
+            pr=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[0].head.ref // empty' 2>/dev/null || true)
+            if [ -n "$pr" ]; then branch="$pr"; fi
           fi
-          ref="${ref:-main}"
+          ref="$INPUT"
+          why="手で指定"
+          if [ -z "$ref" ]; then
+            ref=main
+            why="同じ名前のブランチなし"
+            if [ "$branch" != main ] && git ls-remote --exit-code --heads "$url" "refs/heads/$branch" > /dev/null; then
+              # そのブランチがもう MIKAGE の main に入っていれば main（新しいほう）、まだならそのブランチ
+              tmp=$(mktemp -d)
+              git -C "$tmp" init -q
+              git -C "$tmp" fetch -q --filter=tree:0 "$url" "refs/heads/main:refs/m/main" "refs/heads/$branch:refs/m/branch"
+              if git -C "$tmp" merge-base --is-ancestor refs/m/branch refs/m/main; then
+                why="同じ名前のブランチ $branch は main に入り済み"
+              else
+                ref="$branch"
+                why="同じ名前のブランチ（main にまだ入っていない）"
+              fi
+            fi
+          fi
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          echo "MIKAGE（QGIS_SKYWATCH）のブランチ: $ref" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "MIKAGE（QGIS_SKYWATCH）のブランチ: $ref（$why）" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/checkout@v7
         with:

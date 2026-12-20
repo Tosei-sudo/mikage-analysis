@@ -32,6 +32,7 @@ import { markColor, mergeLooks, ruleLooks } from "./rules";
 import { ValueMenu, useValueMenu } from "./ValueMenu";
 import { canShowOnMap } from "../core/mikage";
 import * as st from "./state";
+import { followExtent } from "./follow";
 
 /** 表のパネルで式の style を問う行の上限。 */
 const TABLE_STYLE_ROWS = 5000;
@@ -412,6 +413,9 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   }, [drawnShapes, shownShapes]);
   const focus = dr.focusShapes.value;
   useEffect(() => { if (focus) ctl.current?.showSketch(); }, [focus]);
+  // 表示の部品「MIKAGE と連動」: QGIS の地図の範囲へ
+  const fromMikage = followExtent.value;
+  useEffect(() => { if (fromMikage) ctl.current?.fitLonLat(fromMikage.box); }, [fromMikage]);
   // 寄せ直すのは、問い・共通の条件の値が変わったときと、読み直した全体の答え（地図を動かしていなければ）。
   // 絞り込み・更新の間隔の計算し直しでは寄せ直さない
   const vals = st.values.value;

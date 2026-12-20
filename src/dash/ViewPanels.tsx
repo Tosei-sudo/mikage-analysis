@@ -2,7 +2,9 @@
 // 部品の本体の一覧（BODIES: 1 行 1 部品。本体は views/<名前>.tsx）・見え方の編集欄（FIELDS）・アイコン（VIEW_ICONS）。
 // 決まりは views.ts の頭に。見るだけ（書くのは入力の部品）。
 import { useEffect, type ComponentType, type ReactNode } from "react";
-import { CalendarClockIcon, EyeIcon, SatelliteIcon } from "lucide-react";
+import { EyeIcon } from "lucide-react";
+import { ActivityIcon, LinkIcon } from "lucide-react"; // MIKAGE とのつながり
+import { CalendarClockIcon, SatelliteIcon } from "lucide-react"; // 撮像計画
 import { Note, Notice } from "@/components/app";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
@@ -11,11 +13,15 @@ import type { Panel } from "./model";
 import * as st from "./state";
 import type { TargetRow } from "./inputs";
 import { useTargets } from "./InputPanels";
-import { NextShot, NextShotFields } from "./views/NextShot";
-import { PlanAccess, PlanAccessFields } from "./views/PlanAccess";
 import {
   VIEW_GROUPS, VIEW_PARTS, type ViewPart, type ViewPartState, type ViewQuery, loadViewState, viewBlob, viewCall, viewPart, viewState, viewStateError,
 } from "./views";
+// MIKAGE とのつながり（連動・分担・通知・接続）
+import { FollowFields, FollowView } from "./views/Follow";
+import { ConnectionsFields, ConnectionsView } from "./views/Connections";
+// 撮像計画
+import { NextShot, NextShotFields } from "./views/NextShot";
+import { PlanAccess, PlanAccessFields } from "./views/PlanAccess";
 
 /** 部品の本体に渡すもの。 */
 export interface ViewProps {
@@ -53,6 +59,8 @@ export interface ViewFieldsProps {
 /** 部品の本体（1 行 1 部品。自分の見出しの下に）。 */
 const BODIES: Record<string, ComponentType<ViewProps>> = {
   // MIKAGE とのつながり（連動・分担・通知・接続）
+  follow: FollowView,
+  connections: ConnectionsView,
 
   // 撮像計画
   plan_access: PlanAccess,
@@ -68,6 +76,8 @@ const BODIES: Record<string, ComponentType<ViewProps>> = {
 /** 部品の見え方の編集欄（あるものだけ。1 行 1 部品）。 */
 const FIELDS: Record<string, ComponentType<ViewFieldsProps>> = {
   // MIKAGE とのつながり（連動・分担・通知・接続）
+  follow: FollowFields,
+  connections: ConnectionsFields,
 
   // 撮像計画
   plan_access: PlanAccessFields,
@@ -83,6 +93,8 @@ const FIELDS: Record<string, ComponentType<ViewFieldsProps>> = {
 /** 「パネルを追加 ▸ MIKAGE の表示」のアイコン（なければ目。1 行 1 部品）。 */
 export const VIEW_ICONS: Record<string, ReactNode> = {
   // MIKAGE とのつながり（連動・分担・通知・接続）
+  follow: <LinkIcon />,
+  connections: <ActivityIcon />,
 
   // 撮像計画
   plan_access: <SatelliteIcon />,
