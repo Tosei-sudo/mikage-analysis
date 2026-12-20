@@ -13,6 +13,8 @@ import {
   type LinkMode, type MapLayer, type Panel,
 } from "./model";
 import * as st from "./state";
+import { CAL_PRESETS, newCalCols } from "./calendar";
+import { CalColsFields } from "./CalendarFields";
 
 /** 更新の間隔の説明（パネル・レイヤー）。 */
 export const TICK_NOTE = "ページの中で計算し直す（サーバーには問い合わせない。NOW()・SAT_ で始まる衛星の関数の値が進む）。パネル・データの編集の窓を開いている間・ページが隠れている間は止める";
@@ -99,14 +101,16 @@ function newLayerId(layers: MapLayer[]): string {
   return `l${n}`;
 }
 
-/** 新しいレイヤー（データがあれば 1 つ目のデータの記録をそのまま）。 */
-export function newLayer(layers: MapLayer[], data: string): MapLayer {
-  return { id: newLayerId(layers), title: "", data, lang: "sql", text: "", map: [], link: "highlight" };
+/** 新しいレイヤー（データがあれば 1 つ目のデータの記録をそのまま）。カレンダーは予定の列（見当）も。 */
+export function newLayer(layers: MapLayer[], data: string, calendar = false): MapLayer {
+  return { id: newLayerId(layers), title: "", data, lang: "sql", text: "", map: [], link: "highlight", ...(calendar ? { cal: newCalCols() } : {}) };
 }
 
-/** 「重ねるレイヤー」の一覧（パネルの問いの上に重ねる。後のほど上）。 */
+/** 「重ねるレイヤー」の一覧（地図: パネルの問いの上に重ねる。後のほど上。カレンダー: 同じカレンダーに重ねる予定）。 */
 export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>) => void }) {
   const layers = p.layers ?? [];
+  const calendar = p.kind === "calendar";
+  const [presetNote, setPresetNote] = useState("");
   const dataNames = st.layout.value.data.map((d) => d.name);
   const [trials, setTrials] = useState<Record<string, { answer?: sql.Answer; note: string }>>({});
   const [busy, setBusy] = useState("");
@@ -121,7 +125,7 @@ export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>
     setBusy(l.id);
     try {
       const text = layerText(l);
-      const a = l.data ? st.tryLocal(text) : await sql.query(l.lang, text, st.values.peek(), { force: true, shape: st.wantsShapeFor("map", text) });
+      const a = l.data ? st.tryLocal(text) : await sql.query(l.lang, text, st.values.peek(), { force: true, shape: st.wantsShapeFor(p.kind, text) });
       setTrials((t) => ({ ...t, [l.id]: { answer: a, note: `${a.rows.length.toLocaleString("ja-JP")} 行・列 ${a.columns.join("、")}` } }));
     } catch (e) {
       setTrials((t) => ({ ...t, [l.id]: { note: (e as Error).message } }));
@@ -131,7 +135,9 @@ export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>
   };
   const answerOf = (l: MapLayer) => trials[l.id]?.answer ?? st.results.peek()[`${p.id}${LAYER_SEP}${l.id}`]?.answer ?? null;
   return (
-    <FieldRow label="重ねるレイヤー" note="パネルの問いの上に重ねる（後のレイヤーほど上）。レイヤーごとに元・描き方・更新の間隔・ほかの選択での動き">
+    <FieldRow label="重ねるレイヤー" note={calendar
+      ? "パネルの問いと同じカレンダーに重ねる予定。レイヤーごとに元・列・色・更新の間隔・ほかの選択での動き。見る人はパネルの中のチェックで出す・隠す"
+      : "パネルの問いの上に重ねる（後のレイヤーほど上）。レイヤーごとに元・描き方・更新の間隔・ほかの選択での動き"}>
       <div className="flex w-full flex-col gap-1.5">
         {layers.map((l, i) => {
           const trial = trials[l.id];
@@ -139,10 +145,10 @@ export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>
             <section key={l.id} className="mapLayer flex flex-col gap-0.5 rounded-md border p-2" aria-label={`レイヤー ${i + 1}`}>
               <FieldRow label="題" labelWidth="4.5rem">
                 <Input className="h-7 w-48 text-xs" value={l.title} placeholder={`レイヤー ${i + 1}`} aria-label="レイヤーの題" onChange={(e) => edit(i, { title: e.target.value })} />
-                <Check checked={!l.hidden} onChange={(v) => edit(i, { hidden: v ? undefined : true })}>表示</Check>
+                <Check checked={!l.hidden} onChange={(v) => edit(i, { hidden: v ? undefined : true })}>{calendar ? "はじめから出す" : "表示"}</Check>
                 <span className="flex-1" />
-                <Button variant="ghost" size="icon-xs" aria-label="上へ（下に描く）" title="上へ（下に描く）" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUpIcon /></Button>
-                <Button variant="ghost" size="icon-xs" aria-label="下へ（上に描く）" title="下へ（上に描く）" disabled={i === layers.length - 1} onClick={() => move(i, 1)}><ArrowDownIcon /></Button>
+                <Button variant="ghost" size="icon-xs" aria-label={calendar ? "上へ" : "上へ（下に描く）"} title={calendar ? "上へ" : "上へ（下に描く）"} disabled={i === 0} onClick={() => move(i, -1)}><ArrowUpIcon /></Button>
+                <Button variant="ghost" size="icon-xs" aria-label={calendar ? "下へ" : "下へ（上に描く）"} title={calendar ? "下へ" : "下へ（上に描く）"} disabled={i === layers.length - 1} onClick={() => move(i, 1)}><ArrowDownIcon /></Button>
                 <Button variant="ghost" size="icon-xs" aria-label="このレイヤーを削除" title="このレイヤーを削除" onClick={() => put(layers.filter((_x, k) => k !== i))}><XIcon /></Button>
               </FieldRow>
               <FieldRow label="元" labelWidth="4.5rem">
@@ -165,7 +171,12 @@ export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>
                 <Textarea rows={3} className="font-mono text-xs" value={l.text} aria-label="レイヤーの問い" spellCheck={false}
                   placeholder={l.data ? `SELECT * FROM ${l.data}` : ""} onChange={(e) => edit(i, { text: e.target.value })} />
               </FieldRow>
-              <DrawFields map={l.map} title={l.title || `レイヤー ${i + 1}`} answer={answerOf(l)} onChange={(map) => edit(i, { map })} labelWidth="4.5rem" />
+              {calendar ? (
+                <CalColsFields cols={l.cal ?? newCalCols()} columns={answerOf(l)?.columns ?? (l.data && !l.text.trim() ? st.dataColumns(l.data) : [])}
+                  rows={(answerOf(l)?.rows ?? []) as unknown[][]} labelWidth="4.5rem" onChange={(cal) => edit(i, { cal })} />
+              ) : (
+                <DrawFields map={l.map} title={l.title || `レイヤー ${i + 1}`} answer={answerOf(l)} onChange={(map) => edit(i, { map })} labelWidth="4.5rem" />
+              )}
               <FieldRow label="更新の間隔" labelWidth="4.5rem">
                 {l.lang === "sparql" && !l.data ? <Note>SPARQL の問いは更新の間隔なし</Note> : <TickSelect value={l.tick} onChange={(tick) => edit(i, { tick })} label="レイヤーの更新の間隔" />}
                 {l.data ? (
@@ -180,10 +191,24 @@ export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>
           );
         })}
         <div>
-          <Button variant="outline" size="xs" disabled={layers.length >= MAX_LAYERS} onClick={() => put([...layers, newLayer(layers, p.data || dataNames[0] || "")])}>
+          <Button variant="outline" size="xs" disabled={layers.length >= MAX_LAYERS} onClick={() => put([...layers, newLayer(layers, p.data || dataNames[0] || "", calendar)])}>
             <PlusIcon />レイヤーを追加
           </Button>
+          {calendar ? (
+            <NativeSelect size="sm" className="ml-1.5" value="" aria-label="MIKAGE の表から足す" disabled={layers.length >= MAX_LAYERS} onChange={async (e) => {
+              const id = e.target.value;
+              if (!id) return;
+              setPresetNote("");
+              const got = await st.calendarPresetLayer(id, layers.map((x) => x.id));
+              if (typeof got === "string") setPresetNote(got);
+              else put([...layers, got]);
+            }}>
+              <NativeSelectOption value="">MIKAGE の表から足す…</NativeSelectOption>
+              {CAL_PRESETS.map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.label}</NativeSelectOption>)}
+            </NativeSelect>
+          ) : null}
           {layers.length >= MAX_LAYERS ? <Note className="inline pl-2">{MAX_LAYERS} つまで</Note> : null}
+          {presetNote ? <Note className="pt-1 text-destructive">{presetNote}</Note> : null}
         </div>
       </div>
     </FieldRow>

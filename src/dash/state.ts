@@ -15,7 +15,7 @@ import { type DataLink, type Selection, autoLinks, condsFor, dimsOf, isSatColumn
 import { parameters, quoteName, referenced, selectsAll } from "../sql/text";
 import { dateNames } from "../sql/dates";
 import {
-  type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Layout, type LinkMode, type Panel, type PanelKind, type SelValue, type TreeMode, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql,
+  type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Layout, type LinkMode, type MapLayer, type Panel, type PanelKind, type SelValue, type TreeMode, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql,
   binOf, builtPanel, compact, defaultLink, freeSpot, hashOf, isTreeMode, layoutValue, moveTo, newGauge, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor,
   LAYER_SEP, MAX_DATA, OBS_KINDS, ofPanel, sameAnswer, withLayers,
 } from "./model";
@@ -23,6 +23,7 @@ import { isObsData } from "./obs";
 import type { KeptQuery } from "../sql/plan";
 import { isEmpty, selectorFromText, selectorKey, selectorLabel, selectorText, selectorValues, selectorWhere, selectorWithin } from "./selector";
 import { isPeriod, periodLabel, periodRange, periodWhere } from "./period";
+import { CAL_PRESETS, type PresetMade, newCalendar, presetOf, presetText } from "./calendar";
 import { type Metric, expandMetrics, metricsFor, renameMetric } from "./metrics";
 import { type DrillStep, canDrill, drillBuild, drillSql, levelAt, stepLabel } from "./drill";
 import { newGoal } from "./forecast";
@@ -640,8 +641,9 @@ export function periodConds(n: string, v: string = period.peek()): string[] {
 
 /** パネルを期間で絞る条件（目標・見通しのパネルは期間の始めから見るので絞らない）。 */
 const noPeriod = (_n: string): string[] => [];
-// 動静表・個体のカードも期間で絞らずに読む（期間の前の記録で消失・不在を決める。ますとカードは期間の中だけ）
-const periodFor = (p: Panel) => (p.kind === "goal" || OBS_KINDS.has(p.kind) ? noPeriod : (n: string) => periodOf(n));
+// 動静表・個体のカードも期間で絞らずに読む（期間の前の記録で消失・不在を決める。ますとカードは期間の中だけ）。
+// カレンダーも絞らない（月を出しているのに「7 日」で欠けないように。見ている期間で上の欄の期間を決める側）
+const periodFor = (p: Panel) => (p.kind === "goal" || p.kind === "calendar" || OBS_KINDS.has(p.kind) ? noPeriod : (n: string) => periodOf(n));
 const periodOf = (n: string, v?: string) => periodConds(n, v);
 
 /** データのパネルの全体の答え（期間の中の全部。覚えていればそれ）。 */
@@ -1154,6 +1156,7 @@ export function blankPanel(kind: PanelKind): Panel {
     ...(kind === "list" ? { list: newList() } : {}),
     ...(kind === "selector" ? { selector: newSelector(), dock: "" as const } : {}),
     ...(kind === "goal" ? { goal: newGoal() } : {}),
+    ...(kind === "calendar" ? { calendar: newCalendar() } : {}),
   };
 }
 
@@ -1239,6 +1242,77 @@ export async function addSatellitePositions(): Promise<void> {
   const [w, h] = [8, 8];
   putPanel(satelliteMap(panelId(layout.peek().panels.map((p) => p.id)), name, [0, 0, w, h]));
   status("「衛星の位置」を追加（パネルの編集で変更）");
+}
+
+// ---- カレンダー（MIKAGE の表の予定） ---------------------------------------------------------------------
+
+/** MIKAGE の表の予定をレイヤーにするとき、足したデータ（同じ問いのデータがあればそれを使う。MAX_DATA を超えるものは足さない）。 */
+function presetData(made: PresetMade[], data: DataDef[]): (string | null)[] {
+  return made.map((m) => {
+    const had = data.find((d) => d.text === m.data.text);
+    if (had) return had.name;
+    if (data.length >= MAX_DATA) return null;
+    let name = m.data.name;
+    for (let n = 2; data.some((d) => d.name === name); n++) name = `${m.data.name}${n}`;
+    data.push({ ...m.data, name });
+    return name;
+  });
+}
+
+/** MIKAGE の表の予定のレイヤー（データ name の記録。問いがデータの記録そのままなら text は ""）。 */
+const presetLayer = (id: string, m: PresetMade, name: string, hidden = false): MapLayer => ({
+  id, title: m.title, data: name, lang: "sql", text: m.text ? presetText(m, name) : "", map: [], link: "highlight", cal: m.cols, ...(hidden ? { hidden: true } : {}),
+});
+
+/**
+ * 「パネルを追加 ▸ MIKAGE ▸ 予定のカレンダー」: 選んだ MIKAGE の表の予定を重ねたカレンダーを足す（1 つ目がパネルの問い、ほかは重ねるレイヤー）。
+ * 表ごとのデータ（記録 1 件が 1 行）がなければ足す（予定を押すとその記録を選び、ほかのパネルを絞る・強調する）。
+ */
+export async function addCalendar(ids: string[]): Promise<void> {
+  const want = CAL_PRESETS.filter((x) => ids.includes(x.id));
+  await learnColumns(want.map((x) => x.table));
+  const r = resolver();
+  const found = want.flatMap((x) => { const m = presetOf(x.id, r); return m ? [[x.id, m] as const] : []; });
+  if (!found.length) {
+    status("設定ファイルに予定の表（イベント・撮像依頼・撮像予定・衛星の障害…）なし", "bad");
+    return;
+  }
+  const l = layout.peek();
+  const data = [...l.data];
+  const names = presetData(found.map(([, m]) => m), data);
+  const used = found.map(([id, m], i) => ({ id, m, name: names[i] })).filter((x): x is { id: string; m: PresetMade; name: string } => Boolean(x.name));
+  const left = found.length - used.length;
+  if (!used.length) {
+    status(`データが ${MAX_DATA} 個まで（「データ…」で減らしてから）`, "bad");
+    return;
+  }
+  if (data.length !== l.data.length) setDataDefs(data, l.links);
+  const [first, ...rest] = used;
+  const p = blankPanel("calendar");
+  putPanel({
+    ...p, title: "予定のカレンダー", data: first.name, lang: "sql", text: first.m.text ? presetText(first.m, first.name) : `SELECT * FROM ${quoteName(first.name)}`,
+    build: first.m.text ? null : { group: "", time: "", measure: "count", of: "", split: "" }, link: "highlight",
+    calendar: { ...newCalendar(), ...first.m.cols, name: first.m.title }, ...(rest.length ? { layers: rest.map((x) => presetLayer(x.id, x.m, x.name)) } : {}),
+    note: `MIKAGE の表の予定（${used.map((x) => x.m.title).join("・")}）。予定を押すとその記録を選ぶ`,
+  });
+  status(`「予定のカレンダー」を追加${left ? `（データが ${MAX_DATA} 個までのため ${left} つ足せず）` : ""}（パネルの編集で変更）`, left ? "bad" : undefined);
+}
+
+/** パネルの編集の「MIKAGE の表から足す」: レイヤーを 1 つ（データがなければ足す）。足せなければ理由の文字。 */
+export async function calendarPresetLayer(id: string, taken: string[]): Promise<MapLayer | string> {
+  const x = CAL_PRESETS.find((c) => c.id === id);
+  if (!x) return "不明な予定";
+  await learnColumns([x.table]);
+  const m = presetOf(id, resolver());
+  if (!m) return `設定ファイルに「${x.label}」の表なし`;
+  const l = layout.peek();
+  const data = [...l.data];
+  const [name] = presetData([m], data);
+  if (!name) return `データが ${MAX_DATA} 個まで（「データ…」で減らしてから）`;
+  if (data.length !== l.data.length) setDataDefs(data, l.links);
+  let lid = id;
+  for (let n = 2; taken.includes(lid); n++) lid = `${id}${n}`;
+  return presetLayer(lid, m, name);
 }
 
 /** パネルを入れる（同じ id があれば置き換え、なければ空いているところに足す）。 */
