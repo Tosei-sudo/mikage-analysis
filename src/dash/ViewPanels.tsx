@@ -6,6 +6,7 @@ import { EyeIcon } from "lucide-react";
 import { ActivityIcon, LinkIcon } from "lucide-react"; // MIKAGE とのつながり
 import { CalendarClockIcon, SatelliteIcon } from "lucide-react"; // 撮像計画
 import { ImageIcon } from "lucide-react"; // 画像と地図
+import { MapPinnedIcon, NetworkIcon } from "lucide-react"; // 見せ方（地図の分析・ネットワーク図）
 import { Note, Notice } from "@/components/app";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
@@ -25,6 +26,9 @@ import { NextShot, NextShotFields } from "./views/NextShot";
 import { PlanAccess, PlanAccessFields } from "./views/PlanAccess";
 // 画像と地図
 import { ImageView, ImageViewFields } from "./views/ImageView";
+// 見せ方（地図の分析・ネットワーク図）
+import { SpatialBody, SpatialFields } from "./views/SpatialView";
+import { NetworkBody, NetworkFields } from "./views/NetworkView";
 
 /** 部品の本体に渡すもの。 */
 export interface ViewProps {
@@ -75,6 +79,8 @@ const BODIES: Record<string, ComponentType<ViewProps>> = {
   // 観測記録と基礎情報
 
   // 見せ方
+  spatial: SpatialBody,
+  network: NetworkBody,
 };
 
 /** 部品の見え方の編集欄（あるものだけ。1 行 1 部品）。 */
@@ -93,6 +99,8 @@ const FIELDS: Record<string, ComponentType<ViewFieldsProps>> = {
   // 観測記録と基礎情報
 
   // 見せ方
+  spatial: SpatialFields,
+  network: NetworkFields,
 };
 
 /** 「パネルを追加 ▸ MIKAGE の表示」のアイコン（なければ目。1 行 1 部品）。 */
@@ -111,6 +119,8 @@ export const VIEW_ICONS: Record<string, ReactNode> = {
   // 観測記録と基礎情報
 
   // 見せ方
+  spatial: <MapPinnedIcon />,
+  network: <NetworkIcon />,
 };
 
 export const viewIcon = (id: string): ReactNode => VIEW_ICONS[id] ?? <EyeIcon />;
