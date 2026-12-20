@@ -20,6 +20,7 @@ from mikage.core.plan.satellites import GroundStation, SatelliteSpec, satellite_
 from mikage.core.plan.targets import cells_of  # noqa: E402
 from mikage.core.plan.weather import apply_clouds, cloud_at, CloudSeries, forecast_urls, key_of, CloudForecastConfig  # noqa: E402
 from mikage.core.plan.names import plain  # noqa: E402
+from mikage.core.plan.modes import sensor_catalog_of, sensor_mode_of, with_modes  # noqa: E402
 from datetime import date  # noqa: E402
 
 
@@ -179,7 +180,29 @@ def misc(case):
     }
 
 
-COMMANDS = {"plan": plan, "squint": squint, "outages": outages, "catalog": catalog, "misc": misc}
+MODE_KEYS = ("sensor", "mode", "sar", "kind_name", "daylight", "maxOffNadir", "minOffNadir", "swath", "length", "lookSide", "scenesPerPass",
+             "minInterval", "maxPerDay", "leadTime", "resolution", "primary", "shotsPerPass", "minSunElevation", "maxSquint")
+
+
+def modes(case):
+    problems = []
+    catalogs = [sensor_catalog_of(v, problems, i) for i, v in enumerate(case["catalogs"])]
+    found = []
+    for c, rows in zip(catalogs, case["rows"]):
+        if c is None:
+            continue
+        found.extend(c.modes)
+        found.extend(m for m in (sensor_mode_of(r, c) for r in rows) if m)
+    sats = with_modes([sat_of(d) for d in case["sats"]], found)
+    return {
+        "problems": problems,
+        "modes": [{("kindName" if k == "kind_name" else k): getattr(m, k) for k in MODE_KEYS} for m in found],
+        "sats": [{k: getattr(s, k) for k in SPEC_KEYS} | {"kindName": s.kind_name, "daylight": s.daylight, "resolution": s.resolution,
+                                                          "primary": s.primary} for s in sats],
+    }
+
+
+COMMANDS = {"plan": plan, "squint": squint, "outages": outages, "catalog": catalog, "misc": misc, "modes": modes}
 
 
 def main():

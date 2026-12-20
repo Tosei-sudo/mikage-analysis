@@ -10,6 +10,7 @@ import { attach, leaveOut, onDay, outageOf, outageReason, stopped, summaryText, 
 import { cellsOf, spreadOut } from "../../src/orbit/targets";
 import { applyClouds, cloudAt, DEFAULT_CLOUD_FORECAST, forecastUrls, keyOf } from "../../src/orbit/weather";
 import { plain } from "../../src/orbit/names";
+import { type SensorMode, sensorCatalogOf, sensorModeOf, withModes } from "../../src/orbit/modes";
 import { mikageDir, runPython } from "./py";
 import { type Orbit } from "../../src/orbit/earth";
 
@@ -373,5 +374,51 @@ describe.skipIf(!HAS)("撮像計画の計算が MIKAGE（Python）と同じ", ()
       urls: forecastUrls(DEFAULT_CLOUD_FORECAST, places, 3),
       plain: names.map(plain),
     })).toEqual(py);
+  });
+
+  it("センサーの撮像モード（設定ファイルに書いたもの・表の行・衛星をモードごとに）", () => {
+    const r = rng(55);
+    const base = satellites(r, 6, BASE).map((x, i) => ({ ...x, mode: null, name: `SAT-${i}`, id: `S${i}`, series: i < 2 ? "SER-A" : "SER-B", shotsPerPass: 0 }));
+    const sats = [
+      { ...base[0], sensor: "センサーA" }, { ...base[1] }, { ...base[2], sensor: "センサーB", mode: "スポット" }, { ...base[3], sensor: "センサーB", mode: "なし" },
+      { ...base[4], name: "単独" }, { ...base[5], sensor: "センサーC" },
+    ];
+    const catalogs = [
+      { label: "書いたモード", sensors: [
+        { sensor: "センサーA", maxOffNadir: 40, kind: "SAR", modes: [{ mode: "ストリップ", swath: 30, primary: "はい" }, { name: "スポット", swath: 10, length: 8, maxSquint: 70, minSunElevation: -30 }] },
+        { sensor: "SER-A", lookSide: "右", scenesPerPass: 2.6, kind: true },
+        { sensor: "" }, "x",
+        { sensor: "センサーB", modes: [{ mode: "スポット", maxPerDay: 3.5, shotsPerPass: "2", resolution: 0.5, kind: "  " }, { mode: "広域", swath: 100, primary: 1 }, 5] },
+      ] },
+      { label: "表のモード", url: "https://example.com/arcgis/rest/services/S/FeatureServer/2?f=json", swathUnit: "m", sarPattern: "^S",
+        fields: { sensor: "SENSOR", mode: "MODE", kind: "KIND", swath: "SWATH_M", length: "LEN_M", maxOffNadir: "MAX_OFF", lookSide: "SIDE", primary: "MAIN", leadTime: "LEAD", bad: "x", minOffNadir: "bad name" } },
+      { label: "壊れた", url: "https://example.com/x" },
+      { url: "https://example.com/arcgis/rest/services/S/FeatureServer/3", fields: { mode: "MODE" } },
+      { url: "https://example.com/arcgis/rest/services/S/FeatureServer/4" },
+      [],
+      { sensors: [], sarPattern: "([" },
+    ];
+    const rows = [[], [
+      { SENSOR: "センサーC", MODE: "高分解能", KIND: "SAR", SWATH_M: 5000, LEN_M: "5000", MAX_OFF: "35", SIDE: "L", MAIN: null, LEAD: -1 },
+      { SENSOR: "センサーC", MODE: "標準", KIND: "光学", SWATH_M: 20000, MAX_OFF: 25, MAIN: "既定" },
+      { SENSOR: "", MODE: "名なし" }, { SENSOR: "SER-B", MODE: "", KIND: "SX", SWATH_M: "abc" },
+    ], [], [], [], [], []];
+    const py = runPython<Record<string, unknown>[]>("plan_py.py", [{ cmd: "modes", catalogs, rows, sats }])![0];
+    const problems: string[] = [];
+    const found: SensorMode[] = [];
+    catalogs.forEach((v, i) => {
+      const c = sensorCatalogOf(v, problems, i);
+      if (!c) return;
+      found.push(...c.modes, ...rows[i].map((row) => sensorModeOf(row as Record<string, unknown>, c)).filter((m) => m !== null));
+    });
+    const out = withModes(sats, found);
+    const keys = ["name", "id", "tle1", "tle2", "maxOffNadir", "minOffNadir", "swath", "length", "scenesPerPass", "minInterval", "maxPerDay", "leadTime", "series",
+      "lookSide", "sar", "source", "sensor", "mode", "system", "minSunElevation", "maxSquint", "shotsPerPass", "kindName", "daylight", "resolution"] as const;
+    expect(jsonOf({
+      problems,
+      modes: found,
+      sats: out.map((x) => ({ ...Object.fromEntries(keys.map((k) => [k, x[k] ?? null])), primary: x.primary ?? null })),
+    })).toEqual(py);
+    expect(out.length).toBeGreaterThan(sats.length);
   });
 });

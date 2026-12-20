@@ -51,6 +51,8 @@ export interface SatelliteSpec {
   minSunElevation?: number | null;
   /** 前後の傾きの上限（度。0 は真横だけ）。 */
   maxSquint: number;
+  /** 同じ衛星のモードのうち、ふだん使うもの（modes.withModes。1 行の衛星は印なし）。 */
+  primary?: boolean;
   /** 当たる衛星の障害情報（outages.attach で付ける。時刻は問わない）。 */
   outages?: Outage[];
 }
