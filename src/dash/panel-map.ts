@@ -645,7 +645,9 @@ export class PanelMap {
         for (const f of built.features) f.set("g", key, true);
         // 画像のクイックルック: サムネイルは MIKAGE から（読めたら描き直す）
         let quick: QuickSource | null = null;
-        layer = new VectorLayer({ source: new VectorSource({ features: built.features }), style: this.featureStyle(key, spec, built.scale.color, built.sizeRange, () => quick), renderBuffer: 40, declutter: spec.draw === "obs" });
+        // 名札（見た目の label）は重なるものを間引く（印は間引かない: declutterMode "none"）
+        const labels = Boolean(input.looks?.some((l) => l?.label));
+        layer = new VectorLayer({ source: new VectorSource({ features: built.features }), style: this.featureStyle(key, spec, built.scale.color, built.sizeRange, () => quick), renderBuffer: 40, declutter: spec.draw === "obs" || labels });
         if (spec.draw === "quicklook") quick = quicklookSource(input.data, () => layer.changed());
         g.legend.push({ name: name(spec.name), items: quick?.note ? [...built.scale.legend, ["transparent", quick.note]] : built.scale.legend });
       }
@@ -690,13 +692,13 @@ export class PanelMap {
           let mark = this.iconStyles.get(id);
           if (!mark) {
             if (this.iconStyles.size > 500) this.iconStyles.clear();
-            mark = new Style({ image: new Icon({ img: markCanvas(icon, size, { fill, edge: surface(), ring: sel ? ink() : undefined, ringWidth: 2.5 }, 2), scale: 0.5 }), zIndex: sel ? 10 : 1 });
+            mark = new Style({ image: new Icon({ declutterMode: "none", img: markCanvas(icon, size, { fill, edge: surface(), ring: sel ? ink() : undefined, ringWidth: 2.5 }, 2), scale: 0.5 }), zIndex: sel ? 10 : 1 });
             this.iconStyles.set(id, mark);
           }
           return text ? [mark, new Style({ text })] : mark;
         }
         return new Style({
-          image: new CircleStyle({ radius: sel ? r + 2 : r, fill: new Fill({ color: rgba(c, alpha) }), stroke: new Stroke({ color: sel ? ink() : surface(), width: sel ? 2.5 : 1.2 }) }),
+          image: new CircleStyle({ declutterMode: "none", radius: sel ? r + 2 : r, fill: new Fill({ color: rgba(c, alpha) }), stroke: new Stroke({ color: sel ? ink() : surface(), width: sel ? 2.5 : 1.2 }) }),
           text, zIndex: sel ? 10 : 1,
         });
       }

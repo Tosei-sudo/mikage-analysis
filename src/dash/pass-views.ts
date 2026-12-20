@@ -100,7 +100,7 @@ export function passSats(all: SatelliteSpec[], picked: string[], o: Pick<PassOpt
 /** 衛星の色（描く順）。 */
 export const passColor = (i: number): string => TRACK_COLORS[i % TRACK_COLORS.length];
 
-/** 地図に重ねる行（種類: 地上軌跡・撮像可能な範囲・前後に傾けたとき・衛星の位置・時刻）と、行ごとの見た目（時刻・名前の文字）。 */
+/** 地図に重ねる行（種類: 地上軌跡・撮像可能な範囲・前後に振って撮れる範囲・衛星の位置・時刻）と、行ごとの見た目（時刻・名前の文字）。 */
 export function passLayer(tracks: SatelliteTrack[], at: number | null, ticks: boolean): { columns: string[]; rows: unknown[][]; looks: (Look | null)[]; colors: Record<string, string> } {
   const rows: unknown[][] = [];
   const looks: (Look | null)[] = [];
@@ -120,7 +120,7 @@ export function passLayer(tracks: SatelliteTrack[], at: number | null, ticks: bo
     for (const ring of t.squint) {
       const w = polygonWkt([ring]);
       if (w) {
-        rows.push([w, "前後に傾けたとき", name, ""]);
+        rows.push([w, "前後に振って撮れる範囲", name, ""]);
         looks.push({ opacity: 0.8 });
       }
     }

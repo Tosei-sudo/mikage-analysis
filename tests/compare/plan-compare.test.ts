@@ -462,7 +462,7 @@ describe.skipIf(!HAS)("撮像計画の計算が MIKAGE（Python）と同じ", ()
     });
     expect(problems.slice(0, 20).join("\n")).toBe("");
   });
-  it("衛星パス（地上軌跡・撮像可能な範囲の帯・前後に傾けたとき・時刻の印・一覧の行・日付変更線の切り方）", () => {
+  it("衛星パス（地上軌跡・撮像可能な範囲の帯・前後に振って撮れる範囲・時刻の印・一覧の行・日付変更線の切り方）", () => {
     const r = rng(91);
     const epoch = BASE + 30 * DAY;
     const sides = ["both", "left", "right", "both", "both"] as const;

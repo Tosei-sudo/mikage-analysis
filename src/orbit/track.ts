@@ -116,7 +116,7 @@ export function squintReach(sat: SatelliteSpec, orbit: Orbit, ms: number, maxOff
 
 /**
  * start〜end（ms）の地上軌跡と撮像可能な範囲。TLE を読めなければ null。minSun: 日中だけ撮る衛星は太陽高度がこれ以上
- * （衛星の minSunElevation があればそれ）のところだけ撮る。null は日照を見ない。at: 時点の時刻（前後に傾けたとき撮れるところ）。
+ * （衛星の minSunElevation があればそれ）のところだけ撮る。null は日照を見ない。at: 時点の時刻（前後に振って撮れる範囲を出す）。
  */
 export function satelliteTrack(sat: SatelliteSpec, start: number, end: number, opts: {
   step?: number | null; maxOffNadir?: number | null; minSun?: number | null; at?: number | null;
