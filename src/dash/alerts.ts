@@ -8,10 +8,11 @@ import { autoSpec, build } from "../ui/sql/chart-model";
 import { type Goal, type GoalSpec, forecast, timedValues } from "./forecast";
 import type { Panel, RuleOp } from "./model";
 import { fill, fmtDigits, numOf } from "./values";
+import { unusualCount } from "./obs-unusual";
 
 export type AlertOn = "value" | "rows" | "unusual" | "projected";
 export const ALERT_ON: [AlertOn, string][] = [
-  ["value", "値"], ["rows", "行の数"], ["unusual", "いつもと違う点の数（グラフ）"], ["projected", "見通しの目標・上限に対する割合 %（目標・見通し）"],
+  ["value", "値"], ["rows", "行の数"], ["unusual", "いつもと違う点の数（グラフ・いつもと違う動き）"], ["projected", "見通しの目標・上限に対する割合 %（目標・見通し）"],
 ];
 export type AlertLevel = "warn" | "bad";
 export const ALERT_LEVELS: [AlertLevel, string][] = [["warn", "注意（黄）"], ["bad", "警告（赤）"]];
@@ -75,6 +76,7 @@ export function goalFor(spec: GoalSpec, a: Answer, now: number): { goal: Goal | 
 export function panelValue(p: Panel, a: Answer, rule: Pick<AlertRule, "on" | "column">, now = Date.now()): number | null {
   if (rule.on === "rows") return a.rows.length;
   if (rule.on === "unusual") {
+    if (p.kind === "obsUnusual") return unusualCount(p.obs, a, now);
     if (p.kind !== "chart" || !p.chart?.opts?.unusual) return null;
     const spec = chartFromNote(p.chart, a.columns) ?? autoSpec(a.columns, a.rows);
     const m = build(a.columns, a.rows, a.rows.map((_r, i) => i), spec);

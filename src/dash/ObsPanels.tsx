@@ -17,20 +17,21 @@ import * as masters from "./masters";
 import * as st from "./state";
 
 /** 期間（上の欄の期間。なしは記録の最初から最後まで）。 */
-function rangeNow(): [string, string] | undefined {
+export function rangeNow(): [string, string] | undefined {
   const v = st.period.value;
   if (!v || v === "all") return undefined;
   return periodRange(v);
 }
 
 /** 個体 ID → 個体名（分類の既知の個体）。 */
-function memberNames(): Map<string, string> {
+export function memberNames(): Map<string, string> {
   return new Map((masters.taxonomy.value?.members ?? []).map((m) => [m.id, m.name]));
 }
 
 /** 観測記録の列と記録（列が足りなければ理由）。 */
-function useObs(p: Panel, a: Answer): { cols: ObsCols; list: ObsRow[]; problem: string } {
-  const names = memberNames();
+export function useObs(p: Panel, a: Answer): { cols: ObsCols; list: ObsRow[]; problem: string } {
+  const tax = masters.taxonomy.value;
+  const names = useMemo(() => memberNames(), [tax]);
   return useMemo(() => {
     const cols = obsColumns(a.columns, p.obs ?? {});
     if (!cols.present && !cols.unseen) return { cols, list: [], problem: "在不在（PRESENT）の列なし。観測記録のデータを元に（「データ…」）" };
@@ -194,7 +195,7 @@ function specsOfCard(c: Card): [string, string][] {
 const POINT = /^\s*POINT\s*(?:Z|M|ZM)?\s*\(\s*(-?[\d.]+)\s+(-?[\d.]+)/i;
 
 /** 記録の場所の言葉（地名の列 → 地名の OBJECTID を地名に → 形状の緯度経度）。 */
-function placeOf(a: Answer, cols: ObsCols, row: number): string {
+export function placeOf(a: Answer, cols: ObsCols, row: number): string {
   const r = a.rows[row];
   const at = (c: string) => (c ? a.columns.indexOf(c) : -1);
   const v = (c: string) => { const i = at(c); return i >= 0 && r[i] !== null && r[i] !== undefined ? String(r[i]).trim() : ""; };
@@ -208,7 +209,7 @@ function placeOf(a: Answer, cols: ObsCols, row: number): string {
   return m ? `${Number(m[2]).toFixed(4)}, ${Number(m[1]).toFixed(4)}` : "";
 }
 
-function imageOf(a: Answer, cols: ObsCols, row: number): string {
+export function imageOf(a: Answer, cols: ObsCols, row: number): string {
   const r = a.rows[row];
   const v = (c: string) => { const i = c ? a.columns.indexOf(c) : -1; return i >= 0 && r[i] !== null && r[i] !== undefined ? String(r[i]).trim() : ""; };
   return [v(cols.image), v(cols.satellite)].filter(Boolean).join("・");

@@ -15,7 +15,7 @@ import { type DataLink, type Selection, autoLinks, condsFor, dimsOf, isSatColumn
 import { parameters, quoteName, referenced, selectsAll } from "../sql/text";
 import { dateNames } from "../sql/dates";
 import {
-  type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Layout, type LinkMode, type MapLayer, type Panel, type PanelKind, type SelValue, type TreeMode, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql,
+  type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Layout, type LinkMode, type MapLayer, type ObsKind, type Panel, type PanelKind, type SelValue, type TreeMode, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql,
   binOf, builtPanel, compact, defaultLink, freeSpot, hashOf, isTreeMode, layoutValue, moveTo, newGauge, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor,
   LAYER_SEP, MAX_DATA, OBS_KINDS, ofPanel, sameAnswer, withLayers,
 } from "./model";
@@ -444,7 +444,7 @@ function selectorSelection(p: Panel, v: SelValue | null): Selection | null {
 function loadMasters(panels: Panel[] = layout.peek().panels): void {
   // 動静表・個体のカードは個体名・分類の並び・諸元（分類体系）、カードは地名も
   const want = [...new Set(panels.flatMap((p): masters.MasterKind[] => (p.kind === "selector" && p.selector && isTreeMode(p.selector.mode) ? [p.selector.mode as masters.MasterKind]
-    : p.kind === "presence" ? ["taxonomy"] : p.kind === "card" ? ["taxonomy", "area"] : [])))];
+    : p.kind === "presence" ? ["taxonomy"] : OBS_KINDS.has(p.kind) ? ["taxonomy", "area"] : [])))];
   if (!want.includes("satellite") && satLinked()) want.push("satellite");
   // 衛星名でつないでいれば、別名が読めたら全部を問い直す（つなぐ列の条件も衛星カタログの別名で比べるため）
   if (want.length) void masters.load(want, () => (want.includes("satellite") && satLinked() ? (refreshTrees(), relink()) : reselectTrees()));
@@ -1174,11 +1174,12 @@ export function blankTree(mode: TreeMode): Panel {
 }
 
 /** MIKAGE の観測記録の見方のパネル（動静表・個体・分類のカード）。元は観測記録らしいデータ（在不在の列があるもの。なければ 1 つ目）。 */
-export function blankObs(kind: "presence" | "card"): Panel {
+export function blankObs(kind: ObsKind): Panel {
   const data = obsData();
   const p = blankPanel(kind);
   const [w, h] = DEFAULT_SIZE[kind];
-  return { ...p, ...freeSpot(layout.peek().panels, w, h), w, h, data, title: kind === "presence" ? "動静表" : "個体のカード", obs: {} };
+  const title = { presence: "動静表", card: "個体のカード", obsTrend: "活動の推移", obsUnusual: "いつもと違う動き", obsChange: "2 時期の変化", obsParts: "可動部" }[kind];
+  return { ...p, ...freeSpot(layout.peek().panels, w, h), w, h, data, title, obs: {} };
 }
 
 /** 観測記録らしいデータ（在不在の列があるもの。なければ 1 つ目）。 */
