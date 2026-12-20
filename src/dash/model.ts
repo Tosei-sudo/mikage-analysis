@@ -18,6 +18,7 @@ import { type DrillSpec, type ThroughSpec, drillOf, throughOf } from "./drill";
 import { type CompareHow, isCompareHow } from "./compare";
 import { type SpatialSpec, spatialAgg, spatialOf, spatialSql } from "./spatial";
 import { type TimebarSpec, timebarOf } from "./timebar";
+import type { WebMapRef } from "./webmap";
 import { type RouletteSpec, rouletteOf, rouletteSql } from "./roulette";
 import { type CalCols, type CalendarSpec, calColsOf, calendarOf } from "./calendar";
 
@@ -454,6 +455,23 @@ export interface Layout {
   timebar?: TimebarSpec;
   /** 使い方（"" か なしは手元。"wall" は大画面: 入力の部品は表示だけ）。 */
   use?: DashUse;
+  /** 重ねる ArcGIS Web マップ（開くたびに読んで、中のレイヤーを表 WM_… にする。dash/webmaps.ts）。 */
+  webMaps?: WebMapRef[];
+}
+/** 1 つのダッシュボードの Web マップの上限。 */
+export const MAX_WEB_MAPS = 8;
+
+/** 保存した Web マップ（アイテムの URL …/sharing/rest/content/items/<ID> だけ）。 */
+export function webMapsOf(v: unknown): WebMapRef[] {
+  const out: WebMapRef[] = [];
+  for (const x of Array.isArray(v) ? v : []) {
+    if (!isObj(x) || typeof x.url !== "string") continue;
+    const url = x.url.trim().replace(/\/+$/, "");
+    if (!/^https?:\/\/[^\s?#]+\/sharing\/rest\/content\/items\/[0-9a-f]{32}$/i.test(url) || out.some((y) => y.url.toLowerCase() === url.toLowerCase())) continue;
+    out.push({ url, title: str(x.title, "Web マップ", 200) });
+    if (out.length >= MAX_WEB_MAPS) break;
+  }
+  return out;
 }
 
 // ---- 色のルール（表・グラフ・地図） -------------------------------------------------------------------
@@ -862,10 +880,12 @@ export function parseLayout(v: unknown, problems: string[] = []): Layout {
   const alerts = alertsOf(v.alerts, panels, problems);
   const timebar = timebarOf(v.timebar);
   const use: DashUse = v.use === "wall" ? "wall" : "";
+  const webMaps = webMapsOf(v.webMaps);
   return {
     format: DASH_FORMAT, version: DASH_VERSION, refresh, height, params, data, links, panels: compact(fixStacks(panels)), ...(theme ? { theme } : {}), ...(splash.trim() ? { splash } : {}),
     ...(period ? { period } : {}), ...(bookmarks.length ? { bookmarks } : {}),
     ...(metrics.length ? { metrics } : {}), ...(alerts.length ? { alerts } : {}), ...(timebar ? { timebar } : {}), ...(use ? { use } : {}),
+    ...(webMaps.length ? { webMaps } : {}),
   };
 }
 
@@ -1124,6 +1144,7 @@ export function layoutValue(l: Layout): Layout {
     ...(l.metrics?.length ? { metrics: l.metrics } : {}),
     ...(l.alerts?.length ? { alerts: l.alerts.filter((a) => l.panels.some((p) => p.id === a.panel)) } : {}),
     ...(l.timebar ? { timebar: l.timebar } : {}), ...(l.use ? { use: l.use } : {}),
+    ...(l.webMaps?.length ? { webMaps: l.webMaps } : {}),
   };
 }
 

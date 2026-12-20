@@ -10,7 +10,7 @@ import { CameraIcon, FilePenLineIcon, MegaphoneIcon, SatelliteDishIcon } from "l
 import { FileOutputIcon, FileTextIcon, GaugeIcon, KanbanIcon, LandPlotIcon } from "lucide-react"; // 入力の部品（追加）
 import { FerrisWheelIcon } from "lucide-react"; // 隠し部品
 import { CalendarDaysIcon } from "lucide-react"; // カレンダー
-import { CogIcon, GitCompareArrowsIcon, RadarIcon, TrendingUpIcon } from "lucide-react"; // 観測記録の分析
+import { CogIcon, GitCompareArrowsIcon, LayersIcon, RadarIcon, TrendingUpIcon } from "lucide-react"; // 観測記録の分析・重ねるレイヤー
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
@@ -52,6 +52,7 @@ import { PartsBody } from "./PartsPanel";
 import { RouletteBody, blankRoulette, rouletteShown } from "./RoulettePanel";
 import { CalendarBody } from "./CalendarPanel";
 import { CalendarAddDialog, calendarAddOpen } from "./CalendarFields";
+import { OverlayAddDialog, overlayAddOpen } from "./OverlayFields"; // MIKAGE の重ねるレイヤー
 import { secretStep } from "./roulette";
 
 /** 入力の部品のアイコン（なければ鉛筆。1 行 1 部品）。 */
@@ -566,6 +567,11 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
                 onSelect={() => { calendarAddOpen.value = true; }}>
                 <CalendarDaysIcon />予定のカレンダー
               </DropdownMenuItem>
+              <DropdownMenuItem id="addOverlays" className="mikagePart"
+                title="画像の評価・不可範囲・建物・ジオフェンス・参考情報・イベントの範囲・撮像依頼を MIKAGE と同じ色で重ねた地図"
+                onSelect={() => { overlayAddOpen.value = true; }}>
+                <LayersIcon />MIKAGE の重ねるレイヤー
+              </DropdownMenuItem>
               <DropdownMenuItem id="addSatPositions" className="mikagePart" disabled={!satCatalog}
                 title={satCatalog ? "衛星カタログの衛星の今の位置と前後 15 分の軌跡（1 秒ごと。種別で色分け、障害・古い TLE に色）" : "設定ファイルに衛星カタログ（satelliteCatalogs）なし"}
                 onSelect={() => st.addSatellitePositions()}>
@@ -833,6 +839,7 @@ export function DashView() {
       {st.opening.value && !it ? <div className="m-auto"><Spinner /></div> : it ? <Board /> : <List />}
       <PanelEditor />
       <CalendarAddDialog />
+      <OverlayAddDialog />
       <SettingsDialog />
       <DataDialog />
       <AddDialog />

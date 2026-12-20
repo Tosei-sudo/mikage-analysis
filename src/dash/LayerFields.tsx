@@ -15,6 +15,7 @@ import {
 import * as st from "./state";
 import { CAL_PRESETS, newCalCols } from "./calendar";
 import { CalColsFields } from "./CalendarFields";
+import { OverlayPresetSelect } from "./OverlayFields"; // MIKAGE の重ねるレイヤー
 
 /** 更新の間隔の説明（パネル・レイヤー）。 */
 export const TICK_NOTE = "ページの中で計算し直す（サーバーには問い合わせない。NOW()・SAT_ で始まる衛星の関数の値が進む）。パネル・データの編集の窓を開いている間・ページが隠れている間は止める";
@@ -206,7 +207,7 @@ export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>
               <NativeSelectOption value="">MIKAGE の表から足す…</NativeSelectOption>
               {CAL_PRESETS.map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.label}</NativeSelectOption>)}
             </NativeSelect>
-          ) : null}
+          ) : <OverlayPresetSelect layers={layers} put={put} disabled={layers.length >= MAX_LAYERS} onNote={setPresetNote} />}
           {layers.length >= MAX_LAYERS ? <Note className="inline pl-2">{MAX_LAYERS} つまで</Note> : null}
           {presetNote ? <Note className="pt-1 text-destructive">{presetNote}</Note> : null}
         </div>

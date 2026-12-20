@@ -17,7 +17,7 @@ import { dateNames } from "../sql/dates";
 import {
   type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Layout, type LinkMode, type MapLayer, type ObsKind, type Panel, type PanelKind, type SelValue, type TreeMode, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql,
   binOf, builtPanel, compact, defaultLink, freeSpot, hashOf, isTreeMode, layoutValue, moveTo, newGauge, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor,
-  LAYER_SEP, MAX_DATA, OBS_KINDS, ofPanel, sameAnswer, withLayers,
+  LAYER_SEP, MAX_DATA, MAX_WEB_MAPS, OBS_KINDS, ofPanel, sameAnswer, withLayers,
 } from "./model";
 import { isObsData } from "./obs";
 import type { KeptQuery } from "../sql/plan";
@@ -38,6 +38,8 @@ import { browserClient } from "../sql/client";
 import { esriColumns } from "../sql/esri-read";
 import * as masters from "./masters";
 import { COLUMN_NAMES, guessColumn, treeSelector } from "./trees";
+import { ensureWebMaps, webMapsReady } from "./webmaps";
+import type { WebMapRef } from "./webmap";
 
 export interface PanelResult {
   state: "running" | "done" | "error" | "many";
@@ -339,6 +341,22 @@ export function schedule(ids: string[], force = false): void {
 
 /** すべて問い直す（データは読み直す）。 */
 export function runAll(): void {
+  // 重ねる Web マップ: 表（WM_…）がそろってから（開いたときに 1 度読む。読めなかったものは問題に出して、ほかは動かす）
+  const maps = layout.peek().webMaps;
+  if (!webMapsReady(maps)) {
+    const l = layout.peek();
+    void ensureWebMaps(maps).then((said) => {
+      if (layout.peek() !== l) return;
+      const fresh = said.filter((x) => !problems.peek().includes(x));
+      if (fresh.length) problems.value = [...problems.peek(), ...fresh];
+      runAllNow();
+    });
+    return;
+  }
+  runAllNow();
+}
+
+function runAllNow(): void {
   refreshPresets();
   loadMasters();
   loadData(layout.peek().data.map((d) => d.name));
@@ -2041,6 +2059,13 @@ export function timeExtent(): [string, string] | null {
 }
 
 /** 指標・知らせ・時刻の帯を変える（指標を変えたらパネルを問い直す）。 */
+/** 重ねる Web マップを覚える（ダッシュボードを開くたびに読んで表にする）。 */
+export function keepWebMap(ref: WebMapRef): void {
+  const l = layout.peek();
+  if ((l.webMaps ?? []).some((x) => x.url.toLowerCase() === ref.url.toLowerCase())) return;
+  change({ ...l, webMaps: [...(l.webMaps ?? []), ref].slice(0, MAX_WEB_MAPS) });
+}
+
 export function setAdvanced(patch: Partial<Pick<Layout, "metrics" | "alerts" | "timebar">>): void {
   const before = layout.peek();
   const next: Layout = { ...before, ...patch };
