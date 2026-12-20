@@ -3,7 +3,7 @@
 // 決まりは views.ts の頭に。見るだけ（書くのは入力の部品）。
 import { useEffect, type ComponentType, type ReactNode } from "react";
 import { EyeIcon } from "lucide-react";
-import { ActivityIcon, LinkIcon } from "lucide-react"; // MIKAGE とのつながり
+import { ActivityIcon, BellIcon, LinkIcon, UsersRoundIcon } from "lucide-react"; // MIKAGE とのつながり
 import { Note, Notice } from "@/components/app";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
@@ -18,6 +18,8 @@ import {
 // MIKAGE とのつながり（連動・分担・通知・接続）
 import { FollowFields, FollowView } from "./views/Follow";
 import { ConnectionsFields, ConnectionsView } from "./views/Connections";
+import { AssignmentsFields, AssignmentsView } from "./views/Assignments";
+import { NoticesFields, NoticesView } from "./views/Notices";
 
 /** 部品の本体に渡すもの。 */
 export interface ViewProps {
@@ -57,6 +59,8 @@ const BODIES: Record<string, ComponentType<ViewProps>> = {
   // MIKAGE とのつながり（連動・分担・通知・接続）
   follow: FollowView,
   connections: ConnectionsView,
+  assignments: AssignmentsView,
+  notices: NoticesView,
 
   // 撮像計画
 
@@ -72,6 +76,8 @@ const FIELDS: Record<string, ComponentType<ViewFieldsProps>> = {
   // MIKAGE とのつながり（連動・分担・通知・接続）
   follow: FollowFields,
   connections: ConnectionsFields,
+  assignments: AssignmentsFields,
+  notices: NoticesFields,
 
   // 撮像計画
 
@@ -87,6 +93,8 @@ export const VIEW_ICONS: Record<string, ReactNode> = {
   // MIKAGE とのつながり（連動・分担・通知・接続）
   follow: <LinkIcon />,
   connections: <ActivityIcon />,
+  assignments: <UsersRoundIcon />,
+  notices: <BellIcon />,
 
   // 撮像計画
 
