@@ -4,10 +4,13 @@ import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { cellText } from "../../sql/csv";
 import { clockText, dayText, msOfText, partsOf } from "../../core/zone";
 import { type Unusual, type UnusualOpt, labelTime, unusualOf, unusualOptOf, unusualByName } from "./chart-unusual";
+import { type MoreKind, type MoreModel, type MoreSpec, MORE_KINDS, buildMore, isMoreKind, moreMarkKeys, moreSeries } from "./chart-more";
 
-export type ChartKind = "bar" | "line" | "area" | "scatter" | "hist" | "pie" | "heat";
+export type ChartKind = "bar" | "line" | "area" | "scatter" | "hist" | "pie" | "heat" | MoreKind;
 export const CHART_KINDS: [ChartKind, string][] = [
   ["bar", "棒"], ["line", "折れ線"], ["area", "面"], ["scatter", "散布図"], ["hist", "ヒストグラム"], ["pie", "円"], ["heat", "カレンダーヒート"],
+  // 足した形（サンキー・ツリーマップ・サンバースト・箱ひげ・レーダー・タイムライン。chart-more.ts）
+  ...MORE_KINDS,
 ];
 export const isChartKind = (v: unknown): v is ChartKind => CHART_KINDS.some(([k]) => k === v);
 
@@ -110,6 +113,8 @@ export interface ChartSpec {
   ys: number[];
   /** 色分けの列（-1 はなし）。 */
   color: number;
+  /** 2 段目からの列（サンキー・ツリーマップ・サンバースト。chart-more.ts）。 */
+  levels?: number[];
   /** 系列ごとの色（系列の名前 → #rrggbb。ないものは決まった順の色）。 */
   colors?: Record<string, string>;
   legend?: LegendMode;
@@ -222,7 +227,10 @@ export type Model =
   | ({ kind: "bar" } & BarLike) | ({ kind: "pie" } & BarLike)
   | { kind: "hist"; bins: Bin[]; lo: number; hi: number; note: string; labelWidth: number; stats: Stats }
   | ({ kind: "line" } & XyLike) | ({ kind: "area" } & XyLike) | ({ kind: "scatter" } & XyLike)
-  | { kind: "heat"; rowNames: string[]; colNames: string[]; cells: Cell[]; max: number; note: string; labelWidth: number; stats: Stats };
+  | { kind: "heat"; rowNames: string[]; colNames: string[]; cells: Cell[]; max: number; note: string; labelWidth: number; stats: Stats }
+  | MoreModel;
+/** 足した形の中身か（chart-more.ts）。 */
+export const isMoreModel = (m: Model): m is MoreModel => isMoreKind(m.kind);
 export type XyModel = Model & { kind: "line" | "area" | "scatter" };
 
 const num = (v: unknown) => (isNum(v) ? v : typeof v === "bigint" ? Number(v) : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : NaN);
@@ -348,6 +356,7 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
   if (spec.x < 0 || spec.x >= columns.length) return null;
   if (frame && frame.kind !== spec.kind) frame = null;
   if (!view.length && !frame) return null;
+  if (isMoreKind(spec.kind)) return buildMore(columns, rows, view, spec as MoreSpec, frame as MoreModel | null);
   const opts = spec.opts ?? {};
   if (spec.kind === "bar" || spec.kind === "pie") {
     const pie = spec.kind === "pie";
@@ -549,6 +558,7 @@ function heatModel(columns: string[], rows: SqlValue[][], view: number[], spec: 
 
 /** 系列の名前（凡例・色の決め方の並び。「その他」は other）。円は項目ごと。 */
 export function seriesOf(model: Model): { name: string; other: boolean }[] {
+  if (isMoreModel(model)) return moreSeries(model);
   if (model.kind === "pie") return model.bars.map((b) => ({ name: b.label, other: b.label === "その他" }));
   if (model.kind === "bar") return model.series.map((name, i) => ({ name, other: i === model.otherAt }));
   if (model.kind === "hist") return [{ name: "件数", other: false }];
@@ -560,6 +570,7 @@ type MarkKey = [string, { x: unknown; y: number; series: string; row: number | n
 
 /** 印ごとの [鍵, 中身]（ダッシュボードの式 style(x) に渡す。x は横軸の値、y は縦軸の値、series は系列、row は元の行の番号）。 */
 export function markKeys(model: Model, columns: string[], rows: SqlValue[][], spec: ChartSpec): MarkKey[] {
+  if (isMoreModel(model)) return moreMarkKeys(model);
   if (model.kind === "bar" || model.kind === "pie") return model.bars.flatMap((b, i) => b.values.map((v, s) => [`b${i}.${s}`, { x: b.label, y: v, series: model.series[s], row: b.rows[0] ?? null }] as MarkKey));
   if (model.kind === "hist") return model.bins.map((b, i) => [`h${i}`, { x: `${fmtNum(b.lo)} 〜 ${fmtNum(b.hi)}`, y: b.rows.length, series: "件数", row: b.rows[0] ?? null }]);
   if (model.kind === "heat") return model.cells.map((c, i) => [`m${i}`, { x: `${model.rowNames[c.r]}・${model.colNames[c.c]}`, y: c.value, series: "", row: c.rows[0] ?? null }]);

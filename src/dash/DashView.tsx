@@ -53,6 +53,7 @@ import { RouletteBody, blankRoulette, rouletteShown } from "./RoulettePanel";
 import { CalendarBody } from "./CalendarPanel";
 import { CalendarAddDialog, calendarAddOpen } from "./CalendarFields";
 import { OverlayAddDialog, overlayAddOpen } from "./OverlayFields"; // MIKAGE の重ねるレイヤー
+import { TimelineMenu } from "./TimelineMenu";
 import { secretStep } from "./roulette";
 
 /** 入力の部品のアイコン（なければ鉛筆。1 行 1 部品）。 */
@@ -567,8 +568,9 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
                 onSelect={() => { calendarAddOpen.value = true; }}>
                 <CalendarDaysIcon />予定のカレンダー
               </DropdownMenuItem>
+              <TimelineMenu />
               <DropdownMenuItem id="addOverlays" className="mikagePart"
-                title="画像の評価・不可範囲・建物・ジオフェンス・参考情報・イベントの範囲・撮像依頼を MIKAGE と同じ色で重ねた地図"
+                title="画像の評価・不可範囲・建物・ジオフェンス・参考情報・イベントの範囲・撮像依頼と ArcGIS Web マップのレイヤーを MIKAGE・Web マップと同じ色で重ねた地図"
                 onSelect={() => { overlayAddOpen.value = true; }}>
                 <LayersIcon />MIKAGE の重ねるレイヤー
               </DropdownMenuItem>

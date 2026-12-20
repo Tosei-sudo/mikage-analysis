@@ -13,6 +13,8 @@ export interface NoteChart {
   x: string;
   ys: string[];
   color: string;
+  /** 2 段目からの列の名前（サンキー・ツリーマップ・サンバースト）。 */
+  levels?: string[];
   /** 系列ごとの色（系列の名前 → #rrggbb）。 */
   colors?: Record<string, string>;
   /** 凡例（auto・show・hide）。 */
@@ -104,7 +106,7 @@ export function parseNote(text: string, problems: string[] = []): Note {
       title: str(e.title, `問い ${i + 1}`), lang: e.lang === "sparql" ? "sparql" : "sql", text: e.text,
       values: isObj(e.values) ? Object.fromEntries(Object.entries(e.values).filter(([, x]) => typeof x === "string")) as Record<string, string> : {},
       view: e.view === "chart" || e.view === "map" ? e.view : "table",
-      chart: c ? chartLook({ kind: c.kind as NoteChart["kind"], x: str(c.x), ys: Array.isArray(c.ys) ? c.ys.filter((y): y is string => typeof y === "string") : [], color: str(c.color) }, c) : null,
+      chart: c ? chartLook({ kind: c.kind as NoteChart["kind"], x: str(c.x), ys: Array.isArray(c.ys) ? c.ys.filter((y): y is string => typeof y === "string") : [], color: str(c.color), ...levelsOf(c.levels) }, c) : null,
       map: map.filter((m): m is LayerSpec => Boolean(m)),
       ...(isObj(e.analysis) && typeof e.analysis.kind === "string" && typeof e.analysis.layer === "string" ? { analysis: e.analysis as NoteAnalysis } : {}),
     });
@@ -120,20 +122,27 @@ function chartLook<T extends object>(base: T, v: { colors?: unknown; legend?: un
   return { ...base, ...(colors ? { colors } : {}), ...(legend ? { legend } : {}), ...(opts ? { opts } : {}) };
 }
 
-type SpecLike = { kind: NoteChart["kind"]; x: number; ys: number[]; color: number; colors?: Record<string, string>; legend?: "auto" | "show" | "hide"; opts?: ChartOpts };
+/** 段の列の名前（読めるものだけ。空ならなし）。 */
+const levelsOf = (v: unknown): { levels?: string[] } => {
+  const l = Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.length > 0).slice(0, 8).map((x) => x.slice(0, 200)) : [];
+  return l.length ? { levels: l } : {};
+};
+
+type SpecLike = { kind: NoteChart["kind"]; x: number; ys: number[]; color: number; levels?: number[]; colors?: Record<string, string>; legend?: "auto" | "show" | "hide"; opts?: ChartOpts };
 
 /** グラフの決め方（列の番号）→ ノート（列の名前）。 */
 export function chartToNote(spec: SpecLike, columns: string[]): NoteChart {
   const name = (i: number) => (i >= 0 && i < columns.length ? columns[i] : "");
-  return chartLook({ kind: spec.kind, x: name(spec.x), ys: spec.ys.map(name), color: name(spec.color) }, spec);
+  return chartLook({ kind: spec.kind, x: name(spec.x), ys: spec.ys.map(name), color: name(spec.color), ...levelsOf((spec.levels ?? []).map(name)) }, spec);
 }
 
-/** ノートのグラフ → 列の番号（列がなければ null）。 */
+/** ノートのグラフ → 列の番号（列がなければ null。段の列でないものは落とす）。 */
 export function chartFromNote(c: NoteChart, columns: string[]): SpecLike | null {
   const at = (n: string) => (n ? columns.indexOf(n) : -1);
   const x = at(c.x);
   if (x < 0) return null;
   const ys = c.ys.map(at);
   if (c.ys.some((n, k) => n && ys[k] < 0)) return null;
-  return chartLook({ kind: c.kind, x, ys: ys.length ? ys : [-1], color: at(c.color) }, c);
+  const levels = (c.levels ?? []).map(at).filter((i) => i >= 0);
+  return chartLook({ kind: c.kind, x, ys: ys.length ? ys : [-1], color: at(c.color), ...(levels.length ? { levels } : {}) }, c);
 }

@@ -25,6 +25,8 @@ import { csvText, tsvText } from "../../sql/csv";
 import { AnalysisError } from "../../sql/engine";
 import { CHART_KINDS, Chart, ChartSpec, autoSpec, build, columnKinds } from "./Chart";
 import { ChartLookButton } from "./ChartLook";
+import { MORE_HINT, MoreColumns, colsOf, specOfCols } from "./ChartMoreFields";
+import { isMoreKind, switchKind } from "./chart-more";
 import { chartPng, chartPptx } from "./chart-export";
 import { fileStamp, saveCsv, saveText } from "../../export/save";
 import { ResultTable, viewOf } from "./ResultTable";
@@ -438,10 +440,14 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
         <div className="chartPane flex min-h-0 flex-1 flex-col gap-1.5">
           <Bar className="chartBar gap-x-3">
             <InlineField label="グラフの種類">
-              <NativeSelect size="sm" value={chart.kind} onChange={(e) => setChart({ kind: e.target.value as ChartSpec["kind"] })}>
+              <NativeSelect size="sm" value={chart.kind} onChange={(e) => setSpec(switchKind(chart, e.target.value as ChartSpec["kind"], kinds))}>
                 {CHART_KINDS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
               </NativeSelect>
             </InlineField>
+            {isMoreKind(chart.kind) ? (
+              <MoreColumns kind={chart.kind} columns={r.columns} kindOf={(c) => kinds[r.columns.indexOf(c)]} value={colsOf(chart, r.columns)}
+                onChange={(v) => setChart(specOfCols(v, r.columns))} />
+            ) : <>
             <InlineField label={chart.kind === "bar" || chart.kind === "pie" ? "項目" : chart.kind === "heat" ? "日時" : "横軸"}>
               <NativeSelect size="sm" value={chart.x} onChange={(e) => setChart({ x: Number(e.target.value) })}>{colOptions()}</NativeSelect>
             </InlineField>
@@ -459,7 +465,8 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
                 </NativeSelect>
               </InlineField>
             ) : null}
-            <Note>{chart.kind === "scatter" || chart.kind === "line" || chart.kind === "area" ? "ドラッグで範囲を選択。" : "印をクリックでその行を選択。"}Shift・Ctrl で追加</Note>
+            </>}
+            <Note title={isMoreKind(chart.kind) ? MORE_HINT[chart.kind] : undefined}>{chart.kind === "scatter" || chart.kind === "line" || chart.kind === "area" ? "ドラッグで範囲を選択。" : "印をクリックでその行を選択。"}Shift・Ctrl で追加</Note>
             <span className="ml-auto" />
             <ChartLookButton kind={chart.kind} value={chart} onChange={(v) => setSpec({ ...chart, colors: v.colors, legend: v.legend, opts: v.opts })}
               model={() => build(r.columns, r.rows, view, chart)} />
