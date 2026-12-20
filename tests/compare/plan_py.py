@@ -22,6 +22,7 @@ from mikage.core.plan.weather import apply_clouds, cloud_at, CloudSeries, foreca
 from mikage.core.plan.names import plain  # noqa: E402
 from mikage.core.plan.modes import sensor_catalog_of, sensor_mode_of, with_modes  # noqa: E402
 from mikage.core.plan.scene import ground_state_at, pass_shapes  # noqa: E402
+from mikage.core.cloud_cover import map_grid  # noqa: E402
 from mikage.core.plan.track import (  # noqa: E402
     reach_angles, satellite_track, step_for, tick_minutes, track_rows, track_shapes, track_ticks, wrap_line, wrap_polygon,
 )
@@ -245,7 +246,34 @@ def track(case):
     }
 
 
-COMMANDS = {"track": track, "shapes": shapes, "plan": plan, "squint": squint, "outages": outages, "catalog": catalog, "misc": misc, "modes": modes}
+def _module_values(path, names):
+    """QGIS のいるモジュール（読み込めない）から、決まりの値と関数を文として読む（ast）。"""
+    import ast
+    with open(os.path.join(os.environ["MIKAGE_DIR"], path), encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    out = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and getattr(node.targets[0], "id", "") in names:
+            out[node.targets[0].id] = ast.literal_eval(node.value)
+        elif isinstance(node, ast.FunctionDef) and node.name in names:
+            scope = {"math": math}
+            exec(compile(ast.Module([node], []), path, "exec"), scope)
+            out[node.name] = scope[node.name]
+    return out
+
+
+def clouds(case):
+    """雲量マップ: 地図の範囲の格子（map_grid）、見た目の段（qgis_io/cloud_layer.py）、再生の間隔と予報からの差の文（ui/cloud_dock.py）。"""
+    layer = _module_values("mikage/qgis_io/cloud_layer.py", ("STYLES", "STYLE_LABELS"))
+    dock = _module_values("mikage/ui/cloud_dock.py", ("FRAME_MS", "lead_text"))
+    return {
+        "grids": [list(map_grid(*b, **({"side": side} if side else {}))) for b, side in case["boxes"]],
+        "styles": layer["STYLES"], "labels": layer["STYLE_LABELS"], "frame": dock["FRAME_MS"],
+        "leads": [dock["lead_text"](ms, math.nan if issued is None else issued) for ms, issued in case["leads"]],
+    }
+
+
+COMMANDS = {"clouds": clouds, "track": track, "shapes": shapes, "plan": plan, "squint": squint, "outages": outages, "catalog": catalog, "misc": misc, "modes": modes}
 
 
 def main():
