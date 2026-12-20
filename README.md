@@ -236,7 +236,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 
 ### 自動のテストとレビュー（GitHub Actions）
 
-- **テスト**（`.github/workflows/tests.yml`）: PR と main への push で、型の確認・単体テスト・ブラウザのテストを回す。MIKAGE は公開の QGIS_SKYWATCH を隣に置いて使う。PR と同じ名前のブランチが QGIS_SKYWATCH にあればそれ（両方を同時に変えるとき）、なければ main。手で回すときは Actions の「テスト」→「Run workflow」で MIKAGE のブランチも選べる
+- **テスト**（`.github/workflows/tests.yml`）: PR と main への push で、型の確認・単体テスト・ブラウザのテストを回す。MIKAGE は公開の QGIS_SKYWATCH を隣に置いて使う。PR と同じ名前のブランチが QGIS_SKYWATCH にあって、まだその main に入っていなければそのブランチ（両方を同時に変えるとき）、それ以外は main。main への push でも、入れた PR のブランチで同じように選ぶ（対になる MIKAGE の PR が後からマージされても、main のテストが古い MIKAGE で落ちないように）。手で回すときは Actions の「テスト」→「Run workflow」で MIKAGE のブランチも選べる
 - **Claude のレビュー**（`.github/workflows/claude-review.yml`）: PR を Claude が読み、確かな不具合と CLAUDE.md の約束に反するところを行ごとのコメントで残す（公式の code-review プラグイン。なければ「問題なし」のまとめを 1 つ）。読むだけで、マージは止めない。1 つの PR に 1 回（下書き・ささいな PR・Claude のコメントがもう付いた PR は飛ばす）
   - 動かすには、リポジトリの Settings → Secrets and variables → Actions に鍵を 1 つ登録する: `CLAUDE_CODE_OAUTH_TOKEN`（Claude のサブスクリプションで動かす。手元で `claude setup-token` を実行して出た値）か、`ANTHROPIC_API_KEY`（Claude Console の API キー。使った分の請求）。どちらもなければ何もせずに通る
   - Claude の GitHub アプリがこのリポジトリに入っていること（コメントはアプリの名前で付く）
