@@ -4,7 +4,7 @@ import { newSelector } from "./model";
 import { DATE_PRESETS, presetRange, selectorWhere } from "./selector";
 
 /** 上の欄のボタン（決まった範囲。ほかは「期間を指定」）。 */
-export const PERIODS: [string, string][] = [["all", "すべて"], ["today", "今日"], ["7d", "7 日"], ["30d", "30 日"], ["thisMonth", "今月"], ["thisYear", "今年"]];
+export const PERIODS: [string, string][] = [["all", "すべて"], ["today", "今日"], ["7d", "7 日"], ["30d", "30 日"], ["90d", "90 日"], ["thisMonth", "今月"], ["thisYear", "今年"]];
 /** 設定で選べる、はじめの期間。 */
 export const PERIOD_STARTS: [string, string][] = [["", "出さない"], ...PERIODS.map(([k, l]): [string, string] => [k, `出す（はじめは${l}）`])];
 

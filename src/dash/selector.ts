@@ -54,7 +54,7 @@ export function selectorWithin(s: SelectorSpec, v: SelValue | null | undefined, 
 
 /** 日付の決まった範囲（今日から数える）。 */
 export const DATE_PRESETS: [string, string][] = [
-  ["today", "今日"], ["yesterday", "昨日"], ["7d", "直近 7 日"], ["30d", "直近 30 日"], ["thisMonth", "今月"], ["lastMonth", "先月"], ["thisYear", "今年"],
+  ["today", "今日"], ["yesterday", "昨日"], ["7d", "直近 7 日"], ["30d", "直近 30 日"], ["90d", "直近 90 日"], ["thisMonth", "今月"], ["lastMonth", "先月"], ["thisYear", "今年"],
 ];
 const PRESET_LABEL = Object.fromEntries(DATE_PRESETS) as Record<string, string>;
 
@@ -68,6 +68,7 @@ export function presetRange(key: string, now: number = Date.now()): [string, str
     case "yesterday": { const y = day(p.year, p.month, p.day - 1); return [y, y]; }
     case "7d": return [day(p.year, p.month, p.day - 6), today];
     case "30d": return [day(p.year, p.month, p.day - 29), today];
+    case "90d": return [day(p.year, p.month, p.day - 89), today];
     case "thisMonth": return [day(p.year, p.month, 1), day(p.year, p.month + 1, 0)];
     case "lastMonth": return [day(p.year, p.month - 1, 1), day(p.year, p.month, 0)];
     case "thisYear": return [day(p.year, 1, 1), day(p.year, 12, 31)];

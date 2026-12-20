@@ -8,6 +8,7 @@ import {
   type BuildSpec, type CellRule, type DataDef, type MapLayer, type Panel, type PanelKind, DEFAULT_SIZE, builtPanel, defaultLink, newGauge, newList, newSelector, selectorSql,
 } from "./model";
 import { treeSelector } from "./trees";
+import { overlaySpec } from "./overlays";
 import { ME_KEY } from "./places";
 
 /** 設定ファイルの表（SQL の画面の表の一覧の形のうち、ここで使うもの）。 */
@@ -391,6 +392,64 @@ export const TEMPLATES: Template[] = [
           ...(images ? [panel("t8", "map", "その時の画像の範囲", [6, 10, 6, 5], {
             data: img, link: "filter", text: `SELECT * FROM ${q(img)}`, mapOpts: { popup: true, legend: false, follow: true },
           })] : []),
+        ],
+      };
+    },
+  },
+  {
+    // B4 画像の鮮度・判読の鮮度（2026-12-20）: しばらく見ていない地名が一目で分かる。期間は振り返る長さ（画像・判読の日時で絞る）
+    id: "freshness", title: "画像・判読の鮮度", needs: [AREA, IMG], uses: [DONE],
+    description: "地名ごとに、最後の画像・最後の判読からの日数で塗る（しばらく見ていない地名が一目で）。期間（はじめは 90 日）は振り返る長さ。上の欄で地名の種類",
+    make: (r) => {
+      const area = "地名";
+      const img = "画像";
+      const done = "判読済み";
+      const hasDone = r.has(DONE);
+      const a = (role: string) => q(r.col(AREA, role));
+      const i = (role: string) => q(r.col(IMG, role));
+      const d = (role: string) => q(r.col(DONE, role));
+      const active = r.hasCol(AREA, "active") ? ` WHERE COALESCE(${a("active")}, 1) <> 0` : "";
+      const areaCols = ['"OBJECTID"', a("id"), a("name"), a("kind"), '"SHAPE"'].join(", ");
+      const age = (t: string) => `CASE WHEN ${t} IS NULL THEN '期間の中になし' WHEN DAYS_BETWEEN(${t}, NOW()) < 7 THEN '7 日以内' WHEN DAYS_BETWEEN(${t}, NOW()) < 30 THEN '30 日以内'
+      WHEN DAYS_BETWEEN(${t}, NOW()) < 90 THEN '90 日以内' ELSE '90 日より前' END`;
+      // 地名と重なる画像（期間の中）のうち最後の撮像日時、その画像の判読済みのうち最後の判読の日時
+      const hits = `${q(area)} x JOIN ${q(img)} i ON ST_INTERSECTS(x."SHAPE", i."SHAPE") = 1`;
+      const fresh = `SELECT a.*, li."最後の画像", CAST(DAYS_BETWEEN(li."最後の画像", NOW()) AS INTEGER) AS "画像からの日数",
+    ${age('li."最後の画像"')} AS "画像の鮮度"${hasDone ? `,
+    ld."最後の判読", CAST(DAYS_BETWEEN(ld."最後の判読", NOW()) AS INTEGER) AS "判読からの日数",
+    ${age('ld."最後の判読"')} AS "判読の鮮度"` : ""}
+  FROM ${q(area)} a
+  LEFT JOIN (SELECT x."OBJECTID" AS k, MAX(i.${i("acquired")}) AS "最後の画像" FROM ${hits} GROUP BY x."OBJECTID") li ON li.k = a."OBJECTID"${hasDone ? `
+  LEFT JOIN (SELECT x."OBJECTID" AS k, MAX(dd.${d("at")}) AS "最後の判読" FROM ${hits}
+    JOIN ${q(done)} dd ON dd.${d("imageId")} = i.${i("id")} GROUP BY x."OBJECTID") ld ON ld.k = a."OBJECTID"` : ""}`;
+      const colors = { ...AGE_COLORS, 期間の中になし: "#6b7280" };
+      const mapOf = (id: string, title: string, at: [number, number, number, number], by: string) => panel(id, "map", title, at, {
+        data: area, text: fresh, map: [overlaySpec(title, "area", by, colors, 0.55)], mapOpts: { popup: true, legend: true, scale: true, follow: false },
+      });
+      const stale = (col: string, t: string) => `SELECT COUNT(*) AS "件数" FROM (${fresh}) WHERE "${col}" >= 30 OR "${t}" IS NULL`;
+      const by = hasDone ? "判読の鮮度" : "画像の鮮度";
+      const listCols = [`${a("name")} AS "地名"`, `${a("kind")} AS "種類"`, '"最後の画像"', '"画像からの日数"', ...(hasDone ? ['"最後の判読"', '"判読からの日数"'] : []), q(by)].join(", ");
+      const kinds = { ...newSelector(), column: r.col(AREA, "kind"), style: "dropdown" as const };
+      return {
+        title: "画像・判読の鮮度", description: "地名ごとの最後の画像・最後の判読からの日数（期間は振り返る長さ）", period: "90d",
+        data: [
+          { name: area, lang: "sql", text: `SELECT ${areaCols} FROM ${r.table(AREA)}${active}`, key: "OBJECTID", time: "-" },
+          { name: img, lang: "sql", text: `SELECT "OBJECTID", ${[i("id"), i("acquired"), i("sensor")].join(", ")}, "SHAPE" FROM ${r.table(IMG)}`, key: r.col(IMG, "id"), time: r.col(IMG, "acquired") },
+          ...(hasDone ? [{ name: done, lang: "sql" as const, text: `SELECT ${[d("imageId"), d("at"), d("user")].join(", ")} FROM ${r.table(DONE)}`, key: "", time: r.col(DONE, "at") }] : []),
+        ],
+        links: [],
+        panels: [
+          panel("t1", "selector", "地名の種類", [0, 0, 3, 2], { data: area, dock: "top", selector: kinds, text: selectorSql(area, kinds) }),
+          panel("t2", "number", "画像が 30 日以上ない地名", [0, 0, hasDone ? 6 : 12, 2], { data: area, text: stale("画像からの日数", "最後の画像"), number: { value: "件数", reference: "", unit: "件" } }),
+          ...(hasDone ? [panel("t3", "number", "判読が 30 日以上ない地名", [6, 0, 6, 2], { data: area, text: stale("判読からの日数", "最後の判読"), number: { value: "件数", reference: "", unit: "件" } })] : []),
+          mapOf("t4", "画像の鮮度", [0, 2, hasDone ? 6 : 12, 7], "画像の鮮度"),
+          ...(hasDone ? [mapOf("t5", "判読の鮮度", [6, 2, 6, 7], "判読の鮮度")] : []),
+          panel("t6", "table", "しばらく見ていない地名（古い順）", [0, 9, 12, 5], {
+            data: area,
+            text: `SELECT ${listCols} FROM (${fresh}) ORDER BY ${hasDone ? 'COALESCE("判読からの日数", 99999) DESC, ' : ""}COALESCE("画像からの日数", 99999) DESC`,
+            // 期間の中にない・90 日より前は赤、30〜89 日は黄（地図の色と同じ区切り）
+            rules: ["期間の中になし", "90 日より前", "90 日以内"].map((value, k) => ({ column: by, op: "=" as const, value, color: "", background: k < 2 ? "#fee2e2" : "#fef3c7", row: true })),
+          }),
         ],
       };
     },

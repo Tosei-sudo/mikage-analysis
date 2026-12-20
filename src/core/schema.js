@@ -159,6 +159,7 @@ export const SQL_ONLY = [
   { t: "TBL_ALERT_RULE", at: ["alertReports.rules"] },
   { t: "TBL_ALERT_GEOFENCE", at: ["alertReports.geofences"] },
   { t: "TBL_ASSIGNMENT", at: ["assignments"] },
+  { t: "TBL_IMAGE_DONE", at: ["imageDone"] },
   { t: "TBL_HANDOVER_MEMO", at: ["handover.table"] },
   { t: "TBL_DETECTION", at: ["detectionOutputs[]"] },
   { t: "TBL_PLACE_NAME", at: ["geocoders[]"] },
