@@ -40,6 +40,8 @@ export interface Cube {
   level: Int8Array;
   /** 場所ごとの近い場所の数（自分を入れる）。 */
   neighbors: number;
+  /** 点ごとの場所の番号（入力の点の順。ダッシュボードで格子を押して、その点の行を選ぶ）。 */
+  at: Int32Array;
 }
 
 const SQ3 = Math.sqrt(3);
@@ -147,7 +149,7 @@ export function hotSpots(inp: CubeInput, progress: Progress = () => {}): Cube {
     level[b] = z[b] > 0 ? lv : -lv;
   }
   progress(1);
-  return { L, T, rings, centers, starts, value, count, z, p, level, neighbors: L ? nb / L : 0 };
+  return { L, T, rings, centers, starts, value, count, z, p, level, neighbors: L ? nb / L : 0, at };
 }
 
 export const HOT_LABEL: Record<number, string> = {
