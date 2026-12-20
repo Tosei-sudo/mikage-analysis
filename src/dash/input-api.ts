@@ -1,7 +1,7 @@
 // 入力の窓口（MIKAGE の mikage/input/<部品>/…。QGIS_SKYWATCH の mikage/core/dash_inputs）への頼みと、書いたあとの読み直し。
 // 書くのは MIKAGE（このページは ArcGIS へ書かない）。MIKAGE は書いた表の URL を wrote で返し、ここでその表を読むデータ・パネルを読み直す。
 import { signal } from "@preact/signals-react";
-import { MIKAGE_GONE } from "../core/mikage";
+import { windowJson } from "../core/mikage";
 import * as sql from "../ui/sql/state";
 import { tablesWritten, toReload } from "./inputs";
 import * as st from "./state";
@@ -27,26 +27,7 @@ export interface InputState {
   parts: Record<string, PartState>;
 }
 
-async function send<T>(path: string, body?: unknown): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(BASE + path, body === undefined
-      ? { cache: "no-store" }
-      : { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" }, cache: "no-store" });
-  } catch {
-    throw new InputError(MIKAGE_GONE);
-  }
-  const text = await res.text();
-  let value: unknown = null;
-  try {
-    value = JSON.parse(text);
-  } catch { /* JSON でない答え */ }
-  const message = (value as { error?: { message?: string } } | null)?.error?.message;
-  // 合言葉が違う（MIKAGE が新しく立てたサーバー）・入力の窓口のない MIKAGE
-  if (res.status === 404) throw new InputError(message && message !== "ない" ? message : MIKAGE_GONE);
-  if (!res.ok) throw new InputError(message || `MIKAGE から応答なし（${res.status}）`);
-  return value as T;
-}
+const send = <T>(path: string, body?: unknown): Promise<T> => windowJson<T>(BASE + path, body, (m) => new InputError(m));
 
 /** 部品への頼み（POST mikage/input/<part>/<path>）。答えに wrote があれば、その表を読むデータ・パネルを読み直す。 */
 export async function inputCall<T>(part: string, path: string, body: unknown = {}): Promise<T> {

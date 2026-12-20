@@ -481,7 +481,7 @@ function style(r) {
       const d = (window as unknown as Win).__analysis.dash;
       const base = { title: "", lang: "sql", chart: null, map: [], number: null, body: "", script: "", pick: null, build: null, data: "観測", link: "filter" };
       d.putPanel({ ...base, id: "len", kind: "selector", title: "長さ", x: 0, y: 0, w: 3, h: 2, dock: "side", text: 'SELECT MIN("LENGTH_M") AS "最小", MAX("LENGTH_M") AS "最大" FROM "観測"', selector: { mode: "number", column: "LENGTH_M", param: "", param2: "", style: "dropdown", multiple: false, values: [], initial: null } });
-      d.putPanel({ ...base, id: "cnt", kind: "number", title: "件数", x: 0, y: 0, w: 3, h: 2, text: 'SELECT COUNT(*) AS "件数" FROM "観測"', number: { value: "件数", reference: "", unit: "件", top: "選んだ記録", bottom: "全体 {全体} 件", rules: [{ on: "value", op: "<", value: 2, color: "#c22b2b", background: "" }] } });
+      d.putPanel({ ...base, id: "cnt", kind: "number", title: "件数", x: 0, y: 0, w: 3, h: 2, text: 'SELECT COUNT(*) AS "件数" FROM "観測"', number: { value: "件数", reference: "", unit: "件", top: "選んだ記録", bottom: "全体 {全体} 件", rules: [{ on: "value", op: "<", value: 2, color: "#c22b2b", background: "#fde2e2" }] } });
       d.putPanel({ ...base, id: "gau", kind: "gauge", title: "長さの平均", x: 3, y: 0, w: 3, h: 3, text: 'SELECT AVG("LENGTH_M") AS "平均" FROM "観測"', gauge: { value: "平均", min: 0, max: 500, maxColumn: "", style: "bar", unit: "m", factor: 1, digits: 0, bands: [] } });
       d.putPanel({ ...base, id: "lst", kind: "list", title: "一覧", x: 6, y: 0, w: 3, h: 5, text: 'SELECT * FROM "観測"', list: { line: "{KIND}", sub: "{ACTIVITY}", search: true } });
       d.putPanel({ ...base, id: "det", kind: "details", title: "詳細", x: 9, y: 0, w: 3, h: 5, text: 'SELECT * FROM "観測"' });
@@ -504,9 +504,14 @@ function style(r) {
     expect(await page.textContent("section[data-panel=det] .detailsAt")).toBe("1 / 1");
     expect(await page.textContent("section[data-panel=cnt]")).toContain("全体 2 件");
     expect(await page.getAttribute("section[data-panel=cnt] .number", "style")).toContain("rgb(194, 43, 43)");
+    // 背景に色があるときは、上・下の文字も値の色（薄い灰色のままだと濃い背景で読めない。2026-12-20 不具合）
+    expect(await page.getAttribute("section[data-panel=cnt] .numberTop", "style")).toContain("rgb(194, 43, 43)");
+    expect(await page.getAttribute("section[data-panel=cnt] .numberSub", "style")).toContain("rgb(194, 43, 43)");
     // もう一度押すと外れる
     await page.locator(".dashTop section[data-kind=selector] [role=group] button[aria-pressed=true]").last().click();
     await page.waitForFunction(() => ((window as unknown as Win).__analysis.dash.results.value as R).lst?.answer?.rows.length === 2);
+    // 色の決まりに当たらなければ、上・下の文字はいつもの色
+    expect((await page.getAttribute("section[data-panel=cnt] .numberSub", "style")) ?? "").not.toContain("rgb(194, 43, 43)");
     // リストの検索・押すと選ぶ（地図は強調）
     await page.fill("section[data-panel=lst] input[aria-label$=検索]", kind);
     expect(await page.locator("section[data-panel=lst] .listItem").count()).toBe(1);

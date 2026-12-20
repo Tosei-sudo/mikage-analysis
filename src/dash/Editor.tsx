@@ -29,6 +29,8 @@ import { metricsFor } from "./metrics";
 import { TIME_STEPS, SPEEDS, newTimebar, type TimebarSpec } from "./timebar";
 import { PERIOD_STARTS } from "./period";
 import { InputFields } from "./InputPanels";
+import { ViewFields } from "./ViewPanels";
+import { VIEW_PARTS } from "./views";
 import { INPUT_PARTS } from "./inputs";
 import { type DataLink, autoLinks, guessKey, guessLinkColumns, isDataName } from "./link";
 import { SCRIPT_EXAMPLES, SCRIPT_MS } from "./script";
@@ -37,6 +39,7 @@ import { DrawFields, LayersFields, RELOAD_NOTE, ReloadSelect, TICK_NOTE, TickSel
 import { RouletteEditor } from "./RoulettePanel";
 import { CalendarFields } from "./CalendarFields";
 import { newCalendar } from "./calendar";
+import { MORE_NOTES, ObsMoreFields } from "./ObsMoreFields"; // 観測記録の分析のパネル
 
 /** 押して絞り込みができる種類（自分の問いのとき）。 */
 const PICKABLE = new Set<PanelKind>(["table", "list", "chart", "map"]);
@@ -171,6 +174,7 @@ export function PanelEditor() {
                 goal: kind === "goal" ? p.goal ?? newGoal() : p.goal,
                 obs: OBS_KINDS.has(kind) ? p.obs ?? {} : p.obs,
                 input: kind === "input" ? p.input ?? { part: INPUT_PARTS[0].id } : p.input,
+                view: kind === "view" ? p.view ?? { part: VIEW_PARTS[0]?.id ?? "" } : p.view,
                 calendar: kind === "calendar" ? p.calendar ?? newCalendar() : p.calendar,
                 build: toBuild && p.data ? p.build ?? (p.text.trim() ? null : { ...EMPTY_BUILD }) : null,
                 ...(p.text || p.body ? {} : { w, h }),
@@ -200,6 +204,7 @@ export function PanelEditor() {
             ) : null}
           </FieldRow>
           {p.kind === "input" ? <InputFields p={p} set={set} columns={dcols.length ? dcols : columns} /> : null}
+          {p.kind === "view" ? <ViewFields p={p} set={set} columns={dcols.length ? dcols : columns} /> : null}
           {p.kind === "text" ? (
             <FieldRow label="本文" note="# 見出し・- 箇条書き・空行で段落">
               <Textarea rows={8} value={p.body} aria-label="本文" onChange={(e) => set({ body: e.target.value })} />
@@ -209,7 +214,7 @@ export function PanelEditor() {
             <>
               {!dcols.length ? <Notice tone="warn">データ「{p.data}」の読み込み待ち（読めると列を選択可能）</Notice> : null}
               {RECORDS.has(p.kind) && !(p.kind === "map" && b.spatial) ? (
-                <FieldRow label="記録"><Note>{p.kind === "goal" ? "データの記録を日時の順に足して、目標・上限と比べる" : p.kind === "presence" ? "データの観測記録を個体 × 日・週・月の表に（期間の前の記録も消失・不在を決めるのに使う）" : p.kind === "card" ? "データの観測記録を個体・分類ごとのカードに（諸元・全長は MIKAGE の分類体系から）" : `データの記録をそのまま${p.kind === "map" ? "地図に（位置の列は自動。細かな決め方は「SQL で書く」から）" : "1 件ずつ"}`}</Note></FieldRow>
+                <FieldRow label="記録"><Note>{p.kind === "goal" ? "データの記録を日時の順に足して、目標・上限と比べる" : p.kind === "presence" ? "データの観測記録を個体 × 日・週・月の表に（期間の前の記録も消失・不在を決めるのに使う）" : p.kind === "card" ? "データの観測記録を個体・分類ごとのカードに（諸元・全長は MIKAGE の分類体系から）" : MORE_NOTES[p.kind] ? MORE_NOTES[p.kind] : `データの記録をそのまま${p.kind === "map" ? "地図に（位置の列は自動。細かな決め方は「SQL で書く」から）" : "1 件ずつ"}`}</Note></FieldRow>
               ) : null}
               {SPATIAL.has(p.kind) ? <SpatialFields p={p} b={b} setBuild={setBuild} /> : null}
               {p.kind === "chart" || p.kind === "table" || (p.kind === "map" && b.spatial) ? (
@@ -306,6 +311,7 @@ export function PanelEditor() {
           {p.kind === "calendar" ? <LayersFields p={p} set={set} /> : null}
           {p.kind === "goal" ? <GoalFields p={p} set={set} columns={isData && b ? dcols : columns} /> : null}
           {OBS_KINDS.has(p.kind) ? <ObsFields p={p} set={set} columns={isData ? dcols : columns} /> : null}
+          {OBS_KINDS.has(p.kind) ? <ObsMoreFields p={p} set={set} /> : null}
           {isData && COMPARED.has(p.kind) ? <CompareField p={p} set={set} /> : null}
           {isData && b && (p.kind === "chart" || p.kind === "table") && !b.spatial ? <DrillFields p={p} set={set} b={b} columns={dcols} /> : null}
           {p.kind === "chart" || p.kind === "table" ? <ThroughFields p={p} set={set} columns={columns.length ? columns : ruleCols} /> : null}

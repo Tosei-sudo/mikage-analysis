@@ -7,7 +7,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { mikage } from "../core/mikage";
 import type { Panel } from "./model";
 import * as st from "./state";
-import { INPUT_PARTS, type InputPart, type TargetRow, inputPart, targetColumn, targetRows, valueOf } from "./inputs";
+import { INPUT_PARTS, type InputPart, type InputTarget, type TargetRow, inputPart, targetColumn, targetRows, valueOf } from "./inputs";
 import { type PartState, inputCall, inputState, inputStateError, loadInputState } from "./input-api";
 import { type InputProps, WALL_NOTE } from "./inputs/common";
 import { cardColumns } from "./image-cards";
@@ -94,7 +94,7 @@ export function InputBody({ p, r }: { p: Panel; r?: st.PanelResult }) {
 
 function Ready({ p, r, part, state, user }: { p: Panel; r?: st.PanelResult; part: InputPart; state: PartState; user: string }) {
   const wall = st.layout.value.use === "wall";
-  const t = useTargets(p, r, part);
+  const t = useTargets(p, r, part.target, p.input?.column ?? "");
   const Body = BODIES[part.id];
   const call = <T,>(path: string, body?: unknown) => inputCall<T>(part.id, path, body);
   return (
@@ -112,10 +112,10 @@ function Ready({ p, r, part, state, user }: { p: Panel; r?: st.PanelResult; part
  * 対象: ほかのパネルで選んだ行（このパネルのデータを、つなぐ列で絞り込んだもの）。何も選んでいなければ、ここで選ぶ（新しい順）。
  * 1 つずつの部品は、いくつも選んだらその中から選ぶ。
  * 一覧を自分で出す部品（target.scope）: 対象は選ばず、選択で絞った行の ID（scope。選んでいなければ null）を渡す。
+ * 入力の部品と表示の部品で共通（`given`: パネルで決めた ID の列）。
  */
-function useTargets(p: Panel, r: st.PanelResult | undefined, part: InputPart): { rows: TargetRow[]; bar: ReactNode; wait: ReactNode; scope: Set<string> | null; column?: string } {
+export function useTargets(p: Panel, r: st.PanelResult | undefined, tg: InputTarget | null, given: string): { rows: TargetRow[]; bar: ReactNode; wait: ReactNode; scope: Set<string> | null; column?: string } {
   const [picked, setPicked] = useState("");
-  const tg = part.target;
   const d = st.layout.value.data.find((x) => x.name === p.data);
   const a = r?.answer;
   const selected = Boolean(r?.base);
@@ -123,7 +123,7 @@ function useTargets(p: Panel, r: st.PanelResult | undefined, part: InputPart): {
     const cat = tg?.kind === "TBL_IMAGE_CATALOG" ? catalogOfData(p.data) : null;
     return cat ? cardColumns(cat.table).id : "";
   }, [tg, p.data]);
-  const column = a && tg ? targetColumn(a.columns, p.input?.column ?? "", d?.key ?? "", roleColumn, tg.guesses) : "";
+  const column = a && tg ? targetColumn(a.columns, given, d?.key ?? "", roleColumn, tg.guesses) : "";
   const found = useMemo(() => (a && column && !tg?.scope ? targetRows(a.columns, a.rows, column, selected && tg && tg.most > 1 ? tg.most : 300) : { list: [], more: false }), [a, column, selected, tg]);
   const scope = useMemo(() => (a && column && tg?.scope && selected ? new Set(targetRows(a.columns, a.rows, column, Number.MAX_SAFE_INTEGER).list.map((x) => x.id)) : null), [a, column, selected, tg]);
   if (!tg) return { rows: [], bar: null, wait: null, scope: null };

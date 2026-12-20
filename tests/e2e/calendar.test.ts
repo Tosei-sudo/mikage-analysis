@@ -164,9 +164,9 @@ describe("カレンダー", () => {
 
   it("レイヤーのチェックで出す・隠す", async () => {
     const box = cal().locator("input[aria-label=撮像依頼を出す]");
-    // FullCalendar は予定の入れ替えを後から描くので、描き終わるのを待つ（遅い機械ではチェックの直後はまだ前のまま）
     await box.uncheck();
     await expect.poll(() => events("request").count()).toBe(0);
+    // 出し直すと描き直すまで少しかかる（すぐ数えると 0 のことがある）
     await box.check();
     await expect.poll(() => events("request").count()).toBeGreaterThan(0);
   });

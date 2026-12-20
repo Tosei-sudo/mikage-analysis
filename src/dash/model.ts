@@ -60,26 +60,28 @@ const secondsOf = (v: unknown, list: readonly number[]): number => (typeof v ===
 /** MIKAGE の統合データ分析のポート（設定ファイルの analysisPort の既定。MIKAGE の core/config.py ANALYSIS_PORT と同じ）。 */
 export const DEFAULT_PORT = 47632;
 
-export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "text" | "selector" | "goal" | "presence" | "card" | "satStatus" | "imageCards" | "input" | "roulette" | "calendar";
+export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "text" | "selector" | "goal" | "presence" | "card" | "satStatus" | "imageCards" | "input" | "roulette" | "calendar" | "view"
+  | "obsTrend" | "obsUnusual" | "obsChange" | "obsParts";
 export const PANEL_KINDS: [PanelKind, string][] = [
   ["number", "数値"], ["gauge", "ゲージ"], ["table", "表"], ["list", "リスト"], ["details", "詳細"], ["chart", "グラフ"], ["map", "地図"], ["calendar", "カレンダー"], ["text", "文字"], ["selector", "条件"],
   ["goal", "目標・見通し"], ["presence", "動静表（MIKAGE）"], ["card", "個体・分類のカード（MIKAGE）"],
-  ["satStatus", "衛星の状況（MIKAGE）"], ["imageCards", "画像のカード（MIKAGE）"], ["input", "入力（MIKAGE）"],
+  ["satStatus", "衛星の状況（MIKAGE）"], ["imageCards", "画像のカード（MIKAGE）"], ["input", "入力（MIKAGE）"], ["view", "表示（MIKAGE）"],
   ["roulette", "ルーレット"],
+  ["obsTrend", "活動の推移（MIKAGE）"], ["obsUnusual", "いつもと違う動き（MIKAGE）"], ["obsChange", "2 時期の変化（MIKAGE）"], ["obsParts", "可動部（MIKAGE）"],
 ];
 /** 隠し部品（「パネルを追加」に出すのは隠しコマンドのあと。種類の切り替えにも出さない。dash/roulette.ts）。 */
 export const HIDDEN_KINDS = new Set<PanelKind>(["roulette"]);
 /** MIKAGE の観測記録の見方のパネル（「パネルを追加 ▸ MIKAGE」から。汎用の一覧には出さない）。 */
-export const OBS_KINDS = new Set<PanelKind>(["presence", "card"]);
+export const OBS_KINDS = new Set<PanelKind>(["presence", "card", "obsTrend", "obsUnusual", "obsChange", "obsParts"]);
 /** MIKAGE の見せ方の部品（「パネルを追加 ▸ MIKAGE」から。問いは部品が作り、「項目と値を選ぶ」はない。汎用の一覧には出さない）。 */
-export const MIKAGE_VIEWS = new Set<PanelKind>(["satStatus", "imageCards", "input"]);
+export const MIKAGE_VIEWS = new Set<PanelKind>(["satStatus", "imageCards", "input", "view"]);
 export const KIND_LABEL = Object.fromEntries(PANEL_KINDS) as Record<PanelKind, string>;
 /** 項目の列ごとに集計する種類（ほかは 1 つの値か、記録の一覧）。 */
 const GROUPED = new Set<PanelKind>(["chart", "table"]);
 /** 1 つの値を見せる種類。 */
 export const ONE_VALUE = new Set<PanelKind>(["number", "gauge"]);
 /** 記録の一覧を見せる種類（データから作ると SELECT *。目標・見通しは記録を日時で足す）。 */
-export const RECORDS = new Set<PanelKind>(["map", "list", "details", "goal", "presence", "card", "calendar"]);
+export const RECORDS = new Set<PanelKind>(["map", "list", "details", "goal", "presence", "card", "calendar", "obsTrend", "obsUnusual", "obsChange", "obsParts"]);
 
 /** 色の決まりの比べ方。 */
 export type RuleOp = ">" | ">=" | "<" | "<=" | "=" | "!=";
@@ -167,10 +169,15 @@ export const MIKAGE_PARTS: [TreeMode, string, string][] = [
   ["event", "イベント", "種別 ▸ イベントで、紐付けた項目・期間と範囲で絞る"],
 ];
 /** 「パネルを追加」の MIKAGE の観測記録の見方（動静表・個体・分類のカード・観測記録の地図）。 */
-export const OBS_PARTS: ["presence" | "card" | "map", string, string][] = [
+export type ObsKind = "presence" | "card" | "obsTrend" | "obsUnusual" | "obsChange" | "obsParts";
+export const OBS_PARTS: [ObsKind | "map", string, string][] = [
   ["presence", "動静表", "行が個体（分類でまとめる）、列が日・週・月で、在・消失・不在・不可を MIKAGE の色で（ますを押すとその記録を選ぶ）"],
   ["card", "個体・分類のカード", "個体（分類）ごとに諸元・全長・活動・最後の確認（いつ・どこ・どの画像）・確認の数の推移"],
   ["map", "観測記録の地図", "観測記録を MIKAGE と同じ印で（大分類の色・向きと長さ・外形、消失・不在は白抜き、不可は「?」）"],
+  ["obsTrend", "活動の推移（平常との差）", "活動・分類・地名・格子ごとに、直近の区間と平常（前の 8 区間の平均）を比べ、急増を赤で先頭に（推移の小さなグラフ・地図）"],
+  ["obsUnusual", "いつもと違う動き", "個体ごとのいつもの場所・確認の間隔から、外れた場所といつもより長い不在を見つける（一覧・地図。しきい値で知らせにも）"],
+  ["obsChange", "2 時期の変化", "2 つの期間の観測記録を比べ、増えた・消えた・動いた個体を一覧と地図で"],
+  ["obsParts", "可動部", "分類の平面図の可動部ごとに、いまの一覧（変わったところに ●）・状態の推移と平常との差・変わった記録"],
 ];
 /** 分類のツリーの見せ方: 木（チェックで複数）・段ごとのボタン（観測記録のフォームと同じ。1 つ）。 */
 export type TreeLook = "tree" | "levels";
@@ -381,6 +388,8 @@ export interface Panel {
   host?: string;
   /** 入力の部品（入力のパネル。dash/inputs.ts）。 */
   input?: InputSpec | null;
+  /** 表示の部品（表示のパネル。dash/views.ts）。 */
+  view?: ViewSpec | null;
   /** ルーレットの候補と回し方（隠し部品。dash/roulette.ts）。 */
   roulette?: RouletteSpec | null;
   /** カレンダーの列と見え方（カレンダーのパネル。重ねるレイヤーは layers の cal。dash/calendar.ts）。 */
@@ -394,6 +403,18 @@ export interface InputSpec {
   /** 対象の ID の列（"" か なしは見当: データの ID の列・部品の候補の列）。 */
   column?: string;
 }
+/** 表示のパネルの部品（dash/views.ts。MIKAGE に聞く部品は mikage/view/<part>）。 */
+export interface ViewSpec {
+  /** 部品の名前（dash/views.ts の VIEW_PARTS の id）。 */
+  part: string;
+  /** 対象の ID の列（"" か なしは見当: データの ID の列・部品の候補の列）。 */
+  column?: string;
+  /** 部品ごとの見え方（中身は部品が読む。JSON で MAX_VIEW_OPTS 文字まで）。 */
+  opts?: Record<string, unknown>;
+}
+/** 表示の部品の見え方の大きさの上限（JSON の文字数）。 */
+export const MAX_VIEW_OPTS = 20000;
+
 /** ダッシュボードの使い方（手元: 入力の部品で書き込める。大画面: 見るだけ）。 */
 export type DashUse = "" | "wall";
 export const DASH_USES: [DashUse, string][] = [["", "手元（入力の部品で書き込み可）"], ["wall", "大画面（入力の部品は表示だけ）"]];
@@ -498,7 +519,8 @@ const int = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "nu
 /** 既定の大きさ（列・段）。 */
 export const DEFAULT_SIZE: Record<PanelKind, [number, number]> = {
   number: [3, 2], gauge: [3, 3], table: [6, 5], list: [4, 6], details: [4, 5], chart: [6, 5], map: [6, 6], text: [4, 2], selector: [3, 2], goal: [4, 4], presence: [8, 6], card: [4, 6],
-  satStatus: [6, 7], imageCards: [8, 8], input: [5, 7], roulette: [4, 7], calendar: [8, 8],
+  satStatus: [6, 7], imageCards: [8, 8], input: [5, 7], roulette: [4, 7], calendar: [8, 8], view: [6, 7],
+  obsTrend: [6, 6], obsUnusual: [5, 6], obsChange: [6, 6], obsParts: [8, 6],
 };
 
 let seq = 0;
@@ -559,6 +581,7 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
     ...(secondsOf(v.tick, TICK_SECONDS) && kind !== "text" && kind !== "selector" ? { tick: secondsOf(v.tick, TICK_SECONDS) } : {}),
     ...(layers.length ? { layers } : {}),
     ...(kind === "input" ? { input: inputSpecOf(v.input) } : {}),
+    ...(kind === "view" ? { view: viewSpecOf(v.view) } : {}),
     ...(roulette ? { roulette } : {}),
     ...(kind === "calendar" ? { calendar: calendarOf(v.calendar) } : {}),
   };
@@ -570,6 +593,21 @@ export function inputSpecOf(v: unknown): InputSpec {
   const part = typeof x.part === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(x.part) ? x.part : "";
   const column = str(x.column, "", 200);
   return { part, ...(column ? { column } : {}) };
+}
+
+/** 読み込んだ値 → 表示の部品（部品の名前は英小文字・数字・_。見え方は JSON のまま、大きすぎれば落とす）。 */
+export function viewSpecOf(v: unknown): ViewSpec {
+  const x = isObj(v) ? v : {};
+  const part = typeof x.part === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(x.part) ? x.part : "";
+  const column = str(x.column, "", 200);
+  let opts: Record<string, unknown> | null = null;
+  if (isObj(x.opts)) {
+    try {
+      const text = JSON.stringify(x.opts);
+      if (text.length <= MAX_VIEW_OPTS && text !== "{}") opts = JSON.parse(text) as Record<string, unknown>;
+    } catch { /* JSON にできない値 */ }
+  }
+  return { part, ...(column ? { column } : {}), ...(opts ? { opts } : {}) };
 }
 
 /** 読み込んだ値 → 地図に重ねるレイヤー（読めないものは落とす）。 */
@@ -657,7 +695,7 @@ export function bookmarksOf(v: unknown): Bookmark[] {
 }
 
 /** 行がないときに「データなし」（パネルの編集の「行がないとき」）を出す種類。 */
-export const EMPTY_KINDS = new Set<PanelKind>(["table", "list", "details", "chart", "presence", "card", "satStatus", "imageCards"]);
+export const EMPTY_KINDS = new Set<PanelKind>(["table", "list", "details", "chart", "presence", "card", "satStatus", "imageCards", "obsTrend", "obsUnusual", "obsChange", "obsParts"]);
 
 function mapOptsOf(v: Record<string, unknown>): MapOpts {
   const base = str(v.base, "", 100);

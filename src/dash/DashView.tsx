@@ -1,5 +1,5 @@
 // ダッシュボードの画面: 一覧（自分の・全員の）と、開いたダッシュボード（12 列の格子に並べたパネル、共通の条件、編集）。
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import {
   ArrowLeftIcon, CopyIcon, DatabaseIcon, EllipsisIcon, ExpandIcon, HouseIcon, LayoutTemplateIcon, LinkIcon, Minimize2Icon, PencilIcon, PlusIcon, Redo2Icon, RefreshCwIcon,
   SettingsIcon, ShrinkIcon, SparklesIcon, StarIcon, Undo2Icon, XIcon, AlignHorizontalSpaceAroundIcon, MessageSquareTextIcon, ListTreeIcon, SatelliteIcon, MapPinnedIcon, UsersIcon, SirenIcon, OrbitIcon,
@@ -10,6 +10,7 @@ import { CameraIcon, FilePenLineIcon, MegaphoneIcon, SatelliteDishIcon } from "l
 import { FileOutputIcon, FileTextIcon, GaugeIcon, KanbanIcon, LandPlotIcon } from "lucide-react"; // 入力の部品（追加）
 import { FerrisWheelIcon } from "lucide-react"; // 隠し部品
 import { CalendarDaysIcon } from "lucide-react"; // カレンダー
+import { CogIcon, GitCompareArrowsIcon, RadarIcon, TrendingUpIcon } from "lucide-react"; // 観測記録の分析
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
@@ -39,11 +40,15 @@ import { AlertBanner, BackButton, CompareLine, DrillCrumbs, ExportMenu, TimeBar,
 import { AlertsDialog, MetricsDialog, WordsDialog, alertsOpen, metricsOpen, wordsOpen } from "./AdvancedDialogs";
 import { GoalBody } from "./GoalPanel";
 import { ImageCardsBody, SatStatusBody } from "./MikageViews";
-import { addImageCards, addInput, addSatelliteStatus } from "./mikage-views";
+import { addImageCards, addInput, addSatelliteStatus, addView } from "./mikage-views";
 import { InputBody } from "./InputPanels";
+import { ViewBody, viewIcon } from "./ViewPanels";
+import { offeredViews } from "./views";
 import { INPUT_PARTS } from "./inputs";
 import { BookOpenTextIcon, StampIcon } from "lucide-react"; // 入力の部品（段 2）
 import { CardBody, PresenceBody } from "./ObsPanels";
+import { ChangeBody, TrendBody, UnusualBody } from "./ObsAnalysis";
+import { PartsBody } from "./PartsPanel";
 import { RouletteBody, blankRoulette, rouletteShown } from "./RoulettePanel";
 import { CalendarBody } from "./CalendarPanel";
 import { CalendarAddDialog, calendarAddOpen } from "./CalendarFields";
@@ -239,6 +244,8 @@ function PanelBody({ p, docked = "" }: { p: Panel; docked?: "" | "top" | "side" 
   const r = st.results.value[p.id];
   // 入力の部品（対象はデータの行。問いなし・行なしも部品が出す）
   if (p.kind === "input") return <InputBody p={p} r={r} />;
+  // 表示の部品（問いなし・行なしも部品が出す）
+  if (p.kind === "view") return <ViewBody p={p} r={r} />;
   // ルーレット（手で書いた候補は問いなし）
   if (p.kind === "roulette") return <RouletteBody p={p} r={r} />;
   if (p.kind === "text" && !p.text.trim()) return <TextBody p={p} />;
@@ -300,8 +307,13 @@ function KindBody({ p, a, r }: { p: Panel; a: Answer; r: st.PanelResult }) {
     case "presence": return <PresenceBody p={p} a={a} r={r} />;
     case "card": return <CardBody p={p} a={a} r={r} />;
     case "input": return <InputBody p={p} r={r} />;
+    case "view": return <ViewBody p={p} r={r} />;
     case "roulette": return <RouletteBody p={p} r={r} />;
     case "calendar": return <CalendarBody p={p} a={a} r={r} />;
+    case "obsTrend": return <TrendBody p={p} a={a} r={r} />;
+    case "obsUnusual": return <UnusualBody p={p} a={a} r={r} />;
+    case "obsChange": return <ChangeBody p={p} a={a} r={r} />;
+    case "obsParts": return <PartsBody p={p} a={a} r={r} />;
   }
 }
 
@@ -571,6 +583,17 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
                   <ImagesIcon />画像のカード
                 </DropdownMenuItem>
               ) : null}
+              {offeredViews(mikage.on && mikage.views).map((g) => (
+                <Fragment key={g.group}>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-xs text-muted-foreground">MIKAGE の表示: {g.label}</DropdownMenuLabel>
+                  {g.parts.map((x) => (
+                    <DropdownMenuItem key={x.id} id={`addView-${x.id}`} className="mikageView" title={x.hint} onSelect={() => addView(x.id)}>
+                      {viewIcon(x.id)}{x.label}
+                    </DropdownMenuItem>
+                  ))}
+                </Fragment>
+              ))}
               {mikage.on && mikage.inputs ? (
                 <>
                   <DropdownMenuSeparator />
@@ -586,7 +609,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
               {OBS_PARTS.map(([k, label, hint]) => (
                 <DropdownMenuItem key={k} className="mikagePart" title={hint} disabled={!st.layout.value.data.length}
                   onSelect={() => { st.editorPanel.value = k === "map" ? st.blankObsMap() : st.blankObs(k); }}>
-                  {{ presence: <CalendarRangeIcon />, card: <IdCardIcon />, map: <MapPinIcon /> }[k]}{label}
+                  {{ presence: <CalendarRangeIcon />, card: <IdCardIcon />, map: <MapPinIcon />, obsTrend: <TrendingUpIcon />, obsUnusual: <RadarIcon />, obsChange: <GitCompareArrowsIcon />, obsParts: <CogIcon /> }[k]}{label}
                 </DropdownMenuItem>
               ))}
               {rouletteShown.value ? (
