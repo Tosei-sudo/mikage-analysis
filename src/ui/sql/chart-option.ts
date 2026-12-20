@@ -4,8 +4,9 @@
 // いつもと違う（model.unusual）: 折れ線・面はふだんの幅を帯（w<番号>: 下の線と幅を積み上げ）、外れた点に輪（u<番号>）。棒は外れた棒の縁を赤に。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { cellText } from "../../sql/csv";
-import { type ChartSpec, type Model, type Point, type XyModel, SLOTS, barVertical, clip, fmtNum, fmtTime, timeOf } from "./chart-model";
+import { type ChartSpec, type Model, type Point, type XyModel, SLOTS, barVertical, clip, fmtNum, fmtTime, isMoreModel, timeOf } from "./chart-model";
 import { unusualText } from "./chart-unusual";
+import { type MarkExtra, moreParts } from "./chart-more-option";
 
 export interface Palette {
   /** 系列の 8 色（--s1〜--s8）。 */
@@ -45,10 +46,10 @@ export interface OptionInput {
 
 export interface Built {
   option: Record<string, unknown>;
-  /** 印（系列の id と番号）→ 元の行。 */
-  rowsAt: (series: string, index: number) => number[];
+  /** 印（系列の id と番号。サンキー・木の形は付け足しの data.rk）→ 元の行。 */
+  rowsAt: (series: string, index: number, extra?: MarkExtra) => number[];
   /** 吹き出しの行（[名前, 値]）。 */
-  tipAt: (series: string, index: number) => [string, string][];
+  tipAt: (series: string, index: number, extra?: MarkExtra) => [string, string][];
   legend: { label: string; color: string }[];
 }
 
@@ -77,7 +78,11 @@ export function chartOption(o: OptionInput): Built {
   const own = spec.colors ?? {};
   const color = (i: number, other = false, name = "") => own[name] ?? (other ? c.other : c.series[i % SLOTS] ?? c.series[0]);
   const mode = spec.legend ?? "auto";
-  const count = model.kind === "bar" ? model.series.length : model.kind === "pie" ? model.bars.length : model.kind === "hist" ? 1 : model.kind === "heat" ? 0 : model.groups.length;
+  // 足した形（サンキー・ツリーマップ・サンバースト・箱ひげ・レーダー・タイムライン）は chart-more-option.ts で
+  const more = isMoreModel(model)
+    ? moreParts({ model, columns, rows, spec, selected: sel, look: o.look, palette: c, small: o.small, legendTop: o.legend !== false && (opts.legendAt ?? "top") === "top", dim: DIM })
+    : null;
+  const count = more ? more.legend.length : model.kind === "bar" ? model.series.length : model.kind === "pie" ? model.bars.length : model.kind === "hist" ? 1 : model.kind === "heat" ? 0 : (model as XyModel).groups.length;
   const showLegend = o.legend !== false && count > 0 && (mode === "show" || (mode === "auto" && count >= 2));
   // 凡例がなければ隠せない（凡例で隠した系列は凡例を消すと戻る）
   const hidden = showLegend ? o.hidden ?? new Set<string>() : new Set<string>();
@@ -122,7 +127,10 @@ export function chartOption(o: OptionInput): Built {
     return data.length ? { silent: true, animation: false, label: { color: c.muted, fontSize: 11, position: "insideTop" }, data } : undefined;
   };
 
-  if (model.kind === "bar") {
+  if (more) {
+    series.push(...more.series);
+    ({ xAxis, yAxis, legend, rowsAt, tipAt } = more);
+  } else if (model.kind === "bar") {
     const vertical = barVertical(model, opts);
     const labels = model.bars.map((b) => b.label);
     const width = Math.min(o.small ? 140 : 220, Math.max(60, model.labelWidth));
@@ -260,7 +268,7 @@ export function chartOption(o: OptionInput): Built {
       if (!cell || id !== "v0") return [];
       return [[x, `${m.rowNames[cell.r]}・${m.colNames[cell.c]}`], [spec.ys[0] !== undefined && spec.ys[0] >= 0 ? columns[spec.ys[0]] : "件数", fmtNum(cell.value)], ["行", `${cell.rows.length}`]];
     };
-  } else {
+  } else if (!isMoreModel(model)) {
     const m = model as XyModel;
     const span = m.xhi - m.xlo;
     xAxis = m.time
@@ -399,10 +407,11 @@ export function chartOption(o: OptionInput): Built {
     tooltip: {
       trigger: "item", confine: true, transitionDuration: 0, backgroundColor: c.surface, borderColor: c.grid, padding: [4, 8],
       textStyle: { color: c.ink, fontSize: 12, fontFamily: c.font },
-      formatter: (p: { seriesId?: string; dataIndex: number }) => tipAt(p.seriesId ?? "", p.dataIndex).map(([k, v]) => `<div><span style="color:${c.muted}">${esc(k)}</span> ${esc(v)}</div>`).join(""),
+      formatter: (p: { seriesId?: string; dataIndex: number } & MarkExtra) => tipAt(p.seriesId ?? "", p.dataIndex, p).map(([k, v]) => `<div><span style="color:${c.muted}">${esc(k)}</span> ${esc(v)}</div>`).join(""),
     },
-    ...(model.kind === "pie" ? {} : { xAxis, yAxis }),
+    ...(model.kind === "pie" || (more && !more.xAxis) ? {} : { xAxis, yAxis }),
     ...(visualMap ? { visualMap } : {}),
+    ...(more?.extra ?? {}),
     series,
   };
   return { option, rowsAt, tipAt, legend };

@@ -7,6 +7,7 @@ import { MIKAGE_GONE } from "../core/mikage";
 import { autoLayer, type LayerSpec } from "../map/spec";
 import { chartToNote, type NoteChart } from "../notes/note";
 import { autoSpec, type ChartKind, type ChartSpec, columnKinds } from "../ui/sql/chart-model";
+import { guessMore, isMoreKind } from "../ui/sql/chart-more";
 import { DEFAULT_SIZE, defaultLink, type NumberSpec, type Panel, type PanelKind, panelId } from "./model";
 import { dateColumns, newCalendar } from "./calendar";
 
@@ -63,6 +64,13 @@ export interface WordsShown {
 }
 
 const SAID: [RegExp, WordsShown][] = [
+  // 足した形の名前（ほかの言葉より先に）
+  [/タイムライン|ガント/, { kind: "chart", chart: "timeline" }],
+  [/サンキー|流れ図/, { kind: "chart", chart: "sankey" }],
+  [/ツリーマップ/, { kind: "chart", chart: "treemap" }],
+  [/サンバースト/, { kind: "chart", chart: "sunburst" }],
+  [/箱ひげ|ボックスプロット|ばらつき/, { kind: "chart", chart: "box" }],
+  [/レーダー/, { kind: "chart", chart: "radar" }],
   [/地図|マップ|色分け|塗り分け/, { kind: "map" }],
   [/円グラフ|ドーナツ|割合|内訳|構成比/, { kind: "chart", chart: "pie" }],
   [/ヒートマップ|カレンダーヒート|曜日と時間|曜日と時刻/, { kind: "chart", chart: "heat" }],
@@ -95,6 +103,11 @@ export interface WordsPick {
 const isNum = (v: unknown) => (typeof v === "number" && Number.isFinite(v)) || typeof v === "bigint";
 
 function chartOf(columns: string[], rows: SqlValue[][], kind?: ChartKind): NoteChart {
+  // 足した形: 列の種類から見当（合う列がなければ自動の形）
+  if (kind && isMoreKind(kind)) {
+    const g = guessMore(kind, columnKinds(columns, rows));
+    if (g) return chartToNote({ ...g, levels: g.levels ?? [] }, columns);
+  }
   const auto: ChartSpec = autoSpec(columns, rows);
   let spec: ChartSpec = auto;
   if (kind && kind !== auto.kind) {

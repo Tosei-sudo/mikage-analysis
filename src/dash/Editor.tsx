@@ -14,7 +14,9 @@ import { dateMinus, fixDateMinus } from "../sql/dates";
 import { DateMinusNotice } from "../ui/sql/parts";
 import * as sql from "../ui/sql/state";
 import { chartFromNote } from "../notes/note";
-import { CHART_KINDS, autoSpec, barVertical, build, seriesOf, type ChartKind } from "../ui/sql/chart-model";
+import { MoreChartFields, switchNoteKind } from "./ChartMore";
+import { isMoreKind } from "../ui/sql/chart-more";
+import { CHART_KINDS, autoSpec, barVertical, build, columnKinds, seriesOf, type ChartKind } from "../ui/sql/chart-model";
 import { ChartLookFields, ChartOptsFields } from "../ui/sql/ChartLook";
 import {
   COMPARED, DASH_USES, DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, HIDDEN_KINDS, KIND_LABEL, MIKAGE_VIEWS, OBS_KINDS, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, PART_BINS, RECORDS, REFRESH_MINUTES, TIME_BINS, binOf, buildChart, buildKinds, buildSql, buildTitle, builtPanel, defaultLink, isParamName, measureName,
@@ -141,7 +143,11 @@ export function PanelEditor() {
     return build(answer.columns, answer.rows, answer.rows.map((_r, i) => i), spec);
   };
   const seriesNow = () => { const m = modelNow(); return m ? seriesOf(m) : []; };
-  const kinds = b ? CHART_KINDS.filter(([k]) => buildKinds(b).includes(k)) : CHART_KINDS;
+  // データから作るとき: 集計に合う形と、記録をそのまま渡す足した形（タイムライン・サンキーなど）
+  const kinds = b ? CHART_KINDS.filter(([k]) => buildKinds(b).includes(k) || isMoreKind(k)) : CHART_KINDS;
+  const records = p.kind === "chart" && Boolean(b?.records);
+  const answerKinds = answer ? columnKinds(answer.columns, answer.rows) : [];
+  const kindOfAnswer = (c: string) => answerKinds[columns.indexOf(c)];
   const metrics = isData ? metricsFor(st.layout.value.metrics ?? [], p.data) : [];
   // 重ねる先: 格子のパネル（自分と、自分に重ねたパネルがあるときは除く）
   const all = st.layout.value.panels;
@@ -212,7 +218,7 @@ export function PanelEditor() {
                 <FieldRow label="記録"><Note>{p.kind === "goal" ? "データの記録を日時の順に足して、目標・上限と比べる" : p.kind === "presence" ? "データの観測記録を個体 × 日・週・月の表に（期間の前の記録も消失・不在を決めるのに使う）" : p.kind === "card" ? "データの観測記録を個体・分類ごとのカードに（諸元・全長は MIKAGE の分類体系から）" : `データの記録をそのまま${p.kind === "map" ? "地図に（位置の列は自動。細かな決め方は「SQL で書く」から）" : "1 件ずつ"}`}</Note></FieldRow>
               ) : null}
               {SPATIAL.has(p.kind) ? <SpatialFields p={p} b={b} setBuild={setBuild} /> : null}
-              {p.kind === "chart" || p.kind === "table" || (p.kind === "map" && b.spatial) ? (
+              {(p.kind === "chart" && !records) || p.kind === "table" || (p.kind === "map" && b.spatial) ? (
                 <FieldRow label="項目" note={b.spatial ? "面の名前の列（地名・関心地域の名前）ごとに数える" : p.kind === "table" ? "なしは記録の一覧" : "この列の値ごとに集計（日時は分〜年ごと、月（1〜12 月）・曜日などの取り出し。数は幅ごと）"}>
                   <ColumnSelect value={b.group} columns={dcols} none={p.kind === "table" && !b.spatial ? "なし（記録の一覧）" : "列を選択"} label="項目の列" onChange={setGroup} />
                   {b.spatial ? null : b.group && dkinds[b.group] === "number" && !b.time ? (
@@ -235,7 +241,7 @@ export function PanelEditor() {
                   )}
                 </FieldRow>
               ) : null}
-              {(!RECORDS.has(p.kind) || (p.kind === "map" && b.spatial)) && (p.kind !== "table" || b.group) ? (
+              {(!RECORDS.has(p.kind) || (p.kind === "map" && b.spatial)) && (p.kind !== "table" || b.group) && !records ? (
                 <FieldRow label="値" note={b.metric ? "「指標…」で決めた式で集計" : b.spatial ? `値の列はデータ「${b.spatial.records}」の列` : undefined}>
                   <NativeSelect size="sm" value={b.metric && !b.spatial ? `指標:${b.metric}` : b.measure} aria-label="集計" onChange={(e) => {
                     const v = e.target.value;
@@ -250,11 +256,17 @@ export function PanelEditor() {
                 </FieldRow>
               ) : null}
               {p.kind === "chart" ? (
-                <FieldRow label="グラフ" note={PART_BINS.has(b.time) ? "月（1〜12 月）・曜日・日・時は棒・折れ線・面・円" : b.time && buildKinds(b)[0] === "bar" ? "月・四半期・年ごとは棒・円" : binOf(b) ? "幅ごとは棒・折れ線・面" : undefined}>
-                  <NativeSelect size="sm" value={kinds.some(([k]) => k === chart.kind) ? chart.kind : kinds[0][0]} aria-label="グラフの形" onChange={(e) => set({ chart: { ...chart, kind: e.target.value as ChartKind } })}>
+                <FieldRow label="グラフ" note={records ? "記録をそのまま渡し、グラフが集計" : PART_BINS.has(b.time) ? "月（1〜12 月）・曜日・日・時は棒・折れ線・面・円" : b.time && buildKinds(b)[0] === "bar" ? "月・四半期・年ごとは棒・円" : binOf(b) ? "幅ごとは棒・折れ線・面" : undefined}>
+                  <NativeSelect size="sm" value={kinds.some(([k]) => k === chart.kind) ? chart.kind : kinds[0][0]} aria-label="グラフの形" onChange={(e) => {
+                    const kind = e.target.value as ChartKind;
+                    // 足した形は記録をそのまま（列はグラフの決め方）、集計の形に戻すと項目・値から
+                    if (isMoreKind(kind)) set({ build: { ...b, records: true, time: "", width: undefined }, chart: switchNoteKind(chart, kind, dcols, (c) => dkinds[c]) });
+                    else set({ build: { ...b, records: undefined }, chart: buildChart({ ...b, records: undefined }, { ...chart, kind }) });
+                  }}>
                     {kinds.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
                   </NativeSelect>
-                  {splits(chart.kind) ? <ColumnSelect value={b.split} columns={dcols} none="色分けなし" label="色分け" onChange={(v) => setBuild({ split: v })} /> : null}
+                  {splits(chart.kind) && !records ? <ColumnSelect value={b.split} columns={dcols} none="色分けなし" label="色分け" onChange={(v) => setBuild({ split: v })} /> : null}
+                  {records ? <MoreChartFields chart={chart} columns={dcols} kindOf={(c) => dkinds[c]} onChange={(c) => set({ chart: c })} /> : null}
                 </FieldRow>
               ) : null}
             </>
@@ -272,12 +284,16 @@ export function PanelEditor() {
               </FieldRow>
               {p.kind === "chart" ? (
                 <FieldRow label="グラフ" note="横軸なしは結果に合わせて自動">
-                  <NativeSelect size="sm" value={chart.kind} aria-label="グラフの形" onChange={(e) => set({ chart: { ...chart, kind: e.target.value as ChartKind } })}>
+                  <NativeSelect size="sm" value={chart.kind} aria-label="グラフの形" onChange={(e) => set({ chart: switchNoteKind(chart, e.target.value as ChartKind, columns, kindOfAnswer) })}>
                     {CHART_KINDS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
                   </NativeSelect>
+                  {isMoreKind(chart.kind) ? (
+                    columns.length ? <MoreChartFields chart={chart} columns={columns} kindOf={kindOfAnswer} onChange={(c) => set({ chart: c })} /> : <Note>「試しに実行」で列を選択可能</Note>
+                  ) : <>
                   <ColumnSelect value={chart.x} columns={columns} none="横軸: 自動" label="横軸" onChange={(v) => set({ chart: v ? { ...chart, x: v } : null })} />
                   {chart.kind !== "hist" ? <ColumnSelect value={chart.ys[0] ?? ""} columns={columns} none="値: 件数" label="値" onChange={(v) => set({ chart: { ...chart, ys: v ? [v] : [] } })} /> : null}
                   {splits(chart.kind) || chart.kind === "scatter" ? <ColumnSelect value={chart.color} columns={columns} none="色分けなし" label="色分け" onChange={(v) => set({ chart: { ...chart, color: v } })} /> : null}
+                  </>}
                 </FieldRow>
               ) : null}
               {p.kind === "map" ? (
@@ -307,7 +323,7 @@ export function PanelEditor() {
           {p.kind === "goal" ? <GoalFields p={p} set={set} columns={isData && b ? dcols : columns} /> : null}
           {OBS_KINDS.has(p.kind) ? <ObsFields p={p} set={set} columns={isData ? dcols : columns} /> : null}
           {isData && COMPARED.has(p.kind) ? <CompareField p={p} set={set} /> : null}
-          {isData && b && (p.kind === "chart" || p.kind === "table") && !b.spatial ? <DrillFields p={p} set={set} b={b} columns={dcols} /> : null}
+          {isData && b && (p.kind === "chart" || p.kind === "table") && !b.spatial && !records ? <DrillFields p={p} set={set} b={b} columns={dcols} /> : null}
           {p.kind === "chart" || p.kind === "table" ? <ThroughFields p={p} set={set} columns={columns.length ? columns : ruleCols} /> : null}
           {RULED.has(p.kind) ? <RulesFields p={p} set={set} columns={ruleCols} /> : null}
           {runnable && p.kind !== "selector" ? (
