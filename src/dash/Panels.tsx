@@ -107,22 +107,25 @@ export function NumberBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResul
     : missing || (whole !== undefined ? `絞り込み中（全体 ${wholeText}${unit}）` : nv.diff !== null ? `${spec.reference} ${nv.vars.比べる値}（${nv.vars.差}）` : "");
   const rule = ruleFor(spec.rules, nv.value, nv.diff);
   const color = look?.color ?? (rule?.color || undefined);
+  const background = look?.background ?? (rule?.background || undefined);
+  // 背景に色があるとき、上・下の文字も値の色で（薄い灰色のままだと濃い背景で読めない）
+  const subStyle = background && color ? { color, opacity: 0.85 } : undefined;
   const Icon = spec.icon ? ICONS[spec.icon] : null;
   const open = p.data ? () => st.showRecords(p) : undefined;
   return (
     // 文字の大きさはパネルの高さに合わせる（「画面に合わせる」で段が低くなっても収まるように）
     <div className={cn("flex h-full min-h-0 flex-col items-center justify-center overflow-hidden rounded-md px-2 text-center [container-type:size]", open && "cursor-pointer hover:bg-accent/40")}
-      style={{ background: look?.background ?? (rule?.background || undefined) }}
+      style={{ background }}
       onClick={open} role={open ? "button" : undefined} tabIndex={open ? 0 : undefined} title={open ? "押すと元の記録" : undefined}
       onKeyDown={open ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } : undefined}>
-      {spec.top ? <div className="numberTop max-w-full overflow-hidden text-[clamp(0.625rem,15cqh,0.8125rem)] text-ellipsis whitespace-nowrap text-muted-foreground">{put(spec.top)}</div> : null}
+      {spec.top ? <div className="numberTop max-w-full overflow-hidden text-[clamp(0.625rem,15cqh,0.8125rem)] text-ellipsis whitespace-nowrap text-muted-foreground" style={subStyle}>{put(spec.top)}</div> : null}
       <div className="flex max-w-full items-center gap-[min(0.5rem,4cqh)]">
         {Icon ? <Icon className="size-[clamp(1rem,36cqh,2rem)] shrink-0" style={{ color }} aria-hidden /> : null}
         <div className="number max-w-full overflow-hidden text-[clamp(1rem,46cqh,2.25rem)] leading-tight font-semibold tabular-nums text-ellipsis whitespace-nowrap" style={{ color }} title={cellText(value)}>
           {look?.text ?? middle}
         </div>
       </div>
-      <div className="numberSub mt-[min(0.25rem,3cqh)] max-w-full overflow-hidden text-[clamp(0.625rem,17cqh,0.75rem)] text-ellipsis whitespace-nowrap text-muted-foreground">
+      <div className="numberSub mt-[min(0.25rem,3cqh)] max-w-full overflow-hidden text-[clamp(0.625rem,17cqh,0.75rem)] text-ellipsis whitespace-nowrap text-muted-foreground" style={subStyle}>
         {look?.sub ?? bottom}
       </div>
       {error ? <Note className="mt-1 text-destructive">{error}</Note> : null}

@@ -90,19 +90,20 @@ export function RouletteBody({ p, r }: { p: Panel; r: st.PanelResult | undefined
   /** 回している間の候補（回し始めたときのまま。途中で読み直しても止まる先を変えない）。 */
   const [frozen, setFrozen] = useState<Slice[] | null>(null);
   const [party, setParty] = useState(0);
-  const box = useRef<HTMLDivElement>(null);
+  /** 輪を置く枠（候補の読み込み中は出さないので、出たときに大きさを測り始める。2026-12-20 不具合: 答えの前に作られると輪が出なかった）。 */
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
   const wheel = useRef<SVGGElement>(null);
   const pointer = useRef<SVGPathElement>(null);
   const live = useRef<HTMLSpanElement>(null);
   const frame = useRef(0);
   const [size, setSize] = useState(0);
   useEffect(() => {
-    const el = box.current;
+    const el = box;
     if (!el) return;
     const ro = new ResizeObserver(() => setSize(Math.max(0, Math.floor(Math.min(el.clientWidth, el.clientHeight)) - 2)));
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [box]);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
   useEffect(() => {
     if (!party) return;
@@ -201,7 +202,7 @@ export function RouletteBody({ p, r }: { p: Panel; r: st.PanelResult | undefined
   const won = !spinning && state.winner ? slices.findIndex((x) => x.label === state.winner) : -1;
   return (
     <div className="rouletteBody relative flex h-full min-h-0 flex-col items-center gap-1 overflow-hidden" data-count={slices.length}>
-      <div ref={box} className="relative flex min-h-0 w-full flex-1 items-center justify-center">
+      <div ref={setBox} className="relative flex min-h-0 w-full flex-1 items-center justify-center">
         {size > 0 ? (
           <div className="relative" style={{ width: size, height: size }}>
             <svg viewBox="-112 -112 224 224" width={size} height={size} role="img" aria-label={`ルーレット（候補 ${slices.length} 件）`}>
