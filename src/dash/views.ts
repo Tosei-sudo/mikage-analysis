@@ -15,7 +15,7 @@
 // DOM なし（単体テストが読む）。
 import { signal } from "@preact/signals-react";
 import { windowFetch, windowJson } from "../core/mikage";
-import type { InputTarget } from "./inputs";
+import { imageTarget, type InputTarget } from "./inputs";
 
 /** 頼みが通らなかったとき（MIKAGE の理由をそのまま）。 */
 export class ViewError extends Error {}
@@ -47,6 +47,8 @@ export interface ViewPart {
 /** 部品（1 行 1 部品。並びは見出しごとに「パネルを追加 ▸ MIKAGE の表示」の順）。 */
 export const VIEW_PARTS: ViewPart[] = [
   // MIKAGE とのつながり（連動・分担・通知・接続）
+  { id: "follow", label: "MIKAGE と連動", hint: "MIKAGE で開いた画像・観測記録で選んだ記録・QGIS の地図の範囲に、このダッシュボードの選択と地図のパネルが付いてくる（手元用）", group: "link", size: [4, 4], mikage: true, target: { ...imageTarget(1), scope: true, optional: true } },
+  { id: "connections", label: "接続の状態", hint: "設定ファイルの表ごとに、つながる・遅い・止まっている・最後の更新（レイヤーの情報だけを決めた間隔で確認。悪いものが上。大画面向け）", group: "link", size: [6, 7], mikage: false, target: null },
 
   // 撮像計画
 

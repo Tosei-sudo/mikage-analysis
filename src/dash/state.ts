@@ -810,6 +810,20 @@ export function selectKeys(p: Panel, column: string, keys: string[], label = "",
   relink();
 }
 
+/**
+ * パネルの選択をその値にする（同じ値を選び直しても外さない。空なら外す）。`p.data` のデータの `column` で絞る
+ * （表示の部品「MIKAGE と連動」: QGIS で選んだもの。パネルのデータでないデータも p に入れて渡す）。
+ */
+export function selectExactly(p: Panel, column: string, keys: string[], label = ""): void {
+  const others = selections.peek().filter((x) => x.panel !== p.id);
+  const tuples = [...new Set(keys)].map((k) => [k]);
+  const sel: Selection | null = tuples.length && p.data && column
+    ? { panel: p.id, data: p.data, dims: [column], tuples, where: whereOf([column], tuples), label: label || labelOf([column], tuples, column) }
+    : null;
+  selections.value = sel ? [...others, sel] : others;
+  relink();
+}
+
 /** パネルの今の答えの行を見分ける値の組の、データのまとめ方（日ごと・月ごとのグラフ）。 */
 const binsOf = (p: Panel) => { const bin = binOf(p.build); return bin !== "" && p.build!.group ? { [p.build!.group]: bin } : {}; };
 
