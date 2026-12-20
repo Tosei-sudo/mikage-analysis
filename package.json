@@ -32,6 +32,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@fullcalendar/react": "^7.2.0",
     "@preact/signals-react": "^3.13.0",
     "@sqlite.org/sqlite-wasm": "^3.54.1-build1",
     "@tanstack/react-table": "^9.3.1",
@@ -50,6 +51,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "satellite.js": "^7.2.0",
-    "tailwind-merge": "^3.7.3"
+    "tailwind-merge": "^3.7.3",
+    "temporal-polyfill": "^1.0.9"
   }
 }

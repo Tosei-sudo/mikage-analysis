@@ -89,7 +89,7 @@ const treeRows = (title: string) => panel(title).locator(".treeRow").evaluateAll
 describe("MIKAGE の部品（地域・チーム・人・イベント）", () => {
   it("パネルを追加 ▸ MIKAGE に 9 つ。列の見当（地域 NAMED_AREA_ID、チーム REQUEST_GROUP、イベントは紐付けの列 OBS_ID）", async () => {
     await page.click("#dashAddPanel");
-    expect(await page.locator("[role=menuitem].mikagePart").allTextContents()).toEqual(["分類のツリー", "衛星", "地域", "チーム・人", "イベント", "衛星の位置", "衛星の状況", "画像のカード", "動静表", "個体・分類のカード", "観測記録の地図"]);
+    expect(await page.locator("[role=menuitem].mikagePart").allTextContents()).toEqual(["分類のツリー", "衛星", "地域", "チーム・人", "イベント", "予定のカレンダー", "衛星の位置", "衛星の状況", "画像のカード", "動静表", "個体・分類のカード", "観測記録の地図"]);
     await page.click("[role=menuitem]:has-text('地域')");
     expect(await page.inputValue("select[aria-label=地域の列]")).toBe("NAMED_AREA_ID");
     expect(await page.inputValue("select[aria-label=地域の列の中身]")).toBe("id");

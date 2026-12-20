@@ -19,6 +19,7 @@ import { type CompareHow, isCompareHow } from "./compare";
 import { type SpatialSpec, spatialAgg, spatialOf, spatialSql } from "./spatial";
 import { type TimebarSpec, timebarOf } from "./timebar";
 import { type RouletteSpec, rouletteOf, rouletteSql } from "./roulette";
+import { type CalCols, type CalendarSpec, calColsOf, calendarOf } from "./calendar";
 
 export const DASH_FORMAT = "mikage-dashboard";
 export const DASH_VERSION = 1;
@@ -59,9 +60,9 @@ const secondsOf = (v: unknown, list: readonly number[]): number => (typeof v ===
 /** MIKAGE の統合データ分析のポート（設定ファイルの analysisPort の既定。MIKAGE の core/config.py ANALYSIS_PORT と同じ）。 */
 export const DEFAULT_PORT = 47632;
 
-export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "text" | "selector" | "goal" | "presence" | "card" | "satStatus" | "imageCards" | "input" | "roulette";
+export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "text" | "selector" | "goal" | "presence" | "card" | "satStatus" | "imageCards" | "input" | "roulette" | "calendar";
 export const PANEL_KINDS: [PanelKind, string][] = [
-  ["number", "数値"], ["gauge", "ゲージ"], ["table", "表"], ["list", "リスト"], ["details", "詳細"], ["chart", "グラフ"], ["map", "地図"], ["text", "文字"], ["selector", "条件"],
+  ["number", "数値"], ["gauge", "ゲージ"], ["table", "表"], ["list", "リスト"], ["details", "詳細"], ["chart", "グラフ"], ["map", "地図"], ["calendar", "カレンダー"], ["text", "文字"], ["selector", "条件"],
   ["goal", "目標・見通し"], ["presence", "動静表（MIKAGE）"], ["card", "個体・分類のカード（MIKAGE）"],
   ["satStatus", "衛星の状況（MIKAGE）"], ["imageCards", "画像のカード（MIKAGE）"], ["input", "入力（MIKAGE）"],
   ["roulette", "ルーレット"],
@@ -78,7 +79,7 @@ const GROUPED = new Set<PanelKind>(["chart", "table"]);
 /** 1 つの値を見せる種類。 */
 export const ONE_VALUE = new Set<PanelKind>(["number", "gauge"]);
 /** 記録の一覧を見せる種類（データから作ると SELECT *。目標・見通しは記録を日時で足す）。 */
-export const RECORDS = new Set<PanelKind>(["map", "list", "details", "goal", "presence", "card"]);
+export const RECORDS = new Set<PanelKind>(["map", "list", "details", "goal", "presence", "card", "calendar"]);
 
 /** 色の決まりの比べ方。 */
 export type RuleOp = ">" | ">=" | "<" | "<=" | "=" | "!=";
@@ -251,8 +252,10 @@ export interface MapLayer {
   link: LinkMode;
   /** 更新の間隔（秒）。 */
   tick?: number;
-  /** 出さない（凡例・選択にも出ない）。 */
+  /** 出さない（凡例・選択にも出ない）。カレンダーは、はじめは隠す（レイヤーの一覧のチェックで出す）。 */
   hidden?: boolean;
+  /** カレンダーのレイヤーの列（カレンダーのパネルのとき。dash/calendar.ts）。 */
+  cal?: CalCols;
 }
 /** 1 つの地図に重ねるレイヤーの上限（パネルの問いのほかに）。 */
 export const MAX_LAYERS = 8;
@@ -269,8 +272,8 @@ export interface PickSpec {
 /** ほかのパネルの選択への反応: 絞り込む・強調する・連動しない。 */
 export type LinkMode = "filter" | "highlight" | "none";
 export const LINK_MODES: [LinkMode, string][] = [["filter", "絞り込む"], ["highlight", "強調する"], ["none", "連動しない"]];
-/** 既定（地図は強調する、ほかは絞り込む）。 */
-export const defaultLink = (kind: PanelKind): LinkMode => (kind === "map" ? "highlight" : "filter");
+/** 既定（地図・カレンダーは強調する、ほかは絞り込む）。 */
+export const defaultLink = (kind: PanelKind): LinkMode => (kind === "map" || kind === "calendar" ? "highlight" : "filter");
 
 /** データから作るパネルの集計（項目の列ごとに、値の列を件数・合計・平均…で）。 */
 export type Measure = "count" | "sum" | "avg" | "max" | "min" | "median" | "stddev" | "distinct";
@@ -380,6 +383,8 @@ export interface Panel {
   input?: InputSpec | null;
   /** ルーレットの候補と回し方（隠し部品。dash/roulette.ts）。 */
   roulette?: RouletteSpec | null;
+  /** カレンダーの列と見え方（カレンダーのパネル。重ねるレイヤーは layers の cal。dash/calendar.ts）。 */
+  calendar?: CalendarSpec | null;
 }
 
 /** 入力のパネルの部品（MIKAGE の入力の窓口 mikage/input/<part>）。 */
@@ -493,7 +498,7 @@ const int = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "nu
 /** 既定の大きさ（列・段）。 */
 export const DEFAULT_SIZE: Record<PanelKind, [number, number]> = {
   number: [3, 2], gauge: [3, 3], table: [6, 5], list: [4, 6], details: [4, 5], chart: [6, 5], map: [6, 6], text: [4, 2], selector: [3, 2], goal: [4, 4], presence: [8, 6], card: [4, 6],
-  satStatus: [6, 7], imageCards: [8, 8], input: [5, 7], roulette: [4, 7],
+  satStatus: [6, 7], imageCards: [8, 8], input: [5, 7], roulette: [4, 7], calendar: [8, 8],
 };
 
 let seq = 0;
@@ -525,7 +530,7 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
   const w = int(v.w, dw, 1, COLS);
   const data = str(v.data, "", 200);
   const link = LINK_MODES.some(([k]) => k === v.link) ? (v.link as LinkMode) : defaultLink(kind);
-  const layers = kind === "map" && Array.isArray(v.layers) ? layersOf(v.layers, problems) : [];
+  const layers = LAYERED.has(kind) && Array.isArray(v.layers) ? layersOf(v.layers, problems, kind) : [];
   const roulette = kind === "roulette" ? rouletteOf(v.roulette) : null;
   return {
     // レイヤーの区切り（~）は id に使わない
@@ -555,6 +560,7 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
     ...(layers.length ? { layers } : {}),
     ...(kind === "input" ? { input: inputSpecOf(v.input) } : {}),
     ...(roulette ? { roulette } : {}),
+    ...(kind === "calendar" ? { calendar: calendarOf(v.calendar) } : {}),
   };
 }
 
@@ -567,7 +573,7 @@ export function inputSpecOf(v: unknown): InputSpec {
 }
 
 /** 読み込んだ値 → 地図に重ねるレイヤー（読めないものは落とす）。 */
-export function layersOf(v: unknown[], problems: string[] = []): MapLayer[] {
+export function layersOf(v: unknown[], problems: string[] = [], kind: PanelKind = "map"): MapLayer[] {
   const out: MapLayer[] = [];
   for (const x of v) {
     if (!isObj(x)) continue;
@@ -579,6 +585,7 @@ export function layersOf(v: unknown[], problems: string[] = []): MapLayer[] {
       id, title: str(x.title, "", 200), data: isDataName(data) ? data : "", lang: x.lang === "sparql" && !data ? "sparql" : "sql", text: str(x.text),
       map: entry?.map ?? [], link: LINK_MODES.some(([k]) => k === x.link) ? (x.link as LinkMode) : "highlight",
       ...(secondsOf(x.tick, TICK_SECONDS) ? { tick: secondsOf(x.tick, TICK_SECONDS) } : {}), ...(x.hidden === true ? { hidden: true } : {}),
+      ...(kind === "calendar" ? { map: [], cal: calColsOf(x.cal) } : {}),
     };
     if (!l.data && !l.text.trim()) {
       problems.push(`レイヤー「${l.title || l.id}」に問いなし`);
@@ -593,18 +600,21 @@ export function layersOf(v: unknown[], problems: string[] = []): MapLayer[] {
 /** レイヤーの問い（データのときに問いがなければ、記録をそのまま）。 */
 export const layerText = (l: MapLayer): string => l.text.trim() ? l.text : l.data ? `SELECT * FROM ${quoteName(l.data)}` : "";
 
-/** 地図のパネルに重ねたレイヤー → ダッシュボードの動きで扱うパネル（id は <パネル>~<レイヤー>）。 */
+/** 重ねるレイヤーを持つ種類（地図・カレンダー）。 */
+export const LAYERED = new Set<PanelKind>(["map", "calendar"]);
+
+/** 地図・カレンダーのパネルに重ねたレイヤー → ダッシュボードの動きで扱うパネル（id は <パネル>~<レイヤー>）。 */
 export function layerPanel(host: Panel, l: MapLayer): Panel {
   return {
-    id: `${host.id}${LAYER_SEP}${l.id}`, kind: "map", title: l.title, x: host.x, y: host.y, w: host.w, h: host.h,
-    lang: l.data ? "sql" : l.lang, text: layerText(l), chart: null, map: l.map, number: null, body: "", script: "", pick: null,
+    id: `${host.id}${LAYER_SEP}${l.id}`, kind: host.kind === "calendar" ? "calendar" : "map", title: l.title, x: host.x, y: host.y, w: host.w, h: host.h,
+    lang: l.data ? "sql" : l.lang, text: layerText(l), chart: null, map: host.kind === "calendar" ? [] : l.map, number: null, body: "", script: "", pick: null,
     data: l.data, link: l.link, build: null, host: host.id, ...(l.tick ? { tick: l.tick } : {}),
   };
 }
 
-/** パネルと、地図に重ねたレイヤーのパネル（並べた順。レイヤーはその地図のすぐ後）。 */
+/** パネルと、地図・カレンダーに重ねたレイヤーのパネル（並べた順。レイヤーはそのパネルのすぐ後）。 */
 export function withLayers(panels: Panel[]): Panel[] {
-  return panels.flatMap((p) => (p.kind === "map" && p.layers?.length ? [p, ...p.layers.map((l) => layerPanel(p, l))] : [p]));
+  return panels.flatMap((p) => (LAYERED.has(p.kind) && p.layers?.length ? [p, ...p.layers.map((l) => layerPanel(p, l))] : [p]));
 }
 
 /** レイヤーのパネルの id か（<パネル>~<レイヤー>）。 */

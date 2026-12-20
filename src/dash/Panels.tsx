@@ -54,7 +54,7 @@ function useLooks(code: string, items: unknown[] | null): { looks: (Look | null)
 }
 
 /** 押して絞り込みで選んでいる行（押す列の値が今の値と同じ行）。 */
-function pickedRows(p: Panel, a: Answer): Set<number> {
+export function pickedRows(p: Panel, a: Answer): Set<number> {
   const out = new Set<number>();
   if (!p.pick) return out;
   const v = st.values.value[p.pick.param] ?? "";

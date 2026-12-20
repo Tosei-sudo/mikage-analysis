@@ -9,6 +9,7 @@ import {
 import { CameraIcon, FilePenLineIcon, MegaphoneIcon, SatelliteDishIcon } from "lucide-react";
 import { FileOutputIcon, FileTextIcon, GaugeIcon, KanbanIcon, LandPlotIcon } from "lucide-react"; // 入力の部品（追加）
 import { FerrisWheelIcon } from "lucide-react"; // 隠し部品
+import { CalendarDaysIcon } from "lucide-react"; // カレンダー
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
@@ -44,6 +45,8 @@ import { INPUT_PARTS } from "./inputs";
 import { BookOpenTextIcon, StampIcon } from "lucide-react"; // 入力の部品（段 2）
 import { CardBody, PresenceBody } from "./ObsPanels";
 import { RouletteBody, blankRoulette, rouletteShown } from "./RoulettePanel";
+import { CalendarBody } from "./CalendarPanel";
+import { CalendarAddDialog, calendarAddOpen } from "./CalendarFields";
 import { secretStep } from "./roulette";
 
 /** 入力の部品のアイコン（なければ鉛筆。1 行 1 部品）。 */
@@ -298,6 +301,7 @@ function KindBody({ p, a, r }: { p: Panel; a: Answer; r: st.PanelResult }) {
     case "card": return <CardBody p={p} a={a} r={r} />;
     case "input": return <InputBody p={p} r={r} />;
     case "roulette": return <RouletteBody p={p} r={r} />;
+    case "calendar": return <CalendarBody p={p} a={a} r={r} />;
   }
 }
 
@@ -545,6 +549,11 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
                   {{ taxonomy: <ListTreeIcon />, satellite: <SatelliteIcon />, area: <MapPinnedIcon />, team: <UsersIcon />, event: <SirenIcon /> }[k]}{label}
                 </DropdownMenuItem>
               ))}
+              <DropdownMenuItem id="addCalendar" className="mikagePart"
+                title="イベント・撮像依頼・撮像予定・衛星の障害などの予定を重ねたカレンダー（月・週・日。表ごとにデータを足す）"
+                onSelect={() => { calendarAddOpen.value = true; }}>
+                <CalendarDaysIcon />予定のカレンダー
+              </DropdownMenuItem>
               <DropdownMenuItem id="addSatPositions" className="mikagePart" disabled={!satCatalog}
                 title={satCatalog ? "衛星カタログの衛星の今の位置と前後 15 分の軌跡（1 秒ごと。種別で色分け、障害・古い TLE に色）" : "設定ファイルに衛星カタログ（satelliteCatalogs）なし"}
                 onSelect={() => st.addSatellitePositions()}>
@@ -800,6 +809,7 @@ export function DashView() {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {st.opening.value && !it ? <div className="m-auto"><Spinner /></div> : it ? <Board /> : <List />}
       <PanelEditor />
+      <CalendarAddDialog />
       <SettingsDialog />
       <DataDialog />
       <AddDialog />

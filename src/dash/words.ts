@@ -8,6 +8,7 @@ import { autoLayer, type LayerSpec } from "../map/spec";
 import { chartToNote, type NoteChart } from "../notes/note";
 import { autoSpec, type ChartKind, type ChartSpec, columnKinds } from "../ui/sql/chart-model";
 import { DEFAULT_SIZE, defaultLink, type NumberSpec, type Panel, type PanelKind, panelId } from "./model";
+import { dateColumns, newCalendar } from "./calendar";
 
 /** 言葉の長さの上限（MIKAGE の MAX_QUESTION と同じ）。 */
 export const MAX_WORDS = 200;
@@ -64,7 +65,8 @@ export interface WordsShown {
 const SAID: [RegExp, WordsShown][] = [
   [/地図|マップ|色分け|塗り分け/, { kind: "map" }],
   [/円グラフ|ドーナツ|割合|内訳|構成比/, { kind: "chart", chart: "pie" }],
-  [/ヒートマップ|カレンダー|曜日と時間|曜日と時刻/, { kind: "chart", chart: "heat" }],
+  [/ヒートマップ|カレンダーヒート|曜日と時間|曜日と時刻/, { kind: "chart", chart: "heat" }],
+  [/カレンダー|予定表|スケジュール/, { kind: "calendar" }],
   [/面グラフ/, { kind: "chart", chart: "area" }],
   [/折れ線|推移|移り変わり|傾向|トレンド/, { kind: "chart", chart: "line" }],
   [/棒グラフ|ランキング|順位|上位|多い順|少ない順/, { kind: "chart", chart: "bar" }],
@@ -129,6 +131,11 @@ export function pickShown(question: string, columns: string[], rows: SqlValue[][
     return { ...pick, problem: `地図は不可（${layer}）。${pick.kind === "table" ? "表" : pick.kind === "number" ? "数値" : "グラフ"}で表示` };
   }
   if (said?.kind === "table") return { ...none, kind: "table" };
+  // カレンダー: 日時の列があるとき（列は見当。なければ表）
+  if (said?.kind === "calendar") {
+    if (dateColumns(columns, rows as unknown[][]).length) return { ...none, kind: "calendar" };
+    return { ...none, kind: "table", problem: "日時の列がないためカレンダーは不可。表で表示" };
+  }
   if (said?.kind === "gauge" && numAt >= 0) return { ...none, kind: "gauge", number: numberSpec() };
   if (said?.kind === "chart") {
     if (!rows.length || (single && !said.chart)) return single ? { ...none, kind: "number", number: numberSpec() } : { ...none, kind: "table" };
@@ -149,7 +156,7 @@ export function wordsPanel(question: string, answer: WordsAnswer, columns: strin
   const panel: Panel = {
     id: panelId(taken), kind: pick.kind, title: answer.title || question.slice(0, 40), x: 0, y: 0, w, h, lang: "sql", text: answer.sql,
     chart: pick.chart, map: pick.map, number: pick.number, body: "", script: "", pick: null, data: "", link: defaultLink(pick.kind), build: null,
-    note: `言葉で作成: ${question}`,
+    note: `言葉で作成: ${question}`, ...(pick.kind === "calendar" ? { calendar: newCalendar() } : {}),
   };
   return { panel, problem: pick.problem };
 }

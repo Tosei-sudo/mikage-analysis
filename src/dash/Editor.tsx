@@ -18,7 +18,7 @@ import { CHART_KINDS, autoSpec, barVertical, build, seriesOf, type ChartKind } f
 import { ChartLookFields, ChartOptsFields } from "../ui/sql/ChartLook";
 import {
   COMPARED, DASH_USES, DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, HIDDEN_KINDS, KIND_LABEL, MIKAGE_VIEWS, OBS_KINDS, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, PART_BINS, RECORDS, REFRESH_MINUTES, TIME_BINS, binOf, buildChart, buildKinds, buildSql, buildTitle, builtPanel, defaultLink, isParamName, measureName,
-  MAX_DATA, isTreeMode, newGauge, newList, newSelector, selectorSql, splits,
+  LAYERED, MAX_DATA, isTreeMode, newGauge, newList, newSelector, selectorSql, splits,
   type BuildSpec, type DashUse, type DataDef, type HeightMode, type LinkMode, type Measure, type Panel, type PanelKind, type TimeBin,
 } from "./model";
 import { GaugeFields, ListFields, MapOptsFields, NumberFields, ObsFields, RulesFields, SelectorFields, selectorOk } from "./EditorFields";
@@ -35,6 +35,8 @@ import { SCRIPT_EXAMPLES, SCRIPT_MS } from "./script";
 import * as st from "./state";
 import { DrawFields, LayersFields, RELOAD_NOTE, ReloadSelect, TICK_NOTE, TickSelect } from "./LayerFields";
 import { RouletteEditor } from "./RoulettePanel";
+import { CalendarFields } from "./CalendarFields";
+import { newCalendar } from "./calendar";
 
 /** 押して絞り込みができる種類（自分の問いのとき）。 */
 const PICKABLE = new Set<PanelKind>(["table", "list", "chart", "map"]);
@@ -169,6 +171,7 @@ export function PanelEditor() {
                 goal: kind === "goal" ? p.goal ?? newGoal() : p.goal,
                 obs: OBS_KINDS.has(kind) ? p.obs ?? {} : p.obs,
                 input: kind === "input" ? p.input ?? { part: INPUT_PARTS[0].id } : p.input,
+                calendar: kind === "calendar" ? p.calendar ?? newCalendar() : p.calendar,
                 build: toBuild && p.data ? p.build ?? (p.text.trim() ? null : { ...EMPTY_BUILD }) : null,
                 ...(p.text || p.body ? {} : { w, h }),
               });
@@ -299,6 +302,8 @@ export function PanelEditor() {
           {p.kind === "selector" ? <SelectorFields p={p} set={set} columns={isData ? dcols : columns} /> : null}
           {p.kind === "map" ? <MapOptsFields p={p} set={set} /> : null}
           {p.kind === "map" ? <LayersFields p={p} set={set} /> : null}
+          {p.kind === "calendar" ? <CalendarFields p={p} set={set} columns={cols} rows={(answer?.rows ?? []) as unknown[][]} /> : null}
+          {p.kind === "calendar" ? <LayersFields p={p} set={set} /> : null}
           {p.kind === "goal" ? <GoalFields p={p} set={set} columns={isData && b ? dcols : columns} /> : null}
           {OBS_KINDS.has(p.kind) ? <ObsFields p={p} set={set} columns={isData ? dcols : columns} /> : null}
           {isData && COMPARED.has(p.kind) ? <CompareField p={p} set={set} /> : null}
@@ -366,7 +371,7 @@ export function PanelEditor() {
 
 /** 空の説明・行がないときの文字・重ねる先を落とす（条件のパネルは重ねない）。 */
 function tidy(p: Panel): Panel {
-  const { note, empty, stack, rules, goal, drill, through, compare, tick, layers, obs, ...rest } = p;
+  const { note, empty, stack, rules, goal, drill, through, compare, tick, layers, obs, calendar, ...rest } = p;
   // 問いのないレイヤーは落とす
   const usedLayers = (layers ?? []).filter((l) => l.data || l.text.trim());
   const kept = (rules ?? []).filter((r) => r.column && (r.color || r.background));
@@ -384,7 +389,8 @@ function tidy(p: Panel): Panel {
     ...(stack && p.kind !== "selector" ? { stack } : {}),
     ...(kept.length && RULED.has(p.kind) ? { rules: kept } : {}),
     ...(tick && tickable(p) ? { tick } : {}),
-    ...(usedLayers.length && p.kind === "map" ? { layers: usedLayers.map((l) => (l.lang === "sparql" && !l.data ? { ...l, tick: undefined } : l)) } : {}),
+    ...(usedLayers.length && LAYERED.has(p.kind) ? { layers: usedLayers.map((l) => (l.lang === "sparql" && !l.data ? { ...l, tick: undefined } : l)) } : {}),
+    ...(p.kind === "calendar" ? { calendar: calendar ?? newCalendar() } : {}),
   };
 }
 
