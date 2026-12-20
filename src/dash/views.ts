@@ -53,6 +53,7 @@ export const VIEW_PARTS: ViewPart[] = [
   // 撮像計画
 
   // 画像と地図
+  { id: "image_view", label: "画像を見る", hint: "選んだ画像（QGIS で開いている画像も）を地図に。MIKAGE の画像補正・2 時期のスワイプ・押した点（範囲）のスペクトルのグラフ・影から高さ（MIKAGE が GDAL で読む。NITF・SICD も）", group: "image", size: [9, 12], mikage: true, target: { ...imageTarget(50), optional: true } },
 
   // 観測記録と基礎情報
 

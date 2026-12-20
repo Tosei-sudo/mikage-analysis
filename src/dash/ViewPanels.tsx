@@ -4,6 +4,7 @@
 import { useEffect, type ComponentType, type ReactNode } from "react";
 import { EyeIcon } from "lucide-react";
 import { ActivityIcon, LinkIcon } from "lucide-react"; // MIKAGE とのつながり
+import { ImageIcon } from "lucide-react"; // 画像と地図
 import { Note, Notice } from "@/components/app";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
@@ -18,6 +19,8 @@ import {
 // MIKAGE とのつながり（連動・分担・通知・接続）
 import { FollowFields, FollowView } from "./views/Follow";
 import { ConnectionsFields, ConnectionsView } from "./views/Connections";
+// 画像と地図
+import { ImageView, ImageViewFields } from "./views/ImageView";
 
 /** 部品の本体に渡すもの。 */
 export interface ViewProps {
@@ -61,6 +64,7 @@ const BODIES: Record<string, ComponentType<ViewProps>> = {
   // 撮像計画
 
   // 画像と地図
+  image_view: ImageView,
 
   // 観測記録と基礎情報
 
@@ -76,6 +80,7 @@ const FIELDS: Record<string, ComponentType<ViewFieldsProps>> = {
   // 撮像計画
 
   // 画像と地図
+  image_view: ImageViewFields,
 
   // 観測記録と基礎情報
 
@@ -91,6 +96,7 @@ export const VIEW_ICONS: Record<string, ReactNode> = {
   // 撮像計画
 
   // 画像と地図
+  image_view: <ImageIcon />,
 
   // 観測記録と基礎情報
 
