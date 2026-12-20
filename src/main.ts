@@ -24,7 +24,7 @@ import * as dash from "./dash/state";
 import { parseHash } from "./dash/model";
 import * as zone from "./core/zone";
 import { App } from "./app/App";
-import { markAt } from "./ui/sql/Chart";
+import { markAt, typesAt } from "./ui/sql/Chart";
 
 /** 画面を切り替える（ネットワーク図・SQL・地図・新着画像・ダッシュボード）。 */
 export function showView(view: View): void {
@@ -52,7 +52,7 @@ window.addEventListener("mikage:config", () => { sql.configChanged(); map.config
 map.configChanged();
 createRoot(document.getElementById("app")!).render(createElement(App));
 start();
-(window as unknown as { __analysis: unknown }).__analysis = { S, sql, map, mapCtl, an, notes, work, showView, sparqlEngine, mikage, graph, graphData, layout, feed, zone, dash, chart: { markAt } };
+(window as unknown as { __analysis: unknown }).__analysis = { S, sql, map, mapCtl, an, notes, work, showView, sparqlEngine, mikage, graph, graphData, layout, feed, zone, dash, chart: { markAt, typesAt } };
 // 新着画像（MIKAGE の「画像 ▸ 新着画像（ブラウザ）」は #feed で開く）
 if (servedByMikage()) {
   if (location.hash === "#feed") showView("feed");
