@@ -187,7 +187,9 @@ describe("ひな形", () => {
     const all = [...tables,
       { name: "TBL_IMAGE_DONE", kind: "TBL_IMAGE_DONE", roles: {}, columns: [] },
       { name: "TBL_NAMED_AREA", kind: "TBL_NAMED_AREA", roles: {}, columns: [] },
-      { name: "TBL_SATELLITE", kind: "TBL_SATELLITE", roles: {}, columns: [] }];
+      { name: "TBL_SATELLITE", kind: "TBL_SATELLITE", roles: {}, columns: [] },
+      // MIKAGE の表示のひな形（A22）
+      ...["TBL_REQUEST_HISTORY", "TBL_FEATURE_USE", "TBL_TRAINING_RESULT", "TBL_ALERT_LOG"].map((k) => ({ name: k, kind: k, roles: {}, columns: [] }))];
     const r = new Resolver(all);
     for (const t of TEMPLATES) {
       const m = t.make(r);

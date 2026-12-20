@@ -9,8 +9,8 @@ import { layoutValue, newLayout, parseLayout, selectorSql, type Panel } from "..
 import { selectorLabel, selectorWhere, selectorWithin } from "../../src/dash/selector";
 import { EMPTY_KEY, type TreeNode, treeSelector } from "../../src/dash/trees";
 import {
-  AREA_HEAD, CATEGORY_HEAD, COUNTRY_HEAD, EVENT_HEAD, EVENT_KIND_HEAD, LIST_HEAD, OTHER_AREAS, OTHER_TEAMS, PERSON_HEAD, TEAM_HEAD, type AreaBook, type EventBook, type TeamBook,
-  areaKey, areaTree, areaWhere, areasOfKeys, eventTree, eventWhere, listWhere, tally, teamTree, teamWhere, visibleLists,
+  AREA_HEAD, CATEGORY_HEAD, COUNTRY_HEAD, EVENT_HEAD, EVENT_KIND_HEAD, LIST_HEAD, ME_KEY, OTHER_AREAS, OTHER_TEAMS, PERSON_HEAD, TEAM_HEAD, type AreaBook, type EventBook, type TeamBook,
+  areaKey, areaTree, areaWhere, areasOfKeys, eventTree, eventWhere, listWhere, personName, setMe, tally, teamText, teamTree, teamWhere, visibleLists,
 } from "../../src/dash/places";
 
 beforeAll(async () => {
@@ -167,6 +167,27 @@ describe("チーム・人", () => {
     const s = treeSelector("team", ["OBS_ID", "OBSERVER"]);
     expect([s.column, s.by]).toEqual(["OBSERVER", "person"]);
     expect(selectorLabel(s, { list: [PERSON_HEAD + "yamada", TEAM_HEAD + "第2班"] }, { taxonomy: null, satellites: null, teams: TEAMS }, "")).toBe("チーム・人 = 山田 太郎 ほか 1");
+  });
+
+  it("自分: 見ている人（CORP\\name・name@corp も同じ人）の記録・自分のチーム（下のチームも）。分からなければ何も当たらない", () => {
+    expect([personName("CORP\\Yamada"), personName("yamada@corp.example"), personName(" Sato ")]).toEqual(["yamada", "yamada", "sato"]);
+    try {
+      setMe("CORP\\Yamada");
+      const counts = [{ value: "山田 太郎", count: 2, all: 2 }, { value: "SUZUKI", count: 1, all: 1 }, { value: "corp\\yamada", count: 1, all: 1 }];
+      const people = flat(teamTree(TEAMS, counts, { by: "person" }));
+      expect(people[0]).toBe("自分（山田 太郎）［人］ 3/3");
+      expect(teamWhere("OBSERVER", "person", [ME_KEY], TEAMS)).toBe(
+        `((LOWER(TRIM("OBSERVER")) LIKE '%\\yamada' OR LOWER(TRIM("OBSERVER")) LIKE 'yamada@%') OR LOWER(TRIM("OBSERVER")) IN ('yamada', '山田 太郎'))`);
+      const teams = flat(teamTree(TEAMS, [{ value: "第1班A", count: 2, all: 2 }, { value: "第2班", count: 1, all: 1 }], { by: "team", all: true }));
+      expect(teams[0]).toBe("自分のチーム（第1班・第1班A）［チーム］ 2/2");
+      expect(teamWhere("REQUEST_GROUP", "team", [ME_KEY], TEAMS)).toBe(`LOWER(TRIM("REQUEST_GROUP")) IN ('第1班', '第1班a')`);
+      expect(teamText(ME_KEY, TEAMS)).toBe("自分");
+      setMe("");
+      expect(flat(teamTree(TEAMS, counts, { by: "person" }))[0]).not.toMatch(/^自分/);
+      expect(teamWhere("OBSERVER", "person", [ME_KEY], TEAMS)).toBe("0");
+    } finally {
+      setMe("");
+    }
   });
 
   it("tally: 1 つの値が木の何か所に当たっても、上の点には 1 回", () => {

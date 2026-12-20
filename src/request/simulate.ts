@@ -2,11 +2,15 @@
 // 撮像計画ファイル出力のその日の仕事を、これからの日に台帳の写しで回す。システムの上限や使うシステムを変えて試す。何も書かない。
 // 日ごとに本番の日と同じに割り当て（gather・allocate）、繰り上げ（未撮像・期限 2 日前）は勧めたとおり取る。日と日の間は、
 // 出したものはすべて撮れたとして（繰り上げは戻し、期間内1回は完了）。期間内1回で最後の日まで出なければ期限切れ、それまでは持ち越し。
-// 毎回でその日に出なければ欠測。年間撮像上限は日ごとに、前の日が出した分を残りから引く（出した = 撮れた）。DOM なし。
+// 毎回でその日に出なければ欠測。年間撮像上限は日ごとに、前の日が出した分を残りから引く（出した = 撮れた）。
+// 衛星の軌道（passes: runPasses で期間を 1 回）があれば日ごとにその日のパスへ。期間内1回で範囲の一部だけ出したものは、出した撮像の
+// 外形を撮れたものとして残りを翌日以降へ（範囲の分担）。DOM なし。
 import { type Candidate, BUSY, CLOUDY, GAP, NO_PASS, NO_SYSTEM, OFF_CLOCK, OVER, TAKEN, allocate, gather, systemsFor } from "./daily";
+import { GOAL, type Covered, newCovered, subtracts } from "./covered";
 import { type ImagingRequest, copyRequest, daysLeft, timesOf } from "./model";
+import { type Passes, findPasses } from "./passes";
 import { OUTAGE_REASONS, type SatelliteSpec, onDay } from "./plan";
-import { type Day, addDays, jstDay } from "./py";
+import { type Day, addDays, dayBounds, jstDay } from "./py";
 import { type HistoryRow, QUOTA, QuotaData, TEAM_QUOTA } from "./quota";
 import { systemOfSatellite, whyNot } from "./route";
 import type { ExportSystem } from "./systems";
@@ -120,12 +124,21 @@ export const missedIds = (rows: readonly HistoryRow[]): Set<string> =>
 export const horizonDays = (start: Day, days: number): Day[] =>
   Array.from({ length: Math.max(1, Math.min(MOST_DAYS, days)) }, (_, i) => addDays(start, i));
 
+/** 期間の日の衛星のパス（設定の上限と試す上限で 1 回だけ求める）。 */
+export function runPasses(requests: readonly ImagingRequest[], start: Day, days: number, sats: readonly SatelliteSpec[],
+  now: number | null = null, cancelled: (() => boolean) | null = null): Passes {
+  const run = horizonDays(start, days);
+  return findPasses(requests, dayBounds(start)[0], dayBounds(run[run.length - 1])[1], sats, now, cancelled);
+}
+
 export interface SimulateOptions {
   /** 日の雲量（依頼 → %、予報のないところは null）。 */
   clouds?: ((day: Day) => Clouds) | null;
   /** どの依頼が未撮像か（初日に繰り上げを勧める）。 */
   history?: readonly HistoryRow[];
   cancelled?: (() => boolean) | null;
+  /** 期間の衛星のパス（runPasses）。null は数え方だけ。 */
+  passes?: Passes | null;
   /** 年間撮像上限と、その年のショット。 */
   quotas?: QuotaData | null;
   /** 期間内1回の依頼の残りの機会（台帳・日・その日の雲量）。 */
@@ -149,18 +162,21 @@ export function simulate(requests: readonly ImagingRequest[], start: Day, days: 
   const runDays = horizonDays(start, days);
   const replanned: [string, string] = [runDays[0], runDays[runDays.length - 1]];
   const handed = new Map<string, number>();
+  // 依頼 → 期間の前の日に出した範囲（撮れたものとする）
+  const covered = new Map<string, Covered>();
   let before: OtherUse[] = [];
-  const clock = o.now ?? Date.now();
+  const passes = o.passes ?? null;
+  const clock = passes !== null && passes.now !== null ? passes.now : o.now ?? Date.now();
   for (let i = 0; i < runDays.length; i++) {
     if (o.cancelled && o.cancelled()) break;
     const day = runDays[i];
-    const sats = onDay(sats0, day, clock);
+    const sats = onDay([...sats0], day, clock);
     const dayClouds = o.clouds ? o.clouds(day) : noClouds();
     const left = o.chances ? o.chances(ledger, day, dayClouds) : null;
-    let cands = gather(ledger, day, sats, dayClouds, i === 0 ? missed : new Set(), new Map(), left);
+    let cands = gather(ledger, day, sats, dayClouds, i === 0 ? missed : new Set(), covered, left);
     const book = o.quotas && o.quotas.quotas.length ? o.quotas.book(day, replanned, handed) : null;
     const uses = new UseBook(before);
-    cands = allocate(cands, systems, sats, { day, quotas: book, uses, now: clock });
+    cands = allocate(cands, systems, sats, { passes, day, quotas: book, uses, now: clock });
     before = uses.own();
     if (book !== null) book.handOut(handed);
     const result: DayResult = {
@@ -200,6 +216,14 @@ export function simulate(requests: readonly ImagingRequest[], start: Day, days: 
       if (got >= timesOf(req)[0]) {
         // 出した = 撮れた: 繰り上げを戻し、期間内1回は完了
         req.boost = 0;
+        const share = same.find((c) => c.result === TAKEN && c.main === null && c.coverage !== null)?.coverage ?? null;
+        if (req.achieve === "期間内1回" && subtracts(req) && share !== null && share < GOAL) {
+          // 範囲の一部だけ: 出した分は撮れたものとし、残りは続ける
+          if (!covered.has(req.id)) covered.set(req.id, newCovered());
+          for (const c of same) if (c.result === TAKEN) for (const s of c.shots) covered.get(req.id)!.taken.push([s.ring()]);
+          result.partial += 1;
+          continue;
+        }
         if (req.achieve === "期間内1回") req.status = "完了";
         continue;
       }

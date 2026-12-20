@@ -16,7 +16,7 @@ export function systemOfSatellite(sat: SatelliteSpec, systems: readonly ExportSy
   if (own) return systems.find((s) => plain(s.system) === plain(own)) ?? null;
   for (const s of systems) {
     if (s.kinds.length && !named(s.kinds, sat.kindName)) continue;
-    if (named(s.satellites, sat.name, sat.id, ...sat.aliases) || named(s.series, sat.series)) return s;
+    if (named(s.satellites, sat.name, sat.id, ...(sat.aliases ?? [])) || named(s.series, sat.series)) return s;
   }
   return null;
 }
@@ -24,13 +24,13 @@ export function systemOfSatellite(sat: SatelliteSpec, systems: readonly ExportSy
 /** 衛星（モード）が依頼を撮れない理由。撮れるなら null。 */
 export function whyNot(req: ImagingRequest, sat: SatelliteSpec): string | null {
   if (req.kind && req.kind !== ANY_KIND && plain(req.kind) !== plain(sat.kindName)) return "種別";
-  if (req.satellites.length && !named(req.satellites, sat.name, sat.id, ...sat.aliases)) return "衛星";
+  if (req.satellites.length && !named(req.satellites, sat.name, sat.id, ...(sat.aliases ?? []))) return "衛星";
   if (req.series.length && !named(req.series, sat.series)) return "シリーズ";
   if (req.modes.length && !named(req.modes, sat.mode, sat.sensor, `${sat.sensor || ""}${sat.mode || ""}`)) return "モード";
   if (req.offNadirMax !== null && req.offNadirMax < sat.minOffNadir) return "オフナディア角";
   if (req.offNadirMin !== null && req.offNadirMin > sat.maxOffNadir) return "オフナディア角";
   if ((req.lookSide === "右" && sat.lookSide === "left") || (req.lookSide === "左" && sat.lookSide === "right")) return "観測方向";
-  if (req.resolution !== null && sat.resolution !== null && sat.resolution > req.resolution) return "分解能";
+  if (req.resolution !== null && sat.resolution != null && sat.resolution > req.resolution) return "分解能";
   if (req.timeOfDay === "夜" && sat.daylight) return "時間帯";
   return null;
 }

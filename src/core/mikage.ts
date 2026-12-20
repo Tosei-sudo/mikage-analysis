@@ -19,6 +19,8 @@ export const mikage = {
   inputs: false,
   /** ダッシュボードの表示の部品が MIKAGE に聞けるか（MIKAGE の表示の窓口 mikage/view。dash/views.ts）。 */
   views: false,
+  /** 空間 ETL のタブが使えるか（MIKAGE の空間 ETL の窓口 mikage/etl。etl/api.ts）。 */
+  etl: false,
 };
 
 /** ダッシュボードの「MIKAGE の地図で見る」を出すか。 */
@@ -45,6 +47,8 @@ export interface MikageSettings {
   inputs?: boolean;
   /** 表示の窓口があるか（古い MIKAGE にはない: MIKAGE に聞く表示の部品は使えない）。 */
   views?: boolean;
+  /** 空間 ETL の窓口があり、設定ファイルに spatialEtl があるか（古い MIKAGE にはない: タブを出さない）。 */
+  etl?: boolean;
 }
 
 /** MIKAGE の設定ファイル（MIKAGE から開いていなければ null）。 */
