@@ -35,6 +35,8 @@ export function Sky({ targets, opts, wall, call, state }: ViewProps) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [tick, setTick] = useState(0);
+  /** 「計算し直す」を押した（MIKAGE が対象・建物を読み直す。期間・衛星を変えたときは読んだものを使う）。 */
+  const fresh = useRef(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const list = useRef<HTMLTableSectionElement>(null);
   const ask = JSON.stringify({ target, days: o.days, kinds: o.kinds, satellites: satelliteNames(o.satellites) });
@@ -43,7 +45,9 @@ export function Sky({ targets, opts, wall, call, state }: ViewProps) {
     let off = false;
     setBusy(true);
     setError("");
-    call<SkyAnswer>("sky", { ...JSON.parse(ask), start: Date.now() })
+    const again = fresh.current;
+    fresh.current = false;
+    call<SkyAnswer>("sky", { ...JSON.parse(ask), start: Date.now(), ...(again ? { fresh: true } : {}) })
       .then((a) => { if (!off) { setAnswer(a); setChosen(null); } })
       .catch((e: Error) => { if (!off) { setError(e.message); setAnswer(null); } })
       .finally(() => { if (!off) setBusy(false); });
@@ -74,7 +78,7 @@ export function Sky({ targets, opts, wall, call, state }: ViewProps) {
           {answer ? `${answer.target.name}（高さ ${answer.target.height} m${answer.target.opening ? `・${answer.target.opening}` : "・屋外"}）` : "計算中…"}
         </Note>
         {busy ? <Spinner /> : null}
-        <Button size="xs" variant="ghost" title="建物・開口部・衛星を MIKAGE が読み直して計算" onClick={() => setTick((x) => x + 1)} disabled={busy}><RefreshCwIcon />計算し直す</Button>
+        <Button size="xs" variant="ghost" title="建物・開口部・衛星を MIKAGE が読み直して計算" onClick={() => { fresh.current = true; setTick((x) => x + 1); }} disabled={busy}><RefreshCwIcon />計算し直す</Button>
       </div>
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {answer?.target.closed ? <Notice tone="warn">開口部は「閉」と記録されている（開いているときの窓）</Notice> : null}

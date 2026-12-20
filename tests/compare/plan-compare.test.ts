@@ -13,6 +13,7 @@ import { plain } from "../../src/orbit/names";
 import { type SensorMode, sensorCatalogOf, sensorModeOf, withModes } from "../../src/orbit/modes";
 import { groundStateAt, passShapes } from "../../src/orbit/scene";
 import { reachAngles, satelliteTrack, stepFor, tickMinutes, trackRows, trackShapes, trackTicks, wrapLine, wrapPolygon } from "../../src/orbit/track";
+import { FRAME_MS, GRID_SIDE, STYLES, STYLE_LABELS, leadText, mapGrid } from "../../src/orbit/cloud-grid";
 import { mikageDir, runPython } from "./py";
 import { type Orbit } from "../../src/orbit/earth";
 
@@ -516,5 +517,29 @@ describe.skipIf(!HAS)("撮像計画の計算が MIKAGE（Python）と同じ", ()
     // 日中だけの衛星は帯が切れる・前後に傾けられる衛星は時点で撮れるところがある
     expect(bands).toBeGreaterThan(sats.length * 2);
     expect(squints).toBeGreaterThan(0);
+  });
+
+  it("雲量マップ（地図の範囲の格子・見た目の段・再生の間隔・予報からの差の文）", () => {
+    const r = rng(77);
+    const boxes: [number[], number | null][] = [
+      [[139, 35, 141, 36.5], null], [[141, 36.5, 139, 35], null], [[139.7, 35.6, 139.8, 35.7], null], [[-180, -90, 180, 90], null],
+      [[-10, 80, 30, 95], null], [[100, -5, 160, 50], 10], [[0.1, 0.1, 0.2, 0.2], 3], [[-73.99, 40.7, -73.9, 40.8], null],
+      ...Array.from({ length: 12 }, (): [number[], number | null] => {
+        const w = r.between(-180, 170);
+        const s = r.between(-85, 80);
+        return [[w, s, w + r.between(0.05, 60), s + r.between(0.05, 40)], null];
+      }),
+    ];
+    const t0 = Date.UTC(2026, 10, 8);
+    const leads: [number, number | null][] = [[t0 + 6 * 3600000, t0], [t0 - 3 * 3600000, t0], [t0 + 1800000, t0], [t0 - 1800001, t0], [t0, null]];
+    const py = runPython<Record<string, unknown>[]>("plan_py.py", [{ cmd: "clouds", boxes, leads }])![0];
+    expect(jsonOf({
+      grids: boxes.map(([b, side]) => {
+        const g = mapGrid(b[0], b[1], b[2], b[3], side ?? GRID_SIDE);
+        return [g.step, g.lons, g.lats];
+      }),
+      styles: STYLES, labels: STYLE_LABELS, frame: FRAME_MS,
+      leads: leads.map(([ms, issued]) => leadText(ms, issued ?? NaN)),
+    })).toEqual(py);
   });
 });

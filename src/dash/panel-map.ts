@@ -36,6 +36,7 @@ import { build, radiusOf, type AreaShapes, type LayerData } from "../map/build";
 import { obsMarkStyles } from "../map/obs-marks";
 import { quicklookStyles } from "../map/quicklook";
 import { type QuickSource, quicklookSource } from "./quicklook";
+import { mapExtent } from "./view-layers";
 import { binPoints } from "../map/grid";
 import { heatLayer } from "../map/heat";
 import { OTHER, cssColor, rgb, valueScale } from "../map/colors";
@@ -81,6 +82,10 @@ export interface MapInput {
   areas: AreaShapes | null;
   /** 凡例の見出しの前に付ける題（重ねたレイヤーの題）。 */
   title?: string;
+  /** false: 地図をこれに寄せない（表示の部品が地図の表示範囲から作ったもの）。 */
+  fit?: boolean;
+  /** 凡例の項目（色・文字。表示の部品が見た目で塗るもの: 雲量の段）。なければ層の色分けから。 */
+  legend?: [string, string][];
 }
 
 /** 地図で押した記録（組と行）。 */
@@ -279,7 +284,10 @@ export class PanelMap {
     });
     this.modify.setActive(false);
     this.map.addInteraction(this.modify);
-    this.map.on("moveend", () => { if (this.byExtent) this.extentRows(); });
+    this.map.on("moveend", () => {
+      if (this.byExtent) this.extentRows();
+      this.tellExtent();
+    });
     this.map.on("pointermove", (e) => {
       if (e.dragging) return;
       const hit = this.hitAt(e.pixel);
@@ -304,6 +312,8 @@ export class PanelMap {
     this.ro = new ResizeObserver(() => {
       this.map.updateSize();
       if (this.fitLater) this.fit();
+      // 何も描いていない地図は動かすまで moveend が来ないことがある: 大きさが決まったら表示範囲を知らせる
+      this.tellExtent();
     });
     this.ro.observe(target);
   }
@@ -505,6 +515,25 @@ export class PanelMap {
     }, 220);
   }
 
+  /** 表示範囲を表示の部品へ（view-layers の mapExtent。経度・緯度、経度は -180〜180 に収める）。 */
+  private tellExtent(): void {
+    const size = this.map.getSize();
+    if (!size || !size[0] || !size[1]) return;
+    const view = this.map.getView();
+    let box: number[];
+    try {
+      box = transformExtent(view.calculateExtent(size), view.getProjection(), "EPSG:4326");
+    } catch {
+      return;
+    }
+    if (!box.every(Number.isFinite)) return;
+    const r = (x: number) => Math.round(x * 1e5) / 1e5;
+    const next: [number, number, number, number] = [r(Math.max(-180, box[0])), r(Math.max(-90, box[1])), r(Math.min(180, box[2])), r(Math.min(90, box[3]))];
+    if (next[0] >= next[2] || next[1] >= next[3]) return;
+    const had = mapExtent.peek();
+    if (!had || had.some((v, i) => v !== next[i])) mapExtent.value = next;
+  }
+
   /** 表示範囲で絞り込む（地図を動かすたびに、見えている行を選び直す）。 */
   setExtentFilter(on: boolean): void {
     this.byExtent = on;
@@ -600,9 +629,9 @@ export class PanelMap {
     });
     this.groups = next;
     const extent = createEmpty();
-    for (const g of next.values()) if (!isEmpty(g.extent)) extend(extent, g.extent);
+    for (const g of next.values()) if (g.input.fit !== false && !isEmpty(g.extent)) extend(extent, g.extent);
     this.dataExtent = extent;
-    const key = `${fitKey}|${inputs.map((x) => x.specs.length).join(",")}`;
+    const key = `${fitKey}|${inputs.filter((x) => x.fit !== false).map((x) => x.specs.length).join(",")}`;
     if (!isEmpty(extent) && (key !== this.fitted || (dataKey !== this.fittedData && !this.moved))) {
       this.fitted = key;
       this.fittedData = dataKey;
@@ -649,7 +678,7 @@ export class PanelMap {
         const labels = Boolean(input.looks?.some((l) => l?.label));
         layer = new VectorLayer({ source: new VectorSource({ features: built.features }), style: this.featureStyle(key, spec, built.scale.color, built.sizeRange, () => quick), renderBuffer: 40, declutter: spec.draw === "obs" || labels });
         if (spec.draw === "quicklook") quick = quicklookSource(input.data, () => layer.changed());
-        g.legend.push({ name: name(spec.name), items: quick?.note ? [...built.scale.legend, ["transparent", quick.note]] : built.scale.legend });
+        g.legend.push({ name: name(spec.name), items: input.legend ?? (quick?.note ? [...built.scale.legend, ["transparent", quick.note]] : built.scale.legend) });
       }
       layer.setOpacity(spec.opacity);
       g.layers.push(layer);
@@ -705,6 +734,8 @@ export class PanelMap {
       if (type === "LineString" || type === "MultiLineString") {
         return new Style({ stroke: new Stroke({ color: sel ? ink() : rgba(c, alpha), width: sel ? 4 : look?.size ?? 2, lineDash: f.get("gap") ? [4, 6] : undefined, lineCap: "round" }), text, zIndex: sel ? 10 : 1 });
       }
+      // 面の塗り（そのままの色・枠なし。雲量の格子）
+      if (look?.fill) return new Style({ fill: new Fill({ color: look.fill }), stroke: sel ? new Stroke({ color: ink(), width: 3 }) : undefined, text, zIndex: sel ? 10 : 1 });
       return new Style({ fill: new Fill({ color: rgba(c, 0.42 * alpha) }), stroke: new Stroke({ color: sel ? ink() : rgba(c, alpha), width: sel ? 3 : 1.2 }), text, zIndex: sel ? 10 : 1 });
     };
   }

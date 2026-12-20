@@ -23,6 +23,8 @@ export interface Look {
   background?: string;
   size?: number;
   opacity?: number;
+  /** 地図の面をこの色（透明度込み）で塗り、枠を描かない（雲量の格子）。 */
+  fill?: string;
   cells?: Record<string, { text?: string; color?: string; background?: string }>;
 }
 

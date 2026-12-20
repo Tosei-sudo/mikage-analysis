@@ -2,7 +2,9 @@
 // 天空図は MIKAGE の表示の窓口（mikage/view/sky）が見通しの計算で出したものを描く。
 // 衛星カタログ・センサーカタログ・別名・障害情報は模擬サーバーのサンプル（OPT-X1・X2 光学、SAR-Y1・Y2 SAR）を
 // ページが読み（src/orbit/load.ts）、MIKAGE が同じ表を撮像計画のドックと同じに読んで同じ時刻から計算した答え
-// （tests/e2e/plan_check.py）と、撮る回（衛星・モード・時刻）が同じかを見る。雲量の予報は設定ファイルになし（模擬）。
+// （tests/e2e/plan_check.py）と、撮る回（衛星・モード・時刻）が同じかを見る。雲量の予報は模擬の設定ファイルになし（false）。
+// 雲量マップはその間だけ既定のサービス（Open-Meteo）にして、page.route で模擬の予報を返す（予報ファイルは MIKAGE の
+// mikage/tests/test_dash_views_cloud_map.py）。
 import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
@@ -334,6 +336,113 @@ describe("天空図", () => {
     await row.click();
     await expect.poll(() => row.getAttribute("aria-selected")).toBe("true");
     expect(await box.locator(`circle.skyDot[r='6']`).count()).toBe(1);
+  });
+});
+
+describe("雲量マップ", () => {
+  const box = () => page.locator("section[data-kind=view]").filter({ has: page.locator(".cloudMap") });
+  const map2 = () => page.locator("section[data-panel=map2]");
+  const indexOf = async () => Number(await box().locator(".cloudTime").getAttribute("data-index"));
+  /** 模擬の予報: 今の時刻の前の日の 0 時から 1 時間ごとに 72 時刻。雲量は時刻の番号 k で (k × 7) % 101（どの場所も同じ）。 */
+  const hour = Math.floor(Date.now() / 3600000) * 3600;
+  const first = hour - 24 * 3600;
+  const coverAt = (k: number) => (k * 7) % 101;
+  const asked: URL[] = [];
+
+  beforeAll(async () => {
+    await page.route("https://api.open-meteo.com/**", async (route) => {
+      const url = new URL(route.request().url());
+      asked.push(url);
+      const lats = url.searchParams.get("latitude")!.split(",");
+      const one = () => ({ hourly: { time: Array.from({ length: 72 }, (_, k) => first + k * 3600), cloud_cover: Array.from({ length: 72 }, (_, k) => coverAt(k)) } });
+      const body = lats.length === 1 ? one() : lats.map(one);
+      await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+    });
+    // 地図だけのパネル（衛星パスで置いたもの。この部品だけ流すときは置く）
+    await page.evaluate(() => {
+      const d = (window as unknown as Win).__analysis.dash;
+      if ((d.layout.value as { panels: { id: string }[] }).panels.some((p) => p.id === "map2")) return;
+      const base = { title: "", lang: "sql", chart: null, map: [], number: null, body: "", script: "", pick: null, build: null, data: "", link: "filter" };
+      d.putPanel({ ...base, id: "map2", kind: "map", title: "地図だけ", x: 0, y: 30, w: 6, h: 8, text: "", mapOpts: { legend: true } });
+    });
+    await page.waitForSelector("section[data-panel=map2] .ol-viewport", { timeout: 60_000 });
+    // 模擬の設定ファイルは雲量予報なし（false）: この部品の間だけ既定のサービスに
+    await page.evaluate(() => { ((window as unknown as Win).__analysis.S.cfg as { raw: Record<string, unknown> }).raw.cloudForecast = { url: "https://api.open-meteo.com/v1/forecast", label: "Open-Meteo" }; });
+  });
+  afterAll(async () => {
+    await page.evaluate(() => { ((window as unknown as Win).__analysis.S.cfg as { raw: Record<string, unknown> }).raw.cloudForecast = false; });
+  });
+
+  it("地図の表示範囲を最大 20 × 20 点でサービスに聞き（50 か所ずつ）、今に最も近い時刻を地図に塗る", async () => {
+    expect(await (async () => { await page.click("#dashAddPanel"); const t = await page.locator("#addView-cloud_map").innerText(); await page.keyboard.press("Escape"); return t; })()).toBe("雲量マップ");
+    const { id } = await addPart("cloud_map");
+    expect((await layout()).panels.find((p) => p.id === id)).toMatchObject({ kind: "view", view: { part: "cloud_map" }, title: "雲量マップ" });
+    await box().locator(".cloudTime").waitFor({ timeout: 60_000 });
+    expect(await box().locator(".cloudSource").innerText()).toBe("Open-Meteo（地図の表示範囲を最大 20 × 20 点で取得）");
+    // 聞いた場所: 升の格子（等しい間隔、1 辺 21 点まで）を 50 か所ずつ。1 時間ごと・16 日先まで
+    const lons = new Set<number>();
+    const lats = new Set<number>();
+    for (const u of asked) {
+      const la = u.searchParams.get("latitude")!.split(",").map(Number);
+      const lo = u.searchParams.get("longitude")!.split(",").map(Number);
+      expect(la.length).toBeLessThanOrEqual(50);
+      expect(u.searchParams.get("hourly")).toBe("cloud_cover");
+      expect(u.searchParams.get("forecast_days")).toBe("16");
+      la.forEach((v) => lats.add(v));
+      lo.forEach((v) => lons.add(v));
+    }
+    expect(lons.size).toBeGreaterThan(1);
+    expect(lons.size).toBeLessThanOrEqual(21);
+    expect(lats.size).toBeLessThanOrEqual(21);
+    const xs = [...lons].sort((a, b) => a - b);
+    const step = xs[1] - xs[0];
+    expect(step % 0.25).toBe(0);
+    expect(await box().locator(".cloudStatus").innerText()).toBe(`Open-Meteo: ${lons.size} × ${lats.size} 点（${step}° 間隔）・72 時刻`);
+    // 今に最も近い時刻（前の日の 0 時から 24 時間後のあたり）
+    const at = Number(await box().locator(".cloudTime").getAttribute("data-at"));
+    expect(Math.abs(at - Date.now())).toBeLessThanOrEqual(30 * 60_000 + 60_000);
+    expect(await indexOf()).toBe((at / 1000 - first) / 3600);
+    expect(await box().locator(".cloudTime").getAttribute("data-count")).toBe("72");
+    expect(await box().locator(".cloudWhen").innerText()).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:00 UTC（日本時間 (\d{2}-\d{2} )?\d{2}:00）$/);
+    // 地図の凡例に段（MIKAGE と同じ 0・30・60・100 %）
+    await expect.poll(() => map2().locator(".mapLegend").innerText(), { timeout: 10_000 }).toContain("雲量 60 %");
+  });
+
+  it("地図を動かすと「取得」で取り直す。塗った升の値は選んだ時刻の雲量。前後・再生・今で時刻を送る", async () => {
+    // 地図だけのパネルを寄せる（表示範囲が変わる）→ 取った範囲から外れた印 → 取得
+    const view = map2().locator(".ol-viewport");
+    const r = (await view.boundingBox())!;
+    await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -300);
+    await box().locator(".cloudMoved").waitFor({ timeout: 10_000 });
+    const before = asked.length;
+    await box().locator(".cloudLoad").click();
+    await expect.poll(() => asked.length).toBeGreaterThan(before);
+    await expect.poll(() => box().locator(".cloudMoved").count(), { timeout: 10_000 }).toBe(0);
+    // 地図の真ん中の升の値（吹き出し）
+    const tipAt = async () => {
+      await page.mouse.move(r.x + r.width / 2 + 3, r.y + r.height / 2 + 3);
+      await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+      const tip = map2().getByText(/雲量（%）: \d+/);
+      await tip.waitFor({ timeout: 5_000 });
+      return Number((await tip.innerText()).match(/雲量（%）: (\d+)/)![1]);
+    };
+    const now = await indexOf();
+    await expect.poll(tipAt, { timeout: 10_000 }).toBe(coverAt(now));
+    await box().locator(".cloudNext").click();
+    await expect.poll(indexOf).toBe(now + 1);
+    await expect.poll(tipAt, { timeout: 10_000 }).toBe(coverAt(now + 1));
+    await box().locator(".cloudPrev").click();
+    await box().locator(".cloudPrev").click();
+    await expect.poll(indexOf).toBe(now - 1);
+    // 再生: 0.7 秒ごとに次の時刻へ → 停止
+    await box().locator(".cloudPlay").click();
+    expect(await box().locator(".cloudTime").getAttribute("data-playing")).toBe("1");
+    await expect.poll(indexOf, { timeout: 5_000 }).toBeGreaterThan(now);
+    await box().locator(".cloudPlay").click();
+    expect(await box().locator(".cloudTime").getAttribute("data-playing")).toBe("0");
+    await box().locator(".cloudNow").click();
+    await expect.poll(indexOf).toBe(now);
   });
 });
 
