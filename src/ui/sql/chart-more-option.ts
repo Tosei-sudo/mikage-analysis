@@ -251,6 +251,99 @@ export function moreParts(o: MoreInput): MoreParts {
     };
   }
 
+  if (model.kind === "funnel") {
+    // ファネル: 分ける値ごとに左から並べる（1 つずつの格子）。段ごとの残りを真ん中にそろえた帯で、段の間を薄い台形でつなぐ。
+    // 右に前の段から進まなかった数の帯（赤）。横は最初の段の件数を 1 とした割合（帯: −0.5〜0.5、進まなかった数: 0.58 から）
+    const m = model;
+    const n = m.groups.length;
+    const per = 100 / n;
+    const top = n > 1 ? 26 : 8;
+    const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "—");
+    const lost = c.bad || "#d92d20";
+    const DROP0 = 0.56, DROP_W = 0.3;
+    const font = (size: number, bold = false) => `${bold ? "600 " : ""}${size}px ${c.font}`;
+    const small = o.small ? 10 : 12;
+    type Api = { value(i: number): number; coord(v: number[]): number[]; size(v: number[]): number[] };
+    type Params = { dataIndex: number; coordSys: { x: number; y: number; width: number; height: number } };
+    const stageColor = (g: number, s: number) => look?.[`k${g * m.stages.length + s}`]?.color ?? own[m.stages[s]] ?? c.series[s % SLOTS] ?? c.series[0];
+    const series: Record<string, unknown>[] = [];
+    const grid: Record<string, unknown>[] = [];
+    const xAxis: Record<string, unknown>[] = [];
+    const yAxis: Record<string, unknown>[] = [];
+    m.cells.forEach((line, g) => {
+      const first = line[0].value || 1;
+      grid.push({ left: `${g * per + 0.5}%`, width: `${per - 1}%`, top, bottom: 4, containLabel: false });
+      xAxis.push({ type: "value", gridIndex: g, min: -0.52, max: DROP0 + DROP_W + 0.36, show: false });
+      yAxis.push({ type: "category", gridIndex: g, data: m.stages, inverse: true, show: false });
+      const main = (params: Params, api: Api) => {
+        const s = api.value(0);
+        const cell = line[s];
+        const [l, y] = api.coord([api.value(1), s]);
+        const [r] = api.coord([api.value(2), s]);
+        const h = api.size([0, 1])[1] * 0.72;
+        const w = Math.max(2, r - l);
+        const children: Record<string, unknown>[] = [
+          { type: "rect", shape: { x: l, y: y - h / 2, width: w, height: h, r: 3 }, style: { fill: stageColor(g, s), opacity: on(cell.rows) ? 1 : o.dim } },
+        ];
+        const next = line[s + 1];
+        if (next) {
+          // 次の段へのつなぎ（薄い台形）
+          const [nl, ny] = api.coord([-(next.value / first) / 2, s + 1]);
+          const [nr] = api.coord([(next.value / first) / 2, s + 1]);
+          const nh = h;
+          children.unshift({ type: "polygon", shape: { points: [[l, y + h / 2], [l + w, y + h / 2], [Math.max(nr, nl + 2), ny - nh / 2], [nl, ny - nh / 2]] }, style: { fill: stageColor(g, s), opacity: 0.14 }, silent: true });
+        }
+        const text = `${clip(m.stages[s], 140)}  ${fmtNum(cell.value)} 件${s ? `（${pct(cell.value, line[0].value)}）` : ""}`;
+        children.push({ type: "text", silent: true, style: { text, x: (l + r) / 2, y, align: "center", verticalAlign: "middle", fill: c.ink, font: font(small, true), stroke: c.surface, lineWidth: 3 } });
+        void params;
+        return { type: "group", children };
+      };
+      const drop = (params: Params, api: Api) => {
+        const s = api.value(0);
+        const d = line[s]?.drop.length ?? 0;
+        if (!s || !d) return null;
+        const [l, y] = api.coord([api.value(1), s]);
+        const [r] = api.coord([api.value(2), s]);
+        const h = api.size([0, 1])[1] * 0.4;
+        return {
+          type: "group", children: [
+            { type: "rect", shape: { x: l, y: y - h / 2, width: Math.max(2, r - l), height: h, r: 2 }, style: { fill: alpha(lost, 0.25), stroke: alpha(lost, 0.6), lineWidth: 1, opacity: on(line[s].drop) ? 1 : o.dim } },
+            // 右に入らなければ帯の上に（右寄せ）
+            ((text: string) => {
+              const fits = Math.max(r, l + 2) + 4 + textWidth(text) <= params.coordSys.x + params.coordSys.width + 4;
+              return { type: "text", silent: true, style: { text, x: fits ? Math.max(r, l + 2) + 4 : r - 4, y, align: fits ? "left" : "right", verticalAlign: "middle", fill: lost, font: font(o.small ? 10 : 11, !fits), ...(fits ? {} : { stroke: c.surface, lineWidth: 3 }) } };
+            })(`−${fmtNum(d)}（${pct(d, line[s - 1].value)}）`),
+          ],
+        };
+      };
+      series.push({
+        id: `v${g}`, type: "custom", name: m.groups[g] || "残り", xAxisIndex: g, yAxisIndex: g, renderItem: main, encode: { x: [1, 2], y: 0 }, clip: false,
+        data: line.map((cell, s) => ({ value: [s, -(cell.value / first) / 2, (cell.value / first) / 2], rk: g * m.stages.length + s })),
+      });
+      series.push({
+        id: `d${g}`, type: "custom", name: "進まなかった", xAxisIndex: g, yAxisIndex: g, renderItem: drop, encode: { x: [1, 2], y: 0 }, clip: false,
+        data: line.map((cell, s) => ({ value: [s, DROP0, DROP0 + (cell.drop.length / first) * DROP_W] })),
+      });
+    });
+    const titles = n > 1 ? m.groups.map((g, i) => ({
+      type: "text", left: `${i * per + 1}%`, top: 4, style: { text: clip(g, 200), fill: c.ink, font: font(12, true) }, silent: true,
+    })) : [];
+    const cellOf = (id: string, i: number) => m.cells[Number(id.slice(1))]?.[i];
+    return {
+      series, xAxis, yAxis, extra: { grid, ...(titles.length ? { graphic: titles } : {}) }, legend: [],
+      rowsAt: (id, i) => { const x = cellOf(id, i); return !x ? [] : id.startsWith("d") ? x.drop : x.rows; },
+      tipAt: (id, i) => {
+        const g = Number(id.slice(1));
+        const line = m.cells[g];
+        const x = line?.[i];
+        if (!x) return [];
+        const head: [string, string][] = m.group ? [[m.group, m.groups[g]]] : [];
+        if (id.startsWith("d")) return [...head, ["進まなかった", `${m.stages[i - 1] ?? ""} → ${m.stages[i]}`], ["件数", fmtNum(x.drop.length)], ["前の段から", pct(x.drop.length, line[i - 1]?.value ?? 0)]];
+        return [...head, ["段", m.stages[i]], ["件数", fmtNum(x.value)], ...(i ? [["最初から", pct(x.value, line[0].value)], ["前の段から", pct(x.value, line[i - 1].value)]] as [string, string][] : [])];
+      },
+    };
+  }
+
   // タイムライン: 行 × 時間。期間は帯、終わりのない記録は点（ひし形）。色分けごとの系列（凡例で出す・隠す）
   const m = model;
   const span = m.thi - m.tlo;

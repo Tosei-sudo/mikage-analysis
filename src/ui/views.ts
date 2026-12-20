@@ -1,7 +1,7 @@
 // 画面の切り替え（main.ts が動きを入れる。部品から main.ts を読まないため）。
 import { signal } from "@preact/signals-react";
 
-export type View = "graph" | "sql" | "map" | "feed" | "dashboard";
+export type View = "graph" | "sql" | "map" | "feed" | "dashboard" | "etl";
 /** いま出している画面（App が読む）。 */
 export const currentView = signal<View>("graph");
 export const views = {

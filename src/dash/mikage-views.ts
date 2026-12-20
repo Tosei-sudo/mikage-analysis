@@ -14,7 +14,7 @@ import { quoteName, referenced } from "../sql/text";
 import * as st from "./state";
 
 /** データを足す（同じ問いのデータがあればその名前。名前が重なれば 2・3 … を付ける）。 */
-function useData(made: DataDef): { name: string; data: DataDef[] } {
+export function useData(made: DataDef): { name: string; data: DataDef[] } {
   const l = st.layout.peek();
   const had = l.data.find((d) => d.text === made.text);
   if (had) return { name: had.name, data: l.data };
@@ -92,7 +92,7 @@ export function addImageCards(): void {
  * 部品の対象の表を読むデータ（あればそれ、なければ足す）とその時刻の列。表がなく部品も出せなければ null（理由は下の欄に）。
  * 一覧を自分で出す部品（scope）は、表がなくても出す（ほかのパネルの選択で絞らないだけ）。入力と表示の部品で共通。
  */
-function targetData(t: InputTarget): { data: string; time: string } | null {
+export function targetData(t: InputTarget): { data: string; time: string } | null {
   const l = st.layout.peek();
   const tables = sql.tables.peek().filter((x) => x.kind === t.kind);
   if (!tables.length) {

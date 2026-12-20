@@ -1,7 +1,9 @@
 // 地図の層の決め方（分析ノートにも残す。列は名前で持つので、同じ問いを実行し直しても使える）。
 import type { IconSpec } from "../icons/icons";
 import { type ObsCols, obsColumns } from "../dash/obs";
-export type DrawKind = "point" | "track" | "pair" | "area" | "heat" | "grid" | "obs";
+import type { QlOrder } from "./quicklook";
+export type DrawKind = "point" | "track" | "pair" | "area" | "heat" | "grid" | "obs"
+  | "quicklook";
 
 /** 位置の取り方: 形状の WKT の列・経度と緯度の列・地域の ID か地名の列（地域の形と結ぶ）。 */
 export type Place =
@@ -46,10 +48,13 @@ export interface LayerSpec {
   icons?: Record<string, IconSpec>;
   /** 観測記録の印の列（見当と違うときだけ。書いていない役割は列の名前で見当）。 */
   obs?: Partial<ObsCols>;
+  /** 画像のクイックルックの四隅の向き（map/quicklook.ts。なしは北西を左上）。 */
+  ql?: { order: QlOrder };
 }
 
 export const DRAW_LABEL: Record<DrawKind, string> = {
   point: "点", track: "線（動き）", pair: "線（2 点を結ぶ）", area: "面", heat: "ヒートマップ", grid: "格子で集計", obs: "観測記録の印（MIKAGE）",
+  quicklook: "画像のクイックルック（MIKAGE）",
 };
 export const DRAW_ORDER: DrawKind[] = ["point", "track", "pair", "area", "heat", "grid", "obs"];
 /** 観測記録の印で描けるか（在不在の列がある）。 */
@@ -181,6 +186,7 @@ export function drawAs(draw: DrawKind, prev: LayerSpec | undefined, title: strin
   const base = prev ?? autoLayer(title || "結果", columns, rows);
   if (typeof base === "string") return base;
   if (draw === "obs" && !obsDrawable(columns)) return "観測記録の列なし（在不在 PRESENT の列を SELECT に追加）";
+  if (draw === "quicklook" && base.place.kind !== "wkt") return "画像の範囲（SHAPE の面）の列なし（画像カタログの SHAPE を SELECT に追加）";
   const spec: LayerSpec = { ...base, draw, place2: draw === "pair" ? base.place2 : null };
   if (draw === "track" && !spec.group) {
     // 線（動き）は個体ごとに: 値がくり返す文字の列のうち、値の種類がいちばん多い列（個体の ID・名前）でまとめる

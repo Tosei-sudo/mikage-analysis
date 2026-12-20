@@ -172,6 +172,7 @@ export const SQL_ONLY = [
   { t: "TBL_GLOSSARY", at: ["glossary"] },
   { t: "TBL_IMAGE_CORRECTION", at: ["imageCorrections"] },
   { t: "TBL_FEATURE_USE", at: ["featureUse"] },
+  { t: "TBL_IMAGE_DONE", at: ["imageDone"] },
   { t: "TBL_TRAINING_EXERCISE", at: ["training.exercises.exercises"] },
   { t: "TBL_TRAINING_ANSWER", at: ["training.exercises.answers"] },
   { t: "TBL_TRAINING_RESULT", at: ["training.exercises.results"] },

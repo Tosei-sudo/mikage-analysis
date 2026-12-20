@@ -15,6 +15,7 @@ import { categoryScale, divergingScale, emergingScale, hotspotScale, oneColor, v
 import { timeOf } from "./time";
 import { CLASS_COLORS, type ObsState, endsOf, obsColumns, obsRows, outlineOf, topClass } from "../dash/obs";
 import { type ObsMark, obsLegendExtras } from "./obs-marks";
+import { quicklookCorners } from "./quicklook";
 
 export interface LayerData {
   columns: string[];
@@ -178,6 +179,20 @@ export function build(spec: LayerSpec, data: LayerData, areas?: AreaShapes): Bui
         features.push(new Feature({ geometry: new LineString([a.xy, b.xy]), ...props(r, b.i, b.t), t0: a.t, gap, seg: true }));
       }
       for (const p of list) features.push(new Feature({ geometry: new Point(p.xy), ...props(data.rows[p.i], p.i, p.t), vertex: true }));
+    }
+  } else if (spec.draw === "quicklook") {
+    // 画像のクイックルック: フットプリントの面と、サムネイルを貼る四隅（地図の座標）。上の行ほど上に描く（新しい順の問いなら新しい画像が上）
+    for (let i = data.rows.length - 1; i >= 0; i--) {
+      const r = data.rows[i];
+      const g = geometryOf(spec.place, r, idx, areas);
+      if (!g) {
+        skipped++;
+        continue;
+      }
+      const poly = g instanceof Polygon ? g : g instanceof MultiPolygon ? g.getPolygons().reduce((a, b) => (b.getArea() > a.getArea() ? b : a)) : null;
+      const ring = poly?.getLinearRing(0)?.getCoordinates() as [number, number][] | undefined;
+      extend(extent, g.getExtent());
+      features.push(new Feature({ geometry: g, ...props(r, i, timeAt(r)), ql: ring ? quicklookCorners(ring, spec.ql?.order) : null }));
     }
   } else if (obsList) {
     // 観測記録の印: 記録の位置に、長さと向き（前端・後端）・幅（外形）を地図の座標で

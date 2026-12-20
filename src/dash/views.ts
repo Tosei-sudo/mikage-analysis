@@ -49,6 +49,8 @@ export const VIEW_PARTS: ViewPart[] = [
   // MIKAGE とのつながり（連動・分担・通知・接続）
   { id: "follow", label: "MIKAGE と連動", hint: "MIKAGE で開いた画像・観測記録で選んだ記録・QGIS の地図の範囲に、このダッシュボードの選択と地図のパネルが付いてくる（手元用）", group: "link", size: [4, 4], mikage: true, target: { ...imageTarget(1), scope: true, optional: true } },
   { id: "connections", label: "接続の状態", hint: "設定ファイルの表ごとに、つながる・遅い・止まっている・最後の更新（レイヤーの情報だけを決めた間隔で確認。悪いものが上。大画面向け）", group: "link", size: [6, 7], mikage: false, target: null },
+  { id: "assignments", label: "分担の状況", hint: "人ごとの担当の画像・状態（作業中・保留・完了）・記録の数と、画像ごとのだれ。保留が長いものが先（分担の表。押すとその人・画像で絞る）", group: "obs", size: [6, 8], mikage: false, target: { word: "分担", kind: "TBL_ASSIGNMENT", role: "imageId", guesses: ["IMAGE_ID"], most: 1, scope: true, optional: true } },
+  { id: "notices", label: "通知の流れ", hint: "通報・建物の状態の変化・撮像依頼の承認・撮像の予定・新着画像を新しい順に 1 本の流れに。最後に見た時刻より新しいものに印（表は決めた間隔で読む。大画面向け）", group: "link", size: [5, 9], mikage: false, target: null },
 
   // 撮像計画
   { id: "plan_access", label: "撮像の機会", hint: "地点・地域のこの先 N 日に撮れる回を、衛星 × 時刻の帯と一覧で（MIKAGE の撮像計画と同じ計算）。押すと撮像範囲を地図に", group: "plan", size: [8, 9], mikage: false, target: { word: "関心地域", kind: "TBL_NAMED_AREA", role: "id", guesses: ["NAMED_AREA_ID", "AREA_ID"], most: 20, optional: true } },
@@ -56,10 +58,14 @@ export const VIEW_PARTS: ViewPart[] = [
 
   // 画像と地図
   { id: "image_view", label: "画像を見る", hint: "選んだ画像（QGIS で開いている画像も）を地図に。MIKAGE の画像補正・2 時期のスワイプ・押した点（範囲）のスペクトルのグラフ・影から高さ（MIKAGE が GDAL で読む。NITF・SICD も）", group: "image", size: [9, 12], mikage: true, target: { ...imageTarget(50), optional: true } },
+  { id: "ai_results", label: "AI 結果", hint: "AI の検出を画像ごと（数・確信度の分布）、観測記録との照合（一致・見逃し・誤検出、PR カーブ）、モデルごとの適合率・再現率・F1 の推移で見る（MIKAGE の AI 検出の精度評価と同じ決め方）", group: "image", size: [7, 8], mikage: false, target: { word: "AI の検出", kind: "TBL_AI_RESULT", role: "id", guesses: ["RESULT_ID"], most: 100000, scope: true } },
+  { id: "moving", label: "移動体（AIS・ADS-B）", hint: "設定ファイルのフィードの船舶・航空機をライブで地図に（向きで回る記号と航跡）。履歴ファイル（CSV・GeoJSON）は時刻を送って見る。ほかのパネルで選んだ画像の範囲と撮像時刻に合わせる（MIKAGE の「移動体（AIS・ADS-B）」と同じ読み方。CORS で読めない定期取得は MIKAGE が中継）", group: "image", size: [8, 9], mikage: true, target: { ...imageTarget(1), optional: true } },
+  { id: "building_3d", label: "建物の立体", hint: "ほかのパネルで選んだ建物とその周りの建物を立体で（回す・寄る、10 m の格子、LOD3 など 3D の表の詳しい形も）。変更記録があれば変更の前と後を並べる（MIKAGE の「建物」の「立体」と同じ形の決め方）", group: "image", size: [7, 9], mikage: false, target: { word: "建物", kind: "TBL_BUILDING", role: "id", guesses: ["BUILDING_ID"], most: 1 } },
 
   // 観測記録と基礎情報
 
   // 見せ方
+  { id: "talk", label: "ミカゲと話す", hint: "質問を打つと MIKAGE の生成 AI が表から答える（数・表・グラフ）。答えはパネルとして残せる（MIKAGE の生成 AI の設定があるとき）", group: "general", size: [6, 9], mikage: false, target: null },
   { id: "spatial", label: "空間・時空間の分析", hint: "データの行で、地図の画面の「分析」の 7 つ（ホットスポット・エマージング・共起・ノックス・K 関数・マンテル）を計算。期間・ほかのパネルの選択で絞った行で計算し直し、格子・組・ますを押すとその行を選んでほかのパネルを絞る", group: "general", size: [6, 8], mikage: false, target: null },
   { id: "network", label: "ネットワーク図", hint: "データの列の値を点、同じ行の値どうしを線にした図（個体と画像・依頼と衛星など）。点を押すとその行を選んでほかのパネルを絞り、ほかの選択で絞る・強調する", group: "general", size: [6, 8], mikage: false, target: null },
 ];

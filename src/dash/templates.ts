@@ -9,6 +9,7 @@ import {
 } from "./model";
 import { treeSelector } from "./trees";
 import { overlaySpec } from "./overlays";
+import { ME_KEY } from "./places";
 
 /** 設定ファイルの表（SQL の画面の表の一覧の形のうち、ここで使うもの）。 */
 export interface TableInfo {
@@ -94,6 +95,11 @@ const MEMBER = "TBL_TAXONOMY_MEMBER";
 const SAT = "TBL_SATELLITE";
 const OUTAGE = "TBL_SATELLITE_OUTAGE";
 const ALIAS = "TBL_SATELLITE_ALIAS";
+// ひな形（A22）で使う表
+const HISTORY = "TBL_REQUEST_HISTORY";
+const USE = "TBL_FEATURE_USE";
+const TRAINING = "TBL_TRAINING_RESULT";
+const ALERT = "TBL_ALERT_LOG";
 /** 衛星の障害の当て方に使う表（作る前に列を確かめる: ない列は問いに入れない）。 */
 export const SATELLITE_TABLES = [SAT, OUTAGE, ALIAS];
 
@@ -467,6 +473,169 @@ export const TEMPLATES: Template[] = [
   ROUND(SAT_LAT(${TLE}), 3) AS "緯度", ROUND(SAT_LON(${TLE}), 3) AS "経度", ROUND(SAT_ALT_KM(${TLE}), 1) AS "高度（km）",
   SAT_EPOCH("TLE1") AS "TLE の元期", CAST(DAYS_BETWEEN(SAT_EPOCH("TLE1"), NOW()) AS INTEGER) AS "TLE の経過日数", "障害"
 FROM ${q(d)} ORDER BY "種別", "衛星"`,
+          }),
+        ],
+      };
+    },
+  },
+
+  // ---- MIKAGE の表示のひな形（A22, 2026-12-20）: 自分の記録・撮像率・機能の使われ方・判読の練習の成績・通報記録の確認・撮像予定の採否 ----
+  {
+    id: "mine", title: "自分の記録", needs: [OBS],
+    description: "見ている人の観測記録（上の条件「人」の「自分」。保存しても開いた人ごとに変わる）を、日ごと・種類ごと・地図・一覧で。期間（はじめは 30 日）",
+    make: (r) => {
+      const d = "観測記録";
+      const time = r.col(OBS, "imageTime");
+      const kind = r.col(OBS, "kind");
+      const by = r.col(OBS, "recordedBy");
+      const who = { ...treeSelector("team", [by]), column: by, by: "person", initial: { list: [ME_KEY] } };
+      return {
+        title: "自分の記録", description: "見ている人の観測記録（条件「人」の自分）", period: "30d",
+        data: [{ name: d, lang: "sql", text: `SELECT * FROM ${r.table(OBS)}${notDeleted(r, OBS)}`, key: "OBJECTID", time }],
+        links: [],
+        panels: [
+          panel("t1", "selector", "人", [0, 0, 3, 2], { data: d, dock: "top", selector: who, text: selectorSql(d, who) }),
+          panel("t2", "number", "記録", [0, 0, 3, 2], { data: d, build: count(), number: { value: "", reference: "", unit: "件" } }),
+          panel("t3", "number", "画像", [3, 0, 3, 2], { data: d, build: count({ measure: "distinct", of: r.col(OBS, "imageId") }), number: { value: "", reference: "", unit: "枚" } }),
+          panel("t4", "chart", "日ごとの記録", [6, 0, 6, 4], { data: d, build: count({ group: time, time: "day" }), chart: chart("bar") }),
+          panel("t5", "chart", "種類ごとの記録", [0, 2, 6, 5], { data: d, build: count({ group: kind }), chart: chart("bar") }),
+          panel("t6", "map", "記録の場所", [6, 4, 6, 6], { data: d, build: count(), mapOpts: { popup: true, legend: false, scale: true } }),
+          panel("t7", "table", "記録の一覧", [0, 7, 6, 5], { data: d, build: count() }),
+        ],
+      };
+    },
+  },
+  {
+    id: "captureRate", title: "撮像率", needs: [HISTORY],
+    description: "撮像依頼の出力履歴のうち採用したものの撮像結果（定期照合の 撮像済み・未撮像）から、撮像率・日ごと・チームごと・衛星ごと・未撮像の一覧。期間（はじめは 30 日）",
+    make: (r) => {
+      const d = "採用した依頼";
+      const day = r.col(HISTORY, "targetDate");
+      const cap = q(r.col(HISTORY, "captured"));
+      const team = r.col(HISTORY, "group");
+      const sat = r.col(HISTORY, "satellite");
+      const rate = (g: string) => `SELECT ${q(g)} AS "項目", ROUND(SUM(CASE WHEN ${cap} = '撮像済み' THEN 1 ELSE 0 END) * 100.0 / MAX(1, SUM(CASE WHEN ${cap} IN ('撮像済み', '未撮像') THEN 1 ELSE 0 END)), 1) AS "撮像率（%）" FROM ${q(d)} GROUP BY 1 ORDER BY 2`;
+      return {
+        title: "撮像率", description: "採用した依頼の撮像結果（定期照合）", period: "30d",
+        data: [{ name: d, lang: "sql", text: `SELECT * FROM ${r.table(HISTORY)} WHERE ${q(r.col(HISTORY, "result"))} = '採用'`, key: "OBJECTID", time: day }],
+        links: [],
+        panels: [
+          panel("t1", "gauge", "撮像率", [0, 0, 3, 4], {
+            data: d, text: `SELECT ROUND(SUM(CASE WHEN ${cap} = '撮像済み' THEN 1 ELSE 0 END) * 100.0 / MAX(1, SUM(CASE WHEN ${cap} IN ('撮像済み', '未撮像') THEN 1 ELSE 0 END)), 1) AS "撮像率" FROM ${q(d)}`,
+            gauge: { ...newGauge(), value: "撮像率", unit: "%", digits: 1 },
+          }),
+          panel("t2", "number", "未撮像", [3, 0, 3, 2], { data: d, text: `SELECT COUNT(*) AS "未撮像" FROM ${q(d)} WHERE ${cap} = '未撮像'`, number: { value: "", reference: "", unit: "件" } }),
+          panel("t3", "number", "結果待ち", [3, 2, 3, 2], { data: d, text: `SELECT COUNT(*) AS "結果待ち" FROM ${q(d)} WHERE COALESCE(${cap}, '') = ''`, number: { value: "", reference: "", unit: "件" } }),
+          panel("t4", "chart", "日ごとの撮像結果", [6, 0, 6, 4], { data: d, build: count({ group: day, time: "day", split: r.col(HISTORY, "captured") }), chart: chart("line") }),
+          panel("t5", "chart", "チームごとの撮像率", [0, 4, 6, 4], { data: d, text: rate(team), chart: chart("bar") }),
+          panel("t6", "chart", "衛星ごとの撮像率", [6, 4, 6, 4], { data: d, text: rate(sat), chart: chart("bar") }),
+          panel("t7", "table", "未撮像の一覧", [0, 8, 12, 5], {
+            data: d, text: `SELECT ${[day, r.col(HISTORY, "name"), team, sat, r.col(HISTORY, "reason")].map(q).join(", ")} FROM ${q(d)} WHERE ${cap} = '未撮像' ORDER BY ${q(day)} DESC`,
+          }),
+        ],
+      };
+    },
+  },
+  {
+    id: "featureUse", title: "機能の使われ方", needs: [USE],
+    description: "MIKAGE の機能の使われ方（回数・時間・使った人の数）を、日ごと・機能ごと・ドックごと・担当ごとに。期間（はじめは 30 日）",
+    make: (r) => {
+      const d = "機能の使われ方";
+      const day = r.col(USE, "date");
+      const n = r.col(USE, "count");
+      const feature = r.col(USE, "feature");
+      return {
+        title: "機能の使われ方", description: "MIKAGE の機能の回数・時間・使った人の数", period: "30d",
+        data: [{ name: d, lang: "sql", text: `SELECT * FROM ${r.table(USE)}`, key: "OBJECTID", time: day }],
+        links: [],
+        panels: [
+          panel("t1", "number", "使った回数", [0, 0, 3, 2], { data: d, build: count({ measure: "sum", of: n }), number: { value: "", reference: "", unit: "回" } }),
+          panel("t2", "number", "使った人", [3, 0, 3, 2], { data: d, build: count({ measure: "distinct", of: r.col(USE, "user") }), number: { value: "", reference: "", unit: "人" } }),
+          panel("t3", "chart", "日ごとの回数", [6, 0, 6, 4], { data: d, build: count({ group: day, time: "day", measure: "sum", of: n }), chart: chart("line") }),
+          panel("t4", "chart", "機能ごとの回数", [0, 2, 6, 6], { data: d, build: count({ group: feature, measure: "sum", of: n }), chart: chart("bar") }),
+          panel("t5", "chart", "ドックごとの回数", [6, 4, 6, 4], { data: d, build: count({ group: r.col(USE, "dock"), measure: "sum", of: n }), chart: chart("bar") }),
+          panel("t6", "chart", "担当ごとの回数", [6, 8, 6, 4], { data: d, build: count({ group: r.col(USE, "roles"), measure: "sum", of: n }), chart: chart("pie") }),
+          panel("t7", "chart", "機能ごとの時間（分）", [0, 8, 6, 4], { data: d, build: count({ group: feature, measure: "sum", of: r.col(USE, "minutes") }), chart: chart("bar") }),
+        ],
+      };
+    },
+  },
+  {
+    id: "training", title: "判読の練習の成績", needs: [TRAINING],
+    description: "判読の練習の結果（点・合格・見落とし）を、人ごと・コースごと・日ごと・一覧で。期間（はじめは今年）",
+    make: (r) => {
+      const d = "練習の結果";
+      const at = r.col(TRAINING, "FINISHED");
+      const score = r.col(TRAINING, "SCORE");
+      const who = r.col(TRAINING, "USER_NAME");
+      const passed = q(r.col(TRAINING, "PASSED"));
+      return {
+        title: "判読の練習の成績", description: "判読の練習の点・合格・見落とし", period: "thisYear",
+        data: [{ name: d, lang: "sql", text: `SELECT * FROM ${r.table(TRAINING)}`, key: "OBJECTID", time: at }],
+        links: [],
+        panels: [
+          panel("t1", "number", "平均点", [0, 0, 3, 2], { data: d, build: count({ measure: "avg", of: score }), number: { value: "", reference: "", unit: "点" } }),
+          panel("t2", "gauge", "合格の割合", [3, 0, 3, 4], {
+            data: d, text: `SELECT ROUND(SUM(CASE WHEN ${passed} IN (1, '1', 'はい', '合格') THEN 1 ELSE 0 END) * 100.0 / MAX(1, COUNT(*)), 1) AS "合格の割合" FROM ${q(d)}`,
+            gauge: { ...newGauge(), value: "合格の割合", unit: "%", digits: 0 },
+          }),
+          panel("t3", "number", "解いた数", [0, 2, 3, 2], { data: d, build: count(), number: { value: "", reference: "", unit: "回" } }),
+          panel("t4", "chart", "人ごとの平均点", [6, 0, 6, 4], { data: d, build: count({ group: who, measure: "avg", of: score }), chart: chart("bar") }),
+          panel("t5", "chart", "コースごとの平均点", [0, 4, 6, 4], { data: d, build: count({ group: r.col(TRAINING, "COURSE_NAME"), measure: "avg", of: score }), chart: chart("bar") }),
+          panel("t6", "chart", "日ごとの平均点", [6, 4, 6, 4], { data: d, build: count({ group: at, time: "day", measure: "avg", of: score }), chart: chart("line") }),
+          panel("t7", "table", "結果の一覧", [0, 8, 12, 5], {
+            data: d, text: `SELECT ${[at, who, r.col(TRAINING, "TITLE"), score, r.col(TRAINING, "PASSED"), r.col(TRAINING, "FOUND"), r.col(TRAINING, "MISSED"), r.col(TRAINING, "EXTRA")].map(q).join(", ")} FROM ${q(d)} ORDER BY ${q(at)} DESC`,
+          }),
+        ],
+      };
+    },
+  },
+  {
+    id: "alertCheck", title: "通報記録の確認", needs: [ALERT],
+    description: "通報記録（通報した観測記録・フォーマット・通報者・手動）を、日ごと・フォーマットごと・通報者ごと・一覧で。期間（はじめは 7 日）",
+    make: (r) => {
+      const d = "通報記録";
+      const at = r.col(ALERT, "reportedAt");
+      const manual = q(r.col(ALERT, "manual"));
+      return {
+        title: "通報記録の確認", description: "通報した記録・フォーマット・通報者", period: "7d",
+        data: [{ name: d, lang: "sql", text: `SELECT * FROM ${r.table(ALERT)}`, key: "OBJECTID", time: at }],
+        links: [],
+        panels: [
+          panel("t1", "number", "通報した記録", [0, 0, 3, 2], { data: d, build: count(), number: { value: "", reference: "", unit: "件" } }),
+          panel("t2", "number", "通報の回数", [3, 0, 3, 2], { data: d, build: count({ measure: "distinct", of: r.col(ALERT, "batch") }), number: { value: "", reference: "", unit: "回" } }),
+          panel("t3", "chart", "日ごとの通報", [6, 0, 6, 4], { data: d, build: count({ group: at, time: "day" }), chart: chart("bar") }),
+          panel("t4", "chart", "フォーマットごと", [0, 2, 6, 4], { data: d, build: count({ group: r.col(ALERT, "report") }), chart: chart("bar") }),
+          panel("t5", "chart", "通報者ごと", [6, 4, 3, 4], { data: d, build: count({ group: r.col(ALERT, "reportedBy") }), chart: chart("bar") }),
+          panel("t6", "chart", "手動・自動", [9, 4, 3, 4], { data: d, text: `SELECT CASE WHEN ${manual} = 1 THEN '手動' ELSE '自動' END AS "通報の仕方", COUNT(*) AS "件数" FROM ${q(d)} GROUP BY 1`, chart: chart("pie") }),
+          panel("t7", "table", "新しい順", [0, 8, 12, 5], {
+            data: d, text: `SELECT ${[at, r.col(ALERT, "report"), r.col(ALERT, "reportedBy"), r.col(ALERT, "text"), r.col(ALERT, "obsId")].map(q).join(", ")} FROM ${q(d)} ORDER BY ${q(at)} DESC`,
+          }),
+        ],
+      };
+    },
+  },
+  {
+    id: "adoption", title: "撮像予定の採否", needs: [HISTORY],
+    description: "撮像依頼の出力履歴の採否（撮像する側の採用・不採用と理由）を、日ごと・チームごと・理由ごと・一覧で。期間（はじめは 30 日）",
+    make: (r) => {
+      const d = "出力した依頼";
+      const day = r.col(HISTORY, "targetDate");
+      const adoption = r.col(HISTORY, "adoption");
+      return {
+        title: "撮像予定の採否", description: "出力した依頼の採否と理由", period: "30d",
+        data: [{ name: d, lang: "sql", text: `SELECT * FROM ${r.table(HISTORY)} WHERE COALESCE(${q(adoption)}, '') <> ''`, key: "OBJECTID", time: day }],
+        links: [],
+        panels: [
+          panel("t1", "chart", "採否", [0, 0, 4, 5], { data: d, build: count({ group: adoption }), chart: chart("pie") }),
+          panel("t2", "chart", "日ごとの採否", [4, 0, 8, 5], { data: d, build: count({ group: day, time: "day", split: adoption }), chart: chart("line") }),
+          panel("t3", "chart", "チームごとの採否", [0, 5, 6, 4], {
+            data: d, chart: { kind: "bar", x: "チーム", ys: ["採用", "不採用", "不明"], color: "" },
+            text: `SELECT ${q(r.col(HISTORY, "group"))} AS "チーム", ${["採用", "不採用", "不明"].map((v) => `SUM(CASE WHEN ${q(adoption)} = '${v}' THEN 1 ELSE 0 END) AS "${v}"`).join(", ")} FROM ${q(d)} GROUP BY 1 ORDER BY 1`,
+          }),
+          panel("t4", "chart", "採否の理由", [6, 5, 6, 4], { data: d, build: count({ group: r.col(HISTORY, "adoptionReason") }), chart: chart("bar") }),
+          panel("t5", "table", "採否の一覧", [0, 9, 12, 5], {
+            data: d, text: `SELECT ${[day, r.col(HISTORY, "name"), r.col(HISTORY, "group"), r.col(HISTORY, "satellite"), adoption, r.col(HISTORY, "adoptionReason"), r.col(HISTORY, "captured")].map(q).join(", ")} FROM ${q(d)} ORDER BY ${q(day)} DESC`,
           }),
         ],
       };

@@ -50,6 +50,7 @@ export const MORE_HINT: Record<MoreKind, string> = {
   sunburst: "段の列の値ごとの件数（値の列の合計）を、内側から外側への輪で。扇を押すとその記録を選択",
   box: "値の列のばらつき（最小・四分位・中央値・最大、外れ値は点）。分ける列の値ごとに箱",
   radar: "名前ごとに、軸の列の値（同じ名前の行は平均）を多角形で比べる",
+  funnel: "段の列に値（空・0・なし 以外）のある行を、その段に進んだ記録として数える（前の段に進んだものだけ）。右は進まなかった数。押すとその記録を選択",
 };
 
 export function MoreColumns({ kind, columns, kindOf, value, onChange }: {
@@ -76,7 +77,7 @@ export function MoreColumns({ kind, columns, kindOf, value, onChange }: {
       next[k] = v;
       set({ x: next[0] ?? "", levels: next.slice(1) });
     };
-    const need = kind === "sankey" ? 2 : 1;
+    const need = kind === "sankey" || kind === "funnel" ? 2 : 1;
     return (
       <>
         {stages.map((s, k) => (
@@ -91,7 +92,9 @@ export function MoreColumns({ kind, columns, kindOf, value, onChange }: {
         {stages.length >= need && stages.length < MAX_LEVELS ? (
           <Button variant="outline" size="xs" className="moreAddLevel" onClick={() => set({ levels: [...value.levels, columns.find((c) => !stages.includes(c)) ?? ""] })}><PlusIcon />段を足す</Button>
         ) : null}
-        <Pick label="値" value={value.ys[0] ?? ""} columns={nums} none="件数" onChange={(v) => set({ ys: v ? [v] : [] })} />
+        {kind === "funnel"
+          ? <Pick label="分ける" value={value.color} columns={columns.filter((c) => !stages.includes(c))} none="なし（1 つ）" onChange={(color) => set({ color })} />
+          : <Pick label="値" value={value.ys[0] ?? ""} columns={nums} none="件数" onChange={(v) => set({ ys: v ? [v] : [] })} />}
       </>
     );
   }

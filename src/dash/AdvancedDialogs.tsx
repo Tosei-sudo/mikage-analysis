@@ -13,7 +13,7 @@ import { status } from "../core/esri.js";
 import { cellText } from "../sql/csv";
 import * as sql from "../ui/sql/state";
 import { KIND_LABEL, RULE_OPS, type Panel, type RuleOp } from "./model";
-import { askWords, wordsPanel, MAX_WORDS, type WordsAnswer } from "./words";
+import { answerWords, wordsPanel, MAX_WORDS, type WordsAnswer } from "./words";
 import { MAX_EXPR, MAX_METRICS, isMetricName, metricSql, newMetric, type Metric } from "./metrics";
 import { ALERT_LEVELS, ALERT_ON, MAX_ALERTS, checkAlerts, newAlert, panelValue, type AlertLevel, type AlertOn, type AlertRule } from "./alerts";
 import { fmtDigits } from "./values";
@@ -63,21 +63,7 @@ export function WordsDialog() {
     const ac = new AbortController();
     abort.current = ac;
     try {
-      setStage("生成 AI が SQL を作成中…（はじめはモデルの読み込みで数十秒）");
-      let answer = await askWords(question, undefined, ac.signal);
-      let retried = false;
-      let a: sql.Answer;
-      try {
-        setStage("実行中…");
-        a = await run(answer.sql);
-      } catch (e) {
-        if (e instanceof sql.ManyReads || ac.signal.aborted) throw e;
-        retried = true;
-        setStage("SQL がエラー。エラーを伝えて生成 AI が書き直し中…");
-        answer = await askWords(question, { written: answer.written, error: (e as Error).message }, ac.signal);
-        setStage("実行中…");
-        a = await run(answer.sql);
-      }
+      const { answer, result: a, retried } = await answerWords(question, run, { signal: ac.signal, stage: setStage, again: (e) => !(e instanceof sql.ManyReads) });
       if (ac.signal.aborted) return;
       const { panel, problem } = wordsPanel(question, answer, a.columns, a.rows, st.layout.peek().panels.map((p) => p.id));
       setMade({ panel, problem, answer, rows: a.rows.length, columns: a.columns, retried });

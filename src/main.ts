@@ -15,7 +15,9 @@ import * as an from "./ui/map/analysis";
 import * as notes from "./ui/sql/Side";
 import * as sparqlEngine from "./sparql/engine";
 import { currentView, views, type View } from "./ui/views";
-import { feedShown } from "./ui/graph/state";
+import { etlOn, etlShown, feedShown } from "./ui/graph/state";
+import { etlShown as etlStarted } from "./etl/EtlView";
+import * as etl from "./etl/state";
 import { work } from "./work/store";
 import { mikage, servedByMikage } from "./core/mikage";
 import * as feed from "./feed/state";
@@ -29,13 +31,19 @@ import { markAt, typesAt } from "./ui/sql/Chart";
 /** 画面を切り替える（ネットワーク図・SQL・地図・新着画像・ダッシュボード）。 */
 export function showView(view: View): void {
   if (view === "feed" && !servedByMikage()) return;
+  if (view === "etl" && !etlOn.peek()) return;
+  // 空間 ETL は MIKAGE が窓口を持つときだけ（mikage/config の etl）。はじめて出すときに作り、接続・フォルダを聞く。
+  if (view === "etl") {
+    etlShown.value = true;
+    etlStarted();
+  }
   // 新着画像は MIKAGE から開いたときだけ（MIKAGE が検索し、開く）。はじめて出すときに作る。
   if (view === "feed") feedShown.value = true;
   currentView.value = view;
   feed.active.value = view === "feed";
-  // アドレスの #: 新着画像は #feed、ダッシュボードは #dashboard/<ID>（ほかの画面では外す）
-  const own = view === "feed" ? "#feed" : view === "dashboard" ? null : "";
-  if (own !== null && location.hash !== own && (own || location.hash === "#feed" || location.hash.startsWith("#dashboard"))) {
+  // アドレスの #: 新着画像は #feed、空間 ETL は #etl、ダッシュボードは #dashboard/<ID>（ほかの画面では外す）
+  const own = view === "feed" ? "#feed" : view === "etl" ? "#etl" : view === "dashboard" ? null : "";
+  if (own !== null && location.hash !== own && (own || location.hash === "#feed" || location.hash === "#etl" || location.hash.startsWith("#dashboard"))) {
     history.replaceState(null, "", own || location.pathname + location.search);
   }
 }
@@ -52,7 +60,7 @@ window.addEventListener("mikage:config", () => { sql.configChanged(); map.config
 map.configChanged();
 createRoot(document.getElementById("app")!).render(createElement(App));
 start();
-(window as unknown as { __analysis: unknown }).__analysis = { S, sql, map, mapCtl, an, notes, work, showView, sparqlEngine, mikage, graph, graphData, layout, feed, zone, dash, chart: { markAt, typesAt } };
+(window as unknown as { __analysis: unknown }).__analysis = { S, sql, map, mapCtl, an, notes, work, showView, sparqlEngine, mikage, graph, graphData, layout, feed, zone, dash, chart: { markAt, typesAt }, etl };
 // 新着画像（MIKAGE の「画像 ▸ 新着画像（ブラウザ）」は #feed で開く）
 if (servedByMikage()) {
   if (location.hash === "#feed") showView("feed");
@@ -86,5 +94,6 @@ window.addEventListener("mikage:config", () => {
   void dash.open(want.id, want.values);
 });
 if (dashWanted || location.hash === "#dashboard") showView("dashboard");
-// MIKAGE から開いたとき（127.0.0.1）は、MIKAGE の設定ファイルですぐ開く。
-void openFromMikage();
+// MIKAGE から開いたとき（127.0.0.1）は、MIKAGE の設定ファイルですぐ開く。空間 ETL（#etl）は MIKAGE の答え（etl）を待ってから。
+void openFromMikage().then(() => { if (location.hash === "#etl") showView("etl"); });
+window.addEventListener("hashchange", () => { if (location.hash === "#etl") showView("etl"); });

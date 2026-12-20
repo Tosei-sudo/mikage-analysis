@@ -16,6 +16,7 @@ import { changeOf, changeText, compareName, mergeCompare } from "./compare";
 import { periodLabel } from "./period";
 import { stepIndex, stepPeriod, stepText, timeSteps } from "./timebar";
 import { boardPng, boardPptx, type BoardSource } from "./board-export";
+import { reportOpen } from "./ReportDialog";
 import { fmtDigits, numOf } from "./values";
 import { panelTitle } from "./PanelExtras";
 import * as st from "./state";
@@ -245,6 +246,8 @@ export function ExportMenu() {
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => void run("png")}>全体を画像（PNG）</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void run("pptx")}>PowerPoint（全体 1 枚とパネルごと 1 枚）</DropdownMenuItem>
+        <DropdownMenuItem id="dashReport" onSelect={() => { reportOpen.value = true; }}
+          title="期間・分類・確度の観測記録を 1 ページに（MIKAGE の観測記録の報告書と同じ形）。HTML で保存、または印刷（PDF）">観測記録の報告書（HTML・PDF）…</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

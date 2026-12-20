@@ -40,6 +40,7 @@ import * as masters from "./masters";
 import { COLUMN_NAMES, guessColumn, treeSelector } from "./trees";
 import { ensureWebMaps, webMapsReady } from "./webmaps";
 import type { WebMapRef } from "./webmap";
+import { me, setMe } from "./places";
 
 export interface PanelResult {
   state: "running" | "done" | "error" | "many";
@@ -151,6 +152,10 @@ export async function loadList(): Promise<void> {
   listError.value = "";
   try {
     listing.value = await api.list();
+    // 条件の「自分」（見ている人）。開いているダッシュボードの条件を作り直す
+    const was = me();
+    setMe(listing.value.user);
+    if (me() !== was && item.peek()) reselectTrees();
     if (!listing.value.items.some((x) => x.mine) && listTab.peek() === "mine" && listing.value.items.length) listTab.value = "all";
   } catch (e) {
     listError.value = (e as Error).message;
@@ -266,6 +271,8 @@ export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLi
     item.value = { id: "", title: extra.title ?? "新しいダッシュボード", description: extra.description ?? "", owner: listing.peek()?.user ?? "", shared: true, revision: 0, updated: null, mine: true };
     layout.value = l;
     values.value = initialValues(l, {});
+    // 条件のパネルのはじめの値（ひな形「自分の記録」の「自分」など）
+    selections.value = initialSelections(l, {});
     editing.value = true;
     dirty.value = panels.length > 0;
     results.value = {};

@@ -89,7 +89,7 @@ const treeRows = (title: string) => panel(title).locator(".treeRow").evaluateAll
 describe("MIKAGE の部品（地域・チーム・人・イベント）", () => {
   it("パネルを追加 ▸ MIKAGE に 9 つ。列の見当（地域 NAMED_AREA_ID、チーム REQUEST_GROUP、イベントは紐付けの列 OBS_ID）", async () => {
     await page.click("#dashAddPanel");
-    expect(await page.locator("[role=menuitem].mikagePart").allTextContents()).toEqual(["分類のツリー", "衛星", "地域", "チーム・人", "イベント", "予定のカレンダー", "タイムライン", "MIKAGE の重ねるレイヤー", "衛星の位置", "衛星の状況", "画像のカード", "動静表", "個体・分類のカード", "観測記録の地図",
+    expect(await page.locator("[role=menuitem].mikagePart").allTextContents()).toEqual(["分類のツリー", "衛星", "地域", "チーム・人", "イベント", "予定のカレンダー", "タイムライン", "撮像依頼の流れ（ファネル）", "MIKAGE の重ねるレイヤー", "衛星の位置", "衛星の状況", "画像のカード", "画像のクイックルック", "動静表", "個体・分類のカード", "観測記録の地図",
       "活動の推移（平常との差）", "いつもと違う動き", "2 時期の変化", "可動部"]);
     await page.click("[role=menuitem]:has-text('地域')");
     expect(await page.inputValue("select[aria-label=地域の列]")).toBe("NAMED_AREA_ID");
@@ -148,7 +148,7 @@ describe("MIKAGE の部品（地域・チーム・人・イベント）", () => 
 
   it("チーム・人（人の列）: チーム ▸ 人、どのチームにもいない人は別の枝。チームを選ぶとメンバーの記録", async () => {
     expect(await treeRows("チーム・人")).toEqual([
-      "第1班［チーム］ 30", "root［人］ 15", "yamada［人］ 15", "第2班［チーム］ 15", "sato［人］ 15", "（どのチームにもいない） 15", "モック［人］ 15",
+      "自分（root）［人］ 15", "第1班［チーム］ 30", "root［人］ 15", "yamada［人］ 15", "第2班［チーム］ 15", "sato［人］ 15", "（どのチームにもいない） 15", "モック［人］ 15",
     ]);
     await panel("チーム・人").locator("[role=checkbox][aria-label=第1班]").click();
     await settled();

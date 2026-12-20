@@ -11,6 +11,8 @@ import { FileOutputIcon, FileTextIcon, GaugeIcon, KanbanIcon, LandPlotIcon } fro
 import { FerrisWheelIcon } from "lucide-react"; // 隠し部品
 import { CalendarDaysIcon } from "lucide-react"; // カレンダー
 import { CogIcon, GitCompareArrowsIcon, LayersIcon, RadarIcon, TrendingUpIcon } from "lucide-react"; // 観測記録の分析・重ねるレイヤー
+import { MapIcon } from "lucide-react"; // 画像のクイックルック
+import { addQuicklook } from "./quicklook";
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
@@ -38,6 +40,7 @@ import { prefs, toggleFav, toggleHome } from "./prefs";
 import { canShowOnMap, mikage } from "../core/mikage";
 import { AlertBanner, BackButton, CompareLine, DrillCrumbs, ExportMenu, TimeBar, compareView } from "./AdvancedParts";
 import { AlertsDialog, MetricsDialog, WordsDialog, alertsOpen, metricsOpen, wordsOpen } from "./AdvancedDialogs";
+import { ReportDialog } from "./ReportDialog";
 import { GoalBody } from "./GoalPanel";
 import { ImageCardsBody, SatStatusBody } from "./MikageViews";
 import { addImageCards, addInput, addSatelliteStatus, addView } from "./mikage-views";
@@ -53,7 +56,7 @@ import { RouletteBody, blankRoulette, rouletteShown } from "./RoulettePanel";
 import { CalendarBody } from "./CalendarPanel";
 import { CalendarAddDialog, calendarAddOpen } from "./CalendarFields";
 import { OverlayAddDialog, overlayAddOpen } from "./OverlayFields"; // MIKAGE の重ねるレイヤー
-import { TimelineMenu } from "./TimelineMenu";
+import { FunnelItem, TimelineMenu } from "./TimelineMenu";
 import { secretStep } from "./roulette";
 
 /** 入力の部品のアイコン（なければ鉛筆。1 行 1 部品）。 */
@@ -569,6 +572,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
                 <CalendarDaysIcon />予定のカレンダー
               </DropdownMenuItem>
               <TimelineMenu />
+              <FunnelItem />
               <DropdownMenuItem id="addOverlays" className="mikagePart"
                 title="画像の評価・不可範囲・建物・ジオフェンス・参考情報・イベントの範囲・撮像依頼と ArcGIS Web マップのレイヤーを MIKAGE・Web マップと同じ色で重ねた地図"
                 onSelect={() => { overlayAddOpen.value = true; }}>
@@ -589,6 +593,13 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
                   title={imgCatalog ? "新着画像と同じカード（サムネイル・評価・判読済み・観測記録の数・MIKAGE で開く）でデータの画像を並べる" : "設定ファイルに画像カタログ（imageCatalogs）なし"}
                   onSelect={() => addImageCards()}>
                   <ImagesIcon />画像のカード
+                </DropdownMenuItem>
+              ) : null}
+              {mikage.on ? (
+                <DropdownMenuItem id="addQuicklook" className="mikagePart" disabled={!imgCatalog}
+                  title={imgCatalog ? "画像カタログのサムネイルを画像の範囲（4 隅）に貼った地図（新着画像・画像のカードと同じ読み方。新しい 300 枚まで）" : "設定ファイルに画像カタログ（imageCatalogs）なし"}
+                  onSelect={() => void addQuicklook()}>
+                  <MapIcon />画像のクイックルック
                 </DropdownMenuItem>
               ) : null}
               {offeredViews(mikage.on && mikage.views).map((g) => (
@@ -852,6 +863,7 @@ export function DashView() {
       <BookmarksDialog />
       <RecordsDialog />
       <WordsDialog />
+      <ReportDialog />
       <MetricsDialog />
       <AlertsDialog />
     </div>

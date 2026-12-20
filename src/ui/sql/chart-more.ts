@@ -5,18 +5,20 @@
 //   箱ひげ: x = 値の列（数）、color = 分ける列（-1 は 1 つの箱）
 //   レーダー: x = 名前の列（1 つの多角形）、ys = 軸の列（数、3 つ以上）。同じ名前の行は平均
 //   タイムライン: x = 行の列（地点・衛星・依頼…）、ys[0] = 始まりの日時、ys[1] = 終わりの日時（-1 は点）、color = 色分けの列
+//   ファネル: x = 1 段目の列、levels = 2 段目からの列（値のある行がその段に進んだ記録。前の段に進んだものだけ数える）、
+//            color = 分ける列（チームなど。値ごとにファネルを並べる）
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { cellText } from "../../sql/csv";
 import { msOfText } from "../../core/zone";
 
-export type MoreKind = "timeline" | "sankey" | "treemap" | "sunburst" | "box" | "radar";
+export type MoreKind = "timeline" | "sankey" | "treemap" | "sunburst" | "box" | "radar" | "funnel";
 export const MORE_KINDS: [MoreKind, string][] = [
-  ["timeline", "タイムライン"], ["sankey", "サンキー（流れ）"], ["treemap", "ツリーマップ"], ["sunburst", "サンバースト"], ["box", "箱ひげ"], ["radar", "レーダー"],
+  ["timeline", "タイムライン"], ["sankey", "サンキー（流れ）"], ["treemap", "ツリーマップ"], ["sunburst", "サンバースト"], ["box", "箱ひげ"], ["radar", "レーダー"], ["funnel", "ファネル（段ごとの残り）"],
 ];
 const MORE = new Set<string>(MORE_KINDS.map(([k]) => k));
 export const isMoreKind = (v: unknown): v is MoreKind => typeof v === "string" && MORE.has(v);
 /** 段（levels）を使う形。 */
-export const LEVEL_KINDS = new Set<MoreKind>(["sankey", "treemap", "sunburst"]);
+export const LEVEL_KINDS = new Set<MoreKind>(["sankey", "treemap", "sunburst", "funnel"]);
 /** 段の数の上限（1 段目を入れて）。 */
 export const MAX_LEVELS = 6;
 
@@ -47,6 +49,8 @@ export interface BoxItem {
 export interface RadarItem { name: string; values: (number | null)[]; rows: number[] }
 export interface RadarAxis { name: string; min: number; max: number }
 export interface TimeItem { lane: number; start: number; end: number | null; group: number; rows: number[] }
+/** ファネルの段（その段まで進んだ記録と、前の段から進まなかった記録）。 */
+export interface FunnelCell { value: number; rows: number[]; drop: number[] }
 
 interface Common { note: string; labelWidth: number; stats: { avg: number | null; median: number | null } }
 interface TreeBody { levels: string[]; nodes: TreeNode[]; roots: number[]; value: string }
@@ -56,7 +60,8 @@ export type MoreModel =
   | ({ kind: "sunburst" } & TreeBody & Common)
   | ({ kind: "box"; value: string; group: string; boxes: BoxItem[] } & Common)
   | ({ kind: "radar"; axes: RadarAxis[]; items: RadarItem[] } & Common)
-  | ({ kind: "timeline"; lane: string; lanes: string[]; items: TimeItem[]; groups: string[]; otherAt: number; tlo: number; thi: number; time: boolean; ended: boolean } & Common);
+  | ({ kind: "timeline"; lane: string; lanes: string[]; items: TimeItem[]; groups: string[]; otherAt: number; tlo: number; thi: number; time: boolean; ended: boolean } & Common)
+  | ({ kind: "funnel"; stages: string[]; group: string; groups: string[]; otherAt: number; cells: FunnelCell[][] } & Common);
 
 const NO_STATS = { avg: null, median: null };
 /** サンキーで 1 つの段に出す節の上限（ほかは「その他」）。 */
@@ -70,6 +75,8 @@ export const MAX_RADAR_AXES = 12;
 export const MAX_LANES = 60;
 /** タイムラインの色分けの上限（ほかは「その他」）。 */
 const GROUP_SLOTS = 8;
+/** ファネルを分けて並べる上限（ほかは「その他」）。 */
+export const MAX_FUNNELS = 6;
 export const OTHER = "その他";
 const EMPTY = "（空）";
 
@@ -101,6 +108,7 @@ export function buildMore(columns: string[], rows: SqlValue[][], view: number[],
   if (spec.kind === "treemap" || spec.kind === "sunburst") return treeOf(columns, rows, view, spec);
   if (spec.kind === "box") return boxOf(columns, rows, view, spec, frame?.kind === "box" ? frame : null);
   if (spec.kind === "radar") return radarOf(columns, rows, view, spec, frame?.kind === "radar" ? frame : null);
+  if (spec.kind === "funnel") return funnelOf(columns, rows, view, spec, frame?.kind === "funnel" ? frame : null);
   return timelineOf(columns, rows, view, spec, frame?.kind === "timeline" ? frame : null);
 }
 
@@ -376,11 +384,57 @@ function timelineOf(columns: string[], rows: SqlValue[][], view: number[], spec:
   };
 }
 
+// ---- ファネル ---------------------------------------------------------------------------------------
+
+/** その段に進んだか（値がある: 空・0・"0"・false・「なし」でない）。 */
+export const reached = (v: SqlValue | undefined): boolean =>
+  v !== null && v !== undefined && v !== 0 && v !== "" && !(typeof v === "string" && /^(0|false|なし|未|いいえ)$/i.test(v.trim())) && !(typeof v === "bigint" && v === 0n);
+
+function funnelOf(columns: string[], rows: SqlValue[][], view: number[], spec: MoreSpec, frame: (MoreModel & { kind: "funnel" }) | null): MoreModel | null {
+  const stages = stagesOf(spec, columns);
+  if (stages.length < 2) return null;
+  const g = valid(spec.color, columns) && !stages.includes(spec.color) ? spec.color : -1;
+  // 分け方: 全体の件数の多い順（絞り込んでも並びは全体の順のまま）
+  let groups: string[];
+  let otherAt = -1;
+  if (frame && frame.group === (g >= 0 ? columns[g] : "")) {
+    ({ groups, otherAt } = frame);
+  } else if (g < 0) {
+    groups = [""];
+  } else {
+    const n = new Map<string, number>();
+    for (const r of rows.keys()) n.set(label(rows[r][g]), (n.get(label(rows[r][g])) ?? 0) + 1);
+    const sorted = [...n].sort((a, b) => b[1] - a[1] || byName(a[0], b[0])).map(([k]) => k);
+    groups = sorted.length > MAX_FUNNELS ? [...sorted.slice(0, MAX_FUNNELS - 1), OTHER] : sorted;
+    if (sorted.length > MAX_FUNNELS) otherAt = groups.length - 1;
+  }
+  const at = new Map(groups.map((x, i) => [x, i]));
+  const cells: FunnelCell[][] = groups.map(() => stages.map(() => ({ value: 0, rows: [], drop: [] })));
+  for (const r of view) {
+    const gi = g < 0 ? 0 : at.get(label(rows[r][g])) ?? (otherAt >= 0 ? otherAt : -1);
+    if (gi < 0) continue;
+    for (let s = 0; s < stages.length; s++) {
+      if (!reached(rows[r][stages[s]])) {
+        if (s > 0) cells[gi][s].drop.push(r);
+        break;
+      }
+      cells[gi][s].rows.push(r);
+    }
+  }
+  for (const line of cells) for (const c of line) c.value = c.rows.length;
+  const first = cells.reduce((a, line) => a + line[0].value, 0);
+  return {
+    kind: "funnel", stages: stages.map((c) => columns[c]), group: g >= 0 ? columns[g] : "", groups, otherAt, cells,
+    note: first ? "" : `${columns[stages[0]]} に値のある行なし`, labelWidth: 0, stats: NO_STATS,
+  };
+}
+
 // ---- 凡例・印 --------------------------------------------------------------------------------------
 
 /** 系列の名前（凡例・色の決め方の並び）。サンキーは 1 段目、ツリーマップ・サンバーストはいちばん上の節。 */
 export function moreSeries(model: MoreModel): { name: string; other: boolean }[] {
   if (model.kind === "timeline") return model.groups.map((g, i) => ({ name: g, other: i === model.otherAt }));
+  if (model.kind === "funnel") return model.stages.map((name) => ({ name, other: false }));
   if (model.kind === "radar") return model.items.map((i) => ({ name: i.name, other: false }));
   if (model.kind === "box") return model.group ? model.boxes.map((b) => ({ name: b.name, other: false })) : [{ name: model.value, other: false }];
   if (model.kind === "sankey") return model.nodes.filter((n) => n.stage === 0).map((n) => ({ name: n.name, other: n.name === OTHER }));
@@ -394,6 +448,7 @@ export function moreMarkKeys(model: MoreModel): MarkKey[] {
   if (model.kind === "sankey") return model.nodes.map((n, i) => [`k${i}`, { x: n.name, y: n.value, series: model.stages[n.stage], row: n.rows[0] ?? null }]);
   if (model.kind === "treemap" || model.kind === "sunburst") return model.nodes.map((n, i) => [`k${i}`, { x: treePath(model.nodes, i).join(" ▸ "), y: n.value, series: model.levels[n.depth] ?? "", row: n.rows[0] ?? null }]);
   if (model.kind === "box") return model.boxes.map((b, i) => [`k${i}`, { x: b.name, y: b.median, series: model.value, row: b.rows[0] ?? null }]);
+  if (model.kind === "funnel") return model.cells.flatMap((line, gi) => line.map((c, s): MarkKey => [`k${gi * model.stages.length + s}`, { x: model.stages[s], y: c.value, series: model.groups[gi], row: c.rows[0] ?? null }]));
   if (model.kind === "radar") return model.items.map((it, i) => [`k${i}`, { x: it.name, y: it.values.find((v) => v !== null) ?? 0, series: it.name, row: it.rows[0] ?? null }]);
   return model.items.map((it, i) => [`k${i}`, { x: model.lanes[it.lane], y: it.start, series: model.groups[it.group] ?? "", row: it.rows[0] ?? null }]);
 }
@@ -407,6 +462,7 @@ export function moreTitle(model: MoreModel): string {
   if (model.kind === "treemap" || model.kind === "sunburst") return `${model.levels.join(" ▸ ")} の${model.value}`;
   if (model.kind === "box") return `${model.value} のばらつき${model.group ? `（${model.group}ごと）` : ""}`;
   if (model.kind === "radar") return `${model.axes.map((a) => a.name).join("・")} の比べ`;
+  if (model.kind === "funnel") return `${model.stages.join(" → ")} の残り${model.group ? `（${model.group}ごと）` : ""}`;
   return `${model.lane}ごとのタイムライン`;
 }
 
@@ -434,6 +490,11 @@ export function guessMore(kind: MoreKind, kinds: ("number" | "date" | "text")[],
     if (!texts.length) return null;
     return { kind, x: texts[0], ys: [nums[0] ?? -1], color: -1, levels: texts.slice(1, 2) };
   }
+  if (kind === "funnel") {
+    if (kinds.length < 2) return null;
+    const x = now && now.x >= 0 && now.x < kinds.length ? now.x : 0;
+    return { kind, x, ys: [], color: -1, levels: kinds.map((_k, i) => i).filter((i) => i !== x).slice(0, 4) };
+  }
   if (kind === "box") {
     if (!nums.length) return null;
     return { kind, x: now && kinds[now.x] === "number" ? now.x : nums[0], ys: [], color: texts[0] ?? -1 };
@@ -449,6 +510,7 @@ export function fitsMore(spec: MoreSpec, kinds: ("number" | "date" | "text")[]):
   if (spec.kind === "sankey") return ok(spec.x) && (spec.levels ?? []).some((i) => ok(i) && i !== spec.x);
   if (spec.kind === "treemap" || spec.kind === "sunburst") return ok(spec.x);
   if (spec.kind === "box") return ok(spec.x) && kinds[spec.x] === "number";
+  if (spec.kind === "funnel") return ok(spec.x) && (spec.levels ?? []).some((i) => ok(i) && i !== spec.x);
   return ok(spec.x) && spec.ys.filter((i) => ok(i) && kinds[i] === "number").length >= 3;
 }
 
