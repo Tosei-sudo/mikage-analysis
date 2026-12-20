@@ -38,6 +38,7 @@ import { prefs, toggleFav, toggleHome } from "./prefs";
 import { canShowOnMap, mikage } from "../core/mikage";
 import { AlertBanner, BackButton, CompareLine, DrillCrumbs, ExportMenu, TimeBar, compareView } from "./AdvancedParts";
 import { AlertsDialog, MetricsDialog, WordsDialog, alertsOpen, metricsOpen, wordsOpen } from "./AdvancedDialogs";
+import { ReportDialog } from "./ReportDialog";
 import { GoalBody } from "./GoalPanel";
 import { ImageCardsBody, SatStatusBody } from "./MikageViews";
 import { addImageCards, addInput, addSatelliteStatus, addView } from "./mikage-views";
@@ -846,6 +847,7 @@ export function DashView() {
       <BookmarksDialog />
       <RecordsDialog />
       <WordsDialog />
+      <ReportDialog />
       <MetricsDialog />
       <AlertsDialog />
     </div>

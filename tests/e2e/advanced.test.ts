@@ -404,6 +404,32 @@ describe("ダッシュボード（第 4 弾）", () => {
     expect(slides).toBe(panels + 1);
   });
 
+  it("観測記録の報告書: 期間を選んで HTML で保存（MIKAGE の報告書と同じ形、地図は地図のパネルの今の見た目）", async () => {
+    await page.click("#dashExport");
+    await page.click("#dashReport");
+    await page.waitForSelector(".reportCount", { timeout: 60_000 });
+    // 地図ははじめの地図のパネル
+    expect(await page.inputValue("#reportMap")).not.toBe("");
+    await page.fill("#reportFrom", "2000-01-01");
+    await page.fill("#reportTo", "2100-12-31");
+    await page.check("#reportRecords");
+    await page.fill("#reportTitle", "観測報告 テスト");
+    const count = Number((await page.textContent(".reportCount"))!.match(/期間の記録 ([\d,]+) 件/)![1].replace(/,/g, ""));
+    expect(count).toBeGreaterThan(0);
+    const [file] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), page.click("#reportSave")]);
+    // ファイル名（観測報告_テスト_20261220.html）は単体テストで（ヘッドレスの Chromium は日本語の名前を「download」にする）
+    const path = join(tmp, "report.html");
+    await file.saveAs(path);
+    const html = readFileSync(path, "utf8");
+    expect(html).toContain("<h1>観測報告 テスト</h1>");
+    expect(html).toContain("<dt>期間</dt><dd>2000-01-01 00:00 〜 2100-12-31 23:59</dd>");
+    expect(html).toContain(`記録 ${count} 件`);
+    expect(html).toContain("<h2>対象物ごとの流れ</h2>");
+    expect(html).toContain("<h2>記録一覧</h2>");
+    expect(html).toMatch(/<img src="data:image\/png;base64,[A-Za-z0-9+/=]{1000,}" alt="記録の位置" \/>/);
+    await page.click("[role=dialog] button:has-text('閉じる')");
+  });
+
   it("ArcGIS へは query とレイヤーの情報だけ。ページの誤りなし", () => {
     expect(writes).toEqual([]);
     expect(errors).toEqual([]);
