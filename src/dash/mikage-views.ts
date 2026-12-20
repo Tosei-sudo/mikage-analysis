@@ -1,14 +1,15 @@
-// 「パネルを追加 ▸ MIKAGE」の見せ方の部品（衛星の状況・画像のカード）を今のダッシュボードに足す。
+// 「パネルを追加 ▸ MIKAGE」の見せ方の部品（衛星の状況・画像のカード・入力・表示）を今のダッシュボードに足す。
 // データは同じ問いのものがあれば使い、なければ足す。衛星の条件・データ「衛星」とは衛星の列でつなぐ（選んだ衛星で絞る）。
 import { status } from "../core/esri.js";
 import { S } from "../core/data.js";
 import * as sql from "../ui/sql/state";
-import { panelId, type DataDef } from "./model";
+import { panelId, type DataDef, type Panel } from "./model";
 import type { DataLink } from "./link";
 import { SATELLITE_TABLES, satelliteData } from "./templates";
 import { satStatusData, satStatusPanel } from "./satstatus";
 import { type CatalogSource, type CatalogTable, catalogLabel, catalogOfText, imageCardsPanel, imageData } from "./image-cards";
-import { inputPart } from "./inputs";
+import { type InputTarget, inputPart } from "./inputs";
+import { viewPart } from "./views";
 import { quoteName, referenced } from "../sql/text";
 import * as st from "./state";
 
@@ -88,43 +89,48 @@ export function addImageCards(): void {
 }
 
 /**
- * 入力の部品を足す（対象のある部品は、その表を読むデータを使い、なければ足す。パネルはそのデータの行を新しい順に。
- * ほかのパネルで選ぶと、その行が対象に）。
+ * 部品の対象の表を読むデータ（あればそれ、なければ足す）とその時刻の列。表がなく部品も出せなければ null（理由は下の欄に）。
+ * 一覧を自分で出す部品（scope）は、表がなくても出す（ほかのパネルの選択で絞らないだけ）。入力と表示の部品で共通。
  */
+function targetData(t: InputTarget): { data: string; time: string } | null {
+  const l = st.layout.peek();
+  const tables = sql.tables.peek().filter((x) => x.kind === t.kind);
+  if (!tables.length) {
+    if (t.scope) return { data: "", time: "" };
+    status(`設定ファイルに${t.word}の表なし`, "bad");
+    return null;
+  }
+  const plain = new Set(tables.map((x) => `select * from ${x.name}`.toLowerCase()));
+  const had = l.data.find((d) => plain.has(d.text.trim().replace(/\s+/g, " ").toLowerCase())) ?? l.data.find((d) => referenced(d.text, tables.map((x) => x.name)).length);
+  if (had) return { data: had.name, time: had.time && had.time !== "-" ? had.time : "" };
+  const made: DataDef = t.kind === "TBL_IMAGE_CATALOG" ? imageData(tables[0]) : { name: t.word, lang: "sql", text: `SELECT * FROM ${tables[0].name}`, key: tables[0].roles[t.role] ?? "" };
+  const u = useData(made);
+  st.setDataDefs(u.data, l.links);
+  return { data: u.name, time: made.time ?? "" };
+}
+
+/** 部品のパネルを足す（データの行を新しい順に。ほかのパネルで選ぶと、その行が対象に）。 */
+function putPartPanel(label: string, hint: string, size: [number, number], target: InputTarget | null, spec: Pick<Panel, "kind" | "input" | "view">): void {
+  const found = target ? targetData(target) : { data: "", time: "" };
+  if (!found) return;
+  const { data, time } = found;
+  const [w, h] = size;
+  st.putPanel({
+    id: panelId(st.layout.peek().panels.map((p) => p.id)), title: label, x: 0, y: 0, w, h, lang: "sql",
+    text: data ? `SELECT * FROM ${quoteName(data)}${time ? ` ORDER BY ${quoteName(time)} DESC` : ""}` : "",
+    chart: null, map: [], number: null, body: "", script: "", pick: null, data, link: "filter", build: null, note: hint, ...spec,
+  });
+  status(`「${label}」を追加${target ? `（ほかのパネルで${target.word}を選ぶと対象に）` : ""}`);
+}
+
+/** 入力の部品を足す（対象のある部品は、その表を読むデータを使い、なければ足す）。 */
 export function addInput(id: string): void {
   const part = inputPart(id);
-  if (!part) return;
-  const l = st.layout.peek();
-  let data = "";
-  let time = "";
-  if (part.target) {
-    const t = part.target;
-    const tables = sql.tables.peek().filter((x) => x.kind === t.kind);
-    // 一覧を自分で出す部品は、表がなくても出す（ほかのパネルの選択で絞らないだけ）
-    if (!tables.length && !t.scope) {
-      status(`設定ファイルに${t.word}の表なし`, "bad");
-      return;
-    }
-    const plain = new Set(tables.map((x) => `select * from ${x.name}`.toLowerCase()));
-    const had = l.data.find((d) => plain.has(d.text.trim().replace(/\s+/g, " ").toLowerCase())) ?? l.data.find((d) => referenced(d.text, tables.map((x) => x.name)).length);
-    if (!tables.length) {
-      // データなし
-    } else if (had) {
-      data = had.name;
-      time = had.time && had.time !== "-" ? had.time : "";
-    } else {
-      const made: DataDef = t.kind === "TBL_IMAGE_CATALOG" ? imageData(tables[0]) : { name: t.word, lang: "sql", text: `SELECT * FROM ${tables[0].name}`, key: tables[0].roles[t.role] ?? "" };
-      const u = useData(made);
-      data = u.name;
-      time = made.time ?? "";
-      st.setDataDefs(u.data, l.links);
-    }
-  }
-  const [w, h] = part.size;
-  st.putPanel({
-    id: panelId(st.layout.peek().panels.map((p) => p.id)), kind: "input", title: part.label, x: 0, y: 0, w, h, lang: "sql",
-    text: data ? `SELECT * FROM ${quoteName(data)}${time ? ` ORDER BY ${quoteName(time)} DESC` : ""}` : "",
-    chart: null, map: [], number: null, body: "", script: "", pick: null, data, link: "filter", build: null, input: { part: part.id }, note: part.hint,
-  });
-  status(`「${part.label}」を追加${part.target ? `（ほかのパネルで${part.target.word}を選ぶと対象に）` : ""}`);
+  if (part) putPartPanel(part.label, part.hint, part.size, part.target, { kind: "input", input: { part: part.id } });
+}
+
+/** 表示の部品を足す（対象のある部品は、その表を読むデータを使い、なければ足す）。 */
+export function addView(id: string): void {
+  const part = viewPart(id);
+  if (part) putPartPanel(part.label, part.hint, part.size, part.target, { kind: "view", view: { part: part.id } });
 }

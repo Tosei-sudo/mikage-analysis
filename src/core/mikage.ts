@@ -17,6 +17,8 @@ export const mikage = {
   direct: false,
   /** ダッシュボードの入力の部品が使えるか（MIKAGE の入力の窓口 mikage/input。dash/input-api.ts）。 */
   inputs: false,
+  /** ダッシュボードの表示の部品が MIKAGE に聞けるか（MIKAGE の表示の窓口 mikage/view。dash/views.ts）。 */
+  views: false,
 };
 
 /** ダッシュボードの「MIKAGE の地図で見る」を出すか。 */
@@ -41,6 +43,8 @@ export interface MikageSettings {
   direct?: boolean;
   /** 入力の窓口があるか（古い MIKAGE にはない: 入力の部品は使えない）。 */
   inputs?: boolean;
+  /** 表示の窓口があるか（古い MIKAGE にはない: MIKAGE に聞く表示の部品は使えない）。 */
+  views?: boolean;
 }
 
 /** MIKAGE の設定ファイル（MIKAGE から開いていなければ null）。 */
@@ -58,6 +62,39 @@ export async function mikageSettings(): Promise<MikageSettings | null> {
 
 /** MIKAGE に届かないとき（QGIS を閉じた・MIKAGE を読み込み直した）。 */
 export const MIKAGE_GONE = "MIKAGE に接続不可（QGIS の終了か、MIKAGE の再読み込み）。MIKAGE のメニュー「解析・処理 ▸ 統合データ分析（ブラウザ）」から再度開く";
+
+/**
+ * MIKAGE の窓口（mikage/input/…・mikage/view/…）への頼み（body なしは GET、ありは JSON の POST）。答えはそのまま。
+ * 届かなければ fail(MIKAGE_GONE)、断られたら fail(MIKAGE の理由のまま)。
+ */
+export async function windowFetch(address: string, body: unknown, fail: (message: string) => Error): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(address, body === undefined
+      ? { cache: "no-store" }
+      : { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" }, cache: "no-store" });
+  } catch {
+    throw fail(MIKAGE_GONE);
+  }
+  if (res.ok) return res;
+  let message = "";
+  try {
+    message = (JSON.parse(await res.text()) as { error?: { message?: string } } | null)?.error?.message ?? "";
+  } catch { /* JSON でない答え */ }
+  // 合言葉が違う（MIKAGE が新しく立てたサーバー）・窓口のない MIKAGE
+  if (res.status === 404) throw fail(message && message !== "ない" ? message : MIKAGE_GONE);
+  throw fail(message || `MIKAGE から応答なし（${res.status}）`);
+}
+
+/** MIKAGE の窓口の JSON の答え（JSON でなければ null）。 */
+export async function windowJson<T>(address: string, body: unknown, fail: (message: string) => Error): Promise<T> {
+  const text = await (await windowFetch(address, body, fail)).text();
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return null as T;
+  }
+}
 
 /** MIKAGE を通した読み込み（ArcGIS の JSON。断られたときも {error: {code, message}}）。届かなければ null。 */
 export async function viaMikage(url: string, params: Record<string, string>): Promise<{ status: number; text: string } | null> {

@@ -226,6 +226,7 @@ export async function openFromMikage() {
   mikage.words = m.words === true;
   mikage.direct = m.direct === true;
   mikage.inputs = m.inputs === true;
+  mikage.views = m.views === true;
   G.fromMikage.value = true;
   showSignState();
   if (!m.config) {
