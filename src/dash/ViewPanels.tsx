@@ -29,6 +29,10 @@ import { NextShot, NextShotFields } from "./views/NextShot";
 import { PlanAccess, PlanAccessFields } from "./views/PlanAccess";
 // 画像と地図
 import { ImageView, ImageViewFields } from "./views/ImageView";
+import { Building2Icon, ScanSearchIcon, ShipIcon } from "lucide-react";
+import { AiResultsView, AiResultsViewFields } from "./views/AiResults";
+import { Building3dFields, Building3dView } from "./views/Building3d";
+import { MovingFields, MovingView } from "./views/Moving";
 // 見せ方
 import { Talk } from "./views/Talk";
 // 見せ方（地図の分析・ネットワーク図）
@@ -82,6 +86,9 @@ const BODIES: Record<string, ComponentType<ViewProps>> = {
 
   // 画像と地図
   image_view: ImageView,
+  ai_results: AiResultsView,
+  moving: MovingView,
+  building_3d: Building3dView,
 
   // 観測記録と基礎情報
 
@@ -105,6 +112,9 @@ const FIELDS: Record<string, ComponentType<ViewFieldsProps>> = {
 
   // 画像と地図
   image_view: ImageViewFields,
+  ai_results: AiResultsViewFields,
+  moving: MovingFields,
+  building_3d: Building3dFields,
 
   // 観測記録と基礎情報
 
@@ -127,6 +137,9 @@ export const VIEW_ICONS: Record<string, ReactNode> = {
 
   // 画像と地図
   image_view: <ImageIcon />,
+  ai_results: <ScanSearchIcon />,
+  moving: <ShipIcon />,
+  building_3d: <Building2Icon />,
 
   // 観測記録と基礎情報
 
