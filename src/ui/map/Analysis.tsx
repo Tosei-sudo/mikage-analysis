@@ -1,4 +1,5 @@
 // 地図の横の「分析」: クロス K 関数・共起パターン・ノックス検定・マンテル検定・時空間ホットスポット・エマージングホットスポット。
+// 図・表の小さな部品（LineChart・Scatter・LiftGraph・Table・Chip・Summary）は、ダッシュボードの「空間・時空間の分析」も使う。
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { ReactNode } from "react";
 import { columnRoles } from "../../map/spec";
@@ -38,7 +39,7 @@ const AN_CHART = cn(CHART.box, "anChart min-h-0 flex-none");
 interface Line { ys: number[]; color: string; label: string; dash?: boolean }
 
 /** 折れ線（包絡線の帯と、目安の横線つき）。マウスを乗せると値。 */
-function LineChart({ xs, lines, band, guides = [], xFmt = fmtNum, yName, xName, dots }: {
+export function LineChart({ xs, lines, band, guides = [], xFmt = fmtNum, yName, xName, dots }: {
   xs: number[]; lines: Line[]; band?: { lo: number[]; hi: number[]; label: string }; guides?: { y: number; label: string }[];
   xFmt?: (v: number) => string; yName: string; xName: string; dots?: string[];
 }) {
@@ -109,7 +110,7 @@ function LineChart({ xs, lines, band, guides = [], xFmt = fmtNum, yName, xName, 
 }
 
 /** 散布図（マンテル検定の距離どうし）。 */
-function Scatter({ pts, xName, yName }: { pts: [number, number][]; xName: string; yName: string }) {
+export function Scatter({ pts, xName, yName }: { pts: [number, number][]; xName: string; yName: string }) {
   const W = 400, H = 210, m = { l: 46, r: 10, t: 10, b: 30 };
   const pw = W - m.l - m.r, ph = H - m.t - m.b;
   const xmax = Math.max(1e-9, ...pts.map((p) => p[0])), ymax = Math.max(1e-9, ...pts.map((p) => p[1]));
@@ -128,7 +129,7 @@ function Scatter({ pts, xName, yName }: { pts: [number, number][]; xName: string
 }
 
 /** 種類どうしのつながり（リフト）の小さな図: 円に並べ、線の太さがリフト。 */
-function LiftGraph({ names, counts, edges }: { names: string[]; counts: number[]; edges: [number, number, number][] }) {
+export function LiftGraph({ names, counts, edges }: { names: string[]; counts: number[]; edges: [number, number, number][] }) {
   if (!edges.length) return <Note>リフトが 1 を超える 2 種類の組なし</Note>;
   const lay = liftLayout(counts, edges);
   return (
@@ -282,10 +283,10 @@ function Form() {
 
 // ---- 答え ---------------------------------------------------------------------------------------
 
-const TABLE_BOX = "anTable max-h-[280px] overflow-auto rounded-md border bg-surface";
-const TABLE = "w-full border-collapse text-xs [&_td]:border-b [&_td]:border-border/60 [&_td]:px-1.5 [&_td]:py-0.5 [&_td]:tabular-nums [&_th]:sticky [&_th]:top-0 [&_th]:border-b [&_th]:bg-muted [&_th]:px-1.5 [&_th]:py-1 [&_th]:text-left [&_th]:font-semibold [&_th]:whitespace-nowrap";
+export const TABLE_BOX = "anTable max-h-[280px] overflow-auto rounded-md border bg-surface";
+export const TABLE = "w-full border-collapse text-xs [&_td]:border-b [&_td]:border-border/60 [&_td]:px-1.5 [&_td]:py-0.5 [&_td]:tabular-nums [&_th]:sticky [&_th]:top-0 [&_th]:border-b [&_th]:bg-muted [&_th]:px-1.5 [&_th]:py-1 [&_th]:text-left [&_th]:font-semibold [&_th]:whitespace-nowrap";
 
-function Table({ head, rows, onRow, active }: { head: string[]; rows: ReactNode[][]; onRow?: (i: number) => void; active?: number | null }) {
+export function Table({ head, rows, onRow, active }: { head: string[]; rows: ReactNode[][]; onRow?: (i: number) => void; active?: number | null }) {
   return (
     <div className={TABLE_BOX}>
       <table className={TABLE}>
@@ -297,12 +298,12 @@ function Table({ head, rows, onRow, active }: { head: string[]; rows: ReactNode[
 }
 
 /** 表の中の色の見本と名前。 */
-function Chip({ color, children }: { color: string; children: ReactNode }) {
+export function Chip({ color, children }: { color: string; children: ReactNode }) {
   return <span className="chip inline-flex items-center gap-1"><i className={CHART.swatch} style={{ background: color }} />{children}</span>;
 }
 
 /** 答えのまとめ（箇条書き）。 */
-function Summary({ children }: { children: ReactNode }) {
+export function Summary({ children }: { children: ReactNode }) {
   return <ul className="anSum list-disc space-y-0.5 pl-4.5 text-[13px]">{children}</ul>;
 }
 
@@ -367,7 +368,7 @@ function KView({ v }: { v: Extract<an.AnValue, { kind: "k" }> }) {
 }
 
 /** ノックス検定のますの色（knoxTone の段: 期待より多く p ≤ 0.1・0.05・0.01）。 */
-const KNOX_TONE = ["", "s1 bg-destructive/10", "s2 bg-destructive/25", "s3 bg-destructive/40"];
+export const KNOX_TONE = ["", "s1 bg-destructive/10", "s2 bg-destructive/25", "s3 bg-destructive/40"];
 
 function KnoxView({ v }: { v: Extract<an.AnValue, { kind: "knox" }> }) {
   const { knox } = v;

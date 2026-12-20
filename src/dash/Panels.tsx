@@ -23,6 +23,7 @@ import { parameters } from "../sql/text";
 import { heatCss } from "../map/heat";
 import { PanelMap, baseProblem, type Hit, type LegendGroup, type MapInput, type MapTool } from "./panel-map";
 import * as dr from "./drawn";
+import { viewLayers, viewMapInputs } from "./view-layers";
 import { TablePanel } from "./TablePanel";
 import { type Look, rowObjects, style } from "./script";
 import { type GaugeSpec, type MapLayer, type Panel, MAP_OPTS, layerPanel, newGauge } from "./model";
@@ -370,6 +371,8 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
       selected: marks.get(lp.id) ?? NONE, areas, title: layerTitle(l, i),
     })));
   });
+  // 表示の部品（撮像の機会・次に撮れる日 …）がページで計算して重ねるもの
+  inputs.push(...viewMapInputs(viewLayers.value));
   const groupOf = (key: string) => groupPanels.find((g) => g.id === key);
   /** 押した: その組の記録を選ぶ（Ctrl なしはほかの組の選択を外す）。何もないところは、この地図の選択を外す。 */
   const pickRef = useRef((_hit: Hit | null, _add: boolean, _pixel: number[]) => {});
