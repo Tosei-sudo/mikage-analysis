@@ -8,20 +8,29 @@
 // 4. 順: 出力優先度、期限の近いほう、古い依頼。同じ 100 の段の中では期限間近・残りの機会が少ないものが先、後に晴れるものが後
 // 5. 割り当て: その順に、依頼の先に試すシステム、設定の順で、撮れる衛星と空きのある最初のシステムへ。名前のある衛星はその順、
 //    なければ雲の少ない（10 % の段）、分解能の細かい衛星から。どこにも入らなければ見送り（枠超過・該当システムなし…）
-// 軌道（パス）で割り当てる道（撮像機会・まとめ・分担・間隔）は、撮像計画の軌道の計算（src/orbit/）が入ったら足す。
-// それまでは軌道を使わない衛星と同じ数え方（衛星の 1 日の回数、範囲に重ねたシーンの格子）。DOM なし。
-import { GOAL, type Covered, type Shares, both, noShares, percent, shortDay } from "./covered";
+// 軌道（passes.Passes）があれば、依頼はその日の衛星のパスへ（なければ 撮像機会なし）: 収まる撮像済みの撮像があればそこへ
+// （まとめ。ファイルの行を足さず、衛星の間隔も 1 日の回数も使わない）、なければ衛星に時間のある新しい撮像へ（minInterval・
+// maxPerDay。なければ 衛星の空きなし）。光学はパスの時刻の雲量が実施しない雲量以上のパスを使わず（期限間近・手動を除く）、
+// 雲の少ないパスから（10 % の段）。1 回より大きい範囲はパスを順に、システムのほかの衛星とも分担して 95% まで（分担）。
+// 定点は前の画像と同じ撮り方を先に（geometry.ts）、使用時間の上限のある衛星はパスを伸ばさない置き場所を先に（use-time.ts）。
+// TLE の読めない衛星・orbit: false のシステムは数え方（衛星の 1 日の回数、範囲に重ねたシーンの格子）。DOM なし。
+import type { Opportunity } from "../orbit/access";
+import { GOAL, type Covered, type Outline, type Shares, both, noShares, percent, sharesOf, shortDay, subtracts } from "./covered";
 import { type Chances, clearerText, scarceOf, scarceText, yields } from "./chances";
+import { type LastLook, lookOf, mismatch, passLook, satelliteRank } from "./geometry";
 import {
-  type ImagingRequest, clampPriority, daysLeft, nextBoost, occursOn, timesOf,
+  type ImagingRequest, clampPriority, daysLeft, gapMs, nextBoost, occursOn, timesOf,
 } from "./model";
+import type { Passes } from "./passes";
 import {
-  ANY_KIND, OUTAGE, OUTAGE_WARNING, type SatelliteSpec, SYSTEM_WARNING, kinds, outageReason, platformKey, stopped, systemLimits, warningOf,
+  ANY_KIND, OUTAGE, OUTAGE_WARNING, type Outage, type SatelliteSpec, SYSTEM_WARNING, kinds, outageReason, platformKey, satelliteLabel,
+  stopped, systemLimits, warningOf,
 } from "./plan";
-import { type Day, type Key, dayBounds, pyRound, sortedBy, minBy, unique } from "./py";
+import { type Day, type Key, dayBounds, jstClock, pyRound, sortedBy, minBy, unique } from "./py";
 import { PACE_FROM, QUOTA, QUOTA_OVER, QuotaBook, TEAM_QUOTA, quotaLabel } from "./quota";
 import { fitting, scenesOf, systemOfSatellite, whyNot } from "./route";
-import type { ExportSystem } from "./systems";
+import { Book, type Fits, type Placement, type Shot } from "./shots";
+import { type ExportSystem, limited } from "./systems";
 import { USE_DAY, USE_OVER, USE_PASS, UseBook } from "./use-time";
 import { type Clouds, cloudStep, withCloud } from "./weather";
 
@@ -66,7 +75,7 @@ export class Candidate {
   scarce = false;
   later = false;
   /** 定点の依頼の前の画像の撮り方（geometry.LastLook）。null は分からない。 */
-  lastLook: { satellite: string; mode: string } | null = null;
+  lastLook: LastLook | null = null;
   paced: [string, SatelliteSpec] | null = null;
   boostOffer: number | null = null;
   boostReason = "";
@@ -87,19 +96,29 @@ export class Candidate {
   able = new Map<string, SatelliteSpec[]>();
   /** (システム名, 衛星名): 今日ほかのシステムのファイルに書き出し済み。 */
   pinned: [string, string] | null = null;
-  /** 軌道の撮像（数え方なら空）。 */
-  shots: never[] = [];
+  /** 軌道の撮像（shots.Shot。数え方なら空）。 */
+  shots: Shot[] = [];
   coverage: number | null = null;
   shotCloud: number | null = null;
   occurrence = 1;
   first: Candidate | null = null;
   covered: Covered | null = null;
   shares: Shares = noShares();
+  /** 1 回より大きい範囲の分担: 何番目の撮像か（1…。0 は範囲全体）、いくつの撮像で出すか、自分の撮像が足す割合。 */
   part = 0;
   parts = 0;
   gain: number | null = null;
+  /** 分担の 2 つ目から: 最初の撮像の候補（その回を持つ）。 */
   main: Candidate | null = null;
+  /** 分担の撮像: 「衛星\n パスの秒」（手で外したものが外れたままになるよう）。 */
+  passKey: string | null = null;
+  /** 最初の撮像: 手で外したパス（分担の passKey）。 */
+  skip = new Set<string>();
+  /** 撮像を入れたあとに撮った範囲の点（分担する衛星へ）。 */
+  cells: Uint8Array | null = null;
+  /** 使用時間の上限のある衛星: 撮像が衛星を使う時刻とパスの計（UseBook.shotText）。 */
   useText = "";
+  /** 撮像のパスの番号「45123昇」。数え方なら ""。 */
   passId = "";
 
   constructor(readonly request: ImagingRequest, init: Partial<Candidate> = {}) {
@@ -124,8 +143,9 @@ export class Candidate {
     if (this.mixed) return opticalNoGo(this.request);
     return null;
   }
-  /** まとめたとき、ファイルの行を持つ候補（数え方では null）。 */
+  /** まとめたとき、ファイルの行を持つ候補（その行なら自分）。 */
   get lead(): Candidate | null {
+    if (this.shots.length === 1 && this.shots[0].merged) return this.shots[0].members[0] as Candidate;
     return null;
   }
   get merged(): boolean {
@@ -135,6 +155,14 @@ export class Candidate {
   get member(): boolean {
     const lead = this.lead;
     return lead !== null && lead.key !== this.key;
+  }
+  /** まとめた撮像の候補（行を持つものが先）。まとめていなければ []。 */
+  get together(): Candidate[] {
+    return this.merged ? (this.shots[0].members as Candidate[]).slice() : [];
+  }
+  /** 衛星が撮る時刻（ms、軌道から）。数え方なら null。 */
+  get planned(): number | null {
+    return this.shots.length ? this.shots[0].memberTime(this) : null;
   }
   /** 今効いている繰り上げ（2 回目からは 1 回目の、分担の 2 つ目からは最初の撮像の）。 */
   get boost(): number {
@@ -184,6 +212,9 @@ export function mixedKinds(req: ImagingRequest, sats: readonly SatelliteSpec[]):
   return able.some((s) => s.sar) && able.some((s) => !s.sar);
 }
 
+/** 依頼の雲量予報を求めるか: 光学（wantsWeather）、または任意で光学の衛星もある。 */
+export const asksWeather = (req: ImagingRequest, sats: readonly SatelliteSpec[]): boolean => wantsWeather(req, sats) || mixedKinds(req, sats);
+
 /** 任意の依頼で光学のパスを使わない雲量: 依頼の、なければ ANY_KIND_NO_GO。 */
 export const opticalNoGo = (req: ImagingRequest): number => (req.cloudNoGo !== null ? req.cloudNoGo : ANY_KIND_NO_GO);
 
@@ -226,9 +257,12 @@ export function gather(requests: readonly ImagingRequest[], day: Day, sats: read
     }
     if (c.weather && !near && ch !== null && yields(ch, c.cloud)) c.later = true;
     const got = covered?.get(req.id) ?? null;
-    if (got !== null) {
-      // 撮像済み・撮像待ちの割合（範囲に散らした点）は軌道での割り当てを移すときに足す
-      throw new Error("撮像済み・撮像待ちの範囲は未対応（軌道での割り当てを移すときに足す）");
+    if (got !== null && subtracts(req)) {
+      c.covered = got;
+      c.shares = sharesOf(req, got);
+      const hold = coverHold(c);
+      if (hold) c.held = hold;
+      else if (both(c.shares) >= GOAL && c.shares.taken < GOAL) c.warnings.push(`${waitingText(c)}・期限間近のため出力`);
     }
     const reasons: string[] = [];
     if (missed.has(req.id)) reasons.push("未撮像");
@@ -263,6 +297,26 @@ export function coverHold(c: Candidate): string {
   return "";
 }
 
+/** 候補の撮像が除くところ: 撮像済みと撮像待ち。期限間近・手動は撮像済みだけ（手動で丸ごと撮像済みなら何も除かない）。 */
+export function outlinesFor(c: Candidate): Outline[] {
+  const got = c.covered;
+  if (got === null) return [];
+  const taken = c.shares.taken < GOAL ? [...got.taken] : [];
+  if (c.manual === TAKEN || c.near) return taken;
+  return [...taken, ...got.waiting];
+}
+
+/** 候補が範囲から除くもの: 「撮像済み 約 40%・撮像待ち 約 20% を除く」（なければ ""）。 */
+export function coverText(c: Candidate): string {
+  if (c.covered === null || c.result !== TAKEN || c.main !== null) return "";
+  const sh = c.shares;
+  const parts: string[] = [];
+  if (sh.taken > 0 && sh.taken < GOAL) parts.push(`撮像済み 約 ${percent(sh.taken)}%`);
+  if (sh.waiting > 0 && !(c.manual === TAKEN || c.near)) parts.push(`撮像待ち 約 ${percent(sh.waiting)}%`);
+  if (!parts.length) return "";
+  return parts.join("・") + (c.gain !== null ? " を除く" : "（範囲全体を出力）");
+}
+
 /** 残りの機会が何をしたか: 先頭にしたもの「残りの撮像機会 1 回（11/14 まで）」、空きがなく後回しで外れたもの「11/14 のほうが晴れる見込み（雲 10%）」。 */
 export function chanceText(c: Candidate): string {
   if (c.scarce && c.chances !== null && c.main === null) return scarceText(c.chances);
@@ -273,7 +327,7 @@ export function chanceText(c: Candidate): string {
 function namesOf(c: Candidate | null, clouds: boolean): string {
   const own = new Set<string>();
   if (c !== null) for (const sats of c.able.values()) for (const s of sats) if (s.sar !== clouds) own.add(s.kindName);
-  const names = [...kinds()].filter((k) => k.clouds === clouds && (!own.size || own.has(k.name))).map((k) => k.name);
+  const names = kinds().items.filter((k) => k.clouds === clouds && (!own.size || own.has(k.name))).map((k) => k.name);
   return names.join("・") || (clouds ? "光学" : "SAR");
 }
 
@@ -344,14 +398,26 @@ export function dayLimit(system: ExportSystem, sats: readonly SatelliteSpec[], d
   return out;
 }
 
-/** 年間上限のチームの配分で数えるチーム: 依頼のチーム（まとめは撮像の最初の依頼のチーム。数え方ではない）。 */
-export const teamOf = (c: Candidate): string => c.request.group || "";
+/** 置き場所がシステムのファイルに足す行: 撮像に入るなら 0、1 回より大きい範囲は撮像ごとに 1、ほかは 1。 */
+export function placementRows(p: Placement): number {
+  if (!p.isNew) return 0;
+  return p.coverage !== null ? p.shots.length : 1;
+}
+
+/** 年間上限のチームの配分で数えるチーム: 依頼のチーム、入る撮像（まとめ）があればその撮像の最初の依頼のチーム（なしは ""）。 */
+export function teamOf(c: Candidate, p: Placement | null = null): string {
+  if (p !== null && p.into !== null && p.into.members.length) return p.into.members[0].request.group || "";
+  return c.request.group || "";
+}
 
 /** 割り当てがつける注意（割り当てのたびに作り直す）。 */
 function manualWarning(w: string): boolean {
   return w.startsWith(OVER) || w.endsWith("（手動で採用）") || w.startsWith(PART) || w.startsWith(SHOT_CLOUD) || w.startsWith(FEW)
     || w.startsWith(QUOTA_OVER) || w.startsWith(USE_OVER) || w.startsWith(OUTAGE_WARNING) || w.startsWith(SYSTEM_WARNING);
 }
+
+/** 候補を撮る時刻（ms。大きい範囲は撮像ごと。軌道から）。数え方なら []。 */
+export const timesOfCandidate = (c: Candidate): number[] => c.shots.map((s) => s.memberTime(c));
 
 function roomFits(system: ExportSystem, room: Room, category: string, rows: number, scenes: number): boolean {
   const limit = room.limit !== null ? room.limit : system.limit;
@@ -360,27 +426,47 @@ function roomFits(system: ExportSystem, room: Room, category: string, rows: numb
     && (!rows || !(category in system.quota) || (room.byCategory.get(category) ?? 0) + rows <= system.quota[category]);
 }
 
+/** ある時刻にいちばん近いパスの雲量（依頼の範囲の）。付いていなければ null。 */
+function cloudNear(ops: readonly Opportunity[], ms: number): number | null {
+  const known = ops.filter((o) => o.cloud != null);
+  if (!known.length) return null;
+  return minBy(known, (o) => Math.abs(o.time - ms))!.cloud ?? null;
+}
+
+/** 置き場所のパスの時刻の、依頼の範囲の雲量（大きい範囲は撮像の平均）。 */
+function placementCloud(p: Placement, ops: readonly Opportunity[]): number | null {
+  const times = p.into !== null ? [p.into.time] : p.shots.map((s) => s.time);
+  const values = times.map((t) => cloudNear(ops, t)).filter((v): v is number => v !== null);
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+}
+
 /** 雲量の段で比べる（予報なしはどの段より後）。 */
 const tenth = (cloud: number | null): number => (cloud === null ? 10 : cloudStep(cloud));
 
+/** 分担の撮像の鍵（衛星とパスの秒）。 */
+const passKeyOf = (sat: SatelliteSpec, ms: number): string => `${platformKey(sat)}\n${pyRound(ms / 1000)}`;
+
 export interface AllocateOptions {
+  /** 衛星のパス（軌道）。null は数え方だけ。 */
+  passes?: Passes | null;
   day?: Day | null;
   quotas?: QuotaBook | null;
   uses?: UseBook | null;
-  /** 障害の判定の時刻（ms）。既定は今。 */
+  /** 障害の判定の時刻（ms）。既定はパスを求めた時刻、なければ今。 */
   now?: number;
 }
 
 /**
- * 候補をシステムの上限に割り当てる（その場で）。候補を順に返す。quotas があれば年間上限の残りの中で（渡した分は QuotaBook.spent に）。
- * uses はその日の使用時間の帳面。
+ * 候補をシステムの上限に割り当てる（その場で）。候補を順に返す。passes（衛星の軌道）と day があればその日のパスへ、収まれば 1 回に
+ * まとめる。quotas があれば年間上限の残りの中で（渡した分は QuotaBook.spent に）。uses はその日の撮像に結び、使用時間の上限に。
  */
 export function allocate(cands: readonly Candidate[], systems: readonly ExportSystem[], sats: readonly SatelliteSpec[],
   o: AllocateOptions = {}): Candidate[] {
+  const passes = o.passes ?? null;
   const day = o.day ?? null;
   const bookQuota = o.quotas ?? new QuotaBook();
   bookQuota.reset();
-  const clock = o.now ?? Date.now();
+  const clock = passes !== null && passes.now !== null ? passes.now : o.now ?? Date.now();
   const rooms = new Map<string, Room>(systems.map((s) => [s.system, { count: 0, scenes: 0, byCategory: new Map(), limit: dayLimit(s, sats, day, clock) }]));
   const perSat = new Map<string, number>();
   const members = new Map<string, SatelliteSpec[]>(systems.map((s) => [s.system, []]));
@@ -388,14 +474,18 @@ export function allocate(cands: readonly Candidate[], systems: readonly ExportSy
     const sys = systemOfSatellite(sat, systems);
     if (sys !== null) members.get(sys.system)!.push(sat);
   }
+  const index = new Map<SatelliteSpec, number>(sats.map((s, i) => [s, i]));
+  const book = passes !== null && day !== null ? new Book(sats, passes) : null;
   const useBook = o.uses ?? new UseBook();
-  useBook.bind(null, sats, systems);
+  useBook.bind(book, sats, systems, passes, day);
+  // 分担の撮像は作り直す。手で外したものは外れたまま（見せる）
   const heldParts = cands.filter((c) => c.main !== null && c.manual === HELD);
   const out = ordered(cands.filter((c) => c.main === null));
   const byName = new Map(systems.map((s) => [s.system, s]));
   const times = new Map<string, Candidate[]>();
+  const partsOf = new Map<Candidate, Candidate[]>();
   const daySpan = day !== null ? dayBounds(day) : null;
-  const hits = new Map<Candidate, unknown[]>();
+  const hits = new Map<Candidate, Outage[]>();
   for (const c of out) {
     if (!times.has(c.request.id)) times.set(c.request.id, []);
     times.get(c.request.id)!.push(c);
@@ -404,16 +494,25 @@ export function allocate(cands: readonly Candidate[], systems: readonly ExportSy
     c.part = 0;
     c.parts = 0;
     c.gain = null;
+    c.cells = null;
+    c.skip = new Set(heldParts.filter((p) => p.main === c && p.passKey).map((p) => p.passKey!));
   }
+  const addHits = (c: Candidate, found: readonly Outage[]) => {
+    if (!hits.has(c)) hits.set(c, []);
+    hits.get(c)!.push(...found);
+  };
 
-  // 軌道で割り当てる衛星か（軌道での割り当てを移すまではない）
-  const orbits = (_system: ExportSystem, _sat: SatelliteSpec): boolean => false;
+  /** 軌道（パス）で割り当てる衛星か。 */
+  const orbits = (system: ExportSystem, sat: SatelliteSpec): boolean => book !== null && system.orbit && book.known(index.get(sat) ?? -1);
 
-  const left = (_system: ExportSystem, sat: SatelliteSpec): number => {
+  /** 衛星がその日にあと何回撮れるか（撮像、数え方なら依頼）。 */
+  const left = (system: ExportSystem, sat: SatelliteSpec): number => {
     const most = sat.maxPerDay || 10 ** 6;
+    if (orbits(system, sat)) return most - book!.ofPlatform(index.get(sat)!).length;
     return most - (perSat.get(platformKey(sat)) ?? 0);
   };
 
+  /** 年の上限かチームの配分を超えて採用（手動・書き出し済み）したときの注意。 */
   const quotaCheck = (c: Candidate, sat: SatelliteSpec | null, scenes: number, team: string): void => {
     const over = bookQuota.over(sat, scenes, team);
     if (over !== null) c.warnings.push(bookQuota.overText(over));
@@ -436,17 +535,169 @@ export function allocate(cands: readonly Candidate[], systems: readonly ExportSy
     useBook.takeCounted(system, sat, scenes);
   };
 
-  const sky = (c: Candidate, _system: ExportSystem, _sat: SatelliteSpec): number => (c.weather ? tenth(c.cloud) : 0);
-  const clearest = (c: Candidate, _system: ExportSystem, _sat: SatelliteSpec): number | null => c.cloud;
+  /** 置き場所の行（大きい範囲は撮像ごと）・シーン・年の上限をシステムのその日から引く。 */
+  const spend = (c: Candidate, system: ExportSystem, sat: SatelliteSpec, p: Placement): void => {
+    const room = rooms.get(system.system)!;
+    const rows = placementRows(p);
+    if (rows) {
+      room.count += rows;
+      room.byCategory.set(c.request.category, (room.byCategory.get(c.request.category) ?? 0) + rows);
+    }
+    room.scenes += p.scenes;
+    const team = teamOf(c, p);
+    quotaCheck(c, sat, p.scenes, team);
+    bookQuota.take(sat, p.scenes, team);
+  };
+
+  const placed = (c: Candidate, system: ExportSystem, sat: SatelliteSpec, p: Placement, cloud: number | null): void => {
+    c.result = TAKEN;
+    c.system = system;
+    c.satellite = sat;
+    c.shots = book!.take(c, p);
+    c.coverage = p.coverage;
+    c.shotCloud = cloud;
+    const noGo = c.noGo;
+    if (cloud !== null && noGo !== null && cloud >= noGo && (c.cloud === null || c.cloud < noGo || c.mixed)) {
+      // 曇りすぎのパスにしか空きがなく、それでも出す（その日の雲量のことは gather が言う）
+      const why = c.near ? "期限間近" : c.manual === TAKEN ? "手動で採用" : "書き出し済み";
+      c.warnings.push(`${SHOT_CLOUD}${pyRound(cloud)}%（実施しない雲量 ${pyRound(noGo)}% 以上・${why}のため出力）`);
+    }
+    c.gain = p.gain;
+    c.cells = p.cells;
+    spend(c, system, sat, p);
+  };
+
+  /** 天気が衛星のパスに効くか: 光学、または任意の光学の衛星。 */
+  const weighed = (c: Candidate, sat: SatelliteSpec): boolean => c.weather || (c.mixed && !sat.sar);
+
+  /** 衛星のいちばん雲の少ないパスの雲量の段（数え方ならその日の）。 */
+  const sky = (c: Candidate, system: ExportSystem, sat: SatelliteSpec): number => {
+    if (!c.weather) return 0;
+    if (!orbits(system, sat)) return tenth(c.cloud);
+    const told = passes!.of(c.request, day!, index.get(sat)!).filter((x) => x.cloud != null).map((x) => x.cloud!);
+    return told.length ? tenth(Math.min(...told)) : 10;
+  };
+
+  /** 光学の衛星のいちばん雲の少ないパスの雲量（数え方ならその日の）。分からなければ null。 */
+  const clearest = (c: Candidate, system: ExportSystem, sat: SatelliteSpec): number | null => {
+    if (!orbits(system, sat)) return c.cloud;
+    const told = passes!.of(c.request, day!, index.get(sat)!).filter((x) => x.cloud != null).map((x) => x.cloud!);
+    return told.length ? Math.min(...told) : null;
+  };
+
+  /** 任意: 光学の衛星のパスがみな曇りすぎ（いちばん雲の少ないパスで実施しない雲量以上）。SAR・予報なしは false。 */
   const overcast = (c: Candidate, system: ExportSystem, sat: SatelliteSpec): boolean => {
     if (!c.mixed || sat.sar) return false;
     const cloud = clearest(c, system, sat);
     return cloud !== null && cloud >= opticalNoGo(c.request);
   };
-  const satelliteRank = (c: Candidate, sat: SatelliteSpec): number => {
+
+  /** 前の撮り方のある定点: 衛星のいちばん近いパスがどれだけ前の撮り方に近いか（なければ (0, 0)）。 */
+  const alike = (c: Candidate, system: ExportSystem, sat: SatelliteSpec): [number, number] => {
+    if (c.lastLook === null || !orbits(system, sat)) return [0, 0];
+    const ops = passes!.of(c.request, day!, index.get(sat)!);
+    return minBy(ops.map((x) => mismatch(c.lastLook, passLook(x))), (k) => k) ?? [9, 0];
+  };
+
+  /** 候補が使えるその衛星のパス（回の間・天気・手で外したもの）。なければ null（why に理由）。 */
+  const optionsOf = (c: Candidate, system: ExportSystem, sat: SatelliteSpec, why: Set<string>, forced: boolean): Opportunity[] | null => {
+    const i = index.get(sat)!;
+    let ops = passes!.of(c.request, day!, i);
+    if (c.skip.size) ops = ops.filter((x) => !c.skip.has(passKeyOf(sat, x.time)));
+    if (!ops.length) {
+      // 障害が外したパスのほかにない（衛星の障害）
+      const blocked = passes!.blockedOn(c.request, day!, i);
+      if (blocked.length) addHits(c, blocked);
+      why.add(blocked.length ? OUTAGE : passes!.offClockOn(c.request, day!, i).length ? OFF_CLOCK : NO_PASS);
+      return null;
+    }
+    // その日の依頼のほかの回: 別のパスで、timesGap 時間以上離す
+    const taken = (times.get(c.request.id) ?? []).filter((x) => x.occurrence !== c.occurrence && x.result === TAKEN).flatMap(timesOfCandidate);
+    if (taken.length) {
+      // 少なくとも 1 分: それより近い同じ衛星の撮像は同じパス
+      const gap = Math.max(gapMs(c.request), 60000.0);
+      ops = ops.filter((x) => taken.every((t) => Math.abs(x.time - t) >= gap));
+      if (!ops.length) {
+        why.add(GAP);
+        return null;
+      }
+    }
+    const noGo = c.noGo;
+    if (weighed(c, sat) && noGo !== null && !(forced || c.near || c.manual === TAKEN)) {
+      // パスの時刻に曇りすぎるパスは使わない（予報の届かないものは使う）
+      const clear = ops.filter((x) => x.cloud == null || x.cloud < noGo);
+      if (!clear.length) {
+        if (c.mixed) {
+          const told = ops.filter((x) => x.cloud != null).map((x) => x.cloud!);
+          c.opticalCloud = told.length ? Math.min(...told) : null;
+          c.cloudyKinds = unique([...c.cloudyKinds, sat.kindName]);
+        }
+        why.add(CLOUDY);
+        return null;
+      }
+      ops = clear;
+    }
+    return ops;
+  };
+
+  /** 範囲の撮像（数・シーン・撮像）がまだシステムのその日・衛星の年の上限・使用時間に収まるか。 */
+  const fitsOf = (c: Candidate, system: ExportSystem, sat: SatelliteSpec): Fits => {
+    const room = rooms.get(system.system)!;
+    return (shots, scenes, made) => roomFits(system, room, c.request.category, shots, scenes)
+      && bookQuota.over(sat, scenes, teamOf(c)) === null && useBook.checkShots(system, sat, made) === null;
+  };
+
+  /** 候補を衛星のパスに置く。置けたか（why に何が止めたか）。start: 1 回より大きい範囲の撮った点（撮像済み・撮像待ち）。 */
+  const byOrbit = (c: Candidate, system: ExportSystem, sat: SatelliteSpec, why: Set<string>, forced = false, start: Uint8Array | null = null): boolean => {
+    const i = index.get(sat)!;
+    const ops = optionsOf(c, system, sat, why, forced);
+    if (ops === null) return false;
+    const told = passes!.of(c.request, day!, i);
+    const joins = start === null ? book!.joins(c, i, ops, system.merge, system.mergeMargin) : [];
+    let options = [...joins, ...book!.newShots(c, i, ops, forced, start, fitsOf(c, system, sat))];
+    const clouds = new Map<Placement, number | null>();
+    if (weighed(c, sat)) for (const p of options) clouds.set(p, placementCloud(p, told));
     const last = c.lastLook;
-    if (last === null || !last.satellite || sat.name !== last.satellite) return 2;
-    return !last.mode || (sat.mode || "") === last.mode ? 0 : 1;
+    const limit = limited(system.useTime);
+    if (weighed(c, sat) || last !== null || limit) {
+      // 雲の少ないほうから（10 % の段）。段の中では、使用時間の上限のある衛星はパスを伸ばさないほう（秒の整数）、定点は前の画像と
+      // 同じ撮り方のパス（同じ方向・観測方向、次に入射角の近さ）。そのあとは前のとおり（撮像済みの撮像へ、次に角度の小さいほう）
+      const looks = new Map<Placement, [number, number]>();
+      if (last !== null) for (const p of options) looks.set(p, mismatch(last, lookOf(p)));
+      const grows = new Map<Placement, number>();
+      if (limit) for (const p of options) grows.set(p, pyRound(useBook.growth(system, sat, p)));
+      options = sortedBy(options, (p) => [p.busy, clouds.size ? tenth(clouds.get(p) ?? null) : 0, grows.get(p) ?? 0, looks.get(p) ?? [0, 0]]);
+    }
+    const room = rooms.get(system.system)!;
+    for (const p of options) {
+      if (p.busy && !forced) {
+        why.add(BUSY);
+        continue;
+      }
+      const fits = roomFits(system, room, c.request.category, placementRows(p), p.scenes);
+      if (!fits && !forced) {
+        why.add(OVER);
+        continue;
+      }
+      const held = bookQuota.over(sat, p.scenes, teamOf(c, p));
+      if (!forced && held !== null) {
+        why.add(held.reason);
+        continue;
+      }
+      const over = useBook.check(system, sat, p);
+      if (over !== null && !forced) {
+        why.add(over[0]);
+        continue;
+      }
+      placed(c, system, sat, p, clouds.get(p) ?? null);
+      if (over !== null) c.warnings.push(UseBook.warning(sat, over));
+      if (p.busy) c.warnings.push(`${BUSY}（手動で採用）`);
+      else if (!fits) c.warnings.push("枠超過（手動で採用）");
+      return true;
+    }
+    // 入るパスがない（届くところ・角度）か、衛星に時間のあるパスがない
+    if (!options.length) why.add(book!.sawBusy ? BUSY : NO_PASS);
+    return false;
   };
 
   const sortedAble = (c: Candidate, system: ExportSystem, able0: readonly SatelliteSpec[]): SatelliteSpec[] => {
@@ -455,11 +706,14 @@ export function allocate(cands: readonly Candidate[], systems: readonly ExportSy
       // Python の {n: i}（同じ名前は後のほうの番号）
       const order = new Map<string, number>();
       c.request.satellites.forEach((n, i) => order.set(n, i));
+      // 任意: 曇りの光学の衛星はほかの後（次に名前のある SAR が撮る）
       able = sortedBy(able, (s) => [overcast(c, system, s), Math.min(order.get(s.name) ?? 99, order.get(s.id) ?? 99)]);
     } else {
+      // 光学: 雲の少ないパスのある衛星から（段）、次に分解能の細かいもの。任意: 曇りの光学は SAR の後。定点: 前の画像の衛星（モード）を
+      // 先に、次に同じ撮り方のパスのあるもの（雲の後）。低い優先度: 年間上限のペースより先行のモードは後（雲の後）
       const key = (s: SatelliteSpec, paced = false): Key => [
-        sky(c, system, s), overcast(c, system, s), paced && bookQuota.ahead(s) !== null, satelliteRank(c, s), [0, 0],
-        s.resolution !== null ? s.resolution : Infinity, -left(system, s),
+        sky(c, system, s), overcast(c, system, s), paced && bookQuota.ahead(s) !== null, satelliteRank(c.lastLook, s), alike(c, system, s),
+        s.resolution != null ? s.resolution : Infinity, -left(system, s),
       ];
       if (c.priority > PACE_FROM && bookQuota.day !== null) {
         const first = minBy(able, (s) => key(s)) ?? null;
@@ -471,6 +725,15 @@ export function allocate(cands: readonly Candidate[], systems: readonly ExportSy
       }
     }
     return able;
+  };
+
+  /** 1 回より大きい範囲の撮像が除く点（撮像済み・撮像待ち）。なければ null。 */
+  const startOf = (c: Candidate): Uint8Array | null => {
+    if (book === null) return null;
+    const outlines = outlinesFor(c);
+    if (!outlines.length) return null;
+    const cells = book.cellsOf(c.request, outlines);
+    return cells !== null && cells.some((v) => v) ? cells : null;
   };
 
   const fitOne = (c: Candidate): void => {
@@ -491,10 +754,15 @@ export function allocate(cands: readonly Candidate[], systems: readonly ExportSy
       const able = members.get(system.system)!.filter((s) => whyNot(req, s) === null);
       if (able.length) c.able.set(system.system, able);
     }
+    const start = startOf(c);
     if (c.pinned && byName.has(c.pinned[0])) {
       const system = byName.get(c.pinned[0])!;
       const choices = c.able.get(system.system)?.length ? c.able.get(system.system)! : members.get(system.system)!;
       const sat = choices.find((s) => c.pinned![1] === s.name || c.pinned![1] === s.id) ?? (choices.length ? choices[0] : null);
+      if (sat !== null && orbits(system, sat) && byOrbit(c, system, sat, new Set(), true, start)) {
+        c.warnings = c.warnings.filter((w) => !manualWarning(w));
+        return;
+      }
       const [across, along] = sat !== null && (req.modes.length || req.satellites.length) ? [sat.swath, sat.length] : system.sceneKm;
       counted(c, system, sat, scenesOf(req, across, along));
       return;
@@ -517,15 +785,19 @@ export function allocate(cands: readonly Candidate[], systems: readonly ExportSy
       able = sortedAble(c, system, able);
       const room = rooms.get(system.system)!;
       for (const sat of able) {
-        if (orbits(system, sat)) continue;
+        if (orbits(system, sat)) {
+          if (byOrbit(c, system, sat, why, false, start)) break;
+          continue;
+        }
         const stop = daySpan !== null ? stopped(sat, daySpan[0], daySpan[1], clock) : null;
         if (stop !== null) {
-          if (!hits.has(c)) hits.set(c, []);
-          hits.get(c)!.push(stop);
+          // 数え方: その日のどこかで障害が撮像を止める衛星は使わない
+          addHits(c, [stop]);
           why.add(OUTAGE);
           continue;
         }
         if (overcast(c, system, sat) && !(c.near || forced)) {
+          // 任意・数え方: 曇りの日の光学の衛星は SAR に譲る
           c.opticalCloud = c.cloud;
           c.cloudyKinds = unique([...c.cloudyKinds, sat.kindName]);
           why.add(CLOUDY);
@@ -552,13 +824,16 @@ export function allocate(cands: readonly Candidate[], systems: readonly ExportSy
       }
       if (c.result !== TAKEN && forced && able.length) {
         const sat = able[0];
-        counted(c, system, sat, scenesOf(req, system.sceneKm[0], system.sceneKm[1]));
-        c.warnings.push(orbits(system, sat) ? `${NO_PASS}（手動で採用）` : "枠超過（手動で採用）");
+        if (!(orbits(system, sat) && byOrbit(c, system, sat, new Set(), true, start))) {
+          counted(c, system, sat, scenesOf(req, system.sceneKm[0], system.sceneKm[1]));
+          c.warnings.push(orbits(system, sat) ? `${NO_PASS}（手動で採用）` : "枠超過（手動で採用）");
+        }
       }
       if (c.result !== TAKEN) continue;
       if (c.held) c.warnings.push(`${c.held}（手動で採用）`);
       const got = c.satellite as SatelliteSpec | null;
       if (c.mixed && got !== null && got.sar) {
+        // 任意で SAR へ: 雲のために見送った光学の衛星（kindText）
         const over = able.filter((s) => overcast(c, system, s));
         const told = over.map((s) => clearest(c, system, s)).filter((t): t is number => t !== null);
         c.opticalCloud = told.length ? Math.min(...told) : c.opticalCloud;
@@ -578,23 +853,111 @@ export function allocate(cands: readonly Candidate[], systems: readonly ExportSy
     fitOne(c);
     if (c.reason === OUTAGE) c.reason = outageReason(hits.get(c) ?? [], clock);
     if (c.result === TAKEN && c.satellite !== null && daySpan !== null) {
+      // その日に障害のある衛星（パスの外、計算が使わないもの）: 言う
       const warning = warningOf(c.satellite, daySpan[0], daySpan[1], clock);
       if (warning) c.warnings.push(warning);
     }
   };
 
+  /**
+   * 衛星が一部しか撮らない 1 回より大きい範囲: システムのほかの衛星（機体ごとに 1 モード、候補の試す順）がパスを足し、まだのところを
+   * GOAL まで（分担）。どれも自分の間隔と日、システムはその日、年の上限はその年を守る。
+   */
+  const share = (c: Candidate): void => {
+    const system = c.system;
+    if (book === null || system === null || !system.share || c.cells === null || c.coverage === null || c.coverage >= GOAL || c.satellite === null) return;
+    const used = new Set([platformKey(c.satellite)]);
+    for (const sat of sortedAble(c, system, c.able.get(system.system) ?? [])) {
+      if (c.coverage! >= GOAL) break;
+      const key = platformKey(sat);
+      if (used.has(key) || !orbits(system, sat)) continue;
+      const ops = optionsOf(c, system, sat, new Set(), false);
+      if (!ops || !ops.length) continue;
+      const got: Placement[] = book.newShots(c, index.get(sat)!, ops, false, c.cells, fitsOf(c, system, sat)).filter((x) => !x.busy);
+      if (!got.length || !got[0].shots.length) continue;
+      const p: Placement = got[0];
+      used.add(key);
+      c.shots.push(...book.take(c, p));
+      c.cells = p.cells;
+      c.coverage = p.coverage;
+      spend(c, system, sat, p);
+    }
+  };
+
+  /**
+   * 1 回より大きい範囲の撮像を、それぞれ自分の行に: 自分の衛星の最初の撮像は候補に（分担 1）、ほかは時刻の順に分担 2…
+   * （それぞれその衛星とパスで）。
+   */
+  const explode = (c: Candidate): void => {
+    if (c.result !== TAKEN || c.gain === null || !c.shots.length) return;
+    const mine = c.satellite !== null ? index.get(c.satellite) ?? -1 : -1;
+    const own = c.shots.filter((s) => s.sat === mine);
+    const head = minBy(own.length ? own : c.shots, (s) => s.time)!;
+    const rest = sortedBy(c.shots.filter((s) => s !== head), (s) => s.time);
+    c.part = 1;
+    c.parts = 1 + rest.length;
+    c.shots = [head];
+    c.gain = head.gain;
+    if (weighed(c, c.satellite!)) c.shotCloud = cloudNear(passes!.of(c.request, day!, head.sat), head.time);
+    const parts: Candidate[] = [];
+    rest.forEach((shot, k) => {
+      const sat = sats[shot.sat];
+      const p = new Candidate(c.request, {
+        cloud: c.cloud, weather: c.weather, mixed: c.mixed, timed: c.timed, near: c.near, carried: c.carried, occurrence: c.occurrence,
+        first: c.first, main: c, covered: c.covered, shares: c.shares,
+      });
+      p.result = TAKEN;
+      p.system = c.system;
+      p.satellite = sat;
+      p.able = c.able;
+      p.shots = [shot];
+      p.part = k + 2;
+      p.parts = c.parts;
+      p.gain = shot.gain;
+      p.coverage = c.coverage;
+      p.passKey = passKeyOf(sat, shot.time);
+      p.warnings = c.warnings.filter((w) => !manualWarning(w));
+      if (weighed(c, sat)) p.shotCloud = cloudNear(passes!.of(c.request, day!, shot.sat), shot.time);
+      shot.members = [p];
+      parts.push(p);
+    });
+    partsOf.set(c, parts);
+    times.get(c.request.id)!.push(...parts);
+    if (c.coverage !== null && c.coverage < GOAL) {
+      // 空きのあった衛星すべてでも目標に届かない（前に撮った分を含む）
+      const before = outlinesFor(c).length ? "（撮像済み・撮像待ちを含む）" : "";
+      for (const x of [c, ...parts]) x.warnings.push(`${PART}${percent(c.coverage)}%${before}`);
+    }
+  };
+
+  // ほかのシステムに書き出し済みのものを先に: 前に何が来ても、そこの空きを持つ
   const isPinned = (c: Candidate) => c.pinned !== null && byName.has(c.pinned[0]);
-  for (const c of [...out.filter(isPinned), ...out.filter((c) => !isPinned(c))]) fit(c);
+  for (const c of [...out.filter(isPinned), ...out.filter((c) => !isPinned(c))]) {
+    fit(c);
+    if (c.result === TAKEN) {
+      share(c);
+      explode(c);
+    }
+  }
+  for (const c of out) {
+    if (c.result === TAKEN && c.shots.length) c.scenes = c.member ? 0 : c.shots.reduce((a, s) => a + s.frames, 0);
+  }
   for (const same of times.values()) {
     const need = timesOf(same[0].request)[0];
     const got = same.filter((c) => c.result === TAKEN);
     const n = new Set(got.map((c) => c.occurrence)).size;
+    // 日に要る回数より少ない: 入る分は出す（取れる分だけ出す）
     if (got.length && n < need) for (const c of got) c.warnings.push(`${FEW}${n}/${need} 回）`);
   }
   const result: Candidate[] = [];
   for (const c of out) {
     result.push(c);
+    for (const p of partsOf.get(c) ?? []) {
+      p.scenes = p.shots.reduce((a, s) => a + s.frames, 0);
+      result.push(p);
+    }
     if (c.result === TAKEN) {
+      // 手で外した撮像: もう一度入れられるよう見せる
       for (const p of heldParts) {
         if (p.main === c) {
           p.result = HELD;
@@ -606,9 +969,9 @@ export function allocate(cands: readonly Candidate[], systems: readonly ExportSy
     }
   }
   for (const c of result) {
-    // 使用時間の言い方・パスの番号は軌道の撮像があるときだけ
-    c.useText = "";
-    c.passId = "";
+    // 衛星を使う時刻（その日の撮像がみな入ったあとのパスの計）と、パスの番号
+    c.useText = c.result === TAKEN && c.system !== null && limited(c.system.useTime) ? useBook.shotText(c.shots) : "";
+    c.passId = c.result === TAKEN && c.shots.length ? useBook.passOf(c.shots[0]) : "";
   }
   return result;
 }
@@ -627,4 +990,59 @@ export function roomText(cands: readonly Candidate[], systems: readonly ExportSy
     out.set(s.system, parts.join("・"));
   }
   return out;
+}
+
+export const satelliteName = (c: Candidate): string => (c.satellite ? satelliteLabel(c.satellite) : "");
+
+/** まとめた依頼の見せ方: 「まとめ 3 件（…）」か「まとめ（「…」の撮像に同乗）」。 */
+export function mergeText(c: Candidate): string {
+  if (!c.merged) return "";
+  const lead = c.lead!;
+  if (c.member) return `まとめ（「${lead.request.name || lead.request.id}」の撮像に同乗）`;
+  const together = c.together;
+  const others = together.filter((m) => m.key !== c.key).map((m) => m.request.name || m.request.id);
+  return `まとめ ${together.length} 件（${others.join("・")} と 1 回の撮像）`;
+}
+
+/** 画面の時刻「14:05」（日本時間）。 */
+export function timeText(ms: number | null): string {
+  if (ms === null || !Number.isFinite(ms)) return "";
+  const { hour, minute } = jstClock(ms);
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+/** 候補の雲量がどこから来たか（計算の吹き出し）。 */
+export function cloudTip(c: Candidate): string {
+  if (c.mixed) {
+    const noGo = pyRound(opticalNoGo(c.request));
+    const cloudy = cloudyNames(c);
+    const head = `種別「任意」: 雲量は${cloudy}のパスだけに効き、${noGo}% 以上の${cloudy}のパスは使わない（${clearNames(c)} には効かない）`;
+    if (c.forecast === null) return c.satellite !== null && c.satellite.sar ? head : head + "。雲量予報なし";
+    return head + "。" + (c.shotCloud !== null ? "撮像時刻の予報" : c.timed ? `いちばん雲の少ない${cloudy}のパスの予報` : "日中（地方時 9〜15 時）の平均");
+  }
+  if (!c.weather) return "";
+  if (c.forecast === null) return "雲量予報なし";
+  const how = "前後の予報を時刻の近さで按分、範囲の格子点の平均";
+  if (c.shotCloud !== null && c.planned !== null) {
+    let text = `撮像時刻 ${timeText(c.planned)} の予報（${how}）`;
+    if (c.timed && c.cloud !== null && pyRound(c.cloud) !== pyRound(c.shotCloud)) {
+      text += `。この日いちばん雲の少ないパスは ${pyRound(c.cloud)}%（優先度の 1 の位はこちら）`;
+    }
+    return text;
+  }
+  if (c.timed) return `この日いちばん雲の少ないパスの撮像時刻の予報（${how}）`;
+  return "日中（地方時 9〜15 時）の平均（軌道で詰めない衛星）";
+}
+
+/** 依頼を撮るパス（計算の吹き出し）: 時刻・角度・方向・シーン。 */
+export function passText(c: Candidate): string {
+  if (!c.shots.length) return "";
+  const shot = c.shots[0];
+  const look = shot.look;
+  const parts = [`${timeText(c.planned)}（日本時間）`, `オフナディア角 ${look.offNadir.toFixed(1)}°`, `入射角 ${look.incidence.toFixed(1)}°`,
+    shot.ascending ? "昇交" : "降交", `${shot.side}観測`, `連続 ${shot.frames} シーン`];
+  if (c.shots.length > 1) parts.push(`ほかに ${c.shots.length - 1} 回の撮像`);
+  if (c.coverage !== null) parts.push(`範囲の約 ${pyRound(c.coverage * 100)}%`);
+  if (c.useText) parts.push(c.useText);
+  return parts.join("・");
 }
