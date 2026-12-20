@@ -1,0 +1,280 @@
+// 撮像計画の衛星をこのページで読む（MIKAGE の撮像計画ドックの「衛星カタログを取得」と同じ順: 衛星カタログの行 → 衛星、
+// 衛星名の対応表の別名、センサーの撮像モードごとに並べ、衛星の障害情報を付ける）。設定ファイル（satelliteCatalogs・
+// sensorCatalogs・satelliteAliases・satelliteOutages・satelliteKinds・groundStations・cloudForecast・requestExports）を読み、
+// 表は SQL の画面と同じ読み方（ArcGIS へは query だけ）。撮像の機会・次に撮れる日・上限シミュレーションの部品が使う。
+import { S } from "../core/data.js";
+import { msOfText } from "../core/zone";
+import { quoteName } from "../sql/text";
+import * as sql from "../ui/sql/state";
+import { type SatelliteKinds, DEFAULT_KINDS, satelliteKindsOf, setKinds } from "./kinds";
+import { type SensorCatalog, type SensorMode, sensorCatalogOf, sensorModeOf, withModes } from "./modes";
+import { NO_NAMES, SatelliteNames, aliasesOf, plain } from "./names";
+import { DEFAULT_OUTAGE_FIELDS, type Outage, attach, outageOf } from "./outages";
+import { type GroundStation, type SatelliteSpec, groundStationsOf, satelliteCatalogOf, satelliteOf } from "./satellites";
+import { type CloudForecastConfig, DEFAULT_CLOUD_FORECAST, cloudForecastOf } from "./weather";
+
+/** 衛星カタログの役割（MIKAGE の SATELLITE_ROLES）。 */
+const SATELLITE_ROLES = [
+  "name", "id", "tle", "tle1", "tle2", "maxOffNadir", "minOffNadir", "swath", "length", "lookSide", "kind", "scenesPerPass", "minInterval",
+  "maxPerDay", "leadTime", "series", "sensor", "mode", "resolution", "system", "shotsPerPass", "minSunElevation", "maxSquint",
+];
+const NAME = /^[A-Za-z0-9_.]+$/;
+const LAYER = /\/(FeatureServer|MapServer)\/\d+\/?$/i;
+/** 障害情報の日時の役割（SQL の答えは表示の時刻の文字: ミリ秒に直す）。 */
+const OUTAGE_TIMES = ["start", "expected", "recovered"];
+
+export interface PlanInputs {
+  /** 衛星（撮像モードごと、障害情報つき）。 */
+  sats: SatelliteSpec[];
+  /** 読めなかったもの（設定・行）。 */
+  problems: string[];
+  /** 衛星の障害情報（すべて）。 */
+  outages: Outage[];
+  /** 障害情報の行（障害情報の役割 → 値。日時はミリ秒。Worker に渡して読み直す）。 */
+  outageRows: Record<string, unknown>[];
+  stations: GroundStation[];
+  /** 雲量の予報（使わないときは null）。 */
+  clouds: CloudForecastConfig | null;
+  kinds: SatelliteKinds;
+  /** 設定ファイルの satelliteKinds（Worker で同じ種別にする）。 */
+  kindsValue: unknown;
+  /** 衛星カタログの題名。 */
+  catalog: string;
+  /** 衛星ごとの発注のシステム（sats と同じ並び。"" はなし）。 */
+  systems: string[];
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+const layerUrl = (url: string) => url.split("?", 1)[0].replace(/\/+$/, "");
+
+/** 設定ファイル（開いていなければ null）。 */
+export function configRaw(): Record<string, unknown> | null {
+  const raw = (S.cfg as { raw?: Record<string, unknown> } | null)?.raw;
+  return isRecord(raw) ? raw : null;
+}
+
+/** 設定ファイルの衛星カタログの題名（なければ []）。 */
+export function catalogLabels(raw = configRaw()): string[] {
+  const list = Array.isArray(raw?.satelliteCatalogs) ? (raw!.satelliteCatalogs as unknown[]) : [];
+  return list.map((v, i) => (isRecord(v) && typeof v.label === "string" && v.label ? v.label : `衛星カタログ ${i + 1}`));
+}
+
+/** 表の行を読む（url の表。設定ファイルの表の一覧から）: 列 → 値の行。読めない表は null。 */
+async function readTable(kind: string, url: string | null, at: string): Promise<Record<string, unknown>[] | null> {
+  const tables = sql.tables.peek().filter((t) => t.kind === kind);
+  const t = (url ? tables.find((x) => layerUrl(x.url) === layerUrl(url)) : null) ?? tables.find((x) => x.at === at) ?? (url ? null : tables[0]);
+  if (!t) return null;
+  const a = await sql.query("sql", `SELECT * FROM ${quoteName(t.name)}`, {}, { force: true });
+  return a.rows.map((row) => Object.fromEntries(a.columns.map((c, i) => [c, row[i]])));
+}
+
+/** 属性名（大文字・小文字を問わない）の値。 */
+function pick(row: Record<string, unknown>, name: string): unknown {
+  if (name in row) return row[name];
+  const u = name.toUpperCase();
+  const k = Object.keys(row).find((x) => x.toUpperCase() === u);
+  return k === undefined ? null : row[k];
+}
+/** fields（役割 → 属性名）の属性名の値だけの行（大文字・小文字をそろえる）。 */
+function attributes(row: Record<string, unknown>, fields: Record<string, string>): Record<string, unknown> {
+  return Object.fromEntries(Object.values(fields).map((name) => [name, pick(row, name)]));
+}
+
+/** 衛星カタログの設定（MIKAGE の satellite_catalog_of の確かめ）: 読み方と URL。使えなければ null。 */
+function catalogOf(value: unknown, index: number, problems: string[]) {
+  const at = `satelliteCatalogs[${index}]`;
+  if (!isRecord(value)) {
+    problems.push(`${at} はオブジェクトで指定`);
+    return null;
+  }
+  const url = value.url;
+  if (typeof url !== "string" || !LAYER.test(url.split("?", 1)[0])) {
+    problems.push(`${at} の url は …/FeatureServer/0 のようなレイヤー（テーブル）の URL で指定`);
+    return null;
+  }
+  if (!isRecord(value.fields)) {
+    problems.push(`${at} に fields（属性名の対応）なし`);
+    return null;
+  }
+  const fields: Record<string, string> = {};
+  for (const role of SATELLITE_ROLES) {
+    const name = value.fields[role];
+    if (name === null || name === undefined || name === "") continue;
+    if (typeof name === "string" && NAME.test(name)) fields[role] = name;
+    else problems.push(`${at} の fields.${role} は属性名（英数字と _）で指定`);
+  }
+  if (!fields.tle && !(fields.tle1 && fields.tle2)) {
+    problems.push(`${at} に fields.tle（または tle1 と tle2）なし`);
+    return null;
+  }
+  return { catalog: satelliteCatalogOf(value, fields, index), url: layerUrl(url) };
+}
+
+const texts = (v: unknown): string[] =>
+  typeof v === "string" ? v.split(/[,、]/).map((s) => s.trim()).filter(Boolean)
+    : Array.isArray(v) ? v.filter((x) => typeof x === "string" || typeof x === "number").map((x) => String(x).trim()).filter(Boolean) : [];
+
+/**
+ * 衛星の発注のシステム（requestExports の system。MIKAGE の route.system_of_satellite: 衛星カタログの system、なければ
+ * システムの series・satellites の名前）。システムの障害（衛星名のない障害情報）が当たる衛星を決める。
+ */
+export function systemNamesOf(raw: Record<string, unknown> | null): (sat: SatelliteSpec) => string {
+  const list = Array.isArray(raw?.requestExports) ? (raw!.requestExports as unknown[]).filter(isRecord) : [];
+  const systems = list.filter((v) => typeof v.system === "string" && v.system.trim()).map((v, i) => ({
+    system: String(v.system).trim(), series: texts(v.series), satellites: texts(v.satellites),
+    kinds: texts(v.kinds ?? v.kind), order: typeof v.order === "number" && Number.isFinite(v.order) ? v.order : i,
+  })).sort((a, b) => a.order - b.order);
+  const named = (names: string[], ...values: (string | null | undefined)[]) => {
+    const wanted = new Set(names.map(plain).filter(Boolean));
+    return values.some((v) => plain(v) && wanted.has(plain(v)));
+  };
+  return (sat) => {
+    if (sat.system) return systems.find((s) => plain(s.system) === plain(sat.system))?.system ?? "";
+    for (const s of systems) {
+      if (s.kinds.length && !named(s.kinds, sat.kindName)) continue;
+      if (named(s.satellites, sat.name, sat.id, ...(sat.aliases ?? [])) || named(s.series, sat.series)) return s.system;
+    }
+    return "";
+  };
+}
+
+/** 衛星名の対応表（satelliteAliases）の別名。 */
+async function namesOf(raw: Record<string, unknown>, problems: string[]): Promise<SatelliteNames> {
+  const value = raw.satelliteAliases;
+  if (value === undefined || value === null || value === false) return NO_NAMES;
+  const items = Array.isArray(value) ? value : [value];
+  const bySatellite = new Map<string, string[]>();
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const at = Array.isArray(value) ? `satelliteAliases[${i}]` : "satelliteAliases";
+    if (!isRecord(item) || typeof item.url !== "string" || !isRecord(item.fields)) continue;
+    const f = item.fields as Record<string, unknown>;
+    if (typeof f.satellite !== "string" || typeof f.alias !== "string") continue;
+    let rows: Record<string, unknown>[] | null;
+    try {
+      rows = await readTable("TBL_SATELLITE_ALIAS", item.url, at);
+    } catch (e) {
+      problems.push(`${typeof item.label === "string" && item.label ? item.label : `衛星名の対応表 ${i + 1}`} の取得に失敗: ${(e as Error).message}`);
+      continue;
+    }
+    for (const row of rows ?? []) {
+      const satellite = String(pick(row, f.satellite) ?? "").trim();
+      if (!plain(satellite)) continue;
+      const k = plain(satellite);
+      if (!bySatellite.has(k)) bySatellite.set(k, [satellite]);
+      bySatellite.get(k)!.push(...aliasesOf(pick(row, f.alias)));
+    }
+  }
+  return bySatellite.size ? SatelliteNames.of(bySatellite.values()) : NO_NAMES;
+}
+
+/** センサーの撮像モード（sensorCatalogs）。 */
+async function modesOf(raw: Record<string, unknown>, problems: string[]): Promise<SensorMode[]> {
+  const list = Array.isArray(raw.sensorCatalogs) ? raw.sensorCatalogs : [];
+  const modes: SensorMode[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const c: SensorCatalog | null = sensorCatalogOf(list[i], problems, i);
+    if (!c) continue;
+    modes.push(...c.modes);
+    if (!c.url) continue;
+    try {
+      const rows = await readTable("TBL_SENSOR_MODE", c.url, `sensorCatalogs[${i}]`);
+      for (const row of rows ?? []) {
+        const m = sensorModeOf(attributes(row, c.fields), c);
+        if (m) modes.push(m);
+      }
+    } catch (e) {
+      problems.push(`${c.label} の取得に失敗: ${(e as Error).message}`);
+    }
+  }
+  return modes;
+}
+
+/** 衛星の障害情報の行（satelliteOutages。役割 → 値、日時はミリ秒）。 */
+async function outageRowsOf(raw: Record<string, unknown>, problems: string[]): Promise<Record<string, unknown>[]> {
+  const value = raw.satelliteOutages;
+  if (!value) return [];
+  const url = typeof value === "string" ? value : isRecord(value) && typeof value.url === "string" ? value.url : null;
+  const given = isRecord(value) && isRecord(value.fields) ? (value.fields as Record<string, unknown>) : {};
+  const fields: Record<string, string> = { ...DEFAULT_OUTAGE_FIELDS };
+  for (const [role, name] of Object.entries(given)) if (typeof name === "string" && name) fields[role] = name;
+  let rows: Record<string, unknown>[] | null;
+  try {
+    rows = await readTable("TBL_SATELLITE_OUTAGE", url, "satelliteOutages");
+  } catch (e) {
+    problems.push(`衛星の障害情報の取得に失敗: ${(e as Error).message}`);
+    return [];
+  }
+  return (rows ?? []).map((row) => {
+    const out: Record<string, unknown> = {};
+    for (const [role, name] of Object.entries(fields)) {
+      let v = pick(row, name);
+      if (OUTAGE_TIMES.includes(role) && typeof v === "string") v = msOfText(v);
+      out[DEFAULT_OUTAGE_FIELDS[role] ?? role] = v;
+    }
+    return out;
+  });
+}
+
+/** 障害情報の行（outageRowsOf の形）→ 障害情報。 */
+export const outagesOf = (rows: Record<string, unknown>[]): Outage[] => rows.map((r) => outageOf(r, DEFAULT_OUTAGE_FIELDS)).filter((o): o is Outage => o !== null);
+
+let kept: { stamp: string; at: number; value: PlanInputs } | null = null;
+/** 読んだものを使う間（ミリ秒）。 */
+const KEEP_MS = 5 * 60_000;
+
+/**
+ * 撮像計画の衛星を読む（catalog: satelliteCatalogs の何番目。5 分は読んだものを使う。force で読み直す）。
+ * 設定ファイルの satelliteKinds をこのページの種別にする（setKinds）。
+ */
+export async function loadSatellites(opts: { catalog?: number; force?: boolean; systemOf?: (sat: SatelliteSpec) => string } = {}): Promise<PlanInputs> {
+  const raw = configRaw();
+  const problems: string[] = [];
+  const index = opts.catalog ?? 0;
+  const stamp = JSON.stringify([index, raw?.satelliteCatalogs, raw?.sensorCatalogs, raw?.satelliteAliases, raw?.satelliteOutages, raw?.satelliteKinds, raw?.requestExports]);
+  if (!opts.force && !opts.systemOf && kept && kept.stamp === stamp && Date.now() - kept.at < KEEP_MS) return kept.value;
+  const kindsValue = raw?.satelliteKinds ?? null;
+  const kinds = kindsValue ? satelliteKindsOf(kindsValue, problems) : DEFAULT_KINDS;
+  setKinds(kinds);
+  const empty: PlanInputs = {
+    sats: [], problems, outages: [], outageRows: [], stations: groundStationsOf(raw?.groundStations), clouds: !raw ? null : "cloudForecast" in raw ? cloudForecastOf(raw.cloudForecast, problems) : DEFAULT_CLOUD_FORECAST,
+    kinds, kindsValue, catalog: "", systems: [],
+  };
+  if (!raw) {
+    problems.push("設定ファイルなし");
+    return empty;
+  }
+  const list = Array.isArray(raw.satelliteCatalogs) ? raw.satelliteCatalogs : [];
+  if (!list.length) {
+    problems.push("設定ファイルに衛星カタログ（satelliteCatalogs）なし");
+    return empty;
+  }
+  const c = catalogOf(list[Math.min(index, list.length - 1)], Math.min(index, list.length - 1), problems);
+  if (!c) return empty;
+  const rows = await readTable("TBL_SATELLITE", c.url, `satelliteCatalogs[${index}]`);
+  if (!rows) {
+    problems.push(`${c.catalog.label} の表が設定ファイルの表の一覧にない`);
+    return { ...empty, catalog: c.catalog.label };
+  }
+  const own: SatelliteSpec[] = [];
+  for (const row of rows) {
+    const s = satelliteOf(attributes(row, c.catalog.fields), c.catalog, kinds);
+    if (typeof s === "string") problems.push(s);
+    else own.push(s);
+  }
+  const names = await namesOf(raw, problems);
+  const named = names === NO_NAMES ? own : own.map((s) => ({ ...s, aliases: [...names.expand(s.name, s.id)].sort() }));
+  const modes = await modesOf(raw, problems);
+  const outageRows = await outageRowsOf(raw, problems);
+  const outages = outagesOf(outageRows);
+  const systemOf = opts.systemOf ?? systemNamesOf(raw);
+  const sats = attach(withModes(named, modes), outages, systemOf);
+  const value: PlanInputs = { ...empty, sats, outages, outageRows, catalog: c.catalog.label, systems: sats.map((s) => systemOf(s) || "") };
+  if (!opts.systemOf) kept = { stamp, at: Date.now(), value };
+  return value;
+}
+
+/** 読んだ衛星を忘れる（設定ファイルを開き直したとき・テスト）。 */
+export function forgetSatellites(): void {
+  kept = null;
+}

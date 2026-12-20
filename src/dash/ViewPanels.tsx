@@ -4,6 +4,8 @@
 import { useEffect, type ComponentType, type ReactNode } from "react";
 import { EyeIcon } from "lucide-react";
 import { ActivityIcon, BellIcon, LinkIcon, UsersRoundIcon } from "lucide-react"; // MIKAGE とのつながり
+import { CalendarClockIcon, SatelliteIcon } from "lucide-react"; // 撮像計画
+import { ImageIcon } from "lucide-react"; // 画像と地図
 import { Note, Notice } from "@/components/app";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
@@ -20,6 +22,11 @@ import { FollowFields, FollowView } from "./views/Follow";
 import { ConnectionsFields, ConnectionsView } from "./views/Connections";
 import { AssignmentsFields, AssignmentsView } from "./views/Assignments";
 import { NoticesFields, NoticesView } from "./views/Notices";
+// 撮像計画
+import { NextShot, NextShotFields } from "./views/NextShot";
+import { PlanAccess, PlanAccessFields } from "./views/PlanAccess";
+// 画像と地図
+import { ImageView, ImageViewFields } from "./views/ImageView";
 
 /** 部品の本体に渡すもの。 */
 export interface ViewProps {
@@ -63,8 +70,11 @@ const BODIES: Record<string, ComponentType<ViewProps>> = {
   notices: NoticesView,
 
   // 撮像計画
+  plan_access: PlanAccess,
+  next_shot: NextShot,
 
   // 画像と地図
+  image_view: ImageView,
 
   // 観測記録と基礎情報
 
@@ -80,8 +90,11 @@ const FIELDS: Record<string, ComponentType<ViewFieldsProps>> = {
   notices: NoticesFields,
 
   // 撮像計画
+  plan_access: PlanAccessFields,
+  next_shot: NextShotFields,
 
   // 画像と地図
+  image_view: ImageViewFields,
 
   // 観測記録と基礎情報
 
@@ -97,8 +110,11 @@ export const VIEW_ICONS: Record<string, ReactNode> = {
   notices: <BellIcon />,
 
   // 撮像計画
+  plan_access: <SatelliteIcon />,
+  next_shot: <CalendarClockIcon />,
 
   // 画像と地図
+  image_view: <ImageIcon />,
 
   // 観測記録と基礎情報
 
