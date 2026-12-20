@@ -2,7 +2,7 @@
 // 部品の本体の一覧（BODIES: 1 行 1 部品。本体は views/<名前>.tsx）・見え方の編集欄（FIELDS）・アイコン（VIEW_ICONS）。
 // 決まりは views.ts の頭に。見るだけ（書くのは入力の部品）。
 import { useEffect, type ComponentType, type ReactNode } from "react";
-import { EyeIcon } from "lucide-react";
+import { CalendarClockIcon, EyeIcon, SatelliteIcon } from "lucide-react";
 import { Note, Notice } from "@/components/app";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
@@ -11,6 +11,8 @@ import type { Panel } from "./model";
 import * as st from "./state";
 import type { TargetRow } from "./inputs";
 import { useTargets } from "./InputPanels";
+import { NextShot, NextShotFields } from "./views/NextShot";
+import { PlanAccess, PlanAccessFields } from "./views/PlanAccess";
 import {
   VIEW_GROUPS, VIEW_PARTS, type ViewPart, type ViewPartState, type ViewQuery, loadViewState, viewBlob, viewCall, viewPart, viewState, viewStateError,
 } from "./views";
@@ -53,6 +55,8 @@ const BODIES: Record<string, ComponentType<ViewProps>> = {
   // MIKAGE とのつながり（連動・分担・通知・接続）
 
   // 撮像計画
+  plan_access: PlanAccess,
+  next_shot: NextShot,
 
   // 画像と地図
 
@@ -66,6 +70,8 @@ const FIELDS: Record<string, ComponentType<ViewFieldsProps>> = {
   // MIKAGE とのつながり（連動・分担・通知・接続）
 
   // 撮像計画
+  plan_access: PlanAccessFields,
+  next_shot: NextShotFields,
 
   // 画像と地図
 
@@ -79,6 +85,8 @@ export const VIEW_ICONS: Record<string, ReactNode> = {
   // MIKAGE とのつながり（連動・分担・通知・接続）
 
   // 撮像計画
+  plan_access: <SatelliteIcon />,
+  next_shot: <CalendarClockIcon />,
 
   // 画像と地図
 
