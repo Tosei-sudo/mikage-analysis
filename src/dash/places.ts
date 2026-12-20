@@ -376,6 +376,33 @@ export const TEAM_HEAD = "チーム:";
 export const PERSON_HEAD = "人:";
 /** チームの表にないチーム・どのチームにもいない人の値（の頭）。 */
 export const OTHER_TEAMS = "他:";
+/**
+ * 「自分」（見ている人。人で絞るときは自分の記録、チームで絞るときは自分のチーム）。値は保存しても、見る人ごとに変わる
+ * （ひな形「自分の記録」の上の欄など）。見ている人が分からなければ何も当たらない。
+ */
+export const ME_KEY = "自分:";
+let meName = "";
+/** 人の名前を比べる形（MIKAGE の same_person と同じ: 小文字、CORP\\name・name@corp は name）。 */
+export const personName = (v: string): string => lower(v).split("\\").pop()!.split("@")[0];
+/** 見ている人のユーザー名（ダッシュボードの一覧のサインインのユーザー名）。 */
+export function setMe(user: string): void {
+  meName = personName(user ?? "");
+}
+export const me = (): string => meName;
+/** 自分の値（ユーザー名と記録者名。小文字）。 */
+function myNames(book: TeamBook | null): Set<string> {
+  const out = new Set<string>();
+  if (!meName) return out;
+  out.add(meName);
+  for (const u of book?.users ?? []) if (personName(u.user) === meName && u.recorder) out.add(lower(u.recorder));
+  return out;
+}
+/** 自分のチーム（メンバーか、利用者の主たるチーム）。 */
+function myTeams(book: TeamBook | null): Team[] {
+  if (!book || !meName) return [];
+  return book.teams.filter((t) => membersOf(book, t).some((m) => personName(m) === meName)
+    || book.users.some((u) => personName(u.user) === meName && u.team && lower(u.team) === lower(t.name)));
+}
 
 /** チームの上のチームをたどる（輪は止める）。 */
 function teamParent(book: TeamBook, t: Team): Team | undefined {
@@ -450,17 +477,25 @@ export function teamTree(book: TeamBook | null, counts: ValueCount[], opts: { by
   }
   const index = book ? personIndex(book) : new Map<string, string>();
   const teamNames = new Map((book?.teams ?? []).map((t) => [lower(t.name), t.name]));
+  // 自分（人）・自分のチーム（チーム）: 一番上に
+  const mine = by === "person" ? myNames(book) : new Set(myTeams(book).flatMap((t) => teamsBelow(book!, t.name)).map((t) => lower(t.name)));
+  if (meName && (by === "person" || mine.size)) {
+    const recorderName = recorder.get(meName);
+    const label = by === "person" ? `自分（${recorderName && recorderName !== meName ? recorderName : meName}）` : `自分のチーム（${myTeams(book).map((t) => t.name).join("・")}）`;
+    roots.unshift(node(ME_KEY, label, by === "person" ? "人" : "チーム", { words: wordsOf("自分", meName, recorderName), hint: "見ている人ごとに変わる（保存しても、開いた人の分）" }));
+  }
   const hits = new Map<ValueCount, string[]>();
   for (const v of counts) {
     if (v.value === null || v.value === "") continue;
     const k = lower(v.value);
+    const me = mine.has(by === "person" ? personName(v.value) : k) || mine.has(k) ? [ME_KEY] : [];
     let hit: string | undefined;
     if (by === "team") hit = teamNames.has(k) ? TEAM_HEAD + teamNames.get(k) : undefined;
     else hit = index.has(k) ? PERSON_HEAD + index.get(k) : undefined;
-    if (hit) { hits.set(v, [hit]); continue; }
+    if (hit) { hits.set(v, [hit, ...me]); continue; }
     const key = OTHER_TEAMS + v.value;
     if (!others.children.some((c) => c.key === key)) others.children.push(by === "person" ? { ...node(key, v.value, "人") } : node(key, v.value, ""));
-    hits.set(v, [key]);
+    hits.set(v, [key, ...me]);
   }
   others.children.sort((a, b) => byText(a.label, b.label));
   if (others.children.length) roots.push(others);
@@ -477,7 +512,12 @@ export function teamWhere(column: string, by: TeamBy, keys: string[], book: Team
   const want = new Set<string>();
   for (const k of keys) {
     if (k === EMPTY_KEY) parts.push(`(${c} IS NULL OR ${c} = '')`);
-    else if (k.startsWith(OTHER_TEAMS)) want.add(lower(k.slice(OTHER_TEAMS.length)));
+    else if (k === ME_KEY) {
+      if (by === "person") for (const n of myNames(book)) want.add(n);
+      else for (const t of myTeams(book)) for (const b of teamsBelow(book!, t.name)) want.add(lower(b.name));
+      // ユーザー名が CORP\\name・name@corp で入っている行も
+      if (by === "person" && meName) parts.push(`(LOWER(TRIM(${c})) LIKE ${sqlQuote(`%\\${meName}`)} OR LOWER(TRIM(${c})) LIKE ${sqlQuote(`${meName}@%`)})`);
+    } else if (k.startsWith(OTHER_TEAMS)) want.add(lower(k.slice(OTHER_TEAMS.length)));
     else if (k.startsWith(PERSON_HEAD)) {
       const user = k.slice(PERSON_HEAD.length);
       want.add(lower(user));
@@ -501,6 +541,7 @@ export function teamWhere(column: string, by: TeamBy, keys: string[], book: Team
 /** 上の欄の言葉。 */
 export function teamText(key: string, book: TeamBook | null): string {
   if (key === EMPTY_KEY) return "（空）";
+  if (key === ME_KEY) return "自分";
   if (key.startsWith(TEAM_HEAD)) return key.slice(TEAM_HEAD.length);
   if (key.startsWith(PERSON_HEAD)) {
     const u = key.slice(PERSON_HEAD.length);

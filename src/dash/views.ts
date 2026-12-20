@@ -49,6 +49,8 @@ export const VIEW_PARTS: ViewPart[] = [
   // MIKAGE とのつながり（連動・分担・通知・接続）
   { id: "follow", label: "MIKAGE と連動", hint: "MIKAGE で開いた画像・観測記録で選んだ記録・QGIS の地図の範囲に、このダッシュボードの選択と地図のパネルが付いてくる（手元用）", group: "link", size: [4, 4], mikage: true, target: { ...imageTarget(1), scope: true, optional: true } },
   { id: "connections", label: "接続の状態", hint: "設定ファイルの表ごとに、つながる・遅い・止まっている・最後の更新（レイヤーの情報だけを決めた間隔で確認。悪いものが上。大画面向け）", group: "link", size: [6, 7], mikage: false, target: null },
+  { id: "assignments", label: "分担の状況", hint: "人ごとの担当の画像・状態（作業中・保留・完了）・記録の数と、画像ごとのだれ。保留が長いものが先（分担の表。押すとその人・画像で絞る）", group: "obs", size: [6, 8], mikage: false, target: { word: "分担", kind: "TBL_ASSIGNMENT", role: "imageId", guesses: ["IMAGE_ID"], most: 1, scope: true, optional: true } },
+  { id: "notices", label: "通知の流れ", hint: "通報・建物の状態の変化・撮像依頼の承認・撮像の予定・新着画像を新しい順に 1 本の流れに。最後に見た時刻より新しいものに印（表は決めた間隔で読む。大画面向け）", group: "link", size: [5, 9], mikage: false, target: null },
 
   // 撮像計画
   { id: "plan_access", label: "撮像の機会", hint: "地点・地域のこの先 N 日に撮れる回を、衛星 × 時刻の帯と一覧で（MIKAGE の撮像計画と同じ計算）。押すと撮像範囲を地図に", group: "plan", size: [8, 9], mikage: false, target: { word: "関心地域", kind: "TBL_NAMED_AREA", role: "id", guesses: ["NAMED_AREA_ID", "AREA_ID"], most: 20, optional: true } },
@@ -63,6 +65,7 @@ export const VIEW_PARTS: ViewPart[] = [
   // 観測記録と基礎情報
 
   // 見せ方
+  { id: "talk", label: "ミカゲと話す", hint: "質問を打つと MIKAGE の生成 AI が表から答える（数・表・グラフ）。答えはパネルとして残せる（MIKAGE の生成 AI の設定があるとき）", group: "general", size: [6, 9], mikage: false, target: null },
   { id: "spatial", label: "空間・時空間の分析", hint: "データの行で、地図の画面の「分析」の 7 つ（ホットスポット・エマージング・共起・ノックス・K 関数・マンテル）を計算。期間・ほかのパネルの選択で絞った行で計算し直し、格子・組・ますを押すとその行を選んでほかのパネルを絞る", group: "general", size: [6, 8], mikage: false, target: null },
   { id: "network", label: "ネットワーク図", hint: "データの列の値を点、同じ行の値どうしを線にした図（個体と画像・依頼と衛星など）。点を押すとその行を選んでほかのパネルを絞り、ほかの選択で絞る・強調する", group: "general", size: [6, 8], mikage: false, target: null },
 ];

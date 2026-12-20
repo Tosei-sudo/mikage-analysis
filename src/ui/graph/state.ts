@@ -44,3 +44,7 @@ export function redrawPanels(): void {
 }
 /** 新着画像の画面を一度でも出したか（はじめて出すときに作る）。 */
 export const feedShown = signal(false);
+/** 空間 ETL のタブを出すか（MIKAGE の設定 mikage/config の etl: MIKAGE に空間 ETL の窓口がある）。 */
+export const etlOn = signal(false);
+/** 空間 ETL の画面を一度でも出したか（はじめて出すときに作る）。 */
+export const etlShown = signal(false);

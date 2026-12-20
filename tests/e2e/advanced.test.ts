@@ -149,6 +149,42 @@ describe("ダッシュボード（第 4 弾）", () => {
     });
   });
 
+  it("ミカゲと話す（表示の部品）: 質問の答えを数・グラフで出し、パネルとして残す", async () => {
+    // 「パネルを追加 ▸ MIKAGE の表示: 見せ方」から
+    await page.click("#dashAddPanel");
+    await page.click("#addView-talk");
+    const talk = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.layout.value as { panels: { id: string; kind: string; view?: { part: string } }[] }).panels.at(-1)!);
+    expect(talk).toMatchObject({ kind: "view", view: { part: "talk" } });
+    const box = `section[data-panel="${talk.id}"]`;
+    // グラフ（言葉に書いた形）
+    await page.fill(`${box} .talkText`, "種類ごとの観測記録の数を棒グラフで");
+    await page.press(`${box} .talkText`, "Enter");
+    await page.waitForSelector(`${box} .talkAnswer .talkChart canvas`, { timeout: 60_000 });
+    expect(await page.textContent(`${box} .talkAnswer`)).toContain("種類ごとの観測記録の数");
+    // 1 回目の SQL が誤り → 書き直し → 1 行 1 数は数
+    await page.fill(`${box} .talkText`, "観測記録は何件");
+    await page.click(`${box} .talkSend`);
+    await page.waitForSelector(`${box} .talkTurn:nth-child(2) .talkNumber`, { timeout: 60_000 });
+    const second = await page.textContent(`${box} .talkTurn:nth-child(2)`);
+    expect(second).toContain("書き直させた");
+    // 答えのない問いは、そのわけ
+    await page.fill(`${box} .talkText`, "明日の天気");
+    await page.press(`${box} .talkText`, "Enter");
+    await page.waitForSelector(`${box} .talkTurn:nth-child(3) .box.bad`, { timeout: 60_000 });
+    expect(await page.textContent(`${box} .talkTurn:nth-child(3) .box.bad`)).toContain("回答不可");
+    // 2 つ目の答え（数）をパネルとして残す
+    await page.click(`${box} .talkTurn:nth-child(2) .talkKeep`);
+    const kept = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.layout.value as { panels: { id: string; kind: string; note?: string; text: string }[] }).panels.at(-1)!);
+    expect(kept).toMatchObject({ kind: "number", text: "SELECT COUNT(*) AS 件数 FROM TBL_OBSERVATION" });
+    expect(kept.note).toContain("言葉で作成");
+    expect(await page.textContent(`${box} .talkTurn:nth-child(2) .talkKeep`)).toBe("残した");
+    await settled(page);
+    await page.evaluate(() => {
+      const d = (window as unknown as Win).__analysis.dash;
+      for (const p of (d.layout.value as { panels: { id: string }[] }).panels) d.removePanel(p.id);
+    });
+  });
+
   it("計算した指標: 名前を付けた式を値に選ぶ。名前を変えると使っているパネルも", async () => {
     await page.click("#dashMore");
     await page.click("#dashMetrics");
@@ -366,6 +402,32 @@ describe("ダッシュボード（第 4 弾）", () => {
     const panels = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.layout.value as { panels: unknown[] }).panels.length);
     const slides = (zip.toString("latin1").match(/ppt\/slides\/slide\d+\.xml/g) ?? []).filter((v, i, a) => a.indexOf(v) === i).length;
     expect(slides).toBe(panels + 1);
+  });
+
+  it("観測記録の報告書: 期間を選んで HTML で保存（MIKAGE の報告書と同じ形、地図は地図のパネルの今の見た目）", async () => {
+    await page.click("#dashExport");
+    await page.click("#dashReport");
+    await page.waitForSelector(".reportCount", { timeout: 60_000 });
+    // 地図ははじめの地図のパネル
+    expect(await page.inputValue("#reportMap")).not.toBe("");
+    await page.fill("#reportFrom", "2000-01-01");
+    await page.fill("#reportTo", "2100-12-31");
+    await page.check("#reportRecords");
+    await page.fill("#reportTitle", "観測報告 テスト");
+    const count = Number((await page.textContent(".reportCount"))!.match(/期間の記録 ([\d,]+) 件/)![1].replace(/,/g, ""));
+    expect(count).toBeGreaterThan(0);
+    const [file] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), page.click("#reportSave")]);
+    // ファイル名（観測報告_テスト_20261220.html）は単体テストで（ヘッドレスの Chromium は日本語の名前を「download」にする）
+    const path = join(tmp, "report.html");
+    await file.saveAs(path);
+    const html = readFileSync(path, "utf8");
+    expect(html).toContain("<h1>観測報告 テスト</h1>");
+    expect(html).toContain("<dt>期間</dt><dd>2000-01-01 00:00 〜 2100-12-31 23:59</dd>");
+    expect(html).toContain(`記録 ${count} 件`);
+    expect(html).toContain("<h2>対象物ごとの流れ</h2>");
+    expect(html).toContain("<h2>記録一覧</h2>");
+    expect(html).toMatch(/<img src="data:image\/png;base64,[A-Za-z0-9+/=]{1000,}" alt="記録の位置" \/>/);
+    await page.click("[role=dialog] button:has-text('閉じる')");
   });
 
   it("ArcGIS へは query とレイヤーの情報だけ。ページの誤りなし", () => {
