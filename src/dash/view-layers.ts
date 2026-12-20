@@ -8,6 +8,9 @@ import type { Look } from "./script";
 
 export const viewLayers = signal<Record<string, MapInput>>({});
 
+/** ダッシュボードの地図の表示範囲（経度・緯度の [西, 南, 東, 北]。最後に動いた地図のもの。地図がなければ null）。 */
+export const mapExtent = signal<[number, number, number, number] | null>(null);
+
 const NONE = new Set<number>();
 
 /** 地図の層（1 色・色分けの列・面の透明度）。WKT は SHAPE の列。 */
@@ -21,8 +24,12 @@ export function viewSpec(name: string, patch: Partial<LayerSpec> = {}): LayerSpe
 /** owner の重ねるものを置く（null で外す）。 */
 export function setViewLayer(owner: string, layer: {
   title: string; specs: LayerSpec[]; columns: string[]; rows: unknown[][]; selected?: Set<number>;
-  /** 行ごとの見た目（色・太さ・透明度・文字）。 */
+  /** 行ごとの見た目（色・太さ・透明度・文字・面の塗り）。 */
   looks?: (Look | null)[];
+  /** false: 地図をこの重ねるものに寄せない（地図の表示範囲から作ったもの: 雲量の格子）。 */
+  fit?: boolean;
+  /** 凡例の項目（色・文字）。なければ層の色分けから。 */
+  legend?: [string, string][];
 } | null): void {
   const all = { ...viewLayers.peek() };
   if (!layer) {
@@ -31,7 +38,7 @@ export function setViewLayer(owner: string, layer: {
   } else {
     all[owner] = {
       key: `view:${owner}`, specs: layer.specs, data: { columns: layer.columns, rows: layer.rows, at: Date.now(), text: "" }, looks: layer.looks ?? null,
-      selected: layer.selected ?? NONE, areas: null, title: layer.title,
+      selected: layer.selected ?? NONE, areas: null, title: layer.title, ...(layer.fit === false ? { fit: false } : {}), ...(layer.legend ? { legend: layer.legend } : {}),
     };
   }
   viewLayers.value = all;

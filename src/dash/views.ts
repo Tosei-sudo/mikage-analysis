@@ -57,6 +57,7 @@ export const VIEW_PARTS: ViewPart[] = [
   { id: "next_shot", label: "次に撮れる日", hint: "関心地域ごとに、次に撮れるまでの時間を光学（雲を見込む）・SAR に分けて。地図を待ちの長さで色分け", group: "plan", size: [6, 9], mikage: false, target: { word: "関心地域", kind: "TBL_NAMED_AREA", role: "id", guesses: ["NAMED_AREA_ID", "AREA_ID"], most: 5000, optional: true, scope: true } },
   { id: "sat_pass", label: "衛星パス", hint: "衛星の地上軌跡と撮像可能な範囲（最小〜最大のオフナディア角）を地図に。時点の前後・期間、‹ › で時刻を送る・今に追従（MIKAGE の衛星パスと同じ計算）。ほかのパネルで選んだ衛星を描く", group: "plan", size: [6, 7], mikage: false, target: { word: "衛星", kind: "TBL_SATELLITE", role: "name", guesses: ["SAT_NAME", "衛星"], most: 30, optional: true } },
   { id: "sky", label: "天空図", hint: "見通しの対象から見た空（上が北・中心が真上）に、窓（点が見える方向）と期間の撮像機会（窓に入る回・外の回）を。MIKAGE の見通しと同じ計算（MIKAGE が計算）", group: "plan", size: [7, 8], mikage: true, target: { word: "見通しの対象", kind: "TBL_SIGHT_TARGET", role: "id", guesses: ["TARGET_ID"], most: 1, optional: false, names: ["TARGET_NAME"] } },
+  { id: "cloud_map", label: "雲量マップ", hint: "地図のパネルの表示範囲に雲量の予報を色で重ねる（最大 20 × 20 点）。スライダー・前後・再生・今で時刻を送る（MIKAGE の雲量マップと同じ。予報ファイルは MIKAGE から開いたとき）", group: "plan", size: [4, 4], mikage: false, target: null },
 
   // 画像と地図
   { id: "image_view", label: "画像を見る", hint: "選んだ画像（QGIS で開いている画像も）を地図に。MIKAGE の画像補正・2 時期のスワイプ・押した点（範囲）のスペクトルのグラフ・影から高さ（MIKAGE が GDAL で読む。NITF・SICD も）", group: "image", size: [9, 12], mikage: true, target: { ...imageTarget(50), optional: true } },

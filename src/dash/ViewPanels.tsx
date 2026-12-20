@@ -4,7 +4,7 @@
 import { useEffect, type ComponentType, type ReactNode } from "react";
 import { EyeIcon } from "lucide-react";
 import { ActivityIcon, BellIcon, LinkIcon, UsersRoundIcon } from "lucide-react"; // MIKAGE とのつながり
-import { CalendarClockIcon, CompassIcon, OrbitIcon, SatelliteIcon } from "lucide-react"; // 撮像計画
+import { CalendarClockIcon, CloudSunIcon, CompassIcon, OrbitIcon, SatelliteIcon } from "lucide-react"; // 撮像計画
 import { ImageIcon } from "lucide-react"; // 画像と地図
 import { MessagesSquareIcon } from "lucide-react"; // 見せ方
 import { MapPinnedIcon, NetworkIcon } from "lucide-react"; // 見せ方（地図の分析・ネットワーク図）
@@ -29,6 +29,7 @@ import { NextShot, NextShotFields } from "./views/NextShot";
 import { PlanAccess, PlanAccessFields } from "./views/PlanAccess";
 import { SatPass, SatPassFields } from "./views/SatPass";
 import { Sky, SkyFields } from "./views/Sky";
+import { CloudMap, CloudMapFields } from "./views/CloudMap";
 // 画像と地図
 import { ImageView, ImageViewFields } from "./views/ImageView";
 import { Building2Icon, ScanSearchIcon, ShipIcon } from "lucide-react";
@@ -87,6 +88,7 @@ const BODIES: Record<string, ComponentType<ViewProps>> = {
   next_shot: NextShot,
   sat_pass: SatPass,
   sky: Sky,
+  cloud_map: CloudMap,
 
   // 画像と地図
   image_view: ImageView,
@@ -115,6 +117,7 @@ const FIELDS: Record<string, ComponentType<ViewFieldsProps>> = {
   next_shot: NextShotFields,
   sat_pass: SatPassFields,
   sky: SkyFields,
+  cloud_map: CloudMapFields,
 
   // 画像と地図
   image_view: ImageViewFields,
@@ -142,6 +145,7 @@ export const VIEW_ICONS: Record<string, ReactNode> = {
   next_shot: <CalendarClockIcon />,
   sat_pass: <OrbitIcon />,
   sky: <CompassIcon />,
+  cloud_map: <CloudSunIcon />,
 
   // 画像と地図
   image_view: <ImageIcon />,
