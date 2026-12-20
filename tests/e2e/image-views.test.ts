@@ -141,8 +141,12 @@ describe("AI 結果", () => {
     await box.locator("table.aiImages tbody tr").first().waitFor({ timeout: 60_000 });
     const l = await layout();
     expect(l.data.find((d) => d.name === "AI の検出")?.text).toMatch(/^SELECT \* FROM /);
-    // 画像ごとの行と、検出の合計（模擬サーバーは 26 件）
-    expect(await box.locator(".aiSummary").textContent()).toContain("検出 26");
+    // 画像ごとの行と、検出の合計（模擬サーバーのサンプルは 6 枚・26 件。模擬サーバーはほかのテストと共有で、
+    // feed.test.ts が先に新着画像を 1 枚足していると、その分だけ増える）
+    const m = /検出 (\d+)・画像 (\d+)/.exec((await box.locator(".aiSummary").textContent()) ?? "");
+    expect(m).not.toBeNull();
+    expect(Number(m![1])).toBeGreaterThanOrEqual(26);
+    expect(Number(m![2])).toBeGreaterThanOrEqual(6);
     expect(await box.locator("table.aiImages tbody tr").count()).toBeGreaterThan(0);
     expect(await box.locator("svg[aria-label^='確信度の分布']").count()).toBeGreaterThan(0);
   });
