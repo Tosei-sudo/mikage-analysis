@@ -55,6 +55,7 @@ export const VIEW_PARTS: ViewPart[] = [
   { id: "next_shot", label: "次に撮れる日", hint: "関心地域ごとに、次に撮れるまでの時間を光学（雲を見込む）・SAR に分けて。地図を待ちの長さで色分け", group: "plan", size: [6, 9], mikage: false, target: { word: "関心地域", kind: "TBL_NAMED_AREA", role: "id", guesses: ["NAMED_AREA_ID", "AREA_ID"], most: 5000, optional: true, scope: true } },
 
   // 画像と地図
+  { id: "image_view", label: "画像を見る", hint: "選んだ画像（QGIS で開いている画像も）を地図に。MIKAGE の画像補正・2 時期のスワイプ・押した点（範囲）のスペクトルのグラフ・影から高さ（MIKAGE が GDAL で読む。NITF・SICD も）", group: "image", size: [9, 12], mikage: true, target: { ...imageTarget(50), optional: true } },
 
   // 観測記録と基礎情報
 
