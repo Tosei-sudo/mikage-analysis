@@ -111,6 +111,17 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
 - 設定ファイルを開いて使うとき（MIKAGE なし）は、共有のダッシュボードを見るだけ
 - 隠し部品「ルーレット」（遊び心、2026-12-19。利用者向けのヘルプには載せない）: ダッシュボードの編集中に ↑↑↓↓←→←→BA と押すと、「パネルを追加」の一番下に出る（出したことはブラウザに残さず、ページを開き直すとまた隠れる。種類の切り替えにも出さない）。候補は手で書く（1 行 1 つ、`名前 *2` で当たりやすさ 2 倍、同じ名前は足す）か、データの列の値（ほかのパネルで絞ったあと。重みは件数・列の合計）。当たりは `crypto.getRandomValues` で先に決め、扇（重みに比例）の中に止まるように回す。データの列からのときは当たりでほかのパネルを絞り込む（選択の言葉「ルーレット「値」」）。当たり・これまで・外した候補は画面の中だけ（ダッシュボードには決め方だけ、パネルの `roulette`）。動きを減らす設定のパソコンでは短く回し、紙吹雪なし（`src/dash/roulette.ts`・`RoulettePanel.tsx`）
 
+### 空間 ETL（MIKAGE から開いたときだけ）
+
+「空間 ETL」の画面で、ソースを選び、変換・結合・空間結合の部品を線でつないで組み立て、試し実行で確かめてから ArcGIS Enterprise の Web ツールとして公開する（2026-12-20）。公開した Web ツールはタスク スケジューラなど外から呼ぶ。MIKAGE の設定ファイルに `spatialEtl`（ArcGIS Pro の python.exe・SDE の接続・共有フォルダ・公開先のポータル）があるときだけタブが出る。MIKAGE 側の取り決めは QGIS_SKYWATCH の `docs/spatial-etl.md`。
+
+- 左の棚から部品を置き（ドラッグか押す）、右の口から次の部品の左の口へ線を引く。読む（MIKAGE の表・SDE・ファイル・フィーチャサービス）→ 変換（絞り込み・列・計算する列・緯度経度から点・座標系・バッファ・重心・ディゾルブ・クリップ・重複を除く・集計）→ 統合（縦につなぐ・属性で結ぶ）・空間結合（交差・内側・距離内・最寄り）→ 書く（SDE・ファイル・結果として返す）。右に選んだ部品の設定
+- 実行時の値（期間・距離など）は Web ツールの入力になる。設定に `{名前}`・`{基準日時-日数d}`・`{now}` で差し込む
+- 試し実行: MIKAGE が ArcGIS Pro の Python で動かす（`mikage/etl/try`。各ソース 500 行まで・書き込みなし）。部品ごとの件数、選んだ部品の表（先頭 50 行）・地図・メッセージ、書く部品は「書く見込み」（行数・書き方・入らない列）。組み立てを直すと試し直すまで公開できない
+- 公開（「Web ツールとして公開…」）: MIKAGE が .sd を作り（`mikage/etl/stage`。ツールを 1 回動かす、書き込みなし）、このページがサーバーの `System/PublishingTools` へ上げて「Publish Service Definition」で公開し、ポータルのアイテムを選んだグループに共有する。同じ名前は上書き（11.3 は .sd の種類 Replacement、11.5 からは `in_publish_options` の overwrite も）。トークンは MIKAGE がこのページ用に出す（統合 Windows 認証。SAML などは貼り付け）。POST の中身だけで送る
+- 呼び出し用のスクリプト（`run_etl_<名前>.ps1`、Windows PowerShell 5.1。統合 Windows 認証でトークンを取り、submitJob して終わりまで待ち、失敗なら終了コード 1）と curl の例を出す
+- 組み立ては「保存」で JSON のファイル（`<名前>.etl.json`）に。ブラウザには残さない
+
 ### ファイルとして開く
 
 1. `mikage-analysis.html`（リリースに付けたもの。自分でビルドしたときは `dist/index.html`）を Edge か Chrome（111 以降）で開く
@@ -118,6 +129,8 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
 3. 上の「ネットワーク図」「SQL・SPARQL」「地図」で画面を切り替える
 
 テーブルには書き込まない（ArcGIS REST の `query` とレイヤーの情報だけを読む）。読んだデータはブラウザを閉じると消える（「作業データ」で .sqlite に保存したときだけファイルに残る）。
+
+例外は 1 つ: 空間 ETL の「Web ツールとして公開」だけは ArcGIS に書く（.sd のアップロード・Publish Service Definition・グループへの共有。利用者が「公開する」を押したときだけ）。その書き込みは `src/etl/publish.ts` の 1 ファイルにまとめ、ほかのファイルには書かない。表への書き込み・サービスやアイテムの削除・共有の取り消しはしない（`tests/unit/readonly.test.ts` が確かめる）。
 
 ### ネットワーク図
 
@@ -232,6 +245,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 - 1 つの HTML にする理由: ファイルとして開いたページ（`file://`）は、別ファイルのモジュールも WebAssembly も読めない。ライブラリと WebAssembly はビルドで中に入れる（SQLite と Oxigraph の wasm は gzip と base64 にして中に入れ、`DecompressionStream` で戻す。`vite.config.ts`。Oxigraph はページの中に入れたワーカーで動かし、wasm はページで組み立てて渡す）
 - 同梱したライブラリのライセンスは `THIRD_PARTY_LICENSES`。ライブラリを足したら全文を足す（ページの「このツールについて」にも同じ全文が出る）
 - MIKAGE に入れる: `npm run build` のあと、QGIS_SKYWATCH で `python3 scripts/import_mikage_analysis.py <このフォルダ>`（`dist/index.html` と `THIRD_PARTY_LICENSES` を `mikage/web/` に写す。ページの頭の `<meta name="mikage-analysis-version">` が版とコミット）
+- 空間 ETL のブラウザのテスト `tests/e2e/etl.test.ts` は、MIKAGE の Web サーバーを `--etl-fake`（ArcGIS Pro の代わりに模擬の ArcPy）で立て、公開はポータルと PublishingTools の模擬（`tests/e2e/etl-portal.ts`）へ送る
 - MIKAGE から開いたときの読み込みは `src/core/mikage.ts`。ブラウザのテスト `tests/e2e/mikage.test.ts` は、MIKAGE の Web サーバーを MIKAGE なしで立てて（`python3 -m mikage.core.analysis_server`）試す。Python は標準ライブラリと NumPy があればよい（QGIS はいらない）
 
 ### 自動のテストとレビュー（GitHub Actions）
@@ -261,6 +275,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 | `src/notes/` | 分析ノートのファイル（`note.ts`） |
 | `src/dash/` | ダッシュボードの画面: 構成の形と格子・共通の条件・アドレス・データから作るパネルの SQL（`model.ts`）、選択 → データの条件とつなぐ列（`link.ts`）、データの置き場（ページの中の SQLite、`data.ts`）、カタログの検索（`search.ts`）、MIKAGE への問い合わせ（`api.ts`）、式を閉じた場所で動かす（`script.ts`）、状態とパネルの問い・連動（`state.ts`）、パネルの地図（`panel-map.ts`。重ねたレイヤーは組ごとに描き、変わった組だけ描き直す）、地図の描き方・重ねるレイヤー・更新の間隔の欄（`LayerFields.tsx`）、表のパネル（TanStack Table・Virtual、`TablePanel.tsx`）、パネルの中身（`Panels.tsx`、リスト・詳細は `RecordPanels.tsx`、条件は `SelectorPanel.tsx`、題・説明・データを見る・開いたときの案内は `PanelExtras.tsx`）、条件の値 → データの条件（`selector.ts`、DOM なし）、MIKAGE の部品の木と絞り方（`trees.ts`・地域・チーム・人・イベントは `places.ts`、DOM なし）・基礎情報の読み込み（`masters.ts`）・木と段ごとのボタン（`TreeSelector.tsx`）・観測記録の在・消失・不在・不可と動静表・カードの中身（`obs.ts`、DOM なし）と画面（`ObsPanels.tsx`）・観測記録の分析（活動の推移・いつもと違う動き・2 時期の変化・可動部の計算 `obs-trend.ts`・`obs-unusual.ts`・`obs-change.ts`・`obs-parts.ts`、DOM なし。画面 `ObsAnalysis.tsx`・`PartsPanel.tsx`・`MiniMap.tsx`）・衛星の状況と画像のカードの問い・中身（`satstatus.ts`・`image-cards.ts`、DOM なし）・足し方（`mikage-views.ts`）・画面（`MikageViews.tsx`）、数値・ゲージの値と差し込み（`values.ts`、DOM なし）、期間（`period.ts`）・色の決まり（`rules.ts`）・整える（`arrange.ts`）・提案（`suggest.ts`）・ひな形（`templates.ts`）・一覧の好み（`prefs.ts`）、期間の欄・ひな形・提案・条件の組・元の記録の窓（`EasyParts.tsx`）、値の右クリック（`ValueMenu.tsx`）、第 4 弾の計算（`compare.ts`・`drill.ts`・`timebar.ts`・`spatial.ts`・`forecast.ts`・`metrics.ts`・`alerts.ts`・`words.ts`・`board-export.ts`、DOM なし）と画面の部品（知らせの帯・時刻の帯・パンくず・書き出す `AdvancedParts.tsx`、言葉で作る・指標・知らせの窓 `AdvancedDialogs.tsx`、編集の欄 `AdvancedFields.tsx`、目標のパネル `GoalPanel.tsx`）、隠し部品のルーレット（決め方と計算 `roulette.ts`、DOM なし・円盤と編集の窓 `RoulettePanel.tsx`）、カレンダー（予定の作り方・列の見当・MIKAGE の表のレイヤー `calendar.ts`、DOM なし・描く `CalendarPanel.tsx`（FullCalendar、見た目は `src/components/calendar/`）・編集の欄と「予定のカレンダー」の窓 `CalendarFields.tsx`）、窓（`Editor.tsx`・種類ごとの欄 `EditorFields.tsx`）、画面（`DashView.tsx`） |
 | `src/chart/`・`src/ui/sql/chart-*.ts` | グラフ: ECharts の使う部品だけ（`src/chart/echarts.ts`）、結果 → 棒・点・系列（`chart-model.ts`、DOM なし）、ECharts の option（`chart-option.ts`、DOM なし）、描画と押す・範囲・凡例（`Chart.tsx`）、見た目と色と凡例（`ChartLook.tsx`）、PNG・PowerPoint（`chart-export.ts`・`chart-deck.ts`） |
+| `src/etl/` | 空間 ETL: 組み立ての型・線の決まり・名前の決め方（`model.ts`、DOM なし。名前は MIKAGE の `spatial_etl.py` と同じ）、MIKAGE の窓口 `mikage/etl/…`（`api.ts`）、状態と試し実行（`state.ts`）、列の候補（`lookups.ts`）、ArcGIS への公開（`publish.ts`。ArcGIS に書くのはこのファイルだけ）、呼び出し用の PowerShell と curl（`script.ts`）、画面（組み立て図 `EtlView.tsx`（React Flow）・部品の設定 `NodeSettings.tsx`・`Fields.tsx`・結果 `Results.tsx`・実行時の値 `ParamsDialog.tsx`・公開 `PublishDialog.tsx`） |
 | `src/feed/` | 新着画像の画面: 型と並べ方・絞り込み（`model.ts`）、カタログの検索（`search.ts`）、MIKAGE への問い合わせ（`api.ts`）、状態と定期の検索（`state.ts`）、小さな地図（`feed-map.ts`）、画面（`FeedView.tsx`） |
 | `src/schema/mikage-schema.json` | MIKAGE から取り込んだ表の定義 |
 | `tests/unit/`・`tests/e2e/` | 単体テストとブラウザのテスト |

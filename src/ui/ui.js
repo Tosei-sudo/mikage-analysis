@@ -227,6 +227,8 @@ export async function openFromMikage() {
   mikage.direct = m.direct === true;
   mikage.inputs = m.inputs === true;
   mikage.views = m.views === true;
+  mikage.etl = m.etl === true;
+  G.etlOn.value = mikage.etl;
   G.fromMikage.value = true;
   showSignState();
   if (!m.config) {
