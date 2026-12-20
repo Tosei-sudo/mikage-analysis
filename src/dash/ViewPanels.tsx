@@ -8,6 +8,7 @@ import { CalendarClockIcon, SatelliteIcon } from "lucide-react"; // 撮像計画
 import { ImageIcon } from "lucide-react"; // 画像と地図
 import { MessagesSquareIcon } from "lucide-react"; // 見せ方
 import { MapPinnedIcon, NetworkIcon } from "lucide-react"; // 見せ方（地図の分析・ネットワーク図）
+import { GalleryHorizontalIcon } from "lucide-react"; // 観測記録と基礎情報
 import { Note, Notice } from "@/components/app";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
@@ -38,6 +39,8 @@ import { Talk } from "./views/Talk";
 // 見せ方（地図の分析・ネットワーク図）
 import { SpatialBody, SpatialFields } from "./views/SpatialView";
 import { NetworkBody, NetworkFields } from "./views/NetworkView";
+// 観測記録と基礎情報
+import { ObsFlowFields, ObsFlowView } from "./views/ObsFlow";
 
 /** 部品の本体に渡すもの。 */
 export interface ViewProps {
@@ -91,6 +94,7 @@ const BODIES: Record<string, ComponentType<ViewProps>> = {
   building_3d: Building3dView,
 
   // 観測記録と基礎情報
+  obs_flow: ObsFlowView,
 
   // 見せ方
   talk: Talk,
@@ -117,6 +121,7 @@ const FIELDS: Record<string, ComponentType<ViewFieldsProps>> = {
   building_3d: Building3dFields,
 
   // 観測記録と基礎情報
+  obs_flow: ObsFlowFields,
 
   // 見せ方
   spatial: SpatialFields,
@@ -142,6 +147,7 @@ export const VIEW_ICONS: Record<string, ReactNode> = {
   building_3d: <Building2Icon />,
 
   // 観測記録と基礎情報
+  obs_flow: <GalleryHorizontalIcon />,
 
   // 見せ方
   talk: <MessagesSquareIcon />,

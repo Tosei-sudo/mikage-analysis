@@ -15,7 +15,7 @@
 // DOM なし（単体テストが読む）。
 import { signal } from "@preact/signals-react";
 import { windowFetch, windowJson } from "../core/mikage";
-import { imageTarget, type InputTarget } from "./inputs";
+import { imageTarget, obsTarget, type InputTarget } from "./inputs";
 
 /** 頼みが通らなかったとき（MIKAGE の理由をそのまま）。 */
 export class ViewError extends Error {}
@@ -63,6 +63,7 @@ export const VIEW_PARTS: ViewPart[] = [
   { id: "building_3d", label: "建物の立体", hint: "ほかのパネルで選んだ建物とその周りの建物を立体で（回す・寄る、10 m の格子、LOD3 など 3D の表の詳しい形も）。変更記録があれば変更の前と後を並べる（MIKAGE の「建物」の「立体」と同じ形の決め方）", group: "image", size: [7, 9], mikage: false, target: { word: "建物", kind: "TBL_BUILDING", role: "id", guesses: ["BUILDING_ID"], most: 1 } },
 
   // 観測記録と基礎情報
+  { id: "obs_flow", label: "対象物の流れ", hint: "選んだ個体・対象物の記録を撮像日時の順に、画像から切り出した小さな絵で（枠の色は在・消失・不在・不可）。押すとその記録を選ぶ（MIKAGE が画像を GDAL で読んで切り出し、画像補正をかける）", group: "obs", size: [9, 6], mikage: true, target: { ...obsTarget(5000), scope: true, optional: true } },
 
   // 見せ方
   { id: "talk", label: "ミカゲと話す", hint: "質問を打つと MIKAGE の生成 AI が表から答える（数・表・グラフ）。答えはパネルとして残せる（MIKAGE の生成 AI の設定があるとき）", group: "general", size: [6, 9], mikage: false, target: null },
