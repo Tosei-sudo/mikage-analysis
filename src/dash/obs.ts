@@ -7,6 +7,7 @@
 
 import { dayText, msAt, partsOf, timeText } from "../core/zone";
 import { timeOf } from "../map/time";
+import { type ObsMore, obsMoreOf } from "./obs-more";
 
 /** 分類の道（「船舶 > 貨物船」。trees.ts の pathOf と同じ。model.ts が読むので trees.ts は読まない）。 */
 const pathOf = (kind: string): string[] => String(kind ?? "").split(/\s*[>›＞]\s*/).map((s) => s.trim()).filter(Boolean);
@@ -43,6 +44,8 @@ export interface ObsCols {
   heading: string;
   /** 形状（WKT の点）。 */
   shape: string;
+  /** 記録 ID（可動部・切り出しを記録に結ぶ）。 */
+  record: string;
 }
 export type ObsRole = keyof ObsCols;
 
@@ -65,6 +68,7 @@ export const OBS_NAMES: Record<ObsRole, string[]> = {
   width: ["WIDTH_M", "幅"],
   heading: ["HEADING", "向き"],
   shape: ["SHAPE", "形状"],
+  record: ["OBS_ID", "記録ID"],
 };
 export const OBS_ROLES = Object.keys(OBS_NAMES) as ObsRole[];
 
@@ -155,7 +159,7 @@ export const byTime = (a: ObsRow, b: ObsRow) => (a.t ?? Infinity) - (b.t ?? Infi
 export const stateWord = (o: Pick<ObsRow, "state" | "activity">) => (o.state === "在" ? o.activity || "在" : o.state);
 
 /** パネルに残す観測記録の列と見せ方（列は見当と違うときだけ。"" はなし、書いていない役割は見当）。 */
-export type ObsSpec = Partial<ObsCols> & {
+export type ObsSpec = Partial<ObsCols> & ObsMore & {
   /** 動静表のますの幅。 */
   unit?: PresenceUnit;
   /** カードのまとめ方。 */
@@ -169,7 +173,7 @@ export function obsSpecOf(v: unknown): ObsSpec {
   for (const r of OBS_ROLES) if (typeof o[r] === "string") out[r] = (o[r] as string).slice(0, 200);
   if (PRESENCE_UNITS.some(([k]) => k === o.unit)) out.unit = o.unit as PresenceUnit;
   if (CARD_BYS.some(([k]) => k === o.by)) out.by = o.by as CardBy;
-  return out;
+  return { ...out, ...obsMoreOf(o) };
 }
 
 // ---- 動静表 ---------------------------------------------------------------------------------------------
