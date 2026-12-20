@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Check, FieldRow, Note } from "@/components/app";
 import { DRAW_LABEL, columnRoles, drawAs, type DrawKind, type LayerSpec } from "../map/spec";
+import { QL_ORDERS, type QlOrder } from "../map/quicklook";
 import * as sql from "../ui/sql/state";
 import {
   LAYER_SEP, LINK_MODES, MAX_LAYERS, RELOAD_SECONDS, TICK_SECONDS, everyText, layerText,
@@ -38,7 +39,8 @@ export function ReloadSelect({ value, onChange }: { value: number | undefined; o
 }
 
 /** 簡単な描き方で選べる形（線（2 点）は「SQL で開いて編集」の地図の画面で）。 */
-const DRAWS: DrawKind[] = ["point", "track", "area", "heat", "grid"];
+const DRAWS: DrawKind[] = ["point", "track", "area", "heat", "grid",
+  "quicklook"];
 /** 面は線の形（衛星の軌跡など）もそのまま描く。 */
 const drawLabel = (k: DrawKind) => (k === "area" ? "面・線（形のまま）" : DRAW_LABEL[k]);
 
@@ -87,6 +89,11 @@ export function DrawFields({ map, title, answer, onChange, note, labelWidth }: {
         <NativeSelect size="sm" value={spec.group} aria-label="まとめる列" onChange={(e) => put({ group: e.target.value })}>
           <NativeSelectOption value="">まとめない（1 本の線）</NativeSelectOption>
           {(spec.group && !cols.includes(spec.group) ? [spec.group, ...cols] : cols).map((c) => <NativeSelectOption key={c} value={c}>まとめる: {c}</NativeSelectOption>)}
+        </NativeSelect>
+      ) : null}
+      {spec?.draw === "quicklook" ? (
+        <NativeSelect size="sm" value={spec.ql?.order ?? "north"} aria-label="サムネイルの向き" title="画像の範囲の四隅のどれをサムネイルの左上にするか" onChange={(e) => put({ ql: { order: e.target.value as QlOrder } })}>
+          {QL_ORDERS.map(([k, l]) => <NativeSelectOption key={k} value={k}>向き: {l}</NativeSelectOption>)}
         </NativeSelect>
       ) : null}
       {!spec && !columns.length ? <Note>「試しに実行」で列を読むと選べる</Note> : null}

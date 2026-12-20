@@ -11,6 +11,8 @@ import { FileOutputIcon, FileTextIcon, GaugeIcon, KanbanIcon, LandPlotIcon } fro
 import { FerrisWheelIcon } from "lucide-react"; // 隠し部品
 import { CalendarDaysIcon } from "lucide-react"; // カレンダー
 import { CogIcon, GitCompareArrowsIcon, RadarIcon, TrendingUpIcon } from "lucide-react"; // 観測記録の分析
+import { MapIcon } from "lucide-react"; // 画像のクイックルック
+import { addQuicklook } from "./quicklook";
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
@@ -581,6 +583,13 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
                   title={imgCatalog ? "新着画像と同じカード（サムネイル・評価・判読済み・観測記録の数・MIKAGE で開く）でデータの画像を並べる" : "設定ファイルに画像カタログ（imageCatalogs）なし"}
                   onSelect={() => addImageCards()}>
                   <ImagesIcon />画像のカード
+                </DropdownMenuItem>
+              ) : null}
+              {mikage.on ? (
+                <DropdownMenuItem id="addQuicklook" className="mikagePart" disabled={!imgCatalog}
+                  title={imgCatalog ? "画像カタログのサムネイルを画像の範囲（4 隅）に貼った地図（新着画像・画像のカードと同じ読み方。新しい 300 枚まで）" : "設定ファイルに画像カタログ（imageCatalogs）なし"}
+                  onSelect={() => void addQuicklook()}>
+                  <MapIcon />画像のクイックルック
                 </DropdownMenuItem>
               ) : null}
               {offeredViews(mikage.on && mikage.views).map((g) => (

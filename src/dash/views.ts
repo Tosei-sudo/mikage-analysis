@@ -53,6 +53,8 @@ export const VIEW_PARTS: ViewPart[] = [
   // 撮像計画
 
   // 画像と地図
+  { id: "ai_results", label: "AI 結果", hint: "AI の検出を画像ごと（数・確信度の分布）、観測記録との照合（一致・見逃し・誤検出、PR カーブ）、モデルごとの適合率・再現率・F1 の推移で見る（MIKAGE の AI 検出の精度評価と同じ決め方）", group: "image", size: [7, 8], mikage: false, target: { word: "AI の検出", kind: "TBL_AI_RESULT", role: "id", guesses: ["RESULT_ID"], most: 100000, scope: true } },
+  { id: "building_3d", label: "建物の立体", hint: "ほかのパネルで選んだ建物とその周りの建物を立体で（回す・寄る、10 m の格子、LOD3 など 3D の表の詳しい形も）。変更記録があれば変更の前と後を並べる（MIKAGE の「建物」の「立体」と同じ形の決め方）", group: "image", size: [7, 9], mikage: false, target: { word: "建物", kind: "TBL_BUILDING", role: "id", guesses: ["BUILDING_ID"], most: 1 } },
 
   // 観測記録と基礎情報
 

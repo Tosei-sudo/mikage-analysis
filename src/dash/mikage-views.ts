@@ -14,7 +14,7 @@ import { quoteName, referenced } from "../sql/text";
 import * as st from "./state";
 
 /** データを足す（同じ問いのデータがあればその名前。名前が重なれば 2・3 … を付ける）。 */
-function useData(made: DataDef): { name: string; data: DataDef[] } {
+export function useData(made: DataDef): { name: string; data: DataDef[] } {
   const l = st.layout.peek();
   const had = l.data.find((d) => d.text === made.text);
   if (had) return { name: had.name, data: l.data };

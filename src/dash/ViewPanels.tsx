@@ -18,6 +18,10 @@ import {
 // MIKAGE とのつながり（連動・分担・通知・接続）
 import { FollowFields, FollowView } from "./views/Follow";
 import { ConnectionsFields, ConnectionsView } from "./views/Connections";
+// 画像と地図
+import { Building2Icon, ScanSearchIcon } from "lucide-react";
+import { AiResultsView, AiResultsViewFields } from "./views/AiResults";
+import { Building3dFields, Building3dView } from "./views/Building3d";
 
 /** 部品の本体に渡すもの。 */
 export interface ViewProps {
@@ -61,6 +65,8 @@ const BODIES: Record<string, ComponentType<ViewProps>> = {
   // 撮像計画
 
   // 画像と地図
+  ai_results: AiResultsView,
+  building_3d: Building3dView,
 
   // 観測記録と基礎情報
 
@@ -76,6 +82,8 @@ const FIELDS: Record<string, ComponentType<ViewFieldsProps>> = {
   // 撮像計画
 
   // 画像と地図
+  ai_results: AiResultsViewFields,
+  building_3d: Building3dFields,
 
   // 観測記録と基礎情報
 
@@ -91,6 +99,8 @@ export const VIEW_ICONS: Record<string, ReactNode> = {
   // 撮像計画
 
   // 画像と地図
+  ai_results: <ScanSearchIcon />,
+  building_3d: <Building2Icon />,
 
   // 観測記録と基礎情報
 

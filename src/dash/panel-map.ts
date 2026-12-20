@@ -34,6 +34,8 @@ import type BaseLayer from "ol/layer/Base";
 import type Layer from "ol/layer/Layer";
 import { build, radiusOf, type AreaShapes, type LayerData } from "../map/build";
 import { obsMarkStyles } from "../map/obs-marks";
+import { quicklookStyles } from "../map/quicklook";
+import { type QuickSource, quicklookSource } from "./quicklook";
 import { binPoints } from "../map/grid";
 import { heatLayer } from "../map/heat";
 import { OTHER, cssColor, rgb, valueScale } from "../map/colors";
@@ -641,8 +643,11 @@ export class PanelMap {
         });
       } else {
         for (const f of built.features) f.set("g", key, true);
-        layer = new VectorLayer({ source: new VectorSource({ features: built.features }), style: this.featureStyle(key, spec, built.scale.color, built.sizeRange), renderBuffer: 40, declutter: spec.draw === "obs" });
-        g.legend.push({ name: name(spec.name), items: built.scale.legend });
+        // 画像のクイックルック: サムネイルは MIKAGE から（読めたら描き直す）
+        let quick: QuickSource | null = null;
+        layer = new VectorLayer({ source: new VectorSource({ features: built.features }), style: this.featureStyle(key, spec, built.scale.color, built.sizeRange, () => quick), renderBuffer: 40, declutter: spec.draw === "obs" });
+        if (spec.draw === "quicklook") quick = quicklookSource(input.data, () => layer.changed());
+        g.legend.push({ name: name(spec.name), items: quick?.note ? [...built.scale.legend, ["transparent", quick.note]] : built.scale.legend });
       }
       layer.setOpacity(spec.opacity);
       g.layers.push(layer);
@@ -658,7 +663,7 @@ export class PanelMap {
     this.map.getView().fit(this.extent, { padding: [24, 24, 24, 24], maxZoom: 15 });
   }
 
-  private featureStyle(key: string, spec: LayerSpec, color: (v: unknown) => string, sizeRange: [number, number] | null) {
+  private featureStyle(key: string, spec: LayerSpec, color: (v: unknown) => string, sizeRange: [number, number] | null, quick: () => QuickSource | null = () => null) {
     return (f: FeatureLike, resolution: number): Style | Style[] => {
       const input = this.groups.get(key)?.input;
       if (!input) return [];
@@ -670,6 +675,7 @@ export class PanelMap {
       const alpha = (look?.opacity ?? 1) * (input.selected.size && !sel ? 0.3 : 1);
       // 観測記録の印（MIKAGE と同じ形）
       if (spec.draw === "obs") return obsMarkStyles(f, c, sel, alpha, ink(), resolution);
+      if (spec.draw === "quicklook") return quicklookStyles(f, quick()?.thumb(row) ?? null, c, sel, alpha, ink(), resolution);
       const type = f.getGeometry()!.getType();
       const text = look?.label ? new Text({ text: look.label, font: "11px system-ui, sans-serif", offsetY: -14, fill: new Fill({ color: ink() }), stroke: new Stroke({ color: surface(), width: 3 }) }) : undefined;
       if (type === "Point" || type === "MultiPoint") {
