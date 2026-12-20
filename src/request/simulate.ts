@@ -154,7 +154,7 @@ export function simulate(requests: readonly ImagingRequest[], start: Day, days: 
   for (let i = 0; i < runDays.length; i++) {
     if (o.cancelled && o.cancelled()) break;
     const day = runDays[i];
-    const sats = onDay(sats0, day, clock);
+    const sats = onDay([...sats0], day, clock);
     const dayClouds = o.clouds ? o.clouds(day) : noClouds();
     const left = o.chances ? o.chances(ledger, day, dayClouds) : null;
     let cands = gather(ledger, day, sats, dayClouds, i === 0 ? missed : new Set(), new Map(), left);

@@ -16,7 +16,7 @@ import {
   type ImagingRequest, clampPriority, daysLeft, nextBoost, occursOn, timesOf,
 } from "./model";
 import {
-  ANY_KIND, OUTAGE, OUTAGE_WARNING, type SatelliteSpec, SYSTEM_WARNING, kinds, outageReason, platformKey, stopped, systemLimits, warningOf,
+  ANY_KIND, OUTAGE, OUTAGE_WARNING, type Outage, type SatelliteSpec, SYSTEM_WARNING, kinds, outageReason, platformKey, stopped, systemLimits, warningOf,
 } from "./plan";
 import { type Day, type Key, dayBounds, pyRound, sortedBy, minBy, unique } from "./py";
 import { PACE_FROM, QUOTA, QUOTA_OVER, QuotaBook, TEAM_QUOTA, quotaLabel } from "./quota";
@@ -273,7 +273,7 @@ export function chanceText(c: Candidate): string {
 function namesOf(c: Candidate | null, clouds: boolean): string {
   const own = new Set<string>();
   if (c !== null) for (const sats of c.able.values()) for (const s of sats) if (s.sar !== clouds) own.add(s.kindName);
-  const names = [...kinds()].filter((k) => k.clouds === clouds && (!own.size || own.has(k.name))).map((k) => k.name);
+  const names = kinds().items.filter((k) => k.clouds === clouds && (!own.size || own.has(k.name))).map((k) => k.name);
   return names.join("・") || (clouds ? "光学" : "SAR");
 }
 
@@ -395,7 +395,7 @@ export function allocate(cands: readonly Candidate[], systems: readonly ExportSy
   const byName = new Map(systems.map((s) => [s.system, s]));
   const times = new Map<string, Candidate[]>();
   const daySpan = day !== null ? dayBounds(day) : null;
-  const hits = new Map<Candidate, unknown[]>();
+  const hits = new Map<Candidate, Outage[]>();
   for (const c of out) {
     if (!times.has(c.request.id)) times.set(c.request.id, []);
     times.get(c.request.id)!.push(c);
@@ -459,7 +459,7 @@ export function allocate(cands: readonly Candidate[], systems: readonly ExportSy
     } else {
       const key = (s: SatelliteSpec, paced = false): Key => [
         sky(c, system, s), overcast(c, system, s), paced && bookQuota.ahead(s) !== null, satelliteRank(c, s), [0, 0],
-        s.resolution !== null ? s.resolution : Infinity, -left(system, s),
+        s.resolution != null ? s.resolution : Infinity, -left(system, s),
       ];
       if (c.priority > PACE_FROM && bookQuota.day !== null) {
         const first = minBy(able, (s) => key(s)) ?? null;
