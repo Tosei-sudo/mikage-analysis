@@ -6,6 +6,7 @@ import { EyeIcon } from "lucide-react";
 import { ActivityIcon, BellIcon, LinkIcon, UsersRoundIcon } from "lucide-react"; // MIKAGE とのつながり
 import { CalendarClockIcon, SatelliteIcon } from "lucide-react"; // 撮像計画
 import { ImageIcon } from "lucide-react"; // 画像と地図
+import { MessagesSquareIcon } from "lucide-react"; // 見せ方
 import { MapPinnedIcon, NetworkIcon } from "lucide-react"; // 見せ方（地図の分析・ネットワーク図）
 import { Note, Notice } from "@/components/app";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
@@ -28,6 +29,8 @@ import { NextShot, NextShotFields } from "./views/NextShot";
 import { PlanAccess, PlanAccessFields } from "./views/PlanAccess";
 // 画像と地図
 import { ImageView, ImageViewFields } from "./views/ImageView";
+// 見せ方
+import { Talk } from "./views/Talk";
 // 見せ方（地図の分析・ネットワーク図）
 import { SpatialBody, SpatialFields } from "./views/SpatialView";
 import { NetworkBody, NetworkFields } from "./views/NetworkView";
@@ -83,6 +86,7 @@ const BODIES: Record<string, ComponentType<ViewProps>> = {
   // 観測記録と基礎情報
 
   // 見せ方
+  talk: Talk,
   spatial: SpatialBody,
   network: NetworkBody,
 };
@@ -127,6 +131,7 @@ export const VIEW_ICONS: Record<string, ReactNode> = {
   // 観測記録と基礎情報
 
   // 見せ方
+  talk: <MessagesSquareIcon />,
   spatial: <MapPinnedIcon />,
   network: <NetworkIcon />,
 };

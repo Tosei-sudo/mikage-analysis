@@ -38,6 +38,7 @@ import { prefs, toggleFav, toggleHome } from "./prefs";
 import { canShowOnMap, mikage } from "../core/mikage";
 import { AlertBanner, BackButton, CompareLine, DrillCrumbs, ExportMenu, TimeBar, compareView } from "./AdvancedParts";
 import { AlertsDialog, MetricsDialog, WordsDialog, alertsOpen, metricsOpen, wordsOpen } from "./AdvancedDialogs";
+import { ReportDialog } from "./ReportDialog";
 import { GoalBody } from "./GoalPanel";
 import { ImageCardsBody, SatStatusBody } from "./MikageViews";
 import { addImageCards, addInput, addSatelliteStatus, addView } from "./mikage-views";
@@ -52,7 +53,7 @@ import { PartsBody } from "./PartsPanel";
 import { RouletteBody, blankRoulette, rouletteShown } from "./RoulettePanel";
 import { CalendarBody } from "./CalendarPanel";
 import { CalendarAddDialog, calendarAddOpen } from "./CalendarFields";
-import { TimelineMenu } from "./TimelineMenu";
+import { FunnelItem, TimelineMenu } from "./TimelineMenu";
 import { secretStep } from "./roulette";
 
 /** 入力の部品のアイコン（なければ鉛筆。1 行 1 部品）。 */
@@ -568,6 +569,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
                 <CalendarDaysIcon />予定のカレンダー
               </DropdownMenuItem>
               <TimelineMenu />
+              <FunnelItem />
               <DropdownMenuItem id="addSatPositions" className="mikagePart" disabled={!satCatalog}
                 title={satCatalog ? "衛星カタログの衛星の今の位置と前後 15 分の軌跡（1 秒ごと。種別で色分け、障害・古い TLE に色）" : "設定ファイルに衛星カタログ（satelliteCatalogs）なし"}
                 onSelect={() => st.addSatellitePositions()}>
@@ -845,6 +847,7 @@ export function DashView() {
       <BookmarksDialog />
       <RecordsDialog />
       <WordsDialog />
+      <ReportDialog />
       <MetricsDialog />
       <AlertsDialog />
     </div>

@@ -6,7 +6,7 @@ import { Database, setSqlite } from "../../src/sql/engine";
 import { parseShape, shapesDistanceKm, stDistanceKm, stNear } from "../../src/sql/geo";
 import { DataStore } from "../../src/dash/data";
 import { autoLayer } from "../../src/map/spec";
-import { askWords, pickShown, shownIn, wordsPanel, WordsError } from "../../src/dash/words";
+import { answerWords, askWords, pickShown, shownIn, wordsPanel, WordsError } from "../../src/dash/words";
 import { spatialAgg, spatialAtOf, spatialOf, spatialSql } from "../../src/dash/spatial";
 
 beforeAll(async () => {
@@ -68,6 +68,38 @@ describe("言葉で作る", () => {
     await expect(askWords("q")).rejects.toThrow(/設定なし/);
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
     await expect(askWords("q")).rejects.toBeInstanceOf(WordsError);
+  });
+});
+
+describe("言葉から答えまで（言葉で作る・ミカゲと話す）", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const words = (bodies: unknown[]) => {
+    const sent: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)));
+      return { status: 200, ok: true, text: async () => JSON.stringify(bodies.shift()) };
+    }));
+    return sent;
+  };
+
+  it("実行できた SQL はそのまま・誤りは SQL とエラーを伝えて 1 回だけ書き直させる", async () => {
+    const sent = words([{ sql: "SELECT NOPE", written: "SELECT NOPE", title: "t" }, { sql: "SELECT 1", written: "SELECT 1", title: "t" }]);
+    const stages: string[] = [];
+    const run = vi.fn(async (q: string) => {
+      if (q.includes("NOPE")) throw new Error("no such column: NOPE");
+      return { columns: ["n"], rows: [[1]] };
+    });
+    const got = await answerWords("q", run, { stage: (s) => stages.push(s) });
+    expect(got).toMatchObject({ answer: { sql: "SELECT 1" }, result: { rows: [[1]] }, retried: true });
+    expect(sent).toEqual([{ question: "q" }, { question: "q", written: "SELECT NOPE", error: "no such column: NOPE" }]);
+    expect(stages.some((s) => s.includes("書き直し"))).toBe(true);
+    // 2 回目も誤りならそのエラー
+    words([{ sql: "SELECT NOPE" }, { sql: "SELECT NOPE" }]);
+    await expect(answerWords("q", run)).rejects.toThrow("no such column: NOPE");
+    // 書き直させないエラー（読み込みが多いなど）はそのまま
+    words([{ sql: "SELECT NOPE" }]);
+    await expect(answerWords("q", run, { again: () => false })).rejects.toThrow("no such column: NOPE");
+    expect(run).toHaveBeenCalledTimes(5);
   });
 });
 

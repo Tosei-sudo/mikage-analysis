@@ -168,6 +168,36 @@ describe("サンキー・ツリーマップ・サンバースト・箱ひげ・�
     await settled();
   });
 
+  it("撮像依頼の流れ（ファネル）: 撮像依頼 → 撮像 → 画像 → 判読 → 通報、チームごと。段を押すとその依頼を選ぶ", async () => {
+    await page.click("button:has-text('すべて解除')").catch(() => {});
+    await page.click("#dashAddPanel");
+    await page.click("#addRequestFunnel");
+    await page.waitForFunction(() => document.querySelectorAll("[role=menu]").length === 0);
+    await page.waitForTimeout(500);
+    await settled();
+    const p = (await panelOf("撮像依頼の流れ"))!;
+    expect(p.chart).toMatchObject({ kind: "funnel", x: "撮像依頼", levels: ["撮像", "画像", "判読", "通報"], color: "REQUEST_GROUP" });
+    await expect.poll(async () => (await results())[p.id]?.state, { timeout: 30_000 }).toBe("done");
+    const rows = (await results())[p.id].rows;
+    expect(rows).toBeGreaterThan(1);
+    await expect.poll(async () => (await drawn(p.id))[0], { timeout: 30_000 }).toBe("custom");
+    // 段の列（撮像・画像・判読・通報）は 1・0
+    const flags = await page.evaluate((id) => {
+      const a = (window as unknown as { __analysis: { dash: { results: { value: Record<string, { answer?: { columns: string[]; rows: unknown[][] } }> } } } }).__analysis.dash.results.value[id].answer!;
+      const at = ["撮像依頼", "撮像", "画像", "判読", "通報"].map((c) => a.columns.indexOf(c));
+      return [...new Set(a.rows.flatMap((r) => at.map((i) => r[i])))];
+    }, p.id);
+    expect(flags.every((v) => v === 0 || v === 1)).toBe(true);
+    await page.locator(scope(p.id)).scrollIntoViewIfNeeded();
+    await clickMark(page, scope(p.id), "v0", 0);
+    await settled();
+    const sel = await selections();
+    expect(sel.map((x) => x.data)).toEqual(["撮像依頼の流れ"]);
+    expect(sel[0].where).toContain("REQ_ID");
+    await page.click("button:has-text('すべて解除')");
+    await settled();
+  });
+
   it("書き込みの要求・画面のエラーなし", () => {
     expect(writes).toEqual([]);
     expect(errors).toEqual([]);

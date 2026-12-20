@@ -57,6 +57,41 @@ export async function askWords(question: string, retry?: WordsRetry, signal?: Ab
   return { sql: v.sql, written: typeof v.written === "string" ? v.written : v.sql, title: typeof v.title === "string" ? v.title : "" };
 }
 
+/** 実行した答え（列と行）。 */
+export interface WordsRun {
+  columns: string[];
+  rows: SqlValue[][];
+}
+
+/** 言葉から答えまで（言葉で作る・ミカゲと話す）。 */
+export interface WordsAnswered<R extends WordsRun> {
+  answer: WordsAnswer;
+  result: R;
+  /** 1 回目の SQL がエラーで、エラーを伝えて書き直させた。 */
+  retried: boolean;
+}
+
+/**
+ * 言葉から答えまで: MIKAGE に SQL を書かせ、run で実行する。実行できなければ、その SQL とエラーを伝えて 1 回だけ書き直させる
+ * （again(e) が false のエラー・取消はそのまま投げる）。stage: 今していること（画面に出す）。
+ */
+export async function answerWords<R extends WordsRun>(question: string, run: (sql: string) => Promise<R>,
+  opt: { signal?: AbortSignal; stage?: (s: string) => void; again?: (e: unknown) => boolean } = {}): Promise<WordsAnswered<R>> {
+  const stage = opt.stage ?? (() => {});
+  stage("生成 AI が SQL を作成中…（はじめはモデルの読み込みで数十秒）");
+  let answer = await askWords(question, undefined, opt.signal);
+  try {
+    stage("実行中…");
+    return { answer, result: await run(answer.sql), retried: false };
+  } catch (e) {
+    if (opt.signal?.aborted || (opt.again && !opt.again(e))) throw e;
+    stage("SQL がエラー。エラーを伝えて生成 AI が書き直し中…");
+    answer = await askWords(question, { written: answer.written, error: (e as Error).message }, opt.signal);
+    stage("実行中…");
+    return { answer, result: await run(answer.sql), retried: true };
+  }
+}
+
 /** 言葉に書いた見せ方。 */
 export interface WordsShown {
   kind: PanelKind;
@@ -71,6 +106,7 @@ const SAID: [RegExp, WordsShown][] = [
   [/サンバースト/, { kind: "chart", chart: "sunburst" }],
   [/箱ひげ|ボックスプロット|ばらつき/, { kind: "chart", chart: "box" }],
   [/レーダー/, { kind: "chart", chart: "radar" }],
+  [/ファネル|じょうご|歩留まり|段ごとの残り/, { kind: "chart", chart: "funnel" }],
   [/地図|マップ|色分け|塗り分け/, { kind: "map" }],
   [/円グラフ|ドーナツ|割合|内訳|構成比/, { kind: "chart", chart: "pie" }],
   [/ヒートマップ|カレンダーヒート|曜日と時間|曜日と時刻/, { kind: "chart", chart: "heat" }],

@@ -52,7 +52,7 @@ export function ChartOptsFields({ kind, value, series, ordered = false, onChange
   const heat = o.heat ?? { rows: "weekday" as TimePart, cols: "hour" as TimePart };
   // 足した形: 箱ひげは向き・並べ方・基準線、タイムラインは行の並べ方、凡例はタイムラインとレーダー、値の表示は箱ひげ・タイムライン以外
   const box = kind === "box";
-  const flat = kind === "sankey" || kind === "treemap" || kind === "sunburst";
+  const flat = kind === "sankey" || kind === "treemap" || kind === "sunburst" || kind === "funnel";
   return (
     <div className="chartOpts flex flex-col gap-2 text-xs">
       {box ? (

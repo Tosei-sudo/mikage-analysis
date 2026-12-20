@@ -102,8 +102,10 @@ describe("通知の流れ", () => {
     const kept = await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith("mikage-analysis:notices-seen:")));
     expect(kept).toHaveLength(1);
     expect(kept[0][1]).toMatch(/^\d{13}$/);
-    await page.waitForTimeout(50);
-    await add(ALERTS, { OBS_ID: "e2e-notice-2", REPORT_NAME: "e2e 臨時報", TEXT: "浦賀水道 船舶 1 隻", REPORTED_AT: Date.now() + 1000, REPORTED_BY: "sato", MANUAL: 1 });
+    // 見た時刻は「今」と流れの一番新しい時刻の遅いほう。模擬サーバーの最新の画像の登録時刻（撮像の 3 時間後）は、
+    // 時刻によってはまだ先なので、見た時刻のあとに来たものとして足す（UTC 2:36〜4:36 ごろに落ちていた）
+    const seenAt = Number(kept[0][1]);
+    await add(ALERTS, { OBS_ID: "e2e-notice-2", REPORT_NAME: "e2e 臨時報", TEXT: "浦賀水道 船舶 1 隻", REPORTED_AT: seenAt + 1000, REPORTED_BY: "sato", MANUAL: 1 });
     await box().getByRole("button", { name: "今すぐ確認" }).click();
     await expect.poll(() => box().locator(".noticeItem[data-new]").count(), { timeout: 30_000 }).toBe(1);
     expect(await box().locator(".noticeItem[data-new]").innerText()).toContain("e2e 臨時報・浦賀水道 船舶 1 隻");
