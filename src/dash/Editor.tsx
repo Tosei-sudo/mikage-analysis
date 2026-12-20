@@ -29,6 +29,8 @@ import { metricsFor } from "./metrics";
 import { TIME_STEPS, SPEEDS, newTimebar, type TimebarSpec } from "./timebar";
 import { PERIOD_STARTS } from "./period";
 import { InputFields } from "./InputPanels";
+import { ViewFields } from "./ViewPanels";
+import { VIEW_PARTS } from "./views";
 import { INPUT_PARTS } from "./inputs";
 import { type DataLink, autoLinks, guessKey, guessLinkColumns, isDataName } from "./link";
 import { SCRIPT_EXAMPLES, SCRIPT_MS } from "./script";
@@ -171,6 +173,7 @@ export function PanelEditor() {
                 goal: kind === "goal" ? p.goal ?? newGoal() : p.goal,
                 obs: OBS_KINDS.has(kind) ? p.obs ?? {} : p.obs,
                 input: kind === "input" ? p.input ?? { part: INPUT_PARTS[0].id } : p.input,
+                view: kind === "view" ? p.view ?? { part: VIEW_PARTS[0]?.id ?? "" } : p.view,
                 calendar: kind === "calendar" ? p.calendar ?? newCalendar() : p.calendar,
                 build: toBuild && p.data ? p.build ?? (p.text.trim() ? null : { ...EMPTY_BUILD }) : null,
                 ...(p.text || p.body ? {} : { w, h }),
@@ -200,6 +203,7 @@ export function PanelEditor() {
             ) : null}
           </FieldRow>
           {p.kind === "input" ? <InputFields p={p} set={set} columns={dcols.length ? dcols : columns} /> : null}
+          {p.kind === "view" ? <ViewFields p={p} set={set} columns={dcols.length ? dcols : columns} /> : null}
           {p.kind === "text" ? (
             <FieldRow label="本文" note="# 見出し・- 箇条書き・空行で段落">
               <Textarea rows={8} value={p.body} aria-label="本文" onChange={(e) => set({ body: e.target.value })} />
