@@ -136,7 +136,9 @@ export function useTargets(p: Panel, r: st.PanelResult | undefined, tg: InputTar
   const time = st.timeColumnOf(p.data);
   const label = (x: TargetRow) => {
     const v = valueOf(x.row, time);
-    return v === null || v === undefined || v === "" ? x.id : `${x.id}（${String(v).slice(0, 16)}）`;
+    const name = tg.names?.map((c) => valueOf(x.row, c)).find((n) => n !== null && n !== undefined && n !== "");
+    const head = name === undefined ? x.id : String(name);
+    return v === null || v === undefined || v === "" ? head : `${head}（${String(v).slice(0, 16)}）`;
   };
   const list = found.list;
   const one = tg.most === 1;

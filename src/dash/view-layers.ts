@@ -4,6 +4,7 @@
 import { signal } from "@preact/signals-react";
 import type { LayerSpec } from "../map/spec";
 import type { MapInput } from "./panel-map";
+import type { Look } from "./script";
 
 export const viewLayers = signal<Record<string, MapInput>>({});
 
@@ -18,14 +19,18 @@ export function viewSpec(name: string, patch: Partial<LayerSpec> = {}): LayerSpe
 }
 
 /** owner の重ねるものを置く（null で外す）。 */
-export function setViewLayer(owner: string, layer: { title: string; specs: LayerSpec[]; columns: string[]; rows: unknown[][]; selected?: Set<number> } | null): void {
+export function setViewLayer(owner: string, layer: {
+  title: string; specs: LayerSpec[]; columns: string[]; rows: unknown[][]; selected?: Set<number>;
+  /** 行ごとの見た目（色・太さ・透明度・文字）。 */
+  looks?: (Look | null)[];
+} | null): void {
   const all = { ...viewLayers.peek() };
   if (!layer) {
     if (!(owner in all)) return;
     delete all[owner];
   } else {
     all[owner] = {
-      key: `view:${owner}`, specs: layer.specs, data: { columns: layer.columns, rows: layer.rows, at: Date.now(), text: "" }, looks: null,
+      key: `view:${owner}`, specs: layer.specs, data: { columns: layer.columns, rows: layer.rows, at: Date.now(), text: "" }, looks: layer.looks ?? null,
       selected: layer.selected ?? NONE, areas: null, title: layer.title,
     };
   }

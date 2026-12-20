@@ -22,6 +22,9 @@ from mikage.core.plan.weather import apply_clouds, cloud_at, CloudSeries, foreca
 from mikage.core.plan.names import plain  # noqa: E402
 from mikage.core.plan.modes import sensor_catalog_of, sensor_mode_of, with_modes  # noqa: E402
 from mikage.core.plan.scene import ground_state_at, pass_shapes  # noqa: E402
+from mikage.core.plan.track import (  # noqa: E402
+    reach_angles, satellite_track, step_for, tick_minutes, track_rows, track_shapes, track_ticks, wrap_line, wrap_polygon,
+)
 from datetime import date  # noqa: E402
 
 
@@ -220,7 +223,29 @@ def shapes(case):
     return out
 
 
-COMMANDS = {"shapes": shapes, "plan": plan, "squint": squint, "outages": outages, "catalog": catalog, "misc": misc, "modes": modes}
+def track(case):
+    """衛星パス: 衛星ごとの地上軌跡・撮像可能な範囲（帯・描く輪）・時刻の印、一覧の行、帯の角、点の間隔と印の間隔、日付変更線の切り方。"""
+    sats = [sat_of(d) for d in case["sats"]]
+    at = case.get("at")
+    tracks = [satellite_track(s, case["start"], case["end"], case.get("step"), case.get("maxOffNadir"), case.get("minSun"), at) for s in sats]
+    out = []
+    for t in tracks:
+        if t is None:
+            out.append(None)
+            continue
+        lines, rings = track_shapes(t)
+        out.append({"times": t.times, "track": t.track, "heights": t.heights, "ascending": t.ascending, "open": t.open,
+                    "bands": [{"side": b.side, "inner": b.inner, "outer": b.outer} for b in t.bands], "offNadir": t.offNadir,
+                    "squint": t.squint, "lines": lines, "rings": rings, "ticks": track_ticks(t, at)})
+    return {
+        "tracks": out, "rows": track_rows([t for t in tracks if t is not None], at),
+        "reach": [reach_angles(s, case.get("maxOffNadir")) for s in sats],
+        "steps": [step_for(ms) for ms in case["spans"]], "tickMinutes": [tick_minutes(m) for m in case["minutes"]],
+        "wrapLines": [wrap_line(line) for line in case["lines"]], "wrapPolygons": [wrap_polygon(ring) for ring in case["polygons"]],
+    }
+
+
+COMMANDS = {"track": track, "shapes": shapes, "plan": plan, "squint": squint, "outages": outages, "catalog": catalog, "misc": misc, "modes": modes}
 
 
 def main():

@@ -7,6 +7,7 @@ import {
   listWhere, splitHead, teamText, teamWhere,
 } from "./places";
 import { dayText, msAt, partsOf } from "../core/zone";
+import { type OrgBy, orgSelectWhere, orgText } from "./org-select";
 import { literal } from "./link";
 import { type SelValue, type SelectorSpec, isListMode } from "./model";
 import {
@@ -112,6 +113,12 @@ export function selectorWhere(s: SelectorSpec, v: SelValue | null | undefined, n
     return within && picked ? `(${within}) AND (${picked})` : within || picked;
   }
   if (s.mode === "team") return teamWhere(s.column, (s.by ?? "team") as TeamBy, keys, m.teams ?? null);
+  if (s.mode === "org") {
+    const cols = m.columns ?? [];
+    return orgSelectWhere(s.column, (s.by ?? "org") as OrgBy, keys, m.orgs ?? null, m.taxonomy, {
+      member: s.member ?? "", thing: guessColumn(cols, COLUMN_NAMES.thing), record: guessColumn(cols, COLUMN_NAMES.record), time: m.time ?? "",
+    });
+  }
   if (s.mode === "event") {
     const by = (s.by ?? "link") as EventBy;
     return eventWhere({ link: by === "period" ? "" : s.column, time: s.time ?? "", shape: s.shape ?? "" }, by, s.item ?? "observation", keys, m.events ?? null, dayText);
@@ -155,13 +162,14 @@ const short = (t: string) => (t.length > 24 ? `${t.slice(0, 24)}…` : t);
 /** 上の欄の言葉（「種類 = 貨物船」「長さ 10〜50」「撮像日時 直近 7 日」「分類 = 支援船」）。title は分類・衛星の見出し。 */
 export function selectorLabel(s: SelectorSpec, v: SelValue | null | undefined, m: Masters = NO_MASTERS, title = ""): string {
   if (!v || isEmpty(v)) return "";
-  if (s.mode === "area" || s.mode === "team" || s.mode === "event") {
+  if (s.mode === "area" || s.mode === "team" || s.mode === "event" || s.mode === "org") {
     const raw = (v.list ?? []).filter((x): x is string => typeof x === "string");
     const { head: listId, keys: list } = s.mode === "area" ? splitHead(raw, LIST_HEAD) : { head: "", keys: raw };
-    const head = title.trim() || (s.mode === "area" ? "地域" : s.mode === "team" ? "チーム・人" : "イベント");
+    const head = title.trim() || (s.mode === "area" ? "地域" : s.mode === "team" ? "チーム・人" : s.mode === "org" ? "組織" : "イベント");
     const listText = listId ? `リスト ${short(m.areas?.lists.find((x) => x.id === listId)?.name || listId)}` : "";
     if (!list.length) return listText ? `${short(head)} = ${listText}` : "";
-    const name = (k: string) => (s.mode === "area" ? areaText(k, m.areas ?? null) : s.mode === "team" ? teamText(k, m.teams ?? null) : eventText(k, m.events ?? null));
+    const name = (k: string) => (s.mode === "area" ? areaText(k, m.areas ?? null) : s.mode === "team" ? teamText(k, m.teams ?? null)
+      : s.mode === "org" ? orgText(k, m.orgs ?? null) : eventText(k, m.events ?? null));
     return `${short(head)} = ${short(name(list[0]))}${list.length > 1 ? ` ほか ${list.length - 1}` : ""}${listText ? `・${listText}` : ""}`;
   }
   if (s.mode === "taxonomy" || s.mode === "satellite") {

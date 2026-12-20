@@ -38,10 +38,10 @@ export const areas = signal<AreaBook | null>(null);
 export const teams = signal<TeamBook | null>(null);
 export const events = signal<EventBook | null>(null);
 export const info = signal<Record<MasterKind, MasterInfo>>({
-  taxonomy: { state: "idle" }, satellite: { state: "idle" }, area: { state: "idle" }, team: { state: "idle" }, event: { state: "idle" },
+  taxonomy: { state: "idle" }, satellite: { state: "idle" }, area: { state: "idle" }, team: { state: "idle" }, event: { state: "idle" }, org: { state: "idle" },
 });
 /** 基礎情報の名前（読み込み中・失敗の知らせ）。 */
-export const MASTER_LABEL: Record<MasterKind, string> = { taxonomy: "分類体系", satellite: "衛星カタログ", area: "地名・共有の関心地域", team: "チームの表", event: "イベント" };
+export const MASTER_LABEL: Record<MasterKind, string> = { taxonomy: "分類体系", satellite: "衛星カタログ", area: "地名・共有の関心地域", team: "チームの表", event: "イベント", org: "組織台帳" };
 
 const roles = SC.tables as Record<string, Record<string, string>>;
 
@@ -205,12 +205,13 @@ export function load(kinds: MasterKind[], done: () => void = () => {}): Promise<
     const job = (async () => {
       try {
         let r: { note: string } = { note: "" };
-        if (k === "taxonomy") {
+        if (k === "taxonomy" || k === "org") {
+          // 組織の条件も分類体系を読む（組織の持つ分類・個体で絞る）
           const t = await readTaxonomy();
           taxonomy.value = t.master;
           // 組織は読めなくても木は出す（「組織」の行を出さないだけ）
           orgs.value = await readOrgs().catch(() => null);
-          r = t;
+          r = k === "org" ? { note: orgs.peek() ? "" : "設定ファイルに組織台帳（organizations）なし" } : t;
         } else if (k === "satellite") {
           const t = await readSatellites();
           satellites.value = t.master;
