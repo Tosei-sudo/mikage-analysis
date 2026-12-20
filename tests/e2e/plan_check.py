@@ -1,7 +1,7 @@
 """
 撮像の機会の e2e（tests/e2e/plan-views.test.ts）: 模擬サーバーの衛星カタログ・センサーカタログ・別名・障害情報を MIKAGE が
 撮像計画のドックと同じに読み（mikage.core.plan）、ページと同じ条件・同じ時刻で計算した撮像の機会（衛星・モード・時刻）を返す。
-ページが同じ表を自分で読んで（src/orbit/load.ts）同じ答えになるかを見る。"pass" があれば衛星パスの一覧の行（1 機 1 つ・時点の前後）。
+ページが同じ表を自分で読んで（src/orbit/load.ts）同じ答えになるかを見る。"pass" があれば衛星パスの一覧の行（1 機 1 つ・時点の前後）、"sky" があれば天空図の窓口の答え。
 入力は標準入力の JSON、答えは標準出力。
 """
 import json
@@ -26,8 +26,24 @@ from mikage.core.plan.track import satellite_track, track_rows  # noqa: E402
 from mikage.core.request.route import system_names  # noqa: E402
 
 
+def sky(ask: dict) -> None:
+    """天空図: MIKAGE の表示の窓口（core/dash_views/sky.py）にそのまま聞いた答え（ページが描いたものと比べる）。"""
+    from mikage.core.analysis_server import _ask_directly
+    from mikage.core.config import load_jsonc
+    from mikage.core.dash_views import Views
+    from mikage.core.dash_views.plain import PlainViewEnv
+
+    with open(ask["config"], encoding="utf-8") as f:
+        config = load_jsonc(f.read())
+    status, answer = Views(PlainViewEnv(lambda: {"config": config}, _ask_directly)).handle("POST", "/sky/sky", {}, ask["sky"])
+    json.dump({"status": status, **answer}, sys.stdout, ensure_ascii=False)
+
+
 def main() -> None:
     ask = json.load(sys.stdin)
+    if "sky" in ask:
+        sky(ask)
+        return
     config, _problems = read_config_file(ask["config"])
     set_kinds(config.satellite_kinds)
     client = EsriClient(url_transport())

@@ -1,4 +1,5 @@
-// 撮像計画の表示の部品（2026-12-20）: 撮像の機会・次に撮れる日・衛星パス。ページだけで計算する（MIKAGE の窓口は使わない）。
+// 撮像計画の表示の部品（2026-12-20）: 撮像の機会・次に撮れる日・衛星パスはページだけで計算する（MIKAGE の窓口は使わない）。
+// 天空図は MIKAGE の表示の窓口（mikage/view/sky）が見通しの計算で出したものを描く。
 // 衛星カタログ・センサーカタログ・別名・障害情報は模擬サーバーのサンプル（OPT-X1・X2 光学、SAR-Y1・Y2 SAR）を
 // ページが読み（src/orbit/load.ts）、MIKAGE が同じ表を撮像計画のドックと同じに読んで同じ時刻から計算した答え
 // （tests/e2e/plan_check.py）と、撮る回（衛星・モード・時刻）が同じかを見る。雲量の予報は設定ファイルになし（模擬）。
@@ -279,6 +280,60 @@ describe("衛星パス", () => {
     await expect.poll(() => box().locator("tr.passRow").count()).toBe(1);
     expect(await box().locator(".passCount").innerText()).toContain("（選んだ衛星）");
     expect(await shownRows()).toEqual(await mikagePass({ at: before - 50 * 60_000, window: 50, names: ["SAR-Y1"] }));
+  });
+});
+
+/** MIKAGE の表示の窓口「天空図」にそのまま聞いた答え。 */
+function mikageSky(body: Record<string, unknown>): Promise<{ status: number; passes: { time: number; satellite: string; inside: boolean }[]; window: { rows: unknown[]; text: string } }> {
+  return new Promise((ok, fail) => {
+    const py = spawn(PYTHON, [join(__dirname, "plan_check.py")], { env: { ...process.env, MIKAGE_DIR: DIR }, stdio: ["pipe", "pipe", "pipe"] });
+    let out = "";
+    let err = "";
+    py.stdout.on("data", (b: Buffer) => { out += b.toString(); });
+    py.stderr.on("data", (b: Buffer) => { err += b.toString(); });
+    py.on("exit", (code) => (code === 0 ? ok(JSON.parse(out)) : fail(new Error(`plan_check.py（${code}）: ${err}`))));
+    py.stdin.end(JSON.stringify({ config: inject("config"), sky: body }));
+  });
+}
+
+describe("天空図", () => {
+  it("MIKAGE の表示: 撮像計画 ▸ 天空図。見通しの対象を選ぶと、MIKAGE が計算した窓と撮像機会を図と見出しに", async () => {
+    const { id, box } = await addPart("sky");
+    const l = await layout();
+    expect(l.panels.find((p) => p.id === id)).toMatchObject({ kind: "view", view: { part: "sky" }, title: "天空図", data: "見通しの対象" });
+    const pick = box.locator("select[aria-label=対象の見通しの対象]");
+    await pick.waitFor({ timeout: 60_000 });
+    const target = await pick.locator("option").nth(1).getAttribute("value");
+    await pick.selectOption(target!);
+    await box.locator(".skySummary").waitFor({ timeout: 60_000 });
+    const start = Number(await box.locator(".skySummary").getAttribute("data-start"));
+    const end = Number(await box.locator(".skySummary").getAttribute("data-end"));
+    expect(end - start).toBe(7 * 86_400_000);
+    const py = await mikageSky({ target, start, days: 7 });
+    expect(py.status).toBe(200);
+    const inside = py.passes.filter((p) => p.inside).length;
+    expect(await box.locator(".skySummary").innerText()).toMatch(new RegExp(`^撮像機会 ${py.passes.length} 回のうち、窓に入るのは ${inside} 回`));
+    // 図: 窓（MIKAGE の行の数）と、回ごとの点（窓に入る回は橙）
+    expect(Number(await box.locator("path.skyWindow").getAttribute("data-rows"))).toBe(py.window.rows.length);
+    expect(py.window.rows.length).toBeGreaterThan(0);
+    expect(await box.locator("circle.skyDot").count()).toBe(py.passes.length);
+    expect(await box.locator("circle.skyDot[data-inside='1']").count()).toBe(inside);
+    expect(await box.innerText()).toContain(py.window.text);
+    // 一覧: 窓に入る回（なければその旨）。窓の外の回も出すと、全部の回が MIKAGE と同じ順に
+    if (!inside) expect(await box.locator(".skyNone").innerText()).toContain("窓に入る回なし");
+    await page.evaluate((pid) => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const p = (d.layout.value as { panels: { id: string; view?: { part: string; opts?: Record<string, unknown> } }[] }).panels.find((x) => x.id === pid)!;
+      d.putPanel({ ...p, view: { ...p.view!, opts: { outside: true } } });
+    }, id);
+    await expect.poll(() => box.locator("tr.skyRow").count(), { timeout: 30_000 }).toBe(py.passes.length);
+    const rows = await box.locator("tr.skyRow").evaluateAll((list) => list.map((r) => [Number(r.getAttribute("data-time")), r.getAttribute("data-sat")]));
+    expect(rows).toEqual(py.passes.map((p) => [p.time, p.satellite]));
+    // 回を押すと図の点を示す
+    const row = box.locator("tr.skyRow").first();
+    await row.click();
+    await expect.poll(() => row.getAttribute("aria-selected")).toBe("true");
+    expect(await box.locator(`circle.skyDot[r='6']`).count()).toBe(1);
   });
 });
 

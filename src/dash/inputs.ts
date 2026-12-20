@@ -31,6 +31,8 @@ export interface InputTarget {
    * このパネルのデータの ID（InputProps.scope。何も選んでいなければ null）を渡す。
    */
   scope?: boolean;
+  /** 対象を選ぶ欄に ID の代わりに出す名前の列の候補（ID が長い表。名前が空の行は ID）。 */
+  names?: string[];
 }
 
 /** 入力の部品。 */
