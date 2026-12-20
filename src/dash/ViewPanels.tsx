@@ -4,6 +4,7 @@
 import { useEffect, type ComponentType, type ReactNode } from "react";
 import { EyeIcon } from "lucide-react";
 import { ActivityIcon, LinkIcon } from "lucide-react"; // MIKAGE とのつながり
+import { ImageIcon } from "lucide-react"; // 画像と地図
 import { Note, Notice } from "@/components/app";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
@@ -19,6 +20,7 @@ import {
 import { FollowFields, FollowView } from "./views/Follow";
 import { ConnectionsFields, ConnectionsView } from "./views/Connections";
 // 画像と地図
+import { ImageView, ImageViewFields } from "./views/ImageView";
 import { Building2Icon, ScanSearchIcon, ShipIcon } from "lucide-react";
 import { AiResultsView, AiResultsViewFields } from "./views/AiResults";
 import { Building3dFields, Building3dView } from "./views/Building3d";
@@ -66,6 +68,7 @@ const BODIES: Record<string, ComponentType<ViewProps>> = {
   // 撮像計画
 
   // 画像と地図
+  image_view: ImageView,
   ai_results: AiResultsView,
   moving: MovingView,
   building_3d: Building3dView,
@@ -84,6 +87,7 @@ const FIELDS: Record<string, ComponentType<ViewFieldsProps>> = {
   // 撮像計画
 
   // 画像と地図
+  image_view: ImageViewFields,
   ai_results: AiResultsViewFields,
   moving: MovingFields,
   building_3d: Building3dFields,
@@ -102,6 +106,7 @@ export const VIEW_ICONS: Record<string, ReactNode> = {
   // 撮像計画
 
   // 画像と地図
+  image_view: <ImageIcon />,
   ai_results: <ScanSearchIcon />,
   moving: <ShipIcon />,
   building_3d: <Building2Icon />,
