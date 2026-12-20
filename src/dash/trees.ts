@@ -139,7 +139,7 @@ function nameLabelOf(byKind: Map<string, TaxClass>, path: string[]): string {
 }
 
 /** 道 path が top かその下か。 */
-const atOrBelow = (path: string[], top: string[]) => top.length <= path.length && top.every((x, i) => path[i] === x);
+export const atOrBelow = (path: string[], top: string[]) => top.length <= path.length && top.every((x, i) => path[i] === x);
 
 /** 段の見出しになりうる言葉すべて（大分類・各段の名前・個体の名前の見出し）。見出しの幅をそろえる（MIKAGE の level_captions）。 */
 export function levelCaptions(master: TaxonomyMaster | null): string[] {
@@ -892,6 +892,8 @@ export const COLUMN_NAMES = {
   image: ["IMAGE_ID", "IMG_ID", "画像ID"],
   request: ["REQUEST_ID", "依頼ID"],
   building: ["BUILDING_ID", "建物ID"],
+  /** 組織の列（組織 ID）。 */
+  org: ["ORG_ID", "ORGANIZATION_ID", "組織ID"],
 } as const;
 
 /** 列の見当（names の順に、大文字・小文字を問わず最初に当たる列。なければ ""）。 */
@@ -930,6 +932,17 @@ function placeSelector(mode: SelectorMode, columns: string[], keep: Partial<Sele
 /** 分類のツリー・衛星（地域・チーム・人・イベントも）の決め方（列の見当つき）。データを絞るだけ。time はデータの期間の列。 */
 export function treeSelector(mode: SelectorMode, columns: string[], keep: Partial<SelectorSpec> = {}, time = ""): SelectorSpec {
   if (mode === "area" || mode === "team" || mode === "event") return placeSelector(mode, columns, keep, time);
+  if (mode === "org") {
+    // 組織の列があればその値で、なければ組織の持つもの（分類の列と個体の列）で
+    const org = guessColumn(columns, COLUMN_NAMES.org);
+    const kind = org ? "" : guessColumn(columns, COLUMN_NAMES.taxonomy);
+    const member = kind ? guessColumn(columns, COLUMN_NAMES.member) : "";
+    const kept = keep.column && columns.includes(keep.column) ? keep.column : "";
+    return {
+      ...newSelector(), mode, column: org || kind || kept, style: "checks", multiple: true, initial: null, by: org || !kind ? "org" : "holding",
+      ...(member ? { member } : {}),
+    };
+  }
   const tax = mode === "taxonomy";
   const column = guessColumn(columns, tax ? COLUMN_NAMES.taxonomy : COLUMN_NAMES.satellite) || (keep.column && columns.includes(keep.column) ? keep.column : "");
   const member = tax ? guessColumn(columns, COLUMN_NAMES.member) : "";
