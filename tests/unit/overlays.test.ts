@@ -6,6 +6,7 @@ import { Resolver, type TableInfo } from "../../src/dash/templates";
 import { BUILDING_COLORS, EVENT_COLORS, OVERLAYS, REVIEW_COLORS, overlayLayer, overlayOf, reliabilityColors } from "../../src/dash/overlays";
 import { configPortals, lookOf, portalRoot, webMapItemUrl, webMapLayers, webMapOverlay, webMapTableName } from "../../src/dash/webmap";
 import { layoutValue, newLayout, parseLayout, webMapsOf } from "../../src/dash/model";
+import { presetRange } from "../../src/dash/selector";
 
 beforeAll(async () => {
   setSqlite(await sqlite3InitModule());
@@ -139,5 +140,43 @@ describe("Web マップの読み方（MIKAGE の core/webmap.py と同じ）", (
     expect(problems).toEqual([]);
     expect(l.webMaps).toEqual([{ url: ITEM, title: "港" }]);
     expect(parseLayout(layoutValue(newLayout()), []).webMaps).toBeUndefined();
+  });
+});
+
+describe("画像・判読の鮮度（ひな形）", () => {
+  it("地名ごとに最後の画像・最後の判読からの日数と古さ（SQLite で実行）", async () => {
+    const { TEMPLATES } = await import("../../src/dash/templates");
+    const t = TEMPLATES.find((x) => x.id === "freshness")!;
+    const r = new Resolver(["TBL_NAMED_AREA", "TBL_IMAGE_CATALOG", "TBL_IMAGE_DONE"].map((k) => T(k)));
+    const m = t.make(r);
+    expect(m.period).toBe("90d");
+    expect(presetRange("90d", Date.UTC(2026, 11, 20, 3))).toEqual(["2026-09-22", "2026-12-20"]);
+    expect(m.data.map((d) => [d.name, d.time])).toEqual([["地名", "-"], ["画像", "ACQUIRED_AT"], ["判読済み", "DONE_AT"]]);
+    const day = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 19).replace("T", " ");
+    const box = (x: number) => `POLYGON ((${x} 35, ${x + 0.1} 35, ${x + 0.1} 35.1, ${x} 35.1, ${x} 35))`;
+    const db = new Database();
+    db.add("地名", ["OBJECTID", "NAMED_AREA_ID", "NAME", "KIND", "SHAPE"].map((c) => col(c)), [
+      [1, "NA-1", "新しい港", "港", box(139)], [2, "NA-2", "古い港", "港", box(140)], [3, "NA-3", "見ていない湾", "海域", box(141)]]);
+    db.add("画像", ["OBJECTID", "IMAGE_ID", "ACQUIRED_AT", "SENSOR", "SHAPE"].map((c) => col(c)), [
+      [1, "I1", day(2), "OPT", box(139.05)], [2, "I2", day(40), "SAR", box(140.05)], [3, "I3", day(10), "SAR", box(139.02)]]);
+    db.add("判読済み", ["IMAGE_ID", "DONE_AT", "DONE_USER"].map((c) => col(c)), [["I3", day(9), "u"], ["I2", day(35), "u"]]);
+    const table = m.panels.find((p) => p.kind === "table")!;
+    const res = db.run(table.text);
+    expect(res.columns).toEqual(["地名", "種類", "最後の画像", "画像からの日数", "最後の判読", "判読からの日数", "判読の鮮度"]);
+    expect(table.rules!.map((x) => [x.column, x.value, x.background])).toEqual([["判読の鮮度", "期間の中になし", "#fee2e2"], ["判読の鮮度", "90 日より前", "#fee2e2"], ["判読の鮮度", "90 日以内", "#fef3c7"]]);
+    // 判読が古い順（判読なしが先）
+    expect(res.rows.map((x) => [x[0], x[3], x[5]])).toEqual([["見ていない湾", null, null], ["古い港", 40, 35], ["新しい港", 2, 9]]);
+    const map = m.panels.find((p) => p.title === "判読の鮮度")!;
+    const shown = db.run(map.text);
+    const at = (n: string) => shown.columns.indexOf(n);
+    expect(shown.rows.map((x) => [x[at("NAME")], x[at("画像の鮮度")], x[at("判読の鮮度")]]).sort()).toEqual([
+      ["古い港", "90 日以内", "90 日以内"], ["新しい港", "7 日以内", "30 日以内"], ["見ていない湾", "期間の中になし", "期間の中になし"]]);
+    expect(map.map[0]).toMatchObject({ color: "判読の鮮度", icons: { 期間の中になし: { color: "#6b7280" } } });
+    const stale = m.panels.find((p) => p.title === "判読が 30 日以上ない地名")!;
+    expect(db.run(stale.text).rows[0][0]).toBe(2);
+    db.close();
+    // 判読済みの表がなければ画像だけ
+    const only = t.make(new Resolver(["TBL_NAMED_AREA", "TBL_IMAGE_CATALOG"].map((k) => T(k))));
+    expect(only.panels.map((p) => p.title)).toEqual(["地名の種類", "画像が 30 日以上ない地名", "画像の鮮度", "しばらく見ていない地名（古い順）"]);
   });
 });

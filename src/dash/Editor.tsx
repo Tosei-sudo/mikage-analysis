@@ -482,7 +482,7 @@ export function SettingsDialog() {
               {THEMES.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
             </NativeSelect>
           </FieldRow>
-          <FieldRow label="期間の切り替え" note="上の欄に「すべて・今日・7 日・30 日・今月・今年・期間を指定」。データのパネルを、データごとの日時の列（「データ…」で変更可能）で絞る">
+          <FieldRow label="期間の切り替え" note="上の欄に「すべて・今日・7 日・30 日・90 日・今月・今年・期間を指定」。データのパネルを、データごとの日時の列（「データ…」で変更可能）で絞る">
             <NativeSelect size="sm" value={period} aria-label="期間の切り替え" onChange={(e) => setPeriod(e.target.value)}>
               {PERIOD_STARTS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
             </NativeSelect>

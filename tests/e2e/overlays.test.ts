@@ -177,3 +177,41 @@ describe("MIKAGE の重ねるレイヤー", () => {
     expect(errors).toEqual([]);
   });
 });
+
+describe("画像・判読の鮮度（ひな形）", () => {
+  it("地名ごとに最後の画像・最後の判読からの日数で塗る。一覧は古い順、数はしばらく見ていない地名", async () => {
+    await page.evaluate(() => (window as unknown as Win).__analysis.dash.close(true));
+    await page.click("#dashTemplates");
+    await page.click(".dashTemplate[data-template=freshness]");
+    await page.waitForSelector("section[data-panel=t6]");
+    await page.waitForFunction(() => Object.values((window as unknown as Win).__analysis.dash.dataResults.value as Record<string, { state: string }>).filter((x) => x.state === "done").length === 3, null, { timeout: 60_000 });
+    await settled();
+    const r = await results();
+    expect(Object.entries(r).filter(([, x]) => x.error)).toEqual([]);
+    // 地名（有効なもの）すべてに鮮度。地図の色の列と一覧の行の数が合う
+    // 期間ははじめ 90 日（画像・判読済みの日時で絞る。地名は絞らない）
+    expect(await page.evaluate(() => (window as unknown as Win).__analysis.dash.period.value)).toBe("90d");
+    expect(await page.getAttribute(".dashPeriod button:has-text('90 日')", "aria-pressed")).toBe("true");
+    const areas = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.dataResults.value as Record<string, { rows: number }>)["地名"].rows);
+    expect(areas).toBeGreaterThan(0);
+    for (const id of ["t4", "t5"]) {
+      const a = r[id].answer!;
+      expect(a.rows.length, id).toBe(areas);
+      const by = a.columns.indexOf(id === "t4" ? "画像の鮮度" : "判読の鮮度");
+      for (const row of a.rows) expect(["7 日以内", "30 日以内", "90 日以内", "90 日より前", "期間の中になし"], id).toContain(row[by]);
+    }
+    const list = r.t6.answer!;
+    expect(list.rows.length).toBe(areas);
+    const days = list.rows.map((x) => x[list.columns.indexOf("判読からの日数")] as number | null).map((x) => x ?? 99999);
+    expect(days).toEqual([...days].sort((x, y) => y - x));
+    // 数 = 判読が 30 日以上ない（または期間の中にない）地名
+    expect(Number(r.t3.answer!.rows[0][0])).toBe(days.filter((x) => x >= 30).length);
+    const img = list.rows.map((x) => x[list.columns.indexOf("画像からの日数")] as number | null).map((x) => x ?? 99999);
+    expect(Number(r.t2.answer!.rows[0][0])).toBe(img.filter((x) => x >= 30).length);
+    // 模擬サーバーの画像は最近のもの → 画像の新しい地名がある
+    expect(img.some((x) => x < 30)).toBe(true);
+    expect(await page.locator("section[data-panel=t4] .ol-viewport").count()).toBe(1);
+    expect(writes).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+});
