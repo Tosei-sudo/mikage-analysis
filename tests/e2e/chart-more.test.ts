@@ -85,6 +85,9 @@ describe("タイムライン（MIKAGE の表から）", () => {
       await page.waitForFunction(() => document.querySelectorAll("[role=menu]").length === 0);
       await settled();
     }
+    // データを足すとつなぐ列を自動で足し、問い直す: 落ち着いてから
+    await page.waitForTimeout(500);
+    await settled();
     const r = await results();
     expect(Object.values(r).filter((x) => x.state === "error")).toEqual([]);
     const data = await page.evaluate(() => (window as unknown as Win).__analysis.dash.layout.value.data.map((d) => d.name));
@@ -97,7 +100,10 @@ describe("タイムライン（MIKAGE の表から）", () => {
     // 見本のデータは撮像依頼だけ記録あり（撮像予定・衛星の障害は空: 「データなし」）
     await chartReady(page, scope(req.id));
     expect(r[req.id]?.rows).toBeGreaterThan(1);
-    for (const t of ["衛星の障害の期間", "地点ごとの撮像予定"]) expect(r[(await panelOf(t))!.id]?.state, t).toBe("done");
+    for (const t of ["衛星の障害の期間", "地点ごとの撮像予定"]) {
+      const id = (await panelOf(t))!.id;
+      await expect.poll(async () => (await results())[id]?.state, { timeout: 30_000 }).toBe("done");
+    }
   });
 
   it("帯を押すとその記録を選び、同じデータのパネルを絞る", async () => {
