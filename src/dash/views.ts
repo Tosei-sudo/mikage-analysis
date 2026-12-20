@@ -1,0 +1,125 @@
+// ダッシュボードの表示の部品（MIKAGE にある表示をダッシュボードで: 撮像の機会・画像を見る・対象物の流れ・分担の状況 …。
+// 設計 https://claude.ai/artifact/MPgqU5GP6bq2HtiNpbFUCk、tsudo 2026-12-20「ほな全部作って」）。見るだけで、書かない。
+// パネルの種類は 1 つ（view。p.view = {part, column?, opts?}）。部品はこの一覧に 1 行ずつ。
+// ページだけで出せる部品（計算をこのページでするもの）と、MIKAGE の表示の窓口（mikage/view/<部品>/…。QGIS_SKYWATCH の
+// mikage/core/dash_views）に聞く部品（QGIS で今開いているもの・MIKAGE が画像のファイルから作る絵・CORS のないファイルなど）がある。
+// 窓口の絵（タイル・切り出し）はブラウザに残らない（no-store）。ページはメモリだけに持つ（viewBlob → URL.createObjectURL）。
+//
+// 部品を足すとき（1 部品 1 行ずつ、自分の見出しの下に）:
+//   ページ: このファイルの VIEW_PARTS に 1 行、ViewPanels.tsx の BODIES に 1 行（本体は views/<名前>.tsx）、
+//           見え方の編集欄があれば FIELDS に 1 行、アイコンは VIEW_ICONS に 1 行
+//   MIKAGE（mikage: true の部品）: core/dash_views/<名前>.py と、core/dash_views/__init__.py の PARTS に 1 行。
+//           QGIS にしかないものは ui/dash_views_web.py の LOOKS に 1 行（部品からは ask.qgis）
+//   見え方（opts）は部品が自分で読む（model.ts は JSON として大きさだけ確かめる）。既存の地図の描き方・グラフの形に
+//   足すほうが自然なもの（地図に重ねる絵・新しいグラフ）は、ここではなくそちらに足す。
+// DOM なし（単体テストが読む）。
+import { signal } from "@preact/signals-react";
+import { windowFetch, windowJson } from "../core/mikage";
+import type { InputTarget } from "./inputs";
+
+/** 頼みが通らなかったとき（MIKAGE の理由をそのまま）。 */
+export class ViewError extends Error {}
+
+const BASE = "mikage/view/";
+
+/** 部品の分け方（「パネルを追加 ▸ MIKAGE の表示」の見出し。この順）。 */
+export type ViewGroup = "link" | "plan" | "image" | "obs" | "general";
+export const VIEW_GROUPS: [ViewGroup, string][] = [
+  ["link", "MIKAGE とのつながり"], ["plan", "撮像計画"], ["image", "画像と地図"], ["obs", "観測記録と基礎情報"], ["general", "見せ方"],
+];
+
+/** 表示の部品。 */
+export interface ViewPart {
+  /** 部品の名前（パネルの view.part。MIKAGE に聞く部品は mikage/view/<id>/… も）。英小文字・数字・_。 */
+  id: string;
+  label: string;
+  /** 「パネルを追加」の説明。 */
+  hint: string;
+  group: ViewGroup;
+  /** 既定の大きさ（列・段）。 */
+  size: [number, number];
+  /** MIKAGE の表示の窓口に聞く（MIKAGE から開いたときだけ出す）。false はページだけで出せる。 */
+  mikage: boolean;
+  /** 対象（ほかのパネルで選ぶもの。入力の部品と同じ: inputs.ts の imageTarget など）。null はなし。 */
+  target: InputTarget | null;
+}
+
+/** 部品（1 行 1 部品。並びは見出しごとに「パネルを追加 ▸ MIKAGE の表示」の順）。 */
+export const VIEW_PARTS: ViewPart[] = [
+  // MIKAGE とのつながり（連動・分担・通知・接続）
+
+  // 撮像計画
+
+  // 画像と地図
+
+  // 観測記録と基礎情報
+
+  // 見せ方
+];
+
+export const viewPart = (id: string | undefined): ViewPart | null => VIEW_PARTS.find((x) => x.id === id) ?? null;
+
+/** 「パネルを追加」に出す部品（見出しの順）。MIKAGE に聞く部品は、MIKAGE から開いて表示の窓口があるときだけ。 */
+export function offeredViews(windowOn: boolean, parts: ViewPart[] = VIEW_PARTS): { group: ViewGroup; label: string; parts: ViewPart[] }[] {
+  return VIEW_GROUPS.map(([group, label]) => ({ group, label, parts: parts.filter((x) => x.group === group && (windowOn || !x.mikage)) })).filter((g) => g.parts.length);
+}
+
+// ---- 表示の窓口 --------------------------------------------------------------------------------------
+
+/** 部品の今の様子（GET mikage/view/state の parts の 1 つ。ほかの値は部品ごと）。 */
+export interface ViewPartState {
+  label: string;
+  ok: boolean;
+  why: string;
+  [key: string]: unknown;
+}
+
+export interface ViewState {
+  /** 何も出せない理由（"" は出せる）。 */
+  problem: string;
+  parts: Record<string, ViewPartState>;
+}
+
+/** 窓口のアドレスの問い（値が null・undefined・"" の名前は付けない）。 */
+export type ViewQuery = Record<string, string | number | boolean | null | undefined>;
+
+/** 部品の窓口のアドレス（mikage/view/<part>/<path>?<query>。ページからの相対）。 */
+export function viewUrl(part: string, path: string, query: ViewQuery = {}): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) if (v !== null && v !== undefined && v !== "") q.set(k, String(v));
+  const s = q.toString();
+  return `${BASE}${encodeURIComponent(part)}/${path.replace(/^\/+/, "")}${s ? `?${s}` : ""}`;
+}
+
+const fail = (m: string) => new ViewError(m);
+
+/** 部品への頼み（body なしは GET、ありは POST）: JSON の答え。 */
+export function viewCall<T>(part: string, path: string, body?: unknown, query: ViewQuery = {}): Promise<T> {
+  return windowJson<T>(viewUrl(part, path, query), body, fail);
+}
+
+/** 部品の絵（GET。タイル・切り出し）: Blob（ブラウザには残らない。表示は URL.createObjectURL、要らなくなったら revoke）。 */
+export async function viewBlob(part: string, path: string, query: ViewQuery = {}): Promise<Blob> {
+  return (await windowFetch(viewUrl(part, path, query), undefined, fail)).blob();
+}
+
+/** 表示の窓口の様子（開いたときに 1 回。MIKAGE に聞く部品のパネルが読む）。 */
+export const viewState = signal<ViewState | null>(null);
+export const viewStateError = signal("");
+let asking: Promise<void> | null = null;
+
+export function loadViewState(force = false): Promise<void> {
+  if (asking && !force) return asking;
+  if (viewState.peek() && !force) return Promise.resolve();
+  asking = (async () => {
+    try {
+      viewState.value = await windowJson<ViewState>(`${BASE}state`, undefined, fail);
+      viewStateError.value = "";
+    } catch (e) {
+      viewStateError.value = (e as Error).message;
+    } finally {
+      asking = null;
+    }
+  })();
+  return asking;
+}
