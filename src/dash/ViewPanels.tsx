@@ -4,7 +4,7 @@
 import { useEffect, type ComponentType, type ReactNode } from "react";
 import { EyeIcon } from "lucide-react";
 import { ActivityIcon, BellIcon, LinkIcon, UsersRoundIcon } from "lucide-react"; // MIKAGE とのつながり
-import { CalendarClockIcon, SatelliteIcon } from "lucide-react"; // 撮像計画
+import { CalendarClockIcon, CalendarX2Icon, GaugeIcon, SatelliteIcon } from "lucide-react"; // 撮像計画
 import { ImageIcon } from "lucide-react"; // 画像と地図
 import { MessagesSquareIcon } from "lucide-react"; // 見せ方
 import { MapPinnedIcon, NetworkIcon } from "lucide-react"; // 見せ方（地図の分析・ネットワーク図）
@@ -16,6 +16,8 @@ import type { Panel } from "./model";
 import * as st from "./state";
 import type { TargetRow } from "./inputs";
 import { useTargets } from "./InputPanels";
+import { HardRequestsView } from "./views/HardRequests";
+import { LimitSimView } from "./views/LimitSim";
 import {
   VIEW_GROUPS, VIEW_PARTS, type ViewPart, type ViewPartState, type ViewQuery, loadViewState, viewBlob, viewCall, viewPart, viewState, viewStateError,
 } from "./views";
@@ -83,6 +85,8 @@ const BODIES: Record<string, ComponentType<ViewProps>> = {
   // 撮像計画
   plan_access: PlanAccess,
   next_shot: NextShot,
+  limit_sim: LimitSimView,
+  hard_requests: HardRequestsView,
 
   // 画像と地図
   image_view: ImageView,
@@ -134,6 +138,8 @@ export const VIEW_ICONS: Record<string, ReactNode> = {
   // 撮像計画
   plan_access: <SatelliteIcon />,
   next_shot: <CalendarClockIcon />,
+  limit_sim: <GaugeIcon />,
+  hard_requests: <CalendarX2Icon />,
 
   // 画像と地図
   image_view: <ImageIcon />,

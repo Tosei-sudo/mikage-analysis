@@ -15,7 +15,7 @@
 // DOM なし（単体テストが読む）。
 import { signal } from "@preact/signals-react";
 import { windowFetch, windowJson } from "../core/mikage";
-import { imageTarget, type InputTarget } from "./inputs";
+import { imageTarget, type InputTarget, requestTarget } from "./inputs";
 
 /** 頼みが通らなかったとき（MIKAGE の理由をそのまま）。 */
 export class ViewError extends Error {}
@@ -55,6 +55,8 @@ export const VIEW_PARTS: ViewPart[] = [
   // 撮像計画
   { id: "plan_access", label: "撮像の機会", hint: "地点・地域のこの先 N 日に撮れる回を、衛星 × 時刻の帯と一覧で（MIKAGE の撮像計画と同じ計算）。押すと撮像範囲を地図に", group: "plan", size: [8, 9], mikage: false, target: { word: "関心地域", kind: "TBL_NAMED_AREA", role: "id", guesses: ["NAMED_AREA_ID", "AREA_ID"], most: 20, optional: true } },
   { id: "next_shot", label: "次に撮れる日", hint: "関心地域ごとに、次に撮れるまでの時間を光学（雲を見込む）・SAR に分けて。地図を待ちの長さで色分け", group: "plan", size: [6, 9], mikage: false, target: { word: "関心地域", kind: "TBL_NAMED_AREA", role: "id", guesses: ["NAMED_AREA_ID", "AREA_ID"], most: 5000, optional: true, scope: true } },
+  { id: "limit_sim", label: "上限シミュレーション", hint: "システムの 1 日の上限・使うシステムを変えると、今後の日に枠超過・次のシステムへ回送・期限切れが何件か（MIKAGE の「上限シミュレーション」と同じ計算。台帳には書かない）。期限切れの依頼を押すと選択", group: "plan", size: [10, 11], mikage: false, target: requestTarget(5000, { scope: true }) },
+  { id: "hard_requests", label: "撮れそうにない依頼", hint: "期間内1回の依頼ごとに、期限までに採用になる見込み（設定の上限で期限まで試算）。期限切れになる依頼を赤で先頭に。押すと選択（撮像依頼の詳細で直す）。ほかのパネルの選択で絞る", group: "plan", size: [7, 10], mikage: false, target: requestTarget(5000, { scope: true }) },
 
   // 画像と地図
   { id: "image_view", label: "画像を見る", hint: "選んだ画像（QGIS で開いている画像も）を地図に。MIKAGE の画像補正・2 時期のスワイプ・押した点（範囲）のスペクトルのグラフ・影から高さ（MIKAGE が GDAL で読む。NITF・SICD も）", group: "image", size: [9, 12], mikage: true, target: { ...imageTarget(50), optional: true } },

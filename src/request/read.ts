@@ -3,6 +3,7 @@
 // チームの配分とチームの木）。ArcGIS へは query とレイヤーの情報だけ。読んだものはメモリにだけ持つ。
 import { esri, layerInfo } from "../core/esri.js";
 import { S } from "../core/data.js";
+import { lookAheadDays } from "./chances";
 import { horizonDays } from "./simulate";
 import type { ImagingRequest } from "./model";
 import { QuotaData, quotasOf, windowOf, type HistoryRow, type ShotRow } from "./quota";
@@ -36,6 +37,8 @@ export interface RequestStore {
   quotas: Src | null;
   shares: Src | null;
   groups: Src | null;
+  /** 期間内1回の残りの撮像機会を見る日数（lookAheadDays。0 は見ない）。 */
+  lookAhead: number;
 }
 
 const sourcesOf = (kind: string): Src[] =>
@@ -45,6 +48,12 @@ const STORE_AT = /^requestStores\[(\d+)\]/;
 
 /** 設定ファイルの撮像依頼の台帳（URL のあるもの、設定ファイルの順）。 */
 export function requestStores(): RequestStore[] {
+  const raw = (S.cfg as { raw?: Record<string, unknown> } | null)?.raw ?? {};
+  const given = Array.isArray(raw.requestStores) ? (raw.requestStores as unknown[]) : [];
+  const lookAhead = (index: number) => {
+    const v = given[index];
+    return lookAheadDays(v && typeof v === "object" ? (v as Record<string, unknown>).lookAheadDays : undefined);
+  };
   const of = (kind: string, index: number) => sourcesOf(kind).find((s) => STORE_AT.exec(s.at)?.[1] === String(index)) ?? null;
   return sourcesOf("TBL_IMAGING_REQUEST").flatMap((requests) => {
     const m = STORE_AT.exec(requests.at);
@@ -53,7 +62,7 @@ export function requestStores(): RequestStore[] {
     return [{
       index, label: requests.label || `撮像依頼の台帳 ${index + 1}`, requests,
       history: of("TBL_REQUEST_HISTORY", index), shots: of("TBL_REQUEST_SHOT", index), quotas: of("TBL_IMAGING_QUOTA", index),
-      shares: of("TBL_QUOTA_SHARE", index), groups: of("TBL_REQUEST_GROUP", index),
+      shares: of("TBL_QUOTA_SHARE", index), groups: of("TBL_REQUEST_GROUP", index), lookAhead: lookAhead(index),
     }];
   });
 }

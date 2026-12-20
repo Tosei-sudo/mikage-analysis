@@ -1,0 +1,163 @@
+// 表示の部品「上限シミュレーション」（A6）と「撮れそうにない依頼」（B3）: 模擬サーバーの撮像依頼の台帳・出力履歴・年間撮像上限・
+// 衛星カタログ・障害情報をこのページが読み（query だけ）、MIKAGE の日次の計算と同じ計算（衛星のパスで割り当て）で試算する。
+// MIKAGE が同じ表を上限シミュレーションの画面と同じに読んで回した答え（tests/e2e/limit_check.py）と、合計・期限切れが同じかを見る。
+// ArcGIS へは書かない。
+import { spawn, type ChildProcess } from "node:child_process";
+import { join, resolve } from "node:path";
+import { chromium, type Browser, type Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { notARead } from "./reads";
+
+const DIST = join(__dirname, "..", "..", "dist", "index.html");
+const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
+const PYTHON = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
+let browser: Browser;
+let page: Page;
+let server: ChildProcess;
+const errors: string[] = [];
+const writes: string[] = [];
+
+function start(): Promise<string> {
+  server = spawn(PYTHON, ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", inject("config")], { cwd: DIR, stdio: ["ignore", "pipe", "inherit"] });
+  return new Promise((ok, fail) => {
+    let out = "";
+    server.stdout!.on("data", (b: Buffer) => {
+      out += b.toString();
+      const m = out.match(/http:\/\/127\.0\.0\.1:\d+\/\S+\//);
+      if (m) ok(m[0]);
+    });
+    server.on("exit", (code) => fail(new Error(`analysis_server が終わった（${code}）`)));
+    setTimeout(() => fail(new Error("analysis_server が 20 秒で立たない")), 20_000);
+  });
+}
+
+interface PyLimits { requests: number; satellites: number; base: [string, number][]; trial: [string, number][]; expired: string[] }
+
+/** MIKAGE（の上限シミュレーション）が模擬サーバーの表を読んで回した答え。 */
+function mikageLimits(ask: { start: string; days: number; now: number; change: Record<string, unknown> }): Promise<PyLimits> {
+  return new Promise((ok, fail) => {
+    const py = spawn(PYTHON, [join(__dirname, "limit_check.py")], { env: { ...process.env, MIKAGE_DIR: DIR }, stdio: ["pipe", "pipe", "pipe"] });
+    let out = "";
+    let err = "";
+    py.stdout.on("data", (b: Buffer) => { out += b.toString(); });
+    py.stderr.on("data", (b: Buffer) => { err += b.toString(); });
+    py.on("exit", (code) => (code === 0 ? ok(JSON.parse(out) as PyLimits) : fail(new Error(`limit_check.py（${code}）: ${err}`))));
+    py.stdin.end(JSON.stringify({ config: inject("config"), ...ask }));
+  });
+}
+
+type Win = { __analysis: { S: { cfg: unknown }; dash: Record<string, { value: unknown }> } };
+
+/** 合計の表: 項目 → [設定の値, 試算, 差]。 */
+async function sums(): Promise<Record<string, [number, number, string]>> {
+  const rows = await page.locator(".limitSum tbody tr").evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent ?? "")));
+  return Object.fromEntries(rows.map(([label, b, t, d]) => [label, [Number(b), Number(t), d]]));
+}
+
+beforeAll(async () => {
+  const url = await start();
+  browser = await chromium.launch();
+  page = await browser.newPage({ viewport: { width: 1400, height: 950 } });
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("request", (r) => {
+    const w = notARead(r);
+    if (w) writes.push(w);
+  });
+  await page.goto(url);
+  await page.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
+  await page.click("#viewDashboard");
+  await page.click("#dashNew").catch(() => undefined);
+});
+afterAll(async () => {
+  await browser?.close();
+  server?.kill();
+});
+
+describe("上限シミュレーション", () => {
+  it("パネルを追加 ▸ 表示 ▸ 上限シミュレーション: 設定の値のシステムの表", async () => {
+    await page.click("#dashAddPanel");
+    await page.click("#addView-limit_sim");
+    await page.waitForSelector(".limitSim");
+    const systems = await page.locator(".limitSystems tbody tr").evaluateAll((trs) => trs.map((tr) => tr.getAttribute("data-system")));
+    expect(systems).toEqual(["MOCK-OPT", "MOCK-SAR"]);
+    expect(await page.locator(".limitSystems tr[data-system=MOCK-OPT] input[aria-label$=件数上限]").inputValue()).toBe("10");
+  });
+
+  it("試算: 設定の値と試算の合計・期限切れが MIKAGE と同じ（衛星のパスで割り当て）", async () => {
+    // MOCK-OPT の件数上限を 1 に（ほかは設定の値）
+    const inputs = page.locator(".limitSystems tr[data-system=MOCK-OPT] input");
+    const values = await inputs.evaluateAll((xs) => xs.map((x) => (x as HTMLInputElement).value));
+    const num = (v: string) => (v.trim() === "" ? null : Number(v));
+    await inputs.nth(0).fill("1");
+    const start = await page.locator(".limitSim input[aria-label=開始日]").inputValue();
+    const now = Date.now();
+    await page.click(".limitSim button[data-act=run]");
+    await page.waitForSelector(".limitSimStatus");
+    expect(await page.locator(".limitSimStatus").textContent()).toMatch(/から 14 日・依頼 \d+ 件で試算（台帳への書き込みなし）/);
+    const py = await mikageLimits({
+      start, days: 14, now,
+      change: { "MOCK-OPT": { enabled: true, count: 1, scenes: num(values[1]), quota: Object.fromEntries([["定点", num(values[2])], ["臨時", num(values[3])]].filter(([, v]) => v !== null)) } },
+    });
+    expect(py.satellites).toBeGreaterThan(0);
+    expect(py.trial).not.toEqual(py.base); // 件数上限 1 で回送が出る
+    const s = await sums();
+    expect(Object.keys(s)).toEqual(py.base.map(([label]) => label));
+    expect(Object.fromEntries(Object.entries(s).map(([k, [b]]) => [k, b]))).toEqual(Object.fromEntries(py.base));
+    expect(Object.fromEntries(Object.entries(s).map(([k, [, t]]) => [k, t]))).toEqual(Object.fromEntries(py.trial));
+    expect(s["採用"][0]).toBeGreaterThan(0);
+    await page.click(".limitSim [role=tab]:has-text('期限切れ')");
+    const expired = await page.locator(".limitExpired tbody tr").evaluateAll((trs) => trs.map((tr) => tr.getAttribute("data-request")));
+    expect([...expired].sort()).toEqual(py.expired);
+    await page.click(".limitSim [role=tab]:has-text('合計')");
+    await page.click(".limitSim button:has-text('設定の値に戻す')");
+  });
+
+  it("システムを使わないと採用が 0 に。日ごと・設定の値に戻す", async () => {
+    // 両方のシステムを使わない: 採用は 0、ほかの見送りへ
+    for (const sys of ["MOCK-OPT", "MOCK-SAR"]) await page.locator(`.limitSystems tr[data-system=${sys}] button[role=checkbox]`).click();
+    await page.click(".limitSim button[data-act=run]");
+    await expect.poll(async () => (await sums())["採用"][1]).toBe(0);
+    const s = await sums();
+    expect(s["該当システムなし"][1]).toBeGreaterThanOrEqual(s["該当システムなし"][0]);
+    // 日ごと（14 日）
+    await page.click(".limitSim [role=tab]:has-text('日ごと')");
+    expect(await page.locator(".limitDays tbody tr").count()).toBe(14);
+    // 設定の値に戻す
+    await page.click(".limitSim button:has-text('設定の値に戻す')");
+    expect(await page.locator(".limitSystems button[role=checkbox][data-state=checked]").count()).toBe(2);
+  });
+
+  it("期限切れの依頼を押すと選択に", async () => {
+    await page.click(".limitSim button[data-act=run]");
+    await page.click(".limitSim [role=tab]:has-text('期限切れ')");
+    const row = page.locator(".limitExpired tbody tr").first();
+    if (await row.count()) {
+      const id = await row.getAttribute("data-request");
+      await row.click();
+      await expect.poll(async () => page.evaluate(() => ((window as unknown as Win).__analysis.dash.selections.value as { tuples: unknown[][] }[]).flatMap((x) => x.tuples.map((t) => String(t[0]))))).toEqual([id]);
+      await page.keyboard.press("Escape");
+    }
+  });
+});
+
+describe("撮れそうにない依頼", () => {
+  it("期間内1回の依頼ごとの見込み（期限切れが先頭）", async () => {
+    await page.click("#dashAddPanel");
+    await page.click("#addView-hard_requests");
+    await page.waitForSelector(".hardStatus", { timeout: 60_000 });
+    expect(await page.locator(".hardStatus").textContent()).toMatch(/から \d+ 日・設定の値で試算（台帳への書き込みなし）/);
+    await page.locator(".hardRequests input[type=checkbox]").check();
+    const outlooks = await page.locator(".hardRow").evaluateAll((xs) => xs.map((x) => x.getAttribute("data-outlook")));
+    expect(outlooks.length).toBeGreaterThan(0);
+    const rank = (o: string | null) => (o === "期限切れ" ? 0 : o === "未定" ? 1 : 2);
+    expect(outlooks.map(rank)).toEqual([...outlooks.map(rank)].sort());
+    const bad = outlooks.filter((o) => o === "期限切れ").length;
+    expect(await page.locator(".hardCount").textContent()).toBe(`期限切れの見込み ${bad} 件`);
+  });
+
+  it("ArcGIS へは書かない・誤りなし", () => {
+    expect(writes).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+});
