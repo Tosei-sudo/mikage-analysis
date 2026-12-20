@@ -1204,11 +1204,14 @@ export function blankTree(mode: TreeMode): Panel {
   const names: readonly string[] = {
     taxonomy: COLUMN_NAMES.taxonomy, satellite: COLUMN_NAMES.satellite, area: [...COLUMN_NAMES.areaId, ...COLUMN_NAMES.areaOid, ...COLUMN_NAMES.areaName, ...COLUMN_NAMES.shape],
     team: [...COLUMN_NAMES.team, ...COLUMN_NAMES.person], event: [...COLUMN_NAMES.record, ...COLUMN_NAMES.image, ...COLUMN_NAMES.request, ...COLUMN_NAMES.building],
+    org: [...COLUMN_NAMES.org, ...COLUMN_NAMES.taxonomy],
   }[mode];
-  const data = layout.peek().data.find((d) => guessColumn(store.columns(d.name), names))?.name ?? layout.peek().data[0]?.name ?? "";
+  // 組織は組織の列のあるデータを先に（なければ分類の列のあるデータ）
+  const tiers = mode === "org" ? [COLUMN_NAMES.org, names] : [names];
+  const data = tiers.map((n) => layout.peek().data.find((d) => guessColumn(store.columns(d.name), n))?.name).find(Boolean) ?? layout.peek().data[0]?.name ?? "";
   const p = blankPanel("selector");
   const [w, h] = [3, 6];
-  const title = { taxonomy: "分類", satellite: "衛星", area: "地域", team: "チーム・人", event: "イベント" }[mode];
+  const title = { taxonomy: "分類", satellite: "衛星", area: "地域", team: "チーム・人", event: "イベント", org: "組織" }[mode];
   return { ...p, ...freeSpot(layout.peek().panels, w, h), w, h, data, title, selector: treeSelector(mode, store.columns(data), {}, data ? timeColumnOf(data) : "") };
 }
 

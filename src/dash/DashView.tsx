@@ -2,7 +2,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import {
   ArrowLeftIcon, CopyIcon, DatabaseIcon, EllipsisIcon, ExpandIcon, HouseIcon, LayoutTemplateIcon, LinkIcon, Minimize2Icon, PencilIcon, PlusIcon, Redo2Icon, RefreshCwIcon,
-  SettingsIcon, ShrinkIcon, SparklesIcon, StarIcon, Undo2Icon, XIcon, AlignHorizontalSpaceAroundIcon, MessageSquareTextIcon, ListTreeIcon, SatelliteIcon, MapPinnedIcon, UsersIcon, SirenIcon, OrbitIcon,
+  SettingsIcon, ShrinkIcon, SparklesIcon, StarIcon, Undo2Icon, XIcon, AlignHorizontalSpaceAroundIcon, MessageSquareTextIcon, ListTreeIcon, SatelliteIcon, MapPinnedIcon, UsersIcon, SirenIcon, NetworkIcon, OrbitIcon,
   CalendarRangeIcon, IdCardIcon, MapPinIcon, ActivityIcon, ImagesIcon, ClipboardCheckIcon, UserCheckIcon, ListChecksIcon, NotebookPenIcon, PenLineIcon,
 } from "lucide-react";
 // 段 3 の入力の部品のアイコン
@@ -44,6 +44,7 @@ import { ReportDialog } from "./ReportDialog";
 import { GoalBody } from "./GoalPanel";
 import { ImageCardsBody, SatStatusBody } from "./MikageViews";
 import { addImageCards, addInput, addSatelliteStatus, addView } from "./mikage-views";
+import { MasterCardBody, MasterCardMenu } from "./MasterCards";
 import { InputBody } from "./InputPanels";
 import { ViewBody, viewIcon } from "./ViewPanels";
 import { offeredViews } from "./views";
@@ -323,6 +324,7 @@ function KindBody({ p, a, r }: { p: Panel; a: Answer; r: st.PanelResult }) {
     case "obsUnusual": return <UnusualBody p={p} a={a} r={r} />;
     case "obsChange": return <ChangeBody p={p} a={a} r={r} />;
     case "obsParts": return <PartsBody p={p} a={a} r={r} />;
+    case "masterCard": return <MasterCardBody p={p} a={a} r={r} />;
   }
 }
 
@@ -567,7 +569,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
               <DropdownMenuLabel className="text-xs text-muted-foreground">MIKAGE</DropdownMenuLabel>
               {MIKAGE_PARTS.map(([k, label, hint]) => (
                 <DropdownMenuItem key={k} className="mikagePart" title={hint} disabled={!st.layout.value.data.length} onSelect={() => { st.editorPanel.value = st.blankTree(k); }}>
-                  {{ taxonomy: <ListTreeIcon />, satellite: <SatelliteIcon />, area: <MapPinnedIcon />, team: <UsersIcon />, event: <SirenIcon /> }[k]}{label}
+                  {{ taxonomy: <ListTreeIcon />, satellite: <SatelliteIcon />, area: <MapPinnedIcon />, team: <UsersIcon />, event: <SirenIcon />, org: <NetworkIcon /> }[k]}{label}
                 </DropdownMenuItem>
               ))}
               <DropdownMenuItem id="addCalendar" className="mikagePart"
@@ -577,6 +579,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
               </DropdownMenuItem>
               <TimelineMenu />
               <FunnelItem />
+              <MasterCardMenu />
               <DropdownMenuItem id="addOverlays" className="mikagePart"
                 title="画像の評価・不可範囲・建物・ジオフェンス・参考情報・イベントの範囲・撮像依頼と ArcGIS Web マップのレイヤーを MIKAGE・Web マップと同じ色で重ねた地図"
                 onSelect={() => { overlayAddOpen.value = true; }}>

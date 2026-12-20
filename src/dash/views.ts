@@ -15,7 +15,7 @@
 // DOM なし（単体テストが読む）。
 import { signal } from "@preact/signals-react";
 import { windowFetch, windowJson } from "../core/mikage";
-import { imageTarget, type InputTarget } from "./inputs";
+import { imageTarget, obsTarget, type InputTarget, requestTarget } from "./inputs";
 
 /** 頼みが通らなかったとき（MIKAGE の理由をそのまま）。 */
 export class ViewError extends Error {}
@@ -57,6 +57,8 @@ export const VIEW_PARTS: ViewPart[] = [
   { id: "next_shot", label: "次に撮れる日", hint: "関心地域ごとに、次に撮れるまでの時間を光学（雲を見込む）・SAR に分けて。地図を待ちの長さで色分け", group: "plan", size: [6, 9], mikage: false, target: { word: "関心地域", kind: "TBL_NAMED_AREA", role: "id", guesses: ["NAMED_AREA_ID", "AREA_ID"], most: 5000, optional: true, scope: true } },
   { id: "sat_pass", label: "衛星パス", hint: "衛星の地上軌跡と撮像可能な範囲（最小〜最大のオフナディア角）を地図に。時点の前後・期間、‹ › で時刻を送る・今に追従（MIKAGE の衛星パスと同じ計算）。ほかのパネルで選んだ衛星を描く", group: "plan", size: [6, 7], mikage: false, target: { word: "衛星", kind: "TBL_SATELLITE", role: "name", guesses: ["SAT_NAME", "衛星"], most: 30, optional: true } },
   { id: "sky", label: "天空図", hint: "見通しの対象から見た空（上が北・中心が真上）に、窓（点が見える方向）と期間の撮像機会（窓に入る回・外の回）を。MIKAGE の見通しと同じ計算（MIKAGE が計算）", group: "plan", size: [7, 8], mikage: true, target: { word: "見通しの対象", kind: "TBL_SIGHT_TARGET", role: "id", guesses: ["TARGET_ID"], most: 1, optional: false, names: ["TARGET_NAME"] } },
+  { id: "limit_sim", label: "上限シミュレーション", hint: "システムの 1 日の上限・使うシステムを変えると、今後の日に枠超過・次のシステムへ回送・期限切れが何件か（MIKAGE の「上限シミュレーション」と同じ計算。台帳には書かない）。期限切れの依頼を押すと選択", group: "plan", size: [10, 11], mikage: false, target: requestTarget(5000, { scope: true }) },
+  { id: "hard_requests", label: "撮れそうにない依頼", hint: "期間内1回の依頼ごとに、期限までに採用になる見込み（設定の上限で期限まで試算）。期限切れになる依頼を赤で先頭に。押すと選択（撮像依頼の詳細で直す）。ほかのパネルの選択で絞る", group: "plan", size: [7, 10], mikage: false, target: requestTarget(5000, { scope: true }) },
   { id: "cloud_map", label: "雲量マップ", hint: "地図のパネルの表示範囲に雲量の予報を色で重ねる（最大 20 × 20 点）。スライダー・前後・再生・今で時刻を送る（MIKAGE の雲量マップと同じ。予報ファイルは MIKAGE から開いたとき）", group: "plan", size: [4, 4], mikage: false, target: null },
 
   // 画像と地図
@@ -66,6 +68,7 @@ export const VIEW_PARTS: ViewPart[] = [
   { id: "building_3d", label: "建物の立体", hint: "ほかのパネルで選んだ建物とその周りの建物を立体で（回す・寄る、10 m の格子、LOD3 など 3D の表の詳しい形も）。変更記録があれば変更の前と後を並べる（MIKAGE の「建物」の「立体」と同じ形の決め方）", group: "image", size: [7, 9], mikage: false, target: { word: "建物", kind: "TBL_BUILDING", role: "id", guesses: ["BUILDING_ID"], most: 1 } },
 
   // 観測記録と基礎情報
+  { id: "obs_flow", label: "対象物の流れ", hint: "選んだ個体・対象物の記録を撮像日時の順に、画像から切り出した小さな絵で（枠の色は在・消失・不在・不可）。押すとその記録を選ぶ（MIKAGE が画像を GDAL で読んで切り出し、画像補正をかける）", group: "obs", size: [9, 6], mikage: true, target: { ...obsTarget(5000), scope: true, optional: true } },
 
   // 見せ方
   { id: "talk", label: "ミカゲと話す", hint: "質問を打つと MIKAGE の生成 AI が表から答える（数・表・グラフ）。答えはパネルとして残せる（MIKAGE の生成 AI の設定があるとき）", group: "general", size: [6, 9], mikage: false, target: null },

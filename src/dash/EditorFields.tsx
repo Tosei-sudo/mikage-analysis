@@ -11,6 +11,7 @@ import {
 } from "./model";
 import { COLUMN_NAMES, guessColumn, treeSelector } from "./trees";
 import { AREA_BY, AREA_GROUPS, EVENT_BY, EVENT_ITEMS, TEAM_BY } from "./places";
+import { ORG_BY, type OrgBy } from "./org-select";
 import { timeColumnOf } from "./state";
 import { listTemplates } from "./RecordPanels";
 import { type CardBy, type ObsRole, type ObsSpec, type PresenceUnit, CARD_BYS, PRESENCE_UNITS, obsColumns } from "./obs";
@@ -262,7 +263,35 @@ function PlaceFields({ p, s, put, columns }: { p: Panel; s: SelectorSpec; put: (
   );
 }
 
+/** 条件「組織」: 組織の列（組織 ID）か、組織の持つもの（分類の列・個体の列。対象物・記録の列は名前で見当）。 */
+function OrgFields({ p, s, put, columns }: { p: Panel; s: SelectorSpec; put: (patch: Partial<SelectorSpec>) => void; columns: string[] }) {
+  const by = (s.by ?? "org") as OrgBy;
+  return (
+    <>
+      <FieldRow label="絞り方" note="組織の列: 組織の紐付け・組織台帳のように組織 ID の列があるデータ。組織の持つもの: 観測記録のように分類の列があるデータで、組織に紐付けた分類とその下・個体・対象物・記録（観測記録ドックの「組織」と同じ。紐付けの期間は日時の列で）。どちらも選んだ組織の下の組織を含む">
+        <NativeSelect size="sm" value={by} aria-label="組織の絞り方" onChange={(e) => {
+          const next = e.target.value as OrgBy;
+          const column = next === "org" ? guessColumn(columns, COLUMN_NAMES.org) : guessColumn(columns, COLUMN_NAMES.taxonomy);
+          const member = next === "holding" ? guessColumn(columns, COLUMN_NAMES.member) : "";
+          put({ by: next, column: column || s.column, member: member || undefined, initial: null });
+        }}>
+          {ORG_BY.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+        </NativeSelect>
+      </FieldRow>
+      <FieldRow label={by === "org" ? "組織の列" : "分類の列・個体の列"} note={by === "org" ? "組織 ID（ORG_ID）の列" : "「船舶 > 支援船」の形の分類の列と、個体 ID（MEMBER_ID）の列"}>
+        <ColumnPick value={s.column} columns={columns} none="列を選択" label={by === "org" ? "組織の列" : "分類の列"} onChange={(v) => put({ column: v })} />
+        {by === "holding" ? <ColumnPick value={s.member ?? ""} columns={columns} none="なし" label="個体の列" onChange={(v) => put({ member: v || undefined })} /> : null}
+      </FieldRow>
+      <FieldRow label="出すもの" note="組織台帳の木（組織 ▸ 下の組織、表示順）。組織の持つものなら、件数のない組織も出す">
+        <Check checked={Boolean(s.all)} onChange={(v) => put({ all: v || undefined })}>データにない組織も出す</Check>
+      </FieldRow>
+      {!p.data ? <Note className="text-destructive">元のデータを選択（この条件はデータを絞る）</Note> : null}
+    </>
+  );
+}
+
 function TreeFields({ p, s, put, columns }: { p: Panel; s: SelectorSpec; put: (patch: Partial<SelectorSpec>) => void; columns: string[] }) {
+  if (s.mode === "org") return <OrgFields p={p} s={s} put={put} columns={columns} />;
   if (s.mode === "area" || s.mode === "team" || s.mode === "event") {
     return (
       <>

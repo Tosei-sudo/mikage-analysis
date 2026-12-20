@@ -20,9 +20,10 @@ import { type LastLook, lookText } from "../../src/request/geometry";
 import { newRequest, type ImagingRequest } from "../../src/request/model";
 import { type Passes, dayPasses, findPasses } from "../../src/request/passes";
 import type { SatelliteSpec } from "../../src/request/plan";
-import { addDays, type Day, daysBetween } from "../../src/request/py";
+import { addDays, type Day } from "../../src/request/py";
 import { QuotaData, quotasOf, type HistoryRow } from "../../src/request/quota";
-import { missedIds, horizonDays, runPasses, simulate, SUMMARY } from "../../src/request/simulate";
+import { simulateRun } from "../../src/request/limits";
+import { missedIds, runPasses, SUMMARY } from "../../src/request/simulate";
 import { exportSystemsOf } from "../../src/request/systems";
 import { type OtherUse, UseBook } from "../../src/request/use-time";
 import type { Clouds } from "../../src/request/weather";
@@ -357,16 +358,9 @@ function runTs(c: Record<string, any>): unknown {
     };
   }
   const days = c.days as number;
+  // 部品と同じ組み立て（src/request/limits.ts。MIKAGE の上限シミュレーションの画面と同じ: 雲量・残りの機会）
   const passes = runPasses(requests, start, days, sats, now);
-  const used = orbiting(systems, sats);
-  const radar = radarOf(sats);
-  const clouds = forecasts.size ? (day: Day) => cloudsOf(requests, day, forecasts, { passes, sats: used, radar }) : null;
-  const run = horizonDays(start, days);
-  const lastDay = run[run.length - 1];
-  const chances = look > 0 ? (ledger: readonly ImagingRequest[], day: Day, dayClouds: Clouds) =>
-    chancesOf(wanted(ledger, day, day === start ? missed : []), day, passes, passes, sats,
-      { forecasts, used, clouds: dayClouds, days: Math.min(look, daysBetween(lastDay, day)) }) : null;
-  const s = simulate(requests, start, days, systems, sats, { clouds, history, quotas, passes, chances, now });
+  const s = simulateRun(requests, start, days, systems, sats, { passes, forecasts, history, quotas, lookAhead: look, now });
   return {
     days: s.days.map((d) => ({
       day: d.day, candidates: d.candidates, taken: d.taken, over: d.over, spilled: d.spilled, cloud: d.cloud, noSystem: d.noSystem,
