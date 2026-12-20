@@ -19,9 +19,10 @@ import {
 import { FollowFields, FollowView } from "./views/Follow";
 import { ConnectionsFields, ConnectionsView } from "./views/Connections";
 // 画像と地図
-import { Building2Icon, ScanSearchIcon } from "lucide-react";
+import { Building2Icon, ScanSearchIcon, ShipIcon } from "lucide-react";
 import { AiResultsView, AiResultsViewFields } from "./views/AiResults";
 import { Building3dFields, Building3dView } from "./views/Building3d";
+import { MovingFields, MovingView } from "./views/Moving";
 
 /** 部品の本体に渡すもの。 */
 export interface ViewProps {
@@ -66,6 +67,7 @@ const BODIES: Record<string, ComponentType<ViewProps>> = {
 
   // 画像と地図
   ai_results: AiResultsView,
+  moving: MovingView,
   building_3d: Building3dView,
 
   // 観測記録と基礎情報
@@ -83,6 +85,7 @@ const FIELDS: Record<string, ComponentType<ViewFieldsProps>> = {
 
   // 画像と地図
   ai_results: AiResultsViewFields,
+  moving: MovingFields,
   building_3d: Building3dFields,
 
   // 観測記録と基礎情報
@@ -100,6 +103,7 @@ export const VIEW_ICONS: Record<string, ReactNode> = {
 
   // 画像と地図
   ai_results: <ScanSearchIcon />,
+  moving: <ShipIcon />,
   building_3d: <Building2Icon />,
 
   // 観測記録と基礎情報
