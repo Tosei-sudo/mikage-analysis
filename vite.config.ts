@@ -98,5 +98,5 @@ export default defineConfig({
   // SPARQL のワーカーも HTML の中に（?worker&inline: Blob から立てる）
   worker: { format: "iife", plugins: () => [inlineWasm()] },
   optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm", "oxigraph"] },
-  test: { include: ["tests/unit/**/*.test.ts"] },
+  test: { include: ["tests/unit/**/*.test.ts", "tests/compare/**/*.test.ts"] },
 });

@@ -10,6 +10,7 @@ import { CameraIcon, FilePenLineIcon, MegaphoneIcon, SatelliteDishIcon } from "l
 import { FileOutputIcon, FileTextIcon, GaugeIcon, KanbanIcon, LandPlotIcon } from "lucide-react"; // 入力の部品（追加）
 import { FerrisWheelIcon } from "lucide-react"; // 隠し部品
 import { CalendarDaysIcon } from "lucide-react"; // カレンダー
+import { CogIcon, GitCompareArrowsIcon, RadarIcon, TrendingUpIcon } from "lucide-react"; // 観測記録の分析
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
@@ -46,6 +47,8 @@ import { offeredViews } from "./views";
 import { INPUT_PARTS } from "./inputs";
 import { BookOpenTextIcon, StampIcon } from "lucide-react"; // 入力の部品（段 2）
 import { CardBody, PresenceBody } from "./ObsPanels";
+import { ChangeBody, TrendBody, UnusualBody } from "./ObsAnalysis";
+import { PartsBody } from "./PartsPanel";
 import { RouletteBody, blankRoulette, rouletteShown } from "./RoulettePanel";
 import { CalendarBody } from "./CalendarPanel";
 import { CalendarAddDialog, calendarAddOpen } from "./CalendarFields";
@@ -308,6 +311,10 @@ function KindBody({ p, a, r }: { p: Panel; a: Answer; r: st.PanelResult }) {
     case "view": return <ViewBody p={p} r={r} />;
     case "roulette": return <RouletteBody p={p} r={r} />;
     case "calendar": return <CalendarBody p={p} a={a} r={r} />;
+    case "obsTrend": return <TrendBody p={p} a={a} r={r} />;
+    case "obsUnusual": return <UnusualBody p={p} a={a} r={r} />;
+    case "obsChange": return <ChangeBody p={p} a={a} r={r} />;
+    case "obsParts": return <PartsBody p={p} a={a} r={r} />;
   }
 }
 
@@ -604,7 +611,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
               {OBS_PARTS.map(([k, label, hint]) => (
                 <DropdownMenuItem key={k} className="mikagePart" title={hint} disabled={!st.layout.value.data.length}
                   onSelect={() => { st.editorPanel.value = k === "map" ? st.blankObsMap() : st.blankObs(k); }}>
-                  {{ presence: <CalendarRangeIcon />, card: <IdCardIcon />, map: <MapPinIcon /> }[k]}{label}
+                  {{ presence: <CalendarRangeIcon />, card: <IdCardIcon />, map: <MapPinIcon />, obsTrend: <TrendingUpIcon />, obsUnusual: <RadarIcon />, obsChange: <GitCompareArrowsIcon />, obsParts: <CogIcon /> }[k]}{label}
                 </DropdownMenuItem>
               ))}
               {rouletteShown.value ? (

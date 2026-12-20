@@ -163,6 +163,7 @@ export const SQL_ONLY = [
   { t: "TBL_DETECTION", at: ["detectionOutputs[]"] },
   { t: "TBL_PLACE_NAME", at: ["geocoders[]"] },
   { t: "TBL_IMAGING_QUOTA", at: ["requestStores[].quotas"], fieldsAt: "quotaFields" },
+  { t: "TBL_QUOTA_SHARE", at: ["requestStores[].quotaShares"], fieldsAt: "quotaShareFields" },
   { t: "TBL_INTEREST_POINT", at: ["interests.points"] },
   { t: "TBL_INTEREST_AREA", at: ["interests.areas"] },
   { t: "TBL_USER_ROLE", at: ["userRoles"] },

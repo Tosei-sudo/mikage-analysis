@@ -467,13 +467,13 @@ export function ObsFields({ p, set, columns }: { p: Panel; set: Set; columns: st
             {PRESENCE_UNITS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}ごと</NativeSelectOption>)}
           </NativeSelect>
         </FieldRow>
-      ) : (
+      ) : p.kind === "card" ? (
         <FieldRow label="まとめ方" note="1 つに絞ると大きなカード（ほかのパネルで個体・分類を選ぶ）">
           <NativeSelect size="sm" value={o.by ?? "member"} aria-label="カードのまとめ方" onChange={(e) => put({ by: e.target.value as CardBy })}>
             {CARD_BYS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
           </NativeSelect>
         </FieldRow>
-      )}
+      ) : null}
     </>
   );
 }

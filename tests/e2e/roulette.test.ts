@@ -165,6 +165,20 @@ describe("隠し部品「ルーレット」", () => {
     expect(await roulette().locator(".rouletteBody").getAttribute("data-count")).toBe(String(sats.length));
   });
 
+  it("データの列からのルーレットは、答えの前に作られても輪が出る（2026-12-20 不具合: 輪の枠を測り始めなかった）", async () => {
+    // 開き直すのと同じ: いったん空にしてから同じパネルで作る（ルーレットは読み込み中の表示から始まる）
+    const kept = await page.evaluate(() => JSON.parse(JSON.stringify((window as unknown as Win).__analysis.dash.layout.peek())));
+    await page.evaluate(() => (window as unknown as Win).__analysis.dash.create([], [], []));
+    await roulette().waitFor({ state: "detached" });
+    await page.evaluate((l) => (window as unknown as Win).__analysis.dash.create(l.panels, l.data, l.links), kept);
+    await settled();
+    await expect.poll(() => roulette().locator(".rouletteBody").getAttribute("data-count"), { timeout: 10_000 }).not.toBeNull();
+    const n = Number(await roulette().locator(".rouletteBody").getAttribute("data-count"));
+    expect(n).toBeGreaterThan(1);
+    await expect.poll(() => roulette().locator("path.rouletteSlice").count(), { timeout: 10_000 }).toBe(n);
+    expect(await roulette().locator("button[aria-label=回す]").count()).toBe(1);
+  });
+
   it("エラーなし・ArcGIS へは読むだけ", () => {
     expect(errors).toEqual([]);
     expect(writes).toEqual([]);
