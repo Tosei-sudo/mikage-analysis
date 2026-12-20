@@ -14,6 +14,8 @@ import { switchNoteKind } from "../../src/dash/ChartMore";
 import { pickShown } from "../../src/dash/words";
 import { Resolver } from "../../src/dash/templates";
 import { TL_PRESETS, timelineOf, timelinePanel } from "../../src/dash/timeline";
+import { FUNNEL_TABLES, funnelPanel, requestFunnelOf } from "../../src/dash/funnel";
+import { reached } from "../../src/ui/sql/chart-more";
 
 beforeAll(() => setZone("jst"));
 afterAll(() => setZone("jst"));
@@ -311,5 +313,74 @@ describe("タイムラインのひな形（MIKAGE の表）", () => {
     expect(timelineOf("event", all)!.chart.ys).toHaveLength(2);
     expect(timelineOf("request", new Resolver([]))).toBeNull();
     expect(timelineOf("nope", all)).toBeNull();
+  });
+});
+
+describe("ファネル", () => {
+  const cols = ["REQ_ID", "チーム", "撮像依頼", "撮像", "画像", "判読", "通報"];
+  const rows: SqlValue[][] = [
+    ["R1", "第1班", 1, 1, 1, 1, 1],
+    ["R2", "第1班", 1, 1, 1, 0, 0],
+    ["R3", "第1班", 1, 0, 1, 1, 0],
+    ["R4", "第2班", 1, 1, 0, 0, 0],
+    ["R5", "第2班", 1, 1, 1, 1, 0],
+  ];
+  const spec: ChartSpec = { kind: "funnel", x: 2, ys: [], color: -1, levels: [3, 4, 5, 6] };
+  it("前の段に進んだものだけ数え、進まなかった記録を段ごとに", () => {
+    const m = build(cols, rows, all(rows), spec) as MoreModel & { kind: "funnel" };
+    expect(m.stages).toEqual(["撮像依頼", "撮像", "画像", "判読", "通報"]);
+    expect(m.cells[0].map((c) => c.value)).toEqual([5, 4, 3, 2, 1]);
+    // R3 は撮像なし（画像ありでも数えない）、R4 は画像なし
+    expect(m.cells[0][1].drop).toEqual([2]);
+    expect(m.cells[0][2].drop).toEqual([3]);
+    expect(m.cells[0][3].drop).toEqual([1]);
+    expect(m.cells[0][4].drop).toEqual([4]);
+    expect(chartTitle(m, cols, spec)).toBe("撮像依頼 → 撮像 → 画像 → 判読 → 通報 の残り");
+  });
+  it("分ける列の値ごとに並べ、押すとその記録（進まなかった数も）", () => {
+    const m = build(cols, rows, all(rows), { ...spec, color: 1 }) as MoreModel & { kind: "funnel" };
+    expect(m.groups).toEqual(["第1班", "第2班"]);
+    expect(m.cells[1].map((c) => c.value)).toEqual([2, 2, 1, 1, 0]);
+    const out = chartOption({ model: m, columns: cols, rows, spec: { ...spec, color: 1 }, palette });
+    const series = out.option.series as S[];
+    expect(series.map((x) => x.id)).toEqual(["v0", "d0", "v1", "d1"]);
+    expect(series[0].type).toBe("custom");
+    expect(series[0].data[1].value).toEqual([1, -1 / 3, 1 / 3]);
+    expect(out.rowsAt("v1", 2)).toEqual([4]);
+    expect(out.rowsAt("d1", 2)).toEqual([3]);
+    expect(out.tipAt("d0", 1)).toEqual([["チーム", "第1班"], ["進まなかった", "撮像依頼 → 撮像"], ["件数", "1"], ["前の段から", "33%"]]);
+    // 帯の文字（段・件数・最初からの割合）
+    const api = { value: (i: number) => series[0].data[1].value[i], coord: (v: number[]) => [v[0] * 100, v[1] * 10], size: () => [0, 10] };
+    const g = series[0].renderItem({ dataIndex: 1, coordSys: { x: 0, y: 0, width: 100, height: 50 } }, api);
+    expect(g.children.at(-1).style.text).toBe("撮像  2 件（67%）");
+    const dropApi = { ...api, value: (i: number) => series[1].data[1].value[i] };
+    expect(series[1].renderItem({ dataIndex: 1, coordSys: { x: 0, y: 0, width: 400, height: 50 } }, dropApi).children[1].style.text).toBe("−1（33%）");
+    expect((out.option as S).graphic.map((g: S) => g.style.text)).toEqual(["第1班", "第2班"]);
+  });
+  it("値のある段: 空・0・なし・未 は進まなかった", () => {
+    for (const v of [null, "", 0, "0", "なし", "未", "false"]) expect(reached(v as SqlValue), String(v)).toBe(false);
+    for (const v of [1, "撮像済み", "2026-12-20", "IMG-1"]) expect(reached(v as SqlValue), String(v)).toBe(true);
+  });
+  it("段が 2 つないと描かない・形の見当", () => {
+    expect(build(cols, rows, all(rows), { ...spec, levels: [] })).toBeNull();
+    expect(guessMore("funnel", ["text", "number", "number"])).toEqual({ kind: "funnel", x: 0, ys: [], color: -1, levels: [1, 2] });
+    expect(pickShown("撮像依頼の流れをファネルで", cols, rows).chart?.kind).toBe("funnel");
+  });
+  it("撮像依頼の流れ: 出力履歴・判読済み・観測記録・通報記録から段の列（ない表の段は 0）", () => {
+    const r = new Resolver(FUNNEL_TABLES.map((t) => ({ name: t, kind: t, roles: {}, columns: [] })));
+    const m = requestFunnelOf(r)!;
+    expect(m.missing).toEqual([]);
+    expect(m.data).toMatchObject({ name: "撮像依頼の流れ", key: "REQ_ID", time: "START_AT" });
+    expect(m.data.text.startsWith("SELECT d.*, 1 AS \"撮像依頼\"")).toBe(true);
+    expect(m.data.text.endsWith("FROM TBL_IMAGING_REQUEST d")).toBe(true);
+    expect(m.chart).toEqual({ kind: "funnel", x: "撮像依頼", ys: [], color: "REQUEST_GROUP", levels: ["撮像", "画像", "判読", "通報"] });
+    expect(m.data.text).toContain(`CASE WHEN EXISTS (SELECT 1 FROM TBL_REQUEST_HISTORY h WHERE h."REQ_ID" = d."REQ_ID" AND (h."CAPTURED" = '撮像済み' OR h."IMAGE_ID" IS NOT NULL AND h."IMAGE_ID" <> '')) THEN 1 ELSE 0 END AS "撮像"`);
+    expect(m.data.text).toContain(`JOIN TBL_ALERT_LOG a ON a."OBS_ID" = o."OBS_ID"`);
+    const p = funnelPanel({ id: "f", kind: "chart", title: "", x: 0, y: 0, w: 6, h: 5, lang: "sql", text: "", chart: null, map: [], number: null, body: "", script: "", pick: null, data: "", link: "filter", build: null }, m, "撮像依頼の流れ", []);
+    expect(builtPanel(p).text).toBe(`SELECT * FROM "撮像依頼の流れ"`);
+    expect(builtPanel(p).chart).toEqual(m.chart);
+    const few = requestFunnelOf(new Resolver([{ name: "TBL_IMAGING_REQUEST", kind: "TBL_IMAGING_REQUEST", roles: {}, columns: [] }]))!;
+    expect(few.missing).toEqual(["撮像", "画像", "判読", "通報"]);
+    expect(few.data.text).toContain(`0 AS "通報"`);
   });
 });

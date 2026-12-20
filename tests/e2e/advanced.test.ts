@@ -149,6 +149,42 @@ describe("ダッシュボード（第 4 弾）", () => {
     });
   });
 
+  it("ミカゲと話す（表示の部品）: 質問の答えを数・グラフで出し、パネルとして残す", async () => {
+    // 「パネルを追加 ▸ MIKAGE の表示: 見せ方」から
+    await page.click("#dashAddPanel");
+    await page.click("#addView-talk");
+    const talk = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.layout.value as { panels: { id: string; kind: string; view?: { part: string } }[] }).panels.at(-1)!);
+    expect(talk).toMatchObject({ kind: "view", view: { part: "talk" } });
+    const box = `section[data-panel="${talk.id}"]`;
+    // グラフ（言葉に書いた形）
+    await page.fill(`${box} .talkText`, "種類ごとの観測記録の数を棒グラフで");
+    await page.press(`${box} .talkText`, "Enter");
+    await page.waitForSelector(`${box} .talkAnswer .talkChart canvas`, { timeout: 60_000 });
+    expect(await page.textContent(`${box} .talkAnswer`)).toContain("種類ごとの観測記録の数");
+    // 1 回目の SQL が誤り → 書き直し → 1 行 1 数は数
+    await page.fill(`${box} .talkText`, "観測記録は何件");
+    await page.click(`${box} .talkSend`);
+    await page.waitForSelector(`${box} .talkTurn:nth-child(2) .talkNumber`, { timeout: 60_000 });
+    const second = await page.textContent(`${box} .talkTurn:nth-child(2)`);
+    expect(second).toContain("書き直させた");
+    // 答えのない問いは、そのわけ
+    await page.fill(`${box} .talkText`, "明日の天気");
+    await page.press(`${box} .talkText`, "Enter");
+    await page.waitForSelector(`${box} .talkTurn:nth-child(3) .box.bad`, { timeout: 60_000 });
+    expect(await page.textContent(`${box} .talkTurn:nth-child(3) .box.bad`)).toContain("回答不可");
+    // 2 つ目の答え（数）をパネルとして残す
+    await page.click(`${box} .talkTurn:nth-child(2) .talkKeep`);
+    const kept = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.layout.value as { panels: { id: string; kind: string; note?: string; text: string }[] }).panels.at(-1)!);
+    expect(kept).toMatchObject({ kind: "number", text: "SELECT COUNT(*) AS 件数 FROM TBL_OBSERVATION" });
+    expect(kept.note).toContain("言葉で作成");
+    expect(await page.textContent(`${box} .talkTurn:nth-child(2) .talkKeep`)).toBe("残した");
+    await settled(page);
+    await page.evaluate(() => {
+      const d = (window as unknown as Win).__analysis.dash;
+      for (const p of (d.layout.value as { panels: { id: string }[] }).panels) d.removePanel(p.id);
+    });
+  });
+
   it("計算した指標: 名前を付けた式を値に選ぶ。名前を変えると使っているパネルも", async () => {
     await page.click("#dashMore");
     await page.click("#dashMetrics");

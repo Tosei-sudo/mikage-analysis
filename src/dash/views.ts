@@ -57,6 +57,7 @@ export const VIEW_PARTS: ViewPart[] = [
   // 観測記録と基礎情報
 
   // 見せ方
+  { id: "talk", label: "ミカゲと話す", hint: "質問を打つと MIKAGE の生成 AI が表から答える（数・表・グラフ）。答えはパネルとして残せる（MIKAGE の生成 AI の設定があるとき）", group: "general", size: [6, 9], mikage: false, target: null },
 ];
 
 export const viewPart = (id: string | undefined): ViewPart | null => VIEW_PARTS.find((x) => x.id === id) ?? null;

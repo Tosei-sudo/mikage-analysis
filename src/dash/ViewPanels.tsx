@@ -4,6 +4,7 @@
 import { useEffect, type ComponentType, type ReactNode } from "react";
 import { EyeIcon } from "lucide-react";
 import { ActivityIcon, LinkIcon } from "lucide-react"; // MIKAGE とのつながり
+import { MessagesSquareIcon } from "lucide-react"; // 見せ方
 import { Note, Notice } from "@/components/app";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
@@ -18,6 +19,8 @@ import {
 // MIKAGE とのつながり（連動・分担・通知・接続）
 import { FollowFields, FollowView } from "./views/Follow";
 import { ConnectionsFields, ConnectionsView } from "./views/Connections";
+// 見せ方
+import { Talk } from "./views/Talk";
 
 /** 部品の本体に渡すもの。 */
 export interface ViewProps {
@@ -65,6 +68,7 @@ const BODIES: Record<string, ComponentType<ViewProps>> = {
   // 観測記録と基礎情報
 
   // 見せ方
+  talk: Talk,
 };
 
 /** 部品の見え方の編集欄（あるものだけ。1 行 1 部品）。 */
@@ -95,6 +99,7 @@ export const VIEW_ICONS: Record<string, ReactNode> = {
   // 観測記録と基礎情報
 
   // 見せ方
+  talk: <MessagesSquareIcon />,
 };
 
 export const viewIcon = (id: string): ReactNode => VIEW_ICONS[id] ?? <EyeIcon />;
