@@ -1,0 +1,377 @@
+// 撮像計画の計算（src/orbit/）が、同じ入力で MIKAGE（QGIS_SKYWATCH の mikage.core.plan）と同じ答えになるか。
+// 衛星・対象・条件を種から作り（毎回同じ）、TypeScript と Python の両方に通して比べる。SGP4 は TypeScript が satellite.js、
+// MIKAGE が Python の sgp4 で、数の最後の桁が違いうる: 時刻は 50 ms まで探すので 0.15 秒、角度は 0.05° まで同じとみなす。
+// MIKAGE がなければ飛ばす（MIKAGE_DIR、なければ隣の ../QGIS_SKYWATCH）。
+import { describe, expect, it } from "vitest";
+import { type Opportunity, type PlanOptions, type PlanTarget, leastSquint, lookOnce, planAccess, satrecOf, squintSpan } from "../../src/orbit/access";
+import { type SatelliteSpec, satelliteCatalogOf, satelliteOf } from "../../src/orbit/satellites";
+import { SatelliteKinds, satelliteKindsOf } from "../../src/orbit/kinds";
+import { attach, leaveOut, onDay, outageOf, outageReason, stopped, summaryText, systemLimits, warningOf, dayRange, DEFAULT_OUTAGE_FIELDS } from "../../src/orbit/outages";
+import { cellsOf, spreadOut } from "../../src/orbit/targets";
+import { applyClouds, cloudAt, DEFAULT_CLOUD_FORECAST, forecastUrls, keyOf } from "../../src/orbit/weather";
+import { plain } from "../../src/orbit/names";
+import { mikageDir, runPython } from "./py";
+import { type Orbit } from "../../src/orbit/earth";
+
+// ---- 種からの乱数と、衛星・対象・条件 -------------------------------------------------------------------
+
+function rng(seed: number) {
+  let a = seed >>> 0;
+  const next = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const r = {
+    next,
+    between: (lo: number, hi: number) => lo + (hi - lo) * next(),
+    int: (lo: number, hi: number) => Math.floor(lo + (hi - lo + 1) * next()),
+    chance: (p: number) => next() < p,
+    pick: <T,>(xs: readonly T[]): T => xs[Math.floor(next() * xs.length)],
+  };
+  return r;
+}
+type Rng = ReturnType<typeof rng>;
+
+const DAY = 86400000;
+/** 元期の始まり（2026-10-01 0:00 UTC）。 */
+const BASE = Date.UTC(2026, 9, 1);
+
+function checksum(line: string): string {
+  let sum = 0;
+  for (const ch of line.slice(0, 68)) {
+    if (ch >= "0" && ch <= "9") sum += Number(ch);
+    else if (ch === "-") sum += 1;
+  }
+  return String(sum % 10);
+}
+
+/** 元期 epoch（ms）と軌道要素の TLE の 2 行（列は TLE の決まりどおり）。 */
+function tle(n: number, epoch: number, incl: number, raan: number, ecc: number, argp: number, ma: number, mm: number, bstar = "40000-4"): [string, string] {
+  const sn = String(90000 + n).padStart(5, "0");
+  const year = new Date(epoch).getUTCFullYear();
+  const doy = (epoch - Date.UTC(year, 0, 1)) / DAY + 1;
+  const ep = `${String(year % 100).padStart(2, "0")}${doy.toFixed(8).padStart(12, "0")}`;
+  const l1 = `1 ${sn}U 26${String(n % 1000).padStart(3, "0")}A   ${ep}  .00000100  00000-0 ${bstar.padStart(8)} 0  999`;
+  const l2 = `2 ${sn} ${incl.toFixed(4).padStart(8)} ${raan.toFixed(4).padStart(8)} ${String(Math.round(ecc * 1e7)).padStart(7, "0")} ${argp.toFixed(4).padStart(8)} ${ma.toFixed(4).padStart(8)} ${mm.toFixed(8).padStart(11)}${"1".padStart(5)}`;
+  return [l1 + checksum(l1), l2 + checksum(l2)];
+}
+
+function satellites(r: Rng, n: number, epoch: number): SatelliteSpec[] {
+  const out: SatelliteSpec[] = [];
+  for (let i = 0; i < n; i++) {
+    // 前の衛星の別のモード（同じ軌道）もときどき
+    const same = i > 0 && r.chance(0.25) ? out[i - 1] : null;
+    const [tle1, tle2] = same ? [same.tle1, same.tle2]
+      : tle(i + 1, epoch - r.between(0, 2) * DAY, r.between(45, 99), r.between(0, 360), r.between(0.0001, 0.0015), r.between(0, 360), r.between(0, 360), r.between(14.2, 15.6));
+    const sar = r.chance(0.4);
+    const swath = r.between(8, 60);
+    out.push({
+      name: same ? same.name : `TEST-${i + 1}`, id: same ? same.id : `T${i + 1}`, tle1, tle2,
+      maxOffNadir: r.between(15, 45), minOffNadir: sar && r.chance(0.6) ? r.between(12, 22) : 0, swath, length: r.chance(0.5) ? swath : swath * 1.5,
+      scenesPerPass: r.int(1, 3), minInterval: 0, maxPerDay: 0, leadTime: r.chance(0.3) ? r.between(6, 48) : 0,
+      series: "TEST", lookSide: r.pick(["both", "both", "both", "left", "right"] as const), sar, daylight: !sar && r.chance(0.85),
+      kindName: sar ? "SAR" : "光学", source: "テスト", sensor: null, mode: same ? `モード${i}` : null, system: r.pick(["SYS-A", "SYS-B", null]),
+      minSunElevation: r.chance(0.4) ? r.between(-5, 25) : null, maxSquint: r.chance(0.5) ? r.between(5, 30) : 0, aliases: [],
+    });
+  }
+  return out;
+}
+
+function area(r: Rng, lon: number, lat: number): PlanTarget {
+  const size = r.between(0.08, 1.2);
+  const k = r.int(3, 6);
+  const ring: [number, number][] = [];
+  for (let j = 0; j < k; j++) {
+    const a = (j / k) * 2 * Math.PI + r.between(-0.3, 0.3);
+    const d = size * r.between(0.5, 1);
+    ring.push([lon + (d * Math.cos(a)) / Math.cos((lat * Math.PI) / 180), lat + d * Math.sin(a)]);
+  }
+  ring.push(ring[0]);
+  const cells = cellsOf([[ring]]);
+  return { label: "地域", center: [lon, lat], points: spreadOut(ring, 256), cells: cells.length ? cells : null };
+}
+
+function targets(r: Rng, n: number): PlanTarget[] {
+  const out: PlanTarget[] = [];
+  for (let i = 0; i < n; i++) {
+    // 近くの対象（まとまりの試し）もときどき
+    const near = i > 0 && r.chance(0.3) ? out[i - 1].center : null;
+    const lon = near ? near[0] + r.between(-2, 2) : r.between(-180, 180);
+    const lat = near ? Math.max(-75, Math.min(75, near[1] + r.between(-2, 2))) : r.between(-70, 70);
+    out.push(r.chance(0.35) ? area(r, lon, lat) : { label: `地点 ${i + 1}`, center: [lon, lat], points: [] });
+  }
+  return out;
+}
+
+function options(r: Rng, epoch: number): PlanOptions {
+  const start = epoch + Math.round(r.between(0, 2) * DAY);
+  const o: PlanOptions = {
+    start, end: start + Math.round(r.between(1, 3) * DAY), maxOffNadir: r.chance(0.3) ? r.between(18, 40) : null,
+    daylight: r.chance(0.75) ? "optical" : "none", minSunElevation: r.between(0, 20), step: r.pick([60, 60, 60, 30, 150]),
+    now: r.chance(0.5) ? start - Math.round(r.between(0, 1) * DAY) : null, squintSpans: r.chance(0.5),
+  };
+  if (r.chance(0.2)) o.minIncidence = r.between(10, 25);
+  if (r.chance(0.2)) o.maxIncidence = r.between(30, 50);
+  if (r.chance(0.2)) o.pass = r.pick(["ascending", "descending"] as const);
+  if (r.chance(0.2)) o.side = r.pick(["left", "right"] as const);
+  if (r.chance(0.2)) o.azimuth = [r.between(0, 360), r.between(0, 360)];
+  if (r.chance(0.25)) o.stations = [{ name: "局 1", lon: r.between(-180, 180), lat: r.between(-60, 70), minElevation: r.between(0, 15) }];
+  return o;
+}
+
+function outageRows(r: Rng, sats: SatelliteSpec[], now: number): Record<string, unknown>[] {
+  const rows: Record<string, unknown>[] = [];
+  const n = r.int(0, 3);
+  for (let i = 0; i < n; i++) {
+    const system = r.chance(0.25);
+    const start = now + Math.round(r.between(-2, 1.5) * DAY);
+    rows.push({
+      OUTAGE_ID: `OUT-${i}`, SAT_NAME: system ? null : r.pick(sats).name, SYSTEM_NAME: system ? r.pick(["SYS-A", "SYS-B"]) : null,
+      OUTAGE_REASON: r.pick(["姿勢制御の不具合", "", "定期点検"]), START_TIME: start,
+      EXPECTED_END: r.chance(0.6) ? start + Math.round(r.between(0.2, 2) * DAY) : null, RECOVERED_AT: r.chance(0.2) ? start + Math.round(r.between(0.1, 1) * DAY) : null,
+      STOP_IMAGING: r.chance(0.3) ? 1 : null, NO_ASC_RIGHT: r.chance(0.3) ? 1 : null, NO_ASC_LEFT: r.chance(0.2) ? "はい" : null,
+      NO_DESC_RIGHT: r.chance(0.2) ? 1 : 0, NO_DESC_LEFT: null, LIMIT_OFF_NADIR: r.chance(0.3) ? r.between(10, 30) : null,
+      LIMIT_PER_DAY: r.chance(0.3) ? r.int(1, 5) : null, LIMIT_SCENES_PER_PASS: r.chance(0.2) ? "2" : null, LIMIT_INTERVAL_MIN: r.chance(0.2) ? 30 : null,
+      NO_NIGHT: r.chance(0.3) ? 1 : null, OTHER_IMPACT: r.chance(0.2) ? "画質の低下" : null,
+      LIMIT_ORDERS_PER_DAY: r.chance(0.3) ? r.int(1, 9) : null, LIMIT_SCENES_PER_DAY: r.chance(0.3) ? 12.5 : null,
+    });
+  }
+  return rows;
+}
+
+// ---- 比べ方 -------------------------------------------------------------------------------------------
+
+const TOL: Record<string, number> = {
+  time: 150, shift: 150, offNadir: 0.05, incidence: 0.05, elevation: 0.05, sunElevation: 0.05, azimuth: 0.05, squint: 0.05, across: 0.05,
+  range: 0.5, width: 0.5, length: 0.5, tleAge: 1e-5, orbitRadius: 0.01, coverage: 0.01, satEcef: 1, window: 1e-4, along: 1e-4, cells: 1e-4, cellsAlong: 1e-4,
+  downlink: 1500, squintSpan: 1100, cloud: 1,
+};
+
+/** 2 つの値が同じか（数は key の幅まで）。違えば理由の文字。 */
+function differs(a: unknown, b: unknown, key: string, at: string): string | null {
+  if (typeof a === "number" && Number.isNaN(a)) a = null;
+  if (typeof b === "number" && Number.isNaN(b)) b = null;
+  if (a === undefined) a = null;
+  if (b === undefined) b = null;
+  if (typeof a === "number" && typeof b === "number") {
+    const tol = TOL[key] ?? 1e-9;
+    return Math.abs(a - b) <= tol * (Math.abs(b) > 1e6 && tol < 1 ? Math.abs(b) : 1) ? null : `${at}: ${a} ≠ ${b}`;
+  }
+  if (a instanceof Float32Array) a = [...a];
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return `${at}: 長さ ${a.length} ≠ ${b.length}`;
+    for (let i = 0; i < a.length; i++) {
+      // 時刻と方位の組（squintSpan・downlink）: 前 2 つは時刻、後ろは角度
+      const k = key === "squintSpan" && i >= 2 ? "azimuth" : key === "downlink" && i === 1 ? "satellite" : key;
+      const d = differs(a[i], b[i], k, `${at}[${i}]`);
+      if (d) return d;
+    }
+    return null;
+  }
+  return a === b ? null : `${at}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`;
+}
+
+function compareOps(ts: Opportunity[], py: Record<string, unknown>[], at: string): string[] {
+  const out: string[] = [];
+  if (ts.length !== py.length) {
+    const list = (xs: { satellite: unknown; target: unknown; time: unknown }[]) => xs.map((o) => `${o.satellite}/${o.target}@${o.time}`).join(" ");
+    out.push(`${at}: 機会の数 ${ts.length} ≠ ${py.length}\n  TS: ${list(ts)}\n  PY: ${list(py as never)}`);
+    return out;
+  }
+  ts.forEach((o, i) => {
+    for (const [key, want] of Object.entries(py[i])) {
+      const d = differs((o as unknown as Record<string, unknown>)[key], want, key, `${at} 機会 ${i}.${key}`);
+      if (d) out.push(d);
+    }
+  });
+  return out;
+}
+
+const jsonOf = (v: unknown) => JSON.parse(JSON.stringify(v, (_k, x) => (x instanceof Float32Array ? [...x].map((y) => (Number.isNaN(y) ? null : y)) : x)));
+
+// ---- テスト --------------------------------------------------------------------------------------------
+
+const HAS = mikageDir() !== null;
+
+describe.skipIf(!HAS)("撮像計画の計算が MIKAGE（Python）と同じ", () => {
+  it("撮像の機会（衛星・地点・地域・条件・障害情報・雲量）", () => {
+    const cases: { sats: SatelliteSpec[]; targets: PlanTarget[]; options: PlanOptions; outages: Record<string, unknown>[]; now: number; clouds: Record<string, { times: number[]; cover: (number | null)[] }> }[] = [];
+    for (let seed = 1; seed <= 32; seed++) {
+      const r = rng(seed);
+      const epoch = BASE + Math.round(r.between(0, 60) * DAY);
+      const sats = satellites(r, r.int(1, 4), epoch);
+      const ts = targets(r, r.int(2, 6));
+      const opts = options(r, epoch);
+      const now = opts.start + Math.round(r.between(-1, 1) * DAY);
+      const clouds: Record<string, { times: number[]; cover: (number | null)[] }> = {};
+      if (r.chance(0.6)) {
+        for (const t of ts) {
+          const times = Array.from({ length: 72 }, (_, h) => Math.floor(opts.start / 3600000) * 3600000 + h * 3600000);
+          clouds[keyOf(t.center)] = { times, cover: times.map(() => (r.chance(0.05) ? null : Math.round(r.between(0, 100)))) };
+        }
+      }
+      // 落ちた衛星（近地点が地面の下）: 軌道は計算不可
+      if (seed === 3) {
+        const [tle1, tle2] = tle(99, epoch - 30 * DAY, 50, 0, 0.001, 0, 0, 16.2, "99999-1");
+        sats.push({ ...sats[0], name: "DECAYED", id: "D", tle1, tle2, mode: null });
+      }
+      cases.push({ sats, targets: ts, options: opts, outages: r.chance(0.5) ? outageRows(r, sats, now) : [], now, clouds });
+    }
+    const py = runPython<{ opportunities: Record<string, unknown>[]; problems: string[]; tooSoon: number; outaged: number }[]>("plan_py.py",
+      cases.map((c) => ({ cmd: "plan", ...jsonOf(c) })))!;
+    const problems: string[] = [];
+    let total = 0;
+    cases.forEach((c, i) => {
+      let sats = c.sats;
+      const outages = c.outages.map((row) => outageOf(row, DEFAULT_OUTAGE_FIELDS)).filter((o) => o !== null);
+      if (c.outages.length) sats = attach(sats, outages);
+      const result = planAccess(sats, c.targets, c.options);
+      if (c.outages.length) leaveOut(result, sats, c.now);
+      if (Object.keys(c.clouds).length) {
+        const forecasts = new Map(Object.entries(c.clouds).map(([k, v]) => [k, { times: v.times, cover: v.cover.map((x) => x ?? NaN) }]));
+        applyClouds(result.opportunities, sats, c.targets, forecasts);
+      }
+      total += result.opportunities.length;
+      problems.push(...compareOps(result.opportunities, py[i].opportunities, `例 ${i + 1}`));
+      for (const key of ["problems", "tooSoon", "outaged"] as const) {
+        const d = differs(jsonOf(result[key]), py[i][key], key, `例 ${i + 1} ${key}`);
+        if (d) problems.push(d);
+      }
+    });
+    expect(problems.slice(0, 20).join("\n")).toBe("");
+    // 試す意味のある数の機会がある
+    expect(total).toBeGreaterThan(80);
+    expect(py[2].problems.join("")).toContain("E610");
+  }, 300_000);
+
+  it("前後の傾き（最も小さい傾き・1 つの時刻の見え方・撮れる時刻の幅）", () => {
+    const r = rng(101);
+    const epoch = BASE + 10 * DAY;
+    const sat: SatelliteSpec = { ...satellites(r, 1, epoch)[0], maxSquint: 25, maxOffNadir: 40, minOffNadir: 10, lookSide: "both" };
+    const orbit = satrecOf(sat) as Orbit;
+    // パスの最も近い時刻を撮像の機会から（傾けない衛星として）
+    const places = targets(r, 10).map((t) => ({ ...t, cells: null, points: [] }));
+    const ops = planAccess([{ ...sat, maxSquint: 0, minOffNadir: 0, maxOffNadir: 50, daylight: false }], places, { start: epoch, end: epoch + 3 * DAY, daylight: "none" }).opportunities;
+    const asks = ops.slice(0, 24).map((o, i) => ({
+      target: places[o.target].center, t0: o.time, maxSquint: 25, limit: 40, minIncidence: [20, 32, null][i % 3], maxIncidence: i % 4 === 0 ? 35 : null, op: o,
+    }));
+    const py = runPython<Record<string, unknown>[][]>("plan_py.py", [{ cmd: "squint", sat, asks: asks.map(({ op: _op, ...a }) => a) }])![0];
+    const problems: string[] = [];
+    asks.forEach((a, i) => {
+      const fits = (l: { offNadir: number; incidence: number }) => l.offNadir <= a.limit + 1e-9 && (a.minIncidence === null || l.incidence >= a.minIncidence) && (a.maxIncidence === null || l.incidence <= a.maxIncidence);
+      const found = leastSquint(orbit, a.target, a.t0, a.maxSquint, fits);
+      const once = lookOnce(orbit, a.target, a.t0);
+      const pick = (l: Record<string, unknown> | null) => l && Object.fromEntries(["time", "squint", "offNadir", "across", "incidence", "elevation", "azimuth", "range", "left", "ascending"].map((k) => [k, l[k]]));
+      for (const [key, got] of [["found", pick(found as never)], ["once", pick(once as never)], ["span", squintSpan(sat, orbit, a.target, a.t0, a.limit)]] as const) {
+        const want = py[i][key];
+        if ((got === null) !== (want === null)) problems.push(`問い ${i} ${key}: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`);
+        else if (got && want) {
+          if (key === "span") {
+            const d = differs(got, want, "squintSpan", `問い ${i} span`);
+            if (d) problems.push(d);
+          } else {
+            for (const [k, v] of Object.entries(want as Record<string, unknown>)) {
+              const d = differs((got as Record<string, unknown>)[k], v, k, `問い ${i} ${key}.${k}`);
+              if (d) problems.push(d);
+            }
+          }
+        }
+      }
+    });
+    expect(asks.length).toBeGreaterThan(5);
+    expect(problems.join("\n")).toBe("");
+  }, 120_000);
+
+  it("衛星の障害情報（読み方・当たる衛星・その日の値・システムの上限・注意と理由の言い方）", () => {
+    const r = rng(7);
+    const now = Date.now();
+    const sats = satellites(r, 6, now).map((s, i) => ({ ...s, name: `SAT-${i}`, id: `S${i}`, series: i < 3 ? "SER-A" : "SER-B", maxPerDay: i % 2 ? 3 : 0 }));
+    const rows = [...outageRows(r, sats, now), ...outageRows(r, sats, now), ...outageRows(r, sats, now),
+      { OUTAGE_ID: "OUT-S", SAT_NAME: "SER-A", START_TIME: new Date(now - DAY).toISOString(), STOP_IMAGING: "あり", LIMIT_PER_DAY: 2.5 },
+      { OUTAGE_ID: "OUT-X", SAT_NAME: "", SYSTEM_NAME: "SYS-A", START_TIME: now - 3 * DAY, EXPECTED_END: now - DAY, STOP_IMAGING: 1, OUTAGE_REASON: "年末年始" },
+      { OUTAGE_ID: "", SAT_NAME: "SAT-1", START_TIME: now }];
+    const day = (d: number) => new Date(now + 9 * 3600000 + d * DAY).toISOString().slice(0, 10);
+    const days = [day(-1), day(0), day(1), day(2)];
+    const ranges = Object.fromEntries(days.map((d) => [d, dayRange(d)]));
+    const py = runPython<Record<string, unknown>[]>("plan_py.py", [{ cmd: "outages", sats, rows, now, days, ranges, systems: ["SYS-A", "SYS-B"] }])![0];
+    const found = rows.map((row) => outageOf(row)).filter((o) => o !== null);
+    const attached = attach(sats, found);
+    const got = {
+      outages: found.map((o) => ({ id: o.id, target: o.target, impacts: o.impacts(), status: o.status(now), end: o.end(now), short: o.shortText(now), limits: o.limits })),
+      attached: attached.map((s) => (s.outages ?? []).map((o) => o.id)),
+      days: days.map((d) => {
+        const [first, last] = ranges[d];
+        return {
+          onDay: onDay(attached, d, now).map((s) => ({ maxOffNadir: s.maxOffNadir, maxPerDay: s.maxPerDay, scenesPerPass: s.scenesPerPass, minInterval: s.minInterval })),
+          limits: Object.fromEntries(["SYS-A", "SYS-B"].map((x) => [x, systemLimits(attached, x, d, now)])),
+          stopped: attached.map((s) => stopped(s, first, last, now)?.id ?? null),
+          warnings: attached.map((s) => warningOf(s, first, last, now)),
+          summary: summaryText(attached, first, last, now),
+        };
+      }),
+      reason: found.length ? outageReason(found, now) : "",
+      systemReason: found.some((o) => o.forSystem) ? outageReason(found.filter((o) => o.forSystem), now) : "",
+    };
+    expect(jsonOf(got)).toEqual(py);
+    expect(found.length).toBeGreaterThan(3);
+  });
+
+  it("衛星カタログの行と衛星の種別", () => {
+    const catalog = { label: "衛星カタログ", url: "https://example.com/arcgis/rest/services/S/FeatureServer/0", swathUnit: "m", defaults: { maxOffNadir: 25, maxSquint: 12 }, sarPattern: "^SR",
+      fields: { name: "SAT_NAME", tle1: "TLE1", tle2: "TLE2", swath: "SWATH", length: "LEN", maxOffNadir: "MAX_OFF", minOffNadir: "MIN_OFF", lookSide: "SIDE", kind: "SENSOR_TYPE",
+        scenesPerPass: "SCENES", leadTime: "LEAD", series: "SERIES", system: "SYSTEM_NAME", minSunElevation: "MIN_SUN", maxSquint: "MAX_SQUINT", id: "NORAD", resolution: "RES" } };
+    const [l1, l2] = tle(5, BASE, 97.5, 10, 0.001, 90, 270, 15.1);
+    const rows = [
+      { SAT_NAME: "WorldView-3", TLE1: l1, TLE2: l2, SWATH: 13100, LEN: "15000", MAX_OFF: 30, SIDE: "右", SENSOR_TYPE: "光学", SCENES: 2.5, MIN_SUN: "-30", MAX_SQUINT: 75, NORAD: 40115, RES: 0.31 },
+      { SAT_NAME: "ICEYE-X27", TLE1: l1, TLE2: l2, SWATH: null, MAX_OFF: "35", MIN_OFF: 15, SIDE: "L", SENSOR_TYPE: "SAR(X帯)", LEAD: 24, SERIES: "", SYSTEM_NAME: " SYS-A " },
+      { SAT_NAME: "TIR-1", TLE1: l1, TLE2: l2, SENSOR_TYPE: "熱赤外", MIN_SUN: "", MAX_SQUINT: "" },
+      { SAT_NAME: "SR-2", TLE1: l1, TLE2: l2, SENSOR_TYPE: "SRX" },
+      { SAT_NAME: null, TLE1: l1, TLE2: l2 },
+      { SAT_NAME: "NOTLE", TLE1: "", TLE2: "" },
+    ];
+    const kindsValue = [{ name: "光学" }, { name: "SAR" }, { name: "IR", daylight: false }, { name: "夜光", match: "夜", daylight: false, clouds: true }];
+    const texts = ["SAR", "光学", "熱赤外", "夜間撮像", "sar", "", "Radarsat", "TIR"];
+    const py = runPython<Record<string, unknown>[]>("plan_py.py", [{ cmd: "catalog", catalog, rows, kinds: kindsValue, texts }])![0];
+    const kinds: SatelliteKinds = satelliteKindsOf(kindsValue);
+    const cat = satelliteCatalogOf(catalog, catalog.fields, 0);
+    const pick = (s: SatelliteSpec | string) => (typeof s === "string" ? s : {
+      name: s.name, id: s.id, tle1: s.tle1, tle2: s.tle2, maxOffNadir: s.maxOffNadir, minOffNadir: s.minOffNadir, swath: s.swath, length: s.length,
+      scenesPerPass: s.scenesPerPass, minInterval: s.minInterval, maxPerDay: s.maxPerDay, leadTime: s.leadTime, series: s.series, lookSide: s.lookSide,
+      sar: s.sar, source: s.source, sensor: s.sensor, mode: s.mode, system: s.system, minSunElevation: s.minSunElevation, maxSquint: s.maxSquint,
+      shotsPerPass: s.shotsPerPass, kindName: s.kindName, daylight: s.daylight, kind: s.kind, resolution: s.resolution,
+    });
+    expect({
+      sats: rows.map((row) => pick(satelliteOf(row, cat, kinds))),
+      kinds: kinds.items.map((k) => ({ name: k.name, daylight: k.daylight, clouds: k.clouds })),
+      ofText: texts.map((t) => kinds.ofText(t).name),
+    }).toEqual(py);
+  });
+
+  it("地域の升・雲量の升の鍵と時刻の間・予報の URL・衛星名の比べ方", () => {
+    const r = rng(33);
+    const shapes = Array.from({ length: 6 }, (_, i) => {
+      const t = area(r, r.between(-170, 170), r.between(-60, 60));
+      const outer = t.points;
+      // 穴のある多角形・2 つの多角形も
+      if (i === 4) return [[outer, outer.map(([x, y]) => [t.center[0] + (x - t.center[0]) * 0.3, t.center[1] + (y - t.center[1]) * 0.3])]];
+      if (i === 5) return [[outer], [outer.map(([x, y]) => [x + 2, y + 1])]];
+      return [[outer]];
+    });
+    const places = [[139.7, 35.68], [-0.125, 51.5], [0.1249, -0.1251], [179.9, -12.375], [-179.88, 64.1]];
+    const t0 = Date.UTC(2026, 11, 1);
+    const series = { times: [t0, t0 + 3600000, t0 + 7200000, t0 + 10800000], cover: [10, null, 50, 80] };
+    const clouds: [typeof series, number][] = [[series, t0 - 1], [series, t0], [series, t0 + 1800000], [series, t0 + 5400000], [series, t0 + 9000000], [series, t0 + 10800000], [series, t0 + 10800001]];
+    const names = ["WorldView-3", "ＷＶ０３", "SAR衛星-1", "", null, "Pléiades Neo 3"];
+    const py = runPython<Record<string, unknown>[]>("plan_py.py", [{ cmd: "misc", shapes, places, clouds, names }])![0];
+    expect(jsonOf({
+      cells: shapes.map((s) => cellsOf(s as [number, number][][][])),
+      keys: places.map(keyOf),
+      clouds: clouds.map(([s, t]) => cloudAt({ times: s.times, cover: s.cover.map((x) => x ?? NaN) }, t)),
+      urls: forecastUrls(DEFAULT_CLOUD_FORECAST, places, 3),
+      plain: names.map(plain),
+    })).toEqual(py);
+  });
+});
