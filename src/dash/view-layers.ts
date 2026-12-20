@@ -1,0 +1,77 @@
+// 表示の部品が地図に重ねるもの（撮像の機会のシーン・次に撮れる日の地域の色・衛星パス・雲量の格子 …）。部品はページで
+// 計算した形を、行（WKT の列と値）と地図の層の決め方（LayerSpec）にして置き、ダッシュボードの地図のパネルが既存の
+// 描き方（色分け・凡例・押すと値）で重ねる。部品ごとに 1 つ（owner はパネルの id）。パネルを消すと部品が外す。DOM なし。
+import { signal } from "@preact/signals-react";
+import type { LayerSpec } from "../map/spec";
+import type { MapInput } from "./panel-map";
+
+export const viewLayers = signal<Record<string, MapInput>>({});
+
+const NONE = new Set<number>();
+
+/** 地図の層（1 色・色分けの列・面の透明度）。WKT は SHAPE の列。 */
+export function viewSpec(name: string, patch: Partial<LayerSpec> = {}): LayerSpec {
+  return {
+    name, draw: "area", place: { kind: "wkt", col: "SHAPE" }, place2: null, time: "", group: "", color: "", colorMode: "category", size: "", weight: "",
+    radius: 16, cell: 1, cellShape: "hex", agg: "count", cluster: false, opacity: 0.8, visible: true, ...patch,
+  };
+}
+
+/** owner の重ねるものを置く（null で外す）。 */
+export function setViewLayer(owner: string, layer: { title: string; specs: LayerSpec[]; columns: string[]; rows: unknown[][]; selected?: Set<number> } | null): void {
+  const all = { ...viewLayers.peek() };
+  if (!layer) {
+    if (!(owner in all)) return;
+    delete all[owner];
+  } else {
+    all[owner] = {
+      key: `view:${owner}`, specs: layer.specs, data: { columns: layer.columns, rows: layer.rows, at: Date.now(), text: "" }, looks: null,
+      selected: layer.selected ?? NONE, areas: null, title: layer.title,
+    };
+  }
+  viewLayers.value = all;
+}
+
+/** 地図のパネルが重ねるもの。 */
+export const viewMapInputs = (all: Record<string, MapInput>): MapInput[] => Object.values(all);
+
+// ---- WKT ----------------------------------------------------------------------------------------------
+
+const f = (x: number) => (Math.round(x * 1e6) / 1e6).toString();
+const pt = ([x, y]: readonly number[]) => `${f(x)} ${f(y)}`;
+
+/** 経度・緯度の線（日付変更線をまたぐところで切る）→ LINESTRING か MULTILINESTRING。2 点に満たなければ null。 */
+export function lineWkt(points: readonly (readonly number[])[]): string | null {
+  const parts: (readonly number[])[][] = [[]];
+  for (let i = 0; i < points.length; i++) {
+    if (i > 0 && Math.abs(points[i][0] - points[i - 1][0]) > 180) parts.push([]);
+    parts[parts.length - 1].push(points[i]);
+  }
+  const ok = parts.filter((p) => p.length >= 2);
+  if (!ok.length) return null;
+  return ok.length === 1 ? `LINESTRING (${ok[0].map(pt).join(", ")})` : `MULTILINESTRING (${ok.map((p) => `(${p.map(pt).join(", ")})`).join(", ")})`;
+}
+
+/** 輪（閉じていなくてよい）→ POLYGON。日付変更線をまたぐ輪は西側に寄せる（経度を連続に）。3 点に満たなければ null。 */
+export function polygonWkt(rings: readonly (readonly (readonly number[])[])[]): string | null {
+  const out: string[] = [];
+  for (const ring of rings) {
+    if (ring.length < 3) continue;
+    const xs: number[][] = [];
+    let prev = ring[0][0];
+    for (const [x, y] of ring) {
+      let lon = x;
+      while (lon - prev > 180) lon -= 360;
+      while (prev - lon > 180) lon += 360;
+      xs.push([lon, y]);
+      prev = lon;
+    }
+    const first = xs[0];
+    const last = xs[xs.length - 1];
+    if (first[0] !== last[0] || first[1] !== last[1]) xs.push(first);
+    out.push(`(${xs.map(pt).join(", ")})`);
+  }
+  return out.length ? `POLYGON (${out.join(", ")})` : null;
+}
+
+export const pointWkt = (p: readonly number[]): string => `POINT (${pt(p)})`;
