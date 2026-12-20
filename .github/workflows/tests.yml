@@ -61,14 +61,20 @@ jobs:
           branch="$BRANCH"
           if [ "$EVENT" = "push" ]; then
             # main に入れた PR のブランチ名（PR を通さない push なら main のまま）
-            pr=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[0].head.ref // empty' 2>/dev/null || true)
-            if [ -n "$pr" ]; then branch="$pr"; fi
+            # （読めなかったとき gh は誤りの JSON を標準出力に出すので、終了コードで見る）
+            if pr=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[0].head.ref // empty' 2>/dev/null) && [ -n "$pr" ]; then
+              branch="$pr"
+              echo "main に入れた PR のブランチ: $pr"
+            else
+              echo "::notice::main に入れた PR が見つからない（PR を通さない push か、読めなかった）。MIKAGE は main"
+            fi
           fi
           ref="$INPUT"
           why="手で指定"
           if [ -z "$ref" ]; then
             ref=main
-            why="同じ名前のブランチなし"
+            why="QGIS_SKYWATCH に同じ名前のブランチ $branch なし"
+            if [ "$branch" = main ]; then why="PR のブランチなし"; fi
             if [ "$branch" != main ] && git ls-remote --exit-code --heads "$url" "refs/heads/$branch" > /dev/null; then
               # そのブランチがもう MIKAGE の main に入っていれば main（新しいほう）、まだならそのブランチ
               tmp=$(mktemp -d)
