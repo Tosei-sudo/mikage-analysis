@@ -245,6 +245,8 @@ function hasShape(p: Panel): boolean {
   return Boolean(a?.columns.some((c) => /^SHAPE$/i.test(c)) || (p.data && st.dataColumns(p.data).some((c) => /^SHAPE$/i.test(c))));
 }
 
+const NO_ROWS = { columns: [], rows: [], cut: false, at: 0 };
+
 function PanelBody({ p, docked = "" }: { p: Panel; docked?: "" | "top" | "side" }) {
   const r = st.results.value[p.id];
   // 入力の部品（対象はデータの行。問いなし・行なしも部品が出す）
@@ -256,6 +258,8 @@ function PanelBody({ p, docked = "" }: { p: Panel; docked?: "" | "top" | "side" 
   if (p.kind === "text" && !p.text.trim()) return <TextBody p={p} />;
   // 決めた候補・共通の条件に入れる範囲は、問いなしで出す
   if (p.kind === "selector" && (!p.text.trim() || docked)) return <SelectorBody p={p} r={r} docked={docked} />;
+  // 問いのない地図は、重ねるレイヤーと表示の部品（衛星パス・撮像の機会 …）が重ねるものだけ描く
+  if (p.kind === "map" && !p.text.trim()) return <MapBody p={p} a={NO_ROWS} r={r} />;
   if (!p.text.trim()) return <Note className="m-auto">問いなし{st.editing.value ? "（「編集…」で入力）" : ""}</Note>;
   if (!r) return null;
   if (r.state === "many") {

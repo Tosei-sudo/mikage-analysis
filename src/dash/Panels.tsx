@@ -324,6 +324,7 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   const selectable = groupPanels.some((g) => Boolean(g.data && results[g.id]?.dims?.length));
   const specs = useMemo((): LayerSpec[] | string => {
     if (p.map.length) return p.map;
+    if (!p.text.trim()) return [];
     const auto = autoLayer(p.title || "結果", a.columns, a.rows);
     return typeof auto === "string" ? auto : [auto];
   }, [p.map, p.title, a]);
@@ -529,7 +530,7 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
         {pop && popRow ? <MapPopup columns={pop.data.columns} row={popRow} at={popup!} box={box.current} title={multi ? pop.title ?? p.title : p.title} onClose={() => setPopup(null)} /> : null}
         {tip ? <div className="pointer-events-none absolute z-10 max-w-64 rounded border bg-popover px-2 py-1 text-xs whitespace-pre-wrap shadow" style={{ left: tip.x + 12, top: tip.y + 12 }}>{tip.text}</div> : null}
         {typeof specs === "string" && !inputs.length ? <div className="absolute inset-0 flex items-center justify-center p-3"><Note className="rounded bg-card/90 px-2 py-1">{specs}</Note></div>
-          : !rowsAll ? <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center"><Note className="noRows rounded bg-card/90 px-2 py-0.5">該当する記録なし（0 件）</Note></div> : null}
+          : !rowsAll && p.text.trim() ? <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center"><Note className="noRows rounded bg-card/90 px-2 py-0.5">該当する記録なし（0 件）</Note></div> : null}
       </div>
       {typeof specs === "string" && inputs.length ? <Note className="pt-1 text-destructive">{p.title || "パネルの問い"}: {specs}</Note> : null}
       {layerNotes.map((t) => <Note key={t} className="layerProblem pt-1 text-destructive">{t}</Note>)}
