@@ -219,7 +219,7 @@ const OP_LABEL: Record<RuleOp, string> = { ">": "より大きい", ">=": "以上
 
 /** 見られる値（パネルの種類による）。 */
 function onsFor(p: Panel | undefined): [AlertOn, string][] {
-  return ALERT_ON.filter(([k]) => k === "value" || k === "rows" || (k === "unusual" && p?.kind === "chart") || (k === "projected" && p?.kind === "goal"));
+  return ALERT_ON.filter(([k]) => k === "value" || k === "rows" || (k === "unusual" && (p?.kind === "chart" || p?.kind === "obsUnusual")) || (k === "projected" && p?.kind === "goal"));
 }
 
 /** しきい値で知らせ: 更新のたび（自動更新も）に決まりを見て、当たれば画面の上に知らせ、パネルの縁を色付きに。 */

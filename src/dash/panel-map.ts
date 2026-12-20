@@ -24,7 +24,7 @@ import MultiPoint from "ol/geom/MultiPoint";
 import { altKeyOnly, doubleClick, singleClick } from "ol/events/condition";
 import type { Geometry } from "ol/geom";
 import type { Extent } from "ol/extent";
-import { fromLonLat, toLonLat } from "ol/proj";
+import { fromLonLat, toLonLat, transformExtent } from "ol/proj";
 import Point from "ol/geom/Point";
 import { createEmpty, extend, intersects, isEmpty } from "ol/extent";
 import { unByKey } from "ol/Observable";
@@ -433,6 +433,16 @@ export class PanelMap {
       this.map.removeControl(this.scale);
       this.scale = null;
     }
+  }
+
+  /** 経緯度の範囲 [西, 南, 東, 北] へ寄せる（MIKAGE と連動: QGIS の地図の範囲）。動かしたことにして、読み直しでは戻さない。 */
+  fitLonLat(box: [number, number, number, number]): void {
+    const view = this.map.getView();
+    const ext = transformExtent(box, "EPSG:4326", view.getProjection());
+    if (!ext.every(Number.isFinite) || isEmpty(ext)) return;
+    this.moved = true;
+    const size = this.map.getSize();
+    if (size && size[0] && size[1]) view.fit(ext, { duration: 250 });
   }
 
   /** 全体に戻す（今の答えがすべて入るように）。 */

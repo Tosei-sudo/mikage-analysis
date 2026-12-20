@@ -13,7 +13,8 @@ import sys
 from datetime import date
 
 from mikage.core.plan.satellites import SatelliteSpec
-from mikage.core.request import daily, quota as quota_mod, shares as shares_mod, simulate as sim_mod
+from mikage.core.request import daily, groups as groups_mod, quota as quota_mod, shares as shares_mod, simulate as sim_mod
+from mikage.core.request import store as store_mod
 from mikage.core.request.model import ImagingRequest
 from mikage.core.request.store import HistoryRow, ShotRow
 from mikage.core.request.systems import export_systems_of
@@ -113,8 +114,50 @@ def changes_of(d: dict) -> dict:
     return {k: sim_mod.SystemChange(v["enabled"], v.get("count"), v.get("scenes"), dict(v.get("quota") or {})) for k, v in d.items()}
 
 
+def plain_num(v):
+    return None if isinstance(v, float) and not math.isfinite(v) else v
+
+
+def request_out(r: ImagingRequest) -> dict:
+    out = {ts: getattr(r, py) for ts, py in REQUEST_FIELDS.items()}
+    out.update(managementNo=r.management_no, identificationNo=r.identification_no, namedAreaId=r.named_area_id,
+               requester=r.requester, note=r.note, updated=r.updated, objectId=r.object_id)
+    return {k: plain_num(v) for k, v in out.items()}
+
+
+def rows_out(case: dict) -> dict:
+    """The rows of the tables read as MIKAGE reads them (store.request_of …, groups.groups_of・tree)."""
+    f = case["fields"]
+    rf = {**store_mod.DEFAULT_REQUEST_FIELDS, **f["request"]}
+    hf = {**store_mod.DEFAULT_HISTORY_FIELDS, **f["history"]}
+    sf = {**store_mod.DEFAULT_SHOT_FIELDS, **f["shot"]}
+    gf = {**groups_mod.DEFAULT_GROUP_FIELDS, **f["group"]}
+    requests = [store_mod.request_of(x["attributes"], x.get("geometry"), rf, "OBJECTID") for x in case["requests"]]
+    requests = sorted((r for r in requests if r), key=lambda r: (r.name, r.id))
+    history = []
+    for a in case["history"]:
+        if not store_mod._text(a.get(hf["requestId"])) or store_mod._text(a.get(hf["result"])) == store_mod.UNREQUESTED:
+            history.append(None)
+            continue
+        h = store_mod.history_row_of(a, None, hf, "OBJECTID")
+        history.append({"day": h.day, "requestId": h.request_id, "result": h.result, "captured": h.captured, "adoption": h.adoption,
+                        "boostDone": h.boost_done, "shotId": h.shot_id})
+    shots = []
+    for a in case["shots"]:
+        s = store_mod.shot_row_of(a, None, sf, "OBJECTID")
+        shots.append({"shotId": s.shot_id, "day": s.day, "satellite": s.satellite, "passTime": plain_num(s.pass_time), "scenes": s.scenes,
+                      "requestId": s.request_id, "sensor": s.sensor, "mode": s.mode, "captured": s.captured, "uncounted": s.uncounted,
+                      "team": s.team})
+    groups = groups_mod.groups_of(case["groups"], gf, "OBJECTID")
+    tree = [[g.name, d, g.parent] for g, d in groups_mod.tree(groups)]
+    return {"requests": [request_out(r) for r in requests], "history": history, "shots": shots,
+            "groups": [[g.name, g.order, g.parent] for g in groups], "tree": tree}
+
+
 def run(case: dict):
     op = case["op"]
+    if op == "rows":
+        return rows_out(case)
     problems: list = []
     systems = export_systems_of(case.get("systems"), problems)
     if op == "systems":
