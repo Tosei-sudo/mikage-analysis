@@ -1,0 +1,195 @@
+// 表示の部品「衛星パス」（MIKAGE の「衛星パス」ドックと同じ: 衛星の地上軌跡と、最小〜最大のオフナディア角で撮像可能な範囲）。
+// 時点はその前後、期間はその時刻から。‹ › で時刻を送り、今の時刻に追従もできる。衛星はほかのパネルで選んだ衛星、なければ見え方の
+// 種別・衛星名で絞ったもの（10 機まで）。地図はダッシュボードの地図のパネルに重ねる。計算はこのページで（src/orbit/track.ts）。見るだけ。
+import { useEffect, useMemo, useState } from "react";
+import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon, RefreshCwIcon } from "lucide-react";
+import { Bar, Check, FieldRow, Note, Notice } from "@/components/app";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Spinner } from "@/components/ui/spinner";
+import { catalogLabels } from "../../orbit/load";
+import { type SatelliteTrack, satelliteTrack, trackRows } from "../../orbit/track";
+import { msOfText, timeText } from "../../core/zone";
+import { PASS_DAYS, PASS_WINDOWS, type PassOpts, passColor, passLayer, passOptsOf, passOptsValue, passSats, passSpan } from "../pass-views";
+import { setViewLayer, viewSpec } from "../view-layers";
+import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
+import { usePlanInputs } from "./plan-common";
+
+/** 今の時刻に追従する間隔（MIKAGE のドックと同じ 30 秒）。 */
+const FOLLOW_MS = 30_000;
+/** 再生: 0.5 秒ごとに進める分。 */
+const PLAY_MINUTES = 2;
+
+export function SatPass({ p, targets, opts, wall }: ViewProps) {
+  const owner = `sat_pass:${p.id}`;
+  const o = passOptsOf(opts);
+  const { inputs, error: loadError, reload } = usePlanInputs(o.catalog);
+  // 時刻: 追従している間は今、‹ › や時刻の欄で動かすと止まる
+  const [fixed, setFixed] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const [playing, setPlaying] = useState(false);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const following = fixed === null && (o.follow || wall);
+  const at = fixed ?? now;
+  useEffect(() => () => setViewLayer(owner, null), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!following) return;
+    const t = setInterval(() => setNow(Date.now()), FOLLOW_MS);
+    return () => clearInterval(t);
+  }, [following]);
+  useEffect(() => {
+    if (!playing) return;
+    const t = setInterval(() => setFixed((x) => (x ?? Date.now()) + PLAY_MINUTES * 60_000), 500);
+    return () => clearInterval(t);
+  }, [playing]);
+
+  const picked = useMemo(() => targets.map((t) => t.id).filter(Boolean), [targets]);
+  const chosenSats = useMemo(() => (inputs ? passSats(inputs.sats, picked, o) : null), [inputs, picked, o.kinds.join("\n"), o.satellites]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [start, end] = passSpan(o, at);
+  const tracks = useMemo(() => {
+    if (!chosenSats) return null;
+    const out: SatelliteTrack[] = [];
+    const failed: string[] = [];
+    for (const s of chosenSats.sats) {
+      const t = satelliteTrack(s, start, end, { maxOffNadir: o.maxOffNadir, minSun: o.minSun, at: o.mode === "at" ? at : null });
+      if (t && t.track.length) out.push(t);
+      else failed.push(s.name);
+    }
+    return { out, failed };
+  }, [chosenSats, start, end, o.maxOffNadir, o.minSun, o.mode, at]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shownAt = o.mode === "at" ? at : null;
+  const rows = useMemo(() => (tracks ? trackRows(tracks.out, shownAt) : []), [tracks, shownAt]);
+
+  // 地図: 衛星ごとの色で軌跡・範囲・位置・時刻
+  useEffect(() => {
+    if (!tracks) return;
+    if (!tracks.out.length) return setViewLayer(owner, null);
+    const layer = passLayer(tracks.out, shownAt, o.ticks);
+    const selected = chosen === null ? undefined : new Set(layer.rows.flatMap((r, i) => (r[2] === chosen ? [i] : [])));
+    setViewLayer(owner, {
+      title: "衛星パス", columns: layer.columns, rows: layer.rows, looks: layer.looks, selected,
+      specs: [viewSpec("衛星パス", { color: "衛星", opacity: 0.9, icons: Object.fromEntries(Object.entries(layer.colors).map(([k, c]) => [k, { color: c }])) })],
+    });
+  }, [tracks, shownAt, o.ticks, chosen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const step = (sign: number) => {
+    setPlaying(false);
+    setFixed(at + sign * (o.mode === "at" ? o.window : o.days * 1440) * 60_000);
+  };
+  const local = timeText(at).replace(" ", "T").slice(0, 16);
+  return (
+    <div className="satPass flex h-full min-h-0 flex-col gap-1.5 text-sm">
+      {loadError ? <Notice tone="bad">衛星カタログを読めない: {loadError}</Notice> : null}
+      <Bar className="passTime" data-at={at} data-start={start} data-end={end} data-following={following ? "1" : "0"}>
+        <Button size="xs" variant="outline" className="passPrev" title={o.mode === "at" ? `${o.window} 分前へ` : `${o.days} 日前へ`} aria-label="前へ" onClick={() => step(-1)}><ChevronLeftIcon /></Button>
+        <Input type="datetime-local" className="h-7 w-44 text-xs" value={local} aria-label="時刻"
+          onChange={(e) => {
+            const v = e.target.value;
+            if (!v) return;
+            const ms = msOfText(`${v.replace("T", " ")}:00`);
+            if (ms !== null) {
+              setPlaying(false);
+              setFixed(ms);
+            }
+          }} />
+        <Button size="xs" variant="outline" className="passNext" title={o.mode === "at" ? `${o.window} 分後へ` : `${o.days} 日後へ`} aria-label="次へ" onClick={() => step(1)}><ChevronRightIcon /></Button>
+        <Button size="xs" variant={fixed === null ? "secondary" : "outline"} className="passNow" title="現在時刻に設定（追従する設定なら 30 秒ごとに進む）"
+          onClick={() => { setPlaying(false); setFixed(null); setNow(Date.now()); }}>今</Button>
+        {o.mode === "at" ? (
+          <Button size="xs" variant="ghost" className="passPlay" title={playing ? "止める" : `時刻を進める（0.5 秒で ${PLAY_MINUTES} 分）`} aria-label={playing ? "止める" : "再生"}
+            onClick={() => setPlaying(!playing)}>{playing ? <PauseIcon /> : <PlayIcon />}</Button>
+        ) : null}
+        <Note className="passSpan">{o.mode === "at" ? `${timeText(at).slice(0, 16)} 前後 ${o.window} 分` : `${timeText(start).slice(0, 16)}〜${timeText(end).slice(0, 16)}`}{following ? "（追従中）" : ""}</Note>
+        <Button size="xs" variant="ghost" className="ml-auto" title="衛星カタログを読み直す" onClick={reload}><RefreshCwIcon />読み直す</Button>
+      </Bar>
+      {!inputs && !loadError ? <div className="m-auto"><Spinner /></div> : null}
+      {chosenSats && !chosenSats.sats.length ? (
+        <Note>{inputs?.sats.length ? (picked.length ? `選んだ衛星（${picked.slice(0, 3).join("、")}）が衛星カタログにない` : "条件に合う衛星なし（「編集…」で種別・衛星を確かめる）") : "衛星なし"}</Note>
+      ) : null}
+      {chosenSats?.more ? <Note>衛星が多いため、はじめの {chosenSats.sats.length} 機（ほかのパネルで衛星を選ぶか、「編集…」で絞る）</Note> : null}
+      {chosenSats?.unknown.length ? <Note>衛星カタログにない衛星: {chosenSats.unknown.slice(0, 5).join("、")}</Note> : null}
+      {tracks?.failed.length ? <Note>軌道を計算できなかった衛星: {tracks.failed.join("、")}</Note> : null}
+      {rows.length ? (
+        <div className="min-h-0 flex-1 overflow-auto">
+          <Note className="passCount">{rows.length} 機の軌跡と撮像可能な範囲{picked.length ? "（選んだ衛星）" : ""}</Note>
+          <table className="passList mt-1 w-full text-xs [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
+            <thead className="sticky top-0 bg-card text-muted-foreground">
+              <tr className="text-left">
+                <th className="px-1 font-normal">衛星</th><th className="px-1 font-normal">{o.mode === "at" ? "位置" : "開始時の位置"}</th>
+                <th className="px-1 font-normal">高度</th><th className="px-1 font-normal">軌道</th><th className="px-1 font-normal">撮像可能な範囲</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={r[0]} data-sat={r[0]} aria-selected={chosen === r[0]} title="押すと地図でこの衛星を選ぶ"
+                  className={`passRow cursor-pointer border-t hover:bg-muted/60 ${chosen === r[0] ? "bg-accent" : ""}`} onClick={() => setChosen(chosen === r[0] ? null : r[0])}>
+                  <td className="px-1"><span className="mr-1 inline-block size-2 rounded-full" style={{ background: passColor(i) }} />{r[0]}</td>
+                  <td className="px-1">{r[1]}</td><td className="px-1">{r[2]}</td><td className="px-1">{r[3]}</td><td className="px-1">{r[4]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function SatPassFields({ opts, setOpts }: ViewFieldsProps) {
+  const o = passOptsOf(opts);
+  const { inputs } = usePlanInputs(o.catalog);
+  const set = (patch: Partial<PassOpts>) => setOpts(passOptsValue({ ...o, ...patch }));
+  const kinds = inputs?.kinds.names ?? ["光学", "SAR", "IR"];
+  const catalogs = catalogLabels();
+  return (
+    <div className="passOpts flex flex-col">
+      {catalogs.length > 1 ? (
+        <FieldRow label="衛星カタログ">
+          <NativeSelect size="sm" value={String(o.catalog)} aria-label="衛星カタログ" onChange={(e) => set({ catalog: Number(e.target.value) })}>
+            {catalogs.map((c, i) => <NativeSelectOption key={c} value={String(i)}>{c}</NativeSelectOption>)}
+          </NativeSelect>
+        </FieldRow>
+      ) : null}
+      <FieldRow label="表示">
+        <NativeSelect size="sm" value={o.mode} aria-label="表示" onChange={(e) => set({ mode: e.target.value as PassOpts["mode"] })}>
+          <NativeSelectOption value="at">時点</NativeSelectOption>
+          <NativeSelectOption value="range">期間</NativeSelectOption>
+        </NativeSelect>
+        {o.mode === "at" ? (
+          <NativeSelect size="sm" value={String(o.window)} aria-label="前後の時間" onChange={(e) => set({ window: Number(e.target.value) })}>
+            {PASS_WINDOWS.map(([m, label]) => <NativeSelectOption key={m} value={String(m)}>前後 {label}</NativeSelectOption>)}
+          </NativeSelect>
+        ) : (
+          <NativeSelect size="sm" value={String(o.days)} aria-label="期間の長さ" onChange={(e) => set({ days: Number(e.target.value) })}>
+            {PASS_DAYS.map((d) => <NativeSelectOption key={d} value={String(d)}>{d} 日</NativeSelectOption>)}
+          </NativeSelect>
+        )}
+      </FieldRow>
+      <FieldRow label="種別" note="ほかのパネルで衛星を選んでいなければ。なにも選ばなければすべて（10 機まで）">
+        {kinds.map((k) => (
+          <Check key={k} checked={o.kinds.includes(k)} label={`種別 ${k}`} onChange={(v) => set({ kinds: v ? [...o.kinds, k] : o.kinds.filter((x) => x !== k) })}>{k}</Check>
+        ))}
+      </FieldRow>
+      <FieldRow label="衛星" note="衛星名・シリーズ・別名（カンマ区切り。空はすべて）">
+        <Input className="h-7 min-w-0 flex-1 text-xs" value={o.satellites} aria-label="衛星で絞る" placeholder="WorldView, ASNARO" onChange={(e) => set({ satellites: e.target.value })} />
+      </FieldRow>
+      <FieldRow label="オフナディア角">
+        <Input className="h-7 w-20 text-xs" type="number" min={0} max={80} step={1} value={o.maxOffNadir ?? ""} aria-label="オフナディア角の上限" placeholder="衛星の上限"
+          onChange={(e) => set({ maxOffNadir: e.target.value === "" ? null : Number(e.target.value) })} />
+        <Note>° 以下（空は衛星の上限）</Note>
+      </FieldRow>
+      <FieldRow label="日照条件">
+        <NativeSelect size="sm" value={o.minSun === null ? "" : String(o.minSun)} aria-label="日照条件" onChange={(e) => set({ minSun: e.target.value === "" ? null : Number(e.target.value) })}>
+          <NativeSelectOption value="">考慮なし</NativeSelectOption>
+          <NativeSelectOption value="10">日中だけ撮る衛星は日中のみ（太陽高度 10° 以上）</NativeSelectOption>
+          <NativeSelectOption value="0">日中だけ撮る衛星は日中のみ（太陽高度 0° 以上）</NativeSelectOption>
+        </NativeSelect>
+      </FieldRow>
+      <FieldRow label="時刻">
+        <Check checked={o.ticks} label="軌跡に時刻を表示" onChange={(v) => set({ ticks: v })}>軌跡に時刻を表示</Check>
+        <Check checked={o.follow} label="現在時刻に追従" onChange={(v) => set({ follow: v })}>現在時刻に追従（30 秒ごと）</Check>
+      </FieldRow>
+    </div>
+  );
+}

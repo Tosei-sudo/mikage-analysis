@@ -12,6 +12,7 @@ import { applyClouds, cloudAt, DEFAULT_CLOUD_FORECAST, forecastUrls, keyOf } fro
 import { plain } from "../../src/orbit/names";
 import { type SensorMode, sensorCatalogOf, sensorModeOf, withModes } from "../../src/orbit/modes";
 import { groundStateAt, passShapes } from "../../src/orbit/scene";
+import { reachAngles, satelliteTrack, stepFor, tickMinutes, trackRows, trackShapes, trackTicks, wrapLine, wrapPolygon } from "../../src/orbit/track";
 import { mikageDir, runPython } from "./py";
 import { type Orbit } from "../../src/orbit/earth";
 
@@ -460,5 +461,60 @@ describe.skipIf(!HAS)("撮像計画の計算が MIKAGE（Python）と同じ", ()
       if (gs && want && Math.abs(gs.height - want.height) > 0.5) problems.push(`機会 ${i} の高さ: ${gs.height} ≠ ${want.height}`);
     });
     expect(problems.slice(0, 20).join("\n")).toBe("");
+  });
+  it("衛星パス（地上軌跡・撮像可能な範囲の帯・前後に傾けたとき・時刻の印・一覧の行・日付変更線の切り方）", () => {
+    const r = rng(91);
+    const epoch = BASE + 30 * DAY;
+    const sides = ["both", "left", "right", "both", "both"] as const;
+    const sats = satellites(r, 5, epoch).map((x, i) => ({
+      ...x, lookSide: sides[i], minOffNadir: i === 3 ? 15 : x.minOffNadir, maxSquint: i === 4 ? 25 : 0, daylight: i % 2 === 0, minSunElevation: i === 2 ? 20 : null,
+    }));
+    const cases = [
+      { start: epoch, end: epoch + DAY, maxOffNadir: null, minSun: 10, at: null, step: null },
+      { start: epoch + 3 * 3600_000, end: epoch + 4.5 * 3600_000, maxOffNadir: 25, minSun: null, at: epoch + 3.75 * 3600_000, step: 20 },
+    ];
+    const spans = [60_000, 30 * 60_000, 3 * 3600_000, 2 * DAY, 7 * DAY];
+    const minutes = [5, 30, 90, 600, 1440, 10080, 100000];
+    const lines = [[[170, 10], [179, 12], [-178, 14], [-170, 16]], [[-170, 0], [175, 1], [160, 2]], [[0, 0], [10, 0]]];
+    const polygons = [[[178, 0], [-178, 0], [-178, 4], [178, 4]], [[10, 10], [20, 10], [20, 20], [10, 20], [10, 10]], [[170, -5], [190, -5], [190, 5], [170, 5]]];
+    const py = runPython<Record<string, unknown>[]>("plan_py.py", cases.map((c) => ({ cmd: "track", sats, ...c, spans, minutes, lines, polygons })))!;
+    const problems: string[] = [];
+    const near = (a: unknown, b: unknown, at: string, tol = 0.02): void => {
+      if (problems.length > 30) return;
+      if (typeof a === "number" && typeof b === "number") {
+        let d = Math.abs(a - b);
+        if (d > 180 && d < 360.0001) d = 360 - d;
+        if (d > tol) problems.push(`${at}: ${a} ≠ ${b}`);
+      } else if (Array.isArray(a) && Array.isArray(b)) {
+        if (a.length !== b.length) problems.push(`${at}: 長さ ${a.length} ≠ ${b.length}`);
+        else a.forEach((x, i) => near(x, b[i], `${at}[${i}]`, tol));
+      } else if (a && b && typeof a === "object" && typeof b === "object") {
+        const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+        for (const k of keys) near((a as Record<string, unknown>)[k] ?? null, (b as Record<string, unknown>)[k] ?? null, `${at}.${k}`, k === "heights" ? 500 : k === "times" ? 0 : tol);
+      } else if (a !== b) problems.push(`${at}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
+    };
+    let bands = 0;
+    let squints = 0;
+    cases.forEach((c, k) => {
+      const want = py[k];
+      const tracks = sats.map((s) => satelliteTrack(s, c.start, c.end, c));
+      const got = tracks.map((t) => (t ? jsonOf({
+        times: t.times, track: t.track, heights: t.heights, ascending: t.ascending, open: t.open, bands: t.bands, offNadir: t.offNadir,
+        squint: t.squint, ...trackShapes(t), ticks: trackTicks(t, c.at),
+      }) : null));
+      near(got, want.tracks, `場合 ${k} の軌跡`);
+      expect(trackRows(tracks.filter((t): t is NonNullable<typeof t> => t !== null), c.at)).toEqual(want.rows);
+      near(sats.map((s) => reachAngles(s, c.maxOffNadir)), want.reach, `場合 ${k} の帯の角`);
+      expect(spans.map(stepFor)).toEqual(want.steps);
+      expect(minutes.map(tickMinutes)).toEqual(want.tickMinutes);
+      near(lines.map(wrapLine), want.wrapLines, "線の切り方", 1e-9);
+      near(polygons.map(wrapPolygon), want.wrapPolygons, "輪の切り方", 1e-9);
+      bands += tracks.reduce((n, t) => n + (t?.bands.length ?? 0), 0);
+      squints += tracks.reduce((n, t) => n + (t?.squint.length ?? 0), 0);
+    });
+    expect(problems.join("\n")).toBe("");
+    // 日中だけの衛星は帯が切れる・前後に傾けられる衛星は時点で撮れるところがある
+    expect(bands).toBeGreaterThan(sats.length * 2);
+    expect(squints).toBeGreaterThan(0);
   });
 });

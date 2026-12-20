@@ -1,4 +1,4 @@
-// 撮像計画の表示の部品（2026-12-20）: 撮像の機会・次に撮れる日。ページだけで計算する（MIKAGE の窓口は使わない）。
+// 撮像計画の表示の部品（2026-12-20）: 撮像の機会・次に撮れる日・衛星パス。ページだけで計算する（MIKAGE の窓口は使わない）。
 // 衛星カタログ・センサーカタログ・別名・障害情報は模擬サーバーのサンプル（OPT-X1・X2 光学、SAR-Y1・Y2 SAR）を
 // ページが読み（src/orbit/load.ts）、MIKAGE が同じ表を撮像計画のドックと同じに読んで同じ時刻から計算した答え
 // （tests/e2e/plan_check.py）と、撮る回（衛星・モード・時刻）が同じかを見る。雲量の予報は設定ファイルになし（模擬）。
@@ -213,7 +213,76 @@ describe("次に撮れる日", () => {
     await row.click();
     await expect.poll(() => row.getAttribute("aria-selected")).toBe("true");
   });
+});
 
+/** MIKAGE（の衛星パス）が同じ表を読み、同じ時点の前後で計算した一覧の行（衛星・位置・高度・軌道・撮像可能な範囲）。 */
+function mikagePass(ask: { at: number; window: number; names?: string[] }): Promise<string[][]> {
+  return new Promise((ok, fail) => {
+    const py = spawn(PYTHON, [join(__dirname, "plan_check.py")], { env: { ...process.env, MIKAGE_DIR: DIR }, stdio: ["pipe", "pipe", "pipe"] });
+    let out = "";
+    let err = "";
+    py.stdout.on("data", (b: Buffer) => { out += b.toString(); });
+    py.stderr.on("data", (b: Buffer) => { err += b.toString(); });
+    py.on("exit", (code) => (code === 0 ? ok((JSON.parse(out) as { rows: string[][] }).rows) : fail(new Error(`plan_check.py（${code}）: ${err}`))));
+    py.stdin.end(JSON.stringify({ config: inject("config"), pass: ask }));
+  });
+}
+
+describe("衛星パス", () => {
+  const box = () => page.locator("section[data-kind=view]").filter({ has: page.locator(".satPass") });
+  const shownRows = () => box().locator("tr.passRow").evaluateAll((rows) => rows.map((r) => [...r.querySelectorAll("td")].map((c) => (c as HTMLElement).innerText.trim())));
+  const atOf = async () => Number(await box().locator(".passTime").getAttribute("data-at"));
+
+  it("時点の前後 50 分の地上軌跡と撮像可能な範囲（1 機 1 つ）。一覧の行は MIKAGE と同じ。問いのない地図にも重ねる", async () => {
+    expect(await (async () => { await page.click("#dashAddPanel"); const t = await page.locator("#addView-sat_pass").innerText(); await page.keyboard.press("Escape"); return t; })()).toBe("衛星パス");
+    const { id } = await addPart("sat_pass");
+    const l = await layout();
+    expect(l.panels.find((p) => p.id === id)).toMatchObject({ kind: "view", view: { part: "sat_pass" }, title: "衛星パス", data: "衛星" });
+    await box().locator(".passCount").waitFor({ timeout: 60_000 });
+    // 既定は今の時刻に追従。› で 50 分後へ（追従をやめる）
+    expect(await box().locator(".passTime").getAttribute("data-following")).toBe("1");
+    const now = await atOf();
+    await box().locator(".passNext").click();
+    await expect.poll(() => box().locator(".passTime").getAttribute("data-following")).toBe("0");
+    const at = await atOf();
+    expect(at - now).toBe(50 * 60_000);
+    expect(Number(await box().locator(".passTime").getAttribute("data-start"))).toBe(at - 50 * 60_000);
+    expect(Number(await box().locator(".passTime").getAttribute("data-end"))).toBe(at + 50 * 60_000);
+    const shown = await shownRows();
+    const py = await mikagePass({ at, window: 50 });
+    expect(py.length).toBeGreaterThan(1);
+    expect(shown).toEqual(py);
+    expect(await box().locator(".passCount").innerText()).toBe(`${py.length} 機の軌跡と撮像可能な範囲`);
+    // 地図（関心地域の地図）に重ねる: 凡例に衛星ごとの色
+    const legend = page.locator("section[data-panel=map] .mapLegend");
+    await expect.poll(() => legend.innerText(), { timeout: 10_000 }).toContain("衛星パス");
+    for (const r of py) expect(await legend.innerText()).toContain(r[0]);
+    // 問いのない地図: 表示の部品が重ねるものだけ描く
+    await page.evaluate(() => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const base = { title: "", lang: "sql", chart: null, map: [], number: null, body: "", script: "", pick: null, build: null, data: "", link: "filter" };
+      d.putPanel({ ...base, id: "map2", kind: "map", title: "地図だけ", x: 0, y: 30, w: 6, h: 8, text: "", mapOpts: { legend: true } });
+    });
+    await page.waitForSelector("section[data-panel=map2] .ol-viewport", { timeout: 60_000 });
+    await expect.poll(() => page.locator("section[data-panel=map2] .mapLegend").innerText(), { timeout: 10_000 }).toContain("衛星パス");
+    expect(await page.locator("section[data-panel=map2]").innerText()).not.toContain("該当する記録なし");
+  });
+
+  it("‹ で 50 分前へ。行を押すとその衛星を地図で選ぶ。ほかのパネル（ここ）で衛星を選ぶとその衛星だけ", async () => {
+    const before = await atOf();
+    await box().locator(".passPrev").click();
+    await expect.poll(atOf).toBe(before - 50 * 60_000);
+    const row = box().locator("tr.passRow").first();
+    await row.click();
+    await expect.poll(() => row.getAttribute("aria-selected")).toBe("true");
+    await box().locator("select[aria-label=対象の衛星]").selectOption("SAR-Y1");
+    await expect.poll(() => box().locator("tr.passRow").count()).toBe(1);
+    expect(await box().locator(".passCount").innerText()).toContain("（選んだ衛星）");
+    expect(await shownRows()).toEqual(await mikagePass({ at: before - 50 * 60_000, window: 50, names: ["SAR-Y1"] }));
+  });
+});
+
+describe("全体", () => {
   it("書き込みなし・エラーなし", () => {
     expect(writes).toEqual([]);
     expect(errors).toEqual([]);
