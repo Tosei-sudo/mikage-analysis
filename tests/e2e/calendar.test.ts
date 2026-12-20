@@ -165,10 +165,10 @@ describe("カレンダー", () => {
   it("レイヤーのチェックで出す・隠す", async () => {
     const box = cal().locator("input[aria-label=撮像依頼を出す]");
     await box.uncheck();
-    expect(await events("request").count()).toBe(0);
+    await expect.poll(() => events("request").count()).toBe(0);
+    // 出し直すと描き直すまで少しかかる（すぐ数えると 0 のことがある）
     await box.check();
-    // 出し直すまで待つ（前のテストが表に書いたあとは読み直すので、すぐには出ない）
-    await expect.poll(() => events("request").count(), { timeout: 15_000 }).toBeGreaterThan(0);
+    await expect.poll(() => events("request").count()).toBeGreaterThan(0);
   });
 
   it("見ている期間でほかのパネルを絞る（月を送ると上の欄の期間も。期間の欄で選ぶとその日へ）", async () => {

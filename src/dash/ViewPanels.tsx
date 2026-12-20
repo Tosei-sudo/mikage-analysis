@@ -1,0 +1,177 @@
+// 表示のパネル: 部品の共通の作り（MIKAGE に聞く部品は MIKAGE から開いたときだけ・部品が使えない理由・対象の選び方）と、
+// 部品の本体の一覧（BODIES: 1 行 1 部品。本体は views/<名前>.tsx）・見え方の編集欄（FIELDS）・アイコン（VIEW_ICONS）。
+// 決まりは views.ts の頭に。見るだけ（書くのは入力の部品）。
+import { useEffect, type ComponentType, type ReactNode } from "react";
+import { EyeIcon } from "lucide-react";
+import { Note, Notice } from "@/components/app";
+import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
+import { Spinner } from "@/components/ui/spinner";
+import { mikage } from "../core/mikage";
+import type { Panel } from "./model";
+import * as st from "./state";
+import type { TargetRow } from "./inputs";
+import { useTargets } from "./InputPanels";
+import {
+  VIEW_GROUPS, VIEW_PARTS, type ViewPart, type ViewPartState, type ViewQuery, loadViewState, viewBlob, viewCall, viewPart, viewState, viewStateError,
+} from "./views";
+
+/** 部品の本体に渡すもの。 */
+export interface ViewProps {
+  p: Panel;
+  r?: st.PanelResult;
+  part: ViewPart;
+  /** MIKAGE の窓口での部品の様子（GET mikage/view/state の値。ページだけの部品は null）。 */
+  state: ViewPartState | null;
+  /** 対象（ほかのパネルで選んだ行。対象のない部品は []）。 */
+  targets: TargetRow[];
+  /** 一覧を自分で出す部品（target.scope）の、選択で絞ったこのパネルのデータの ID（選んでいなければ null）。 */
+  scope: Set<string> | null;
+  /** 対象の ID の列。 */
+  column: string;
+  /** 見え方（p.view.opts。なしは {}）。 */
+  opts: Record<string, unknown>;
+  /** 大画面（ダッシュボードの使い方）。 */
+  wall: boolean;
+  /** 部品の窓口への頼み（body なしは GET）。 */
+  call: <T>(path: string, body?: unknown, query?: ViewQuery) => Promise<T>;
+  /** 部品の窓口の絵（ブラウザに残らない）。 */
+  blob: (path: string, query?: ViewQuery) => Promise<Blob>;
+}
+
+/** 見え方の編集欄に渡すもの（「編集…」の中）。 */
+export interface ViewFieldsProps {
+  p: Panel;
+  part: ViewPart;
+  opts: Record<string, unknown>;
+  setOpts: (opts: Record<string, unknown>) => void;
+  /** このパネルのデータの列。 */
+  columns: string[];
+}
+
+/** 部品の本体（1 行 1 部品。自分の見出しの下に）。 */
+const BODIES: Record<string, ComponentType<ViewProps>> = {
+  // MIKAGE とのつながり（連動・分担・通知・接続）
+
+  // 撮像計画
+
+  // 画像と地図
+
+  // 観測記録と基礎情報
+
+  // 見せ方
+};
+
+/** 部品の見え方の編集欄（あるものだけ。1 行 1 部品）。 */
+const FIELDS: Record<string, ComponentType<ViewFieldsProps>> = {
+  // MIKAGE とのつながり（連動・分担・通知・接続）
+
+  // 撮像計画
+
+  // 画像と地図
+
+  // 観測記録と基礎情報
+
+  // 見せ方
+};
+
+/** 「パネルを追加 ▸ MIKAGE の表示」のアイコン（なければ目。1 行 1 部品）。 */
+export const VIEW_ICONS: Record<string, ReactNode> = {
+  // MIKAGE とのつながり（連動・分担・通知・接続）
+
+  // 撮像計画
+
+  // 画像と地図
+
+  // 観測記録と基礎情報
+
+  // 見せ方
+};
+
+export const viewIcon = (id: string): ReactNode => VIEW_ICONS[id] ?? <EyeIcon />;
+
+function Center({ children }: { children: ReactNode }) {
+  return <div className="m-auto max-w-md px-2 text-center">{children}</div>;
+}
+
+export function ViewBody({ p, r }: { p: Panel; r?: st.PanelResult }) {
+  const part = viewPart(p.view?.part);
+  const asks = Boolean(part?.mikage);
+  const on = mikage.on && mikage.views;
+  useEffect(() => { if (asks && on) void loadViewState(); }, [asks, on]);
+  if (!part) return <Center><Note>表示の部品が不明（「{p.view?.part ?? ""}」。このツールを更新）</Note></Center>;
+  if (!BODIES[part.id]) return <Center><Note>{part.label}: 作成中（このツールを更新）</Note></Center>;
+  if (!asks) return <Ready p={p} r={r} part={part} state={null} />;
+  if (!on) {
+    return (
+      <Center>
+        <Note>{part.label}: MIKAGE から開いたときだけ（MIKAGE に聞く表示）。MIKAGE の「解析・処理 ▸ 統合データ分析（ブラウザ）」から開く</Note>
+      </Center>
+    );
+  }
+  const all = viewState.value;
+  if (!all) {
+    const why = viewStateError.value;
+    return <Center>{why ? <Notice tone="bad">{why}</Notice> : <Spinner />}</Center>;
+  }
+  const s = all.parts[part.id];
+  if (!s) return <Center><Note>この MIKAGE に「{part.label}」なし（MIKAGE を更新）</Note></Center>;
+  if (!s.ok) return <Center><Notice tone="warn">{part.label}: {s.why || all.problem}</Notice></Center>;
+  return <Ready p={p} r={r} part={part} state={s} />;
+}
+
+function Ready({ p, r, part, state }: { p: Panel; r?: st.PanelResult; part: ViewPart; state: ViewPartState | null }) {
+  const t = useTargets(p, r, part.target, p.view?.column ?? "");
+  const Body = BODIES[part.id];
+  const call = <T,>(path: string, body?: unknown, query?: ViewQuery) => viewCall<T>(part.id, path, body, query);
+  const blob = (path: string, query?: ViewQuery) => viewBlob(part.id, path, query);
+  return (
+    <div className="viewPart flex h-full min-h-0 flex-col gap-1.5" data-part={part.id}>
+      {t.bar}
+      <div className="min-h-0 flex-1 overflow-auto">
+        {t.wait ? <div className="flex h-full"><Center>{t.wait}</Center></div> : (
+          <Body p={p} r={r} part={part} state={state} targets={t.rows} scope={t.scope} column={t.column ?? ""} opts={p.view?.opts ?? {}}
+            wall={st.layout.value.use === "wall"} call={call} blob={blob} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** パネルの編集: 部品・対象の列・部品の見え方。 */
+export function ViewFields({ p, set, columns }: { p: Panel; set: (patch: Partial<Panel>) => void; columns: string[] }) {
+  const part = viewPart(p.view?.part);
+  const Fields = part ? FIELDS[part.id] : undefined;
+  const spec = p.view ?? { part: "" };
+  return (
+    <>
+      <div className="flex items-center gap-2 py-1 text-sm">
+        <span className="w-[5.5rem] shrink-0 text-muted-foreground">部品</span>
+        <NativeSelect size="sm" value={spec.part} aria-label="表示の部品" onChange={(e) => set({ view: { part: e.target.value } })}>
+          {spec.part && !part ? <NativeSelectOption value={spec.part}>（不明: {spec.part}）</NativeSelectOption> : null}
+          {VIEW_GROUPS.map(([g, label]) => {
+            const list = VIEW_PARTS.filter((x) => x.group === g);
+            return list.length ? (
+              <NativeSelectOptGroup key={g} label={label}>
+                {list.map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.label}</NativeSelectOption>)}
+              </NativeSelectOptGroup>
+            ) : null;
+          })}
+        </NativeSelect>
+      </div>
+      {part?.target ? (
+        <div className="flex items-center gap-2 py-1 text-sm">
+          <span className="w-[5.5rem] shrink-0 text-muted-foreground">{part.target.word} ID の列</span>
+          <NativeSelect size="sm" value={spec.column ?? ""} aria-label="対象の列"
+            onChange={(e) => set({ view: { part: spec.part, ...(e.target.value ? { column: e.target.value } : {}), ...(spec.opts ? { opts: spec.opts } : {}) } })}>
+            <NativeSelectOption value="">自動（データの ID の列・{part.target.guesses.join("・")}）</NativeSelectOption>
+            {columns.map((c) => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}
+          </NativeSelect>
+        </div>
+      ) : null}
+      {part && Fields ? (
+        <Fields p={p} part={part} opts={spec.opts ?? {}} columns={columns}
+          setOpts={(opts) => set({ view: { part: spec.part, ...(spec.column ? { column: spec.column } : {}), ...(Object.keys(opts).length ? { opts } : {}) } })} />
+      ) : null}
+    </>
+  );
+}
