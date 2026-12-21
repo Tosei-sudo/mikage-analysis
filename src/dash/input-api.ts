@@ -37,18 +37,24 @@ export async function inputCall<T>(part: string, path: string, body: unknown = {
   return v;
 }
 
-/** 入力の窓口の様子（開いたときに 1 回。部品のパネルが読む）。 */
+/** 入力の窓口の様子（開いたときと、日付が変わったとき。部品のパネルが読む）。 */
 export const inputState = signal<InputState | null>(null);
 export const inputStateError = signal("");
 let asking: Promise<void> | null = null;
+/** 読んだ日（日本時間。様子の「今日」「明日」・期間の既定は MIKAGE が日本時間の日付で返す）。 */
+let loadedDay = 0;
+const dayNow = (): number => Math.floor((Date.now() + 9 * 3600_000) / 86400_000);
 
 export function loadInputState(force = false): Promise<void> {
   if (asking && !force) return asking;
   if (inputState.peek() && !force) return Promise.resolve();
+  if (!inputState.peek()) inputStateError.value = "";
   asking = (async () => {
     try {
+      const day = dayNow();
       inputState.value = await send<InputState>("state");
       inputStateError.value = "";
+      loadedDay = day;
     } catch (e) {
       inputStateError.value = (e as Error).message;
     } finally {
@@ -56,6 +62,11 @@ export function loadInputState(force = false): Promise<void> {
     }
   })();
   return asking;
+}
+
+/** 出したままのときの見直し: まだ読めていない・日付が変わったなら読み直す（部品のパネルが 1 分ごとに呼ぶ）。 */
+export async function keepInputState(): Promise<void> {
+  if (!inputState.peek() || loadedDay !== dayNow()) await loadInputState(true);
 }
 
 /** 最後に書いた表（部品のパネルが同じ表を見ていれば読み直す）。 */

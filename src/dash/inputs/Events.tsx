@@ -15,7 +15,7 @@ import * as dr from "../drawn";
 import { written } from "../input-api";
 import { type InputProps, useAct, when } from "./common";
 import { ITEM_WORDS } from "./items";
-import { ShapeField, useLinkItems } from "./Linked";
+import { ShapeField, clearDrawn, useLinkItems } from "./Linked";
 
 export interface Ev {
   id: string;
@@ -101,11 +101,11 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
   const set = (patch: Partial<Form>) => setF({ ...f, ...patch });
   const edit = (e: Ev) => void act.run(async () => {
     const v = await call<{ event: Ev; counts: Record<string, number> }>("get", { id: e.id });
-    dr.setDrawn(owner, null);
+    clearDrawn(owner);
     setF(formOf(v.event));
   });
   const fresh = () => {
-    dr.setDrawn(owner, null);
+    clearDrawn(owner);
     setF(blank(kinds[0] ?? ""));
   };
   const save = () => void act.run(async () => {
@@ -117,7 +117,7 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
       ...(rings !== undefined ? { rings } : {}),
     };
     const v = await call<{ event: Ev; new: boolean; added: number; there: number }>("save", { event, items: put && !f.id && items.length ? items : [] });
-    dr.setDrawn(owner, null);
+    clearDrawn(owner);
     setF(formOf(v.event));
     status(`イベント「${v.event.name}」を${v.new ? "作成" : "更新"}${v.added || v.there ? `・${word} ${v.added} 件を入れる${v.there ? `（${v.there} 件は入れ済み）` : ""}` : ""}`);
   });
@@ -140,7 +140,7 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
         {events ? <Note>{events.length} 件{closed ? `（終了 ${closed} 件は MIKAGE の「イベント」で）` : ""}</Note> : null}
         {items.length ? <Note className="ml-auto">選択中の{word} {items.length} 件</Note> : null}
       </Bar>
-      {!events ? <Spinner /> : !events.length ? <Note>対応中のイベントなし</Note> : (
+      {!events ? (act.busy ? <Spinner /> : null) : !events.length ? <Note>対応中のイベントなし</Note> : (
         <ul className="eventList flex max-h-48 flex-col overflow-auto rounded border">
           {events.map((e) => (
             <li key={e.id} data-event={e.id} className={cn("eventRow flex items-center gap-1.5 border-t px-1.5 py-0.5 first:border-t-0", f.id === e.id && "bg-muted/60")}>

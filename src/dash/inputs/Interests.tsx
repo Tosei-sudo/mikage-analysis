@@ -13,7 +13,7 @@ import { el } from "../../core/util.js";
 import * as dr from "../drawn";
 import { written } from "../input-api";
 import { type InputProps, useAct } from "./common";
-import { ShapeField } from "./Linked";
+import { ShapeField, clearDrawn } from "./Linked";
 
 export interface Item {
   id: string;
@@ -60,11 +60,11 @@ export function InterestsInput({ p, state, wall, call }: InputProps) {
   useEffect(load, [seen]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (patch: Partial<Form>) => setF({ ...f, ...patch });
   const pick = (x: Item) => {
-    dr.setDrawn(owner, null);
+    clearDrawn(owner);
     setF(formOf(x));
   };
   const fresh = (kind?: Form["kind"]) => {
-    dr.setDrawn(owner, null);
+    clearDrawn(owner);
     setF(blank(kind));
   };
   const word = f.kind === "point" ? "地点" : "地域";
@@ -78,7 +78,7 @@ export function InterestsInput({ p, state, wall, call }: InputProps) {
       ...(shape?.kind === "point" ? { point: shape.point } : shape?.kind === "polygon" ? { rings: dr.closedRings(shape) } : {}),
     };
     const v = await call<{ item: Item; new: boolean }>("save", { item });
-    dr.setDrawn(owner, null);
+    clearDrawn(owner);
     setF(formOf(v.item));
     status(`${title}「${v.item.name}」を${v.new ? "保存" : "更新"}`);
   });
@@ -97,7 +97,7 @@ export function InterestsInput({ p, state, wall, call }: InputProps) {
         <Button size="icon-xs" variant="ghost" aria-label="最新を取得" title="最新を取得" disabled={act.busy} onClick={load}><RefreshCwIcon /></Button>
         {items ? <Note>{items.length} 件</Note> : null}
       </Bar>
-      {!items ? <Spinner /> : !items.length ? <Note>{title}なし（下で置く・描く）</Note> : (
+      {!items ? (act.busy ? <Spinner /> : null) : !items.length ? <Note>{title}なし（下で置く・描く）</Note> : (
         <ul className="interestList flex max-h-44 flex-col overflow-auto rounded border">
           {items.map((x) => (
             <li key={x.id} data-interest={x.id} className={cn("interestRow border-t first:border-t-0", f.id === x.id && "bg-muted/60")}>

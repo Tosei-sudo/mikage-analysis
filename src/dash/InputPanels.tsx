@@ -2,13 +2,14 @@
 // 部品の本体の一覧（BODIES: 1 行 1 部品。本体は inputs/<名前>.tsx）。決まりは inputs.ts の頭に。
 import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { Note, Notice } from "@/components/app";
+import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { mikage } from "../core/mikage";
 import type { Panel } from "./model";
 import * as st from "./state";
 import { INPUT_PARTS, type InputPart, type InputTarget, type TargetRow, inputPart, targetColumn, targetRows, valueOf } from "./inputs";
-import { type PartState, inputCall, inputState, inputStateError, loadInputState } from "./input-api";
+import { type PartState, inputCall, inputState, inputStateError, keepInputState, loadInputState } from "./input-api";
 import { type InputProps, WALL_NOTE } from "./inputs/common";
 import { cardColumns } from "./image-cards";
 import { catalogOfData } from "./mikage-views";
@@ -72,7 +73,12 @@ function Center({ children }: { children: ReactNode }) {
 export function InputBody({ p, r }: { p: Panel; r?: st.PanelResult }) {
   const part = inputPart(p.input?.part);
   const on = mikage.on && mikage.inputs;
-  useEffect(() => { if (on) void loadInputState(); }, [on]);
+  useEffect(() => {
+    if (!on) return;
+    void loadInputState();
+    const timer = setInterval(() => void keepInputState(), 60_000);
+    return () => clearInterval(timer);
+  }, [on]);
   if (!part) return <Center><Note>入力の部品が不明（「{p.input?.part ?? ""}」。このツールを更新）</Note></Center>;
   if (!on) {
     return (
@@ -84,7 +90,13 @@ export function InputBody({ p, r }: { p: Panel; r?: st.PanelResult }) {
   const all = inputState.value;
   if (!all) {
     const why = inputStateError.value;
-    return <Center>{why ? <Notice tone="bad">{why}</Notice> : <Spinner />}</Center>;
+    if (!why) return <Center><Spinner /></Center>;
+    return (
+      <Center>
+        <Notice tone="bad">{why}</Notice>
+        <Button size="sm" variant="outline" className="retryState mt-1.5" onClick={() => void loadInputState(true)}>最新を取得</Button>
+      </Center>
+    );
   }
   const s = all.parts[part.id];
   if (!s) return <Center><Note>この MIKAGE に「{part.label}」なし（MIKAGE を更新）</Note></Center>;
@@ -187,11 +199,21 @@ function TargetLine({ word, children }: { word: string; children: ReactNode }) {
 /** パネルの編集: 部品と対象の列。 */
 export function InputFields({ p, set, columns }: { p: Panel; set: (patch: Partial<Panel>) => void; columns: string[] }) {
   const part = inputPart(p.input?.part);
+  // 部品を変えたら、前の部品の題名・説明のままなら新しい部品のものに。対象の表が違えば、決めた列も外す
+  const change = (id: string) => {
+    const next = inputPart(id);
+    const column = p.input?.column && part?.target && next?.target?.kind === part.target.kind ? p.input.column : "";
+    set({
+      input: { part: id, ...(column ? { column } : {}) },
+      ...(part && next && p.title === part.label ? { title: next.label } : {}),
+      ...(part && next && p.note === part.hint ? { note: next.hint } : {}),
+    });
+  };
   return (
     <>
       <div className="flex items-center gap-2 py-1 text-sm">
         <span className="w-[5.5rem] shrink-0 text-muted-foreground">部品</span>
-        <NativeSelect size="sm" value={p.input?.part ?? ""} aria-label="入力の部品" onChange={(e) => set({ input: { ...p.input, part: e.target.value } })}>
+        <NativeSelect size="sm" value={p.input?.part ?? ""} aria-label="入力の部品" onChange={(e) => change(e.target.value)}>
           {INPUT_OPTIONS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
         </NativeSelect>
       </div>

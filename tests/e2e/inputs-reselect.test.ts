@@ -165,6 +165,29 @@ describe("入力の部品: 対象を続けて選び直す", () => {
     await page.unroute(list);
   });
 
+  it("パネルの編集で部品を変えると、題名・説明も新しい部品のもの。決めた対象の列は、表が違えば外す", async () => {
+    type P = { id: string; title: string; note?: string; input?: { part: string; column?: string } };
+    const panels = () => page.evaluate(() => (window as unknown as { __analysis: { dash: { layout: { peek(): { panels: P[] } } } } }).__analysis.dash.layout.peek().panels);
+    const { id } = (await panels()).find((x) => x.input?.part === "review")!;
+    const now = async () => { const p = (await panels()).find((x) => x.id === id)!; return [p.title, p.input, (p.note ?? "").slice(0, 7)]; };
+    const dialog = page.locator("[role=dialog]");
+    const edit = async (change: () => Promise<unknown>) => {
+      await page.locator(`section[data-panel=${id}]`).getByRole("button", { name: /メニュー|操作|その他/ }).first().click();
+      await page.getByRole("menuitem", { name: "編集…" }).click();
+      await change();
+      await dialog.getByRole("button", { name: "反映", exact: true }).click();
+      await dialog.waitFor({ state: "detached" });
+    };
+    const part = dialog.locator("select[aria-label=入力の部品]");
+    await edit(async () => {
+      await dialog.locator("select[aria-label=対象の列]").selectOption("IMG_ID");
+      await part.selectOption("work");
+    });
+    expect(await now()).toEqual(["判読済み・分担", { part: "work", column: "IMG_ID" }, "選んだ画像の判"]);
+    await edit(() => part.selectOption("obs_edit"));
+    expect(await now()).toEqual(["観測記録の直し", { part: "obs_edit" }, "選んだ観測記録"]);
+  });
+
   it("画面の誤りなし", () => {
     expect(errors).toEqual([]);
   });

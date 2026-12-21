@@ -226,6 +226,13 @@ describe("入力の部品（2 段目）", () => {
   it("個人の関心地域・地点: 地図で置いて保存、削除", async () => {
     const part = await addPart("interests");
     await part.locator(".interestRow", { hasText: "サンプルの岸壁" }).waitFor({ timeout: 60_000 });
+    // 地域を描きかけて地点に変えたら、描くのはやめる（描き終えた形が地点に付かない）
+    const kind = part.locator("select[aria-label=種類]");
+    await kind.selectOption("area");
+    await part.locator(".drawButton").click();
+    await part.getByText("ダブルクリックで終わり").waitFor();
+    await kind.selectOption("point");
+    await part.getByText("ダブルクリックで終わり").waitFor({ state: "detached" });
     await part.locator("input[aria-label=名前]").fill("e2e 岸壁");
     await part.locator(".drawButton").click();
     await clickMap(0.55, 0.45);

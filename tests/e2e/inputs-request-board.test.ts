@@ -153,8 +153,19 @@ describe("撮像依頼の有効・無効", () => {
       expect(await statusOf("E2E-B-3")).toBe("有効");
       // 申請中 → 差し戻しの帯 = 差し戻し（理由を聞く）
       await dragTo(card("E2E-B-4"), board.locator(".returnedStrip"));
-      await page.locator("textarea[aria-label=差し戻しの理由]").fill("e2e 範囲が広すぎる");
+      const reason = page.locator("textarea[aria-label=差し戻しの理由]");
+      await reason.fill("e2e 範囲が広すぎる");
+      // 通らなければ、窓も打った理由もそのまま（わけが窓に出る）
+      const move = /\/mikage\/input\/request_board\/move$/;
+      await page.route(move, (r) => r.fulfill({ status: 400, json: { error: { code: 400, message: "e2e の失敗" } } }));
       await page.locator("[role=dialog] button:has-text('差し戻し')").click();
+      await page.locator("[role=dialog]").getByText("e2e の失敗").waitFor({ timeout: 10_000 });
+      expect(await reason.inputValue()).toBe("e2e 範囲が広すぎる");
+      await page.unroute(move);
+      // この 1 回の断りだけが記録に出る
+      expect(errors.splice(0).filter((x) => !x.includes("400"))).toEqual([]);
+      await page.locator("[role=dialog] button:has-text('差し戻し')").click();
+      await reason.waitFor({ state: "detached" });
       await board.locator(".returnedStrip .requestCard[data-request=E2E-B-4]").waitFor();
       expect(await statusOf("E2E-B-4")).toBe("差し戻し");
       // 承認済みを申請中へは置けない（そのまま）
