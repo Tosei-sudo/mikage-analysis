@@ -16,7 +16,7 @@ import * as dr from "../drawn";
 import { written } from "../input-api";
 import { type InputProps, useAct, when } from "./common";
 import { ITEM_WORDS } from "./items";
-import { ShapeField, clearDrawn, useLinkItems } from "./Linked";
+import { ShapeField, useEditForm, useLinkItems } from "./Linked";
 
 export interface Info {
   id: string;
@@ -83,7 +83,7 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
   const [list, setList] = useState<Info[] | null>(null);
   const [links, setLinks] = useState<Of["links"]>([]);
   const [more, setMore] = useState(false);
-  const [f, setF] = useState<Form>(blank);
+  const { f, set, open, send, leave } = useEditForm<Form>(owner, "参考情報", blank);
   const [link, setLink] = useState(true);
   const act = useAct();
   const seen = written.value.at;
@@ -107,14 +107,9 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
     }
   });
   useEffect(load, [key, seen]); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (patch: Partial<Form>) => setF({ ...f, ...patch });
-  const edit = (x: Info) => {
-    clearDrawn(owner);
-    setF(formOf(x));
-  };
-  const fresh = () => {
-    clearDrawn(owner);
-    setF(blank());
+  /** 別の参考情報（なければ新しい欄）を開く。 */
+  const change = async (x?: Info) => {
+    if (await leave()) open(x ? formOf(x) : blank());
   };
   const editing = list?.find((x) => x.id === f.id) ?? null;
   const save = () => void act.run(async () => {
@@ -126,9 +121,9 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
       ...(f.id ? { id: f.id } : {}), title: f.title, time: t, published: msOf(f.published, "発表"), source: f.source, sourceRef: f.sourceRef,
       reliability: f.reliability, kind: f.kind, summary: f.summary, note: f.note, lon: place?.point?.[0] ?? null, lat: place?.point?.[1] ?? null,
     };
+    const saved = send();
     const v = await call<{ info: Info; new: boolean; added: number; there: number }>("save", { info, links: link && items.length ? items : [] });
-    clearDrawn(owner);
-    setF(formOf(v.info));
+    saved(formOf(v.info));
     const linkedText = v.added || v.there ? `・紐付け ${v.added} 件${v.there ? `（${v.there} 件は紐付け済み）` : ""}` : "";
     status(`参考情報「${v.info.title}」を${v.new ? "保存" : "更新"}${linkedText}`);
   });
@@ -138,7 +133,7 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
       [{ label: "取消", value: null }, { label: "削除", value: true, cls: "primary" }]);
     if (!yes) return;
     const v = await call<{ title: string; removed: number }>("delete", { id: editing.id });
-    fresh();
+    open(blank());
     status(`参考情報「${v.title}」を削除（紐付け ${v.removed} 件も）`);
   });
   const linkTo = (x: Info, unlink = false) => void act.run(async () => {
@@ -167,7 +162,7 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
         <ul className="infoList flex max-h-48 flex-col overflow-auto rounded border">
           {list.map((x) => (
             <li key={x.id} data-info={x.id} className={cn("infoRow flex items-center gap-1.5 border-t px-1.5 py-0.5 first:border-t-0", f.id === x.id && "bg-muted/60")}>
-              <button type="button" className="min-w-0 flex-1 text-left" onClick={() => edit(x)} title="押して直す（下の欄に）">
+              <button type="button" className="min-w-0 flex-1 text-left" onClick={() => void change(x)} title="押して直す（下の欄に）">
                 <div className="overflow-hidden text-ellipsis whitespace-nowrap font-medium">{x.title}</div>
                 <div className="overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground">
                   {[when(x.time), x.sourceText, x.reliability, items.length ? linksOf(x.id).map((l) => l.label || l.id).join("・") : ""].filter(Boolean).join("　")}
@@ -187,7 +182,7 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
         <div className="referenceForm flex flex-col rounded border px-2 py-1">
           <Bar className="pb-0.5">
             <span className="text-xs font-medium">{f.id ? "参考情報を直す" : "新しい参考情報"}</span>
-            {f.id ? <Button size="xs" variant="ghost" className="ml-auto" onClick={fresh}><PlusIcon />新しく</Button> : null}
+            {f.id ? <Button size="xs" variant="ghost" className="ml-auto" onClick={() => void change()}><PlusIcon />新しく</Button> : null}
           </Bar>
           <FieldRow label="題名" as="label"><Input className="h-7 flex-1" value={f.title} aria-label="題名" onChange={(e) => set({ title: e.target.value })} /></FieldRow>
           <FieldRow label="出来事の日時" as="label"><Input className="h-7 w-44" value={f.time} placeholder="YYYY-MM-DD HH:MM" aria-label="出来事の日時" onChange={(e) => set({ time: e.target.value })} /></FieldRow>

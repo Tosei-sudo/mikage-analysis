@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { status } from "../../core/esri.js";
 import { written } from "../input-api";
 import { type InputProps, useAct } from "./common";
+import { unlessTyped } from "./forms";
 
 export interface Req {
   store: string;
@@ -82,8 +83,10 @@ export function ApprovalInput({ state, wall, targets, call }: InputProps) {
       const v = await call<{ ok: boolean; text: string }>("decide", { store, ids: sel.filter((r) => r.store === store).map((r) => r.id), decision, note });
       said.push(v.text);
     }
-    setPicked(new Set());
-    setNote("");
+    // 答えを待つ間に付けたチェック・打ったコメントは残す
+    const done = new Set(sel.map((r) => `${r.store}\t${r.id}`));
+    setPicked((now) => new Set([...now].filter((k) => !done.has(k))));
+    setNote(unlessTyped(note, ""));
     status(said.join("。"), said.some((t) => t.includes("できなかった")) ? "warn" : undefined);
   });
   return (

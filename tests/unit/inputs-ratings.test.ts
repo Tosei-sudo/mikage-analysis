@@ -1,6 +1,6 @@
 // 入力「画像の評価」: 評価と可視率の連動（MIKAGE の観測記録の「評価…」と同じ決まり）と、保存する行。
 import { describe, expect, it } from "vitest";
-import { type Rated, afterSave, fits, pickVisible, pressRating, ratingFor, toSave, unrated, visibleFor } from "../../src/dash/inputs/ratings";
+import { type Rated, afterSave, fits, pickVisible, pressRating, ratingFor, restore, toSave, unrated, unsaved, visibleFor } from "../../src/dash/inputs/ratings";
 
 const row = (patch: Partial<Rated> = {}): Rated => ({ key: "a", name: "A 港", rating: "", visible: null, reasons: [], note: "", saved: false, draft: false, ...patch });
 
@@ -41,5 +41,19 @@ describe("保存する行", () => {
     expect(unrated(typed).map((r) => r.key)).toEqual(["a"]);
     expect(toSave(typed, before).map((r) => r.key)).toEqual(["b"]);
     expect(afterSave([before[0], before[1]], typed)[0]).toMatchObject({ reasons: ["雲"], note: "あとで" });
+  });
+  it("書けなかった行があれば、その行の直した値を残す（書けた行は保存した値）", () => {
+    const rows = [row({ key: "a", rating: "可", visible: 100, draft: true }), { ...before[1], rating: "不可", visible: 0 }];
+    const saved = [row({ key: "a", rating: "可", visible: 100, saved: true }), before[1]];
+    expect(afterSave(saved, rows, false)).toEqual([saved[0], { ...before[1], rating: "不可", visible: 0 }]);
+  });
+  it("書きかけの行（案を確かめただけの行も）を、開き直した行に戻す", () => {
+    const now = [before[0], { ...before[1], note: "直し" }, pressRating(before[2], "一部"), before[3]];
+    const kept = unsaved(now, before);
+    expect(kept.map((r) => r.key)).toEqual(["b", "c"]);
+    // 開き直すまでに、ほかの人が d を保存し直した・地名 a が一覧から消えた
+    const again = [before[1], before[2], { ...before[3], note: "ほかの人" }];
+    expect(restore(again, kept)).toEqual([now[1], now[2], again[2]]);
+    expect(unsaved(before, before)).toEqual([]);
   });
 });
