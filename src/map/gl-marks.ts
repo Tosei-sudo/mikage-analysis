@@ -248,6 +248,7 @@ export class GlMarks extends Layer<VectorSource> {
   private n: number;
   private sent = -1;
   private anySel = false;
+  private released = false;
   private looks: GlLook[] = [];
   /** 押せる大きさ（px と地図の座標）。 */
   private bodies: Float32Array;
@@ -311,7 +312,7 @@ export class GlMarks extends Layer<VectorSource> {
   }
 
   override render(frame: FrameState | null): HTMLElement | null {
-    if (!frame || !this.n) return null;
+    if (!frame || !this.n || this.released) return null;
     if (this.sent !== this.getRevision()) {
       this.sent = this.getRevision();
       this.sendLooks();
@@ -364,10 +365,17 @@ export class GlMarks extends Layer<VectorSource> {
     return best;
   }
 
-  protected override disposeInternal(): void {
+  /** もう描かない: WebGL の道具を返す（次に作る層が使う）。 */
+  release(): void {
+    if (this.released) return;
+    this.released = true;
     this.painter.onLost = () => {};
     // 途切れた道具は戻さない
     if (!this.painter.gl.isContextLost()) idle.push(this.painter);
+  }
+
+  protected override disposeInternal(): void {
+    this.release();
     super.disposeInternal();
   }
 }
