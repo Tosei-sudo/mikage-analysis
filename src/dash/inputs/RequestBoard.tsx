@@ -99,9 +99,9 @@ export function RequestBoardInput({ p, state, wall, scope, column, call }: Input
     return list.some((x) => keyOf(x) === keyOf(c)) ? list : [c];
   };
   const down = (e: ReactPointerEvent<HTMLElement>, c: BoardCard) => {
+    dragged.current = false;
     if (!canMove || !movable(c.status) || e.button !== 0 || act.busy) return;
     start.current = { x: e.clientX, y: e.clientY, card: c, id: e.pointerId };
-    dragged.current = false;
     e.currentTarget.setPointerCapture(e.pointerId);
   };
   const moveTo = (e: ReactPointerEvent<HTMLElement>) => {
@@ -130,6 +130,7 @@ export function RequestBoardInput({ p, state, wall, scope, column, call }: Input
     }
     if (drop.reason) {
       setNote("");
+      act.setError("");
       setAsking({ to: over, action: drop.reason, cards: drop.moving });
       return;
     }
@@ -143,18 +144,28 @@ export function RequestBoardInput({ p, state, wall, scope, column, call }: Input
   const send = (to: Lane, cards: BoardCard[], reason: string) => void act.run(async () => {
     const said: string[] = [];
     let bad = false;
+    let left = cards;
     for (const store of [...new Set(cards.map((c) => c.store))]) {
       const mine = cards.filter((c) => c.store === store);
+      // 理由の窓は通ってから閉じる（通らなければ、打った理由を残して窓にわけを出す）
+      if (left !== cards) setAsking((a) => (a ? { ...a, cards: left } : a));
       const v = await call<{ ok: boolean; text: string }>("move", {
         store, ids: mine.map((c) => c.id), to, note: reason, seen: Object.fromEntries(mine.map((c) => [c.id, c.updated])),
       });
       said.push(v.text);
+      left = left.filter((c) => c.store !== store);
       bad ||= !v.ok;
     }
+    setAsking(null);
     status(said.join("。"), bad ? "warn" : undefined);
     const v = await call<Board>("board");
     setBoard(v);
   });
+
+  const closeAsking = () => {
+    setAsking(null);
+    act.setError("");
+  };
 
   // ---- 見せ方 ----
   const cardProps = (c: BoardCard) => ({
@@ -318,7 +329,7 @@ export function RequestBoardInput({ p, state, wall, scope, column, call }: Input
         </div>
       ) : null}
       {asking ? (
-        <Dialog open onOpenChange={(v) => { if (!v) setAsking(null); }}>
+        <Dialog open onOpenChange={(v) => { if (!v) closeAsking(); }}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>{asking.action}の理由</DialogTitle>
@@ -328,10 +339,11 @@ export function RequestBoardInput({ p, state, wall, scope, column, call }: Input
               </DialogDescription>
             </DialogHeader>
             <Textarea className="min-h-16 text-sm" value={note} autoFocus placeholder="理由（申請者に届く）" aria-label={`${asking.action}の理由`} onChange={(e) => setNote(e.target.value)} />
+            {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
             <DialogFooter>
-              <Button variant="outline" onClick={() => setAsking(null)}>やめる</Button>
+              <Button variant="outline" onClick={closeAsking}>やめる</Button>
               <Button variant={asking.action === "却下" ? "destructive" : "default"} disabled={!note.trim() || act.busy}
-                onClick={() => { const a = asking; setAsking(null); send(a.to, a.cards, note.trim()); }}>{asking.action}</Button>
+                onClick={() => send(asking.to, asking.cards, note.trim())}>{asking.action}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

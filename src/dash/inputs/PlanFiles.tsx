@@ -219,9 +219,9 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
     return { over, before: next?.dataset.key ?? null };
   };
   const down = (e: ReactPointerEvent<HTMLElement>, c: PlanCard) => {
+    dragged.current = false;
     if (!canMove || !movable(c) || e.button !== 0 || act.busy) return;
     start.current = { x: e.clientX, y: e.clientY, card: c, id: e.pointerId };
-    dragged.current = false;
     e.currentTarget.setPointerCapture(e.pointerId);
   };
   const moveTo = (e: ReactPointerEvent<HTMLElement>) => {

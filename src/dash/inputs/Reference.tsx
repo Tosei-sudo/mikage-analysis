@@ -16,7 +16,7 @@ import * as dr from "../drawn";
 import { written } from "../input-api";
 import { type InputProps, useAct, when } from "./common";
 import { ITEM_WORDS } from "./items";
-import { ShapeField, useLinkItems } from "./Linked";
+import { ShapeField, clearDrawn, useLinkItems } from "./Linked";
 
 export interface Info {
   id: string;
@@ -109,11 +109,11 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
   useEffect(load, [key, seen]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (patch: Partial<Form>) => setF({ ...f, ...patch });
   const edit = (x: Info) => {
-    dr.setDrawn(owner, null);
+    clearDrawn(owner);
     setF(formOf(x));
   };
   const fresh = () => {
-    dr.setDrawn(owner, null);
+    clearDrawn(owner);
     setF(blank());
   };
   const editing = list?.find((x) => x.id === f.id) ?? null;
@@ -127,7 +127,7 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
       reliability: f.reliability, kind: f.kind, summary: f.summary, note: f.note, lon: place?.point?.[0] ?? null, lat: place?.point?.[1] ?? null,
     };
     const v = await call<{ info: Info; new: boolean; added: number; there: number }>("save", { info, links: link && items.length ? items : [] });
-    dr.setDrawn(owner, null);
+    clearDrawn(owner);
     setF(formOf(v.info));
     const linkedText = v.added || v.there ? `・紐付け ${v.added} 件${v.there ? `（${v.there} 件は紐付け済み）` : ""}` : "";
     status(`参考情報「${v.info.title}」を${v.new ? "保存" : "更新"}${linkedText}`);
@@ -163,7 +163,7 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
         <Button size="icon-xs" variant="ghost" aria-label="最新を取得" title="最新を取得" disabled={act.busy} onClick={load}><RefreshCwIcon /></Button>
         {list ? <Note>{list.length}{more ? " 件以上" : " 件"}</Note> : null}
       </Bar>
-      {!list ? <Spinner /> : !list.length ? <Note>{items.length ? "紐付いた参考情報なし" : "参考情報なし"}</Note> : (
+      {!list ? (act.busy ? <Spinner /> : null) : !list.length ? <Note>{items.length ? "紐付いた参考情報なし" : "参考情報なし"}</Note> : (
         <ul className="infoList flex max-h-48 flex-col overflow-auto rounded border">
           {list.map((x) => (
             <li key={x.id} data-info={x.id} className={cn("infoRow flex items-center gap-1.5 border-t px-1.5 py-0.5 first:border-t-0", f.id === x.id && "bg-muted/60")}>

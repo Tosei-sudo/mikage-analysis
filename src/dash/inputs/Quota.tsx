@@ -130,6 +130,7 @@ export function QuotaInput({ state, wall, call }: InputProps) {
       status(w.word, "warn");
       return;
     }
+    act.setError("");
     setMoving({ quota: q, from: s.from, to: at.team, scenes: String(firstScenes(q, s.from)), reason: "" });
   };
   const cancel = () => {
@@ -143,15 +144,23 @@ export function QuotaInput({ state, wall, call }: InputProps) {
     const next = await call<QuotaList>("list", { store, year, sensor });
     if (n === asked.current) setList(next);
   };
+  // 窓は通ってから閉じる（通らなければ、打った枚数・理由を残して窓にわけを出す）
+  const closeDialog = () => {
+    setMoving(null);
+    setSetting(null);
+    act.setError("");
+  };
   const sendMove = (m: Moving) => void act.run(async () => {
     const v = await call<{ ok: boolean; text: string }>("move", {
       store, year, sensor: m.quota.sensor, mode: m.quota.mode, from: m.from, to: m.to, scenes: Number(m.scenes.trim()), reason: m.reason.trim(),
     });
+    setMoving(null);
     await after(v);
   });
   const sendSet = (s: Setting) => void act.run(async () => {
     const { changes } = shareChanges(s.quota, s.draft);
     const v = await call<{ ok: boolean; text: string }>("set", { store, year, sensor: s.quota.sensor, mode: s.quota.mode, shares: changes, reason: s.reason.trim() });
+    setSetting(null);
     await after(v);
   });
 
@@ -219,7 +228,7 @@ export function QuotaInput({ state, wall, call }: InputProps) {
                 {q.ahead ? <Badge variant="outline" className="border-amber-300 bg-amber-50 font-normal text-amber-700">ペースより早い</Badge> : null}
                 <span className="quotaRest">残り <b className={cn("text-sm tabular-nums", left(q.remaining, q.limit))}>{q.remaining}</b> 枚</span>
                 {editable ? (
-                  <Button size="xs" variant="outline" className="quotaSet" disabled={act.busy} onClick={() => setSetting({ quota: q, draft: shareDraft(q), reason: "" })}>配分を設定…</Button>
+                  <Button size="xs" variant="outline" className="quotaSet" disabled={act.busy} onClick={() => { act.setError(""); setSetting({ quota: q, draft: shareDraft(q), reason: "" }); }}>配分を設定…</Button>
                 ) : null}
               </>
             )}
@@ -313,7 +322,7 @@ export function QuotaInput({ state, wall, call }: InputProps) {
         </div>
       ) : null}
       {m ? (
-        <Dialog open onOpenChange={(v) => { if (!v) setMoving(null); }}>
+        <Dialog open onOpenChange={(v) => { if (!v) closeDialog(); }}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>配分を移す</DialogTitle>
@@ -331,15 +340,16 @@ export function QuotaInput({ state, wall, call }: InputProps) {
             {mProblem ? <div className="text-xs text-destructive">{mProblem}</div> : mAfter ? (
               <div className="text-xs text-muted-foreground">移した後: {teamWord(m.from)} 残り {mAfter.from}・{teamWord(m.to)} 残り {mAfter.to}</div>
             ) : null}
+            {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
             <DialogFooter>
-              <Button variant="outline" onClick={() => setMoving(null)}>取消</Button>
-              <Button disabled={Boolean(mProblem) || act.busy} onClick={() => { setMoving(null); sendMove(m); }}>移す</Button>
+              <Button variant="outline" onClick={closeDialog}>取消</Button>
+              <Button disabled={Boolean(mProblem) || act.busy} onClick={() => sendMove(m)}>移す</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
       ) : null}
       {s && sCheck ? (
-        <Dialog open onOpenChange={(v) => { if (!v) setSetting(null); }}>
+        <Dialog open onOpenChange={(v) => { if (!v) closeDialog(); }}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>配分を設定</DialogTitle>
@@ -363,9 +373,10 @@ export function QuotaInput({ state, wall, call }: InputProps) {
               {sCheck.problem || `合計 ${sCheck.total} 枚・未配分 ${capacityOf(s.quota) - sCheck.total} 枚`}
             </div>
             <Input className="h-8" value={s.reason} placeholder="理由（年度の初めなど）" aria-label="配分の理由" onChange={(e) => setSetting({ ...s, reason: e.target.value })} />
+            {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
             <DialogFooter>
-              <Button variant="outline" onClick={() => setSetting(null)}>取消</Button>
-              <Button disabled={Boolean(sCheck.problem) || !Object.keys(sCheck.changes).length || act.busy} onClick={() => { setSetting(null); sendSet(s); }}>保存</Button>
+              <Button variant="outline" onClick={closeDialog}>取消</Button>
+              <Button disabled={Boolean(sCheck.problem) || !Object.keys(sCheck.changes).length || act.busy} onClick={() => sendSet(s)}>保存</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

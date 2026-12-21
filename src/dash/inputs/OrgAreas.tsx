@@ -24,7 +24,7 @@ import {
   areasShown, blankForm, formChanges, formEdited, formOf, formProblem, markCounts, marksOf, requestsText,
 } from "../org-areas";
 import { type InputProps, useAct, when } from "./common";
-import { ShapeField } from "./Linked";
+import { ShapeField, clearDrawn } from "./Linked";
 
 /** 一覧にはじめに出す数（「さらに表示」で足す）。 */
 const STEP = 200;
@@ -91,16 +91,14 @@ export function OrgAreasInput({ p, state, wall, scope, column, call }: InputProp
     const n = ++askedArea.current;
     const v = await call<Detail>("get", { oid });
     if (n !== askedArea.current) return;
-    dr.setDrawn(owner, null);
+    clearDrawn(owner);
     setDetail(v);
     setF(formOf(v.area));
+    // 画像の検索は時間がかかるので待たせない（その間も直して「更新」できる）
     setImages("wait");
-    try {
-      const got = await call<AreaImages>("images", { oid });
+    void call<AreaImages>("images", { oid }).catch(() => null).then((got) => {
       if (n === askedArea.current) setImages(got);
-    } catch {
-      if (n === askedArea.current) setImages(null);
-    }
+    });
   });
   const pick = async (a: OrgArea, add: boolean) => {
     if (column && a.id && !(picked.size === 1 && picked.has(a.id.toUpperCase()) && !add)) st.selectKeys(p, column, [a.id], a.name, add);
@@ -112,7 +110,7 @@ export function OrgAreasInput({ p, state, wall, scope, column, call }: InputProp
   const fresh = async () => {
     if (!(await discard())) return;
     askedArea.current += 1;
-    dr.setDrawn(owner, null);
+    clearDrawn(owner);
     setDetail(null);
     setImages(null);
     setF(blankForm());
@@ -120,8 +118,7 @@ export function OrgAreasInput({ p, state, wall, scope, column, call }: InputProp
     setSaid([]);
   };
   const undo = () => {
-    dr.setDrawn(owner, null);
-    dr.stopDraw(owner);
+    clearDrawn(owner);
     setF(detail ? formOf(detail.area) : blankForm());
   };
 
@@ -140,8 +137,7 @@ export function OrgAreasInput({ p, state, wall, scope, column, call }: InputProp
       ...(detail?.area.updatedAt ? { seen: detail.area.updatedAt } : {}),
     };
     const v = await call<{ area: OrgArea; new: boolean; said: string[] }>("save", body);
-    dr.stopDraw(owner);
-    dr.setDrawn(owner, null);
+    clearDrawn(owner);
     setSaid(v.said.slice(1));
     status(v.said[0] ?? `${title}「${v.area.name}」を保存`);
     if (v.area.oid !== null) {
@@ -185,7 +181,7 @@ export function OrgAreasInput({ p, state, wall, scope, column, call }: InputProp
         <Check checked={stopped} onChange={setStopped} className="text-xs" title="有効でない地域も出す">{STOPPED}も</Check>
         <Check checked={showAll} onChange={setShowAll} className="text-xs" title="用途が地名だけの行も出す">地名も</Check>
       </Bar>
-      {!list ? <Spinner /> : !shown.length ? (
+      {!list ? (act.busy ? <Spinner /> : null) : !shown.length ? (
         <Note>{list.areas.length ? "条件に合う地域なし" : `${title}なし${canEdit ? "（「新しく」から地図のパネルで描く）" : ""}`}</Note>
       ) : (
         <ul className="orgAreaList flex max-h-52 min-h-16 flex-col overflow-auto rounded border">

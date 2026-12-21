@@ -96,7 +96,7 @@ export function ApprovalInput({ state, wall, targets, call }: InputProps) {
       </Bar>
       {w?.notes.map((x) => <Notice key={x} tone="warn">{x}</Notice>)}
       {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
-      {!rows ? <Spinner /> : !rows.length ? (
+      {!rows ? (act.busy ? <Spinner /> : null) : !rows.length ? (
         <Note className="py-1">
           {chosen ? "選んだ依頼なし" : !w?.allowed ? "依頼の承認は撮像依頼・撮像計画の担当だけ（MIKAGE の担当）" : w.groups.length ? "承認待ちの依頼なし" : "まとめ役のチームなし（承認待ちはまとめ役だけ）"}
         </Note>

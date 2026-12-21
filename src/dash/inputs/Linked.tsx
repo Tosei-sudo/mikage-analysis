@@ -31,6 +31,12 @@ export function useLinkItems(p: Panel, part: InputPart, targets: TargetRow[]): {
   return { table, type, thing, items: (of = "row") => (type ? linkItems(targets, table, type, of) : []) };
 }
 
+/** 別のものを選んだ・保存した: 描いた形を消し、地図で描くのもやめる（やめないと、描き終えた形が選び直したほうに付く）。 */
+export function clearDrawn(owner: string): void {
+  dr.stopDraw(owner);
+  dr.setDrawn(owner, null);
+}
+
 /** 地図のパネルで置く・描く形の欄（今の形・描いた形・地図で置く／描く・足す・頂点を直す・部分を消す・外す・地図で見る）。 */
 export function ShapeField({ owner, kind, label, shown, word, disabled, onClear, empty = "なし" }: {
   owner: string; kind: dr.DrawKind; label: string; shown: dr.Shape | null; word: string; disabled?: boolean; onClear?: () => void; empty?: string;
