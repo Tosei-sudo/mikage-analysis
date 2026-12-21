@@ -5,7 +5,9 @@ import { nameInList, nameKey, parameters, quoteName } from "./text";
 import { msOfText, partsOf, valueText } from "../core/zone";
 import { inNamedShapes, stDistanceKm, stIntersects, stNear } from "./geo";
 import { linkKey, listKeys, satSeries } from "./keys";
-import { TRACK_MINUTES, epochMs, lineWkt, pointWkt, positionAt, satrecOf, trackAt } from "../orbit/sat";
+import { TRACK_MAX_MINUTES, TRACK_MINUTES, epochMs, lineWkt, pointWkt, positionAt, satrecOf, trackBetween } from "../orbit/sat";
+import { spanOf } from "../orbit/span";
+import { satReach } from "../orbit/reach";
 
 /** 1 つの表から読む行の上限（超えたらエラー。条件で絞る）。 */
 export const DEFAULT_TABLE_LIMIT = 100_000;
@@ -202,7 +204,7 @@ function satAt(l1: SqlValue, l2: SqlValue, t?: SqlValue) {
 
 /**
  * 衛星の位置の関数（衛星カタログの TLE_LINE1・TLE_LINE2 から SGP4 で。最後の引数に日時を入れると、その時点）:
- * SAT_POINT（真下の点の WKT）・SAT_LAT・SAT_LON（度）・SAT_ALT_KM（高度 km）・SAT_TRACK（前後の分の地上軌跡の線。既定 15 分）・
+ * SAT_POINT（真下の点の WKT）・SAT_LAT・SAT_LON（度）・SAT_ALT_KM（高度 km）・SAT_TRACK（地上軌跡の線。前の分・後の分か始めと終わりの日時。既定は前後 15 分）・
  * SAT_EPOCH（TLE の元期。時刻の表示の時刻の文字）。
  */
 export const SAT_FUNCTIONS: Record<string, { arity: number[]; f: (...a: SqlValue[]) => SqlValue }> = {
@@ -210,16 +212,21 @@ export const SAT_FUNCTIONS: Record<string, { arity: number[]; f: (...a: SqlValue
   sat_lat: { arity: [2, 3], f: (a, b, t) => satAt(a, b, t)?.lat ?? null },
   sat_lon: { arity: [2, 3], f: (a, b, t) => satAt(a, b, t)?.lon ?? null },
   sat_alt_km: { arity: [2, 3], f: (a, b, t) => satAt(a, b, t)?.altKm ?? null },
+  // SAT_TRACK(TLE1, TLE2[, 時間の引数]): 時間の引数は SAT_REACH と同じ（orbit/span.ts）。日時だけ・なしならその前後 15 分
   sat_track: {
-    arity: [2, 3, 4],
-    f: (a, b, m, t) => {
+    arity: [2, 3, 4, 5],
+    f: (a, b, ...rest) => {
       const rec = satrecOf(a, b);
-      const ms = satTime(t);
-      const minutes = m === undefined || m === null ? TRACK_MINUTES : Number(m);
-      return rec && ms !== null && Number.isFinite(minutes) ? lineWkt(trackAt(rec, ms, minutes)) : null;
+      const span = rec ? spanOf(rest, nowMs()) : null;
+      if (!rec || !span) return null;
+      const [start, end] = "at" in span ? [span.at - TRACK_MINUTES * 60_000, span.at + TRACK_MINUTES * 60_000] : [span.start, span.end];
+      if (end - start > TRACK_MAX_MINUTES * 60_000) throw new Error(`SAT_TRACK の長さは ${TRACK_MAX_MINUTES / 60} 時間まで`);
+      return lineWkt(trackBetween(rec, start, end));
     },
   },
   sat_epoch: { arity: [1], f: (a) => { const ms = epochMs(a); return ms === null ? null : valueText(ms); } },
+  // SAT_REACH（衛星名[, 時間の引数]）: 見える範囲（MIKAGE の衛星パスと同じ撮像可能な範囲。orbit/reach.ts）
+  sat_reach: { arity: [1, 2, 3, 4], f: (n, ...rest) => satReach(nowMs(), n, ...rest) },
 };
 
 /** 日時の値 → ミリ秒（日時の文字のほかは null。数は日時と見なさない）。 */
