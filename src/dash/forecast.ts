@@ -80,6 +80,8 @@ export interface TimedValue { t: number; v: number }
 export function timedValues(columns: string[], rows: readonly (readonly unknown[])[], spec: Pick<GoalSpec, "time" | "value">): { values: TimedValue[]; problem: string } {
   let ti = spec.time ? columns.indexOf(spec.time) : -1;
   if (spec.time && ti < 0) return { values: [], problem: `日時の列「${spec.time}」なし` };
+  // 0 行（期間の始め・絞り込みで空）は、日時の列を見分けられないだけなので 0 として
+  if (ti < 0 && !rows.length) return { values: [], problem: "" };
   if (ti < 0) ti = columns.findIndex((_c, i) => rows.slice(0, 50).some((r) => Number.isFinite(timeOf(r[i]))) && rows.slice(0, 50).every((r) => r[i] === null || typeof r[i] === "string"));
   if (ti < 0) return { values: [], problem: "日時の列なし（日時の列を SELECT に追加）" };
   const vi = spec.value ? columns.indexOf(spec.value) : -1;
@@ -177,11 +179,14 @@ export function forecast(values: TimedValue[], spec: Pick<GoalSpec, "span" | "me
   return { start, end, now: upTo, actual, target, projected, method, cross, path, ahead, lastYear, endName: SPAN_END[spec.span] };
 }
 
+/** 数の桁（決めていなければ、件数を数えるときは整数、値の列は自動）。見通しの「482.914 件」を出さない。 */
+export const goalDigits = (spec: Pick<GoalSpec, "value" | "digits">): number | null => spec.digits ?? (spec.value ? null : 0);
+
 export type GoalTone = "good" | "warn" | "bad";
 
 /** 見通しの文と色（目標: 届く見込みは good・届かない見込みは warn、上限: 超える見込みは bad・9 割を超える見込みは warn）。 */
-export function goalWords(g: Goal, spec: Pick<GoalSpec, "kind" | "unit" | "digits">): { text: string; tone: GoalTone } {
-  const f = (v: number) => fmtDigits(v, spec.digits) + (spec.unit ? ` ${spec.unit}` : "");
+export function goalWords(g: Goal, spec: Pick<GoalSpec, "kind" | "value" | "unit" | "digits">): { text: string; tone: GoalTone } {
+  const f = (v: number) => fmtDigits(v, goalDigits(spec)) + (spec.unit ? ` ${spec.unit}` : "");
   const when = (ms: number) => { const p = partsOf(ms); return `${p.month} 月 ${p.day} 日`; };
   if (g.projected === null) return { text: "見通しなし（期間の始めのため）", tone: "warn" };
   const via = g.method === "season" ? "去年と同じ伸び方なら、" : "このペースだと、";
