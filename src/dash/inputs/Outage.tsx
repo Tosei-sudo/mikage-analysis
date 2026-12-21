@@ -14,7 +14,7 @@ import { timeText } from "../../core/zone";
 import * as masters from "../masters";
 import { written } from "../input-api";
 import { type InputProps, useAct, when } from "./common";
-import { LIMITS, type OutageValue, blankOutage, timeOf } from "./forms";
+import { LIMITS, type OutageValue, blankOutage, limitOf, timeOf } from "./forms";
 
 interface Listed {
   outages: OutageValue[];
@@ -32,17 +32,22 @@ function OutageForm({ value, state, onSave, onCancel, busy }: {
   const directions = (state.directions as [string, string][] | undefined) ?? [];
   const [v, setV] = useState(value);
   const [times, setTimes] = useState({ start: value.start ? timeText(value.start) : "", expected: value.expected ? timeText(value.expected) : "", recovered: value.recovered ? timeText(value.recovered) : "" });
+  // 上限は打った文字のまま持ち、保存のときに読む（打つたびに数にすると「22.」の点が消える）
+  const [limits, setLimits] = useState<Record<string, string>>(() => Object.fromEntries(LIMITS.map(([role]) => [role, value[role] == null ? "" : String(value[role])])));
   const set = (patch: Partial<OutageValue>) => setV({ ...v, ...patch });
   const sensors = Object.keys(sats[v.satellite] ?? {}).filter(Boolean);
   const modes = (sats[v.satellite] ?? {})[v.sensor] ?? [];
   const parsed = { start: timeOf(times.start), expected: timeOf(times.expected), recovered: timeOf(times.recovered) };
   const bad = parsed.start == null ? "発生日時を入力（YYYY-MM-DD HH:MM）" : parsed.expected === undefined || parsed.recovered === undefined ? "日時が読めない（YYYY-MM-DD HH:MM）"
     : !v.forSystem && !v.satellite ? "衛星を選ぶ" : v.forSystem && !v.system ? "システムを選ぶ" : "";
+  const shown = LIMITS.filter(([, , , , sys]) => !sys || v.forSystem);
+  const readLimits = shown.map(([role, label, , whole]) => ({ role, ...limitOf(limits[role] ?? "", label, whole) }));
+  const wrong = bad || (readLimits.find((x) => x.bad)?.bad ?? "");
   const limit = (role: keyof OutageValue, label: string, unit: string, whole: boolean) => (
     <label key={role} className="inline-flex items-center gap-1 text-xs">
       <span className="text-muted-foreground">{label}</span>
-      <Input className="h-6 w-16 text-xs" inputMode={whole ? "numeric" : "decimal"} aria-label={label} value={v[role] === null || v[role] === undefined ? "" : String(v[role])}
-        onChange={(e) => set({ [role]: e.target.value.trim() === "" ? null : Number(e.target.value) } as Partial<OutageValue>)} />
+      <Input className="h-6 w-16 text-xs" inputMode={whole ? "numeric" : "decimal"} aria-label={label} aria-invalid={Boolean(readLimits.find((x) => x.role === role)?.bad)}
+        value={limits[role] ?? ""} onChange={(e) => setLimits({ ...limits, [role]: e.target.value })} />
       <span className="text-muted-foreground">{unit}</span>
     </label>
   );
@@ -107,7 +112,7 @@ function OutageForm({ value, state, onSave, onCancel, busy }: {
           <Check key={role} checked={v.closed.includes(role)} onChange={(x) => set({ closed: x ? [...v.closed, role] : v.closed.filter((r) => r !== role) })}>{label}</Check>
         ))}
       </FieldRow>
-      <div className="flex flex-wrap gap-x-3 gap-y-1 pl-1">{LIMITS.filter(([, , , , sys]) => !sys || v.forSystem).map(([role, label, unit, whole]) => limit(role, label, unit, whole))}</div>
+      <div className="flex flex-wrap gap-x-3 gap-y-1 pl-1">{shown.map(([role, label, unit, whole]) => limit(role, label, unit, whole))}</div>
       <FieldRow label="その他の影響">
         <Input className="h-7 min-w-0 flex-1 text-xs" value={v.other} aria-label="その他の影響" placeholder="計算には使わず注意として出す（画質の低下など）" onChange={(e) => set({ other: e.target.value })} />
       </FieldRow>
@@ -115,9 +120,9 @@ function OutageForm({ value, state, onSave, onCancel, busy }: {
         <Input className="h-7 min-w-0 flex-1 text-xs" value={v.note} aria-label="メモ" onChange={(e) => set({ note: e.target.value })} />
       </FieldRow>
       <Bar>
-        <Button size="sm" className="saveOutage" disabled={busy || Boolean(bad)} onClick={() => onSave({ ...v, start: parsed.start ?? null, expected: parsed.expected ?? null, recovered: parsed.recovered ?? null })}>保存</Button>
+        <Button size="sm" className="saveOutage" disabled={busy || Boolean(wrong)} onClick={() => onSave({ ...v, ...Object.fromEntries(readLimits.map((x) => [x.role, x.value])), start: parsed.start ?? null, expected: parsed.expected ?? null, recovered: parsed.recovered ?? null })}>保存</Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>やめる</Button>
-        {bad ? <Note>{bad}</Note> : null}
+        {wrong ? <Note>{wrong}</Note> : null}
       </Bar>
     </div>
   );
@@ -138,7 +143,9 @@ export function OutageInput({ state, wall, call }: InputProps) {
     const v = await call<Listed>("list", { recovered });
     setList(v.outages);
     setCount(v.count);
-    setChosen(new Set([...chosen].filter((id) => v.outages.some((o) => o.id === id))));
+    const left = [...chosen].filter((id) => v.outages.some((o) => o.id === id));
+    setChosen(new Set(left));
+    if (left.length !== chosen.size) setSure(false);
   });
   useEffect(() => { void read(); }, [recovered, seen]); // eslint-disable-line react-hooks/exhaustive-deps
   const done = (v: { said: string }) => {
@@ -175,6 +182,7 @@ export function OutageInput({ state, wall, call }: InputProps) {
                 if (x) next.add(o.id ?? "");
                 else next.delete(o.id ?? "");
                 setChosen(next);
+                setSure(false);
               }} />
             ) : null}
             <div className="flex min-w-0 flex-1 flex-col">
@@ -200,7 +208,7 @@ export function OutageInput({ state, wall, call }: InputProps) {
           {act.busy ? <Spinner /> : null}
         </Bar>
       ) : null}
-      {editing ? <OutageForm value={editing} state={state} busy={act.busy} onSave={save} onCancel={() => setEditing(null)} /> : null}
+      {editing ? <OutageForm value={editing} state={state} busy={act.busy} onSave={save} onCancel={() => { setEditing(null); act.setError(""); }} /> : null}
       {said ? <Note className="outageSaid">{said}</Note> : null}
       {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
       {!canSave && !wall ? <Note className="text-[11px]">登録・復旧・削除は撮像計画の担当の機能</Note> : null}

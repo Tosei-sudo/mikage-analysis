@@ -102,7 +102,8 @@ function parents(nodes: TreeNode[]): Map<string, string | null> {
 
 const countText = (n: TreeNode) => (n.count === n.all ? n.count.toLocaleString("ja-JP") : `${n.count.toLocaleString("ja-JP")}/${n.all.toLocaleString("ja-JP")}`);
 const COUNT_TIP = "件数（ほかの条件で絞ったもの / すべて）";
-const isMember = (n: TreeNode) => n.key.startsWith(MEMBER_HEAD);
+const isMemberKey = (key: string) => key.startsWith(MEMBER_HEAD);
+const isMember = (n: TreeNode) => isMemberKey(n.key);
 
 /** 見出しの横の状態（読み込み中・基礎情報なし）。 */
 function MasterNote({ p }: { p: Panel }) {
@@ -144,7 +145,13 @@ export function TreeSelectorBody({ p, r, v, set, docked = "" }: { p: Panel; r?: 
   const headLabel = s.mode === "area" ? "リスト:" : "組織:";
   const label = p.title || (MIKAGE_TITLES[s.mode] ?? s.column);
   const body = s.mode === "taxonomy" && s.look === "levels"
-    ? <LevelButtons nodes={nodes} chosen={keys[0] ?? ""} set={(k) => setKeys(k ? [k] : [])} head={head} scoped={Boolean(scope)} />
+    ? (
+      <>
+        <LevelButtons nodes={nodes} chosen={keys[0] ?? ""} set={(k) => setKeys(k ? [k] : [])} head={head} scoped={Boolean(scope)} />
+        {/* 木で複数を選んだまま段ごとのボタンに変えた: ボタンに出るのは 1 つなので、残りを言う */}
+        {keys.length > 1 ? <Note>ほか {keys.slice(1).map((k) => (isMemberKey(k) ? "個体" : pathOf(k).at(-1))).join("・")} も選択中（ボタンを押すと 1 つに）</Note> : null}
+      </>
+    )
     : <Tree nodes={nodes} chosen={keys} set={setKeys} label={label} head={head} headLabel={headLabel} placeholder={PLACEHOLDER[s.mode] ?? PLACEHOLDER.taxonomy}
       empty={s.mode === "event" ? "当たるイベントなし（すべて出すには「データにないイベントも出す」）" : "値なし"} />;
   if (docked === "top") {
@@ -198,6 +205,7 @@ function PickList({ items, chosen, placeholder, pick }: { items: PickItem[]; cho
     list.current?.querySelectorAll("[role=option]")[next]?.scrollIntoView({ block: "nearest" });
   };
   const keyDown = (e: KeyboardEvent) => {
+    if (e.nativeEvent.isComposing) return; // 変換の確定の Enter では選ばない
     const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[e.key];
     if (step) {
       e.preventDefault();
@@ -373,7 +381,7 @@ function Tree({ nodes, chosen, set, label, head, headLabel = "組織:", placehol
   return (
     <>
       {head ? <div className="flex items-center gap-1.5"><span className="text-xs text-muted-foreground">{headLabel}</span>{head}</div> : null}
-      {size > 8 ? (
+      {size > 8 || query ? (
         <div className="relative">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input className="h-7 pl-7 text-xs" value={query} placeholder={placeholder} aria-label={placeholder} onChange={(e) => setQuery(e.target.value)} />

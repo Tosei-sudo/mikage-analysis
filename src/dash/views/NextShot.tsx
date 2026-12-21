@@ -1,19 +1,18 @@
 // 表示の部品「次に撮れる日」（高度化: 関心地域ごとに、次の撮像の機会までの時間を光学・SAR 別に。光学は雲量の予報を
 // 見込む）。地域はこのパネルのデータ（関心地域の表）の行で、ほかのパネルの選択で絞る。ダッシュボードの地図の地域を
 // 待ちの長さで塗る。計算は撮像の機会と同じ（MIKAGE の撮像計画の計算をこのページで）。見るだけ。
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { RefreshCwIcon } from "lucide-react";
 import { Bar, FieldRow, Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import type { PlanTarget } from "../../orbit/access";
-import { PlanCancelled, stopPlan } from "../../orbit/run";
 import { dayText, timeText } from "../../core/zone";
 import { type AreaNext, type NextShot as Shot, WAIT_CLASSES, WAIT_COLORS, nextShots, planOptsOf, rowLabel, targetOfRow, waitClassOf, waitOf, waitText } from "../plan-views";
 import { polygonWkt, setViewLayer, viewSpec } from "../view-layers";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
-import { type PlanRun, PlanOptsFields, planFor, usePlanInputs } from "./plan-common";
+import { PlanBusy, PlanOptsFields, usePlan, usePlanInputs } from "./plan-common";
 
 /** 一度に計算する地域の上限（多ければ選んで絞る）。 */
 export const MAX_AREAS = 200;
@@ -26,32 +25,29 @@ const BY: [By, string][] = [["any", "早いほう（光学・SAR）"], ["optical
 type Order = "wait" | "soon" | "name";
 const ORDERS: [Order, string][] = [["wait", "待ちの長い順"], ["soon", "早い順"], ["name", "名前の順"]];
 
+/** 計算の対象（地域）→ 表の形（WKT。地図に塗るとき、そのまま使う）。 */
+const shapeOf = new WeakMap<PlanTarget, string>();
+
 const byOf = (v: unknown): By => (v === "optical" || v === "sar" ? v : "any");
 
 export function NextShot({ p, r, scope, column, opts, wall }: ViewProps) {
   const owner = `next_shot:${p.id}`;
   const o = planOptsOf(opts, DEFAULTS);
   const by = byOf(opts.by);
-  const { inputs, error: loadError, reload } = usePlanInputs(o.catalog);
-  const [run, setRun] = useState<(PlanRun & { shapes: string[] }) | null>(null);
-  const [busy, setBusy] = useState(0);
-  const [error, setError] = useState("");
+  const source = usePlanInputs(o.catalog);
+  const { inputs, error: loadError, reload } = source;
   const [order, setOrder] = useState<Order>("wait");
   const [chosen, setChosen] = useState<number | null>(null);
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => () => {
-    stopPlan(owner);
-    setViewLayer(owner, null);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [again, setAgain] = useState(0);
+  useEffect(() => () => setViewLayer(owner, null), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 地域: このパネルのデータの行（選択で絞る）で形のあるもの
   const a = r?.answer;
   const areas = useMemo(() => {
-    if (!a) return { targets: [] as PlanTarget[], shapes: [] as string[], total: 0, noShape: 0 };
+    if (!a) return { targets: [] as PlanTarget[], total: 0, noShape: 0 };
     const id = a.columns.indexOf(column);
     const shapeAt = a.columns.findIndex((c) => /^SHAPE$/i.test(c));
     const targets: PlanTarget[] = [];
-    const shapes: string[] = [];
     let total = 0;
     let noShape = 0;
     for (const row of a.rows) {
@@ -66,36 +62,19 @@ export function NextShot({ p, r, scope, column, opts, wall }: ViewProps) {
         continue;
       }
       targets.push(t);
-      shapes.push(shapeAt >= 0 && typeof row[shapeAt] === "string" ? String(row[shapeAt]) : "");
+      if (shapeAt >= 0 && typeof row[shapeAt] === "string") shapeOf.set(t, String(row[shapeAt]));
     }
-    return { targets, shapes, total, noShape };
+    return { targets, total, noShape };
   }, [a, scope, column]);
-  const key = JSON.stringify([areas.targets.map((t) => [t.label, t.center]), opts, Boolean(inputs), now]);
-
-  const go = async () => {
-    if (!inputs || !areas.targets.length) return;
-    setError("");
-    setBusy(0.001);
-    try {
-      const shapes = areas.shapes;
-      const done = await planFor(owner, inputs, areas.targets, o, (f) => setBusy(Math.max(0.001, f)));
-      setRun({ ...done, shapes });
-    } catch (e) {
-      if (!(e instanceof PlanCancelled)) setError((e as Error).message);
-    } finally {
-      setBusy(0);
-    }
-  };
-  const last = useRef("");
-  useEffect(() => {
-    if (!inputs || !areas.targets.length || last.current === key) return;
-    last.current = key;
-    void go();
-  }); // eslint-disable-line react-hooks/exhaustive-deps
+  const plan = usePlan(owner, source, areas.targets, o, again);
+  const { run, busy, error } = plan;
+  // 選んだ地域: 同じ地域の計算し直しでは残し、地域が変わったら外す
+  const names = run ? JSON.stringify(run.targets.map((t) => [t.label, t.center])) : "";
+  useEffect(() => setChosen(null), [names]);
   // 大画面は 30 分ごとに計算し直す（時間がたつと次の回が変わる）
   useEffect(() => {
     if (!wall) return;
-    const t = setInterval(() => setNow(Date.now()), AGAIN_MS);
+    const t = setInterval(() => setAgain((n) => n + 1), AGAIN_MS);
     return () => clearInterval(t);
   }, [wall]);
 
@@ -111,13 +90,10 @@ export function NextShot({ p, r, scope, column, opts, wall }: ViewProps) {
 
   // 地図: 地域を待ちの長さで塗る
   useEffect(() => {
-    if (!run || !o.map) {
-      if (!o.map) setViewLayer(owner, null);
-      return;
-    }
+    if (!run || !o.map) return setViewLayer(owner, null);
     const rows: unknown[][] = next.map((x) => {
       const t = run.targets[x.target];
-      const shape = run.shapes[x.target] || polygonWkt(t.rings ?? []) || `POINT (${t.center[0]} ${t.center[1]})`;
+      const shape = shapeOf.get(t) || polygonWkt(t.rings ?? []) || `POINT (${t.center[0]} ${t.center[1]})`;
       const wait = waitOf(x, by, run.start);
       return [shape, t.label, waitClassOf(wait), x.optical ? timeText(x.optical.time) : "期間内なし", x.sar ? timeText(x.sar.time) : "期間内なし"];
     });
@@ -129,6 +105,8 @@ export function NextShot({ p, r, scope, column, opts, wall }: ViewProps) {
     });
   }, [run, next, by, o.map, chosen]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (!p.data) return <Note className="m-auto text-center">対象のデータなし（「編集…」で元のデータを選ぶ）</Note>;
+  if (r?.state === "error") return <Notice tone="bad">{r.error}</Notice>;
   if (!a) return <div className="m-auto"><Spinner /></div>;
   const cell = (s: Shot | null, at: number, cloudy = 0) => {
     const wait = s ? s.time - at : null;
@@ -155,10 +133,7 @@ export function NextShot({ p, r, scope, column, opts, wall }: ViewProps) {
       {!areas.total ? <Note>関心地域なし（このパネルのデータに行がないか、ほかのパネルの選択に当たる地域なし）</Note> : null}
       {areas.total > MAX_AREAS ? <Note>関心地域が多い（{areas.total} か所）: はじめの {MAX_AREAS} か所まで。ほかのパネルで選ぶか、データで絞る</Note> : null}
       {areas.noShape ? <Note>形のない地域 {areas.noShape} か所は除外</Note> : null}
-      {busy ? (
-        <Bar className="planBusy"><Spinner /><span className="text-xs">計算中 {Math.round(busy * 100)}%</span>
-          <Button size="xs" variant="ghost" onClick={() => stopPlan(owner)}>取消</Button></Bar>
-      ) : null}
+      <PlanBusy plan={plan} ready={Boolean(inputs && areas.targets.length)} />
       {run && !busy ? (
         <Bar className="nextSummary" data-start={run.start} data-end={run.start + o.days * 86_400_000}>
           <span className="font-medium">関心地域 {run.targets.length} か所</span>
@@ -166,7 +141,7 @@ export function NextShot({ p, r, scope, column, opts, wall }: ViewProps) {
           <NativeSelect size="sm" className="ml-auto" value={order} aria-label="並べ方" onChange={(e) => setOrder(e.target.value as Order)}>
             {ORDERS.map(([v, l]) => <NativeSelectOption key={v} value={v}>{l}</NativeSelectOption>)}
           </NativeSelect>
-          <Button size="xs" variant="ghost" title="衛星カタログ・障害情報を読み直して計算し直す" onClick={() => { reload(); setNow(Date.now()); }}><RefreshCwIcon />計算し直す</Button>
+          <Button size="xs" variant="ghost" title="衛星カタログ・障害情報を読み直して計算し直す" disabled={source.loading} onClick={reload}><RefreshCwIcon />計算し直す</Button>
         </Bar>
       ) : null}
       {run && !busy ? (

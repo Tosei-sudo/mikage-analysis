@@ -110,7 +110,21 @@ describe("基礎情報のカード", () => {
     const card = cards(id).filter({ hasText: "東京湾 船舶事故（サンプル）" }).first();
     expect(await card.locator(".cardCounts").innerText()).toMatch(/画像\s*2[\s\S]*観測記録\s*1/);
     expect((await card.locator(".cardRecent li").allTextContents()).map((x) => x.replace(/^[\d/ :-]+/, "").trim())).toEqual(["観測記録 貨物船", "画像 IMG-E2E-2", "画像 OPTX1_20261214_0130"]);
-    // 1 枚だけのときは大きく（最近の記録は 5 件まで・小さな絵の代わりに地図）
+    // 1 枚だけのときは大きく（最近の記録は 5 件まで・小さな絵の代わりに地図）。地図を押しても、カードは選ばない
+    const put = (tail: string) => page.evaluate(([i, x]) => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const p = (d.layout.peek() as { panels: { id: string; text: string }[] }).panels.find((q) => q.id === i)!;
+      d.putPanel({ ...p, text: x ? `${p.text}${x}` : p.text.replace(/ WHERE EVENT_ID = .*$/, "") });
+    }, [id, tail]);
+    await put(` WHERE EVENT_ID = '${EVENT}'`);
+    await settled();
+    const map = cards(id).locator(".miniMap");
+    await map.waitFor();
+    await map.click();
+    await settled();
+    expect(await page.evaluate(() => ((window as unknown as Win).__analysis.dash.selections.peek() as unknown[]).length)).toBe(0);
+    await put("");
+    await settled();
   });
 
   it("地域: 中の観測記録・撮像依頼の数と最近の観測記録。押すとその地名で選ぶ", async () => {

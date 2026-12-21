@@ -92,9 +92,9 @@ export function ConnectionsView({ opts, wall }: ViewProps) {
                 {g.items.map(({ t, state, check }) => (
                   <tr key={t.name} className="connRow" data-state={state} title={check?.error || t.url}>
                     <td className="w-px py-0.5 pr-2 whitespace-nowrap"><span className={`rounded px-1.5 py-px ${TONE[state]}`}>{CONN_LABEL[state]}</span></td>
-                    <td className="min-w-0 overflow-hidden py-0.5 text-ellipsis whitespace-nowrap">{t.title || t.name}</td>
-                    <td className="w-20 py-0.5 text-right tabular-nums text-muted-foreground">{check?.ms !== null && check?.ms !== undefined ? `${check.ms.toLocaleString("ja-JP")} ms` : ""}</td>
-                    <td className="w-28 py-0.5 text-right text-muted-foreground" title={check?.edited ? valueText(check.edited) : "レイヤーが更新の日時を言わない"}>
+                    <td className="w-full max-w-0 overflow-hidden py-0.5 text-ellipsis whitespace-nowrap">{t.title || t.name}</td>
+                    <td className="py-0.5 pl-1 whitespace-nowrap text-right tabular-nums text-muted-foreground">{check?.ms !== null && check?.ms !== undefined ? `${check.ms.toLocaleString("ja-JP")} ms` : ""}</td>
+                    <td className="py-0.5 pl-2 whitespace-nowrap text-right text-muted-foreground" title={check?.edited ? valueText(check.edited) : "レイヤーが更新の日時を言わない"}>
                       {check?.error ? "応答なし" : check?.edited ? `更新 ${agoText(check.edited, now)}` : check ? "更新 —" : ""}
                     </td>
                   </tr>

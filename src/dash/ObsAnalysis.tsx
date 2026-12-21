@@ -13,7 +13,7 @@ import { type TrendBy, type TrendUnit, TREND_BYS, TREND_UNITS, newChange, newTre
 import { STEP_WORD, TONE_COLORS, type TrendRow, type TrendTone, gridWkt, pointOf, toneOf, trendItems, trendStep, trendsOf } from "./obs-trend";
 import { circleWkt, kmText, unusualOf } from "./obs-unusual";
 import { CHANGE_COLORS, CHANGE_KINDS, type ChangeKind, changesOf, periodsOf } from "./obs-change";
-import { placeOf, rangeNow, useObs } from "./ObsPanels";
+import { pickRows, placeOf, rangeNow, useObs } from "./ObsPanels";
 import { MiniMap, type MiniLayer, miniSpec } from "./MiniMap";
 import * as masters from "./masters";
 import * as st from "./state";
@@ -74,7 +74,7 @@ export function TrendBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
   const pick = (t: TrendRow, k: number | null, e: React.MouseEvent) => {
     const rows = k === null ? t.rows[t.rows.length - 1] : t.rows[k];
     const word = STEP_WORD[board.unit];
-    st.selectRowsAs(p, rows, `${t.label}（${k === null ? `直近の${word}` : stepLabel(board.starts[k], board.unit)}）`, e.ctrlKey || e.metaKey || e.shiftKey);
+    pickRows(p, r, rows, `${t.label}（${k === null ? `直近の${word}` : stepLabel(board.starts[k], board.unit)}）`, e.ctrlKey || e.metaKey || e.shiftKey);
   };
   const surges = board.list.filter((t) => t.surge).length;
   const head = board.starts.length ? `直近: ${stepLabel(board.starts[board.starts.length - 1], board.unit)}（${STEP_WORD[board.unit]}ごと）・平常は前の ${board.starts.length - 1} ${STEP_WORD[board.unit]}` : "";
@@ -206,7 +206,7 @@ export function UnusualBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResu
   const end = rangeEnd(range) ?? Date.now();
   const res = useMemo(() => unusualOf(list, whereOf(a, cols), spec, end), [list, a, cols, spec.days, spec.factor, spec.km, spec.gap, Math.floor(end / 60000)]); // eslint-disable-line react-hooks/exhaustive-deps
   if (problem) return <Note className="m-auto text-center">{problem}</Note>;
-  const pick = (rows: number[], label: string, e: React.MouseEvent | { ctrlKey: boolean }) => st.selectRowsAs(p, rows, label, Boolean(e.ctrlKey || ("metaKey" in e && e.metaKey) || ("shiftKey" in e && e.shiftKey)));
+  const pick = (rows: number[], label: string, e: React.MouseEvent | { ctrlKey: boolean }) => pickRows(p, r, rows, label, Boolean(e.ctrlKey || ("metaKey" in e && e.metaKey) || ("shiftKey" in e && e.shiftKey)));
   const head = `見た個体 ${res.checked}${res.few ? `（記録の少ない ${res.few} は見ない）` : ""}・いつもと違う ${res.list.length}`;
   return (
     <div className="obsUnusual flex h-full min-h-0 flex-col gap-1">
@@ -282,8 +282,9 @@ function UnusualMap({ res, r, onPick }: { res: ReturnType<typeof unusualOf>; r?:
 
 // ---- 2 時期の変化 ------------------------------------------------------------------------------------------
 
-const dayOf = (t: number) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(timeText(t)); return m ? `${Number(m[2])}/${Number(m[3])}` : ""; };
-const spanText = (s: [number, number]) => `${dayOf(s[0])}〜${dayOf(s[1])}`;
+/** 日（12/19。year は年も: 2025/12/19）。 */
+const dayOf = (t: number, year: boolean) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(timeText(t)); return m ? `${year ? `${m[1]}/` : ""}${Number(m[2])}/${Number(m[3])}` : ""; };
+const spanText = (s: [number, number], year: boolean) => `${dayOf(s[0], year)}〜${dayOf(s[1], year)}`;
 
 export function ChangeBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }) {
   const { cols, list, problem } = useObs(p, a);
@@ -298,8 +299,10 @@ export function ChangeBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResul
   const spans = useMemo(() => periodsOf(sp, bk, range, Date.now()), [sp, bk, range?.[0], range?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
   const res = useMemo(() => changesOf(list, whereOf(a, cols), spans, spec.km), [list, a, cols, spans, spec.km]);
   if (problem) return <Note className="m-auto text-center">{problem}</Note>;
+  // 前と後が年をまたぐ（1 年前と比べる・年明け）: 年も書く
+  const year = timeText(spans.a[0]).slice(0, 4) !== timeText(spans.b[1]).slice(0, 4);
   const items = only ? res.items.filter((x) => x.what === only) : res.items;
-  const pick = (rows: number[], label: string, add: boolean) => st.selectRowsAs(p, rows, label, add);
+  const pick = (rows: number[], label: string, add: boolean) => pickRows(p, r, rows, label, add);
   return (
     <div className="obsChange flex h-full min-h-0 flex-col gap-1">
       <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
@@ -310,7 +313,7 @@ export function ChangeBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResul
           {CHANGE_BACKS.map(([k, l]) => <NativeSelectOption key={k} value={k}>前: {l}</NativeSelectOption>)}
         </NativeSelect>
         <ViewToggle v={view} set={setView} />
-        <span className="changeSpans text-muted-foreground">前 {spanText(spans.a)} → 後 {spanText(spans.b)}</span>
+        <span className="changeSpans text-muted-foreground">前 {spanText(spans.a, year)} → 後 {spanText(spans.b, year)}</span>
       </div>
       <div className="changeCounts flex shrink-0 flex-wrap gap-1 text-xs" role="group" aria-label="変化の数">
         {CHANGE_KINDS.map((k) => (
@@ -331,7 +334,7 @@ export function ChangeBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResul
                 <span className="w-16 shrink-0 rounded px-1 text-center text-[10px] font-semibold text-white" style={{ background: CHANGE_COLORS[x.what], color: x.what === "確認なし" ? "#3f3f46" : undefined }}>{x.what}</span>
                 <b className="overflow-hidden text-ellipsis whitespace-nowrap">{x.name}</b>
                 <span className="overflow-hidden text-ellipsis whitespace-nowrap text-muted-foreground">{x.kind}</span>
-                <span className="ml-auto shrink-0 text-muted-foreground">{changeWords(x)}</span>
+                <span className="ml-auto shrink-0 text-muted-foreground">{changeWords(x, year)}</span>
               </button>
             </li>
           ))}
@@ -341,13 +344,13 @@ export function ChangeBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResul
   );
 }
 
-function changeWords(x: ReturnType<typeof changesOf>["items"][number]): string {
+function changeWords(x: ReturnType<typeof changesOf>["items"][number], year: boolean): string {
   switch (x.what) {
-    case "動いた": return `${x.km !== null ? kmText(x.km) : ""}（${dayOf(x.a!.t)} → ${dayOf(x.b!.t)}）`;
+    case "動いた": return `${x.km !== null ? kmText(x.km) : ""}（${dayOf(x.a!.t, year)} → ${dayOf(x.b!.t, year)}）`;
     case "変わらない": return x.km !== null ? `${kmText(x.km)}` : "";
-    case "増えた": return `後 ${dayOf(x.b!.t)} 在`;
-    case "消えた": return `前 ${dayOf(x.a!.t)} 在 → 後は不在`;
-    case "確認なし": return `前 ${dayOf(x.a!.t)} 在 → 後は記録なし`;
+    case "増えた": return `後 ${dayOf(x.b!.t, year)} 在`;
+    case "消えた": return `前 ${dayOf(x.a!.t, year)} 在 → 後は不在`;
+    case "確認なし": return `前 ${dayOf(x.a!.t, year)} 在 → 後は記録なし`;
   }
 }
 
