@@ -403,6 +403,8 @@ export function EventCalendarViews({
         dayGrid: {
           ...dayRowCommonClasses,
           dayCellBottomClass: getShortDayCellBottomClass,
+          // 低い枠でも日付と「他 n 件」が入る高さは残す（縮めると「他 n 件」が次の週の日付に重なる）。入らない週は送る
+          dayCellClass: (info) => cn(!info.inPopover && (info.isNarrow ? 'min-h-10!' : 'min-h-15!')),
           ...userViews?.dayGrid,
         },
         multiMonth: {

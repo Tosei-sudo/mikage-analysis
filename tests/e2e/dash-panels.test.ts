@@ -1,5 +1,5 @@
 // ダッシュボードのパネルの見え方と地図の道具（実機で見つけた不具合の戻り止め）: 円で囲んで選ぶ・縮尺の線・値がない数値・
-// 項目を選んでいないグラフ・指標の単位・ひな形「撮像率」の件数・書き出しの絵に押すボタンを入れない。
+// 項目を選んでいないグラフ・指標の単位・ひな形「撮像率」の件数・条件の範囲（Enter）・低いカレンダー。
 import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
@@ -103,6 +103,48 @@ describe("パネルの見え方と地図の道具", () => {
       const n = await page.evaluate((k) => ((window as unknown as Win).__analysis.dash.results.value as Record<string, { answer?: { rows: unknown[][] } }>)[k].answer?.rows[0][0], id);
       await expect.poll(() => page.locator(`section[data-panel=${id}] .number`).innerText()).toBe(`${n} 件`);
     }
+  });
+
+  it("条件の範囲: 数は Enter・日付は選んだときに絞る。「すべて解除」は 1 回で効く", async () => {
+    await page.evaluate(([panels, data]) => {
+      const d = (window as unknown as Win).__analysis.dash;
+      d.close(true);
+      d.create(panels, data, [], {});
+      d.runAll();
+    }, [[
+      panel("長さ", "selector", [0, 0, 4, 3], { text: 'SELECT MIN("LENGTH_M") AS "最小", MAX("LENGTH_M") AS "最大" FROM "観測"', selector: { mode: "number", column: "LENGTH_M", param: "", param2: "", style: "dropdown", multiple: false, values: [], initial: null } }),
+      panel("期間", "selector", [4, 0, 4, 3], { text: `SELECT MIN(DATE("IMAGE_TIME")) AS "最小", MAX(DATE("IMAGE_TIME")) AS "最大" FROM "観測"`, selector: { mode: "date", column: "IMAGE_TIME", param: "", param2: "", style: "dropdown", multiple: false, values: [], initial: null } }),
+      panel("件数", "number", [8, 0, 4, 3], { text: 'SELECT COUNT(*) AS "件数" FROM "観測"', number: { value: "件数", reference: "", unit: "件" } }),
+    ], [{ name: "観測", lang: "sql", text: "SELECT * FROM TBL_OBSERVATION WHERE DELETED_AT IS NULL", key: "OBJECTID", time: "IMAGE_TIME" }]] as const);
+    await settled();
+    const labels = () => page.evaluate(() => ((window as unknown as Win).__analysis.dash.selections.value as { panel: string }[]).map((x) => x.panel));
+    const from = (id: string) => page.locator(`section[data-panel='${id}'] input[aria-label='から']`);
+    await from("長さ").fill("100");
+    expect(await labels()).toEqual([]);
+    await from("長さ").press("Enter");
+    await expect.poll(labels).toEqual(["長さ"]);
+    // 欄を離れなくても絞る（離れたときに絞ると、上の帯が増えて押したいボタンがずれる）
+    await from("期間").fill("2026-01-01");
+    await expect.poll(labels).toEqual(["長さ", "期間"]);
+    await page.getByRole("button", { name: "すべて解除" }).click();
+    await expect.poll(labels).toEqual([]);
+    expect([await from("長さ").inputValue(), await from("期間").inputValue()]).toEqual(["", ""]);
+  });
+
+  it("低いカレンダー: 「他 n 件」が日付のます目からはみ出さない", async () => {
+    await page.evaluate(([panels, data]) => {
+      const d = (window as unknown as Win).__analysis.dash;
+      d.close(true);
+      d.create(panels, data, [], {});
+      d.layout.value = { ...(d.layout.value as object), height: "scroll" };
+      d.runAll();
+    }, [[panel("予定表", "calendar", [0, 0, 12, 5], { data: "予定", text: 'SELECT * FROM "予定"' })],
+      [{ name: "予定", lang: "sql", text: `WITH k(n) AS (VALUES (1),(2),(3),(4),(5),(6)) SELECT DATE('now', '+9 hours') || 'T0' || n || ':00:00' AS "日時", '予定' || n AS "名前" FROM k`, key: "", time: "日時" }]] as const);
+    await settled();
+    const more = page.locator("section[data-panel='予定表'] .calBox").getByText(/^他 ?\d+ ?件$/).first();
+    await more.waitFor({ timeout: 30_000 });
+    const over = await more.evaluate((el) => el.getBoundingClientRect().bottom - el.closest("[role=cell]")!.getBoundingClientRect().bottom);
+    expect(over).toBeLessThanOrEqual(1);
   });
 
   it("ページの誤りなし", () => {

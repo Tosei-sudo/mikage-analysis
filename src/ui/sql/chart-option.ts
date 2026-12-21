@@ -387,7 +387,8 @@ export function chartOption(o: OptionInput): Built {
   const side = at === "left" || at === "right";
   const sideW = o.small ? 110 : 150;
   const grid = {
-    left: 6 + (showLegend && at === "left" ? sideW : 0), right: (o.small ? 12 : 18) + (showLegend && at === "right" ? sideW : 0),
+    // 時間の軸は右端の日付が枠の外に出て切れるので、ラベルの半分だけ空ける
+    left: 6 + (showLegend && at === "left" ? sideW : 0), right: ((xAxis as { type?: string } | undefined)?.type === "time" ? 32 : o.small ? 12 : 18) + (showLegend && at === "right" ? sideW : 0),
     top: showLegend && at === "top" ? 30 : 10, bottom: (showLegend && at === "bottom" ? 30 : 4) + (model.kind === "heat" ? 30 : 0),
     outerBoundsMode: "same", outerBoundsContain: "axisLabel",
   };
