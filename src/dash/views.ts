@@ -56,7 +56,7 @@ export const VIEW_PARTS: ViewPart[] = [
   { id: "notices", label: "通知の流れ", hint: "通報・建物の状態の変化・撮像依頼の承認・撮像の予定・新着画像を新しい順に 1 本の流れに。最後に見た時刻より新しいものに印（表は決めた間隔で読む。大画面向け）", group: "link", size: [5, 9], mikage: false, target: null },
 
   // 撮像計画
-  { id: "plan_access", label: "撮像の機会", hint: "地点・地域のこの先 N 日に撮れる回を、衛星 × 時刻の帯と一覧で（MIKAGE の撮像計画と同じ計算）。押すと撮像範囲を地図に", group: "plan", size: [8, 9], mikage: false, target: { word: "関心地域", kind: "TBL_NAMED_AREA", role: "id", guesses: ["NAMED_AREA_ID", "AREA_ID"], most: 20, optional: true } },
+  { id: "plan_access", label: "撮像の機会", hint: "地点・地域のこの先 N 日に撮れる回を、衛星 × 時刻の帯と一覧で（MIKAGE の撮像計画と同じ計算）。押すと撮像範囲を地図に", group: "plan", size: [8, 9], mikage: false, target: { word: "関心地域", kind: "TBL_NAMED_AREA", role: "id", guesses: ["NAMED_AREA_ID", "AREA_ID"], most: 20, names: ["NAME", "地名", "PLACE_NAME", "AREA_NAME"], optional: true } },
   { id: "next_shot", label: "次に撮れる日", hint: "関心地域ごとに、次に撮れるまでの時間を光学（雲を見込む）・SAR に分けて。地図を待ちの長さで色分け", group: "plan", size: [6, 9], mikage: false, target: { word: "関心地域", kind: "TBL_NAMED_AREA", role: "id", guesses: ["NAMED_AREA_ID", "AREA_ID"], most: 5000, optional: true, scope: true } },
   { id: "sat_pass", label: "衛星パス", hint: "衛星の地上軌跡と撮像可能な範囲（最小〜最大のオフナディア角）を地図に。時点の前後・期間、‹ › で時刻を送る・今に追従（MIKAGE の衛星パスと同じ計算）。ほかのパネルで選んだ衛星を描く", group: "plan", size: [6, 7], mikage: false, target: { word: "衛星", kind: "TBL_SATELLITE", role: "name", guesses: ["SAT_NAME", "衛星"], most: 30, optional: true } },
   { id: "sky", label: "天空図", hint: "見通しの対象から見た空（上が北・中心が真上）に、窓（点が見える方向）と期間の撮像機会（窓に入る回・外の回）を。MIKAGE の見通しと同じ計算（MIKAGE が計算）", group: "plan", size: [7, 8], mikage: true, target: { word: "見通しの対象", kind: "TBL_SIGHT_TARGET", role: "id", guesses: ["TARGET_ID"], most: 1, optional: false, names: ["TARGET_NAME"] } },

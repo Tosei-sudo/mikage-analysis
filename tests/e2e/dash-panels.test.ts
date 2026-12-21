@@ -1,6 +1,6 @@
 // ダッシュボードのパネルの見え方と地図の道具（実機で見つけた不具合の戻り止め）: 円で囲んで選ぶ・縮尺の線・値がない数値・
 // 項目を選んでいないグラフ・指標の単位・ひな形「撮像率」の件数・条件の範囲（Enter）・低いカレンダー・
-// もう一度押して外す・パネル 1 つの誤り。
+// もう一度押して外す・パネル 1 つの誤り・「絞り込み中」の付くパネル・対象の地名。
 import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
@@ -184,6 +184,35 @@ describe("パネルの見え方と地図の道具", () => {
     await page.waitForSelector("section[data-panel='種類'] canvas");
     expect(await page.locator(".panelBroken").count()).toBe(0);
     errors.splice(before); // 渡した誤りの分
+  });
+
+  it("つながりのないデータのパネルに「絞り込み中」は付かない・撮像の機会の対象は地名で", async () => {
+    await page.evaluate(([panels, data]) => {
+      const d = (window as unknown as Win).__analysis.dash;
+      d.close(true);
+      d.create(panels, data, [], {});
+      d.runAll();
+    }, [[
+      panel("地域の表", "table", [0, 0, 4, 6], { data: "関心地域", text: 'SELECT "NAMED_AREA_ID","NAME" FROM "関心地域" ORDER BY "NAMED_AREA_ID"' }),
+      panel("地域の数", "number", [4, 0, 2, 3], { data: "関心地域", text: 'SELECT COUNT(*) AS "件数" FROM "関心地域"', number: { value: "件数", reference: "", unit: "件" } }),
+      panel("別の数", "number", [4, 3, 2, 3], { data: "別", text: 'SELECT COUNT(*) AS "件数" FROM "別"', number: { value: "件数", reference: "", unit: "件" } }),
+      panel("機会", "view", [6, 0, 6, 6], { data: "関心地域", text: 'SELECT * FROM "関心地域"', view: { part: "plan_access" } }),
+    ], [
+      { name: "関心地域", lang: "sql", text: "SELECT * FROM TBL_NAMED_AREA", key: "NAMED_AREA_ID", time: "" },
+      { name: "別", lang: "sql", text: "WITH k(\"番\") AS (VALUES (1),(2),(3)) SELECT * FROM k", key: "", time: "" },
+    ]] as const);
+    await settled();
+    const name = await page.evaluate(() => {
+      const d = (window as unknown as Win).__analysis.dash;
+      d.selectRows(d.panelById("地域の表"), [0], false, false, false);
+      return String((d.results.value as Record<string, { answer: { rows: unknown[][] } }>)["地域の表"].answer.rows[0][1]);
+    });
+    expect(name).not.toBe("");
+    await expect.poll(() => page.locator("section[data-panel='地域の数'] .number").innerText()).toBe("1 件");
+    expect(await page.locator("section[data-panel='地域の数']").innerText()).toContain("絞り込み中");
+    expect(await page.locator("section[data-panel='別の数'] .number").innerText()).toBe("3 件");
+    expect(await page.locator("section[data-panel='別の数']").innerText()).not.toContain("絞り込み中");
+    await expect.poll(() => page.locator("section[data-panel='機会'] .targetText").innerText()).toBe(name);
   });
 
   it("ページの誤りなし", () => {
