@@ -62,6 +62,8 @@ interface Shown {
 }
 
 const BOX_DELAY = 450;
+/** 窓口が開いた画像を忘れたときの答え（ほかで多くの画像を開いた。image_view.py の _handle）。 */
+const FORGOTTEN = "画像を開き直す";
 
 /** 画像の窓口の答えの値（null・数でないものは null）。 */
 const nums = (v: unknown): (number | null)[] => (Array.isArray(v) ? v.map((x) => (typeof x === "number" && Number.isFinite(x) ? x : null)) : []);
@@ -125,7 +127,13 @@ export function ImageView({ state, targets, opts: rawOpts, wall, call, blob }: V
   const loadLayers = () => {
     call<{ layers: OpenLayer[]; why: string }>("layers").then((a) => { setLayers(a.layers); setLayersWhy(a.why); }).catch((e: Error) => setLayersWhy(e.message));
   };
-  useEffect(() => { if (!wall) loadLayers(); }, [wall]); // eslint-disable-line react-hooks/exhaustive-deps
+  // QGIS で開いている画像: 開いたときと、QGIS からこの画面に戻ったとき
+  useEffect(() => {
+    if (wall) return;
+    loadLayers();
+    window.addEventListener("focus", loadLayers);
+    return () => window.removeEventListener("focus", loadLayers);
+  }, [wall]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- 開いた画像・補正 ----
   const [main, setMain] = useState<Shown | null>(null);
@@ -135,6 +143,8 @@ export function ImageView({ state, targets, opts: rawOpts, wall, call, blob }: V
   const [preset, setPreset] = useState("");
   const [busy, setBusy] = useState(0);
   const [problem, setProblem] = useState("");
+  const [compareProblem, setCompareProblem] = useState("");
+  const [lookProblem, setLookProblem] = useState("");
   const [tileProblem, setTileProblem] = useState("");
   const [viewBox, setViewBox] = useState("");
   const [mainLook, setMainLook] = useState<Look | null>(null);
@@ -147,6 +157,22 @@ export function ImageView({ state, targets, opts: rawOpts, wall, call, blob }: V
     const body = src.kind === "image" ? { image: src.id, file: index } : { layer: src.id };
     const opened = await call<Opened>("open", body);
     return { key, opened, bands: opened.look.bands.length ? opened.look.bands : defaultBands(opened.bands.length), noData: opened.look.noData };
+  }
+
+  /** 開いた画像について窓口に聞く。窓口が忘れていたら、同じ画像を開き直して（補正・バンドはそのまま）もう一度聞く。 */
+  async function askOpened<T>(s: Shown, ask: (handle: string) => Promise<T>): Promise<T> {
+    try {
+      return await ask(s.opened.handle);
+    } catch (e) {
+      if (!(e as Error).message.includes(FORGOTTEN)) throw e;
+      const again = await open(s.key, s.opened.file);
+      if (!again) throw e;
+      const handle = again.opened.handle;
+      const put = (x: Shown | null) => (x && x.opened.handle === s.opened.handle ? { ...x, opened: { ...x.opened, handle } } : x);
+      setMain(put);
+      setCompare(put);
+      return ask(handle);
+    }
   }
 
   const remember = (key: string, o: Opened) => {
@@ -175,13 +201,29 @@ export function ImageView({ state, targets, opts: rawOpts, wall, call, blob }: V
 
   useEffect(() => {
     let live = true;
+    setCompareProblem("");
     if (!compareKey || compareKey === mainKey) { setCompare(null); setCompareLook(null); return; }
     setBusy((n) => n + 1);
     open(compareKey, 0).then((s) => { if (live && s) { setCompare(s); remember(compareKey, s.opened); } })
-      .catch((e: Error) => { if (live) { setProblem(`比べる画像: ${e.message}`); setCompare(null); setCompareLook(null); } })
+      .catch((e: Error) => { if (live) { setCompareProblem(`比べる画像: ${e.message}`); setCompare(null); setCompareLook(null); } })
       .finally(() => setBusy((n) => n - 1));
     return () => { live = false; };
   }, [compareKey, mainKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 「編集…」ではじめの補正を変えた: 補正をいじっていなければ、見ている画像にもすぐ使う
+  const firstKey = `${opts.preset}\n${opts.dra}`;
+  const usedFirst = useRef(firstKey);
+  useEffect(() => {
+    if (usedFirst.current === firstKey) return;
+    usedFirst.current = firstKey;
+    if (!main) return;
+    const first = firstOps(main.opened, presets, opts);
+    if (JSON.stringify(ops) === JSON.stringify(firstLook.ops)) {
+      setOps(first.ops);
+      setPreset(first.preset);
+    }
+    setFirstLook(first);
+  }, [firstKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 補正を窓口に渡す（DRA は表示範囲の統計なので、地図を動かしたら頼み直す）
   const dra = hasDra(ops);
@@ -190,10 +232,10 @@ export function ImageView({ state, targets, opts: rawOpts, wall, call, blob }: V
     let live = true;
     if (!s) { set(null); return () => { live = false; }; }
     const t = window.setTimeout(() => {
-      call<{ look: string; black: number[]; white: number[]; dra: boolean; eight: boolean }>("look", {
-        handle: s.opened.handle, bands: s.bands, ops, noData: s.noData, ...(dra && viewBox ? { view: viewBox } : {}),
-      }).then((a) => { if (live) { set({ key: a.look, black: a.black, white: a.white, dra: a.dra, eight: a.eight }); setTileProblem(""); } })
-        .catch((e: Error) => { if (live) setProblem(e.message); });
+      askOpened(s, (handle) => call<{ look: string; black: number[]; white: number[]; dra: boolean; eight: boolean }>("look", {
+        handle, bands: s.bands, ops, noData: s.noData, ...(dra && viewBox ? { view: viewBox } : {}),
+      })).then((a) => { if (live) { set({ key: a.look, black: a.black, white: a.white, dra: a.dra, eight: a.eight }); setTileProblem(""); setLookProblem(""); } })
+        .catch((e: Error) => { if (live) setLookProblem(e.message); });
     }, 120);
     return () => { live = false; window.clearTimeout(t); };
   };
@@ -322,6 +364,7 @@ export function ImageView({ state, targets, opts: rawOpts, wall, call, blob }: V
   }, [main, compare]);
 
   // はじめの画像は全体を表示。次からは、見ている範囲が画像にかかっていればそのまま（2 時期を同じ場所で見比べる）
+  const shownKey = main ? `${main.key}|${main.opened.file}` : ""; // 開き直し（窓口が忘れた）では変わらない
   const fitted = useRef(false);
   useEffect(() => {
     const map = mapRef.current;
@@ -331,7 +374,7 @@ export function ImageView({ state, targets, opts: rawOpts, wall, call, blob }: V
     const now = size ? map.getView().calculateExtent(size) : null;
     if (!fitted.current || !now || !intersects(now, ext)) map.getView().fit(ext, { padding: [16, 16, 16, 16], maxZoom: 20 });
     fitted.current = true;
-  }, [main?.opened.handle]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shownKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fit = () => {
     const map = mapRef.current;
@@ -356,7 +399,7 @@ export function ImageView({ state, targets, opts: rawOpts, wall, call, blob }: V
   };
 
   // 画像が変われば太陽も変わる
-  useEffect(() => { setSun(null); setFoot(null); setLive(null); layersRef.current?.sketch.clear(); }, [main?.opened.handle]);
+  useEffect(() => { setSun(null); setFoot(null); setLive(null); layersRef.current?.sketch.clear(); }, [shownKey]);
   useEffect(() => { if (tool !== "shadow") { setFoot(null); setLive(null); layersRef.current?.sketch.clear(); } }, [tool]);
 
   const addSpectrum = (line: Omit<SpectrumLine, "n" | "color">) => {
@@ -374,9 +417,9 @@ export function ImageView({ state, targets, opts: rawOpts, wall, call, blob }: V
       const s = toolRef.current.main;
       if (!s) return;
       const [w, so, e, n] = transformExtent(box.getGeometry().getExtent(), "EPSG:3857", "EPSG:4326");
-      call<{ labels: string[]; stats: BandStat[]; pixels: number; thinned: boolean }>("value", undefined, {
-        handle: s.opened.handle, box: [w, so, e, n].map((v) => v.toFixed(7)).join(","), noData: s.noData.join(","),
-      }).then((a) => addSpectrum({
+      askOpened(s, (handle) => call<{ labels: string[]; stats: BandStat[]; pixels: number; thinned: boolean }>("value", undefined, {
+        handle, box: [w, so, e, n].map((v) => v.toFixed(7)).join(","), noData: s.noData.join(","),
+      })).then((a) => addSpectrum({
         label: `範囲 ${a.pixels.toLocaleString("en-US")} 画素${a.thinned ? "（間引き）" : ""}`, where: [w, so, e, n],
         bands: a.stats.map((x) => ({ mean: x.mean, min: x.min, max: x.max, std: x.std, count: x.count })), pixels: Math.max(2, a.pixels),
       })).catch((err: Error) => setProblem(err.message));
@@ -386,9 +429,9 @@ export function ImageView({ state, targets, opts: rawOpts, wall, call, blob }: V
       if (!s) return;
       const [lon, lat] = toLonLat(ev.coordinate);
       if (t === "point") {
-        call<{ labels: string[]; pixel: [number, number]; values: unknown[] }>("value", undefined, {
-          handle: s.opened.handle, lon: lon.toFixed(7), lat: lat.toFixed(7), noData: s.noData.join(","),
-        }).then((a) => addSpectrum({ label: `点 ${lat.toFixed(5)}, ${lon.toFixed(5)}（画素 ${a.pixel[0]}, ${a.pixel[1]}）`, where: [lon, lat], bands: pointStats(nums(a.values)), pixels: 1 }))
+        askOpened(s, (handle) => call<{ labels: string[]; pixel: [number, number]; values: unknown[] }>("value", undefined, {
+          handle, lon: lon.toFixed(7), lat: lat.toFixed(7), noData: s.noData.join(","),
+        })).then((a) => addSpectrum({ label: `点 ${lat.toFixed(5)}, ${lon.toFixed(5)}（画素 ${a.pixel[0]}, ${a.pixel[1]}）`, where: [lon, lat], bands: pointStats(nums(a.values)), pixels: 1 }))
           .catch((err: Error) => setProblem(err.message));
       } else if (t === "shadow") {
         const f = toolRef.current.foot;
@@ -401,7 +444,7 @@ export function ImageView({ state, targets, opts: rawOpts, wall, call, blob }: V
           sk?.getFeatures()[0]?.setStyle(footStyle);
           const known = toolRef.current.sun;
           if (!known || known.sun?.origin !== "metadata") {
-            call<{ sun: Sun | null; time: number | null; why: string }>("sun", undefined, { handle: s.opened.handle, lon: lon.toFixed(6), lat: lat.toFixed(6) })
+            askOpened(s, (handle) => call<{ sun: Sun | null; time: number | null; why: string }>("sun", undefined, { handle, lon: lon.toFixed(6), lat: lat.toFixed(6) }))
               .then(setSun).catch((err: Error) => setSun({ sun: null, time: null, why: err.message }));
           }
           return;
@@ -541,6 +584,8 @@ export function ImageView({ state, targets, opts: rawOpts, wall, call, blob }: V
         </>
       ) : null}
       {problem ? <Notice tone="bad">{problem}</Notice> : null}
+      {compareProblem ? <Notice tone="bad">{compareProblem}</Notice> : null}
+      {lookProblem && main ? <Notice tone="bad">{lookProblem}</Notice> : null}
       {tileProblem ? <Notice tone="bad">画像のタイル: {tileProblem}</Notice> : null}
       {!wall && layersWhy && !main && !mainKey ? <Note>QGIS で開いている画像: {layersWhy}</Note> : null}
       <div className="relative min-h-[8rem] flex-1 overflow-hidden rounded-md border">

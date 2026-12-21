@@ -105,6 +105,8 @@ export function NextShot({ p, r, scope, column, opts, wall }: ViewProps) {
     });
   }, [run, next, by, o.map, chosen]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (!p.data) return <Note className="m-auto text-center">対象のデータなし（「編集…」で元のデータを選ぶ）</Note>;
+  if (r?.state === "error") return <Notice tone="bad">{r.error}</Notice>;
   if (!a) return <div className="m-auto"><Spinner /></div>;
   const cell = (s: Shot | null, at: number, cloudy = 0) => {
     const wait = s ? s.time - at : null;

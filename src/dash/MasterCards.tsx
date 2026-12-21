@@ -160,5 +160,10 @@ function BigMap({ c }: { c: MasterCard }) {
     }
     return out;
   }, [c]);
-  return <MiniMap className="min-h-40" layers={layers} fit={`${c.key}|${c.recent.length}`} />;
+  // 地図を動かす・押すのは、カードを押すのとは別
+  return (
+    <div className="flex min-h-40 flex-1 flex-col" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <MiniMap className="min-h-40" layers={layers} fit={`${c.key}|${c.recent.length}`} />
+    </div>
+  );
 }

@@ -10,7 +10,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Bar, Note, Notice } from "@/components/app";
 import * as ms from "../../ui/map/state";
-import { placeColumns } from "../../map/spec";
+import { columnRoles, placeColumns } from "../../map/spec";
 import { HOTSPOT, cssColor } from "../../map/colors";
 import { heatCss } from "../../map/heat";
 import { patternName } from "../../stats/hotspot";
@@ -36,6 +36,8 @@ const fixed = (v: number, d = 3) => (Number.isFinite(v) ? v.toLocaleString("ja-J
 const pText = (p: number | null) => (p === null ? "—" : p < 0.001 ? "< 0.001" : fixed(p, 3));
 const meters = (m: number) => (m >= 1000 ? `${fixed(m / 1000, 2)} km` : `${fixed(m, 0)} m`);
 const NONE = new Set<number>();
+/** 入れ替えが 0 回のときの言葉（有意かどうかは言えない）。 */
+const NO_SIM = "入れ替え 0 回のため、偶然との違いは判定なし";
 
 let seq = 0;
 
@@ -270,7 +272,7 @@ function KView({ v }: { v: Extract<SpatialValue, { kind: "k" }> }) {
       <Summary>
         {k.above.map((r) => <li key={`a${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} のまわりに {b} が偶然より<b>多数</b>（集中）</li>)}
         {k.below.map((r) => <li key={`b${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} のまわりに {b} が偶然より<b>少数</b>（分散）</li>)}
-        {!k.above.length && !k.below.length ? <li>どの距離でも包絡線の中（偶然との区別不可）</li> : null}
+        {!k.nsim ? <li>{NO_SIM}</li> : !k.above.length && !k.below.length ? <li>どの距離でも包絡線の中（偶然との区別不可）</li> : null}
       </Summary>
       <LineChart xs={k.r} xName={km ? "距離（km）" : "距離（m）"} yName="L(r) − r（m）" xFmt={km ? (x) => fmtNum(x / 1000) : fmtNum} lines={[{ ys: k.l, color: cssColor("--s1"), label: "L(r) − r（観測）" }]}
         band={k.nsim ? { lo: k.lo, hi: k.hi, label: `包絡線（${v.bLabel ? "種類の入れ替え" : "一様に配置した点"} ${fmt(k.nsim)} 回）` } : undefined} />
@@ -283,8 +285,8 @@ function MantelView({ v }: { v: Extract<SpatialValue, { kind: "mantel" }> }) {
   return (
     <div className="flex flex-col gap-1">
       <Summary>
-        <li>相関 r = <b>{fixed(m.r, 3)}</b>、p = <b>{pText(m.p)}</b>（時刻の入れ替え {fmt(m.nsim)} 回、点 {fmt(m.n)}{m.n < m.total ? `。${fmt(m.total)} 点から抜き出し` : ""}）</li>
-        <li>{m.p <= 0.05 && m.r > 0 ? "近い場所どうしは近い時期に発生（正の相関が有意）" : "場所の離れ方と時間の離れ方に、偶然を超える相関なし"}</li>
+        <li>相関 r = <b>{fixed(m.r, 3)}</b>、p = <b>{pText(m.nsim ? m.p : null)}</b>（時刻の入れ替え {fmt(m.nsim)} 回、点 {fmt(m.n)}{m.n < m.total ? `。${fmt(m.total)} 点から抜き出し` : ""}）</li>
+        <li>{!m.nsim ? NO_SIM : m.p <= 0.05 && m.r > 0 ? "近い場所どうしは近い時期に発生（正の相関が有意）" : "場所の離れ方と時間の離れ方に、偶然を超える相関なし"}</li>
       </Summary>
       <Scatter pts={m.sample} xName="場所の距離（km）" yName="時間の差（日）" />
     </div>
@@ -304,7 +306,7 @@ function KnoxView({ p, r, res, v }: { p: Panel; r?: st.PanelResult; res: Done; v
     <div className="flex flex-col gap-1">
       <Summary>
         <li>点 {fmt(knox.n)}・組 {fmt(knox.pairs)}・時刻の入れ替え {fmt(knox.nsim)} 回</li>
-        {best && best.p <= 0.05 && best.ratio > 1 ? <li><b>{meters(best.ds)} 以内・{days(best.dt)} 日以内</b>の組が期待の {fixed(best.ratio, 2)} 倍（p = {pText(best.p)}）。近い場所・近い時期に<b>続けて発生</b></li> : <li>近い場所・近い時期の組は、偶然との区別不可</li>}
+        {!knox.nsim ? <li>{NO_SIM}</li> : best && best.p <= 0.05 && best.ratio > 1 ? <li><b>{meters(best.ds)} 以内・{days(best.dt)} 日以内</b>の組が期待の {fixed(best.ratio, 2)} 倍（p = {pText(best.p)}）。近い場所・近い時期に<b>続けて発生</b></li> : <li>近い場所・近い時期の組は、偶然との区別不可</li>}
       </Summary>
       <div className={cn(TABLE_BOX, "knox max-h-none")}>
         <table className={cn(TABLE, "[&_td]:text-center [&_td]:align-top [&_td]:whitespace-nowrap [&_tbody_th]:static [&_tbody_th]:font-normal")}>
@@ -315,7 +317,7 @@ function KnoxView({ p, r, res, v }: { p: Panel; r?: st.PanelResult; res: Done; v
             return (
               <td key={b} className={cn("click cursor-pointer hover:outline hover:outline-1", KNOX_TONE[knoxTone(c)] ?? "", active === key && "on outline outline-2 outline-foreground")} title={`観測 ${fmt(c.observed)}・期待 ${fixed(c.expected, 2)}。押すとこの組の点の行を選ぶ`}
                 onClick={(e) => choose(key, knoxRows(res, a, b), `${meters(a)}・${days(b)} 日以内の組`, e.ctrlKey || e.metaKey || e.shiftKey)}>
-                <b className="block">{fixed(c.ratio, 2)} 倍</b><span className="note block text-[11px] text-muted-foreground">{fmt(c.observed)} / {fixed(c.expected, 1)}</span><span className="note block text-[11px] text-muted-foreground">p {pText(c.p)}</span>
+                <b className="block">{fixed(c.ratio, 2)} 倍</b><span className="note block text-[11px] text-muted-foreground">{fmt(c.observed)} / {fixed(c.expected, 1)}</span><span className="note block text-[11px] text-muted-foreground">p {pText(knox.nsim ? c.p : null)}</span>
               </td>
             );
           })}</tr>)}</tbody>
@@ -405,6 +407,8 @@ export function SpatialFields({ p, opts, setOpts, columns }: ViewFieldsProps) {
   const valueOpts: [string, string][] = values.map(([x, n]) => [x, `${x}（${fmt(n)}）`]);
   const tcol = a ? timeColumn(a.columns, rows, "", st.timeColumnOf(p.data)) : st.timeColumnOf(p.data);
   const time = tcol || "";
+  // 重みは数の列だけ（地図の画面の「数える値」と同じ。文字の列は 0 になって何も出ない）
+  const nums = a ? new Set(columnRoles(a.columns, rows).num) : null;
   const k = o.kind;
   const SIZES: [string, string][] = [["2", "2 種類まで"], ["3", "3 種類まで"], ["4", "4 種類まで"]];
   return (
@@ -473,7 +477,7 @@ export function SpatialFields({ p, opts, setOpts, columns }: ViewFieldsProps) {
             <Num value={o.nearKm} label="場所の近さ" onChange={(x) => set({ nearKm: x })} /><span className="text-xs">km</span>
             <Num value={o.back} label="前の区切りの数" step="1" onChange={(x) => set({ back: Math.floor(x) })} /><span className="text-xs">区切り前まで</span>
           </Row>
-          <Row label="重み" note="なしは件数"><Choose value={o.weight} label="重みの列" none="なし（件数）" options={colOpts} onChange={(x) => set({ weight: x })} /></Row>
+          <Row label="重み" note="なしは件数"><Choose value={o.weight} label="重みの列" none="なし（件数）" options={nums ? colOpts.filter(([c]) => nums.has(c) || c === o.weight) : colOpts} onChange={(x) => set({ weight: x })} /></Row>
         </>
       ) : null}
       {k !== "items" && k !== "hotspot" && k !== "emerging" ? (

@@ -58,6 +58,11 @@ describe("分担の状況", () => {
     expect(workPeople(rows.filter((x) => x.who !== "tanaka" || x.status === "完了"), NOW, o, null).map((x) => x.who)).toEqual(["suzuki", "sato"]);
   });
 
+  it("人ごと: 選ぶときの名前は表のとおり（大文字・小文字の違いはすべて。名前のない分担は選べない）", () => {
+    const list = workRows(["IMAGE_ID", "ASSIGNEE"], [["X", "sato"], ["Y", "SATO"], ["Z", null]], workCols(["IMAGE_ID", "ASSIGNEE"]));
+    expect(workPeople(list, NOW, o, null).map((x) => [x.who, x.names]).sort()).toEqual([["sato", ["sato", "SATO"]], ["（名前なし）", []]]);
+  });
+
   it("画像ごと: 作業中・保留の人がいる画像。保留が長い画像が先", () => {
     const images = workImages(rows, NOW, null);
     expect(images.map((x) => x.image)).toEqual(["I2", "I3", "I1"]);

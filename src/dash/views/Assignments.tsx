@@ -68,9 +68,15 @@ export function AssignmentsView({ p, r, opts, wall }: ViewProps) {
   const mine = st.selections.value.find((x) => x.panel === p.id);
   const picked = mine && mine.dims.length === 1 ? { column: mine.dims[0], keys: new Set(mine.tuples.map((t) => String(t[0]))) } : null;
   const isPicked = (column: string, key: string) => picked?.column === column && picked.keys.has(key);
-  const choose = (column: string, key: string, label: string, add: boolean) => { if (column) st.selectKeys(p, column, [key], label, add); };
+  // もう一度押すと外す（名前の書き方がいくつかある人は、そのすべてで 1 つ）
+  const choose = (column: string, keys: string[], label: string, add: boolean) => {
+    if (!column || !keys.length) return;
+    if (add) st.selectKeys(p, column, keys, label, true);
+    else if (picked?.column === column && picked.keys.size === keys.length && keys.every((k) => picked.keys.has(k))) st.clearSelection(p.id);
+    else st.selectExactly(p, column, keys, label);
+  };
 
-  if (!p.data) return <Note className="m-auto">設定ファイルに分担の表なし（管理者に連絡: assignments）</Note>;
+  if (!p.data) return <Note className="m-auto text-center">{table ? "対象のデータなし（「編集…」で分担のデータを選ぶ）" : "設定ファイルに分担の表なし（管理者に連絡: assignments）"}</Note>;
   if (r?.state === "error") return <Notice tone="bad">{r.error}</Notice>;
   if (!a) return <div className="m-auto"><Spinner /></div>;
   if (!wc.image || !wc.who) return <Note className="m-auto">分担の列（画像 ID・担当者）なし。データが分担の表を読んでいるか確認</Note>;
@@ -97,9 +103,9 @@ export function AssignmentsView({ p, r, opts, wall }: ViewProps) {
       <div className="min-h-0 flex-1 overflow-auto">
         {by === "people" ? (
           people.length ? people.map((x) => (
-            <div key={x.who} className={`workPerson mb-1.5 rounded border px-2 py-1 ${isPicked(wc.who, x.who) ? "border-primary bg-primary/5" : ""}`} data-who={x.who}>
+            <div key={x.who} className={`workPerson mb-1.5 rounded border px-2 py-1 ${x.names.some((n) => isPicked(wc.who, n)) ? "border-primary bg-primary/5" : ""}`} data-who={x.who}>
               <button type="button" className={`flex w-full items-center gap-2 text-left ${big}`} title="押すとこの人の分担を選び、ほかのパネルを絞る（Ctrl で足す）"
-                onClick={(e) => choose(wc.who, x.who, `担当 ${x.who}`, e.ctrlKey || e.metaKey)}>
+                onClick={(e) => choose(wc.who, x.names, `担当 ${x.who}`, e.ctrlKey || e.metaKey)}>
                 <span className="min-w-0 overflow-hidden font-medium text-ellipsis whitespace-nowrap">{x.who}</span>
                 <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
                   作業中 {x.working}・保留 {x.held}・完了 {x.done}{x.records !== null ? `・記録 ${x.records.toLocaleString("ja-JP")}` : ""}
@@ -110,7 +116,7 @@ export function AssignmentsView({ p, r, opts, wall }: ViewProps) {
                   {x.items.map((it) => (
                     <li key={`${it.image}\n${it.who}`}>
                       <button type="button" className={`workImage flex w-full items-center gap-2 rounded px-1 text-left text-xs hover:bg-muted ${isPicked(wc.image, it.image) ? "bg-primary/10" : ""}`}
-                        title={`押すとこの画像を選ぶ（${it.image}）`} onClick={(e) => choose(wc.image, it.image, it.label, e.ctrlKey || e.metaKey)}>
+                        title={`押すとこの画像を選ぶ（${it.image}）`} onClick={(e) => choose(wc.image, [it.image], it.label, e.ctrlKey || e.metaKey)}>
                         <Status x={it} now={now} hold={o.hold} wall={wall} />
                         <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{it.label}</span>
                         {counts ? <span className="ml-auto shrink-0 text-muted-foreground tabular-nums">記録 {(counts.get(`${it.image}\n${it.who.trim().toLowerCase()}`)?.mine ?? 0).toLocaleString("ja-JP")}</span> : null}
@@ -127,12 +133,12 @@ export function AssignmentsView({ p, r, opts, wall }: ViewProps) {
               <tbody>
                 {images.map((x) => (
                   <tr key={x.image} className={`workImageRow cursor-pointer border-b hover:bg-muted ${isPicked(wc.image, x.image) ? "bg-primary/10" : ""}`} data-image={x.image}
-                    title={`押すとこの画像を選ぶ（${x.image}）`} onClick={(e) => choose(wc.image, x.image, x.label, e.ctrlKey || e.metaKey)}>
-                    <td className={`min-w-0 overflow-hidden py-1 pr-2 text-ellipsis whitespace-nowrap ${wall ? "text-sm" : ""}`}>{x.label}</td>
+                    title={`押すとこの画像を選ぶ（${x.image}）`} onClick={(e) => choose(wc.image, [x.image], x.label, e.ctrlKey || e.metaKey)}>
+                    <td className={`w-1/2 max-w-0 overflow-hidden py-1 pr-2 text-ellipsis whitespace-nowrap ${wall ? "text-sm" : ""}`}>{x.label}</td>
                     <td className="py-1">
                       <div className="flex flex-wrap gap-1">
                         {x.holders.map((h) => (
-                          <span key={h.who} className="inline-flex items-center gap-1"><span>{h.who}</span><Status x={h} now={now} hold={o.hold} wall={wall} /></span>
+                          <span key={h.who} className="inline-flex items-center gap-1"><span>{h.who || "（名前なし）"}</span><Status x={h} now={now} hold={o.hold} wall={wall} /></span>
                         ))}
                       </div>
                     </td>
