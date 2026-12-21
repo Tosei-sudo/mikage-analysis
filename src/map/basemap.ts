@@ -287,3 +287,37 @@ async function esriLayer(style: GlStyle, service: EsriService, options: Record<s
   await applyBackground(layer, style as never, opts);
   return new LayerGroup({ layers: [layer] });
 }
+
+/** 使い回している背景地図（見本の層と、使っている地図の数）。 */
+const shared = new Map<string, { sample: Promise<BaseLayer>; users: number }>();
+
+/**
+ * 何枚もの地図（ダッシュボードのパネル）で使う背景地図の層。同じベクトルタイルは 1 度だけ読んで、読んだタイル（形）を使い回す。
+ * 画像のタイルはブラウザが使い回すので、地図ごとに作る。使い終わったら drop を呼ぶ（だれも使わなくなれば忘れる）。
+ */
+export async function sharedBase(b: BaseMap, way?: Way): Promise<{ layer: BaseLayer; drop: () => void }> {
+  if (b.type !== "esri" && b.type !== "mvt") {
+    const layer = await baseLayer(b, way);
+    return { layer, drop: () => layer.dispose() };
+  }
+  const key = [b.id, b.type, b.url, b.style, way?.load ? "load" : way?.via ? "via" : ""].join("\n");
+  const kept = shared.get(key) ?? { sample: baseLayer(b, way), users: 0 };
+  shared.set(key, kept);
+  kept.users++;
+  const leave = () => {
+    if (--kept.users === 0 && shared.get(key) === kept) shared.delete(key);
+  };
+  try {
+    const sample = await kept.sample;
+    const from = (sample instanceof LayerGroup ? sample.getLayers().item(0) : sample) as VectorTileLayer;
+    const layer = new VectorTileLayer({ source: from.getSource()!, style: from.getStyle(), background: from.getBackground() || undefined, declutter: true });
+    // 地図記号の絵はあとから読めて、見本の層だけが知らされる
+    const changed = () => layer.changed();
+    from.on("change", changed);
+    return { layer, drop: () => { from.un("change", changed); layer.dispose(); leave(); } };
+  } catch (e) {
+    // 読めなかった: 次に使うときに読み直す
+    if (shared.get(key) === kept) shared.delete(key);
+    throw e;
+  }
+}
