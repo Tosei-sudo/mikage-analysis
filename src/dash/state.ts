@@ -16,7 +16,7 @@ import { parameters, quoteName, referenced, selectsAll } from "../sql/text";
 import { dateNames } from "../sql/dates";
 import {
   type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Layout, type LinkMode, type MapLayer, type ObsKind, type Panel, type PanelKind, type SelValue, type TreeMode, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql,
-  binOf, builtPanel, compact, defaultLink, freeSpot, hashOf, isTreeMode, layoutValue, moveTo, newGauge, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor,
+  binOf, builtPanel, compact, defaultLink, freeSpot, hashOf, isTreeMode, layoutValue, moveTo, newGauge, resizeTo, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor,
   LAYER_SEP, MAX_DATA, MAX_WEB_MAPS, OBS_KINDS, ofPanel, sameAnswer, withLayers,
 } from "./model";
 import { isObsData } from "./obs";
@@ -1180,6 +1180,14 @@ export function place(id: string, box: { x: number; y: number; w: number; h: num
   const before = layout.peek().panels.find((p) => p.id === id);
   if (before && before.x === box.x && before.y === box.y && before.w === box.w && before.h === box.h) return;
   change({ ...layout.peek(), panels: moveTo(from, id, box) });
+}
+
+/** 大きさを変える（右・下の辺を動かし、接しているパネルの辺もいっしょに動かす。from は押したときの並び）。 */
+export function resize(id: string, size: { w: number; h: number }, from: Panel[] = layout.peek().panels): void {
+  const next = resizeTo(from, id, size);
+  const box = (ps: Panel[]) => ps.map((p) => `${p.id}:${p.x},${p.y},${p.w},${p.h}`).sort().join(" ");
+  if (box(next) === box(layout.peek().panels)) return;
+  change({ ...layout.peek(), panels: next });
 }
 
 /** 新しいパネル（種類ごとのはじめの中身）。 */

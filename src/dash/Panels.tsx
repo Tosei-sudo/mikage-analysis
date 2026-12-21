@@ -219,6 +219,8 @@ function Meter({ g, value, lo, hi, text, color, title }: { g: GaugeSpec; value: 
 
 // ---- 表 --------------------------------------------------------------------------------------------
 
+const sameColumns = (a: string[], b: string[]) => a.length === b.length && a.every((c, i) => c === b[i]);
+
 export function TableBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }) {
   const items = useMemo(() => (p.script.trim() ? rowObjects(a.columns, a.rows.slice(0, TABLE_STYLE_ROWS)) : null), [a, p.script]);
   const { looks: scripted, error } = useLooks(p.script, items);
@@ -229,11 +231,12 @@ export function TableBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
   const [menu, setMenu] = useValueMenu();
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <TablePanel columns={a.columns} rows={a.rows} marked={marked} clickable={clickable} looks={looks}
+      <TablePanel columns={a.columns} rows={a.rows} widthRows={r?.base && sameColumns(r.base.columns, a.columns) ? r.base.rows : undefined} marked={marked} clickable={clickable} looks={looks}
         onPick={(row, add) => (p.data ? st.selectRows(p, [row], add) : pickRow(p, a, row))}
         onContext={(row, column, x, y) => setMenu({ rows: [row], column, x, y })} />
       <ValueMenu p={p} a={a} at={menu} onClose={() => setMenu(null)} />
-      {r?.base ? <Note className="pt-1">{a.rows.length.toLocaleString("ja-JP")} 行（全体 {r.base.rows.length.toLocaleString("ja-JP")} 行から絞り込み）</Note> : null}
+      {/* データのパネルは行の数をいつも出す（絞り込んだときに表の高さが変わらないように） */}
+      {p.data || r?.base ? <Note className="tableCount h-5 shrink-0 overflow-hidden pt-1 leading-4 whitespace-nowrap">{a.rows.length.toLocaleString("ja-JP")} 行{r?.base ? `（全体 ${r.base.rows.length.toLocaleString("ja-JP")} 行から絞り込み）` : ""}</Note> : null}
       {error ? <Note className="pt-1 text-destructive">{error}</Note> : null}
     </div>
   );

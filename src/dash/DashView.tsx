@@ -441,7 +441,11 @@ function Grid({ scroller, room }: { scroller: RefObject<HTMLDivElement | null>; 
   const narrow = width < 640;
   const ordered = narrow ? [...panels].sort((a, b) => a.y - b.y || a.x - b.x) : panels;
   const used = gridRows(panels);
-  const px = frozen ?? (narrow ? ROW_PX : rowPx(mode, room, used));
+  // 「画面に合わせる」は、大きさを変えた・運んだあとも段の高さを変えない（離すたびに全体が伸び縮みしないように）。
+  // 最初に運んだときの段の数で合わせ続け、パネルを足す・消すときと編集を終えたときに合わせ直す
+  const fit = useRef<{ rows: number; count: number } | null>(null);
+  if (!editing || (fit.current && fit.current.count !== panels.length)) fit.current = null;
+  const px = frozen ?? (narrow ? ROW_PX : rowPx(mode, room, fit.current?.rows ?? used));
   // 編集中は下に空きの段を見せ、そこへ運べるように（運ぶと格子が伸びる）
   const rows = Math.max(1, used + (editing && !narrow ? (mode === "fit" ? 2 : 4) : 0));
   const apply = () => {
@@ -450,8 +454,8 @@ function Grid({ scroller, room }: { scroller: RefObject<HTMLDivElement | null>; 
     const scrolled = (scroller.current?.scrollTop ?? 0) - d.s0;
     const dx = Math.round((d.at.x - d.x0) / d.col);
     const dy = Math.round((d.at.y - d.y0 + scrolled) / d.row);
-    const b = d.mode === "move" ? { ...d.box, x: d.box.x + dx, y: d.box.y + dy } : { ...d.box, w: Math.max(1, d.box.w + dx), h: Math.max(1, d.box.h + dy) };
-    st.place(d.id, b, d.from);
+    if (d.mode === "move") st.place(d.id, { ...d.box, x: d.box.x + dx, y: d.box.y + dy }, d.from);
+    else st.resize(d.id, { w: d.box.w + dx, h: d.box.h + dy }, d.from);
   };
   // 端に寄せている間はスクロールし続ける（寄せるほど速く）
   const edge = () => {
@@ -481,6 +485,7 @@ function Grid({ scroller, room }: { scroller: RefObject<HTMLDivElement | null>; 
       col: (width + GAP) / COLS, row: px + GAP, box: { x: p.x, y: p.y, w: p.w, h: p.h }, from: all, at: { x: e.clientX, y: e.clientY }, raf: 0,
     };
     drag.current.raf = requestAnimationFrame(edge);
+    fit.current ??= { rows: used, count: panels.length };
     setFrozen(px);
     st.beginMove();
   };
@@ -716,9 +721,12 @@ function LinkBar() {
   const panels = st.layout.value.panels;
   const bad = data.filter((d) => dr[d.name] && dr[d.name].state !== "done" && dr[d.name].state !== "running");
   const busy = data.filter((d) => dr[d.name]?.state === "running");
-  if (!sels.length && !bad.length && !busy.length) return null;
+  // データがあるダッシュボードでは、選んでいないときも 1 行を取っておく（選んだときに下のパネルが下がって、押した行がマウスの下から逃げないように）
+  if (!data.length && !sels.length && !bad.length && !busy.length) return null;
+  const idle = !sels.length && !bad.length && !busy.length;
   return (
-    <div className="dashLink flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-4 py-1.5 text-xs">
+    <div className="dashLink flex h-8 shrink-0 items-center gap-x-2 overflow-x-auto overflow-y-hidden border-b px-4 text-xs whitespace-nowrap *:shrink-0">
+      {idle ? <span className="text-muted-foreground">選択なし（表の行・グラフ・地図の点を押すと、ほかのパネルを絞り込み）</span> : null}
       {busy.length ? <span className="inline-flex items-center gap-1 text-muted-foreground"><Spinner className="size-3" />データを読み込み中（{busy.map((d) => d.name).join("・")}）</span> : null}
       {bad.map((d) => (
         <span key={d.name} className="inline-flex items-center gap-1 text-destructive">
