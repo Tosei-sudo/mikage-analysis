@@ -99,10 +99,10 @@ describe("目標・上限と見通し", () => {
     expect(g.actual).toBe(150);
     expect(g.projected).toBeCloseTo(300);
     expect(g.cross).toBeCloseTo(day(21));
-    expect(goalWords(g, { kind: "goal", unit: "件", digits: null })).toEqual({ text: "このペースだと、11 月 21 日ごろに目標に届き、月末に 300 件（目標の 150%）", tone: "good" });
+    expect(goalWords(g, { kind: "goal", value: "", unit: "件", digits: null })).toEqual({ text: "このペースだと、11 月 21 日ごろに目標に届き、月末に 300 件（目標の 150%）", tone: "good" });
     const lim = forecast(values, { span: "month", method: "linear" }, 250, now);
-    expect(goalWords(lim, { kind: "limit", unit: "", digits: null }).tone).toBe("bad");
-    expect(goalWords(forecast(values, { span: "month", method: "linear" }, 1000, now), { kind: "goal", unit: "", digits: null }).text).toContain("あと 700 不足");
+    expect(goalWords(lim, { kind: "limit", value: "", unit: "", digits: null }).tone).toBe("bad");
+    expect(goalWords(forecast(values, { span: "month", method: "linear" }, 1000, now), { kind: "goal", value: "", unit: "", digits: null }).text).toContain("あと 700 不足");
   });
 
   it("季節: 去年の同じ期間の伸び方。去年がなければ直線", () => {

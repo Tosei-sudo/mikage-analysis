@@ -8,7 +8,7 @@ import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { hexColor } from "../icons/picker";
 import { cellText } from "../sql/csv";
 import { timeText } from "../core/zone";
-import { PPTX_TYPE, chartDeck, newDeck, pictureDeck, pptxBytes, tableDeck } from "../export/pptx";
+import { PPTX_TYPE, chartDeck, fitTable, newDeck, pictureDeck, pptxBytes, tableDeck } from "../export/pptx";
 import { fileStamp, safeName, saveBlob, saveCanvas } from "../export/save";
 import { chartFromNote } from "../notes/note";
 import { autoSpec, build } from "../ui/sql/chart-model";
@@ -49,6 +49,9 @@ export const boardOrder = (panels: Panel[]) => panels.filter((p) => !docked(p)).
 
 // ---- 画面の絵 ------------------------------------------------------------------------------------
 
+/** 絵に入れない、画面で押すためのもの（パネルの「…」・地図の道具と拡大縮小。場所は空けておく）。 */
+const SCREEN_ONLY = "[data-screen-only], .mapTools, .ol-zoom, .ol-rotate";
+
 /** 計算した見た目をすべて style に書き込んだ複製（canvas・img は data URL の画像に、入力欄は値を）。 */
 function cloneStyled(src: Node): Node | null {
   if (src.nodeType === Node.TEXT_NODE) return src.cloneNode();
@@ -78,7 +81,7 @@ function cloneStyled(src: Node): Node | null {
       const span = document.createElement("span");
       span.textContent = el.selectedOptions[0]?.textContent ?? "";
       out = span;
-    } else for (const c of [...el.childNodes]) {
+    } else if (!el.matches(SCREEN_ONLY)) for (const c of [...el.childNodes]) {
       const k = cloneStyled(c);
       if (k) out.appendChild(k);
     }
@@ -90,6 +93,7 @@ function cloneStyled(src: Node): Node | null {
   }
   (out as HTMLElement).style.cssText = css;
   if (el instanceof HTMLSelectElement) (out as HTMLElement).style.setProperty("appearance", "none");
+  if (el.matches(SCREEN_ONLY)) (out as HTMLElement).style.setProperty("visibility", "hidden");
   // スクロールしている欄は、見えているところを出す
   if ((el.scrollTop || el.scrollLeft) && !(el instanceof HTMLCanvasElement)) {
     for (const child of [...out.children] as HTMLElement[]) {
@@ -233,9 +237,9 @@ async function panelSlide(pptx: PptxGenJS, src: BoardSource, p: Panel, sub: stri
   if (p.kind === "table" && a) {
     const cols = a.columns.filter((c) => !/^SHAPE$/i.test(c)).slice(0, TABLE_COLS);
     const at = cols.map((c) => a.columns.indexOf(c));
-    const rows = a.rows.slice(0, TABLE_ROWS).map((r) => at.map((i) => cellText(r[i])));
-    const more = a.rows.length > TABLE_ROWS ? `先頭の ${TABLE_ROWS} 行（全 ${a.rows.length.toLocaleString("ja-JP")} 行）` : "";
-    tableDeck(cols, rows, { ...t, subtitle: [t.subtitle, more].filter(Boolean).join("・") }, undefined, pptx);
+    const { rows, colW } = fitTable(cols, a.rows.slice(0, TABLE_ROWS).map((r) => at.map((i) => cellText(r[i]))));
+    const more = a.rows.length > rows.length ? `先頭の ${rows.length} 行（全 ${a.rows.length.toLocaleString("ja-JP")} 行）` : "";
+    tableDeck(cols, rows, { ...t, subtitle: [t.subtitle, more].filter(Boolean).join("・") }, undefined, pptx, colW);
     return true;
   }
   // ほかは画面の絵（見えているパネルだけ）

@@ -194,7 +194,8 @@ export class PanelMap {
     this.map = new OlMap({
       target,
       controls: defaultControls({ rotate: false, attributionOptions: { collapsible: true } }),
-      view: new View({ center: fromLonLat([137.5, 37.5]), zoom: 4, maxZoom: 21 }),
+      // 横に長いパネルでも世界の全体（衛星の軌跡など）が入る縮尺まで引ける
+      view: new View({ center: fromLonLat([137.5, 37.5]), zoom: 4, maxZoom: 21, showFullExtent: true }),
     });
     this.map.on("singleclick", (e) => {
       if (this.editing?.how === "remove") {
@@ -226,7 +227,7 @@ export class PanelMap {
       }), add, false);
     });
     // 円で囲んで選ぶ（中心から半径の中の点。線・面は頂点が 1 つでも入れば）
-    this.circle = new Draw({ type: "Circle", condition: keep, stopClick: true });
+    this.circle = new Draw({ type: "Circle", freehand: true, freehandCondition: () => true, condition: keep, stopClick: true });
     this.circle.on("drawend", (e) => {
       const c = e.feature.getGeometry() as CircleGeom;
       const ext = c.getExtent();
@@ -459,7 +460,7 @@ export class PanelMap {
   /** 縮尺を出す・消す。 */
   setScale(on: boolean): void {
     if (on && !this.scale) {
-      this.scale = new ScaleLine({ units: "metric", className: "ol-scale-line panelScale" });
+      this.scale = new ScaleLine({ units: "metric" });
       this.map.addControl(this.scale);
     } else if (!on && this.scale) {
       this.map.removeControl(this.scale);
@@ -714,7 +715,8 @@ export class PanelMap {
     const size = this.map.getSize();
     this.fitLater = !size || size[0] === 0 || size[1] === 0;
     if (this.fitLater || isEmpty(this.extent)) return;
-    this.map.getView().fit(this.extent, { padding: [24, 24, 24, 24], maxZoom: 15 });
+    // 上は道具のボタンの下に印が隠れないように空ける（低いパネルは空けると印が集まりすぎるので空けない）
+    this.map.getView().fit(this.extent, { padding: [size![1] >= 200 ? 46 : 24, 24, 24, 24], maxZoom: 15 });
   }
 
   /** 同じ見た目の Style を使い回す（id は見た目を決めるものすべて。画面の色も含める）。 */

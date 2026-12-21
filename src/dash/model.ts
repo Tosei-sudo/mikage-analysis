@@ -965,7 +965,7 @@ export function buildChart(b: BuildSpec, keep: NoteChart | null = null): NoteCha
 
 /** データから作るパネルの題の見当（「種類ごとの件数」「件数」）。 */
 export function buildTitle(kind: PanelKind, data: string, b: BuildSpec): string {
-  if (kind === "map") return data;
+  if (kind === "map" || kind === "calendar") return data;
   if (kind === "chart" && b.records) return `${data}のグラフ`;
   if (kind === "details") return `${data}の詳細`;
   if (kind === "list" || (kind === "table" && !b.group)) return `${data}の一覧`;
