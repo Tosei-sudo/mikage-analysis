@@ -23,6 +23,7 @@ import {
 } from "../limit-sim";
 import { stopLimitJob } from "../limit-run";
 import { cloudConfig, forecastUsable, planData, planRun } from "../plan-data";
+import { Num } from "./common";
 
 interface Ran {
   sums: SummaryRow[];
@@ -77,6 +78,15 @@ export function LimitSimView({ p, column, wall, opts }: ViewProps) {
     }
   };
 
+  // 台帳を変えたら、前の台帳の試算を止めて結果も消す
+  const changeStore = (index: number) => {
+    turn.current++;
+    stopLimitJob(p.id);
+    setStore(index);
+    setRan(null);
+    setError("");
+    setBusy("");
+  };
   const setRow = (i: number, patch: Partial<SystemRow>) => setRows((xs) => xs.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const pick = (id: string, name: string, add: boolean) => {
     if (column) st.selectKeys(p, column, [id], name, add);
@@ -93,7 +103,7 @@ export function LimitSimView({ p, column, wall, opts }: ViewProps) {
       {!wall ? <Note>{HINT}</Note> : null}
       <Bar>
         {stores.length > 1 ? (
-          <NativeSelect size="sm" value={String(store)} aria-label="撮像依頼の台帳" onChange={(e) => { setStore(Number(e.target.value)); setRan(null); }}>
+          <NativeSelect size="sm" value={String(store)} aria-label="撮像依頼の台帳" onChange={(e) => changeStore(Number(e.target.value))}>
             {stores.map((s) => <NativeSelectOption key={s.index} value={String(s.index)}>{s.label}</NativeSelectOption>)}
           </NativeSelect>
         ) : null}
@@ -101,8 +111,7 @@ export function LimitSimView({ p, column, wall, opts }: ViewProps) {
           <Input type="date" className="h-7 w-36" value={start} aria-label="開始日" onChange={(e) => e.target.value && setStart(e.target.value)} />
         </label>
         <label className="flex items-center gap-1">日数
-          <Input type="number" className="h-7 w-16" min={1} max={MOST_DAYS} value={days} aria-label="日数"
-            onChange={(e) => setDays(Math.max(1, Math.min(MOST_DAYS, Math.trunc(Number(e.target.value)) || 1)))} />
+          <Num value={days} min={1} max={MOST_DAYS} step="1" int width="w-16" label="日数" onChange={setDays} />
         </label>
         <label className="flex items-center gap-1" title={canWeather ? "予報のある日だけ雲量で見送り・優先度に反映。予報のない日は晴れとして計算" : "雲量の予報の設定なし（cloudForecast）、またはファイルの予報（MIKAGE が読む）"}>
           <Checkbox checked={weather} disabled={!canWeather} aria-label="雲量予報を考慮" onCheckedChange={(v) => setWeather(v === true)} />雲量予報を考慮

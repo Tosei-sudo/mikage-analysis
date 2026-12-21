@@ -128,6 +128,23 @@ describe("上限シミュレーション", () => {
     expect(await page.locator(".limitSystems button[role=checkbox][data-state=checked]").count()).toBe(2);
   });
 
+  it("日数の欄は打ち終えて（Enter・欄を離れて）確定し、範囲の外は端の値に", async () => {
+    const days = page.locator(".limitSim input[aria-label=日数]");
+    await days.click();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.press("Backspace");
+    expect(await days.inputValue()).toBe("");
+    await page.keyboard.type("21");
+    expect(await days.inputValue()).toBe("21");
+    await page.click(".limitSim button[data-act=run]");
+    await expect.poll(() => page.locator(".limitSimStatus").textContent(), { timeout: 60_000 }).toContain("から 21 日・");
+    await days.fill("999");
+    await days.press("Enter");
+    expect(await days.inputValue()).toBe("60");
+    await days.fill("14");
+    await days.press("Enter");
+  });
+
   it("期限切れの依頼を押すと選択に", async () => {
     await page.click(".limitSim button[data-act=run]");
     await page.click(".limitSim [role=tab]:has-text('期限切れ')");

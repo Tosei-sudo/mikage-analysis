@@ -6,7 +6,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon, RefreshCwIcon } from "lucide-react";
 import { Bar, Check, FieldRow, Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { mikage } from "../../core/mikage";
@@ -19,6 +18,7 @@ import {
 } from "../cloud-views";
 import { mapExtent, setViewLayer, viewSpec } from "../view-layers";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
+import { Num } from "./common";
 
 /** 大画面で取り直す間隔（予報は 1 時間ごと）。 */
 const WALL_MS = 60 * 60_000;
@@ -157,8 +157,7 @@ export function CloudMapFields({ opts, setOpts }: ViewFieldsProps) {
       </FieldRow>
       {config?.url ? (
         <FieldRow label="過去分" note={`サービスに問い合わせるとき、今日より前の日数（予報は ${FORECAST_DAYS} 日先まで）`}>
-          <Input className="h-7 w-20 text-xs" type="number" min={0} max={PAST_DAYS} step={1} value={o.past} aria-label="過去分"
-            onChange={(e) => set({ past: Math.max(0, Math.min(PAST_DAYS, Math.trunc(Number(e.target.value) || 0))) })} />
+          <Num value={o.past} max={PAST_DAYS} step="1" int label="過去分" onChange={(v) => set({ past: v })} />
           <Note>日前から</Note>
         </FieldRow>
       ) : null}

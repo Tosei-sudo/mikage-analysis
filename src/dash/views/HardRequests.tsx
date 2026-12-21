@@ -63,9 +63,9 @@ export function HardRequestsView({ p, column, scope, wall }: ViewProps) {
     }
   };
 
-  // 開いたら 1 回（台帳を読む）
+  // 開いたら 1 回（台帳を読む）。台帳を変えたら前の一覧を消して読む
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { void run(); return () => { turn.current++; stopLimitJob(p.id); }; }, [store]);
+  useEffect(() => { setList(null); setText(""); void run(); return () => { turn.current++; stopLimitJob(p.id); }; }, [store]);
 
   if (!stores.length) return <Notice tone="warn">設定ファイルに撮像依頼の台帳なし（requestStores）</Notice>;
   const picked = column ? new Set(st.selections.value.filter((x) => x.panel === p.id && x.dims.length === 1 && x.dims[0] === column && !x.not).flatMap((x) => x.tuples.map((t) => String(t[0])))) : new Set<string>();
