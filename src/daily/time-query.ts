@@ -1,81 +1,8 @@
 // 日時の条件の書き方（QGIS_SKYWATCH の mikage/core/time_query.py の text_sample・text_at・between_condition と、time_zone.py の
-// タイムゾーンの読み方・設定ファイルの timeZones の決まり）。日次の計算の材料で、画像カタログに「その日に撮った画像」を聞く条件を
+// 設定ファイルの timeZones の決まり。タイムゾーンの読み方は core/time-zone.ts）。日次の計算の材料で、画像カタログに「その日に撮った画像」を聞く条件を
 // MIKAGE とそっくり同じに書く（材料の答えは条件の文で照らし合わせる）。DOM なし。
+import { type TimeZone, UTC, parseTimeZone } from "../core/time-zone";
 import { Stopped, type Recorder } from "./recorder";
-
-/** タイムゾーン: 名前と、ある時刻に UTC より何ミリ秒進んでいるか。 */
-export interface TimeZone {
-  name: string;
-  offset: (instant: number) => number;
-}
-
-const fixed = (minutes: number): TimeZone => {
-  const a = Math.abs(minutes);
-  const name = minutes === 0 ? "UTC" : `UTC${minutes < 0 ? "-" : "+"}${String(Math.floor(a / 60)).padStart(2, "0")}:${String(a % 60).padStart(2, "0")}`;
-  return { name, offset: () => minutes * 60_000 };
-};
-
-export const UTC = fixed(0);
-
-/** ArcGIS が書く Windows のタイムゾーンの名前 → IANA。 */
-const WINDOWS: Record<string, string> = {
-  utc: "UTC", "coordinated universal time": "UTC", "gmt standard time": "Europe/London", "greenwich standard time": "Atlantic/Reykjavik",
-  "tokyo standard time": "Asia/Tokyo", "korea standard time": "Asia/Seoul", "china standard time": "Asia/Shanghai",
-  "taipei standard time": "Asia/Taipei", "singapore standard time": "Asia/Singapore", "se asia standard time": "Asia/Bangkok",
-  "india standard time": "Asia/Kolkata", "arabian standard time": "Asia/Dubai", "w. europe standard time": "Europe/Berlin",
-  "romance standard time": "Europe/Paris", "central europe standard time": "Europe/Budapest", "central european standard time": "Europe/Warsaw",
-  "e. europe standard time": "Europe/Chisinau", "russian standard time": "Europe/Moscow", "aus eastern standard time": "Australia/Sydney",
-  "new zealand standard time": "Pacific/Auckland", "hawaiian standard time": "Pacific/Honolulu", "alaskan standard time": "America/Anchorage",
-  "pacific standard time": "America/Los_Angeles", "mountain standard time": "America/Denver", "central standard time": "America/Chicago",
-  "eastern standard time": "America/New_York",
-};
-
-const iana = new Map<string, TimeZone | null>();
-
-/** IANA の名前のタイムゾーン（ブラウザの Intl で。知らない名前は null）。 */
-function ianaZone(name: string): TimeZone | null {
-  if (iana.has(name)) return iana.get(name)!;
-  let zone: TimeZone | null = null;
-  try {
-    const f = new Intl.DateTimeFormat("en-US", {
-      timeZone: name, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
-    });
-    const key = f.resolvedOptions().timeZone;
-    zone = {
-      name: key,
-      offset: (instant: number) => {
-        const t = Math.floor(instant / 1000) * 1000;
-        const parts = Object.fromEntries(f.formatToParts(new Date(t)).map((p) => [p.type, p.value]));
-        const clock = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), Number(parts.hour), Number(parts.minute), Number(parts.second));
-        return clock - t;
-      },
-    };
-  } catch {
-    zone = null;
-  }
-  iana.set(name, zone);
-  return zone;
-}
-
-const OFFSET = /^(?:utc|gmt)?\s*([+-])(\d{1,2})(?::?(\d{2}))?$/i;
-const IANA_NAME = /^[A-Za-z][\w+-]*(\/[\w+-]+)*$/;
-
-/** 設定ファイル・サービスのタイムゾーン（Asia/Tokyo・UTC・+09:00・Tokyo Standard Time）。読めなければ null。 */
-export function parseTimeZone(value: unknown): TimeZone | null {
-  if (typeof value !== "string") return null;
-  const text = value.trim();
-  if (!text) return null;
-  if (/^(utc|gmt|z)$/i.test(text)) return UTC;
-  const m = OFFSET.exec(text);
-  if (m) {
-    const minutes = Number(m[2]) * 60 + Number(m[3] ?? 0);
-    if (minutes > 14 * 60) return null;
-    return fixed(m[1] === "-" ? -minutes : minutes);
-  }
-  const windows = WINDOWS[text.toLowerCase()];
-  if (windows) return windows === "UTC" ? UTC : ianaZone(windows);
-  return IANA_NAME.test(text) ? ianaZone(text) : null;
-}
 
 /** 設定ファイルの時間帯の決まり（time_zone.time_zones_of）: URL に当てる正規表現とタイムゾーン。 */
 interface Rule {

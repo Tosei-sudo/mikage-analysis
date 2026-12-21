@@ -1,7 +1,7 @@
 // ArcGIS へ直接（core/direct.ts）: MIKAGE にもらったトークンでこのページから読む。期限の前・断られたときに聞き直す、
 // つながらないサーバーは MIKAGE 経由に戻して 10 分後に試し直す、MIKAGE が「MIKAGE 経由」と答えたレイヤーはそのとおりに。
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RENEW_MS, RETRY_MS, forgetRoutes, layerKey, readFromMikage, refusal, routeFor, wayLines, wayText } from "../../src/core/direct";
+import { NO_TIMES, RENEW_MS, RETRY_MS, forgetRoutes, layerKey, readFromMikage, refusal, routeFor, wayLines, wayText } from "../../src/core/direct";
 import { mikage } from "../../src/core/mikage";
 
 const LAYER = "https://gis.example.jp/server/rest/services/MIKAGE/FeatureServer/3";
@@ -62,7 +62,7 @@ describe("直接読む", () => {
     answers.push('{"features":[1]}');
     const a = await readFromMikage(`${LAYER}/query`, { where: "1=1" }, clock);
     expect(a).toEqual({ status: 200, text: '{"features":[1]}' });
-    expect(asked()[0].body).toEqual({ url: `${LAYER}/query`, renew: false });
+    expect(asked()[0].body).toEqual({ url: `${LAYER}/query`, renew: false, zones: true });
     const [s] = sent();
     expect(s.url).toBe(`${LAYER}/query`);
     expect(s.body).toEqual({ where: "1=1", f: "json", token: "t1" });
@@ -103,7 +103,7 @@ describe("断られたとき", () => {
     answers.push('{"error":{"code":498,"message":"Invalid token."}}', '{"features":[]}');
     const a = await readFromMikage(`${LAYER}/query`, {}, clock);
     expect(a!.text).toBe('{"features":[]}');
-    expect(asked()[1].body).toEqual({ url: `${LAYER}/query`, renew: true });
+    expect(asked()[1].body).toEqual({ url: `${LAYER}/query`, renew: true, zones: true });
     expect(sent().map((c) => c.body.token)).toEqual(["old", "new"]);
   });
 
@@ -183,6 +183,68 @@ describe("つながらないとき・MIKAGE 経由のとき", () => {
   it("MIKAGE に届かない（合言葉が変わった）: null", async () => {
     routes.push(404);
     expect(await readFromMikage(LAYER, {}, clock)).toBeNull();
+  });
+});
+
+describe("日時の時間帯の直しのある表（timeZone）", () => {
+  const zoned = (data: string, service = "") => ({ ...direct("t", now + 60 * 60_000), zone: { data, service } });
+  const INFO = JSON.stringify({ fields: [{ name: "ACQ", type: "esriFieldTypeDate" }, { name: "N", type: "esriFieldTypeInteger" }] });
+
+  it("レイヤーの情報を 1 度読み、条件の日時をサービスの時計に、答えの日付を本当の時刻にして直接", async () => {
+    routes.push(zoned("Asia/Tokyo"));
+    answers.push(INFO, JSON.stringify({ features: [{ attributes: { ACQ: Date.UTC(2026, 11, 1, 9), N: 1 } }] }));
+    const a = await readFromMikage(`${LAYER}/query`, { where: "ACQ >= TIMESTAMP '2026-12-01 00:00:00'", outFields: "*" }, clock);
+    expect(JSON.parse(a!.text)).toEqual({ features: [{ attributes: { ACQ: Date.UTC(2026, 11, 1, 0), N: 1 } }] });
+    expect(sent().map((c) => [c.url, c.body.where])).toEqual([
+      [LAYER, undefined],
+      [`${LAYER}/query`, "ACQ >= TIMESTAMP '2026-12-01 09:00:00'"],
+    ]);
+    expect(sent()[1].body).toMatchObject({ outFields: "*", token: "t" });
+    // 2 度目はレイヤーの情報を読まない・MIKAGE に聞き直さない
+    answers.push(JSON.stringify({ features: [] }));
+    await readFromMikage(`${LAYER}/query`, { where: "ACQ < TIMESTAMP '2026-12-01 00:00:00'" }, clock);
+    expect(sent().map((c) => c.url)).toEqual([LAYER, `${LAYER}/query`, `${LAYER}/query`]);
+    expect(sent()[2].body.where).toBe("ACQ < TIMESTAMP '2026-12-01 09:00:00'");
+    expect(asked().length).toBe(1);
+    expect(throughMikage()).toEqual([]);
+    expect(wayText.value).toBe("通信: ArcGIS へ直接");
+  });
+
+  it("サービスの時間帯はレイヤーの dateFieldsTimeReference（serviceTimeZone があればそちら）", async () => {
+    routes.push(zoned("Asia/Tokyo"));
+    answers.push(JSON.stringify({ fields: [{ name: "ACQ", type: "esriFieldTypeDate" }], dateFieldsTimeReference: { timeZone: "Tokyo Standard Time" } }),
+      JSON.stringify({ features: [{ attributes: { ACQ: 5 } }] }));
+    const a = await readFromMikage(`${LAYER}/query`, { where: "ACQ >= TIMESTAMP '2026-12-01 00:00:00'" }, clock);
+    expect(sent()[1].body.where).toBe("ACQ >= TIMESTAMP '2026-12-01 00:00:00'");
+    expect(JSON.parse(a!.text).features[0].attributes.ACQ).toBe(5);
+
+    forgetRoutes();
+    calls = [];
+    routes.push(zoned("Asia/Tokyo", "UTC"));
+    answers.push(JSON.stringify({ fields: [{ name: "ACQ", type: "esriFieldTypeDate" }], dateFieldsTimeReference: { timeZone: "Tokyo Standard Time" } }));
+    await readFromMikage(`${LAYER}/query`, { where: "ACQ >= TIMESTAMP '2026-12-01 00:00:00'" }, clock);
+    expect(sent()[1].body.where).toBe("ACQ >= TIMESTAMP '2026-12-01 09:00:00'");
+  });
+
+  it("レイヤーの情報そのものと、日付のない答えはそのまま", async () => {
+    routes.push(zoned("Asia/Tokyo"));
+    answers.push(INFO, JSON.stringify({ count: 3 }));
+    expect((await readFromMikage(LAYER, {}, clock))!.text).toBe(INFO);
+    expect((await readFromMikage(`${LAYER}/query`, { returnCountOnly: "true" }, clock))!.text).toBe('{"count":3}');
+    expect(sent().length).toBe(2);
+  });
+
+  it("ブラウザで読めない時間帯の名前・レイヤーの情報が読めない: MIKAGE 経由（MIKAGE が直す）", async () => {
+    routes.push(zoned("Mars/Base"));
+    expect(await readFromMikage(`${LAYER}/query`, { where: "1=1" }, clock)).toEqual({ status: 200, text: '{"via":"mikage"}' });
+    expect(wayLines.value[0]).toContain(NO_TIMES);
+
+    forgetRoutes();
+    calls = [];
+    routes.push(zoned("Asia/Tokyo"));
+    answers.push('{"error":{"code":400,"message":"Invalid URL"}}');
+    await readFromMikage(`${LAYER}/query`, { where: "1=1" }, clock);
+    expect(throughMikage().map((c) => c.body)).toEqual([{ url: `${LAYER}/query`, params: { where: "1=1" } }]);
   });
 });
 
