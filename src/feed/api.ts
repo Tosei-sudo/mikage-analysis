@@ -3,7 +3,7 @@
 // 版のオブジェクト ID）を渡す（marks）。ほかに送るのはカードの鍵とファイルの番号だけ（パス・URL は送らない）。
 // サムネイル・画像ファイル・写っている地物・開く・判読済みは MIKAGE がする（判読済みの表に書くのは MIKAGE。このページは ArcGIS へ書かない）。
 import { MIKAGE_GONE } from "../core/mikage";
-import type { AreaChoices, Conditions, Choices, Details, FeedState, History, Last, Saved } from "./model";
+import type { AreaChoices, Conditions, Choices, Details, FeedState, History, Last, MapView, Saved } from "./model";
 import type { Found, Marks, Plan } from "./search";
 
 /** 頼みが通らなかったとき（MIKAGE の理由をそのまま）。 */
@@ -50,6 +50,10 @@ export const feedDelete = (name: string) => call<{ saved: Saved[]; last: Last | 
 export const feedAreas = () => call<AreaChoices>("areas");
 export const feedSaveArea = (name: string, rings: number[][][]) =>
   call<{ saved: NonNullable<AreaChoices["saved"]>[number]; areas: AreaChoices }>("areas/save", { name, rings });
+
+/** 画像を開くときの地図の向き・投影法（MIKAGE の画像カタログのドックの設定を読む・変える）。 */
+export const feedView = () => call<MapView>("view");
+export const feedSetView = (change: Partial<Pick<MapView, "orientation" | "matchCrs">>) => call<MapView>("view", change);
 
 export interface Done {
   ok: boolean;

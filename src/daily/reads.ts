@@ -14,7 +14,8 @@ import { requestOf, requestOrder } from "../request/rows";
 import { sharesOf } from "../request/shares";
 import { type Feature, type Recorder, ReadError, Stopped } from "./recorder";
 import { esriRings } from "./shapes";
-import { betweenCondition, textSample, type TimeZone } from "./time-query";
+import type { TimeZone } from "../core/time-zone";
+import { betweenCondition, textSample } from "./time-query";
 
 type Fields = Record<string, string>;
 type Attrs = Record<string, unknown>;

@@ -6,21 +6,29 @@
 // - 統合 Windows 認証のポータル: MIKAGE がこのページ用のトークンを発行（ページのオリジンに結び付け、1 時間）。期限の 4 分前と、
 //   サーバーが 498・499 で断ったときに聞き直す。トークンはフォームの中に入れ（URL には入れない）、このページのメモリにだけ置く。
 // - サインインなしのサーバー: トークンなしで直接。
-// - MIKAGE が「MIKAGE 経由」と答えたレイヤー（SAML・個人の認証設定・日時の時間帯の直し・オフライン作業中・analysisDirect が
-//   false）: これまでどおり MIKAGE を通す（mikage/esri）。
+// - 日時の時間帯の直しのある表（設定ファイルの timeZone・timeZones。2026-12-22 tsudo「タイムゾーン変換があるやつ、今ミカゲ経由
+//   だけどこれ直接できない？」）: MIKAGE が答えた時間帯で、このページが MIKAGE と同じ直しをして直接（core/time-zone.ts）。
+//   サービスの時間帯を知るため、レイヤーの情報をページを開いている間に 1 度だけ読む。
+// - MIKAGE が「MIKAGE 経由」と答えたレイヤー（SAML・個人の認証設定・オフライン作業中・analysisDirect が false）: これまで
+//   どおり MIKAGE を通す（mikage/esri）。
 // - 直接つながらないサーバー（CORS の許可なし・ネットワーク）: 10 分は MIKAGE を通し、そのあと直接を試し直す。
 //
 // どの道で読んだかは、上の右（signState）と「このツールについて」に出す。
 
 import { signal } from "@preact/signals-react";
 import { mikage, viaMikage } from "./mikage";
+import { type LayerTimes, type ZoneNames, fromService, layerTimes, toService, zonedQuery } from "./time-zone";
 
-/** MIKAGE の答え: 直接読むか（token が空ならトークンなし。expires は期限のミリ秒、0 は不明）、MIKAGE 経由とその理由。 */
+/**
+ * MIKAGE の答え: 直接読むか（token が空ならトークンなし。expires は期限のミリ秒、0 は不明。zone は日時の時間帯の直しのある表の
+ * 時間帯、なければ null）、MIKAGE 経由とその理由。
+ */
 export interface Route {
   direct: boolean;
   token: string;
   expires: number;
   why: string;
+  zone?: ZoneNames | null;
 }
 
 /** トークンを聞き直す、期限までの残り（MIKAGE は残り 5 分を切ったものを作り直す）。 */
@@ -29,6 +37,8 @@ export const RENEW_MS = 4 * 60_000;
 export const RETRY_MS = 10 * 60_000;
 /** 直接つながらないときの理由。 */
 export const CANNOT_REACH = "直接の接続不可（サーバーの CORS の許可か、ネットワーク）";
+/** 日時の時間帯の直しに要るものがそろわないときの理由（MIKAGE が直す）。 */
+export const NO_TIMES = "日時の時間帯の直しに要るレイヤーの情報か時間帯の名前が読み込み不可（MIKAGE が直す）";
 
 /** 読み込みの答え（ArcGIS の JSON の文字）。 */
 export interface Answer {
@@ -51,6 +61,8 @@ export function serverOf(url: string): string {
 }
 
 const kept = new Map<string, Route>();
+/** 日時の時間帯の直しのある表の、直し方（レイヤーごと。ページを開いている間）。 */
+const timesKept = new Map<string, LayerTimes>();
 const asking = new Map<string, Promise<Route | null>>();
 /** 直接つながらなかったサーバー → いつまで MIKAGE を通すか・理由。 */
 const blocked = new Map<string, { until: number; why: string }>();
@@ -108,7 +120,8 @@ async function ask(url: string, renew: boolean, base: boolean): Promise<Route | 
   try {
     res = await fetch("mikage/token", {
       method: "POST",
-      body: JSON.stringify(base ? { url, renew, base } : { url, renew }),
+      // zones: このページは日時の時間帯の直しができる（できないページには、MIKAGE はこれまでどおり「MIKAGE 経由」と答える）
+      body: JSON.stringify(base ? { url, renew, base } : { url, renew, zones: true }),
       headers: { "Content-Type": "application/json" },
       cache: "no-store",
     });
@@ -117,16 +130,18 @@ async function ask(url: string, renew: boolean, base: boolean): Promise<Route | 
   }
   // 合言葉が違う（MIKAGE が新しく立てたサーバー）: 届かないのと同じ。
   if (res.status === 404) return null;
-  let v: { direct?: unknown; token?: unknown; expires?: unknown; why?: unknown; error?: { message?: unknown } } = {};
+  let v: { direct?: unknown; token?: unknown; expires?: unknown; why?: unknown; zone?: { data?: unknown; service?: unknown }; error?: { message?: unknown } } = {};
   try {
     v = await res.json();
   } catch { /* 下で MIKAGE 経由に */ }
   if (!res.ok) return { direct: false, token: "", expires: 0, why: String(v.error?.message || `HTTP ${res.status}`) };
+  const z = v.zone;
   return {
     direct: v.direct === true,
     token: typeof v.token === "string" ? v.token : "",
     expires: typeof v.expires === "number" && Number.isFinite(v.expires) ? v.expires : 0,
     why: typeof v.why === "string" ? v.why : "",
+    zone: z && typeof z.data === "string" && z.data ? { data: z.data, service: typeof z.service === "string" ? z.service : "" } : null,
   };
 }
 
@@ -180,6 +195,39 @@ function block(server: string, why: string, now: () => number): void {
   blocked.set(server, { until: now() + RETRY_MS, why });
 }
 
+/** レイヤーの情報の答えから、時間帯の直しのある表の直し方を覚える（そろわなければ null）。 */
+function keepTimes(layer: string, a: Answer, zone: ZoneNames): LayerTimes | null {
+  let info: unknown;
+  try {
+    info = JSON.parse(a.text);
+  } catch {
+    return null;
+  }
+  if (!info || typeof info !== "object" || "error" in info) return null;
+  const times = layerTimes(info, zone);
+  if (times) timesKept.set(layerKey(layer), times);
+  return times;
+}
+
+/** 時間帯の直しのある表の直し方（読んだレイヤーの情報から。まだなら 1 度読む。直接、できなければ MIKAGE 経由で）。そろわなければ null。 */
+async function timesOf(layer: string, zone: ZoneNames, now: () => number): Promise<LayerTimes | null> {
+  const k = timesKept.get(layerKey(layer));
+  if (k) return k;
+  const a = await readFromMikage(layer, {}, now);
+  return a ? keepTimes(layer, a, zone) : null;
+}
+
+/** 答えの日付を本当の時刻に（JSON でなければ、直すものがなければそのまま）。 */
+function fromServiceText(a: Answer, times: LayerTimes): Answer {
+  let value: unknown;
+  try {
+    value = JSON.parse(a.text);
+  } catch {
+    return a;
+  }
+  return fromService(value, times) ? { status: a.status, text: JSON.stringify(value) } : a;
+}
+
 /**
  * MIKAGE から開いたときの読み込み（form は token・f を除いた問い）: 直接か MIKAGE 経由。MIKAGE に届かなければ null。
  */
@@ -194,11 +242,18 @@ export async function readFromMikage(url: string, form: Record<string, string>, 
   if (b && b.until > now()) return throughMikage(b.why, true);
   let route = await routeFor(url, false, now);
   if (!route) return null;
+  const zoned = zonedQuery(url);
   for (let tried = 0; ; tried++) {
     if (!route.direct) return throughMikage(route.why || "MIKAGE が担当");
+    // 日時の時間帯の直しのある表の query: 条件の日時をサービスの時計に（答えは下で本当の時刻に）
+    let times: LayerTimes | null = null;
+    if (route.zone && zoned) {
+      times = await timesOf(zoned, route.zone, now);
+      if (!times) return throughMikage(NO_TIMES);
+    }
     let a: Answer;
     try {
-      a = await sendDirect(url, form, route, server);
+      a = await sendDirect(url, times ? toService(form, times) : form, route, server);
     } catch {
       block(server, CANNOT_REACH, now);
       return throughMikage(CANNOT_REACH, true);
@@ -207,6 +262,9 @@ export async function readFromMikage(url: string, form: Record<string, string>, 
     if (!code) {
       blocked.delete(server);
       wentBy(url, true);
+      if (times) return fromServiceText(a, times);
+      // 時間帯の直しのある表のレイヤーの情報: 直し方を覚えておく（あとの query で読み直さない）
+      if (route.zone && !zoned && zonedQuery(`${url.split(/[?#]/)[0].replace(/\/+$/, "")}/query`)) keepTimes(url, a, route.zone);
       return a;
     }
     if ((code === 498 || code === 499) && route.token) {
@@ -231,6 +289,7 @@ export async function readFromMikage(url: string, form: Record<string, string>, 
 /** 覚えた道を忘れる（テスト・設定ファイルの読み直し）。 */
 export function forgetRoutes(): void {
   kept.clear();
+  timesKept.clear();
   asking.clear();
   blocked.clear();
   noReferer.clear();

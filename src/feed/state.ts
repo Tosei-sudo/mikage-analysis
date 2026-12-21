@@ -7,7 +7,8 @@ import * as fm from "./feed-map";
 import { searchFeed } from "./search";
 import {
   DEFAULT_CHOICES, NO_AREA_CHOICES, NO_FILTERS, conditionsProblem, defaultConditions, matches, mergeCards, nextAt, pageTitle, undone,
-  type AreaChoices, type Card, type Choices, type Conditions, type Details, type FeedState, type Filters, type History, type Saved, type Shape,
+  type AreaChoices, type Card, type Choices, type Conditions, type Details, type FeedState, type Filters, type History, type MapView, type Saved,
+  type Shape,
 } from "./model";
 
 export const state = signal<FeedState | null>(null);
@@ -21,6 +22,8 @@ export const shown = signal<Conditions | null>(null);
 export const savedName = signal("");
 export const interval = signal(5);
 export const choices = signal<Choices>({ ...DEFAULT_CHOICES });
+/** 画像を開くときの地図の向き・投影法（MIKAGE の画像カタログのドックと同じ設定。どちらで変えても両方に効く）。 */
+export const mapView = signal<MapView | null>(null);
 export const cards = signal<Card[]>([]);
 export const notes = signal<string[]>([]);
 /** 検索の範囲（地図に破線で）。 */
@@ -97,6 +100,7 @@ export async function start(): Promise<void> {
     state.value = s;
     problem.value = s.problem;
     areaChoices.value = s.areas ?? NO_AREA_CHOICES;
+    mapView.value = s.view ?? null;
     if (s.areas?.pending.length) void loadAreas();
     if (s.problem) return;
     const last = s.last;
@@ -316,6 +320,33 @@ export async function setChoice(key: keyof Choices, on: boolean): Promise<void> 
   choices.value = { ...choices.value, [key]: on };
   if (key === "undoneOnly") setFilters({ undoneOnly: on });
   setLastInfo();
+}
+
+let viewAsked = 0;
+
+/** 地図の向き・投影法を聞き直す（ページが前に出たとき: MIKAGE のドックで変えたかもしれない）。 */
+export async function loadMapView(): Promise<void> {
+  if (state.peek()?.view === undefined) return;
+  const mine = ++viewAsked;
+  try {
+    const got = await api.feedView();
+    if (mine === viewAsked) mapView.value = got;
+  } catch { /* 前のまま */ }
+}
+
+/** 地図の向き・投影法を変える（次に開く画像から。MIKAGE の画像カタログの設定も変わる）。 */
+export async function setMapView(change: Partial<Pick<MapView, "orientation" | "matchCrs">>): Promise<void> {
+  const before = mapView.value;
+  if (!before) return;
+  const mine = ++viewAsked;
+  mapView.value = { ...before, ...change };
+  try {
+    const got = await api.feedSetView(change);
+    if (mine === viewAsked) mapView.value = got;
+  } catch (e) {
+    if (mine === viewAsked) mapView.value = before;
+    status((e as Error).message, "bad");
+  }
 }
 
 export function setFilters(change: Partial<Filters>): void {
