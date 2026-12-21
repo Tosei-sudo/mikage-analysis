@@ -144,7 +144,38 @@ describe("現場の作業", () => {
     // イベントと記録の組ごとに 1 行なので、イベントごとの数を足すと全部
     expect(counts.reduce((a, b) => a + b, 0)).toBe(all);
   });
+});
 
+describe("品質と報告", () => {
+  it.each(["imageReviews", "weekly"])("%s: どのデータ・パネルも問える", async (id) => {
+    await make(id);
+    expect(await troubles()).toEqual([]);
+  });
+
+  it("AI 検出の精度: 照合・画像ごと・推移の 3 つの見方。クラスを選ぶと検出が減り、正解は検出のある画像の記録だけ", async () => {
+    const r = await make("aiAccuracy");
+    expect(await troubles()).toEqual([]);
+    const all = r.t6.answer!.rows.length;
+    expect(all).toBeGreaterThan(0);
+    const shown = await page.evaluate(() => ["t3", "t4", "t5"].map((id) => document.querySelector(`section[data-panel=${id}] [aria-pressed=true], section[data-panel=${id}] [data-state=on], section[data-panel=${id}] [aria-selected=true]`)?.textContent));
+    expect(shown).toEqual(["照合", "画像ごと", "モデルの推移"]);
+    const images = r.t6.answer!.columns.indexOf("IMAGE_ID");
+    const truth = r["t6~obs"].answer!;
+    const ids = new Set(r.t6.answer!.rows.map((x) => x[images]));
+    expect(truth.rows.every((x) => ids.has(x[truth.columns.indexOf("IMAGE_ID")]))).toBe(true);
+    const cls = r.t2.answer!;
+    await page.evaluate((v) => {
+      const d = (window as unknown as Win).__analysis.dash;
+      d.setSelector((d.layout.value as { panels: { id: string }[] }).panels.find((x) => x.id === "t2")!, { list: [v] });
+    }, String(cls.rows[0][0]));
+    await page.waitForFunction((n) => {
+      const x = ((window as unknown as Win).__analysis.dash.results.value as R).t6;
+      return x.state !== "running" && x.answer!.rows.length > 0 && x.answer!.rows.length < n;
+    }, all, { timeout: 30_000 });
+  });
+});
+
+describe("全体", () => {
   it("書き込みの要求なし・ページのエラーなし", () => {
     expect(writes).toEqual([]);
     expect(errors).toEqual([]);
