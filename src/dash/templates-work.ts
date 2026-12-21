@@ -65,7 +65,7 @@ export const WORK_TEMPLATES: Template[] = [
   {
     id: "shift", title: "当直と引き継ぎ", needs: [IMG],
     uses: ["TBL_ALERT_LOG", "TBL_BUILDING_CHANGE", "TBL_REQUEST_APPROVAL", "TBL_REQUEST_SHOT", EVENT, ASSIGN, HANDOVER, ...SATELLITE_TABLES],
-    description: "通報・新着画像・建物の変化などの通知の流れ、予定のカレンダー、衛星の状況、分担の状況と、引き継ぎメモの作成。交代のときに 1 画面で",
+    description: "日本時間と UTC の時計、通報・新着画像・建物の変化などの通知の流れ、予定のカレンダー、衛星の状況、分担の状況と、引き継ぎメモの作成。交代のときに 1 画面で",
     make: (r) => {
       const data: DataDef[] = [];
       const cal = calendarAt("t2", ["event", "shot", "outage", "handover"], r, [4, 0, 5, 9]);
@@ -77,7 +77,9 @@ export const WORK_TEMPLATES: Template[] = [
         title: "当直と引き継ぎ", description: "いま起きていること・これからの予定・だれが何を見ているか・申し送り", period: "",
         data, links: [],
         panels: [
-          viewAt("t1", "notices", [0, 0, 4, 16]),
+          // 撮像予定や衛星は UTC で話すことが多いので、日本時間と並べる
+          viewAt("t6", "clock", [0, 0, 4, 4], "", "", { clocks: [{ zone: "Asia/Tokyo" }, { zone: "UTC" }] }),
+          viewAt("t1", "notices", [0, 4, 4, 12]),
           ...across([4, 0, 8, 9], [
             cal ? [5, (at) => ({ ...cal.panel, x: at[0], y: at[1], w: at[2], h: at[3] })] : null,
             r.has(SAT) ? [3, (at) => satStatusPanel("t3", "衛星の状況", at)] : null,
