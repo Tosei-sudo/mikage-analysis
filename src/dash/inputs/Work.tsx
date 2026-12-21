@@ -42,11 +42,11 @@ export function WorkInput({ p, state, wall, targets, call }: InputProps) {
   const seen = written.value.at;
   useEffect(() => {
     if (!images.length) return;
-    void act.run(async () => setItems((await call<Status>("status", { images })).items));
+    void act.read(() => call<Status>("status", { images }), (v) => setItems((before) => ({ ...before, ...v.items })));
   }, [ids, seen]); // eslint-disable-line react-hooks/exhaustive-deps
   const take = (path: string, body: object, said: string) => void act.run(async () => {
     const v = await call<Status>(path, body);
-    setItems({ ...items, ...v.items });
+    setItems((before) => ({ ...before, ...v.items }));
     status(said);
   });
   const notDone = images.filter((x) => items[x.id] && !items[x.id].marked);
@@ -61,7 +61,7 @@ export function WorkInput({ p, state, wall, targets, call }: InputProps) {
           return (
             <li key={x.id} data-image={x.id} className="workRow flex flex-wrap items-center gap-x-2 gap-y-1 border-t py-1">
               <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-medium" title={x.id}>{x.id}</span>
-              {!it ? <Spinner /> : (
+              {!it ? (act.busy ? <Spinner /> : <Note>取得不可</Note>) : (
                 <>
                   {marks ? (
                     it.marked

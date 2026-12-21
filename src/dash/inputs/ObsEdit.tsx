@@ -2,7 +2,7 @@
 // 直す（消失の記録は活動なし、ほかの人が先に直した記録は上書きしない）。個体（対象物の名前）は 1 つの対象物の記録を選んだときだけ
 // （その対象物の記録すべて: 観測記録の「名前の変更」と同じ）。位置・向き・長さ・新しい記録は QGIS で。
 // 書くのは MIKAGE（mikage/input/obs_edit/records・save。観測記録のドックの順番待ちを通る）。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bar, Check, FieldRow, Note, Notice } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { status } from "../../core/esri.js";
 import { written } from "../input-api";
 import { type InputProps, useAct } from "./common";
-import { changeOf, quantityOk } from "./forms";
+import { changeOf, quantityOk, sameTarget } from "./forms";
 
 interface Rec {
   id: string;
@@ -42,7 +42,7 @@ export function ObsEditInput({ state, wall, targets, call }: InputProps) {
   const key = ids.join("\n");
   const kinds = (state.kinds as string[] | undefined) ?? [];
   const confidences = (state.confidences as string[] | undefined) ?? [];
-  const [got, setGot] = useState<Records | null>(null);
+  const [read, setRead] = useState<{ key: string; v: Records } | null>(null);
   const [kind, setKind] = useState(KEEP);
   const [activity, setActivity] = useState(KEEP);
   const [confidence, setConfidence] = useState(KEEP);
@@ -50,23 +50,48 @@ export function ObsEditInput({ state, wall, targets, call }: InputProps) {
   const [name, setName] = useState("");
   const [noteOn, setNoteOn] = useState(false);
   const [note, setNote] = useState("");
+  /** 「書き換える」で入れた、その記録の今の備考（直していなければ、別の記録へは持ち越さない）。 */
+  const filled = useRef("");
+  const before = useRef(ids);
+  /** 今の対象（保存の答えが届いたとき、もう別の記録を選んでいれば、その入力を消さない）。 */
+  const now = useRef(key);
+  now.current = key;
   const [said, setSaid] = useState("");
   const act = useAct();
   const seen = written.value.at;
-  const read = (k = kind) => act.run(async () => {
-    if (!ids.length) return;
-    const v = await call<Records>("records", { ids, ...(k ? { kind: k } : {}) });
-    setGot(v);
-    return v;
-  });
+  // 選び直したら、前の記録の内容は出さない（保存は今の選択に対して行う）
+  const got = read?.key === key ? read.v : null;
+  const load = (k = kind) => {
+    if (ids.length) void act.read(() => call<Records>("records", { ids, ...(k ? { kind: k } : {}) }), (v) => setRead({ key, v }));
+  };
+  const clearNote = () => {
+    setNoteOn(false);
+    setNote("");
+    filled.current = "";
+  };
+  const clear = () => {
+    setKind(KEEP);
+    setActivity(KEEP);
+    setConfidence(KEEP);
+    setQuantity("");
+    setName("");
+    clearNote();
+  };
   useEffect(() => {
+    // 別の記録を選んだら入力を空に。同じ記録を含めて選択を広げた・狭めたときは残す（個体と、直していない備考は記録ごとなので空に）
+    if (!sameTarget(before.current, ids)) clear();
+    else if (before.current.join("\n") !== key) {
+      setName("");
+      if (note === filled.current) clearNote();
+    }
+    before.current = ids;
     setSaid("");
-    void read();
-  }, [key, seen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => load(), [key, seen]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // 種別を変えたら、その種別の活動を読む（活動は種別ごと）
     setActivity(KEEP);
-    if (kind && got && !(kind in got.activities)) void read(kind);
+    if (kind && got && !(kind in got.activities)) load(kind);
   }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
   const recs = got?.records ?? [];
   const sameKind = recs.length && recs.every((r) => r.kind === recs[0].kind) ? recs[0].kind : "";
@@ -76,14 +101,10 @@ export function ObsEditInput({ state, wall, targets, call }: InputProps) {
   const badQuantity = !quantityOk(quantity);
   const save = () => void act.run(async () => {
     const v = await call<{ said: string; saved: number; missing: number }>("save", { ids, set: change });
-    setSaid(v.said);
     status(`観測記録の直し: ${v.said}`);
-    setKind(KEEP);
-    setActivity(KEEP);
-    setConfidence(KEEP);
-    setQuantity("");
-    setName("");
-    setNoteOn(false);
+    if (now.current !== key) return;
+    setSaid(v.said);
+    clear();
   });
   const select = (value: string, set: (v: string) => void, options: string[], label: string, disabled = false) => (
     <NativeSelect size="sm" value={value} aria-label={label} disabled={wall || disabled} onChange={(e) => set(e.target.value)}>
@@ -124,7 +145,10 @@ export function ObsEditInput({ state, wall, targets, call }: InputProps) {
             <datalist id="obsEditMembers">{(got.members ?? []).map((m) => <option key={m} value={m} />)}</datalist>
           </FieldRow>
           <FieldRow label="備考">
-            <Check checked={noteOn} disabled={wall} onChange={(v) => { setNoteOn(v); if (v && !note && recs.length === 1) setNote(recs[0].note); }}>書き換える</Check>
+            <Check checked={noteOn} disabled={wall} onChange={(v) => {
+              setNoteOn(v);
+              if (v && !note && recs.length === 1) setNote(filled.current = recs[0].note);
+            }}>書き換える</Check>
           </FieldRow>
           {noteOn ? <Textarea rows={2} value={note} aria-label="備考" disabled={wall} placeholder="（空にすると備考を消す）" onChange={(e) => setNote(e.target.value)} /> : null}
           <Bar>
