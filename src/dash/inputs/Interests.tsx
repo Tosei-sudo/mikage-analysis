@@ -13,7 +13,7 @@ import { el } from "../../core/util.js";
 import * as dr from "../drawn";
 import { written } from "../input-api";
 import { type InputProps, useAct } from "./common";
-import { ShapeField, clearDrawn } from "./Linked";
+import { ShapeField, clearDrawn, useEditForm } from "./Linked";
 
 export interface Item {
   id: string;
@@ -47,7 +47,7 @@ export function InterestsInput({ p, state, wall, call }: InputProps) {
   const firstKind = (kinds[0]?.[0] ?? "point") as Form["kind"];
   const blank = (kind: Form["kind"] = firstKind): Form => ({ id: "", kind, name: "", color, note: "", shape: null });
   const [items, setItems] = useState<Item[] | null>(null);
-  const [f, setF] = useState<Form>(() => blank());
+  const { f, set, open, send, leave } = useEditForm<Form>(owner, title, () => blank(), (x) => [x.name, x.color, x.note]);
   const act = useAct();
   const seen = written.value.at;
   // 前の頼みの答えがあとから来ても使わない
@@ -58,14 +58,16 @@ export function InterestsInput({ p, state, wall, call }: InputProps) {
     if (n === asked.current) setItems(v.items);
   });
   useEffect(load, [seen]); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (patch: Partial<Form>) => setF({ ...f, ...patch });
-  const pick = (x: Item) => {
-    clearDrawn(owner);
-    setF(formOf(x));
+  const pick = async (x: Item) => {
+    if (await leave()) open(formOf(x));
   };
-  const fresh = (kind?: Form["kind"]) => {
+  const fresh = async () => {
+    if (await leave()) open(blank(f.kind));
+  };
+  // 地域と地点では形が違うので、描いた形は消す（名前・色・メモは残す）
+  const kindTo = (kind: Form["kind"]) => {
     clearDrawn(owner);
-    setF(blank(kind));
+    set({ kind });
   };
   const word = f.kind === "point" ? "地点" : "地域";
   const save = () => void act.run(async () => {
@@ -77,9 +79,9 @@ export function InterestsInput({ p, state, wall, call }: InputProps) {
       ...(f.id ? { id: f.id } : { kind: f.kind }), name: f.name, color: f.color, note: f.note,
       ...(shape?.kind === "point" ? { point: shape.point } : shape?.kind === "polygon" ? { rings: dr.closedRings(shape) } : {}),
     };
+    const saved = send();
     const v = await call<{ item: Item; new: boolean }>("save", { item });
-    clearDrawn(owner);
-    setF(formOf(v.item));
+    saved(formOf(v.item));
     status(`${title}「${v.item.name}」を${v.new ? "保存" : "更新"}`);
   });
   const remove = () => void act.run(async () => {
@@ -88,7 +90,7 @@ export function InterestsInput({ p, state, wall, call }: InputProps) {
     const v = await call<{ ok: boolean; failed: string[] }>("delete", { ids: [f.id] });
     if (!v.ok) throw new Error(`削除できなかったもの: ${v.failed.join("・")}`);
     status(`${title}「${f.name}」を削除`);
-    fresh(f.kind);
+    open(blank(f.kind));
   });
   return (
     <div className="interestsInput flex flex-col gap-1.5 text-sm">
@@ -101,7 +103,7 @@ export function InterestsInput({ p, state, wall, call }: InputProps) {
         <ul className="interestList flex max-h-44 flex-col overflow-auto rounded border">
           {items.map((x) => (
             <li key={x.id} data-interest={x.id} className={cn("interestRow border-t first:border-t-0", f.id === x.id && "bg-muted/60")}>
-              <button type="button" className="flex w-full items-center gap-1.5 px-1.5 py-0.5 text-left" onClick={() => pick(x)} title={wall ? undefined : "押して直す（下の欄に）"}>
+              <button type="button" className="flex w-full items-center gap-1.5 px-1.5 py-0.5 text-left" onClick={() => void pick(x)} title={wall ? undefined : "押して直す（下の欄に）"}>
                 <span className="size-3 shrink-0 rounded-sm border" style={{ background: x.color || color }} />
                 <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-medium">{x.name}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">{x.shape}</span>
@@ -115,11 +117,11 @@ export function InterestsInput({ p, state, wall, call }: InputProps) {
         <div className="interestForm flex flex-col rounded border px-2 py-1">
           <Bar className="pb-0.5">
             <span className="text-xs font-medium">{f.id ? `関心${word}を直す` : `新しい関心${word}`}</span>
-            {f.id ? <Button size="xs" variant="ghost" className="ml-auto" onClick={() => fresh(f.kind)}><PlusIcon />新しく</Button> : null}
+            {f.id ? <Button size="xs" variant="ghost" className="ml-auto" onClick={() => void fresh()}><PlusIcon />新しく</Button> : null}
           </Bar>
           {!f.id && kinds.length > 1 ? (
             <FieldRow label="種類">
-              <NativeSelect size="sm" value={f.kind} aria-label="種類" onChange={(e) => fresh(e.target.value as Form["kind"])}>
+              <NativeSelect size="sm" value={f.kind} aria-label="種類" onChange={(e) => kindTo(e.target.value as Form["kind"])}>
                 {kinds.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
               </NativeSelect>
             </FieldRow>

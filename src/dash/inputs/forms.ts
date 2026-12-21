@@ -142,3 +142,13 @@ export function timeOf(text: string): number | null | undefined {
   const ms = msOfText(text.trim());
   return ms === null ? undefined : ms;
 }
+
+/** 保存した（読み直した）値を欄に: 送ったときのままの欄は今の値に、答えを待つ間に直した欄は残す。 */
+export function keepTyped<T extends object>(now: T, sent: T, saved: T): T {
+  const out = { ...saved };
+  for (const k of Object.keys(now) as (keyof T)[]) if (JSON.stringify(now[k]) !== JSON.stringify(sent[k])) out[k] = now[k];
+  return out;
+}
+
+/** 保存のあとに空にする欄: 送った値のままなら empty に、答えを待つ間に打ち直していれば残す（setState に渡す）。 */
+export const unlessTyped = <T,>(sent: T, empty: T) => (now: T): T => (now === sent ? empty : now);

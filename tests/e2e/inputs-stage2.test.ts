@@ -151,6 +151,16 @@ describe("入力の部品（2 段目）", () => {
     await said("紐付け 1 件");
     await part.locator(`.infoRow[data-info="${id}"]`).waitFor();
     expect((await rowsOf(INFO_LINKS, `INFO_ID = '${id}'`)).map((f) => [f.attributes.ITEM_TYPE, f.attributes.ITEM_ID])).toEqual([["observation", obs]]);
+    // 保存したあとは聞かずに替わる。直した内容があれば、替える前に聞く
+    await part.locator("button:has-text('新しく')").click();
+    await expect.poll(() => part.locator("input[aria-label=題名]").inputValue()).toBe("");
+    await part.locator("input[aria-label=題名]").fill("書きかけ");
+    await part.locator(`.infoRow[data-info="${id}"] button`).first().click();
+    await page.click("dialog.modal button:has-text('取消')");
+    expect(await part.locator("input[aria-label=題名]").inputValue()).toBe("書きかけ");
+    await part.locator(`.infoRow[data-info="${id}"] button`).first().click();
+    await page.click("dialog.modal button:has-text('捨てる')");
+    await expect.poll(() => part.locator("input[aria-label=題名]").inputValue()).toBe("e2e 港でクレーン設置");
     // 削除（紐付けも消える）
     await part.locator("button:has-text('削除')").click();
     await page.click("dialog.modal button:has-text('削除')");
@@ -187,11 +197,21 @@ describe("入力の部品（2 段目）", () => {
     expect(made[0].geometry?.rings?.[0]).toHaveLength(4);
     const id = String(made[0].attributes.EVENT_ID);
     expect((await rowsOf(EVENT_LINKS, `EVENT_ID = '${id}'`)).map((f) => f.attributes.ITEM_ID)).toEqual([image]);
-    // 終了（一覧から消える）
+    // 直している途中で終了しても、ほかの欄の直しは残る（終了は一覧から消える）
+    await part.locator("input[aria-label=メモ]").fill("書きかけのメモ");
     await part.locator(`.eventRow[data-event="${id}"] button:has-text('終了')`).click();
     await said("イベント「e2e 地震」を終了");
     await part.locator(`.eventRow[data-event="${id}"]`).waitFor({ state: "detached" });
     expect((await rowsOf(EVENTS, `EVENT_ID = '${id}'`))[0].attributes.STATUS).toBe("終了");
+    expect(await part.locator("input[aria-label=メモ]").inputValue()).toBe("書きかけのメモ");
+    expect(await part.locator("select[aria-label=状態]").inputValue()).toBe("終了");
+    // 別のイベントを開く前に聞く
+    await sample.locator("button").first().click();
+    await page.click("dialog.modal button:has-text('取消')");
+    expect(await part.locator("input[aria-label=イベントの名前]").inputValue()).toBe("e2e 地震");
+    await sample.locator("button").first().click();
+    await page.click("dialog.modal button:has-text('捨てる')");
+    await expect.poll(() => part.locator("input[aria-label=イベントの名前]").inputValue()).toBe("東京湾 船舶事故（サンプル）");
     await removeWhere(EVENTS, `EVENT_ID = '${id}'`);
     await removeWhere(EVENT_LINKS, `EVENT_ID = '${id}' OR ITEM_ID = '${image}'`);
   });
@@ -228,12 +248,17 @@ describe("入力の部品（2 段目）", () => {
     await part.locator(".interestRow", { hasText: "サンプルの岸壁" }).waitFor({ timeout: 60_000 });
     // 地域を描きかけて地点に変えたら、描くのはやめる（描き終えた形が地点に付かない）
     const kind = part.locator("select[aria-label=種類]");
+    await part.locator("input[aria-label=名前]").fill("e2e 岸壁");
     await kind.selectOption("area");
     await part.locator(".drawButton").click();
     await part.getByText("ダブルクリックで終わり").waitFor();
     await kind.selectOption("point");
     await part.getByText("ダブルクリックで終わり").waitFor({ state: "detached" });
-    await part.locator("input[aria-label=名前]").fill("e2e 岸壁");
+    // 打った名前は残り、別の行を押すと捨てる前に聞く
+    expect(await part.locator("input[aria-label=名前]").inputValue()).toBe("e2e 岸壁");
+    await part.locator(".interestRow button").first().click();
+    await page.click("dialog.modal button:has-text('取消')");
+    expect(await part.locator("input[aria-label=名前]").inputValue()).toBe("e2e 岸壁");
     await part.locator(".drawButton").click();
     await clickMap(0.55, 0.45);
     await part.locator("button:has-text('保存')").click();
