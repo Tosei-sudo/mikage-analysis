@@ -15,6 +15,7 @@ import { ACTIVITY_COLORS, STATE_LOOK, type ObsState, obsRows, presentColor, stat
 import { memberNames, stateStyle } from "../ObsPanels";
 import type { ViewQuery } from "../views";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
+import { useReadMark } from "./common";
 import {
   type FlowOpts, type FlowRecord, type FlowThing, MOST_THINGS, MOVE_METRES, SIZES, SPANS, STRETCHES, TURN_MORE, chipKey, chipQuery, distanceText, flowColumns, flowOpts,
   flowOptsToSave, flowRecords, flowsOf, markOf, spanOf, thingsOf, turnOf, whosOf,
@@ -27,20 +28,31 @@ const KEEP = 400;
 type Chip = { url?: string; why?: string };
 
 /** 絵を MIKAGE に頼む（新しい記録から、同時に AT_ONCE まで）。答えはメモリだけに持ち、パネルを閉じれば捨てる。 */
-function useChips(blob: ViewProps["blob"], wanted: { key: string; q: ViewQuery }[], on: boolean): Map<string, Chip> {
+function useChips(blob: ViewProps["blob"], wanted: { key: string; q: ViewQuery }[], on: boolean, read: unknown): Map<string, Chip> {
   const cache = useRef(new Map<string, Chip>());
   const ask = useRef(blob);
   ask.current = blob;
   const [, bump] = useState(0);
-  useEffect(() => () => {
-    for (const v of cache.current.values()) if (v.url) URL.revokeObjectURL(v.url);
-    cache.current.clear();
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      for (const v of cache.current.values()) if (v.url) URL.revokeObjectURL(v.url);
+      cache.current.clear();
+    };
   }, []);
   const keys = wanted.map((w) => w.key).join("\n");
+  const had = useRef(read);
   useEffect(() => {
     if (!on) return;
     let stop = false;
     const c = cache.current;
+    // データを読み直したら、読めなかった絵はもう一度頼む
+    if (had.current !== read) {
+      had.current = read;
+      for (const [k, v] of c) if (v.why) c.delete(k);
+    }
     // 覚えすぎたら、今見ていない絵から捨てる
     if (c.size > KEEP) {
       const now = new Set(wanted.map((w) => w.key));
@@ -53,24 +65,20 @@ function useChips(blob: ViewProps["blob"], wanted: { key: string; q: ViewQuery }
     }
     const queue = wanted.filter((w) => !c.has(w.key)).reverse();
     for (const w of queue) c.set(w.key, {});
-    const started = new Set<string>();
     const work = async () => {
       for (let w = queue.shift(); w && !stop; w = queue.shift()) {
-        started.add(w.key);
+        const { key, q } = w;
+        // 頼んだ絵は、見るものが変わっても使う（次に見るものにも入っていれば、頼み直さない）
         try {
-          const url = URL.createObjectURL(await ask.current("chip", w.q));
-          if (stop) {
+          const url = URL.createObjectURL(await ask.current("chip", q));
+          if (gone.current) {
             URL.revokeObjectURL(url);
-            c.delete(w.key);
             return;
           }
-          c.set(w.key, { url });
+          c.set(key, { url });
         } catch (e) {
-          if (stop) {
-            c.delete(w.key);
-            return;
-          }
-          c.set(w.key, { why: (e as Error).message || "切り出しに失敗" });
+          if (gone.current) return;
+          c.set(key, { why: (e as Error).message || "切り出しに失敗" });
         }
         bump((n) => n + 1);
       }
@@ -79,9 +87,10 @@ function useChips(blob: ViewProps["blob"], wanted: { key: string; q: ViewQuery }
     return () => {
       stop = true;
       // まだ頼んでいない絵は外す（次に見たときに頼む）
-      for (const w of queue) if (!started.has(w.key)) c.delete(w.key);
+      for (const w of queue) c.delete(w.key);
+      queue.length = 0;
     };
-  }, [keys, on]);
+  }, [keys, on, read]);
   return cache.current;
 }
 
@@ -133,8 +142,8 @@ export function ObsFlowView({ p, r, state, column, opts, wall, blob }: ViewProps
       }
     }
     return out;
-  }, [flows, o.span, o.size, o.turn, dpr]);
-  const chips = useChips(blob, wanted, canCut);
+  }, [flows, o.span, o.size, o.turn, o.stretch, dpr]);
+  const chips = useChips(blob, wanted, canCut, useReadMark(p.data));
 
   // 自分の選択（このパネルで押した記録）
   const sels = st.selections.value;
@@ -145,7 +154,8 @@ export function ObsFlowView({ p, r, state, column, opts, wall, blob }: ViewProps
     return new Set<string>();
   }, [own, recCol]);
 
-  if (!r || r.state === "running") return <div className="flex h-full"><Spinner className="m-auto" /></div>;
+  if (!p.data) return <Note className="m-auto text-center">対象のデータなし（「編集…」で観測記録のデータを選ぶ）</Note>;
+  if (!r || (r.state === "running" && !r.answer)) return <div className="flex h-full"><Spinner className="m-auto" /></div>;
   if (r.state === "error") return <Notice tone="bad">{r.error}</Notice>;
   if (!data) return <Note className="m-auto text-center">対象のデータなし（「編集…」で観測記録のデータを選ぶ）</Note>;
   if (data.problem) return <Note className="m-auto text-center">{data.problem}</Note>;
@@ -261,11 +271,11 @@ function FlowChip({ f, x, first, o, span, activities, chip, canCut, on, onPick }
           ) : <img src={chip.url} alt="" draggable={false} className="pointer-events-none absolute inset-0 max-w-none" style={{ width: size, height: size }} />
         ) : (
           <span className="absolute inset-0 flex items-center justify-center p-1 text-center text-[10px] leading-tight text-muted-foreground">
-            {chip?.why ?? (where || (canCut ? <Spinner /> : null))}
+            {chip?.why ? <span className="flowWhy line-clamp-4 [overflow-wrap:anywhere]">{chip.why}</span> : where || (canCut ? <Spinner /> : null)}
           </span>
         )}
         {x.state === "不可" ? <span className="pointer-events-none absolute inset-0" style={{ backgroundImage: HATCH }} /> : null}
-        {o.marks && x.lon !== null ? <FlowMark m={m} size={size} state={x.state} color={edge} /> : null}
+        {o.marks && x.lon !== null && !chip?.why ? <FlowMark m={m} size={size} state={x.state} color={edge} /> : null}
       </button>
       <div className="mt-0.5 flex w-full min-w-0 items-center gap-1 text-[11px] leading-tight">
         <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-[2px] border-[1.5px]" style={stateStyle(x.state, x.activity, activities)} />

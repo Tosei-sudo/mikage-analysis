@@ -121,16 +121,27 @@ describe("入力の部品", () => {
     const whole = box.locator(".reviewRow[data-key='']");
     await whole.waitFor({ timeout: 60_000 });
     expect(await box.locator(".reviewRow").first().getAttribute("data-key")).toBe("");
+    // 評価と可視率は付いてくる（MIKAGE の「評価…」と同じ: 可は 100%、80% にすると一部）
+    const visible = whole.locator("select[aria-label=画像全体の可視率]");
+    const rated = () => whole.locator(".rating[aria-pressed=true]").allTextContents();
     await whole.locator(".rating", { hasText: /^可$/ }).click();
-    await whole.locator("select[aria-label=画像全体の可視率]").selectOption("80");
+    expect(await visible.inputValue()).toBe("100");
+    await visible.selectOption("80");
+    expect(await rated()).toEqual(["一部"]);
     await whole.locator("button.reason").first().click();
     await whole.locator("input[aria-label=画像全体のメモ]").fill("e2e の評価");
     await box.locator(".saveReview").click();
     await expect.poll(async () => (await rows("Work/FeatureServer/2", `IMAGE_ID='${id}'`)).map((x) => [x.RATING, x.VISIBLE_PCT, x.NOTE, x.CREATED_USER ?? x.REVIEWED_BY ?? null]), { timeout: 30_000 })
-      .toEqual([["可", 80, "e2e の評価", expect.anything()]]);
+      .toEqual([["一部", 80, "e2e の評価", expect.anything()]]);
     await expect.poll(() => whole.textContent()).toContain("保存済み");
+    // 評価のない行（メモだけ）は保存しないと知らせる
+    const other = box.locator(".reviewRow").nth(1);
+    await other.locator("input").fill("e2e のメモだけ");
+    await box.getByText("評価のない行は保存しない").waitFor({ timeout: 10_000 });
+    expect(await box.locator(".saveReview").isDisabled()).toBe(true);
+    await other.locator("input").fill("");
     // 評価を外して保存: その行は消える
-    await whole.locator(".rating", { hasText: /^可$/ }).click();
+    await whole.locator(".rating", { hasText: /^一部$/ }).click();
     await box.locator(".saveReview").click();
     await expect.poll(async () => (await rows("Work/FeatureServer/2", `IMAGE_ID='${id}'`)).length, { timeout: 30_000 }).toBe(0);
     expect(asked).toEqual(expect.arrayContaining(["state", "review/form", "review/save"]));

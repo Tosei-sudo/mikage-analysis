@@ -144,8 +144,8 @@ describe("移動体（AIS・ADS-B）", () => {
   });
 
   it("記号に重ねると名前・種類・速度・向き（ツールチップ）", async () => {
-    // 船舶の色（#1971c2）の画素を地図の絵から探して、その上へ
-    const at = await page.evaluate(() => {
+    // 船舶の色（#1971c2）の画素を地図の絵から探して、その上へ（船は動くので、外れたら探し直す）
+    const find = () => page.evaluate(() => {
       for (const c of document.querySelectorAll<HTMLCanvasElement>("section[data-kind=view]:has([data-part=moving]) .ol-layer canvas")) {
         if (!c.width || !c.height) continue;
         const d = c.getContext("2d")?.getImageData(0, 0, c.width, c.height).data;
@@ -161,9 +161,13 @@ describe("移動体（AIS・ADS-B）", () => {
       }
       return null;
     });
-    expect(at).not.toBeNull();
-    await page.mouse.move(at!.x + 2, at!.y + 3);
-    await box().locator(".movingTip").waitFor({ timeout: 10_000 });
+    await expect.poll(async () => {
+      const at = await find();
+      if (!at) return 0;
+      await page.mouse.move(at.x + 2, at.y + 3);
+      await page.waitForTimeout(100);
+      return box().locator(".movingTip").count();
+    }, { timeout: 15_000, interval: 300 }).toBe(1);
     const tip = (await box().locator(".movingTip").textContent()) ?? "";
     expect(tip).toMatch(/MIKAGE MARU|SKYWATCH/);
     expect(tip).toMatch(/速度 \d/);
@@ -193,6 +197,31 @@ describe("移動体（AIS・ADS-B）", () => {
     // 閉じると消える
     await file.getByRole("button", { name: "ais-2026-12-19.csv を閉じる" }).click();
     await expect.poll(async () => (await box().locator(".movingCount").textContent()) ?? "").toBe("3 件・ライブ");
+  });
+
+  it("再生: ライブの報告が続いていても進む。履歴を終わりまで見たあとは、はじめから", async () => {
+    const count = async () => (await box().locator(".movingCount").textContent()) ?? "";
+    const checks = box().locator(".movingFeed").getByRole("checkbox");
+    await box().locator("select[aria-label=再生の速さ]").selectOption("1");
+    await box().getByRole("button", { name: "再生" }).click();
+    await expect.poll(count).toContain("の位置");
+    const first = await count();
+    await expect.poll(count, { timeout: 10_000 }).not.toBe(first);
+    await box().locator("#movingLive").click();
+    // フィードを切って履歴だけ: 1 時間分を ×600 で終わりまで
+    for (const c of await checks.all()) await c.click();
+    await box().locator("input[aria-label='履歴ファイル']").setInputFiles({ name: "again.csv", mimeType: "text/csv", buffer: Buffer.from(historyCsv()) });
+    await box().locator(".movingHistory[data-file='again.csv']").waitFor({ timeout: 30_000 });
+    await box().locator("select[aria-label=再生の速さ]").selectOption("600");
+    await box().getByRole("button", { name: "再生" }).click();
+    await expect.poll(count, { timeout: 20_000 }).toContain("2026-12-19 10:00:00 の位置");
+    await box().getByRole("button", { name: "再生" }).click();
+    await expect.poll(count).toMatch(/2026-12-19 09:\d\d:00 の位置/);
+    // 閉じると時刻も戻る
+    await box().getByRole("button", { name: "again.csv を閉じる" }).click();
+    await expect.poll(count).toBe("0 件");
+    for (const c of await checks.all()) await c.click();
+    await expect.poll(count, { timeout: 30_000 }).toBe("3 件・ライブ");
   });
 
   it("つなぐフィードを外すと切る・使えないファイルは理由", async () => {

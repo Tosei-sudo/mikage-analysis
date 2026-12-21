@@ -16,7 +16,7 @@ import { parameters, quoteName, referenced, selectsAll } from "../sql/text";
 import { dateNames } from "../sql/dates";
 import {
   type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Layout, type LinkMode, type MapLayer, type ObsKind, type Panel, type PanelKind, type SelValue, type TreeMode, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql,
-  binOf, builtPanel, compact, defaultLink, freeSpot, hashOf, isTreeMode, layoutValue, moveTo, newGauge, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor,
+  binOf, builtPanel, compact, defaultLink, freeSpot, hashOf, isTreeMode, layoutValue, moveTo, newGauge, resizeTo, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor,
   LAYER_SEP, MAX_DATA, MAX_WEB_MAPS, OBS_KINDS, ofPanel, sameAnswer, withLayers,
 } from "./model";
 import { isObsData } from "./obs";
@@ -41,6 +41,7 @@ import { COLUMN_NAMES, guessColumn, treeSelector } from "./trees";
 import { ensureWebMaps, webMapsReady } from "./webmaps";
 import type { WebMapRef } from "./webmap";
 import { me, setMe } from "./places";
+import { usesReach } from "../orbit/reach";
 
 export interface PanelResult {
   state: "running" | "done" | "error" | "many";
@@ -344,6 +345,13 @@ export function schedule(ids: string[], force = false): void {
   results.value = next;
   if (local.length) relink(local);
   if (!looping && queue.size) void loop();
+}
+
+/** SQL の関数 SAT_REACH の衛星カタログを読めたら、使うパネルを出し直す（読む前の答えは NULL）。 */
+export function reachLoaded(): void {
+  const ids = withLayers(layout.peek().panels).filter((p) => p.lang === "sql" && usesReach(panelText(p))).map((p) => p.id);
+  for (const id of ids) full.delete(id);
+  if (ids.length) schedule(ids);
 }
 
 /** すべて問い直す（データは読み直す）。 */
@@ -791,15 +799,14 @@ export function selectRows(p: Panel, rows: number[], add = false, extent = false
     status("この結果では選択不可（データと同じ名前の列なし）", "warn");
     return;
   }
-  if (add && own && !own.extent && !extent) {
-    const key = (t: unknown[]) => JSON.stringify(t);
+  // もう選んでいるものをもう一度押したら外す。何行かをまとめた棒・行も同じ（範囲・地図の囲みは 1 件のときだけ。何件もなら足す・選び直すだけ）
+  if (own && !extent) {
+    const key = (t: unknown[]) => JSON.stringify(t, (_k, v) => (typeof v === "bigint" ? String(v) : v));
     const had = new Set(own.tuples.map(key));
     const clicked = new Set(tuples.map(key));
-    // 1 つだけ押して、もう選んでいたら外す（範囲・囲みは足すだけ）
-    if (tuples.length === 1 && had.has(key(tuples[0]))) tuples = own.tuples.filter((t) => !clicked.has(key(t)));
-    else tuples = [...own.tuples, ...tuples.filter((t) => !had.has(key(t)))];
-  } else if (!add && own && !extent && tuples.length === 1 && own.tuples.length === 1 && JSON.stringify(own.tuples[0]) === JSON.stringify(tuples[0])) {
-    tuples = [];
+    const again = clicked.size > 0 && (clicked.size === 1 || (!range && p.kind !== "map")) && [...clicked].every((k) => had.has(k));
+    if (add && !own.extent) tuples = again ? own.tuples.filter((t) => !clicked.has(key(t))) : [...own.tuples, ...tuples.filter((t) => !had.has(key(t)))];
+    else if (!add && again && clicked.size === had.size) tuples = [];
   }
   const sel: Selection | null = tuples.length
     ? { panel: p.id, data: p.data, dims, tuples, where: whereOf(dims, tuples, binsOf(p)), label: extent ? `地図の表示範囲（${tuples.length.toLocaleString("ja-JP")} 件）` : labelOf(dims, tuples, d.key, range && !(add && own)), extent }
@@ -1180,6 +1187,14 @@ export function place(id: string, box: { x: number; y: number; w: number; h: num
   const before = layout.peek().panels.find((p) => p.id === id);
   if (before && before.x === box.x && before.y === box.y && before.w === box.w && before.h === box.h) return;
   change({ ...layout.peek(), panels: moveTo(from, id, box) });
+}
+
+/** 大きさを変える（右・下の辺を動かし、接しているパネルの辺もいっしょに動かす。from は押したときの並び）。 */
+export function resize(id: string, size: { w: number; h: number }, from: Panel[] = layout.peek().panels): void {
+  const next = resizeTo(from, id, size);
+  const box = (ps: Panel[]) => ps.map((p) => `${p.id}:${p.x},${p.y},${p.w},${p.h}`).sort().join(" ");
+  if (box(next) === box(layout.peek().panels)) return;
+  change({ ...layout.peek(), panels: next });
 }
 
 /** 新しいパネル（種類ごとのはじめの中身）。 */

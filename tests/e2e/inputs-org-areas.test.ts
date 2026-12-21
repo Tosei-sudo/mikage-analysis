@@ -201,8 +201,11 @@ describe("入力「共有の関心地域」", () => {
       await part.locator(".shapeText:has-text('（描いた形）')").waitFor();
       await page.click(".mapDrawAsk button:has-text('終わる')");
       await part.locator("input[aria-label=よみがな]").fill("いーつーいーあたらしいみなと");
+      // 保存のあとページはこの地域を開き直す（値 → 画像）。後片付けで消す前に終わるのを待つ（途中で消すと「もうない」の答えになる）
+      const reopened = page.waitForResponse((r) => r.url().includes("/org_areas/images"));
       await part.locator(".orgAreaSave").click();
       await said("「e2e 新しい港」を更新");
+      await reopened;
       const now = (await rowsOf(AREAS, `OBJECTID = ${oid}`))[0];
       expect(now.attributes.NAME_KANA).toBe("いーつーいーあたらしいみなと");
       expect(now.geometry!.rings![0]).toHaveLength(corners);

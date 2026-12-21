@@ -965,7 +965,7 @@ export function buildChart(b: BuildSpec, keep: NoteChart | null = null): NoteCha
 
 /** データから作るパネルの題の見当（「種類ごとの件数」「件数」）。 */
 export function buildTitle(kind: PanelKind, data: string, b: BuildSpec): string {
-  if (kind === "map") return data;
+  if (kind === "map" || kind === "calendar") return data;
   if (kind === "chart" && b.records) return `${data}のグラフ`;
   if (kind === "details") return `${data}の詳細`;
   if (kind === "list" || (kind === "table" && !b.group)) return `${data}の一覧`;
@@ -1092,6 +1092,86 @@ export function moveTo<T extends Panel>(panels: T[], id: string, box: Box): T[] 
   // ほかは上から順に、動かしたパネルと重なれば下へずらし、すぐ上が空いていれば上げる
   for (const o of others) placed.push(settle({ ...o }, placed));
   return [...placed.sort((a, b) => a.y - b.y || a.x - b.x), ...panels.filter((p) => p.id !== id && docked(p))];
+}
+
+/** 大きさを変えるとき、隣のパネルが譲る下限（列・段。もとからこれより小さいパネルは譲らない）。 */
+export const GIVE_MIN = 2;
+
+/**
+ * 大きさを変える（右・下の辺だけを動かす。左・上の辺は動かさない）: 境目を動かす。
+ * 右の辺: 同じ段にある右のパネルは左の辺を譲って細くなる（GIVE_MIN 列まで。それより先へは広げない）。
+ *   縮めると、接していたパネルは空いた分だけ広がる（ほかと重ならないところまで）。
+ * 下の辺: 下のパネルは上の辺を譲って低くなる（GIVE_MIN 段まで。その先は下へずらす）。
+ *   縮めると、接していたパネルは空いた分だけ高くなる（ほかと重ならないところまで）。
+ * ほかのパネルは動かさない（上へも詰めない）。panels は押したときの並び（運んでいる間はいつもここから）。
+ */
+export function resizeTo<T extends Panel>(panels: T[], id: string, size: { w: number; h: number }): T[] {
+  const me = panels.find((p) => p.id === id);
+  if (!me || docked(me)) return panels;
+  const { x, y } = me;
+  const right0 = x + me.w;
+  const bottom0 = y + me.h;
+  const now = new Map<string, T>(panels.filter((p) => p.id !== id && !docked(p)).map((p) => [p.id, p]));
+  const others = () => [...now.values()];
+  const rowsMeet = (o: Box, top: number, bottom: number) => o.y < bottom && top < o.y + o.h;
+  const colsMeet = (o: Box, left: number, right: number) => o.x < right && left < o.x + o.w;
+  let w = Math.min(COLS - x, Math.max(1, Math.round(size.w)));
+  let h = Math.max(1, Math.round(size.h));
+  // 空いているか（自分の新しい大きさとほかのパネルの今の位置に重ならない）
+  const free = (b: Box, not: string) => !overlaps(b, { x, y, w, h }) && !others().some((o) => o.id !== not && overlaps(o, b));
+
+  // 横（もとの段の範囲で）。右のパネルが譲れるところまでしか広げない
+  const beside = others().filter((o) => o.x >= right0 && rowsMeet(o, y, bottom0));
+  for (const o of beside) w = Math.min(w, o.x + o.w - Math.min(o.w, GIVE_MIN) - x);
+  const right = x + w;
+  const h0 = h;
+  h = me.h; // 横を決める間は、もとの高さで重なりを見る
+  for (const o of beside) {
+    if (right > o.x) now.set(o.id, { ...o, x: right, w: o.x + o.w - right });
+    else if (right < right0 && o.x === right0) {
+      let left = o.x;
+      while (left > right && free({ x: left - 1, y: o.y, w: 1, h: o.h }, o.id)) left--;
+      if (left < o.x) now.set(o.id, { ...o, x: left, w: o.x + o.w - left });
+    }
+  }
+  h = h0;
+
+  // 縦（新しい幅の範囲で）。下のパネルは譲り、譲りきったら下へずらす
+  const bottom = y + h;
+  // 新しい下の辺が届いたパネルだけが譲る（上から順に。先に置いたパネルの下へ）
+  const reached = others().filter((o) => o.y >= bottom0 && o.y < bottom && colsMeet(o, x, right)).sort((a, b) => a.y - b.y || a.x - b.x);
+  const placed: Box[] = [{ x, y, w, h }];
+  let pushed = false;
+  for (const o of reached) {
+    const floor = Math.max(o.y, ...placed.filter((p) => colsMeet(p, o.x, o.x + o.w) && p.y + p.h > o.y).map((p) => p.y + p.h));
+    const keep = Math.min(o.h, GIVE_MIN);
+    const top = Math.min(floor, o.y + o.h - keep);
+    const next = top < floor ? { ...o, y: floor, h: keep } : { ...o, y: top, h: o.y + o.h - top };
+    if (top < floor) pushed = true;
+    now.set(o.id, next);
+    placed.push(next);
+  }
+  if (bottom < bottom0) {
+    // 縮めた: 下で接していたパネルは、空いた段へ上の辺を伸ばす
+    for (const o of others().filter((q) => q.y === bottom0 && colsMeet(q, x, right0))) {
+      let top = o.y;
+      while (top > bottom && free({ x: o.x, y: top - 1, w: o.w, h: 1 }, o.id)) top--;
+      if (top < o.y) now.set(o.id, { ...o, y: top, h: o.y + o.h - top });
+    }
+  }
+  // 下へずらしたパネルに重なるものは、さらに下へ（上へは詰めない）
+  if (pushed) {
+    const done = new Set(reached.map((o) => o.id));
+    for (const o of others().filter((q) => !done.has(q.id)).sort((a, b) => a.y - b.y || a.x - b.x)) {
+      const q = { ...o };
+      while (placed.some((p) => overlaps(p, q))) q.y++;
+      placed.push(q);
+      now.set(o.id, q);
+    }
+  }
+  const mine = { ...me, w, h };
+  const grid = [mine, ...others()].sort((a, b) => a.y - b.y || a.x - b.x);
+  return [...grid, ...panels.filter((p) => p.id !== id && docked(p))];
 }
 
 /** 格子の高さ（段）。 */

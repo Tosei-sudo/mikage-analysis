@@ -1,6 +1,6 @@
 // 入力「画像の評価」: 対象の画像を地名ごとに 可・一部・不可（可視率・理由・メモ）で評価して保存（MIKAGE の観測記録の「評価…」と同じ。
 // 地名の切り出し・不可範囲からの案・保存は MIKAGE: mikage/input/review/form・save）。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
@@ -9,18 +9,11 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner";
 import { status } from "../../core/esri.js";
 import { type InputProps, imageItems, useAct, when } from "./common";
+import { type Rated, afterSave, changed, pickVisible, pressRating, toSave, unrated } from "./ratings";
 
-interface Row {
-  key: string;
-  name: string;
+interface Row extends Rated {
   whole: boolean;
   records: number;
-  rating: string;
-  visible: number | null;
-  reasons: string[];
-  note: string;
-  saved: boolean;
-  draft: boolean;
   by: string;
   at: number | null;
 }
@@ -37,7 +30,6 @@ interface Saved extends Form {
 }
 
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-const edits = (r: Row) => JSON.stringify([r.rating, r.visible, r.reasons, r.note]);
 
 export function ReviewInput({ p, state, wall, targets, call }: InputProps) {
   const ratings = strs(state.ratings);
@@ -51,12 +43,14 @@ export function ReviewInput({ p, state, wall, targets, call }: InputProps) {
   const [problems, setProblems] = useState<string[]>([]);
   const act = useAct();
   const key = image ? JSON.stringify(image) : "";
+  /** 今の対象（保存の答えが届いたとき、もう別の画像を選んでいれば画面に出さない）。 */
+  const now = useRef(key);
+  now.current = key;
   const load = () => {
     if (!image) return;
     setSaid("");
     setProblems([]);
-    void act.run(async () => {
-      const f = await call<Form>("form", { image });
+    void act.read(() => call<Form>("form", { image }), (f) => {
       setForm(f);
       setRows(f.rows);
     });
@@ -64,17 +58,20 @@ export function ReviewInput({ p, state, wall, targets, call }: InputProps) {
   useEffect(load, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!image) return null;
   if (!form || form.image.id !== image.id) return act.error ? <Notice tone="bad">{act.error}</Notice> : <div className="flex h-full"><Spinner className="m-auto" /></div>;
-  const before = new Map(form.rows.map((r) => [r.key, edits(r)]));
-  const dirty = rows.filter((r) => before.get(r.key) !== edits(r)).length;
+  const before = new Map(form.rows.map((r) => [r.key, r]));
+  const pending = toSave(rows, form.rows).length;
+  const left = unrated(rows);
   const canSave = form.canSave && !wall;
-  const put = (k: string, patch: Partial<Row>) => setRows(rows.map((r) => (r.key === k ? { ...r, ...patch } : r)));
+  const change = (k: string, next: (r: Row) => Row) => setRows(rows.map((r) => (r.key === k ? next(r) : r)));
+  const put = (k: string, patch: Partial<Row>) => change(k, (r) => ({ ...r, ...patch }));
   const save = () => void act.run(async () => {
     const v = await call<Saved>("save", { image, rows: rows.map((r) => ({ key: r.key, rating: r.rating, visible: r.visible, reasons: r.reasons, note: r.note })) });
+    status(`画像の評価を保存（${v.image.name}）`);
+    if (now.current !== key) return;
     setForm({ ...v, canSave: v.canSave ?? form.canSave });
-    setRows(v.rows);
+    setRows(afterSave(v.rows, rows));
     setProblems(v.problems ?? []);
     setSaid(v.summary ? `保存: ${v.summary}` : "保存");
-    status(`画像の評価を保存（${v.image.name}）`);
   });
   return (
     <div className="reviewInput flex flex-col gap-1.5 text-sm">
@@ -90,7 +87,7 @@ export function ReviewInput({ p, state, wall, targets, call }: InputProps) {
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.key} data-key={r.key} className={cn("reviewRow border-t align-top", before.get(r.key) !== edits(r) && "bg-amber-50 dark:bg-amber-950/30")}>
+            <tr key={r.key} data-key={r.key} className={cn("reviewRow border-t align-top", changed(r, before.get(r.key)) && "bg-amber-50 dark:bg-amber-950/30")}>
               <td className="py-1 pr-1">
                 <div className={cn(r.whole && "font-semibold")}>{r.name}</div>
                 <div className="text-[11px] text-muted-foreground">
@@ -99,14 +96,15 @@ export function ReviewInput({ p, state, wall, targets, call }: InputProps) {
               </td>
               <td className="py-1 pr-1 whitespace-nowrap">
                 {ratings.map((k) => (
-                  <Button key={k} size="xs" variant={r.rating === k ? "default" : "outline"} className="mr-0.5 rating" disabled={!canSave} aria-pressed={r.rating === k}
-                    style={r.rating === k ? { background: colors[k], borderColor: colors[k] } : { color: colors[k] }}
-                    onClick={() => put(r.key, { rating: r.rating === k ? "" : k })}>{k}</Button>
+                  <Button key={k} size="xs" variant={r.rating === k && !r.draft ? "default" : "outline"} className={cn("mr-0.5 rating", r.draft && r.rating === k && "draftRating border-2 border-dotted italic")} disabled={!canSave} aria-pressed={r.rating === k}
+                    title={r.draft && r.rating === k ? "不可範囲からの案（保存するまでは案）" : undefined}
+                    style={r.rating === k && !r.draft ? { background: colors[k], borderColor: colors[k] } : { color: colors[k], ...(r.rating === k ? { borderColor: colors[k] } : {}) }}
+                    onClick={() => change(r.key, (x) => pressRating(x, k))}>{k}</Button>
                 ))}
               </td>
               <td className="py-1 pr-1">
                 <NativeSelect size="sm" className="w-20" value={r.visible === null ? "" : String(r.visible)} disabled={!canSave} aria-label={`${r.name}の可視率`}
-                  onChange={(e) => put(r.key, { visible: e.target.value === "" ? null : Number(e.target.value) })}>
+                  onChange={(e) => change(r.key, (x) => pickVisible(x, e.target.value === "" ? null : Number(e.target.value)))}>
                   <NativeSelectOption value="">—</NativeSelectOption>
                   {steps.map((s) => <NativeSelectOption key={s} value={String(s)}>{s}%</NativeSelectOption>)}
                 </NativeSelect>
@@ -129,10 +127,11 @@ export function ReviewInput({ p, state, wall, targets, call }: InputProps) {
       </table>
       {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
       {problems.length ? <Notice tone="warn">{problems.join("。")}</Notice> : null}
+      {left.length && canSave ? <Notice tone="warn">評価のない行は保存しない（{left.map((r) => r.name).join("・")}）。評価を選んでから保存</Notice> : null}
       <Bar className="sticky bottom-0 bg-background py-1">
-        <Button size="sm" className="saveReview" disabled={!canSave || !dirty || act.busy} onClick={save}>{act.busy ? <Spinner /> : null}保存</Button>
+        <Button size="sm" className="saveReview" disabled={!canSave || !pending || act.busy} onClick={save}>{act.busy ? <Spinner /> : null}保存</Button>
         <Button size="sm" variant="outline" disabled={act.busy} onClick={load}>最新を取得</Button>
-        <Note>{!form.canSave ? "担当の機能外のため表示だけ" : dirty ? `変更 ${dirty} 行` : said}</Note>
+        <Note>{!form.canSave ? "担当の機能外のため表示だけ" : pending ? `保存する行 ${pending}` : said}</Note>
       </Bar>
     </div>
   );

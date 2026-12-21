@@ -2,9 +2,9 @@
 // SQL の関数 SAT_POINT・SAT_LAT・SAT_LON・SAT_ALT_KM・SAT_TRACK・SAT_EPOCH の中身（sql/engine.ts）。DOM なし（単体テストが読む）。
 import { eciToGeodetic, gstime, propagate, twoline2satrec, type SatRec } from "satellite.js";
 
-/** 地上軌跡の既定（前後の分）と上限。 */
+/** 地上軌跡の既定（前後の分）と長さの上限（前と後を合わせた分）。 */
 export const TRACK_MINUTES = 15;
-export const TRACK_MAX_MINUTES = 720;
+export const TRACK_MAX_MINUTES = 1440;
 /** 地上軌跡の点の間（秒）。長い軌跡は点を 600 個までに。 */
 const TRACK_STEP_S = 30;
 const TRACK_MAX_POINTS = 600;
@@ -71,18 +71,23 @@ export function epochMs(line1: unknown): number | null {
   return Date.UTC(year, 0, 1) + (days - 1) * 86_400_000;
 }
 
+/** ms の前後 minutes 分の地上軌跡（trackBetween）。 */
+export function trackAt(rec: SatRec, ms: number, minutes = TRACK_MINUTES): number[][][] {
+  const span = Math.max(0, minutes) * 60_000;
+  return trackBetween(rec, ms - span, ms + span);
+}
+
 /**
- * ms の前後 minutes 分の地上軌跡（経度・緯度の線。経度 ±180 度をまたぐところで分ける）。
+ * start から end まで（ms）の地上軌跡（経度・緯度の線。経度 ±180 度をまたぐところで分ける）。
  * またぐところは ±180 度の点を補って、線が地図の端まで届くように。
  */
-export function trackAt(rec: SatRec, ms: number, minutes = TRACK_MINUTES): number[][][] {
-  const span = Math.min(TRACK_MAX_MINUTES, Math.max(0, minutes)) * 60_000;
-  if (!span) return [];
-  const step = Math.max(TRACK_STEP_S * 1000, (2 * span) / TRACK_MAX_POINTS);
+export function trackBetween(rec: SatRec, start: number, end: number): number[][][] {
+  if (!(end > start)) return [];
+  const step = Math.max(TRACK_STEP_S * 1000, (end - start) / TRACK_MAX_POINTS);
   const parts: number[][][] = [];
   let line: number[][] = [];
   let prev: SatPosition | null = null;
-  for (let t = ms - span; t <= ms + span + 1; t += step) {
+  for (let t = start; t <= end + 1; t += step) {
     const p = positionAt(rec, t);
     if (!p) {
       if (line.length > 1) parts.push(line);

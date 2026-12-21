@@ -80,6 +80,9 @@ function numberValue(spec: { value: string }, a: Answer): unknown {
   return spec.value ? (vi >= 0 ? a.rows[0]?.[vi] ?? null : null) : a.rows.length;
 }
 
+/** 単位が空のパネルは、使っている指標の単位（「計算した指標」で決めたもの）。 */
+const metricUnit = (p: Panel) => (p.build?.metric ? st.layout.value.metrics?.find((m) => m.name === p.build!.metric)?.unit ?? "" : "");
+
 const ICONS: Record<string, LucideIcon> = {
   ship: ShipIcon, plane: PlaneIcon, car: CarIcon, image: ImageIcon, eye: EyeIcon, alert: TriangleAlertIcon, check: CircleCheckIcon, clock: ClockIcon, pin: MapPinIcon,
   up: TrendingUpIcon, down: TrendingDownIcon,
@@ -96,17 +99,19 @@ export function NumberBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResul
   const look = looks?.[0] ?? null;
   const factor = spec.factor ?? 1;
   const digits = spec.digits ?? null;
-  const nv = numberVars(value, reference, a.rows.length, spec.unit, factor, digits);
+  const unitName = spec.unit || metricUnit(p);
+  const unit = unitName ? ` ${unitName}` : "";
+  const nv = numberVars(value, reference, a.rows.length, unitName, factor, digits);
   const missing = spec.value && vi < 0 ? `列「${spec.value}」なし` : "";
   // ほかの選択で絞り込んだときは、全体の値を下に
   const whole = r?.base ? numberValue(spec, r.base) : undefined;
   const wholeText = whole !== undefined ? valueText(whole, factor, digits) : "";
   const vars = { ...nv.vars, 全体: whole !== undefined ? wholeText : nv.vars.値 };
-  const unit = spec.unit ? ` ${spec.unit}` : "";
   const put = (t: string) => fill(t, vars, a.columns, a.rows[0], digits);
-  const middle = spec.middle ? put(spec.middle) : missing ? "—" : `${nv.vars.値}${unit}`;
+  // 値がない（0 行の平均・合計など）ときは、単位だけにしない
+  const middle = spec.middle ? put(spec.middle) : missing || nv.vars.値 === "" ? "—" : `${nv.vars.値}${unit}`;
   const bottom = spec.bottom ? put(spec.bottom)
-    : missing || (whole !== undefined ? `絞り込み中（全体 ${wholeText}${unit}）` : nv.diff !== null ? `${spec.reference} ${nv.vars.比べる値}（${nv.vars.差}）` : "");
+    : missing || (whole !== undefined ? `絞り込み中（全体 ${wholeText ? `${wholeText}${unit}` : "—"}）` : nv.diff !== null ? `${spec.reference} ${nv.vars.比べる値}（${nv.vars.差}）` : "");
   const rule = ruleFor(spec.rules, nv.value, nv.diff);
   const color = look?.color ?? (rule?.color || undefined);
   const background = look?.background ?? (rule?.background || undefined);
@@ -144,9 +149,10 @@ export function GaugeBody({ p, a }: { p: Panel; a: Answer }) {
   const n = numOf(raw);
   const v = n === null ? null : n * g.factor;
   const max = gaugeMax(g, a.columns, a.rows[0]);
+  const unit = g.unit || metricUnit(p);
   const lo = g.min;
   const hi = max > lo ? max : lo + 1;
-  const text = v === null ? (g.value && vi < 0 ? `列「${g.value}」なし` : "—") : `${fmtDigits(v, g.digits)}${g.unit ? ` ${g.unit}` : ""}`;
+  const text = v === null ? (g.value && vi < 0 ? `列「${g.value}」なし` : "—") : `${fmtDigits(v, g.digits)}${unit ? ` ${unit}` : ""}`;
   const share = v === null ? 0 : Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
   const col = (v !== null ? bandColor(g, v) : null) ?? palette().series[0];
   if (g.style === "bar") {
@@ -219,6 +225,8 @@ function Meter({ g, value, lo, hi, text, color, title }: { g: GaugeSpec; value: 
 
 // ---- 表 --------------------------------------------------------------------------------------------
 
+const sameColumns = (a: string[], b: string[]) => a.length === b.length && a.every((c, i) => c === b[i]);
+
 export function TableBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }) {
   const items = useMemo(() => (p.script.trim() ? rowObjects(a.columns, a.rows.slice(0, TABLE_STYLE_ROWS)) : null), [a, p.script]);
   const { looks: scripted, error } = useLooks(p.script, items);
@@ -229,11 +237,12 @@ export function TableBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
   const [menu, setMenu] = useValueMenu();
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <TablePanel columns={a.columns} rows={a.rows} marked={marked} clickable={clickable} looks={looks}
+      <TablePanel columns={a.columns} rows={a.rows} widthRows={r?.base && sameColumns(r.base.columns, a.columns) ? r.base.rows : undefined} marked={marked} clickable={clickable} looks={looks}
         onPick={(row, add) => (p.data ? st.selectRows(p, [row], add) : pickRow(p, a, row))}
         onContext={(row, column, x, y) => setMenu({ rows: [row], column, x, y })} />
       <ValueMenu p={p} a={a} at={menu} onClose={() => setMenu(null)} />
-      {r?.base ? <Note className="pt-1">{a.rows.length.toLocaleString("ja-JP")} 行（全体 {r.base.rows.length.toLocaleString("ja-JP")} 行から絞り込み）</Note> : null}
+      {/* データのパネルは行の数をいつも出す（絞り込んだときに表の高さが変わらないように） */}
+      {p.data || r?.base ? <Note className="tableCount h-5 shrink-0 overflow-hidden pt-1 leading-4 whitespace-nowrap">{a.rows.length.toLocaleString("ja-JP")} 行{r?.base ? `（全体 ${r.base.rows.length.toLocaleString("ja-JP")} 行から絞り込み）` : ""}</Note> : null}
       {error ? <Note className="pt-1 text-destructive">{error}</Note> : null}
     </div>
   );
@@ -265,6 +274,8 @@ export function ChartBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
   }, [keys, looks, ruled]);
   const [menu, setMenu] = useValueMenu();
   const selected = p.data ? r?.marked ?? NONE : pickedRows(p, a);
+  // 項目を選んでいないグラフ（1 つの値だけ）は、意味のない棒にせず理由を
+  if (p.data && p.build && !p.build.records && !p.build.group) return <Note className="noGroup m-auto text-center">項目の列が未選択（「編集…」の「項目」で選択）</Note>;
   // 絞り込んだときは全体を薄く重ねる（列が同じとき）
   const base = r?.base && r.base.columns.join("\u0001") === a.columns.join("\u0001") ? r.base.rows : null;
   return (
@@ -463,6 +474,8 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
     }
   };
   useEffect(() => { if (!byExtent) ctl.current?.setExtentFilter(false); }, [byExtent]);
+  // 印のない組（0 件など）しかなければ、空の凡例の枠を出さない
+  const keyed = legend.filter((g) => g.heat || g.items.length);
   const rowsAll = a.rows.length + layers.reduce((n, { lp }) => n + (results[lp.id]?.answer?.rows.length ?? 0), 0);
   const pop = popup ? inputs.find((x) => x.key === popup.hit.key) : undefined;
   const popRow = pop?.data.rows[popup!.hit.row];
@@ -516,7 +529,7 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button variant={showLegend ? "secondary" : "ghost"} size="icon-xs" aria-pressed={showLegend} title="凡例" aria-label="凡例" disabled={!legend.length}
+          <Button variant={showLegend ? "secondary" : "ghost"} size="icon-xs" aria-pressed={showLegend} title="凡例" aria-label="凡例" disabled={!keyed.length}
             onClick={() => setShowLegend(!showLegend)}><ListIcon /></Button>
         </div>
         {drawAsk ? (
@@ -526,7 +539,7 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
           </div>
         ) : null}
         {measure ? <div className="mapMeasure pointer-events-none absolute bottom-1.5 left-1/2 z-10 -translate-x-1/2 rounded border bg-card/90 px-2 py-0.5 text-xs font-medium shadow-xs">{measure}</div> : null}
-        {showLegend && legend.length ? <MapLegend groups={legend} /> : null}
+        {showLegend && keyed.length ? <MapLegend groups={keyed} /> : null}
         {pop && popRow ? <MapPopup columns={pop.data.columns} row={popRow} at={popup!} box={box.current} title={multi ? pop.title ?? p.title : p.title} onClose={() => setPopup(null)} /> : null}
         {tip ? <div className="pointer-events-none absolute z-10 max-w-64 rounded border bg-popover px-2 py-1 text-xs whitespace-pre-wrap shadow" style={{ left: tip.x + 12, top: tip.y + 12 }}>{tip.text}</div> : null}
         {typeof specs === "string" && !inputs.length ? <div className="absolute inset-0 flex items-center justify-center p-3"><Note className="rounded bg-card/90 px-2 py-1">{specs}</Note></div>

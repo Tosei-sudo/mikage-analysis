@@ -136,12 +136,20 @@ function RangeInputs({ type, lo, hi, set, min, max }: { type: "number" | "date";
   const [a, setA] = useState(lo);
   const [b, setB] = useState(hi);
   useEffect(() => { setA(lo); setB(hi); }, [lo, hi]);
-  const apply = () => { if (a !== lo || b !== hi) set(a, b); };
+  const apply = (x = a, y = b) => { if (x !== lo || y !== hi) set(x, y); };
+  // 日付は選んだときに絞る（年を打っている途中の 0002 年などでは絞らない）。数は Enter か欄を離れたとき
+  const typed = (x: string, y: string, v: string) => {
+    setA(x);
+    setB(y);
+    if (type === "date" && /^[1-9]\d{3}-/.test(v)) apply(x, y);
+  };
+  const field = { type, min, max, className: cn("h-7 flex-1 text-xs", type === "date" ? "min-w-[7.25rem]" : "min-w-0"), onBlur: () => apply() };
   return (
-    <form className="flex flex-wrap items-center gap-1" onSubmit={(e) => { e.preventDefault(); apply(); }}>
-      <Input type={type} className={cn("h-7 flex-1 text-xs", type === "date" ? "min-w-[7.25rem]" : "min-w-0")} value={a} min={min} max={max} placeholder={type === "number" ? min ?? "下限" : undefined} aria-label="から" onChange={(e) => setA(e.target.value)} onBlur={apply} />
+    // 欄が 2 つで送るボタンのないフォームは Enter で送られないので、Enter はここで受ける
+    <form className="flex flex-wrap items-center gap-1" onSubmit={(e) => e.preventDefault()} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && e.target instanceof HTMLInputElement) apply(); }}>
+      <Input {...field} value={a} placeholder={type === "number" ? min ?? "下限" : undefined} aria-label="から" onChange={(e) => typed(e.target.value, b, e.target.value)} />
       <span className="text-xs text-muted-foreground">〜</span>
-      <Input type={type} className={cn("h-7 flex-1 text-xs", type === "date" ? "min-w-[7.25rem]" : "min-w-0")} value={b} min={min} max={max} placeholder={type === "number" ? max ?? "上限" : undefined} aria-label="まで" onChange={(e) => setB(e.target.value)} onBlur={apply} />
+      <Input {...field} value={b} placeholder={type === "number" ? max ?? "上限" : undefined} aria-label="まで" onChange={(e) => typed(a, e.target.value, e.target.value)} />
       {lo || hi ? <Button type="button" variant="ghost" size="icon-xs" aria-label="範囲を消す" title="範囲を消す" onClick={() => set("", "")}><XIcon /></Button> : null}
     </form>
   );
