@@ -518,8 +518,11 @@ describe("雲量マップ", () => {
     const view = map2().locator(".ol-viewport");
     const r = (await view.boundingBox())!;
     await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
-    for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -300);
-    await box().locator(".cloudMoved").waitFor({ timeout: 10_000 });
+    // 続けて回すと 1 回分（1 段）にまとまることがある（1 段では範囲が 4 分の 1 ちょうどで、印の出る前）ので、間を空けて出るまで回す
+    await expect.poll(async () => {
+      await page.mouse.wheel(0, -300);
+      return box().locator(".cloudMoved").count();
+    }, { timeout: 10_000, interval: 400 }).toBe(1);
     const before = asked.length;
     await box().locator(".cloudLoad").click();
     await expect.poll(() => asked.length).toBeGreaterThan(before);

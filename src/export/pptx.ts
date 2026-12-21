@@ -240,8 +240,54 @@ export function pictureDeck(png: string, w: number, h: number, t: DeckText, into
   return pptx;
 }
 
+/** 文字の幅の見当（11 ポイントのインチ。全角は 1、英大文字は 0.75、ほかの半角は 0.6 文字分）。 */
+const textInch = (s: string) => [...s].reduce((n, ch) => n + (/[A-Z_]/.test(ch) ? 0.75 : ch.charCodeAt(0) < 0x2e80 ? 0.6 : 1), 0) * (11 / 72);
+const CELL_PAD = 0.22;
+const LINE_H = 0.19;
+
+/**
+ * 表を 1 枚のスライドに収める: 列の幅を中身の長さで分け、折り返しを数えて、下にはみ出す前までの行にする
+ * （はみ出すと、下の書き出した時刻に重なる）。長い文字は 3 行ほどで省く。
+ */
+export function fitTable(head: string[], rows: string[][]): { rows: string[][]; colW: number[] } {
+  const width = SLIDE.w - 0.8;
+  const height = SLIDE.h - 0.6 - 1.2;
+  const want = head.map((h, c) => Math.min(3.4, Math.max(0.6, textInch(h) + CELL_PAD, ...rows.map((r) => textInch(r[c] ?? "") + CELL_PAD))));
+  const sum = want.reduce((n, x) => n + x, 0);
+  const least = Math.min(1, width / head.length);
+  // 入りきらなければ、狭い列はそのまま、広い列を縮める
+  let colW = want;
+  if (sum > width) {
+    const slack = want.map((w) => Math.max(0, w - least));
+    const over = (sum - width) / (slack.reduce((n, x) => n + x, 0) || 1);
+    colW = want.map((w, c) => w - slack[c] * over);
+  }
+  const room = (c: number) => Math.max(0.2, colW[c] - CELL_PAD);
+  const clip = (s: string, c: number) => {
+    if (textInch(s) <= room(c) * 2.7) return s;
+    let out = "";
+    let n = 0;
+    for (const ch of s) {
+      n += textInch(ch);
+      if (n > room(c) * 2.6) break;
+      out += ch;
+    }
+    return `${out}…`;
+  };
+  const tall = (r: string[]) => Math.max(1, ...r.map((v, c) => Math.ceil(textInch(v) / room(c)))) * LINE_H + 0.1;
+  let left = height - tall(head);
+  const out: string[][] = [];
+  for (const row of rows) {
+    const r = row.map(clip);
+    left -= tall(r);
+    if (left < 0) break;
+    out.push(r);
+  }
+  return { rows: out, colW };
+}
+
 /** 表の 1 枚（fill でますを塗る）。 */
-export function tableDeck(head: string[], rows: string[][], t: DeckText, fill?: (r: number, c: number) => string | null, into?: PptxGenJS): PptxGenJS {
+export function tableDeck(head: string[], rows: string[][], t: DeckText, fill?: (r: number, c: number) => string | null, into?: PptxGenJS, colW?: number[]): PptxGenJS {
   const { pptx, slide, body } = deck(t, into);
   const cell = (text: string, o: PptxGenJS.TableCellProps = {}) => ({ text, options: { fontFace: FONT, fontSize: 11, color: INK, valign: "middle" as const, ...o } });
   const data: PptxGenJS.TableRow[] = [
@@ -251,7 +297,8 @@ export function tableDeck(head: string[], rows: string[][], t: DeckText, fill?: 
       return cell(v, { bold: c === 0, ...(f ? { fill: { color: hex(f) } } : {}) });
     })),
   ];
-  slide.addTable(data, { x: body.x, y: body.y, w: Math.min(body.w, head.length * 1.9), colW: head.map(() => Math.min(body.w, head.length * 1.9) / head.length), border: { type: "solid", color: "D5D9E0", pt: 0.75 }, autoPage: false });
+  const widths = colW ?? head.map(() => Math.min(body.w, head.length * 1.9) / head.length);
+  slide.addTable(data, { x: body.x, y: body.y, w: widths.reduce((n, x) => n + x, 0), colW: widths, border: { type: "solid", color: "D5D9E0", pt: 0.75 }, autoPage: false });
   return pptx;
 }
 

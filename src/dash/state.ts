@@ -889,15 +889,14 @@ export function selectRows(p: Panel, rows: number[], add = false, extent = false
     status("この結果では選択不可（データと同じ名前の列なし）", "warn");
     return;
   }
-  if (add && own && !own.extent && !extent) {
-    const key = (t: unknown[]) => JSON.stringify(t);
+  // もう選んでいるものをもう一度押したら外す。何行かをまとめた棒・行も同じ（範囲・地図の囲みは 1 件のときだけ。何件もなら足す・選び直すだけ）
+  if (own && !extent) {
+    const key = (t: unknown[]) => JSON.stringify(t, (_k, v) => (typeof v === "bigint" ? String(v) : v));
     const had = new Set(own.tuples.map(key));
     const clicked = new Set(tuples.map(key));
-    // 1 つだけ押して、もう選んでいたら外す（範囲・囲みは足すだけ）
-    if (tuples.length === 1 && had.has(key(tuples[0]))) tuples = own.tuples.filter((t) => !clicked.has(key(t)));
-    else tuples = [...own.tuples, ...tuples.filter((t) => !had.has(key(t)))];
-  } else if (!add && own && !extent && tuples.length === 1 && own.tuples.length === 1 && JSON.stringify(own.tuples[0]) === JSON.stringify(tuples[0])) {
-    tuples = [];
+    const again = clicked.size > 0 && (clicked.size === 1 || (!range && p.kind !== "map")) && [...clicked].every((k) => had.has(k));
+    if (add && !own.extent) tuples = again ? own.tuples.filter((t) => !clicked.has(key(t))) : [...own.tuples, ...tuples.filter((t) => !had.has(key(t)))];
+    else if (!add && again && clicked.size === had.size) tuples = [];
   }
   const sel: Selection | null = tuples.length
     ? { panel: p.id, data: p.data, dims, tuples, where: whereOf(dims, tuples, binsOf(p)), label: extent ? `地図の表示範囲（${tuples.length.toLocaleString("ja-JP")} 件）` : labelOf(dims, tuples, d.key, range && !(add && own)), extent }
