@@ -15,8 +15,19 @@ const WORK = `http://127.0.0.1:${MOCK_PORT}/arcgis/rest/services/Work/FeatureSer
 const H = 3_600_000;
 const SUZUKI = "e2e分担-suzuki";
 const SATO = "e2e分担-sato";
-// 模擬サーバーの観測記録の記録者（OPTX1_20261214_0130 に 2 件、作成 1797229800000）
+// 模擬サーバーの観測記録の記録者。サンプルの画像の名前は作った日で変わるので、2 件記録した画像と作成の時刻は立てたサーバーから読む
 const MOCK = "モック";
+const OBS = `http://127.0.0.1:${MOCK_PORT}/arcgis/rest/services/Observations/FeatureServer/0`;
+let image = "";
+async function sampleImage(): Promise<{ image: string; created: number }> {
+  const q = new URLSearchParams({ where: `OBSERVER = '${MOCK}'`, outFields: "IMAGE_ID,CREATED_AT", f: "json" });
+  const got = (await (await fetch(`${OBS}/query?${q}`)).json()) as { features: { attributes: { IMAGE_ID: string; CREATED_AT: number } }[] };
+  const rows = got.features.map((x) => x.attributes);
+  const first = rows[0].IMAGE_ID;
+  const same = rows.filter((x) => x.IMAGE_ID === first);
+  expect(same.length).toBe(2);
+  return { image: first, created: Math.min(...same.map((x) => x.CREATED_AT)) };
+}
 let browser: Browser;
 let page: Page;
 let server: ChildProcess;
@@ -53,16 +64,19 @@ const people = async () => (await box().locator(".workPerson").evaluateAll((els)
 
 beforeAll(async () => {
   const now = Date.now();
+  const sample = await sampleImage();
+  const created = sample.created;
+  image = sample.image;
   const row = (image: string, who: string, status: string, taken: number, updated: number, done: number | null = null) => ({
     attributes: { IMAGE_ID: image, IMAGE_NAME: image, ASSIGNEE: who, STATUS: status, TAKEN_AT: taken, DONE_AT: done, UPDATED_DATE: updated, CREATED_DATE: taken },
   });
   await edit("deleteFeatures", { where: `ASSIGNEE IN (${MINE})` });
   await edit("addFeatures", {
     features: JSON.stringify([
-      row("OPTX1_20261214_0130", MOCK, "作業中", 1797229800000 - H, 1797229800000 - H),
+      row(image, MOCK, "作業中", created - H, created - H),
       row("SARY1_20261215_2048", SUZUKI, "保留", now - 80 * H, now - 60 * H),
       row("OPTX2_20261216_0142", SATO, "保留", now - 10 * H, now - 3 * H),
-      row("OPTX1_20261214_0130", SATO, "作業中", now - 2 * H, now - 2 * H),
+      row(image, SATO, "作業中", now - 2 * H, now - 2 * H),
       row("OPTX1_20261218_0130", SATO, "完了", now - 50 * H, now - 30 * H, now - 30 * H),
     ]),
   });
@@ -116,10 +130,10 @@ describe("分担の状況", () => {
     await box().getByRole("radio", { name: "画像ごと" }).click();
     const order = await box().locator(".workImageRow").evaluateAll((els) => els.map((e) => e.getAttribute("data-image")));
     expect(order.indexOf("SARY1_20261215_2048")).toBeLessThan(order.indexOf("OPTX2_20261216_0142"));
-    expect(order.indexOf("OPTX2_20261216_0142")).toBeLessThan(order.indexOf("OPTX1_20261214_0130"));
+    expect(order.indexOf("OPTX2_20261216_0142")).toBeLessThan(order.indexOf(image));
     // 完了だけの画像は出ない
     expect(order).not.toContain("OPTX1_20261218_0130");
-    const both = await box().locator(".workImageRow[data-image=OPTX1_20261214_0130]").innerText();
+    const both = await box().locator(`.workImageRow[data-image=${image}]`).innerText();
     expect(both).toContain(MOCK);
     expect(both).toContain(SATO);
     await box().getByRole("radio", { name: "人ごと" }).click();
