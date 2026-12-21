@@ -44,6 +44,9 @@ import { Talk } from "./views/Talk";
 // 見せ方（地図の分析・ネットワーク図）
 import { SpatialBody, SpatialFields } from "./views/SpatialView";
 import { NetworkBody, NetworkFields } from "./views/NetworkView";
+// 見せ方（時計）
+import { ClockIcon } from "lucide-react";
+import { ClockFields, ClockView } from "./views/Clock";
 // 観測記録と基礎情報
 import { ObsFlowFields, ObsFlowView } from "./views/ObsFlow";
 
@@ -110,6 +113,7 @@ const BODIES: Record<string, ComponentType<ViewProps>> = {
   talk: Talk,
   spatial: SpatialBody,
   network: NetworkBody,
+  clock: ClockView,
 };
 
 /** 部品の見え方の編集欄（あるものだけ。1 行 1 部品）。 */
@@ -139,6 +143,7 @@ const FIELDS: Record<string, ComponentType<ViewFieldsProps>> = {
   // 見せ方
   spatial: SpatialFields,
   network: NetworkFields,
+  clock: ClockFields,
 };
 
 /** 「パネルを追加 ▸ MIKAGE の表示」のアイコン（なければ目。1 行 1 部品）。 */
@@ -171,6 +176,7 @@ export const VIEW_ICONS: Record<string, ReactNode> = {
   talk: <MessagesSquareIcon />,
   spatial: <MapPinnedIcon />,
   network: <NetworkIcon />,
+  clock: <ClockIcon />,
 };
 
 export const viewIcon = (id: string): ReactNode => VIEW_ICONS[id] ?? <EyeIcon />;
