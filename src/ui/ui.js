@@ -13,6 +13,7 @@ import { fit, loop, readColors, refresh, select } from "../graph/graph.js";
 import { edgesCsv, graphPng, graphPptx, nodesCsv } from "./graph-export";
 import { onIcons } from "../icons/prefs";
 import { onImageReady } from "../icons/icons";
+import { chooseDrawWay, drawNote, drawWay } from "../map/gpu";
 import { el, fmt } from "../core/util.js";
 import * as G from "./graph/state";
 
@@ -246,6 +247,7 @@ export async function signInAll() {
 }
 /** 「このツールについて」: 版・動き方・同梱したライブラリとライセンスの全文。 */
 export function about() {
+  const note = el("span", { text: drawNote() });
   modal("このツールについて", [
     el("p", {}, el("b", { text: "MIKAGE 統合データ分析" }), el("span", { class: "note", text: ` 版 ${__MIKAGE_ANALYSIS_VERSION__}` })),
     el("p", { class: "note", text: !mikage.on
@@ -254,6 +256,10 @@ export function about() {
         ? "MIKAGE から起動中。設定ファイルは MIKAGE のものを使い、サーバーからは MIKAGE が発行したトークンでこのページから直接取得（読み取りのみ。直接取得できないサーバーは MIKAGE 経由）。MIKAGE を閉じるとトークンの更新不可"
         : "MIKAGE から起動中。設定ファイルは MIKAGE のものを使い、サーバーからの取得も MIKAGE 経由（読み取りのみ）。MIKAGE を閉じると取得不可" }),
     mikage.on && wayLines.value.length ? el("p", { class: "note", text: `通信: ${wayLines.value.join(" / ")}` }) : null,
+    el("p", { class: "note" }, "ダッシュボードの地図の描画: ", note, " ",
+      el("select", { "aria-label": "地図の描画", style: "font-size:12px;height:24px;padding:0 4px", onchange: (e) => { chooseDrawWay(e.target.value); note.textContent = drawNote(); } },
+        el("option", { value: "auto", text: "自動（GPU があれば WebGL）", selected: drawWay.peek() === "auto" }),
+        el("option", { value: "canvas", text: "Canvas だけ", selected: drawWay.peek() === "canvas" }))),
     el("p", { class: "note", text: "取得したデータはこのページの中のみにあり、閉じると消去。残すには「作業データを保存」。使い方は MIKAGE のヘルプ「データを分析する（統合データ分析）」" }),
     el("p", { text: "同梱したライブラリ: SQLite（@sqlite.org/sqlite-wasm）・Oxigraph・React・shadcn/ui（Radix UI・Tailwind CSS）・OpenLayers・ol-mapbox-style ほか。ライセンスの全文:" }),
     el("pre", { class: "licenses", text: licenses }),
