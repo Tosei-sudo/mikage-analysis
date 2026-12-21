@@ -184,9 +184,18 @@ describe("入力の部品（3 段目）", () => {
     await sat.selectOption(name);
     await box.locator("input[aria-label=理由]").fill("e2e の障害");
     await box.locator("label.check", { hasText: "撮像停止" }).click();
+    // 小数を 1 文字ずつ打っても、そのとおり。読めない値は保存できず、わけが出る
+    const angle = box.locator("input[aria-label=オフナディア角の上限]");
+    await angle.pressSequentially("22.5");
+    expect(await angle.inputValue()).toBe("22.5");
+    const perDay = box.locator("input[aria-label='1 日の撮像回数の上限']");
+    await perDay.fill("2.5");
+    await box.getByText("1 日の撮像回数の上限は整数で").waitFor({ timeout: 10_000 });
+    expect(await box.locator(".saveOutage").isDisabled()).toBe(true);
+    await perDay.fill("");
     await box.locator(".saveOutage").click();
-    await expect.poll(async () => (await rows("Satellites/FeatureServer/3", "OUTAGE_REASON='e2e の障害'")).map((x) => [x.SAT_NAME, x.STOP_IMAGING, x.RECOVERED_AT ?? null]), { timeout: 30_000 })
-      .toEqual([[name, 1, null]]);
+    await expect.poll(async () => (await rows("Satellites/FeatureServer/3", "OUTAGE_REASON='e2e の障害'")).map((x) => [x.SAT_NAME, x.STOP_IMAGING, x.LIMIT_OFF_NADIR, x.RECOVERED_AT ?? null]), { timeout: 30_000 })
+      .toEqual([[name, 1, 22.5, null]]);
     const item = box.locator("li[data-outage]", { hasText: "e2e の障害" });
     await item.waitFor({ timeout: 30_000 });
     expect(await item.locator(".outageStatus").textContent()).toBe("発生中");
@@ -199,6 +208,12 @@ describe("入力の部品（3 段目）", () => {
     await box.locator("label.check", { hasText: "復旧済みも表示" }).click();
     await item.waitFor({ timeout: 30_000 });
     expect(await item.locator(".outageStatus").textContent()).toBe("復旧済み");
+    await item.getByRole("checkbox").click();
+    await box.getByRole("button", { name: "削除…" }).click();
+    // 選び直したら、削除の確認は初めから
+    await box.locator(".deleteOutage").waitFor();
+    await item.getByRole("checkbox").click();
+    expect(await box.locator(".deleteOutage").count()).toBe(0);
     await item.getByRole("checkbox").click();
     await box.getByRole("button", { name: "削除…" }).click();
     await box.locator(".deleteOutage").click();
