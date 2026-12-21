@@ -74,6 +74,7 @@ export const VIEW_PARTS: ViewPart[] = [
   { id: "talk", label: "ミカゲと話す", hint: "質問を打つと MIKAGE の生成 AI が表から答える（数・表・グラフ）。答えはパネルとして残せる（MIKAGE の生成 AI の設定があるとき）", group: "general", size: [6, 9], mikage: false, target: null },
   { id: "spatial", label: "空間・時空間の分析", hint: "データの行で、地図の画面の「分析」の 7 つ（ホットスポット・エマージング・共起・ノックス・K 関数・マンテル）を計算。期間・ほかのパネルの選択で絞った行で計算し直し、格子・組・ますを押すとその行を選んでほかのパネルを絞る", group: "general", size: [6, 8], mikage: false, target: null },
   { id: "network", label: "ネットワーク図", hint: "データの列の値を点、同じ行の値どうしを線にした図（個体と画像・依頼と衛星など）。点を押すとその行を選んでほかのパネルを絞り、ほかの選択で絞る・強調する", group: "general", size: [6, 8], mikage: false, target: null },
+  { id: "clock", label: "時計", hint: "アナログかデジタルの時計。都市・時間帯を足すと世界時計に（12 個まで。時差・日付・昼夜の色、夏時間は自動。時刻はこの PC の時計）", group: "general", size: [4, 4], mikage: false, target: null },
 ];
 
 export const viewPart = (id: string | undefined): ViewPart | null => VIEW_PARTS.find((x) => x.id === id) ?? null;
