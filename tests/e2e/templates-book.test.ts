@@ -57,6 +57,11 @@ const troubles = async () => page.evaluate(() => {
   return [...list(d.dataResults.value as R), ...list(d.results.value as R)];
 });
 
+const ready = async () => {
+  await page.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
+  await page.click("#viewDashboard");
+};
+
 beforeAll(async () => {
   const url = await start();
   browser = await chromium.launch();
@@ -67,8 +72,7 @@ beforeAll(async () => {
     if (w) writes.push(w);
   });
   await page.goto(url);
-  await page.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
-  await page.click("#viewDashboard");
+  await ready();
 });
 afterAll(async () => {
   await browser?.close();
@@ -143,6 +147,99 @@ describe("現場の作業", () => {
     }, cards);
     // イベントと記録の組ごとに 1 行なので、イベントごとの数を足すと全部
     expect(counts.reduce((a, b) => a + b, 0)).toBe(all);
+  });
+});
+
+describe("観測と分析", () => {
+  // サンプルの記録は 2 件（個体・地名なし）なので、個体「□□」（組織 ORG-SAMPLE03 と 04 に紐付け）の横須賀港の記録と通報を足す
+  const REST = () => `http://127.0.0.1:${process.env.MOCK_PORT || 8790}/arcgis/rest/services`;
+  const RECORD = "OBS-E2E-SHEET";
+  const edit = async (layer: string, op: "addFeatures" | "deleteFeatures", form: Record<string, string>) => {
+    const r = await fetch(`${REST()}/${layer}/${op}`, { method: "POST", body: new URLSearchParams({ ...form, f: "json" }) });
+    if (!r.ok) throw new Error(`${layer}/${op}: ${r.status}`);
+  };
+  const clean = async () => {
+    for (const layer of ["Observations/FeatureServer/0", "Alerts/FeatureServer/2"]) await edit(layer, "deleteFeatures", { where: `OBS_ID = '${RECORD}'` });
+  };
+  /** 前のテストで読んだ表は残っているので、ページを開き直す。 */
+  const again = async () => {
+    await page.reload();
+    await ready();
+  };
+  beforeAll(async () => {
+    await clean();
+    const at = Date.now() - 2 * 86_400_000;
+    await edit("Observations/FeatureServer/0", "addFeatures", {
+      features: JSON.stringify([{
+        attributes: {
+          OBS_ID: RECORD, IMAGE_TIME: at, OBJECT_ID: "E2E-THING", OBJECT_NAME: "□□", MEMBER_ID: "00000000-0000-0000-0000-000000002329", KIND: "船舶 > 支援船 > 〇〇級",
+          PRESENT: 1, ACTIVITY: "停泊", NAMED_AREA_OBJECTID: 2, SATELLITE: "OPT-X1", OBSERVER: "e2e",
+        },
+        geometry: { x: 139.71, y: 35.27 },
+      }]),
+    });
+    await edit("Alerts/FeatureServer/2", "addFeatures", {
+      features: JSON.stringify([{ attributes: { OBS_ID: RECORD, REPORT_NAME: "速報", TEXT: "□□ を確認", REPORTED_AT: at + 3_600_000, REPORTED_BY: "e2e", MANUAL: 0, ITEM_TYPE: "observation" } }]),
+    });
+    await again();
+  });
+  afterAll(async () => {
+    await clean();
+    await again();
+  });
+
+  /** 木（t1）の 1 つを選んで、問い終えた答え。 */
+  const pick = async (label: string): Promise<R> => {
+    await page.locator("section[data-panel=t1] .treeRow", { hasText: label }).getByText(label).first().click({ timeout: 15_000 });
+    await page.waitForFunction((x) => document.body.innerText.includes(`= ${x}`), label);
+    await settled();
+    return results();
+  };
+  const column = (r: R, id: string, name: string) => r[id].answer!.rows.map((x) => x[r[id].answer!.columns.indexOf(name)]);
+
+  it.each(["unusualMoves", "whenWhere"])("%s: どのデータ・パネルも問える", async (id) => {
+    await make(id);
+    expect(await troubles()).toEqual([]);
+  });
+
+  it("個体カルテ: 分類のツリーで個体を選ぶと、どのパネルもその個体の記録だけに。動きの線も", async () => {
+    const all = await make("memberSheet");
+    expect(await troubles()).toEqual([]);
+    expect(all.t4.answer!.rows.length).toBeGreaterThan(1);
+    const r = await pick("□□");
+    for (const id of ["t2", "t3", "t4"]) expect(column(r, id, "OBS_ID"), id).toEqual([RECORD]);
+    expect(r["t3~track"].answer!.rows.length).toBe(1);
+  });
+
+  it("地名カルテ: 地名を選ぶと、カード・記録・最後の画像・通報がその地名だけに", async () => {
+    const all = await make("areaSheet");
+    expect(await troubles()).toEqual([]);
+    expect(all.t2.answer!.rows.length).toBeGreaterThan(1);
+    expect(column(all, "t6", "通報文")).toContain("□□ を確認");
+    const r = await pick("長浦港");
+    expect(column(r, "t2", "名前")).toEqual(["長浦港"]);
+    expect(column(r, "t4", "地名")).toEqual(["長浦港"]);
+    expect([r.t5.answer!.rows.length, r.t6.answer!.rows.length]).toEqual([0, 0]);
+  });
+
+  it("組織ごとの動き: 組織を選ぶと、その組織の記録だけに（上の組織には下の組織の分も）", async () => {
+    const all = await make("orgMoves");
+    expect(await troubles()).toEqual([]);
+    expect(column(all, "t5", "OBS_ID")).toEqual([RECORD]);
+    expect(new Set(column(all, "t3", "組織"))).toEqual(new Set(["サンプル海軍", "第2支援群", "サンプル造船"]));
+    const r = await pick("第1支援群");
+    expect(column(r, "t2", "名前")).toEqual(["第1支援群"]);
+    expect(r.t5.answer!.rows).toEqual([]);
+  });
+
+  it("建物の状態: 変更記録を押すと、その建物だけに（立体の対象も）", async () => {
+    const all = await make("buildingState");
+    expect(await troubles()).toEqual([]);
+    expect(all.t3.answer!.rows.length).toBeGreaterThan(1);
+    await page.locator("section[data-panel=t4]").getByText("隣の建物（サンプル）").first().click();
+    await page.waitForFunction(() => document.querySelector("section[data-panel=t5]")?.textContent?.includes("BLD-0002"), null, { timeout: 30_000 });
+    await settled();
+    expect(column(await results(), "t3", "BUILDING_ID")).toEqual(["BLD-0002"]);
   });
 });
 
