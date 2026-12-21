@@ -148,6 +148,8 @@ export class PanelMap {
   private groups = new Map<string, Group>();
   private base: { layer: BaseLayer; drop: () => void } | null = null;
   private baseFor = "";
+  /** 外した層の後片付け（次のコマを描いてから）。 */
+  private doomed: (() => void)[] = [];
   /** 寄せた問い・答え（同じなら寄せ直さない）。 */
   private fitted = "";
   private fittedData = "";
@@ -312,6 +314,7 @@ export class PanelMap {
     });
     this.modify.setActive(false);
     this.map.addInteraction(this.modify);
+    this.map.on("postrender", () => this.sweep());
     this.map.on("moveend", () => {
       if (this.byExtent) this.extentRows();
       this.tellExtent();
@@ -797,8 +800,18 @@ export class PanelMap {
   private dropLayers(g: Group): void {
     for (const l of g.layers) {
       this.map.removeLayer(l);
-      l.dispose();
+      // WebGL は持てる数に限りがあるので、作り直す層のためにすぐ返す
+      if (l instanceof GlMarks) l.release();
+      this.doomed.push(() => l.dispose());
     }
+  }
+
+  /**
+   * 外した層を捨てる。OpenLayers は次のコマを描くまで前のコマの層を調べる（マウスを動かした・文字の形を読めた）ので、
+   * 外してすぐ捨てると、空の層を調べてエラーになる。
+   */
+  private sweep(): void {
+    for (const drop of this.doomed.splice(0)) drop();
   }
 
   private fit(): void {
@@ -901,7 +914,7 @@ export class PanelMap {
   private dropBase(): void {
     if (!this.base) return;
     this.map.removeLayer(this.base.layer);
-    this.base.drop();
+    this.doomed.push(this.base.drop);
     this.base = null;
   }
 
@@ -920,6 +933,8 @@ export class PanelMap {
     this.offWay();
     for (const g of this.groups.values()) this.dropLayers(g);
     this.groups.clear();
+    // 画面から外したので、もう次のコマは来ない
+    this.sweep();
   }
 }
 
