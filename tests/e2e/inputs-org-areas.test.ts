@@ -201,8 +201,10 @@ describe("入力「共有の関心地域」", () => {
       await part.locator(".shapeText:has-text('（描いた形）')").waitFor();
       await page.click(".mapDrawAsk button:has-text('終わる')");
       await part.locator("input[aria-label=よみがな]").fill("いーつーいーあたらしいみなと");
-      await part.locator(".orgAreaSave").click();
-      await said("「e2e 新しい港」を更新");
+      // 更新のあと、部品はこの地域と画像を読み直す。読み終わるまで待つ（先に後片付けで消すと「この地域はもうない」（400）になる）
+      const reread = page.waitForResponse(/\/input\/org_areas\/get$/)
+        .then(() => page.waitForRequest(/\/input\/org_areas\/images$/)).then((r) => r.response());
+      await Promise.all([reread, part.locator(".orgAreaSave").click().then(() => said("「e2e 新しい港」を更新"))]);
       const now = (await rowsOf(AREAS, `OBJECTID = ${oid}`))[0];
       expect(now.attributes.NAME_KANA).toBe("いーつーいーあたらしいみなと");
       expect(now.geometry!.rings![0]).toHaveLength(corners);
