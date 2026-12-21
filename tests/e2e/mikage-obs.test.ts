@@ -19,6 +19,7 @@ const writes: string[] = [];
  * 8 個体 × 30 日（今日まで）のうち 160 件: 個体 1〜5 は個体 ID つき。分類は 船舶 > 貨物船（1・3・6）・船舶 > 支援船（2・5・7）・
  * 航空機 > 哨戒機（4・8）。日 d・個体 k で、d % 9 = k % 9 は不可（雲）、(d + 2k) % 7 が 5・6 はいない、ほかは在（停泊・航行・荷役）。
  */
+// 日付は日本時間の今日まで（SQLite の 'now' は UTC なので 9 時間足す。足さないと日本時間の 0〜9 時に今日の列がない）
 const DEMO = `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 239),
 v AS (SELECT i, i % 8 + 1 AS k, i / 8 AS d FROM n)
 SELECT i + 1 AS OBJECTID, 'OBS-' || (i + 1) AS OBS_ID,

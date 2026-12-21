@@ -2,8 +2,7 @@
 // （保留が長い人が先）・画像ごとに出し、人・画像を押すとその行を選ぶ。観測記録のデータを足すと、担当にしたあとの記録の数。
 // ページは書かない（読むだけ）。
 import { spawn, type ChildProcess } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { notARead } from "./reads";
@@ -16,11 +15,19 @@ const WORK = `http://127.0.0.1:${MOCK_PORT}/arcgis/rest/services/Work/FeatureSer
 const H = 3_600_000;
 const SUZUKI = "e2e分担-suzuki";
 const SATO = "e2e分担-sato";
-// 模擬サーバーの観測記録の記録者（最初の画像に 2 件。作成は撮像のあと）
+// 模擬サーバーの観測記録の記録者。サンプルの画像の名前は作った日で変わるので、2 件記録した画像と作成の時刻は立てたサーバーから読む
 const MOCK = "モック";
-/** 模擬サーバーの画像（ID と撮像日時は動かした日で変わる）: 観測記録のある最初の画像・保留 2 つ・完了。 */
-const images = (JSON.parse(readFileSync(join(dirname(inject("config")), "files", "catalog", "images.json"), "utf-8")) as { id: string; acquired: number }[]);
-const [SEEN, LONG, SHORT, , FINISHED] = images.map((x) => x.id);
+const OBS = `http://127.0.0.1:${MOCK_PORT}/arcgis/rest/services/Observations/FeatureServer/0`;
+let image = "";
+async function sampleImage(): Promise<{ image: string; created: number }> {
+  const q = new URLSearchParams({ where: `OBSERVER = '${MOCK}'`, outFields: "IMAGE_ID,CREATED_AT", f: "json" });
+  const got = (await (await fetch(`${OBS}/query?${q}`)).json()) as { features: { attributes: { IMAGE_ID: string; CREATED_AT: number } }[] };
+  const rows = got.features.map((x) => x.attributes);
+  const first = rows[0].IMAGE_ID;
+  const same = rows.filter((x) => x.IMAGE_ID === first);
+  expect(same.length).toBe(2);
+  return { image: first, created: Math.min(...same.map((x) => x.CREATED_AT)) };
+}
 let browser: Browser;
 let page: Page;
 let server: ChildProcess;
@@ -57,17 +64,20 @@ const people = async () => (await box().locator(".workPerson").evaluateAll((els)
 
 beforeAll(async () => {
   const now = Date.now();
+  const sample = await sampleImage();
+  const created = sample.created;
+  image = sample.image;
   const row = (image: string, who: string, status: string, taken: number, updated: number, done: number | null = null) => ({
     attributes: { IMAGE_ID: image, IMAGE_NAME: image, ASSIGNEE: who, STATUS: status, TAKEN_AT: taken, DONE_AT: done, UPDATED_DATE: updated, CREATED_DATE: taken },
   });
   await edit("deleteFeatures", { where: `ASSIGNEE IN (${MINE})` });
   await edit("addFeatures", {
     features: JSON.stringify([
-      row(SEEN, MOCK, "作業中", images[0].acquired - H, images[0].acquired - H),
-      row(LONG, SUZUKI, "保留", now - 80 * H, now - 60 * H),
-      row(SHORT, SATO, "保留", now - 10 * H, now - 3 * H),
-      row(SEEN, SATO, "作業中", now - 2 * H, now - 2 * H),
-      row(FINISHED, SATO, "完了", now - 50 * H, now - 30 * H, now - 30 * H),
+      row(image, MOCK, "作業中", created - H, created - H),
+      row("SARY1_20261215_2048", SUZUKI, "保留", now - 80 * H, now - 60 * H),
+      row("OPTX2_20261216_0142", SATO, "保留", now - 10 * H, now - 3 * H),
+      row(image, SATO, "作業中", now - 2 * H, now - 2 * H),
+      row("OPTX1_20261218_0130", SATO, "完了", now - 50 * H, now - 30 * H, now - 30 * H),
     ]),
   });
   const url = await start();
@@ -112,18 +122,18 @@ describe("分担の状況", () => {
     await box().locator(`.workPerson[data-who="${SUZUKI}"] > button`).click();
     await expect.poll(selections).toEqual([]);
     await box().locator(`.workPerson[data-who="${SATO}"] .workImage`).first().click();
-    await expect.poll(async () => (await selections())[0]?.tuples).toEqual([[SHORT]]);
+    await expect.poll(async () => (await selections())[0]?.tuples).toEqual([["OPTX2_20261216_0142"]]);
     await page.evaluate(() => (window as unknown as Win).__analysis.dash.clearSelection());
   });
 
   it("画像ごと: 保留が長い画像が先、画像にだれが", async () => {
     await box().getByRole("radio", { name: "画像ごと" }).click();
     const order = await box().locator(".workImageRow").evaluateAll((els) => els.map((e) => e.getAttribute("data-image")));
-    expect(order.indexOf(LONG)).toBeLessThan(order.indexOf(SHORT));
-    expect(order.indexOf(SHORT)).toBeLessThan(order.indexOf(SEEN));
+    expect(order.indexOf("SARY1_20261215_2048")).toBeLessThan(order.indexOf("OPTX2_20261216_0142"));
+    expect(order.indexOf("OPTX2_20261216_0142")).toBeLessThan(order.indexOf(image));
     // 完了だけの画像は出ない
-    expect(order).not.toContain(FINISHED);
-    const both = await box().locator(`.workImageRow[data-image="${SEEN}"]`).innerText();
+    expect(order).not.toContain("OPTX1_20261218_0130");
+    const both = await box().locator(`.workImageRow[data-image=${image}]`).innerText();
     expect(both).toContain(MOCK);
     expect(both).toContain(SATO);
     await box().getByRole("radio", { name: "人ごと" }).click();
