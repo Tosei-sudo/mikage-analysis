@@ -1,6 +1,6 @@
 // 入力「画像の評価」: 対象の画像を地名ごとに 可・一部・不可（可視率・理由・メモ）で評価して保存（MIKAGE の観測記録の「評価…」と同じ。
 // 地名の切り出し・不可範囲からの案・保存は MIKAGE: mikage/input/review/form・save）。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
@@ -51,12 +51,14 @@ export function ReviewInput({ p, state, wall, targets, call }: InputProps) {
   const [problems, setProblems] = useState<string[]>([]);
   const act = useAct();
   const key = image ? JSON.stringify(image) : "";
+  /** 今の対象（保存の答えが届いたとき、もう別の画像を選んでいれば画面に出さない）。 */
+  const now = useRef(key);
+  now.current = key;
   const load = () => {
     if (!image) return;
     setSaid("");
     setProblems([]);
-    void act.run(async () => {
-      const f = await call<Form>("form", { image });
+    void act.read(() => call<Form>("form", { image }), (f) => {
       setForm(f);
       setRows(f.rows);
     });
@@ -70,11 +72,12 @@ export function ReviewInput({ p, state, wall, targets, call }: InputProps) {
   const put = (k: string, patch: Partial<Row>) => setRows(rows.map((r) => (r.key === k ? { ...r, ...patch } : r)));
   const save = () => void act.run(async () => {
     const v = await call<Saved>("save", { image, rows: rows.map((r) => ({ key: r.key, rating: r.rating, visible: r.visible, reasons: r.reasons, note: r.note })) });
+    status(`画像の評価を保存（${v.image.name}）`);
+    if (now.current !== key) return;
     setForm({ ...v, canSave: v.canSave ?? form.canSave });
     setRows(v.rows);
     setProblems(v.problems ?? []);
     setSaid(v.summary ? `保存: ${v.summary}` : "保存");
-    status(`画像の評価を保存（${v.image.name}）`);
   });
   return (
     <div className="reviewInput flex flex-col gap-1.5 text-sm">
