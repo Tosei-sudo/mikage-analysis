@@ -1,7 +1,7 @@
 // ダッシュボードの入力の部品の 3 段目（観測記録の直し・通報・撮像依頼（簡易）・衛星の障害情報）: 部品の一覧と、送る値の作り方。
 import { describe, expect, it } from "vitest";
 import { inputPart } from "../../src/dash/inputs";
-import { LIMITS, addDays, blankOutage, changeOf, leavesOf, outputsOf, quantityOk, satText, timeOf, type SatNode } from "../../src/dash/inputs/forms";
+import { LIMITS, addDays, blankOutage, changeOf, keepLines, leavesOf, limitOf, outputsOf, quantityOk, sameTarget, satText, timeOf, type SatNode } from "../../src/dash/inputs/forms";
 
 describe("3 段目の部品", () => {
   it("観測記録を対象にする部品と、自分で一覧・フォームを出す部品", () => {
@@ -20,6 +20,9 @@ describe("観測記録の直し", () => {
     expect(changeOf({ ...none, kind: "船舶 > 護衛艦", quantity: "3", name: " いずも ", note: "" })).toEqual({ kind: "船舶 > 護衛艦", quantity: 3, name: "いずも", note: "" });
     expect([quantityOk(""), quantityOk("2"), quantityOk("0"), quantityOk("1.5"), quantityOk("x")]).toEqual([true, true, false, false, false]);
   });
+  it("選択を広げた・狭めたときは同じ対象、含まなければ別の記録", () => {
+    expect([sameTarget(["a"], ["a", "b"]), sameTarget(["a", "b"], ["b"]), sameTarget(["a"], ["b"]), sameTarget(["a"], [])]).toEqual([true, true, false, false]);
+  });
 });
 
 describe("通報", () => {
@@ -27,6 +30,10 @@ describe("通報", () => {
     expect(outputsOf({ name: "速報", clipboard: true, file: false }, true)).toBe("通報の表・クリップボード");
     expect(outputsOf({ name: "ファイル", clipboard: false, file: true }, false)).toBe("ファイル");
     expect(outputsOf(undefined, false)).toBe("出力先なし");
+  });
+  it("読み直しても直した行を残す（元の行が変わった記録・新しい記録は新しい行）", () => {
+    const before = [{ id: "a", line: "A" }, { id: "b", line: "B" }];
+    expect(keepLines(before, ["A 直し", "B 直し"], [{ id: "b", line: "B2" }, { id: "a", line: "A" }, { id: "c", line: "C" }])).toEqual(["B2", "A 直し", "C"]);
   });
 });
 
@@ -54,6 +61,12 @@ describe("衛星の障害情報", () => {
     expect(o.start).toBe(1_797_000_000_000);
     expect(o.closed).toEqual([]);
     expect(LIMITS.filter((x) => x[4]).map((x) => x[0])).toEqual(["ordersPerDay", "scenesPerDay"]);
+  });
+  it("上限の欄: 空はなし、小数・全角も読み、読めなければわけ", () => {
+    expect(limitOf(" ", "上限", false)).toEqual({ value: null, bad: "" });
+    expect([limitOf("22.5", "上限", false).value, limitOf("２２．５", "上限", false).value, limitOf("3", "上限", true).value]).toEqual([22.5, 22.5, 3]);
+    expect([limitOf("22.", "上限", false).bad, limitOf("-5", "上限", false).bad, limitOf("abc", "上限", true).bad]).toEqual(Array(3).fill("上限は 0 以上の数で"));
+    expect(limitOf("1.5", "上限", true).bad).toBe("上限は整数で");
   });
   it("日時の欄: 空はなし、読めなければ undefined", () => {
     expect(timeOf("")).toBeNull();

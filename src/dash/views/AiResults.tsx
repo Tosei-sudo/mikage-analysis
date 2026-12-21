@@ -9,7 +9,6 @@ import { S } from "../../core/data.js";
 import { useData } from "../mikage-views";
 import { cn } from "@/lib/utils";
 import { Check, FieldRow, InlineField, Note, Notice } from "@/components/app";
-import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import type { Answer } from "../../ui/sql/state";
@@ -17,6 +16,7 @@ import { dayText } from "../../core/zone";
 import { quoteName } from "../../sql/text";
 import type { Panel } from "../model";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
+import { Num } from "./common";
 import * as st from "../state";
 import {
   type AiOpts, type AiTab, type Evaluation, type ImageRow, type ModelTrend, type PrPoint, AI_ROLE_LABEL, AI_ROLES, AI_TABS, FN, TREND_BINS, FP, SCORE_BINS, TP, aiColumns, bestStep, byImage,
@@ -408,7 +408,6 @@ export function AiResultsFields({ opts, set, self, columns }: { opts: AiOpts; se
   const names = st.layout.value.data.map((d) => d.name).filter((n) => n !== self);
   const auto = truthData({ ...opts, truth: "" }, self);
   const guessed = aiColumns(columns);
-  const num = (v: string, d: number) => (v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
   return (
     <>
       <FieldRow label="正解のデータ" note="観測記録を読むデータ。検出のある画像の記録（在・不可でない・数量 1）を正解に">
@@ -419,14 +418,14 @@ export function AiResultsFields({ opts, set, self, columns }: { opts: AiOpts; se
         </NativeSelect>
       </FieldRow>
       <FieldRow label="重なり" note="枠どうしは IoU がこの値以上、点（外形のない記録）は枠の中、点どうしはこの距離以内で同じもの">
-        <InlineField label="IoU"><Input type="number" min={0.05} max={0.95} step={0.05} className="h-7 w-20" value={opts.iou} aria-label="IoU のしきい値" onChange={(e) => set({ ...opts, iou: Math.min(0.95, Math.max(0.05, num(e.target.value, 0.5))) })} /></InlineField>
-        <InlineField label="点どうし（m）"><Input type="number" min={0} step={1} className="h-7 w-20" value={opts.near} aria-label="点どうしの距離" onChange={(e) => set({ ...opts, near: Math.max(0, num(e.target.value, 10)) })} /></InlineField>
+        <InlineField label="IoU"><Num value={opts.iou} min={0.05} max={0.95} step="0.05" label="IoU のしきい値" onChange={(v) => set({ ...opts, iou: v })} onEmpty={() => set({ ...opts, iou: 0.5 })} /></InlineField>
+        <InlineField label="点どうし（m）"><Num value={opts.near} max={1000} step="1" label="点どうしの距離" onChange={(v) => set({ ...opts, near: v })} onEmpty={() => set({ ...opts, near: 10 })} /></InlineField>
       </FieldRow>
       <FieldRow label="クラス">
         <Check checked={opts.sameClass} onChange={(v) => set({ ...opts, sameClass: v })}>クラス整合（同じか上の段のクラスだけ一致。AI「船舶」と記録「船舶 &gt; 貨物船」は一致）</Check>
       </FieldRow>
       <FieldRow label="確信度の下限" note="これより低い検出は数えない（0 はすべて）">
-        <Input type="number" min={0} max={1} step={0.05} className="h-7 w-20" value={opts.minScore} aria-label="確信度の下限" onChange={(e) => set({ ...opts, minScore: Math.min(1, Math.max(0, num(e.target.value, 0))) })} />
+        <Num value={opts.minScore} max={1} step="0.05" label="確信度の下限" onChange={(v) => set({ ...opts, minScore: v })} onEmpty={() => set({ ...opts, minScore: 0 })} />
       </FieldRow>
       <FieldRow label="推移の区切り">
         <NativeSelect size="sm" value={opts.bin} aria-label="推移の区切り" onChange={(e) => set({ ...opts, bin: e.target.value as AiOpts["bin"] })}>
