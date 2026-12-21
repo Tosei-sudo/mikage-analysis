@@ -123,6 +123,34 @@ describe("ダッシュボードの地図の速さ（観測記録 4,000 件）", 
     expect(fps).toBeGreaterThan(15);
     expect(errors).toEqual([]);
   });
+
+  it("描き直した層が画面に出る前にマウスを動かしても、エラーにならない", async () => {
+    // 次のコマを止めておき、読み直して層を入れ替えてから、地図の上でマウスを動かす
+    await page.evaluate(() => {
+      const w = window as Any;
+      w.__raf = window.requestAnimationFrame;
+      w.__held = [];
+      window.requestAnimationFrame = (f) => w.__held.push(f);
+      w.__was = w.__analysis.dash.results.value.m.answer;
+      w.__analysis.dash.runAll();
+    });
+    await page.waitForFunction(() => {
+      const w = window as Any;
+      const m = w.__analysis.dash.results.value.m;
+      return m.state === "done" && m.answer !== w.__was;
+    }, null, { timeout: 60_000, polling: 100 });
+    await page.waitForTimeout(500);
+    const b = (await page.locator(MAP).boundingBox())!;
+    for (let i = 0; i < 5; i++) await page.mouse.move(b.x + b.width * (0.4 + i / 25), b.y + b.height / 2);
+    await page.evaluate(() => {
+      const w = window as Any;
+      window.requestAnimationFrame = w.__raf;
+      for (const f of w.__held) window.requestAnimationFrame(f);
+    });
+    await page.waitForTimeout(300);
+    expect(errors).toEqual([]);
+    expect(await painted()).toBeGreaterThan(0.01);
+  });
 });
 
 describe("GPU のある PC の描き方（WebGL。テストでは CPU で代わりに描かせる）", () => {
