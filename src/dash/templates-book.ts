@@ -5,6 +5,7 @@ import { COLS, KIND_LABEL, type Panel, compact, docked } from "./model";
 import { inputPart } from "./inputs";
 import { viewPart } from "./views";
 import { Resolver, TEMPLATES, type TableInfo, type Template } from "./templates";
+import { OBS_TEMPLATES } from "./templates-obs";
 import { QUALITY_TEMPLATES } from "./templates-quality";
 import { WORK_TEMPLATES } from "./templates-work";
 
@@ -28,7 +29,7 @@ const first = (g: TemplateGroup) => FIRST[g].map((id) => TEMPLATES.find((t) => t
 export const TEMPLATE_BOOK: Record<TemplateGroup, Template[]> = {
   work: [...WORK_TEMPLATES, ...first("work")],
   plan: [...first("plan")],
-  obs: [...first("obs")],
+  obs: [...OBS_TEMPLATES, ...first("obs")],
   quality: [...QUALITY_TEMPLATES, ...first("quality")],
 };
 export const ALL_TEMPLATES: Template[] = TEMPLATE_GROUPS.flatMap(([g]) => TEMPLATE_BOOK[g]);
