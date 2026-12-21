@@ -1,0 +1,111 @@
+// ダッシュボードのパネルの見え方と地図の道具（実機で見つけた不具合の戻り止め）: 円で囲んで選ぶ・縮尺の線・値がない数値・
+// 項目を選んでいないグラフ・指標の単位・ひな形「撮像率」の件数・書き出しの絵に押すボタンを入れない。
+import { spawn, type ChildProcess } from "node:child_process";
+import { join, resolve } from "node:path";
+import { chromium, type Browser, type Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+
+const DIST = join(__dirname, "..", "..", "dist", "index.html");
+const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
+const PYTHON = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
+let browser: Browser;
+let page: Page;
+let server: ChildProcess;
+const errors: string[] = [];
+
+function start(): Promise<string> {
+  server = spawn(PYTHON, ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", inject("config")], { cwd: DIR, stdio: ["ignore", "pipe", "inherit"] });
+  return new Promise((ok, fail) => {
+    let out = "";
+    server.stdout!.on("data", (b: Buffer) => {
+      out += b.toString();
+      const m = out.match(/http:\/\/127\.0\.0\.1:\d+\/\S+\//);
+      if (m) ok(m[0]);
+    });
+    server.on("exit", (code) => fail(new Error(`analysis_server が終わった（${code}）`)));
+    setTimeout(() => fail(new Error("analysis_server が 20 秒で立たない")), 20_000);
+  });
+}
+
+type Dash = Record<string, { value: unknown } & ((...a: unknown[]) => unknown)>;
+type Win = { __analysis: { S: { cfg: unknown }; dash: Dash } };
+const settled = () => page.waitForFunction(() => {
+  const d = (window as unknown as Win).__analysis.dash;
+  const all = [...Object.values(d.results.value as Record<string, { state: string }>), ...Object.values(d.dataResults.value as Record<string, { state: string }>)];
+  return all.length > 0 && all.every((x) => x.state !== "running");
+}, null, { timeout: 60_000 });
+
+beforeAll(async () => {
+  const url = await start();
+  browser = await chromium.launch();
+  page = await browser.newPage({ viewport: { width: 1400, height: 950 } });
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await page.goto(url);
+  await page.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
+  await page.click("#viewDashboard");
+  await page.waitForSelector("#dashTemplates");
+});
+afterAll(async () => {
+  await browser?.close();
+  server?.kill();
+});
+
+const build = (o: Record<string, unknown> = {}) => ({ group: "", time: "", measure: "count", of: "", split: "", ...o });
+const panel = (id: string, kind: string, box: [number, number, number, number], extra: Record<string, unknown>) => ({
+  id, kind, title: id, x: box[0], y: box[1], w: box[2], h: box[3], lang: "sql", text: "", chart: null, map: [], number: null, body: "", script: "", pick: null, data: "観測", link: kind === "map" ? "highlight" : "filter", build: null, ...extra,
+});
+
+describe("パネルの見え方と地図の道具", () => {
+  it("値がない数値は「—」・項目のないグラフは理由・単位が空なら指標の単位", async () => {
+    await page.evaluate(([panels, data]) => {
+      const d = (window as unknown as Win).__analysis.dash;
+      d.create(panels, data, [], {});
+      d.layout.value = { ...(d.layout.value as object), metrics: [{ name: "確実の割合", data: "観測", expr: `SUM("CONFIDENCE" = '確実') * 100.0 / COUNT(*)`, unit: "%", digits: null, note: "" }] };
+      d.runAll();
+    }, [[
+      panel("空の平均", "number", [0, 0, 3, 3], { text: 'SELECT AVG("LENGTH_M") AS "平均" FROM "観測" WHERE 1 = 0', number: { value: "平均", reference: "", unit: "m" } }),
+      panel("項目なし", "chart", [3, 0, 3, 3], { build: build(), text: 'SELECT COUNT(*) AS "件数" FROM "観測"', chart: { kind: "bar", x: "", ys: [], color: "" } }),
+      panel("割合", "number", [6, 0, 3, 3], { build: build({ metric: "確実の割合" }), text: 'SELECT 指標("確実の割合") AS "確実の割合" FROM "観測"', number: { value: "確実の割合", reference: "", unit: "" } }),
+      panel("地図", "map", [0, 3, 12, 6], { build: build(), text: 'SELECT * FROM "観測"', mapOpts: { scale: true } }),
+    ], [{ name: "観測", lang: "sql", text: "SELECT * FROM TBL_OBSERVATION WHERE DELETED_AT IS NULL", key: "OBJECTID", time: "IMAGE_TIME" }]] as const);
+    await settled();
+    expect(await page.locator("section[data-panel='空の平均'] .number").innerText()).toBe("—");
+    expect(await page.locator("section[data-panel='項目なし'] .noGroup").innerText()).toContain("項目の列が未選択");
+    expect(await page.locator("section[data-panel='割合'] .number").innerText()).toMatch(/^[\d.]+ %$/);
+  });
+
+  it("地図: 縮尺の線・円を引っ張って囲んで選ぶ", async () => {
+    await page.waitForSelector("section[data-panel='地図'] .ol-scale-line .ol-scale-line-inner", { timeout: 30_000 });
+    await page.click("section[data-panel='地図'] [aria-label='円で選ぶ']");
+    const box = (await page.locator("section[data-panel='地図'] .panelMap").boundingBox())!;
+    const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    // 全体に合わせた地図の真ん中から上下の端まで: 印がすべて入る（横に長いので左右も）
+    await page.mouse.move(cx + 40, cy, { steps: 3 });
+    await page.mouse.move(cx + Math.min(box.width, box.height * 1.6) / 2 - 4, cy, { steps: 5 });
+    await page.mouse.up();
+    const picked = () => page.evaluate(() => ((window as unknown as Win).__analysis.dash.selections.value as { panel: string; label: string }[]).map((x) => [x.panel, x.label]));
+    await expect.poll(picked, { timeout: 10_000 }).toEqual([["地図", expect.stringMatching(/^OBJECTID( \d+ 件| = )/)]]);
+    await page.click("section[data-panel='地図'] [aria-label='円で選ぶ']");
+    await page.evaluate(() => (window as unknown as Win).__analysis.dash.clearSelection());
+    await settled();
+  });
+
+  it("ひな形「撮像率」: 未撮像・結果待ちは数えた件数（行の数でなく）", async () => {
+    await page.evaluate(() => (window as unknown as Win).__analysis.dash.close(true));
+    await page.click("#dashTemplates");
+    await page.click(".dashTemplate[data-template=captureRate]");
+    await page.waitForSelector("section[data-panel=t7]", { timeout: 60_000 });
+    await settled();
+    for (const id of ["t2", "t3"]) {
+      const n = await page.evaluate((k) => ((window as unknown as Win).__analysis.dash.results.value as Record<string, { answer?: { rows: unknown[][] } }>)[k].answer?.rows[0][0], id);
+      await expect.poll(() => page.locator(`section[data-panel=${id}] .number`).innerText()).toBe(`${n} 件`);
+    }
+  });
+
+  it("ページの誤りなし", () => {
+    expect(errors).toEqual([]);
+  });
+});

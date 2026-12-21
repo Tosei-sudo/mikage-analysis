@@ -200,7 +200,7 @@ function PanelMenu({ p }: { p: Panel }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-xs" aria-label={`パネル「${p.title || KIND_LABEL[p.kind]}」の操作`} onPointerDown={(e) => e.stopPropagation()}><EllipsisIcon /></Button>
+        <Button variant="ghost" size="icon-xs" data-screen-only aria-label={`パネル「${p.title || KIND_LABEL[p.kind]}」の操作`} onPointerDown={(e) => e.stopPropagation()}><EllipsisIcon /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {editing ? <DropdownMenuItem onSelect={() => { st.editorPanel.value = p; }}>編集…</DropdownMenuItem> : null}
