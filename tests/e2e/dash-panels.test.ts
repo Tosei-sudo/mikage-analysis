@@ -129,7 +129,7 @@ describe("パネルの見え方と地図の道具", () => {
     await expect.poll(labels).toEqual(["長さ", "期間"]);
     await page.getByRole("button", { name: "すべて解除" }).click();
     await expect.poll(labels).toEqual([]);
-    expect([await from("長さ").inputValue(), await from("期間").inputValue()]).toEqual(["", ""]);
+    await expect.poll(async () => [await from("長さ").inputValue(), await from("期間").inputValue()]).toEqual(["", ""]);
   });
 
   it("低いカレンダー: 「他 n 件」が日付のます目からはみ出さない", async () => {
