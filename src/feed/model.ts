@@ -99,6 +99,14 @@ export const NO_AREA_CHOICES: AreaChoices = {
   labels: { saved: "保存した範囲", region: "共有の関心地域", interest: "個人の関心地域・地点", list: "管理番号リスト", layer: "レイヤー" },
 };
 
+/** 開いた画像に地図を合わせる設定（MIKAGE の画像カタログのドックの「向き」「投影法を画像に合わせる」そのもの）。 */
+export interface MapView {
+  /** 地図のどの向きを上にするか（orientations の id）。 */
+  orientation: string;
+  matchCrs: boolean;
+  orientations: { id: string; label: string }[];
+}
+
 export interface FeedState {
   problem: string;
   catalogs: CatalogEntry[];
@@ -115,6 +123,8 @@ export interface FeedState {
   reviews: boolean;
   /** 判読の履歴の既定の日数。 */
   historyDays: number;
+  /** 地図の向き・投影法の設定（QGIS が答えなければ null、設定をまだ出さない MIKAGE にはない）。 */
+  view?: MapView | null;
 }
 
 /**

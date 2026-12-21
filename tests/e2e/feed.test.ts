@@ -277,6 +277,25 @@ describe("新着画像", () => {
     await page.waitForFunction(() => document.getElementById("status")!.textContent!.includes("開く画像ファイルにチェックなし"));
   });
 
+  it("向き・投影法: MIKAGE の設定を出し、ここで変えると MIKAGE の設定が変わり、MIKAGE で変えるとページが前に出たときに合わせる", async () => {
+    const view = () => page.evaluate(async () => (await fetch("mikage/feed/view")).json());
+    const way = page.locator("#feedView .mapWay select");
+    const crs = page.locator("#feedView .feedTop label:has-text('投影法を画像に合わせる') [role=checkbox]");
+    expect(await way.locator("option").allTextContents()).toEqual(["北が上", "撮像方向が上（衛星が下）", "衛星が上（撮像方向が下）", "進行方向が上（SAR）"]);
+    expect([await way.inputValue(), await crs.isChecked()]).toEqual(["north", false]);
+    await way.selectOption({ label: "撮像方向が上（衛星が下）" });
+    await expect.poll(async () => (await view()).orientation).toBe("look");
+    await crs.check();
+    await expect.poll(view).toMatchObject({ orientation: "look", matchCrs: true });
+    // 開き直しても MIKAGE の設定のまま（ブラウザには残さない）。MIKAGE で変えたら、ページが前に出たときに合わせる
+    await page.evaluate(() => fetch("mikage/feed/view", { method: "POST", body: JSON.stringify({ orientation: "satellite", matchCrs: false }), headers: { "Content-Type": "application/json" } }));
+    expect(await way.inputValue()).toBe("look");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect.poll(async () => [await way.inputValue(), await crs.isChecked()]).toEqual(["satellite", false]);
+    await way.selectOption("north");
+    await expect.poll(async () => (await view()).orientation).toBe("north");
+  });
+
   it("絞り込み: 未判読のみ・写っている地物の名前", async () => {
     await page.check("label:has-text('未判読のみ') [role=checkbox]");
     const undone = await page.locator("#feedView article.card.undone").count();
