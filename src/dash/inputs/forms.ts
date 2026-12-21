@@ -15,6 +15,9 @@ export function changeOf(v: { kind: string; activity: string; confidence: string
   return out;
 }
 
+/** 選び直したあとも同じ記録を含むか（選択を広げた・狭めた。含まなければ別の記録）。 */
+export const sameTarget = (before: string[], after: string[]): boolean => before.some((id) => after.includes(id));
+
 /** 数量の欄（空は変えない）が 1 以上の整数か。 */
 export const quantityOk = (text: string): boolean => !text.trim() || (Number.isInteger(Number(text)) && Number(text) >= 1);
 
@@ -25,6 +28,15 @@ export interface AlertFormatInfo {
   name: string;
   clipboard: boolean;
   file: boolean;
+}
+
+/** 読み直したあとの行（直した行は、元の行が変わっていなければ残す）。 */
+export function keepLines(before: { id: string; line: string }[], lines: string[], after: { id: string; line: string }[]): string[] {
+  const edited = new Map(before.map((x, i) => [x.id, { from: x.line, to: lines[i] ?? x.line }]));
+  return after.map((x) => {
+    const e = edited.get(x.id);
+    return e && e.from === x.line ? e.to : x.line;
+  });
 }
 
 /** 「記録してコピー」の出し先（書式のとおり）。 */

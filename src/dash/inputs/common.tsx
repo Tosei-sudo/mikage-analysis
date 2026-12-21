@@ -1,5 +1,5 @@
 // 入力の部品の本体（inputs/<名前>.tsx）が使う共通のもの: 本体に渡すもの・画像の渡し方・押して待つ・日時の言葉。
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { timeText } from "../../core/zone";
 import type { Panel } from "../model";
 import type { PartState } from "../input-api";
@@ -37,12 +37,23 @@ export function imageItems(p: Panel, rows: TargetRow[]): ImageItem[] {
   return rows.map((t) => imageItem(t, cols, cat?.label ?? ""));
 }
 
-/** 押して待つ（busy の間は押せない。失敗の理由は error に）。 */
-export function useAct(): { busy: boolean; error: string; setError: (s: string) => void; run: <T>(work: () => Promise<T>) => Promise<T | undefined> } {
-  const [busy, setBusy] = useState(false);
+export interface Act {
+  busy: boolean;
+  error: string;
+  setError: (s: string) => void;
+  /** 押して待つ。 */
+  run: <T>(work: () => Promise<T>) => Promise<T | undefined>;
+  /** 読む（対象を選び直した・読み直した）。あとから読み始めたものがあれば、遅れて届いた前の答え・失敗は捨てる。 */
+  read: <T>(ask: () => Promise<T>, take: (v: T) => void) => Promise<void>;
+}
+
+/** 押して待つ・読んで待つ（busy の間は押せない。失敗の理由は error に）。 */
+export function useAct(): Act {
+  const [waiting, setWaiting] = useState(0);
   const [error, setError] = useState("");
+  const reading = useRef(0);
   const run = async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
-    setBusy(true);
+    setWaiting((n) => n + 1);
     setError("");
     try {
       return await work();
@@ -50,10 +61,21 @@ export function useAct(): { busy: boolean; error: string; setError: (s: string) 
       setError((e as Error).message);
       return undefined;
     } finally {
-      setBusy(false);
+      setWaiting((n) => n - 1);
     }
   };
-  return { busy, error, setError, run };
+  const read = async <T,>(ask: () => Promise<T>, take: (v: T) => void): Promise<void> => {
+    const n = ++reading.current;
+    await run(async () => {
+      try {
+        const v = await ask();
+        if (n === reading.current) take(v);
+      } catch (e) {
+        if (n === reading.current) throw e;
+      }
+    });
+  };
+  return { busy: waiting > 0, error, setError, run, read };
 }
 
 /** 日時（ms）の画面の言葉（なしは ""）。 */

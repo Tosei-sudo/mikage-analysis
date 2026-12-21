@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { Database, col, setSqlite } from "../../src/sql/engine";
 import { setZone } from "../../src/core/zone";
-import { epochMs, lineWkt, positionAt, satrecOf, trackAt } from "../../src/orbit/sat";
+import { epochMs, lineWkt, positionAt, satrecOf, trackAt, trackBetween } from "../../src/orbit/sat";
 
 beforeAll(async () => {
   setSqlite(await sqlite3InitModule());
@@ -117,6 +117,31 @@ describe("SQL の関数", () => {
     expect(now).toMatch(/^(MULTI)?LINESTRING /);
     expect(epoch).toBe("2026-10-07 12:00:00");
     expect(d.run(`SELECT SAT_TRACK(TLE_LINE1, TLE_LINE2, 0) FROM TBL_SATELLITE WHERE SAT_NAME = 'ISS'`).rows[0][0]).toBeNull();
+    d.close();
+  });
+
+  it("SAT_TRACK の前の分・後の分（前 0 は今から）、始めと終わりの日時、合わせて 24 時間まで", () => {
+    const d = db();
+    const T = "'2026-10-07 13:00:00'";
+    const at = EPOCH + 3_600_000;
+    const one = (expr: string) => d.run(`SELECT ${expr} FROM TBL_SATELLITE WHERE SAT_NAME = 'ISS'`).rows[0][0];
+    const rec = satrecOf(L1, L2)!;
+    // 後ろだけ 60 分: その時刻の位置から 60 分後まで
+    expect(one(`SAT_TRACK(TLE_LINE1, TLE_LINE2, 0, 60, ${T})`)).toBe(lineWkt(trackBetween(rec, at, at + 3_600_000)));
+    expect(one(`SAT_TRACK(TLE_LINE1, TLE_LINE2, ${T}, '2026-10-07 14:00:00')`)).toBe(lineWkt(trackBetween(rec, at, at + 3_600_000)));
+    // 前 30 分・後 10 分
+    expect(one(`SAT_TRACK(TLE_LINE1, TLE_LINE2, 30, 10, ${T})`)).toBe(lineWkt(trackBetween(rec, at - 1_800_000, at + 600_000)));
+    // 分 1 つは前後同じ、日時だけは前後 15 分
+    expect(one(`SAT_TRACK(TLE_LINE1, TLE_LINE2, 15, 15, ${T})`)).toBe(one(`SAT_TRACK(TLE_LINE1, TLE_LINE2, 15, ${T})`));
+    expect(one(`SAT_TRACK(TLE_LINE1, TLE_LINE2, ${T})`)).toBe(lineWkt(trackAt(rec, at, 15)));
+    // 今から（日時なし）: 前 0 の線は今の位置から
+    const now = one(`SAT_TRACK(TLE_LINE1, TLE_LINE2, 0, 60)`) as string;
+    const lon = one(`SAT_LON(TLE_LINE1, TLE_LINE2)`) as number;
+    expect(Math.abs(Number(/\(+(-?[\d.]+) /.exec(now)![1]) - lon)).toBeLessThan(0.01);
+    // 終わりが始めより前は NULL、合わせて 24 時間より長いと誤り
+    expect(one(`SAT_TRACK(TLE_LINE1, TLE_LINE2, -30, 10, ${T})`)).toBeNull();
+    expect(one(`SAT_TRACK(TLE_LINE1, TLE_LINE2, 720, 720, ${T})`)).toMatch(/^MULTILINESTRING /);
+    expect(() => one(`SAT_TRACK(TLE_LINE1, TLE_LINE2, 720, 721, ${T})`)).toThrow(/SAT_TRACK の長さは 24 時間まで/);
     d.close();
   });
 });

@@ -1,32 +1,55 @@
 // 撮像計画の表示の部品（撮像の機会・次に撮れる日）で共通: 衛星を読む、計算をワーカーで流して雲量の予報を付ける、
 // 見え方の編集欄（期間・種別・衛星・オフナディア角・日照・雲量・地図）。
-import { useEffect, useState } from "react";
-import { Check, FieldRow, Note } from "@/components/app";
+import { useEffect, useRef, useState } from "react";
+import { RefreshCwIcon } from "lucide-react";
+import { Bar, Check, FieldRow, Note } from "@/components/app";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Spinner } from "@/components/ui/spinner";
 import type { PlanResult, PlanTarget } from "../../orbit/access";
 import { type PlanInputs, catalogLabels, loadSatellites } from "../../orbit/load";
 import { bareSats } from "../../orbit/plan-job";
-import { runPlan } from "../../orbit/run";
+import { PlanCancelled, runPlan, stopPlan } from "../../orbit/run";
 import type { SatelliteSpec } from "../../orbit/satellites";
 import { applyClouds, fetchClouds, placesFor } from "../../orbit/weather";
 import { DEFAULT_PLAN_OPTS, PLAN_DAYS, type PlanOpts, pickSats, planOptsOf, planOptsValue } from "../plan-views";
 import type { ViewFieldsProps } from "../ViewPanels";
+import { Num } from "./common";
 
 const DAY = 86400_000;
 
+export interface PlanSource {
+  /** 衛星（読めるまで・衛星カタログを切り替えて読んでいる間は null）。 */
+  inputs: PlanInputs | null;
+  /** 読んだ回（読み直すと変わる: 計算し直す合図）。 */
+  version: number;
+  loading: boolean;
+  error: string;
+  reload: () => void;
+}
+
 /** 衛星カタログの衛星を読む（読み直しは reload）。 */
-export function usePlanInputs(catalog: number): { inputs: PlanInputs | null; error: string; reload: () => void } {
-  const [inputs, setInputs] = useState<PlanInputs | null>(null);
+export function usePlanInputs(catalog: number): PlanSource {
+  const [got, setGot] = useState<{ catalog: number; version: number; inputs: PlanInputs } | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [tick, setTick] = useState(0);
+  const forced = useRef(0);
   useEffect(() => {
     let off = false;
+    const force = tick !== forced.current;
+    forced.current = tick;
     setError("");
-    loadSatellites({ catalog, force: tick > 0 }).then((v) => { if (!off) setInputs(v); }).catch((e: Error) => { if (!off) setError(e.message); });
+    setLoading(true);
+    loadSatellites({ catalog, force })
+      .then((inputs) => { if (!off) setGot((had) => ({ catalog, version: (had?.version ?? 0) + 1, inputs })); })
+      .catch((e: Error) => { if (!off) setError(e.message); })
+      .finally(() => { if (!off) setLoading(false); });
     return () => { off = true; };
   }, [catalog, tick]);
-  return { inputs, error, reload: () => setTick((t) => t + 1) };
+  const now = got?.catalog === catalog ? got : null;
+  return { inputs: now?.inputs ?? null, version: now?.version ?? 0, loading, error, reload: () => setTick((t) => t + 1) };
 }
 
 export interface PlanRun {
@@ -75,6 +98,89 @@ export async function planFor(owner: string, inputs: PlanInputs, targets: PlanTa
   return { result, sats, targets, start, end, clouds };
 }
 
+export interface PlanState {
+  run: PlanRun | null;
+  /** 計算の進み（0 は計算していない）。 */
+  busy: number;
+  error: string;
+  /** 計算する（「取消」のあと）。 */
+  go: () => void;
+  cancel: () => void;
+}
+
+/**
+ * 撮像の機会の計算（部品で共通）: 対象・計算に効く見え方・衛星（読み直し）・again が変われば計算し直す。対象がなくなった・
+ * 計算できないときは前の結果を残さない。前の計算・取消した計算の答えは捨てる。
+ */
+export function usePlan(owner: string, source: PlanSource, targets: PlanTarget[], o: PlanOpts, again = 0): PlanState {
+  const { inputs, version } = source;
+  const [got, setGot] = useState<{ base: string; run: PlanRun } | null>(null);
+  const [busy, setBusy] = useState(0);
+  const [error, setError] = useState("");
+  const turn = useRef(0);
+  const base = JSON.stringify([targets.map((t) => [t.label, t.center, t.points.length, t.points[0]]), { ...o, map: null, cloudMax: null }]);
+  const go = async () => {
+    if (!inputs || !targets.length) return;
+    const mine = ++turn.current;
+    const live = () => mine === turn.current;
+    setError("");
+    setBusy(0.001);
+    try {
+      const run = await planFor(owner, inputs, targets, o, (f) => { if (live()) setBusy(Math.max(0.001, f)); });
+      if (live()) setGot({ base, run });
+    } catch (e) {
+      if (!live() || e instanceof PlanCancelled) return;
+      setError((e as Error).message);
+      setGot(null);
+    } finally {
+      if (live()) setBusy(0);
+    }
+  };
+  const stop = () => {
+    turn.current++;
+    stopPlan(owner);
+    setBusy(0);
+  };
+  const last = useRef("");
+  const key = inputs && targets.length ? `${base}\n${version}\n${again}` : "";
+  useEffect(() => {
+    if (last.current === key) return;
+    last.current = key;
+    if (key) return void go();
+    stop();
+    setError("");
+    setGot(null);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => {
+    turn.current++;
+    stopPlan(owner);
+  }, [owner]);
+  return {
+    run: got?.run ?? null, busy, error, go: () => void go(),
+    // 取消: 同じ対象・見え方の前の結果は残す（違うものの結果は残さない）
+    cancel: () => { stop(); setGot((had) => (had?.base === base ? had : null)); },
+  };
+}
+
+/** 計算中（進みと取消）・計算していないとき（取消のあと）の「計算」。 */
+export function PlanBusy({ plan, ready }: { plan: PlanState; ready: boolean }) {
+  if (plan.busy) {
+    return (
+      <Bar className="planBusy">
+        <Spinner /><span className="text-xs">{plan.run ? "計算し直し中" : "計算中"} {Math.round(plan.busy * 100)}%</span>
+        <Button size="xs" variant="ghost" onClick={plan.cancel}>取消</Button>
+      </Bar>
+    );
+  }
+  if (!ready || plan.run) return null;
+  return (
+    <Bar className="planIdle">
+      {plan.error ? null : <Note>計算を取消</Note>}
+      <Button size="xs" variant="outline" className="planGo" onClick={plan.go}><RefreshCwIcon />計算</Button>
+    </Bar>
+  );
+}
+
 /** 見え方の編集欄（撮像計画の部品で共通）。 */
 export function PlanOptsFields({ opts, setOpts, defaults, inputs, cloudMax }: Pick<ViewFieldsProps, "opts" | "setOpts"> & {
   defaults?: Partial<PlanOpts>; inputs: PlanInputs | null; cloudMax?: boolean;
@@ -106,8 +212,7 @@ export function PlanOptsFields({ opts, setOpts, defaults, inputs, cloudMax }: Pi
         <Input className="h-7 min-w-0 flex-1 text-xs" value={o.satellites} aria-label="衛星で絞る" placeholder="WorldView, ASNARO" onChange={(e) => set({ satellites: e.target.value })} />
       </FieldRow>
       <FieldRow label="オフナディア角">
-        <Input className="h-7 w-20 text-xs" type="number" min={0} max={80} step={1} value={o.maxOffNadir ?? ""} aria-label="オフナディア角の上限" placeholder="衛星の上限"
-          onChange={(e) => set({ maxOffNadir: e.target.value === "" ? null : Number(e.target.value) })} />
+        <Num value={o.maxOffNadir} max={80} step="1" label="オフナディア角の上限" placeholder="衛星の上限" onChange={(v) => set({ maxOffNadir: v })} onEmpty={() => set({ maxOffNadir: null })} />
         <Note>° 以下（空は衛星の上限）</Note>
       </FieldRow>
       <FieldRow label="日照条件">
@@ -117,7 +222,7 @@ export function PlanOptsFields({ opts, setOpts, defaults, inputs, cloudMax }: Pi
         </NativeSelect>
         {o.daylight === "optical" ? (
           <>
-            <Input className="h-7 w-16 text-xs" type="number" min={-18} max={90} step={1} value={o.minSun} aria-label="太陽高度の下限" onChange={(e) => set({ minSun: Number(e.target.value) })} />
+            <Num value={o.minSun} min={-18} max={90} step="1" width="w-16" label="太陽高度の下限" onChange={(v) => set({ minSun: v })} />
             <Note>° 以上の太陽高度</Note>
           </>
         ) : null}
@@ -126,7 +231,7 @@ export function PlanOptsFields({ opts, setOpts, defaults, inputs, cloudMax }: Pi
         <Check checked={o.clouds} label="雲量の予報を見る" onChange={(v) => set({ clouds: v })}>雲量の予報を見る</Check>
         {cloudMax && o.clouds ? (
           <>
-            <Input className="h-7 w-16 text-xs" type="number" min={0} max={100} step={5} value={o.cloudMax} aria-label="雲量の上限" onChange={(e) => set({ cloudMax: Number(e.target.value) })} />
+            <Num value={o.cloudMax} max={100} step="5" width="w-16" label="雲量の上限" onChange={(v) => set({ cloudMax: v })} />
             <Note>% 以下なら撮れるとみなす（光学）</Note>
           </>
         ) : null}

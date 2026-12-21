@@ -19,7 +19,6 @@ import type BaseLayer from "ol/layer/Base";
 import { PauseIcon, PlayIcon, XIcon } from "lucide-react";
 import { Check, FieldRow, Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { S } from "../../core/data.js";
 import { msOfText, timeText } from "../../core/zone";
@@ -35,6 +34,7 @@ import { cardColumns } from "../image-cards";
 import { catalogOfData } from "../mikage-views";
 import * as st from "../state";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
+import { Num } from "./common";
 
 /** 見え方（p.view.opts）。分は null で種類の既定。 */
 export interface MovingOpts {
@@ -230,22 +230,29 @@ export function MovingView({ p, r, targets, opts, call }: ViewProps) {
   const live = layers.current.size > 0;
   if (live && Number.isFinite(lo)) hi = Math.max(hi, Date.now());
   const hasRange = Number.isFinite(lo) && hi > lo;
-  // 再生
+  // 再生（範囲はライブの報告のたびに変わる: 止まらないよう、刻みのときに見る）
+  const span = useRef({ lo, hi, live });
+  span.current = { lo, hi, live };
   useEffect(() => {
     if (!playing) return;
     const id = setInterval(() => {
       setTime((t) => {
-        const start = t ?? lo;
-        const next = start + speed * 500;
-        if (next >= hi) {
+        const s = span.current;
+        const next = (t ?? s.lo) + speed * 500;
+        if (next >= s.hi) {
           setPlaying(false);
-          return live ? null : hi;
+          return s.live ? null : s.hi;
         }
         return next;
       });
     }, 500);
     return () => clearInterval(id);
-  }, [playing, speed, lo, hi, live]);
+  }, [playing, speed]);
+  const togglePlay = () => {
+    // 終わりまで見たあとは、はじめから
+    if (!playing && time !== null && time >= hi) setTime(lo);
+    setPlaying(!playing);
+  };
 
   // ほかのパネルで選んだ画像: 範囲と撮像時刻
   const cat = useMemo(() => catalogOfData(p.data), [p.data]);
@@ -301,6 +308,11 @@ export function MovingView({ p, r, targets, opts, call }: ViewProps) {
     m.close();
     mapRef.current?.removeLayer(m.layer);
     setHistories((h) => h.filter((x) => x !== m));
+    // 見るものがなくなったら、時刻も戻す
+    if (!live && histories.length === 1) {
+      setPlaying(false);
+      setTime(null);
+    }
   };
 
   const shownAt = time ?? (live ? null : hasRange ? hi : null);
@@ -357,7 +369,7 @@ export function MovingView({ p, r, targets, opts, call }: ViewProps) {
       </div>
       {hasRange ? (
         <div className="movingTime flex shrink-0 items-center gap-2 text-xs">
-          <Button variant="outline" size="icon-xs" aria-label={playing ? "止める" : "再生"} onClick={() => setPlaying((v) => !v)}>{playing ? <PauseIcon /> : <PlayIcon />}</Button>
+          <Button variant="outline" size="icon-xs" aria-label={playing ? "止める" : "再生"} onClick={togglePlay}>{playing ? <PauseIcon /> : <PlayIcon />}</Button>
           <NativeSelect size="sm" value={String(speed)} aria-label="再生の速さ" onChange={(e) => setSpeed(Number(e.target.value))}>
             {SPEEDS.map(([k, l]) => <NativeSelectOption key={k} value={String(k)}>{l}</NativeSelectOption>)}
           </NativeSelect>
@@ -388,7 +400,6 @@ export function MovingFields({ opts, setOpts }: ViewFieldsProps) {
   const o = movingOptsOf(opts);
   const { feeds, problems } = configFeeds();
   const set = (patch: Partial<MovingOpts>) => setOpts({ ...o, ...patch });
-  const num = (v: string): number | null => (v.trim() === "" ? null : Math.max(0, Number(v) || 0));
   return (
     <>
       <FieldRow label="フィード" note={feeds.length ? "設定ファイルの movingFeeds のうち、開いたときにつなぐもの" : "設定ファイルに movingFeeds なし（履歴ファイルだけ）"}>
@@ -405,13 +416,13 @@ export function MovingFields({ opts, setOpts }: ViewFieldsProps) {
       </FieldRow>
       {problems.length ? <Notice tone="warn">{problems.join("、")}</Notice> : null}
       <FieldRow label="航跡（分）" note="空は種類の既定（船舶 30・航空機 5）">
-        <Input type="number" min={0} className="h-7 w-24" aria-label="航跡の分" value={o.trail ?? ""} onChange={(e) => set({ trail: num(e.target.value) })} />
+        <Num value={o.trail} max={1440} width="w-24" label="航跡の分" onChange={(v) => set({ trail: v })} onEmpty={() => set({ trail: null })} />
       </FieldRow>
       <FieldRow label="古い（分）" note="最後の報告がこれより古いと薄く（空は 船舶 10・航空機 1）">
-        <Input type="number" min={0} className="h-7 w-24" aria-label="古いとみなす分" value={o.stale ?? ""} onChange={(e) => set({ stale: num(e.target.value) })} />
+        <Num value={o.stale} max={1440} width="w-24" label="古いとみなす分" onChange={(v) => set({ stale: v })} onEmpty={() => set({ stale: null })} />
       </FieldRow>
       <FieldRow label="消す（分）" note="これより古いと消す（空は 船舶 30・航空機 5）">
-        <Input type="number" min={0} className="h-7 w-24" aria-label="消すまでの分" value={o.remove ?? ""} onChange={(e) => set({ remove: num(e.target.value) })} />
+        <Num value={o.remove} max={10080} width="w-24" label="消すまでの分" onChange={(v) => set({ remove: v })} onEmpty={() => set({ remove: null })} />
       </FieldRow>
     </>
   );
