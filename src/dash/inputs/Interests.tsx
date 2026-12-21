@@ -47,7 +47,7 @@ export function InterestsInput({ p, state, wall, call }: InputProps) {
   const firstKind = (kinds[0]?.[0] ?? "point") as Form["kind"];
   const blank = (kind: Form["kind"] = firstKind): Form => ({ id: "", kind, name: "", color, note: "", shape: null });
   const [items, setItems] = useState<Item[] | null>(null);
-  const { f, set, open, leave } = useEditForm<Form>(owner, title, () => blank(), (x) => [x.name, x.color, x.note]);
+  const { f, set, open, send, leave } = useEditForm<Form>(owner, title, () => blank(), (x) => [x.name, x.color, x.note]);
   const act = useAct();
   const seen = written.value.at;
   // 前の頼みの答えがあとから来ても使わない
@@ -79,8 +79,9 @@ export function InterestsInput({ p, state, wall, call }: InputProps) {
       ...(f.id ? { id: f.id } : { kind: f.kind }), name: f.name, color: f.color, note: f.note,
       ...(shape?.kind === "point" ? { point: shape.point } : shape?.kind === "polygon" ? { rings: dr.closedRings(shape) } : {}),
     };
+    const saved = send();
     const v = await call<{ item: Item; new: boolean }>("save", { item });
-    open(formOf(v.item));
+    saved(formOf(v.item));
     status(`${title}「${v.item.name}」を${v.new ? "保存" : "更新"}`);
   });
   const remove = () => void act.run(async () => {

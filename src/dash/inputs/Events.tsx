@@ -70,7 +70,7 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
   const [events, setEvents] = useState<Ev[] | null>(null);
   const [closed, setClosed] = useState(0);
   const [inside, setInside] = useState<Record<string, number>>({});
-  const { f, set, open, rebase, leave } = useEditForm<Form>(owner, "イベント", () => blank(kinds[0] ?? ""));
+  const { f, set, open, send, rebase, leave } = useEditForm<Form>(owner, "イベント", () => blank(kinds[0] ?? ""));
   const [put, setPut] = useState(true);
   const act = useAct();
   const seen = written.value.at;
@@ -119,18 +119,15 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
       ...(f.id ? { id: f.id } : {}), name: f.name, kind: f.kind, status: f.status, start: msOf(f.start, "始まり"), end: msOf(f.end, "終わり"), note: f.note,
       ...(rings !== undefined ? { rings } : {}),
     };
+    const saved = send();
     const v = await call<{ event: Ev; new: boolean; added: number; there: number }>("save", { event, items: put && !f.id && items.length ? items : [] });
-    open(formOf(v.event));
+    saved(formOf(v.event));
     status(`イベント「${v.event.name}」を${v.new ? "作成" : "更新"}${v.added || v.there ? `・${word} ${v.added} 件を入れる${v.there ? `（${v.there} 件は入れ済み）` : ""}` : ""}`);
   });
   const toggle = (e: Ev) => void act.run(async () => {
     const want = e.status === CLOSED ? OPEN : CLOSED;
     const v = await call<{ event: Ev }>("status", { id: e.id, status: want });
-    // 直している途中のイベントなら、状態と終わりだけを今の値に（ほかの欄の直しは残す）
-    if (f.id === e.id) {
-      const next = formOf(v.event);
-      rebase(next, { status: next.status, end: next.end });
-    }
+    rebase(formOf(v.event));
     status(`イベント「${e.name}」を${want === CLOSED ? "終了" : "再開"}`);
   });
   const putIn = (e: Ev, unlink = false) => void act.run(async () => {

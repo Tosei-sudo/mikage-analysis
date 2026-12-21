@@ -1,6 +1,6 @@
 // 入力の部品（2 段目: 参考情報・イベント・個人の関心地域）が共に使うもの: ほかのパネルで選んだ行を MIKAGE の項目に
 // （何の行かは、データの表の種類と対象の列から）、地図のパネルで置く・描く形の欄、1 件ずつ直す入力欄（捨てる前に聞く）。
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CrosshairIcon, EraserIcon, MapPinIcon, MoveIcon, PentagonIcon, PlusIcon, XIcon } from "lucide-react";
 import { Note } from "@/components/app";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import type { Panel } from "../model";
 import * as st from "../state";
 import { cardColumns } from "../image-cards";
 import { catalogOfData } from "../mikage-views";
+import { keepTyped } from "./forms";
 import { type ItemType, type LinkItem, type TableInfo, hasThing, linkItems, tableOfData, typeOfColumn } from "./items";
 
 /** 部品の対象の表の種類 → 項目の種類（列から決まらないとき）。 */
@@ -39,6 +40,17 @@ export function clearDrawn(owner: string): void {
   dr.setDrawn(owner, null);
 }
 
+/** 保存を頼むときの形を控える。答えが届いたら呼ぶ: 送った形なら消し、答えを待つ間に描いたもの・描き始めたものは残す。 */
+export function sentShape(owner: string): () => void {
+  const shape = dr.drawnShapes.peek()[owner];
+  const ask = dr.drawAsk.peek();
+  return () => {
+    if (dr.drawnShapes.peek()[owner] !== shape) return;
+    if (dr.drawAsk.peek() === ask) dr.stopDraw(owner);
+    dr.setDrawn(owner, null);
+  };
+}
+
 /** 直した内容を捨ててよいか聞く（捨てるなら true）。 */
 export async function askDiscard(title: string): Promise<boolean> {
   const yes = await modal(`${title}の入力`, [el("p", { text: "直した内容（欄・描いた形）を捨てる" })], [{ label: "取消", value: null }, { label: "捨てる", value: true, cls: "primary" }]);
@@ -46,14 +58,16 @@ export async function askDiscard(title: string): Promise<boolean> {
 }
 
 /** 1 件ずつ直す入力欄。開いたときの値を覚え、直した内容があれば、別のものに替える前に聞く。values: 直したかを比べる値（既定は全部）。 */
-export function useEditForm<T extends object>(owner: string, title: string, first: () => T, values: (f: T) => unknown = (f) => f): {
+export function useEditForm<T extends { id: string }>(owner: string, title: string, first: () => T, values: (f: T) => unknown = (f) => f): {
   f: T;
   /** 欄を直す。 */
   set: (patch: Partial<T>) => void;
-  /** 別のものを開く・保存した値にする（描いた形は消す）。 */
+  /** 別のものを開く（描いた形は消す）。 */
   open: (next: T) => void;
-  /** 開いているものがほかで変わった: 開いたときの値を next に、欄は patch だけ直す（ほかの直しは残す）。 */
-  rebase: (next: T, patch: Partial<T>) => void;
+  /** 保存を頼むときの値を控える。答えが届いたら保存した値で呼ぶ（待つ間に直した欄・形は残し、別のものを開いていれば何もしない）。 */
+  send: () => (saved: T) => void;
+  /** 開いているものがほかで変わった: 直していない欄を今の値に（直した欄は残す。別のものを開いていれば何もしない）。 */
+  rebase: (next: T) => void;
   /** 替えてよいか（直した内容がなければ聞かずに true）。 */
   leave: () => Promise<boolean>;
 } {
@@ -61,6 +75,8 @@ export function useEditForm<T extends object>(owner: string, title: string, firs
     const f = first();
     return { f, opened: f };
   });
+  const latest = useRef(now);
+  latest.current = now;
   const edited = Boolean(dr.drawnOf(owner)) || JSON.stringify(values(now.f)) !== JSON.stringify(values(now.opened));
   return {
     f: now.f,
@@ -69,7 +85,15 @@ export function useEditForm<T extends object>(owner: string, title: string, firs
       clearDrawn(owner);
       setNow({ f: next, opened: next });
     },
-    rebase: (next, patch) => setNow((x) => ({ f: { ...x.f, ...patch }, opened: next })),
+    send: () => {
+      const clear = sentShape(owner);
+      return (saved) => {
+        if (latest.current.opened !== now.opened) return;
+        clear();
+        setNow((x) => ({ f: keepTyped(x.f, now.f, saved), opened: saved }));
+      };
+    },
+    rebase: (next) => setNow((x) => (x.opened.id === next.id ? { f: keepTyped(x.f, x.opened, next), opened: next } : x)),
     leave: async () => !edited || askDiscard(title),
   };
 }

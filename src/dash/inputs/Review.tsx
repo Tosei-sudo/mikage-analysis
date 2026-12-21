@@ -85,7 +85,9 @@ export function ReviewInput({ p, state, wall, targets, call }: InputProps) {
   const save = () => void act.run(async () => {
     const v = await call<Saved>("save", { image, rows: rows.map((r) => ({ key: r.key, rating: r.rating, visible: r.visible, reasons: r.reasons, note: r.note })) });
     status(`画像の評価を保存（${v.image.name}）`);
-    const left = afterSave(v.rows, rows, v.ok);
+    // 答えを待つ間に直した行（書きかけにある、送った値と違う行）は残す
+    const typed = unsaved(restore(rows, drafts.get(form.image.id)?.rows ?? []), rows);
+    const left = restore(afterSave(v.rows, rows, v.ok), typed);
     keepDraft(v.image, left, v.rows);
     if (now.current !== key) return;
     setForm({ ...v, canSave: v.canSave ?? form.canSave });

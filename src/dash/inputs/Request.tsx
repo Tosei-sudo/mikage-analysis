@@ -15,7 +15,8 @@ import { status } from "../../core/esri.js";
 import { askDraw, askEdit, closedRings, drawAsk, drawnOf, forget, hasShape, partsOf, setDrawn, shapeText } from "../drawn";
 import * as masters from "../masters";
 import { type InputProps, useAct } from "./common";
-import { type SatNode, addDays, leavesOf, satText } from "./forms";
+import { sentShape } from "./Linked";
+import { type SatNode, addDays, leavesOf, satText, unlessTyped } from "./forms";
 
 interface Teams {
   groups: string[];
@@ -112,17 +113,18 @@ export function RequestInput({ p, state, wall, call }: InputProps) {
   const area = by === "area" ? areas.find((a) => areaText.trim() && (a.id === areaText.trim() || `${a.name}（${a.id}）` === areaText.trim() || a.name === areaText.trim())) ?? null : null;
   const where = by === "draw" ? (hasShape(shape) ? { rings: closedRings(shape!) } : null) : area ? { namedAreaId: area.id } : null;
   const save = () => void act.run(async () => {
+    const clear = sentShape(owner);
     const v = await call<{ said: string; id: string; status: string; satellites: string }>("save", {
       store, name, group, kind, start, end, level, satellites: [...sats], managementNo: no, note, area: where ?? {},
     });
     setSaid(`${v.said}（${v.id}）`);
     status(`撮像依頼: ${v.said}`);
     // 同じ依頼を続けて保存しないように、この依頼だけのものを空に（チーム・種別・期間・衛星は次の依頼でも使う）
-    setName("");
-    setAreaText("");
-    setNo("");
-    setNote("");
-    setDrawn(owner, null);
+    setName(unlessTyped(name, ""));
+    setAreaText(unlessTyped(areaText, ""));
+    setNo(unlessTyped(no, ""));
+    setNote(unlessTyped(note, ""));
+    clear();
   });
   const needs = teams.approval[group] === true;
   return (

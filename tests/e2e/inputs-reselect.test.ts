@@ -116,6 +116,49 @@ describe("入力の部品: 対象を続けて選び直す", () => {
     await expect.poll(() => box.locator(".otherDrafts").count(), { timeout: 10_000 }).toBe(0);
   });
 
+  it("保存の答えを待つ間に打ったものは残る（個人の関心地域・画像の評価）", async () => {
+    // 保存は書かずに答えだけ（遅く）返す
+    const part = await addInput("interests");
+    const item = { id: "I-1", kind: "point", name: "保存した名前", color: "#f97316", note: "", shape: "地点", point: [139.7, 35.3] };
+    await page.route(/\/mikage\/input\/interests\/(list|save)$/, async (route) => {
+      const save = route.request().url().endsWith("save");
+      if (save) await new Promise((r) => setTimeout(r, 800));
+      await route.fulfill({ json: save ? { item: { ...item, name: "保存した名前（整えた）" }, new: false } : { items: [item] } });
+    });
+    await part.locator("button[aria-label=最新を取得]").click();
+    await part.locator(".interestRow button", { hasText: "保存した名前" }).click();
+    await part.locator("input[aria-label=名前]").fill("保存した名前 ");
+    await part.locator("button:has-text('更新')").click();
+    await part.locator("input[aria-label=メモ]").fill("待つ間に");
+    await expect.poll(() => part.locator("input[aria-label=名前]").inputValue(), { timeout: 10_000 }).toBe("保存した名前（整えた）");
+    expect(await part.locator("input[aria-label=メモ]").inputValue()).toBe("待つ間に");
+    await page.unroute(/\/mikage\/input\/interests\/(list|save)$/);
+
+    const box = page.locator("section[data-kind=input]:has([data-part=review])");
+    const whole = box.locator(".reviewRow[data-key='']");
+    let form: { rows: { key: string }[] } | null = null;
+    await page.route(/\/mikage\/input\/review\/(form|save)$/, async (route) => {
+      const answer = async (body: object) => route.fulfill({ json: body });
+      if (route.request().url().endsWith("form")) {
+        form = await (await route.fetch()).json();
+        return answer(form!);
+      }
+      await new Promise((r) => setTimeout(r, 800));
+      const rows = form!.rows.map((r) => (r.key === "" ? { ...r, rating: "可", visible: 100, saved: true, by: "root", at: Date.now() } : r));
+      return answer({ ...form, rows, ok: true, summary: "可 1", problems: [] });
+    });
+    await box.locator("button:has-text('最新を取得')").click();
+    await expect.poll(() => form !== null, { timeout: 10_000 }).toBe(true);
+    await whole.locator(".rating", { hasText: /^可$/ }).click();
+    await box.locator(".saveReview").click();
+    await whole.locator("input[aria-label$=のメモ]").fill("待つ間のメモ");
+    await whole.getByText("保存済み").waitFor({ timeout: 10_000 });
+    expect(await whole.locator("input[aria-label$=のメモ]").inputValue()).toBe("待つ間のメモ");
+    await box.getByText("保存する行 1").waitFor();
+    await box.locator(".undoReview").click();
+    await page.unroute(/\/mikage\/input\/review\/(form|save)$/);
+  });
+
   it("判読済み・分担: 同じく", async () => {
     const box = await addInput("work");
     const { b } = await twoInARow(box, "画像", "work/status");
@@ -207,6 +250,39 @@ describe("入力の部品: 対象を続けて選び直す", () => {
     expect(await now()).toEqual(["判読済み・分担", { part: "work", column: "IMG_ID" }, "選んだ画像の判"]);
     await edit(() => part.selectOption("obs_edit"));
     expect(await now()).toEqual(["観測記録の直し", { part: "obs_edit" }, "選んだ観測記録"]);
+  });
+
+  it("共有の関心地域: 保存のあとの読み直しが遅くても、その間に始めた直しは残る", async () => {
+    // 保存は書かずに、読んだ値に直した欄を重ねて返す
+    const part = await addInput("org_areas");
+    const answer = page.waitForResponse((r) => r.url().endsWith("/org_areas/get"));
+    await part.locator(".orgAreaRow button", { hasText: "横須賀港" }).first().click();
+    const area = ((await (await answer).json()) as { area: Record<string, unknown> }).area;
+    await part.getByText("「横須賀港」を直す").waitFor();
+    await page.route(/\/mikage\/input\/org_areas\/save$/, async (route) => {
+      const sent = (route.request().postDataJSON() as { area: Record<string, unknown> }).area;
+      await route.fulfill({ json: { ok: true, new: false, said: ["「横須賀港」を更新"], area: { ...area, ...sent } } });
+    });
+    slow = { "org_areas/get": () => 1200 };
+    await part.locator("input[aria-label=よみがな]").fill("保存した読み");
+    await part.locator(".orgAreaSave").click();
+    await page.getByText("「横須賀港」を更新").first().waitFor();
+    // 読み直しの答えを待つ間に、欄と頂点を直し始める
+    const again = page.waitForResponse((r) => r.url().endsWith("/org_areas/get"));
+    await part.locator("select[aria-label=カテゴリー]").selectOption({ index: 1 });
+    const category = await part.locator("select[aria-label=カテゴリー]").inputValue();
+    await part.locator(".editVerticesButton").click();
+    await part.locator(".shapeText:has-text('（描いた形）')").waitFor();
+    await again;
+    await page.waitForTimeout(200);
+    slow = {};
+    expect(await part.locator("select[aria-label=カテゴリー]").inputValue()).toBe(category);
+    expect(await part.locator(".shapeText").innerText()).toContain("（描いた形）");
+    // 直していない欄は読み直した値に
+    expect(await part.locator("input[aria-label=よみがな]").inputValue()).toBe(String(area.kana));
+    expect(await part.locator(".orgAreaSave").isEnabled()).toBe(true);
+    await part.locator("button:has-text('取消')").click();
+    await page.unroute(/\/mikage\/input\/org_areas\/save$/);
   });
 
   it("画面の誤りなし", () => {

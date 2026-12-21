@@ -83,7 +83,7 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
   const [list, setList] = useState<Info[] | null>(null);
   const [links, setLinks] = useState<Of["links"]>([]);
   const [more, setMore] = useState(false);
-  const { f, set, open, leave } = useEditForm<Form>(owner, "参考情報", blank);
+  const { f, set, open, send, leave } = useEditForm<Form>(owner, "参考情報", blank);
   const [link, setLink] = useState(true);
   const act = useAct();
   const seen = written.value.at;
@@ -121,8 +121,9 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
       ...(f.id ? { id: f.id } : {}), title: f.title, time: t, published: msOf(f.published, "発表"), source: f.source, sourceRef: f.sourceRef,
       reliability: f.reliability, kind: f.kind, summary: f.summary, note: f.note, lon: place?.point?.[0] ?? null, lat: place?.point?.[1] ?? null,
     };
+    const saved = send();
     const v = await call<{ info: Info; new: boolean; added: number; there: number }>("save", { info, links: link && items.length ? items : [] });
-    open(formOf(v.info));
+    saved(formOf(v.info));
     const linkedText = v.added || v.there ? `・紐付け ${v.added} 件${v.there ? `（${v.there} 件は紐付け済み）` : ""}` : "";
     status(`参考情報「${v.info.title}」を${v.new ? "保存" : "更新"}${linkedText}`);
   });
