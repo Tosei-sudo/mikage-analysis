@@ -16,10 +16,16 @@ export interface SparqlRead {
   /** レイヤーの情報を読めなかった理由。 */
   problem: string;
   count: number | null;
+  /** 足した読み込み条件（ダッシュボード: 画像カタログの直近 90 日）。 */
+  condition?: string;
 }
 
 /** 読む表を決め、レイヤーの情報と件数を聞く（表のデータは読まない）。 */
-export async function prepareSparql(client: Client, a: Analysis, tables: Table[], opt: { conditions?: Record<string, string>; cacheMinutes?: number } = {}): Promise<SparqlRead[]> {
+export async function prepareSparql(client: Client, a: Analysis, tables: Table[], opt: {
+  conditions?: Record<string, string>; cacheMinutes?: number;
+  /** 表ごとに足す読み込み条件（"" は足さない）。 */
+  narrow?: (t: Table, info: LayerInfo) => string;
+} = {}): Promise<SparqlRead[]> {
   const conditions = opt.conditions ?? {};
   const minutes = opt.cacheMinutes ?? 0;
   // 属性: の名前があれば、どの表の列かをレイヤーの情報で確かめる（役割の既定の名前だけでは足りない）
@@ -37,14 +43,16 @@ export async function prepareSparql(client: Client, a: Analysis, tables: Table[]
     let info: LayerInfo | null = null;
     let problem = "";
     let count: number | null = null;
+    let condition = conditions[pick.table.name] ?? "";
     try {
       info = await client.layer(pick.table.url, true);
-      const clauses = base(pick.table, conditions[pick.table.name] ?? "");
+      condition ||= opt.narrow?.(pick.table, info) ?? "";
+      const clauses = base(pick.table, condition);
       if (clauses) count = await countOf(client, pick.table, clauses, cache.stampOf(info.raw), minutes);
     } catch (e) {
       problem = (e as Error).message;
     }
-    return { pick, info, problem, count };
+    return { pick, info, problem, count, ...(condition ? { condition } : {}) };
   }));
 }
 
@@ -104,7 +112,7 @@ export async function readSparql(client: Client, reads: SparqlRead[], opt: {
     opt.progress?.(t);
     const got: string[] = [];
     const fields = r.pick.fields ? new Set([...r.pick.fields].map(fold)) : null;
-    const { columns, rows } = await readEsri(client, t, opt.conditions?.[t.name] ?? "", {
+    const { columns, rows } = await readEsri(client, t, r.condition ?? opt.conditions?.[t.name] ?? "", {
       fields, limit: opt.limit, cancelled: opt.cancelled, cacheMinutes: opt.cacheMinutes ?? 0, notes: got,
     });
     const dates = new Set(r.info.fields.filter((f) => String(f.type ?? "").toLowerCase() === "esrifieldtypedate").map((f) => f.name as string));

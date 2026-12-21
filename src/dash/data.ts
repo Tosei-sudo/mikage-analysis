@@ -130,8 +130,8 @@ export class DataStore {
     return quoteName(this.tables.get(name)?.table ?? `__データ_なし`);
   }
 
-  /** データを入れる（同じ名前があれば入れ替え）。 */
-  load(name: string, given: Table): void {
+  /** データを入れる（同じ名前があれば入れ替え）。time: 期間で絞る日時の列が分かっていれば（なければ値から見当を付ける）。 */
+  load(name: string, given: Table, time = ""): void {
     const t = uniqueColumns(given);
     const db = this.open();
     const old = this.tables.get(name);
@@ -141,7 +141,7 @@ export class DataStore {
     this.dropView(name);
     db.add(table, columns, t.rows);
     const kinds = kindsOf(t.columns, t.rows);
-    this.tables.set(name, { table, columns: [...t.columns], rows: t.rows.length, time: guessTimeColumn(t.columns, t.rows), kinds: Object.fromEntries(t.columns.map((c, i) => [c, kinds[i]])) });
+    this.tables.set(name, { table, columns: [...t.columns], rows: t.rows.length, time: t.columns.includes(time) ? time : guessTimeColumn(t.columns, t.rows), kinds: Object.fromEntries(t.columns.map((c, i) => [c, kinds[i]])) });
     this.version++;
   }
 

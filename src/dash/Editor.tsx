@@ -126,9 +126,9 @@ export function PanelEditor() {
     setTrial("");
     try {
       const q = finish();
-      const a = isData ? st.tryLocal(q.text) : await sql.query(p.lang, p.text, st.values.peek(), { force: true, shape: st.wantsShapeFor(p.kind, p.text) });
+      const a = isData ? st.tryLocal(q.text) : await st.tryQuery(p.lang, p.text, st.wantsShapeFor(p.kind, p.text));
       setAnswer(a);
-      setTrial(`${a.rows.length.toLocaleString("ja-JP")} 行・列 ${a.columns.join("、")}`);
+      setTrial(`${a.rows.length.toLocaleString("ja-JP")} 行・列 ${a.columns.join("、")}${st.spanNote(a)}`);
     } catch (e) {
       setTrial((e as Error).message);
     } finally {
@@ -528,7 +528,7 @@ interface DraftData extends DataDef {
   /** 開いたときの名前（名前を変えたら付け替える）。"" は新しいデータ。 */
   orig: string;
   /** 試しに実行した結果（列・行の数・列の種類）か誤り。 */
-  trial?: { columns: string[]; rows: number; kinds: Record<string, ColumnKind> } | { error: string };
+  trial?: { columns: string[]; rows: number; note: string; kinds: Record<string, ColumnKind> } | { error: string };
 }
 
 /** 計算する列 1 行（名前・種類・元の列・単位）。cols は元の列、dates はそのうちの日時の列。 */
@@ -610,10 +610,10 @@ export function DataDialog() {
     const d = defs[i];
     setBusy(d.name);
     try {
-      const a = await sql.query(d.lang, d.text, st.values.peek(), { force: true, shape: st.wantsShapeFor("data", d.text) });
+      const a = await st.tryQuery(d.lang, d.text, st.wantsShapeFor("data", d.text));
       const key = d.key || guessKey(a.columns, a.rows);
       const kinds = kindsOf(a.columns, a.rows);
-      setDefs((now) => now.map((x, k) => (k === i ? { ...x, key, trial: { columns: a.columns, rows: a.rows.length, kinds: Object.fromEntries(a.columns.map((c, j) => [c, kinds[j]])) } } : x)));
+      setDefs((now) => now.map((x, k) => (k === i ? { ...x, key, trial: { columns: a.columns, rows: a.rows.length, note: st.spanNote(a), kinds: Object.fromEntries(a.columns.map((c, j) => [c, kinds[j]])) } } : x)));
     } catch (e) {
       setDefs((now) => now.map((x, k) => (k === i ? { ...x, trial: { error: (e as Error).message } } : x)));
     } finally {
@@ -675,7 +675,7 @@ export function DataDialog() {
                     const minus = d.lang === "sql" ? dateMinus(d.text, sql.isDateIn(d.text)) : [];
                     return minus.length ? <DateMinusNotice found={minus} fixLabel="日数の差に直す" onFix={() => set(i, { text: fixDateMinus(d.text, minus), trial: undefined })} /> : null;
                   })()}
-                  {d.trial ? <Note className="w-full">{"error" in d.trial ? d.trial.error : `${d.trial.rows.toLocaleString("ja-JP")} 行・列 ${d.trial.columns.join("、")}`}</Note>
+                  {d.trial ? <Note className="w-full">{"error" in d.trial ? d.trial.error : `${d.trial.rows.toLocaleString("ja-JP")} 行・列 ${d.trial.columns.join("、")}${d.trial.note}`}</Note>
                     : loaded?.state === "done" ? <Note className="w-full">読み込み済み {loaded.rows?.toLocaleString("ja-JP")} 行</Note> : null}
                 </FieldRow>
                 {d.lang === "sql" ? (

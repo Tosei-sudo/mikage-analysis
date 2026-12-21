@@ -276,15 +276,30 @@ function PanelBody({ p, docked = "" }: { p: Panel; docked?: "" | "top" | "side" 
   if (r.state === "error" && !r.answer) return <Notice tone="bad" className="m-1">{r.error}</Notice>;
   const a = r.answer;
   if (!a) return <div className="m-auto"><Spinner /></div>;
+  const recent = p.data ? "" : a.span?.recent;
   // 行がない（地図は背景を出す）
-  if (!a.rows.length && r.state !== "error" && EMPTY_KINDS.has(p.kind)) return <Empty p={p} />;
+  if (!a.rows.length && r.state !== "error" && EMPTY_KINDS.has(p.kind)) {
+    return recent ? <div className="flex h-full min-h-0 flex-col"><Empty p={p} /><RecentOnly label={recent} onWhole={() => st.readWholePanel(p.id)} /></div> : <Empty p={p} />;
+  }
   return (
     <div className="flex h-full min-h-0 flex-col">
       {r.state === "error" ? <Notice tone="bad" className="mb-1">{r.error}</Notice> : null}
       {r.scriptError ? <Note className="pb-1 text-destructive">{r.scriptError}</Note> : null}
       <Compared p={p} a={a} r={r} />
       {a.cut ? <Note className="pt-1">結果が多いため一部のみ</Note> : null}
+      {recent ? <RecentOnly label={recent} onWhole={() => st.readWholePanel(p.id)} /> : null}
     </div>
+  );
+}
+
+/** 画像カタログの直近だけを読んだとき: 「画像: 直近 90 日」と「すべて読む」。 */
+function RecentOnly({ name = "", label, onWhole }: { name?: string; label: string; onWhole: () => void }) {
+  return (
+    <span className={cn("recentOnly inline-flex shrink-0 items-center gap-1 text-xs whitespace-nowrap text-muted-foreground", !name && "pt-1")}
+      title="画像カタログは枚数が多いため、期間も条件もないときは撮像日時が最近の画像だけ読み込み。上の欄の期間を広げると、その期間の画像を読み込み">
+      {name ? `「${name}」` : "画像"}: {label}
+      <Button variant="outline" size="xs" className="h-5" onClick={onWhole}>すべて読む</Button>
+    </span>
   );
 }
 
@@ -723,8 +738,9 @@ function LinkBar() {
   const panels = st.layout.value.panels;
   const bad = data.filter((d) => dr[d.name] && dr[d.name].state !== "done" && dr[d.name].state !== "running");
   const busy = data.filter((d) => dr[d.name]?.state === "running");
+  const recent = st.recentOnly.value;
   // データがあるダッシュボードでは、選んでいないときも 1 行を取っておく（選んだときに下のパネルが下がって、押した行がマウスの下から逃げないように）
-  if (!data.length && !sels.length && !bad.length && !busy.length) return null;
+  if (!data.length && !sels.length && !bad.length && !busy.length && !recent.length) return null;
   const idle = !sels.length && !bad.length && !busy.length;
   return (
     <div className="dashLink flex h-8 shrink-0 items-center gap-x-2 overflow-x-auto overflow-y-hidden border-b px-4 text-xs whitespace-nowrap *:shrink-0">
@@ -753,6 +769,8 @@ function LinkBar() {
           <Button variant="ghost" size="xs" onClick={() => st.clearSelection()} title="Esc でも解除">すべて解除</Button>
         </>
       ) : null}
+      {recent.length ? <span className="flex-1" /> : null}
+      {recent.map((x) => <RecentOnly key={x.panel ?? x.name} name={x.name} label={x.label} onWhole={() => (x.panel ? st.readWholePanel(x.panel) : st.readWhole(x.name))} />)}
     </div>
   );
 }

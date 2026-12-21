@@ -9,7 +9,8 @@ import { AnalysisError, Column, DEFAULT_TABLE_LIMIT, RESULT_LIMIT, Result, col }
 import { Table } from "../../sql/esri-read";
 import { browserClient } from "../../sql/client";
 import { loadSqlite } from "../../sql/load";
-import { KeptQuery, LocalReader, Read, Reading, describe, prepareReads, readTables, requestEstimate, runOn } from "../../sql/plan";
+import { KeptQuery, LocalReader, PrepareOptions, Read, Reading, describe, prepareReads, readTables, requestEstimate, runOn } from "../../sql/plan";
+import { type Span, type Want, narrower, sparqlNarrower } from "../../sql/narrow";
 import { Source, sqlTables } from "../../sql/tables";
 import type { ExtraSource } from "../../sql/extra";
 import { fold, parameters, referenced, wantsShape } from "../../sql/text";
@@ -149,11 +150,12 @@ const workReader = (x: WorkTable): LocalReader => ({ columns: x.columns, label: 
 
 const valuesOf = (text: string, from: Record<string, string> = values.value) => Object.fromEntries(parameters(text).map((n) => [n, from[n] ?? ""]).filter(([, v]) => v !== ""));
 
-async function planFor(text: string, vals: Record<string, string> = valuesOf(text), conds: Record<string, string> = conditions.value, shape = wantsShape(text)) {
+async function planFor(text: string, vals: Record<string, string> = valuesOf(text), conds: Record<string, string> = conditions.value, shape = wantsShape(text),
+  more: Pick<PrepareOptions, "clock" | "narrow"> = {}) {
   await loadSqlite();
   const client = browserClient();
   const reading = await prepareReads(client, prepared(text), text, {
-    values: vals, conditions: conds, shape, countAll: true, cacheMinutes: cacheMinutes.value,
+    values: vals, conditions: conds, shape, countAll: true, cacheMinutes: cacheMinutes.value, ...more,
   });
   // 一覧に列を出す（聞いたレイヤーの情報から）。
   const known = { ...columnsOf.value };
@@ -260,15 +262,18 @@ export interface Answer {
   rows: SqlValue[][];
   cut: boolean;
   at: number;
+  /** 画像カタログを範囲を決めて読んだとき、その範囲（なければすべて読んだ）と、データの日時の列（"" は値からの見当）。 */
+  span?: Span;
+  time?: string;
 }
 
 /**
  * SQL の画面の状態を変えずに問う（ダッシュボードのパネル）。:名前 の値は渡したもの（なければ ''）、表の読み込み条件はなし。
  * 要求が多ければ ManyReads（force で読む）。誤りは画面と同じ言葉の Error。shape: SQL が SHAPE と書かなくても形状を読む
- * （ダッシュボードのデータの SELECT * に形状を入れ、地図のパネルで使えるように）。
+ * （ダッシュボードのデータの SELECT * に形状を入れ、地図のパネルで使えるように）。want: 画像カタログは要る範囲だけ読む（sql/narrow.ts）。
  */
 export async function query(language: "sql" | "sparql", text: string, vals: Record<string, string>,
-  opt: { force?: boolean; cancelled?: () => boolean; shape?: boolean; keep?: (k: KeptQuery) => void; stamps?: (s: string) => void } = {}): Promise<Answer> {
+  opt: { force?: boolean; cancelled?: () => boolean; shape?: boolean; keep?: (k: KeptQuery) => void; stamps?: (s: string) => void; want?: Want } = {}): Promise<Answer> {
   const cancelled = opt.cancelled ?? (() => false);
   const limit = DEFAULT_TABLE_LIMIT;
   try {
@@ -277,7 +282,9 @@ export async function query(language: "sql" | "sparql", text: string, vals: Reco
       await reachReady(text);
       // 空の値は '' のまま渡す（(:種類 = '' OR KIND = :種類) のように「指定なしはすべて」と書ける）
       const own = Object.fromEntries(parameters(text).map((n) => [n, vals[n] ?? ""]));
-      const { client, reading } = await planFor(text, own, {}, opt.shape || wantsShape(text));
+      const range = opt.want ? narrower(text, opt.want) : null;
+      // 読んだ表を持っておく問いは、NOW() などを始めの時刻で送らない（計算し直すたびに時刻が進む）
+      const { client, reading } = await planFor(text, own, {}, opt.shape || wantsShape(text), { clock: !opt.keep, ...(range ? { narrow: range.narrow } : {}) });
       const n = requestEstimate(reading, limit);
       if (n > CONFIRM_REQUESTS && !opt.force) throw new ManyReads(n);
       const reads = await readTables(client, reading, { conditions: {}, limit, cancelled, cacheMinutes: cacheMinutes.value });
@@ -290,14 +297,16 @@ export async function query(language: "sql" | "sparql", text: string, vals: Reco
         const r = kept ? kept.run(cancelled) : runOn(reads, text, own, cancelled);
         if (kept) opt.keep!(kept);
         kept = null;
-        return { columns: r.columns, rows: r.rows, cut: r.cut, at: Date.now() };
+        const span = range?.result.span();
+        return { columns: r.columns, rows: r.rows, cut: r.cut, at: Date.now(), ...(span ? { span } : {}), ...(range?.result.time ? { time: range.result.time } : {}) };
       } finally {
         kept?.close();
       }
     }
     const a = analyze(text);
     const client = browserClient();
-    const reads = await prepareSparql(client, a, tables.value, { conditions: {}, cacheMinutes: cacheMinutes.value });
+    const range = opt.want ? sparqlNarrower(text, a.names.attributes, opt.want) : null;
+    const reads = await prepareSparql(client, a, tables.value, { conditions: {}, cacheMinutes: cacheMinutes.value, ...(range ? { narrow: range.narrow } : {}) });
     const n = sparqlEstimate(reads, limit);
     if (n > CONFIRM_REQUESTS && !opt.force) throw new ManyReads(n);
     const { tables: read } = await readSparql(client, reads, { conditions: {}, limit, cancelled, cacheMinutes: cacheMinutes.value });
@@ -307,7 +316,8 @@ export async function query(language: "sql" | "sparql", text: string, vals: Reco
     const raw = await sparqlEngine.query(`${prologue()}\n${text}`, a.form, RESULT_LIMIT);
     if (a.form === "construct" || a.form === "describe") throw new AnalysisError("CONSTRUCT・DESCRIBE はパネルに表示不可（SELECT で問う）");
     const t = tableOf(a.form, raw, a.form === "select" ? projection(tokens(text)) : null);
-    return { columns: t.columns, rows: t.rows, cut: t.cut, at: Date.now() };
+    const span = range?.span();
+    return { columns: t.columns, rows: t.rows, cut: t.cut, at: Date.now(), ...(span ? { span } : {}) };
   } catch (e) {
     if (e instanceof ManyReads) throw e;
     if (e instanceof Stopped || e instanceof sparqlEngine.Cancelled) throw new Error("取消");

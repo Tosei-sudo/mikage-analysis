@@ -34,6 +34,8 @@ interface Made {
   columns: string[];
   rows: SqlValue[][];
   cut: boolean;
+  /** 画像カタログを直近だけ読んだときの言葉（なければ ""）。 */
+  note: string;
   panel: Panel;
   problem: string;
   retried: boolean;
@@ -69,14 +71,14 @@ async function ask(panel: string, question: string): Promise<void> {
   talks.value = { ...talks.peek(), [panel]: list };
   const ac = new AbortController();
   asking.set(panel, ac);
-  const run = (text: string) => sql.query("sql", text, st.values.peek(), { force: true });
+  const run = (text: string) => st.tryQuery("sql", text);
   try {
     const { answer, result, retried } = await answerWords(question, run, {
       signal: ac.signal, stage: (stage) => patch(panel, n, { stage }), again: (e) => !(e instanceof sql.ManyReads),
     });
     if (ac.signal.aborted) return;
     const { panel: made, problem } = wordsPanel(question, answer, result.columns, result.rows, st.layout.peek().panels.map((p) => p.id));
-    patch(panel, n, { stage: "", made: { answer, columns: result.columns, rows: result.rows, cut: result.cut, panel: made, problem, retried } });
+    patch(panel, n, { stage: "", made: { answer, columns: result.columns, rows: result.rows, cut: result.cut, note: st.spanNote(result), panel: made, problem, retried } });
   } catch (e) {
     patch(panel, n, { stage: "", error: ac.signal.aborted ? "取消" : (e as Error).message });
   } finally {
@@ -143,7 +145,7 @@ function TurnView({ panel, t }: { panel: string; t: Turn }) {
         <section className="talkAnswer flex flex-col gap-1 rounded-md border p-2" aria-label="答え">
           <div className="text-sm">
             <span className="font-semibold">{m.panel.title}</span>
-            <span className="text-muted-foreground">（{KIND_LABEL[m.panel.kind]}・{m.rows.length.toLocaleString("ja-JP")} 行）</span>
+            <span className="text-muted-foreground">（{KIND_LABEL[m.panel.kind]}・{m.rows.length.toLocaleString("ja-JP")} 行）{m.note}</span>
           </div>
           {m.problem ? <Notice tone="warn">{m.problem}</Notice> : null}
           {m.retried ? <Note>1 回目の SQL がエラーのため、エラーを伝えて書き直させた</Note> : null}
