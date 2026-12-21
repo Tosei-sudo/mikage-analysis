@@ -14,8 +14,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { modal, status } from "../../core/esri.js";
-import { el } from "../../core/util.js";
+import { status } from "../../core/esri.js";
 import * as dr from "../drawn";
 import { written } from "../input-api";
 import * as st from "../state";
@@ -24,7 +23,8 @@ import {
   areasShown, blankForm, formChanges, formEdited, formOf, formProblem, markCounts, marksOf, requestsText,
 } from "../org-areas";
 import { type InputProps, useAct, when } from "./common";
-import { ShapeField, clearDrawn } from "./Linked";
+import { keepTyped } from "./forms";
+import { ShapeField, askDiscard, clearDrawn, sentShape } from "./Linked";
 
 /** 一覧にはじめに出す数（「さらに表示」で足す）。 */
 const STEP = 200;
@@ -82,18 +82,15 @@ export function OrgAreasInput({ p, state, wall, scope, column, call }: InputProp
   const own = st.selections.value.find((x) => x.panel === p.id);
   const picked = new Set((column && own && !own.not && own.dims.length === 1 && own.dims[0] === column ? own.tuples : []).map((t) => String(t[0]).toUpperCase()));
 
-  const discard = async (): Promise<boolean> => {
-    if (!edited) return true;
-    const yes = await modal(`${title}の入力`, [el("p", { text: "直した内容（欄・描いた形）を捨てる" })], [{ label: "取消", value: null }, { label: "捨てる", value: true, cls: "primary" }]);
-    return Boolean(yes);
-  };
-  const openArea = (oid: number) => void act.run(async () => {
+  const discard = async (): Promise<boolean> => !edited || askDiscard(title);
+  /** 地域を開く。saved: 保存したばかりの値（読み直しの答えを待つ間に始めた直し・描いた形は残す）。 */
+  const openArea = (oid: number, saved?: OrgArea) => void act.run(async () => {
     const n = ++askedArea.current;
     const v = await call<Detail>("get", { oid });
     if (n !== askedArea.current) return;
-    clearDrawn(owner);
+    if (!saved) clearDrawn(owner);
     setDetail(v);
-    setF(formOf(v.area));
+    setF((x) => (saved ? keepTyped(x, formOf(saved), formOf(v.area)) : formOf(v.area)));
     // 画像の検索は時間がかかるので待たせない（その間も直して「更新」できる）
     setImages("wait");
     void call<AreaImages>("images", { oid }).catch(() => null).then((got) => {
@@ -136,14 +133,17 @@ export function OrgAreasInput({ p, state, wall, scope, column, call }: InputProp
       ...(drawn ? { rings: dr.closedRings(drawn) } : {}),
       ...(detail?.area.updatedAt ? { seen: detail.area.updatedAt } : {}),
     };
+    const clear = sentShape(owner);
+    const n = askedArea.current;
     const v = await call<{ area: OrgArea; new: boolean; said: string[] }>("save", body);
-    clearDrawn(owner);
-    setSaid(v.said.slice(1));
     status(v.said[0] ?? `${title}「${v.area.name}」を保存`);
+    if (n !== askedArea.current) return; // 待つ間に別の地域を開いた
+    clear();
+    setSaid(v.said.slice(1));
     if (v.area.oid !== null) {
       setDetail({ area: v.area, requests: detail?.requests ?? [], problems: [] });
-      setF(formOf(v.area));
-      openArea(v.area.oid);
+      setF((x) => keepTyped(x, f, formOf(v.area)));
+      openArea(v.area.oid, v.area);
     }
   });
 
