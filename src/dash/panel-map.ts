@@ -32,9 +32,11 @@ import type { EventsKey } from "ol/events";
 import { Circle as CircleStyle, Fill, Icon, Stroke, Style, Text } from "ol/style";
 import type BaseLayer from "ol/layer/Base";
 import type Layer from "ol/layer/Layer";
-import { build, radiusOf, type AreaShapes, type LayerData } from "../map/build";
+import { build, radiusOf, type AreaShapes, type Built, type LayerData } from "../map/build";
 import { LABEL_RESOLUTION, obsMarkStyles } from "../map/obs-marks";
 import { stillLayer, topmost } from "../map/still";
+import { GlMarks } from "../map/gl-marks";
+import { drawWay, useGl } from "../map/gpu";
 import { quicklookStyles } from "../map/quicklook";
 import { type QuickSource, quicklookSource } from "./quicklook";
 import { mapExtent } from "./view-layers";
@@ -88,6 +90,10 @@ function rgbaOf(color: string, alpha: number): string {
   const a = (m ? Number(m[4]) : 1) * alpha;
   return `rgba(${r},${g},${b},${Math.round(a * 1000) / 1000})`;
 }
+
+type LookOf = (f: FeatureLike, resolution: number) => Style | Style[];
+/** この件数から、GPU のある PC では WebGL で描く（少なければ Canvas で足りる）。 */
+const GL_FROM = 1000;
 
 /** 1 つの元のレイヤー（組）。 */
 export interface MapInput {
@@ -151,6 +157,7 @@ export class PanelMap {
   private fitLater = false;
   private extent = createEmpty();
   private ro: ResizeObserver;
+  private offWay: () => void;
 
   private tool: MapTool = "";
   private box: DragBox;
@@ -337,6 +344,11 @@ export class PanelMap {
       this.tellExtent();
     });
     this.ro.observe(target);
+    let first = true;
+    this.offWay = drawWay.subscribe(() => {
+      if (!first) this.redraw();
+      first = false;
+    });
   }
 
   /** 道具を選ぶ（"" で地図を動かす。測るときは地図も動かせる）。 */
@@ -495,6 +507,8 @@ export class PanelMap {
   private *features(): Generator<[string, Feature]> {
     for (const [key, g] of this.groups) {
       for (const l of g.layers) {
+        // WebGL の層の形は、上に重ねる名札の層にもある
+        if (l.get("named")) continue;
         const src = (l as VectorLayer).getSource?.() as VectorSource | null | undefined;
         if (!src || typeof src.getFeatures !== "function") continue;
         for (const f of src.getFeatures()) yield [key, f as Feature];
@@ -594,17 +608,29 @@ export class PanelMap {
   /** 押したところの記録（上に描いた組から）。 */
   private hitAt(pixel: number[]): Hit | null {
     let hit: Hit | null = null;
-    // 記録の層だけ調べる（背景地図のベクトルタイルまで調べると、マウスを動かすだけで重い）
-    const mine = new Set<Layer>(this.allLayers());
-    this.map.forEachFeatureAtPixel(pixel, (f) => {
+    let z = -1;
+    const take = (f: FeatureLike, layer: Layer): boolean => {
       const key = f.get("g");
       if (typeof key !== "string") return false;
       const r = f.get("row");
       const rows = f.get("rows") as number[] | undefined;
       const row = typeof r === "number" ? r : rows?.length ? rows[0] : null;
-      if (row !== null) hit = { key, row };
-      return hit !== null;
-    }, { hitTolerance: 4, layerFilter: (l) => mine.has(l) });
+      if (row === null) return false;
+      hit = { key, row };
+      z = layer.getZIndex() ?? 0;
+      return true;
+    };
+    // 記録の層だけ調べる（背景地図のベクトルタイルまで調べると、マウスを動かすだけで重い）
+    const mine = new Set<Layer>(this.allLayers());
+    this.map.forEachFeatureAtPixel(pixel, (f, layer) => take(f, layer), { hitTolerance: 4, layerFilter: (l) => mine.has(l) });
+    // WebGL の層は自分で調べる（上にある層が勝つ）
+    const at = this.map.getCoordinateFromPixel(pixel) as number[] | null;
+    const resolution = this.map.getView().getResolution();
+    for (const l of mine) {
+      if (!(l instanceof GlMarks) || !at || !resolution || (l.getZIndex() ?? 0) < z) continue;
+      const f = l.hit(at, resolution, 4);
+      if (f) take(f, l);
+    }
     return hit;
   }
 
@@ -639,7 +665,7 @@ export class PanelMap {
     const keys = new Set(inputs.map((x) => x.key));
     for (const [key, g] of this.groups) {
       if (keys.has(key)) continue;
-      for (const l of g.layers) this.map.removeLayer(l);
+      this.dropLayers(g);
       this.groups.delete(key);
     }
     const next = new Map<string, Group>();
@@ -668,7 +694,7 @@ export class PanelMap {
 
   /** 1 つの組を描き直す（前の層は外す）。 */
   private draw(input: MapInput, had: Group | undefined): Group {
-    for (const l of had?.layers ?? []) this.map.removeLayer(l);
+    if (had) this.dropLayers(had);
     const g: Group = { source: input, input, layers: [], legend: [], extent: createEmpty() };
     const key = input.key;
     const name = (n: string) => (input.title ? (n && n !== input.title ? `${input.title}: ${n}` : input.title) : n);
@@ -676,6 +702,11 @@ export class PanelMap {
       if (!spec.visible) continue;
       const built = build(spec, input.data, input.areas ?? undefined);
       if (!isEmpty(built.extent)) extend(g.extent, built.extent);
+      const add = (l: Layer) => {
+        l.setOpacity(spec.opacity);
+        g.layers.push(l);
+        this.map.addLayer(l);
+      };
       let layer: Layer;
       if (spec.draw === "heat") {
         const max = built.points.reduce((m, p) => Math.max(m, Math.abs(p[3])), 1e-9);
@@ -700,15 +731,74 @@ export class PanelMap {
         let quick: QuickSource | null = null;
         // 名札（見た目の label）は重なるものを間引く（印は間引かない: declutterMode "none"）
         const labels = Boolean(input.looks?.some((l) => l?.label));
-        layer = stillLayer(built.features, this.featureStyle(key, spec, built.scale.color, built.sizeRange, () => quick, stackedPoints(spec, built.features, input.looks)), spec.draw === "obs" || labels);
+        const style = this.featureStyle(key, spec, built.scale.color, built.sizeRange, () => quick, stackedPoints(spec, built.features, input.looks));
+        // GPU のある PC で記録が多ければ、点と印は WebGL で。「不可」の印と名札は Canvas で上に重ねる
+        const over = this.addGl(key, spec, built, labels, style, add);
+        layer = stillLayer(over.rest, over.style, spec.draw === "obs" || labels);
         if (spec.draw === "quicklook") quick = quicklookSource(input.data, () => layer.changed());
         g.legend.push({ name: name(spec.name), items: input.legend ?? (quick?.note ? [...built.scale.legend, ["transparent", quick.note]] : built.scale.legend) });
       }
-      layer.setOpacity(spec.opacity);
-      g.layers.push(layer);
-      this.map.addLayer(layer);
+      add(layer);
     }
     return g;
+  }
+
+  /** WebGL で描けるものを WebGL の層に入れ、残り（上に重ねて Canvas で描く形と見た目）を返す。 */
+  private addGl(key: string, spec: LayerSpec, built: Built, labels: boolean, style: LookOf, add: (l: Layer) => void): { rest: Feature[]; style: LookOf } {
+    const all = built.features;
+    const marks = spec.draw === "obs" || (spec.draw === "point" && !spec.icon && !spec.icons);
+    if (!marks || all.length < GL_FROM || !useGl()) return { rest: all, style };
+    const can = (f: Feature) => f.getGeometry() instanceof Point && (f.get("obs") as { state: string } | undefined)?.state !== "不可";
+    const mine = all.filter(can);
+    const layer = GlMarks.make({
+      features: mine,
+      look: (f) => {
+        const input = this.groups.get(key)?.input;
+        const row = f.get("row") as number;
+        const look = input?.looks?.[row] ?? null;
+        const sel = Boolean(input?.selected.has(row)) || (this.flashOn && Boolean(this.flashing.get(key)?.has(row)));
+        const alpha = (look?.opacity ?? 1) * (input?.selected.size && !sel ? 0.3 : 1);
+        return { color: rgba(look?.color ?? built.scale.color(f.get("c")), alpha), sel, radius: look?.size ?? radiusOf(f.get("s"), built.sizeRange) };
+      },
+      ink: () => rgba(ink(), 1), surface: () => rgba(surface(), 1),
+      onLost: () => this.redraw(),
+    });
+    if (!layer) return { rest: all, style };
+    add(layer);
+    const drawn = new Set<FeatureLike>(mine);
+    if (spec.draw !== "obs" && !labels) return { rest: all.filter((f) => !drawn.has(f)), style };
+    // 名札は 1 つの層にまとめる（重なりの間引きは層ごとなので）。WebGL で描いた記録は名札だけ
+    layer.set("named", true);
+    return {
+      rest: all,
+      style: (f, resolution) => {
+        if (!drawn.has(f)) return style(f, resolution);
+        const input = this.groups.get(key)?.input;
+        // 観測記録の名札は、寄ったときと選んだものだけ
+        if (spec.draw === "obs" && resolution > LABEL_RESOLUTION && !input?.selected.has(f.get("row") as number)) return [];
+        const s = style(f, resolution);
+        return (Array.isArray(s) ? s : [s]).filter((x) => x.getText());
+      },
+    };
+  }
+
+  /** すべて描き直す（描き方が変わった: WebGL が途切れた・好みを変えた）。 */
+  private redraw(): void {
+    let gi = 0;
+    for (const [key, g] of this.groups) {
+      const next = this.draw(g.source, g);
+      next.input = g.input;
+      next.layers.forEach((l, i) => l.setZIndex(gi * 100 + i));
+      this.groups.set(key, next);
+      gi++;
+    }
+  }
+
+  private dropLayers(g: Group): void {
+    for (const l of g.layers) {
+      this.map.removeLayer(l);
+      l.dispose();
+    }
   }
 
   private fit(): void {
@@ -827,6 +917,9 @@ export class PanelMap {
     // 読んでいる途中の背景地図も、読めたら捨てる
     this.baseFor = "";
     this.dropBase();
+    this.offWay();
+    for (const g of this.groups.values()) this.dropLayers(g);
+    this.groups.clear();
   }
 }
 
