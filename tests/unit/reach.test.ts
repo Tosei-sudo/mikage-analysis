@@ -187,7 +187,8 @@ describe("SQL の関数 SAT_REACH", () => {
     const r = d.run(`SELECT SAT_REACH("衛星") AS 今, SAT_REACH("衛星", '2026-10-07 12:00:00') AS 時点, SAT_REACH("衛星", NULL) AS 今2,
       SAT_REACH("衛星", '2026-10-07 12:00:00', '2026-10-07 13:00:00') AS 期間, SAT_REACH("衛星", '2026-10-07', '2026-10-07') AS 日 FROM "衛星"`);
     const [now, at, now2, span, day] = r.rows[0] as string[];
-    expect(now).toMatch(/^LINESTRING /);
+    // 今の軌道が経度 180 度をまたぐ間は、線が 2 本に分かれる（時計によって変わる）
+    expect(now).toMatch(/^(MULTI)?LINESTRING /);
     expect(now2).toBe(now);
     expect(at).toBe(reachAt(sat("OPT-X1"), EPOCH));
     expect(span).toBe(reachDuring(sat("OPT-X1"), EPOCH, EPOCH + 60 * MIN));
