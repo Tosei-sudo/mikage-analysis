@@ -71,11 +71,12 @@ async function features3d(t: Table, ids: string[]): Promise<Map<string, Feature[
   return out;
 }
 
-/** ids の建物の 3D の行（形は origin のまわりの m）。 */
-export async function read3d(ids: string[], origin: P2): Promise<Map<string, ThreeDRow[]>> {
+/** ids の建物の 3D の行（形は origin のまわりの m）。fresh は覚えているものを使わず読み直す。 */
+export async function read3d(ids: string[], origin: P2, fresh = false): Promise<Map<string, ThreeDRow[]>> {
   const t = tableOf("TBL_BUILDING_3D");
   const out = new Map<string, ThreeDRow[]>();
   if (!t || !ids.length) return out;
+  if (fresh) for (const id of ids) kept3d.delete(`${t.url}|${id}`);
   const toLocal = localOf(origin);
   const got = await features3d(t, ids);
   for (const [id, list] of got) {

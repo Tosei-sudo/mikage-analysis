@@ -48,9 +48,11 @@ const layout = () => page.evaluate(() => (window as unknown as Win).__analysis.d
   data: { name: string; text: string }[]; links: { from: string; to: string; fromColumn: string; toColumn: string }[]; panels: { id: string; kind: string; title: string; data: string }[];
 });
 
-/** 模擬サーバーの判読済みの表（Work/3）の行。 */
+/** 模擬サーバーの判読済みの表。 */
+const DONE = `${REST}/Work/FeatureServer/3`;
+/** 判読済みの表の行。 */
 async function doneRows(): Promise<Record<string, string | number | null>[]> {
-  const r = await fetch(`${REST}/Work/FeatureServer/3/query?where=1%3D1&outFields=*&f=json`);
+  const r = await fetch(`${DONE}/query?where=1%3D1&outFields=*&f=json`);
   return ((await r.json()) as { features: { attributes: Record<string, string | number | null> }[] }).features.map((f) => f.attributes);
 }
 
@@ -131,6 +133,15 @@ describe("衛星の状況", () => {
     await page.locator("section[data-panel=t1] [role=checkbox][aria-label=SAR]").click();
     await settled();
     await expect.poll(async () => col(await results(), id, "衛星").length).toBe(4);
+    // 状態の札: その衛星をまとめて選び、もう一度押すと外す
+    const labels = () => page.evaluate(() => ((window as unknown as Win).__analysis.dash.selections.value as { label: string }[]).map((s) => s.label));
+    const chip = page.locator(`section[data-panel=${id}] .satSummary [data-state=稼働]`);
+    await chip.click();
+    await expect.poll(labels).toEqual(["衛星の状況: 稼働"]);
+    await settled();
+    await chip.click();
+    await expect.poll(labels).toEqual([]);
+    await settled();
   });
 });
 
@@ -187,6 +198,23 @@ describe("画像のカード", () => {
       await card.locator("button.markDone").click();
       await card.locator(".doneBadge").waitFor();
     }
+  });
+
+  it("データを読み直すと、ほかの画面で変わった判読済みもカードに出る", async () => {
+    const card = page.locator("section[data-kind=imageCards] article.imageCard").last();
+    const id = (await card.locator(".id").textContent())!;
+    await card.locator("button.markDone, button.undo").first().waitFor();
+    if (await card.locator("button.undo").count()) return; // ほかの試験が判読済みにした画像
+    await card.locator("button.markDone").click();
+    await card.locator(".doneBadge").waitFor();
+    // ほかの画面（MIKAGE の新着画像など）で取り消された
+    const row = (await doneRows()).find((x) => x.IMAGE_ID === id)!;
+    const gone = await fetch(`${DONE}/deleteFeatures`, { method: "POST", body: new URLSearchParams({ objectIds: String(row.OBJECTID), f: "json" }) });
+    expect(((await gone.json()) as { deleteResults: { success: boolean }[] }).deleteResults[0].success).toBe(true);
+    expect(await card.locator(".doneBadge").count()).toBe(1);
+    await page.evaluate(() => (window as unknown as Win).__analysis.dash.runAll());
+    await card.locator("button.markDone").waitFor({ timeout: 10_000 });
+    await settled();
   });
 
   it("カードを押すとその画像を選ぶ（ほかのパネルを絞る）", async () => {

@@ -172,6 +172,8 @@ export function workCounts(rows: WorkRow[], now: number, o: WorkOpts): WorkCount
 /** 人ごと。 */
 export interface WorkPerson {
   who: string;
+  /** 表に書いてある名前（大文字・小文字の違いも。選ぶときの値。名前のない分担なら空）。 */
+  names: string[];
   working: number;
   held: number;
   longHeld: number;
@@ -198,6 +200,7 @@ export function workPeople(rows: WorkRow[], now: number, o: WorkOpts, counts: Ma
     const holds = active.filter((x) => x.status === HOLD);
     out.push({
       who: list[0].who || "（名前なし）",
+      names: [...new Set(list.map((x) => x.who).filter(Boolean))],
       working: active.length - holds.length,
       held: holds.length,
       longHeld: holds.filter((x) => longHold(x, now, o)).length,
