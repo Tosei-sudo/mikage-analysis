@@ -376,7 +376,7 @@ export function moreParts(o: MoreInput): MoreParts {
   };
   const now = Date.now();
   const nowLine = m.time && now >= m.tlo - pad && now <= m.thi + pad
-    ? { markLine: { silent: true, symbol: "none", animation: false, data: [{ xAxis: now }], lineStyle: { color: c.bad || "#d92d20", type: "dashed", width: 1.2 }, label: { formatter: "今", color: c.bad || "#d92d20", fontSize: 11, position: "start" } } }
+    ? { markLine: { silent: true, symbol: "none", animation: false, data: [{ xAxis: now }], lineStyle: { color: c.bad || "#d92d20", type: "dashed", width: 1.2 }, label: { formatter: "今", color: c.bad || "#d92d20", fontSize: 11, position: "start", rotate: 0, distance: 1 } } }
     : {};
   const series = m.groups.map((g, s) => ({
     id: `v${s}`, type: "custom", name: g, renderItem, encode: { x: [1, 2], y: 0 }, clip: true,

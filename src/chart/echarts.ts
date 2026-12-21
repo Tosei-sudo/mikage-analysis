@@ -3,11 +3,12 @@
 import * as echarts from "echarts/core";
 import { BarChart, BoxplotChart, CustomChart, FunnelChart, GaugeChart, HeatmapChart, LineChart, PieChart, RadarChart, SankeyChart, ScatterChart, SunburstChart, TreemapChart } from "echarts/charts";
 import { DataZoomInsideComponent, GraphicComponent, GridComponent, LegendComponent, MarkAreaComponent, MarkLineComponent, RadarComponent, TooltipComponent, VisualMapComponent } from "echarts/components";
+import { LabelLayout } from "echarts/features";
 import { CanvasRenderer } from "echarts/renderers";
 
 echarts.use([
   BarChart, LineChart, ScatterChart, PieChart, HeatmapChart, GaugeChart, SankeyChart, TreemapChart, SunburstChart, BoxplotChart, RadarChart, CustomChart, FunnelChart,
-  GridComponent, LegendComponent, TooltipComponent, MarkLineComponent, MarkAreaComponent, VisualMapComponent, RadarComponent, DataZoomInsideComponent, GraphicComponent, CanvasRenderer,
+  GridComponent, LegendComponent, TooltipComponent, MarkLineComponent, MarkAreaComponent, VisualMapComponent, RadarComponent, DataZoomInsideComponent, GraphicComponent, LabelLayout, CanvasRenderer,
 ]);
 
 export { echarts };

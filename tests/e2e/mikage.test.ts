@@ -257,7 +257,7 @@ describe("MIKAGE から開く", () => {
     expect(await d.textContent()).toContain("Oxigraph");
     expect(await page.textContent("dialog.modal")).toMatch(/版 \d+\.\d+\.\d+/);
     expect(await page.textContent("dialog.modal")).toContain("MIKAGE が発行したトークンでこのページから直接取得");
-    expect(await page.textContent("dialog.modal")).toContain(`通信: 127.0.0.1:${MOCK}: 直接`);
+    expect(await page.textContent("dialog.modal")).toContain(`127.0.0.1:${MOCK}: 直接`); // サーバーの並びは読んだ順（背景地図が先のことがある）
     await page.click("dialog.modal button:has-text('閉じる')");
   });
 

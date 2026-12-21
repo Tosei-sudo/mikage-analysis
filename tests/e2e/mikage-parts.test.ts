@@ -171,6 +171,21 @@ describe("MIKAGE の部品（分類のツリー・衛星）", () => {
     await lv.locator("button.levelChip:has-text('船舶')").click();
     await settled();
     expect(await selections()).toEqual([]);
+    // 木で 2 つ選んだまま段ごとのボタンに変えた: ボタンに出ない残りを言う
+    const setLook = (look: string) => page.evaluate((k) => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const p = (d.layout.value as { panels: { title: string; selector: object }[] }).panels.find((x) => x.title === "分類（段ごと）")!;
+      d.putPanel({ ...p, selector: { ...p.selector, look: k } });
+    }, look);
+    await setLook("tree");
+    for (const name of ["航空機", "船舶"]) await panel("分類（段ごと）").locator(`[role=checkbox][aria-label=${name}]`).click();
+    await settled();
+    await setLook("levels");
+    expect(await panel("分類（段ごと）").textContent()).toMatch(/ほか (航空機|船舶) も選択中/);
+    const pressed = panel("分類（段ごと）").locator(".levels button.levelChip[aria-pressed=true]").first();
+    await pressed.click();
+    await settled();
+    expect(await selections()).toEqual([]);
   });
 
   it("衛星: 種別 ▸ 衛星シリーズ ▸ 衛星。別名（OX2・SY1）は衛星にまとめ、カタログにない値は別の枝", async () => {

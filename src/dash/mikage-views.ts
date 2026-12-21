@@ -9,7 +9,7 @@ import { SATELLITE_TABLES, satelliteData } from "./templates";
 import { satStatusData, satStatusPanel } from "./satstatus";
 import { type CatalogSource, type CatalogTable, catalogLabel, catalogOfText, imageCardsPanel, imageData } from "./image-cards";
 import { type InputTarget, inputPart } from "./inputs";
-import { viewPart } from "./views";
+import { dataNameOf, viewPart } from "./views";
 import { quoteName, referenced } from "../sql/text";
 import * as st from "./state";
 
@@ -103,7 +103,7 @@ export function targetData(t: InputTarget): { data: string; time: string } | nul
   const plain = new Set(tables.map((x) => `select * from ${x.name}`.toLowerCase()));
   const had = l.data.find((d) => plain.has(d.text.trim().replace(/\s+/g, " ").toLowerCase())) ?? l.data.find((d) => referenced(d.text, tables.map((x) => x.name)).length);
   if (had) return { data: had.name, time: had.time && had.time !== "-" ? had.time : "" };
-  const made: DataDef = t.kind === "TBL_IMAGE_CATALOG" ? imageData(tables[0]) : { name: t.word, lang: "sql", text: `SELECT * FROM ${tables[0].name}`, key: tables[0].roles[t.role] ?? "" };
+  const made: DataDef = t.kind === "TBL_IMAGE_CATALOG" ? imageData(tables[0]) : { name: dataNameOf(t.word), lang: "sql", text: `SELECT * FROM ${tables[0].name}`, key: tables[0].roles[t.role] ?? "" };
   const u = useData(made);
   st.setDataDefs(u.data, l.links);
   return { data: u.name, time: made.time ?? "" };
