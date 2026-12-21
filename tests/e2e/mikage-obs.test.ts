@@ -19,6 +19,7 @@ const writes: string[] = [];
  * 8 個体 × 30 日（今日まで）のうち 160 件: 個体 1〜5 は個体 ID つき。分類は 船舶 > 貨物船（1・3・6）・船舶 > 支援船（2・5・7）・
  * 航空機 > 哨戒機（4・8）。日 d・個体 k で、d % 9 = k % 9 は不可（雲）、(d + 2k) % 7 が 5・6 はいない、ほかは在（停泊・航行・荷役）。
  */
+// 日付は日本時間の今日まで（SQLite の 'now' は UTC なので 9 時間足す。足さないと日本時間の 0〜9 時に今日の列がない）
 const DEMO = `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 239),
 v AS (SELECT i, i % 8 + 1 AS k, i / 8 AS d FROM n)
 SELECT i + 1 AS OBJECTID, 'OBS-' || (i + 1) AS OBS_ID,
@@ -26,12 +27,12 @@ SELECT i + 1 AS OBJECTID, 'OBS-' || (i + 1) AS OBS_ID,
   'T-' || k AS OBJECT_ID,
   CASE k WHEN 1 THEN 'あさひ丸' WHEN 2 THEN 'しらせ' WHEN 3 THEN '第三海洋丸' WHEN 4 THEN 'はやぶさ' WHEN 5 THEN 'みずほ' WHEN 6 THEN '貨物船-6' WHEN 7 THEN '支援船-7' ELSE '哨戒機-8' END AS OBJECT_NAME,
   CASE WHEN k IN (1, 3, 6) THEN '船舶 > 貨物船' WHEN k IN (2, 5, 7) THEN '船舶 > 支援船' ELSE '航空機 > 哨戒機' END AS KIND,
-  strftime('%Y-%m-%d 10:00:00', 'now', '-' || (29 - d) || ' days') AS IMAGE_TIME,
+  strftime('%Y-%m-%d 10:00:00', 'now', '+9 hours', '-' || (29 - d) || ' days') AS IMAGE_TIME,
   CASE WHEN d % 9 = k % 9 THEN NULL WHEN (d + 2 * k) % 7 IN (5, 6) THEN 0 ELSE 1 END AS PRESENT,
   CASE WHEN d % 9 = k % 9 THEN '雲' END AS UNSEEN_REASON,
   CASE WHEN d % 9 = k % 9 OR (d + 2 * k) % 7 IN (5, 6) THEN NULL WHEN (d + k) % 3 = 1 THEN '停泊' WHEN (d + k) % 3 = 2 THEN '航行' ELSE '荷役' END AS ACTIVITY,
   60 + k * 15 AS LENGTH_M, 10 + k AS WIDTH_M, (k * 40 + d * 5) % 360 AS HEADING,
-  'IMG-' || strftime('%Y%m%d', 'now', '-' || (29 - d) || ' days') AS IMAGE_NAME,
+  'IMG-' || strftime('%Y%m%d', 'now', '+9 hours', '-' || (29 - d) || ' days') AS IMAGE_NAME,
   CASE d % 3 WHEN 0 THEN 'WorldView-3' WHEN 1 THEN 'ASNARO-2' ELSE 'Sentinel-1A' END AS SATELLITE,
   printf('POINT (%.5f %.5f)', 139.65 + (k % 4) * 0.006 + (d % 5) * 0.0004, 35.29 + (k / 4) * 0.005 + (d % 3) * 0.0003) AS SHAPE
 FROM v WHERE (d + k) % 3 != 0`;
