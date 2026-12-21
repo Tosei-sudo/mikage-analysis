@@ -2,7 +2,7 @@
 // 担当のチーム・重要度は「地域から…」と同じに地域から）。衛星は撮像計画と同じ木（種別 ▸ シリーズ ▸ 衛星 ▸ モード）。保存は撮像依頼の
 // 「新規」と同じ（承認制のチームでは申請中、まとめ役は有効。申請を記録）。そのほかの条件と、依頼を直すのは QGIS の撮像依頼で。
 // 書くのは MIKAGE（mikage/input/request/teams・save）。
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDownIcon, ChevronRightIcon, EraserIcon, MoveIcon, PenLineIcon, PlusIcon, XIcon } from "lucide-react";
 import { Bar, FieldRow, Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { status } from "../../core/esri.js";
-import { askDraw, askEdit, closedRings, drawAsk, drawnOf, hasShape, partsOf, setDrawn, shapeText, stopDraw } from "../drawn";
+import { askDraw, askEdit, closedRings, drawAsk, drawnOf, forget, hasShape, partsOf, setDrawn, shapeText } from "../drawn";
 import * as masters from "../masters";
 import { type InputProps, useAct } from "./common";
 import { type SatNode, addDays, leavesOf, satText } from "./forms";
@@ -87,8 +87,17 @@ export function RequestInput({ p, state, wall, call }: InputProps) {
   const canSave = state.canSave !== false && !wall;
   useEffect(() => {
     if (state.areas === true) void masters.load(["area"]);
-    return () => stopDraw(owner);
+    return () => forget(owner);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // 日付が変わったら、期間が既定のままなら新しい今日から
+  const day = useRef(today);
+  useEffect(() => {
+    if (start === day.current && end === addDays(day.current, 7)) {
+      setStart(today);
+      setEnd(addDays(today, 7));
+    }
+    day.current = today;
+  }, [today]); // eslint-disable-line react-hooks/exhaustive-deps
   const changeStore = (label: string) => {
     setStore(label);
     void act.run(async () => {
@@ -108,7 +117,11 @@ export function RequestInput({ p, state, wall, call }: InputProps) {
     });
     setSaid(`${v.said}（${v.id}）`);
     status(`撮像依頼: ${v.said}`);
+    // 同じ依頼を続けて保存しないように、この依頼だけのものを空に（チーム・種別・期間・衛星は次の依頼でも使う）
     setName("");
+    setAreaText("");
+    setNo("");
+    setNote("");
     setDrawn(owner, null);
   });
   const needs = teams.approval[group] === true;

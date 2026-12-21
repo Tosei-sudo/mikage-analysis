@@ -1,4 +1,4 @@
-// かんたんに使う部品: 期間の切り替え・ひな形・データから提案・条件の組・元の記録の窓。
+// かんたんに使う部品: 期間の切り替え・データから提案・条件の組・元の記録の窓。
 import { useEffect, useMemo, useState } from "react";
 import { BookmarkIcon, CalendarRangeIcon, DownloadIcon, XIcon } from "lucide-react";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
@@ -14,11 +14,9 @@ import { FieldRow, Note, Notice } from "@/components/app";
 import { csvText } from "../sql/csv";
 import { fileStamp, safeName, saveCsv } from "../export/save";
 import { ResultTable } from "../ui/sql/ResultTable";
-import { tables } from "../ui/sql/state";
 import { KIND_LABEL } from "./model";
 import { PERIODS, periodLabel, periodRange } from "./period";
 import type { Suggestion } from "./suggest";
-import { Resolver, TEMPLATES, missing } from "./templates";
 import * as st from "./state";
 
 // ---- 期間の切り替え ------------------------------------------------------------------------------------
@@ -57,47 +55,6 @@ export function PeriodBar() {
       </Popover>
       <Note className="ml-1">データのパネルを、データごとの日時の列で絞る</Note>
     </div>
-  );
-}
-
-// ---- ひな形 ------------------------------------------------------------------------------------------
-
-export function TemplatesDialog() {
-  const open = st.templatesOpen.value;
-  if (!open) return null;
-  const r = new Resolver(tables.value.map((t) => ({ name: t.name, kind: t.kind, roles: t.roles, columns: t.columns })));
-  const close = () => { st.templatesOpen.value = false; };
-  return (
-    <Dialog open onOpenChange={(v) => { if (!v) close(); }}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>ひな形から作る</DialogTitle>
-          <DialogDescription>データ・パネル・期間の一式を作る（表と列の名前は設定ファイルから）。作ったあとは自由に変えて保存</DialogDescription>
-        </DialogHeader>
-        <ul className="grid gap-2 sm:grid-cols-2">
-          {TEMPLATES.map((t) => {
-            const why = missing(t, r);
-            return (
-              <li key={t.id}>
-                <button type="button" disabled={Boolean(why)} data-template={t.id}
-                  className="dashTemplate flex h-full w-full flex-col gap-1 rounded-lg border bg-card p-3 text-left shadow-xs transition-colors enabled:hover:border-primary/50 enabled:hover:bg-accent/40 disabled:opacity-60"
-                  onClick={async () => {
-                    close();
-                    // 使う表の列を確かめてから作る（ない列は問いに入れない）
-                    await st.learnColumns([...t.needs, ...(t.uses ?? [])]);
-                    st.createFrom(t.make(st.resolver()));
-                  }}>
-                  <span className="font-semibold">{t.title}</span>
-                  <span className="text-xs text-muted-foreground">{t.description}</span>
-                  {why ? <span className="text-xs text-destructive">{why}</span> : null}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <DialogFooter><Button variant="outline" onClick={close}>やめる</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
 

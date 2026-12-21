@@ -70,10 +70,10 @@ export class Resolver {
 }
 
 const q = quoteName;
-const count = (patch: Partial<BuildSpec> = {}): BuildSpec => ({ group: "", time: "", measure: "count", of: "", split: "", ...patch });
+export const count = (patch: Partial<BuildSpec> = {}): BuildSpec => ({ group: "", time: "", measure: "count", of: "", split: "", ...patch });
 
 /** パネル（build があればデータから作る SQL・グラフを入れる）。 */
-function panel(id: string, kind: PanelKind, title: string, at: [number, number, number?, number?], patch: Partial<Panel> = {}): Panel {
+export function panel(id: string, kind: PanelKind, title: string, at: [number, number, number?, number?], patch: Partial<Panel> = {}): Panel {
   const [dw, dh] = DEFAULT_SIZE[kind];
   const p: Panel = {
     id, kind, title, x: at[0], y: at[1], w: at[2] ?? dw, h: at[3] ?? dh, lang: "sql", text: "", chart: null, map: [], number: null,
@@ -84,8 +84,8 @@ function panel(id: string, kind: PanelKind, title: string, at: [number, number, 
 }
 
 // 円は凡例を出さない（各切れに名前と割合。狭いパネルで凡例と重ならない）
-const chart = (kind: "bar" | "line" | "pie") => ({ kind, x: "", ys: [], color: "", ...(kind === "pie" ? { legend: "hide" as const } : {}) });
-const notDeleted = (r: Resolver, kind: string) => (r.hasCol(kind, "deleted") ? ` WHERE ${q(r.col(kind, "deleted"))} IS NULL` : "");
+export const chart = (kind: "bar" | "line" | "pie") => ({ kind, x: "", ys: [], color: "", ...(kind === "pie" ? { legend: "hide" as const } : {}) });
+export const notDeleted = (r: Resolver, kind: string) => (r.hasCol(kind, "deleted") ? ` WHERE ${q(r.col(kind, "deleted"))} IS NULL` : "");
 
 const OBS = "TBL_OBSERVATION";
 const IMG = "TBL_IMAGE_CATALOG";

@@ -5,6 +5,7 @@ import { createServer, type Server } from "node:http";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { ALL_TEMPLATES } from "../../src/dash/templates-book";
 import { chartReady, clickMark, markPoint } from "./chart";
 import { notARead } from "./reads";
 
@@ -630,7 +631,7 @@ function style(r) {
     if (await page.locator("button[aria-label=一覧に戻る]").count()) await page.click("button[aria-label=一覧に戻る]");
     // ひな形「観測の件数」: データ・パネル・期間（はじめは 30 日）を一式で
     await page.click("#dashTemplates");
-    expect(await page.locator(".dashTemplate").count()).toBe(13);
+    expect(await page.locator(".dashTemplate").count()).toBe(ALL_TEMPLATES.length);
     await page.click(".dashTemplate[data-template=observations]");
     await page.waitForSelector("section[data-panel=t2]");
     await page.waitForFunction(() => Object.values((window as unknown as Win).__analysis.dash.dataResults.value as Record<string, { state: string }>).some((x) => x.state === "done"), null, { timeout: 60_000 });
