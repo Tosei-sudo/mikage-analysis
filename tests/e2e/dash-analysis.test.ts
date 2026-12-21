@@ -129,6 +129,11 @@ describe("空間・時空間の分析のパネル", () => {
     await page.locator(".spatialView .knox td.click").first().click();
     expect(await shown("ID")).toHaveLength(300);
     expect(await selections()).toEqual([]);
+    // 入れ替え 0 回: 有意かどうかは言わない
+    expect(await page.textContent(".spatialView")).not.toContain("判定なし");
+    await putView("sp", "spatial", { kind: "knox", dsList: "5, 100", dtList: "1, 5", nsim: 0 });
+    await page.waitForFunction(() => document.querySelector(".spatialView[data-state=done]")?.textContent?.includes("入れ替え 0 回のため、偶然との違いは判定なし"), null, { timeout: 60_000 });
+    expect(await page.locator(".spatialView .knox td.click").first().textContent()).toContain("p —");
   }, 90_000);
 
   it("ホットスポット: ほかのパネルの選択で絞った行で計算し直し、格子を押すとその点の行を選ぶ", async () => {

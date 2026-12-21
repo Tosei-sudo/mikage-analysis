@@ -101,6 +101,7 @@ export function NoticesView({ p, opts, wall }: ViewProps) {
   for (const n of fresh) counts.set(n.kind, (counts.get(n.kind) ?? 0) + 1);
   const bad = Object.entries(failed).filter(([u]) => urls.has(u));
 
+  if (!o.kinds.length) return <Note className="m-auto">流れに出す種類を選んでいない（「編集…」で選ぶ）</Note>;
   if (!sources.length) return <Note className="m-auto">設定ファイルに流れに入れる表なし（通報記録・建物の変更記録・撮像依頼の承認の記録・撮像の範囲・画像カタログ）</Note>;
   const now = Date.now();
   const today = dayText(now);

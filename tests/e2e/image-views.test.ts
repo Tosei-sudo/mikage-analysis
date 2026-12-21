@@ -135,12 +135,12 @@ afterAll(async () => {
 });
 
 describe("AI 結果", () => {
-  it("パネルを追加 ▸ 表示 ▸ AI 結果: データ「AI の検出」を足し、画像ごとの検出の数・確信度の分布", async () => {
+  it("パネルを追加 ▸ 表示 ▸ AI 結果: データ「AIの検出」を足し、画像ごとの検出の数・確信度の分布", async () => {
     await addPart("#addView-ai_results");
     const box = page.locator("section[data-kind=view]:has([data-part=ai_results])");
     await box.locator("table.aiImages tbody tr").first().waitFor({ timeout: 60_000 });
     const l = await layout();
-    expect(l.data.find((d) => d.name === "AI の検出")?.text).toMatch(/^SELECT \* FROM /);
+    expect(l.data.find((d) => d.name === "AIの検出")?.text).toMatch(/^SELECT \* FROM /);
     // 画像ごとの行と、検出の合計（模擬サーバーのサンプルは 6 枚・26 件。模擬サーバーはほかのテストと共有で、
     // feed.test.ts が先に新着画像を 1 枚足していると、その分だけ増える）
     const m = /検出 (\d+)・画像 (\d+)/.exec((await box.locator(".aiSummary").textContent()) ?? "");
@@ -214,6 +214,22 @@ describe("建物の立体", () => {
     await expect.poll(() => box.locator(".b3dFrom").textContent(), { timeout: 60_000 }).toMatch(/^高さ .+ m・3D の表（.+）・LOD3$/);
     expect(await box.locator("div[data-engine]").getAttribute("data-engine")).toBe("canvas");
     await expect.poll(async () => (await painted(`section[data-panel=${id}]`)).colors, { timeout: 30_000 }).toBeGreaterThan(20);
+  });
+});
+
+describe("建物の立体（読み直し）", () => {
+  it("「更新」で 3D の表と開口部も読み直す（選んだ建物はそのまま）", async () => {
+    const asked: string[] = [];
+    const url = await page.evaluate(() => (window as unknown as { __analysis: { sql: { tables: { value: { kind: string; url: string }[] } } } })
+      .__analysis.sql.tables.value.find((t) => t.kind === "TBL_BUILDING_3D")!.url);
+    const note = (r: { url(): string }) => { if (r.url().startsWith(`${url}/query`)) asked.push(r.url()); };
+    page.on("request", note);
+    await page.evaluate(() => (window as unknown as Win).__analysis.dash.runAll());
+    await expect.poll(() => asked.length, { timeout: 60_000 }).toBeGreaterThan(0);
+    page.off("request", note);
+    const box = page.locator("section[data-kind=view]:has([data-part=building_3d])");
+    expect(await box.locator("select[aria-label='対象の建物']").inputValue()).toBe("BLD-0003");
+    await expect.poll(() => box.locator(".b3dFrom").textContent(), { timeout: 60_000 }).toMatch(/3D の表/);
   });
 });
 

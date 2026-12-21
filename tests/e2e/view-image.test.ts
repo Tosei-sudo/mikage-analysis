@@ -210,6 +210,45 @@ describe.skipIf(!GDAL)("画像を見る（MIKAGE が GDAL で読む）", () => {
     await expect.poll(() => handle.getAttribute("class")).toContain("cursor-ns-resize");
   });
 
+  it("MIKAGE が開いた画像を忘れても（ほかで多くの画像を開いた）、開き直して補正を変える", async () => {
+    const key = second;
+    await page.evaluate(async (image) => {
+      const u = new URL("mikage/view/image_view/open", location.href);
+      for (let i = 0; i < 25; i++) await fetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image }) });
+    }, key);
+    const n = tiles.filter((t) => t.status === 200).length;
+    await box().getByRole("button", { name: "補正" }).click();
+    await page.locator(".imageCorrection select[aria-label=補正のプリセット]").selectOption("satellite");
+    await newTiles(n);
+    expect(await box().textContent()).not.toContain("画像を開き直す");
+    expect(await page.locator(".imageCorrection select[aria-label=補正のプリセット]").inputValue()).toBe("satellite");
+    await page.keyboard.press("Escape");
+  });
+
+  it("編集で変えた「はじめの補正」は、補正をいじっていなければ見ている画像にもすぐ使う", async () => {
+    const put = (o: Record<string, unknown>) => page.evaluate((opts) => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const p = (d.layout.value as { panels: { kind: string }[] }).panels.find((x) => x.kind === "view")!;
+      d.putPanel({ ...p, view: { part: "image_view", opts } });
+    }, o);
+    const preset = async () => {
+      await box().getByRole("button", { name: "補正" }).click();
+      const v = await page.locator(".imageCorrection select[aria-label=補正のプリセット]").inputValue();
+      await page.keyboard.press("Escape");
+      return v;
+    };
+    await put({ preset: "vivid" });
+    expect(await preset()).toBe("satellite"); // いじった補正はそのまま
+    await box().getByRole("button", { name: "補正" }).click();
+    await page.locator(".imageCorrection").getByRole("button", { name: "はじめに戻す" }).click();
+    await page.keyboard.press("Escape");
+    expect(await preset()).toBe("vivid");
+    await put({ preset: "blackAndWhite" });
+    await expect.poll(preset).toBe("blackAndWhite");
+    await put({});
+    await expect.poll(preset).toBe("auto");
+  });
+
   it("大画面では画像だけ（MIKAGE に頼る操作は隠す）", async () => {
     await page.evaluate(() => (window as unknown as Win).__analysis.dash.setLayoutProps({ use: "wall" }));
     await expect.poll(() => box().locator("select[aria-label=見る画像]").count()).toBe(0);

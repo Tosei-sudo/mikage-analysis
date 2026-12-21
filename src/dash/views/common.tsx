@@ -1,5 +1,5 @@
 // 表示の部品「空間・時空間の分析」「ネットワーク図」で共通の小さな部品（データがないとき・編集欄の 1 行）。
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { CommitInput, Note, Notice } from "@/components/app";
@@ -36,10 +36,20 @@ export function waitData(p: Panel, r: st.PanelResult | undefined, what: string):
       </div>
     );
   }
-  if (!r || r.state === "running") return <div className="m-auto"><Spinner /></div>;
+  // 読み直している間は前の答えのまま（図の位置・拡大を失わない）
+  if (!r || (r.state === "running" && !r.answer)) return <div className="m-auto"><Spinner /></div>;
   if (r.state === "error" || r.state === "many") return <Notice tone="bad" className="m-1">{r.error}</Notice>;
   if (!r.answer) return <div className="m-auto"><Spinner /></div>;
+  if (!r.answer.rows.length) return <Note className="m-auto text-center">{p.empty || "データなし"}</Note>;
   return null;
+}
+
+/** データを読み直すたびに変わる印（「更新」・自動更新。読んでいる間は前のまま。ほかのパネルの選択では変わらない）。 */
+export function useReadMark(data: string): unknown {
+  const now = st.dataResults.value[data];
+  const last = useRef<unknown>(now);
+  if (now?.state === "done") last.current = now;
+  return last.current;
 }
 
 /** 編集欄の 1 行（見出しと中身。ViewFields の「部品」と同じ並び）。 */

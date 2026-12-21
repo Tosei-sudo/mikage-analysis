@@ -12,6 +12,7 @@ import { quoteName } from "../../sql/text";
 import { targetColumn } from "../inputs";
 import * as st from "../state";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
+import { useReadMark } from "./common";
 import { ledgerNames, ledgerRows, read3d, readChanges, readOpenings, tableOf } from "../../b3d/read";
 import {
   type Change, type LedgerBuilding, type Moment, type OpeningRow, type Shown, type ThreeDRow, STATE_COLORS, UNKNOWN, asOf, centreOf, momentsOf, shownOf,
@@ -96,14 +97,19 @@ export function Building3dView({ p, r, targets, column, opts }: ViewProps) {
   const ids = shown.map((b) => b.id);
   const key = `${ids.join(",")}|${origin?.join(",") ?? ""}`;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  // データを読み直したら（「更新」・自動更新）、3D の表・開口部・変更記録も読み直す（読めるまで今の形のまま）
+  const read = useReadMark(p.data);
+  const seen = useRef(read);
   useEffect(() => {
     if (!selected || !origin) return;
+    const fresh = seen.current !== read;
+    seen.current = read;
     let live = true;
     void (async () => {
       const out: Loaded = { key, rows: new Map(), openings: new Map(), changes: [], error: "" };
       const problems: string[] = [];
       await Promise.all([
-        read3d(ids, origin).then((m) => { out.rows = m; }, (e: Error) => problems.push(`建物の 3D を読めない（${e.message}）`)),
+        read3d(ids, origin, fresh).then((m) => { out.rows = m; }, (e: Error) => problems.push(`建物の 3D を読めない（${e.message}）`)),
         readOpenings(ids).then((m) => { out.openings = m; }, (e: Error) => problems.push(`開口部を読めない（${e.message}）`)),
         readChanges(selected.id).then((c) => { out.changes = c; }, (e: Error) => problems.push(`変更記録を読めない（${e.message}）`)),
       ]);
@@ -113,7 +119,7 @@ export function Building3dView({ p, r, targets, column, opts }: ViewProps) {
     return () => { live = false; };
     // key がそろえば同じ読み込み
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, read]);
   useEffect(() => setMoment(-1), [target]);
 
   const names = useMemo(() => ledgerNames(), []);
@@ -196,7 +202,7 @@ function Viewer({ stages, engine }: { stages: Stage[]; engine: Engine }) {
   const view = useRef<ThreeView | CanvasView | null>(null);
   const [heading, setHeading] = useState(35);
   const [tip, setTip] = useState<{ s: Shown; x: number; y: number } | null>(null);
-  const [kind, setKind] = useState<"webgl" | "canvas">("webgl");
+  const [kind, setKind] = useState<"webgl" | "canvas">(engine === "canvas" ? "canvas" : "webgl");
   const dark = window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
   useEffect(() => {
     const el = host.current;
@@ -225,7 +231,7 @@ function Viewer({ stages, engine }: { stages: Stage[]; engine: Engine }) {
     if (!v) return;
     v.set(stages, paletteOf(dark));
     setHeading(v.heading());
-  }, [stages, dark, kind]);
+  }, [stages, dark, kind, engine]);
   return (
     <div className="relative h-full w-full" data-engine={kind}>
       <div ref={host} className="absolute inset-0" />

@@ -216,6 +216,7 @@ describe("タイムライン", () => {
     expect(series.map((s) => [s.id, s.type, s.name])).toEqual([["v0", "custom", "採用"], ["v1", "custom", "見送り"]]);
     expect(series[0].data.map((d: S) => d.value[3])).toEqual([0, 1]);
     expect((out.option.xAxis as S).type).toBe("time");
+    expect((out.option.grid as S).right).toBeGreaterThanOrEqual(30); // 右端の日付が枠の外で切れない
     expect((out.option.yAxis as S).data).toEqual(["呉", "横須賀"]);
     expect((out.option.dataZoom as S[])[0].zoomOnMouseWheel).toBe("ctrl");
     expect(out.rowsAt("v1", 0)).toEqual([1]);

@@ -6,8 +6,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MIKAGE_GONE } from "../../src/core/mikage";
 import { DASH_FORMAT, DASH_VERSION, MAX_VIEW_OPTS, MIKAGE_VIEWS, PANEL_KINDS, layoutValue, parseLayout, type Panel } from "../../src/dash/model";
 import {
-  VIEW_GROUPS, VIEW_PARTS, ViewError, loadViewState, offeredViews, viewBlob, viewCall, viewState, viewStateError, viewUrl, type ViewPart,
+  VIEW_GROUPS, VIEW_PARTS, ViewError, dataNameOf, loadViewState, offeredViews, viewBlob, viewCall, viewState, viewStateError, viewUrl, type ViewPart,
 } from "../../src/dash/views";
+import { INPUT_PARTS } from "../../src/dash/inputs";
 
 const panel = (p: Partial<Panel>): Partial<Panel> => ({ id: "p1", kind: "view", title: "", x: 0, y: 0, w: 6, h: 7, lang: "sql", text: "", ...p });
 const layout = (panels: Partial<Panel>[]) => parseLayout({ format: DASH_FORMAT, version: DASH_VERSION, panels });
@@ -50,6 +51,14 @@ describe("部品の一覧", () => {
       expect(groups.has(x.group), x.id).toBe(true);
       expect(x.label && x.hint, x.id).toBeTruthy();
       expect(x.size[0] >= 2 && x.size[0] <= 24 && x.size[1] >= 2, x.id).toBe(true);
+    }
+  });
+  it("対象の表を読むデータの名前は、保存して開き直しても残る（名前に使えない字を除く）", () => {
+    expect(dataNameOf("AI の検出")).toBe("AIの検出");
+    for (const t of [...VIEW_PARTS, ...INPUT_PARTS].flatMap((x) => (x.target ? [x.target] : []))) {
+      const name = dataNameOf(t.word);
+      const l = parseLayout({ format: DASH_FORMAT, version: DASH_VERSION, panels: [panel({ data: name, view: { part: "sky" } })], data: [{ name, lang: "sql", text: "SELECT 1", key: "" }] });
+      expect([l.data.map((d) => d.name), l.panels[0].data], t.word).toEqual([[name], name]);
     }
   });
   it("見出しの順に、MIKAGE に聞く部品は窓口があるときだけ（部品のない見出しは出さない）", () => {

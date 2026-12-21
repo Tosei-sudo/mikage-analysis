@@ -24,6 +24,21 @@ export const UNSEEN_COLOR = "#6b7280";
 /** 名札を出す縮尺（1 画素の m。これより寄ったときだけ。離れていると名札で埋まる）。 */
 export const LABEL_RESOLUTION = 40;
 
+/** 丸の下に隠れる長さ（画面の画素）: これより短い記録は、丸だけ・丸と矢印だけを描く（隠れて見えない形を描かない）。 */
+const HIDDEN_ALL = 3;
+const HIDDEN_LINE = 12;
+const dots = new Map<string, Style>();
+/** 在の丸（同じ見た目を使い回す）。 */
+function dot(color: string, edge: string, sel: boolean, zIndex: number): Style {
+  const key = `${color}|${edge}|${sel}`;
+  let s = dots.get(key);
+  if (!s) {
+    if (dots.size > 500) dots.clear();
+    dots.set(key, (s = new Style({ image: new CircleStyle({ declutterMode: "none", radius: sel ? 9 : 7, fill: new Fill({ color }), stroke: new Stroke({ color: edge, width: 2 }) }), zIndex })));
+  }
+  return s;
+}
+
 function rgba(hex: string, a: number): string {
   const m = /^#([0-9a-f]{6})$/i.exec(hex.trim());
   if (!m) return hex;
@@ -43,18 +58,22 @@ export function obsMarkStyles(f: FeatureLike, color: string, sel: boolean, alpha
   const white = rgba("#ffffff", Math.min(1, alpha + 0.2));
   const z = sel ? 10 : 1;
   const out: Style[] = [];
-  if (m.outline && m.state === "在") {
+  // 離れた縮尺では、在の丸に隠れる外形・線・矢印を描かない（白抜きの印は中が見えるのですべて描く）
+  const px = m.ends && m.state === "在" && !sel ? Math.hypot(m.ends[0][0] - m.ends[1][0], m.ends[0][1] - m.ends[1][1]) / resolution : Infinity;
+  if (m.outline && m.state === "在" && px > HIDDEN_LINE) {
     const ring = new Polygon([[...m.outline, m.outline[0]]]);
     if (sel) out.push(new Style({ geometry: ring, stroke: new Stroke({ color: ink, width: 8, lineJoin: "round" }), zIndex: z }));
     out.push(new Style({ geometry: ring, stroke: new Stroke({ color: white, width: 4 }), zIndex: z }));
     out.push(new Style({ geometry: ring, fill: new Fill({ color: rgba(color, (sel ? 0.35 : 0.18) * alpha) }), stroke: new Stroke({ color: c, width: sel ? 3 : 2 }), zIndex: z }));
   }
-  if (m.ends && m.state !== "不可") {
+  if (m.ends && m.state !== "不可" && px > HIDDEN_ALL) {
     const [front, rear] = m.ends;
-    const line = new LineString([rear, front]);
-    if (sel) out.push(new Style({ geometry: line, stroke: new Stroke({ color: ink, width: 9, lineCap: "round" }), zIndex: z }));
-    out.push(new Style({ geometry: line, stroke: new Stroke({ color: white, width: 6 }), zIndex: z }));
-    out.push(new Style({ geometry: line, stroke: new Stroke({ color: c, width: 3 }), zIndex: z }));
+    if (px > HIDDEN_LINE) {
+      const line = new LineString([rear, front]);
+      if (sel) out.push(new Style({ geometry: line, stroke: new Stroke({ color: ink, width: 9, lineCap: "round" }), zIndex: z }));
+      out.push(new Style({ geometry: line, stroke: new Stroke({ color: white, width: 6 }), zIndex: z }));
+      out.push(new Style({ geometry: line, stroke: new Stroke({ color: c, width: 3 }), zIndex: z }));
+    }
     // 前端の矢印（線の向き。地図を回しても線に沿う）
     out.push(new Style({
       geometry: new Point(front),
@@ -67,7 +86,7 @@ export function obsMarkStyles(f: FeatureLike, color: string, sel: boolean, alpha
   }
   if (sel) out.push(new Style({ geometry: at, image: new CircleStyle({ declutterMode: "none", radius: 13, stroke: new Stroke({ color: ink, width: 3 }) }), zIndex: z + 1 }));
   if (m.state === "在") {
-    out.push(new Style({ geometry: at, image: new CircleStyle({ declutterMode: "none", radius: sel ? 9 : 7, fill: new Fill({ color: c }), stroke: new Stroke({ color: white, width: 2 }) }), zIndex: z + 1 }));
+    out.push(dot(c, white, sel, z + 1));
   } else if (m.state === "不可") {
     out.push(new Style({
       geometry: at,

@@ -30,6 +30,7 @@ import { COLS, GAP_PX as GAP, HIDDEN_KINDS, KIND_LABEL, LINK_MODES, MIKAGE_PARTS
 import { type Answer, tables } from "../ui/sql/state";
 import * as st from "./state";
 import { ChartBody, GaugeBody, MapBody, NumberBody, TableBody, TextBody, pickRow } from "./Panels";
+import { PanelGuard } from "./PanelGuard";
 import { DetailsBody, ListBody } from "./RecordPanels";
 import { SelectorBody } from "./SelectorPanel";
 import { AddDialog, DataDialog, PanelEditor, SettingsDialog } from "./Editor";
@@ -201,7 +202,7 @@ function PanelMenu({ p }: { p: Panel }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-xs" aria-label={`パネル「${p.title || KIND_LABEL[p.kind]}」の操作`} onPointerDown={(e) => e.stopPropagation()}><EllipsisIcon /></Button>
+        <Button variant="ghost" size="icon-xs" data-screen-only aria-label={`パネル「${p.title || KIND_LABEL[p.kind]}」の操作`} onPointerDown={(e) => e.stopPropagation()}><EllipsisIcon /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {editing ? <DropdownMenuItem onSelect={() => { st.editorPanel.value = p; }}>編集…</DropdownMenuItem> : null}
@@ -343,7 +344,7 @@ function Docked({ where }: { where: "top" | "side" }) {
             <h3 className="text-xs font-semibold text-muted-foreground">{p.title || p.selector?.column || KIND_LABEL[p.kind]}</h3>
             {editing ? <PanelMenu p={p} /> : null}
           </header>
-          <PanelBody p={p} docked={where} />
+          <PanelGuard p={p} r={st.results.value[p.id]}><PanelBody p={p} docked={where} /></PanelGuard>
         </section>
       ))}
     </div>
@@ -393,7 +394,7 @@ function PanelBox({ p, narrow, onGrab }: { p: Panel; narrow: boolean; onGrab: (e
       </header>
       <div className="flex min-h-0 flex-1 flex-col px-2.5 pb-2.5">
         <DrillCrumbs p={shown} />
-        <div className="min-h-0 flex-1"><PanelBody key={shown.id} p={shown} /></div>
+        <div className="min-h-0 flex-1"><PanelGuard key={shown.id} p={shown} r={r}><PanelBody p={shown} /></PanelGuard></div>
       </div>
       {editing && !narrow && !big ? (
         <span role="presentation" title="大きさを変える" className="absolute right-0.5 bottom-0.5 size-3.5 cursor-se-resize touch-none rounded-sm border-r-2 border-b-2 border-primary/60"
