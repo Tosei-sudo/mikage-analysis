@@ -6,6 +6,7 @@ import { msOfText, partsOf, valueText } from "../core/zone";
 import { inNamedShapes, stDistanceKm, stIntersects, stNear } from "./geo";
 import { linkKey, listKeys, satSeries } from "./keys";
 import { TRACK_MINUTES, epochMs, lineWkt, pointWkt, positionAt, satrecOf, trackAt } from "../orbit/sat";
+import { satReach } from "../orbit/reach";
 
 /** 1 つの表から読む行の上限（超えたらエラー。条件で絞る）。 */
 export const DEFAULT_TABLE_LIMIT = 100_000;
@@ -220,6 +221,8 @@ export const SAT_FUNCTIONS: Record<string, { arity: number[]; f: (...a: SqlValue
     },
   },
   sat_epoch: { arity: [1], f: (a) => { const ms = epochMs(a); return ms === null ? null : valueText(ms); } },
+  // SAT_REACH（衛星名[, 時刻 | 始め, 終わり]）: 見える範囲（MIKAGE の衛星パスと同じ撮像可能な範囲。orbit/reach.ts）
+  sat_reach: { arity: [1, 2, 3], f: (n, a, b) => satReach(nowMs(), n, ...(b !== undefined ? [a, b] : a !== undefined ? [a] : [])) },
 };
 
 /** 日時の値 → ミリ秒（日時の文字のほかは null。数は日時と見なさない）。 */

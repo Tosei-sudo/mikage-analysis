@@ -168,7 +168,7 @@ describe("衛星の位置（データ「衛星」・地図・ひな形）", () =
     expect(a.rows.map((r) => [r[0], r[1], r[2], r[3]])).toEqual([["OPT-1", null, "光学", "障害"], ["OPT-2", null, "光学", "障害予定"], ["OPT-3", null, "光学", null]]);
   });
 
-  it("地図: 軌跡（10 秒ごと）の上に今の位置（1 秒ごと）、種別の色、障害は赤・TLE が古いものは橙", () => {
+  it("地図: 軌跡（10 秒ごと）の上に見える範囲（今から 90 分・今）・今の位置（1 秒ごと）、種別の色、障害は赤・TLE が古いものは橙", () => {
     const src = catalog().run(satelliteData(new Resolver(all)).text, {});
     const db = new Database();
     db.add("衛星", cols(src.columns), src.rows);
@@ -180,7 +180,16 @@ describe("衛星の位置（データ「衛星」・地図・ひな形）", () =
     expect(track.rows).toHaveLength(5);
     expect(String(track.rows[0][track.columns.indexOf("SHAPE")])).toMatch(/^(MULTI)?LINESTRING \(/);
 
-    const now = p.layers![0];
+    // 今から 90 分に見える範囲（SAT_REACH、1 分ごと）・今見える範囲（1 秒ごと）の上に今の位置
+    expect(p.layers!.map((l) => [l.id, l.tick])).toEqual([["reach90", 60], ["reach", 1], ["now", 1]]);
+    const [ahead, reach] = p.layers!;
+    for (const l of [ahead, reach]) {
+      expect(l).toMatchObject({ data: "衛星", link: "filter" });
+      expect(l.map[0]).toMatchObject({ draw: "area", color: "種別" });
+    }
+    expect(ahead.text).toContain(`SAT_REACH("衛星", NOW(), DATETIME(NOW(), '+90 minutes')) AS "SHAPE"`);
+    expect(reach.text).toContain(`SAT_REACH("衛星") AS "SHAPE"`);
+    const now = p.layers![2];
     expect(now).toMatchObject({ id: "now", data: "衛星", tick: 1, link: "filter" });
     expect(now.map[0]).toMatchObject({ draw: "point", icons: { 光学: { glyph: "satellite" } } });
     const a = db.run(now.text, {});
@@ -208,7 +217,7 @@ describe("衛星の位置（データ「衛星」・地図・ひな形）", () =
     expect(problems).toEqual([]);
     const [sel, map, table] = l.panels as Panel[];
     expect(sel.selector).toMatchObject({ mode: "satellite", column: "衛星" });
-    expect(map.layers).toHaveLength(1);
+    expect(map.layers!.map((x) => x.id)).toEqual(["reach90", "reach", "now"]);
     expect(map.tick).toBe(10);
     expect(table).toMatchObject({ kind: "table", tick: 1, link: "filter" });
     const src = catalog().run(m.data[0].text, {});

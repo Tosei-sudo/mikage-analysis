@@ -28,6 +28,7 @@ import * as zone from "./core/zone";
 import { App } from "./app/App";
 import { markAt, typesAt } from "./ui/sql/Chart";
 import * as daily from "./daily/material";
+import "./orbit/reach-setup";
 
 /** 画面を切り替える（ネットワーク図・SQL・地図・新着画像・ダッシュボード）。 */
 export function showView(view: View): void {

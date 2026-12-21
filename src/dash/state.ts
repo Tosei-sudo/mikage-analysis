@@ -41,6 +41,7 @@ import { COLUMN_NAMES, guessColumn, treeSelector } from "./trees";
 import { ensureWebMaps, webMapsReady } from "./webmaps";
 import type { WebMapRef } from "./webmap";
 import { me, setMe } from "./places";
+import { usesReach } from "../orbit/reach";
 
 export interface PanelResult {
   state: "running" | "done" | "error" | "many";
@@ -344,6 +345,13 @@ export function schedule(ids: string[], force = false): void {
   results.value = next;
   if (local.length) relink(local);
   if (!looping && queue.size) void loop();
+}
+
+/** SQL の関数 SAT_REACH の衛星カタログを読めたら、使うパネルを出し直す（読む前の答えは NULL）。 */
+export function reachLoaded(): void {
+  const ids = withLayers(layout.peek().panels).filter((p) => p.lang === "sql" && usesReach(panelText(p))).map((p) => p.id);
+  for (const id of ids) full.delete(id);
+  if (ids.length) schedule(ids);
 }
 
 /** すべて問い直す（データは読み直す）。 */
