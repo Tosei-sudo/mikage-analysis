@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   LINE, MAX_CLOCKS, MIN_FACE, WORLD_CLOCKS, allZones, chosen, clockName, clockOpts, dateText, diffText, fitDigits, fitFaces, halfText, handAngles, isNight,
-  minuteText, offsetText, savedClockOpts, searchZones, textEm, timeEm, typedOffset, wallOf,
+  minuteText, offsetText, savedClockOpts, searchZones, type Widths, typedOffset, wallOf,
 } from "../../src/dash/clock";
 import { viewPart } from "../../src/dash/views";
 
@@ -112,44 +112,47 @@ describe("時計: 都市と時間帯の選び", () => {
 });
 
 describe("時計: パネルの大きさに合わせた並び", () => {
-  const sub = { date: textEm("12/22（火）"), diff: textEm("−14 時間・前日") };
-  const digital = { sec: true, h12: false, arrange: "" as const };
+  /** 名前は 5 文字、時差は「−14 時間・前日」のとき（文字の大きさを 1 として）。 */
+  const text: Widths = { name: 5, time: 2.9, date: 5.6, diff: 7.2 };
+  const digital: Widths = { ...text, time: 3.7 };
   it("アナログ: 横長は 1 段、縦長は 1 列、四角はその間", () => {
-    expect(fitFaces(6, 1200, 230, sub, 5).cols).toBe(6);
-    expect(fitFaces(3, 200, 700, sub, 5).cols).toBe(1);
-    expect(fitFaces(6, 700, 520, sub, 5).cols).toBe(3);
-    expect(fitFaces(1, 300, 260, sub, 5)).toMatchObject({ cols: 1, stack: false, subs: true });
+    expect(fitFaces(6, 1200, 230, text).cols).toBe(6);
+    expect(fitFaces(3, 200, 700, text).cols).toBe(1);
+    expect(fitFaces(6, 700, 520, text).cols).toBe(3);
+    expect(fitFaces(1, 300, 260, text)).toMatchObject({ cols: 1, stack: false, subs: true });
   });
   it("アナログ: 入る大きさなら、文字盤と文字の高さがパネルに収まる", () => {
     for (let n = 1; n <= MAX_CLOCKS; n++) {
       for (const [w, h] of [[300, 260], [420, 300], [1200, 230], [700, 520], [1800, 900]]) {
-        const f = fitFaces(n, w, h, sub, 5);
+        const f = fitFaces(n, w, h, text);
         if (f.face <= MIN_FACE) continue;
         const rows = Math.ceil(n / f.cols);
         const wide = (w - 12 * (f.cols - 1)) / f.cols;
-        const lines = !f.subs ? 0 : (sub.date + sub.diff + 1) * f.sub <= wide ? 1 : 2;
+        const lines = !f.subs ? 0 : (text.date + text.diff + 1) * f.sub <= wide ? 1 : 2;
         expect(f.face, `${n} ${w}×${h}`).toBeLessThanOrEqual(wide);
         expect(rows * (f.face + 6 + LINE * (f.font * (f.stack ? 2 : 1) + lines * f.sub)) + 12 * (rows - 1), `${n} ${w}×${h}`).toBeLessThanOrEqual(h);
       }
     }
   });
   it("アナログ: 小さなパネルでは名前と時刻を 2 行に、入らなければ日付と時差を省く", () => {
-    expect(fitFaces(3, 180, 130, sub, 3)).toMatchObject({ cols: 3, stack: true, subs: false });
-    expect(fitFaces(1, 90, 200, sub, 5)).toMatchObject({ stack: true, subs: true });
+    expect(fitFaces(3, 180, 130, { ...text, name: 3 })).toMatchObject({ cols: 3, stack: true, subs: false });
+    expect(fitFaces(1, 90, 200, text)).toMatchObject({ stack: true, subs: true });
   });
   it("デジタル: 広くない縦長に 3 つ以上なら一覧、横長・大きな画面なら並べる。決めればそのとおり", () => {
-    expect(fitDigits(6, 390, 320, sub, digital, 5).list).toBe(true);
-    expect(fitDigits(2, 390, 320, sub, digital, 5).list).toBe(false);
-    expect(fitDigits(3, 1200, 160, sub, digital, 5)).toMatchObject({ list: false, cols: 3 });
-    expect(fitDigits(6, 1800, 900, sub, digital, 5).list).toBe(false);
-    expect(fitDigits(6, 390, 320, sub, { ...digital, arrange: "tile" }, 5).list).toBe(false);
-    expect(fitDigits(2, 1800, 900, sub, { ...digital, arrange: "list" }, 5).list).toBe(true);
+    expect(fitDigits(6, 390, 320, digital, "").list).toBe(true);
+    expect(fitDigits(2, 390, 320, digital, "").list).toBe(false);
+    expect(fitDigits(3, 1200, 160, digital, "")).toMatchObject({ list: false, cols: 3 });
+    expect(fitDigits(6, 1800, 900, digital, "").list).toBe(false);
+    expect(fitDigits(6, 390, 320, digital, "tile").list).toBe(false);
+    expect(fitDigits(2, 1800, 900, digital, "list").list).toBe(true);
   });
-  it("デジタル: 時刻が幅に収まる（秒・午前午後を足すと小さくなる）", () => {
+  it("デジタル: 時刻が幅に収まる（数字の広いフォントでは文字が小さくなる）", () => {
     for (const n of [1, 3, 6, 12]) {
-      const f = fitDigits(n, 1200, 200, sub, digital, 5);
-      expect(f.time * timeEm(digital)).toBeLessThanOrEqual((1200 - 12 * (f.cols - 1)) / f.cols);
+      for (const time of [3.2, 3.7, 4.6]) {
+        const f = fitDigits(n, 1200, 200, { ...digital, time }, "");
+        expect(f.time * time, `${n} ${time}`).toBeLessThanOrEqual((1200 - 12 * (f.cols - 1)) / f.cols);
+      }
     }
-    expect(fitDigits(1, 300, 400, sub, { ...digital, h12: true }, 2).time).toBeLessThan(fitDigits(1, 300, 400, sub, { ...digital, sec: false }, 2).time);
+    expect(fitDigits(1, 300, 400, { ...digital, time: 4.6 }, "").time).toBeLessThan(fitDigits(1, 300, 400, digital, "").time);
   });
 });

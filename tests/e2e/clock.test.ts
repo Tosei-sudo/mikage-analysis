@@ -144,17 +144,24 @@ describe("時計の部品", () => {
     await expect.poll(() => texts(".clockTime")).not.toEqual(before);
   }, 60_000);
 
-  it("パネルの大きさを変えても、はみ出さず・切れない", async () => {
-    for (const face of ["analog", "digital"]) {
-      for (const [w, h] of [[12, 4], [6, 6], [4, 8], [3, 14], [12, 12]]) {
-        await put({ face, clocks: WORLD }, w, h);
-        await expect.poll(spill, { message: `${face} ${w}×${h}` }).toEqual(FITS);
+  it("パネルの大きさを変えても、はみ出さず・切れない（文字の幅の広いフォントでも）", async () => {
+    // フォントは PC でちがう: 文字の間を広げて、幅の広いフォントの代わりに
+    const wide = await page.addStyleTag({ content: ".wideFont .clockView * { letter-spacing: 0.1em; }" });
+    for (const font of ["", "wideFont"]) {
+      await page.evaluate((c) => { document.body.classList.toggle("wideFont", Boolean(c)); }, font);
+      for (const face of ["analog", "digital"]) {
+        for (const [w, h] of [[12, 4], [6, 6], [4, 8], [3, 14], [12, 12]]) {
+          await put({ face, clocks: WORLD }, w, h);
+          await expect.poll(spill, { message: `${font} ${face} ${w}×${h}` }).toEqual(FITS);
+        }
+        await put({ face, clocks: WORLD.slice(0, 1) }, 3, 4);
+        await expect.poll(spill, { message: `${font} ${face} 1 つ` }).toEqual(FITS);
+        await put({ face, clocks: WORLD.slice(0, 3) }, 2, 5);
+        await expect.poll(spill, { message: `${font} ${face} 小さなパネル` }).toEqual(FITS);
       }
-      await put({ face, clocks: WORLD.slice(0, 1) }, 3, 4);
-      await expect.poll(spill, { message: `${face} 1 つ` }).toEqual(FITS);
-      await put({ face, clocks: WORLD.slice(0, 3) }, 2, 5);
-      await expect.poll(spill, { message: `${face} 小さなパネル` }).toEqual(FITS);
     }
+    await page.evaluate(() => document.body.classList.remove("wideFont"));
+    await wide.evaluate((e) => (e as Element).remove());
     // 1 秒進んでも並びは動かない
     const box = () => page.locator(".clockItem").evaluateAll((l) => l.map((x) => { const r = x.getBoundingClientRect(); return [r.x, r.y, r.width].map(Math.round); }));
     await put({ face: "digital", clocks: WORLD }, 4, 8);

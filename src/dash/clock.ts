@@ -299,19 +299,23 @@ export function chosen(c: ClockItem, to: ZoneChoice): ClockItem {
 // ---- 並び（パネルの大きさに合わせる）------------------------------------------------------------------
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-/** 文字の幅の見当（文字の大きさを 1 として）。 */
-export const textEm = (s: string): number => [...s].reduce((w, c) => w + (/[\u0000-\u00ff−]/.test(c) ? 0.6 : 1), 0);
 const GAP = 12;
 /** 文字の行の高さ（文字の大きさを 1 として。画面の lineHeight も同じ）。 */
 export const LINE = 1.35;
 
-/** 下に出す言葉の幅（文字の大きさを 1 として）: 日付・時差（出さないものは 0）。 */
-export interface SubWidth {
+/**
+ * 文字の幅（文字の大きさを 1 として。いちばん長いもの。出さないものは 0）。フォントは PC でちがうので、画面が実際の文字で測る
+ * （2026-12-22: 見当の幅では、数字の広いフォントでデジタルの時刻が隣と重なった）。
+ */
+export interface Widths {
+  name: number;
+  /** 時刻（デジタルは小さい秒と午前・午後も）。 */
+  time: number;
   date: number;
   diff: number;
 }
 /** 日付と時差が 1 行に入るか（入らなければ 2 行）。 */
-const subLines = (s: SubWidth, size: number, room: number): number => (s.date && s.diff ? ((s.date + s.diff + 1) * size <= room ? 1 : 2) : s.date || s.diff ? 1 : 0);
+const subLines = (s: Widths, size: number, room: number): number => (s.date && s.diff ? ((s.date + s.diff + 1) * size <= room ? 1 : 2) : s.date || s.diff ? 1 : 0);
 
 export interface FaceFit {
   cols: number;
@@ -327,10 +331,8 @@ export interface FaceFit {
 /** 最小の文字盤（これより小さくなるときは、パネルの中でスクロール）。 */
 export const MIN_FACE = 48;
 
-type FaceText = SubWidth & { name: number; time: number };
-
 /** 高さ room・幅 wide のますに入る文字盤（ok: 文字も入る）。 */
-function faceIn(wide: number, room: number, s: FaceText): Omit<FaceFit, "cols" | "subs"> & { ok: boolean } {
+function faceIn(wide: number, room: number, s: Widths): Omit<FaceFit, "cols" | "subs"> & { ok: boolean } {
   const at = (f: number) => {
     const font = Math.round(clamp(f * 0.1, 12, 28));
     const sub = Math.max(11, Math.round(font * 0.82));
@@ -343,9 +345,9 @@ function faceIn(wide: number, room: number, s: FaceText): Omit<FaceFit, "cols" |
   return at(f);
 }
 
-/** アナログ: 文字盤がいちばん大きくなる列の数（ほぼ同じなら、空きのますが少ないほう）。name・time は名前（いちばん長いもの）と時刻の幅。 */
-export function fitFaces(n: number, w: number, h: number, sub: SubWidth, name: number, h12 = false): FaceFit {
-  const solve = (s: FaceText): (FaceFit & { ok: boolean }) => {
+/** アナログ: 文字盤がいちばん大きくなる列の数（ほぼ同じなら、空きのますが少ないほう）。 */
+export function fitFaces(n: number, w: number, h: number, text: Widths): FaceFit {
+  const solve = (s: Widths): (FaceFit & { ok: boolean }) => {
     let best: (FaceFit & { ok: boolean }) | null = null;
     let empty = 0;
     for (let cols = 1; cols <= n; cols++) {
@@ -362,8 +364,7 @@ export function fitFaces(n: number, w: number, h: number, sub: SubWidth, name: n
     }
     return best!;
   };
-  const text = { name, time: 2.95 + (h12 ? 2.4 : 0) };
-  const full = solve({ ...text, ...sub });
+  const full = solve(text);
   const { ok: _ok, ...fit } = full.ok ? full : solve({ ...text, date: 0, diff: 0 });
   return fit;
 }
@@ -379,19 +380,17 @@ export interface DigitFit {
   under: boolean;
 }
 
-/** 時刻の幅（時刻の文字の大きさを 1 として。秒は半分、午前・午後は 0.4 の大きさ）。 */
-export const timeEm = (o: Pick<ClockOpts, "sec" | "h12">): number => 2.95 + (o.sec ? 0.8 : 0) + (o.h12 ? 0.95 : 0);
 const MIN_TIME = 18;
 
-function tileFit(n: number, w: number, h: number, s: SubWidth, em: number): DigitFit {
+function tileFit(n: number, w: number, h: number, s: Widths): DigitFit {
   let best: DigitFit | null = null;
   for (let cols = 1; cols <= n; cols++) {
     const rows = Math.ceil(n / cols);
     const wide = (w - GAP * (cols - 1)) / cols;
     const room = (h - GAP * (rows - 1)) / rows;
-    if (cols > 1 && wide < MIN_TIME * em) break;
+    if (cols > 1 && wide < MIN_TIME * s.time) break;
     const fonts = (t: number) => ({ font: Math.round(clamp(t * 0.26, 12, 40)), sub: Math.round(clamp(t * 0.2, 11, 30)) });
-    let t = Math.floor(clamp(Math.min(wide / em, room), MIN_TIME, 240));
+    let t = Math.floor(clamp(Math.min(wide / s.time, room), MIN_TIME, 240));
     for (; t > MIN_TIME; t--) {
       const { font, sub } = fonts(t);
       if (t * 1.1 + LINE * (font + sub * subLines(s, sub, wide)) <= room) break;
@@ -401,14 +400,14 @@ function tileFit(n: number, w: number, h: number, s: SubWidth, em: number): Digi
   return best!;
 }
 
-function listFit(n: number, w: number, h: number, s: SubWidth, em: number, name: number): DigitFit & { ok: boolean } {
+function listFit(n: number, w: number, h: number, s: Widths): DigitFit & { ok: boolean } {
   const row = h / n;
   const fonts = (t: number) => ({ font: Math.round(clamp(t * 0.55, 12, 24)), sub: Math.round(clamp(t * 0.45, 11, 18)) });
   const width = (t: number, under: boolean) => {
     const { font, sub } = fonts(t);
     // 名前の横の昼夜の印（1.4 文字）と、日付と時差の間のすき間も
-    const left = under ? Math.max((name + 1.4) * font, (s.date + s.diff + 1) * sub) : (name + 1.4) * font + (s.date || s.diff ? 16 + (s.date + s.diff + 1) * sub : 0);
-    return left + 16 + em * t;
+    const left = under ? Math.max((s.name + 1.4) * font, (s.date + s.diff + 1) * sub) : (s.name + 1.4) * font + (s.date || s.diff ? 16 + (s.date + s.diff + 1) * sub : 0);
+    return left + 16 + s.time * t;
   };
   const tall = (t: number, under: boolean) => {
     const { font, sub } = fonts(t);
@@ -426,13 +425,11 @@ function listFit(n: number, w: number, h: number, s: SubWidth, em: number, name:
   return { list: true, cols: 1, time: time || MIN_TIME, ...fonts(time || MIN_TIME), under: time ? under : Boolean(s.date || s.diff), ok: time > 0 };
 }
 
-/** デジタル: 並べるか一覧か（自動は、広くない縦長のパネルに 3 つ以上なら一覧）と、文字の大きさ。name はいちばん長い名前の幅。 */
-export function fitDigits(n: number, w: number, h: number, s: SubWidth, o: Pick<ClockOpts, "sec" | "h12" | "arrange">, name: number): DigitFit {
-  const em = timeEm(o);
-  if (o.arrange === "tile") return tileFit(n, w, h, s, em);
-  const { ok, ...list } = listFit(n, w, h, s, em, name);
-  if (o.arrange === "list" || (n >= 3 && w < 640 && w < h * 2 && ok)) return list;
-  return tileFit(n, w, h, s, em);
+/** デジタル: 並べるか一覧か（自動は、広くない縦長のパネルに 3 つ以上なら一覧）と、文字の大きさ。 */
+export function fitDigits(n: number, w: number, h: number, s: Widths, arrange: ClockArrange): DigitFit {
+  if (arrange === "tile") return tileFit(n, w, h, s);
+  const { ok, ...list } = listFit(n, w, h, s);
+  return arrange === "list" || (n >= 3 && w < 640 && w < h * 2 && ok) ? list : tileFit(n, w, h, s);
 }
 
 /** 針の角度（度）: 時・分・秒。 */

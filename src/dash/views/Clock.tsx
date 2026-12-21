@@ -1,7 +1,7 @@
 // 表示の部品「時計」の画面: アナログ（文字盤）・デジタル（並べる・一覧）と、編集の欄。決め方と計算は ../clock.ts。
 // 1 秒ごと（秒を出さなければ分が変わったとき）に、この部品だけを描き直す。ページが裏にある間は止め、戻ったらすぐ合わせる。
 // 書き出しの絵（board-export.ts）は svg の中の CSS の変数を解かないので、svg の色は currentColor と決まった色だけ。
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, MoonIcon, PlusIcon, SunIcon, XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -9,9 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Check, Note } from "@/components/app";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
 import {
-  CLOCK_ARRANGES, CLOCK_FACES, type ClockArrange, type ClockFace, type ClockItem, type ClockOpts, LINE, MAX_CLOCKS, WORLD_CLOCKS, type Wall, type ZoneChoice,
+  CLOCK_ARRANGES, CLOCK_FACES, type ClockArrange, type ClockFace, type ClockItem, type ClockOpts, LINE, MAX_CLOCKS, WORLD_CLOCKS, type Wall, type Widths, type ZoneChoice,
   allZones, choiceOf, chosen, clockName, clockOpts, dateText, diffText, fitDigits, fitFaces, halfText, handAngles, isNight, minuteText, offsetText, savedClockOpts,
-  searchZones, secondText, textEm, wallOf,
+  searchZones, secondText, wallOf,
 } from "../clock";
 import { Choose, Row } from "./common";
 
@@ -82,15 +82,42 @@ export function ClockView({ opts }: ViewProps) {
     return () => ro.disconnect();
   }, [box]);
   const list = shownOf(o, names, now);
-  // 並びは時刻が進んでも動かさない: 日付はいちばん長い形、時差は日付のずれが付いた形の幅で
-  const sub = { date: o.date ? textEm("12/22（火）") : 0, diff: o.diff ? Math.max(0, ...list.map((x) => (x.diff ? textEm(x.diff.replace(/・..$/, "")) + (x.diff === "時差なし" ? 0 : 2.6) : 0))) : 0 };
-  const name = Math.max(...list.map((x) => textEm(x.name)));
+  // 並びは時刻が進んでも動かさない: 日付はいちばん長い形、時差は前日・翌日が付いた形の幅で
+  const diffs = list.map((x) => (x.wall && x.diff && x.diff !== "時差なし" ? `${x.diff.replace(/・..$/, "")}・前日` : x.diff));
+  const text = useWidths(box, o, list.map((x) => x.name), diffs);
   const [w, h] = size;
   return (
-    <div ref={setBox} className="clockView h-full w-full overflow-auto" data-face={o.face} data-count={list.length}>
-      {w > 0 && h > 0 ? (o.face === "digital" ? <Digits o={o} list={list} w={w} h={h} sub={sub} name={name} /> : <Faces o={o} list={list} w={w} h={h} sub={sub} name={name} />) : null}
+    <div ref={setBox} className="clockView relative h-full w-full overflow-auto" data-face={o.face} data-count={list.length}>
+      {w > 0 && h > 0 && text ? (o.face === "digital" ? <Digits o={o} list={list} w={w} h={h} text={text} /> : <Faces o={o} list={list} w={w} h={h} text={text} />) : null}
     </div>
   );
+}
+
+/** 文字の幅を、この PC のフォントで測る（文字の大きさを 1 として。端の丸めの分を 1% 足す）。言葉が変わったときだけ。 */
+function useWidths(box: HTMLElement | null, o: ClockOpts, names: string[], diffs: string[]): Widths | null {
+  const [em, setEm] = useState<Widths | null>(null);
+  const key = JSON.stringify([o.face, o.sec, o.date, o.h12, names, diffs]);
+  useLayoutEffect(() => {
+    if (!box) return;
+    const ruler = document.createElement("div");
+    ruler.style.cssText = "position:absolute;visibility:hidden;white-space:pre;font-size:100px;font-variant-numeric:tabular-nums";
+    box.append(ruler);
+    const width = (text: string, weight: number): number => {
+      const s = document.createElement("span");
+      s.textContent = text;
+      s.style.fontWeight = String(weight);
+      ruler.append(s);
+      return (s.getBoundingClientRect().width / 100) * 1.01;
+    };
+    const longest = (list: string[], weight: number) => Math.max(0, ...list.map((x) => (x ? width(x, weight) : 0)));
+    // デジタルの時刻は Time の形（午前・午後は 0.4、秒は 0.5 の大きさ）、アナログの下の時刻はそのままの大きさ
+    const time = o.face === "digital"
+      ? width("00:00", 600) + (o.h12 ? 0.12 + 0.4 * width("午前", 500) : 0) + (o.sec ? 0.1 + 0.5 * width("00", 500) : 0)
+      : width(`${o.h12 ? "午前 " : ""}00:00`, 500);
+    setEm({ name: longest(names, 600), time, date: o.date ? width("12/22（火）", 400) : 0, diff: longest(diffs, 400) });
+    ruler.remove();
+  }, [box, key]);
+  return em;
 }
 
 const spoken = (x: Shown) => `${x.name} ${x.half}${x.half ? " " : ""}${x.minute}`;
@@ -108,10 +135,10 @@ function Sub({ x, size, className }: { x: Shown; size: number; className?: strin
 
 // ---- アナログ ----------------------------------------------------------------------------------------
 
-type FitProps = { o: ClockOpts; list: Shown[]; w: number; h: number; sub: { date: number; diff: number }; name: number };
+type FitProps = { o: ClockOpts; list: Shown[]; w: number; h: number; text: Widths };
 
-function Faces({ o, list, w, h, sub, name }: FitProps) {
-  const fit = useMemo(() => fitFaces(list.length, w, h, sub, name, o.h12), [list.length, w, h, sub.date, sub.diff, name, o.h12]);
+function Faces({ o, list, w, h, text }: FitProps) {
+  const fit = useMemo(() => fitFaces(list.length, w, h, text), [list.length, w, h, text]);
   return (
     <div className="grid min-h-full content-evenly items-start gap-3" style={{ gridTemplateColumns: `repeat(${fit.cols}, minmax(0, 1fr))` }}>
       {list.map((x) => (
@@ -196,8 +223,8 @@ function DayMark({ x }: { x: Shown }) {
   return <Icon className="size-[0.95em] shrink-0 text-muted-foreground" aria-label={x.night ? "夜" : "昼"} />;
 }
 
-function Digits({ o, list, w, h, sub, name }: FitProps) {
-  const fit = useMemo(() => fitDigits(list.length, w, h, sub, o, name), [list.length, w, h, sub.date, sub.diff, o, name]);
+function Digits({ o, list, w, h, text }: FitProps) {
+  const fit = useMemo(() => fitDigits(list.length, w, h, text, o.arrange), [list.length, w, h, text, o.arrange]);
   const title = (x: Shown) => (
     <span className="inline-flex max-w-full min-w-0 items-center gap-[0.35em] font-semibold" style={{ fontSize: fit.font, lineHeight: LINE }}>
       <span className="clockName min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{x.name}</span>
