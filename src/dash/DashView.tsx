@@ -441,12 +441,11 @@ function Grid({ scroller, room }: { scroller: RefObject<HTMLDivElement | null>; 
   const narrow = width < 640;
   const ordered = narrow ? [...panels].sort((a, b) => a.y - b.y || a.x - b.x) : panels;
   const used = gridRows(panels);
-  // 「画面に合わせる」は編集を終えるまで段の高さを変えない（大きさを変える・追加するたびに全体が伸び縮みしないように）。
-  // 編集を始めたときの段の数で合わせる（パネルがまだないときは、最初のパネルを置いたときの段の数）
-  const fitRows = useRef<number | null>(null);
-  if (!editing) fitRows.current = null;
-  else if (fitRows.current === null && used > 0) fitRows.current = used;
-  const px = frozen ?? (narrow ? ROW_PX : rowPx(mode, room, fitRows.current ?? used));
+  // 「画面に合わせる」は、大きさを変えた・運んだあとも段の高さを変えない（離すたびに全体が伸び縮みしないように）。
+  // 最初に運んだときの段の数で合わせ続け、パネルを足す・消すときと編集を終えたときに合わせ直す
+  const fit = useRef<{ rows: number; count: number } | null>(null);
+  if (!editing || (fit.current && fit.current.count !== panels.length)) fit.current = null;
+  const px = frozen ?? (narrow ? ROW_PX : rowPx(mode, room, fit.current?.rows ?? used));
   // 編集中は下に空きの段を見せ、そこへ運べるように（運ぶと格子が伸びる）
   const rows = Math.max(1, used + (editing && !narrow ? (mode === "fit" ? 2 : 4) : 0));
   const apply = () => {
@@ -486,6 +485,7 @@ function Grid({ scroller, room }: { scroller: RefObject<HTMLDivElement | null>; 
       col: (width + GAP) / COLS, row: px + GAP, box: { x: p.x, y: p.y, w: p.w, h: p.h }, from: all, at: { x: e.clientX, y: e.clientY }, raf: 0,
     };
     drag.current.raf = requestAnimationFrame(edge);
+    fit.current ??= { rows: used, count: panels.length };
     setFrozen(px);
     st.beginMove();
   };
