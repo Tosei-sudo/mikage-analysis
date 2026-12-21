@@ -721,6 +721,24 @@ function HistoryDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** 画像を開くときの地図の向き・投影法（MIKAGE の画像カタログのドックと同じ設定）。 */
+function MapViewBox() {
+  const v = st.mapView.value;
+  if (!v) return null;
+  const same = "MIKAGE の画像カタログと同じ設定（どちらで変えても両方に効く。次に開く画像から）";
+  return (
+    <>
+      <label className="mapWay flex items-center gap-1.5 whitespace-nowrap" title={`画像を開くとき、地図を回してこの向きを上に\n${same}`}>
+        向き
+        <NativeSelect size="sm" value={v.orientation} onChange={(e) => void st.setMapView({ orientation: e.target.value })}>
+          {v.orientations.map((o) => <NativeSelectOption key={o.id} value={o.id}>{o.label}</NativeSelectOption>)}
+        </NativeSelect>
+      </label>
+      <Check checked={v.matchCrs} onChange={(on) => void st.setMapView({ matchCrs: on })} title={`画像を開くとき、地図の投影法をその画像の座標系に\n${same}`}>投影法を画像に合わせる</Check>
+    </>
+  );
+}
+
 function TopBar() {
   const cards = st.cards.value;
   const v = st.visible.value;
@@ -731,11 +749,12 @@ function TopBar() {
   const text = c ? `${st.savedName.value ? `「${st.savedName.value}」 ` : ""}${conditionsText(c, s.catalogs, st.areaChoices.value.labels)}` : "";
   return (
     <div className="feedTop flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[13px]">
-      <div className="counts flex min-w-0 grow basis-40 items-baseline gap-x-2.5 whitespace-nowrap">
+      <div className="counts flex min-w-0 grow basis-72 items-baseline gap-x-2.5 whitespace-nowrap">
         {c ? <span className="shrink-0"><b>{fmt(cards.length)} 件</b>{s.done ? `・未判読 ${fmt(st.undoneCount.value)} 件` : ""}{filtered ? `（絞り込み ${fmt(v.cards.length)} 件）` : ""}</span> : <span>検索前</span>}
         {c ? <span className="cond min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground" title={`表示中の条件: ${text}`}>{text}</span> : null}
       </div>
       <Check checked={st.choices.value.closePrevious} onChange={(v2) => void st.setChoice("closePrevious", v2)} title="「MIKAGE で開く」のたびに、前にこの画面から開いた画像を閉じる">前の画像を閉じる</Check>
+      <MapViewBox />
       <Check checked={st.choices.value.notify} onChange={(v2) => void st.setChoice("notify", v2)} title="新着をブラウザの通知で表示（このページを開いている間）">通知を受信</Check>
       {s.done && c ? <DoneAll /> : null}
       {s.done ? <Button variant="outline" size="sm" className="historyButton" onClick={() => setHistoryOpen(true)} title="自分が判読済みにした画像（日ごとの件数）"><HistoryIcon />判読の履歴</Button> : null}
@@ -765,7 +784,9 @@ export function FeedView() {
     });
     const title = effect(() => { void st.undoneCount.value; void st.active.value; st.updateTitle(); });
     if (!started) { started = true; void st.start(); }
-    return () => { stop(); title(); };
+    const front = () => { if (st.active.peek()) void st.loadMapView(); };
+    window.addEventListener("focus", front);
+    return () => { stop(); title(); window.removeEventListener("focus", front); };
   }, []);
   const s = st.state.value;
   const why = st.problem.value;
