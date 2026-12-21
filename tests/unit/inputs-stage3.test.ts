@@ -1,7 +1,7 @@
 // ダッシュボードの入力の部品の 3 段目（観測記録の直し・通報・撮像依頼（簡易）・衛星の障害情報）: 部品の一覧と、送る値の作り方。
 import { describe, expect, it } from "vitest";
 import { inputPart } from "../../src/dash/inputs";
-import { LIMITS, addDays, blankOutage, changeOf, keepLines, leavesOf, limitOf, outputsOf, quantityOk, sameTarget, satText, timeOf, type SatNode } from "../../src/dash/inputs/forms";
+import { LIMITS, addDays, blankOutage, changeOf, keepLines, keepTyped, leavesOf, limitOf, outputsOf, quantityOk, sameTarget, satText, timeOf, unlessTyped, type SatNode } from "../../src/dash/inputs/forms";
 
 describe("3 段目の部品", () => {
   it("観測記録を対象にする部品と、自分で一覧・フォームを出す部品", () => {
@@ -72,5 +72,18 @@ describe("衛星の障害情報", () => {
     expect(timeOf("")).toBeNull();
     expect(timeOf("あした")).toBeUndefined();
     expect(typeof timeOf("2026-12-19 10:00")).toBe("number");
+  });
+});
+
+describe("保存の答えを待つ間に打ったもの", () => {
+  it("送ったときのままの欄は保存した値に、直した欄は残す", () => {
+    const sent = { id: "", name: "岸壁 ", note: "", ring: [[1, 2]] };
+    const saved = { id: "I-1", name: "岸壁", note: "", ring: [[1, 2]] };
+    expect(keepTyped(sent, sent, saved)).toEqual(saved);
+    expect(keepTyped({ ...sent, note: "あとから", ring: [[3, 4]] }, sent, saved)).toEqual({ ...saved, note: "あとから", ring: [[3, 4]] });
+  });
+  it("保存のあとに空にする欄も、打ち直していれば残す", () => {
+    expect(unlessTyped("送った", "")("送った")).toBe("");
+    expect(unlessTyped("送った", "")("次の依頼")).toBe("次の依頼");
   });
 });

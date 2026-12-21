@@ -99,12 +99,17 @@ export function ObsEditInput({ state, wall, targets, call }: InputProps) {
   const one = got?.things === 1;
   const change = changeOf({ kind, activity, confidence, quantity, name: one ? name : "", note: noteOn ? note : null });
   const badQuantity = !quantityOk(quantity);
+  /** 今の入力（保存の答えが届いたとき、送ったままかを比べる）。 */
+  const latest = useRef("");
+  latest.current = JSON.stringify(change);
   const save = () => void act.run(async () => {
+    const sent = latest.current;
     const v = await call<{ said: string; saved: number; missing: number }>("save", { ids, set: change });
     status(`観測記録の直し: ${v.said}`);
     if (now.current !== key) return;
     setSaid(v.said);
-    clear();
+    // 答えを待つ間に入力を直していれば残す
+    if (latest.current === sent) clear();
   });
   const select = (value: string, set: (v: string) => void, options: string[], label: string, disabled = false) => (
     <NativeSelect size="sm" value={value} aria-label={label} disabled={wall || disabled} onChange={(e) => set(e.target.value)}>

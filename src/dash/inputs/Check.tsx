@@ -14,6 +14,7 @@ import { modal, status } from "../../core/esri.js";
 import { el } from "../../core/util.js";
 import { written } from "../input-api";
 import { type InputProps, useAct, when } from "./common";
+import { unlessTyped } from "./forms";
 
 interface Review {
   id: string;
@@ -132,7 +133,7 @@ function ReviewDetail({ r, canDecide, wall, call, onChange }: { r: Review; canDe
       v = await call<Acted>("act", { id: r.id, act: what, note, findings, self: true });
     }
     if (v.message) status(v.message);
-    if (what !== "take") setNote("");
+    if (what !== "take") setNote(unlessTyped(note, ""));
     onChange(v.review);
   });
   const openIn = (record = "") => void act.run(async () => {
