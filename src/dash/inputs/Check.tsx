@@ -70,8 +70,7 @@ export function CheckInput({ state, wall, call }: InputProps) {
   const act = useAct();
   const seen = written.value.at;
   // 書いたあとの読み直しでは、開いている行を一覧から外さない（確認済み・差し戻しにすると「確認待ち・確認中」から消えるが、結果を見せておく）
-  const load = (keepOpen = false) => void act.run(async () => {
-    const v = await call<{ items: Review[]; more: boolean }>("list", { which: tab });
+  const load = (keepOpen = false) => void act.read(() => call<{ items: Review[]; more: boolean }>("list", { which: tab }), (v) => {
     setItems((before) => {
       const kept = keepOpen && open ? before?.find((x) => x.id === open) : undefined;
       if (!kept || v.items.some((x) => x.id === open)) return v.items;
@@ -87,14 +86,14 @@ export function CheckInput({ state, wall, call }: InputProps) {
   return (
     <div className="checkInput flex flex-col gap-1.5 text-sm">
       <Bar>
-        <NativeSelect size="sm" value={tab} aria-label="一覧" onChange={(e) => { setTab(e.target.value); setOpen(""); }}>
+        <NativeSelect size="sm" value={tab} aria-label="一覧" onChange={(e) => { setTab(e.target.value); setOpen(""); setItems(null); }}>
           {which.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
         </NativeSelect>
         <Button size="icon-sm" variant="ghost" aria-label="最新を取得" title="最新を取得" disabled={act.busy} onClick={() => load()}><RefreshCwIcon /></Button>
         {items ? <Note>{items.length}{more ? " 件以上（新しい順）" : " 件"}</Note> : null}
       </Bar>
       {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
-      {!items ? <Spinner className="m-auto" /> : !items.length ? <Note className="py-2">該当する確認の記録なし</Note> : (
+      {!items ? (act.busy ? <Spinner className="m-auto" /> : null) : !items.length ? <Note className="py-2">該当する確認の記録なし</Note> : (
         <ul className="flex flex-col">
           {items.map((r) => (
             <li key={r.id} data-review={r.id} className="checkRow border-t">
@@ -118,8 +117,7 @@ function ReviewDetail({ r, canDecide, wall, call, onChange }: { r: Review; canDe
   const [note, setNote] = useState("");
   const [findings, setFindings] = useState<Record<string, string>>({});
   const act = useAct();
-  const load = () => void act.run(async () => {
-    const v = await call<Detail>("records", { id: r.id });
+  const load = () => void act.read(() => call<Detail>("records", { id: r.id }), (v) => {
     setD(v);
     // 読み直しのあいだに打った一言は残す
     setFindings((typed) => ({ ...Object.fromEntries(v.records.filter((x) => x.finding).map((x) => [x.id, x.finding])), ...typed }));
@@ -147,7 +145,7 @@ function ReviewDetail({ r, canDecide, wall, call, onChange }: { r: Review; canDe
         {[r.imageName || r.imageId, r.area, r.subjects.join("・"), r.previous ? "再提出" : ""].filter(Boolean).join("　")}
       </div>
       {d?.detail.map((x) => <Note key={x} className={cn(x.startsWith("注意") && "text-warning")}>{x}</Note>)}
-      {!d ? <Spinner /> : (
+      {!d ? (act.busy ? <Spinner /> : null) : (
         <ul className="flex flex-col gap-0.5">
           {d.records.map((o) => (
             <li key={o.id} data-record={o.id} className="flex flex-wrap items-center gap-x-2 text-xs">

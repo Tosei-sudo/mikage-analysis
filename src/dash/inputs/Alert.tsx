@@ -2,7 +2,7 @@
 // ジオフェンス・地名・国・センサーを付ける）、行を直してから「記録してコピー」（書式のとおりクリップボード・ファイル、通報の表に 1 件 1 行。
 // ほかの人には通報済み）か「記録せずにコピー」。メールの設定があれば、通知の「メールを作成」と同じメールも。
 // 書くのは MIKAGE（mikage/input/alert/lines・send）。練習モードではメールソフトを開かず、中身をここに表示。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bar, Check, FieldRow, Note, Notice } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { status } from "../../core/esri.js";
 import { written } from "../input-api";
 import { type InputProps, useAct } from "./common";
-import { type AlertFormatInfo as Format, outputsOf } from "./forms";
+import { type AlertFormatInfo as Format, keepLines, outputsOf } from "./forms";
 
 interface Item {
   id: string;
@@ -38,28 +38,31 @@ interface Sent {
 
 export function AlertInput({ state, wall, targets, call }: InputProps) {
   const ids = targets.map((t) => t.id);
-  const key = ids.join("\n");
   const formats = (state.formats as Format[] | undefined) ?? [];
   const [format, setFormat] = useState(String(state.default ?? formats[0]?.name ?? ""));
-  const [got, setGot] = useState<Lines | null>(null);
-  const [lines, setLines] = useState<string[]>([]);
+  const [read, setRead] = useState<{ key: string; v: Lines; lines: string[] } | null>(null);
   const [mail, setMail] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
   const act = useAct();
   const seen = written.value.at;
+  // 記録・書式を選び直したら、前の行は出さない（記録するのは、ここに出している行）
+  const now = JSON.stringify([ids, format]);
+  const got = read?.key === now ? read.v : null;
+  const lines = got ? read!.lines : [];
+  const setLines = (next: string[]) => setRead((r) => (r?.key === now ? { ...r, lines: next } : r));
+  const shown = useRef(now);
+  shown.current = now;
+  useEffect(() => setSent(null), [now]);
   useEffect(() => {
     if (!ids.length) return;
-    void act.run(async () => {
-      const v = await call<Lines>("lines", { ids, format });
-      setGot(v);
-      setLines(v.items.map((x) => x.line));
-    });
-  }, [key, format, seen]); // eslint-disable-line react-hooks/exhaustive-deps
+    // ほかの部品が書いたあとの読み直しでは、直した行を残す（元の行が変わった記録は新しい行に）
+    void act.read(() => call<Lines>("lines", { ids, format }), (v) => setRead((r) => ({ key: now, v, lines: r?.key === now ? keepLines(r.v.items, r.lines, v.items) : v.items.map((x) => x.line) })));
+  }, [now, seen]); // eslint-disable-line react-hooks/exhaustive-deps
   const f = formats.find((x) => x.name === format);
   const edited = got ? lines.some((l, i) => l !== got.items[i]?.line) : false;
   const send = (record: boolean) => void act.run(async () => {
     const v = await call<Sent>("send", { ids: got?.items.map((x) => x.id) ?? ids, format, record, mail: record && mail, ...(edited ? { lines } : {}) });
-    setSent(v);
+    if (shown.current === now) setSent(v);
     status(v.said, v.mail && !v.mail.opened && !v.mail.practice ? "warn" : undefined);
   });
   const reported = got?.items.filter((x) => x.reported).length ?? 0;

@@ -27,6 +27,7 @@ import type { Plain } from "../../sparql/worker";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import type { ChartSpec } from "./Chart";
 import { type WorkTable, tablesOfWork, work, workTable } from "../../work/store";
+import { reachReady } from "../../orbit/reach";
 
 /** 実行の前に確かめる、要求の数（これより多ければ聞く）。 */
 export const CONFIRM_REQUESTS = 50;
@@ -272,6 +273,8 @@ export async function query(language: "sql" | "sparql", text: string, vals: Reco
   const limit = DEFAULT_TABLE_LIMIT;
   try {
     if (language === "sql") {
+      // SAT_REACH は衛星カタログを先に読んでおく（SQL の関数は待てない）
+      await reachReady(text);
       // 空の値は '' のまま渡す（(:種類 = '' OR KIND = :種類) のように「指定なしはすべて」と書ける）
       const own = Object.fromEntries(parameters(text).map((n) => [n, vals[n] ?? ""]));
       const { client, reading } = await planFor(text, own, {}, opt.shape || wantsShape(text));
