@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import type { PlanTarget } from "../../orbit/access";
-import { PlanCancelled, stopPlan } from "../../orbit/run";
 import { passShapes } from "../../orbit/scene";
 import { offsetMs, timeText } from "../../core/zone";
 import { askDraw, drawAsk, drawnOf, setDrawn, shapeText, stopDraw } from "../drawn";
@@ -16,7 +15,7 @@ import { SAT_KIND_COLORS } from "../templates";
 import { dayTicks, lonLatOfText, opRow, planOptsOf, rowLabel, targetOfDrawn, targetOfRow, timelineLanes } from "../plan-views";
 import { lineWkt, polygonWkt, setViewLayer, viewSpec } from "../view-layers";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
-import { type PlanRun, PlanOptsFields, planFor, usePlanInputs } from "./plan-common";
+import { PlanBusy, type PlanRun, PlanOptsFields, usePlan, usePlanInputs } from "./plan-common";
 
 const kindColor = (k: string) => SAT_KIND_COLORS[k] ?? "#64748b";
 /** 一覧に出す機会の上限（多ければ早い順）。 */
@@ -25,16 +24,13 @@ const MAX_ROWS = 500;
 export function PlanAccess({ p, targets: rows, opts, wall }: ViewProps) {
   const owner = `plan_access:${p.id}`;
   const o = planOptsOf(opts);
-  const { inputs, error: loadError, reload } = usePlanInputs(o.catalog);
-  const [run, setRun] = useState<PlanRun | null>(null);
-  const [busy, setBusy] = useState(0);
-  const [error, setError] = useState("");
+  const source = usePlanInputs(o.catalog);
+  const { inputs, error: loadError, reload } = source;
   const [chosen, setChosen] = useState<number | null>(null);
   const [typed, setTyped] = useState("");
   const drawn = drawnOf(owner);
   const how = drawAsk.value?.owner === owner ? drawAsk.value.kind : null;
   useEffect(() => () => {
-    stopPlan(owner);
     stopDraw(owner);
     setViewLayer(owner, null);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -47,28 +43,10 @@ export function PlanAccess({ p, targets: rows, opts, wall }: ViewProps) {
     return d ? [d] : [];
   }, [fromRows, drawn]);
   const noPlace = rows.length > 0 && !fromRows.length;
-  const key = JSON.stringify([targets.map((t) => [t.label, t.center, t.points.length]), opts, Boolean(inputs)]);
-
-  const go = async () => {
-    if (!inputs || !targets.length) return;
-    setError("");
-    setChosen(null);
-    setBusy(0.001);
-    try {
-      setRun(await planFor(owner, inputs, targets, o, (f) => setBusy(Math.max(0.001, f))));
-    } catch (e) {
-      if (!(e instanceof PlanCancelled)) setError((e as Error).message);
-    } finally {
-      setBusy(0);
-    }
-  };
-  // 対象・見え方が変われば計算し直す
-  const last = useRef("");
-  useEffect(() => {
-    if (!inputs || !targets.length || last.current === key) return;
-    last.current = key;
-    void go();
-  }); // eslint-disable-line react-hooks/exhaustive-deps
+  const plan = usePlan(owner, source, targets, o);
+  const { run, busy, error } = plan;
+  // 回の番号は計算ごと: 計算し直したら選び直す
+  useEffect(() => setChosen(null), [run]);
 
   // 選んだ回の撮像範囲・地上軌跡・届く範囲を地図に
   useEffect(() => {
@@ -136,18 +114,13 @@ export function PlanAccess({ p, targets: rows, opts, wall }: ViewProps) {
       {inputs?.problems.length ? <Note className="planProblems" title={inputs.problems.join("\n")}>読めなかったもの {inputs.problems.length} 件（{inputs.problems.slice(0, 2).join("、")}{inputs.problems.length > 2 ? " …" : ""}）</Note> : null}
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {!inputs && !loadError ? <div className="m-auto"><Spinner /></div> : null}
-      {busy ? (
-        <Bar className="planBusy">
-          <Spinner /><span className="text-xs">{run ? "計算し直し中" : "計算中"} {Math.round(busy * 100)}%</span>
-          <Button size="xs" variant="ghost" onClick={() => stopPlan(owner)}>取消</Button>
-        </Bar>
-      ) : null}
+      <PlanBusy plan={plan} ready={Boolean(inputs && targets.length)} />
       {run && !busy ? (
         <Bar className="planSummary" data-start={run.start} data-end={run.end}>
           <span className="planCount font-medium">{ops.length ? `撮像の機会 ${ops.length} 回（${counts}）` : "期間内に撮像の機会なし"}</span>
           <Note>{timeText(run.start)}〜{timeText(run.end)}・{new Set(run.sats.map((s) => s.name)).size} 機{run.clouds ? `・${run.clouds}` : ""}
             {run.result.outaged ? `・衛星の障害で除いた ${run.result.outaged} 回` : ""}{run.result.tooSoon ? `・発注に間に合わない ${run.result.tooSoon} 回` : ""}</Note>
-          <Button size="xs" variant="ghost" className="ml-auto" title="衛星カタログ・障害情報を読み直して計算し直す" onClick={() => { reload(); last.current = ""; }}><RefreshCwIcon />計算し直す</Button>
+          <Button size="xs" variant="ghost" className="ml-auto" title="衛星カタログ・障害情報を読み直して計算し直す" disabled={source.loading} onClick={reload}><RefreshCwIcon />計算し直す</Button>
         </Bar>
       ) : null}
       {run?.result.problems.length ? <Note title={run.result.problems.join("\n")}>{run.result.problems.slice(0, 2).join("、")}{run.result.problems.length > 2 ? " …" : ""}</Note> : null}

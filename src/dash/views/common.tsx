@@ -3,9 +3,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { CommitInput, Note, Notice } from "@/components/app";
+import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { quoteName } from "../../sql/text";
 import { status } from "../../core/esri.js";
+import { msOfText, timeText } from "../../core/zone";
 import type { Panel } from "../model";
 import * as st from "../state";
 
@@ -65,11 +67,45 @@ export function Choose({ value, options, onChange, label, none }: { value: strin
   );
 }
 
-/** 数の欄（確定したとき: Enter・欄を離れたとき）。 */
-export function Num({ value, onChange, label, min = 0, step = "any", width = "w-20" }: { value: number; onChange: (v: number) => void; label: string; min?: number; step?: string; width?: string }) {
+/**
+ * 数の欄（Enter・欄を離れたときに確定。打っている途中の「1」「-」では変えない）。min・max の外は端の値に、数でなければ元の値に戻す。
+ * 空にして確定すると onEmpty（なければ元の値に戻す）。value の null は空の欄。
+ */
+export function Num({ value, onChange, onEmpty, label, min = 0, max = Number.POSITIVE_INFINITY, step = "any", int = false, width = "w-20", placeholder }: {
+  value: number | null; onChange: (v: number) => void; onEmpty?: () => void; label: string; min?: number; max?: number; step?: string; int?: boolean; width?: string; placeholder?: string;
+}) {
+  // 打っている途中の文字（null は打っていない）
+  const [text, setText] = useState<string | null>(null);
+  const commit = () => {
+    if (text === null) return;
+    setText(null);
+    if (text.trim() === "") {
+      if (value !== null) onEmpty?.();
+      return;
+    }
+    const n = Number(text);
+    if (!Number.isFinite(n)) return;
+    const v = Math.min(max, Math.max(min, int ? Math.trunc(n) : n));
+    if (v !== value) onChange(v);
+  };
   return (
-    <CommitInput className={`h-7 ${width} text-xs`} type="number" min={min} step={step} value={String(value)} aria-label={label}
-      onCommit={(t) => { const v = Number(t); if (t.trim() !== "" && Number.isFinite(v) && v >= min) onChange(v); }} />
+    <Input className={`h-7 ${width} text-xs`} type="number" min={min} max={Number.isFinite(max) ? max : undefined} step={step} value={text ?? (value === null ? "" : String(value))}
+      aria-label={label} placeholder={placeholder} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }} />
+  );
+}
+
+/** 日時の欄（打っている途中は打ったまま。日時として読めたときに確定し、欄を離れると今の値の表示に戻る）。value は ms。 */
+export function When({ value, onChange, label, width = "w-44" }: { value: number; onChange: (ms: number) => void; label: string; width?: string }) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <Input type="datetime-local" className={`h-7 ${width} text-xs`} max="9999-12-31T23:59" value={text ?? timeText(value).replace(" ", "T").slice(0, 16)} aria-label={label}
+      onChange={(e) => {
+        const v = e.target.value;
+        setText(v);
+        // 年を打っている途中（0002 年・0202 年）は日時とみなさない
+        const at = v >= "1900" ? msOfText(`${v.replace("T", " ")}:00`) : null;
+        if (at !== null) onChange(at);
+      }} onBlur={() => setText(null)} />
   );
 }
 
