@@ -3,12 +3,12 @@
 // 衛星は衛星カタログ（撮像計画と同じ読み方・別名・撮像モード）を名前で引く。SQL の関数は待てないので、衛星カタログは
 // ページが先に読んで setReachSatellites で渡す（setReachLoader の読み方で。reachReady が問いの前に待つ）。DOM なし。
 import polygonClipping, { type MultiPolygon, type Polygon } from "polygon-clipping";
-import { msOfText } from "../core/zone";
 import { satrecOf } from "./access";
 import { type Orbit, sunElevation } from "./earth";
 import { plain } from "./names";
 import { type SatelliteSpec, platformKey, satelliteLabel, sunLimit } from "./satellites";
 import { groundStateAt } from "./scene";
+import { spanOf } from "./span";
 import { MAX_DAYS, bandRings, reachAngles, satelliteTrack, squintReach, wrapLine, wrapPolygon } from "./track";
 
 type LonLat = [number, number];
@@ -212,34 +212,19 @@ export function reachDuring(sat: SatelliteSpec, start: number, end: number, minS
 
 // ---- SQL の関数 ---------------------------------------------------------------------------------------
 
-const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/;
-
-/** 時刻の引数（日時の文字は時刻の表示の時刻で。数は 1970 年からのミリ秒。なし・NULL は今）。end: 日付だけならその日の終わり。 */
-function timeOf(v: unknown, now: number, end = false): number | null {
-  if (v === undefined || v === null) return now;
-  if (typeof v === "number" || typeof v === "bigint") return Number(v);
-  if (typeof v !== "string") return null;
-  const t = v.trim();
-  const ms = msOfText(t);
-  return ms !== null && end && DAY_ONLY.test(t) ? ms + 86_400_000 : ms;
-}
-
 /**
- * SAT_REACH(衛星名) 今見える範囲・SAT_REACH(衛星名, 時刻) その瞬間に見える範囲・SAT_REACH(衛星名, 始め, 終わり) その間に
- * 見える範囲の合計（WKT）。衛星カタログにない衛星・読めない時刻・撮れないときは NULL。期間が 7 日より長ければ誤り。
+ * SAT_REACH(衛星名[, 時間の引数]) 見える範囲（WKT）。時間の引数は span.ts の spanOf: なし・日時だけならその瞬間（今・その時刻）、
+ * 分なら前後（SAT_REACH(名, 0, 60) は今から 60 分、SAT_REACH(名, 30, 60, 日時) はその日時の 30 分前から 60 分後）、
+ * 始めと終わりの日時ならその間の合計。衛星カタログにない衛星・読めない時刻・撮れないときは NULL。期間が 7 日より長ければ誤り。
  * now: 今の時刻（文を実行し始めた時刻）。衛星カタログを読む前なら読み始めて NULL（読めたら onReachLoaded で出し直す）。
  */
-export function satReach(now: number, name: unknown, ...times: unknown[]): string | null {
+export function satReach(now: number, name: unknown, ...args: unknown[]): string | null {
   if (!fresh() && loader && !loading) setTimeout(() => void load(), 0);
   const sat = reachSatellite(name);
   if (!sat) return null;
-  if (times.length < 2) {
-    const ms = timeOf(times[0], now);
-    return ms === null ? null : reachAt(sat, ms);
-  }
-  const start = timeOf(times[0], now);
-  const end = timeOf(times[1], now, true);
-  if (start === null || end === null) return null;
-  if (end - start > REACH_MAX_DAYS * 86_400_000) throw new Error(`SAT_REACH の期間は ${REACH_MAX_DAYS} 日まで`);
-  return reachDuring(sat, start, end);
+  const span = spanOf(args, now);
+  if (!span) return null;
+  if ("at" in span || span.end === span.start) return reachAt(sat, "at" in span ? span.at : span.start);
+  if (span.end - span.start > REACH_MAX_DAYS * 86_400_000) throw new Error(`SAT_REACH の期間は ${REACH_MAX_DAYS} 日まで`);
+  return reachDuring(sat, span.start, span.end);
 }

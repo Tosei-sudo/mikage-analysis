@@ -187,7 +187,7 @@ describe("衛星の位置（データ「衛星」・地図・ひな形）", () =
       expect(l).toMatchObject({ data: "衛星", link: "filter" });
       expect(l.map[0]).toMatchObject({ draw: "area", color: "種別" });
     }
-    expect(ahead.text).toContain(`SAT_REACH("衛星", NOW(), DATETIME(NOW(), '+90 minutes')) AS "SHAPE"`);
+    expect(ahead.text).toContain(`SAT_REACH("衛星", 0, 90) AS "SHAPE"`);
     expect(reach.text).toContain(`SAT_REACH("衛星") AS "SHAPE"`);
     const now = p.layers![2];
     expect(now).toMatchObject({ id: "now", data: "衛星", tick: 1, link: "filter" });

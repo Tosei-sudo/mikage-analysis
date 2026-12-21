@@ -198,6 +198,25 @@ describe("SQL の関数 SAT_REACH", () => {
     d.close();
   });
 
+  it("前の分・後の分（今から 60 分・その時刻の前後・分 1 つは前後同じ・前後 0 はその瞬間）", () => {
+    setReachSatellites([sat("OPT-X1")]);
+    const d = db();
+    const T = "'2026-10-07 12:00:00'";
+    const r = d.run(`SELECT SAT_REACH("衛星", 0, 60, ${T}), SAT_REACH("衛星", 30, 10, ${T}), SAT_REACH("衛星", 20, ${T}), SAT_REACH("衛星", 0, 0, ${T}),
+      SAT_REACH("衛星", 0, 60), SAT_REACH("衛星", 60, 0, ${T}) FROM "衛星" WHERE "衛星" = 'OPT-X1'`);
+    const [ahead, around, same, instant, now, back] = r.rows[0] as string[];
+    expect(ahead).toBe(reachDuring(sat("OPT-X1"), EPOCH, EPOCH + 60 * MIN));
+    expect(around).toBe(reachDuring(sat("OPT-X1"), EPOCH - 30 * MIN, EPOCH + 10 * MIN));
+    expect(same).toBe(reachDuring(sat("OPT-X1"), EPOCH - 20 * MIN, EPOCH + 20 * MIN));
+    expect(instant).toBe(reachAt(sat("OPT-X1"), EPOCH));
+    expect(now).toMatch(/POLYGON/);
+    expect(back).toBe(reachDuring(sat("OPT-X1"), EPOCH - 60 * MIN, EPOCH));
+    // 終わりが始めより前・分のあとに分でないものは NULL
+    expect(d.run(`SELECT SAT_REACH("衛星", -30, 10, ${T}), SAT_REACH("衛星", ${T}, 10) FROM "衛星" WHERE "衛星" = 'OPT-X1'`).rows[0]).toEqual([null, null]);
+    expect(() => d.run(`SELECT SAT_REACH("衛星", 0, 10081) FROM "衛星"`)).toThrow(/SAT_REACH の期間は 7 日まで/);
+    d.close();
+  });
+
   it(`期間が 7 日より長ければ誤り`, () => {
     setReachSatellites([sat("OPT-X1")]);
     const d = db();

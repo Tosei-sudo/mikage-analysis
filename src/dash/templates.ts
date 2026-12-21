@@ -196,7 +196,7 @@ FROM ${d}`,
   // 真横の線、傾けられる衛星は面。日中だけ撮る衛星は夜はなし）
   const ahead: MapLayer = {
     id: "reach90", title: "今から 90 分に見える範囲", data, lang: "sql", link: "filter", tick: 60, map: [{ ...satLayer("今から 90 分に見える範囲", "area"), opacity: 0.3 }],
-    text: `SELECT "衛星", "シリーズ", "種別", "障害", SAT_REACH("衛星", NOW(), DATETIME(NOW(), '+90 minutes')) AS "SHAPE" FROM ${d}`,
+    text: `SELECT "衛星", "シリーズ", "種別", "障害", SAT_REACH("衛星", 0, 90) AS "SHAPE" FROM ${d}`,
   };
   const reach: MapLayer = {
     id: "reach", title: "今見える範囲", data, lang: "sql", link: "filter", tick: 1, map: [{ ...satLayer("今見える範囲", "area"), opacity: 0.6 }],
@@ -204,7 +204,7 @@ FROM ${d}`,
   };
   return panel(id, "map", "衛星の位置", at, {
     data, link: "filter", tick: 10, map: [satLayer("前後 15 分の軌跡", "area")],
-    text: `SELECT "衛星", "シリーズ", "種別", "障害", SAT_TRACK(${TLE}, 15) AS "SHAPE" FROM ${d}`,
+    text: `SELECT "衛星", "シリーズ", "種別", "障害", SAT_TRACK(${TLE}, 15, 15) AS "SHAPE" FROM ${d}`,
     layers: [ahead, reach, now], rules: SAT_RULES(false), mapOpts: { popup: true, legend: true, scale: true, follow: false },
     note: `衛星カタログの TLE から計算（SGP4。MIKAGE の撮像計画と同じ計算）。色は種別、障害は赤、TLE が ${TLE_OLD_DAYS} 日より古い衛星は橙（位置がずれる）`,
   });
