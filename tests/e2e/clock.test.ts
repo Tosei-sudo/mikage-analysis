@@ -37,15 +37,17 @@ type PanelOf = { id: string; title: string; view?: View };
 const panels = () => page.evaluate(() => (window as unknown as Win).__analysis.dash.layout.peek() as unknown as { panels: PanelOf[] }).then((l) => l.panels);
 
 const WORLD = [{ zone: "Asia/Tokyo" }, { zone: "UTC" }, { zone: "Asia/Shanghai" }, { zone: "Europe/Moscow" }, { zone: "Europe/London" }, { zone: "America/New_York", name: "ワシントン" }];
-/** 時計のパネルを置く（置き直す）。 */
+let putCount = 0;
+/** 時計のパネルを置く（置き直す）。id は毎回変える: 同じ id だと、描き直す前の古い並びをつかんで、たまに落ちた。 */
 async function put(opts: Record<string, unknown>, w: number, h: number): Promise<void> {
-  await page.evaluate(([o, pw, ph]) => {
+  const id = `clock${++putCount}`;
+  await page.evaluate(([o, pw, ph, pid]) => {
     const d = (window as unknown as Win).__analysis.dash;
     for (const p of (d.layout.peek() as { panels: { id: string }[] }).panels) d.removePanel(p.id);
     const p = d.blankPanel("view") as Record<string, unknown>;
-    d.putPanel({ ...p, id: "clock", title: "世界時計", x: 0, y: 0, w: pw, h: ph, data: "", text: "", build: null, view: { part: "clock", opts: o } });
-  }, [opts, w, h] as const);
-  await page.waitForSelector(".clockView .clockItem");
+    d.putPanel({ ...p, id: pid, title: "世界時計", x: 0, y: 0, w: pw, h: ph, data: "", text: "", build: null, view: { part: "clock", opts: o } });
+  }, [opts, w, h, id] as const);
+  await page.waitForSelector(`[data-panel="${id}"] .clockView .clockItem`);
 }
 const texts = (sel: string) => page.locator(`.clockView ${sel}`).allTextContents();
 /** 時計がパネルからはみ出していないか（縦・横のスクロールなし、名前と時刻が切れない）。 */
