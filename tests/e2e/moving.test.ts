@@ -195,6 +195,31 @@ describe("移動体（AIS・ADS-B）", () => {
     await expect.poll(async () => (await box().locator(".movingCount").textContent()) ?? "").toBe("3 件・ライブ");
   });
 
+  it("再生: ライブの報告が続いていても進む。履歴を終わりまで見たあとは、はじめから", async () => {
+    const count = async () => (await box().locator(".movingCount").textContent()) ?? "";
+    const checks = box().locator(".movingFeed").getByRole("checkbox");
+    await box().locator("select[aria-label=再生の速さ]").selectOption("1");
+    await box().getByRole("button", { name: "再生" }).click();
+    await expect.poll(count).toContain("の位置");
+    const first = await count();
+    await expect.poll(count, { timeout: 10_000 }).not.toBe(first);
+    await box().locator("#movingLive").click();
+    // フィードを切って履歴だけ: 1 時間分を ×600 で終わりまで
+    for (const c of await checks.all()) await c.click();
+    await box().locator("input[aria-label='履歴ファイル']").setInputFiles({ name: "again.csv", mimeType: "text/csv", buffer: Buffer.from(historyCsv()) });
+    await box().locator(".movingHistory[data-file='again.csv']").waitFor({ timeout: 30_000 });
+    await box().locator("select[aria-label=再生の速さ]").selectOption("600");
+    await box().getByRole("button", { name: "再生" }).click();
+    await expect.poll(count, { timeout: 20_000 }).toContain("2026-12-19 10:00:00 の位置");
+    await box().getByRole("button", { name: "再生" }).click();
+    await expect.poll(count).toMatch(/2026-12-19 09:\d\d:00 の位置/);
+    // 閉じると時刻も戻る
+    await box().getByRole("button", { name: "again.csv を閉じる" }).click();
+    await expect.poll(count).toBe("0 件");
+    for (const c of await checks.all()) await c.click();
+    await expect.poll(count, { timeout: 30_000 }).toBe("3 件・ライブ");
+  });
+
   it("つなぐフィードを外すと切る・使えないファイルは理由", async () => {
     await box().locator(".movingFeed[data-feed='船（SSE）']").getByRole("checkbox").click();
     await expect.poll(async () => (await box().locator(".movingCount").textContent()) ?? "").toBe("1 件・ライブ");

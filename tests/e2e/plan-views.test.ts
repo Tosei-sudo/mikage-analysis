@@ -163,6 +163,59 @@ describe("撮像の機会", () => {
     await expect.poll(() => first.getAttribute("aria-selected")).toBe("true");
     await expect.poll(() => legend.innerText()).toContain("撮像範囲");
   });
+
+  it("計算し直す: 障害情報を ArcGIS から読み直して計算に入れる（SQL の画面のキャッシュを使わない）", async () => {
+    const box = page.locator(`section[data-panel=${accessId}]`);
+    const before = await box.locator("tr.planRow").count();
+    expect(before).toBeGreaterThan(0);
+    // すべての衛星が止まっている障害情報を、模擬サーバーの答えに足す
+    const url = await page.evaluate(() => {
+      const v = ((window as unknown as Win).__analysis.S.cfg as { raw: { satelliteOutages: string | { url: string } } }).raw.satelliteOutages;
+      return typeof v === "string" ? v : v.url;
+    });
+    const layer = (u: URL) => u.href.startsWith(`${url}/query`);
+    await page.route(layer, async (route) => {
+      const res = await route.fetch();
+      const body = await res.json() as { features?: unknown[]; count?: number };
+      const now = Date.now();
+      body.features?.push(...["OPT-X1", "OPT-X2", "SAR-Y1", "SAR-Y2"].map((s, i) => ({
+        attributes: { OBJECTID: 9000 + i, OUTAGE_ID: `e2e-${i}`, SAT_NAME: s, OUTAGE_REASON: "試験", START_TIME: now - 3600_000, EXPECTED_END: now + 30 * 86_400_000, STOP_IMAGING: 1 },
+      })));
+      if (typeof body.count === "number") body.count += 4;
+      await route.fulfill({ response: res, json: body });
+    });
+    await box.getByRole("button", { name: "計算し直す" }).click();
+    await expect.poll(() => box.locator(".planSummary").innerText().catch(() => ""), { timeout: 60_000 }).toContain("衛星の障害で除いた");
+    expect(await box.locator("tr.planRow").count()).toBe(0);
+    await page.unroute(layer);
+    await box.getByRole("button", { name: "計算し直す" }).click();
+    await expect.poll(() => box.locator("tr.planRow").count(), { timeout: 60_000 }).toBeGreaterThan(0);
+  });
+
+  it("計算を取消すと「計算」で始められ、対象を消すと前の結果も地図の重ねも消える", async () => {
+    const box = page.locator(`section[data-panel=${accessId}]`);
+    const typed = box.locator("input[aria-label='経度・緯度']");
+    // 答えの来ないワーカーにして、違う地点の計算を始めて取消す
+    await page.evaluate(() => {
+      const w = window as unknown as { Worker: unknown; realWorker: unknown };
+      w.realWorker = w.Worker;
+      w.Worker = class { postMessage() { /* 答えない */ } terminate() { /* 何もない */ } };
+    });
+    await typed.fill("140.1, 35.6");
+    await typed.press("Enter");
+    await box.locator(".planBusy").getByRole("button", { name: "取消" }).click();
+    await page.evaluate(() => { const w = window as unknown as { Worker: unknown; realWorker: unknown }; w.Worker = w.realWorker; });
+    expect(await box.locator("tr.planRow").count()).toBe(0);
+    await box.locator(".planGo").click();
+    await box.locator("tr.planRow").first().waitFor({ timeout: 60_000 });
+    await box.locator("tr.planRow").first().click();
+    const legend = page.locator("section[data-panel=map] .mapLegend");
+    await expect.poll(() => legend.innerText()).toContain("撮像範囲");
+    await box.getByRole("button", { name: "消す" }).click();
+    await expect.poll(() => box.locator("tr.planRow").count()).toBe(0);
+    expect(await box.locator(".planSummary").count()).toBe(0);
+    await expect.poll(async () => (await legend.count()) ? legend.innerText() : "").not.toContain("撮像範囲");
+  });
 });
 
 describe("次に撮れる日", () => {
@@ -215,6 +268,26 @@ describe("次に撮れる日", () => {
     const row = box.locator("tr.nextRow").first();
     await row.click();
     await expect.poll(() => row.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("地域がなくなったら前の一覧と地図の色も消す。戻すと計算し直す", async () => {
+    const box = page.locator("section[data-kind=view]").filter({ has: page.locator(".nextShot") });
+    const count = await box.locator("tr.nextRow").count();
+    const id = await box.getAttribute("data-panel");
+    const text = (where: string) => page.evaluate(([pid, w]) => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const p = (d.layout.value as { panels: { id: string }[] }).panels.find((x) => x.id === pid)!;
+      d.putPanel({ ...p, text: `SELECT * FROM "関心地域"${w}` });
+    }, [id!, where]);
+    await text(" WHERE 1 = 0");
+    await expect.poll(() => box.innerText()).toContain("関心地域なし");
+    expect(await box.locator("tr.nextRow").count()).toBe(0);
+    const legend = page.locator("section[data-panel=map] .mapLegend");
+    await expect.poll(async () => (await legend.count()) ? legend.innerText() : "").not.toContain("次に撮れる日");
+    await text("");
+    await expect.poll(() => box.locator("tr.nextRow").count(), { timeout: 60_000 }).toBe(count);
+    // 前に選んだ地域は外れている（番号が同じ別の地域を選んだことにしない）
+    expect(await box.locator("tr.nextRow[aria-selected=true]").count()).toBe(0);
   });
 });
 
@@ -282,6 +355,38 @@ describe("衛星パス", () => {
     await expect.poll(() => box().locator("tr.passRow").count()).toBe(1);
     expect(await box().locator(".passCount").innerText()).toContain("（選んだ衛星）");
     expect(await shownRows()).toEqual(await mikagePass({ at: before - 50 * 60_000, window: 50, names: ["SAR-Y1"] }));
+  });
+
+  it("時刻の欄に年からキーで打てる。再生中に期間の表示へ変えると止まる", async () => {
+    const field = box().locator("input[aria-label=時刻]");
+    // 欄の並び（年月日）は言葉で違う: 年・月・日・時・分の順に、その段だけ打つ
+    await field.fill("2026-12-22T05:52");
+    const typed = await field.evaluate((el) => {
+      // 打っている途中（読めない日時）は空の値で input が来る。欄が前の値に戻されないこと
+      const input = el as HTMLInputElement;
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      const seen: string[] = [];
+      for (const v of ["", "0002-03-15T09:15", "0202-03-15T09:15", "2027-03-15T09:15"]) {
+        set.call(input, v);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        seen.push(input.value);
+      }
+      return seen;
+    });
+    expect(typed).toEqual(["", "0002-03-15T09:15", "0202-03-15T09:15", "2027-03-15T09:15"]);
+    expect(await atOf()).toBe(Date.UTC(2027, 2, 15, 0, 15));
+    await box().locator(".passPlay").click();
+    await expect.poll(atOf).toBeGreaterThan(Date.UTC(2027, 2, 15, 0, 15));
+    const id = await box().getAttribute("data-panel");
+    await page.evaluate((pid) => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const p = (d.layout.value as { panels: { id: string; view?: object }[] }).panels.find((x) => x.id === pid)!;
+      d.putPanel({ ...p, view: { ...p.view, opts: { mode: "range", days: 1 } } });
+    }, id!);
+    await expect.poll(() => box().locator(".passPlay").count()).toBe(0);
+    const stopped = await atOf();
+    await page.waitForTimeout(1200);
+    expect(await atOf()).toBe(stopped);
   });
 });
 
