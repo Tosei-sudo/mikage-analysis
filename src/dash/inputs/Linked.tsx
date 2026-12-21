@@ -1,9 +1,11 @@
 // 入力の部品（2 段目: 参考情報・イベント・個人の関心地域）が共に使うもの: ほかのパネルで選んだ行を MIKAGE の項目に
-// （何の行かは、データの表の種類と対象の列から）、地図のパネルで置く・描く形の欄。
-import { useEffect, useMemo } from "react";
+// （何の行かは、データの表の種類と対象の列から）、地図のパネルで置く・描く形の欄、1 件ずつ直す入力欄（捨てる前に聞く）。
+import { useEffect, useMemo, useState } from "react";
 import { CrosshairIcon, EraserIcon, MapPinIcon, MoveIcon, PentagonIcon, PlusIcon, XIcon } from "lucide-react";
 import { Note } from "@/components/app";
 import { Button } from "@/components/ui/button";
+import { modal } from "../../core/esri.js";
+import { el } from "../../core/util.js";
 import * as sql from "../../ui/sql/state";
 import * as dr from "../drawn";
 import { type InputPart, type TargetRow, targetColumn } from "../inputs";
@@ -35,6 +37,41 @@ export function useLinkItems(p: Panel, part: InputPart, targets: TargetRow[]): {
 export function clearDrawn(owner: string): void {
   dr.stopDraw(owner);
   dr.setDrawn(owner, null);
+}
+
+/** 直した内容を捨ててよいか聞く（捨てるなら true）。 */
+export async function askDiscard(title: string): Promise<boolean> {
+  const yes = await modal(`${title}の入力`, [el("p", { text: "直した内容（欄・描いた形）を捨てる" })], [{ label: "取消", value: null }, { label: "捨てる", value: true, cls: "primary" }]);
+  return Boolean(yes);
+}
+
+/** 1 件ずつ直す入力欄。開いたときの値を覚え、直した内容があれば、別のものに替える前に聞く。values: 直したかを比べる値（既定は全部）。 */
+export function useEditForm<T extends object>(owner: string, title: string, first: () => T, values: (f: T) => unknown = (f) => f): {
+  f: T;
+  /** 欄を直す。 */
+  set: (patch: Partial<T>) => void;
+  /** 別のものを開く・保存した値にする（描いた形は消す）。 */
+  open: (next: T) => void;
+  /** 開いているものがほかで変わった: 開いたときの値を next に、欄は patch だけ直す（ほかの直しは残す）。 */
+  rebase: (next: T, patch: Partial<T>) => void;
+  /** 替えてよいか（直した内容がなければ聞かずに true）。 */
+  leave: () => Promise<boolean>;
+} {
+  const [now, setNow] = useState(() => {
+    const f = first();
+    return { f, opened: f };
+  });
+  const edited = Boolean(dr.drawnOf(owner)) || JSON.stringify(values(now.f)) !== JSON.stringify(values(now.opened));
+  return {
+    f: now.f,
+    set: (patch) => setNow((x) => ({ ...x, f: { ...x.f, ...patch } })),
+    open: (next) => {
+      clearDrawn(owner);
+      setNow({ f: next, opened: next });
+    },
+    rebase: (next, patch) => setNow((x) => ({ f: { ...x.f, ...patch }, opened: next })),
+    leave: async () => !edited || askDiscard(title),
+  };
 }
 
 /** 地図のパネルで置く・描く形の欄（今の形・描いた形・地図で置く／描く・足す・頂点を直す・部分を消す・外す・地図で見る）。 */

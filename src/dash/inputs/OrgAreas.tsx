@@ -14,8 +14,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { modal, status } from "../../core/esri.js";
-import { el } from "../../core/util.js";
+import { status } from "../../core/esri.js";
 import * as dr from "../drawn";
 import { written } from "../input-api";
 import * as st from "../state";
@@ -24,7 +23,7 @@ import {
   areasShown, blankForm, formChanges, formEdited, formOf, formProblem, markCounts, marksOf, requestsText,
 } from "../org-areas";
 import { type InputProps, useAct, when } from "./common";
-import { ShapeField, clearDrawn } from "./Linked";
+import { ShapeField, askDiscard, clearDrawn } from "./Linked";
 
 /** 一覧にはじめに出す数（「さらに表示」で足す）。 */
 const STEP = 200;
@@ -82,11 +81,7 @@ export function OrgAreasInput({ p, state, wall, scope, column, call }: InputProp
   const own = st.selections.value.find((x) => x.panel === p.id);
   const picked = new Set((column && own && !own.not && own.dims.length === 1 && own.dims[0] === column ? own.tuples : []).map((t) => String(t[0]).toUpperCase()));
 
-  const discard = async (): Promise<boolean> => {
-    if (!edited) return true;
-    const yes = await modal(`${title}の入力`, [el("p", { text: "直した内容（欄・描いた形）を捨てる" })], [{ label: "取消", value: null }, { label: "捨てる", value: true, cls: "primary" }]);
-    return Boolean(yes);
-  };
+  const discard = async (): Promise<boolean> => !edited || askDiscard(title);
   const openArea = (oid: number) => void act.run(async () => {
     const n = ++askedArea.current;
     const v = await call<Detail>("get", { oid });

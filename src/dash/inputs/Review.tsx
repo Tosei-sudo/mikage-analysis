@@ -9,7 +9,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner";
 import { status } from "../../core/esri.js";
 import { type InputProps, imageItems, useAct, when } from "./common";
-import { type Rated, afterSave, changed, pickVisible, pressRating, toSave, unrated } from "./ratings";
+import { type Rated, afterSave, changed, pickVisible, pressRating, restore, toSave, unrated, unsaved } from "./ratings";
 
 interface Row extends Rated {
   whole: boolean;
@@ -27,6 +27,14 @@ interface Saved extends Form {
   ok: boolean;
   summary: string;
   problems: string[];
+}
+
+/** 画像ごとの書きかけ（画像 ID → 直した行）。別の画像を選んでも残す。メモリの中だけ（ページを閉じれば消える）。 */
+const drafts = new Map<string, { name: string; rows: Row[] }>();
+function keepDraft(image: Form["image"], rows: Row[], before: Row[]): void {
+  const kept = unsaved(rows, before);
+  if (kept.length) drafts.set(image.id, { name: image.name, rows: kept });
+  else drafts.delete(image.id);
 }
 
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -52,7 +60,7 @@ export function ReviewInput({ p, state, wall, targets, call }: InputProps) {
     setProblems([]);
     void act.read(() => call<Form>("form", { image }), (f) => {
       setForm(f);
-      setRows(f.rows);
+      setRows(restore(f.rows, drafts.get(f.image.id)?.rows ?? []));
     });
   };
   useEffect(load, [key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -62,14 +70,26 @@ export function ReviewInput({ p, state, wall, targets, call }: InputProps) {
   const pending = toSave(rows, form.rows).length;
   const left = unrated(rows);
   const canSave = form.canSave && !wall;
-  const change = (k: string, next: (r: Row) => Row) => setRows(rows.map((r) => (r.key === k ? next(r) : r)));
+  const dirty = unsaved(rows, form.rows).length > 0;
+  const others = [...drafts].filter(([id]) => id !== form.image.id).map(([, d]) => d.name);
+  const change = (k: string, next: (r: Row) => Row) => {
+    const v = rows.map((r) => (r.key === k ? next(r) : r));
+    keepDraft(form.image, v, form.rows);
+    setRows(v);
+  };
+  const undo = () => {
+    drafts.delete(form.image.id);
+    setRows(form.rows);
+  };
   const put = (k: string, patch: Partial<Row>) => change(k, (r) => ({ ...r, ...patch }));
   const save = () => void act.run(async () => {
     const v = await call<Saved>("save", { image, rows: rows.map((r) => ({ key: r.key, rating: r.rating, visible: r.visible, reasons: r.reasons, note: r.note })) });
     status(`画像の評価を保存（${v.image.name}）`);
+    const left = afterSave(v.rows, rows, v.ok);
+    keepDraft(v.image, left, v.rows);
     if (now.current !== key) return;
     setForm({ ...v, canSave: v.canSave ?? form.canSave });
-    setRows(afterSave(v.rows, rows));
+    setRows(left);
     setProblems(v.problems ?? []);
     setSaid(v.summary ? `保存: ${v.summary}` : "保存");
   });
@@ -131,7 +151,9 @@ export function ReviewInput({ p, state, wall, targets, call }: InputProps) {
       <Bar className="sticky bottom-0 bg-background py-1">
         <Button size="sm" className="saveReview" disabled={!canSave || !pending || act.busy} onClick={save}>{act.busy ? <Spinner /> : null}保存</Button>
         <Button size="sm" variant="outline" disabled={act.busy} onClick={load}>最新を取得</Button>
+        {dirty && canSave ? <Button size="sm" variant="ghost" className="undoReview" disabled={act.busy} title="直した評価・可視率・理由・メモを開いたときに戻す" onClick={undo}>取消</Button> : null}
         <Note>{!form.canSave ? "担当の機能外のため表示だけ" : pending ? `保存する行 ${pending}` : said}</Note>
+        {others.length ? <Note className="otherDrafts ml-auto"><span title={others.join("\n")}>ほかに書きかけの画像 {others.length} 件</span></Note> : null}
       </Bar>
     </div>
   );

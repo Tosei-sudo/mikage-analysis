@@ -95,6 +95,27 @@ describe("入力の部品: 対象を続けて選び直す", () => {
     expect(await box.locator("svg.animate-spin").count()).toBe(0);
   });
 
+  it("画像の評価: 書きかけは別の画像を選んでも残り、戻ると出る。取消で消える", async () => {
+    const box = page.locator("section[data-kind=input]:has([data-part=review])");
+    const pick = box.locator("select[aria-label=対象の画像]");
+    const a = (await pick.locator("option").nth(1).getAttribute("value"))!;
+    const b = (await pick.locator("option").nth(2).getAttribute("value"))!;
+    const whole = box.locator(".reviewRow[data-key='']");
+    const note = whole.locator("input[aria-label$=のメモ]");
+    await pick.selectOption(a);
+    await expect.poll(() => note.inputValue().catch(() => "?"), { timeout: 10_000 }).toBe("");
+    await note.fill("書きかけのメモ");
+    await pick.selectOption(b);
+    await box.getByText("ほかに書きかけの画像 1 件").waitFor({ timeout: 10_000 });
+    expect(await note.inputValue()).toBe("");
+    await pick.selectOption(a);
+    await expect.poll(() => note.inputValue().catch(() => "?"), { timeout: 10_000 }).toBe("書きかけのメモ");
+    await box.locator(".undoReview").click();
+    expect(await note.inputValue()).toBe("");
+    await pick.selectOption(b);
+    await expect.poll(() => box.locator(".otherDrafts").count(), { timeout: 10_000 }).toBe(0);
+  });
+
   it("判読済み・分担: 同じく", async () => {
     const box = await addInput("work");
     const { b } = await twoInARow(box, "画像", "work/status");

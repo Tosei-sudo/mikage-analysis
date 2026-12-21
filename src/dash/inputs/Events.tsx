@@ -15,7 +15,7 @@ import * as dr from "../drawn";
 import { written } from "../input-api";
 import { type InputProps, useAct, when } from "./common";
 import { ITEM_WORDS } from "./items";
-import { ShapeField, clearDrawn, useLinkItems } from "./Linked";
+import { ShapeField, useEditForm, useLinkItems } from "./Linked";
 
 export interface Ev {
   id: string;
@@ -70,13 +70,13 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
   const [events, setEvents] = useState<Ev[] | null>(null);
   const [closed, setClosed] = useState(0);
   const [inside, setInside] = useState<Record<string, number>>({});
-  const [f, setF] = useState<Form>(() => blank(kinds[0] ?? ""));
+  const { f, set, open, rebase, leave } = useEditForm<Form>(owner, "イベント", () => blank(kinds[0] ?? ""));
   const [put, setPut] = useState(true);
   const act = useAct();
   const seen = written.value.at;
   const key = items.map((x) => `${x.type}:${x.id}`).join(",");
   // 前の頼みの答えがあとから来ても使わない
-  const asked = useRef({ list: 0, inside: 0 });
+  const asked = useRef({ list: 0, inside: 0, one: 0 });
   const load = () => void act.run(async () => {
     const n = ++asked.current.list;
     const v = await call<{ events: Ev[]; closed: number }>("list");
@@ -98,15 +98,18 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
   });
   useEffect(load, [seen]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(loadInside, [key, seen]); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (patch: Partial<Form>) => setF({ ...f, ...patch });
-  const edit = (e: Ev) => void act.run(async () => {
-    const v = await call<{ event: Ev; counts: Record<string, number> }>("get", { id: e.id });
-    clearDrawn(owner);
-    setF(formOf(v.event));
-  });
-  const fresh = () => {
-    clearDrawn(owner);
-    setF(blank(kinds[0] ?? ""));
+  const edit = async (e: Ev) => {
+    if (!(await leave())) return;
+    await act.run(async () => {
+      const n = ++asked.current.one;
+      const v = await call<{ event: Ev; counts: Record<string, number> }>("get", { id: e.id });
+      if (n === asked.current.one) open(formOf(v.event));
+    });
+  };
+  const fresh = async () => {
+    if (!(await leave())) return;
+    asked.current.one += 1;
+    open(blank(kinds[0] ?? ""));
   };
   const save = () => void act.run(async () => {
     if (!f.name.trim()) throw new Error("名前を入力");
@@ -117,14 +120,17 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
       ...(rings !== undefined ? { rings } : {}),
     };
     const v = await call<{ event: Ev; new: boolean; added: number; there: number }>("save", { event, items: put && !f.id && items.length ? items : [] });
-    clearDrawn(owner);
-    setF(formOf(v.event));
+    open(formOf(v.event));
     status(`イベント「${v.event.name}」を${v.new ? "作成" : "更新"}${v.added || v.there ? `・${word} ${v.added} 件を入れる${v.there ? `（${v.there} 件は入れ済み）` : ""}` : ""}`);
   });
   const toggle = (e: Ev) => void act.run(async () => {
     const want = e.status === CLOSED ? OPEN : CLOSED;
     const v = await call<{ event: Ev }>("status", { id: e.id, status: want });
-    if (f.id === e.id) setF(formOf(v.event));
+    // 直している途中のイベントなら、状態と終わりだけを今の値に（ほかの欄の直しは残す）
+    if (f.id === e.id) {
+      const next = formOf(v.event);
+      rebase(next, { status: next.status, end: next.end });
+    }
     status(`イベント「${e.name}」を${want === CLOSED ? "終了" : "再開"}`);
   });
   const putIn = (e: Ev, unlink = false) => void act.run(async () => {
@@ -144,7 +150,7 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
         <ul className="eventList flex max-h-48 flex-col overflow-auto rounded border">
           {events.map((e) => (
             <li key={e.id} data-event={e.id} className={cn("eventRow flex items-center gap-1.5 border-t px-1.5 py-0.5 first:border-t-0", f.id === e.id && "bg-muted/60")}>
-              <button type="button" className="min-w-0 flex-1 text-left" onClick={() => edit(e)} title="押して直す（下の欄に）">
+              <button type="button" className="min-w-0 flex-1 text-left" onClick={() => void edit(e)} title="押して直す（下の欄に）">
                 <div className="overflow-hidden text-ellipsis whitespace-nowrap font-medium">{e.name}</div>
                 <div className="overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground">{[e.kind, period(e)].filter(Boolean).join("　")}</div>
               </button>
@@ -165,7 +171,7 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
         <div className="eventForm flex flex-col rounded border px-2 py-1">
           <Bar className="pb-0.5">
             <span className="text-xs font-medium">{f.id ? "イベントを直す" : "新しいイベント"}</span>
-            {f.id ? <Button size="xs" variant="ghost" className="ml-auto" onClick={fresh}><PlusIcon />新しく</Button> : null}
+            {f.id ? <Button size="xs" variant="ghost" className="ml-auto" onClick={() => void fresh()}><PlusIcon />新しく</Button> : null}
           </Bar>
           <FieldRow label="名前" as="label"><Input className="h-7 flex-1" value={f.name} aria-label="イベントの名前" onChange={(e) => set({ name: e.target.value })} /></FieldRow>
           <FieldRow label="種別">

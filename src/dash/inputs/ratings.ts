@@ -60,11 +60,30 @@ export function toSave<T extends Rated>(rows: T[], before: T[]): T[] {
   return rows.filter((r) => (r.rating ? changed(r, was.get(r.key)) || was.get(r.key)?.draft : r.saved));
 }
 
+/** 書きかけの行（開いたときから直した行。案を押して確かめた行も）。 */
+export function unsaved<T extends Rated>(rows: T[], before: T[]): T[] {
+  const was = new Map(before.map((r) => [r.key, r]));
+  return rows.filter((r) => changed(r, was.get(r.key)) || r.draft !== was.get(r.key)?.draft);
+}
+
+/** 開き直した行に、書きかけを戻す（書きかけのない行は開き直した値）。 */
+export function restore<T extends Rated>(rows: T[], kept: T[]): T[] {
+  const left = new Map(kept.map((r) => [r.key, r]));
+  return rows.map((r) => {
+    const k = left.get(r.key);
+    return k ? { ...r, rating: k.rating, visible: k.visible, reasons: k.reasons, note: k.note, draft: k.draft } : r;
+  });
+}
+
 /** 理由・メモはあるが評価のない行（MIKAGE は評価のある行だけを保存する）。 */
 export const unrated = <T extends Rated>(rows: T[]): T[] => rows.filter((r) => !r.rating && !r.saved && (r.reasons.length > 0 || r.note.trim() !== ""));
 
-/** 保存したあとの行（評価がなくて保存していない行の理由・メモは残す）。 */
-export function afterSave<T extends Rated>(saved: T[], rows: T[]): T[] {
+/** 保存したあとの行（評価がなくて保存していない行の理由・メモは残す。ok でなければ、書けなかった行の直した値も残す）。 */
+export function afterSave<T extends Rated>(saved: T[], rows: T[], ok = true): T[] {
+  if (!ok) {
+    const now = new Map(saved.map((r) => [r.key, r]));
+    return restore(saved, rows.filter((r) => changed(r, now.get(r.key))));
+  }
   const left = new Map(unrated(rows).map((r) => [r.key, r]));
   return saved.map((r) => {
     const kept = r.saved ? undefined : left.get(r.key);
