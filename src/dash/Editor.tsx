@@ -128,7 +128,7 @@ export function PanelEditor() {
       const q = finish();
       const a = isData ? st.tryLocal(q.text) : await st.tryQuery(p.lang, p.text, st.wantsShapeFor(p.kind, p.text));
       setAnswer(a);
-      setTrial(`${a.rows.length.toLocaleString("ja-JP")} 行${st.spanNote(a)}・列 ${a.columns.join("、")}`);
+      setTrial(`${a.rows.length.toLocaleString("ja-JP")} 行・列 ${a.columns.join("、")}${st.spanNote(a)}`);
     } catch (e) {
       setTrial((e as Error).message);
     } finally {
@@ -675,7 +675,7 @@ export function DataDialog() {
                     const minus = d.lang === "sql" ? dateMinus(d.text, sql.isDateIn(d.text)) : [];
                     return minus.length ? <DateMinusNotice found={minus} fixLabel="日数の差に直す" onFix={() => set(i, { text: fixDateMinus(d.text, minus), trial: undefined })} /> : null;
                   })()}
-                  {d.trial ? <Note className="w-full">{"error" in d.trial ? d.trial.error : `${d.trial.rows.toLocaleString("ja-JP")} 行${d.trial.note}・列 ${d.trial.columns.join("、")}`}</Note>
+                  {d.trial ? <Note className="w-full">{"error" in d.trial ? d.trial.error : `${d.trial.rows.toLocaleString("ja-JP")} 行・列 ${d.trial.columns.join("、")}${d.trial.note}`}</Note>
                     : loaded?.state === "done" ? <Note className="w-full">読み込み済み {loaded.rows?.toLocaleString("ja-JP")} 行</Note> : null}
                 </FieldRow>
                 {d.lang === "sql" ? (

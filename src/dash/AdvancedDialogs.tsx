@@ -103,7 +103,7 @@ export function WordsDialog() {
           {error ? <Notice tone="bad">{error}</Notice> : null}
           {made ? (
             <section className="wordsMade flex flex-col gap-1.5 rounded-md border p-2.5" aria-label="作ったパネル">
-              <div className="text-sm"><span className="font-semibold">{made.panel.title}</span>（{KIND_LABEL[made.panel.kind]}・{made.rows.toLocaleString("ja-JP")} 行{made.note}・列 {made.columns.join("、")}）</div>
+              <div className="text-sm"><span className="font-semibold">{made.panel.title}</span>（{KIND_LABEL[made.panel.kind]}・{made.rows.toLocaleString("ja-JP")} 行・列 {made.columns.join("、")}）{made.note}</div>
               {made.problem ? <Notice tone="warn">{made.problem}</Notice> : null}
               {made.retried ? <Note>1 回目の SQL がエラーのため、エラーを伝えて書き直させた</Note> : null}
               <pre className="max-h-40 overflow-auto rounded-sm bg-muted p-2 font-mono text-xs whitespace-pre-wrap">{made.answer.sql}</pre>

@@ -145,7 +145,7 @@ function TurnView({ panel, t }: { panel: string; t: Turn }) {
         <section className="talkAnswer flex flex-col gap-1 rounded-md border p-2" aria-label="答え">
           <div className="text-sm">
             <span className="font-semibold">{m.panel.title}</span>
-            <span className="text-muted-foreground">（{KIND_LABEL[m.panel.kind]}・{m.rows.length.toLocaleString("ja-JP")} 行{m.note}）</span>
+            <span className="text-muted-foreground">（{KIND_LABEL[m.panel.kind]}・{m.rows.length.toLocaleString("ja-JP")} 行）{m.note}</span>
           </div>
           {m.problem ? <Notice tone="warn">{m.problem}</Notice> : null}
           {m.retried ? <Note>1 回目の SQL がエラーのため、エラーを伝えて書き直させた</Note> : null}
