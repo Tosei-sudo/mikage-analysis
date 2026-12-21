@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { Note } from "@/components/app";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Answer } from "../ui/sql/state";
+import { status } from "../core/esri.js";
 import { timeText } from "../core/zone";
 import type { Panel } from "./model";
 import {
@@ -21,6 +22,14 @@ export function rangeNow(): [string, string] | undefined {
   const v = st.period.value;
   if (!v || v === "all") return undefined;
   return periodRange(v);
+}
+
+/** 押した個体・ます・分け方の記録を選ぶ（同じものをもう一度押すと外す。Ctrl・Shift で足す）。 */
+export function pickRows(p: Panel, r: st.PanelResult | undefined, rows: number[], label: string, add: boolean): void {
+  const own = st.selections.peek().find((x) => x.panel === p.id);
+  if (!add && own && own.label === label && rows.length && rows.every((i) => r?.marked?.has(i))) st.clearSelection(p.id);
+  else if (!rows.length) status("該当する記録なし", "warn");
+  else st.selectRowsAs(p, rows, label, add);
 }
 
 /** 個体 ID → 個体名（分類の既知の個体）。 */
@@ -79,7 +88,7 @@ export function PresenceBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelRes
   }, [span]);
   if (problem) return <Note className="m-auto text-center">{problem}</Note>;
   const marked = r?.marked;
-  const pick = (rows: number[], label: string, e: React.MouseEvent) => st.selectRowsAs(p, rows, label, e.ctrlKey || e.metaKey || e.shiftKey);
+  const pick = (rows: number[], label: string, e: React.MouseEvent) => pickRows(p, r, rows, label, e.ctrlKey || e.metaKey || e.shiftKey);
   const people = board.groups.reduce((n, g) => n + g.rows.length, 0);
   const heads: { label: string; span: number }[] = [];
   for (const b of board.buckets) {
@@ -225,7 +234,7 @@ export function CardBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult 
   if (problem) return <Note className="m-auto text-center">{problem}</Note>;
   if (!cards.length) return <Note className="m-auto text-center">{p.empty || "期間の中に観測記録なし"}</Note>;
   const marked = r?.marked;
-  const pick = (c: Card, e: React.MouseEvent) => st.selectRowsAs(p, c.rows, c.title, e.ctrlKey || e.metaKey || e.shiftKey);
+  const pick = (c: Card, e: React.MouseEvent) => pickRows(p, r, c.rows, c.title, e.ctrlKey || e.metaKey || e.shiftKey);
   const one = cards.length === 1;
   return (
     <div className="obsCards flex h-full min-h-0 flex-col gap-1">
