@@ -1,5 +1,6 @@
 // ダッシュボードのパネルの見え方と地図の道具（実機で見つけた不具合の戻り止め）: 円で囲んで選ぶ・縮尺の線・値がない数値・
-// 項目を選んでいないグラフ・指標の単位・ひな形「撮像率」の件数・条件の範囲（Enter）・低いカレンダー。
+// 項目を選んでいないグラフ・指標の単位・ひな形「撮像率」の件数・条件の範囲（Enter）・低いカレンダー・
+// もう一度押して外す・パネル 1 つの誤り。
 import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
@@ -145,6 +146,44 @@ describe("パネルの見え方と地図の道具", () => {
     await more.waitFor({ timeout: 30_000 });
     const over = await more.evaluate((el) => el.getBoundingClientRect().bottom - el.closest("[role=cell]")!.getBoundingClientRect().bottom);
     expect(over).toBeLessThanOrEqual(1);
+  });
+
+  it("何行かをまとめた棒をもう一度押すと外れる・1 つのパネルの描画の誤りはそのパネルだけ", async () => {
+    await page.evaluate(([panels, data]) => {
+      const d = (window as unknown as Win).__analysis.dash;
+      d.close(true);
+      d.create(panels, data, [], {});
+      d.runAll();
+    }, [[
+      panel("種類", "chart", [0, 0, 6, 5], { text: 'SELECT "OBJECTID","KIND" FROM "観測"', chart: { kind: "bar", x: "KIND", ys: [], color: "" } }),
+      panel("件数", "number", [6, 0, 3, 3], { text: 'SELECT COUNT(*) AS "件数" FROM "観測"', number: { value: "件数", reference: "", unit: "件" } }),
+    ], [{ name: "観測", lang: "sql", text: "SELECT * FROM TBL_OBSERVATION WHERE DELETED_AT IS NULL", key: "OBJECTID", time: "IMAGE_TIME" }]] as const);
+    await settled();
+    /** 0〜2 行目をまとめて選ぶ（棒を押したとき・範囲で囲んだとき）。選んでいる組の数を返す。 */
+    const pick = (add: boolean, range: boolean) => page.evaluate(([a, r]) => {
+      const d = (window as unknown as Win).__analysis.dash;
+      d.selectRows(d.panelById("種類"), [0, 1, 2], a, false, r);
+      return (d.selections.value as { tuples: unknown[] }[]).map((x) => x.tuples.length);
+    }, [add, range] as const);
+    const [n] = await pick(false, false);
+    expect(n).toBeGreaterThan(1);
+    expect(await pick(false, false)).toEqual([]);
+    expect([await pick(false, true), await pick(false, true), await pick(true, true), await pick(true, false)]).toEqual([[n], [n], [n], []]);
+
+    // 壊れた設定（ys がない）を渡して、グラフの描画だけを落とす
+    const before = errors.length;
+    const chart = (ys: string[] | null) => page.evaluate((y) => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const l = d.layout.value as { panels: { id: string; chart: object }[] };
+      d.layout.value = { ...l, panels: l.panels.map((p) => (p.id === "種類" ? { ...p, chart: { ...p.chart, ys: y } } : p)) };
+    }, ys);
+    await chart(null);
+    await page.waitForSelector("section[data-panel='種類'] .panelBroken");
+    expect(await page.locator("section[data-panel='件数'] .number").innerText()).toMatch(/^[\d,]+ 件$/);
+    await chart([]);
+    await page.waitForSelector("section[data-panel='種類'] canvas");
+    expect(await page.locator(".panelBroken").count()).toBe(0);
+    errors.splice(before); // 渡した誤りの分
   });
 
   it("ページの誤りなし", () => {
