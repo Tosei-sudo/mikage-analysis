@@ -161,11 +161,11 @@ export const QUALITY_TEMPLATES: Template[] = [
         title: "週のまとめ", description: "この 7 日と前の 7 日", period: "7d",
         data, links,
         panels: [
-          panel("t1", "text", "まとめ", [0, 0, 4, 6], {
+          panel("t1", "text", "まとめ", [0, 0, 3, 6], {
             data: obs, link: "filter", text: `SELECT ${says.map(([sql]) => sql).join(",\n  ")},\n  SUBSTR(MIN(${q(time)}), 1, 10) AS "始め", SUBSTR(MAX(${q(time)}), 1, 10) AS "終わり"\nFROM ${q(obs)}`,
             body: `# この期間のまとめ\n${says.map(([, text]) => `- ${text}`).join("\n")}\n- 記録のある日: {始め}〜{終わり}`,
           }),
-          ...rows.flatMap((row, i) => across([4, i * 3, 8, rows.length > 1 ? 3 : 6], row.map((make) => [1, make]))),
+          ...rows.flatMap((row, i) => across([3, i * 3, 9, rows.length > 1 ? 3 : 6], row.map((make) => [1, make]))),
           // 日ではなく曜日で並べる: 7 日なら 1 日ずつになり、片方の週にだけ記録のある日も欠けない
           panel("t8", "chart", "曜日ごとの観測記録（前の期間と）", [0, 6, 6, 5], {
             data: obs, compare: "prev", chart: { ...chart("bar"), x: "曜日", ys: ["件数"], opts: { orient: "v", labels: true } },
