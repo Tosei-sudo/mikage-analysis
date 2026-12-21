@@ -805,13 +805,14 @@ function linkedResult(p: Panel): PanelResult {
     const links = layout.peek().links;
     const own = sels.find((x) => x.panel === p.id);
     const table = (n: string) => store.table(n);
-    const names = store.names();
+    const text = panelText(p);
+    // このパネルの問いが読むデータだけ（読まないデータの条件まで数えると、つながりのないパネルにも「絞り込み中」が付く）
+    const names = referenced(text, store.names());
     const ownMarks = (a: sql.Answer) => marksOf(a, own);
     const periodConds = periodFor(p);
     // 選択の条件（期間はいつもの条件として前に。全体 = 期間の中の全部）
     const picked = (except: string | null) => (n: string) => condsFor(n, sels, links, except, table, new Set([n]), periodConds, columnsOf);
     const withPeriod = (c: (n: string) => string[]) => (n: string) => [...periodConds(n), ...c(n)];
-    const text = panelText(p);
     // 前の期間と比べる（同じ絞り込みで、期間だけずらして）
     const prevOf = (c: (n: string) => string[]): PanelResult["prev"] => {
       if (!p.compare || !["number", "chart", "table", "gauge"].includes(p.kind)) return undefined;
