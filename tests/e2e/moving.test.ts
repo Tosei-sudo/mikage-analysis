@@ -144,8 +144,8 @@ describe("移動体（AIS・ADS-B）", () => {
   });
 
   it("記号に重ねると名前・種類・速度・向き（ツールチップ）", async () => {
-    // 船舶の色（#1971c2）の画素を地図の絵から探して、その上へ
-    const at = await page.evaluate(() => {
+    // 船舶の色（#1971c2）の画素を地図の絵から探して、その上へ（船は動くので、外れたら探し直す）
+    const find = () => page.evaluate(() => {
       for (const c of document.querySelectorAll<HTMLCanvasElement>("section[data-kind=view]:has([data-part=moving]) .ol-layer canvas")) {
         if (!c.width || !c.height) continue;
         const d = c.getContext("2d")?.getImageData(0, 0, c.width, c.height).data;
@@ -161,9 +161,13 @@ describe("移動体（AIS・ADS-B）", () => {
       }
       return null;
     });
-    expect(at).not.toBeNull();
-    await page.mouse.move(at!.x + 2, at!.y + 3);
-    await box().locator(".movingTip").waitFor({ timeout: 10_000 });
+    await expect.poll(async () => {
+      const at = await find();
+      if (!at) return 0;
+      await page.mouse.move(at.x + 2, at.y + 3);
+      await page.waitForTimeout(100);
+      return box().locator(".movingTip").count();
+    }, { timeout: 15_000, interval: 300 }).toBe(1);
     const tip = (await box().locator(".movingTip").textContent()) ?? "";
     expect(tip).toMatch(/MIKAGE MARU|SKYWATCH/);
     expect(tip).toMatch(/速度 \d/);
