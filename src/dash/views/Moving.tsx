@@ -90,7 +90,10 @@ export function MovingView({ p, r, targets, opts, call }: ViewProps) {
   const [speed, setSpeed] = useState(60);
   const [tip, setTip] = useState<{ d: Drawn; layer: MovingLayer; x: number; y: number } | null>(null);
   const [fileError, setFileError] = useState("");
-  const fitted = useRef(false);
+  /** 位置の入った範囲へ寄せ続ける（人が地図を動かすまで）と、寄せたときに位置のあった層。 */
+  const follow = useRef(true);
+  const fittedTo = useRef("");
+  const refit = useRef(() => {});
   const footLayer = useRef<VectorLayer<VectorSource<Feature>> | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const bump = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -124,8 +127,12 @@ export function MovingView({ p, r, targets, opts, call }: ViewProps) {
       const f = found as { d: Drawn; layer: MovingLayer } | null;
       setTip(f ? { ...f, x: e.pixel[0], y: e.pixel[1] } : null);
     });
-    const ro = new ResizeObserver(() => map.updateSize());
+    // 大きさが変わったら（見出しの折り返し・全画面）寄せ直す。人が動かしたあとはそのまま
+    const ro = new ResizeObserver(() => { map.updateSize(); if (fittedTo.current) refit.current(); });
     ro.observe(el);
+    const moved = () => { follow.current = false; };
+    el.addEventListener("pointerdown", moved, true);
+    el.addEventListener("wheel", moved, { capture: true, passive: true });
     mapRef.current = map;
     return () => {
       ro.disconnect();
@@ -205,16 +212,22 @@ export function MovingView({ p, r, targets, opts, call }: ViewProps) {
     }
   });
 
-  // はじめて位置が来たら、その範囲へ寄せる
+  // はじめて位置が来たら（フィードごと）、その範囲へ寄せる
   const count = all.reduce((n, m) => n + m.shown(), 0);
-  useEffect(() => {
+  refit.current = () => {
     const map = mapRef.current;
-    if (!map || fitted.current || !count) return;
+    if (!map || !follow.current) return;
     const ext = createEmpty();
     for (const m of all) { const e = m.source.getExtent(); if (e) extend(ext, e); }
-    if (isEmpty(ext)) return;
-    fitted.current = true;
-    map.getView().fit(ext, { padding: [32, 32, 32, 32], maxZoom: 12 });
+    if (!isEmpty(ext)) map.getView().fit(ext, { padding: [32, 32, 32, 32], maxZoom: 12 });
+  };
+  useEffect(() => {
+    const now = all.filter((m) => m.shown()).map((m) => m.feed.label).join("\n");
+    if (!now || now === fittedTo.current) return;
+    const before = new Set(fittedTo.current.split("\n"));
+    fittedTo.current = now;
+    // 層が減っただけなら動かさない
+    if (now.split("\n").some((x) => !before.has(x))) refit.current();
   });
 
   // 時刻の範囲（持っている報告の最初〜最後。ライブは今まで）
@@ -283,6 +296,7 @@ export function MovingView({ p, r, targets, opts, call }: ViewProps) {
     if (shot.at !== null) setTime(shot.at);
     const map = mapRef.current;
     const ext = footLayer.current?.getSource()?.getExtent();
+    follow.current = false;
     if (map && ext && !isEmpty(ext)) map.getView().fit(ext, { padding: [40, 40, 40, 40], maxZoom: 14 });
   };
 
@@ -298,7 +312,8 @@ export function MovingView({ p, r, targets, opts, call }: ViewProps) {
       }
       m.layer.setZIndex(9);
       mapRef.current?.addLayer(m.layer);
-      fitted.current = false;
+      follow.current = true;
+      fittedTo.current = "";
       setHistories((h) => [...h, m]);
     } catch (e) {
       setFileError(`${f.name}: ${(e as Error).message}`);
