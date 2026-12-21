@@ -16,6 +16,7 @@ beforeAll(async () => {
   setZone("utc");
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   setReachLoader(null);
   setReachSatellites([]);
 });
@@ -182,12 +183,15 @@ describe("SQL の関数 SAT_REACH", () => {
   };
 
   it("衛星名だけは今、時刻はその瞬間、始めと終わりはその間（日付だけの終わりはその日の終わりまで）", () => {
+    // 「今」は決めた時刻で（衛星が経度 180 度の上に来る時刻に流すと、線が 2 本になって落ちていた）
+    const NOW = EPOCH + 5 * MIN;
+    vi.spyOn(Date, "now").mockReturnValue(NOW);
     setReachSatellites([sat("OPT-X1")]);
     const d = db();
     const r = d.run(`SELECT SAT_REACH("衛星") AS 今, SAT_REACH("衛星", '2026-10-07 12:00:00') AS 時点, SAT_REACH("衛星", NULL) AS 今2,
       SAT_REACH("衛星", '2026-10-07 12:00:00', '2026-10-07 13:00:00') AS 期間, SAT_REACH("衛星", '2026-10-07', '2026-10-07') AS 日 FROM "衛星"`);
     const [now, at, now2, span, day] = r.rows[0] as string[];
-    expect(now).toMatch(/^LINESTRING /);
+    expect(now).toBe(reachAt(sat("OPT-X1"), NOW));
     expect(now2).toBe(now);
     expect(at).toBe(reachAt(sat("OPT-X1"), EPOCH));
     expect(span).toBe(reachDuring(sat("OPT-X1"), EPOCH, EPOCH + 60 * MIN));
