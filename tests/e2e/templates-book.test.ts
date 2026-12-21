@@ -1,5 +1,6 @@
 // ひな形を選ぶ窓（見出し・検索・見取り図）と、場面ごとのひな形（2026-12-22）: 模擬サーバーの表でどのパネルも問えて、押すとほかのパネルが絞られる。
 // MIKAGE の窓口（QGIS_SKYWATCH の analysis_server を MIKAGE なしで立てたもの）から開く。書き込まない。
+// 「撮像計画」は模擬サーバーに今日・明日の撮像を足して試し、終わりに消す（ほかのテストの数を変えない）。
 import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
@@ -57,6 +58,12 @@ const troubles = async () => page.evaluate(() => {
   return [...list(d.dataResults.value as R), ...list(d.results.value as R)];
 });
 
+/** ページが設定を読み終えるまで待って、ダッシュボードの画面へ。 */
+async function ready(): Promise<void> {
+  await page.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
+  await page.click("#viewDashboard");
+}
+
 beforeAll(async () => {
   const url = await start();
   browser = await chromium.launch();
@@ -67,8 +74,7 @@ beforeAll(async () => {
     if (w) writes.push(w);
   });
   await page.goto(url);
-  await page.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
-  await page.click("#viewDashboard");
+  await ready();
 });
 afterAll(async () => {
   await browser?.close();
@@ -143,6 +149,106 @@ describe("現場の作業", () => {
     }, cards);
     // イベントと記録の組ごとに 1 行なので、イベントごとの数を足すと全部
     expect(counts.reduce((a, b) => a + b, 0)).toBe(all);
+  });
+});
+
+describe("撮像計画", () => {
+  const REST = `http://127.0.0.1:${Number(process.env.MOCK_PORT || 8790)}/arcgis/rest/services/Requests/FeatureServer`;
+  const SHOTS = `${REST}/3`;
+  const HISTORY = `${REST}/1`;
+  /** 今日（日本時間）から n 日後の「YYYY-MM-DD」。 */
+  const day = (n: number) => new Date(Date.now() + 9 * 3600_000 + n * 86_400_000).toISOString().slice(0, 10);
+  const jst = (d: string, time: string) => Date.parse(`${d}T${time}:00+09:00`);
+  const ring = [[139.85, 35.35], [139.9, 35.35], [139.9, 35.4], [139.85, 35.4], [139.85, 35.35]];
+  const shot = (id: string, d: string, time: string, satellite: string, sensor: string, mode: string, scenes: number) => ({
+    attributes: { SHOT_ID: id, TARGET_DAY: d, TARGET_DATE: jst(d, "00:00"), PASS_TIME: jst(d, time), SYSTEM: sensor, SATELLITE: satellite, SENSOR: sensor, SENSOR_MODE: mode, SCENES: scenes, SHOT_COUNT: 1, REQUEST_GROUP: "第1班", REQ_NAMES: id },
+    geometry: { rings: [ring] },
+  });
+  async function edit(layer: string, edits: Record<string, string>): Promise<void> {
+    const r = await fetch(`${layer}/applyEdits`, { method: "POST", body: new URLSearchParams({ f: "json", ...edits }) });
+    expect(r.ok).toBe(true);
+  }
+  async function clear(): Promise<void> {
+    for (const layer of [SHOTS, HISTORY]) {
+      const q = new URLSearchParams({ where: "SHOT_ID LIKE 'E2E-PLAN-%'", outFields: "OBJECTID", returnGeometry: "false", f: "json" });
+      const { features } = (await (await fetch(`${layer}/query?${q}`)).json()) as { features: { attributes: { OBJECTID: number } }[] };
+      if (features.length) await edit(layer, { deletes: features.map((f) => f.attributes.OBJECTID).join(",") });
+    }
+  }
+  beforeAll(async () => {
+    await clear();
+    await edit(SHOTS, { adds: JSON.stringify([
+      shot("E2E-PLAN-1", day(0), "10:30", "SAR-Y 1", "SAR-Y", "スポットライト", 3), shot("E2E-PLAN-2", day(0), "05:10", "OPT-X1", "OPT-X1", "", 2),
+      shot("E2E-PLAN-3", day(1), "09:20", "SAR-Y 1", "SAR-Y", "スポットライト", 4), shot("E2E-PLAN-4", day(2), "09:00", "SAR-Y 1", "SAR-Y", "スポットライト", 1),
+    ]) });
+    await edit(HISTORY, { adds: JSON.stringify([["1", day(0), "撮像済み"], ["3", day(1), null]].map(([n, d, captured]) => ({ attributes: { SHOT_ID: `E2E-PLAN-${n}`, REQ_ID: `E2E-PLAN-${n}`, TARGET_DAY: d, RESULT: "採用", CAPTURED: captured } }))) });
+    // 前のひな形で読んだ表を使い回さないよう、開き直す
+    await page.reload();
+    await ready();
+  });
+  afterAll(clear);
+
+  /** パネルの答えを、列の名前で引ける行に。 */
+  const rows = (r: R, id: string) => r[id].answer!.rows.map((x) => Object.fromEntries(r[id].answer!.columns.map((c, i) => [c, x[i]])));
+  const mine = (r: R) => rows(r, "t7").filter((x) => String(x.SHOT_ID).startsWith("E2E-PLAN-")).map((x) => [x.日, x.SHOT_ID, x.結果]);
+  const choose = async (panel: string, value: string) => {
+    await page.evaluate(([id, v]) => {
+      const d = (window as unknown as Win).__analysis.dash;
+      d.setSelector((d.layout.value as { panels: { id: string }[] }).panels.find((x) => x.id === id)!, { list: [v] });
+    }, [panel, value]);
+    await settled();
+    return results();
+  };
+
+  it("今日・明日の撮像予定: 今日と明日の分だけを通過時刻の順に、出力履歴の結果つきで。日を選ぶとその日だけに", async () => {
+    const r = await make("shotPlan");
+    expect(await troubles()).toEqual([]);
+    expect(mine(r)).toEqual([["今日", "E2E-PLAN-2", "履歴なし"], ["今日", "E2E-PLAN-1", "撮像済み"], ["明日", "E2E-PLAN-3", "見込み"]]);
+    expect(rows(r, "t7").find((x) => x.SHOT_ID === "E2E-PLAN-1")!.通過時刻).toBe(`${day(0)} 10:30`);
+    const now = await choose("t1", "明日");
+    expect(mine(now)).toEqual([["明日", "E2E-PLAN-3", "見込み"]]);
+    expect(rows(now, "t5").every((x) => x.今日 === 0)).toBe(true);
+  });
+
+  it("次に撮れる機会: 地域を選ぶと、次に撮れる日がその地域だけになり、撮像の機会を計算する", async () => {
+    const r = await make("nextChance");
+    expect(await troubles()).toEqual([]);
+    const all = rows(r, "t4");
+    expect(all.length).toBeGreaterThan(1);
+    await page.click(`section[data-panel=t3] [role=checkbox][aria-label="${all[0].NAME}"]`);
+    await settled();
+    expect(rows(await results(), "t4").map((x) => x.NAME)).toEqual([all[0].NAME]);
+    await page.waitForFunction(() => /\d+ 回/.test(document.querySelector("section[data-panel=t5]")?.textContent ?? ""), null, { timeout: 60_000 });
+  });
+
+  it("撮像依頼の状況: 依頼 → 出力 → 採用 → 撮像 と減り、期限が近い依頼は期限の早い順。チームを選ぶとそのチームだけに", async () => {
+    const r = await make("requestFlow");
+    expect(await troubles()).toEqual([]);
+    const sum = (column: string) => rows(r, "t5").reduce((n, x) => n + Number(x[column]), 0);
+    const steps = ["撮像依頼", "出力", "採用", "撮像"].map(sum);
+    expect(steps[0]).toBeGreaterThan(0);
+    expect(steps).toEqual([...steps].sort((a, b) => b - a));
+    const ends = rows(r, "t2").map((x) => String(x.期限));
+    expect(ends).toEqual([...ends].sort());
+    const team = String(rows(r, "t6")[0].REQUEST_GROUP);
+    await page.click("button.treePick[aria-label=チーム]");
+    await page.click(`[role=tree] [role=checkbox][aria-label="${team}"]`);
+    await settled();
+    expect(new Set(rows(await results(), "t6").map((x) => x.REQUEST_GROUP))).toEqual(new Set([team]));
+    await page.keyboard.press("Escape");
+  });
+
+  it("年間撮像上限: 上限ごとの残りが、MIKAGE の年間撮像上限の部品と同じ", async () => {
+    const r = await make("quotaYear");
+    expect(await troubles()).toEqual([]);
+    const limits = rows(r, "t5").filter((x) => x.残り !== null);
+    expect(limits.length).toBeGreaterThan(0);
+    expect(rows(r, "t5").reduce((n, x) => n + Number(x.消費) + Number(x.見込み), 0)).toBeGreaterThan(0);
+    for (const x of limits) {
+      await page.locator(`section[data-panel=t2] .quotaCard[data-quota-label="${x.上限}"] .quotaRest:has-text("残り ${x.残り} 枚")`).waitFor({ timeout: 60_000 });
+    }
+    const label = String(limits[0].上限);
+    expect(rows(await choose("t1", label), "t5").map((x) => x.上限)).toEqual([label]);
   });
 });
 
