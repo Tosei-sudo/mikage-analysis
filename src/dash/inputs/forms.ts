@@ -121,6 +121,15 @@ export const LIMITS: [keyof OutageValue, string, string, boolean, boolean][] = [
   ["minInterval", "撮像間隔の下限", "分", false, false],
 ];
 
+/** 上限の欄 → 値（空はなし: null）。読めなければ理由（bad）。 */
+export function limitOf(text: string, label: string, whole: boolean): { value: number | null; bad: string } {
+  const t = text.normalize("NFKC").trim();
+  if (!t) return { value: null, bad: "" };
+  if (!/^\d+(\.\d+)?$/.test(t)) return { value: null, bad: `${label}は 0 以上の数で` };
+  if (whole && !Number.isInteger(Number(t))) return { value: null, bad: `${label}は整数で` };
+  return { value: Number(t), bad: "" };
+}
+
 /** 新しい障害（発生日時は今の分）。 */
 export const blankOutage = (now: number): OutageValue => ({
   forSystem: false, satellite: "", sensor: "", mode: "", system: "", reason: "", start: Math.floor(now / 60_000) * 60_000, expected: null, recovered: null,
