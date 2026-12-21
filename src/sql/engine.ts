@@ -81,8 +81,9 @@ export function sqlMessage(error: unknown): string {
   text = text.replace(/^SQLITE_\w+:\s*(sqlite3 result code \d+:\s*)?/, "");
   if (text.includes("not authorized")) return "読み取り（SELECT）以外の文は実行不可";
   if (text.includes("one statement at a time")) return "一度に実行可能な文は 1 つ";
-  if (text.startsWith("no such table:")) return `該当する表なし: ${text.split(":").slice(1).join(":").trim()}。左の一覧の名前で入力`;
-  if (text.startsWith("no such column:")) return `該当する列なし: ${text.split(":").slice(1).join(":").trim()}`;
+  if (text.startsWith("no such table:")) return `該当する表なし: ${text.split(":").slice(1).join(":").trim()}（使える表は SQL の画面の左の一覧）`;
+  // SQLite は "名前" の列がないと、英語で「文字なら ' で」の続きを付ける
+  if (text.startsWith("no such column:")) return `該当する列なし: ${text.split(":").slice(1).join(":").replace(/ - should this be a string literal in single-quotes\?\s*$/, "").trim()}`;
   return `SQL のエラー: ${text}`;
 }
 

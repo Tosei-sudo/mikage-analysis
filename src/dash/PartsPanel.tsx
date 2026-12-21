@@ -15,7 +15,7 @@ import {
   under, valueText, valuesByRecord,
 } from "./obs-parts";
 import { TONE_COLORS, toneOf } from "./obs-trend";
-import { rangeNow, useObs } from "./ObsPanels";
+import { pickRows, rangeNow, useObs } from "./ObsPanels";
 import * as book from "./parts-book";
 import * as st from "./state";
 
@@ -61,7 +61,7 @@ export function PartsBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
   if (!cols.record) return <Note className="m-auto text-center">記録 ID（OBS_ID）の列なし。可動部は記録 ID で記録と結ぶ</Note>;
   if (!b) return <Note className="m-auto text-center">{loading === "error" ? `可動部を読めない: ${book.error.value}` : "可動部を読み込み中…"}</Note>;
   if (!classes.length) return <Note className="m-auto text-center">{b.note || "平面図に可動部のある分類の記録なし（分類体系の「可動部（平面図）」）"}</Note>;
-  const pick = (rows: number[], label: string, e: React.MouseEvent) => st.selectRowsAs(p, rows, label, e.ctrlKey || e.metaKey || e.shiftKey);
+  const pick = (rows: number[], label: string, e: React.MouseEvent) => pickRows(p, r, rows, label, e.ctrlKey || e.metaKey || e.shiftKey);
   const front = frontOf(cls);
   return (
     <div className="obsParts flex h-full min-h-0 flex-col gap-1">

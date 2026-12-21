@@ -231,6 +231,26 @@ describe("対象物の流れ", () => {
     expect((await box().locator(".flowChip").first().boundingBox())!.width).toBeCloseTo(166, 0);
   });
 
+  it("絵が読めない記録は理由だけ（枠からはみ出さない・印を重ねない）", async () => {
+    const why = "OPTX1_20261218_0130 の画像の場所が不明（画像カタログの場所の列が空。管理者に連絡）";
+    await page.route(/\/mikage\/view\/obs_flow\/chip\?/, (r) => r.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: { message: why } }) }));
+    await page.evaluate(() => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const p = (d.layout.value as { panels: { kind: string }[] }).panels.find((x) => x.kind === "view")!;
+      d.putPanel({ ...p, view: { part: "obs_flow", opts: { span: 200 } } });
+    });
+    await expect.poll(() => box().locator(".flowWhy").count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(6);
+    expect(await box().locator(".flowMark").count()).toBe(0);
+    const over = await box().locator(".flowChip").evaluateAll((xs) => xs.some((x) => {
+      const a = x.getBoundingClientRect();
+      const b = x.querySelector(".flowWhy")!.getBoundingClientRect();
+      return b.top < a.top - 1 || b.bottom > a.bottom + 1 || b.left < a.left - 1 || b.right > a.right + 1;
+    }));
+    expect(over).toBe(false);
+    expect(await box().locator(".flowWhy").first().innerText()).toContain("画像の場所が不明");
+    await page.unroute(/\/mikage\/view\/obs_flow\/chip\?/);
+  });
+
   it("ArcGIS へ書かない・画面の誤りなし", () => {
     expect(writes).toEqual([]);
     expect(errors).toEqual([]);

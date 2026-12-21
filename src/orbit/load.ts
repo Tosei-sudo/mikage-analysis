@@ -61,11 +61,12 @@ export function catalogLabels(raw = configRaw()): string[] {
   return list.map((v, i) => (isRecord(v) && typeof v.label === "string" && v.label ? v.label : `衛星カタログ ${i + 1}`));
 }
 
-/** 表の行を読む（url の表。設定ファイルの表の一覧から）: 列 → 値の行。読めない表は null。 */
-async function readTable(kind: string, url: string | null, at: string): Promise<Record<string, unknown>[] | null> {
+/** 表の行を読む（url の表。設定ファイルの表の一覧から。fresh は SQL の画面のキャッシュを使わない）: 列 → 値の行。読めない表は null。 */
+async function readTable(kind: string, url: string | null, at: string, fresh: boolean): Promise<Record<string, unknown>[] | null> {
   const tables = sql.tables.peek().filter((t) => t.kind === kind);
   const t = (url ? tables.find((x) => layerUrl(x.url) === layerUrl(url)) : null) ?? tables.find((x) => x.at === at) ?? (url ? null : tables[0]);
   if (!t) return null;
+  if (fresh) sql.forgetTables([t.url]);
   const a = await sql.query("sql", `SELECT * FROM ${quoteName(t.name)}`, {}, { force: true });
   return a.rows.map((row) => Object.fromEntries(a.columns.map((c, i) => [c, row[i]])));
 }
@@ -141,7 +142,7 @@ export function systemNamesOf(raw: Record<string, unknown> | null): (sat: Satell
 }
 
 /** 衛星名の対応表（satelliteAliases）の別名。 */
-async function namesOf(raw: Record<string, unknown>, problems: string[]): Promise<SatelliteNames> {
+async function namesOf(raw: Record<string, unknown>, problems: string[], fresh: boolean): Promise<SatelliteNames> {
   const value = raw.satelliteAliases;
   if (value === undefined || value === null || value === false) return NO_NAMES;
   const items = Array.isArray(value) ? value : [value];
@@ -154,7 +155,7 @@ async function namesOf(raw: Record<string, unknown>, problems: string[]): Promis
     if (typeof f.satellite !== "string" || typeof f.alias !== "string") continue;
     let rows: Record<string, unknown>[] | null;
     try {
-      rows = await readTable("TBL_SATELLITE_ALIAS", item.url, at);
+      rows = await readTable("TBL_SATELLITE_ALIAS", item.url, at, fresh);
     } catch (e) {
       problems.push(`${typeof item.label === "string" && item.label ? item.label : `衛星名の対応表 ${i + 1}`} の取得に失敗: ${(e as Error).message}`);
       continue;
@@ -171,7 +172,7 @@ async function namesOf(raw: Record<string, unknown>, problems: string[]): Promis
 }
 
 /** センサーの撮像モード（sensorCatalogs）。 */
-async function modesOf(raw: Record<string, unknown>, problems: string[]): Promise<SensorMode[]> {
+async function modesOf(raw: Record<string, unknown>, problems: string[], fresh: boolean): Promise<SensorMode[]> {
   const list = Array.isArray(raw.sensorCatalogs) ? raw.sensorCatalogs : [];
   const modes: SensorMode[] = [];
   for (let i = 0; i < list.length; i++) {
@@ -180,7 +181,7 @@ async function modesOf(raw: Record<string, unknown>, problems: string[]): Promis
     modes.push(...c.modes);
     if (!c.url) continue;
     try {
-      const rows = await readTable("TBL_SENSOR_MODE", c.url, `sensorCatalogs[${i}]`);
+      const rows = await readTable("TBL_SENSOR_MODE", c.url, `sensorCatalogs[${i}]`, fresh);
       for (const row of rows ?? []) {
         const m = sensorModeOf(attributes(row, c.fields), c);
         if (m) modes.push(m);
@@ -193,7 +194,7 @@ async function modesOf(raw: Record<string, unknown>, problems: string[]): Promis
 }
 
 /** 衛星の障害情報の行（satelliteOutages。役割 → 値、日時はミリ秒）。 */
-async function outageRowsOf(raw: Record<string, unknown>, problems: string[]): Promise<Record<string, unknown>[]> {
+async function outageRowsOf(raw: Record<string, unknown>, problems: string[], fresh: boolean): Promise<Record<string, unknown>[]> {
   const value = raw.satelliteOutages;
   if (!value) return [];
   const url = typeof value === "string" ? value : isRecord(value) && typeof value.url === "string" ? value.url : null;
@@ -202,7 +203,7 @@ async function outageRowsOf(raw: Record<string, unknown>, problems: string[]): P
   for (const [role, name] of Object.entries(given)) if (typeof name === "string" && name) fields[role] = name;
   let rows: Record<string, unknown>[] | null;
   try {
-    rows = await readTable("TBL_SATELLITE_OUTAGE", url, "satelliteOutages");
+    rows = await readTable("TBL_SATELLITE_OUTAGE", url, "satelliteOutages", fresh);
   } catch (e) {
     problems.push(`衛星の障害情報の取得に失敗: ${(e as Error).message}`);
     return [];
@@ -226,7 +227,7 @@ let kept: { stamp: string; at: number; value: PlanInputs } | null = null;
 const KEEP_MS = 5 * 60_000;
 
 /**
- * 撮像計画の衛星を読む（catalog: satelliteCatalogs の何番目。5 分は読んだものを使う。force で読み直す）。
+ * 撮像計画の衛星を読む（catalog: satelliteCatalogs の何番目。5 分は読んだものを使う。force で ArcGIS から読み直す）。
  * 設定ファイルの satelliteKinds をこのページの種別にする（setKinds）。
  */
 export async function loadSatellites(opts: { catalog?: number; force?: boolean; systemOf?: (sat: SatelliteSpec) => string } = {}): Promise<PlanInputs> {
@@ -253,7 +254,8 @@ export async function loadSatellites(opts: { catalog?: number; force?: boolean; 
   }
   const c = catalogOf(list[Math.min(index, list.length - 1)], Math.min(index, list.length - 1), problems);
   if (!c) return empty;
-  const rows = await readTable("TBL_SATELLITE", c.url, `satelliteCatalogs[${index}]`);
+  const fresh = opts.force ?? false;
+  const rows = await readTable("TBL_SATELLITE", c.url, `satelliteCatalogs[${index}]`, fresh);
   if (!rows) {
     problems.push(`${c.catalog.label} の表が設定ファイルの表の一覧にない`);
     return { ...empty, catalog: c.catalog.label };
@@ -264,10 +266,10 @@ export async function loadSatellites(opts: { catalog?: number; force?: boolean; 
     if (typeof s === "string") problems.push(s);
     else own.push(s);
   }
-  const names = await namesOf(raw, problems);
+  const names = await namesOf(raw, problems, fresh);
   const named = names === NO_NAMES ? own : own.map((s) => ({ ...s, aliases: [...names.expand(s.name, s.id)].sort() }));
-  const modes = await modesOf(raw, problems);
-  const outageRows = await outageRowsOf(raw, problems);
+  const modes = await modesOf(raw, problems, fresh);
+  const outageRows = await outageRowsOf(raw, problems, fresh);
   const outages = outagesOf(outageRows);
   const systemOf = opts.systemOf ?? systemNamesOf(raw);
   const sats = attach(withModes(named, modes), outages, systemOf);

@@ -10,10 +10,11 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner";
 import { catalogLabels } from "../../orbit/load";
 import { type SatelliteTrack, satelliteTrack, trackRows } from "../../orbit/track";
-import { msOfText, timeText } from "../../core/zone";
+import { timeText } from "../../core/zone";
 import { PASS_DAYS, PASS_WINDOWS, type PassOpts, passColor, passLayer, passOptsOf, passOptsValue, passSats, passSpan } from "../pass-views";
 import { setViewLayer, viewSpec } from "../view-layers";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
+import { Num, When } from "./common";
 import { usePlanInputs } from "./plan-common";
 
 /** 今の時刻に追従する間隔（MIKAGE のドックと同じ 30 秒）。 */
@@ -24,12 +25,15 @@ const PLAY_MINUTES = 2;
 export function SatPass({ p, targets, opts, wall }: ViewProps) {
   const owner = `sat_pass:${p.id}`;
   const o = passOptsOf(opts);
-  const { inputs, error: loadError, reload } = usePlanInputs(o.catalog);
+  const { inputs, loading, error: loadError, reload } = usePlanInputs(o.catalog);
   // 時刻: 追従している間は今、‹ › や時刻の欄で動かすと止まる
   const [fixed, setFixed] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
-  const [playing, setPlaying] = useState(false);
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [play, setPlaying] = useState(false);
+  // 再生は時点の表示だけ（期間に変えたら止める）
+  const playing = play && o.mode === "at";
+  useEffect(() => { if (o.mode !== "at") setPlaying(false); }, [o.mode]);
+  const [marked, setChosen] = useState<string | null>(null);
   const following = fixed === null && (o.follow || wall);
   const at = fixed ?? now;
   useEffect(() => () => setViewLayer(owner, null), []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -60,6 +64,8 @@ export function SatPass({ p, targets, opts, wall }: ViewProps) {
   }, [chosenSats, start, end, o.maxOffNadir, o.minSun, o.mode, at]); // eslint-disable-line react-hooks/exhaustive-deps
   const shownAt = o.mode === "at" ? at : null;
   const rows = useMemo(() => (tracks ? trackRows(tracks.out, shownAt) : []), [tracks, shownAt]);
+  // 選んだ衛星が一覧からなくなったら（ほかのパネルの選択・見え方の変更）選んでいないものとして見せる
+  const chosen = rows.some((r) => r[0] === marked) ? marked : null;
 
   // 地図: 衛星ごとの色で軌跡・範囲・位置・時刻
   useEffect(() => {
@@ -77,22 +83,12 @@ export function SatPass({ p, targets, opts, wall }: ViewProps) {
     setPlaying(false);
     setFixed(at + sign * (o.mode === "at" ? o.window : o.days * 1440) * 60_000);
   };
-  const local = timeText(at).replace(" ", "T").slice(0, 16);
   return (
     <div className="satPass flex h-full min-h-0 flex-col gap-1.5 text-sm">
       {loadError ? <Notice tone="bad">衛星カタログを読めない: {loadError}</Notice> : null}
       <Bar className="passTime" data-at={at} data-start={start} data-end={end} data-following={following ? "1" : "0"}>
         <Button size="xs" variant="outline" className="passPrev" title={o.mode === "at" ? `${o.window} 分前へ` : `${o.days} 日前へ`} aria-label="前へ" onClick={() => step(-1)}><ChevronLeftIcon /></Button>
-        <Input type="datetime-local" className="h-7 w-44 text-xs" value={local} aria-label="時刻"
-          onChange={(e) => {
-            const v = e.target.value;
-            if (!v) return;
-            const ms = msOfText(`${v.replace("T", " ")}:00`);
-            if (ms !== null) {
-              setPlaying(false);
-              setFixed(ms);
-            }
-          }} />
+        <When value={at} label="時刻" onChange={(ms) => { setPlaying(false); setFixed(ms); }} />
         <Button size="xs" variant="outline" className="passNext" title={o.mode === "at" ? `${o.window} 分後へ` : `${o.days} 日後へ`} aria-label="次へ" onClick={() => step(1)}><ChevronRightIcon /></Button>
         <Button size="xs" variant={fixed === null ? "secondary" : "outline"} className="passNow" title="現在時刻に設定（追従する設定なら 30 秒ごとに進む）"
           onClick={() => { setPlaying(false); setFixed(null); setNow(Date.now()); }}>今</Button>
@@ -101,7 +97,7 @@ export function SatPass({ p, targets, opts, wall }: ViewProps) {
             onClick={() => setPlaying(!playing)}>{playing ? <PauseIcon /> : <PlayIcon />}</Button>
         ) : null}
         <Note className="passSpan">{o.mode === "at" ? `${timeText(at).slice(0, 16)} 前後 ${o.window} 分` : `${timeText(start).slice(0, 16)}〜${timeText(end).slice(0, 16)}`}{following ? "（追従中）" : ""}</Note>
-        <Button size="xs" variant="ghost" className="ml-auto" title="衛星カタログを読み直す" onClick={reload}><RefreshCwIcon />読み直す</Button>
+        <Button size="xs" variant="ghost" className="ml-auto" title="衛星カタログを読み直す" disabled={loading} onClick={reload}><RefreshCwIcon />読み直す</Button>
       </Bar>
       {!inputs && !loadError ? <div className="m-auto"><Spinner /></div> : null}
       {chosenSats && !chosenSats.sats.length ? (
@@ -175,8 +171,7 @@ export function SatPassFields({ opts, setOpts }: ViewFieldsProps) {
         <Input className="h-7 min-w-0 flex-1 text-xs" value={o.satellites} aria-label="衛星で絞る" placeholder="WorldView, ASNARO" onChange={(e) => set({ satellites: e.target.value })} />
       </FieldRow>
       <FieldRow label="オフナディア角">
-        <Input className="h-7 w-20 text-xs" type="number" min={0} max={80} step={1} value={o.maxOffNadir ?? ""} aria-label="オフナディア角の上限" placeholder="衛星の上限"
-          onChange={(e) => set({ maxOffNadir: e.target.value === "" ? null : Number(e.target.value) })} />
+        <Num value={o.maxOffNadir} max={80} step="1" label="オフナディア角の上限" placeholder="衛星の上限" onChange={(v) => set({ maxOffNadir: v })} onEmpty={() => set({ maxOffNadir: null })} />
         <Note>° 以下（空は衛星の上限）</Note>
       </FieldRow>
       <FieldRow label="日照条件">

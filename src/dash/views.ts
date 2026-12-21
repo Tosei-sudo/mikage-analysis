@@ -44,6 +44,9 @@ export interface ViewPart {
   target: InputTarget | null;
 }
 
+/** 対象の言葉 → データの名前（「AI の検出」→「AIの検出」。名前に使えない字が残ると、保存して開き直したときにデータが落ちる）。 */
+export const dataNameOf = (word: string) => word.replace(/[^\p{L}\p{M}\p{N}_]/gu, "");
+
 /** 部品（1 行 1 部品。並びは見出しごとに「パネルを追加 ▸ MIKAGE の表示」の順）。 */
 export const VIEW_PARTS: ViewPart[] = [
   // MIKAGE とのつながり（連動・分担・通知・接続）

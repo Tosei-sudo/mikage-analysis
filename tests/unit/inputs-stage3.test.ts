@@ -1,7 +1,7 @@
 // ダッシュボードの入力の部品の 3 段目（観測記録の直し・通報・撮像依頼（簡易）・衛星の障害情報）: 部品の一覧と、送る値の作り方。
 import { describe, expect, it } from "vitest";
 import { inputPart } from "../../src/dash/inputs";
-import { LIMITS, addDays, blankOutage, changeOf, keepLines, leavesOf, outputsOf, quantityOk, sameTarget, satText, timeOf, type SatNode } from "../../src/dash/inputs/forms";
+import { LIMITS, addDays, blankOutage, changeOf, keepLines, leavesOf, limitOf, outputsOf, quantityOk, sameTarget, satText, timeOf, type SatNode } from "../../src/dash/inputs/forms";
 
 describe("3 段目の部品", () => {
   it("観測記録を対象にする部品と、自分で一覧・フォームを出す部品", () => {
@@ -61,6 +61,12 @@ describe("衛星の障害情報", () => {
     expect(o.start).toBe(1_797_000_000_000);
     expect(o.closed).toEqual([]);
     expect(LIMITS.filter((x) => x[4]).map((x) => x[0])).toEqual(["ordersPerDay", "scenesPerDay"]);
+  });
+  it("上限の欄: 空はなし、小数・全角も読み、読めなければわけ", () => {
+    expect(limitOf(" ", "上限", false)).toEqual({ value: null, bad: "" });
+    expect([limitOf("22.5", "上限", false).value, limitOf("２２．５", "上限", false).value, limitOf("3", "上限", true).value]).toEqual([22.5, 22.5, 3]);
+    expect([limitOf("22.", "上限", false).bad, limitOf("-5", "上限", false).bad, limitOf("abc", "上限", true).bad]).toEqual(Array(3).fill("上限は 0 以上の数で"));
+    expect(limitOf("1.5", "上限", true).bad).toBe("上限は整数で");
   });
   it("日時の欄: 空はなし、読めなければ undefined", () => {
     expect(timeOf("")).toBeNull();

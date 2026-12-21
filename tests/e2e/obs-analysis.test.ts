@@ -195,7 +195,10 @@ describe("観測記録の分析のパネル（活動の推移・いつもと違�
     await p.locator(".unusualItem", { hasText: "るすばん丸" }).click();
     await settled();
     expect((await selections()).map((s) => s.label)).toEqual(["るすばん丸"]);
-    await clear();
+    // もう一度押すと外す（記録がいくつあっても）
+    await p.locator(".unusualItem", { hasText: "るすばん丸" }).click();
+    await settled();
+    expect(await selections()).toEqual([]);
   });
 
   it("2 時期の変化: 直近 7 日と直前 7 日。増えた・動いた・確認なし、数を押すとそれだけ", async () => {
@@ -212,6 +215,12 @@ describe("観測記録の分析のパネル（活動の推移・いつもと違�
     expect((await selections()).map((s) => s.label)).toEqual(["さまよい丸（動いた）"]);
     await clear();
     await p.locator(".changeCounts button[data-kind=動いた]").click();
+    // 1 年前と比べる: 前と後の年も書く
+    const spans = p.locator(".changeSpans");
+    expect(await spans.innerText()).toMatch(/^前 \d+\/\d+〜/);
+    await p.locator("select[aria-label=前の期間]").selectOption("year");
+    expect(await spans.innerText()).toMatch(/^前 (\d{4})\/\d+\/\d+〜\d{4}\/\d+\/\d+ → 後 \d{4}\//);
+    await p.locator("select[aria-label=前の期間]").selectOption("prev");
   });
 
   it("可動部: いまの一覧（変わったところに ●）・状態の推移・変わった記録", async () => {

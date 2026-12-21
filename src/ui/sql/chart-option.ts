@@ -196,10 +196,13 @@ export function chartOption(o: OptionInput): Built {
     const inner = opts.donut ? `${Math.round(Number.parseInt(outer, 10) * opts.donut / 100)}%` : 0;
     const legendSide = showLegend && (opts.legendAt === "left" || opts.legendAt === "right");
     series.push({
-      id: "v0", type: "pie", name: model.series[0] ?? "件数", radius: [inner, outer], center: [legendSide ? (opts.legendAt === "left" ? "60%" : "40%") : "50%", showLegend && opts.legendAt !== "bottom" && !legendSide ? "55%" : "50%"],
-      avoidLabelOverlap: true, minAngle: 2, padAngle: 0.6,
+      id: "v0", type: "pie", name: model.series[0] ?? "件数", radius: [inner, outer], center: [legendSide ? (opts.legendAt === "left" ? "60%" : "40%") : "50%", "50%"],
+      // 上・下の凡例の所は空けて、扇の文字を凡例に重ねない
+      ...(showLegend && !legendSide ? (opts.legendAt === "bottom" ? { bottom: 28 } : { top: 28 }) : {}),
+      // 細い扇が並んで文字が重なる所は、後の扇の文字を出さない（吹き出しと凡例で見える）
+      avoidLabelOverlap: true, labelLayout: { hideOverlap: true }, minAngle: 2, padAngle: 0.6,
       itemStyle: { borderColor: c.surface, borderWidth: 1.5, borderRadius: 3 },
-      label: { show: true, color: c.ink, fontSize: 11, fontFamily: c.font, formatter: (p: { name: string; percent: number; value: number }) => (opts.labels ? `${clip(p.name, 90)} ${fmtNum(p.value)}（${Math.round(p.percent)}%）` : `${clip(p.name, 90)} ${Math.round(p.percent)}%`) },
+      label: { show: true, color: c.ink, fontSize: 11, fontFamily: c.font, formatter: (p: { name: string; percent: number; value: number }) => (opts.labels ? `${clip(p.name, 90)}\n${fmtNum(p.value)}（${Math.round(p.percent)}%）` : `${clip(p.name, 90)} ${Math.round(p.percent)}%`) },
       labelLine: { length: 6, length2: 6 },
       emphasis: { scale: true, scaleSize: 4 },
       data: model.bars.map((b, i) => {
@@ -384,7 +387,8 @@ export function chartOption(o: OptionInput): Built {
   const side = at === "left" || at === "right";
   const sideW = o.small ? 110 : 150;
   const grid = {
-    left: 6 + (showLegend && at === "left" ? sideW : 0), right: (o.small ? 12 : 18) + (showLegend && at === "right" ? sideW : 0),
+    // 時間の軸は右端の日付が枠の外に出て切れるので、ラベルの半分だけ空ける
+    left: 6 + (showLegend && at === "left" ? sideW : 0), right: ((xAxis as { type?: string } | undefined)?.type === "time" ? 32 : o.small ? 12 : 18) + (showLegend && at === "right" ? sideW : 0),
     top: showLegend && at === "top" ? 30 : 10, bottom: (showLegend && at === "bottom" ? 30 : 4) + (model.kind === "heat" ? 30 : 0),
     outerBoundsMode: "same", outerBoundsContain: "axisLabel",
   };

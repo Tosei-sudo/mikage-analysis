@@ -1,5 +1,5 @@
 // MIKAGE の見せ方の部品のパネル: 衛星の状況（衛星ごとの稼働・制限あり・撮像停止と直近の画像の数）と、画像のカード（新着画像と同じカード）。
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { signal } from "@preact/signals-react";
 import { CheckIcon, MapPinIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -24,6 +24,8 @@ import * as api from "../feed/api";
 import type { FeedState, Review } from "../feed/model";
 import { defaultConditions, doneText } from "../feed/model";
 import { ReviewBadge } from "../feed/FeedView";
+import { pickRows } from "./ObsPanels";
+import { useReadMark } from "./views/common";
 
 const fmt = (n: number) => n.toLocaleString("ja-JP");
 const text = (v: unknown) => (v === null || v === undefined ? "" : String(v));
@@ -115,6 +117,8 @@ export function SatStatusBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelRe
   const marked = r?.marked;
   const clickable = Boolean(r?.dims?.length);
   const pick = (rows: number[], add: boolean) => { if (clickable) st.selectRows(p, rows, add); };
+  /** 状態の札: その衛星をまとめて選ぶ（もう一度押すと外す）。 */
+  const pickAll = (rows: number[], label: string, add: boolean) => { if (clickable) pickRows(p, r, rows, `衛星の状況: ${label}`, add); };
   const sum = (s: SatState) => lines.filter((l) => l.state === s);
   const planned = lines.filter((l) => l.planned);
   const kinds = [...KIND_ORDER.filter((k) => lines.some((l) => l.kind === k)), ...[...new Set(lines.map((l) => l.kind))].filter((k) => !KIND_ORDER.includes(k))];
@@ -126,7 +130,7 @@ export function SatStatusBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelRe
           return (
             <button key={s} type="button" data-state={s} disabled={!list.length || !clickable}
               className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 enabled:cursor-pointer enabled:hover:bg-accent disabled:opacity-60"
-              title={list.length ? `${s}の衛星を選ぶ（Ctrl で足す）` : undefined} onClick={(e) => pick(list.map((l) => l.row), e.ctrlKey || e.metaKey)}>
+              title={list.length ? `${s}の衛星を選ぶ（Ctrl で足す）` : undefined} onClick={(e) => pickAll(list.map((l) => l.row), s, e.ctrlKey || e.metaKey)}>
               <span className="size-2 rounded-full" style={{ background: STATE_COLORS[s] }} />{s}<b className="tabular-nums">{fmt(list.length)}</b>
             </button>
           );
@@ -134,7 +138,7 @@ export function SatStatusBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelRe
         {planned.length ? (
           <button type="button" data-state="障害予定" disabled={!clickable}
             className="inline-flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 enabled:cursor-pointer enabled:hover:bg-accent" style={{ borderColor: STATE_COLORS.障害予定 }}
-            title="障害予定のある衛星を選ぶ（Ctrl で足す）" onClick={(e) => pick(planned.map((l) => l.row), e.ctrlKey || e.metaKey)}>
+            title="障害予定のある衛星を選ぶ（Ctrl で足す）" onClick={(e) => pickAll(planned.map((l) => l.row), "障害予定", e.ctrlKey || e.metaKey)}>
             障害予定<b className="tabular-nums">{fmt(planned.length)}</b>
           </button>
         ) : null}
@@ -196,8 +200,10 @@ export function SatStatusBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelRe
 /** MIKAGE の新着画像の窓口の様子（カタログの画像ファイルの有無・前の画像を閉じるか）。 */
 const feedInfo = signal<{ state: FeedState | null; error: string } | null>(null);
 let feedJob: Promise<void> | null = null;
-function loadFeed(): Promise<void> {
-  if (feedInfo.peek() || feedJob) return feedJob ?? Promise.resolve();
+/** again: 前に聞けなかった（または誤りがあった）ときだけ聞き直す。 */
+function loadFeed(again = false): Promise<void> {
+  const had = feedInfo.peek();
+  if (feedJob || (had && !(again && had.error))) return feedJob ?? Promise.resolve();
   feedJob = api.feedState()
     .then((s) => { feedInfo.value = { state: s, error: s.problem || "" }; })
     .catch((e) => { feedInfo.value = { state: null, error: (e as Error).message }; })
@@ -207,7 +213,8 @@ function loadFeed(): Promise<void> {
 
 /**
  * カタログごとのサムネイルの有無（MIKAGE の検索の作り plan の thumb。設定ファイルの thumbnail）。
- * サムネイルのないカタログでは頼まない（MIKAGE は 400 を返す）。聞けなければ false（「サムネイルなし」）。
+ * サムネイルのないカタログでは頼まない（MIKAGE は 400 を返す）。聞けなければ false（「サムネイルなし」。データを
+ * 読み直したときに聞き直す）。
  */
 const thumbs = signal<Map<string, boolean>>(new Map());
 const thumbAsked = new Set<string>();
@@ -217,14 +224,16 @@ async function loadThumbs(label: string): Promise<void> {
   if (thumbAsked.has(label)) return;
   thumbAsked.add(label);
   let found: boolean | undefined;
+  let answered = true;
   try {
     found = (await planOf(label)).catalogs.find((c) => c.label === label)?.thumb;
   } catch { /* 版のグループの 1 つ（カタログの欄にない名前）: すべてのカタログで聞き直す */ }
   if (found === undefined) {
     try {
       found = (await planOf("")).catalogs.find((c) => c.label === label)?.thumb;
-    } catch { /* MIKAGE が答えない */ }
+    } catch { answered = false; /* MIKAGE が答えない */ }
   }
+  if (!answered) thumbAsked.delete(label);
   thumbs.value = new Map(thumbs.peek()).set(label, Boolean(found));
 }
 
@@ -240,9 +249,12 @@ const asking = new Set<string>();
 const marking = signal<Set<string>>(new Set());
 const markNotes = signal<string[]>([]);
 
-/** まだ渡していない画像を MIKAGE に渡し（サムネイル・開くの前に要る）、判読済み・評価・観測記録の数を聞く。 */
-async function markCards(cards: CardRow[]): Promise<void> {
-  const fresh = cards.filter((c) => !marks.peek().has(c.key) && !asking.has(c.key));
+/**
+ * まだ渡していない画像を MIKAGE に渡し（サムネイル・開くの前に要る）、判読済み・評価・観測記録の数を聞く。
+ * again: 渡した画像も聞き直す（MIKAGE の画面で判読済みにした・観測記録が増えた。聞けるまでは前の表示のまま）。
+ */
+async function markCards(cards: CardRow[], again = false): Promise<void> {
+  const fresh = cards.filter((c) => (again || !marks.peek().has(c.key)) && !asking.has(c.key));
   if (!fresh.length) return;
   for (const c of fresh) asking.add(c.key);
   try {
@@ -293,8 +305,10 @@ async function command(name: "open" | "map" | "record", c: CardRow): Promise<voi
   }
 }
 
-function Thumb({ c, ready }: { c: CardRow; ready: boolean }) {
+function Thumb({ c, ready, read }: { c: CardRow; ready: boolean; read: unknown }) {
   const [failed, setFailed] = useState(false);
+  // データを読み直したら、読めなかったサムネイルをもう一度
+  useEffect(() => setFailed(false), [read]);
   const known = thumbs.value.get(c.catalog);
   const none = failed || known === false;
   return (
@@ -306,7 +320,7 @@ function Thumb({ c, ready }: { c: CardRow; ready: boolean }) {
   );
 }
 
-function ImageCard({ c, on, files, pick }: { c: CardRow; on: boolean; files: boolean; pick: (add: boolean) => void }) {
+function ImageCard({ c, on, files, read, pick }: { c: CardRow; on: boolean; files: boolean; read: unknown; pick: (add: boolean) => void }) {
   const m = marks.value.get(c.key);
   const busy = marking.value.has(c.key);
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
@@ -314,7 +328,7 @@ function ImageCard({ c, on, files, pick }: { c: CardRow; on: boolean; files: boo
     <article data-key={c.key} data-row={c.row} onClick={(e) => pick(e.ctrlKey || e.metaKey || e.shiftKey)}
       className={cn("imageCard flex min-w-0 cursor-pointer flex-col gap-1 rounded-lg border bg-card p-1.5 text-card-foreground shadow-xs hover:bg-accent/30",
         m?.done !== null && m?.done !== undefined && "done", on && "bg-primary/10 ring-2 ring-primary/40")}>
-      <Thumb c={c} ready={Boolean(m)} />
+      <Thumb c={c} ready={Boolean(m)} read={read} />
       <div className="flex min-w-0 items-baseline gap-1.5">
         <b className="id overflow-hidden text-[13px] text-ellipsis whitespace-nowrap" title={c.id}>{c.id}</b>
       </div>
@@ -353,13 +367,17 @@ export function ImageCardsBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelR
   const [count, setCount] = useState(CARD_STEP);
   const shown = cards.slice(0, count);
   const sig = shown.map((c) => c.key).join("\n");
+  const read = useReadMark(p.data);
+  const wasRead = useRef(read);
   useEffect(() => {
     if (!mikage.on) return;
-    void loadFeed();
+    const again = wasRead.current !== read;
+    wasRead.current = read;
+    void loadFeed(again);
     for (const label of new Set(shown.map((c) => c.catalog))) void loadThumbs(label);
-    void markCards(shown);
+    void markCards(shown, again);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sig]);
+  }, [sig, read]);
   if (!mikage.on) return <Note className="m-auto text-center">画像のカードは MIKAGE から開いたときだけ（サムネイル・判読済み・開くは MIKAGE が担当）</Note>;
   if (!cat) return <Notice tone="warn" className="m-1">設定ファイルに画像カタログ（imageCatalogs）なし</Notice>;
   const info = feedInfo.value;
@@ -373,7 +391,7 @@ export function ImageCardsBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelR
       {!cards.length && a.rows.length ? <Notice tone="warn" className="shrink-0">画像のオブジェクト ID（OBJECTID）の列なし（問いに OBJECTID を含める）</Notice> : null}
       <div className="@container min-h-0 flex-1 overflow-auto">
         <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2">
-          {shown.map((c) => <ImageCard key={c.key} c={c} on={Boolean(marked?.has(c.row))} files={files} pick={(add) => { if (clickable) st.selectRows(p, [c.row], add); }} />)}
+          {shown.map((c) => <ImageCard key={c.key} c={c} on={Boolean(marked?.has(c.row))} files={files} read={read} pick={(add) => { if (clickable) st.selectRows(p, [c.row], add); }} />)}
         </div>
         {cards.length > count ? (
           <div className="py-2 text-center"><Button variant="outline" size="sm" onClick={() => setCount(count + CARD_STEP)}>さらに表示（残り {fmt(cards.length - count)} 枚）</Button></div>
