@@ -6,7 +6,7 @@ import * as cache from "../../src/sql/cache";
 import { AnalysisError, Column, col, setSqlite } from "../../src/sql/engine";
 import { CHUNK, Table, readEsri } from "../../src/sql/esri-read";
 import {
-  LocalReader, Read, WHY_NULL, WHY_ON, WHY_PARSE, describe, esriText, fieldsOf, keyValues, planOf, prepareReads, readTables, runOn,
+  LocalReader, Read, WHY_ALWAYS, WHY_NULL, WHY_ON, WHY_PARSE, describe, esriText, fieldsOf, keyValues, planOf, prepareReads, readTables, runOn,
   usedColumns, worth,
 } from "../../src/sql/plan";
 import { buildSql, newBuilder, newFigure, newJoin } from "../../src/sql/builder";
@@ -105,7 +105,7 @@ group("計画", () => {
       + "AND MODEL LIKE '' AND MODEL LIKE :p", { p: "v8%" }))
       .toEqual(["UPPER(MODEL) LIKE 'YOLO%'", "MODEL LIKE '%東京_'", null, null, "MODEL LIKE '10\\%%' ESCAPE '\\'", null, "UPPER(MODEL) LIKE 'V8%'"]);
     expect(esri("AT >= '2026-11-01' AND AT < :to AND AT BETWEEN '2026-01-31' AND '2026-02-28 12:00' AND AT = '2026-03-01' "
-      + "AND AT <> '2026-01-01' AND '2026-05-05' <= AT AND AT > '11/01' AND AT >= date('now') AND NOT AT > '2026-01-01'", { to: "2026-12-31 23:59" }))
+      + "AND AT <> '2026-01-01' AND '2026-05-05' <= AT AND AT > '11/01' AND AT >= julianday('now') AND NOT AT > '2026-01-01'", { to: "2026-12-31 23:59" }))
       .toEqual(["AT >= TIMESTAMP '2026-10-31 00:00:00'", "AT < TIMESTAMP '2027-01-02 00:00:00'",
         "(AT >= TIMESTAMP '2026-01-30 00:00:00' AND AT < TIMESTAMP '2026-03-02 00:00:00')",
         "(AT >= TIMESTAMP '2026-02-28 00:00:00' AND AT < TIMESTAMP '2026-03-03 00:00:00')", null,
@@ -113,6 +113,30 @@ group("計画", () => {
     expect(esri("GID = 'x' AND NOPE = 1 AND MODEL = 1 AND MODEL = N AND (N = 1 OR (N = 2 AND MODEL > 'a')) AND NOT (N = 1 AND MODEL = 'a')"))
       .toEqual([null, null, null, null, "(N = 1 OR N = 2)", null]);
     expect(esriText(planOf("SELECT * FROM T WHERE MODEL <> 'a'", {}, tables)!.parts.get("t")![0], fields)[1].startsWith("文字の大小比較")).toBe(true);
+  });
+
+  it("a part of values only is settled first, and a date worked out from values is sent", () => {
+    const fields = fieldsOf([{ name: "MODEL", type: S }, { name: "SCORE", type: D }, { name: "AT", type: T }]);
+    const tables = known({ t: ["T", ["model", "score", "at"]] });
+    const esri = (where: string, values: Record<string, unknown> = {}, clock = true) =>
+      (planOf("SELECT * FROM T WHERE " + where, values, tables, clock)!.parts.get("t") ?? []).map((p) => esriText(p, fields, values));
+    // 共通の条件の「指定なしはすべて」: 値があればその条件、なければ条件なし
+    const optional = "(:m = '' OR MODEL = :m) AND (:s = '' OR SCORE >= :s)";
+    expect(esri(optional, { m: "m1", s: "" })).toEqual([["MODEL = 'm1'", ""], [null, WHY_ALWAYS]]);
+    expect(esri(optional, { m: "", s: "0.5" })).toEqual([[null, WHY_ALWAYS], ["SCORE >= 0.5", ""]]);
+    expect(esri("(:m = 'x' AND MODEL = 'a' OR :m = 'z' AND MODEL = 'b')", { m: "y" })).toEqual([["1=0", ""]]);
+    expect(esri("MODEL LIKE '%' || :w || '%'", { w: "東" })).toEqual([["MODEL LIKE '%東%'", ""]]);
+    // 日付の列の頭（上の欄の期間・日付の条件の形）と、値からの計算
+    expect(esri("substr(AT, 1, 10) >= '2026-11-01' AND substr(\"AT\", 1, 10) <= :to AND date(AT) = '2026-11-05'", { to: "2026-11-30" }).map(([t]) => t))
+      .toEqual(["AT >= TIMESTAMP '2026-10-31 00:00:00'", "AT < TIMESTAMP '2026-12-02 00:00:00'", "(AT >= TIMESTAMP '2026-11-04 00:00:00' AND AT < TIMESTAMP '2026-11-07 00:00:00')"]);
+    expect(esri("AT >= date(:from, '-7 days')", { from: "2026-11-10" })).toEqual([["AT >= TIMESTAMP '2026-11-02 00:00:00'", ""]]);
+    // 月までの頭（1 日の幅に収まらない）・日付でない列の頭は送らない
+    expect(esri("substr(AT, 1, 7) >= '2026-11'")).toEqual([]);
+    expect(esri("substr(MODEL, 1, 10) = 'abc'")[0][0]).toBeNull();
+    // 問い直すたびに時刻が進む問い（読んだ表を持っておく）では、今の時刻を送らない
+    expect(esri("AT >= date('now', '-30 days')")[0][0]).toMatch(/^AT >= TIMESTAMP '\d{4}-\d\d-\d\d 00:00:00'$/);
+    expect(esri("AT >= NOW()")[0][0]).toMatch(/^AT >= TIMESTAMP '/);
+    expect(esri("AT >= date('now', '-30 days')", {}, false)).toEqual([]);
   });
 
   it("the values of a join key as esri literals", () => {
@@ -232,6 +256,22 @@ group("読む", () => {
     expect(rows.length).toBe(2);
     expect(reads.TBL_IMAGE_CATALOG).toEqual([40, "サーバーで絞り込み: 列 2/5"]);
     expect((await run(fake, tables, buildSql(b), { plan: false }))[0]).toEqual(rows);
+  });
+
+  it("in (select …) reads the inner table first, and the outer one for its values only", async () => {
+    const { fake, tables } = aiAndCatalog(5);
+    const sql = "SELECT IMG_ID FROM TBL_IMAGE_CATALOG WHERE IMG_ID IN (SELECT IMAGE_ID FROM TBL_AI_RESULT WHERE MODEL = :m AND SCORE >= 0.5)";
+    const [rows, reads] = await run(fake, tables, sql, { values: { m: "m1" } });
+    expect(rows).toEqual([["I1"], ["I2"]]);
+    expect(Object.keys(reads)).toEqual(["TBL_AI_RESULT", "TBL_IMAGE_CATALOG"]);
+    expect(asked(fake, AI)).toEqual(["(MODEL = 'm1') AND (SCORE >= 0.5)"]);
+    expect(asked(fake, CAT)).toEqual(["IMG_ID IN ('I1', 'I2')"]);
+    expect((await run(fake, tables, sql, { values: { m: "m1" }, plan: false }))[0]).toEqual(rows);
+    // NOT IN・計算した値は、PC で
+    fake.asked.length = 0;
+    const not = sql.replace("IMG_ID IN", "IMG_ID NOT IN");
+    expect((await run(fake, tables, not, { values: { m: "m1" } }))[0].length).toBe(38);
+    expect(asked(fake, CAT)[0]).toBe("1=1");
   });
 
   it("no keys reads nothing, and what the server refuses is read as before", async () => {
@@ -398,7 +438,15 @@ function randomCase(r: ReturnType<typeof rng>) {
     `${x}.AT <= '2026-11-04 09:30:00'`, `NOT ${x}.AT > '2026-11-06'`,
     `(${x}.V > 1 OR ${x}.NAME = 'a')`, `NOT ${x}.NAME = 'b'`, `NOT (${x}.ID > 3 AND ${x}.CODE LIKE 'a%')`,
     `NOT (${x}.ID > 3 OR ${x}.CODE LIKE 'a%')`, `(${x}.ID = 1 OR (${x}.K = 2 AND ${x}.NAME > 'a'))`, `${x}.ID + 1 > 3`,
-    `${x}.ID <> :p`, `${x}.CODE = :c`, `${x}.CODE LIKE :like`]);
+    `${x}.ID <> :p`, `${x}.CODE = :c`, `${x}.CODE LIKE :like`,
+    // 値だけの部分（指定なしはすべて）・日付の頭・計算した日時・|| でつないだパターン・IN (SELECT …)
+    `(:c = '' OR ${x}.CODE = :c)`, `(:none = '' OR ${x}.CODE = :none)`, `NOT (:none <> '' AND ${x}.ID > 3)`, `NOT (:none = '' AND ${x}.ID > 3)`,
+    `(:none <> '' OR ${x}.V > 1)`, `(NULL = 1 OR ${x}.ID > 2)`, `NOT (NULL = 1 AND ${x}.ID > 2)`, `NOT (NULL = 1 OR ${x}.ID > 2)`, `(:p > 3 AND ${x}.V > 1)`,
+    `(:day = '' OR ${x}.AT >= :day) AND (:none = '' OR ${x}.AT <= :none)`, `substr(${x}.AT, 1, 10) >= '2026-11-0${r.int(1, 9)}'`,
+    `substr(${x}.AT, 1, 10) BETWEEN '2026-11-03' AND :day`, `date(${x}.AT) <= :day`, `${x}.AT >= date(:day, '-1 days')`, `${x}.AT < datetime('2026-11-05', '+6 hours')`,
+    `${x}.AT <= NOW()`, `(${x}.CODE LIKE '%' || :c || '%' OR ${x}.V > 2)`, `substr(${x}.CODE, 1, 10) = 'ab'`,
+    `${x}.${r.choice(["ID", "K", "CODE"])} IN (SELECT ${r.choice(["ID", "K", "q.CODE"])} FROM R${r.int(0, 2)} q WHERE q.V > 1 AND NAME = 'a')`,
+    `(${x}.K IN (SELECT K FROM R2) AND ${x}.V < 2)`, `${x}.K NOT IN (SELECT K FROM R1 WHERE K IS NOT NULL)`]);
   aliasList.slice(1).forEach((x, j) => {
     const i = j + 1;
     const other = r.choice(aliasList.slice(0, i));
@@ -415,7 +463,7 @@ function randomCase(r: ReturnType<typeof rng>) {
   const select = r.choice(["COUNT(*)", "a.NAME, COUNT(*), COUNT(DISTINCT a.ID)", "*", "a.*", `${aliasList[aliasList.length - 1]}.CODE, a.AT, a.V`]);
   let sql = `SELECT ${select} FROM ${froms.join("")}` + (where.length ? " WHERE " + where.join(" AND ") : "");
   if (select.startsWith("a.NAME")) sql += " GROUP BY a.NAME";
-  const values: Record<string, string> = { p: String(r.int(0, 7)), day: `2026-11-0${r.int(1, 9)}`, c: r.choice(["Ab", "ab", "東京", "", "x_y"]), like: r.choice(["a%", "%B", "", "Ä%", "x_y"]) };
+  const values: Record<string, string> = { p: String(r.int(0, 7)), day: `2026-11-0${r.int(1, 9)}`, c: r.choice(["Ab", "ab", "東京", "", "x_y"]), like: r.choice(["a%", "%B", "", "Ä%", "x_y"]), none: "" };
   return { fake, tables, sql, values: Object.fromEntries(Object.entries(values).filter(([k]) => sql.includes(`:${k}`))) };
 }
 

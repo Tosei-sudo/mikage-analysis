@@ -133,8 +133,8 @@ export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>
     setBusy(l.id);
     try {
       const text = layerText(l);
-      const a = l.data ? st.tryLocal(text) : await sql.query(l.lang, text, st.values.peek(), { force: true, shape: st.wantsShapeFor(p.kind, text) });
-      setTrials((t) => ({ ...t, [l.id]: { answer: a, note: `${a.rows.length.toLocaleString("ja-JP")} 行・列 ${a.columns.join("、")}` } }));
+      const a = l.data ? st.tryLocal(text) : await st.tryQuery(l.lang, text, st.wantsShapeFor(p.kind, text));
+      setTrials((t) => ({ ...t, [l.id]: { answer: a, note: `${a.rows.length.toLocaleString("ja-JP")} 行${st.spanNote(a)}・列 ${a.columns.join("、")}` } }));
     } catch (e) {
       setTrials((t) => ({ ...t, [l.id]: { note: (e as Error).message } }));
     } finally {

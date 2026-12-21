@@ -33,6 +33,8 @@ interface Made {
   problem: string;
   answer: WordsAnswer;
   rows: number;
+  /** 画像カタログを直近だけ読んだときの言葉（なければ ""）。 */
+  note: string;
   columns: string[];
   retried: boolean;
 }
@@ -54,7 +56,7 @@ export function WordsDialog() {
   if (!open) return null;
   const busy = Boolean(stage);
   const close = () => { wordsOpen.value = false; };
-  const run = (text: string) => sql.query("sql", text, st.values.peek(), { force: true });
+  const run = (text: string) => st.tryQuery("sql", text);
   const make = async () => {
     const question = q.trim();
     if (!question) return;
@@ -66,7 +68,7 @@ export function WordsDialog() {
       const { answer, result: a, retried } = await answerWords(question, run, { signal: ac.signal, stage: setStage, again: (e) => !(e instanceof sql.ManyReads) });
       if (ac.signal.aborted) return;
       const { panel, problem } = wordsPanel(question, answer, a.columns, a.rows, st.layout.peek().panels.map((p) => p.id));
-      setMade({ panel, problem, answer, rows: a.rows.length, columns: a.columns, retried });
+      setMade({ panel, problem, answer, rows: a.rows.length, note: st.spanNote(a), columns: a.columns, retried });
     } catch (e) {
       if (!ac.signal.aborted) setError((e as Error).message);
     } finally {
@@ -101,7 +103,7 @@ export function WordsDialog() {
           {error ? <Notice tone="bad">{error}</Notice> : null}
           {made ? (
             <section className="wordsMade flex flex-col gap-1.5 rounded-md border p-2.5" aria-label="作ったパネル">
-              <div className="text-sm"><span className="font-semibold">{made.panel.title}</span>（{KIND_LABEL[made.panel.kind]}・{made.rows.toLocaleString("ja-JP")} 行・列 {made.columns.join("、")}）</div>
+              <div className="text-sm"><span className="font-semibold">{made.panel.title}</span>（{KIND_LABEL[made.panel.kind]}・{made.rows.toLocaleString("ja-JP")} 行{made.note}・列 {made.columns.join("、")}）</div>
               {made.problem ? <Notice tone="warn">{made.problem}</Notice> : null}
               {made.retried ? <Note>1 回目の SQL がエラーのため、エラーを伝えて書き直させた</Note> : null}
               <pre className="max-h-40 overflow-auto rounded-sm bg-muted p-2 font-mono text-xs whitespace-pre-wrap">{made.answer.sql}</pre>
@@ -143,9 +145,9 @@ export function MetricsDialog() {
     const m = list[i];
     try {
       const text = metricSql(m, list);
-      const a = m.data ? st.tryLocal(text) : await sql.query("sql", text, st.values.peek(), { force: true });
+      const a = m.data ? st.tryLocal(text) : await st.tryQuery("sql", text);
       const v = a.rows[0]?.[0];
-      set(i, { trial: `今の値: ${typeof v === "number" ? fmtDigits(v, m.digits) : cellText(v ?? null)}${m.unit ? ` ${m.unit}` : ""}` });
+      set(i, { trial: `今の値: ${typeof v === "number" ? fmtDigits(v, m.digits) : cellText(v ?? null)}${m.unit ? ` ${m.unit}` : ""}${st.spanNote(a)}` });
     } catch (e) {
       set(i, { trial: `誤り: ${(e as Error).message}` });
     }

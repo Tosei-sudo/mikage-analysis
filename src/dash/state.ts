@@ -3,6 +3,7 @@ import { batch, computed, effect, signal } from "@preact/signals-react";
 import { modal, status } from "../core/esri.js";
 import { el } from "../core/util.js";
 import { S } from "../core/data.js";
+import { type DayRange, type Span, type Want, contains, covered } from "../sql/narrow";
 import * as sql from "../ui/sql/state";
 import * as ms from "../ui/map/state";
 import { chartToNote } from "../notes/note";
@@ -11,17 +12,18 @@ import * as api from "./api";
 import * as script from "./script";
 import { DataStore } from "./data";
 import { withCalc } from "./calc";
+import { directWant, ignoresPeriod, wantOf } from "./need";
 import { type DataLink, type Selection, autoLinks, condsFor, dimsOf, isSatColumn, labelOf, matching, notWhere, tuplesOf, whereOf } from "./link";
 import { parameters, quoteName, referenced, selectsAll } from "../sql/text";
 import { dateNames } from "../sql/dates";
 import {
   type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Layout, type LinkMode, type MapLayer, type ObsKind, type Panel, type PanelKind, type SelValue, type TreeMode, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql,
   binOf, builtPanel, compact, defaultLink, freeSpot, hashOf, isTreeMode, layoutValue, moveTo, newGauge, resizeTo, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor,
-  LAYER_SEP, MAX_DATA, MAX_WEB_MAPS, OBS_KINDS, ofPanel, sameAnswer, withLayers,
+  KIND_LABEL, LAYER_SEP, MAX_DATA, MAX_WEB_MAPS, OBS_KINDS, ofPanel, sameAnswer, withLayers,
 } from "./model";
 import { isObsData } from "./obs";
 import type { KeptQuery } from "../sql/plan";
-import { isEmpty, selectorFromText, selectorKey, selectorLabel, selectorText, selectorValues, selectorWhere, selectorWithin } from "./selector";
+import { isEmpty, selectorFromText, selectorKey, rangeOf, selectorLabel, selectorText, selectorValues, selectorWhere, selectorWithin } from "./selector";
 import { isPeriod, periodLabel, periodRange, periodWhere } from "./period";
 import { CAL_PRESETS, type PresetMade, newCalendar, presetOf, presetText } from "./calendar";
 import { type Metric, expandMetrics, metricsFor, renameMetric } from "./metrics";
@@ -70,6 +72,8 @@ export interface DataResult {
   cut?: boolean;
   /** 計算する列を足せなかった理由。 */
   problems?: string[];
+  /** 画像カタログを範囲を決めて読んだとき、その範囲（なければすべて読んだ）。 */
+  span?: Span;
 }
 
 /** 確かめる（はい: true）。 */
@@ -404,7 +408,7 @@ async function runOne(p: Panel, force: boolean): Promise<void> {
   try {
     // 更新の間隔のある SQL のパネル: 読んだ表を持っておき、あとはサーバーへ聞かずに計算し直す
     const keep = p.tick && p.lang === "sql" ? (k: KeptQuery) => { held = k; } : undefined;
-    let a = await sql.query(p.lang, panelText(p), values.peek(), { force, cancelled: () => mine !== epoch, shape: wantsShapeFor(p.kind, p.text), keep });
+    let a = await sql.query(p.lang, panelText(p), values.peek(), { force, cancelled: () => mine !== epoch, shape: wantsShapeFor(p.kind, p.text), keep, want: directWant(wholePanels.has(p.id)) });
     let scriptError = "";
     if (p.script.trim()) {
       try {
@@ -417,6 +421,12 @@ async function runOne(p: Panel, force: boolean): Promise<void> {
     r = { state: "done", answer: a, scriptError };
   } catch (e) {
     r = e instanceof sql.ManyReads ? { state: "many", requests: e.requests, error: e.message } : { state: "error", error: (e as Error).message };
+    if (r.state === "error" && mine === epoch && wholePanels.delete(p.id)) {
+      // 「すべて読む」で読めなかった（上限を超えたなど）: 直近だけに戻す
+      status(`「${p.title || "パネル"}」: すべては読めない（${r.error}）。直近だけに戻した`, "warn", true);
+      queue.add(p.id);
+      return;
+    }
   }
   const k = held as KeptQuery | null;
   if (mine !== epoch) {
@@ -571,12 +581,20 @@ const full = new Map<string, { sig: string; answer: sql.Answer }>();
 let dataEpoch = 0;
 /** データごとの読み込みの番（読み直すたびに増える）。 */
 const loadTurn = new Map<string, number>();
+/** 画像カタログを読むデータの、読んだときの範囲と、期間を広げて読み直した範囲（同じ範囲を 2 度は読み直さない）。 */
+const loads = new Map<string, { want: Want; asked: Set<string> }>();
+/** 「すべて読む」を押したデータ・パネル（開いている間だけ）。 */
+const wholeData = new Set<string>();
+const wholePanels = new Set<string>();
 
 function resetData(): void {
   dataEpoch++;
   store.close();
   store = new DataStore();
   full.clear();
+  loads.clear();
+  wholeData.clear();
+  wholePanels.clear();
   batch(() => {
     dataResults.value = {};
     selections.value = [];
@@ -590,11 +608,70 @@ function setData(name: string, r: DataResult | null): void {
   dataResults.value = next;
 }
 
+/** 画像カタログを読むデータか（SPARQL は種類の名前で読むので、読むとみなす）。 */
+const readsCatalog = (d: DataDef) => d.lang === "sparql" || referenced(d.text, sql.tables.peek().filter((t) => t.kind === "TBL_IMAGE_CATALOG").map((t) => t.name)).length > 0;
+
+/** 画像カタログを読むデータに今要る範囲（ほかのデータは null: すべて読む）。 */
+function wantFor(d: DataDef, l: Layout = layout.peek(), span: string = period.peek(), sels: Selection[] = selections.peek()): Want | null {
+  if (!readsCatalog(d)) return null;
+  const time = timeColumnOf(d.name);
+  const picks = sels.flatMap((x): DayRange[] => {
+    const s = x.data === d.name && x.pick ? l.panels.find((p) => p.id === x.panel)?.selector : null;
+    return s?.mode === "date" && s.column === time ? [rangeOf(s, x.pick!)] : [];
+  });
+  return wantOf(d.name, l, span, { picks, whole: wholeData.has(d.name) });
+}
+
+/** 期間を広げた・パネルを足したなどで、読んだ範囲では足りなくなったデータ。 */
+function lacking(): string[] {
+  return layout.peek().data.filter((d) => {
+    const had = loads.get(d.name);
+    const r = dataResults.peek()[d.name];
+    if (!had || !r || r.state === "running") return false;
+    const want = wantFor(d);
+    if (!want || had.asked.has(JSON.stringify(want))) return false;
+    return r.state !== "done" || !covered(r.span, had.want, want);
+  }).map((d) => d.name);
+}
+
+/** 画像カタログの直近だけを読んだもの（上の欄に「直近 90 日」と「すべて読む」を出す。期間の中がすべて読めていれば出さない）。 */
+export const recentOnly = computed((): { name: string; panel?: string; label: string }[] => {
+  const l = layout.value;
+  const all = results.value;
+  const data = l.data.flatMap((d) => {
+    const r = dataResults.value[d.name];
+    if (r?.state !== "done" || !r.span?.recent) return [];
+    const want = wantFor(d, l, period.value, selections.value);
+    return want?.exact && r.span.by === r.span.timeBy && contains(r.span.ranges, want.exact) ? [] : [{ name: d.name, label: r.span.recent }];
+  });
+  // 上・横に出した条件のパネル（中に書くところがない）
+  const docked = l.panels.flatMap((p) => {
+    const label = p.dock && !p.data ? all[p.id]?.answer?.span?.recent : "";
+    return label ? [{ name: p.title || KIND_LABEL[p.kind], panel: p.id, label }] : [];
+  });
+  return [...data, ...docked];
+});
+
+/** 「すべて読む」: 画像カタログの直近だけを読んだデータを、期間を決めずに読み直す。 */
+export function readWhole(name: string): void {
+  wholeData.add(name);
+  loadData([name]);
+}
+/** 「すべて読む」（データから作らないパネル）。 */
+export function readWholePanel(id: string): void {
+  wholePanels.add(id);
+  schedule([id]);
+}
+
+/** 試しに実行（画像カタログに条件がなければ直近だけ。何行か・どこまで読んだかの言葉は triedText）。 */
+export const tryQuery = (lang: "sql" | "sparql", text: string, shape = false): Promise<sql.Answer> => sql.query(lang, text, values.peek(), { force: true, shape, want: directWant() });
+export const spanNote = (a: Pick<sql.Answer, "span">): string => (a.span?.recent ? `（画像は${a.span.recent}）` : "");
+
 /**
  * データを読む（MIKAGE から。読めたらページの中の SQLite に入れ、データのパネルを問い直す）。force で要求が多くても読む。
- * quiet: 読み直す間隔で読み直す（読み込み中の印を出さず、読めるまで今の答えのまま）。
+ * quiet: 読み直す間隔で読み直す（読み込み中の印を出さず、読めるまで今の答えのまま）。wider: 読んだ範囲で足りずに読み直す。
  */
-export function loadData(names: string[], force = false, quiet = false): void {
+export function loadData(names: string[], force = false, quiet = false, wider = false): void {
   const defs = layout.peek().data.filter((d) => names.includes(d.name));
   if (!defs.length) return;
   if (!quiet) {
@@ -610,22 +687,32 @@ export function loadData(names: string[], force = false, quiet = false): void {
     for (const d of defs) {
       if (stale(d.name)) continue;
       let r: DataResult;
+      const want = wantFor(d);
+      const asked = () => {
+        const key = JSON.stringify(want);
+        if (want) loads.set(d.name, { want, asked: new Set(wider ? [...(loads.get(d.name)?.asked ?? []), key] : [key]) });
+        else loads.delete(d.name);
+      };
       try {
         if (!d.text.trim()) throw new Error("問いなし");
         const own = Object.fromEntries(parameters(d.text).map((n) => [n, values.peek()[n] ?? ""]));
         let seen = "";
-        const a = await sql.query(d.lang, d.text, own, { force, cancelled: () => stale(d.name), shape: wantsShapeFor("data", d.text), stamps: (x) => { seen = x; } });
+        const a = await sql.query(d.lang, d.text, own, { force, cancelled: () => stale(d.name), shape: wantsShapeFor("data", d.text), stamps: (x) => { seen = x; }, ...(want ? { want } : {}) });
         if (stale(d.name)) continue;
         stamps.set(d.name, seen);
+        asked();
         const problems: string[] = [];
-        store.load(d.name, withCalc(a, d.calc, problems));
-        r = { state: "done", rows: a.rows.length, columns: store.columns(d.name), cut: a.cut, ...(problems.length ? { problems } : {}) };
+        store.load(d.name, withCalc(a, d.calc, problems), a.time);
+        r = { state: "done", rows: a.rows.length, columns: store.columns(d.name), cut: a.cut, ...(problems.length ? { problems } : {}), ...(a.span ? { span: a.span } : {}) };
         if (problems.length) status(`データ「${d.name}」: ${problems.join("。")}`, "warn");
       } catch (e) {
         if (stale(d.name)) continue;
         // 読み直す間隔で読めなかった: 前のデータのまま（次の間隔でまた）
         if (quiet && dataResults.peek()[d.name]?.state === "done") continue;
         r = e instanceof sql.ManyReads ? { state: "many", requests: e.requests, error: e.message } : { state: "error", error: (e as Error).message };
+        asked();
+        // 「すべて読む」で読めなかった（上限を超えたなど）: 直近だけに戻して読み直す（下の relink で）
+        if (r.state === "error" && wholeData.delete(d.name)) status(`データ「${d.name}」: すべては読めない（${r.error}）。直近だけに戻した`, "warn", true);
       }
       setData(d.name, r);
       // 足したばかりのデータは、読めたら MIKAGE の表の決まった組でほかのデータとつなぐ
@@ -668,7 +755,7 @@ export function periodConds(n: string, v: string = period.peek()): string[] {
 const noPeriod = (_n: string): string[] => [];
 // 動静表・個体のカードも期間で絞らずに読む（期間の前の記録で消失・不在を決める。ますとカードは期間の中だけ）。
 // カレンダーも絞らない（月を出しているのに「7 日」で欠けないように。見ている期間で上の欄の期間を決める側）
-const periodFor = (p: Panel) => (p.kind === "goal" || p.kind === "calendar" || OBS_KINDS.has(p.kind) ? noPeriod : (n: string) => periodOf(n));
+const periodFor = (p: Panel) => (ignoresPeriod(p) ? noPeriod : (n: string) => periodOf(n));
 const periodOf = (n: string, v?: string) => periodConds(n, v);
 
 /** データのパネルの全体の答え（期間の中の全部。覚えていればそれ）。 */
@@ -757,6 +844,9 @@ function linkedResult(p: Panel): PanelResult {
  * keepAt: 読み直す間隔で読み直したとき（「いつの答え」を前のままにして、地図を寄せ直さない）。
  */
 export function relink(ids?: string[], keepAt = false): void {
+  // 期間を広げたなどで、読んだ範囲では足りない画像カタログのデータは読み直す（読めたらここへ戻る）
+  const short = lacking();
+  if (short.length) loadData(short, false, false, true);
   const want = ids ? new Set(ids) : null;
   const next = { ...results.peek() };
   for (const p of withLayers(layout.peek().panels)) {
@@ -965,6 +1055,7 @@ export function setDataDefs(data: DataDef[], links: DataLink[], renames: Record<
     return !b || b.text !== d.text || b.lang !== d.lang || JSON.stringify(b.calc ?? []) !== JSON.stringify(d.calc ?? []) || dataResults.peek()[d.name]?.state !== "done";
   });
   full.clear();
+  for (const d of changed) wholeData.delete(d.name);
   if (changed.length) loadData(changed.map((d) => d.name));
   loadSatNames();
   relink();
