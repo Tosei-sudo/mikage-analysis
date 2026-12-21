@@ -25,7 +25,9 @@ export default async function setup(project: TestProject) {
   if (!existsSync(join(__dirname, "..", "..", "dist", "index.html"))) throw new Error("dist/index.html がない: 先に npm run build");
   const data = mkdtempSync(join(tmpdir(), "mikage-analysis-e2e-"));
   const python = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
-  const server: ChildProcess = spawn(python, [script, "--data", data, "--port", String(PORT), "--reset", "--quiet"], { stdio: "inherit" });
+  // サンプルの衛星の軌道は PC の暦の今日・明日に合わせて作る。使う PC と同じ日本時間にそろえる（UTC の機械だと、日本時間の
+  // 0〜9 時に日付がずれて「明日」の撮像機会がなくなる）
+  const server: ChildProcess = spawn(python, [script, "--data", data, "--port", String(PORT), "--reset", "--quiet"], { stdio: "inherit", env: { ...process.env, TZ: "Asia/Tokyo" } });
   await waitFor(`http://127.0.0.1:${PORT}/arcgis/rest/services?f=json`, 30_000);
   project.provide("config", join(data, "config.mock.jsonc"));
   return () => {
