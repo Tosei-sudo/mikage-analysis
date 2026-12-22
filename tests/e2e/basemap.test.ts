@@ -95,8 +95,19 @@ async function look(name = ""): Promise<{ share: Record<string, number>; row: [s
 async function wheel(times: number, at = [0.5, 0.5]): Promise<void> {
   const b = (await page.locator(MAP).boundingBox())!;
   await page.mouse.move(b.x + b.width * at[0], b.y + b.height * at[1]);
-  for (let i = 0; i < Math.abs(times); i++) { await page.mouse.wheel(0, times > 0 ? 240 : -240); await page.waitForTimeout(80); }
+  // 地図は 80 ミリ秒の中のホイールを 1 段にまとめるので、それより間をあける
+  for (let i = 0; i < Math.abs(times); i++) { await page.mouse.wheel(0, times > 0 ? 240 : -240); await page.waitForTimeout(160); }
   await page.waitForTimeout(600);
+}
+/** いちばん引く（ホイールを回しても、続けて 2 回、絵が変わらなくなるまで）。 */
+async function wheelOut(): Promise<void> {
+  let last = "";
+  for (let i = 0, same = 0; i < 25 && same < 2; i++) {
+    await wheel(1);
+    const now = JSON.stringify((await look()).share);
+    same = now === last ? same + 1 : 0;
+    last = now;
+  }
 }
 /** 地図を横に dx 画素ドラッグする。 */
 async function drag(dx: number): Promise<void> {
@@ -177,7 +188,7 @@ describe("ダッシュボードの背景地図", () => {
       await page.setViewportSize({ width: 1400, height });
       await show(ASIA, { base: id });
       expect((await look()).share.land).toBeGreaterThan(0.1);
-      await wheel(7);
+      await wheelOut();
       for (let i = 0; i <= 4; i++) {
         if (i) await drag(-900);
         const now = await look(`${id}-${i}`);
@@ -204,7 +215,7 @@ describe("ダッシュボードの背景地図", () => {
     }, "SELECT 'a' AS ID, 139.7 AS LON, 35.6 AS LAT UNION ALL SELECT 'b', -118.2, 34.0");
     await page.waitForFunction(() => (window as Any).__analysis.dash.results.value.m?.state === "done", null, { timeout: 60_000 });
     await page.waitForTimeout(800);
-    await wheel(6);
+    await wheelOut();
     for (let i = 0; i < 3; i++) await drag(-900);
     const at = await marks();
     expect(at.length).toBeGreaterThanOrEqual(3);
