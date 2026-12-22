@@ -35,6 +35,8 @@ import type Layer from "ol/layer/Layer";
 import { build, radiusOf, type AreaShapes, type Built, type LayerData } from "../map/build";
 import { LABEL_RESOLUTION } from "../map/obs-marks";
 import { Styles, colorsOf, ink, recordStyle, rgba, surface } from "../map/record-style";
+import { type Raster, cellAtMap, recordOf } from "../map/raster";
+import { rasterLayer } from "../map/raster-layer";
 import { stillLayer, topmost } from "../map/still";
 import { cellText, labelLayer, labelText } from "../map/labels";
 import { GlMarks } from "../map/gl-marks";
@@ -93,9 +95,11 @@ export interface MapInput {
   fit?: boolean;
   /** 凡例の項目（色・文字。表示の部品が見た目で塗るもの: 雲量の段）。なければ層の色分けから。 */
   legend?: [string, string][];
+  /** 格子の画像（雲量）。行の代わりに升を描き、押した升の番号を行の番号として返す。 */
+  raster?: Raster;
 }
 
-/** 地図で押した記録（組と行）。 */
+/** 地図で押した記録（組と行。格子の画像は升の番号）。 */
 export interface Hit {
   key: string;
   row: number;
@@ -634,25 +638,29 @@ export class PanelMap {
       const f = l.hit(at, resolution, 4);
       if (f) take(f, l);
     }
+    // 記録がなければ、格子の画像の升（上の組から）
+    if (!hit && at) {
+      for (const [key, g] of [...this.groups].reverse()) {
+        const cell = g.input.raster ? cellAtMap(g.input.raster, at[0], at[1]) : -1;
+        if (cell >= 0) return { key, row: cell };
+      }
+    }
     return hit;
   }
 
   /** 記録の行（組と行）。 */
   rowOf(hit: Hit): { columns: string[]; row: unknown[] } | null {
-    const d = this.groups.get(hit.key)?.input.data;
-    return d && d.rows[hit.row] ? { columns: d.columns, row: d.rows[hit.row] } : null;
+    const input = this.groups.get(hit.key)?.input;
+    return input ? recordOf(input, hit.row) : null;
   }
 
   private tipOf(hit: Hit): string {
     const input = this.groups.get(hit.key)?.input;
-    const d = input?.data;
+    const d = this.rowOf(hit);
     if (!d) return "";
-    const row = hit.row;
-    const r = d.rows[row];
-    if (!r) return "";
-    const look = input?.looks?.[row];
+    const look = input?.looks?.[hit.row];
     const lines = d.columns.filter((c) => !/^SHAPE$/i.test(c)).slice(0, 6).map((c) => {
-      const v = r[d.columns.indexOf(c)];
+      const v = d.row[d.columns.indexOf(c)];
       const t = v === null || v === undefined ? "" : String(v);
       return `${c}: ${t.length > 40 ? t.slice(0, 40) + "…" : t}`;
     });
@@ -707,6 +715,12 @@ export class PanelMap {
     const g: Group = { source: input, input, layers: [], legend: [], extent: createEmpty() };
     const key = input.key;
     const name = (n: string) => (input.title ? (n && n !== input.title ? `${input.title}: ${n}` : input.title) : n);
+    if (input.raster) {
+      const layer = rasterLayer(input.raster) as unknown as Layer;
+      g.layers.push(layer);
+      this.map.addLayer(layer);
+      g.legend.push({ name: name(""), items: input.legend ?? [] });
+    }
     for (const spec of input.specs) {
       if (!spec.visible) continue;
       const built = build(spec, input.data, input.areas ?? undefined);

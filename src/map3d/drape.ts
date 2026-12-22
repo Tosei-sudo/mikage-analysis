@@ -10,6 +10,9 @@ import CanvasImmediateRenderer from "ol/render/canvas/Immediate";
 import VectorSource from "ol/source/Vector";
 import type { Style } from "ol/style";
 import { extentCopies } from "../map/world";
+import { type Raster, cellAtMap } from "../map/raster";
+import { fillCanvas } from "../map/raster-layer";
+import type { Hit } from "../dash/panel-map";
 import type { Drape } from "./terrain";
 
 export interface DrapedLayer {
@@ -21,6 +24,14 @@ export interface DrapedLayer {
   opacity: number;
 }
 
+/** 地面に貼る格子の画像（雲量）。key は組の名前。 */
+export interface DrapedRaster {
+  raster: Raster;
+  key: string;
+}
+export type Draped = DrapedLayer | DrapedRaster;
+const isRaster = (l: Draped): l is DrapedRaster => "raster" in l;
+
 export function drapedLayer(features: Feature[], rest: Omit<DrapedLayer, "source">): DrapedLayer {
   const source = new VectorSource({ wrapX: false });
   for (const f of features) source.addFeature(f);
@@ -31,17 +42,21 @@ export function drapedLayer(features: Feature[], rest: Omit<DrapedLayer, "source
 const REACH = 16;
 
 export class Drapes implements Drape {
-  constructor(readonly layers: DrapedLayer[]) {}
+  constructor(readonly layers: Draped[]) {}
 
   touches(box: [number, number, number, number]): boolean {
     const wide = grown(box, ((box[2] - box[0]) / 512) * REACH);
-    return this.layers.some((l) => extentCopies(wide).some((e) => l.source.forEachFeatureInExtent(e, () => true)));
+    return this.layers.some((l) => isRaster(l) || extentCopies(wide).some((e) => l.source.forEachFeatureInExtent(e, () => true)));
   }
 
   paint(g: CanvasRenderingContext2D, box: [number, number, number, number], px: number): void {
     const res = (box[2] - box[0]) / px;
     const wide = grown(box, res * REACH);
     for (const l of this.layers) {
+      if (isRaster(l)) {
+        g.drawImage(fillCanvas(sheetOf(px), l.raster, box), 0, 0);
+        continue;
+      }
       for (const e of extentCopies(wide)) {
         const found = l.source.getFeaturesInExtent(e);
         if (!found.length) continue;
@@ -62,9 +77,23 @@ export class Drapes implements Drape {
     }
   }
 
-  /** 地面の点（Web メルカトル）にある形（上のものから）。tolerance は m。 */
-  at(x: number, y: number, tolerance: number): Feature | null {
+  /** 地面の点（Web メルカトル）にある記録（上のものから。格子の画像の升は、形がなければ）。tolerance は m。 */
+  at(x: number, y: number, tolerance: number): Hit | null {
+    const f = this.featureAt(x, y, tolerance);
+    if (f) {
+      const rows = f.get("rows") as number[] | undefined;
+      return { key: f.get("g") as string, row: rows ? rows[0] : (f.get("row") as number) };
+    }
     for (const l of [...this.layers].reverse()) {
+      const cell = isRaster(l) ? cellAtMap(l.raster, x, y) : -1;
+      if (isRaster(l) && cell >= 0) return { key: l.key, row: cell };
+    }
+    return null;
+  }
+
+  private featureAt(x: number, y: number, tolerance: number): Feature | null {
+    for (const l of [...this.layers].reverse()) {
+      if (isRaster(l)) continue;
       for (const e of extentCopies([x - tolerance, y - tolerance, x + tolerance, y + tolerance])) {
         const [cx, cy] = getCenter(e);
         const found = l.source.getFeaturesInExtent(e).filter((f) => {
@@ -79,6 +108,14 @@ export class Drapes implements Drape {
     }
     return null;
   }
+}
+
+let sheet: HTMLCanvasElement | null = null;
+/** 格子の画像を塗る作業用の 1 枚。 */
+function sheetOf(px: number): HTMLCanvasElement {
+  sheet ??= document.createElement("canvas");
+  if (sheet.width !== px) sheet.width = sheet.height = px;
+  return sheet;
 }
 
 const grown = (b: number[], by: number): number[] => [b[0] - by, b[1] - by, b[2] + by, b[3] + by];

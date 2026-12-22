@@ -533,12 +533,14 @@ describe.skipIf(!HAS)("撮像計画の計算が MIKAGE（Python）と同じ", ()
     const t0 = Date.UTC(2026, 10, 8);
     const leads: [number, number | null][] = [[t0 + 6 * 3600000, t0], [t0 - 3 * 3600000, t0], [t0 + 1800000, t0], [t0 - 1800001, t0], [t0, null]];
     const py = runPython<Record<string, unknown>[]>("plan_py.py", [{ cmd: "clouds", boxes, leads }])![0];
+    // モノクロはダッシュボードだけの塗り方
+    const [{ mono: _s, ...styles }, { mono: _l, ...labels }] = [STYLES, STYLE_LABELS];
     expect(jsonOf({
       grids: boxes.map(([b, side]) => {
         const g = mapGrid(b[0], b[1], b[2], b[3], side ?? GRID_SIDE);
         return [g.step, g.lons, g.lats];
       }),
-      styles: STYLES, labels: STYLE_LABELS, frame: FRAME_MS,
+      styles, labels, frame: FRAME_MS,
       leads: leads.map(([ms, issued]) => leadText(ms, issued ?? NaN)),
     })).toEqual(py);
   });

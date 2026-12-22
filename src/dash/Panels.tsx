@@ -18,6 +18,7 @@ import type { EChartsType } from "../chart/echarts";
 import { sharpness, useLook } from "../core/look";
 import { chartFromNote } from "../notes/note";
 import type { Answer } from "../ui/sql/state";
+import { recordOf } from "../map/raster";
 import { PanelMap, baseProblem, type Hit, type LegendGroup, type MapInput, type MapSeat, type MapTool } from "./panel-map";
 import * as dr from "./drawn";
 import { BaseItems, MapLegend, MapNotes, MapPopup, MapTip, useBase } from "./MapParts";
@@ -380,7 +381,7 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   // 印のない組（0 件など）しかなければ、空の凡例の枠を出さない
   const keyed = legend.filter((g) => g.heat || g.items.length);
   const pop = popup ? inputs.find((x) => x.key === popup.hit.key) : undefined;
-  const popRow = pop?.data.rows[popup!.hit.row];
+  const popRow = pop ? recordOf(pop, popup!.hit.row) : null;
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="relative min-h-0 flex-1 overflow-hidden rounded-md border">
@@ -434,7 +435,7 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
         ) : null}
         {measure ? <div className="mapMeasure pointer-events-none absolute bottom-1.5 left-1/2 z-10 -translate-x-1/2 rounded border bg-card/90 px-2 py-0.5 text-xs font-medium shadow-xs">{measure}</div> : null}
         {showLegend && keyed.length ? <MapLegend groups={keyed} /> : null}
-        {pop && popRow ? <MapPopup columns={pop.data.columns} row={popRow} at={popup!} box={box.current} title={multi ? pop.title ?? p.title : p.title} onClose={() => setPopup(null)} /> : null}
+        {pop && popRow ? <MapPopup columns={popRow.columns} row={popRow.row} at={popup!} box={box.current} title={multi ? pop.title ?? p.title : p.title} onClose={() => setPopup(null)} /> : null}
         <MapTip tip={tip} />
         {typeof specs === "string" && !inputs.length ? <div className="absolute inset-0 flex items-center justify-center p-3"><Note className="rounded bg-card/90 px-2 py-1">{specs}</Note></div>
           : !rowsAll && p.text.trim() ? <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center"><Note className="noRows rounded bg-card/90 px-2 py-0.5">該当する記録なし（0 件）</Note></div> : null}

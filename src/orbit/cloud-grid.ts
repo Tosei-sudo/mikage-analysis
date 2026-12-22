@@ -42,14 +42,18 @@ export const gridPlaces = (g: CloudGridPlaces): [number, number][] => {
   return g.lats.flatMap((lat) => g.lons.map((lon): [number, number] => [inWorld(lon), lat]));
 };
 
-// ---- 見た目（MIKAGE の STYLES: 値・色・透明度 0〜255 の段を間でつなぐ） --------------------------------------------
+// ---- 見た目（値・色・透明度 0〜255 の段を間でつなぐ。white・color は MIKAGE の STYLES と同じ） ---------------------------
 
-export type CloudStyle = "white" | "color";
+/** mono は気象衛星の画像のような白黒（ダッシュボードだけ。既定）。 */
+export type CloudStyle = "mono" | "white" | "color";
 export const STYLES: Record<CloudStyle, [number, string, number][]> = {
+  mono: [[0, "#000000", 140], [30, "#5c5c5c", 155], [60, "#a6a6a6", 175], [100, "#ffffff", 210]],
   white: [[0, "#ffffff", 0], [20, "#ffffff", 40], [60, "#f8f9fa", 150], [100, "#e9ecef", 235]],
   color: [[0, "#2b8a3e", 70], [30, "#94d82d", 160], [60, "#fab005", 175], [100, "#e03131", 195]],
 };
-export const STYLE_LABELS: Record<CloudStyle, string> = { white: "白（雲の濃さ）", color: "色分け（緑＝少・赤＝多）" };
+export const STYLE_LABELS: Record<CloudStyle, string> = {
+  mono: "モノクロ（黒＝晴れ・白＝雲）", white: "白（雲の濃さ）", color: "色分け（緑＝少・赤＝多）",
+};
 
 const hex = (c: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) as [number, number, number];
 
