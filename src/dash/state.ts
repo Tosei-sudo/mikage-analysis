@@ -18,9 +18,9 @@ import { type DataLink, type Selection, autoLinks, condsFor, dimsOf, isSatColumn
 import { parameters, quoteName, referenced, selectsAll } from "../sql/text";
 import { dateNames } from "../sql/dates";
 import {
-  type BoardSize, type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Edges, type Layout, type LinkMode, type MapLayer, type ObsKind, type Panel, type PanelKind, type SelValue, type TreeMode, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql, docked,
-  binOf, builtPanel, compact, defaultLink, freeSpot, hashOf, isTreeMode, layoutValue, moveTo, newGauge, resizeBy, resizeEdges, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor, boardSizeOf,
-  KIND_LABEL, LAYER_SEP, MAX_DATA, MAX_WEB_MAPS, OBS_KINDS, ofPanel, sameAnswer, withLayers,
+  type BoardSize, type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Edges, type Layout, type LinkMode, type Map3dOpts, type MapLayer, type ObsKind, type Panel, type PanelKind, type SelValue, type TreeMode, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql, docked,
+  binOf, builtPanel, compact, defaultLink, freeSpot, hashOf, isTreeMode, layoutValue, map3dOf, moveTo, newGauge, resizeBy, resizeEdges, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor, boardSizeOf,
+  KIND_LABEL, LAYER_SEP, MAPS, MAX_DATA, MAX_WEB_MAPS, OBS_KINDS, ofPanel, sameAnswer, withLayers,
 } from "./model";
 import { type BoardLook, type PanelLook, lookOf, withPreset } from "./look";
 import { isObsData } from "./obs";
@@ -343,10 +343,10 @@ export function createFrom(m: Made): void {
 // ---- 問う ------------------------------------------------------------------------------------------
 
 /**
- * SELECT * でも形状（SHAPE）を読むか: データ（記録 1 件が 1 行。地図のパネルの元になる）と、地図のパネル。
+ * SELECT * でも形状（SHAPE）を読むか: データ（記録 1 件が 1 行。地図のパネルの元になる）と、地図・3D マップのパネル。
  * ほかのパネル・SHAPE と書いた SQL は書いたとおり。
  */
-export const wantsShapeFor = (kind: PanelKind | "data", text: string) => (kind === "data" || kind === "map") && selectsAll(text);
+export const wantsShapeFor = (kind: PanelKind | "data", text: string) => (kind === "data" || MAPS.has(kind)) && selectsAll(text);
 
 /** id のパネル（地図に重ねたレイヤーのパネル「<パネル>~<レイヤー>」も）。 */
 export const panelById = (id: string, panels: Panel[] = layout.peek().panels): Panel | undefined => withLayers(panels).find((x) => x.id === id);
@@ -961,7 +961,7 @@ export function selectRows(p: Panel, rows: number[], add = false, range = false)
     const key = (t: unknown[]) => JSON.stringify(t, (_k, v) => (typeof v === "bigint" ? String(v) : v));
     const had = new Set(own.tuples.map(key));
     const clicked = new Set(tuples.map(key));
-    const again = clicked.size > 0 && (clicked.size === 1 || (!range && p.kind !== "map")) && [...clicked].every((k) => had.has(k));
+    const again = clicked.size > 0 && (clicked.size === 1 || (!range && !MAPS.has(p.kind))) && [...clicked].every((k) => had.has(k));
     if (add) tuples = again ? own.tuples.filter((t) => !clicked.has(key(t))) : [...own.tuples, ...tuples.filter((t) => !had.has(key(t)))];
     else if (!add && again && clicked.size === had.size) tuples = [];
   }
@@ -1539,6 +1539,8 @@ export function blankPanel(kind: PanelKind): Panel {
     ...(kind === "selector" ? { selector: newSelector(), dock: "" as const } : {}),
     ...(kind === "goal" ? { goal: newGoal() } : {}),
     ...(kind === "calendar" ? { calendar: newCalendar() } : {}),
+    // 建物台帳があれば、はじめから建物を立てる
+    ...(kind === "map3d" ? { map3d: sql.tables.peek().some((t) => t.kind === "TBL_BUILDING") ? { buildings: true } : {} } : {}),
   };
 }
 
@@ -1735,6 +1737,12 @@ export function putPanel(given: Panel): void {
     schedule([p.id]);
   } else if (!had || had.text !== p.text || had.lang !== p.lang || had.script !== p.script || had.kind !== p.kind || had.data || (had.tick ?? 0) !== (p.tick ?? 0)) schedule([p.id]);
   putLayers(had, p);
+}
+
+/** 3D マップの決め方を変える（パネルのメニューから。はじめの見え方・高さの強調・建物）。 */
+export function setMap3d(id: string, patch: Partial<Map3dOpts>): void {
+  const l = layout.peek();
+  change({ ...l, panels: l.panels.map((p) => (p.id === id ? { ...p, map3d: map3dOf({ ...p.map3d, ...patch }) } : p)) });
 }
 
 /** 地図に重ねたレイヤーを変えた: 消したレイヤーの答え・選択を落とし、変えたレイヤーを問い直す。 */
@@ -2021,7 +2029,7 @@ export async function showOnMap(p: Panel, rows?: number[]): Promise<void> {
   const r = results.peek()[p.id];
   let a: sql.Answer | null | undefined;
   try {
-    if (p.data) a = recordsOf(p, rows ?? (r?.marked?.size && p.kind === "map" ? [...r.marked] : undefined))?.answer;
+    if (p.data) a = recordsOf(p, rows ?? (r?.marked?.size && MAPS.has(p.kind) ? [...r.marked] : undefined))?.answer;
     else a = r?.answer && rows?.length ? { ...r.answer, rows: rows.map((i) => r.answer!.rows[i]).filter(Boolean) } : r?.answer;
   } catch (e) {
     status(`記録を読めず: ${(e as Error).message}`, "bad", true);
@@ -2123,7 +2131,7 @@ export function takeFromSql(): void {
   const next: Panel = { ...p, lang: sql.lang.peek(), text };
   if (r && r.sql === text) {
     if (p.kind === "chart" && sql.chartSpec.peek()) next.chart = chartToNote(sql.chartSpec.peek()!, r.columns);
-    if (p.kind === "map") {
+    if (MAPS.has(p.kind)) {
       const linked = ms.layers.peek().filter((l) => l.data.at === r.at).map((l) => l.spec);
       if (linked.length) next.map = linked;
     }
@@ -2146,7 +2154,7 @@ export function panelFromResult(kind: PanelKind): Panel | null {
   const p: Panel = {
     id: panelId(), kind, title: titleFor(r.columns, r.rows as unknown[][], kind === "chart" ? chart : null), x: 0, y: 0, w, h, lang: r.lang, text: r.sql,
     chart: kind === "chart" ? chart : null,
-    map: kind === "map" ? ms.layers.peek().filter((l) => l.data.at === r.at).map((l) => l.spec) : [],
+    map: MAPS.has(kind) ? ms.layers.peek().filter((l) => l.data.at === r.at).map((l) => l.spec) : [],
     number: kind === "number" ? { value: r.columns.find((_c, i) => typeof r.rows[0]?.[i] === "number") ?? "", reference: "", unit: "" } : null,
     body: "", script: "", pick: null, data: "", link: defaultLink(kind), build: null,
   };

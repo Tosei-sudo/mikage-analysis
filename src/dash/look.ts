@@ -194,9 +194,9 @@ export function panelShown(board: BoardLook | undefined, panel: PanelLook | unde
   };
 }
 
-/** 中身を拡大しないパネル（地図・立体・カレンダー: 絵を大きくしても読みやすくならない・置く所を px で測る）。文字の大きさの変数だけを当てる。 */
+/** 中身を拡大しないパネル（地図・3D マップ・立体・カレンダー: 絵を大きくしても読みやすくならない・置く所を px で測る）。文字の大きさの変数だけを当てる。 */
 export const plainBody = (p: { kind: string; view?: { part: string } | null }): boolean =>
-  p.kind === "map" || p.kind === "calendar" || (p.kind === "view" && ["image_view", "moving", "spatial", "building_3d"].includes(p.view?.part ?? ""));
+  p.kind === "map" || p.kind === "map3d" || p.kind === "calendar" || (p.kind === "view" && ["image_view", "moving", "spatial", "building_3d"].includes(p.view?.part ?? ""));
 
 /** 文字の大きさの変数（Tailwind の text-xs など）。 */
 export const textVars = (k: number): Tokens => (k === 1 ? {} : { "--fs": String(k), "--text-xs": `calc(0.75rem * ${k})`, "--text-sm": `calc(0.875rem * ${k})`, "--text-base": `calc(1rem * ${k})`, "--text-lg": `calc(1.125rem * ${k})` });

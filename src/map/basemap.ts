@@ -239,15 +239,18 @@ const STYLE_TOP = (2 * 20037508.342789244) / 512;
 /** 線と面を灰色で描く（スタイルのない {z}/{x}/{y}.pbf のタイル）。 */
 const plainVector = new Style({ stroke: new Stroke({ color: "rgba(110,118,132,0.7)", width: 0.8 }), fill: new Fill({ color: "rgba(160,168,180,0.18)" }) });
 
-/** 背景地図の層（いちばん下に置く）。スタイルの読み込みに失敗したら投げる。way は読み方（MIKAGE から開いたとき）。 */
-export async function baseLayer(b: BaseMap, way?: Way): Promise<BaseLayer> {
+/**
+ * 背景地図の層（いちばん下に置く）。スタイルの読み込みに失敗したら投げる。way は読み方（MIKAGE から開いたとき）。
+ * still: タイルを徐々に濃くしない（3D マップ: 描き終えた 1 枚の絵だけを使う）。
+ */
+export async function baseLayer(b: BaseMap, way?: Way, still = false): Promise<BaseLayer> {
   const url = resolveUrl(b.url);
   if (!url) throw new Error(`相対パスの URL（${b.url}）は、ページを http で開いたときのみ取得可能`);
   const attributions = b.attributions || undefined;
   const via = way?.load ? (u: string) => u : way?.via ?? ((u: string) => u);
   const load = way?.load;
   if (b.type === "xyz") {
-    return new TileLayer({ source: new XYZ({ url: via(url), maxZoom: b.maxZoom, crossOrigin: "anonymous", attributions, ...(load ? { tileLoadFunction: imageLoader(load) } : {}) }) });
+    return new TileLayer({ source: new XYZ({ url: via(url), maxZoom: b.maxZoom, crossOrigin: "anonymous", attributions, ...(still ? { transition: 0 } : {}), ...(load ? { tileLoadFunction: imageLoader(load) } : {}) }) });
   }
   if (b.type === "mvt") {
     return new VectorTileLayer({ source: new VectorTileSource({ url: via(url), format: new MVT(), maxZoom: b.maxZoom, attributions, ...(load ? { tileLoadFunction: vectorLoader(load) } : {}) }), style: plainVector, declutter: true });
@@ -311,9 +314,9 @@ const shared = new Map<string, { sample: Promise<BaseLayer>; users: number }>();
  * 何枚もの地図（ダッシュボードのパネル）で使う背景地図の層。同じベクトルタイルは 1 度だけ読んで、読んだタイル（形）を使い回す。
  * 画像のタイルはブラウザが使い回すので、地図ごとに作る。使い終わったら drop を呼ぶ（だれも使わなくなれば忘れる）。
  */
-export async function sharedBase(b: BaseMap, way?: Way): Promise<{ layer: BaseLayer; drop: () => void }> {
+export async function sharedBase(b: BaseMap, way?: Way, still = false): Promise<{ layer: BaseLayer; drop: () => void }> {
   if (b.type !== "esri" && b.type !== "mvt") {
-    const layer = await baseLayer(b, way);
+    const layer = await baseLayer(b, way, still);
     return { layer, drop: () => layer.dispose() };
   }
   const key = [b.id, b.type, b.url, b.style, way?.load ? "load" : way?.via ? "via" : ""].join("\n");

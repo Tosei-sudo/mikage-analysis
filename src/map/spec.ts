@@ -28,6 +28,29 @@ export interface LabelSpec {
   all?: boolean;
 }
 
+/**
+ * 3D マップでの高さ（map3d/rise.ts）。なければ、形に高さ（Z）があればその値（海抜 m）で、なければ地面に貼る。
+ * 2D の地図・ヒートマップ・画像のクイックルックでは使わない。
+ */
+export interface HeightSpec {
+  /** 高さの元: 形の Z・列の値・使わない（地面に貼る）。 */
+  from: "z" | "column" | "none";
+  /** from が column のときの列（面で top もあれば下限）。 */
+  col?: string;
+  /** 面を立体にする列: from が column なら上限、z なら厚み（Z からの高さ）。 */
+  top?: string;
+  /** 値の基準: 海抜か、地面から。 */
+  base: "sea" | "ground";
+  /** 値の単位（なしは m）。 */
+  unit?: "ft";
+  /** 高さの補正（m。楕円体高のデータなど）。 */
+  add?: number;
+  /** 地面まで下ろす: 下ろさない・幕（面は立体）・縦線（点と、線の頂点）。なしは形に合わせて（線は幕、点は縦線、面は下ろさない）。 */
+  drop?: "none" | "wall" | "posts";
+  /** 下ろした幕・立体の濃さ（0.05〜1）。 */
+  fade?: number;
+}
+
 export interface LayerSpec {
   name: string;
   draw: DrawKind;
@@ -66,6 +89,8 @@ export interface LayerSpec {
   label?: LabelSpec;
   /** 画像のクイックルックの四隅の向き（map/quicklook.ts。なしは北西を左上）。 */
   ql?: { order: QlOrder };
+  /** 3D マップでの高さ（なしは形の Z）。 */
+  height?: HeightSpec;
 }
 
 export const DRAW_LABEL: Record<DrawKind, string> = {

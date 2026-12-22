@@ -248,6 +248,14 @@ describe("画像のクイックルック", () => {
     await expect.poll(async () => (await painted(`section[data-panel=${ql.id}]`, [255, 0, 255])).hits, { timeout: 30_000 }).toBeGreaterThan(20);
   });
 
+  it("3D マップでは、地面に貼る", async () => {
+    const l = await layout();
+    const ql = l.panels.find((p) => p.title === "画像のクイックルック")!;
+    await page.evaluate(([p, data]) => (window as unknown as Win).__analysis.dash.create([p], data), [{ ...ql, id: "ql3", kind: "map3d", x: 0, y: 0, map3d: {} }, l.data] as [unknown, unknown]);
+    await expect.poll(async () => (await painted("section[data-panel=ql3]", [255, 0, 255])).hits, { timeout: 40_000 }).toBeGreaterThan(20);
+    expect(await page.locator("section[data-panel=ql3] .layerNote").count()).toBe(0);
+  });
+
   it("読むだけ・ページの誤りなし", () => {
     expect(writes).toEqual([]);
     expect(errors).toEqual([]);

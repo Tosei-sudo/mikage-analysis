@@ -1,4 +1,4 @@
-// 地図のパネルの描き方・重ねるレイヤー・更新の間隔（パネルの編集の中）。
+// 地図・3D マップのパネルの描き方・重ねるレイヤー・更新の間隔（パネルの編集の中）。
 import { useMemo, useState } from "react";
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,8 @@ import { Check, FieldRow, Note } from "@/components/app";
 import { DRAW_LABEL, autoLayer, columnRoles, drawAs, type DrawKind, type LayerSpec } from "../map/spec";
 import { QL_ORDERS, type QlOrder } from "../map/quicklook";
 import { LabelControls } from "../ui/map/LabelControls";
+import { risesOf } from "../map3d/rise";
+import { HeightControls } from "./HeightControls";
 import * as sql from "../ui/sql/state";
 import {
   LAYER_SEP, LINK_MODES, MAX_LAYERS, RELOAD_SECONDS, TICK_SECONDS, everyText, layerText,
@@ -46,9 +48,9 @@ const DRAWS: DrawKind[] = ["point", "track", "area", "heat", "grid",
 /** 面は線の形（衛星の軌跡など）もそのまま描く。 */
 const drawLabel = (k: DrawKind) => (k === "area" ? "面・線（形のまま）" : DRAW_LABEL[k]);
 
-/** 描き方（1 つの層: 形・色分け・まとめる列）とラベル。層が 2 つ以上のときは名前と「自動に戻す」だけ。 */
-export function DrawFields({ map, title, answer, onChange, note, labelWidth }: {
-  map: LayerSpec[]; title: string; answer: sql.Answer | null; onChange: (map: LayerSpec[]) => void; note?: string; labelWidth?: string;
+/** 描き方（1 つの層: 形・色分け・まとめる列）とラベル、3D マップ（tall）では高さ。層が 2 つ以上のときは名前と「自動に戻す」だけ。 */
+export function DrawFields({ map, title, answer, onChange, note, labelWidth, tall = false }: {
+  map: LayerSpec[]; title: string; answer: sql.Answer | null; onChange: (map: LayerSpec[]) => void; note?: string; labelWidth?: string; tall?: boolean;
 }) {
   const columns = answer?.columns ?? [];
   const rows = (answer?.rows ?? []) as unknown[][];
@@ -65,9 +67,10 @@ export function DrawFields({ map, title, answer, onChange, note, labelWidth }: {
   const nums = new Set(columnRoles(columns, rows).num);
   const cols = columns.filter((c) => !/^SHAPE$/i.test(c));
   const put = (patch: Partial<LayerSpec>) => spec && onChange([{ ...spec, ...patch }]);
-  // 描き方が自動のときにラベルを決めたら、今の結果に合わせた描き方に決める
+  // 描き方が自動のときにラベル・高さを決めたら、今の結果に合わせた描き方に決める
   const auto = useMemo(() => (map.length || !answer ? null : autoLayer(title || "結果", columns, rows)), [map.length, answer, title]);
   const now = spec ?? (typeof auto === "string" ? undefined : auto ?? undefined);
+  const rises = useMemo(() => (tall && now ? risesOf(now, columns, rows) : []), [tall, now?.draw, now?.place, answer]);
   return (
     <>
     <FieldRow label="描き方" note={problem || note} labelWidth={labelWidth}>
@@ -109,6 +112,14 @@ export function DrawFields({ map, title, answer, onChange, note, labelWidth }: {
         <LabelControls spec={now} columns={cols} onChange={(label) => {
           const { label: _had, ...rest } = now;
           onChange([label ? { ...rest, label } : rest]);
+        }} />
+      </FieldRow>
+    ) : null}
+    {now && rises.length ? (
+      <FieldRow label="高さ" labelWidth={labelWidth} note={(now.height?.from ?? "z") === "z" ? "形に Z（高さ）がなければ、地面に貼る。地図のパネルでは高さは不使用" : undefined}>
+        <HeightControls spec={now} kinds={rises} numbers={cols.filter((c) => nums.has(c))} onChange={(height) => {
+          const { height: _had, ...rest } = now;
+          onChange([height ? { ...rest, height } : rest]);
         }} />
       </FieldRow>
     ) : null}
@@ -197,7 +208,7 @@ export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>
                 <CalColsFields cols={l.cal ?? newCalCols()} columns={answerOf(l)?.columns ?? (l.data && !l.text.trim() ? st.dataColumns(l.data) : [])}
                   rows={(answerOf(l)?.rows ?? []) as unknown[][]} labelWidth="4.5rem" onChange={(cal) => edit(i, { cal })} />
               ) : (
-                <DrawFields map={l.map} title={l.title || `レイヤー ${i + 1}`} answer={answerOf(l)} onChange={(map) => edit(i, { map })} labelWidth="4.5rem" />
+                <DrawFields map={l.map} title={l.title || `レイヤー ${i + 1}`} answer={answerOf(l)} onChange={(map) => edit(i, { map })} labelWidth="4.5rem" tall={p.kind === "map3d"} />
               )}
               <FieldRow label="更新の間隔" labelWidth="4.5rem">
                 {l.lang === "sparql" && !l.data ? <Note>SPARQL の問いは更新の間隔なし</Note> : <TickSelect value={l.tick} onChange={(tick) => edit(i, { tick })} label="レイヤーの更新の間隔" />}

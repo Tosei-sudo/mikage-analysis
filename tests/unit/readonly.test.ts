@@ -1,6 +1,7 @@
 // テーブルには書き込まない（ArcGIS の query とレイヤーの情報だけ）。外からは何も読み込まない。
-// 例外は 2 つ: 空間 ETL の「Web ツールとして公開」（.sd を上げる・公開する・グループに共有する。src/etl/publish.ts の中だけ）と、
-// Web ツール「日次の計算」への材料のアップロード・計算・結果・アップロードの削除（src/daily/service.ts の中だけ）。
+// 例外は 3 つ: 空間 ETL の「Web ツールとして公開」（.sd を上げる・公開する・グループに共有する。src/etl/publish.ts の中だけ）と、
+// Web ツール「日次の計算」への材料のアップロード・計算・結果・アップロードの削除（src/daily/service.ts の中だけ）、
+// 3D マップの標高の読み取り（イメージサービスの情報・exportImage・LERC のタイル。src/map3d/heights.ts の中だけ）。
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -54,6 +55,19 @@ describe("読むだけの例外: Web ツール「日次の計算」", () => {
     // 送る先はタスク（submitJob・jobs/…）とアップロード（upload・{itemID}/delete）だけ
     const urls = [...s.matchAll(/`\$\{this\.svc\.(service|task)\}([^`]*)`/g)].map((m) => `${m[1]}${m[2].replace(/\$\{[^}]+\}/g, "{id}")}`);
     expect(new Set(urls)).toEqual(new Set(["service/uploads/upload", "service/uploads/{id}/delete", "task/submitJob", "task/jobs/{id}", "task/jobs/{id}/results/result", "task/jobs/{id}/cancel"]));
+  });
+});
+
+describe("読むだけの例外: 3D マップの標高", () => {
+  const HEIGHTS = join(root, "src", "map3d", "heights.ts");
+  it("イメージサービスの exportImage を呼ぶのは src/map3d/heights.ts だけ", () => {
+    for (const f of sources.filter((x) => x !== HEIGHTS)) expect(readFileSync(f, "utf-8"), f).not.toMatch(/\/exportImage\b/);
+  });
+  it("heights.ts が送るのは、サービスの情報・exportImage・タイルだけ（どれも GET）", () => {
+    const s = readFileSync(HEIGHTS, "utf-8");
+    const urls = [...s.matchAll(/`\$\{dem\.url\}([^`]*)`/g)].map((m) => m[1].replace(/\?.*$/s, "").replace(/\$\{[^}]+\}/g, "{n}"));
+    expect(new Set(urls)).toEqual(new Set(["", "/exportImage", "/tile/{n}/{n}/{n}"]));
+    expect(s).not.toMatch(/method:|FormData|applyEdits|\/(add|update|delete)\b/);
   });
 });
 

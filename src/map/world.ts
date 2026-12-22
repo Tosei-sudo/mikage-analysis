@@ -73,5 +73,7 @@ export function lineBetween(a: number[], b: number[]): LineString | MultiLineStr
   const edge = d < 0 ? HALF : -HALF;
   const run = d < 0 ? d + WORLD : d - WORLD;
   const y = run ? a[1] + ((b[1] - a[1]) * (edge - a[0])) / run : a[1];
-  return new MultiLineString([[a, [edge, y]], [[-edge, y], b]]);
+  // 高さ（Z）のある点なら、切れ目の高さも間の値に
+  const z = a.length > 2 && b.length > 2 ? [run ? a[2] + ((b[2] - a[2]) * (edge - a[0])) / run : a[2]] : [];
+  return new MultiLineString([[a, [edge, y, ...z]], [[-edge, y, ...z], b]]);
 }

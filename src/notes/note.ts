@@ -1,6 +1,6 @@
 // 分析ノート（.json）: 問い（SQL・SPARQL）と値、見せ方（表・グラフ・地図の決め方）を並べて残し、開いて実行し直す。
 // 行は入れない（業務データを残さない。開いた人の読める表から読み直す）。列は名前で持つので、列の順が変わっても使える。
-import type { LabelSpec, LayerSpec, Place } from "../map/spec";
+import type { HeightSpec, LabelSpec, LayerSpec, Place } from "../map/spec";
 import { cleanIcon, cleanIcons } from "../icons/icons";
 import { type ChartKind, type ChartOpts, colorsOf, isChartKind, optsOf } from "../ui/sql/chart-model";
 
@@ -79,6 +79,18 @@ function labelOf(v: unknown): LabelSpec | undefined {
   };
 }
 
+/** 3D マップでの高さ（高さの元が読めないものは捨てる。範囲の外の数は既定に）。 */
+function heightOf(v: unknown): HeightSpec | undefined {
+  if (!isObj(v) || (v.from !== "z" && v.from !== "column" && v.from !== "none")) return undefined;
+  const within = (x: unknown, lo: number, hi: number): x is number => typeof x === "number" && x >= lo && x <= hi;
+  return {
+    from: v.from, base: v.base === "ground" ? "ground" : "sea",
+    ...(v.from === "column" && str(v.col) ? { col: str(v.col) } : {}), ...(v.from !== "none" && str(v.top) ? { top: str(v.top) } : {}),
+    ...(v.unit === "ft" ? { unit: "ft" as const } : {}), ...(within(v.add, -10_000, 10_000) && v.add ? { add: v.add } : {}),
+    ...(v.drop === "none" || v.drop === "wall" || v.drop === "posts" ? { drop: v.drop } : {}), ...(within(v.fade, 0.05, 1) ? { fade: v.fade } : {}),
+  };
+}
+
 function layerOf(v: unknown): LayerSpec | null {
   if (!isObj(v)) return null;
   const place = placeOf(v.place);
@@ -95,6 +107,7 @@ function layerOf(v: unknown): LayerSpec | null {
     ...(cleanIcon(v.icon) ? { icon: cleanIcon(v.icon) } : {}),
     ...(Object.keys(cleanIcons(v.icons)).length ? { icons: cleanIcons(v.icons) } : {}),
     ...(label ? { label } : {}),
+    ...(heightOf(v.height) ? { height: heightOf(v.height) } : {}),
     ...(v.draw === "quicklook" && isObj(v.ql) && v.ql.order === "ring" ? { ql: { order: "ring" as const } } : {}),
     ...(v.draw === "obs" && isObj(v.obs) ? { obs: Object.fromEntries(OBS_KEYS.filter((k) => typeof (v.obs as Record<string, unknown>)[k] === "string").map((k) => [k, (v.obs as Record<string, string>)[k]])) } : {}),
   };

@@ -1,0 +1,139 @@
+// 地図・3D マップのパネルの記録: パネルの問いと重ねたレイヤーから、描く「組」（MapInput。元の違うものごと）・選択と強調の印・寄せ直す
+// 目印を作る（地図の Panels.tsx の MapBody と、3D マップの Map3dBody.tsx が同じものを使う）。
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useCalmKey } from "../core/look";
+import { autoLayer, type LayerSpec } from "../map/spec";
+import { cellText } from "../sql/csv";
+import { parameters } from "../sql/text";
+import * as ms from "../ui/map/state";
+import { tables, type Answer } from "../ui/sql/state";
+import { type MapLayer, type Panel, layerPanel } from "./model";
+import type { MapInput } from "./panel-map";
+import { markColor, mergeLooks, ruleLooks } from "./rules";
+import { type Look, rowObjects, style } from "./script";
+import * as st from "./state";
+import { viewLayers, viewMapInputs } from "./view-layers";
+
+export const NONE = new Set<number>();
+/** 地図のパネルで式の style を問う行の上限。 */
+export const MAP_STYLE_ROWS = 20_000;
+
+/** 式の style を問う（items が変わったら問い直す）。 */
+export function useLooks(code: string, items: unknown[] | null): { looks: (Look | null)[] | null; error: string } {
+  const [out, setOut] = useState<{ looks: (Look | null)[] | null; error: string }>({ looks: null, error: "" });
+  useEffect(() => {
+    let live = true;
+    if (!items || !code.trim()) {
+      setOut({ looks: null, error: "" });
+      return;
+    }
+    style(code, items).then((looks) => { if (live) setOut({ looks, error: "" }); }, (e) => { if (live) setOut({ looks: null, error: (e as Error).message }); });
+    return () => { live = false; };
+  }, [code, items]);
+  return out;
+}
+
+/** 押して絞り込みで選んでいる行（押す列の値が今の値と同じ行）。 */
+export function pickedRows(p: Panel, a: Answer): Set<number> {
+  const out = new Set<number>();
+  if (!p.pick) return out;
+  const v = st.values.value[p.pick.param] ?? "";
+  const i = a.columns.indexOf(p.pick.column);
+  if (!v || i < 0) return out;
+  a.rows.forEach((r, k) => { if (cellText(r[i]) === v) out.add(k); });
+  return out;
+}
+
+/** 地図の組の入力を、中身が同じなら同じものに（同じ組は描き直さない）。 */
+function useSteady(): (key: string, deps: unknown[], make: () => MapInput) => MapInput {
+  const kept = useRef(new Map<string, { deps: unknown[]; input: MapInput }>());
+  return (key, deps, make) => {
+    const had = kept.current.get(key);
+    if (had && had.deps.length === deps.length && had.deps.every((d, i) => d === deps[i])) return had.input;
+    const input = make();
+    kept.current.set(key, { deps, input });
+    return input;
+  };
+}
+
+/** 重ねたレイヤーの題（なければ「レイヤー n」）。 */
+export const layerTitle = (l: MapLayer, i: number) => l.title.trim() || `レイヤー ${i + 2}`;
+
+/** 描く組と、その印・目印。 */
+export function useMapInputs(p: Panel, a: Answer, r?: st.PanelResult) {
+  const results = st.results.value;
+  // 重ねたレイヤー（出すもの）と、その答え
+  const layers = useMemo(() => (p.layers ?? []).map((l, i) => ({ l, i, lp: layerPanel(p, l) })).filter((x) => !x.l.hidden), [p]);
+  const groupPanels = useMemo(() => [p, ...layers.map((x) => x.lp)], [p, layers]);
+  const sels = st.selections.value;
+  const selectable = groupPanels.some((g) => Boolean(g.data && results[g.id]?.dims?.length));
+  const specs = useMemo((): LayerSpec[] | string => {
+    if (p.map.length) return p.map;
+    if (!p.text.trim()) return [];
+    const auto = autoLayer(p.title || "結果", a.columns, a.rows);
+    return typeof auto === "string" ? auto : [auto];
+  }, [p.map, p.title, a]);
+  const layerSpecs = layers.map(({ l, lp }) => {
+    const la = results[lp.id]?.answer;
+    if (!la) return null;
+    if (l.map.length) return l.map;
+    const auto = autoLayer(l.title || "レイヤー", la.columns, la.rows);
+    return typeof auto === "string" ? auto : [auto];
+  });
+  const areaOf = (x: LayerSpec[] | string | null) => Array.isArray(x) && x.some((s) => s.place.kind === "area" || s.place2?.kind === "area");
+  const needsAreas = areaOf(specs) || layerSpecs.some(areaOf);
+  const areas = ms.areaShapes.value;
+  // 表の一覧を読み終える前に開いたとき（共有のリンク）・読み直したときにも、地域の形を読み直す
+  const tableCount = tables.value.length;
+  useEffect(() => { if (needsAreas && !areas) void ms.loadAreas(); }, [needsAreas, areas, tableCount, a]);
+  const items = useMemo(() => (p.script.trim() && a.rows.length <= MAP_STYLE_ROWS ? rowObjects(a.columns, a.rows) : null), [a, p.script]);
+  const { looks: scripted, error } = useLooks(p.script, items);
+  // 色のルールは記録の色に（式の見た目が勝つ）
+  const ruled = useMemo(() => ruleLooks(p.rules, a.columns, a.rows)?.map((l) => (l ? { color: markColor(l) } : null)) ?? null, [p.rules, a]);
+  const looks = useMemo(() => mergeLooks(ruled, scripted), [ruled, scripted]);
+  /** 組ごとの印（選択・強調。押して絞り込み）。 */
+  const picked = p.data ? r?.marked ?? NONE : pickedRows(p, a);
+  const marks = new Map<string, Set<number>>([[p.id, picked], ...layers.map(({ lp }) => [lp.id, results[lp.id]?.marked ?? NONE] as [string, Set<number>])]);
+  const marksKey = [...marks].map(([k, v]) => `${k}:${v.size ? [...v].slice(0, 2000).join(",") : ""}`).join("|");
+  const anyMarked = [...marks.values()].some((v) => v.size > 0);
+  const steady = useSteady();
+  const lookKey = useCalmKey();
+  const multi = layers.length > 0;
+  const inputs: MapInput[] = [];
+  if (typeof specs !== "string") {
+    inputs.push(steady(p.id, [specs, a, looks, areas, p.text, multi, lookKey], () => ({
+      key: p.id, specs, data: { columns: a.columns, rows: a.rows as unknown[][], at: a.at, text: p.text }, looks, selected: picked, areas,
+      ...(multi ? { title: p.title.trim() || "パネルの問い" } : {}),
+    })));
+  }
+  layers.forEach(({ l, i, lp }, k) => {
+    const la = results[lp.id]?.answer;
+    const sp = layerSpecs[k];
+    if (!la || !Array.isArray(sp)) return;
+    // 色のルールは、その列があるレイヤーにも
+    inputs.push(steady(lp.id, [sp, la, areas, lp.text, layerTitle(l, i), p.rules, lookKey], () => ({
+      key: lp.id, specs: sp, data: { columns: la.columns, rows: la.rows as unknown[][], at: la.at, text: lp.text },
+      looks: ruleLooks(p.rules, la.columns, la.rows)?.map((x) => (x ? { color: markColor(x) } : null)) ?? null,
+      selected: marks.get(lp.id) ?? NONE, areas, title: layerTitle(l, i),
+    })));
+  });
+  // 表示の部品（撮像の機会・次に撮れる日 …）がページで計算して重ねるもの
+  inputs.push(...viewMapInputs(viewLayers.value));
+  // 寄せ直すのは、問い・共通の条件の値が変わったときと、読み直した全体の答え（地図を動かしていなければ）。
+  // 絞り込み・更新の間隔の計算し直しでは寄せ直さない
+  const vals = st.values.value;
+  const fitKey = [p, ...layers.map((x) => x.lp)].map((g) => `${g.data}|${g.lang}|${g.text}|${JSON.stringify(parameters(g.text).map((n) => vals[n] ?? ""))}`).join("||");
+  const dataKey = [String(r?.base?.at ?? a.at), ...layers.map(({ lp }) => { const x = results[lp.id]; return String(x?.base?.at ?? x?.answer?.at ?? ""); })].join("|");
+  // ほかのパネルで選んだら寄せて光らせる（選びが消えたら全体に戻す）
+  const mine = new Set(groupPanels.map((g) => g.id));
+  const othersKey = sels.filter((x) => !mine.has(x.panel)).map((x) => x.where).join("|");
+  const rowsAll = a.rows.length + layers.reduce((n, { lp }) => n + (results[lp.id]?.answer?.rows.length ?? 0), 0);
+  // 重ねたレイヤーの読めなかった理由・位置の列なし
+  const layerNotes = layers.flatMap(({ l, i, lp }, k) => {
+    const x = results[lp.id];
+    const why = x?.state === "error" || x?.state === "many" ? x.error : typeof layerSpecs[k] === "string" ? layerSpecs[k] : "";
+    return why ? [`${layerTitle(l, i)}: ${why}`] : [];
+  });
+  return { inputs, specs, layers, groupPanels, marks, marksKey, anyMarked, selectable, picked, multi, rowsAll, fitKey, dataKey, othersKey, layerNotes, error, needsAreas, plain: items === null && Boolean(p.script.trim()) && a.rows.length > MAP_STYLE_ROWS };
+}
+export type MapInputs = ReturnType<typeof useMapInputs>;

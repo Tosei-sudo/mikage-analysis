@@ -19,7 +19,8 @@ import {
 } from "./calendar";
 import { type MapLayer, type Panel, layerPanel } from "./model";
 import { periodRange } from "./period";
-import { pickRow, pickedRows } from "./Panels";
+import { pickedRows } from "./map-inputs";
+import { pickRow } from "./Panels";
 import * as st from "./state";
 
 const PLUGINS = [dayGridPlugin, timeGridPlugin];

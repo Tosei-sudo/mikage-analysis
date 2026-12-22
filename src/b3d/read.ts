@@ -5,7 +5,7 @@ import { browserClient } from "../sql/client";
 import type { Client, Feature, Table } from "../sql/esri-read";
 import * as sql from "../ui/sql/state";
 import { multipatchPolygons } from "./patches";
-import { type Change, type LedgerBuilding, type LedgerNames, type OpeningRow, type ThreeDRow, LEDGER_DEFAULTS, ledgerOf } from "./scene";
+import { type Change, type LedgerBuilding, type LedgerNames, type OpeningRow, type ThreeDRow, LEDGER_DEFAULTS, centreOf, ledgerOf } from "./scene";
 import { type P2, localOf } from "./shape";
 
 /** 一度に聞く建物の数・覚えておく 3D の建物の数（LOD3 の行は 1 つで数百 kB になる）・1 棟の変更記録の上限。 */
@@ -133,6 +133,42 @@ export async function readChanges(id: string): Promise<Change[]> {
       at: isNum(at) ? at : null, source: text(attr(f, t.roles.source ?? "CHANGE_SOURCE")), image: text(attr(f, t.roles.image ?? "IMAGE_ID")), rings,
     };
   });
+}
+
+/** 範囲 [西, 南, 東, 北]（経度・緯度）の建物台帳の建物（3D マップ。真ん中が範囲の中のものだけ。most を超えたら打ち切る）。 */
+export async function ledgerIn(box: [number, number, number, number], most: number): Promise<LedgerBuilding[]> {
+  const t = tableOf("TBL_BUILDING");
+  if (!t) return [];
+  const info = await clientOf().layer(t.url);
+  const names = ledgerNames();
+  const [id, name] = [t.roles.id ?? "BUILDING_ID", t.roles.name ?? "BUILDING_NAME"];
+  const wanted = [id, name, ...Object.values(names)].map((n) => n.toUpperCase());
+  const fields = (info.raw.fields as { name: string }[]).map((f) => f.name).filter((n) => wanted.includes(n.toUpperCase()));
+  const oid = String(info.raw.objectIdField || "OBJECTID");
+  const [xmin, ymin, xmax, ymax] = box;
+  const params = {
+    where: whereOf(t, "1=1"), outFields: fields.join(","), returnGeometry: "true", outSR: "4326", inSR: "4326", orderByFields: oid,
+    geometry: JSON.stringify({ xmin, ymin, xmax, ymax, spatialReference: { wkid: 4326 } }), geometryType: "esriGeometryEnvelope", spatialRel: "esriSpatialRelIntersects",
+  };
+  const size = Math.min(2000, info.maxRecordCount || 1000);
+  const num = (v: unknown): number | null => (isNum(v) ? v : null);
+  const out: LedgerBuilding[] = [];
+  for (let from = 0; from < most; from += size) {
+    const r = await clientOf().ask(`${t.url}/query`, { ...params, resultOffset: String(from), resultRecordCount: String(size) });
+    const found = (r.features ?? []) as Feature[];
+    for (const f of found) {
+      const rings = ((f.geometry?.rings ?? []) as number[][][]).map((q) => q.map((p): P2 => [p[0], p[1]]));
+      const c = centreOf(rings);
+      if (!c || c[0] < xmin || c[0] >= xmax || c[1] < ymin || c[1] >= ymax) continue;
+      out.push({
+        id: text(attr(f, id)), name: text(attr(f, name)), state: text(attr(f, names.state)), height: num(attr(f, names.height)), eave: num(attr(f, names.eave)),
+        levels: num(attr(f, names.levels)), roofShape: text(attr(f, names.roofShape)), roofDirection: num(attr(f, names.roofDirection)), rings,
+      });
+    }
+    if (found.length < size && !r.exceededTransferLimit) break;
+    if (!found.length) break;
+  }
+  return out;
 }
 
 /** 建物台帳の属性名（設定ファイルの役割。なければ MIKAGE の既定）。 */

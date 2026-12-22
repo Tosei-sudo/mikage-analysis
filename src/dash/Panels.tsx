@@ -1,7 +1,7 @@
 // パネルの中身（数値・表・グラフ・地図・文字）。式の style はここで問う（見えているものだけ）。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  CarIcon, CircleCheckIcon, CircleDashedIcon, ClockIcon, EyeIcon, HouseIcon, ImageIcon, LassoIcon, LayersIcon, ListIcon, LocateFixedIcon, MapIcon, MapPinIcon, XIcon, PlaneIcon, RulerIcon, ScanIcon,
+  CarIcon, CircleCheckIcon, CircleDashedIcon, ClockIcon, EyeIcon, HouseIcon, ImageIcon, LassoIcon, ListIcon, LocateFixedIcon, MapIcon, MapPinIcon, PlaneIcon, RulerIcon, ScanIcon,
   ShipIcon, SquareDashedIcon, TrendingDownIcon, TrendingUpIcon, TriangleAlertIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -10,25 +10,21 @@ import { cn } from "@/lib/utils";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { signal } from "@preact/signals-react";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { Note } from "@/components/app";
 import { cellText } from "../sql/csv";
 import { Chart, autoSpec, build, markKeys, openChart, palette } from "../ui/sql/Chart";
 import type { EChartsType } from "../chart/echarts";
-import { sharpness, useCalmKey, useLook } from "../core/look";
+import { sharpness, useLook } from "../core/look";
 import { chartFromNote } from "../notes/note";
-import { autoLayer, type LayerSpec } from "../map/spec";
-import * as ms from "../ui/map/state";
-import { tables, type Answer } from "../ui/sql/state";
-import { parameters } from "../sql/text";
-import { heatCss } from "../map/heat";
+import type { Answer } from "../ui/sql/state";
 import { PanelMap, baseProblem, type Hit, type LegendGroup, type MapInput, type MapSeat, type MapTool } from "./panel-map";
 import * as dr from "./drawn";
-import { viewLayers, viewMapInputs } from "./view-layers";
+import { BaseItems, MapLegend, MapNotes, MapPopup, MapTip, useBase } from "./MapParts";
+import { NONE, pickedRows, useLooks, useMapInputs } from "./map-inputs";
 import { TablePanel } from "./TablePanel";
-import { type Look, rowObjects, style } from "./script";
-import { type GaugeSpec, type MapLayer, type Panel, MAP_OPTS, layerPanel, newGauge } from "./model";
+import { rowObjects } from "./script";
+import { type GaugeSpec, type Panel, MAP_OPTS, newGauge } from "./model";
 import { bandColor, fill, fmtDigits, gaugeMax, numOf, numberVars, ruleFor, valueText } from "./values";
 import { markColor, mergeLooks, ruleLooks } from "./rules";
 import { ValueMenu, useValueMenu } from "./ValueMenu";
@@ -38,35 +34,6 @@ import { followExtent } from "./follow";
 
 /** 表のパネルで式の style を問う行の上限。 */
 const TABLE_STYLE_ROWS = 5000;
-const NONE = new Set<number>();
-/** 地図のパネルで式の style を問う行の上限。 */
-const MAP_STYLE_ROWS = 20_000;
-
-/** 式の style を問う（items が変わったら問い直す）。 */
-function useLooks(code: string, items: unknown[] | null): { looks: (Look | null)[] | null; error: string } {
-  const [out, setOut] = useState<{ looks: (Look | null)[] | null; error: string }>({ looks: null, error: "" });
-  useEffect(() => {
-    let live = true;
-    if (!items || !code.trim()) {
-      setOut({ looks: null, error: "" });
-      return;
-    }
-    style(code, items).then((looks) => { if (live) setOut({ looks, error: "" }); }, (e) => { if (live) setOut({ looks: null, error: (e as Error).message }); });
-    return () => { live = false; };
-  }, [code, items]);
-  return out;
-}
-
-/** 押して絞り込みで選んでいる行（押す列の値が今の値と同じ行）。 */
-export function pickedRows(p: Panel, a: Answer): Set<number> {
-  const out = new Set<number>();
-  if (!p.pick) return out;
-  const v = st.values.value[p.pick.param] ?? "";
-  const i = a.columns.indexOf(p.pick.column);
-  if (!v || i < 0) return out;
-  a.rows.forEach((r, k) => { if (cellText(r[i]) === v) out.add(k); });
-  return out;
-}
 
 export function pickRow(p: Panel, a: Answer, row: number): void {
   if (!p.pick) return;
@@ -300,25 +267,8 @@ export function ChartBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
 
 // ---- 地図 ------------------------------------------------------------------------------------------
 
-/** 地図の組の入力を、中身が同じなら同じものに（同じ組は描き直さない）。 */
-function useSteady(): (key: string, deps: unknown[], make: () => MapInput) => MapInput {
-  const kept = useRef(new Map<string, { deps: unknown[]; input: MapInput }>());
-  return (key, deps, make) => {
-    const had = kept.current.get(key);
-    if (had && had.deps.length === deps.length && had.deps.every((d, i) => d === deps[i])) return had.input;
-    const input = make();
-    kept.current.set(key, { deps, input });
-    return input;
-  };
-}
-
-/** 地図のパネルで選んだ背景地図（パネルの id → 地図と、そのときのパネルの決め方。編集で決め方を変えたら、そちらに従う）。 */
-const pickedBases = signal<Record<string, { id: string; over: string }>>({});
 /** 作り直す地図の見ている所（明暗が変わるとパネルをすべて作り直す。同じダッシュボードで、外した直後に作り直した地図だけが受け取る）。 */
 const seats = new Map<string, { seat: MapSeat; board: number }>();
-
-/** 重ねたレイヤーの題（なければ「レイヤー n」）。 */
-const layerTitle = (l: MapLayer, i: number) => l.title.trim() || `レイヤー ${i + 2}`;
 
 export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }) {
   const box = useRef<HTMLDivElement>(null);
@@ -331,72 +281,12 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   const [showLegend, setShowLegend] = useState(opts.legend);
   useEffect(() => setShowLegend(opts.legend), [opts.legend]);
   const [measure, setMeasure] = useState("");
-  // 背景地図: パネルで選んだもの（ページを開いている間。大きく表示しても同じ）→ パネルの決め方 → 地図の画面のもの
-  const picks = pickedBases.value;
-  const pickedBase = picks[p.id]?.over === (opts.base ?? "") ? picks[p.id].id : null;
-  const setBase = (id: string) => { pickedBases.value = { ...picks, [p.id]: { id, over: opts.base ?? "" } }; };
-  const results = st.results.value;
-  // 重ねたレイヤー（出すもの）と、その答え
-  const layers = useMemo(() => (p.layers ?? []).map((l, i) => ({ l, i, lp: layerPanel(p, l) })).filter((x) => !x.l.hidden), [p]);
-  const groupPanels = useMemo(() => [p, ...layers.map((x) => x.lp)], [p, layers]);
-  const sels = st.selections.value;
+  const [baseNow, setBase] = useBase(p);
   // 見えている範囲でほかのパネルを絞る地図か（データのあるダッシュボードなら、自分の問いだけの地図でも）
   const byExtent = st.aoi.value?.panel === p.id;
   const canExtent = st.layout.value.data.length > 0;
-  const selectable = groupPanels.some((g) => Boolean(g.data && results[g.id]?.dims?.length));
-  const specs = useMemo((): LayerSpec[] | string => {
-    if (p.map.length) return p.map;
-    if (!p.text.trim()) return [];
-    const auto = autoLayer(p.title || "結果", a.columns, a.rows);
-    return typeof auto === "string" ? auto : [auto];
-  }, [p.map, p.title, a]);
-  const layerSpecs = layers.map(({ l, lp }) => {
-    const la = results[lp.id]?.answer;
-    if (!la) return null;
-    if (l.map.length) return l.map;
-    const auto = autoLayer(l.title || "レイヤー", la.columns, la.rows);
-    return typeof auto === "string" ? auto : [auto];
-  });
-  const areaOf = (x: LayerSpec[] | string | null) => Array.isArray(x) && x.some((s) => s.place.kind === "area" || s.place2?.kind === "area");
-  const needsAreas = areaOf(specs) || layerSpecs.some(areaOf);
-  const areas = ms.areaShapes.value;
-  // 表の一覧を読み終える前に開いたとき（共有のリンク）・読み直したときにも、地域の形を読み直す
-  const tableCount = tables.value.length;
-  useEffect(() => { if (needsAreas && !areas) void ms.loadAreas(); }, [needsAreas, areas, tableCount, a]);
-  const baseId = ms.baseMap.value;
-  const items = useMemo(() => (p.script.trim() && a.rows.length <= MAP_STYLE_ROWS ? rowObjects(a.columns, a.rows) : null), [a, p.script]);
-  const { looks: scripted, error } = useLooks(p.script, items);
-  // 色のルールは記録の色に（式の見た目が勝つ）
-  const ruled = useMemo(() => ruleLooks(p.rules, a.columns, a.rows)?.map((l) => (l ? { color: markColor(l) } : null)) ?? null, [p.rules, a]);
-  const looks = useMemo(() => mergeLooks(ruled, scripted), [ruled, scripted]);
-  /** 組ごとの印（選択・強調。押して絞り込み）。 */
-  const picked = p.data ? r?.marked ?? NONE : pickedRows(p, a);
-  const marks = new Map<string, Set<number>>([[p.id, picked], ...layers.map(({ lp }) => [lp.id, results[lp.id]?.marked ?? NONE] as [string, Set<number>])]);
-  const marksKey = [...marks].map(([k, v]) => `${k}:${v.size ? [...v].slice(0, 2000).join(",") : ""}`).join("|");
-  const anyMarked = [...marks.values()].some((v) => v.size > 0);
-  const steady = useSteady();
-  const lookKey = useCalmKey();
-  const multi = layers.length > 0;
-  const inputs: MapInput[] = [];
-  if (typeof specs !== "string") {
-    inputs.push(steady(p.id, [specs, a, looks, areas, p.text, multi, lookKey], () => ({
-      key: p.id, specs, data: { columns: a.columns, rows: a.rows as unknown[][], at: a.at, text: p.text }, looks, selected: picked, areas,
-      ...(multi ? { title: p.title.trim() || "パネルの問い" } : {}),
-    })));
-  }
-  layers.forEach(({ l, i, lp }, k) => {
-    const la = results[lp.id]?.answer;
-    const sp = layerSpecs[k];
-    if (!la || !Array.isArray(sp)) return;
-    // 色のルールは、その列があるレイヤーにも
-    inputs.push(steady(lp.id, [sp, la, areas, lp.text, layerTitle(l, i), p.rules, lookKey], () => ({
-      key: lp.id, specs: sp, data: { columns: la.columns, rows: la.rows as unknown[][], at: la.at, text: lp.text },
-      looks: ruleLooks(p.rules, la.columns, la.rows)?.map((x) => (x ? { color: markColor(x) } : null)) ?? null,
-      selected: marks.get(lp.id) ?? NONE, areas, title: layerTitle(l, i),
-    })));
-  });
-  // 表示の部品（撮像の機会・次に撮れる日 …）がページで計算して重ねるもの
-  inputs.push(...viewMapInputs(viewLayers.value));
+  const m = useMapInputs(p, a, r);
+  const { inputs, specs, groupPanels, marks, marksKey, anyMarked, selectable, picked, multi, rowsAll, fitKey, dataKey, othersKey } = m;
   const groupOf = (key: string) => groupPanels.find((g) => g.id === key);
   /** 押した: その組の記録を選ぶ（Ctrl なしはほかの組の選択を外す）。何もないところは、この地図の選択を外す。 */
   const pickRef = useRef((_hit: Hit | null, _add: boolean, _pixel: number[]) => {});
@@ -412,7 +302,7 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   areaRef.current = (rows, add) => {
     for (const g of groupPanels) {
       const got = rows.get(g.id);
-      if (g.data && got && results[g.id]?.dims?.length) st.selectRows(g, got, add);
+      if (g.data && got && st.results.peek()[g.id]?.dims?.length) st.selectRows(g, got, add);
     }
   };
   const resumed = useRef(false);
@@ -459,11 +349,6 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
     if (fromMikage && !resumed.current) ctl.current?.fitLonLat(fromMikage.box);
     resumed.current = false;
   }, [fromMikage]);
-  // 寄せ直すのは、問い・共通の条件の値が変わったときと、読み直した全体の答え（地図を動かしていなければ）。
-  // 絞り込み・更新の間隔の計算し直しでは寄せ直さない
-  const vals = st.values.value;
-  const fitKey = [p, ...layers.map((x) => x.lp)].map((g) => `${g.data}|${g.lang}|${g.text}|${JSON.stringify(parameters(g.text).map((n) => vals[n] ?? ""))}`).join("||");
-  const dataKey = [String(r?.base?.at ?? a.at), ...layers.map(({ lp }) => { const x = results[lp.id]; return String(x?.base?.at ?? x?.answer?.at ?? ""); })].join("|");
   const drawn = useRef<MapInput[]>([]);
   useEffect(() => {
     if (!ctl.current) return;
@@ -475,13 +360,8 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   });
   // 問いが変わったら、開いていた記録の窓を閉じる
   useEffect(() => setPopup(null), [fitKey]);
-  // 背景地図は、決めていなければ地図の画面で選んだもの（変えたらパネルも変える）
-  const baseNow = pickedBase ?? (opts.base && ms.baseMaps().some((b) => b.id === opts.base) ? opts.base : baseId);
   useEffect(() => { ctl.current?.setBase(baseNow); }, [baseNow]);
   useEffect(() => { ctl.current?.setScale(Boolean(opts.scale)); }, [opts.scale]);
-  // ほかのパネルで選んだら寄せて光らせる（選びが消えたら全体に戻す）
-  const mine = new Set(groupPanels.map((g) => g.id));
-  const othersKey = sels.filter((x) => !mine.has(x.panel)).map((x) => x.where).join("|");
   const followed = useRef(othersKey);
   useEffect(() => {
     if (!opts.follow || !groupPanels.some((g) => g.data) || followed.current === othersKey) return;
@@ -499,15 +379,8 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   useEffect(() => { ctl.current?.setExtentFilter(byExtent); }, [byExtent]);
   // 印のない組（0 件など）しかなければ、空の凡例の枠を出さない
   const keyed = legend.filter((g) => g.heat || g.items.length);
-  const rowsAll = a.rows.length + layers.reduce((n, { lp }) => n + (results[lp.id]?.answer?.rows.length ?? 0), 0);
   const pop = popup ? inputs.find((x) => x.key === popup.hit.key) : undefined;
   const popRow = pop?.data.rows[popup!.hit.row];
-  // 重ねたレイヤーの読めなかった理由・位置の列なし
-  const layerNotes = layers.flatMap(({ l, i, lp }, k) => {
-    const x = results[lp.id];
-    const why = x?.state === "error" || x?.state === "many" ? x.error : typeof layerSpecs[k] === "string" ? layerSpecs[k] : "";
-    return why ? [`${layerTitle(l, i)}: ${why}`] : [];
-  });
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="relative min-h-0 flex-1 overflow-hidden rounded-md border">
@@ -547,11 +420,7 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
                 <DropdownMenuRadioItem value="">測らない</DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
               <DropdownMenuSeparator />
-              <DropdownMenuLabel className="inline-flex items-center gap-1 text-xs text-muted-foreground"><LayersIcon className="size-3.5" />背景地図</DropdownMenuLabel>
-              <DropdownMenuRadioGroup value={baseNow} onValueChange={setBase}>
-                <DropdownMenuRadioItem value="">なし</DropdownMenuRadioItem>
-                {ms.baseMaps().map((b) => <DropdownMenuRadioItem key={b.id} value={b.id}>{b.label}</DropdownMenuRadioItem>)}
-              </DropdownMenuRadioGroup>
+              <BaseItems value={baseNow} onChange={setBase} />
             </DropdownMenuContent>
           </DropdownMenu>
           <Button variant={showLegend ? "secondary" : "ghost"} size="icon-xs" aria-pressed={showLegend} title="凡例" aria-label="凡例" disabled={!keyed.length}
@@ -566,16 +435,11 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
         {measure ? <div className="mapMeasure pointer-events-none absolute bottom-1.5 left-1/2 z-10 -translate-x-1/2 rounded border bg-card/90 px-2 py-0.5 text-xs font-medium shadow-xs">{measure}</div> : null}
         {showLegend && keyed.length ? <MapLegend groups={keyed} /> : null}
         {pop && popRow ? <MapPopup columns={pop.data.columns} row={popRow} at={popup!} box={box.current} title={multi ? pop.title ?? p.title : p.title} onClose={() => setPopup(null)} /> : null}
-        {tip ? <div className="pointer-events-none absolute z-10 max-w-64 rounded border bg-popover px-2 py-1 text-xs whitespace-pre-wrap shadow" style={{ left: tip.x + 12, top: tip.y + 12 }}>{tip.text}</div> : null}
+        <MapTip tip={tip} />
         {typeof specs === "string" && !inputs.length ? <div className="absolute inset-0 flex items-center justify-center p-3"><Note className="rounded bg-card/90 px-2 py-1">{specs}</Note></div>
           : !rowsAll && p.text.trim() ? <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center"><Note className="noRows rounded bg-card/90 px-2 py-0.5">該当する記録なし（0 件）</Note></div> : null}
       </div>
-      {typeof specs === "string" && inputs.length ? <Note className="pt-1 text-destructive">{p.title || "パネルの問い"}: {specs}</Note> : null}
-      {layerNotes.map((t) => <Note key={t} className="layerProblem pt-1 text-destructive">{t}</Note>)}
-      {needsAreas && ms.areaProblem.value ? <Note className="pt-1 text-destructive">{ms.areaProblem.value}</Note> : null}
-      {baseProblem.value ? <Note className="baseProblem pt-1 text-destructive">{baseProblem.value}</Note> : null}
-      {error ? <Note className="pt-1 text-destructive">{error}</Note> : null}
-      {items === null && p.script.trim() && a.rows.length > MAP_STYLE_ROWS ? <Note className="pt-1">{MAP_STYLE_ROWS.toLocaleString("ja-JP")} 行を超えるため式の見た目は不使用</Note> : null}
+      <MapNotes p={p} m={m} base={baseProblem.value} />
     </div>
   );
 }
@@ -611,52 +475,6 @@ export function TextBody({ p, a }: { p: Panel; a?: Answer }) {
   }
   flush();
   return <div className="textPanel flex h-full flex-col gap-1.5 overflow-auto text-sm">{blocks.length ? blocks : <Note>（文字なし）</Note>}</div>;
-}
-
-// ---- 地図の凡例・属性の窓 ------------------------------------------------------------------------
-
-function MapLegend({ groups }: { groups: LegendGroup[] }) {
-  return (
-    <div className="mapLegend absolute bottom-6 left-1.5 z-10 max-h-[70%] max-w-[60%] overflow-auto rounded-md border bg-card/95 px-2 py-1.5 text-[11px] shadow-xs">
-      {groups.map((g, i) => (
-        <div key={i} className="flex flex-col gap-0.5 not-first:mt-1.5">
-          {groups.length > 1 || g.heat ? <div className="font-semibold">{g.name}</div> : null}
-          {g.heat ? (
-            <div className="flex items-center gap-1"><span>少</span><span className="h-2 w-20 rounded-sm" style={{ background: heatCss() }} /><span>多</span></div>
-          ) : g.items.map(([c, l], k) => (
-            <div key={k} className="flex items-center gap-1.5"><span className="size-2.5 shrink-0 rounded-sm" style={{ background: c }} /><span className="overflow-hidden text-ellipsis whitespace-nowrap">{l}</span></div>
-          ))}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-const POPUP_W = 260;
-
-function MapPopup({ columns, row, at, box, title, onClose }: { columns: string[]; row: unknown[]; at: { x: number; y: number }; box: HTMLElement | null; title: string; onClose: () => void }) {
-  const w = box?.clientWidth ?? 600;
-  const h = box?.clientHeight ?? 400;
-  const left = Math.max(4, Math.min(at.x + 10, w - POPUP_W - 4));
-  const up = at.y > h / 2;
-  const cols = columns.filter((c) => !/^SHAPE$/i.test(c));
-  return (
-    <div role="dialog" aria-label={`${title || "地図"}の記録`} className="mapPopup absolute z-20 flex flex-col rounded-md border bg-popover text-xs shadow-md"
-      style={{ left, width: POPUP_W, ...(up ? { bottom: h - at.y + 8, maxHeight: at.y - 12 } : { top: at.y + 8, maxHeight: h - at.y - 12 }) }}>
-      <div className="flex items-center justify-between border-b py-0.5 pr-0.5 pl-2">
-        <span className="font-semibold">記録</span>
-        <Button variant="ghost" size="icon-xs" aria-label="閉じる" onClick={onClose}><XIcon /></Button>
-      </div>
-      <dl className="grid min-h-0 grid-cols-[minmax(4rem,max-content)_1fr] gap-x-2 gap-y-0.5 overflow-auto px-2 py-1">
-        {cols.map((c) => (
-          <div key={c} className="contents">
-            <dt className="overflow-hidden text-ellipsis whitespace-nowrap text-muted-foreground" title={c}>{c}</dt>
-            <dd className="break-words">{valueText(row[columns.indexOf(c)])}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
 }
 
 export type { SqlValue };

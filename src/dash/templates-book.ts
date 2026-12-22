@@ -40,7 +40,7 @@ export const ALL_TEMPLATES: Template[] = TEMPLATE_GROUPS.flatMap(([g]) => TEMPLA
 /** 見取り図の塗り分け（見る・触るの見当がつくだけの 6 つ）。 */
 export type PlanTone = "number" | "chart" | "map" | "list" | "input" | "view";
 const TONES: Partial<Record<Panel["kind"], PlanTone>> = {
-  number: "number", gauge: "number", goal: "number", chart: "chart", obsTrend: "chart", calendar: "chart", presence: "chart", map: "map", input: "input", view: "view", imageCards: "view", satStatus: "view", masterCard: "view", card: "view",
+  number: "number", gauge: "number", goal: "number", chart: "chart", obsTrend: "chart", calendar: "chart", presence: "chart", map: "map", map3d: "map", input: "input", view: "view", imageCards: "view", satStatus: "view", masterCard: "view", card: "view",
 };
 /** 地図に近い表示の部品。 */
 const MAP_VIEWS = new Set(["image_view", "cloud_map", "building_3d", "sky"]);

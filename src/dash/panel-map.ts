@@ -29,49 +29,30 @@ import Point from "ol/geom/Point";
 import { createEmpty, extend, intersects, isEmpty } from "ol/extent";
 import { unByKey } from "ol/Observable";
 import type { EventsKey } from "ol/events";
-import { Circle as CircleStyle, Fill, Icon, Stroke, Style, Text } from "ol/style";
+import { Circle as CircleStyle, Fill, Stroke, Style } from "ol/style";
 import type BaseLayer from "ol/layer/Base";
 import type Layer from "ol/layer/Layer";
 import { build, radiusOf, type AreaShapes, type Built, type LayerData } from "../map/build";
-import { LABEL_RESOLUTION, obsMarkStyles } from "../map/obs-marks";
+import { LABEL_RESOLUTION } from "../map/obs-marks";
+import { Styles, colorsOf, ink, recordStyle, rgba, surface } from "../map/record-style";
 import { stillLayer, topmost } from "../map/still";
 import { cellText, labelLayer, labelText } from "../map/labels";
 import { GlMarks } from "../map/gl-marks";
 import { drawWay, useGl } from "../map/gpu";
-import { quicklookStyles } from "../map/quicklook";
 import { type QuickSource, quicklookSource } from "./quicklook";
 import { mapExtent } from "./view-layers";
 import { binPoints } from "../map/grid";
 import { heatLayer } from "../map/heat";
 import { textScale as readScale } from "../core/look";
-import { OTHER, colorsFrom, cssColor, rgb, valueScale } from "../map/colors";
+import { OTHER, colorsFrom, valueScale } from "../map/colors";
 import { sharedBase } from "../map/basemap";
 import { baseWay } from "../map/base-way";
 import { type LonLatBox, WORLD, copiesOf, lonLatBox, lonLatRings, nearTo, worldOf } from "../map/world";
 import type { LayerSpec } from "../map/spec";
 import * as ms from "../ui/map/state";
-import { symbolOf } from "../ui/map/ctl";
-import { markCanvas } from "../icons/icons";
 import type { Look } from "./script";
 import { measureText } from "./values";
 import { hasShape, partsOf, type DrawAsk, type DrawKind, type Shape } from "./drawn";
-
-// 画面の色（1 回の描画の間は読み直さない。記録ごとに読むと重い）。パネルごとに色を変えられるので、描く地図の要素から読む
-let theme: { surface: string; ink: string } | null = null;
-function colors(): { surface: string; ink: string } {
-  if (!theme) {
-    theme = { surface: cssColor("--surface") || "#ffffff", ink: cssColor("--foreground") || "#1d2433" };
-    queueMicrotask(() => { theme = null; });
-  }
-  return theme;
-}
-/** これから描く地図の色を読む。 */
-function colorsOf(el: Element): void {
-  theme = null;
-  colorsFrom(el, colors);
-}
-const surface = () => colors().surface;
-const ink = () => colors().ink;
 
 /** パネルの文字の倍率（CSS の変数 --fs。なければ 1。色と同じく、1 回の描画の間は読み直さない）。 */
 const scales = new Map<HTMLElement, number>();
@@ -84,32 +65,6 @@ function textScale(el: HTMLElement | null | undefined): number {
     scales.set(el, v);
   }
   return v;
-}
-
-let probe: CanvasRenderingContext2D | null = null;
-const rgbaKept = new Map<string, string>();
-/** CSS の色 → rgba(…)（不透明度を掛ける）。 */
-function rgba(color: string, alpha: number): string {
-  const key = `${color}|${alpha}`;
-  let out = rgbaKept.get(key);
-  if (out === undefined) {
-    if (rgbaKept.size > 2000) rgbaKept.clear();
-    rgbaKept.set(key, (out = rgbaOf(color, alpha)));
-  }
-  return out;
-}
-function rgbaOf(color: string, alpha: number): string {
-  probe ??= document.createElement("canvas").getContext("2d");
-  let c = color;
-  if (probe) {
-    probe.fillStyle = "#888888";
-    probe.fillStyle = color;
-    c = String(probe.fillStyle);
-  }
-  const m = /rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)/.exec(c);
-  const [r, g, b] = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : rgb(c);
-  const a = (m ? Number(m[4]) : 1) * alpha;
-  return `rgba(${r},${g},${b},${Math.round(a * 1000) / 1000})`;
 }
 
 /** 測る線・面。 */
@@ -209,7 +164,7 @@ export class PanelMap {
   /** 光らせている行（寄せたとき。組 → 行）。 */
   private flashing = new Map<string, Set<number>>();
   /** 使い回す見た目（形・記号・色・大きさ・印ごと）。 */
-  private styles = new Map<string, Style>();
+  private styles = new Styles();
   private flashOn = false;
   private flashTimer = 0;
   private scale: ScaleLine | null = null;
@@ -776,7 +731,7 @@ export class PanelMap {
           const sel = this.groups.get(key)?.input.selected ?? new Set<number>();
           const any = sel.size > 0 && (f.get("rows") as number[]).some((i) => sel.has(i));
           const fill = rgba(scale.color(f.get("value")) ?? OTHER, sel.size && !any ? 0.3 : 0.78);
-          return this.kept(`cell|${fill}|${any}`, () => new Style({ fill: new Fill({ color: fill }), stroke: new Stroke({ color: any ? ink() : rgba(surface(), 0.8), width: any ? 2.5 : 0.6 }) }));
+          return this.styles.kept(`cell|${fill}|${any}`, () => new Style({ fill: new Fill({ color: fill }), stroke: new Stroke({ color: any ? ink() : rgba(surface(), 0.8), width: any ? 2.5 : 0.6 }) }));
         });
         tags = this.labels(key, spec, shapes, input, null);
       } else {
@@ -913,65 +868,15 @@ export class PanelMap {
     this.map.getView().fit(nearTo(this.extent, this.centerX()), { padding: [size![1] >= 200 ? 46 : 24, 24, 24, 24], maxZoom: 15 });
   }
 
-  /** 同じ見た目の Style を使い回す（id は見た目を決めるものすべて。画面の色も含める）。 */
-  private kept(id: string, make: () => Style): Style {
-    const key = `${id}|${ink()}|${surface()}`;
-    let s = this.styles.get(key);
-    if (!s) {
-      if (this.styles.size > 500) this.styles.clear();
-      this.styles.set(key, (s = make()));
-    }
-    return s;
-  }
-
   private featureStyle(key: string, spec: LayerSpec, color: (v: unknown) => string, sizeRange: [number, number] | null, quick: () => QuickSource | null, seen: (i: number, resolution: number) => boolean) {
     return (f: FeatureLike, resolution: number): Style | Style[] => {
       const input = this.groups.get(key)?.input;
       if (!input) return [];
       const row = f.get("row") as number;
-      const look = input.looks?.[row] ?? null;
       const sel = input.selected.has(row) || (this.flashOn && Boolean(this.flashing.get(key)?.has(row)));
       // 同じ見た目の点の下に隠れるもの（印を付けている間は、薄いものが重なるのですべて描く）
       if (!sel && !input.selected.size && !seen(f.get("i") as number, resolution)) return [];
-      const c = look?.color ?? color(f.get("c"));
-      // 印があるときは、印のないものを薄く
-      const alpha = (look?.opacity ?? 1) * (input.selected.size && !sel ? 0.3 : 1);
-      // 観測記録の印（MIKAGE と同じ形）
-      if (spec.draw === "obs") return obsMarkStyles(f, c, sel, alpha, ink(), resolution, !spec.label);
-      if (spec.draw === "quicklook") return quicklookStyles(f, quick()?.thumb(row) ?? null, c, sel, alpha, ink(), resolution);
-      const type = f.getGeometry()!.getType();
-      const text = look?.label && !spec.label ? new Text({ text: look.label, font: "11px system-ui, sans-serif", offsetY: -14, fill: new Fill({ color: ink() }), stroke: new Stroke({ color: surface(), width: 3 }) }) : undefined;
-      if (type === "Point" || type === "MultiPoint") {
-        const r = f.get("vertex") ? 2.5 : look?.size ?? radiusOf(f.get("s"), sizeRange);
-        // 点の記号（形・絵・画像。値ごとの記号があればそれ）
-        const v = f.get("c");
-        const icon = spec.draw === "point" && (spec.icon || spec.icons) ? symbolOf(spec, v === null || v === undefined || v === "" ? null : String(v)) : undefined;
-        if (icon) {
-          const size = Math.max(r, icon.glyph || icon.image ? 8 : r) + (sel ? 2 : 0);
-          const fill = rgba(c, alpha);
-          const mark = this.kept(`icon|${JSON.stringify(icon)}|${fill}|${size}|${sel}`, () => new Style({
-            image: new Icon({ declutterMode: "none", img: markCanvas(icon, size, { fill, edge: surface(), ring: sel ? ink() : undefined, ringWidth: 2.5 }, 2), scale: 0.5 }), zIndex: sel ? 10 : 1,
-          }));
-          return named(mark, text);
-        }
-        return named(this.kept(`dot|${rgba(c, alpha)}|${r}|${sel}`, () => new Style({
-          image: new CircleStyle({ declutterMode: "none", radius: sel ? r + 2 : r, fill: new Fill({ color: rgba(c, alpha) }), stroke: new Stroke({ color: sel ? ink() : surface(), width: sel ? 2.5 : 1.2 }) }),
-          zIndex: sel ? 10 : 1,
-        })), text);
-      }
-      if (type === "LineString" || type === "MultiLineString") {
-        const width = sel ? 4 : look?.size ?? 2;
-        const gap = Boolean(f.get("gap"));
-        return named(this.kept(`line|${rgba(c, alpha)}|${width}|${gap}|${sel}`, () => new Style({
-          stroke: new Stroke({ color: sel ? ink() : rgba(c, alpha), width, lineDash: gap ? [4, 6] : undefined, lineCap: "round" }), zIndex: sel ? 10 : 1,
-        })), text);
-      }
-      // 面の塗り（そのままの色・枠なし。雲量の格子）
-      const fill = look?.fill;
-      if (fill) return named(this.kept(`fill|${fill}|${sel}`, () => new Style({ fill: new Fill({ color: fill }), stroke: sel ? new Stroke({ color: ink(), width: 3 }) : undefined, zIndex: sel ? 10 : 1 })), text);
-      return named(this.kept(`area|${rgba(c, alpha)}|${alpha}|${sel}`, () => new Style({
-        fill: new Fill({ color: rgba(c, 0.42 * alpha) }), stroke: new Stroke({ color: sel ? ink() : rgba(c, alpha), width: sel ? 3 : 1.2 }), zIndex: sel ? 10 : 1,
-      })), text);
+      return recordStyle({ f, spec, look: input.looks?.[row] ?? null, sel, dim: input.selected.size > 0 && !sel, color, sizeRange, thumb: () => quick()?.thumb(row) ?? null, resolution, styles: this.styles });
     };
   }
 
@@ -1031,9 +936,6 @@ export class PanelMap {
 
 /** 組の層の重なり: 後の組ほど上、組の中は決めた順。ラベルはどの組の印よりも上。 */
 const stack = (g: Group, at: number) => g.layers.forEach((l, i) => l.setZIndex((l.get("label") ? LABELS_Z : 0) + at * 100 + i));
-
-/** 使い回す見た目に名札を付ける（名札は記録ごとに違うので別の Style に）。 */
-const named = (style: Style, text: Text | undefined): Style | Style[] => (text ? [style, new Style({ text, zIndex: style.getZIndex() })] : style);
 
 /** 同じ見た目の点の下に隠れるか（点と、離れた縮尺の観測記録の印。map/still.ts の topmost）。 */
 function stackedPoints(spec: LayerSpec, features: Feature[], looks: (Look | null)[] | null): (i: number, resolution: number) => boolean {

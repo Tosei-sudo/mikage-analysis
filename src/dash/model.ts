@@ -92,10 +92,10 @@ const secondsOf = (v: unknown, list: readonly number[]): number => (typeof v ===
 /** MIKAGE の統合データ分析のポート（設定ファイルの analysisPort の既定。MIKAGE の core/config.py ANALYSIS_PORT と同じ）。 */
 export const DEFAULT_PORT = 47632;
 
-export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "text" | "selector" | "goal" | "presence" | "card" | "satStatus" | "imageCards" | "input" | "roulette" | "amida" | "calendar" | "view"
+export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "map3d" | "text" | "selector" | "goal" | "presence" | "card" | "satStatus" | "imageCards" | "input" | "roulette" | "amida" | "calendar" | "view"
   | "obsTrend" | "obsUnusual" | "obsChange" | "obsParts" | "masterCard";
 export const PANEL_KINDS: [PanelKind, string][] = [
-  ["number", "数値"], ["gauge", "ゲージ"], ["table", "表"], ["list", "リスト"], ["details", "詳細"], ["chart", "グラフ"], ["map", "地図"], ["calendar", "カレンダー"], ["text", "文字"], ["selector", "条件"],
+  ["number", "数値"], ["gauge", "ゲージ"], ["table", "表"], ["list", "リスト"], ["details", "詳細"], ["chart", "グラフ"], ["map", "地図"], ["map3d", "3D マップ"], ["calendar", "カレンダー"], ["text", "文字"], ["selector", "条件"],
   ["goal", "目標・見通し"], ["presence", "動静表（MIKAGE）"], ["card", "個体・分類のカード（MIKAGE）"],
   ["satStatus", "衛星の状況（MIKAGE）"], ["imageCards", "画像のカード（MIKAGE）"], ["input", "入力（MIKAGE）"], ["view", "表示（MIKAGE）"],
   ["roulette", "ルーレット"], ["amida", "あみだくじ"],
@@ -109,12 +109,14 @@ export const OBS_KINDS = new Set<PanelKind>(["presence", "card", "obsTrend", "ob
 /** MIKAGE の見せ方の部品（「パネルを追加 ▸ MIKAGE」から。問いは部品が作り、「項目と値を選ぶ」はない。汎用の一覧には出さない）。 */
 export const MIKAGE_VIEWS = new Set<PanelKind>(["satStatus", "imageCards", "input", "view", "masterCard"]);
 export const KIND_LABEL = Object.fromEntries(PANEL_KINDS) as Record<PanelKind, string>;
+/** 地図の種類（位置のある記録・重ねるレイヤー・背景地図を持つ。平面と立体）。 */
+export const MAPS = new Set<PanelKind>(["map", "map3d"]);
 /** 項目の列ごとに集計する種類（ほかは 1 つの値か、記録の一覧）。 */
 const GROUPED = new Set<PanelKind>(["chart", "table"]);
 /** 1 つの値を見せる種類。 */
 export const ONE_VALUE = new Set<PanelKind>(["number", "gauge"]);
 /** 記録の一覧を見せる種類（データから作ると SELECT *。目標・見通しは記録を日時で足す）。 */
-export const RECORDS = new Set<PanelKind>(["map", "list", "details", "goal", "presence", "card", "calendar", "obsTrend", "obsUnusual", "obsChange", "obsParts"]);
+export const RECORDS = new Set<PanelKind>(["map", "map3d", "list", "details", "goal", "presence", "card", "calendar", "obsTrend", "obsUnusual", "obsChange", "obsParts"]);
 
 /** 色の決まりの比べ方。 */
 export type RuleOp = ">" | ">=" | "<" | "<=" | "=" | "!=";
@@ -261,7 +263,7 @@ export const newSelector = (): SelectorSpec => ({ mode: "list", column: "", para
 export type Dock = "" | "top" | "side";
 export const DOCKS: [Dock, string][] = [["", "パネルとして（格子の中）"], ["top", "上の欄"], ["side", "左の欄"]];
 
-/** 地図のパネル: 押したときの属性の窓・凡例。 */
+/** 地図・3D マップのパネル: 押したときの属性の窓・凡例。 */
 export interface MapOpts {
   popup: boolean;
   legend: boolean;
@@ -275,6 +277,41 @@ export interface MapOpts {
   base?: string;
 }
 export const MAP_OPTS: MapOpts = { popup: true, legend: false };
+
+/** 3D マップの見え方: 真ん中の経度・緯度、そこまでの距離（m）、向き（北が 0、時計回り）と、見下ろす角度（°）。 */
+export interface View3d {
+  lon: number;
+  lat: number;
+  dist: number;
+  az: number;
+  el: number;
+}
+/** 3D マップのパネル（レイヤーの高さは LayerSpec の height）。 */
+export interface Map3dOpts {
+  /** 標高を使わない（平らな地面）。 */
+  flat?: boolean;
+  /** 高さの強調（1〜5 倍。なしは 1）。 */
+  up?: number;
+  /** 建物台帳の建物を立てる。 */
+  buildings?: boolean;
+  /** はじめの見え方（なしは、すべての記録が入る範囲）。 */
+  view?: View3d;
+}
+/** 高さの強調の選択肢。 */
+export const UPS = [1, 1.5, 2, 3, 5] as const;
+
+/** 読み込んだ値 → 3D マップの決め方（範囲の外の数は既定に）。 */
+export function map3dOf(v: unknown): Map3dOpts {
+  const o = isObj(v) ? v : {};
+  const w = isObj(o.view) ? o.view : null;
+  const within = (x: unknown, lo: number, hi: number): x is number => typeof x === "number" && x >= lo && x <= hi;
+  const view = w && within(w.lon, -180, 180) && within(w.lat, -85, 85) && within(w.dist, 10, 5e7) && within(w.az, 0, 360) && within(w.el, 0, 90)
+    ? { lon: w.lon, lat: w.lat, dist: w.dist, az: w.az, el: w.el } : null;
+  return {
+    ...(o.flat === true ? { flat: true } : {}), ...(within(o.up, 1, 5) && o.up !== 1 ? { up: o.up } : {}),
+    ...(o.buildings === true ? { buildings: true } : {}), ...(view ? { view } : {}),
+  };
+}
 
 /**
  * 地図のパネルに重ねるレイヤー（パネルの問いの上に、後のものほど上に描く）。レイヤーごとに元（データか自分の問い）・描き方・
@@ -316,7 +353,7 @@ export interface PickSpec {
 export type LinkMode = "filter" | "highlight" | "none";
 export const LINK_MODES: [LinkMode, string][] = [["filter", "絞り込む"], ["highlight", "強調する"], ["none", "連動しない"]];
 /** 既定（地図・カレンダーは強調する、ほかは絞り込む）。 */
-export const defaultLink = (kind: PanelKind): LinkMode => (kind === "map" || kind === "calendar" ? "highlight" : "filter");
+export const defaultLink = (kind: PanelKind): LinkMode => (MAPS.has(kind) || kind === "calendar" ? "highlight" : "filter");
 
 /** データから作るパネルの集計（項目の列ごとに、値の列を件数・合計・平均…で）。 */
 export type Measure = "count" | "sum" | "avg" | "max" | "min" | "median" | "stddev" | "distinct";
@@ -400,6 +437,8 @@ export interface Panel {
   /** 条件のパネルを置くところ（"" は格子の中）。 */
   dock?: Dock;
   mapOpts?: MapOpts;
+  /** 3D マップ。 */
+  map3d?: Map3dOpts;
   /** 説明（題の横の ⓘ で出す）。 */
   note?: string;
   /** このパネルだけの見た目（決めた所だけ全体より優先。dash/look.ts）。 */
@@ -538,7 +577,7 @@ export interface CellRule {
 /** 前の期間と比べられる種類。 */
 export const COMPARED = new Set<PanelKind>(["number", "gauge", "chart", "table"]);
 /** 色のルールを使う種類。 */
-export const RULED = new Set<PanelKind>(["table", "chart", "map"]);
+export const RULED = new Set<PanelKind>(["table", "chart", "map", "map3d"]);
 
 // ---- 条件の組 ----------------------------------------------------------------------------------------
 
@@ -586,7 +625,7 @@ const steps = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "
 
 /** 既定の大きさ（列・段）。 */
 export const DEFAULT_SIZE: Record<PanelKind, [number, number]> = {
-  number: [3, 2], gauge: [3, 3], table: [6, 5], list: [4, 6], details: [4, 5], chart: [6, 5], map: [6, 6], text: [4, 2], selector: [3, 2], goal: [4, 4], presence: [8, 6], card: [4, 6],
+  number: [3, 2], gauge: [3, 3], table: [6, 5], list: [4, 6], details: [4, 5], chart: [6, 5], map: [6, 6], map3d: [8, 8], text: [4, 2], selector: [3, 2], goal: [4, 4], presence: [8, 6], card: [4, 6],
   satStatus: [6, 7], imageCards: [8, 8], input: [5, 7], roulette: [4, 7], amida: [5, 7], calendar: [8, 8], view: [6, 7],
   obsTrend: [6, 6], obsUnusual: [5, 6], obsChange: [6, 6], obsParts: [8, 6], masterCard: [6, 7],
 };
@@ -639,7 +678,8 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
     ...(kind === "gauge" ? { gauge: gaugeOf(v.gauge) } : {}),
     ...(kind === "list" ? { list: listOf(v.list) } : {}),
     ...(kind === "selector" ? { selector: selectorOf(v.selector), dock: DOCKS.some(([k]) => k === v.dock) ? (v.dock as Dock) : "" } : {}),
-    ...(kind === "map" && isObj(v.mapOpts) ? { mapOpts: mapOptsOf(v.mapOpts) } : {}),
+    ...(MAPS.has(kind) && isObj(v.mapOpts) ? { mapOpts: mapOptsOf(v.mapOpts) } : {}),
+    ...(kind === "map3d" ? { map3d: map3dOf(v.map3d) } : {}),
     ...(typeof v.note === "string" && v.note.trim() ? { note: str(v.note, "", MAX_NOTE) } : {}),
     ...(typeof v.empty === "string" && v.empty.trim() ? { empty: str(v.empty, "", 200) } : {}),
     ...(typeof v.stack === "string" && v.stack && kind !== "selector" ? { stack: str(v.stack, "", 64) } : {}),
@@ -719,8 +759,8 @@ export function layersOf(v: unknown[], problems: string[] = [], kind: PanelKind 
 /** レイヤーの問い（データのときに問いがなければ、記録をそのまま）。 */
 export const layerText = (l: MapLayer): string => l.text.trim() ? l.text : l.data ? `SELECT * FROM ${quoteName(l.data)}` : "";
 
-/** 重ねるレイヤーを持つ種類（地図・カレンダー）。 */
-export const LAYERED = new Set<PanelKind>(["map", "calendar"]);
+/** 重ねるレイヤーを持つ種類（地図・3D マップ・カレンダー）。 */
+export const LAYERED = new Set<PanelKind>(["map", "map3d", "calendar"]);
 
 /** 地図・カレンダーのパネルに重ねたレイヤー → ダッシュボードの動きで扱うパネル（id は <パネル>~<レイヤー>）。 */
 export function layerPanel(host: Panel, l: MapLayer): Panel {
@@ -968,8 +1008,8 @@ export function measureName(b: BuildSpec): string {
 export function buildSql(kind: PanelKind, data: string, b: BuildSpec | null): string {
   const t = quoteName(data);
   // 空間の集計: 面ごとに（地図は面の形も）
-  if (b?.spatial && b.group && (GROUPED.has(kind) || kind === "map")) {
-    return spatialSql(data, b.group, b.spatial, measureName({ ...b, metric: "" }), spatialAgg(b.measure, b.of), kind === "map");
+  if (b?.spatial && b.group && (GROUPED.has(kind) || MAPS.has(kind))) {
+    return spatialSql(data, b.group, b.spatial, measureName({ ...b, metric: "" }), spatialAgg(b.measure, b.of), MAPS.has(kind));
   }
   if (RECORDS.has(kind) || !b || (kind === "table" && !b.group) || (kind === "chart" && b.records)) return `SELECT * FROM ${t}`;
   const m = b.metric ? `指標(${JSON.stringify(b.metric)})` : b.measure === "count" || !b.of ? "COUNT(*)" : MEASURE_SQL[b.measure](quoteName(b.of));
@@ -1015,7 +1055,7 @@ export function buildChart(b: BuildSpec, keep: NoteChart | null = null): NoteCha
 
 /** データから作るパネルの題の見当（「種類ごとの件数」「件数」）。 */
 export function buildTitle(kind: PanelKind, data: string, b: BuildSpec): string {
-  if (kind === "map" || kind === "calendar") return data;
+  if (MAPS.has(kind) || kind === "calendar") return data;
   if (kind === "chart" && b.records) return `${data}のグラフ`;
   if (kind === "details") return `${data}の詳細`;
   if (kind === "list" || (kind === "table" && !b.group)) return `${data}の一覧`;

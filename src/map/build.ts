@@ -54,8 +54,14 @@ const num = (v: unknown): number | null => {
   return null;
 };
 
-/** 位置の列の値 → 形（読めなければ null）。 */
-export function geometryOf(place: Place, row: unknown[], idx: (c: string) => number, areas?: AreaShapes): Geometry | null {
+/** 高さ（Z）のある WKT（POINT Z (…) など）。 */
+const HAS_Z = /^\s*[A-Z]+\s*ZM?\s*\(/i;
+/** 高さを除いた WKT（2D の地図は高さを使わない）。 */
+const flatWkt = (v: string): string => (HAS_Z.test(v)
+  ? v.replace(/^(\s*[A-Z]+)\s*ZM?/i, "$1 ").replace(/(-?[\d.]+(?:e[-+]?\d+)?\s+-?[\d.]+(?:e[-+]?\d+)?)(?:\s+-?[\d.]+(?:e[-+]?\d+)?)+/gi, "$1") : v);
+
+/** 位置の列の値 → 形（読めなければ null）。z: 高さも（3D マップ。座標が [x, y, z] になる）。 */
+export function geometryOf(place: Place, row: unknown[], idx: (c: string) => number, areas?: AreaShapes, z = false): Geometry | null {
   if (place.kind === "lonlat") {
     const lon = num(row[idx(place.lon)]);
     const lat = num(row[idx(place.lat)]);
@@ -71,7 +77,7 @@ export function geometryOf(place: Place, row: unknown[], idx: (c: string) => num
   }
   if (typeof v !== "string") return null;
   try {
-    const g = wkt.readGeometry(v, IN);
+    const g = wkt.readGeometry(z ? v : flatWkt(v), IN);
     return g && !isEmpty(g.getExtent()) ? g : null;
   } catch {
     return null;
@@ -104,8 +110,8 @@ function scaleOf(spec: LayerSpec, rows: unknown[][], idx: (c: string) => number)
   return categoryScale(values, spec.icons);
 }
 
-/** 層を作る。 */
-export function build(spec: LayerSpec, data: LayerData, areas?: AreaShapes): Built {
+/** 層を作る。z: 形の高さ（Z）も持つ（3D マップ）。 */
+export function build(spec: LayerSpec, data: LayerData, areas?: AreaShapes, z = false): Built {
   const cols = new Map(data.columns.map((c, i) => [c, i]));
   const idx = (c: string) => cols.get(c) ?? -1;
   const ti = spec.time ? idx(spec.time) : -1;
@@ -139,7 +145,7 @@ export function build(spec: LayerSpec, data: LayerData, areas?: AreaShapes): Bui
 
   if (spec.draw === "heat" || spec.draw === "grid") {
     data.rows.forEach((r, i) => {
-      const g = geometryOf(spec.place, r, idx, areas);
+      const g = geometryOf(spec.place, r, idx, areas, z);
       if (!g) return void skipped++;
       const [x, y] = centerOf(g);
       extend(extent, [x, y, x, y]);
@@ -148,8 +154,8 @@ export function build(spec: LayerSpec, data: LayerData, areas?: AreaShapes): Bui
     });
   } else if (spec.draw === "pair") {
     data.rows.forEach((r, i) => {
-      const a = geometryOf(spec.place, r, idx, areas);
-      const b = spec.place2 ? geometryOf(spec.place2, r, idx, areas) : null;
+      const a = geometryOf(spec.place, r, idx, areas, z);
+      const b = spec.place2 ? geometryOf(spec.place2, r, idx, areas, z) : null;
       if (!a || !b) return void skipped++;
       const [ca, cb] = [centerOf(a), centerOf(b)];
       for (const [x, y] of [ca, cb]) extend(extent, [x, y, x, y]);
@@ -159,7 +165,7 @@ export function build(spec: LayerSpec, data: LayerData, areas?: AreaShapes): Bui
     // 個体ごとに時刻の順につなぐ。間が空いたところ（ふだんの間隔の 3 倍より長い）は点線
     const groups = new Map<string, { xy: [number, number]; t: number | null; i: number }[]>();
     data.rows.forEach((r, i) => {
-      const g = geometryOf(spec.place, r, idx, areas);
+      const g = geometryOf(spec.place, r, idx, areas, z);
       if (!g) return void skipped++;
       const xy = centerOf(g);
       extend(extent, [xy[0], xy[1], xy[0], xy[1]]);
@@ -178,7 +184,7 @@ export function build(spec: LayerSpec, data: LayerData, areas?: AreaShapes): Bui
         const b = list[k];
         const r = data.rows[b.i];
         const gap = usual > 0 && a.t !== null && b.t !== null && b.t - a.t > 3 * usual;
-        features.push(new Feature({ geometry: lineBetween(a.xy, b.xy), ...props(r, b.i, b.t), t0: a.t, gap, seg: true }));
+        features.push(new Feature({ geometry: lineBetween(a.xy, b.xy), ...props(r, b.i, b.t), t0: a.t, gap, seg: true, from: a.i }));
       }
       for (const p of list) features.push(new Feature({ geometry: new Point(p.xy), ...props(data.rows[p.i], p.i, p.t), vertex: true, who }));
     }
@@ -186,7 +192,7 @@ export function build(spec: LayerSpec, data: LayerData, areas?: AreaShapes): Bui
     // 画像のクイックルック: フットプリントの面と、サムネイルを貼る四隅（地図の座標）。上の行ほど上に描く（新しい順の問いなら新しい画像が上）
     for (let i = data.rows.length - 1; i >= 0; i--) {
       const r = data.rows[i];
-      const g = geometryOf(spec.place, r, idx, areas);
+      const g = geometryOf(spec.place, r, idx, areas, z);
       if (!g) {
         skipped++;
         continue;
@@ -203,7 +209,7 @@ export function build(spec: LayerSpec, data: LayerData, areas?: AreaShapes): Bui
     const byRow = new Map(obsList.map((o) => [o.i, o]));
     data.rows.forEach((r, i) => {
       const o = byRow.get(i);
-      let g = o ? geometryOf(spec.place, r, idx, areas) : null;
+      let g = o ? geometryOf(spec.place, r, idx, areas, z) : null;
       if (!g || !o) return void skipped++;
       if (!(g instanceof Point)) g = new Point(centerOf(g));
       const [lon, lat] = toLonLat((g as Point).getCoordinates());
@@ -219,7 +225,7 @@ export function build(spec: LayerSpec, data: LayerData, areas?: AreaShapes): Bui
     });
   } else {
     data.rows.forEach((r, i) => {
-      let g = geometryOf(spec.place, r, idx, areas);
+      let g = geometryOf(spec.place, r, idx, areas, z);
       if (!g) return void skipped++;
       if (spec.draw === "point" && !(g instanceof Point) && !(g instanceof MultiPoint)) g = new Point(centerOf(g));
       extend(extent, g.getExtent());
