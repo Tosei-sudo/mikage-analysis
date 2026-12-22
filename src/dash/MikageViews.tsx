@@ -10,6 +10,7 @@ import { status } from "../core/esri.js";
 import { mikage } from "../core/mikage";
 import { nameKey } from "../sql/text";
 import { valueText } from "../core/zone";
+import { pushAll } from "../many";
 import type { Answer } from "../ui/sql/state";
 import * as sql from "../ui/sql/state";
 import * as masters from "./masters";
@@ -54,7 +55,7 @@ function loadShots(force = false): Promise<void> {
     const failed: string[] = [];
     for (const t of texts) {
       try {
-        rows.push(...(await sql.query("sql", t, {})).rows as unknown[][]);
+        pushAll(rows, (await sql.query("sql", t, {})).rows as unknown[][]);
       } catch (e) {
         failed.push((e as Error).message);
       }

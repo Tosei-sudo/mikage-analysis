@@ -1,6 +1,6 @@
 // 建物の立体の色と三角形（Three.js と Canvas の両方が使う）。色は MIKAGE の「立体」タブ（ui/building_view.py の COLORS）と同じ:
 // 屋根・壁・床、開口部の板（開いた口は暗く、閉じた・不明の窓はガラス、扉は茶）。周りの建物は地の色に寄せて淡く。DOM なし。
-import type { Face, P3 } from "./shape";
+import type { Face, FaceKind, P3 } from "./shape";
 import { triangulate3d } from "./shape";
 import type { Shown } from "./scene";
 
@@ -55,11 +55,8 @@ export function rgbOf(color: string): [number, number, number] {
 export const mix = (a: [number, number, number], b: [number, number, number], t: number): [number, number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 export const cssOf = (c: [number, number, number]) => `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`;
 
-/** 建物の三角形（位置 9 つずつ・色 9 つずつ）。周りの建物は淡く。 */
-export function trianglesOf(s: Shown, p: Palette, around: boolean): { positions: number[]; colors: number[] } {
-  const positions: number[] = [];
-  const colors: number[] = [];
-  const bg = rgbOf(p.bg);
+/** 面ごとの三角形（面の点と、点の番号の 3 つ組）。三角形にできない面は飛ばす。 */
+function eachFace(s: Shown, take: (f: Face, pts: P3[], tris: [number, number, number][]) => void): void {
   for (const f of s.faces) {
     const rings = f.rings.filter((r) => r.length >= 3);
     if (!rings.length) continue;
@@ -69,7 +66,37 @@ export function trianglesOf(s: Shown, p: Palette, around: boolean): { positions:
     } catch {
       continue;
     }
-    const pts = rings.flat();
+    take(f, rings.flat(), tris);
+  }
+}
+
+/** 面の種類（meshOf の kind の番号の順）。 */
+export const KINDS: FaceKind[] = ["roof", "wall", "floor", "opening"];
+
+/** 建物の三角形（頂点ごとに、位置 3 つと面の種類の番号）。色はあとから種類で付ける（3D マップ。覚えておくので小さく持つ）。 */
+export function meshOf(s: Shown): { at: Float32Array; kind: Uint8Array } {
+  const list: { k: number; pts: P3[]; tris: [number, number, number][] }[] = [];
+  let n = 0;
+  eachFace(s, (f, pts, tris) => {
+    list.push({ k: KINDS.indexOf(f.kind), pts, tris });
+    n += tris.length * 3;
+  });
+  const at = new Float32Array(n * 3);
+  const kind = new Uint8Array(n);
+  let v = 0;
+  for (const { k, pts, tris } of list) for (const t of tris) for (const i of t) {
+    at.set(pts[i], v * 3);
+    kind[v++] = k;
+  }
+  return { at, kind };
+}
+
+/** 建物の三角形（位置 9 つずつ・色 9 つずつ）。周りの建物は淡く。 */
+export function trianglesOf(s: Shown, p: Palette, around: boolean): { positions: number[]; colors: number[] } {
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const bg = rgbOf(p.bg);
+  eachFace(s, (f, pts, tris) => {
     let c = rgbOf(faceColor(f, p));
     if (around) c = mix(c, bg, AROUND_FADE);
     for (const t of tris) {
@@ -79,7 +106,7 @@ export function trianglesOf(s: Shown, p: Palette, around: boolean): { positions:
         colors.push(c[0], c[1], c[2]);
       }
     }
-  }
+  });
   return { positions, colors };
 }
 

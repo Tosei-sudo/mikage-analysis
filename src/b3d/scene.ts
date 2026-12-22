@@ -3,6 +3,7 @@
 // 屋根の形があれば数値から、なければいちばん詳しい（LOD の大きい）3D の行をそのまま、なければ外形と高さの箱。解体済み・高さの
 // ないものは出さない。変更記録（TBL_BUILDING_CHANGE）から、ある変更の前と後の値に戻した建物も作る（変化の前後）。
 // 座標は場面の真ん中（選んだ建物の真ん中）のまわりの m、z は建物の足元から。DOM なし（単体テストが読む）。
+import { leastOf, mostOf } from "../many";
 import type { Polygon } from "./patches";
 import {
   type Door, type Face, type FaceKind, type P2, type P3, DIRECTED, frameOf, localOf, newell, onWall, outlineRings, shapeKey, volumeFaces,
@@ -90,6 +91,7 @@ export function defaultRise(outer: P2[]): number {
 }
 
 const allPoints = (polygons: Polygon[]) => polygons.flatMap((poly) => poly.flat());
+const zOf = (p: P3) => p[2];
 
 /** いちばん詳しい（LOD の大きい）面のある 3D の行（同じなら先のもの）。 */
 export function shownRow(rows: ThreeDRow[]): ThreeDRow | null {
@@ -100,7 +102,7 @@ export function shownRow(rows: ThreeDRow[]): ThreeDRow | null {
 
 /** 3D の行の足元（地面の z）: いちばん低い点から 0.5 m 以内なら BASE、でなければその点。 */
 function footOf(row: ThreeDRow): number {
-  const low = Math.min(...allPoints(row.polygons).map((p) => p[2]));
+  const low = leastOf(allPoints(row.polygons), zOf);
   return row.base !== null && Math.abs(row.base - low) < 0.5 ? row.base : low;
 }
 
@@ -108,15 +110,14 @@ function footOf(row: ThreeDRow): number {
 export function liftRoof(polygons: Polygon[], low: number, height: number): Polygon[] {
   const pts = allPoints(polygons);
   if (!pts.length) return polygons;
-  const top = Math.max(...pts.map((p) => p[2]));
+  const top = mostOf(pts, zOf);
   let delta = height - (top - low);
   if (Math.abs(delta) < LIFT_MIN) return polygons;
-  const roofs = polygons.filter((poly) => poly.length && poly[0].length >= 3 && Math.abs(newell(poly[0])[2]) > 0.3 && Math.min(...poly[0].map((q) => q[2])) > low + 0.3)
+  const roofs = polygons.filter((poly) => poly.length && poly[0].length >= 3 && Math.abs(newell(poly[0])[2]) > 0.3 && leastOf(poly[0], zOf) > low + 0.3)
     .flatMap((poly) => poly[0].map((p) => p[2]));
-  const eave = roofs.length ? Math.min(...roofs) : top;
+  const eave = roofs.length ? leastOf(roofs, (z) => z) : top;
   const cut = eave - 0.05;
-  const below = pts.map((p) => p[2]).filter((z) => z < cut);
-  const floor = Math.max(low, ...below.filter((z) => z > low + 0.05)) + 0.3;
+  const floor = Math.max(low, mostOf(pts, (p) => (p[2] < cut && p[2] > low + 0.05 ? p[2] : -Infinity))) + 0.3;
   delta = Math.max(delta, floor - eave);
   if (Math.abs(delta) < LIFT_MIN) return polygons;
   return polygons.map((poly) => poly.map((ring) => ring.map((p): P3 => [p[0], p[1], p[2] >= cut ? p[2] + delta : p[2]])));
@@ -133,7 +134,7 @@ function inXy(x: number, y: number, ring: readonly (readonly number[])[]): boole
 
 function zAt(ring: readonly P3[], x: number, y: number): number {
   const n = newell(ring);
-  if (Math.abs(n[2]) < 1e-9) return Math.max(...ring.map((p) => p[2]));
+  if (Math.abs(n[2]) < 1e-9) return mostOf(ring, zOf);
   const p = ring[0];
   return p[2] - (n[0] * (x - p[0]) + n[1] * (y - p[1])) / n[2];
 }
@@ -144,11 +145,17 @@ function zAt(ring: readonly P3[], x: number, y: number): number {
  */
 export function kindsOf(polygons: Polygon[]): FaceKind[] {
   const flat = polygons.map((poly) => Math.abs(newell(poly[0])[2]) > 0.3);
-  const covers = flat.filter(Boolean).length <= MOST_COVER ? polygons.map((poly, j) => [j, poly[0]] as const).filter(([j]) => flat[j]) : [];
+  // 重なりは、まず外の輪の平面の範囲（西・南・東・北）で外す（複雑な建物は面の数の 2 乗だけ調べるので）
+  const covers = flat.filter(Boolean).length <= MOST_COVER ? polygons.flatMap((poly, j) => {
+    if (!flat[j]) return [];
+    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [x, y] of poly[0]) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+    return [{ j, ring: poly[0], x0, y0, x1, y1 }];
+  }) : [];
   return polygons.map((poly, i): FaceKind => {
     if (!flat[i]) return "wall";
     const ring = poly[0];
-    if (Math.max(...ring.map((p) => p[2])) < 0.3) return "floor";
+    if (mostOf(ring, zOf) < 0.3) return "floor";
     if (!covers.length) return "roof";
     const xy = ring.map((p): P2 => [p[0], p[1]]);
     const cx = xy.reduce((s, p) => s + p[0], 0) / xy.length;
@@ -160,7 +167,7 @@ export function kindsOf(polygons: Polygon[]): FaceKind[] {
     let under = 0;
     for (const [qx, qy] of probes) {
       const z = zAt(ring, qx, qy);
-      if (covers.some(([j, other]) => j !== i && inXy(qx, qy, other) && zAt(other, qx, qy) > z + 0.3)) under++;
+      if (covers.some((o) => o.j !== i && qx >= o.x0 && qx <= o.x1 && qy >= o.y0 && qy <= o.y1 && inXy(qx, qy, o.ring) && zAt(o.ring, qx, qy) > z + 0.3)) under++;
     }
     return under * 2 > probes.length ? "floor" : "roof";
   });
@@ -196,7 +203,7 @@ export function shownOf(b: LedgerBuilding, rows: ThreeDRow[], openings: OpeningR
     if (b.height && row.source.startsWith(MIKAGE_SOURCE)) polygons = liftRoof(polygons, 0, b.height);
     const kinds = kindsOf(polygons);
     const faces: Face[] = polygons.map((rings, k) => ({ kind: kinds[k], rings }));
-    const top = Math.max(...allPoints(polygons).map((p) => p[2]));
+    const top = mostOf(allPoints(polygons), zOf);
     return { ...none(`3D の表（${row.source || "出典なし"}）`), faces: [...faces, ...boards(openings, toLocal)], lod: row.lod, top: Math.round(top * 100) / 100 };
   }
   if (outer.length < 3) return none("なし（外形なし）");
@@ -206,8 +213,8 @@ export function shownOf(b: LedgerBuilding, rows: ThreeDRow[], openings: OpeningR
   let height = b.height;
   if (height === null) {
     const tops = rows.filter((r) => r.polygons.length).map((r) => {
-      const z = allPoints(r.polygons).map((p) => p[2]);
-      return Math.max(...z) - Math.min(...z);
+      const pts = allPoints(r.polygons);
+      return mostOf(pts, zOf) - leastOf(pts, zOf);
     });
     height = tops.length ? Math.round(Math.max(...tops) * 100) / 100 : b.levels ? b.levels * LEVEL_M + rise : HEIGHT;
   }

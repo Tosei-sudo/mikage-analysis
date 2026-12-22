@@ -2,6 +2,7 @@
 import * as cache from "./cache";
 import { AnalysisError, Column, localText } from "./engine";
 import { SHAPE, fold } from "./text";
+import { pushAll } from "../many";
 import { project, readThisSession, workTable } from "../work/store";
 
 /** 1 回の IN (…) に入れる値の数（Oracle は 1,000 まで）。 */
@@ -211,7 +212,7 @@ async function pagesAfter(client: Client, url: string, base: Record<string, stri
     if (!features.length || !more) break;
     if (!ids.length || (last !== null && Math.max(...ids) <= last)) {
       // 続きを決める OBJECTID がない（順でない）: 残りは位置で読む。
-      out.push(...(await pagesFrom(client, url, { ...params, where }, out.length, size, limit, check)));
+      pushAll(out, await pagesFrom(client, url, { ...params, where }, out.length, size, limit, check));
       break;
     }
     last = Math.trunc(Math.max(...ids));

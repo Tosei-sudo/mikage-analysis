@@ -10,6 +10,7 @@
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { cellText } from "../../sql/csv";
 import { msOfText } from "../../core/zone";
+import { leastOf, mostOf } from "../../many";
 
 export type MoreKind = "timeline" | "sankey" | "treemap" | "sunburst" | "box" | "radar" | "funnel";
 export const MORE_KINDS: [MoreKind, string][] = [
@@ -374,7 +375,7 @@ function timelineOf(columns: string[], rows: SqlValue[][], view: number[], spec:
     items.push({ lane, start: x.start, end: x.end, group: split ? groupAt.get(x.group) ?? otherAt : 0, rows: [x.row] });
   }
   const ends = items.flatMap((i) => [i.start, i.end ?? i.start]);
-  let tlo = Math.min(...ends, frame?.tlo ?? Infinity), thi = Math.max(...ends, frame?.thi ?? -Infinity);
+  let tlo = Math.min(leastOf(ends, (t) => t), frame?.tlo ?? Infinity), thi = Math.max(mostOf(ends, (t) => t), frame?.thi ?? -Infinity);
   if (!Number.isFinite(tlo)) [tlo, thi] = [0, 1];
   if (tlo === thi) { tlo -= time ? 43_200_000 : 0.5; thi += time ? 43_200_000 : 0.5; }
   const notes = [skipped ? `始まりのない ${skipped} 行は表示なし` : "", more > 0 ? `先頭の ${MAX_LANES} 行（他 ${more} 行は表で確認）` : ""].filter(Boolean);
