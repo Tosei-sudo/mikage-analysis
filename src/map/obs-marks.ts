@@ -48,9 +48,9 @@ function rgba(hex: string, a: number): string {
 
 /**
  * 観測記録の印の形（OpenLayers の Style の並び）。color: 大分類の色、sel: 選んでいる、alpha: 薄く（ほかを選んでいるとき 0.3）、
- * ink: 選んだ印の縁の色、resolution: 今の縮尺（寄っているときだけ名札）。
+ * ink: 選んだ印の縁の色、resolution: 今の縮尺（寄っているときだけ名札）、names: 名札を出すか（ラベルを決めた層は labels.ts が出す）。
  */
-export function obsMarkStyles(f: FeatureLike, color: string, sel: boolean, alpha: number, ink: string, resolution: number): Style[] {
+export function obsMarkStyles(f: FeatureLike, color: string, sel: boolean, alpha: number, ink: string, resolution: number, names = true): Style[] {
   const m = f.get("obs") as ObsMark | undefined;
   const at = f.getGeometry() as Point;
   if (!m) return [new Style({ image: new CircleStyle({ declutterMode: "none", radius: 6, fill: new Fill({ color: rgba(color, alpha) }), stroke: new Stroke({ color: "#fff", width: 1.5 }) }) })];
@@ -100,7 +100,7 @@ export function obsMarkStyles(f: FeatureLike, color: string, sel: boolean, alpha
     out.push(new Style({ geometry: at, image: diamond(new Stroke({ color: white, width: 5 })), zIndex: z + 1 }));
     out.push(new Style({ geometry: at, image: diamond(new Stroke({ color: c, width: 3 })), zIndex: z + 1 }));
   }
-  if (m.label && (sel || resolution <= LABEL_RESOLUTION)) {
+  if (names && m.label && (sel || resolution <= LABEL_RESOLUTION)) {
     out.push(new Style({
       geometry: at,
       text: new Text({

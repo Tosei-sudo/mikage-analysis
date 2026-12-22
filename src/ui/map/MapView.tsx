@@ -17,6 +17,7 @@ import { histogram, timeLabel, DAY } from "../../map/time";
 import * as sql from "../sql/state";
 import * as ms from "./state";
 import * as ctl from "./ctl";
+import { LabelControls } from "./LabelControls";
 import { addToNote } from "../sql/Side";
 import { AnalysisPanel } from "./Analysis";
 import * as an from "./analysis";
@@ -173,7 +174,9 @@ function LayerEdit({ layer }: { layer: ms.MapLayer }) {
       <Row label="描き方">
         <NativeSelect size="sm" containerClassName="w-full" value={s.draw} onChange={(e) => {
           const draw = e.target.value as LayerSpec["draw"];
-          set({ draw, place2: draw === "pair" ? s.place2 ?? s.place : s.place2, colorMode: draw === "area" && s.color && nums.includes(s.color) ? "value" : s.colorMode });
+          set({ draw, place2: draw === "pair" ? s.place2 ?? s.place : s.place2, colorMode: draw === "area" && s.color && nums.includes(s.color) ? "value" : s.colorMode,
+            // 格子のラベルはマスの値、ほかは列の値（行き来したら外す）
+            ...((draw === "grid") !== (s.draw === "grid") ? { label: undefined } : {}) });
         }}>
           {DRAW_ORDER.map((d) => <NativeSelectOption key={d} value={d}>{DRAW_LABEL[d]}</NativeSelectOption>)}
         </NativeSelect>
@@ -228,6 +231,11 @@ function LayerEdit({ layer }: { layer: ms.MapLayer }) {
             </Row>
           ) : null}
         </>
+      ) : null}
+      {s.draw !== "heat" ? (
+        <FieldRow label="ラベル" labelWidth="4.5rem">
+          <LabelControls key={s.draw} spec={s} columns={others} onChange={(label) => set({ label })} />
+        </FieldRow>
       ) : null}
       <Row label="不透明度"><Range label="不透明度" min={0.1} max={1} step={0.05} value={s.opacity} onChange={(v) => set({ opacity: v })} /><span className="w-12 text-right tabular-nums">{Math.round(s.opacity * 100)}%</span></Row>
       <Bar className="mt-1 gap-1">

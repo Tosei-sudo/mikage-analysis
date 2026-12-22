@@ -1,13 +1,14 @@
 // 地図のパネルの描き方・重ねるレイヤー・更新の間隔（パネルの編集の中）。
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Check, FieldRow, Note } from "@/components/app";
-import { DRAW_LABEL, columnRoles, drawAs, type DrawKind, type LayerSpec } from "../map/spec";
+import { DRAW_LABEL, autoLayer, columnRoles, drawAs, type DrawKind, type LayerSpec } from "../map/spec";
 import { QL_ORDERS, type QlOrder } from "../map/quicklook";
+import { LabelControls } from "../ui/map/LabelControls";
 import * as sql from "../ui/sql/state";
 import {
   LAYER_SEP, LINK_MODES, MAX_LAYERS, RELOAD_SECONDS, TICK_SECONDS, everyText, layerText,
@@ -45,7 +46,7 @@ const DRAWS: DrawKind[] = ["point", "track", "area", "heat", "grid",
 /** 面は線の形（衛星の軌跡など）もそのまま描く。 */
 const drawLabel = (k: DrawKind) => (k === "area" ? "面・線（形のまま）" : DRAW_LABEL[k]);
 
-/** 描き方（1 つの層: 形・色分け・まとめる列）。層が 2 つ以上のときは名前と「自動に戻す」だけ。 */
+/** 描き方（1 つの層: 形・色分け・まとめる列）とラベル。層が 2 つ以上のときは名前と「自動に戻す」だけ。 */
 export function DrawFields({ map, title, answer, onChange, note, labelWidth }: {
   map: LayerSpec[]; title: string; answer: sql.Answer | null; onChange: (map: LayerSpec[]) => void; note?: string; labelWidth?: string;
 }) {
@@ -64,7 +65,11 @@ export function DrawFields({ map, title, answer, onChange, note, labelWidth }: {
   const nums = new Set(columnRoles(columns, rows).num);
   const cols = columns.filter((c) => !/^SHAPE$/i.test(c));
   const put = (patch: Partial<LayerSpec>) => spec && onChange([{ ...spec, ...patch }]);
+  // 描き方が自動のときにラベルを決めたら、今の結果に合わせた描き方に決める
+  const auto = useMemo(() => (map.length || !answer ? null : autoLayer(title || "結果", columns, rows)), [map.length, answer, title]);
+  const now = spec ?? (typeof auto === "string" ? undefined : auto ?? undefined);
   return (
+    <>
     <FieldRow label="描き方" note={problem || note} labelWidth={labelWidth}>
       <NativeSelect size="sm" value={spec?.draw ?? ""} aria-label="描き方" disabled={!spec && !columns.length} onChange={(e) => {
         const v = e.target.value as DrawKind | "";
@@ -99,6 +104,15 @@ export function DrawFields({ map, title, answer, onChange, note, labelWidth }: {
       ) : null}
       {!spec && !columns.length ? <Note>「試しに実行」で列を読むと選べる</Note> : null}
     </FieldRow>
+    {now && now.draw !== "heat" ? (
+      <FieldRow label="ラベル" labelWidth={labelWidth}>
+        <LabelControls spec={now} columns={cols} onChange={(label) => {
+          const { label: _had, ...rest } = now;
+          onChange([label ? { ...rest, label } : rest]);
+        }} />
+      </FieldRow>
+    ) : null}
+    </>
   );
 }
 

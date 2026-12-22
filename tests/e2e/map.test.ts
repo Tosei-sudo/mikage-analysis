@@ -107,6 +107,40 @@ describe("地図", () => {
     await page.click(".timeBand button:has-text('すべての時間')");
   });
 
+  it("ラベル: 線（動き）は個体のいちばん新しい位置に、時間で絞ればその中のいちばん新しい位置に。点・まとめた点・格子にも", async () => {
+    const name = (await specs())[1].name;
+    const texts = () => page.evaluate((n) => (window as unknown as Win).__analysis.mapCtl.labelTexts(n) as string[], name);
+    const pick = page.getByLabel("ラベル", { exact: true });
+    expect(await texts()).toEqual([]);
+    await pick.selectOption({ label: "ID" });
+    expect((await texts()).sort()).toEqual(["M0", "M1", "M2"]);
+    await pick.selectOption({ label: "書式で決める…" });
+    await page.fill("input[aria-label=ラベルの書式]", "{ID}: {N}");
+    expect((await texts()).sort()).toEqual(["M0: 117", "M1: 118", "M2: 119"]);
+    // 始めの 1 日だけ
+    await page.evaluate(() => { const m = (window as unknown as Win).__analysis.map; m.timeWindow.value = [Date.UTC(2026, 9, 31), Date.UTC(2026, 10, 1, 12)]; });
+    const early = (await texts()).map((t) => Number(t.split(": ")[1]));
+    expect(early).toHaveLength(3);
+    expect(Math.max(...early)).toBeLessThan(40);
+    await page.click(".timeBand button:has-text('すべての時間')");
+    // 点にしても残る。まとめた点は、1 つだけの点に
+    await page.selectOption(".layerEdit label:has-text('描き方') select", "point");
+    const all = (await texts()).length;
+    expect(all).toBe(120);
+    await page.getByLabel("近い点を件数で集約").check();
+    await page.waitForTimeout(400);
+    expect((await texts()).length).toBeLessThan(all);
+    await page.getByLabel("近い点を件数で集約").uncheck();
+    // 格子は列のラベルを外し、マスの値を選べる
+    await page.selectOption(".layerEdit label:has-text('描き方') select", "grid");
+    expect((await specs())[1].label).toBeUndefined();
+    await pick.selectOption({ label: "マスの値" });
+    expect((await texts()).reduce((a, t) => a + Number(t), 0)).toBe(120);
+    await pick.selectOption({ label: "なし" });
+    expect(await texts()).toEqual([]);
+    await page.selectOption(".layerEdit label:has-text('描き方') select", "track");
+  });
+
   it("点を押すと、その行を結果の表でも選ぶ（指すと行の値が出る）", async () => {
     await page.selectOption(".layerEdit label:has-text('描き方') select", "point");
     await page.click(".mapBar button:has-text('全体を表示')");

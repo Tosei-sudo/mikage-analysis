@@ -35,6 +35,7 @@ import type Layer from "ol/layer/Layer";
 import { build, radiusOf, type AreaShapes, type Built, type LayerData } from "../map/build";
 import { LABEL_RESOLUTION, obsMarkStyles } from "../map/obs-marks";
 import { stillLayer, topmost } from "../map/still";
+import { cellText, labelLayer, labelText } from "../map/labels";
 import { GlMarks } from "../map/gl-marks";
 import { drawWay, useGl } from "../map/gpu";
 import { quicklookStyles } from "../map/quicklook";
@@ -65,6 +66,19 @@ function colors(): { surface: string; ink: string } {
 const surface = () => colors().surface;
 const ink = () => colors().ink;
 
+/** パネルの文字の倍率（CSS の変数 --fs。なければ 1。色と同じく、1 回の描画の間は読み直さない）。 */
+const scales = new Map<HTMLElement, number>();
+function textScale(el: HTMLElement | null | undefined): number {
+  if (!el) return 1;
+  let v = scales.get(el);
+  if (v === undefined) {
+    v = Number(getComputedStyle(el).getPropertyValue("--fs")) || 1;
+    if (!scales.size) queueMicrotask(() => scales.clear());
+    scales.set(el, v);
+  }
+  return v;
+}
+
 let probe: CanvasRenderingContext2D | null = null;
 const rgbaKept = new Map<string, string>();
 /** CSS の色 → rgba(…)（不透明度を掛ける）。 */
@@ -92,6 +106,8 @@ function rgbaOf(color: string, alpha: number): string {
 }
 
 type LookOf = (f: FeatureLike, resolution: number) => Style | Style[];
+/** ラベルの層の重なりの始まり（印の層より上）。 */
+const LABELS_Z = 5000;
 /** この件数から、GPU のある PC では WebGL で描く（少なければ Canvas で足りる）。 */
 const GL_FROM = 1000;
 
@@ -619,7 +635,8 @@ export class PanelMap {
       return true;
     };
     // 記録の層だけ調べる（背景地図のベクトルタイルまで調べると、マウスを動かすだけで重い）
-    const mine = new Set<Layer>(this.allLayers());
+    // （ラベルの文字は押せない。下の印・面を押したことになる）
+    const mine = new Set<Layer>(this.allLayers().filter((l) => !l.get("label")));
     this.map.forEachFeatureAtPixel(pixel, (f, layer) => take(f, layer), { hitTolerance: 4, layerFilter: (l) => mine.has(l) });
     // WebGL の層は自分で調べる（上にある層が勝つ）
     const at = this.map.getCoordinateFromPixel(pixel) as number[] | null;
@@ -671,7 +688,7 @@ export class PanelMap {
       const had = this.groups.get(input.key);
       const g = had && had.source === input ? had : this.draw(input, had);
       // 後の組ほど上に（組の中は決めた順）
-      g.layers.forEach((l, i) => l.setZIndex(gi * 100 + i));
+      stack(g, gi);
       next.set(input.key, g);
     });
     this.groups = next;
@@ -706,6 +723,7 @@ export class PanelMap {
         this.map.addLayer(l);
       };
       let layer: Layer;
+      let tags: Layer | null = null;
       if (spec.draw === "heat") {
         const max = built.points.reduce((m, p) => Math.max(m, Math.abs(p[3])), 1e-9);
         layer = heatLayer({ points: () => built.points.map((p) => [p[0], p[1], spec.weight ? Math.abs(p[3]) / max : 1]), radius: () => spec.radius, opacity: () => 1 }) as unknown as Layer;
@@ -714,12 +732,14 @@ export class PanelMap {
         const cells = binPoints(built.points.map((p) => [p[0], p[1], p[2], p[3]]), spec.cell, spec.cellShape, spec.weight ? spec.agg : "count");
         const scale = valueScale(cells.map((c) => c.value));
         g.legend.push({ name: name(spec.name), items: scale.legend });
-        layer = stillLayer(cells.map((c) => new Feature({ geometry: new Polygon([c.ring]), rows: c.rows, value: c.value, g: key })), (f) => {
+        const shapes = cells.map((c) => new Feature({ geometry: new Polygon([c.ring]), rows: c.rows, value: c.value, g: key }));
+        layer = stillLayer(shapes, (f) => {
           const sel = this.groups.get(key)?.input.selected ?? new Set<number>();
           const any = sel.size > 0 && (f.get("rows") as number[]).some((i) => sel.has(i));
           const fill = rgba(scale.color(f.get("value")) ?? OTHER, sel.size && !any ? 0.3 : 0.78);
           return this.kept(`cell|${fill}|${any}`, () => new Style({ fill: new Fill({ color: fill }), stroke: new Stroke({ color: any ? ink() : rgba(surface(), 0.8), width: any ? 2.5 : 0.6 }) }));
         });
+        tags = this.labels(key, spec, shapes, input, null);
       } else {
         built.features.forEach((f, i) => {
           f.set("g", key, true);
@@ -727,18 +747,55 @@ export class PanelMap {
         });
         // 画像のクイックルック: サムネイルは MIKAGE から（読めたら描き直す）
         let quick: QuickSource | null = null;
-        // 名札（見た目の label）は重なるものを間引く（印は間引かない: declutterMode "none"）
-        const labels = Boolean(input.looks?.some((l) => l?.label));
+        // 名札（見た目の label）は重なるものを間引く（印は間引かない: declutterMode "none"）。ラベルを決めた層では labels の層に出す
+        const labels = !spec.label && Boolean(input.looks?.some((l) => l?.label));
         const style = this.featureStyle(key, spec, built.scale.color, built.sizeRange, () => quick, stackedPoints(spec, built.features, input.looks));
         // GPU のある PC で記録が多ければ、点と印は WebGL で。「不可」の印と名札は Canvas で上に重ねる
         const over = this.addGl(key, spec, built, labels, style, add);
         layer = stillLayer(over.rest, over.style, spec.draw === "obs" || labels);
         if (spec.draw === "quicklook") quick = quicklookSource(input.data, () => layer.changed());
         g.legend.push({ name: name(spec.name), items: input.legend ?? (quick?.note ? [...built.scale.legend, ["transparent", quick.note]] : built.scale.legend) });
+        tags = this.labels(key, spec, built.features, input, built.sizeRange);
       }
       add(layer);
+      if (tags) {
+        // 印の不透明度はラベルに掛けない（薄い面でも文字は読める）
+        g.layers.push(tags);
+        this.map.addLayer(tags);
+      }
     }
     return g;
+  }
+
+  /** ラベルの層（決めていなければ null）。式の見た目の label があればその文字。 */
+  private labels(key: string, spec: LayerSpec, features: Feature[], input: MapInput, sizeRange: [number, number] | null): Layer | null {
+    const label = spec.label;
+    if (!label?.text.trim()) return null;
+    const { columns, rows } = input.data;
+    const picked = (f: FeatureLike, set: Set<number> | undefined) => Boolean(set?.size) && ((f.get("rows") as number[] | undefined) ?? [f.get("row") as number]).some((i) => set!.has(i));
+    const layer = labelLayer({
+      spec: label, draw: spec.draw, features,
+      text: (f) => {
+        if (spec.draw === "grid") return cellText(label.text, f.get("value") as number);
+        const row = f.get("row") as number;
+        return input.looks?.[row]?.label ?? labelText(label.text, columns, rows[row]);
+      },
+      look: (f) => {
+        const selected = this.groups.get(key)?.input.selected;
+        const sel = picked(f, selected) || (this.flashOn && picked(f, this.flashing.get(key)));
+        return { sel, dim: Boolean(selected?.size) && !sel };
+      },
+      radius: (f) => {
+        if (spec.draw === "obs") return 8;
+        const r = f.get("vertex") ? 2.5 : input.looks?.[f.get("row") as number]?.size ?? radiusOf(f.get("s"), sizeRange);
+        return spec.draw === "point" && (spec.icon || spec.icons) ? Math.max(r, 8) : r;
+      },
+      scale: () => textScale(this.map.getTargetElement()),
+    });
+    // 記録の形は印の層にある（範囲・行き先を探すときに 2 度数えない）
+    layer?.set("named", true);
+    layer?.set("label", true);
+    return layer;
   }
 
   /** WebGL で描けるものを WebGL の層に入れ、残り（上に重ねて Canvas で描く形と見た目）を返す。 */
@@ -764,7 +821,7 @@ export class PanelMap {
     if (!layer) return { rest: all, style };
     add(layer);
     const drawn = new Set<FeatureLike>(mine);
-    if (spec.draw !== "obs" && !labels) return { rest: all.filter((f) => !drawn.has(f)), style };
+    if ((spec.draw !== "obs" || spec.label) && !labels) return { rest: all.filter((f) => !drawn.has(f)), style };
     // 名札は 1 つの層にまとめる（重なりの間引きは層ごとなので）。WebGL で描いた記録は名札だけ
     layer.set("named", true);
     return {
@@ -786,7 +843,7 @@ export class PanelMap {
     for (const [key, g] of this.groups) {
       const next = this.draw(g.source, g);
       next.input = g.input;
-      next.layers.forEach((l, i) => l.setZIndex(gi * 100 + i));
+      stack(next, gi);
       this.groups.set(key, next);
       gi++;
     }
@@ -841,10 +898,10 @@ export class PanelMap {
       // 印があるときは、印のないものを薄く
       const alpha = (look?.opacity ?? 1) * (input.selected.size && !sel ? 0.3 : 1);
       // 観測記録の印（MIKAGE と同じ形）
-      if (spec.draw === "obs") return obsMarkStyles(f, c, sel, alpha, ink(), resolution);
+      if (spec.draw === "obs") return obsMarkStyles(f, c, sel, alpha, ink(), resolution, !spec.label);
       if (spec.draw === "quicklook") return quicklookStyles(f, quick()?.thumb(row) ?? null, c, sel, alpha, ink(), resolution);
       const type = f.getGeometry()!.getType();
-      const text = look?.label ? new Text({ text: look.label, font: "11px system-ui, sans-serif", offsetY: -14, fill: new Fill({ color: ink() }), stroke: new Stroke({ color: surface(), width: 3 }) }) : undefined;
+      const text = look?.label && !spec.label ? new Text({ text: look.label, font: "11px system-ui, sans-serif", offsetY: -14, fill: new Fill({ color: ink() }), stroke: new Stroke({ color: surface(), width: 3 }) }) : undefined;
       if (type === "Point" || type === "MultiPoint") {
         const r = f.get("vertex") ? 2.5 : look?.size ?? radiusOf(f.get("s"), sizeRange);
         // 点の記号（形・絵・画像。値ごとの記号があればそれ）
@@ -932,6 +989,9 @@ export class PanelMap {
     this.sweep();
   }
 }
+
+/** 組の層の重なり: 後の組ほど上、組の中は決めた順。ラベルはどの組の印よりも上。 */
+const stack = (g: Group, at: number) => g.layers.forEach((l, i) => l.setZIndex((l.get("label") ? LABELS_Z : 0) + at * 100 + i));
 
 /** 使い回す見た目に名札を付ける（名札は記録ごとに違うので別の Style に）。 */
 const named = (style: Style, text: Text | undefined): Style | Style[] => (text ? [style, new Style({ text, zIndex: style.getZIndex() })] : style);

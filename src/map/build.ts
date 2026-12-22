@@ -167,7 +167,8 @@ export function build(spec: LayerSpec, data: LayerData, areas?: AreaShapes): Bui
       list.push({ xy, t: timeAt(r), i });
       groups.set(key, list);
     });
-    for (const list of groups.values()) {
+    // who は個体（ラベルは個体のいちばん新しい位置に出す: labels.ts）
+    for (const [who, list] of groups) {
       if (ti >= 0) list.sort((a, b) => (a.t ?? Infinity) - (b.t ?? Infinity));
       const dts = list.slice(1).map((p, k) => (p.t ?? 0) - (list[k].t ?? 0)).filter((d) => d > 0).sort((a, b) => a - b);
       const usual = dts.length ? dts[Math.floor(dts.length / 2)] : 0;
@@ -178,7 +179,7 @@ export function build(spec: LayerSpec, data: LayerData, areas?: AreaShapes): Bui
         const gap = usual > 0 && a.t !== null && b.t !== null && b.t - a.t > 3 * usual;
         features.push(new Feature({ geometry: new LineString([a.xy, b.xy]), ...props(r, b.i, b.t), t0: a.t, gap, seg: true }));
       }
-      for (const p of list) features.push(new Feature({ geometry: new Point(p.xy), ...props(data.rows[p.i], p.i, p.t), vertex: true }));
+      for (const p of list) features.push(new Feature({ geometry: new Point(p.xy), ...props(data.rows[p.i], p.i, p.t), vertex: true, who }));
     }
   } else if (spec.draw === "quicklook") {
     // 画像のクイックルック: フットプリントの面と、サムネイルを貼る四隅（地図の座標）。上の行ほど上に描く（新しい順の問いなら新しい画像が上）
