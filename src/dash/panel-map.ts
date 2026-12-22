@@ -35,7 +35,7 @@ import type Layer from "ol/layer/Layer";
 import { build, radiusOf, type AreaShapes, type Built, type LayerData } from "../map/build";
 import { LABEL_RESOLUTION, obsMarkStyles } from "../map/obs-marks";
 import { stillLayer, topmost } from "../map/still";
-import { CELL_VALUE, labelLayer, labelText } from "../map/labels";
+import { cellText, labelLayer, labelText } from "../map/labels";
 import { GlMarks } from "../map/gl-marks";
 import { drawWay, useGl } from "../map/gpu";
 import { quicklookStyles } from "../map/quicklook";
@@ -781,7 +781,7 @@ export class PanelMap {
     const layer = labelLayer({
       spec: label, draw: spec.draw, features,
       text: (f) => {
-        if (spec.draw === "grid") return labelText(label.text, [], [], { [CELL_VALUE]: (f.get("value") as number).toLocaleString("ja-JP", { maximumFractionDigits: 1 }) });
+        if (spec.draw === "grid") return cellText(label.text, f.get("value") as number);
         const row = f.get("row") as number;
         return input.looks?.[row]?.label ?? labelText(label.text, columns, rows[row]);
       },

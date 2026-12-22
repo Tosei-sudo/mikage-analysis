@@ -47,6 +47,10 @@ export function labelText(text: string, columns: string[], row: readonly unknown
     .map((l) => ([...l].length > MAX_CHARS ? `${[...l].slice(0, MAX_CHARS).join("")}…` : l)).join("\n");
 }
 
+/** 格子のマスのラベル（{値} がマスの値）。 */
+export const cellText = (text: string, value: number): string =>
+  labelText(text, [], [], { [CELL_VALUE]: value.toLocaleString("ja-JP", { maximumFractionDigits: 1 }) });
+
 /** 文字の縁の色（決めた文字の色が明るければ暗く、暗ければ明るく）。 */
 export function haloOf(color: string): string {
   const [r, g, b] = rgb(color);
@@ -66,7 +70,8 @@ export interface LabelInput {
   features: Feature[];
   /** 形のラベルの文字（"" は出さない）。 */
   text: (f: Feature) => string;
-  look: (f: FeatureLike) => LabelLook;
+  /** 見た目（null は今は出さない: 件数でまとめた点）。 */
+  look: (f: FeatureLike) => LabelLook | null;
   /** 点の印の半径（px。ラベルをその上に置く）。 */
   radius: (f: FeatureLike) => number;
   /** 文字の倍率（描くたびに聞く。パネルの見た目で変わる）。 */
@@ -85,8 +90,7 @@ function itemOf(f: Feature, draw: DrawKind, text: string): Item | null {
   const g = f.getGeometry() as Geometry | undefined;
   if (!g || !text) return null;
   const type = g.getType();
-  // 線（動き）は個体のいちばん新しい位置だけ（位置ごとに出すと埋まる）
-  if (draw === "track") return f.get("last") ? { text, way: "over", at: g as Point } : null;
+  if (draw === "track") return { text, way: "over", at: g as Point };
   if (draw === "quicklook") {
     const e = g.getExtent();
     return { text, way: "top", at: new Point([(e[0] + e[2]) / 2, e[3]]) };
@@ -95,13 +99,24 @@ function itemOf(f: Feature, draw: DrawKind, text: string): Item | null {
   return { text, way: type === "Point" || type === "MultiPoint" ? "over" : "in", at: new Point(centerOf(g)) };
 }
 
+/** 線（動き）でラベルを出す形: 個体のいちばん新しい位置だけ（位置ごとに出すと埋まる。時刻のない位置は古いとみなす）。 */
+function newest(features: Feature[]): Feature[] {
+  const last = new Map<unknown, Feature>();
+  for (const f of features) {
+    if (!f.get("vertex")) continue;
+    const had = last.get(f.get("who"));
+    if (!had || (f.get("t") ?? -Infinity) >= (had.get("t") ?? -Infinity)) last.set(f.get("who"), f);
+  }
+  return [...last.values()];
+}
+
 /** ラベルの層（出すものがなければ null）。 */
 export function labelLayer(input: LabelInput): VectorImageLayer | null {
   const { spec, draw } = input;
   const items = new Map<FeatureLike, Item & { i: number }>();
   const features: Feature[] = [];
   const xy: number[][] = [];
-  for (const f of input.features) {
+  for (const f of draw === "track" ? newest(input.features) : input.features) {
     const item = itemOf(f, draw, input.text(f));
     if (!item) continue;
     items.set(f, { ...item, i: features.length });
@@ -117,7 +132,9 @@ export function labelLayer(input: LabelInput): VectorImageLayer | null {
   return stillLayer(features, (f, resolution) => {
     const it = items.get(f);
     if (!it) return undefined;
-    const { sel, dim } = input.look(f);
+    const look = input.look(f);
+    if (!look) return undefined;
+    const { sel, dim } = look;
     // 選んだ記録のラベルは、離れた縮尺でも出す
     if (!sel && ((spec.from && resolution > spec.from) || !apart(it.i, resolution * size))) return undefined;
     const alpha = dim ? 0.45 : 1;
