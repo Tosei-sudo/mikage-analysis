@@ -18,6 +18,7 @@ import {
   type Change, type LedgerBuilding, type Moment, type OpeningRow, type Shown, type ThreeDRow, STATE_COLORS, UNKNOWN, asOf, centreOf, momentsOf, shownOf,
 } from "../../b3d/scene";
 import { type P2, localOf } from "../../b3d/shape";
+import { isDark } from "../../core/dark";
 import { faceColor, paletteOf } from "../../b3d/paint";
 import { type Stage, ThreeView, webglOk } from "../../b3d/three-view";
 import { CanvasView } from "../../b3d/canvas-view";
@@ -180,7 +181,7 @@ export function Building3dView({ p, r, targets, column, opts }: ViewProps) {
 
 /** 面の色の凡例（MIKAGE の「立体」と同じ色）。 */
 function Legend() {
-  const pal = paletteOf(window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false);
+  const pal = paletteOf(isDark(st.layout.value.theme));
   const items: [string, string][] = [
     ["屋根", faceColor({ kind: "roof", rings: [] }, pal)], ["壁", faceColor({ kind: "wall", rings: [] }, pal)],
     ["窓", faceColor({ kind: "opening", rings: [], what: "窓" }, pal)], ["扉", faceColor({ kind: "opening", rings: [], what: "扉" }, pal)],
@@ -203,7 +204,7 @@ function Viewer({ stages, engine }: { stages: Stage[]; engine: Engine }) {
   const [heading, setHeading] = useState(35);
   const [tip, setTip] = useState<{ s: Shown; x: number; y: number } | null>(null);
   const [kind, setKind] = useState<"webgl" | "canvas">(engine === "canvas" ? "canvas" : "webgl");
-  const dark = window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
+  const dark = isDark(st.layout.value.theme);
   useEffect(() => {
     const el = host.current;
     if (!el) return;

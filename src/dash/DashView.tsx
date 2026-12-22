@@ -24,6 +24,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { isDark } from "../core/dark";
 import { status } from "../core/esri.js";
 import { timeText } from "../core/zone";
 import { COLS, GAP_PX as GAP, HIDDEN_KINDS, KIND_LABEL, LINK_MODES, MIKAGE_PARTS, MIKAGE_VIEWS, OBS_KINDS, OBS_PARTS, PANEL_KINDS, REFRESH_MINUTES, ROW_PX, EMPTY_KINDS, compact, docked, gridRows, rowPx, selectorParams, stackOf, type LinkMode, type Panel } from "./model";
@@ -880,7 +881,7 @@ function Board() {
       <div className={cn("flex min-h-0 flex-1", locked && "opacity-60 transition-opacity delay-300")}>
         <Docked where="side" />
         <div ref={scroller} className="dashScroll min-h-0 min-w-0 flex-1 overflow-auto p-4">
-          {panels.some((p) => !docked(p)) ? <Grid key={theme} scroller={scroller} room={room} /> : (
+          {panels.some((p) => !docked(p)) ? <Grid key={isDark(theme) ? "dark" : "light"} scroller={scroller} room={room} /> : (
             <Note className="py-10 text-center">
               {st.editing.value ? "「パネルを追加」か、SQL の結果の「ダッシュボードに追加」でパネルを作成" : "パネルなし"}
             </Note>
