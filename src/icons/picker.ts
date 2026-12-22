@@ -18,10 +18,10 @@ export function iconDiff(cur: IconSpec, base: IconSpec, baseColor = ""): IconSpe
   return Object.keys(out).length ? out : undefined;
 }
 
-/** CSS の色（var(--s1)・rgb()・#rgb）を #rrggbb に（色のピッカーの値）。 */
-export function hexColor(css: string): string {
+/** CSS の色（var(--s1)・rgb()・#rgb）を #rrggbb に（色のピッカーの値。at はその要素の中での色）。 */
+export function hexColor(css: string, at: Element | null = null): string {
   const probe = el("i", { style: `color:${css};display:none` }) as HTMLElement;
-  document.body.append(probe);
+  (at ?? document.body).append(probe);
   const c = getComputedStyle(probe).color;
   probe.remove();
   const m = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(c);
@@ -54,7 +54,7 @@ export function pickIcon(o: PickOptions): Promise<IconSpec | "reset" | null> {
   const color = () => (o.colors && cur.color ? cur.color : o.color);
   const press = (b: HTMLElement, on: boolean) => { b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); };
   const shapeButtons = SHAPES.map(([s, label]) => el("button", { type: "button", class: "ico", title: label, "aria-label": label, onclick: () => { cur = { ...cur, shape: s, image: undefined }; render(); } }));
-  const swatchHex = SWATCHES.map(hexColor);
+  const swatchHex = SWATCHES.map((c) => hexColor(c));
   const colorButtons = SWATCHES.map((c, i) => el("button", { type: "button", class: "swatch", title: `色 ${i + 1}`, "aria-label": `色 ${i + 1}`, style: `background:${c}`, onclick: () => { cur = { ...cur, color: swatchHex[i] }; render(); } }));
   const picker = el("input", { type: "color", class: "colorPick", title: "色を自由に選択", "aria-label": "色を選択", oninput: (e: Event) => { cur = { ...cur, color: (e.target as HTMLInputElement).value }; render(); } }) as HTMLInputElement;
   const baseHex = hexColor(o.color);

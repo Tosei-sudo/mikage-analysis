@@ -11,11 +11,22 @@ export const DIVERGING = ["#1b64be", "#84b9f3", "#c9c9c9", "#f39a92", "#c22b2b"]
 export const HEAT = ["rgba(132,185,243,0)", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"];
 export const OTHER = "#8c95a6";
 
-/** CSS の色の変数（--s1 など）。テスト（DOM なし）では決まった値。 */
+/** CSS の色の変数（--s1 など。el はその要素での値、なければ画面全体）。テスト（DOM なし）では決まった値。 */
 const FALLBACK: Record<string, string> = { "--s1": "#257de0", "--s2": "#f47230", "--s3": "#00b894", "--foreground": "#1d2433", "--muted-foreground": "#5d6677", "--surface": "#ffffff" };
-export function cssColor(name: string): string {
+export function cssColor(name: string, el: Element | null = null): string {
   if (typeof document === "undefined") return FALLBACK[name] ?? "#888888";
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || FALLBACK[name] || "#888888";
+  return getComputedStyle(el ?? from ?? document.documentElement).getPropertyValue(name).trim() || FALLBACK[name] || "#888888";
+}
+let from: Element | null = null;
+/** fn の間、色の変数をこの要素から読む（ダッシュボードはパネルごとに色を変えられる）。 */
+export function colorsFrom<T>(el: Element | null, fn: () => T): T {
+  const was = from;
+  from = el;
+  try {
+    return fn();
+  } finally {
+    from = was;
+  }
 }
 
 export interface Scale {
@@ -162,6 +173,19 @@ export const withAlpha = (hex: string, a: number) => {
   const [r, g, b] = rgb(hex);
   return `rgba(${r},${g},${b},${a})`;
 };
+
+const lin = (c: number) => (c <= 0.04045 * 255 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
+const luminance = (hex: string) => {
+  const [r, g, b] = rgb(hex);
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+};
+/** 明るさの差（WCAG のコントラスト比。1〜21）。 */
+export function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+/** 塗った色（グラフの色）の上に置く字の色: 白。白では読みにくい明るい色の上は濃い字。 */
+export const inkOver = (fill: string): string => (contrast(fill, "#ffffff") >= 2.8 ? "#ffffff" : "#18181b");
 
 // ---- 空間・時空間の分析の層 -------------------------------------------------------------------------
 

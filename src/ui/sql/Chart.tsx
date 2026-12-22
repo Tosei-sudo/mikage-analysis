@@ -6,6 +6,7 @@ import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { cn } from "@/lib/utils";
 import { Note } from "@/components/app";
 import { osDark } from "../../core/dark";
+import { localPoint, scaleOf, sharpness, useLook } from "../../core/look";
 import { cssColor } from "../../map/colors";
 import { echarts, type EChartsType } from "../../chart/echarts";
 import { CHART } from "./parts";
@@ -16,18 +17,27 @@ import type { MarkExtra } from "./chart-more-option";
 export * from "./chart-model";
 
 /** 小さな枠（ダッシュボードのパネル。パネルの枠があるので線なし）。 */
-const SMALL_BOX = "min-h-[100px] rounded-none border-0 bg-transparent p-0";
+const SMALL_BOX = "min-h-12 rounded-none border-0 bg-transparent p-0";
 const FONT = "system-ui, 'Segoe UI', 'Meiryo UI', 'Yu Gothic UI', sans-serif";
 /** ドラッグを範囲の選択とみなす動きの大きさ（px）。 */
 const DRAG_PX = 5;
 
-/** 画面の色（CSS の変数を解く。暗い画面にも合う）。 */
-export function palette(): Palette {
+/** グラフの色（tokens はダッシュボードのパネルの色。なければ画面の CSS の変数を解く。暗い画面にも合う）。 */
+export function palette(tokens: Record<string, string> | null = null): Palette {
+  const c = (name: string) => tokens?.[name] || cssColor(name);
   return {
-    series: Array.from({ length: 8 }, (_v, i) => cssColor(`--s${i + 1}`)),
-    other: cssColor("--muted-foreground"), ink: cssColor("--foreground"), muted: cssColor("--muted-foreground"),
-    grid: cssColor("--border"), surface: cssColor("--surface") || "#ffffff", font: FONT, bad: cssColor("--destructive") || "#d92d20",
+    series: Array.from({ length: 8 }, (_v, i) => c(`--s${i + 1}`)),
+    other: c("--muted-foreground"), ink: c("--foreground"), muted: c("--muted-foreground"),
+    grid: c("--border"), surface: c("--surface") || "#ffffff", font: FONT, bad: c("--destructive") || "#d92d20",
   };
+}
+
+/** グラフを枠に描く（枠の大きさに合わせ続ける）。拡大している所では、文字がぼけない細かさで描く。 */
+export function openChart(el: HTMLElement, scale: number, onSize?: (c: EChartsType) => void): { chart: EChartsType; close: () => void } {
+  const chart = echarts.init(el, undefined, { renderer: "canvas", ...(scale > 1.05 ? { devicePixelRatio: (window.devicePixelRatio || 1) * sharpness(scale) } : {}) });
+  const ro = new ResizeObserver(() => { chart.resize(); onSize?.(chart); });
+  ro.observe(el);
+  return { chart, close: () => { ro.disconnect(); chart.dispose(); } };
 }
 
 interface Props {
@@ -74,15 +84,19 @@ export function Chart({ columns, rows, view, spec, selected, onSelect, look, sma
   const model = useMemo(() => build(columns, rows, view, spec, baseModel), [columns, rows, view, spec, baseModel]);
   const modelRef = useRef<Model | null>(model);
   modelRef.current = model;
-  // 明暗が変わったら、文字と線の色を読み直す
+  // 明暗・パネルの色が変わったら、文字と線の色を読み直す
   const dark = osDark.value;
-  const out = useMemo(() => (model ? chartOption({ model, base: baseModel, columns, rows, spec, selected, look, palette: palette(), small, hidden }) : null), [model, baseModel, columns, rows, spec, selected, look, small, hidden, dark]);
+  const now = useLook();
+  const sharp = sharpness(now.scale);
+  const out = useMemo(() => (model ? chartOption({ model, base: baseModel, columns, rows, spec, selected, look, palette: palette(now.tokens), small, hidden }) : null), [model, baseModel, columns, rows, spec, selected, look, small, hidden, dark, now.key]);
   built.current = out;
 
+  const lastShape = useRef("");
   useEffect(() => {
     const el = host.current!;
-    const chart = echarts.init(el, undefined, { renderer: "canvas" });
+    const { chart, close } = openChart(el, now.scale);
     inst.current = chart;
+    lastShape.current = "";
     chart.on("click", (p) => {
       if (dragged.current) return;
       const e = (p.event as { event?: MouseEvent } | undefined)?.event;
@@ -116,18 +130,14 @@ export function Chart({ columns, rows, view, spec, selected, onSelect, look, sma
       if (dragged.current || e.target) return;
       select.current([], false);
     });
-    const ro = new ResizeObserver(() => chart.resize());
-    ro.observe(el);
     return () => {
-      ro.disconnect();
-      chart.dispose();
+      close();
       inst.current = null;
     };
-  }, []);
+  }, [sharp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const o = spec.opts;
   const shape = model ? `${model.kind}|${baseModel ? 1 : 0}|${model.kind === "line" || model.kind === "area" ? Number(model.time) : ""}|${o?.orient ?? ""}|${model.kind === "bar" && model.ordered ? 1 : ""}|${o?.stack ?? ""}|${(o?.right ?? []).join(",")}|${o?.legendAt ?? ""}` : "";
-  const lastShape = useRef("");
   useEffect(() => {
     const chart = inst.current;
     if (!chart) return;
@@ -138,14 +148,11 @@ export function Chart({ columns, rows, view, spec, selected, onSelect, look, sma
     }
     chart.setOption(out.option, shape !== lastShape.current ? { notMerge: true } : { replaceMerge: ["series", "xAxis", "yAxis"] });
     lastShape.current = shape;
-  }, [out, shape]);
+  }, [out, shape, sharp]);
 
   // 範囲で選ぶ（折れ線・面・散布図）
   const ranged = model?.kind === "line" || model?.kind === "area" || model?.kind === "scatter";
-  const local = (e: ReactPointerEvent) => {
-    const r = host.current!.getBoundingClientRect();
-    return [e.clientX - r.left, e.clientY - r.top];
-  };
+  const local = (e: ReactPointerEvent) => localPoint(host.current!, e);
   const down = (e: ReactPointerEvent) => {
     dragged.current = false;
     if (!ranged || e.button !== 0 || !inst.current) return;
@@ -209,21 +216,22 @@ export function markAt(el: Element, seriesId = "v0", index = 0): { x: number; y:
   const s = (chart as unknown as { getModel(): { getSeries(): { id: string; getData(): Data }[] } }).getModel().getSeries().find((x) => x.id === seriesId);
   if (!s || index >= s.getData().count()) return null;
   const r = node.getBoundingClientRect();
+  const k = scaleOf(node);
   const at = s.getData().getItemLayout(index) as number[] | { x: number; y: number; width?: number; height?: number; dx?: number; dy?: number } | null;
   if (!at) {
     // 自分で描く系列（タイムラインの帯・点）: 値 [行, 始まり, 終わり] の真ん中
     const item = ((chart.getOption() as { series?: { id?: string; data?: { value?: number[] }[] }[] }).series ?? []).find((x) => x.id === seriesId)?.data?.[index]?.value;
     if (!item || item.length < 3) return null;
     const px = chart.convertToPixel({ seriesId }, [(item[1] + item[2]) / 2, item[0]]) as number[] | undefined;
-    return px ? { x: r.left + px[0], y: r.top + px[1] } : null;
+    return px ? { x: r.left + px[0] * k, y: r.top + px[1] * k } : null;
   }
   if (!Array.isArray(at) && at.dx !== undefined) {
     // サンキーの節は x・y・dx・dy（系列の枠の中の位置）
     const box = (s as unknown as { layoutInfo?: { x: number; y: number } }).layoutInfo ?? { x: 0, y: 0 };
-    return { x: r.left + box.x + at.x + at.dx / 2, y: r.top + box.y + at.y + (at.dy ?? 0) / 2 };
+    return { x: r.left + (box.x + at.x + at.dx / 2) * k, y: r.top + (box.y + at.y + (at.dy ?? 0) / 2) * k };
   }
   const [x, y] = Array.isArray(at) ? at : [at.x + (at.width ?? 0) / 2, at.y + (at.height ?? 0) / 2];
-  return { x: r.left + x, y: r.top + y };
+  return { x: r.left + x * k, y: r.top + y * k };
 }
 
 /** 描いた系列の種類（テストが読む）。 */

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { type Hit, type LegendGroup, type MapInput, PanelMap } from "./panel-map";
+import { useCalmKey } from "../core/look";
 import type { LayerSpec } from "../map/spec";
 import * as ms from "../ui/map/state";
 
@@ -51,6 +52,7 @@ export function MiniMap({ layers, fit, selected, onPick, className }: {
   const base = ms.baseMap.value;
   useEffect(() => { ctl.current?.setBase(base); }, [base]);
   const at = useRef(Date.now());
+  const lookKey = useCalmKey();
   useEffect(() => {
     if (!ctl.current) return;
     at.current = Date.now();
@@ -59,7 +61,7 @@ export function MiniMap({ layers, fit, selected, onPick, className }: {
       selected: selected?.get(l.key) ?? NONE, areas: null, ...(layers.length > 1 ? { title: l.title } : {}),
     }));
     setLegend(ctl.current.set(inputs, fit, `${fit}|${at.current}`));
-  }, [layers, fit]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [layers, fit, lookKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const marks = selected ? [...selected].map(([k, v]) => `${k}:${[...v].slice(0, 500).join(",")}`).join("|") : "";
   useEffect(() => { for (const l of layers) ctl.current?.select(l.key, selected?.get(l.key) ?? NONE); }, [marks]); // eslint-disable-line react-hooks/exhaustive-deps
   return (

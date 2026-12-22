@@ -13,8 +13,9 @@ import {
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { Note } from "@/components/app";
 import { cellText } from "../sql/csv";
-import { Chart, autoSpec, build, markKeys, palette } from "../ui/sql/Chart";
-import { echarts, type EChartsType } from "../chart/echarts";
+import { Chart, autoSpec, build, markKeys, openChart, palette } from "../ui/sql/Chart";
+import type { EChartsType } from "../chart/echarts";
+import { sharpness, useCalmKey, useLook } from "../core/look";
 import { chartFromNote } from "../notes/note";
 import { autoLayer, type LayerSpec } from "../map/spec";
 import * as ms from "../ui/map/state";
@@ -143,6 +144,7 @@ export function NumberBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResul
 // ---- ゲージ ----------------------------------------------------------------------------------------
 
 export function GaugeBody({ p, a }: { p: Panel; a: Answer }) {
+  const { tokens } = useLook();
   const g = p.gauge ?? newGauge();
   const vi = g.value ? a.columns.indexOf(g.value) : -1;
   const raw = g.value ? (vi >= 0 ? a.rows[0]?.[vi] ?? null : null) : a.rows.length;
@@ -154,7 +156,7 @@ export function GaugeBody({ p, a }: { p: Panel; a: Answer }) {
   const hi = max > lo ? max : lo + 1;
   const text = v === null ? (g.value && vi < 0 ? `列「${g.value}」なし` : "—") : `${fmtDigits(v, g.digits)}${unit ? ` ${unit}` : ""}`;
   const share = v === null ? 0 : Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
-  const col = (v !== null ? bandColor(g, v) : null) ?? palette().series[0];
+  const col = (v !== null ? bandColor(g, v) : null) ?? palette(tokens).series[0];
   if (g.style === "bar") {
     return (
       <div className="gauge flex h-full min-h-0 flex-col justify-center gap-1.5 px-1 [container-type:size]">
@@ -175,19 +177,19 @@ export function GaugeBody({ p, a }: { p: Panel; a: Answer }) {
 function Meter({ g, value, lo, hi, text, color, title }: { g: GaugeSpec; value: number | null; lo: number; hi: number; text: string; color: string; title: string }) {
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<EChartsType | null>(null);
+  const now = useLook();
+  const sharp = sharpness(now.scale);
   useEffect(() => {
     if (!box.current) return;
-    const c = echarts.init(box.current, undefined, { renderer: "canvas" });
-    chart.current = c;
-    const ro = new ResizeObserver(() => { c.resize(); setSize([c.getWidth(), c.getHeight()]); });
-    ro.observe(box.current);
-    return () => { ro.disconnect(); c.dispose(); chart.current = null; };
-  }, []);
+    const c = openChart(box.current, now.scale, (x) => setSize([x.getWidth(), x.getHeight()]));
+    chart.current = c.chart;
+    return () => { c.close(); chart.current = null; };
+  }, [sharp]); // eslint-disable-line react-hooks/exhaustive-deps
   // 値の文字は円の内側に収まる大きさに
   const [size, setSize] = useState<[number, number]>([200, 150]);
   const font = Math.round(Math.max(12, Math.min(28, (Math.min(size[0], size[1] * 1.15) / 2) * 0.3)));
   useEffect(() => {
-    const c = palette();
+    const c = palette(now.tokens);
     const span = hi - lo;
     // 色の帯は外側の細い線に（値の色は帯の色）
     const bands: [number, string][] = g.bands.length
@@ -212,7 +214,7 @@ function Meter({ g, value, lo, hi, text, color, title }: { g: GaugeSpec; value: 
         }] : []),
       ],
     }, true);
-  }, [g, value, lo, hi, text, color, font]);
+  }, [g, value, lo, hi, text, color, font, now.key, sharp]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="gauge relative h-full min-h-0" role="meter" aria-valuemin={lo} aria-valuemax={hi} aria-valuenow={value ?? undefined} aria-label={title || "ゲージ"}>
       <div ref={box} className="absolute inset-0" />
@@ -366,10 +368,11 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   const marksKey = [...marks].map(([k, v]) => `${k}:${v.size ? [...v].slice(0, 2000).join(",") : ""}`).join("|");
   const anyMarked = [...marks.values()].some((v) => v.size > 0);
   const steady = useSteady();
+  const lookKey = useCalmKey();
   const multi = layers.length > 0;
   const inputs: MapInput[] = [];
   if (typeof specs !== "string") {
-    inputs.push(steady(p.id, [specs, a, looks, areas, p.text, multi], () => ({
+    inputs.push(steady(p.id, [specs, a, looks, areas, p.text, multi, lookKey], () => ({
       key: p.id, specs, data: { columns: a.columns, rows: a.rows as unknown[][], at: a.at, text: p.text }, looks, selected: picked, areas,
       ...(multi ? { title: p.title.trim() || "パネルの問い" } : {}),
     })));
@@ -379,7 +382,7 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
     const sp = layerSpecs[k];
     if (!la || !Array.isArray(sp)) return;
     // 色のルールは、その列があるレイヤーにも
-    inputs.push(steady(lp.id, [sp, la, areas, lp.text, layerTitle(l, i), p.rules], () => ({
+    inputs.push(steady(lp.id, [sp, la, areas, lp.text, layerTitle(l, i), p.rules, lookKey], () => ({
       key: lp.id, specs: sp, data: { columns: la.columns, rows: la.rows as unknown[][], at: la.at, text: lp.text },
       looks: ruleLooks(p.rules, la.columns, la.rows)?.map((x) => (x ? { color: markColor(x) } : null)) ?? null,
       selected: marks.get(lp.id) ?? NONE, areas, title: layerTitle(l, i),

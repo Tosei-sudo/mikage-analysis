@@ -43,7 +43,8 @@ import { type QuickSource, quicklookSource } from "./quicklook";
 import { mapExtent } from "./view-layers";
 import { binPoints } from "../map/grid";
 import { heatLayer } from "../map/heat";
-import { OTHER, cssColor, rgb, valueScale } from "../map/colors";
+import { textScale as readScale } from "../core/look";
+import { OTHER, colorsFrom, cssColor, rgb, valueScale } from "../map/colors";
 import { sharedBase } from "../map/basemap";
 import { baseWay } from "../map/base-way";
 import type { LayerSpec } from "../map/spec";
@@ -54,7 +55,7 @@ import type { Look } from "./script";
 import { measureText } from "./values";
 import { hasShape, partsOf, type DrawAsk, type DrawKind, type Shape } from "./drawn";
 
-// 画面の色（1 回の描画の間は読み直さない。記録ごとに読むと重い）
+// 画面の色（1 回の描画の間は読み直さない。記録ごとに読むと重い）。パネルごとに色を変えられるので、描く地図の要素から読む
 let theme: { surface: string; ink: string } | null = null;
 function colors(): { surface: string; ink: string } {
   if (!theme) {
@@ -62,6 +63,11 @@ function colors(): { surface: string; ink: string } {
     queueMicrotask(() => { theme = null; });
   }
   return theme;
+}
+/** これから描く地図の色を読む。 */
+function colorsOf(el: Element): void {
+  theme = null;
+  colorsFrom(el, colors);
 }
 const surface = () => colors().surface;
 const ink = () => colors().ink;
@@ -72,7 +78,7 @@ function textScale(el: HTMLElement | null | undefined): number {
   if (!el) return 1;
   let v = scales.get(el);
   if (v === undefined) {
-    v = Number(getComputedStyle(el).getPropertyValue("--fs")) || 1;
+    v = readScale(el);
     if (!scales.size) queueMicrotask(() => scales.clear());
     scales.set(el, v);
   }
@@ -104,6 +110,9 @@ function rgbaOf(color: string, alpha: number): string {
   const a = (m ? Number(m[4]) : 1) * alpha;
   return `rgba(${r},${g},${b},${Math.round(a * 1000) / 1000})`;
 }
+
+/** 測る線・面。 */
+const measureStyle = (image: CircleStyle) => new Style({ stroke: new Stroke({ color: ink(), width: 2, lineDash: [6, 4] }), fill: new Fill({ color: rgba(ink(), 0.08) }), image });
 
 type LookOf = (f: FeatureLike, resolution: number) => Style | Style[];
 /** ラベルの層の重なりの始まり（印の層より上）。 */
@@ -224,6 +233,7 @@ export class PanelMap {
       // 横に長いパネルでも世界の全体（衛星の軌跡など）が入る縮尺まで引ける
       view: new View({ center: fromLonLat([137.5, 37.5]), zoom: 4, maxZoom: 21, showFullExtent: true }),
     });
+    this.map.on("precompose", () => colorsOf(target));
     this.map.on("singleclick", (e) => {
       if (this.editing?.how === "remove") {
         const part = this.partAt(e.pixel);
@@ -263,11 +273,11 @@ export class PanelMap {
     // 測る（球面の長さ・面積。描いた線は次に描くか道具を変えるまで残す）
     const measured = new VectorLayer({
       source: this.measured, zIndex: 10_000,
-      style: new Style({ stroke: new Stroke({ color: ink(), width: 2, lineDash: [6, 4] }), fill: new Fill({ color: rgba(ink(), 0.08) }), image: new CircleStyle({ radius: 3, fill: new Fill({ color: ink() }) }) }),
+      style: () => measureStyle(new CircleStyle({ radius: 3, fill: new Fill({ color: ink() }) })),
     });
     this.map.addLayer(measured);
     const measureDraw = (type: "LineString" | "Polygon") => {
-      const d = new Draw({ type, stopClick: true, style: new Style({ stroke: new Stroke({ color: ink(), width: 2, lineDash: [6, 4] }), fill: new Fill({ color: rgba(ink(), 0.08) }), image: new CircleStyle({ radius: 4, stroke: new Stroke({ color: ink(), width: 1.5 }) }) }) });
+      const d = new Draw({ type, stopClick: true, style: () => measureStyle(new CircleStyle({ radius: 4, stroke: new Stroke({ color: ink(), width: 1.5 }) })) });
       let listen: EventsKey | null = null;
       d.on("drawstart", (e) => {
         this.measured.clear();
@@ -686,7 +696,7 @@ export class PanelMap {
     const next = new Map<string, Group>();
     inputs.forEach((input, gi) => {
       const had = this.groups.get(input.key);
-      const g = had && had.source === input ? had : this.draw(input, had);
+      const g = had && had.source === input ? had : this.drawHere(input, had);
       // 後の組ほど上に（組の中は決めた順）
       stack(g, gi);
       next.set(input.key, g);
@@ -705,6 +715,13 @@ export class PanelMap {
     }
     this.setBase(ms.baseMap.peek());
     return [...next.values()].flatMap((g) => g.legend);
+  }
+
+  /** 1 つの組を、この地図のいるパネルの色で描き直す。 */
+  private drawHere(input: MapInput, had: Group | undefined): Group {
+    const el = this.map.getTargetElement() ?? document.documentElement;
+    colorsOf(el);
+    return colorsFrom(el, () => this.draw(input, had));
   }
 
   /** 1 つの組を描き直す（前の層は外す）。 */
@@ -841,7 +858,7 @@ export class PanelMap {
   private redraw(): void {
     let gi = 0;
     for (const [key, g] of this.groups) {
-      const next = this.draw(g.source, g);
+      const next = this.drawHere(g.source, g);
       next.input = g.input;
       stack(next, gi);
       this.groups.set(key, next);

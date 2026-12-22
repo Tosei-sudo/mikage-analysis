@@ -1,10 +1,12 @@
 // 値の右クリックのメニュー（グラフの棒・点、表のマス）: これだけ・これを除く・元の記録を見る・共通の条件に入れる・MIKAGE の地図で見る・値をコピー。
 import { useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { status } from "../core/esri.js";
+import { outside } from "../core/look";
 import { canShowOnMap } from "../core/mikage";
 import { cellText } from "../sql/csv";
 import type { Answer } from "../ui/sql/state";
@@ -80,9 +82,7 @@ export function ValueMenu({ p, a, at, onClose }: { p: Panel; a: Answer; at: Menu
   if (!items.length) return null;
   return (
     <DropdownMenu open onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DropdownMenuTrigger asChild>
-        <span aria-hidden className="pointer-events-none fixed size-0" style={{ left: at.x, top: at.y }} />
-      </DropdownMenuTrigger>
+      {createPortal(<DropdownMenuTrigger asChild><span aria-hidden className="pointer-events-none fixed size-0" style={{ left: at.x, top: at.y }} /></DropdownMenuTrigger>, outside())}
       <DropdownMenuContent align="start" className="valueMenu min-w-52">
         <DropdownMenuLabel className="max-w-72 overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground">{what}</DropdownMenuLabel>
         <DropdownMenuSeparator />

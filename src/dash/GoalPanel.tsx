@@ -3,8 +3,9 @@
 import { useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 import { Note } from "@/components/app";
-import { echarts, type EChartsType } from "../chart/echarts";
-import { palette } from "../ui/sql/Chart";
+import type { EChartsType } from "../chart/echarts";
+import { openChart, palette } from "../ui/sql/Chart";
+import { sharpness, useLook } from "../core/look";
 import { dayText } from "../core/zone";
 import type { Answer } from "../ui/sql/state";
 import { type Panel } from "./model";
@@ -40,16 +41,16 @@ export function GoalBody({ p, a }: { p: Panel; a: Answer }) {
 function GoalChart({ goal, digits, unit, limit }: { goal: Goal; digits: number | null; unit: string; limit: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const chart = useRef<EChartsType | null>(null);
+  const now = useLook();
+  const sharp = sharpness(now.scale);
   useEffect(() => {
     if (!box.current) return;
-    const c = echarts.init(box.current, undefined, { renderer: "canvas" });
-    chart.current = c;
-    const ro = new ResizeObserver(() => c.resize());
-    ro.observe(box.current);
-    return () => { ro.disconnect(); c.dispose(); chart.current = null; };
-  }, []);
+    const c = openChart(box.current, now.scale);
+    chart.current = c.chart;
+    return () => { c.close(); chart.current = null; };
+  }, [sharp]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const c = palette();
+    const c = palette(now.tokens);
     const fmt = (v: number) => `${fmtDigits(v, digits)}${unit ? ` ${unit}` : ""}`;
     const line = c.series[0];
     const target = goal.target;
@@ -82,6 +83,6 @@ function GoalChart({ goal, digits, unit, limit }: { goal: Goal; digits: number |
         },
       ],
     }, true);
-  }, [goal, digits, unit, limit]);
+  }, [goal, digits, unit, limit, now.key, sharp]); // eslint-disable-line react-hooks/exhaustive-deps
   return <div ref={box} className="goalChart size-full min-h-16" role="img" aria-label="累計と見通しのグラフ" />;
 }

@@ -13,6 +13,7 @@ import * as ms from "../../ui/map/state";
 import { columnRoles, placeColumns } from "../../map/spec";
 import { HOTSPOT, cssColor } from "../../map/colors";
 import { heatCss } from "../../map/heat";
+import { useCalmKey, useLook } from "../../core/look";
 import { patternName } from "../../stats/hotspot";
 import { AN_HINT, AN_LABEL, AN_ORDER } from "../../stats/params";
 import { fmtNum } from "../../ui/sql/Chart";
@@ -205,13 +206,15 @@ function CellsView({ p, r, res, v }: { p: Panel; r?: st.PanelResult; res: Done; 
   const input = useMemo((): MapInput | null => (layer ? {
     key: `${p.id}:cells`, specs: [layer.spec], data: { columns: layer.columns, rows: layer.rows, at: res.id, text: "" }, looks: null, selected: NONE, areas: null,
   } : null), [layer]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lookKey = useCalmKey();
+  const { tokens } = useLook();
   const marked = r?.marked ?? NONE;
   const cells = useMemo(() => cellsOfRows(res, marked, null), [res, marked]);
   useEffect(() => {
     if (!ctl.current || !input) return;
-    setLegend(ctl.current.set([input], String(res.id), String(res.id)));
+    setLegend(ctl.current.set([{ ...input }], String(res.id), String(res.id)));
     ctl.current.select(input.key, cells);
-  }, [input]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [input, lookKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (input) ctl.current?.select(input.key, cells); }, [cells]); // eslint-disable-line react-hooks/exhaustive-deps
   const baseId = ms.baseMap.value;
   useEffect(() => { ctl.current?.setBase(baseId); }, [baseId]);
@@ -245,7 +248,7 @@ function CellsView({ p, r, res, v }: { p: Panel; r?: st.PanelResult; res: Done; 
         <div className="anSeries max-h-[45%] shrink-0 overflow-auto">
           <div className="text-xs font-semibold">格子 {focus + 1}: {patternName(e.pattern[focus], e.hot[focus])}（傾向の z {fixed(e.trendZ[focus], 2)}・p {pText(e.trendP[focus])}）</div>
           <LineChart xs={c.starts} xName="時間" yName="Gi* の z" xFmt={(t) => stepText(c, v.stepMs, Math.round((t - c.starts[0]) / v.stepMs)).slice(5)}
-            lines={[{ ys: series, color: cssColor("--foreground"), label: "Gi* の z" }]} dots={Array.from(c.level.subarray(focus * c.T, (focus + 1) * c.T), (lv) => HOTSPOT[lv])}
+            lines={[{ ys: series, color: tokens?.["--foreground"] ?? cssColor("--foreground"), label: "Gi* の z" }]} dots={Array.from(c.level.subarray(focus * c.T, (focus + 1) * c.T), (lv) => HOTSPOT[lv])}
             guides={[{ y: 1.645, label: "" }, { y: 1.96, label: "" }, { y: -1.645, label: "" }, { y: -1.96, label: "" }]} />
         </div>
       ) : null}
@@ -263,6 +266,7 @@ function countLevel(c: { L: number; T: number; level: Int8Array }, s: number, si
 // ---- K 関数・マンテル（図だけ） -----------------------------------------------------------------------------
 
 function KView({ v }: { v: Extract<SpatialValue, { kind: "k" }> }) {
+  const { tokens } = useLook();
   const { k } = v;
   const b = v.bLabel || v.aLabel;
   const span = (r: [number, number]) => (r[0] === r[1] ? meters(r[0]) : `${meters(r[0])}〜${meters(r[1])}`);
@@ -274,7 +278,7 @@ function KView({ v }: { v: Extract<SpatialValue, { kind: "k" }> }) {
         {k.below.map((r) => <li key={`b${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} のまわりに {b} が偶然より<b>少数</b>（分散）</li>)}
         {!k.nsim ? <li>{NO_SIM}</li> : !k.above.length && !k.below.length ? <li>どの距離でも包絡線の中（偶然との区別不可）</li> : null}
       </Summary>
-      <LineChart xs={k.r} xName={km ? "距離（km）" : "距離（m）"} yName="L(r) − r（m）" xFmt={km ? (x) => fmtNum(x / 1000) : fmtNum} lines={[{ ys: k.l, color: cssColor("--s1"), label: "L(r) − r（観測）" }]}
+      <LineChart xs={k.r} xName={km ? "距離（km）" : "距離（m）"} yName="L(r) − r（m）" xFmt={km ? (x) => fmtNum(x / 1000) : fmtNum} lines={[{ ys: k.l, color: tokens?.["--s1"] ?? cssColor("--s1"), label: "L(r) − r（観測）" }]}
         band={k.nsim ? { lo: k.lo, hi: k.hi, label: `包絡線（${v.bLabel ? "種類の入れ替え" : "一様に配置した点"} ${fmt(k.nsim)} 回）` } : undefined} />
     </div>
   );

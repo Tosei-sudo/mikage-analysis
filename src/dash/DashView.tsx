@@ -1,5 +1,5 @@
 // ダッシュボードの画面: 一覧（自分の・全員の）と、開いたダッシュボード（12 列の格子に並べたパネル、共通の条件、編集）。
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import {
   ArrowLeftIcon, CopyIcon, DatabaseIcon, EllipsisIcon, ExpandIcon, HouseIcon, LayoutTemplateIcon, LinkIcon, Minimize2Icon, PencilIcon, PlusIcon, Redo2Icon, RefreshCwIcon,
   SettingsIcon, ShrinkIcon, SparklesIcon, StarIcon, Undo2Icon, XIcon, AlignHorizontalSpaceAroundIcon, MessageSquareTextIcon, ListTreeIcon, SatelliteIcon, MapPinnedIcon, UsersIcon, SirenIcon, NetworkIcon, OrbitIcon,
@@ -10,6 +10,7 @@ import { CameraIcon, FilePenLineIcon, MegaphoneIcon, SatelliteDishIcon } from "l
 import { FileOutputIcon, FileTextIcon, GaugeIcon, KanbanIcon, LandPlotIcon } from "lucide-react"; // 入力の部品（追加）
 import { FenceIcon, FerrisWheelIcon } from "lucide-react"; // 隠し部品
 import { CalendarDaysIcon } from "lucide-react"; // カレンダー
+import { PaletteIcon } from "lucide-react"; // 大きさと見た目
 import { CogIcon, GitCompareArrowsIcon, LayersIcon, RadarIcon, TrendingUpIcon } from "lucide-react"; // 観測記録の分析・重ねるレイヤー
 import { MapIcon } from "lucide-react"; // 画像のクイックルック
 import { ScanIcon } from "lucide-react"; // 地図の範囲で絞り込み
@@ -26,9 +27,11 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { isDark } from "../core/dark";
+import { LookContext, type LookNow } from "../core/look";
+import { currentView } from "@/ui/views";
 import { status } from "../core/esri.js";
 import { timeText } from "../core/zone";
-import { COLS, GAP_PX as GAP, HIDDEN_KINDS, KIND_LABEL, LINK_MODES, MIKAGE_PARTS, MIKAGE_VIEWS, OBS_KINDS, OBS_PARTS, PANEL_KINDS, REFRESH_MINUTES, ROW_PX, EMPTY_KINDS, compact, docked, gridRows, rowPx, selectorParams, stackOf, type LinkMode, type Panel } from "./model";
+import { COLS, GAP_PX, HIDDEN_KINDS, KIND_LABEL, LINK_MODES, MIKAGE_PARTS, MIKAGE_VIEWS, OBS_KINDS, OBS_PARTS, PANEL_KINDS, REFRESH_MINUTES, ROW_PX, EMPTY_KINDS, STEPS, compact, docked, gridRows, rowPx, selectorParams, snap, spanPx, stackOf, type Edges, type LinkMode, type Panel } from "./model";
 import { type Answer, tables } from "../ui/sql/state";
 import * as st from "./state";
 import { ChartBody, GaugeBody, MapBody, NumberBody, TableBody, TextBody, pickRow } from "./Panels";
@@ -64,6 +67,8 @@ import { CalendarAddDialog, calendarAddOpen } from "./CalendarFields";
 import { OverlayAddDialog, overlayAddOpen } from "./OverlayFields"; // MIKAGE の重ねるレイヤー
 import { FunnelItem, TimelineMenu } from "./TimelineMenu";
 import { secretStep } from "./roulette";
+import { LookPane } from "./LookPane"; // 大きさと見た目
+import { ROUND_PX, boardShown, panelShown, plainBody, textVars, type Shown } from "./look";
 
 /** 入力の部品のアイコン（なければ鉛筆。1 行 1 部品）。 */
 const INPUT_ICONS: Record<string, ReactNode> = {
@@ -209,6 +214,7 @@ function PanelMenu({ p }: { p: Panel }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {editing ? <DropdownMenuItem onSelect={() => { st.editorPanel.value = p; }}>編集…</DropdownMenuItem> : null}
+        {editing && !p.dock ? <DropdownMenuItem onSelect={() => st.openLook(p.id)}>大きさと見た目…</DropdownMenuItem> : null}
         {!p.dock ? (
           <DropdownMenuItem onSelect={() => { st.maximized.value = st.maximized.peek() === (p.stack || p.id) ? null : p.stack || p.id; }}>
             {st.maximized.value === (p.stack || p.id) ? "元の大きさに戻す" : "大きく表示"}
@@ -355,8 +361,9 @@ function Docked({ where }: { where: "top" | "side" }) {
   const list = st.layout.value.panels.filter((p) => p.kind === "selector" && p.dock === where);
   const editing = st.editing.value;
   if (!list.length) return null;
+  const k = (st.layout.value.look?.text ?? 100) / 100;
   return (
-    <div className={cn(where === "top" ? "dashTop flex flex-wrap items-start gap-x-4 gap-y-2 border-b bg-muted/40 px-4 py-2" : "dashSide flex w-72 shrink-0 flex-col gap-3 overflow-auto border-r bg-muted/30 p-3")}>
+    <div style={textVars(k)} className={cn(k !== 1 && "lookText", where === "top" ? "dashTop flex flex-wrap items-start gap-x-4 gap-y-2 border-b bg-muted/40 px-4 py-2" : "dashSide flex w-72 shrink-0 flex-col gap-3 overflow-auto border-r bg-muted/30 p-3")}>
       {list.map((p) => (
         <section key={p.id} aria-label={p.title || KIND_LABEL[p.kind]} data-panel={p.id} data-kind={p.kind}
           className={cn("flex min-w-0 gap-1.5", where === "top" ? "max-w-full flex-row flex-wrap items-center" : "flex-col")}>
@@ -371,25 +378,81 @@ function Docked({ where }: { where: "top" | "side" }) {
   );
 }
 
-function PanelBox({ p, narrow, onGrab }: { p: Panel; narrow: boolean; onGrab: (e: ReactPointerEvent, p: Panel, mode: "move" | "size") => void }) {
+/** つかんだ所（辺・角。n は上、s は下、w は左、e は右）。 */
+type Grip = "n" | "s" | "w" | "e" | "nw" | "ne" | "sw" | "se";
+/** 辺は枠の線の上の細い帯、角は小さな四角。右下はいつも見える印、ほかはパネルに乗せたときと右の欄で選んだときに。 */
+const GRIPS: [Grip, string, string][] = [
+  ["n", "inset-x-2 -top-1 h-2 cursor-ns-resize", "top-0 left-1/2 -translate-x-1/2"],
+  ["s", "inset-x-2 -bottom-1 h-2 cursor-ns-resize", "bottom-0 left-1/2 -translate-x-1/2"],
+  ["w", "inset-y-2 -left-1 w-2 cursor-ew-resize", "top-1/2 left-0 -translate-y-1/2"],
+  ["e", "inset-y-2 -right-1 w-2 cursor-ew-resize", "top-1/2 right-0 -translate-y-1/2"],
+  ["nw", "-top-1 -left-1 size-3 cursor-nwse-resize", "top-0 left-0"],
+  ["ne", "-top-1 -right-1 size-3 cursor-nesw-resize", "top-0 right-0"],
+  ["sw", "-bottom-1 -left-1 size-3 cursor-nesw-resize", "bottom-0 left-0"],
+];
+
+type Grab = (e: ReactPointerEvent, p: Panel, mode: "move" | Grip) => void;
+/** 格子の寸法（1 段の高さ・間。px）。 */
+interface Geo { px: number; gap: number; narrow: boolean }
+
+/**
+ * パネルの中身。文字の大きさを変えたときは中身ごと拡大する（表の行の高さ・グラフの文字もそろって変わる）。
+ * 地図などは拡大せず、文字の大きさの変数だけを当てる（plainBody）。
+ */
+function Scaled({ p, k, children }: { p: Panel; k: number; children: ReactNode }) {
+  const plain = plainBody(p);
+  const big = !plain && k !== 1;
+  return (
+    <div className={cn("flex h-full min-h-0 flex-col", plain && k !== 1 && "lookText")} data-scale={big ? k : undefined}
+      style={plain ? textVars(k) : big ? { width: `${100 / k}%`, height: `${100 / k}%`, transform: `scale(${k})`, transformOrigin: "0 0" } : undefined}>
+      {children}
+    </div>
+  );
+}
+
+/** 題の行の文字の大きさ。 */
+const headVars = (k: number) => ({ "--text-sm": `calc(0.875rem * ${k})` }) as CSSProperties;
+
+/** パネルの要素に当てる見た目（標準と同じ所は何も当てない）。 */
+function shownStyle(s: Shown): CSSProperties {
+  return {
+    ...(s.own ? { ...s.tokens, colorScheme: s.dark ? "dark" : "light" } : {}),
+    ...(s.round !== ROUND_PX ? { borderRadius: s.round } : {}),
+  };
+}
+
+function PanelBox({ p, geo, sizing, dark, onGrab }: { p: Panel; geo: Geo; sizing: boolean; dark: boolean; onGrab: Grab }) {
+  const { px, gap, narrow } = geo;
   const editing = st.editing.value;
   const tabs = stackOf(st.layout.value.panels, p);
   const shown = tabs.find((t) => t.id === st.activeTab.value[p.id]) ?? p;
   const r = st.results.value[shown.id];
   const big = st.maximized.value === p.id;
+  const grips = editing && !narrow && !big;
+  const boardLook = st.layout.value.look;
+  const s = useMemo(() => panelShown(boardLook, shown.look, dark), [boardLook, shown.look, dark]);
+  const now = useMemo((): LookNow => ({ tokens: s.tokens, key: s.key, dark: s.dark, scale: plainBody(shown) ? 1 : s.text }), [s, shown.kind, shown.view?.part]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 題を出さないパネル: 編集中・大きく出したとき・重ねたタブがあるときは出す。ほかはマウスを乗せたときに、右上へメニューだけ
+  const bare = !s.header && !editing && !big && tabs.length === 1;
+  const chosen = editing && st.lookOpen.value && st.lookTab.value === "panel" && tabs.some((t) => t.id === st.lookPanel.value);
+  // 12 列に間をはさんで等分した幅（(全体 + 間) × 列 / 12 − 間）。刻みの途中でも、間の広さは変わらない
   const style = big ? undefined : narrow
-    ? { gridColumn: "1 / -1", gridRow: `span ${p.h}` }
-    : { gridColumn: `${p.x + 1} / span ${p.w}`, gridRow: `${p.y + 1} / span ${p.h}` };
+    ? { height: spanPx(0, p.h, px, gap).height }
+    : { position: "absolute" as const, left: `calc((100% + ${gap}px) * ${p.x / COLS})`, width: `calc((100% + ${gap}px) * ${p.w / COLS} - ${gap}px)`, ...spanPx(p.y, p.h, px, gap) };
   const title = panelTitle(shown);
   // 知らせの当たったパネルは縁の色（重ねたパネルはどれか 1 つでも）
   const levels = st.alertLevels.value;
   const alert = tabs.some((t) => levels[t.id] === "bad") ? "bad" : tabs.some((t) => levels[t.id] === "warn") ? "warn" : "";
   return (
     <section aria-label={title || KIND_LABEL[shown.kind]} data-panel={p.id} data-shown={shown.id} data-kind={shown.kind} data-alert={alert || undefined} tabIndex={alert ? -1 : undefined}
-      className={cn("dashPanel relative flex min-h-0 min-w-0 flex-col rounded-lg border bg-card shadow-xs", editing && "ring-1 ring-primary/20",
+      onPointerDownCapture={editing ? () => st.chooseLook(shown.id) : undefined}
+      className={cn("dashPanel group/panel relative flex min-h-0 min-w-0 shrink-0 flex-col rounded-lg border bg-card shadow-xs", editing && (chosen ? "ring-2 ring-primary" : "ring-1 ring-primary/20"),
         alert === "bad" ? "border-destructive ring-2 ring-destructive/70" : alert === "warn" ? "border-amber-400 ring-2 ring-amber-400/80" : "",
-        big && "dashBig fixed inset-6 z-40 shadow-lg")} style={style}>
-      <header className={cn("flex h-8 shrink-0 items-center gap-1.5 px-2.5 select-none", editing && !big && "cursor-move touch-none")}
+        !s.frame && !alert && "border-transparent shadow-none", s.own && (s.dark ? "dark text-foreground" : "lookLight text-foreground"),
+        big && "dashBig fixed inset-6 z-40 shadow-lg")} style={{ ...shownStyle(s), ...style }}>
+      <header data-screen-only={bare || undefined} style={s.head === 1 || bare ? undefined : { height: 32 * s.head, ...headVars(s.head) }}
+        className={cn("flex h-8 shrink-0 items-center gap-1.5 px-2.5 select-none", editing && !big && "cursor-move touch-none",
+          bare && "bareHeader absolute -top-3 right-2 z-20 h-7 rounded-md border bg-card px-1 opacity-0 shadow-xs transition-opacity group-hover/panel:opacity-100 focus-within:opacity-100")}
         onPointerDown={editing && !big ? (e) => onGrab(e, p, "move") : undefined}
         onDoubleClick={editing ? undefined : (e) => { if (!(e.target as HTMLElement).closest("button")) st.maximized.value = big ? null : p.id; }}>
         {tabs.length > 1 ? (
@@ -403,8 +466,9 @@ function PanelBox({ p, narrow, onGrab }: { p: Panel; narrow: boolean; onGrab: (e
             ))}
           </div>
         ) : (
-          <h3 className="min-w-0 flex-1 overflow-hidden text-sm font-semibold text-ellipsis whitespace-nowrap" title={title}>{title || (editing ? `（${KIND_LABEL[p.kind]}）` : "")}</h3>
+          <h3 className={cn("min-w-0 flex-1 overflow-hidden text-sm font-semibold text-ellipsis whitespace-nowrap", bare && "sr-only")} style={s.title ? { color: s.title } : undefined} title={title}>{title || (editing ? `（${KIND_LABEL[p.kind]}）` : "")}</h3>
         )}
+        {editing && !s.header ? <span className="shrink-0 text-[11px] text-muted-foreground" title="題を出さないパネル。運ぶ・メニューのため、編集中だけ題の行を表示">編集中だけ表示</span> : null}
         <PanelInfo p={shown} />
         {shown.pick && !shown.data ? <span className="text-[11px] text-muted-foreground" title={`押すと :${shown.pick.param} に ${shown.pick.column} の値`}>押して絞り込み</span> : null}
         {r?.base ? <span className="linkState text-[11px] font-medium text-primary" title="ほかのパネルの選択・地図の範囲で絞り込み中（薄い色は全体）">絞り込み中</span> : null}
@@ -412,13 +476,27 @@ function PanelBox({ p, narrow, onGrab }: { p: Panel; narrow: boolean; onGrab: (e
         {big ? <Button variant="ghost" size="icon-xs" aria-label="元の大きさに戻す" title="元の大きさに戻す（Esc）" onClick={() => { st.maximized.value = null; }}><Minimize2Icon /></Button> : null}
         <PanelMenu p={shown} />
       </header>
-      <div className="flex min-h-0 flex-1 flex-col px-2.5 pb-2.5">
-        <DrillCrumbs p={shown} />
-        <div className="min-h-0 flex-1"><PanelGuard key={shown.id} p={shown} r={r}><PanelBody p={shown} /></PanelGuard></div>
+      <div className={cn("min-h-0 flex-1 px-2.5 pb-2.5", bare && "pt-2.5")}>
+        <LookContext.Provider value={now}>
+          <Scaled p={shown} k={s.text}>
+            <DrillCrumbs p={shown} />
+            <div className="min-h-0 flex-1"><PanelGuard key={shown.id} p={shown} r={r}><PanelBody p={shown} /></PanelGuard></div>
+          </Scaled>
+        </LookContext.Provider>
       </div>
-      {editing && !narrow && !big ? (
-        <span role="presentation" title="大きさを変える" className="absolute right-0.5 bottom-0.5 size-3.5 cursor-se-resize touch-none rounded-sm border-r-2 border-b-2 border-primary/60"
-          onPointerDown={(e) => onGrab(e, p, "size")} />
+      {grips ? GRIPS.map(([k, at, mark]) => (
+        <span key={k} role="presentation" data-grip={k} className={cn("absolute z-10 touch-none", at)} onPointerDown={(e) => onGrab(e, p, k)}>
+          <span className={cn("absolute size-2 rounded-[2px] border-2 border-primary bg-card transition-opacity", mark, chosen || sizing ? "" : "opacity-0 group-hover/panel:opacity-70")} />
+        </span>
+      )) : null}
+      {grips ? (
+        <span role="presentation" data-grip="se" title="大きさを変える（ほかの角・辺もつかめる）" className="absolute right-0.5 bottom-0.5 z-10 size-3.5 cursor-nwse-resize touch-none rounded-sm border-r-2 border-b-2 border-primary/60"
+          onPointerDown={(e) => onGrab(e, p, "se")} />
+      ) : null}
+      {sizing ? (
+        <span role="status" className="sizeTip pointer-events-none absolute right-5 bottom-3 z-20 rounded-md bg-primary px-2 py-0.5 text-xs whitespace-nowrap text-primary-foreground shadow-md">
+          幅 {p.w * STEPS} / {COLS * STEPS} ・ 高さ {p.h * STEPS}
+        </span>
       ) : null}
     </section>
   );
@@ -426,11 +504,11 @@ function PanelBox({ p, narrow, onGrab }: { p: Panel; narrow: boolean; onGrab: (e
 
 interface Drag {
   id: string;
-  mode: "move" | "size";
+  mode: "move" | Grip;
   /** 押したところ（画面の座標）と、そのときのスクロールの位置。 */
   x0: number;
   y0: number;
-  s0: number;
+  s0: { left: number; top: number };
   /** 運んでいる間の 1 列の幅・1 段の高さ（px。運んでいる間は変えない）。 */
   col: number;
   row: number;
@@ -442,12 +520,14 @@ interface Drag {
   raf: number;
 }
 
-function Grid({ scroller, room }: { scroller: RefObject<HTMLDivElement | null>; room: number }) {
+function Grid({ scroller, room, dark }: { scroller: RefObject<HTMLDivElement | null>; room: number; dark: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1200);
   // 運んでいる間は段の高さを変えない（「画面に合わせる」では段の数で高さが変わるため）
   const [frozen, setFrozen] = useState<number | null>(null);
   const drag = useRef<Drag | null>(null);
+  /** 大きさを変えているパネル（大きさの数を出す）。 */
+  const [sizing, setSizing] = useState("");
   useEffect(() => {
     const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
     if (box.current) ro.observe(box.current);
@@ -459,6 +539,8 @@ function Grid({ scroller, room }: { scroller: RefObject<HTMLDivElement | null>; 
   const all = st.layout.value.panels;
   const panels = all.filter((p) => !docked(p));
   const mode = st.layout.value.height;
+  const size = st.layout.value.size;
+  const gap = size?.gap ?? GAP_PX;
   const editing = st.editing.value;
   const narrow = width < 640;
   const ordered = narrow ? [...panels].sort((a, b) => a.y - b.y || a.x - b.x) : panels;
@@ -467,17 +549,27 @@ function Grid({ scroller, room }: { scroller: RefObject<HTMLDivElement | null>; 
   // 最初に運んだときの段の数で合わせ続け、パネルを足す・消すときと編集を終えたときに合わせ直す
   const fit = useRef<{ rows: number; count: number } | null>(null);
   if (!editing || (fit.current && fit.current.count !== panels.length)) fit.current = null;
-  const px = frozen ?? (narrow ? ROW_PX : rowPx(mode, room, fit.current?.rows ?? used));
+  const px = frozen ?? (narrow ? ROW_PX : rowPx(mode, room, fit.current?.rows ?? used, size));
   // 編集中は下に空きの段を見せ、そこへ運べるように（運ぶと格子が伸びる）
   const rows = Math.max(1, used + (editing && !narrow ? (mode === "fit" ? 2 : 4) : 0));
   const apply = () => {
     const d = drag.current;
     if (!d) return;
-    const scrolled = (scroller.current?.scrollTop ?? 0) - d.s0;
-    const dx = Math.round((d.at.x - d.x0) / d.col);
-    const dy = Math.round((d.at.y - d.y0 + scrolled) / d.row);
-    if (d.mode === "move") st.place(d.id, { ...d.box, x: d.box.x + dx, y: d.box.y + dy }, d.from);
-    else st.resize(d.id, { w: d.box.w + dx, h: d.box.h + dy }, d.from);
+    const sc = scroller.current;
+    // 刻みに合わせた、動いた列・段の数
+    const dx = snap((d.at.x - d.x0 + (sc?.scrollLeft ?? 0) - d.s0.left) / d.col);
+    const dy = snap((d.at.y - d.y0 + (sc?.scrollTop ?? 0) - d.s0.top) / d.row);
+    const { x, y, w, h } = d.box;
+    if (d.mode === "move") {
+      st.place(d.id, { x: Math.min(COLS - w, Math.max(0, x + dx)), y: Math.max(0, y + dy), w, h }, d.from);
+      return;
+    }
+    const edges: Edges = {};
+    if (d.mode.includes("w")) edges.left = x + dx;
+    if (d.mode.includes("e")) edges.right = x + w + dx;
+    if (d.mode.includes("n")) edges.top = y + dy;
+    if (d.mode.includes("s")) edges.bottom = y + h + dy;
+    st.resize(d.id, edges, d.from);
   };
   // 端に寄せている間はスクロールし続ける（寄せるほど速く）
   const edge = () => {
@@ -485,17 +577,19 @@ function Grid({ scroller, room }: { scroller: RefObject<HTMLDivElement | null>; 
     const sc = scroller.current;
     if (!d || !sc) return;
     const r = sc.getBoundingClientRect();
-    const down = d.at.y - (r.bottom - EDGE_PX);
-    const up = r.top + EDGE_PX - d.at.y;
-    const v = down > 0 ? Math.ceil(Math.min(1, down / EDGE_PX) * EDGE_STEP) : up > 0 ? -Math.ceil(Math.min(1, up / EDGE_PX) * EDGE_STEP) : 0;
-    if (v) {
-      const before = sc.scrollTop;
-      sc.scrollTop += v;
-      if (sc.scrollTop !== before) apply();
-    }
+    const pull = (at: number, lo: number, hi: number) => {
+      const past = at - (hi - EDGE_PX);
+      const before = lo + EDGE_PX - at;
+      return past > 0 ? Math.ceil(Math.min(1, past / EDGE_PX) * EDGE_STEP) : before > 0 ? -Math.ceil(Math.min(1, before / EDGE_PX) * EDGE_STEP) : 0;
+    };
+    const was = [sc.scrollLeft, sc.scrollTop];
+    // 横は、画面全体の横幅を決めて画面からはみ出すとき（動かしている向きだけ）
+    if (sc.scrollWidth > sc.clientWidth && d.mode !== "n" && d.mode !== "s") sc.scrollLeft += pull(d.at.x, r.left, r.right);
+    if (d.mode !== "w" && d.mode !== "e") sc.scrollTop += pull(d.at.y, r.top, r.bottom);
+    if (sc.scrollLeft !== was[0] || sc.scrollTop !== was[1]) apply();
     d.raf = requestAnimationFrame(edge);
   };
-  const grab = (e: ReactPointerEvent, p: Panel, how: "move" | "size") => {
+  const grab: Grab = (e, p, how) => {
     // メニューなど、ポータルの中からの pointerdown も React の上の要素へ届く: 見えている枠の中で押したときだけ
     if (e.button !== 0 || narrow || !(e.currentTarget as HTMLElement).contains(e.target as Node)) return;
     if ((e.target as HTMLElement).closest("button")) return;
@@ -503,12 +597,13 @@ function Grid({ scroller, room }: { scroller: RefObject<HTMLDivElement | null>; 
     e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     drag.current = {
-      id: p.id, mode: how, x0: e.clientX, y0: e.clientY, s0: scroller.current?.scrollTop ?? 0,
-      col: (width + GAP) / COLS, row: px + GAP, box: { x: p.x, y: p.y, w: p.w, h: p.h }, from: all, at: { x: e.clientX, y: e.clientY }, raf: 0,
+      id: p.id, mode: how, x0: e.clientX, y0: e.clientY, s0: { left: scroller.current?.scrollLeft ?? 0, top: scroller.current?.scrollTop ?? 0 },
+      col: (width + gap) / COLS, row: px + gap, box: { x: p.x, y: p.y, w: p.w, h: p.h }, from: all, at: { x: e.clientX, y: e.clientY }, raf: 0,
     };
     drag.current.raf = requestAnimationFrame(edge);
     fit.current ??= { rows: used, count: panels.length };
     setFrozen(px);
+    if (how !== "move") setSizing(p.id);
     st.beginMove();
   };
   const move = (e: ReactPointerEvent) => {
@@ -523,18 +618,19 @@ function Grid({ scroller, room }: { scroller: RefObject<HTMLDivElement | null>; 
     cancelAnimationFrame(d.raf);
     drag.current = null;
     setFrozen(null);
+    setSizing("");
     const l = st.layout.peek();
     st.layout.value = { ...l, panels: compact(l.panels) };
     st.endMove();
   };
   return (
-    <div ref={box} className="dashGrid relative grid min-h-0" data-row-px={px} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}
-      style={{ gridTemplateColumns: narrow ? "minmax(0,1fr)" : `repeat(${COLS}, minmax(0, 1fr))`, gridAutoRows: `${px}px`, gap: GAP, minHeight: narrow ? undefined : rows * (px + GAP) - GAP }}>
+    <div ref={box} className={cn("dashGrid relative mx-auto min-h-0", narrow && "flex flex-col")} data-row-px={px} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}
+      style={{ width: size?.width, gap: narrow ? gap : undefined, height: narrow ? undefined : rows * (px + gap) - gap }}>
       {editing && !narrow ? (
         <div aria-hidden className="pointer-events-none absolute inset-0 rounded-md"
-          style={{ backgroundImage: `linear-gradient(to right, color-mix(in oklab, var(--border) 70%, transparent) 1px, transparent 1px)`, backgroundSize: `${(width + GAP) / COLS}px ${px + GAP}px` }} />
+          style={{ backgroundImage: `linear-gradient(to right, color-mix(in oklab, var(--border) 70%, transparent) 1px, transparent 1px)`, backgroundSize: `${(width + gap) / COLS}px ${px + gap}px` }} />
       ) : null}
-      {ordered.map((p) => <PanelBox key={p.id} p={p} narrow={narrow} onGrab={grab} />)}
+      {ordered.map((p) => <PanelBox key={p.id} p={p} geo={{ px, gap, narrow }} sizing={sizing === p.id} dark={dark} onGrab={grab} />)}
     </div>
   );
 }
@@ -687,6 +783,8 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
               {ARRANGES.map(([k, label]) => <DropdownMenuItem key={k} onSelect={() => st.arrangeNow(k)}>{label}</DropdownMenuItem>)}
             </DropdownMenuContent>
           </DropdownMenu>
+          <Button id="dashLook" variant="outline" size="sm" aria-pressed={st.lookOpen.value} className={cn(st.lookOpen.value && "bg-accent")}
+            onClick={() => { if (st.lookOpen.peek()) st.lookOpen.value = false; else st.openLook(); }} title="パネルと画面全体の大きさ・文字・色"><PaletteIcon />大きさと見た目</Button>
           <Button id="dashData" variant="outline" size="sm" onClick={() => { st.dataOpen.value = true; }} title="連動の元になるデータ（記録 1 件が 1 行の問い）とつなぐ列"><DatabaseIcon />データ…</Button>
           <Button variant="outline" size="sm" onClick={() => { st.settingsOpen.value = true; }}><SettingsIcon />設定…</Button>
           <DropdownMenu>
@@ -844,7 +942,8 @@ function Board() {
     const on = (e: KeyboardEvent) => {
       if (!st.editing.peek() || !(e.ctrlKey || e.metaKey) || e.altKey) return;
       const t = e.target as HTMLElement | null;
-      if (t?.closest("input,textarea,select,[contenteditable=true]") || document.querySelector("[role=dialog],[role=menu]")) return;
+      // 右の欄（大きさと見た目）の入力では、数を打ち直すより変更を戻す
+      if ((t?.closest("input,textarea,select,[contenteditable=true]") && !t.closest(".lookPane")) || document.querySelector("[role=dialog],[role=menu]")) return;
       const k = e.key.toLowerCase();
       if (k === "z" && !e.shiftKey) st.undo();
       else if (k === "y" || (k === "z" && e.shiftKey)) st.redo();
@@ -867,14 +966,26 @@ function Board() {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  // 明るさ（ダッシュボードを出している間だけ。ページ全体の色の変数を切り替える）
+  // 明るさ・画面の色（ページ全体の色の変数を切り替える）。ほかの画面（SQL・地図 …）に移っている間は元の色に
+  const here = currentView.value === "dashboard";
   const theme = st.layout.value.theme ?? "";
+  const look = st.layout.value.look;
+  const dark = isDark(theme);
+  const shown = useMemo(() => boardShown(look, dark), [look, dark]);
+  const forced = here && (theme !== "" || Boolean(look?.page));
+  const tokens = here ? shown.tokens : null;
   useLayoutEffect(() => {
     const el = document.documentElement;
-    el.classList.toggle("dark", theme === "dark");
-    el.classList.toggle("light", theme === "light");
+    el.classList.toggle("dark", forced && shown.dark);
+    el.classList.toggle("light", forced && !shown.dark);
     return () => el.classList.remove("dark", "light");
-  }, [theme]);
+  }, [forced, shown.dark]);
+  useLayoutEffect(() => {
+    const el = document.documentElement;
+    const names = Object.keys(tokens ?? {});
+    for (const k of names) el.style.setProperty(k, tokens![k]);
+    return () => { for (const k of names) el.style.removeProperty(k); };
+  }, [tokens]);
   const panels = st.layout.value.panels;
   // 保存・削除の答えを待つ間は、この画面を押せなくする（少し待っても終わらなければパネルを薄く）
   const locked = st.locked.value;
@@ -892,12 +1003,13 @@ function Board() {
       <div className={cn("flex min-h-0 flex-1", locked && "opacity-60 transition-opacity delay-300")}>
         <Docked where="side" />
         <div ref={scroller} className="dashScroll min-h-0 min-w-0 flex-1 overflow-auto bg-board p-4">
-          {panels.some((p) => !docked(p)) ? <Grid key={isDark(theme) ? "dark" : "light"} scroller={scroller} room={room} /> : (
+          {panels.some((p) => !docked(p)) ? <Grid key={shown.dark ? "dark" : "light"} scroller={scroller} room={room} dark={dark} /> : (
             <Note className="py-10 text-center">
               {st.editing.value ? "「パネルを追加」か、SQL の結果の「ダッシュボードに追加」でパネルを作成" : "パネルなし"}
             </Note>
           )}
         </div>
+        {st.editing.value && st.lookOpen.value ? <LookPane /> : null}
       </div>
     </div>
   );

@@ -6,8 +6,10 @@
 // ツールに頼む（plan-daily.ts）。書き出しは MIKAGE に、手の変更と見ていた計画の印を添えて頼む（MIKAGE が読み直して計算し、同じ計画の
 // ときだけ書く）。ツールを直接呼べないときは MIKAGE に計算を頼む。
 import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { CalculatorIcon, FolderOpenIcon, RotateCcwIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { outside } from "../../core/look";
 import { Bar, Check, Note, Notice } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -424,11 +426,12 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
           </Bar>
         </>
       )}
-      {drag ? (
+      {drag ? createPortal(
         <div className="planGhost pointer-events-none fixed z-50 flex max-w-72 flex-col gap-0.5" style={{ left: drag.x + 12, top: drag.y + 8 }}>
           <div className="rotate-[-2deg] rounded-md border bg-background px-2.5 py-1.5 text-sm shadow-xl"><span className="font-medium">{drag.card.name}</span></div>
-          {drag.drop && drag.over === "held" ? <span className="w-fit rounded bg-primary px-1.5 py-0.5 text-[11px] text-white">{drag.drop.word}</span> : null}
-        </div>
+          {drag.drop && drag.over === "held" ? <span className="w-fit rounded bg-primary px-1.5 py-0.5 text-[11px] text-primary-foreground">{drag.drop.word}</span> : null}
+        </div>,
+        outside(),
       ) : null}
       {confirm ? (
         <Dialog open onOpenChange={(v) => { if (!v) setConfirm(null); }}>
