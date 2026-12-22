@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Check, Note } from "@/components/app";
+import { scaleOf } from "../../core/look";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
 import {
   CLOCK_ARRANGES, CLOCK_FACES, type ClockArrange, type ClockFace, type ClockItem, type ClockOpts, LINE, MAX_CLOCKS, WORLD_CLOCKS, type Wall, type Widths, type ZoneChoice,
@@ -102,12 +103,13 @@ function useWidths(box: HTMLElement | null, o: ClockOpts, names: string[], diffs
     const ruler = document.createElement("div");
     ruler.style.cssText = "position:absolute;visibility:hidden;white-space:pre;font-size:100px;font-variant-numeric:tabular-nums";
     box.append(ruler);
+    const k = scaleOf(box);
     const width = (text: string, weight: number): number => {
       const s = document.createElement("span");
       s.textContent = text;
       s.style.fontWeight = String(weight);
       ruler.append(s);
-      return (s.getBoundingClientRect().width / 100) * 1.01;
+      return (s.getBoundingClientRect().width / k / 100) * 1.01;
     };
     const longest = (list: string[], weight: number) => Math.max(0, ...list.map((x) => (x ? width(x, weight) : 0)));
     // デジタルの時刻は Time の形（午前・午後は 0.4、秒は 0.5 の大きさ）、アナログの下の時刻はそのままの大きさ

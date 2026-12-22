@@ -18,10 +18,11 @@ import { type DataLink, type Selection, autoLinks, condsFor, dimsOf, isSatColumn
 import { parameters, quoteName, referenced, selectsAll } from "../sql/text";
 import { dateNames } from "../sql/dates";
 import {
-  type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Layout, type LinkMode, type MapLayer, type ObsKind, type Panel, type PanelKind, type SelValue, type TreeMode, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql,
-  binOf, builtPanel, compact, defaultLink, freeSpot, hashOf, isTreeMode, layoutValue, moveTo, newGauge, resizeTo, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor,
+  type BoardSize, type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Edges, type Layout, type LinkMode, type MapLayer, type ObsKind, type Panel, type PanelKind, type SelValue, type TreeMode, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql, docked,
+  binOf, builtPanel, compact, defaultLink, freeSpot, hashOf, isTreeMode, layoutValue, moveTo, newGauge, resizeBy, resizeEdges, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor, boardSizeOf,
   KIND_LABEL, LAYER_SEP, MAX_DATA, MAX_WEB_MAPS, OBS_KINDS, ofPanel, sameAnswer, withLayers,
 } from "./model";
+import { type BoardLook, type PanelLook, lookOf, withPreset } from "./look";
 import { isObsData } from "./obs";
 import type { KeptQuery } from "../sql/plan";
 import { isEmpty, selectorFromText, selectorKey, rangeOf, selectorLabel, selectorText, selectorValues, selectorWhere, selectorWithin } from "./selector";
@@ -110,6 +111,10 @@ export const problems = signal<string[]>([]);
 export const editorPanel = signal<Panel | null>(null);
 /** ダッシュボードの設定の窓。 */
 export const settingsOpen = signal(false);
+/** 編集中の右の欄「大きさと見た目」（開いているか・このパネルか全体か・対象のパネル）。 */
+export const lookOpen = signal(false);
+export const lookTab = signal<"panel" | "board">("panel");
+export const lookPanel = signal("");
 /** 「ダッシュボードに追加」の窓（足すパネル）。 */
 export const adding = signal<{ panel: Panel; fromResult: boolean } | null>(null);
 /** SQL の画面でパネルを書き直している（「パネルに反映」で戻る）。 */
@@ -692,11 +697,11 @@ export const recentOnly = computed((): { name: string; panel?: string; label: st
     return want?.exact && r.span.by === r.span.timeBy && contains(r.span.ranges, want.exact) ? [] : [{ name: d.name, label: r.span.recent }];
   });
   // 上・横に出した条件のパネル（中に書くところがない）
-  const docked = l.panels.flatMap((p) => {
+  const side = l.panels.flatMap((p) => {
     const label = p.dock && !p.data ? all[p.id]?.answer?.span?.recent : "";
     return label ? [{ name: p.title || KIND_LABEL[p.kind], panel: p.id, label }] : [];
   });
-  return [...data, ...docked];
+  return [...data, ...side];
 });
 
 /** 「すべて読む」: 画像カタログの直近だけを読んだデータを、期間を決めずに読み直す。 */
@@ -1275,6 +1280,8 @@ function syncUndo(): void {
 }
 
 function clearHistory(): void {
+  lookPanel.value = "";
+  softKey = "";
   undoStack.length = 0;
   redoStack.length = 0;
   holding = false;
@@ -1282,6 +1289,7 @@ function clearHistory(): void {
 }
 
 function remember(): void {
+  softKey = "";
   undoStack.push(layout.peek());
   if (undoStack.length > HISTORY_MAX) undoStack.shift();
   redoStack.length = 0;
@@ -1290,6 +1298,19 @@ function remember(): void {
 
 function change(next: Layout): void {
   if (editing.peek() && !holding) remember();
+  layout.value = next;
+  dirty.value = true;
+}
+
+/** 右の欄のつまみ・色の窓のように続けて変わるもの: 同じ所を続けて変えている間は 1 つの変更に。 */
+let softKey = "";
+let softAt = 0;
+const SOFT_MS = 1200;
+function soft(key: string, next: Layout): void {
+  const now = Date.now();
+  if (editing.peek() && !holding && !(softKey === key && now - softAt < SOFT_MS)) remember();
+  softKey = key;
+  softAt = now;
   layout.value = next;
   dirty.value = true;
 }
@@ -1359,6 +1380,7 @@ function swap(to: Layout): void {
 
 export function undo(): void {
   if (!editing.peek() || locked.peek() || !undoStack.length) return;
+  softKey = "";
   redoStack.push(layout.peek());
   swap(undoStack.pop()!);
   syncUndo();
@@ -1416,12 +1438,88 @@ export function place(id: string, box: { x: number; y: number; w: number; h: num
   change({ ...layout.peek(), panels: moveTo(from, id, box) });
 }
 
-/** 大きさを変える（右・下の辺を動かし、接しているパネルの辺もいっしょに動かす。from は押したときの並び）。 */
-export function resize(id: string, size: { w: number; h: number }, from: Panel[] = layout.peek().panels): void {
-  const next = resizeTo(from, id, size);
-  const box = (ps: Panel[]) => ps.map((p) => `${p.id}:${p.x},${p.y},${p.w},${p.h}`).sort().join(" ");
-  if (box(next) === box(layout.peek().panels)) return;
-  change({ ...layout.peek(), panels: next });
+const boxes = (ps: Panel[]) => ps.map((p) => `${p.id}:${p.x},${p.y},${p.w},${p.h}`).sort().join(" ");
+
+/** 大きさを変える（決めた辺を動かし、接しているパネルの辺もいっしょに動かす。from は押したときの並び）。 */
+export function resize(id: string, edges: Edges, from: Panel[] = layout.peek().panels): void {
+  const next = resizeEdges(from, id, edges);
+  if (boxes(next) !== boxes(layout.peek().panels)) change({ ...layout.peek(), panels: next });
+}
+
+/** 幅・高さを数で決める（右の欄。上に詰める）。 */
+export function resizePanel(id: string, size: { w?: number; h?: number }): void {
+  const next = compact(resizeBy(layout.peek().panels, id, size));
+  if (boxes(next) !== boxes(layout.peek().panels)) soft(`size:${id}`, { ...layout.peek(), panels: next });
+}
+
+/** 画面全体の大きさ（横幅・段の高さ・パネルの間。undefined は標準）。 */
+export function setBoardSize(patch: Partial<Record<keyof BoardSize, number | undefined>>): void {
+  const { size: was, ...rest } = layout.peek();
+  const size = boardSizeOf({ ...was, ...patch });
+  if (JSON.stringify(size) === JSON.stringify(was)) return;
+  soft(`board:${Object.keys(patch).join()}`, { ...rest, ...(size ? { size } : {}) });
+}
+
+const keysOf = (patch: object) => Object.keys(patch).sort().join();
+/** 見た目を差し替えたパネル（なければ項目ごと消す）。 */
+function looking(p: Panel, look: PanelLook | undefined): Panel {
+  const { look: _was, ...rest } = p;
+  return look ? { ...rest, look } : rest;
+}
+
+/** このパネルだけの見た目（undefined の項目は「全体と同じ」に戻す）。 */
+export function setPanelLook(id: string, patch: { [K in keyof PanelLook]?: PanelLook[K] | undefined }): void {
+  const l = layout.peek();
+  const p = l.panels.find((x) => x.id === id);
+  if (!p) return;
+  const look = lookOf({ ...p.look, ...patch });
+  if (JSON.stringify(look) === JSON.stringify(p.look)) return;
+  soft(`look:${id}:${keysOf(patch)}`, { ...l, panels: l.panels.map((x) => (x.id === id ? looking(x, look) : x)) });
+}
+
+/** このパネルの見た目を標準（全体と同じ）に戻す。 */
+export function clearPanelLook(id: string): void {
+  const l = layout.peek();
+  if (l.panels.find((x) => x.id === id)?.look) change({ ...l, panels: l.panels.map((x) => (x.id === id ? looking(x, undefined) : x)) });
+}
+
+/** ほかのパネル（上の欄・左の欄の条件を除く）にも、このパネルと同じ見た目を。 */
+export function copyPanelLook(id: string): void {
+  const l = layout.peek();
+  const from = l.panels.find((x) => x.id === id);
+  if (!from) return;
+  change({ ...l, panels: l.panels.map((x) => (x.id === id || docked(x) ? x : looking(x, from.look && { ...from.look }))) });
+}
+
+function putBoardLook(key: string, look: BoardLook | undefined): void {
+  const { look: was, ...rest } = layout.peek();
+  if (JSON.stringify(look) === JSON.stringify(was)) return;
+  soft(key, { ...rest, ...(look ? { look } : {}) });
+}
+/** 全体の見た目（undefined の項目は標準）。 */
+export function setBoardLook(patch: { [K in keyof BoardLook]?: BoardLook[K] | undefined }): void {
+  putBoardLook(`look:${keysOf(patch)}`, lookOf({ ...layout.peek().look, ...patch }, true));
+}
+/** 色のひな形（文字の大きさ・枠は残す）。 */
+export const applyPreset = (id: string): void => putBoardLook(`preset:${id}`, withPreset(layout.peek().look, id));
+/** 全体の大きさ・見た目を標準に戻す（パネルごとに決めたものは残す）。 */
+export function clearBoardLook(): void {
+  const { look, size, ...rest } = layout.peek();
+  if (look || size) change(rest);
+}
+
+/** パネルを押した: 右の欄が開いていれば、そのパネルに切り替える。 */
+export function chooseLook(id: string): void {
+  if (!lookOpen.peek() || (lookPanel.peek() === id && lookTab.peek() === "panel")) return;
+  lookPanel.value = id;
+  lookTab.value = "panel";
+}
+
+/** 右の欄「大きさと見た目」を開く（パネルを渡せば、そのパネル）。 */
+export function openLook(id = ""): void {
+  lookTab.value = id || lookPanel.peek() ? "panel" : "board";
+  if (id) lookPanel.value = id;
+  lookOpen.value = true;
 }
 
 /** 新しいパネル（種類ごとのはじめの中身）。 */

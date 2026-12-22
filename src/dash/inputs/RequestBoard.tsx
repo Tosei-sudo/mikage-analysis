@@ -4,8 +4,10 @@
 // カードを押すとダッシュボードの選択に（撮像依頼の詳細・表・地図のパネルがその依頼に）。ほかのパネルの選択（scope）でカードを絞る。
 // 決めるのは MIKAGE（mikage/input/request_board/move。承認制の決まりのまま）。ドラッグはマウス・ペン・タッチ（pointer）。
 import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { RefreshCwIcon, SearchIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { outside } from "../../core/look";
 import { Bar, Note, Notice } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -320,13 +322,14 @@ export function RequestBoardInput({ p, state, wall, scope, column, call }: Input
           </section>
         </div>
       )}
-      {drag ? (
+      {drag ? createPortal(
         <div className="boardGhost pointer-events-none fixed z-50 flex max-w-72 flex-col gap-0.5" style={{ left: drag.x + 12, top: drag.y + 8 }}>
           <div className="rotate-[-2deg] rounded-md border bg-background px-2.5 py-1.5 text-sm shadow-xl">
             <span className="font-medium">{drag.cards[0].name}</span>{drag.cards.length > 1 ? ` ほか ${drag.cards.length - 1} 件` : ""}
           </div>
-          {drag.word ? <span className={cn("w-fit rounded px-1.5 py-0.5 text-[11px] text-white", drag.ok ? "bg-primary" : "bg-destructive")}>{drag.word}</span> : null}
-        </div>
+          {drag.word ? <span className={cn("w-fit rounded px-1.5 py-0.5 text-[11px]", drag.ok ? "bg-primary text-primary-foreground" : "bg-destructive text-white")}>{drag.word}</span> : null}
+        </div>,
+        outside(),
       ) : null}
       {asking ? (
         <Dialog open onOpenChange={(v) => { if (!v) closeAsking(); }}>

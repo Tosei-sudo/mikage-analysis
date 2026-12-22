@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Bar, Note } from "@/components/app";
 import { cssColor } from "../../map/colors";
+import { localPoint, scaleOf, sharpness, useLook } from "../../core/look";
 import * as st from "../state";
 import type { Panel } from "../model";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
@@ -148,7 +149,9 @@ function NetCanvas({ p, net, netKey: key, o, hl, active, onPick }: {
     draw();
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { draw(); }, [hl, active, o.labels]); // eslint-disable-line react-hooks/exhaustive-deps
+  // パネルの色・文字の大きさが変わったときも描き直す
+  const look = useLook();
+  useEffect(() => { draw(); }, [hl, active, o.labels, look.key, look.scale]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 大きさ
   useEffect(() => {
@@ -185,7 +188,7 @@ function NetCanvas({ p, net, netKey: key, o, hl, active, onPick }: {
     if (!c || !el || !l) return;
     const wpx = el.clientWidth, hpx = el.clientHeight;
     if (!wpx || !hpx) return;
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = (window.devicePixelRatio || 1) * sharpness(scaleOf(el));
     if (c.width !== Math.round(wpx * dpr) || c.height !== Math.round(hpx * dpr)) {
       c.width = Math.round(wpx * dpr);
       c.height = Math.round(hpx * dpr);
@@ -199,8 +202,8 @@ function NetCanvas({ p, net, netKey: key, o, hl, active, onPick }: {
     const { k, tx, ty } = view.current;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, wpx, hpx);
-    const colors = Array.from({ length: MAX_COLS }, (_x, i) => cssColor(`--s${i + 1}`));
-    const fg = cssColor("--foreground"), muted = cssColor("--muted-foreground"), surface = cssColor("--surface");
+    const colors = Array.from({ length: MAX_COLS }, (_x, i) => cssColor(`--s${i + 1}`, el));
+    const fg = cssColor("--foreground", el), muted = cssColor("--muted-foreground", el), surface = cssColor("--surface", el);
     const X = (i: number) => l.x[i] * k + tx, Y = (i: number) => l.y[i] * k + ty;
     const n = Math.min(cur.nodes.length, l.x.length);
     const hov = hover.current;
@@ -334,10 +337,7 @@ function NetCanvas({ p, net, netKey: key, o, hl, active, onPick }: {
 
   // 押す・つかむ・動かす・拡大
   const drag = useRef<{ x: number; y: number; moved: boolean; node: number | null; add: boolean } | null>(null);
-  const local = (e: { clientX: number; clientY: number }): [number, number] => {
-    const b = canvas.current!.getBoundingClientRect();
-    return [e.clientX - b.left, e.clientY - b.top];
-  };
+  const local = (e: { clientX: number; clientY: number }): [number, number] => localPoint(canvas.current!, e);
   useEffect(() => {
     const c = canvas.current;
     if (!c) return;
@@ -361,7 +361,8 @@ function NetCanvas({ p, net, netKey: key, o, hl, active, onPick }: {
         if (i < 0 || !l) return null;
         const b = c.getBoundingClientRect();
         const [sx, sy] = toScreen(l.x[i], l.y[i]);
-        return { x: b.left + sx, y: b.top + sy, rows: cur.nodes[i].rows.length };
+        const k = scaleOf(c);
+        return { x: b.left + sx * k, y: b.top + sy * k, rows: cur.nodes[i].rows.length };
       },
       running: () => lay.current?.running ?? false,
     };

@@ -27,6 +27,7 @@ import { quoteName } from "../../sql/text";
 import { baseLayer } from "../../map/basemap";
 import { baseWay } from "../../map/base-way";
 import { cssColor } from "../../map/colors";
+import { useLook } from "../../core/look";
 import * as ms from "../../ui/map/state";
 import { historyRows, movingFeedsOf, MOVING_KINDS, type FeedConfig, type MovingKind } from "../../moving/read";
 import { KIND_COLORS, MovingLayer, symbolCanvas, type Drawn, type MovingSettings } from "../../moving/layer";
@@ -82,6 +83,7 @@ export function MovingView({ p, r, targets, opts, call }: ViewProps) {
   const [off, setOff] = useState<Set<string>>(new Set());
   const [, setTick] = useState(0);
   const host = useRef<HTMLDivElement>(null);
+  useLook(); // パネルの色が変わったら、名前の色を塗り直す（下の effect）
   const mapRef = useRef<OlMap | null>(null);
   const layers = useRef(new Map<string, MovingLayer>());
   const [histories, setHistories] = useState<MovingLayer[]>([]);
@@ -204,8 +206,8 @@ export function MovingView({ p, r, targets, opts, call }: ViewProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settingsKey, histories]);
   useEffect(() => {
-    const ink = cssColor("--foreground") || "#111111";
-    const halo = cssColor("--surface") || "#ffffff";
+    const ink = cssColor("--foreground", host.current) || "#111111";
+    const halo = cssColor("--surface", host.current) || "#ffffff";
     for (const m of all) {
       m.setInk(ink, halo);
       m.setTime(time);

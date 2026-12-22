@@ -6,6 +6,7 @@ import { cellText } from "../../sql/csv";
 import { type MoreModel, OTHER, treePath } from "./chart-more";
 import { SLOTS, clip, fmtNum, fmtTime, textWidth } from "./chart-model";
 import type { Looks, Palette } from "./chart-option";
+import { inkOver } from "../../map/colors";
 
 /** 印の付け足し（ECharts の click・吹き出しの params のうち使うところ）。 */
 export interface MarkExtra { dataType?: string; data?: unknown }
@@ -143,6 +144,7 @@ export function moreParts(o: MoreInput): MoreParts {
         name: n.name, value: n.value, rk: i,
         // ツリーマップの下の段のある節は、上の帯（枠の色）に名前
         itemStyle: sun ? { color: col, opacity: (on(n.rows) ? 1 : o.dim) * fade } : { color: col, colorAlpha: on(n.rows) ? 1 : 0.3, ...(n.children.length ? { borderColor: col } : {}) },
+        ...(sun ? {} : { label: { color: inkOver(col) }, upperLabel: { color: inkOver(col) } }),
         ...(n.children.length ? { children: n.children.map(item) } : {}),
       };
     };

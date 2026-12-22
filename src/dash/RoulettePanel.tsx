@@ -10,6 +10,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Check, FieldRow, Note, Notice } from "@/components/app";
+import { useSeriesInk } from "../core/look";
 import type { LinkMode, Panel } from "./model";
 import {
   CALM_MS, MAX_HISTORY, ROULETTE_FROMS, ROULETTE_SPEEDS, ROULETTE_WEIGHS, type RouletteFrom, type RouletteSpec, type RouletteWeigh, type Slice,
@@ -49,9 +50,6 @@ function slicePath(s: number, e: number): string {
   const [x1, y1] = at(e, R);
   return `M0 0L${f1(x0)} ${f1(y0)}A${R} ${R} 0 ${e - s > 180 ? 1 : 0} 1 ${f1(x1)} ${f1(y1)}Z`;
 }
-
-/** 濃い文字にする扇の色（--s3 緑・--s4 黄・--s5 桃は白い文字が読みにくい）。 */
-const DARK_TEXT = new Set([2, 3, 4]);
 
 /** 文字の幅の見当（文字の大きさを 1 として。漢字・かなは 1、英数字は 0.62）。 */
 const textEm = (label: string) => [...label].reduce((w, c) => w + (/[\u0000-\u00ff]/.test(c) ? 0.62 : 1), 0);
@@ -120,6 +118,7 @@ export function RouletteBody({ p, r }: { p: Panel; r: st.PanelResult | undefined
   const slices = frozen ?? now;
   const angles = useMemo(() => sliceAngles(slices), [slices]);
   const colors = useMemo(() => sliceColors(slices.length), [slices.length]);
+  const ink = useSeriesInk();
 
   /** 回す（drop: 前の当たりを外してから）。 */
   const spin = (drop: boolean) => {
@@ -231,7 +230,7 @@ export function RouletteBody({ p, r }: { p: Panel; r: st.PanelResult | undefined
                   const place = one ? "translate(0 -55)" : `rotate(${f1(mid - 90)}) translate(${f1(LABEL_AT * (i === won ? 1.05 : 1))} 0)${flip ? " rotate(180)" : ""}`;
                   return (
                     <text key={i} transform={place} textAnchor="middle" dominantBaseline="central"
-                      fontSize={f1(fs)} fontWeight={700} fill={DARK_TEXT.has(one ? 0 : colors[i]) ? "#18181b" : "#ffffff"} pointerEvents="none">
+                      fontSize={f1(fs)} fontWeight={700} fill={ink[one ? 0 : colors[i]]} pointerEvents="none">
                       {one ? fitLabel(label, Math.max(2, Math.floor((1.4 * R) / fs))) : labelText(label, fs)}
                     </text>
                   );

@@ -6,6 +6,7 @@
 import type PptxGenJS from "pptxgenjs";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { hexColor } from "../icons/picker";
+import { scaleOf } from "../core/look";
 import { cellText } from "../sql/csv";
 import { timeText } from "../core/zone";
 import { PPTX_TYPE, chartDeck, fitTable, newDeck, pictureDeck, pptxBytes, tableDeck } from "../export/pptx";
@@ -71,8 +72,9 @@ function cloneStyled(src: Node): Node | null {
     // 絵記号（lucide）: currentColor を解いて、そのまま写す
     out = el.cloneNode(true) as Element;
     out.setAttribute("color", cs.color);
-    out.setAttribute("width", String(el.getBoundingClientRect().width || cs.width));
-    out.setAttribute("height", String(el.getBoundingClientRect().height || cs.height));
+    const k = scaleOf(el);
+    out.setAttribute("width", String(el.getBoundingClientRect().width / k || cs.width));
+    out.setAttribute("height", String(el.getBoundingClientRect().height / k || cs.height));
   } else {
     out = el.cloneNode(false) as Element;
     if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) out.setAttribute("value", el.value);
@@ -159,7 +161,7 @@ export async function snapshot(el: HTMLElement, scale = 2, background = ""): Pro
   return c;
 }
 
-const cssVar = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+const cssVar = (name: string, fallback: string, el: Element = document.documentElement) => getComputedStyle(el).getPropertyValue(name).trim() || fallback;
 
 /** 題・条件・時刻を上と下に描いた 1 枚。 */
 export function framed(body: HTMLCanvasElement, s: BoardState, at: number, scale = 2): HTMLCanvasElement {
@@ -225,12 +227,13 @@ export async function boardPng(src: BoardSource): Promise<void> {
 async function panelSlide(pptx: PptxGenJS, src: BoardSource, p: Panel, sub: string, note: string): Promise<boolean> {
   const title = src.titleOf(p) || KIND_LABEL[p.kind];
   const a = src.answers[p.id];
+  const el = src.grid.querySelector<HTMLElement>(`section[data-shown="${CSS.escape(p.id)}"]`);
   const t = { title, subtitle: [p.note?.trim() ?? "", sub].filter(Boolean).join("・"), note };
   if (p.kind === "chart" && a?.rows.length) {
     const spec = (p.chart ? chartFromNote(p.chart, a.columns) : null) ?? autoSpec(a.columns, a.rows);
     const model = build(a.columns, a.rows, a.rows.map((_r, i) => i), spec);
     if (model && model.kind !== "heat" && chartPoints(model) <= CHART_POINT_LIMIT) {
-      chartDeck(chartDeckOf(model, a.columns, spec, hexColor), { ...t, subtitle: [t.subtitle, model.note].filter(Boolean).join("・") }, pptx);
+      chartDeck(chartDeckOf(model, a.columns, spec, (c) => hexColor(c, el)), { ...t, subtitle: [t.subtitle, model.note].filter(Boolean).join("・") }, pptx);
       return true;
     }
   }
@@ -243,9 +246,8 @@ async function panelSlide(pptx: PptxGenJS, src: BoardSource, p: Panel, sub: stri
     return true;
   }
   // ほかは画面の絵（見えているパネルだけ）
-  const el = src.grid.querySelector<HTMLElement>(`section[data-shown="${CSS.escape(p.id)}"]`);
   if (!el) return false;
-  const pic = await snapshot(el, 2, cssVar("--card", "#ffffff"));
+  const pic = await snapshot(el, 2, cssVar("--card", "#ffffff", el));
   pictureDeck(pic.toDataURL("image/png"), pic.width, pic.height, t, pptx);
   return true;
 }

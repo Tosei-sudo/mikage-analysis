@@ -1,5 +1,5 @@
 // ダッシュボードの決め方（MIKAGE の表 TBL_DASHBOARD の LAYOUT に JSON で残す。QGIS_SKYWATCH の mikage/core/dashboards.py）。
-// パネル = 問い（SQL・SPARQL）＋見せ方（表・グラフ・地図・数値・文字）と、12 列の格子の上の位置。行は残さない（開いた人が読み直す）。
+// パネル = 問い（SQL・SPARQL）＋見せ方（表・グラフ・地図・数値・文字）と、12 列の格子の上の位置（1/4 刻み）。行は残さない（開いた人が読み直す）。
 // DOM なし（単体テストが読む）。
 import type { LayerSpec } from "../map/spec";
 import type { NoteChart, NoteEntry } from "../notes/note";
@@ -22,20 +22,49 @@ import type { WebMapRef } from "./webmap";
 import { type MasterCardKind, type MasterCardSpec, MASTER_CARDS } from "./master-cards";
 import { type AmidaSpec, amidaOf, amidaSql } from "./amida";
 import { type RouletteSpec, rouletteOf, rouletteSql } from "./roulette";
+import { type BoardLook, type PanelLook, lookOf } from "./look";
 import { type CalCols, type CalendarSpec, calColsOf, calendarOf } from "./calendar";
 
 export const DASH_FORMAT = "mikage-dashboard";
 export const DASH_VERSION = 1;
 /** 格子の列の数。 */
 export const COLS = 12;
-/** 格子の 1 段の高さ（px。「縦にスクロール」と狭い画面のとき）。 */
+/**
+ * 位置と大きさの刻み（列・段）。横は 12 列を 4 つずつに分けた 48、縦は 1 段の 1/4。
+ * 0.25 の倍数なので小数の誤差は出ない。整数だけの（前に保存した）配置は、そのままの大きさになる。
+ */
+export const STEP = 0.25;
+/** 刻みの数（1 列・1 段あたり）。画面には「幅 26 / 48・高さ 14」とこの数で出す。 */
+export const STEPS = 1 / STEP;
+/** パネルの小ささの限り（列・段）と、高さの上限（段）。 */
+export const MIN_W = 1;
+export const MIN_H = 0.5;
+export const MAX_H = 100;
+/** 格子の 1 段の高さ（px。「縦にスクロール」と狭い画面のとき。「大きさと見た目」で変えられる）。 */
 export const ROW_PX = 56;
-/** パネルの間（px）。 */
+/** パネルの間（px。同上）。 */
 export const GAP_PX = 8;
 /** 「画面に合わせる」で縮めるときの 1 段の下限（px。これより小さくなるときは縦にスクロール）。 */
 export const MIN_ROW_PX = 32;
 /** 高さの決め方: fit は画面の高さに合わせて 1 画面に収める、scroll は 1 段の高さを決めたまま縦に伸ばす。 */
 export type HeightMode = "fit" | "scroll";
+/** 画面全体の大きさ（なしは標準）: 横幅（px。なしは画面いっぱい）・1 段の高さ（px。「縦にスクロール」のとき）・パネルの間（px）。 */
+export interface BoardSize { width?: number; row?: number; gap?: number }
+/** 決められる範囲（px）。 */
+export const SIZE_RANGE: Record<keyof BoardSize, [number, number]> = { width: [640, 8000], row: [24, 200], gap: [0, 32] };
+/** 読み込んだ値 → 画面全体の大きさ（標準と同じものは残さない。なければ undefined）。 */
+export function boardSizeOf(v: unknown): BoardSize | undefined {
+  if (!isObj(v)) return undefined;
+  const out: BoardSize = {};
+  const std: BoardSize = { row: ROW_PX, gap: GAP_PX };
+  for (const k of ["width", "row", "gap"] as const) {
+    const n = v[k];
+    if (typeof n !== "number" || !Number.isFinite(n)) continue;
+    const x = Math.min(SIZE_RANGE[k][1], Math.max(SIZE_RANGE[k][0], Math.round(n)));
+    if (x !== std[k]) out[k] = x;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 /** 明るさ（"" はパソコンの設定に合わせる）。 */
 export type Theme = "" | "light" | "dark";
 export const THEMES: [Theme, string][] = [["", "パソコンの設定に合わせる"], ["light", "明るい"], ["dark", "暗い"]];
@@ -373,6 +402,8 @@ export interface Panel {
   mapOpts?: MapOpts;
   /** 説明（題の横の ⓘ で出す）。 */
   note?: string;
+  /** このパネルだけの見た目（決めた所だけ全体より優先。dash/look.ts）。 */
+  look?: PanelLook;
   /** 行がないときの文字（"" は「データなし」）。 */
   empty?: string;
   /** 重ねる先のパネル（タブにして同じ場所に出す。格子には並べない）。 */
@@ -445,6 +476,10 @@ export interface Layout {
   refresh: number;
   /** 高さの決め方。 */
   height: HeightMode;
+  /** 画面全体の大きさ（横幅・段の高さ・パネルの間）。 */
+  size?: BoardSize;
+  /** 画面全体の見た目（文字の大きさ・色・枠。dash/look.ts）。 */
+  look?: BoardLook;
   params: Param[];
   /** データ（連動の元）。 */
   data: DataDef[];
@@ -544,7 +579,10 @@ export const newLayout = (): Layout => ({ format: DASH_FORMAT, version: DASH_VER
 
 const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown, d = "", max = 100_000) => (typeof v === "string" ? v.slice(0, max) : d);
-const int = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d);
+
+/** 位置・大きさを刻みに合わせる。 */
+export const snap = (v: number) => Math.round(v / STEP) * STEP;
+const steps = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, snap(v))) : d);
 
 /** 既定の大きさ（列・段）。 */
 export const DEFAULT_SIZE: Record<PanelKind, [number, number]> = {
@@ -579,7 +617,7 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
   const n = isObj(v.number) ? v.number : null;
   const pick = isObj(v.pick) && typeof v.pick.column === "string" && typeof v.pick.param === "string" && v.pick.column && isParamName(v.pick.param)
     ? { column: v.pick.column, param: v.pick.param } : null;
-  const w = int(v.w, dw, 1, COLS);
+  const w = steps(v.w, dw, MIN_W, COLS);
   const data = str(v.data, "", 200);
   const link = LINK_MODES.some(([k]) => k === v.link) ? (v.link as LinkMode) : defaultLink(kind);
   const layers = LAYERED.has(kind) && Array.isArray(v.layers) ? layersOf(v.layers, problems, kind) : [];
@@ -591,7 +629,7 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
   return {
     // レイヤーの区切り（~）は id に使わない
     id: str(v.id, "", 64).replaceAll(LAYER_SEP, "_") || `p${i + 1}`, kind, title: str(v.title, "", 200),
-    x: int(v.x, 0, 0, COLS - w), y: int(v.y, 0, 0, 10_000), w, h: int(v.h, dh, 1, 40),
+    x: steps(v.x, 0, 0, COLS - w), y: steps(v.y, 0, 0, 10_000), w, h: steps(v.h, dh, MIN_H, MAX_H),
     lang: v.lang === "sparql" && !lot ? "sparql" : "sql",
     text: lot ? (lot.from === "data" && isDataName(data) ? lotSql : "") : str(v.text),
     chart: entry?.chart ?? null, map: entry?.map ?? [],
@@ -619,6 +657,7 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
     ...(roulette ? { roulette } : {}),
     ...(amida ? { amida } : {}),
     ...(kind === "calendar" ? { calendar: calendarOf(v.calendar) } : {}),
+    ...(lookOf(v.look) ? { look: lookOf(v.look) } : {}),
   };
 }
 
@@ -883,6 +922,8 @@ export function parseLayout(v: unknown, problems: string[] = []): Layout {
   }
   const refresh = REFRESH_MINUTES.includes(v.refresh as never) ? (v.refresh as number) : 0;
   const height: HeightMode = v.height === "scroll" ? "scroll" : "fit";
+  const size = boardSizeOf(v.size);
+  const look = lookOf(v.look, true);
   const data: DataDef[] = [];
   for (const d of Array.isArray(v.data) ? v.data : []) {
     const x = dataOf(d);
@@ -907,7 +948,7 @@ export function parseLayout(v: unknown, problems: string[] = []): Layout {
   const use: DashUse = v.use === "wall" ? "wall" : "";
   const webMaps = webMapsOf(v.webMaps);
   return {
-    format: DASH_FORMAT, version: DASH_VERSION, refresh, height, params, data, links, panels: compact(fixStacks(panels)), ...(theme ? { theme } : {}), ...(splash.trim() ? { splash } : {}),
+    format: DASH_FORMAT, version: DASH_VERSION, refresh, height, ...(size ? { size } : {}), ...(look ? { look } : {}), params, data, links, panels: compact(fixStacks(panels)), ...(theme ? { theme } : {}), ...(splash.trim() ? { splash } : {}),
     ...(period ? { period } : {}), ...(bookmarks.length ? { bookmarks } : {}),
     ...(metrics.length ? { metrics } : {}), ...(alerts.length ? { alerts } : {}), ...(timebar ? { timebar } : {}), ...(use ? { use } : {}),
     ...(webMaps.length ? { webMaps } : {}),
@@ -1063,8 +1104,8 @@ export const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w &
  * 縦長のダッシュボードで、下に置いたパネルが上の空きへ飛んでいかないように）。
  */
 function settle<T extends Box>(q: T, placed: Box[]): T {
-  while (placed.some((o) => overlaps(o, q))) q.y++;
-  while (q.y > 0 && !placed.some((o) => overlaps(o, { ...q, y: q.y - 1 }))) q.y--;
+  while (placed.some((o) => overlaps(o, q))) q.y += STEP;
+  while (q.y > 0 && !placed.some((o) => overlaps(o, { ...q, y: q.y - STEP }))) q.y -= STEP;
   return q;
 }
 
@@ -1082,8 +1123,8 @@ export function compact<T extends Box>(panels: T[]): T[] {
 /** 空いているところ（いちばん上・左）。 */
 export function freeSpot(all: Box[], w: number, h: number): { x: number; y: number } {
   const panels = all.filter((p) => !docked(p));
-  w = Math.min(COLS, Math.max(1, w));
-  for (let y = 0; y < 10_000; y++) for (let x = 0; x + w <= COLS; x++) if (!panels.some((o) => overlaps(o, { x, y, w, h }))) return { x, y };
+  w = Math.min(COLS, Math.max(MIN_W, w));
+  for (let y = 0; y < 10_000; y += STEP) for (let x = 0; x + w <= COLS; x += STEP) if (!panels.some((o) => overlaps(o, { x, y, w, h }))) return { x, y };
   return { x: 0, y: 0 };
 }
 
@@ -1094,8 +1135,8 @@ export function freeSpot(all: Box[], w: number, h: number): { x: number; y: numb
 export function moveTo<T extends Panel>(panels: T[], id: string, box: Box): T[] {
   const me = panels.find((p) => p.id === id);
   if (!me) return panels;
-  const w = Math.min(COLS, Math.max(1, Math.round(box.w)));
-  const moved = { ...me, w, h: Math.max(1, Math.round(box.h)), x: Math.min(COLS - w, Math.max(0, Math.round(box.x))), y: Math.max(0, Math.round(box.y)) };
+  const w = Math.min(COLS, Math.max(MIN_W, snap(box.w)));
+  const moved = { ...me, w, h: Math.max(MIN_H, snap(box.h)), x: Math.min(COLS - w, Math.max(0, snap(box.x))), y: Math.max(0, snap(box.y)) };
   const others = panels.filter((p) => p.id !== id && !docked(p)).sort((a, b) => a.y - b.y || a.x - b.x);
   const placed: T[] = [moved];
   // ほかは上から順に、動かしたパネルと重なれば下へずらし、すぐ上が空いていれば上げる
@@ -1107,7 +1148,7 @@ export function moveTo<T extends Panel>(panels: T[], id: string, box: Box): T[] 
 export const GIVE_MIN = 2;
 
 /**
- * 大きさを変える（右・下の辺だけを動かす。左・上の辺は動かさない）: 境目を動かす。
+ * 大きさを変える（右・下の辺を動かす。左・上の辺は resizeEdges）: 境目を動かす。
  * 右の辺: 同じ段にある右のパネルは左の辺を譲って細くなる（GIVE_MIN 列まで。それより先へは広げない）。
  *   縮めると、接していたパネルは空いた分だけ広がる（ほかと重ならないところまで）。
  * 下の辺: 下のパネルは上の辺を譲って低くなる（GIVE_MIN 段まで。その先は下へずらす）。
@@ -1124,8 +1165,8 @@ export function resizeTo<T extends Panel>(panels: T[], id: string, size: { w: nu
   const others = () => [...now.values()];
   const rowsMeet = (o: Box, top: number, bottom: number) => o.y < bottom && top < o.y + o.h;
   const colsMeet = (o: Box, left: number, right: number) => o.x < right && left < o.x + o.w;
-  let w = Math.min(COLS - x, Math.max(1, Math.round(size.w)));
-  let h = Math.max(1, Math.round(size.h));
+  let w = Math.min(COLS - x, Math.max(Math.min(me.w, MIN_W), snap(size.w)));
+  let h = Math.min(MAX_H, Math.max(MIN_H, snap(size.h)));
   // 空いているか（自分の新しい大きさとほかのパネルの今の位置に重ならない）
   const free = (b: Box, not: string) => !overlaps(b, { x, y, w, h }) && !others().some((o) => o.id !== not && overlaps(o, b));
 
@@ -1139,7 +1180,7 @@ export function resizeTo<T extends Panel>(panels: T[], id: string, size: { w: nu
     if (right > o.x) now.set(o.id, { ...o, x: right, w: o.x + o.w - right });
     else if (right < right0 && o.x === right0) {
       let left = o.x;
-      while (left > right && free({ x: left - 1, y: o.y, w: 1, h: o.h }, o.id)) left--;
+      while (left > right && free({ x: left - STEP, y: o.y, w: STEP, h: o.h }, o.id)) left -= STEP;
       if (left < o.x) now.set(o.id, { ...o, x: left, w: o.x + o.w - left });
     }
   }
@@ -1164,7 +1205,7 @@ export function resizeTo<T extends Panel>(panels: T[], id: string, size: { w: nu
     // 縮めた: 下で接していたパネルは、空いた段へ上の辺を伸ばす
     for (const o of others().filter((q) => q.y === bottom0 && colsMeet(q, x, right0))) {
       let top = o.y;
-      while (top > bottom && free({ x: o.x, y: top - 1, w: o.w, h: 1 }, o.id)) top--;
+      while (top > bottom && free({ x: o.x, y: top - STEP, w: o.w, h: STEP }, o.id)) top -= STEP;
       if (top < o.y) now.set(o.id, { ...o, y: top, h: o.y + o.h - top });
     }
   }
@@ -1173,7 +1214,7 @@ export function resizeTo<T extends Panel>(panels: T[], id: string, size: { w: nu
     const done = new Set(reached.map((o) => o.id));
     for (const o of others().filter((q) => !done.has(q.id)).sort((a, b) => a.y - b.y || a.x - b.x)) {
       const q = { ...o };
-      while (placed.some((p) => overlaps(p, q))) q.y++;
+      while (placed.some((p) => overlaps(p, q))) q.y += STEP;
       placed.push(q);
       now.set(o.id, q);
     }
@@ -1183,6 +1224,54 @@ export function resizeTo<T extends Panel>(panels: T[], id: string, size: { w: nu
   return [...grid, ...panels.filter((p) => p.id !== id && docked(p))];
 }
 
+/** 上の辺を動かす: 上のパネルは下の辺を譲る（GIVE_MIN 段まで。上へは押せないので、その先へは広げない）。縮めると、接していた上のパネルが空いた分だけ伸びる。 */
+function moveTop<T extends Panel>(panels: T[], id: string, to: number): T[] {
+  const me = panels.find((p) => p.id === id);
+  if (!me || docked(me)) return panels;
+  const bottom = me.y + me.h;
+  const over = panels.filter((o) => o.id !== id && !docked(o) && o.y + o.h <= me.y && o.x < me.x + me.w && me.x < o.x + o.w);
+  let top = Math.min(bottom - Math.min(me.h, MIN_H), Math.max(0, snap(to)));
+  for (const o of over) top = Math.max(top, o.y + Math.min(o.h, GIVE_MIN));
+  const mine = { ...me, y: top, h: bottom - top };
+  const now = new Map<string, T>(panels.map((p) => [p.id, p.id === id ? mine : p]));
+  for (const o of over) {
+    if (o.y + o.h > top) now.set(o.id, { ...o, h: top - o.y });
+    else if (o.y + o.h === me.y && top > me.y) {
+      let end = me.y;
+      const free = (b: Box) => ![...now.values()].some((q) => q.id !== o.id && !docked(q) && overlaps(q, b));
+      while (end < top && free({ x: o.x, y: end, w: o.w, h: STEP })) end += STEP;
+      if (end > me.y) now.set(o.id, { ...o, h: end - o.y });
+    }
+  }
+  return [...now.values()];
+}
+
+/** 動かす辺（列・段の位置。決めた辺だけ）。 */
+export interface Edges { left?: number; right?: number; top?: number; bottom?: number }
+
+/** どの辺・角からでも大きさを変える（右・下は resizeTo、左は左右を裏返した resizeTo、上は moveTop）。 */
+export function resizeEdges<T extends Panel>(panels: T[], id: string, e: Edges): T[] {
+  const me = panels.find((p) => p.id === id);
+  if (!me || docked(me)) return panels;
+  const h = e.bottom === undefined ? me.h : e.bottom - me.y;
+  const flip = (ps: T[]) => ps.map((p) => (docked(p) ? p : { ...p, x: COLS - p.x - p.w }));
+  let out = panels;
+  if (e.left !== undefined) out = flip(resizeTo(flip(panels), id, { w: me.x + me.w - e.left, h }));
+  else if (e.right !== undefined || e.bottom !== undefined) out = resizeTo(panels, id, { w: e.right === undefined ? me.w : e.right - me.x, h });
+  if (e.top !== undefined) out = moveTop(out, id, e.top);
+  return [...out.filter((p) => !docked(p)).sort((a, b) => a.y - b.y || a.x - b.x), ...out.filter(docked)];
+}
+
+/** 幅・高さを数で決める（右の辺から。右に広げられない分は左へ）。 */
+export function resizeBy<T extends Panel>(panels: T[], id: string, size: { w?: number; h?: number }): T[] {
+  const me = panels.find((p) => p.id === id);
+  if (!me || docked(me)) return panels;
+  let out = resizeTo(panels, id, { w: size.w ?? me.w, h: size.h ?? me.h });
+  const got = out.find((p) => p.id === id)!;
+  if (size.w !== undefined && got.w < snap(size.w)) out = resizeEdges(out, id, { left: got.x - (snap(size.w) - got.w) });
+  return out;
+}
+
 /** 格子の高さ（段）。 */
 export const gridRows = (panels: Box[]) => panels.reduce((m, p) => (docked(p) ? m : Math.max(m, p.y + p.h)), 0);
 
@@ -1190,10 +1279,18 @@ export const gridRows = (panels: Box[]) => panels.reduce((m, p) => (docked(p) ? 
  * 1 段の高さ（px）。scroll は決まった高さ。fit は、見えている高さ room に rows 段がちょうど収まる高さ
  * （MIN_ROW_PX より小さくなるときは MIN_ROW_PX にして縦にスクロール）。
  */
-export function rowPx(mode: HeightMode, room: number, rows: number): number {
-  if (mode !== "fit" || !(room > 0)) return ROW_PX;
+export function rowPx(mode: HeightMode, room: number, rows: number, size: BoardSize = {}): number {
+  if (mode !== "fit" || !(room > 0)) return size.row ?? ROW_PX;
+  const gap = size.gap ?? GAP_PX;
   const n = Math.max(1, rows);
-  return Math.max(MIN_ROW_PX, Math.floor((room - GAP_PX * (n - 1)) / n));
+  return Math.max(MIN_ROW_PX, Math.floor((room - gap * (n - 1)) / n));
+}
+
+/** 縦の位置（段）→ px（上の端と高さ。刻みの途中は px に丸め、上下のパネルの間はいつも gap）。 */
+export function spanPx(y: number, h: number, px: number, gap: number): { top: number; height: number } {
+  const unit = px + gap;
+  const top = Math.round(y * unit);
+  return { top, height: Math.max(0, Math.round((y + h) * unit) - gap - top) };
 }
 
 // ---- 分析ノート・結果から ---------------------------------------------------------------------------
@@ -1247,7 +1344,7 @@ export function portOf(config: unknown): number {
 /** 保存する JSON の値（MIKAGE に送る）。 */
 export function layoutValue(l: Layout): Layout {
   return {
-    format: DASH_FORMAT, version: DASH_VERSION, refresh: l.refresh, height: l.height, params: l.params, data: l.data, links: l.links, panels: compact(fixStacks(l.panels)),
+    format: DASH_FORMAT, version: DASH_VERSION, refresh: l.refresh, height: l.height, ...(boardSizeOf(l.size) ? { size: boardSizeOf(l.size) } : {}), ...(lookOf(l.look, true) ? { look: lookOf(l.look, true) } : {}), params: l.params, data: l.data, links: l.links, panels: compact(fixStacks(l.panels)),
     ...(l.theme ? { theme: l.theme } : {}), ...(l.splash?.trim() ? { splash: l.splash } : {}),
     ...(l.period ? { period: l.period } : {}), ...(l.bookmarks?.length ? { bookmarks: l.bookmarks } : {}),
     ...(l.metrics?.length ? { metrics: l.metrics } : {}),

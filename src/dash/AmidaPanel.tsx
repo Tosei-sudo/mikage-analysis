@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { FieldRow, Note, Notice } from "@/components/app";
 import { status } from "../core/esri.js";
+import { scaleOf, useSeriesInk } from "../core/look";
 import type { LinkMode, Panel } from "./model";
 import {
   AMIDA_SPEEDS, BLANK, MAX_PEOPLE, MIN_PEOPLE, along, amidaSql, copyText, labelHeight, labelMode, makeRungs, newAmida, pace, parsePeople, parseResults, placeResults, placeRung, summary, trace,
@@ -39,9 +40,8 @@ export function blankAmida(): Panel {
   return { ...p, title: "あみだくじ", data: "", text: "", build: null, link: "filter", amida: newAmida() };
 }
 
-/** 人の色（グラフの --s1〜--s8）と、その上の文字の色（緑・黄・桃は白い文字が読みにくい）。 */
+/** 人の色（グラフの --s1〜--s8）。 */
 const colorOf = (i: number) => `var(--s${(i % 8) + 1})`;
-const inkOf = (i: number) => ([2, 3, 4].includes(i % 8) ? "#18181b" : "#ffffff");
 const f1 = (v: number) => Math.round(v * 10) / 10;
 const pointsText = (list: readonly [number, number][]) => list.map(([x, y]) => `${f1(x)},${f1(y)}`).join(" ");
 
@@ -54,12 +54,13 @@ function useWidest(box: HTMLElement | null, names: readonly string[], ends: read
     const ruler = document.createElement("div");
     ruler.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
     box.append(ruler);
+    const k = scaleOf(box);
     const longest = (list: readonly string[], cls: string) => Math.max(0, ...list.map((x) => {
       const s = document.createElement("span");
       s.className = cls;
       s.textContent = x;
       ruler.append(s);
-      return s.getBoundingClientRect().width;
+      return s.getBoundingClientRect().width / k;
     }));
     setWidest([longest(names, NAME_TEXT), longest(ends, END_TEXT)]);
     ruler.remove();
@@ -108,6 +109,7 @@ function Empty({ children }: { children: ReactNode }) {
 }
 
 function Board({ p, spec, people, results, more }: { p: Panel; spec: AmidaSpec; people: string[]; results: string[]; more: boolean }) {
+  const ink = useSeriesInk();
   const n = people.length;
   const key = JSON.stringify([people, results, spec.blank]);
   const [kept, setKept] = useState<Draw | undefined>(() => draws.get(p.id));
@@ -233,7 +235,7 @@ function Board({ p, spec, people, results, more }: { p: Panel; spec: AmidaSpec; 
   const adding = !opened.size && !running.length;
   const spot = (e: PointerEvent | MouseEvent): Rung | null => {
     const b = e.currentTarget.getBoundingClientRect();
-    return placeRung(d.rungs, Math.min(n - 2, Math.max(0, Math.floor((e.clientX - b.left) / gap))), (e.clientY - b.top) / b.height);
+    return placeRung(d.rungs, Math.min(n - 2, Math.max(0, Math.floor((e.clientX - b.left) / scaleOf(e.currentTarget) / gap))), (e.clientY - b.top) / b.height);
   };
   const rung = (g: Rung, i: number | string, dashed = false) => {
     const [[x0, y0], [x1]] = [px([g.gap, g.at]), px([g.gap + 1, g.at])];
@@ -282,7 +284,7 @@ function Board({ p, spec, people, results, more }: { p: Panel; spec: AmidaSpec; 
               const on = opened.has(i) || running.includes(i);
               return (
                 <button key={i} type="button" className={cn("amidaName absolute top-0 flex items-center justify-center overflow-hidden rounded-md border transition-opacity", NAME_TEXT, on ? "border-transparent" : "bg-card hover:bg-accent")}
-                  style={{ left: x(i) - cardW / 2, width: cardW, height: nameH, ...(on ? { background: colorOf(i), color: inkOf(i) } : {}), opacity: front !== null && front !== i ? 0.35 : 1 }}
+                  style={{ left: x(i) - cardW / 2, width: cardW, height: nameH, ...(on ? { background: colorOf(i), color: ink[i % 8] } : {}), opacity: front !== null && front !== i ? 0.35 : 1 }}
                   title={opened.has(i) ? `${name}: ${got[i]}` : `${name}（押してたどる）`} aria-label={opened.has(i) ? `${name}: ${got[i]}` : `${name} をたどる`}
                   onClick={() => (opened.has(i) ? setFocus(i) : go([i]))} onPointerEnter={() => setFocus(i)} onPointerLeave={() => setFocus(null)} onBlur={() => setFocus(null)}>
                   <span className={LABEL_CLASS[nameMode]}>{name}</span>

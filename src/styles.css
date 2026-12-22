@@ -7,13 +7,13 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* dark: の見た目も同じ決め方で */
+/* dark: の見た目も同じ決め方で（.lookLight は、暗い画面の中の明るい背景のパネル。dash/look.ts） */
 @custom-variant dark {
-  &:where(.dark, .dark *) {
+  &:where(.dark, .dark *):not(:where(.lookLight, .lookLight *)) {
     @slot;
   }
   @media (prefers-color-scheme: dark) {
-    &:where(:root:not(.light), :root:not(.light) *) {
+    &:where(:root:not(.light), :root:not(.light) *):not(:where(.lookLight, .lookLight *)) {
       @slot;
     }
   }
@@ -175,6 +175,11 @@
     @apply font-mono;
   }
 }
+
+/* 文字の大きさを変えた、中身を拡大しないパネル（地図・カレンダー・立体）と上・左の欄の小さな字（ほかの字は --text-xs などを当てる）。Tailwind のクラスに勝つよう、層に入れない */
+.lookText .text-\[10px\] { font-size: calc(10px * var(--fs, 1)); }
+.lookText .text-\[11px\] { font-size: calc(11px * var(--fs, 1)); }
+.lookText .text-\[0\.6875rem\]\/\[1\.090909\] { font-size: calc(0.6875rem * var(--fs, 1)); }
 
 @layer components {
   /*

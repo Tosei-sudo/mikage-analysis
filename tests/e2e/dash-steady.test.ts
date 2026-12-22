@@ -87,16 +87,17 @@ describe("ダッシュボードの配置が揺れない", () => {
 
   it("大きさを変えると右隣が細くなる（下の段へ飛ばない）・離しても段の高さは変わらない", async () => {
     await page.evaluate(() => { (window as unknown as Win).__analysis.dash.editing.value = true; });
-    const handle = page.locator("section[data-panel=rec] span[title='大きさを変える']");
+    const handle = page.locator("section[data-panel=rec] [data-grip=se]");
     await handle.waitFor();
     const px = await rowPx();
     const hb = (await handle.boundingBox())!;
-    const col = (await page.locator(".dashGrid").boundingBox())!.width / 12;
+    const col = ((await page.locator(".dashGrid").boundingBox())!.width + 8) / 12;
     await page.mouse.move(hb.x + 5, hb.y + 5);
     await page.mouse.down();
     await page.mouse.move(hb.x + 5 + 1.6 * col, hb.y + 5, { steps: 6 });
     const during = Object.fromEntries((await layout()).map((p) => [p.id, [p.x, p.y, p.w, p.h]]));
-    expect(during).toEqual({ rec: [0, 0, 8, 6], kind: [8, 0, 4, 3], img: [8, 3, 4, 3], low: [0, 6, 12, 2] });
+    // 刻みは 1/4 列
+    expect(during).toEqual({ rec: [0, 0, 7.5, 6], kind: [7.5, 0, 4.5, 3], img: [7.5, 3, 4.5, 3], low: [0, 6, 12, 2] });
     // 右の端を越えても左へずれず、右隣は 2 列まで
     await page.mouse.move(hb.x + 5 + 8 * col, hb.y + 5, { steps: 4 });
     expect((await layout()).find((p) => p.id === "rec")).toMatchObject({ x: 0, w: 10 });
@@ -108,13 +109,13 @@ describe("ダッシュボードの配置が揺れない", () => {
     const h2 = (await handle.boundingBox())!;
     await page.mouse.move(h2.x + 5, h2.y + 5);
     await page.mouse.down();
-    await page.mouse.move(h2.x + 5, h2.y + 5 + px * 1.2, { steps: 4 });
+    await page.mouse.move(h2.x + 5, h2.y + 5 + (px + 8) * 1.3, { steps: 4 });
     await page.mouse.up();
-    expect(Object.fromEntries((await layout()).map((p) => [p.id, [p.x, p.y, p.w, p.h]]))).toEqual({ rec: [0, 0, 8, 7], kind: [8, 0, 4, 3], img: [8, 3, 4, 3], low: [0, 7, 12, 2] });
+    expect(Object.fromEntries((await layout()).map((p) => [p.id, [p.x, p.y, p.w, p.h]]))).toEqual({ rec: [0, 0, 7.5, 7.25], kind: [7.5, 0, 4.5, 3], img: [7.5, 3, 4.5, 3], low: [0, 7.25, 12, 2] });
     expect(await rowPx()).toBe(px);
     // 元に戻すは 1 回の大きさの変更ごと
     await page.click("button[aria-label=元に戻す]");
-    expect((await layout()).find((p) => p.id === "rec")).toMatchObject({ w: 8, h: 6 });
+    expect((await layout()).find((p) => p.id === "rec")).toMatchObject({ w: 7.5, h: 6 });
     expect(errors).toEqual([]);
   });
 });

@@ -3,8 +3,10 @@
 // 「配分を設定…」でその年の配分をまとめて。下に配分の記録。数え方・決まりは MIKAGE（mikage/input/quota。core/request/quota.py）。
 // ドラッグはマウス・ペン・タッチ（pointer）。大画面は見るだけ。
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { RefreshCwIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { outside } from "../../core/look";
 import { Bar, Note, Notice } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -313,13 +315,14 @@ export function QuotaInput({ state, wall, call }: InputProps) {
         <span><span className="text-green-600">●</span> 撮像済み <span className="text-blue-400">●</span> 見込み</span>
         <span className="ml-auto">まとめの撮像は先頭の依頼のチームに数える</span>
       </div>
-      {drag ? (
+      {drag ? createPortal(
         <div className="quotaGhost pointer-events-none fixed z-50 flex max-w-72 flex-col gap-0.5" style={{ left: drag.x + 12, top: drag.y + 8 }}>
           <div className="rotate-[-2deg] rounded-md border bg-background px-2.5 py-1.5 text-sm shadow-xl">
             {teamWord(drag.from)}の残り {list.quotas[drag.quota] ? poolOf(list.quotas[drag.quota], drag.from)?.remaining : ""} 枚
           </div>
-          {drag.word ? <span className={cn("w-fit rounded px-1.5 py-0.5 text-[11px] text-white", drag.ok ? "bg-primary" : "bg-destructive")}>{drag.word}</span> : null}
-        </div>
+          {drag.word ? <span className={cn("w-fit rounded px-1.5 py-0.5 text-[11px]", drag.ok ? "bg-primary text-primary-foreground" : "bg-destructive text-white")}>{drag.word}</span> : null}
+        </div>,
+        outside(),
       ) : null}
       {m ? (
         <Dialog open onOpenChange={(v) => { if (!v) closeDialog(); }}>
