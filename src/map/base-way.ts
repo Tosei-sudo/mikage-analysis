@@ -6,8 +6,9 @@
 //   社内の地図には、表と同じページ用のトークンをもらい、地図の URL と同じオリジンへの要求にだけ URL の token= で付ける
 //   （タイルは GET なので URL に入れるしかない。ArcGIS の JavaScript API と同じ）。
 // - オリジンごとに、直接で 1 つも読めないうちに届かなかった（CORS の許可なし・ネットワーク）か断られた（401・403・498・499）
-//   ときは、その地図をその場で MIKAGE 経由（mikage/base）に切り替え、10 分は MIKAGE 経由。1 つでも読めたオリジンの失敗
-//   （ないタイルなど）はそのタイルだけの失敗。
+//   ときは、その地図をその場で MIKAGE 経由（mikage/base）に切り替え、10 分は MIKAGE 経由。1 つでも読めたオリジンの失敗は
+//   そのタイルだけのこと: 届かなかったタイルは MIKAGE に聞く（「ない」（404）の答えに CORS の許可を付けないサーバーでは、
+//   ブラウザには届かなかったとしか分からない）。
 // - タイルは fetch で読んでページの中の blob にするので、直接でも地図ごと画像・PowerPoint にできる。
 import { signal } from "@preact/signals-react";
 import { mikage } from "../core/mikage";
@@ -75,14 +76,14 @@ export async function baseWay(b: BaseMap, now: () => number = Date.now): Promise
   let direct = true;
   let learning: Promise<unknown> | null = null;
   const throughMikage = (u: string) => fetch(viaMikageUrl(u), { credentials: "same-origin" });
+  const learn = () => (learning ??= Promise.all(roots(b, url).map((r) => throughMikage(r).catch(() => null))));
   const switchToMikage = async (why: string): Promise<void> => {
     if (direct) {
       direct = false;
       viaUntil.set(b.id, now() + RETRY_MS);
       shown(b, url, false, why);
     }
-    learning ??= Promise.all(roots(b, url).map((r) => throughMikage(r).catch(() => null)));
-    await learning;
+    await learn();
   };
   const load = async (u: string): Promise<Response> => {
     if (!direct) return throughMikage(u);
@@ -94,9 +95,9 @@ export async function baseWay(b: BaseMap, now: () => number = Date.now): Promise
       try {
         // トークンはページのオリジンに結び付いている。Referer はオリジンだけ（ページの住所の合言葉は送らない）
         res = await fetch(withToken(u, token), { mode: "cors", credentials: "omit", referrerPolicy: "origin" });
-      } catch (e) {
-        if (reached.has(origin)) throw e;
-        await switchToMikage(CANNOT_REACH);
+      } catch {
+        if (!reached.has(origin)) await switchToMikage(CANNOT_REACH);
+        else await learn();
         return throughMikage(u);
       }
       const code = await refusedBy(res);

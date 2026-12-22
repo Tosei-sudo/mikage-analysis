@@ -100,14 +100,16 @@ describe("背景地図を直接", () => {
     expect((await baseWay(ESRI, clock))?.load).toBeTypeOf("function");
   });
 
-  it("1 つでも直接で読めたオリジンの失敗は、そのタイルだけ（地図は直接のまま）", async () => {
+  it("1 つでも直接で読めたオリジンの失敗は、そのタイルだけ（地図は直接のまま。届かなかったタイルは MIKAGE に聞く）", async () => {
     routes = [{ direct: true, token: "", expires: 0 }];
     const way = await baseWay(XYZ, clock);
     answers = [{ status: 200 }, new TypeError("Failed to fetch"), { status: 404 }];
     await way!.load!(TILE);
-    await expect(way!.load!(TILE)).rejects.toThrow("Failed to fetch");
+    // 「ない」の答えに CORS の許可がないサーバーかもしれない: MIKAGE が本当の答えを返す
+    expect(await (await way!.load!(TILE)).text()).toBe("via");
+    expect(through()).toHaveLength(1);
     expect((await way!.load!(TILE)).status).toBe(404);
-    expect(through()).toEqual([]);
+    expect(through()).toHaveLength(1);
     expect(baseWays.value.gsi.direct).toBe(true);
   });
 
