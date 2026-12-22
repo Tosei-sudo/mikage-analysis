@@ -45,7 +45,7 @@ import { heatLayer } from "../map/heat";
 import { OTHER, cssColor, rgb, valueScale } from "../map/colors";
 import { sharedBase } from "../map/basemap";
 import { baseWay } from "../map/base-way";
-import { type LonLatBox, WORLD, copiesOf, extentCopies, lonLatBox, lonLatRings, nearTo, worldOf } from "../map/world";
+import { type LonLatBox, WORLD, copiesOf, lonLatBox, lonLatRings, nearTo, worldOf } from "../map/world";
 import type { LayerSpec } from "../map/spec";
 import * as ms from "../ui/map/state";
 import { symbolOf } from "../ui/map/ctl";
@@ -197,11 +197,13 @@ export class PanelMap {
   private editFeatures = new Collection<Feature<Geometry>>();
   /** 頂点を直した（経度・緯度の形: 部品の範囲すべて）。 */
   onEdited: (shape: Shape) => void = () => {};
+  /** 表示範囲で絞り込む地図の、見えている範囲（mapExtent と同じ形）。 */
+  onExtent: (box: [number, number, number, number]) => void = () => {};
   /** 部分を消すで押した部分（partsOf の順の番号）。 */
   onPart: (index: number) => void = () => {};
 
   constructor(target: HTMLElement, private onPick: (hit: Hit | null, add: boolean, pixel: number[]) => void, private onHover: (text: string, x: number, y: number) => void,
-    private onArea: (rows: Map<string, number[]>, add: boolean, extent: boolean) => void = () => {}, onMove: () => void = () => {}) {
+    private onArea: (rows: Map<string, number[]>, add: boolean) => void = () => {}, onMove: () => void = () => {}) {
     this.map = new OlMap({
       target,
       controls: defaultControls({ rotate: false, attributionOptions: { collapsible: true } }),
@@ -225,16 +227,16 @@ export class PanelMap {
     this.box = new DragBox({ condition: keep, className: "ol-dragbox panelBox" });
     this.box.on("boxend", () => {
       const boxes = copiesOf(this.box.getGeometry());
-      this.onArea(this.rowsWhere((geom) => boxes.some((g) => geom.intersectsExtent(g.getExtent()) && (geom.getType() !== "Point" || g.intersectsCoordinate((geom as unknown as { getCoordinates(): number[] }).getCoordinates())))), add, false);
+      this.onArea(this.rowsWhere((geom) => boxes.some((g) => geom.intersectsExtent(g.getExtent()) && (geom.getType() !== "Point" || g.intersectsCoordinate((geom as unknown as { getCoordinates(): number[] }).getCoordinates())))), add);
     });
     this.lasso = new Draw({ type: "Polygon", freehand: true, freehandCondition: () => true, condition: keep, stopClick: true });
     this.lasso.on("drawend", (e) => {
-      this.onArea(this.rowsWhere(inside(copiesOf(e.feature.getGeometry() as Polygon))), add, false);
+      this.onArea(this.rowsWhere(inside(copiesOf(e.feature.getGeometry() as Polygon))), add);
     });
     // 円で囲んで選ぶ（中心から半径の中の点。線・面は頂点が 1 つでも入れば）
     this.circle = new Draw({ type: "Circle", freehand: true, freehandCondition: () => true, condition: keep, stopClick: true });
     this.circle.on("drawend", (e) => {
-      this.onArea(this.rowsWhere(inside(copiesOf(e.feature.getGeometry() as CircleGeom))), add, false);
+      this.onArea(this.rowsWhere(inside(copiesOf(e.feature.getGeometry() as CircleGeom))), add);
     });
     // 測る（球面の長さ・面積。描いた線は次に描くか道具を変えるまで残す）
     const measured = new VectorLayer({
@@ -305,7 +307,6 @@ export class PanelMap {
     this.map.on("postrender", () => this.sweep());
     this.map.on("moveend", () => {
       if (this.editing?.how === "vertices") this.toHomeWorld();
-      if (this.byExtent) this.extentRows();
       this.tellExtent();
     });
     this.map.on("pointermove", (e) => {
@@ -564,22 +565,15 @@ export class PanelMap {
     if (!view.isDef()) return;
     const next = lonLatBox(view.calculateExtent(size)).map((x) => Math.round(x * 1e5) / 1e5) as LonLatBox;
     if (!next.every(Number.isFinite) || next[0] >= next[2] || next[1] >= next[3]) return;
+    if (this.byExtent) this.onExtent(next);
     const had = mapExtent.peek();
     if (!had || had.some((v, i) => v !== next[i])) mapExtent.value = next;
   }
 
-  /** 表示範囲で絞り込む（地図を動かすたびに、見えている行を選び直す）。 */
+  /** 表示範囲で絞り込む地図にする・やめる（見えている範囲を、今と、動かすたびに onExtent で知らせる）。 */
   setExtentFilter(on: boolean): void {
     this.byExtent = on;
-    if (on) this.extentRows();
-  }
-
-  private extentRows(): void {
-    const size = this.map.getSize();
-    if (!size || !size[0] || !size[1]) return;
-    const ext: Extent = this.map.getView().calculateExtent(size);
-    const exts = extentCopies(ext);
-    this.onArea(this.rowsWhere((geom) => exts.some((e) => geom.intersectsExtent(e))), false, true);
+    if (on) this.tellExtent();
   }
 
   /** 形が条件に合う行（点・線・面・格子のマス。組 → 行）。 */

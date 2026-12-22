@@ -222,7 +222,7 @@ export function RequestBoardInput({ p, state, wall, scope, column, call }: Input
         </NativeSelect>
         <Button size="icon-xs" variant="ghost" aria-label="最新を取得" title="最新を取得" disabled={act.busy} onClick={load}><RefreshCwIcon /></Button>
         {act.busy ? <Spinner className="size-3" /> : null}
-        {scope ? <Badge variant="outline" className="boardScope border-primary/40 bg-primary/5 font-normal text-primary" title="ほかのパネルで選んだもので絞り込み中">ほかのパネルの選択で絞り込み（{scope.size} 件中）</Badge> : null}
+        {scope ? <Badge variant="outline" className="boardScope border-primary/40 bg-primary/5 font-normal text-primary" title="ほかのパネルの選択・地図の範囲で絞り込み中">ほかのパネルで絞り込み（{scope.size} 件中）</Badge> : null}
         {board.groups.length ? <Note className="ml-auto">まとめ役: {board.groups.join("・")}</Note> : null}
       </Bar>
       {board.notes.map((x) => <Notice key={x} tone="warn">{x}</Notice>)}

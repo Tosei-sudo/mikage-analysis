@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { lineWkt } from "../../src/dash/view-layers";
 import { build } from "../../src/map/build";
 import type { LayerSpec } from "../../src/map/spec";
-import { WORLD, copiesOf, extentCopies, lineBetween, lonLatBox, lonLatRings, nearTo, shownWorlds, splitBox, worldOf } from "../../src/map/world";
+import { WORLD, copiesOf, extentCopies, lineBetween, lonLatBox, lonLatRings, nearTo, shownWorlds, worldOf } from "../../src/map/world";
 import { gridPlaces } from "../../src/orbit/cloud-grid";
 
 /** 経度・緯度の範囲 → 地図の範囲（180 を超えてよい）。 */
@@ -21,12 +21,6 @@ describe("くり返しの世界の座標", () => {
       expect(round(lonLatBox(ext(-190 + 360 * k, 20, -160 + 360 * k, 40)))).toEqual([170, 20, 200, 40]);
     }
     expect(round(lonLatBox(ext(-300, 0, 90, 10)))).toEqual([-180, 0, 180, 10]);
-  });
-
-  it("範囲を -180〜180 の 1 つか 2 つに分ける", () => {
-    expect(splitBox([130, 30, 140, 40])).toEqual([[130, 30, 140, 40]]);
-    expect(splitBox([170, 20, 200, 40])).toEqual([[170, 20, 180, 40], [-180, 20, -160, 40]]);
-    expect(splitBox([-180, -80, 180, 80])).toEqual([[-180, -80, 180, 80]]);
   });
 
   it("寄せる先は、今見ている世界にいちばん近いもの", () => {

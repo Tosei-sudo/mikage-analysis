@@ -284,7 +284,7 @@ export function ChartBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
       <div className="flex min-h-0 flex-1 flex-col">
         <Chart columns={a.columns} rows={a.rows} view={view} spec={spec} selected={selected} small look={look} base={base}
           onSelect={(rows, add, range) => {
-            if (p.data) st.selectRows(p, rows, add, false, range);
+            if (p.data) st.selectRows(p, rows, add, range);
             else if (rows.length) pickRow(p, a, rows[0]);
             else if (p.pick) st.setValues({ [p.pick.param]: "" });
           }}
@@ -336,7 +336,9 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   const layers = useMemo(() => (p.layers ?? []).map((l, i) => ({ l, i, lp: layerPanel(p, l) })).filter((x) => !x.l.hidden), [p]);
   const groupPanels = useMemo(() => [p, ...layers.map((x) => x.lp)], [p, layers]);
   const sels = st.selections.value;
-  const byExtent = groupPanels.some((g) => sels.some((x) => x.panel === g.id && x.extent));
+  // 見えている範囲でほかのパネルを絞る地図か（データのあるダッシュボードなら、自分の問いだけの地図でも）
+  const byExtent = st.aoi.value?.panel === p.id;
+  const canExtent = st.layout.value.data.length > 0;
   const selectable = groupPanels.some((g) => Boolean(g.data && results[g.id]?.dims?.length));
   const specs = useMemo((): LayerSpec[] | string => {
     if (p.map.length) return p.map;
@@ -401,17 +403,18 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
     if (g?.data) st.selectRows(g, [hit.row], add);
     else if (g === p) pickRow(p, a, hit.row);
   };
-  const areaRef = useRef((_rows: Map<string, number[]>, _add: boolean, _extent: boolean) => {});
-  areaRef.current = (rows, add, extent) => {
+  const areaRef = useRef((_rows: Map<string, number[]>, _add: boolean) => {});
+  areaRef.current = (rows, add) => {
     for (const g of groupPanels) {
       const got = rows.get(g.id);
-      if (g.data && got && results[g.id]?.dims?.length) st.selectRows(g, got, add, extent);
+      if (g.data && got && results[g.id]?.dims?.length) st.selectRows(g, got, add);
     }
   };
   useEffect(() => {
     if (!box.current) return;
     ctl.current = new PanelMap(box.current, (hit, add, pixel) => pickRef.current(hit, add, pixel), (text, x, y) => setTip(text ? { text, x, y } : null),
-      (rows, add, extent) => areaRef.current(rows, add, extent), () => setPopup(null));
+      (rows, add) => areaRef.current(rows, add), () => setPopup(null));
+    ctl.current.onExtent = (box) => st.moveAoi(p.id, box);
     ctl.current.onMeasure = setMeasure;
     ctl.current.onDrawn = dr.finishDraw;
     ctl.current.onEdited = dr.editShape;
@@ -469,16 +472,8 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
     window.addEventListener("dash:clear-tools", off);
     return () => window.removeEventListener("dash:clear-tools", off);
   }, []);
-  const toggleExtent = () => {
-    if (byExtent) {
-      ctl.current?.setExtentFilter(false);
-      for (const g of groupPanels) if (sels.some((x) => x.panel === g.id && x.extent)) st.clearSelection(g.id);
-    } else {
-      setTool("");
-      ctl.current?.setExtentFilter(true);
-    }
-  };
-  useEffect(() => { if (!byExtent) ctl.current?.setExtentFilter(false); }, [byExtent]);
+  // 描いて寄せた後（上の set より後）に、見えている範囲を知らせ始める
+  useEffect(() => { ctl.current?.setExtentFilter(byExtent); }, [byExtent]);
   // 印のない組（0 件など）しかなければ、空の凡例の枠を出さない
   const keyed = legend.filter((g) => g.heat || g.items.length);
   const rowsAll = a.rows.length + layers.reduce((n, { lp }) => n + (results[lp.id]?.answer?.rows.length ?? 0), 0);
@@ -503,9 +498,11 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
                 onClick={() => setTool(tool === "circle" ? "" : "circle")}><CircleDashedIcon /></Button>
               <Button variant={tool === "lasso" ? "secondary" : "ghost"} size="icon-xs" aria-pressed={tool === "lasso"} title="投げ縄で囲んで選ぶ（Ctrl で足す）" aria-label="投げ縄で選ぶ"
                 onClick={() => setTool(tool === "lasso" ? "" : "lasso")}><LassoIcon /></Button>
-              <Button variant={byExtent ? "secondary" : "ghost"} size="icon-xs" aria-pressed={byExtent} title="表示範囲で絞り込む（地図を動かすと選び直す）" aria-label="表示範囲で絞り込む"
-                onClick={toggleExtent}><ScanIcon /></Button>
             </>
+          ) : null}
+          {canExtent ? (
+            <Button variant={byExtent ? "secondary" : "ghost"} size="icon-xs" aria-pressed={byExtent} title={byExtent ? "表示範囲の絞り込みを解除" : "表示範囲で絞り込む（ほかのパネルを、見えている範囲の記録だけに。地図を動かすと変わる）"} aria-label="表示範囲で絞り込む"
+              onClick={() => st.setAoi(byExtent ? null : p.id)}><ScanIcon /></Button>
           ) : null}
           {anyMarked ? (
             <Button variant="ghost" size="icon-xs" title="選んだ記録へ寄せる" aria-label="選んだ記録へ寄せる" onClick={() => ctl.current?.zoomTo(marks)}><LocateFixedIcon /></Button>

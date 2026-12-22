@@ -54,11 +54,6 @@ export function lonLatBox(ext: Extent): LonLatBox {
   return [w, Math.max(-90, s), e, Math.min(90, n)];
 }
 
-/** 経度・緯度の範囲を、-180〜180 の中の 1 つか 2 つに分ける（日付変更線をまたぐと 2 つ）。 */
-export function splitBox([w, s, e, n]: LonLatBox): LonLatBox[] {
-  return e > 180 ? [[w, s, 180, n], [-180, s, e - 360, n]] : [[w, s, e, n]];
-}
-
 /** 地図に描いた輪 → 経度・緯度の輪（閉じない。-180〜180 の中。日付変更線をまたぐと、そこで切って 2 つに）。 */
 export function lonLatRings(ring: readonly (readonly number[])[]): [number, number][][] {
   const xs = ring.map((c) => c[0]);

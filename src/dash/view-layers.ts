@@ -11,7 +11,7 @@ export const viewLayers = signal<Record<string, MapInput>>({});
 
 /**
  * ダッシュボードの地図の表示範囲（経度・緯度の [西, 南, 東, 北]。最後に動いた地図のもの。地図がなければ null）。西は -180〜180 で、
- * 日付変更線をまたぐと東が 180 を超える（-180〜180 の中の範囲に分けるには map/world.ts の splitBox）。
+ * 日付変更線をまたぐと東が 180 を超える（-180〜180 の中の範囲に分けるには aoi.ts の splitBox）。
  */
 export const mapExtent = signal<LonLatBox | null>(null);
 

@@ -193,12 +193,13 @@ describe("ダッシュボードの背景地図", () => {
     });
   }
 
-  it("隣の世界でも、印を押せる・四角で囲んで選べる。表示範囲は -180〜180 に直して知らせる", async () => {
+  it("隣の世界でも、印を押せる・四角で囲んで選べる・地図の範囲でほかのパネルを絞れる", async () => {
     await page.evaluate((text) => {
       const A = (window as Any).__analysis;
       const spec = { name: "点", draw: "point", place: { kind: "lonlat", lon: "LON", lat: "LAT" }, place2: null, time: "", group: "", color: "", colorMode: "category", size: "", weight: "", radius: 16, cell: 1, cellShape: "hex", agg: "count", cluster: false, opacity: 1, visible: true, icon: { color: "#dc1e1e" } };
       A.dash.create([
         { id: "m", kind: "map", title: "地図", x: 0, y: 0, w: 12, h: 9, lang: "sql", text: 'SELECT * FROM "地点"', chart: null, map: [spec], number: null, body: "", script: "", pick: null, data: "地点", link: "filter", build: null, mapOpts: { popup: true, legend: false, base: "G" } },
+        { id: "n", kind: "table", title: "件数", x: 0, y: 9, w: 12, h: 2, lang: "sql", text: 'SELECT COUNT(*) AS N FROM "地点"', chart: null, map: [], number: null, body: "", script: "", pick: null, data: "地点", link: "filter", build: null },
       ], [{ name: "地点", lang: "sql", text, key: "ID" }]);
     }, "SELECT 'a' AS ID, 139.7 AS LON, 35.6 AS LAT UNION ALL SELECT 'b', -118.2, 34.0");
     await page.waitForFunction(() => (window as Any).__analysis.dash.results.value.m?.state === "done", null, { timeout: 60_000 });
@@ -224,6 +225,18 @@ describe("ダッシュボードの背景地図", () => {
     expect(await picked()).toContain(`'${id}'`);
     expect(await picked()).not.toContain(`'${id === "a" ? "b" : "a"}'`);
     await page.click("section[data-panel=m] button[aria-label=四角で選ぶ]");
+    // 地図の範囲で絞る: 何周か回した先の世界でも、日付変更線をまたいでも（地図は、いる世界の中で寄る）
+    await page.evaluate(() => (window as Any).__analysis.dash.clearSelection());
+    await page.click("section[data-panel=m] button[aria-label=表示範囲で絞り込む]");
+    const within = async (box: number[]) => {
+      await page.evaluate((box) => { (window as Any).__analysis.followExtent.value = { box, at: Date.now() }; }, box);
+      await page.waitForTimeout(900);
+      return page.evaluate(() => (window as Any).__analysis.dash.results.value.n.answer.rows[0][0]);
+    };
+    expect(await within([130, 30, 150, 40])).toBe(1);
+    expect(await within([170, 30, 190, 40])).toBe(0);
+    expect(await within([130, 10, 250, 50])).toBe(2);
+    expect(await within([-125, 30, -110, 38])).toBe(1);
   });
 
   it("エラーなし", () => expect(errors).toEqual([]));

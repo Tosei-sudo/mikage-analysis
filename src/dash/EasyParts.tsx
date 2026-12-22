@@ -160,7 +160,7 @@ export function BookmarksDialog() {
   const close = () => { st.bookmarksOpen.value = false; };
   const now = [
     ...Object.entries(st.values.value).filter(([, v]) => v !== "").map(([k, v]) => `:${k} = ${v}`),
-    ...st.selections.value.filter((x) => !x.extent).map((x) => x.label),
+    ...st.selections.value.map((x) => x.label),
     ...(st.period.value && st.period.value !== "all" ? [`期間 ${periodLabel(st.period.value)}`] : []),
   ];
   const add = () => {

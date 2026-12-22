@@ -34,8 +34,6 @@ export interface Selection {
   where: string;
   /** 上の欄に出す言葉（「種類 = 貨物船 ほか 2」など）。 */
   label: string;
-  /** 地図の表示範囲で絞り込む（地図を動かすと選び直す）。 */
-  extent?: boolean;
   /** 選んだパネル自身も絞る条件（分類のツリーの「組織」: 木の件数を組織のものに）。 */
   within?: string;
   /** 条件のパネルで選んだ値（パネルの見た目を戻す）。 */
@@ -470,7 +468,14 @@ export function autoLinks(data: DataCols[], links: DataLink[], targets: string[]
  * データ root から、ほかのデータへの一番近い道（子 → 親）。ID の列のつなぎは 1、衛星名・位置のつなぎは 2 と数え、同じなら
  * つなぎの順。輪があっても、選択はこの道だけを通る（どの道でも絞ると、ほかの道にない記録が欠ける）。
  */
-export function pathTree(root: string, links: DataLink[]): Map<string, string> {
+export const pathTree = (root: string, links: DataLink[]): Map<string, string> => walk(root, links).parent;
+
+/** データ root からつなぐ列で一番近い、test に合うデータ（root 自身は見ない。なければ ""）。 */
+export const nearestLinked = (root: string, links: DataLink[], test: (name: string) => boolean): string =>
+  walk(root, links).near.find((n) => n !== root && test(n)) ?? "";
+
+/** 近い順のデータ（near。root が先頭）と、子 → 親。 */
+function walk(root: string, links: DataLink[]): { near: string[]; parent: Map<string, string> } {
   const dist = new Map<string, number>([[root, 0]]);
   const parent = new Map<string, string>();
   const done = new Set<string>();
@@ -489,5 +494,5 @@ export function pathTree(root: string, links: DataLink[]): Map<string, string> {
       }
     }
   }
-  return parent;
+  return { near: [...done], parent };
 }
