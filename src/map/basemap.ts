@@ -15,6 +15,7 @@ import type { LoadFunction } from "ol/Tile";
 import type { FeatureLike } from "ol/Feature";
 import { Fill, Stroke, Style } from "ol/style";
 import type BaseLayer from "ol/layer/Base";
+import { type Load, farthest, firstLevelOf, firstZoom, readTile } from "./levels";
 import { type EsriService, tileScheme } from "./tile-scheme";
 
 export type BaseMapType = "xyz" | "mvt" | "style" | "esri";
@@ -124,7 +125,7 @@ export const PMTILES_AS_XYZ: Record<string, string> = {
   "https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/optimal_bvmap-v1.pmtiles": "https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/{z}/{x}/{y}.pbf",
 };
 
-type GlStyle = { sources?: Record<string, Record<string, unknown>>; glyphs?: string; [k: string]: unknown };
+type GlStyle = { sources?: Record<string, Record<string, unknown>>; glyphs?: string; layers?: unknown; [k: string]: unknown };
 
 /** スタイルの pmtiles:// の読み先を {z}/{x}/{y} に（OpenLayers は PMTiles を読めない）。読めない PMTiles があれば名前を返す。 */
 export function rewritePmtiles(style: GlStyle): string[] {
@@ -192,12 +193,12 @@ async function getJson(url: string, way?: Way): Promise<GlStyle> {
 }
 
 /** 画像のタイルを load で読む（ページの中の blob にするので、地図を画像にできる）。 */
-function imageLoader(load: (url: string) => Promise<Response>): LoadFunction {
+function imageLoader(load: Load): LoadFunction {
   return (tile, src) => {
     const img = (tile as ImageTile).getImage() as HTMLImageElement;
-    load(src)
+    readTile(load, src)
       .then(async (r) => {
-        if (!r.ok) throw new Error(String(r.status));
+        if (!r) throw new Error("タイルなし");
         const u = URL.createObjectURL(await r.blob());
         const done = () => URL.revokeObjectURL(u);
         img.addEventListener("load", done, { once: true });
@@ -208,16 +209,17 @@ function imageLoader(load: (url: string) => Promise<Response>): LoadFunction {
   };
 }
 
-/** ベクトルタイルを load で読む。 */
-function vectorLoader(load: (url: string) => Promise<Response>): LoadFunction {
+/**
+ * ベクトルタイルを load で読む。サーバーにないタイル（データのない所）は空のタイルにする: 画面のタイル 1 枚は何枚ものタイルから
+ * 作ることがあり（緯度経度の区切り・引いたとき）、OpenLayers は 1 枚でも失敗だとその画面のタイルを丸ごと描かない。
+ */
+function vectorLoader(load: Load): LoadFunction {
   return (tile, src) => {
     const t = tile as VectorTile<FeatureLike>;
     t.setLoader((extent, _resolution, projection) => {
-      load(src)
+      readTile(load, src)
         .then(async (r) => {
-          if (!r.ok) throw new Error(String(r.status));
-          const data = await r.arrayBuffer();
-          t.setFeatures(t.getFormat().readFeatures(data, { extent, featureProjection: projection }) as FeatureLike[]);
+          t.setFeatures(r ? (t.getFormat().readFeatures(await r.arrayBuffer(), { extent, featureProjection: projection }) as FeatureLike[]) : []);
         })
         .catch(() => t.setState(TileState.ERROR));
     });
@@ -225,13 +227,19 @@ function vectorLoader(load: (url: string) => Promise<Response>): LoadFunction {
 }
 
 /**
- * スタイルの zoom 0（解像度 top）より引いても、zoom 0 の見た目で描く。スタイルの層には minzoom: 0 が書いてあることが多く、
- * そのままでは引いたとき（横に長いパネル・緯度経度のタイル）に zoom が負になって、背景地図が消える。
+ * 解像度 top（タイルのある最初の段・スタイルが描き始める zoom）より引いても、そこの見た目で描く。スタイルの層には
+ * minzoom: 0 が書いてあることが多く、そのままでは引いたとき（横に長いパネル・緯度経度のタイル）に zoom が負になって、
+ * 背景地図が消える。
  */
 function keepAtTop(layer: BaseLayer, top: number): void {
+  // （ちょうど境目の zoom は、割り算の端数でその手前とみなされることがあるので、ほんの少し寄せる）
+  const from = top * (1 - 1e-9);
+  // 背景の色も（zoom で変わるスタイルでは、引くと海の色が消えて、白い陸と見分けが付かなくなる）
+  const background = layer.getBackground();
+  if (typeof background === "function") layer.setBackground((resolution) => background(Math.min(resolution, from)));
   if (!(layer instanceof VectorTileLayer)) return;
   const style = layer.getStyleFunction();
-  if (style) layer.setStyle((f, resolution) => style(f, Math.min(resolution, top)));
+  if (style) layer.setStyle((f, resolution) => style(f, Math.min(resolution, from)));
 }
 /** スタイルの zoom 0 の解像度（512 画素のタイル 1 枚に世界全体）。 */
 const STYLE_TOP = (2 * 20037508.342789244) / 512;
@@ -247,22 +255,26 @@ export async function baseLayer(b: BaseMap, way?: Way, still = false): Promise<B
   const url = resolveUrl(b.url);
   if (!url) throw new Error(`相対パスの URL（${b.url}）は、ページを http で開いたときのみ取得可能`);
   const attributions = b.attributions || undefined;
-  const via = way?.load ? (u: string) => u : way?.via ?? ((u: string) => u);
-  const load = way?.load;
+  const via = way?.via;
+  const load: Load = way?.load ?? ((u) => (via ? fetch(via(u), { credentials: "same-origin" }) : fetch(u, { credentials: "omit" })));
   if (b.type === "xyz") {
-    return new TileLayer({ source: new XYZ({ url: via(url), maxZoom: b.maxZoom, crossOrigin: "anonymous", attributions, ...(still ? { transition: 0 } : {}), ...(load ? { tileLoadFunction: imageLoader(load) } : {}) }) });
+    const source = (minZoom: number) => new XYZ({ url, minZoom, maxZoom: b.maxZoom, crossOrigin: "anonymous", attributions, ...(still ? { transition: 0 } : {}), tileLoadFunction: imageLoader(load) });
+    const first = source(await levelOf(url, source(0), 0, b.maxZoom, load));
+    return new TileLayer({ source: first, maxResolution: farthestOf(first) });
   }
   if (b.type === "mvt") {
-    return new VectorTileLayer({ source: new VectorTileSource({ url: via(url), format: new MVT(), maxZoom: b.maxZoom, attributions, ...(load ? { tileLoadFunction: vectorLoader(load) } : {}) }), style: plainVector, declutter: true });
+    const source = (minZoom: number) => new VectorTileSource({ url, format: new MVT(), minZoom, maxZoom: b.maxZoom, attributions, tileLoadFunction: vectorLoader(load) });
+    const first = source(await levelOf(url, source(0), 0, b.maxZoom, load));
+    return new VectorTileLayer({ source: first, style: plainVector, declutter: true, maxResolution: farthestOf(first) });
   }
   // webfonts: false … 文字の形をネットから読まない（字はブラウザの字体で描く）
-  const transformRequest = load ? (u: string) => load(u) : via(url) !== url ? (u: string) => via(u) : null;
+  const transformRequest = way?.load ? (u: string) => load(u) : via ? (u: string) => via(u) : null;
   const options = (styleUrl: string) => ({ styleUrl, webfonts: false as const, ...(transformRequest ? { transformRequest } : {}) });
   if (b.type === "esri") {
     const server = url.split("?", 1)[0].replace(/\/+$/, "");
     const styleUrl = b.style ? resolveUrl(b.style) ?? `${server}/resources/styles/root.json` : `${server}/resources/styles/root.json`;
     const [s, service] = await Promise.all([getJson(styleUrl, way), getJson(`${server}?f=json`, way)]);
-    return esriLayer(absolutize(esriStyle(s, service as never, server), styleUrl), service as EsriService, options(styleUrl), via, load, attributions);
+    return esriLayer(absolutize(esriStyle(s, service as never, server), styleUrl), service as EsriService, options(styleUrl), load, attributions);
   }
   const { apply } = await import("ol-mapbox-style");
   const group = new LayerGroup();
@@ -270,40 +282,74 @@ export async function baseLayer(b: BaseMap, way?: Way, still = false): Promise<B
   const missing = rewritePmtiles(style);
   if (missing.length) throw new Error(`PMTiles（${missing.join("、")}）は読み込み不可。{z}/{x}/{y} のタイルの URL のスタイルに変更`);
   absolutize(style, url);
+  await Promise.all(Object.values(style.sources ?? {}).map(async (src) => {
+    const tiles = Array.isArray(src.tiles) ? (src.tiles as string[]) : [];
+    if (!tiles.length || src.scheme === "tms" || (src.type !== "vector" && src.type !== "raster")) return;
+    const from = Number(src.minzoom) || 0;
+    const to = Number(src.maxzoom ?? 22);
+    src.minzoom = await levelOf(tiles[0], new XYZ({ urls: tiles, maxZoom: to, tileSize: src.type === "raster" ? Number(src.tileSize ?? 512) : 512 }), from, to, load);
+  }));
   await apply(group, style as never, options(url));
-  group.getLayers().forEach((l) => keepAtTop(l, STYLE_TOP));
+  const tops: number[] = [];
+  group.getLayers().forEach((l) => {
+    if (!(l instanceof VectorTileLayer)) return;
+    const source = l.getSource() as VectorTileSource;
+    source.setTileLoadFunction(vectorLoader(load));
+    const id = Object.keys(style.sources ?? {}).find((k) => style.sources![k] === source.get("mapbox-source"));
+    const top = STYLE_TOP / 2 ** Math.max(source.getTileGrid()!.getMinZoom(), firstZoom(style, id));
+    tops.push(top);
+    keepAtTop(l, top);
+  });
+  // （背景の色だけの層。画像のタイルだけのスタイルは、もとのまま）
+  if (tops.length) group.getLayers().forEach((l) => { if (!(l instanceof VectorTileLayer)) keepAtTop(l, Math.max(...tops)); });
+  // ol-mapbox-style は、タイルのある段・スタイルの minzoom より引くと層を隠す。いちばん引いた所から見える層は、その先でも出す
+  const maps = group.getLayers().getArray().filter((l) => l instanceof TileLayer || l instanceof VectorTileLayer);
+  const far = Math.max(0, ...maps.map((l) => l.getMaxResolution()));
+  for (const l of maps) if (l.getMaxResolution() === far) l.setMaxResolution(farthestOf(l.getSource() as XYZ | VectorTileSource));
   if (attributions) group.getLayers().forEach((l) => (l as TileLayer).getSource?.()?.setAttributions?.(attributions));
   return group;
 }
+
+/** 読み先 source のタイルのある最初の段（from: 書いてある最初の段）。 */
+const levelOf = (key: string, source: XYZ | VectorTileSource, from: number, to: number, load: Load): Promise<number> =>
+  firstLevelOf(key, { grid: source.getTileGrid()!, projection: source.getProjection()?.getCode() ?? "EPSG:3857", url: (c) => source.getTileUrlFunction()(c as [number, number, number], 1, source.getProjection()!) }, from, to, load);
+
+/** Web メルカトルの読み先を、どこまで引いて描くか（levels.ts の farthest）。 */
+const farthestOf = (source: XYZ | VectorTileSource): number => {
+  const grid = source.getTileGrid()!;
+  return farthest(grid, grid.getMinZoom(), grid.getResolution(grid.getMinZoom()));
+};
 
 /**
  * ArcGIS の VectorTileServer の層。タイルはサーバーの区切り方（tileInfo）のまま読む（Web メルカトルでなければ、地図の上で座標を変えて描く）。
  * ol-mapbox-style にタイルの読み方を任せると、Web メルカトルの標準の区切りと決めつけるため。
  */
-async function esriLayer(style: GlStyle, service: EsriService, options: Record<string, unknown>, via: (url: string) => string, load: ((url: string) => Promise<Response>) | undefined, attributions: string | undefined): Promise<BaseLayer> {
+async function esriLayer(style: GlStyle, service: EsriService, options: Record<string, unknown>, load: Load, attributions: string | undefined): Promise<BaseLayer> {
   const scheme = tileScheme(service);
   const src = Object.values(style.sources ?? {}).find((s) => s.type === "vector");
   const tiles = Array.isArray(src?.tiles) ? (src.tiles as string[]) : [];
   if (!tiles.length) throw new Error("背景地図のスタイルに、ベクトルタイルの読み先がない");
-  const source = new VectorTileSource({
+  const make = (minZoom: number) => new VectorTileSource({
     projection: scheme.projection,
-    tileGrid: new TileGrid({ origin: scheme.origin, resolutions: scheme.resolutions, tileSize: scheme.tileSize, minZoom: scheme.minZoom, extent: scheme.extent }),
-    urls: tiles.map(via),
-    ...(load ? { tileLoadFunction: vectorLoader(load) } : {}),
+    tileGrid: new TileGrid({ origin: scheme.origin, resolutions: scheme.resolutions, tileSize: scheme.tileSize, minZoom, extent: scheme.extent }),
+    urls: tiles,
+    tileLoadFunction: vectorLoader(load),
     // ol-mapbox-style のスタイルは、タイルの中の層の名前を mvt:layer で見る
     format: new MVT({ layerName: "mvt:layer" }),
     attributions,
     // 東西に続ける（タイルの座標系が何でも、くり返すのは地図の Web メルカトルの幅）
     wrapX: true,
   });
+  const first = await levelOf(tiles[0], make(scheme.minZoom), scheme.minZoom, scheme.resolutions.length - 1, load);
+  const source = make(first);
   source.set("mapbox-source", src);
-  const layer = new VectorTileLayer({ source, declutter: true });
+  const layer = new VectorTileLayer({ source, declutter: true, maxResolution: farthest(source.getTileGrid()!, first, scheme.styleResolutions[first]) });
   const { applyStyle, applyBackground } = await import("ol-mapbox-style");
   const opts = { ...options, resolutions: scheme.styleResolutions, updateSource: false };
   await applyStyle(layer, style as never, opts);
   await applyBackground(layer, style as never, opts);
   // タイルのある最初の段より引いても、その段の見た目で
-  keepAtTop(layer, scheme.styleResolutions[scheme.minZoom]);
+  keepAtTop(layer, scheme.styleResolutions[Math.max(first, Math.min(scheme.styleResolutions.length - 1, Math.ceil(firstZoom(style))))]);
   return new LayerGroup({ layers: [layer] });
 }
 
