@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Spinner } from "@/components/ui/spinner";
 import { Check, CommitInput, FieldRow, Note, Notice } from "@/components/app";
 import { niceWidth } from "../sql/bins";
 import { CALC_KINDS, CALC_UNITS, MAX_CALC, type CalcColumn, type CalcKind, type CalcUnit, calcName } from "./calc";
@@ -835,8 +836,10 @@ export function AddDialog() {
           {st.listing.value?.readOnly ? <Notice tone="warn">追加は MIKAGE から開いたときのみ可能</Notice> : null}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={close}>やめる</Button>
-          <Button id="dashAddOk" disabled={Boolean(st.listing.value?.readOnly)} onClick={ok}>追加</Button>
+          <Button variant="outline" onClick={close}>{st.writing.value === "add" ? "閉じる" : "やめる"}</Button>
+          <Button id="dashAddOk" disabled={Boolean(st.listing.value?.readOnly) || Boolean(st.writing.value)} onClick={ok}>
+            {st.writing.value === "add" ? <><Spinner />追加中…</> : st.writing.value === "save" ? <><Spinner />保存中…</> : "追加"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

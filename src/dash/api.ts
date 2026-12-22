@@ -125,9 +125,20 @@ export async function one(id: string, problems: string[] = []): Promise<DashItem
   return got[0];
 }
 
+/** 新しいダッシュボードの ID（MIKAGE の core/dashboards.py の new_id と同じ形: DB- と 8 文字）。 */
+export function newDashId(): string {
+  const letters = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  return "DB-" + [...crypto.getRandomValues(new Uint8Array(8))].map((n) => letters[n & 31]).join("");
+}
+
 export interface SaveRequest {
   /** なければ新しいダッシュボード。 */
   id?: string;
+  /**
+   * 新しいダッシュボードに付ける ID。答えが届かず保存し直すときも同じ ID で頼む
+   * （前の頼みがサーバーに届いていれば、MIKAGE は 2 つ目を作らずにそれを書き直す）。
+   */
+  newId?: string;
   title: string;
   description: string;
   shared: boolean;

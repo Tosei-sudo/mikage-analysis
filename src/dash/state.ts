@@ -134,6 +134,28 @@ export const records = signal<{ title: string; note: string; answer: sql.Answer 
 export const sessionMarks = signal<Bookmark[]>([]);
 /** 元に戻す・やり直すの数（ボタンの使える・使えない）。 */
 export const undoState = signal({ undo: 0, redo: 0 });
+
+// ---- 書き込みを待つ ----------------------------------------------------------------------------------
+
+/** MIKAGE に頼んで答えを待っている書き込み（"" はなし）。 */
+export type Writing = "" | "save" | "copy" | "delete" | "add";
+export const writing = signal<Writing>("");
+/** 保存・削除の答えを待つ間（編集を止める。待つ間の変更が保存した構成で消えないように）。 */
+export const locked = computed(() => writing.value === "save" || writing.value === "delete");
+
+/** 書き込みは 1 つずつ（待つ間にもう一度押しても頼まない。新しいダッシュボードが重複しないように）。 */
+async function alone<T>(what: Exclude<Writing, "">, work: () => Promise<T>): Promise<T | undefined> {
+  if (writing.peek()) return undefined;
+  writing.value = what;
+  try {
+    return await work();
+  } finally {
+    writing.value = "";
+  }
+}
+
+/** 次に新しく保存する（複製する）ダッシュボードの ID。保存できるまで変えない（api.ts の newId）。 */
+let nextId = api.newDashId();
 /** ひな形の窓・データから提案の窓・条件の組の窓。 */
 export const templatesOpen = signal(false);
 export const suggestOpen = signal(false);
@@ -209,6 +231,7 @@ export async function open(id: string, given: Record<string, string> = {}): Prom
     const found: string[] = [];
     const it = await api.one(id, found);
     resetData();
+    nextId = api.newDashId();
     batch(() => {
       item.value = it;
       layout.value = it.layout ?? newLayout();
@@ -245,6 +268,7 @@ export async function close(force = false): Promise<void> {
   if (!force && editing.peek() && dirty.peek() && !(await sure("一覧に戻る", "保存していない変更あり。破棄して一覧に戻る", DISCARD, true))) return;
   stopRuns();
   resetData();
+  nextId = api.newDashId();
   batch(() => {
     item.value = null;
     layout.value = newLayout();
@@ -267,6 +291,7 @@ export async function close(force = false): Promise<void> {
 export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLink[] = [], extra: Partial<Pick<Layout, "period">> & { title?: string; description?: string } = {}): void {
   stopRuns();
   resetData();
+  nextId = api.newDashId();
   const l = newLayout();
   l.panels = compact(panels);
   l.data = data;
@@ -1071,13 +1096,13 @@ export function setDataDefs(data: DataDef[], links: DataLink[], renames: Record<
 
 /** 「データとして追加」: SQL の結果の問いを、開いているもの・自分のもの・新しいもののデータに足す。 */
 export async function addDataTo(target: string, d: DataDef): Promise<void> {
-  adding.value = null;
   const unique = (taken: DataDef[]) => {
     let name = d.name, n = 2;
     while (taken.some((x) => x.name === name)) name = `${d.name}${n++}`;
     return { ...d, name };
   };
   if (target === "") {
+    adding.value = null;
     views.show("dashboard");
     create([], [d]);
     loadData([d.name]);
@@ -1086,23 +1111,35 @@ export async function addDataTo(target: string, d: DataDef): Promise<void> {
   }
   const it = item.peek();
   if (it && it.id === target && editing.peek()) {
+    adding.value = null;
     views.show("dashboard");
     const x = unique(layout.peek().data);
     setDataDefs([...layout.peek().data, x], layout.peek().links);
     return;
   }
-  try {
-    const got = await api.one(target);
-    const l = got.layout ?? newLayout();
+  await addSaved(target, (l) => {
     const x = unique(l.data);
     l.data = [...l.data, x];
-    const saved = await api.save({ id: got.id, revision: got.revision, title: got.title, description: got.description, shared: got.shared, layout: layoutValue(l) });
-    status(`「${saved.title}」にデータ「${x.name}」を追加`);
-    views.show("dashboard");
-    await open(saved.id, values.peek());
-  } catch (e) {
-    status(`追加に失敗: ${(e as Error).message}`, "bad", true);
-  }
+    return `データ「${x.name}」`;
+  });
+}
+
+/** 開いていないダッシュボードに足して保存し、開く（窓は通ってから閉じる）。put は足したものの名前を返す。 */
+async function addSaved(target: string, put: (l: Layout) => string): Promise<void> {
+  await alone("add", async () => {
+    try {
+      const got = await api.one(target);
+      const l = got.layout ?? newLayout();
+      const what = put(l);
+      const saved = await api.save({ id: got.id, revision: got.revision, title: got.title, description: got.description, shared: got.shared, layout: layoutValue(l) });
+      status(`「${saved.title}」に${what}を追加`);
+      adding.value = null;
+      views.show("dashboard");
+      await open(saved.id, values.peek());
+    } catch (e) {
+      status(`追加に失敗: ${(e as Error).message}`, "bad", true);
+    }
+  });
 }
 
 /** データの列（読めていれば）。 */
@@ -1223,14 +1260,14 @@ function swap(to: Layout): void {
 }
 
 export function undo(): void {
-  if (!editing.peek() || !undoStack.length) return;
+  if (!editing.peek() || locked.peek() || !undoStack.length) return;
   redoStack.push(layout.peek());
   swap(undoStack.pop()!);
   syncUndo();
 }
 
 export function redo(): void {
-  if (!editing.peek() || !redoStack.length) return;
+  if (!editing.peek() || locked.peek() || !redoStack.length) return;
   undoStack.push(layout.peek());
   swap(redoStack.pop()!);
   syncUndo();
@@ -1566,14 +1603,33 @@ export function setItemProps(patch: Partial<Pick<DashItem, "title" | "descriptio
 
 /** 保存（今の共通の条件の値が、はじめの値になる）。 */
 export async function saveNow(): Promise<boolean> {
+  return (await alone("save", saveItem)) ?? false;
+}
+
+async function saveItem(): Promise<boolean> {
   const it = item.peek();
   if (!it) return false;
+  const sent = layout.peek();
   const l = { ...layout.peek(), params: paramsOf(layout.peek().panels, Object.entries(values.peek()).map(([name, value]) => ({ name, value }))) };
   try {
     const saved = await api.save({
-      ...(it.id ? { id: it.id, revision: it.revision } : {}),
+      ...(it.id ? { id: it.id, revision: it.revision } : { newId: nextId }),
       title: it.title.trim() || "ダッシュボード", description: it.description, shared: it.shared, layout: layoutValue(l),
     });
+    void loadList();
+    // 待つ間に別のダッシュボードを開いた（リンクなどで）: 保存だけ
+    if (item.peek() !== it) {
+      status(`「${saved.title}」を保存`);
+      return true;
+    }
+    nextId = api.newDashId();
+    // 待つ間に SQL の画面などから足したものは、編集中のまま残す
+    if (layout.peek() !== sent) {
+      item.value = saved;
+      syncHash();
+      status(`「${saved.title}」を保存（保存中に加えた変更は未保存）`, "warn");
+      return true;
+    }
     batch(() => {
       item.value = saved;
       layout.value = saved.layout ?? l;
@@ -1583,7 +1639,6 @@ export async function saveNow(): Promise<boolean> {
     clearHistory();
     syncHash();
     status(`「${saved.title}」を保存`);
-    void loadList();
     return true;
   } catch (e) {
     status(`保存に失敗: ${(e as Error).message}`, "bad", true);
@@ -1593,32 +1648,36 @@ export async function saveNow(): Promise<boolean> {
 
 /** 複製（自分のダッシュボードとして保存し、開く）。 */
 export async function duplicate(): Promise<void> {
-  const it = item.peek();
-  if (!it) return;
-  try {
-    const saved = await api.save({ title: `${it.title}（コピー）`, description: it.description, shared: false, layout: layoutValue(layout.peek()) });
-    status(`「${saved.title}」として保存（自分のみ。共有は設定で）`);
-    await open(saved.id, values.peek());
-    void loadList();
-  } catch (e) {
-    status(`複製に失敗: ${(e as Error).message}`, "bad", true);
-  }
+  await alone("copy", async () => {
+    const it = item.peek();
+    if (!it) return;
+    try {
+      const saved = await api.save({ newId: nextId, title: `${it.title}（コピー）`, description: it.description, shared: false, layout: layoutValue(layout.peek()) });
+      status(`「${saved.title}」として保存（自分のみ。共有は設定で）`);
+      // 待つ間に別のダッシュボードを開いていたら、そのまま
+      if (item.peek() === it) await open(saved.id, values.peek());
+      void loadList();
+    } catch (e) {
+      status(`複製に失敗: ${(e as Error).message}`, "bad", true);
+    }
+  });
 }
 
 export async function removeNow(): Promise<void> {
   const it = item.peek();
   if (!it?.id) return close(true);
   if (!(await sure("ダッシュボードの削除", `「${it.title}」を削除（取り消し不可。共有のリンクも使用不可に）`, "削除", true))) return;
-  try {
-    await api.remove(it.id, it.revision);
-    forget(it.id);
-    dirty.value = false;
-    editing.value = false;
-    status(`「${it.title}」を削除`);
-    await close(true);
-  } catch (e) {
-    status(`削除に失敗: ${(e as Error).message}`, "bad", true);
-  }
+  await alone("delete", async () => {
+    try {
+      await api.remove(it.id, it.revision);
+      forget(it.id);
+      status(`「${it.title}」を削除`);
+      if (item.peek() === it) await close(true);
+      else void loadList();
+    } catch (e) {
+      status(`削除に失敗: ${(e as Error).message}`, "bad", true);
+    }
+  });
 }
 
 // ---- 共有 ------------------------------------------------------------------------------------------
@@ -1893,30 +1952,24 @@ export function panelFromResult(kind: PanelKind): Panel | null {
 
 /** 「ダッシュボードに追加」: 開いているもの・自分のもの・新しいものに足す。 */
 export async function addTo(target: string, p: Panel): Promise<void> {
-  adding.value = null;
   if (target === "") {
+    adding.value = null;
     views.show("dashboard");
     create([{ ...p, x: 0, y: 0 }]);
     return;
   }
   const it = item.peek();
   if (it && it.id === target && editing.peek()) {
+    adding.value = null;
     views.show("dashboard");
     putPanel(p);
     return;
   }
-  try {
-    const got = await api.one(target);
-    const l = got.layout ?? newLayout();
+  await addSaved(target, (l) => {
     const at = freeSpot(l.panels, p.w, p.h);
     l.panels = [...l.panels, { ...p, id: panelId(l.panels.map((x) => x.id)), ...at }];
-    const saved = await api.save({ id: got.id, revision: got.revision, title: got.title, description: got.description, shared: got.shared, layout: layoutValue(l) });
-    status(`「${saved.title}」にパネルを追加`);
-    views.show("dashboard");
-    await open(saved.id, values.peek());
-  } catch (e) {
-    status(`追加に失敗: ${(e as Error).message}`, "bad", true);
-  }
+    return "パネル";
+  });
 }
 
 // ---- 更新の間隔・読み直す間隔 --------------------------------------------------------------------------

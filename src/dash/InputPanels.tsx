@@ -108,14 +108,26 @@ function Ready({ p, r, part, state, user }: { p: Panel; r?: st.PanelResult; part
   const wall = st.layout.value.use === "wall";
   const t = useTargets(p, r, part.target, p.input?.column ?? "");
   const Body = BODIES[part.id];
-  const call = <T,>(path: string, body?: unknown) => inputCall<T>(part.id, path, body);
+  // 部品への頼みの答えを待つ間（ボタンは部品が押せなくする。useAct の busy）: 下の行に出す
+  const [asking, setAsking] = useState(0);
+  const call = async <T,>(path: string, body?: unknown): Promise<T> => {
+    setAsking((n) => n + 1);
+    try {
+      return await inputCall<T>(part.id, path, body);
+    } finally {
+      setAsking((n) => n - 1);
+    }
+  };
   return (
     <div className="inputPart flex h-full min-h-0 flex-col gap-1.5" data-part={part.id}>
       {t.bar}
       <div className="min-h-0 flex-1 overflow-auto">
         {t.wait ? <div className="flex h-full"><Center>{t.wait}</Center></div> : <Body p={p} part={part} state={state} user={user} wall={wall} targets={t.rows} scope={t.scope} column={t.column ?? ""} call={call} />}
       </div>
-      <Note className="inputWho shrink-0 text-[11px]">{wall ? WALL_NOTE : `書き込み: MIKAGE${user ? `（${user}）` : ""}`}</Note>
+      <div className="flex shrink-0 items-center gap-2">
+        <Note className="inputWho text-[11px]">{wall ? WALL_NOTE : `書き込み: MIKAGE${user ? `（${user}）` : ""}`}</Note>
+        {asking ? <span role="status" className="inputWait ml-auto inline-flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground animate-in fade-in delay-500 fill-mode-backwards"><Spinner className="size-3" />MIKAGE の応答待ち…</span> : null}
+      </div>
     </div>
   );
 }
