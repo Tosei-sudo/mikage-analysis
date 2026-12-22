@@ -6,6 +6,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { type Door, type Face, onWall, outlineRings, shapeKey, triangulate, triangulate3d, volumeFaces } from "../../src/b3d/shape";
 import { binaryPatches, multipatchPolygons } from "../../src/b3d/patches";
+import { meshOf } from "../../src/b3d/paint";
 import { type Change, type LedgerBuilding, asOf, kindsOf, liftRoof, momentsOf, shownOf } from "../../src/b3d/scene";
 
 type Case = { outer: number[][]; inners?: number[][][]; base?: number; eave: number; top: number; shape: string; direction?: number | null; doors?: Door[] };
@@ -167,6 +168,21 @@ describe("場面の決め方", () => {
     expect(s.faces.map((f) => f.kind)).toEqual(["wall", "roof"]);
     expect(kindsOf([[[[0, 0, 0], [4, 0, 0], [4, 4, 0], [0, 4, 0]]], [[[0, 0, 5], [4, 0, 5], [4, 4, 5], [0, 4, 5]]], [[[1, 1, 3], [2, 1, 3], [2, 2, 3], [1, 2, 3]]]]))
       .toEqual(["floor", "roof", "floor"]);
+  });
+  it("三角形の多い 3D の行（LOD3 の 5 万枚）も形にする（引数の数の上限に当たらない）", () => {
+    const n = 50_000;
+    const polygons = Array.from({ length: n }, (_, i): [number, number, number][][] => {
+      const [x, y, z] = [(i % 200) * 0.2, (Math.floor(i / 200) % 50) * 0.4, 3 + Math.floor(i / 10_000) * 3];
+      return [[[x, y, z], [x + 0.2, y, z], i % 3 ? [x, y, z + 3] : [x, y + 0.4, z]]];
+    });
+    for (const source of ["PLATEAU", "MIKAGE（数値から）"]) {
+      const s = shownOf(ledger({ roofShape: "", height: 30 }), [{ building: "B1", lod: 3, base: 3, source, polygons }], [], origin);
+      expect(s.faces).toHaveLength(n);
+      const m = meshOf(s);
+      expect([m.kind.length, m.at.length]).toEqual([n * 3, n * 9]);
+      expect(new Set(m.kind).size).toBeGreaterThan(1);
+    }
+    expect(shownOf(ledger({ height: null }), [{ building: "B1", lod: 3, base: 3, source: "PLATEAU", polygons }], [], origin).top).toBe(15);
   });
   it("MIKAGE が数値から作った 3D の行は屋根を台帳の高さへ", () => {
     const polys = [[[[0, 0, 0], [10, 0, 0], [10, 0, 8], [0, 0, 8]]], [[[0, 0, 8], [10, 0, 8], [10, 5, 8], [0, 5, 8]]]] as [number, number, number][][][];

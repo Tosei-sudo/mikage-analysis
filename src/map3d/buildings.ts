@@ -3,9 +3,10 @@
 import * as THREE from "three";
 import { fromLonLat, toLonLat } from "ol/proj";
 import { ledgerIn, read3d, tableOf } from "../b3d/read";
-import { type Palette, rgbOf, trianglesOf } from "../b3d/paint";
+import { KINDS, type Palette, faceColor, meshOf, rgbOf } from "../b3d/paint";
 import { type LedgerBuilding, type ThreeDRow, centreOf, shownOf } from "../b3d/scene";
 import { M_LAT, M_LON, type P2 } from "../b3d/shape";
+import { mostOf } from "../many";
 import { WORLD } from "../map/world";
 import { type Frame, HALF, tileBox, toLocal, toMap } from "./frame";
 import type { P3 } from "./forms";
@@ -23,6 +24,8 @@ const NEAR_MOST = 300;
 const MOST = 6000;
 const KEEP = 40;
 const AT_ONCE = 3;
+/** 建物の形を続けて作る時間（ms。これを超えたら画面の動きに譲る）。 */
+const SLICE = 30;
 /** 選んだ建物の色。 */
 const PICKED = "#f59e0b";
 
@@ -38,12 +41,19 @@ interface Spot {
   foot: number;
   outline: P2[];
 }
+/** 建物の形（区切りの真ん中のまわりの m。色は面の種類から）。 */
+interface Form {
+  lod: number;
+  at: Float32Array;
+  kind: Uint8Array;
+  outline: P2[];
+}
 interface Cell {
   key: string;
   origin: P2;
   list: LedgerBuilding[] | null;
-  /** 読んだ 3D の行。 */
-  rows: Map<string, ThreeDRow[]>;
+  /** 3D の表を読んだ建物の形（行がなければ null = 台帳の値で）。区切りを作り直すときに使い回す。 */
+  forms: Map<string, Form | null>;
   spots: Spot[];
   /** 足元からの高さ（頂点ごと）。 */
   rise: Float32Array;
@@ -73,6 +83,8 @@ export class Buildings {
   private gone = false;
   private detailing = false;
   private problem = "";
+  /** 3D の表の形を作れず、台帳の値で立てた建物。 */
+  private plain = new Set<string>();
 
   constructor(private st: BuildingStage) {}
 
@@ -91,7 +103,7 @@ export class Buildings {
     this.wanted = [];
     if (!tableOf("TBL_BUILDING")) return this.st.say("建物台帳（TBL_BUILDING）なし");
     if (dist > FAR) return this.st.say("寄ると建物を表示（約 10 km まで）");
-    this.st.say(this.problem);
+    this.st.say(this.note());
     const reach = Math.min(REACH, dist * 1.2 + 400);
     const f = this.st.frame();
     const side = WORLD / 2 ** Z;
@@ -112,7 +124,7 @@ export class Buildings {
         let c = this.cells.get(key);
         if (!c) {
           const mid = toLonLat([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]) as P2;
-          c = { key, origin: mid, list: null, rows: new Map(), spots: [], rise: new Float32Array(), mesh: null, used: 0 };
+          c = { key, origin: mid, list: null, forms: new Map(), spots: [], rise: new Float32Array(), mesh: null, used: 0 };
           this.cells.set(key, c);
         }
         c.used = this.tick;
@@ -125,6 +137,10 @@ export class Buildings {
     void this.detail(x, y, dist);
     this.trim();
     this.st.changed();
+  }
+
+  private note(): string {
+    return this.problem || (this.plain.size ? `${this.plain.size} 棟は 3D の表の形を作れず、台帳の高さで表示` : "");
   }
 
   private next(): void {
@@ -167,17 +183,27 @@ export class Buildings {
       if (d < NEAR) near.push({ c, s, d });
     }
     near.sort((a, b) => a.d - b.d);
-    const by = new Map<Cell, string[]>();
-    for (const { c, s } of near.slice(0, NEAR_MOST)) if (!c.rows.has(s.b.id)) by.set(c, [...(by.get(c) ?? []), s.b.id]);
+    const by = new Map<Cell, LedgerBuilding[]>();
+    for (const { c, s } of near.slice(0, NEAR_MOST)) if (!c.forms.has(s.b.id)) by.set(c, [...(by.get(c) ?? []), s.b]);
     if (!by.size) return;
     this.detailing = true;
     try {
-      for (const [c, ids] of by) {
-        const got = await read3d(ids, c.origin);
+      for (const [c, list] of by) {
+        const got = await read3d(list.map((b) => b.id), c.origin);
+        let start = performance.now();
+        for (const b of list) {
+          if (this.gone) return;
+          const rows = got.get(b.id) ?? [];
+          c.forms.set(b.id, rows.length ? this.detailed(b, rows, c.origin) : null);
+          if (performance.now() - start < SLICE) continue;
+          await new Promise((ok) => setTimeout(ok));
+          start = performance.now();
+        }
         if (this.gone) return;
-        for (const id of ids) c.rows.set(id, got.get(id) ?? []);
-        if (ids.some((id) => c.rows.get(id)!.length)) this.build(c);
+        if (list.some((b) => c.forms.get(b.id))) this.build(c);
       }
+      // 読んでいる間に離れて建物を消していれば、そのことを言ったまま
+      if (this.plain.size && this.count) this.st.say(this.note());
     } catch (e) {
       this.problem = `建物の 3D を読めない（${(e as Error).message}）`;
       this.st.say(this.problem);
@@ -187,15 +213,31 @@ export class Buildings {
     if (this.last && (this.last[0] !== x || this.last[1] !== y)) void this.detail(...this.last);
   }
 
+  /** 3D の行からの形。作れなければ null（台帳の値で立てる。1 棟のために、まわりの建物の細部まで消さない）。 */
+  private detailed(b: LedgerBuilding, rows: ThreeDRow[], origin: P2): Form | null {
+    try {
+      const form = formOf(b, rows, origin);
+      this.plain.delete(b.id);
+      return form;
+    } catch (e) {
+      console.warn(`建物 ${b.id} の 3D の形を作れない`, e);
+      this.plain.add(b.id);
+      return null;
+    }
+  }
+
   /** 1 つの区切りの建物を作る（前の形と入れ替える）。 */
   private build(c: Cell): void {
     const f = this.st.frame();
     const palette = this.st.palette();
-    // 屋根の形の分からない箱（LOD1）は、街ごと並ぶと赤い屋根がうるさいので 1 色に
-    const box = { ...palette, roof: palette.wall };
-    const at: number[] = [];
-    const rise: number[] = [];
-    const color: number[] = [];
+    // 面の種類ごとの色。屋根の形の分からない箱（LOD1）は、街ごと並ぶと赤い屋根がうるさいので 1 色に
+    const paints = (p: Palette) => KINDS.map((kind) => linear(rgbOf(faceColor({ kind, rings: [] }, p))));
+    const [full, box] = [paints(palette), paints({ ...palette, roof: palette.wall })];
+    const forms = (c.list ?? []).map((b) => ({ b, form: c.forms.get(b.id) ?? formOf(b, [], c.origin) })).filter((x) => x.form.kind.length);
+    const count = forms.reduce((n, x) => n + x.form.kind.length, 0);
+    const at = new Float32Array(count * 3);
+    const color = new Float32Array(count * 3);
+    const rise = new Float32Array(count);
     // localOf の m（経度・緯度の 1 度あたりの長さ）→ 場面
     const [ox, oy] = this.originOf(c, f);
     const lat = (c.origin[1] * Math.PI) / 180;
@@ -203,31 +245,31 @@ export class Buildings {
     const sx = deg / (M_LON * Math.cos(lat));
     const sy = deg / Math.cos(lat) / M_LAT;
     c.spots = [];
-    for (const b of c.list ?? []) {
-      const s = shownOf(b, c.rows.get(b.id) ?? [], [], c.origin);
-      const t = trianglesOf(s, s.lod < 2 ? box : palette, false);
-      if (!t.positions.length) continue;
-      const from = rise.length;
-      for (let i = 0; i < t.positions.length; i += 3) {
-        at.push(ox + t.positions[i] * sx, oy + t.positions[i + 1] * sy, 0);
-        rise.push(t.positions[i + 2]);
+    let v = 0;
+    for (const { b, form } of forms) {
+      const from = v;
+      const paint = form.lod < 2 ? box : full;
+      for (let i = 0; i < form.kind.length; i++, v++) {
+        at[v * 3] = ox + form.at[i * 3] * sx;
+        at[v * 3 + 1] = oy + form.at[i * 3 + 1] * sy;
+        rise[v] = form.at[i * 3 + 2];
+        color.set(paint[form.kind[i]], v * 3);
       }
-      color.push(...linear(t.colors));
-      const outline = s.outline.map(([x, y]): P2 => [ox + x * sx, oy + y * sy]);
+      const outline = form.outline.map(([x, y]): P2 => [ox + x * sx, oy + y * sy]);
       const m = centreOf([outline]) ?? [ox, oy];
-      c.spots.push({ b, from, to: rise.length, x: m[0], y: m[1], r: Math.max(0, ...outline.map((p) => Math.hypot(p[0] - m[0], p[1] - m[1]))) + 2, foot: NaN, outline });
+      c.spots.push({ b, from, to: v, x: m[0], y: m[1], r: Math.max(0, mostOf(outline, (p) => Math.hypot(p[0] - m[0], p[1] - m[1]))) + 2, foot: NaN, outline });
     }
     const shown = c.mesh?.visible ?? c.used === this.tick;
     this.dropMesh(c);
-    c.rise = Float32Array.from(rise);
-    if (!rise.length) return this.st.changed();
+    c.rise = rise;
+    if (!count) return this.st.changed();
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(Float32Array.from(at), 3));
-    g.setAttribute("color", new THREE.BufferAttribute(Float32Array.from(color), 3));
+    g.setAttribute("position", new THREE.BufferAttribute(at, 3));
+    g.setAttribute("color", new THREE.BufferAttribute(color, 3));
     c.mesh = new THREE.Mesh(g, rounded(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), this.st.screen));
     c.mesh.frustumCulled = false;
     c.mesh.visible = shown;
-    c.mesh.userData.plain = Float32Array.from(color);
+    c.mesh.userData.plain = color.slice();
     this.seat(c);
     this.tint(c);
     this.st.world.add(c.mesh);
@@ -340,18 +382,14 @@ export class Buildings {
   }
 }
 
-const tone = new THREE.Color();
-/** sRGB の値（0〜1 の 3 つずつ）→ 光の計算に使う線形の値。 */
-function linear(c: number[]): number[] {
-  const out = c.slice();
-  for (let i = 0; i < c.length; i += 3) {
-    if (i && c[i] === c[i - 3] && c[i + 1] === c[i - 2] && c[i + 2] === c[i - 1]) {
-      [out[i], out[i + 1], out[i + 2]] = [out[i - 3], out[i - 2], out[i - 1]];
-      continue;
-    }
-    tone.setRGB(c[i], c[i + 1], c[i + 2], THREE.SRGBColorSpace);
-    [out[i], out[i + 1], out[i + 2]] = [tone.r, tone.g, tone.b];
-  }
-  return out;
+function formOf(b: LedgerBuilding, rows: ThreeDRow[], origin: P2): Form {
+  const s = shownOf(b, rows, [], origin);
+  return { lod: s.lod, ...meshOf(s), outline: s.outline };
 }
 
+const tone = new THREE.Color();
+/** sRGB の色（0〜1）→ 光の計算に使う線形の値。 */
+function linear(c: [number, number, number]): [number, number, number] {
+  tone.setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace);
+  return [tone.r, tone.g, tone.b];
+}

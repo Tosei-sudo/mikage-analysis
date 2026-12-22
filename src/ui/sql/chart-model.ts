@@ -3,6 +3,7 @@
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { cellText } from "../../sql/csv";
 import { clockText, dayText, msOfText, partsOf } from "../../core/zone";
+import { leastOf, mostOf } from "../../many";
 import { type Unusual, type UnusualOpt, labelTime, unusualOf, unusualOptOf, unusualByName } from "./chart-unusual";
 import { type MoreKind, type MoreModel, type MoreSpec, MORE_KINDS, buildMore, isMoreKind, moreMarkKeys, moreSeries } from "./chart-more";
 
@@ -441,8 +442,8 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
       n = frame.bins.length;
     } else {
       if (!pts.length) return null;
-      lo = Math.min(...pts.map(([v]) => v));
-      hi = Math.max(...pts.map(([v]) => v));
+      lo = leastOf(pts, ([v]) => v);
+      hi = mostOf(pts, ([v]) => v);
       if (lo === hi) { lo -= 0.5; hi += 0.5; }
       n = opts.bins ?? Math.min(30, Math.max(5, Math.round(Math.sqrt(pts.length))));
     }
@@ -505,8 +506,8 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
   const all = groups.flatMap((g) => g.points);
   const used = all.reduce((n, p) => n + p.rows.length, 0);
   if (!all.length && !f) return null;
-  let [xlo, xhi] = [Math.min(...all.map((p) => p.x), f?.xlo ?? Infinity), Math.max(...all.map((p) => p.x), f?.xhi ?? -Infinity)];
-  let [ylo, yhi] = [Math.min(...all.map((p) => p.y), f?.ylo ?? Infinity), Math.max(...all.map((p) => p.y), f?.yhi ?? -Infinity)];
+  let [xlo, xhi] = [Math.min(leastOf(all, (p) => p.x), f?.xlo ?? Infinity), Math.max(mostOf(all, (p) => p.x), f?.xhi ?? -Infinity)];
+  let [ylo, yhi] = [Math.min(leastOf(all, (p) => p.y), f?.ylo ?? Infinity), Math.max(mostOf(all, (p) => p.y), f?.yhi ?? -Infinity)];
   if (!Number.isFinite(xlo)) [xlo, xhi, ylo, yhi] = [0, 1, 0, 1];
   if (xlo === xhi) { xlo -= 1; xhi += 1; }
   if (lineLike) ylo = Math.min(0, ylo);
