@@ -3,6 +3,7 @@
 // 描き方（色分け・凡例・押すと値）で重ねる。部品ごとに 1 つ（owner はパネルの id）。パネルを消すと部品が外す。DOM なし。
 import { signal } from "@preact/signals-react";
 import type { LayerSpec } from "../map/spec";
+import type { Raster } from "../map/raster";
 import type { LonLatBox } from "../map/world";
 import type { MapInput } from "./panel-map";
 import type { Look } from "./script";
@@ -25,9 +26,11 @@ export function viewSpec(name: string, patch: Partial<LayerSpec> = {}): LayerSpe
   };
 }
 
-/** owner の重ねるものを置く（null で外す）。 */
+/** owner の重ねるものを置く（null で外す）。形（specs・columns・rows）か、格子の画像（raster）。 */
 export function setViewLayer(owner: string, layer: {
-  title: string; specs: LayerSpec[]; columns: string[]; rows: unknown[][]; selected?: Set<number>;
+  title: string; specs?: LayerSpec[]; columns?: string[]; rows?: unknown[][]; selected?: Set<number>;
+  /** 格子の画像（雲量）。 */
+  raster?: Raster;
   /** 行ごとの見た目（色・太さ・透明度・文字・面の塗り）。 */
   looks?: (Look | null)[];
   /** false: 地図をこの重ねるものに寄せない（地図の表示範囲から作ったもの: 雲量の格子）。 */
@@ -41,8 +44,9 @@ export function setViewLayer(owner: string, layer: {
     delete all[owner];
   } else {
     all[owner] = {
-      key: `view:${owner}`, specs: layer.specs, data: { columns: layer.columns, rows: layer.rows, at: Date.now(), text: "" }, looks: layer.looks ?? null,
+      key: `view:${owner}`, specs: layer.specs ?? [], data: { columns: layer.columns ?? [], rows: layer.rows ?? [], at: Date.now(), text: "" }, looks: layer.looks ?? null,
       selected: layer.selected ?? NONE, areas: null, title: layer.title, ...(layer.fit === false ? { fit: false } : {}), ...(layer.legend ? { legend: layer.legend } : {}),
+      ...(layer.raster ? { raster: layer.raster } : {}),
     };
   }
   viewLayers.value = all;

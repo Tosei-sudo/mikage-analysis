@@ -20,6 +20,7 @@ import { followExtent } from "./follow";
 import { BaseItems, MapLegend, MapNotes, MapPopup, MapTip, useBase } from "./MapParts";
 import { useMapInputs } from "./map-inputs";
 import { MAP_OPTS, type Panel, UPS } from "./model";
+import { recordOf } from "../map/raster";
 import type { Hit, LegendGroup, MapInput } from "./panel-map";
 import { pickRow } from "./Panels";
 import * as st from "./state";
@@ -154,7 +155,7 @@ export function Map3dBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
 
   const legend = drawn.legend.filter((g) => g.items.length);
   const from = popup?.hit ? inputs.find((x) => x.key === popup.hit!.key) : undefined;
-  const row = from?.data.rows[popup!.hit!.row];
+  const row = from ? recordOf(from, popup!.hit!.row) : null;
   const house = popup?.building;
   if (broken) return <Note className="noWebgl m-auto text-center">{broken}</Note>;
   return (
@@ -199,7 +200,7 @@ export function Map3dBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
         </div>
         {showLegend && legend.length ? <MapLegend groups={legend} /> : null}
         <Credit html={notes.credit} />
-        {from && row ? <MapPopup columns={from.data.columns} row={row} at={popup!} box={box.current} title={multi ? from.title ?? p.title : p.title} onClose={() => setPopup(null)} />
+        {from && row ? <MapPopup columns={row.columns} row={row.row} at={popup!} box={box.current} title={multi ? from.title ?? p.title : p.title} onClose={() => setPopup(null)} />
           : house ? <MapPopup columns={["建物", "ID", "状態", "高さ（m）", "階数"]} row={[house.name, house.id, house.state, house.height, house.levels]} at={popup!} box={box.current} title="建物" onClose={() => setPopup(null)} /> : null}
         <MapTip tip={tip} />
         {typeof specs === "string" && !inputs.length ? <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-3"><Note className="rounded bg-card/90 px-2 py-1">{specs}</Note></div>

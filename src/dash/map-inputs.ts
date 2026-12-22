@@ -118,7 +118,10 @@ export function useMapInputs(p: Panel, a: Answer, r?: st.PanelResult) {
     })));
   });
   // 表示の部品（撮像の機会・次に撮れる日 …）がページで計算して重ねるもの
-  inputs.push(...viewMapInputs(viewLayers.value));
+  const views = viewMapInputs(viewLayers.value);
+  // 格子の画像（雲量）は、記録を隠さないようにいちばん下に
+  inputs.unshift(...views.filter((x) => x.raster));
+  inputs.push(...views.filter((x) => !x.raster));
   // 寄せ直すのは、問い・共通の条件の値が変わったときと、読み直した全体の答え（地図を動かしていなければ）。
   // 絞り込み・更新の間隔の計算し直しでは寄せ直さない
   const vals = st.values.value;

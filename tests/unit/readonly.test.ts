@@ -71,6 +71,17 @@ describe("読むだけの例外: 3D マップの標高", () => {
   });
 });
 
+describe("外の公開データ: NOAA の GFS（雲量マップ）", () => {
+  const GFS = join(root, "src", "orbit", "gfs.ts");
+  it("置き場を読むのは src/orbit/gfs.ts だけ。送るのは予報の回・時刻だけ（GET。地図の範囲・サインインは送らない）", () => {
+    for (const f of sources.filter((x) => x !== GFS)) expect(readFileSync(f, "utf-8"), f).not.toMatch(/noaa-gfs|amazonaws\.com/);
+    const s = readFileSync(GFS, "utf-8");
+    expect(s.match(/fetch\(/g)).toHaveLength(1);
+    expect(s).toMatch(/fetch\(URL_ROOT \+ path, \{\s*credentials: "omit", referrerPolicy: "no-referrer"/);
+    expect(s).not.toMatch(/method:|FormData|body:/);
+  });
+});
+
 describe("同梱したライブラリ", () => {
   it("THIRD_PARTY_LICENSES に名前と版がある（アイコンの絵の Tabler Icons も）", () => {
     const text = readFileSync(join(root, "THIRD_PARTY_LICENSES"), "utf-8");
