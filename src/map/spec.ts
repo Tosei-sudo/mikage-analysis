@@ -14,6 +14,20 @@ export type Place =
 /** hotspot・emerging は空間・時空間の分析の層（段 −3〜3、エマージングの種類の名前）。 */
 export type ColorMode = "category" | "value" | "diverging" | "hotspot" | "emerging";
 
+/** 記録のそばに出す文字（map/labels.ts）。 */
+export interface LabelSpec {
+  /** 書式（{列名} で値、\n で改行。格子は {値} がマスの値）。"" は出さない（観測記録の印の名前と活動も消す）。 */
+  text: string;
+  /** 文字の大きさ（px。なしは 12）。 */
+  size?: number;
+  /** 文字の色（#rrggbb。なしは黒）。 */
+  color?: string;
+  /** この縮尺（1 画素の m）より寄ったときだけ出す（なしはいつも）。 */
+  from?: number;
+  /** 重なっても間引かない。 */
+  all?: boolean;
+}
+
 export interface LayerSpec {
   name: string;
   draw: DrawKind;
@@ -48,6 +62,8 @@ export interface LayerSpec {
   icons?: Record<string, IconSpec>;
   /** 観測記録の印の列（見当と違うときだけ。書いていない役割は列の名前で見当）。 */
   obs?: Partial<ObsCols>;
+  /** ラベル（なしは出さない。観測記録の印は、なしなら寄ったときに名前と活動）。 */
+  label?: LabelSpec;
   /** 画像のクイックルックの四隅の向き（map/quicklook.ts。なしは北西を左上）。 */
   ql?: { order: QlOrder };
 }
@@ -188,6 +204,8 @@ export function drawAs(draw: DrawKind, prev: LayerSpec | undefined, title: strin
   if (draw === "obs" && !obsDrawable(columns)) return "観測記録の列なし（在不在 PRESENT の列を SELECT に追加）";
   if (draw === "quicklook" && base.place.kind !== "wkt") return "画像の範囲（SHAPE の面）の列なし（画像カタログの SHAPE を SELECT に追加）";
   const spec: LayerSpec = { ...base, draw, place2: draw === "pair" ? base.place2 : null };
+  // 格子のラベルはマスの値、ほかは列の値（行き来したら外す）
+  if ((draw === "grid") !== (base.draw === "grid")) delete spec.label;
   if (draw === "track" && !spec.group) {
     // 線（動き）は個体ごとに: 値がくり返す文字の列のうち、値の種類がいちばん多い列（個体の ID・名前）でまとめる
     const roles = columnRoles(columns, rows);

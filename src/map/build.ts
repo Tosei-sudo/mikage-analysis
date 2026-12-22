@@ -178,7 +178,9 @@ export function build(spec: LayerSpec, data: LayerData, areas?: AreaShapes): Bui
         const gap = usual > 0 && a.t !== null && b.t !== null && b.t - a.t > 3 * usual;
         features.push(new Feature({ geometry: new LineString([a.xy, b.xy]), ...props(r, b.i, b.t), t0: a.t, gap, seg: true }));
       }
-      for (const p of list) features.push(new Feature({ geometry: new Point(p.xy), ...props(data.rows[p.i], p.i, p.t), vertex: true }));
+      // いちばん新しい位置（時刻のない行は並びの後ろにあるので、時刻のある最後。ラベルはここに出す）
+      const last = list.findLast((p) => p.t !== null) ?? list[list.length - 1];
+      for (const p of list) features.push(new Feature({ geometry: new Point(p.xy), ...props(data.rows[p.i], p.i, p.t), vertex: true, last: p === last }));
     }
   } else if (spec.draw === "quicklook") {
     // 画像のクイックルック: フットプリントの面と、サムネイルを貼る四隅（地図の座標）。上の行ほど上に描く（新しい順の問いなら新しい画像が上）

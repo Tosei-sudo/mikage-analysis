@@ -1,6 +1,6 @@
 // 分析ノート（.json）: 問い（SQL・SPARQL）と値、見せ方（表・グラフ・地図の決め方）を並べて残し、開いて実行し直す。
 // 行は入れない（業務データを残さない。開いた人の読める表から読み直す）。列は名前で持つので、列の順が変わっても使える。
-import type { LayerSpec, Place } from "../map/spec";
+import type { LabelSpec, LayerSpec, Place } from "../map/spec";
 import { cleanIcon, cleanIcons } from "../icons/icons";
 import { type ChartKind, type ChartOpts, colorsOf, isChartKind, optsOf } from "../ui/sql/chart-model";
 
@@ -66,10 +66,24 @@ const DRAWS = ["point", "track", "pair", "area", "heat", "grid", "obs",
   "quicklook"];
 const OBS_KEYS = ["member", "object", "name", "kind", "time", "present", "unseen", "activity", "deleted", "length", "width", "heading"];
 
+/** 地図のラベル（書式のないものは捨てる。範囲の外の数・読めない色は既定に）。 */
+function labelOf(v: unknown): LabelSpec | undefined {
+  if (!isObj(v) || typeof v.text !== "string") return undefined;
+  const within = (x: unknown, lo: number, hi: number): x is number => typeof x === "number" && x >= lo && x <= hi;
+  return {
+    text: v.text.slice(0, 300),
+    ...(within(v.size, 8, 40) ? { size: v.size } : {}),
+    ...(typeof v.color === "string" && /^#[0-9a-f]{6}$/i.test(v.color) ? { color: v.color.toLowerCase() } : {}),
+    ...(within(v.from, 0.01, 200_000) ? { from: v.from } : {}),
+    ...(v.all === true ? { all: true } : {}),
+  };
+}
+
 function layerOf(v: unknown): LayerSpec | null {
   if (!isObj(v)) return null;
   const place = placeOf(v.place);
   if (!place || !DRAWS.includes(v.draw as string)) return null;
+  const label = v.draw === "heat" ? undefined : labelOf(v.label);
   const n = (x: unknown, d: number, lo: number, hi: number) => (typeof x === "number" && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d);
   return {
     name: str(v.name, "レイヤー"), draw: v.draw as LayerSpec["draw"], place, place2: placeOf(v.place2),
@@ -80,6 +94,7 @@ function layerOf(v: unknown): LayerSpec | null {
     cluster: v.cluster === true, opacity: n(v.opacity, 0.85, 0.1, 1), visible: v.visible !== false,
     ...(cleanIcon(v.icon) ? { icon: cleanIcon(v.icon) } : {}),
     ...(Object.keys(cleanIcons(v.icons)).length ? { icons: cleanIcons(v.icons) } : {}),
+    ...(label ? { label } : {}),
     ...(v.draw === "quicklook" && isObj(v.ql) && v.ql.order === "ring" ? { ql: { order: "ring" as const } } : {}),
     ...(v.draw === "obs" && isObj(v.obs) ? { obs: Object.fromEntries(OBS_KEYS.filter((k) => typeof (v.obs as Record<string, unknown>)[k] === "string").map((k) => [k, (v.obs as Record<string, string>)[k]])) } : {}),
   };
