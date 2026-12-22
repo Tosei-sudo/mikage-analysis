@@ -501,6 +501,11 @@ describe("雲量マップ", () => {
       const one = () => ({ hourly: { time: Array.from({ length: 72 }, (_, k) => first + k * 3600), cloud_cover: Array.from({ length: 72 }, () => 40) } });
       await route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(lats.length === 1 ? one() : lats.map(one)) });
     });
+    // 上のテストの部品が地図に重ねた記録（衛星パスの帯・撮れる日の地域）は雲より先に吹き出しに出るので外す
+    await page.evaluate(() => {
+      const d = (window as unknown as Win).__analysis.dash;
+      for (const p of (d.layout.value as { panels: { id: string; kind: string }[] }).panels) if (p.kind === "view") d.removePanel(p.id);
+    });
     // 地図だけのパネル（衛星パスで置いたもの。この部品だけ流すときは置く）
     await page.evaluate(() => {
       const d = (window as unknown as Win).__analysis.dash;
