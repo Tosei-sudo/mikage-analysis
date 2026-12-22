@@ -183,6 +183,7 @@ export function MapOptsFields({ p, set }: { p: Panel; set: Set }) {
       <Check checked={o.legend} onChange={(v) => set({ mapOpts: { ...o, legend: v } })}>凡例を表示</Check>
       <Check checked={Boolean(o.scale)} onChange={(v) => set({ mapOpts: { ...o, scale: v } })}>縮尺を表示</Check>
       {p.data ? <Check checked={Boolean(o.follow)} onChange={(v) => set({ mapOpts: { ...o, follow: v } })}>ほかのパネルで選んだら、その記録へ寄せて光らせる</Check> : null}
+      <Check checked={Boolean(o.extent)} onChange={(v) => set({ mapOpts: { ...o, extent: v } })}>はじめから表示範囲で絞り込む（ほかのパネルを、見えている範囲の記録だけに）</Check>
       <NativeSelect size="sm" value={o.base ?? ""} aria-label="背景地図" onChange={(e) => set({ mapOpts: { ...o, base: e.target.value } })}>
         <NativeSelectOption value="">背景地図: 地図の画面と同じ</NativeSelectOption>
         {ms.baseMaps().map((b) => <NativeSelectOption key={b.id} value={b.id}>背景地図: {b.label}</NativeSelectOption>)}

@@ -240,6 +240,8 @@ export interface MapOpts {
   scale?: boolean;
   /** ほかのパネルで選んだら、その記録へ寄せて光らせる。 */
   follow?: boolean;
+  /** はじめから、見えている範囲でほかのパネルを絞り込む（地図の「表示範囲で絞り込む」を押した形で開く）。 */
+  extent?: boolean;
   /** 背景地図（設定ファイルの背景地図の id。"" は地図の画面と同じ）。 */
   base?: string;
 }
@@ -741,7 +743,7 @@ function mapOptsOf(v: Record<string, unknown>): MapOpts {
   const base = str(v.base, "", 100);
   return {
     popup: v.popup !== false, legend: v.legend === true,
-    ...(v.scale === true ? { scale: true } : {}), ...(v.follow === true ? { follow: true } : {}), ...(base ? { base } : {}),
+    ...(v.scale === true ? { scale: true } : {}), ...(v.follow === true ? { follow: true } : {}), ...(v.extent === true ? { extent: true } : {}), ...(base ? { base } : {}),
   };
 }
 

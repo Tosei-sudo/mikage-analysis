@@ -162,7 +162,7 @@ describe("パネルの見え方と地図の道具", () => {
     /** 0〜2 行目をまとめて選ぶ（棒を押したとき・範囲で囲んだとき）。選んでいる組の数を返す。 */
     const pick = (add: boolean, range: boolean) => page.evaluate(([a, r]) => {
       const d = (window as unknown as Win).__analysis.dash;
-      d.selectRows(d.panelById("種類"), [0, 1, 2], a, false, r);
+      d.selectRows(d.panelById("種類"), [0, 1, 2], a, r);
       return (d.selections.value as { tuples: unknown[] }[]).map((x) => x.tuples.length);
     }, [add, range] as const);
     const [n] = await pick(false, false);
@@ -204,7 +204,7 @@ describe("パネルの見え方と地図の道具", () => {
     await settled();
     const name = await page.evaluate(() => {
       const d = (window as unknown as Win).__analysis.dash;
-      d.selectRows(d.panelById("地域の表"), [0], false, false, false);
+      d.selectRows(d.panelById("地域の表"), [0]);
       return String((d.results.value as Record<string, { answer: { rows: unknown[][] } }>)["地域の表"].answer.rows[0][1]);
     });
     expect(name).not.toBe("");

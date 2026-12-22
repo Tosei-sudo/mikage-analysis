@@ -362,7 +362,7 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
             {view.computed?.on === "server" ? "サーバーで計算" : "PC で計算"}
           </Badge>
         ) : null}
-        {scope ? <Badge variant="outline" className="border-primary/40 bg-primary/5 font-normal text-primary" title="ほかのパネルで選んだもので絞り込み中">ほかのパネルの選択で絞り込み（{scope.size} 件中）</Badge> : null}
+        {scope ? <Badge variant="outline" className="border-primary/40 bg-primary/5 font-normal text-primary" title="ほかのパネルの選択・地図の範囲で絞り込み中">ほかのパネルで絞り込み（{scope.size} 件中）</Badge> : null}
       </Bar>
       {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
       {changed ? <Notice tone="warn" className="planChanged">{changed}</Notice> : null}
