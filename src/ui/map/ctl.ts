@@ -31,6 +31,7 @@ import { extentCopies, nearTo } from "../../map/world";
 import { mikage } from "../../core/mikage";
 import { DRAW_LABEL, AGG_LABEL } from "../../map/spec";
 import { obsMarkStyles } from "../../map/obs-marks";
+import { cellText, labelLayer, labelText } from "../../map/labels";
 import * as sql from "../sql/state";
 import * as ms from "./state";
 import { drawMark, markCanvas, onImageReady, plainIcon, type IconSpec } from "../../icons/icons";
@@ -44,6 +45,8 @@ interface Rec {
   layer: ms.MapLayer;
   built: Built;
   ol: Layer;
+  /** ラベルの層（どのレイヤーの印よりも上）。 */
+  labels?: Layer;
   /** 点・線・面の層の形（時間で絞る前）。 */
   source?: VectorSource;
   /** まとめる層の中身（時間で絞ったもの）。 */
@@ -165,7 +168,7 @@ function featureStyle(rec: Rec) {
     if (rec.timed && !inWindow(f.get("t"), f.get("t0"))) return undefined;
     const sel = Boolean(selectedSet(rec)?.has(f.get("row")));
     const color = rec.built.scale.color(f.get("c"));
-    if (rec.layer.spec.draw === "obs") return obsMarkStyles(f, color, sel, 1, ink(), resolution);
+    if (rec.layer.spec.draw === "obs") return obsMarkStyles(f, color, sel, 1, ink(), resolution, !rec.layer.spec.label);
     const type = f.getGeometry()!.getType();
     if (type === "Point" || type === "MultiPoint") {
       const r = f.get("vertex") ? 2.5 : radiusOf(f.get("s"), rec.built.sizeRange);
@@ -257,6 +260,47 @@ function makeRec(layer: ms.MapLayer): Rec {
   return rec;
 }
 
+/** ラベルの層を（時間で絞った形で）作り直す。 */
+function relabel(rec: Rec): void {
+  if (rec.labels) {
+    map!.removeLayer(rec.labels);
+    rec.labels = undefined;
+  }
+  const s = rec.layer.spec;
+  if (!s.label?.text.trim() || s.draw === "heat") return;
+  const text = s.label.text;
+  const { columns, rows } = rec.layer.data;
+  // 件数でまとめているときは、まとまっていない 1 つだけの点に
+  const cluster = rec.ol.getSource();
+  let alone: Set<unknown> | null = null;
+  let seen = -1;
+  const single = (f: FeatureLike): boolean => {
+    if (!(cluster instanceof Cluster)) return true;
+    if (!alone || seen !== cluster.getRevision()) {
+      seen = cluster.getRevision();
+      alone = new Set(cluster.getFeatures().flatMap((c) => { const m = c.get("features") as Feature[]; return m.length === 1 ? m : []; }));
+    }
+    return alone.has(f);
+  };
+  const layer = labelLayer({
+    spec: s.label, draw: s.draw,
+    features: s.draw === "grid" ? rec.source!.getFeatures() : rec.built.features.filter((f) => !rec.timed || inWindow(f.get("t"), f.get("t0"))),
+    text: (f) => (s.draw === "grid" ? cellText(text, f.get("value") as number) : labelText(text, columns, rows[f.get("row") as number])),
+    look: (f) => {
+      if (!single(f)) return null;
+      const sel = selectedSet(rec);
+      return { sel: Boolean(sel?.size) && rowsOf(f).some((i) => sel!.has(i)), dim: false };
+    },
+    radius: (f) => (s.draw === "obs" ? 8 : f.get("vertex") ? 2.5 : Math.max(radiusOf(f.get("s"), rec.built.sizeRange), s.icon || s.icons ? 8 : 0)),
+    scale: () => 1,
+  });
+  if (!layer) return;
+  layer.setVisible(s.visible);
+  layer.setZIndex(LABELS_Z + (rec.ol.getZIndex() ?? 0));
+  rec.labels = layer;
+  map!.addLayer(layer);
+}
+
 /** 時間が変わったとき: 時間で絞る層を描き直す。 */
 function retime(): void {
   for (const rec of recs.values()) {
@@ -272,6 +316,7 @@ function retime(): void {
       rec.inner = new VectorSource({ features: rec.built.features.filter((f) => inWindow(f.get("t"))) });
       (rec.ol.getSource() as Cluster).setSource(rec.inner);
     } else rec.ol.changed();
+    if (rec.labels || s.label) relabel(rec);
   }
 }
 
@@ -289,13 +334,21 @@ function sync(): void {
     }
     // 見えるか・不透明度だけの変更は作り直さない
     if (now && now.data === rec.layer.data && !usesAreas && sameShape(now.spec, rec.layer.spec)) {
+      const had = JSON.stringify(rec.layer.spec.label);
       rec.layer = now;
       rec.ol.setVisible(now.spec.visible);
+      // ラベルの決め方だけの変更は、印の層はそのまま
+      if (JSON.stringify(now.spec.label) !== had) {
+        relabel(rec);
+        // 観測記録の印は、ラベルを決めたら名前と活動の名札を出さない
+        rec.ol.changed();
+      } else rec.labels?.setVisible(now.spec.visible);
       rec.ol.setOpacity(now.spec.opacity);
       if (now.spec.draw === "heat") (rec.ol.getSource() as { changed: () => void }).changed();
       continue;
     }
     map.removeLayer(rec.ol);
+    if (rec.labels) map.removeLayer(rec.labels);
     byOl.delete(rec.ol);
     recs.delete(id);
   }
@@ -306,8 +359,13 @@ function sync(): void {
     recs.set(l.id, rec);
     byOl.set(rec.ol, rec);
     map.addLayer(rec.ol);
+    relabel(rec);
   }
-  list.forEach((l, i) => recs.get(l.id)?.ol.setZIndex(10 + i));
+  list.forEach((l, i) => {
+    const rec = recs.get(l.id);
+    rec?.ol.setZIndex(10 + i);
+    rec?.labels?.setZIndex(LABELS_Z + 10 + i);
+  });
   updateStats();
   if (fitPending && list.some((l) => l.spec.visible)) {
     fitPending = false;
@@ -315,6 +373,8 @@ function sync(): void {
   }
 }
 
+/** ラベルの層の重なりの始まり（印の層より上）。 */
+const LABELS_Z = 1000;
 const SHAPE_KEYS = ["draw", "place", "place2", "time", "group", "color", "colorMode", "size", "weight", "cell", "cellShape", "agg", "cluster", "icon", "icons"] as const;
 function sameShape(a: ms.MapLayer["spec"], b: ms.MapLayer["spec"]): boolean {
   return SHAPE_KEYS.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k])) && a.name === b.name;
@@ -410,7 +470,10 @@ export function mount(target: HTMLElement, tipEl: HTMLDivElement): void {
   effect(() => {
     void sql.selected.value;
     void sql.result.value;
-    for (const rec of recs.values()) rec.ol.changed();
+    for (const rec of recs.values()) {
+      rec.ol.changed();
+      rec.labels?.changed();
+    }
     updateStats();
   });
   effect(() => {
@@ -736,4 +799,13 @@ export function geojsonOf(id: number): string | null {
 /** テスト用: 今の層の描いた形の数。 */
 export function counts(): Record<string, number> {
   return Object.fromEntries([...recs.values()].map((r) => [r.layer.spec.name, r.layer.spec.draw === "grid" ? r.cells?.length ?? 0 : r.layer.spec.draw === "heat" ? heatPoints(r).length : r.built.features.filter((f) => !r.timed || inWindow(f.get("t"), f.get("t0"))).length]));
+}
+/** テスト用: 今の縮尺でラベルを出す文字（重なりを間引く前）。 */
+export function labelTexts(name: string): string[] {
+  const rec = [...recs.values()].find((r) => r.layer.spec.name === name);
+  const layer = rec?.labels as VectorLayer | undefined;
+  const style = layer?.getStyleFunction();
+  if (!layer || !style || !layer.getVisible()) return [];
+  const resolution = map!.getView().getResolution()!;
+  return layer.getSource()!.getFeatures().flatMap((f) => { const s = style(f, resolution) as Style | undefined; return s ? [String(s.getText()!.getText())] : []; });
 }
