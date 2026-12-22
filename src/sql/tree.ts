@@ -730,6 +730,8 @@ class Flow {
     }
     const p = this.bind(core, cond.tree);
     if (!p) return this.keep(text, WHY_WHICH, columns);
+    // 決まった値に付けた名前（SELECT 3 AS X … WHERE X = 3）
+    if (!columnsOf(p).length) return this.put(core, { ...cond, tree: p }, right);
     const found = columnsOf(p).map((c) => c[3] as Source);
     if (p[0] === "cmp" && p[1] === "=" && p[2][0] === "col" && p[3][0] === "col" && found[0] !== found[1]) {
       const [a, b] = [p[2], p[3]];
@@ -912,7 +914,7 @@ class Flow {
 
   /** 結果の列の名前（付けたとおり。付けていなければ、もとの列の名前）。表の列なら、その表（fold）と列。 */
   title(q: Query, index: number): string | [string, string] {
-    if (q.columns) return q.columns[index];
+    if (q.columns) return q.columns[index] ?? "";
     const o = this.outs(q.cores[0])?.[index];
     if (!o || o.title || o.node?.[0] !== "col") return o?.title || o?.name || "";
     const s = o.node[3] as Source;
