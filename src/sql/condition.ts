@@ -59,10 +59,18 @@ export function parts(toks: Tok[]): Tok[][] {
 
 export class ParseError extends Error {}
 
-/** 比較・IN・BETWEEN・LIKE・IS [NOT] NULL・AND・OR・NOT・括弧の条件を木に。ほかは ParseError。 */
+const selects = (t: Tok) => is(t, "kw", "SELECT") || is(t, "kw", "WITH") || is(t, "kw", "VALUES");
+
+/** strftime の書式 → 日時の文字（YYYY-MM-DD HH:MM:SS）の頭の文字数。 */
+const FORMATS: Record<string, number> = { "%Y": 4, "%Y-%m": 7, "%Y-%m-%d": 10, "%Y-%m-%d %H": 13, "%Y-%m-%d %H:%M": 16, "%Y-%m-%d %H:%M:%S": 19 };
+
+/**
+ * 比較・IN・BETWEEN・LIKE・IS [NOT] NULL・AND・OR・NOT・括弧の条件を木に。ほかは ParseError。
+ * sub: 式の中の副問い合わせ（開き括弧の字句）を木に（["late", 番号, "value" か "list"] か、決まった値）。なければ ParseError。
+ */
 export class Parser {
   i = 0;
-  constructor(public toks: Tok[]) {}
+  constructor(public toks: Tok[], private sub: ((open: Tok, list: boolean) => Node) | null = null) {}
   peek(offset = 0): Tok {
     return this.toks[this.i + offset] ?? ["", ""];
   }
@@ -103,8 +111,21 @@ export class Parser {
     }
     return this.predicate();
   }
+  /** 副問い合わせの括弧（いまの字句が開き括弧）。 */
+  query(list: boolean): Node {
+    const open = this.peek();
+    if (!this.sub) throw new ParseError("subquery");
+    let depth = 0;
+    do {
+      const t = this.peek();
+      if (!t[0]) throw new ParseError("subquery");
+      depth += Number(is(t, "punct", "(")) - Number(is(t, "punct", ")"));
+      this.i++;
+    } while (depth);
+    return this.sub(open, list);
+  }
   predicate(): Node {
-    if (this.is("punct", "(")) {
+    if (this.is("punct", "(") && !selects(this.peek(1))) {
       this.i++;
       const tree = this.or();
       this.take("punct", ")");
@@ -127,6 +148,7 @@ export class Parser {
     if (negated) this.i++;
     if (this.is("kw", "IN")) {
       this.i++;
+      if (this.is("punct", "(") && selects(this.peek(1))) return ["in", left, [this.query(true)], negated];
       this.take("punct", "(");
       const items = [this.operand()];
       while (this.is("punct", ",")) {
@@ -166,7 +188,10 @@ export class Parser {
     if (items.some((o) => o[0] !== "str" && o[0] !== "param")) throw new ParseError("concat");
     return ["cat", items];
   }
-  /** 関数: 日付の列の頭（substr(F, 1, 10)・date(F)）は ["head", 列, 文字, 列を除いた形]、列のない計算は ["fn", 文字]。ほかは ParseError。 */
+  /**
+   * 関数: 日付の列の頭（substr(F, 1, 7)・date(F)・strftime('%Y-%m', F)）は ["head", 列, 文字, 列を除いた形, 文字数]、
+   * NULL を値にする COALESCE(F, 値)・IFNULL は ["coal", 列, 値]、列のない計算は ["fn", 文字]。ほかは ParseError。
+   */
   call(): Node {
     const start = this.i;
     const name = this.peek()[1].toLowerCase();
@@ -186,8 +211,23 @@ export class Parser {
       const rest = args.slice(dotted ? 3 : 1);
       const whole = name === "date" && !rest.length;
       const head = (name === "substr" || name === "substring") && rest.length === 4 && is(rest[0], "punct", ",") && is(rest[1], "num", "1") && is(rest[2], "punct", ",")
-        && rest[3][0] === "num" && /^\d+$/.test(rest[3][1]) && Number(rest[3][1]) >= 10;
-      if ((whole || head) && (last?.[0] === "word" || last?.[0] === "qid")) return ["head", ["col", dotted ? tokName(...args[0]) : null, tokName(...last)], tokText(all), `${whole ? "date" : "substr"}(${tokText(rest)})`];
+        && rest[3][0] === "num" && /^\d+$/.test(rest[3][1]) && Number(rest[3][1]) >= 4;
+      if (last?.[0] === "word" || last?.[0] === "qid") {
+        const column: Node = ["col", dotted ? tokName(...args[0]) : null, tokName(...last)];
+        if (whole || head) return ["head", column, tokText(all), `${whole ? "date" : "substr"}(${tokText(rest)})`, whole ? 10 : Number(rest[3][1])];
+        if ((name === "coalesce" || name === "ifnull") && is(rest[0], "punct", ",")) {
+          const inner = new Parser(rest.slice(1));
+          const value = inner.primary();
+          if (inner.i === rest.length - 1 && ["str", "num", "param"].includes(value[0])) return ["coal", column, value];
+        }
+      }
+    }
+    if (name === "strftime" && args[0]?.[0] === "str" && is(args[1], "punct", ",")) {
+      const size = FORMATS[args[0][1].slice(1, -1)];
+      const at = is(args[3], "punct", ".") ? 4 : 2;
+      const [first, last] = [args[2], args[at]];
+      if (size && args.length === at + 1 && [first, last].every((t) => t?.[0] === "word" || t?.[0] === "qid"))
+        return ["head", ["col", at === 4 ? tokName(...first) : null, tokName(...last)], tokText(all), `strftime(${args[0][1]})`, size];
     }
     all.forEach((t, i) => {
       const called = t[0] === "word" && is(all[i + 1], "punct", "(") && CONSTANT_FUNCTIONS.has(t[1].toLowerCase());
@@ -197,6 +237,7 @@ export class Parser {
   }
   primary(): Node {
     const [kind, value] = this.peek();
+    if (kind === "punct" && value === "(" && selects(this.peek(1))) return this.query(false);
     if (kind === "num") {
       this.i++;
       return numberOf(value);
@@ -243,6 +284,7 @@ export function columnsOf(tree: Node): Node[] {
   switch (tree[0]) {
     case "col": return [tree];
     case "head": case "key": return [tree[1]];
+    case "coal": return columnsOf(tree[1]);
     case "or": case "and": return tree[1].flatMap(columnsOf);
     case "not": return columnsOf(tree[1]);
     case "cmp": return [...columnsOf(tree[2]), ...columnsOf(tree[3])];
@@ -305,7 +347,68 @@ export function sqliteOperand(o: Node): string | null {
   if (k === "param") return ":" + o[1];
   if (k === "now") return sqlQuote(o[1]);
   if (k === "head") return o[2];
+  if (k === "coal") {
+    const [a, b] = [sqliteOperand(o[1]), sqliteOperand(o[2])];
+    return a === null || b === null ? null : `COALESCE(${a}, ${b})`;
+  }
   return null;
+}
+
+/** 木に、種類 kind の部分があるか。 */
+export function has(tree: Node, kind: string): boolean {
+  return Array.isArray(tree) && (tree[0] === kind || tree.some((x) => Array.isArray(x) && has(x, kind)));
+}
+
+/** 条件（比較・IN・BETWEEN・LIKE・IS NULL）の 1 つ 1 つを置き換える（f に、NOT の中でないか。f が null を返したら全体が null）。 */
+export function each(tree: Node, f: (p: Node, positive: boolean) => Node | null, positive = true): Node | null {
+  if (tree[0] === "or" || tree[0] === "and") {
+    const items = tree[1].map((t: Node) => each(t, f, positive));
+    return items.includes(null) ? null : [tree[0], items];
+  }
+  if (tree[0] === "not") {
+    const inner = each(tree[1], f, !positive);
+    return inner && ["not", inner];
+  }
+  return f(tree, positive);
+}
+
+/** 条件の、比べるもの（列・値・関数）。 */
+export const operands = (p: Node): Node[] => (p[0] === "in" ? [p[1], ...p[2]] : p[0] === "cmp" ? [p[2], p[3]] : p[0] === "between" ? [p[1], p[2], p[3]] : p[0] === "like" ? [p[1], p[2], ...(p[3] ? [p[3]] : [])] : p[0] === "null" ? [p[1]] : []);
+
+/** 条件の、比べるものを置き換える。 */
+export function mapOperands(p: Node, f: (o: Node) => Node): Node {
+  switch (p[0]) {
+    case "cmp": return ["cmp", p[1], f(p[2]), f(p[3])];
+    case "in": return ["in", f(p[1]), p[2].map(f), p[3]];
+    case "between": return ["between", f(p[1]), f(p[2]), f(p[3]), p[4]];
+    case "like": return ["like", f(p[1]), f(p[2]), p[3] && f(p[3]), p[4]];
+    case "null": return ["null", f(p[1]), p[2]];
+    default: return p;
+  }
+}
+
+/**
+ * COALESCE(F, 値) の条件を、F の条件に直す: 値で真なら F が NULL の行も残し、偽なら NOT の中では NULL でないことも見る（どちらも同じ答え）。
+ * COALESCE の答えには列の型がない: F と同じ種類（kind）の値と比べるときだけ。直せなければ null。
+ */
+export function opened(tree: Node, values: Record<string, unknown>, kind: (column: Node) => string): Node | null {
+  return each(tree, (p, positive) => {
+    const all = operands(p);
+    const coal = all.filter((o) => o[0] === "coal");
+    if (!coal.length) return p;
+    const [c] = coal;
+    if (coal.length > 1 || c[1][0] !== "col") return null;
+    const k = kind(c[1]);
+    const same = (o: Node) => o === c || (o[0] === "param" ? typeof values[o[1]] === (k === "text" ? "string" : "number") : o[0] === (k === "text" ? "str" : "num"));
+    if (!k || (p[0] !== "null" && !all.every(same)) || (p[0] === "like" && k !== "text")) return null;
+    const put = (x: Node) => mapOperands(p, (o) => (o === c ? x : o));
+    const v = constantOf(put(c[2]), values);
+    if (v === undefined) return null;
+    const plain = put(c[1]);
+    // F が NULL なら値の答え、NULL でなければ IS NULL は偽・IS NOT NULL は真
+    if (p[0] === "null") return (v === 1) !== p[2] ? plain : [p[2] ? "or" : "and", [["null", c[1], false], ["null", c[1], true]]];
+    return v === 1 ? ["or", [plain, ["null", c[1], false]]] : v === 0 && !positive ? ["and", [plain, ["null", c[1], true]]] : plain;
+  });
 }
 
 /** 木の値（|| でつないだ文字・列のない計算）を求めて置き換える。求められなければ ParseError。 */
@@ -394,6 +497,7 @@ export function nullRejected(tree: Node, values: Record<string, unknown>): boole
   const params: Record<string, ReturnType<typeof plain>> = {};
   const text = treeSql(tree, (o) => {
     if (o[0] === "col" || o[0] === "head") return "NULL";
+    if (o[0] === "late") return o[2] === "value" ? "1" : null; // どの値と比べても NULL
     if (o[0] === "param") {
       const v = values[o[1]];
       if (v === undefined || v === null) return null;
