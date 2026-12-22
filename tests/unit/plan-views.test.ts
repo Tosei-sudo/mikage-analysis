@@ -185,7 +185,7 @@ describe("時間軸", () => {
 describe("地図に重ねるもの", () => {
   it("線は日付変更線で切る・多角形は経度を連続に・点", () => {
     expect(lineWkt([[170, 0], [179, 1]])).toBe("LINESTRING (170 0, 179 1)");
-    expect(lineWkt([[170, 0], [179, 1], [-179, 2], [-170, 3]])).toBe("MULTILINESTRING ((170 0, 179 1), (-179 2, -170 3))");
+    expect(lineWkt([[170, 0], [179, 1], [-179, 2], [-170, 3]])).toBe("MULTILINESTRING ((170 0, 179 1, 180 1.5), (-180 1.5, -179 2, -170 3))");
     expect(lineWkt([[0, 0]])).toBeNull();
     expect(polygonWkt([[[179, 0], [-179, 0], [-179, 1], [179, 1]]])).toMatch(/^POLYGON \(\(179 0, 181 0, 181 1, 179 1, 179 0\)\)$|^POLYGON \(\(179 0, -179 0/);
     expect(polygonWkt([[[0, 0], [1, 0]]])).toBeNull();

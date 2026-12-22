@@ -224,6 +224,18 @@ function vectorLoader(load: (url: string) => Promise<Response>): LoadFunction {
   };
 }
 
+/**
+ * スタイルの zoom 0（解像度 top）より引いても、zoom 0 の見た目で描く。スタイルの層には minzoom: 0 が書いてあることが多く、
+ * そのままでは引いたとき（横に長いパネル・緯度経度のタイル）に zoom が負になって、背景地図が消える。
+ */
+function keepAtTop(layer: BaseLayer, top: number): void {
+  if (!(layer instanceof VectorTileLayer)) return;
+  const style = layer.getStyleFunction();
+  if (style) layer.setStyle((f, resolution) => style(f, Math.min(resolution, top)));
+}
+/** スタイルの zoom 0 の解像度（512 画素のタイル 1 枚に世界全体）。 */
+const STYLE_TOP = (2 * 20037508.342789244) / 512;
+
 /** 線と面を灰色で描く（スタイルのない {z}/{x}/{y}.pbf のタイル）。 */
 const plainVector = new Style({ stroke: new Stroke({ color: "rgba(110,118,132,0.7)", width: 0.8 }), fill: new Fill({ color: "rgba(160,168,180,0.18)" }) });
 
@@ -256,6 +268,7 @@ export async function baseLayer(b: BaseMap, way?: Way): Promise<BaseLayer> {
   if (missing.length) throw new Error(`PMTiles（${missing.join("、")}）は読み込み不可。{z}/{x}/{y} のタイルの URL のスタイルに変更`);
   absolutize(style, url);
   await apply(group, style as never, options(url));
+  group.getLayers().forEach((l) => keepAtTop(l, STYLE_TOP));
   if (attributions) group.getLayers().forEach((l) => (l as TileLayer).getSource?.()?.setAttributions?.(attributions));
   return group;
 }
@@ -277,7 +290,8 @@ async function esriLayer(style: GlStyle, service: EsriService, options: Record<s
     // ol-mapbox-style のスタイルは、タイルの中の層の名前を mvt:layer で見る
     format: new MVT({ layerName: "mvt:layer" }),
     attributions,
-    wrapX: scheme.projection === "EPSG:3857",
+    // 東西に続ける（タイルの座標系が何でも、くり返すのは地図の Web メルカトルの幅）
+    wrapX: true,
   });
   source.set("mapbox-source", src);
   const layer = new VectorTileLayer({ source, declutter: true });
@@ -285,6 +299,8 @@ async function esriLayer(style: GlStyle, service: EsriService, options: Record<s
   const opts = { ...options, resolutions: scheme.styleResolutions, updateSource: false };
   await applyStyle(layer, style as never, opts);
   await applyBackground(layer, style as never, opts);
+  // タイルのある最初の段より引いても、その段の見た目で
+  keepAtTop(layer, scheme.styleResolutions[scheme.minZoom]);
   return new LayerGroup({ layers: [layer] });
 }
 

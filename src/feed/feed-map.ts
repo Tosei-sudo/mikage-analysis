@@ -13,12 +13,13 @@ import type Geometry from "ol/geom/Geometry";
 import Draw from "ol/interaction/Draw";
 import { defaults as defaultControls } from "ol/control/defaults";
 import ScaleLine from "ol/control/ScaleLine";
-import { fromLonLat, toLonLat, transformExtent } from "ol/proj";
+import { fromLonLat, transformExtent } from "ol/proj";
 import { containsExtent, createEmpty, extend, isEmpty, type Extent } from "ol/extent";
 import { Circle as CircleStyle, Fill, Stroke, Style } from "ol/style";
 import type BaseLayer from "ol/layer/Base";
 import { baseLayer } from "../map/basemap";
 import { baseWay } from "../map/base-way";
+import { lonLatBox, lonLatRings, nearTo, splitBox } from "../map/world";
 import { status } from "../core/esri.js";
 import * as ms from "../ui/map/state";
 import type { Shape } from "./model";
@@ -141,9 +142,10 @@ export function highlight(key: string | null, pan = false): void {
   footSource.changed();
   if (!pan || !map || !key) return;
   const f = footSource.getFeatures().find((x) => x.get("key") === key);
-  const ext = f?.getGeometry()?.getExtent();
-  if (!ext) return;
+  const at = f?.getGeometry()?.getExtent();
+  if (!at) return;
   const view = map.getView();
+  const ext = nearTo(at, view.getCenter()?.[0] ?? 0);
   const shown = view.calculateExtent(map.getSize());
   if (!containsExtent(shown, ext)) view.fit(ext, { padding: [40, 40, 40, 40], maxZoom: Math.max(view.getZoom() ?? 10, 10), duration: 250 });
 }
@@ -167,9 +169,10 @@ export function fitBox(box: [number, number, number, number]): void {
 /** 今の地図の範囲（経緯度 [西, 南, 東, 北]）。 */
 export function viewBox(): [number, number, number, number] | null {
   if (!map || !map.getSize()) return null;
-  const e = transformExtent(map.getView().calculateExtent(map.getSize()), "EPSG:3857", "EPSG:4326");
-  const r = (v: number) => Math.round(v * 1e6) / 1e6;
-  return [r(Math.max(-180, e[0])), r(Math.max(-90, e[1])), r(Math.min(180, e[2])), r(Math.min(90, e[3]))];
+  // 日付変更線をまたいでいれば、広く見えている側だけ
+  const boxes = splitBox(lonLatBox(map.getView().calculateExtent(map.getSize())));
+  const wide = boxes.reduce((a, b) => (b[2] - b[0] > a[2] - a[0] ? b : a));
+  return wide.map((v) => Math.round(v * 1e6) / 1e6) as [number, number, number, number];
 }
 
 /** 範囲を描く（ダブルクリックで終わり。Esc で取り消し）。終わったら done に経緯度の輪。 */
@@ -180,7 +183,8 @@ export function startDraw(done: (rings: number[][][] | null) => void): void {
   const d = draw;
   d.on("drawend", (e) => {
     const g = e.feature.getGeometry() as Polygon;
-    const rings = g.getCoordinates().map((r) => r.map((c) => toLonLat(c).map((v) => Math.round(v * 1e6) / 1e6)));
+    // 閉じた輪で渡す（日付変更線をまたいで描けば 2 つの輪）
+    const rings = g.getCoordinates().flatMap((r) => lonLatRings(r)).map((r) => [...r, r[0]].map((c) => c.map((v) => Math.round(v * 1e6) / 1e6)));
     // drawend の中で外すと OpenLayers が困るので、次に回す
     setTimeout(() => { stopDraw(); done(rings); }, 0);
   });

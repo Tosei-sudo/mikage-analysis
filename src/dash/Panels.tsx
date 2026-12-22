@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { signal } from "@preact/signals-react";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { Note } from "@/components/app";
 import { cellText } from "../sql/csv";
@@ -309,6 +310,9 @@ function useSteady(): (key: string, deps: unknown[], make: () => MapInput) => Ma
   };
 }
 
+/** 地図のパネルで選んだ背景地図（パネルの id → 地図と、そのときのパネルの決め方。編集で決め方を変えたら、そちらに従う）。 */
+const pickedBases = signal<Record<string, { id: string; over: string }>>({});
+
 /** 重ねたレイヤーの題（なければ「レイヤー n」）。 */
 const layerTitle = (l: MapLayer, i: number) => l.title.trim() || `レイヤー ${i + 2}`;
 
@@ -323,9 +327,10 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   const [showLegend, setShowLegend] = useState(opts.legend);
   useEffect(() => setShowLegend(opts.legend), [opts.legend]);
   const [measure, setMeasure] = useState("");
-  // 背景地図: パネルで選んだもの（見ている間だけ）→ パネルの決め方 → 地図の画面のもの
-  const [base, setBase] = useState<string | null>(null);
-  useEffect(() => setBase(null), [opts.base]);
+  // 背景地図: パネルで選んだもの（ページを開いている間。大きく表示しても同じ）→ パネルの決め方 → 地図の画面のもの
+  const picks = pickedBases.value;
+  const pickedBase = picks[p.id]?.over === (opts.base ?? "") ? picks[p.id].id : null;
+  const setBase = (id: string) => { pickedBases.value = { ...picks, [p.id]: { id, over: opts.base ?? "" } }; };
   const results = st.results.value;
   // 重ねたレイヤー（出すもの）と、その答え
   const layers = useMemo(() => (p.layers ?? []).map((l, i) => ({ l, i, lp: layerPanel(p, l) })).filter((x) => !x.l.hidden), [p]);
@@ -445,7 +450,7 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   // 問いが変わったら、開いていた記録の窓を閉じる
   useEffect(() => setPopup(null), [fitKey]);
   // 背景地図は、決めていなければ地図の画面で選んだもの（変えたらパネルも変える）
-  const baseNow = base ?? (opts.base && ms.baseMaps().some((b) => b.id === opts.base) ? opts.base : baseId);
+  const baseNow = pickedBase ?? (opts.base && ms.baseMaps().some((b) => b.id === opts.base) ? opts.base : baseId);
   useEffect(() => { ctl.current?.setBase(baseNow); }, [baseNow]);
   useEffect(() => { ctl.current?.setScale(Boolean(opts.scale)); }, [opts.scale]);
   // ほかのパネルで選んだら寄せて光らせる（選びが消えたら全体に戻す）
