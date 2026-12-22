@@ -212,7 +212,7 @@ export interface BoardSource {
 
 /** 全体の絵（題・条件・時刻つき）。 */
 export async function boardCanvas(src: BoardSource, at = Date.now()): Promise<HTMLCanvasElement> {
-  const body = await snapshot(src.grid, 2, cssVar("--background", "#ffffff"));
+  const body = await snapshot(src.grid, 2, cssVar("--board", "#ffffff"));
   return framed(body, src.state, at);
 }
 
@@ -256,7 +256,7 @@ export async function boardPptx(src: BoardSource): Promise<{ slides: number }> {
   const sub = conditionText(src.state);
   const note = footText(at);
   const pptx = newDeck(src.state.title);
-  const whole = await snapshot(src.grid, 2, cssVar("--background", "#ffffff"));
+  const whole = await snapshot(src.grid, 2, cssVar("--board", "#ffffff"));
   pictureDeck(whole.toDataURL("image/png"), whole.width, whole.height, { title: src.state.title, subtitle: sub, note }, pptx);
   let slides = 1;
   for (const p of boardOrder(src.panels)) if (await panelSlide(pptx, src, p, sub, note)) slides++;
