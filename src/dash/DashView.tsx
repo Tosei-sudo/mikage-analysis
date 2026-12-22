@@ -12,6 +12,7 @@ import { FenceIcon, FerrisWheelIcon } from "lucide-react"; // 隠し部品
 import { CalendarDaysIcon } from "lucide-react"; // カレンダー
 import { CogIcon, GitCompareArrowsIcon, LayersIcon, RadarIcon, TrendingUpIcon } from "lucide-react"; // 観測記録の分析・重ねるレイヤー
 import { MapIcon } from "lucide-react"; // 画像のクイックルック
+import { ScanIcon } from "lucide-react"; // 地図の範囲で絞り込み
 import { addQuicklook } from "./quicklook";
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
@@ -406,7 +407,7 @@ function PanelBox({ p, narrow, onGrab }: { p: Panel; narrow: boolean; onGrab: (e
         )}
         <PanelInfo p={shown} />
         {shown.pick && !shown.data ? <span className="text-[11px] text-muted-foreground" title={`押すと :${shown.pick.param} に ${shown.pick.column} の値`}>押して絞り込み</span> : null}
-        {r?.base ? <span className="linkState text-[11px] font-medium text-primary" title="ほかのパネルの選択で絞り込み中（薄い色は全体）">絞り込み中</span> : null}
+        {r?.base ? <span className="linkState text-[11px] font-medium text-primary" title="ほかのパネルの選択・地図の範囲で絞り込み中（薄い色は全体）">絞り込み中</span> : null}
         {r?.state === "running" ? <Spinner className="size-3.5" /> : null}
         {big ? <Button variant="ghost" size="icon-xs" aria-label="元の大きさに戻す" title="元の大きさに戻す（Esc）" onClick={() => { st.maximized.value = null; }}><Minimize2Icon /></Button> : null}
         <PanelMenu p={shown} />
@@ -749,9 +750,12 @@ function LinkBar() {
   const bad = data.filter((d) => dr[d.name] && dr[d.name].state !== "done" && dr[d.name].state !== "running");
   const busy = data.filter((d) => dr[d.name]?.state === "running");
   const recent = st.recentOnly.value;
+  // 見えている範囲で絞っている地図（地図が何枚もあれば題も）
+  const aoi = st.aoi.value;
+  const aoiMap = aoi ? panels.find((p) => p.id === aoi.panel) : undefined;
   // データがあるダッシュボードでは、選んでいないときも 1 行を取っておく（選んだときに下のパネルが下がって、押した行がマウスの下から逃げないように）
-  if (!data.length && !sels.length && !bad.length && !busy.length && !recent.length) return null;
-  const idle = !sels.length && !bad.length && !busy.length;
+  if (!data.length && !sels.length && !aoi && !bad.length && !busy.length && !recent.length) return null;
+  const idle = !sels.length && !aoi && !bad.length && !busy.length;
   return (
     <div className="dashLink flex h-8 shrink-0 items-center gap-x-2 overflow-x-auto overflow-y-hidden border-b px-4 text-xs whitespace-nowrap *:shrink-0">
       {idle ? <span className="text-muted-foreground">選択なし（表の行・グラフ・地図の点を押すと、ほかのパネルを絞り込み）</span> : null}
@@ -762,9 +766,16 @@ function LinkBar() {
           {dr[d.name].state === "many" ? <Button variant="outline" size="xs" onClick={() => st.loadData([d.name], true)}>このまま読み込む</Button> : null}
         </span>
       ))}
-      {sels.length ? (
+      {sels.length || aoi ? (
         <>
           <span className="font-semibold text-muted-foreground">選択中</span>
+          {aoi ? (
+            <Badge variant="secondary" className="aoiChip gap-1 pr-0.5" title={`「${aoiMap?.title || KIND_LABEL.map}」の見えている範囲の記録だけに絞り込み（地図を動かすと変わる）`}>
+              <ScanIcon className="size-3" />
+              <span className="max-w-[28rem] overflow-hidden text-ellipsis whitespace-nowrap">地図の範囲{panels.filter((p) => p.kind === "map").length > 1 ? `: ${aoiMap?.title || KIND_LABEL.map}` : ""}</span>
+              <Button variant="ghost" size="icon-xs" className="size-4" aria-label="地図の範囲の絞り込みを解除" onClick={() => st.setAoi(null)}><XIcon className="size-3" /></Button>
+            </Badge>
+          ) : null}
           {sels.map((x) => {
             const p = st.panelById(x.panel, panels);
             const host = p?.host ? panels.find((q) => q.id === p.host) : undefined;

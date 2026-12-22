@@ -3,6 +3,7 @@
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { Database, type Column, type ColumnType } from "../sql/engine";
 import { quoteName } from "../sql/text";
+import { type AreaWkt, type At, type Box, type Spots, atColumns, atOf, inside, sameRows, spotsOf } from "./aoi";
 import { viewSql } from "./link";
 import { guessTimeColumn } from "./period";
 
@@ -76,9 +77,26 @@ export function uniqueColumns(t: Table): Table {
   return { columns: names, rows: t.rows.map((r) => keep.map((i) => r[i])), cut: t.cut };
 }
 
+interface Kept {
+  table: string;
+  columns: string[];
+  rows: number;
+  time: string;
+  kinds: Record<string, ColumnKind>;
+  /** 位置の列（なければ null）。 */
+  at: At | null;
+  /** 記録の位置（範囲で絞るときに 1 回だけ読む。null は位置とみなせない）。 */
+  spots?: Spots | null;
+  /** 今の範囲に入る行の番号（範囲で絞っていない・位置がなければ null）。 */
+  inside: number[] | null;
+}
+
 export class DataStore {
   private db: Database | null = null;
-  private tables = new Map<string, { table: string; columns: string[]; rows: number; time: string; kinds: Record<string, ColumnKind> }>();
+  private tables = new Map<string, Kept>();
+  /** 絞る範囲（地図の見えている範囲。null は絞らない）と、地域の形。 */
+  private aoi: Box[] | null = null;
+  private areas: AreaWkt | null = null;
   /** 今の一時ビューの中身（同じなら作り直さない）。 */
   private views = new Map<string, string>();
   private seq = 0;
@@ -141,15 +159,68 @@ export class DataStore {
     this.dropView(name);
     db.add(table, columns, t.rows);
     const kinds = kindsOf(t.columns, t.rows);
-    this.tables.set(name, { table, columns: [...t.columns], rows: t.rows.length, time: t.columns.includes(time) ? time : guessTimeColumn(t.columns, t.rows), kinds: Object.fromEntries(t.columns.map((c, i) => [c, kinds[i]])) });
+    const kept: Kept = {
+      table, columns: [...t.columns], rows: t.rows.length, time: t.columns.includes(time) ? time : guessTimeColumn(t.columns, t.rows),
+      kinds: Object.fromEntries(t.columns.map((c, i) => [c, kinds[i]])), at: atOf(t.columns, t.rows), inside: null,
+    };
+    this.tables.set(name, kept);
+    this.narrow(kept);
     this.version++;
+  }
+
+  // ---- 地図の見えている範囲（AOI。aoi.ts） ----
+
+  /** 範囲に入る行の番号を入れる表。 */
+  private static insideTable = (t: Kept) => quoteName(t.table.replace(/^__データ_/, "__範囲_"));
+
+  /** データ 1 つの、範囲に入る行を調べ直す（変わったら true）。 */
+  private narrow(t: Kept): boolean {
+    let next: number[] | null = null;
+    if (this.aoi && t.at && this.db) {
+      if (t.spots === undefined) {
+        const rows = this.db.db.selectArrays(`SELECT ${atColumns(t.at).map(quoteName).join(", ")} FROM ${quoteName(t.table)} ORDER BY _rowid_`);
+        t.spots = spotsOf(t.at, rows, this.areas);
+      }
+      if (t.spots) next = inside(t.spots, this.aoi);
+    }
+    if (sameRows(t.inside, next)) return false;
+    t.inside = next;
+    if (next && this.db) {
+      const table = DataStore.insideTable(t);
+      this.db.db.exec(`CREATE TABLE IF NOT EXISTS ${table} (r INTEGER PRIMARY KEY); DELETE FROM ${table}`);
+      this.db.db.exec({ sql: `INSERT INTO ${table} SELECT value FROM json_each(?)`, bind: [JSON.stringify(next)] });
+    }
+    return true;
+  }
+
+  /** 絞る範囲を変える（null は絞らない）。areas: 地域の形（読み終えたら渡し直す）。どれかのデータで入る記録が変わったら true。 */
+  setAoi(aoi: Box[] | null, areas: AreaWkt | null = null): boolean {
+    this.aoi = aoi;
+    if (areas !== this.areas) {
+      this.areas = areas;
+      for (const t of this.tables.values()) if (t.at?.kind === "area") delete t.spots;
+    }
+    let changed = false;
+    for (const t of this.tables.values()) if (this.narrow(t)) changed = true;
+    return changed;
+  }
+
+  /** データを今の範囲で絞る条件（範囲で絞っていない・位置がなければ ""）。 */
+  aoiCond(name: string): string {
+    const t = this.tables.get(name);
+    return t?.inside ? `${quoteName(t.table)}._rowid_ IN (SELECT r FROM ${DataStore.insideTable(t)})` : "";
+  }
+
+  /** 地域の ID・地名だけで位置が決まるデータがあるか（地域の形が要る）。 */
+  needsAreas(): boolean {
+    return [...this.tables.values()].some((t) => t.at?.kind === "area");
   }
 
   drop(name: string): void {
     const t = this.tables.get(name);
     if (!t || !this.db) return;
     this.dropView(name);
-    this.db.db.exec(`DROP TABLE IF EXISTS ${quoteName(t.table)}`);
+    this.db.db.exec(`DROP TABLE IF EXISTS ${quoteName(t.table)}; DROP TABLE IF EXISTS ${DataStore.insideTable(t)}`);
     this.tables.delete(name);
     this.version++;
   }

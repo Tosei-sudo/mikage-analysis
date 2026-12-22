@@ -11,9 +11,10 @@ import { currentView, views } from "../ui/views";
 import * as api from "./api";
 import * as script from "./script";
 import { DataStore } from "./data";
+import { type AreaWkt, type Box, splitBox } from "./aoi";
 import { withCalc } from "./calc";
 import { directWant, ignoresPeriod, wantOf } from "./need";
-import { type DataLink, type Selection, autoLinks, condsFor, dimsOf, isSatColumn, labelOf, matching, notWhere, tuplesOf, whereOf } from "./link";
+import { type DataLink, type Selection, autoLinks, condsFor, dimsOf, isSatColumn, labelOf, matching, nearestLinked, notWhere, tuplesOf, whereOf } from "./link";
 import { parameters, quoteName, referenced, selectsAll } from "../sql/text";
 import { dateNames } from "../sql/dates";
 import {
@@ -44,6 +45,8 @@ import { ensureWebMaps, webMapsReady } from "./webmaps";
 import type { WebMapRef } from "./webmap";
 import { me, setMe } from "./places";
 import { usesReach } from "../orbit/reach";
+import type { AreaShapes } from "../map/build";
+import WKT from "ol/format/WKT";
 
 export interface PanelResult {
   state: "running" | "done" | "error" | "many";
@@ -116,6 +119,13 @@ export const lastRun = signal<number | null>(null);
 export const dataResults = signal<Record<string, DataResult>>({});
 /** 選択（パネルごとに 1 つ）。 */
 export const selections = signal<Selection[]>([]);
+/** 見えている範囲（AOI）でほかのパネルを絞る地図（1 枚だけ。box は [西, 南, 東, 北]、地図が知らせるまで null）。 */
+const aoiSet = signal<{ panel: string; box: Box | null } | null>(null);
+/** 今の範囲の絞り込み（地図のパネルを消した・地図でなくしたら null）。 */
+export const aoi = computed(() => {
+  const a = aoiSet.value;
+  return a && layout.value.panels.some((p) => p.id === a.panel && p.kind === "map") ? a : null;
+});
 /** データの窓を開いている。 */
 export const dataOpen = signal(false);
 /** 大きく出しているパネル（null はなし）。 */
@@ -241,6 +251,7 @@ export async function open(id: string, given: Record<string, string> = {}): Prom
       dirty.value = false;
       results.value = {};
       selections.value = initialSelections(layout.value, given);
+      aoiSet.value = initialAoi(layout.value);
       maximized.value = null;
       activeTab.value = {};
       splashOpen.value = Boolean(layout.value.splash?.trim());
@@ -303,6 +314,7 @@ export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLi
     values.value = initialValues(l, {});
     // 条件のパネルのはじめの値（ひな形「自分の記録」の「自分」など）
     selections.value = initialSelections(l, {});
+    aoiSet.value = initialAoi(l);
     editing.value = true;
     dirty.value = panels.length > 0;
     results.value = {};
@@ -628,9 +640,11 @@ function resetData(): void {
   loads.clear();
   wholeData.clear();
   wholePanels.clear();
+  window.clearTimeout(aoiTimer);
   batch(() => {
     dataResults.value = {};
     selections.value = [];
+    aoiSet.value = null;
   });
 }
 
@@ -736,6 +750,8 @@ export function loadData(names: string[], force = false, quiet = false, wider = 
         asked();
         const problems: string[] = [];
         store.load(d.name, withCalc(a, d.calc, problems), a.time);
+        // 地域の ID・地名だけのデータが届いた: 範囲で絞るのに地域の形が要る
+        if (aoi.peek()?.box && store.needsAreas()) syncAoi();
         r = { state: "done", rows: a.rows.length, columns: store.columns(d.name), cut: a.cut, ...(problems.length ? { problems } : {}), ...(a.span ? { span: a.span } : {}) };
         if (problems.length) status(`データ「${d.name}」: ${problems.join("。")}`, "warn");
       } catch (e) {
@@ -815,6 +831,26 @@ function marksOf(a: sql.Answer, own: Selection | undefined): Set<number> {
   return out;
 }
 
+/** パネル p のデータを絞る条件: ほかのパネルの選択（except のパネルのものは除く）と、地図の見えている範囲。 */
+function pickedConds(p: Panel, except: string | null, base: (n: string) => string[]): (n: string) => string[] {
+  const sels = selections.peek();
+  const links = layout.peek().links;
+  const table = (n: string) => store.table(n);
+  const conds = (n: string, from: Selection[], always: (n: string) => string[]) => condsFor(n, from, links, except, table, new Set([n]), always, columnsOf);
+  // 範囲を決めている地図とそのレイヤーは、範囲では絞らない（動かした先の記録も見えるように）
+  const a = aoi.peek();
+  if (!a || ofPanel(p.id, a.panel)) return (n) => conds(n, sels, base);
+  const own = (n: string) => { const c = store.aoiCond(n); return c ? [c] : []; };
+  return (n) => {
+    // つないだ相手の選択は、相手の範囲の中の記録で
+    const out = conds(n, sels, (x) => [...base(x), ...own(x)]);
+    if (own(n).length) return [...out, ...own(n)];
+    // 位置のないデータ: つなぐ列で一番近い、位置のあるデータの範囲の中の記録につながるもの
+    const near = nearestLinked(n, links, (x) => store.has(x) && own(x).length > 0);
+    return near ? [...out, ...conds(n, [{ panel: "", data: near, dims: [], tuples: [], where: own(near)[0], label: "" }], base)] : out;
+  };
+}
+
 /** データのパネルの今の答え（ほかの選択で絞る・強調する）。 */
 function linkedResult(p: Panel): PanelResult {
   const d = layout.peek().data.find((x) => x.name === p.data);
@@ -826,17 +862,14 @@ function linkedResult(p: Panel): PanelResult {
   try {
     const all = fullAnswer(p, vals);
     const dims = dimsOf(all.columns, store.columns(p.data), d.key);
-    const sels = selections.peek();
-    const links = layout.peek().links;
-    const own = sels.find((x) => x.panel === p.id);
-    const table = (n: string) => store.table(n);
+    const own = selections.peek().find((x) => x.panel === p.id);
     const text = panelText(p);
     // このパネルの問いが読むデータだけ（読まないデータの条件まで数えると、つながりのないパネルにも「絞り込み中」が付く）
     const names = referenced(text, store.names());
     const ownMarks = (a: sql.Answer) => marksOf(a, own);
     const periodConds = periodFor(p);
-    // 選択の条件（期間はいつもの条件として前に。全体 = 期間の中の全部）
-    const picked = (except: string | null) => (n: string) => condsFor(n, sels, links, except, table, new Set([n]), periodConds, columnsOf);
+    // 選択と地図の範囲の条件（期間はいつもの条件として前に。全体 = 期間の中の全部）
+    const picked = (except: string | null) => pickedConds(p, except, periodConds);
     const withPeriod = (c: (n: string) => string[]) => (n: string) => [...periodConds(n), ...c(n)];
     // 前の期間と比べる（同じ絞り込みで、期間だけずらして）
     const prevOf = (c: (n: string) => string[]): PanelResult["prev"] => {
@@ -902,7 +935,7 @@ export function relink(ids?: string[], keepAt = false): void {
 }
 
 /** パネルで行を選ぶ（add: Ctrl・Shift で足す・外す。行なしで解除）。 */
-export function selectRows(p: Panel, rows: number[], add = false, extent = false, range = false): void {
+export function selectRows(p: Panel, rows: number[], add = false, range = false): void {
   const r = results.peek()[p.id];
   const a = r?.answer;
   const dims = r?.dims ?? [];
@@ -916,16 +949,16 @@ export function selectRows(p: Panel, rows: number[], add = false, extent = false
     return;
   }
   // もう選んでいるものをもう一度押したら外す。何行かをまとめた棒・行も同じ（範囲・地図の囲みは 1 件のときだけ。何件もなら足す・選び直すだけ）
-  if (own && !extent) {
+  if (own) {
     const key = (t: unknown[]) => JSON.stringify(t, (_k, v) => (typeof v === "bigint" ? String(v) : v));
     const had = new Set(own.tuples.map(key));
     const clicked = new Set(tuples.map(key));
     const again = clicked.size > 0 && (clicked.size === 1 || (!range && p.kind !== "map")) && [...clicked].every((k) => had.has(k));
-    if (add && !own.extent) tuples = again ? own.tuples.filter((t) => !clicked.has(key(t))) : [...own.tuples, ...tuples.filter((t) => !had.has(key(t)))];
+    if (add) tuples = again ? own.tuples.filter((t) => !clicked.has(key(t))) : [...own.tuples, ...tuples.filter((t) => !had.has(key(t)))];
     else if (!add && again && clicked.size === had.size) tuples = [];
   }
   const sel: Selection | null = tuples.length
-    ? { panel: p.id, data: p.data, dims, tuples, where: whereOf(dims, tuples, binsOf(p)), label: extent ? `地図の表示範囲（${tuples.length.toLocaleString("ja-JP")} 件）` : labelOf(dims, tuples, d.key, range && !(add && own)), extent }
+    ? { panel: p.id, data: p.data, dims, tuples, where: whereOf(dims, tuples, binsOf(p)), label: labelOf(dims, tuples, d.key, range && !(add && own)) }
     : null;
   selections.value = sel ? [...others, sel] : others;
   relink();
@@ -1002,11 +1035,76 @@ export function setLink(id: string, link: LinkMode): void {
   relink([id]);
 }
 
-/** 選択を外す（panel なしはすべて）。 */
+/** 選択を外す（panel なしはすべて。地図の範囲の絞り込みも）。 */
 export function clearSelection(panel?: string): void {
+  if (!panel && aoiSet.peek()) {
+    selections.value = [];
+    setAoi(null);
+    return;
+  }
   if (!selections.peek().length) return;
   selections.value = panel ? selections.peek().filter((x) => x.panel !== panel) : [];
   relink();
+}
+
+// ---- 地図の見えている範囲（AOI）で絞る ------------------------------------------------------------------
+
+/** 「はじめから表示範囲で絞り込む」の地図（何枚もあれば先のもの）。 */
+function initialAoi(l: Layout): { panel: string; box: Box | null } | null {
+  const p = l.panels.find((x) => x.kind === "map" && x.mapOpts?.extent);
+  return p ? { panel: p.id, box: null } : null;
+}
+
+/** 地図の範囲の絞り込みを付ける（1 枚だけ: 前の地図のものは外れる）・外す（null）。範囲は地図のパネルが moveAoi で知らせる。 */
+export function setAoi(panel: string | null): void {
+  if ((aoiSet.peek()?.panel ?? null) === panel) return;
+  window.clearTimeout(aoiTimer);
+  aoiSet.value = panel ? { panel, box: null } : null;
+  syncAoi();
+  relink();
+}
+
+let aoiTimer = 0;
+/** 地図を動かし終えてから問い直すまで（ホイールの続けての拡大・縮小で何度も問い直さない。ミリ秒）。 */
+const AOI_WAIT = 150;
+
+/** 地図のパネルから: 見えている範囲が変わった。 */
+export function moveAoi(panel: string, box: Box): void {
+  const a = aoiSet.peek();
+  if (!a || a.panel !== panel || (a.box && a.box.every((v, i) => v === box[i]))) return;
+  const first = !a.box;
+  aoiSet.value = { panel, box };
+  window.clearTimeout(aoiTimer);
+  aoiTimer = window.setTimeout(() => {
+    // 入る記録が変わらなければ問い直さない。範囲を決めている地図は描き直さない
+    if (syncAoi() || first) relink(withLayers(layout.peek().panels).filter((p) => p.data && p.link !== "none" && !ofPanel(p.id, panel)).map((p) => p.id));
+  }, first ? 0 : AOI_WAIT);
+}
+
+let areaWkts: { of: AreaShapes; get: AreaWkt } | null = null;
+/** 地域の形を WKT で引く（地域の ID・地名だけのデータの位置）。 */
+function areaWkt(): AreaWkt | null {
+  const of = ms.areaShapes.peek();
+  if (!of) return null;
+  if (areaWkts?.of !== of) {
+    const wkt = new WKT();
+    const kept = new Map<string, string>();
+    areaWkts = { of, get: (key) => {
+      const g = of.get(key);
+      if (!g) return null;
+      let t = kept.get(key);
+      if (t === undefined) kept.set(key, (t = wkt.writeGeometry(g, { dataProjection: "EPSG:4326", featureProjection: "EPSG:3857" })));
+      return t;
+    } };
+  }
+  return areaWkts.get;
+}
+
+/** 置き場に今の範囲を渡す（どれかのデータで入る記録が変わったら true）。 */
+function syncAoi(): boolean {
+  const box = aoi.peek()?.box;
+  if (box && !ms.areaShapes.peek() && store.needsAreas()) void ms.loadAreas().then(() => { if (ms.areaShapes.peek() && syncAoi()) relink(); });
+  return store.setAoi(box ? splitBox(box) : null, areaWkt());
 }
 
 // ---- MIKAGE の表を自動でつなぐ ------------------------------------------------------------------------
@@ -1525,6 +1623,11 @@ export function putPanel(given: Panel): void {
   const kept = Object.fromEntries(paramsOf(next, layout.peek().params).map((x) => [x.name, values.peek()[x.name] ?? x.value]));
   values.value = kept;
   if ((p.kind === "selector" && p.selector && isTreeMode(p.selector.mode)) || OBS_KINDS.has(p.kind)) loadMasters([p]);
+  // 「はじめから表示範囲で絞り込む」を付けた・外したら、その場でも
+  if (p.kind === "map" && Boolean(had?.mapOpts?.extent) !== Boolean(p.mapOpts?.extent)) {
+    if (p.mapOpts?.extent) setAoi(p.id);
+    else if (aoiSet.peek()?.panel === p.id) setAoi(null);
+  }
   if (p.data) {
     full.delete(p.id);
     if (had?.data !== p.data || !p.data) selections.value = selections.peek().filter((x) => x.panel !== p.id);
@@ -1572,6 +1675,7 @@ export function removePanel(id: string): void {
     selections.value = selections.peek().filter((x) => !ofPanel(x.panel, id));
     relink();
   }
+  if (aoiSet.peek()?.panel === id) setAoi(null);
 }
 
 export function copyPanel(id: string): void {
@@ -1695,9 +1799,9 @@ export function shareLink(withValues = true): string {
 
 const plain = (v: unknown): v is string | number | null => v === null || typeof v === "string" || (typeof v === "number" && Number.isFinite(v));
 
-/** 今の共通の条件・選択・期間（地図の表示範囲の選択は除く）。 */
+/** 今の共通の条件・選択・期間（地図の範囲の絞り込みは除く）。 */
 function bookmarkNow(name: string): Bookmark {
-  const sels: BookmarkSel[] = selections.peek().filter((x) => !x.extent).flatMap((x): BookmarkSel[] => {
+  const sels: BookmarkSel[] = selections.peek().flatMap((x): BookmarkSel[] => {
     if (x.pick) return [{ panel: x.panel, pick: x.pick }];
     if (!x.dims.length || !x.tuples.length || !x.tuples.every((t) => t.every(plain))) return [];
     return [{ panel: x.panel, dims: x.dims, tuples: x.tuples as BookmarkSel["tuples"], ...(x.not ? { not: true } : {}), label: x.label }];
@@ -1775,9 +1879,7 @@ export function recordsOf(p: Panel, rows?: number[]): { answer: sql.Answer; what
   const dims = r?.dims ?? [];
   const sels = selections.peek();
   const own = sels.find((x) => x.panel === p.id);
-  const links = layout.peek().links;
-  const table = (n: string) => store.table(n);
-  const others = p.link === "filter" ? (n: string) => condsFor(n, sels, links, p.id, table, new Set([n]), periodConds, columnsOf) : () => [];
+  const others = p.link === "filter" ? pickedConds(p, p.id, (n) => periodConds(n)) : () => [];
   let extra = "";
   let what = "";
   if (rows?.length && a && dims.length) {
