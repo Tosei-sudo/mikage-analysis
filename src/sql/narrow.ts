@@ -1,10 +1,10 @@
-// 画像カタログを全件読まないための範囲（ダッシュボードのデータ・パネル）。画像カタログは行が多く増え続けるので:
-// 1. 期間（上の欄）で絞っていて、データの日時の列が画像カタログの列そのものなら、その期間の画像だけ読む（結果は同じ）
-// 2. 期間も条件もなければ、撮像日時が直近 90 日の画像だけ読む（画面に「直近 90 日」と出す。「すべて読む」で全件）
+// 表を全件読まないための範囲（ダッシュボードのデータ・パネル）。
+// 1. 期間（上の欄）で絞っていて、データの日時の列が表の列そのもの（か日付の頭）なら、その期間の行だけ読む（結果は同じ。画像カタログのほかの表も）
+// 2. 画像カタログは行が多く増え続けるので、期間も条件もなければ、撮像日時が直近 90 日の画像だけ読む（画面に「直近 90 日」と出す。「すべて読む」で全件）
 // どちらもサーバーへ送る条件を足すだけ（plan.ts の prepareReads の narrow）。日の範囲を決めるのは dash/need.ts。DOM なし。
 import { msAt } from "../core/zone";
 import { type Table } from "./esri-read";
-import { type Outputs, type Plan, type TableRead, WHY_ALWAYS, conditioned, day, mentions, outputsOf } from "./plan";
+import { type Outputs, type Plan, type TableRead, WHY_ALWAYS, WHY_ROWID, conditioned, day, mentions, outputsOf } from "./plan";
 import { fold } from "./text";
 
 const CATALOG = "TBL_IMAGE_CATALOG";
@@ -113,38 +113,42 @@ export interface Narrowed {
   span(): Span | undefined;
 }
 
-/** prepareReads の narrow に渡すもの: 範囲 want を、画像カタログの表の送る条件に足す。 */
+/** prepareReads の narrow に渡すもの: 範囲 want を、画像カタログ（期間の中だけでよければ、日時の列のある表）の送る条件に足す。 */
 export function narrower(sql: string, want: Want): { narrow: (plan: Plan | null, reads: TableRead[]) => void; result: Narrowed } {
   let span: Span | undefined;
   let held: TableRead[] = [];
   const result: Narrowed = { time: "", span: () => (held.some((r) => !r.refused) ? span : undefined) };
   const narrow = (plan: Plan | null, reads: TableRead[]) => {
-    const catalogs = reads.filter((r) => r.table.kind === CATALOG && r.reader === null && r.info);
-    if (!catalogs.length) return;
-    let outputs: Outputs | null = null;
-    if (reads.every((r) => r.columns.length)) outputs = outputsOf(sql, reads.map((r) => ({ name: r.table.name, columns: r.columns })));
-    const [only] = catalogs;
+    const esri = reads.filter((r) => r.reader === null && r.info);
+    const catalogs = esri.filter((r) => r.table.kind === CATALOG);
+    if (!catalogs.length && !(want.exact && want.time && want.time !== "-")) return;
+    const outputs: Outputs | null = reads.every((r) => r.columns.length) ? outputsOf(sql, reads.map((r) => ({ name: r.table.name, columns: r.columns }))) : null;
     if (catalogs.length === 1 && outputs) {
+      const [only] = catalogs;
       const acquired = acquiredOf(only.table, only.info!.fields);
-      const own = [...outputs.values()].find((o) => o && acquired && o[1] === only.table.name && fold(o[2]) === fold(acquired));
-      result.time = own ? own[0] : "";
+      const own = [...outputs.values()].filter((o) => o && acquired && o[1] === only.table.name && fold(o[2]) === fold(acquired));
+      result.time = (own.find((o) => !o![3]) ?? own[0])?.[0] ?? "";
     }
     const name = want.time === "-" ? "" : want.time || result.time;
     const from = name ? outputs?.get(fold(name)) : null;
-    const timeBy = from && catalogs.length === 1 && from[1] === only.table.name && isDate(only.fields.get(from[2].toLowerCase())?.[1]) ? only.fields.get(from[2].toLowerCase())![0] : "";
-    if (want.exact && timeBy) {
-      only.pushed.push(rangeWhere(timeBy, want.exact));
-      held = [only];
+    const timed = from ? esri.find((r) => r.table.name === from[1] && r.whole !== WHY_ROWID) : undefined;
+    const field = from && timed ? timed.fields.get(from[2].toLowerCase()) : undefined;
+    const timeBy = field && isDate(field[1]) ? field[0] : "";
+    const recent = want.whole ? [] : catalogs.flatMap((r): [TableRead, string][] => {
+      const acquired = acquiredOf(r.table, r.info!.fields);
+      return !acquired || r.keys.length || r.pushed.some((p) => !NULL_ONLY.test(p)) || dated(sql, plan, r, acquired) ? [] : [[r, acquired]];
+    });
+    // 期間の中だけ。ほかの表の日時で絞るのは、直近だけにする画像カタログがないとき（読んだ範囲は 1 つだけ覚える）
+    if (want.exact && timed && timeBy && !recent.some(([r]) => r !== timed)) {
+      timed.pushed.push(rangeWhere(timeBy, want.exact));
+      held = [timed];
       span = { by: timeBy, timeBy, ranges: want.exact, recent: "" };
       return;
     }
-    if (want.whole) return;
-    for (const r of catalogs) {
-      const acquired = acquiredOf(r.table, r.info!.fields);
-      if (!acquired || r.keys.length || r.pushed.some((p) => !NULL_ONLY.test(p)) || dated(sql, plan, r, acquired)) continue;
+    for (const [r, acquired] of recent) {
       r.pushed.push(recentWhere(acquired, want.recent));
       held.push(r);
-      span = { by: acquired, timeBy, ranges: want.recent, recent: recentLabel(want.recent, want.low) };
+      span = { by: acquired, timeBy: r === timed ? timeBy : "", ranges: want.recent, recent: recentLabel(want.recent, want.low) };
     }
   };
   return { narrow, result };
@@ -167,5 +171,5 @@ export function sparqlNarrower(text: string, attributes: Set<string>, want: Want
 /** SQL に、サーバーへ送れなかった撮像日時の条件があるか（あれば直近だけにしない: 書いた条件のとおりに答える）。 */
 function dated(sql: string, plan: Plan | null, r: TableRead, acquired: string): boolean {
   if (!plan) return conditioned(sql, acquired);
-  return [...r.kept, ...(plan.kept.get("") ?? [])].some(([text, why]) => why !== WHY_ALWAYS && mentions(text, acquired));
+  return [...r.kept, ...(plan.kept.get("") ?? [])].some(([text, why, columns]) => why !== WHY_ALWAYS && (mentions(text, acquired) || columns?.includes(fold(acquired))));
 }

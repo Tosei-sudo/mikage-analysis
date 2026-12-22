@@ -1,5 +1,5 @@
-// データ（連動の元）に要る日の範囲: 上の欄の期間と、それを使うパネルから。画像カタログを読むデータは、この範囲だけサーバーから読む
-// （sql/narrow.ts）。期間を広げて読んだ範囲に入らなくなったときだけ読み直す（せばめたとき・選択では読み直さない）。DOM なし。
+// データ（連動の元）に要る日の範囲: 上の欄の期間と、それを使うパネルから。画像カタログを読むデータと、日時の列を決めたデータは、
+// この範囲だけサーバーから読む（sql/narrow.ts）。期間を広げて読んだ範囲に入らなくなったときだけ読み直す（せばめたとき・選択では読み直さない）。DOM なし。
 import { dayText } from "../core/zone";
 import { type DayRange, RECENT_DAYS, type Want, merged } from "../sql/narrow";
 import { referenced } from "../sql/text";
@@ -35,7 +35,8 @@ export function wantOf(name: string, l: Pick<Layout, "panels" | "data" | "links"
   const now = opt.now ?? Date.now();
   const today = dayText(now);
   const low = addDays(today, 1 - RECENT_DAYS);
-  const time = l.data.find((d) => d.name === name)?.time ?? "";
+  const data = l.data.find((d) => d.name === name);
+  const time = data?.time ?? "";
   const names = l.data.map((d) => d.name);
   const users = withLayers(l.panels).filter((p) => p.data && reach(p, names, l.links).has(name));
   const open = ([lo, hi]: DayRange): DayRange => [lo, hi && hi < today ? hi : ""];
@@ -51,8 +52,9 @@ export function wantOf(name: string, l: Pick<Layout, "panels" | "data" | "links"
   }
   const ranges = merged(inside);
   const bounded = ranges.length > 0 && !ranges.some(([lo, hi]) => !lo && !hi);
-  // 時刻の帯は、データの日時の範囲をこまにする（期間の外の行も要る）
-  const exact = bounded && time !== "-" && !l.timebar && !users.some(ignoresPeriod) ? ranges : null;
+  // 時刻の帯は、データの日時の範囲をこまにし、「前の記録からの間隔」は期間の前の記録との差を計算する（期間の外の行も要る）
+  const outside = Boolean(l.timebar) || Boolean(data?.calc?.some((c) => c.kind === "gap")) || users.some(ignoresPeriod);
+  const exact = bounded && time !== "-" && !outside ? ranges : null;
 
   const goals = users.flatMap((p): DayRange[] => {
     if (p.kind !== "goal" || !p.goal) return [];

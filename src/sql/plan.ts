@@ -1,870 +1,45 @@
-// 読み込みの計画（MIKAGE の mikage/core/analysis_plan.py を移したもの。決まりは同じ）。
+// 読み込みの計画（MIKAGE の mikage/core/analysis_plan.py と決まりは同じ）。
 // SQL はブラウザの SQLite で実行し、サーバー（ArcSDE・Oracle）には、SQL が捨てる行と列を読まないように頼むだけ。
 // サーバーは SQL が要るより多く返すことはあっても、少なく返すことはない（送れないものは送らない。断られたら読み込み条件だけで読む）。
 //
-// 1. 列: SQL が読む列（空の表で SQLite にコンパイルさせて聞く: usedColumns）と OBJECTID だけ
+// 1. 列: SQL が読む列（空の表で SQLite にコンパイルさせて聞く: readColumns）と OBJECTID だけ。WITH の SELECT * のように、書いてあっても
+//    外で使わない列は、読まずに NULL で入れておく
 // 2. 条件: WHERE と各 JOIN の ON を、外側の AND で分けたもの。1 つの表の列だけの部分を、SQLite が残す行をサーバーも必ず残すときに
 //    その表の WHERE に送る（数の比較・IN・BETWEEN、IS [NOT] NULL、文字の = / IN / LIKE（NOT の中でない。英字は UPPER(F) LIKE）、
 //    日付と 'YYYY-MM-DD…'（両側に 1 日ずつ広げる: PC の文字は現地時刻、サーバーは時点））。LEFT JOIN の右の表には、行がないとき
 //    （すべて NULL）に真にならない部分と、その ON の部分だけ。値だけの部分は先に計算して外す（(:種類 = '' OR KIND = :種類) は、種類を
 //    選んだときは KIND = '…'、選ばないときは条件なし）。日付の列の頭（substr(F, 1, 10)・date(F)）も日付として、NOW()・date('now', …) は
-//    計算した日で送る
+//    計算した日で送る。WITH・副問い合わせ・UNION の中と外の条件も、もとの表まで届ける（tree.ts）。同じ表を何度も使うなら、使い方ごとの条件を OR で
 // 3. 結合キー: 件数の少ない表から読み、結合する表は前に読んだ表のキーの値だけ（KEY IN (…) を CHUNK 個ずつ、数で多ければ範囲）。
-//    F IN (SELECT G FROM 表 WHERE …) も、その表を先に読んで G の値だけ
+//    F IN (SELECT G …)・EXISTS (SELECT … WHERE G = F) も同じ。結合キーで絞るのは、SQL で 1 回だけ使う表
 // 4. 答えは数分覚えておく（cache.ts）
-// 値だけの部分・日付の頭・NOW() などの計算・IN (SELECT …) は、このページだけの足し（MIKAGE の analysis_plan.py にはまだない）
+// 直すときは MIKAGE の core/analysis_condition.py・analysis_tree.py・analysis_plan.py も同じに（あちらに NOW() の関数はない）
 import * as cache from "./cache";
+import { NUMBER, type Node, columnsOf, simplify, treeSql } from "./condition";
 import { AnalysisError, Column, Database, RESULT_LIMIT, type Result, checkSingle, plain, sqlMessage, sqlite, withAuthorizer, readingOnly } from "./engine";
 import { CHUNK, Client, EsriFailure, LayerInfo, Table, esriColumns, ownCondition, readEsri, shapeColumn } from "./esri-read";
-import { SHAPE, Tok, asciiUpper, fold, is, quoteName, sqlQuote, tokName, tokens } from "./text";
+import { SHAPE, asciiUpper, fold, is, quoteName, sqlQuote, tokens } from "./text";
+import { type Kept, type Key, type Part, type Plan, planOf } from "./tree";
 import { workTable } from "../work/store";
+
+export { type Kept, type Key, type Outputs, type Part, type Plan, WHY_NULL, WHY_ON, WHY_PARSE, WHY_TWO, WHY_WHICH, conditioned, mentions, outputsOf, planOf } from "./tree";
 
 /** 件数の分からない表に、IN で聞いてよい回数。 */
 export const UNKNOWN_CHUNKS = 10;
 /** レイヤーが言わないときの 1 ページの行数。 */
 export const PAGE = 2000;
 
-const NUMBER = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/;
 const FIELD = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})/;
 const ROWID = new Set(["rowid", "oid", "_rowid_"]);
 const NUMERIC_TYPES = new Set(["esrifieldtypeoid", "esrifieldtypesmallinteger", "esrifieldtypeinteger", "esrifieldtypebiginteger",
   "esrifieldtypesingle", "esrifieldtypedouble"]);
 
-// 条件をサーバーへ送らない理由（「読み込み計画」）。
-export const WHY_PARSE = "関数・計算・副問い合わせなどを含む（PC で計算）";
-export const WHY_TWO = "2 つ以上の表にまたがる";
-export const WHY_WHICH = "どの表の列か決まらない（表の別名を付けると送れる）";
-export const WHY_TWICE = "SQL に同じ表が 2 回以上ある（自己結合・副問い合わせ）";
-export const WHY_NULL = "LEFT JOIN の右の表で、結合する行がないとき（NULL）も真になる";
-export const WHY_ON = "LEFT JOIN の条件で、右の表以外の列（左の表の行は減らない）";
+export const WHY_TWICE = "SQL に同じ表が 2 回以上あり、条件のない（送れない）使い方がある";
+export const WHY_STRAY = "SQL の読み解けない所でも、この表を使う";
 export const WHY_ROWID = "rowid を読む（行を減らすと値が変わる）";
 export const WHY_REFUSED = "サーバーが受け付けない";
 export const WHY_ALWAYS = "指定なし（すべての行で真）";
-
-/** 計算してから送ってよい関数（同じ引数なら同じ答え。今の時刻は 1 日の幅で吸収する）。 */
-const CONSTANT_FUNCTIONS = new Set(["now", "date", "datetime", "time", "strftime", "substr", "substring", "coalesce", "ifnull", "nullif", "trim", "replace", "printf", "format"]);
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type Node = any[];
-
-const opens = (t: Tok) => is(t, "punct", "(") || is(t, "kw", "CASE");
-const closes = (t: Tok) => is(t, "punct", ")") || is(t, "kw", "END");
-
-/** 字句をもう一度文字に（メッセージ用）。 */
-export function tokText(toks: Tok[]): string {
-  let out = "";
-  let before = "";
-  for (const [k, v] of toks) {
-    if (out && !(k === "punct" && [")", ",", "."].includes(v)) && !out.endsWith("(") && !out.endsWith(".") && !(k === "punct" && v === "(" && before === "word")) out += " ";
-    out += v;
-    before = k;
-  }
-  return out;
-}
-
-// ---- 条件 -------------------------------------------------------------------------------------
-
-/** 括弧と CASE … END の外の AND で分けた字句（BETWEEN の AND は除く）。外に OR があれば全部で 1 つ（AND が OR より先）。 */
-export function parts(toks: Tok[]): Tok[][] {
-  let depth = 0;
-  for (const t of toks) {
-    depth += Number(opens(t)) - Number(closes(t));
-    if (is(t, "kw", "OR") && depth === 0) return toks.length ? [toks] : [];
-  }
-  const out: Tok[][] = [];
-  let now: Tok[] = [];
-  depth = 0;
-  const between = new Set<number>();
-  for (const t of toks) {
-    if (opens(t)) depth++;
-    else if (closes(t)) depth--;
-    else if (is(t, "kw", "BETWEEN")) between.add(depth);
-    else if (is(t, "kw", "AND")) {
-      if (between.has(depth)) between.delete(depth);
-      else if (depth === 0) {
-        out.push(now);
-        now = [];
-        continue;
-      }
-    }
-    now.push(t);
-  }
-  out.push(now);
-  return out.filter((p) => p.length);
-}
-
-class ParseError extends Error {}
-
-/** 比較・IN・BETWEEN・LIKE・IS [NOT] NULL・AND・OR・NOT・括弧の条件を木に。ほかは ParseError。 */
-export class Parser {
-  i = 0;
-  constructor(public toks: Tok[]) {}
-  peek(offset = 0): Tok {
-    return this.toks[this.i + offset] ?? ["", ""];
-  }
-  take(kind: string, value?: string): string {
-    const [k, v] = this.peek();
-    if (k !== kind || (value !== undefined && v !== value)) throw new ParseError(`${kind} ${value ?? ""}`);
-    this.i++;
-    return v;
-  }
-  is(kind: string, value?: string): boolean {
-    return is(this.peek(), kind, value);
-  }
-  parse(): Node {
-    const tree = this.or();
-    if (this.i !== this.toks.length) throw new ParseError("left over");
-    return tree;
-  }
-  or(): Node {
-    const items = [this.and()];
-    while (this.is("kw", "OR")) {
-      this.i++;
-      items.push(this.and());
-    }
-    return items.length === 1 ? items[0] : ["or", items];
-  }
-  and(): Node {
-    const items = [this.not()];
-    while (this.is("kw", "AND")) {
-      this.i++;
-      items.push(this.not());
-    }
-    return items.length === 1 ? items[0] : ["and", items];
-  }
-  not(): Node {
-    if (this.is("kw", "NOT")) {
-      this.i++;
-      return ["not", this.not()];
-    }
-    return this.predicate();
-  }
-  predicate(): Node {
-    if (this.is("punct", "(")) {
-      this.i++;
-      const tree = this.or();
-      this.take("punct", ")");
-      return tree;
-    }
-    const left = this.operand();
-    if (this.is("op")) {
-      const op = this.take("op");
-      if (!["=", "==", "!=", "<>", "<", "<=", ">", ">="].includes(op)) throw new ParseError("operator");
-      return ["cmp", op === "==" ? "=" : op === "!=" ? "<>" : op, left, this.operand()];
-    }
-    if (this.is("kw", "IS")) {
-      this.i++;
-      const negated = this.is("kw", "NOT");
-      if (negated) this.i++;
-      this.take("kw", "NULL");
-      return ["null", left, negated];
-    }
-    const negated = this.is("kw", "NOT");
-    if (negated) this.i++;
-    if (this.is("kw", "IN")) {
-      this.i++;
-      this.take("punct", "(");
-      const items = [this.operand()];
-      while (this.is("punct", ",")) {
-        this.i++;
-        items.push(this.operand());
-      }
-      this.take("punct", ")");
-      return ["in", left, items, negated];
-    }
-    if (this.is("kw", "BETWEEN")) {
-      this.i++;
-      const low = this.operand();
-      this.take("kw", "AND");
-      return ["between", left, low, this.operand(), negated];
-    }
-    if (this.is("kw", "LIKE")) {
-      this.i++;
-      const pattern = this.operand();
-      let escape: Node | null = null;
-      if (this.is("kw", "ESCAPE")) {
-        this.i++;
-        escape = this.operand();
-      }
-      return ["like", left, pattern, escape, negated];
-    }
-    throw new ParseError("no operator");
-  }
-  /** 値か列。値どうしの || はつなげる（'%' || :言葉 || '%'）。 */
-  operand(): Node {
-    const first = this.primary();
-    if (!this.is("op", "||")) return first;
-    const items = [first];
-    while (this.is("op", "||")) {
-      this.i++;
-      items.push(this.primary());
-    }
-    if (items.some((o) => o[0] !== "str" && o[0] !== "param")) throw new ParseError("concat");
-    return ["cat", items];
-  }
-  /** 関数: 日付の列の頭（substr(F, 1, 10)・date(F)）は ["head", 列, 文字]、列のない計算は ["fn", 文字]。ほかは ParseError。 */
-  call(): Node {
-    const start = this.i;
-    const name = this.peek()[1].toLowerCase();
-    let depth = 0;
-    do {
-      const t = this.peek();
-      if (!t[0]) throw new ParseError("function");
-      depth += Number(is(t, "punct", "(")) - Number(is(t, "punct", ")"));
-      this.i++;
-    } while (depth || this.i === start + 1);
-    const all = this.toks.slice(start, this.i);
-    const args = all.slice(2, -1);
-    const named = args[0]?.[0] === "word" || args[0]?.[0] === "qid";
-    if (named && !is(args[1], "punct", "(")) {
-      const dotted = is(args[1], "punct", ".");
-      const last = dotted ? args[2] : args[0];
-      const rest = args.slice(dotted ? 3 : 1);
-      const whole = name === "date" && !rest.length;
-      const head = (name === "substr" || name === "substring") && rest.length === 4 && is(rest[0], "punct", ",") && is(rest[1], "num", "1") && is(rest[2], "punct", ",")
-        && rest[3][0] === "num" && /^\d+$/.test(rest[3][1]) && Number(rest[3][1]) >= 10;
-      if ((whole || head) && (last?.[0] === "word" || last?.[0] === "qid")) return ["head", ["col", dotted ? tokName(...args[0]) : null, tokName(...last)], tokText(all)];
-    }
-    all.forEach((t, i) => {
-      const called = t[0] === "word" && is(all[i + 1], "punct", "(") && CONSTANT_FUNCTIONS.has(t[1].toLowerCase());
-      if (!called && !["str", "num", "param"].includes(t[0]) && !is(t, "op", "||") && !(t[0] === "punct" && "(),".includes(t[1])) && !(t[0] === "other" && "+-*/".includes(t[1]))) throw new ParseError("function");
-    });
-    return ["fn", tokText(all)];
-  }
-  primary(): Node {
-    const [kind, value] = this.peek();
-    if (kind === "num") {
-      this.i++;
-      return numberOf(value);
-    }
-    if (kind === "other" && value === "-" && this.peek(1)[0] === "num") {
-      this.i += 2;
-      const n = numberOf(this.toks[this.i - 1][1]);
-      return [n[0], "-" + n[1]];
-    }
-    if (kind === "str") {
-      this.i++;
-      return ["str", value.slice(1, -1).replace(/''/g, "'")];
-    }
-    if (kind === "param" && value.startsWith(":")) {
-      this.i++;
-      return ["param", value.slice(1)];
-    }
-    if (kind === "word" || kind === "qid") {
-      if (kind === "word" && is(this.peek(1), "punct", "(")) return this.call();
-      this.i++;
-      const first = tokName(kind, value);
-      if (this.is("punct", ".")) {
-        this.i++;
-        const [k, v] = this.peek();
-        if (k !== "word" && k !== "qid") throw new ParseError("column");
-        this.i++;
-        return ["col", first, tokName(k, v)];
-      }
-      if (this.is("punct", "(")) throw new ParseError("function");
-      return ["col", null, first];
-    }
-    throw new ParseError("operand");
-  }
-}
-
-/** ["num", 文字]（素直な 10 進。先頭の . は 0.）か ["numx", 文字]（1e3・0x1F …）。 */
-function numberOf(text: string): Node {
-  if (NUMBER.test(text)) return ["num", text.startsWith(".") ? "0" + text : text];
-  return ["numx", text];
-}
-
-export function columnsOf(tree: Node): Node[] {
-  switch (tree[0]) {
-    case "col": return [tree];
-    case "head": return [tree[1]];
-    case "or": case "and": return tree[1].flatMap(columnsOf);
-    case "not": return columnsOf(tree[1]);
-    case "cmp": return [...columnsOf(tree[2]), ...columnsOf(tree[3])];
-    case "null": return columnsOf(tree[1]);
-    case "in": return [...columnsOf(tree[1]), ...tree[2].flatMap(columnsOf)];
-    case "between": return [...columnsOf(tree[1]), ...columnsOf(tree[2]), ...columnsOf(tree[3])];
-    case "like": return [...columnsOf(tree[1]), ...columnsOf(tree[2]), ...(tree[3] ? columnsOf(tree[3]) : [])];
-    default: return [];
-  }
-}
-
-/** 木の AND の部分（AND を囲む括弧の中も）。 */
-const flat = (tree: Node): Node[] => (tree[0] === "and" ? tree[1].flatMap(flat) : [tree]);
-
-/** 木を SQL の文字に（各値は operand が書く。書けないものがあれば null）。 */
-export function treeSql(tree: Node, operand: (o: Node) => string | null): string | null {
-  const k = tree[0];
-  if (k === "or" || k === "and") {
-    const items = tree[1].map((t: Node) => treeSql(t, operand));
-    return items.includes(null) ? null : `(${items.join(` ${k.toUpperCase()} `)})`;
-  }
-  if (k === "not") {
-    const inner = treeSql(tree[1], operand);
-    return inner === null ? null : `(NOT ${inner})`;
-  }
-  if (k === "cmp") {
-    const a = operand(tree[2]);
-    const b = operand(tree[3]);
-    return a === null || b === null ? null : `${a} ${tree[1]} ${b}`;
-  }
-  if (k === "null") {
-    const a = operand(tree[1]);
-    return a === null ? null : `${a} IS ${tree[2] ? "NOT " : ""}NULL`;
-  }
-  if (k === "in") {
-    const a = operand(tree[1]);
-    const items = tree[2].map(operand);
-    return a === null || items.includes(null) ? null : `${a} ${tree[3] ? "NOT " : ""}IN (${items.join(", ")})`;
-  }
-  if (k === "between") {
-    const [a, low, high] = [operand(tree[1]), operand(tree[2]), operand(tree[3])];
-    return a === null || low === null || high === null ? null : `${a} ${tree[4] ? "NOT " : ""}BETWEEN ${low} AND ${high}`;
-  }
-  if (k === "like") {
-    const a = operand(tree[1]);
-    const p = operand(tree[2]);
-    const e = tree[3] ? operand(tree[3]) : "";
-    return a === null || p === null || e === null ? null : `${a} ${tree[4] ? "NOT " : ""}LIKE ${p}${e ? ` ESCAPE ${e}` : ""}`;
-  }
-  return operand(tree);
-}
-
-const WORDLIKE = /^[\p{L}\p{N}\p{M}_]+$/u;
-
-function sqliteOperand(o: Node): string | null {
-  const k = o[0];
-  if (k === "col") return (o[1] !== null && !WORDLIKE.test(o[1]) ? `"${o[1]}".` : o[1] ? `${o[1]}.` : "") + `"${o[2].replace(/"/g, '""')}"`;
-  if (k === "num" || k === "numx") return o[1];
-  if (k === "str") return sqlQuote(o[1]);
-  if (k === "param") return ":" + o[1];
-  if (k === "now") return sqlQuote(o[1]);
-  if (k === "head") return o[2];
-  return null;
-}
-
-/** 木の値（|| でつないだ文字・列のない計算）を求めて置き換える。求められなければ ParseError。 */
-function settle(tree: Node, values: Record<string, unknown>, clock: boolean): Node {
-  if (!Array.isArray(tree)) return tree;
-  if (tree[0] === "cat") {
-    const items = tree[1].map((o: Node) => (o[0] === "str" ? o[1] : values[o[1]]));
-    if (items.some((v: unknown) => v === undefined || v === null)) throw new ParseError("no value");
-    return ["str", items.map(String).join("")];
-  }
-  if (tree[0] === "fn") {
-    // 問い直すたびに今の時刻が進むパネル（読んだ表を持っておく）では、始めの時刻で行を減らさない
-    if (!clock) throw new ParseError("clock");
-    let v: unknown;
-    try {
-      calc ??= new Database();
-      v = calc.run(`SELECT ${tree[1]}`, values).rows[0]?.[0];
-    } catch {
-      throw new ParseError("function");
-    }
-    if (typeof v !== "string") throw new ParseError("function");
-    return ["now", v];
-  }
-  // 値の文字・列の名前・演算子は配列でないのでそのまま
-  return tree.map((x: Node) => (Array.isArray(x) ? (typeof x[0] === "string" ? settle(x, values, clock) : x.map((y: Node) => settle(y, values, clock))) : x));
-}
-let calc: Database | null = null;
-
-/** 列のない部分の答え（真 1・偽 0・NULL は null）。値が未入力・計算した時刻を含むときは undefined。 */
-function constantOf(tree: Node, values: Record<string, unknown>): 0 | 1 | null | undefined {
-  const params: Record<string, ReturnType<typeof plain>> = {};
-  const text = treeSql(tree, (o) => {
-    if (o[0] === "now") return null;
-    if (o[0] === "param") {
-      const v = values[o[1]];
-      if (v === undefined || v === null) return null;
-      params[":" + o[1]] = plain(v);
-    }
-    return sqliteOperand(o);
-  });
-  if (text === null) return undefined;
-  try {
-    const st = scratchDb().prepare(`SELECT CASE WHEN (${text}) THEN 1 WHEN NOT (${text}) THEN 0 END`);
-    try {
-      if (st.parameterCount) st.bind(params);
-      st.step();
-      return st.get(0) as 0 | 1 | null;
-    } finally {
-      st.finalize();
-    }
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * 値だけの部分を先に計算して外した木（すべて決まれば 真 1・偽 0・NULL は null）。NULL の部分は AND・OR のどちらからも外してよい:
- * 残りの行は同じか増えるだけ（NOT の中でも、偽の行は減らない）。
- */
-function simplify(tree: Node, values: Record<string, unknown>): Node | 0 | 1 | null {
-  if (tree[0] === "or" || tree[0] === "and") {
-    const stop = tree[0] === "or" ? 1 : 0;
-    const items = tree[1].map((t: Node) => simplify(t, values));
-    if (items.includes(stop)) return stop;
-    const left = items.filter((t: Node | 0 | 1 | null) => Array.isArray(t));
-    if (!left.length) return items.includes(null) ? null : stop === 1 ? 0 : 1;
-    return left.length === 1 ? left[0] : [tree[0], left];
-  }
-  if (tree[0] === "not") {
-    const inner = simplify(tree[1], values);
-    return Array.isArray(inner) ? ["not", inner] : inner === null ? null : inner ? 0 : 1;
-  }
-  if (columnsOf(tree).length) return tree;
-  const v = constantOf(tree, values);
-  return v === undefined ? tree : v;
-}
-
-// ---- SQL ---------------------------------------------------------------------------------------
-
-/** FROM の表。join: from（最初）・inner・cross（カンマか CROSS JOIN）・left。 */
-interface Source {
-  alias: string;
-  table: string;
-  join: "from" | "inner" | "cross" | "left";
-  on: Tok[];
-  using: boolean;
-}
-
-const CLAUSES = new Set(["FROM", "WHERE", "GROUP", "HAVING", "WINDOW", "ORDER", "LIMIT", "UNION", "INTERSECT", "EXCEPT", "VALUES", "WITH", "SELECT"]);
-const JOIN_WORDS = new Set(["JOIN", "INNER", "LEFT", "CROSS", "NATURAL", "RIGHT", "FULL", "OUTER"]);
-
-/** 素直な SELECT 1 つの FROM と WHERE。ほか（WITH・UNION・分からない FROM …）は null。 */
-function statement(input: Tok[]): [Source[], Tok[]] | null {
-  let toks = input;
-  if (toks.length && is(toks[toks.length - 1], "punct", ";")) toks = toks.slice(0, -1);
-  if (!toks.length || !is(toks[0], "kw", "SELECT")) return null;
-  const marks: [string, number][] = [];
-  let depth = 0;
-  for (let i = 0; i < toks.length; i++) {
-    const t = toks[i];
-    if (opens(t)) depth++;
-    else if (closes(t)) {
-      depth--;
-      if (depth < 0) return null;
-    } else if (depth === 0) {
-      if (is(t, "punct", ";")) return null;
-      if (t[0] === "kw" && CLAUSES.has(t[1])) marks.push([t[1], i]);
-    }
-  }
-  if (depth) return null;
-  const names = marks.map(([n]) => n);
-  if (names[0] !== "SELECT" || names[1] !== "FROM" || names.slice(1).some((n) => ["SELECT", "UNION", "INTERSECT", "EXCEPT", "VALUES", "WITH"].includes(n))) return null;
-  if (names.filter((n) => n === "FROM").length > 1 || names.filter((n) => n === "WHERE").length > 1 || (names.includes("WHERE") && names.indexOf("WHERE") !== 2)) return null;
-  for (const [n, i] of marks) {
-    const after = toks[i + 1] ?? ["", ""];
-    if ((n === "GROUP" || n === "ORDER") && !is(after, "kw", "BY")) return null;
-    // WINDOW は列の名前のこともある: `WINDOW w AS (` だけが句。
-    if (n === "WINDOW" && !((after[0] === "word" || after[0] === "qid") && is(toks[i + 2], "kw", "AS"))) return null;
-  }
-  const bounds = [...marks.map(([, i]) => i), toks.length];
-  const sources = sourcesOf(toks.slice(bounds[1] + 1, bounds[2]));
-  if (!sources) return null;
-  const where = names.includes("WHERE") ? toks.slice(bounds[2] + 1, bounds[3]) : [];
-  return [sources, where];
-}
-
-function sourcesOf(toks: Tok[]): Source[] | null {
-  const out: Source[] = [];
-  let i = 0;
-  let join: Source["join"] = "from";
-  const n = toks.length;
-  const at = (j: number): Tok => toks[j] ?? ["", ""];
-  for (;;) {
-    const [k, v] = at(i);
-    if (k !== "word" && k !== "qid") return null; // 副問い合わせ・括弧の JOIN …
-    const name = tokName(k, v);
-    i++;
-    if (is(at(i), "punct", ".") || is(at(i), "punct", "(")) return null; // main.T、表を返す関数
-    let alias = name;
-    if (is(at(i), "kw", "AS")) {
-      i++;
-      if (at(i)[0] !== "word" && at(i)[0] !== "qid") return null;
-      alias = tokName(...at(i));
-      i++;
-    } else if (at(i)[0] === "word" || at(i)[0] === "qid") {
-      alias = tokName(...at(i));
-      i++;
-    }
-    if (is(at(i), "kw", "INDEXED") || is(at(i), "kw", "NOT")) return null;
-    let on: Tok[] = [];
-    let using = false;
-    if (is(at(i), "kw", "ON")) {
-      i++;
-      const start = i;
-      let depth = 0;
-      while (i < n) {
-        const t = toks[i];
-        if (opens(t)) depth++;
-        else if (closes(t)) depth--;
-        else if (depth === 0 && (is(t, "punct", ",") || (t[0] === "kw" && JOIN_WORDS.has(t[1])))) break;
-        i++;
-      }
-      on = toks.slice(start, i);
-      if (!on.length) return null;
-    } else if (is(at(i), "kw", "USING")) {
-      i++;
-      if (!is(at(i), "punct", "(")) return null;
-      while (i < n && !is(toks[i], "punct", ")")) i++;
-      i++;
-      using = true;
-    }
-    if (!out.length && (on.length || using)) return null;
-    out.push({ alias, table: name, join, on, using });
-    if (i >= n) return out;
-    const t = toks[i];
-    if (is(t, "punct", ",")) {
-      join = "cross";
-      i++;
-    } else if (is(t, "kw", "JOIN")) {
-      join = "inner";
-      i++;
-    } else if ((is(t, "kw", "INNER") || is(t, "kw", "CROSS")) && is(at(i + 1), "kw", "JOIN")) {
-      join = t[1] === "INNER" ? "inner" : "cross";
-      i += 2;
-    } else if (is(t, "kw", "LEFT")) {
-      i++;
-      if (is(at(i), "kw", "OUTER")) i++;
-      if (!is(at(i), "kw", "JOIN")) return null;
-      join = "left";
-      i++;
-    } else return null; // NATURAL・RIGHT・FULL …
-  }
-}
-
-// ---- 計画 --------------------------------------------------------------------------------------
-
-/** WHERE（か ON）の、1 つの表の列だけの部分。 */
-export interface Part {
-  alias: string;
-  /** SQLite で読める形（メッセージ用）。 */
-  text: string;
-  tree: Node;
-}
-
-/** target の行を、先に読んだ source の列の値で絞れる結合キー。 */
-export interface Key {
-  source: string;
-  sourceColumn: string;
-  target: string;
-  targetColumn: string;
-  /** IN (SELECT …) の表: どのみち読むので、件数が多くても先に読む。 */
-  first?: boolean;
-}
-
-export interface Plan {
-  /** 別名（fold）→ 表の名前。 */
-  tables: Map<string, string>;
-  /** SQL が 1 回だけ書く表の別名（その別名のためだけに表を読む）。 */
-  own: Set<string>;
-  parts: Map<string, Part[]>;
-  keys: Key[];
-  /** 別名（fold。なしは ""）→ 送らない条件と理由。 */
-  kept: Map<string, [string, string][]>;
-  /** SQL が書いたとおりの別名。 */
-  names: Map<string, string>;
-}
-
-const push = <K, V>(m: Map<K, V[]>, k: K, v: V) => {
-  const list = m.get(k);
-  if (list) list.push(v);
-  else m.set(k, [v]);
-};
-
-/**
- * SQL のうちサーバーでできること。tables（fold した名前 → [名前, fold した列名か null]）の表の素直な SELECT でなければ null。
- * clock: NOW()・date('now', …) を今の時刻で計算してよいか。
- */
-export function planOf(sql: string, values: Record<string, unknown> = {}, tables: Map<string, [string, Set<string> | null]> = new Map(), clock = true): Plan | null {
-  const toks = tokens(sql);
-  if (!toks) return null;
-  const st = statement(toks);
-  if (!st) return null;
-  const [sources, where] = st;
-  const byAlias = new Map<string, Source>();
-  for (const s of sources) {
-    if (!tables.has(fold(s.table)) || byAlias.has(fold(s.alias))) return null;
-    byAlias.set(fold(s.alias), s);
-  }
-  const names = new Map([...byAlias].map(([a, s]) => [a, tables.get(fold(s.table))![0]]));
-  // 1 回だけ書く表: その FROM だけ（修飾子 T.x は除く）。
-  const seen = new Map<string, number>();
-  toks.forEach(([k, v], i) => {
-    if (k !== "word" && k !== "qid") return;
-    const qualifier = is(toks[i + 1], "punct", ".") && !(i && is(toks[i - 1], "punct", "."));
-    if (!qualifier) seen.set(fold(tokName(k, v)), (seen.get(fold(tokName(k, v))) ?? 0) + 1);
-  });
-  const own = new Set([...byAlias].filter(([, s]) => seen.get(fold(s.table)) === 1).map(([a]) => a));
-  const nullSide = new Set(sources.filter((s) => s.join === "left").map((s) => fold(s.alias)));
-  const plan: Plan = { tables: names, own, parts: new Map(), keys: [], kept: new Map(), names: new Map([...byAlias].map(([a, s]) => [a, s.alias])) };
-
-  const resolve = (c: Node): string | null => {
-    if (c[1] !== null) return byAlias.has(fold(c[1])) ? fold(c[1]) : null;
-    if (sources.length === 1) return fold(sources[0].alias);
-    const found: string[] = [];
-    for (const [a, s] of byAlias) {
-      const columns = tables.get(fold(s.table))![1];
-      if (columns === null) return null;
-      if (columns.has(fold(c[2]))) found.push(a);
-    }
-    return found.length === 1 ? found[0] : null;
-  };
-  const keep = (alias: string, text: string, why: string) => push(plan.kept, alias, [text, why] as [string, string]);
-  /** F IN (SELECT G FROM 表 WHERE …) の部分: 表を先に読んで、G の値で F の表を絞る（結合キー）。その形でなければ false。 */
-  const semi = (piece: Tok[], right: string | null): boolean => {
-    const found = inSelect(piece);
-    if (!found) return false;
-    const target = resolve(found.column);
-    const st2 = statement(found.inner);
-    if (target === null || (right !== null && target !== right) || !st2 || st2[0].length !== 1) return false;
-    const [source] = st2[0];
-    const [name, columns] = tables.get(fold(source.table)) ?? ["", null];
-    const picked = pickedColumn(found.inner);
-    const mine = (c: Node) => (c[1] === null || fold(c[1]) === fold(source.alias)) && Boolean(columns?.has(fold(c[2])));
-    if (!name || !picked || !mine(picked)) return false;
-    const alias = `in ${plan.tables.size}`; // SQL の別名と重ならない（空白つき）
-    plan.tables.set(alias, name);
-    plan.names.set(alias, source.alias);
-    plan.keys.push({ source: alias, sourceColumn: picked[2], target, targetColumn: found.column[2], first: true });
-    if (seen.get(fold(source.table)) !== 1) return true;
-    plan.own.add(alias);
-    // 中の WHERE のうち、その表の列だけの部分もサーバーへ
-    for (const inner of parts(st2[1])) {
-      try {
-        for (const p of flat(settle(new Parser(inner).parse(), values, clock))) {
-          const cs = columnsOf(p);
-          if (cs.length && cs.every(mine)) push(plan.parts, alias, { alias, text: treeSql(p, sqliteOperand) || tokText(inner), tree: p });
-        }
-      } catch (e) {
-        if (!(e instanceof ParseError)) throw e;
-        keep(alias, tokText(inner), WHY_PARSE);
-      }
-    }
-    return true;
-  };
-  const add = (whole: Tok[], right: string | null) => {
-    // 全体を囲む括弧は外し、中の AND で分ける
-    const piece = unwrap(whole);
-    if (piece !== whole) {
-      const inner = parts(piece);
-      if (inner.length > 1) {
-        for (const x of inner) add(x, right);
-        return;
-      }
-    }
-    let tree: Node;
-    try {
-      tree = settle(new Parser(piece).parse(), values, clock);
-    } catch (e) {
-      if (e instanceof ParseError && semi(piece, right)) return;
-      if (!(e instanceof ParseError)) throw e;
-      keep("", tokText(piece), WHY_PARSE);
-      return;
-    }
-    for (const p of flat(tree)) {
-      const text = treeSql(p, sqliteOperand) || tokText(piece);
-      const columns = columnsOf(p);
-      if (!columns.length) continue;
-      const found = columns.map(resolve);
-      if (found.includes(null)) {
-        keep("", text, WHY_WHICH);
-        continue;
-      }
-      if (p[0] === "cmp" && p[1] === "=" && p[2][0] === "col" && p[3][0] === "col" && found[0] !== found[1]) {
-        const [a, b] = found as string[];
-        if (right === null) plan.keys.push({ source: a, sourceColumn: p[2][2], target: b, targetColumn: p[3][2] }, { source: b, sourceColumn: p[3][2], target: a, targetColumn: p[2][2] });
-        else if (right === a || right === b) {
-          const [other, mine] = b === right ? [a, b] : [b, a];
-          plan.keys.push({ source: other, sourceColumn: (other === a ? p[2] : p[3])[2], target: mine, targetColumn: (other === a ? p[3] : p[2])[2] });
-        }
-        continue;
-      }
-      if (new Set(found).size !== 1) {
-        keep("", text, WHY_TWO);
-        continue;
-      }
-      const alias = found[0]!;
-      if (right !== null && alias !== right) keep(alias, text, WHY_ON);
-      else if (!own.has(alias)) keep(alias, text, WHY_TWICE);
-      else if (right === null && nullSide.has(alias) && !nullRejected(p, values)) keep(alias, text, WHY_NULL);
-      else push(plan.parts, alias, { alias, text, tree: p });
-    }
-  };
-  for (const piece of parts(where)) add(piece, null);
-  for (const s of sources.slice(1)) {
-    // 内部結合の ON は WHERE と同じ。LEFT JOIN の ON は右の表だけを絞る。
-    for (const piece of parts(s.on)) add(piece, s.join === "left" ? fold(s.alias) : null);
-  }
-  return plan;
-}
-
-/** 全体を囲む括弧を外した字句（なければそのまま）。 */
-function unwrap(toks: Tok[]): Tok[] {
-  let out = toks;
-  while (out.length > 2 && is(out[0], "punct", "(") && closing(out, 0) === out.length - 1) out = out.slice(1, -1);
-  return out;
-}
-
-/** at の ( を閉じる ) の番号（なければ -1）。 */
-function closing(toks: Tok[], at: number): number {
-  let depth = 0;
-  for (let i = at; i < toks.length; i++) {
-    depth += Number(is(toks[i], "punct", "(")) - Number(is(toks[i], "punct", ")"));
-    if (!depth) return i;
-  }
-  return -1;
-}
-
-/** i から始まる「列」か「別名.列」と、その次の番号。 */
-function columnAt(toks: Tok[], i: number): [Node, number] | null {
-  const name = (t: Tok | undefined) => t !== undefined && (t[0] === "word" || t[0] === "qid");
-  if (!name(toks[i])) return null;
-  if (is(toks[i + 1], "punct", ".")) return name(toks[i + 2]) ? [["col", tokName(...toks[i]), tokName(...toks[i + 2])], i + 3] : null;
-  return [["col", null, tokName(...toks[i])], i + 1];
-}
-
-/** 字句が `F IN (SELECT …)` だけなら、F と中の SELECT。 */
-function inSelect(toks: Tok[]): { column: Node; inner: Tok[] } | null {
-  const c = columnAt(toks, 0);
-  if (!c) return null;
-  const [column, i] = c;
-  if (!is(toks[i], "kw", "IN") || !is(toks[i + 1], "punct", "(") || !is(toks[i + 2], "kw", "SELECT") || closing(toks, i + 1) !== toks.length - 1) return null;
-  return { column, inner: toks.slice(i + 2, -1) };
-}
-
-/** `SELECT [DISTINCT] 列 FROM …` の列（1 つの列そのものでなければ null）。 */
-function pickedColumn(toks: Tok[]): Node | null {
-  const at = is(toks[1], "kw", "DISTINCT") || is(toks[1], "kw", "ALL") ? 2 : 1;
-  const c = columnAt(toks, at);
-  return c && is(toks[c[1]], "kw", "FROM") ? c[0] : null;
-}
-
-/** 行をまとめる関数（ある SQL は、先に行を減らすと残りの行の値が変わる）。 */
-const AGGREGATES = new Set(["count", "sum", "total", "avg", "min", "max", "group_concat", "string_agg", "json_group_array", "json_group_object", "median", "stddev"]);
-
-/** 結果の列（fold した名前）→ それが表の列そのもののとき [結果の名前, 表の名前, 表の列]、ほかは null。 */
-export type Outputs = Map<string, [string, string, string] | null>;
-
-/**
- * 1 行が表の行の組そのものの SQL（素直な SELECT 1 つ。まとめる関数・GROUP BY・窓関数・LIMIT なし。どの表も 1 回だけ）の、結果の列。
- * この形なら、結果を表の列の範囲で絞るのと、表をその範囲だけ読んでから問うのとが同じになる。ほかの形は null。
- */
-export function outputsOf(sql: string, tables: { name: string; columns: Column[] }[]): Outputs | null {
-  const toks = tokens(sql);
-  const st = toks && statement(toks);
-  if (!toks || !st || gathers(toks)) return null;
-  const named = (t: Tok | undefined) => t !== undefined && (t[0] === "word" || t[0] === "qid");
-  const uses = (name: string) => toks.filter((t, i) => named(t) && fold(tokName(...t)) === fold(name) && !is(toks[i + 1], "punct", ".")).length;
-  const sources = st[0].map((s) => ({ alias: fold(s.alias), table: tables.find((t) => fold(t.name) === fold(s.table)) }));
-  if (sources.some((s) => !s.table || uses(s.table.name) !== 1)) return null;
-
-  const out: Outputs = new Map();
-  // 同じ名前の列が 2 つあって別のものなら、どちらを指すか決めない
-  const put = (name: string, source: [string, string] | null) => {
-    const had = out.get(fold(name));
-    const same = !out.has(fold(name)) || (had && source && had[1] === source[0] && had[2] === source[1]);
-    out.set(fold(name), source && same ? [name, ...source] : null);
-  };
-  const star = (alias: string | null) => {
-    for (const s of sources) if (alias === null || s.alias === alias) for (const c of s.table!.columns) put(c.name, [s.table!.name, c.name]);
-  };
-  const add = (item: Tok[]) => {
-    if (item.length === 1 && is(item[0], "other", "*")) return star(null);
-    if (item.length === 3 && named(item[0]) && is(item[1], "punct", ".") && is(item[2], "other", "*")) return star(fold(tokName(...item[0])));
-    const last = item[item.length - 1];
-    if (!named(last)) return;
-    const at = columnAt(item, 0);
-    const rest = at ? item.slice(at[1]) : null;
-    // 列そのもの: 「列」「列 別名」「列 AS 別名」。ほかは計算
-    if (!at || !rest || (rest.length && !(rest.length === 1 || (rest.length === 2 && is(rest[0], "kw", "AS"))))) return put(tokName(...last), null);
-    const [, qualifier, column] = at[0] as [string, string | null, string];
-    const found = sources.filter((s) => qualifier === null || s.alias === fold(qualifier))
-      .flatMap((s) => s.table!.columns.filter((c) => fold(c.name) === fold(column)).map((c): [string, string] => [s.table!.name, c.name]));
-    put(rest.length ? tokName(...last) : column, found.length === 1 ? found[0] : null);
-  };
-  let depth = 0;
-  let item: Tok[] = [];
-  for (const t of toks.slice(is(toks[1], "kw", "DISTINCT") || is(toks[1], "kw", "ALL") ? 2 : 1)) {
-    depth += Number(is(t, "punct", "(")) - Number(is(t, "punct", ")"));
-    const from = !depth && is(t, "kw", "FROM");
-    if (from || (!depth && is(t, "punct", ","))) {
-      add(item);
-      item = [];
-    } else item.push(t);
-    if (from) break;
-  }
-  return out;
-}
-
-/** 行をまとめる・数えて切る SQL か（外側の SELECT の GROUP BY・HAVING・WINDOW・LIMIT・まとめる関数・OVER。副問い合わせの中は見ない）。 */
-function gathers(toks: Tok[]): boolean {
-  const inner: boolean[] = []; // 開いている括弧ごとに、副問い合わせか
-  return toks.some((t, i) => {
-    if (is(t, "punct", "(")) inner.push(is(toks[i + 1], "kw", "SELECT") || is(toks[i + 1], "kw", "WITH"));
-    else if (is(t, "punct", ")")) inner.pop();
-    if (inner.includes(true)) return false;
-    if (t[0] === "kw") return !inner.length && ["GROUP", "HAVING", "WINDOW", "LIMIT"].includes(t[1]);
-    return t[0] === "word" && is(toks[i + 1], "punct", "(") && (AGGREGATES.has(t[1].toLowerCase()) || t[1].toUpperCase() === "OVER");
-  });
-}
-
-/** 行を選ぶ条件（WHERE・ON・HAVING。副問い合わせの中も）に、この列の名前があるか。 */
-export function conditioned(sql: string, column: string): boolean {
-  const toks = tokens(sql);
-  if (!toks) return false;
-  const stack = [false];
-  for (const t of toks) {
-    const top = stack.length - 1;
-    if (is(t, "punct", "(")) stack.push(stack[top]);
-    else if (is(t, "punct", ")")) {
-      if (top) stack.pop();
-    } else if (["WHERE", "ON", "HAVING"].some((k) => is(t, "kw", k))) stack[top] = true;
-    else if (["SELECT", "FROM", "JOIN", "GROUP", "ORDER", "LIMIT", "WINDOW", "UNION", "INTERSECT", "EXCEPT"].some((k) => is(t, "kw", k))) stack[top] = false;
-    else if ((t[0] === "word" || t[0] === "qid") && stack[top] && fold(tokName(...t)) === fold(column)) return true;
-  }
-  return false;
-}
-
-/** 字句に、この列の名前があるか。 */
-export const mentions = (text: string, column: string) => (tokens(text) ?? []).some((t) => (t[0] === "word" || t[0] === "qid") && fold(tokName(...t)) === fold(column));
-
-let scratch: InstanceType<ReturnType<typeof sqlite>["oo1"]["DB"]> | null = null;
-function scratchDb() {
-  if (!scratch) scratch = new (sqlite().oo1.DB)(":memory:", "c");
-  return scratch;
-}
-
-/** 表の列がすべて NULL（LEFT JOIN が足す、結合する行がない行）のとき、その部分が真にならないか。 */
-export function nullRejected(tree: Node, values: Record<string, unknown>): boolean {
-  const params: Record<string, ReturnType<typeof plain>> = {};
-  const text = treeSql(tree, (o) => {
-    if (o[0] === "col" || o[0] === "head") return "NULL";
-    if (o[0] === "param") {
-      const v = values[o[1]];
-      if (v === undefined || v === null) return null;
-      params[":" + o[1]] = plain(v);
-    }
-    return sqliteOperand(o);
-  });
-  if (text === null) return false;
-  try {
-    const db = scratchDb();
-    const st = db.prepare(`SELECT CASE WHEN (${text}) THEN 1 ELSE 0 END`);
-    try {
-      if (st.parameterCount) st.bind(params);
-      st.step();
-      return st.get(0) === 0;
-    } finally {
-      st.finalize();
-    }
-  } catch {
-    return false;
-  }
-}
 
 // ---- SQL が読む列 ------------------------------------------------------------------------------
 
@@ -911,6 +86,49 @@ export function usedColumns(sql: string, schemas: Map<string, Column[]>, values:
       st.finalize();
     });
     return found;
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * SQL が値を本当に読む列（表の名前 → 列。どちらも fold）。空の表で SQLite が作る手順（EXPLAIN）の、表から列を取り出す命令から。
+ * WITH の SELECT * のように、書いてあっても外で使わない列は入らない。手順が分からなければ null。
+ */
+export function readColumns(sql: string, schemas: Map<string, Column[]>): Map<string, Set<string>> | null {
+  const text = (sql || "").trim().replace(/;+\s*$/, "").trim();
+  const toks = tokens(text);
+  if (!toks?.length || toks[0][1].toUpperCase() === "EXPLAIN") return null;
+  // 実行するときと同じ作り（関数・表の列と型）にして、同じ手順にする
+  const db = new Database();
+  try {
+    for (const [name, columns] of schemas) db.add(name, columns, []);
+    const root = new Map<number, string>();
+    db.db.exec({ sql: "SELECT rootpage, name FROM sqlite_schema WHERE type = 'table'", rowMode: "array", callback: (r) => void root.set(Number(r[0]), String(r[1])) });
+    const out = new Map([...schemas.keys()].map((n) => [fold(n), new Set<string>()]));
+    const open = new Map<number, string>();
+    const steps: [string, number, number, number][] = [];
+    withAuthorizer(db.db, readingOnly, () => {
+      db.db.exec({ sql: `EXPLAIN ${text}`, rowMode: "array", callback: (r) => void steps.push([String(r[1]), Number(r[2]), Number(r[3]), Number(r[4])]) });
+    });
+    for (const [op, cursor, page, base] of steps) {
+      if (op !== "OpenRead") continue;
+      const name = base === 0 ? root.get(page) : undefined;
+      if (name === undefined || (open.has(cursor) && open.get(cursor) !== name)) return null;
+      open.set(cursor, name);
+    }
+    for (const [op, cursor, index] of steps) {
+      const name = open.get(cursor);
+      if (name === undefined) continue;
+      const columns = schemas.get(name)!;
+      if (op.startsWith("Column")) {
+        if (!columns[index]) return null;
+        out.get(fold(name))!.add(fold(columns[index].name));
+      } else if (op === "RowData" || op === "RowCell") return null; // 行をまるごと
+    }
+    return out;
+  } catch {
+    return null;
   } finally {
     db.close();
   }
@@ -1144,8 +362,8 @@ export interface Read {
 export interface TableRead {
   table: Table;
   reader: LocalReader | null;
-  /** SQL での別名（fold。計画になければ ""）。 */
-  alias: string;
+  /** SQL での使い方（計画の番号。なければ空）。 */
+  uses: string[];
   info: LayerInfo | null;
   /** レイヤーの情報を読めなかった理由。 */
   problem: string;
@@ -1154,8 +372,13 @@ export interface TableRead {
   columns: Column[];
   /** SQL が読む列（fold）。null は全部。 */
   wanted: Set<string> | null;
+  /** SQL に出るが値は使わない列（読まずに NULL で入れる）。 */
+  blank: Set<string>;
   pushed: string[];
-  kept: [string, string][];
+  /** 送らない条件: 文字・理由（・もとの表の列の名前）。 */
+  kept: (Kept | [string, string])[];
+  /** すべての行を読む理由（送る条件・結合キーがあれば ""）。 */
+  whole: string;
   count: number | null;
   keys: Key[];
   refused: boolean;
@@ -1220,6 +443,43 @@ export interface PrepareOptions {
   narrow?: (plan: Plan | null, reads: TableRead[]) => void;
 }
 
+/** 表の使い方ごとの条件を、表に送る条件（pushed）・結合キー・送らない条件（kept）に。 */
+function push(plan: Plan, r: TableRead, rowid: boolean, values: Record<string, unknown>): void {
+  const conditions = (a: string) => plan.parts.get(a) ?? [];
+  const columns = (p: Part) => columnsOf(p.tree).map((c) => fold(c[2]));
+  const keepAll = (uses: string[], why: string) => {
+    for (const a of uses) r.kept.push(...conditions(a).map((p): Kept => [p.text, why, columns(p)]));
+  };
+  if (rowid || plan.stray.has(r.table.name)) {
+    r.whole = rowid ? WHY_ROWID : WHY_STRAY;
+    keepAll(r.uses, r.whole);
+    return;
+  }
+  const alive = r.uses.filter((a) => !plan.dead.has(a));
+  if (!alive.length) {
+    if (r.uses.length) r.pushed.push("1=0"); // どの行も使わない
+    return;
+  }
+  const sent = alive.map((a) => conditions(a).flatMap((p) => {
+    const [text, why] = esriText(p, r.fields, values);
+    if (!text) r.kept.push([p.text, why, columns(p)]);
+    return text ? [text] : [];
+  }));
+  r.keys = plan.keys.filter((k) => k.target === alive[0]);
+  if (sent.length === 1) r.pushed.push(...sent[0]);
+  else {
+    // どの使い方にもある条件と、使い方ごとの残りを OR で
+    const common = [...new Set(sent[0])].filter((x) => sent.every((list) => list.includes(x)));
+    const rest = [...new Set(sent.map((list) => list.filter((x) => !common.includes(x)).map((x) => (list.length - common.length > 1 ? `(${x})` : x)).join(" AND ")))];
+    r.pushed.push(...common);
+    if (rest.every(Boolean)) r.pushed.push(rest.map((x) => `(${x})`).join(" OR "));
+    else for (const a of alive) r.kept.push(...conditions(a).filter((p) => { const [t] = esriText(p, r.fields, values); return t && !common.includes(t); }).map((p): Kept => [p.text, WHY_TWICE, columns(p)]));
+  }
+  if (r.pushed.length || r.keys.length) return;
+  if (sent.some((list) => list.length)) r.whole = WHY_TWICE;
+  else r.whole = r.kept.length || plan.kept.get("")?.length ? "SQL の条件に、サーバーへ送れるものなし（理由は下に）" : "SQL に、この表の行を絞る条件なし";
+}
+
 /**
  * 表（PC の表は reader、Esri の表は readEsri で読む）を SQL のために読む計画: レイヤーの情報、読む列、送る条件と順。
  * SQL の誤りはここで AnalysisError（何も読む前）。
@@ -1229,7 +489,7 @@ export async function prepareReads(client: Client, prepared: [Table, LocalReader
   const conditions = opt.conditions ?? {};
   const minutes = opt.cacheMinutes ?? 0;
   const reads: TableRead[] = prepared.map(([table, reader]) => ({
-    table, reader, alias: "", info: null, problem: "", fields: new Map(), columns: [], wanted: null, pushed: [], kept: [], count: null, keys: [], refused: false,
+    table, reader, uses: [], info: null, problem: "", fields: new Map(), columns: [], wanted: null, blank: new Set(), pushed: [], kept: [], whole: "", count: null, keys: [], refused: false,
   }));
   await Promise.all(reads.map(async (r) => {
     if (!isEsri(r)) {
@@ -1248,35 +508,39 @@ export async function prepareReads(client: Client, prepared: [Table, LocalReader
     if (r.info.geometryType && opt.shape && !r.columns.some((c) => c.name.toUpperCase() === SHAPE)) r.columns.push(shapeColumn());
   }));
   let used: Map<string, Set<string>> | null = null;
-  if (reads.every((r) => r.columns.length && !r.problem)) used = usedColumns(sql, new Map(reads.map((r) => [r.table.name, r.columns])), values);
-  const known = new Map(reads.map((r) => [fold(r.table.name), [r.table.name, r.columns.length ? new Set(r.columns.map((c) => fold(c.name))) : null] as [string, Set<string> | null]]));
+  let seen: Map<string, Set<string>> | null = null;
+  if (reads.every((r) => r.columns.length && !r.problem)) {
+    const schemas = new Map(reads.map((r) => [r.table.name, r.columns]));
+    used = usedColumns(sql, schemas, values);
+    seen = readColumns(sql, schemas);
+  }
+  const known = new Map(reads.map((r) => [fold(r.table.name), [r.table.name, r.columns.length ? new Map(r.columns.map((c) => [fold(c.name), c.type])) : null] as [string, Map<string, string> | null]]));
   const plan = planOf(sql, values, known, opt.clock ?? true);
-  const aliasOf = new Map(plan ? [...plan.own].map((a) => [plan.tables.get(a)!, a]) : []);
+  const byName = new Map(reads.map((r) => [r.table.name, r]));
+  // 列の名前は表のとおりに（SQL には大文字・小文字を問わずに書ける）
+  for (const k of plan?.keys ?? []) {
+    const named = (use: string, column: string) => byName.get(plan!.tables.get(use)!)?.columns.find((c) => fold(c.name) === fold(column))?.name ?? column;
+    [k.sourceColumn, k.targetColumn] = [named(k.source, k.sourceColumn), named(k.target, k.targetColumn)];
+  }
   for (const r of reads) {
     if (plan) {
-      const mine = [...plan.tables].filter(([, t]) => t === r.table.name).map(([a]) => a);
-      r.kept = mine.flatMap((a) => plan.kept.get(a) ?? []);
+      r.uses = [...plan.tables].filter(([, t]) => t === r.table.name).map(([a]) => a);
+      r.kept = r.uses.flatMap((a) => plan.kept.get(a) ?? []);
     }
     if (!isEsri(r) || !r.info) continue;
-    let rowid = false;
-    if (used) {
-      r.wanted = used.get(fold(r.table.name)) ?? new Set();
-      const names = new Set(r.columns.map((c) => fold(c.name)));
-      rowid = [...r.wanted].some((w) => ROWID.has(w) && !names.has(w));
+    const name = fold(r.table.name);
+    const names = new Set(r.columns.map((c) => fold(c.name)));
+    const mine = used?.get(name);
+    const rowid = [...(used ? (mine ?? []) : (tokens(sql) ?? []).map((t) => fold(t[1])))].some((w) => ROWID.has(w) && !names.has(w));
+    r.wanted = used ? (mine ?? new Set()) : null;
+    if (seen) {
+      const wanted = new Set(seen.get(name) ?? []);
+      // 結合キーの値は、この表の行から取る
+      for (const k of plan?.keys ?? []) if (plan!.tables.get(k.source) === r.table.name) wanted.add(fold(k.sourceColumn));
+      r.blank = new Set([...(mine ?? names)].filter((c) => names.has(c) && !wanted.has(c)));
+      r.wanted = wanted;
     }
-    const a = aliasOf.get(r.table.name);
-    if (!plan || a === undefined) continue;
-    r.alias = a;
-    if (rowid) {
-      r.kept.push(...(plan.parts.get(a) ?? []).map((p) => [p.text, WHY_ROWID] as [string, string]));
-      continue;
-    }
-    for (const p of plan.parts.get(a) ?? []) {
-      const [text, why] = esriText(p, r.fields, values);
-      if (text) r.pushed.push(text);
-      else r.kept.push([p.text, why]);
-    }
-    r.keys = plan.keys.filter((k) => k.target === a);
+    if (plan) push(plan, r, rowid, values);
   }
   opt.narrow?.(plan, reads);
   const esri = reads.filter((r) => isEsri(r) && r.info);
@@ -1301,9 +565,8 @@ export async function prepareReads(client: Client, prepared: [Table, LocalReader
   }
   const place = new Map(reads.map((r, i) => [r, i]));
   const esriAll = reads.filter(isEsri);
-  // IN (SELECT …) の表で、ほかの表のキーで減らないものは先に（どのみち全部読む）
-  const firsts = new Set(plan ? plan.keys.filter((k) => k.first).map((k) => plan.tables.get(k.source)!) : []);
-  const early = (r: TableRead) => Number(firsts.has(r.table.name) && !r.keys.length);
+  // ほかの表のキーにはなるが、自分はキーで減らない表は先に（どのみち全部読む）
+  const early = (r: TableRead) => Number(!r.keys.length && Boolean(plan?.keys.some((k) => plan.tables.get(k.source) === r.table.name)));
   if (keyed) esriAll.sort((x, y) => early(y) - early(x) || Number(x.count === null) - Number(y.count === null) || (x.count ?? 0) - (y.count ?? 0) || place.get(x)! - place.get(y)!);
   return { sql, plan, tables: [...reads.filter((r) => !isEsri(r)), ...esriAll], shape: Boolean(opt.shape), compiled: used !== null };
 }
@@ -1371,11 +634,20 @@ export async function readTables(client: Client, reading: Reading, opt: ReadTabl
     const got = await readEsri(client, t, conditions[t.name] ?? "", {
       shape: reading.shape, limit: opt.limit, cancelled: opt.cancelled, pushed: mine, key, notes, fields: r.wanted, cacheMinutes: minutes,
     });
-    const x = { table: t, columns: got.columns, rows: got.rows, note: noteOf(r, key, span, got.columns, notes) };
+    const x = { table: t, ...filled(got, r), note: noteOf(r, key, span, got.columns, notes) };
     read.set(t.name, x);
     out.push(x);
   }
   return out;
+}
+
+/** 値を使わない列を、NULL で足す（列の順は表のとおり）。 */
+function filled(got: { columns: Column[]; rows: unknown[][] }, r: TableRead): { columns: Column[]; rows: unknown[][] } {
+  const at = new Map(got.columns.map((c, i) => [fold(c.name), i]));
+  const columns = r.columns.filter((c) => at.has(fold(c.name)) || r.blank.has(fold(c.name)));
+  if (columns.length === got.columns.length) return got;
+  const from = columns.map((c) => at.get(fold(c.name)) ?? -1);
+  return { columns, rows: got.rows.map((row) => from.map((i) => (i < 0 ? null : row[i]))) };
 }
 
 /** 多くの数の結合キーの `F BETWEEN 最小 AND 最大`（その行のほうが、キーの IN より要求が少ないとき）。 */
@@ -1419,15 +691,15 @@ function noteOf(r: TableRead, key: [string, string[]] | null, span: [string, str
 export function describe(reading: Reading, conditions: Record<string, string> = {}, cacheMinutes = 0, limit = 100_000): string {
   const plan = reading.plan;
   const lines = ["読み込み計画（実行前の見込み。結合キーの値は、前の表を読んでから決まる）", ""];
-  if (!plan) lines.push("・SQL の FROM・WHERE を読めないので、条件と結合キーはサーバーへ送らない（WITH・UNION・副問い合わせの FROM など）。", "");
+  if (!plan) lines.push("・SQL を読み解けないので、条件と結合キーはサーバーへ送らない（括弧でまとめた JOIN・main.表 など）。", "");
   else if (!reading.compiled) lines.push("・読む列は決められない（全部の列を読む）。", "");
   const names = plan ? plan.names : new Map<string, string>();
   reading.tables.forEach((r, n) => {
     const i = n + 1;
     const t = r.table;
     const title = t.title && t.title !== t.name ? `${t.name}（${t.title}）` : t.name;
-    const shown = names.get(r.alias) ?? r.alias;
-    const alias = r.alias && fold(shown) !== fold(t.name) ? `  SQL では ${shown}` : "";
+    const shown = [...new Set(r.uses.map((a) => names.get(a) ?? a))];
+    const alias = shown.some((x) => fold(x) !== fold(t.name)) ? `  SQL では ${shown.join("・")}` : "";
     lines.push(`${i}. ${title}${alias}`);
     if (!isEsri(r)) lines.push(`   ${r.reader!.label ?? "このページの中の表"}（サーバーには聞かない）`);
     else if (!r.info) lines.push(`   レイヤーの情報を読めない: ${r.problem}`);
@@ -1436,6 +708,7 @@ export function describe(reading: Reading, conditions: Record<string, string> = 
       const where = [...b, ...r.pushed.map((p) => `(${p})`)].join(" AND ") || (r.keys.length ? "なし（結合キーだけ）" : "なし（すべての行）");
       if (r.count !== null) lines.push(`   件数: ${fmt(r.count)} 行（サーバーの答え）${r.count > limit ? `。上限 ${fmt(limit)} 行を超える（条件で絞る）` : ""}`);
       lines.push(`   サーバーへ送る WHERE: ${where}`);
+      if (r.whole && !r.pushed.length && !b.length) lines.push(`   すべての行を読む理由: ${r.whole}`);
       const before = new Set(reading.tables.slice(0, n).map((x) => x.table.name));
       for (const k of r.keys) {
         const source = plan ? plan.tables.get(k.source) ?? k.source : k.source;

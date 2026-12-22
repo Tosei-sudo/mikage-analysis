@@ -36,8 +36,8 @@ function world() {
       cat.add({ IMG_ID: `I${i}`, SENSOR: i % 2 ? "A" : "B", REGISTERED_AT: NOW, ACQ: at, DELETED_AT: null });
     }
   }
-  const obs = fake.addLayer(OBS, new FakeLayer({ IMAGE_ID: S, KIND: S }));
-  for (const i of [0, 5, 200, 399]) obs.add({ IMAGE_ID: `I${i}`, KIND: "船" });
+  const obs = fake.addLayer(OBS, new FakeLayer({ IMAGE_ID: S, KIND: S, AT: T }));
+  for (const i of [0, 5, 200, 399]) obs.add({ IMAGE_ID: `I${i}`, KIND: "船", AT: Date.parse("2026-12-20T15:30:00Z") - i * 86400000 });
   return fake;
 }
 
@@ -64,6 +64,9 @@ describe("要る範囲", () => {
     expect(want("~2026-01-31").exact).toEqual([["", "2026-01-31"]]);
     // 期間なし・すべて・今日までずっと
     for (const p of ["", "all", "~2027-01-01"]) expect(want(p)).toMatchObject({ exact: null, recent: [["2026-09-23", ""]] });
+    // 前の記録からの間隔を計算するデータは、期間の前の記録も要る（日時の差は要らない）
+    const calc = (kind: "gap" | "diff") => ({ data: [data("SELECT * FROM CAT", { calc: [{ name: "x", kind, from: "ACQ", to: "ACQ", by: "", unit: "day" as const }] })] });
+    expect([want("7d", layout([panel({})], calc("gap"))).exact, want("7d", layout([panel({})], calc("diff"))).exact]).toEqual([null, [["2026-12-15", ""]]]);
     // 期間で絞らないデータ・時刻の帯
     expect(want("7d", layout([panel({})], { data: [data("SELECT * FROM CAT", { time: "-" })] })).exact).toBeNull();
     expect(want("7d", layout([panel({})], { timebar: { step: "day", cumulative: false, ms: 1000 } })).exact).toBeNull();
@@ -140,7 +143,14 @@ describe("読む範囲", () => {
     expect((await rows("SELECT * FROM CAT WHERE ACQ < '2026-01-01'"))[1]).toBeUndefined();
     // サーバーへ送れない撮像日時の条件（書いたとおりに答えるため、直近だけにしない）
     expect(await rows("SELECT * FROM CAT WHERE substr(ACQ, 1, 7) = '2026-01'")).toEqual([400, undefined]);
-    expect(await rows("WITH x AS (SELECT * FROM CAT WHERE ACQ < '2026-01-01') SELECT * FROM x")).toEqual([400, undefined]);
+    expect(await rows("WITH x AS (SELECT * FROM CAT WHERE substr(ACQ, 1, 7) = '2026-01') SELECT * FROM x")).toEqual([400, undefined]);
+    expect(await rows("WITH x AS (SELECT ACQ AS T FROM CAT) SELECT * FROM x WHERE T <> '2026-01-01'")).toEqual([400, undefined]);
+    expect(await rows("WITH x AS (SELECT substr(ACQ, 1, 7) AS M FROM CAT) SELECT * FROM x WHERE M = '2026-01'")).toEqual([400, undefined]);
+    // 送れる条件は、WITH の中に書いても外に書いても（PC の文字と時点のずれの分、1 日広く）
+    const early = (await rows("SELECT * FROM CAT WHERE ACQ < '2026-01-01'"))[0] as number;
+    expect(early).toBeLessThan(60);
+    for (const sql of ["WITH x AS (SELECT * FROM CAT WHERE ACQ < '2026-01-01') SELECT * FROM x", "WITH x AS (SELECT ACQ AS T FROM CAT) SELECT * FROM x WHERE T < '2026-01-01'",
+      "SELECT * FROM (SELECT substr(ACQ, 1, 10) AS D FROM CAT) WHERE D < '2026-01-01'"]) expect([sql, ...(await rows(sql))]).toEqual([sql, early, undefined]);
     // ほかの表の値で読む画像が決まる
     expect(await rows("SELECT c.IMG_ID FROM OBS o JOIN CAT c ON c.IMG_ID = o.IMAGE_ID")).toEqual([4, undefined]);
     // 画像カタログのない問い
@@ -152,8 +162,13 @@ describe("読む範囲", () => {
   it("sql that gathers rows or reads two catalogs falls back to the recent days and the period", async () => {
     const fake = world();
     const w = want("2026-01-01~2026-01-31");
-    const count = await read(fake, "SELECT substr(ACQ, 1, 10) AS D, COUNT(*) AS N FROM CAT GROUP BY 1", w);
+    const count = await read(fake, "SELECT substr(ACQ, 1, 7) AS M, COUNT(*) AS N FROM CAT GROUP BY 1", w);
     expect([count.rows.CAT, count.span?.recent, count.span?.timeBy]).toEqual([121, "直近 90 日と期間の中", ""]);
+    // 日ごとにまとめた日の列は、期間で絞っても答えが同じ
+    const daily = await read(fake, 'SELECT substr(ACQ, 1, 10) AS "日", COUNT(*) AS N FROM CAT GROUP BY 1', w);
+    expect([daily.time, daily.rows.CAT, daily.span?.recent, daily.span?.timeBy]).toEqual(["日", 33, "", "ACQ"]);
+    const last = await read(fake, "SELECT MAX(ACQ) AS ACQ FROM CAT", w);
+    expect([last.rows.CAT, last.span?.timeBy]).toEqual([121, ""]);
     const two = await read(fake, "SELECT IMG_ID, ACQ FROM CAT UNION ALL SELECT IMG_ID, ACQ FROM CAT2", w);
     expect(two.rows).toEqual({ CAT: 121, CAT2: 121 });
     // 名前を変えた列・選んだ日時の列でも、期間の中だけ
@@ -161,6 +176,24 @@ describe("読む範囲", () => {
     expect([named.time, named.rows.CAT, named.span?.recent]).toEqual(["撮像日時", 33, ""]);
     const by = await read(fake, "SELECT * FROM CAT", { ...w, time: "REGISTERED_AT" });
     expect([by.rows.CAT, by.span?.by]).toEqual([0, "REGISTERED_AT"]);
+  });
+
+  it("a table with a time column of its own is read for the period only, and never for the recent days", async () => {
+    const fake = world();
+    const w = { ...want("2026-06-01~2026-06-30"), time: "AT" };
+    const all = (await read(fake, "SELECT * FROM OBS", want("all"))).rows.OBS;
+    const a = await read(fake, "SELECT * FROM OBS", w);
+    expect(a.where.OBS).toBe("AT >= TIMESTAMP '2026-05-31 00:00:00' AND AT < TIMESTAMP '2026-07-02 00:00:00'");
+    expect(a.span).toMatchObject({ by: "AT", timeBy: "AT", recent: "" });
+    expect([all, a.rows.OBS]).toEqual([4, 1]);
+    // 期間がない・日時の列が決まっていない・まとめた後の列・rowid を使う SQL は、今までどおりすべて
+    for (const [sql, x] of [["SELECT rowid AS R, AT FROM OBS", w], ["SELECT * FROM OBS", { ...want("all"), time: "AT" }], ["SELECT * FROM OBS", want("2026-06-01~2026-06-30")], ["SELECT MAX(AT) AS AT FROM OBS", w]] as const) {
+      const b = await read(fake, sql, x);
+      expect([sql, b.rows.OBS, b.span]).toEqual([sql, all, undefined]);
+    }
+    // 直近だけにする画像カタログがあれば、そちらを（読んだ範囲は 1 つだけ覚える）
+    const both = await read(fake, "SELECT o.AT, (SELECT COUNT(*) FROM CAT) AS N FROM OBS o", w);
+    expect([both.rows.OBS, both.rows.CAT, both.span?.by]).toEqual([all, 120, "ACQ"]);
   });
 
   it("what the server refuses is read as before, and is not called recent", async () => {
@@ -208,8 +241,12 @@ describe("結果の列", () => {
     expect(of("SELECT DISTINCT c.*, o.IMAGE_ID x, ACQ || '' AS ACQ, upper(o.SENSOR) s FROM CAT c, OBS o")).toEqual({ img_id: "CAT.IMG_ID", acq: null, sensor: "CAT.SENSOR", x: "OBS.IMAGE_ID", s: null });
     expect(of("SELECT * FROM CAT JOIN OBS ON 1 = 1")!.sensor).toBeNull();
     expect(of("SELECT SENSOR FROM CAT JOIN OBS ON 1 = 1")).toEqual({ sensor: null });
-    for (const sql of ["SELECT MAX(ACQ) AS ACQ FROM CAT", "SELECT ACQ FROM CAT LIMIT 5", "SELECT ACQ FROM CAT GROUP BY 1", "SELECT ACQ, ROW_NUMBER() OVER (ORDER BY ACQ) n FROM CAT",
-      "SELECT ACQ FROM CAT UNION SELECT ACQ FROM CAT", "SELECT * FROM CAT WHERE ACQ = (SELECT MAX(ACQ) FROM CAT)", "WITH x AS (SELECT * FROM CAT) SELECT * FROM x"]) expect([sql, of(sql)]).toEqual([sql, null]);
+    for (const sql of ["SELECT MAX(ACQ) AS ACQ FROM CAT", "SELECT ACQ FROM CAT LIMIT 5", "SELECT MIN(IMG_ID), ACQ FROM CAT GROUP BY SENSOR", "SELECT ACQ, ROW_NUMBER() OVER (ORDER BY ACQ) n FROM CAT",
+      "SELECT ACQ FROM CAT UNION SELECT ACQ FROM CAT", "SELECT * FROM CAT WHERE ACQ = (SELECT MAX(ACQ) FROM CAT)", "WITH x AS (SELECT ACQ FROM CAT LIMIT 9) SELECT * FROM x",
+      "WITH x AS (SELECT * FROM CAT) SELECT a.ACQ FROM x a, x b", "SELECT * FROM CAT RIGHT JOIN OBS ON IMAGE_ID = IMG_ID"]) expect([sql, of(sql)?.acq ?? null]).toEqual([sql, null]);
+    expect(of("SELECT * FROM (CAT JOIN OBS ON 1 = 1)")).toBeNull();
+    for (const sql of ["SELECT ACQ FROM CAT GROUP BY 1", "WITH x AS (SELECT * FROM CAT) SELECT * FROM x", "SELECT * FROM (SELECT DISTINCT ACQ FROM CAT) ORDER BY 1", "WITH x(ACQ, N) AS (SELECT substr(ACQ, 1, 10), COUNT(*) FROM CAT GROUP BY 1) SELECT * FROM x"])
+      expect([sql, of(sql)!.acq]).toEqual([sql, "CAT.ACQ"]);
     expect(of("SELECT ACQ, (SELECT COUNT(*) FROM OBS WHERE IMAGE_ID = IMG_ID) n FROM CAT")).toEqual({ acq: "CAT.ACQ", n: null });
   });
 });

@@ -1,6 +1,7 @@
 // ダッシュボードが画像カタログを全件読まないこと（2026-12-21）: 期間があればその期間の画像だけ、期間も条件もなければ直近 90 日だけを
 // サーバーへ聞き、画面に「直近 90 日」と「すべて読む」を出す。読み直すのは、期間を読んだ範囲の外へ広げたときだけ。
-// 模擬サーバーの画像カタログに 200 日前の画像を 1 枚足す（終わりに消す。ほかのテストの数を変えない）。
+// 「期間の列」を決めたデータは、画像カタログのほかの表も期間の行だけを聞く（2026-12-22）。
+// 模擬サーバーの画像カタログと観測記録に、200 日前の画像と記録などを足す（終わりに消す。ほかのテストの数を変えない）。
 import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page, type Route } from "playwright";
@@ -11,15 +12,18 @@ const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
 const PYTHON = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
 const CATALOG = `http://127.0.0.1:${process.env.MOCK_PORT || 8790}/arcgis/rest/services/Catalog/FeatureServer/0`;
+const OBS = CATALOG.replace("/Catalog/", "/Observations/");
 const OLD = "E2E-OLD-IMAGE";
+const [OBS_OLD, OBS_NEW] = ["E2E-OBS-OLD", "E2E-OBS-NEW"];
 const DAY = 86_400_000;
 let browser: Browser;
 let page: Page;
 let server: ChildProcess;
 const errors: string[] = [];
 const writes: string[] = [];
-/** 画像カタログの行を読んだ要求の WHERE（件数だけ・レイヤーの情報は除く）。 */
+/** 画像カタログ・観測記録の行を読んだ要求の WHERE（件数だけ・レイヤーの情報は除く）。 */
 let asked: string[] = [];
+let askedObs: string[] = [];
 
 function start(): Promise<string> {
   server = spawn(PYTHON, ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", inject("config")], { cwd: DIR, stdio: ["ignore", "pipe", "inherit"] });
@@ -39,12 +43,12 @@ type State = Record<string, { value: unknown; peek(): unknown } & ((...a: unknow
 type Win = { __analysis: { S: { cfg: unknown }; dash: State; sql: State } };
 
 /** 模擬サーバーに書く（テストの準備と後片付けだけ。ページは書かない）。 */
-async function edit(form: Record<string, string>): Promise<void> {
-  expect((await fetch(`${CATALOG}/applyEdits`, { method: "POST", body: new URLSearchParams({ f: "json", ...form }) })).ok).toBe(true);
+async function edit(form: Record<string, string>, layer = CATALOG): Promise<void> {
+  expect((await fetch(`${layer}/applyEdits`, { method: "POST", body: new URLSearchParams({ f: "json", ...form }) })).ok).toBe(true);
 }
-async function oldImages(): Promise<number[]> {
-  const q = new URLSearchParams({ where: `IMG_ID = '${OLD}'`, outFields: "OBJECTID", returnGeometry: "false", f: "json" });
-  return ((await (await fetch(`${CATALOG}/query?${q}`)).json()) as { features: { attributes: { OBJECTID: number } }[] }).features.map((f) => f.attributes.OBJECTID);
+async function added(layer: string, where: string): Promise<number[]> {
+  const q = new URLSearchParams({ where, outFields: "OBJECTID", returnGeometry: "false", f: "json" });
+  return ((await (await fetch(`${layer}/query?${q}`)).json()) as { features: { attributes: { OBJECTID: number } }[] }).features.map((f) => f.attributes.OBJECTID);
 }
 
 /** 日本時間の「今日から n 日前」（YYYY-MM-DD）。 */
@@ -76,6 +80,7 @@ const ids = (id = "p") => page.evaluate((x) => ((window as unknown as Win).__ana
 
 beforeAll(async () => {
   await edit({ adds: JSON.stringify([{ attributes: { IMG_ID: OLD, ACQ_TIME: Date.now() - 200 * DAY, SENSOR_NAME: "OPT-X1", STATUS: "PUBLISHED" } }]) });
+  await edit({ adds: JSON.stringify([[OBS_OLD, 200], [OBS_NEW, 2]].map(([id, n]) => ({ geometry: { x: 139.7, y: 35.6 }, attributes: { OBS_ID: id, KIND: "E2E", IMAGE_TIME: Date.now() - Number(n) * DAY } }))) }, OBS);
   const url = await start();
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
@@ -84,20 +89,23 @@ beforeAll(async () => {
   page.on("request", (r) => {
     const w = notARead(r);
     if (w) writes.push(w);
-    if (!r.url().startsWith(`${CATALOG}/query`)) return;
+    const list = r.url().startsWith(`${CATALOG}/query`) ? asked : r.url().startsWith(`${OBS}/query`) ? askedObs : null;
+    if (!list) return;
     const form = new URLSearchParams(r.postData() ?? new URL(r.url()).search);
-    if (form.get("returnCountOnly") !== "true") asked.push(form.get("where") ?? "");
+    if (form.get("returnCountOnly") !== "true") list.push(form.get("where") ?? "");
   });
   await page.goto(url);
   await page.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
   await page.click("#viewDashboard");
 });
-beforeEach(() => { asked = []; });
+beforeEach(() => { asked = []; askedObs = []; });
 afterAll(async () => {
   await browser?.close();
   server?.kill();
-  const added = await oldImages();
-  if (added.length) await edit({ deletes: added.join(",") });
+  for (const [layer, where] of [[CATALOG, `IMG_ID = '${OLD}'`], [OBS, `OBS_ID IN ('${OBS_OLD}', '${OBS_NEW}')`]]) {
+    const ids = await added(layer, where);
+    if (ids.length) await edit({ deletes: ids.join(",") }, layer);
+  }
 });
 
 describe("画像カタログは要る範囲だけ読む", () => {
@@ -167,6 +175,9 @@ describe("画像カタログは要る範囲だけ読む", () => {
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain(`ACQ_TIME >= TIMESTAMP '${day(211)} 00:00:00' AND ACQ_TIME < TIMESTAMP '${day(188)} 00:00:00'`);
     expect(await ids()).toEqual([OLD]);
+    // 前の期間に戻す: 今あるのは古い期間の行だけなので、読み直す（サーバーには聞かず、覚えた答えから）
+    await setPeriod("30d");
+    expect(await ids()).toEqual(month);
     // すべて: 直近 90 日だけ
     await setPeriod("all");
     expect(await page.locator(".dashLink .recentOnly").innerText()).toContain("直近 90 日");
@@ -182,6 +193,74 @@ describe("画像カタログは要る範囲だけ読む", () => {
     await open("7d", [PANEL, { ...PANEL, id: "c", kind: "calendar", title: "暦", text: "SELECT * FROM 画像" }]);
     expect(asked[0]).toContain(`ACQ_TIME >= TIMESTAMP '${day(90)} 15:00:00'`);
     expect(await page.locator(".dashLink .recentOnly").innerText()).toContain("直近 90 日");
+  });
+
+  describe("ほかの表（期間の列を決めたデータ）", () => {
+    const LIST = { ...PANEL, data: "記録", text: "SELECT OBS_ID FROM 記録 WHERE KIND = 'E2E' ORDER BY 1" };
+    /** データ「記録」のダッシュボード（data は「期間の列」などの設定）。 */
+    async function openObs(period: string, data: Record<string, unknown>, panels: Record<string, unknown>[] = [LIST], text = "SELECT * FROM TBL_OBSERVATION"): Promise<void> {
+      askedObs = [];
+      await page.evaluate(([v, ps, x, t, url]) => {
+        const { dash: d, sql } = (window as unknown as Win).__analysis;
+        sql.forgetTables([url]);
+        d.create((ps as Record<string, unknown>[]).map((p) => ({ ...(d.blankPanel("table") as object), ...p })), [{ name: "記録", lang: "sql", text: t, key: "OBS_ID", ...(x as object) }], [], { period: v });
+      }, [period, panels, data, text, OBS] as const);
+      await settled();
+    }
+    const TIME = { time: "IMAGE_TIME" };
+
+    it("期間の行だけを読む。広げたときと、前の期間に戻したときに読み直す", async () => {
+      await openObs("30d", TIME);
+      expect(askedObs).toEqual([expect.stringContaining(`IMAGE_TIME >= TIMESTAMP '${day(30)} 00:00:00'`)]);
+      expect(await ids()).toEqual([OBS_NEW]);
+      expect(await page.locator(".recentOnly").count()).toBe(0);
+      askedObs = [];
+      await setPeriod("7d");
+      expect(await ids()).toEqual([OBS_NEW]);
+      expect(askedObs).toEqual([]);
+      await setPeriod(`${day(210)}~${day(190)}`);
+      expect(await ids()).toEqual([OBS_OLD]);
+      await setPeriod("7d");
+      expect(await ids()).toEqual([OBS_NEW]);
+      expect(askedObs).toHaveLength(2);
+      // すべて: 全件（画像カタログのように直近だけにはしない）
+      askedObs = [];
+      await setPeriod("all");
+      expect(await ids()).toEqual([OBS_NEW, OBS_OLD]);
+      expect(askedObs).toEqual([expect.not.stringContaining("TIMESTAMP")]);
+      await setPeriod("30d");
+      expect(await ids()).toEqual([OBS_NEW]);
+      expect(askedObs).toHaveLength(1);
+    });
+
+    it("WITH で書いたデータも、期間と SQL の条件を元の表へ送る", async () => {
+      await openObs("30d", { time: "撮像" }, [LIST], "WITH w AS (SELECT OBS_ID, KIND, IMAGE_TIME AS 撮像 FROM TBL_OBSERVATION) SELECT * FROM w WHERE KIND = 'E2E'");
+      expect(await ids()).toEqual([OBS_NEW]);
+      expect(askedObs).toHaveLength(1);
+      expect(askedObs[0]).toContain("KIND = 'E2E'");
+      expect(askedObs[0]).toContain(`IMAGE_TIME >= TIMESTAMP '${day(30)} 00:00:00'`);
+    });
+
+    it("期間の外の行も要るときは、全件を読む", async () => {
+      // 期間の列を決めていない
+      await openObs("30d", {});
+      expect(askedObs[0]).not.toContain("TIMESTAMP");
+      // 前の記録からの間隔（期間の前の記録との差）
+      const gap = { name: "間隔", kind: "gap", from: "IMAGE_TIME", to: "", by: "KIND", unit: "day" };
+      await openObs("30d", { ...TIME, calc: [gap] }, [{ ...LIST, text: "SELECT ROUND(間隔) FROM 記録 WHERE KIND = 'E2E'" }]);
+      expect(askedObs[0]).not.toContain("TIMESTAMP");
+      expect(await ids()).toEqual(["198"]);
+      // 期間の列を、読んだあとで「なし」にした
+      await openObs("30d", TIME);
+      expect(await ids()).toEqual([OBS_NEW]);
+      await page.evaluate(() => {
+        const d = (window as unknown as Win).__analysis.dash;
+        const l = d.layout.peek() as { data: object[]; links: unknown };
+        d.setDataDefs(l.data.map((x) => ({ ...x, time: "-" })), l.links);
+      });
+      await settled();
+      expect(await ids()).toEqual([OBS_NEW, OBS_OLD]);
+    });
   });
 
   it("読むだけ・誤りなし", () => {
