@@ -39,7 +39,7 @@ const FULL = (() => {
     for (let t = 1; t < N; t++) {
       const [a, b] = [rim(e, t - 1), rim(e, t)].map(([i, j]) => j * N + i);
       const k = N * N + e * N + t;
-      idx.push(a, k - 1, b, b, k - 1, k);
+      idx.push(a, b, k - 1, b, k, k - 1); // 表は外側（裏から見ると暗く照らされるため）
     }
   }
   return new THREE.BufferAttribute(new Uint16Array(idx), 1);
@@ -291,8 +291,10 @@ export class Terrain {
     let [lo, hi] = [Infinity, -Infinity];
     for (const v of h) [lo, hi] = [Math.min(lo, v), Math.max(hi, v)];
     const skirt = t.size * 0.02;
+    // スカートの裾は少し外へ（となりのタイルとの 1 画素の隙間から背景が見えないように）
+    const out = (v: number): number => (v === 0 ? -0.004 : v === M ? 0.004 : 0);
     eachVertex((k, i, j, down) => {
-      pos.set([i / M, -j / M, at(i, j) - (down ? skirt : 0)], k * 3);
+      pos.set(down ? [i / M + out(i), -j / M - out(j), at(i, j) - skirt] : [i / M, -j / M, at(i, j)], k * 3);
       const gx = ((at(i + 1, j) - at(i - 1, j)) * M) / (Math.min(M, i + 1) - Math.max(0, i - 1));
       const gy = ((at(i, j - 1) - at(i, j + 1)) * M) / (Math.min(M, j + 1) - Math.max(0, j - 1));
       const l = Math.hypot(gx, gy, 1);
@@ -306,7 +308,7 @@ export class Terrain {
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-    t.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide }));
+    t.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map }));
     this.settle(t, t.mesh);
     [t.base, t.h, t.low, t.top, t.state] = [canvas, h, lo, hi, "ready"];
     this.ready.add(t);
