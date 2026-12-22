@@ -6,6 +6,7 @@
 // 見るたびに決め直す。
 
 import { dayText, msAt, partsOf, timeText } from "../core/zone";
+import { leastOf, mostOf } from "../many";
 import { timeOf } from "../map/time";
 import { type ObsMore, obsMoreOf } from "./obs-more";
 
@@ -297,8 +298,8 @@ export function spanOf(list: ObsRow[], range: [string, string] | undefined, now:
   let lo = range?.[0] ? dayStart(range[0]) : null;
   let hi = range?.[1] ? dayStart(range[1]) : null;
   if (hi !== null) hi = msAt(partsOf(hi).year, partsOf(hi).month, partsOf(hi).day + 1) - 1;
-  if (lo === null) lo = times.length ? Math.min(...times) : null;
-  if (hi === null) hi = times.length ? Math.max(...times) : range?.[0] ? now : null;
+  if (lo === null) lo = times.length ? leastOf(times, (t) => t) : null;
+  if (hi === null) hi = times.length ? mostOf(times, (t) => t) : range?.[0] ? now : null;
   if (lo === null || hi === null || hi < lo) return null;
   return [lo, hi];
 }

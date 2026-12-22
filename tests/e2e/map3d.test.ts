@@ -346,6 +346,26 @@ describe("パネルの操作", () => {
     expect(errors).toEqual([]);
   });
 
+  it("三角形の多い建物（LOD3）も、まわりの建物も、細部まで立てる", async () => {
+    const url = await page.evaluate(() => (window as Any).__analysis.sql.tables.value.find((t: Any) => t.kind === "TBL_BUILDING_3D").url as string);
+    // 細かい段の並んだ塔（三角形 n 枚。z は海抜）
+    const tower = (lon: number, n: number) => ({ parts: [{ type: "esriPatchTypeTriangles", coords: Array.from({ length: n }, (_, i) => {
+      const [x, y, z] = [lon + (i % 100) * 2e-7, 35.295 + (Math.floor(i / 100) % 20) * 1e-6, Math.floor(i / 2000)];
+      return [[x, y, z], [x + 2e-7, y, z], [x, y, z + 1]];
+    }).flat() }] });
+    const row = (id: string, geometry: unknown) => ({ attributes: { BUILDING_ID: id, LOD: 3, BASE_ELEVATION: 0, SOURCE: "試し" }, geometry });
+    await page.route((u) => u.href.startsWith(`${url}/query`), (r) => r.fulfill({ json: { features: [row("BLD-0002", tower(139.7555, 50_000)), row("BLD-0003", tower(139.756, 9000))] } }));
+    const view = { lon: 139.7555, lat: 35.295, dist: 300, az: 0, el: 40 };
+    try {
+      await show(page, [panel("SELECT 'BLD-0001' AS BUILDING_ID, 'POINT (139.7560 35.2950)' AS SHAPE", { map: [spec({ draw: "point" })], map3d: { view, buildings: true } })]);
+      expect(await page.locator(`${PANEL} .buildingNote`).count()).toBe(0);
+      expect((await scene<Any>(page, "state")).triangles).toBeGreaterThan(59_000);
+    } finally {
+      await page.unrouteAll();
+    }
+    expect(errors).toEqual([]);
+  });
+
   it("ヒートマップは非対応の注記。格子は地面に貼る", async () => {
     const pts = `SELECT 'POINT (${PEAK.lon} ${PEAK.lat - 0.13})' AS SHAPE UNION ALL SELECT 'POINT (${PEAK.lon + 0.01} ${PEAK.lat - 0.13})'`;
     await show(page, [panel(pts, { map: [spec({ draw: "heat" })] })]);
