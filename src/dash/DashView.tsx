@@ -891,7 +891,7 @@ function Board() {
       {st.problems.value.length ? <Notice tone="warn" className="mx-4 mt-2">{st.problems.value.join("\n")}</Notice> : null}
       <div className={cn("flex min-h-0 flex-1", locked && "opacity-60 transition-opacity delay-300")}>
         <Docked where="side" />
-        <div ref={scroller} className="dashScroll min-h-0 min-w-0 flex-1 overflow-auto p-4">
+        <div ref={scroller} className="dashScroll min-h-0 min-w-0 flex-1 overflow-auto bg-board p-4">
           {panels.some((p) => !docked(p)) ? <Grid key={isDark(theme) ? "dark" : "light"} scroller={scroller} room={room} /> : (
             <Note className="py-10 text-center">
               {st.editing.value ? "「パネルを追加」か、SQL の結果の「ダッシュボードに追加」でパネルを作成" : "パネルなし"}

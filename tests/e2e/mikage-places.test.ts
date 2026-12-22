@@ -116,6 +116,8 @@ describe("MIKAGE の部品（地域・チーム・人・イベント）", () => 
     });
     await page.waitForSelector("[role=tree][aria-label=地域] [role=treeitem]", { timeout: 60_000 });
     await settled();
+    // 名前の表（地域・チーム・イベント）を読み終えるまで、木は番号で出ている（「…の読み込み中…」）
+    await page.waitForFunction(() => ![...document.querySelectorAll("section[data-panel]")].some((x) => x.textContent?.includes("の読み込み中…")), null, { timeout: 60_000 });
     expect((await tableRows()).length).toBe(60);
   });
 

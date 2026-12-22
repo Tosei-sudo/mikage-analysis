@@ -157,7 +157,7 @@ function Faces({ o, list, w, h, text }: FitProps) {
 
 const TONES = {
   day: "border-input bg-white text-[#1d2433] dark:bg-[#dfe4ec]",
-  night: "border-[#27324a] bg-[#27324a] text-[#eef1f7] dark:border-border dark:bg-[#0f131b]",
+  night: "border-[#27324a] bg-[#27324a] text-[#eef1f7] dark:border-border dark:bg-[#1c1c1c]",
   plain: "border-input bg-card text-card-foreground",
 };
 

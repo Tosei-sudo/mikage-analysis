@@ -35,7 +35,7 @@ const inks = () => page.evaluate(() => {
     for (let i = 0; i < d.length; i += 4) {
       if (d[i + 3] < 200) continue;
       if (d[i] === 0x5d && d[i + 1] === 0x66 && d[i + 2] === 0x77) n.light++;
-      if (d[i] === 0x9a && d[i + 1] === 0xa3 && d[i + 2] === 0xb2) n.dark++;
+      if (d[i] === 0xb8 && d[i + 1] === 0xb8 && d[i + 2] === 0xb8) n.dark++;
     }
   }
   return n;

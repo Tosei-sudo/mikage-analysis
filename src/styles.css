@@ -43,6 +43,8 @@
   --warning: #9a6200;
   --success: #1b7f3b;
   --page: #f6f7f9;
+  /* ダッシュボードのパネルを並べる所 */
+  --board: #ffffff;
   /* 図（ネットワーク図・グラフ・地図の記号）の色 */
   --surface: #ffffff;
   --edge: rgba(60, 66, 80, 0.28);
@@ -50,65 +52,71 @@
   --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
 }
 
-/* 暗い色: パソコンの設定（ダッシュボードの「明るさ」で .light・.dark に決めたときはそちら） */
+/*
+ * 暗い色: パソコンの設定（ダッシュボードの「明るさ」で .light・.dark に決めたときはそちら）。
+ * ArcGIS のダークテーマ（Calcite）に合わせた無彩色の灰色: 地 #212121・面 #2b2b2b・重なる面 #363636・選択 #2b465f。
+ * 図の色も同じ色相のまま彩度を下げた 8 色（色覚の見分けと #2b2b2b との明るさの差を確かめたもの）
+ */
 @media (prefers-color-scheme: dark) {
   :root:not(.light) {
     color-scheme: dark;
-    --background: #1d2129;
-    --foreground: #e4e7ec;
-    --card: #1d2129;
-    --card-foreground: #e4e7ec;
-    --popover: #252a33;
-    --popover-foreground: #e4e7ec;
-    --primary: #7ea6ff;
-    --primary-foreground: #0d1a33;
-    --secondary: #2a303a;
-    --secondary-foreground: #e4e7ec;
-    --muted: #252a33;
-    --muted-foreground: #9aa3b2;
-    --accent: #23314f;
-    --accent-foreground: #e4e7ec;
-    --destructive: #ff7b7b;
-    --border: #343a46;
-    --input: #3d4452;
-    --ring: #7ea6ff;
-    --warning: #f0b75a;
-    --success: #6fd28f;
-    --page: #15181e;
-    --surface: #191919;
-    --edge: rgba(220, 224, 232, 0.22);
-    --edge-strong: #efefef;
-    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+    --background: #2b2b2b;
+    --foreground: #f0f0f0;
+    --card: #2b2b2b;
+    --card-foreground: #f0f0f0;
+    --popover: #363636;
+    --popover-foreground: #f0f0f0;
+    --primary: #56ade8;
+    --primary-foreground: #141414;
+    --secondary: #404040;
+    --secondary-foreground: #f0f0f0;
+    --muted: #363636;
+    --muted-foreground: #b8b8b8;
+    --accent: #2b465f;
+    --accent-foreground: #f0f0f0;
+    --destructive: #fe7863;
+    --border: #4a4a4a;
+    --input: #616161;
+    --ring: #56ade8;
+    --warning: #f0b05a;
+    --success: #74cf8a;
+    --page: #212121;
+    --board: #212121;
+    --surface: #2b2b2b;
+    --edge: rgba(235, 235, 235, 0.22);
+    --edge-strong: #f0f0f0;
+    --s1: #4c90df; --s2: #dd7445; --s3: #41a78c; --s4: #c8913c; --s5: #d8608e; --s6: #42ab45; --s7: #9b8fe3; --s8: #e17170;
   }
 }
 
 :root.dark {
   color-scheme: dark;
-  --background: #1d2129;
-  --foreground: #e4e7ec;
-  --card: #1d2129;
-  --card-foreground: #e4e7ec;
-  --popover: #252a33;
-  --popover-foreground: #e4e7ec;
-  --primary: #7ea6ff;
-  --primary-foreground: #0d1a33;
-  --secondary: #2a303a;
-  --secondary-foreground: #e4e7ec;
-  --muted: #252a33;
-  --muted-foreground: #9aa3b2;
-  --accent: #23314f;
-  --accent-foreground: #e4e7ec;
-  --destructive: #ff7b7b;
-  --border: #343a46;
-  --input: #3d4452;
-  --ring: #7ea6ff;
-  --warning: #f0b75a;
-  --success: #6fd28f;
-  --page: #15181e;
-  --surface: #191919;
-  --edge: rgba(220, 224, 232, 0.22);
-  --edge-strong: #efefef;
-  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+  --background: #2b2b2b;
+  --foreground: #f0f0f0;
+  --card: #2b2b2b;
+  --card-foreground: #f0f0f0;
+  --popover: #363636;
+  --popover-foreground: #f0f0f0;
+  --primary: #56ade8;
+  --primary-foreground: #141414;
+  --secondary: #404040;
+  --secondary-foreground: #f0f0f0;
+  --muted: #363636;
+  --muted-foreground: #b8b8b8;
+  --accent: #2b465f;
+  --accent-foreground: #f0f0f0;
+  --destructive: #fe7863;
+  --border: #4a4a4a;
+  --input: #616161;
+  --ring: #56ade8;
+  --warning: #f0b05a;
+  --success: #74cf8a;
+  --page: #212121;
+  --board: #212121;
+  --surface: #2b2b2b;
+  --edge: rgba(235, 235, 235, 0.22);
+  --edge-strong: #f0f0f0;
+  --s1: #4c90df; --s2: #dd7445; --s3: #41a78c; --s4: #c8913c; --s5: #d8608e; --s6: #42ab45; --s7: #9b8fe3; --s8: #e17170;
 }
 
 @theme inline {
@@ -139,6 +147,7 @@
   --color-warning: var(--warning);
   --color-success: var(--success);
   --color-page: var(--page);
+  --color-board: var(--board);
   --color-surface: var(--surface);
   /* 地図から選んだカードを一瞬目立たせる */
   --animate-flash: flash 1.2s ease-out;
