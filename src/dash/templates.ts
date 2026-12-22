@@ -1,4 +1,4 @@
-// ひな形: よく使うダッシュボードを一式（データ・つなぐ列・パネル・期間）で作る。表と列の名前は設定ファイルから（属性名を変えていても合う）。
+// テンプレート: よく使うダッシュボードを一式（データ・つなぐ列・パネル・期間）で作る。表と列の名前は設定ファイルから（属性名を変えていても合う）。
 // DOM なし（単体テストが読む）。
 import { SC } from "../core/schema.js";
 import { quoteName } from "../sql/text";
@@ -95,7 +95,7 @@ const MEMBER = "TBL_TAXONOMY_MEMBER";
 const SAT = "TBL_SATELLITE";
 const OUTAGE = "TBL_SATELLITE_OUTAGE";
 const ALIAS = "TBL_SATELLITE_ALIAS";
-// ひな形（A22）で使う表
+// テンプレート（A22）で使う表
 const HISTORY = "TBL_REQUEST_HISTORY";
 const USE = "TBL_FEATURE_USE";
 const TRAINING = "TBL_TRAINING_RESULT";
@@ -489,7 +489,7 @@ FROM ${q(d)} ORDER BY "種別", "衛星"`,
     },
   },
 
-  // ---- MIKAGE の表示のひな形（A22, 2026-12-20）: 自分の記録・撮像率・機能の使われ方・判読の練習の成績・通報記録の確認・撮像予定の採否 ----
+  // ---- MIKAGE の表示のテンプレート（A22, 2026-12-20）: 自分の記録・撮像率・機能の使われ方・判読の練習の成績・通報記録の確認・撮像予定の採否 ----
   {
     id: "mine", title: "自分の記録", needs: [OBS],
     description: "見ている人の観測記録（上の条件「人」の「自分」。保存しても開いた人ごとに変わる）を、日ごと・種類ごと・地図・一覧で。期間（はじめは 30 日）",

@@ -1,4 +1,4 @@
-// 更新の間隔・読み直す間隔・1 つの地図に複数のレイヤー・衛星の位置（部品とひな形）（2026-12-19）。
+// 更新の間隔・読み直す間隔・1 つの地図に複数のレイヤー・衛星の位置（部品とテンプレート）（2026-12-19）。
 import { beforeAll, describe, expect, it } from "vitest";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { Database, setSqlite, type Column } from "../../src/sql/engine";
@@ -126,7 +126,7 @@ function catalog(): Database {
   return d;
 }
 
-describe("衛星の位置（データ「衛星」・地図・ひな形）", () => {
+describe("衛星の位置（データ「衛星」・地図・テンプレート）", () => {
   // 列は作る前に確かめてある（learnColumns）。NORAD 番号の列はない
   const all: TableInfo[] = [
     { name: "TBL_SATELLITE", kind: "TBL_SATELLITE", roles: {}, columns: cols(["SAT_NAME", "SERIES", "SENSOR_TYPE", "SAT_SYSTEM", "TLE_LINE1", "TLE_LINE2"]) },
@@ -208,7 +208,7 @@ describe("衛星の位置（データ「衛星」・地図・ひな形）", () =
     expect(color("OPT-1")).toBe("#f59e0b");
   });
 
-  it("ひな形「衛星の今の位置」: 衛星の条件・地図・一覧（緯度・経度・高度・TLE の元期）。保存の形を通る", () => {
+  it("テンプレート「衛星の今の位置」: 衛星の条件・地図・一覧（緯度・経度・高度・TLE の元期）。保存の形を通る", () => {
     const t = TEMPLATES.find((x) => x.id === "satellites")!;
     expect(t.needs).toEqual(["TBL_SATELLITE"]);
     const m = t.make(new Resolver(all));

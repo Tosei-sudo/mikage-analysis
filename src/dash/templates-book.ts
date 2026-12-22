@@ -1,5 +1,5 @@
-// ひな形の一覧（選ぶ窓 TemplatesDialog.tsx が出す）: 場面ごとの見出し・検索・見取り図（パネルの並び）。
-// ひな形を足すとき: 場面のファイル（templates-work.ts …）に 1 つ書くと、その見出しの下に出る。DOM なし（単体テストが読む）。
+// テンプレートの一覧（選ぶ窓 TemplatesDialog.tsx が出す）: 場面ごとの見出し・検索・見取り図（パネルの並び）。
+// テンプレートを足すとき: 場面のファイル（templates-work.ts …）に 1 つ書くと、その見出しの下に出る。DOM なし（単体テストが読む）。
 import { SC } from "../core/schema.js";
 import { COLS, KIND_LABEL, type Panel, compact, docked } from "./model";
 import { inputPart } from "./inputs";
@@ -26,7 +26,7 @@ const FIRST: Record<TemplateGroup, string[]> = {
 };
 const first = (g: TemplateGroup) => FIRST[g].map((id) => TEMPLATES.find((t) => t.id === id)!);
 
-/** 見出しごとのひな形。 */
+/** 見出しごとのテンプレート。 */
 export const TEMPLATE_BOOK: Record<TemplateGroup, Template[]> = {
   work: [...WORK_TEMPLATES, ...first("work")],
   plan: [...PLAN_TEMPLATES, ...first("plan")],
@@ -66,7 +66,7 @@ export interface TemplatePlan {
 const everyTable = (): TableInfo[] => Object.entries(SC.tables as Record<string, Record<string, string>>).map(([kind, roles]) => ({ name: kind, kind, roles, columns: [] }));
 
 const plans = new Map<string, TemplatePlan>();
-/** ひな形の見取り図（表がすべてそろったときのパネルの並び）。 */
+/** テンプレートの見取り図（表がすべてそろったときのパネルの並び）。 */
 export function planOf(t: Template): TemplatePlan {
   const had = plans.get(t.id);
   if (had) return had;
@@ -87,7 +87,7 @@ export function planOf(t: Template): TemplatePlan {
 /** 比べる形（全角・半角、大文字・小文字、ひらがな・カタカナを問わない）。 */
 const plain = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
 
-/** 検索の言葉（空白で区切ってすべて）に合うひな形を、見出しごとに（名前・説明・中のパネル・見出しの言葉で）。 */
+/** 検索の言葉（空白で区切ってすべて）に合うテンプレートを、見出しごとに（名前・説明・中のパネル・見出しの言葉で）。 */
 export function searchTemplates(text: string): { group: TemplateGroup; label: string; hint: string; list: Template[] }[] {
   const words = plain(text).split(/\s+/).filter(Boolean);
   return TEMPLATE_GROUPS.map(([group, label, hint]) => ({

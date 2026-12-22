@@ -288,7 +288,7 @@ describe("列の見当と保存", () => {
   });
 });
 
-describe("タイムラインのひな形（MIKAGE の表）", () => {
+describe("タイムラインのテンプレート（MIKAGE の表）", () => {
   const all = new Resolver(TL_PRESETS.map((p) => ({ name: p.table, kind: p.table, roles: {}, columns: [] })));
   const blank: Panel = {
     id: "p9", kind: "chart", title: "", x: 0, y: 0, w: 6, h: 5, lang: "sql", text: "", chart: null, map: [], number: null, body: "", script: "", pick: null, data: "", link: "filter",

@@ -1,4 +1,4 @@
-// ひな形を組む小さな部品（templates-*.ts が使う）: MIKAGE の表のデータ、入力・表示の部品のパネル、一覧の問い、パネルの並べ方。
+// テンプレートを組む小さな部品（templates-*.ts が使う）: MIKAGE の表のデータ、入力・表示の部品のパネル、一覧の問い、パネルの並べ方。
 // どれも今ある表と部品の組み合わせ（表は足さない）。DOM なし（単体テストが読む）。
 import { quoteName } from "../sql/text";
 import { CAL_PRESETS, newCalendar, presetOf, presetText } from "./calendar";
@@ -12,7 +12,7 @@ import { viewPart } from "./views";
 const q = quoteName;
 export type At = [number, number, number, number];
 
-// ひな形で使う表
+// テンプレートで使う表
 export const OBS = "TBL_OBSERVATION";
 export const IMG = "TBL_IMAGE_CATALOG";
 export const REQ = "TBL_IMAGING_REQUEST";

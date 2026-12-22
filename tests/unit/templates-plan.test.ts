@@ -1,4 +1,4 @@
-// ひな形「撮像計画」の問い: 今日・明日の撮像と結果、依頼の進み、年間撮像上限の消費・見込み・残り・ペース（MIKAGE から移した src/request/quota.ts と同じ数）。
+// テンプレート「撮像計画」の問い: 今日・明日の撮像と結果、依頼の進み、年間撮像上限の消費・見込み・残り・ペース（MIKAGE から移した src/request/quota.ts と同じ数）。
 import { beforeAll, describe, expect, it } from "vitest";
 import sqlite3InitModule, { type SqlValue } from "@sqlite.org/sqlite-wasm";
 import SCHEMA from "../../src/schema/mikage-schema.json";
@@ -19,7 +19,7 @@ const table = (kind: string): TableInfo => ({ name: kind, kind, roles: {}, colum
 const today = jstDay(Date.now());
 const at = (n: number) => addDays(today, n);
 
-/** ひな形のデータを、表の行（ない表は設定ファイルにない）から読んで、パネルの問いに答えられる形に。 */
+/** テンプレートのデータを、表の行（ない表は設定ファイルにない）から読んで、パネルの問いに答えられる形に。 */
 function open(id: string, tables: Record<string, Row[]>) {
   const made = PLAN_TEMPLATES.find((t) => t.id === id)!.make(new Resolver(Object.keys(tables).map(table)));
   const db = new Database();

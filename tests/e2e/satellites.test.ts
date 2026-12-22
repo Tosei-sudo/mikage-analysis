@@ -70,7 +70,7 @@ afterAll(async () => {
 });
 
 describe("衛星の今の位置", () => {
-  it("ひな形: 衛星の条件・地図（前後 15 分の軌跡と今の位置）・一覧（緯度・経度・高度・TLE の元期）", async () => {
+  it("テンプレート: 衛星の条件・地図（前後 15 分の軌跡と今の位置）・一覧（緯度・経度・高度・TLE の元期）", async () => {
     await page.click("#dashTemplates");
     await page.click(".dashTemplate[data-template=satellites]");
     await page.waitForSelector("section[data-panel=t3]");

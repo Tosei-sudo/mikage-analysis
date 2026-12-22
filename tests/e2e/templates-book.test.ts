@@ -1,4 +1,4 @@
-// ひな形を選ぶ窓（見出し・検索・見取り図）と、場面ごとのひな形（2026-12-22）: 模擬サーバーの表でどのパネルも問えて、押すとほかのパネルが絞られる。
+// テンプレートを選ぶ窓（見出し・検索・見取り図）と、場面ごとのテンプレート（2026-12-22）: 模擬サーバーの表でどのパネルも問えて、押すとほかのパネルが絞られる。
 // MIKAGE の窓口（QGIS_SKYWATCH の analysis_server を MIKAGE なしで立てたもの）から開く。書き込まない。
 // 「撮像計画」は模擬サーバーに今日・明日の撮像を足して試し、終わりに消す（ほかのテストの数を変えない）。
 import { spawn, type ChildProcess } from "node:child_process";
@@ -43,7 +43,7 @@ async function openDialog(): Promise<void> {
   await page.click("#dashTemplates");
   await page.waitForSelector("#templateSearch");
 }
-/** ひな形から作って、データとパネルを問い終えるまで待つ。 */
+/** テンプレートから作って、データとパネルを問い終えるまで待つ。 */
 async function make(id: string): Promise<R> {
   await openDialog();
   await page.click(`.dashTemplate[data-template=${id}]`);
@@ -80,7 +80,7 @@ afterAll(async () => {
   server?.kill();
 });
 
-describe("ひな形を選ぶ窓", () => {
+describe("テンプレートを選ぶ窓", () => {
   it("場面ごとの見出し・見取り図・検索（中の部品の名前でも）。合うものがなければその旨", async () => {
     await openDialog();
     expect(await page.locator("#templateList h3").allInnerTexts()).toEqual([
@@ -92,7 +92,7 @@ describe("ひな形を選ぶ窓", () => {
     await page.fill("#templateSearch", "引き継ぎメモ");
     expect(await page.locator(".dashTemplate").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.template))).toEqual(["shift"]);
     await page.fill("#templateSearch", "ないもの");
-    expect(await page.innerText("#templateList")).toContain("「ないもの」に合うひな形なし");
+    expect(await page.innerText("#templateList")).toContain("「ないもの」に合うテンプレートなし");
     await page.keyboard.press("Escape");
     await page.waitForSelector("#templateSearch", { state: "detached" });
   });
@@ -181,7 +181,7 @@ describe("撮像計画", () => {
       shot("E2E-PLAN-3", day(1), "09:20", "SAR-Y 1", "SAR-Y", "スポットライト", 4), shot("E2E-PLAN-4", day(2), "09:00", "SAR-Y 1", "SAR-Y", "スポットライト", 1),
     ]) });
     await edit(HISTORY, { adds: JSON.stringify([["1", day(0), "撮像済み"], ["3", day(1), null]].map(([n, d, captured]) => ({ attributes: { SHOT_ID: `E2E-PLAN-${n}`, REQ_ID: `E2E-PLAN-${n}`, TARGET_DAY: d, RESULT: "採用", CAPTURED: captured } }))) });
-    // 前のひな形で読んだ表を使い回さないよう、開き直す
+    // 前のテンプレートで読んだ表を使い回さないよう、開き直す
     await page.reload();
     await ready();
   });

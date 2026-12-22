@@ -1,5 +1,5 @@
-// 「ひな形から」の窓: 場面ごとの見出し・検索・パネルの並びの見取り図つきで、ひな形を選んで作る（一覧と検索は templates-book.ts）。
-// 使う表が設定ファイルにないひな形は選べない（理由を出す）。
+// 「テンプレートから」の窓: 場面ごとの見出し・検索・パネルの並びの見取り図つきで、テンプレートを選んで作る（一覧と検索は templates-book.ts）。
+// 使う表が設定ファイルにないテンプレートは選べない（理由を出す）。
 import { useState } from "react";
 import { SearchIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -66,13 +66,13 @@ function Body() {
     <Dialog open onOpenChange={(v) => { if (!v) close(); }}>
       <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-5xl">
         <DialogHeader>
-          <DialogTitle>ひな形から作る</DialogTitle>
+          <DialogTitle>テンプレートから作る</DialogTitle>
           <DialogDescription>データ・パネル・期間の一式を作る（表と列の名前は設定ファイルから）。作ったあとは自由に変えて保存</DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <InputGroup className="h-8 w-72">
             <InputGroupAddon><SearchIcon /></InputGroupAddon>
-            <InputGroupInput id="templateSearch" type="search" placeholder={`ひな形を検索（${ALL_TEMPLATES.length} 個）`} aria-label="ひな形の検索" autoFocus value={text} onChange={(e) => setText(e.target.value)} />
+            <InputGroupInput id="templateSearch" type="search" placeholder={`テンプレートを検索（${ALL_TEMPLATES.length} 個）`} aria-label="テンプレートの検索" autoFocus value={text} onChange={(e) => setText(e.target.value)} />
           </InputGroup>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" aria-hidden>
             {LEGEND.map(([k, label]) => <span key={k} className="flex items-center gap-1"><svg viewBox="0 0 10 10" className="size-2.5"><rect width="10" height="10" rx="2" className={TONE[k]} /></svg>{label}</span>)}
@@ -89,7 +89,7 @@ function Body() {
               </ul>
             </section>
           ))}
-          {found.length ? null : <Note className="py-6 text-center">「{text}」に合うひな形なし</Note>}
+          {found.length ? null : <Note className="py-6 text-center">「{text}」に合うテンプレートなし</Note>}
         </div>
         <DialogFooter><Button variant="outline" onClick={close}>やめる</Button></DialogFooter>
       </DialogContent>

@@ -156,7 +156,7 @@ describe("ダッシュボードの見た目", () => {
     await call("clearPanelLook", "t");
   });
 
-  it("全体: ひな形で画面とパネルの色。ほかの画面では元の色、戻ると同じ。標準で消える", async () => {
+  it("全体: テンプレートで画面とパネルの色。ほかの画面では元の色、戻ると同じ。標準で消える", async () => {
     await pane().getByRole("tab", { name: "全体" }).click();
     await pane().getByRole("radio", { name: "紺" }).click();
     expect(await css("section[data-panel=c]", "background-color")).toBe("rgb(19, 40, 74)");

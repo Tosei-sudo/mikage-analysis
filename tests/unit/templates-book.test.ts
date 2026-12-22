@@ -1,4 +1,4 @@
-// ひな形の一覧（場面ごとの見出し・検索・見取り図）と、場面ごとのひな形の作り: 表がそろったとき・足りないときの両方で、保存の形を通り、
+// テンプレートの一覧（場面ごとの見出し・検索・見取り図）と、場面ごとのテンプレートの作り: 表がそろったとき・足りないときの両方で、保存の形を通り、
 // パネルが重ならず 12 列に収まり、データ・つなぐ列・タブの先が決まっている。
 import { describe, expect, it } from "vitest";
 import SCHEMA from "../../src/schema/mikage-schema.json";
@@ -50,8 +50,8 @@ function check(t: Template, r: Resolver, name: string): void {
   expect(spots(compact(m.panels)), name).toEqual(spots(grid));
 }
 
-describe("ひな形の一覧", () => {
-  it("どのひな形も 1 つの見出しの下に 1 回だけ（名前も重ならない）", () => {
+describe("テンプレートの一覧", () => {
+  it("どのテンプレートも 1 つの見出しの下に 1 回だけ（名前も重ならない）", () => {
     expect(TEMPLATE_GROUPS.map(([, l]) => l)).toEqual(["現場の作業", "撮像計画", "観測と分析", "品質と報告"]);
     expect(new Set(ALL_TEMPLATES.map((t) => t.id)).size).toBe(ALL_TEMPLATES.length);
     expect(new Set(ALL_TEMPLATES.map((t) => t.title)).size).toBe(ALL_TEMPLATES.length);
@@ -82,7 +82,7 @@ describe("ひな形の一覧", () => {
   });
 });
 
-describe("ひな形の作り", () => {
+describe("テンプレートの作り", () => {
   it("表がすべてあるとき・要る表だけのとき・あれば使う表を 1 つずつ抜いたとき", () => {
     for (const t of ALL_TEMPLATES) {
       expect(missing(t, new Resolver(everything)), t.id).toBe("");

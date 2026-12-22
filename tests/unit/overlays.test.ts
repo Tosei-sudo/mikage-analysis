@@ -1,4 +1,4 @@
-// MIKAGE の重ねるレイヤー（2026-12-20）: MIKAGE の表のひな形の SQL と色、ArcGIS Web マップの読み方（URL・レイヤー・レンダラー）。
+// MIKAGE の重ねるレイヤー（2026-12-20）: MIKAGE の表のテンプレートの SQL と色、ArcGIS Web マップの読み方（URL・レイヤー・レンダラー）。
 import { beforeAll, describe, expect, it } from "vitest";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { Database, col, setSqlite } from "../../src/sql/engine";
@@ -15,7 +15,7 @@ beforeAll(async () => {
 const T = (kind: string, roles: Record<string, string> = {}): TableInfo => ({ name: kind, kind, roles, columns: [] });
 const SQ = "POLYGON ((139.7 35.3, 139.71 35.3, 139.71 35.31, 139.7 35.31, 139.7 35.3))";
 
-describe("MIKAGE の表のひな形", () => {
+describe("MIKAGE の表のテンプレート", () => {
   const r = new Resolver(OVERLAYS.map((o) => T(o.table)));
 
   it("どの表も SQL と描き方が作れる（形は SHAPE の WKT、色は MIKAGE と同じ）", () => {
@@ -143,7 +143,7 @@ describe("Web マップの読み方（MIKAGE の core/webmap.py と同じ）", (
   });
 });
 
-describe("画像・判読の鮮度（ひな形）", () => {
+describe("画像・判読の鮮度（テンプレート）", () => {
   it("地名ごとに最後の画像・最後の判読からの日数と古さ（SQLite で実行）", async () => {
     const { TEMPLATES } = await import("../../src/dash/templates");
     const t = TEMPLATES.find((x) => x.id === "freshness")!;

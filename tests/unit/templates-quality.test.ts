@@ -1,4 +1,4 @@
-// ひな形「品質と報告」の問い: 画像の評価の理由を 1 つずつに分けて数える・地名の最後の評価、週のまとめの曜日ごと・撮像率・まとめの文の値。
+// テンプレート「品質と報告」の問い: 画像の評価の理由を 1 つずつに分けて数える・地名の最後の評価、週のまとめの曜日ごと・撮像率・まとめの文の値。
 import { beforeAll, describe, expect, it } from "vitest";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import SCHEMA from "../../src/schema/mikage-schema.json";
