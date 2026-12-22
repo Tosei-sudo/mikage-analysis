@@ -1,14 +1,15 @@
-// 表示の部品「雲量マップ」（設計の文書の A4。MIKAGE の「雲量マップ」ドックと同じ格子・色・時刻の送り方）の中身:
-// 見え方（opts）、予報（サービスの升ごとの予報・MIKAGE の窓口の予報ファイルの格子）を 1 つの形（CloudMapData）に、
-// 1 時刻の格子を地図の行（升の面・雲量・経度・緯度）と塗りに、文字（状況・予報の元・凡例）。DOM なし（単体テストが読む）。
-import { type CloudGridPlaces, type CloudStyle, STYLES, STYLE_LABELS, cloudTimeText, gridPlaces, leadText, styleCss } from "../orbit/cloud-grid";
-import { type CloudForecastConfig, type CloudForecasts, PAST_DAYS, keyOf } from "../orbit/weather";
+// 表示の部品「雲量マップ」（設計の文書の A4。MIKAGE の「雲量マップ」ドックと同じ色・時刻の送り方）の中身:
+// 見え方（opts）、1 時刻の格子を地図の画像に、文字（状況・予報の元・凡例）。予報を読むのは cloud-source.ts。DOM なし（単体テストが読む）。
+import { NO_VALUE, type Raster, type RasterGrid } from "../map/raster";
+import type { LonLatBox } from "../map/world";
+import { type CloudStyle, STYLES, STYLE_LABELS, cloudTimeText, leadText, styleColor, styleCss } from "../orbit/cloud-grid";
+import { GFS_LABEL } from "../orbit/gfs";
+import { type CloudForecastConfig, PAST_DAYS } from "../orbit/weather";
 import { pyRound } from "../request/py";
-import { polygonWkt } from "./view-layers";
 
 /** 見え方（パネルの編集）。 */
 export interface CloudOpts {
-  /** 塗り方（MIKAGE のドックの「表示」）。 */
+  /** 塗り方（MIKAGE のドックの「表示」に、モノクロを足したもの）。 */
   style: CloudStyle;
   /** サービスに聞くとき、今日より前の日数（MIKAGE のドックの「過去分」）。 */
   past: number;
@@ -16,13 +17,13 @@ export interface CloudOpts {
   play: boolean;
 }
 
-export const DEFAULT_CLOUD_OPTS: CloudOpts = { style: "color", past: 0, play: false };
+export const DEFAULT_CLOUD_OPTS: CloudOpts = { style: "mono", past: 0, play: false };
 
 export function cloudOptsOf(opts: Record<string, unknown>): CloudOpts {
   const d = DEFAULT_CLOUD_OPTS;
   const past = typeof opts.past === "number" && Number.isFinite(opts.past) ? Math.max(0, Math.min(PAST_DAYS, Math.trunc(opts.past))) : d.past;
   return {
-    style: opts.style === "white" || opts.style === "color" ? opts.style : d.style,
+    style: typeof opts.style === "string" && Object.hasOwn(STYLES, opts.style) ? (opts.style as CloudStyle) : d.style,
     past,
     play: typeof opts.play === "boolean" ? opts.play : d.play,
   };
@@ -35,92 +36,78 @@ export function cloudOptsValue(o: CloudOpts): Record<string, unknown> {
   return out;
 }
 
-/** 地図に塗る格子の予報（時刻の並びと、点ごと（北の行から・行の中は西から）の時刻ごとの雲量 %。ないところは null）。 */
-export interface CloudMapData extends CloudGridPlaces {
-  /** 予報の名前（設定ファイルの label）。 */
+/** 1 時刻ずつ読む予報の格子（src/dash/cloud-source.ts が作る）。 */
+export interface CloudSource {
+  /** 予報の名前（設定ファイルの label。NOAA は「NOAA GFS」）。 */
   label: string;
   /** 予報ファイルの名前（MIKAGE が読んだもの。サービスは ""）。 */
   file: string;
-  /** 予報を作った時刻（ms。分からなければ NaN）。 */
-  issued: number;
+  /** 予報の元の格子の全体か、地図の表示範囲を最大 20 × 20 点で聞いたものか（点なら取った範囲を box に）。 */
+  whole: boolean;
+  box: LonLatBox | null;
+  grid: RasterGrid;
+  /** 時刻（昇順）と、それぞれの予報を作った時刻（ms。分からなければ NaN）。 */
   times: number[];
-  cover: (number | null)[][];
-  /** 取った範囲（経度・緯度 [西, 南, 東, 北]）。 */
-  box: [number, number, number, number];
+  issued: number[];
+  /** その時刻の格子の名前（読んだものを覚えておく鍵。同じ予報なら読み直しても同じ）。 */
+  key: (index: number) => string;
+  /** その時刻の雲量（升ごとの 0〜100。値なしは 255）。 */
+  read: (index: number) => Promise<Uint8Array>;
 }
 
-const value = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+/** 雲量（%）→ 1 バイト（0〜100 の整数。MIKAGE が格子のファイルに書く値と同じ丸め）。 */
+export const coverByte = (v: number | null | undefined): number => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(100, pyRound(v))) : NO_VALUE);
 
-/** サービスの升ごとの予報 → 格子（時刻は全部の升の時刻を合わせたもの。その時刻の値がない升は null。MIKAGE の write_service_file と同じ）。 */
-export function dataOfForecasts(grid: CloudGridPlaces, forecasts: CloudForecasts, label: string, box: CloudMapData["box"]): CloudMapData {
-  const all = new Set<number>();
-  for (const s of forecasts.values()) for (const t of s.times) if (Number.isFinite(t)) all.add(t);
-  const times = [...all].sort((a, b) => a - b);
-  const cover = gridPlaces(grid).map((p) => {
-    const s = forecasts.get(keyOf(p));
-    if (!s) return times.map(() => null);
-    const at = new Map<number, number>();
-    s.times.forEach((t, i) => at.set(t, s.cover[i]));
-    return times.map((t) => value(at.get(t)));
-  });
-  return { ...grid, label, file: "", issued: forecasts.issued ?? NaN, times, cover, box };
+/** 塗り方の色の表（値 0〜255 → 色。値なしは透明）。 */
+export function rasterColors(style: CloudStyle): Uint8Array {
+  const out = new Uint8Array(1024);
+  for (let v = 0; v < NO_VALUE; v++) out.set(styleColor(style, v), v * 4);
+  return out;
 }
 
-/** MIKAGE の窓口（cloud_map の grid）の答え → 格子（形が違えば理由を投げる）。 */
-export function dataOfWindow(answer: unknown, box: CloudMapData["box"]): CloudMapData {
-  const a = answer as Record<string, unknown> | null;
-  const nums = (v: unknown): v is number[] => Array.isArray(v) && v.every((x) => typeof x === "number" && Number.isFinite(x));
-  if (!a || typeof a !== "object" || typeof a.step !== "number" || !nums(a.lons) || !nums(a.lats) || !nums(a.times) || !Array.isArray(a.cover)
-    || a.cover.length !== a.lons.length * a.lats.length) throw new Error("MIKAGE の雲量の格子の形が違う（MIKAGE を更新）");
-  const times = a.times;
-  const cover = (a.cover as unknown[]).map((row) => times.map((_, i) => (Array.isArray(row) ? value(row[i]) : null)));
-  return {
-    step: a.step, lons: a.lons, lats: a.lats, label: typeof a.label === "string" ? a.label : "", file: typeof a.file === "string" ? a.file : "",
-    issued: value(a.issued) ?? NaN, times, cover, box,
-  };
-}
-
-/** 1 時刻の地図の行（升の面・雲量・経度・緯度。値のない升は出さない）と塗り。雲量は 0〜100 の整数（MIKAGE が格子のファイルに書く値）。 */
-export function cellRows(data: CloudMapData, index: number, style: CloudStyle): { columns: string[]; rows: unknown[][]; fills: string[] } {
-  const rows: unknown[][] = [];
-  const fills: string[] = [];
-  const h = data.step / 2;
-  const w = data.lons.length;
-  data.cover.forEach((values, k) => {
-    const v = values[index];
-    if (v === null || v === undefined) return;
-    const lon = data.lons[k % w];
-    const lat = data.lats[Math.floor(k / w)];
-    const s = Math.max(-90, lat - h);
-    const n = Math.min(90, lat + h);
-    const pct = Math.max(0, Math.min(100, pyRound(v)));
-    rows.push([polygonWkt([[[lon - h, s], [lon + h, s], [lon + h, n], [lon - h, n]]]), pct, lon, lat]);
-    fills.push(styleCss(style, pct));
-  });
-  return { columns: ["SHAPE", "雲量（%）", "経度", "緯度"], rows, fills };
-}
+/** 1 時刻の格子の画像。 */
+export const rasterOf = (grid: RasterGrid, values: Uint8Array, style: CloudStyle): Raster => ({ ...grid, values, colors: rasterColors(style), name: "雲量（%）" });
 
 /** 時刻の文字（「2026-11-08 06:00 UTC（日本時間 15:00）・予報 +6 h」。MIKAGE のドックと同じ）。 */
-export function frameText(data: CloudMapData, index: number): string {
-  const t = data.times[index];
+export function frameText(source: Pick<CloudSource, "times" | "issued">, index: number): string {
+  const t = source.times[index];
   if (t === undefined) return "";
-  const lead = leadText(t, data.issued);
+  const lead = leadText(t, source.issued[index]);
   return cloudTimeText(t) + (lead ? `・${lead}` : "");
 }
 
-/** 取った格子の様子（「Open-Meteo: 9 × 7 点（0.25° 間隔）・384 時刻」。MIKAGE のドックと同じ。ファイルは名前と予報の作成）。 */
-export function statusText(data: CloudMapData): string {
-  let text = `${data.label}${data.file ? `（${data.file}）` : ""}: ${data.lons.length} × ${data.lats.length} 点（${data.step}° 間隔）・${data.times.length} 時刻`;
-  if (Number.isFinite(data.issued)) text += `・予報の作成 ${cloudTimeText(data.issued, "utc")}`;
+const degrees = (v: number) => String(Math.round(Math.abs(v) * 1e4) / 1e4);
+
+/** 取った格子の様子（「NOAA GFS: 1440 × 721 升（0.25° 間隔）・209 時刻・予報の作成 …」。ファイルは名前も）。 */
+export function statusText(source: CloudSource): string {
+  const { grid, times, issued } = source;
+  const step = degrees(grid.dx) === degrees(grid.dy) ? degrees(grid.dx) : `${degrees(grid.dx)} × ${degrees(grid.dy)}`;
+  let text = `${source.label}${source.file ? `（${source.file}）` : ""}: ${grid.width} × ${grid.height} ${source.whole ? "升" : "点"}（${step}° 間隔）・${times.length} 時刻`;
+  const last = issued[issued.length - 1];
+  if (Number.isFinite(last)) text += `・予報の作成 ${cloudTimeText(last, "utc")}`;
   return text;
 }
 
-/** 予報の元（MIKAGE のドックの文。window: MIKAGE から開いた）。 */
-export function sourceText(config: CloudForecastConfig | null, window: boolean): string {
+/** 予報の読み方: MIKAGE が読む予報ファイル・NOAA の GFS（既定のサービス Open-Meteo の代わりに元の格子を）・組織の予報サービス（点で聞く）。 */
+export type CloudWay = "file" | "gfs" | "points";
+export function wayOf(config: CloudForecastConfig): CloudWay {
+  if (!config.url) return "file";
+  try {
+    return /(^|\.)open-meteo\.com$/i.test(new URL(config.url).hostname) ? "gfs" : "points";
+  } catch {
+    return "points";
+  }
+}
+
+const POINTS = "地図の表示範囲を最大 20 × 20 点で取得";
+
+/** 予報の元（window: MIKAGE から開いた。way: 今の読み方（NOAA に届かないときは点に替わる）。 */
+export function sourceText(config: CloudForecastConfig | null, window: boolean, way: CloudWay | null = config && wayOf(config)): string {
   if (!config) return "雲量予報は使わない（組織の設定）";
-  if (config.url) return `${config.label}（地図の表示範囲を最大 20 × 20 点で取得）`;
+  if (way === "gfs") return `${GFS_LABEL}（予報の元の格子 0.25° のまま、世界全体）`;
+  if (way === "points") return `${config.label}（${POINTS}）`;
   return window
-    ? `${config.label}: 予報ファイル（MIKAGE が読む。地図の表示範囲を最大 20 × 20 点で取得）`
+    ? `${config.label}: 予報ファイル（MIKAGE が読む。元の格子のまま、ファイルの全体）`
     : `${config.label}: 予報ファイルは MIKAGE から開いたときだけ（MIKAGE の「解析・処理 ▸ 統合データ分析（ブラウザ）」から開く）`;
 }
 
@@ -136,10 +123,10 @@ export const styleLabel = (style: CloudStyle): string => STYLE_LABELS[style];
 export const legendItems = (style: CloudStyle): [string, string][] => STYLES[style].map(([v]) => [styleCss(style, v), `雲量 ${v} %`]);
 
 /** 今の地図の範囲が、取った範囲から外れたか（半分以上がはみ出す・大きさが 4 倍以上違う）。 */
-export function movedAway(got: CloudMapData["box"], now: CloudMapData["box"] | null): boolean {
+export function movedAway(got: LonLatBox, now: LonLatBox | null): boolean {
   if (!now) return false;
-  const area = (b: CloudMapData["box"]) => Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]);
-  const inter: CloudMapData["box"] = [Math.max(got[0], now[0]), Math.max(got[1], now[1]), Math.min(got[2], now[2]), Math.min(got[3], now[3])];
+  const area = (b: LonLatBox) => Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]);
+  const inter: LonLatBox = [Math.max(got[0], now[0]), Math.max(got[1], now[1]), Math.min(got[2], now[2]), Math.min(got[3], now[3])];
   const a = area(now);
   const g = area(got);
   if (!(a > 0 && g > 0)) return false;

@@ -18,7 +18,7 @@ import { Styles, colorsOf, ink, recordStyle, rgba, surface } from "../map/record
 import type { LayerSpec } from "../map/spec";
 import { WORLD } from "../map/world";
 import { symbolOf } from "../ui/map/ctl";
-import { type DrapedLayer, drapedLayer } from "./drape";
+import { type Draped, type DrapedLayer, drapedLayer } from "./drape";
 import { type Frame, toLocal } from "./frame";
 import { Faces, type P3, type Seg, area, curtain, split, cross, partsOf } from "./forms";
 import { FaceSet, LineSet, MarkSet, type Screen, type Sheet } from "./gl";
@@ -515,6 +515,7 @@ export class Layers3d {
         if (spec.draw !== "grid") g.legend.push({ name: name(spec.name), items: input.legend ?? (quick?.note ? [...built.scale.legend, ["transparent", quick.note]] : built.scale.legend) });
         g.layers.push(new Layer3d(this.st, spec, () => g.input, (row) => this.flashOn && Boolean(this.flashing.get(input.key)?.has(row)), features, built.sizeRange, color, () => quick));
       }
+      if (input.raster) g.legend.push({ name: input.title ?? "", items: input.legend ?? [] });
       return g;
     });
   }
@@ -524,8 +525,10 @@ export class Layers3d {
   }
 
   /** 地面に貼る層（下から）。 */
-  draped(): DrapedLayer[] {
-    return [...this.layers()].flatMap(([, l]) => (l.draped ? [l.draped] : []));
+  draped(): Draped[] {
+    return [...this.groups].flatMap(([key, g]): Draped[] => [
+      ...(g.input.raster ? [{ raster: g.input.raster, key }] : []), ...g.layers.flatMap((l) => (l.draped ? [l.draped] : [])),
+    ]);
   }
   tags(): Tag[] {
     return [...this.layers()].flatMap(([, l]) => l.tags);

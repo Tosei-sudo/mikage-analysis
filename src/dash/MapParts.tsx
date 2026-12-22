@@ -2,6 +2,7 @@
 import { signal } from "@preact/signals-react";
 import { LayersIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@/components/ui/dropdown-menu";
 import { Note } from "@/components/app";
 import { heatCss } from "../map/heat";
@@ -46,7 +47,7 @@ export function MapLegend({ groups }: { groups: LegendGroup[] }) {
           {g.heat ? (
             <div className="flex items-center gap-1"><span>少</span><span className="h-2 w-20 rounded-sm" style={{ background: heatCss() }} /><span>多</span></div>
           ) : g.items.map(([c, l], k) => (
-            <div key={k} className="flex items-center gap-1.5"><span className="size-2.5 shrink-0 rounded-sm" style={{ background: c }} /><span className="overflow-hidden text-ellipsis whitespace-nowrap">{l}</span></div>
+            <div key={k} className="flex items-center gap-1.5"><span className={cn("size-2.5 shrink-0 rounded-sm", c !== "transparent" && "outline -outline-offset-1 outline-foreground/20")} style={{ background: c }} /><span className="overflow-hidden text-ellipsis whitespace-nowrap">{l}</span></div>
           ))}
         </div>
       ))}

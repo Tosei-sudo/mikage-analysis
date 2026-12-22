@@ -12,6 +12,7 @@ import type { View3d } from "../dash/model";
 import type { Hit, LegendGroup, MapInput } from "../dash/panel-map";
 import type { BaseMap } from "../map/basemap";
 import { gpuName, isRealGpu } from "../map/gpu";
+import { recordOf } from "../map/raster";
 import { WORLD, nearTo } from "../map/world";
 import { Buildings } from "./buildings";
 import { Drapes } from "./drape";
@@ -203,14 +204,14 @@ export class Map3d {
     const b = got.building;
     if (got.hit) {
       const input = this.layers.inputOf(got.hit.key);
-      const row = input?.data.rows[got.hit.row];
-      if (input && row) {
+      const found = input ? recordOf(input, got.hit.row) : null;
+      if (input && found) {
         const label = input.looks?.[got.hit.row]?.label ?? input.title;
         if (label) lines.push(label);
-        for (const [i, c] of input.data.columns.entries()) {
+        for (const [i, c] of found.columns.entries()) {
           if (/^SHAPE$/i.test(c)) continue;
           if (lines.length > 6) break;
-          const v = row[i];
+          const v = found.row[i];
           const t = v === null || v === undefined ? "" : String(v);
           lines.push(`${c}: ${t.length > 40 ? `${t.slice(0, 40)}…` : t}`);
         }
@@ -635,10 +636,8 @@ export class Map3d {
     if (house && th <= tg * 1.001 + 0.5) return { hit: this.linked.get(house.b.id) ?? null, building: house.b };
     if (!land) return null;
     const [mx, my] = toMap(this.frame, land.x, land.y);
-    const f = new Drapes(this.layers.draped()).at(mx, my, (tg * this.perPx * 5) / this.frame.k);
-    if (!f) return null;
-    const rows = f.get("rows") as number[] | undefined;
-    return { hit: { key: f.get("g") as string, row: rows ? rows[0] : (f.get("row") as number) }, building: null };
+    const hit = new Drapes(this.layers.draped()).at(mx, my, (tg * this.perPx * 5) / this.frame.k);
+    return hit ? { hit, building: null } : null;
   }
 
   /** 様子（テスト・計測）: 読み待ちのタイル、棟数、ラベル。 */

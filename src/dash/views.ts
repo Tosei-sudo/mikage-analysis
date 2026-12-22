@@ -62,7 +62,7 @@ export const VIEW_PARTS: ViewPart[] = [
   { id: "sky", label: "天空図", hint: "見通しの対象から見た空（上が北・中心が真上）に、窓（点が見える方向）と期間の撮像機会（窓に入る回・外の回）を。MIKAGE の見通しと同じ計算（MIKAGE が計算）", group: "plan", size: [7, 8], mikage: true, target: { word: "見通しの対象", kind: "TBL_SIGHT_TARGET", role: "id", guesses: ["TARGET_ID"], most: 1, optional: false, names: ["TARGET_NAME"] } },
   { id: "limit_sim", label: "上限シミュレーション", hint: "システムの 1 日の上限・使うシステムを変えると、今後の日に枠超過・次のシステムへ回送・期限切れが何件か（MIKAGE の「上限シミュレーション」と同じ計算。台帳には書かない）。期限切れの依頼を押すと選択", group: "plan", size: [10, 11], mikage: false, target: requestTarget(5000, { scope: true }) },
   { id: "hard_requests", label: "撮れそうにない依頼", hint: "期間内1回の依頼ごとに、期限までに採用になる見込み（設定の上限で期限まで試算）。期限切れになる依頼を赤で先頭に。押すと選択（撮像依頼の詳細で直す）。ほかのパネルの選択で絞る", group: "plan", size: [7, 10], mikage: false, target: requestTarget(5000, { scope: true }) },
-  { id: "cloud_map", label: "雲量マップ", hint: "地図のパネルの表示範囲に雲量の予報を色で重ねる（最大 20 × 20 点）。スライダー・前後・再生・今で時刻を送る（MIKAGE の雲量マップと同じ。予報ファイルは MIKAGE から開いたとき）", group: "plan", size: [4, 4], mikage: false, target: null },
+  { id: "cloud_map", label: "雲量マップ", hint: "地図・3D マップのパネルに、雲量の予報を元の格子（0.25° など）のまま色で重ねる。スライダー・前後・再生・今で時刻を送る（MIKAGE の雲量マップと同じ。予報ファイルは MIKAGE から開いたとき）", group: "plan", size: [4, 4], mikage: false, target: null },
 
   // 画像と地図
   { id: "image_view", label: "画像を見る", hint: "選んだ画像（QGIS で開いている画像も）を地図に。MIKAGE の画像補正・2 時期のスワイプ・押した点（範囲）のスペクトルのグラフ・影から高さ（MIKAGE が GDAL で読む。NITF・SICD も）", group: "image", size: [9, 12], mikage: true, target: { ...imageTarget(50), optional: true } },
