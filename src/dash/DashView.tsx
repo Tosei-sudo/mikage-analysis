@@ -8,7 +8,7 @@ import {
 // 段 3 の入力の部品のアイコン
 import { CameraIcon, FilePenLineIcon, MegaphoneIcon, SatelliteDishIcon } from "lucide-react";
 import { FileOutputIcon, FileTextIcon, GaugeIcon, KanbanIcon, LandPlotIcon } from "lucide-react"; // 入力の部品（追加）
-import { FerrisWheelIcon } from "lucide-react"; // 隠し部品
+import { FenceIcon, FerrisWheelIcon } from "lucide-react"; // 隠し部品
 import { CalendarDaysIcon } from "lucide-react"; // カレンダー
 import { CogIcon, GitCompareArrowsIcon, LayersIcon, RadarIcon, TrendingUpIcon } from "lucide-react"; // 観測記録の分析・重ねるレイヤー
 import { MapIcon } from "lucide-react"; // 画像のクイックルック
@@ -55,7 +55,8 @@ import { BookOpenTextIcon, StampIcon } from "lucide-react"; // 入力の部品�
 import { CardBody, PresenceBody } from "./ObsPanels";
 import { ChangeBody, TrendBody, UnusualBody } from "./ObsAnalysis";
 import { PartsBody } from "./PartsPanel";
-import { RouletteBody, blankRoulette, rouletteShown } from "./RoulettePanel";
+import { AmidaBody, blankAmida } from "./AmidaPanel";
+import { RouletteBody, blankRoulette, secretShown } from "./RoulettePanel";
 import { CalendarBody } from "./CalendarPanel";
 import { CalendarAddDialog, calendarAddOpen } from "./CalendarFields";
 import { OverlayAddDialog, overlayAddOpen } from "./OverlayFields"; // MIKAGE の重ねるレイヤー
@@ -256,8 +257,9 @@ function PanelBody({ p, docked = "" }: { p: Panel; docked?: "" | "top" | "side" 
   if (p.kind === "input") return <InputBody p={p} r={r} />;
   // 表示の部品（問いなし・行なしも部品が出す）
   if (p.kind === "view") return <ViewBody p={p} r={r} />;
-  // ルーレット（手で書いた候補は問いなし）
+  // ルーレット・あみだくじ（手で書いた候補は問いなし）
   if (p.kind === "roulette") return <RouletteBody p={p} r={r} />;
+  if (p.kind === "amida") return <AmidaBody p={p} r={r} />;
   if (p.kind === "text" && !p.text.trim()) return <TextBody p={p} />;
   // 決めた候補・共通の条件に入れる範囲は、問いなしで出す
   if (p.kind === "selector" && (!p.text.trim() || docked)) return <SelectorBody p={p} r={r} docked={docked} />;
@@ -336,6 +338,7 @@ function KindBody({ p, a, r }: { p: Panel; a: Answer; r: st.PanelResult }) {
     case "input": return <InputBody p={p} r={r} />;
     case "view": return <ViewBody p={p} r={r} />;
     case "roulette": return <RouletteBody p={p} r={r} />;
+    case "amida": return <AmidaBody p={p} r={r} />;
     case "calendar": return <CalendarBody p={p} a={a} r={r} />;
     case "obsTrend": return <TrendBody p={p} a={a} r={r} />;
     case "obsUnusual": return <UnusualBody p={p} a={a} r={r} />;
@@ -660,11 +663,14 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
                   {{ presence: <CalendarRangeIcon />, card: <IdCardIcon />, map: <MapPinIcon />, obsTrend: <TrendingUpIcon />, obsUnusual: <RadarIcon />, obsChange: <GitCompareArrowsIcon />, obsParts: <CogIcon /> }[k]}{label}
                 </DropdownMenuItem>
               ))}
-              {rouletteShown.value ? (
+              {secretShown.value ? (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem id="addRoulette" title="候補（手で書く・データの列）から 1 つを回して決める" onSelect={() => { st.editorPanel.value = blankRoulette(); }}>
                     <FerrisWheelIcon />ルーレット（隠し部品）
+                  </DropdownMenuItem>
+                  <DropdownMenuItem id="addAmida" title="参加者（手で書く・データの列）と結果を線で結び、たどって決める" onSelect={() => { st.editorPanel.value = blankAmida(); }}>
+                    <FenceIcon />あみだくじ（隠し部品）
                   </DropdownMenuItem>
                 </>
               ) : null}
@@ -802,18 +808,18 @@ function Board() {
     window.addEventListener("keydown", on, true);
     return () => window.removeEventListener("keydown", on, true);
   }, []);
-  // 隠し部品: 編集中に ↑↑↓↓←→←→BA で「パネルを追加」にルーレットを出す（ページを開いている間だけ。dash/roulette.ts）
+  // 隠し部品: 編集中に ↑↑↓↓←→←→BA で「パネルを追加」にルーレットとあみだくじを出す（ページを開いている間だけ。dash/roulette.ts）
   useEffect(() => {
     let typed: string[] = [];
     const on = (e: KeyboardEvent) => {
-      if (!st.editing.peek() || rouletteShown.peek() || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!st.editing.peek() || secretShown.peek() || e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
       if (t?.closest("input,textarea,select,[contenteditable=true]") || document.querySelector("[role=dialog],[role=menu]")) return;
       const s = secretStep(typed, e.code);
       typed = s.typed;
       if (!s.open) return;
-      rouletteShown.value = true;
-      status("隠し部品「ルーレット」を「パネルを追加」に表示（この画面を開いている間だけ）");
+      secretShown.value = true;
+      status("隠し部品「ルーレット」「あみだくじ」を「パネルを追加」に表示（この画面を開いている間だけ）");
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);

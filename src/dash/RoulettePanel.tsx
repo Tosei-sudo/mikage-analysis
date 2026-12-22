@@ -17,8 +17,8 @@ import {
 } from "./roulette";
 import * as st from "./state";
 
-/** 隠しコマンドで「パネルを追加」に出した（ページを開いている間だけ。ブラウザには残さない）。 */
-export const rouletteShown = signal(false);
+/** 隠しコマンドで隠し部品（ルーレット・あみだくじ）を「パネルを追加」に出した（ページを開いている間だけ。ブラウザには残さない）。 */
+export const secretShown = signal(false);
 
 /** 回したあとの様子（パネルごと。最大化・編集の切り替えで描き直しても残す。画面の中だけ）。 */
 interface Spun {
@@ -275,8 +275,8 @@ export function RouletteBody({ p, r }: { p: Panel; r: st.PanelResult | undefined
   );
 }
 
-/** 紙吹雪（止まったときに少しだけ。動きを減らす設定では出さない: styles.css の .rouletteBit）。 */
-function Confetti({ size }: { size: number }) {
+/** 紙吹雪（あみだくじも使う。止まったときに少しだけ。動きを減らす設定では出さない: styles.css の .rouletteBit）。 */
+export function Confetti({ size }: { size: number }) {
   const bits = useMemo(() => Array.from({ length: 36 }, (_x, i) => {
     const r = () => fairRandom();
     return {

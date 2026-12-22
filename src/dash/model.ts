@@ -20,6 +20,7 @@ import { type SpatialSpec, spatialAgg, spatialOf, spatialSql } from "./spatial";
 import { type TimebarSpec, timebarOf } from "./timebar";
 import type { WebMapRef } from "./webmap";
 import { type MasterCardKind, type MasterCardSpec, MASTER_CARDS } from "./master-cards";
+import { type AmidaSpec, amidaOf, amidaSql } from "./amida";
 import { type RouletteSpec, rouletteOf, rouletteSql } from "./roulette";
 import { type CalCols, type CalendarSpec, calColsOf, calendarOf } from "./calendar";
 
@@ -62,18 +63,18 @@ const secondsOf = (v: unknown, list: readonly number[]): number => (typeof v ===
 /** MIKAGE の統合データ分析のポート（設定ファイルの analysisPort の既定。MIKAGE の core/config.py ANALYSIS_PORT と同じ）。 */
 export const DEFAULT_PORT = 47632;
 
-export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "text" | "selector" | "goal" | "presence" | "card" | "satStatus" | "imageCards" | "input" | "roulette" | "calendar" | "view"
+export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "text" | "selector" | "goal" | "presence" | "card" | "satStatus" | "imageCards" | "input" | "roulette" | "amida" | "calendar" | "view"
   | "obsTrend" | "obsUnusual" | "obsChange" | "obsParts" | "masterCard";
 export const PANEL_KINDS: [PanelKind, string][] = [
   ["number", "数値"], ["gauge", "ゲージ"], ["table", "表"], ["list", "リスト"], ["details", "詳細"], ["chart", "グラフ"], ["map", "地図"], ["calendar", "カレンダー"], ["text", "文字"], ["selector", "条件"],
   ["goal", "目標・見通し"], ["presence", "動静表（MIKAGE）"], ["card", "個体・分類のカード（MIKAGE）"],
   ["satStatus", "衛星の状況（MIKAGE）"], ["imageCards", "画像のカード（MIKAGE）"], ["input", "入力（MIKAGE）"], ["view", "表示（MIKAGE）"],
-  ["roulette", "ルーレット"],
+  ["roulette", "ルーレット"], ["amida", "あみだくじ"],
   ["obsTrend", "活動の推移（MIKAGE）"], ["obsUnusual", "いつもと違う動き（MIKAGE）"], ["obsChange", "2 時期の変化（MIKAGE）"], ["obsParts", "可動部（MIKAGE）"],
   ["masterCard", "基礎情報のカード（MIKAGE）"],
 ];
 /** 隠し部品（「パネルを追加」に出すのは隠しコマンドのあと。種類の切り替えにも出さない。dash/roulette.ts）。 */
-export const HIDDEN_KINDS = new Set<PanelKind>(["roulette"]);
+export const HIDDEN_KINDS = new Set<PanelKind>(["roulette", "amida"]);
 /** MIKAGE の観測記録の見方のパネル（「パネルを追加 ▸ MIKAGE」から。汎用の一覧には出さない）。 */
 export const OBS_KINDS = new Set<PanelKind>(["presence", "card", "obsTrend", "obsUnusual", "obsChange", "obsParts"]);
 /** MIKAGE の見せ方の部品（「パネルを追加 ▸ MIKAGE」から。問いは部品が作り、「項目と値を選ぶ」はない。汎用の一覧には出さない）。 */
@@ -398,6 +399,8 @@ export interface Panel {
   view?: ViewSpec | null;
   /** ルーレットの候補と回し方（隠し部品。dash/roulette.ts）。 */
   roulette?: RouletteSpec | null;
+  /** あみだくじの参加者と結果（隠し部品。dash/amida.ts）。 */
+  amida?: AmidaSpec | null;
   /** カレンダーの列と見え方（カレンダーのパネル。重ねるレイヤーは layers の cal。dash/calendar.ts）。 */
   calendar?: CalendarSpec | null;
   /** 基礎情報のカードの種類と鍵の列（dash/master-cards.ts）。 */
@@ -544,7 +547,7 @@ const int = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "nu
 /** 既定の大きさ（列・段）。 */
 export const DEFAULT_SIZE: Record<PanelKind, [number, number]> = {
   number: [3, 2], gauge: [3, 3], table: [6, 5], list: [4, 6], details: [4, 5], chart: [6, 5], map: [6, 6], text: [4, 2], selector: [3, 2], goal: [4, 4], presence: [8, 6], card: [4, 6],
-  satStatus: [6, 7], imageCards: [8, 8], input: [5, 7], roulette: [4, 7], calendar: [8, 8], view: [6, 7],
+  satStatus: [6, 7], imageCards: [8, 8], input: [5, 7], roulette: [4, 7], amida: [5, 7], calendar: [8, 8], view: [6, 7],
   obsTrend: [6, 6], obsUnusual: [5, 6], obsChange: [6, 6], obsParts: [8, 6], masterCard: [6, 7],
 };
 
@@ -579,17 +582,20 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
   const link = LINK_MODES.some(([k]) => k === v.link) ? (v.link as LinkMode) : defaultLink(kind);
   const layers = LAYERED.has(kind) && Array.isArray(v.layers) ? layersOf(v.layers, problems, kind) : [];
   const roulette = kind === "roulette" ? rouletteOf(v.roulette) : null;
+  const amida = kind === "amida" ? amidaOf(v.amida) : null;
+  // 隠し部品の問いは決め方から作り直す（データの列から のときだけ）
+  const lot = roulette ?? amida;
+  const lotSql = roulette ? rouletteSql(data, roulette) : amida ? amidaSql(data, amida) : "";
   return {
     // レイヤーの区切り（~）は id に使わない
     id: str(v.id, "", 64).replaceAll(LAYER_SEP, "_") || `p${i + 1}`, kind, title: str(v.title, "", 200),
     x: int(v.x, 0, 0, COLS - w), y: int(v.y, 0, 0, 10_000), w, h: int(v.h, dh, 1, 40),
-    lang: v.lang === "sparql" && !roulette ? "sparql" : "sql",
-    // ルーレットの問いは決め方から作り直す（データの列から のときだけ）
-    text: roulette ? (roulette.from === "data" && isDataName(data) ? rouletteSql(data, roulette) : "") : str(v.text),
+    lang: v.lang === "sparql" && !lot ? "sparql" : "sql",
+    text: lot ? (lot.from === "data" && isDataName(data) ? lotSql : "") : str(v.text),
     chart: entry?.chart ?? null, map: entry?.map ?? [],
     number: n ? numberOf(n) : null,
     body: str(v.body, "", MAX_BODY), script: str(v.script, "", MAX_SCRIPT), pick,
-    data: isDataName(data) && roulette?.from !== "hand" ? data : "", link: roulette && link === "highlight" ? "filter" : link, build: roulette ? null : buildOf(v.build),
+    data: isDataName(data) && lot?.from !== "hand" ? data : "", link: lot && link === "highlight" ? "filter" : link, build: lot ? null : buildOf(v.build),
     ...(kind === "gauge" ? { gauge: gaugeOf(v.gauge) } : {}),
     ...(kind === "list" ? { list: listOf(v.list) } : {}),
     ...(kind === "selector" ? { selector: selectorOf(v.selector), dock: DOCKS.some(([k]) => k === v.dock) ? (v.dock as Dock) : "" } : {}),
@@ -609,6 +615,7 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
     ...(kind === "view" ? { view: viewSpecOf(v.view) } : {}),
     ...(kind === "masterCard" ? { masterCard: masterCardOf(v.masterCard) } : {}),
     ...(roulette ? { roulette } : {}),
+    ...(amida ? { amida } : {}),
     ...(kind === "calendar" ? { calendar: calendarOf(v.calendar) } : {}),
   };
 }

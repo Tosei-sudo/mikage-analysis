@@ -38,6 +38,7 @@ import { type DataLink, autoLinks, guessKey, guessLinkColumns, isDataName } from
 import { SCRIPT_EXAMPLES, SCRIPT_MS } from "./script";
 import * as st from "./state";
 import { DrawFields, LayersFields, RELOAD_NOTE, ReloadSelect, TICK_NOTE, TickSelect } from "./LayerFields";
+import { AmidaEditor } from "./AmidaPanel";
 import { RouletteEditor } from "./RoulettePanel";
 import { CalendarFields } from "./CalendarFields";
 import { newCalendar } from "./calendar";
@@ -80,8 +81,9 @@ export function PanelEditor() {
     setTrial("");
     setAnswer(answerOf(open));
   }, [open]);
-  // 隠し部品のルーレットは専用の窓
+  // 隠し部品のルーレット・あみだくじは専用の窓
   if (open?.kind === "roulette") return <RouletteEditor key={open.id} open={open} />;
+  if (open?.kind === "amida") return <AmidaEditor key={open.id} open={open} />;
   if (!open || !p) return null;
   const columns = answer?.columns ?? [];
   const set = (patch: Partial<Panel>) => setP({ ...p, ...patch });
