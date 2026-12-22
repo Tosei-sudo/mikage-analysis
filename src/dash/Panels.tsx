@@ -22,6 +22,7 @@ import { recordOf } from "../map/raster";
 import { PanelMap, baseProblem, type Hit, type LegendGroup, type MapInput, type MapSeat, type MapTool } from "./panel-map";
 import * as dr from "./drawn";
 import { BaseItems, MapLegend, MapNotes, MapPopup, MapTip, useBase } from "./MapParts";
+import { SkyText } from "./SkyText";
 import { NONE, pickedRows, useLooks, useMapInputs } from "./map-inputs";
 import { TablePanel } from "./TablePanel";
 import { rowObjects } from "./script";
@@ -99,7 +100,7 @@ export function NumberBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResul
       <div className="flex max-w-full items-center gap-[min(0.5rem,4cqh)]">
         {Icon ? <Icon className="size-[clamp(1rem,36cqh,2rem)] shrink-0" style={{ color }} aria-hidden /> : null}
         <div className="number max-w-full overflow-hidden text-[clamp(1rem,46cqh,2.25rem)] leading-tight font-semibold tabular-nums text-ellipsis whitespace-nowrap" style={{ color }} title={cellText(value)}>
-          {look?.text ?? middle}
+          <SkyText text={look?.text ?? middle} />
         </div>
       </div>
       <div className="numberSub mt-[min(0.25rem,3cqh)] max-w-full overflow-hidden text-[clamp(0.625rem,17cqh,0.75rem)] text-ellipsis whitespace-nowrap text-muted-foreground" style={subStyle}>
@@ -453,8 +454,8 @@ export function TextBody({ p, a }: { p: Panel; a?: Answer }) {
   let list: string[] = [];
   let para: string[] = [];
   const flush = () => {
-    if (list.length) blocks.push(<ul key={blocks.length} className="ml-5 list-disc">{list.map((t, i) => <li key={i}>{t}</li>)}</ul>);
-    if (para.length) blocks.push(<p key={blocks.length} className="whitespace-pre-wrap">{para.join("\n")}</p>);
+    if (list.length) blocks.push(<ul key={blocks.length} className="ml-5 list-disc">{list.map((t, i) => <li key={i}><SkyText text={t} /></li>)}</ul>);
+    if (para.length) blocks.push(<p key={blocks.length} className="whitespace-pre-wrap"><SkyText text={para.join("\n")} /></p>);
     list = [];
     para = [];
   };
@@ -464,7 +465,7 @@ export function TextBody({ p, a }: { p: Panel; a?: Answer }) {
     const li = /^\s*[-・]\s+(.*)$/.exec(line);
     if (h) {
       flush();
-      blocks.push(h[1].length === 1 ? <h3 key={blocks.length} className="text-base font-semibold">{h[2]}</h3> : <h4 key={blocks.length} className="text-sm font-semibold">{h[2]}</h4>);
+      blocks.push(h[1].length === 1 ? <h3 key={blocks.length} className="text-base font-semibold"><SkyText text={h[2]} /></h3> : <h4 key={blocks.length} className="text-sm font-semibold"><SkyText text={h[2]} /></h4>);
     } else if (li) {
       if (para.length) flush();
       list.push(li[1]);

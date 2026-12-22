@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { cellText } from "../sql/csv";
 import { fmtNum } from "../ui/sql/chart-model";
 import type { Look } from "./script";
+import { SkyText } from "./SkyText";
 
 const features = tableFeatures({ rowSortingFeature, sortedRowModel: createSortedRowModel() });
 type Row = SqlValue[];
@@ -163,7 +164,7 @@ export function TablePanel({ columns, rows, widthRows, marked, clickable, onPick
                   return (
                     <td key={i} className="overflow-hidden border-b border-border/60 px-1.5 text-ellipsis whitespace-nowrap" style={{ color: cell?.color, background: cell?.background }}
                       onContextMenu={onContext ? (e) => { e.preventDefault(); onContext(k, c, e.clientX, e.clientY); } : undefined}>
-                      {cell?.text ?? show(rows[k][i])}
+                      <SkyText text={cell?.text ?? show(rows[k][i])} />
                     </td>
                   );
                 })}

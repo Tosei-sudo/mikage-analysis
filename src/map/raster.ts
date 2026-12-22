@@ -35,13 +35,17 @@ function wrapped(c: number, g: RasterGrid): number {
   return k < g.width ? k : -1;
 }
 
-/** 経度・緯度の升の番号（行 × 幅 + 列）。格子の外・値のない升は -1。 */
+/** 経度・緯度の升の番号（行 × 幅 + 列。東西にくり返す）。格子の外は -1。 */
+export function gridCell(g: RasterGrid, lon: number, lat: number): number {
+  const c = wrapped(Math.floor((lon - g.west) / g.dx), g);
+  const row = Math.floor((lat - g.north) / g.dy);
+  return c < 0 || row < 0 || row >= g.height ? -1 : row * g.width + c;
+}
+
+/** 経度・緯度の、値のある升の番号（なければ -1）。 */
 export function cellAt(r: Raster, lon: number, lat: number): number {
-  const c = wrapped(Math.floor((lon - r.west) / r.dx), r);
-  const row = Math.floor((lat - r.north) / r.dy);
-  if (c < 0 || row < 0 || row >= r.height) return -1;
-  const i = row * r.width + c;
-  return r.values[i] === NO_VALUE ? -1 : i;
+  const i = gridCell(r, lon, lat);
+  return i < 0 || r.values[i] === NO_VALUE ? -1 : i;
 }
 
 /** Web メルカトルの点の升（なければ -1）。 */

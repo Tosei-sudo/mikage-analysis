@@ -34,6 +34,7 @@ import type BaseLayer from "ol/layer/Base";
 import type Layer from "ol/layer/Layer";
 import { build, radiusOf, type AreaShapes, type Built, type LayerData } from "../map/build";
 import { LABEL_RESOLUTION } from "../map/obs-marks";
+import { pointIcon } from "../map/point-icon";
 import { Styles, colorsOf, ink, recordStyle, rgba, surface } from "../map/record-style";
 import { type Raster, cellAtMap, recordOf } from "../map/raster";
 import { rasterLayer } from "../map/raster-layer";
@@ -796,7 +797,7 @@ export class PanelMap {
       radius: (f) => {
         if (spec.draw === "obs") return 8;
         const r = f.get("vertex") ? 2.5 : input.looks?.[f.get("row") as number]?.size ?? radiusOf(f.get("s"), sizeRange);
-        return spec.draw === "point" && (spec.icon || spec.icons) ? Math.max(r, 8) : r;
+        return Math.max(r, pointIcon(spec, f.get("c"))?.min ?? 0);
       },
       scale: () => textScale(this.map.getTargetElement()),
     });

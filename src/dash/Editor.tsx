@@ -29,6 +29,8 @@ import { treeSelector } from "./trees";
 import { CompareField, DrillFields, GoalFields, SpatialFields, ThroughFields, throughOk } from "./AdvancedFields";
 import { newGoal } from "./forecast";
 import { metricsFor } from "./metrics";
+import { SkyDialog, SkySummary, skyOr } from "./SkyDialog";
+import type { SkyStep } from "../icons/sky";
 import { TIME_STEPS, SPEEDS, newTimebar, type TimebarSpec } from "./timebar";
 import { PERIOD_STARTS } from "./period";
 import { InputFields } from "./InputPanels";
@@ -437,8 +439,11 @@ export function SettingsDialog() {
   const [period, setPeriod] = useState("");
   const [timebar, setTimebar] = useState<TimebarSpec | null>(null);
   const [use, setUse] = useState<DashUse>("");
+  const [sky, setSky] = useState<SkyStep[] | undefined>();
+  const [skyOpen, setSkyOpen] = useState(false);
   useEffect(() => {
     if (!open || !it) return;
+    setSky(st.layout.peek().sky);
     setPeriod(st.layout.peek().period ?? "");
     setUse(st.layout.peek().use ?? "");
     setTimebar(st.layout.peek().timebar ?? null);
@@ -454,7 +459,7 @@ export function SettingsDialog() {
   const close = () => { st.settingsOpen.value = false; };
   return (
     <Dialog open onOpenChange={(v) => { if (!v) close(); }}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>ダッシュボードの設定</DialogTitle>
           <DialogDescription>保存すると表（TBL_DASHBOARD）に反映。共通の条件の今の値が、開いたときの値に</DialogDescription>
@@ -504,6 +509,10 @@ export function SettingsDialog() {
               </>
             ) : null}
           </FieldRow>
+          <FieldRow label="天気アイコン" note="SQL の CLOUD_ICON(雲量) が返す文字と絵。雲量は CLOUD_COVER(経度, 緯度, 日時) か CLOUD_COVER(形状, 日時)（日付だけなら日中の平均）">
+            <SkySummary steps={skyOr(sky)} />
+            <Button id="dashSky" variant="outline" size="xs" onClick={() => setSkyOpen(true)}>変更…</Button>
+          </FieldRow>
           <FieldRow label="開いたときの案内" note="開くたびに最初に出す文（見方・データの説明など。空なら出さない）">
             <Textarea rows={3} value={splash} aria-label="開いたときの案内" onChange={(e) => setSplash(e.target.value)} />
           </FieldRow>
@@ -517,9 +526,11 @@ export function SettingsDialog() {
               st.setLayoutProps({ refresh, height, theme, splash, period: period || undefined, use: use || undefined });
             }
             if (JSON.stringify(timebar ?? null) !== JSON.stringify(st.layout.peek().timebar ?? null)) st.setAdvanced({ timebar: timebar ?? undefined });
+            if (JSON.stringify(sky) !== JSON.stringify(st.layout.peek().sky)) st.setSky(sky);
             close();
           }}>反映</Button>
         </DialogFooter>
+        {skyOpen ? <SkyDialog value={skyOr(sky)} onApply={setSky} onClose={() => setSkyOpen(false)} /> : null}
       </DialogContent>
     </Dialog>
   );

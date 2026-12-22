@@ -121,7 +121,7 @@ let iconSeq = 0;
 /** 層の記号と値ごとの記号を合わせたもの（値ごとに形・絵・画像のどれかを選んでいればそれ、なければ層の記号）。 */
 export function symbolOf(spec: ms.MapLayer["spec"], key: string | null): IconSpec | undefined {
   const per = key !== null ? spec.icons?.[key] : undefined;
-  const pick = (i?: IconSpec): IconSpec | undefined => (i && (i.shape || i.glyph || i.image) ? { ...(i.shape ? { shape: i.shape } : {}), ...(i.glyph ? { glyph: i.glyph } : {}), ...(i.image ? { image: i.image } : {}) } : undefined);
+  const pick = (i?: IconSpec): IconSpec | undefined => (i && (i.shape || i.glyph || i.image) ? { ...(i.shape ? { shape: i.shape } : {}), ...(i.glyph ? { glyph: i.glyph } : {}), ...(i.image ? { image: i.image } : {}), ...(i.size ? { size: i.size } : {}) } : undefined);
   return pick(per) ?? pick(spec.icon);
 }
 

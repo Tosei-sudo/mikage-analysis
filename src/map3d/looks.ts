@@ -1,8 +1,9 @@
 // 3D マップの印の絵（見本帳に描く 1 ます）: 点の丸・記号と、観測記録の印（在の丸・消失と不在のひし形・不可の「?」）。2D の地図の
 // 印（map/record-style.ts・map/obs-marks.ts）と同じ形・大きさ。
 import type { ObsState } from "../dash/obs";
-import { type IconSpec, markCanvas } from "../icons/icons";
+import { markCanvas } from "../icons/icons";
 import { UNSEEN_COLOR } from "../map/obs-marks";
+import type { PointIcon } from "../map/point-icon";
 import type { Sheet } from "./gl";
 
 /** 絵を描いておく大きさ（半径の px）。間の大きさは伸び縮みさせる。 */
@@ -11,7 +12,7 @@ const TAU = Math.PI * 2;
 
 export interface MarkLook {
   /** 点の記号・ふつうの丸・観測記録。 */
-  icon?: IconSpec;
+  icon?: PointIcon;
   obs?: ObsState;
   /** 色（rgba。濃さは別に掛ける）。 */
   color: string;
@@ -27,11 +28,11 @@ export function markCell(sheet: Sheet, m: MarkLook): { cell: [number, number, nu
   const r = m.obs ? 8 : m.r + (m.sel ? 2 : 0);
   const at = m.obs ? r : SIZES.find((s) => s >= r - 0.5) ?? SIZES[SIZES.length - 1];
   const half = m.obs ? 16 : Math.ceil(at * (m.icon ? 1.4 : 1) + (m.icon && m.sel ? 9 : 4));
-  const key = `${m.icon ? JSON.stringify(m.icon) : m.obs ?? ""}|${m.color}|${at}|${m.sel}|${m.ink}|${m.surface}`;
+  const key = `${m.icon ? m.icon.key : m.obs ?? ""}|${m.color}|${at}|${m.sel}|${m.ink}|${m.surface}`;
   const cell = sheet.cell(key, half, (g) => {
     if (m.obs) obs(g, m);
     else if (m.icon) {
-      const c = markCanvas(m.icon, at, { fill: m.color, edge: m.surface, ring: m.sel ? m.ink : undefined, ringWidth: 2.5 }, 2);
+      const c = markCanvas(m.icon.icon, at, { fill: m.color, edge: m.surface, ring: m.sel ? m.ink : undefined, ringWidth: 2.5 }, 2);
       g.drawImage(c, -c.width / 4, -c.height / 4, c.width / 2, c.height / 2);
     } else circle(g, at, m.color, m.sel ? m.ink : m.surface, m.sel ? 2.5 : 1.2);
   });

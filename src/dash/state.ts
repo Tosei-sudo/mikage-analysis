@@ -46,6 +46,8 @@ import { ensureWebMaps, webMapsReady } from "./webmaps";
 import type { WebMapRef } from "./webmap";
 import { me, setMe } from "./places";
 import { usesReach } from "../orbit/reach";
+import { cloudMisses, usesClouds } from "../orbit/cloud-point";
+import { DEFAULT_SKY, type SkyStep, usesSky } from "../icons/sky";
 import type { AreaShapes } from "../map/build";
 import WKT from "ol/format/WKT";
 
@@ -400,6 +402,37 @@ export function reachLoaded(): void {
   const ids = withLayers(layout.peek().panels).filter((p) => p.lang === "sql" && usesReach(panelText(p))).map((p) => p.id);
   for (const id of ids) full.delete(id);
   if (ids.length) schedule(ids);
+}
+
+/** 問い（中の指標の式も）が関数を使うパネル（地図に重ねたレイヤーも）。 */
+function using(l: Layout, test: (text: string) => boolean): Panel[] {
+  const inMetrics = (l.metrics ?? []).some((m) => test(m.expr));
+  return withLayers(l.panels).filter((p) => p.lang === "sql" && (test(p.text) || (inMetrics && p.text.includes("指標"))));
+}
+
+/**
+ * CLOUD_COVER の予報を読み終えたら、使うデータのパネルをページの中で計算し直す（読む前の答えは NULL。自分の問いのパネルとデータは、
+ * 問うときに読み終えるのを待つ）。
+ */
+export function cloudsRead(): void {
+  const ids = using(layout.peek(), usesClouds).filter((p) => p.data).map((p) => p.id);
+  for (const id of ids) full.delete(id);
+  if (ids.length) relink(ids);
+}
+
+/** 今のダッシュボードの天気アイコンの段（CLOUD_ICON と、段の文字の代わりの絵）。 */
+export const skySteps = computed<readonly SkyStep[]>(() => layout.value.sky ?? DEFAULT_SKY);
+
+/** 天気アイコンの段を変える（使うデータとパネルを問い直す）。 */
+export function setSky(sky: SkyStep[] | undefined): void {
+  const { sky: _before, ...rest } = layout.peek();
+  change({ ...rest, ...(sky ? { sky } : {}) });
+  full.clear();
+  const l = layout.peek();
+  const reload = l.data.filter((d) => usesSky(d.text)).map((d) => d.name);
+  if (reload.length) loadData(reload);
+  relink();
+  schedule(using(l, usesSky).filter((p) => !p.data).map((p) => p.id));
 }
 
 /** すべて問い直す（データは読み直す）。 */
@@ -931,7 +964,13 @@ export function relink(ids?: string[], keepAt = false): void {
       continue;
     }
     const was = next[p.id];
+    const misses = cloudMisses();
     const r = linkedResult(p);
+    // 雲量の予報を読んでいる: 前の答えのまま待つ（読めたら cloudsRead で計算し直す）
+    if (cloudMisses() !== misses && r.state === "done") {
+      next[p.id] = { ...(was?.answer ? was : r), state: "running" };
+      continue;
+    }
     if (keepAt && was?.answer && r.answer) {
       r.answer.at = was.answer.at;
       if (r.base && was.base) r.base.at = was.base.at;
@@ -1371,9 +1410,13 @@ function swap(to: Layout): void {
   if (maximized.peek() && !to.panels.some((x) => x.id === maximized.peek())) maximized.value = null;
   selections.value = selections.peek().filter((x) => all.some((p) => p.id === x.panel && p.data === x.data));
   full.clear();
-  const reload = to.data.filter((d) => { const b = before.data.find((x) => x.name === d.name); return !b || b.text !== d.text || b.lang !== d.lang; }).map((d) => d.name);
+  // 天気アイコンの段が変わったら、使うデータと自分の問いのパネルも
+  const resky = JSON.stringify(before.sky) !== JSON.stringify(to.sky);
+  const reload = to.data.filter((d) => { const b = before.data.find((x) => x.name === d.name); return !b || b.text !== d.text || b.lang !== d.lang || (resky && usesSky(d.text)); }).map((d) => d.name);
   if (reload.length) loadData(reload);
+  const drawn = new Set(resky ? using(to, usesSky).map((p) => p.id) : []);
   const changed = all.filter((p) => {
+    if (drawn.has(p.id)) return true;
     const b = was.find((x) => x.id === p.id);
     return !b || b.text !== p.text || b.lang !== p.lang || b.script !== p.script || b.kind !== p.kind || b.data !== p.data || (b.tick ?? 0) !== (p.tick ?? 0);
   });
@@ -2222,7 +2265,9 @@ export async function tick(id: string): Promise<void> {
       if (dataResults.peek()[p.data]?.state !== "done") return;
       const had = full.get(id);
       full.delete(id);
+      const misses = cloudMisses();
       next = linkedResult(p);
+      if (cloudMisses() !== misses) return;
       const now = full.get(id);
       if (had && now) now.answer.at = had.answer.at;
       if (next.state !== "done" || !next.answer) return;

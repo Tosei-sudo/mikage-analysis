@@ -8,6 +8,8 @@ import { linkKey, listKeys, satSeries } from "./keys";
 import { TRACK_MAX_MINUTES, TRACK_MINUTES, epochMs, lineWkt, pointWkt, positionAt, satrecOf, trackBetween } from "../orbit/sat";
 import { spanOf } from "../orbit/span";
 import { satReach } from "../orbit/reach";
+import { cloudCover } from "../orbit/cloud-point";
+import { cloudIcon } from "../icons/sky";
 
 /** 1 つの表から読む行の上限（超えたらエラー。条件で絞る）。 */
 export const DEFAULT_TABLE_LIMIT = 100_000;
@@ -310,6 +312,10 @@ function addAggregates(db: Db): void {
   db.createFunction({ name: "sat_series", arity: 1, deterministic: false, xFunc: (_ctx, v: SqlValue) => satSeries(v) });
   // MIKAGE の基礎情報の地域・イベントの範囲と重なるか（ダッシュボードの地域・イベントの条件。形はページが基礎情報を読んで入れる）
   db.createFunction({ name: "mikage_in_shapes", arity: 2, deterministic: false, xFunc: (_ctx, a: SqlValue, keys: SqlValue) => inNamedShapes(a, keys) });
+  // 地点の雲量の予報（CLOUD_COVER(経度, 緯度[, 日時])・CLOUD_COVER(形状[, 日時])。予報はページが読む。orbit/cloud-point.ts）と、
+  // 雲量のアイコン（段はダッシュボードの「天気アイコン」。icons/sky.ts）
+  for (const arity of [1, 2, 3]) db.createFunction({ name: "cloud_cover", arity, deterministic: false, xFunc: (_ctx, ...args: SqlValue[]) => cloudCover(nowMs(), ...args) });
+  db.createFunction({ name: "cloud_icon", arity: 1, deterministic: false, xFunc: (_ctx, v: SqlValue) => cloudIcon(v) });
   // 衛星の位置（時刻を入れないものは今の位置なので、同じ引数でも毎回計算する）
   for (const [name, { arity, f }] of Object.entries(SAT_FUNCTIONS)) {
     for (const n of arity) db.createFunction({ name, arity: n, deterministic: name === "sat_epoch", xFunc: (_ctx, ...args: SqlValue[]) => f(...args) });

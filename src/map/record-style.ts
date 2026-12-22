@@ -4,10 +4,10 @@ import type { FeatureLike } from "ol/Feature";
 import { Circle as CircleStyle, Fill, Icon, Stroke, Style, Text } from "ol/style";
 import type { Look } from "../dash/script";
 import { markCanvas } from "../icons/icons";
-import { symbolOf } from "../ui/map/ctl";
 import { radiusOf } from "./build";
 import { colorsFrom, cssColor, rgb } from "./colors";
 import { obsMarkStyles } from "./obs-marks";
+import { pointIcon } from "./point-icon";
 import { type Thumb, quicklookStyles } from "./quicklook";
 import type { LayerSpec } from "./spec";
 
@@ -101,13 +101,12 @@ export function recordStyle({ f, spec, look, sel, dim, color, sizeRange, thumb, 
   if (type === "Point" || type === "MultiPoint") {
     const r = f.get("vertex") ? 2.5 : look?.size ?? radiusOf(f.get("s"), sizeRange);
     // 点の記号（形・絵・画像。値ごとの記号があればそれ）
-    const v = f.get("c");
-    const icon = spec.draw === "point" && (spec.icon || spec.icons) ? symbolOf(spec, v === null || v === undefined || v === "" ? null : String(v)) : undefined;
-    if (icon) {
-      const size = Math.max(r, icon.glyph || icon.image ? 8 : r) + (sel ? 2 : 0);
+    const own = pointIcon(spec, f.get("c"));
+    if (own) {
+      const size = Math.max(r, own.min) + (sel ? 2 : 0);
       const fill = rgba(c, alpha);
-      const mark = styles.kept(`icon|${JSON.stringify(icon)}|${fill}|${size}|${sel}`, () => new Style({
-        image: new Icon({ declutterMode: "none", img: markCanvas(icon, size, { fill, edge: surface(), ring: sel ? ink() : undefined, ringWidth: 2.5 }, 2), scale: 0.5 }), zIndex: sel ? 10 : 1,
+      const mark = styles.kept(`icon|${own.key}|${fill}|${size}|${sel}`, () => new Style({
+        image: new Icon({ declutterMode: "none", opacity: own.icon.image ? alpha : 1, img: markCanvas(own.icon, size, { fill, edge: surface(), ring: sel ? ink() : undefined, ringWidth: 2.5 }, 2), scale: 0.5 }), zIndex: sel ? 10 : 1,
       }));
       return named(mark, text);
     }

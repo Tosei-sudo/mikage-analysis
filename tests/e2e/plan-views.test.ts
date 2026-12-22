@@ -3,13 +3,14 @@
 // 衛星カタログ・センサーカタログ・別名・障害情報は模擬サーバーのサンプル（OPT-X1・X2 光学、SAR-Y1・Y2 SAR）を
 // ページが読み（src/orbit/load.ts）、MIKAGE が同じ表を撮像計画のドックと同じに読んで同じ時刻から計算した答え
 // （tests/e2e/plan_check.py）と、撮る回（衛星・モード・時刻）が同じかを見る。雲量の予報は模擬の設定ファイルになし（false）。
-// 雲量マップはその間だけ既定のサービスにして、page.route で模擬の NOAA GFS（tests/gfs-grib.ts）と予報サービスを返す
+// 雲量マップはその間だけ既定のサービスにして、page.route で模擬の NOAA GFS（noaa.ts）と予報サービスを返す
 // （予報ファイルは MIKAGE の mikage/tests/test_dash_views_cloud_map.py）。
 import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
-import { encodeGfs, gfsCell, gfsIndex } from "../gfs-grib";
+import { gfsCell } from "../gfs-grib";
+import { HOUR, type Noaa, mockNoaa } from "./noaa";
 import { notARead } from "./reads";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
@@ -461,19 +462,9 @@ describe("雲量マップ", () => {
   const bar = () => box().locator(".cloudTime");
   const indexOf = async () => Number(await bar().getAttribute("data-index"));
   const drawn = () => expect.poll(() => bar().getAttribute("data-drawn"), { timeout: 20_000 }).toBe("1");
-  const HOUR = 3600_000;
-  const NOAA = "https://noaa-gfs-bdp-pds.s3.amazonaws.com/**";
-  /** 模擬の GFS: 出そろったいちばん新しい回は、はじめに聞く回（作り始めから 4 時間半）の 1 つ前。升の雲量は、時刻（時間）と升の場所で決まる。 */
-  const run = Math.floor((Date.now() - 4.5 * HOUR) / (6 * HOUR)) * 6 * HOUR - 6 * HOUR;
+  /** 升の雲量は、時刻（時間）と升の場所で決まる。 */
   const coverAt = (time: number, cell: number) => ((time / HOUR) * 7 + Math.floor(cell / 1440) * 3 + (cell % 1440)) % 101;
-  const bodies = new Map<number, Uint8Array>();
-  const bodyOf = (time: number) => {
-    if (!bodies.has(time)) bodies.set(time, encodeGfs(Uint8Array.from({ length: 1440 * 721 }, (_, i) => coverAt(time, i))));
-    return bodies.get(time)!;
-  };
-  /** 聞かれた所（[回, 何時間後, 目次か中身か]）。 */
-  const asked: { run: number; hour: number; index: boolean }[] = [];
-  let noaa = true;
+  let noaa: Noaa;
   const points: URL[] = [];
   /** 予報サービス（点）: 今日の前の日の 0 時から 72 時刻。どの場所も 40 %。 */
   const first = Math.floor(Date.now() / HOUR) * 3600 - 24 * 3600;
@@ -483,17 +474,7 @@ describe("雲量マップ", () => {
   const cors = { "access-control-allow-origin": "*" };
 
   beforeAll(async () => {
-    await page.route(NOAA, async (route) => {
-      if (!noaa) return route.abort();
-      const m = route.request().url().match(/gfs\.(\d{4})(\d\d)(\d\d)\/(\d\d)\/atmos\/gfs\.t\d\dz\.pgrb2\.0p25\.f(\d{3})(\.idx)?$/)!;
-      const [at, hour, index] = [Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4]), +m[5], Boolean(m[6])];
-      asked.push({ run: at, hour, index });
-      if (at > run) return route.fulfill({ status: 404, headers: cors, body: "" });
-      const body = bodyOf(at + hour * HOUR);
-      if (index) return route.fulfill({ status: 200, headers: cors, body: gfsIndex(hour, 4000, body.length) });
-      expect(route.request().headers().range).toBe(`bytes=4000-${4000 + body.length - 1}`);
-      return route.fulfill({ status: 206, headers: { ...cors, "content-range": `bytes 4000-${4000 + body.length - 1}/9999999` }, body: Buffer.from(body) });
-    });
+    noaa = await mockNoaa(page, coverAt);
     await page.route(/open-meteo\.com|weather\.example/, async (route) => {
       const url = new URL(route.request().url());
       points.push(url);
@@ -541,10 +522,10 @@ describe("雲量マップ", () => {
     expect(await box().locator(".cloudStatus").innerText()).toMatch(new RegExp(`^NOAA GFS: 1440 × 721 升（0\\.25° 間隔）・${count} 時刻・予報の作成 .* UTC$`));
     expect(points).toEqual([]);
     // 回は新しい方から、最後の時刻の目次で確かめる。読むのは今の時刻と、先に読む次の時刻だけ
-    expect(asked.slice(0, 2)).toEqual([{ run: run + 6 * HOUR, hour: 384, index: true }, { run, hour: 384, index: true }]);
+    expect(noaa.asked.slice(0, 2)).toEqual([{ run: noaa.run + 6 * HOUR, hour: 384, index: true }, { run: noaa.run, hour: 384, index: true }]);
     const at = Number(await bar().getAttribute("data-at"));
     expect(Math.abs(at - Date.now())).toBeLessThanOrEqual(30 * 60_000 + 60_000);
-    await expect.poll(() => new Set(asked.filter((x) => !x.index).map((x) => x.run + x.hour * HOUR))).toEqual(new Set([at, at + HOUR]));
+    await expect.poll(() => new Set(noaa.asked.filter((x) => !x.index).map((x) => x.run + x.hour * HOUR))).toEqual(new Set([at, at + HOUR]));
     expect(await box().locator(".cloudWhen").innerText()).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:00 UTC（日本時間 (\d{2}-\d{2} )?\d{2}:00）・予報 \+\d+ h$/);
     // 地図の凡例に段（MIKAGE と同じ 0・30・60・100 %）
     await expect.poll(() => map2().locator(".mapLegend").innerText(), { timeout: 10_000 }).toContain("雲量 60 %");
@@ -553,7 +534,7 @@ describe("雲量マップ", () => {
   });
 
   it("地図を動かしても取り直さず、元の升のまま。前後・スライダー・再生・今で時刻を送る", async () => {
-    const before = asked.length;
+    const before = noaa.asked.length;
     const r = (await map2().locator(".ol-viewport").boundingBox())!;
     const wheel = async (by: number, times: number) => {
       await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
@@ -569,7 +550,7 @@ describe("雲量マップ", () => {
       expect([tip[1] % 0.25, tip[2] % 0.25].map(Math.abs)).toEqual([0, 0]);
       expect(tip[0]).toBe(await expected(tip));
     }
-    expect(asked.length).toBe(before);
+    expect(noaa.asked.length).toBe(before);
     expect(await box().locator(".cloudMoved").count()).toBe(0);
     const now = await indexOf();
     await box().locator(".cloudNext").click();
@@ -591,12 +572,12 @@ describe("雲量マップ", () => {
     await box().locator(".cloudNow").click();
     await expect.poll(indexOf).toBe(now);
     // 一度読んだ時刻は読み直さない
-    const read = asked.length;
+    const read = noaa.asked.length;
     await drawn();
     await box().locator(".cloudLoad").click();
-    await expect.poll(() => asked.length).toBe(read + 2);
+    await expect.poll(() => noaa.asked.length).toBe(read + 2);
     await drawn();
-    expect(asked.slice(read).every((x) => x.hour === 384)).toBe(true);
+    expect(noaa.asked.slice(read).every((x) => x.hour === 384)).toBe(true);
   });
 
   it("3D マップにも、地面に貼って重ねる（吹き出しは元の升の値）", async () => {
@@ -627,7 +608,7 @@ describe("雲量マップ", () => {
   });
 
   it("NOAA に届かなければ設定のサービスに点で聞く。組織の予報サービスは、はじめから点で（地図を動かしたら「取得」）", async () => {
-    noaa = false;
+    noaa.up = false;
     await box().locator(".cloudLoad").click();
     await box().locator(".cloudInstead").waitFor({ timeout: 20_000 });
     expect(await box().locator(".cloudInstead").innerText()).toMatch(/^NOAA GFS に届かないため、Open-Meteo の予報を点で表示/);
@@ -647,7 +628,7 @@ describe("雲量マップ", () => {
       await page.mouse.wheel(0, 300);
       return box().locator(".cloudMoved").count();
     }, { timeout: 10_000, interval: 400 }).toBe(1);
-    noaa = true;
+    noaa.up = true;
     await box().locator(".cloudLoad").click();
     await expect.poll(() => box().locator(".cloudInstead").count(), { timeout: 20_000 }).toBe(0);
     expect(await box().locator(".cloudStatus").innerText()).toMatch(/^NOAA GFS: 1440 × 721 升/);
@@ -655,13 +636,13 @@ describe("雲量マップ", () => {
     const id = (await layout()).panels.find((p) => (p as { view?: { part: string } }).view?.part === "cloud_map")!.id;
     await page.evaluate((x) => (window as unknown as Win).__analysis.dash.removePanel(x), id);
     await config("https://weather.example/v1/forecast", "庁内の予報");
-    const before = asked.length;
+    const before = noaa.asked.length;
     points.length = 0;
     await addPart("cloud_map");
     await bar().waitFor({ timeout: 20_000 });
     expect(await box().locator(".cloudSource").innerText()).toBe("庁内の予報（地図の表示範囲を最大 20 × 20 点で取得）");
     expect(new Set(points.map((u) => u.hostname))).toEqual(new Set(["weather.example"]));
-    expect(asked.length).toBe(before);
+    expect(noaa.asked.length).toBe(before);
   });
 });
 

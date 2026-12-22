@@ -39,6 +39,7 @@ import { ChartBody, GaugeBody, MapBody, NumberBody, TableBody, TextBody, pickRow
 import { PanelGuard } from "./PanelGuard";
 import { DetailsBody, ListBody } from "./RecordPanels";
 import { SelectorBody } from "./SelectorPanel";
+import { SkyMenu } from "./SkyMenu";
 import { AddDialog, DataDialog, PanelEditor, SettingsDialog } from "./Editor";
 import { DataViewDialog, Empty, PanelInfo, SplashDialog, hasRows, panelTitle, savePanelCsv } from "./PanelExtras";
 import { BookmarksDialog, BookmarksMenu, PeriodBar, RecordsDialog, SuggestDialog } from "./EasyParts";
@@ -707,6 +708,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
               <TimelineMenu />
               <FunnelItem />
               <MasterCardMenu />
+              <SkyMenu />
               <DropdownMenuItem id="addOverlays" className="mikagePart"
                 title="画像の評価・不可範囲・建物・ジオフェンス・参考情報・イベントの範囲・撮像依頼と ArcGIS Web マップのレイヤーを MIKAGE・Web マップと同じ色で重ねた地図"
                 onSelect={() => { overlayAddOpen.value = true; }}>
