@@ -355,6 +355,8 @@ const queue = new Set<string>();
 const forced = new Set<string>();
 let looping = false;
 let epoch = 0;
+/** ダッシュボードを開いた回（開く・作る・閉じるたびに変わる。保存では変わらない）。 */
+export const openedAt = (): number => epoch;
 
 function setResult(id: string, r: PanelResult | null): void {
   const next = { ...results.peek() };

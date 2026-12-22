@@ -23,7 +23,7 @@ import * as ms from "../ui/map/state";
 import { tables, type Answer } from "../ui/sql/state";
 import { parameters } from "../sql/text";
 import { heatCss } from "../map/heat";
-import { PanelMap, baseProblem, type Hit, type LegendGroup, type MapInput, type MapTool } from "./panel-map";
+import { PanelMap, baseProblem, type Hit, type LegendGroup, type MapInput, type MapSeat, type MapTool } from "./panel-map";
 import * as dr from "./drawn";
 import { viewLayers, viewMapInputs } from "./view-layers";
 import { TablePanel } from "./TablePanel";
@@ -314,6 +314,8 @@ function useSteady(): (key: string, deps: unknown[], make: () => MapInput) => Ma
 
 /** 地図のパネルで選んだ背景地図（パネルの id → 地図と、そのときのパネルの決め方。編集で決め方を変えたら、そちらに従う）。 */
 const pickedBases = signal<Record<string, { id: string; over: string }>>({});
+/** 作り直す地図の見ている所（明暗が変わるとパネルをすべて作り直す。同じダッシュボードで、外した直後に作り直した地図だけが受け取る）。 */
+const seats = new Map<string, { seat: MapSeat; board: number }>();
 
 /** 重ねたレイヤーの題（なければ「レイヤー n」）。 */
 const layerTitle = (l: MapLayer, i: number) => l.title.trim() || `レイヤー ${i + 2}`;
@@ -413,6 +415,7 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
       if (g.data && got && results[g.id]?.dims?.length) st.selectRows(g, got, add);
     }
   };
+  const resumed = useRef(false);
   useEffect(() => {
     if (!box.current) return;
     ctl.current = new PanelMap(box.current, (hit, add, pixel) => pickRef.current(hit, add, pixel), (text, x, y) => setTip(text ? { text, x, y } : null),
@@ -422,7 +425,20 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
     ctl.current.onDrawn = dr.finishDraw;
     ctl.current.onEdited = dr.editShape;
     ctl.current.onPart = (i) => { dr.removePart(i); };
-    return () => { ctl.current?.dispose(); ctl.current = null; };
+    const board = st.openedAt();
+    const had = seats.get(p.id);
+    resumed.current = had?.board === board;
+    if (had && resumed.current) ctl.current.resume(had.seat);
+    return () => {
+      const seat = ctl.current?.seat();
+      if (seat) {
+        const left = { seat, board };
+        seats.set(p.id, left);
+        window.setTimeout(() => { if (seats.get(p.id) === left) seats.delete(p.id); });
+      }
+      ctl.current?.dispose();
+      ctl.current = null;
+    };
   }, []);
   // 入力の部品の「地図で置く・描く」: どの地図でも描ける。描いた形・部品の今の形を重ねる
   const drawAsk = dr.drawAsk.value;
@@ -438,7 +454,11 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
   useEffect(() => { if (focus) ctl.current?.showSketch(); }, [focus]);
   // 表示の部品「MIKAGE と連動」: QGIS の地図の範囲へ
   const fromMikage = followExtent.value;
-  useEffect(() => { if (fromMikage) ctl.current?.fitLonLat(fromMikage.box); }, [fromMikage]);
+  useEffect(() => {
+    // 作り直した地図は、前に合わせた範囲でなく、今見ていた所のまま
+    if (fromMikage && !resumed.current) ctl.current?.fitLonLat(fromMikage.box);
+    resumed.current = false;
+  }, [fromMikage]);
   // 寄せ直すのは、問い・共通の条件の値が変わったときと、読み直した全体の答え（地図を動かしていなければ）。
   // 絞り込み・更新の間隔の計算し直しでは寄せ直さない
   const vals = st.values.value;

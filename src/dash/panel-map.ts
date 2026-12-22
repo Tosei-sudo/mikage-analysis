@@ -169,6 +169,15 @@ export interface LegendGroup {
   heat?: boolean;
 }
 
+/** 地図の見ている所（パネルを作り直したときに引き継ぐ）。 */
+export interface MapSeat {
+  center: number[];
+  resolution: number;
+  fitted: string;
+  fittedData: string;
+  moved: boolean;
+}
+
 export class PanelMap {
   private map: OlMap;
   private groups = new Map<string, Group>();
@@ -521,6 +530,24 @@ export class PanelMap {
     this.moved = true;
     const size = this.map.getSize();
     if (size && size[0] && size[1]) view.fit(nearTo(ext, this.centerX()), { duration: 250 });
+  }
+
+  /** 今見ている所。まだ寄せていなければ null。 */
+  seat(): MapSeat | null {
+    const view = this.map.getView();
+    const center = view.getCenter();
+    const resolution = view.getResolution();
+    if (!center || !resolution || this.fitLater || !(this.fitted || this.moved)) return null;
+    return { center, resolution, fitted: this.fitted, fittedData: this.fittedData, moved: this.moved };
+  }
+
+  /** 前の地図が見ていた所から始める（同じ問い・答えなら寄せ直さない）。 */
+  resume(seat: MapSeat): void {
+    this.fitted = seat.fitted;
+    this.fittedData = seat.fittedData;
+    this.moved = seat.moved;
+    this.map.getView().setCenter(seat.center);
+    this.map.getView().setResolution(seat.resolution);
   }
 
   /** 全体に戻す（今の答えがすべて入るように）。 */
