@@ -320,6 +320,32 @@ describe("パネルの操作", () => {
     expect(errors).toEqual([]);
   });
 
+  it("色分けした記録とつないだ建物は、立体も同じ色。選ぶとほかの建物の色が薄くなる", async () => {
+    const view = { lon: 139.7553, lat: 35.295, dist: 250, az: 0, el: 40 };
+    const houses = "SELECT 'BLD-0001' AS BUILDING_ID, '使用中' AS 状態, 'POINT (139.7560 35.2954)' AS SHAPE UNION ALL SELECT 'BLD-0002', '建設中', 'POINT (139.7562 35.2954)'";
+    await show(page, [panel(houses, { map: [spec({ draw: "point", color: "状態", icons: { 使用中: { color: "#ff0000" }, 建設中: { color: "#00ff00" } }, icon: undefined })], map3d: { view, buildings: true } })]);
+    // 建物の屋根の色（押した所のまわりの画素の平均）
+    const roof = (lon: number, z: number) => page.evaluate(([lon, z]) => {
+      const [x, y] = (window as Any).__analysis.open3d.get("m").pixelOf(lon, 35.295, z);
+      const c = document.querySelector("section[data-panel=m] .map3dCanvas") as HTMLCanvasElement;
+      const k = c.width / c.clientWidth;
+      const t = document.createElement("canvas");
+      [t.width, t.height] = [c.width, c.height];
+      const g = t.getContext("2d")!;
+      g.drawImage(c, 0, 0);
+      return [...g.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data].slice(0, 3);
+    }, [lon, z]);
+    const [red, green] = [await roof(139.755, 10), await roof(139.75555, 12)];
+    expect(red[0] - Math.max(red[1], red[2])).toBeGreaterThan(60);
+    expect(green[1] - Math.max(green[0], green[2])).toBeGreaterThan(60);
+    await page.evaluate(() => (window as Any).__analysis.open3d.get("m").select("m", new Set([0])));
+    await settle(page);
+    const [kept, faded] = [await roof(139.755, 10), await roof(139.75555, 12)];
+    expect(kept[0] - kept[1]).toBeGreaterThan(60);
+    expect(faded[1] - faded[0]).toBeLessThan(green[1] - green[0] - 30);
+    expect(errors).toEqual([]);
+  });
+
   it("ヒートマップは非対応の注記。格子は地面に貼る", async () => {
     const pts = `SELECT 'POINT (${PEAK.lon} ${PEAK.lat - 0.13})' AS SHAPE UNION ALL SELECT 'POINT (${PEAK.lon + 0.01} ${PEAK.lat - 0.13})'`;
     await show(page, [panel(pts, { map: [spec({ draw: "heat" })] })]);

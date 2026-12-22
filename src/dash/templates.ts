@@ -5,7 +5,7 @@ import { quoteName } from "../sql/text";
 import type { DataLink } from "./link";
 import type { LayerSpec } from "../map/spec";
 import {
-  type BuildSpec, type CellRule, type DataDef, type MapLayer, type Panel, type PanelKind, DEFAULT_SIZE, builtPanel, defaultLink, newGauge, newList, newSelector, selectorSql,
+  type BuildSpec, type CellRule, type DataDef, type Map3dOpts, type MapLayer, type Panel, type PanelKind, DEFAULT_SIZE, builtPanel, defaultLink, newGauge, newList, newSelector, selectorSql,
 } from "./model";
 import { treeSelector } from "./trees";
 import { overlaySpec } from "./overlays";
@@ -207,6 +207,34 @@ FROM ${d}`,
     text: `SELECT "衛星", "シリーズ", "種別", "障害", SAT_TRACK(${TLE}, 15, 15) AS "SHAPE" FROM ${d}`,
     layers: [ahead, reach, now], rules: SAT_RULES(false), mapOpts: { popup: true, legend: true, scale: true, follow: false },
     note: `衛星カタログの TLE から計算（SGP4。MIKAGE の撮像計画と同じ計算）。色は種別、障害は赤、TLE が ${TLE_OLD_DAYS} 日より古い衛星は橙（位置がずれる）`,
+  });
+}
+
+/** テンプレートの地図: 「衛星の位置」のうち、今の位置と今見える範囲だけ（軌道は隣の 3D マップで）。 */
+export function satelliteNowMap(id: string, data: string, at: [number, number, number, number]): Panel {
+  const all = satelliteMap(id, data, at);
+  const [reach, now] = ["reach", "now"].map((x) => all.layers!.find((l) => l.id === x)!);
+  return { ...all, text: reach.text, map: reach.map, tick: reach.tick, layers: [now] };
+}
+
+/** 軌道の 3D マップの、軌道の先の長さ（分）と、はじめの見え方（日本の南の空から世界を見渡す）。高さは広さに比べて薄いので強調する。 */
+const ORBIT_MINUTES = 60;
+const ORBIT_VIEW: Map3dOpts = { flat: true, up: 3, view: { lon: 137, lat: 8, dist: 34_000_000, az: 0, el: 48 } };
+/** 3D マップ「先 60 分の軌道」: 衛星の今の位置と、今から 60 分の軌道を高度のとおりに。種別の色・障害の色・絞り方は「衛星の位置」と同じ。 */
+export function orbitMap(id: string, data: string, at: [number, number, number, number]): Panel {
+  const d = q(data);
+  const high = (drop: "none" | "posts") => ({ from: "column" as const, col: "高度（m）", base: "sea" as const, drop });
+  const cols = `"衛星", "シリーズ", "種別", "障害", ROUND(SAT_ALT_KM(${TLE}) * 1000) AS "高度（m）", CAST(DAYS_BETWEEN(SAT_EPOCH("TLE1"), NOW()) AS INTEGER) AS "TLE の経過日数"`;
+  const now: MapLayer = {
+    id: "now", title: "今の位置", data, lang: "sql", link: "filter", tick: 1,
+    map: [{ ...satLayer("今の位置", "point", "satellite"), height: high("posts"), label: { text: "{衛星}" } }],
+    text: `SELECT ${cols}, SAT_POINT(${TLE}) AS "SHAPE" FROM ${d}`,
+  };
+  return panel(id, "map3d", `先 ${ORBIT_MINUTES} 分の軌道`, at, {
+    data, link: "filter", tick: 60, map: [{ ...satLayer(`先 ${ORBIT_MINUTES} 分の軌道`, "area"), height: high("none") }],
+    text: `SELECT ${cols}, SAT_TRACK(${TLE}, 0, ${ORBIT_MINUTES}) AS "SHAPE" FROM ${d}`,
+    layers: [now], rules: SAT_RULES(false), mapOpts: { popup: true, legend: false, follow: false }, map3d: ORBIT_VIEW,
+    note: `衛星カタログの TLE から計算。高さは衛星の今の高度（見やすいように ${ORBIT_VIEW.up} 倍）、縦線は真下の点まで`,
   });
 }
 
@@ -466,17 +494,18 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: "satellites", title: "衛星の今の位置", needs: [SAT], uses: [OUTAGE, ALIAS],
-    description: `衛星カタログの衛星の今の位置と前後 15 分の軌跡を地図に、緯度・経度・高度・TLE の元期を一覧に（1 秒ごと）。左の衛星で絞る。TLE が ${TLE_OLD_DAYS} 日より古いものに色`,
+    description: `衛星カタログの衛星の今の位置と今見える範囲を地図に、今の位置と先 ${ORBIT_MINUTES} 分の軌道を 3D マップに、緯度・経度・高度・TLE の元期を一覧に（1 秒ごと）。左の衛星で絞る。TLE が ${TLE_OLD_DAYS} 日より古いものに色`,
     make: (r) => {
       const d = "衛星";
       const sats = treeSelector("satellite", ["衛星", "シリーズ", "種別"]);
       return {
-        title: "衛星の今の位置", description: "衛星カタログの衛星の今の位置・軌跡・TLE の元期", period: "",
+        title: "衛星の今の位置", description: "衛星カタログの衛星の今の位置・今見える範囲・先 60 分の軌道・TLE の元期", period: "",
         data: [satelliteData(r, d)],
         links: [],
         panels: [
-          panel("t1", "selector", "衛星", [0, 0, 3, 9], { data: d, selector: sats, text: selectorSql(d, sats) }),
-          satelliteMap("t2", d, [3, 0, 9, 9]),
+          panel("t1", "selector", "衛星", [0, 0, 2, 9], { data: d, selector: sats, text: selectorSql(d, sats) }),
+          satelliteNowMap("t2", d, [2, 0, 5, 9]),
+          orbitMap("t4", d, [7, 0, 5, 9]),
           panel("t3", "table", "衛星の一覧", [0, 9, 12, 6], {
             data: d, link: "filter", tick: 1, rules: SAT_RULES(true),
             text: `SELECT "衛星", "シリーズ", "種別",

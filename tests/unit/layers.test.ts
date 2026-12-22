@@ -208,21 +208,29 @@ describe("衛星の位置（データ「衛星」・地図・テンプレート�
     expect(color("OPT-1")).toBe("#f59e0b");
   });
 
-  it("テンプレート「衛星の今の位置」: 衛星の条件・地図・一覧（緯度・経度・高度・TLE の元期）。保存の形を通る", () => {
+  it("テンプレート「衛星の今の位置」: 衛星の条件・地図（今見える範囲と今の位置だけ）・3D マップ（先 60 分の軌道）・一覧。保存の形を通る", () => {
     const t = TEMPLATES.find((x) => x.id === "satellites")!;
     expect(t.needs).toEqual(["TBL_SATELLITE"]);
     const m = t.make(new Resolver(all));
     const problems: string[] = [];
     const l = parseLayout(layoutValue({ ...newLayout(), data: m.data, links: m.links, panels: m.panels }), problems);
     expect(problems).toEqual([]);
-    const [sel, map, table] = l.panels as Panel[];
+    const [sel, map, orbit, table] = l.panels as Panel[];
     expect(sel.selector).toMatchObject({ mode: "satellite", column: "衛星" });
-    expect(map.layers!.map((x) => x.id)).toEqual(["reach90", "reach", "now"]);
-    expect(map.tick).toBe(10);
+    expect([map.tick, map.map[0].name, map.layers!.map((x) => [x.id, x.tick])]).toEqual([1, "今見える範囲", [["now", 1]]]);
+    expect(map.text).toContain(`SAT_REACH("衛星") AS "SHAPE"`);
+    expect(orbit).toMatchObject({ kind: "map3d", tick: 60, link: "filter", map3d: { flat: true, up: 3 } });
+    expect(orbit.map[0].height).toMatchObject({ from: "column", col: "高度（m）", base: "sea", drop: "none" });
+    expect(orbit.layers!.map((x) => [x.id, x.tick, x.map[0].height?.drop])).toEqual([["now", 1, "posts"]]);
     expect(table).toMatchObject({ kind: "table", tick: 1, link: "filter" });
     const src = catalog().run(m.data[0].text, {});
     const db = new Database();
     db.add("衛星", cols(src.columns), src.rows);
+    for (const text of [orbit.text, orbit.layers![0].text]) {
+      const o = db.run(text, {});
+      expect(o.rows).toHaveLength(5);
+      expect(Number(o.rows[0][o.columns.indexOf("高度（m）")])).toBeGreaterThan(300_000);
+    }
     const a = db.run(table.text, {});
     expect(a.columns).toEqual(["衛星", "シリーズ", "種別", "緯度", "経度", "高度（km）", "TLE の元期", "TLE の経過日数", "障害"]);
     expect(ruleLooks(table.rules, a.columns, a.rows as never)!.every((x) => x?.background)).toBe(true);

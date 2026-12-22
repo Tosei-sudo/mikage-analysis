@@ -333,6 +333,17 @@ describe("観測と分析", () => {
     expect(r.t5.answer!.rows).toEqual([]);
   });
 
+  it.each([["areaSheet", "t2", "t7"], ["buildingState", "t3", "t6"], ["eventDesk", "t3", "t9"]])("%s: 「3D マップ」のタブを開くと、地面・記録・建物の場面", async (id, host, tab) => {
+    await make(id);
+    await page.locator(`section[data-panel=${host}] [role=tab]`, { hasText: "3D マップ" }).click();
+    await page.waitForFunction((x) => {
+      const m = (window as unknown as { __analysis: { open3d: Map<string, { state: () => { busy: boolean; frames: number } }> } }).__analysis.open3d.get(x);
+      return m && m.state().frames > 1 && !m.state().busy;
+    }, tab, { timeout: 60_000 });
+    expect(await troubles()).toEqual([]);
+    expect(await page.locator(`section[data-panel=${host}] .noWebgl`).count()).toBe(0);
+  });
+
   it("建物の状態: 変更記録を押すと、その建物だけに（立体の対象も）", async () => {
     const all = await make("buildingState");
     expect(await troubles()).toEqual([]);

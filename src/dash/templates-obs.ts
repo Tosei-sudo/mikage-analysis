@@ -7,7 +7,7 @@ import { type CellRule, type DataDef, type MapLayer, type Panel, type SelectorSp
 import { OBS_NAMES, type ObsRole, type ObsSpec } from "./obs";
 import { BUILDING_COLORS, overlaySpec } from "./overlays";
 import { type Resolver, type Template, chart, count, notDeleted, panel } from "./templates";
-import { type At, IMG, OBS, across, has, imagesData, link, obsData, obsList, tabs, topList, viewAt } from "./templates-parts";
+import { type At, BUILDING, IMG, OBS, across, has, imagesData, in3d, link, obsData, obsList, tabs, topList, viewAt } from "./templates-parts";
 import { treeSelector } from "./trees";
 
 const q = quoteName;
@@ -18,7 +18,6 @@ const MEMBER = "TBL_TAXONOMY_MEMBER";
 const PART = "TBL_OBS_PART";
 const ORG = "TBL_ORGANIZATION";
 const ORG_LINK = "TBL_ORG_LINK";
-const BUILDING = "TBL_BUILDING";
 const CHANGE = "TBL_BUILDING_CHANGE";
 const CATEGORY = "TBL_AREA_CATEGORY";
 
@@ -141,8 +140,8 @@ export const OBS_TEMPLATES: Template[] = [
     },
   },
   {
-    id: "areaSheet", title: "地名カルテ", needs: [AREA, OBS], uses: [IMG, ALERT, "TBL_IMAGING_REQUEST", "TBL_BUILDING_AREA_LINK", "TBL_REFERENCE_INFO", "TBL_IMAGE_REVIEW"],
-    description: "地域の木で地名を選ぶと、地名のカード・記録の推移・動静表・最後の画像・通報がその地名だけに。期間（はじめは 30 日）",
+    id: "areaSheet", title: "地名カルテ", needs: [AREA, OBS], uses: [IMG, ALERT, "TBL_IMAGING_REQUEST", "TBL_BUILDING_AREA_LINK", "TBL_REFERENCE_INFO", "TBL_IMAGE_REVIEW", BUILDING],
+    description: "地域の木で地名を選ぶと、地名のカード・記録の推移・動静表・最後の画像・通報がその地名だけに。カードの隣の「3D マップ」で地形・建物と記録も。期間（はじめは 30 日）",
     make: (r) => {
       const obs = "観測記録";
       const area = "地名";
@@ -185,12 +184,18 @@ FROM ${q(area)} x LEFT JOIN (
   FROM ${q(area)} y JOIN ${q(img)} i ON ST_INTERSECTS(y."SHAPE", i."SHAPE") = 1
 ) z ON z.k = x."OBJECTID" AND z.n = 1
 ORDER BY "撮像" DESC, 1`;
+      // 場所を立体で: 地名の範囲と記録を、標高と建物の上に（木で地名を選ぶとそこへ寄る）
+      const spot = in3d(r, panel("t7", "map", "", [3, 0, 4, 9], {
+        data: area, link: "filter", text: `SELECT ${q(a("name"))} AS "地名", "OBJECTID", "SHAPE" FROM ${q(area)}`,
+        map: [{ ...overlaySpec("地名の範囲", "area", "", {}, 0.15), icon: { color: "#db2777" } }],
+        layers: [{ id: "obs", title: "観測記録", data: obs, lang: "sql", text: "", map: [], link: "filter" }], mapOpts: { popup: true, legend: false, follow: true },
+      }), "t7");
       return {
         title: "地名カルテ", description: "1 つの地名の、記録・動き・画像・通報をまとめて見る", period: "30d",
         data, links,
         panels: [
           tree("t1", "地域", area, { ...treeSelector("area", []), column: "OBJECTID", by: "oid" }, [0, 0, 3, 9]),
-          panel("t2", "masterCard", "地名のカード", [3, 0, 4, 9], { data: card.data.name, text: masterCardPanelSql(card.data.name), build: null, link: "filter", masterCard: { kind: "area", key: card.key } }),
+          ...tabs([panel("t2", "masterCard", "地名のカード", [3, 0, 4, 9], { data: card.data.name, text: masterCardPanelSql(card.data.name), build: null, link: "filter", masterCard: { kind: "area", key: card.key } }), spot]),
           panel("t3", "chart", "記録の推移", [7, 0, 5, r.has(IMG) ? 4 : 9], {
             data: obs, build: count({ group: time, time: "day", split: "大分類" }), chart: { ...chart("bar"), opts: { stack: "stack" } },
           }),
@@ -307,7 +312,7 @@ FROM (${pairs}) p JOIN ${r.table(ORG)} g ON g.${q(org)} = p.org JOIN ${r.table(O
   },
   {
     id: "buildingState", title: "建物の状態", needs: [BUILDING], uses: [CHANGE, CATEGORY, "TBL_BUILDING_3D", "TBL_BUILDING_OPENING"],
-    description: "建物の状態ごとの棟数と地図、変更記録（いつ・何が・どう変わったか）。棒・地図・変更記録で選んだ建物は立体でも。用途があれば上の欄で絞る",
+    description: "建物の状態ごとの棟数と地図（「3D マップ」なら状態の色の立体で）、変更記録（いつ・何が・どう変わったか）。棒・地図・変更記録で選んだ建物は立体でも。用途があれば上の欄で絞る",
     make: (r) => {
       const d = "建物";
       const log = "変更記録";
@@ -331,6 +336,10 @@ FROM ${r.table(BUILDING)} b${use ? ` LEFT JOIN ${r.table(CATEGORY)} c ON c.${q(r
       const value = (role: string) => `CASE WHEN l.${c("field")} = 'SHAPE' THEN '（形）' ELSE COALESCE(NULLIF(l.${c(role)}, ''), '（空）') END`;
       const shown: [string, string][] = [["name", "建物"], ["stateDate", "状態の確認日"], ["height", "高さ（m）"], ["levels", "階数"]];
       const h = r.has(CHANGE) ? 6 : 16;
+      const map = panel("t3", "map", "建物の地図", [4, 0, 8, 8], {
+        data: d, link: "filter", text: `SELECT ${[...shown.filter(([role]) => has(r, BUILDING, role)).map(([role, w]) => `${q(r.col(BUILDING, role))} AS ${q(w)}`), '"状態"', q(id), '"SHAPE"'].join(", ")} FROM ${q(d)}`,
+        map: [overlaySpec("建物", "area", "状態", BUILDING_COLORS, 0.55)], mapOpts: { popup: true, legend: true, scale: true, follow: true },
+      });
       return {
         title: "建物の状態", description: "使用中・建設中・解体済みの棟数と場所、変わったところ", period: at ? "all" : "",
         data, links,
@@ -341,10 +350,7 @@ FROM ${r.table(BUILDING)} b${use ? ` LEFT JOIN ${r.table(CATEGORY)} c ON c.${q(r
             // 棒ごとの色は、項目と同じ値の列「色」で分けて付ける
             chart: { ...chart("bar"), x: "状態", ys: ["棟数"], color: "色", colors: BUILDING_COLORS, legend: "hide", opts: { stack: "stack", labels: true } },
           }),
-          panel("t3", "map", "建物の地図", [4, 0, 8, 8], {
-            data: d, link: "filter", text: `SELECT ${[...shown.filter(([role]) => has(r, BUILDING, role)).map(([role, w]) => `${q(r.col(BUILDING, role))} AS ${q(w)}`), '"状態"', q(id), '"SHAPE"'].join(", ")} FROM ${q(d)}`,
-            map: [overlaySpec("建物", "area", "状態", BUILDING_COLORS, 0.55)], mapOpts: { popup: true, legend: true, scale: true, follow: true },
-          }),
+          ...tabs([map, in3d(r, map, "t6")]),
           ...(r.has(CHANGE) ? [panel("t4", "table", "変更記録", [0, 6, 4, 10], {
             data: log, link: "filter", empty: "変更記録なし",
             text: `SELECT ${at ? `substr(l.${q(at)}, 1, 16) AS "日時", ` : ""}b.${q(r.col(BUILDING, "name"))} AS "建物", ${words ? `CASE l.${c("field")} ${words} WHEN 'SHAPE' THEN '外形' ELSE l.${c("field")} END` : `l.${c("field")}`} AS "項目",

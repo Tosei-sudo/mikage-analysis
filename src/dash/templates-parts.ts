@@ -19,6 +19,7 @@ export const REQ = "TBL_IMAGING_REQUEST";
 export const EVENT = "TBL_EVENT";
 export const EVENT_LINK = "TBL_EVENT_LINK";
 export const REF = "TBL_REFERENCE_INFO";
+export const BUILDING = "TBL_BUILDING";
 
 /** 役割の属性があるか（既定の表にも設定ファイルにもない役割は、ない）。 */
 export const has = (r: Resolver, kind: string, role: string): boolean => r.has(kind) && r.col(kind, role) !== role && r.hasCol(kind, role);
@@ -115,6 +116,12 @@ export function calendarAt(id: string, ids: string[], r: Resolver, at: At): { pa
     }),
   };
 }
+
+/**
+ * 平面の地図のパネルと同じ記録を立体で（標高の地面・建物台帳の建物）。問い・色・ラベル・重ねるレイヤー・選択の連動は平面の地図のまま。
+ * 平面の地図とタブで重ねて使う（開くまで標高や建物を読まない）。
+ */
+export const in3d = (r: Resolver, map: Panel, id: string): Panel => ({ ...map, id, kind: "map3d", title: "3D マップ", map3d: r.has(BUILDING) ? { buildings: true } : {} });
 
 // ---- 並べ方 -------------------------------------------------------------------------------------------
 
