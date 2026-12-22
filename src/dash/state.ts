@@ -633,8 +633,8 @@ const full = new Map<string, { sig: string; answer: sql.Answer }>();
 let dataEpoch = 0;
 /** データごとの読み込みの番（読み直すたびに増える）。 */
 const loadTurn = new Map<string, number>();
-/** 画像カタログを読むデータの、読んだときの範囲と、期間を広げて読み直した範囲（同じ範囲を 2 度は読み直さない）。 */
-const loads = new Map<string, { want: Want; asked: Set<string> }>();
+/** 範囲を決めて読んだデータの、最後に読んだときの範囲（同じ範囲を続けて読み直さない）。 */
+const loads = new Map<string, Want>();
 /** 「すべて読む」を押したデータ・パネル（開いている間だけ）。 */
 const wholeData = new Set<string>();
 const wholePanels = new Set<string>();
@@ -665,9 +665,9 @@ function setData(name: string, r: DataResult | null): void {
 /** 画像カタログを読むデータか（SPARQL は種類の名前で読むので、読むとみなす）。 */
 const readsCatalog = (d: DataDef) => d.lang === "sparql" || referenced(d.text, sql.tables.peek().filter((t) => t.kind === "TBL_IMAGE_CATALOG").map((t) => t.name)).length > 0;
 
-/** 画像カタログを読むデータに今要る範囲（ほかのデータは null: すべて読む）。 */
+/** 画像カタログを読むデータと、日時の列を決めた SQL のデータに今要る範囲（ほかのデータは null: すべて読む）。 */
 function wantFor(d: DataDef, l: Layout = layout.peek(), span: string = period.peek(), sels: Selection[] = selections.peek()): Want | null {
-  if (!readsCatalog(d)) return null;
+  if (!readsCatalog(d) && !(d.lang === "sql" && d.time && d.time !== "-")) return null;
   const time = timeColumnOf(d.name);
   const picks = sels.flatMap((x): DayRange[] => {
     const s = x.data === d.name && x.pick ? l.panels.find((p) => p.id === x.panel)?.selector : null;
@@ -683,8 +683,10 @@ function lacking(): string[] {
     const r = dataResults.peek()[d.name];
     if (!had || !r || r.state === "running") return false;
     const want = wantFor(d);
-    if (!want || had.asked.has(JSON.stringify(want))) return false;
-    return r.state !== "done" || !covered(r.span, had.want, want);
+    // 期間の列を「自動」「なし」に変えた: 範囲で絞って読んだなら、すべてを読み直す
+    if (!want) return Boolean(r.span);
+    if (JSON.stringify(had) === JSON.stringify(want)) return false;
+    return r.state !== "done" || !covered(r.span, had, want);
   }).map((d) => d.name);
 }
 
@@ -723,9 +725,9 @@ export const spanNote = (a: Pick<sql.Answer, "span">): string => (a.span?.recent
 
 /**
  * データを読む（MIKAGE から。読めたらページの中の SQLite に入れ、データのパネルを問い直す）。force で要求が多くても読む。
- * quiet: 読み直す間隔で読み直す（読み込み中の印を出さず、読めるまで今の答えのまま）。wider: 読んだ範囲で足りずに読み直す。
+ * quiet: 読み直す間隔で読み直す（読み込み中の印を出さず、読めるまで今の答えのまま）。
  */
-export function loadData(names: string[], force = false, quiet = false, wider = false): void {
+export function loadData(names: string[], force = false, quiet = false): void {
   const defs = layout.peek().data.filter((d) => names.includes(d.name));
   if (!defs.length) return;
   if (!quiet) {
@@ -743,8 +745,7 @@ export function loadData(names: string[], force = false, quiet = false, wider = 
       let r: DataResult;
       const want = wantFor(d);
       const asked = () => {
-        const key = JSON.stringify(want);
-        if (want) loads.set(d.name, { want, asked: new Set(wider ? [...(loads.get(d.name)?.asked ?? []), key] : [key]) });
+        if (want) loads.set(d.name, want);
         else loads.delete(d.name);
       };
       try {
@@ -918,9 +919,9 @@ function linkedResult(p: Panel): PanelResult {
  * keepAt: 読み直す間隔で読み直したとき（「いつの答え」を前のままにして、地図を寄せ直さない）。
  */
 export function relink(ids?: string[], keepAt = false): void {
-  // 期間を広げたなどで、読んだ範囲では足りない画像カタログのデータは読み直す（読めたらここへ戻る）
+  // 期間を広げたなどで、読んだ範囲では足りないデータは読み直す（読めたらここへ戻る）
   const short = lacking();
-  if (short.length) loadData(short, false, false, true);
+  if (short.length) loadData(short);
   const want = ids ? new Set(ids) : null;
   const next = { ...results.peek() };
   for (const p of withLayers(layout.peek().panels)) {

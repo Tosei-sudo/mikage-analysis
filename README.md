@@ -118,6 +118,7 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
   - いつもと違うに印（グラフの「見た目」、`opts.unusual`）: 全体・同じ曜日・同じ月の平均 ± kσ（1.5・2・3）の外の点に印。折れ線・面はふだんの幅の帯（`src/ui/sql/chart-unusual.ts`）
   - ドリルダウン（グラフ・表の編集、`drill.levels`）: 右クリックの「の中を見る」で次の段（列とまとめ方。日時は年 → 月 → 日）へ、パンくずで戻る。ドリルスルー（`through`）: 押した値を別のダッシュボードの共通の条件 `:名前` に入れて開き、開いた先の「戻る」で戻る（`src/dash/drill.ts`）
   - 画像カタログを読む範囲（2026-12-21。範囲の決め方 `src/dash/need.ts`・サーバーへ送る条件 `src/sql/narrow.ts`、DOM なし）: 画像カタログは全件を読まない。期間があれば、その期間（前と比べるならその期間も）の画像だけを読む。期間も条件もない（期間が「すべて」も）ときは、撮像日時が直近 90 日の画像だけを読み、上の欄（データから作らないパネルはその下）に「直近 90 日」と「すべて読む」を出す。「すべて読む」で全件（開いている間）。読み直すのは、期間を読んだ範囲の外へ広げたときだけ（せばめる・選ぶはページの中で絞る）。目標・カレンダー・観測記録の部品のように期間で絞らないパネルがあれば、期間のほかに直近 90 日（目標はその期間の始めから）も読む。問いに画像カタログの条件があれば（ID・センサー・撮像日時など）書いたとおりに読む。期間の中だけを読めるのは、集計・LIMIT のない SELECT で、日時の列が画像カタログの列そのもののとき（ほかは直近 90 日と期間の中）
+  - 期間の行だけを読む（2026-12-22。`src/dash/need.ts`・`src/sql/narrow.ts`）: 「データ…」の「期間の列」を決めたデータは、画像カタログのほかの表でも、選んだ期間の行だけをサーバーから読む（`SELECT * FROM 表` でも、WITH などで書いた SQL でも、その列が表の日時の列そのものか日付の頭なら）。期間を読んだ範囲の外へ変えると読み直す。期間が「すべて」・期間で絞らないパネル（目標・カレンダー・観測記録の部品）・時刻の帯・「前の記録からの間隔」の計算する列があるときと、期間の列が自動のときは全件を読む
   - 時刻の帯と再生（「設定…」→「時刻の帯」、構成の `timebar`）: データの日時の範囲を 1 日・1 週・1 か月のこまにして、▶ で期間を進め、データのパネルを一緒に動かす（累計も。`src/dash/timebar.ts`）
   - 空間の集計（面のデータから作る表・グラフ・地図の編集、`build.spatial`）: 別のデータの記録のうち面の中（`ST_INTERSECTS`）・近く（`ST_NEAR(面, 点, km)`）のものを面ごとに数える・足す。地図は面を色分け（`src/dash/spatial.ts`、`src/sql/geo.ts` の `ST_NEAR`・`ST_DISTANCE_KM`）。SQL の結果の地名の列（`PLACE_NAME`・`地名`）も地域の形と結んで地図に
   - 目標・見通し（パネルの種類 `goal`）: 目標・上限、今月・今の四半期・今年・今年度、直線か去年の伸び方で期末の見通し。期間の切り替えでは絞らない（`src/dash/forecast.ts`、`GoalPanel.tsx`）
@@ -188,7 +189,8 @@ QGIS の「データ分析」と同じ書き方（SQLite の SQL。表は `TBL_�
   - 同じサーバーへは 4 つずつ並べて送る。要求が 50 回を超えそうなら確かめる
   - 読んだ表は 5 分のあいだ覚えて使い回す（変更の時刻が変わったら読み直す。設定の `analysisCacheMinutes`）。「最新を取得」で忘れる
 - SQL の条件は、サーバーで判断できるものをサーバーへ送る: 列と値の比較のほか、共通の条件の `(:種類 = '' OR KIND = :種類)`（値があれば `KIND = '…'`、なければ条件なし）、日付の頭（`substr(F, 1, 10)`・`date(F)`）、`NOW()`・`date('now', '-30 days')` などの計算、`F IN (SELECT G FROM 表 WHERE …)`（中の表を先に読み、G の値だけを聞く）
-- 「読み込み計画」で、読まずに表ごとの条件・読む列・件数・要求の数を見られる
+- WITH・FROM の副問い合わせ・UNION の中の表も絞る（2026-12-22。`src/sql/tree.ts`）: SQL を SELECT の木に読み解き、外の条件と結合のキーを中の SELECT の列に直して、元の表まで届ける。中で決まらない（送ると答えが変わる）条件は PC で計算する: LIMIT・窓関数・WITH RECURSIVE の外の条件、まとめた後の値の条件（GROUP BY の列の条件は届ける）、計算した列、LEFT JOIN で NULL も残る条件、RIGHT・FULL JOIN の外の条件。同じ表を何度も使う SQL は、使い方ごとの条件を OR でつないで 1 度に読む（条件のない使い方が 1 つでもあればすべて）。外で使わない列は読まない（`SELECT *` の WITH でも。SQLite の `EXPLAIN` で実際に読む列を調べ、読まない列は NULL で埋める）。答えは全件を読んだときと同じ（`tests/unit/plan.test.ts` がでたらめな SQL で比べる）
+- 「読み込み計画」で、読まずに表ごとの条件・読む列・件数・要求の数を見られる。すべての行を読む表には、その理由も出す
 - 読み取り（SELECT）の 1 文だけ。`:名前` と書くと実行のときに値を聞く
 - 「簡易集計」: 表・結合・条件・まとめる列・集計を選ぶと SQL ができる。左の「例」は設定ファイルの表に合わせた集計などの例（画像カタログの「撮像から登録までの時間（直近 30 日・長い順）」は `HOURS_BETWEEN` と `NOW()` の例。`builder.ts` の `examples`）。日時の列は「まとめ方」（分〜年ごと、月（1〜12 月）・曜日・日・時）を選べ、まとめた列は「ACQ_TIME（月（1〜12 月））」の名前で月の順などに並ぶ
 - 日付・時刻: 日時は SQLite の中では文字なので、日時の列どうしの引き算（`REG_TIME - ACQ_TIME`）は年の数どうしの差（たいてい 0）になる。差は `DAYS_BETWEEN(始め, 終わり)`・`HOURS_BETWEEN`・`MINUTES_BETWEEN`（終わり − 始め、小数。日時でなければ NULL）、今の日時は `NOW()`（`DAYS_BETWEEN(撮像日時, NOW())` で今日までの日数）、部分は `YEAR`・`QUARTER`・`MONTH`・`DAY`・`HOUR`・`WEEKDAY`（月曜 1〜日曜 7）。どれも時刻の表示（日本時間・UTC）の時刻で。日時の列どうしの引き算を見つけると、結果の上に注意と「日数の差に直して実行」（`DAYS_BETWEEN` に書き換える。`src/sql/dates.ts`）。左の列の一覧で日時の列に「日時」。差・部分の関数を使った条件はサーバーへは送らず、ページの中で絞る（`ACQ_TIME >= date(NOW(), '-30 days')` のように列をそのまま比べる条件は送る）
@@ -301,7 +303,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 | `src/app/` | 画面の外枠（上の欄・画面の切り替え・知らせ。`App.tsx`） |
 | `src/components/` | 画面の部品。`ui/` は shadcn/ui の部品（写したもの）、`app.tsx` はこのツールでよく使う組み合わせ（欄・ラベルと入力の行・説明・知らせ・チェックボックス・入れ終えたときに渡す入力）、`icon.tsx` は記号 |
 | `src/ui/` | 画面。`src/ui/graph/` はネットワーク図の画面（`GraphView.tsx`・状態 `state.ts`。`ui.js` は動き）、`src/ui/sql/` は SQL・SPARQL の画面と作業データ・分析ノートの欄（共通の小さな部品とグラフの見た目は `parts.tsx`）、`src/ui/map/` は地図の画面（OpenLayers） |
-| `src/sql/` | SQL: SQLite の実行と守り（`engine.ts`）、読み込み計画（`plan.ts`、MIKAGE の `analysis_plan.py` を移したもの）、ArcGIS から表を読む（`esri-read.ts`）、覚えた答え（`cache.ts`）、画像カタログを読む範囲（`narrow.ts`）、簡易集計（`builder.ts`）、CSV（`csv.ts`）、形の関数 ST_INTERSECTS（`geo.ts`、DOM なし） |
+| `src/sql/` | SQL: SQLite の実行と守り（`engine.ts`）、読み込み計画（`plan.ts`。SQL を SELECT の木に読み解く `tree.ts`・条件の式 `condition.ts`。MIKAGE の `analysis_plan.py` と同じ考え方）、ArcGIS から表を読む（`esri-read.ts`）、覚えた答え（`cache.ts`）、画像カタログを読む範囲（`narrow.ts`）、簡易集計（`builder.ts`）、CSV（`csv.ts`）、形の関数 ST_INTERSECTS（`geo.ts`、DOM なし） |
 | `src/orbit/` | 衛星の位置: TLE → SGP4 で真下の点・高度・地上軌跡（`sat.ts`、satellite.js。SQL の `SAT_` の関数が使う。DOM なし） |
 | `src/sparql/` | SPARQL: 名前と IRI（`names.ts`）、表の行を RDF に（`rdf.ts`）、問いの名前から読む表と列を決める（`query.ts`・`plan.ts`）、Oxigraph のワーカー（`worker.ts`・`engine.ts`）、結果の表と Turtle（`results.ts`）、例とつながりで数える（`examples.ts`） |
 | `src/stats/` | 空間・時空間の分析の計算（DOM なし）: 平面・凸包・範囲・近い組（`geom.ts`）、K 関数（`kfunc.ts`）、ノックス・マンテル（`knox.ts`）、Gi* とエマージング（`hotspot.ts`）、共起（`colocation.ts`）、乱数・p 値・FDR・Mann-Kendall（`basic.ts`）、ワーカー（`worker.ts`・`run.ts`） |

@@ -6,7 +6,7 @@ import * as cache from "../../src/sql/cache";
 import { AnalysisError, Column, col, setSqlite } from "../../src/sql/engine";
 import { CHUNK, Table, readEsri } from "../../src/sql/esri-read";
 import {
-  LocalReader, Read, WHY_ALWAYS, WHY_NULL, WHY_ON, WHY_PARSE, describe, esriText, fieldsOf, keyValues, planOf, prepareReads, readTables, runOn,
+  LocalReader, Read, WHY_ALWAYS, WHY_NULL, WHY_ON, WHY_PARSE, describe, esriText, fieldsOf, keyValues, outputsOf, planOf, prepareReads, readTables, runOn,
   usedColumns, worth,
 } from "../../src/sql/plan";
 import { buildSql, newBuilder, newFigure, newJoin } from "../../src/sql/builder";
@@ -57,16 +57,14 @@ group("計画", () => {
     // コメントは除く。WHERE の後の句で終わる。CASE … END は分けない。
     expect(parts("SELECT * FROM TBL_AI_RESULT -- WHERE MODEL = 'x'\nWHERE /* AND SCORE > 9 */ SCORE > 1 AND "
       + "CASE WHEN MODEL = 'a' AND SCORE > 2 THEN 1 END = 1 GROUP BY CLS ORDER BY 1 LIMIT 3")).toEqual({ tbl_ai_result: ['"SCORE" > 1'] });
-    // 2 回出る表（自己結合・副問い合わせ）は行を減らさない。
-    expect(parts("SELECT * FROM TBL_AI_RESULT a JOIN TBL_AI_RESULT b ON a.IMAGE_ID = b.IMAGE_ID WHERE a.MODEL = 'x'")).toEqual({});
-    expect(parts("SELECT * FROM TBL_AI_RESULT t WHERE t.SCORE > 1 AND t.MODEL IN (SELECT MODEL FROM TBL_AI_RESULT)")).toEqual({});
+    // 2 回出る表（自己結合・副問い合わせ）は、使い方ごとに（表に送るのは、どの使い方にも条件があるとき）。
+    expect(parts("SELECT * FROM TBL_AI_RESULT a JOIN TBL_AI_RESULT b ON a.IMAGE_ID = b.IMAGE_ID WHERE a.MODEL = 'x'")).toEqual({ a: [`a."MODEL" = 'x'`] });
+    expect(parts("SELECT * FROM TBL_AI_RESULT t WHERE t.SCORE > 1 AND t.MODEL IN (SELECT MODEL FROM TBL_AI_RESULT)")).toEqual({ t: ['t."SCORE" > 1'] });
     // 表の名前そのものの修飾子と、カンマの結合。
     expect(parts("SELECT * FROM TBL_AI_RESULT, TBL_IMAGE_CATALOG WHERE TBL_AI_RESULT.IMAGE_ID = TBL_IMAGE_CATALOG.IMG_ID AND TBL_AI_RESULT.MODEL = 'm'"))
       .toEqual({ tbl_ai_result: [`TBL_AI_RESULT."MODEL" = 'm'`] });
     // 分からないもの: 計画なし（列はそれでも減らす）。
-    for (const sql of ["WITH q AS (SELECT 1) SELECT * FROM TBL_AI_RESULT", "SELECT * FROM TBL_AI_RESULT UNION SELECT * FROM TBL_AI_RESULT",
-      "SELECT * FROM TBL_AI_RESULT a RIGHT JOIN TBL_IMAGE_CATALOG c ON 1", "SELECT * FROM (SELECT * FROM TBL_AI_RESULT)",
-      "SELECT * FROM TBL_AI_RESULT NATURAL JOIN TBL_IMAGE_CATALOG", "SELECT * FROM main.TBL_AI_RESULT",
+    for (const sql of ["SELECT * FROM (TBL_AI_RESULT a JOIN TBL_IMAGE_CATALOG c ON 1)", "SELECT * FROM main.TBL_AI_RESULT",
       "SELECT * FROM TBL_AI_RESULT WHERE SCORE > 1 AND window = 2", "SELECT * FROM NOPE", "SELECT 'x", "SELECT 1",
       "SELECT * FROM TBL_AI_RESULT; SELECT 2"]) {
       expect(planOf(sql, {}, TABLES), sql).toBeNull();
@@ -387,6 +385,40 @@ group("読む", () => {
     expect(text).toContain("PC だけで見る条件: length(c.PATH) > 3 … 関数");
     await expect(prepareReads(fake.client(), tables.map((t) => [t, null]), "SELECT NOPE FROM TBL_AI_RESULT")).rejects.toThrow(AnalysisError);
   });
+
+  it("the plan says how the conditions of a with, a union and a table used twice go, and why a table is read whole", async () => {
+    const { fake, tables } = aiAndCatalog(5);
+    const plan = async (sql: string) => {
+      const reading = await prepareReads(fake.client(), tables.map((t) => [t, null]), sql);
+      return describe(reading);
+    };
+    // WITH の外の条件は、中の表の列に直して送る。外で使わない列は読まない
+    let text = await plan("WITH w AS (SELECT IMAGE_ID AS I, MODEL AS M, NOTE FROM TBL_AI_RESULT) SELECT I FROM w WHERE M = 'm1'");
+    expect(text).toContain("サーバーへ送る WHERE: (MODEL = 'm1')");
+    expect(text).toContain("読む列: 3 / 5（OBJECTID, IMAGE_ID, MODEL）");
+    expect(text).not.toContain("すべての行を読む理由");
+    // 2 回使う表は、どちらかで使う行を 1 度に読む
+    text = await plan("SELECT COUNT(*) FROM TBL_AI_RESULT a JOIN TBL_AI_RESULT b ON a.IMAGE_ID = b.IMAGE_ID WHERE a.MODEL = 'm1' AND b.MODEL = 'm2'");
+    expect(text).toContain("1. TBL_AI_RESULT（AI）  SQL では a・b");
+    expect(text).toContain("(MODEL = 'm1') OR (MODEL = 'm2')");
+    text = await plan("SELECT COUNT(*) FROM TBL_AI_RESULT a JOIN TBL_AI_RESULT b ON a.IMAGE_ID = b.IMAGE_ID WHERE a.MODEL = 'm1'");
+    expect(text).toContain("サーバーへ送る WHERE: なし（すべての行）");
+    expect(text).toContain("すべての行を読む理由: SQL に同じ表が 2 回以上あり、条件のない（送れない）使い方がある");
+    // 中の行を減らすと答えが変わる条件は送らず、理由を出す
+    text = await plan("SELECT * FROM (SELECT * FROM TBL_AI_RESULT LIMIT 3) WHERE MODEL = 'm1'");
+    expect(text).toContain("すべての行を読む理由: SQL の条件に、サーバーへ送れるものなし（理由は下に）");
+    expect(text).toContain("PC だけで見る条件: \"MODEL\" = 'm1' … LIMIT のある WITH・副問い合わせの外の条件（中の WHERE に書くと送れる）");
+    text = await plan("SELECT * FROM (SELECT MODEL, COUNT(*) AS N FROM TBL_AI_RESULT GROUP BY MODEL) WHERE MODEL = 'm1' AND N > 1");
+    expect(text).toContain("サーバーへ送る WHERE: (MODEL = 'm1')");
+    expect(text).toContain("PC だけで見る条件: \"N\" > 1 … まとめた後");
+    // UNION は、SELECT ごとに自分の表へ
+    text = await plan("SELECT IMAGE_ID FROM TBL_AI_RESULT WHERE MODEL = 'm1' UNION SELECT IMG_ID FROM TBL_IMAGE_CATALOG WHERE N < 3");
+    expect(text).toContain("サーバーへ送る WHERE: (MODEL = 'm1')");
+    expect(text).toContain("サーバーへ送る WHERE: (N < 3)");
+    // WITH の中の結合でも、つなぐ列の値で絞る
+    text = await plan("WITH w AS (SELECT IMAGE_ID FROM TBL_AI_RESULT WHERE MODEL = 'm1') SELECT c.SAT FROM TBL_IMAGE_CATALOG c JOIN w ON w.IMAGE_ID = c.IMG_ID");
+    expect(text).toContain("結合キー: 先に読む TBL_AI_RESULT の IMAGE_ID の値で IMG_ID を絞る");
+  });
 });
 
 // ---- 結果は変わらない --------------------------------------------------------------------------
@@ -408,27 +440,8 @@ function rng(seed: number) {
   };
 }
 
-function randomCase(r: ReturnType<typeof rng>) {
-  const fake = new FakeEsri(true);
-  const urls = [0, 1, 2].map((i) => `https://example.com/arcgis/rest/services/R/FeatureServer/${i}`);
-  const fields = { ID: I, K: I, NAME: S, CODE: S, V: D, AT: T };
-  const layers = urls.map((u, i) => fake.addLayer(u, new FakeLayer({ ...fields, ...(i === 2 ? { EXTRA: S } : {}) }, 3)));
-  const days: number[] = [];
-  for (let d = 1; d < 10; d++) for (const h of [0, 9, 15, 23]) days.push(ms(`2026-11-0${d} ${String(h).padStart(2, "0")}:30:00`));
-  const range = (n: number) => Array.from({ length: n }, (_v, i) => i);
-  layers.forEach((layer, i) => {
-    for (let n = r.int(0, 18); n > 0; n--) {
-      layer.add({ ID: r.choice([null, ...range(8)]), K: r.choice([null, ...range(8)]), NAME: r.choice([null, "a", "b", "c"]),
-        CODE: r.choice([null, "Ab", "ab", "AB", "x_y", "xay", "東京", "ä", "Ä", "10%"]), V: r.choice([null, 0.5, 1.5, 2.5]), AT: r.choice([null, ...days]),
-        ...(i === 2 ? { EXTRA: r.choice([null, "e1", "e2"]) } : {}) });
-    }
-  });
-  const tables = urls.map((u, i) => table(`R${i}`, `R${i}`, "", u));
-  const n = r.choice([1, 2, 2, 3]);
-  const aliasList = ["a", "b", "c"].slice(0, n);
-  const froms = ["R0 a"];
-  const where: string[] = [];
-  const condition = (x: string) => r.choice([
+/** 表 x（列 ID・K・NAME・CODE・V・AT）の条件。 */
+const conditionOn = (r: ReturnType<typeof rng>, x: string): string => r.choice([
     `${x}.ID >= ${r.int(0, 7)}`, `${x}.K IN (1, 3, 5)`, `${x}.V BETWEEN 1 AND 2`, `${x}.K IS NULL`, `${x}.NAME IS NOT NULL`,
     `${x}.NAME = '${r.choice(["a", "b", "c"])}'`, `${x}.NAME <> 'b'`, `${x}.NAME IN ('a', 'c')`, `${x}.NAME NOT IN ('a')`, `${x}.NAME = ''`,
     `${x}.NAME <> ''`, `${x}.NAME > 'a'`, `${x}.CODE LIKE 'a%'`, `${x}.CODE LIKE '%B'`, `${x}.CODE LIKE 'x\\_y' ESCAPE '\\'`,
@@ -447,6 +460,33 @@ function randomCase(r: ReturnType<typeof rng>) {
     `${x}.AT <= NOW()`, `(${x}.CODE LIKE '%' || :c || '%' OR ${x}.V > 2)`, `substr(${x}.CODE, 1, 10) = 'ab'`,
     `${x}.${r.choice(["ID", "K", "CODE"])} IN (SELECT ${r.choice(["ID", "K", "q.CODE"])} FROM R${r.int(0, 2)} q WHERE q.V > 1 AND NAME = 'a')`,
     `(${x}.K IN (SELECT K FROM R2) AND ${x}.V < 2)`, `${x}.K NOT IN (SELECT K FROM R1 WHERE K IS NOT NULL)`]);
+
+/** Oracle のように読むサーバーの、行のでたらめな表 R0〜R2。 */
+function randomTables(r: ReturnType<typeof rng>, most = 18) {
+  const fake = new FakeEsri(true);
+  const urls = [0, 1, 2].map((i) => `https://example.com/arcgis/rest/services/R/FeatureServer/${i}`);
+  const fields = { ID: I, K: I, NAME: S, CODE: S, V: D, AT: T };
+  const layers = urls.map((u, i) => fake.addLayer(u, new FakeLayer({ ...fields, ...(i === 2 ? { EXTRA: S } : {}) }, 3)));
+  const days: number[] = [];
+  for (let d = 1; d < 10; d++) for (const h of [0, 9, 15, 23]) days.push(ms(`2026-11-0${d} ${String(h).padStart(2, "0")}:30:00`));
+  const range = (n: number) => Array.from({ length: n }, (_v, i) => i);
+  layers.forEach((layer, i) => {
+    for (let n = r.int(0, most); n > 0; n--) {
+      layer.add({ ID: r.choice([null, ...range(8)]), K: r.choice([null, ...range(8)]), NAME: r.choice([null, "a", "b", "c"]),
+        CODE: r.choice([null, "Ab", "ab", "AB", "x_y", "xay", "東京", "ä", "Ä", "10%"]), V: r.choice([null, 0.5, 1.5, 2.5]), AT: r.choice([null, ...days]),
+        ...(i === 2 ? { EXTRA: r.choice([null, "e1", "e2"]) } : {}) });
+    }
+  });
+  return { fake, tables: urls.map((u, i) => table(`R${i}`, `R${i}`, "", u)) };
+}
+
+function randomCase(r: ReturnType<typeof rng>) {
+  const { fake, tables } = randomTables(r);
+  const n = r.choice([1, 2, 2, 3]);
+  const aliasList = ["a", "b", "c"].slice(0, n);
+  const froms = ["R0 a"];
+  const where: string[] = [];
+  const condition = (x: string) => conditionOn(r, x);
   aliasList.slice(1).forEach((x, j) => {
     const i = j + 1;
     const other = r.choice(aliasList.slice(0, i));
@@ -463,9 +503,157 @@ function randomCase(r: ReturnType<typeof rng>) {
   const select = r.choice(["COUNT(*)", "a.NAME, COUNT(*), COUNT(DISTINCT a.ID)", "*", "a.*", `${aliasList[aliasList.length - 1]}.CODE, a.AT, a.V`]);
   let sql = `SELECT ${select} FROM ${froms.join("")}` + (where.length ? " WHERE " + where.join(" AND ") : "");
   if (select.startsWith("a.NAME")) sql += " GROUP BY a.NAME";
-  const values: Record<string, string> = { p: String(r.int(0, 7)), day: `2026-11-0${r.int(1, 9)}`, c: r.choice(["Ab", "ab", "東京", "", "x_y"]), like: r.choice(["a%", "%B", "", "Ä%", "x_y"]), none: "" };
-  return { fake, tables, sql, values: Object.fromEntries(Object.entries(values).filter(([k]) => sql.includes(`:${k}`))) };
+  return { fake, tables, sql, values: randomValues(r, sql) };
 }
+
+function randomValues(r: ReturnType<typeof rng>, sql: string): Record<string, string> {
+  const values: Record<string, string> = { p: String(r.int(0, 7)), day: `2026-11-0${r.int(1, 9)}`, c: r.choice(["Ab", "ab", "東京", "", "x_y"]), like: r.choice(["a%", "%B", "", "Ä%", "x_y"]), none: "" };
+  return Object.fromEntries(Object.entries(values).filter(([k]) => sql.includes(`:${k}`)));
+}
+
+const COLUMNS = ["ID", "K", "NAME", "CODE", "V", "AT"];
+const ALL = COLUMNS.join(", ");
+
+/** WITH・FROM の副問い合わせ・UNION・まとめ・LIMIT・窓関数・自己結合・EXISTS を重ねた SQL（どの段も列は ID・K・NAME・CODE・V・AT）。 */
+function nestedCase(r: ReturnType<typeof rng>) {
+  const { fake, tables } = randomTables(r, 40);
+  const ctes: [string, string][] = [];
+  const where = (x: string, most = 2) => {
+    const list = Array.from({ length: r.int(0, most) }, () => (r.random() < 0.15 ? r.choice([
+      `EXISTS (SELECT 1 FROM ${from(0)} e WHERE e.K = ${x}.K AND ${conditionOn(r, "e")})`, `NOT EXISTS (SELECT * FROM ${from(0)} e WHERE e.ID = ${x}.ID AND e.V > 1)`,
+      `EXISTS (SELECT COUNT(*) FROM ${from(0)} e WHERE e.K = ${x}.K)`, `${x}.K IN (SELECT K FROM ${from(0)} e WHERE ${conditionOn(r, "e")})`,
+      `${x}.V >= (SELECT AVG(e.V) FROM ${from(0)} e WHERE e.K = ${x}.K AND e.ID > 1)`, `${x}.ID IN (SELECT MAX(ID) FROM ${from(0)} GROUP BY K)`,
+      `(SELECT COUNT(*) FROM ${from(0)} e WHERE e.CODE = ${x}.CODE) > 1`]) : conditionOn(r, x)));
+    return list.length ? ` WHERE ${list.join(" AND ")}` : "";
+  };
+  /** FROM に書くもの（表・WITH の名前・副問い合わせ）。 */
+  const from = (depth: number): string => {
+    const names = ["R0", "R1", "R2", ...ctes.map(([n]) => n), ...ctes.map(([n]) => n)];
+    return depth > 0 && r.random() < 0.6 ? `(${select(depth - 1)})` : r.choice(names);
+  };
+  const join = (depth: number) => {
+    const kind = r.choice(["JOIN", "JOIN", "LEFT JOIN", "LEFT JOIN", ",", "RIGHT JOIN"]);
+    const on = `a.${r.choice(["ID", "K"])} = b.${r.choice(["ID", "K"])}` + (r.random() < 0.3 ? ` AND ${conditionOn(r, r.choice(["a", "b"]))}` : "");
+    const w = where(r.choice(["a", "b"]));
+    return kind === "," ? `${from(depth)} a, ${from(depth)} b WHERE ${on}${w.replace(" WHERE ", " AND ")}` : `${from(depth)} a ${kind} ${from(depth)} b ON ${on}${w}`;
+  };
+  const select = (depth: number): string => {
+    const one = () => r.choice([
+      () => `SELECT ${r.choice([ALL, "a.ID, K, NAME, a.CODE, V, AT", "DISTINCT " + ALL])} FROM ${from(depth)} a${where("a")}`,
+      () => `SELECT ${ALL} FROM ${from(depth)} a${where("a")}`,
+      () => `SELECT K AS ID, a.ID AS K, CODE AS NAME, NAME CODE, V * 1 AS V, substr(AT, 1, 10) AS AT FROM ${from(depth)} a${where("a")}`,
+      () => `SELECT a.ID, b.K, a.NAME, b.CODE, a.V, b.AT FROM ${join(depth)}`,
+      () => `SELECT ID, K, NAME, MAX(CODE) AS CODE, SUM(V) AS V, ${r.choice(["substr(AT, 1, 10) AS AT", "MIN(AT) AS AT"])} FROM ${from(depth)} a${where("a")} GROUP BY ID, 2, NAME, substr(AT, 1, 10)`.replace(/(MIN\(AT\).*), substr\(AT, 1, 10\)$/, "$1"),
+      () => `SELECT MAX(ID) AS ID, COUNT(*) AS K, 'a' AS NAME, MIN(CODE) AS CODE, 1.5 AS V, MAX(AT) AS AT FROM ${from(depth)} a${where("a")}`,
+      () => `SELECT ID, K, NAME, CODE, ROW_NUMBER() OVER (PARTITION BY K ORDER BY ${ALL}) AS V, AT FROM ${from(depth)} a${where("a")}`,
+      () => `SELECT ID, 2 AS K, '${r.choice(["a", "b"])}' AS NAME, CODE, NULL AS V, AT FROM ${from(depth)} a${where("a")}`,
+      () => `SELECT ID, NAME AS K, K AS NAME, CODE, V, AT FROM ${from(depth)} a${where("a")}`,
+    ])();
+    const kind = r.random();
+    if (kind < 0.25) return `${one()} ${r.choice(["UNION ALL", "UNION ALL", "UNION", "INTERSECT", "EXCEPT"])} ${one()}`;
+    if (kind < 0.35) return `SELECT * FROM (${one()}) ORDER BY ${ALL} LIMIT ${r.int(1, 6)}`;
+    if (kind < 0.55) return `SELECT * FROM ${from(depth)} a${where("a")}`;
+    return one();
+  };
+  for (let n = r.int(0, 3); n > 0; n--) {
+    const text = select(1);
+    ctes.push([`w${ctes.length}`, r.random() < 0.2 ? `w${ctes.length}(${ALL}) AS (${text})` : `w${ctes.length} AS ${r.choice(["", "", "MATERIALIZED ", "NOT MATERIALIZED "])}(${text})`]);
+  }
+  const body = r.choice([() => select(2), () => select(2), () => `SELECT a.ID, a.CODE, b.V, b.AT FROM ${join(1)}`, () => `SELECT NAME, COUNT(*), SUM(V) FROM ${from(2)} a${where("a")} GROUP BY NAME`,
+    () => `SELECT COUNT(*) FROM ${join(1)}`, () => `SELECT ${r.choice(COLUMNS)} FROM ${from(2)} a${where("a", 3)}`,
+    () => `SELECT a.ID, (SELECT COUNT(*) FROM ${from(1)} e WHERE e.K = a.K AND ${conditionOn(r, "e")}) FROM ${from(1)} a${where("a")}`])();
+  const sql = (ctes.length ? `WITH ${ctes.map(([, x]) => x).join(", ")} ` : "") + body;
+  return { fake, tables, sql, values: randomValues(r, sql) };
+}
+
+/** 先に行を減らすと答えが変わる形・列のもとがまぎらわしい形（どれも、でたらめな表のいくつかで確かめる）。 */
+const TRICKY = [
+  // まとめた後・窓関数・LIMIT・WITH RECURSIVE の外の条件
+  "SELECT * FROM (SELECT K, MAX(ID) AS ID, COUNT(*) AS N FROM R0 GROUP BY K) WHERE ID <= 3",
+  "SELECT * FROM (SELECT K, NAME, COUNT(*) AS N FROM R0 GROUP BY K) WHERE K = 1 AND N > 1",
+  "SELECT * FROM (SELECT COUNT(*) AS N, MAX(K) AS K FROM R0) WHERE K < 7",
+  "SELECT * FROM (SELECT K, COUNT(*) AS N FROM R0 GROUP BY K HAVING COUNT(*) > 1) WHERE K IN (1, 3, 5)",
+  "SELECT * FROM (SELECT substr(AT, 1, 10) AS D, COUNT(*) AS N FROM R0 GROUP BY D) WHERE D >= '2026-11-04'",
+  "SELECT * FROM (SELECT substr(AT, 1, 13) AS D, MIN(ID) AS N FROM R0 GROUP BY substr(AT, 1, 10)) WHERE D >= '2026-11-04 12'",
+  "SELECT * FROM (SELECT ID, K, ROW_NUMBER() OVER (ORDER BY OBJECTID) AS N FROM R0) WHERE K >= 3",
+  "SELECT * FROM (SELECT ID, K, SUM(ID) OVER w AS N FROM R0 WINDOW w AS (PARTITION BY NAME)) WHERE K >= 3 AND N > 2",
+  "SELECT * FROM (SELECT * FROM R0 ORDER BY OBJECTID LIMIT 5) WHERE K >= 3",
+  "WITH w AS (SELECT ID, K FROM R0 LIMIT 4 OFFSET 2) SELECT * FROM R1 a JOIN w ON w.K = a.K AND a.ID = 2",
+  "WITH RECURSIVE t(ID, UP, N) AS (SELECT ID, K, 0 FROM R0 WHERE ID = 3 UNION SELECT c.ID, c.K, t.N + 1 FROM t JOIN R0 c ON c.K = t.ID AND t.N < 4) SELECT * FROM t WHERE N > 0 AND UP <> 3",
+  "WITH RECURSIVE t(ID, N) AS (SELECT ID, 0 FROM R1 WHERE K < 3 UNION SELECT c.K, t.N + 1 FROM t JOIN R0 c ON c.ID = t.ID WHERE c.V > 1 AND t.N < 3) SELECT * FROM t WHERE ID > 2",
+  "WITH t AS (SELECT 1 AS ID UNION ALL SELECT ID + 1 FROM t WHERE ID < 6) SELECT * FROM t LEFT JOIN R0 a ON a.ID = t.ID WHERE t.ID > 2",
+  // 外側の列の集計関数は、外側の SELECT のもの
+  "SELECT * FROM (SELECT K, (SELECT SUM(a.ID)) AS S FROM R0 a) WHERE K > 2",
+  "SELECT * FROM (SELECT K, (SELECT MAX(a.ID) FROM R1 LIMIT 1) AS S FROM R0 a) WHERE K > 2",
+  // LEFT・RIGHT・FULL JOIN と NULL
+  "SELECT * FROM (SELECT a.ID, b.NAME, b.V FROM R0 a LEFT JOIN R1 b ON a.K = b.K) WHERE NAME IS NULL",
+  "SELECT * FROM (SELECT a.ID, b.NAME, b.V FROM R0 a LEFT JOIN R1 b ON a.K = b.K) WHERE NAME IS NULL OR V > 1",
+  "SELECT * FROM R0 a LEFT JOIN (SELECT * FROM R1 WHERE V > 1) b ON a.K = b.K WHERE b.NAME IS NULL",
+  "SELECT * FROM R0 a LEFT JOIN (SELECT x.K, y.NAME FROM R1 x LEFT JOIN R2 y ON x.ID = y.ID) b ON a.K = b.K AND b.NAME IS NULL",
+  "SELECT * FROM (SELECT a.ID, a.K, b.NAME FROM R0 a RIGHT JOIN R1 b ON a.K = b.K) WHERE K IS NULL OR K > 3",
+  "SELECT * FROM (SELECT a.ID, a.K, b.NAME, b.ID AS J FROM R0 a FULL JOIN R1 b ON a.K = b.K) WHERE J < 4 AND NAME = 'a'",
+  "SELECT * FROM R0 a RIGHT JOIN R1 b ON a.K = b.K AND a.V > 1 WHERE a.ID IS NULL",
+  "SELECT a.ID, b.ID, c.ID FROM R0 a LEFT JOIN R1 b ON a.K = b.K JOIN R2 c ON c.K = b.ID WHERE c.V > 1",
+  "SELECT COUNT(*) FROM R0 a LEFT JOIN R1 b ON a.K = b.K AND 1 = 0",
+  "SELECT COUNT(*), MAX(a.ID) FROM R0 a, R1 b WHERE 1 = 0 AND a.K = b.K",
+  "SELECT * FROM (SELECT K, V FROM R0) NATURAL JOIN (SELECT K, NAME FROM R1) WHERE K > 2",
+  "SELECT * FROM R0 a JOIN R1 b USING (K) WHERE a.V > 1",
+  "SELECT * FROM (SELECT * FROM R0 JOIN R1 USING (K)) WHERE K > 2",
+  // UNION などの型と値
+  "SELECT * FROM (SELECT K AS X FROM R0 UNION ALL SELECT NAME FROM R1) WHERE X < '3'",
+  "SELECT * FROM (SELECT K AS X FROM R0 UNION ALL SELECT CODE FROM R1) WHERE X >= '3'",
+  "SELECT * FROM (SELECT NAME AS X FROM R0 UNION ALL SELECT K FROM R1) WHERE X < :p",
+  "SELECT * FROM (SELECT K AS X FROM R0 UNION ALL SELECT NULL UNION ALL SELECT V FROM R1) WHERE X > '1'",
+  "SELECT * FROM (SELECT 'r0' AS SRC, ID FROM R0 UNION ALL SELECT 'r1', ID FROM R1) WHERE SRC = 'r1' AND ID > 2",
+  "SELECT * FROM (SELECT 1 AS SRC, ID FROM R0 UNION ALL SELECT '1', ID FROM R1 UNION ALL SELECT K, ID FROM R2) WHERE SRC = '1'",
+  "SELECT * FROM (SELECT ID, NAME FROM R0 EXCEPT SELECT ID, NAME FROM R1) WHERE ID > 1 AND NAME IN ('a', 'b')",
+  "SELECT K FROM R0 EXCEPT SELECT K FROM R1 WHERE V > 1",
+  "SELECT K FROM R0 WHERE V > 1 INTERSECT SELECT K FROM R1",
+  "SELECT * FROM (SELECT * FROM R0 UNION ALL SELECT * FROM R1) WHERE K = 1",
+  "SELECT * FROM (SELECT ID AS A, K AS B FROM R0 UNION SELECT K, ID FROM R0) WHERE A = 2",
+  // 何度も使う WITH・自己結合・使わない WITH
+  "WITH w AS (SELECT * FROM R0) SELECT x.ID, y.ID FROM w x JOIN w y ON x.K = y.K WHERE x.NAME = 'a' AND y.V > 1",
+  "WITH w AS (SELECT * FROM R0) SELECT x.ID, y.ID FROM w x JOIN w y ON x.K = y.K WHERE x.NAME = 'a'",
+  "WITH w AS (SELECT * FROM R0 WHERE V > 1) SELECT ID FROM w WHERE NAME = 'a' UNION ALL SELECT K FROM w WHERE ID = 3",
+  "WITH w AS (SELECT a.ID, a.K, b.NAME FROM R0 a LEFT JOIN R1 b ON a.K = b.ID) SELECT * FROM w x, w y WHERE x.ID = 1 AND y.ID = 2 AND x.NAME = 'a' AND y.NAME IS NULL",
+  "WITH w AS (SELECT * FROM R0 WHERE K > 2), z AS (SELECT * FROM w WHERE V > 1) SELECT (SELECT COUNT(*) FROM w), z.ID FROM z WHERE z.ID < 5",
+  "WITH w AS (SELECT * FROM R0), z AS (SELECT * FROM R1) SELECT * FROM z WHERE ID = 1",
+  "WITH w AS (SELECT K FROM R0 WHERE V > 1) SELECT * FROM R1 WHERE K IN w",
+  "SELECT a.ID, b.ID FROM R0 a JOIN R0 b ON a.K = b.ID WHERE a.V > 1 AND b.NAME = 'a'",
+  "SELECT * FROM R0 WHERE ID = (SELECT MAX(ID) FROM R0 WHERE V > 1) AND K > 1",
+  "WITH R1 AS (SELECT * FROM R0 WHERE K = 2) SELECT * FROM R1",
+  // 副問い合わせの中と外の表の値
+  "SELECT * FROM R0 a WHERE EXISTS (SELECT COUNT(*) FROM R1 b WHERE b.K = a.K)",
+  "SELECT * FROM R0 a WHERE EXISTS (SELECT 1 FROM R1 b WHERE b.K = a.K AND b.V > 1) AND a.ID > 1",
+  "SELECT * FROM R0 a WHERE NOT EXISTS (SELECT 1 FROM R1 b WHERE b.K = a.K AND b.V > 1)",
+  "SELECT * FROM R0 a WHERE EXISTS (SELECT 1 FROM R1 b WHERE b.K = a.K OR b.V > 2)",
+  "SELECT * FROM R0 a LEFT JOIN R2 c ON a.K = c.K AND EXISTS (SELECT 1 FROM R1 b WHERE b.K = a.K)",
+  "SELECT * FROM R0 a WHERE a.K NOT IN (SELECT K FROM R1 WHERE K IS NOT NULL AND V > 1)",
+  "SELECT * FROM R0 a WHERE a.K IN (SELECT MAX(K) FROM R1 GROUP BY NAME)",
+  "SELECT * FROM R0 a WHERE a.K IN (SELECT K FROM R1 ORDER BY OBJECTID LIMIT 3)",
+  "SELECT * FROM R0 a WHERE a.K IN (SELECT K FROM R1 UNION SELECT ID FROM R2 WHERE V > 1)",
+  "SELECT * FROM R0 a WHERE a.ID > 5 OR a.K IN (SELECT K FROM R1 WHERE V > 1)",
+  "SELECT a.ID, (SELECT GROUP_CONCAT(b.ID) FROM R1 b WHERE b.K = a.K AND b.V > 1) FROM R0 a WHERE a.K > 2",
+  "SELECT a.ID, (SELECT COUNT(*) FROM R1 WHERE K = a.K AND NAME = a.NAME) FROM R0 a",
+  "SELECT * FROM R0 a WHERE (SELECT COUNT(*) FROM (SELECT * FROM R1 WHERE V > 1) b WHERE b.K = a.K) = 0",
+  // 列の名前
+  "SELECT * FROM (SELECT a.*, b.* FROM R0 a JOIN R1 b ON a.K = b.ID) WHERE NAME = 'a' AND K > 1",
+  "SELECT * FROM (SELECT ID AS K, K AS ID FROM R0) WHERE K = 2",
+  "SELECT ID AS K, K AS ID FROM R0 WHERE K = 2",
+  "SELECT ID AS Q FROM R0 WHERE Q = 2 AND V > 1",
+  "SELECT V * 2 AS W, ID FROM R0 WHERE W > 2 AND ID > 1",
+  "SELECT * FROM (SELECT ID, V * 2 AS V FROM R0) WHERE V > 3",
+  "WITH w(K, ID) AS (SELECT ID, K FROM R0) SELECT * FROM w WHERE K = 1",
+  "SELECT * FROM (SELECT K, EXTRA, rowid AS R FROM R2) WHERE EXTRA = 'e1' AND R > 0",
+  "SELECT rowid, ID FROM R0 WHERE K > 2",
+  "SELECT * FROM R0, json_each('[1, 2, 3]') j WHERE j.value = R0.ID AND R0.V > 1",
+  "SELECT * FROM (R0 a JOIN R1 b ON a.K = b.K) WHERE a.V > 1",
+  "SELECT * FROM (SELECT * FROM (SELECT * FROM R0 WHERE V > 1) WHERE NAME = 'a') WHERE K > 1",
+  "SELECT * FROM (SELECT DISTINCT NAME, K FROM R0) WHERE NAME = 'a'",
+  "SELECT NAME FROM (SELECT * FROM R0) UNION SELECT CODE FROM (SELECT * FROM R1 WHERE K > 2)",
+  "SELECT COUNT(*) FROM (SELECT * FROM R0)",
+  "SELECT * FROM (SELECT ID, NAME FROM R0 WHERE V IS NOT DISTINCT FROM 1.5) WHERE ID > 1",
+];
 
 group("結果は変わらない", () => {
   it("the plan never changes the result (300 random cases on an oracle-like server)", async () => {
@@ -487,5 +675,89 @@ group("結果は変わらない", () => {
     // 送る条件・結合キーを本当に使った場面がある（何もしない計画では確かめにならない）。
     expect(done.conditions).toBeGreaterThan(50);
     expect(done.keys).toBeGreaterThan(10);
+  }, 120_000);
+
+  it("nor in the shapes where fewer rows would change the answer", async () => {
+    CHUNK.size = 4;
+    const r = rng(7);
+    const empty: string[] = [];
+    for (const sql of TRICKY) {
+      let rows = 0;
+      for (let n = 0; n < 8; n++) {
+        const { fake, tables } = randomTables(r, 24);
+        const values = sql.includes(":p") ? { p: "3" } : {};
+        const plain = await run(fake, tables, sql, { values, plan: false });
+        const planned = await run(fake, tables, sql, { values });
+        expect(planned[0], JSON.stringify({ n, sql, reads: planned[1] })).toEqual(plain[0]);
+        rows += plain[0].length;
+      }
+      if (!rows) empty.push(sql);
+    }
+    // 答えに行のある場面で確かめている
+    expect(empty).toEqual([]);
+  }, 120_000);
+
+  it("nor when the conditions go through with, subqueries and unions", async () => {
+    CHUNK.size = 2;
+    const r = rng(Number(process.env.PLAN_SEED ?? 20261222));
+    const cases = Number(process.env.PLAN_CASES ?? 400);
+    const done = { conditions: 0, keys: 0, or: 0, fewer: 0, wrong: 0 };
+    for (let n = 0; n < cases; n++) {
+      const { fake, tables, sql, values } = nestedCase(r);
+      let plain: Awaited<ReturnType<typeof run>>;
+      try {
+        plain = await run(fake, tables, sql, { values, plan: false });
+      } catch {
+        done.wrong++; // SQL の誤り（組み合わせで列の名前が決まらない など）
+        continue;
+      }
+      fake.asked.length = 0;
+      const planned = await run(fake, tables, sql, { values });
+      expect(planned[0], JSON.stringify({ n, sql, values, reads: planned[1] })).toEqual(plain[0]);
+      for (const [name, [count, note]] of Object.entries(planned[1])) {
+        if (note.includes("条件")) done.conditions++;
+        if (note.includes("結合キー ")) done.keys++;
+        if (count < plain[1][name][0]) done.fewer++;
+      }
+      if (fake.asked.some(([, f]) => (f.where ?? "").includes(") OR ("))) done.or++;
+    }
+    expect(done.wrong).toBeLessThan(cases / 10);
+    expect(done.conditions).toBeGreaterThan(cases / 4);
+    expect(done.keys).toBeGreaterThan(cases / 20);
+    expect(done.or).toBeGreaterThan(cases / 40);
+    expect(done.fewer).toBeGreaterThan(cases / 4);
+  }, 300_000);
+
+  it("nor when a table is read for a range of a column that the result shows as it is", async () => {
+    const r = rng(20261223);
+    const wild = ["WITH w AS (SELECT * FROM R0) SELECT * FROM w WHERE K IN (SELECT ID FROM w)", "SELECT (SELECT COUNT(*) FROM R0), AT FROM R0",
+      "WITH w AS (SELECT * FROM R0) SELECT AT, (SELECT COUNT(*) FROM w) FROM w", "SELECT a.ID, b.AT FROM R0 a LEFT JOIN R1 b ON a.K = b.K",
+      "SELECT substr(AT, 1, 10) AS D, COUNT(*) AS N, MIN(AT) AS AT FROM R0 GROUP BY 1", "SELECT K, AT, COUNT(*) FROM R0 GROUP BY K",
+      "SELECT a.ID, b.AT FROM R0 a RIGHT JOIN R1 b ON a.K = b.K", "SELECT a.AT, b.ID FROM R0 a RIGHT JOIN R1 b ON a.K = b.K"];
+    let checked = 0;
+    // 列はどの回も同じ: 列のもとの分かる SQL のときだけ表を読む
+    const first = randomTables(r);
+    const schemas = await Promise.all(first.tables.map(async (t) => ({ name: t.name, columns: (await readEsri(first.fake.client(), t, "", {})).columns })));
+    for (let n = 0; n < 2500; n++) {
+      const { fake, tables, sql, values } = n < 40 ? { ...randomTables(r, 24), sql: wild[n % wild.length], values: {} } : nestedCase(r);
+      const day = `2026-11-0${r.int(2, 8)}`;
+      const shown = [...(outputsOf(sql, schemas)?.values() ?? [])].filter((o) => o?.[2] === "AT");
+      const reads: Read[] = [];
+      if (shown.length) for (const t of tables) if (referenced(sql, [t.name]).length) reads.push({ table: t, ...(await readEsri(fake.client(), t, "", {})), note: "" });
+      for (const o of shown as [string, string, string, boolean][]) {
+        let whole: { columns: string[]; rows: unknown[][] };
+        try {
+          whole = runOn(reads, sql, values);
+        } catch {
+          break; // 名前が重なるなどで、SQL として正しくない
+        }
+        const at = whole.columns.indexOf(o[0]);
+        const inside = (rows: unknown[][]) => sortRows(rows.filter((x) => typeof x[at] === "string" && (x[at] as string) >= day));
+        const less = reads.map((x) => (x.table.name === o[1] ? { ...x, rows: x.rows.filter((y) => String(y[x.columns.findIndex((c) => c.name === "AT")] ?? "") >= day) } : x));
+        expect(inside(runOn(less, sql, values).rows), JSON.stringify({ n, sql, o, day })).toEqual(inside(whole.rows));
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(80);
   }, 120_000);
 });
