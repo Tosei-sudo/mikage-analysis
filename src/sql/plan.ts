@@ -1,4 +1,4 @@
-// 読み込みの計画（MIKAGE の mikage/core/analysis_plan.py を移したもの。決まりは同じ）。
+// 読み込みの計画（MIKAGE の mikage/core/analysis_plan.py と決まりは同じ）。
 // SQL はブラウザの SQLite で実行し、サーバー（ArcSDE・Oracle）には、SQL が捨てる行と列を読まないように頼むだけ。
 // サーバーは SQL が要るより多く返すことはあっても、少なく返すことはない（送れないものは送らない。断られたら読み込み条件だけで読む）。
 //
@@ -13,7 +13,7 @@
 // 3. 結合キー: 件数の少ない表から読み、結合する表は前に読んだ表のキーの値だけ（KEY IN (…) を CHUNK 個ずつ、数で多ければ範囲）。
 //    F IN (SELECT G …)・EXISTS (SELECT … WHERE G = F) も同じ。結合キーで絞るのは、SQL で 1 回だけ使う表
 // 4. 答えは数分覚えておく（cache.ts）
-// 値だけの部分・日付の頭・NOW() などの計算は、このページだけの足し（MIKAGE の analysis_plan.py にはまだない）
+// 直すときは MIKAGE の core/analysis_condition.py・analysis_tree.py・analysis_plan.py も同じに（あちらに NOW() の関数はない）
 import * as cache from "./cache";
 import { NUMBER, type Node, columnsOf, simplify, treeSql } from "./condition";
 import { AnalysisError, Column, Database, RESULT_LIMIT, type Result, checkSingle, plain, sqlMessage, sqlite, withAuthorizer, readingOnly } from "./engine";
