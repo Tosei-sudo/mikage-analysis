@@ -279,9 +279,18 @@ describe("次に撮れる日", () => {
       const p = (d.layout.value as { panels: { id: string }[] }).panels.find((x) => x.id === pid)!;
       d.putPanel({ ...p, text: `SELECT * FROM "関心地域"${w}` });
     }, [id!, where]);
+    // 「関心地域なし」と前の一覧が、ひとコマでもいっしょに出ないこと
+    await box.evaluate((el) => {
+      const w = window as unknown as { __both: number };
+      w.__both = 0;
+      new MutationObserver(() => {
+        if (el.textContent?.includes("関心地域なし") && el.querySelector("tr.nextRow")) w.__both++;
+      }).observe(el, { subtree: true, childList: true, characterData: true });
+    });
     await text(" WHERE 1 = 0");
     await expect.poll(() => box.innerText()).toContain("関心地域なし");
     expect(await box.locator("tr.nextRow").count()).toBe(0);
+    expect(await page.evaluate(() => (window as unknown as { __both: number }).__both)).toBe(0);
     const legend = page.locator("section[data-panel=map] .mapLegend");
     await expect.poll(async () => (await legend.count()) ? legend.innerText() : "").not.toContain("次に撮れる日");
     await text("");
