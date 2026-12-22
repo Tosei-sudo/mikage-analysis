@@ -156,7 +156,8 @@ export function usePlan(owner: string, source: PlanSource, targets: PlanTarget[]
     stopPlan(owner);
   }, [owner]);
   return {
-    run: got?.run ?? null, busy, error, go: () => void go(),
+    // 対象がなくなったら、前の結果はその場で出さない（消すのは描いたあとなので、ひとコマ残る）
+    run: targets.length ? got?.run ?? null : null, busy, error, go: () => void go(),
     // 取消: 同じ対象・見え方の前の結果は残す（違うものの結果は残さない）
     cancel: () => { stop(); setGot((had) => (had?.base === base ? had : null)); },
   };
