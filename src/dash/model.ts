@@ -14,6 +14,7 @@ import { type GoalSpec, goalSpecOf } from "./forecast";
 import { type ObsSpec, obsSpecOf } from "./obs";
 import { type AlertRule, alertsOf } from "./alerts";
 import { type Metric, metricsOf } from "./metrics";
+import { type SkyStep, skyStepsOf } from "../icons/sky";
 import { type DrillSpec, type ThroughSpec, drillOf, throughOf } from "./drill";
 import { type CompareHow, isCompareHow } from "./compare";
 import { type SpatialSpec, spatialAgg, spatialOf, spatialSql } from "./spatial";
@@ -543,6 +544,8 @@ export interface Layout {
   use?: DashUse;
   /** 重ねる ArcGIS Web マップ（開くたびに読んで、中のレイヤーを表 WM_… にする。dash/webmaps.ts）。 */
   webMaps?: WebMapRef[];
+  /** 天気アイコンの段（SQL の関数 CLOUD_ICON。なしは、はじめの段）。 */
+  sky?: SkyStep[];
 }
 /** 1 つのダッシュボードの Web マップの上限。 */
 export const MAX_WEB_MAPS = 8;
@@ -987,11 +990,12 @@ export function parseLayout(v: unknown, problems: string[] = []): Layout {
   const timebar = timebarOf(v.timebar);
   const use: DashUse = v.use === "wall" ? "wall" : "";
   const webMaps = webMapsOf(v.webMaps);
+  const sky = skyStepsOf(v.sky);
   return {
     format: DASH_FORMAT, version: DASH_VERSION, refresh, height, ...(size ? { size } : {}), ...(look ? { look } : {}), params, data, links, panels: compact(fixStacks(panels)), ...(theme ? { theme } : {}), ...(splash.trim() ? { splash } : {}),
     ...(period ? { period } : {}), ...(bookmarks.length ? { bookmarks } : {}),
     ...(metrics.length ? { metrics } : {}), ...(alerts.length ? { alerts } : {}), ...(timebar ? { timebar } : {}), ...(use ? { use } : {}),
-    ...(webMaps.length ? { webMaps } : {}),
+    ...(webMaps.length ? { webMaps } : {}), ...(sky ? { sky } : {}),
   };
 }
 
@@ -1390,7 +1394,7 @@ export function layoutValue(l: Layout): Layout {
     ...(l.metrics?.length ? { metrics: l.metrics } : {}),
     ...(l.alerts?.length ? { alerts: l.alerts.filter((a) => l.panels.some((p) => p.id === a.panel)) } : {}),
     ...(l.timebar ? { timebar: l.timebar } : {}), ...(l.use ? { use: l.use } : {}),
-    ...(l.webMaps?.length ? { webMaps: l.webMaps } : {}),
+    ...(l.webMaps?.length ? { webMaps: l.webMaps } : {}), ...(skyStepsOf(l.sky) ? { sky: skyStepsOf(l.sky) } : {}),
   };
 }
 

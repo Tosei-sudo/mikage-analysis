@@ -13,6 +13,8 @@ export interface IconSpec {
   glyph?: string;
   /** 読み込んだ画像（PNG の data URL、64 px 四方まで）。 */
   image?: string;
+  /** 描く半径の下限（px。天気アイコン。保存しない）。 */
+  size?: number;
 }
 
 export { GLYPHS };

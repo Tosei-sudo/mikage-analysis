@@ -14,10 +14,10 @@ import { OTHER, colorsFrom, valueScale } from "../map/colors";
 import { binPoints } from "../map/grid";
 import { LABEL_COLOR, LABEL_SIZE, cellText, labelText, newest } from "../map/labels";
 import { LABEL_RESOLUTION, type ObsMark } from "../map/obs-marks";
+import { pointIcon } from "../map/point-icon";
 import { Styles, colorsOf, ink, recordStyle, rgba, surface } from "../map/record-style";
 import type { LayerSpec } from "../map/spec";
 import { WORLD } from "../map/world";
-import { symbolOf } from "../ui/map/ctl";
 import { type Draped, type DrapedLayer, drapedLayer } from "./drape";
 import { type Frame, toLocal } from "./frame";
 import { Faces, type P3, type Seg, area, curtain, split, cross, partsOf } from "./forms";
@@ -245,10 +245,9 @@ class Layer3d {
     const { css, alpha, sel } = this.lookOf(it);
     const obs = it.f.get("obs") as ObsMark | undefined;
     const own = this.input().looks?.[it.row]?.size;
-    const v = it.f.get("c");
-    const icon = this.spec.draw === "point" && (this.spec.icon || this.spec.icons) ? symbolOf(this.spec, v === null || v === undefined || v === "" ? null : String(v)) : undefined;
+    const icon = pointIcon(this.spec, it.f.get("c")) ?? undefined;
     const r = it.f.get("vertex") ? 2.5 : own ?? radiusOf(it.f.get("s"), this.sizeRange);
-    return { alpha, look: { icon, obs: obs?.state, color: rgba(css, 1), r: icon && (icon.glyph || icon.image) ? Math.max(r, 8) : r, sel, ink: ink(), surface: surface() } };
+    return { alpha, look: { icon, obs: obs?.state, color: rgba(css, 1), r: Math.max(r, icon?.min ?? 0), sel, ink: ink(), surface: surface() } };
   }
 
   private paintMarks(): void {

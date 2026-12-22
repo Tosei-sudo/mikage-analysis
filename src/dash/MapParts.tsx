@@ -5,11 +5,14 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@/components/ui/dropdown-menu";
 import { Note } from "@/components/app";
+import { skyKey } from "../icons/sky";
 import { heatCss } from "../map/heat";
 import * as ms from "../ui/map/state";
 import { MAP_STYLE_ROWS, type MapInputs } from "./map-inputs";
 import type { Panel } from "./model";
 import type { LegendGroup } from "./panel-map";
+import { SkyText } from "./SkyText";
+import { skySteps } from "./state";
 import { valueText } from "./values";
 
 /** パネルで選んだ背景地図（パネルの id → 地図と、そのときのパネルの決め方。編集で決め方を変えたら、そちらに従う）。 */
@@ -46,9 +49,10 @@ export function MapLegend({ groups }: { groups: LegendGroup[] }) {
           {groups.length > 1 || g.heat ? <div className="font-semibold">{g.name}</div> : null}
           {g.heat ? (
             <div className="flex items-center gap-1"><span>少</span><span className="h-2 w-20 rounded-sm" style={{ background: heatCss() }} /><span>多</span></div>
-          ) : g.items.map(([c, l], k) => (
-            <div key={k} className="flex items-center gap-1.5"><span className={cn("size-2.5 shrink-0 rounded-sm", c !== "transparent" && "outline -outline-offset-1 outline-foreground/20")} style={{ background: c }} /><span className="overflow-hidden text-ellipsis whitespace-nowrap">{l}</span></div>
-          ))}
+          ) : g.items.map(([c, l]) => ({ c, l, sky: skyKey(l, skySteps.value) })).sort((a, b) => (a.sky?.at ?? 99) - (b.sky?.at ?? 99)).map(({ c, l, sky }, k) => {
+            if (sky) return <div key={k} className="skyKey flex items-center gap-1.5"><img src={sky.url} alt={l} className="size-4" />{sky.label}</div>;
+            return <div key={k} className="flex items-center gap-1.5"><span className={cn("size-2.5 shrink-0 rounded-sm", c !== "transparent" && "outline -outline-offset-1 outline-foreground/20")} style={{ background: c }} /><span className="overflow-hidden text-ellipsis whitespace-nowrap">{l}</span></div>;
+          })}
         </div>
       ))}
     </div>
@@ -75,7 +79,7 @@ export function MapPopup({ columns, row, at, box, title, onClose }: { columns: s
         {cols.map((c) => (
           <div key={c} className="contents">
             <dt className="overflow-hidden text-ellipsis whitespace-nowrap text-muted-foreground" title={c}>{c}</dt>
-            <dd className="break-words">{valueText(row[columns.indexOf(c)])}</dd>
+            <dd className="break-words"><SkyText text={valueText(row[columns.indexOf(c)])} /></dd>
           </div>
         ))}
       </dl>

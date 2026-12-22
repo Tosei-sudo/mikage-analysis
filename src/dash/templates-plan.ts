@@ -3,7 +3,7 @@
 // 撮像の結果と上限の数え方は MIKAGE と同じ（QGIS_SKYWATCH の mikage/core/request/quota.py。ページの中では src/request/quota.ts）。DOM なし（単体テストが読む）。
 import { quoteName } from "../sql/text";
 import type { DataLink } from "./link";
-import type { CellRule, DataDef } from "./model";
+import type { CellRule, DataDef, Panel } from "./model";
 import { REQUEST_COLORS, overlaySpec } from "./overlays";
 import { satStatusData, satStatusPanel } from "./satstatus";
 import { type Resolver, SATELLITE_TABLES, type Template, chart, count, panel, satelliteData } from "./templates";
@@ -128,6 +128,40 @@ SELECT substr(date(a."年の始め", k.i || ' months'), 1, 7) AS "月", a."上�
 FROM ${q(quota)} a CROSS JOIN k LEFT JOIN ${q(shots)} b ON ${COUNTED} AND b."月" = substr(date(a."年の始め", k.i || ' months'), 1, 7)
 GROUP BY a."上限の番号", k.i ORDER BY 1, 2`;
 
+/** データ「関心地域」: 共有の関心地域（使っているもの）。1 件が 1 行、範囲付き。 */
+export function interestData(r: Resolver): DataDef {
+  const c = (role: string) => q(r.col(AREA, role));
+  const cols = ["id", "name", "kind", "country", "parent", "category", "use", "ownerGroup", "note"].filter((x) => has(r, AREA, x)).map(c);
+  const where = [has(r, AREA, "active") ? `COALESCE(${c("active")}, 1) <> 0` : "", has(r, AREA, "use") ? `${c("use")} IN ('関心地域', '両方')` : ""].filter(Boolean).join(" AND ");
+  return { name: "関心地域", lang: "sql", text: `SELECT "OBJECTID", ${cols.join(", ")}, "SHAPE" FROM ${r.table(AREA)}${where ? ` WHERE ${where}` : ""}`, key: r.col(AREA, "id"), time: "-" };
+}
+
+// ---- 天気アイコン（「パネルを追加 ▸ MIKAGE ▸ 天気アイコン」） ------------------------------------------------
+
+/** 天気の表の日数（今日から）。 */
+export const SKY_DAYS = 7;
+const DAY_NAMES = ["今日", "明日", "明後日"];
+const dayAfter = (n: number) => (n ? `DATE(NOW(), '+${n} day')` : "DATE(NOW())");
+const areaName = (r: Resolver) => `${q(r.col(AREA, "name"))} AS "地名"`;
+
+/** 関心地域ごとの、今日から SKY_DAYS 日の天気アイコン（1 地域 1 行。日中の雲量の平均から）。 */
+export function skyTable(r: Resolver, id: string, data: string, at: At): Panel {
+  const days = Array.from({ length: SKY_DAYS }, (_x, n) => `CLOUD_ICON(CLOUD_COVER("SHAPE", ${dayAfter(n)})) AS "${DAY_NAMES[n] ?? `${n} 日後`}"`);
+  return panel(id, "table", "関心地域の天気", at, {
+    data, text: `SELECT ${areaName(r)},\n  ${days.join(",\n  ")},\n  ${q(r.col(AREA, "id"))}\nFROM ${q(data)} ORDER BY 1`,
+    empty: "関心地域なし", note: "その地点の日中（9・12・15 時）の雲量の予報の平均を、段ごとのアイコンに（段とアイコンは「設定…」の「天気アイコン」）。雨・雪は見分けない",
+  });
+}
+
+/** 関心地域の今日の天気アイコンを置いた地図。 */
+export function skyMap(r: Resolver, id: string, data: string, at: At): Panel {
+  return panel(id, "map", "関心地域の天気（今日）", at, {
+    data, text: `SELECT ${areaName(r)}, CLOUD_COVER("SHAPE", ${dayAfter(0)}) AS "雲量",\n  CLOUD_ICON(CLOUD_COVER("SHAPE", ${dayAfter(0)})) AS "天気", ${q(r.col(AREA, "id"))}, "SHAPE"\nFROM ${q(data)}`,
+    map: [{ ...overlaySpec("天気", "point", "天気", {}, 1), label: { text: "{地名}", from: 1500 } }], mapOpts: { popup: true, legend: true, scale: true, follow: true },
+    note: "その地点の今日の日中（9・12・15 時）の雲量の予報の平均。段とアイコンは「設定…」の「天気アイコン」",
+  });
+}
+
 export const PLAN_TEMPLATES: Template[] = [
   {
     id: "shotPlan", title: "今日・明日の撮像予定", needs: [SHOT], uses: [HISTORY, ...SATELLITE_TABLES],
@@ -186,15 +220,13 @@ GROUP BY s."OBJECTID"`,
     id: "nextChance", title: "次に撮れる機会", needs: [AREA, SAT], uses: SATELLITE_TABLES.filter((x) => x !== SAT),
     description: "共有の関心地域ごとに次に撮れる日を光学・SAR に分けて。地域を選ぶと、この先の撮像の機会を衛星 × 時刻で。衛星の今の地上軌跡も",
     make: (r) => {
-      const d = "関心地域";
-      const c = (role: string) => q(r.col(AREA, role));
-      const name = c("name");
-      const cols = ["id", "name", "kind", "country", "parent", "category", "use", "ownerGroup", "note"].filter((x) => has(r, AREA, x)).map(c);
-      const where = [has(r, AREA, "active") ? `COALESCE(${c("active")}, 1) <> 0` : "", has(r, AREA, "use") ? `${c("use")} IN ('関心地域', '両方')` : ""].filter(Boolean).join(" AND ");
+      const areas = interestData(r);
+      const d = areas.name;
+      const name = q(r.col(AREA, "name"));
       const sats = "衛星";
       return {
         title: "次に撮れる機会", description: "どの地域が次にいつ撮れるか（MIKAGE の撮像計画と同じ計算）", period: "",
-        data: [{ name: d, lang: "sql", text: `SELECT "OBJECTID", ${cols.join(", ")}, "SHAPE" FROM ${r.table(AREA)}${where ? ` WHERE ${where}` : ""}`, key: r.col(AREA, "id"), time: "-" }, satelliteData(r, sats)],
+        data: [areas, satelliteData(r, sats)],
         links: [],
         panels: [
           treeAt("t1", "衛星（衛星パス）", "satellite", sats, ["衛星"]),

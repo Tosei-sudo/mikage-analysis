@@ -11,6 +11,7 @@ import type { Answer } from "../ui/sql/state";
 import { newList, type Panel } from "./model";
 import { fill, valueText } from "./values";
 import * as st from "./state";
+import { SkyText } from "./SkyText";
 
 const SHAPE = /^SHAPE$/i;
 /** リストの 1 件の高さ（px）。 */
@@ -61,8 +62,8 @@ export function ListBody({ p, a, r, onPick }: { p: Panel; a: Answer; r?: st.Pane
                 className={cn("listItem absolute inset-x-0 flex flex-col justify-center rounded-md border-b px-2 text-left", clickable && "cursor-pointer hover:bg-accent/50", on && "bg-primary/10 ring-1 ring-primary/40")}
                 style={{ top: v.start, height: ITEM_H }}
                 onClick={clickable ? (e) => onPick(i, e.ctrlKey || e.metaKey || e.shiftKey) : undefined}>
-                <span className="overflow-hidden text-sm font-medium text-ellipsis whitespace-nowrap">{fill(line, {}, a.columns, row)}</span>
-                {sub ? <span className="overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground">{fill(sub, {}, a.columns, row)}</span> : null}
+                <span className="overflow-hidden text-sm font-medium text-ellipsis whitespace-nowrap"><SkyText text={fill(line, {}, a.columns, row)} /></span>
+                {sub ? <span className="overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground"><SkyText text={fill(sub, {}, a.columns, row)} /></span> : null}
               </div>
             );
           })}
@@ -101,7 +102,7 @@ export function DetailsBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResu
             return (
               <div key={c} className="contents">
                 <dt className="overflow-hidden text-ellipsis whitespace-nowrap text-muted-foreground" title={c}>{c}</dt>
-                <dd className="break-words whitespace-pre-wrap">{valueText(v)}</dd>
+                <dd className="break-words whitespace-pre-wrap"><SkyText text={valueText(v)} /></dd>
               </div>
             );
           })}

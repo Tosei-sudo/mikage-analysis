@@ -29,6 +29,7 @@ import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import type { ChartSpec } from "./Chart";
 import { type WorkTable, tablesOfWork, work, workTable } from "../../work/store";
 import { reachReady } from "../../orbit/reach";
+import { usesClouds, withClouds } from "../../orbit/cloud-point";
 
 /** 実行の前に確かめる、要求の数（これより多ければ聞く）。 */
 export const CONFIRM_REQUESTS = 50;
@@ -233,7 +234,7 @@ export async function run(): Promise<void> {
       progress: (_p, t) => { progress.value = `${t.name} を取得中…`; },
     });
     progress.value = "SQL を実行中…";
-    const r = runOn(reads, text, valuesOf(text), cancelled);
+    const r = await withClouds(() => runOn(reads, text, valuesOf(text), cancelled), cancelled);
     chartSpec.value = null;
     result.value = { ...r, sql: text, lang: "sql", reads: reads.map((x) => [x.table.name, x.rows.length, x.note]), seconds: (performance.now() - started) / 1000, at: Date.now() };
     selected.value = new Set();
@@ -293,10 +294,15 @@ export async function query(language: "sql" | "sparql", text: string, vals: Reco
       // 更新の間隔のあるパネル: 読んだ表を入れたままにして、あとはサーバーへ聞かずに計算し直す
       let kept: KeptQuery | null = null;
       try {
-        kept = opt.keep ? new KeptQuery(reads, text, own) : null;
-        const r = kept ? kept.run(cancelled) : runOn(reads, text, own, cancelled);
-        if (kept) opt.keep!(kept);
-        kept = null;
+        // CLOUD_COVER を使う問いも、予報を読んだら計算し直すので、表を入れたまま
+        kept = opt.keep || usesClouds(text) ? new KeptQuery(reads, text, own) : null;
+        const run = () => (kept ? kept.run(cancelled) : runOn(reads, text, own, cancelled));
+        const r = await withClouds(run, cancelled);
+        if (cancelled()) throw new Stopped();
+        if (kept && opt.keep) {
+          opt.keep(kept);
+          kept = null;
+        }
         const span = range?.result.span();
         return { columns: r.columns, rows: r.rows, cut: r.cut, at: Date.now(), ...(span ? { span } : {}), ...(range?.result.time ? { time: range.result.time } : {}) };
       } finally {

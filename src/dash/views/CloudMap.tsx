@@ -9,11 +9,11 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { mikage } from "../../core/mikage";
-import { configRaw } from "../../orbit/load";
 import { FRAME_MS, type CloudStyle, STYLE_LABELS, nearestIndex } from "../../orbit/cloud-grid";
 import { askGfs } from "../../orbit/gfs";
-import { type CloudForecastConfig, DEFAULT_CLOUD_FORECAST, FORECAST_DAYS, PAST_DAYS, cloudForecastOf } from "../../orbit/weather";
-import { FrameStore, fileSource, gfsSource, pointSource } from "../cloud-source";
+import { FORECAST_DAYS, PAST_DAYS } from "../../orbit/weather";
+import { askJson, cloudConfig, cloudFrames as frames } from "../cloud-setup";
+import { fileSource, gfsSource, pointSource } from "../cloud-source";
 import {
   type CloudOpts, type CloudSource, cloudOptsOf, cloudOptsValue, frameText, legendGradient, legendItems, movedAway, rasterOf, sourceText, statusText, wayOf,
 } from "../cloud-views";
@@ -30,21 +30,6 @@ const SETTLE_MS = 150;
 /** 再生で先に読んでおく時刻の数と、読めない時刻をとばすまで（ms）。 */
 const AHEAD = 3;
 const SKIP_MS = 5_000;
-/** 読んだ格子（1 時刻 約 1 MB）を覚えておく量。ダッシュボードの雲量マップで共通。 */
-const frames = new FrameStore(256 * 1024 * 1024);
-
-/** 設定ファイルの雲量の予報（使わないなら null。書いていなければ MIKAGE と同じ既定）。 */
-function cloudConfig(): CloudForecastConfig | null {
-  const raw = configRaw();
-  if (!raw) return null;
-  return "cloudForecast" in raw ? cloudForecastOf(raw.cloudForecast) : DEFAULT_CLOUD_FORECAST;
-}
-
-async function askJson(url: string): Promise<unknown> {
-  const r = await fetch(url, { credentials: "omit" });
-  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
-  return r.json();
-}
 
 const wait = (ms: number, then: () => void) => {
   const t = setTimeout(then, ms);

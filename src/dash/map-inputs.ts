@@ -2,6 +2,9 @@
 // 目印を作る（地図の Panels.tsx の MapBody と、3D マップの Map3dBody.tsx が同じものを使う）。
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCalmKey } from "../core/look";
+import { imageOf, loadImages } from "../icons/icons";
+import { type SkyStep, skyMarks } from "../icons/sky";
+import { imagesIn } from "../map/point-icon";
 import { autoLayer, type LayerSpec } from "../map/spec";
 import { cellText } from "../sql/csv";
 import { parameters } from "../sql/text";
@@ -59,6 +62,36 @@ function useSteady(): (key: string, deps: unknown[], make: () => MapInput) => Ma
 /** 重ねたレイヤーの題（なければ「レイヤー n」）。 */
 export const layerTitle = (l: MapLayer, i: number) => l.title.trim() || `レイヤー ${i + 2}`;
 
+const skyKept = new WeakMap<LayerSpec[], { a: Answer; sky: readonly SkyStep[]; specs: LayerSpec[] }>();
+/** 点の層で、色の列の値が天気アイコン（CLOUD_ICON の文字）なら、その記号で描く（層に決めた記号があればそれ）。 */
+function withSky(specs: LayerSpec[], a: Answer, sky: readonly SkyStep[]): LayerSpec[] {
+  const had = skyKept.get(specs);
+  if (had && had.a === a && had.sky === sky) return had.specs;
+  const next = specs.map((s) => {
+    const i = s.draw === "point" && s.color && s.colorMode === "category" ? a.columns.indexOf(s.color) : -1;
+    const marks = i < 0 ? null : skyMarks(new Set(a.rows.map((r) => r[i])), sky);
+    return marks ? { ...s, icons: { ...marks, ...s.icons } } : s;
+  });
+  const out = next.every((s, i) => s === specs[i]) ? specs : next;
+  skyKept.set(specs, { a, sky, specs: out });
+  return out;
+}
+
+/** 記号の画像を読む（読めたら 1 増える: 地図を描き直す目印）。 */
+function useIconImages(urls: string[]): number {
+  const [ready, setReady] = useState(0);
+  const key = [...new Set(urls)].join("\n");
+  useEffect(() => {
+    if (!key) return;
+    const list = key.split("\n");
+    if (list.every((u) => imageOf(u))) return;
+    let live = true;
+    void loadImages(list).then(() => { if (live) setReady((n) => n + 1); });
+    return () => { live = false; };
+  }, [key]);
+  return ready;
+}
+
 /** 描く組と、その印・目印。 */
 export function useMapInputs(p: Panel, a: Answer, r?: st.PanelResult) {
   const results = st.results.value;
@@ -67,19 +100,21 @@ export function useMapInputs(p: Panel, a: Answer, r?: st.PanelResult) {
   const groupPanels = useMemo(() => [p, ...layers.map((x) => x.lp)], [p, layers]);
   const sels = st.selections.value;
   const selectable = groupPanels.some((g) => Boolean(g.data && results[g.id]?.dims?.length));
+  const sky = st.skySteps.value;
   const specs = useMemo((): LayerSpec[] | string => {
-    if (p.map.length) return p.map;
+    if (p.map.length) return withSky(p.map, a, sky);
     if (!p.text.trim()) return [];
     const auto = autoLayer(p.title || "結果", a.columns, a.rows);
-    return typeof auto === "string" ? auto : [auto];
-  }, [p.map, p.title, a]);
+    return typeof auto === "string" ? auto : withSky([auto], a, sky);
+  }, [p.map, p.title, a, sky]);
   const layerSpecs = layers.map(({ l, lp }) => {
     const la = results[lp.id]?.answer;
     if (!la) return null;
-    if (l.map.length) return l.map;
+    if (l.map.length) return withSky(l.map, la, sky);
     const auto = autoLayer(l.title || "レイヤー", la.columns, la.rows);
-    return typeof auto === "string" ? auto : [auto];
+    return typeof auto === "string" ? auto : withSky([auto], la, sky);
   });
+  const drawn = useIconImages([specs, ...layerSpecs].flatMap((x) => (Array.isArray(x) ? imagesIn(x) : [])));
   const areaOf = (x: LayerSpec[] | string | null) => Array.isArray(x) && x.some((s) => s.place.kind === "area" || s.place2?.kind === "area");
   const needsAreas = areaOf(specs) || layerSpecs.some(areaOf);
   const areas = ms.areaShapes.value;
@@ -101,7 +136,7 @@ export function useMapInputs(p: Panel, a: Answer, r?: st.PanelResult) {
   const multi = layers.length > 0;
   const inputs: MapInput[] = [];
   if (typeof specs !== "string") {
-    inputs.push(steady(p.id, [specs, a, looks, areas, p.text, multi, lookKey], () => ({
+    inputs.push(steady(p.id, [specs, a, looks, areas, p.text, multi, lookKey, drawn], () => ({
       key: p.id, specs, data: { columns: a.columns, rows: a.rows as unknown[][], at: a.at, text: p.text }, looks, selected: picked, areas,
       ...(multi ? { title: p.title.trim() || "パネルの問い" } : {}),
     })));
@@ -111,7 +146,7 @@ export function useMapInputs(p: Panel, a: Answer, r?: st.PanelResult) {
     const sp = layerSpecs[k];
     if (!la || !Array.isArray(sp)) return;
     // 色のルールは、その列があるレイヤーにも
-    inputs.push(steady(lp.id, [sp, la, areas, lp.text, layerTitle(l, i), p.rules, lookKey], () => ({
+    inputs.push(steady(lp.id, [sp, la, areas, lp.text, layerTitle(l, i), p.rules, lookKey, drawn], () => ({
       key: lp.id, specs: sp, data: { columns: la.columns, rows: la.rows as unknown[][], at: la.at, text: lp.text },
       looks: ruleLooks(p.rules, la.columns, la.rows)?.map((x) => (x ? { color: markColor(x) } : null)) ?? null,
       selected: marks.get(lp.id) ?? NONE, areas, title: layerTitle(l, i),

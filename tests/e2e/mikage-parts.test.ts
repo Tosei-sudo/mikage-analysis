@@ -89,7 +89,7 @@ const treeRows = (title: string) => panel(title).locator(".treeRow").evaluateAll
 describe("MIKAGE の部品（分類のツリー・衛星）", () => {
   it("パネルを追加 ▸ MIKAGE: 列の見当つき（分類 KIND・個体 MEMBER_ID、衛星 SATELLITE）", async () => {
     await page.click("#dashAddPanel");
-    expect(await page.locator("[role=menuitem].mikagePart").allTextContents()).toEqual(["分類のツリー", "衛星", "地域", "チーム・人", "イベント", "組織", "予定のカレンダー", "タイムライン", "撮像依頼の流れ（ファネル）", "基礎情報のカード", "MIKAGE の重ねるレイヤー", "衛星の位置", "衛星の状況", "画像のカード", "画像のクイックルック", "動静表", "個体・分類のカード", "観測記録の地図",
+    expect(await page.locator("[role=menuitem].mikagePart").allTextContents()).toEqual(["分類のツリー", "衛星", "地域", "チーム・人", "イベント", "組織", "予定のカレンダー", "タイムライン", "撮像依頼の流れ（ファネル）", "基礎情報のカード", "天気アイコン", "MIKAGE の重ねるレイヤー", "衛星の位置", "衛星の状況", "画像のカード", "画像のクイックルック", "動静表", "個体・分類のカード", "観測記録の地図",
       "活動の推移（平常との差）", "いつもと違う動き", "2 時期の変化", "可動部"]);
     await page.click("[role=menuitem]:has-text('分類のツリー')");
     expect(await page.inputValue("select[aria-label=分類の列]")).toBe("KIND");
