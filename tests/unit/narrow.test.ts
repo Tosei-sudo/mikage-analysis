@@ -142,10 +142,14 @@ describe("読む範囲", () => {
     expect(await rows("SELECT * FROM CAT WHERE (:s = '' OR SENSOR = :s)", { s: "B" })).toEqual([200, undefined]);
     expect((await rows("SELECT * FROM CAT WHERE ACQ < '2026-01-01'"))[1]).toBeUndefined();
     // サーバーへ送れない撮像日時の条件（書いたとおりに答えるため、直近だけにしない）
-    expect(await rows("SELECT * FROM CAT WHERE substr(ACQ, 1, 7) = '2026-01'")).toEqual([400, undefined]);
-    expect(await rows("WITH x AS (SELECT * FROM CAT WHERE substr(ACQ, 1, 7) = '2026-01') SELECT * FROM x")).toEqual([400, undefined]);
+    expect(await rows("SELECT * FROM CAT WHERE substr(ACQ, 6, 2) = '01'")).toEqual([400, undefined]);
+    expect(await rows("WITH x AS (SELECT * FROM CAT WHERE substr(ACQ, 6, 2) = '01') SELECT * FROM x")).toEqual([400, undefined]);
     expect(await rows("WITH x AS (SELECT ACQ AS T FROM CAT) SELECT * FROM x WHERE T <> '2026-01-01'")).toEqual([400, undefined]);
-    expect(await rows("WITH x AS (SELECT substr(ACQ, 1, 7) AS M FROM CAT) SELECT * FROM x WHERE M = '2026-01'")).toEqual([400, undefined]);
+    expect(await rows("WITH x AS (SELECT substr(ACQ, 6, 2) AS M FROM CAT) SELECT * FROM x WHERE M = '01'")).toEqual([400, undefined]);
+    // 月の条件は、その月（と前後 1 日）だけ
+    for (const sql of ["SELECT * FROM CAT WHERE substr(ACQ, 1, 7) = '2026-01'", "WITH x AS (SELECT strftime('%Y-%m', ACQ) AS M FROM CAT) SELECT * FROM x WHERE M = '2026-01'"]) {
+      expect([sql, ...(await rows(sql))]).toEqual([sql, 33, undefined]);
+    }
     // 送れる条件は、WITH の中に書いても外に書いても（PC の文字と時点のずれの分、1 日広く）
     const early = (await rows("SELECT * FROM CAT WHERE ACQ < '2026-01-01'"))[0] as number;
     expect(early).toBeLessThan(60);
@@ -244,7 +248,11 @@ describe("結果の列", () => {
     for (const sql of ["SELECT MAX(ACQ) AS ACQ FROM CAT", "SELECT ACQ FROM CAT LIMIT 5", "SELECT MIN(IMG_ID), ACQ FROM CAT GROUP BY SENSOR", "SELECT ACQ, ROW_NUMBER() OVER (ORDER BY ACQ) n FROM CAT",
       "SELECT ACQ FROM CAT UNION SELECT ACQ FROM CAT", "SELECT * FROM CAT WHERE ACQ = (SELECT MAX(ACQ) FROM CAT)", "WITH x AS (SELECT ACQ FROM CAT LIMIT 9) SELECT * FROM x",
       "WITH x AS (SELECT * FROM CAT) SELECT a.ACQ FROM x a, x b", "SELECT * FROM CAT RIGHT JOIN OBS ON IMAGE_ID = IMG_ID"]) expect([sql, of(sql)?.acq ?? null]).toEqual([sql, null]);
-    expect(of("SELECT * FROM (CAT JOIN OBS ON 1 = 1)")).toBeNull();
+    expect(of("SELECT * FROM (CAT JOIN OBS ON 1 = 1)")).toEqual({ img_id: "CAT.IMG_ID", acq: "CAT.ACQ", sensor: null, image_id: "OBS.IMAGE_ID" });
+    expect(of("SELECT * FROM main.CAT")).toBeNull();
+    // 月ごとの列は、日の範囲で絞るのと同じにならない
+    expect(of("SELECT substr(ACQ, 1, 7) AS M, COUNT(*) AS N FROM CAT GROUP BY 1")).toEqual({ m: null, n: null });
+    expect(of("SELECT ACQ, ROW_NUMBER() OVER (PARTITION BY ACQ ORDER BY IMG_ID) n FROM CAT")).toEqual({ acq: "CAT.ACQ", n: null });
     for (const sql of ["SELECT ACQ FROM CAT GROUP BY 1", "WITH x AS (SELECT * FROM CAT) SELECT * FROM x", "SELECT * FROM (SELECT DISTINCT ACQ FROM CAT) ORDER BY 1", "WITH x(ACQ, N) AS (SELECT substr(ACQ, 1, 10), COUNT(*) FROM CAT GROUP BY 1) SELECT * FROM x"])
       expect([sql, of(sql)!.acq]).toEqual([sql, "CAT.ACQ"]);
     expect(of("SELECT ACQ, (SELECT COUNT(*) FROM OBS WHERE IMAGE_ID = IMG_ID) n FROM CAT")).toEqual({ acq: "CAT.ACQ", n: null });

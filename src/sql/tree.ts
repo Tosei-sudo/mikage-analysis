@@ -3,10 +3,13 @@
 // どの使い方（FROM に書いた表 1 つ）にも、「この条件に合わない行は、あってもなくても SQL の答えが変わらない」条件だけを付ける:
 // - WHERE と内部結合の ON の、その表の列だけの部分。LEFT JOIN の右は、行がないとき（NULL）に真にならない部分と、その ON
 // - 外側の条件は、内側の結果の列が表の列そのもの（か日付の頭・決まった値）のとき、内側の WHERE に書いたのと同じ。
-//   まとめる問い（GROUP BY）はまとめる列だけ。LIMIT・窓関数・WITH RECURSIVE の中へは届けない（先に行を減らすと答えが変わる）
-// - UNION などは、それぞれの SELECT へ。何度も使う WITH は、使い方ごとの条件を OR で
+//   まとめる問い（GROUP BY）はまとめる列だけ、窓関数は PARTITION BY の列だけ（組ごとなくなり、残る組の値は同じ）。
+//   LIMIT・WITH RECURSIVE の中へは届けない（先に行を減らすと答えが変わる）
+// - UNION などは、それぞれの SELECT へ。何度も使う WITH は、使う所ごとに別の副問い合わせとして読む
+// - 結合キー（この列の値は、あの列の値のどれか）でつながる列には、相手の列だけの条件も同じに効く（infer）
+// - 外の列を使わない副問い合わせは、その表を読んだ時点で、先に答えを求めておける（Ask。plan.ts がキー・比べる値に使う）
 // 読み解けない SELECT があれば、そこに名前の出る表・WITH は「どんな行も要る」とする（stray）。
-import { type Node, Parser, ParseError, closes, columnsOf, constantOf, flat, nullRejected, opens, parts, settle, sqliteOperand, tokText, treeSql } from "./condition";
+import { type Node, Parser, ParseError, closes, columnsOf, constantOf, each, flat, has, nullRejected, opened, opens, operands, parts, settle, sqliteOperand, tokText, treeSql } from "./condition";
 import type { Column } from "./engine";
 import { Tok, fold, is, tokName, tokens } from "./text";
 
@@ -20,10 +23,9 @@ export const WHY_JOIN = "RIGHT JOIN・FULL JOIN のある SELECT（行を減ら�
 export const WHY_OUTER = "外側の SELECT の列と比べる";
 export const WHY_CALC = "WITH・副問い合わせで計算した列（中の WHERE に書くと送れる）";
 export const WHY_GROUP = "まとめた後（GROUP BY・集計関数）の値の条件（まとめる列の条件なら送れる）";
-export const WHY_WINDOW = "窓関数（OVER）のある WITH・副問い合わせの外の条件（中の WHERE に書くと送れる）";
+export const WHY_WINDOW = "窓関数（OVER）のある WITH・副問い合わせの外の条件（PARTITION BY の列の条件か、中の WHERE に書くと送れる）";
 export const WHY_LIMIT = "LIMIT のある WITH・副問い合わせの外の条件（中の WHERE に書くと送れる）";
 export const WHY_RECURSIVE = "WITH RECURSIVE の外の条件（中の WHERE に書くと送れる）";
-export const WHY_USES = "WITH を 2 回以上使い、条件のない使い方がある";
 export const WHY_UNREAD = "読み解けない書き方の中";
 
 /** 表の列（fold した名前。Map なら SQLite の型も）。null は分からない。 */
@@ -37,14 +39,34 @@ export interface Part {
   /** SQL に書いたとおりの条件（メッセージ用）。 */
   text: string;
   tree: Node;
+  /** 結合キーの相手の列から分かった条件（送れなくても言わない）。 */
+  derived?: true;
 }
 
-/** target の行を、先に読んだ source の列の値で絞れる結合キー。 */
+/**
+ * target の行を、先に読んだ値で絞れる結合キー。値は、source の列の値（source が "" ならなし）か、副問い合わせの答え
+ * （ask: Plan.asks の番号。あれば、使う表をすべて読んだあとはこちら: source の列の値より少ない）。
+ * nulls: 値に NULL がなければ、合う行と NULL の行（NOT IN (SELECT …) の中）。
+ */
 export interface Key {
   source: string;
   sourceColumn: string;
   target: string;
   targetColumn: string;
+  ask?: number;
+  nulls?: true;
+}
+
+/** 外の列を使わない副問い合わせ。uses の表を読めば、それだけで答えを求められる。 */
+export interface Ask {
+  /** 値を 1 列目に返す SQL。 */
+  sql: string;
+  /** 「副問い合わせ SELECT …」か「WITH の 名前」（「読み込み計画」）。 */
+  text: string;
+  /** 使う表の使い方。 */
+  uses: string[];
+  /** 値を比べるときの、列の型（SQLite の型の扱い。none は計算した値で、相手の列の型に合わせる）。 */
+  kind: "text" | "number" | "none";
 }
 
 /** 送らない条件: 文字・理由・もとの表の列の名前（fold。WITH で名前を変えた列の、もとの列も）。 */
@@ -54,10 +76,10 @@ export type Kept = [text: string, why: string, columns: string[]];
 export interface Plan {
   /** 使い方 → 表の名前。 */
   tables: Map<string, string>;
-  /** その表の使い方が 1 つだけのもの（結合キーで絞れる）。 */
-  own: Set<string>;
   parts: Map<string, Part[]>;
   keys: Key[];
+  /** 先に答えを求める副問い合わせ（条件の木の ["late", 番号, "value" か "list"]・Key.ask）。 */
+  asks: Ask[];
   /** 使い方（なしは ""）→ 送らない条件。 */
   kept: Map<string, Kept[]>;
   /** SQL が書いたとおりの別名。 */
@@ -70,29 +92,45 @@ export interface Plan {
 
 // ---- 木 ----------------------------------------------------------------------------------------
 
-/** 条件 1 つ。tree の列は ["col", 別名, 名前, Source]。 */
+/** 条件 1 つ。tree の列は ["col", 別名, 名前, Source]。derived: 結合キーの相手の列から分かった条件（送れなくても言わない）。 */
 interface Cond {
   tree: Node;
   text: string;
   columns: string[];
   seq: number;
+  derived?: true;
 }
 
-/** FROM の 1 つ。join: from（最初）・inner・cross（カンマか CROSS JOIN）・left。table（表）か query・cte（副問い合わせ・WITH）、どちらもなければ中の分からないもの。 */
+/** 結合キーの相手: 表・副問い合わせ source の列か、式の中の副問い合わせ query の結果の列 index。 */
+interface From {
+  source: Source | null;
+  column: string;
+  query: Query | null;
+  index: number;
+  nulls?: true;
+}
+
+/** LEFT JOIN 1 つ（右は、表 1 つか、括弧でまとめた結合）。 */
+type Left = Record<string, never>;
+
+/** FROM の 1 つ。table（表）か query（副問い合わせ・WITH）、どちらもなければ中の分からないもの。 */
 interface Source {
   alias: string;
-  join: "from" | "inner" | "cross" | "left";
-  on: Tok[];
   using: boolean;
   core: Core;
   table: string | null;
   query: Query | null;
-  cte: Cte | null;
+  /** この表を右に持つ LEFT JOIN（外側から）。 */
+  lefts: Left[];
+  /** 中を読むのをやめた WITH（使い方が多すぎる）。 */
+  lost: boolean;
   conds: Cond[];
   dead: boolean;
+  /** 結合キーの相手から分かった条件（同じものを 2 度足さない）。 */
+  known?: Set<string>;
 }
 
-/** 結果の列。node: 表の列・日付の頭・決まった値（計算した列は null）。 */
+/** 結果の列。node: 表の列・日付の頭・COALESCE(列, 値)・決まった値（ほかの計算した列は null）。 */
 interface Out {
   name: string;
   /** 付けた名前（書いたとおり。なければ ""）。 */
@@ -105,17 +143,24 @@ interface Out {
 interface Core {
   items: Tok[][];
   sources: Source[];
+  /** ON（left: その ON で右の行を選ぶ LEFT JOIN。内部結合なら、その結合を右に持つもの。なければ null）。 */
+  ons: { toks: Tok[]; left: Left | null }[];
   where: Tok[];
   group: Tok[][];
+  having: Tok[];
   /** まとめる（GROUP BY・HAVING・集計関数）。 */
   grouped: boolean;
   windowed: boolean;
+  /** WINDOW の名前（fold）→ 括弧の中。 */
+  named: Map<string, Tok[]>;
   /** RIGHT・FULL JOIN がある（この SELECT の条件は届けない）。 */
   blocked: boolean;
   /** 読み解けない。 */
   opaque: boolean;
   /** 式の中の副問い合わせ（開き括弧の番号 → 問い）。 */
   subs: Map<number, Query>;
+  /** FROM の副問い合わせの範囲。 */
+  froms: [number, number][];
   /** 式の中の副問い合わせなら、外側の SELECT。 */
   parent: Core | null;
   range: [number, number];
@@ -128,18 +173,35 @@ interface Query {
   recursive: boolean;
   /** WITH に書いた列の名前。 */
   columns: string[] | null;
-  /** 使い方ごとの、外側から届いた条件。 */
-  refs: { conds: Cond[]; dead: boolean }[];
-  /** 読み解けない所からも使われる。 */
+  /** 外側から届いた条件（まだ・どこからも使わないなら null）。 */
+  given: Cond[] | null;
+  /** どの行も要らない。 */
+  dead: boolean;
+  /** 読み解けない所から使われる。 */
   stray: boolean;
   /** 式の中の副問い合わせへ、外側の表の値で絞るキー。 */
   semi: Cond[];
   names?: string[] | null;
+  /** 字句の範囲と、書いた所。from: 括弧でまとめた結合（SELECT * FROM を付けて読む）。 */
+  range: [number, number];
+  scope: Scope | null;
+  cte: Cte | null;
+  from: boolean;
+  asks?: Map<number, number>;
 }
 
+/** WITH の 1 つ。使う所ごとに読む。 */
 interface Cte {
   name: string;
-  query: Query | null;
+  columns: string[] | null;
+  range: [number, number];
+  scope: Scope;
+  parent: Core | null;
+  /** 読んでいる途中のもの（中で自分を使えば WITH RECURSIVE）。 */
+  open: Query | null;
+  used: boolean;
+  /** 読み解けない所からの使い方・使わない WITH として読んだ。 */
+  extra: "" | "unused" | "stray";
 }
 
 interface Scope {
@@ -151,6 +213,8 @@ class Unreadable extends Error {}
 
 const CLAUSES = ["SELECT", "FROM", "WHERE", "GROUP", "HAVING", "WINDOW", "ORDER", "LIMIT"];
 const SETS = new Set(["UNION", "INTERSECT", "EXCEPT"]);
+/** WITH を使う所ごとに読む数の上限（超えたら、その WITH の表はすべて読む）。 */
+const MOST = 100;
 const JOIN_WORDS = new Set(["JOIN", "INNER", "LEFT", "CROSS", "NATURAL", "RIGHT", "FULL", "OUTER"]);
 /** 行をまとめる関数（ある SELECT は、先に行を減らすと残りの行の値が変わる）。 */
 const AGGREGATES = new Set(["count", "sum", "total", "avg", "min", "max", "group_concat", "string_agg", "json_group_array", "json_group_object", "jsonb_group_array", "jsonb_group_object",
@@ -176,6 +240,13 @@ function closing(toks: Tok[], at: number, end = toks.length): number {
   return -1;
 }
 
+/** at の ( から始まる引数の関数が、窓関数（… OVER。FILTER (…) を挟むことも）か。 */
+function over(toks: Tok[], at: number): boolean {
+  const word = (t: Tok | undefined, name: string) => t?.[0] === "word" && t[1].toUpperCase() === name;
+  const next = closing(toks, at) + 1;
+  return word(toks[next], "OVER") || (word(toks[next], "FILTER") && is(toks[next + 1], "punct", "(") && word(toks[closing(toks, next + 1) + 1], "OVER"));
+}
+
 /** i から始まる「列」か「別名.列」と、その次の番号。 */
 function columnAt(toks: Tok[], i: number): [Node, number] | null {
   if (!named(toks[i])) return null;
@@ -197,14 +268,65 @@ function commas(toks: Tok[]): Tok[][] {
 
 /** SQL を木に読む。 */
 class Reader {
-  /** 書いた順の、表の使い方。 */
+  /** 読んだ順の、表の使い方。 */
   sources: Source[] = [];
   ctes: Cte[] = [];
   /** 読み解けない所に出る名前（fold）。 */
   loose = new Set<string>();
   place = new Map<Tok, number>();
+  /** 読み解けない所から使う WITH（どの行も要る）。 */
+  strays: Query[] = [];
+  private copies = 0;
   constructor(readonly toks: Tok[], readonly known: Known) {
     toks.forEach((t, i) => this.place.set(t, i));
+  }
+
+  /** SQL 全体。 */
+  all(end: number): Query {
+    const root = this.query(0, end, null, null);
+    for (let again = true; again;) {
+      again = false;
+      for (const cte of [...this.ctes]) {
+        const extra = this.loose.has(cte.name) ? "stray" : cte.used ? "" : "unused";
+        if (!extra || cte.extra === "stray" || cte.extra === extra) continue;
+        cte.extra = extra;
+        again = true;
+        try {
+          const q = this.copy(cte);
+          q.stray = extra === "stray";
+          if (q.stray) this.strays.push(q);
+        } catch (e) {
+          if (!(e instanceof Unreadable)) throw e;
+          this.lose(...cte.range);
+        }
+      }
+    }
+    return root;
+  }
+
+  private lose(start: number, end: number): void {
+    for (const t of this.toks.slice(start, end)) if (named(t)) this.loose.add(fold(tokName(...t)));
+  }
+
+  private copy(cte: Cte): Query {
+    const q = blankQuery(cte.range, cte.scope);
+    cte.open = q;
+    try {
+      return Object.assign(q, this.query(...cte.range, cte.scope, cte.parent), { columns: cte.columns, cte });
+    } finally {
+      cte.open = null;
+    }
+  }
+
+  /** WITH の名前を使う所の、その中身（中で自分を使うときは同じもの。数が多すぎれば null）。 */
+  private use(cte: Cte): Query | null {
+    cte.used = true;
+    if (cte.open) return cte.open;
+    if (this.copies++ >= MOST) {
+      this.loose.add(cte.name);
+      return null;
+    }
+    return this.copy(cte);
   }
 
   query(start: number, end: number, up: Scope | null, parent: Core | null): Query {
@@ -215,17 +337,15 @@ class Reader {
       i++;
       if (toks[i]?.[0] === "word" && toks[i][1].toUpperCase() === "RECURSIVE" && !is(toks[i + 1], "kw", "AS") && !is(toks[i + 1], "punct", "(")) i++;
       scope = { ctes: new Map(), up };
-      const bodies: [Cte, string[] | null, number, number][] = [];
       for (;;) {
         if (i >= end || !named(toks[i])) throw new Unreadable();
-        const cte: Cte = { name: fold(tokName(...toks[i])), query: null };
+        const cte: Cte = { name: fold(tokName(...toks[i])), columns: null, range: [0, 0], scope, parent, open: null, used: false, extra: "" };
         i++;
-        let columns: string[] | null = null;
         if (is(toks[i], "punct", "(")) {
           const close = closing(toks, i, end);
           const list = commas(toks.slice(i + 1, close));
           if (close < 0 || list.some((x) => x.length !== 1 || !named(x[0]))) throw new Unreadable();
-          columns = list.map((x) => tokName(...x[0]));
+          cte.columns = list.map((x) => tokName(...x[0]));
           i = close + 1;
         }
         if (!is(toks[i], "kw", "AS")) throw new Unreadable();
@@ -235,14 +355,11 @@ class Reader {
         const close = is(toks[i], "punct", "(") ? closing(toks, i, end) : -1;
         if (close < 0 || scope.ctes.has(cte.name)) throw new Unreadable();
         scope.ctes.set(cte.name, cte);
-        bodies.push([cte, columns, i + 1, close]);
+        cte.range = [i + 1, close];
+        this.ctes.push(cte);
         i = close + 1;
         if (!is(toks[i], "punct", ",")) break;
         i++;
-      }
-      for (const [cte, columns, a, b] of bodies) {
-        cte.query = { ...this.query(a, b, scope, parent), columns };
-        this.ctes.push(cte);
       }
     }
     // UNION などで分ける
@@ -264,13 +381,12 @@ class Reader {
       d += Number(opens(toks[j])) - Number(closes(toks[j]));
       if (!d && is(toks[j], "kw", "LIMIT")) limited = true;
     }
-    return { cores, limited, recursive: false, columns: null, refs: [], stray: false, semi: [] };
+    return { ...blankQuery([start, end], up), cores, limited };
   }
 
   /** SELECT 1 つ。読み解けなければ opaque（中の名前はすべて loose）。 */
   core(start: number, end: number, scope: Scope | null, parent: Core | null): Core {
-    const blank = (): Core => ({ items: [], sources: [], where: [], group: [], grouped: false, windowed: false, blocked: false, opaque: false, subs: new Map(), parent, range: [start, end] });
-    const core = blank();
+    const core = blankCore(parent, [start, end]);
     const before = this.sources.length;
     try {
       if (is(this.toks[start], "kw", "VALUES")) this.subqueries(core, start + 1, end, scope);
@@ -279,8 +395,8 @@ class Reader {
     } catch (e) {
       if (!(e instanceof Unreadable)) throw e;
       this.sources.length = before;
-      for (const t of this.toks.slice(start, end)) if (named(t)) this.loose.add(fold(tokName(...t)));
-      return { ...blank(), opaque: true };
+      this.lose(start, end);
+      return { ...blankCore(parent, [start, end]), opaque: true };
     }
   }
 
@@ -318,15 +434,21 @@ class Reader {
     if (where) core.where = toks.slice(...where);
     const group = part("GROUP", 2);
     if (group) core.group = commas(toks.slice(...group));
-    core.grouped = Boolean(group || part("HAVING"));
-    core.windowed = Boolean(part("WINDOW"));
-    for (const r of [items, where, group, part("HAVING"), part("WINDOW"), part("ORDER", 2), part("LIMIT")]) {
+    const having = part("HAVING");
+    if (having) core.having = toks.slice(...having);
+    core.grouped = Boolean(group || having);
+    const windows = part("WINDOW");
+    for (const w of windows ? commas(toks.slice(...windows)) : []) {
+      if (!named(w[0]) || !is(w[1], "kw", "AS") || !is(w[2], "punct", "(") || closing(w, 2) !== w.length - 1) throw new Unreadable();
+      core.named.set(fold(tokName(...w[0])), w.slice(3, -1));
+    }
+    for (const r of [items, where, group, having, windows, part("ORDER", 2), part("LIMIT")]) {
       if (!r) continue;
       this.subqueries(core, ...r, scope);
       this.outside(core, r, (t, i) => {
         if (t[0] !== "word" || !is(toks[i + 1], "punct", "(")) return;
         if (t[1].toUpperCase() === "OVER") core.windowed = true;
-        else if (AGGREGATES.has(t[1].toLowerCase())) core.grouped = true;
+        else if (AGGREGATES.has(t[1].toLowerCase()) && !over(toks, i + 1)) core.grouped = true;
       });
       // OVER 名前（WINDOW の名前）
       this.outside(core, r, (t, i) => {
@@ -356,46 +478,17 @@ class Reader {
     }
   }
 
-  private from(core: Core, start: number, end: number, scope: Scope | null): void {
+  /** FROM の並び（括弧の中も）。lefts: この並びを右に持つ LEFT JOIN。 */
+  private from(core: Core, start: number, end: number, scope: Scope | null, lefts: Left[] = []): void {
     const { toks } = this;
     let i = start;
-    let join: Source["join"] = "from";
+    let left: Left | null = null;
     let using = false;
+    let first = true;
     const at = (j: number): Tok => (j < end ? toks[j] : ["", ""]);
     for (;;) {
-      const s: Source = { alias: "", join, on: [], using, core, table: null, query: null, cte: null, conds: [], dead: false };
-      if (is(at(i), "punct", "(") && selects(at(i + 1))) {
-        const close = closing(toks, i, end);
-        if (close < 0) throw new Unreadable();
-        // FROM の副問い合わせは、並べた表の列は見えない（外側の SELECT の列だけ）
-        s.query = this.query(i + 1, close, scope, core.parent);
-        i = close + 1;
-      } else {
-        if (!named(at(i))) throw new Unreadable(); // 括弧の JOIN …
-        const name = tokName(...at(i));
-        i++;
-        if (is(at(i), "punct", ".")) throw new Unreadable(); // main.T
-        if (is(at(i), "punct", "(")) {
-          // 表を返す関数（json_each など）
-          const close = closing(toks, i, end);
-          if (close < 0) throw new Unreadable();
-          this.subqueries(core, i + 1, close, scope);
-          i = close + 1;
-        } else {
-          for (let e = scope; e && !s.cte; e = e.up) s.cte = e.ctes.get(fold(name)) ?? null;
-          if (!s.cte && this.known.has(fold(name))) s.table = fold(name);
-        }
-        s.alias = name;
-      }
-      if (is(at(i), "kw", "AS")) {
-        i++;
-        if (!named(at(i))) throw new Unreadable();
-        s.alias = tokName(...at(i));
-        i++;
-      } else if (named(at(i))) {
-        s.alias = tokName(...at(i));
-        i++;
-      }
+      const before = core.sources.length;
+      i = this.item(core, i, end, scope, left ? [...lefts, left] : lefts);
       if (is(at(i), "kw", "INDEXED") || is(at(i), "kw", "NOT")) throw new Unreadable();
       if (is(at(i), "kw", "ON")) {
         i++;
@@ -408,22 +501,19 @@ class Reader {
           else if (!depth && (is(t, "punct", ",") || (t[0] === "kw" && JOIN_WORDS.has(t[1])))) break;
           i++;
         }
-        s.on = toks.slice(from, i);
-        if (!s.on.length) throw new Unreadable();
+        if (i === from || first) throw new Unreadable();
+        core.ons.push({ toks: toks.slice(from, i), left: left ?? lefts[lefts.length - 1] ?? null });
         this.subqueries(core, from, i, scope);
       } else if (is(at(i), "kw", "USING")) {
         const close = is(at(i + 1), "punct", "(") ? closing(toks, i + 1, end) : -1;
-        if (close < 0) throw new Unreadable();
+        if (close < 0 || first) throw new Unreadable();
         i = close + 1;
-        s.using = true;
+        using = true;
       }
-      if (!core.sources.length && (s.on.length || s.using)) throw new Unreadable();
-      core.sources.push(s);
-      this.sources.push(s);
+      if (using) for (const s of core.sources.slice(before)) s.using = true;
       if (i >= end) return;
-      using = false;
+      [first, left, using] = [false, null, false];
       if (is(at(i), "punct", ",")) {
-        join = "cross";
         i++;
         continue;
       }
@@ -431,13 +521,9 @@ class Reader {
         using = true;
         i++;
       }
-      join = "inner";
-      if (is(at(i), "kw", "INNER")) i++;
-      else if (is(at(i), "kw", "CROSS")) {
-        join = "cross";
-        i++;
-      } else if (["LEFT", "RIGHT", "FULL"].some((k) => is(at(i), "kw", k))) {
-        if (is(at(i), "kw", "LEFT")) join = "left";
+      if (is(at(i), "kw", "INNER") || is(at(i), "kw", "CROSS")) i++;
+      else if (["LEFT", "RIGHT", "FULL"].some((k) => is(at(i), "kw", k))) {
+        if (is(at(i), "kw", "LEFT")) left = {};
         else core.blocked = true;
         i++;
         if (is(at(i), "kw", "OUTER")) i++;
@@ -446,11 +532,84 @@ class Reader {
       i++;
     }
   }
+
+  /** FROM の 1 つ（表・WITH・副問い合わせ・括弧の中の並び）と別名。次の番号。 */
+  private item(core: Core, start: number, end: number, scope: Scope | null, lefts: Left[]): number {
+    const { toks } = this;
+    let i = start;
+    const at = (j: number): Tok => (j < end ? toks[j] : ["", ""]);
+    const s: Source = { alias: "", using: false, core, table: null, query: null, lefts, lost: false, conds: [], dead: false };
+    /** AS 別名（なければ null）。 */
+    const alias = (): string | null => {
+      if (is(at(i), "kw", "AS")) i++;
+      else if (!named(at(i))) return null;
+      if (!named(at(i))) throw new Unreadable();
+      return tokName(...at(i++));
+    };
+    if (is(at(i), "punct", "(")) {
+      const close = closing(toks, i, end);
+      if (close < 0) throw new Unreadable();
+      const open = i + 1;
+      i = close + 1;
+      const name = alias();
+      s.alias = name ?? "";
+      if (selects(toks[open]) || name !== null) core.froms.push([open, close]);
+      // FROM の副問い合わせは、並べた表の列は見えない（外側の SELECT の列だけ）
+      if (selects(toks[open])) s.query = this.query(open, close, scope, core.parent);
+      else if (name === null) {
+        // 括弧だけの (A JOIN B ON …)・((SELECT …)): 中の表を、ここに並べたのと同じ
+        this.from(core, open, close, scope, lefts);
+        return i;
+      } else {
+        // 別名を付けた (A JOIN B ON …) x は、(SELECT * FROM A JOIN B ON …) x と同じ
+        s.query = { ...blankQuery([open, close], scope), cores: [blankCore(core.parent, [open, close])], from: true };
+        s.query.cores[0].items = [[["other", "*"] as Tok]];
+        this.from(s.query.cores[0], open, close, scope);
+      }
+    } else {
+      if (!named(at(i))) throw new Unreadable();
+      const name = tokName(...at(i));
+      i++;
+      if (is(at(i), "punct", ".")) throw new Unreadable(); // main.T
+      if (is(at(i), "punct", "(")) {
+        // 表を返す関数（json_each など）
+        const close = closing(toks, i, end);
+        if (close < 0) throw new Unreadable();
+        this.subqueries(core, i + 1, close, scope);
+        i = close + 1;
+      } else {
+        let cte: Cte | undefined;
+        for (let e = scope; e && !cte; e = e.up) cte = e.ctes.get(fold(name));
+        if (cte) {
+          s.query = this.use(cte);
+          s.lost = !s.query;
+        } else if (this.known.has(fold(name))) s.table = fold(name);
+      }
+      s.alias = alias() ?? name;
+    }
+    core.sources.push(s);
+    this.sources.push(s);
+    return i;
+  }
 }
+
+const blankQuery = (range: [number, number], scope: Scope | null): Query =>
+  ({ cores: [], limited: false, recursive: false, columns: null, given: null, dead: false, stray: false, semi: [], range, scope, cte: null, from: false });
+
+const blankCore = (parent: Core | null, range: [number, number]): Core => ({
+  items: [], sources: [], ons: [], where: [], group: [], having: [], grouped: false, windowed: false, named: new Map(), blocked: false, opaque: false, subs: new Map(), froms: [], parent, range,
+});
 
 // ---- 列のもと -----------------------------------------------------------------------------------
 
-const queryOf = (s: Source): Query | null => s.query ?? s.cte?.query ?? null;
+/** 結合キーの相手から分かった条件の、列の所。 */
+const HOLE: Node = ["col", null, "", null, 0];
+/** 今の時刻・乱数で答えが変わる関数の名前（ある副問い合わせは、先に答えを求めない）。 */
+const MOVING = new Set(["now", "random", "randomblob", "current_date", "current_time", "current_timestamp", "changes", "last_insert_rowid", "total_changes"]);
+/** 引数がなければ今の時刻の関数。 */
+const CLOCKS = new Set(["date", "time", "datetime", "julianday", "unixepoch", "strftime", "timediff"]);
+/** 値の並びで答えが変わる集計関数。 */
+const LISTS = new Set(["group_concat", "string_agg", "json_group_array", "json_group_object", "jsonb_group_array", "jsonb_group_object"]);
 
 /** SELECT の計画: 条件を、書いた所からもとの表まで届ける。 */
 class Flow {
@@ -461,23 +620,23 @@ class Flow {
   /** 使い方の条件で、送らないもの。 */
   keptOf = new Map<Source, Kept[]>();
   private busy = new Set<Core>();
+  asks: { sql: string; text: string; sources: Source[]; kind: Ask["kind"] }[] = [];
 
   constructor(toks: Tok[], readonly known: Known, readonly values: Record<string, unknown>, readonly clock: boolean) {
     this.reader = new Reader(toks, known);
     let end = toks.length;
     if (end && is(toks[end - 1], "punct", ";")) end--;
     try {
-      if (selects(toks[0])) this.root = this.reader.query(0, end, null, null);
+      if (selects(toks[0])) this.root = this.reader.all(end);
     } catch (e) {
       if (!(e instanceof Unreadable)) throw e;
     }
-    for (const c of this.reader.ctes) if (this.reader.loose.has(c.name)) c.query!.stray = true;
   }
 
   /** 列の名前（分からなければ null）。 */
   names(s: Source): { has(name: string): boolean } | null {
     if (s.table !== null) return this.known.get(s.table)![1];
-    const q = queryOf(s);
+    const q = s.query;
     const list = q && this.columns(q);
     return list ? new Set(list) : null;
   }
@@ -505,9 +664,9 @@ class Flow {
     const out: Out[] = [];
     const star = (sources: Source[]): boolean => {
       for (const s of sources) {
-        const names = s.table !== null ? [...(this.known.get(s.table)![1]?.keys() ?? [])] : this.columns(queryOf(s) ?? ({ columns: null, names: null } as Query)) ?? [];
+        const names = s.table !== null ? [...(this.known.get(s.table)![1]?.keys() ?? [])] : this.columns(s.query ?? ({ columns: null, names: null } as Query)) ?? [];
         if (!names.length) return false;
-        for (const n of names) out.push({ name: n, title: "", node: names.filter((x) => x === n).length > 1 ? null : ["col", s.alias, n, s], item: [] });
+        for (const n of names) out.push({ name: n, title: "", node: names.filter((x) => x === n).length > 1 ? null : (this.fixed(s, n) ?? ["col", s.alias, n, s]), item: [] });
       }
       return sources.length > 0;
     };
@@ -536,8 +695,8 @@ class Flow {
       let node: Node | null = null;
       try {
         const parser = new Parser(expr);
-        node = parser.operand();
-        if (parser.i !== expr.length || !["col", "head", "str", "num"].includes(node[0])) node = null;
+        node = settle(parser.operand(), this.values, this.clock);
+        if (parser.i !== expr.length || !["col", "head", "coal", "str", "num", "param", "now"].includes(node[0])) node = null;
       } catch (e) {
         if (!(e instanceof ParseError)) throw e;
       }
@@ -550,7 +709,7 @@ class Flow {
   /** 列がどの FROM のものか（外側の SELECT のものも）。決まらなければ null。aliases: SELECT で付けた名前も見る（WHERE・GROUP BY）。 */
   private find(core: Core, c: Node, aliases: boolean): Node | null {
     const [, q, name] = c as [string, string | null, string];
-    const at = (s: Source): Node => ["col", q, name, s];
+    const at = (s: Source): Node => this.fixed(s, name) ?? ["col", q, name, s];
     for (let k: Core | null = core; k; k = k.parent) {
       if (k.opaque) return null;
       if (q !== null) {
@@ -572,46 +731,70 @@ class Flow {
     return !core.parent && core.sources.length === 1 ? at(core.sources[0]) : null;
   }
 
+  /** 行がいつもちょうど 1 つの、値だけの問い（SELECT :d AS d）か。 */
+  private single(q: Query): boolean {
+    const [c] = q.cores;
+    return q.cores.length === 1 && !q.limited && !q.recursive && !c.opaque && !c.blocked && !c.where.length && !c.ons.length && !c.grouped
+      && c.sources.every((s) => s.query !== null && !s.lefts.length && this.single(s.query));
+  }
+
+  /** どの行でも同じ値の列（WITH p AS (SELECT :d AS d) の d など）なら、その値。LEFT JOIN などで NULL になる所では null。 */
+  private fixed(s: Source, name: string): Node | null {
+    if (!s.query || s.lefts.length || s.core.blocked || s.query.cores.length !== 1 || s.query.recursive || s.query.cores[0].opaque) return null;
+    const at = (this.columns(s.query) ?? []).flatMap((n, i) => (n === fold(name) ? [i] : []));
+    const node = at.length === 1 ? this.outs(s.query.cores[0])?.[at[0]]?.node : null;
+    return node && !columnsOf(node).length ? node : null;
+  }
+
   /** 木の列に FROM を付ける（付けられない列があれば null）。 */
   bind(core: Core, tree: Node, aliases = true): Node | null {
     return swap(tree, (c) => (c[3] ? c : this.find(core, c, aliases)));
   }
 
-  /** この列の値は、ある表の使い方のある列の値のどれかか（まとめる・LIMIT があっても）。 */
-  origin(s: Source, name: string): { source: Source; column: string } | null {
-    if (s.table !== null) return { source: s, column: name };
-    const q = queryOf(s);
-    return q && this.originOf(q, this.columns(q)?.indexOf(fold(name)) ?? -1);
+  /** この列の値は、ある表の使い方のある列の値のどれかか（まとめる・LIMIT があっても）。nullable: LEFT JOIN で足した NULL もある。 */
+  origin(s: Source, name: string): { source: Source; column: string; nullable: boolean } | null {
+    if (s.table !== null) return { source: s, column: name, nullable: false };
+    return s.query && this.originOf(s.query, this.columns(s.query)?.indexOf(fold(name)) ?? -1);
   }
 
-  originOf(q: Query, index: number): { source: Source; column: string } | null {
+  originOf(q: Query, index: number): { source: Source; column: string; nullable: boolean } | null {
     if (index < 0 || q.cores.length !== 1 || q.recursive || q.cores[0].opaque) return null;
     const node = this.outs(q.cores[0])?.[index]?.node;
-    return node?.[0] === "col" && node[3].core === q.cores[0] ? this.origin(node[3], node[2]) : null;
+    if (node?.[0] !== "col" || node[3].core !== q.cores[0]) return null;
+    const from = this.origin(node[3], node[2]);
+    return from && { ...from, nullable: from.nullable || q.cores[0].blocked || node[3].lefts.length > 0 };
   }
 
-  /** 列の値の種類（UNION で、ほかの SELECT の値と比べ方がそろうか）。 */
-  private kind(node: Node | null): "number" | "text" | "null" | "" {
+  private fromOf(f: From) {
+    return f.source ? this.origin(f.source, f.column) : f.query && this.originOf(f.query, f.index);
+  }
+
+  /** 列の値の種類（UNION で、ほかの SELECT の値と比べ方がそろうか）。solid: 列の型のあるものだけ（計算・値には、比べる相手の型が効く）。 */
+  private kind(node: Node | null, solid = false): "number" | "text" | "null" | "" {
     if (!node) return "";
-    if (node[0] === "head" || node[0] === "str") return "text";
-    if (node[0] === "num") return "number";
+    if (node[0] !== "col") return solid || !["head", "str", "num"].includes(node[0]) ? "" : node[0] === "num" ? "number" : "text";
     const [, , name, s] = node as [string, unknown, string, Source];
     if (s.table !== null) {
       const names = this.known.get(s.table)![1];
       const type = names instanceof Map ? names.get(fold(name)) : undefined;
       return type === "TEXT" ? "text" : type === "INTEGER" || type === "REAL" ? "number" : "";
     }
-    const q = queryOf(s);
+    const q = s.query;
     const i = q && !q.recursive ? (this.columns(q)?.indexOf(fold(name)) ?? -1) : -1;
     if (i < 0) return "";
-    const kinds = new Set(q!.cores.map((_c, k) => this.kindAt(q!, k, i)));
+    return this.kindOf(q!, i, solid);
+  }
+
+  /** 問いの結果の列の種類（どの SELECT でも同じとき）。 */
+  private kindOf(q: Query, index: number, solid: boolean) {
+    const kinds = new Set(q.recursive ? [] : q.cores.map((_c, k) => this.kindAt(q, k, index, solid)));
     return kinds.size === 1 ? [...kinds][0] : "";
   }
 
-  private kindAt(q: Query, core: number, index: number) {
+  private kindAt(q: Query, core: number, index: number, solid = false) {
     const o = this.outs(q.cores[core])?.[index];
-    if (o && o.item.length === 1 && is(o.item[0], "kw", "NULL")) return "null";
-    return this.kind(o?.node ?? null);
+    if (!solid && o && o.item.length === 1 && is(o.item[0], "kw", "NULL")) return "null";
+    return this.kind(o?.node ?? null, solid);
   }
 
   /** 字句に出る列の、もとの表の列の名前（fold。計算した列は、その式の列も）。 */
@@ -631,7 +814,7 @@ class Flow {
       for (let up: Core | null = k; up; up = up.parent) {
         for (const o of up.items.length ? (this.outs(up) ?? []) : []) if (up === k && o.name === n && o.item.length > 1) walk(up, o.item);
         for (const s of up.sources) {
-          const q = queryOf(s);
+          const q = s.query;
           const i = q ? (this.columns(q)?.indexOf(n) ?? -1) : -1;
           if (i < 0) continue;
           for (const c of q!.cores) {
@@ -649,16 +832,19 @@ class Flow {
 
   // ---- 条件を届ける -----------------------------------------------------------------------------
 
-  /** 問いを外側から順に: 自分の WHERE・ON と外側から届いた条件を、FROM の表・副問い合わせに分ける。 */
+  /**
+   * 問いを内側から順に、自分の WHERE・ON を FROM の表・副問い合わせに分け、次に外側から順に、外側から届いた条件を足して中へ渡す。
+   * どちらの回でも、結合キーの相手の列の条件を写す（内側の WHERE は 1 回目に外側へ、外側の条件は 2 回目に内側へ伝わる）。
+   */
   run(): void {
     if (!this.root) return;
-    this.root.refs.push({ conds: [], dead: false });
+    this.root.given = [];
     const order: Query[] = [];
     const state = new Map<Query, "open" | "done">();
     const visit = (q: Query) => {
       state.set(q, "open");
       for (const c of q.cores) {
-        for (const n of [...c.sources.map(queryOf), ...c.subs.values()]) {
+        for (const n of [...c.sources.map((s) => s.query), ...c.subs.values()]) {
           if (!n) continue;
           if (state.get(n) === "open") n.recursive = true;
           else if (!state.has(n)) visit(n);
@@ -668,18 +854,253 @@ class Flow {
       order.push(q);
     };
     visit(this.root);
-    for (const c of this.reader.ctes) if (c.query!.stray && !state.has(c.query!)) visit(c.query!);
+    for (const q of this.reader.strays) if (!state.has(q)) visit(q);
     // どこからも使わない WITH の表は、どの行も要らない
-    for (const s of this.reader.sources) if (!order.some((q) => q.cores.includes(s.core))) s.dead = true;
+    const live = new Set(order.flatMap((q) => q.cores));
+    for (const s of this.reader.sources) if (!live.has(s.core)) s.dead = true;
+    for (const q of order) {
+      for (const c of q.cores) {
+        this.own(c);
+        this.infer(c);
+      }
+    }
     for (const q of order.reverse()) {
-      for (const c of q.cores) this.own(c);
       this.deliver(q);
       for (const c of q.cores) {
-        for (const s of c.sources) queryOf(s)?.refs.push({ conds: s.conds, dead: s.dead });
-        for (const sub of c.subs.values()) sub.refs.push({ conds: sub.semi, dead: false });
+        this.infer(c);
+        for (const s of c.sources) {
+          if (!s.query || s.query.given) continue;
+          s.query.given = s.conds;
+          s.query.dead = s.dead;
+        }
+        for (const sub of c.subs.values()) sub.given = [...sub.semi, ...this.inside(sub)];
       }
     }
   }
+
+  // ---- 結合キーの相手の条件 ---------------------------------------------------------------------
+
+  /** ある列の値が、いつも満たす条件（列の所は HOLE）。fixed: 値と等しい（列の型がなくても同じ）。 */
+  private facts(f: From, depth = 0): { tree: Node; fixed: boolean }[] {
+    const out: { tree: Node; fixed: boolean }[] = [];
+    if (depth > 12) return out;
+    if (f.source) {
+      const s = f.source;
+      const name = fold(f.column);
+      for (const c of s.conds) {
+        if (c.tree[0] === "key" || !columnsOf(c.tree).every((x) => x[3] === s && fold(x[2]) === name)) continue;
+        out.push({ tree: swap(c.tree, () => HOLE)!, fixed: false });
+      }
+      if (s.query && !s.query.recursive) out.push(...this.facts({ source: null, column: "", query: s.query, index: this.columns(s.query)?.indexOf(name) ?? -1 }, depth + 1));
+      return out;
+    }
+    const q = f.query!;
+    if (f.index < 0 || q.recursive) return out;
+    const arms: { tree: Node; fixed: boolean }[][] = [];
+    for (const core of q.cores) {
+      if (core.opaque || core.blocked) return [];
+      if (core.sources.length && core.sources.every((s) => s.dead)) continue; // 行のない SELECT
+      const node = this.outs(core)?.[f.index]?.node;
+      if (!node) return [];
+      if (node[0] === "col") arms.push(node[3].core === core ? this.facts({ source: node[3], column: node[2], query: null, index: 0 }, depth + 1) : []);
+      else arms.push(columnsOf(node).length ? [] : [{ tree: ["cmp", "=", HOLE, node], fixed: true }]);
+    }
+    if (arms.length === 1) return arms[0];
+    if (!arms.length || arms.length > 6 || arms.some((a) => !a.length)) return [];
+    const fixed = arms.every((a) => a.some((x) => x.fixed));
+    if (!fixed && arms.some((a) => a.some((x) => x.fixed))) return [];
+    return [{ tree: ["or", arms.map((a) => (a.length > 1 ? ["and", a.map((x) => x.tree)] : a[0].tree))], fixed }];
+  }
+
+  /** target の列に写せる、相手 f の列の条件。 */
+  private copies(target: Node | null, f: From): Node[] {
+    const mine = this.kind(target, true);
+    const theirs = f.source ? this.kind(["col", null, f.column, f.source], true) : this.kindOf(f.query!, f.index, true);
+    return this.facts(f).filter((x) => x.fixed || (mine && mine === theirs && !(mine === "number" && has(x.tree, "like")))).map((x) => x.tree);
+  }
+
+  /** 結合キーの相手の列だけの条件を、自分の列にも（A.K = B.K で A.K = 3 なら B.K = 3。相手の相手へも伝わる）。 */
+  private infer(core: Core): void {
+    for (let again = true, n = 0; again && n < 8; n++) {
+      again = false;
+      for (const s of core.sources) {
+        const sign = (column: string, tree: Node) => `${fold(column)} ${JSON.stringify(tree)}`;
+        for (const c of [...s.conds]) {
+          if (c.tree[0] !== "key") continue;
+          const [, target, from] = c.tree as [string, Node, From];
+          if (from.nulls) continue;
+          for (const tree of this.copies(target, from)) {
+            s.known ??= new Set(s.conds.flatMap((x) => {
+              const list = x.tree[0] === "key" ? [] : columnsOf(x.tree);
+              return list.length && list.every((y) => fold(y[2]) === fold(list[0][2])) ? [sign(list[0][2], swap(x.tree, () => HOLE)!)] : [];
+            }));
+            const id = sign(target[2], tree);
+            if (s.known.has(id) || s.known.size > 40) continue;
+            s.known.add(id);
+            s.conds.push({ tree: swap(tree, () => target)!, text: "", columns: [], seq: this.seq++, derived: true });
+            again = true;
+          }
+        }
+      }
+    }
+  }
+
+  /** 式の中の副問い合わせ（F IN (SELECT G …)）の結果の列に、F の条件を写したもの。 */
+  private inside(sub: Query): Cond[] {
+    return sub.semi.flatMap((c) => {
+      const from = c.tree[2] as From;
+      const target: Node = ["col", null, "", null, 0];
+      const theirs = from.source ? this.kind(["col", null, from.column, from.source], true) : "";
+      const mine = this.kindOf(sub, 0, true);
+      return this.facts(from).flatMap((x): Cond[] => {
+        if (!x.fixed && !(mine && mine === theirs && !(mine === "number" && has(x.tree, "like")))) return [];
+        // NOT IN: F が NULL でない（条件が NULL を除く）ときだけ。NULL の行は残す
+        if (from.nulls && ((this.fromOf(from)?.nullable ?? true) || !nullRejected(x.tree, this.values))) return [];
+        const tree = from.nulls ? ["or", [x.tree, ["null", target, false]]] : x.tree;
+        return [{ tree, text: "", columns: [], seq: this.seq++, derived: true }];
+      });
+    });
+  }
+
+  // ---- 先に答えを求める副問い合わせ -------------------------------------------------------------
+
+  /** 問い q の結果の列 index の値だけを返す SQL（外の列を使わず、いつ聞いても同じ答えのとき）の番号。だめなら -1。 */
+  private ask(q: Query, index: number): number {
+    q.asks ??= new Map();
+    const had = q.asks.get(index);
+    if (had !== undefined) return had;
+    const made = this.askOf(q, index);
+    const id = made ? this.asks.push(made) - 1 : -1;
+    q.asks.set(index, id);
+    return id;
+  }
+
+  private askOf(q: Query, index: number): Flow["asks"][number] | null {
+    if (index < 0 || q.recursive || q.stray) return null;
+    const { toks } = this.reader;
+    const kind = this.askKind(q, index);
+    const sources = this.uses(q);
+    if (!kind || !sources?.length || !this.steady(q)) return null;
+    const alone = !q.cte && !q.from && q.cores.every((c) => this.outs(c)?.length === 1);
+    const names = this.columns(q);
+    const name = names?.[index] ?? "";
+    const plain = (n: string) => !n.includes("]") && n !== "";
+    // 名前で選べる列だけ（付けた名前か、列そのもの）
+    const own = q.columns?.[index] ?? (this.outs(q.cores[0])?.[index]?.title || (this.outs(q.cores[0])?.[index]?.node?.[0] === "col" ? name : ""));
+    if (!alone && (!plain(own) || names!.filter((n) => n === name).length !== 1)) return null;
+    let scope = q.cte ? q.cte.scope : q.scope;
+    const all: Tok[] = q.cte ? [] : toks.slice(...q.range);
+    const write = (list: Tok[]): string => list.map(([k, v]) => (k === "qid" ? `[${tokName(k, v)}]` : v)).join(" ");
+    let sql = q.cte ? `SELECT DISTINCT [${own}] FROM [${q.cte.name}]` : write(all);
+    if (q.from) sql = `SELECT * FROM ${sql}`;
+    if (!alone && !q.cte) sql = `SELECT DISTINCT [${own}] FROM (${sql})`;
+    const wanted = new Set<string>([...(q.cte ? [q.cte.name] : []), ...all.filter(named).map((t) => fold(tokName(...t)))]);
+    for (; scope; scope = scope.up) {
+      const used: Cte[] = [];
+      for (let again = true; again;) {
+        again = false;
+        for (const c of scope.ctes.values()) {
+          if (!wanted.has(c.name) || used.includes(c)) continue;
+          used.push(c);
+          again = true;
+          const inner = toks.slice(...c.range);
+          all.push(...inner);
+          for (const t of inner) if (named(t)) wanted.add(fold(tokName(...t)));
+        }
+      }
+      if (!used.length) continue;
+      if (used.some((c) => !plain(c.name) || c.columns?.some((n) => !plain(n)))) return null;
+      const heads = [...scope.ctes.values()].filter((c) => used.includes(c)).map((c) => `[${c.name}]${c.columns ? `(${c.columns.map((n) => `[${n}]`).join(", ")})` : ""} AS (${write(toks.slice(...c.range))})`);
+      sql = `WITH ${heads.join(", ")} ${/^WITH /.test(sql) ? `SELECT * FROM (${sql})` : sql}`;
+    }
+    if (all.some((t, i) => this.moving(all, t, i))) return null;
+    return { sql, text: q.cte ? `WITH の ${q.cte.name}` : `副問い合わせ ${tokText(toks.slice(...q.range))}`, sources, kind };
+  }
+
+  /** 聞くたびに答えが変わりうる字句・書き直せない字句か。 */
+  private moving(all: Tok[], t: Tok, i: number): boolean {
+    if (t[0] === "qid") return tokName(...t).includes("]");
+    if (t[0] === "str") return /^'\s*now\s*'$/i.test(t[1]);
+    if (t[0] === "param") return !t[1].startsWith(":") || /^\s*now\s*$/i.test(String(this.values[t[1].slice(1)] ?? ""));
+    // IN 表・IN WITH の名前（使う表が分からない）
+    if (is(t, "kw", "IN")) return named(all[i + 1]);
+    if (t[0] !== "word") return false;
+    const name = t[1].toLowerCase();
+    if (MOVING.has(name)) return true;
+    if (!is(all[i + 1], "punct", "(")) return false;
+    return /^(sat|cloud)_/.test(name) || CLOCKS.has(name) && (is(all[i + 2], "punct", ")") || (name === "strftime" && is(all[i + 3], "punct", ")")));
+  }
+
+  /** 問いの結果の列を値と比べるときの型（SELECT ごとに違えば ""）。 */
+  private askKind(q: Query, index: number): Ask["kind"] | "" {
+    const solid = this.kindOf(q, index, true);
+    if (solid === "text" || solid === "number") return solid;
+    const loose = (core: Core): boolean => {
+      const o = this.outs(core)?.[index];
+      if (!o) return false;
+      if (o.node) return o.node[0] !== "col" || (o.node[3].core === core && o.node[3].query !== null && this.askKind(o.node[3].query, this.columns(o.node[3].query)?.indexOf(fold(o.node[2])) ?? -1) === "none");
+      // 関数・計算・値の答えには、列の型がない（CAST・括弧だけの列・COLLATE は決めない）
+      const [a, b] = o.item;
+      return !o.item.some((t) => is(t, "kw", "COLLATE")) && ((a?.[0] === "word" && is(b, "punct", "(")) || is(a, "kw", "CASE") || (named(a) && (b?.[0] === "op" || b?.[0] === "other")));
+    };
+    return !q.recursive && q.cores.length && q.cores.every(loose) ? "none" : "";
+  }
+
+  /** 問いの中で使う表（中の分からないものがあれば null）。 */
+  private uses(q: Query): Source[] | null {
+    const out: Source[] = [];
+    for (const c of q.cores) {
+      if (c.opaque) return null;
+      for (const s of c.sources) {
+        if (s.lost || (s.table !== null && this.reader.loose.has(s.table))) return null;
+        if (s.table !== null) out.push(s);
+      }
+      for (const n of [...c.sources.map((s) => s.query), ...c.subs.values()]) {
+        const inner = n ? (n.recursive ? null : this.uses(n)) : [];
+        if (!inner) return null;
+        out.push(...inner);
+      }
+    }
+    return out;
+  }
+
+  /** どの行を選ぶかが、行の並びで変わらないか: 並びの効く書き方（LIMIT・窓関数・まとめない列）は、結合のない問いだけ。first: 1 行目だけを使う（値として比べる）。 */
+  private steady(q: Query, first = false): boolean {
+    const chain = (x: Query): boolean => x.cores.every((c) => c.sources.length <= 1 && !c.subs.size && c.sources.every((s) => !s.query || chain(s.query)));
+    return q.cores.every((c) => {
+      const loose = q.limited || this.windows(c) !== null || (this.gathers(c) ? this.bare(c) || (first && c.group.length > 0) : first);
+      return (!loose || chain(q)) && [...c.sources.map((s) => s.query), ...c.subs.values()].every((n) => !n || this.steady(n));
+    });
+  }
+
+  /** まとめる SELECT に、まとめる列でも集計でもない列（組のどれかの行の値）か、並びの効く集計があるか。 */
+  private bare(core: Core): boolean {
+    const keys = this.groupKeys(core);
+    const outs = this.outs(core);
+    // * の列
+    if (outs?.some((o) => !o.item.length && (!o.node || (columnsOf(o.node).length && !keys.has(this.same(o.node)))))) return true;
+    const lists = [...(outs ?? [{ item: core.items.flat() }]).map((o) => o.item), core.having];
+    return lists.some((toks) => {
+      for (let i = 0; i < toks.length; i++) {
+        const t = toks[i];
+        if (core.subs.has(this.reader.place.get(t) ?? -1)) return true;
+        if (t[0] === "word" && is(toks[i + 1], "punct", "(")) {
+          const name = t[1].toLowerCase();
+          if (LISTS.has(name)) return true;
+          if (AGGREGATES.has(name)) i = closing(toks, i + 1);
+          continue;
+        }
+        const at = columnAt(toks, i);
+        if (!at) continue;
+        const node = this.bind(core, at[0]);
+        if (!node || (columnsOf(node).length && !keys.has(this.same(node)))) return true;
+        i = at[1] - 1;
+      }
+      return false;
+    });
+  }
+
+  // ---- 条件を分ける -----------------------------------------------------------------------------
 
   private keep(text: string, why: string, columns: string[], s?: Source): void {
     if (s && s.table !== null) push(this.keptOf, s, [text, why, columns] as Kept);
@@ -689,15 +1110,16 @@ class Flow {
   /** SELECT の WHERE と ON。 */
   private own(core: Core): void {
     if (core.blocked) {
-      for (const toks of [core.where, ...core.sources.map((s) => s.on)]) if (toks.length) this.keep(tokText(toks), WHY_JOIN, this.touched(core, toks));
+      for (const toks of [core.where, ...core.ons.map((o) => o.toks)]) if (toks.length) this.keep(tokText(toks), WHY_JOIN, this.touched(core, toks));
       return;
     }
     for (const piece of parts(core.where)) this.add(core, piece, null);
     // 内部結合の ON は WHERE と同じ。LEFT JOIN の ON は右の表だけを絞る。
-    for (const s of core.sources) for (const piece of parts(s.on)) this.add(core, piece, s.join === "left" ? s : null);
+    for (const o of core.ons) for (const piece of parts(o.toks)) this.add(core, piece, o.left);
   }
 
-  private add(core: Core, whole: Tok[], right: Source | null): void {
+  /** 条件 1 つ。right: その LEFT JOIN の右の行だけを選ぶ（ON）。 */
+  private add(core: Core, whole: Tok[], right: Left | null): void {
     // 全体を囲む括弧は外し、中の AND で分ける
     const piece = unwrap(whole);
     if (piece !== whole) {
@@ -708,53 +1130,90 @@ class Flow {
       }
     }
     const columns = this.touched(core, piece);
+    if (piece.some((t) => is(t, "kw", "SELECT")) && this.semi(core, piece, right)) return;
     let tree: Node;
     try {
-      tree = settle(new Parser(piece).parse(), this.values, this.clock);
+      tree = settle(new Parser(piece, (open, list) => this.sub(core, open, list)).parse(), this.values, this.clock);
     } catch (e) {
       if (!(e instanceof ParseError)) throw e;
-      if (!this.semi(core, piece, right)) this.keep(tokText(piece), WHY_PARSE, columns);
+      this.keep(tokText(piece), WHY_PARSE, columns);
       return;
     }
     for (const p of flat(tree)) this.put(core, { tree: p, text: treeSql(p, sqliteOperand) || tokText(piece), columns, seq: this.seq++ }, right);
   }
 
+  /** 式の中の副問い合わせ: 値だけの問い（SELECT d FROM p）はその値、ほかは先に答えを求めるもの。どちらでもなければ ParseError。 */
+  private sub(core: Core, open: Tok, list: boolean): Node {
+    const q = core.subs.get(this.reader.place.get(open) ?? -1);
+    if (!q) throw new ParseError("subquery");
+    const outs = !list && this.single(q) ? this.outs(q.cores[0]) : null;
+    if (outs?.length === 1 && outs[0].node && !columnsOf(outs[0].node).length) return outs[0].node;
+    const id = this.ask(q, 0);
+    if (id < 0 || (!list && !this.steady(q, true))) throw new ParseError("subquery");
+    return ["late", id, list ? "list" : "value"];
+  }
+
+  /** 先に求めた答えと比べる条件が、値と比べるのと同じ答えになるか（列の型がそろう）。 */
+  private alike(p: Node): boolean {
+    let ok = true;
+    each(p, (x) => {
+      const all = operands(x);
+      for (const o of all) {
+        if (o[0] !== "late") continue;
+        const { kind } = this.asks[o[1]];
+        for (const y of all) if (columnsOf(y).length && kind !== "none" && (y[0] === "col" ? this.kind(y, true) !== kind : kind !== "text")) ok = false;
+      }
+      return x;
+    });
+    return ok;
+  }
+
   /** WHERE（right なら、その LEFT JOIN の ON）の条件 1 つを、FROM のどれかに。 */
-  private put(core: Core, cond: Cond, right: Source | null): void {
+  private put(core: Core, cond: Cond, right: Left | null): void {
     const { text, columns } = cond;
+    const keep = (why: string, s?: Source) => {
+      if (!cond.derived && cond.tree[0] !== "key") this.keep(text, why, columns, s);
+    };
     if (!columnsOf(cond.tree).length) {
       // 値だけの条件が偽: この SELECT（LEFT JOIN の右の表）の行はどれも要らない
       const v = constantOf(cond.tree, this.values);
-      if (v === 0 || v === null) for (const s of right ? [right] : core.sources) s.dead = true;
+      if (v === 0 || v === null) for (const s of core.sources) if (!right || s.lefts.includes(right)) s.dead = true;
       return;
     }
-    const p = this.bind(core, cond.tree);
-    if (!p) return this.keep(text, WHY_WHICH, columns);
+    const bound = this.bind(core, cond.tree);
+    if (!bound) return keep(WHY_WHICH);
+    const p = bound[0] === "key" ? bound : opened(bound, this.values, (c) => this.kind(c, true));
+    if (!p || !this.alike(p)) return keep(WHY_PARSE);
     // 決まった値に付けた名前（SELECT 3 AS X … WHERE X = 3）
     if (!columnsOf(p).length) return this.put(core, { ...cond, tree: p }, right);
     const found = columnsOf(p).map((c) => c[3] as Source);
     if (p[0] === "cmp" && p[1] === "=" && p[2][0] === "col" && p[3][0] === "col" && found[0] !== found[1]) {
       const [a, b] = [p[2], p[3]];
-      for (const [mine, other] of [[b, a], [a, b]]) if (mine[3].core === core && (right === null || right === mine[3])) this.key(mine, other[3], other[2], cond);
+      for (const [mine, other] of [[b, a], [a, b]]) {
+        if (mine[3].core === core && (right === null || mine[3].lefts.includes(right))) this.key(mine, { source: other[3], column: other[2], query: null, index: 0 });
+      }
       return;
     }
-    if (found.some((s) => s.core !== core)) return p[0] === "key" ? undefined : this.keep(text, WHY_OUTER, columns);
+    if (found.some((s) => s.core !== core)) return keep(WHY_OUTER);
     const s = found[0];
-    if (found.some((x) => x !== s)) return this.keep(text, WHY_TWO, columns);
-    if (right !== null && s !== right) return this.keep(text, WHY_ON, columns, s);
-    if (right === null && s.join === "left" && p[0] !== "key" && !nullRejected(p, this.values)) return this.keep(text, WHY_NULL, columns, s);
+    if (found.some((x) => x !== s)) return keep(WHY_TWO);
+    if (right !== null && !s.lefts.includes(right)) return keep(WHY_ON, s);
+    // この条件のあとに、行のない所を NULL で埋める LEFT JOIN がある
+    if (s.lefts.length > (right ? s.lefts.indexOf(right) + 1 : 0) && p[0] !== "key" && !nullRejected(p, this.values)) return keep(WHY_NULL, s);
     s.conds.push({ ...cond, tree: p });
   }
 
-  /** 結合キー: target の列の値は、source の列の値のどれか。 */
-  private key(target: Node, source: Source, column: string, cond: Cond): void {
-    (target[3] as Source).conds.push({ ...cond, tree: ["key", target, { source, column }], seq: this.seq++ });
+  /** 結合キー: target の列の値は、from の値のどれか。 */
+  private key(target: Node, from: From): void {
+    (target[3] as Source).conds.push({ tree: ["key", target, from], text: "", columns: [], seq: this.seq++ });
   }
 
-  /** F IN (SELECT G …)・EXISTS (SELECT … WHERE G = F): F の表と中の表を、互いの値で絞る。その形でなければ false。 */
-  private semi(core: Core, piece: Tok[], right: Source | null): boolean {
-    const cond = (): Cond => ({ tree: [], text: tokText(piece), columns: this.touched(core, piece), seq: this.seq++ });
-    const mine = (c: Node | null) => c?.[0] === "col" && c[3].core === core && (right === null || right === c[3]);
+  /**
+   * F IN (SELECT G …)・EXISTS (SELECT … WHERE G = F): F の表と中の表を、互いの値で絞る。その形でなければ false。
+   * F NOT IN (SELECT G …) は中の表だけを絞って false。F = (SELECT G …) は、先に答えを求められなければ、F の表を G の値で。
+   */
+  private semi(core: Core, piece: Tok[], right: Left | null): boolean {
+    const mine = (c: Node | null) => c?.[0] === "col" && c[3].core === core && (right === null || c[3].lefts.includes(right));
     const whole = (at: number) => is(piece[at], "punct", "(") && closing(piece, at) === piece.length - 1 ? core.subs.get(this.reader.place.get(piece[at])!) : undefined;
     if (is(piece[0], "kw", "EXISTS")) {
       const q = whole(1);
@@ -770,7 +1229,7 @@ class Flow {
           if (!p || p[0] !== "cmp" || p[1] !== "=" || p[2][0] !== "col" || p[3][0] !== "col") return;
           for (const [a, b] of [[p[2], p[3]], [p[3], p[2]]]) {
             if (a[3].core !== inner || !mine(b)) continue;
-            this.key(b, a[3], a[2], cond());
+            this.key(b, { source: a[3], column: a[2], query: null, index: 0 });
             any = true;
           }
         } catch (e) {
@@ -780,14 +1239,28 @@ class Flow {
       for (const x of parts(inner.where)) see(x);
       return any;
     }
-    const c = columnAt(piece, 0);
-    const q = c && is(piece[c[1]], "kw", "IN") ? whole(c[1] + 1) : undefined;
-    const f = c && q ? this.bind(core, c[0]) : null;
+    // F [NOT] IN (SELECT G …)・NOT F IN (SELECT G …)
+    let not = is(piece[0], "kw", "NOT");
+    const c = columnAt(piece, Number(not));
+    if (!c) return false;
+    let i = c[1];
+    if (is(piece[i], "kw", "NOT")) {
+      if (not) return false;
+      not = true;
+      i++;
+    }
+    const equal = !not && (is(piece[i], "op", "=") || is(piece[i], "op", "=="));
+    const q = equal || is(piece[i], "kw", "IN") ? whole(i + 1) : undefined;
+    const f = q ? this.bind(core, c[0]) : null;
     if (!q || !f || !mine(f)) return false;
-    const from = this.originOf(q, 0);
-    if (from) this.key(f, from.source, from.column, cond());
-    q.semi.push({ ...cond(), tree: ["key", ["col", null, "", null, 0], { source: f[3], column: f[2] }] });
-    return true;
+    const asked = this.ask(q, 0) >= 0;
+    const keyed = !not && (equal ? !asked && this.originOf(q, 0) : asked || this.originOf(q, 0));
+    if (keyed) this.key(f, { source: null, column: "", query: q, index: 0 });
+    if (equal) return Boolean(keyed);
+    const s = f[3] as Source;
+    if (not && (s.lefts.length || core.blocked)) return false; // NULL で足した行も比べる
+    q.semi.push({ tree: ["key", HOLE, { source: s, column: f[2], query: null, index: 0, ...(not ? { nulls: true } : {}) }], text: "", columns: [], seq: this.seq++ });
+    return Boolean(keyed);
   }
 
   /** まとめる SELECT か（中の副問い合わせに書いた、この SELECT の列の集計関数も）。 */
@@ -811,16 +1284,48 @@ class Flow {
 
   /** まとめる列（GROUP BY）を、比べる文字に。 */
   private groupKeys(core: Core): Set<string> {
-    const outs = this.outs(core);
+    return this.listKeys(core, core.group, this.outs(core));
+  }
+
+  /** 窓関数の、どの PARTITION BY にもある列（窓関数がなければ null）。 */
+  private windows(core: Core): Set<string> | null {
+    const { toks } = this.reader;
+    if (!core.windowed || core.opaque) return null;
+    const spec = (list: Tok[], depth = 0): Set<string> => {
+      const word = (t: Tok | undefined, ...names: string[]) => t?.[0] === "word" && names.includes(t[1].toUpperCase());
+      const own = named(list[0]) && !word(list[0], "PARTITION", "RANGE", "ROWS", "GROUPS");
+      const from = own ? 1 : 0;
+      if (!word(list[from], "PARTITION") || !is(list[from + 1], "kw", "BY")) {
+        const base = own && depth < 5 ? core.named.get(fold(tokName(...list[0]))) : undefined;
+        return base ? spec(base, depth + 1) : new Set();
+      }
+      let end = from + 2;
+      for (let d = 0; end < list.length; end++) {
+        d += Number(opens(list[end])) - Number(closes(list[end]));
+        if (!d && (is(list[end], "kw", "ORDER") || word(list[end], "RANGE", "ROWS", "GROUPS"))) break;
+      }
+      return this.listKeys(core, commas(list.slice(from + 2, end)), null);
+    };
+    const all: Set<string>[] = [];
+    this.reader.outside(core, core.range, (t, i) => {
+      if (t[0] !== "word" || t[1].toUpperCase() !== "OVER" || core.froms.some(([a, b]) => a <= i && i < b)) return;
+      if (is(toks[i + 1], "punct", "(")) all.push(spec(toks.slice(i + 2, closing(toks, i + 1))));
+      else if (named(toks[i + 1])) all.push(spec([toks[i + 1]]));
+    });
+    return all.length ? new Set([...all[0]].filter((k) => all.every((x) => x.has(k)))) : new Set();
+  }
+
+  /** 式の並びのうち、列・日付の頭・COALESCE（番号なら結果の列）を、比べる文字に。 */
+  private listKeys(core: Core, lists: Tok[][], outs: Out[] | null): Set<string> {
     const out = new Set<string>();
-    for (const g of core.group) {
+    for (const g of lists) {
       let node: Node | null = null;
       if (g.length === 1 && g[0][0] === "num") node = outs?.[Number(g[0][1]) - 1]?.node ?? null;
       else {
         try {
           const parser = new Parser(g);
           node = parser.operand();
-          node = parser.i === g.length && ["col", "head"].includes(node[0]) ? this.bind(core, node) : null;
+          node = parser.i === g.length && ["col", "head", "coal"].includes(node[0]) ? this.bind(core, node) : null;
         } catch (e) {
           if (!(e instanceof ParseError)) throw e;
         }
@@ -836,7 +1341,14 @@ class Flow {
     if (!c) return "";
     const s = c[3] as Source;
     if (!this.numbers.has(s)) this.numbers.set(s, this.numbers.size);
-    return `${node[0] === "head" ? node[3] : ""} ${this.numbers.get(s)} ${fold(c[2])}`;
+    const how = node[0] === "head" ? node[3] : node[0] === "coal" ? (node[1][0] === "col" ? `coalesce(${JSON.stringify(node[2])})` : "?") : "";
+    return `${how} ${this.numbers.get(s)} ${fold(c[2])}`;
+  }
+
+  /** 組にする列（比べる文字）のどれかで決まる値か（列そのもの・その日付の頭・COALESCE）。 */
+  private grouped(keys: Set<string>, node: Node): boolean {
+    const c = columnsOf(node)[0];
+    return keys.has(this.same(node)) || keys.has(this.same(c));
   }
 
   /** 問いの結果の列 index の条件を、SELECT 1 つの中の条件にできるか。できればその列、できなければ理由。 */
@@ -844,15 +1356,13 @@ class Flow {
     const core = q.cores[k];
     if (core.opaque) return WHY_UNREAD;
     if (core.blocked) return WHY_JOIN;
-    if (core.windowed) return WHY_WINDOW;
+    const windows = this.windows(core);
     const outs = this.outs(core);
     if (!outs || index < 0 || index >= outs.length || (q.cores.length > 1 && q.cores.some((c) => this.outs(c)?.length !== outs.length))) return WHY_WHICH;
     const { node } = outs[index];
-    if (!node) return this.gathers(core) ? WHY_GROUP : WHY_CALC;
-    if (columnsOf(node).length && this.gathers(core)) {
-      const keys = this.groupKeys(core);
-      if (!keys.has(this.same(node)) && !(node[0] === "head" && keys.has(this.same(node[1])))) return WHY_GROUP;
-    }
+    if (!node) return windows ? WHY_WINDOW : this.gathers(core) ? WHY_GROUP : WHY_CALC;
+    if (columnsOf(node).length && windows && !this.grouped(windows, node)) return WHY_WINDOW;
+    if (columnsOf(node).length && this.gathers(core) && !this.grouped(this.groupKeys(core), node)) return WHY_GROUP;
     if (q.cores.length > 1) {
       // SQLite は、数の列と文字の列を UNION すると型をなくして比べる: 数の列は、どの SELECT でも数のときだけ
       const kinds = q.cores.map((_c, i) => this.kindAt(q, i, index));
@@ -861,16 +1371,15 @@ class Flow {
     return node;
   }
 
+  /** 外側から届いた条件を、SELECT ごとの条件に。 */
   private deliver(q: Query): void {
-    const refs = q.refs.filter((r) => !r.dead);
-    const dead = (core: Core) => core.sources.forEach((s) => (s.dead = true));
     if (q.stray) return;
-    if (!refs.length) return q.cores.forEach(dead);
-    const barrier = q.recursive ? WHY_RECURSIVE : q.limited ? WHY_LIMIT : "";
+    if (!q.given || q.dead) return q.cores.forEach((c) => c.sources.forEach((s) => (s.dead = true)));
     const lost = (c: Cond, why: string) => {
-      if (c.tree[0] !== "key") this.keep(c.text, why, c.columns);
+      if (c.tree[0] !== "key" && !c.derived) this.keep(c.text, why, c.columns);
     };
-    if (barrier) return refs.forEach((r) => r.conds.forEach((c) => lost(c, barrier)));
+    const barrier = q.recursive ? WHY_RECURSIVE : q.limited ? WHY_LIMIT : "";
+    if (barrier) return q.given.forEach((c) => lost(c, barrier));
     const names = this.columns(q);
     q.cores.forEach((core, k) => {
       const inside = (c: Cond): Cond | string => {
@@ -884,32 +1393,28 @@ class Flow {
         });
         if (!tree) return why || WHY_CALC;
         // 決まった数と文字の比べ方は、UNION の型で変わる
-        if (q.cores.length > 1 && !columnsOf(tree).length && /"num/.test(JSON.stringify(tree)) && /"(str|param)"/.test(JSON.stringify(tree))) return WHY_CALC;
+        if (q.cores.length > 1 && !columnsOf(tree).length && has(tree, "num") && (has(tree, "str") || has(tree, "param"))) return WHY_CALC;
         return { ...c, tree };
       };
-      const moved = refs.map((r) => r.conds.flatMap((c) => {
+      for (const c of q.given!) {
         const x = inside(c);
         if (typeof x === "string") lost(c, x);
-        return typeof x === "string" ? [] : [x];
-      }));
-      if (moved.length === 1) return moved[0].forEach((c) => this.put(core, c, null));
-      // 何度も使う WITH: 使い方ごとの条件を、FROM の表ごとに OR で
-      const alive = moved.filter((list) => !list.some((c) => !columnsOf(c.tree).length && [0, null].includes(constantOf(c.tree, this.values) as 0)));
-      if (!alive.length) return dead(core);
-      const lists = alive.map((list) => list.filter((c) => c.tree[0] !== "key" && columnsOf(c.tree).length));
-      const only = (c: Cond, s: Source) => columnsOf(c.tree).every((x) => x[3] === s);
-      for (const s of core.sources) {
-        const mine = lists.map((list) => list.filter((c) => only(c, s)));
-        if (mine.every((list) => !list.length)) continue;
-        if (mine.some((list) => !list.length)) {
-          for (const c of mine.flat()) this.keep(c.text, WHY_USES, c.columns);
-          continue;
-        }
-        const words = [...new Set(mine.map((list) => list.map((c) => c.text).join(" AND ")))];
-        const tree: Node = ["or", mine.map((list) => (list.length > 1 ? ["and", list.map((c) => c.tree)] : list[0].tree))];
-        this.put(core, { tree, text: words.length > 1 ? words.map((w) => `(${w})`).join(" OR ") : words[0], columns: [...new Set(mine.flat().flatMap((c) => c.columns))], seq: this.seq++ }, null);
+        else this.put(core, x, null);
       }
     });
+  }
+
+  /** 結合キーの値のもと: 表の列と、先に答えを求める副問い合わせ（表の列の値より少なくなりそうなときだけ）。 */
+  keyOf(f: From): { source: Source | null; column: string; ask: number; nulls?: true } {
+    const from = this.fromOf(f);
+    const q = f.query ?? f.source?.query ?? null;
+    const index = f.query ? f.index : q ? (this.columns(q)?.indexOf(fold(f.column)) ?? -1) : -1;
+    // 1 つの表の列を、そのまま出すだけの問い（条件は、表を読むときに送る）
+    const plain = (x: Query): boolean => x.cores.length === 1 && !x.limited && !x.cores[0].where.length && !x.cores[0].having.length && x.cores[0].sources.length === 1
+      && x.cores[0].sources.every((s) => !s.query || plain(s.query));
+    const ask = q && !(from && plain(q)) ? this.ask(q, index) : -1;
+    if (f.nulls && from?.nullable) return { source: null, column: "", ask, nulls: f.nulls };
+    return { source: from?.source ?? null, column: from?.column ?? "", ask, ...(f.nulls ? { nulls: f.nulls } : {}) };
   }
 
   /** 結果の列の名前（付けたとおり。付けていなければ、もとの列の名前）。表の列なら、その表（fold）と列。 */
@@ -919,7 +1424,7 @@ class Flow {
     if (!o || o.title || o.node?.[0] !== "col") return o?.title || o?.name || "";
     const s = o.node[3] as Source;
     if (s.table !== null) return [s.table, o.name];
-    const inner = queryOf(s);
+    const inner = s.query;
     return inner && !inner.recursive ? this.title(inner, this.columns(inner)?.indexOf(fold(o.node[2])) ?? -1) : o.name;
   }
 
@@ -927,13 +1432,14 @@ class Flow {
   filterable(q: Query, index: number): { source: Source; column: string; head: boolean } | null {
     if (q.cores.length !== 1 || q.limited || q.recursive || q.stray || q.cores[0].blocked) return null;
     const node = this.through(q, 0, index);
-    if (typeof node === "string" || (node[0] !== "col" && node[0] !== "head")) return null;
+    // 年・月だけの頭は、日の範囲で絞るのと同じにならない
+    if (typeof node === "string" || (node[0] !== "col" && !(node[0] === "head" && node[4] >= 10))) return null;
     const c = node[0] === "head" ? node[1] : node;
     const s = c[3] as Source;
     if (s.core !== q.cores[0]) return null;
     if (s.table !== null) return { source: s, column: c[2], head: node[0] === "head" };
-    const inner = queryOf(s);
-    if (!inner || inner.refs.length > 1) return null;
+    const inner = s.query;
+    if (!inner) return null;
     const got = this.filterable(inner, this.columns(inner)?.indexOf(fold(c[2])) ?? -1);
     return got && { ...got, head: got.head || node[0] === "head" };
   }
@@ -952,7 +1458,7 @@ function swap(tree: Node, f: (c: Node) => Node | null): Node | null {
     const c = f(tree[1]);
     if (!c) return null;
     if (tree[0] === "key") return c[0] === "col" ? ["key", c, tree[2]] : null;
-    return c[0] === "col" ? ["head", c, tree[2], tree[3]] : c[0] === "head" ? ["head", c[1], tree[2], c[3] === tree[3] ? c[3] : `${tree[3]} ${c[3]}`] : null;
+    return c[0] === "col" ? ["head", c, tree[2], tree[3], tree[4]] : c[0] === "head" ? ["head", c[1], tree[2], c[3] === tree[3] ? c[3] : `${tree[3]} ${c[3]}`, Math.min(tree[4], c[4])] : null;
   }
   const out: Node = [];
   for (const x of tree) {
@@ -981,7 +1487,7 @@ export function planOf(sql: string, values: Record<string, unknown> = {}, tables
   flow.run();
   const uses = flow.reader.sources.filter((s) => s.table !== null);
   if (!uses.length) return null;
-  const plan: Plan = { tables: new Map(), own: new Set(), parts: new Map(), keys: [], kept: new Map(), names: new Map(), dead: new Set(), stray: new Set() };
+  const plan: Plan = { tables: new Map(), parts: new Map(), keys: [], asks: [], kept: new Map(), names: new Map(), dead: new Set(), stray: new Set() };
   const ids = new Map<Source, string>();
   for (const s of uses) {
     let id = fold(s.alias);
@@ -999,18 +1505,20 @@ export function planOf(sql: string, values: Record<string, unknown> = {}, tables
   const keys: [number, Key][] = [];
   for (const s of uses) {
     const id = ids.get(s)!;
-    const alone = uses.filter((x) => x.table === s.table).length === 1 && !flow.reader.loose.has(s.table!);
-    if (alone) plan.own.add(id);
     for (const c of once(flow.keptOf.get(s) ?? [])) push(plan.kept, id, c);
     for (const c of s.conds) {
-      if (c.tree[0] !== "key") push(plan.parts, id, { alias: id, text: c.text, tree: c.tree });
-      else if (alone) {
-        const from = flow.origin(c.tree[2].source, c.tree[2].column);
-        const key = from && ids.has(from.source) ? { source: ids.get(from.source)!, sourceColumn: from.column, target: id, targetColumn: c.tree[1][2] as string } : null;
-        if (key && !keys.some(([, k]) => JSON.stringify(k) === JSON.stringify(key))) keys.push([c.seq, key]);
+      if (c.tree[0] !== "key") {
+        push(plan.parts, id, { alias: id, text: c.text, tree: c.tree, ...(c.derived ? { derived: true as const } : {}) });
+        continue;
       }
+      const { source, column, ask, nulls } = flow.keyOf(c.tree[2]);
+      if ((!source && ask < 0) || source === s) continue;
+      const key: Key = { source: source ? ids.get(source)! : "", sourceColumn: source ? column : "", target: id, targetColumn: c.tree[1][2], ...(ask >= 0 ? { ask } : {}), ...(nulls ? { nulls } : {}) };
+      if (!keys.some(([, k]) => JSON.stringify(k) === JSON.stringify(key))) keys.push([c.seq, key]);
     }
   }
+  // keyOf が足すこともあるので、最後に
+  plan.asks = flow.asks.map(({ sql, text, sources, kind }) => ({ sql, text, kind, uses: sources.map((s) => ids.get(s)!) }));
   plan.keys = keys.sort((a, b) => a[0] - b[0]).map(([, k]) => k);
   return plan;
 }
