@@ -30,6 +30,8 @@ import type { Project, Tag } from "./tags";
 const UNDER = 1000;
 /** 地面からの高さで置く線を分ける長さ（m）と、線の束の区切りの上限。 */
 const STEP_M = 30;
+/** 長い線を分ける長さ（m。地球の丸みに沿うように）。 */
+const ROUND_M = 50_000;
 const MOST_STEPS = 200_000;
 
 export interface Stage {
@@ -162,7 +164,7 @@ class Layer3d {
       const parts = partsOf(g, r.z, (x, y, lead) => this.at(x, y, lead));
       if (kindOf(g.getType()) === "line") {
         for (const [raw] of parts) {
-          const line = r.base === "ground" ? split(raw, STEP_M, most).map(([x, y, z]): P3 => [x, y, z + ground(x, y)]) : raw;
+          const line = r.base === "ground" ? split(raw, STEP_M, most).map(([x, y, z]): P3 => [x, y, z + ground(x, y)]) : split(raw, ROUND_M, most);
           for (let i = 1; i < line.length; i++) this.segs.push({ a: line[i - 1], b: line[i], owner, role: "line" });
           if (r.drop === "wall") curtain(this.solid, line, bottom, r.fade, owner);
           if (r.drop === "posts") for (const [x, y, z] of raw) {
@@ -182,7 +184,7 @@ class Layer3d {
     this.lines?.dispose();
     this.faces?.dispose();
     this.lines = this.segs.length ? new LineSet(this.segs.length, this.st.screen) : null;
-    this.faces = this.solid.at.length ? new FaceSet(this.solid.at) : null;
+    this.faces = this.solid.at.length ? new FaceSet(this.solid.at, this.st.screen) : null;
     if (this.lines) {
       this.segs.forEach((s, i) => {
         this.lines!.a.set(s.a, i * 3);
@@ -352,7 +354,7 @@ class Layer3d {
   }
 
   /** 画面の点の記録: 印・線（画面の距離が近いもの）。 */
-  near(px: number, py: number, project: Project, lift: number): { row: number; d: number } | null {
+  near(px: number, py: number, project: Project, lift: (x: number, y: number) => number): { row: number; d: number } | null {
     let best: { row: number; d: number } | null = null;
     const take = (row: number, d: number) => {
       if (!best || d < best.d) best = { row, d };
@@ -361,7 +363,7 @@ class Layer3d {
       const { at, look } = this.markSet;
       this.marks.forEach((m, i) => {
         const p = project(at[i * 3], at[i * 3 + 1], at[i * 3 + 2]);
-        if (p && Math.hypot(p[0] - px, p[1] - look[i * 3 + 2] * lift - py) <= Math.max(5, look[i * 3] - 2)) take(m.item.row, p[2]);
+        if (p && Math.hypot(p[0] - px, p[1] - look[i * 3 + 2] * lift(m.x, m.y) - py) <= Math.max(5, look[i * 3] - 2)) take(m.item.row, p[2]);
       });
     }
     this.segs.forEach((s) => {
@@ -596,7 +598,7 @@ export class Layers3d {
   }
 
   /** 画面の点の印・線（d は奥行き m）。 */
-  near(px: number, py: number, project: Project, lift: number): (Hit & { d: number }) | null {
+  near(px: number, py: number, project: Project, lift: (x: number, y: number) => number): (Hit & { d: number }) | null {
     let best: (Hit & { d: number }) | null = null;
     for (const [key, l] of this.layers()) {
       const got = l.near(px, py, project, lift);

@@ -9,6 +9,7 @@ import { M_LAT, M_LON, type P2 } from "../b3d/shape";
 import { WORLD } from "../map/world";
 import { type Frame, HALF, tileBox, toLocal, toMap } from "./frame";
 import type { P3 } from "./forms";
+import { type Screen, rounded } from "./gl";
 
 /** 読む区切りの段（1 辺 約 1 km）。 */
 const Z = 15;
@@ -51,6 +52,7 @@ interface Cell {
 }
 
 export interface BuildingStage {
+  screen: Screen;
   world: THREE.Group;
   frame: () => Frame;
   ground: (x: number, y: number) => number | null;
@@ -222,7 +224,7 @@ export class Buildings {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(Float32Array.from(at), 3));
     g.setAttribute("color", new THREE.BufferAttribute(Float32Array.from(color), 3));
-    c.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    c.mesh = new THREE.Mesh(g, rounded(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), this.st.screen));
     c.mesh.frustumCulled = false;
     c.mesh.visible = shown;
     c.mesh.userData.plain = Float32Array.from(color);
