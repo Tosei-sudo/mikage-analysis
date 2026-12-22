@@ -1,4 +1,4 @@
-// ひな形「観測と分析」の問い: 組織と記録の組は、条件「組織」（組織の持つもの）と同じ記録。設定ファイルで属性名を変えていても、
+// テンプレート「観測と分析」の問い: 組織と記録の組は、条件「組織」（組織の持つもの）と同じ記録。設定ファイルで属性名を変えていても、
 // その名前で問う。最後の画像・変更記録の表の中身。
 import { beforeAll, describe, expect, it } from "vitest";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
@@ -135,7 +135,7 @@ describe("建物の状態", () => {
 });
 
 describe("属性名を変えた設定ファイル", () => {
-  it("どのひな形の問いも変えた名前で。MIKAGE の部品には、見当の付かない列の名前を渡す", () => {
+  it("どのテンプレートの問いも変えた名前で。MIKAGE の部品には、見当の付かない列の名前を渡す", () => {
     const tables = Object.entries(SCHEMA.tables as Record<string, { fields: { name: string; role?: string | null }[] }>).map(([kind, t]): TableInfo => {
       const obs = kind === "TBL_OBSERVATION";
       const name = (n: string) => (obs ? `MY_${n}` : n);

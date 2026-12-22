@@ -1,4 +1,4 @@
-// ダッシュボードの第 3 弾（簡単に操作できる 10 項目）: 期間の切り替え・色の決まり・整える・お気に入りの好み・データから提案・ひな形・
+// ダッシュボードの第 3 弾（簡単に操作できる 10 項目）: 期間の切り替え・色の決まり・整える・お気に入りの好み・データから提案・テンプレート・
 // 条件の組・これを除く・データから作るパネル。
 import { beforeAll, describe, expect, it } from "vitest";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
@@ -167,7 +167,7 @@ describe("データから提案", () => {
   });
 });
 
-describe("ひな形", () => {
+describe("テンプレート", () => {
   const tables: TableInfo[] = [
     { name: "TBL_OBSERVATION", kind: "TBL_OBSERVATION", roles: {}, columns: [] },
     { name: "TBL_IMAGE_CATALOG", kind: "TBL_IMAGE_CATALOG", roles: { id: "IMG_ID", acquired: "ACQ_TIME", sensor: "SENSOR_NAME" }, columns: [] },
@@ -188,7 +188,7 @@ describe("ひな形", () => {
       { name: "TBL_IMAGE_DONE", kind: "TBL_IMAGE_DONE", roles: {}, columns: [] },
       { name: "TBL_NAMED_AREA", kind: "TBL_NAMED_AREA", roles: {}, columns: [] },
       { name: "TBL_SATELLITE", kind: "TBL_SATELLITE", roles: {}, columns: [] },
-      // MIKAGE の表示のひな形（A22）
+      // MIKAGE の表示のテンプレート（A22）
       ...["TBL_REQUEST_HISTORY", "TBL_FEATURE_USE", "TBL_TRAINING_RESULT", "TBL_ALERT_LOG"].map((k) => ({ name: k, kind: k, roles: {}, columns: [] }))];
     const r = new Resolver(all);
     for (const t of TEMPLATES) {
@@ -207,7 +207,7 @@ describe("ひな形", () => {
   });
 });
 
-describe("ひな形「個体の最後の確認」", () => {
+describe("テンプレート「個体の最後の確認」", () => {
   const TEXT = "TEXT" as const;
   const db = () => {
     const d = new Database();

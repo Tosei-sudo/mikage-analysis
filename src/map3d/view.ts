@@ -345,7 +345,7 @@ export class Map3d {
     return { legend, notes };
   }
 
-  /** 建物 ID の列のある記録を、建物とつなぐ。 */
+  /** 建物 ID の列のある記録を、建物とつなぐ（色分けした記録なら、建物もその色）。 */
   private link(inputs: MapInput[]): void {
     this.linked.clear();
     for (const input of inputs) {
@@ -356,7 +356,15 @@ export class Map3d {
   }
   private markBuildings(): void {
     if (!this.buildings) return;
-    this.buildings.select(new Set([...this.linked].filter(([, h]) => this.layers.inputOf(h.key)?.selected.has(h.row)).map(([id]) => id)));
+    const picked = new Set<string>();
+    const colors = new Map<string, string>();
+    const of = new Map([...new Set([...this.linked.values()].map((h) => h.key))].map((key) => [key, this.layers.colorsOf(key)]));
+    for (const [id, h] of this.linked) {
+      if (this.layers.inputOf(h.key)?.selected.has(h.row)) picked.add(id);
+      const css = of.get(h.key)?.get(h.row);
+      if (css) colors.set(id, css);
+    }
+    this.buildings.paint(picked, colors);
   }
 
   select(key: string, selected: Set<number>): void {

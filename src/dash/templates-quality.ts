@@ -1,4 +1,4 @@
-// ひな形「品質と報告」（2026-12-22）: 画像の評価・AI 検出の精度・週のまとめ。DOM なし（単体テストが読む）。
+// テンプレート「品質と報告」（2026-12-22）: 画像の評価・AI 検出の精度・週のまとめ。DOM なし（単体テストが読む）。
 import { quoteName } from "../sql/text";
 import type { DataLink } from "./link";
 import { type DataDef, type Panel, newGauge } from "./model";

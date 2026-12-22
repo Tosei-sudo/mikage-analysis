@@ -1,4 +1,4 @@
-// ダッシュボードのひな形（A22, 2026-12-20）: 自分の記録・撮像率・機能の使われ方・判読の練習の成績・通報記録の確認・撮像予定の採否。
+// ダッシュボードのテンプレート（A22, 2026-12-20）: 自分の記録・撮像率・機能の使われ方・判読の練習の成績・通報記録の確認・撮像予定の採否。
 // MIKAGE の窓口（QGIS_SKYWATCH の analysis_server を MIKAGE なしで立てたもの）から開く。見ている人はダッシュボードの一覧のユーザー名。
 // 「自分の記録」の確かめに、模擬サーバーの観測記録へ自分の記録を 2 件（ユーザー名そのまま・CORP\ 付き）足し、終わったら消す。
 import { spawn, type ChildProcess } from "node:child_process";
@@ -46,7 +46,7 @@ async function edit(op: "addFeatures" | "deleteFeatures", form: Record<string, s
   if (!r.ok) throw new Error(`Observations/0/${op}: ${r.status}`);
 }
 
-/** ひな形から作って、データとパネルを問い終えるまで待つ。 */
+/** テンプレートから作って、データとパネルを問い終えるまで待つ。 */
 async function make(id: string, panels: number): Promise<R> {
   await page.evaluate(() => (window as unknown as Win).__analysis.dash.close(true));
   await page.click("#dashTemplates");
@@ -88,7 +88,7 @@ afterAll(async () => {
   await edit("deleteFeatures", { where: `KIND = '${KIND}'` });
 });
 
-describe("ひな形（MIKAGE の表示）", () => {
+describe("テンプレート（MIKAGE の表示）", () => {
   it("自分の記録: 上の条件「人」の自分（ユーザー名・CORP\\ 付き）だけ。ほかの人の記録は入らない", async () => {
     const r = await make("mine", 7);
     expect(Object.entries(r).filter(([, x]) => x.error)).toEqual([]);

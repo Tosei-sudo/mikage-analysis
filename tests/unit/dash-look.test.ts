@@ -1,4 +1,4 @@
-// ダッシュボードの見た目（文字の大きさ・色・枠）: 決めた値の読み書き、背景に合わせた色、ひな形。
+// ダッシュボードの見た目（文字の大きさ・色・枠）: 決めた値の読み書き、背景に合わせた色、テンプレート。
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -108,8 +108,8 @@ describe("背景に合わせた色", () => {
   });
 });
 
-describe("ひな形・配色", () => {
-  it("ひな形はどれも読める。文字の大きさ・枠は残す。標準で消える", () => {
+describe("テンプレート・配色", () => {
+  it("テンプレートはどれも読める。文字の大きさ・枠は残す。標準で消える", () => {
     for (const x of PRESETS) {
       for (const dark of [false, true]) {
         const s = panelShown(x.look, undefined, dark);

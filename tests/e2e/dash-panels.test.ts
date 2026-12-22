@@ -1,5 +1,5 @@
 // ダッシュボードのパネルの見え方と地図の道具（実機で見つけた不具合の戻り止め）: 円で囲んで選ぶ・縮尺の線・値がない数値・
-// 項目を選んでいないグラフ・指標の単位・ひな形「撮像率」の件数・条件の範囲（Enter）・低いカレンダー・
+// 項目を選んでいないグラフ・指標の単位・テンプレート「撮像率」の件数・条件の範囲（Enter）・低いカレンダー・
 // もう一度押して外す・パネル 1 つの誤り・「絞り込み中」の付くパネル・対象の地名。
 import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
@@ -94,7 +94,7 @@ describe("パネルの見え方と地図の道具", () => {
     await settled();
   });
 
-  it("ひな形「撮像率」: 未撮像・結果待ちは数えた件数（行の数でなく）", async () => {
+  it("テンプレート「撮像率」: 未撮像・結果待ちは数えた件数（行の数でなく）", async () => {
     await page.evaluate(() => (window as unknown as Win).__analysis.dash.close(true));
     await page.click("#dashTemplates");
     await page.click(".dashTemplate[data-template=captureRate]");

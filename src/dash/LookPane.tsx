@@ -1,4 +1,4 @@
-// 編集中の右の欄「大きさと見た目」: このパネル（幅・高さ・文字・色・枠）と全体（ひな形・横幅・段の高さ・パネルの間・文字・色・枠）。
+// 編集中の右の欄「大きさと見た目」: このパネル（幅・高さ・文字・色・枠）と全体（テンプレート・横幅・段の高さ・パネルの間・文字・色・枠）。
 // 変えるとすぐ反映、Ctrl+Z で戻る。
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { RotateCcwIcon, XIcon } from "lucide-react";
@@ -179,7 +179,7 @@ function PanelPart({ p }: { p: Panel }) {
 
 // ---- 全体 -------------------------------------------------------------------------------------------
 
-/** ひな形の見本（画面の背景の上にパネル 2 枚と、グラフの色）。 */
+/** テンプレートの見本（画面の背景の上にパネル 2 枚と、グラフの色）。 */
 function PresetCard({ id, label, look, on, dark }: { id: string; label: string; look: BoardLook; on: boolean; dark: boolean }) {
   const page = boardShown(look, dark);
   const panel = panelShown(look, undefined, dark);
@@ -213,8 +213,8 @@ function BoardPart() {
   const put = (patch: Patch<BoardLook>) => st.setBoardLook(patch);
   return (
     <>
-    <Section title="ひな形">
-      <div role="radiogroup" aria-label="ひな形" className="grid grid-cols-2 gap-2">
+    <Section title="テンプレート">
+      <div role="radiogroup" aria-label="テンプレート" className="grid grid-cols-2 gap-2">
         {PRESETS.map((x) => <PresetCard key={x.id} {...x} on={preset === x.id} dark={dark} />)}
       </div>
     </Section>

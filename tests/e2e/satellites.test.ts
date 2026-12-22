@@ -70,7 +70,7 @@ afterAll(async () => {
 });
 
 describe("衛星の今の位置", () => {
-  it("ひな形: 衛星の条件・地図（前後 15 分の軌跡と今の位置）・一覧（緯度・経度・高度・TLE の元期）", async () => {
+  it("テンプレート: 衛星の条件・地図（今見える範囲と今の位置）・3D マップ（先 60 分の軌道と今の位置）・一覧（緯度・経度・高度・TLE の元期）", async () => {
     await page.click("#dashTemplates");
     await page.click(".dashTemplate[data-template=satellites]");
     await page.waitForSelector("section[data-panel=t3]");
@@ -80,28 +80,30 @@ describe("衛星の今の位置", () => {
     await settled();
     const r = await results();
     expect(Object.entries(r).filter(([, x]) => x.error)).toEqual([]);
-    expect(col(r, "t2", "衛星").sort()).toEqual(["OPT-X1", "OPT-X2", "SAR-Y1", "SAR-Y2"]);
-    expect(col(r, "t2", "SHAPE").every((s) => /^(MULTI)?LINESTRING \(/.test(String(s)))).toBe(true);
+    for (const id of ["t2", "t4", "t4~now"]) expect(col(r, id, "衛星").sort(), id).toEqual(["OPT-X1", "OPT-X2", "SAR-Y1", "SAR-Y2"]);
+    expect(Object.keys(r).filter((k) => /^t[24]/.test(k)).sort()).toEqual(["t2", "t2~now", "t4", "t4~now"]);
+    // 3D マップ: 軌道の線と今の位置を、衛星の高度に
+    expect(col(r, "t4", "SHAPE").every((s) => /^(MULTI)?LINESTRING \(/.test(String(s)))).toBe(true);
+    for (const h of [...col(r, "t4", "高度（m）"), ...col(r, "t4~now", "高度（m）")]) expect(Number(h)).toBeGreaterThan(200_000);
+    await page.waitForFunction(() => {
+      const m = (window as unknown as { __analysis: { open3d: Map<string, { state: () => { labels: string[] } }> } }).__analysis.open3d.get("t4");
+      return m && m.state().labels.length > 0;
+    }, null, { timeout: 30_000 });
     expect(col(r, "t2~now", "SHAPE").every((s) => /^POINT \(/.test(String(s)))).toBe(true);
     // 今見える範囲（SAT_REACH。衛星カタログを読んでから）: SAR は右だけ見る真横の線（最小〜最大のオフナディア角）、光学は夜ならなし
-    await expect.poll(async () => col(await results(), "t2~reach", "SHAPE").filter(Boolean).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
+    await expect.poll(async () => col(await results(), "t2", "SHAPE").filter(Boolean).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
     const reach = await results();
-    const sar = col(reach, "t2~reach", "衛星").map((n, i) => [n, col(reach, "t2~reach", "SHAPE")[i]]).filter(([n]) => String(n).startsWith("SAR"));
+    const sar = col(reach, "t2", "衛星").map((n, i) => [n, col(reach, "t2", "SHAPE")[i]]).filter(([n]) => String(n).startsWith("SAR"));
     expect(sar.map(([, w]) => /^(MULTI)?LINESTRING \(/.test(String(w)))).toEqual([true, true]);
-    // 今から 90 分に見える範囲: SAR は面（右だけ見る帯）
-    const ahead = await results();
-    const sar90 = col(ahead, "t2~reach90", "衛星").map((n, i) => [n, col(ahead, "t2~reach90", "SHAPE")[i]]).filter(([n]) => String(n).startsWith("SAR"));
-    expect(sar90.map(([, w]) => /^(MULTI)?POLYGON \(\(/.test(String(w)))).toEqual([true, true]);
     expect(col(r, "t3", "種別").sort()).toEqual(["SAR", "SAR", "光学", "光学"]);
     for (const h of col(r, "t3", "高度（km）")) expect(Number(h)).toBeGreaterThan(200);
     // 模擬サーバーの TLE は前日の元期: 古い TLE の色は付かない
     for (const d of col(r, "t3", "TLE の経過日数")) expect(Number(d)).toBeLessThan(14);
-    // 凡例: 軌跡と今の位置、種別の色
+    // 凡例: 今見える範囲と今の位置だけ、種別の色
     const legend = await page.locator("section[data-panel=t2] .mapLegend").innerText();
-    expect(legend).toContain("衛星の位置: 前後 15 分の軌跡");
+    expect(legend).toContain("衛星の位置: 今見える範囲");
     expect(legend).toContain("今の位置");
-    expect(legend).toContain("今見える範囲");
-    expect(legend).toContain("今から 90 分に見える範囲");
+    expect(legend).not.toMatch(/軌跡|90 分/);
     expect(legend).toContain("SAR");
   });
 
@@ -147,16 +149,14 @@ describe("衛星の今の位置", () => {
 
   it("パネルの編集: 描き方・重ねるレイヤー（題・元・問い・更新の間隔）を変える", async () => {
     const boxes = page.locator("section.mapLayer");
-    expect(await boxes.count()).toBe(3);
-    expect(await boxes.nth(0).locator("input[aria-label=レイヤーの題]").inputValue()).toBe("今から 90 分に見える範囲");
-    expect(await boxes.nth(1).locator("input[aria-label=レイヤーの題]").inputValue()).toBe("今見える範囲");
-    const box = boxes.nth(2);
+    expect(await boxes.count()).toBe(1);
+    const box = boxes.nth(0);
     expect(await box.locator("input[aria-label=レイヤーの題]").inputValue()).toBe("今の位置");
     expect(await box.locator("select[aria-label=レイヤーの更新の間隔]").inputValue()).toBe("1");
-    expect(await page.inputValue("select[aria-label=更新の間隔]")).toBe("10");
+    expect(await page.inputValue("select[aria-label=更新の間隔]")).toBe("1");
     expect(await page.inputValue("select[aria-label=描き方]")).toBe("area");
     await page.click("button:has-text('レイヤーを追加')");
-    const added = page.locator("section.mapLayer").nth(3);
+    const added = page.locator("section.mapLayer").nth(1);
     await added.locator("input[aria-label=レイヤーの題]").fill("真下の点（30 分後）");
     await added.locator("textarea[aria-label=レイヤーの問い]").fill(`SELECT "衛星", "種別", SAT_POINT("TLE1", "TLE2", DATETIME(NOW(), '+30 minutes')) AS "SHAPE" FROM "衛星"`);
     await added.locator("select[aria-label=レイヤーの更新の間隔]").selectOption("5");
@@ -166,25 +166,25 @@ describe("衛星の今の位置", () => {
     await page.click("#panelApply");
     await settled();
     const r = await results();
-    expect(col(r, "t2~l4", "SHAPE").every((s) => /^POINT \(/.test(String(s)))).toBe(true);
+    expect(col(r, "t2~l2", "SHAPE").every((s) => /^POINT \(/.test(String(s)))).toBe(true);
     const p = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.layout.value as { panels: { id: string; layers?: { id: string; tick?: number; map: { draw: string }[] }[] }[] }).panels.find((x) => x.id === "t2")!);
-    expect(p.layers!.map((l) => [l.id, l.tick, l.map[0]?.draw])).toEqual([["reach90", 60, "area"], ["reach", 1, "area"], ["now", 1, "point"], ["l4", 5, "point"]]);
+    expect(p.layers!.map((l) => [l.id, l.tick, l.map[0]?.draw])).toEqual([["now", 1, "point"], ["l2", 5, "point"]]);
     expect(await page.locator("section[data-panel=t2] .mapLegend").innerText()).toContain("真下の点（30 分後）");
   });
 
-  it("衛星の条件で絞る: 地図の軌跡・今の位置・一覧が選んだ衛星だけに", async () => {
+  it("衛星の条件で絞る: 地図の見える範囲・今の位置、3D マップの軌道、一覧が選んだ衛星だけに", async () => {
     await page.locator("section[data-panel=t1] [role=checkbox][aria-label=SAR]").click();
     await settled();
     await expect.poll(async () => col(await results(), "t2~now", "衛星").sort()).toEqual(["SAR-Y1", "SAR-Y2"]);
     const r = await results();
-    expect(col(r, "t2", "衛星").sort()).toEqual(["SAR-Y1", "SAR-Y2"]);
+    for (const x of ["t2", "t4", "t4~now"]) expect(col(r, x, "衛星").sort(), x).toEqual(["SAR-Y1", "SAR-Y2"]);
     expect(col(r, "t3", "衛星").sort()).toEqual(["SAR-Y1", "SAR-Y2"]);
     await page.locator("section[data-panel=t1] [role=checkbox][aria-label=SAR]").click();
     await settled();
     await expect.poll(async () => col(await results(), "t3", "衛星").length).toBe(4);
   });
 
-  it("パネルを追加 ▸ MIKAGE ▸ 衛星の位置: 同じデータ「衛星」で地図を足す", async () => {
+  it("パネルを追加 ▸ MIKAGE ▸ 衛星の位置: 同じデータ「衛星」で地図を足す（前後 15 分の軌跡・今から 90 分に見える範囲も）", async () => {
     await page.click("#dashAddPanel");
     await page.click("[role=menuitem]:text-is('衛星の位置')");
     await settled();
@@ -197,7 +197,13 @@ describe("衛星の今の位置", () => {
     expect(r[id].answer!.rows).toHaveLength(4);
     expect(r[`${id}~now`].answer!.rows).toHaveLength(4);
     expect(r[`${id}~reach`].answer!.rows).toHaveLength(4);
-    expect(r[`${id}~reach90`].answer!.rows).toHaveLength(4);
+    expect(col(r, id, "SHAPE").every((s) => /^(MULTI)?LINESTRING \(/.test(String(s)))).toBe(true);
+    // 今から 90 分に見える範囲: SAR は面（右だけ見る帯）
+    const sar90 = col(r, `${id}~reach90`, "衛星").map((n, i) => [n, col(r, `${id}~reach90`, "SHAPE")[i]]);
+    expect(sar90).toHaveLength(4);
+    expect(sar90.filter(([n]) => String(n).startsWith("SAR")).map(([, w]) => /^(MULTI)?POLYGON \(\(/.test(String(w)))).toEqual([true, true]);
+    const legend = await page.locator(`section[data-panel=${id}] .mapLegend`).innerText();
+    for (const x of ["衛星の位置: 前後 15 分の軌跡", "今から 90 分に見える範囲", "今見える範囲", "今の位置"]) expect(legend).toContain(x);
   });
 
   it("読むだけ・ページの誤りなし", () => {

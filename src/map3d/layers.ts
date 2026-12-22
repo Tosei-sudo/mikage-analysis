@@ -387,6 +387,13 @@ class Layer3d {
     return row < 0 ? null : { row, t: best };
   }
 
+  /** 色分けした層の、行ごとの色（色を決める列・色の決まりのない層は空）。 */
+  colors(): Map<number, string> {
+    const looks = this.input().looks;
+    if (!this.spec.color && !looks?.some(Boolean)) return new Map();
+    return new Map(this.items.filter((it) => !it.rows).map((it) => [it.row, this.lookOf(it).css]));
+  }
+
   /** 行の範囲（Web メルカトル）と高さ。 */
   reach(ext: Extent, want: (row: number) => boolean): void {
     for (const it of this.items) if (it.rows ? it.rows.some(want) : want(it.row)) extend(ext, it.f.getGeometry()!.getExtent());
@@ -606,6 +613,11 @@ export class Layers3d {
       if (got && (!best || got.t < best.t)) best = { key, row: got.row, t: got.t };
     }
     return best;
+  }
+
+  /** 組の記録の色（行の番号 → 色。上の層が優先）。 */
+  colorsOf(key: string): Map<number, string> {
+    return new Map((this.groups.get(key)?.layers ?? []).flatMap((l) => [...l.colors()]));
   }
 
   inputOf(key: string): MapInput | undefined {
