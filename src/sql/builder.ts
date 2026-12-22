@@ -274,6 +274,15 @@ export function examples(tables: Table[]): Example[] {
         figures: [newFigure("count"), newFigure("countDistinct", `t0.${image}`, "画像の数")] }));
     }
   }
+  // 登録の遅い画像: 日時の差と「今日から数えて直近 30 日」（条件はサーバーへも送られる）
+  const timed = (byKind.get("TBL_IMAGE_CATALOG") ?? []).find((t) => t.roles.acquired && t.roles.registered);
+  if (timed) {
+    const { id, sensor, acquired, registered } = timed.roles;
+    const [from, to] = [quoteName(acquired), quoteName(registered)];
+    out.push({ name: `${timed.title}: 撮像から登録までの時間（直近 30 日・長い順）`, builder: null,
+      sql: `SELECT ${[...[id, sensor].filter(Boolean).map(quoteName), from, to].join(", ")},\n       ROUND(HOURS_BETWEEN(${from}, ${to}), 1) AS "登録までの時間"\n`
+        + `FROM ${quoteName(timed.name)}\nWHERE ${from} >= date(NOW(), '-30 days')\nORDER BY "登録までの時間" DESC` });
+  }
   const obs = first("TBL_OBSERVATION");
   if (obs?.roles.kind) {
     add(`${obs.title}: 種別ごとの件数`, newBuilder({ table: obs.name, group: [`t0.${obs.roles.kind}`],

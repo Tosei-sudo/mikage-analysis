@@ -6,7 +6,9 @@ import { dateMinus, dateNames, fixDateMinus } from "../../src/sql/dates";
 import { setZone } from "../../src/core/zone";
 import { binCond, binOrder, binSql, niceWidth, widthOrder, widthSql } from "../../src/sql/bins";
 import { binOf, buildKinds, buildSql, buildTitle, type BuildSpec } from "../../src/dash/model";
-import { buildSql as builderSql, builderOf, newBuilder, newFigure } from "../../src/sql/builder";
+import { buildSql as builderSql, builderOf, examples, newBuilder, newFigure } from "../../src/sql/builder";
+import { esriText, planOf } from "../../src/sql/plan";
+import type { Table } from "../../src/sql/esri-read";
 import { calcName, calcOf, calcValues, withCalc } from "../../src/dash/calc";
 import { kindsOf } from "../../src/dash/data";
 import { MAX_BARS, MAX_SEQ_BARS, barVertical, build, gText, type Model } from "../../src/ui/sql/chart-model";
@@ -69,6 +71,40 @@ describe("日時の列どうしの引き算の見張り", () => {
       "SELECT DAYS_BETWEEN(ACQ_TIME, REG_TIME) FROM X",
       "SELECT julianday(REG_TIME) - julianday(ACQ_TIME) FROM X",
     ]) expect(dateMinus(sql, isDate), sql).toEqual([]);
+  });
+});
+
+describe("例: 撮像から登録までの時間（直近 30 日）", () => {
+  const catalog = (roles: Record<string, string>, name = "TBL_IMAGE_CATALOG"): Table =>
+    ({ name, title: "画像カタログ", kind: "TBL_IMAGE_CATALOG", url: "", where: null, roles, spatial: null, columns: [] });
+  const of = (...tables: Table[]) => examples(tables).filter((x) => x.name.includes("撮像から登録まで"));
+  const ROLES = { id: "IMG_ID", sensor: "SENSOR_NAME", acquired: "ACQ_TIME", registered: "REG_TIME" };
+
+  it("列は設定ファイルの名前で。直近 30 日だけを、登録までの長い順に（未登録は最後）", () => {
+    const [x] = of(catalog(ROLES));
+    expect(x.name).toBe("画像カタログ: 撮像から登録までの時間（直近 30 日・長い順）");
+    const db = new Database();
+    const at = (days: number, hours = 0) => String(db.run(`SELECT datetime(NOW(), '-${days} days', '+${hours} hours')`).rows[0][0]);
+    db.add("TBL_IMAGE_CATALOG", [col("IMG_ID"), col("SENSOR_NAME"), col("ACQ_TIME"), col("REG_TIME")], [
+      ["早い", "S", at(3), at(3, 1.5)], ["未登録", "S", at(2), null], ["遅い", "S", at(29), at(29, 50)], ["古い", "S", at(32), at(32, 99)],
+    ]);
+    const r = db.run(x.sql);
+    expect(r.columns).toEqual(["IMG_ID", "SENSOR_NAME", "ACQ_TIME", "REG_TIME", "登録までの時間"]);
+    expect(r.rows.map((v) => [v[0], v[4]])).toEqual([["遅い", 50], ["早い", 1.5], ["未登録", null]]);
+  });
+
+  it("直近 30 日の条件はサーバーへ送る", () => {
+    const plan = planOf(of(catalog(ROLES))[0].sql, {}, new Map([["tbl_image_catalog", ["TBL_IMAGE_CATALOG", null]]]))!;
+    expect(plan.kept.size).toBe(0);
+    const sent = [...plan.parts.values()].flat().map((p) => esriText(p, new Map([["acq_time", ["ACQ_TIME", "esriFieldTypeDate"]]]))[0]);
+    expect(sent).toEqual([expect.stringMatching(/^ACQ_TIME >= TIMESTAMP '\d{4}-\d\d-\d\d 00:00:00'$/)]);
+  });
+
+  it("撮像日時と登録日時のそろったカタログだけ。画像 ID・センサーがなくても", () => {
+    expect(of(catalog({ id: "IMG_ID", acquired: "ACQ_TIME" }))).toEqual([]);
+    const [x] = of(catalog({ acquired: "A" }), catalog({ acquired: "撮像", registered: "登録" }, "TBL_IMAGE_CATALOG_2"));
+    expect(x.sql).toContain('SELECT "撮像", "登録",');
+    expect(x.sql).toContain('FROM "TBL_IMAGE_CATALOG_2"');
   });
 });
 

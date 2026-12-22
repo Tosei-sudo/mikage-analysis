@@ -212,6 +212,19 @@ describe("SQL", () => {
     await page.click(".sqlBar button:has-text('SQL')");
   });
 
+  it("例「撮像から登録までの時間」: 直近 30 日をサーバーで絞り、長い順に出す", async () => {
+    await page.click(".sqlNav .example:has-text('撮像から登録までの時間')");
+    const sql = await page.inputValue(".editor textarea");
+    expect(sql).toContain('HOURS_BETWEEN("ACQ_TIME", "REG_TIME")');
+    const r = await run(sql);
+    expect(r.error).toBe("");
+    expect(r.columns!.at(-1)).toBe("登録までの時間");
+    expect(queries.some((q) => /ACQ_TIME >= TIMESTAMP '/.test(q))).toBe(true);
+    const hours = r.rows!.map((x) => x.at(-1)).filter((h) => h !== null).map(Number);
+    expect(hours.length).toBeGreaterThan(0);
+    expect(hours).toEqual([...hours].sort((a, b) => b - a));
+  });
+
   it("ページのエラーがなく、外へは何も読みに行かない", () => {
     expect(errors).toEqual([]);
     expect(outside).toEqual([]);
