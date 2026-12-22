@@ -66,6 +66,8 @@ export class Buildings {
   private wanted: { cell: Cell; d: number }[] = [];
   private tick = 0;
   private picked = new Set<string>();
+  /** つないだ記録の色（建物の ID → 色）。 */
+  private colors = new Map<string, string>();
   private gone = false;
   private detailing = false;
   private problem = "";
@@ -262,10 +264,10 @@ export class Buildings {
     if (moved) this.st.changed();
   }
 
-  /** 選んでいる建物（ID）に色を付ける。 */
-  select(ids: Set<string>): void {
-    if (ids.size === this.picked.size && [...ids].every((i) => this.picked.has(i))) return;
-    this.picked = ids;
+  /** 建物（ID）に色を付ける: 選んでいるものと、つないだ記録の色。 */
+  paint(picked: Set<string>, colors: Map<string, string>): void {
+    if (picked.size === this.picked.size && [...picked].every((i) => this.picked.has(i)) && colors.size === this.colors.size && [...colors].every(([i, c]) => this.colors.get(i) === c)) return;
+    [this.picked, this.colors] = [picked, colors];
     for (const c of this.cells.values()) if (c.mesh) this.tint(c);
     this.st.changed();
   }
@@ -275,10 +277,14 @@ export class Buildings {
     const plain = c.mesh!.userData.plain as Float32Array;
     const out = a.array as Float32Array;
     out.set(plain);
-    const [r, g, b] = linear(rgbOf(PICKED));
     for (const s of c.spots) {
-      if (!this.picked.has(s.b.id)) continue;
-      for (let i = s.from; i < s.to; i++) out.set([r * 0.8 + plain[i * 3] * 0.2, g * 0.8 + plain[i * 3 + 1] * 0.2, b * 0.8 + plain[i * 3 + 2] * 0.2], i * 3);
+      const own = this.colors.get(s.b.id);
+      const picked = this.picked.has(s.b.id);
+      if (!own && !picked) continue;
+      const [r, g, b] = linear(rgbOf(own ?? PICKED));
+      // 色分けの中の選択は、ほかの建物の色を薄く（色は状態などの意味を持つので、選んだものも色を変えない）
+      const k = own && this.picked.size && !picked ? 0.25 : 0.8;
+      for (let i = s.from; i < s.to; i++) out.set([r * k + plain[i * 3] * (1 - k), g * k + plain[i * 3 + 1] * (1 - k), b * k + plain[i * 3 + 2] * (1 - k)], i * 3);
     }
     a.needsUpdate = true;
   }

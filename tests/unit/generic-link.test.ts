@@ -224,7 +224,7 @@ describe("MIKAGE の表を決まった組で自動でつなぐ", () => {
     expect(autoPair(SATS, REQS)?.slice(0, 2)).toEqual(["SAT_NAME", "SATELLITES"]);
     expect(autoPair(IMAGES, SATS)?.slice(0, 2)).toEqual(["SENSOR", "SAT_NAME"]);
     expect(autoPair(OBS, SATS)?.slice(0, 2)).toEqual(["SATELLITE", "SAT_NAME"]);
-    // 衛星の位置（ひな形の「衛星」の列）とも
+    // 衛星の位置（テンプレートの「衛星」の列）とも
     expect(autoPair(["衛星", "シリーズ", "TLE1"], OBS)?.slice(0, 2)).toEqual(["衛星", "SATELLITE"]);
     // 観測記録の地名の OBJECTID と地名のポリゴン
     expect(autoPair(OBS, AREAS)?.slice(0, 2)).toEqual(["NAMED_AREA_OBJECTID", "OBJECTID"]);

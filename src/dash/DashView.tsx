@@ -115,7 +115,7 @@ function List() {
   const items = st.listed.value;
   const pr = prefs.value;
   const tab = st.listTab.value;
-  const empty = tab === "mine" ? "自分のダッシュボードなし。「新しいダッシュボード」「ひな形から」か、SQL の結果の「ダッシュボードに追加」で作成"
+  const empty = tab === "mine" ? "自分のダッシュボードなし。「新しいダッシュボード」「テンプレートから」か、SQL の結果の「ダッシュボードに追加」で作成"
     : tab === "fav" ? "お気に入りなし（一覧の ☆ で追加）" : tab === "recent" ? "最近開いたものなし" : "ダッシュボードなし";
   return (
     <div className="dashList mx-auto flex w-full max-w-5xl flex-col gap-3 overflow-auto p-4">
@@ -131,7 +131,7 @@ function List() {
         </Tabs>
         <span className="flex-1" />
         <Button variant="outline" size="sm" onClick={() => void st.loadList()} disabled={st.listBusy.value}><RefreshCwIcon className={cn(st.listBusy.value && "animate-spin")} />一覧を更新</Button>
-        {l && !l.readOnly && l.ready ? <Button id="dashTemplates" variant="outline" size="sm" onClick={() => { st.templatesOpen.value = true; }}><LayoutTemplateIcon />ひな形から</Button> : null}
+        {l && !l.readOnly && l.ready ? <Button id="dashTemplates" variant="outline" size="sm" onClick={() => { st.templatesOpen.value = true; }}><LayoutTemplateIcon />テンプレートから</Button> : null}
         {l && !l.readOnly && l.ready ? <Button id="dashNew" size="sm" onClick={() => st.create()}><PlusIcon />新しいダッシュボード</Button> : null}
       </Bar>
       {st.listError.value ? <Notice tone="bad">{st.listError.value}</Notice> : null}

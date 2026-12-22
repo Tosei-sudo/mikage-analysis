@@ -871,7 +871,7 @@ export function satelliteText(key: string): string {
 
 // ---- 列の見当 --------------------------------------------------------------------------------------------
 
-/** 分類・個体・衛星の列のよくある名前（MIKAGE の表の既定の属性名と、ひな形・ビューの名前）。 */
+/** 分類・個体・衛星の列のよくある名前（MIKAGE の表の既定の属性名と、テンプレート・ビューの名前）。 */
 export const COLUMN_NAMES = {
   taxonomy: ["KIND", "種別", "分類", "CLASS_PATH", "KIND_PATH"],
   member: ["MEMBER_ID", "個体ID"],

@@ -201,9 +201,9 @@ export const plainBody = (p: { kind: string; view?: { part: string } | null }): 
 /** 文字の大きさの変数（Tailwind の text-xs など）。 */
 export const textVars = (k: number): Tokens => (k === 1 ? {} : { "--fs": String(k), "--text-xs": `calc(0.75rem * ${k})`, "--text-sm": `calc(0.875rem * ${k})`, "--text-base": `calc(1rem * ${k})`, "--text-lg": `calc(1.125rem * ${k})` });
 
-// ---- ひな形 -----------------------------------------------------------------------------------------
+// ---- テンプレート -----------------------------------------------------------------------------------------
 
-/** 全体のひな形（色だけ。文字の大きさ・枠はそのまま）。標準は色を消す。 */
+/** 全体のテンプレート（色だけ。文字の大きさ・枠はそのまま）。標準は色を消す。 */
 export const PRESETS: { id: string; label: string; look: Pick<BoardLook, ColorKey | "chart"> }[] = [
   { id: "standard", label: "標準", look: {} },
   { id: "navy", label: "紺", look: { page: "#0c1a30", bg: "#13284a", line: "#294873", accent: "#5cb8ee", chart: "standard" } },
@@ -211,13 +211,13 @@ export const PRESETS: { id: string; label: string; look: Pick<BoardLook, ColorKe
   { id: "contrast", label: "強い対比", look: { page: "#000000", bg: "#0d0d0d", ink: "#ffffff", line: "#8c8c8c", accent: "#ffd400", chart: "distinct" } },
 ];
 const PRESET_KEYS = [...PANEL_COLORS, "page", "accent", "chart"] as const;
-/** ひな形の色に入れ替える（文字の大きさ・枠は残す）。 */
+/** テンプレートの色に入れ替える（文字の大きさ・枠は残す）。 */
 export function withPreset(look: BoardLook | undefined, id: string): BoardLook | undefined {
   const rest: BoardLook = { ...look };
   for (const k of PRESET_KEYS) delete rest[k];
   return lookOf({ ...rest, ...PRESETS.find((p) => p.id === id)?.look }, true);
 }
-/** 今の色のひな形（どれとも違えば ""）。 */
+/** 今の色のテンプレート（どれとも違えば ""）。 */
 export function presetOf(look: BoardLook | undefined): string {
   const sig = (l: BoardLook | undefined) => PRESET_KEYS.map((k) => (k === "chart" && l?.chart === "standard" ? "" : l?.[k] ?? "")).join("|");
   return PRESETS.find((p) => sig(p.look) === sig(look))?.id ?? "";

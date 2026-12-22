@@ -1,4 +1,4 @@
-// ダッシュボードのパネルの中身: ひな形の自分の SQL のパネル・題の見当・目標の件数・SQL の誤りの文・PowerPoint の表の大きさ。
+// ダッシュボードのパネルの中身: テンプレートの自分の SQL のパネル・題の見当・目標の件数・SQL の誤りの文・PowerPoint の表の大きさ。
 import { describe, expect, it } from "vitest";
 import { buildTitle, type BuildSpec } from "../../src/dash/model";
 import { forecast, goalDigits, goalWords, timedValues } from "../../src/dash/forecast";
@@ -10,7 +10,7 @@ import { msAt } from "../../src/core/zone";
 const KINDS = ["TBL_OBSERVATION", "TBL_IMAGE_CATALOG", "TBL_IMAGE_DONE", "TBL_NAMED_AREA", "TBL_SATELLITE", "TBL_REQUEST_HISTORY", "TBL_FEATURE_USE", "TBL_TRAINING_RESULT", "TBL_ALERT_LOG"];
 const COUNT: BuildSpec = { group: "", time: "", measure: "count", of: "", split: "" };
 
-describe("ひな形のパネル（自分で書いた SQL）", () => {
+describe("テンプレートのパネル（自分で書いた SQL）", () => {
   const made = TEMPLATES.map((t) => ({ id: t.id, panels: t.make(new Resolver(KINDS.map((k) => ({ name: k, kind: k, roles: {}, columns: [] })))).panels }));
 
   it("数を集計した数値は、行の数（いつも 1）でなくその列を出す", () => {

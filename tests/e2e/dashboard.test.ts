@@ -619,7 +619,7 @@ function style(r) {
     await page.click("button[aria-label=一覧に戻る]");
   });
 
-  it("簡単に操作: ひな形・期間の切り替え・これを除く・元の記録・データから提案・元に戻す・整える・色の決まり・条件の組・お気に入りと最初に出す", async () => {
+  it("簡単に操作: テンプレート・期間の切り替え・これを除く・元の記録・データから提案・元に戻す・整える・色の決まり・条件の組・お気に入りと最初に出す", async () => {
     type R = Record<string, { state: string; answer?: { rows: unknown[][] }; marked?: Set<number> }>;
     const first = (id: string) => page.evaluate((id) => Number(((window as unknown as Win).__analysis.dash.results.value as R)[id]?.answer?.rows[0]?.[0] ?? -1), id);
     const count = () => page.evaluate(() => ((window as unknown as Win).__analysis.dash.layout.value as { panels: unknown[] }).panels.length);
@@ -629,7 +629,7 @@ function style(r) {
     };
     await page.click("#viewDashboard");
     if (await page.locator("button[aria-label=一覧に戻る]").count()) await page.click("button[aria-label=一覧に戻る]");
-    // ひな形「観測の件数」: データ・パネル・期間（はじめは 30 日）を一式で
+    // テンプレート「観測の件数」: データ・パネル・期間（はじめは 30 日）を一式で
     await page.click("#dashTemplates");
     expect(await page.locator(".dashTemplate").count()).toBe(ALL_TEMPLATES.length);
     await page.click(".dashTemplate[data-template=observations]");
@@ -807,7 +807,7 @@ function style(r) {
     await page.keyboard.press("Escape");
   });
 
-  it("ひな形「個体の最後の確認」: 個体ごとに最後に確認した記録。一覧で押すと、その個体の詳細とその時の画像", async () => {
+  it("テンプレート「個体の最後の確認」: 個体ごとに最後に確認した記録。一覧で押すと、その個体の詳細とその時の画像", async () => {
     type R = Record<string, { state: string; error?: string; answer?: { columns: string[]; rows: unknown[][] } }>;
     const res = () => page.evaluate(() => (window as unknown as Win).__analysis.dash.results.value as R);
     await page.click("#viewDashboard");

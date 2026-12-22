@@ -1,4 +1,4 @@
-// ひな形「現場の作業」（2026-12-22）: 判読の作業台・観測記録の確認・当直と引き継ぎ・撮像依頼のまとめ役・イベント対応。
+// テンプレート「現場の作業」（2026-12-22）: 判読の作業台・観測記録の確認・当直と引き継ぎ・撮像依頼のまとめ役・イベント対応。
 // 毎日の作業を 1 画面で（見る部品と、MIKAGE の入力の部品を並べる。書き込むのは MIKAGE から開いたときだけ）。DOM なし（単体テストが読む）。
 import { quoteName } from "../sql/text";
 import type { DataLink } from "./link";
@@ -7,7 +7,7 @@ import { masterCardData, masterCardPanelSql } from "./master-cards";
 import { EVENT_COLORS, REQUEST_COLORS, overlayOf, overlaySpec } from "./overlays";
 import { satStatusData, satStatusPanel } from "./satstatus";
 import { SATELLITE_TABLES, type Template, chart, count, panel } from "./templates";
-import { type At, EVENT, EVENT_LINK, IMG, OBS, REF, REQ, across, calendarAt, has, imageColumns, imagesData, inputAt, link, listSql, obsData, obsList, plainData, tabs, topList, treeAt, viewAt } from "./templates-parts";
+import { type At, BUILDING, EVENT, EVENT_LINK, IMG, OBS, REF, REQ, across, calendarAt, has, imageColumns, imagesData, in3d, inputAt, link, listSql, obsData, obsList, plainData, tabs, topList, treeAt, viewAt } from "./templates-parts";
 
 const q = quoteName;
 const ASSIGN = "TBL_ASSIGNMENT";
@@ -116,8 +116,8 @@ export const WORK_TEMPLATES: Template[] = [
     },
   },
   {
-    id: "eventDesk", title: "イベント対応", needs: [EVENT], uses: [EVENT_LINK, OBS, IMG, REF],
-    description: "イベントのカードを選ぶと、範囲と期間の中の観測記録・参考情報、紐付けた画像に絞る。タイムラインと、イベントを作る・画像を入れる入力も。期間（はじめは 90 日）は記録・画像を読む範囲",
+    id: "eventDesk", title: "イベント対応", needs: [EVENT], uses: [EVENT_LINK, OBS, IMG, REF, BUILDING],
+    description: "イベントのカードを選ぶと、範囲と期間の中の観測記録・参考情報、紐付けた画像に絞る。範囲と記録は「3D マップ」でも。タイムラインと、イベントを作る・画像を入れる入力も。期間（はじめは 90 日）は記録・画像を読む範囲",
     make: (r) => {
       const card = masterCardData("event", r)!;
       const ev = card.data.name;
@@ -172,16 +172,17 @@ SELECT p.ev AS ${q(key)}, t.* FROM p JOIN ${t} t ON ${c("id")} = p.item${has(r, 
         }) : null,
       ]);
       const state = has(r, EVENT, "status");
+      const map = panel("t3", "map", "範囲と記録", [3, 0, 5, 9], {
+        data: ev, link: "filter", text: `SELECT ${[key, "名前"].map(q).join(", ")}, ${state ? '"状態", ' : ""}"開始", "終了", "SHAPE" FROM ${q(ev)}`,
+        map: [overlaySpec("イベントの範囲", "area", state ? "状態" : "", EVENT_COLORS, 0.25)], layers, mapOpts: { popup: true, legend: true, scale: true, follow: true },
+      });
       return {
         title: "イベント対応", description: "イベントごとの範囲・期間の中の記録・参考情報・画像", period: "90d",
         data, links,
         panels: [
           ...(state ? [topList("t1", "状態", ev, "状態")] : []),
           panel("t2", "masterCard", "イベントのカード", [0, 0, 3, 9], { data: ev, text: masterCardPanelSql(ev), build: null, masterCard: { kind: "event", key } }),
-          panel("t3", "map", "範囲と記録", [3, 0, 5, 9], {
-            data: ev, link: "filter", text: `SELECT ${[key, "名前"].map(q).join(", ")}, ${state ? '"状態", ' : ""}"開始", "終了", "SHAPE" FROM ${q(ev)}`,
-            map: [overlaySpec("イベントの範囲", "area", state ? "状態" : "", EVENT_COLORS, 0.25)], layers, mapOpts: { popup: true, legend: true, scale: true, follow: true },
-          }),
+          ...tabs([map, in3d(r, map, "t9")]),
           inputAt("t4", "events", [8, 0, 4, 9], r.has(IMG) && r.has(EVENT_LINK) ? img : ""),
           panel("t5", "chart", "イベントの期間", [0, 9, lists.length ? 6 : 12, 6], {
             data: ev, link: "highlight", text: `SELECT ${q(key)}, "名前", "開始", COALESCE("終了", NOW()) AS "終わり"${state ? ', "状態"' : ""} FROM ${q(ev)} WHERE "開始" IS NOT NULL ORDER BY "開始" DESC`,

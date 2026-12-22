@@ -173,7 +173,7 @@ async function alone<T>(what: Exclude<Writing, "">, work: () => Promise<T>): Pro
 
 /** 次に新しく保存する（複製する）ダッシュボードの ID。保存できるまで変えない（api.ts の newId）。 */
 let nextId = api.newDashId();
-/** ひな形の窓・データから提案の窓・条件の組の窓。 */
+/** テンプレートの窓・データから提案の窓・条件の組の窓。 */
 export const templatesOpen = signal(false);
 export const suggestOpen = signal(false);
 export const bookmarksOpen = signal(false);
@@ -319,7 +319,7 @@ export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLi
     item.value = { id: "", title: extra.title ?? "新しいダッシュボード", description: extra.description ?? "", owner: listing.peek()?.user ?? "", shared: true, revision: 0, updated: null, mine: true };
     layout.value = l;
     values.value = initialValues(l, {});
-    // 条件のパネルのはじめの値（ひな形「自分の記録」の「自分」など）
+    // 条件のパネルのはじめの値（テンプレート「自分の記録」の「自分」など）
     selections.value = initialSelections(l, {});
     aoiSet.value = initialAoi(l);
     editing.value = true;
@@ -337,7 +337,7 @@ export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLi
   runAll();
 }
 
-/** ひな形から作る（保存するまで表にない）。 */
+/** テンプレートから作る（保存するまで表にない）。 */
 export function createFrom(m: Made): void {
   create(m.panels, m.data, m.links, { period: m.period, title: m.title, description: m.description });
 }
@@ -1546,7 +1546,7 @@ function putBoardLook(key: string, look: BoardLook | undefined): void {
 export function setBoardLook(patch: { [K in keyof BoardLook]?: BoardLook[K] | undefined }): void {
   putBoardLook(`look:${keysOf(patch)}`, lookOf({ ...layout.peek().look, ...patch }, true));
 }
-/** 色のひな形（文字の大きさ・枠は残す）。 */
+/** 色のテンプレート（文字の大きさ・枠は残す）。 */
 export const applyPreset = (id: string): void => putBoardLook(`preset:${id}`, withPreset(layout.peek().look, id));
 /** 全体の大きさ・見た目を標準に戻す（パネルごとに決めたものは残す）。 */
 export function clearBoardLook(): void {
@@ -1622,11 +1622,11 @@ export function blankObsMap(): Panel {
   return { ...p, data, title: "観測記録の地図", mapOpts: { ...(p.mapOpts ?? {}), popup: true, legend: true } };
 }
 
-/** 設定ファイルの表（ひな形・MIKAGE の部品の表と列の名前）。 */
+/** 設定ファイルの表（テンプレート・MIKAGE の部品の表と列の名前）。 */
 export const resolver = () => new Resolver(sql.tables.peek().map((t) => ({ name: t.name, kind: t.kind, roles: t.roles, columns: t.columns })));
 
 /**
- * 表の列を確かめる（まだ読んでいない表は、レイヤーの情報だけ聞く）。ひな形・MIKAGE の部品が、ない列（設定ファイルで役割を決めて
+ * 表の列を確かめる（まだ読んでいない表は、レイヤーの情報だけ聞く）。テンプレート・MIKAGE の部品が、ない列（設定ファイルで役割を決めて
  * いない任意の列: 衛星のシステム名など）を問いに入れないよう、作る前に。聞けない表はそのまま（読むときに理由が出る）。
  */
 export async function learnColumns(kinds: string[]): Promise<void> {
@@ -1748,7 +1748,7 @@ export async function calendarPresetLayer(id: string, taken: string[]): Promise<
 
 /** パネルを入れる（同じ id があれば置き換え、なければ空いているところに足す）。 */
 export function putPanel(given: Panel): void {
-  // データから項目と値を選んだパネルは、SQL・グラフをここで（ひな形・言葉・式から入れたときも）
+  // データから項目と値を選んだパネルは、SQL・グラフをここで（テンプレート・言葉・式から入れたときも）
   const p = given.data && given.build && !given.text.trim() ? builtPanel(given) : given;
   const panels = layout.peek().panels;
   const had = panels.find((x) => x.id === p.id);

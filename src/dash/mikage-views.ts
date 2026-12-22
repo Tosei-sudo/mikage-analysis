@@ -78,7 +78,7 @@ export function addImageCards(): void {
     return;
   }
   const l = st.layout.peek();
-  // 画像カタログをそのまま読むデータ（ひな形「新着画像」など）があれば、それを使う
+  // 画像カタログをそのまま読むデータ（テンプレート「新着画像」など）があれば、それを使う
   const plain = new Set(tables.map((t) => `SELECT * FROM ${t.name}`.toLowerCase()));
   const had = l.data.find((d) => plain.has(d.text.trim().replace(/\s+/g, " ").toLowerCase()));
   const table = had ? catalogOfText(had.text, tables)! : tables[0];

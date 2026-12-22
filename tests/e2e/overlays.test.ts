@@ -178,7 +178,7 @@ describe("MIKAGE の重ねるレイヤー", () => {
   });
 });
 
-describe("画像・判読の鮮度（ひな形）", () => {
+describe("画像・判読の鮮度（テンプレート）", () => {
   it("地名ごとに最後の画像・最後の判読からの日数で塗る。一覧は古い順、数はしばらく見ていない地名", async () => {
     await page.evaluate(() => (window as unknown as Win).__analysis.dash.close(true));
     await page.click("#dashTemplates");

@@ -1,4 +1,4 @@
-// ひな形の一覧（場面ごとの見出し・検索・見取り図）と、場面ごとのひな形の作り: 表がそろったとき・足りないときの両方で、保存の形を通り、
+// テンプレートの一覧（場面ごとの見出し・検索・見取り図）と、場面ごとのテンプレートの作り: 表がそろったとき・足りないときの両方で、保存の形を通り、
 // パネルが重ならず 12 列に収まり、データ・つなぐ列・タブの先が決まっている。
 import { describe, expect, it } from "vitest";
 import SCHEMA from "../../src/schema/mikage-schema.json";
@@ -50,8 +50,8 @@ function check(t: Template, r: Resolver, name: string): void {
   expect(spots(compact(m.panels)), name).toEqual(spots(grid));
 }
 
-describe("ひな形の一覧", () => {
-  it("どのひな形も 1 つの見出しの下に 1 回だけ（名前も重ならない）", () => {
+describe("テンプレートの一覧", () => {
+  it("どのテンプレートも 1 つの見出しの下に 1 回だけ（名前も重ならない）", () => {
     expect(TEMPLATE_GROUPS.map(([, l]) => l)).toEqual(["現場の作業", "撮像計画", "観測と分析", "品質と報告"]);
     expect(new Set(ALL_TEMPLATES.map((t) => t.id)).size).toBe(ALL_TEMPLATES.length);
     expect(new Set(ALL_TEMPLATES.map((t) => t.title)).size).toBe(ALL_TEMPLATES.length);
@@ -68,6 +68,7 @@ describe("ひな形の一覧", () => {
     expect(ids("対象物の流れ")).toContain("recordCheck");
     expect(ids("現場の作業")).toEqual(expect.arrayContaining(TEMPLATE_BOOK.work.map((t) => t.id)));
     expect(ids("ＴＬＥ")).toEqual(["satellites"]);
+    expect(ids("３ｄ").sort()).toEqual(["areaSheet", "buildingState", "eventDesk", "satellites"]);
     expect(ids("そんなものはない")).toEqual([]);
   });
   it("見取り図: 格子のパネルと同じ数の箱が、段の中に", () => {
@@ -82,7 +83,7 @@ describe("ひな形の一覧", () => {
   });
 });
 
-describe("ひな形の作り", () => {
+describe("テンプレートの作り", () => {
   it("表がすべてあるとき・要る表だけのとき・あれば使う表を 1 つずつ抜いたとき", () => {
     for (const t of ALL_TEMPLATES) {
       expect(missing(t, new Resolver(everything)), t.id).toBe("");
@@ -97,6 +98,19 @@ describe("ひな形の作り", () => {
     const work = Object.fromEntries(TEMPLATE_BOOK.work.map((t) => [t.id, t]));
     expect(missing(work.eventDesk, new Resolver([table("TBL_OBSERVATION")]))).toBe("設定ファイルに TBL_EVENT なし");
     expect(missing(work.workbench, new Resolver([table("TBL_IMAGE_CATALOG")]))).toBe("設定ファイルに TBL_OBSERVATION なし");
+  });
+  it("3D マップのタブ: 平面の地図と同じ問い・色・レイヤー。建物は建物台帳があるときだけ", () => {
+    const at = (id: string, r: Resolver) => ALL_TEMPLATES.find((t) => t.id === id)!.make(r).panels;
+    const all = new Resolver(everything);
+    for (const id of ["buildingState", "eventDesk"]) {
+      const solid = at(id, all).find((p) => p.kind === "map3d")!;
+      const flat = at(id, all).find((p) => p.id === solid.stack)!;
+      expect(flat.kind, id).toBe("map");
+      expect([solid.data, solid.link, solid.text, solid.map, solid.layers], id).toEqual([flat.data, flat.link, flat.text, flat.map, flat.layers]);
+      expect(solid.map3d, id).toEqual({ buildings: true });
+    }
+    const none = new Resolver(everything.filter((x) => x.kind !== "TBL_BUILDING"));
+    for (const id of ["areaSheet", "eventDesk"]) expect(at(id, none).find((p) => p.kind === "map3d")!.map3d, id).toEqual({});
   });
   it("画像カタログは要る列だけ・期間つき（すべての列・全期間を読まない）", () => {
     const m = TEMPLATE_BOOK.work.find((t) => t.id === "workbench")!.make(new Resolver(everything));
