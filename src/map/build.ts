@@ -16,6 +16,7 @@ import { timeOf } from "./time";
 import { CLASS_COLORS, type ObsState, endsOf, obsColumns, obsRows, outlineOf, topClass } from "../dash/obs";
 import { type ObsMark, obsLegendExtras } from "./obs-marks";
 import { quicklookCorners } from "./quicklook";
+import { lineBetween } from "./world";
 
 export interface LayerData {
   columns: string[];
@@ -150,9 +151,9 @@ export function build(spec: LayerSpec, data: LayerData, areas?: AreaShapes): Bui
       const a = geometryOf(spec.place, r, idx, areas);
       const b = spec.place2 ? geometryOf(spec.place2, r, idx, areas) : null;
       if (!a || !b) return void skipped++;
-      const line = new LineString([centerOf(a), centerOf(b)]);
-      extend(extent, line.getExtent());
-      features.push(new Feature({ geometry: line, ...props(r, i, timeAt(r)) }));
+      const [ca, cb] = [centerOf(a), centerOf(b)];
+      for (const [x, y] of [ca, cb]) extend(extent, [x, y, x, y]);
+      features.push(new Feature({ geometry: lineBetween(ca, cb), ...props(r, i, timeAt(r)) }));
     });
   } else if (spec.draw === "track") {
     // 個体ごとに時刻の順につなぐ。間が空いたところ（ふだんの間隔の 3 倍より長い）は点線
@@ -177,7 +178,7 @@ export function build(spec: LayerSpec, data: LayerData, areas?: AreaShapes): Bui
         const b = list[k];
         const r = data.rows[b.i];
         const gap = usual > 0 && a.t !== null && b.t !== null && b.t - a.t > 3 * usual;
-        features.push(new Feature({ geometry: new LineString([a.xy, b.xy]), ...props(r, b.i, b.t), t0: a.t, gap, seg: true }));
+        features.push(new Feature({ geometry: lineBetween(a.xy, b.xy), ...props(r, b.i, b.t), t0: a.t, gap, seg: true }));
       }
       for (const p of list) features.push(new Feature({ geometry: new Point(p.xy), ...props(data.rows[p.i], p.i, p.t), vertex: true, who }));
     }

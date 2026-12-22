@@ -2,6 +2,7 @@
 import ImageLayer from "ol/layer/Image";
 import ImageCanvasSource from "ol/source/ImageCanvas";
 import { HEAT, rgb } from "./colors";
+import { shownWorlds } from "./world";
 
 /** 濃さ 0〜255 → 色（256 段）。 */
 function gradient(): Uint8ClampedArray {
@@ -44,10 +45,16 @@ export function heatLayer(input: HeatInput): ImageLayer<ImageCanvasSource> {
       sc.fillStyle = g;
       sc.fillRect(0, 0, r * 2, r * 2);
       const pad = (r / pixelRatio) * resolution;
-      for (const [x, y, wt] of input.points()) {
-        if (x < extent[0] - pad || x > extent[2] + pad || y < extent[1] - pad || y > extent[3] + pad) continue;
+      // 地図は東西にくり返すので、見えている世界ごとに
+      const worlds = shownWorlds(extent, pad);
+      for (const [x0, y, wt] of input.points()) {
+        if (y < extent[1] - pad || y > extent[3] + pad) continue;
         ctx.globalAlpha = Math.max(0.02, Math.min(1, wt)) * 0.6;
-        ctx.drawImage(stamp, ((x - extent[0]) / resolution) * pixelRatio - r, ((extent[3] - y) / resolution) * pixelRatio - r);
+        for (const dx of worlds) {
+          const x = x0 + dx;
+          if (x < extent[0] - pad || x > extent[2] + pad) continue;
+          ctx.drawImage(stamp, ((x - extent[0]) / resolution) * pixelRatio - r, ((extent[3] - y) / resolution) * pixelRatio - r);
+        }
       }
       if (w && h) {
         palette ??= gradient();

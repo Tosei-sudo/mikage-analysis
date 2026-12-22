@@ -8,7 +8,8 @@ import VectorSource from "ol/source/Vector";
 import Cluster from "ol/source/Cluster";
 import Polygon from "ol/geom/Polygon";
 import Point from "ol/geom/Point";
-import LineString from "ol/geom/LineString";
+import type LineString from "ol/geom/LineString";
+import MultiLineString from "ol/geom/MultiLineString";
 import GeoJSON from "ol/format/GeoJSON";
 import DragBox from "ol/interaction/DragBox";
 import { platformModifierKeyOnly } from "ol/events/condition";
@@ -26,6 +27,7 @@ import { heatLayer } from "../../map/heat";
 import { OTHER, cssColor, valueScale, withAlpha, type Scale } from "../../map/colors";
 import { baseLayer } from "../../map/basemap";
 import { baseWay } from "../../map/base-way";
+import { extentCopies, nearTo } from "../../map/world";
 import { mikage } from "../../core/mikage";
 import { DRAW_LABEL, AGG_LABEL } from "../../map/spec";
 import { obsMarkStyles } from "../../map/obs-marks";
@@ -151,8 +153,9 @@ function areaStyle(color: string, sel: boolean): Style {
   }));
 }
 
-function arrowStyle(line: LineString, color: string, sel: boolean): Style {
-  const [a, b] = line.getCoordinates();
+function arrowStyle(line: LineString | MultiLineString, color: string, sel: boolean): Style {
+  // 日付変更線で切った線は、着く側の切れに
+  const [a, b] = line instanceof MultiLineString ? line.getCoordinates().at(-1)! : line.getCoordinates();
   return new Style({
     geometry: new Point(b),
     image: new RegularShape({ points: 3, radius: sel ? 7 : 5.5, fill: new Fill({ color: sel ? ink() : color }), rotation: Math.PI / 2 - Math.atan2(b[1] - a[1], b[0] - a[0]) }),
@@ -176,7 +179,7 @@ function featureStyle(rec: Rec) {
     }
     if (type === "LineString" || type === "MultiLineString") {
       const s = lineStyle(color, sel, Boolean(f.get("gap")));
-      return rec.layer.spec.draw === "pair" ? [s, arrowStyle(f.getGeometry() as LineString, color, sel)] : s;
+      return rec.layer.spec.draw === "pair" ? [s, arrowStyle(f.getGeometry() as LineString | MultiLineString, color, sel)] : s;
     }
     return areaStyle(color, sel);
   };
@@ -574,15 +577,19 @@ function pick(rec: Rec, rows: number[], add: boolean): void {
 function selectInExtent(ext: Extent): void {
   const next = new Set<number>();
   let any = false;
+  // 日付変更線の先（くり返しの世界）で囲んでも選べるように
+  const exts = extentCopies(ext);
   for (const rec of recs.values()) {
     if (!rec.layer.spec.visible || !ms.linked(rec.layer)) continue;
     any = true;
-    if (rec.layer.spec.draw === "heat" || rec.layer.spec.draw === "grid") {
-      for (const p of rec.built.points) if ((!rec.timed || inWindow(p[4])) && p[0] >= ext[0] && p[0] <= ext[2] && p[1] >= ext[1] && p[1] <= ext[3]) next.add(p[2]);
-    } else {
-      rec.source!.forEachFeatureIntersectingExtent(ext, (f) => {
-        if (!rec.timed || inWindow(f.get("t"), f.get("t0"))) next.add(f.get("row"));
-      });
+    for (const e of exts) {
+      if (rec.layer.spec.draw === "heat" || rec.layer.spec.draw === "grid") {
+        for (const p of rec.built.points) if ((!rec.timed || inWindow(p[4])) && p[0] >= e[0] && p[0] <= e[2] && p[1] >= e[1] && p[1] <= e[3]) next.add(p[2]);
+      } else {
+        rec.source!.forEachFeatureIntersectingExtent(e, (f) => {
+          if (!rec.timed || inWindow(f.get("t"), f.get("t0"))) next.add(f.get("row"));
+        });
+      }
     }
   }
   if (!any) {
@@ -598,6 +605,9 @@ const hasSize = () => {
   return Boolean(size && size[0] > 0 && size[1] > 0);
 };
 
+/** 範囲を、今見ている世界へ（世界を何周も飛ばない）。 */
+const near = (ext: Extent) => nearTo(ext, map!.getView().getCenter()?.[0] ?? 0);
+
 /** 見えている層の全体に寄せる（地図が隠れていて大きさがなければ、出たときに寄せる）。 */
 export function fitAll(animate = true): void {
   if (!map || !hasSize()) {
@@ -610,7 +620,7 @@ export function fitAll(animate = true): void {
     if (rec && l.spec.visible && !isEmpty(rec.built.extent)) extend(ext, rec.built.extent);
   }
   if (isEmpty(ext)) return;
-  map.getView().fit(ext, { padding: [40, 40, 40, 40], maxZoom: 15, duration: animate ? 300 : 0 });
+  map.getView().fit(near(ext), { padding: [40, 40, 40, 40], maxZoom: 15, duration: animate ? 300 : 0 });
   autoFitted = !animate;
   fitSize = map.getSize()!.join(",");
 }
@@ -641,7 +651,7 @@ export function fitSelected(): boolean {
     for (const p of rec.built.points) if (sel.has(p[2])) extend(ext, [p[0], p[1], p[0], p[1]]);
   }
   if (isEmpty(ext)) return false;
-  map.getView().fit(ext, { padding: [60, 60, 60, 60], maxZoom: 15, duration: 300 });
+  map.getView().fit(near(ext), { padding: [60, 60, 60, 60], maxZoom: 15, duration: 300 });
   return true;
 }
 

@@ -3,13 +3,17 @@
 // 描き方（色分け・凡例・押すと値）で重ねる。部品ごとに 1 つ（owner はパネルの id）。パネルを消すと部品が外す。DOM なし。
 import { signal } from "@preact/signals-react";
 import type { LayerSpec } from "../map/spec";
+import type { LonLatBox } from "../map/world";
 import type { MapInput } from "./panel-map";
 import type { Look } from "./script";
 
 export const viewLayers = signal<Record<string, MapInput>>({});
 
-/** ダッシュボードの地図の表示範囲（経度・緯度の [西, 南, 東, 北]。最後に動いた地図のもの。地図がなければ null）。 */
-export const mapExtent = signal<[number, number, number, number] | null>(null);
+/**
+ * ダッシュボードの地図の表示範囲（経度・緯度の [西, 南, 東, 北]。最後に動いた地図のもの。地図がなければ null）。西は -180〜180 で、
+ * 日付変更線をまたぐと東が 180 を超える（-180〜180 の中の範囲に分けるには aoi.ts の splitBox）。
+ */
+export const mapExtent = signal<LonLatBox | null>(null);
 
 const NONE = new Set<number>();
 
@@ -52,11 +56,18 @@ export const viewMapInputs = (all: Record<string, MapInput>): MapInput[] => Obje
 const f = (x: number) => (Math.round(x * 1e6) / 1e6).toString();
 const pt = ([x, y]: readonly number[]) => `${f(x)} ${f(y)}`;
 
-/** 経度・緯度の線（日付変更線をまたぐところで切る）→ LINESTRING か MULTILINESTRING。2 点に満たなければ null。 */
+/** 経度・緯度の線（日付変更線をまたぐところで切り、どちらも ±180° まで届かせる）→ LINESTRING か MULTILINESTRING。2 点に満たなければ null。 */
 export function lineWkt(points: readonly (readonly number[])[]): string | null {
   const parts: (readonly number[])[][] = [[]];
   for (let i = 0; i < points.length; i++) {
-    if (i > 0 && Math.abs(points[i][0] - points[i - 1][0]) > 180) parts.push([]);
+    if (i > 0 && Math.abs(points[i][0] - points[i - 1][0]) > 180) {
+      const [[x0, y0], [x1, y1]] = [points[i - 1], points[i]];
+      const edge = x1 < x0 ? 180 : -180;
+      const run = x1 + 2 * edge - x0;
+      const y = run ? y0 + ((y1 - y0) * (edge - x0)) / run : y0;
+      parts[parts.length - 1].push([edge, y]);
+      parts.push([[-edge, y]]);
+    }
     parts[parts.length - 1].push(points[i]);
   }
   const ok = parts.filter((p) => p.length >= 2);

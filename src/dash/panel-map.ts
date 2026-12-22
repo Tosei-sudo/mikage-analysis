@@ -47,6 +47,7 @@ import { textScale as readScale } from "../core/look";
 import { OTHER, colorsFrom, cssColor, rgb, valueScale } from "../map/colors";
 import { sharedBase } from "../map/basemap";
 import { baseWay } from "../map/base-way";
+import { type LonLatBox, WORLD, copiesOf, lonLatBox, lonLatRings, nearTo, worldOf } from "../map/world";
 import type { LayerSpec } from "../map/spec";
 import * as ms from "../ui/map/state";
 import { symbolOf } from "../ui/map/ctl";
@@ -191,7 +192,8 @@ export class PanelMap {
   private lasso: Draw;
   private circle: Draw;
   private measure: { length: Draw; area: Draw };
-  private measured = new VectorSource();
+  /** 測った線・面（wrapX: false … くり返しの世界で測っても、測った所に残す）。 */
+  private measured = new VectorSource({ wrapX: false });
   private byExtent = false;
   /** 今の答えの範囲（全体に戻す）。 */
   private dataExtent = createEmpty();
@@ -250,25 +252,17 @@ export class PanelMap {
     const keep = (e: { originalEvent: Event }) => { const ev = e.originalEvent as MouseEvent; add = ev.ctrlKey || ev.metaKey || ev.shiftKey; return true; };
     this.box = new DragBox({ condition: keep, className: "ol-dragbox panelBox" });
     this.box.on("boxend", () => {
-      const g = this.box.getGeometry();
-      this.onArea(this.rowsWhere((geom) => geom.intersectsExtent(g.getExtent()) && (geom.getType() !== "Point" || g.intersectsCoordinate((geom as unknown as { getCoordinates(): number[] }).getCoordinates()))), add);
+      const boxes = copiesOf(this.box.getGeometry());
+      this.onArea(this.rowsWhere((geom) => boxes.some((g) => geom.intersectsExtent(g.getExtent()) && (geom.getType() !== "Point" || g.intersectsCoordinate((geom as unknown as { getCoordinates(): number[] }).getCoordinates())))), add);
     });
     this.lasso = new Draw({ type: "Polygon", freehand: true, freehandCondition: () => true, condition: keep, stopClick: true });
     this.lasso.on("drawend", (e) => {
-      const poly = e.feature.getGeometry() as Polygon;
-      const ext = poly.getExtent();
-      this.onArea(this.rowsWhere((geom) => {
-        if (!intersects(geom.getExtent(), ext)) return false;
-        const pts = vertices(geom);
-        return pts.some((c) => poly.intersectsCoordinate(c));
-      }), add);
+      this.onArea(this.rowsWhere(inside(copiesOf(e.feature.getGeometry() as Polygon))), add);
     });
     // 円で囲んで選ぶ（中心から半径の中の点。線・面は頂点が 1 つでも入れば）
     this.circle = new Draw({ type: "Circle", freehand: true, freehandCondition: () => true, condition: keep, stopClick: true });
     this.circle.on("drawend", (e) => {
-      const c = e.feature.getGeometry() as CircleGeom;
-      const ext = c.getExtent();
-      this.onArea(this.rowsWhere((geom) => intersects(geom.getExtent(), ext) && vertices(geom).some((v) => c.intersectsCoordinate(v))), add);
+      this.onArea(this.rowsWhere(inside(copiesOf(e.feature.getGeometry() as CircleGeom))), add);
     });
     // 測る（球面の長さ・面積。描いた線は次に描くか道具を変えるまで残す）
     const measured = new VectorLayer({
@@ -308,10 +302,8 @@ export class PanelMap {
         const [x, y] = toLonLat(geom.getCoordinates());
         this.onDrawn({ kind: "point", point: [x, y] });
       } else if (geom instanceof Polygon) {
-        const outer = geom.getCoordinates()[0] ?? [];
-        const ring = outer.map((c) => toLonLat(c) as [number, number]);
-        if (ring.length > 1) ring.pop();
-        if (ring.length >= 3) this.onDrawn({ kind: "polygon", rings: [ring] });
+        const rings = lonLatRings(geom.getCoordinates()[0] ?? []).filter((r) => r.length >= 3);
+        if (rings.length) this.onDrawn({ kind: "polygon", rings });
       }
     };
     for (const d of [this.drawPoint, this.drawPolygon]) {
@@ -332,11 +324,7 @@ export class PanelMap {
       for (const f of this.editFeatures.getArray()) {
         const g = f.getGeometry();
         if (!(g instanceof Polygon)) continue;
-        for (const ring of g.getCoordinates()) {
-          const r = ring.map((c) => toLonLat(c) as [number, number]);
-          if (r.length > 1) r.pop();
-          if (r.length >= 3) rings.push(r);
-        }
+        for (const ring of g.getCoordinates()) rings.push(...lonLatRings(ring).filter((r) => r.length >= 3));
       }
       if (rings.length) this.onEdited({ kind: "polygon", rings });
     });
@@ -344,6 +332,7 @@ export class PanelMap {
     this.map.addInteraction(this.modify);
     this.map.on("postrender", () => this.sweep());
     this.map.on("moveend", () => {
+      if (this.editing?.how === "vertices") this.toHomeWorld();
       this.tellExtent();
     });
     this.map.on("pointermove", (e) => {
@@ -435,8 +424,21 @@ export class PanelMap {
     if (had?.owner === edit?.owner && had?.how === edit?.how) return;
     this.editing = edit;
     this.modify.setActive(edit?.how === "vertices");
+    if (edit?.how === "vertices") this.toHomeWorld();
     for (const i of this.map.getInteractions().getArray()) if (i instanceof DoubleClickZoom) i.setActive(edit?.how !== "vertices");
     this.markEditing();
+  }
+
+  /** 今見ている世界の x（寄せる先を決める）。 */
+  private centerX(): number {
+    return this.map.getView().getCenter()?.[0] ?? 0;
+  }
+
+  /** くり返しの世界を見ていたら、同じ場所の真ん中の世界へ（見た目は同じ。頂点は真ん中の世界でしかつかめない）。 */
+  private toHomeWorld(): void {
+    const view = this.map.getView();
+    const c = view.getCenter();
+    if (c && worldOf(c[0])) view.setCenter([c[0] - worldOf(c[0]) * WORLD, c[1]]);
   }
 
   /** 直している部品の部分に印（頂点の点・押せる部分）を付け、Modify に渡す。 */
@@ -491,8 +493,9 @@ export class PanelMap {
 
   /** 描いた形へ寄せる（見えていなければ）。 */
   showSketch(): void {
-    const ext = this.sketch.getExtent();
-    if (!ext || isEmpty(ext)) return;
+    const drawn = this.sketch.getExtent();
+    if (!drawn || isEmpty(drawn)) return;
+    const ext = nearTo(drawn, this.centerX());
     const view = this.map.getView();
     const now = view.calculateExtent(this.map.getSize());
     if (intersects(now, ext) && !(this.sketch.getFeatures().length === 1 && (view.getZoom() ?? 0) < 5)) return;
@@ -517,7 +520,7 @@ export class PanelMap {
     if (!ext.every(Number.isFinite) || isEmpty(ext)) return;
     this.moved = true;
     const size = this.map.getSize();
-    if (size && size[0] && size[1]) view.fit(ext, { duration: 250 });
+    if (size && size[0] && size[1]) view.fit(nearTo(ext, this.centerX()), { duration: 250 });
   }
 
   /** 全体に戻す（今の答えがすべて入るように）。 */
@@ -560,7 +563,7 @@ export class PanelMap {
     }
     if (isEmpty(ext)) return false;
     const size = this.map.getSize();
-    if (size && size[0] && size[1]) this.map.getView().fit(ext, { padding: [40, 40, 40, 40], maxZoom: 15, duration: 300 });
+    if (size && size[0] && size[1]) this.map.getView().fit(nearTo(ext, this.centerX()), { padding: [40, 40, 40, 40], maxZoom: 15, duration: 300 });
     if (flash) this.flash(want);
     return true;
   }
@@ -580,21 +583,14 @@ export class PanelMap {
     }, 220);
   }
 
-  /** 表示範囲を表示の部品へ（view-layers の mapExtent。経度・緯度、経度は -180〜180 に収める）。 */
+  /** 表示範囲を表示の部品へ（view-layers の mapExtent。日付変更線をまたぐと東が 180 を超える: map/world.ts の LonLatBox）。 */
   private tellExtent(): void {
     const size = this.map.getSize();
     if (!size || !size[0] || !size[1]) return;
     const view = this.map.getView();
-    let box: number[];
-    try {
-      box = transformExtent(view.calculateExtent(size), view.getProjection(), "EPSG:4326");
-    } catch {
-      return;
-    }
-    if (!box.every(Number.isFinite)) return;
-    const r = (x: number) => Math.round(x * 1e5) / 1e5;
-    const next: [number, number, number, number] = [r(Math.max(-180, box[0])), r(Math.max(-90, box[1])), r(Math.min(180, box[2])), r(Math.min(90, box[3]))];
-    if (next[0] >= next[2] || next[1] >= next[3]) return;
+    if (!view.isDef()) return;
+    const next = lonLatBox(view.calculateExtent(size)).map((x) => Math.round(x * 1e5) / 1e5) as LonLatBox;
+    if (!next.every(Number.isFinite) || next[0] >= next[2] || next[1] >= next[3]) return;
     if (this.byExtent) this.onExtent(next);
     const had = mapExtent.peek();
     if (!had || had.some((v, i) => v !== next[i])) mapExtent.value = next;
@@ -713,7 +709,6 @@ export class PanelMap {
       this.extent = extent;
       this.fit();
     }
-    this.setBase(ms.baseMap.peek());
     return [...next.values()].flatMap((g) => g.legend);
   }
 
@@ -888,7 +883,7 @@ export class PanelMap {
     this.fitLater = !size || size[0] === 0 || size[1] === 0;
     if (this.fitLater || isEmpty(this.extent)) return;
     // 上は道具のボタンの下に印が隠れないように空ける（低いパネルは空けると印が集まりすぎるので空けない）
-    this.map.getView().fit(this.extent, { padding: [size![1] >= 200 ? 46 : 24, 24, 24, 24], maxZoom: 15 });
+    this.map.getView().fit(nearTo(this.extent, this.centerX()), { padding: [size![1] >= 200 ? 46 : 24, 24, 24, 24], maxZoom: 15 });
   }
 
   /** 同じ見た目の Style を使い回す（id は見た目を決めるものすべて。画面の色も含める）。 */
@@ -1025,6 +1020,11 @@ function stackedPoints(spec: LayerSpec, features: Feature[], looks: (Look | null
   });
   // 名札の出る縮尺の観測記録は、どの記録の名札も出せるようにすべて描く
   return spec.draw === "obs" ? (i, resolution) => resolution <= LABEL_RESOLUTION || seen(i, resolution) : seen;
+}
+
+/** 囲んだ形（世界ごとの写し）のどれかに、頂点が 1 つでも入るか。 */
+function inside(shapes: Geometry[]): (geom: Geometry) => boolean {
+  return (geom) => shapes.some((s) => intersects(geom.getExtent(), s.getExtent()) && vertices(geom).some((c) => s.intersectsCoordinate(c)));
 }
 
 /** 形の頂点（投げ縄に入るかを見る）。 */

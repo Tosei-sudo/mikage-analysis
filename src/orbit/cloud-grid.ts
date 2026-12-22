@@ -36,8 +36,11 @@ export function mapGrid(west: number, south: number, east: number, north: number
   return { step, lons: axis(w, e), lats: axis(s, n).reverse().filter((v) => v >= -90 && v <= 90) };
 }
 
-/** 格子の場所（経度・緯度。北の行から、行の中は西から）。 */
-export const gridPlaces = (g: CloudGridPlaces): [number, number][] => g.lats.flatMap((lat) => g.lons.map((lon): [number, number] => [lon, lat]));
+/** 格子の場所（予報を聞く経度・緯度。北の行から、行の中は西から。日付変更線をまたぐ範囲でも、経度は -180〜180 の中で聞く）。 */
+export const gridPlaces = (g: CloudGridPlaces): [number, number][] => {
+  const inWorld = (lon: number) => (lon > 180 ? lon - 360 : lon < -180 ? lon + 360 : lon);
+  return g.lats.flatMap((lat) => g.lons.map((lon): [number, number] => [inWorld(lon), lat]));
+};
 
 // ---- 見た目（MIKAGE の STYLES: 値・色・透明度 0〜255 の段を間でつなぐ） --------------------------------------------
 
