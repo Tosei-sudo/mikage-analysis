@@ -210,11 +210,17 @@ FROM ${d}`,
   });
 }
 
-/** テンプレートの地図: 「衛星の位置」のうち、今の位置と今見える範囲だけ（軌道は隣の 3D マップで）。 */
+/**
+ * テンプレートの地図: 「衛星の位置」のうち、今の位置と今見える範囲だけ（軌道は隣の 3D マップで）。
+ * 世界全体の表示では今見える範囲が数〜十数 px しかなく、衛星の絵の印（半径 11 px）に隠れるので、印は小さな点と衛星名に、範囲は濃く。
+ */
 export function satelliteNowMap(id: string, data: string, at: [number, number, number, number]): Panel {
   const all = satelliteMap(id, data, at);
   const [reach, now] = ["reach", "now"].map((x) => all.layers!.find((l) => l.id === x)!);
-  return { ...all, text: reach.text, map: reach.map, tick: reach.tick, layers: [now] };
+  return {
+    ...all, text: reach.text, map: reach.map.map((x) => ({ ...x, opacity: 1 })), tick: reach.tick,
+    layers: [{ ...now, map: [{ ...satLayer("今の位置", "point"), label: { text: "{衛星}" } }] }],
+  };
 }
 
 /** 軌道の 3D マップの、軌道の先の長さ（分）と、はじめの見え方（日本の南の空から世界を見渡す）。高さは広さに比べて薄いので強調する。 */

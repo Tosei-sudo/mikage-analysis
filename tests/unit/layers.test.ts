@@ -218,6 +218,9 @@ describe("衛星の位置（データ「衛星」・地図・テンプレート�
     const [sel, map, orbit, table] = l.panels as Panel[];
     expect(sel.selector).toMatchObject({ mode: "satellite", column: "衛星" });
     expect([map.tick, map.map[0].name, map.layers!.map((x) => [x.id, x.tick])]).toEqual([1, "今見える範囲", [["now", 1]]]);
+    // 世界全体の表示では今見える範囲が短い線なので、隠さないよう、今の位置は絵の印ではなく小さな点と衛星名に
+    const now = map.layers![0].map[0];
+    expect([now.label?.text, now.icons?.SAR]).toEqual(["{衛星}", { color: expect.any(String) }]);
     expect(map.text).toContain(`SAT_REACH("衛星") AS "SHAPE"`);
     expect(orbit).toMatchObject({ kind: "map3d", tick: 60, link: "filter", map3d: { flat: true, up: 3 } });
     expect(orbit.map[0].height).toMatchObject({ from: "column", col: "高度（m）", base: "sea", drop: "none" });
