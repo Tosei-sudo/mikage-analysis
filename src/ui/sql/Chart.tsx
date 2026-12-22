@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { cn } from "@/lib/utils";
 import { Note } from "@/components/app";
+import { osDark } from "../../core/dark";
 import { cssColor } from "../../map/colors";
 import { echarts, type EChartsType } from "../../chart/echarts";
 import { CHART } from "./parts";
@@ -73,7 +74,9 @@ export function Chart({ columns, rows, view, spec, selected, onSelect, look, sma
   const model = useMemo(() => build(columns, rows, view, spec, baseModel), [columns, rows, view, spec, baseModel]);
   const modelRef = useRef<Model | null>(model);
   modelRef.current = model;
-  const out = useMemo(() => (model ? chartOption({ model, base: baseModel, columns, rows, spec, selected, look, palette: palette(), small, hidden }) : null), [model, baseModel, columns, rows, spec, selected, look, small, hidden]);
+  // 明暗が変わったら、文字と線の色を読み直す
+  const dark = osDark.value;
+  const out = useMemo(() => (model ? chartOption({ model, base: baseModel, columns, rows, spec, selected, look, palette: palette(), small, hidden }) : null), [model, baseModel, columns, rows, spec, selected, look, small, hidden, dark]);
   built.current = out;
 
   useEffect(() => {
