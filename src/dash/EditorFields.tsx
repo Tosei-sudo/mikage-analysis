@@ -5,10 +5,11 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Check, CommitInput, FieldRow, Note } from "@/components/app";
 import {
-  CELL_OPS, DOCKS, GAUGE_STYLES, MAP_OPTS, MAX_RULES, NUMBER_ICONS, RULE_OPS, SELECTOR_MODES, SELECTOR_STYLES, TREE_LOOKS, isParamName, isTreeMode, newGauge, newList, newSelector,
-  type CellOp, type CellRule, type ColorRule, type Dock, type GaugeSpec, type GaugeStyle, type NumberSpec, type Panel, type RuleOp, type SelectorMode, type SelectorSpec, type SelectorStyle,
+  CELL_OPS, DOCKS, GAUGE_STYLES, MAP_OPTS, MAX_RULES, NUMBER_ICONS, RULE_OPS, SELECTOR_MODES, SELECTOR_STYLES, TREE_LOOKS, UPS, isParamName, isTreeMode, map3dOf, newGauge, newList, newSelector,
+  type CellOp, type CellRule, type ColorRule, type Dock, type GaugeSpec, type GaugeStyle, type Map3dOpts, type NumberSpec, type Panel, type RuleOp, type SelectorMode, type SelectorSpec, type SelectorStyle,
   type TreeLook,
 } from "./model";
+import { demNote, demNow } from "./dem";
 import { COLUMN_NAMES, guessColumn, treeSelector } from "./trees";
 import { AREA_BY, AREA_GROUPS, EVENT_BY, EVENT_ITEMS, TEAM_BY } from "./places";
 import { ORG_BY, type OrgBy } from "./org-select";
@@ -175,15 +176,33 @@ export function ListFields({ p, set, columns }: { p: Panel; set: Set; columns: s
 
 // ---- 地図 -------------------------------------------------------------------------------------------
 
+/** 3D マップだけの欄: 標高・高さの強調・建物・はじめの見え方。 */
+function Map3dFields({ p, set }: { p: Panel; set: Set }) {
+  const o = p.map3d ?? {};
+  const put = (patch: Partial<Map3dOpts>) => set({ map3d: map3dOf({ ...o, ...patch }) });
+  return (
+    <>
+      <Check checked={!o.flat} onChange={(v) => put({ flat: !v })}>標高の起伏を付ける</Check>
+      <Check checked={Boolean(o.buildings)} onChange={(v) => put({ buildings: v })}>建物を立体で表示（建物台帳）</Check>
+      <NativeSelect size="sm" value={String(o.up ?? 1)} aria-label="高さの強調" onChange={(e) => put({ up: Number(e.target.value) })}>
+        {UPS.map((x) => <NativeSelectOption key={x} value={String(x)}>高さの強調: {x === 1 ? "なし" : `${x} 倍`}</NativeSelectOption>)}
+        {o.up && !(UPS as readonly number[]).includes(o.up) ? <NativeSelectOption value={String(o.up)}>高さの強調: {o.up} 倍</NativeSelectOption> : null}
+      </NativeSelect>
+      {o.view ? <Check checked onChange={() => put({ view: undefined })}>はじめの見え方を固定（外すと、すべての記録が入る範囲）</Check> : null}
+    </>
+  );
+}
+
 export function MapOptsFields({ p, set }: { p: Panel; set: Set }) {
   const o = p.mapOpts ?? MAP_OPTS;
+  const tall = p.kind === "map3d";
   return (
-    <FieldRow label="地図">
+    <FieldRow label={tall ? "3D マップ" : "地図"} note={tall ? <>ドラッグで移動・右ドラッグで回転・ホイールで拡大縮小。はじめの見え方は、編集中にパネルのメニュー（山の印）から{demNote(demNow()) ? <>。{demNote(demNow())}</> : null}</> : undefined}>
       <Check checked={o.popup} onChange={(v) => set({ mapOpts: { ...o, popup: v } })}>押すと記録の属性を表示</Check>
       <Check checked={o.legend} onChange={(v) => set({ mapOpts: { ...o, legend: v } })}>凡例を表示</Check>
-      <Check checked={Boolean(o.scale)} onChange={(v) => set({ mapOpts: { ...o, scale: v } })}>縮尺を表示</Check>
+      {tall ? null : <Check checked={Boolean(o.scale)} onChange={(v) => set({ mapOpts: { ...o, scale: v } })}>縮尺を表示</Check>}
       {p.data ? <Check checked={Boolean(o.follow)} onChange={(v) => set({ mapOpts: { ...o, follow: v } })}>ほかのパネルで選んだら、その記録へ寄せて光らせる</Check> : null}
-      <Check checked={Boolean(o.extent)} onChange={(v) => set({ mapOpts: { ...o, extent: v } })}>はじめから表示範囲で絞り込む（ほかのパネルを、見えている範囲の記録だけに）</Check>
+      {tall ? <Map3dFields p={p} set={set} /> : <Check checked={Boolean(o.extent)} onChange={(v) => set({ mapOpts: { ...o, extent: v } })}>はじめから表示範囲で絞り込む（ほかのパネルを、見えている範囲の記録だけに）</Check>}
       <NativeSelect size="sm" value={o.base ?? ""} aria-label="背景地図" onChange={(e) => set({ mapOpts: { ...o, base: e.target.value } })}>
         <NativeSelectOption value="">背景地図: 地図の画面と同じ</NativeSelectOption>
         {ms.baseMaps().map((b) => <NativeSelectOption key={b.id} value={b.id}>背景地図: {b.label}</NativeSelectOption>)}

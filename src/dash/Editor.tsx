@@ -21,7 +21,7 @@ import { CHART_KINDS, autoSpec, barVertical, build, columnKinds, seriesOf, type 
 import { ChartLookFields, ChartOptsFields } from "../ui/sql/ChartLook";
 import {
   COMPARED, DASH_USES, DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, HIDDEN_KINDS, KIND_LABEL, MIKAGE_VIEWS, OBS_KINDS, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, PART_BINS, RECORDS, REFRESH_MINUTES, TIME_BINS, binOf, buildChart, buildKinds, buildSql, buildTitle, builtPanel, defaultLink, isParamName, measureName,
-  LAYERED, MAX_DATA, isTreeMode, newGauge, newList, newSelector, selectorSql, splits,
+  LAYERED, MAPS, MAX_DATA, isTreeMode, newGauge, newList, newSelector, selectorSql, splits,
   type BuildSpec, type DashUse, type DataDef, type HeightMode, type LinkMode, type Measure, type Panel, type PanelKind, type TimeBin,
 } from "./model";
 import { GaugeFields, ListFields, MapOptsFields, NumberFields, ObsFields, RulesFields, SelectorFields, selectorOk } from "./EditorFields";
@@ -46,11 +46,11 @@ import { newCalendar } from "./calendar";
 import { MORE_NOTES, ObsMoreFields } from "./ObsMoreFields"; // 観測記録の分析のパネル
 
 /** 押して絞り込みができる種類（自分の問いのとき）。 */
-const PICKABLE = new Set<PanelKind>(["table", "list", "chart", "map"]);
+const PICKABLE = new Set<PanelKind>(["table", "list", "chart", "map", "map3d"]);
 /** 空間の集計ができる種類（面ごとの数: 表・グラフ・地図の色分け）。 */
-const SPATIAL = new Set<PanelKind>(["chart", "table", "map"]);
+const SPATIAL = new Set<PanelKind>(["chart", "table", "map", "map3d"]);
 /** 式（transform・style）を使う種類。 */
-const SCRIPTED = new Set<PanelKind>(["number", "table", "chart", "map"]);
+const SCRIPTED = new Set<PanelKind>(["number", "table", "chart", "map", "map3d"]);
 
 function ColumnSelect({ value, columns, onChange, none, label }: { value: string; columns: string[]; onChange: (v: string) => void; none: string; label: string }) {
   const list = value && !columns.includes(value) ? [value, ...columns] : columns;
@@ -222,11 +222,11 @@ export function PanelEditor() {
           {isData && b ? (
             <>
               {!dcols.length ? <Notice tone="warn">データ「{p.data}」の読み込み待ち（読めると列を選択可能）</Notice> : null}
-              {RECORDS.has(p.kind) && !(p.kind === "map" && b.spatial) ? (
-                <FieldRow label="記録"><Note>{p.kind === "goal" ? "データの記録を日時の順に足して、目標・上限と比べる" : p.kind === "presence" ? "データの観測記録を個体 × 日・週・月の表に（期間の前の記録も消失・不在を決めるのに使う）" : p.kind === "card" ? "データの観測記録を個体・分類ごとのカードに（諸元・全長は MIKAGE の分類体系から）" : MORE_NOTES[p.kind] ? MORE_NOTES[p.kind] : `データの記録をそのまま${p.kind === "map" ? "地図に（位置の列は自動。細かな決め方は「SQL で書く」から）" : "1 件ずつ"}`}</Note></FieldRow>
+              {RECORDS.has(p.kind) && !(MAPS.has(p.kind) && b.spatial) ? (
+                <FieldRow label="記録"><Note>{p.kind === "goal" ? "データの記録を日時の順に足して、目標・上限と比べる" : p.kind === "presence" ? "データの観測記録を個体 × 日・週・月の表に（期間の前の記録も消失・不在を決めるのに使う）" : p.kind === "card" ? "データの観測記録を個体・分類ごとのカードに（諸元・全長は MIKAGE の分類体系から）" : MORE_NOTES[p.kind] ? MORE_NOTES[p.kind] : `データの記録をそのまま${MAPS.has(p.kind) ? "地図に（位置の列は自動。細かな決め方は「SQL で書く」から）" : "1 件ずつ"}`}</Note></FieldRow>
               ) : null}
               {SPATIAL.has(p.kind) ? <SpatialFields p={p} b={b} setBuild={setBuild} /> : null}
-              {(p.kind === "chart" && !records) || p.kind === "table" || (p.kind === "map" && b.spatial) ? (
+              {(p.kind === "chart" && !records) || p.kind === "table" || (MAPS.has(p.kind) && b.spatial) ? (
                 <FieldRow label="項目" note={b.spatial ? "面の名前の列（地名・関心地域の名前）ごとに数える" : p.kind === "table" ? "なしは記録の一覧" : "この列の値ごとに集計（日時は分〜年ごと、月（1〜12 月）・曜日などの取り出し。数は幅ごと）"}>
                   <ColumnSelect value={b.group} columns={dcols} none={p.kind === "table" && !b.spatial ? "なし（記録の一覧）" : "列を選択"} label="項目の列" onChange={setGroup} />
                   {b.spatial ? null : b.group && dkinds[b.group] === "number" && !b.time ? (
@@ -249,7 +249,7 @@ export function PanelEditor() {
                   )}
                 </FieldRow>
               ) : null}
-              {(!RECORDS.has(p.kind) || (p.kind === "map" && b.spatial)) && (p.kind !== "table" || b.group) && !records ? (
+              {(!RECORDS.has(p.kind) || (MAPS.has(p.kind) && b.spatial)) && (p.kind !== "table" || b.group) && !records ? (
                 <FieldRow label="値" note={b.metric ? "「指標…」で決めた式で集計" : b.spatial ? `値の列はデータ「${b.spatial.records}」の列` : undefined}>
                   <NativeSelect size="sm" value={b.metric && !b.spatial ? `指標:${b.metric}` : b.measure} aria-label="集計" onChange={(e) => {
                     const v = e.target.value;
@@ -304,8 +304,8 @@ export function PanelEditor() {
                   </>}
                 </FieldRow>
               ) : null}
-              {p.kind === "map" ? (
-                <DrawFields map={p.map} title={p.title} answer={answer} onChange={(map) => set({ map })}
+              {MAPS.has(p.kind) ? (
+                <DrawFields map={p.map} title={p.title} answer={answer} tall={p.kind === "map3d"} onChange={(map) => set({ map })}
                   note="細かな決め方（大きさ・記号・時刻など）は「SQL で開いて編集」から地図の画面で（「パネルに反映」で戻す）" />
               ) : null}
               {PICKABLE.has(p.kind) && !isData ? (
@@ -324,8 +324,8 @@ export function PanelEditor() {
           {p.kind === "gauge" ? <GaugeFields p={p} set={set} columns={columns} built={Boolean(isData && b)} /> : null}
           {p.kind === "list" ? <ListFields p={p} set={set} columns={cols} /> : null}
           {p.kind === "selector" ? <SelectorFields p={p} set={set} columns={isData ? dcols : columns} /> : null}
-          {p.kind === "map" ? <MapOptsFields p={p} set={set} /> : null}
-          {p.kind === "map" ? <LayersFields p={p} set={set} /> : null}
+          {MAPS.has(p.kind) ? <MapOptsFields p={p} set={set} /> : null}
+          {MAPS.has(p.kind) ? <LayersFields p={p} set={set} /> : null}
           {p.kind === "calendar" ? <CalendarFields p={p} set={set} columns={cols} rows={(answer?.rows ?? []) as unknown[][]} /> : null}
           {p.kind === "calendar" ? <LayersFields p={p} set={set} /> : null}
           {p.kind === "goal" ? <GoalFields p={p} set={set} columns={isData && b ? dcols : columns} /> : null}

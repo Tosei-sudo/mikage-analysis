@@ -34,6 +34,7 @@ import { timeText } from "../core/zone";
 import { COLS, GAP_PX, HIDDEN_KINDS, KIND_LABEL, LINK_MODES, MIKAGE_PARTS, MIKAGE_VIEWS, OBS_KINDS, OBS_PARTS, PANEL_KINDS, REFRESH_MINUTES, ROW_PX, EMPTY_KINDS, STEPS, compact, docked, gridRows, rowPx, selectorParams, snap, spanPx, stackOf, type Edges, type LinkMode, type Panel } from "./model";
 import { type Answer, tables } from "../ui/sql/state";
 import * as st from "./state";
+import { Map3dBody } from "./Map3dBody";
 import { ChartBody, GaugeBody, MapBody, NumberBody, TableBody, TextBody, pickRow } from "./Panels";
 import { PanelGuard } from "./PanelGuard";
 import { DetailsBody, ListBody } from "./RecordPanels";
@@ -273,6 +274,7 @@ function PanelBody({ p, docked = "" }: { p: Panel; docked?: "" | "top" | "side" 
   if (p.kind === "selector" && (!p.text.trim() || docked)) return <SelectorBody p={p} r={r} docked={docked} />;
   // 問いのない地図は、重ねるレイヤーと表示の部品（衛星パス・撮像の機会 …）が重ねるものだけ描く
   if (p.kind === "map" && !p.text.trim()) return <MapBody p={p} a={NO_ROWS} r={r} />;
+  if (p.kind === "map3d" && !p.text.trim()) return <Map3dBody p={p} a={NO_ROWS} r={r} />;
   if (!p.text.trim()) return <Note className="m-auto">問いなし{st.editing.value ? "（「編集…」で入力）" : ""}</Note>;
   if (!r) return null;
   if (r.state === "many") {
@@ -336,6 +338,7 @@ function KindBody({ p, a, r }: { p: Panel; a: Answer; r: st.PanelResult }) {
     case "details": return <DetailsBody p={p} a={a} r={r} />;
     case "chart": return <ChartBody p={p} a={a} r={r} />;
     case "map": return <MapBody p={p} a={a} r={r} />;
+    case "map3d": return <Map3dBody p={p} a={a} r={r} />;
     case "text": return <TextBody p={p} a={a} />;
     case "selector": return <SelectorBody p={p} r={r} />;
     case "goal": return <GoalBody p={p} a={a} />;

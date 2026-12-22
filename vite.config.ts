@@ -11,11 +11,13 @@ import { viteSingleFile } from "vite-plugin-singlefile";
 
 const SQLITE_DIST = fileURLToPath(new URL("./node_modules/@sqlite.org/sqlite-wasm/dist/", import.meta.url));
 const OXIGRAPH = fileURLToPath(new URL("./node_modules/oxigraph/", import.meta.url));
+const LERC = fileURLToPath(new URL("./node_modules/lerc/", import.meta.url));
 
 /** wasm を gzip して base64 にした文字を返す仮のモジュール（ブラウザで DecompressionStream で戻す）。 */
 const WASM_MODULES: Record<string, string> = {
   "virtual:sqlite-wasm": SQLITE_DIST + "sqlite3.wasm",
   "virtual:oxigraph-wasm": OXIGRAPH + "web_bg.wasm",
+  "virtual:lerc-wasm": LERC + "lerc-wasm.wasm",
 };
 
 /**
@@ -29,9 +31,15 @@ const URL_FIXES: [string, [string, string][]][] = [
     ['new URL("sqlite3-worker1.mjs", import.meta.url)', 'new URL("sqlite3-worker1.mjs", location.href)'],
   ]],
   ["oxigraph/web.js", [["new URL('web_bg.wasm', import.meta.url)", "'web_bg.wasm'"]]],
+  // LERC（標高のタイル）: Node で動かすときの読み込みも外す（ページでは使わない）
+  ["lerc/LercDecode.es.js", [
+    ['new URL("lerc-wasm.wasm",import.meta.url).href', '"lerc-wasm.wasm"'],
+    ['await import(/*webpackIgnore:true*/"node:module")', "{}"],
+    ["e(import.meta.url)", 'e("")'],
+  ]],
 ];
 
-/** SQLite と Oxigraph の WebAssembly を HTML の中に（satellite.js の WebAssembly 版は入れない）。 */
+/** SQLite・Oxigraph・LERC の WebAssembly を HTML の中に（satellite.js の WebAssembly 版は入れない）。 */
 function inlineWasm(): Plugin {
   return {
     name: "mikage-inline-wasm",
@@ -97,6 +105,6 @@ export default defineConfig({
   build: { target: "es2022", outDir: "dist", assetsInlineLimit: Infinity },
   // SPARQL のワーカーも HTML の中に（?worker&inline: Blob から立てる）
   worker: { format: "iife", plugins: () => [inlineWasm()] },
-  optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm", "oxigraph"] },
+  optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm", "oxigraph", "lerc"] },
   test: { include: ["tests/unit/**/*.test.ts", "tests/compare/**/*.test.ts"] },
 });

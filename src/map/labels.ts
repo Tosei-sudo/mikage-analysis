@@ -100,7 +100,7 @@ function itemOf(f: Feature, draw: DrawKind, text: string): Item | null {
 }
 
 /** 線（動き）でラベルを出す形: 個体のいちばん新しい位置だけ（位置ごとに出すと埋まる。時刻のない位置は古いとみなす）。 */
-function newest(features: Feature[]): Feature[] {
+export function newest(features: Feature[]): Feature[] {
   const last = new Map<unknown, Feature>();
   for (const f of features) {
     if (!f.get("vertex")) continue;

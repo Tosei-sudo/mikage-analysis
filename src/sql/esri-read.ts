@@ -55,6 +55,10 @@ export class LayerInfo {
   get geometryType(): string {
     return typeof this.raw.geometryType === "string" ? this.raw.geometryType : "";
   }
+  /** 形が高さ（Z）を持つ。 */
+  get hasZ(): boolean {
+    return this.raw.hasZ === true;
+  }
 }
 
 /** サーバーへの道（ブラウザでは core/esri.js の esri()、テストでは偽のサーバー）。 */
@@ -166,6 +170,8 @@ export async function queryAll(client: Client, url: string, where: string, opt: 
   const limit = opt.limit ?? 1_000_000;
   const params: Record<string, string> = { where: where || "1=1", outFields, returnGeometry: opt.geometry ? "true" : "false" };
   if (opt.geometry) params.outSR = "4326";
+  // 形の高さ（Z）は 3D マップが使う。Z のないレイヤーには書かない（問いを変えない）
+  if (opt.geometry && info.hasZ) params.returnZ = "true";
   const page = opt.page ?? 2000;
   const size = Math.max(1, Math.min(page, info.maxRecordCount || page));
   const check = () => {
@@ -251,32 +257,52 @@ function attribute(f: Feature, name: string): unknown {
 // ---- 形状 -------------------------------------------------------------------------------------
 
 const ringArea = (ring: number[][]) => ring.slice(0, -1).reduce((s, a, i) => s + a[0] * ring[i + 1][1] - ring[i + 1][0] * a[1], 0) / 2;
-const coords = (points: number[][]) => points.map((p) => `${Number(p[0])} ${Number(p[1])}`).join(", ");
+const coords = (points: number[][]) => points.map((p) => `${Number(p[0])} ${Number(p[1])}${p.length > 2 ? ` ${p[2]}` : ""}`).join(", ");
+const zNumber = (v: unknown): number | null => {
+  const z = typeof v === "string" && v.trim() ? Number(v) : v;
+  return isNum(z) ? Math.round(z * 1000) / 1000 : null;
+};
 
-/** Esri JSON の形状を WKT に（点・マルチポイント・線・面。時計回りの輪が外側、ほかは穴）。 */
+/**
+ * 形の頂点の高さ（Z）をそろえる（部分ごとに [x, y] か [x, y, z]）。Z のない形・どの頂点も 0 の形（Z を使っていないレイヤー）は
+ * [x, y] だけ。一部の頂点だけ Z がないときは、前（はじめの頂点は次）の頂点の Z。
+ */
+function withZ(parts: number[][][]): { parts: number[][][]; z: string } {
+  const all = parts.flat().map((p) => zNumber(p[2]));
+  if (!all.some((z) => z)) return { parts: parts.map((r) => r.map((p) => [p[0], p[1]])), z: "" };
+  let last = all.find((z) => z !== null)!;
+  let i = 0;
+  return { parts: parts.map((r) => r.map((p) => [p[0], p[1], (last = all[i++] ?? last)])), z: "Z " };
+}
+
+/** Esri JSON の形状を WKT に（点・マルチポイント・線・面。時計回りの輪が外側、ほかは穴。高さがあれば POINT Z (…) など）。 */
 export function esriWkt(g: any): string | null {
   if (!g || typeof g !== "object") return null;
   try {
     if ("x" in g && "y" in g) {
       if (!isNum(g.x) || !isNum(g.y)) return null;
-      return `POINT (${g.x} ${g.y})`;
+      const { parts, z } = withZ([[[g.x, g.y, g.z]]]);
+      return `POINT ${z}(${coords(parts[0])})`;
     }
-    if (Array.isArray(g.points) && g.points.length) return `MULTIPOINT (${g.points.map((p: number[]) => `(${Number(p[0])} ${Number(p[1])})`).join(", ")})`;
+    if (Array.isArray(g.points) && g.points.length) {
+      const { parts, z } = withZ([g.points]);
+      return `MULTIPOINT ${z}(${parts[0].map((p) => `(${coords([p])})`).join(", ")})`;
+    }
     if (Array.isArray(g.paths) && g.paths.length) {
-      const paths = g.paths.filter((p: number[][]) => p.length >= 2);
-      if (paths.length === 1) return `LINESTRING (${coords(paths[0])})`;
-      return paths.length ? `MULTILINESTRING (${paths.map((p: number[][]) => `(${coords(p)})`).join(", ")})` : null;
+      const { parts: paths, z } = withZ(g.paths.filter((p: number[][]) => p.length >= 2));
+      if (paths.length === 1) return `LINESTRING ${z}(${coords(paths[0])})`;
+      return paths.length ? `MULTILINESTRING ${z}(${paths.map((p) => `(${coords(p)})`).join(", ")})` : null;
     }
     if (Array.isArray(g.rings) && g.rings.length) {
       const polygons: number[][][][] = [];
-      for (const ring of g.rings as number[][][]) {
-        if (ring.length < 4) continue;
+      const { parts: outlines, z } = withZ((g.rings as number[][][]).filter((r) => r.length >= 4));
+      for (const ring of outlines) {
         if (ringArea(ring) <= 0 || !polygons.length) polygons.push([ring]);
         else polygons[polygons.length - 1].push(ring);
       }
       if (!polygons.length) return null;
       const parts = polygons.map((rings) => `(${rings.map((r) => `(${coords(r)})`).join(", ")})`);
-      return parts.length === 1 ? `POLYGON ${parts[0]}` : `MULTIPOLYGON (${parts.join(", ")})`;
+      return parts.length === 1 ? `POLYGON ${z}${parts[0]}` : `MULTIPOLYGON ${z}(${parts.join(", ")})`;
     }
   } catch {
     return null;

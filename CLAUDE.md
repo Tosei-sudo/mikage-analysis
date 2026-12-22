@@ -1,8 +1,8 @@
 # mikage-analysis の約束
 
 - 画面の言葉は日本語。MIKAGE（QGIS_SKYWATCH）と同じ言い方にそろえる
-- 読むだけ: ArcGIS には `query` とレイヤーの情報（と、設定ファイルのポータルの Web マップのアイテムの情報・JSON）しか送らない。`applyEdits` などの書き込みは書かない（`tests/unit/readonly.test.ts`）。例外は 2 つ: 空間 ETL の Web ツールの公開（.sd のアップロード・Publish Service Definition・グループへの共有。`src/etl/publish.ts` の中に限る）と、Web ツール「日次の計算」への材料のアップロード・submitJob・ジョブ・結果・アップロードの削除（`src/daily/service.ts` の中に限る）
-- 書き込みは MIKAGE の入力の窓口だけ（`mikage/input/<部品>`。`src/dash/input-api.ts` から。部品の足し方は `src/dash/inputs.ts` の頭）。上の 2 つの例外を除く
+- 読むだけ: ArcGIS には `query` とレイヤーの情報（と、設定ファイルのポータルの Web マップのアイテムの情報・JSON）しか送らない。`applyEdits` などの書き込みは書かない（`tests/unit/readonly.test.ts`）。例外は 3 つ: 空間 ETL の Web ツールの公開（.sd のアップロード・Publish Service Definition・グループへの共有。`src/etl/publish.ts` の中に限る）と、Web ツール「日次の計算」への材料のアップロード・submitJob・ジョブ・結果・アップロードの削除（`src/daily/service.ts` の中に限る）、3D マップの標高の読み取り（設定ファイルの `dem` のイメージサービスの情報・`exportImage`・LERC のタイル。読むだけ。`src/map3d/heights.ts` の中に限る）
+- 書き込みは MIKAGE の入力の窓口だけ（`mikage/input/<部品>`。`src/dash/input-api.ts` から。部品の足し方は `src/dash/inputs.ts` の頭）。上の Web ツールの 2 つの例外を除く
 - 1 つの HTML: 実行時に別ファイル・外の URL を読まない。ライブラリと WebAssembly はビルドで中に入れる。同梱したライブラリは `THIRD_PARTY_LICENSES` に全文を足す
 - 業務データをブラウザに残さない（localStorage には設定ファイルの中身・表示の好み・サインインのユーザー名だけ。トークンとパスワードは残さない）
 - MIKAGE の表を変えたら `npm run sync-schema -- <QGIS_SKYWATCH>` で取り込む
