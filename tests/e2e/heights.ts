@@ -1,5 +1,5 @@
-// 3D マップのテストの標高を出す手元のサーバー: ArcGIS のイメージサービス 2 つ（どちらも同じ形の山 1 つと、まわりは海抜 0 m）。
-// D: exportImage で読む（format=bsq）。L: キャッシュされた標高サービス（tile/{z}/{y}/{x} の LERC）。
+// 3D マップのテストの標高を出す手元のサーバー: ArcGIS のイメージサービス 3 つ（どちらも同じ形の山 1 つと、まわりは海抜 0 m）。
+// D: exportImage で読む（format=bsq）。L: キャッシュされた標高サービス（tile/{z}/{y}/{x} の LERC）。X: D と同じで、CORS の許可なし。
 import { createServer, type Server } from "node:http";
 
 /** 山: 頂の経度・緯度、高さ（m）、ふもとまでの半径（m。円すい）。 */
@@ -44,13 +44,16 @@ const info = (cached: boolean) => ({
 });
 
 /** サーバーを立てる（ポートは空いている所）。asked は届いた要求の道。 */
-export async function startHeights(): Promise<{ server: Server; asked: string[]; url: (kind: "D" | "L") => string }> {
+export async function startHeights(): Promise<{ server: Server; asked: string[]; url: (kind: "D" | "L" | "X") => string }> {
   const asked: string[] = [];
   const server = createServer((req, res) => {
     const u = new URL(req.url ?? "/", "http://x");
     asked.push(u.pathname);
-    const send = (status: number, type: string, body: Buffer | string) => { res.writeHead(status, { "Content-Type": type, "Access-Control-Allow-Origin": "*" }); res.end(body); };
-    const m = /^\/arcgis\/rest\/services\/(D|L)\/ImageServer(?:\/(exportImage|tile\/(\d+)\/(\d+)\/(\d+)))?$/.exec(u.pathname);
+    const m = /^\/arcgis\/rest\/services\/(D|L|X)\/ImageServer(?:\/(exportImage|tile\/(\d+)\/(\d+)\/(\d+)))?$/.exec(u.pathname);
+    const send = (status: number, type: string, body: Buffer | string) => {
+      res.writeHead(status, { "Content-Type": type, ...(m?.[1] === "X" ? {} : { "Access-Control-Allow-Origin": "*" }) });
+      res.end(body);
+    };
     if (!m) return send(404, "text/plain", "");
     if (!m[2]) return send(200, "application/json", JSON.stringify(info(m[1] === "L")));
     if (m[2] === "exportImage") {

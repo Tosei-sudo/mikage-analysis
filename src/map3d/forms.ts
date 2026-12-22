@@ -84,7 +84,7 @@ export interface AreaForm {
 /** 浮いた面・下限〜上限の立体・地面までの立体と、その縁の線。 */
 export function area(out: Faces, edges: Seg[], rings: P3[][], f: AreaForm): void {
   const tops = f.thick ? rings.map((r) => lifted(r, f.thick!)) : rings;
-  surface(out, tops, 1, f.fade, f.owner);
+  // 透けて重なる順: 下の面・側面・上の面（見下ろすので、上の面がいちばん手前）
   if (f.thick && !f.bottom) surface(out, rings, 0.8, f.fade, f.owner);
   const line = (ring: P3[], role: Seg["role"]): void => {
     for (let i = 1; i < ring.length; i++) edges.push({ a: ring[i - 1], b: ring[i], owner: f.owner, role });
@@ -99,6 +99,7 @@ export function area(out: Faces, edges: Seg[], rings: P3[][], f: AreaForm): void
       line(low, "edge");
     }
   }
+  surface(out, tops, 1, f.fade, f.owner);
 }
 
 /** 線を、長さ most より短い区切りに分ける（地面からの高さで置く線が、山や谷をまたがないように）。 */

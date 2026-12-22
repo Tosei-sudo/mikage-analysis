@@ -109,21 +109,33 @@ void main() {
   gl_Position = projectionMatrix * p;
 }`;
 const FACE_FRAG = /* glsl */ `
+uniform float uSolid;
 varying vec4 vColor;
-void main() { gl_FragColor = vColor; }`;
+void main() {
+  // 透けない面（uSolid 1）と透ける面（0）を分けて描く
+  if ((vColor.a > 0.99) != (uSolid > 0.5)) discard;
+  gl_FragColor = vColor;
+}`;
 
-/** 三角形の束（色は頂点ごと）。 */
+/** 三角形の束（色は頂点ごと）。透けない面は奥行きも書いて先に、透ける面はその後に重ねる。 */
 export class FaceSet {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private solid: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   readonly color: Uint8Array;
   constructor(at: ArrayLike<number>) {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(Float32Array.from(at), 3));
     this.color = new Uint8Array((at.length / 3) * 4);
     g.setAttribute("aColor", new THREE.BufferAttribute(this.color, 4, true));
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: FACE_VERT, fragmentShader: FACE_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 1;
+    const part = (solid: boolean) => {
+      const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: FACE_VERT, fragmentShader: FACE_FRAG, uniforms: { uSolid: { value: solid ? 1 : 0 } }, transparent: !solid, depthWrite: solid, side: THREE.DoubleSide }));
+      m.frustumCulled = false;
+      m.renderOrder = 1;
+      return m;
+    };
+    this.mesh = part(false);
+    this.solid = part(true);
+    this.mesh.add(this.solid);
   }
   touch(): void {
     this.mesh.geometry.getAttribute("aColor").needsUpdate = true;
@@ -132,6 +144,7 @@ export class FaceSet {
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
+    this.solid.material.dispose();
   }
 }
 
