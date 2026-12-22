@@ -126,6 +126,29 @@ describe("表示範囲で絞り込む", () => {
     expect(await page.locator(".aoiChip").count()).toBe(0);
   });
 
+  it("パソコンの明暗が変わっても、見ている範囲と絞り込みはそのまま", async () => {
+    await button("m").click();
+    await look(TOKYO);
+    // 手で寄せた所（follow の範囲とは違う）で明暗を変える
+    const at = (await page.locator("section[data-panel=m] .panelMap").boundingBox())!;
+    await page.mouse.move(at.x + at.width * 0.5, at.y + at.height * 0.5);
+    for (let i = 0; i < 3; i++) {
+      await page.mouse.wheel(0, -300);
+      await page.waitForTimeout(300);
+    }
+    await page.waitForTimeout(700);
+    const seen = await counts();
+    expect(seen[0]).toBeGreaterThan(0);
+    expect(seen[0]).toBeLessThan(30);
+    for (const colorScheme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.waitForTimeout(900);
+      expect(await counts()).toEqual(seen);
+      expect(await button("m").getAttribute("aria-pressed")).toBe("true");
+    }
+    await page.keyboard.press("Escape");
+  });
+
   it("「連動しない」のパネルは絞らない。地図が 2 枚なら、後から押した 1 枚の範囲で", async () => {
     await show([map("m", "観測", 0, 0), map("w", "範囲", 0, 5), count("obs", "観測", 0), count("area", "範囲", 2, { link: "none" }), count("note", "評価", 4), count("sky", "天気", 6)]);
     await button("m").click();
