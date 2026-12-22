@@ -567,10 +567,11 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
   const it = st.item.value!;
   const editing = st.editing.value;
   const ro = st.readOnly.value;
+  const writing = st.writing.value;
   const satCatalog = tables.value.some((t) => t.kind === "TBL_SATELLITE");
   const imgCatalog = tables.value.some((t) => t.kind === "TBL_IMAGE_CATALOG");
   return (
-    <div className="dashBar flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-4 py-2 md:flex-nowrap">
+    <div className={cn("dashBar flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-4 py-2 md:flex-nowrap", st.locked.value && "[&>button:not(#dashSave)]:opacity-50")}>
       {full ? null : <Button variant="ghost" size="sm" onClick={() => void st.close()} aria-label="一覧に戻る"><ArrowLeftIcon />一覧</Button>}
       <BackButton />
       <div className="min-w-0 flex-1">
@@ -700,7 +701,9 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
             </DropdownMenuContent>
           </DropdownMenu>
           <Button variant="outline" size="sm" onClick={() => void st.cancelEdit()}>やめる</Button>
-          <Button id="dashSave" size="sm" onClick={() => void st.saveNow()}>保存</Button>
+          <Button id="dashSave" size="sm" disabled={Boolean(writing)} onClick={() => void st.saveNow()}>
+            {writing === "save" ? <><Spinner />保存中…</> : writing === "delete" ? <><Spinner />削除中…</> : "保存"}
+          </Button>
         </>
       ) : (
         <>
@@ -715,8 +718,8 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
           <Button variant="outline" size="sm" onClick={() => st.runAll()}><RefreshCwIcon />更新</Button>
           {it.id ? <ShareButton /> : null}
           <ExportMenu />
-          {!ro && it.id ? <Button variant="outline" size="sm" onClick={() => void st.duplicate()} title="自分のダッシュボードとして保存"><CopyIcon />複製</Button> : null}
-          {st.canEdit.value ? <Button id="dashEdit" variant="outline" size="sm" onClick={() => st.startEdit()}><PencilIcon />編集</Button> : null}
+          {!ro && it.id ? <Button id="dashCopy" variant="outline" size="sm" disabled={Boolean(writing)} onClick={() => void st.duplicate()} title="自分のダッシュボードとして保存">{writing === "copy" ? <><Spinner />複製中…</> : <><CopyIcon />複製</>}</Button> : null}
+          {st.canEdit.value ? <Button id="dashEdit" variant="outline" size="sm" disabled={Boolean(writing)} onClick={() => st.startEdit()}><PencilIcon />編集</Button> : null}
           {!ro && !st.canEdit.value && it.id ? <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title="作成者以外は変更不可。「複製」で自分のものに">{it.owner} 作成</span> : null}
         </>
       )}
@@ -861,8 +864,10 @@ function Board() {
     return () => el.classList.remove("dark", "light");
   }, [theme]);
   const panels = st.layout.value.panels;
+  // 保存・削除の答えを待つ間は、この画面を押せなくする（少し待っても終わらなければパネルを薄く）
+  const locked = st.locked.value;
   return (
-    <div ref={root} className="dashBoard flex min-h-0 flex-1 flex-col bg-background">
+    <div ref={root} className="dashBoard flex min-h-0 flex-1 flex-col bg-background" inert={locked} aria-busy={locked}>
       {st.maximized.value ? <div role="presentation" className="fixed inset-0 z-30 bg-background/80 backdrop-blur-[1px]" onClick={() => { st.maximized.value = null; }} /> : null}
       <Toolbar full={full} toggleFull={toggleFull} />
       <AlertBanner />
@@ -872,7 +877,7 @@ function Board() {
       <Docked where="top" />
       <LinkBar />
       {st.problems.value.length ? <Notice tone="warn" className="mx-4 mt-2">{st.problems.value.join("\n")}</Notice> : null}
-      <div className="flex min-h-0 flex-1">
+      <div className={cn("flex min-h-0 flex-1", locked && "opacity-60 transition-opacity delay-300")}>
         <Docked where="side" />
         <div ref={scroller} className="dashScroll min-h-0 min-w-0 flex-1 overflow-auto p-4">
           {panels.some((p) => !docked(p)) ? <Grid key={theme} scroller={scroller} room={room} /> : (
