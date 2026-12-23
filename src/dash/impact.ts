@@ -14,17 +14,16 @@ import type { Table } from "../sql/esri-read";
 import { fold, referenced, selectsAll, words } from "../sql/text";
 import { outputsOf } from "../sql/tree";
 import { analyze, picks } from "../sparql/query";
-import { CARD_TABLES, INPUT_TABLES, KIND_TABLES, TREE_TABLES, VIEW_TABLES } from "./impact-parts";
+import { CARD_TABLES, INPUT_TABLES, KIND_TABLES, TREE_NAME, TREE_TABLES, VIEW_TABLES, cardName, kindName } from "./impact-parts";
 import { inputPart, targetColumn } from "./inputs";
-import { MASTER_CARDS } from "./master-cards";
 import { type Metric, expandMetrics, metricRefs, metricsFor } from "./metrics";
-import { type DataDef, type Layout, type Panel, KIND_LABEL, LAYER_SEP, OBS_KINDS, isLayerId, selectorSql, withLayers } from "./model";
+import { type DataDef, type Layout, type Panel, LAYER_SEP, OBS_KINDS, isLayerId, selectorSql, withLayers } from "./model";
 import { obsColumns } from "./obs";
 import { viewPart } from "./views";
 
 // ---- 決め方 ------------------------------------------------------------------------------------------
 
-/** 調べるダッシュボード（hidden: ほかの人の「自分だけ」のもの。作成者と件数だけを出す）。 */
+/** 調べるダッシュボード（api.layouts。hidden: ほかの人の「自分だけ」のもの。題名は空で、作成者と件数だけを出す）。 */
 export interface Board {
   id: string;
   title: string;
@@ -487,9 +486,9 @@ export class ImpactCheck {
 function partTables(p: Panel): [string, string[]] {
   if (p.kind === "input") return [inputPart(p.input?.part)?.label ?? "", INPUT_TABLES[p.input?.part ?? ""] ?? []];
   if (p.kind === "view") return [viewPart(p.view?.part)?.label ?? "", VIEW_TABLES[p.view?.part ?? ""] ?? []];
-  if (p.kind === "masterCard") return [`基礎情報のカード（${MASTER_CARDS.find((x) => x.id === p.masterCard?.kind)?.label ?? ""}）`, CARD_TABLES[p.masterCard?.kind ?? ""] ?? []];
-  if (p.kind === "selector") return ["基礎情報で選ぶ条件", TREE_TABLES[p.selector?.mode ?? "list"] ?? []];
-  return [KIND_LABEL[p.kind].replace(/（MIKAGE）$/, ""), KIND_TABLES[p.kind] ?? []];
+  if (p.kind === "masterCard") return [cardName(p.masterCard?.kind), CARD_TABLES[p.masterCard?.kind ?? ""] ?? []];
+  if (p.kind === "selector") return [TREE_NAME, TREE_TABLES[p.selector?.mode ?? "list"] ?? []];
+  return [kindName(p.kind), KIND_TABLES[p.kind] ?? []];
 }
 
 /** SPARQL がこの表を読むなら、その理由（読まなければ ""）。 */
@@ -556,8 +555,65 @@ export async function impactOf(change: Change, boards: Board[], tables: ImpactTa
   }
 }
 
-/** まとめの数（ダッシュボード・パネル・動かなくなるパネル）。 */
-export function totals(list: BoardImpact[]): { boards: number; panels: number; stopped: number } {
-  const sum = (f: (b: BoardImpact) => number) => list.reduce((a, b) => a + f(b), 0);
-  return { boards: list.length, panels: sum((b) => b.panels.length), stopped: sum((b) => b.stopped.length) };
+/** まとめの数。要確認だけのもの（maybe）は別に数える。 */
+export interface Totals {
+  boards: number;
+  panels: number;
+  stopped: number;
+  maybe: number;
+}
+export function totals(list: BoardImpact[]): Totals {
+  const sure = list.filter((b) => b.worst !== "maybe");
+  const panels = sure.map((b) => new Set(b.hits.filter((h) => h.effect !== "maybe").flatMap((h) => h.panels)).size);
+  return { boards: sure.length, panels: panels.reduce((a, n) => a + n, 0), stopped: sure.reduce((a, b) => a + b.stopped.length, 0), maybe: list.length - sure.length };
+}
+
+/** 一覧の 1 行（使っているところごと）。hidden: ほかの人の「自分だけ」のものを、作成者ごとに 1 行にまとめたもの。 */
+export interface ImpactRow {
+  board: Board | null;
+  /** まとめたものの数（board があれば 1）。 */
+  count: number;
+  owner: string;
+  at: string;
+  why: string;
+  /** 影響を受けるパネルの題。 */
+  panels: string[];
+  /** 影響を受けるパネルの数。 */
+  n: number;
+  effect: Effect;
+}
+
+/** 一覧の行（同じダッシュボードの行は続ける。自分だけのものは最後に、中身を出さずに）。 */
+export function rowsOf(list: BoardImpact[], titleOf: (p: Panel) => string): ImpactRow[] {
+  const out: ImpactRow[] = [];
+  const hidden = new Map<string, ImpactRow>();
+  for (const b of list) {
+    if (b.board.hidden) {
+      const row = hidden.get(b.board.owner);
+      if (!row) hidden.set(b.board.owner, { board: null, count: 1, owner: b.board.owner, at: "", why: "", panels: [], n: b.panels.length, effect: b.worst });
+      else {
+        row.count++;
+        row.n += b.panels.length;
+        if (weight(b.worst) < weight(row.effect)) row.effect = b.worst;
+      }
+      continue;
+    }
+    for (const h of b.hits) {
+      const panels = h.panels.flatMap((id) => b.board.layout.panels.filter((p) => p.id === id)).map(titleOf);
+      out.push({ board: b.board, count: 1, owner: b.board.owner, at: h.at, why: h.why, panels, n: panels.length, effect: h.effect });
+    }
+  }
+  return [...out, ...[...hidden.values()].sort((a, b) => weight(a.effect) - weight(b.effect) || b.n - a.n)];
+}
+
+/** 作成者へのコメント: 書いた文のあとに、そのダッシュボードの影響を受けるところ（most 文字まで）。 */
+export function commentOf(text: string, b: BoardImpact, titleOf: (p: Panel) => string, most = 2000): string {
+  const lines = rowsOf([{ ...b, board: { ...b.board, hidden: false } }], titleOf).map((r) => `・${r.at}: ${effectLabel(r.effect)}${r.panels.length ? `（${r.panels.join("、")}）` : ""}`);
+  let out = `${text.trim()}\n\n影響を受けるところ`;
+  for (let i = 0; i < lines.length; i++) {
+    const rest = `\n・ほか ${lines.length - i} か所`;
+    if (out.length + lines[i].length + 1 + (i < lines.length - 1 ? rest.length : 0) > most) return out.length + rest.length <= most ? out + rest : out.slice(0, most);
+    out += `\n${lines[i]}`;
+  }
+  return out;
 }
