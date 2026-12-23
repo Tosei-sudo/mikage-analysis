@@ -25,6 +25,7 @@ import {
 import { type CrossShow, crossDims, crossLabel, crossWhere, newCross } from "./cross";
 import { type BoardLook, type PanelLook, lookOf, withPreset } from "./look";
 import { type Past, changesText, describeChanges } from "./revisions";
+import { type Member, canSave, sharedWithMe } from "./sharing";
 import { isObsData } from "./obs";
 import type { KeptQuery } from "../sql/plan";
 import { isEmpty, selectorFromText, selectorKey, rangeOf, selectorLabel, selectorText, selectorValues, selectorWhere, selectorWithin, selectorZone } from "./selector";
@@ -96,7 +97,7 @@ const DISCARD = "編集中の変更を破棄";
 export const listing = signal<api.Listing | null>(null);
 export const listError = signal("");
 export const listBusy = signal(false);
-export type ListTab = "mine" | "all" | "fav" | "recent";
+export type ListTab = "mine" | "shared" | "all" | "fav" | "recent";
 export const listTab = signal<ListTab>("mine");
 
 /** 開いているダッシュボード（新しく作っているときは id が ""）。 */
@@ -120,6 +121,8 @@ export const problems = signal<string[]>([]);
 export const editorPanel = signal<Panel | null>(null);
 /** ダッシュボードの設定の窓。 */
 export const settingsOpen = signal(false);
+/** 「共有…」の窓。 */
+export const shareOpen = signal(false);
 /** 編集中の右の欄「大きさと見た目」（開いているか・このパネルか全体か・対象のパネル）。 */
 export const lookOpen = signal(false);
 export const lookTab = signal<"panel" | "board">("panel");
@@ -164,7 +167,7 @@ export const undoState = signal({ undo: 0, redo: 0 });
 // ---- 書き込みを待つ ----------------------------------------------------------------------------------
 
 /** MIKAGE に頼んで答えを待っている書き込み（"" はなし）。 */
-export type Writing = "" | "save" | "copy" | "delete" | "add";
+export type Writing = "" | "save" | "copy" | "delete" | "add" | "share";
 export const writing = signal<Writing>("");
 /** 保存・削除の答えを待つ間（編集を止める。待つ間の変更が保存した構成で消えないように）。 */
 export const locked = computed(() => writing.value === "save" || writing.value === "delete");
@@ -198,7 +201,7 @@ let store = new DataStore();
 export const dataStore = () => store;
 
 export const readOnly = computed(() => listing.value?.readOnly ?? true);
-export const canEdit = computed(() => !readOnly.value && !viewing.value && Boolean(item.value) && (item.value!.id === "" || item.value!.mine));
+export const canEdit = computed(() => !readOnly.value && !viewing.value && Boolean(item.value) && (item.value!.id === "" || canSave(item.value!)));
 export const params = computed(() => paramsOf(layout.value.panels, layout.value.params));
 /** IN_AOI の並びに使う :名前（値の横に「AOI を選択」）。 */
 export const aoiNames = computed(() => [...new Set([...layout.value.data, ...withLayers(layout.value.panels)].flatMap((x) => (usesAoi(x.text) ? aoiParams(x.text).list : [])))]);
@@ -214,7 +217,7 @@ export async function loadList(): Promise<void> {
     const was = me();
     setMe(listing.value.user);
     if (me() !== was && item.peek()) reselectTrees();
-    if (!listing.value.items.some((x) => x.mine) && listTab.peek() === "mine" && listing.value.items.length) listTab.value = "all";
+    if (!listing.value.items.some((x) => x.mine) && listTab.peek() === "mine" && listing.value.items.length) listTab.value = listing.value.items.some(sharedWithMe) ? "shared" : "all";
   } catch (e) {
     listError.value = (e as Error).message;
   } finally {
@@ -343,7 +346,7 @@ export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLi
   stored = null;
   batch(() => {
     viewing.value = null;
-    item.value = { id: "", title: extra.title ?? "新しいダッシュボード", description: extra.description ?? "", owner: listing.peek()?.user ?? "", shared: true, revision: 0, updated: null, mine: true };
+    item.value = { id: "", title: extra.title ?? "新しいダッシュボード", description: extra.description ?? "", owner: listing.peek()?.user ?? "", shared: true, role: "owner", members: [], revision: 0, updated: null, mine: true };
     layout.value = l;
     values.value = initialValues(l, {});
     // 条件のパネルのはじめの値（テンプレート「自分の記録」の「自分」など）
@@ -2047,7 +2050,7 @@ export async function duplicate(past: Past | null = viewing.peek()): Promise<voi
         newId: nextId, title: `${from.title || it.title}（コピー）`, description: from.description, shared: false, layout: layoutValue(from.layout),
         changes: `「${it.title}」${past ? `の版 ${past.revision} ` : ""}を複製`,
       });
-      said(`「${saved.title}」として保存（自分のみ。共有は設定で）`, note);
+      said(`「${saved.title}」として保存（自分のみ。見せる相手は「共有…」で）`, note);
       // 待つ間に別のダッシュボードを開いていたら、そのまま
       if (item.peek() === it) await open(saved.id, values.peek());
       void loadList();
@@ -2077,10 +2080,10 @@ export async function viewVersion(past: Past | null): Promise<void> {
   }
 }
 
-/** 前の版に戻す（作成者のみ。その版の中身を新しい版として保存するので、今の版も履歴に残る）。 */
+/** 前の版に戻す（編集できる人のみ。その版の中身を新しい版として保存するので、今の版も履歴に残る）。 */
 export async function restoreVersion(past: Past): Promise<void> {
   const it = stored;
-  if (!it?.id || !it.mine || editing.peek()) return;
+  if (!it?.id || !canSave(it) || editing.peek()) return;
   if (!(await sure(`版 ${past.revision} に戻す`, `題名・説明・パネルなどを版 ${past.revision} の中身にして、新しい版として保存（今の版は履歴に残る）`, "戻す"))) return;
   await alone("save", async () => {
     try {
@@ -2099,6 +2102,33 @@ export async function restoreVersion(past: Past): Promise<void> {
       status(`版 ${past.revision} に戻せない: ${(e as Error).message}`, "bad", true);
     }
   });
+}
+
+/** 共有の相手・作成者を変えたあと（題や構成は、編集中のものをそのまま残す）。 */
+function takePeople(now: DashItem): void {
+  const people = { owner: now.owner, mine: now.mine, role: now.role, members: now.members, shared: now.shared };
+  if (stored?.id === now.id) stored = { ...stored, ...people };
+  if (item.peek()?.id === now.id) item.value = { ...item.peek()!, ...people };
+  void loadList();
+}
+
+/** 共有の相手（members は、選べる表のときだけ）と「全員の一覧に表示」を変える。owner があれば、続けて作成者も。 */
+export async function shareNow(id: string, to: { members?: Member[]; shared: boolean } | null, owner = ""): Promise<boolean> {
+  return (await alone("share", async () => {
+    try {
+      let now = to ? await api.share(id, to) : null;
+      if (now) takePeople(now);
+      if (owner) {
+        now = await api.handOver(id, owner);
+        takePeople(now);
+      }
+      if (now) status(owner ? `「${now.title}」の作成者を ${now.owner} に変更` : `「${now.title}」の共有を変更`);
+      return true;
+    } catch (e) {
+      status(`${owner ? "作成者" : "共有"}の変更に失敗: ${(e as Error).message}`, "bad", true);
+      return false;
+    }
+  })) ?? false;
 }
 
 export async function removeNow(): Promise<void> {
@@ -2573,12 +2603,14 @@ export function shown(): void {
   syncHash();
 }
 
-/** 自分のもの・全員のもの（一覧のタブ）。 */
+/** 自分のもの・共有されたもの・全員のもの（一覧のタブ）。 */
 export const listed = computed(() => {
   const items = listing.value?.items ?? [];
   const p = prefs.value;
   switch (listTab.value) {
     case "mine": return items.filter((x) => x.mine);
+    case "shared": return items.filter(sharedWithMe);
+    case "all": return items.filter((x) => x.shared || x.mine);
     case "fav": return items.filter((x) => p.fav.includes(x.id));
     case "recent": return p.recent.flatMap((id) => items.filter((x) => x.id === id));
     default: return items;

@@ -27,6 +27,7 @@ import { type BoardLook, type PanelLook, lookOf } from "./look";
 import { type CalCols, type CalendarSpec, calColsOf, calendarOf } from "./calendar";
 import { type CrossSpec, crossOf, crossSql, crossTitle } from "./cross";
 import { type FacetSpec, FACET_KINDS, facetOf } from "./facet";
+import type { DashRole, Member } from "./sharing";
 
 export const DASH_FORMAT = "mikage-dashboard";
 export const DASH_VERSION = 1;
@@ -624,6 +625,9 @@ export interface DashItem {
   revision: number;
   updated: number | null;
   mine: boolean;
+  /** 開いている人が何か（作成者・編集できる・見るだけ・""）と、共有の相手（sharing.ts）。 */
+  role: DashRole;
+  members: Member[];
   layout?: Layout;
 }
 
