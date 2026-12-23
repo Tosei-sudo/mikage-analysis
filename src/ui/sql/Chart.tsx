@@ -139,7 +139,7 @@ export function Chart({ columns, rows, view, spec, selected, onSelect, look, sma
   }, [sharp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const o = spec.opts;
-  const shape = model ? `${model.kind}|${baseModel ? 1 : 0}|${model.kind === "line" || model.kind === "area" ? Number(model.time) : ""}|${o?.orient ?? ""}|${model.kind === "bar" && model.ordered ? 1 : ""}|${o?.stack ?? ""}|${(o?.right ?? []).join(",")}|${o?.legendAt ?? ""}` : "";
+  const shape = model ? `${model.kind}|${baseModel ? 1 : 0}|${model.kind === "line" || model.kind === "area" ? (model.names ? "n" : Number(model.time)) : ""}|${o?.orient ?? ""}|${model.kind === "bar" && model.ordered ? 1 : ""}|${o?.stack ?? ""}|${(o?.right ?? []).join(",")}|${o?.legendAt ?? ""}` : "";
   useEffect(() => {
     const chart = inst.current;
     if (!chart) return;

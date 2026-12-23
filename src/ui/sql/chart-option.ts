@@ -298,18 +298,25 @@ export function chartOption(o: OptionInput): Built {
   } else if (!isMoreModel(model)) {
     const m = model as XyModel;
     const span = m.xhi - m.xlo;
-    xAxis = m.time
+    const names = m.names;
+    xAxis = names
+      // 項目の横軸（年月・曜日…）: 番号の所にだけ名前（多ければ間を空けて）
+      ? { type: "value", min: -0.5, max: names.length - 0.5, axisTick: { show: false }, splitLine: { show: false }, axisLine,
+        axisLabel: { ...catLabel, customValues: names.map((_n, i) => i).filter((i) => i % Math.ceil(names.length / (mini ? 4 : 12)) === 0), formatter: (v: number) => names[v] ?? "" } }
+      : m.time
       ? { type: "time", axisLine, axisTick: { show: false }, splitLine: { show: false }, ...(mini ? { splitNumber: 3 } : {}), ...axes.x, axisLabel: { ...catLabel, formatter: (v: number) => (mini ? shortTime(v, span) : fmtTime(v, span)) } }
       : { type: "value", scale: true, splitLine: { show: false }, axisLine, ...(mini ? { splitNumber: 3 } : {}), ...axes.x, axisLabel: { ...catLabel, formatter: (v: number) => fmtNum(v) } };
     const line = m.kind === "line" || m.kind === "area";
     const useRight = line && !percent && m.groups.some((g) => right.has(g.name));
     const left = valueAxis({ scale: m.kind === "scatter" });
-    yAxis = useRight ? [left, rightAxis()] : left;
+    // 縦軸は端に（項目の横軸の 0 番目の所に出さない）
+    const edge = (axis: object) => (names ? { ...axis, axisLine: { show: false, onZero: false } } : axis);
+    yAxis = useRight ? [edge(left), edge(rightAxis())] : edge(left);
     // 積み上げ: 横軸の値をそろえる（ない点は 0）。100% は横軸ごとの合計で割る
     const stackXs = line && stacked ? [...new Set(m.groups.flatMap((g) => g.points.map((p) => p.x)))].sort((a, b) => a - b) : null;
     const totals = stackXs && percent ? stackXs.map((xv) => m.groups.reduce((a, g) => a + Math.abs(g.points.find((p) => p.x === xv)?.y ?? 0), 0) || 1) : null;
     const picked: Point[][] = m.groups.map((g) => (some ? g.points.filter((p) => p.rows.some((r) => sel.has(r))) : []));
-    const at = (v: string) => { const t = m.time ? timeOf(v) : Number(v); return Number.isFinite(t) ? t : null; };
+    const at = (v: string) => { const t = names ? (names.includes(v) ? names.indexOf(v) : NaN) : m.time ? timeOf(v) : Number(v); return Number.isFinite(t) ? t : null; };
     /** いつもと違う点（系列ごとの点の番号。印の系列 u<番号> の並び）。 */
     const oddAt: number[][] = m.groups.map(() => []);
     const shownGroups = m.groups.filter((g) => !hidden.has(g.name)).length;
@@ -402,7 +409,7 @@ export function chartOption(o: OptionInput): Built {
     tipAt = (id, i) => {
       const [p, name, k] = pointAt(id, i);
       if (!p) return [];
-      const xs = !m.time ? fmtNum(p.x) : p.rows.length ? cellText(rows[p.rows[0]]?.[spec.x]) : fmtTime(p.x, m.xhi - m.xlo);
+      const xs = names ? names[p.x] : !m.time ? fmtNum(p.x) : p.rows.length ? cellText(rows[p.rows[0]]?.[spec.x]) : fmtTime(p.x, m.xhi - m.xlo);
       const pct = totals && stackXs ? `（${fmtNum(Math.round((Math.abs(p.y) / totals[stackXs.indexOf(p.x)]) * 1000) / 10)}%）` : "";
       const u = m.unusual?.[Number(id.slice(1))];
       const odd = u && k >= 0 ? unusualText(u, k, fmtNum) : "";

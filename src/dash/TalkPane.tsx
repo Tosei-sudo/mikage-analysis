@@ -14,6 +14,7 @@ import { type Comment, type Thread, initialOf, placeOf, shownThreads, stateWords
 import { KIND_LABEL, type Panel, stackOf } from "./model";
 import { panelTitle } from "./PanelExtras";
 import type { Past } from "./revisions";
+import { canSave } from "./sharing";
 import * as st from "./state";
 import * as talk from "./talk-state";
 
@@ -202,7 +203,7 @@ function VersionButtons({ v, seeing }: { v: Past; seeing: boolean }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       <Button variant="outline" size="xs" disabled={writing} onClick={() => void st.viewVersion(seeing ? null : v)}>{seeing ? "今の版に戻る" : "この版を見る"}</Button>
-      {st.item.value?.mine ? <Button variant="outline" size="xs" disabled={writing} title="この版の中身を新しい版として保存（今の版は履歴に残る）" onClick={() => void st.restoreVersion(v)}>この版に戻す</Button> : null}
+      {st.item.value && canSave(st.item.value) ? <Button variant="outline" size="xs" disabled={writing} title="この版の中身を新しい版として保存（今の版は履歴に残る）" onClick={() => void st.restoreVersion(v)}>この版に戻す</Button> : null}
       <Button variant="outline" size="xs" disabled={writing} title="この版を、自分の新しいダッシュボードとして保存" onClick={() => void st.duplicate(v)}>複製</Button>
     </div>
   );

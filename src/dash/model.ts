@@ -27,6 +27,7 @@ import { type BoardLook, type PanelLook, lookOf } from "./look";
 import { type CalCols, type CalendarSpec, calColsOf, calendarOf } from "./calendar";
 import { type CrossSpec, crossOf, crossSql, crossTitle } from "./cross";
 import { type FacetSpec, FACET_KINDS, facetOf } from "./facet";
+import type { DashRole, Member } from "./sharing";
 
 export const DASH_FORMAT = "mikage-dashboard";
 export const DASH_VERSION = 1;
@@ -628,6 +629,9 @@ export interface DashItem {
   revision: number;
   updated: number | null;
   mine: boolean;
+  /** 開いている人が何か（作成者・編集できる・見るだけ・""）と、共有の相手（sharing.ts）。 */
+  role: DashRole;
+  members: Member[];
   layout?: Layout;
 }
 
@@ -1064,11 +1068,11 @@ export const binOf = (b: BuildSpec | null): Bin => (!b ? "" : b.time ? b.time : 
 /** 時刻の軸に置けるまとめ方（日時の文字のまま: 分・時・日・週）。 */
 const TIME_AXIS = new Set<TimeBin>(["minute", "hour", "day", "week"]);
 
-/** 集計から作れるグラフの形（はじめが既定）。月・四半期・年は項目として棒・円。 */
+/** 集計から作れるグラフの形（はじめが既定）。月・四半期・年は項目として並べる（棒が既定。折れ線・面・円も）。 */
 export function buildKinds(b: BuildSpec): ChartKind[] {
   if (TIME_AXIS.has(b.time)) return ["line", "area", "bar", "heat"];
   if (PART_BINS.has(b.time)) return ["bar", "line", "area", "pie"];
-  if (b.time) return ["bar", "pie"];
+  if (b.time) return ["bar", "line", "area", "pie"];
   if (binOf(b)) return ["bar", "line", "area"];
   return ["bar", "pie", "line", "area", "heat"];
 }

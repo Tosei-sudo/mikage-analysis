@@ -71,14 +71,15 @@ describe("データから作るパネル: 集計とまとめ方", () => {
     expect(whereOf(["撮像日時"], [["2026-12-14 08:05"]])).toContain(`substr("撮像日時", 1, 16) = '2026-12-14 08:05'`);
   });
 
-  it("グラフの形: 分〜週ごとは折れ線、月〜年ごとは棒・円。選んだ形と見た目は残す", () => {
+  it("グラフの形: 分〜週ごとは折れ線、月〜年ごとは棒が既定。選んだ形と見た目は残す", () => {
     expect(buildKinds(B({ time: "hour" }))[0]).toBe("line");
-    expect(buildKinds(B({ time: "quarter" }))).toEqual(["bar", "pie"]);
+    expect(buildKinds(B({ time: "quarter" }))).toEqual(["bar", "line", "area", "pie"]);
     expect(buildChart(B({ group: "撮像日時", time: "week", split: "種類" }))).toEqual({ kind: "line", x: "撮像日時", ys: ["件数"], color: "種類" });
     const keep = { kind: "area" as const, x: "", ys: [], color: "", opts: { stack: "percent" as const } };
     expect(buildChart(B({ group: "撮像日時", time: "day", split: "種類" }), keep)).toEqual({ opts: { stack: "percent" }, kind: "area", x: "撮像日時", ys: ["件数"], color: "種類" });
-    // 月ごとに面は描けない → 棒。円は色分けしない
-    expect(buildChart(B({ group: "撮像日時", time: "month" }), keep).kind).toBe("bar");
+    // 月ごとは面も折れ線もそのまま。ヒートマップは描けない → 棒。円は色分けしない
+    expect(buildChart(B({ group: "撮像日時", time: "month" }), keep).kind).toBe("area");
+    expect(buildChart(B({ group: "撮像日時", time: "month" }), { ...keep, kind: "heat" }).kind).toBe("bar");
     expect(buildChart(B({ group: "種類", split: "活動" }), { kind: "pie", x: "", ys: [], color: "" }).color).toBe("");
     expect(buildChart(B({ group: "種類", split: "活動" }), { kind: "bar", x: "", ys: [], color: "" }).color).toBe("活動");
   });

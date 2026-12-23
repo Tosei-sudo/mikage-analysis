@@ -41,6 +41,8 @@ import { VIEW_PARTS } from "./views";
 import { INPUT_PARTS } from "./inputs";
 import { type DataLink, autoLinks, guessKey, guessLinkColumns, isDataName } from "./link";
 import { SCRIPT_EXAMPLES, SCRIPT_MS } from "./script";
+import { SharedNow } from "./ShareDialog";
+import { canSave } from "./sharing";
 import * as st from "./state";
 import { BoardLevelRow } from "./BoardLevel";
 import { DrawFields, LayersFields, RELOAD_NOTE, ReloadSelect, TICK_NOTE, TickSelect } from "./LayerFields";
@@ -274,7 +276,7 @@ export function PanelEditor() {
                 </FieldRow>
               ) : null}
               {p.kind === "chart" ? (
-                <FieldRow label="グラフ" note={records ? "記録をそのまま渡し、グラフが集計" : PART_BINS.has(b.time) ? "月（1〜12 月）・曜日・日・時は棒・折れ線・面・円" : b.time && buildKinds(b)[0] === "bar" ? "月・四半期・年ごとは棒・円" : binOf(b) ? "幅ごとは棒・折れ線・面" : undefined}>
+                <FieldRow label="グラフ" note={records ? "記録をそのまま渡し、グラフが集計" : PART_BINS.has(b.time) ? "月（1〜12 月）・曜日・日・時は棒・折れ線・面・円" : b.time && buildKinds(b)[0] === "bar" ? "月・四半期・年ごとは棒・折れ線・面・円" : binOf(b) ? "幅ごとは棒・折れ線・面" : undefined}>
                   <NativeSelect size="sm" value={kinds.some(([k]) => k === chart.kind) ? chart.kind : kinds[0][0]} aria-label="グラフの形" onChange={(e) => {
                     const kind = e.target.value as ChartKind;
                     // 足した形は記録をそのまま（列はグラフの決め方）、集計の形に戻すと項目・値から
@@ -469,7 +471,8 @@ export function SettingsDialog() {
     setHeight(st.layout.peek().height);
     setTheme(st.layout.peek().theme ?? "");
     setSplash(st.layout.peek().splash ?? "");
-  }, [open, it]);
+    // 開いたときだけ（窓から共有の相手を変えても、打っている途中の題などを残す）
+  }, [open, it?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!open || !it) return null;
   const close = () => { st.settingsOpen.value = false; };
   return (
@@ -483,7 +486,7 @@ export function SettingsDialog() {
           <FieldRow label="題"><Input className="h-8" value={title} aria-label="ダッシュボードの題" onChange={(e) => setTitle(e.target.value)} /></FieldRow>
           <FieldRow label="説明"><Textarea rows={3} value={description} aria-label="説明" onChange={(e) => setDescription(e.target.value)} /></FieldRow>
           <FieldRow label="見せる相手">
-            <Check checked={shared} onChange={setShared}>全員の一覧に表示（外すと自分のみ。リンクを知っていれば開く）</Check>
+            {it.id ? <SharedNow /> : <Check checked={shared} onChange={setShared}>全員の一覧に表示（外すと自分のみ。リンクを知っていれば開く）</Check>}
           </FieldRow>
           <BoardLevelRow value={level} onChange={setLevel} />
           <FieldRow label="自動更新">
@@ -536,7 +539,7 @@ export function SettingsDialog() {
         <DialogFooter>
           <Button variant="outline" onClick={close}>やめる</Button>
           <Button onClick={() => {
-            st.setItemProps({ title: title.trim() || it.title, description: description.trim(), shared });
+            st.setItemProps({ title: title.trim() || it.title, description: description.trim(), ...(it.id ? {} : { shared }) });
             const l = st.layout.peek();
             if (refresh !== l.refresh || height !== l.height || theme !== (l.theme ?? "") || splash !== (l.splash ?? "") || period !== (l.period ?? "") || use !== (l.use ?? "") || level !== (l.level ?? "")) {
               st.setLayoutProps({ refresh, height, theme, splash, period: period || undefined, use: use || undefined, level: level || undefined });
@@ -836,10 +839,10 @@ export function AddDialog() {
     setTitle(adding.panel.title);
     if (!st.listing.peek()) void st.loadList();
     const it = st.item.peek();
-    setTarget(it?.id && st.editing.peek() ? it.id : it?.id && it.mine ? it.id : "");
+    setTarget(it?.id && (st.editing.peek() || canSave(it)) ? it.id : "");
   }, [adding]);
   if (!adding) return null;
-  const mine = (st.listing.value?.items ?? []).filter((x) => x.mine);
+  const targets = (st.listing.value?.items ?? []).filter(canSave);
   const close = () => { st.adding.value = null; };
   const dataName = title.trim().replace(/[^\p{L}\p{M}\p{N}_]+/gu, "_").replace(/^(?=[\p{N}_])/u, "データ") || "データ";
   const ok = () => {
@@ -864,7 +867,7 @@ export function AddDialog() {
           <FieldRow label="追加先">
             <NativeSelect size="sm" value={target} aria-label="追加先" onChange={(e) => setTarget(e.target.value)}>
               <NativeSelectOption value="">新しいダッシュボード</NativeSelectOption>
-              {mine.map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.title}</NativeSelectOption>)}
+              {targets.map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.mine ? x.title : `${x.title}（${x.owner} 作成）`}</NativeSelectOption>)}
             </NativeSelect>
           </FieldRow>
           <FieldRow label="見せ方">

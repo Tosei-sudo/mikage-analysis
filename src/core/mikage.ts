@@ -15,6 +15,8 @@ export const mikage = {
   map: false,
   /** ダッシュボードの「言葉で作る」が使えるか（MIKAGE の生成 AI「ミカゲと話す」の設定あり）。 */
   words: false,
+  /** ダッシュボードの「どう見せたい？」が使えるか（MIKAGE の生成 AI「部品の提案」の設定あり。dash/propose.ts）。 */
+  propose: false,
   /** サーバーをこのページから直接読むか（設定ファイルの analysisDirect。core/direct.ts）。 */
   direct: false,
   /** ダッシュボードの入力の部品が使えるか（MIKAGE の入力の窓口 mikage/input。dash/input-api.ts）。 */
@@ -35,6 +37,7 @@ export function takeSettings(m: MikageSettings): void {
   mikage.name = m.name;
   mikage.map = m.qgisMap === true;
   mikage.words = m.words === true;
+  mikage.propose = m.propose === true;
   mikage.direct = m.direct === true;
   mikage.inputs = m.inputs === true;
   mikage.views = m.views === true;
@@ -61,6 +64,8 @@ export interface MikageSettings {
   qgisMap?: boolean;
   /** 「言葉で作る」が使えるか（古い MIKAGE にはない: 使えない）。 */
   words?: boolean;
+  /** 「どう見せたい？」が使えるか（古い MIKAGE にはない: 使えない）。 */
+  propose?: boolean;
   /** サーバーをこのページから直接読むか（古い MIKAGE にはない: MIKAGE 経由）。 */
   direct?: boolean;
   /** 入力の窓口があるか（古い MIKAGE にはない: 入力の部品は使えない）。 */
