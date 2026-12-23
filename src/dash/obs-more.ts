@@ -76,8 +76,8 @@ export function changeSpecOf(v: unknown): ChangeSpec {
 
 // ---- 可動部 --------------------------------------------------------------------------------------------
 
-export type PartsView = "now" | "trend" | "changes";
-export const PARTS_VIEWS: [PartsView, string][] = [["now", "いまの一覧"], ["trend", "状態の推移"], ["changes", "変わった記録"]];
+export type PartsView = "plan" | "now" | "trend" | "changes";
+export const PARTS_VIEWS: [PartsView, string][] = [["plan", "平面図"], ["now", "いまの一覧"], ["trend", "状態の推移"], ["changes", "変わった記録"]];
 export type PartsUnit = "day" | "week";
 export const PARTS_UNITS: [PartsUnit, string][] = [["day", "日"], ["week", "週"]];
 export interface PartsSpec {

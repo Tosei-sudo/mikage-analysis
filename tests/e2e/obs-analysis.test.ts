@@ -14,6 +14,7 @@ const MOCK_PORT = Number(process.env.MOCK_PORT || 8790);
 const REST = `http://127.0.0.1:${MOCK_PORT}/arcgis/rest/services`;
 const PARTS = `${REST}/Observations/FeatureServer/4`;
 const TAXONOMY = `${REST}/Observations/FeatureServer/1`;
+const MEMBERS = `${REST}/Observations/FeatureServer/3`;
 let browser: Browser;
 let page: Page;
 let server: ChildProcess;
@@ -78,7 +79,14 @@ async function edit(layer: string, edits: { adds?: Feature[]; updates?: Feature[
 const PLAN = JSON.stringify({ outline: [[0, 0], [300, 0], [300, 100], [0, 100]], parts: [
   { id: "hatch", name: "ハッチ", states: ["開", "閉"], at: [100, 20, 60, 60] },
   { id: "crane", name: "クレーン", shape: "turn", at: [220, 50, 60] },
+  { id: "gantry", name: "門型クレーン", shape: "rail", at: [20, 90, 220, 90], length: 200, stops: [["格納位置", 0]] },
 ] });
+/** 第三海洋丸だけの平面図（分類の写しから、2 つのクレーンをなくしてサイドランプを足したもの）。 */
+const OWN_PLAN = JSON.stringify({ outline: [[0, 0], [300, 0], [300, 100], [0, 100]], parts: [
+  { id: "hatch", name: "ハッチ", states: ["開", "閉"], at: [120, 20, 60, 60] },
+  { id: "side", name: "サイドランプ", states: ["開", "閉"], at: [60, 0, 30, 10] },
+] });
+const OWN_ID = "e2e-member-plan";
 let planRow: Feature | null = null;
 let addedParts: number[] = [];
 
@@ -86,6 +94,7 @@ async function seedParts() {
   planRow = (await rowsOf(TAXONOMY, "PATH = '船舶 > 貨物船'"))[0];
   expect(planRow).toBeTruthy();
   await edit(TAXONOMY, { updates: [{ attributes: { OBJECTID: planRow.attributes.OBJECTID, PART_PLAN: PLAN } }] });
+  await edit(MEMBERS, { adds: [{ attributes: { MEMBER_ID: OWN_ID, CLASS_PATH: "船舶 > 貨物船", MEMBER_NAME: "第三海洋丸", ALIASES: "", PART_PLAN: OWN_PLAN } }] });
   // ハッチ: 20 日目までは閉、そのあと開（あさひ丸は最後の記録でまた閉）。クレーン: あさひ丸の最後の記録で右 90°
   const seen = cargoSeen();
   const last1 = seen.filter((x) => x.k === 1).at(-1)!;
@@ -93,6 +102,7 @@ async function seedParts() {
   for (const x of seen) {
     const state = x === last1 ? "閉" : x.d < 20 ? "閉" : "開";
     adds.push({ attributes: { OBS_ID: x.id, PART_ID: "hatch", PART_NAME: "ハッチ", PART_STATE: state, PART_ANGLE: null, PART_VALUE: null } });
+    if (x.k === 1) adds.push({ attributes: { OBS_ID: x.id, PART_ID: "gantry", PART_NAME: "門型クレーン", PART_POS: x === last1 ? 65 : 0 } });
     if (x.k === 1) adds.push({ attributes: { OBS_ID: x.id, PART_ID: "crane", PART_NAME: "クレーン", PART_STATE: null, PART_ANGLE: x === last1 ? 90 : 0, PART_VALUE: null } });
   }
   await edit(PARTS, { adds });
@@ -149,6 +159,8 @@ afterAll(async () => {
   await browser?.close();
   server?.kill();
   if (addedParts.length) await edit(PARTS, { deletes: addedParts });
+  const own = (await rowsOf(MEMBERS, `MEMBER_ID = '${OWN_ID}'`)).map((f) => Number(f.attributes.OBJECTID));
+  if (own.length) await edit(MEMBERS, { deletes: own });
   if (planRow) await edit(TAXONOMY, { updates: [{ attributes: { OBJECTID: planRow.attributes.OBJECTID, PART_PLAN: planRow.attributes.PART_PLAN ?? null } }] });
 });
 
@@ -230,18 +242,83 @@ describe("観測記録の分析のパネル（活動の推移・いつもと違�
     const rows = await p.locator(".partsNow tbody tr").allInnerTexts();
     expect(rows.find((x) => x.includes("あさひ丸"))).toMatch(/閉/);
     expect(rows.find((x) => x.includes("第三海洋丸"))).toMatch(/開/);
+    // 移動部品: レール上の位置（全長があれば m も）
+    expect(rows.find((x) => x.includes("あさひ丸"))).toContain("65%（130 m）");
     expect(await p.locator(".partsNow tbody tr", { hasText: "あさひ丸" }).locator(".partChanged").count()).toBeGreaterThanOrEqual(1);
+    // 第三海洋丸は自分の平面図: 2 つのクレーンはない部品（—）、サイドランプはその個体だけ（ほかは —、言っていなければ記録なし）
+    const heads = (await p.locator(".partsNow thead th").allInnerTexts()).map((x) => x.trim());
+    expect(heads.slice(2)).toEqual(["ハッチ", "クレーン", "門型クレーン", "サイドランプ"]);
+    const cells = async (name: string) => (await p.locator(".partsNow tbody tr", { hasText: name }).locator("td").allInnerTexts()).slice(1).map((x) => x.trim());
+    expect((await cells("第三海洋丸")).slice(1)).toEqual(["—", "—", "記録なし"]);
+    expect((await cells("あさひ丸"))[3]).toBe("—");
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
     await p.getByRole("radio", { name: "状態の推移" }).click();
     await p.locator(".partsBars").waitFor();
     expect(await p.locator(".partsTrends").innerText()).toContain("開");
     await p.getByRole("radio", { name: "変わった記録" }).click();
     const changes = await p.locator(".partsChanges tbody tr").allInnerTexts();
     expect(changes.some((x) => x.includes("閉→開"))).toBe(true);
+    expect(changes.some((x) => x.includes("位置 格納位置（0%）→65%（130 m）") && x.includes("あさひ丸"))).toBe(true);
     expect(changes.some((x) => x.includes("開→閉") && x.includes("あさひ丸"))).toBe(true);
     await p.locator(".partsChanges tbody tr").first().click();
     await settled();
     expect((await selections()).length).toBe(1);
     await clear();
+  });
+
+  it("可動部の平面図: すべての対象物 → 押した記録の時点・前の記録との比較・前後の記録", async () => {
+    const p = panel("可動部");
+    await p.getByRole("radio", { name: "平面図" }).click();
+    await p.locator(".planGrid .planSmall").first().waitFor();
+    const names = await p.locator(".planGrid .planSmall").allInnerTexts();
+    expect(names.some((x) => x.includes("あさひ丸") && /変化 [1-3]/.test(x))).toBe(true);
+    // 押すと、その記録（最後: ハッチ 開→閉、クレーン 前→右 90°、門型クレーン 0→65%）を大きく。ほかのパネルにもその記録
+    await p.locator(".planSmall", { hasText: "あさひ丸" }).click();
+    await settled();
+    const last = cargoSeen().filter((x) => x.k === 1).at(-1)!;
+    expect((await selections()).map((s) => s.label)).toEqual([expect.stringMatching(/^あさひ丸 \d{4}-\d\d-\d\d 10:00/)]);
+    const fig = p.locator(".planBig .planFigure");
+    await fig.waitFor();
+    expect(await fig.getAttribute("aria-label")).toMatch(/^あさひ丸 .* の平面図: ハッチ 閉・クレーン 右 90°・門型クレーン 65%（130 m）$/);
+    expect(await fig.locator("[data-part=hatch][data-state=閉]").count()).toBe(1);
+    expect(await fig.locator("[data-part=crane]").first().getAttribute("data-angle")).toBe("90");
+    // 移動部品: レールの 65% に部品、前の位置（定位置）に破線の枠
+    expect(await fig.locator("[data-part=gantry]").first().getAttribute("data-pos")).toBe("65");
+    expect(await fig.locator(".planRail").count()).toBe(1);
+    expect(await fig.locator(".planWas").count()).toBe(1);
+    expect(await fig.locator(".planRail").innerHTML()).toContain("格納位置");
+    expect(await fig.locator(".planChanged").count()).toBe(3);
+    // 低いパネルでも、大きい図と前後の記録は重ならない
+    const [big, film] = [(await p.locator(".planBig").boundingBox())!, (await p.locator(".planFilm").boundingBox())!];
+    expect(big.y + big.height).toBeLessThanOrEqual(film.y);
+    expect(await p.locator(".planNews").innerText()).toMatch(/^前の記録（\d+\/\d+）から変わった 3$/);
+    expect(await p.locator(".planTable tr[data-part=hatch]").innerText()).toMatch(/閉\s*!\s*開/);
+    // 前の記録へ: 図も選択も移る
+    await p.getByRole("button", { name: "前の記録" }).click();
+    await settled();
+    expect(await fig.locator("[data-part=hatch][data-state=開]").count()).toBe(1);
+    expect(await selections()).toHaveLength(1);
+    expect(await p.locator(".planFilm [aria-current=true]").getAttribute("data-record")).not.toBe(last.id);
+    expect(await p.getByRole("button", { name: "次の記録" }).isEnabled()).toBe(true);
+    await clear();
+    // ほかのパネルで記録を押すと、その記録の時点に。前後の記録は絞られていても並ぶ
+    const c = panel("いつもと違う動き");
+    await c.locator(".unusualItem", { hasText: "さまよい丸" }).click();
+    await settled();
+    expect(await p.locator("select[aria-label=対象物] option:checked").innerText()).toBe("さまよい丸");
+    expect(await p.locator(".planFilm .planSmall").count()).toBeGreaterThan(5);
+    expect(await fig.locator("[data-state]").count()).toBe(0);
+    await clear();
+    await p.locator("select[aria-label=対象物]").selectOption("");
+    expect(await p.locator(".planGrid .planSmall").count()).toBe(names.length);
+    // 自分の平面図のある個体はそれで描く
+    expect(await p.locator(".planOwn").count()).toBe(0);
+    await p.locator("select[aria-label=対象物]").selectOption({ label: "第三海洋丸" });
+    expect(await p.locator(".planOwn").innerText()).toBe("第三海洋丸の平面図");
+    expect(await p.locator(".planTable tr[data-part]").evaluateAll((l) => l.map((x) => x.getAttribute("data-part")))).toEqual(["hatch", "side"]);
+    expect([await fig.locator("[data-part=side]").count(), await fig.locator("[data-part=crane]").count()]).toEqual([1, 0]);
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", "-plan.png") });
+    await p.locator("select[aria-label=対象物]").selectOption("");
   });
 
   it("読むだけ・エラーなし", () => {

@@ -1,4 +1,4 @@
-// MIKAGE の観測記録の分析のパネル「可動部」: 分類の平面図の可動部ごとに、いまの一覧（対象物 × 可動部の最新の状態・角度、
+// MIKAGE の観測記録の分析のパネル「可動部」: 記録の時点の平面図（PartsPlan.tsx）と、分類の平面図の可動部ごとに、いまの一覧（対象物 × 可動部の最新の状態・角度・位置、
 // 前の記録から変わったところに ●）・状態の推移（日・週ごとの対象物の数の積み上げと平常との差）・変わった記録。
 // MIKAGE の「可動部の状態」（観測記録 ▸ 可動部の状態…）と同じ決まり（obs-parts.ts）。押すとその記録を選ぶ。
 import { Fragment, useEffect, useMemo, useState } from "react";
@@ -11,11 +11,14 @@ import { msAt, timeText } from "../core/zone";
 import type { Panel } from "./model";
 import { type PartsUnit, type PartsView, PARTS_UNITS, PARTS_VIEWS, newParts } from "./obs-more";
 import {
-  type PartDef, type PartRec, type PartValue, UNSAID, UNSAID_COLOR, classesWithParts, colorOf, frontOf, angleText, nowTable, partBoard, partChanges, planAt, records,
-  under, valueText, valuesByRecord,
+  type OwnParts, type PartDef, type PartRec, type PartValue, TURN, UNSAID, UNSAID_COLOR, classParts, classesWithParts, colorOf, frontOf, angleText, having, nowTable, partBoard,
+  partChanges, partsOf, posText, under, valueText, valuesByRecord,
 } from "./obs-parts";
 import { TONE_COLORS, toneOf } from "./obs-trend";
+import type { ObsCols, ObsRow } from "./obs";
 import { pickRows, rangeNow, useObs } from "./ObsPanels";
+import { PlanBody } from "./PartsPlan";
+import type { PlanRec } from "./parts-plan";
 import * as book from "./parts-book";
 import * as st from "./state";
 
@@ -24,6 +27,22 @@ const dayAt = (d: string | undefined, next = false): number | null => {
   return m ? msAt(Number(m[1]), Number(m[2]), Number(m[3]) + (next ? 1 : 0)) - (next ? 1 : 0) : null;
 };
 const md = (t: number) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(timeText(t)); return m ? `${Number(m[2])}/${Number(m[3])}` : ""; };
+
+/**
+ * 記録 → 数える記録（在・日時あり・1 つの対象物。数量 2 以上のまとめた記録は除く）と可動部の値。
+ * 対象物はモノ ID、なければ記録そのもの（MIKAGE の part_stats と同じ）
+ */
+function partRecs(a: Answer, cols: ObsCols, list: ObsRow[], values: Map<string, PartValue[]>): PlanRec[] {
+  const ri = cols.record ? a.columns.indexOf(cols.record) : -1;
+  const oi = cols.object ? a.columns.indexOf(cols.object) : -1;
+  const mi = cols.member ? a.columns.indexOf(cols.member) : -1;
+  const qi = a.columns.findIndex((c) => /^(quantity|数量)$/i.test(c));
+  return list.filter((o) => o.state === "在" && o.t !== null && !(qi >= 0 && Number(a.rows[o.i][qi]) >= 2)).map((o) => {
+    const id = ri >= 0 ? String(a.rows[o.i][ri] ?? "").trim() : "";
+    const object = oi >= 0 ? String(a.rows[o.i][oi] ?? "").trim() : "";
+    return { i: o.i, id, key: id || `#${o.i}`, object, thing: object || `#${id || o.i}`, name: o.name, kind: o.kind, member: mi >= 0 ? String(a.rows[o.i][mi] ?? "").trim() : "", t: o.t!, values: values.get(id) ?? [] };
+  });
+}
 
 export function PartsBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }) {
   const { cols, list, problem } = useObs(p, a);
@@ -38,29 +57,30 @@ export function PartsBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
   const range = rangeNow();
   const start = dayAt(range?.[0]);
   const end = dayAt(range?.[1], true);
-  // 記録 → 数える記録（在・日時あり・1 つの対象物。数量 2 以上のまとめた記録は除く）と可動部の値。
-  // 対象物はモノ ID、なければ記録そのもの（MIKAGE の part_stats と同じ）
-  const recs = useMemo((): PartRec[] => {
-    if (!b) return [];
-    const ri = cols.record ? a.columns.indexOf(cols.record) : -1;
-    const oi = cols.object ? a.columns.indexOf(cols.object) : -1;
-    const qi = a.columns.findIndex((c) => /^(quantity|数量)$/i.test(c));
-    const values = valuesByRecord(b.rows);
-    return list.filter((o) => o.state === "在" && o.t !== null && !(qi >= 0 && Number(a.rows[o.i][qi]) >= 2)).map((o) => {
-      const id = ri >= 0 ? String(a.rows[o.i][ri] ?? "").trim() : "";
-      const object = oi >= 0 ? String(a.rows[o.i][oi] ?? "").trim() : "";
-      return { i: o.i, object, thing: object || `#${id || o.i}`, name: o.name, kind: o.kind, t: o.t!, values: values.get(id) ?? [] };
-    });
-  }, [b, list, a, cols]);
-  const classes = useMemo(() => (b ? classesWithParts(b.plans, recs) : []), [b, recs]);
-  const cls = kind ?? (spec.kind && classes.some(([k]) => k === spec.kind) ? spec.kind : classes[0]?.[0] ?? "");
-  const defs = useMemo((): PartDef[] => (b && cls ? (planAt(b.plans, cls)?.defs ?? []).filter(records) : []), [b, cls]);
-  const mine = useMemo(() => recs.filter((o) => under(o.kind, cls)), [recs, cls]);
+  const values = useMemo(() => valuesByRecord(b?.rows ?? []), [b]);
+  const recs = useMemo(() => (b ? partRecs(a, cols, list, values) : []), [b, list, a, cols, values]);
   const v = view ?? spec.view;
+  // 平面図は、ほかのパネルで 1 件に絞られていても前後の記録を並べる: 絞り込む前の答えから
+  const full = v === "plan" && r?.base ? r.base : null;
+  const none = useMemo(() => ({ ...a, columns: [], rows: [] }), [a]);
+  const whole = useObs(p, full ?? none);
+  const wide = useMemo(() => (full ? partRecs(full, whole.cols, whole.list, values) : recs), [full, whole, values, recs]);
+  const focus = useMemo(() => {
+    if (v !== "plan") return null;
+    if (full) return new Set(recs.map((o) => o.key));
+    return p.link === "highlight" && r?.marked?.size ? new Set(recs.filter((o) => r.marked!.has(o.i)).map((o) => o.key)) : null;
+  }, [v, full, recs, p.link, r?.marked]);
+  const classes = useMemo(() => (b ? classesWithParts(b.plans, focus && !full ? recs.filter((o) => focus.has(o.key)) : recs) : []), [b, recs, focus, full]);
+  const cls = kind && classes.some(([k]) => k === kind) ? kind : (spec.kind && classes.some(([k]) => k === spec.kind) ? spec.kind : classes[0]?.[0] ?? "");
+  const inClass = useMemo(() => (v === "plan" ? wide.filter((o) => under(o.kind, cls)) : []), [v, wide, cls]);
+  const defs = useMemo((): PartDef[] => (b && cls ? classParts(b.plans, cls) : []), [b, cls]);
+  // 個体が自分の平面図を持つときだけ、対象物ごとの可動部を見る
+  const own = useMemo((): OwnParts | undefined => (b?.plans.members ? (o) => partsOf(b.plans, o) : undefined), [b]);
+  const mine = useMemo(() => recs.filter((o) => under(o.kind, cls)), [recs, cls]);
   if (problem) return <Note className="m-auto text-center">{problem}</Note>;
   if (!cols.record) return <Note className="m-auto text-center">記録 ID（OBS_ID）の列なし。可動部は記録 ID で記録と結ぶ</Note>;
   if (!b) return <Note className="m-auto text-center">{loading === "error" ? `可動部を読めない: ${book.error.value}` : "可動部を読み込み中…"}</Note>;
-  if (!classes.length) return <Note className="m-auto text-center">{b.note || "平面図に可動部のある分類の記録なし（分類体系の「可動部（平面図）」）"}</Note>;
+  if (!classes.length) return <Note className="m-auto text-center">{b.note || (r?.base ? "絞り込んだ中に、平面図に可動部のある分類の在の記録なし" : "平面図に可動部のある分類の記録なし（分類体系の「可動部（平面図）」）")}</Note>;
   const pick = (rows: number[], label: string, e: React.MouseEvent) => pickRows(p, r, rows, label, e.ctrlKey || e.metaKey || e.shiftKey);
   const front = frontOf(cls);
   return (
@@ -73,28 +93,30 @@ export function PartsBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
           {PARTS_VIEWS.map(([k, l]) => <ToggleGroupItem key={k} value={k} className="h-6 px-2 text-xs">{l}</ToggleGroupItem>)}
         </ToggleGroup>
       </div>
-      {v === "now" ? <NowTable p={p} recs={mine} defs={defs} start={start} end={end} front={front} r={r} onPick={pick} />
-        : v === "trend" ? <Board recs={mine} defs={defs} part={partId ?? spec.part} setPart={setPartId} unit={unit ?? spec.unit} setUnit={setUnit} start={start} end={end} onPick={pick} />
-          : <Changes p={p} recs={mine} defs={defs} start={start} end={end} r={r} onPick={pick} />}
+      {v === "plan" ? <PlanBody key={cls} p={p} r={r} plans={b.plans} recs={inClass} focus={focus} start={start} end={end} column={cols.record} />
+        : v === "now" ? <NowTable p={p} recs={mine} defs={defs} own={own} start={start} end={end} front={front} r={r} onPick={pick} />
+          : v === "trend" ? <Board recs={mine} defs={defs} own={own} part={partId ?? spec.part} setPart={setPartId} unit={unit ?? spec.unit} setUnit={setUnit} start={start} end={end} onPick={pick} />
+            : <Changes p={p} recs={mine} defs={defs} own={own} start={start} end={end} r={r} onPick={pick} />}
     </div>
   );
 }
 
-function Chip({ d, v, front }: { d: PartDef; v: PartValue | undefined; front: string }) {
-  if (!v) return <span className="text-muted-foreground">—</span>;
+function Chip({ d, v, front, lacks }: { d: PartDef; v: PartValue | undefined; front: string; lacks?: boolean }) {
+  // MIKAGE の「可動部の状態」と同じ: 記録なしと、その対象物にない部品（—）を分ける
+  if (!v) return <span className="text-muted-foreground">{lacks ? "—" : UNSAID}</span>;
   const color = v.state ? colorOf(d, v.state) : undefined;
   return (
     <span className="inline-flex items-center gap-1 whitespace-nowrap">
       {color ? <span className="inline-block size-2.5 shrink-0 rounded-sm" style={{ background: color }} /> : null}
-      {[v.state, v.angle !== null ? angleText(v.angle, front) : "", v.value !== null ? valueText({ ...v, state: "", angle: null }, d) : ""].filter(Boolean).join("・")}
+      {[v.state, posText(v.pos, d), v.angle !== null ? angleText(v.angle, front) : "", v.value !== null ? valueText({ ...v, state: "", angle: null, pos: null }, d) : ""].filter(Boolean).join("・")}
     </span>
   );
 }
 
-function NowTable({ p, recs, defs, start, end, front, r, onPick }: {
-  p: Panel; recs: PartRec[]; defs: PartDef[]; start: number | null; end: number | null; front: string; r?: st.PanelResult; onPick: (rows: number[], label: string, e: React.MouseEvent) => void;
+function NowTable({ p, recs, defs, own, start, end, front, r, onPick }: {
+  p: Panel; recs: PartRec[]; defs: PartDef[]; own?: OwnParts; start: number | null; end: number | null; front: string; r?: st.PanelResult; onPick: (rows: number[], label: string, e: React.MouseEvent) => void;
 }) {
-  const rows = useMemo(() => nowTable(recs, defs, start, end), [recs, defs, start, end]);
+  const rows = useMemo(() => nowTable(recs, defs, start, end, TURN, own), [recs, defs, own, start, end]);
   if (!rows.length) return <Note className="m-auto text-center">{p.empty || "期間の中にこの分類の記録なし"}</Note>;
   return (
     <div className="min-h-0 flex-1 overflow-auto rounded border">
@@ -115,9 +137,9 @@ function NowTable({ p, recs, defs, start, end, front, r, onPick }: {
               {defs.map((d) => {
                 const ch = x.changes.get(d.id);
                 return (
-                  <td key={d.id} className="border-b px-2 py-0.5" title={ch ? `前の記録から ${ch}` : undefined}>
+                  <td key={d.id} className="border-b px-2 py-0.5" title={ch ? `前の記録から ${ch}` : x.lacks.has(d.id) ? "この対象物にない部品（個体の平面図）" : undefined}>
                     <span className="inline-flex items-center gap-1">
-                      <Chip d={d} v={x.values.get(d.id)} front={front} />
+                      <Chip d={x.parts.get(d.id) ?? d} v={x.values.get(d.id)} front={front} lacks={x.lacks.has(d.id)} />
                       {ch ? <span className="partChanged text-destructive" aria-label={`変わった: ${ch}`}>●</span> : null}
                     </span>
                   </td>
@@ -131,12 +153,13 @@ function NowTable({ p, recs, defs, start, end, front, r, onPick }: {
   );
 }
 
-function Board({ recs, defs, part, setPart, unit, setUnit, start, end, onPick }: {
-  recs: PartRec[]; defs: PartDef[]; part: string; setPart: (id: string) => void; unit: PartsUnit; setUnit: (u: PartsUnit) => void;
+function Board({ recs: all, defs, own, part, setPart, unit, setUnit, start, end, onPick }: {
+  recs: PartRec[]; defs: PartDef[]; own?: OwnParts; part: string; setPart: (id: string) => void; unit: PartsUnit; setUnit: (u: PartsUnit) => void;
   start: number | null; end: number | null; onPick: (rows: number[], label: string, e: React.MouseEvent) => void;
 }) {
   const withStates = defs.filter((d) => d.states.length);
   const d = withStates.find((x) => x.id === part) ?? withStates[0] ?? defs[0];
+  const recs = useMemo(() => (d ? having(all, d, own) : all), [all, d, own]);
   const board = useMemo(() => (d ? partBoard(recs, d, unit, start, end) : null), [recs, d, unit, start, end]);
   if (!d || !board) return <Note className="m-auto text-center">状態のある可動部なし</Note>;
   const n = board.starts.length;
@@ -200,10 +223,10 @@ function Board({ recs, defs, part, setPart, unit, setUnit, start, end, onPick }:
   );
 }
 
-function Changes({ p, recs, defs, start, end, r, onPick }: {
-  p: Panel; recs: PartRec[]; defs: PartDef[]; start: number | null; end: number | null; r?: st.PanelResult; onPick: (rows: number[], label: string, e: React.MouseEvent) => void;
+function Changes({ p, recs, defs, own, start, end, r, onPick }: {
+  p: Panel; recs: PartRec[]; defs: PartDef[]; own?: OwnParts; start: number | null; end: number | null; r?: st.PanelResult; onPick: (rows: number[], label: string, e: React.MouseEvent) => void;
 }) {
-  const list = useMemo(() => partChanges(recs.filter((o) => end === null || o.t <= end), defs, start), [recs, defs, start, end]);
+  const list = useMemo(() => partChanges(recs.filter((o) => end === null || o.t <= end), defs, start, TURN, own), [recs, defs, own, start, end]);
   if (!list.length) return <Note className="m-auto text-center">{p.empty || "期間の中に可動部の変わった記録なし"}</Note>;
   return (
     <div className="min-h-0 flex-1 overflow-auto rounded border">

@@ -5,8 +5,9 @@
 // - 高さを持たない形（2D と同じ見た目の面・線・画像の範囲）は、背景地図の絵の上に描いて貼る（Drape）。選択が変わったら上の絵だけ描き直す。
 // - 縁の隙間は、下へ伸ばした縁（スカート）で隠す。高さの強調は場面の側（z の倍率）で掛けるので、ここは海抜 m のまま。
 import * as THREE from "three";
-import { WORLD } from "../map/world";
-import { type Frame, HALF, tileBox, toLocal } from "./frame";
+import { type Frame, tileBox, toLocal } from "./frame";
+import { type Screen, rounded } from "./gl";
+import { type Bend, R, type V3, bend, bendOf, horizonAngle, strike, unbend, upAt } from "./globe";
 import { type Heights, N, heightIn } from "./heights";
 import { type Painter, TILE_PX } from "./painter";
 
@@ -22,6 +23,8 @@ const STEP = 3;
 const KEEP = 80;
 /** 1 コマで貼り直す時間の上限（ms）。 */
 const DRAPE_MS = 14;
+/** 極の代わりの縦の位置（Web メルカトル。緯度 89.99° あたり）。 */
+const POLE = 9 * R;
 
 type Box = [number, number, number, number];
 
@@ -75,6 +78,8 @@ class Tile {
   h: Float32Array | null = null;
   low = 0;
   top = 800;
+  /** 一度読んで、標高の範囲が分かっている（消しても覚えておく。親の広い範囲に戻すと、見える → 読む → 見えない → 消す をくり返す）。 */
+  known = false;
   base: HTMLCanvasElement | null = null;
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial> | null = null;
   patches = new Map<string, THREE.Mesh>();
@@ -85,6 +90,10 @@ class Tile {
   x0 = 0;
   y1 = 0;
   size = 0;
+  /** 地面での 1 辺の長さ（m。範囲の中でいちばん赤道に近い所）。 */
+  span = 0;
+  /** 球の上で囲む箱・真ん中の真上の向き・真ん中からの広がり（角度）。標高の範囲・強調が変わったら作り直す。 */
+  round: { key: string; box: THREE.Box3; up: V3; wide: number } | null = null;
   readonly box: Box;
   constructor(readonly z: number, readonly x: number, readonly y: number, readonly parent: Tile | null, f: Frame) {
     this.box = tileBox(z, x, y);
@@ -94,6 +103,9 @@ class Tile {
   seat(f: Frame): void {
     [this.x0, this.y1] = toLocal(f, this.box[0], this.box[3]);
     this.size = (this.box[2] - this.box[0]) * f.k;
+    const near = this.box[1] < 0 && this.box[3] > 0 ? 0 : Math.min(Math.abs(this.box[1]), Math.abs(this.box[3]));
+    this.span = (this.box[2] - this.box[0]) / Math.cosh(near / R);
+    this.round = null;
     for (const m of [this.mesh, ...this.patches.values()]) this.place(m);
   }
 
@@ -130,14 +142,14 @@ class Tile {
 
 export class Terrain {
   readonly group = new THREE.Group();
-  private roots: Tile[] = [];
+  private root: Tile;
+  private bend: Bend;
   private ready = new Set<Tile>();
   private tick = 0;
   private version = 0;
   private wetted = false;
   private gone = false;
   private drape: Drape | null = null;
-  private ray = new THREE.Vector3();
   /** 描いたタイルの数・まだ読んでいる数。 */
   shown = 0;
   loading = 0;
@@ -145,36 +157,23 @@ export class Terrain {
   /**
    * changed: 描き直してほしい（loaded: タイルが読めたので。急がない）。grounded: 新しい標高が入った（地面に立つものを置き直す）。
    */
-  constructor(private frame: Frame, private heights: Heights | null, private painter: Painter, private renderer: THREE.WebGLRenderer, private changed: (loaded?: boolean) => void, private grounded: () => void) {
-    this.plant();
-  }
-
-  private plant(): void {
-    const at = Math.floor((this.frame.x + HALF) / WORLD);
-    this.roots = [at - 1, at, at + 1].map((x) => new Tile(0, x, 0, null, this.frame));
+  constructor(private frame: Frame, private heights: Heights | null, private painter: Painter, private renderer: THREE.WebGLRenderer, private screen: Screen, private changed: (loaded?: boolean) => void, private grounded: () => void) {
+    this.bend = bendOf(frame);
+    this.root = new Tile(0, 0, 0, null, frame);
   }
 
   /** 真ん中を取り直す（タイルはそのまま使う）。 */
   setFrame(f: Frame): void {
     this.frame = f;
-    const at = Math.floor((f.x + HALF) / WORLD);
-    if (this.roots[1].x !== at) {
-      const old = new Map(this.roots.map((r) => [r.x, r]));
-      this.roots = [at - 1, at, at + 1].map((x) => {
-        const kept = old.get(x);
-        old.delete(x);
-        return kept ?? new Tile(0, x, 0, null, f);
-      });
-      for (const r of old.values()) this.walk(r, (t) => this.forget(t));
-    }
-    for (const r of this.roots) this.walk(r, (t) => t.seat(f));
+    this.bend = bendOf(f);
+    this.walk(this.root, (t) => t.seat(f));
   }
 
   /** 背景地図を変えた: 絵を描き直す（標高は覚えているものを使う）。 */
   setPainter(p: Painter): void {
     this.painter = p;
-    for (const r of this.roots) this.walk(r, (t) => this.forget(t));
-    this.plant();
+    this.walk(this.root, (t) => this.forget(t));
+    this.root = new Tile(0, 0, 0, null, this.frame);
     this.changed();
   }
 
@@ -199,22 +198,28 @@ export class Terrain {
     this.tick++;
     const f = heightPx / (2 * Math.tan((cam.fov * Math.PI) / 360));
     const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-    const box = new THREE.Box3();
     const p = cam.position;
-    const high = p.z - (this.zAt(p.x, p.y) ?? 0) * exaggeration;
+    const eye = unbend(this.bend, [p.x, p.y, p.z]);
+    const far = R + eye[2];
+    const over_ = new THREE.Vector3(p.x, p.y, p.z + R).divideScalar(far);
     for (const m of this.group.children) m.visible = false;
     this.shown = this.loading = 0;
     const wet: Tile[] = [];
 
-    const sees = (t: Tile): boolean => {
-      const skirt = t.size * 0.02;
-      box.min.set(t.x0, t.y1 - t.size, (t.low - skirt) * exaggeration);
-      box.max.set(t.x0 + t.size, t.y1, t.top * exaggeration);
-      return frustum.intersectsBox(box);
+    /** 地球の中心で見た、カメラの真下からタイルのいちばん近い所までの角度。 */
+    const angle = (t: Tile): number => {
+      const { up, wide } = this.roundOf(t, exaggeration);
+      return Math.max(0, Math.acos(Math.max(-1, Math.min(1, over_.x * up[0] + over_.y * up[1] + over_.z * up[2]))) - wide);
     };
-    const away = (t: Tile): number => Math.max(1, Math.hypot(
-      Math.max(0, t.x0 - p.x, p.x - t.x0 - t.size), Math.max(0, t.y1 - t.size - p.y, p.y - t.y1), Math.max(0, p.z - t.top * exaggeration),
-    ));
+    const sees = (t: Tile): boolean => frustum.intersectsBox(this.roundOf(t, exaggeration).box) && angle(t) <= horizonAngle(eye[2], Math.max(0, t.top) * exaggeration);
+    const away = (t: Tile): [number, number] => {
+      const a = angle(t);
+      const s = Math.sin(a / 2);
+      const round = Math.sqrt(eye[2] * eye[2] + 4 * R * far * s * s);
+      const dist = Math.max(1, round - Math.max(0, t.top) * exaggeration, this.roundOf(t, exaggeration).box.distanceToPoint(p));
+      // 地面から見上げたカメラの高さ（sin）
+      return [dist, (eye[2] - 2 * far * s * s) / Math.max(1, round)];
+    };
     const draw = (t: Tile, m: THREE.Object3D): void => {
       m.visible = true;
       this.shown++;
@@ -223,11 +228,11 @@ export class Terrain {
     };
     const visit = (t: Tile, over: Tile | null): void => {
       if (!sees(t)) return;
-      const dist = away(t);
-      const slant = Math.sqrt(Math.max(FLATTEST, Math.min(1, high / dist)));
-      if (t.z < DEEPEST && ((t.size / TILE_PX) * f * slant) / dist > COARSE_PX) {
+      const [dist, rise] = away(t);
+      const slant = Math.sqrt(Math.max(FLATTEST, Math.min(1, rise)));
+      if (t.z < DEEPEST && ((t.span / TILE_PX) * f * slant) / dist > COARSE_PX) {
         t.kids ??= [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => new Tile(t.z + 1, t.x * 2 + a, t.y * 2 + b, t, this.frame));
-        for (const k of t.kids) if (k.state !== "ready") [k.low, k.top] = [t.low, t.top];
+        for (const k of t.kids) if (!k.known) [k.low, k.top] = [t.low, t.top];
         for (const k of t.kids) visit(k, t.state === "ready" ? t : over);
         return;
       }
@@ -246,9 +251,34 @@ export class Terrain {
         if (c && c.state !== "ready") this.want(c, dist);
       }
     };
-    for (const r of this.roots) visit(r, null);
+    visit(this.root, null);
     this.dress(wet);
     this.trim();
+  }
+
+  /** タイルを球の上で囲む箱（格子の点を曲げて、間のふくらみを足す）。 */
+  private roundOf(t: Tile, exaggeration: number): NonNullable<Tile["round"]> {
+    const key = `${t.low}|${t.top}|${exaggeration}`;
+    if (t.round?.key === key) return t.round;
+    const n = t.z < 3 ? 8 : t.z < 6 ? 4 : 2;
+    const box = new THREE.Box3();
+    const at = new THREE.Vector3();
+    const [cx, cy] = [t.x0 + t.size / 2, t.y1 - t.size / 2];
+    const up = upAt(this.bend, cx, cy);
+    let least = 1;
+    for (let i = 0; i <= n; i++) {
+      for (let j = 0; j <= n; j++) {
+        const [x, y] = [t.x0 + (t.size * i) / n, t.y1 - (t.size * j) / n];
+        for (const z of [(t.low - t.size * 0.02) * exaggeration, t.top * exaggeration]) box.expandByPoint(at.set(...bend(this.bend, x, y, z)));
+        const u = upAt(this.bend, x, y);
+        least = Math.min(least, up[0] * u[0] + up[1] * u[1] + up[2] * u[2]);
+      }
+    }
+    // 極のタイルは、極まで
+    if (t.y === 0 || t.y === 2 ** t.z - 1) box.expandByPoint(at.set(...bend(this.bend, cx, (t.y === 0 ? 1 : -1) * POLE * this.frame.k - this.frame.y * this.frame.k, 0)));
+    const step = t.span / R / n;
+    box.expandByScalar(R * (1 - Math.cos(Math.min(Math.PI, step) / 2)) * 1.5);
+    return (t.round = { key, box, up, wide: t.z < 2 ? Math.PI : Math.acos(Math.max(-1, least)) + (t.y === 0 || t.y === 2 ** t.z - 1 ? 0.09 : 0) });
   }
 
   private want(t: Tile, rank: number): void {
@@ -293,8 +323,13 @@ export class Terrain {
     const skirt = t.size * 0.02;
     // スカートの裾は少し外へ（となりのタイルとの 1 画素の隙間から背景が見えないように）
     const out = (v: number): number => (v === 0 ? -0.004 : v === M ? 0.004 : 0);
+    // いちばん北・南のタイルの縁は、極まで伸ばして穴をふさぐ（背景地図は緯度 85° まで）
+    const [north, south] = [t.y === 0, t.y === 2 ** t.z - 1];
+    const wide = t.box[2] - t.box[0];
     eachVertex((k, i, j, down) => {
-      pos.set(down ? [i / M + out(i), -j / M - out(j), at(i, j) - skirt] : [i / M, -j / M, at(i, j)], k * 3);
+      const e = Math.floor((k - N * N) / N);
+      if (down && ((e === 0 && north) || (e === 2 && south))) pos.set([i / M, north && e === 0 ? (POLE - t.box[3]) / wide : -(t.box[3] + POLE) / wide, 0], k * 3);
+      else pos.set(down ? [i / M + out(i), -j / M - out(j), at(i, j) - skirt] : [i / M, -j / M, at(i, j)], k * 3);
       const gx = ((at(i + 1, j) - at(i - 1, j)) * M) / (Math.min(M, i + 1) - Math.max(0, i - 1));
       const gy = ((at(i, j - 1) - at(i, j + 1)) * M) / (Math.min(M, j + 1) - Math.max(0, j - 1));
       const l = Math.hypot(gx, gy, 1);
@@ -308,9 +343,10 @@ export class Terrain {
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-    t.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map }));
+    t.mesh = new THREE.Mesh(g, rounded(new THREE.MeshLambertMaterial({ map }), this.screen));
     this.settle(t, t.mesh);
     [t.base, t.h, t.low, t.top, t.state] = [canvas, h, lo, hi, "ready"];
+    t.known = true;
     this.ready.add(t);
   }
 
@@ -406,29 +442,37 @@ export class Terrain {
 
   /** 場面の点（x・y）の下の地面の高さ（海抜 m。読めている中でいちばん細かいタイルから。まだなら null）。 */
   zAt(x: number, y: number): number | null {
-    let t = this.roots.find((r) => x >= r.x0 && x < r.x0 + r.size && y <= r.y1 && y > r.y1 - r.size) ?? null;
+    // 経度はひと回りの中へ
+    const x0 = this.root.x0;
+    x = x0 + ((((x - x0) % this.root.size) + this.root.size) % this.root.size);
+    let t: Tile | null = this.root;
     let best: Tile | null = null;
     while (t) {
       if (t.state === "ready") best = t;
       if (!t.kids) break;
-      const half = t.size / 2;
+      const half: number = t.size / 2;
       t = t.kids[(x >= t.x0 + half ? 1 : 0) + (y <= t.y1 - half ? 2 : 0)];
     }
     return best ? heightIn(best.h!, ((x - best.x0) / best.size) * M, ((best.y1 - y) / best.size) * M) : null;
   }
 
-  /** 視線が地面に当たる所（場面の座標。z は強調した高さ）。当たらなければ null。 */
-  hit(ray: THREE.Ray, exaggeration: number, far: number): THREE.Vector3 | null {
+  /** 視線が地面に当たる所（平らな場面の座標。z は強調した高さ）と、そこまでの長さ。当たらなければ null。 */
+  hit(ray: THREE.Ray, exaggeration: number): { x: number; y: number; z: number; t: number } | null {
+    const [o, d]: V3[] = [[ray.origin.x, ray.origin.y, ray.origin.z], [ray.direction.x, ray.direction.y, ray.direction.z]];
+    const at = (t: number): V3 => unbend(this.bend, [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t]);
     const above = (t: number): number => {
-      ray.at(t, this.ray);
-      return this.ray.z - (this.zAt(this.ray.x, this.ray.y) ?? 0) * exaggeration;
+      const [x, y, z] = at(t);
+      return z - (this.zAt(x, y) ?? 0) * exaggeration;
     };
-    let t = 0;
-    let gap = above(0);
+    // いちばん高い山より上は飛ばす
+    const roof = Math.max(0, this.root.top, 9000) * exaggeration;
+    let t = o[2] > roof ? strike(o, d, roof) ?? -1 : 0;
+    if (t < 0) return null;
+    let gap = above(t);
     if (gap < 0) return null;
-    for (let i = 0; i < 600 && t < far; i++) {
+    for (let i = 0; i < 600; i++) {
       // 地面までの高さに合わせて進む（近いほど細かく）
-      const next = t + Math.max(0.5, t * 0.002, gap * 0.4);
+      const next = t + Math.max(0.5, t * 0.0005, gap * 0.4);
       const g = above(next);
       if (g <= 0) {
         let [a, b] = [t, next];
@@ -437,8 +481,10 @@ export class Terrain {
           if (above(mid) > 0) a = mid;
           else b = mid;
         }
-        return ray.at(b, new THREE.Vector3());
+        const [x, y] = at(b);
+        return { x, y, z: (this.zAt(x, y) ?? 0) * exaggeration, t: b };
       }
+      if (g > gap && g > roof) return null;
       [t, gap] = [next, g];
     }
     return null;
@@ -446,7 +492,7 @@ export class Terrain {
 
   dispose(): void {
     this.gone = true;
-    for (const r of this.roots) this.walk(r, (t) => this.forget(t));
+    this.walk(this.root, (t) => this.forget(t));
   }
 }
 

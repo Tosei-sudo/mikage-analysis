@@ -228,9 +228,9 @@ export function satelliteNowMap(id: string, data: string, at: [number, number, n
   };
 }
 
-/** 軌道の 3D マップの、軌道の先の長さ（分）と、はじめの見え方（日本の南の空から世界を見渡す）。高さは広さに比べて薄いので強調する。 */
+/** 軌道の 3D マップの、軌道の先の長さ（分）と、はじめの見え方（日本の側から地球の全体。高さは実際の比率）。 */
 const ORBIT_MINUTES = 60;
-const ORBIT_VIEW: Map3dOpts = { flat: true, up: 3, view: { lon: 137, lat: 8, dist: 34_000_000, az: 0, el: 48 } };
+const ORBIT_VIEW: Map3dOpts = { flat: true, view: { lon: 138, lat: 20, dist: 21_500_000, az: 0, el: 90 } };
 /** 3D マップ「先 60 分の軌道」: 衛星の今の位置と、今から 60 分の軌道を高度のとおりに。種別の色・障害の色・絞り方は「衛星の位置」と同じ。 */
 export function orbitMap(id: string, data: string, at: [number, number, number, number]): Panel {
   const d = q(data);
@@ -245,7 +245,7 @@ export function orbitMap(id: string, data: string, at: [number, number, number, 
     data, link: "filter", tick: 60, map: [{ ...satLayer(`先 ${ORBIT_MINUTES} 分の軌道`, "area"), height: high("none") }],
     text: `SELECT ${cols}, SAT_TRACK(${TLE}, 0, ${ORBIT_MINUTES}) AS "SHAPE" FROM ${d}`,
     layers: [now], rules: SAT_RULES(false), mapOpts: { popup: true, legend: false, follow: false }, map3d: ORBIT_VIEW,
-    note: `衛星カタログの TLE から計算。高さは衛星の今の高度（見やすいように ${ORBIT_VIEW.up} 倍）、縦線は真下の点まで`,
+    note: `衛星カタログの TLE から計算。高さは衛星の今の高度、縦線は真下の点まで。地球の裏側の衛星は、ドラッグで地球を回すと見える`,
   });
 }
 
