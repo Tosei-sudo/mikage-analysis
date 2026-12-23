@@ -197,7 +197,7 @@ export function MapOptsFields({ p, set }: { p: Panel; set: Set }) {
   const o = p.mapOpts ?? MAP_OPTS;
   const tall = p.kind === "map3d";
   return (
-    <FieldRow label={tall ? "3D マップ" : "地図"} note={tall ? <>ドラッグで移動・右ドラッグで回転・ホイールで拡大縮小。はじめの見え方は、編集中にパネルのメニュー（山の印）から{demNote(demNow()) ? <>。{demNote(demNow())}</> : null}</> : undefined}>
+    <FieldRow label={tall ? "3D マップ" : "地図"} note={tall ? <>ドラッグで移動・右ドラッグで回転・ホイールで拡大縮小（引くと地球儀）。はじめの見え方は、編集中にパネルのメニュー（山の印）から{demNote(demNow()) ? <>。{demNote(demNow())}</> : null}</> : undefined}>
       <Check checked={o.popup} onChange={(v) => set({ mapOpts: { ...o, popup: v } })}>押すと記録の属性を表示</Check>
       <Check checked={o.legend} onChange={(v) => set({ mapOpts: { ...o, legend: v } })}>凡例を表示</Check>
       {tall ? null : <Check checked={Boolean(o.scale)} onChange={(v) => set({ mapOpts: { ...o, scale: v } })}>縮尺を表示</Check>}

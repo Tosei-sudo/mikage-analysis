@@ -18,6 +18,7 @@ import { pointIcon } from "../map/point-icon";
 import { Styles, colorsOf, ink, recordStyle, rgba, surface } from "../map/record-style";
 import type { LayerSpec } from "../map/spec";
 import { WORLD } from "../map/world";
+import { leastOf, mostOf } from "../many";
 import { type Draped, type DrapedLayer, drapedLayer } from "./drape";
 import { type Frame, toLocal } from "./frame";
 import { Faces, type P3, type Seg, area, curtain, split, cross, partsOf } from "./forms";
@@ -30,6 +31,11 @@ import type { Project, Tag } from "./tags";
 const UNDER = 1000;
 /** 地面からの高さで置く線を分ける長さ（m）と、線の束の区切りの上限。 */
 const STEP_M = 30;
+/** 長い線を分ける長さ（m。地球の丸みに沿うように）。 */
+const ROUND_M = 50_000;
+/** 広い面を分ける三角形の辺（m）と、1 つの面をいくつまでに分けるか（端から端まで）。 */
+const FACE_M = 100_000;
+const FACE_STEPS = 48;
 const MOST_STEPS = 200_000;
 
 export interface Stage {
@@ -39,6 +45,9 @@ export interface Stage {
   screen: Screen;
   sheet: Sheet;
   frame: () => Frame;
+  /** 場面の点（z は海抜 m）→ 球の上（高さの強調も掛ける）。版は、変わったら曲げ直す。 */
+  bend: (x: number, y: number, z: number) => P3;
+  version: () => string;
   /** 場面の点の下の地面（海抜 m。まだなら null）。 */
   ground: (x: number, y: number) => number | null;
   changed: () => void;
@@ -153,6 +162,7 @@ class Layer3d {
   private raise(): void {
     this.segs = [];
     this.solid = new Faces();
+    this.bent = null;
     const most = Math.max(4, Math.min(400, Math.floor(MOST_STEPS / Math.max(1, this.forms.length))));
     const ground = (x: number, y: number) => this.st.ground(x, y) ?? 0;
     const bottom = (p: P3) => Math.min(ground(p[0], p[1]), p[2]) - UNDER;
@@ -162,7 +172,7 @@ class Layer3d {
       const parts = partsOf(g, r.z, (x, y, lead) => this.at(x, y, lead));
       if (kindOf(g.getType()) === "line") {
         for (const [raw] of parts) {
-          const line = r.base === "ground" ? split(raw, STEP_M, most).map(([x, y, z]): P3 => [x, y, z + ground(x, y)]) : raw;
+          const line = r.base === "ground" ? split(raw, STEP_M, most).map(([x, y, z]): P3 => [x, y, z + ground(x, y)]) : split(raw, ROUND_M, most);
           for (let i = 1; i < line.length; i++) this.segs.push({ a: line[i - 1], b: line[i], owner, role: "line" });
           if (r.drop === "wall") curtain(this.solid, line, bottom, r.fade, owner);
           if (r.drop === "posts") for (const [x, y, z] of raw) {
@@ -175,14 +185,15 @@ class Layer3d {
       for (const rings of parts) {
         // 「地面から」の面は、真ん中の地面からの平らな高さに
         const lift = r.base === "ground" ? ground(...middle(rings[0])) : 0;
-        const up = lift ? rings.map((ring) => ring.map(([x, y, z]): P3 => [x, y, z + lift])) : rings;
-        area(this.solid, this.segs, up, { thick: r.thick, bottom: r.drop === "wall" ? bottom : null, fade: r.fade, owner });
+        const up = rings.map((ring) => split(lift ? ring.map(([x, y, z]): P3 => [x, y, z + lift]) : ring, ROUND_M, most));
+        const wide = Math.max(...[0, 1].map((k) => mostOf(up[0], (p) => p[k]) - leastOf(up[0], (p) => p[k])));
+        area(this.solid, this.segs, up, { thick: r.thick, bottom: r.drop === "wall" ? bottom : null, fade: r.fade, owner, most: Math.max(FACE_M, wide / FACE_STEPS) });
       }
     });
     this.lines?.dispose();
     this.faces?.dispose();
     this.lines = this.segs.length ? new LineSet(this.segs.length, this.st.screen) : null;
-    this.faces = this.solid.at.length ? new FaceSet(this.solid.at) : null;
+    this.faces = this.solid.at.length ? new FaceSet(this.solid.at, this.st.screen) : null;
     if (this.lines) {
       this.segs.forEach((s, i) => {
         this.lines!.a.set(s.a, i * 3);
@@ -352,7 +363,7 @@ class Layer3d {
   }
 
   /** 画面の点の記録: 印・線（画面の距離が近いもの）。 */
-  near(px: number, py: number, project: Project, lift: number): { row: number; d: number } | null {
+  near(px: number, py: number, project: Project, lift: (x: number, y: number) => number): { row: number; d: number } | null {
     let best: { row: number; d: number } | null = null;
     const take = (row: number, d: number) => {
       if (!best || d < best.d) best = { row, d };
@@ -361,7 +372,7 @@ class Layer3d {
       const { at, look } = this.markSet;
       this.marks.forEach((m, i) => {
         const p = project(at[i * 3], at[i * 3 + 1], at[i * 3 + 2]);
-        if (p && Math.hypot(p[0] - px, p[1] - look[i * 3 + 2] * lift - py) <= Math.max(5, look[i * 3] - 2)) take(m.item.row, p[2]);
+        if (p && Math.hypot(p[0] - px, p[1] - look[i * 3 + 2] * lift(m.x, m.y) - py) <= Math.max(5, look[i * 3] - 2)) take(m.item.row, p[2]);
       });
     }
     this.segs.forEach((s) => {
@@ -375,15 +386,30 @@ class Layer3d {
     return best;
   }
 
-  /** 視線が当たる幕・立体（o から d の向き。場面の座標で、z は海抜 m）。t は視線の長さの割合。 */
+  /** 視線が当たる幕・立体（球の上の座標で、o から単位の向き d）。t は視線の長さ（m）。 */
   through(o: P3, d: P3): { row: number; t: number } | null {
-    const { at, owner } = this.solid;
+    const { owner } = this.solid;
+    if (!owner.length) return null;
+    const at = this.bentFaces();
     let [best, row] = [Infinity, -1];
     for (let i = 0; i < at.length; i += 9) {
       const t = cross(o, d, at, i);
       if (t < best) [best, row] = [t, this.forms[owner[i / 3]].row];
     }
     return row < 0 ? null : { row, t: best };
+  }
+
+  private bent: { key: string; at: Float64Array } | null = null;
+  /** 幕・立体の三角形を球の上に置いたもの（押した所を調べるとき）。 */
+  private bentFaces(): Float64Array {
+    const key = this.st.version();
+    if (this.bent?.key !== key) {
+      const { at } = this.solid;
+      const out = new Float64Array(at.length);
+      for (let i = 0; i < at.length; i += 3) out.set(this.st.bend(at[i], at[i + 1], at[i + 2]), i);
+      this.bent = { key, at: out };
+    }
+    return this.bent.at;
   }
 
   /** 色分けした層の、行ごとの色（色を決める列・色の決まりのない層は空）。 */
@@ -596,7 +622,7 @@ export class Layers3d {
   }
 
   /** 画面の点の印・線（d は奥行き m）。 */
-  near(px: number, py: number, project: Project, lift: number): (Hit & { d: number }) | null {
+  near(px: number, py: number, project: Project, lift: (x: number, y: number) => number): (Hit & { d: number }) | null {
     let best: (Hit & { d: number }) | null = null;
     for (const [key, l] of this.layers()) {
       const got = l.near(px, py, project, lift);
@@ -604,7 +630,7 @@ export class Layers3d {
     }
     return best;
   }
-  /** 視線が当たる幕・立体。 */
+  /** 視線が当たる幕・立体（球の上の座標。t は視線の長さ m）。 */
   through(o: P3, d: P3): (Hit & { t: number }) | null {
     let best: (Hit & { t: number }) | null = null;
     for (const [key, l] of this.layers()) {

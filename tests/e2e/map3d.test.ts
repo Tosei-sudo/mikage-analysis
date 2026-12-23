@@ -167,13 +167,115 @@ describe("標高と背景地図", () => {
     await p.close();
   });
 
-  it("dem がなければ平らな地面（理由はメニューと設定の欄）", async () => {
+  it("dem がなければ起伏のない地面（理由はメニューと設定の欄）", async () => {
     const p = await open("");
     await show(p, [panel(LINE)]);
     expect(await scene(p, "groundAt", PEAK.lon, PEAK.lat)).toBe(0);
     await p.getByRole("button", { name: "高さの強調・背景地図" }).click();
-    await expect(p.getByText("標高なし（設定ファイルの dem が未設定）: 平らな地面").count()).resolves.toBe(1);
+    await expect(p.getByText("標高なし（設定ファイルの dem が未設定）: 起伏のない地面").count()).resolves.toBe(1);
     await p.close();
+  });
+});
+
+describe("地球儀", () => {
+  const HOME = { lon: 138, lat: 20, dist: 18_000_000, az: 0, el: 90 };
+  const POINTS = [["東京", 139.75, 35.68], ["シドニー", 151.2, -33.87], ["リオ", -43.2, -22.9]].map(([n, x, y]) => `SELECT '${n}' AS 名前, 'POINT (${x} ${y})' AS SHAPE`).join(" UNION ALL ");
+  /** 場面の画素の色。 */
+  const colorAt = (x: number, y: number) => page.evaluate(([x, y]) => {
+    const c = document.querySelector("section[data-panel=m] .map3dCanvas") as HTMLCanvasElement;
+    const k = c.width / c.clientWidth;
+    const t = document.createElement("canvas");
+    [t.width, t.height] = [c.width, c.height];
+    const g = t.getContext("2d")!;
+    g.drawImage(c, 0, 0);
+    return [...g.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data].slice(0, 3);
+  }, [x, y]);
+  const far = (a: number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+  it("引くと丸い地球の全体。極に穴はなく、まわりは宇宙の色。裏側の記録は出さず、押しても選ばない", async () => {
+    await show(page, [panel(POINTS, { map: [spec({ draw: "point", label: { text: "{名前}" } })], map3d: { flat: true, view: HOME }, mapOpts: { popup: true, legend: false, base: "blue" } })]);
+    const b = (await page.locator(MAP).boundingBox())!;
+    const mid = [b.width / 2, b.height / 2];
+    expect(far(await colorAt(mid[0], mid[1]), COLORS.blue)).toBeLessThan(40);
+    for (const [x, y] of [[4, b.height - 40], [b.width - 4, b.height - 40]]) expect(far(await colorAt(x, y), [13, 24, 40])).toBeLessThan(25);
+    expect((await scene<Any>(page, "state")).labels.sort()).toEqual(["シドニー", "東京"]);
+    // 裏側の記録の所（球の上では、地球の手前の海）
+    const back = await scene<[number, number]>(page, "pixelOf", -43.2, -22.9);
+    expect(far(await colorAt(...back), COLORS.blue)).toBeLessThan(60);
+    await page.mouse.click(b.x + back[0], b.y + back[1]);
+    await page.waitForTimeout(300);
+    expect(await page.locator(`${PANEL} .mapPopup`).count()).toBe(0);
+    await press(page, 151.2, -33.87);
+    await page.locator(`${PANEL} .mapPopup`).waitFor();
+    expect(await page.locator(`${PANEL} .mapPopup`).innerText()).toContain("シドニー");
+    // 北極・南極の真上から
+    for (const lat of [85, -85]) {
+      await page.evaluate((v) => (window as Any).__analysis.open3d.get("m").place(v), { ...HOME, lat });
+      await settle(page);
+      const [x, y] = await scene<[number, number]>(page, "pixelOf", 0, lat > 0 ? 89.9 : -89.9);
+      expect(far(await colorAt(x, y), COLORS.blue)).toBeLessThan(40);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  it("つかんだ所が、ドラッグで指について来る（北は上のまま）。ホイールは指した所へ寄る", async () => {
+    const b = (await page.locator(MAP).boundingBox())!;
+    /** 画面の点の下の経度・緯度。 */
+    const under = (x: number, y: number) => page.evaluate(([x, y]) => (window as Any).__analysis.open3d.get("m").lonLatAt(x, y) as [number, number], [x, y]);
+    const [from, to] = [[b.width * 0.45, b.height * 0.45], [b.width * 0.55, b.height * 0.56]];
+    for (const v of [HOME, { lon: 138, lat: 60, dist: 4e6, az: 60, el: 50 }, { lon: 179.5, lat: -40, dist: 9e5, az: 200, el: 35 }, { lon: 139.7, lat: 35.6, dist: 5000, az: 30, el: 60 }]) {
+      await page.evaluate((v) => (window as Any).__analysis.open3d.get("m").place(v), v);
+      const held = await under(from[0], from[1]);
+      await page.mouse.move(b.x + from[0], b.y + from[1]);
+      await page.mouse.down();
+      await page.mouse.move(b.x + to[0], b.y + to[1], { steps: 5 });
+      await page.mouse.up();
+      const moved = await under(to[0], to[1]);
+      // 画面の 1 px ほどまで
+      const near = (v.dist / 1e6) * 0.02 + 1e-5;
+      expect(Math.abs(moved[0] - held[0])).toBeLessThan(near);
+      expect(Math.abs(moved[1] - held[1])).toBeLessThan(near);
+      await page.waitForTimeout(300);
+      const seen = await scene<Any>(page, "view");
+      expect(seen.az).toBeCloseTo(v.az, 0);
+      await page.mouse.wheel(0, -200);
+      await page.waitForTimeout(300);
+      expect((await scene<Any>(page, "view")).dist).toBeLessThan(seen.dist * 0.8);
+      const zoomed = await under(to[0], to[1]);
+      expect(Math.abs(zoomed[0] - held[0])).toBeLessThan(near);
+      expect(Math.abs(zoomed[1] - held[1])).toBeLessThan(near);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  it("高さのある記録は、地球のまわりに浮く。大陸ほどの広い面も、地球に沿って途切れない", async () => {
+    // 赤道の上空 600 km の面: まん中だけでなく、端と間も
+    const wide = "SELECT 'POLYGON ((108 -30, 168 -30, 168 30, 108 30, 108 -30))' AS SHAPE, 600000 AS 高度";
+    const view = { lon: 138, lat: 0, dist: 18_000_000, az: 0, el: 90 };
+    await show(page, [panel(wide, { map: [spec({ height: { from: "column", col: "高度", base: "sea", fade: 1 } })], map3d: { flat: true, view }, mapOpts: { popup: true, legend: false, base: "blue" } })]);
+    for (const [lon, lat] of [[138, 1], [112, -26], [165, 27], [120, 15], [150, -20]]) {
+      const [x, y] = await scene<[number, number]>(page, "pixelOf", lon, lat, 600_000);
+      expect(far(await colorAt(x, y), MAGENTA), `${lon},${lat}`).toBeLessThan(90);
+    }
+    await press(page, 120, 15, 600_000);
+    await page.locator(`${PANEL} .mapPopup`).waitFor();
+    // 決めた見え方がなければ、広く散らばった記録は地球の全体が入る所から
+    await show(page, [panel(POINTS, { map: [spec({ draw: "point" })], map3d: { flat: true } })]);
+    const v = await scene<Any>(page, "view");
+    expect(v.el).toBe(90);
+    expect(v.dist).toBeGreaterThan(12_000_000);
+    expect(errors).toEqual([]);
+  });
+
+  it("寄る・引くをくり返しても、読み込みが終わる（同じタイルを読み続けない）", async () => {
+    await show(page, [panel(LINE)]);
+    for (const v of [{ ...VIEW, dist: 2_500_000, el: 50 }, { ...VIEW, dist: 60_000, az: 20, el: 15 }, { ...VIEW, dist: 14_000, az: 200, el: 20 }]) {
+      await page.evaluate((v) => (window as Any).__analysis.open3d.get("m").place(v, true), v);
+      await settle(page);
+    }
+    const frames = (await scene<Any>(page, "state")).frames;
+    await page.waitForTimeout(1500);
+    expect((await scene<Any>(page, "state")).frames).toBeLessThanOrEqual(frames + 2);
   });
 });
 
