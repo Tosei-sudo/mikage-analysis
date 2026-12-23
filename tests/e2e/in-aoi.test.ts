@@ -45,7 +45,7 @@ afterAll(async () => {
 });
 
 const sql = <T,>(run: (s: Any, x: Any) => T, x: unknown = null) => page.evaluate(([f, x]) => new Function("s", "x", `return (${f})(s, x)`)((window as Any).__analysis.sql, x), [String(run), x] as Any) as Promise<T>;
-const query = (text: string) => sql(async (s, x) => (await s.query("sql", x, {}, { force: true })).rows, text) as Promise<unknown[][]>;
+const query = (text: string) => sql(async (s, x) => (await s.query("sql", x, {}, { force: true })).rows, text) as unknown as Promise<unknown[][]>;
 /** 実行して、答えの行。 */
 async function run(): Promise<unknown[][]> {
   await sql((s) => { s.result.value = null; });
@@ -256,6 +256,23 @@ describe("ダッシュボードの条件「地域」の「位置」", () => {
     await done();
     expect(await n("rec")).toBe(await inArea(["NA-000101", "NA-000102", "NA-000103"]));
     expect(Number(await n("p"))).toBeLessThan(40);
+  });
+
+  it("パネルの編集の「問い」にも入れられる（地図で描いて戻っても、編集の窓はそのまま）", async () => {
+    await page.evaluate(() => { const d = (window as Any).__analysis.dash; d.editorPanel.value = d.layout.value.panels[0]; });
+    await page.getByLabel("問い", { exact: true }).fill("SELECT COUNT(*) AS N FROM 点");
+    await page.click("[role=dialog] .aoiInsert");
+    await page.locator(".aoiList").getByLabel("位置の列").fill("");
+    await page.locator(".aoiList").getByRole("button", { name: "地図で描く" }).click();
+    await drawBox(0.3);
+    await page.getByRole("button", { name: "描いた形を使う" }).click();
+    expect(await page.getByRole("button", { name: "条件（WHERE）に追加" }).isDisabled()).toBe(true);
+    await page.locator(".aoiList").getByLabel("位置の列").fill("LON, LAT");
+    await page.getByRole("button", { name: "条件（WHERE）に追加" }).click();
+    expect(await page.getByLabel("問い", { exact: true }).inputValue()).toMatch(/FROM 点\nWHERE IN_AOI\(LON, LAT, 'POLYGON\(\(/);
+    await page.click("#panelApply");
+    await page.waitForFunction(() => { const r = (window as Any).__analysis.dash.results.value.p; return r?.state === "done"; });
+    expect(typeof await n("p")).toBe("number");
   });
 
   it("画面のエラーなし", () => { expect(errors).toEqual([]); });

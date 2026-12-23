@@ -145,8 +145,8 @@ export function AoiChooser({ items, km, label, name, compact, onChange }: {
   const body = (
     <>
       {items.length ? <div className="flex flex-wrap gap-1"><Chips items={items} set={(next) => onChange(next, far)} edit={(at) => { setOpen(false); setMap({ at }); }} /></div> : null}
-      <AoiList items={items} set={(next) => onChange(next, far)} draw={() => { setOpen(false); setMap({ at: null }); }} />
       {items.length ? <form onSubmit={(e) => { e.preventDefault(); apply(); }} onBlur={apply}><KmField km={far} set={setFar} /></form> : null}
+      <AoiList items={items} set={(next) => onChange(next, far)} draw={() => { setOpen(false); setMap({ at: null }); }} />
     </>
   );
   return (
@@ -201,7 +201,7 @@ export function AoiInsert({ sql, onSql, area }: { sql: string; onSql: (sql: stri
           <AoiList items={draft.items} set={(items) => patch({ items })} draw={() => { setOpen(false); setMap({ at: null }); }} />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-1.5">
             <KmField km={draft.km} set={(km) => patch({ km })} />
-            <InlineField label="位置の列"><Input className="h-7 w-32 font-mono text-xs" value={draft.shape} aria-label="位置の列" onChange={(e) => patch({ shape: e.target.value })} /></InlineField>
+            <InlineField label="位置の列" title="形状の列（SHAPE）か、「経度の列, 緯度の列」"><Input className="h-7 w-32 font-mono text-xs" value={draft.shape} aria-label="位置の列" onChange={(e) => patch({ shape: e.target.value })} /></InlineField>
           </div>
           <div className="flex flex-wrap justify-end gap-1.5">
             {at.call ? <Button type="button" size="xs" disabled={!ready} onClick={() => put(sql.slice(0, at.call!.start) + text + sql.slice(at.call!.end), at.call!.start + text.length)}>書いてある IN_AOI を変更</Button> : null}

@@ -6,7 +6,9 @@ import { splitAoi } from "../../sql/aoi";
 export interface AoiCall { start: number; end: number; shape: string; items: string[]; km: string }
 
 const NAME = String.raw`(?:[\p{L}\p{N}_$]+|"[^"]+")`;
-const CALL = new RegExp(String.raw`\bIN_AOI\s*\(\s*(${NAME}(?:\s*\.\s*${NAME})?)\s*,\s*'((?:[^']|'')*)'\s*(?:,\s*(\d+(?:\.\d+)?)\s*)?\)`, "giu");
+const COLUMN = String.raw`${NAME}(?:\s*\.\s*${NAME})?`;
+// 位置は形状の列か、「経度, 緯度」
+const CALL = new RegExp(String.raw`\bIN_AOI\s*\(\s*(${COLUMN}(?:\s*,\s*${COLUMN})?)\s*,\s*'((?:[^']|'')*)'\s*(?:,\s*(\d+(?:\.\d+)?)\s*)?\)`, "giu");
 
 /** カーソルのところの IN_AOI（1 つしかなければ、カーソルがどこでもそれ）。 */
 export function aoiCallAt(sql: string, caret: number): AoiCall | null {
