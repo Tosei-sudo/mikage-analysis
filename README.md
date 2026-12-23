@@ -206,7 +206,8 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
 
 - 計算は `src/core/classification.ts`（MIKAGE の `core/classification.py` と同じ。乱数の設定で同じ答えかを `tests/compare/classification.test.ts` で比べる）。使った表 → 区分の対応表 `Used` を、読んだ答え（SQL の `Answer.used`・地図のレイヤー・分析・ダッシュボードのデータ）に付けて運ぶ
 - 1 件ごとの区分（役割 `securityLevel` の列）は、問いに書いていなくても読む（`src/sql/plan.ts`・`src/sparql/plan.ts` の `also`）
-- 画像カタログの値は、設定ファイルの `imageCatalogs` の `securityLevel`（`values` = カタログの値 → 区分の名前、`default` = 値のない画像の区分）で読み替えてから見る（`Words`・`nameByWords`。表の `words` に付けて運ぶ）。問いの答えの値はカタログのまま
+- 画像カタログの値は、設定ファイルの `imageCatalogs` の `securityLevel`（`values` = カタログの値 → 区分の名前か符号、`default` = 値のない画像の区分）で読み替えてから見る（`Words`・`nameByWords`。表の `words` に付けて運ぶ）
+- 区分に符号（`code`）・英語（`en`）があるとき（2026-12-24）: 表の列には符号が入っている。読んだとき（`src/sql/esri-read.ts`）に `rowLabel` で日本語の名前へ読み替えるので、SQL・SPARQL の答え、グラフ、条件、ダッシュボードはすべて名前。符号の行と名前の行も同じ区分として数える。サーバーの値とは違う文字なので、この列の条件とキーは送らない（`src/sql/plan.ts` の `LEVEL`。MIKAGE の `core/analysis_plan.py` も同じ）。英語と符号は SQL の関数 `LEVEL_NAME(値, 'en')`・`LEVEL_NAME(値, 'code')`。ダッシュボードの構成の `level` には符号を保存する
 - 画面: 帯と印 `src/app/LevelBand.tsx`、ダッシュボードの題の横の印と「設定…」の欄 `src/dash/BoardLevel.tsx`、ダッシュボードの使う表 `src/dash/used.ts`（作成者が上げた区分は構成の `level`）。MIKAGE の部品を足したら `src/dash/impact-parts.ts` に使う表を 1 行
 - 保存とコピーは、すべて `src/export/save.ts` を通す（`Source` = 何を・どの表から）。ファイル名の印と監査ログ（`src/core/audit.ts` → MIKAGE の `mikage/audit`）が付く。直にダウンロード・コピーを書くと `tests/unit/classification.test.ts` が落ちる
 - 保存するものの種類を足したら `src/core/audit.ts` の `ACTIONS` と、MIKAGE の `docs/admin/operations.md` の表に足す

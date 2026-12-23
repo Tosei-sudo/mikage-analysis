@@ -3,7 +3,7 @@ import { FieldRow } from "@/components/app";
 import { LevelMark } from "@/app/LevelBand";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { current, lineOf, shown } from "../core/classification";
+import { current, findLevel, lineOf, shown, valueOf } from "../core/classification";
 import { boardLevel, boardOwnLevel, boardRaised, boardReasons } from "./used";
 
 export function BoardLevel() {
@@ -29,17 +29,18 @@ export function BoardLevel() {
   );
 }
 
-/** 「設定…」の機密区分の行（区分の設定がなければ出ない）。value は区分の名前（"" は使う表のとおり）。 */
+/** 「設定…」の機密区分の行（区分の設定がなければ出ない）。value は区分の符号か名前（"" は使う表のとおり）。 */
 export function BoardLevelRow({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const levels = current.value.levels;
   if (!levels.length) return null;
   const own = boardOwnLevel.value;
   const higher = levels.filter((x) => x.rank > (own?.rank ?? -1));
+  const now = findLevel(current.value, value);
   return (
     <FieldRow label="機密区分" note="使う表の区分より高くするときのみ選択（低くはできない）。画面の帯・一覧の印・保存するファイルに反映">
-      <NativeSelect size="sm" value={higher.some((x) => x.name === value) ? value : ""} aria-label="機密区分" onChange={(e) => onChange(e.target.value)}>
+      <NativeSelect size="sm" value={now && higher.includes(now) ? valueOf(now) : ""} aria-label="機密区分" onChange={(e) => onChange(e.target.value)}>
         <NativeSelectOption value="">使う表のとおり{own ? `（${own.name}）` : ""}</NativeSelectOption>
-        {higher.map((x) => <NativeSelectOption key={x.name} value={x.name}>{x.name}</NativeSelectOption>)}
+        {higher.map((x) => <NativeSelectOption key={x.name} value={valueOf(x)}>{x.name}</NativeSelectOption>)}
       </NativeSelect>
     </FieldRow>
   );

@@ -3,7 +3,7 @@ import { located } from "./aoi";
 import * as cache from "./cache";
 import { AnalysisError, Column, localText } from "./engine";
 import { SHAPE, fold } from "./text";
-import type { Words } from "../core/classification";
+import { type Words, rowLabel } from "../core/classification";
 import { pushAll } from "../many";
 import { project, readThisSession, workTable } from "../work/store";
 
@@ -398,9 +398,10 @@ export async function readEsri(client: Client, table: Table, where: string, opt:
   table.spatial = Boolean(info.geometryType);
   readThisSession.add(table.name);
   const dates = new Set(info.fields.filter((f) => String(f.type ?? "").toLowerCase() === "esrifieldtypedate").map((f) => f.name as string));
+  const level = rowLabel(table);
   const rows = features.map((f) => {
     const a = f.attributes || {};
-    return columns.map((c) => (c.name === SHAPE && drawn ? esriWkt(f.geometry) : dates.has(c.name) ? localText(a[c.name]) : a[c.name]));
+    return columns.map((c) => (c.name === SHAPE && drawn ? esriWkt(f.geometry) : dates.has(c.name) ? localText(a[c.name]) : level?.column === c.name.toLowerCase() ? level.say(a[c.name]) : a[c.name]));
   });
   table.columns = full;
   return { columns, rows };

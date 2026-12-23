@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe as group, expect, it } from 
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import * as cache from "../../src/sql/cache";
 import { AnalysisError, Column, col, setSqlite } from "../../src/sql/engine";
+import { NONE, classificationOf, current } from "../../src/core/classification";
 import { CHUNK, Table, readEsri } from "../../src/sql/esri-read";
 import {
   LocalReader, Read, WHY_ALWAYS, WHY_NULL, WHY_ON, WHY_PARSE, describe, esriText, fieldsOf, keyValues, outputsOf, planOf, prepareReads, readTables, runOn,
@@ -872,4 +873,36 @@ group("結果は変わらない", () => {
     }
     expect(checked).toBeGreaterThan(80);
   }, 120_000);
+});
+
+group("機密区分の列", () => {
+  afterEach(() => { current.value = NONE; });
+  const run = async (sql: string) => {
+    const fake = new FakeEsri(true);
+    const layer = fake.addLayer(CAT, new FakeLayer({ IMG_ID: S, SECURITY_LEVEL: S }));
+    const ai = fake.addLayer(AI, new FakeLayer({ IMAGE_ID: S, NOTE: S }));
+    ["2", "機密性2", "Level 1", "1", null].forEach((v, i) => layer.add({ IMG_ID: `i${i}`, SECURITY_LEVEL: v }));
+    ["機密性2", "i3"].forEach((v) => ai.add({ IMAGE_ID: v, NOTE: "x" }));
+    const cat: Table = { ...table("TBL_IMAGE_CATALOG", "画像カタログ", "TBL_IMAGE_CATALOG", CAT), roles: { id: "IMG_ID", securityLevel: "SECURITY_LEVEL" } };
+    const reading = await prepareReads(fake.client(), [[cat, null], [table("TBL_AI_RESULT", "AI", "TBL_AI_RESULT", AI), null]].filter(([t]) => referenced(sql, [(t as Table).name]).length) as [Table, null][], sql, {});
+    const reads = await readTables(fake.client(), reading, { limit: 1000 });
+    const sent = fake.asked.map(([, form]) => form.where ?? "").filter((w) => /SECURITY_LEVEL/.test(w));
+    return { rows: runOn(reads, sql).rows, sent };
+  };
+
+  it("符号の行と名前の行を同じ区分として数え、この列の条件とキーはサーバーへ送らない（送ると符号の行が抜ける）", async () => {
+    current.value = classificationOf({ levels: [{ name: "機密性1", code: "1", en: "Level 1" }, { name: "機密性2", code: "2", en: "Level 2" }], default: "1" }, []);
+    expect((await run("SELECT SECURITY_LEVEL, COUNT(*) FROM TBL_IMAGE_CATALOG GROUP BY 1 ORDER BY 1")).rows).toEqual([[null, 1], ["機密性1", 2], ["機密性2", 2]]);
+    const one = await run("SELECT IMG_ID, LEVEL_NAME(SECURITY_LEVEL, 'en'), LEVEL_NAME(SECURITY_LEVEL, 'code') FROM TBL_IMAGE_CATALOG WHERE SECURITY_LEVEL = '機密性2' ORDER BY 1");
+    expect(one).toEqual({ rows: [["i0", "Level 2", "2"], ["i1", "Level 2", "2"]], sent: [] });
+    const linked = await run("SELECT c.IMG_ID FROM TBL_AI_RESULT a JOIN TBL_IMAGE_CATALOG c ON c.SECURITY_LEVEL = a.IMAGE_ID ORDER BY 1");
+    expect(linked).toEqual({ rows: [["i0"], ["i1"]], sent: [] });
+  });
+
+  it("符号も英語もない設定では、これまでどおりサーバーへ送る", async () => {
+    current.value = classificationOf({ levels: [{ name: "機密性1" }, { name: "機密性2" }], default: "機密性1" }, []);
+    const one = await run("SELECT IMG_ID FROM TBL_IMAGE_CATALOG WHERE SECURITY_LEVEL = '機密性2'");
+    expect(one.rows).toEqual([["i1"]]);
+    expect(one.sent.length).toBeGreaterThan(0);
+  });
 });

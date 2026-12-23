@@ -16,12 +16,14 @@
 //    その値をキー・比べる値に。順は、ほかの値を待っても減らない表から、どれも減るなら今のキーで行の少ない表から（pick）
 // 4. 同じ表を何度も使うなら、使い方ごと（Leg）の条件を OR で 1 度に読むか、使い方ごとに読んで OBJECTID で合わせるか、要求の少ないほう
 // 5. 答えは数分覚えておく（cache.ts）
+// 機密区分の列は、読んだ値を区分の名前に読み替えるので（core/classification.ts の rowLabel）、条件もキーも送らない
 // 直すときは MIKAGE の core/analysis_condition.py・analysis_tree.py・analysis_plan.py も同じに（あちらに NOW() の関数はない）
 import { aoiBoxes, aoiMark, aoiWords, checkAoi, kmOf, located, mergeBoxes } from "./aoi";
 import * as cache from "./cache";
 import { NUMBER, type Node, columnsOf, each, mapOperands, operands, simplify, treeSql } from "./condition";
 import { AnalysisError, Column, Database, RESULT_LIMIT, type Result, checkSingle, plain, sqlMessage, sqlite, withAuthorizer, readingOnly } from "./engine";
 import { CHUNK, Client, EsriFailure, LayerInfo, Table, esriColumns, ownCondition, readEsri, shapeColumn } from "./esri-read";
+import { rowLabel } from "../core/classification";
 import { SHAPE, asciiUpper, fold, is, quoteName, sqlQuote, tokName, tokens } from "./text";
 import { type Kept, type Key, type Part, type Plan, WHY_PARSE, planOf } from "./tree";
 import { workTable } from "../work/store";
@@ -157,9 +159,13 @@ function kindOf(fieldType: string): "number" | "text" | "date" | null {
   return null;
 }
 
-/** レイヤーの属性: 小文字の名前 → [名前, 型]。 */
-export function fieldsOf(infoFields: Record<string, any>[]): Map<string, [string, string]> {
-  return new Map(infoFields.filter((f) => f && typeof f.name === "string").map((f) => [f.name.toLowerCase(), [f.name, String(f.type ?? "")]]));
+/** 機密区分の列の型の代わり（名前に読み替えて読むので、サーバーの値とは比べられない: kindOf は null）。 */
+const LEVEL = "mikageSecurityLevel";
+
+/** レイヤーの属性: 小文字の名前 → [名前, 型]。level: 名前に読み替えて読む機密区分の列（小文字）。 */
+export function fieldsOf(infoFields: Record<string, any>[], level = ""): Map<string, [string, string]> {
+  return new Map(infoFields.filter((f) => f && typeof f.name === "string")
+    .map((f) => [f.name.toLowerCase(), [f.name, level && f.name.toLowerCase() === level ? LEVEL : String(f.type ?? "")]]));
 }
 
 const pad = (n: number, w = 2) => String(n).padStart(w, "0");
@@ -264,6 +270,7 @@ export function esriText(part: Part, fields: Map<string, [string, string]>, valu
       const f = fields.get(c[2].toLowerCase());
       if (!f) return no(`表にない列: ${c[2]}`);
       if (!FIELD.test(f[0])) return no(`サーバーに送れない列名: ${f[0]}`);
+      if (f[1] === LEVEL) return no("機密区分の列（区分の名前に読み替えてから比べる）");
       kinds.add(kindOf(f[1]));
     }
     if (kinds.has(null)) return no("数・文字・日付以外の列（GUID など）");
@@ -671,7 +678,7 @@ export async function prepareReads(client: Client, prepared: [Table, LocalReader
       r.problem = (e as Error).message; // 前と同じに読む（readEsri が理由を言う）
       return;
     }
-    r.fields = fieldsOf(r.info.fields);
+    r.fields = fieldsOf(r.info.fields, rowLabel(r.table)?.column);
     r.columns = esriColumns(r.table, r.info.fields);
     if (r.info.geometryType && opt.shape && !r.columns.some((c) => c.name.toUpperCase() === SHAPE)) {
       r.columns.push(shapeColumn());

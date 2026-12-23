@@ -19,8 +19,8 @@ const ACTS = ["", "停泊", "航行", "駐機", "移動", "工事"];
 const LEVELS = ["確定", "推定", "不明"];
 /** 報告書の頭の機密区分（なし・印なし・薄い色・取扱いなし）。 */
 const MARKS: (Level | null)[] = [
-  null, { name: "公開", mark: "", color: "#334155", note: "", rank: 0 }, { name: "機密性2", mark: "【機2】", color: "#c2410c", note: "複製・転送は許可制", rank: 1 },
-  { name: "<注意> & \"確認\"", mark: "【注】", color: "#fde047", note: "", rank: 2 }, { name: "極秘", mark: "【極】", color: "#991b1b", note: "取扱者 <限り>", rank: 3 },
+  null, { name: "公開", mark: "", color: "#334155", note: "", rank: 0, code: "", en: "" }, { name: "機密性2", mark: "【機2】", color: "#c2410c", note: "複製・転送は許可制", rank: 1, code: "", en: "" },
+  { name: "<注意> & \"確認\"", mark: "【注】", color: "#fde047", note: "", rank: 2, code: "", en: "" }, { name: "極秘", mark: "【極】", color: "#991b1b", note: "取扱者 <限り>", rank: 3, code: "", en: "" },
 ];
 const WORDS = ["", "メモ", "雲 <多い> & \"影\"", "'引用'", "長い備考の文字 100 m"];
 
