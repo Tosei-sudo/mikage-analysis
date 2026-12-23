@@ -58,6 +58,8 @@ export function sourcesOf(cfg, spec, problems) {
         if (Array.isArray(name)) { const first = name.find(isName); if (first) f[role] = first; }
         else if (isName(name)) f[role] = name;
       }
+      // 画像の機密区分は、設定ファイルに列を書いたカタログだけ読む（MIKAGE の core/catalog/config.py と同じ）
+      if (spec.t === "TBL_IMAGE_CATALOG" && !isName(fields?.securityLevel)) delete f.securityLevel;
       // 観測記録の where（プロジェクトなど）はプラグインと同じに使う。
       if (spec.fieldsAt === "fields" && isObj(it.holder) && typeof it.holder.where === "string" && it.holder.where.trim()) where = it.holder.where.trim();
       const label = [it.v, it.holder].map((o) => (isObj(o) && typeof o.label === "string" ? o.label.trim() : "")).find(Boolean) || "";

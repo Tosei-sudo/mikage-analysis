@@ -1,13 +1,13 @@
 // 機密区分: 行の区分での引き上げ・保存するものに付ける区分・印（MIKAGE との一致は tests/compare/classification.test.ts）。
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
+import JSZip from "jszip";
 import { afterEach, describe, expect, it } from "vitest";
 import { levelFor } from "../../src/core/audit";
 import { NONE, classificationOf, current, levelOf, markedName, usedAll, usedOf, usedTables, type Classification } from "../../src/core/classification";
 import { DASH_FORMAT, DASH_VERSION, layoutValue, parseLayout, type Layout } from "../../src/dash/model";
 import { describeChanges } from "../../src/dash/revisions";
 import { chartDeck, pptxBytes, tableDeck } from "../../src/export/pptx";
-import JSZip from "jszip";
 
 const SETTINGS = {
   levels: [{ name: "公開" }, { name: "機密性1", mark: "【機1】", color: "#1d4ed8" }, { name: "機密性2", mark: "【機2】", color: "#c2410c", note: "複製・転送は許可制" }, { name: "機密性3", mark: "【機3】" }],

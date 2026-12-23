@@ -39,7 +39,8 @@ function start(): Promise<string> {
   // 模擬サーバーの設定ファイルと同じフォルダに置く（中の相対のパスが合うように）
   const base = inject("config");
   config = join(dirname(base), "config.level.jsonc");
-  writeFileSync(config, readFileSync(base, "utf-8").replace("{", `{\n  "classification": ${JSON.stringify(SETTINGS)},`));
+  // 画像カタログの区分の列は、設定ファイルに書いたものだけ読む（模擬の列 NOTE を区分の列に見立てる）
+  writeFileSync(config, readFileSync(base, "utf-8").replace("{", `{\n  "classification": ${JSON.stringify(SETTINGS)},`).replace('"azimuth": "SAT_AZIMUTH",', '"azimuth": "SAT_AZIMUTH", "securityLevel": "NOTE",'));
   server = spawn(process.env.PYTHON || (process.platform === "win32" ? "python" : "python3"),
     ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", config, "--audit-folder", join(tmp, "audit")], { cwd: DIR, stdio: ["ignore", "pipe", "inherit"] });
   return new Promise((ok, fail) => {
@@ -226,6 +227,48 @@ describe("機密区分", () => {
     expect(file.bytes.toString("utf-8")).toContain('<table class="paged"><thead><tr><td><div class="level"><b style="background:#c2410c;color:#ffffff">機密性2</b> 複製・転送は許可制</div>');
     expect((await lines("web-report"))[0].detail).toMatchObject({ level: "機密性2", tables: ["TBL_OBSERVATION", "TBL_OBSERVATION_AREA", "TBL_IMAGE_CATALOG"] });
     await page.keyboard.press("Escape");
+  });
+
+  it("1 件ごとの区分: 問いに書かなくても読み、読んだ行の区分まで上がる。画像は連携元の値のまま", async () => {
+    /** OBJECTID 1 の値を変える（前の値を返す: 模擬サーバーはほかのテストも使うので、終わったら戻す）。 */
+    const put = async (table: string, column: string, value: string | null): Promise<string | null> => {
+      const url = await page.evaluate((t) => ((window as unknown as Win).__analysis.sql.tables.value as { name: string; url: string }[]).find((x) => x.name === t)!.url, table);
+      const ask = async (path: string, form: Record<string, string>) => (await fetch(`${url}/${path}`, { method: "POST", body: new URLSearchParams({ f: "json", ...form }) })).json();
+      const was = await ask("query", { where: "OBJECTID = 1", outFields: column, returnGeometry: "false" }) as { features: { attributes: Record<string, string | null> }[] };
+      const did = await ask("applyEdits", { updates: JSON.stringify([{ attributes: { OBJECTID: 1, [column]: value } }]) }) as { updateResults: { success: boolean }[] };
+      expect(did.updateResults[0].success).toBe(true);
+      return was.features[0].attributes[column];
+    };
+    const csv = async (sql: string) => {
+      await run(sql);
+      await page.click(".results [role=radio]:has-text('表')");
+      return (await save(() => page.click(".results button:has-text('CSV で保存')"))).name;
+    };
+    const count = "SELECT KIND, COUNT(*) AS N FROM TBL_OBSERVATION GROUP BY 1";
+    const image = "SELECT IMG_ID FROM TBL_IMAGE_CATALOG WHERE OBJECTID = 1";
+    const obs = await put("TBL_OBSERVATION", "SECURITY_LEVEL", "機密性3");
+    const note = await put("TBL_IMAGE_CATALOG", "NOTE", "公開");
+    try {
+      await page.click("#viewSql");
+      await page.click(".sqlBar button:has-text('最新を取得')");
+      expect(await csv(count)).toMatch(/^【機3】/);
+      expect((await band())?.name).toBe("機密性3");
+      // 表の区分（機密性1）より低い値も、画像はそのまま
+      expect(await csv(image)).toMatch(/^結果_/);
+      expect((await band())?.name).toBe("機密性2");
+      await page.click("#viewDashboard");
+      await page.click("button[aria-label=一覧に戻る]");
+      await openBoard("記録");
+      await page.waitForFunction(() => document.querySelector<HTMLElement>("#app > .levelBand")?.dataset.level === "機密性3");
+      await page.click("#viewGraph");
+      await page.click("#modeAll");
+      await page.selectOption("#period", "0");
+      await page.click("#btnLoadAll");
+      await page.waitForFunction(() => document.querySelector<HTMLElement>("#app > .levelBand")?.dataset.level === "機密性3");
+    } finally {
+      await put("TBL_OBSERVATION", "SECURITY_LEVEL", obs);
+      await put("TBL_IMAGE_CATALOG", "NOTE", note);
+    }
   });
 
   it("ページのエラーなし", () => { expect(errors).toEqual([]); });
