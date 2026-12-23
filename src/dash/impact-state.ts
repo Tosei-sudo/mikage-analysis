@@ -2,6 +2,7 @@
 // ArcGIS に表の列の情報だけ（業務の記録は読まない）。コメントは MIKAGE が書く。
 import { computed, signal } from "@preact/signals-react";
 import SCHEMA from "../schema/mikage-schema.json";
+import { usedTables } from "../core/classification";
 import { status } from "../core/esri.js";
 import { fileStamp, saveCsv } from "../export/save";
 import { browserClient } from "../sql/client";
@@ -227,7 +228,7 @@ export function saveImpactCsv(list: BoardImpact[], name: string): void {
   const rows = rowsOf(list, titleOf).map((r) => [
     r.board ? r.board.title : `自分だけのダッシュボード ${r.count} 件`, r.board?.id ?? "", r.owner, r.at, r.panels.join("、"), r.n, effectLabel(r.effect), r.why,
   ]);
-  saveCsv(`${name}_${fileStamp()}.csv`, csvText(["ダッシュボード", "ID", "作成者", "使っているところ", "影響を受けるパネル", "数", "どうなるか", "理由"], rows));
+  saveCsv(`${name}_${fileStamp()}.csv`, csvText(["ダッシュボード", "ID", "作成者", "使っているところ", "影響を受けるパネル", "数", "どうなるか", "理由"], rows), { what: "web-impact", used: usedTables(["TBL_DASHBOARD"]), count: rows.length });
 }
 
 /** コメントを書けるもの（自分のものと、コメントの欄を出さない大画面用は除く）。 */

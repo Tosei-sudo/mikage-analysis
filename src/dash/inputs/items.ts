@@ -19,6 +19,8 @@ export interface LinkItem {
   label: string;
   time: number | null;
   layer: string;
+  /** その行の機密区分（1 件ごとの区分のある行だけ。イベントとの紐付けに写す）。 */
+  level?: string;
 }
 
 /** SQL の画面の表（名前・種類・URL・役割 → 列）。 */
@@ -94,7 +96,8 @@ export function linkItems(rows: TargetRow[], table: TableInfo | null, type: Item
     const time = TIME_ROLES[kind].map((r) => timeOf(roleValue(t, table, r))).find((x) => x !== null) ?? null;
     // 表の行のときだけ、その表の URL（行の中のほかの項目は MIKAGE の既定の表）
     const layer = kind === TYPE_OF_KIND[table?.kind ?? ""] ? table?.url ?? "" : "";
-    out.set(id, { type: kind, id, label: label && label !== id ? label : id, time, layer });
+    const level = layer ? textOf(roleValue(t, table, "securityLevel")) : "";
+    out.set(id, { type: kind, id, label: label && label !== id ? label : id, time, layer, ...(level ? { level } : {}) });
   }
   return [...out.values()];
 }

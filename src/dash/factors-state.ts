@@ -208,7 +208,7 @@ export function showFactorRecords(g: Given, title: string): void {
   try {
     const conds = [...g.conds, periodWhere(g.input.time, `${g.spans.now[0]}~${g.spans.now[1]}`), ...g.input.fixed.map(fixedCond)];
     const t = st.dataStore().run(`SELECT * FROM ${quoteName(g.input.data)}`, {}, (n) => (n === g.input.data ? conds : []));
-    st.records.value = { title: `${title} の元の記録`, note: `データ「${g.input.data}」の ${t.rows.length.toLocaleString("ja-JP")} 件（今の期間 ${rangeText(g.spans.now)}）`, answer: { ...t, at: Date.now() } };
+    st.records.value = { title: `${title} の元の記録`, note: `データ「${g.input.data}」の ${t.rows.length.toLocaleString("ja-JP")} 件（今の期間 ${rangeText(g.spans.now)}）`, answer: { ...t, at: Date.now() }, data: g.input.data };
   } catch (e) {
     status(`元の記録の読み込みに失敗: ${(e as Error).message}`, "bad", true);
   }

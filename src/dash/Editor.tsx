@@ -44,6 +44,7 @@ import { SCRIPT_EXAMPLES, SCRIPT_MS } from "./script";
 import { SharedNow } from "./ShareDialog";
 import { canSave } from "./sharing";
 import * as st from "./state";
+import { BoardLevelRow } from "./BoardLevel";
 import { DrawFields, LayersFields, RELOAD_NOTE, ReloadSelect, TICK_NOTE, TickSelect } from "./LayerFields";
 import { AmidaEditor } from "./AmidaPanel";
 import { RouletteEditor } from "./RoulettePanel";
@@ -455,9 +456,11 @@ export function SettingsDialog() {
   const [use, setUse] = useState<DashUse>("");
   const [sky, setSky] = useState<SkyStep[] | undefined>();
   const [skyOpen, setSkyOpen] = useState(false);
+  const [level, setLevel] = useState("");
   useEffect(() => {
     if (!open || !it) return;
     setSky(st.layout.peek().sky);
+    setLevel(st.layout.peek().level ?? "");
     setPeriod(st.layout.peek().period ?? "");
     setUse(st.layout.peek().use ?? "");
     setTimebar(st.layout.peek().timebar ?? null);
@@ -485,6 +488,7 @@ export function SettingsDialog() {
           <FieldRow label="見せる相手">
             {it.id ? <SharedNow /> : <Check checked={shared} onChange={setShared}>全員の一覧に表示（外すと自分のみ。リンクを知っていれば開く）</Check>}
           </FieldRow>
+          <BoardLevelRow value={level} onChange={setLevel} />
           <FieldRow label="自動更新">
             <NativeSelect size="sm" value={String(refresh)} aria-label="自動更新の既定" onChange={(e) => setRefresh(Number(e.target.value))}>
               {REFRESH_MINUTES.map((m) => <NativeSelectOption key={m} value={String(m)}>{m ? `${m} 分ごと` : "なし"}</NativeSelectOption>)}
@@ -537,8 +541,8 @@ export function SettingsDialog() {
           <Button onClick={() => {
             st.setItemProps({ title: title.trim() || it.title, description: description.trim(), ...(it.id ? {} : { shared }) });
             const l = st.layout.peek();
-            if (refresh !== l.refresh || height !== l.height || theme !== (l.theme ?? "") || splash !== (l.splash ?? "") || period !== (l.period ?? "") || use !== (l.use ?? "")) {
-              st.setLayoutProps({ refresh, height, theme, splash, period: period || undefined, use: use || undefined });
+            if (refresh !== l.refresh || height !== l.height || theme !== (l.theme ?? "") || splash !== (l.splash ?? "") || period !== (l.period ?? "") || use !== (l.use ?? "") || level !== (l.level ?? "")) {
+              st.setLayoutProps({ refresh, height, theme, splash, period: period || undefined, use: use || undefined, level: level || undefined });
             }
             if (JSON.stringify(timebar ?? null) !== JSON.stringify(st.layout.peek().timebar ?? null)) st.setAdvanced({ timebar: timebar ?? undefined });
             if (JSON.stringify(sky) !== JSON.stringify(st.layout.peek().sky)) st.setSky(sky);

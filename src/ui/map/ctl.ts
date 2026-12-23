@@ -35,9 +35,10 @@ import { cellText, labelLayer, labelText } from "../../map/labels";
 import * as sql from "../sql/state";
 import * as ms from "./state";
 import { drawMark, markCanvas, onImageReady, plainIcon, type IconSpec } from "../../icons/icons";
-import { sourceNote } from "../../export/figure";
+import { levelOf } from "../../core/classification";
+import { drawCorners, sourceNote } from "../../export/figure";
 import { PPTX_TYPE, pictureDeck, pptxBytes } from "../../export/pptx";
-import { fileStamp, saveBlob } from "../../export/save";
+import { fileStamp, saveBlob, saveCanvas } from "../../export/save";
 import { S } from "../../core/data.js";
 import { timeText } from "../../core/zone";
 
@@ -685,7 +686,7 @@ const textOf = (html: string) => {
 };
 
 /** 地図の今の絵（凡例と背景地図の出典を左下・右下に描く）。背景地図が画像にできなければ null。 */
-function mapCanvas(): Promise<HTMLCanvasElement | null> {
+function mapCanvas(marks = true): Promise<HTMLCanvasElement | null> {
   return new Promise((res) => {
     if (!map) return res(null);
     map.once("rendercomplete", () => {
@@ -710,6 +711,7 @@ function mapCanvas(): Promise<HTMLCanvasElement | null> {
       ctx.globalAlpha = 1;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawLegend(ctx, size);
+      if (marks) drawCorners(ctx, levelOf(ms.usedOnMap()), size[0], size[1], creditText() ? 18 : 0);
       try {
         ctx.getImageData(0, 0, 1, 1);
         res(out);
@@ -730,25 +732,28 @@ function mapCanvas(): Promise<HTMLCanvasElement | null> {
 /** 地図を PNG に（凡例と背景地図の出典つき）。 */
 export async function exportPng(name = `地図_${fileStamp()}.png`): Promise<void> {
   const c = await mapCanvas();
-  c?.toBlob((blob) => { if (blob) saveBlob(name, blob); });
+  if (c) await saveCanvas(name, c, { what: "web-map", used: ms.usedOnMap() });
 }
 
-/** 地図を PowerPoint に（凡例つきの画像を 1 枚に）。 */
+/** 地図を PowerPoint に（凡例つきの画像を 1 枚に。機密区分は PowerPoint の文字で）。 */
 export async function exportPptx(): Promise<void> {
-  const c = await mapCanvas();
+  const c = await mapCanvas(false);
   if (!c) return;
   const shown = ms.layers.value.filter((l) => l.spec.visible);
   const w = ms.timeWindow.value;
-  const credit = base ? textOf(ms.baseMaps().find((b) => b.id === baseFor)?.attributions ?? "") : "";
+  const credit = creditText();
   const sub = [shown.map((l) => l.spec.name).join("・"), w ? `時間 ${timeText(w[0], true)} 〜 ${timeText(w[1], true)}` : ""].filter(Boolean).join("・");
-  const pptx = pictureDeck(c.toDataURL("image/png"), c.width, c.height, { title: "地図", subtitle: sub, note: sourceNote(S.fileName, credit ? `背景地図: ${credit}` : "") });
+  const pptx = pictureDeck(c.toDataURL("image/png"), c.width, c.height, { title: "地図", subtitle: sub, note: sourceNote(S.fileName, credit ? `背景地図: ${credit}` : ""), level: levelOf(ms.usedOnMap()) });
   const bytes = await pptxBytes(pptx);
-  saveBlob(`地図_${fileStamp()}.pptx`, new Blob([bytes as BlobPart], { type: PPTX_TYPE }));
+  saveBlob(`地図_${fileStamp()}.pptx`, new Blob([bytes as BlobPart], { type: PPTX_TYPE }), { what: "web-map", used: ms.usedOnMap() });
 }
+
+/** 背景地図の出典（右下に書く）。 */
+const creditText = (): string => (base ? textOf(ms.baseMaps().find((b) => b.id === baseFor)?.attributions ?? "") : "");
 
 function drawLegend(ctx: CanvasRenderingContext2D, size: number[]): void {
   const legs = legends.value;
-  const credit = base ? textOf(ms.baseMaps().find((b) => b.id === baseFor)?.attributions ?? "") : "";
+  const credit = creditText();
   ctx.font = "12px system-ui, sans-serif";
   const lines: [string, string | null, boolean, IconSpec?][] = [];
   for (const l of legs) {

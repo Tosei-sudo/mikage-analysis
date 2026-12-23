@@ -14,12 +14,14 @@ import { status } from "../core/esri.js";
 import { scaleOf, useSeriesInk } from "../core/look";
 import type { LinkMode, Panel } from "./model";
 import {
-  AMIDA_SPEEDS, BLANK, MAX_PEOPLE, MIN_PEOPLE, along, amidaSql, copyText, labelHeight, labelMode, makeRungs, newAmida, pace, parsePeople, parseResults, placeResults, placeRung, summary, trace,
+  AMIDA_SPEEDS, BLANK, MAX_PEOPLE, MIN_PEOPLE, along, amidaSql, copyText as resultText, labelHeight, labelMode, makeRungs, newAmida, pace, parsePeople, parseResults, placeResults, placeRung, summary, trace,
   type AmidaSpec, type LabelMode, type Rung,
 } from "./amida";
 import { ROULETTE_FROMS, fairRandom, type RouletteFrom } from "./roulette";
 import { Confetti } from "./RoulettePanel";
 import * as st from "./state";
+import { copyText } from "../export/save";
+import { panelSource } from "./used";
 
 /** 引いたくじ（パネルごと。最大化・編集の切り替えで描き直しても残す。画面の中だけ）。 */
 interface Draw {
@@ -228,7 +230,7 @@ function Board({ p, spec, people, results, more }: { p: Panel; spec: AmidaSpec; 
   const copy = () => {
     const say = () => status("あみだくじの結果をコピー");
     const fail = () => status("コピーに失敗", "warn");
-    try { navigator.clipboard.writeText(copyText(p.title, people, got)).then(say, fail); } catch { fail(); }
+    void copyText(resultText(p.title, people, got), panelSource(p)).then(say, fail);
   };
 
   // 始める前だけ、線の間を押して横線を足せる

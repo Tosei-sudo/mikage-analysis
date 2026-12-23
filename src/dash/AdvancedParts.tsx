@@ -22,6 +22,7 @@ import { fmtDigits, numOf } from "./values";
 import { panelTitle } from "./PanelExtras";
 import { metricDigits, metricUnit } from "./Panels";
 import * as st from "./state";
+import * as used from "./used";
 
 // ---- 知らせ ------------------------------------------------------------------------------------------
 
@@ -218,7 +219,7 @@ function boardSource(): BoardSource | null {
   }
   const selections = st.selections.peek().filter((x) => l.panels.find((p) => p.id === x.panel)?.kind !== "selector").map((x) => x.label);
   const answers = Object.fromEntries(Object.entries(st.results.peek()).map(([id, r]) => [id, r.answer ? { columns: r.answer.columns, rows: r.answer.rows } : undefined]));
-  return { state: { title: it.title, values, selections, extra }, panels: l.panels, answers, titleOf: panelTitle, grid };
+  return { state: { title: it.title, values, selections, extra }, panels: l.panels, answers, titleOf: panelTitle, grid, source: used.boardSource() };
 }
 
 /** 「書き出す」: 全体の画像（PNG）と PowerPoint（全体 1 枚とパネルごと 1 枚）。条件と時刻を書き込む。 */

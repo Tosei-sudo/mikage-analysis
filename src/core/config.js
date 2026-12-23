@@ -3,6 +3,7 @@ import { ALL_SPECS, SC } from "./schema.js";
 import { $, isName, isObj, text } from "./util.js";
 import { signIn } from "./esri.js";
 import { S } from "./data.js";
+import { classificationOf } from "./classification";
 import { expandExtra, extraEntries } from "../sql/extra";
 
 // ---------------------------------------------------------------- 設定ファイル
@@ -57,6 +58,8 @@ export function sourcesOf(cfg, spec, problems) {
         if (Array.isArray(name)) { const first = name.find(isName); if (first) f[role] = first; }
         else if (isName(name)) f[role] = name;
       }
+      // 画像の機密区分は、設定ファイルに列を書いたカタログだけ読む（MIKAGE の core/catalog/config.py と同じ）
+      if (spec.t === "TBL_IMAGE_CATALOG" && !isName(fields?.securityLevel)) delete f.securityLevel;
       // 観測記録の where（プロジェクトなど）はプラグインと同じに使う。
       if (spec.fieldsAt === "fields" && isObj(it.holder) && typeof it.holder.where === "string" && it.holder.where.trim()) where = it.holder.where.trim();
       const label = [it.v, it.holder].map((o) => (isObj(o) && typeof o.label === "string" ? o.label.trim() : "")).find(Boolean) || "";
@@ -76,6 +79,7 @@ export function parseConfig(v) {
   out.signIn = signInRules(v.signIn, problems);
   const said = [];
   out.extraEntries = extraEntries(v.analysisTables, said);
+  classificationOf(v.classification, said);
   for (const t of said) problems.push(warnP(t));
   if (!out.srcs.size && !out.extraEntries.length) problems.push(badP("設定ファイルに取得可能な表なし（observationStores・namedAreas・organizations など）"));
   return out;

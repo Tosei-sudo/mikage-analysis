@@ -1,0 +1,193 @@
+// 機密区分（設定ファイルの classification）: 区分の一覧と、表ごとの区分。使った表のうち、いちばん高い区分を画面の帯と保存するもの
+// に付ける。計算は MIKAGE の core/classification.py と同じ（tests/compare/classification.test.ts で比べる）。設定がなければ何も出さ
+// ない。見せないようにする・保存を止めるものではない。DOM なし。
+import { computed, signal } from "@preact/signals-react";
+import { tablesOfView, viewNamed } from "../schema/views";
+
+export interface Level {
+  name: string;
+  /** ファイル名の頭に付ける印（【機2】）。"" の区分はどこにも出さない（監査ログには残る）。 */
+  mark: string;
+  color: string;
+  /** 取扱いの一文（複製・転送は許可制）。 */
+  note: string;
+  /** 低い順の番号（いちばん低いものが 0）。 */
+  rank: number;
+}
+
+export interface Classification {
+  levels: Level[];
+  /** tables にない表の区分。 */
+  default: Level | null;
+  /** 表の名前（大文字）→ 区分。 */
+  tables: Map<string, Level>;
+}
+
+export const NONE: Classification = { levels: [], default: null, tables: new Map() };
+/** 色の書いていない区分の色（白い文字が読める）。 */
+export const COLOR = "#334155";
+const NOT_IN_NAMES = /[\\/:*?"<>|\x00-\x1f]/g;
+const TABLE = /^[\p{L}_][\p{L}\p{N}_]*$/u;
+
+/** 区分の名前を比べる形（全角・半角・大文字・小文字・前後の空白は問わない: 機密性２ = 機密性2）。 */
+const keyOf = (name: unknown): string => String(name ?? "").normalize("NFKC").trim().toLowerCase();
+
+export const highest = (levels: Iterable<Level | null | undefined>): Level | null => {
+  let out: Level | null = null;
+  for (const x of levels) if (x && (!out || x.rank > out.rank)) out = x;
+  return out;
+};
+
+/** 画面・図・報告書に出す区分か（印のない区分は出さない）。 */
+export const shown = (x: Level | null | undefined): x is Level => Boolean(x?.mark);
+
+/** 区分の色の上の文字の色: 白（薄い色の上は黒）。 */
+export function inkOn(x: Level): string {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(x.color.slice(i, i + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b < 150 ? "#ffffff" : "#111111";
+}
+
+/** 名前と取扱いを 1 行に。 */
+export const lineOf = (x: Level): string => (x.note ? `${x.name}（${x.note}）` : x.name);
+
+/** ファイル名の頭に区分の印（1 度だけ）。 */
+export const markedName = (name: string, x: Level | null | undefined): string => (x?.mark && name && !name.startsWith(x.mark) ? x.mark + name : name);
+
+/** その名前の区分。一覧にない名前はいちばん高い区分、空は null。 */
+export function levelNamed(c: Classification, name: unknown): Level | null {
+  const key = keyOf(name);
+  if (!key || !c.levels.length) return null;
+  return c.levels.find((x) => keyOf(x.name) === key) ?? c.levels[c.levels.length - 1];
+}
+
+/** 表の区分（TBL_IMAGE_CATALOG_2 は TBL_IMAGE_CATALOG と同じ。ビューは tables になければ、もとの表のうちいちばん高いもの）。 */
+export function levelOfTable(c: Classification, table: string): Level | null {
+  const name = table.toUpperCase();
+  const own = c.tables.get(name) ?? c.tables.get(name.replace(/_\d+$/, ""));
+  if (own) return own;
+  const view = viewNamed([name]);
+  return (view ? c.tables.get(view) ?? highest(tablesOfView(view).map((t) => levelOfTable(c, t))) : null) ?? c.default;
+}
+
+/** どの表も出しうる画面の区分: 設定にある区分のうちいちばん高いもの。 */
+export const levelOfScreen = (c: Classification): Level | null => highest([c.default, ...c.tables.values()]);
+
+// ---- 設定ファイル --------------------------------------------------------------------------------
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+function levelFrom(value: unknown, at: string, rank: number, problems: string[]): Level | null {
+  const v = typeof value === "string" ? { name: value } : value;
+  if (!isObj(v) || typeof v.name !== "string" || !v.name.trim()) {
+    problems.push(`${at} は区分の名前（文字列）か { name, mark, color, note } で指定`);
+    return null;
+  }
+  const out: Level = { name: v.name.trim(), mark: "", color: COLOR, note: "", rank };
+  for (const k of ["mark", "note"] as const) {
+    const x = v[k];
+    if (x === undefined || x === null) continue;
+    if (typeof x === "string") out[k] = x.split(/\s+/).filter(Boolean).join(" ");
+    else problems.push(`${at}.${k} は文字列で指定`);
+  }
+  const mark = out.mark.replace(NOT_IN_NAMES, "");
+  if (mark !== out.mark) {
+    problems.push(`${at}.mark はファイル名に使える文字で指定（\\ / : * ? " < > | は不可）`);
+    out.mark = mark;
+  }
+  if (v.color !== undefined && v.color !== null) {
+    if (typeof v.color === "string" && /^#[0-9a-f]{6}$/i.test(v.color.trim())) out.color = v.color.trim().toLowerCase();
+    else problems.push(`${at}.color は #rrggbb で指定`);
+  }
+  return out;
+}
+
+/** classification: { levels: [{ name, mark, color, note }]（低い順）, default, tables: { TBL_…: 区分の名前 } }（false・なしは区分なし）。 */
+export function classificationOf(value: unknown, problems: string[]): Classification {
+  if (value === undefined || value === null || value === false) return NONE;
+  if (!isObj(value) || !Array.isArray(value.levels)) {
+    problems.push("classification は { levels, default, tables } で指定（levels は区分を低い順に並べた配列）");
+    return NONE;
+  }
+  const levels: Level[] = [];
+  value.levels.forEach((v, i) => {
+    const x = levelFrom(v, `classification.levels[${i}]`, levels.length, problems);
+    if (!x) return;
+    if (levels.some((o) => keyOf(o.name) === keyOf(x.name))) problems.push(`classification.levels の「${x.name}」が重複`);
+    else levels.push(x);
+  });
+  if (!levels.length) {
+    problems.push("classification.levels に区分なし");
+    return NONE;
+  }
+  const top = levels[levels.length - 1];
+  const named = (name: unknown, at: string): Level => {
+    const found = typeof name === "string" ? levels.find((x) => keyOf(x.name) === keyOf(name)) : undefined;
+    if (!found) problems.push(`${at} は levels の名前（${levels.map((x) => x.name).join("・")}）で指定。いちばん高い「${top.name}」として扱う`);
+    return found ?? top;
+  };
+  const out: Classification = { levels, default: named(value.default, "classification.default"), tables: new Map() };
+  if (isObj(value.tables)) {
+    for (const [table, name] of Object.entries(value.tables)) {
+      if (!TABLE.test(table)) problems.push(`classification.tables の「${table}」は表の名前（TBL_OBSERVATION など）で指定`);
+      else out.tables.set(table.toUpperCase(), named(name, `classification.tables.${table}`));
+    }
+  } else if (value.tables !== undefined && value.tables !== null) problems.push("classification.tables は { 表の名前: 区分の名前 } で指定");
+  return out;
+}
+
+// ---- 今の設定 ------------------------------------------------------------------------------------
+
+/** 開いている設定ファイルの区分（設定ファイルを開いたときに入れる: ui/sql/state.ts の configChanged）。 */
+export const current = signal<Classification>(NONE);
+/** どの表も開ける画面（ネットワーク図・SQL・地図・新着画像・空間 ETL・ダッシュボードの一覧）の区分。 */
+export const screenLevel = computed(() => levelOfScreen(current.value));
+
+// ---- 使った表 ------------------------------------------------------------------------------------
+
+/** 使った表の名前 → 区分（読んだ行の 1 件ごとの区分も入れたもの。区分の設定がなければ null）。監査ログにも表の名前を書く。 */
+export type Used = ReadonlyMap<string, Level | null>;
+export const NOTHING: Used = new Map();
+
+/** 表をまとめて（行は見ずに）。 */
+export const usedTables = (names: Iterable<string>): Used => new Map([...names].map((n) => [n, levelOfTable(current.value, n)]));
+
+/** 使った表をまとめる（同じ表は高いほうの区分）。 */
+export function usedAll(list: Iterable<Used | null | undefined>): Used {
+  const out = new Map<string, Level | null>();
+  for (const u of list) for (const [name, x] of u ?? []) out.set(name, highest([out.get(name), x]));
+  return out;
+}
+
+/** 使った表のうち、いちばん高い区分。 */
+export const levelOf = (u: Used | null | undefined): Level | null => highest(u?.values() ?? []);
+
+/** 1 件ごとの区分の役割と、MIKAGE の表での属性名（値は区分の名前、空は表の区分）。 */
+export const ROW_LEVEL = "securityLevel";
+/** 値をそのまま使う表（連携元が付けた区分。表の区分より低いこともある）。ほかの表の値は、表の区分より上げるだけ。 */
+const AS_GIVEN = new Set(["TBL_IMAGE_CATALOG"]);
+
+/** 1 件ごとの区分を読む表なら、その属性名（区分の設定がない・その役割のない表は ""）。 */
+export const rowLevelColumn = (t: { roles: Record<string, string> }): string => (current.value.levels.length ? t.roles[ROW_LEVEL] ?? "" : "");
+
+/** 行に付いた区分の値（空は表の区分）から（MIKAGE の of_image・of_item と同じ決め方）。値がなければ表の区分。 */
+export function levelOfValues(table: string, values: Iterable<unknown>): Level | null {
+  const c = current.value;
+  const own = levelOfTable(c, table);
+  const given = AS_GIVEN.has(table);
+  const found = [...values].map((v) => (given ? levelNamed(c, v) ?? own : highest([own, levelNamed(c, v)])));
+  return found.length ? highest(found) : own;
+}
+
+/** SQL・SPARQL が読む表（sql/esri-read.ts の Table のうち、ここで見るもの）。 */
+interface TableLike { name: string; kind: string; roles: Record<string, string> }
+
+/** 読んだ行の区分。 */
+export function levelOfRows(t: TableLike, columns: readonly { name: string }[], rows: readonly (readonly unknown[])[]): Level | null {
+  const column = rowLevelColumn(t).toLowerCase();
+  const at = column ? columns.findIndex((x) => x.name.toLowerCase() === column) : -1;
+  return levelOfValues(t.kind || t.name, at < 0 ? [] : new Set(rows.map((r) => r[at] ?? "")));
+}
+
+/** 読んだ表（readTables・readSparql の答え）から。 */
+export const usedOf = (reads: Iterable<{ table: TableLike; columns: readonly { name: string }[]; rows: readonly (readonly unknown[])[] }>): Used =>
+  usedAll([...reads].map((r) => new Map([[r.table.name, levelOfRows(r.table, r.columns, r.rows)]])));

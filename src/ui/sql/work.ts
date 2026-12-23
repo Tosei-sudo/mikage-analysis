@@ -8,6 +8,8 @@ import { browserClient } from "../../sql/client";
 import { AnalysisError } from "../../sql/engine";
 import { readEsri } from "../../sql/esri-read";
 import { loadSqlite } from "../../sql/load";
+import { usedOf } from "../../core/classification";
+import { fileStamp, saveBlob } from "../../export/save";
 import { exportWork, importWork } from "../../work/file";
 import { refreshWork } from "../../work/refresh";
 import { type Work, type WorkTable, readThisSession, stamp, tablesOfWork, work, workLabel, workTable } from "../../work/store";
@@ -21,20 +23,6 @@ function remember(w: Work): void {
   st.columnsOf.value = known;
   if (!S.cfg) st.tables.value = tablesOfWork(w);
 }
-
-function download(name: string, bytes: Uint8Array, type: string): void {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-
-const fileStamp = (ms: number) => {
-  const d = new Date(ms);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
-};
 
 /** 「作業データを保存…」: 入れる表を選び、作業データにない表はサーバーからまるごと読み、SQLite のファイルにする。 */
 export async function saveWork(): Promise<void> {
@@ -88,9 +76,12 @@ export async function saveWork(): Promise<void> {
     }
     progress.textContent = "ファイルを作成中…";
     const now = Date.now();
-    const next: Work = { name: `作業データ_${fileStamp(now)}.sqlite`, savedAt: now, tables };
+    const next: Work = { name: `作業データ_${fileStamp(new Date(now))}.sqlite`, savedAt: now, tables };
     const bytes = exportWork(next, S.fileName || "", now);
-    download(next.name, bytes, "application/vnd.sqlite3");
+    const saved = [...tables.values()];
+    saveBlob(next.name, new Blob([bytes as BlobPart], { type: "application/vnd.sqlite3" }), {
+      what: "web-work", used: usedOf(saved.map((t) => ({ table: t, columns: t.columns, rows: t.rows }))), count: saved.reduce((n, t) => n + t.rows.length, 0),
+    });
     work.value = next;
     remember(next);
     return true;

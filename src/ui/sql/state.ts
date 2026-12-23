@@ -1,6 +1,7 @@
 // SQL の画面の状態（signals）と、実行のながれ（読み込み計画 → 確認 → 読む → SQLite で実行）。
 import { computed, signal } from "@preact/signals-react";
-import { S } from "../../core/data.js";
+import { S, graphUsed } from "../../core/data.js";
+import { NONE, type Used, classificationOf, current, rowLevelColumn, usedAll, usedOf } from "../../core/classification";
 import { KINDS } from "../../core/schema.js";
 import { modal } from "../../core/esri.js";
 import { el } from "../../core/util.js";
@@ -20,7 +21,7 @@ import { Builder, newBuilder } from "../../sql/builder";
 import * as sparqlEngine from "../../sparql/engine";
 import { prologue } from "../../sparql/names";
 import { describeSparql, prepareSparql, readSparql, sparqlEstimate } from "../../sparql/plan";
-import { analyze, tokens } from "../../sparql/query";
+import { analyze, picks, tokens } from "../../sparql/query";
 import { sparqlExamples } from "../../sparql/examples";
 import { fingerprint, toRdf } from "../../sparql/rdf";
 import { projection, tableOf } from "../../sparql/results";
@@ -62,6 +63,8 @@ export interface Outcome extends Result {
   loaded?: number;
   /** 表ごとの [行数, サーバーでしたこと]。 */
   reads: [string, number, string][];
+  /** 読んだ表と機密区分。 */
+  used: Used;
   at: number;
 }
 export const result = signal<Outcome | null>(null);
@@ -93,6 +96,7 @@ export const cancel = () => {
 export function configChanged(): void {
   const cfg = S.cfg as { srcs: Map<string, Source[]>; extra?: ExtraSource[]; raw?: Record<string, unknown> } | null;
   tables.value = cfg ? sqlTables(cfg.srcs, cfg.extra) : work.value ? tablesOfWork(work.value) : [];
+  current.value = cfg ? classificationOf(cfg.raw?.classification, []) : NONE;
   const minutes = cfg?.raw?.analysisCacheMinutes;
   cacheMinutes.value = typeof minutes === "number" && minutes >= 0 ? minutes : cache.DEFAULT_MINUTES;
   columnsOf.value = Object.fromEntries([...(work.value?.tables.values() ?? [])].map((t) => [t.name, t.columns.filter((c) => c.name.toUpperCase() !== "SHAPE")]));
@@ -128,6 +132,26 @@ function localReader(name: string): LocalReader {
     },
   };
 }
+
+/** 問いに出る表（読む前に分かる分。SPARQL は 種類:・関係:・属性: から）。 */
+export function tablesIn(language: "sql" | "sparql", text: string): Table[] {
+  if (!text.trim()) return [];
+  if (language === "sql") {
+    const names = new Set(referenced(text, tables.value.map((t) => t.name)));
+    return tables.value.filter((t) => names.has(t.name));
+  }
+  try {
+    return picks(analyze(text), tables.value, (t) => columnsOf.value[t.name]?.map((c) => c.name) ?? Object.values(t.roles)).map((x) => x.table);
+  } catch {
+    return []; // 書きかけの問い
+  }
+}
+
+/** 読んだ表と機密区分（ネットワーク図の点と線は、図に読んだ表）。 */
+const usedIn = (reads: { table: Table; columns: Column[]; rows: unknown[][] }[]): Used => {
+  const local = (t: Table) => !t.url && LOCAL_TABLES.some((x) => x.name === t.name);
+  return usedAll([usedOf(reads.filter((r) => !local(r.table))), ...(reads.some((r) => local(r.table)) ? [graphUsed()] : [])]);
+};
 
 const localTable = (name: string): Table => {
   const spec = LOCAL_TABLES.find((t) => t.name === name)!;
@@ -167,7 +191,7 @@ async function planFor(text: string, vals: Record<string, string> = valuesOf(tex
   await aoiReady(text, vals);
   const client = browserClient();
   const reading = await prepareReads(client, prepared(text), text, {
-    values: vals, conditions: conds, shape, countAll: true, cacheMinutes: cacheMinutes.value, ...more,
+    values: vals, conditions: conds, shape, countAll: true, cacheMinutes: cacheMinutes.value, also: rowLevelColumn, ...more,
   });
   // 一覧に列を出す（聞いたレイヤーの情報から）。
   const known = { ...columnsOf.value };
@@ -248,7 +272,7 @@ export async function run(): Promise<void> {
     progress.value = "SQL を実行中…";
     const r = await withClouds(() => runOn(reads, text, valuesOf(text), cancelled), cancelled);
     chartSpec.value = null;
-    result.value = { ...r, sql: text, lang: "sql", reads: reads.map((x) => [x.table.name, x.rows.length, x.note]), seconds: (performance.now() - started) / 1000, at: Date.now() };
+    result.value = { ...r, sql: text, lang: "sql", reads: reads.map((x) => [x.table.name, x.rows.length, x.note]), used: usedIn(reads), seconds: (performance.now() - started) / 1000, at: Date.now() };
     selected.value = new Set();
     onlySelected.value = false;
   } catch (e) {
@@ -275,6 +299,8 @@ export interface Answer {
   rows: SqlValue[][];
   cut: boolean;
   at: number;
+  /** 読んだ表と機密区分（1 件ごとの区分も見る）。 */
+  used?: Used;
   /** 画像カタログを範囲を決めて読んだとき、その範囲（なければすべて読んだ）と、データの日時の列（"" は値からの見当）。 */
   span?: Span;
   time?: string;
@@ -316,7 +342,7 @@ export async function query(language: "sql" | "sparql", text: string, vals: Reco
           kept = null;
         }
         const span = range?.result.span();
-        return { columns: r.columns, rows: r.rows, cut: r.cut, at: Date.now(), ...(span ? { span } : {}), ...(range?.result.time ? { time: range.result.time } : {}) };
+        return { columns: r.columns, rows: r.rows, cut: r.cut, at: Date.now(), used: usedIn(reads), ...(span ? { span } : {}), ...(range?.result.time ? { time: range.result.time } : {}) };
       } finally {
         kept?.close();
       }
@@ -327,7 +353,7 @@ export async function query(language: "sql" | "sparql", text: string, vals: Reco
     const reads = await prepareSparql(client, a, tables.value, { conditions: {}, cacheMinutes: cacheMinutes.value, ...(range ? { narrow: range.narrow } : {}) });
     const n = sparqlEstimate(reads, limit);
     if (n > CONFIRM_REQUESTS && !opt.force) throw new ManyReads(n);
-    const { tables: read } = await readSparql(client, reads, { conditions: {}, limit, cancelled, cacheMinutes: cacheMinutes.value });
+    const { tables: read } = await readSparql(client, reads, { conditions: {}, limit, cancelled, cacheMinutes: cacheMinutes.value, also: rowLevelColumn });
     if (cancelled()) throw new Stopped();
     const rdf = toRdf(read);
     await sparqlEngine.load(fingerprint(rdf.chunks), () => rdf.chunks);
@@ -335,7 +361,7 @@ export async function query(language: "sql" | "sparql", text: string, vals: Reco
     if (a.form === "construct" || a.form === "describe") throw new AnalysisError("CONSTRUCT・DESCRIBE はパネルに表示不可（SELECT で問う）");
     const t = tableOf(a.form, raw, a.form === "select" ? projection(tokens(text)) : null);
     const span = range?.span();
-    return { columns: t.columns, rows: t.rows, cut: t.cut, at: Date.now(), ...(span ? { span } : {}) };
+    return { columns: t.columns, rows: t.rows, cut: t.cut, at: Date.now(), used: usedOf(read), ...(span ? { span } : {}) };
   } catch (e) {
     if (e instanceof ManyReads) throw e;
     if (e instanceof Stopped || e instanceof sparqlEngine.Cancelled) throw new Error("取消");
@@ -440,7 +466,7 @@ export async function runSparql(): Promise<void> {
     }
     const { tables: read, notes } = await readSparql(client, reads, {
       conditions: conditions.value, limit: tableLimit.value, cancelled, cacheMinutes: cacheMinutes.value,
-      progress: (t) => { progress.value = `${t.name} を取得中…`; },
+      progress: (t) => { progress.value = `${t.name} を取得中…`; }, also: rowLevelColumn,
     });
     if (cancelled()) throw new Stopped();
     progress.value = "RDF に変換中…";
@@ -453,7 +479,7 @@ export async function runSparql(): Promise<void> {
     chartSpec.value = null;
     result.value = {
       columns: t.columns, rows: t.rows, cut: t.cut, triples: t.triples, lang: "sparql", form: a.form, loaded: rdf.triples,
-      sql: text, reads: notes, seconds: (performance.now() - started) / 1000, at: Date.now(),
+      sql: text, reads: notes, used: usedOf(read), seconds: (performance.now() - started) / 1000, at: Date.now(),
     };
     selected.value = new Set();
     onlySelected.value = false;

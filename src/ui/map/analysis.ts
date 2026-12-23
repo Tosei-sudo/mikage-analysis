@@ -14,6 +14,7 @@ import type { CoResult, ItemResult } from "../../stats/colocation";
 import { Cancelled, runJob, stopJob } from "../../stats/run";
 import { AN_LABEL, DEFAULT_PARAMS, type AnParams } from "../../stats/params";
 import * as ms from "./state";
+import { type Used, usedAll } from "../../core/classification";
 import { msAt, partsOf, valueText } from "../../core/zone";
 
 export { AN_HINT, AN_LABEL, AN_ORDER, DEFAULT_PARAMS, fromNote, type AnKind, type AnParams } from "../../stats/params";
@@ -32,6 +33,8 @@ export interface AnResult {
   /** 使った点の数・外した点の数など。 */
   note: string;
   seconds: number;
+  /** 使った層（B の層・範囲の層も）が読んだ表と機密区分。 */
+  used: Used;
 }
 
 /** 地図の横の欄: 層か分析か。 */
@@ -179,13 +182,17 @@ const analysisLayerSpec = (name: string, patch: Partial<LayerSpec>): LayerSpec =
   size: "", weight: "", radius: 16, cell: 1, cellShape: "hex", agg: "count", cluster: false, opacity: 0.75, visible: true, ...patch,
 });
 
+/** 分析が使う層（点の層・B の層・範囲の層）が読んだ表と機密区分。 */
+const usedBy = (p: AnParams): Used => usedAll([p.layer, p.kind === "k" && p.b.startsWith("l:") ? p.b.slice(2) : "", p.area]
+  .flatMap((name) => { const l = name ? layerByName(name) : null; return l ? [ms.usedOfLayer(l)] : []; }));
+
 /** 前の分析の答えの層（同じ名前）を外して足す。 */
-function putLayer(spec: LayerSpec, columns: string[], rows: unknown[][], text: string, onPick?: (row: number) => void): ms.MapLayer {
+function putLayer(spec: LayerSpec, columns: string[], rows: unknown[][], text: string, used: Used, onPick?: (row: number) => void): ms.MapLayer {
   const same = ms.layers.value.find((l) => l.analysis && l.spec.name === spec.name);
   if (same) ms.removeLayer(same.id);
   // ほかの分析の答えの層は隠す（層の一覧に残る）
   ms.layers.value = ms.layers.value.map((l) => (l.analysis && l.spec.visible ? { ...l, spec: { ...l.spec, visible: false } } : l));
-  const layer = ms.addLayer(spec, { columns, rows, at: -Date.now(), text }, { analysis: true, onPick });
+  const layer = ms.addLayer(spec, { columns, rows, at: -Date.now(), text, used }, { analysis: true, onPick });
   ms.editing.value = null;
   return layer;
 }
@@ -213,10 +220,11 @@ export async function run(): Promise<void> {
   picked.value = null;
   shownPattern.value = null;
   const started = performance.now();
+  const used = usedBy(p);
   const onProgress = (f: number) => { progress.value = f; };
   try {
     const value = await compute(p, layer, onProgress);
-    result.value = { params: p, value: value.value, note: value.note, seconds: (performance.now() - started) / 1000 };
+    result.value = { params: p, value: value.value, note: value.note, seconds: (performance.now() - started) / 1000, used };
   } catch (e) {
     if (e instanceof Cancelled) status("分析を取消");
     else error.value = (e as Error).message;
@@ -376,7 +384,7 @@ function hotspotLayer(p: AnParams, c: Cube, e: Emerging | null, o: Origin, stepM
     ]);
     const layer = putLayer(analysisLayerSpec("エマージングホットスポット", { color: "種類", colorMode: "emerging" }),
       ["格子", "種類", "傾向の z", "傾向の p", "ホットの回数", "コールドの回数", "最後の判定", "SHAPE"], rows,
-      `エマージングホットスポット（${p.layer}、格子 ${p.cellKm} km・${p.step} ${p.stepUnit === "day" ? "日" : "時間"}ごと・${c.T} 区切り）`,
+      `エマージングホットスポット（${p.layer}、格子 ${p.cellKm} km・${p.step} ${p.stepUnit === "day" ? "日" : "時間"}ごと・${c.T} 区切り）`, usedBy(p),
       (row) => { picked.value = row; });
     return layer.id;
   }
@@ -388,7 +396,7 @@ function hotspotLayer(p: AnParams, c: Cube, e: Emerging | null, o: Origin, stepM
   }
   const layer = putLayer(analysisLayerSpec("時空間ホットスポット", { color: "段", colorMode: "hotspot", time: "時間" }),
     ["格子", "時間", "点の数", "値", "Gi* の z", "p 値", "段", "判定", "SHAPE"], rows,
-    `時空間ホットスポット（${p.layer}、格子 ${p.cellKm} km・${p.step} ${p.stepUnit === "day" ? "日" : "時間"}ごと・${c.T} 区切り）`);
+    `時空間ホットスポット（${p.layer}、格子 ${p.cellKm} km・${p.step} ${p.stepUnit === "day" ? "日" : "時間"}ごと・${c.T} 区切り）`, usedBy(p));
   // はじめは最後の時間の箱を見せる
   ms.playing.value = false;
   ms.timeWindow.value = autoWindow = [c.starts[c.T - 1], c.starts[c.T - 1] + stepMs - 1];
@@ -410,7 +418,7 @@ export function showPattern(k: number): void {
     return [label, n + 1, inst.map((i) => `${sourceRows[i] + 1}`).join("・"), `MULTILINESTRING (${lines.join(", ")})`];
   });
   putLayer(analysisLayerSpec("共起の例", { opacity: 0.9 }), ["組", "例", "元の行（番号）", "SHAPE"], rows,
-    `共起パターン「${label}」の例（${r.value.layerName}、${co.examples[k].length < pat.instances ? `${fmt(pat.instances)} のうち先頭 ${fmt(co.examples[k].length)}` : `${fmt(pat.instances)}`}）`);
+    `共起パターン「${label}」の例（${r.value.layerName}、${co.examples[k].length < pat.instances ? `${fmt(pat.instances)} のうち先頭 ${fmt(co.examples[k].length)}` : `${fmt(pat.instances)}`}）`, r.used);
   shownPattern.value = k;
 }
 

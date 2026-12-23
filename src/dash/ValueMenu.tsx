@@ -17,6 +17,8 @@ import { throughValue } from "./drill";
 import { valueLabel } from "./AdvancedParts";
 import { factorsOf, openFactors } from "./factors-state";
 import * as st from "./state";
+import { copyText } from "../export/save";
+import { panelSource } from "./used";
 import { valueText } from "./values";
 
 export interface MenuAt {
@@ -83,7 +85,7 @@ export function ValueMenu({ p, a, at, onClose }: { p: Panel; a: Answer; at: Menu
   if (ci >= 0) {
     items.push(
       <DropdownMenuItem key="copy" onSelect={() => {
-        navigator.clipboard.writeText(text).then(() => status(`「${short(text)}」をコピー`), () => status("コピーに失敗", "warn"));
+        copyText(text, panelSource(p)).then(() => status(`「${short(text)}」をコピー`), () => status("コピーに失敗", "warn"));
       }}>値をコピー</DropdownMenuItem>,
     );
   }

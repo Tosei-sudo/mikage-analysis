@@ -4,6 +4,7 @@ import { attr, fmt, isNum, localTime, plain, quote, text, utcText } from "./util
 import { DATE_TYPES, NUMBER_TYPES, fieldName, fieldType, inClause, layerInfo, queryRows } from "./esri.js";
 import { refresh, select } from "../graph/graph.js";
 import { renderNotes } from "../ui/ui.js";
+import { ROW_LEVEL, levelOfValues, usedAll } from "./classification";
 import { cap as capSetting, period as periodSetting, progressText, steps as stepsSetting } from "../ui/graph/state";
 
 // ---------------------------------------------------------------- 点と線
@@ -18,7 +19,7 @@ export const S = {
   dirty: true, autoFit: false, searchToken: 0,
   cfg: null, fileName: "", mode: "start", busy: 0,
   nodes: new Map(), edges: new Map(), adj: new Map(),
-  seenRows: new Set(), rowNode: new Map(),
+  seenRows: new Set(), rowNode: new Map(), rowLevels: new Map(),
   shown: new Set(), starts: new Set(),
   hiddenKinds: new Set(KIND_ORDER.filter((k) => KINDS[k].hidden)),
   hiddenNodes: new Set(), openGroups: new Set(),
@@ -105,9 +106,14 @@ export function subOf(spec, src, a) {
   if (spec.pathRole) return text(rowVal(src, a, spec.pathRole));
   return (spec.sub || []).map((r) => rowText(src, a, r)).filter(Boolean).filter((t, i, l) => l.indexOf(t) === i).join("・");
 }
+/** 図に読んだ表と機密区分（行の 1 件ごとの区分も見る）。 */
+export const graphUsed = () => usedAll([...S.rowLevels].map(([src, values]) => new Map([[src.spec.t, levelOfValues(src.spec.t, values)]])));
 /** 1 行を点と線に。 */
 export function ingest(src, a) {
   const spec = src.spec;
+  let levels = S.rowLevels.get(src);
+  if (!levels) S.rowLevels.set(src, (levels = new Set()));
+  levels.add(text(rowVal(src, a, ROW_LEVEL)));
   const oid = attr(a, src.oidField);
   const rk = `${src.url}#${oid}`;
   if (oid !== undefined && oid !== null) {

@@ -522,6 +522,8 @@ export interface PrepareOptions {
   clock?: boolean;
   /** 件数を聞く前に、送る条件（pushed）を足す（ダッシュボード: 期間・直近 90 日。sql/narrow.ts）。 */
   narrow?: (plan: Plan | null, reads: TableRead[]) => void;
+  /** 表ごとに、SQL に出なくても読む列（1 件ごとの機密区分。なければ ""）。 */
+  also?: (t: Table) => string;
 }
 
 const oneLeg = (uses: string[], keys: Key[] = [], late: Part[] = []): Leg => ({ uses, pushed: [], late, keys, count: null });
@@ -724,6 +726,12 @@ export async function prepareReads(client: Client, prepared: [Table, LocalReader
       r.wanted = wanted;
     }
     if (plan) push(plan, r, rowid, values, usable);
+    // SQL に出なくても読む列（1 件ごとの機密区分）
+    const also = fold(opt.also?.(r.table) ?? "");
+    if (also && r.wanted && names.has(also)) {
+      r.wanted = new Set([...r.wanted, also]);
+      r.blank.delete(also);
+    }
   }
   opt.narrow?.(plan, reads);
   const esri = reads.filter((r) => isEsri(r) && r.info);

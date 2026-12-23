@@ -14,6 +14,7 @@ import { servedByMikage } from "@/core/mikage";
 import { wayLines, wayText } from "@/core/direct";
 import { away, newer } from "@/core/link";
 import { sharePort } from "@/dash/state";
+import { LevelBand, viewLevel } from "@/app/LevelBand";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
@@ -113,6 +114,7 @@ export function App() {
   useLayoutEffect(() => { views.shown(view); }, [view]);
   return (
     <>
+      <LevelBand level={viewLevel.value} className="relative z-40" />
       <Header />
       <LinkBand />
       <GraphView hidden={view !== "graph"} />

@@ -1,5 +1,6 @@
 // 図を PNG にする: 画面の SVG（グラフ・分析の図）や表を、題・凡例・出どころつきの Canvas に描く（2 倍の細かさ）。
 import { drawMark, type IconSpec } from "../icons/icons";
+import { inkOn, lineOf, shown, type Level } from "../core/classification";
 import { timeText } from "../core/zone";
 
 export interface LegendItem { label: string; color: string; icon?: IconSpec; dash?: boolean }
@@ -10,6 +11,8 @@ export interface FigureText {
   legend?: LegendItem[];
   /** 下に小さく（出どころ・作った時刻）。 */
   note?: string;
+  /** 機密区分（右上の印と、下の右の 1 行。印のない区分・区分の設定なしは出ない）。 */
+  level: Level | null;
 }
 
 const css = (name: string, fallback: string) => (typeof document === "undefined" ? fallback : getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback);
@@ -70,11 +73,71 @@ export function wrap(g: CanvasRenderingContext2D, text: string, width: number): 
   return out;
 }
 
+/** 幅に入る分だけの文字（はみ出したら …）。 */
+function clip(g: CanvasRenderingContext2D, text: string, width: number): string {
+  if (g.measureText(text).width <= width) return text;
+  let out = "";
+  for (const ch of text) {
+    if (g.measureText(`${out}${ch}…`).width > width) break;
+    out += ch;
+  }
+  return `${out}…`;
+}
+
+/** 機密区分の印の大きさ（g の単位）。 */
+export const TAG_H = 20;
+
+/** 機密区分の印（右端 right・上端 top）。答えは幅。 */
+export function drawTag(g: CanvasRenderingContext2D, level: Level, right: number, top: number): number {
+  g.save();
+  g.font = `700 12px ${FONT}`;
+  const w = Math.ceil(g.measureText(level.name).width) + 20;
+  g.fillStyle = level.color;
+  g.beginPath();
+  g.roundRect(right - w, top, w, TAG_H, 3);
+  g.fill();
+  g.fillStyle = inkOn(level);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(level.name, right - w / 2, top + TAG_H / 2 + 0.5);
+  g.restore();
+  return w;
+}
+
+/** 機密区分の名前と取扱い（右端 right・ベースライン base）。 */
+export function drawHandling(g: CanvasRenderingContext2D, level: Level, right: number, base: number): void {
+  g.save();
+  g.font = `700 11px ${FONT}`;
+  g.textAlign = "right";
+  g.fillStyle = level.color;
+  g.fillText(lineOf(level), right, base);
+  g.restore();
+}
+
+/** 画面をそのまま描いた図（地図・ネットワーク図）の隅に機密区分: 右上に印、右下に名前と取扱い（下から up px の高さに）。 */
+export function drawCorners(g: CanvasRenderingContext2D, level: Level | null, w: number, h: number, up = 0): void {
+  if (!shown(level)) return;
+  drawTag(g, level, w - 10, 10);
+  g.save();
+  g.font = `700 11px ${FONT}`;
+  const text = g.measureText(lineOf(level)).width;
+  g.globalAlpha = 0.88;
+  g.fillStyle = "#ffffff";
+  g.fillRect(w - text - 18, h - up - 24, text + 12, 18);
+  g.restore();
+  drawHandling(g, level, w - 12, h - up - 11);
+}
+
 /** 題・凡例・本体・出どころを縦に並べた Canvas。body は (g, x, y) で描く（幅 w・高さ h）。 */
 export function compose(t: FigureText, w: number, h: number, body: (g: CanvasRenderingContext2D, x: number, y: number) => void, scale = 2): HTMLCanvasElement {
   const pad = 16;
   const W = Math.max(w + pad * 2, 360);
   const probe = document.createElement("canvas").getContext("2d")!;
+  const level = shown(t.level) ? t.level : null;
+  probe.font = `700 12px ${FONT}`;
+  const tag = level ? Math.ceil(probe.measureText(level.name).width) + 20 + 12 : 0;
+  probe.font = `700 11px ${FONT}`;
+  const handling = level ? Math.ceil(probe.measureText(lineOf(level)).width) : 0;
   probe.font = `12px ${FONT}`;
   // 凡例の並び（幅で折り返す）
   const items = (t.legend ?? []).map((l) => ({ ...l, w: 22 + probe.measureText(l.label).width + 14 }));
@@ -85,11 +148,14 @@ export function compose(t: FigureText, w: number, h: number, body: (g: CanvasRen
     else rows.push([it]);
   }
   probe.font = `11px ${FONT}`;
-  const noteLines = t.note ? wrap(probe, t.note, W - pad * 2) : [];
+  // 下の右に機密区分の 1 行（出どころと並ばないほど長ければ、その下に）
+  const beside = Boolean(level) && handling + 12 <= (W - pad * 2) / 2;
+  const noteLines = t.note ? wrap(probe, t.note, W - pad * 2 - (beside ? handling + 12 : 0)) : [];
+  const foot = Math.max(noteLines.length, beside ? 1 : 0) + (level && !beside ? 1 : 0);
   probe.font = `12px ${FONT}`;
   const subLines = t.subtitle ? wrap(probe, t.subtitle, W - pad * 2) : [];
   const head = pad + 20 + subLines.length * 16 + (rows.length ? 6 + rows.length * 20 : 0) + 8;
-  const H = head + h + (noteLines.length ? 8 + noteLines.length * 15 : 0) + pad;
+  const H = head + h + (foot ? 8 + foot * 15 : 0) + pad;
   const c = document.createElement("canvas");
   c.width = Math.round(W * scale);
   c.height = Math.round(H * scale);
@@ -100,7 +166,8 @@ export function compose(t: FigureText, w: number, h: number, body: (g: CanvasRen
   g.textBaseline = "alphabetic";
   g.fillStyle = ink();
   g.font = `600 15px ${FONT}`;
-  g.fillText(t.title, pad, pad + 14);
+  g.fillText(tag ? clip(g, t.title, W - pad * 2 - tag) : t.title, pad, pad + 14);
+  if (level) drawTag(g, level, W - pad, pad - 2);
   let y = pad + 20;
   g.font = `12px ${FONT}`;
   g.fillStyle = muted();
@@ -145,6 +212,7 @@ export function compose(t: FigureText, w: number, h: number, body: (g: CanvasRen
       ny += 15;
     }
   }
+  if (level) drawHandling(g, level, W - pad, head + h + 8 + (foot - 1) * 15 + 11);
   return c;
 }
 
