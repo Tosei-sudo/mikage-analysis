@@ -1,7 +1,7 @@
 // ダッシュボードの画面: 一覧（自分の・全員の）と、開いたダッシュボード（12 列の格子に並べたパネル、共通の条件、編集）。
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import {
-  ArrowLeftIcon, CopyIcon, DatabaseIcon, EllipsisIcon, ExpandIcon, HouseIcon, LayoutTemplateIcon, LinkIcon, Minimize2Icon, PencilIcon, PlusIcon, Redo2Icon, RefreshCwIcon,
+  ArrowLeftIcon, CopyIcon, DatabaseIcon, EllipsisIcon, ExpandIcon, HouseIcon, LayoutTemplateIcon, Minimize2Icon, PencilIcon, PlusIcon, Redo2Icon, RefreshCwIcon,
   SettingsIcon, ShrinkIcon, SparklesIcon, StarIcon, Undo2Icon, XIcon, AlignHorizontalSpaceAroundIcon, MessageSquareTextIcon, ListTreeIcon, SatelliteIcon, MapPinnedIcon, UsersIcon, SirenIcon, NetworkIcon, OrbitIcon,
   CalendarRangeIcon, IdCardIcon, MapPinIcon, ActivityIcon, ImagesIcon, ClipboardCheckIcon, UserCheckIcon, ListChecksIcon, NotebookPenIcon, PenLineIcon,
 } from "lucide-react";
@@ -76,6 +76,8 @@ import { FunnelItem, TimelineMenu } from "./TimelineMenu";
 import { secretStep } from "./roulette";
 import { LookPane } from "./LookPane"; // 大きさと見た目
 import { PanelTalk, PanelTalkItem, TalkButtons, TalkPane, VersionBar } from "./TalkPane"; // コメントと変更履歴
+import { PeopleBadge, ShareButtons, ShareDialog } from "./ShareDialog"; // チームでの共有
+import { canSave } from "./sharing";
 import { ImpactView } from "./ImpactView"; // 影響範囲
 import { openImpact, opened as impactOpen } from "./impact-state";
 import { ROUND_PX, boardShown, panelShown, plainBody, textVars, type Shown } from "./look";
@@ -128,7 +130,7 @@ function List() {
   const items = st.listed.value;
   const pr = prefs.value;
   const tab = st.listTab.value;
-  const empty = tab === "mine" ? "自分のダッシュボードなし。「新しいダッシュボード」「テンプレートから」か、SQL の結果の「ダッシュボードに追加」で作成"
+  const empty = tab === "shared" ? "共有されたダッシュボードなし（作成者が「共有…」で自分かチームを選ぶと、ここに表示）" : tab === "mine" ? "自分のダッシュボードなし。「新しいダッシュボード」「テンプレートから」か、SQL の結果の「ダッシュボードに追加」で作成"
     : tab === "fav" ? "お気に入りなし（一覧の ☆ で追加）" : tab === "recent" ? "最近開いたものなし" : "ダッシュボードなし";
   return (
     <div className="dashList mx-auto flex w-full max-w-5xl flex-col gap-3 overflow-auto p-4">
@@ -137,6 +139,7 @@ function List() {
         <Tabs value={tab} onValueChange={(v) => { st.listTab.value = v as st.ListTab; }}>
           <TabsList aria-label="一覧">
             <TabsTrigger value="mine" className="px-3">自分の</TabsTrigger>
+            {l?.sharing ? <TabsTrigger value="shared" className="px-3">共有された</TabsTrigger> : null}
             <TabsTrigger value="all" className="px-3">全員の</TabsTrigger>
             <TabsTrigger value="fav" className="px-3">お気に入り</TabsTrigger>
             <TabsTrigger value="recent" className="px-3">最近</TabsTrigger>
@@ -152,6 +155,7 @@ function List() {
       {st.listError.value ? <Notice tone="bad">{st.listError.value}</Notice> : null}
       {st.openError.value ? <Notice tone="bad">{st.openError.value}</Notice> : null}
       {l && !l.ready ? <Notice tone="warn">{l.why}</Notice> : null}
+      {l?.note ? <Notice tone="warn">{l.note}</Notice> : null}
       {l?.readOnly && l.ready ? <Notice>設定ファイルを開いて使うときは、共有のダッシュボードの表示のみ（作成・編集は MIKAGE の「統合データ分析（ブラウザ）」から）</Notice> : null}
       {l && l.ready && !items.length ? <Note className="py-6 text-center">{empty}</Note> : null}
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
@@ -167,7 +171,7 @@ function List() {
                 <span className="mt-auto flex flex-wrap items-center gap-1.5 pt-1 text-xs text-muted-foreground">
                   <span>{it.owner || "作成者不明"}</span>
                   {it.updated ? <span>· {when(it.updated)}</span> : null}
-                  {it.mine && !it.shared ? <Badge variant="outline">自分のみ</Badge> : null}
+                  <PeopleBadge it={it} />
                   {home ? <Badge variant="secondary">開いたときに出す</Badge> : null}
                 </span>
               </button>
@@ -671,30 +675,6 @@ function Grid({ scroller, room, dark }: { scroller: RefObject<HTMLDivElement | n
 
 // ---- 上の欄 ----------------------------------------------------------------------------------------
 
-function ShareButton() {
-  const [open, setOpen] = useState(false);
-  const url = st.shareLink();
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      status("共有のリンクをコピー（MIKAGE が動いている PC で開く）");
-    } catch {
-      setOpen(true);
-    }
-  };
-  if (!url) return null;
-  return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <Button id="dashShare" variant="outline" size="sm" onClick={() => void copy()} title={`共有のリンク: ${url}`}><LinkIcon />リンクをコピー</Button>
-      <DropdownMenuTrigger asChild><span /></DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-[28rem] p-2">
-        <Note className="pb-1">このアドレスをコピー（MIKAGE が動いている PC で開く）</Note>
-        <Input readOnly value={url} onFocus={(e) => e.target.select()} aria-label="共有のリンク" />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }) {
   const it = st.item.value!;
   const head = st.viewing.value ?? it; // 前の版を見ている間は、その版の題と説明
@@ -833,7 +813,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
             <DropdownMenuContent align="end">
               <DropdownMenuItem id="dashMetrics" onSelect={() => { metricsOpen.value = true; }}>指標…（計算した値に名前）</DropdownMenuItem>
               <DropdownMenuItem id="dashAlerts" onSelect={() => { alertsOpen.value = true; }}>知らせ…（しきい値）</DropdownMenuItem>
-              {it.id ? (
+              {it.id && it.mine ? (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem variant="destructive" onSelect={() => void st.removeNow()}>削除…</DropdownMenuItem>
@@ -857,11 +837,11 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
             </NativeSelect>
           </label>
           <Button variant="outline" size="sm" onClick={() => st.runAll()}><RefreshCwIcon />更新</Button>
-          {it.id ? <ShareButton /> : null}
+          {it.id ? <ShareButtons /> : null}
           <ExportMenu />
           {!ro && it.id ? <Button id="dashCopy" variant="outline" size="sm" disabled={Boolean(writing)} onClick={() => void st.duplicate()} title="自分のダッシュボードとして保存">{writing === "copy" ? <><Spinner />複製中…</> : <><CopyIcon />複製</>}</Button> : null}
           {st.canEdit.value ? <Button id="dashEdit" variant="outline" size="sm" disabled={Boolean(writing)} onClick={() => st.startEdit()}><PencilIcon />編集</Button> : null}
-          {!ro && !it.mine && it.id ? <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title="作成者以外は変更不可。「複製」で自分のものに">{it.owner} 作成</span> : null}
+          {!ro && !it.mine && it.id ? <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title={canSave(it) ? "「編集できる」で共有されたダッシュボード（共有の相手の変更と削除は作成者のみ）" : "作成者と「編集できる」相手以外は変更不可。「複製」で自分のものに"}>{it.owner} 作成</span> : null}
         </>
       )}
       <TalkButtons />
@@ -1068,6 +1048,7 @@ export function DashView() {
       <CalendarAddDialog />
       <OverlayAddDialog />
       <SettingsDialog />
+      <ShareDialog />
       <DataDialog />
       <AddDialog />
       <DataViewDialog />
