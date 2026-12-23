@@ -53,7 +53,7 @@ export const VIEW_PARTS: ViewPart[] = [
   { id: "follow", label: "MIKAGE と連動", hint: "MIKAGE で開いた画像・観測記録で選んだ記録・QGIS の地図の範囲に、このダッシュボードの選択と地図のパネルが付いてくる（手元用）", group: "link", size: [4, 4], mikage: true, target: { ...imageTarget(1), scope: true, optional: true } },
   { id: "connections", label: "接続の状態", hint: "設定ファイルの表ごとに、つながる・遅い・止まっている・最後の更新（レイヤーの情報だけを決めた間隔で確認。悪いものが上。大画面向け）", group: "link", size: [6, 7], mikage: false, target: null },
   { id: "assignments", label: "分担の状況", hint: "人ごとの担当の画像・状態（作業中・保留・完了）・記録の数と、画像ごとのだれ。保留が長いものが先（分担の表。押すとその人・画像で絞る）", group: "obs", size: [6, 8], mikage: false, target: { word: "分担", kind: "TBL_ASSIGNMENT", role: "imageId", guesses: ["IMAGE_ID"], most: 1, scope: true, optional: true } },
-  { id: "notices", label: "通知の流れ", hint: "通報・建物の状態の変化・撮像依頼の承認・撮像の予定・新着画像・ダッシュボードのコメントを新しい順に 1 本の流れに。最後に見た時刻より新しいものに印（表は決めた間隔で読む。大画面向け）", group: "link", size: [5, 9], mikage: false, target: null },
+  { id: "notices", label: "通知の流れ", hint: "通報・建物の状態の変化・撮像依頼の承認・撮像の予定・新着画像・ダッシュボードのコメントと公開の申請を新しい順に 1 本の流れに。最後に見た時刻より新しいものに印（表は決めた間隔で読む。大画面向け）", group: "link", size: [5, 9], mikage: false, target: null },
 
   // 撮像計画
   { id: "plan_access", label: "撮像の機会", hint: "地点・地域のこの先 N 日に撮れる回を、衛星 × 時刻の帯と一覧で（MIKAGE の撮像計画と同じ計算）。押すと撮像範囲を地図に", group: "plan", size: [8, 9], mikage: false, target: { word: "関心地域", kind: "TBL_NAMED_AREA", role: "id", guesses: ["NAMED_AREA_ID", "AREA_ID"], most: 20, names: ["NAME", "地名", "PLACE_NAME", "AREA_NAME"], optional: true } },

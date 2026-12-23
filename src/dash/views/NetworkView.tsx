@@ -359,6 +359,8 @@ function NetCanvas({ p, net, netKey: key, o, hl, active, onPick }: {
         const i = cur.nodes.findIndex((v) => v.value === value);
         const l = lay.current;
         if (i < 0 || !l) return null;
+        // 配置が届いてから次のコマで描くまでは、見る位置（全体に合わせる）が前の配置のまま: 描いてから答える
+        paint();
         const b = c.getBoundingClientRect();
         const [sx, sy] = toScreen(l.x[i], l.y[i]);
         const k = scaleOf(c);

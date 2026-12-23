@@ -7,12 +7,17 @@ import { S } from "../core/data.js";
 import { type DashItem, type Layout, parseLayout } from "./model";
 import { type Comment, type NewComment, viewStateFrom } from "./comments";
 import type { Board } from "./impact";
+import type { Asked, Publishing } from "./review";
 import type { Past } from "./revisions";
 import type { Member } from "./sharing";
 import type { Draft, SharedBook, SharedItem } from "./shared";
 
-/** 頼みが通らなかったとき（MIKAGE の理由をそのまま）。 */
-export class DashError extends Error {}
+/** 頼みが通らなかったとき（MIKAGE の理由をそのまま。id は MIKAGE のエラーの番号: E301 ほかの人が先に変更・E302 ほかの人が削除済み）。 */
+export class DashError extends Error {
+  constructor(message: string, readonly id = "") {
+    super(message);
+  }
+}
 
 export interface Listing {
   /** 表が使えるか（設定ファイルに dashboards があるか）。 */
@@ -30,6 +35,8 @@ export interface Listing {
   sharing?: boolean;
   /** ほかの人のダッシュボードの作成者も変えられるか（担当「管理者」）。 */
   administers?: boolean;
+  /** 「承認してから公開」を選べるか（表に公開の列があるか。review.ts）。 */
+  reviews?: boolean;
   /** 一覧に出せなかったものの理由。 */
   note?: string;
   /** 共通の指標の表があるか。 */
@@ -38,12 +45,12 @@ export interface Listing {
 
 const BASE = "mikage/dashboards/";
 
-async function call<T>(path: string, body?: unknown): Promise<T> {
+async function call<T>(path: string, body?: unknown, keepalive = false): Promise<T> {
   let res: Response;
   try {
     res = await fetch(BASE + path, body === undefined
       ? { cache: "no-store" }
-      : { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" }, cache: "no-store" });
+      : { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" }, cache: "no-store", keepalive });
   } catch {
     throw new DashError(MIKAGE_GONE);
   }
@@ -52,9 +59,9 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   try {
     value = JSON.parse(text);
   } catch { /* JSON 以外の答え */ }
-  const message = (value as { error?: { message?: string } } | null)?.error?.message;
+  const { message, id } = (value as { error?: { message?: string; id?: string } } | null)?.error ?? {};
   if (res.status === 404) throw new DashError(message && message !== "ない" ? message : MIKAGE_GONE);
-  if (!res.ok) throw new DashError(message || `MIKAGE から応答なし（${res.status}）`);
+  if (!res.ok) throw new DashError(message || `MIKAGE から応答なし（${res.status}）`, id);
   return value as T;
 }
 
@@ -197,6 +204,25 @@ export const share = async (id: string, to: { members?: Member[]; shared: boolea
 /** 作成者を変える（作成者か担当「管理者」）。前の作成者は「編集できる」相手に残る。答えは構成なし。 */
 export const handOver = async (id: string, owner: string): Promise<DashItem> => (await call<{ item: DashItem }>("owner", { id, owner })).item;
 
+// ---- 承認してから公開（MIKAGE から開いたときのみ。決まりは review.ts と MIKAGE の core/dashboard_review.py） --------------
+
+/** 公開の仕方を変える（作成者のみ）。答えは構成なし。 */
+export const publishHow = async (id: string, publishing: Publishing): Promise<DashItem> => (await call<{ item: DashItem }>("mode", { id, publishing })).item;
+/** 確認用の公開を申請する・申請を取り消す・差し戻す（note は申請のメモ・差し戻しの理由）。答えは確認用（構成なし）。 */
+export const askReview = async (id: string, revision: number, note: string): Promise<DashItem> => (await call<{ item: DashItem }>("ask", { id, revision, note })).item;
+export const unaskReview = async (id: string): Promise<DashItem> => (await call<{ item: DashItem }>("unask", { id })).item;
+export const sendBack = async (id: string, revision: number, note: string): Promise<DashItem> => (await call<{ item: DashItem }>("return", { id, revision, note })).item;
+/** 確認用を公開中に写す（承認して。alone は作成者が承認なしで）。revision・published は、見ていた確認用と公開中の版。答えは公開中（構成つき）。 */
+export async function publish(id: string, revision: number, published: number, changes: string, alone = false): Promise<{ item: DashItem; note: string }> {
+  const v = await call<{ item: DashItem; note?: string }>("publish", { id, revision, published, changes, ...(alone ? { alone } : {}) });
+  return { item: itemOf(v.item), note: v.note ?? "" };
+}
+/** 公開中を前の版に戻す（承認済みだった版なので、すぐ反映）。 */
+export async function restore(id: string, revision: number, version: number, changes: string): Promise<{ item: DashItem; note: string }> {
+  const v = await call<{ item: DashItem; note?: string }>("restore", { id, revision, version, changes });
+  return { item: itemOf(v.item), note: v.note ?? "" };
+}
+
 // ---- コメント・変更履歴（MIKAGE から開いたときのみ。決まりは comments.ts・revisions.ts） ----------------------------
 
 /** コメントの窓口はどれも、終わったあとのダッシュボードのコメント（古い順）を返す。 */
@@ -213,6 +239,23 @@ export async function revision(id: string, n: number, problems: string[] = []): 
   const { item } = await call<{ item: Past & { description: string; layout: unknown } }>(`revision?id=${encodeURIComponent(id)}&revision=${n}`);
   return { ...item, layout: parseLayout(item.layout, problems) };
 }
+
+// ---- 編集中の人（MIKAGE から開いたときのみ。決まりは together.ts） ----------------------------------------------
+
+export interface Told {
+  /** ほかに編集中の人（1 人 1 件、早い順。mine は自分の別の画面。表がなければ空）。 */
+  editors: { user: string; mine: boolean; since: number }[];
+  /** 今保存してある版と、その保存をした人・時刻（gone: 削除済み）。 */
+  revision?: number;
+  updated?: number | null;
+  updatedBy?: string;
+  gone?: boolean;
+}
+/** 今保存してある版（見ている画面が新しい版に気付くため。構成は読まないので軽い）。asked は確認用の申請。 */
+export type Version = Omit<Told, "editors"> & { asked?: Asked | null };
+export const version = (id: string): Promise<Version> => call<Version>(`version?id=${encodeURIComponent(id)}`);
+/** この画面（windowId）が編集中と伝え（on が false は編集を終えた）、ほかに編集中の人と今の版を聞く。 */
+export const editing = (dashboard: string, windowId: string, on = true): Promise<Told> => call<Told>("editing", { dashboard, window: windowId, on }, !on);
 
 // ---- 共通の指標（決まりは shared.ts。足す・変える・廃止は MIKAGE が書く: core/dashboard_metrics.py） --------------------------------
 

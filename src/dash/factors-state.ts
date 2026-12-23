@@ -215,9 +215,10 @@ export function showFactorRecords(g: Given, title: string): void {
 }
 
 /** パネルとして残す（見ていた列・たどった段のまま）。 */
-export function keepFactors(p: Panel, o: FactorOpts, title: string): void {
+export async function keepFactors(p: Panel, o: FactorOpts, title: string): Promise<void> {
   if (!st.canEdit.peek()) return;
-  if (!st.editing.peek()) st.startEdit();
+  if (!st.editing.peek()) await st.startEdit();
+  if (!st.editing.peek()) return;
   const made: Panel = { ...st.blankPanel("view"), title, data: p.data, build: null, link: p.link === "none" ? "none" : "filter", w: 8, h: 8, view: { part: "factors", opts: factorOptsOut(o) } };
   st.putPanel(made);
   status(`「${title}」を追加`);
