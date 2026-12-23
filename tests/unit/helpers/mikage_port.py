@@ -7,6 +7,7 @@ MIKAGE（QGIS_SKYWATCH）の計算に同じ入力を通す（ページに移し�
                   part, unit, start, end}],
        "members": [{tree, records, part}]（個体の平面図: tree は分類体系の JSON、個体は id・name・specs.別名・plan）,
        "rails": [{plan, front, at: [位置…]}]}
+       "plans": [{plan, angles: [度 | null], at: [位置 | null]}]}
 """
 import json
 import sys
@@ -73,6 +74,12 @@ def rail(r):
              "text": [pos_text(x, p) for x in r["at"]], "ends": end_names(p, r["front"])} for p in plan_of(r["plan"]).parts if p.moves]
 
 
+def plan(c):
+    p = plan_of(c["plan"]).laid_out()
+    return {"at": [list(d.at) for d in p.parts], "bounds": list(p.bounds()),
+            "tips": [[list(d.tip(a, x)) for a, x in zip(c["angles"], c["at"])] for d in p.parts if d.turns]}
+
+
 def grid(g):
     if "w" in g:
         return d.grid_size(g["w"], g["h"])
@@ -91,6 +98,7 @@ def main():
         "parts": [parts(c) for c in ask.get("parts", [])],
         "members": [members(c) for c in ask.get("members", [])],
         "rails": [rail(r) for r in ask.get("rails", [])],
+        "plans": [plan(c) for c in ask.get("plans", [])],
     }
     json.dump(out, sys.stdout, ensure_ascii=False)
 

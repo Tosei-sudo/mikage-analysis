@@ -56,17 +56,17 @@ export function load(): Promise<void> {
       const plans: PlanBook = { plans: new Map() };
       for (const r of tax?.rows ?? []) {
         const path = kindPath(String(r[tax!.at("path")] ?? ""));
-        const defs = tax!.at("plan") >= 0 ? planOf(r[tax!.at("plan")]) : null;
-        if (path.length && defs) plans.plans.set(path.join(" > "), defs);
+        const plan = tax!.at("plan") >= 0 ? planOf(r[tax!.at("plan")]) : null;
+        if (path.length && plan) plans.plans.set(path.join(" > "), plan);
       }
       // 個体の平面図（個体の表・列がなければ分類のものだけ）。平面図のない個体も入れる（同じ名前の別の個体と取り違えない）
       const mem = await read("TBL_TAXONOMY_MEMBER", ["id", "path", "name", "aliases", "plan"]).catch(() => null);
       if (mem && mem.at("plan") >= 0) {
         const members = mem.rows.map((r) => {
           const v = (role: string) => (mem.at(role) >= 0 ? r[mem.at(role)] : null);
-          return { id: String(v("id") ?? "").trim(), path: kindPath(String(v("path") ?? "")), name: String(v("name") ?? "").trim(), aliases: splitList(v("aliases")), defs: planOf(v("plan")) };
+          return { id: String(v("id") ?? "").trim(), path: kindPath(String(v("path") ?? "")), name: String(v("name") ?? "").trim(), aliases: splitList(v("aliases")), plan: planOf(v("plan")) };
         }).filter((m) => m.name && m.path.length);
-        if (members.some((m) => m.defs)) plans.members = members;
+        if (members.some((m) => m.plan)) plans.members = members;
       }
       book.value = { rows, plans, note: notes.join("。") };
       state.value = "done";

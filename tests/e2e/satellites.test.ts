@@ -85,10 +85,16 @@ describe("衛星の今の位置", () => {
     // 3D マップ: 軌道の線と今の位置を、衛星の高度に
     expect(col(r, "t4", "SHAPE").every((s) => /^(MULTI)?LINESTRING \(/.test(String(s)))).toBe(true);
     for (const h of [...col(r, "t4", "高度（m）"), ...col(r, "t4~now", "高度（m）")]) expect(Number(h)).toBeGreaterThan(200_000);
-    await page.waitForFunction(() => {
-      const m = (window as unknown as { __analysis: { open3d: Map<string, { state: () => { labels: string[] } }> } }).__analysis.open3d.get("t4");
-      return m && m.state().labels.length > 0;
-    }, null, { timeout: 30_000 });
+    // 今の位置に名札。時刻によっては 4 機とも地球の裏にいる（裏の名札は出ない）ので、1 機のいる側へ地球を回して見る
+    const [name, lon, lat] = col(r, "t4~now", "SHAPE").map((w, i): [string, number, number] => {
+      const [x, y] = /^POINT Z? ?\(([-\d.]+) ([-\d.]+)/.exec(String(w))!.slice(1).map(Number);
+      return [String(col(r, "t4~now", "衛星")[i]), x, y];
+    }).sort((x, y) => Math.abs(x[2]) - Math.abs(y[2]))[0];
+    await page.waitForFunction(([name, lon, lat]) => {
+      const m = (window as unknown as { __analysis: { open3d: Map<string, { state: () => { labels: string[] }; fitLonLat: (box: number[]) => void }> } }).__analysis.open3d.get("t4");
+      m?.fitLonLat([lon - 20, Math.max(-80, lat - 15), lon + 20, Math.min(80, lat + 15)]);
+      return m?.state().labels.some((x) => x.includes(name));
+    }, [name, lon, lat] as [string, number, number], { timeout: 30_000, polling: 500 });
     expect(col(r, "t2~now", "SHAPE").every((s) => /^POINT \(/.test(String(s)))).toBe(true);
     // 今見える範囲（SAT_REACH。衛星カタログを読んでから）: SAR は右だけ見る真横の線（最小〜最大のオフナディア角）、光学は夜ならなし
     await expect.poll(async () => col(await results(), "t2", "SHAPE").filter(Boolean).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
