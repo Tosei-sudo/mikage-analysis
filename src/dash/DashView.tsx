@@ -11,7 +11,7 @@ import { FileOutputIcon, FileTextIcon, GaugeIcon, KanbanIcon, LandPlotIcon } fro
 import { FenceIcon, FerrisWheelIcon } from "lucide-react"; // 隠し部品
 import { CalendarDaysIcon } from "lucide-react"; // カレンダー
 import { PaletteIcon } from "lucide-react"; // 大きさと見た目
-import { CogIcon, GitCompareArrowsIcon, LayersIcon, RadarIcon, TrendingUpIcon } from "lucide-react"; // 観測記録の分析・重ねるレイヤー
+import { CogIcon, GitCompareArrowsIcon, LayersIcon, LightbulbIcon, RadarIcon, TrendingUpIcon } from "lucide-react"; // 観測記録の分析・重ねるレイヤー
 import { MapIcon } from "lucide-react"; // 画像のクイックルック
 import { ScanIcon } from "lucide-react"; // 地図の範囲で絞り込み
 import { WaypointsIcon } from "lucide-react"; // 影響範囲
@@ -54,6 +54,7 @@ import { prefs, toggleFav, toggleHome } from "./prefs";
 import { canShowOnMap, mikage } from "../core/mikage";
 import { AlertBanner, BackButton, CompareLine, DrillCrumbs, ExportMenu, TimeBar, compareView } from "./AdvancedParts";
 import { AlertsDialog, MetricsDialog, WordsDialog, alertsOpen, metricsOpen, wordsOpen } from "./AdvancedDialogs";
+import { ProposeDialog, proposeOpen } from "./ProposeDialog"; // どう見せたい？
 import { ReportDialog } from "./ReportDialog";
 import { GoalBody } from "./GoalPanel";
 import { ImageCardsBody, SatStatusBody } from "./MikageViews";
@@ -711,6 +712,11 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button id="dashAddPanel" variant="outline" size="sm"><PlusIcon />パネルを追加</Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              {mikage.propose ? (
+                <DropdownMenuItem id="dashPropose" onSelect={() => { proposeOpen.value = true; }} title="見たいものを言葉で（MIKAGE の生成 AI が部品を 1 つ選び、中身を仮に入れる）">
+                  <LightbulbIcon />どう見せたい？…
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuItem id="dashWords" disabled={!mikage.words} onSelect={() => { wordsOpen.value = true; }}
                 title={mikage.words ? "作りたいパネルを言葉で（MIKAGE の生成 AI が問いを作成）" : "MIKAGE の生成 AI（ミカゲと話す）の設定なし"}>
                 <MessageSquareTextIcon />言葉で作る…
@@ -1065,6 +1071,7 @@ export function DashView() {
       <FactorsDialog />
       <RecordsDialog />
       <WordsDialog />
+      <ProposeDialog />
       <ReportDialog />
       <MetricsDialog />
       <AlertsDialog />

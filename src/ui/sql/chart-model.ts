@@ -223,7 +223,11 @@ interface BarLike extends Unusuals {
   /** 並びのある項目（日付・時刻のまとめ・月や曜日・数の幅）: 抜けも 0 の棒で並べた。既定の向きは縦棒。 */
   ordered?: boolean;
 }
-interface XyLike extends Unusuals { groups: Group[]; time: boolean; xlo: number; xhi: number; ylo: number; yhi: number; note: string; labelWidth: number; stats: Stats }
+interface XyLike extends Unusuals {
+  groups: Group[]; time: boolean; xlo: number; xhi: number; ylo: number; yhi: number; note: string; labelWidth: number; stats: Stats;
+  /** 折れ線・面の横軸が日付でも数でもない項目（年月・曜日・種別…）: 項目の並び（点の x はこの番号）。 */
+  names?: string[];
+}
 export type Model =
   | ({ kind: "bar" } & BarLike) | ({ kind: "pie" } & BarLike)
   | { kind: "hist"; bins: Bin[]; lo: number; hi: number; note: string; labelWidth: number; stats: Stats }
@@ -337,6 +341,14 @@ export function seqBars(all: Bar[], n: number): Bar[] | null {
   for (let i = lo; i <= hi; i += seq.step) out.push(by.get(i) ?? { label: seq.label(i), values: Array(n).fill(0), rows: [] });
   // 刻みに乗らない項目があれば埋めずに並べるだけ
   return out.length - out.filter((b) => !b.rows.length && !by.has(seq.at(b.label))).length === all.length ? out : sorted();
+}
+
+/** 折れ線・面の横軸の項目（日付でも数でもない文字のとき）: 棒と同じ並びで、並びのあるもの（年月・曜日…）は抜けも入れる。日付・数なら null。 */
+function lineNames(values: SqlValue[]): string[] | null {
+  const first = values.find((v) => v !== null && v !== "");
+  if (typeof first !== "string" || DATE.test(first)) return null;
+  const labels = [...new Set(values.map((v) => cellText(v) || "（空）"))];
+  return seqBars(labels.map((label) => ({ label, values: [0], rows: [] })), 1)?.map((b) => b.label) ?? labels;
 }
 
 /** 棒を縦に並べるか（向きの決め方。なしは並びのある項目なら縦棒）。 */
@@ -461,8 +473,10 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
   if (spec.kind === "heat") return heatModel(columns, rows, view, spec, frame?.kind === "heat" ? frame : null);
   const f = frame?.kind === "line" || frame?.kind === "area" || frame?.kind === "scatter" ? frame : null;
   const lineLike = spec.kind === "line" || spec.kind === "area";
-  const time = lineLike && (f ? f.time : typeof rows[view[0]]?.[spec.x] === "string");
-  const xOf = (v: unknown) => (time ? timeOf(v) : num(v));
+  const names = !lineLike ? null : f ? f.names ?? null : lineNames(view.map((r) => rows[r][spec.x]));
+  const nameAt = new Map(names?.map((n, i) => [n, i]));
+  const time = lineLike && !names && (f ? f.time : typeof rows[view[0]]?.[spec.x] === "string");
+  const xOf = (v: SqlValue) => (names ? nameAt.get(cellText(v) || "（空）") ?? NaN : time ? timeOf(v) : num(v));
   const ys = spec.ys.length ? spec.ys : [-1];
   const groups: Group[] = [];
   if (spec.color >= 0 && spec.color < columns.length) {
@@ -512,15 +526,16 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
   let [xlo, xhi] = [Math.min(leastOf(all, (p) => p.x), f?.xlo ?? Infinity), Math.max(mostOf(all, (p) => p.x), f?.xhi ?? -Infinity)];
   let [ylo, yhi] = [Math.min(leastOf(all, (p) => p.y), f?.ylo ?? Infinity), Math.max(mostOf(all, (p) => p.y), f?.yhi ?? -Infinity)];
   if (!Number.isFinite(xlo)) [xlo, xhi, ylo, yhi] = [0, 1, 0, 1];
+  if (names) [xlo, xhi] = [0, names.length - 1];
   if (xlo === xhi) { xlo -= 1; xhi += 1; }
   if (lineLike) ylo = Math.min(0, ylo);
   if (ylo === yhi) { ylo -= 1; yhi += 1; }
   const dropped = spec.color >= 0 || groups.length === 1 ? view.length - used : 0;
   // いつもと違う: 折れ線・面の系列ごと（積み上げでないとき）
-  const unusual = opts.unusual && lineLike && !opts.stack ? groups.map((g) => unusualOf(g.points.map((p) => (time ? p.x : NaN)), g.points.map((p) => p.y), opts.unusual!)) : undefined;
+  const unusual = opts.unusual && lineLike && !opts.stack ? groups.map((g) => unusualOf(g.points.map((p) => (names ? labelTime(names[p.x]) : time ? p.x : NaN)), g.points.map((p) => p.y), opts.unusual!)) : undefined;
   const notes = [merged ? "同じ横軸の行は値を合計して 1 点に表示" : "", dropped > 0 ? `値のない ${dropped} 行は表示なし` : "", unusualNote(unusual)].filter(Boolean);
   return { kind: spec.kind as "line", groups, time, xlo, xhi, ylo, yhi, labelWidth: 0, note: notes.join("。"),
-    stats: groups.length === 1 ? statsOf(groups[0].points.map((p) => p.y)) : NO_STATS, ...(unusual ? { unusual } : {}) };
+    stats: groups.length === 1 ? statsOf(groups[0].points.map((p) => p.y)) : NO_STATS, ...(unusual ? { unusual } : {}), ...(names ? { names } : {}) };
 }
 
 /** カレンダーヒート: 日時の列（横軸の列）の曜日・時などを行と列に、件数（値の列があれば合計）で塗る。 */
@@ -578,7 +593,7 @@ export function markKeys(model: Model, columns: string[], rows: SqlValue[][], sp
   if (model.kind === "bar" || model.kind === "pie") return model.bars.flatMap((b, i) => b.values.map((v, s) => [`b${i}.${s}`, { x: b.label, y: v, series: model.series[s], row: b.rows[0] ?? null }] as MarkKey));
   if (model.kind === "hist") return model.bins.map((b, i) => [`h${i}`, { x: `${fmtNum(b.lo)} 〜 ${fmtNum(b.hi)}`, y: b.rows.length, series: "件数", row: b.rows[0] ?? null }]);
   if (model.kind === "heat") return model.cells.map((c, i) => [`m${i}`, { x: `${model.rowNames[c.r]}・${model.colNames[c.c]}`, y: c.value, series: "", row: c.rows[0] ?? null }]);
-  return model.groups.flatMap((g, s) => g.points.map((p, i) => [`c${s}.${i}`, { x: model.time ? rows[p.rows[0]]?.[spec.x] ?? null : p.x, y: p.y, series: g.name, row: p.rows[0] ?? null }] as MarkKey));
+  return model.groups.flatMap((g, s) => g.points.map((p, i) => [`c${s}.${i}`, { x: model.names ? model.names[p.x] : model.time ? rows[p.rows[0]]?.[spec.x] ?? null : p.x, y: p.y, series: g.name, row: p.rows[0] ?? null }] as MarkKey));
 }
 
 /** 範囲（データの値）に入る点の行（折れ線・面は横の範囲だけ、散布図は四角）。 */
