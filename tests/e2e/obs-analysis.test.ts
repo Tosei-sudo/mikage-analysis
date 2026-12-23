@@ -79,8 +79,9 @@ async function edit(layer: string, edits: { adds?: Feature[]; updates?: Feature[
 const PLAN = JSON.stringify({ outline: [[0, 0], [300, 0], [300, 100], [0, 100]], parts: [
   { id: "hatch", name: "ハッチ", states: ["開", "閉"], at: [100, 20, 60, 60] },
   { id: "crane", name: "クレーン", shape: "turn", at: [220, 50, 60] },
+  { id: "gantry", name: "門型クレーン", shape: "rail", at: [20, 90, 220, 90], length: 200, stops: [["格納位置", 0]] },
 ] });
-/** 第三海洋丸だけの平面図（分類の写しから、クレーンをなくしてサイドランプを足したもの）。 */
+/** 第三海洋丸だけの平面図（分類の写しから、2 つのクレーンをなくしてサイドランプを足したもの）。 */
 const OWN_PLAN = JSON.stringify({ outline: [[0, 0], [300, 0], [300, 100], [0, 100]], parts: [
   { id: "hatch", name: "ハッチ", states: ["開", "閉"], at: [120, 20, 60, 60] },
   { id: "side", name: "サイドランプ", states: ["開", "閉"], at: [60, 0, 30, 10] },
@@ -101,6 +102,7 @@ async function seedParts() {
   for (const x of seen) {
     const state = x === last1 ? "閉" : x.d < 20 ? "閉" : "開";
     adds.push({ attributes: { OBS_ID: x.id, PART_ID: "hatch", PART_NAME: "ハッチ", PART_STATE: state, PART_ANGLE: null, PART_VALUE: null } });
+    if (x.k === 1) adds.push({ attributes: { OBS_ID: x.id, PART_ID: "gantry", PART_NAME: "門型クレーン", PART_POS: x === last1 ? 65 : 0 } });
     if (x.k === 1) adds.push({ attributes: { OBS_ID: x.id, PART_ID: "crane", PART_NAME: "クレーン", PART_STATE: null, PART_ANGLE: x === last1 ? 90 : 0, PART_VALUE: null } });
   }
   await edit(PARTS, { adds });
@@ -240,13 +242,15 @@ describe("観測記録の分析のパネル（活動の推移・いつもと違�
     const rows = await p.locator(".partsNow tbody tr").allInnerTexts();
     expect(rows.find((x) => x.includes("あさひ丸"))).toMatch(/閉/);
     expect(rows.find((x) => x.includes("第三海洋丸"))).toMatch(/開/);
+    // 移動部品: レール上の位置（全長があれば m も）
+    expect(rows.find((x) => x.includes("あさひ丸"))).toContain("65%（130 m）");
     expect(await p.locator(".partsNow tbody tr", { hasText: "あさひ丸" }).locator(".partChanged").count()).toBeGreaterThanOrEqual(1);
-    // 第三海洋丸は自分の平面図: クレーンはない部品（—）、サイドランプはその個体だけ（ほかは —、言っていなければ記録なし）
+    // 第三海洋丸は自分の平面図: 2 つのクレーンはない部品（—）、サイドランプはその個体だけ（ほかは —、言っていなければ記録なし）
     const heads = (await p.locator(".partsNow thead th").allInnerTexts()).map((x) => x.trim());
-    expect(heads.slice(2)).toEqual(["ハッチ", "クレーン", "サイドランプ"]);
+    expect(heads.slice(2)).toEqual(["ハッチ", "クレーン", "門型クレーン", "サイドランプ"]);
     const cells = async (name: string) => (await p.locator(".partsNow tbody tr", { hasText: name }).locator("td").allInnerTexts()).slice(1).map((x) => x.trim());
-    expect((await cells("第三海洋丸")).slice(1)).toEqual(["—", "記録なし"]);
-    expect((await cells("あさひ丸"))[2]).toBe("—");
+    expect((await cells("第三海洋丸")).slice(1)).toEqual(["—", "—", "記録なし"]);
+    expect((await cells("あさひ丸"))[3]).toBe("—");
     if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
     await p.getByRole("radio", { name: "状態の推移" }).click();
     await p.locator(".partsBars").waitFor();
@@ -254,6 +258,7 @@ describe("観測記録の分析のパネル（活動の推移・いつもと違�
     await p.getByRole("radio", { name: "変わった記録" }).click();
     const changes = await p.locator(".partsChanges tbody tr").allInnerTexts();
     expect(changes.some((x) => x.includes("閉→開"))).toBe(true);
+    expect(changes.some((x) => x.includes("位置 格納位置（0%）→65%（130 m）") && x.includes("あさひ丸"))).toBe(true);
     expect(changes.some((x) => x.includes("開→閉") && x.includes("あさひ丸"))).toBe(true);
     await p.locator(".partsChanges tbody tr").first().click();
     await settled();

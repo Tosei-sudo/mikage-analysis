@@ -4316,6 +4316,12 @@
      "alias": "数値",
      "type": "DOUBLE",
      "role": "value"
+    },
+    {
+     "name": "PART_POS",
+     "alias": "レール上の位置（%）",
+     "type": "DOUBLE",
+     "role": "pos"
     }
    ]
   },

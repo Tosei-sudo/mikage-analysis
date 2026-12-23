@@ -1,4 +1,4 @@
-// MIKAGE の観測記録の分析のパネル「可動部」: 分類の平面図の可動部ごとに、いまの一覧（対象物 × 可動部の最新の状態・角度、
+// MIKAGE の観測記録の分析のパネル「可動部」: 分類の平面図の可動部ごとに、いまの一覧（対象物 × 可動部の最新の状態・角度・位置、
 // 前の記録から変わったところに ●）・状態の推移（日・週ごとの対象物の数の積み上げと平常との差）・変わった記録。
 // MIKAGE の「可動部の状態」（観測記録 ▸ 可動部の状態…）と同じ決まり（obs-parts.ts）。押すとその記録を選ぶ。
 import { Fragment, useEffect, useMemo, useState } from "react";
@@ -12,7 +12,7 @@ import type { Panel } from "./model";
 import { type PartsUnit, type PartsView, PARTS_UNITS, PARTS_VIEWS, newParts } from "./obs-more";
 import {
   type OwnParts, type PartDef, type PartRec, type PartValue, TURN, UNSAID, UNSAID_COLOR, classParts, classesWithParts, colorOf, frontOf, angleText, having, nowTable, partBoard,
-  partChanges, partsOf, under, valueText, valuesByRecord,
+  partChanges, partsOf, posText, under, valueText, valuesByRecord,
 } from "./obs-parts";
 import { TONE_COLORS, toneOf } from "./obs-trend";
 import { pickRows, rangeNow, useObs } from "./ObsPanels";
@@ -78,7 +78,7 @@ export function PartsBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
       </div>
       {v === "now" ? <NowTable p={p} recs={mine} defs={defs} own={own} start={start} end={end} front={front} r={r} onPick={pick} />
         : v === "trend" ? <Board recs={mine} defs={defs} own={own} part={partId ?? spec.part} setPart={setPartId} unit={unit ?? spec.unit} setUnit={setUnit} start={start} end={end} onPick={pick} />
-          : <Changes p={p} recs={mine} defs={defs} start={start} end={end} r={r} onPick={pick} />}
+          : <Changes p={p} recs={mine} defs={defs} own={own} start={start} end={end} r={r} onPick={pick} />}
     </div>
   );
 }
@@ -90,7 +90,7 @@ function Chip({ d, v, front, lacks }: { d: PartDef; v: PartValue | undefined; fr
   return (
     <span className="inline-flex items-center gap-1 whitespace-nowrap">
       {color ? <span className="inline-block size-2.5 shrink-0 rounded-sm" style={{ background: color }} /> : null}
-      {[v.state, v.angle !== null ? angleText(v.angle, front) : "", v.value !== null ? valueText({ ...v, state: "", angle: null }, d) : ""].filter(Boolean).join("・")}
+      {[v.state, posText(v.pos, d), v.angle !== null ? angleText(v.angle, front) : "", v.value !== null ? valueText({ ...v, state: "", angle: null, pos: null }, d) : ""].filter(Boolean).join("・")}
     </span>
   );
 }
@@ -121,7 +121,7 @@ function NowTable({ p, recs, defs, own, start, end, front, r, onPick }: {
                 return (
                   <td key={d.id} className="border-b px-2 py-0.5" title={ch ? `前の記録から ${ch}` : x.lacks.has(d.id) ? "この対象物にない部品（個体の平面図）" : undefined}>
                     <span className="inline-flex items-center gap-1">
-                      <Chip d={d} v={x.values.get(d.id)} front={front} lacks={x.lacks.has(d.id)} />
+                      <Chip d={x.parts.get(d.id) ?? d} v={x.values.get(d.id)} front={front} lacks={x.lacks.has(d.id)} />
                       {ch ? <span className="partChanged text-destructive" aria-label={`変わった: ${ch}`}>●</span> : null}
                     </span>
                   </td>
@@ -205,10 +205,10 @@ function Board({ recs: all, defs, own, part, setPart, unit, setUnit, start, end,
   );
 }
 
-function Changes({ p, recs, defs, start, end, r, onPick }: {
-  p: Panel; recs: PartRec[]; defs: PartDef[]; start: number | null; end: number | null; r?: st.PanelResult; onPick: (rows: number[], label: string, e: React.MouseEvent) => void;
+function Changes({ p, recs, defs, own, start, end, r, onPick }: {
+  p: Panel; recs: PartRec[]; defs: PartDef[]; own?: OwnParts; start: number | null; end: number | null; r?: st.PanelResult; onPick: (rows: number[], label: string, e: React.MouseEvent) => void;
 }) {
-  const list = useMemo(() => partChanges(recs.filter((o) => end === null || o.t <= end), defs, start), [recs, defs, start, end]);
+  const list = useMemo(() => partChanges(recs.filter((o) => end === null || o.t <= end), defs, start, TURN, own), [recs, defs, own, start, end]);
   if (!list.length) return <Note className="m-auto text-center">{p.empty || "期間の中に可動部の変わった記録なし"}</Note>;
   return (
     <div className="min-h-0 flex-1 overflow-auto rounded border">
