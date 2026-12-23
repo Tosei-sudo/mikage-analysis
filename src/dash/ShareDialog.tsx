@@ -82,9 +82,9 @@ export function SharedNow() {
 
 // ---- 相手を選ぶ欄 --------------------------------------------------------------------------------------
 
-/** 打つと下に候補が出る欄（↑↓ と Enter、またはマウスで選ぶ）。選んだら value に入り、文字を変えると外れる。 */
-function Picker({ label, placeholder, offers, query, value, onQuery, onPick, disabled }: {
-  label: string; placeholder: string; offers: Offer[]; query: string; value: Offer | null; onQuery: (q: string) => void; onPick: (o: Offer) => void; disabled?: boolean;
+/** 打つと下に候補が出る欄（↑↓ と Enter、またはマウスで選ぶ）。選んだら value に入り、文字を変えると外れる。loading の間は候補の代わりに「読み込み中」。 */
+function Picker({ label, placeholder, offers, query, value, onQuery, onPick, disabled, loading = false }: {
+  label: string; placeholder: string; offers: Offer[]; query: string; value: Offer | null; onQuery: (q: string) => void; onPick: (o: Offer) => void; disabled?: boolean; loading?: boolean;
 }) {
   const id = useId();
   /* 窓を開くとこの欄に移るので、移っただけでは候補を出さない（下の相手の行が隠れる）。押すか打つと出る */
@@ -123,6 +123,8 @@ function Picker({ label, placeholder, offers, query, value, onQuery, onPick, dis
             </li>
           ))}
         </ul>
+      ) : open && loading ? (
+        <p role="status" className="absolute top-full right-0 left-0 z-10 mt-1 flex items-center gap-2 rounded-md border bg-popover px-3 py-2 text-sm text-muted-foreground shadow-md"><Spinner />チームと人を読み込み中…</p>
       ) : null}
     </div>
   );
@@ -167,7 +169,10 @@ export function ShareDialog() {
 function ShareWindow({ it }: { it: DashItem }) {
   const sharing = st.listing.value?.sharing === true;
   const book = masters.teams.value;
-  const failed = masters.info.value.team?.state === "error" ? masters.info.value.team.error : "";
+  const reading = masters.info.value.team;
+  const failed = reading.state === "error" ? reading.error : "";
+  /* 読み終えるまでは足せない（チームの名前を打っても、チームか人か分からず「このユーザー名の人」になってしまう） */
+  const loading = !book && (reading.state === "idle" || reading.state === "running");
   const [members, setMembers] = useState<Member[]>(it.members);
   const [shared, setShared] = useState(it.shared);
   const [query, setQuery] = useState("");
@@ -180,7 +185,7 @@ function ShareWindow({ it }: { it: DashItem }) {
   const [publishing, setPublishing] = useState<Publishing>(it.publishing ?? "");
   useEffect(() => { void masters.load(["team"]); }, []);
   const owner = { kind: "user" as const, name: it.owner };
-  const offers = useMemo(() => offersOf(query, book, [...members, { kind: "user", name: it.owner }]), [query, book, members, it.owner]);
+  const offers = useMemo(() => (loading ? [] : offersOf(query, book, [...members, { kind: "user", name: it.owner }])), [loading, query, book, members, it.owner]);
   const heirs = useMemo(() => offersOf(next, book, [{ kind: "user", name: it.owner }], ["user"]), [next, book, it.owner]);
   const busy = Boolean(st.writing.value);
   const mayHand = it.mine || st.listing.value?.administers === true;
@@ -210,9 +215,9 @@ function ShareWindow({ it }: { it: DashItem }) {
         </DialogHeader>
         {it.mine && sharing ? (
           <div className="flex items-center gap-2">
-            <Picker label="チームか人を追加" placeholder="チームか人を追加" offers={offers} query={query} value={picked} onQuery={(q) => { setQuery(q); setPicked(null); }} onPick={(o) => { setPicked(o); setQuery(o.name); }} />
+            <Picker label="チームか人を追加" placeholder="チームか人を追加" offers={offers} loading={loading} query={query} value={picked} onQuery={(q) => { setQuery(q); setPicked(null); }} onPick={(o) => { setPicked(o); setQuery(o.name); }} />
             <RoleSelect value={role} onChange={setRole} label="追加する相手ができること" />
-            <Button id="shareAdd" variant="outline" size="sm" disabled={!picked && !query.trim()} onClick={() => add(picked ?? offers[0] ?? null)}>追加</Button>
+            <Button id="shareAdd" variant="outline" size="sm" disabled={!picked && (loading || !query.trim())} onClick={() => add(picked ?? offers[0] ?? null)}>追加</Button>
           </div>
         ) : null}
         {failed ? <Notice tone="warn">チームの表を読めない（ユーザー名を打てば追加は可能）: {failed}</Notice> : null}

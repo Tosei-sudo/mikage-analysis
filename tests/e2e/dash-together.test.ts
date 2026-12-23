@@ -242,6 +242,8 @@ describe("共通の指標", () => {
     // b は前の定義のまま編集し、そのあとに開いた a は新しい定義で編集する
     await edit(b);
     await define(a, { id: METRIC, revision: 1, text: after });
+    // 開くときの定義は、2 秒の間に読んだものがあれば読み直さない（shared-book.ts の KEEP）。前のテストで a が読んだ分が切れるまで待つ
+    await a.waitForTimeout(2_100);
     await edit(a);
     const data = (page: Page) => page.evaluate(() => ((window as unknown as Win).__analysis.dash.layout.value as unknown as { data: { name: string; text: string; reload?: number; shared?: { revision: number } }[] }).data.find((x) => x.name === "共通の記録")!);
     expect([(await data(a)).text, (await data(b)).text]).toEqual([after, before]);
