@@ -1,4 +1,8 @@
-import type { Request } from "playwright";
+import type { APIResponse, Request, Route } from "playwright";
+
+/** 止めた MIKAGE への頼みを、ページの頼みのまま送る（route.fetch はブラウザの外から送るので、ブラウザの付ける Sec-Fetch-Site がなく断られる）。 */
+export const fetchAsPage = (route: Route): Promise<APIResponse> =>
+  route.fetch({ headers: { ...route.request().headers(), "sec-fetch-site": "same-origin" } });
 
 /** ArcGIS への要求のうち、読み取り（レイヤーの情報・query、Web マップのアイテム）でないもの、URL にトークンを入れたものの説明（なければ ""）。
  * ページは MIKAGE からトークンをもらって ArcGIS へ直接読む（2026-12-19）。直接でも MIKAGE 経由（`mikage/esri`）でも読み取りだけ。 */
