@@ -83,6 +83,7 @@ export const horizonAngle = (high: number, top = 0): number => Math.acos(R / (R 
 
 /** GLSL の bend（平らな場面の点 → 球の上）と、その場の真上の向き。uBend = (rate, y0, sin0, cos0)。 */
 export const BEND_GLSL = /* glsl */ `
+#define RADIUS ${R.toFixed(1)}
 uniform highp vec4 uBend;
 // 小さい値でも桁落ちしない sin・sinh
 highp float sinS(highp float x) {
@@ -108,7 +109,7 @@ highp vec3 bendN(highp vec2 p) {
 }
 highp vec3 bend(highp vec3 p) {
   highp vec3 n = bendN(p.xy);
-  highp float r = ${R.toFixed(1)} + p.z;
+  highp float r = RADIUS + p.z;
   return vec3(r * n.xy, p.z - r * n.z);
 }
 highp vec3 bendUp(highp vec2 p) {

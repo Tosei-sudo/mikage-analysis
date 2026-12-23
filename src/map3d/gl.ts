@@ -220,9 +220,16 @@ attribute vec3 aLook;
 uniform vec2 uSize;
 varying vec2 vUv;
 varying float vAlpha;
+// 地球の向こう側か（カメラと印を結ぶ線が、海面より下を通る）
+bool beyond(vec3 at) {
+  vec3 from = cameraPosition / RADIUS + vec3(0.0, 0.0, 1.0);
+  vec3 to = at / RADIUS + vec3(0.0, 0.0, 1.0) - from;
+  float k = -dot(from, to) / dot(to, to);
+  return k > 0.0 && k < 1.0 && length(from + to * k) < 0.999;
+}
 void main() {
   vec4 c = seen(aAt);
-  if (aLook.x <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  if (aLook.x <= 0.0 || beyond(bend((modelMatrix * vec4(aAt, 1.0)).xyz))) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   // 印の全体を、足元の奥行きで隠すか決める（少し手前に）
   c.xyz *= 0.99;
   vec4 p = projectionMatrix * c;
@@ -317,7 +324,7 @@ export class Sheet {
   }
 }
 
-/** 印の束。陰になるものは、薄く透けて見える（山の向こうにもあると分かる）。 */
+/** 印の束。山や建物の陰になるものは、薄く透けて見える（向こうにもあると分かる）。地球の裏側のものは出さない。 */
 export class MarkSet {
   readonly group = new THREE.Group();
   readonly at: Float32Array;

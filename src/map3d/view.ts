@@ -1,6 +1,7 @@
-// 3D マップの場面: 地面（terrain.ts）・記録（layers.ts）・建物（buildings.ts）・ラベル（tags.ts）を 1 つのカメラで描く。左ドラッグで
-// 動かす・右ドラッグ（Ctrl・Shift + ドラッグ）で回す・ホイールで寄る。描くのは変わったときだけ。GPU のない PC では、動かしている間だけ
-// 粗く描く。WebGL が使えなければ作れない（投げる）。座標は frame.ts（真ん中のまわりの m）、高さの強調は world の z の倍率で掛ける。
+// 3D マップの場面: 地面（terrain.ts）・記録（layers.ts）・建物（buildings.ts）・ラベル（tags.ts）を 1 つのカメラ（eye.ts）で描く。引くと
+// 地球儀、寄ると標高の起伏と建物。描くのは変わったときだけ。GPU のない PC では、動かしている間だけ
+// 粗く描く。WebGL が使えなければ作れない（投げる）。形は frame.ts の
+// 平らな座標（真ん中のまわりの m）で作り、描くときに globe.ts で球の上へ曲げる。高さの強調は、曲げる前の world の z の倍率で掛ける。
 import { type Extent, getCenter, isEmpty } from "ol/extent";
 import { fromLonLat, toLonLat } from "ol/proj";
 import * as THREE from "three";
@@ -16,7 +17,7 @@ import { WORLD, nearTo } from "../map/world";
 import { Buildings } from "./buildings";
 import { Drapes } from "./drape";
 import { type P3, cross } from "./forms";
-import { Eye, LOWEST } from "./eye";
+import { Eye, FARTHEST, LOWEST } from "./eye";
 import { type Frame, frameAt, toLocal, toMap } from "./frame";
 import { Sheet, Sky, liftOf, screen } from "./gl";
 import { type Bend, R, bend, bendOf, horizonAngle, unbend, upAt } from "./globe";
@@ -33,6 +34,9 @@ const RAD = Math.PI / 180;
 const CLEAR = 4;
 /** 寄せるときのいちばん近い距離（m。点 1 つのとき）。 */
 const CLOSEST = 1500;
+/** 記録の広がりがこれより大きければ、地球の全体を見せる（地球の中心で見た角度の半分）と、ひと回りしているときの正面。 */
+const WHOLE = 1;
+const HOME = { lon: 138, lat: 20 };
 /** 動かし終えてから、細かく描き直すまで（ms）。 */
 const STILL_MS = 180;
 /** 地面に立つものを置き直す間隔（ms）。 */
@@ -129,7 +133,7 @@ export class Map3d {
     el.setAttribute("aria-label", "3D マップ（ドラッグで移動・右ドラッグで回転・ホイールで拡大縮小）");
     host.append(el, this.tags.canvas);
     this.scene.fog = new THREE.Fog(SKY.light, 1, 2);
-    // 平らな地面が、背景地図のそのままの色になる明るさ（π = 空の光 + 太陽の光 × 上向きの割合）
+    // 起伏のない地面が、背景地図のそのままの色になる明るさ（π = 空の光 + 太陽の光 × 上向きの割合）
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(...LIGHT);
     this.scene.add(new THREE.AmbientLight(0xffffff, Math.PI - (1.6 * LIGHT[2]) / Math.hypot(...LIGHT)), sun, this.world);
@@ -150,7 +154,8 @@ export class Map3d {
     this.world.add(this.terrain.group);
     const ground = (x: number, y: number) => this.terrain.zAt(x, y);
     this.layers = new Layers3d({
-      el: host, world: this.world, screen: this.screen, sheet: this.sheet, frame: () => this.frame, ground, changed: () => this.draw(),
+      el: host, world: this.world, screen: this.screen, sheet: this.sheet, frame: () => this.frame, ground, bend: (x, y, z) => bend(this.bend, x, y, z * this.exaggeration),
+      version: () => `${this.frame.x},${this.frame.y},${this.exaggeration}`, changed: () => this.draw(),
       redrape: () => this.terrain.setDrape(new Drapes(this.layers?.draped() ?? [])),
     });
     this.place({ lon: 137.5, lat: 37.5, dist: 3e6, az: 0, el: 75 });
@@ -245,7 +250,7 @@ export class Map3d {
     this.credit();
   }
 
-  /** 標高の読み先（null は平らな地面）。読み先を決められなかったら理由。 */
+  /** 標高の読み先（null は起伏のない地面）。読み先を決められなかったら理由。 */
   setHeights(source: HeightSource | null, problem = ""): void {
     this.heights = source ? new Heights(source, (why) => this.tell({ dem: why })) : null;
     this.tell({ dem: problem });
@@ -425,10 +430,19 @@ export class Map3d {
     const k = frameAt(x, y).k;
     const [w, d] = [(ext[2] - ext[0]) * k, (ext[3] - ext[1]) * k];
     const top = Math.max(0, this.layers.top) * this.exaggeration;
-    const r = Math.max(Math.hypot(w, d) / 2, top);
-    const narrow = Math.min(FOV * RAD, 2 * Math.atan(Math.tan((FOV * RAD) / 2) * this.camera.aspect));
+    const half = Math.min(FOV * RAD, 2 * Math.atan(Math.tan((FOV * RAD) / 2) * this.camera.aspect)) / 2;
     const [lon, lat] = toLonLat([x, y]);
-    this.place({ lon, lat, dist: Math.min(3e7, Math.max(CLOSEST, (r * 1.05) / Math.sin(narrow / 2))), az, el: el ?? (r > 300_000 ? 75 : 45) }, true);
+    // 地球の中心で見た広がり。半球に近ければ、地球の全体が入るように正面から（ひと回りしていれば日本の側から）
+    const wide = Math.hypot(w, d) / 2 / R;
+    if (wide > WHOLE) {
+      const around = ext[2] - ext[0] > WORLD * 0.9;
+      const dist = ((R + top) * 1.08) / Math.sin(half) - R;
+      this.place({ ...(around ? HOME : { lon, lat: Math.max(-60, Math.min(60, lat)) }), dist: Math.min(FARTHEST, dist), az, el: el ?? 90 }, true);
+      return;
+    }
+    const r = Math.max(wide * R, top);
+    const dist = Math.max(CLOSEST, (r * 1.05) / Math.sin(half), R * (1 / Math.cos(wide) - 1) * 1.3);
+    this.place({ lon, lat, dist: Math.min(FARTHEST, dist), az, el: el ?? (r > 300_000 ? Math.min(90, 75 + wide * 30) : 45) }, true);
   }
 
   /** カメラを置く。hold: 地面の高さが分かったら合わせ直す。 */
@@ -447,7 +461,7 @@ export class Map3d {
 
   /** 見ている所（Web メルカトル）が、場面の真ん中から離れすぎたか（GPU の数の細かさが足りなくなる。遠くから見るときは離れてよい）。 */
   private strayed(x: number, y: number, dist: number): boolean {
-    return Math.hypot(x - this.frame.x, y - this.frame.y) * this.frame.k > Math.max(200_000, dist * 2) && dist < 5e6;
+    return Math.hypot(x - this.frame.x, y - this.frame.y) * this.frame.k > Math.max(50_000, dist * 20) && dist < 1e6;
   }
 
   /** 寄せたばかり（人がまだ動かしていない）なら、分かった地面の高さにカメラを合わせる。 */
@@ -595,9 +609,9 @@ export class Map3d {
     this.camera.updateMatrixWorld();
     // 低い所から: 遠くは空の色にかすむ。高い所から: 地球の縁だけ
     const fog = this.scene.fog as THREE.Fog;
-    const ends = Math.sqrt(2 * R * Math.max(z, 0)) * 1.3 + this.eye.dist * 3 + 3000;
+    const horizon = Math.sqrt(2 * R * Math.max(z, 0));
     const lofty = Math.max(0, Math.min(1, (z - 50_000) / 400_000));
-    [fog.near, fog.far] = lofty >= 1 ? [1e12, 2e12] : [ends * (0.55 + lofty * 3), ends * (0.98 + lofty * 12)];
+    [fog.near, fog.far] = lofty >= 1 ? [1e12, 2e12] : [horizon * (0.5 + lofty * 3) + this.eye.dist, horizon * (1.25 + lofty * 12) + this.eye.dist * 1.5 + 3000];
     this.screen.uHaze.value = lofty * 0.75;
     this.sky.look(this.camera, new THREE.Vector3(p.x, p.y, p.z + R).divideScalar(R));
     this.terrain.update(this.camera, this.h, this.exaggeration);
@@ -651,15 +665,17 @@ export class Map3d {
     const x = this.exaggeration;
     const project = this.project();
     const land = this.terrain.hit(ray, x);
-    // 幕・立体・建物は、平らな場面で調べる（視線はカメラから、地面に当たる所か先のほうまでの直線で）
+    // 建物（近くだけ）は、平らな場面で調べる（視線はカメラから、地面に当たる所か先のほうまでの直線で）
     const o = this.flat(origin);
     const e = this.flat(origin.clone().addScaledVector(direction, land ? land.t : Math.min(this.camera.far, this.eye.dist * 2)));
     const d: P3 = [e[0] - o[0], e[1] - o[1], e[2] - o[2]];
     const depth = (t: number) => project(o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t)?.[2] ?? Infinity;
     const house = this.buildings?.through(o, d, cross) ?? null;
-    const wall = this.layers.through(o, d);
+    const wall = this.layers.through([origin.x, origin.y, origin.z], [direction.x, direction.y, direction.z]);
     const tg = land ? project(land.x, land.y, land.z / x)?.[2] ?? Infinity : Infinity;
-    const [tw, th] = [wall ? depth(wall.t) : Infinity, house ? depth(house.t) : Infinity];
+    // 奥行き（project の 3 つめ）は、視線の長さのうちカメラの正面の向きの分
+    const ahead = direction.dot(this.camera.getWorldDirection(new THREE.Vector3()));
+    const [tw, th] = [wall ? wall.t * ahead : Infinity, house ? depth(house.t) : Infinity];
     const back = Math.min(tg, th);
     const near = this.layers.near(px, py, project, (lx, ly) => liftOf(this.camera.matrixWorldInverse, upAt(this.bend, lx, ly)));
     // 地面・建物の陰にない印・線
@@ -684,6 +700,11 @@ export class Map3d {
     this.camera.updateMatrixWorld();
     const p = this.project()(x, y, z ?? this.terrain.zAt(x, y) ?? 0);
     return p ? [p[0], p[1]] : null;
+  }
+  /** 画面の px の下の、経度・緯度（テスト）。 */
+  lonLatAt(px: number, py: number): [number, number] | null {
+    const p = this.terrain.hit(this.eye.rayAt(px, py), this.exaggeration);
+    return p ? (toLonLat(toMap(this.frame, p.x, p.y)) as [number, number]) : null;
   }
   /** 地面の高さ（海抜 m。テスト）。 */
   groundAt(lon: number, lat: number): number | null {

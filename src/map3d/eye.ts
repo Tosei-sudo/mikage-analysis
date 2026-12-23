@@ -9,7 +9,7 @@ const RAD = Math.PI / 180;
 /** 真横に近づける角度の下限・距離の範囲（m）。 */
 export const LOWEST = 3 * RAD;
 const NEAREST = 10;
-const FARTHEST = 6e7;
+export const FARTHEST = 5e7;
 /** ホイール 1 目盛りの距離の倍率、右ドラッグ 1 px の角度。 */
 const NOTCH = 0.82;
 const TURN = 0.3 * RAD;
