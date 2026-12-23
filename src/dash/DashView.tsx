@@ -14,6 +14,7 @@ import { PaletteIcon } from "lucide-react"; // 大きさと見た目
 import { CogIcon, GitCompareArrowsIcon, LayersIcon, RadarIcon, TrendingUpIcon } from "lucide-react"; // 観測記録の分析・重ねるレイヤー
 import { MapIcon } from "lucide-react"; // 画像のクイックルック
 import { ScanIcon } from "lucide-react"; // 地図の範囲で絞り込み
+import { WaypointsIcon } from "lucide-react"; // 影響範囲
 import { addQuicklook } from "./quicklook";
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
@@ -75,6 +76,8 @@ import { FunnelItem, TimelineMenu } from "./TimelineMenu";
 import { secretStep } from "./roulette";
 import { LookPane } from "./LookPane"; // 大きさと見た目
 import { PanelTalk, PanelTalkItem, TalkButtons, TalkPane, VersionBar } from "./TalkPane"; // コメントと変更履歴
+import { ImpactView } from "./ImpactView"; // 影響範囲
+import { openImpact, opened as impactOpen } from "./impact-state";
 import { ROUND_PX, boardShown, panelShown, plainBody, textVars, type Shown } from "./look";
 import { AoiValue } from "../ui/aoi/AoiField"; // :名前 の AOI を選ぶ
 
@@ -137,6 +140,7 @@ function List() {
         </Tabs>
         <span className="flex-1" />
         <Button variant="outline" size="sm" onClick={() => void st.loadList()} disabled={st.listBusy.value}><RefreshCwIcon className={cn(st.listBusy.value && "animate-spin")} />一覧を更新</Button>
+        {l && !l.readOnly && l.ready ? <Button id="dashImpact" variant="outline" size="sm" title="表・列・共通の指標を変える前に、影響を受けるダッシュボードを調べる。今すでに動かないものも" onClick={() => void openImpact()}><WaypointsIcon />影響範囲</Button> : null}
         {l && !l.readOnly && l.ready ? <Button id="dashTemplates" variant="outline" size="sm" onClick={() => { st.templatesOpen.value = true; }}><LayoutTemplateIcon />テンプレートから</Button> : null}
         {l && !l.readOnly && l.ready ? <Button id="dashNew" size="sm" onClick={() => st.create()}><PlusIcon />新しいダッシュボード</Button> : null}
       </Bar>
@@ -1046,7 +1050,7 @@ export function DashView() {
   const it = st.item.value;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      {st.opening.value && !it ? <div className="m-auto"><Spinner /></div> : it ? <Board /> : <List />}
+      {st.opening.value && !it ? <div className="m-auto"><Spinner /></div> : it ? <Board /> : impactOpen.value ? <ImpactView /> : <List />}
       <PanelEditor />
       <CalendarAddDialog />
       <OverlayAddDialog />
