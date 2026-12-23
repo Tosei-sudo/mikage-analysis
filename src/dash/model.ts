@@ -623,6 +623,8 @@ export interface DashItem {
   shared: boolean;
   revision: number;
   updated: number | null;
+  /** 最後に保存した人（表が残していなければ ""。前の MIKAGE は言わない）。 */
+  updatedBy?: string;
   mine: boolean;
   layout?: Layout;
 }

@@ -75,6 +75,7 @@ import { FunnelItem, TimelineMenu } from "./TimelineMenu";
 import { secretStep } from "./roulette";
 import { LookPane } from "./LookPane"; // 大きさと見た目
 import { PanelTalk, PanelTalkItem, TalkButtons, TalkPane, VersionBar } from "./TalkPane"; // コメントと変更履歴
+import { EditingBadge, MergeDialog, TogetherBar } from "./MergeDialog"; // 同時の編集
 import { ROUND_PX, boardShown, panelShown, plainBody, textVars, type Shown } from "./look";
 import { AoiValue } from "../ui/aoi/AoiField"; // :名前 の AOI を選ぶ
 
@@ -697,7 +698,10 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
       {full ? null : <Button variant="ghost" size="sm" onClick={() => void st.close()} aria-label="一覧に戻る"><ArrowLeftIcon />一覧</Button>}
       <BackButton />
       <div className="min-w-0 flex-1">
-        <h2 id="dashTitle" className="overflow-hidden text-base font-semibold text-ellipsis whitespace-nowrap">{head.title}{st.dirty.value ? " *" : ""}</h2>
+        <div className="flex flex-wrap items-center gap-x-2">
+          <h2 id="dashTitle" className="max-w-full overflow-hidden text-base font-semibold text-ellipsis whitespace-nowrap">{head.title}{st.dirty.value ? " *" : ""}</h2>
+          <EditingBadge />
+        </div>
         {head.description ? <div className="overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground">{head.description}</div> : null}
       </div>
       {editing ? (
@@ -1020,6 +1024,7 @@ function Board() {
       {st.maximized.value ? <div role="presentation" className="fixed inset-0 z-30 bg-background/80 backdrop-blur-[1px]" onClick={() => { st.maximized.value = null; }} /> : null}
       <Toolbar full={full} toggleFull={toggleFull} />
       <VersionBar />
+      <TogetherBar />
       <AlertBanner />
       <PeriodBar />
       <TimeBar />
@@ -1064,6 +1069,7 @@ export function DashView() {
       <ReportDialog />
       <MetricsDialog />
       <AlertsDialog />
+      <MergeDialog body={(p, a) => <KindBody p={p} a={a} r={{ state: "done", answer: a }} />} />
     </div>
   );
 }

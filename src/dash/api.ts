@@ -8,8 +8,12 @@ import { type DashItem, type Layout, parseLayout } from "./model";
 import { type Comment, type NewComment, viewStateFrom } from "./comments";
 import type { Past } from "./revisions";
 
-/** 頼みが通らなかったとき（MIKAGE の理由をそのまま）。 */
-export class DashError extends Error {}
+/** 頼みが通らなかったとき（MIKAGE の理由をそのまま。id は MIKAGE のエラーの番号: E301 ほかの人が先に変更・E302 ほかの人が削除済み）。 */
+export class DashError extends Error {
+  constructor(message: string, readonly id = "") {
+    super(message);
+  }
+}
 
 export interface Listing {
   /** 表が使えるか（設定ファイルに dashboards があるか）。 */
@@ -27,12 +31,12 @@ export interface Listing {
 
 const BASE = "mikage/dashboards/";
 
-async function call<T>(path: string, body?: unknown): Promise<T> {
+async function call<T>(path: string, body?: unknown, keepalive = false): Promise<T> {
   let res: Response;
   try {
     res = await fetch(BASE + path, body === undefined
       ? { cache: "no-store" }
-      : { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" }, cache: "no-store" });
+      : { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" }, cache: "no-store", keepalive });
   } catch {
     throw new DashError(MIKAGE_GONE);
   }
@@ -41,9 +45,9 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   try {
     value = JSON.parse(text);
   } catch { /* JSON 以外の答え */ }
-  const message = (value as { error?: { message?: string } } | null)?.error?.message;
+  const { message, id } = (value as { error?: { message?: string; id?: string } } | null)?.error ?? {};
   if (res.status === 404) throw new DashError(message && message !== "ない" ? message : MIKAGE_GONE);
-  if (!res.ok) throw new DashError(message || `MIKAGE から応答なし（${res.status}）`);
+  if (!res.ok) throw new DashError(message || `MIKAGE から応答なし（${res.status}）`, id);
   return value as T;
 }
 
@@ -183,6 +187,20 @@ export async function revision(id: string, n: number, problems: string[] = []): 
   const { item } = await call<{ item: Past & { description: string; layout: unknown } }>(`revision?id=${encodeURIComponent(id)}&revision=${n}`);
   return { ...item, layout: parseLayout(item.layout, problems) };
 }
+
+// ---- 編集中の人（MIKAGE から開いたときのみ。決まりは together.ts） ----------------------------------------------
+
+export interface Told {
+  /** ほかに編集中の人（1 人 1 件、早い順。mine は自分の別の画面。表がなければ空）。 */
+  editors: { user: string; mine: boolean; since: number }[];
+  /** 今保存してある版と、その保存をした人・時刻（gone: 削除済み）。 */
+  revision?: number;
+  updated?: number | null;
+  updatedBy?: string;
+  gone?: boolean;
+}
+/** この画面（windowId）が編集中と伝え（on が false は編集を終えた）、ほかに編集中の人と今の版を聞く。 */
+export const editing = (dashboard: string, windowId: string, on = true): Promise<Told> => call<Told>("editing", { dashboard, window: windowId, on }, !on);
 
 /** 記録の形（WKT・緯度経度）を MIKAGE（QGIS）の地図に出して寄せる（MIKAGE から開いたときのみ）。 */
 export async function showOnMap(title: string, shapes: string[]): Promise<{ message: string; shown: number }> {

@@ -31,13 +31,14 @@ function sign(v: unknown): string {
   if (v && typeof v === "object") return `{${Object.entries(v).filter(([, x]) => x !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => `${k}:${sign(x)}`).join()}}`;
   return JSON.stringify(v) ?? "";
 }
-const same = (a: unknown, b: unknown): boolean => sign(a) === sign(b);
+/** 同じ中身か（キーの並び・undefined によらない）。 */
+export const same = (a: unknown, b: unknown): boolean => sign(a) === sign(b);
 const cut = (s: string, most = 40): string => (s.length > most ? `${s.slice(0, most - 1)}…` : s);
 const quoted = (names: string[], most = 5): string => names.slice(0, most).map((n) => `「${cut(n)}」`).join("") + (names.length > most ? ` ほか ${names.length - most}` : "");
-const labelIn = (list: readonly (readonly [string, string])[], k: string | undefined): string => (list.find(([x]) => x === (k ?? ""))?.[1] ?? "").split("（")[0];
+export const labelIn = (list: readonly (readonly [string, string])[], k: string | undefined): string => (list.find(([x]) => x === (k ?? ""))?.[1] ?? "").split("（")[0];
 
 /** パネルの呼び方（「グラフ「分類ごとの件数」」）。 */
-const nameOf = (p: Panel): string => (p.title.trim() ? `${KIND_LABEL[p.kind]}「${cut(p.title.trim())}」` : `${KIND_LABEL[p.kind]}（題なし）`);
+export const nameOf = (p: Panel): string => (p.title.trim() ? `${KIND_LABEL[p.kind]}「${cut(p.title.trim())}」` : `${KIND_LABEL[p.kind]}（題なし）`);
 
 /** パネルの項目 → 変えたものの言葉（ここにないものは「見せ方」）。 */
 const ASPECT: Partial<Record<keyof Panel, string>> = {
@@ -45,22 +46,34 @@ const ASPECT: Partial<Record<keyof Panel, string>> = {
   pick: "押したときの動き", drill: "押したときの動き", through: "押したときの動き", link: "ほかの選択への反応", compare: "前の期間との比較", tick: "更新の間隔",
   note: "説明", empty: "行がないときの文字", cross: "集計の決め方", facet: "分けて並べる欄",
 };
-const PLACE = new Set<string>(["x", "y", "w", "h", "dock", "stack"]);
+/** パネルの置き方（ほかは中身）。 */
+export const PLACE = new Set<string>(["x", "y", "w", "h", "dock", "stack"]);
 
-function panelChanges(before: Panel[], after: Panel[]): string[] {
+/** 2 つの版のパネルで違う項目。 */
+const differing = (b: Panel, p: Panel): string[] =>
+  [...new Set([...Object.keys(b), ...Object.keys(p)])].filter((k) => !same(b[k as keyof Panel], p[k as keyof Panel]))
+    // クロス集計表の問いは、決め方から作ったもの
+    .filter((k, _i, all) => k !== "text" || !all.includes("cross"));
+/** 中身で違うところの言葉（「題・問い・見せ方」）。 */
+export const bodyWords = (b: Panel, p: Panel): string =>
+  [...new Set(differing(b, p).filter((k) => !PLACE.has(k)).map((k) => (k === "title" ? "題" : k === "kind" ? "種類" : ASPECT[k as keyof Panel] ?? "見せ方")))].join("・");
+
+/** 言わないパネル: skip は中身・追加・削除を、still は位置・大きさを（同時の編集を合わせるとき。merge.ts）。 */
+export interface Quiet { skip?: ReadonlySet<string>; still?: ReadonlySet<string> }
+
+function panelChanges(before: Panel[], after: Panel[], { skip, still }: Quiet): string[] {
   const out: string[] = [];
   const was = new Map(before.map((p) => [p.id, p]));
   const now = new Set(after.map((p) => p.id));
-  for (const p of after) if (!was.has(p.id)) out.push(`${nameOf(p)}を追加`);
-  for (const p of before) if (!now.has(p.id)) out.push(`${nameOf(p)}を削除`);
+  for (const p of after) if (!was.has(p.id) && !skip?.has(p.id)) out.push(`${nameOf(p)}を追加`);
+  for (const p of before) if (!now.has(p.id) && !skip?.has(p.id)) out.push(`${nameOf(p)}を削除`);
   const moved: Panel[] = [];
   for (const p of after) {
     const b = was.get(p.id);
     if (!b) continue;
-    const keys = [...new Set([...Object.keys(b), ...Object.keys(p)])].filter((k) => !same(b[k as keyof Panel], p[k as keyof Panel]))
-      // クロス集計表の問いは、決め方から作ったもの
-      .filter((k, _i, all) => k !== "text" || !all.includes("cross"));
-    if (keys.some((k) => PLACE.has(k))) moved.push(p);
+    const keys = differing(b, p);
+    if (keys.some((k) => PLACE.has(k)) && !still?.has(p.id)) moved.push(p);
+    if (skip?.has(p.id)) continue;
     if (keys.includes("title")) out.push(`${nameOf(b)}の題を「${cut(p.title.trim())}」に`);
     if (keys.includes("kind")) out.push(`${nameOf(p)}の種類を${KIND_LABEL[b.kind]}から${KIND_LABEL[p.kind]}に`);
     const aspects = [...new Set(keys.filter((k) => !PLACE.has(k) && k !== "title" && k !== "kind").map((k) => ASPECT[k as keyof Panel] ?? "見せ方"))];
@@ -83,18 +96,21 @@ function listChanges(what: string, before: { name: string }[] = [], after: { nam
 /** 構成の項目のうち、下で自分の文にするもの（ほかの項目が違えば「設定を変更」）。 */
 const TOLD = new Set<string>(["format", "version", "panels", "data", "links", "params", "refresh", "height", "size", "look", "theme", "splash", "period", "bookmarks", "metrics", "alerts", "timebar", "use", "webMaps", "sky"]);
 
+/** 同じ書き方にそろえる（表から読んだものと、編集中のもの）。 */
+export const even = (l: Layout): Layout => layoutValue(parseLayout(JSON.parse(JSON.stringify(l))));
+/** 違いのないときの文。 */
+export const NO_CHANGES = "変更なし（保存のみ）";
+
 /** 前の版（なければ新しいダッシュボード）との違いの文。 */
-export function describeChanges(before: Version | null, after: Version): string[] {
+export function describeChanges(before: Version | null, after: Version, quiet: Quiet = {}): string[] {
   if (!before) return ["新しく作成"];
-  // 両方を同じ書き方にそろえる（表から読んだものと、編集中のもの）
-  const even = (l: Layout): Layout => layoutValue(parseLayout(JSON.parse(JSON.stringify(l))));
   const a = even(before.layout);
   const b = even(after.layout);
   const out: string[] = [];
   if (before.title !== after.title) out.push(`題名を「${cut(before.title)}」から「${cut(after.title)}」に`);
   if (before.description !== after.description) out.push(!before.description ? "説明を追加" : after.description ? "説明を変更" : "説明を削除");
   if (before.shared !== after.shared) out.push(after.shared ? "全員の一覧に表示" : "全員の一覧から外して自分のみに");
-  out.push(...panelChanges(a.panels, b.panels));
+  out.push(...panelChanges(a.panels, b.panels, quiet));
   out.push(...listChanges("データ", a.data, b.data));
   const put = (key: keyof Layout, text: string) => { if (!same(a[key], b[key])) out.push(text); };
   put("links", "データをつなぐ列を変更");
@@ -115,7 +131,7 @@ export function describeChanges(before: Version | null, after: Version): string[
   put("webMaps", "重ねる Web マップを変更");
   put("sky", "天気アイコンの段を変更");
   if ([...new Set([...Object.keys(a), ...Object.keys(b)])].some((k) => !TOLD.has(k) && !same(a[k as keyof Layout], b[k as keyof Layout]))) out.push("設定を変更");
-  return out.length ? out : ["変更なし（保存のみ）"];
+  return out.length ? out : [NO_CHANGES];
 }
 
 /** 表に入れる変更点（1 行に 1 つ。多すぎる分は「ほか n 件」に）。 */

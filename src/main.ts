@@ -21,6 +21,7 @@ import * as etl from "./etl/state";
 import { work } from "./work/store";
 import { mikage, mikageSettings, servedByMikage } from "./core/mikage";
 import { watchLink } from "./core/link";
+import { watchEditing } from "./dash/together";
 import { reconnect } from "./ui/reconnect";
 import * as feed from "./feed/state";
 import * as feedMap from "./feed/feed-map";
@@ -114,4 +115,5 @@ async function startWithMikage(): Promise<void> {
   watchLink({ settled: () => Boolean(S.cfg), back: reconnect, version: __MIKAGE_ANALYSIS_VERSION__ });
 }
 void startWithMikage();
+watchEditing();
 window.addEventListener("hashchange", () => { if (location.hash === "#etl") showView("etl"); });
