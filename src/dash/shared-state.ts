@@ -130,7 +130,16 @@ const leaving = async (): Promise<boolean> => !changed.peek() || st.sure("共通
 export async function openPage(id = "", show: "form" | "history" | "clashes" = "form"): Promise<void> {
   pageOpen.value = true;
   void loadBoards();
+  const old = items.peek();
   await readBook(0);
+  // 読み直している間に選んだ・書き始めたものは、そのまま（書いていなければ、読んだ定義に）
+  const mine = draft.peek();
+  if (!pageOpen.peek()) return;
+  if (mine) {
+    const now = itemOf(mine.id);
+    if (now && now.revision !== mine.revision && !isChanged(mine, old.find((x) => x.id === mine.id))) put(now);
+    return;
+  }
   const first = items.peek().find((x) => x.id === id) ?? usable(items.peek(), "metric")[0] ?? items.peek()[0];
   put(first);
   if (show !== "form") await showTab(show);
