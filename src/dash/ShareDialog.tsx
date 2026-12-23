@@ -86,6 +86,7 @@ function Picker({ label, placeholder, offers, query, value, onQuery, onPick, dis
   label: string; placeholder: string; offers: Offer[]; query: string; value: Offer | null; onQuery: (q: string) => void; onPick: (o: Offer) => void; disabled?: boolean;
 }) {
   const id = useId();
+  /* 窓を開くとこの欄に移るので、移っただけでは候補を出さない（下の相手の行が隠れる）。押すか打つと出る */
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
   const list = open && !value ? offers.slice(0, 50) : [];
@@ -109,7 +110,7 @@ function Picker({ label, placeholder, offers, query, value, onQuery, onPick, dis
   return (
     <div className="relative min-w-0 flex-1">
       <Input className="h-9" value={query} aria-label={label} placeholder={placeholder} disabled={disabled} autoComplete="off" role="combobox" aria-expanded={list.length > 0} aria-controls={id}
-        aria-activedescendant={list.length ? `${id}-${now}` : undefined} onChange={(e) => { onQuery(e.target.value); setOpen(true); setAt(0); }} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onKeyDown={key} />
+        aria-activedescendant={list.length ? `${id}-${now}` : undefined} onChange={(e) => { onQuery(e.target.value); setOpen(true); setAt(0); }} onClick={() => setOpen(true)} onBlur={() => setOpen(false)} onKeyDown={key} />
       {list.length ? (
         <ul id={id} role="listbox" aria-label={`${label}の候補`} className="absolute top-full right-0 left-0 z-10 mt-1 max-h-60 overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
           {list.map((o, i) => (
