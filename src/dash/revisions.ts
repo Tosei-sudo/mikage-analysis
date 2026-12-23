@@ -1,5 +1,6 @@
 // ダッシュボードの変更履歴の決まり（DOM なし。単体テストが読む）。保存のたびに MIKAGE が 1 版ずつ残す（core/dashboard_revisions.py。
 // 表 TBL_DASHBOARD_REVISION。新しい 25 版まで）。何を変えたかは、ここで前の版との差から文にして保存といっしょに渡す。
+import { current, labelOf } from "../core/classification";
 import { DASH_USES, HEIGHT_MODES, KIND_LABEL, type Layout, type Panel, THEMES, layoutValue, parseLayout } from "./model";
 import { periodLabel } from "./period";
 
@@ -146,7 +147,7 @@ export function describeChanges(before: Version | null, after: Version, quiet: Q
   put("use", `使い方を「${labelIn(DASH_USES, b.use)}」に`);
   put("webMaps", "重ねる Web マップを変更");
   put("sky", "天気アイコンの段を変更");
-  put("level", b.level ? `機密区分を「${b.level}」に` : "機密区分を使う表のとおりに");
+  put("level", b.level ? `機密区分を「${labelOf(current.value, b.level)}」に` : "機密区分を使う表のとおりに");
   if ([...new Set([...Object.keys(a), ...Object.keys(b)])].some((k) => !TOLD.has(k) && !same(a[k as keyof Layout], b[k as keyof Layout]))) out.push("設定を変更");
   return out.length ? out : [NO_CHANGES];
 }

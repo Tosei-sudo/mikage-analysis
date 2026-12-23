@@ -13,11 +13,12 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
 const HEAD = "区分の試し";
-/** TBL_OBSERVATION は機密性2、書いていない表（TBL_EVENT など）は機密性1、国の表は公開（印なし）。 */
+/** TBL_OBSERVATION は機密性2、書いていない表（TBL_EVENT など）は機密性1、国の表は公開（印なし）。表には符号で入れる。 */
 const SETTINGS = {
   levels: [
-    { name: "公開" }, { name: "機密性1", mark: "【機1】", color: "#1d4ed8" }, { name: "機密性2", mark: "【機2】", color: "#c2410c", note: "複製・転送は許可制" },
-    { name: "機密性3", mark: "【機3】", color: "#991b1b", note: "取扱者限り" },
+    { code: "0", name: "公開", en: "Public" }, { code: "1", name: "機密性1", en: "Level 1", mark: "【機1】", color: "#1d4ed8" },
+    { code: "2", name: "機密性2", en: "Level 2", mark: "【機2】", color: "#c2410c", note: "複製・転送は許可制" },
+    { code: "3", name: "機密性3", en: "Level 3", mark: "【機3】", color: "#991b1b", note: "取扱者限り" },
   ],
   default: "機密性1",
   tables: { TBL_OBSERVATION: "機密性2", TBL_OBSERVATION_AREA: "機密性2", TBL_COUNTRY: "公開" },
@@ -39,8 +40,9 @@ function start(): Promise<string> {
   // 模擬サーバーの設定ファイルと同じフォルダに置く（中の相対のパスが合うように）
   const base = inject("config");
   config = join(dirname(base), "config.level.jsonc");
-  // 画像カタログの区分の列は、設定ファイルに書いたものだけ読む（模擬の列 NOTE を区分の列に見立てる）
-  writeFileSync(config, readFileSync(base, "utf-8").replace("{", `{\n  "classification": ${JSON.stringify(SETTINGS)},`).replace('"azimuth": "SAT_AZIMUTH",', '"azimuth": "SAT_AZIMUTH", "securityLevel": "NOTE",'));
+  // 画像カタログの区分の列は、設定ファイルに書いたものだけ読む（模擬の列 NOTE を、値の言い方の違う外部のカタログの区分の列に見立てる）
+  writeFileSync(config, readFileSync(base, "utf-8").replace("{", `{\n  "classification": ${JSON.stringify(SETTINGS)},`).replace('"azimuth": "SAT_AZIMUTH",', '"azimuth": "SAT_AZIMUTH", "securityLevel": "NOTE",')
+    .replace(/("imageCatalogs":\s*\[\s*\{)/, `$1 "securityLevel": { "values": { "OPEN": "公開", "SECRET": "機密性3" } },`));
   server = spawn(process.env.PYTHON || (process.platform === "win32" ? "python" : "python3"),
     ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", config, "--audit-folder", join(tmp, "audit")], { cwd: DIR, stdio: ["ignore", "pipe", "inherit"] });
   return new Promise((ok, fail) => {
@@ -247,16 +249,23 @@ describe("機密区分", () => {
     };
     const count = "SELECT KIND, COUNT(*) AS N FROM TBL_OBSERVATION GROUP BY 1";
     const image = "SELECT IMG_ID FROM TBL_IMAGE_CATALOG WHERE OBJECTID = 1";
-    const obs = await put("TBL_OBSERVATION", "SECURITY_LEVEL", "機密性3");
-    const note = await put("TBL_IMAGE_CATALOG", "NOTE", "公開");
+    const obs = await put("TBL_OBSERVATION", "SECURITY_LEVEL", "3");
+    const note = await put("TBL_IMAGE_CATALOG", "NOTE", "open");
     try {
       await page.click("#viewSql");
       await page.click(".sqlBar button:has-text('最新を取得')");
       expect(await csv(count)).toMatch(/^【機3】/);
       expect((await band())?.name).toBe("機密性3");
+      // 列の符号は、名前にして出す。条件も名前で。英語は LEVEL_NAME
+      await run("SELECT SECURITY_LEVEL AS 区分, LEVEL_NAME(SECURITY_LEVEL, 'en') AS EN FROM TBL_OBSERVATION WHERE SECURITY_LEVEL = '機密性3'");
+      expect(await page.locator(".resultTable tbody tr").first().locator("td").allTextContents()).toEqual(["1", "機密性3", "Level 3"]);
       // 表の区分（機密性1）より低い値も、画像はそのまま
       expect(await csv(image)).toMatch(/^結果_/);
       expect((await band())?.name).toBe("機密性2");
+      // カタログの値「SECRET」は、設定ファイルの読み替えで機密性3
+      await put("TBL_IMAGE_CATALOG", "NOTE", "SECRET");
+      await page.click(".sqlBar button:has-text('最新を取得')");
+      expect(await csv(image)).toMatch(/^【機3】/);
       await page.click("#viewDashboard");
       await page.click("button[aria-label=一覧に戻る]");
       await openBoard("記録");
@@ -286,7 +295,7 @@ describe("機密区分", () => {
     expect(await part.locator("select[aria-label=機密区分]").inputValue()).toBe("機密性3");
     const url = await page.evaluate(() => ((window as unknown as Win).__analysis.sql.tables.value as { name: string; url: string }[]).find((x) => x.name === "TBL_REFERENCE_INFO")!.url);
     const got = await (await fetch(`${url}/query`, { method: "POST", body: new URLSearchParams({ f: "json", where: `TITLE = '${HEAD} 参考情報'`, outFields: "SECURITY_LEVEL" }) })).json() as { features: { attributes: object }[] };
-    expect(got.features.map((x) => x.attributes)).toEqual([expect.objectContaining({ SECURITY_LEVEL: "機密性3" })]);
+    expect(got.features.map((x) => x.attributes)).toEqual([expect.objectContaining({ SECURITY_LEVEL: "3" })]);
     await part.locator("button:has-text('削除')").click();
     await page.click("dialog.modal button:has-text('削除')");
     await part.locator("text=新しい参考情報").waitFor();

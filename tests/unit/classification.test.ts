@@ -4,7 +4,8 @@ import { join, relative } from "node:path";
 import JSZip from "jszip";
 import { afterEach, describe, expect, it } from "vitest";
 import { levelFor } from "../../src/core/audit";
-import { NONE, classificationOf, current, levelOf, markedName, usedAll, usedOf, usedTables, type Classification } from "../../src/core/classification";
+import { NONE, classificationOf, current, levelName, levelOf, markedName, rowLabel, usedAll, usedOf, usedTables, type Classification } from "../../src/core/classification";
+import { sqlTables } from "../../src/sql/tables";
 import { DASH_FORMAT, DASH_VERSION, layoutValue, parseLayout, type Layout } from "../../src/dash/model";
 import { describeChanges } from "../../src/dash/revisions";
 import { chartDeck, pptxBytes, tableDeck } from "../../src/export/pptx";
@@ -43,6 +44,53 @@ describe("使った表と行の区分", () => {
     expect(nameOf(read("TBL_IMAGE_CATALOG", ["公開", "機密性1"]))).toBe("機密性1");
     expect(nameOf(read("TBL_IMAGE_CATALOG", ["公開", ""]))).toBe("機密性2");
     expect(nameOf(read("TBL_IMAGE_CATALOG", []))).toBe("機密性2");
+  });
+
+  it("外部のカタログの値は、設定ファイルの読み替えで区分の名前に（値のない画像は default）", () => {
+    use(SETTINGS);
+    const words = { values: { S: "機密性3", "1": "公開" }, default: "機密性1" };
+    const of = (values: unknown[], role = true) => {
+      const r = read("TBL_IMAGE_CATALOG", values, role);
+      const table = { ...r.table, words };
+      return nameOf({ ...r, table, rows: r.rows.map(([i, v]) => [i, rowLabel(table)?.say(v) ?? v]) } as typeof r);
+    };
+    expect(of([1, "公開"])).toBe("公開");
+    expect(of([1, null])).toBe("機密性1");
+    expect(of([1, "ｓ"])).toBe("機密性3");
+    // 読み替えにも一覧にもない値はいちばん高い区分
+    expect(of(["U"])).toBe("機密性3");
+    // 区分の列のないカタログは、どの画像も default。読んだ行がなければ表の区分
+    expect(of(["", ""], false)).toBe("機密性1");
+    expect(of([], false)).toBe("機密性2");
+    // 列があるのに読んでいないときは、低く見せない
+    const r = read("TBL_IMAGE_CATALOG", ["公開"]);
+    expect(nameOf({ ...r, table: { ...r.table, words }, columns: [{ name: "IMG_ID" }, { name: "URL" }] } as typeof r)).toBe("機密性2");
+  });
+
+  it("カタログの値が、別の区分の名前と同じ文字でも、読み替えは 1 度だけ", () => {
+    use(SETTINGS);
+    const table = { name: "TBL_IMAGE_CATALOG", kind: "TBL_IMAGE_CATALOG", roles: { securityLevel: "SECURITY_LEVEL" }, words: { values: { 機密性1: "機密性2", 機密性2: "機密性3" }, default: "" } };
+    const said = rowLabel(table)!.say("機密性1");
+    expect(said).toBe("機密性2");
+    expect(levelOf(usedOf([{ table, columns: [{ name: "SECURITY_LEVEL" }], rows: [[said]] }]))?.name).toBe("機密性2");
+  });
+
+  it("符号で入った値は、名前に読み替えて読む（名前で入った前の行も、英語も同じ区分）。読み替えるものがなければ、そのまま", () => {
+    const table = { roles: { securityLevel: "SECURITY_LEVEL" } };
+    use(SETTINGS);
+    expect(rowLabel(table)).toBeNull();
+    use({ ...SETTINGS, levels: SETTINGS.levels.map((x, i) => ({ ...x, code: i, en: `Level ${i}` })) });
+    const row = rowLabel(table)!;
+    expect(row.column).toBe("security_level");
+    expect(["2", 2, "機密性２", "LEVEL 2", "極秘", "", null].map(row.say)).toEqual(["機密性2", "機密性2", "機密性2", "機密性2", "極秘", "", null]);
+    expect(rowLabel({ roles: {} })).toBeNull();
+    expect([levelName("2", ""), levelName("機密性2", "en"), levelName("Level 2", "code"), levelName("極秘", "en"), levelName(null, "en")]).toEqual(["機密性2", "Level 2", "2", "極秘", null]);
+  });
+
+  it("カタログごとの読み替えを、同じ名前の表に付ける", () => {
+    const source = (n: number, more: object) => ({ spec: { t: "TBL_IMAGE_CATALOG" }, url: `https://x/arcgis/rest/services/C${n}/FeatureServer/0`, at: `imageCatalogs[${n}].url`, label: `カタログ ${n}`, fields: {}, where: null, ...more });
+    const words = { values: { S: "機密性3" }, default: "" };
+    expect(sqlTables(new Map([["TBL_IMAGE_CATALOG", [source(0, {}), source(1, { words })]]])).map((t) => [t.name, t.words])).toEqual([["TBL_IMAGE_CATALOG", undefined], ["TBL_IMAGE_CATALOG_2", words]]);
   });
 
   it("役割のない表は、列があっても表の区分", () => {
@@ -115,6 +163,9 @@ describe("ダッシュボードの区分", () => {
     const say = (a: Layout, b: Layout) => describeChanges(v(a) as Parameters<typeof describeChanges>[1], v(b) as Parameters<typeof describeChanges>[1]);
     expect(say(layout(), layout({ level: "機密性3" }))).toEqual(["機密区分を「機密性3」に"]);
     expect(say(layout({ level: "機密性3" }), layout())).toEqual(["機密区分を使う表のとおりに"]);
+    // 符号で保存したものも名前で
+    use({ ...SETTINGS, levels: SETTINGS.levels.map((x, i) => ({ ...x, code: `C${i}`, en: `Level ${i}` })) });
+    expect(say(layout(), layout({ level: "C3" }))).toEqual(["機密区分を「機密性3」に"]);
   });
 });
 

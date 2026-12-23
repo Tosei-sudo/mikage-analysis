@@ -80,7 +80,7 @@ export async function saveWork(): Promise<void> {
     const bytes = exportWork(next, S.fileName || "", now);
     const saved = [...tables.values()];
     saveBlob(next.name, new Blob([bytes as BlobPart], { type: "application/vnd.sqlite3" }), {
-      what: "web-work", used: usedOf(saved.map((t) => ({ table: t, columns: t.columns, rows: t.rows }))), count: saved.reduce((n, t) => n + t.rows.length, 0),
+      what: "web-work", used: usedOf(saved.map((t) => ({ table: { ...t, words: list.find((x) => x.name === t.name)?.words }, columns: t.columns, rows: t.rows }))), count: saved.reduce((n, t) => n + t.rows.length, 0),
     });
     work.value = next;
     remember(next);

@@ -5,6 +5,7 @@ import { attr, isNum, isObj, loadJsonc, localTime, plain, store, withoutTokens }
 import { configUrls, openExtra, parseConfig } from "../core/config.js";
 import { DATE_TYPES, esri, modal, serverRoot, showSignState, signIn, status } from "../core/esri.js";
 import { mikage, mikageSettings, takeSettings } from "../core/mikage";
+import { rowLabel } from "../core/classification";
 import { wayLines } from "../core/direct";
 import { setZone } from "../core/zone";
 import licenses from "../../THIRD_PARTY_LICENSES?raw";
@@ -58,9 +59,11 @@ export function attrRows(rows) {
     if (seen.has(src)) continue;
     seen.add(src);
     const table = (src.info && src.info.name) || src.spec.t;
+    const level = rowLabel({ roles: src.fields || {}, words: src.words });
     for (const f of (src.info && src.info.fields) || []) {
       if (SKIP_ATTRS.has(f.name.toLowerCase()) || f.type === "esriFieldTypeGeometry") continue;
-      const v = attrValue(src, f, attr(a, f.name));
+      const raw = attr(a, f.name);
+      const v = attrValue(src, f, level && level.column === f.name.toLowerCase() ? level.say(raw) : raw);
       if (v === null) continue;
       out.push([table, f.alias && f.alias !== f.name ? f.alias : f.name, f.name, v]);
     }
