@@ -302,7 +302,7 @@ function addAggregates(db: Db): void {
   // 距離（km）と、km 以内か（ダッシュボードの「近くの記録」。経度・緯度を中ほどの緯度で km の平面にして測る）
   db.createFunction({ name: "st_distance_km", arity: 2, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue) => stDistanceKm(a, b) });
   db.createFunction({ name: "st_near", arity: 3, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue, km: SqlValue) => stNear(a, b, typeof km === "bigint" ? Number(km) : km) });
-  // 機密区分の値（名前・符号・英語）の言い方: LEVEL_NAME(値) は日本語の名前、'en' は英語、'code' は符号（区分の一覧は設定ファイル。一覧にない値はそのまま）
+  // 機密区分の値（名前か符号）の言い方: LEVEL_NAME(値) は日本語の名前、'en' は英語、'code' は符号（区分の一覧は設定ファイル。一覧にない値はそのまま）
   for (const arity of [1, 2]) {
     db.createFunction({ name: "level_name", arity, deterministic: false, xFunc: (_ctx, v: SqlValue, words: SqlValue = "") => levelName(v, words) });
   }
