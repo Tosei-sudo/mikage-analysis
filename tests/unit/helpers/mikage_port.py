@@ -5,7 +5,8 @@ MIKAGE（QGIS_SKYWATCH）の計算に同じ入力を通す（ページに移し�
 入力: {"trends": [{rows: [[鍵, ms]], unit, end}], "steps": [[ms…]], "grids": [{w, h} | {x, y, size} | {key, size}],
        "parts": [{plan, records: [{id, object_id, object_name, kind, t, parts: [{id, name, state, angle, value, pos}]}],
                   part, unit, start, end}],
-       "rails": [{plan, front, at: [位置…]}]}
+       "rails": [{plan, front, at: [位置…]}],
+       "plans": [{plan, angles: [度 | null], at: [位置 | null]}]}
 """
 import json
 import sys
@@ -50,6 +51,12 @@ def rail(r):
              "text": [pos_text(x, p) for x in r["at"]], "ends": end_names(p, r["front"])} for p in plan_of(r["plan"]).parts if p.moves]
 
 
+def plan(c):
+    p = plan_of(c["plan"]).laid_out()
+    return {"at": [list(d.at) for d in p.parts], "bounds": list(p.bounds()),
+            "tips": [[list(d.tip(a, x)) for a, x in zip(c["angles"], c["at"])] for d in p.parts if d.turns]}
+
+
 def grid(g):
     if "w" in g:
         return d.grid_size(g["w"], g["h"])
@@ -67,6 +74,7 @@ def main():
         "grids": [grid(g) for g in ask.get("grids", [])],
         "parts": [parts(c) for c in ask.get("parts", [])],
         "rails": [rail(r) for r in ask.get("rails", [])],
+        "plans": [plan(c) for c in ask.get("plans", [])],
     }
     json.dump(out, sys.stdout, ensure_ascii=False)
 

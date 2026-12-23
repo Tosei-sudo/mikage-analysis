@@ -34,7 +34,10 @@ export interface PartDef {
   colors: string[];
   /** rect・circle・turn（角度を記録する）・rail（移動部品: レール上の位置を記録する）。 */
   shape: string;
-  /** 平面図の上の形（数の並び。rail はレールの折れ線 [x0, y0, x1, y1, …]、0% の端から）。置いていなければ空。 */
+  /**
+   * 平面図での場所（前が右、y は下）。四角 [x, y, 幅, 高さ]・丸 [中心 x, y, 半径]・回る部品 [軸 x, y, 長さ]・
+   * 移動部品 [x0, y0, x1, y1, …]（レールの折れ線、0% の端から）。置いていなければ空。
+   */
   at: number[];
   /** 移動部品の腕の長さ（0 は腕なし。あれば角度も記録する）。 */
   arm: number;
@@ -50,6 +53,14 @@ export interface PartDef {
   stops: [string, number][];
   valueName: string;
   valueUnit: string;
+  /** 回る部品・移動部品の腕: 角度の記録がないときに描く角度（度）。 */
+  rest: number;
+}
+/** 分類の平面図（輪郭と可動部。描き方は parts-plan.ts）。 */
+export interface PartPlan {
+  /** 輪郭の角（なければ空）。 */
+  outline: [number, number][];
+  defs: PartDef[];
 }
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 
@@ -67,18 +78,24 @@ const words = (v: unknown): string[] => {
   return [...new Set(list.filter((x): x is string => typeof x === "string").map((x) => x.trim()).filter(Boolean))];
 };
 const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
-
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
 const positive = (v: unknown) => (isNum(v) && v > 0 ? v : 0);
 const clamp = (v: number) => Math.min(100, Math.max(0, v));
 
-/** 移動部品の定義（レールの折れ線・大きさ・腕・端の名前・全長・定位置）。ほかの形は既定の値。 */
-function railOf(p: Record<string, unknown>): Pick<PartDef, "at" | "arm" | "body" | "stand" | "ends" | "lengthM" | "stops"> {
+/** 部品の場所（形に合う数の並びで、大きさがあるものだけ。合わなければ置いていないことにして空）。 */
+function placeOf(shape: string, written: unknown): number[] {
+  let at: unknown[] = Array.isArray(written) ? written : [];
+  if (shape === "rail" && at.length && at.every((v) => Array.isArray(v) && v.length === 2)) at = at.flat();
+  if (!at.every(isNum)) return [];
+  if (shape === "rail") return at.length >= 4 && at.length % 2 === 0 && at.some((v, i) => i > 1 && v !== at[i - 2]) ? at : [];
+  const round = shape === "circle" || shape === "turn";
+  return at.length === (round ? 3 : 4) && at[2] > 0 && (round || at[3] > 0) ? at : [];
+}
+
+/** 移動部品の定義（大きさ・腕・端の名前・全長・定位置）。ほかの形は既定の値。 */
+function railOf(p: Record<string, unknown>): Pick<PartDef, "arm" | "body" | "stand" | "ends" | "lengthM" | "stops"> {
   const rail = p.shape === "rail";
-  let at = Array.isArray(p.at) ? p.at : [];
-  if (rail && at.length && at.every((v) => Array.isArray(v) && v.length === 2)) at = at.flat();
-  const n = p.shape === "circle" || p.shape === "turn" ? 3 : 4;
-  const fits = at.every(isNum) && (rail ? at.length >= 4 && at.length % 2 === 0 : at.length === n);
   const body = Array.isArray(p.body) && p.body.length === 2 && p.body.every((v) => isNum(v) && v > 0) ? (p.body as [number, number]) : null;
   const ends = Array.isArray(p.ends) && p.ends.length === 2 ? p.ends.map((e) => (typeof e === "string" ? e.trim().slice(0, 50) : "")) : ["", ""];
   const stops = new Map<string, number>();
@@ -88,13 +105,13 @@ function railOf(p: Record<string, unknown>): Pick<PartDef, "at" | "arm" | "body"
     if (name && !stops.has(name)) stops.set(name, s[1]);
   }
   return {
-    at: fits ? (at as number[]) : [], arm: rail ? positive(p.arm) : 0, body: (rail && body) || [26, 18], stand: rail && isNum(p.stand) ? clamp(p.stand) : 50,
+    arm: rail ? positive(p.arm) : 0, body: (rail && body) || [26, 18], stand: rail && isNum(p.stand) ? clamp(p.stand) : 50,
     ends: rail ? [ends[0], ends[1]] : ["", ""], lengthM: rail ? positive(p.length) : 0, stops: [...stops].sort((a, b) => a[1] - b[1]).slice(0, 20),
   };
 }
 
-/** 平面図（PART_PLAN の JSON: {outline, parts}。並びだけなら parts）→ 可動部（名前のないもの・同じ名前は除く）。読めなければ null。 */
-export function planOf(v: unknown): PartDef[] | null {
+/** 平面図（PART_PLAN の JSON: {outline, parts}。並びだけなら parts）→ 輪郭と可動部（名前のないもの・同じ名前は除く）。読めなければ null。 */
+export function planOf(v: unknown): PartPlan | null {
   let x = v;
   if (typeof x === "string") {
     if (!x.trim()) return null;
@@ -121,9 +138,15 @@ export function planOf(v: unknown): PartDef[] | null {
     let id = typeof p.id === "string" && p.id.trim() ? p.id.trim().slice(0, 64) : name;
     if (ids.has(id)) id = `${id}#${out.length}`;
     ids.add(id);
-    out.push({ id, name, states, colors, shape: p.shape === "circle" || p.shape === "turn" || p.shape === "rail" ? p.shape : "rect", ...railOf(p), valueName: valueName.slice(0, 50), valueUnit: valueUnit.slice(0, 20) });
+    const shape = p.shape === "circle" || p.shape === "turn" || p.shape === "rail" ? p.shape : "rect";
+    out.push({
+      id, name, states, colors, shape, at: placeOf(shape, p.at), rest: isNum(p.rest) ? p.rest : 0, ...railOf(p),
+      valueName: valueName.slice(0, 50), valueUnit: valueUnit.slice(0, 20),
+    });
   }
-  return out.length || (Array.isArray((x as { outline?: unknown }).outline) && ((x as { outline: unknown[] }).outline.length >= 3)) ? out : null;
+  const corners = (Array.isArray(x.outline) ? x.outline : []).filter((c): c is [number, number] => Array.isArray(c) && c.length === 2 && c.every(isNum));
+  const outline = corners.length >= 3 ? corners : [];
+  return out.length || outline.length ? { outline, defs: out } : null;
 }
 
 // ---- 移動部品のレール（MIKAGE の core/obs/parts.py の along・places・place_at・end_names・pos_text と同じ） --------------
@@ -238,6 +261,12 @@ export function angleText(a: number | null, front = ""): string {
 }
 const short = (v: number) => v.toFixed(1).replace(/\.0$/, "");
 
+/** 言っていないところ（状態・位置・角度・数値）は前の値のまま（次の記録と比べる値）。 */
+export const carried = (v: PartValue, before: PartValue | undefined): PartValue => ({
+  id: v.id, name: v.name, state: v.state || before?.state || "", angle: v.angle ?? before?.angle ?? null, value: v.value ?? before?.value ?? null,
+  pos: v.pos ?? before?.pos ?? null,
+});
+
 /** どう変わったか（閉→開・位置 30%→65%・角度 前→右 30°・数値 10→20）。d はその可動部（定位置の名前と m のため）。 */
 export function changeText(before: PartValue, now: PartValue, turn = TURN, d?: PartDef): string {
   const bits: string[] = [];
@@ -306,7 +335,8 @@ export interface PartRec {
   values: PartValue[];
 }
 
-const order = (a: PartRec, b: PartRec) => a.t - b.t || a.i - b.i;
+/** 記録の順（撮像日時、同じならデータの順）。 */
+export const order = (a: PartRec, b: PartRec) => a.t - b.t || a.i - b.i;
 
 export interface PartChange {
   rec: PartRec;
@@ -330,9 +360,7 @@ export function partChanges(recs: PartRec[], defs: PartDef[], start: number | nu
       const key = `${o.object}\u0000${d.id}`;
       const before = was.get(key);
       if (before && changed(v, before, turn) && (start === null || o.t >= start)) out.push({ rec: o, part: d.name, partId: d.id, before, after: v, what: changeText(before, v, turn, d) });
-      was.set(key, {
-        id: v.id, name: v.name, state: v.state || before?.state || "", angle: v.angle ?? before?.angle ?? null, value: v.value ?? before?.value ?? null, pos: v.pos ?? before?.pos ?? null,
-      });
+      was.set(key, carried(v, before));
     }
   }
   return out.reverse();
@@ -422,20 +450,20 @@ export function partBoard(recs: PartRec[], part: PartDef, unit: "day" | "week", 
 
 /** 分類の道 → その分類の平面図（その分類になければ近い上の分類の）。 */
 export interface PlanBook {
-  /** 分類（「 > 」でつないだ道）→ 自分の平面図の可動部。 */
-  plans: Map<string, PartDef[]>;
+  /** 分類（「 > 」でつないだ道）→ 自分の平面図。 */
+  plans: Map<string, PartPlan>;
 }
 const SPLIT = /\s*[>›＞]\s*/;
 export const kindPath = (kind: string) => String(kind ?? "").split(SPLIT).map((s) => s.trim()).filter(Boolean);
 const kindKey = (path: string[]) => path.join(" > ");
 
 /** 分類の平面図（自分のもの、なければ近い上の分類のもの）と、その分類の道。 */
-export function planAt(book: PlanBook, kind: string): { defs: PartDef[]; at: string } | null {
+export function planAt(book: PlanBook, kind: string): (PartPlan & { at: string }) | null {
   const path = kindPath(kind);
   for (let d = path.length; d > 0; d--) {
     const k = kindKey(path.slice(0, d));
-    const defs = book.plans.get(k);
-    if (defs) return { defs, at: k };
+    const plan = book.plans.get(k);
+    if (plan) return { ...plan, at: k };
   }
   return null;
 }

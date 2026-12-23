@@ -1,4 +1,4 @@
-// MIKAGE の観測記録の分析のパネル「可動部」: 分類の平面図の可動部ごとに、いまの一覧（対象物 × 可動部の最新の状態・角度・位置、
+// MIKAGE の観測記録の分析のパネル「可動部」: 記録の時点の平面図（PartsPlan.tsx）と、分類の平面図の可動部ごとに、いまの一覧（対象物 × 可動部の最新の状態・角度・位置、
 // 前の記録から変わったところに ●）・状態の推移（日・週ごとの対象物の数の積み上げと平常との差）・変わった記録。
 // MIKAGE の「可動部の状態」（観測記録 ▸ 可動部の状態…）と同じ決まり（obs-parts.ts）。押すとその記録を選ぶ。
 import { Fragment, useEffect, useMemo, useState } from "react";
@@ -15,7 +15,10 @@ import {
   under, valueText, valuesByRecord,
 } from "./obs-parts";
 import { TONE_COLORS, toneOf } from "./obs-trend";
+import type { ObsCols, ObsRow } from "./obs";
 import { pickRows, rangeNow, useObs } from "./ObsPanels";
+import { PlanBody } from "./PartsPlan";
+import type { PlanRec } from "./parts-plan";
 import * as book from "./parts-book";
 import * as st from "./state";
 
@@ -24,6 +27,21 @@ const dayAt = (d: string | undefined, next = false): number | null => {
   return m ? msAt(Number(m[1]), Number(m[2]), Number(m[3]) + (next ? 1 : 0)) - (next ? 1 : 0) : null;
 };
 const md = (t: number) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(timeText(t)); return m ? `${Number(m[2])}/${Number(m[3])}` : ""; };
+
+/**
+ * 記録 → 数える記録（在・日時あり・1 つの対象物。数量 2 以上のまとめた記録は除く）と可動部の値。
+ * 対象物はモノ ID、なければ記録そのもの（MIKAGE の part_stats と同じ）
+ */
+function partRecs(a: Answer, cols: ObsCols, list: ObsRow[], values: Map<string, PartValue[]>): PlanRec[] {
+  const ri = cols.record ? a.columns.indexOf(cols.record) : -1;
+  const oi = cols.object ? a.columns.indexOf(cols.object) : -1;
+  const qi = a.columns.findIndex((c) => /^(quantity|数量)$/i.test(c));
+  return list.filter((o) => o.state === "在" && o.t !== null && !(qi >= 0 && Number(a.rows[o.i][qi]) >= 2)).map((o) => {
+    const id = ri >= 0 ? String(a.rows[o.i][ri] ?? "").trim() : "";
+    const object = oi >= 0 ? String(a.rows[o.i][oi] ?? "").trim() : "";
+    return { i: o.i, id, key: id || `#${o.i}`, object, thing: object || `#${id || o.i}`, name: o.name, kind: o.kind, t: o.t!, values: values.get(id) ?? [] };
+  });
+}
 
 export function PartsBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }) {
   const { cols, list, problem } = useObs(p, a);
@@ -38,29 +56,28 @@ export function PartsBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
   const range = rangeNow();
   const start = dayAt(range?.[0]);
   const end = dayAt(range?.[1], true);
-  // 記録 → 数える記録（在・日時あり・1 つの対象物。数量 2 以上のまとめた記録は除く）と可動部の値。
-  // 対象物はモノ ID、なければ記録そのもの（MIKAGE の part_stats と同じ）
-  const recs = useMemo((): PartRec[] => {
-    if (!b) return [];
-    const ri = cols.record ? a.columns.indexOf(cols.record) : -1;
-    const oi = cols.object ? a.columns.indexOf(cols.object) : -1;
-    const qi = a.columns.findIndex((c) => /^(quantity|数量)$/i.test(c));
-    const values = valuesByRecord(b.rows);
-    return list.filter((o) => o.state === "在" && o.t !== null && !(qi >= 0 && Number(a.rows[o.i][qi]) >= 2)).map((o) => {
-      const id = ri >= 0 ? String(a.rows[o.i][ri] ?? "").trim() : "";
-      const object = oi >= 0 ? String(a.rows[o.i][oi] ?? "").trim() : "";
-      return { i: o.i, object, thing: object || `#${id || o.i}`, name: o.name, kind: o.kind, t: o.t!, values: values.get(id) ?? [] };
-    });
-  }, [b, list, a, cols]);
-  const classes = useMemo(() => (b ? classesWithParts(b.plans, recs) : []), [b, recs]);
-  const cls = kind ?? (spec.kind && classes.some(([k]) => k === spec.kind) ? spec.kind : classes[0]?.[0] ?? "");
+  const values = useMemo(() => valuesByRecord(b?.rows ?? []), [b]);
+  const recs = useMemo(() => (b ? partRecs(a, cols, list, values) : []), [b, list, a, cols, values]);
+  const v = view ?? spec.view;
+  // 平面図は、ほかのパネルで 1 件に絞られていても前後の記録を並べる: 絞り込む前の答えから
+  const full = v === "plan" && r?.base ? r.base : null;
+  const none = useMemo(() => ({ ...a, columns: [], rows: [] }), [a]);
+  const whole = useObs(p, full ?? none);
+  const wide = useMemo(() => (full ? partRecs(full, whole.cols, whole.list, values) : recs), [full, whole, values, recs]);
+  const focus = useMemo(() => {
+    if (v !== "plan") return null;
+    if (full) return new Set(recs.map((o) => o.key));
+    return p.link === "highlight" && r?.marked?.size ? new Set(recs.filter((o) => r.marked!.has(o.i)).map((o) => o.key)) : null;
+  }, [v, full, recs, p.link, r?.marked]);
+  const classes = useMemo(() => (b ? classesWithParts(b.plans, focus && !full ? recs.filter((o) => focus.has(o.key)) : recs) : []), [b, recs, focus, full]);
+  const cls = kind && classes.some(([k]) => k === kind) ? kind : (spec.kind && classes.some(([k]) => k === spec.kind) ? spec.kind : classes[0]?.[0] ?? "");
+  const inClass = useMemo(() => (v === "plan" ? wide.filter((o) => under(o.kind, cls)) : []), [v, wide, cls]);
   const defs = useMemo((): PartDef[] => (b && cls ? (planAt(b.plans, cls)?.defs ?? []).filter(records) : []), [b, cls]);
   const mine = useMemo(() => recs.filter((o) => under(o.kind, cls)), [recs, cls]);
-  const v = view ?? spec.view;
   if (problem) return <Note className="m-auto text-center">{problem}</Note>;
   if (!cols.record) return <Note className="m-auto text-center">記録 ID（OBS_ID）の列なし。可動部は記録 ID で記録と結ぶ</Note>;
   if (!b) return <Note className="m-auto text-center">{loading === "error" ? `可動部を読めない: ${book.error.value}` : "可動部を読み込み中…"}</Note>;
-  if (!classes.length) return <Note className="m-auto text-center">{b.note || "平面図に可動部のある分類の記録なし（分類体系の「可動部（平面図）」）"}</Note>;
+  if (!classes.length) return <Note className="m-auto text-center">{b.note || (r?.base ? "絞り込んだ中に、平面図に可動部のある分類の在の記録なし" : "平面図に可動部のある分類の記録なし（分類体系の「可動部（平面図）」）")}</Note>;
   const pick = (rows: number[], label: string, e: React.MouseEvent) => pickRows(p, r, rows, label, e.ctrlKey || e.metaKey || e.shiftKey);
   const front = frontOf(cls);
   return (
@@ -73,7 +90,8 @@ export function PartsBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
           {PARTS_VIEWS.map(([k, l]) => <ToggleGroupItem key={k} value={k} className="h-6 px-2 text-xs">{l}</ToggleGroupItem>)}
         </ToggleGroup>
       </div>
-      {v === "now" ? <NowTable p={p} recs={mine} defs={defs} start={start} end={end} front={front} r={r} onPick={pick} />
+      {v === "plan" ? <PlanBody key={cls} p={p} r={r} plans={b.plans} recs={inClass} focus={focus} start={start} end={end} column={cols.record} />
+        : v === "now" ? <NowTable p={p} recs={mine} defs={defs} start={start} end={end} front={front} r={r} onPick={pick} />
         : v === "trend" ? <Board recs={mine} defs={defs} part={partId ?? spec.part} setPart={setPartId} unit={unit ?? spec.unit} setUnit={setUnit} start={start} end={end} onPick={pick} />
           : <Changes p={p} recs={mine} defs={defs} start={start} end={end} r={r} onPick={pick} />}
     </div>
