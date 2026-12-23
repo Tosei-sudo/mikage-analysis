@@ -115,6 +115,7 @@ beforeAll(async () => {
   await ask("save", board("イベント", data("イベント", "SELECT EVENT_ID, EVENT_NAME FROM TBL_EVENT")));
   await ask("save", board("記録", data("記録", "SELECT OBS_ID, KIND, IMAGE_TIME FROM TBL_OBSERVATION")));
   await ask("save", board("国", data("国", "SELECT * FROM TBL_COUNTRY")));
+  await ask("save", board("入力", { ...data("記録", "SELECT OBS_ID, KIND FROM TBL_OBSERVATION"), panels: [{ id: "r", kind: "input", title: "参考情報", x: 0, y: 0, w: 6, h: 8, lang: "sql", data: "記録", text: "SELECT * FROM 記録", input: { part: "reference" } }] }));
 });
 afterAll(async () => {
   const v = await ask<{ items: { id: string; title: string; revision: number; mine: boolean }[] }>("list").catch(() => ({ items: [] }));
@@ -164,9 +165,9 @@ describe("機密区分", () => {
   it("ダッシュボード: 帯と印は、使う表の区分。印を押すと、どの表でそうなったか。一覧にも印", async () => {
     await page.click("#viewDashboard");
     await page.click("[role=tab]:has-text('自分')");
-    await page.waitForFunction((h) => [...document.querySelectorAll(".dashItem")].filter((x) => x.textContent!.includes(h) && x.querySelector(".levelMark")).length === 2, HEAD, { timeout: 60_000 });
+    await page.waitForFunction((h) => [...document.querySelectorAll(".dashItem")].filter((x) => x.textContent!.includes(h) && x.querySelector(".levelMark")).length === 3, HEAD, { timeout: 60_000 });
     const marks = await page.$$eval(".dashItem", (list, h) => Object.fromEntries(list.filter((x) => x.textContent!.includes(h)).map((x) => [x.querySelector("span")!.textContent!.replace(`${h} `, ""), x.querySelector(".levelMark")?.textContent ?? ""])), HEAD);
-    expect(marks).toEqual({ イベント: "機密性1", 記録: "機密性2", 国: "" });
+    expect(marks).toEqual({ イベント: "機密性1", 記録: "機密性2", 国: "", 入力: "機密性2" });
     await openBoard("国");
     expect(await band()).toBeNull();
     expect(await page.locator("#dashLevel").count()).toBe(0);
@@ -269,6 +270,26 @@ describe("機密区分", () => {
       await put("TBL_OBSERVATION", "SECURITY_LEVEL", obs);
       await put("TBL_IMAGE_CATALOG", "NOTE", note);
     }
+  });
+
+  it("参考情報の入力: 表の区分から上の区分を選んで保存", async () => {
+    await page.click("#viewDashboard");
+    if (await page.locator("button[aria-label=一覧に戻る]").count()) await page.click("button[aria-label=一覧に戻る]");
+    await openBoard("入力");
+    const part = page.locator(".referenceForm");
+    await part.locator("select[aria-label=機密区分]").waitFor();
+    expect(await part.locator("select[aria-label=機密区分] option").allTextContents()).toEqual(["機密性1", "機密性2", "機密性3"]);
+    await part.locator("input[aria-label=題名]").fill(`${HEAD} 参考情報`);
+    await part.locator("select[aria-label=機密区分]").selectOption("機密性3");
+    await part.locator("button:has-text('保存')").click();
+    await part.locator("text=参考情報を直す").waitFor();
+    expect(await part.locator("select[aria-label=機密区分]").inputValue()).toBe("機密性3");
+    const url = await page.evaluate(() => ((window as unknown as Win).__analysis.sql.tables.value as { name: string; url: string }[]).find((x) => x.name === "TBL_REFERENCE_INFO")!.url);
+    const got = await (await fetch(`${url}/query`, { method: "POST", body: new URLSearchParams({ f: "json", where: `TITLE = '${HEAD} 参考情報'`, outFields: "SECURITY_LEVEL" }) })).json() as { features: { attributes: object }[] };
+    expect(got.features.map((x) => x.attributes)).toEqual([expect.objectContaining({ SECURITY_LEVEL: "機密性3" })]);
+    await part.locator("button:has-text('削除')").click();
+    await page.click("dialog.modal button:has-text('削除')");
+    await part.locator("text=新しい参考情報").waitFor();
   });
 
   it("ページのエラーなし", () => { expect(errors).toEqual([]); });
