@@ -18,7 +18,7 @@ export function BoardLevel() {
       <PopoverContent align="start" className="levelWhy w-80 space-y-1.5 text-sm">
         <p className="font-semibold">{lineOf(level)}</p>
         {raised && raised.rank > (boardOwnLevel.value?.rank ?? -1) ? <p>作成者が「{raised.name}」に設定</p> : null}
-        <p className="text-xs text-muted-foreground">このダッシュボードが使う表（1 件ごとの区分も見て、いちばん高いものになる）</p>
+        <p className="text-xs text-muted-foreground">使う表のうち、いちばん高い区分（1 件ごとの区分も含む）</p>
         <dl className="max-h-60 space-y-1 overflow-auto text-xs">
           {boardReasons.value.map(([x, names]) => (
             <div key={x.name} className="flex items-start gap-2"><dt className="shrink-0">{x.mark ? <LevelMark level={x} /> : x.name}</dt><dd className="pt-0.5">{names.join("・")}</dd></div>
@@ -36,7 +36,7 @@ export function BoardLevelRow({ value, onChange }: { value: string; onChange: (v
   const own = boardOwnLevel.value;
   const higher = levels.filter((x) => x.rank > (own?.rank ?? -1));
   return (
-    <FieldRow label="機密区分" note="使う表の区分より高くするときだけ選ぶ（低くはできない）。画面の帯・一覧の印・保存するファイルに付く">
+    <FieldRow label="機密区分" note="使う表の区分より高くするときのみ選択（低くはできない）。画面の帯・一覧の印・保存するファイルに反映">
       <NativeSelect size="sm" value={higher.some((x) => x.name === value) ? value : ""} aria-label="機密区分" onChange={(e) => onChange(e.target.value)}>
         <NativeSelectOption value="">使う表のとおり{own ? `（${own.name}）` : ""}</NativeSelectOption>
         {higher.map((x) => <NativeSelectOption key={x.name} value={x.name}>{x.name}</NativeSelectOption>)}

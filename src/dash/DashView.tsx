@@ -705,10 +705,10 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
   const satCatalog = tables.value.some((t) => t.kind === "TBL_SATELLITE");
   const imgCatalog = tables.value.some((t) => t.kind === "TBL_IMAGE_CATALOG");
   return (
-    <div className={cn("dashBar flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-4 py-2 md:flex-nowrap", st.locked.value && "[&>button:not(#dashSave)]:opacity-50")}>
+    <div className={cn("dashBar flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-4 py-2", st.locked.value && "[&>button:not(#dashSave)]:opacity-50")}>
       {full ? null : <Button variant="ghost" size="sm" onClick={() => void st.close()} aria-label="一覧に戻る"><ArrowLeftIcon />一覧</Button>}
       <BackButton />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-48 flex-1">
         <div className="flex min-w-0 items-center gap-2">
           <h2 id="dashTitle" className="overflow-hidden text-base font-semibold text-ellipsis whitespace-nowrap">{head.title}{st.dirty.value ? " *" : ""}</h2>
           <BoardLevel />

@@ -177,6 +177,16 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
 - 隠し部品「ルーレット」（遊び心、2026-12-19。利用者向けのヘルプには載せない）: ダッシュボードの編集中に ↑↑↓↓←→←→BA と押すと、「パネルを追加」の一番下に出る（出したことはブラウザに残さず、ページを開き直すとまた隠れる。種類の切り替えにも出さない）。候補は手で書く（1 行 1 つ、`名前 *2` で当たりやすさ 2 倍、同じ名前は足す）か、データの列の値（ほかのパネルで絞ったあと。重みは件数・列の合計）。当たりは `crypto.getRandomValues` で先に決め、扇（重みに比例）の中に止まるように回す。データの列からのときは当たりでほかのパネルを絞り込む（選択の言葉「ルーレット「値」」）。当たり・これまで・外した候補は画面の中だけ（ダッシュボードには決め方だけ、パネルの `roulette`）。動きを減らす設定のパソコンでは短く回し、紙吹雪なし（`src/dash/roulette.ts`・`RoulettePanel.tsx`）
 - 隠し部品「あみだくじ」（遊び心、2026-12-22。ヘルプには載せない）: ルーレットと同じ隠しコマンドで「パネルを追加」に出る。参加者（2〜20 人）は手で書くか、データの列の値（ほかのパネルで絞ったあと）。結果は手で書き（`当番 *2` で 2 本）、人数より少ない分は「はずれ」（言葉は変えられる）、多い分はくじで外れる。名前を押すと 1 人ずつ、「全員の結果」で一度にたどり、着くまで結果は「？」。始める前なら、線の間を押して横線を足せる。結果の置き場所は `crypto.getRandomValues` で混ぜるので、横線の形によらずどの位置も同じ当たりやすさ。引いたくじは画面の中だけ（ダッシュボードには決め方だけ、パネルの `amida`）で、「結果をコピー」で文字にできる。動きを減らす設定のパソコンでは動かさずに開く（`src/dash/amida.ts`・`AmidaPanel.tsx`）
 
+### 機密区分（2026-12-23、設定ファイルに `classification` があるとき）
+
+決まりと付け方の表は QGIS_SKYWATCH の `docs/admin/operations.md`「統合データ分析（ブラウザ）の機密区分」。設定がなければ何も出さない。見せないようにする・保存を止めるものではない。
+
+- 計算は `src/core/classification.ts`（MIKAGE の `core/classification.py` と同じ。乱数の設定で同じ答えかを `tests/compare/classification.test.ts` で比べる）。使った表 → 区分の対応表 `Used` を、読んだ答え（SQL の `Answer.used`・地図のレイヤー・分析・ダッシュボードのデータ）に付けて運ぶ
+- 1 件ごとの区分（役割 `securityLevel` の列）は、問いに書いていなくても読む（`src/sql/plan.ts`・`src/sparql/plan.ts` の `also`）
+- 画面: 帯と印 `src/app/LevelBand.tsx`、ダッシュボードの題の横の印と「設定…」の欄 `src/dash/BoardLevel.tsx`、ダッシュボードの使う表 `src/dash/used.ts`（作成者が上げた区分は構成の `level`）。MIKAGE の部品を足したら `src/dash/impact-parts.ts` に使う表を 1 行
+- 保存とコピーは、すべて `src/export/save.ts` を通す（`Source` = 何を・どの表から）。ファイル名の印と監査ログ（`src/core/audit.ts` → MIKAGE の `mikage/audit`）が付く。直にダウンロード・コピーを書くと `tests/unit/classification.test.ts` が落ちる
+- 保存するものの種類を足したら `src/core/audit.ts` の `ACTIONS` と、MIKAGE の `docs/admin/operations.md` の表に足す
+
 ### 空間 ETL（MIKAGE から開いたときだけ）
 
 「空間 ETL」の画面で、ソースを選び、変換・結合・空間結合の部品を線でつないで組み立て、試し実行で確かめてから ArcGIS Enterprise の Web ツールとして公開する（2026-12-20）。公開した Web ツールはタスク スケジューラなど外から呼ぶ。MIKAGE の設定ファイルに `spatialEtl`（ArcGIS Pro の python.exe・SDE の接続・共有フォルダ・公開先のポータル）があるときだけタブが出る。MIKAGE 側の取り決めは QGIS_SKYWATCH の `docs/spatial-etl.md`。
@@ -348,7 +358,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 
 | 場所 | 中身 |
 |---|---|
-| `src/core/` | 表の読み方（`schema.js`）、設定ファイル（`config.js`）、サインインと ArcGIS への問い合わせ（`esri.js`）、MIKAGE から開いたとき（`mikage.ts`）、読んだ記録（`data.js`） |
+| `src/core/` | 表の読み方（`schema.js`）、設定ファイル（`config.js`）、サインインと ArcGIS への問い合わせ（`esri.js`）、MIKAGE から開いたとき（`mikage.ts`）、読んだ記録（`data.js`）、機密区分（`classification.ts`、DOM なし）と保存・コピーの監査ログ（`audit.ts`） |
 | `src/graph/` | ネットワーク図（Canvas の描画と操作 `graph.js`、力学の配置 `layout-core.ts`・ワーカー `layout-worker.ts`・`layout-ctl.ts`） |
 | `src/app/` | 画面の外枠（上の欄・画面の切り替え・知らせ。`App.tsx`） |
 | `src/components/` | 画面の部品。`ui/` は shadcn/ui の部品（写したもの）、`app.tsx` はこのツールでよく使う組み合わせ（欄・ラベルと入力の行・説明・知らせ・チェックボックス・入れ終えたときに渡す入力）、`icon.tsx` は記号 |
