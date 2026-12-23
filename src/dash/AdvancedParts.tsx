@@ -20,6 +20,7 @@ import { boardPng, boardPptx, type BoardSource } from "./board-export";
 import { reportOpen } from "./ReportDialog";
 import { fmtDigits, numOf } from "./values";
 import { panelTitle } from "./PanelExtras";
+import { metricDigits, metricUnit } from "./Panels";
 import * as st from "./state";
 
 // ---- 知らせ ------------------------------------------------------------------------------------------
@@ -155,10 +156,10 @@ export function CompareLine({ p, a, r }: { p: Panel; a: Answer; r: st.PanelResul
   const col = p.kind === "gauge" ? p.gauge?.value ?? "" : p.number?.value ?? "";
   const pick = (x: Answer) => (col ? (x.columns.indexOf(col) >= 0 ? x.rows[0]?.[x.columns.indexOf(col)] ?? null : null) : x.rows.length);
   const factor = p.kind === "gauge" ? p.gauge?.factor ?? 1 : p.number?.factor ?? 1;
-  const digits = p.kind === "gauge" ? p.gauge?.digits ?? null : p.number?.digits ?? null;
+  const digits = metricDigits(p, p.kind === "gauge" ? p.gauge?.digits : p.number?.digits);
   const scaled = (v: SqlValue | number) => { const n = numOf(v); return n === null ? null : n * factor; };
   const c = changeOf(scaled(pick(a)), scaled(pick(prev.answer)));
-  const unit = (p.kind === "gauge" ? p.gauge?.unit : p.number?.unit) ?? "";
+  const unit = (p.kind === "gauge" ? p.gauge?.unit : p.number?.unit) || metricUnit(p);
   const fmt = (v: number) => `${fmtDigits(v, digits)}${unit ? ` ${unit}` : ""}`;
   const span = `${prev.range[0]}〜${prev.range[1]}`;
   return (

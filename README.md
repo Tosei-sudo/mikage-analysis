@@ -147,6 +147,11 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
   - 空間の集計（面のデータから作る表・グラフ・地図の編集、`build.spatial`）: 別のデータの記録のうち面の中（`ST_INTERSECTS`）・近く（`ST_NEAR(面, 点, km)`）のものを面ごとに数える・足す。地図は面を色分け（`src/dash/spatial.ts`、`src/sql/geo.ts` の `ST_NEAR`・`ST_DISTANCE_KM`）。SQL の結果の地名の列（`PLACE_NAME`・`地名`）も地域の形と結んで地図に
   - 目標・見通し（パネルの種類 `goal`）: 目標・上限、今月・今の四半期・今年・今年度、直線か去年の伸び方で期末の見通し。期間の切り替えでは絞らない（`src/dash/forecast.ts`、`GoalPanel.tsx`）
   - 計算した指標（編集の「⋯」→「指標…」、構成の `metrics`）: 式に名前。SQL では `指標(名前)`、データから作るパネルは「値」で選ぶ（`build.metric`）。名前を変えると使っているパネルも（`src/dash/metrics.ts`）
+  - 共通の指標（2026-12-23。一覧の「共通の指標」、「パネルを追加」→「共通の指標…」、パネルの「値」。設定ファイルの `dashboardMetrics` の表があるときだけ）: 「撮像率」などの式と元のデータの SQL を、全ダッシュボードで 1 つの定義に。書くのは MIKAGE（`mikage/dashboards/metrics`・`metric-history`・`metric-save`、QGIS_SKYWATCH の `mikage/core/dashboard_metrics.py`）で、足す・変える・廃止は担当「管理者」だけ
+    - 決まりは `src/dash/shared.ts`（DOM なし）、読んだ定義は `shared-book.ts`、動きは `shared-state.ts`、画面は `SharedPage.tsx`・`SharedParts.tsx`。構成の `data`・`metrics` の `shared`（ID と版）が参照で、式・SQL はその控え。開くとき・更新のときに今の定義に置き換え（`applyShared`）、読めなければ控えで計算して知らせる。SQL の `指標(名前)` はそのまま
+    - 変えるときは、直近 30 日の値の前と後・使っているダッシュボードとパネル・知らせのしきい値を出し、理由を書いて保存。30 日の間はパネルの「共通」の印と ⓘ で知らせる。変更履歴から前の版に戻せる。消さずに「廃止」（使っているパネルはそのまま動く）
+    - 同じ名前で式が違うもの（`clashesOf`）: 一覧に出し、作成者は「共通に置き換える」、ほかの人のものはコメントで連絡。共通の指標と同じ名前は、ダッシュボードだけの指標に付けられない
+    - はじめの 5 つ（撮像率・判読済みの割合・可の割合・平均の可視率・合格の割合、`shared-first.ts`）は「はじめの指標を登録」で。テンプレートも同じ定義で作る。撮像率は、採用して結果の出た依頼（撮像済み・未撮像）が分母で、MIKAGE の「照合…」と同じ値（`tests/unit/shared.test.ts` で確かめる）
   - しきい値で知らせ（編集の「⋯」→「知らせ…」、構成の `alerts`）: 値・行の数・いつもと違う点の数・見通しの割合がしきい値に当たれば、更新のたびに上の帯・パネルの縁（黄・赤）・タブの題の ⚠（`src/dash/alerts.ts`）
   - 全体を書き出す（見ているときの「書き出す」）: 全体の PNG と PowerPoint（全体 1 枚・パネルごと 1 枚）。共通の条件・期間・選択・ドリルの段と時刻を書き込む（`src/dash/board-export.ts`）
   - どう見せたい？（「パネルを追加」のいちばん上の「どう見せたい？…」）: 見たいものを言葉で書くと、MIKAGE の小さな生成 AI（3〜4B 級）が部品を 1 つと、ほかの候補を 2 つ選び、中身（データ・項目・まとめ方・値・色分け）を仮に入れる。人が見て「追加」か「編集してから追加」。ページは部品・データ・列の名前と短い説明だけを MIKAGE の `mikage/propose` に送り（表の中身は送らない）、答えはその名前だけ。部品の一覧・使えるデータ・パネルの作り方は `src/dash/propose.ts`、データの一覧は `propose-data.ts`、足し方は `propose-add.ts`、窓は `ProposeDialog.tsx`（QGIS_SKYWATCH の `mikage/core/dashboard_propose.py`）。**「パネルを追加」に部品を足したら `propose.ts` にも名前と説明を足す**。`mikage/config` の `propose` があるときだけ出る
