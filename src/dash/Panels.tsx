@@ -52,7 +52,10 @@ function numberValue(spec: { value: string }, a: Answer): unknown {
 }
 
 /** 単位が空のパネルは、使っている指標の単位（「計算した指標」で決めたもの）。 */
-const metricUnit = (p: Panel) => (p.build?.metric ? st.layout.value.metrics?.find((m) => m.name === p.build!.metric)?.unit ?? "" : "");
+export const metricUnit = (p: Panel) => metricOf(p)?.unit ?? "";
+/** 小数の桁を決めていないパネルは、使っている指標の桁（どちらもなければ null = 自動）。 */
+export const metricDigits = (p: Panel, own: number | null | undefined): number | null => own ?? metricOf(p)?.digits ?? null;
+const metricOf = (p: Panel) => (p.build?.metric ? st.layout.value.metrics?.find((m) => m.name === p.build!.metric) : undefined);
 
 const ICONS: Record<string, LucideIcon> = {
   ship: ShipIcon, plane: PlaneIcon, car: CarIcon, image: ImageIcon, eye: EyeIcon, alert: TriangleAlertIcon, check: CircleCheckIcon, clock: ClockIcon, pin: MapPinIcon,
@@ -69,7 +72,7 @@ export function NumberBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResul
   const { looks, error } = useLooks(p.script, items);
   const look = looks?.[0] ?? null;
   const factor = spec.factor ?? 1;
-  const digits = spec.digits ?? null;
+  const digits = metricDigits(p, spec.digits);
   const unitName = spec.unit || metricUnit(p);
   const unit = unitName ? ` ${unitName}` : "";
   const nv = numberVars(value, reference, a.rows.length, unitName, factor, digits);
@@ -122,9 +125,10 @@ export function GaugeBody({ p, a }: { p: Panel; a: Answer }) {
   const v = n === null ? null : n * g.factor;
   const max = gaugeMax(g, a.columns, a.rows[0]);
   const unit = g.unit || metricUnit(p);
+  const digits = metricDigits(p, g.digits);
   const lo = g.min;
   const hi = max > lo ? max : lo + 1;
-  const text = v === null ? (g.value && vi < 0 ? `列「${g.value}」なし` : "—") : `${fmtDigits(v, g.digits)}${unit ? ` ${unit}` : ""}`;
+  const text = v === null ? (g.value && vi < 0 ? `列「${g.value}」なし` : "—") : `${fmtDigits(v, digits)}${unit ? ` ${unit}` : ""}`;
   const share = v === null ? 0 : Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
   const col = (v !== null ? bandColor(g, v) : null) ?? palette(tokens).series[0];
   if (g.style === "bar") {

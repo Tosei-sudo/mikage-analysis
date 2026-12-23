@@ -52,6 +52,8 @@ import { aoiParams, aoiReady, aoiVersion, aoiWaits, listReady, listWaits, onAoi,
 import { cloudMisses, usesClouds } from "../orbit/cloud-point";
 import { DEFAULT_SKY, type SkyStep, usesSky } from "../icons/sky";
 import type { AreaShapes } from "../map/build";
+import { isLinked } from "./shared";
+import { latest, readBook } from "./shared-book";
 import WKT from "ol/format/WKT";
 
 export interface PanelResult {
@@ -256,11 +258,13 @@ function initialValues(l: Layout, given: Record<string, string>): Record<string,
 /** 読んだダッシュボード（version は、その前の版）を画面に出す（問うのは runAll）。 */
 function show(it: DashItem, given: Record<string, string>, found: string[], version: (Past & { description: string; layout: Layout }) | null = null): void {
   resetData();
+  // 共通の指標は、どの版を見るときも今の定義で（保存の変更点には数えない）
+  if (it.layout) it.layout = latest(it.layout);
   stored = it;
   batch(() => {
     item.value = it;
     viewing.value = version;
-    layout.value = version?.layout ?? it.layout ?? newLayout();
+    layout.value = version ? latest(version.layout) : it.layout ?? newLayout();
     values.value = initialValues(layout.value, given);
     problems.value = found;
     editing.value = false;
@@ -288,6 +292,7 @@ export async function open(id: string, given: Record<string, string> = {}): Prom
     if (!listing.peek()) void loadList();
     const found: string[] = [];
     const it = await api.one(id, found);
+    if (it.layout && isLinked(it.layout)) await readBook();
     nextId = api.newDashId();
     show(it, given, found);
     splashOpen.value = Boolean(layout.peek().splash?.trim());
@@ -331,7 +336,7 @@ export async function close(force = false): Promise<void> {
 }
 
 /** 新しいダッシュボード（保存するまで表にない）。 */
-export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLink[] = [], extra: Partial<Pick<Layout, "period" | "sky" | "refresh">> & { title?: string; description?: string } = {}): void {
+export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLink[] = [], extra: Partial<Pick<Layout, "period" | "sky" | "refresh" | "metrics">> & { title?: string; description?: string } = {}): void {
   stopRuns();
   resetData();
   nextId = api.newDashId();
@@ -342,6 +347,7 @@ export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLi
   if (extra.period) l.period = extra.period;
   if (extra.sky) l.sky = extra.sky;
   if (extra.refresh) l.refresh = extra.refresh;
+  if (extra.metrics?.length) l.metrics = extra.metrics;
   stored = null;
   batch(() => {
     viewing.value = null;
@@ -368,7 +374,7 @@ export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLi
 
 /** テンプレートから作る（保存するまで表にない）。 */
 export function createFrom(m: Made): void {
-  create(m.panels, m.data, m.links, { period: m.period, title: m.title, description: m.description, ...(m.sky ? { sky: [...m.sky] } : {}), ...(m.refresh ? { refresh: m.refresh } : {}) });
+  create(m.panels, m.data, m.links, { period: m.period, title: m.title, description: m.description, ...(m.sky ? { sky: [...m.sky] } : {}), ...(m.refresh ? { refresh: m.refresh } : {}), ...(m.metrics ? { metrics: m.metrics } : {}) });
 }
 
 // ---- 問う ------------------------------------------------------------------------------------------
@@ -467,6 +473,7 @@ export function setSky(sky: SkyStep[] | undefined): void {
 /** すべて問い直す（データは読み直す）。 */
 export function runAll(): void {
   asked.value = asked.peek() + 1;
+  if (isLinked(layout.peek())) void readBook().then(takeDefs);
   // 重ねる Web マップ: 表（WM_…）がそろってから（開いたときに 1 度読む。読めなかったものは問題に出して、ほかは動かす）
   const maps = layout.peek().webMaps;
   if (!webMapsReady(maps)) {
@@ -1520,9 +1527,21 @@ function together(work: () => void): void {
   }
 }
 
+/** 構成をまとめて入れ替える（1 つの変更として覚える。足した・変わったデータとパネルを読む）。 */
+export function putLayout(next: Layout): void {
+  const had = layout.peek();
+  if (next === had) return;
+  if (editing.peek() && !holding) remember();
+  // 足したデータ（読めたら自動でつなぐ）
+  for (const d of next.data) if (!had.data.some((x) => x.name === d.name)) fresh.add(d.name);
+  swap(next);
+}
+
 /** 覚えた構成に入れ替える（変わったデータは読み直し、変わったパネルは問い直す）。 */
-function swap(to: Layout): void {
+function swap(given: Layout): void {
   const before = layout.peek();
+  // 覚えたときのあとで共通の指標の定義が変わっていても、今の定義で
+  const to = latest(given);
   layout.value = to;
   dirty.value = true;
   values.value = Object.fromEntries(paramsOf(to.panels, to.params).map((x) => [x.name, values.peek()[x.name] ?? x.value]));
@@ -1542,9 +1561,11 @@ function swap(to: Layout): void {
   full.clear();
   // 天気アイコンの段が変わったら、使うデータと自分の問いのパネルも
   const resky = JSON.stringify(before.sky) !== JSON.stringify(to.sky);
-  const reload = to.data.filter((d) => { const b = before.data.find((x) => x.name === d.name); return !b || b.text !== d.text || b.lang !== d.lang || (resky && usesSky(d.text)); }).map((d) => d.name);
+  const reload = to.data.filter((d) => { const b = before.data.find((x) => x.name === d.name); return !b || b.text !== d.text || b.lang !== d.lang || b.time !== d.time || (resky && usesSky(d.text)); }).map((d) => d.name);
   if (reload.length) loadData(reload);
   const drawn = new Set(resky ? using(to, usesSky).map((p) => p.id) : []);
+  // 指標が変わったら、データから作らないパネル（自分の問い）も（ほかは relink が作り直す）
+  if (JSON.stringify(before.metrics) !== JSON.stringify(to.metrics)) for (const p of all) if (!p.data && p.text.includes("指標")) drawn.add(p.id);
   const changed = all.filter((p) => {
     if (drawn.has(p.id)) return true;
     const b = was.find((x) => x.id === p.id);
@@ -1552,6 +1573,17 @@ function swap(to: Layout): void {
   });
   if (changed.length) schedule(changed.map((p) => p.id));
   relink();
+}
+
+/** 開いているダッシュボードを、読み直した共通の指標の定義に（人の変更ではないので、未保存・元に戻すには数えない）。 */
+export function takeDefs(): void {
+  if (locked.peek()) return;
+  if (stored?.layout) stored.layout = latest(stored.layout);
+  const to = latest(layout.peek());
+  if (to === layout.peek()) return;
+  const was = dirty.peek();
+  swap(to);
+  dirty.value = was;
 }
 
 export function undo(): void {
