@@ -36,6 +36,13 @@ export function satSeries(v: unknown): string | null {
   return satSeriesOf.get(name) || null;
 }
 
+/** 分類の道筋（「船舶 > 貨物船 > 〇〇級」。MIKAGE の種別）の、はじめの n 段（SQL の関数 PATH_HEAD。クロス集計表の段）。空は null。 */
+export function pathHead(v: unknown, n: number): string | null {
+  if (v === null || v === undefined) return null;
+  const path = String(v).split(/\s*[>›＞]\s*/).map((x) => x.trim()).filter(Boolean);
+  return path.length ? path.slice(0, Math.max(1, n)).join(" > ") : null;
+}
+
 const textOf = (v: unknown): string => (v instanceof Uint8Array ? "" : typeof v === "bigint" ? v.toString() : String(v).trim());
 
 /** 1 つの値の比べる形（NULL・空は null）。 */

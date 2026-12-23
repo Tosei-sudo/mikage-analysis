@@ -11,7 +11,7 @@ import { cssColor } from "../../map/colors";
 import { echarts, type EChartsType } from "../../chart/echarts";
 import { CHART } from "./parts";
 import { type ChartSpec, type Model, build, rowsInRange } from "./chart-model";
-import { type Built, type Looks, type OptionInput, type Palette, chartOption } from "./chart-option";
+import { type Built, type ChartAxes, type Looks, type OptionInput, type Palette, chartOption } from "./chart-option";
 import type { MarkExtra } from "./chart-more-option";
 
 export * from "./chart-model";
@@ -55,13 +55,15 @@ interface Props {
   small?: boolean;
   /** 全体の行（同じ列。絞り込む前）。あれば全体を薄く重ねる。 */
   base?: SqlValue[][] | null;
+  /** 作ってある中身（分けて並べるグラフの 1 つ。あれば rows・view・base から作らず、軸は axes・小さな枠の描き方で）。 */
+  part?: { model: Model | null; base: Model | null; axes: ChartAxes };
   /** 印を右クリック（その印の行と、画面の座標）。なしはブラウザのメニュー。 */
   onContext?: (rows: number[], x: number, y: number) => void;
 }
 
 interface Brush { x0: number; y0: number; x1: number; y1: number; on: boolean }
 
-export function Chart({ columns, rows, view, spec, selected, onSelect, look, small, base, onContext }: Props) {
+export function Chart({ columns, rows, view, spec, selected, onSelect, look, small, base, part, onContext }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const inst = useRef<EChartsType | null>(null);
   const built = useRef<Built | null>(null);
@@ -80,15 +82,15 @@ export function Chart({ columns, rows, view, spec, selected, onSelect, look, sma
   const lastLegend = useRef<{ name: string; at: number; before: Set<string> } | null>(null);
   const specKey = `${spec.kind}|${spec.x}|${spec.ys.join(",")}|${spec.color}|${spec.opts?.orient ?? ""}`;
   useEffect(() => setHidden(new Set()), [specKey]);
-  const baseModel = useMemo(() => (base ? build(columns, base, base.map((_r, i) => i), spec) : null), [columns, base, spec]);
-  const model = useMemo(() => build(columns, rows, view, spec, baseModel), [columns, rows, view, spec, baseModel]);
+  const baseModel = useMemo(() => (part ? part.base : base ? build(columns, base, base.map((_r, i) => i), spec) : null), [columns, base, spec, part]);
+  const model = useMemo(() => (part ? part.model : build(columns, rows, view, spec, baseModel)), [columns, rows, view, spec, baseModel, part]);
   const modelRef = useRef<Model | null>(model);
   modelRef.current = model;
   // 明暗・パネルの色が変わったら、文字と線の色を読み直す
   const dark = osDark.value;
   const now = useLook();
   const sharp = sharpness(now.scale);
-  const out = useMemo(() => (model ? chartOption({ model, base: baseModel, columns, rows, spec, selected, look, palette: palette(now.tokens), small, hidden }) : null), [model, baseModel, columns, rows, spec, selected, look, small, hidden, dark, now.key]);
+  const out = useMemo(() => (model ? chartOption({ model, base: baseModel, columns, rows, spec, selected, look, palette: palette(now.tokens), small, hidden, ...(part ? { mini: true, axes: part.axes } : {}) }) : null), [model, baseModel, columns, rows, spec, selected, look, small, hidden, dark, now.key, part]);
   built.current = out;
 
   const lastShape = useRef("");
@@ -184,7 +186,7 @@ export function Chart({ columns, rows, view, spec, selected, onSelect, look, sma
   const grid = brush && inst.current ? gridRect(inst.current) : null;
   return (
     <div className={cn(CHART.box, small && SMALL_BOX)} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { brushRef.current = null; setBrush(null); }}>
-      <div ref={host} className={cn("echart absolute inset-1", model?.note && "bottom-6")} role="img" aria-label={`${columns[spec.x] ?? ""} のグラフ`} data-kind={model?.kind ?? ""} />
+      <div ref={host} className={cn("echart absolute inset-1", model?.note && !part && "bottom-6")} role="img" aria-label={`${columns[spec.x] ?? ""} のグラフ`} data-kind={model?.kind ?? ""} />
       {brush && grid ? (
         <div className="brush pointer-events-none absolute border border-dashed border-primary bg-accent/50"
           style={model?.kind === "line" || model?.kind === "area"
@@ -192,7 +194,7 @@ export function Chart({ columns, rows, view, spec, selected, onSelect, look, sma
             : { left: 4 + Math.min(brush.x0, brush.x1), top: 4 + Math.min(brush.y0, brush.y1), width: Math.abs(brush.x1 - brush.x0), height: Math.abs(brush.y1 - brush.y0) }} />
       ) : null}
       {!model ? <div className="absolute inset-0 flex items-center justify-center"><Note className="p-2">この結果ではグラフの描画不可（数値の列か行なし）</Note></div> : null}
-      {model?.note ? <Note className={cn(CHART.note, "absolute right-2 bottom-1 bg-surface/80")}>{model.note}</Note> : null}
+      {model?.note && !part ? <Note className={cn(CHART.note, "absolute right-2 bottom-1 bg-surface/80")}>{model.note}</Note> : null}
     </div>
   );
 }

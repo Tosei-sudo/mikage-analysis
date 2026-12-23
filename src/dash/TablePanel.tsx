@@ -41,7 +41,7 @@ const SORT_ICON = 14;
 
 let ruler: CanvasRenderingContext2D | null = null;
 /** 文字の幅（px）。canvas で測る（DOM に置かずに）。 */
-function textWidth(text: string, font: string): number {
+export function textWidth(text: string, font: string): number {
   ruler ??= document.createElement("canvas").getContext("2d");
   if (!ruler) return text.length * 7;
   if (ruler.font !== font) ruler.font = font;

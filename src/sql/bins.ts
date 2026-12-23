@@ -48,9 +48,9 @@ export function binOrder(g: string, bin: TimeBin): string | null {
   }
 }
 
-/** 数の列 g を幅 w ごとに切る SQL（値は「0〜1」の文字）。 */
+/** 数の列 g を幅 w ごとに切る SQL（値は「0〜1」の文字。空は NULL のまま: printf は NULL を 0 と書くため）。 */
 export function widthSql(g: string, w: number): string {
-  return `printf('%g〜%g', floor(${g} / ${num(w)}) * ${num(w)}, floor(${g} / ${num(w)}) * ${num(w)} + ${num(w)})`;
+  return `CASE WHEN ${g} IS NOT NULL THEN printf('%g〜%g', floor(${g} / ${num(w)}) * ${num(w)}, floor(${g} / ${num(w)}) * ${num(w)} + ${num(w)}) END`;
 }
 /** 幅ごとの並べ順（小さい順）。 */
 export const widthOrder = (g: string, w: number) => `MIN(floor(${g} / ${num(w)}))`;

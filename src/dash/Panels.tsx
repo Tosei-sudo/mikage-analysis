@@ -222,6 +222,18 @@ export function TableBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
 
 // ---- グラフ ----------------------------------------------------------------------------------------
 
+/** 印ごとの色と文字: 色のルール（印の行の値で）の上に、式の見た目。 */
+export function markLooks(keys: ReturnType<typeof markKeys>, looks: ({ color?: string; label?: string } | null)[] | null, ruled: ReturnType<typeof ruleLooks>): Record<string, { color?: string; label?: string }> | undefined {
+  if (!looks && !ruled) return undefined;
+  const out: Record<string, { color?: string; label?: string }> = {};
+  keys.forEach(([k, x], i) => {
+    const byRule = ruled && x.row !== null ? markColor(ruled[x.row]) : undefined;
+    const l = looks?.[i];
+    if (byRule || l) out[k] = { color: l?.color ?? byRule, label: l?.label };
+  });
+  return out;
+}
+
 export function ChartBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }) {
   const spec = useMemo(() => (p.chart ? chartFromNote(p.chart, a.columns) : null) ?? autoSpec(a.columns, a.rows), [p.chart, a]);
   const view = useMemo(() => a.rows.map((_r, i) => i), [a]);
@@ -233,17 +245,7 @@ export function ChartBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
   }, [a, view, spec, p.script, ruled]);
   const items = useMemo(() => (p.script.trim() ? keys?.map(([, x]) => ({ ...x, row: x.row === null ? null : rowObjects(a.columns, [a.rows[x.row]])[0] })) ?? null : null), [keys, a, p.script]);
   const { looks, error } = useLooks(p.script, items);
-  // 色のルール（印の行の値で）の上に、式の見た目
-  const look = useMemo(() => {
-    if (!keys || (!looks && !ruled)) return undefined;
-    const out: Record<string, { color?: string; label?: string }> = {};
-    keys.forEach(([k, x], i) => {
-      const byRule = ruled && x.row !== null ? markColor(ruled[x.row]) : undefined;
-      const l = looks?.[i];
-      if (byRule || l) out[k] = { color: l?.color ?? byRule, label: l?.label };
-    });
-    return out;
-  }, [keys, looks, ruled]);
+  const look = useMemo(() => (keys ? markLooks(keys, looks, ruled) : undefined), [keys, looks, ruled]);
   const [menu, setMenu] = useValueMenu();
   const selected = p.data ? r?.marked ?? NONE : pickedRows(p, a);
   // 項目を選んでいないグラフ（1 つの値だけ）は、意味のない棒にせず理由を

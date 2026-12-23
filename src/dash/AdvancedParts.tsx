@@ -13,6 +13,7 @@ import { autoSpec } from "../ui/sql/chart-model";
 import type { Answer } from "../ui/sql/state";
 import { type Panel, KIND_LABEL } from "./model";
 import { changeOf, changeText, compareName, mergeCompare } from "./compare";
+import { facetAt } from "./facet";
 import { periodLabel } from "./period";
 import { stepIndex, stepPeriod, stepText, timeSteps } from "./timebar";
 import { boardPng, boardPptx, type BoardSource } from "./board-export";
@@ -180,7 +181,10 @@ export function compareView(p: Panel, a: Answer, r: st.PanelResult): { p: Panel;
   const values = p.kind === "chart"
     ? spec.ys.filter((i) => i >= 0).map((i) => a.columns[i])
     : a.columns.filter((_c, i) => a.rows.some((row) => typeof row[i] === "number"));
-  const keys = p.kind === "chart" ? 1 : Math.max(1, a.columns.findIndex((_c, i) => a.rows.some((row) => typeof row[i] === "number")));
+  // 分けて並べるグラフは、項目と分ける列の 2 列で合わせる
+  const facet = p.kind === "chart" ? facetAt(p.facet, a.columns, spec) : -1;
+  if (facet > 1) return { p, a, note: `${compareName(prev.how)}: 分ける列が結果の 2 列目でないと不可` };
+  const keys = p.kind === "chart" ? (facet === 1 ? 2 : 1) : Math.max(1, a.columns.findIndex((_c, i) => a.rows.some((row) => typeof row[i] === "number")));
   if (!values.length) return { p, a, note: "" };
   const m = mergeCompare(a.columns, a.rows, prev.answer, keys, values, prev.how, prev.shift);
   const merged: Answer = { ...a, columns: m.columns, rows: m.rows };

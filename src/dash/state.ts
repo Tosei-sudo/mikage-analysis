@@ -20,8 +20,9 @@ import { dateNames } from "../sql/dates";
 import {
   type BoardSize, type Bookmark, type BookmarkSel, type DashItem, type DataDef, type Edges, type Layout, type LinkMode, type Map3dOpts, type MapLayer, type ObsKind, type Panel, type PanelKind, type SelValue, type TreeMode, DEFAULT_SIZE, MAX_BOOKMARKS, affected, buildSql, docked,
   binOf, builtPanel, compact, defaultLink, freeSpot, hashOf, isTreeMode, layoutValue, map3dOf, moveTo, newGauge, resizeBy, resizeEdges, newLayout, newList, newSelector, panelId, paramsOf, portOf, selectorSql, shareUrl, titleFor, boardSizeOf,
-  KIND_LABEL, LAYER_SEP, MAPS, MAX_DATA, MAX_WEB_MAPS, OBS_KINDS, ofPanel, sameAnswer, withLayers,
+  KIND_LABEL, LAYER_SEP, MAPS, MAX_DATA, MAX_WEB_MAPS, OBS_KINDS, compareOf, ofPanel, sameAnswer, withLayers,
 } from "./model";
+import { type CrossShow, crossDims, crossLabel, crossWhere, newCross } from "./cross";
 import { type BoardLook, type PanelLook, lookOf, withPreset } from "./look";
 import { isObsData } from "./obs";
 import type { KeptQuery } from "../sql/plan";
@@ -571,11 +572,14 @@ function selectorSelection(p: Panel, v: SelValue | null): Selection | null {
 function loadMasters(panels: Panel[] = layout.peek().panels): void {
   // 動静表・個体のカードは個体名・分類の並び・諸元（分類体系）、カードは地名も
   const want = [...new Set(panels.flatMap((p): masters.MasterKind[] => (p.kind === "selector" && p.selector && isTreeMode(p.selector.mode) ? [p.selector.mode as masters.MasterKind]
-    : p.kind === "presence" ? ["taxonomy"] : OBS_KINDS.has(p.kind) ? ["taxonomy", "area"] : [])))];
+    : p.kind === "presence" || crossesTaxonomy(p) ? ["taxonomy"] : OBS_KINDS.has(p.kind) ? ["taxonomy", "area"] : [])))];
   if (!want.includes("satellite") && satLinked()) want.push("satellite");
   // 衛星名でつないでいれば、別名が読めたら全部を問い直す（つなぐ列の条件も衛星カタログの別名で比べるため）
   if (want.length) void masters.load(want, () => (want.includes("satellite") && satLinked() ? (refreshTrees(), relink()) : reselectTrees()));
 }
+
+/** 分類の列を行・列にしたクロス集計表か（並びを分類体系の順に）。 */
+const crossesTaxonomy = (p: Panel) => Boolean(p.cross && [...p.cross.rows, ...p.cross.cols].some((d) => d.depth || guessColumn([d.column], COLUMN_NAMES.taxonomy)));
 
 /** 衛星名でつないだデータがあるか（衛星名の対応表の別名・衛星のシリーズで比べる: 衛星カタログを読む）。 */
 const satLinked = () => layout.peek().links.some((l) => !l.spatial && isSatColumn(l.fromColumn) && isSatColumn(l.toColumn));
@@ -911,7 +915,7 @@ function linkedResult(p: Panel): PanelResult {
   const vals = Object.fromEntries(parameters(p.text).map((n) => [n, values.peek()[n] ?? ""]));
   try {
     const all = fullAnswer(p, vals);
-    const dims = dimsOf(all.columns, store.columns(p.data), d.key);
+    const dims = p.kind === "cross" && p.cross ? crossDims(p.cross) : dimsOf(all.columns, store.columns(p.data), d.key);
     const own = selections.peek().find((x) => x.panel === p.id);
     const text = panelText(p);
     // このパネルの問いが読むデータだけ（読まないデータの条件まで数えると、つながりのないパネルにも「絞り込み中」が付く）
@@ -923,15 +927,16 @@ function linkedResult(p: Panel): PanelResult {
     const withPeriod = (c: (n: string) => string[]) => (n: string) => [...periodConds(n), ...c(n)];
     // 前の期間と比べる（同じ絞り込みで、期間だけずらして）
     const prevOf = (c: (n: string) => string[]): PanelResult["prev"] => {
-      if (!p.compare || !["number", "chart", "table", "gauge"].includes(p.kind)) return undefined;
+      const how = compareOf(p);
+      if (!how) return undefined;
       const span = period.peek();
       const range = periodRange(span);
-      const back = span && span !== "all" ? compareRange(range, p.compare) : null;
-      const shift = back ? shiftOf(range, p.compare) : null;
-      if (!back || !shift) return { how: p.compare, why: "比べるには期間を選択（上の欄の期間）" };
+      const back = span && span !== "all" ? compareRange(range, how) : null;
+      const shift = back ? shiftOf(range, how) : null;
+      if (!back || !shift) return { how, why: "比べるには期間を選択（上の欄の期間）" };
       const v = `${back[0]}~${back[1]}`;
       const t = store.run(text, vals, (n) => [...periodOf(n, v), ...c(n)]);
-      return { how: p.compare, range: back, shift, answer: { ...t, at: Date.now() } };
+      return { how, range: back, shift, answer: { ...t, at: Date.now() } };
     };
     const none = () => [] as string[];
     if (p.link === "filter") {
@@ -1011,13 +1016,20 @@ export function selectRows(p: Panel, rows: number[], add = false, range = false)
   const dims = r?.dims ?? [];
   const d = layout.peek().data.find((x) => x.name === p.data);
   if (!a || !d) return;
-  const others = selections.peek().filter((x) => x.panel !== p.id);
-  const own = selections.peek().find((x) => x.panel === p.id);
-  let tuples = tuplesOf(a.columns, a.rows, rows, dims);
   if (rows.length && !dims.length) {
     status("この結果では選択不可（データと同じ名前の列なし）", "warn");
     return;
   }
+  selectTuples(p, dims, tuplesOf(a.columns, a.rows, rows, dims), add, range);
+}
+
+/** 値の組で選ぶ（dims: 答えの列。分けて並べたグラフの 1 つの名前のように、行を見分ける列の一部だけでも）。 */
+export function selectTuples(p: Panel, dims: string[], given: Selection["tuples"], add = false, range = false): void {
+  const idKey = layout.peek().data.find((x) => x.name === p.data)?.key ?? "";
+  const others = selections.peek().filter((x) => x.panel !== p.id);
+  // 別の列で選んだものには足せない（選び直す）
+  const own = selections.peek().find((x) => x.panel === p.id && x.dims.join("\u0001") === dims.join("\u0001"));
+  let tuples = given;
   // もう選んでいるものをもう一度押したら外す。何行かをまとめた棒・行も同じ（範囲・地図の囲みは 1 件のときだけ。何件もなら足す・選び直すだけ）
   if (own) {
     const key = (t: unknown[]) => JSON.stringify(t, (_k, v) => (typeof v === "bigint" ? String(v) : v));
@@ -1028,7 +1040,7 @@ export function selectRows(p: Panel, rows: number[], add = false, range = false)
     else if (!add && again && clicked.size === had.size) tuples = [];
   }
   const sel: Selection | null = tuples.length
-    ? { panel: p.id, data: p.data, dims, tuples, where: whereOf(dims, tuples, binsOf(p)), label: labelOf(dims, tuples, d.key, range && !(add && own)) }
+    ? { panel: p.id, data: p.data, dims, tuples, where: whereFor(p, dims, tuples), label: wordsFor(p, dims, tuples, idKey, range && !(add && own)) }
     : null;
   selections.value = sel ? [...others, sel] : others;
   relink();
@@ -1078,6 +1090,10 @@ export function selectExactly(p: Panel, column: string, keys: string[], label = 
 /** パネルの今の答えの行を見分ける値の組の、データのまとめ方（日ごと・月ごとのグラフ）。 */
 const binsOf = (p: Panel) => { const bin = binOf(p.build); return bin !== "" && p.build!.group ? { [p.build!.group]: bin } : {}; };
 
+/** 選んだ行の値 → データの条件と、選択の言葉（クロス集計表は、ますの段に合わせて）。 */
+const whereFor = (p: Panel, dims: string[], tuples: Selection["tuples"]) => (p.kind === "cross" && p.cross ? crossWhere(p.cross, tuples) : whereOf(dims, tuples, binsOf(p)));
+const wordsFor = (p: Panel, dims: string[], tuples: Selection["tuples"], key: string, range = false) => (p.kind === "cross" && p.cross ? crossLabel(p.cross, tuples) : labelOf(dims, tuples, key, range));
+
 /** 「これを除く」: 押した行の値を除く（もう除いていれば足す）。 */
 export function excludeRows(p: Panel, rows: number[]): void {
   const r = results.peek()[p.id];
@@ -1089,7 +1105,7 @@ export function excludeRows(p: Panel, rows: number[]): void {
   const key = (t: unknown[]) => JSON.stringify(t);
   const fresh = tuplesOf(a.columns, a.rows, rows, dims);
   const tuples = own?.not ? [...own.tuples, ...fresh.filter((t) => !own.tuples.some((o) => key(o) === key(t)))] : fresh;
-  const sel: Selection = { panel: p.id, data: p.data, dims, tuples, where: notWhere(whereOf(dims, tuples, binsOf(p))), label: `除く: ${labelOf(dims, tuples, d.key)}`, not: true };
+  const sel: Selection = { panel: p.id, data: p.data, dims, tuples, where: notWhere(whereFor(p, dims, tuples)), label: `除く: ${wordsFor(p, dims, tuples, d.key)}`, not: true };
   selections.value = [...selections.peek().filter((x) => x.panel !== p.id), sel];
   relink();
 }
@@ -1102,6 +1118,15 @@ export function setLink(id: string, link: LinkMode): void {
     : layer && p.id === host ? { ...p, layers: (p.layers ?? []).map((x) => (x.id === layer ? { ...x, link } : x)) } : p));
   if (editing.peek()) change({ ...l, panels });
   else layout.value = { ...l, panels };
+  relink([id]);
+}
+
+/** クロス集計表の見せ方（値・行の % …）を変える（見ているときは保存しない一時の変更）。 */
+export function setCrossShow(id: string, show: CrossShow): void {
+  const l = layout.peek();
+  const next = { ...l, panels: l.panels.map((p) => (p.id === id && p.cross ? { ...p, cross: { ...p.cross, show } } : p)) };
+  if (editing.peek()) change(next);
+  else layout.value = next;
   relink([id]);
 }
 
@@ -1277,7 +1302,7 @@ export function setDataDefs(data: DataDef[], links: DataLink[], renames: Record<
     const layers = p.layers?.some((l) => renames[l.data] && renames[l.data] !== l.data)
       ? { layers: p.layers.map((l) => (renames[l.data] && renames[l.data] !== l.data ? { ...l, data: renames[l.data] } : l)) } : {};
     if (!to || to === p.data) return { ...p, ...layers };
-    return { ...p, ...layers, data: to, text: p.build ? buildSql(p.kind, to, p.build) : p.text };
+    return { ...p, ...layers, data: to, text: p.build ? buildSql(p.kind, to, p.build) : p.cross ? builtPanel({ ...p, data: to }).text : p.text };
   });
   change({ ...layout.peek(), data, links: links.filter((l) => names.has(l.from) && names.has(l.to)), panels });
   for (const d of before) if (!names.has(d.name)) {
@@ -1638,12 +1663,13 @@ export function blankPanel(kind: PanelKind): Panel {
     id: panelId(layout.peek().panels.map((p) => p.id)), kind, title: "", ...at, w, h, lang: "sql", text: "",
     chart: null, map: [], number: kind === "number" ? { value: "", reference: "", unit: "" } : null,
     body: "", script: "", pick: null, data: kind === "text" ? "" : layout.peek().data[0]?.name ?? "", link: defaultLink(kind),
-    build: kind === "text" || kind === "selector" || !layout.peek().data.length ? null : { group: "", time: "", measure: "count", of: "", split: "" },
+    build: kind === "text" || kind === "selector" || kind === "cross" || !layout.peek().data.length ? null : { group: "", time: "", measure: "count", of: "", split: "" },
     ...(kind === "gauge" ? { gauge: newGauge() } : {}),
     ...(kind === "list" ? { list: newList() } : {}),
     ...(kind === "selector" ? { selector: newSelector(), dock: "" as const } : {}),
     ...(kind === "goal" ? { goal: newGoal() } : {}),
     ...(kind === "calendar" ? { calendar: newCalendar() } : {}),
+    ...(kind === "cross" ? { cross: newCross() } : {}),
     // 建物台帳があれば、はじめから建物を立てる
     ...(kind === "map3d" ? { map3d: sql.tables.peek().some((t) => t.kind === "TBL_BUILDING") ? { buildings: true } : {} } : {}),
   };
@@ -1811,7 +1837,7 @@ export async function calendarPresetLayer(id: string, taken: string[]): Promise<
 /** パネルを入れる（同じ id があれば置き換え、なければ空いているところに足す）。 */
 export function putPanel(given: Panel): void {
   // データから項目と値を選んだパネルは、SQL・グラフをここで（テンプレート・言葉・式から入れたときも）
-  const p = given.data && given.build && !given.text.trim() ? builtPanel(given) : given;
+  const p = given.data && (given.build || given.cross) && !given.text.trim() ? builtPanel(given) : given;
   const panels = layout.peek().panels;
   const had = panels.find((x) => x.id === p.id);
   let next: Panel[];
@@ -1830,7 +1856,7 @@ export function putPanel(given: Panel): void {
   change({ ...layout.peek(), panels: next });
   const kept = Object.fromEntries(paramsOf(next, layout.peek().params).map((x) => [x.name, values.peek()[x.name] ?? x.value]));
   values.value = kept;
-  if ((p.kind === "selector" && p.selector && isTreeMode(p.selector.mode)) || OBS_KINDS.has(p.kind)) loadMasters([p]);
+  if ((p.kind === "selector" && p.selector && isTreeMode(p.selector.mode)) || OBS_KINDS.has(p.kind) || crossesTaxonomy(p)) loadMasters([p]);
   // 「はじめから表示範囲で絞り込む」を付けた・外したら、その場でも
   if (p.kind === "map" && Boolean(had?.mapOpts?.extent) !== Boolean(p.mapOpts?.extent)) {
     if (p.mapOpts?.extent) setAoi(p.id);
@@ -1838,7 +1864,9 @@ export function putPanel(given: Panel): void {
   }
   if (p.data) {
     full.delete(p.id);
-    if (had?.data !== p.data || !p.data) selections.value = selections.peek().filter((x) => x.panel !== p.id);
+    // 行・列を変えたクロス集計表の選択は、値の並びが合わないので外す
+    const moved = had?.cross && p.cross && crossDims(had.cross).join("\u0001") !== crossDims(p.cross).join("\u0001");
+    if (had?.data !== p.data || (had?.kind === "cross") !== (p.kind === "cross") || moved) selections.value = selections.peek().filter((x) => x.panel !== p.id);
     schedule([p.id]);
   } else if (!had || had.text !== p.text || had.lang !== p.lang || had.script !== p.script || had.kind !== p.kind || had.data || (had.tick ?? 0) !== (p.tick ?? 0)) schedule([p.id]);
   putLayers(had, p);
@@ -2058,10 +2086,12 @@ export function applyBookmark(b: Bookmark, run = true): void {
     }
     if (!x.dims?.length || !x.tuples?.length) continue;
     const key = l.data.find((d) => d.name === p.data)?.key ?? "";
-    const where = whereOf(x.dims, x.tuples, binsOf(p));
+    // クロス集計表: 行・列を変えたあとの組は、値の並びが合わないので当てはめない
+    if (p.kind === "cross" && (!p.cross || crossDims(p.cross).join("\u0001") !== x.dims.join("\u0001"))) continue;
+    const where = whereFor(p, x.dims, x.tuples);
     sels.push({
       panel: p.id, data: p.data, dims: x.dims, tuples: x.tuples, where: x.not ? notWhere(where) : where,
-      label: x.label || `${x.not ? "除く: " : ""}${labelOf(x.dims, x.tuples, key)}`, ...(x.not ? { not: true } : {}),
+      label: x.label || `${x.not ? "除く: " : ""}${wordsFor(p, x.dims, x.tuples, key)}`, ...(x.not ? { not: true } : {}),
     });
   }
   const next = Object.fromEntries(paramsOf(l.panels, l.params).map((x) => [x.name, b.values[x.name] ?? ""]));
@@ -2098,8 +2128,8 @@ export function recordsOf(p: Panel, rows?: number[]): { answer: sql.Answer; what
   let what = "";
   if (rows?.length && a && dims.length) {
     const tuples = tuplesOf(a.columns, a.rows, rows, dims);
-    extra = whereOf(dims, tuples, binsOf(p));
-    what = labelOf(dims, tuples, d.key);
+    extra = whereFor(p, dims, tuples);
+    what = wordsFor(p, dims, tuples, d.key);
   } else if (own) {
     extra = own.where;
     what = own.label;
@@ -2220,7 +2250,10 @@ export function openInSql(p: Panel, edit: boolean): void {
 export function sqlWithData(p: Panel): string | null {
   const d = layout.peek().data.find((x) => x.name === p.data);
   if (!d || d.lang !== "sql") return null;
-  return `WITH ${quoteName(d.name)} AS (\n${d.text.trim().replace(/;+\s*$/, "")}\n)\n${p.text}`;
+  // パネルの問いが WITH で始まるなら、同じ WITH の並びに足す（WITH は 1 つだけ）。指標は式に
+  const text = expandMetrics(p.text, metricsFor(layout.peek().metrics ?? [], p.data));
+  const own = /^\s*WITH(\s+RECURSIVE)?\s+/i.exec(text);
+  return `WITH${own?.[1] ? " RECURSIVE" : ""} ${quoteName(d.name)} AS (\n${d.text.trim().replace(/;+\s*$/, "")}\n)${own ? `, ${text.slice(own[0].length)}` : `\n${text}`}`;
 }
 
 /** 「パネルに反映」: SQL の画面の問い（とグラフ・地図の決め方）をパネルに戻す。 */
@@ -2588,6 +2621,9 @@ export function setMetrics(metrics: Metric[], renames: Record<string, string> = 
     let text = p.text;
     for (const [a, b] of moved) text = renameMetric(text, a, b);
     const m = p.build?.metric ? moved.find(([a]) => a === p.build!.metric)?.[1] : undefined;
+    const cross = p.cross?.values.some((v) => moved.some(([a]) => a === v.metric))
+      ? { ...p.cross, values: p.cross.values.map((v) => { const to = moved.find(([a]) => a === v.metric)?.[1]; return to ? { ...v, metric: to } : v; }) } : null;
+    if (cross) return builtPanel({ ...p, cross });
     // データから作ったパネルは、新しい名前で作り直す（値の列の名前・グラフの値も）
     if (m && p.build && p.data) return builtPanel({ ...p, build: { ...p.build, metric: m } });
     return text === p.text ? p : { ...p, text };

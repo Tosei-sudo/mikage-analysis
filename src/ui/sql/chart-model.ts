@@ -414,13 +414,16 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
       // 円: 小さいもの（全体の other % 未満・12 を超える分）を「その他」に
       const sum = all.reduce((a, b) => a + Math.abs(b.values[0]), 0) || 1;
       const order = frame?.kind === "pie" ? all : [...all].sort((a, b) => Math.abs(b.values[0]) - Math.abs(a.values[0]));
-      const big = order.filter((b, i) => i < PIE_SLICES && Math.abs(b.values[0]) / sum * 100 >= (opts.other ?? 0) && b.label !== "その他");
+      // 全体に合わせるときは、扇も全体と同じ（絞っても、扇の並びと色が変わらないように）
+      const known = frame?.kind === "pie" ? new Set(frame.bars.map((b) => b.label)) : null;
+      const big = order.filter((b, i) => b.label !== "その他" && (known ? known.has(b.label) : i < PIE_SLICES && Math.abs(b.values[0]) / sum * 100 >= (opts.other ?? 0)));
       const keepSet = new Set(big);
       const rest = all.filter((b) => !keepSet.has(b));
       all = all.filter((b) => keepSet.has(b));
       if (rest.length) {
         all.push({ label: "その他", values: [rest.reduce((a, b) => a + b.values[0], 0)], rows: rest.flatMap((b) => b.rows) });
-        note = `${rest.length} 件を「その他」に`;
+        const n = rest.filter((b) => b.rows.length).length;
+        if (n) note = `${n} 件を「その他」に`;
       }
       return { kind: "pie", bars: all, series, otherAt: -1, labelWidth: 0, note, stats: NO_STATS };
     }

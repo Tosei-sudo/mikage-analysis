@@ -25,6 +25,8 @@ import { type AmidaSpec, amidaOf, amidaSql } from "./amida";
 import { type RouletteSpec, rouletteOf, rouletteSql } from "./roulette";
 import { type BoardLook, type PanelLook, lookOf } from "./look";
 import { type CalCols, type CalendarSpec, calColsOf, calendarOf } from "./calendar";
+import { type CrossSpec, crossOf, crossSql, crossTitle } from "./cross";
+import { type FacetSpec, FACET_KINDS, facetOf } from "./facet";
 
 export const DASH_FORMAT = "mikage-dashboard";
 export const DASH_VERSION = 1;
@@ -94,9 +96,9 @@ const secondsOf = (v: unknown, list: readonly number[]): number => (typeof v ===
 export const DEFAULT_PORT = 47632;
 
 export type PanelKind = "number" | "gauge" | "table" | "list" | "details" | "chart" | "map" | "map3d" | "text" | "selector" | "goal" | "presence" | "card" | "satStatus" | "imageCards" | "input" | "roulette" | "amida" | "calendar" | "view"
-  | "obsTrend" | "obsUnusual" | "obsChange" | "obsParts" | "masterCard";
+  | "obsTrend" | "obsUnusual" | "obsChange" | "obsParts" | "masterCard" | "cross";
 export const PANEL_KINDS: [PanelKind, string][] = [
-  ["number", "数値"], ["gauge", "ゲージ"], ["table", "表"], ["list", "リスト"], ["details", "詳細"], ["chart", "グラフ"], ["map", "地図"], ["map3d", "3D マップ"], ["calendar", "カレンダー"], ["text", "文字"], ["selector", "条件"],
+  ["number", "数値"], ["gauge", "ゲージ"], ["table", "表"], ["cross", "クロス集計表"], ["list", "リスト"], ["details", "詳細"], ["chart", "グラフ"], ["map", "地図"], ["map3d", "3D マップ"], ["calendar", "カレンダー"], ["text", "文字"], ["selector", "条件"],
   ["goal", "目標・見通し"], ["presence", "動静表（MIKAGE）"], ["card", "個体・分類のカード（MIKAGE）"],
   ["satStatus", "衛星の状況（MIKAGE）"], ["imageCards", "画像のカード（MIKAGE）"], ["input", "入力（MIKAGE）"], ["view", "表示（MIKAGE）"],
   ["roulette", "ルーレット"], ["amida", "あみだくじ"],
@@ -366,6 +368,8 @@ const MEASURE_SQL: Record<Exclude<Measure, "count">, (c: string) => string> = {
   sum: (c) => `SUM(${c})`, avg: (c) => `AVG(${c})`, max: (c) => `MAX(${c})`, min: (c) => `MIN(${c})`,
   median: (c) => `MEDIAN(${c})`, stddev: (c) => `STDDEV(${c})`, distinct: (c) => `COUNT(DISTINCT ${c})`,
 };
+/** 値を集計する SQL の式。 */
+export const measureSql = (m: Measure, of: string) => (m === "count" || !of ? "COUNT(*)" : MEASURE_SQL[m](quoteName(of)));
 // 項目のまとめ方（日時の分〜年ごと・月（1〜12 月）などの部分、数の幅ごと）は sql/bins.ts（かんたん集計と共通）。
 export { type Bin, type TimeBin, TIME_BINS, PART_BINS, binSql, isTimeBin } from "../sql/bins";
 
@@ -385,6 +389,8 @@ export interface BuildSpec {
   metric?: string;
   /** 空間の集計（データは面のデータ。別のデータの記録のうち面の中・近くのものを数える）。 */
   spatial?: SpatialSpec;
+  /** 分けて並べる列（パネルの facet から builtPanel が入れる。グラフのみ）。 */
+  facet?: string;
   /** 記録をそのまま渡す（グラフの足した形: タイムライン・サンキー・箱ひげなど。集計はグラフがする。列はグラフの決め方）。 */
   records?: boolean;
 }
@@ -478,6 +484,10 @@ export interface Panel {
   calendar?: CalendarSpec | null;
   /** 基礎情報のカードの種類と鍵の列（dash/master-cards.ts）。 */
   masterCard?: MasterCardSpec | null;
+  /** クロス集計表の行・列・値（dash/cross.ts。text はこれから作った SQL）。 */
+  cross?: CrossSpec | null;
+  /** グラフ: 分けて並べる（列の値ごとの小さなグラフ）。 */
+  facet?: FacetSpec;
 }
 
 /** 入力のパネルの部品（MIKAGE の入力の窓口 mikage/input/<part>）。 */
@@ -631,6 +641,7 @@ export const DEFAULT_SIZE: Record<PanelKind, [number, number]> = {
   number: [3, 2], gauge: [3, 3], table: [6, 5], list: [4, 6], details: [4, 5], chart: [6, 5], map: [6, 6], map3d: [8, 8], text: [4, 2], selector: [3, 2], goal: [4, 4], presence: [8, 6], card: [4, 6],
   satStatus: [6, 7], imageCards: [8, 8], input: [5, 7], roulette: [4, 7], amida: [5, 7], calendar: [8, 8], view: [6, 7],
   obsTrend: [6, 6], obsUnusual: [5, 6], obsChange: [6, 6], obsParts: [8, 6], masterCard: [6, 7],
+  cross: [8, 6],
 };
 
 let seq = 0;
@@ -667,17 +678,18 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
   const amida = kind === "amida" ? amidaOf(v.amida) : null;
   // 隠し部品の問いは決め方から作り直す（データの列から のときだけ）
   const lot = roulette ?? amida;
+  const cross = kind === "cross" ? crossOf(v.cross) : null;
   const lotSql = roulette ? rouletteSql(data, roulette) : amida ? amidaSql(data, amida) : "";
   return {
     // レイヤーの区切り（~）は id に使わない
     id: str(v.id, "", 64).replaceAll(LAYER_SEP, "_") || `p${i + 1}`, kind, title: str(v.title, "", 200),
     x: steps(v.x, 0, 0, COLS - w), y: steps(v.y, 0, 0, 10_000), w, h: steps(v.h, dh, MIN_H, MAX_H),
-    lang: v.lang === "sparql" && !lot ? "sparql" : "sql",
-    text: lot ? (lot.from === "data" && isDataName(data) ? lotSql : "") : str(v.text),
+    lang: v.lang === "sparql" && !lot && !cross ? "sparql" : "sql",
+    text: cross ? (isDataName(data) ? crossText(data, cross) : "") : lot ? (lot.from === "data" && isDataName(data) ? lotSql : "") : str(v.text),
     chart: entry?.chart ?? null, map: entry?.map ?? [],
     number: n ? numberOf(n) : null,
     body: str(v.body, "", MAX_BODY), script: str(v.script, "", MAX_SCRIPT), pick,
-    data: isDataName(data) && lot?.from !== "hand" ? data : "", link: lot && link === "highlight" ? "filter" : link, build: lot ? null : buildOf(v.build),
+    data: isDataName(data) && lot?.from !== "hand" ? data : "", link: lot && link === "highlight" ? "filter" : link, build: lot || cross ? null : buildOf(v.build),
     ...(kind === "gauge" ? { gauge: gaugeOf(v.gauge) } : {}),
     ...(kind === "list" ? { list: listOf(v.list) } : {}),
     ...(kind === "selector" ? { selector: selectorOf(v.selector), dock: DOCKS.some(([k]) => k === v.dock) ? (v.dock as Dock) : "" } : {}),
@@ -699,6 +711,8 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
     ...(kind === "masterCard" ? { masterCard: masterCardOf(v.masterCard) } : {}),
     ...(roulette ? { roulette } : {}),
     ...(amida ? { amida } : {}),
+    ...(cross ? { cross } : {}),
+    ...(kind === "chart" && facetOf(v.facet) ? { facet: facetOf(v.facet)! } : {}),
     ...(kind === "calendar" ? { calendar: calendarOf(v.calendar) } : {}),
     ...(lookOf(v.look) ? { look: lookOf(v.look) } : {}),
   };
@@ -819,7 +833,7 @@ export function bookmarksOf(v: unknown): Bookmark[] {
 }
 
 /** 行がないときに「データなし」（パネルの編集の「行がないとき」）を出す種類。 */
-export const EMPTY_KINDS = new Set<PanelKind>(["table", "list", "details", "chart", "presence", "card", "satStatus", "imageCards", "obsTrend", "obsUnusual", "obsChange", "obsParts", "masterCard"]);
+export const EMPTY_KINDS = new Set<PanelKind>(["table", "list", "details", "chart", "presence", "card", "satStatus", "imageCards", "obsTrend", "obsUnusual", "obsChange", "obsParts", "masterCard", "cross"]);
 
 function mapOptsOf(v: Record<string, unknown>): MapOpts {
   const base = str(v.base, "", 100);
@@ -927,7 +941,7 @@ function buildOf(v: unknown): BuildSpec | null {
   const spatial = spatialOf(v.spatial);
   return {
     group: str(v.group, "", 200), time, ...(width ? { width } : {}), measure, of: measure === "count" ? "" : str(v.of, "", 200), split: str(v.split, "", 200),
-    ...(metric ? { metric } : {}), ...(spatial ? { spatial } : {}), ...(v.records === true ? { records: true } : {}),
+    ...(metric ? { metric } : {}), ...(spatial ? { spatial } : {}), ...(typeof v.facet === "string" && v.facet ? { facet: v.facet.slice(0, 200) } : {}), ...(v.records === true ? { records: true } : {}),
   };
 }
 
@@ -1016,7 +1030,7 @@ export function buildSql(kind: PanelKind, data: string, b: BuildSpec | null): st
     return spatialSql(data, b.group, b.spatial, measureName({ ...b, metric: "" }), spatialAgg(b.measure, b.of), MAPS.has(kind));
   }
   if (RECORDS.has(kind) || !b || (kind === "table" && !b.group) || (kind === "chart" && b.records)) return `SELECT * FROM ${t}`;
-  const m = b.metric ? `指標(${JSON.stringify(b.metric)})` : b.measure === "count" || !b.of ? "COUNT(*)" : MEASURE_SQL[b.measure](quoteName(b.of));
+  const m = b.metric ? `指標(${JSON.stringify(b.metric)})` : measureSql(b.measure, b.of);
   const value = `${m} AS ${quoteName(measureName(b))}`;
   if (!b.group || !GROUPED.has(kind)) return `SELECT ${value} FROM ${t}`;
   const g = quoteName(b.group);
@@ -1026,8 +1040,17 @@ export function buildSql(kind: PanelKind, data: string, b: BuildSpec | null): st
   // 並べ順: 部分（1 月・月曜…）と幅は元の値の順（ORDER BY の列は表の名前つき: 同じ名前の結果の列と取り違えない）、ほかのまとめ方は値の順、まとめなければ値の大きい順
   const own = `${t}.${g}`;
   const sorted = typeof bin === "number" ? widthOrder(own, bin) : bin ? binOrder(own, bin) ?? "1" : `${quoteName(measureName(b))} DESC`;
-  return `SELECT ${group}${split ? `, ${split}` : ""}, ${value} FROM ${t} GROUP BY 1${split ? ", 2" : ""} ORDER BY ${sorted}${split ? ", 2" : ""}`;
+  const facet = kind === "chart" && b.facet && b.facet !== b.group && b.facet !== b.split ? quoteName(b.facet) : "";
+  const more = [split, facet].filter(Boolean);
+  const nth = more.map((_c, i) => `, ${i + 2}`).join("");
+  return `SELECT ${[group, ...more, value].join(", ")} FROM ${t} GROUP BY 1${nth} ORDER BY ${sorted}${nth}`;
 }
+
+/** クロス集計表の問い（行も列も選んでいなければ問いなし）。 */
+const crossText = (data: string, s: CrossSpec): string => (s.rows.length || s.cols.length ? crossSql(data, s) : "");
+
+/** 前の期間と比べるパネルの、比べる相手（比べないなら undefined）。 */
+export const compareOf = (p: Panel): CompareHow | undefined => (p.kind === "cross" ? (p.cross?.show === "diff" ? p.cross.how : undefined) : COMPARED.has(p.kind) ? p.compare : undefined);
 
 /** 項目のまとめ方（日時のまとめ方か数の幅。なければ ""）。 */
 export const binOf = (b: BuildSpec | null): Bin => (!b ? "" : b.time ? b.time : b.width && b.width > 0 ? b.width : "");
@@ -1065,15 +1088,19 @@ export function buildTitle(kind: PanelKind, data: string, b: BuildSpec): string 
   if (kind === "list" || (kind === "table" && !b.group)) return `${data}の一覧`;
   if (kind === "number" || kind === "gauge" || !b.group) return measureName(b);
   const bin = binOf(b);
-  return `${b.group}${typeof bin === "number" ? `（幅 ${bin}）` : bin ? `（${binLabel(bin)}）` : ""}ごとの${measureName(b)}`;
+  return `${b.group}${typeof bin === "number" ? `（幅 ${bin}）` : bin ? `（${binLabel(bin)}）` : ""}ごとの${measureName(b)}${kind === "chart" && b.facet ? `（${b.facet}別）` : ""}`;
 }
 
 /** データから項目・値を選んだパネル → SQL・グラフ・数値の列・題（題が空なら見当）を入れたもの。 */
 export function builtPanel(p: Panel): Panel {
-  const b = p.build;
-  if (!p.data || !b) return p;
+  if (p.kind === "cross" && p.data && p.cross) return { ...p, lang: "sql", pick: null, build: null, chart: null, text: crossText(p.data, p.cross), title: p.title.trim() ? p.title : crossTitle(p.cross) };
+  if (!p.data || !p.build) return p;
+  // 分けて並べる列も集計に入れる（空間の集計・足した形・カレンダーヒートでは分けない）
+  const { facet: _was, ...plain } = p.build;
+  const split = p.kind === "chart" && p.facet && !plain.spatial && !plain.records && plain.group && p.facet.column !== plain.group && FACET_KINDS.has(buildChart(plain, p.chart).kind) ? p.facet.column : "";
+  const b: BuildSpec = split ? { ...plain, facet: split } : plain;
   return {
-    ...p, lang: "sql", pick: null, text: buildSql(p.kind, p.data, b),
+    ...p, lang: "sql", pick: null, build: b, text: buildSql(p.kind, p.data, b),
     // 記録をそのまま渡すグラフ（足した形）は、列の決め方をそのまま
     chart: p.kind === "chart" && !b.records ? buildChart(b, p.chart) : p.chart,
     number: p.kind === "number" ? { reference: "", unit: "", ...p.number, value: measureName(b) } : p.number,
