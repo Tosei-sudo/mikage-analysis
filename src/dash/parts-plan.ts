@@ -1,8 +1,8 @@
 // 可動部のパネルの見せ方「平面図」: 観測記録 1 件の時点の平面図（輪郭と、状態の色・角度・位置の可動部）と、対象物ごとの前後の記録。
 // 描き方は MIKAGE の ui/plan_view.py・core/obs/parts.py（Plan.laid_out・bounds、PartDef.box・tip）と同じ決まり。図は PlanFigure.tsx、
-// 画面は PartsPlan.tsx。平面図は分類体系の今の 1 枚だけなので、前の記録も今の形に当てて描く。DOM なし（単体テストが読む）。
+// 画面は PartsPlan.tsx。平面図は分類体系の（個体が自分のものを持てば個体の）今の 1 枚だけなので、前の記録も今の形に当てて描く。DOM なし（単体テストが読む）。
 import {
-  type PartDef, type PartPlan, type PartRec, type PartValue, type PlanBook, TURN, along, carried, changeText, changed, match, order, planAt, posText, placeAt, railPoints, records, valueText,
+  type PartDef, type PartPlan, type PartRec, type PartValue, type PlanBook, TURN, along, carried, changeText, changed, match, order, planFor, posText, placeAt, railPoints, records, valueText,
 } from "./obs-parts";
 
 // ---- 平面図の形 ----------------------------------------------------------------------------------------
@@ -140,7 +140,8 @@ export interface PlanRec extends PartRec {
 /** 記録 1 件の時点。 */
 export interface PlanStep {
   rec: PlanRec;
-  plan: PartPlan;
+  /** 平面図（member は、個体が自分の平面図を持つときの個体名。"" は分類のもの）。 */
+  plan: PartPlan & { member: string };
   /** 可動部 ID → この記録の値。 */
   values: Map<string, PartValue>;
   /** 可動部 ID → この記録より前に最後に言った値と、その日時。 */
@@ -153,18 +154,16 @@ export interface PlanStep {
   gone: PartValue[];
 }
 
-/** 対象物 → 記録の順の時点（end より後の記録は除く。平面図のない分類の記録も除く）。変わったかは partChanges と同じ決まり。 */
+/** 対象物 → 記録の順の時点（end より後の記録は除く。平面図のない分類の記録も除く）。平面図は記録の対象物のもの（planFor）。変わったかは partChanges と同じ決まり。 */
 export function stepsByThing(book: PlanBook, recs: PlanRec[], end: number | null = null, turn = TURN): Map<string, PlanStep[]> {
   const out = new Map<string, PlanStep[]>();
   const was = new Map<string, Map<string, { value: PartValue; t: number }>>();
-  const plans = new Map<string, PartPlan | null>();
+  const plans = new Map<PartDef[], PlanStep["plan"]>();
   for (const rec of recs.filter((o) => end === null || o.t <= end).sort(order)) {
-    if (!plans.has(rec.kind)) {
-      const found = planAt(book, rec.kind);
-      plans.set(rec.kind, found && laidOut(found));
-    }
-    const plan = plans.get(rec.kind);
-    if (!plan) continue;
+    const found = planFor(book, rec.kind, rec.name, rec.member);
+    if (!found) continue;
+    const plan = plans.get(found.defs) ?? laidOut(found);
+    plans.set(found.defs, plan);
     const values = match(rec.values, plan.defs.filter(records));
     const before: PlanStep["before"] = new Map((rec.object && was.get(rec.object)) || []);
     const changes = new Map<string, string>();

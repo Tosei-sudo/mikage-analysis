@@ -5,16 +5,19 @@ MIKAGE（QGIS_SKYWATCH）の計算に同じ入力を通す（ページに移し�
 入力: {"trends": [{rows: [[鍵, ms]], unit, end}], "steps": [[ms…]], "grids": [{w, h} | {x, y, size} | {key, size}],
        "parts": [{plan, records: [{id, object_id, object_name, kind, t, parts: [{id, name, state, angle, value, pos}]}],
                   part, unit, start, end}],
-       "rails": [{plan, front, at: [位置…]}],
+       "members": [{tree, records, part}]（個体の平面図: tree は分類体系の JSON、個体は id・name・specs.別名・plan）,
+       "rails": [{plan, front, at: [位置…]}]}
        "plans": [{plan, angles: [度 | null], at: [位置 | null]}]}
 """
 import json
 import sys
 
 from mikage.core import dashboard as d
+from mikage.core.obs.class_ids import MemberPlans
 from mikage.core.obs.model import Observation
 from mikage.core.obs.part_stats import now_table, part_board, part_changes
-from mikage.core.obs.parts import PartValue, end_names, plan_of, pos_text
+from mikage.core.obs.parts import PartValue, end_names, plan_at, plan_of, pos_text
+from mikage.core.obs.taxonomy import path_of, taxonomy_of
 
 
 def trend(t):
@@ -24,7 +27,7 @@ def trend(t):
 def record(r):
     parts = tuple(PartValue(p.get("id", ""), p["name"], p.get("state", ""), p.get("angle"), p.get("value"), p.get("pos")) for p in r.get("parts", []))
     return Observation(r["id"], "img", "img", r["t"], r.get("object_id", ""), r.get("object_name", ""), r.get("kind", ""), "",
-                       True, "", 139.7, 35.3, r["t"], r["t"], parts=parts)
+                       True, "", 139.7, 35.3, r["t"], r["t"], parts=parts, member_id=r.get("member", ""))
 
 
 def value(v):
@@ -44,6 +47,26 @@ def parts(c):
                  "values": {k: value(v) for k, v in r.values.items()}, "changes": r.changes}
                 for r in now_table(recs, defs, c.get("start"), c.get("end"))],
     }
+
+
+def members(c):
+    taxa = taxonomy_of(c["tree"], [])
+    plans = MemberPlans(taxa)
+
+    def found(o):
+        own = plans.find(o.object_name, o.kind, o.member_id)
+        return (own.plan, own.member) if own is not None else (plan_at(taxa, path_of(o.kind))[0], "")
+
+    def own(o):
+        plan = found(o)[0]
+        return plan.recorded() if plan is not None else []
+
+    recs = [record(r) for r in c["records"]]
+    defs = plan_at(taxa, path_of(c["class"]))[0].recorded()
+    board = part_board(recs, next(p for p in defs if p.name == c["part"]), "day", own=own)
+    return {"plans": [[found(o)[1], [p.name for p in own(o)]] for o in recs], "counts": board.counts, "things": board.things,
+            "lacks": {r.record.id: sorted(r.lacks) for r in now_table(recs, defs, own=own)},
+            "changes": {r.record.id: list(r.changes.values()) for r in now_table(recs, defs, own=own)}}
 
 
 def rail(r):
@@ -73,6 +96,7 @@ def main():
         "steps": [d.trend_step(times) for times in ask.get("steps", [])],
         "grids": [grid(g) for g in ask.get("grids", [])],
         "parts": [parts(c) for c in ask.get("parts", [])],
+        "members": [members(c) for c in ask.get("members", [])],
         "rails": [rail(r) for r in ask.get("rails", [])],
         "plans": [plan(c) for c in ask.get("plans", [])],
     }

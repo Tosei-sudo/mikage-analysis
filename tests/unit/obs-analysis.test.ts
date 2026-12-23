@@ -13,8 +13,8 @@ import { type TrendItem, gridKey, gridLabel, gridSize, pointOf, toneOf, trendIte
 import { distanceKm, quantile, unusualCount, unusualOf } from "../../src/dash/obs-unusual";
 import { changesOf, periodsOf } from "../../src/dash/obs-change";
 import {
-  type PartRec, type PartValue, along, angleText, changeText, changed, classesWithParts, endNames, match, nowTable, partBoard, partChanges, partRowOf, placeAt, places,
-  planAt, planOf, posText, records, under, valueText,
+  type PartRec, type PartValue, type PlanBook, along, angleText, changeText, changed, classParts, classesWithParts, endNames, having, match, nowTable, partBoard, partChanges,
+  partRowOf, partsOf, placeAt, places, planAt, planFor, planOf, posText, records, under, valueText,
 } from "../../src/dash/obs-parts";
 import { newUnusual } from "../../src/dash/obs-more";
 import { type PlanRec, armLabelBox, around, boundsOf, fitLabel, fitTo, followed, isLight, labelOf, laidOut, moverOf, posLabel, sameKeys, shownOf, stepsByThing, thingsIn, tipOf, turns } from "../../src/dash/parts-plan";
@@ -316,6 +316,108 @@ describe("可動部", () => {
         changes: Object.fromEntries(r.changes),
       }))).toEqual(byThing(w.now));
     });
+  });
+});
+
+describe("可動部: 個体ごとの平面図", () => {
+  const D0 = msAt(2026, 12, 1, 10);
+  const CLS = "船舶 > 貨物船";
+  // うみかぜは自分の平面図（砲なし、クレーンに状態が 1 つ多い、サイドランプあり）
+  const OWN = { outline: PLAN.outline, parts: [PLAN.parts[0], { ...PLAN.parts[1], states: ["起立", "伏せ", "点検中"] }, { id: "side", name: "サイドランプ", states: ["開", "閉"], shape: "rect", at: [0, 0, 5, 5] }] };
+  const TREE = [{ name: "船舶", children: [
+    { name: "貨物船", plan: PLAN, members: [{ id: "m1", name: "うみかぜ", specs: { 別名: "UK-1" }, plan: OWN }, { id: "m2", name: "しらなみ" }], children: [{ name: "〇〇型" }] },
+    { name: "支援船", members: [{ id: "m3", name: "おおとり", plan: OWN }, { id: "m4", name: "しらなみ", plan: OWN }] },
+  ] }];
+  const bookOf = (): PlanBook => ({
+    plans: new Map([[CLS, planOf(PLAN)!]]),
+    members: [
+      { id: "m1", path: ["船舶", "貨物船"], name: "うみかぜ", aliases: ["UK-1"], plan: planOf(OWN) }, { id: "m2", path: ["船舶", "貨物船"], name: "しらなみ", aliases: [], plan: null },
+      { id: "m3", path: ["船舶", "支援船"], name: "おおとり", aliases: [], plan: planOf(OWN) }, { id: "m4", path: ["船舶", "支援船"], name: "しらなみ", aliases: [], plan: planOf(OWN) },
+    ],
+  });
+  const RECS: (R & { member?: string })[] = [
+    { id: "a", object_id: "A", object_name: "うみかぜ", kind: CLS, t: D0, parts: [{ id: "side", name: "サイドランプ", state: "開" }] },
+    { id: "b", object_id: "B", object_name: "ｕｋ－１", kind: CLS, t: D0 + 1 },
+    { id: "c", object_id: "C", object_name: "しらなみ", kind: CLS, t: D0 + 2, parts: [{ id: "hatch", name: "ハッチ", state: "閉" }] },
+    { id: "d", object_id: "D", object_name: "前の名前", member: "m1", kind: CLS, t: D0 + 3 },
+    { id: "e", object_id: "E", object_name: "", kind: `${CLS} > 〇〇型`, t: D0 + 4 },
+    { id: "f", object_id: "F", object_name: "うみかぜ", kind: "航空機", t: D0 + 5 },
+    { id: "g", object_id: "G", object_name: "おおとり", kind: "船舶 > 支援船", t: D0 + 6 },
+    { id: "h", object_id: "H", object_name: "しらなみ", kind: "船舶", t: D0 + 7 }, // 1 つに決まらない
+    { id: "i", object_id: "I", object_name: "UK-1", kind: `${CLS} > 〇〇型`, t: D0 + 8, parts: [{ id: "gun", name: "砲", value: 5 }] },
+  ];
+  const recs = RECS.map((r, i): PartRec => ({ ...recOf(r, i), member: r.member }));
+
+  it("対象物の名前（別名・個体 ID も）が個体に当たれば個体の平面図、なければ分類の平面図", () => {
+    const book = bookOf();
+    expect(recs.map((o) => planFor(book, o.kind, o.name, o.member)?.member ?? null)).toEqual(["うみかぜ", "うみかぜ", "", "うみかぜ", "", null, "おおとり", null, "うみかぜ"]);
+    expect(planFor(book, CLS, "うみかぜ")!.defs.map((d) => d.name)).toEqual(["ハッチ", "クレーン", "サイドランプ"]);
+    expect(planFor(book, CLS, "しらなみ")).toEqual({ ...planAt(book, CLS)!, member: "" });
+    // 個体の表を読んでいなければ分類の平面図だけ
+    expect(planFor({ plans: book.plans }, CLS, "うみかぜ")!.member).toBe("");
+  });
+
+  it("分類の部品に個体だけの部品を足し、ない部品は記録なしに数えない", () => {
+    const book = bookOf();
+    const defs = classParts(book, CLS);
+    expect(defs.map((d) => d.name)).toEqual([...planOf(PLAN)!.defs.filter(records).map((d) => d.name), "サイドランプ"]);
+    expect(defs.find((d) => d.name === "クレーン")!.states).toContain("点検中");
+    // 平面図のない分類も、個体が持てば出す
+    expect(classesWithParts(book, recs)).toEqual([[CLS, 6], ["船舶 > 支援船", 1]]);
+    const own = (o: PartRec) => partsOf(book, o);
+    const gun = defs.find((d) => d.name === "砲")!;
+    const side = defs.find((d) => d.name === "サイドランプ")!;
+    const mine = recs.filter((o) => under(o.kind, CLS));
+    expect(having(mine, gun, own).map((o) => RECS[o.i].id)).toEqual(["c", "e", "i"]);
+    expect(having(mine, side, own).map((o) => RECS[o.i].id)).toEqual(["a", "b", "d", "i"]);
+    expect(having(mine, side)).toHaveLength(6);
+    const now = nowTable(mine, defs, null, null, undefined, own);
+    expect(Object.fromEntries(now.map((r) => [RECS[r.rec.i].id, [...r.lacks]]))).toEqual({ a: ["gun"], b: ["gun"], c: ["side"], d: ["gun"], e: ["side"], i: [] });
+  });
+
+  // うみかぜのレールは分類のものより長く、定位置がある
+  const RAIL = { id: "gantry", name: "門型クレーン", shape: "rail", at: [10, 20, 90, 20], length: 200 };
+  const RAILS = [{ name: "岸壁", plan: { parts: [RAIL] }, members: [{ id: "q1", name: "第一", plan: { parts: [{ ...RAIL, length: 300, stops: [["格納位置", 10]] }] } }] }];
+  const MOVES: R[] = ["第一", "第二"].flatMap((name, k) => [50, 10].map((pos, i) => (
+    { id: `${k}${i}`, object_id: name, object_name: name, kind: "岸壁", t: D0 + i, parts: [{ id: "gantry", name: "門型クレーン", pos }] })));
+  const SAID = { "01": ["位置 50%（150 m）→格納位置（10%）"], 11: ["位置 50%（100 m）→10%（20 m）"] };
+
+  it("記録の時点の平面図も、個体が自分のものを持てばそれで描く", () => {
+    const own = { parts: [...OWN.parts, { id: "deck", name: "甲板室" }] };
+    const book = bookOf();
+    book.members![0].plan = planOf(own);
+    const all = stepsByThing(book, recs.map((o): PlanRec => ({ ...o, id: RECS[o.i].id, key: RECS[o.i].id })));
+    const [a, b, c] = ["A", "B", "C"].map((k) => all.get(k)![0]);
+    expect([a, b, c].map((s) => [s.plan.member, s.plan.defs.map((d) => d.id)])).toEqual([
+      ["うみかぜ", ["hatch", "crane", "side", "deck"]], ["うみかぜ", ["hatch", "crane", "side", "deck"]], ["", planOf(PLAN)!.defs.map((d) => d.id)]]);
+    // 同じ平面図は 1 回だけ並べ、置いていない部品も置く
+    expect(a.plan).toBe(b.plan);
+    expect(a.plan.defs.at(-1)!.at).toHaveLength(4);
+    expect([a.values.get("side")!.state, a.gone]).toEqual(["開", []]);
+  });
+
+  it("位置はその対象物の平面図のレール（全長・定位置）で言う", () => {
+    const own = planOf(RAILS[0].members[0].plan)!.defs;
+    const defs = planOf(RAILS[0].plan)!.defs;
+    const now = nowTable(MOVES.map(recOf), defs, null, null, undefined, (o) => (o.name === "第一" ? own : defs));
+    expect(Object.fromEntries(now.map((r) => [MOVES[r.rec.i].id, [...r.changes.values()]]))).toEqual(SAID);
+    expect(now.map((r) => r.parts.get("gantry")!.lengthM)).toEqual([300, 200]);
+  });
+
+  it.skipIf(!HAS_MIKAGE)("MIKAGE と同じ平面図・同じ数え方", () => {
+    expect(mikage({ members: [{ tree: RAILS, class: "岸壁", part: "門型クレーン", records: MOVES }] }).members[0].changes).toEqual(SAID);
+    const book = bookOf();
+    const own = (o: PartRec) => partsOf(book, o).filter(records);
+    const mine = RECS.filter((r) => under(r.kind!, CLS));
+    const mineRecs = mine.map((r, i): PartRec => ({ ...recOf(r, i), member: r.member }));
+    const [w] = mikage({ members: [{ tree: TREE, class: CLS, part: "砲", records: RECS }] }).members;
+    expect(recs.map((o) => [planFor(book, o.kind, o.name, o.member)?.member ?? "", own(o).map((d) => d.name)])).toEqual(w.plans);
+    const [m] = mikage({ members: [{ tree: TREE, class: CLS, part: "砲", records: mine }] }).members;
+    const defs = planOf(PLAN)!.defs.filter(records);
+    const gun = defs.find((d) => d.name === "砲")!;
+    const b = partBoard(having(mineRecs, gun, own), gun, "day", null, null);
+    expect([Object.fromEntries(b.counts), b.things]).toEqual([m.counts, m.things]);
+    expect(Object.fromEntries(nowTable(mineRecs, defs, null, null, undefined, own).map((r) => [mine[r.rec.i].id, [...r.lacks].sort()]))).toEqual(m.lacks);
   });
 });
 

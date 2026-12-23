@@ -1,10 +1,12 @@
-// 可動部のパネルが読むもの: 観測記録の可動部（TBL_OBS_PART）と分類体系の平面図（TBL_TAXONOMY の PART_PLAN）。
+// 可動部のパネルが読むもの: 観測記録の可動部（TBL_OBS_PART）と分類体系の平面図（TBL_TAXONOMY の PART_PLAN と、
+// 既知の個体が自分で持つ TBL_TAXONOMY_MEMBER の PART_PLAN）。
 // ArcGIS へは query だけ（SQL の画面と同じ読み方。覚えたものは表の更新日時で読み直す）。表がなければ理由。
 import { signal } from "@preact/signals-react";
 import { SC } from "../core/schema.js";
 import * as sql from "../ui/sql/state";
 import { quoteName } from "../sql/text";
 import { type PartRow, type PlanBook, kindPath, partRowOf, planOf } from "./obs-parts";
+import { splitList } from "./trees";
 
 export interface PartsBook {
   rows: PartRow[];
@@ -56,6 +58,15 @@ export function load(): Promise<void> {
         const path = kindPath(String(r[tax!.at("path")] ?? ""));
         const plan = tax!.at("plan") >= 0 ? planOf(r[tax!.at("plan")]) : null;
         if (path.length && plan) plans.plans.set(path.join(" > "), plan);
+      }
+      // 個体の平面図（個体の表・列がなければ分類のものだけ）。平面図のない個体も入れる（同じ名前の別の個体と取り違えない）
+      const mem = await read("TBL_TAXONOMY_MEMBER", ["id", "path", "name", "aliases", "plan"]).catch(() => null);
+      if (mem && mem.at("plan") >= 0) {
+        const members = mem.rows.map((r) => {
+          const v = (role: string) => (mem.at(role) >= 0 ? r[mem.at(role)] : null);
+          return { id: String(v("id") ?? "").trim(), path: kindPath(String(v("path") ?? "")), name: String(v("name") ?? "").trim(), aliases: splitList(v("aliases")), plan: planOf(v("plan")) };
+        }).filter((m) => m.name && m.path.length);
+        if (members.some((m) => m.plan)) plans.members = members;
       }
       book.value = { rows, plans, note: notes.join("。") };
       state.value = "done";

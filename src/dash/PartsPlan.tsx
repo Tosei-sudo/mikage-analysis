@@ -88,6 +88,7 @@ function Steps({ shown: { steps, at }, onShow }: { shown: { steps: PlanStep[]; a
       <span className={cn("planNews", n ? "font-semibold text-destructive" : "text-muted-foreground")}>
         {s.prev === null ? "前の記録なし" : n ? `前の記録（${day(s.prev)}）から変わった ${n}` : `前の記録（${day(s.prev)}）から変化なし`}
       </span>
+      {s.plan.member ? <span className="planOwn text-muted-foreground" title="分類の平面図ではなく、この個体の平面図（分類体系の編集の個体の「可動部」）">{s.plan.member}の平面図</span> : null}
     </>
   );
 }

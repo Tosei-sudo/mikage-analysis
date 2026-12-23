@@ -3611,6 +3611,13 @@
      "length": 4000
     },
     {
+     "name": "PART_PLAN",
+     "alias": "可動部の平面図",
+     "type": "TEXT",
+     "role": "plan",
+     "length": 4000
+    },
+    {
      "name": "SORT_ORDER",
      "alias": "並び順",
      "type": "LONG",
