@@ -5,8 +5,13 @@ import { skySteps } from "./state";
 
 const split = computed(() => skySplitter(skySteps.value));
 
+/** 文字の中の、絵で出す所（1 つもなければ null）。 */
+export const skyParts = (text: string) => split.value?.(text) ?? null;
+/** 絵の幅（文字の大きさの何倍か。下の size-[1.5em]）。 */
+export const PIC_EM = 1.5;
+
 export function SkyText({ text }: { text: string }) {
-  const parts = split.value?.(text);
+  const parts = skyParts(text);
   if (!parts) return <>{text}</>;
   return (
     <>

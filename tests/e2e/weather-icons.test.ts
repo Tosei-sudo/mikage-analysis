@@ -196,6 +196,8 @@ describe("天気アイコン", () => {
     expect(rows.length).toBeGreaterThan(1);
     for (const r of rows) expect(r.slice(1, 8)).toEqual(week.map((d) => `${EMOJI[coverOn(d)]} ${coverOn(d)}%`));
     await expect.poll(() => pics("t4").count()).toBe(rows.length * 7);
+    // 絵の分も列の幅に入る（数字が切れない）
+    expect(await page.locator("section[data-panel=t4] tbody td, section[data-panel=t7] tbody td").evaluateAll((list) => list.filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.textContent))).toEqual([]);
     // 雲の動きは同じ地図に、今日の天気のアイコンは凡例にも
     await page.waitForSelector("section[data-panel=t3] .cloudTime[data-drawn='1']", { timeout: 60_000 });
     await page.locator("section[data-panel=t2] .mapLegend .skyKey").waitFor({ timeout: 20_000 });
