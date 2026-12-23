@@ -6,6 +6,7 @@ import { esri } from "../core/esri.js";
 import { S } from "../core/data.js";
 import { type DashItem, type Layout, parseLayout } from "./model";
 import { type Comment, type NewComment, viewStateFrom } from "./comments";
+import type { Board } from "./impact";
 import type { Past } from "./revisions";
 import type { Member } from "./sharing";
 
@@ -122,6 +123,13 @@ export async function list(): Promise<Listing> {
   if (!src) return { ready: false, why: "設定ファイルに dashboards（ダッシュボードの表）なし", user: "", items: [], readOnly: true };
   const f = src.fields;
   return { ready: true, why: "", user: "", items: await fileRows(`${f.shared} <> 0 OR ${f.shared} IS NULL`, false), readOnly: true };
+}
+
+/** 影響範囲の確認: 全ダッシュボードを構成つきで（ほかの人の「自分だけ」のものは題名なし・hidden）。MIKAGE から開いたときのみ。 */
+export async function layouts(): Promise<Board[]> {
+  if (!servedByMikage()) throw new DashError("影響範囲を調べるのは MIKAGE から開いたときのみ可能");
+  const v = await call<{ items: Board[] }>("layouts");
+  return v.items.map((x) => ({ id: x.id, title: x.title, owner: x.owner, mine: x.mine, layout: parseLayout(x.layout), ...(x.hidden ? { hidden: true } : {}) }));
 }
 
 /** 1 件（構成つき）。problems に読めなかったところ。 */

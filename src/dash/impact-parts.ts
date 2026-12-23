@@ -1,6 +1,10 @@
 // MIKAGE の部品が使う表（影響範囲の確認。dash/impact.ts）。部品の中のコード（このページと MIKAGE の窓口）が決まった列を読むので、
 // 表の単位でだけ言う。部品を足したら 1 行足す（単体テストが、部品の名前と表の名前を確かめる）。DOM なし。
-import type { SelectorMode } from "./model";
+import SCHEMA from "../schema/mikage-schema.json";
+import { INPUT_PARTS } from "./inputs";
+import { MASTER_CARDS } from "./master-cards";
+import { KIND_LABEL, type PanelKind, type SelectorMode } from "./model";
+import { VIEW_PARTS } from "./views";
 
 const SATELLITES = ["TBL_SATELLITE", "TBL_SENSOR_MODE", "TBL_SATELLITE_ALIAS"];
 const REQUESTS = ["TBL_IMAGING_REQUEST", "TBL_REQUEST_GROUP"];
@@ -87,3 +91,50 @@ export const TREE_TABLES: Partial<Record<SelectorMode, string[]>> = {
   event: ["TBL_EVENT", "TBL_EVENT_LINK"],
   org: ["TBL_ORGANIZATION", "TBL_ORG_LINK", ...CLASSES],
 };
+
+/** パネルの種類の名前（「（MIKAGE）」なし）。 */
+export const kindName = (k: PanelKind): string => KIND_LABEL[k].replace(/（MIKAGE）$/, "");
+export const cardName = (id: string | undefined): string => `基礎情報のカード（${MASTER_CARDS.find((x) => x.id === id)?.label ?? ""}）`;
+export const TREE_NAME = "基礎情報で選ぶ条件";
+
+/** この種類の表を中で使う MIKAGE の部品の名前。 */
+export function partsUsing(kind: string): string[] {
+  const has = (list: string[] | undefined) => Boolean(list?.includes(kind));
+  return [
+    ...[...INPUT_PARTS].filter((x) => has(INPUT_TABLES[x.id])).map((x) => x.label),
+    ...[...VIEW_PARTS].filter((x) => has(VIEW_TABLES[x.id])).map((x) => x.label),
+    ...MASTER_CARDS.filter((x) => has(CARD_TABLES[x.id])).map((x) => cardName(x.id)),
+    ...(Object.keys(KIND_TABLES) as PanelKind[]).filter((k) => has(KIND_TABLES[k])).map(kindName),
+    ...(Object.values(TREE_TABLES).some(has) ? [TREE_NAME] : []),
+  ];
+}
+
+// ---- ビュー（MIKAGE の tools/arcgis/dashboard_views_oracle.sql） ---------------------------------------------
+
+const VIEWS = SCHEMA.views as Record<string, string[]>;
+
+/** ビューのもとの表とビュー（ビューのビューもたどる）。 */
+export function sourcesOfView(view: string): string[] {
+  const out = new Set<string>();
+  const add = (v: string) => {
+    for (const x of VIEWS[v] ?? []) {
+      if (out.has(x)) continue;
+      out.add(x);
+      add(x);
+    }
+  };
+  add(view);
+  return [...out];
+}
+
+/** この表（種類）をもとにするビュー。 */
+export const viewsUsing = (kind: string): string[] => Object.keys(VIEWS).filter((v) => sourcesOfView(v).includes(kind));
+
+/** 設定ファイルの analysisTables の表が、MIKAGE のどのビューか（表の名前・題名・レイヤーの名前から。「MIKAGE.VW_…」「VW_…_2」も）。 */
+export function viewNamed(names: string[]): string {
+  for (const n of names) {
+    const v = n.toUpperCase().match(/VW_[A-Z0-9_]+/)?.[0].replace(/_\d+$/, "");
+    if (v && VIEWS[v]) return v;
+  }
+  return "";
+}
