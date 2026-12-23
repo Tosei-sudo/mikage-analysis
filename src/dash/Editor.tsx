@@ -275,7 +275,7 @@ export function PanelEditor() {
                 </FieldRow>
               ) : null}
               {p.kind === "chart" ? (
-                <FieldRow label="グラフ" note={records ? "記録をそのまま渡し、グラフが集計" : PART_BINS.has(b.time) ? "月（1〜12 月）・曜日・日・時は棒・折れ線・面・円" : b.time && buildKinds(b)[0] === "bar" ? "月・四半期・年ごとは棒・円" : binOf(b) ? "幅ごとは棒・折れ線・面" : undefined}>
+                <FieldRow label="グラフ" note={records ? "記録をそのまま渡し、グラフが集計" : PART_BINS.has(b.time) ? "月（1〜12 月）・曜日・日・時は棒・折れ線・面・円" : b.time && buildKinds(b)[0] === "bar" ? "月・四半期・年ごとは棒・折れ線・面・円" : binOf(b) ? "幅ごとは棒・折れ線・面" : undefined}>
                   <NativeSelect size="sm" value={kinds.some(([k]) => k === chart.kind) ? chart.kind : kinds[0][0]} aria-label="グラフの形" onChange={(e) => {
                     const kind = e.target.value as ChartKind;
                     // 足した形は記録をそのまま（列はグラフの決め方）、集計の形に戻すと項目・値から

@@ -36,8 +36,8 @@ export function chartLegend(model: Model, spec?: Pick<ChartSpec, "colors" | "leg
   return mode === "show" || (mode === "auto" && items.length >= 2) ? items : [];
 }
 
-/** グラフの点の数（多すぎると PowerPoint が重い）。 */
-export const chartPoints = (m: Model) => (isMoreModel(m) ? Infinity : m.kind === "bar" || m.kind === "pie" ? m.bars.length * m.series.length : m.kind === "hist" ? m.bins.length : m.kind === "heat" ? Infinity : m.groups.reduce((n, g) => n + g.points.length, 0));
+/** グラフの点の数（多すぎると PowerPoint が重い）。画像にする形（足した形・カレンダーヒート・項目が横軸の折れ線）は Infinity。 */
+export const chartPoints = (m: Model) => (isMoreModel(m) ? Infinity : m.kind === "bar" || m.kind === "pie" ? m.bars.length * m.series.length : m.kind === "hist" ? m.bins.length : m.kind === "heat" || m.names ? Infinity : m.groups.reduce((n, g) => n + g.points.length, 0));
 /** これを超えたら、PowerPoint にはグラフでなく画像を貼る。 */
 export const CHART_POINT_LIMIT = 20_000;
 
@@ -73,6 +73,7 @@ export function chartDeckOf(model: Model, columns: string[], spec: ChartSpec, co
       xTitle: x, yTitle: "行の数", legend,
     };
   }
+  if (model.names) throw new Error("項目が横軸の折れ線は画像で保存");
   const yTitle = spec.color >= 0 || model.groups.length === 1 ? valueName(columns, spec) : "";
   const series = (xs: number[], pick: (g: XyModel, gi: number, i: number) => number | null): ChartSeries[] =>
     model.groups.map((g, gi) => ({ name: g.name, color: color(seriesColor(gi, g.other, g.name, own)), values: xs.map((_x, i) => pick(model, gi, i)) }));

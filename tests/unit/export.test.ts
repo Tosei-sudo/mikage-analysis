@@ -1,6 +1,8 @@
 // 書き出し: PowerPoint（グラフ・図形・表・画像）とアイコンのファイル。
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
+import type { SqlValue } from "@sqlite.org/sqlite-wasm";
+import type { Model } from "../../src/ui/sql/chart-model";
 import { SHAPE_LIMIT, chartDeck, excelDate, hex, pptxBytes, sceneDeck, shapeFrame, tableDeck, type Scene } from "../../src/export/pptx";
 import { cleanIcon, shapePoints } from "../../src/icons/icons";
 import { GLYPHS } from "../../src/icons/glyphs";
@@ -152,8 +154,8 @@ describe("アイコン", () => {
 });
 
 describe("結果のグラフ → PowerPoint", async () => {
-  const { build } = await import("../../src/ui/sql/chart-model");
-  const { chartDeckOf, chartLegend, chartTitle } = await import("../../src/ui/sql/chart-deck");
+  const { build, markKeys } = await import("../../src/ui/sql/chart-model");
+  const { chartDeckOf, chartLegend, chartPoints, chartTitle } = await import("../../src/ui/sql/chart-deck");
   const columns = ["種類", "日", "数", "重さ"];
   const rows = [["船", "2026-12-01", 3, 10], ["車", "2026-12-01", 2, 4], ["船", "2026-12-02", 5, 12], ["機", "2026-12-03", 1, 30]];
   const view = rows.map((_r, i) => i);
@@ -169,6 +171,22 @@ describe("結果のグラフ → PowerPoint", async () => {
     expect(chartLegend(m)).toEqual([]);
   });
 
+  it("項目が横軸の折れ線（年月・曜日・種別）: 棒と同じ並びで、並びのあるものは抜けも。PowerPoint には画像で", () => {
+    const of = (kind: "line" | "area", rows: SqlValue[][], color = -1, frame: Model | null = null) => build(["月", "種類", "件数"], rows, rows.map((_r, i) => i), { kind, x: 0, ys: [2], color }, frame) as Model & { kind: "line" };
+    const m = of("line", [["2026-10", "船", 3], ["2026-12", "船", 5], ["2026-12", "車", 1]], 1);
+    expect([m.names, m.time, m.xlo, m.xhi]).toEqual([["2026-10", "2026-11", "2026-12"], false, 0, 2]);
+    expect(m.groups.map((g) => [g.name, g.points.map((p) => [p.x, p.y])])).toEqual([["船", [[0, 3], [2, 5]]], ["車", [[2, 1]]]]);
+    expect(of("area", [["火", "", 1], ["月", "", 2]]).names).toEqual(["月", "火", "水", "木", "金", "土", "日"]);
+    // 並びのない項目は問いの並び。日付・数の横軸はこれまでどおり
+    expect(of("line", [["貨物船", "", 9], ["漁船", "", 4], [null, "", 1]]).names).toEqual(["貨物船", "漁船", "（空）"]);
+    expect(of("line", [["2026-12-01", "", 1], ["2026-12-02", "", 2]]).names).toBeUndefined();
+    expect(of("line", [[1, "", 1], [2, "", 2]]).names).toBeUndefined();
+    // 絞ったものは全体の並びに合わせる
+    expect(of("line", [["2026-12", "船", 1]], 1, m).groups[0].points[0].x).toBe(2);
+    expect(markKeys(m, ["月", "種類", "件数"], [["2026-10", "船", 3], ["2026-12", "船", 5], ["2026-12", "車", 1]], { kind: "line", x: 0, ys: [2], color: 1 })[1][1]).toMatchObject({ x: "2026-12", y: 5, series: "船" });
+    expect(chartPoints(m)).toBe(Infinity);
+    expect(() => chartDeckOf(m, ["月", "種類", "件数"], { kind: "line", x: 0, ys: [2], color: 1 }, (c) => c)).toThrow("画像で保存");
+  });
   it("時刻の折れ線の色分け: 時刻をそろえ、ない所は空。0 時ちょうどだけなら日付の軸", () => {
     const spec = { kind: "line" as const, x: 1, ys: [2], color: 0 };
     const m = build(columns, rows, view, spec)!;
