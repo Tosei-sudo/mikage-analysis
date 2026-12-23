@@ -271,6 +271,9 @@ describe("観測記録の分析のパネル（活動の推移・いつもと違�
     expect(await fig.locator(".planWas").count()).toBe(1);
     expect(await fig.locator(".planRail").innerHTML()).toContain("格納位置");
     expect(await fig.locator(".planChanged").count()).toBe(3);
+    // 低いパネルでも、大きい図と前後の記録は重ならない
+    const [big, film] = [(await p.locator(".planBig").boundingBox())!, (await p.locator(".planFilm").boundingBox())!];
+    expect(big.y + big.height).toBeLessThanOrEqual(film.y);
     expect(await p.locator(".planNews").innerText()).toMatch(/^前の記録（\d+\/\d+）から変わった 3$/);
     expect(await p.locator(".planTable tr[data-part=hatch]").innerText()).toMatch(/閉\s*!\s*開/);
     // 前の記録へ: 図も選択も移る

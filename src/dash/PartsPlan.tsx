@@ -52,7 +52,7 @@ export function PlanBody({ p, r, plans, recs, focus, start, end, column }: {
   const thing = shown ? shown.steps[shown.at].rec.thing : "";
   const listed = things.some((x) => x.thing === thing) || !thing;
   return (
-    <div className="partsPlan flex min-h-0 flex-1 flex-col gap-1.5">
+    <div className="partsPlan flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
       <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
         <NativeSelect size="sm" className="max-w-56 min-w-0" value={thing} aria-label="対象物" onChange={(e) => setPick({ thing: e.target.value, key: "" })}>
           <NativeSelectOption value="">すべての対象物（{things.length}）</NativeSelectOption>
@@ -123,7 +123,8 @@ function One({ shown: { steps, at }, outside, onShow }: { shown: { steps: PlanSt
   }, [s.rec.key, steps.length, size.w]);
   return (
     <>
-      <div className="@container min-h-0 flex-1">
+      {/* 低いパネルでは、図を縮めすぎずに全体を送る */}
+      <div className="@container min-h-32 flex-1">
         <div className="flex h-full min-h-0 flex-col gap-2 overflow-auto @xl:flex-row @xl:overflow-visible">
           <div ref={box} className="planBig relative min-h-32 min-w-0 flex-1 overflow-hidden rounded border">
             <div className="absolute inset-0">
