@@ -1,7 +1,7 @@
 // 機密区分の計算（MIKAGE の mikage/core/classification.py と、その TS への移し src/core/classification.ts）を比べる。
 // 乱数で作った設定（読めないものも）と表・区分の名前を両方に通し、読めなかったところの言葉・区分・表ごとの区分が同じかを見る。
 import { describe, expect, it } from "vitest";
-import { classificationOf, current, highest, inkOn, levelNamed, levelOfScreen, levelOfTable, levelOfValues, lineOf, markedName, shown, type Level } from "../../src/core/classification";
+import { classificationOf, current, highest, inkOn, levelNamed, levelOfScreen, levelOfTable, levelOfValues, lineOf, markedName, nameByWords, shown, wordsOf, wordsProblems, type Level } from "../../src/core/classification";
 import { mikageDir, runPython } from "./py";
 import { rng } from "./request-run";
 
@@ -23,21 +23,32 @@ function settingsOf(r: Rng): unknown {
   return { levels, ...(r.chance(0.85) ? { default: pick() } : {}), ...(r.chance(0.85) ? { tables: r.chance(0.05) ? 3 : tables } : {}) };
 }
 
+/** 画像カタログの securityLevel（値の読み替えと、値のない画像の区分）。 */
+function wordsSettingOf(r: Rng): unknown {
+  if (r.chance(0.2)) return r.pick([null, "機密性2", [], {}, 3]);
+  const name = () => r.pick(["公開", "機密性1", "機密性２", " 機密性3 ", "極秘", "", 2, null]);
+  const values = Object.fromEntries(["S", "ｃ", " U ", "3", "機密性1", " "].filter(() => r.chance(0.6)).map((w) => [w, name()]));
+  return { ...(r.chance(0.85) ? { values: r.chance(0.05) ? ["S"] : values } : {}), ...(r.chance(0.6) ? { default: name() } : {}) };
+}
+const WORDS = ["S", "s", "C", "u", "3", "３", "機密性1", "機密性2", "極秘", "", " "];
+
 interface Said { name: string; mark: string; color: string; note: string; rank: number; shown: boolean; ink: string; line: string }
 interface Answer {
   problems: string[]; levels: Said[]; tables: (string | null)[]; highest: string | null; screen: string | null; named: (string | null)[]; files: string[];
-  items: (string | null)[]; images: (string | null)[];
+  items: (string | null)[]; images: (string | null)[]; words: string[]; wordsProblems: string[];
 }
 
 describe.skipIf(!mikageDir())("機密区分（MIKAGE の classification.py と同じ）", () => {
   it("乱数で作った 400 の設定", () => {
-    const cases = Array.from({ length: 400 }, (_, i) => ({ settings: settingsOf(rng(500 + i)), tables: TABLES, names: NAMES }));
+    const cases = Array.from({ length: 400 }, (_, i) => ({ settings: settingsOf(rng(500 + i)), tables: TABLES, names: NAMES, wordsSetting: wordsSettingOf(rng(9500 + i)), words: WORDS }));
     const py = runPython<Answer[]>("classification_py.py", cases)!;
     const name = (x: Level | null) => x?.name ?? null;
     cases.forEach((c, i) => {
       const problems: string[] = [];
       const s = classificationOf(c.settings, problems);
       current.value = s;
+      const said: string[] = [];
+      const w = wordsOf(c.wordsSetting, said, "imageCatalogs[0].securityLevel");
       expect({
         problems,
         levels: s.levels.map((x) => ({ ...x, shown: shown(x), ink: inkOn(x), line: lineOf(x) })),
@@ -48,7 +59,9 @@ describe.skipIf(!mikageDir())("機密区分（MIKAGE の classification.py と�
         files: c.names.map((n) => markedName("結果.csv", levelNamed(s, n))),
         items: c.tables.flatMap((t) => c.names.map((n) => name(t.startsWith("TBL_IMAGE_CATALOG") ? highest([levelOfTable(s, t), levelNamed(s, n)]) : levelOfValues(t, [n])))),
         images: c.names.map((n) => name(levelOfValues("TBL_IMAGE_CATALOG", [n]))),
-      }, `設定 ${i}: ${JSON.stringify(c.settings)}`).toEqual(py[i]);
+        words: c.words.map((v) => nameByWords(w, v)),
+        wordsProblems: [...said, ...wordsProblems(s, w, "imageCatalogs[0].securityLevel")],
+      }, `設定 ${i}: ${JSON.stringify(c.settings)} ${JSON.stringify(c.wordsSetting)}`).toEqual(py[i]);
     });
   });
 });

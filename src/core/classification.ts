@@ -69,6 +69,21 @@ export function levelOfTable(c: Classification, table: string): Level | null {
   return (view ? c.tables.get(view) ?? highest(tablesOfView(view).map((t) => levelOfTable(c, t))) : null) ?? c.default;
 }
 
+/**
+ * 画像カタログの区分の言い方（設定ファイルの imageCatalogs の securityLevel）: カタログの値 → 区分の名前と、値のない画像
+ * （空の値・区分の列のないカタログ）の区分（"" は表の区分）。
+ */
+export interface Words { values: Record<string, string>; default: string }
+/** 値が区分の名前そのもののカタログ。 */
+export const AS_WRITTEN: Words = { values: {}, default: "" };
+
+/** カタログの値の、区分の名前（values にない値はそのまま）。 */
+export function nameByWords(w: Words | undefined, value: unknown): string {
+  const key = keyOf(value);
+  if (!key) return w?.default ?? "";
+  return Object.entries(w?.values ?? {}).find(([word]) => keyOf(word) === key)?.[1] ?? String(value).trim();
+}
+
 /** どの表も出しうる画面の区分: 設定にある区分のうちいちばん高いもの。 */
 export const levelOfScreen = (c: Classification): Level | null => highest([c.default, ...c.tables.values()]);
 
@@ -135,6 +150,37 @@ export function classificationOf(value: unknown, problems: string[]): Classifica
   return out;
 }
 
+/** imageCatalogs の securityLevel: { values: { カタログの値: 区分の名前 }, default: 区分の名前 }。 */
+export function wordsOf(value: unknown, problems: string[], at: string): Words {
+  if (value === undefined || value === null) return AS_WRITTEN;
+  if (!isObj(value)) {
+    problems.push(`${at} は { values: { カタログの値: 区分の名前 }, default: 区分の名前 } で指定`);
+    return AS_WRITTEN;
+  }
+  const out: Words = { values: {}, default: "" };
+  if (isObj(value.values)) {
+    for (const [word, name] of Object.entries(value.values)) {
+      if (!keyOf(word)) problems.push(`${at}.values の空の値は ${at}.default で指定`);
+      else if (typeof name !== "string" || !name.trim()) problems.push(`${at}.values の「${word}」は区分の名前（文字列）で指定`);
+      else out.values[word.trim()] = name.trim();
+    }
+  } else if (value.values !== undefined && value.values !== null) problems.push(`${at}.values は { カタログの値: 区分の名前 } で指定`);
+  if (typeof value.default === "string") out.default = value.default.trim();
+  else if (value.default !== undefined && value.default !== null) problems.push(`${at}.default は区分の名前（文字列）で指定`);
+  return out;
+}
+
+/** 言い方のうち、区分の一覧と合わないところ（一覧がない・一覧にない名前）。 */
+export function wordsProblems(c: Classification, w: Words, at: string): string[] {
+  const names = Object.entries(w.values).map(([word, name]) => [`${at}.values の「${word}」`, name]);
+  if (w.default) names.push([`${at}.default`, w.default]);
+  if (!names.length) return [];
+  if (!c.levels.length) return [`${at} は classification（機密区分の表示）がないため使わない`];
+  const top = c.levels[c.levels.length - 1].name;
+  return names.filter(([, name]) => !c.levels.some((x) => keyOf(x.name) === keyOf(name)))
+    .map(([where]) => `${where} は classification.levels の名前（${c.levels.map((x) => x.name).join("・")}）で指定。いちばん高い「${top}」として扱う`);
+}
+
 // ---- 今の設定 ------------------------------------------------------------------------------------
 
 /** 開いている設定ファイルの区分（設定ファイルを開いたときに入れる: ui/sql/state.ts の configChanged）。 */
@@ -179,13 +225,15 @@ export function levelOfValues(table: string, values: Iterable<unknown>): Level |
 }
 
 /** SQL・SPARQL が読む表（sql/esri-read.ts の Table のうち、ここで見るもの）。 */
-interface TableLike { name: string; kind: string; roles: Record<string, string> }
+interface TableLike { name: string; kind: string; roles: Record<string, string>; words?: Words }
 
 /** 読んだ行の区分。 */
 export function levelOfRows(t: TableLike, columns: readonly { name: string }[], rows: readonly (readonly unknown[])[]): Level | null {
   const column = rowLevelColumn(t).toLowerCase();
   const at = column ? columns.findIndex((x) => x.name.toLowerCase() === column) : -1;
-  return levelOfValues(t.kind || t.name, at < 0 ? [] : new Set(rows.map((r) => r[at] ?? "")));
+  // 区分の列のないカタログは、どの画像も「値なし」（words.default）。列があるのに読んでいないときは表の区分
+  const values = at >= 0 ? [...new Set(rows.map((r) => r[at] ?? ""))] : !column && rows.length && t.words?.default ? [""] : [];
+  return levelOfValues(t.kind || t.name, values.map((v) => nameByWords(t.words, v)));
 }
 
 /** 読んだ表（readTables・readSparql の答え）から。 */

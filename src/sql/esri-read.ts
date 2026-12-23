@@ -3,6 +3,7 @@ import { located } from "./aoi";
 import * as cache from "./cache";
 import { AnalysisError, Column, localText } from "./engine";
 import { SHAPE, fold } from "./text";
+import type { Words } from "../core/classification";
 import { pushAll } from "../many";
 import { project, readThisSession, workTable } from "../work/store";
 
@@ -88,6 +89,8 @@ export interface Table {
   where: string | null;
   /** 役割 → 属性名。 */
   roles: Record<string, string>;
+  /** 画像カタログの機密区分の言い方（設定ファイルの securityLevel）。 */
+  words?: Words;
   /** 形状があるか（読むまで null）。 */
   spatial: boolean | null;
   /** 列（読んだ・レイヤーの情報を聞いたあと）。 */

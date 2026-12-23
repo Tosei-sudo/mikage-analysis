@@ -5,6 +5,7 @@ import JSZip from "jszip";
 import { afterEach, describe, expect, it } from "vitest";
 import { levelFor } from "../../src/core/audit";
 import { NONE, classificationOf, current, levelOf, markedName, usedAll, usedOf, usedTables, type Classification } from "../../src/core/classification";
+import { sqlTables } from "../../src/sql/tables";
 import { DASH_FORMAT, DASH_VERSION, layoutValue, parseLayout, type Layout } from "../../src/dash/model";
 import { describeChanges } from "../../src/dash/revisions";
 import { chartDeck, pptxBytes, tableDeck } from "../../src/export/pptx";
@@ -43,6 +44,29 @@ describe("使った表と行の区分", () => {
     expect(nameOf(read("TBL_IMAGE_CATALOG", ["公開", "機密性1"]))).toBe("機密性1");
     expect(nameOf(read("TBL_IMAGE_CATALOG", ["公開", ""]))).toBe("機密性2");
     expect(nameOf(read("TBL_IMAGE_CATALOG", []))).toBe("機密性2");
+  });
+
+  it("外部のカタログの値は、設定ファイルの読み替えで区分の名前に（値のない画像は default）", () => {
+    use(SETTINGS);
+    const words = { values: { S: "機密性3", "1": "公開" }, default: "機密性1" };
+    const of = (values: unknown[], role = true) => { const r = read("TBL_IMAGE_CATALOG", values, role); return nameOf({ ...r, table: { ...r.table, words } } as typeof r); };
+    expect(of([1, "公開"])).toBe("公開");
+    expect(of([1, null])).toBe("機密性1");
+    expect(of([1, "ｓ"])).toBe("機密性3");
+    // 読み替えにも一覧にもない値はいちばん高い区分
+    expect(of(["U"])).toBe("機密性3");
+    // 区分の列のないカタログは、どの画像も default。読んだ行がなければ表の区分
+    expect(of(["", ""], false)).toBe("機密性1");
+    expect(of([], false)).toBe("機密性2");
+    // 列があるのに読んでいないときは、低く見せない
+    const r = read("TBL_IMAGE_CATALOG", ["公開"]);
+    expect(nameOf({ ...r, table: { ...r.table, words }, columns: [{ name: "IMG_ID" }, { name: "URL" }] } as typeof r)).toBe("機密性2");
+  });
+
+  it("カタログごとの読み替えを、同じ名前の表に付ける", () => {
+    const source = (n: number, more: object) => ({ spec: { t: "TBL_IMAGE_CATALOG" }, url: `https://x/arcgis/rest/services/C${n}/FeatureServer/0`, at: `imageCatalogs[${n}].url`, label: `カタログ ${n}`, fields: {}, where: null, ...more });
+    const words = { values: { S: "機密性3" }, default: "" };
+    expect(sqlTables(new Map([["TBL_IMAGE_CATALOG", [source(0, {}), source(1, { words })]]])).map((t) => [t.name, t.words])).toEqual([["TBL_IMAGE_CATALOG", undefined], ["TBL_IMAGE_CATALOG_2", words]]);
   });
 
   it("役割のない表は、列があっても表の区分", () => {

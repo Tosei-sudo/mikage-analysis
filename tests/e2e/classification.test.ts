@@ -39,8 +39,9 @@ function start(): Promise<string> {
   // 模擬サーバーの設定ファイルと同じフォルダに置く（中の相対のパスが合うように）
   const base = inject("config");
   config = join(dirname(base), "config.level.jsonc");
-  // 画像カタログの区分の列は、設定ファイルに書いたものだけ読む（模擬の列 NOTE を区分の列に見立てる）
-  writeFileSync(config, readFileSync(base, "utf-8").replace("{", `{\n  "classification": ${JSON.stringify(SETTINGS)},`).replace('"azimuth": "SAT_AZIMUTH",', '"azimuth": "SAT_AZIMUTH", "securityLevel": "NOTE",'));
+  // 画像カタログの区分の列は、設定ファイルに書いたものだけ読む（模擬の列 NOTE を、値の言い方の違う外部のカタログの区分の列に見立てる）
+  writeFileSync(config, readFileSync(base, "utf-8").replace("{", `{\n  "classification": ${JSON.stringify(SETTINGS)},`).replace('"azimuth": "SAT_AZIMUTH",', '"azimuth": "SAT_AZIMUTH", "securityLevel": "NOTE",')
+    .replace(/("imageCatalogs":\s*\[\s*\{)/, `$1 "securityLevel": { "values": { "OPEN": "公開", "SECRET": "機密性3" } },`));
   server = spawn(process.env.PYTHON || (process.platform === "win32" ? "python" : "python3"),
     ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", config, "--audit-folder", join(tmp, "audit")], { cwd: DIR, stdio: ["ignore", "pipe", "inherit"] });
   return new Promise((ok, fail) => {
@@ -248,7 +249,7 @@ describe("機密区分", () => {
     const count = "SELECT KIND, COUNT(*) AS N FROM TBL_OBSERVATION GROUP BY 1";
     const image = "SELECT IMG_ID FROM TBL_IMAGE_CATALOG WHERE OBJECTID = 1";
     const obs = await put("TBL_OBSERVATION", "SECURITY_LEVEL", "機密性3");
-    const note = await put("TBL_IMAGE_CATALOG", "NOTE", "公開");
+    const note = await put("TBL_IMAGE_CATALOG", "NOTE", "open");
     try {
       await page.click("#viewSql");
       await page.click(".sqlBar button:has-text('最新を取得')");
@@ -257,6 +258,10 @@ describe("機密区分", () => {
       // 表の区分（機密性1）より低い値も、画像はそのまま
       expect(await csv(image)).toMatch(/^結果_/);
       expect((await band())?.name).toBe("機密性2");
+      // カタログの値「SECRET」は、設定ファイルの読み替えで機密性3
+      await put("TBL_IMAGE_CATALOG", "NOTE", "SECRET");
+      await page.click(".sqlBar button:has-text('最新を取得')");
+      expect(await csv(image)).toMatch(/^【機3】/);
       await page.click("#viewDashboard");
       await page.click("button[aria-label=一覧に戻る]");
       await openBoard("記録");

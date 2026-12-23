@@ -1,5 +1,6 @@
 // 設定ファイルの Esri の表を、SQL の名前で（MIKAGE の analysis.py の esri_tables と同じ: TBL_…、同じ種類の 2 つ目は TBL_…_2）。
 import SCHEMA from "../schema/mikage-schema.json";
+import type { Words } from "../core/classification";
 import type { Table } from "./esri-read";
 import type { ExtraSource } from "./extra";
 
@@ -11,6 +12,8 @@ export interface Source {
   label: string;
   fields: Record<string, string>;
   where: string | null;
+  /** 画像カタログの機密区分の言い方（securityLevel）。 */
+  words?: Words;
 }
 
 /** base か、base_2・base_3 …（大文字・小文字は問わない）の空いているもの。taken に足す。 */
@@ -37,6 +40,7 @@ export function sqlTables(srcs: Map<string, Source[]>, extra: ExtraSource[] = []
       out.push({
         name, title: src.label && src.label !== what ? `${what}（${src.label}）` : what, kind: t, url: src.url, where: src.where || null,
         roles: Object.fromEntries(Object.entries(src.fields || {}).filter(([, v]) => typeof v === "string" && v)), spatial: null, columns: [], at: src.at,
+        ...(src.words ? { words: src.words } : {}),
       });
     }
   }
