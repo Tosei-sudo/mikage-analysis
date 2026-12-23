@@ -3,9 +3,10 @@ MIKAGE（QGIS_SKYWATCH）の計算に同じ入力を通す（ページに移し�
 標準入力の JSON → 標準出力の JSON。カレントディレクトリは QGIS_SKYWATCH（mikage を import する）。
 
 入力: {"trends": [{rows: [[鍵, ms]], unit, end}], "steps": [[ms…]], "grids": [{w, h} | {x, y, size} | {key, size}],
-       "parts": [{plan, records: [{id, object_id, object_name, kind, t, parts: [{id, name, state, angle, value}]}],
+       "parts": [{plan, records: [{id, object_id, object_name, kind, t, parts: [{id, name, state, angle, value, pos}]}],
                   part, unit, start, end}],
-       "plans": [{plan, angles: [度 | null]}]}
+       "rails": [{plan, front, at: [位置…]}],
+       "plans": [{plan, angles: [度 | null], at: [位置 | null]}]}
 """
 import json
 import sys
@@ -13,7 +14,7 @@ import sys
 from mikage.core import dashboard as d
 from mikage.core.obs.model import Observation
 from mikage.core.obs.part_stats import now_table, part_board, part_changes
-from mikage.core.obs.parts import PartValue, plan_of
+from mikage.core.obs.parts import PartValue, end_names, plan_of, pos_text
 
 
 def trend(t):
@@ -21,13 +22,13 @@ def trend(t):
 
 
 def record(r):
-    parts = tuple(PartValue(p.get("id", ""), p["name"], p.get("state", ""), p.get("angle"), p.get("value")) for p in r.get("parts", []))
+    parts = tuple(PartValue(p.get("id", ""), p["name"], p.get("state", ""), p.get("angle"), p.get("value"), p.get("pos")) for p in r.get("parts", []))
     return Observation(r["id"], "img", "img", r["t"], r.get("object_id", ""), r.get("object_name", ""), r.get("kind", ""), "",
                        True, "", 139.7, 35.3, r["t"], r["t"], parts=parts)
 
 
 def value(v):
-    return None if v is None else {"state": v.state, "angle": v.angle, "value": v.value}
+    return None if v is None else {"state": v.state, "angle": v.angle, "value": v.value, "pos": v.pos}
 
 
 def parts(c):
@@ -45,10 +46,15 @@ def parts(c):
     }
 
 
+def rail(r):
+    return [{"name": p.name, "along": [p.along(x) for x in r["at"]], "places": p.places(), "at": [p.place_at(x) for x in r["at"]],
+             "text": [pos_text(x, p) for x in r["at"]], "ends": end_names(p, r["front"])} for p in plan_of(r["plan"]).parts if p.moves]
+
+
 def plan(c):
     p = plan_of(c["plan"]).laid_out()
     return {"at": [list(d.at) for d in p.parts], "bounds": list(p.bounds()),
-            "tips": [[list(d.tip(a)) for a in c["angles"]] for d in p.parts if d.turns]}
+            "tips": [[list(d.tip(a, x)) for a, x in zip(c["angles"], c["at"])] for d in p.parts if d.turns]}
 
 
 def grid(g):
@@ -67,6 +73,7 @@ def main():
         "steps": [d.trend_step(times) for times in ask.get("steps", [])],
         "grids": [grid(g) for g in ask.get("grids", [])],
         "parts": [parts(c) for c in ask.get("parts", [])],
+        "rails": [rail(r) for r in ask.get("rails", [])],
         "plans": [plan(c) for c in ask.get("plans", [])],
     }
     json.dump(out, sys.stdout, ensure_ascii=False)

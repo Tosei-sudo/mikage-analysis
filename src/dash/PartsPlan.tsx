@@ -165,8 +165,8 @@ function Small({ step: s, name = "", on, outside = false, film = false, onShow }
 function Said({ d, v }: { d: PartDef; v: PartValue | undefined }) {
   if (!v) return <span className="text-muted-foreground">記録なし</span>;
   return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap">
-      {v.state ? <span className="inline-block size-2.5 shrink-0 rounded-sm" style={{ background: colorOf(d, v.state) }} /> : null}{valueText(v, d)}
+    <span>
+      {v.state ? <span className="mr-1 inline-block size-2.5 rounded-sm align-[-1px]" style={{ background: colorOf(d, v.state) }} /> : null}{valueText(v, d)}
     </span>
   );
 }
@@ -185,9 +185,9 @@ function Compare({ s }: { s: PlanStep }) {
             const ch = s.changes.get(d.id);
             return (
               <tr key={d.id} data-part={d.id} className={cn(ch && "bg-destructive/10")} title={ch ? `前の記録から ${ch}` : undefined}>
-                <th className="border-b px-2 py-1 text-left font-normal">{d.name}</th>
+                <th className="border-b px-2 py-1 text-left font-normal whitespace-nowrap">{d.name}</th>
                 <td className="border-b px-2 py-1"><Said d={d} v={s.values.get(d.id)} />{ch ? <b className="ml-1 text-destructive" aria-label="変わった">!</b> : null}</td>
-                <td className="border-b px-2 py-1 whitespace-nowrap text-muted-foreground">
+                <td className="border-b px-2 py-1 text-muted-foreground">
                   {b ? <><Said d={d} v={b.value} />{b.t !== s.prev ? `（${day(b.t)}）` : ""}</> : s.prev === null ? "" : "記録なし"}
                 </td>
               </tr>

@@ -40,12 +40,12 @@ export function load(): Promise<void> {
   running = (async () => {
     try {
       const notes: string[] = [];
-      const parts = await read("TBL_OBS_PART", ["recordId", "partId", "name", "state", "angle", "value"]);
+      const parts = await read("TBL_OBS_PART", ["recordId", "partId", "name", "state", "angle", "value", "pos"]);
       if (!parts) notes.push("設定ファイルに観測記録の可動部の表（observationStores[].parts）なし");
       const rows = parts
         ? parts.rows.map((r) => {
           const v = (role: string) => (parts.at(role) >= 0 ? r[parts.at(role)] : null);
-          return partRowOf(v("recordId"), v("partId"), v("name"), v("state"), v("angle"), v("value"));
+          return partRowOf(v("recordId"), v("partId"), v("name"), v("state"), v("angle"), v("value"), v("pos"));
         }).filter((x): x is PartRow => x !== null)
         : [];
       const tax = await read("TBL_TAXONOMY", ["path", "plan"]);

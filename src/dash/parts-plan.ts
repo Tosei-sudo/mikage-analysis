@@ -1,16 +1,24 @@
-// 可動部のパネルの見せ方「平面図」: 観測記録 1 件の時点の平面図（輪郭と、状態の色・角度の可動部）と、対象物ごとの前後の記録。
-// 描き方は MIKAGE の ui/plan_view.py・core/obs/parts.py（Plan.laid_out・bounds、PartDef.tip）と同じ決まり。図は PlanFigure.tsx、
+// 可動部のパネルの見せ方「平面図」: 観測記録 1 件の時点の平面図（輪郭と、状態の色・角度・位置の可動部）と、対象物ごとの前後の記録。
+// 描き方は MIKAGE の ui/plan_view.py・core/obs/parts.py（Plan.laid_out・bounds、PartDef.box・tip）と同じ決まり。図は PlanFigure.tsx、
 // 画面は PartsPlan.tsx。平面図は分類体系の今の 1 枚だけなので、前の記録も今の形に当てて描く。DOM なし（単体テストが読む）。
 import {
-  type PartDef, type PartPlan, type PartRec, type PartValue, type PlanBook, TURN, carried, changeText, changed, match, order, planAt, records, valueText,
+  type PartDef, type PartPlan, type PartRec, type PartValue, type PlanBook, TURN, along, carried, changeText, changed, match, order, planAt, posText, placeAt, railPoints, records, valueText,
 } from "./obs-parts";
 
 // ---- 平面図の形 ----------------------------------------------------------------------------------------
 
 export type Box = [number, number, number, number];
 
-/** 可動部の占める範囲（回る部品は届く所すべて）。 */
+/** 角度を記録する可動部か（回る部品・腕のある移動部品）。 */
+export const turns = (d: PartDef) => d.shape === "turn" || (d.shape === "rail" && d.arm > 0);
+
+/** 可動部の占める範囲（回る部品は届く所すべて、移動部品はレールの端から端まで）。 */
 export function boxOf(d: PartDef): Box {
+  if (d.shape === "rail") {
+    const reach = Math.max(d.arm, Math.hypot(...d.body) / 2);
+    const [xs, ys] = [0, 1].map((i) => railPoints(d).map((c) => c[i]));
+    return [Math.min(...xs) - reach, Math.min(...ys) - reach, Math.max(...xs) + reach, Math.max(...ys) + reach];
+  }
   const [x, y, a, b] = d.at;
   return d.shape === "rect" ? [x, y, x + a, y + b] : [x - a, y - a, x + a, y + a];
 }
@@ -35,7 +43,7 @@ export function laidOut<P extends PartPlan>(plan: P): P {
     const x = x0 + (k % perRow) * (w + gap);
     const y = y1 + 20 + Math.floor(k / perRow) * (h + gap);
     k++;
-    return { ...d, at: d.shape === "rect" ? [x, y, w, h] : [x + w / 2, y + h / 2, h / 2] };
+    return { ...d, at: d.shape === "rect" ? [x, y, w, h] : d.shape === "rail" ? [x, y + h / 2, x + w, y + h / 2] : [x + w / 2, y + h / 2, h / 2] };
   });
   return { ...plan, defs };
 }
@@ -48,11 +56,25 @@ export function boundsOf(plan: PartPlan): Box {
   return [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])), Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
 }
 
-/** 回る部品の先（角度は前から時計回り。null は記録なし: 置いたときの向き）。 */
-export function tipOf(d: PartDef, angle: number | null): [number, number] {
+/** 回る部品・移動部品の腕の先（角度は前から時計回り。null は記録なし: 置いたときの向き。pos は移動部品の位置）。 */
+export function tipOf(d: PartDef, angle: number | null, pos: number | null = null): [number, number] {
   const a = ((angle ?? d.rest) * Math.PI) / 180;
-  return [d.at[0] + d.at[2] * Math.cos(a), d.at[1] + d.at[2] * Math.sin(a)];
+  const [x, y, r] = d.shape === "rail" ? [...along(d, pos).slice(0, 2), d.arm] : d.at;
+  return [x + r * Math.cos(a), y + r * Math.sin(a)];
 }
+
+/** 移動部品の四隅（画面の px。レールの向きに回す。least は小さくても見えるための最小の辺）。 */
+export function moverOf(d: PartDef, pos: number | null, to: { k: number; ox: number; oy: number }, least: number): [number, number][] {
+  const [x, y, way] = along(d, pos);
+  const a = (way * Math.PI) / 180;
+  const [w, h] = d.body.map((v) => Math.max(least, v * to.k) / 2);
+  return [[-w, -h], [w, -h], [w, h], [-w, h]].map(([u, v]) => [to.ox + to.k * x + u * Math.cos(a) - v * Math.sin(a), to.oy + to.k * y + u * Math.sin(a) + v * Math.cos(a)]);
+}
+/** 点の並びを囲む枠。 */
+export const around = (points: [number, number][]): Box => [Math.min(...points.map((c) => c[0])), Math.min(...points.map((c) => c[1])), Math.max(...points.map((c) => c[0])), Math.max(...points.map((c) => c[1]))];
+
+/** 移動部品の位置の札（定位置の名前、なければ 65%）。 */
+export const posLabel = (d: PartDef, pos: number) => placeAt(d, pos) || posText(pos);
 
 /** 図の大きさに収める倍率とずらし（画面の x = ox + k × x）。top は「◀ 船尾　船首 ▶」の行。 */
 export function fitTo(b: Box, w: number, h: number, margin: number, top = 0): { k: number; ox: number; oy: number } {
@@ -80,7 +102,7 @@ export function fitLabel(d: PartDef, v: PartValue | undefined, w: number, h: num
   return [];
 }
 
-const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+export const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
 
 /**
  * 回る部品の名前の場所（px の枠）: 先のまわりの、ほかの部品・腕・「!」といちばん重ならない所（同じなら腕の反対側の下・上から）。
@@ -149,7 +171,7 @@ export function stepsByThing(book: PlanBook, recs: PlanRec[], end: number | null
     const after = new Map(before);
     for (const [id, v] of values) {
       const b = before.get(id)?.value;
-      if (b && changed(v, b, turn)) changes.set(id, changeText(b, v, turn));
+      if (b && changed(v, b, turn)) changes.set(id, changeText(b, v, turn, plan.defs.find((d) => d.id === id)));
       after.set(id, { value: carried(v, b), t: rec.t });
     }
     if (rec.object) was.set(rec.object, after);

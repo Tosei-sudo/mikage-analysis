@@ -13,10 +13,11 @@ import { type TrendItem, gridKey, gridLabel, gridSize, pointOf, toneOf, trendIte
 import { distanceKm, quantile, unusualCount, unusualOf } from "../../src/dash/obs-unusual";
 import { changesOf, periodsOf } from "../../src/dash/obs-change";
 import {
-  type PartRec, type PartValue, angleText, changeText, changed, classesWithParts, match, nowTable, partBoard, partChanges, planAt, planOf, records, under,
+  type PartRec, type PartValue, along, angleText, changeText, changed, classesWithParts, endNames, match, nowTable, partBoard, partChanges, partRowOf, placeAt, places,
+  planAt, planOf, posText, records, under, valueText,
 } from "../../src/dash/obs-parts";
 import { newUnusual } from "../../src/dash/obs-more";
-import { type PlanRec, armLabelBox, boundsOf, fitLabel, fitTo, followed, isLight, labelOf, laidOut, sameKeys, shownOf, stepsByThing, thingsIn, tipOf } from "../../src/dash/parts-plan";
+import { type PlanRec, armLabelBox, around, boundsOf, fitLabel, fitTo, followed, isLight, labelOf, laidOut, moverOf, posLabel, sameKeys, shownOf, stepsByThing, thingsIn, tipOf, turns } from "../../src/dash/parts-plan";
 
 beforeAll(() => setZone("jst"));
 
@@ -152,10 +153,18 @@ const PLAN = {
     { id: "mark", name: "目印" },
   ],
 };
-type R = { id: string; object_id?: string; object_name?: string; kind?: string; t: number; parts?: { id?: string; name: string; state?: string; angle?: number; value?: number }[] };
+/** 移動部品（レールの上を動く）: 曲がったレールのクレーン（全長・定位置・腕）と、端が 閉・開 の屋根、縦の逆向きのレール。 */
+const YARD = {
+  parts: [
+    { id: "crane", name: "クレーン", shape: "rail", states: ["稼働", "停止"], at: [0, 0, 100, 0, 100, 100], arm: 40, stand: 25, ends: ["陸側", ""], length: 400, stops: [["格納位置", 50], ["", 3], ["外", 120]] },
+    { id: "roof", name: "屋根", shape: "rail", at: [[0, 80], [100, 80]], ends: ["閉", "開"] },
+    { id: "door", name: "扉", shape: "rail", at: [10, 90, 10, 20] },
+  ],
+};
+type R = { id: string; object_id?: string; object_name?: string; kind?: string; t: number; parts?: { id?: string; name: string; state?: string; angle?: number; value?: number; pos?: number }[] };
 const recOf = (r: R, i: number): PartRec => ({
   i, object: r.object_id ?? "", thing: r.object_id || `#${r.id}`, name: r.object_name ?? "", kind: r.kind ?? "船舶 > 貨物船", t: r.t,
-  values: (r.parts ?? []).map((p): PartValue => ({ id: p.id ?? "", name: p.name, state: p.state ?? "", angle: p.angle ?? null, value: p.value ?? null })),
+  values: (r.parts ?? []).map((p): PartValue => ({ id: p.id ?? "", name: p.name, state: p.state ?? "", angle: p.angle ?? null, value: p.value ?? null, pos: p.pos ?? null })),
 });
 
 describe("可動部", () => {
@@ -168,12 +177,12 @@ describe("可動部", () => {
     expect(planOf("")).toBeNull();
     expect(planOf("{")).toBeNull();
     expect(planOf([{ name: "扉", states: "開、閉" }])!.defs[0]).toMatchObject({ id: "扉", states: ["開", "閉"] });
-    const m = match([{ id: "x", name: "ハッチ", state: "開", angle: null, value: null }, { id: "crane", name: "古い名前", state: "", angle: 30, value: null }], defs);
+    const m = match([{ id: "x", name: "ハッチ", state: "開", angle: null, value: null, pos: null }, { id: "crane", name: "古い名前", state: "", angle: 30, value: null, pos: null }], defs);
     expect([...m.keys()]).toEqual(["hatch", "crane"]);
   });
 
   it("変わったか・言葉（角度は 30° から）", () => {
-    const v = (state: string, angle: number | null = null, value: number | null = null): PartValue => ({ id: "", name: "", state, angle, value });
+    const v = (state: string, angle: number | null = null, value: number | null = null): PartValue => ({ id: "", name: "", state, angle, value, pos: null });
     expect(changed(v("開"), v("閉"))).toBe(true);
     expect(changed(v("開"), v(""))).toBe(false);
     expect(changed(v("", 20), v("", 0))).toBe(false);
@@ -181,6 +190,39 @@ describe("可動部", () => {
     expect(changeText(v("伏せ", 0), v("起立", 90))).toBe("伏せ→起立・角度 前→右 90°");
     expect(angleText(270, "船首")).toBe("船首から左 90°");
     expect(angleText(180, "船首")).toBe("船尾方向");
+  });
+
+  it("移動部品: レール上の位置の言葉・定位置・10% 以上動いたら変わった", () => {
+    const [crane, roof, door] = planOf(YARD)!.defs;
+    expect([crane, roof, door].map(records)).toEqual([true, true, true]);
+    expect(crane).toMatchObject({ arm: 40, stand: 25, lengthM: 400, ends: ["陸側", ""], stops: [["格納位置", 50]], body: [26, 18] });
+    expect(roof.at).toEqual([0, 80, 100, 80]);
+    expect(along(crane, 75)).toEqual([100, 50, 90]);
+    expect(along(crane)).toEqual([50, 0, 0]);
+    expect(places(crane)).toEqual([["陸側の端", 0], ["格納位置", 50]]);
+    expect([0.4, 50.5, 51].map((p) => placeAt(crane, p))).toEqual(["陸側の端", "格納位置", ""]);
+    expect([posText(65, crane), posText(50, crane), posText(100, roof), posText(65), posText(null, crane)]).toEqual(["65%（260 m）", "格納位置（50%）", "開（100%）", "65%", ""]);
+    expect(endNames(crane, "船首")).toEqual(["陸側", "船首側"]);
+    expect(endNames(door)).toEqual(["右側", "左側"]);
+    const v = (pos: number | null, state = ""): PartValue => ({ id: "crane", name: "クレーン", state, angle: null, value: null, pos });
+    expect([changed(v(39), v(30)), changed(v(40), v(30)), changed(v(40), v(null))]).toEqual([false, true, false]);
+    expect(changeText(v(30, "停止"), v(65, "稼働"), 30, crane)).toBe("停止→稼働・位置 30%（120 m）→65%（260 m）");
+    expect(valueText(v(65, "稼働"), crane)).toBe("稼働・65%（260 m）");
+    // 位置だけの行も読む（範囲の外は端まで）
+    expect(partRowOf("r1", "roof", "屋根", null, null, null, "130")).toMatchObject({ pos: 100, state: "" });
+    expect(partRowOf("r1", "roof", "屋根", null, null, null, null)).toBeNull();
+  });
+
+  it.skipIf(!HAS_MIKAGE)("移動部品: MIKAGE の along・places・place_at・pos_text・end_names と同じ答え", () => {
+    const at = [0, 0.3, 12.34, 25, 49.6, 50, 66.7, 99.5, 100];
+    for (const front of ["前", "船首"]) {
+      const want = mikage({ rails: [{ plan: YARD, front, at }] }).rails[0];
+      planOf(YARD)!.defs.forEach((d, n) => {
+        at.forEach((p, k) => along(d, p).forEach((x, j) => expect(x).toBeCloseTo(want[n].along[k][j], 9)));
+        expect({ name: d.name, places: places(d), at: at.map((p) => placeAt(d, p)), text: at.map((p) => posText(p, d)), ends: endNames(d, front) })
+          .toEqual({ name: want[n].name, places: want[n].places, at: want[n].at, text: want[n].text, ends: want[n].ends });
+      });
+    }
   });
 
   it("分類の平面図（上の分類のもの）と記録のある分類", () => {
@@ -246,8 +288,12 @@ describe("可動部", () => {
       { records: many, part: "ハッチ", unit: "day", start: msAt(2026, 11, 1), end: msAt(2026, 11, 20) },
       { records: many, part: "クレーン", unit: "week", start: msAt(2026, 10, 15), end: null },
     ];
-    const want = mikage({ parts: cases.map((c) => ({ ...c, plan: PLAN })) });
-    const defs = planOf(PLAN)!.defs.filter(records);
+    // 移動部品（位置と状態）も同じ計算
+    const plan = { ...PLAN, parts: [...PLAN.parts, { ...YARD.parts[0], id: "rail", name: "門型クレーン" }] };
+    const rails: R[] = many.map((r) => ({ ...r, parts: next() < 0.7 ? [{ id: "rail", name: "門型クレーン", pos: Math.round(next() * 20) * 5, ...(next() < 0.6 ? { state: "稼働" } : {}) }] : r.parts }));
+    cases.push({ records: rails, part: "門型クレーン", unit: "day", start: msAt(2026, 11, 1), end: null });
+    const want = mikage({ parts: cases.map((c) => ({ ...c, plan })) });
+    const defs = planOf(plan)!.defs.filter(records);
     cases.forEach((c, n) => {
       const recs = c.records.map(recOf);
       const id = (r: PartRec) => c.records[r.i].id;
@@ -266,7 +312,7 @@ describe("可動部", () => {
       const byThing = <T extends { thing: string }>(rows: T[]) => [...rows].sort((a, b) => (a.thing < b.thing ? -1 : 1));
       expect(byThing(now).map((r) => ({
         thing: r.thing, name: r.name, record: id(r.rec),
-        values: Object.fromEntries([...r.values].map(([k, v]) => [k, { state: v.state, angle: v.angle, value: v.value }])),
+        values: Object.fromEntries([...r.values].map(([k, v]) => [k, { state: v.state, angle: v.angle, value: v.value, pos: v.pos }])),
         changes: Object.fromEntries(r.changes),
       }))).toEqual(byThing(w.now));
     });
@@ -281,18 +327,19 @@ describe("記録の時点の平面図", () => {
       { id: "tank", name: "タンク", shape: "circle", states: ["あり", "なし"], at: [120, 50, 20] },
       { id: "crane", name: "クレーン", shape: "turn", states: ["起立", "伏せ"], at: [200, 50, 60], rest: 180 },
       { id: "mark", name: "居住区" },
-      { id: "rail", name: "台車", shape: "rail", at: [10, 90, 290, 90], states: ["稼働"] },
+      { id: "rail", name: "台車", shape: "rail", at: [20, 90, 280, 90], states: ["稼働"], stops: [["格納位置", 0]] },
     ],
   };
   const plan = laidOut(planOf(FIG)!);
   const of = (id: string) => plan.defs.find((d) => d.id === id)!;
 
-  it("形: 場所・回る部品の先・置いていない部品（知らない形も）は輪郭の下に", () => {
-    expect(planOf(FIG)!.defs.map((d) => d.at)).toEqual([[20, 20, 40, 60], [120, 50, 20], [200, 50, 60], [], []]);
-    expect(planOf({ parts: [{ name: "a", at: [0, 0, 0, 5] }, { name: "b", shape: "circle", at: [1, 2] }, { name: "c", at: [0, "1", 2, 3] }] })!.defs.map((d) => d.at)).toEqual([[], [], []]);
+  it("形: 場所・回る部品の先・置いていない部品は輪郭の下に", () => {
+    expect(planOf(FIG)!.defs.map((d) => d.at)).toEqual([[20, 20, 40, 60], [120, 50, 20], [200, 50, 60], [], [20, 90, 280, 90]]);
+    expect(planOf({ parts: [{ name: "a", at: [0, 0, 0, 5] }, { name: "b", shape: "circle", at: [1, 2] }, { name: "c", at: [0, "1", 2, 3] }, { name: "d", shape: "rail", at: [5, 5, 5, 5] }, { name: "e", shape: "rail", at: [5, 5, 9] }] })!.defs.map((d) => d.at)).toEqual([[], [], [], [], []]);
     // 幅 64・高さ 36・間 12（回る部品の届く所 110 の 20 下から）
-    expect([of("mark").at, of("rail").at]).toEqual([[0, 130, 64, 36], [76, 130, 64, 36]]);
-    expect(boundsOf(plan)).toEqual([0, -10, 300, 166]);
+    expect(of("mark").at).toEqual([0, 130, 64, 36]);
+    expect(laidOut(planOf({ parts: [{ name: "台車", shape: "rail" }] })!).defs[0].at).toEqual([0, 138, 64, 138]);
+    expect(boundsOf(plan).map(Math.round)).toEqual([0, -10, 300, 166]);
     expect(boundsOf(planOf({ outline: FIG.outline, parts: [FIG.parts[2]] })!)).toEqual([0, -10, 300, 110]);
     const near = ([x, y]: [number, number]) => [Math.round(x), Math.round(y)];
     // 前が右、角度は時計回り（右 90° は下）。記録なしは置いたときの向き
@@ -301,22 +348,37 @@ describe("記録の時点の平面図", () => {
     expect([k, ox, oy]).toEqual([1, 15, 60]);
   });
 
+  it("移動部品: レールの向きに回した枠・腕の先・位置の札", () => {
+    const [crane, roof, door] = planOf(YARD)!.defs;
+    expect([crane, roof, of("crane"), of("h1")].map(turns)).toEqual([true, false, true, false]);
+    const to = { k: 2, ox: 10, oy: 20 };
+    const near = (c: [number, number][]) => around(c).map(Math.round);
+    // 横のレールの 25%（長さ 26・幅 18 の 2 倍）、縦のレールの 75% では向きが変わる
+    expect(near(moverOf(crane, 25, to, 11))).toEqual([84, 2, 136, 38]);
+    expect(near(moverOf(crane, 75, to, 11))).toEqual([192, 94, 228, 146]);
+    // 記録なしは描く位置（既定は真ん中）、小さすぎる図では最小の辺
+    expect(near(moverOf(door, null, { k: 0.1, ox: 0, oy: 0.2 }, 10))).toEqual([-4, 1, 6, 11]);
+    expect(tipOf(crane, 90, 25).map(Math.round)).toEqual([50, 40]);
+    expect([posLabel(crane, 50), posLabel(crane, 65)]).toEqual(["格納位置", "65%"]);
+  });
+
   it.skipIf(!HAS_MIKAGE)("形は MIKAGE（Plan.laid_out・bounds、PartDef.tip）と同じ", () => {
-    const loose = [...Array(7).keys()].map((k) => ({ id: `x${k}`, name: `部品 ${k}`, shape: ["rect", "circle", "turn"][k % 3], states: ["開"] }));
-    const plans = [{ ...FIG, parts: FIG.parts.slice(0, 4) }, { outline: FIG.outline, parts: [...FIG.parts.slice(0, 3), ...loose] }, { parts: loose }, { outline: [[-20, 5], [90, 0], [60, 70]], parts: loose.slice(0, 2) }];
+    const loose = [...Array(7).keys()].map((k) => ({ id: `x${k}`, name: `部品 ${k}`, shape: ["rect", "circle", "turn", "rail"][k % 4], states: ["開"] }));
+    const plans = [FIG, YARD, { ...YARD, parts: [...YARD.parts, ...loose] }, { outline: FIG.outline, parts: [...FIG.parts.slice(0, 3), ...loose] }, { parts: loose }, { outline: [[-20, 5], [90, 0], [60, 70]], parts: loose.slice(0, 2) }];
     const angles = [0, 30, 200, null];
-    const want = mikage({ plans: plans.map((p) => ({ plan: p, angles })) }).plans;
+    const at = [0, 33, 80, null];
+    const want = mikage({ plans: plans.map((p) => ({ plan: p, angles, at })) }).plans;
     plans.forEach((p, n) => {
       const mine = laidOut(planOf(p)!);
       expect(mine.defs.map((d) => d.at)).toEqual(want[n].at);
-      expect(boundsOf(mine)).toEqual(want[n].bounds);
-      const tips = mine.defs.filter((d) => d.shape === "turn").map((d) => angles.map((a) => tipOf(d, a)));
+      boundsOf(mine).forEach((v, i) => expect(v).toBeCloseTo(want[n].bounds[i], 9));
+      const tips = mine.defs.filter(turns).map((d) => angles.map((a, i) => tipOf(d, a, at[i])));
       tips.flat().forEach((t, k) => t.forEach((v, i) => expect(v).toBeCloseTo(want[n].tips.flat()[k][i], 9)));
     });
   });
 
   it("文字: 入るだけ（名前と状態 → 名前 → 番号 → なし）、明るい色の上は濃く、回る部品の名前は空いている所に", () => {
-    const v: PartValue = { id: "h1", name: "ハッチ 1", state: "開", angle: null, value: null };
+    const v: PartValue = { id: "h1", name: "ハッチ 1", state: "開", angle: null, value: null, pos: null };
     expect(labelOf(of("h1"), undefined)).toEqual(["ハッチ 1", "記録なし"]);
     expect(labelOf(of("mark"), undefined)).toEqual(["居住区"]);
     expect(fitLabel(of("h1"), v, 80, 40, 11)).toEqual(["ハッチ 1", "開"]);
@@ -335,8 +397,8 @@ describe("記録の時点の平面図", () => {
   const book = { plans: new Map([["船舶 > 貨物船", planOf(FIG)!]]) };
   const rec = (id: string, thing: string, t: number, parts: R["parts"], kind = "船舶 > 貨物船"): R => ({ id, object_id: thing, object_name: thing, kind, t, parts });
   const LIST: R[] = [
-    rec("r1", "A", day(1), [{ id: "h1", name: "ハッチ 1", state: "閉" }, { id: "crane", name: "クレーン", state: "伏せ", angle: 0 }]),
-    rec("r2", "A", day(3), [{ id: "h1", name: "ハッチ 1", state: "開" }]),
+    rec("r1", "A", day(1), [{ id: "h1", name: "ハッチ 1", state: "閉" }, { id: "crane", name: "クレーン", state: "伏せ", angle: 0 }, { id: "rail", name: "台車", pos: 0 }]),
+    rec("r2", "A", day(3), [{ id: "h1", name: "ハッチ 1", state: "開" }, { id: "rail", name: "台車", pos: 60 }]),
     rec("r3", "A", day(5), [{ id: "h1", name: "ハッチ 1", state: "開" }, { id: "crane", name: "クレーン", state: "伏せ", angle: 90 }, { id: "old", name: "旧ブーム", state: "起立" }]),
     rec("r4", "B", day(4), []),
     rec("r5", "B", day(2), [{ name: "タンク", state: "あり" }], "船舶 > 貨物船 > 〇〇型"),
@@ -350,7 +412,7 @@ describe("記録の時点の平面図", () => {
     expect([...all].map(([k, s]) => [k, s.map((x) => x.rec.id)])).toEqual([["A", ["r1", "r2", "r3"]], ["B", ["r5", "r4"]], ["#r7", ["r7"]]]);
     const [r1, r2, r3] = all.get("A")!;
     expect([r1.prev, r1.before.size, r1.changes.size]).toEqual([null, 0, 0]);
-    expect([r2.prev, [...r2.changes]]).toEqual([day(1), [["h1", "閉→開"]]]);
+    expect([r2.prev, [...r2.changes]]).toEqual([day(1), [["h1", "閉→開"], ["rail", "位置 格納位置（0%）→60%"]]]);
     // r2 はクレーンを言っていない → r3 は r1 の値と比べる
     expect(r3.before.get("crane")).toMatchObject({ value: { angle: 0 }, t: day(1) });
     expect([...r3.changes]).toEqual([["crane", "角度 前→右 90°"]]);

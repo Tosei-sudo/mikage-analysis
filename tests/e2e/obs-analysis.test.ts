@@ -78,6 +78,7 @@ async function edit(layer: string, edits: { adds?: Feature[]; updates?: Feature[
 const PLAN = JSON.stringify({ outline: [[0, 0], [300, 0], [300, 100], [0, 100]], parts: [
   { id: "hatch", name: "ハッチ", states: ["開", "閉"], at: [100, 20, 60, 60] },
   { id: "crane", name: "クレーン", shape: "turn", at: [220, 50, 60] },
+  { id: "gantry", name: "門型クレーン", shape: "rail", at: [20, 90, 220, 90], length: 200, stops: [["格納位置", 0]] },
 ] });
 let planRow: Feature | null = null;
 let addedParts: number[] = [];
@@ -93,6 +94,7 @@ async function seedParts() {
   for (const x of seen) {
     const state = x === last1 ? "閉" : x.d < 20 ? "閉" : "開";
     adds.push({ attributes: { OBS_ID: x.id, PART_ID: "hatch", PART_NAME: "ハッチ", PART_STATE: state, PART_ANGLE: null, PART_VALUE: null } });
+    if (x.k === 1) adds.push({ attributes: { OBS_ID: x.id, PART_ID: "gantry", PART_NAME: "門型クレーン", PART_POS: x === last1 ? 65 : 0 } });
     if (x.k === 1) adds.push({ attributes: { OBS_ID: x.id, PART_ID: "crane", PART_NAME: "クレーン", PART_STATE: null, PART_ANGLE: x === last1 ? 90 : 0, PART_VALUE: null } });
   }
   await edit(PARTS, { adds });
@@ -230,6 +232,8 @@ describe("観測記録の分析のパネル（活動の推移・いつもと違�
     const rows = await p.locator(".partsNow tbody tr").allInnerTexts();
     expect(rows.find((x) => x.includes("あさひ丸"))).toMatch(/閉/);
     expect(rows.find((x) => x.includes("第三海洋丸"))).toMatch(/開/);
+    // 移動部品: レール上の位置（全長があれば m も）
+    expect(rows.find((x) => x.includes("あさひ丸"))).toContain("65%（130 m）");
     expect(await p.locator(".partsNow tbody tr", { hasText: "あさひ丸" }).locator(".partChanged").count()).toBeGreaterThanOrEqual(1);
     await p.getByRole("radio", { name: "状態の推移" }).click();
     await p.locator(".partsBars").waitFor();
@@ -237,6 +241,7 @@ describe("観測記録の分析のパネル（活動の推移・いつもと違�
     await p.getByRole("radio", { name: "変わった記録" }).click();
     const changes = await p.locator(".partsChanges tbody tr").allInnerTexts();
     expect(changes.some((x) => x.includes("閉→開"))).toBe(true);
+    expect(changes.some((x) => x.includes("位置 格納位置（0%）→65%（130 m）") && x.includes("あさひ丸"))).toBe(true);
     expect(changes.some((x) => x.includes("開→閉") && x.includes("あさひ丸"))).toBe(true);
     await p.locator(".partsChanges tbody tr").first().click();
     await settled();
@@ -249,19 +254,24 @@ describe("観測記録の分析のパネル（活動の推移・いつもと違�
     await p.getByRole("radio", { name: "平面図" }).click();
     await p.locator(".planGrid .planSmall").first().waitFor();
     const names = await p.locator(".planGrid .planSmall").allInnerTexts();
-    expect(names.some((x) => x.includes("あさひ丸") && /変化 [12]/.test(x))).toBe(true);
-    // 押すと、その記録（最後: ハッチ 開→閉、クレーン 前→右 90°）を大きく。ほかのパネルにもその記録
+    expect(names.some((x) => x.includes("あさひ丸") && /変化 [1-3]/.test(x))).toBe(true);
+    // 押すと、その記録（最後: ハッチ 開→閉、クレーン 前→右 90°、門型クレーン 0→65%）を大きく。ほかのパネルにもその記録
     await p.locator(".planSmall", { hasText: "あさひ丸" }).click();
     await settled();
     const last = cargoSeen().filter((x) => x.k === 1).at(-1)!;
     expect((await selections()).map((s) => s.label)).toEqual([expect.stringMatching(/^あさひ丸 \d{4}-\d\d-\d\d 10:00/)]);
     const fig = p.locator(".planBig .planFigure");
     await fig.waitFor();
-    expect(await fig.getAttribute("aria-label")).toMatch(/^あさひ丸 .* の平面図: ハッチ 閉・クレーン 右 90°$/);
+    expect(await fig.getAttribute("aria-label")).toMatch(/^あさひ丸 .* の平面図: ハッチ 閉・クレーン 右 90°・門型クレーン 65%（130 m）$/);
     expect(await fig.locator("[data-part=hatch][data-state=閉]").count()).toBe(1);
     expect(await fig.locator("[data-part=crane]").first().getAttribute("data-angle")).toBe("90");
-    expect(await fig.locator(".planChanged").count()).toBe(2);
-    expect(await p.locator(".planNews").innerText()).toMatch(/^前の記録（\d+\/\d+）から変わった 2$/);
+    // 移動部品: レールの 65% に部品、前の位置（定位置）に破線の枠
+    expect(await fig.locator("[data-part=gantry]").first().getAttribute("data-pos")).toBe("65");
+    expect(await fig.locator(".planRail").count()).toBe(1);
+    expect(await fig.locator(".planWas").count()).toBe(1);
+    expect(await fig.locator(".planRail").innerHTML()).toContain("格納位置");
+    expect(await fig.locator(".planChanged").count()).toBe(3);
+    expect(await p.locator(".planNews").innerText()).toMatch(/^前の記録（\d+\/\d+）から変わった 3$/);
     expect(await p.locator(".planTable tr[data-part=hatch]").innerText()).toMatch(/閉\s*!\s*開/);
     // 前の記録へ: 図も選択も移る
     await p.getByRole("button", { name: "前の記録" }).click();
