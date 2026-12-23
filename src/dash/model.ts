@@ -289,7 +289,7 @@ export interface View3d {
 }
 /** 3D マップのパネル（レイヤーの高さは LayerSpec の height）。 */
 export interface Map3dOpts {
-  /** 標高を使わない（平らな地面）。 */
+  /** 標高を使わない（起伏のない地面）。 */
   flat?: boolean;
   /** 高さの強調（1〜5 倍。なしは 1）。 */
   up?: number;

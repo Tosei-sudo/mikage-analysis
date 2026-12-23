@@ -8,7 +8,8 @@ import { build, geometryOf } from "../../src/map/build";
 import type { HeightSpec, LayerSpec } from "../../src/map/spec";
 import { WORLD, lineBetween } from "../../src/map/world";
 import { Faces, type P3, type Seg, area, cross, curtain, partsOf, split, surface } from "../../src/map3d/forms";
-import { farFrom, frameAt, tileBox, toLocal, toMap } from "../../src/map3d/frame";
+import { frameAt, tileBox, toLocal, toMap } from "../../src/map3d/frame";
+import { R, type V3, axesAt, bend, bendOf, horizonAngle, strike, unbend } from "../../src/map3d/globe";
 import { CELLS, Heights, demOf, heightIn, lercTop, onGrid, readBsq, sample, zoomFor } from "../../src/map3d/heights";
 import { dropOf, riser, risesOf } from "../../src/map3d/rise";
 import { parseNote } from "../../src/notes/note";
@@ -119,15 +120,82 @@ describe("標高", () => {
 });
 
 describe("座標", () => {
-  it("真ん中のまわりは実際の m。離れたら取り直す", () => {
+  it("真ん中のまわりは実際の m", () => {
     const [x, y] = fromLonLat([139, 35]) as [number, number];
     const f = frameAt(x, y);
     const [e] = toLocal(f, ...(fromLonLat([140, 35]) as [number, number]));
     expect(e / 91_190).toBeCloseTo(1, 2);
     expect(toMap(f, ...toLocal(f, x + 500, y - 700))).toEqual([expect.closeTo(x + 500, 5), expect.closeTo(y - 700, 5)]);
-    expect(farFrom(f, ...(fromLonLat([140, 36]) as [number, number]))).toBe(false);
-    expect(farFrom(f, ...(fromLonLat([139, 45]) as [number, number]))).toBe(true);
     expect(tileBox(1, 1, 0)).toEqual([0, 0, WORLD / 2, WORLD / 2]);
+  });
+});
+
+describe("地球の丸み", () => {
+  const k = Math.PI / 180;
+  /** 地球の中心から見た位置（m）。 */
+  const ecef = (lon: number, lat: number, z: number): V3 => [Math.cos(lat * k) * Math.cos(lon * k), Math.cos(lat * k) * Math.sin(lon * k), Math.sin(lat * k)].map((v) => v * (R + z)) as V3;
+  const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const [lon0, lat0] = [138, 35];
+  const f = frameAt(...(fromLonLat([lon0, lat0]) as [number, number]));
+  const b = bendOf(f);
+  /** 真ん中の東・北・上の向き。 */
+  const own: V3[] = [[-Math.sin(lon0 * k), Math.cos(lon0 * k), 0], [-Math.sin(lat0 * k) * Math.cos(lon0 * k), -Math.sin(lat0 * k) * Math.sin(lon0 * k), Math.cos(lat0 * k)], ecef(lon0, lat0, 1 - R)];
+  const flat = (lon: number, lat: number) => toLocal(f, ...(fromLonLat([lon, lat]) as [number, number]));
+  const places = [-170, -60, 0, 100, 137.999, 138, 138.5, 179].flatMap((lon) => [-84, -50, 0, 34.9999, 35, 36, 80].flatMap((lat) => [0, 3000, 600_000].map((z) => [lon, lat, z])));
+
+  it("平らな座標 → 球の上は、地球の中心から計算した位置と同じ（遠くも近くも 1 mm まで）。戻しても同じ", () => {
+    const from = ecef(lon0, lat0, 0);
+    for (const [lon, lat, z] of places) {
+      const [x, y] = flat(lon, lat);
+      const at = ecef(lon, lat, z).map((v, i) => v - from[i]) as V3;
+      const got = bend(b, x, y, z);
+      own.forEach((axis, i) => expect(Math.abs(got[i] - dot(at, axis))).toBeLessThan(1e-3));
+      const back = unbend(b, got);
+      // 経度は、ひと回り違ってもよい
+      const turns = (back[0] - x) / (WORLD * f.k);
+      expect(Math.abs(turns - Math.round(turns)) * WORLD * f.k).toBeLessThan(1e-3);
+      expect(Math.abs(back[1] - y)).toBeLessThan(1e-3);
+      expect(Math.abs(back[2] - z)).toBeLessThan(1e-3);
+    }
+  });
+  it("その場の東・北・上の向き", () => {
+    for (const [lon, lat] of places) {
+      const { east, north, up } = axesAt(b, ...flat(lon, lat));
+      const want: V3[] = [[-Math.sin(lon * k), Math.cos(lon * k), 0], [-Math.sin(lat * k) * Math.cos(lon * k), -Math.sin(lat * k) * Math.sin(lon * k), Math.cos(lat * k)], ecef(lon, lat, 1 - R)];
+      [east, north, up].forEach((v, i) => own.forEach((axis, j) => expect(v[j]).toBeCloseTo(dot(want[i], axis), 9)));
+    }
+  });
+  it("視線が海面に当たる所と、水平線までの角度", () => {
+    expect(strike([0, 0, 1000], [0, 0, -1], 0)).toBeCloseTo(1000);
+    expect(strike([0, 0, 1000], [0, 0, -1], 200)).toBeCloseTo(800);
+    expect(strike([0, 0, 1000], [0, 0, 1], 0)).toBeNull();
+    expect(strike([0, 0, 2e7], [1, 0, 0], 0)).toBeNull();
+    // 高さ 100 m からの水平線は約 36 km
+    expect((horizonAngle(100) * R) / 1000).toBeCloseTo(35.7, 0);
+  });
+  it("広い面は、辺の長さの上限まで分ける。となりの三角形と頂点が合う（隙間なし）", () => {
+    const out = new Faces();
+    surface(out, [[[0, 0, 0], [900, 0, 0], [900, 700, 90], [0, 700, 0], [0, 0, 0]]], 1, 1, 7, 250);
+    let area2 = 0;
+    const edges = new Map<string, number>();
+    for (let i = 0; i < out.at.length; i += 9) {
+      const p = [0, 3, 6].map((j) => out.at.slice(i + j, i + j + 3));
+      area2 += Math.abs((p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]));
+      p.forEach((a, j) => {
+        const c = p[(j + 1) % 3];
+        expect(Math.hypot(a[0] - c[0], a[1] - c[1])).toBeLessThanOrEqual(250);
+        const key = [a, c].map((q) => q.join()).sort().join("|");
+        edges.set(key, (edges.get(key) ?? 0) + 1);
+      });
+    }
+    expect(area2 / 2).toBeCloseTo(900 * 700);
+    // 1 つの三角形にしかない辺は、面の縁だけ
+    for (const [key, n] of edges) {
+      if (n === 2) continue;
+      const [a, c] = key.split("|").map((q) => q.split(",").map(Number));
+      expect((a[0] === c[0] && (a[0] === 0 || a[0] === 900)) || (a[1] === c[1] && (a[1] === 0 || a[1] === 700))).toBe(true);
+    }
+    expect(new Set(out.owner)).toEqual(new Set([7]));
   });
 });
 
