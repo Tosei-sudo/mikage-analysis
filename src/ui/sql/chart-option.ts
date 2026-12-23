@@ -402,7 +402,7 @@ export function chartOption(o: OptionInput): Built {
     tipAt = (id, i) => {
       const [p, name, k] = pointAt(id, i);
       if (!p) return [];
-      const xs = m.time ? cellText(rows[p.rows[0]]?.[spec.x]) : fmtNum(p.x);
+      const xs = !m.time ? fmtNum(p.x) : p.rows.length ? cellText(rows[p.rows[0]]?.[spec.x]) : fmtTime(p.x, m.xhi - m.xlo);
       const pct = totals && stackXs ? `（${fmtNum(Math.round((Math.abs(p.y) / totals[stackXs.indexOf(p.x)]) * 1000) / 10)}%）` : "";
       const u = m.unusual?.[Number(id.slice(1))];
       const odd = u && k >= 0 ? unusualText(u, k, fmtNum) : "";

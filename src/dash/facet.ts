@@ -3,7 +3,7 @@
 // 項目の並び・ヒストグラムの区切り・系列の色・横軸は、分ける前の全体から作った中身（frame）にそろえる。縦軸をそろえるかは決め方で。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { cellText } from "../sql/csv";
-import { type ChartKind, type ChartSpec, type Model, build, isMoreModel, seriesOf } from "../ui/sql/chart-model";
+import { type ChartKind, type ChartSpec, type Model, build, isMoreModel, seriesOf, statsOf } from "../ui/sql/chart-model";
 import type { AxisRange, ChartAxes } from "../ui/sql/chart-option";
 import type { BuildSpec } from "./model";
 import { SEP, pathOf } from "./trees";
@@ -104,6 +104,18 @@ function changeOf(m: Model | null, frame: Model, zero: boolean): number | null {
   return a === null || b === null ? null : Math.abs(b - a);
 }
 
+/** 件数・合計の折れ線・面: ほかのグラフにはある時に記録がなければ 0（前後をまっすぐ結ぶと、あったように見えるので）。 */
+function zeroed(m: Model | null, frame: Model | null, spec: ChartSpec): Model | null {
+  if (!m || !frame || isMoreModel(m) || isMoreModel(frame) || (m.kind !== "line" && m.kind !== "area") || (frame.kind !== "line" && frame.kind !== "area")) return m;
+  if (spec.opts?.stack || spec.opts?.unusual) return m;
+  const xs = [...new Set(frame.groups.flatMap((g) => g.points.map((p) => p.x)))].sort((a, b) => a - b);
+  const groups = m.groups.map((g) => {
+    const by = new Map(g.points.map((p) => [p.x, p]));
+    return { ...g, points: xs.map((x) => by.get(x) ?? { x, y: 0, rows: [] }) };
+  });
+  return { ...m, groups, ...(groups.length === 1 ? { stats: statsOf(groups[0].points.map((p) => p.y)) } : {}) };
+}
+
 /** きりのよい目盛りの範囲（zero: 0 を入れる、whole: 整数の値）。 */
 export function niceRange(lo: number, hi: number, zero: boolean, whole: boolean, n = 3): AxisRange {
   let [a, b] = zero ? [Math.min(0, lo), Math.max(0, hi)] : [lo, hi];
@@ -172,7 +184,8 @@ export function facetView(f: FacetSpec, at: number, columns: string[], rows: Sql
   const sum = (list: SqlValue[][], view: number[]) => (spec.kind === "scatter" || spec.kind === "hist" || y < 0 ? view.length : view.reduce((a, r) => a + (num(list[r][y]) ?? 0), 0));
   const names = namesOf([...main.values()].map((x) => x.value));
   const items = [...main].map(([key, x], i) => {
-    const base = frame ? build(columns, all, x.view, spec, frame) : null;
+    const made = frame ? build(columns, all, x.view, spec, frame) : null;
+    const base = kind === "none" ? made : zeroed(made, frame, spec);
     const ys = spec.ys.filter((k) => k >= 0);
     const cells = x.view.flatMap((r) => ys.flatMap((k) => { const n = num(all[r][k]); return n === null ? [] : [n]; }));
     const size = kind !== "none" ? sum(all, x.view) : cells.length ? cells.reduce((a, v) => a + v, 0) / cells.length : -Infinity;
@@ -185,7 +198,8 @@ export function facetView(f: FacetSpec, at: number, columns: string[], rows: Sql
   const shown = items.slice(0, f.max);
   const list = shown.map((x): Facet => {
     const view = now.get(x.key)?.view ?? [];
-    const model = whole ? (x.base ? build(columns, rows, view, spec, x.base) : null) : x.base;
+    const made = whole ? (x.base ? build(columns, rows, view, spec, x.base) : null) : x.base;
+    const model = kind === "none" ? made : zeroed(made, frame, spec);
     const text = x.key === "" ? "" : cellText(x.value);
     return {
       key: x.key, value: x.key === "" ? null : x.value, name: x.name, hint: text !== x.name ? text : "", view, model, base: whole ? x.base : null,
@@ -216,7 +230,8 @@ export function facetView(f: FacetSpec, at: number, columns: string[], rows: Sql
 /** 横に並べる数と 1 つの高さ: 入りきるなら形がちょうどよい並べ方、入りきらなければ幅いっぱいに並べて縦にスクロール。 */
 export function facetLayout(n: number, width: number, height: number, [minW, minH]: [number, number], gap = 10): { cols: number; height: number } {
   const most = Math.max(1, Math.min(n, Math.floor((width + gap) / (minW + gap))));
-  let best = { cols: most, height: minH };
+  // 入りきらないとき: 段の数が同じなら、横の数は少なく（1 つを広く、終わりの段の空きを少なく）
+  let best = { cols: Math.ceil(n / Math.ceil(n / most)), height: minH };
   let score = Infinity;
   for (let cols = 1; cols <= most; cols++) {
     const rows = Math.ceil(n / cols);
@@ -224,7 +239,7 @@ export function facetLayout(n: number, width: number, height: number, [minW, min
     if (h < minH) continue;
     const w = (width - gap * (cols - 1)) / cols;
     // 横長（1.7 : 1）に近く、空きの少ない並べ方
-    const s = Math.abs(Math.log(w / h / 1.7)) + ((cols * rows - n) / (cols * rows)) * 0.8;
+    const s = Math.abs(Math.log(w / h / 1.7)) + ((cols * rows - n) / (cols * rows)) * 1.5;
     if (s < score) { score = s; best = { cols, height: h }; }
   }
   return best;

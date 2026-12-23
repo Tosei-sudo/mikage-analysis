@@ -1088,7 +1088,7 @@ export function buildTitle(kind: PanelKind, data: string, b: BuildSpec): string 
   if (kind === "list" || (kind === "table" && !b.group)) return `${data}の一覧`;
   if (kind === "number" || kind === "gauge" || !b.group) return measureName(b);
   const bin = binOf(b);
-  return `${b.group}${typeof bin === "number" ? `（幅 ${bin}）` : bin ? `（${binLabel(bin)}）` : ""}ごとの${measureName(b)}${kind === "chart" && b.facet ? `（${b.facet}別）` : ""}`;
+  return `${b.group}${typeof bin === "number" ? `（幅 ${bin}）` : bin ? `（${binLabel(bin)}）` : ""}ごとの${measureName(b)}${kind === "chart" && b.facet ? `（${b.facet}${b.facet.endsWith("別") ? "ごと" : "別"}）` : ""}`;
 }
 
 /** データから項目・値を選んだパネル → SQL・グラフ・数値の列・題（題が空なら見当）を入れたもの。 */

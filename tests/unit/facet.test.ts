@@ -31,6 +31,7 @@ describe("分け方の決め方と集計の SQL", () => {
     expect(buildSql("chart", "観測", { ...COUNT, split: "確度", facet: "種類" })).toContain("GROUP BY 1, 2, 3");
     const p = { id: "a", kind: "chart", title: "", data: "観測", text: "", chart: null, build: COUNT, facet: f() } as unknown as Panel;
     expect(builtPanel(p)).toMatchObject({ build: { facet: "種類" }, title: "月ごとの件数（種類別）" });
+    expect(builtPanel({ ...p, facet: f({ column: "種別" }) }).title).toBe("月ごとの件数（種別ごと）");
     expect(builtPanel({ ...p, facet: f({ column: "月" }) }).text).not.toContain("GROUP BY 1, 2");
     expect(builtPanel({ ...p, chart: { kind: "heat", x: "", ys: [], color: "" } }).build!.facet).toBeUndefined();
     // 分けるのをやめたら、集計からも外す
@@ -52,6 +53,18 @@ describe("分けたグラフ", () => {
     expect(v.list[0].hint).toBe("船舶 > 貨物船");
     expect(v.list[3].value).toBeNull();
     expect([v.count, v.cut, v.counted, v.note]).toEqual([4, 0, true, ""]);
+  });
+
+  it("件数・合計の折れ線は、ほかのグラフにはある月に記録がなければ 0。平均はそのまま（結ぶ）", () => {
+    const rows = ROWS.map((r) => [`${r[0]}-01`, r[1], r[2]] as SqlValue[]);
+    const ys = (v: ReturnType<typeof view>, i: number) => { const m = v.list[i].model!; return m.kind === "line" ? m.groups[0].points.map((p) => [p.y, p.rows.length]) : null; };
+    const spec: ChartSpec = { kind: "line", x: 0, ys: [2], color: -1 };
+    const v = view({}, spec, rows);
+    expect(ys(v, 1)).toEqual([[1, 1], [0, 0], [12, 1], [14, 1]]);
+    expect(ys(view({}, spec, rows.slice(0, 5), rows), 1)).toEqual([[1, 1], [0, 0], [0, 0], [0, 0]]);
+    expect(ys(view({}, spec, rows, null, { ...COUNT, measure: "avg", of: "全長" }), 1)).toHaveLength(3);
+    const c = { ink: "#000", muted: "#666", surface: "#fff" } as unknown as Palette;
+    expect(chartOption({ model: v.list[1].model!, spec, columns: COLUMNS, rows, palette: { ...c, series: ["#111"], other: "#999" } as Palette, small: true }).tipAt("v0", 1)[0][1]).toMatch(/10/);
   });
 
   it("項目はどのグラフも同じ（ない月は 0 の棒）。縦軸はいちばん大きい値にそろえる", () => {
@@ -118,6 +131,8 @@ describe("軸の範囲・並べ方", () => {
   it("入りきるなら空きの少ない並べ方、入りきらなければ横いっぱいで縦にスクロール", () => {
     expect(facetLayout(6, 900, 400, [190, 130])).toEqual({ cols: 3, height: 195 });
     expect(facetLayout(12, 420, 300, [190, 130])).toEqual({ cols: 2, height: 130 });
+    expect(facetLayout(6, 1150, 310, [190, 130]).cols).toBe(3);
+    expect(facetLayout(8, 1150, 250, [190, 130])).toEqual({ cols: 4, height: 130 });
     expect(facetLayout(1, 900, 400, [190, 130])).toEqual({ cols: 1, height: 400 });
   });
 
