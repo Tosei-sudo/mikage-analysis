@@ -1,4 +1,4 @@
-// 可動部: 分類の平面図（分類体系の PART_PLAN）の可動部ごとに、観測記録の可動部（TBL_OBS_PART、記録 ID で記録に結ぶ）を
+// 可動部: 分類の平面図（分類体系の PART_PLAN。既知の個体が自分の平面図を持てばそれ）の可動部ごとに、観測記録の可動部（TBL_OBS_PART、記録 ID で記録に結ぶ）を
 // いまの一覧（対象物 × 可動部の最新の状態・角度、前の記録から変わったところに ●）・状態の推移（日・週ごとの対象物の数の積み上げと
 // 平常との差）・変わった記録で見る。MIKAGE の core/obs/parts.py・part_stats.py（観測記録 ▸ 可動部の状態…）と同じ決まり。
 // DOM なし（単体テストが読む）。
@@ -189,6 +189,8 @@ export interface PartRec {
   thing: string;
   name: string;
   kind: string;
+  /** 記録の個体 ID（MEMBER_ID。列がなければなし）。 */
+  member?: string;
   t: number;
   values: PartValue[];
 }
@@ -233,10 +235,26 @@ export interface NowRow {
   values: Map<string, PartValue>;
   /** 前の記録からどう変わったか（可動部 ID → 閉→開）。 */
   changes: Map<string, string>;
+  /** この対象物にない可動部（個体の平面図にない）の ID。記録なしとは別。 */
+  lacks: Set<string>;
 }
 
+/** 記録の対象物が持つ可動部（個体の平面図が先。partsOf）。 */
+export type OwnParts = (o: PartRec) => PartDef[];
+
+/** defs のうち、その対象物にない可動部の ID（match と同じく ID か名前で）。 */
+export function lacking(o: PartRec, defs: PartDef[], own?: OwnParts): Set<string> {
+  if (!own) return new Set();
+  const has = own(o);
+  return new Set(defs.filter((d) => !has.some((h) => h.id === d.id || h.name === d.name)).map((d) => d.id));
+}
+
+/** 可動部 part を数える記録（その可動部のない対象物の記録は、値があるときだけ）。 */
+export const having = (recs: PartRec[], part: PartDef, own?: OwnParts) =>
+  own ? recs.filter((o) => match(o.values, [part]).size > 0 || !lacking(o, [part], own).size) : recs;
+
 /** いまの一覧（期間の中の対象物ごとの最後の記録。変わったかは期間の前の記録とも比べる）。名前の順。 */
-export function nowTable(recs: PartRec[], defs: PartDef[], start: number | null, end: number | null, turn = TURN): NowRow[] {
+export function nowTable(recs: PartRec[], defs: PartDef[], start: number | null, end: number | null, turn = TURN, own?: OwnParts): NowRow[] {
   const seen = recs.filter((o) => end === null || o.t <= end).sort(order);
   const latest = new Map<string, PartRec>();
   for (const o of seen) if (start === null || o.t >= start) latest.set(o.thing, o);
@@ -248,7 +266,9 @@ export function nowTable(recs: PartRec[], defs: PartDef[], start: number | null,
       const w = ch.get(`${o.i}\u0000${d.name}`);
       if (w) changes.set(d.id, w);
     }
-    out.push({ thing, name: o.name || o.object || "（名前なし）", rec: o, values: match(o.values, defs), changes });
+    const values = match(o.values, defs);
+    const lacks = new Set([...lacking(o, defs, own)].filter((id) => !values.has(id)));
+    out.push({ thing, name: o.name || o.object || "（名前なし）", rec: o, values, changes, lacks });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name, "ja", { numeric: true }) || (a.thing < b.thing ? -1 : 1));
 }
@@ -311,6 +331,17 @@ export function partBoard(recs: PartRec[], part: PartDef, unit: "day" | "week", 
 export interface PlanBook {
   /** 分類（「 > 」でつないだ道）→ 自分の平面図の可動部。 */
   plans: Map<string, PartDef[]>;
+  /** 既知の個体（分類体系の個体の表 TBL_TAXONOMY_MEMBER の行。1 つも自分の平面図がなければ空でよい）。 */
+  members?: PlanMember[];
+}
+/** 既知の個体。defs は自分の平面図（分類の写し）の可動部。null なら分類の平面図を使う。 */
+export interface PlanMember {
+  id: string;
+  /** 個体の分類の道。 */
+  path: string[];
+  name: string;
+  aliases: string[];
+  defs: PartDef[] | null;
 }
 const SPLIT = /\s*[>›＞]\s*/;
 export const kindPath = (kind: string) => String(kind ?? "").split(SPLIT).map((s) => s.trim()).filter(Boolean);
@@ -327,6 +358,80 @@ export function planAt(book: PlanBook, kind: string): { defs: PartDef[]; at: str
   return null;
 }
 
+/** 個体の名前を比べる形（全角・半角、大文字・小文字、空白の違いを見ない。MIKAGE の same_name）。 */
+export const sameName = (name: string) => String(name ?? "").normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+
+const byName = new WeakMap<PlanMember[], Map<string, { m: PlanMember; own: boolean }[]>>();
+function namesOf(members: PlanMember[]) {
+  let out = byName.get(members);
+  if (!out) {
+    byName.set(members, (out = new Map()));
+    for (const m of members) {
+      for (const [k, name] of [m.name, ...m.aliases].entries()) {
+        const key = sameName(name);
+        if (key) out.set(key, [...(out.get(key) ?? []), { m, own: k === 0 }]);
+      }
+    }
+  }
+  return out;
+}
+
+/** 記録の対象物の名前（別名も）・種別・個体 ID → 既知の個体（MIKAGE の MemberIds.find と同じ決まり。1 つに決まらなければ null）。 */
+export function memberOf(book: PlanBook, kind: string, name: string, memberId = ""): PlanMember | null {
+  const members = book.members ?? [];
+  let hits = sameName(name) ? namesOf(members).get(sameName(name)) ?? [] : [];
+  const known = memberId ? members.find((m) => m.id === memberId) ?? null : null;
+  if (known && hits.some((h) => h.m === known)) return known;
+  const path = kindKey(kindPath(kind));
+  if (path) hits = hits.filter((h) => under(kindKey(h.m.path), path) || under(path, kindKey(h.m.path)));
+  if (hits.some((h) => h.own)) hits = hits.filter((h) => h.own);
+  const exact = hits.filter((h) => kindKey(h.m.path) === path);
+  const found = new Set((exact.length ? exact : hits).map((h) => h.m));
+  if (found.size === 1) return [...found][0];
+  // 名前を変えたあとの記録は、個体 ID が指す個体
+  return found.size ? null : known;
+}
+
+/** 記録の対象物の平面図: 個体（名前・別名か個体 ID で）が自分の平面図を持てばそれ（member は個体名）、なければ分類の平面図（member は ""）。 */
+export function planFor(book: PlanBook, kind: string, name: string, memberId = ""): { defs: PartDef[]; at: string; member: string } | null {
+  if (!kindPath(kind).length) return null;
+  const m = book.members?.length ? memberOf(book, kind, name, memberId) : null;
+  if (m?.defs) return { defs: m.defs, at: kindKey(m.path), member: m.name };
+  const p = planAt(book, kind);
+  return p ? { ...p, member: "" } : null;
+}
+
+/** 記録の対象物が持つ可動部（個体の平面図が先）。 */
+export const partsOf = (book: PlanBook, o: PartRec): PartDef[] => planFor(book, o.kind, o.name, o.member)?.defs ?? [];
+
+/** いくつかの平面図の可動部を 1 つの並びに（ID か名前で 1 回ずつ。あとの平面図だけの状態・数値は足す。MIKAGE の joined_parts）。 */
+export function joinedParts(plans: PartDef[][]): PartDef[] {
+  const out: PartDef[] = [];
+  for (const p of plans.flat()) {
+    const i = out.findIndex((d) => d.id === p.id) >= 0 ? out.findIndex((d) => d.id === p.id) : out.findIndex((d) => d.name === p.name);
+    if (i < 0) {
+      out.push(p);
+      continue;
+    }
+    const had = out[i];
+    const more = p.states.filter((s) => !had.states.includes(s));
+    const colors = had.states.map((_s, k) => had.colors[k] ?? "");
+    out[i] = {
+      ...had,
+      ...(more.length ? { states: [...had.states, ...more], colors: [...colors, ...more.map((s) => colorOf(p, s))] } : {}),
+      ...(p.valueName && !had.valueName ? { valueName: p.valueName, valueUnit: p.valueUnit } : {}),
+    };
+  }
+  return out;
+}
+
+/** 分類 cls の対象物の可動部（記録するもの）: 分類の平面図のものと、同じ平面図を使う分類の個体だけが持つもの（MIKAGE の class_parts）。 */
+export function classParts(book: PlanBook, cls: string): PartDef[] {
+  const plan = planAt(book, cls);
+  const own = (book.members ?? []).filter((m) => m.defs && under(kindKey(m.path), cls) && planAt(book, kindKey(m.path))?.at === plan?.at);
+  return joinedParts([plan?.defs ?? [], ...own.map((m) => m.defs!)].map((defs) => defs.filter(records)));
+}
+
 /** 分類 kind（とその下）の記録か。 */
 export function under(kind: string, cls: string): boolean {
   const a = kindPath(kind);
@@ -334,12 +439,15 @@ export function under(kind: string, cls: string): boolean {
   return b.length > 0 && b.length <= a.length && b.every((x, i) => x === a[i]);
 }
 
-/** 記録のある分類のうち、平面図（記録する可動部）のあるもの。記録の多い順（[道, 記録の数]）。 */
-export function classesWithParts(book: PlanBook, recs: { kind: string }[]): [string, number][] {
+/** 記録のある分類のうち、平面図（記録する可動部）のあるもの。個体だけが平面図を持つ分類も。記録の多い順（[道, 記録の数]）。 */
+export function classesWithParts(book: PlanBook, recs: { kind: string; name?: string; member?: string }[]): [string, number][] {
   const counts = new Map<string, number>();
+  const has = new Map<string, boolean>();
   for (const r of recs) {
-    const p = planAt(book, r.kind);
-    if (p && p.defs.some(records)) counts.set(p.at, (counts.get(p.at) ?? 0) + 1);
+    const p = planAt(book, r.kind) ?? planFor(book, r.kind, r.name ?? "", r.member);
+    if (!p) continue;
+    if (!has.has(p.at)) has.set(p.at, classParts(book, p.at).length > 0);
+    if (has.get(p.at)) counts.set(p.at, (counts.get(p.at) ?? 0) + 1);
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ja"));
 }

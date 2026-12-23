@@ -11,8 +11,8 @@ import { msAt, timeText } from "../core/zone";
 import type { Panel } from "./model";
 import { type PartsUnit, type PartsView, PARTS_UNITS, PARTS_VIEWS, newParts } from "./obs-more";
 import {
-  type PartDef, type PartRec, type PartValue, UNSAID, UNSAID_COLOR, classesWithParts, colorOf, frontOf, angleText, nowTable, partBoard, partChanges, planAt, records,
-  under, valueText, valuesByRecord,
+  type OwnParts, type PartDef, type PartRec, type PartValue, TURN, UNSAID, UNSAID_COLOR, classParts, classesWithParts, colorOf, frontOf, angleText, having, nowTable, partBoard,
+  partChanges, partsOf, under, valueText, valuesByRecord,
 } from "./obs-parts";
 import { TONE_COLORS, toneOf } from "./obs-trend";
 import { pickRows, rangeNow, useObs } from "./ObsPanels";
@@ -44,17 +44,20 @@ export function PartsBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
     if (!b) return [];
     const ri = cols.record ? a.columns.indexOf(cols.record) : -1;
     const oi = cols.object ? a.columns.indexOf(cols.object) : -1;
+    const mi = cols.member ? a.columns.indexOf(cols.member) : -1;
     const qi = a.columns.findIndex((c) => /^(quantity|数量)$/i.test(c));
     const values = valuesByRecord(b.rows);
     return list.filter((o) => o.state === "在" && o.t !== null && !(qi >= 0 && Number(a.rows[o.i][qi]) >= 2)).map((o) => {
       const id = ri >= 0 ? String(a.rows[o.i][ri] ?? "").trim() : "";
       const object = oi >= 0 ? String(a.rows[o.i][oi] ?? "").trim() : "";
-      return { i: o.i, object, thing: object || `#${id || o.i}`, name: o.name, kind: o.kind, t: o.t!, values: values.get(id) ?? [] };
+      return { i: o.i, object, thing: object || `#${id || o.i}`, name: o.name, kind: o.kind, member: mi >= 0 ? String(a.rows[o.i][mi] ?? "").trim() : "", t: o.t!, values: values.get(id) ?? [] };
     });
   }, [b, list, a, cols]);
   const classes = useMemo(() => (b ? classesWithParts(b.plans, recs) : []), [b, recs]);
   const cls = kind ?? (spec.kind && classes.some(([k]) => k === spec.kind) ? spec.kind : classes[0]?.[0] ?? "");
-  const defs = useMemo((): PartDef[] => (b && cls ? (planAt(b.plans, cls)?.defs ?? []).filter(records) : []), [b, cls]);
+  const defs = useMemo((): PartDef[] => (b && cls ? classParts(b.plans, cls) : []), [b, cls]);
+  // 個体が自分の平面図を持つときだけ、対象物ごとの可動部を見る
+  const own = useMemo((): OwnParts | undefined => (b?.plans.members ? (o) => partsOf(b.plans, o) : undefined), [b]);
   const mine = useMemo(() => recs.filter((o) => under(o.kind, cls)), [recs, cls]);
   const v = view ?? spec.view;
   if (problem) return <Note className="m-auto text-center">{problem}</Note>;
@@ -73,15 +76,16 @@ export function PartsBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
           {PARTS_VIEWS.map(([k, l]) => <ToggleGroupItem key={k} value={k} className="h-6 px-2 text-xs">{l}</ToggleGroupItem>)}
         </ToggleGroup>
       </div>
-      {v === "now" ? <NowTable p={p} recs={mine} defs={defs} start={start} end={end} front={front} r={r} onPick={pick} />
-        : v === "trend" ? <Board recs={mine} defs={defs} part={partId ?? spec.part} setPart={setPartId} unit={unit ?? spec.unit} setUnit={setUnit} start={start} end={end} onPick={pick} />
+      {v === "now" ? <NowTable p={p} recs={mine} defs={defs} own={own} start={start} end={end} front={front} r={r} onPick={pick} />
+        : v === "trend" ? <Board recs={mine} defs={defs} own={own} part={partId ?? spec.part} setPart={setPartId} unit={unit ?? spec.unit} setUnit={setUnit} start={start} end={end} onPick={pick} />
           : <Changes p={p} recs={mine} defs={defs} start={start} end={end} r={r} onPick={pick} />}
     </div>
   );
 }
 
-function Chip({ d, v, front }: { d: PartDef; v: PartValue | undefined; front: string }) {
-  if (!v) return <span className="text-muted-foreground">—</span>;
+function Chip({ d, v, front, lacks }: { d: PartDef; v: PartValue | undefined; front: string; lacks?: boolean }) {
+  // MIKAGE の「可動部の状態」と同じ: 記録なしと、その対象物にない部品（—）を分ける
+  if (!v) return <span className="text-muted-foreground">{lacks ? "—" : UNSAID}</span>;
   const color = v.state ? colorOf(d, v.state) : undefined;
   return (
     <span className="inline-flex items-center gap-1 whitespace-nowrap">
@@ -91,10 +95,10 @@ function Chip({ d, v, front }: { d: PartDef; v: PartValue | undefined; front: st
   );
 }
 
-function NowTable({ p, recs, defs, start, end, front, r, onPick }: {
-  p: Panel; recs: PartRec[]; defs: PartDef[]; start: number | null; end: number | null; front: string; r?: st.PanelResult; onPick: (rows: number[], label: string, e: React.MouseEvent) => void;
+function NowTable({ p, recs, defs, own, start, end, front, r, onPick }: {
+  p: Panel; recs: PartRec[]; defs: PartDef[]; own?: OwnParts; start: number | null; end: number | null; front: string; r?: st.PanelResult; onPick: (rows: number[], label: string, e: React.MouseEvent) => void;
 }) {
-  const rows = useMemo(() => nowTable(recs, defs, start, end), [recs, defs, start, end]);
+  const rows = useMemo(() => nowTable(recs, defs, start, end, TURN, own), [recs, defs, own, start, end]);
   if (!rows.length) return <Note className="m-auto text-center">{p.empty || "期間の中にこの分類の記録なし"}</Note>;
   return (
     <div className="min-h-0 flex-1 overflow-auto rounded border">
@@ -115,9 +119,9 @@ function NowTable({ p, recs, defs, start, end, front, r, onPick }: {
               {defs.map((d) => {
                 const ch = x.changes.get(d.id);
                 return (
-                  <td key={d.id} className="border-b px-2 py-0.5" title={ch ? `前の記録から ${ch}` : undefined}>
+                  <td key={d.id} className="border-b px-2 py-0.5" title={ch ? `前の記録から ${ch}` : x.lacks.has(d.id) ? "この対象物にない部品（個体の平面図）" : undefined}>
                     <span className="inline-flex items-center gap-1">
-                      <Chip d={d} v={x.values.get(d.id)} front={front} />
+                      <Chip d={d} v={x.values.get(d.id)} front={front} lacks={x.lacks.has(d.id)} />
                       {ch ? <span className="partChanged text-destructive" aria-label={`変わった: ${ch}`}>●</span> : null}
                     </span>
                   </td>
@@ -131,12 +135,13 @@ function NowTable({ p, recs, defs, start, end, front, r, onPick }: {
   );
 }
 
-function Board({ recs, defs, part, setPart, unit, setUnit, start, end, onPick }: {
-  recs: PartRec[]; defs: PartDef[]; part: string; setPart: (id: string) => void; unit: PartsUnit; setUnit: (u: PartsUnit) => void;
+function Board({ recs: all, defs, own, part, setPart, unit, setUnit, start, end, onPick }: {
+  recs: PartRec[]; defs: PartDef[]; own?: OwnParts; part: string; setPart: (id: string) => void; unit: PartsUnit; setUnit: (u: PartsUnit) => void;
   start: number | null; end: number | null; onPick: (rows: number[], label: string, e: React.MouseEvent) => void;
 }) {
   const withStates = defs.filter((d) => d.states.length);
   const d = withStates.find((x) => x.id === part) ?? withStates[0] ?? defs[0];
+  const recs = useMemo(() => (d ? having(all, d, own) : all), [all, d, own]);
   const board = useMemo(() => (d ? partBoard(recs, d, unit, start, end) : null), [recs, d, unit, start, end]);
   if (!d || !board) return <Note className="m-auto text-center">状態のある可動部なし</Note>;
   const n = board.starts.length;

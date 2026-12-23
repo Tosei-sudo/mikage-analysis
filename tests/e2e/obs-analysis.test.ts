@@ -14,6 +14,7 @@ const MOCK_PORT = Number(process.env.MOCK_PORT || 8790);
 const REST = `http://127.0.0.1:${MOCK_PORT}/arcgis/rest/services`;
 const PARTS = `${REST}/Observations/FeatureServer/4`;
 const TAXONOMY = `${REST}/Observations/FeatureServer/1`;
+const MEMBERS = `${REST}/Observations/FeatureServer/3`;
 let browser: Browser;
 let page: Page;
 let server: ChildProcess;
@@ -79,6 +80,12 @@ const PLAN = JSON.stringify({ outline: [[0, 0], [300, 0], [300, 100], [0, 100]],
   { id: "hatch", name: "ハッチ", states: ["開", "閉"], at: [100, 20, 60, 60] },
   { id: "crane", name: "クレーン", shape: "turn", at: [220, 50, 60] },
 ] });
+/** 第三海洋丸だけの平面図（分類の写しから、クレーンをなくしてサイドランプを足したもの）。 */
+const OWN_PLAN = JSON.stringify({ outline: [[0, 0], [300, 0], [300, 100], [0, 100]], parts: [
+  { id: "hatch", name: "ハッチ", states: ["開", "閉"], at: [120, 20, 60, 60] },
+  { id: "side", name: "サイドランプ", states: ["開", "閉"], at: [60, 0, 30, 10] },
+] });
+const OWN_ID = "e2e-member-plan";
 let planRow: Feature | null = null;
 let addedParts: number[] = [];
 
@@ -86,6 +93,7 @@ async function seedParts() {
   planRow = (await rowsOf(TAXONOMY, "PATH = '船舶 > 貨物船'"))[0];
   expect(planRow).toBeTruthy();
   await edit(TAXONOMY, { updates: [{ attributes: { OBJECTID: planRow.attributes.OBJECTID, PART_PLAN: PLAN } }] });
+  await edit(MEMBERS, { adds: [{ attributes: { MEMBER_ID: OWN_ID, CLASS_PATH: "船舶 > 貨物船", MEMBER_NAME: "第三海洋丸", ALIASES: "", PART_PLAN: OWN_PLAN } }] });
   // ハッチ: 20 日目までは閉、そのあと開（あさひ丸は最後の記録でまた閉）。クレーン: あさひ丸の最後の記録で右 90°
   const seen = cargoSeen();
   const last1 = seen.filter((x) => x.k === 1).at(-1)!;
@@ -149,6 +157,8 @@ afterAll(async () => {
   await browser?.close();
   server?.kill();
   if (addedParts.length) await edit(PARTS, { deletes: addedParts });
+  const own = (await rowsOf(MEMBERS, `MEMBER_ID = '${OWN_ID}'`)).map((f) => Number(f.attributes.OBJECTID));
+  if (own.length) await edit(MEMBERS, { deletes: own });
   if (planRow) await edit(TAXONOMY, { updates: [{ attributes: { OBJECTID: planRow.attributes.OBJECTID, PART_PLAN: planRow.attributes.PART_PLAN ?? null } }] });
 });
 
@@ -231,6 +241,13 @@ describe("観測記録の分析のパネル（活動の推移・いつもと違�
     expect(rows.find((x) => x.includes("あさひ丸"))).toMatch(/閉/);
     expect(rows.find((x) => x.includes("第三海洋丸"))).toMatch(/開/);
     expect(await p.locator(".partsNow tbody tr", { hasText: "あさひ丸" }).locator(".partChanged").count()).toBeGreaterThanOrEqual(1);
+    // 第三海洋丸は自分の平面図: クレーンはない部品（—）、サイドランプはその個体だけ（ほかは —、言っていなければ記録なし）
+    const heads = (await p.locator(".partsNow thead th").allInnerTexts()).map((x) => x.trim());
+    expect(heads.slice(2)).toEqual(["ハッチ", "クレーン", "サイドランプ"]);
+    const cells = async (name: string) => (await p.locator(".partsNow tbody tr", { hasText: name }).locator("td").allInnerTexts()).slice(1).map((x) => x.trim());
+    expect((await cells("第三海洋丸")).slice(1)).toEqual(["—", "記録なし"]);
+    expect((await cells("あさひ丸"))[2]).toBe("—");
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
     await p.getByRole("radio", { name: "状態の推移" }).click();
     await p.locator(".partsBars").waitFor();
     expect(await p.locator(".partsTrends").innerText()).toContain("開");
