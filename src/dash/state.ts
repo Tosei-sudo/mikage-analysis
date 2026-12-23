@@ -306,7 +306,7 @@ export async function close(force = false): Promise<void> {
 }
 
 /** 新しいダッシュボード（保存するまで表にない）。 */
-export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLink[] = [], extra: Partial<Pick<Layout, "period">> & { title?: string; description?: string } = {}): void {
+export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLink[] = [], extra: Partial<Pick<Layout, "period" | "sky" | "refresh">> & { title?: string; description?: string } = {}): void {
   stopRuns();
   resetData();
   nextId = api.newDashId();
@@ -315,6 +315,8 @@ export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLi
   l.data = data;
   l.links = links;
   if (extra.period) l.period = extra.period;
+  if (extra.sky) l.sky = extra.sky;
+  if (extra.refresh) l.refresh = extra.refresh;
   batch(() => {
     item.value = { id: "", title: extra.title ?? "新しいダッシュボード", description: extra.description ?? "", owner: listing.peek()?.user ?? "", shared: true, revision: 0, updated: null, mine: true };
     layout.value = l;
@@ -339,7 +341,7 @@ export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLi
 
 /** テンプレートから作る（保存するまで表にない）。 */
 export function createFrom(m: Made): void {
-  create(m.panels, m.data, m.links, { period: m.period, title: m.title, description: m.description });
+  create(m.panels, m.data, m.links, { period: m.period, title: m.title, description: m.description, ...(m.sky ? { sky: [...m.sky] } : {}), ...(m.refresh ? { refresh: m.refresh } : {}) });
 }
 
 // ---- 問う ------------------------------------------------------------------------------------------

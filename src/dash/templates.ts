@@ -3,6 +3,7 @@
 import { SC } from "../core/schema.js";
 import { quoteName } from "../sql/text";
 import type { DataLink } from "./link";
+import type { SkyStep } from "../icons/sky";
 import type { LayerSpec } from "../map/spec";
 import {
   type BuildSpec, type CellRule, type DataDef, type Map3dOpts, type MapLayer, type Panel, type PanelKind, DEFAULT_SIZE, builtPanel, defaultLink, newGauge, newList, newSelector, selectorSql,
@@ -26,6 +27,10 @@ export interface Made {
   links: DataLink[];
   panels: Panel[];
   period: string;
+  /** 天気アイコンの段（なしは、はじめの段）。 */
+  sky?: readonly SkyStep[];
+  /** 自動更新（分）。 */
+  refresh?: number;
 }
 
 export interface Template {

@@ -1,5 +1,5 @@
 // 天気アイコン: SQL の関数 CLOUD_COVER（地点の雲量）・CLOUD_ICON（段の文字）。「パネルを追加」の表と地図、「設定…」の段・絵・自分の画像、
-// リスト・詳細・文字のパネル、「SQL」の画面。雲量の予報は模擬の NOAA GFS（noaa.ts）: 日本時間の日ごとに 10・40・70・95 % を順に、
+// リスト・詳細・文字のパネル、「SQL」の画面、テンプレート「天気ボード」。雲量の予報は模擬の NOAA GFS（noaa.ts）: 日本時間の日ごとに 10・40・70・95 % を順に、
 // 西半球は 0 %。
 import { spawn, type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -181,6 +181,44 @@ describe("天気アイコン", () => {
     await expect.poll(() => pics(table).count()).toBe(0);
     expect((await rowsOf(table))[0].slice(1, 8)).toEqual(week.map((d) => EMOJI[coverOn(d)]));
     expect(await page.evaluate(() => (window as Any).__analysis.dash.layout.value.sky ?? null)).toBeNull();
+  });
+
+  it("テンプレート「天気ボード」: 天気の絵で並び、行を押すと地図は寄らずにほかの表・グラフがその地域に", async () => {
+    await page.evaluate(() => (window as Any).__analysis.dash.close(true));
+    await page.click("#dashTemplates");
+    await page.click(".dashTemplate[data-template=weather]");
+    await page.waitForSelector("section[data-panel=t4]", { timeout: 60_000 });
+    await settled();
+    const errorsOf = await page.evaluate(() => Object.values((window as Any).__analysis.dash.results.value).map((r: Any) => r.error).filter(Boolean));
+    expect(errorsOf).toEqual([]);
+    expect(await page.evaluate(() => { const l = (window as Any).__analysis.dash.layout.value; return [l.refresh, l.sky.length]; })).toEqual([30, 4]);
+    const rows = await rowsOf("t4");
+    expect(rows.length).toBeGreaterThan(1);
+    for (const r of rows) expect(r.slice(1, 8)).toEqual(week.map((d) => `${EMOJI[coverOn(d)]} ${coverOn(d)}%`));
+    await expect.poll(() => pics("t4").count()).toBe(rows.length * 7);
+    // 絵の分も列の幅に入る（数字が切れない）
+    expect(await page.locator("section[data-panel=t4] tbody td, section[data-panel=t7] tbody td").evaluateAll((list) => list.filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.textContent))).toEqual([]);
+    // 雲の動きは同じ地図に、今日の天気のアイコンは凡例にも
+    await page.waitForSelector("section[data-panel=t3] .cloudTime[data-drawn='1']", { timeout: 60_000 });
+    await page.locator("section[data-panel=t2] .mapLegend .skyKey").waitFor({ timeout: 20_000 });
+    const clear = week.find((d) => coverOn(d) === 10)!;
+    const day = new Date(clear * 24 * HOUR);
+    expect((await rowsOf("t7"))[0][1]).toBe(`${day.getUTCMonth() + 1}/${day.getUTCDate()}（${"日月火水木金土"[day.getUTCDay()]}） ☀️ 10%`);
+    // 地図を引いておき、縮尺の線の文字で、押しても寄らないことを見る
+    const scale = () => page.locator("section[data-panel=t2] .ol-scale-line").innerText();
+    for (let i = 0; i < 4; i++) {
+      await page.locator("section[data-panel=t2] .ol-zoom-out").click();
+      await page.waitForTimeout(400);
+    }
+    const before = await scale();
+    expect(before).toMatch(/\d+ km/);
+    await page.locator("section[data-panel=t4] tbody tr", { hasText: String(rows[0][0]) }).first().click();
+    await expect.poll(async () => (await rowsOf("t7")).length).toBe(1);
+    expect((await rowsOf("t4")).length).toBe(rows.length);
+    await page.waitForTimeout(800);
+    expect(await scale()).toBe(before);
+    await page.getByText("今日・明日（3 時間ごと）").first().click();
+    await expect.poll(async () => (await rowsOf("t5"))[0]?.[1]).toBe(`${EMOJI[coverOn(today)]} ${coverOn(today)}%`);
   });
 
   it("予報に届かなければ理由を出し、値は NULL", async () => {

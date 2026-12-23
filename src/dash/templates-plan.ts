@@ -141,12 +141,14 @@ export function interestData(r: Resolver): DataDef {
 /** 天気の表の日数（今日から）。 */
 export const SKY_DAYS = 7;
 const DAY_NAMES = ["今日", "明日", "明後日"];
+/** 天気の表の日の見出し（今日から n 日後）。 */
+export const dayName = (n: number) => DAY_NAMES[n] ?? `${n} 日後`;
 const dayAfter = (n: number) => (n ? `DATE(NOW(), '+${n} day')` : "DATE(NOW())");
 const areaName = (r: Resolver) => `${q(r.col(AREA, "name"))} AS "地名"`;
 
 /** 関心地域ごとの、今日から SKY_DAYS 日の天気アイコン（1 地域 1 行。日中の雲量の平均から）。 */
 export function skyTable(r: Resolver, id: string, data: string, at: At): Panel {
-  const days = Array.from({ length: SKY_DAYS }, (_x, n) => `CLOUD_ICON(CLOUD_COVER("SHAPE", ${dayAfter(n)})) AS "${DAY_NAMES[n] ?? `${n} 日後`}"`);
+  const days = Array.from({ length: SKY_DAYS }, (_x, n) => `CLOUD_ICON(CLOUD_COVER("SHAPE", ${dayAfter(n)})) AS "${dayName(n)}"`);
   return panel(id, "table", "関心地域の天気", at, {
     data, text: `SELECT ${areaName(r)},\n  ${days.join(",\n  ")},\n  ${q(r.col(AREA, "id"))}\nFROM ${q(data)} ORDER BY 1`,
     empty: "関心地域なし", note: "その地点の日中（9・12・15 時）の雲量の予報の平均を、段ごとのアイコンに（段とアイコンは「設定…」の「天気アイコン」）。雨・雪は見分けない",

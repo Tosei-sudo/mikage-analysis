@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { cellText } from "../sql/csv";
 import { fmtNum } from "../ui/sql/chart-model";
 import type { Look } from "./script";
-import { SkyText } from "./SkyText";
+import { PIC_EM, SkyText, skyParts } from "./SkyText";
 
 const features = tableFeatures({ rowSortingFeature, sortedRowModel: createSortedRowModel() });
 type Row = SqlValue[];
@@ -48,6 +48,14 @@ function textWidth(text: string, font: string): number {
   return ruler.measureText(text).width;
 }
 
+/** 本文の文字の大きさ（px）。 */
+const TEXT_PX = 12;
+/** マスの中身の幅（px）。天気アイコンを絵で出す所は、絵の幅で。 */
+function cellWidth(text: string, font: string): number {
+  const parts = skyParts(text);
+  return parts ? parts.reduce((w, x) => w + (typeof x === "string" ? textWidth(x, font) : PIC_EM * TEXT_PX), 0) : textWidth(text, font);
+}
+
 /**
  * 列の幅（px）: 見出しと、全体の行（絞り込む前。多いときは間引いて）の中身の広いほうで決める。
  * 見えている行だけで決めると、スクロール・絞り込みのたびに幅が変わるため。DOM なし（font は呼ぶ側が渡す）。
@@ -60,7 +68,7 @@ export function columnWidths(columns: string[], rows: SqlValue[][], shown: numbe
       const t = show(rows[r][i]);
       // 長い文字は上限を超えるので、測らずに上限に
       if (t.length > 120) { w = MAX_W; break; }
-      if (t) w = Math.max(w, textWidth(t, font.normal));
+      if (t) w = Math.max(w, cellWidth(t, font.normal));
     }
     return Math.round(Math.min(MAX_W, Math.max(MIN_W, w + CELL_PAD)));
   });
@@ -103,7 +111,7 @@ export function TablePanel({ columns, rows, widthRows, marked, clickable, onPick
     const el = scroller.current ?? document.body;
     const cs = getComputedStyle(el);
     const family = cs.fontFamily || "sans-serif";
-    const got = columnWidths(columns, measureRows, shown, { normal: `12px ${family}`, bold: `600 12px ${family}` });
+    const got = columnWidths(columns, measureRows, shown, { normal: `${TEXT_PX}px ${family}`, bold: `600 ${TEXT_PX}px ${family}` });
     const before = kept.current.names === names ? kept.current.widths : [];
     const out = got.map((w, i) => Math.max(w, before[i] ?? 0));
     kept.current = { names, widths: out };

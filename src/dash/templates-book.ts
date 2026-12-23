@@ -8,12 +8,13 @@ import { Resolver, TEMPLATES, type TableInfo, type Template } from "./templates"
 import { OBS_TEMPLATES } from "./templates-obs";
 import { QUALITY_TEMPLATES } from "./templates-quality";
 import { PLAN_TEMPLATES } from "./templates-plan";
+import { WEATHER_TEMPLATES } from "./templates-weather";
 import { WORK_TEMPLATES } from "./templates-work";
 
 export type TemplateGroup = "work" | "plan" | "obs" | "quality";
 /** 見出し（この順）。 */
 export const TEMPLATE_GROUPS: [TemplateGroup, string, string][] = [
-  ["work", "現場の作業", "毎日の判読・確認・当直"], ["plan", "撮像計画", "依頼・予定・上限・衛星"],
+  ["work", "現場の作業", "毎日の判読・確認・当直"], ["plan", "撮像計画", "依頼・予定・上限・衛星・天気"],
   ["obs", "観測と分析", "記録・個体・地名の動き"], ["quality", "品質と報告", "評価・精度・使われ方・まとめ"],
 ];
 
@@ -29,7 +30,7 @@ const first = (g: TemplateGroup) => FIRST[g].map((id) => TEMPLATES.find((t) => t
 /** 見出しごとのテンプレート。 */
 export const TEMPLATE_BOOK: Record<TemplateGroup, Template[]> = {
   work: [...WORK_TEMPLATES, ...first("work")],
-  plan: [...PLAN_TEMPLATES, ...first("plan")],
+  plan: [...PLAN_TEMPLATES, ...WEATHER_TEMPLATES, ...first("plan")],
   obs: [...OBS_TEMPLATES, ...first("obs")],
   quality: [...QUALITY_TEMPLATES, ...first("quality")],
 };
