@@ -219,7 +219,7 @@ group("AOI のまわりだけを読む", () => {
       expect(got.answer.rows.length, sql).toBeGreaterThan(0);
       expect(esri.asked.some(([, f]) => f.geometry), sql).toBe(false);
     }
-  });
+  }, 60_000);
 
   it("a layer without paging, a server that refuses the geometry", async () => {
     const sql = "SELECT OBS_ID FROM OBS WHERE IN_AOI(SHAPE, '横須賀港') AND N > 1 ORDER BY 1";

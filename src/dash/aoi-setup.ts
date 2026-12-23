@@ -1,13 +1,13 @@
 // AOI の名前（IN_AOI・「AOI を選択」）のもとを読む: 共有の関心地域・リスト（基礎情報 masters.ts と同じ読み方）と、個人の関心地域・地点
 // （MIKAGE から開いていれば MIKAGE の入力の窓口の一覧、なければ表の自分の行。どちらも読むだけ）。main.ts が 1 度読む。
 import { signal } from "@preact/signals-react";
-import { mikage, windowJson } from "../core/mikage";
+import { mikage } from "../core/mikage";
 import { type AoiFinder, setAoiFinder, setAoiLoader } from "../sql/aoi";
 import { esriWkt } from "../sql/esri-read";
 import { quoteName, sqlQuote } from "../sql/text";
 import * as sql from "../ui/sql/state";
 import { type OwnPlace, aoiFinder } from "./aoi-book";
-import { written } from "./input-api";
+import { inputCall, written } from "./input-api";
 import * as masters from "./masters";
 import { me } from "./places";
 
@@ -24,7 +24,7 @@ let loading: Promise<void> | null = null;
 
 /** MIKAGE の「個人の関心地域・地点」の一覧（dash/inputs/Interests.tsx と同じ窓口）。 */
 async function ownOfMikage(): Promise<OwnPlace[]> {
-  const v = await windowJson<{ items?: { id: string; kind: string; name: string; point?: [number, number]; rings?: number[][][] }[] }>("mikage/input/interests/list", {}, (m) => new Error(m));
+  const v = await inputCall<{ items?: { id: string; kind: string; name: string; point?: [number, number]; rings?: number[][][] }[] }>("interests", "list");
   return (v?.items ?? []).map((x) => ({
     id: x.id, name: x.name, kind: x.kind === "point" ? "point" as const : "area" as const, wkt: esriWkt(x.point ? { x: x.point[0], y: x.point[1] } : { rings: x.rings ?? [] }) ?? "",
   }));
