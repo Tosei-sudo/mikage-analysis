@@ -77,8 +77,13 @@ import { FunnelItem, TimelineMenu } from "./TimelineMenu";
 import { secretStep } from "./roulette";
 import { LookPane } from "./LookPane"; // 大きさと見た目
 import { PanelTalk, PanelTalkItem, TalkButtons, TalkPane, VersionBar } from "./TalkPane"; // コメントと変更履歴
+import { EditingBadge, MergeDialog, TogetherBar } from "./MergeDialog"; // 同時の編集
 import { PeopleBadge, ShareButtons, ShareDialog } from "./ShareDialog"; // チームでの共有
 import { canSave } from "./sharing";
+import { DraftBadge, DraftSwitch, NewerBar, PanelMark, ReviewBar, ReviewDialog, ReviewPane, markRing } from "./ReviewPane"; // 承認してから公開
+import { homeId, viaDraft } from "./review";
+import { askedCount } from "./review-state";
+import { shownPane } from "./talk-state";
 import { ImpactView } from "./ImpactView"; // 影響範囲
 import { openImpact, opened as impactOpen } from "./impact-state";
 import { ROUND_PX, boardShown, panelShown, plainBody, textVars, type Shown } from "./look";
@@ -132,9 +137,9 @@ function List() {
   const pr = prefs.value;
   const tab = st.listTab.value;
   const empty = tab === "shared" ? "共有されたダッシュボードなし（作成者が「共有…」で自分かチームを選ぶと、ここに表示）" : tab === "mine" ? "自分のダッシュボードなし。「新しいダッシュボード」「テンプレートから」か、SQL の結果の「ダッシュボードに追加」で作成"
-    : tab === "fav" ? "お気に入りなし（一覧の ☆ で追加）" : tab === "recent" ? "最近開いたものなし" : "ダッシュボードなし";
+    : tab === "asked" ? "公開の申請なし" : tab === "fav" ? "お気に入りなし（一覧の ☆ で追加）" : tab === "recent" ? "最近開いたものなし" : "ダッシュボードなし";
   return (
-    <div className="dashList mx-auto flex w-full max-w-5xl flex-col gap-3 overflow-auto p-4">
+    <div className="dashList mx-auto flex w-full max-w-6xl flex-col gap-3 overflow-auto p-4">
       <Bar>
         <h2 className="mr-2 text-base font-semibold">ダッシュボード</h2>
         <Tabs value={tab} onValueChange={(v) => { st.listTab.value = v as st.ListTab; }}>
@@ -144,6 +149,7 @@ function List() {
             <TabsTrigger value="all" className="px-3">全員の</TabsTrigger>
             <TabsTrigger value="fav" className="px-3">お気に入り</TabsTrigger>
             <TabsTrigger value="recent" className="px-3">最近</TabsTrigger>
+            {askedCount.value || tab === "asked" ? <TabsTrigger value="asked" className="px-3">公開の申請 {askedCount.value}</TabsTrigger> : null}
           </TabsList>
         </Tabs>
         <span className="flex-1" />
@@ -166,13 +172,14 @@ function List() {
           return (
             <li key={it.id} className="relative">
               <button type="button" className="dashItem flex h-full w-full flex-col gap-1 rounded-lg border bg-card p-3 pr-16 text-left shadow-xs transition-colors hover:border-primary/50 hover:bg-accent/40"
-                onClick={() => void st.open(it.id)}>
+                onClick={() => void st.open(tab === "asked" && it.draft ? it.draft.id : it.id)}>
                 <span className="font-semibold">{it.title}</span>
                 {it.description ? <span className="line-clamp-2 text-xs text-muted-foreground">{it.description}</span> : null}
                 <span className="mt-auto flex flex-wrap items-center gap-1.5 pt-1 text-xs text-muted-foreground">
                   <span>{it.owner || "作成者不明"}</span>
                   {it.updated ? <span>· {when(it.updated)}</span> : null}
                   <PeopleBadge it={it} />
+                  <DraftBadge it={it} />
                   {home ? <Badge variant="secondary">開いたときに出す</Badge> : null}
                 </span>
               </button>
@@ -484,7 +491,7 @@ function PanelBox({ p, geo, sizing, dark, onGrab }: { p: Panel; geo: Geo; sizing
       onPointerDownCapture={editing ? () => st.chooseLook(shown.id) : undefined}
       className={cn("dashPanel group/panel relative flex min-h-0 min-w-0 shrink-0 flex-col rounded-lg border bg-card shadow-xs", editing && (chosen ? "ring-2 ring-primary" : "ring-1 ring-primary/20"),
         alert === "bad" ? "border-destructive ring-2 ring-destructive/70" : alert === "warn" ? "border-amber-400 ring-2 ring-amber-400/80" : "",
-        !s.frame && !alert && "border-transparent shadow-none", s.own && (s.dark ? "dark text-foreground" : "lookLight text-foreground"),
+        !s.frame && !alert && "border-transparent shadow-none", markRing(tabs), s.own && (s.dark ? "dark text-foreground" : "lookLight text-foreground"),
         big && "dashBig fixed inset-6 z-40 shadow-lg")} style={{ ...shownStyle(s), ...style }}>
       <header data-screen-only={bare || undefined} style={s.head === 1 || bare ? undefined : { height: 32 * s.head, ...headVars(s.head) }}
         className={cn("flex h-8 shrink-0 items-center gap-1.5 px-2.5 select-none", shown.kind === "cross" && !bare && "@container/head", editing && !big && "cursor-move touch-none",
@@ -511,6 +518,7 @@ function PanelBox({ p, geo, sizing, dark, onGrab }: { p: Panel; geo: Geo; sizing
         {r?.base ? <span className="linkState text-[11px] font-medium text-primary" title="ほかのパネルの選択・地図の範囲で絞り込み中（薄い色は全体）">絞り込み中</span> : null}
         {r?.state === "running" ? <Spinner className="size-3.5" /> : null}
         {shown.kind === "cross" ? <CrossSwitch p={shown} /> : null}
+        <PanelMark p={shown} />
         <PanelTalk p={shown} />
         {big ? <Button variant="ghost" size="icon-xs" aria-label="元の大きさに戻す" title="元の大きさに戻す（Esc）" onClick={() => { st.maximized.value = null; }}><Minimize2Icon /></Button> : null}
         <PanelMenu p={shown} />
@@ -682,6 +690,8 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
   const editing = st.editing.value;
   const ro = st.readOnly.value;
   const writing = st.writing.value;
+  // 確認用と公開中の切り替えを出すときは、狭い画面では更新の時刻と作成者を隠して、題の幅を残す
+  const both = !editing && Boolean(it.draftOf || it.draft);
   const satCatalog = tables.value.some((t) => t.kind === "TBL_SATELLITE");
   const imgCatalog = tables.value.some((t) => t.kind === "TBL_IMAGE_CATALOG");
   return (
@@ -689,7 +699,11 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
       {full ? null : <Button variant="ghost" size="sm" onClick={() => void st.close()} aria-label="一覧に戻る"><ArrowLeftIcon />一覧</Button>}
       <BackButton />
       <div className="min-w-0 flex-1">
-        <h2 id="dashTitle" className="overflow-hidden text-base font-semibold text-ellipsis whitespace-nowrap">{head.title}{st.dirty.value ? " *" : ""}</h2>
+        <div className={cn("flex items-center gap-x-2", !both && "flex-wrap")}>
+          <h2 id="dashTitle" className="min-w-0 max-w-full overflow-hidden text-base font-semibold text-ellipsis whitespace-nowrap">{head.title}{st.dirty.value ? " *" : ""}</h2>
+          <DraftSwitch />
+          <EditingBadge />
+        </div>
         {head.description ? <div className="overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground">{head.description}</div> : null}
       </div>
       {editing ? (
@@ -819,7 +833,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
             <DropdownMenuContent align="end">
               <DropdownMenuItem id="dashMetrics" onSelect={() => { metricsOpen.value = true; }}>指標…（計算した値に名前）</DropdownMenuItem>
               <DropdownMenuItem id="dashAlerts" onSelect={() => { alertsOpen.value = true; }}>知らせ…（しきい値）</DropdownMenuItem>
-              {it.id && it.mine ? (
+              {it.id && it.mine && !it.draftOf ? (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem variant="destructive" onSelect={() => void st.removeNow()}>削除…</DropdownMenuItem>
@@ -834,7 +848,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
         </>
       ) : (
         <>
-          {st.lastRun.value ? <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">{when(st.lastRun.value)} 更新</span> : null}
+          {st.lastRun.value ? <span className={cn("shrink-0 text-xs whitespace-nowrap text-muted-foreground", both && "max-[1359px]:hidden")}>{when(st.lastRun.value)} 更新</span> : null}
           <label className="inline-flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground" title="この画面を出している間だけ（保存すると、開いたときの既定に）">
             自動更新
             <NativeSelect size="sm" value={String(st.layout.value.refresh)} aria-label="自動更新"
@@ -842,22 +856,22 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
               {REFRESH_MINUTES.map((m) => <NativeSelectOption key={m} value={String(m)}>{m ? `${m} 分ごと` : "なし"}</NativeSelectOption>)}
             </NativeSelect>
           </label>
-          <Button variant="outline" size="sm" onClick={() => st.runAll()}><RefreshCwIcon />更新</Button>
+          <Button variant="outline" size="sm" onClick={() => st.runAll()} title={st.lastRun.value ? `${when(st.lastRun.value)} 更新` : undefined}><RefreshCwIcon />更新</Button>
           {it.id ? <ShareButtons /> : null}
           <ExportMenu />
           {!ro && it.id ? <Button id="dashCopy" variant="outline" size="sm" disabled={Boolean(writing)} onClick={() => void st.duplicate()} title="自分のダッシュボードとして保存">{writing === "copy" ? <><Spinner />複製中…</> : <><CopyIcon />複製</>}</Button> : null}
-          {st.canEdit.value ? <Button id="dashEdit" variant="outline" size="sm" disabled={Boolean(writing)} onClick={() => st.startEdit()}><PencilIcon />編集</Button> : null}
-          {!ro && !it.mine && it.id ? <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title={canSave(it) ? "「編集できる」で共有されたダッシュボード（共有の相手の変更と削除は作成者のみ）" : "作成者と「編集できる」相手以外は変更不可。「複製」で自分のものに"}>{it.owner} 作成</span> : null}
+          {st.canEdit.value ? <Button id="dashEdit" variant="outline" size="sm" disabled={Boolean(writing)} onClick={() => void st.startEdit()} title={it.id && viaDraft(it) ? "保存は確認用に。承認されると公開" : undefined}><PencilIcon />編集</Button> : null}
+          {!ro && !it.mine && it.id ? <span className={cn("shrink-0 text-xs whitespace-nowrap text-muted-foreground", both && "max-[1359px]:hidden")} title={canSave(it) ? "「編集できる」で共有されたダッシュボード（共有の相手の変更と削除は作成者のみ）" : "作成者と「編集できる」相手以外は変更不可。「複製」で自分のものに"}>{it.owner} 作成</span> : null}
         </>
       )}
       <TalkButtons />
       {it.id || editing ? <BookmarksMenu /> : null}
       {it.id && !editing ? (
         <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="このダッシュボードの好み"><StarIcon className={cn(prefs.value.fav.includes(it.id) && "fill-amber-400 text-amber-500")} /></Button></DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="このダッシュボードの好み"><StarIcon className={cn(prefs.value.fav.includes(homeId(it)) && "fill-amber-400 text-amber-500")} /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => toggleFav(it.id)}>{prefs.value.fav.includes(it.id) ? "お気に入りから外す" : "お気に入りに追加"}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => toggleHome(it.id)}>{prefs.value.home === it.id ? "開いたときに出すのをやめる" : "ダッシュボードの画面を開いたときに、これを出す"}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => toggleFav(homeId(it))}>{prefs.value.fav.includes(homeId(it)) ? "お気に入りから外す" : "お気に入りに追加"}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => toggleHome(homeId(it))}>{prefs.value.home === homeId(it) ? "開いたときに出すのをやめる" : "ダッシュボードの画面を開いたときに、これを出す"}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
@@ -1022,6 +1036,9 @@ function Board() {
       {st.maximized.value ? <div role="presentation" className="fixed inset-0 z-30 bg-background/80 backdrop-blur-[1px]" onClick={() => { st.maximized.value = null; }} /> : null}
       <Toolbar full={full} toggleFull={toggleFull} />
       <VersionBar />
+      <TogetherBar />
+      <ReviewBar />
+      <NewerBar />
       <AlertBanner />
       <PeriodBar />
       <TimeBar />
@@ -1039,7 +1056,7 @@ function Board() {
             </Note>
           )}
         </div>
-        {st.editing.value && st.lookOpen.value ? <LookPane /> : <TalkPane />}
+        {st.editing.value && st.lookOpen.value ? <LookPane /> : shownPane.value === "review" ? <ReviewPane /> : <TalkPane />}
       </div>
     </div>
   );
@@ -1055,6 +1072,7 @@ export function DashView() {
       <OverlayAddDialog />
       <SettingsDialog />
       <ShareDialog />
+      <ReviewDialog />
       <DataDialog />
       <AddDialog />
       <DataViewDialog />
@@ -1070,6 +1088,7 @@ export function DashView() {
       <MetricsDialog />
       <AlertsDialog />
       <SharedPickDialog />
+      <MergeDialog body={(p, a) => <KindBody p={p} a={a} r={{ state: "done", answer: a }} />} />
     </div>
   );
 }

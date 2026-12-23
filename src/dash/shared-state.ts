@@ -130,7 +130,10 @@ const leaving = async (): Promise<boolean> => !changed.peek() || st.sure("共通
 export async function openPage(id = "", show: "form" | "history" | "clashes" = "form"): Promise<void> {
   pageOpen.value = true;
   void loadBoards();
+  const was = draft.peek();
   await readBook(0);
+  // 読み直す間に、前に読んだ一覧から選んだ・足し始めた（その人の選んだものを残す）・閉じた
+  if (!pageOpen.peek() || draft.peek() !== was) return;
   const first = items.peek().find((x) => x.id === id) ?? usable(items.peek(), "metric")[0] ?? items.peek()[0];
   put(first);
   if (show !== "form") await showTab(show);

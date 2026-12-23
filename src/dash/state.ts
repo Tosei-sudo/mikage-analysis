@@ -24,8 +24,9 @@ import {
 } from "./model";
 import { type CrossShow, crossDims, crossLabel, crossWhere, newCross } from "./cross";
 import { type BoardLook, type PanelLook, lookOf, withPreset } from "./look";
-import { type Past, changesText, describeChanges } from "./revisions";
+import { type Past, type Version, NO_CHANGES, changesText, describeChanges, same } from "./revisions";
 import { type Member, canSave, sharedWithMe } from "./sharing";
+import { type Publishing, backToPublished, homeId, isAsked, newDraft, viaDraft } from "./review";
 import { isObsData } from "./obs";
 import type { KeptQuery } from "../sql/plan";
 import { isEmpty, selectorFromText, selectorKey, rangeOf, selectorLabel, selectorText, selectorValues, selectorWhere, selectorWithin, selectorZone } from "./selector";
@@ -99,7 +100,7 @@ const DISCARD = "編集中の変更を破棄";
 export const listing = signal<api.Listing | null>(null);
 export const listError = signal("");
 export const listBusy = signal(false);
-export type ListTab = "mine" | "shared" | "all" | "fav" | "recent";
+export type ListTab = "mine" | "shared" | "all" | "fav" | "recent" | "asked";
 export const listTab = signal<ListTab>("mine");
 
 /** 開いているダッシュボード（新しく作っているときは id が ""）。 */
@@ -169,13 +170,13 @@ export const undoState = signal({ undo: 0, redo: 0 });
 // ---- 書き込みを待つ ----------------------------------------------------------------------------------
 
 /** MIKAGE に頼んで答えを待っている書き込み（"" はなし）。 */
-export type Writing = "" | "save" | "copy" | "delete" | "add" | "share";
+export type Writing = "" | "save" | "copy" | "delete" | "add" | "share" | "review";
 export const writing = signal<Writing>("");
 /** 保存・削除の答えを待つ間（編集を止める。待つ間の変更が保存した構成で消えないように）。 */
 export const locked = computed(() => writing.value === "save" || writing.value === "delete");
 
 /** 書き込みは 1 つずつ（待つ間にもう一度押しても頼まない。新しいダッシュボードが重複しないように）。 */
-async function alone<T>(what: Exclude<Writing, "">, work: () => Promise<T>): Promise<T | undefined> {
+export async function alone<T>(what: Exclude<Writing, "">, work: () => Promise<T>): Promise<T | undefined> {
   if (writing.peek()) return undefined;
   writing.value = what;
   try {
@@ -203,6 +204,8 @@ let store = new DataStore();
 export const dataStore = () => store;
 
 export const readOnly = computed(() => listing.value?.readOnly ?? true);
+/** 入力の部品は表示だけにするか（大画面用・公開前の確認用）。 */
+export const showOnly = computed(() => layout.value.use === "wall" || Boolean(item.value?.draftOf));
 export const canEdit = computed(() => !readOnly.value && !viewing.value && Boolean(item.value) && (item.value!.id === "" || canSave(item.value!)));
 export const params = computed(() => paramsOf(layout.value.panels, layout.value.params));
 /** IN_AOI の並びに使う :名前（値の横に「AOI を選択」）。 */
@@ -229,10 +232,13 @@ export async function loadList(): Promise<void> {
 
 // ---- 開く ------------------------------------------------------------------------------------------
 
+/** アドレス・リンクの ID（まだ保存していない確認用は、公開中のもの）。 */
+const linkIdOf = (it: DashItem): string => (it.revision ? it.id : homeId(it));
+
 /** アドレスを今のダッシュボードと値に合わせる（開き直すと同じものが出る）。 */
 function syncHash(): void {
   const it = item.peek();
-  const want = it?.id ? hashOf(it.id, values.peek()) : "";
+  const want = it?.id ? hashOf(linkIdOf(it), values.peek()) : "";
   const now = location.hash;
   if (currentView.peek() !== "dashboard") return;
   if (want && now !== want) history.replaceState(null, "", want);
@@ -284,7 +290,7 @@ function show(it: DashItem, given: Record<string, string>, found: string[], vers
 }
 
 /** 開く（values は URL の ?名前=値）。 */
-export async function open(id: string, given: Record<string, string> = {}): Promise<void> {
+export async function open(id: string, given: Record<string, string> = {}, keep: Bookmark | null = null): Promise<void> {
   if (editing.peek() && dirty.peek() && !(await sure("ダッシュボードを開く", "保存していない変更あり。破棄して開く", DISCARD, true))) return;
   stopRuns();
   opening.value = true;
@@ -294,20 +300,42 @@ export async function open(id: string, given: Record<string, string> = {}): Prom
     const found: string[] = [];
     const it = await api.one(id, found);
     if (it.layout && isLinked(it.layout)) await readBook();
+    // 待つ間に編集を始めた（同じダッシュボードの別の版を開くとき）: 編集中のものを残す
+    if (keep && editing.peek()) return;
     nextId = api.newDashId();
     show(it, given, found);
-    splashOpen.value = Boolean(layout.peek().splash?.trim());
-    touch(it.id);
+    splashOpen.value = !keep && Boolean(layout.peek().splash?.trim());
+    touch(homeId(it));
+    if (keep) applyBookmark(keep, false);
     const mark = given[MARK_KEY] && !params.peek().some((x) => x.name === MARK_KEY) ? layout.peek().bookmarks?.find((b) => b.name === given[MARK_KEY]) : undefined;
     if (mark) applyBookmark(mark, false);
     syncHash();
     runAll();
   } catch (e) {
+    // 見ているものの別の版を開けない: 今のものを出したまま
+    if (keep && item.peek()) {
+      status(`開けない: ${(e as Error).message}`, "bad", true);
+      runAll();
+      return;
+    }
     openError.value = (e as Error).message;
     item.value = null;
   } finally {
     opening.value = false;
   }
+}
+
+/** 同じダッシュボードの公開中・確認用・新しい版を、今の期間・条件の値・選択・タブのまま開く。開けたら true。 */
+export async function openSame(id: string): Promise<boolean> {
+  const was = item.peek();
+  const tabs = activeTab.peek();
+  const big = maximized.peek();
+  await open(id, {}, bookmarkNow(""));
+  if (item.peek()?.id !== id || item.peek() === was) return false;
+  const here = new Set(layout.peek().panels.map((p) => p.id));
+  activeTab.value = Object.fromEntries(Object.entries(tabs).filter(([host, tab]) => here.has(host) && here.has(tab)));
+  if (big && here.has(big)) maximized.value = big;
+  return true;
 }
 
 /** 一覧に戻る。 */
@@ -1388,7 +1416,7 @@ export async function addDataTo(target: string, d: DataDef): Promise<void> {
     return;
   }
   const it = item.peek();
-  if (it && it.id === target && editing.peek()) {
+  if (it && homeId(it) === target && editing.peek()) {
     adding.value = null;
     views.show("dashboard");
     const x = unique(layout.peek().data);
@@ -1406,11 +1434,22 @@ export async function addDataTo(target: string, d: DataDef): Promise<void> {
 async function addSaved(target: string, put: (l: Layout) => string): Promise<void> {
   await alone("add", async () => {
     try {
-      const got = await api.one(target);
-      const l = got.layout ?? newLayout();
-      const what = put(l);
-      const { item: saved, note } = await api.save({ id: got.id, revision: got.revision, title: got.title, description: got.description, shared: got.shared, layout: layoutValue(l), changes: `${what}を追加` });
-      said(`「${saved.title}」に${what}を追加`, note);
+      // 読んでから保存するまでにほかの人が保存したら、新しい版を読んでそこに足す
+      const save = async (tries: number): Promise<{ item: DashItem; note: string; what: string }> => {
+        const now = await api.one(target);
+        // 承認してから公開するものは、確認用に足す（公開中は変わらない）
+        const got = !viaDraft(now) ? now : now.draft ? await api.one(now.draft.id) : newDraft(now);
+        const l = got.layout ?? newLayout();
+        const what = put(l);
+        try {
+          return { ...(await api.save({ id: got.id, revision: got.revision, ...versionOf(got), layout: layoutValue(l), changes: `${what}を追加` })), what };
+        } catch (e) {
+          if (refusedBy(e) === "newer" && tries > 1) return save(tries - 1);
+          throw e;
+        }
+      };
+      const { item: saved, note, what } = await save(3);
+      said(`${called(saved)}に${what}を追加`, note);
       adding.value = null;
       views.show("dashboard");
       await open(saved.id, values.peek());
@@ -1443,6 +1482,14 @@ export function tryLocal(text: string): sql.Answer {
 export async function tryHere(text: string): Promise<sql.Answer> {
   await aoiReady(text, values.peek());
   return tryLocal(text);
+}
+
+/** 画面にないパネルを試しに問う（合わせて保存の窓で、それぞれのものを見せる。データは今読んであるもの。読み込みが多ければ投げる）。 */
+export async function tryPanel(p: Panel, metrics: Metric[] = []): Promise<sql.Answer> {
+  const text = p.lang === "sql" ? expandMetrics(p.text, metricsFor(metrics, p.data)) : p.text;
+  const a = p.data ? await tryHere(text) : await sql.query(p.lang, text, values.peek(), { want: directWant() });
+  const t = p.script.trim() ? await script.transform(p.script, a.columns, a.rows).catch(() => null) : null;
+  return t ? { ...a, ...t, cut: a.cut || t.cut } : a;
 }
 
 // ---- 編集 ------------------------------------------------------------------------------------------
@@ -1562,7 +1609,7 @@ function swap(given: Layout): void {
   full.clear();
   // 天気アイコンの段が変わったら、使うデータと自分の問いのパネルも
   const resky = JSON.stringify(before.sky) !== JSON.stringify(to.sky);
-  const reload = to.data.filter((d) => { const b = before.data.find((x) => x.name === d.name); return !b || b.text !== d.text || b.lang !== d.lang || b.time !== d.time || (resky && usesSky(d.text)); }).map((d) => d.name);
+  const reload = to.data.filter((d) => { const b = before.data.find((x) => x.name === d.name); return !b || b.text !== d.text || b.lang !== d.lang || b.time !== d.time || !same(b.calc ?? [], d.calc ?? []) || (resky && usesSky(d.text)); }).map((d) => d.name);
   if (reload.length) loadData(reload);
   const drawn = new Set(resky ? using(to, usesSky).map((p) => p.id) : []);
   // 指標が変わったら、データから作らないパネル（自分の問い）も（ほかは relink が作り直す）
@@ -1613,14 +1660,27 @@ export function arrangeNow(how: Arrange): void {
   change({ ...l, panels });
 }
 
-export function startEdit(): void {
-  if (!canEdit.peek()) return;
+/** 編集を始める。承認してから公開するものは、確認用を（あれば続きから、なければ公開中の写しから。保存するまで表にない）。 */
+export async function startEdit(): Promise<void> {
+  if (!canEdit.peek() || editing.peek()) return;
+  const it = item.peek()!;
+  if (it.id && viaDraft(it)) {
+    if (it.draft) {
+      if (!(await openSame(it.draft.id)) || !canEdit.peek()) return;
+    } else {
+      stored = newDraft(stored!);
+      item.value = newDraft(it);
+      syncHash();
+    }
+  }
   clearHistory();
   editing.value = true;
 }
 
 export async function cancelEdit(): Promise<void> {
   if (dirty.peek() && !(await sure("編集をやめる", "保存していない変更あり。破棄して編集前に戻す", DISCARD, true))) return;
+  // まだ保存していない確認用: 公開中に戻る
+  if (stored?.draftOf && !stored.revision) stored = backToPublished(stored);
   const it = stored;
   if (!it?.id) return close(true);
   const before = layout.peek().data;
@@ -1631,6 +1691,7 @@ export async function cancelEdit(): Promise<void> {
     dirty.value = false;
   });
   clearHistory();
+  syncHash();
   selections.value = selections.peek().filter((x) => withLayers(layout.peek().panels).some((p) => p.id === x.panel && p.data === x.data));
   full.clear();
   // データを変えていたら読み直す（変えていなければ置き場のまま）
@@ -2024,26 +2085,64 @@ export function setItemProps(patch: Partial<Pick<DashItem, "title" | "descriptio
   dirty.value = true;
 }
 
-/** 保存（今の共通の条件の値が、はじめの値になる）。 */
-export async function saveNow(): Promise<boolean> {
-  return (await alone("save", saveItem)) ?? false;
+/** 保存した版（読んだものを、比べる形に）。 */
+export const versionOf = (it: DashItem): Version => ({ title: it.title, description: it.description, shared: it.shared, layout: it.layout ?? newLayout() });
+/** 編集を始めた版（ほかの人の版と合わせるときの元）。 */
+export const storedNow = () => stored;
+/** 今の編集を保存する形で（今の共通の条件の値が、はじめの値になる）。 */
+export function versionNow(): Version {
+  const it = item.peek()!;
+  const l = layout.peek();
+  return {
+    title: it.title.trim() || "ダッシュボード", description: it.description, shared: it.shared,
+    layout: layoutValue({ ...l, params: paramsOf(l.panels, Object.entries(values.peek()).map(([name, value]) => ({ name, value }))) }),
+  };
 }
 
-async function saveItem(): Promise<boolean> {
+/** 結果の文での呼び方（確認用は、公開中と区別して）。 */
+const called = (it: DashItem): string => `${it.draftOf ? "確認用" : ""}「${it.title}」`;
+
+/** 保存できなかったわけのうち、続きのあるもの: ほかの人が先に保存（E301）・削除（E302）。 */
+export type Refused = "newer" | "gone" | "shut";
+const REFUSED: Record<string, Refused | undefined> = { E301: "newer", E302: "gone" };
+export const refusedBy = (e: unknown): Refused | undefined => (e instanceof api.DashError ? REFUSED[e.id] : undefined);
+/** 番号のない断り: 編集中に共有が変わり、保存できなくなったか。 */
+const shutBy = async (e: unknown, id: string): Promise<Refused | undefined> => {
+  if (!(e instanceof api.DashError) || e.id) return undefined;
+  return api.one(id).then((now) => (canSave(now) ? undefined : "shut"), () => undefined);
+};
+/** 編集中に作成者が公開の仕方を変えていた: 保存先を確認用に（まだない確認用なら公開中に）替える。替えたら true。 */
+async function turned(e: unknown, it: DashItem): Promise<boolean> {
+  if (!(e instanceof api.DashError) || e.id || !it.id || (it.draftOf && it.revision)) return false;
+  const now = await api.one(homeId(it)).catch(() => null);
+  if (!now || item.peek() !== it || !canSave(now) || viaDraft(now) === Boolean(it.draftOf)) return false;
+  takePeople(now);
+  return true;
+}
+/** その続き（合わせて保存など。together.ts が置く）。答えは保存できたか。 */
+let onRefused: ((why: Refused) => Promise<boolean>) | null = null;
+export const whenRefused = (f: typeof onRefused): void => { onRefused = f; };
+
+/** 保存。 */
+export async function saveNow(): Promise<boolean> {
+  const got = await alone("save", () => saveItem());
+  return typeof got === "string" ? (await onRefused?.(got)) ?? false : got ?? false;
+}
+
+async function saveItem(again = true): Promise<boolean | Refused> {
   const it = item.peek();
   if (!it) return false;
   const sent = layout.peek();
-  const l = { ...layout.peek(), params: paramsOf(layout.peek().panels, Object.entries(values.peek()).map(([name, value]) => ({ name, value }))) };
   try {
-    const next = { title: it.title.trim() || "ダッシュボード", description: it.description, shared: it.shared, layout: layoutValue(l) };
+    const next = versionNow();
     const { item: saved, note } = await api.save({
       ...(it.id ? { id: it.id, revision: it.revision } : { newId: nextId }), ...next,
-      changes: changesText(describeChanges(stored && { ...stored, layout: stored.layout ?? newLayout() }, next)),
+      changes: changesText(describeChanges(stored && versionOf(stored), next)),
     });
     void loadList();
     // 待つ間に別のダッシュボードを開いた（リンクなどで）: 保存だけ
     if (item.peek() !== it) {
-      said(`「${saved.title}」を保存`, note);
+      said(`${called(saved)}を保存`, note);
       return true;
     }
     nextId = api.newDashId();
@@ -2052,23 +2151,80 @@ async function saveItem(): Promise<boolean> {
     if (layout.peek() !== sent) {
       item.value = saved;
       syncHash();
-      status(`「${saved.title}」を保存（保存中に加えた変更は未保存${note ? `。${note}` : ""}）`, "warn");
+      status(`${called(saved)}を保存（保存中に加えた変更は未保存${note ? `。${note}` : ""}）`, "warn");
       return true;
     }
     batch(() => {
       item.value = saved;
-      layout.value = saved.layout ?? l;
+      layout.value = saved.layout ?? next.layout;
       editing.value = false;
       dirty.value = false;
     });
     clearHistory();
     syncHash();
-    said(`「${saved.title}」を保存`, note);
+    said(`${called(saved)}を保存${saved.draftOf ? "。公開中は、公開するまで変わらない" : ""}`, note);
     return true;
   } catch (e) {
+    if (again && await turned(e, it)) return saveItem(false);
+    const why = it.id && stored && item.peek() === it ? refusedBy(e) ?? await shutBy(e, it.id) : undefined;
+    if (why && onRefused && item.peek() === it) return why;
     status(`保存に失敗: ${(e as Error).message}`, "bad", true);
     return false;
   }
+}
+
+/** ほかの人の版（theirs）の上に、合わせたものを保存する（出すのは rebase。断られたら投げる）。 */
+export async function saveMerged(theirs: DashItem, v: Version, changes: string[]): Promise<{ item: DashItem; note: string }> {
+  const got = await api.save({ id: theirs.id, revision: theirs.revision, ...v, layout: layoutValue(v.layout), changes: changesText(changes) });
+  void loadList();
+  return got;
+}
+
+/**
+ * 元の版を it に替え、v を出す（ほかの人の変更を取り込んだとき・合わせて保存したとき）。見ている期間・条件の値・選択は残す。
+ * done は保存したもの（編集を終える）。そうでなければ編集を続ける。元に戻すは、ここまでを忘れる（取り込んだ変更まで戻さないように）。
+ */
+export function rebase(it: DashItem, v: Version, done: boolean): void {
+  const before = layout.peek();
+  const known = new Set(before.panels.map((p) => p.id));
+  stored = it;
+  batch(() => {
+    item.value = done ? it : { ...it, title: v.title, description: v.description, shared: v.shared };
+    swap(v.layout);
+    // 取り込んだ条件のパネルのはじめの値・はじめの期間
+    const added = initialSelections(v.layout).filter((x) => !known.has(x.panel));
+    if (added.length) selections.value = [...selections.peek(), ...added];
+    const span = v.layout.period ?? "";
+    if (span !== (before.period ?? "") && (!span || !period.peek() || period.peek() === initialPeriod(before, {}))) period.value = initialPeriod(v.layout, {});
+    editing.value = !done;
+    dirty.value = !done && describeChanges(versionOf(it), versionNow())[0] !== NO_CHANGES;
+  });
+  clearHistory();
+  syncHash();
+  relink();
+}
+
+/** 編集中の自分の版を、別のダッシュボードとして保存して開く（自分のみ。元のダッシュボードは、ほかの人の版のまま）。 */
+export async function saveApart(): Promise<boolean> {
+  return (await alone("copy", async () => {
+    const it = item.peek();
+    if (!it) return false;
+    try {
+      const v = versionNow();
+      const { item: saved, note } = await api.save({ newId: nextId, ...v, title: `${v.title}（自分の版）`, shared: false, changes: `「${stored?.title ?? it.title}」の編集中の自分の版を保存` });
+      said(`「${saved.title}」として保存（自分のみ。見せる相手は「共有…」で）`, note);
+      if (item.peek() === it) {
+        // （残したので、破棄してよいかは聞かない）
+        dirty.value = false;
+        await open(saved.id, values.peek());
+      }
+      void loadList();
+      return true;
+    } catch (e) {
+      status(`保存に失敗: ${(e as Error).message}`, "bad", true);
+      return false;
+    }
+  })) ?? false;
 }
 
 /** 複製（自分のダッシュボードとして保存し、開く。past は変更履歴の版。なければ今見ているもの）。 */
@@ -2116,12 +2272,13 @@ export async function viewVersion(past: Past | null): Promise<void> {
 export async function restoreVersion(past: Past): Promise<void> {
   const it = stored;
   if (!it?.id || !canSave(it) || editing.peek()) return;
-  if (!(await sure(`版 ${past.revision} に戻す`, `題名・説明・パネルなどを版 ${past.revision} の中身にして、新しい版として保存（今の版は履歴に残る）`, "戻す"))) return;
+  if (!(await sure(`版 ${past.revision} に戻す`, `題名・説明・パネルなどを版 ${past.revision} の中身にして、新しい版として保存（今の版は履歴に残る）${viaDraft(it) ? "。公開したことのある版なので、承認なしですぐ全員に反映" : ""}`, "戻す"))) return;
   await alone("save", async () => {
     try {
       const v = await api.revision(it.id, past.revision);
-      const { item: saved, note } = await api.save({
-        id: it.id, revision: it.revision, title: v.title || it.title, description: v.description, shared: it.shared, layout: layoutValue(v.layout), changes: `版 ${past.revision} に戻す`,
+      const changes = `版 ${past.revision} に戻す`;
+      const { item: saved, note } = viaDraft(it) ? await api.restore(it.id, it.revision, past.revision, changes) : await api.save({
+        id: it.id, revision: it.revision, title: v.title || it.title, description: v.description, shared: it.shared, layout: layoutValue(v.layout), changes,
       });
       void loadList();
       said(`「${saved.title}」を版 ${past.revision} に戻して保存（版 ${saved.revision}）`, note);
@@ -2136,20 +2293,37 @@ export async function restoreVersion(past: Past): Promise<void> {
   });
 }
 
-/** 共有の相手・作成者を変えたあと（題や構成は、編集中のものをそのまま残す）。 */
+/** 共有の相手・作成者・公開の仕方を変えたあと（題や構成は、編集中のものをそのまま残す。now は公開中のもの）。 */
 function takePeople(now: DashItem): void {
-  const people = { owner: now.owner, mine: now.mine, role: now.role, members: now.members, shared: now.shared };
-  if (stored?.id === now.id) stored = { ...stored, ...people };
-  if (item.peek()?.id === now.id) item.value = { ...item.peek()!, ...people };
+  const people = { owner: now.owner, mine: now.mine, role: now.role, members: now.members, shared: now.shared, publishing: now.publishing };
+  const change = (it: DashItem): DashItem => {
+    const next = { ...it, ...people };
+    // 編集中に公開の仕方を変えた: 続きは確認用の編集に（まだない確認用なら、その逆）
+    if (editing.peek() && viaDraft(next)) return newDraft(next);
+    return next.draftOf && !next.revision && now.publishing !== "review" ? backToPublished(next) : next;
+  };
+  if (stored && homeId(stored) === now.id) stored = change(stored);
+  if (item.peek() && homeId(item.peek()!) === now.id) item.value = change(item.peek()!);
+  syncHash();
   void loadList();
 }
 
-/** 共有の相手（members は、選べる表のときだけ）と「全員の一覧に表示」を変える。owner があれば、続けて作成者も。 */
-export async function shareNow(id: string, to: { members?: Member[]; shared: boolean } | null, owner = ""): Promise<boolean> {
+/** 確認用の申請が変わったあと（題や構成はそのまま。now は確認用のもの）。 */
+export function takeAsked(now: Pick<DashItem, "id" | "asked">): void {
+  if (stored?.id === now.id) stored = { ...stored, asked: now.asked };
+  if (item.peek()?.id === now.id) item.value = { ...item.peek()!, asked: now.asked };
+}
+
+/** 共有の相手（members は、選べる表のときだけ）と「全員の一覧に表示」・公開の仕方を変える。owner があれば、続けて作成者も。 */
+export async function shareNow(id: string, to: { members?: Member[]; shared: boolean } | null, publishing: Publishing | null = null, owner = ""): Promise<boolean> {
   return (await alone("share", async () => {
     try {
       let now = to ? await api.share(id, to) : null;
       if (now) takePeople(now);
+      if (publishing !== null) {
+        now = await api.publishHow(id, publishing);
+        takePeople(now);
+      }
       if (owner) {
         now = await api.handOver(id, owner);
         takePeople(now);
@@ -2166,13 +2340,21 @@ export async function shareNow(id: string, to: { members?: Member[]; shared: boo
 export async function removeNow(): Promise<void> {
   const it = item.peek();
   if (!it?.id) return close(true);
-  if (!(await sure("ダッシュボードの削除", `「${it.title}」を削除（取り消し不可。共有のリンクも使用不可に）`, "削除", true))) return;
+  if (it.draftOf && !it.revision) return cancelEdit();
+  if (!(await (it.draftOf ? sure("確認用の削除", `「${it.title}」の確認用を削除（取り消し不可。公開中はそのまま）`, "削除", true)
+    : sure("ダッシュボードの削除", `「${it.title}」を削除（取り消し不可。共有のリンクも使用不可に${it.draft ? "。確認用も削除" : ""}）`, "削除", true)))) return;
   await alone("delete", async () => {
     try {
       const note = await api.remove(it.id, it.revision);
-      forget(it.id);
-      said(`「${it.title}」を削除`, note);
-      if (item.peek() === it) await close(true);
+      if (!it.draftOf) forget(it.id);
+      said(`${called(it)}を削除`, note);
+      if (item.peek() === it && it.draftOf) {
+        // （消したので、破棄してよいかは聞かない）
+        dirty.value = false;
+        editing.value = false;
+        void loadList();
+        await openSame(it.draftOf);
+      } else if (item.peek() === it) await close(true);
       else void loadList();
     } catch (e) {
       status(`削除に失敗: ${(e as Error).message}`, "bad", true);
@@ -2184,11 +2366,12 @@ export async function removeNow(): Promise<void> {
 
 export const sharePort = () => portOf((S.cfg as { raw?: unknown } | null)?.raw);
 
-export function shareLink(withValues = true): string {
+/** 今見ているもの（published は、確認用でも公開中のもの）を、今の値のまま開くリンク。 */
+export function shareLink(withValues = true, published = false): string {
   const it = item.peek();
   const span = period.peek();
   const own: Record<string, string> = span && span !== (layout.peek().period ?? "") && !params.peek().some((x) => x.name === PERIOD_KEY) ? { [PERIOD_KEY]: span } : {};
-  return it?.id ? shareUrl(it.id, sharePort(), withValues ? { ...selectorLinkValues(), ...own, ...values.peek() } : {}) : "";
+  return it?.id ? shareUrl(published ? homeId(it) : linkIdOf(it), sharePort(), withValues ? { ...selectorLinkValues(), ...own, ...values.peek() } : {}) : "";
 }
 
 // ---- 条件の組 ----------------------------------------------------------------------------------------
@@ -2644,6 +2827,7 @@ export const listed = computed(() => {
     case "shared": return items.filter(sharedWithMe);
     case "all": return items.filter((x) => x.shared || x.mine);
     case "fav": return items.filter((x) => p.fav.includes(x.id));
+    case "asked": return items.filter(isAsked);
     case "recent": return p.recent.flatMap((id) => items.filter((x) => x.id === id));
     default: return items;
   }

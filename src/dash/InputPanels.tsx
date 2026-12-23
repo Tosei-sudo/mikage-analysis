@@ -10,7 +10,7 @@ import type { Panel } from "./model";
 import * as st from "./state";
 import { INPUT_PARTS, type InputPart, type InputTarget, type TargetRow, inputPart, targetColumn, targetRows, valueOf } from "./inputs";
 import { type PartState, inputCall, inputState, inputStateError, keepInputState, loadInputState } from "./input-api";
-import { type InputProps, WALL_NOTE } from "./inputs/common";
+import { type InputProps, DRAFT_NOTE, WALL_NOTE } from "./inputs/common";
 import { cardColumns } from "./image-cards";
 import { catalogOfData } from "./mikage-views";
 // 段 1
@@ -105,7 +105,7 @@ export function InputBody({ p, r }: { p: Panel; r?: st.PanelResult }) {
 }
 
 function Ready({ p, r, part, state, user }: { p: Panel; r?: st.PanelResult; part: InputPart; state: PartState; user: string }) {
-  const wall = st.layout.value.use === "wall";
+  const wall = st.showOnly.value;
   const t = useTargets(p, r, part.target, p.input?.column ?? "");
   const Body = BODIES[part.id];
   // 部品への頼みの答えを待つ間（ボタンは部品が押せなくする。useAct の busy）: 下の行に出す
@@ -125,7 +125,7 @@ function Ready({ p, r, part, state, user }: { p: Panel; r?: st.PanelResult; part
         {t.wait ? <div className="flex h-full"><Center>{t.wait}</Center></div> : <Body p={p} part={part} state={state} user={user} wall={wall} targets={t.rows} scope={t.scope} column={t.column ?? ""} call={call} />}
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <Note className="inputWho text-[11px]">{wall ? WALL_NOTE : `書き込み: MIKAGE${user ? `（${user}）` : ""}`}</Note>
+        <Note className="inputWho text-[11px]">{wall ? (st.item.value?.draftOf ? DRAFT_NOTE : WALL_NOTE) : `書き込み: MIKAGE${user ? `（${user}）` : ""}`}</Note>
         {asking ? <span role="status" className="inputWait ml-auto inline-flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground animate-in fade-in delay-500 fill-mode-backwards"><Spinner className="size-3" />MIKAGE の応答待ち…</span> : null}
       </div>
     </div>

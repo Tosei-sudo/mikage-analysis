@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { LinkIcon, UsersIcon, XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Check, Note, Notice } from "@/components/app";
+import { Check, FieldRow, Note, Notice } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -15,6 +15,7 @@ import { status } from "../core/esri.js";
 import { initialOf } from "./comments";
 import * as masters from "./masters";
 import type { DashItem } from "./model";
+import { PUBLISH_MODES, type Publishing, homeId } from "./review";
 import { type Member, type MemberRole, type Offer, MEMBER_ROLES, memberNote, offersOf, sameMember, sharedWords, withMember } from "./sharing";
 import * as st from "./state";
 
@@ -34,9 +35,9 @@ export function ShareButtons() {
   );
 }
 
-function LinkButton({ id, compact = false }: { id: string; compact?: boolean }) {
+function LinkButton({ id, compact = false, published = false }: { id: string; compact?: boolean; published?: boolean }) {
   const [open, setOpen] = useState(false);
-  const url = st.shareLink();
+  const url = st.shareLink(true, published);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url);
@@ -73,7 +74,7 @@ export function SharedNow() {
   if (!it) return null;
   return (
     <>
-      <span className="text-sm">{[it.shared ? "全員の一覧に表示" : "", sharedWords(it.members)].filter(Boolean).join("・") || "自分のみ"}</span>
+      <span className="text-sm">{[it.shared ? "全員の一覧に表示" : "", sharedWords(it.members)].filter(Boolean).join("・") || "自分のみ"}{it.publishing === "review" ? "（承認してから公開）" : ""}</span>
       {it.mine ? <Button variant="outline" size="xs" onClick={() => { st.shareOpen.value = true; }}>共有…</Button> : null}
     </>
   );
@@ -160,7 +161,7 @@ const RoleSelect = ({ value, onChange, label }: { value: MemberRole; onChange: (
 export function ShareDialog() {
   const it = st.item.value;
   // 開くたびに、書きかけなしで始める
-  return st.shareOpen.value && it?.id ? <ShareWindow key={it.id} it={it} /> : null;
+  return st.shareOpen.value && it?.id ? <ShareWindow key={homeId(it)} it={it} /> : null;
 }
 
 function ShareWindow({ it }: { it: DashItem }) {
@@ -176,6 +177,7 @@ function ShareWindow({ it }: { it: DashItem }) {
   const [handing, setHanding] = useState(false);
   const [next, setNext] = useState("");
   const [heir, setHeir] = useState<Offer | null>(null);
+  const [publishing, setPublishing] = useState<Publishing>(it.publishing ?? "");
   useEffect(() => { void masters.load(["team"]); }, []);
   const owner = { kind: "user" as const, name: it.owner };
   const offers = useMemo(() => offersOf(query, book, [...members, { kind: "user", name: it.owner }]), [query, book, members, it.owner]);
@@ -190,8 +192,13 @@ function ShareWindow({ it }: { it: DashItem }) {
     setPicked(null);
   };
   const draft = { shared, ...(sharing ? { members } : {}) };
-  const changed = shared !== it.shared || JSON.stringify(members) !== JSON.stringify(it.members);
-  const save = async (to: string) => { if (await st.shareNow(it.id, it.mine && (changed || !to) ? draft : null, to)) close(); };
+  const mode = publishing !== (it.publishing ?? "");
+  const people = shared !== it.shared || JSON.stringify(members) !== JSON.stringify(it.members);
+  const changed = people || mode;
+  // 承認できる人（作成者のほかに「編集できる」相手）がいるか・確認用がある間は変えられない
+  const lone = publishing === "review" && !members.some((m) => m.role === "edit");
+  const held = it.publishing === "review" && (it.draftOf ? it.revision > 0 : Boolean(it.draft));
+  const save = async (to: string) => { if (await st.shareNow(homeId(it), it.mine && (people || (!to && !mode)) ? draft : null, it.mine && mode ? publishing : null, to)) close(); };
   return (
     <Dialog open onOpenChange={(v) => { if (!v) close(); }}>
       <DialogContent id="shareDialog" className="gap-3 sm:max-w-xl">
@@ -237,12 +244,21 @@ function ShareWindow({ it }: { it: DashItem }) {
         ) : null}
         {it.mine
           ? <Check checked={shared} onChange={setShared} title="外しても、リンクを知っている人は開ける">全員の一覧に表示</Check>
-          : <Note>{it.shared ? "全員の一覧に表示中" : "全員の一覧には出していない"}</Note>}
+          : <Note>{it.shared ? "全員の一覧に表示中" : "全員の一覧には出していない"}{it.publishing === "review" ? "・承認してから公開" : ""}</Note>}
+        {it.mine && st.listing.value?.reviews ? (
+          <FieldRow label="公開の仕方" note={publishing === "review" ? "保存は確認用に入り、申請した人以外の「編集できる」人が承認すると全員に反映" : "保存すると、すぐ全員に反映"}>
+            <NativeSelect id="sharePublishing" size="sm" value={publishing} aria-label="公開の仕方" disabled={held} onChange={(e) => setPublishing(e.target.value as Publishing)}>
+              {PUBLISH_MODES.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+            </NativeSelect>
+            {held ? <Note>確認用があるため変更不可（公開するか、確認用を削除してから）</Note> : null}
+          </FieldRow>
+        ) : null}
+        {lone ? <Notice tone="warn">承認できる人なし。「編集できる」相手を追加</Notice> : null}
         <div className="flex items-center gap-2">
-          <LinkButton id="shareLink" />
+          <LinkButton id="shareLink" published />
           <span className="flex-1" />
           <Button variant="outline" size="sm" onClick={close}>{it.mine ? "やめる" : "閉じる"}</Button>
-          {it.mine ? <Button id="shareSave" size="sm" disabled={busy || !changed} onClick={() => void save("")}>{busy ? <><Spinner />保存中…</> : "保存"}</Button> : null}
+          {it.mine ? <Button id="shareSave" size="sm" disabled={busy || !changed || (mode && lone)} onClick={() => void save("")}>{busy ? <><Spinner />保存中…</> : "保存"}</Button> : null}
         </div>
       </DialogContent>
     </Dialog>

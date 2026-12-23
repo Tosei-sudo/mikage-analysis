@@ -28,6 +28,8 @@ export interface InputProps {
 }
 
 /** 大画面のときの言葉。 */
+/** 公開前の確認用で見ているとき。 */
+export const DRAFT_NOTE = "公開前の確認用のため表示だけ（入力は公開中で）";
 export const WALL_NOTE = "大画面の設定のため表示だけ（「設定…」の使い方を「手元」にすると入力可）";
 
 /** 対象の行 → MIKAGE に渡す画像（データの表の画像カタログの列で）。 */

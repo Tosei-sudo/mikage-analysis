@@ -11,6 +11,7 @@ import { MAX_LEVELS, timeLadder, type DrillLevel, type ThroughSpec } from "./dri
 import { COMPARE_HOWS, type CompareHow } from "./compare";
 import { MAX_KM, SPATIAL_HOWS, spatialAtOf, type SpatialHow, type SpatialSpec } from "./spatial";
 import { quoteName } from "../sql/text";
+import { homeId } from "./review";
 import * as st from "./state";
 
 type Set = (patch: Partial<Panel>) => void;
@@ -98,7 +99,7 @@ export function DrillFields({ p, set, b, columns }: { p: Panel; set: Set; b: Bui
 /** ドリルスルー（押した値を共通の条件にして別のダッシュボードを開く）。 */
 export function ThroughFields({ p, set, columns }: { p: Panel; set: Set; columns: string[] }) {
   const t: ThroughSpec | undefined = p.through;
-  const items = (st.listing.value?.items ?? []).filter((x) => x.id !== st.item.value?.id);
+  const items = (st.listing.value?.items ?? []).filter((x) => !st.item.value || x.id !== homeId(st.item.value));
   const put = (patch: Partial<ThroughSpec> | null) => set({ through: patch === null ? undefined : { ...(t ?? { dashboard: "", param: "", column: "", label: "" }), ...patch } });
   const bad = t && (!t.dashboard || !isParamName(t.param));
   return (

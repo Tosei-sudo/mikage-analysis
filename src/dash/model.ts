@@ -28,6 +28,7 @@ import { type CalCols, type CalendarSpec, calColsOf, calendarOf } from "./calend
 import { type CrossSpec, crossOf, crossSql, crossTitle } from "./cross";
 import { type FacetSpec, FACET_KINDS, facetOf } from "./facet";
 import type { DashRole, Member } from "./sharing";
+import type { Asked, Draft, Publishing } from "./review";
 
 export const DASH_FORMAT = "mikage-dashboard";
 export const DASH_VERSION = 1;
@@ -626,10 +627,20 @@ export interface DashItem {
   shared: boolean;
   revision: number;
   updated: number | null;
+  /** 最後に保存した人（表が残していなければ ""。前の MIKAGE は言わない）。 */
+  updatedBy?: string;
   mine: boolean;
   /** 開いている人が何か（作成者・編集できる・見るだけ・""）と、共有の相手（sharing.ts）。 */
   role: DashRole;
   members: Member[];
+  /** 公開の仕方と、確認用（承認してから公開。review.ts）。前の MIKAGE は言わない。 */
+  publishing?: Publishing;
+  /** 公開中のもの: 確認用のあらまし（編集できる人だけに）。 */
+  draft?: Draft;
+  /** 確認用: 公開中の ID・公開中の今の版・申請。 */
+  draftOf?: string;
+  published?: number;
+  asked?: Asked | null;
   layout?: Layout;
 }
 

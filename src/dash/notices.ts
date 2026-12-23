@@ -1,12 +1,14 @@
 // 表示の部品「通知の流れ」（A15）の決まり（DOM なし。単体テストが読む）。通報・建物の状態の変化・撮像依頼の承認・
 // 撮像の予定・新着画像・ダッシュボードのコメントを、設定ファイルの表から決めた日数ぶん読み（query だけ）、新しい順に 1 本の流れにする。
+// ダッシュボードの公開の申請・差し戻しは、MIKAGE の答えるダッシュボードの一覧から（確認用のことは、編集できる人にだけ来る）。
 // 最後に見た時刻より新しいものに印（その時刻だけを表示の好みとしてブラウザに残す。中身は残さない）。
 import { utcText } from "../core/util.js";
 import { timeText } from "../core/zone";
+import type { Draft } from "./review";
 
-export type NoticeKind = "alert" | "building" | "approval" | "shot" | "image" | "comment";
+export type NoticeKind = "alert" | "building" | "approval" | "shot" | "image" | "comment" | "publish";
 
-/** 流れに入れるもの: 種類・画面の言葉・設定ファイルの表の種類。 */
+/** 流れに入れるもの: 種類・画面の言葉・設定ファイルの表の種類（"" は表ではなく、ダッシュボードの一覧から）。 */
 export const NOTICE_SOURCES: [NoticeKind, string, string][] = [
   ["alert", "通報", "TBL_ALERT_LOG"],
   ["building", "建物の状態", "TBL_BUILDING_CHANGE"],
@@ -14,9 +16,10 @@ export const NOTICE_SOURCES: [NoticeKind, string, string][] = [
   ["shot", "撮像の予定", "TBL_REQUEST_SHOT"],
   ["image", "新着画像", "TBL_IMAGE_CATALOG"],
   ["comment", "コメント", "TBL_DASHBOARD_COMMENT"],
+  ["publish", "公開の申請", ""],
 ];
 export const NOTICE_LABEL = Object.fromEntries(NOTICE_SOURCES.map(([k, l]) => [k, l])) as Record<NoticeKind, string>;
-export const noticeKindOf = (tableKind: string): NoticeKind | null => NOTICE_SOURCES.find(([, , t]) => t === tableKind)?.[0] ?? null;
+export const noticeKindOf = (tableKind: string): NoticeKind | null => NOTICE_SOURCES.find(([, , t]) => t !== "" && t === tableKind)?.[0] ?? null;
 
 /** 見え方（view.opts）: 出す種類（はじめはすべて）・読む日数・読み直す間隔（秒）。 */
 export interface NoticeOpts {
@@ -58,6 +61,7 @@ export function timeColumn(kind: NoticeKind, roles: Record<string, string>, colu
     shot: [roles.runDate, "RUN_DATE"],
     image: [roles.registered, roles.systemRegistered, "REGISTERED_AT", roles.acquired, "ACQUIRED_AT"],
     comment: [roles.at, "COMMENTED_AT"],
+    publish: [],
   }[kind];
   return columns.length ? pick(columns, wanted) : wanted.find(Boolean) ?? "";
 }
@@ -82,6 +86,8 @@ export interface Notice {
   detail: string;
   /** コメントの付いたダッシュボードの ID。 */
   dash?: string;
+  /** 公開の申請・差し戻しの、確認用の ID。 */
+  draft?: string;
 }
 
 const s = (v: unknown): string => (v === null || v === undefined ? "" : String(v).trim());
@@ -151,6 +157,17 @@ export function mergeNotices(lists: Notice[][], most = MOST): Notice[] {
     if (out.length >= most) break;
   }
   return out;
+}
+
+/** 一覧のダッシュボードの、公開の申請・差し戻し（from より新しいもの）。 */
+export function publishNotices(items: { title: string; draft?: Draft }[], from: number): Notice[] {
+  return items.flatMap(({ title, draft: d }): Notice[] => {
+    if (!d?.asked) return [];
+    const { state, by, at: askedAt, note, returnedBy, returnedAt } = d.asked;
+    const at = state === "asked" ? askedAt : returnedAt;
+    if (at === null || at < from) return [];
+    return [{ kind: "publish", source: "公開の申請", at, title: state === "asked" ? `${by} が公開を申請` : `${returnedBy} が差し戻し`, sub: join(`「${title}」`, firstLine(note)), key: `${d.id}\n${at}`, detail: note, draft: d.id }];
+  });
 }
 
 /** コメントは一覧にあるダッシュボード（自分の・共有のもの）のものだけ。どのダッシュボードかを添える。 */
