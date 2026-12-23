@@ -46,6 +46,7 @@ import { ensureWebMaps, webMapsReady } from "./webmaps";
 import type { WebMapRef } from "./webmap";
 import { me, setMe } from "./places";
 import { usesReach } from "../orbit/reach";
+import { aoiReady, aoiWaits } from "../sql/aoi";
 import { cloudMisses, usesClouds } from "../orbit/cloud-point";
 import { DEFAULT_SKY, type SkyStep, usesSky } from "../icons/sky";
 import type { AreaShapes } from "../map/build";
@@ -959,6 +960,7 @@ export function relink(ids?: string[], keepAt = false): void {
   if (short.length) loadData(short);
   const want = ids ? new Set(ids) : null;
   const next = { ...results.peek() };
+  const waiting: string[] = [];
   for (const p of withLayers(layout.peek().panels)) {
     if (!p.data || (want && !want.has(p.id))) continue;
     if (!p.text.trim()) {
@@ -966,6 +968,12 @@ export function relink(ids?: string[], keepAt = false): void {
       continue;
     }
     const was = next[p.id];
+    // IN_AOI: 関心地域を読んでから
+    if (aoiWaits(p.text, values.peek())) {
+      waiting.push(p.id);
+      next[p.id] = { ...was, state: "running" };
+      continue;
+    }
     const misses = cloudMisses();
     const r = linkedResult(p);
     // 雲量の予報を読んでいる: 前の答えのまま待つ（読めたら cloudsRead で計算し直す）
@@ -981,6 +989,7 @@ export function relink(ids?: string[], keepAt = false): void {
     next[p.id] = r;
   }
   results.value = next;
+  if (waiting.length) void aoiReady(waiting.map((id) => panelById(id)!.text).join("\n"), values.peek()).then(() => relink(waiting, keepAt));
 }
 
 /** パネルで行を選ぶ（add: Ctrl・Shift で足す・外す。行なしで解除）。 */
@@ -1307,6 +1316,11 @@ export const dataRange = (name: string, column: string) => store.range(name, col
 export function tryLocal(text: string): sql.Answer {
   const vals = Object.fromEntries(parameters(text).map((n) => [n, values.peek()[n] ?? ""]));
   return { ...store.run(text, vals), at: Date.now() };
+}
+/** 同じく、人が書いた問い（IN_AOI の関心地域を読んでから）。 */
+export async function tryHere(text: string): Promise<sql.Answer> {
+  await aoiReady(text, values.peek());
+  return tryLocal(text);
 }
 
 // ---- 編集 ------------------------------------------------------------------------------------------

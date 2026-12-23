@@ -9,13 +9,15 @@
 //    日付と 'YYYY-MM-DD…'（両側に 1 日ずつ広げる: PC の文字は現地時刻、サーバーは時点））。LEFT JOIN の右の表には、行がないとき
 //    （すべて NULL）に真にならない部分と、その ON の部分だけ。値だけの部分は先に計算して外す（(:種類 = '' OR KIND = :種類) は、種類を
 //    選んだときは KIND = '…'、選ばないときは条件なし）。日付の列の頭（substr(F, 1, 10)・date(F)、月まで・時までも）も日付として、
-//    NOW()・date('now', …) は計算した日で送る。WITH・副問い合わせ・UNION の中と外の条件も、もとの表まで届ける（tree.ts）
+//    NOW()・date('now', …) は計算した日で送る。WITH・副問い合わせ・UNION の中と外の条件も、もとの表まで届ける（tree.ts）。
+//    IN_AOI(SHAPE, 'AOI', km) は、AOI を囲む四角を query の geometry に（aoi.ts。このページだけ: MIKAGE の SQL に IN_AOI はない）
 // 3. 結合キー: 結合する表は、前に読んだ表のキーの値だけ（KEY IN (…) を CHUNK 個ずつ、数で多ければ範囲）。F IN (SELECT G …)・
 //    EXISTS (SELECT … WHERE G = F) も同じ。外の列を使わない副問い合わせは、使う表を読んだところで答えを先に求めて（Early）、
 //    その値をキー・比べる値に。順は、ほかの値を待っても減らない表から、どれも減るなら今のキーで行の少ない表から（pick）
 // 4. 同じ表を何度も使うなら、使い方ごと（Leg）の条件を OR で 1 度に読むか、使い方ごとに読んで OBJECTID で合わせるか、要求の少ないほう
 // 5. 答えは数分覚えておく（cache.ts）
 // 直すときは MIKAGE の core/analysis_condition.py・analysis_tree.py・analysis_plan.py も同じに（あちらに NOW() の関数はない）
+import { aoiBoxes, aoiMark, aoiWords, checkAoi, kmOf, located, mergeBoxes } from "./aoi";
 import * as cache from "./cache";
 import { NUMBER, type Node, columnsOf, each, mapOperands, operands, simplify, treeSql } from "./condition";
 import { AnalysisError, Column, Database, RESULT_LIMIT, type Result, checkSingle, plain, sqlMessage, sqlite, withAuthorizer, readingOnly } from "./engine";
@@ -46,6 +48,10 @@ export const WHY_SMALL = "SQL に同じ表が 2 回以上あり、使い方ご�
 export const WHY_LATE = "副問い合わせの答えが、表を読む前に決まらない";
 /** 日付の IN で送る値の数の上限（1 つずつ日の範囲にする）。 */
 const DAYS = 40;
+/** 形状の属性の型（SHAPE の列）。 */
+const GEOMETRY = "esrifieldtypegeometry";
+/** 経度・緯度の列の IN_AOI で送る四角の数の上限（1 つずつ BETWEEN にする）。 */
+const LONLAT_BOXES = 20;
 
 // ---- SQL が読む列 ------------------------------------------------------------------------------
 
@@ -231,7 +237,26 @@ export function esriText(part: Part, fields: Map<string, [string, string]>, valu
     if (text === "") return no("空文字（Oracle では NULL）");
     return sqlQuote(text);
   };
+  /** IN_AOI: 形状なら AOI を囲む四角の印（query の geometry になる）、経度・緯度の列なら四角ごとの BETWEEN。 */
+  const inAoi = ([, a, b, list, far]: Node, positive: boolean): string | null => {
+    if (!positive) return no("NOT の中の IN_AOI（AOI の外の行は、読んでから確かめる）");
+    const [names, size] = [value(list), far === null ? "" : far[0] === "num" ? far[1] : value(far)];
+    if (names === null || size === null) return no("AOI の名前か km が値でない（列・未入力・計算）");
+    const columns = (b === null ? [a] : [a, b]).map((o) => (o[0] === "col" ? fields.get(o[2].toLowerCase()) : undefined));
+    const kinds = columns.map((f) => (f ? f[1].toLowerCase() : ""));
+    try {
+      if (b === null) return kinds[0] === GEOMETRY ? aoiMark(aoiBoxes(names, kmOf(size))) : no("サーバーの形状の列でない位置（計算した形など）");
+      if (!columns.every((f) => f && FIELD.test(f[0]) && kindOf(f[1]) === "number")) return no("経度・緯度が数の列でない");
+      const [x, y] = columns.map((f) => f![0]);
+      const boxes = mergeBoxes(aoiBoxes(names, kmOf(size), false), LONLAT_BOXES).map((box) => box.map((v) => v.toFixed(5)));
+      const texts = boxes.map(([w, s, e, n]) => `(${x} BETWEEN ${w} AND ${e} AND ${y} BETWEEN ${s} AND ${n})`);
+      return texts.length > 1 ? `(${texts.join(" OR ")})` : texts[0];
+    } catch (e) {
+      return no((e as Error).message);
+    }
+  };
   const predicate = (p: Node, positive: boolean): string | null => {
+    if (p[0] === "aoi") return inAoi(p, positive);
     const columns = columnsOf(p);
     if (!columns.length) return no("列のない式");
     const kinds = new Set<string | null>();
@@ -475,7 +500,7 @@ export async function countOf(client: Client, table: Table, clauses: string[], s
   const since = cache.mark(table.url);
   let n: unknown;
   try {
-    n = (await client.ask(`${table.url}/query`, { where, returnCountOnly: "true" })).count;
+    n = (await client.ask(`${table.url}/query`, { ...located(where), returnCountOnly: "true" })).count;
   } catch (e) {
     if (e instanceof EsriFailure || e instanceof Error) return null;
     throw e;
@@ -624,6 +649,11 @@ export async function prepareReads(client: Client, prepared: [Table, LocalReader
   const values = opt.values ?? {};
   const conditions = opt.conditions ?? {};
   const minutes = opt.cacheMinutes ?? 0;
+  try {
+    checkAoi(sql, values);
+  } catch (e) {
+    throw new AnalysisError((e as Error).message);
+  }
   const reads: TableRead[] = prepared.map(([table, reader]) => ({
     table, reader, uses: [], info: null, problem: "", fields: new Map(), columns: [], wanted: null, blank: new Set(), pushed: [], kept: [], whole: "", count: null, legs: [oneLeg([])], refused: false,
   }));
@@ -641,7 +671,10 @@ export async function prepareReads(client: Client, prepared: [Table, LocalReader
     }
     r.fields = fieldsOf(r.info.fields);
     r.columns = esriColumns(r.table, r.info.fields);
-    if (r.info.geometryType && opt.shape && !r.columns.some((c) => c.name.toUpperCase() === SHAPE)) r.columns.push(shapeColumn());
+    if (r.info.geometryType && opt.shape && !r.columns.some((c) => c.name.toUpperCase() === SHAPE)) {
+      r.columns.push(shapeColumn());
+      r.fields.set(fold(SHAPE), [SHAPE, GEOMETRY]); // 形状の属性の名前はレイヤーごとに違う
+    }
   }));
   let used: Map<string, Set<string>> | null = null;
   let seen: Map<string, Set<string>> | null = null;
@@ -1050,7 +1083,7 @@ export function describe(reading: Reading, conditions: Record<string, string> = 
       for (const x of r.legs) {
         const pad = r.legs.length > 1 ? "     " : "   ";
         if (r.legs.length > 1) lines.push(`   (${r.legs.indexOf(x) + 1}) SQL では ${[...new Set(x.uses.map((a) => names.get(a) ?? a))].join("・")}${x.count !== null ? `: 条件に合うのは ${fmt(x.count)} 行` : ""}`);
-        lines.push(`${pad}サーバーへ送る WHERE: ${clauses(x) || (linked ? `なし（${x.keys.length ? "結合キーだけ" : "先に求める条件だけ"}）` : "なし（すべての行）")}`);
+        lines.push(`${pad}サーバーへ送る WHERE: ${aoiWords(clauses(x)) || (linked ? `なし（${x.keys.length ? "結合キーだけ" : "先に求める条件だけ"}）` : "なし（すべての行）")}`);
         const told = new Set<string>();
         const tell = (line: string) => {
           if (!told.has(line)) lines.push(pad + line);
@@ -1073,7 +1106,7 @@ export function describe(reading: Reading, conditions: Record<string, string> = 
       const got = cache.age(t.url, cache.stampOf(r.info.raw), cacheMinutes);
       if (got !== null) lines.push(`   キャッシュ: ${ago(got)}に読んだ答えがある（同じ問い合わせはサーバーに聞かない）`);
     }
-    for (const line of new Set(r.kept.map(([text, why]) => `   送らない条件: ${text} … ${why}`))) lines.push(line);
+    for (const line of new Set(r.kept.map(([text, why]) => `   送らない条件: ${aoiWords(text)} … ${why}`))) lines.push(line);
     lines.push("");
   });
   if (plan) for (const [text, why] of plan.kept.get("") ?? []) lines.push(`・PC だけで見る条件: ${text} … ${why}`);

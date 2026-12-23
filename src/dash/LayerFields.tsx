@@ -158,7 +158,7 @@ export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>
     setBusy(l.id);
     try {
       const text = layerText(l);
-      const a = l.data ? st.tryLocal(text) : await st.tryQuery(l.lang, text, st.wantsShapeFor(p.kind, text));
+      const a = l.data ? await st.tryHere(text) : await st.tryQuery(l.lang, text, st.wantsShapeFor(p.kind, text));
       setTrials((t) => ({ ...t, [l.id]: { answer: a, note: `${a.rows.length.toLocaleString("ja-JP")} 行・列 ${a.columns.join("、")}${st.spanNote(a)}` } }));
     } catch (e) {
       setTrials((t) => ({ ...t, [l.id]: { note: (e as Error).message } }));

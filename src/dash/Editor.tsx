@@ -131,7 +131,7 @@ export function PanelEditor() {
     setTrial("");
     try {
       const q = finish();
-      const a = isData ? st.tryLocal(q.text) : await st.tryQuery(p.lang, p.text, st.wantsShapeFor(p.kind, p.text));
+      const a = isData ? await st.tryHere(q.text) : await st.tryQuery(p.lang, p.text, st.wantsShapeFor(p.kind, p.text));
       setAnswer(a);
       setTrial(`${a.rows.length.toLocaleString("ja-JP")} 行・列 ${a.columns.join("、")}${st.spanNote(a)}`);
     } catch (e) {

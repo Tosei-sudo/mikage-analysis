@@ -29,6 +29,7 @@ import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import type { ChartSpec } from "./Chart";
 import { type WorkTable, tablesOfWork, work, workTable } from "../../work/store";
 import { reachReady } from "../../orbit/reach";
+import { aoiParams, aoiReady } from "../../sql/aoi";
 import { usesClouds, withClouds } from "../../orbit/cloud-point";
 
 /** 実行の前に確かめる、要求の数（これより多ければ聞く）。 */
@@ -149,11 +150,21 @@ function prepared(text: string): [Table, LocalReader | null][] {
 /** 作業データの表（サーバーに聞かない）。 */
 const workReader = (x: WorkTable): LocalReader => ({ columns: x.columns, label: "作業データから", read: () => ({ columns: x.columns, rows: x.rows }) });
 
-const valuesOf = (text: string, from: Record<string, string> = values.value) => Object.fromEntries(parameters(text).map((n) => [n, from[n] ?? ""]).filter(([, v]) => v !== ""));
+/** 空のまま実行してよい :名前（IN_AOI の並びと km: 空の並びは指定なし）。 */
+const mayBeBlank = (text: string): Set<string> => {
+  const { list, km } = aoiParams(text);
+  return new Set([...list, ...km]);
+};
+const valuesOf = (text: string, from: Record<string, string> = values.value) => {
+  const blank = mayBeBlank(text);
+  return Object.fromEntries(parameters(text).map((n) => [n, from[n] ?? ""]).filter(([n, v]) => v !== "" || blank.has(n)));
+};
 
 async function planFor(text: string, vals: Record<string, string> = valuesOf(text), conds: Record<string, string> = conditions.value, shape = wantsShape(text),
   more: Pick<PrepareOptions, "clock" | "narrow"> = {}) {
   await loadSqlite();
+  // IN_AOI は関心地域を先に読んでおく（SQL の関数は待てない）
+  await aoiReady(text, vals);
   const client = browserClient();
   const reading = await prepareReads(client, prepared(text), text, {
     values: vals, conditions: conds, shape, countAll: true, cacheMinutes: cacheMinutes.value, ...more,
@@ -208,7 +219,8 @@ export async function run(): Promise<void> {
   if (lang.value === "sparql") return runSparql();
   const text = currentSql();
   if (!text || running.value) return;
-  const missing = parameters(text).filter((n) => !(values.value[n] ?? "").trim());
+  const blank = mayBeBlank(text);
+  const missing = parameters(text).filter((n) => !blank.has(n) && !(values.value[n] ?? "").trim());
   if (missing.length) {
     error.value = `値を入力: ${missing.map((n) => ":" + n).join("、")}`;
     return;

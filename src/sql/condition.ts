@@ -1,4 +1,5 @@
 // SQL の条件（WHERE・ON の部分）を木に読み、値だけの部分を計算する。読み込みの計画（plan.ts）と SQL の組み立て（tree.ts）が使う。DOM なし。
+import { addAoi } from "./aoi";
 import { Database, plain, sqlite } from "./engine";
 import { Tok, is, sqlQuote, tokName } from "./text";
 
@@ -65,7 +66,7 @@ const selects = (t: Tok) => is(t, "kw", "SELECT") || is(t, "kw", "WITH") || is(t
 const FORMATS: Record<string, number> = { "%Y": 4, "%Y-%m": 7, "%Y-%m-%d": 10, "%Y-%m-%d %H": 13, "%Y-%m-%d %H:%M": 16, "%Y-%m-%d %H:%M:%S": 19 };
 
 /**
- * 比較・IN・BETWEEN・LIKE・IS [NOT] NULL・AND・OR・NOT・括弧の条件を木に。ほかは ParseError。
+ * 比較・IN・BETWEEN・LIKE・IS [NOT] NULL・IN_AOI(…)・AND・OR・NOT・括弧の条件を木に。ほかは ParseError。
  * sub: 式の中の副問い合わせ（開き括弧の字句）を木に（["late", 番号, "value" か "list"] か、決まった値）。なければ ParseError。
  */
 export class Parser {
@@ -131,6 +132,7 @@ export class Parser {
       this.take("punct", ")");
       return tree;
     }
+    if (this.is("word") && this.peek()[1].toUpperCase() === "IN_AOI" && is(this.peek(1), "punct", "(")) return this.aoi();
     const left = this.operand();
     if (this.is("op")) {
       const op = this.take("op");
@@ -175,6 +177,24 @@ export class Parser {
       return ["like", left, pattern, escape, negated];
     }
     throw new ParseError("no operator");
+  }
+  /** IN_AOI(形状, 並び[, km])・IN_AOI(経度, 緯度, 並び[, km])（= 1・= 0 が付いてもよい）: ["aoi", 形状か経度, 緯度か null, 並び, km か null]。 */
+  aoi(): Node {
+    this.i += 2;
+    const args = [this.operand()];
+    while (this.is("punct", ",")) {
+      this.i++;
+      args.push(this.operand());
+    }
+    this.take("punct", ")");
+    if (args.length < 2 || args.length > 4) throw new ParseError("IN_AOI");
+    const lonlat = args.length === 4 || (args.length === 3 && args[1][0] === "col");
+    const tree: Node = lonlat ? ["aoi", args[0], args[1], args[2], args[3] ?? null] : ["aoi", args[0], null, args[1], args[2] ?? null];
+    if (!this.is("op")) return tree;
+    this.take("op", this.is("op", "==") ? "==" : "=");
+    const answer = this.take("num");
+    if (answer !== "1" && answer !== "0") throw new ParseError("IN_AOI");
+    return answer === "1" ? tree : ["not", tree];
   }
   /** 値か列。値どうしの || はつなげる（'%' || :言葉 || '%'）。 */
   operand(): Node {
@@ -292,9 +312,13 @@ export function columnsOf(tree: Node): Node[] {
     case "in": return [...columnsOf(tree[1]), ...tree[2].flatMap(columnsOf)];
     case "between": return [...columnsOf(tree[1]), ...columnsOf(tree[2]), ...columnsOf(tree[3])];
     case "like": return [...columnsOf(tree[1]), ...columnsOf(tree[2]), ...(tree[3] ? columnsOf(tree[3]) : [])];
+    case "aoi": return aoiArgs(tree).flatMap(columnsOf);
     default: return [];
   }
 }
+
+/** IN_AOI の引数（書いてあるものだけ）。 */
+const aoiArgs = (p: Node): Node[] => p.slice(1).filter((o: Node | null) => o !== null);
 
 /** 木の AND の部分（AND を囲む括弧の中も）。 */
 export const flat = (tree: Node): Node[] => (tree[0] === "and" ? tree[1].flatMap(flat) : [tree]);
@@ -333,6 +357,10 @@ export function treeSql(tree: Node, operand: (o: Node) => string | null): string
     const p = operand(tree[2]);
     const e = tree[3] ? operand(tree[3]) : "";
     return a === null || p === null || e === null ? null : `${a} ${tree[4] ? "NOT " : ""}LIKE ${p}${e ? ` ESCAPE ${e}` : ""}`;
+  }
+  if (k === "aoi") {
+    const args = aoiArgs(tree).map(operand);
+    return args.includes(null) ? null : `IN_AOI(${args.join(", ")})`;
   }
   return operand(tree);
 }
@@ -373,7 +401,17 @@ export function each(tree: Node, f: (p: Node, positive: boolean) => Node | null,
 }
 
 /** 条件の、比べるもの（列・値・関数）。 */
-export const operands = (p: Node): Node[] => (p[0] === "in" ? [p[1], ...p[2]] : p[0] === "cmp" ? [p[2], p[3]] : p[0] === "between" ? [p[1], p[2], p[3]] : p[0] === "like" ? [p[1], p[2], ...(p[3] ? [p[3]] : [])] : p[0] === "null" ? [p[1]] : []);
+export const operands = (p: Node): Node[] => {
+  switch (p[0]) {
+    case "in": return [p[1], ...p[2]];
+    case "cmp": return [p[2], p[3]];
+    case "between": return [p[1], p[2], p[3]];
+    case "like": return [p[1], p[2], ...(p[3] ? [p[3]] : [])];
+    case "null": return [p[1]];
+    case "aoi": return aoiArgs(p);
+    default: return [];
+  }
+};
 
 /** 条件の、比べるものを置き換える。 */
 export function mapOperands(p: Node, f: (o: Node) => Node): Node {
@@ -383,6 +421,7 @@ export function mapOperands(p: Node, f: (o: Node) => Node): Node {
     case "between": return ["between", f(p[1]), f(p[2]), f(p[3]), p[4]];
     case "like": return ["like", f(p[1]), f(p[2]), p[3] && f(p[3]), p[4]];
     case "null": return ["null", f(p[1]), p[2]];
+    case "aoi": return ["aoi", ...p.slice(1).map((o: Node | null) => o && f(o))];
     default: return p;
   }
 }
@@ -481,14 +520,22 @@ export function simplify(tree: Node, values: Record<string, unknown>): Node | 0 
     const inner = simplify(tree[1], values);
     return Array.isArray(inner) ? ["not", inner] : inner === null ? null : inner ? 0 : 1;
   }
+  // 並びが空の IN_AOI は、どの行も真
+  if (tree[0] === "aoi" && blank(tree[3], values)) return 1;
   if (columnsOf(tree).length) return tree;
   const v = constantOf(tree, values);
   return v === undefined ? tree : v;
 }
 
+const blank = (o: Node, values: Record<string, unknown>): boolean =>
+  o[0] === "str" ? !o[1].trim() : o[0] === "param" && values[o[1]] !== undefined && values[o[1]] !== null && !String(values[o[1]]).trim();
+
 let scratch: InstanceType<ReturnType<typeof sqlite>["oo1"]["DB"]> | null = null;
 function scratchDb() {
-  if (!scratch) scratch = new (sqlite().oo1.DB)(":memory:", "c");
+  if (!scratch) {
+    scratch = new (sqlite().oo1.DB)(":memory:", "c");
+    addAoi(scratch);
+  }
   return scratch;
 }
 
