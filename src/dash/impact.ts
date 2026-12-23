@@ -14,7 +14,7 @@ import type { Table } from "../sql/esri-read";
 import { fold, referenced, selectsAll, words } from "../sql/text";
 import { outputsOf } from "../sql/tree";
 import { analyze, picks } from "../sparql/query";
-import { CARD_TABLES, INPUT_TABLES, KIND_TABLES, TREE_NAME, TREE_TABLES, VIEW_TABLES, cardName, kindName } from "./impact-parts";
+import { partTables } from "./impact-parts";
 import { inputPart, targetColumn } from "./inputs";
 import { type Metric, expandMetrics, metricRefs, metricsFor } from "./metrics";
 import { type DataDef, type Layout, type Panel, LAYER_SEP, OBS_KINDS, isLayerId, selectorSql, withLayers } from "./model";
@@ -480,15 +480,6 @@ export class ImpactCheck {
       if (used.includes(t.kind)) hits.add(`MIKAGE の部品「${name}」`, "maybe", "部品の中でこの表を使う", p.id);
     }
   }
-}
-
-/** MIKAGE の部品の名前と、部品の中で使う表。 */
-function partTables(p: Panel): [string, string[]] {
-  if (p.kind === "input") return [inputPart(p.input?.part)?.label ?? "", INPUT_TABLES[p.input?.part ?? ""] ?? []];
-  if (p.kind === "view") return [viewPart(p.view?.part)?.label ?? "", VIEW_TABLES[p.view?.part ?? ""] ?? []];
-  if (p.kind === "masterCard") return [cardName(p.masterCard?.kind), CARD_TABLES[p.masterCard?.kind ?? ""] ?? []];
-  if (p.kind === "selector") return [TREE_NAME, TREE_TABLES[p.selector?.mode ?? "list"] ?? []];
-  return [kindName(p.kind), KIND_TABLES[p.kind] ?? []];
 }
 
 /** SPARQL がこの表を読むなら、その理由（読まなければ ""）。 */

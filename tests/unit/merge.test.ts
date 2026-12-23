@@ -31,6 +31,12 @@ describe("選ばずに合わせられるもの", () => {
     expect([ids(v.layout), at(v.layout, "a").text, at(v.layout, "b").title, v.layout.refresh, v.layout.theme, v.layout.data.length]).toEqual(["abnew", "SELECT 2", "港ごと", 5, "dark", 1]);
   });
 
+  it("機密区分: 片方だけが上げたなら残す。両方が別の区分にしたなら選ぶ", () => {
+    const [two, three] = [version({ level: "機密性2" }), version({ level: "機密性3" })];
+    expect(decide(mergeVersions(version(), version({ refresh: 5 }), three)).version.layout).toMatchObject({ refresh: 5, level: "機密性3" });
+    expect(mergeVersions(version(), two, three).clashes.map((c) => [c.key, c.name, clashWords(c, "mine"), clashWords(c, "theirs")])).toEqual([["set:level", "機密区分", "機密性2", "機密性3"]]);
+  });
+
   it("同じ変更・片方だけの変更・変更なし", () => {
     const twice = version({ panels: [{ ...A, title: "一覧" }, B, C] });
     expect(mergeVersions(base, twice, twice)).toMatchObject({ clashes: [], moved: [] });

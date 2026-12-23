@@ -158,7 +158,7 @@ export function stopRunning(): void {
 /** JSON のファイルに保存（名前は組み立ての名前）。 */
 export function save(): void {
   const p = pipeline.peek();
-  saveText(`${safeName(p.name)}.etl.json`, pipelineText(p), "application/json");
+  saveText(`${safeName(p.name)}.etl.json`, pipelineText(p), "application/json", { what: "web-etl", used: null });
   savedKey.value = pipelineKey(p);
   savedAt.value = new Date();
 }

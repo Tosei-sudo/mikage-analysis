@@ -165,7 +165,7 @@ export function openIconDialog(): Promise<unknown> {
     list,
     el("div", { class: "bar left" },
       el("button", { type: "button", class: "small", text: "JSON で保存", onclick: () => {
-        saveText(`アイコン_${fileStamp()}.json`, iconFileText({ kinds: kindIcons(), values: valueSource().get() }), "application/json");
+        saveText(`アイコン_${fileStamp()}.json`, iconFileText({ kinds: kindIcons(), values: valueSource().get() }), "application/json", { what: "web-icons", used: null });
         status("アイコンを保存");
       } }),
       el("button", { type: "button", class: "small", text: "ファイルからインポート", onclick: () => input.click() }),

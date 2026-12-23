@@ -5,15 +5,16 @@
 import { timeOf } from "../map/time";
 import { parseShape } from "../sql/geo";
 import { quoteName } from "../sql/text";
-import { kindOf, pathOf, type Obs, type ObsArea } from "../obs/report";
+import { levelOfValues, type Used } from "../core/classification";
+import { kindOf, pathOf, type Obs, type ObsArea, type ReportOptions, type ReportSelection } from "../obs/report";
 import type { Resolver } from "./templates";
 
 export const OBS_TABLE = "TBL_OBSERVATION";
 export const AREA_TABLE = "TBL_OBSERVATION_AREA";
 
 const OBS_ROLES = ["id", "imageId", "imageName", "imageTime", "objectId", "objectName", "kind", "activity", "present", "note", "created",
-  "deleted", "confidence", "recordedBy", "unseen", "quantity"] as const;
-const AREA_ROLES = ["id", "imageId", "imageName", "imageTime", "note", "recordedBy", "created", "deleted", "unseen"] as const;
+  "deleted", "confidence", "recordedBy", "unseen", "quantity", "securityLevel"] as const;
+const AREA_ROLES = ["id", "imageId", "imageName", "imageTime", "note", "recordedBy", "created", "deleted", "unseen", "securityLevel"] as const;
 
 /** 表の列を役割の名前で選ぶ（ない列は NULL。消した行は読まない）。 */
 function selectOf(r: Resolver, kind: string, roles: readonly string[], shape: boolean): string {
@@ -77,7 +78,7 @@ export function obsOfRows(columns: string[], rows: unknown[][]): Obs[] {
       objectName: text(get(row, "objectName")), kind: text(get(row, "kind")), activity: text(get(row, "activity")),
       present: !unseen && (pv === null || presentOf(pv)), note: text(get(row, "note")), lon: p[0], lat: p[1], createdAt: created,
       deletedAt: msOf(get(row, "deleted")), confidence: text(get(row, "confidence")), recordedBy: text(get(row, "recordedBy")), unseen,
-      quantity: unseen ? null : quantityOf(get(row, "quantity")),
+      quantity: unseen ? null : quantityOf(get(row, "quantity")), level: text(get(row, "securityLevel")),
     });
   }
   return out;
@@ -95,6 +96,7 @@ export function areasOfRows(columns: string[], rows: unknown[][]): ObsArea[] {
     out.push({
       id, imageId: text(get(row, "imageId")), imageName: text(get(row, "imageName")), imageTime: msOf(get(row, "imageTime")), note: text(get(row, "note")),
       createdAt: created, deletedAt: msOf(get(row, "deleted")), recordedBy: text(get(row, "recordedBy")), unseen: text(get(row, "unseen")).trim(),
+      level: text(get(row, "securityLevel")),
     });
   }
   return out;
@@ -114,6 +116,13 @@ export function levelsOf(raw: unknown): string[] {
   }
   return out.length ? out : DEFAULT_LEVELS;
 }
+
+/** 報告書が使う表と機密区分（MIKAGE の report_level と同じ: 観測記録・不可範囲・画像カタログと、入れる記録の 1 件ごとの区分）。 */
+export const reportUsed = (s: Pick<ReportSelection, "records" | "areas">, o: Pick<ReportOptions, "areas">): Used => new Map([
+  [OBS_TABLE, levelOfValues(OBS_TABLE, new Set(s.records.map((x) => x.level ?? "")))],
+  [AREA_TABLE, levelOfValues(AREA_TABLE, new Set(o.areas ? s.areas.map((x) => x.level ?? "") : []))],
+  ["TBL_IMAGE_CATALOG", levelOfValues("TBL_IMAGE_CATALOG", [])],
+]);
 
 /** 分類の候補（記録の種別と、その上の段すべて。道の順）。 */
 export function kindChoices(records: Obs[]): string[] {

@@ -2,7 +2,8 @@
 // 乱数で作った記録（対象物・撮像日時のないもの・消失・不在・不可・数量・確度・消した記録・大きく動いたもの）と不可範囲を、
 // 選び方（期間・分類・確度・入れるもの）を変えて同じ JSON で通し、HTML とファイル名が同じかを見る。日時は日本時間でそろえる。
 import { describe, expect, it } from "vitest";
-import { reportFileName, reportHtml, reportOptions, selectForReport, type Obs, type ObsArea } from "../../src/obs/report";
+import type { Level } from "../../src/core/classification";
+import { markedPage, reportFileName, reportHtml, reportOptions, selectForReport, type Obs, type ObsArea } from "../../src/obs/report";
 import { setZone } from "../../src/core/zone";
 import { rng } from "./request-run";
 import { mikageDir, runPython } from "./py";
@@ -16,6 +17,11 @@ const DAY = 86_400_000;
 const KINDS = ["", "船舶", "船舶 > 貨物船", "船舶 > 貨物船 > 〇〇級", "船舶 › 支援船", "航空機 > 戦闘機", "車両", "建物 > 倉庫"];
 const ACTS = ["", "停泊", "航行", "駐機", "移動", "工事"];
 const LEVELS = ["確定", "推定", "不明"];
+/** 報告書の頭の機密区分（なし・印なし・薄い色・取扱いなし）。 */
+const MARKS: (Level | null)[] = [
+  null, { name: "公開", mark: "", color: "#334155", note: "", rank: 0 }, { name: "機密性2", mark: "【機2】", color: "#c2410c", note: "複製・転送は許可制", rank: 1 },
+  { name: "<注意> & \"確認\"", mark: "【注】", color: "#fde047", note: "", rank: 2 }, { name: "極秘", mark: "【極】", color: "#991b1b", note: "取扱者 <限り>", rank: 3 },
+];
 const WORDS = ["", "メモ", "雲 <多い> & \"影\"", "'引用'", "長い備考の文字 100 m"];
 
 function records(r: Rng, n: number): Obs[] {
@@ -61,7 +67,7 @@ function caseOf(seed: number) {
     confidence: r.pick(["", "", "確定", "推定", "不明", "ほか"]), map: r.chance(0.7), flows: r.chance(0.8), areas: r.chance(0.8), records: r.chance(0.6),
   });
   const context = { store: r.pick(["共有（ArcGIS）", "手元"]), author: r.pick(["", "佐藤"]), made: MS + r.int(0, 40) * DAY + r.int(0, 86_399_000), map: r.chance(0.5) ? "data:image/png;base64,AAAA" : null };
-  return { records: records(r, r.int(0, 60)), areas: areas(r, r.int(0, 6)), options, context, levels: LEVELS };
+  return { records: records(r, r.int(0, 60)), areas: areas(r, r.int(0, 6)), options, context, levels: LEVELS, level: r.pick(MARKS) };
 }
 
 const MIKAGE = mikageDir();
@@ -72,7 +78,7 @@ describe.skipIf(!MIKAGE)("観測記録の報告書（MIKAGE の report.py と同
     const py = runPython<{ html: string; name: string }[]>("report_py.py", cases)!;
     cases.forEach((c, i) => {
       const s = selectForReport(c.records, c.areas, c.options, c.levels);
-      expect(reportHtml(s, c.options, c.context), `場面 ${i}`).toBe(py[i].html);
+      expect(markedPage(reportHtml(s, c.options, c.context), c.level), `場面 ${i}`).toBe(py[i].html);
       expect(reportFileName(c.options.title, c.context.made)).toBe(py[i].name);
     });
   });

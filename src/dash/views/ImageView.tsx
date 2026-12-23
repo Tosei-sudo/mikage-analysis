@@ -41,8 +41,10 @@ import { baseLayer } from "../../map/basemap";
 import { baseWay } from "../../map/base-way";
 import * as ms from "../../ui/map/state";
 import { timeText } from "../../core/zone";
-import { fileStamp, safeName, saveCsv } from "../../export/save";
+import { copyText, fileStamp, safeName, saveCsv } from "../../export/save";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
+import type { Panel } from "../model";
+import { panelSource } from "../used";
 import { viewState } from "../views";
 import {
   type ImageViewState, type OpenLayer, type Opened, type Op, type Preset, type ShadowLine, type SpectrumLine, type Sun, type BandStat,
@@ -110,7 +112,7 @@ const outlineStyle = new Style({ stroke: new Stroke({ color: "rgba(62,123,250,0.
 /** 画像の選び方の 1 つ（select の値は "image:<id>"・"layer:<id>"）。 */
 interface Choice { key: string; label: string }
 
-export function ImageView({ state, targets, opts: rawOpts, wall, call, blob }: ViewProps) {
+export function ImageView({ p, state, targets, opts: rawOpts, wall, call, blob }: ViewProps) {
   const st = state as unknown as ImageViewState | null;
   const presets = useMemo<Preset[]>(() => (Array.isArray(st?.presets) ? st.presets : []), [st]);
   const opts = useMemo(() => imageOpts(rawOpts), [rawOpts]);
@@ -608,12 +610,12 @@ export function ImageView({ state, targets, opts: rawOpts, wall, call, blob }: V
       {baseProblem ? <Note>{baseProblem}</Note> : null}
       {main?.opened.look.note ? <Note>{main.opened.look.note}</Note> : null}
       {!wall && tool === "shadow" ? (
-        <ShadowPanel sunShown={sunShown} needManual={!sun?.sun} manual={manual} setManual={setManual} snap={snap} setSnap={setSnap}
+        <ShadowPanel p={p} sunShown={sunShown} needManual={!sun?.sun} manual={manual} setManual={setManual} snap={snap} setSnap={setSnap}
           canSnap={effectiveSun()?.azimuth !== null && effectiveSun() !== null} foot={Boolean(foot)} live={live} shadows={shadows}
           remove={(n) => setShadows((xs) => xs.filter((x) => x.n !== n))} clear={() => setShadows([])} />
       ) : null}
       {!wall && (tool === "point" || tool === "box" || spectrum.length) && tool !== "shadow" ? (
-        <SpectrumPanel lines={spectrum} labels={labels} name={main?.opened.name ?? ""} tool={tool}
+        <SpectrumPanel p={p} lines={spectrum} labels={labels} name={main?.opened.name ?? ""} tool={tool}
           remove={(n) => setSpectrum((xs) => xs.filter((x) => x.n !== n))} clear={() => setSpectrum([])} />
       ) : null}
     </div>
@@ -726,13 +728,13 @@ function Correction({ main, presets, ops, preset, firstLook, look, setOps, setPr
 }
 
 /** 影から高さの欄: 太陽・測った影の一覧。 */
-function ShadowPanel({ sunShown, needManual, manual, setManual, snap, setSnap, canSnap, foot, live, shadows, remove, clear }: {
-  sunShown: string; needManual: boolean; manual: string; setManual: (v: string) => void; snap: boolean; setSnap: (v: boolean) => void; canSnap: boolean;
+function ShadowPanel({ p, sunShown, needManual, manual, setManual, snap, setSnap, canSnap, foot, live, shadows, remove, clear }: {
+  p: Panel; sunShown: string; needManual: boolean; manual: string; setManual: (v: string) => void; snap: boolean; setSnap: (v: boolean) => void; canSnap: boolean;
   foot: boolean; live: { shadow: number; height: number | null } | null; shadows: ShadowLine[]; remove: (n: number) => void; clear: () => void;
 }) {
   const copy = () => {
     const text = ["番号\t影の長さ (m)\t高さ (m)\t太陽高度 (°)", ...shadows.map((s) => `${s.n}\t${s.shadow.toFixed(2)}\t${s.height.toFixed(2)}\t${s.elevation.toFixed(2)}`)].join("\n");
-    void navigator.clipboard?.writeText(text);
+    void copyText(text, panelSource(p, shadows.length));
   };
   return (
     <div className="imageShadow max-h-[40%] shrink-0 space-y-1 overflow-auto rounded-md border p-1.5 text-sm">
@@ -772,10 +774,10 @@ function ShadowPanel({ sunShown, needManual, manual, setManual, snap, setSnap, c
 }
 
 /** スペクトルの欄: グラフ（バンドごとの値。範囲は最小〜最大の帯）と線の一覧。 */
-function SpectrumPanel({ lines, labels, name, tool, remove, clear }: {
-  lines: SpectrumLine[]; labels: string[]; name: string; tool: Tool; remove: (n: number) => void; clear: () => void;
+function SpectrumPanel({ p, lines, labels, name, tool, remove, clear }: {
+  p: Panel; lines: SpectrumLine[]; labels: string[]; name: string; tool: Tool; remove: (n: number) => void; clear: () => void;
 }) {
-  const save = () => saveCsv(`${safeName(`スペクトル_${name || "画像"}`)}_${fileStamp()}.csv`, spectrumCsv(lines, labels));
+  const save = () => saveCsv(`${safeName(`スペクトル_${name || "画像"}`)}_${fileStamp()}.csv`, spectrumCsv(lines, labels), { ...panelSource(p), what: "web-spectrum" });
   return (
     <div className="imageSpectrum flex h-[38%] min-h-[9rem] shrink-0 gap-2 overflow-hidden rounded-md border p-1.5 text-sm">
       {lines.length ? (

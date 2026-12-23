@@ -18,6 +18,7 @@ import { KIND_LABEL } from "./model";
 import { PERIODS, periodLabel, periodRange } from "./period";
 import type { Suggestion } from "./suggest";
 import * as st from "./state";
+import { dataSource } from "./used";
 
 // ---- 期間の切り替え ------------------------------------------------------------------------------------
 
@@ -240,7 +241,7 @@ export function RecordsDialog() {
             onSelect={(rows, add) => setSelected(new Set(add ? [...selected, ...rows] : rows))} />
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => saveCsv(`${safeName(v.title)}_${fileStamp()}.csv`, csvText(a.columns, a.rows))}><DownloadIcon />CSV で保存</Button>
+          <Button variant="outline" onClick={() => saveCsv(`${safeName(v.title)}_${fileStamp()}.csv`, csvText(a.columns, a.rows), dataSource(v.data, a.rows.length))}><DownloadIcon />CSV で保存</Button>
           <Button onClick={close}>閉じる</Button>
         </DialogFooter>
       </DialogContent>

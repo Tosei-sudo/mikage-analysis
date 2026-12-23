@@ -242,7 +242,7 @@ function PublishInner() {
   };
 
   const saveScript = () => {
-    saveText(`run_etl_${name}.ps1`, "\uFEFF" + powershell(p, call), "text/plain");
+    saveText(`run_etl_${name}.ps1`, "\uFEFF" + powershell(p, call), "text/plain", { what: "web-etl", used: null });
   };
 
   return (

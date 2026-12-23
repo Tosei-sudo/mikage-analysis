@@ -35,6 +35,10 @@ import { timeText } from "../core/zone";
 import { COLS, GAP_PX, HIDDEN_KINDS, KIND_LABEL, LINK_MODES, MIKAGE_PARTS, MIKAGE_VIEWS, OBS_KINDS, OBS_PARTS, PANEL_KINDS, REFRESH_MINUTES, ROW_PX, EMPTY_KINDS, STEPS, compact, docked, gridRows, rowPx, selectorParams, snap, spanPx, stackOf, type Edges, type LinkMode, type Panel } from "./model";
 import { type Answer, tables } from "../ui/sql/state";
 import * as st from "./state";
+import { BoardLevel } from "./BoardLevel";
+import { boardLevel, listLevels, readListLevels } from "./used";
+import { LevelBand, LevelMark } from "@/app/LevelBand";
+import { current } from "../core/classification";
 import { Map3dBody } from "./Map3dBody";
 import { ChartBody, GaugeBody, MapBody, NumberBody, TableBody, TextBody, pickRow } from "./Panels";
 import { PanelGuard } from "./PanelGuard";
@@ -135,6 +139,9 @@ function List() {
   const l = st.listing.value;
   const items = st.listed.value;
   const pr = prefs.value;
+  // 機密区分の印は、一覧を読んだあとに構成から決める
+  const levels = current.value;
+  useEffect(() => { if (l) void readListLevels(); }, [l, levels]);
   const tab = st.listTab.value;
   const empty = tab === "shared" ? "共有されたダッシュボードなし（作成者が「共有…」で自分かチームを選ぶと、ここに表示）" : tab === "mine" ? "自分のダッシュボードなし。「新しいダッシュボード」「テンプレートから」か、SQL の結果の「ダッシュボードに追加」で作成"
     : tab === "asked" ? "公開の申請なし" : tab === "fav" ? "お気に入りなし（一覧の ☆ で追加）" : tab === "recent" ? "最近開いたものなし" : "ダッシュボードなし";
@@ -178,6 +185,7 @@ function List() {
                 <span className="mt-auto flex flex-wrap items-center gap-1.5 pt-1 text-xs text-muted-foreground">
                   <span>{it.owner || "作成者不明"}</span>
                   {it.updated ? <span>· {when(it.updated)}</span> : null}
+                  <LevelMark level={listLevels.value.get(it.id)} />
                   <PeopleBadge it={it} />
                   <DraftBadge it={it} />
                   {home ? <Badge variant="secondary">開いたときに出す</Badge> : null}
@@ -695,12 +703,13 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
   const satCatalog = tables.value.some((t) => t.kind === "TBL_SATELLITE");
   const imgCatalog = tables.value.some((t) => t.kind === "TBL_IMAGE_CATALOG");
   return (
-    <div className={cn("dashBar flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-4 py-2 md:flex-nowrap", st.locked.value && "[&>button:not(#dashSave)]:opacity-50")}>
+    <div className={cn("dashBar flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-4 py-2", st.locked.value && "[&>button:not(#dashSave)]:opacity-50")}>
       {full ? null : <Button variant="ghost" size="sm" onClick={() => void st.close()} aria-label="一覧に戻る"><ArrowLeftIcon />一覧</Button>}
       <BackButton />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-48 flex-1">
         <div className={cn("flex items-center gap-x-2", !both && "flex-wrap")}>
           <h2 id="dashTitle" className="min-w-0 max-w-full overflow-hidden text-base font-semibold text-ellipsis whitespace-nowrap">{head.title}{st.dirty.value ? " *" : ""}</h2>
+          <BoardLevel />
           <DraftSwitch />
           <EditingBadge />
         </div>
@@ -1037,6 +1046,7 @@ function Board() {
   return (
     <div ref={root} className="dashBoard flex min-h-0 flex-1 flex-col bg-background" inert={locked} aria-busy={locked}>
       {st.maximized.value ? <div role="presentation" className="fixed inset-0 z-30 bg-background/80 backdrop-blur-[1px]" onClick={() => { st.maximized.value = null; }} /> : null}
+      {full ? <LevelBand level={boardLevel.value} className="relative z-40" /> : null}
       <Toolbar full={full} toggleFull={toggleFull} />
       <VersionBar />
       <TogetherBar />

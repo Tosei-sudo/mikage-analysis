@@ -266,6 +266,20 @@ describe("定義の変更", () => {
     await expect.poll(() => number(admin, "撮像率"), { timeout: 30_000 }).toContain("75.0");
   });
 
+  it("定義を読み直している間に選んだものは、読み終わってもそのまま", async () => {
+    await admin.evaluate(() => (window as unknown as Win).__analysis.dash.close(true));
+    const slow = async (route: Route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); };
+    await admin.route("**/mikage/dashboards/metrics", slow);
+    const read = admin.waitForResponse("**/mikage/dashboards/metrics");
+    await admin.click("#dashShared");
+    await admin.click(".sharedData[data-shared=採用した依頼]");
+    await read;
+    await admin.waitForTimeout(300);
+    expect(await admin.locator(".sharedForm label", { hasText: "SQL" }).count()).toBe(1); // 指標の欄に変わっていない
+    await admin.unroute("**/mikage/dashboards/metrics", slow);
+    await back(admin);
+  });
+
   it("元のデータの SQL を変えると、それを使う指標ごとに前と後", async () => {
     await admin.evaluate(() => (window as unknown as Win).__analysis.dash.close(true));
     await admin.click("#dashShared");

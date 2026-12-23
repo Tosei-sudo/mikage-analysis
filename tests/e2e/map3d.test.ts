@@ -353,7 +353,12 @@ describe("パネルの操作", () => {
       { ...panel('SELECT * FROM "機体"'), data: "機体", map: [spec({ draw: "point" })], mapOpts: { popup: true, legend: false, follow: true } },
       { ...panel('SELECT 名前 FROM "機体"'), id: "t", kind: "table", title: "表", x: 7, w: 5, data: "機体", link: "filter", map3d: undefined, mapOpts: undefined },
     ], [{ name: "機体", lang: "sql", text: pts, key: "名前" }]);
+    // 編集をやめると上の欄が 1 段になり、地図の高さが変わる（変わる前の位置を押さないように、次の描画まで待つ）
+    const tall = async () => (await page.locator(MAP).boundingBox())!.height;
+    const low = await tall();
     await page.evaluate(() => { (window as Any).__analysis.dash.editing.value = false; });
+    await expect.poll(tall).toBeGreaterThan(low);
+    await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
     await settle(page);
     const rows = page.locator("section[data-panel=t] tbody tr");
     expect(await rows.count()).toBe(3);

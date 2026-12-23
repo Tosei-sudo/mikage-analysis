@@ -242,7 +242,7 @@ function LayerEdit({ layer }: { layer: ms.MapLayer }) {
         <Button variant="outline" size="xs" disabled={!r || r.at === layer.data.at} title="設定はそのままで、行を現在の SQL・SPARQL の結果に置換" onClick={() => ms.replaceData(layer.id)}>現在の結果に置換</Button>
         <Button variant="outline" size="xs" onClick={() => {
           const text = ctl.geojsonOf(layer.id);
-          if (text) saveText(`${safeName(s.name)}_${fileStamp()}.geojson`, text, "application/geo+json");
+          if (text) saveText(`${safeName(s.name)}_${fileStamp()}.geojson`, text, "application/geo+json", { what: "web-map", used: ms.usedOfLayer(layer), count: layer.data.rows.length });
         }}><DownloadIcon />GeoJSON で保存</Button>
         <Button variant="outline" size="xs" title="このレイヤーの行（すべての列。形状は WKT の文字）" onClick={() => ms.layerCsv(layer)}><DownloadIcon />CSV で保存</Button>
       </Bar>

@@ -65,6 +65,13 @@
      "type": "TEXT",
      "role": "source",
      "length": 1000
+    },
+    {
+     "name": "SECURITY_LEVEL",
+     "alias": "機密区分",
+     "type": "TEXT",
+     "role": "securityLevel",
+     "length": 64
     }
    ]
   },
@@ -1119,6 +1126,13 @@
      "type": "TEXT",
      "role": "aiContinuation",
      "length": 255
+    },
+    {
+     "name": "SECURITY_LEVEL",
+     "alias": "機密区分",
+     "type": "TEXT",
+     "role": "securityLevel",
+     "length": 64
     }
    ]
   },
@@ -1241,6 +1255,13 @@
      "alias": "AI検出日時",
      "type": "DATE",
      "role": "aiDetectedAt"
+    },
+    {
+     "name": "SECURITY_LEVEL",
+     "alias": "機密区分",
+     "type": "TEXT",
+     "role": "securityLevel",
+     "length": 64
     }
    ]
   },
@@ -1631,6 +1652,13 @@
      "type": "TEXT",
      "role": "itemType",
      "length": 32
+    },
+    {
+     "name": "SECURITY_LEVEL",
+     "alias": "機密区分",
+     "type": "TEXT",
+     "role": "securityLevel",
+     "length": 64
     }
    ]
   },
@@ -1741,6 +1769,13 @@
      "type": "TEXT",
      "role": "writtenBy",
      "length": 255
+    },
+    {
+     "name": "SECURITY_LEVEL",
+     "alias": "機密区分",
+     "type": "TEXT",
+     "role": "securityLevel",
+     "length": 64
     }
    ]
   },
@@ -1854,6 +1889,13 @@
      "type": "TEXT",
      "role": "note",
      "length": 4000
+    },
+    {
+     "name": "SECURITY_LEVEL",
+     "alias": "機密区分",
+     "type": "TEXT",
+     "role": "securityLevel",
+     "length": 64
     }
    ]
   },
@@ -3501,6 +3543,13 @@
      "type": "TEXT",
      "role": "note",
      "length": 2000
+    },
+    {
+     "name": "SECURITY_LEVEL",
+     "alias": "機密区分",
+     "type": "TEXT",
+     "role": "securityLevel",
+     "length": 64
     }
    ]
   },

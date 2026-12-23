@@ -88,6 +88,8 @@ export interface DataResult {
   problems?: string[];
   /** 画像カタログを範囲を決めて読んだとき、その範囲（なければすべて読んだ）。 */
   span?: Span;
+  /** 読んだ表と機密区分（読み直している間は前のもの）。 */
+  used?: sql.Answer["used"];
 }
 
 /** 確かめる（はい: true）。 */
@@ -161,7 +163,7 @@ export const dataView = signal<string | null>(null);
 /** 期間の切り替えの今の値（"all"・決まった範囲の名前・「YYYY-MM-DD~YYYY-MM-DD」。"" は期間の切り替えを出さない）。 */
 export const period = signal("");
 /** 元の記録を見る窓（null は閉じる）。 */
-export const records = signal<{ title: string; note: string; answer: sql.Answer } | null>(null);
+export const records = signal<{ title: string; note: string; answer: sql.Answer; data: string } | null>(null);
 /** この画面を閉じるまでの条件の組（見る人が付けたもの。保存しない）。 */
 export const sessionMarks = signal<Bookmark[]>([]);
 /** 元に戻す・やり直すの数（ボタンの使える・使えない）。 */
@@ -875,7 +877,7 @@ export function loadData(names: string[], force = false, quiet = false): void {
         store.load(d.name, withCalc(a, d.calc, problems), a.time);
         // 地域の ID・地名だけのデータが届いた: 範囲で絞るのに地域の形が要る
         if (aoi.peek()?.box && store.needsAreas()) syncAoi();
-        r = { state: "done", rows: a.rows.length, columns: store.columns(d.name), cut: a.cut, ...(problems.length ? { problems } : {}), ...(a.span ? { span: a.span } : {}) };
+        r = { state: "done", rows: a.rows.length, columns: store.columns(d.name), cut: a.cut, ...(problems.length ? { problems } : {}), ...(a.span ? { span: a.span } : {}), used: a.used };
         if (problems.length) status(`データ「${d.name}」: ${problems.join("。")}`, "warn");
       } catch (e) {
         if (stale(d.name)) continue;
@@ -2064,7 +2066,7 @@ export function copyPanel(id: string): void {
   putPanel({ ...p, id: panelId(layout.peek().panels.map((x) => x.id)), title: p.title ? `${p.title}（コピー）` : "" });
 }
 
-export function setLayoutProps(patch: Partial<Pick<Layout, "refresh" | "height" | "theme" | "splash" | "period" | "use">>): void {
+export function setLayoutProps(patch: Partial<Pick<Layout, "refresh" | "height" | "theme" | "splash" | "period" | "use" | "level">>): void {
   const before = layout.peek().period ?? "";
   change({ ...layout.peek(), ...patch });
   // 期間の切り替えを出した・やめた・はじめの期間を変えた: 今の期間もそれに
@@ -2486,7 +2488,7 @@ export function showRecords(p: Panel, rows?: number[]): void {
     }
     const n = got.answer.rows.length.toLocaleString("ja-JP");
     const span = period.peek() && period.peek() !== "all" ? `期間 ${periodLabel(period.peek())}・` : "";
-    records.value = { title: `${p.title || "パネル"} の元の記録`, note: `データ「${p.data}」の ${n} 件（${span}${got.what || "パネルの今の条件"}）`, answer: got.answer };
+    records.value = { title: `${p.title || "パネル"} の元の記録`, note: `データ「${p.data}」の ${n} 件（${span}${got.what || "パネルの今の条件"}）`, answer: got.answer, data: p.data };
   } catch (e) {
     status(`元の記録を読めず: ${(e as Error).message}`, "bad", true);
   }

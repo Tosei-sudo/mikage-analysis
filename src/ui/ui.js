@@ -190,7 +190,7 @@ export async function openConfigText(src, name, remember = true) {
   let value;
   try { value = loadJsonc(src); } catch (e) { return status(`${name}: ${e.message}`, "bad"); }
   // 読み込み直し: 読んだ点・線は捨てる。
-  Object.assign(S, { nodes: new Map(), edges: new Map(), adj: new Map(), seenRows: new Set(), rowNode: new Map(), shown: new Set(), starts: new Set(),
+  Object.assign(S, { nodes: new Map(), edges: new Map(), adj: new Map(), seenRows: new Set(), rowNode: new Map(), rowLevels: new Map(), shown: new Set(), starts: new Set(),
     hiddenNodes: new Set(), openGroups: new Set(), loadedAll: new Set(), areaByOid: new Map(), classByPath: new Map(), notes: [], pos: new Map(), sel: null, path: null });
   S.cfg = parseConfig(value);
   // analysisTables（ビューなど）のサービスの中を、表の一覧を作る前に聞く（共有のリンクで開くダッシュボードがすぐ使うため）。

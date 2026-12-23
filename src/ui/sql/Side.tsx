@@ -2,6 +2,8 @@
 import { signal } from "@preact/signals-react";
 import { status, modal } from "../../core/esri.js";
 import { el } from "../../core/util.js";
+import { usedTables } from "../../core/classification";
+import { fileStamp, saveText } from "../../export/save";
 import { work, workLabel } from "../../work/store";
 import { NoteError, chartFromNote, chartToNote, noteJson, parseNote, type Note, type NoteAnalysis, type NoteEntry } from "../../notes/note";
 import { missingColumns } from "../../map/spec";
@@ -59,8 +61,6 @@ export const note = signal<Note | null>(null);
 /** 実行している項目の番号。 */
 const runningEntry = signal<number | null>(null);
 
-const p2 = (n: number) => String(n).padStart(2, "0");
-const fileStamp = (d = new Date()) => `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}`;
 
 function firstLine(text: string): string {
   const comment = /^\s*(?:--|#)\s*(.+)$/m.exec(text);
@@ -105,11 +105,8 @@ export function saveNote(): void {
   if (!n?.entries.length) return;
   const saved = { ...n, savedAt: new Date().toISOString() };
   note.value = saved;
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([noteJson(saved)], { type: "application/json" }));
-  a.download = `分析ノート_${fileStamp()}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  const used = usedTables(saved.entries.flatMap((e) => st.tablesIn(e.lang, e.text)).map((t) => t.name));
+  saveText(`分析ノート_${fileStamp()}.json`, noteJson(saved), "application/json", { what: "web-note", used, count: saved.entries.length });
 }
 
 export async function openNote(file: File): Promise<void> {

@@ -82,6 +82,7 @@ const SETTINGS: Record<string, [string, ((v: never) => string)?]> = {
   theme: ["明るさ", (v: string) => labelIn(THEMES, v)],
   use: ["使い方", (v: string) => labelIn(DASH_USES, v)],
   splash: ["開いたときの案内", (v: string) => v],
+  level: ["機密区分", (v: string) => v],
   size: ["画面の大きさ"], look: ["画面全体の見た目"], timebar: ["時刻の帯"], sky: ["天気アイコンの段"],
 };
 /** 中の 1 つずつを別の設定とみるもの（横幅と段の高さ、背景と文字の大きさ）。 */

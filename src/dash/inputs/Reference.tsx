@@ -31,6 +31,8 @@ export interface Info {
   kind: string;
   areaId: string;
   note: string;
+  /** 機密区分の名前（前の版の MIKAGE は言わない）。 */
+  level?: string;
   lon: number | null;
   lat: number | null;
   createdBy: string;
@@ -54,13 +56,14 @@ interface Form {
   kind: string;
   summary: string;
   note: string;
+  level: string;
   place: dr.Shape | null;
 }
 
-const blank = (): Form => ({ id: "", title: "", time: timeText(Date.now()), published: "", source: "", sourceRef: "", reliability: "", kind: "", summary: "", note: "", place: null });
+const blank = (): Form => ({ id: "", title: "", time: timeText(Date.now()), published: "", source: "", sourceRef: "", reliability: "", kind: "", summary: "", note: "", level: "", place: null });
 const formOf = (x: Info): Form => ({
   id: x.id, title: x.title, time: x.time === null ? "" : timeText(x.time), published: x.published === null ? "" : timeText(x.published),
-  source: x.source, sourceRef: x.sourceRef, reliability: x.reliability, kind: x.kind, summary: x.summary, note: x.note,
+  source: x.source, sourceRef: x.sourceRef, reliability: x.reliability, kind: x.kind, summary: x.summary, note: x.note, level: x.level ?? "",
   place: x.lon !== null && x.lat !== null ? { kind: "point", point: [x.lon, x.lat] } : null,
 });
 
@@ -74,6 +77,8 @@ function msOf(text: string, what: string): number | null {
 
 export function ReferenceInput({ p, part, state, wall, targets, call }: InputProps) {
   const reliabilities = (Array.isArray(state.reliabilities) ? state.reliabilities : []) as string[];
+  // 機密区分: 表の区分から上だけ（区分の設定・列がなければ欄は出ない）
+  const levels = (Array.isArray(state.levels) ? state.levels : []) as string[];
   const canLink = state.links === true;
   const owner = `reference:${p.id}`;
   const linked = useLinkItems(p, part, targets);
@@ -119,7 +124,7 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
     const place = dr.drawnOf(owner) ?? f.place;
     const info = {
       ...(f.id ? { id: f.id } : {}), title: f.title, time: t, published: msOf(f.published, "発表"), source: f.source, sourceRef: f.sourceRef,
-      reliability: f.reliability, kind: f.kind, summary: f.summary, note: f.note, lon: place?.point?.[0] ?? null, lat: place?.point?.[1] ?? null,
+      reliability: f.reliability, kind: f.kind, summary: f.summary, note: f.note, ...(levels.length ? { level: f.level || levels[0] } : {}), lon: place?.point?.[0] ?? null, lat: place?.point?.[1] ?? null,
     };
     const saved = send();
     const v = await call<{ info: Info; new: boolean; added: number; there: number }>("save", { info, links: link && items.length ? items : [] });
@@ -198,6 +203,13 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
           </FieldRow>
           <FieldRow label="要旨"><Textarea className="min-h-12 text-sm" value={f.summary} aria-label="要旨" onChange={(e) => set({ summary: e.target.value })} /></FieldRow>
           <FieldRow label="メモ"><Input className="h-7 flex-1" value={f.note} aria-label="メモ" onChange={(e) => set({ note: e.target.value })} /></FieldRow>
+          {levels.length ? (
+            <FieldRow label="機密区分">
+              <NativeSelect size="sm" value={levels.includes(f.level) ? f.level : levels[0]} aria-label="機密区分" title="この参考情報の区分。表の区分より下は選択不可" onChange={(e) => set({ level: e.target.value })}>
+                {levels.map((x) => <NativeSelectOption key={x} value={x}>{x}</NativeSelectOption>)}
+              </NativeSelect>
+            </FieldRow>
+          ) : null}
           <FieldRow label="場所">
             <ShapeField owner={owner} kind="point" label="参考情報の場所" shown={f.place} word="場所" empty="場所なし" onClear={() => set({ place: null })} />
           </FieldRow>

@@ -8,7 +8,11 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { status } from "../../core/esri.js";
+import { current, levelNamed, markedName, usedTables } from "../../core/classification";
+import { levelFor } from "../../core/audit";
+import { copyText, type Source } from "../../export/save";
 import { msOfText, timeText } from "../../core/zone";
+import { INPUT_TABLES } from "../impact-parts";
 import { type InputProps, useAct, when } from "./common";
 
 interface Memo {
@@ -34,6 +38,8 @@ export function HandoverInput({ state, wall, call }: InputProps) {
   const [memo, setMemo] = useState("");
   const [text, setText] = useState("");
   const [made, setMade] = useState(false);
+  /** 作成したメモの機密区分の名前（MIKAGE が、メモに入れた記録・画像の区分も見て決める）。 */
+  const [level, setLevel] = useState("");
   const [problems, setProblems] = useState<string[]>([]);
   const [said, setSaid] = useState("");
   const [showLast, setShowLast] = useState(false);
@@ -53,22 +59,25 @@ export function HandoverInput({ state, wall, call }: InputProps) {
     return { start: s, end: e };
   };
   const make = () => void act.run(async () => {
-    const v = await call<{ text: string; problems: string[] }>("make", { ...period(), memo });
+    const v = await call<{ text: string; problems: string[]; level?: string }>("make", { ...period(), memo });
     setText(v.text);
+    setLevel(v.level ?? "");
     setMade(true);
     setProblems(v.problems ?? []);
     setSaid("");
   });
   const save = () => void act.run(async () => {
-    const v = await call<{ ok: boolean; message: string }>("save", { ...period(), memo, text });
+    const v = await call<{ ok: boolean; message: string }>("save", { ...period(), memo, text, level });
     setSaid(v.message);
     status(`引き継ぎメモを保存（${v.message}）`);
     // 保存したメモを「前回のメモ」に（期間はそのまま）
     setLast((await call<Last>("last")).last);
   });
   const copy = async () => {
+    // 渡す文なので、1 行目の頭に機密区分の印（MIKAGE の引き継ぎメモの「コピー」と同じ）
+    const source: Source = { what: "web-text", used: usedTables(INPUT_TABLES.handover), raised: levelNamed(current.value, level) };
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(markedName(text, levelFor(source)), source);
       status("引き継ぎメモをコピー");
     } catch {
       status("コピー不可（メモを選んで Ctrl+C）", "warn");

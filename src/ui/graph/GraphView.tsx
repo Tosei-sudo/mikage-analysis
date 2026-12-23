@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDownIcon, DownloadIcon, Maximize2Icon, SearchIcon, Trash2Icon } from "lucide-react";
 import { GROUPS, KINDS as KINDS_, KIND_ORDER, TABLES } from "@/core/schema.js";
-import { S as S_, loadDetails, rowText, srcsOf } from "@/core/data.js";
+import { S as S_, graphUsed, loadDetails, rowText, srcsOf } from "@/core/data.js";
 import { fieldName } from "@/core/esri.js";
 import { plain } from "@/core/util.js";
 import { edgeText, expandView, hideNode, mountGraph, releaseFixed, resize, select, underlying, viewEdge, viewNeighbors } from "@/graph/graph.js";
@@ -243,7 +243,10 @@ function H3({ children, csv }: { children: ReactNode; csv?: () => void }) {
 }
 
 function csvSave(name: string, head: string[], rows: () => unknown[][]) {
-  return () => saveCsv(`${name}_${fileStamp()}.csv`, csvText(head, rows()));
+  return () => {
+    const list = rows();
+    saveCsv(`${name}_${fileStamp()}.csv`, csvText(head, list), { what: "web-graph", used: graphUsed(), count: list.length });
+  };
 }
 
 function Lk({ children }: { children: ReactNode }) {

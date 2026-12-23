@@ -5,6 +5,7 @@ import JSZip from "jszip";
 import type { IconSpec, Shape } from "../icons/icons";
 import { alphaOf, rgb } from "../map/colors";
 import { offsetMs } from "../core/zone";
+import { inkOn, lineOf, shown, type Level } from "../core/classification";
 
 export const FONT = "Meiryo UI";
 const SLIDE = { w: 13.333, h: 7.5 };
@@ -32,9 +33,14 @@ export interface DeckText {
   subtitle?: string;
   /** 下に小さく（出どころ・作った時刻）。 */
   note?: string;
+  /** 機密区分（1 枚ごとの右上の印と、下の右の 1 行。印のない区分・区分の設定なしは出ない）。 */
+  level: Level | null;
 }
 
 interface Box { x: number; y: number; w: number; h: number }
+
+/** 文字の幅の見当（インチ）。全角は 1 文字分、半角は 0.6 文字分。 */
+const wide = (s: string, pt: number) => [...s].reduce((n, ch) => n + (ch.charCodeAt(0) < 0x2e80 ? 0.6 : 1), 0) * (pt / 72);
 
 /** 空の資料（16:9）。 */
 export function newDeck(title: string): PptxGenJS {
@@ -50,13 +56,23 @@ export function newDeck(title: string): PptxGenJS {
 function deck(t: DeckText, into?: PptxGenJS): { pptx: PptxGenJS; slide: PptxGenJS.Slide; body: Box } {
   const pptx = into ?? newDeck(t.title);
   const slide = pptx.addSlide();
-  slide.addText(t.title, { x: 0.4, y: 0.22, w: SLIDE.w - 0.8, h: 0.55, fontFace: FONT, fontSize: 22, bold: true, color: INK, margin: 0, valign: "middle" });
+  const level = shown(t.level) ? t.level : null;
+  const tag = level ? Math.min(4, Math.max(1.1, wide(level.name, 14) + 0.4)) : 0;
+  const handling = level ? Math.min(SLIDE.w / 2, wide(lineOf(level), 11) + 0.2) : 0;
+  slide.addText(t.title, { x: 0.4, y: 0.22, w: SLIDE.w - 0.8 - (tag && tag + 0.2), h: 0.55, fontFace: FONT, fontSize: 22, bold: true, color: INK, margin: 0, valign: "middle" });
   let top = 0.85;
   if (t.subtitle) {
     slide.addText(t.subtitle, { x: 0.4, y: 0.8, w: SLIDE.w - 0.8, h: 0.35, fontFace: FONT, fontSize: 12, color: MUTED, margin: 0, valign: "top" });
     top = 1.2;
   }
-  if (t.note) slide.addText(t.note, { x: 0.4, y: SLIDE.h - 0.42, w: SLIDE.w - 0.8, h: 0.3, fontFace: FONT, fontSize: 9, color: MUTED, margin: 0, valign: "middle" });
+  if (level) {
+    slide.addText(level.name, {
+      shape: pptx.ShapeType.rect, x: SLIDE.w - 0.4 - tag, y: 0.32, w: tag, h: 0.35, fill: { color: hex(level.color) },
+      fontFace: FONT, fontSize: 14, bold: true, color: hex(inkOn(level)), align: "center", valign: "middle", margin: 0,
+    });
+    slide.addText(lineOf(level), { x: SLIDE.w - 0.4 - handling, y: SLIDE.h - 0.42, w: handling, h: 0.3, fontFace: FONT, fontSize: 11, bold: true, color: hex(level.color), align: "right", valign: "middle", margin: 0 });
+  }
+  if (t.note) slide.addText(t.note, { x: 0.4, y: SLIDE.h - 0.42, w: SLIDE.w - 0.8 - (handling && handling + 0.2), h: 0.3, fontFace: FONT, fontSize: 9, color: MUTED, margin: 0, valign: "middle" });
   return { pptx, slide, body: { x: 0.4, y: top, w: SLIDE.w - 0.8, h: SLIDE.h - 0.5 - top - 0.1 } };
 }
 
