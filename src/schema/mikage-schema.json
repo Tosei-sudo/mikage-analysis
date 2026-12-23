@@ -4800,6 +4800,13 @@
      "alias": "版",
      "type": "LONG",
      "role": "revision"
+    },
+    {
+     "name": "SHARED_WITH",
+     "alias": "共有の相手",
+     "type": "TEXT",
+     "role": "members",
+     "length": 4000
     }
    ]
   },

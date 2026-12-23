@@ -7,6 +7,7 @@ import { S } from "../core/data.js";
 import { type DashItem, type Layout, parseLayout } from "./model";
 import { type Comment, type NewComment, viewStateFrom } from "./comments";
 import type { Past } from "./revisions";
+import type { Member } from "./sharing";
 
 /** 頼みが通らなかったとき（MIKAGE の理由をそのまま。id は MIKAGE のエラーの番号: E301 ほかの人が先に変更・E302 ほかの人が削除済み）。 */
 export class DashError extends Error {
@@ -27,6 +28,12 @@ export interface Listing {
   /** コメント・変更履歴の表があるか（前の MIKAGE は言わない = なし）。 */
   comments?: boolean;
   revisions?: boolean;
+  /** 共有の相手を選べるか（表に SHARED_WITH の列があるか）。 */
+  sharing?: boolean;
+  /** ほかの人のダッシュボードの作成者も変えられるか（担当「管理者」）。 */
+  administers?: boolean;
+  /** 一覧に出せなかったものの理由。 */
+  note?: string;
 }
 
 const BASE = "mikage/dashboards/";
@@ -98,7 +105,7 @@ async function fileRows(where: string, withLayout: boolean): Promise<DashItem[]>
     if (prev && (prev.updated ?? 0) >= (updated ?? 0)) continue;
     items.set(id, {
       id, title: String(a[f.title] ?? id), description: String(a[f.description] ?? ""), owner: String(a[f.owner] ?? ""),
-      shared: a[f.shared] !== 0, revision: typeof a[f.revision] === "number" ? (a[f.revision] as number) : 0, updated, mine: false,
+      shared: a[f.shared] !== 0, revision: typeof a[f.revision] === "number" ? (a[f.revision] as number) : 0, updated, mine: false, role: "", members: [],
       ...(layout ? { layout } : {}),
     });
   }
@@ -158,7 +165,7 @@ export interface SaveRequest {
   changes?: string;
 }
 
-/** 保存（MIKAGE が書く。作成者のみ）。note は変更履歴に残せなかった理由（"" は残した・表なし）。 */
+/** 保存（MIKAGE が書く。作成者と「編集できる」相手のみ）。note は変更履歴に残せなかった理由（"" は残した・表なし）。 */
 export async function save(req: SaveRequest): Promise<{ item: DashItem; note: string }> {
   if (!servedByMikage()) throw new DashError("保存は MIKAGE から開いたときのみ可能");
   const v = await call<{ item: DashItem; note?: string }>("save", req);
@@ -170,6 +177,11 @@ export async function remove(id: string, revision?: number): Promise<string> {
   if (!servedByMikage()) throw new DashError("削除は MIKAGE から開いたときのみ可能");
   return (await call<{ deleted: string; note?: string }>("delete", revision === undefined ? { id } : { id, revision })).note ?? "";
 }
+
+/** 共有の相手と「全員の一覧に表示」を変える（作成者のみ）。保存と数えない（版は上がらず、編集中の人の保存を妨げない）。答えは構成なし。 */
+export const share = async (id: string, to: { members?: Member[]; shared: boolean }): Promise<DashItem> => (await call<{ item: DashItem }>("share", { id, ...to })).item;
+/** 作成者を変える（作成者か担当「管理者」）。前の作成者は「編集できる」相手に残る。答えは構成なし。 */
+export const handOver = async (id: string, owner: string): Promise<DashItem> => (await call<{ item: DashItem }>("owner", { id, owner })).item;
 
 // ---- コメント・変更履歴（MIKAGE から開いたときのみ。決まりは comments.ts・revisions.ts） ----------------------------
 

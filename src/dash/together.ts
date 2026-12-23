@@ -3,7 +3,7 @@
 // - 編集の間は、編集中と MIKAGE に伝え（1 分ごと。mikage/dashboards/editing、表 TBL_DASHBOARD_EDITING）、ほかに編集中の人と
 //   今の版を聞く。先に保存されていれば帯で知らせ、「取り込む」でその場で合わせられる（保存のときにも合わせる）。
 // - 保存が E301（ほかの人が先に変更）で断られたら、その版を読み、元・自分・相手の 3 つを合わせて（merge.ts）保存し直す。
-//   両方が同じところを変えていれば窓（MergeDialog.tsx）で選んでから。E302（削除済み）は、別のダッシュボードとして残せる。
+//   両方が同じところを変えていれば窓（MergeDialog.tsx）で選んでから。E302（削除済み）と、編集中に共有が外れて保存できなくなったときは、別のダッシュボードとして残せる。
 // - 同じ人が 2 つの画面で編集したときも同じ（「別の画面」と言う）。前の MIKAGE（editing がない）では、編集中の人が出ないだけ。
 import { computed, effect, signal, untracked } from "@preact/signals-react";
 import { status } from "../core/esri.js";
@@ -233,10 +233,11 @@ export async function apart(): Promise<boolean> {
   return ok;
 }
 
-/** 編集中に削除されていた: 自分の版を別のダッシュボードとして残すか。 */
-async function removed(): Promise<boolean> {
-  if (!(await st.sure("保存", `「${st.storedNow()?.title ?? ""}」は編集中に削除済み。自分の版を別のダッシュボードとして保存`, "別のダッシュボードとして保存"))) return false;
+/** 編集中に削除された・共有が変わって保存できなくなった: 自分の版を別のダッシュボードとして残すか。 */
+async function removed(why: "gone" | "shut" = "gone"): Promise<boolean> {
+  const what = `「${st.storedNow()?.title ?? ""}」は${why === "gone" ? "編集中に削除済み" : "編集中に共有が変わり、保存できなくなった"}`;
+  if (!(await st.sure("保存", `${what}。自分の版を別のダッシュボードとして保存`, "別のダッシュボードとして保存"))) return false;
   return st.saveApart();
 }
 
-st.whenRefused((why) => (why === "gone" ? removed() : start("save")));
+st.whenRefused((why) => (why === "newer" ? start("save") : removed(why)));

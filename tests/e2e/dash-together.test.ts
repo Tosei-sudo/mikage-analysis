@@ -1,25 +1,28 @@
 // 同時の編集（2026-12-23 tsudo「全部作る」）: 編集中の人の表示・先に保存された知らせ・取り込む・合わせて保存・どちらかを選ぶ窓・
-// 自分の版を別に残す・編集中に削除。今は作成者だけが保存できるので、同じ人（root）の 2 つの画面で合わせ、ほかの人の表示は
-// 窓口の答えの名前を suzuki に替えて確かめる。書くのは MIKAGE だけ。作ったダッシュボードは最後に消す。
+// 自分の版を別に残す・編集中に削除・編集中に共有が外れた。作成者（root）の 2 つの画面と、「編集できる」で共有された人（suzuki）の画面で
+// 確かめる。書くのは MIKAGE だけ。作ったダッシュボードは最後に消す。
 import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
-import { chromium, type Browser, type Page, type Route } from "playwright";
+import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
-import { fetchAsPage, notARead } from "./reads";
+import { notARead } from "./reads";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
 const PYTHON = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
 const errors: string[] = [];
 const writes: string[] = [];
-let server: ChildProcess;
+const servers: ChildProcess[] = [];
 let browser: Browser;
 /** 先に編集を始めた画面・その間に保存する画面。 */
 let a: Page;
 let b: Page;
+/** 共有された人の画面。 */
+let s: Page;
 
-function start(): Promise<string> {
-  server = spawn(PYTHON, ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", inject("config")], { cwd: DIR, stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, USERNAME: "root" } });
+function start(user: string): Promise<string> {
+  const server = spawn(PYTHON, ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", inject("config")], { cwd: DIR, stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, USERNAME: user } });
+  servers.push(server);
   return new Promise((ok, fail) => {
     let out = "";
     server.stdout!.on("data", (x: Buffer) => {
@@ -58,7 +61,7 @@ const state = (page: Page) => page.evaluate(() => {
   const d = (window as unknown as Win).__analysis.dash;
   const l = d.layout.value as { panels: P[]; refresh: number };
   return {
-    item: d.item.value as { id: string; title: string; revision: number }, editing: d.editing.value as boolean, dirty: d.dirty.value as boolean,
+    item: d.item.value as { id: string; title: string; owner: string; revision: number }, editing: d.editing.value as boolean, dirty: d.dirty.value as boolean,
     panels: l.panels.map((p) => p.title).sort(), refresh: l.refresh, of: Object.fromEntries(l.panels.map((p) => [p.id, p])),
   };
 });
@@ -79,18 +82,20 @@ const saved = async (page: Page) => {
 };
 const bar = (page: Page) => page.textContent(".togetherBar");
 const count = (table: string) => `SELECT COUNT(*) AS n FROM ${table}`;
-/** 窓口の答えの、保存した人と編集中の人を suzuki に。 */
-const asSuzuki = async (route: Route) => {
-  const res = await fetchAsPage(route);
-  const text = (await res.text()).replace(/"updatedBy": ?"[^"]*"/g, '"updatedBy": "suzuki"').replace(/"user": ?"root", ?"mine": ?true/g, '"user": "suzuki", "mine": false');
-  await route.fulfill({ response: res, body: text });
-};
-const ONE = "**/mikage/dashboards/one?*", EDITING = "**/mikage/dashboards/editing";
+/** 共有の相手を変える（「共有…」の窓と同じ窓口。版は上がらない）。 */
+const share = (page: Page, members: { kind: string; name: string; role: string }[]) => page.evaluate(async ([x, to]) => {
+  const r = await fetch("mikage/dashboards/share", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: x, members: to, shared: true }) });
+  if (!r.ok) throw new Error(await r.text());
+}, [id, members] as const);
+const SUZUKI = { kind: "user", name: "suzuki", role: "edit" };
+/** 1 分を待たずに聞き直す（ページに戻ったときと同じ）。 */
+const askNow = (page: Page) => page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+const EDITING = "**/mikage/dashboards/editing";
 
 beforeAll(async () => {
   browser = await chromium.launch();
-  const url = await start();
-  [a, b] = await Promise.all([openPage(url), openPage(url)]);
+  const [url, hers] = await Promise.all([start("root"), start("suzuki")]);
+  [a, b, s] = await Promise.all([openPage(url), openPage(url), openPage(hers)]);
   await a.evaluate(([title, obs, img]) => {
     const d = (window as unknown as Win).__analysis.dash;
     const panel = (x: object) => ({ ...(d.blankPanel("number") as object), w: 4, h: 3, ...x });
@@ -101,14 +106,15 @@ beforeAll(async () => {
   }, [TITLE, count("TBL_OBSERVATION"), count("TBL_IMAGE_CATALOG")] as const);
   await saved(a);
   id = (await state(a)).item.id;
+  await share(a, [SUZUKI]);
 });
 afterAll(async () => {
-  await b?.evaluate(async (title) => {
+  for (const page of [b, s]) await page?.evaluate(async (title) => {
     const v = (await (await fetch("mikage/dashboards/list")).json()) as { items: { id: string; title: string; revision: number; mine: boolean }[] };
     for (const x of v.items) if (x.mine && x.title.startsWith(title)) await fetch("mikage/dashboards/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: x.id, revision: x.revision }) });
   }, TITLE).catch(() => {});
   await browser?.close();
-  server?.kill();
+  for (const x of servers) x.kill();
 });
 
 describe("編集中の人", () => {
@@ -122,12 +128,12 @@ describe("編集中の人", () => {
     await b.waitForSelector("#dashEdit");
     expect(await b.locator("#dashEditors").count()).toBe(0);
     // ほかの人なら名前
-    await b.route(EDITING, asSuzuki);
-    await b.click("#dashEdit");
-    await b.waitForSelector("#dashEditors:has-text('suzuki も編集中')");
-    expect(await b.getAttribute("#dashEditors", "title")).toMatch(/^ほかに編集中\nsuzuki（.+ から）$/);
-    await b.unroute(EDITING, asSuzuki);
-    await b.click("button:has-text('やめる')");
+    await edit(s);
+    await s.waitForSelector("#dashEditors:has-text('root も編集中')");
+    await askNow(a);
+    await a.waitForSelector("#dashEditors:has-text('suzuki も編集中')");
+    expect(await a.getAttribute("#dashEditors", "title")).toMatch(/^ほかに編集中\nsuzuki（.+ から）$/);
+    await s.click("button:has-text('やめる')");
     await a.click("button:has-text('やめる')");
     await a.waitForSelector("#dashEdit");
   });
@@ -136,13 +142,12 @@ describe("編集中の人", () => {
 describe("合わせて保存", () => {
   it("別のところを変えた 2 つは、そのまま両方を残して保存し、取り込んだ変更を知らせる", async () => {
     await edit(a);
-    await edit(b);
-    await put(b, "p2", { title: "画像の枚数" });
-    await put(b, "p4", { title: "イベントの件数", text: count("TBL_EVENT") });
-    await saved(b);
+    await edit(s);
+    await put(s, "p2", { title: "画像の枚数" });
+    await put(s, "p4", { title: "イベントの件数", text: count("TBL_EVENT") });
+    await saved(s);
     await put(a, "p1", { h: 4 });
     await a.evaluate(() => (window as unknown as Win).__analysis.dash.setLayoutProps({ refresh: 5 }));
-    await a.route(ONE, asSuzuki);
     await saved(a);
     expect(await state(a)).toMatchObject({ item: { revision: 3 }, editing: false, dirty: false, panels: ["イベントの件数", "画像の枚数", "種類ごとの件数", "記録の件数"], refresh: 5, of: { p1: { h: 4 } } });
     expect(await bar(a)).toBe("suzuki の版 2 から取り込み: 数値「イベントの件数」を追加、数値「画像の件数」の題を「画像の枚数」に");
@@ -153,7 +158,6 @@ describe("合わせて保存", () => {
     // 変更履歴（相手の版との違い。下にずれたパネルも）
     const past = await a.evaluate(async (x) => (await (await fetch(`mikage/dashboards/revisions?id=${x}`)).json()) as { items: { changes: string }[] }, id);
     expect(past.items[0].changes.split("\n")).toEqual(["suzuki の版 2 と合わせて保存", "数値「記録の件数」・数値「イベントの件数」の位置・大きさを変更", "自動更新を 5 分ごとに"]);
-    await a.unroute(ONE, asSuzuki);
     await a.click(".togetherBar button");
     expect(await a.locator(".togetherBar").count()).toBe(0);
   });
@@ -225,8 +229,7 @@ describe("編集中に先に保存された", () => {
     await put(b, "p1", { title: "相手の題" });
     await saved(b);
     const { revision } = (await state(b)).item;
-    // 1 分を待たずに聞き直す（つなぎ直したときと同じ）
-    await a.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await askNow(a);
     await a.waitForSelector("#dashTakeIn");
     expect(await bar(a)).toMatch(new RegExp(`^編集中に別の画面で版 ${revision} を保存（.+）。自分の変更は、保存のときに合わせる取り込む$`));
     await a.click("#dashTakeIn");
@@ -236,12 +239,25 @@ describe("編集中に先に保存された", () => {
     expect(await state(a)).toMatchObject({ item: { revision: revision + 1 }, of: { p1: { title: "相手の題" }, p2: { title: "自分の題" } } });
   });
 
+  it("編集中に共有が外れて保存できなくなったら、別のダッシュボードとして保存できる", async () => {
+    await edit(s);
+    await put(s, "p1", { title: "共有された人の題" });
+    await share(b, [{ ...SUZUKI, role: "view" }]);
+    await s.click("#dashSave");
+    await s.waitForSelector("dialog.modal:has-text('編集中に共有が変わり、保存できなくなった')");
+    await s.click("dialog.modal button:has-text('別のダッシュボードとして保存')");
+    await s.waitForSelector("#dashEdit");
+    const now = await state(s);
+    expect(now).toMatchObject({ item: { title: `${TITLE}（自分の版）`, revision: 1, owner: "suzuki" }, of: { p1: { title: "共有された人の題" } } });
+    expect(now.item.id).not.toBe(id);
+  });
+
   it("編集中に削除されていたら、別のダッシュボードとして保存できる", async () => {
     await edit(a);
     await put(a, "p1", { title: "残す" });
     const { revision } = (await state(a)).item;
     await b.evaluate(([x, r]) => fetch("mikage/dashboards/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: x, revision: r }) }), [id, revision] as const);
-    await a.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await askNow(a);
     await a.waitForSelector(".togetherBar:has-text('編集中に削除済み')");
     await a.click("#dashSave");
     await a.click("dialog.modal button:has-text('別のダッシュボードとして保存')");
