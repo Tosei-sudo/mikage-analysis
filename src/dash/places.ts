@@ -77,8 +77,8 @@ export interface AreaList { id: string; name: string; share: string; team: strin
 export interface AreaBook { areas: Area[]; categories: AreaCategory[]; countries: Country[]; lists: AreaList[] }
 
 /** 地域の列の中身: 管理番号・地名の OBJECTID・地名・形状（位置で重なる）。 */
-export type AreaBy = "id" | "oid" | "name" | "shape";
-export const AREA_BY: [AreaBy, string][] = [["id", "管理番号"], ["oid", "地名の OBJECTID"], ["name", "地名"], ["shape", "形状（位置で重なる）"]];
+export type AreaBy = "id" | "oid" | "name" | "shape" | "aoi";
+export const AREA_BY: [AreaBy, string][] = [["id", "管理番号"], ["oid", "地名の OBJECTID"], ["name", "地名"], ["shape", "形状（位置で重なる）"], ["aoi", "位置（位置のあるすべてのデータを絞る）"]];
 /** 地域の木の分け方（MIKAGE の「共有」の一覧と同じ）。 */
 export type AreaGroup = "parent" | "category";
 export const AREA_GROUPS: [AreaGroup, string][] = [["parent", "上位の地域別（国 ▸ 上位の地域 ▸ 地域）"], ["category", "カテゴリー別"]];

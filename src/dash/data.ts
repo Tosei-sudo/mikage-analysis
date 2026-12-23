@@ -3,7 +3,7 @@
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { Database, type Column, type ColumnType } from "../sql/engine";
 import { quoteName } from "../sql/text";
-import { type AreaWkt, type At, type Box, type Spots, atColumns, atOf, inside, sameRows, spotsOf } from "./aoi";
+import { type AreaWkt, type At, type Box, type Spots, atColumns, atOf, inside, insideAoi, sameRows, spotsOf } from "./aoi";
 import { viewSql } from "./link";
 import { guessTimeColumn } from "./period";
 
@@ -87,15 +87,21 @@ interface Kept {
   at: At | null;
   /** 記録の位置（範囲で絞るときに 1 回だけ読む。null は位置とみなせない）。 */
   spots?: Spots | null;
-  /** 今の範囲に入る行の番号（範囲で絞っていない・位置がなければ null）。 */
-  inside: number[] | null;
+  /** 範囲（Zone の名前）ごとの、入る行の番号（位置がなければ、ない）。 */
+  inside: Map<string, number[]>;
 }
+
+/** 絞る範囲: 地図の見えている範囲の四角か、AOI の並びとまわりの km。 */
+export type Zone = { boxes: Box[] } | { list: string; km: number };
+/** 地図の見えている範囲の名前（条件「地域」は、そのパネルの id）。 */
+const MAP_ZONE = "";
 
 export class DataStore {
   private db: Database | null = null;
   private tables = new Map<string, Kept>();
-  /** 絞る範囲（地図の見えている範囲。null は絞らない）と、地域の形。 */
-  private aoi: Box[] | null = null;
+  /** 絞る範囲（at は表の名前の番号、why は使えない理由: 見つからない AOI の名前など）と、地域の形。 */
+  private zones = new Map<string, { zone: Zone; at: number; why: string }>();
+  private zoneSeq = 0;
   private areas: AreaWkt | null = null;
   /** 今の一時ビューの中身（同じなら作り直さない）。 */
   private views = new Map<string, string>();
@@ -161,54 +167,79 @@ export class DataStore {
     const kinds = kindsOf(t.columns, t.rows);
     const kept: Kept = {
       table, columns: [...t.columns], rows: t.rows.length, time: t.columns.includes(time) ? time : guessTimeColumn(t.columns, t.rows),
-      kinds: Object.fromEntries(t.columns.map((c, i) => [c, kinds[i]])), at: atOf(t.columns, t.rows), inside: null,
+      kinds: Object.fromEntries(t.columns.map((c, i) => [c, kinds[i]])), at: atOf(t.columns, t.rows), inside: new Map(),
     };
     this.tables.set(name, kept);
-    this.narrow(kept);
+    for (const key of this.zones.keys()) this.narrow(kept, key);
     this.version++;
   }
 
-  // ---- 地図の見えている範囲（AOI。aoi.ts） ----
+  // ---- 範囲で絞る（地図の見えている範囲・条件「地域」の AOI。aoi.ts） ----
 
   /** 範囲に入る行の番号を入れる表。 */
-  private static insideTable = (t: Kept) => quoteName(t.table.replace(/^__データ_/, "__範囲_"));
+  private insideTable = (t: Kept, key: string) => quoteName(`${t.table.replace(/^__データ_/, "__範囲_")}_${this.zones.get(key)?.at ?? 0}`);
 
   /** データ 1 つの、範囲に入る行を調べ直す（変わったら true）。 */
-  private narrow(t: Kept): boolean {
+  private narrow(t: Kept, key: string): boolean {
     let next: number[] | null = null;
-    if (this.aoi && t.at && this.db) {
+    const z = this.zones.get(key);
+    if (z && t.at && this.db) {
       if (t.spots === undefined) {
         const rows = this.db.db.selectArrays(`SELECT ${atColumns(t.at).map(quoteName).join(", ")} FROM ${quoteName(t.table)} ORDER BY _rowid_`);
         t.spots = spotsOf(t.at, rows, this.areas);
       }
-      if (t.spots) next = inside(t.spots, this.aoi);
+      if (t.spots && !z.why) {
+        try {
+          next = "boxes" in z.zone ? inside(t.spots, z.zone.boxes) : insideAoi(t.spots, z.zone.list, z.zone.km);
+        } catch (e) {
+          z.why = (e as Error).message;
+        }
+      }
     }
-    if (sameRows(t.inside, next)) return false;
-    t.inside = next;
+    if (sameRows(t.inside.get(key) ?? null, next)) return false;
+    if (next) t.inside.set(key, next);
+    else t.inside.delete(key);
     if (next && this.db) {
-      const table = DataStore.insideTable(t);
+      const table = this.insideTable(t, key);
       this.db.db.exec(`CREATE TABLE IF NOT EXISTS ${table} (r INTEGER PRIMARY KEY); DELETE FROM ${table}`);
       this.db.db.exec({ sql: `INSERT INTO ${table} SELECT value FROM json_each(?)`, bind: [JSON.stringify(next)] });
     }
     return true;
   }
 
-  /** 絞る範囲を変える（null は絞らない）。areas: 地域の形（読み終えたら渡し直す）。どれかのデータで入る記録が変わったら true。 */
-  setAoi(aoi: Box[] | null, areas: AreaWkt | null = null): boolean {
-    this.aoi = aoi;
+  /** 絞る範囲の 1 つを変える（null は外す）。areas: 地域の形（読み終えたら渡し直す）。どれかのデータで入る記録が変わったら true。 */
+  setZone(key: string, zone: Zone | null, areas: AreaWkt | null = this.areas): boolean {
+    let changed = false;
     if (areas !== this.areas) {
       this.areas = areas;
-      for (const t of this.tables.values()) if (t.at?.kind === "area") delete t.spots;
+      const spots = [...this.tables.values()].filter((t) => t.at?.kind === "area");
+      for (const t of spots) delete t.spots;
+      for (const t of spots) for (const k of this.zones.keys()) if (k !== key && this.narrow(t, k)) changed = true;
     }
-    let changed = false;
-    for (const t of this.tables.values()) if (this.narrow(t)) changed = true;
+    const old = this.zones.get(key);
+    if (zone) this.zones.set(key, { zone, at: old?.at ?? this.zoneSeq++, why: "" });
+    for (const t of this.tables.values()) {
+      if (!zone && old && this.db && t.inside.has(key)) this.db.db.exec(`DROP TABLE IF EXISTS ${this.insideTable(t, key)}`);
+    }
+    if (!zone) this.zones.delete(key);
+    for (const t of this.tables.values()) if (this.narrow(t, key)) changed = true;
     return changed;
   }
 
-  /** データを今の範囲で絞る条件（範囲で絞っていない・位置がなければ ""）。 */
-  aoiCond(name: string): string {
+  /** データを範囲で絞る条件（その範囲がない・データに位置がなければ ""。AOI が見つからなければ Error: 黙って全件にしない）。 */
+  zoneCond(name: string, key: string): string {
+    const why = this.zones.get(key)?.why;
+    if (why) throw new Error(why);
     const t = this.tables.get(name);
-    return t?.inside ? `${quoteName(t.table)}._rowid_ IN (SELECT r FROM ${DataStore.insideTable(t)})` : "";
+    return t?.inside.has(key) ? `${quoteName(t.table)}._rowid_ IN (SELECT r FROM ${this.insideTable(t, key)})` : "";
+  }
+
+  /** 地図の見えている範囲（null は絞らない）。 */
+  setAoi(aoi: Box[] | null, areas: AreaWkt | null = null): boolean {
+    return this.setZone(MAP_ZONE, aoi && { boxes: aoi }, areas);
+  }
+  aoiCond(name: string): string {
+    return this.zoneCond(name, MAP_ZONE);
   }
 
   /** 地域の ID・地名だけで位置が決まるデータがあるか（地域の形が要る）。 */
@@ -220,7 +251,7 @@ export class DataStore {
     const t = this.tables.get(name);
     if (!t || !this.db) return;
     this.dropView(name);
-    this.db.db.exec(`DROP TABLE IF EXISTS ${quoteName(t.table)}; DROP TABLE IF EXISTS ${DataStore.insideTable(t)}`);
+    this.db.db.exec([quoteName(t.table), ...[...t.inside.keys()].map((k) => this.insideTable(t, k))].map((x) => `DROP TABLE IF EXISTS ${x}`).join("; "));
     this.tables.delete(name);
     this.version++;
   }

@@ -9,7 +9,9 @@ import {
 import { dayText, msAt, partsOf } from "../core/zone";
 import { type OrgBy, orgSelectWhere, orgText } from "./org-select";
 import { literal } from "./link";
-import { type SelValue, type SelectorSpec, isListMode } from "./model";
+import { type SelValue, type SelectorSpec, isAoiSelector, isListMode } from "./model";
+import { itemText } from "./aoi-book";
+import { listText } from "../sql/aoi";
 import {
   type OrgBook, type SatelliteMaster, type TaxonomyMaster, COLUMN_NAMES, ORG_HEAD, guessColumn, orgFind, orgScope, orgWhere, satelliteText, satelliteWhere, taxonomyText,
   taxonomyWhere,
@@ -37,6 +39,7 @@ export function splitOrg(keys: string[]): { org: string; keys: string[] } {
 
 /** 組織で絞る条件（組織台帳を読む前は ""。台帳にない組織は "0"）。分類のツリーのパネル自身の件数もこれで絞る。 */
 export function selectorWithin(s: SelectorSpec, v: SelValue | null | undefined, m: Masters = NO_MASTERS): string {
+  if (isAoiSelector(s)) return "";
   if (s.mode === "area" && s.column && v) {
     // 管理番号リスト: リストの地域だけ（基礎情報を読む前は ""）
     const { head } = splitHead((v.list ?? []).filter((x): x is string => typeof x === "string"), LIST_HEAD);
@@ -77,6 +80,15 @@ export function presetRange(key: string, now: number = Date.now()): [string, str
   }
 }
 
+/** 条件「地域」の「位置」で選んだ範囲（AOI の並びとまわりの km。選んでいなければ null）。 */
+export function selectorZone(s: SelectorSpec, v: SelValue | null | undefined): { list: string; km: number } | null {
+  const items = aoiItems(v);
+  if (!isAoiSelector(s) || !items.length) return null;
+  const km = Number(v?.lo || 0);
+  return { list: listText(items), km: Number.isFinite(km) && km > 0 ? km : 0 };
+}
+export const aoiItems = (v: SelValue | null | undefined): string[] => (v?.list ?? []).filter((x): x is string => typeof x === "string" && x.trim() !== "");
+
 /** 何も選んでいないか。 */
 export function isEmpty(v: SelValue | null | undefined): boolean {
   return !v || (!v.list?.length && !v.lo && !v.hi && !v.preset);
@@ -97,7 +109,7 @@ const memberPathOf = (m: Masters) => (id: string) => m.taxonomy?.members.find((x
 
 /** データの条件（SQL の WHERE。選んでいなければ ""）。分類のツリー・衛星は MIKAGE の基礎情報 m で。 */
 export function selectorWhere(s: SelectorSpec, v: SelValue | null | undefined, now: number = Date.now(), m: Masters = NO_MASTERS): string {
-  if (!s.column || !v || isEmpty(v)) return "";
+  if (isAoiSelector(s) || !s.column || !v || isEmpty(v)) return "";
   const keys = (v.list ?? []).filter((x): x is string => typeof x === "string");
   if (s.mode === "taxonomy") {
     const within = selectorWithin(s, v, m);
@@ -162,6 +174,11 @@ const short = (t: string) => (t.length > 24 ? `${t.slice(0, 24)}…` : t);
 /** 上の欄の言葉（「種類 = 貨物船」「長さ 10〜50」「撮像日時 直近 7 日」「分類 = 支援船」）。title は分類・衛星の見出し。 */
 export function selectorLabel(s: SelectorSpec, v: SelValue | null | undefined, m: Masters = NO_MASTERS, title = ""): string {
   if (!v || isEmpty(v)) return "";
+  const zone = selectorZone(s, v);
+  if (zone) {
+    const items = aoiItems(v);
+    return `${short(title.trim() || "地域")} = ${short(itemText(m.areas ?? null, [], items[0]).name)}${items.length > 1 ? ` ほか ${items.length - 1}` : ""}${zone.km ? `・周り ${zone.km} km` : ""}`;
+  }
   if (s.mode === "area" || s.mode === "team" || s.mode === "event" || s.mode === "org") {
     const raw = (v.list ?? []).filter((x): x is string => typeof x === "string");
     const { head: listId, keys: list } = s.mode === "area" ? splitHead(raw, LIST_HEAD) : { head: "", keys: raw };
@@ -195,17 +212,19 @@ export function selectorLabel(s: SelectorSpec, v: SelValue | null | undefined, m
 // ---- 共有のリンクの値（?種類=船舶,漁船・?撮像日=30d・?長さ=10~200） ---------------------------------------
 
 /** アドレスに入れる名前（題、なければ列）。 */
-export const selectorKey = (title: string, s: SelectorSpec) => (title.trim() || s.column).slice(0, 80);
+export const selectorKey = (title: string, s: SelectorSpec) => (title.trim() || (isAoiSelector(s) ? "地域" : s.column)).slice(0, 80);
 
 /** 値 → アドレスの文字（一覧は , でつなぐ。値の中の , と \ は \ を前に。空は「（空）」）。 */
 export function selectorText(s: SelectorSpec, v: SelValue | null | undefined): string {
   if (isEmpty(v)) return "";
-  if (isListMode(s.mode)) return (v!.list ?? []).map((x) => (x === null ? EMPTY : String(x).replace(/[\\,]/g, "\\$&"))).join(",");
+  // 「位置」の地域のまわりは、後ろに「周り 2 km」
+  if (isListMode(s.mode)) return [...(v!.list ?? []).map((x) => (x === null ? EMPTY : String(x).replace(/[\\,]/g, "\\$&"))), ...(isAoiSelector(s) && v!.lo ? [`周り ${v!.lo} km`] : [])].join(",");
   if (v!.preset) return v!.preset;
   return `${v!.lo ?? ""}~${v!.hi ?? ""}`;
 }
 
 const EMPTY = "（空）";
+const AROUND = /^\s*周り\s*(\d+(?:\.\d+)?)\s*km\s*$/;
 
 /** アドレスの文字 → 値（読めなければ null）。 */
 export function selectorFromText(s: SelectorSpec, text: string): SelValue | null {
@@ -220,9 +239,11 @@ export function selectorFromText(s: SelectorSpec, text: string): SelValue | null
       else cur += t[i];
     }
     list.push(cur);
+    const far = isAoiSelector(s) && list.length > 1 ? AROUND.exec(list[list.length - 1]) : null;
+    if (far) list.pop();
     // 分類のツリー・衛星の「（空）」は鍵の文字のまま
     const out = list.map((x): string | null => (x === EMPTY && s.mode === "list" ? null : x.trim())).filter((x) => x !== "");
-    return out.length ? { list: (s.multiple ? out : out.slice(0, 1)).slice(0, 500) } : null;
+    return out.length ? { list: (s.multiple ? out : out.slice(0, 1)).slice(0, 500), ...(far ? { lo: far[1] } : {}) } : null;
   }
   if (s.mode === "date") {
     const key = DATE_PRESETS.find(([k, l]) => k === t || l.replace(/\s/g, "") === t.replace(/\s/g, ""))?.[0];

@@ -3,6 +3,7 @@
 import type { Database as Db, SqlValue, Sqlite3Static } from "@sqlite.org/sqlite-wasm";
 import { nameInList, nameKey, parameters, quoteName } from "./text";
 import { msOfText, partsOf, valueText } from "../core/zone";
+import { addAoi } from "./aoi";
 import { inNamedShapes, stDistanceKm, stIntersects, stNear } from "./geo";
 import { linkKey, listKeys, satSeries } from "./keys";
 import { TRACK_MAX_MINUTES, TRACK_MINUTES, epochMs, lineWkt, pointWkt, positionAt, satrecOf, trackBetween } from "../orbit/sat";
@@ -312,6 +313,8 @@ function addAggregates(db: Db): void {
   db.createFunction({ name: "sat_series", arity: 1, deterministic: false, xFunc: (_ctx, v: SqlValue) => satSeries(v) });
   // MIKAGE の基礎情報の地域・イベントの範囲と重なるか（ダッシュボードの地域・イベントの条件。形はページが基礎情報を読んで入れる）
   db.createFunction({ name: "mikage_in_shapes", arity: 2, deterministic: false, xFunc: (_ctx, a: SqlValue, keys: SqlValue) => inNamedShapes(a, keys) });
+  // AOI（関心地域の名前・管理番号・リスト・描いた形）に重なるか（sql/aoi.ts）
+  addAoi(db);
   // 地点の雲量の予報（CLOUD_COVER(経度, 緯度[, 日時])・CLOUD_COVER(形状[, 日時])。予報はページが読む。orbit/cloud-point.ts）と、
   // 雲量のアイコン（段はダッシュボードの「天気アイコン」。icons/sky.ts）
   for (const arity of [1, 2, 3]) db.createFunction({ name: "cloud_cover", arity, deterministic: false, xFunc: (_ctx, ...args: SqlValue[]) => cloudCover(nowMs(), ...args) });

@@ -28,6 +28,7 @@ import * as zone from "./core/zone";
 import { App } from "./app/App";
 import { markAt, typesAt } from "./ui/sql/Chart";
 import * as daily from "./daily/material";
+import "./dash/aoi-setup";
 import "./orbit/reach-setup";
 import { setupClouds } from "./dash/cloud-setup";
 import { forceGl } from "./map/gpu";

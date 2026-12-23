@@ -1,7 +1,8 @@
 // 偽の Esri のレイヤー（MIKAGE の mikage/tests/fake_esri.py の、データ分析のテストが使う部分）。
 // WHERE は SQLite で読む。oracle: Oracle のように読む（'' は NULL、LIKE は大文字・小文字を区別、UPPER はどの文字も、TIMESTAMP '…' は UTC）。
-import { Client, EsriFailure, LayerInfo } from "../../../src/sql/esri-read";
+import { Client, EsriFailure, LayerInfo, esriWkt } from "../../../src/sql/esri-read";
 import { sqlite } from "../../../src/sql/engine";
+import { parseShape, shapesIntersect } from "../../../src/sql/geo";
 import { tokens } from "../../../src/sql/text";
 
 export const ms = (text: string) => Date.parse(text.replace(" ", "T") + "Z");
@@ -48,6 +49,8 @@ function likeRegex(pattern: string, escape: string | null): RegExp {
 export class FakeEsri {
   layers = new Map<string, FakeLayer>();
   asked: [string, Record<string, string>][] = [];
+  /** geometry の問いを断る（形で絞れないサーバー）。 */
+  noGeometry = false;
   constructor(public oracle = false) {}
 
   addLayer(url: string, layer: FakeLayer): FakeLayer {
@@ -116,6 +119,16 @@ export class FakeEsri {
       found = this.found(layer, form);
     } catch (e) {
       return { error: { code: 400, message: (e as Error).message } };
+    }
+    if (form.geometry) {
+      if (this.noGeometry) return { error: { code: 400, message: "Invalid geometry" } };
+      if (form.geometryType !== "esriGeometryPolygon" || form.spatialRel !== "esriSpatialRelIntersects" || form.inSR !== "4326") return { error: { code: 400, message: "geometry" } };
+      // 輪は 1 つずつ別の面（穴なし）
+      const areas = (JSON.parse(form.geometry).rings as number[][][]).map((ring) => parseShape(esriWkt({ rings: [ring] })!)!);
+      found = found.filter((r) => {
+        const s = parseShape(esriWkt(r.geometry) ?? "");
+        return s !== null && areas.some((a) => shapesIntersect(a, s));
+      });
     }
     if (form.objectIds) {
       const ids = new Set(form.objectIds.split(",").map(Number));

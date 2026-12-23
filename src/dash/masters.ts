@@ -46,13 +46,13 @@ export const MASTER_LABEL: Record<MasterKind, string> = { taxonomy: "分類体�
 const roles = SC.tables as Record<string, Record<string, string>>;
 
 /** 設定ファイルの表（同じ種類の 1 つ目）と、役割 → 属性名。 */
-function tableOf(kind: string): { name: string; col: (role: string) => string } | null {
+export function tableOf(kind: string): { name: string; col: (role: string) => string } | null {
   const t = sql.tables.peek().find((x) => x.kind === kind);
   if (!t) return null;
   return { name: t.name, col: (role) => t.roles[role] || roles[kind]?.[role] || role };
 }
 
-async function rows(kind: string, wanted: string[], shape = false): Promise<{ get: (row: unknown[], role: string) => unknown; rows: unknown[][] } | null> {
+export async function rows(kind: string, wanted: string[], shape = false): Promise<{ get: (row: unknown[], role: string) => unknown; rows: unknown[][] } | null> {
   const t = tableOf(kind);
   if (!t) return null;
   const a = await sql.query("sql", `SELECT * FROM ${quoteName(t.name)}`, {}, { force: true, shape });
@@ -134,7 +134,7 @@ const numOrNull = (v: unknown): number | null => (v === null || v === undefined 
 const activeOf = (v: unknown) => v === null || v === undefined || v === "" || Number(v) !== 0;
 
 /** サインインした人の名前（管理番号リストのチーム・個人の読み分け）。 */
-function signedInUsers(): string[] {
+export function signedInUsers(): string[] {
   return [...tokens.values()].map((t: { user?: string }) => t.user ?? "").filter((u) => u && u !== "Windows");
 }
 

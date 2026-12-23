@@ -20,6 +20,7 @@ import * as st from "./state";
 import { CAL_PRESETS, newCalCols } from "./calendar";
 import { CalColsFields } from "./CalendarFields";
 import { OverlayPresetSelect } from "./OverlayFields"; // MIKAGE の重ねるレイヤー
+import { AoiInsert } from "../ui/aoi/AoiField"; // IN_AOI を入れるボタン
 
 /** 更新の間隔の説明（パネル・レイヤー）。 */
 export const TICK_NOTE = "ページの中で計算し直す（サーバーには問い合わせない。NOW()・SAT_ で始まる衛星の関数の値が進む）。パネル・データの編集の窓を開いている間・ページが隠れている間は止める";
@@ -158,7 +159,7 @@ export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>
     setBusy(l.id);
     try {
       const text = layerText(l);
-      const a = l.data ? st.tryLocal(text) : await st.tryQuery(l.lang, text, st.wantsShapeFor(p.kind, text));
+      const a = l.data ? await st.tryHere(text) : await st.tryQuery(l.lang, text, st.wantsShapeFor(p.kind, text));
       setTrials((t) => ({ ...t, [l.id]: { answer: a, note: `${a.rows.length.toLocaleString("ja-JP")} 行・列 ${a.columns.join("、")}${st.spanNote(a)}` } }));
     } catch (e) {
       setTrials((t) => ({ ...t, [l.id]: { note: (e as Error).message } }));
@@ -201,8 +202,9 @@ export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>
                 ) : null}
               </FieldRow>
               <FieldRow label="問い" labelWidth="4.5rem" note={l.data ? <>空はデータの記録をそのまま。データの名前を表として使う SQL も（例: SELECT *, SAT_POINT(TLE1, TLE2) AS SHAPE FROM {l.data}）</> : undefined}>
-                <Textarea rows={3} className="font-mono text-xs" value={l.text} aria-label="レイヤーの問い" spellCheck={false}
+                <Textarea rows={3} className="font-mono text-xs" value={l.text} data-aoi-sql={`layer-${i}`} aria-label="レイヤーの問い" spellCheck={false}
                   placeholder={l.data ? `SELECT * FROM ${l.data}` : ""} onChange={(e) => edit(i, { text: e.target.value })} />
+                {l.lang === "sql" || l.data ? <AoiInsert sql={l.text} onSql={(text) => edit(i, { text })} area={() => document.querySelector<HTMLTextAreaElement>(`[data-aoi-sql=layer-${i}]`)} /> : null}
               </FieldRow>
               {calendar ? (
                 <CalColsFields cols={l.cal ?? newCalCols()} columns={answerOf(l)?.columns ?? (l.data && !l.text.trim() ? st.dataColumns(l.data) : [])}

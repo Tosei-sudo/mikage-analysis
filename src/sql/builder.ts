@@ -2,7 +2,8 @@
 import { TABLES } from "../core/schema.js";
 import { AnalysisError } from "./engine";
 import type { Table } from "./esri-read";
-import { quoteName } from "./text";
+import { listText } from "./aoi";
+import { quoteName, sqlQuote } from "./text";
 import { type TimeBin, binLabel, binOrder, binSql, isTimeBin } from "./bins";
 
 /** RELATIONS で、役割でなく表の OBJECTID。 */
@@ -149,7 +150,10 @@ export interface Builder {
   /** 1 つ目の集計の大きい順。 */
   descending: boolean;
   limit: number;
+  /** AOI の中の記録だけに（位置を見る表の別名・AOI の並び・まわりの km）。 */
+  aoi?: BuilderAoi;
 }
+export interface BuilderAoi { of: string; items: string[]; km: string }
 
 export const newBuilder = (b: Partial<Builder> = {}): Builder => ({ table: "", joins: [], where: "", group: [], figures: [], descending: true, limit: 0, ...b });
 export const newJoin = (table: string, left: string, right: string, type: "inner" | "left" = "inner", of = ""): Join => ({ table, left, right, type, of });
@@ -166,8 +170,10 @@ export function builderOf(value: any): Builder {
   const group: string[] = (Array.isArray(value.group) ? value.group : []).filter((g: any) => typeof g === "string");
   const bins = Object.fromEntries(Object.entries(value.bins && typeof value.bins === "object" ? value.bins : {})
     .filter(([k, v]) => group.includes(k) && isTimeBin(v) && v !== "")) as Record<string, TimeBin>;
+  const a = value.aoi && typeof value.aoi === "object" ? value.aoi : null;
+  const items: string[] = (Array.isArray(a?.items) ? a.items : []).filter((x: any) => typeof x === "string" && x.trim());
   return newBuilder({ table: str(value.table), joins, where: str(value.where), group, ...(Object.keys(bins).length ? { bins } : {}),
-    figures, descending: value.descending === undefined ? true : Boolean(value.descending), limit });
+    ...(items.length ? { aoi: { of: str(a.of) || "t0", items, km: str(a.km) } } : {}), figures, descending: value.descending === undefined ? true : Boolean(value.descending), limit });
 }
 
 /** 基の表（t0）と各結合（t1, t2 …）の [別名, 表]。 */
@@ -188,6 +194,22 @@ export function figureName(f: Figure): string {
   if (f.name) return f.name;
   const label = AGGREGATES[f.function][0];
   return f.function === "count" || !f.column ? label : `${after(f.column) || f.column}の${label}`;
+}
+
+/** IN_AOI の式（形状の列・AOI の並び・まわりの km）。 */
+export function aoiSql(shape: string, items: string[], km = ""): string {
+  const far = km.trim() ? Number(km) : 0;
+  if (!Number.isFinite(far) || far < 0) throw new AnalysisError("AOI の「周り」は 0 以上の数（km）で入力");
+  return `IN_AOI(${shape}, ${sqlQuote(listText(items))}${far ? `, ${far}` : ""})`;
+}
+
+/** 条件: 書いた WHERE と、AOI。 */
+function whereOf(b: Builder): string {
+  const own = b.where.trim();
+  if (!b.aoi?.items.length) return own;
+  const aoi = aoiSql(`${alias(b.aoi.of || "t0")}.SHAPE`, b.aoi.items, b.aoi.km);
+  // 書いた条件が OR でも、AOI とは「どちらも」に（コメントで終わっても閉じるように改行）
+  return own ? `${aoi}\n  AND ${/\bOR\b|--/i.test(own) ? `(${own}${own.includes("--") ? "\n" : ""})` : own}` : aoi;
 }
 
 /** 「かんたん集計」の SQL。 */
@@ -222,7 +244,8 @@ export function buildSql(b: Builder): string {
     const a = `t${i + 1}`;
     lines.push(`${JOIN_TYPES[j.type][1]} ${quoteName(j.table)} AS ${a} ON ${alias(j.of || "t0")}.${quoteName(j.left)} = ${a}.${quoteName(j.right)}`);
   });
-  if (b.where.trim()) lines.push(`WHERE ${b.where.trim()}`);
+  const where = whereOf(b);
+  if (where) lines.push(`WHERE ${where}`);
   const binned = group.some((g) => binOfGroup(g));
   const keyOf = (g: string, i: number) => {
     const bin = binOfGroup(g);

@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Check, CommitInput, FieldRow, Note } from "@/components/app";
 import {
-  CELL_OPS, DOCKS, GAUGE_STYLES, MAP_OPTS, MAX_RULES, NUMBER_ICONS, RULE_OPS, SELECTOR_MODES, SELECTOR_STYLES, TREE_LOOKS, UPS, isParamName, isTreeMode, map3dOf, newGauge, newList, newSelector,
+  CELL_OPS, DOCKS, GAUGE_STYLES, MAP_OPTS, MAX_RULES, NUMBER_ICONS, RULE_OPS, SELECTOR_MODES, SELECTOR_STYLES, TREE_LOOKS, UPS, isAoiSelector, isParamName, isTreeMode, map3dOf, newGauge, newList, newSelector,
   type CellOp, type CellRule, type ColorRule, type Dock, type GaugeSpec, type GaugeStyle, type Map3dOpts, type NumberSpec, type Panel, type RuleOp, type SelectorMode, type SelectorSpec, type SelectorStyle,
   type TreeLook,
 } from "./model";
@@ -219,12 +219,21 @@ const ITEM_COLUMNS: Record<string, readonly string[]> = { observation: COLUMN_NA
 /** 地域・チーム・人・イベントの欄。 */
 function PlaceFields({ p, s, put, columns }: { p: Panel; s: SelectorSpec; put: (patch: Partial<SelectorSpec>) => void; columns: string[] }) {
   const all = <Check checked={Boolean(s.all)} onChange={(v) => put({ all: v || undefined })}>{s.mode === "area" ? "データにない地域も出す" : s.mode === "team" ? "データにないチーム・人も出す" : "データにないイベントも出す"}</Check>;
+  if (s.mode === "area" && s.by === "aoi") {
+    return (
+      <FieldRow label="地域の列" note="共有の関心地域・管理番号リスト・個人の関心地域と地点・地図で描いた形から選び、少しでも重なる記録に絞る。位置（SHAPE・経度と緯度・地域の列）のあるデータはすべて、位置のないデータはつなぐ列で一番近い、位置のあるデータから">
+        <NativeSelect size="sm" value="aoi" aria-label="地域の列の中身" onChange={(e) => put({ ...treeSelector("area", columns, { column: s.column }), by: e.target.value, initial: null })}>
+          {AREA_BY.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+        </NativeSelect>
+      </FieldRow>
+    );
+  }
   if (s.mode === "area") {
     return (
       <>
         <FieldRow label="地域の列" note="観測記録の NAMED_AREA_OBJECTID・撮像依頼の NAMED_AREA_ID・地名の列、または形状（SHAPE: 地域の範囲と重なる記録）。上位の地域・国・カテゴリーを選ぶと、その下の地域すべて">
           <ColumnPick value={s.column} columns={columns} none="列を選択" label="地域の列" onChange={(v) => put({ column: v })} />
-          <NativeSelect size="sm" value={s.by ?? "id"} aria-label="地域の列の中身" onChange={(e) => put({ by: e.target.value })}>
+          <NativeSelect size="sm" value={s.by ?? "id"} aria-label="地域の列の中身" onChange={(e) => put(e.target.value === "aoi" ? { by: "aoi", initial: null, all: undefined } : { by: e.target.value })}>
             {AREA_BY.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
           </NativeSelect>
         </FieldRow>
@@ -435,6 +444,7 @@ function PlainFields({ p, s, put, columns }: { p: Panel; s: SelectorSpec; put: (
 export function selectorOk(p: Panel): boolean {
   const s = p.selector;
   if (!s) return true;
+  if (isAoiSelector(s)) return Boolean(p.data);
   if (isTreeMode(s.mode)) return Boolean(p.data && s.column && (s.mode !== "event" || s.by === "link" || s.time));
   if (s.param && !isParamName(s.param)) return false;
   if (s.param2 && !isParamName(s.param2)) return false;

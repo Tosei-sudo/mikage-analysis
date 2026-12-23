@@ -145,7 +145,7 @@ export function MetricsDialog() {
     const m = list[i];
     try {
       const text = metricSql(m, list);
-      const a = m.data ? st.tryLocal(text) : await st.tryQuery("sql", text);
+      const a = m.data ? await st.tryHere(text) : await st.tryQuery("sql", text);
       const v = a.rows[0]?.[0];
       set(i, { trial: `今の値: ${typeof v === "number" ? fmtDigits(v, m.digits) : cellText(v ?? null)}${m.unit ? ` ${m.unit}` : ""}${st.spanNote(a)}` });
     } catch (e) {
