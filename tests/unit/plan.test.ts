@@ -881,7 +881,7 @@ group("機密区分の列", () => {
     const fake = new FakeEsri(true);
     const layer = fake.addLayer(CAT, new FakeLayer({ IMG_ID: S, SECURITY_LEVEL: S }));
     const ai = fake.addLayer(AI, new FakeLayer({ IMAGE_ID: S, NOTE: S }));
-    ["2", "機密性2", "Level 1", "1", null].forEach((v, i) => layer.add({ IMG_ID: `i${i}`, SECURITY_LEVEL: v }));
+    ["2", "機密性2", "機密性１", "1", null].forEach((v, i) => layer.add({ IMG_ID: `i${i}`, SECURITY_LEVEL: v }));
     ["機密性2", "i3"].forEach((v) => ai.add({ IMAGE_ID: v, NOTE: "x" }));
     const cat: Table = { ...table("TBL_IMAGE_CATALOG", "画像カタログ", "TBL_IMAGE_CATALOG", CAT), roles: { id: "IMG_ID", securityLevel: "SECURITY_LEVEL" } };
     const reading = await prepareReads(fake.client(), [[cat, null], [table("TBL_AI_RESULT", "AI", "TBL_AI_RESULT", AI), null]].filter(([t]) => referenced(sql, [(t as Table).name]).length) as [Table, null][], sql, {});
@@ -899,8 +899,8 @@ group("機密区分の列", () => {
     expect(linked).toEqual({ rows: [["i0"], ["i1"]], sent: [] });
   });
 
-  it("符号も英語もない設定では、これまでどおりサーバーへ送る", async () => {
-    current.value = classificationOf({ levels: [{ name: "機密性1" }, { name: "機密性2" }], default: "機密性1" }, []);
+  it("符号のない設定では、これまでどおりサーバーへ送る（英語があっても）", async () => {
+    current.value = classificationOf({ levels: [{ name: "機密性1", en: "Low" }, { name: "機密性2", en: "Low" }], default: "機密性1" }, []);
     const one = await run("SELECT IMG_ID FROM TBL_IMAGE_CATALOG WHERE SECURITY_LEVEL = '機密性2'");
     expect(one.rows).toEqual([["i1"]]);
     expect(one.sent.length).toBeGreaterThan(0);

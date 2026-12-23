@@ -15,7 +15,7 @@ export interface Level {
   rank: number;
   /** 列 SECURITY_LEVEL に入れる符号（"" は名前のまま入れる）。 */
   code: string;
-  /** 英語の名前（"" はなし）。 */
+  /** 英語の名前（"" はなし）。書き出すときの読み替えだけに使い、英語から区分には戻さない（ちがう区分と同じ英語でもよい）。 */
   en: string;
 }
 
@@ -36,8 +36,8 @@ const TABLE = /^[\p{L}_][\p{L}\p{N}_]*$/u;
 /** 区分の名前を比べる形（全角・半角・大文字・小文字・前後の空白は問わない: 機密性２ = 機密性2）。 */
 const keyOf = (name: unknown): string => String(name ?? "").normalize("NFKC").trim().toLowerCase();
 
-/** 値や設定で、その区分とみなすもの: 名前・符号・英語。 */
-const keysOf = (x: Level): string[] => [keyOf(x.name), keyOf(x.code), keyOf(x.en)].filter(Boolean);
+/** 値や設定で、その区分とみなすもの: 名前と符号。 */
+const keysOf = (x: Level): string[] => [keyOf(x.name), keyOf(x.code)].filter(Boolean);
 
 /** 記録に入れる値（符号。なければ名前）。 */
 export const valueOf = (x: Level): string => x.code || x.name;
@@ -45,7 +45,7 @@ export const valueOf = (x: Level): string => x.code || x.name;
 /** 言い方（"name" 日本語・"en" 英語・"code" 符号。なければ名前）。 */
 export const saidIn = (x: Level, words: string): string => (words === "en" ? x.en : words === "code" ? x.code : "") || x.name;
 
-/** その名前・符号・英語の区分（一覧にない値は null）。 */
+/** その名前か符号の区分（一覧にない値は null）。 */
 export function findLevel(c: Classification, value: unknown): Level | null {
   const key = keyOf(value);
   return key ? c.levels.find((x) => keysOf(x).includes(key)) ?? null : null;
@@ -81,7 +81,7 @@ export const lineOf = (x: Level): string => (x.note ? `${x.name}（${x.note}）`
 /** ファイル名の頭に区分の印（1 度だけ）。 */
 export const markedName = (name: string, x: Level | null | undefined): string => (x?.mark && name && !name.startsWith(x.mark) ? x.mark + name : name);
 
-/** その名前（符号・英語でも）の区分。一覧にない値はいちばん高い区分、空は null。 */
+/** その名前（符号でも）の区分。一覧にない値はいちばん高い区分、空は null。 */
 export function levelNamed(c: Classification, value: unknown): Level | null {
   if (!keyOf(value) || !c.levels.length) return null;
   return findLevel(c, value) ?? c.levels[c.levels.length - 1];
@@ -158,14 +158,13 @@ export function classificationOf(value: unknown, problems: string[]): Classifica
       problems.push(`classification.levels の「${x.name}」が重複`);
       return;
     }
-    for (const [k, word] of [["code", "符号"], ["en", "英語"]] as const) {
-      const other = keyOf(x[k]) ? levels.find((o) => keysOf(o).includes(keyOf(x[k]))) : undefined;
-      if (!other) continue;
-      problems.push(`classification.levels の「${x.name}」の ${k}（${word}）「${x[k]}」が「${other.name}」と重複。使わない`);
-      x[k] = "";
+    const other = keyOf(x.code) ? levels.find((o) => keysOf(o).includes(keyOf(x.code))) : undefined;
+    if (other) {
+      problems.push(`classification.levels の「${x.name}」の code（符号）「${x.code}」が「${other.name}」と重複。使わない`);
+      x.code = "";
     }
     const clash = levels.find((o) => keysOf(o).includes(keyOf(x.name)));
-    if (clash) problems.push(`classification.levels の「${x.name}」が「${clash.name}」の符号か英語と重複`);
+    if (clash) problems.push(`classification.levels の「${x.name}」が「${clash.name}」の符号と重複`);
     else levels.push(x);
   });
   if (!levels.length) {
@@ -259,14 +258,14 @@ const AS_GIVEN = new Set(["TBL_IMAGE_CATALOG"]);
 export const rowLevelColumn = (t: { roles: Record<string, string> }): string => (current.value.levels.length ? t.roles[ROW_LEVEL] ?? "" : "");
 
 /**
- * サーバーから読んだ行の区分の値を、区分の名前に（MIKAGE の row_label と同じ）: 符号・英語・カタログの言い方で入っていても、SQL の
+ * サーバーから読んだ行の区分の値を、区分の名前に（MIKAGE の row_label と同じ）: 符号・カタログの言い方で入っていても、SQL の
  * 答えにもグラフにも名前で出し、符号の行と名前の行を同じ区分として数える。空・一覧にない値はそのまま。読み替えるものがなければ null。
  * サーバーの値とは違う文字になるので、この列の条件とつなぐ列の値はサーバーへ送らない（sql/plan.ts）。
  */
 export function rowLabel(t: { roles: Record<string, string>; words?: Words }): { column: string; say: (value: unknown) => unknown } | null {
   const c = current.value;
   const column = rowLevelColumn(t);
-  if (!column || !(c.levels.some((x) => x.code || x.en) || Object.keys(t.words?.values ?? {}).length)) return null;
+  if (!column || !(c.levels.some((x) => x.code) || Object.keys(t.words?.values ?? {}).length)) return null;
   return { column: column.toLowerCase(), say: (v) => (keyOf(v) ? labelOf(c, nameByWords(t.words, v)) : v) };
 }
 

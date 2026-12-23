@@ -4,7 +4,7 @@ import { join, relative } from "node:path";
 import JSZip from "jszip";
 import { afterEach, describe, expect, it } from "vitest";
 import { levelFor } from "../../src/core/audit";
-import { NONE, classificationOf, current, levelName, levelOf, markedName, rowLabel, usedAll, usedOf, usedTables, type Classification } from "../../src/core/classification";
+import { NONE, classificationOf, current, levelName, levelNamed, levelOf, markedName, rowLabel, usedAll, usedOf, usedTables, type Classification } from "../../src/core/classification";
 import { sqlTables } from "../../src/sql/tables";
 import { DASH_FORMAT, DASH_VERSION, layoutValue, parseLayout, type Layout } from "../../src/dash/model";
 import { describeChanges } from "../../src/dash/revisions";
@@ -75,16 +75,27 @@ describe("使った表と行の区分", () => {
     expect(levelOf(usedOf([{ table, columns: [{ name: "SECURITY_LEVEL" }], rows: [[said]] }]))?.name).toBe("機密性2");
   });
 
-  it("符号で入った値は、名前に読み替えて読む（名前で入った前の行も、英語も同じ区分）。読み替えるものがなければ、そのまま", () => {
+  it("符号で入った値は、名前に読み替えて読む（名前で入った前の行も同じ区分）。読み替えるものがなければ、そのまま", () => {
     const table = { roles: { securityLevel: "SECURITY_LEVEL" } };
     use(SETTINGS);
     expect(rowLabel(table)).toBeNull();
     use({ ...SETTINGS, levels: SETTINGS.levels.map((x, i) => ({ ...x, code: i, en: `Level ${i}` })) });
     const row = rowLabel(table)!;
     expect(row.column).toBe("security_level");
-    expect(["2", 2, "機密性２", "LEVEL 2", "極秘", "", null].map(row.say)).toEqual(["機密性2", "機密性2", "機密性2", "機密性2", "極秘", "", null]);
+    expect(["2", 2, "機密性２", "Level 2", "極秘", "", null].map(row.say)).toEqual(["機密性2", "機密性2", "機密性2", "Level 2", "極秘", "", null]);
     expect(rowLabel({ roles: {} })).toBeNull();
-    expect([levelName("2", ""), levelName("機密性2", "en"), levelName("Level 2", "code"), levelName("極秘", "en"), levelName(null, "en")]).toEqual(["機密性2", "Level 2", "2", "極秘", null]);
+    expect([levelName("2", ""), levelName("機密性2", "en"), levelName("機密性2", "code"), levelName("極秘", "en"), levelName(null, "en")]).toEqual(["機密性2", "Level 2", "2", "極秘", null]);
+  });
+
+  it("英語は出すときの読み替えだけ: ちがう区分に同じ英語があっても（別の区分の名前と同じでも）よく、英語から区分には戻さない", () => {
+    const problems: string[] = [];
+    current.value = classificationOf({ levels: [{ code: "1", name: "低", en: "Restricted" }, { code: "2", name: "中", en: "restricted" }, { code: "3", name: "高", en: "低" }], default: "低" }, problems);
+    expect(problems).toEqual([]);
+    expect(["1", "中", "3", "低", "Restricted"].map((v) => levelName(v, "en"))).toEqual(["Restricted", "restricted", "低", "Restricted", "Restricted"]);
+    expect(["Restricted", "低"].map((v) => levelNamed(current.value, v)?.name)).toEqual(["高", "低"]);
+    // 符号がなければ、読み替えるものはない（条件もサーバーへ送れる）
+    use({ levels: [{ name: "低", en: "Low" }, { name: "高", en: "Low" }], default: "低" });
+    expect(rowLabel({ roles: { securityLevel: "SECURITY_LEVEL" } })).toBeNull();
   });
 
   it("カタログごとの読み替えを、同じ名前の表に付ける", () => {
