@@ -18,8 +18,9 @@ let root: Page;
 let yamada: Page;
 let sato: Page;
 
+/** 担当は「観測記録の担当」だけ（何も渡さないと、担当「管理者」の機能も使える人になる）。 */
 function start(user: string): Promise<string> {
-  const server = spawn(PYTHON, ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", inject("config")], { cwd: DIR, stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, USERNAME: user } });
+  const server = spawn(PYTHON, ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", inject("config"), "--roles", "OBSERVER"], { cwd: DIR, stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, USERNAME: user } });
   servers.push(server);
   return new Promise((ok, fail) => {
     let out = "";
