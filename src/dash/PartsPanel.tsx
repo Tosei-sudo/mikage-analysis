@@ -1,4 +1,4 @@
-// MIKAGE の観測記録の分析のパネル「可動部」: 分類の平面図の可動部ごとに、いまの一覧（対象物 × 可動部の最新の状態・角度、
+// MIKAGE の観測記録の分析のパネル「可動部」: 分類の平面図の可動部ごとに、いまの一覧（対象物 × 可動部の最新の状態・角度・位置、
 // 前の記録から変わったところに ●）・状態の推移（日・週ごとの対象物の数の積み上げと平常との差）・変わった記録。
 // MIKAGE の「可動部の状態」（観測記録 ▸ 可動部の状態…）と同じ決まり（obs-parts.ts）。押すとその記録を選ぶ。
 import { Fragment, useEffect, useMemo, useState } from "react";
@@ -11,7 +11,7 @@ import { msAt, timeText } from "../core/zone";
 import type { Panel } from "./model";
 import { type PartsUnit, type PartsView, PARTS_UNITS, PARTS_VIEWS, newParts } from "./obs-more";
 import {
-  type PartDef, type PartRec, type PartValue, UNSAID, UNSAID_COLOR, classesWithParts, colorOf, frontOf, angleText, nowTable, partBoard, partChanges, planAt, records,
+  type PartDef, type PartRec, type PartValue, UNSAID, UNSAID_COLOR, classesWithParts, colorOf, frontOf, angleText, nowTable, partBoard, partChanges, planAt, posText, records,
   under, valueText, valuesByRecord,
 } from "./obs-parts";
 import { TONE_COLORS, toneOf } from "./obs-trend";
@@ -86,7 +86,7 @@ function Chip({ d, v, front }: { d: PartDef; v: PartValue | undefined; front: st
   return (
     <span className="inline-flex items-center gap-1 whitespace-nowrap">
       {color ? <span className="inline-block size-2.5 shrink-0 rounded-sm" style={{ background: color }} /> : null}
-      {[v.state, v.angle !== null ? angleText(v.angle, front) : "", v.value !== null ? valueText({ ...v, state: "", angle: null }, d) : ""].filter(Boolean).join("・")}
+      {[v.state, posText(v.pos, d), v.angle !== null ? angleText(v.angle, front) : "", v.value !== null ? valueText({ ...v, state: "", angle: null, pos: null }, d) : ""].filter(Boolean).join("・")}
     </span>
   );
 }
