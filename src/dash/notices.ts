@@ -1,10 +1,10 @@
 // 表示の部品「通知の流れ」（A15）の決まり（DOM なし。単体テストが読む）。通報・建物の状態の変化・撮像依頼の承認・
-// 撮像の予定・新着画像を、設定ファイルの表から決めた日数ぶん読み（query だけ）、新しい順に 1 本の流れにする。
+// 撮像の予定・新着画像・ダッシュボードのコメントを、設定ファイルの表から決めた日数ぶん読み（query だけ）、新しい順に 1 本の流れにする。
 // 最後に見た時刻より新しいものに印（その時刻だけを表示の好みとしてブラウザに残す。中身は残さない）。
 import { utcText } from "../core/util.js";
 import { timeText } from "../core/zone";
 
-export type NoticeKind = "alert" | "building" | "approval" | "shot" | "image";
+export type NoticeKind = "alert" | "building" | "approval" | "shot" | "image" | "comment";
 
 /** 流れに入れるもの: 種類・画面の言葉・設定ファイルの表の種類。 */
 export const NOTICE_SOURCES: [NoticeKind, string, string][] = [
@@ -13,6 +13,7 @@ export const NOTICE_SOURCES: [NoticeKind, string, string][] = [
   ["approval", "依頼の承認", "TBL_REQUEST_APPROVAL"],
   ["shot", "撮像の予定", "TBL_REQUEST_SHOT"],
   ["image", "新着画像", "TBL_IMAGE_CATALOG"],
+  ["comment", "コメント", "TBL_DASHBOARD_COMMENT"],
 ];
 export const NOTICE_LABEL = Object.fromEntries(NOTICE_SOURCES.map(([k, l]) => [k, l])) as Record<NoticeKind, string>;
 export const noticeKindOf = (tableKind: string): NoticeKind | null => NOTICE_SOURCES.find(([, , t]) => t === tableKind)?.[0] ?? null;
@@ -56,6 +57,7 @@ export function timeColumn(kind: NoticeKind, roles: Record<string, string>, colu
     approval: [roles.at, "ACTED_AT"],
     shot: [roles.runDate, "RUN_DATE"],
     image: [roles.registered, roles.systemRegistered, "REGISTERED_AT", roles.acquired, "ACQUIRED_AT"],
+    comment: [roles.at, "COMMENTED_AT"],
   }[kind];
   return columns.length ? pick(columns, wanted) : wanted.find(Boolean) ?? "";
 }
@@ -78,6 +80,8 @@ export interface Notice {
   key: string;
   /** 重ねたときの中身（列名: 値）。 */
   detail: string;
+  /** コメントの付いたダッシュボードの ID。 */
+  dash?: string;
 }
 
 const s = (v: unknown): string => (v === null || v === undefined ? "" : String(v).trim());
@@ -121,6 +125,9 @@ export function noticeOf(kind: NoticeKind, a: Record<string, unknown>, roles: Re
     const pass = ms(get(a, roles.passTime, "PASS_TIME"));
     title = `撮像予定 ${r("satellite", "SATELLITE")}${pass !== null ? ` ${timeText(pass)}` : r("day", "TARGET_DAY") ? ` ${r("day", "TARGET_DAY")}` : ""}`;
     sub = join(r("names", "REQ_NAMES") || r("requestId", "REQ_ID"), r("team", "REQUEST_GROUP"), r("mode", "SENSOR_MODE"));
+  } else if (kind === "comment") {
+    title = `${r("author", "AUTHOR_USER")}: ${firstLine(r("body", "BODY"))}`;
+    sub = join(r("panelTitle", "PANEL_TITLE") || "画面全体", r("parent", "PARENT_ID") ? "返信" : "", get(a, roles.doneAt, "RESOLVED_AT") ? "対応済み" : "");
   } else {
     const acquired = ms(get(a, roles.acquired, "ACQUIRED_AT"));
     title = `新着画像 ${r("id", "IMAGE_ID")}`;
@@ -128,6 +135,8 @@ export function noticeOf(kind: NoticeKind, a: Record<string, unknown>, roles: Re
   }
   const id = s(get(a, roles.id, "OBJECTID", "OBJECTID_1", "FID")) || `${at}`;
   const detail = Object.entries(a).filter(([, v]) => v !== null && v !== undefined && v !== "").slice(0, 12).map(([k, v]) => `${k}: ${s(v)}`).join("\n");
+  // コメントの書いたときの表示（JSON）などは出さない
+  if (kind === "comment") return { kind, source, at, title, sub, key: `${source}\n${id}`, detail: r("body", "BODY"), dash: r("dashboard", "DASHBOARD_ID") };
   return { kind, source, at, title, sub, key: `${source}\n${id}`, detail };
 }
 
@@ -142,6 +151,12 @@ export function mergeNotices(lists: Notice[][], most = MOST): Notice[] {
     if (out.length >= most) break;
   }
   return out;
+}
+
+/** コメントは一覧にあるダッシュボード（自分の・共有のもの）のものだけ。どのダッシュボードかを添える。 */
+export function inListed(list: Notice[], items: { id: string; title: string }[]): Notice[] {
+  const titles = new Map(items.map((x) => [x.id, x.title]));
+  return list.flatMap((n) => (n.dash === undefined ? [n] : titles.has(n.dash) ? [{ ...n, sub: join(`「${titles.get(n.dash)}」`, n.sub) }] : []));
 }
 
 /** 最後に見た時刻より新しいもの（見た時刻がなければ、印を付けない）。 */

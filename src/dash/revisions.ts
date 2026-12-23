@@ -1,0 +1,129 @@
+// ダッシュボードの変更履歴の決まり（DOM なし。単体テストが読む）。保存のたびに MIKAGE が 1 版ずつ残す（core/dashboard_revisions.py。
+// 表 TBL_DASHBOARD_REVISION。新しい 25 版まで）。何を変えたかは、ここで前の版との差から文にして保存といっしょに渡す。
+import { DASH_USES, HEIGHT_MODES, KIND_LABEL, type Layout, type Panel, THEMES, layoutValue, parseLayout } from "./model";
+import { periodLabel } from "./period";
+
+/** 変更履歴の 1 つの版（構成なし）。 */
+export interface Past {
+  revision: number;
+  title: string;
+  /** 変更点（1 行に 1 つ）。 */
+  changes: string;
+  user: string;
+  at: number | null;
+}
+
+/** 比べる版。 */
+export interface Version {
+  title: string;
+  description: string;
+  shared: boolean;
+  layout: Layout;
+}
+
+/** 文の数と長さの上限（表の CHANGES は 2000 文字）。 */
+const MOST = 30;
+const LENGTH = 1900;
+
+/** 値を、名前の並び・undefined によらない文字に（同じ中身なら同じ）。 */
+function sign(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(sign).join()}]`;
+  if (v && typeof v === "object") return `{${Object.entries(v).filter(([, x]) => x !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => `${k}:${sign(x)}`).join()}}`;
+  return JSON.stringify(v) ?? "";
+}
+const same = (a: unknown, b: unknown): boolean => sign(a) === sign(b);
+const cut = (s: string, most = 40): string => (s.length > most ? `${s.slice(0, most - 1)}…` : s);
+const quoted = (names: string[], most = 5): string => names.slice(0, most).map((n) => `「${cut(n)}」`).join("") + (names.length > most ? ` ほか ${names.length - most}` : "");
+const labelIn = (list: readonly (readonly [string, string])[], k: string | undefined): string => (list.find(([x]) => x === (k ?? ""))?.[1] ?? "").split("（")[0];
+
+/** パネルの呼び方（「グラフ「分類ごとの件数」」）。 */
+const nameOf = (p: Panel): string => (p.title.trim() ? `${KIND_LABEL[p.kind]}「${cut(p.title.trim())}」` : `${KIND_LABEL[p.kind]}（題なし）`);
+
+/** パネルの項目 → 変えたものの言葉（ここにないものは「見せ方」）。 */
+const ASPECT: Partial<Record<keyof Panel, string>> = {
+  lang: "問い", text: "問い", data: "問い", build: "問い", body: "中身", script: "式", rules: "色のルール", look: "見た目", layers: "重ねるレイヤー",
+  pick: "押したときの動き", drill: "押したときの動き", through: "押したときの動き", link: "ほかの選択への反応", compare: "前の期間との比較", tick: "更新の間隔",
+  note: "説明", empty: "行がないときの文字",
+};
+const PLACE = new Set<string>(["x", "y", "w", "h", "dock", "stack"]);
+
+function panelChanges(before: Panel[], after: Panel[]): string[] {
+  const out: string[] = [];
+  const was = new Map(before.map((p) => [p.id, p]));
+  const now = new Set(after.map((p) => p.id));
+  for (const p of after) if (!was.has(p.id)) out.push(`${nameOf(p)}を追加`);
+  for (const p of before) if (!now.has(p.id)) out.push(`${nameOf(p)}を削除`);
+  const moved: Panel[] = [];
+  for (const p of after) {
+    const b = was.get(p.id);
+    if (!b) continue;
+    const keys = [...new Set([...Object.keys(b), ...Object.keys(p)])].filter((k) => !same(b[k as keyof Panel], p[k as keyof Panel]));
+    if (keys.some((k) => PLACE.has(k))) moved.push(p);
+    if (keys.includes("title")) out.push(`${nameOf(b)}の題を「${cut(p.title.trim())}」に`);
+    if (keys.includes("kind")) out.push(`${nameOf(p)}の種類を${KIND_LABEL[b.kind]}から${KIND_LABEL[p.kind]}に`);
+    const aspects = [...new Set(keys.filter((k) => !PLACE.has(k) && k !== "title" && k !== "kind").map((k) => ASPECT[k as keyof Panel] ?? "見せ方"))];
+    if (aspects.length) out.push(`${nameOf(p)}の${aspects.join("・")}を変更`);
+  }
+  if (moved.length) out.push(`${moved.length > 2 ? `パネル ${moved.length} 枚` : moved.map(nameOf).join("・")}の位置・大きさを変更`);
+  return out;
+}
+
+/** 名前のあるもの（データ・指標・条件の組）の追加・削除・変更。 */
+function listChanges(what: string, before: { name: string }[] = [], after: { name: string }[] = []): string[] {
+  const was = new Map(before.map((x) => [x.name, x]));
+  const now = new Set(after.map((x) => x.name));
+  const added = after.filter((x) => !was.has(x.name));
+  const gone = before.filter((x) => !now.has(x.name));
+  const changed = after.filter((x) => was.has(x.name) && !same(was.get(x.name), x));
+  return ([[added, "追加"], [gone, "削除"], [changed, "変更"]] as const).flatMap(([list, verb]) => (list.length ? [`${what}${quoted(list.map((x) => x.name))}を${verb}`] : []));
+}
+
+/** 構成の項目のうち、下で自分の文にするもの（ほかの項目が違えば「設定を変更」）。 */
+const TOLD = new Set<string>(["format", "version", "panels", "data", "links", "params", "refresh", "height", "size", "look", "theme", "splash", "period", "bookmarks", "metrics", "alerts", "timebar", "use", "webMaps", "sky"]);
+
+/** 前の版（なければ新しいダッシュボード）との違いの文。 */
+export function describeChanges(before: Version | null, after: Version): string[] {
+  if (!before) return ["新しく作成"];
+  // 両方を同じ書き方にそろえる（表から読んだものと、編集中のもの）
+  const even = (l: Layout): Layout => layoutValue(parseLayout(JSON.parse(JSON.stringify(l))));
+  const a = even(before.layout);
+  const b = even(after.layout);
+  const out: string[] = [];
+  if (before.title !== after.title) out.push(`題名を「${cut(before.title)}」から「${cut(after.title)}」に`);
+  if (before.description !== after.description) out.push(!before.description ? "説明を追加" : after.description ? "説明を変更" : "説明を削除");
+  if (before.shared !== after.shared) out.push(after.shared ? "全員の一覧に表示" : "全員の一覧から外して自分のみに");
+  out.push(...panelChanges(a.panels, b.panels));
+  out.push(...listChanges("データ", a.data, b.data));
+  const put = (key: keyof Layout, text: string) => { if (!same(a[key], b[key])) out.push(text); };
+  put("links", "データをつなぐ列を変更");
+  const was = new Map(a.params.map((x) => [x.name, x.value]));
+  const values = b.params.filter((x) => was.has(x.name) && was.get(x.name) !== x.value);
+  if (values.length) out.push(`共通の条件${quoted(values.map((x) => x.name))}のはじめの値を変更`);
+  out.push(...listChanges("条件の組", a.bookmarks, b.bookmarks), ...listChanges("指標", a.metrics, b.metrics));
+  put("alerts", "知らせを変更");
+  put("period", b.period ? `はじめの期間を「${periodLabel(b.period)}」に` : "期間の切り替えをなしに");
+  put("timebar", a.timebar && b.timebar ? "時刻の帯を変更" : b.timebar ? "時刻の帯を追加" : "時刻の帯を削除");
+  put("refresh", b.refresh ? `自動更新を ${b.refresh} 分ごとに` : "自動更新をなしに");
+  put("height", `高さを「${labelIn(HEIGHT_MODES, b.height)}」に`);
+  put("size", "画面の大きさを変更");
+  put("look", "画面全体の見た目を変更");
+  put("theme", `明るさを「${labelIn(THEMES, b.theme)}」に`);
+  put("splash", !a.splash ? "開いたときの案内を追加" : b.splash ? "開いたときの案内を変更" : "開いたときの案内を削除");
+  put("use", `使い方を「${labelIn(DASH_USES, b.use)}」に`);
+  put("webMaps", "重ねる Web マップを変更");
+  put("sky", "天気アイコンの段を変更");
+  if ([...new Set([...Object.keys(a), ...Object.keys(b)])].some((k) => !TOLD.has(k) && !same(a[k as keyof Layout], b[k as keyof Layout]))) out.push("設定を変更");
+  return out.length ? out : ["変更なし（保存のみ）"];
+}
+
+/** 表に入れる変更点（1 行に 1 つ。多すぎる分は「ほか n 件」に）。 */
+export function changesText(list: string[]): string {
+  const out: string[] = [];
+  let length = 0;
+  for (const x of list) {
+    length += x.length + 1;
+    if (out.length >= MOST || length > LENGTH) break;
+    out.push(x);
+  }
+  return [...out, ...(out.length < list.length ? [`ほか ${list.length - out.length} 件`] : [])].join("\n");
+}
