@@ -114,7 +114,7 @@ export function describeChanges(before: Version | null, after: Version): string[
   put("use", `使い方を「${labelIn(DASH_USES, b.use)}」に`);
   put("webMaps", "重ねる Web マップを変更");
   put("sky", "天気アイコンの段を変更");
-  put("level", b.level ? `機密区分を「${b.level}」に上げた` : "機密区分を使う表のとおりに");
+  put("level", b.level ? `機密区分を「${b.level}」に` : "機密区分を使う表のとおりに");
   if ([...new Set([...Object.keys(a), ...Object.keys(b)])].some((k) => !TOLD.has(k) && !same(a[k as keyof Layout], b[k as keyof Layout]))) out.push("設定を変更");
   return out.length ? out : ["変更なし（保存のみ）"];
 }

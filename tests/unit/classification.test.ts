@@ -1,0 +1,134 @@
+// 機密区分: 行の区分での引き上げ・保存するものに付ける区分・印（MIKAGE との一致は tests/compare/classification.test.ts）。
+import { readFileSync, readdirSync } from "node:fs";
+import { join, relative } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { levelFor } from "../../src/core/audit";
+import { NONE, classificationOf, current, levelOf, markedName, usedAll, usedOf, usedTables, type Classification } from "../../src/core/classification";
+import { DASH_FORMAT, DASH_VERSION, layoutValue, parseLayout, type Layout } from "../../src/dash/model";
+import { describeChanges } from "../../src/dash/revisions";
+import { chartDeck, pptxBytes, tableDeck } from "../../src/export/pptx";
+import JSZip from "jszip";
+
+const SETTINGS = {
+  levels: [{ name: "公開" }, { name: "機密性1", mark: "【機1】", color: "#1d4ed8" }, { name: "機密性2", mark: "【機2】", color: "#c2410c", note: "複製・転送は許可制" }, { name: "機密性3", mark: "【機3】" }],
+  default: "機密性1", tables: { TBL_OBSERVATION: "機密性2", TBL_IMAGE_CATALOG: "機密性2", TBL_SATELLITE: "公開" },
+};
+function use(value: unknown): Classification {
+  const problems: string[] = [];
+  current.value = classificationOf(value, problems);
+  expect(problems).toEqual([]);
+  return current.value;
+}
+afterEach(() => { current.value = NONE; });
+
+/** 読んだ表（SECURITY_LEVEL の列に values）。 */
+const read = (name: string, values: unknown[], role = true) => ({
+  table: { name, kind: name, roles: (role ? { securityLevel: "SECURITY_LEVEL" } : {}) as Record<string, string> },
+  columns: [{ name: "OBS_ID" }, { name: "security_level" }], rows: values.map((v, i) => [i, v]),
+});
+const nameOf = (...reads: ReturnType<typeof read>[]) => levelOf(usedOf(reads))?.name;
+
+describe("使った表と行の区分", () => {
+  it("観測記録は、読んだ行のうちいちばん高い区分。表の区分より下げない", () => {
+    use(SETTINGS);
+    expect(nameOf(read("TBL_OBSERVATION", ["", null]))).toBe("機密性2");
+    expect(nameOf(read("TBL_OBSERVATION", ["公開", "機密性1"]))).toBe("機密性2");
+    expect(nameOf(read("TBL_OBSERVATION", ["", "機密性３"]))).toBe("機密性3");
+    // 一覧にない名前はいちばん高い区分
+    expect(nameOf(read("TBL_OBSERVATION", ["極秘"]))).toBe("機密性3");
+  });
+
+  it("画像カタログは連携元の値のまま（表の区分より低いこともある）。空の行は表の区分", () => {
+    use(SETTINGS);
+    expect(nameOf(read("TBL_IMAGE_CATALOG", ["公開", "機密性1"]))).toBe("機密性1");
+    expect(nameOf(read("TBL_IMAGE_CATALOG", ["公開", ""]))).toBe("機密性2");
+    expect(nameOf(read("TBL_IMAGE_CATALOG", []))).toBe("機密性2");
+  });
+
+  it("役割のない表は、列があっても表の区分", () => {
+    use(SETTINGS);
+    expect(nameOf(read("TBL_OBSERVATION", ["機密性3"], false))).toBe("機密性2");
+  });
+
+  it("使った表をまとめると、同じ表は高いほう", () => {
+    use(SETTINGS);
+    const u = usedAll([usedTables(["TBL_OBSERVATION", "TBL_SATELLITE"]), usedOf([read("TBL_OBSERVATION", ["機密性3"])]), null]);
+    expect([...u].map(([n, x]) => [n, x?.name])).toEqual([["TBL_OBSERVATION", "機密性3"], ["TBL_SATELLITE", "公開"]]);
+  });
+
+  it("設定がなければ、表の名前だけが残る（区分なし）", () => {
+    const u = usedTables(["TBL_OBSERVATION"]);
+    expect([...u]).toEqual([["TBL_OBSERVATION", null]]);
+    expect(levelOf(u)).toBeNull();
+    expect(markedName("a.csv", levelOf(u))).toBe("a.csv");
+  });
+});
+
+describe("保存するものの区分", () => {
+  it("作成者が上げた区分は、使った表より高いときだけ。業務の記録が入らないものには付けない", () => {
+    const c = use(SETTINGS);
+    const used = usedTables(["TBL_OBSERVATION"]);
+    expect(levelFor({ what: "web-dashboard", used })?.name).toBe("機密性2");
+    expect(levelFor({ what: "web-dashboard", used, raised: c.levels[3] })?.name).toBe("機密性3");
+    expect(levelFor({ what: "web-dashboard", used, raised: c.levels[1] })?.name).toBe("機密性2");
+    expect(levelFor({ what: "web-icons", used: null, raised: c.levels[3] })).toBeNull();
+  });
+
+  it("ファイル名の印は 1 度だけ。印のない区分は付けない", () => {
+    const c = use(SETTINGS);
+    expect(markedName("結果.csv", c.levels[2])).toBe("【機2】結果.csv");
+    expect(markedName("【機2】結果.csv", c.levels[2])).toBe("【機2】結果.csv");
+    expect(markedName("結果.csv", c.levels[0])).toBe("結果.csv");
+  });
+
+  it("PowerPoint はどのスライドにも区分の名前と取扱い。印のない区分は出さない", async () => {
+    const c = use(SETTINGS);
+    const slides = async (level: Classification["levels"][number] | null, deck: "chart" | "table") => {
+      const text = { title: "題", level };
+      const p = deck === "chart" ? chartDeck({ kind: "bar", horizontal: true, categories: ["船"], series: [{ name: "件数", values: [1], color: "#257de0" }], xTitle: "", yTitle: "" }, text)
+        : tableDeck(["列"], [["2"]], text, undefined, tableDeck(["列"], [["1"]], text));
+      const zip = await JSZip.loadAsync(await pptxBytes(p));
+      return Promise.all(Object.keys(zip.files).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).map((n) => zip.file(n)!.async("string")));
+    };
+    for (const deck of ["chart", "table"] as const) {
+      const marked = await slides(c.levels[2], deck);
+      expect(marked.length).toBe(deck === "table" ? 2 : 1);
+      for (const s of marked) {
+        expect(s).toContain("機密性2（複製・転送は許可制）");
+        expect(s).toContain("C2410C");
+      }
+      for (const s of await slides(c.levels[0], deck)) expect(s).not.toContain("公開");
+    }
+  });
+});
+
+describe("ダッシュボードの区分", () => {
+  const layout = (more: Partial<Layout> = {}): Layout => ({ ...parseLayout({ format: DASH_FORMAT, version: DASH_VERSION, panels: [], data: [] }), ...more });
+
+  it("作成者が上げた区分は、構成に入れて保存する。使う表のとおりなら書かない", () => {
+    expect(parseLayout(JSON.parse(JSON.stringify(layoutValue(layout({ level: "機密性3" }))))).level).toBe("機密性3");
+    expect("level" in layoutValue(layout())).toBe(false);
+  });
+
+  it("変更履歴に出る", () => {
+    const v = (l: Layout) => ({ title: "題", description: "", shared: false, layout: l });
+    const say = (a: Layout, b: Layout) => describeChanges(v(a) as Parameters<typeof describeChanges>[1], v(b) as Parameters<typeof describeChanges>[1]);
+    expect(say(layout(), layout({ level: "機密性3" }))).toEqual(["機密区分を「機密性3」に"]);
+    expect(say(layout({ level: "機密性3" }), layout())).toEqual(["機密区分を使う表のとおりに"]);
+  });
+});
+
+describe("保存とコピーの入口", () => {
+  // 中身に業務の記録が入らないもの（列の名前・リンク・設定の書き方）は、ここに挙げたものだけ
+  const COPIES = ["src/dash/DashView.tsx", "src/etl/NodeSettings.tsx", "src/etl/PublishDialog.tsx", "src/export/save.ts"];
+  const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : /\.(ts|tsx|js)$/.test(e.name) ? [join(dir, e.name)] : []));
+  const having = (re: RegExp) => files("src").filter((f) => re.test(readFileSync(f, "utf8"))).map((f) => relative(".", f)).sort();
+
+  it("ファイルの保存は export/save.ts だけ（印と監査ログが抜けない）", () => {
+    expect(having(/\.download\s*=|showSaveFilePicker|\bdownload=\{/)).toEqual(["src/export/save.ts"]);
+  });
+
+  it("クリップボードに直に書くのは、業務の記録が入らないものだけ", () => {
+    expect(having(/navigator\.clipboard\b/)).toEqual(COPIES);
+  });
+});
