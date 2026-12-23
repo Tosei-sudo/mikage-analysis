@@ -19,7 +19,9 @@ import { etlOn, etlShown, feedShown } from "./ui/graph/state";
 import { etlShown as etlStarted } from "./etl/EtlView";
 import * as etl from "./etl/state";
 import { work } from "./work/store";
-import { mikage, servedByMikage } from "./core/mikage";
+import { mikage, mikageSettings, servedByMikage } from "./core/mikage";
+import { watchLink } from "./core/link";
+import { reconnect } from "./ui/reconnect";
 import * as feed from "./feed/state";
 import * as feedMap from "./feed/feed-map";
 import * as dash from "./dash/state";
@@ -104,5 +106,12 @@ window.addEventListener("mikage:config", () => {
 });
 if (dashWanted || location.hash === "#dashboard") showView("dashboard");
 // MIKAGE から開いたとき（127.0.0.1）は、MIKAGE の設定ファイルですぐ開く。空間 ETL（#etl）は MIKAGE の答え（etl）を待ってから。
-void openFromMikage().then(() => { if (location.hash === "#etl") showView("etl"); });
+// そのあとは MIKAGE とのつながりを見て、QGIS を起動し直したら自動でつなぎ直す（core/link.ts）。
+async function startWithMikage(): Promise<void> {
+  if (!servedByMikage()) return;
+  const m = await mikageSettings();
+  if (m) void openFromMikage(m).then(() => { if (location.hash === "#etl") showView("etl"); });
+  watchLink({ settled: () => Boolean(S.cfg), back: reconnect, version: __MIKAGE_ANALYSIS_VERSION__ });
+}
+void startWithMikage();
 window.addEventListener("hashchange", () => { if (location.hash === "#etl") showView("etl"); });

@@ -52,7 +52,7 @@ beforeAll(async () => {
     let out = "";
     server.stdout!.on("data", (b: Buffer) => {
       out += b.toString();
-      const m = out.match(/http:\/\/127\.0\.0\.1:\d+\/\S+\//);
+      const m = out.match(/http:\/\/127\.0\.0\.1:\d+\//);
       if (m) ok(m[0]);
     });
     setTimeout(() => fail(new Error("analysis_server が 20 秒で立たない")), 20_000);

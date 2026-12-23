@@ -134,7 +134,7 @@ describe("アドレス", () => {
     expect(hashOf("DB-ABC", { 種類: "船", 日: "" })).toBe("#dashboard/DB-ABC?%E7%A8%AE%E9%A1%9E=%E8%88%B9");
   });
 
-  it("共有のリンクは合言葉なし（設定ファイルの analysisPort）", () => {
+  it("共有のリンク（設定ファイルの analysisPort）", () => {
     expect(shareUrl("DB-ABC")).toBe("http://127.0.0.1:47632/dashboard/DB-ABC");
     expect(shareUrl("DB-ABC", 47700, { 種類: "船" })).toBe("http://127.0.0.1:47700/dashboard/DB-ABC?%E7%A8%AE%E9%A1%9E=%E8%88%B9");
     expect(portOf({ analysisPort: 47700 })).toBe(47700);

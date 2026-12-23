@@ -63,7 +63,7 @@ function start(): Promise<string> {
     let out = "";
     server.stdout!.on("data", (b: Buffer) => {
       out += b.toString();
-      const m = out.match(/http:\/\/127\.0\.0\.1:\d+\/\S+\//);
+      const m = out.match(/http:\/\/127\.0\.0\.1:\d+\//);
       if (m) ok(m[0]);
     });
     server.on("exit", (code) => fail(new Error(`analysis_server が終わった（${code}）`)));

@@ -5,7 +5,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page, type Route } from "playwright";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
-import { notARead } from "./reads";
+import { fetchAsPage, notARead } from "./reads";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -22,7 +22,7 @@ function start(): Promise<string> {
     let out = "";
     server.stdout!.on("data", (b: Buffer) => {
       out += b.toString();
-      const m = out.match(/http:\/\/127\.0\.0\.1:\d+\/\S+\//);
+      const m = out.match(/http:\/\/127\.0\.0\.1:\d+\//);
       if (m) ok(m[0]);
     });
     server.on("exit", (code) => fail(new Error(`analysis_server が終わった（${code}）`)));
@@ -136,7 +136,7 @@ describe("ダッシュボードの保存を待つ間", () => {
   it("書いたあとの答えが届かずに失敗と出ても、保存し直すと同じ 1 つ", async () => {
     await draft("保存の試し 3");
     const lost = async (route: Route) => {
-      await route.fetch();
+      await fetchAsPage(route);
       await route.abort();
     };
     await page.route("**/mikage/dashboards/save", lost);

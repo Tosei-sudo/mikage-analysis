@@ -1376,7 +1376,7 @@ export function hashOf(id: string, values: Record<string, string> = {}): string 
   return `#dashboard/${id}${q ? `?${q}` : ""}`;
 }
 
-/** 共有のリンク（合言葉なし。どの PC でも、MIKAGE が動いていれば開く）。 */
+/** 共有のリンク（どの PC でも、MIKAGE が動いていれば開く）。 */
 export function shareUrl(id: string, port: number = DEFAULT_PORT, values: Record<string, string> = {}): string {
   const q = new URLSearchParams(Object.entries(values).filter(([, v]) => v !== "")).toString();
   return `http://127.0.0.1:${port}/dashboard/${encodeURIComponent(id)}${q ? `?${q}` : ""}`;

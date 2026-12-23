@@ -18,7 +18,7 @@ import { containsExtent, createEmpty, extend, isEmpty, type Extent } from "ol/ex
 import { Circle as CircleStyle, Fill, Stroke, Style } from "ol/style";
 import type BaseLayer from "ol/layer/Base";
 import { splitBox } from "../dash/aoi";
-import { baseLayer } from "../map/basemap";
+import { baseLayer, retryLater } from "../map/basemap";
 import { baseWay } from "../map/base-way";
 import { lonLatBox, lonLatRings, nearTo } from "../map/world";
 import { status } from "../core/esri.js";
@@ -119,7 +119,13 @@ async function setBase(id: string): Promise<void> {
     base = layer;
     map.getLayers().insertAt(0, layer);
   } catch (e) {
-    if (baseFor === id) status(`背景地図「${b.label}」の取得に失敗: ${(e as Error).message}`, "bad");
+    if (baseFor !== id) return;
+    status(`背景地図「${b.label}」の取得に失敗: ${(e as Error).message}`, "bad");
+    retryLater("新着画像の地図", () => {
+      if (baseFor !== id) return;
+      baseFor = "\0";
+      void setBase(id);
+    });
   }
 }
 

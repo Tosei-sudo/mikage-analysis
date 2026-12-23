@@ -4,7 +4,7 @@ import { KINDS, KIND_ORDER, STORE_LAST, STORE_OPTS } from "../core/schema.js";
 import { attr, isNum, isObj, loadJsonc, localTime, plain, store, withoutTokens } from "../core/util.js";
 import { configUrls, openExtra, parseConfig } from "../core/config.js";
 import { DATE_TYPES, esri, modal, serverRoot, showSignState, signIn, status } from "../core/esri.js";
-import { mikage, mikageSettings } from "../core/mikage";
+import { mikage, mikageSettings, takeSettings } from "../core/mikage";
 import { wayLines } from "../core/direct";
 import { setZone } from "../core/zone";
 import licenses from "../../THIRD_PARTY_LICENSES?raw";
@@ -215,29 +215,33 @@ export async function openConfigFile(file) {
 export function lastConfig() {
   try { return JSON.parse(store.get(STORE_LAST) || "null"); } catch (e) { return null; }
 }
-/** MIKAGE から開いたとき: MIKAGE の設定ファイルで開く（ファイルを選ぶ・サインインのボタンは出さない）。MIKAGE から開いていなければ false。 */
-export async function openFromMikage() {
-  const m = await mikageSettings();
-  if (!m) return false;
+/** MIKAGE の設定（mikage/config）の値で画面を合わせる（設定ファイルは開かない）。 */
+export function takeMikage(m) {
   // 日時は MIKAGE の「時刻の表示」（日本時間・UTC）で出す・読む。表の日時の文字がそろうように、表を読む前に。
   setZone(m.timeZone);
-  mikage.on = true;
-  mikage.name = m.name;
-  mikage.map = m.qgisMap === true;
-  mikage.words = m.words === true;
-  mikage.direct = m.direct === true;
-  mikage.inputs = m.inputs === true;
-  mikage.views = m.views === true;
-  mikage.etl = m.etl === true;
+  takeSettings(m);
   G.etlOn.value = mikage.etl;
   G.fromMikage.value = true;
   showSignState();
+}
+/** 開いた MIKAGE の設定ファイルの中身（つなぎ直したとき、変わったかを見る）。 */
+let openedText = "";
+export const sameSettings = (m) => Boolean(S.cfg) && JSON.stringify([m.name, m.config]) === openedText;
+/**
+ * MIKAGE から開いたとき: MIKAGE の設定ファイルで開く（ファイルを選ぶ・サインインのボタンは出さない）。MIKAGE から開いていなければ false。
+ * given: もう聞いた設定（つなぎ直したとき。ui/reconnect.ts）。
+ */
+export async function openFromMikage(given) {
+  const m = given ?? await mikageSettings();
+  if (!m) return false;
+  takeMikage(m);
   if (!m.config) {
     G.fileName.value = "MIKAGE（設定ファイルなし）";
-    G.welcomeNote.value = { title: "MIKAGE から起動", help: `${m.problem || "MIKAGE に設定ファイルなし"}。MIKAGE で設定ファイルを読み込んでから、このページを再読み込み（F5）` };
+    G.welcomeNote.value = { title: "MIKAGE から起動", help: `${m.problem || "MIKAGE に設定ファイルなし"}。MIKAGE で設定ファイルを読み込むと、このページにも自動で反映` };
     return true;
   }
   G.welcomeNote.value = { title: "MIKAGE の設定ファイルを取得中…" };
+  openedText = JSON.stringify([m.name, m.config]);
   await openConfigText(JSON.stringify(m.config), `MIKAGE: ${m.name}`, false);
   return true;
 }
@@ -253,8 +257,8 @@ export function about() {
     el("p", { class: "note", text: !mikage.on
       ? "ファイルとして起動中。設定ファイルを選択し、サーバーにはこのページからサインインして取得（読み取りのみ）"
       : mikage.direct
-        ? "MIKAGE から起動中。設定ファイルは MIKAGE のものを使い、サーバーからは MIKAGE が発行したトークンでこのページから直接取得（読み取りのみ。直接取得できないサーバーは MIKAGE 経由）。MIKAGE を閉じるとトークンの更新不可"
-        : "MIKAGE から起動中。設定ファイルは MIKAGE のものを使い、サーバーからの取得も MIKAGE 経由（読み取りのみ）。MIKAGE を閉じると取得不可" }),
+        ? "MIKAGE から起動中。設定ファイルは MIKAGE のものを使い、サーバーからは MIKAGE が発行したトークンでこのページから直接取得（読み取りのみ。直接取得できないサーバーは MIKAGE 経由）。MIKAGE を閉じるとトークンの更新不可（起動すると自動で再接続）"
+        : "MIKAGE から起動中。設定ファイルは MIKAGE のものを使い、サーバーからの取得も MIKAGE 経由（読み取りのみ）。MIKAGE を閉じると取得不可（起動すると自動で再接続）" }),
     mikage.on && wayLines.value.length ? el("p", { class: "note", text: `通信: ${wayLines.value.join(" / ")}` }) : null,
     el("p", { class: "note" }, "ダッシュボードの地図の描画: ", note, " ",
       el("select", { "aria-label": "地図の描画", style: "font-size:12px;height:24px;padding:0 4px", onchange: (e) => { chooseDrawWay(e.target.value); note.textContent = drawNote(); } },

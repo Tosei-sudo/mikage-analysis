@@ -5,6 +5,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { fetchAsPage } from "./reads";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -23,7 +24,7 @@ function start(): Promise<string> {
     let out = "";
     server.stdout!.on("data", (b: Buffer) => {
       out += b.toString();
-      const m = out.match(/http:\/\/127\.0\.0\.1:\d+\/\S+\//);
+      const m = out.match(/http:\/\/127\.0\.0\.1:\d+\//);
       if (m) ok(m[0]);
     });
     server.on("exit", (code) => fail(new Error(`analysis_server が終わった（${code}）`)));
@@ -140,7 +141,7 @@ describe("入力の部品: 対象を続けて選び直す", () => {
     await page.route(/\/mikage\/input\/review\/(form|save)$/, async (route) => {
       const answer = async (body: object) => route.fulfill({ json: body });
       if (route.request().url().endsWith("form")) {
-        form = await (await route.fetch()).json();
+        form = await (await fetchAsPage(route)).json();
         return answer(form!);
       }
       await new Promise((r) => setTimeout(r, 800));
