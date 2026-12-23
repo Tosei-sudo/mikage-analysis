@@ -46,6 +46,7 @@ import { RouletteEditor } from "./RoulettePanel";
 import { CalendarFields } from "./CalendarFields";
 import { newCalendar } from "./calendar";
 import { MORE_NOTES, ObsMoreFields } from "./ObsMoreFields"; // 観測記録の分析のパネル
+import { AoiInsert } from "../ui/aoi/AoiField"; // IN_AOI を入れるボタン
 
 /** 押して絞り込みができる種類（自分の問いのとき）。 */
 const PICKABLE = new Set<PanelKind>(["table", "list", "chart", "map", "map3d"]);
@@ -289,7 +290,8 @@ export function PanelEditor() {
                     <NativeSelectOption value="sparql">SPARQL</NativeSelectOption>
                   </NativeSelect>
                 ) : null}
-                <Textarea rows={p.kind === "text" || p.kind === "selector" ? 3 : 6} className="font-mono text-xs" value={p.text} aria-label="問い" spellCheck={false} onChange={(e) => set({ text: e.target.value })} />
+                <Textarea rows={p.kind === "text" || p.kind === "selector" ? 3 : 6} className="font-mono text-xs" value={p.text} data-aoi-sql="panel" aria-label="問い" spellCheck={false} onChange={(e) => set({ text: e.target.value })} />
+                {p.lang === "sql" || isData ? <AoiInsert sql={p.text} onSql={(text) => set({ text })} area={() => document.querySelector<HTMLTextAreaElement>("[data-aoi-sql=panel]")} /> : null}
                 {minus.length ? <DateMinusNotice found={minus} fixLabel="日数の差に直す" onFix={() => set({ text: fixDateMinus(p.text, minus) })} /> : null}
               </FieldRow>
               {p.kind === "chart" ? (
@@ -684,7 +686,8 @@ export function DataDialog() {
                     <NativeSelectOption value="sparql">SPARQL</NativeSelectOption>
                   </NativeSelect>
                   <Button variant="outline" size="xs" disabled={!d.text.trim() || Boolean(busy)} onClick={() => void tryRun(i)}>試しに実行</Button>
-                  <Textarea rows={4} className="font-mono text-xs" value={d.text} aria-label="データの問い" spellCheck={false} onChange={(e) => set(i, { text: e.target.value, trial: undefined })} />
+                  <Textarea rows={4} className="font-mono text-xs" value={d.text} data-aoi-sql={`data-${i}`} aria-label="データの問い" spellCheck={false} onChange={(e) => set(i, { text: e.target.value, trial: undefined })} />
+                  {d.lang === "sql" ? <AoiInsert sql={d.text} onSql={(text) => set(i, { text, trial: undefined })} area={() => document.querySelector<HTMLTextAreaElement>(`[data-aoi-sql=data-${i}]`)} /> : null}
                   {(() => {
                     const minus = d.lang === "sql" ? dateMinus(d.text, sql.isDateIn(d.text)) : [];
                     return minus.length ? <DateMinusNotice found={minus} fixLabel="日数の差に直す" onFix={() => set(i, { text: fixDateMinus(d.text, minus), trial: undefined })} /> : null;

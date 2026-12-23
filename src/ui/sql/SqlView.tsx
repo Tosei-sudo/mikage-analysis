@@ -42,6 +42,8 @@ import { NotesBox, WorkBox, addToNote } from "./Side";
 import { work } from "../../work/store";
 import * as ms from "../map/state";
 import * as dash from "../../dash/state";
+import { aoiParams } from "../../sql/aoi";
+import { AoiInsert, AoiPicker, AoiValue } from "../aoi/AoiField";
 
 /** 表の列（聞いたもの、なければ MIKAGE の表の定義からの見込み）。 */
 function columnsFor(t: Table): Column[] {
@@ -194,6 +196,7 @@ function Editor({ area }: { area: { current: HTMLTextAreaElement | null } }) {
           <Button key={c.kind + c.text} variant="outline" size="xs" title={c.note} onClick={() => accept(c.text)}
             className={cn("font-mono font-normal", c.kind === "table" && "border-(--s3)", c.kind === "column" && "border-dashed")}>{c.text}</Button>
         ))}
+        {sparql ? null : <span className="ml-auto"><AoiInsert sql={text} onSql={(v) => { st.sql.value = v; }} area={() => area.current} /></span>}
       </div>
     </div>
   );
@@ -216,6 +219,12 @@ function BuilderForm() {
     const next = Object.fromEntries(Object.entries({ ...(b.bins ?? {}), ...change }).filter(([k, v]) => v && group.includes(k) && isDateRef(k)));
     return Object.keys(next).length ? next : undefined;
   };
+  /** AOI を変える（なくなれば条件ごと外す）。 */
+  const setAoi = (patch: Partial<NonNullable<Builder["aoi"]>>) => {
+    const { aoi, ...rest } = st.builder.value;
+    const next = { of: "t0", items: [], km: "", ...aoi, ...patch };
+    st.builder.value = next.items.length || next.km ? { ...rest, aoi: next } : rest;
+  };
   let preview = "";
   let problem = "";
   try { preview = b.table ? buildSql(b) : ""; } catch (e) { problem = e instanceof AnalysisError ? e.message : String(e); }
@@ -230,7 +239,7 @@ function BuilderForm() {
     <div className={BUILDER}>
       <div className={BUILDER_ROW}>
         <InlineField label="基にする表">
-          <NativeSelect size="sm" value={b.table} onChange={(e) => set({ table: e.target.value, joins: [], group: [], figures: b.figures.length ? b.figures : [newFigure()] })}>
+          <NativeSelect size="sm" value={b.table} onChange={(e) => set({ table: e.target.value, joins: [], ...(b.aoi ? { aoi: { ...b.aoi, of: "t0" } } : {}), group: [], figures: b.figures.length ? b.figures : [newFigure()] })}>
             <NativeSelectOption value="">（選択）</NativeSelectOption>
             {list.map((t) => <NativeSelectOption key={t.name} value={t.name}>{t.name}（{t.title}）</NativeSelectOption>)}
           </NativeSelect>
@@ -264,12 +273,23 @@ function BuilderForm() {
             <NativeSelect size="sm" value={j.type} aria-label="結合の方法" onChange={(e) => upd({ type: e.target.value as "inner" | "left" })}>
               {Object.entries(JOIN_TYPES).map(([k, [label]]) => <NativeSelectOption key={k} value={k}>{label}</NativeSelectOption>)}
             </NativeSelect>
-            <Button variant="ghost" size="xs" onClick={() => set({ joins: b.joins.filter((_x, k) => k !== i) })}>削除</Button>
+            <Button variant="ghost" size="xs" onClick={() => set({ joins: b.joins.filter((_x, k) => k !== i), ...(b.aoi ? { aoi: { ...b.aoi, of: "t0" } } : {}) })}>削除</Button>
           </div>
         );
       })}
       <div className={BUILDER_ROW}>
         <Button variant="outline" size="xs" disabled={!b.table} onClick={() => set({ joins: [...b.joins, newJoin("", "", "")] })}><PlusIcon />結合を追加</Button>
+      </div>
+      <div className={cn(BUILDER_ROW, "aoiRow")}>
+        <span className="text-xs text-muted-foreground" title="AOI（関心地域・地図で描いた形）に少しでも重なる記録だけに絞る">AOI</span>
+        <AoiPicker items={b.aoi?.items ?? []} km={b.aoi?.km ?? ""} onItems={(items) => setAoi({ items })} onKm={(km) => setAoi({ km })} />
+        {b.aoi && b.joins.length ? (
+          <InlineField label="位置">
+            <NativeSelect size="sm" value={b.aoi.of} aria-label="AOI と比べる位置の表" onChange={(e) => setAoi({ of: e.target.value })}>
+              {al.map(([a]) => <NativeSelectOption key={a} value={a}>{a}.SHAPE</NativeSelectOption>)}
+            </NativeSelect>
+          </InlineField>
+        ) : null}
       </div>
       <div className={BUILDER_ROW}>
         <InlineField label="条件（WHERE）" className="flex-1">
@@ -500,6 +520,7 @@ export function SqlView({ showGraph, showMap }: { showGraph: () => void; showMap
     requestAnimationFrame(() => { a?.focus(); a?.setSelectionRange(s + text.length, s + text.length); });
   };
   const asked = st.askedParameters.value;
+  const aoiNames = sparql ? [] : aoiParams(st.sql.value).list;
   const mode = st.mode.value;
   const busy = st.running.value;
   return (
@@ -555,10 +576,13 @@ export function SqlView({ showGraph, showMap }: { showGraph: () => void; showMap
           <div className="params flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <span className="text-xs text-muted-foreground">値</span>
             {asked.map((name) => (
-              <label key={name} className="inline-flex items-center gap-1.5 font-mono text-xs">:{name}
-                <Input className="h-7 w-44 text-xs" value={st.values.value[name] ?? ""} onChange={(e) => { st.values.value = { ...st.values.value, [name]: e.target.value }; }}
-                  onKeyDown={(e) => { if (e.key === "Enter") void st.run(); }} />
-              </label>
+              <span key={name} className="inline-flex items-center gap-1.5">
+                <label className="inline-flex items-center gap-1.5 font-mono text-xs">:{name}
+                  <Input className="h-7 w-44 text-xs" value={st.values.value[name] ?? ""} placeholder={aoiNames.includes(name) ? "すべて" : undefined}
+                    onChange={(e) => { st.values.value = { ...st.values.value, [name]: e.target.value }; }} onKeyDown={(e) => { if (e.key === "Enter") void st.run(); }} />
+                </label>
+                {aoiNames.includes(name) ? <AoiValue name={name} value={st.values.value[name] ?? ""} onChange={(v) => { st.values.value = { ...st.values.value, [name]: v }; }} /> : null}
+              </span>
             ))}
           </div>
         ) : null}

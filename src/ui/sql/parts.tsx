@@ -80,7 +80,7 @@ export function ColumnList({ items }: { items: { name: string; note?: string; on
 }
 
 /** かんたん集計の入れ物（表で集計・つながりで数える で同じ）。 */
-export const BUILDER = "builder flex max-h-[300px] flex-col gap-2 overflow-auto rounded-md border bg-surface p-2.5 text-sm";
+export const BUILDER = "builder flex max-h-[336px] flex-col gap-2 overflow-auto rounded-md border bg-surface p-2.5 text-sm";
 /** かんたん集計の 1 行。 */
 export const BUILDER_ROW = "row flex flex-wrap items-center gap-x-2 gap-y-1.5";
 /** できた SQL・SPARQL。 */

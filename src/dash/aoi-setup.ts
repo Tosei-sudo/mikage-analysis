@@ -2,7 +2,7 @@
 // （MIKAGE から開いていれば MIKAGE の入力の窓口の一覧、なければ表の自分の行。どちらも読むだけ）。main.ts が 1 度読む。
 import { signal } from "@preact/signals-react";
 import { mikage, windowJson } from "../core/mikage";
-import { setAoiFinder, setAoiLoader } from "../sql/aoi";
+import { type AoiFinder, setAoiFinder, setAoiLoader } from "../sql/aoi";
 import { esriWkt } from "../sql/esri-read";
 import { quoteName, sqlQuote } from "../sql/text";
 import * as sql from "../ui/sql/state";
@@ -14,6 +14,8 @@ import { me } from "./places";
 /** 個人の関心地域・地点（自分のもの）と、読めなかった理由。 */
 export const own = signal<{ places: OwnPlace[]; why: string }>({ places: [], why: "" });
 export const aoiState = signal<"idle" | "running" | "done">("idle");
+/** 今の名前の引き方（画面の、見つからない AOI の印。読むまで null）。 */
+export const finder = signal<AoiFinder | null>(null);
 
 /** 読んだものを使う間（ms。問い合わせを覚えておく時間と同じ 5 分）。 */
 const KEEP_MS = 5 * 60_000;
@@ -62,9 +64,10 @@ async function readOwn(): Promise<{ places: OwnPlace[]; why: string }> {
 /** 名前の引き方を、今読んであるものに。 */
 function refresh(): void {
   const i = masters.info.peek().area;
-  setAoiFinder(aoiFinder(masters.areas.peek(), own.peek().places, {
+  finder.value = aoiFinder(masters.areas.peek(), own.peek().places, {
     ...(masters.areas.peek() ? {} : { shared: i.state === "error" ? `関心地域の読み込みに失敗: ${i.error}` : i.note ?? "" }), own: own.peek().why,
-  }));
+  });
+  setAoiFinder(finder.peek());
 }
 
 /** 関心地域を読む（読んで 5 分のうちは読まない。force でいつも）。失敗しても終わる（理由は名前を引いたときに出す）。 */
@@ -91,6 +94,7 @@ const forget = () => { at = -Infinity; };
 setAoiLoader(() => loadAois());
 window.addEventListener("mikage:config", () => {
   forget();
+  finder.value = null;
   setAoiFinder(null);
   aoiState.value = "idle";
 });

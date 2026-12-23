@@ -39,6 +39,8 @@ export interface TreeNode {
   hint?: string;
   /** 検索で見る言葉（名前・別名。比べる形）。 */
   words: string;
+  /** 見出しだけ（選べない段）。 */
+  caption?: boolean;
 }
 
 /** データの値ごとの件数（selectorSql の答えの行）。 */

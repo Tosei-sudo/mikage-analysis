@@ -71,6 +71,7 @@ import { FunnelItem, TimelineMenu } from "./TimelineMenu";
 import { secretStep } from "./roulette";
 import { LookPane } from "./LookPane"; // 大きさと見た目
 import { ROUND_PX, boardShown, panelShown, plainBody, textVars, type Shown } from "./look";
+import { AoiValue } from "../ui/aoi/AoiField"; // :名前 の AOI を選ぶ
 
 /** 入力の部品のアイコン（なければ鉛筆。1 行 1 部品）。 */
 const INPUT_ICONS: Record<string, ReactNode> = {
@@ -180,6 +181,8 @@ function Params() {
   // 条件のパネルが入れる :名前 は、そのパネルで（ここには出さない）
   const own = new Set(st.layout.value.panels.flatMap(selectorParams));
   const params = st.params.value.filter((x) => !own.has(x.name));
+  /** IN_AOI の並びの :名前（「AOI を選択」で選べる）。 */
+  const aoiNames = new Set(st.aoiNames.value);
   const values = st.values.value;
   const [draft, setDraft] = useState<Record<string, string>>({});
   useEffect(() => setDraft({}), [values]);
@@ -193,11 +196,14 @@ function Params() {
       {params.map(({ name }) => {
         const v = draft[name] ?? values[name] ?? "";
         return (
-          <label key={name} className="inline-flex items-center gap-1 text-xs">
-            <span className="font-mono text-muted-foreground">:{name}</span>
-            <Input className="h-7 w-36 text-xs" value={v} aria-label={`:${name} の値`} onChange={(e) => setDraft({ ...draft, [name]: e.target.value })} onBlur={apply} />
+          <span key={name} className="inline-flex items-center gap-1 text-xs">
+            <label className="inline-flex items-center gap-1">
+              <span className="font-mono text-muted-foreground">:{name}</span>
+              <Input className="h-7 w-36 text-xs" value={v} placeholder={aoiNames.has(name) ? "すべて" : undefined} aria-label={`:${name} の値`} onChange={(e) => setDraft({ ...draft, [name]: e.target.value })} onBlur={apply} />
+            </label>
+            {aoiNames.has(name) ? <AoiValue name={name} value={v} onChange={(to) => st.setValues({ ...draft, [name]: to })} /> : null}
             {values[name] ? <Button type="button" variant="ghost" size="icon-xs" title="値を消す" aria-label={`:${name} の値を消す`} onClick={() => st.setValues({ [name]: "" })}><XIcon /></Button> : null}
-          </label>
+          </span>
         );
       })}
       <Button type="submit" variant="outline" size="xs">反映</Button>

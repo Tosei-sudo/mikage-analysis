@@ -46,7 +46,7 @@ import { ensureWebMaps, webMapsReady } from "./webmaps";
 import type { WebMapRef } from "./webmap";
 import { me, setMe } from "./places";
 import { usesReach } from "../orbit/reach";
-import { aoiReady, aoiWaits } from "../sql/aoi";
+import { aoiParams, aoiReady, aoiWaits } from "../sql/aoi";
 import { cloudMisses, usesClouds } from "../orbit/cloud-point";
 import { DEFAULT_SKY, type SkyStep, usesSky } from "../icons/sky";
 import type { AreaShapes } from "../map/build";
@@ -189,6 +189,8 @@ export const dataStore = () => store;
 export const readOnly = computed(() => listing.value?.readOnly ?? true);
 export const canEdit = computed(() => !readOnly.value && Boolean(item.value) && (item.value!.id === "" || item.value!.mine));
 export const params = computed(() => paramsOf(layout.value.panels, layout.value.params));
+/** IN_AOI の並びに使う :名前（値の横に「AOI を選択」）。 */
+export const aoiNames = computed(() => [...new Set(withLayers(layout.value.panels).flatMap((p) => (p.lang === "sql" || p.data ? aoiParams(p.text).list : [])))]);
 
 // ---- 一覧 -----------------------------------------------------------------------------------------
 
