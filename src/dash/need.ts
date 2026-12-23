@@ -7,7 +7,7 @@ import { addDays, compareRange } from "./compare";
 import { factorOpts, spansOf } from "./factors";
 import { spanOf } from "./forecast";
 import type { DataLink } from "./link";
-import { COMPARED, type Layout, OBS_KINDS, type Panel, withLayers } from "./model";
+import { type Layout, OBS_KINDS, type Panel, compareOf, withLayers } from "./model";
 import { periodRange } from "./period";
 
 /** 期間で絞らないパネル（目標・見通しは期間の始めから、カレンダーは見ている月、観測記録の部品は期間の前の記録も見る）。 */
@@ -56,7 +56,8 @@ export function wantOf(name: string, l: Pick<Layout, "panels" | "data" | "links"
   if (range[0] || range[1]) {
     inside.push(open(range), ...more);
     for (const p of users) {
-      const back = p.compare && COMPARED.has(p.kind) ? compareRange(range, p.compare) : null;
+      const how = compareOf(p);
+      const back = how ? compareRange(range, how) : null;
       if (back) inside.push(open(back));
     }
   }

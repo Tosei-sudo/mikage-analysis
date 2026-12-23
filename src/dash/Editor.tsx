@@ -20,7 +20,7 @@ import { isMoreKind } from "../ui/sql/chart-more";
 import { CHART_KINDS, autoSpec, barVertical, build, columnKinds, seriesOf, type ChartKind } from "../ui/sql/chart-model";
 import { ChartLookFields, ChartOptsFields } from "../ui/sql/ChartLook";
 import {
-  COMPARED, DASH_USES, DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, HIDDEN_KINDS, KIND_LABEL, MIKAGE_VIEWS, OBS_KINDS, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, PART_BINS, RECORDS, REFRESH_MINUTES, TIME_BINS, binOf, buildChart, buildKinds, buildSql, buildTitle, builtPanel, defaultLink, isParamName, measureName,
+  COMPARED, DASH_USES, DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, HIDDEN_KINDS, KIND_LABEL, MIKAGE_VIEWS, OBS_KINDS, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, PART_BINS, RECORDS, REFRESH_MINUTES, TIME_BINS, binOf, buildChart, buildKinds, buildTitle, builtPanel, defaultLink, isParamName, measureName,
   LAYERED, MAPS, MAX_DATA, isAoiSelector, isTreeMode, newGauge, newList, newSelector, selectorSql, splits,
   type BuildSpec, type DashUse, type DataDef, type HeightMode, type LinkMode, type Measure, type Panel, type PanelKind, type TimeBin,
 } from "./model";
@@ -45,6 +45,10 @@ import { AmidaEditor } from "./AmidaPanel";
 import { RouletteEditor } from "./RoulettePanel";
 import { CalendarFields } from "./CalendarFields";
 import { newCalendar } from "./calendar";
+import { FACET_KINDS } from "./facet";
+import { FacetFields } from "./FacetFields";
+import { CrossFields, crossFromBuild } from "./CrossFields"; // クロス集計表の欄
+import { crossOf, crossTitle, newCross } from "./cross";
 import { MORE_NOTES, ObsMoreFields } from "./ObsMoreFields"; // 観測記録の分析のパネル
 import { AoiInsert } from "../ui/aoi/AoiField"; // IN_AOI を入れるボタン
 
@@ -94,8 +98,10 @@ export function PanelEditor() {
   const dataNames = st.layout.value.data.map((d) => d.name);
   const isData = Boolean(p.data);
   /** 項目と値を選んで作れる種類（文字・条件は SQL か決め方から）。 */
-  const buildable = p.kind !== "text" && p.kind !== "selector" && !MIKAGE_VIEWS.has(p.kind);
-  const dcols = isData ? st.dataColumns(p.data) : [];
+  const buildable = p.kind !== "text" && p.kind !== "selector" && p.kind !== "cross" && !MIKAGE_VIEWS.has(p.kind);
+  // 読み込み中に開いた窓にも、読めたところで列を出す（signal を読んで描き直す）
+  const loaded = st.dataResults.value[p.data]?.state;
+  const dcols = isData && loaded ? st.dataColumns(p.data) : [];
   const b = buildable ? p.build : null;
   const setBuild = (patch: Partial<BuildSpec>) => {
     const next = { ...(b ?? EMPTY_BUILD), ...patch };
@@ -124,6 +130,7 @@ export function PanelEditor() {
     }
     if (!isData) return { ...p, data: "", build: null };
     const base = { ...p, lang: "sql" as const, pick: null };
+    if (p.kind === "cross") return builtPanel({ ...base, cross: crossOf(p.cross) });
     if (!b) return { ...base, build: null };
     return builtPanel({ ...base, build: b });
   };
@@ -144,6 +151,9 @@ export function PanelEditor() {
   const chart = p.chart ?? { kind: "bar" as const, x: "", ys: [], color: "" };
   const pickOk = !p.pick || (p.pick.column && isParamName(p.pick.param));
   const close = () => { st.editorPanel.value = null; };
+  /** 分けて並べる欄（合う形のときだけ）。 */
+  const facetField = (list: string[], x: string) => (p.kind === "chart" && FACET_KINDS.has(chart.kind) && !b?.spatial && !b?.records
+    ? <FacetFields value={p.facet} columns={list.filter((c) => c !== x && !/^SHAPE$/i.test(c))} pie={chart.kind === "pie"} onChange={(facet) => set({ facet })} /> : null);
   /** 今の結果で描くグラフの中身（系列・並び。結果がなければ null）。 */
   const modelNow = () => {
     const q = finish();
@@ -172,13 +182,13 @@ export function PanelEditor() {
         <DialogHeader><DialogTitle>パネルの編集</DialogTitle></DialogHeader>
         <div className="flex flex-col gap-1">
           <FieldRow label="題">
-            <Input className="h-8" value={p.title} aria-label="題" placeholder={isData && b ? buildTitle(p.kind, p.data, b) : ""} onChange={(e) => set({ title: e.target.value })} />
+            <Input className="h-8" value={p.title} aria-label="題" placeholder={isData && b ? buildTitle(p.kind, p.data, { ...b, facet: p.facet?.column }) : p.kind === "cross" && p.cross ? crossTitle(p.cross) : ""} onChange={(e) => set({ title: e.target.value })} />
           </FieldRow>
           <FieldRow label="種類">
             <NativeSelect size="sm" value={p.kind} aria-label="種類" onChange={(e) => {
               const kind = e.target.value as PanelKind;
               const [w, h] = DEFAULT_SIZE[kind];
-              const toBuild = kind !== "text" && kind !== "selector";
+              const toBuild = kind !== "text" && kind !== "selector" && kind !== "cross";
               set({
                 kind, link: p.link === defaultLink(p.kind) ? defaultLink(kind) : p.link, number: kind === "number" ? p.number ?? { value: "", reference: "", unit: "" } : p.number,
                 gauge: kind === "gauge" ? p.gauge ?? newGauge() : p.gauge, list: kind === "list" ? p.list ?? newList() : p.list,
@@ -188,7 +198,8 @@ export function PanelEditor() {
                 input: kind === "input" ? p.input ?? { part: INPUT_PARTS[0].id } : p.input,
                 view: kind === "view" ? p.view ?? { part: VIEW_PARTS[0]?.id ?? "" } : p.view,
                 calendar: kind === "calendar" ? p.calendar ?? newCalendar() : p.calendar,
-                build: toBuild && p.data ? p.build ?? (p.text.trim() ? null : { ...EMPTY_BUILD }) : null,
+                cross: kind === "cross" ? p.cross ?? crossFromBuild(p.build) : p.cross,
+                build: toBuild && p.data ? p.build ?? (p.text.trim() && p.kind !== "cross" ? null : { ...EMPTY_BUILD }) : null,
                 ...(p.text || p.body ? {} : { w, h }),
               });
             }}>
@@ -205,11 +216,11 @@ export function PanelEditor() {
                 ...(p.kind === "selector" && data && p.selector && isTreeMode(p.selector.mode) ? { selector: { ...treeSelector(p.selector.mode, st.dataColumns(data), { column: p.selector.column }, st.timeColumnOf(data)), look: p.selector.look, all: p.selector.all, ...(p.selector.group ? { group: p.selector.group } : {}) } } : {}),
               });
             }}>
-              <NativeSelectOption value="">{p.kind === "text" ? "自分の問い（なしは文字だけ）" : p.kind === "selector" ? "自分の問い・決めた候補" : "自分の問い（SQL・SPARQL）"}</NativeSelectOption>
+              <NativeSelectOption value="">{p.kind === "text" ? "自分の問い（なしは文字だけ）" : p.kind === "selector" ? "自分の問い・決めた候補" : p.kind === "cross" ? "データを選択" : "自分の問い（SQL・SPARQL）"}</NativeSelectOption>
               {dataNames.map((n) => <NativeSelectOption key={n} value={n}>データ「{n}」</NativeSelectOption>)}
             </NativeSelect>
             {isData && buildable ? (
-              <NativeSelect size="sm" value={b ? "build" : "sql"} aria-label="作り方" onChange={(e) => set(e.target.value === "build" ? { build: { ...EMPTY_BUILD } } : { build: null, text: b ? buildSql(p.kind, p.data, b) : p.text })}>
+              <NativeSelect size="sm" value={b ? "build" : "sql"} aria-label="作り方" onChange={(e) => set(e.target.value === "build" ? { build: { ...EMPTY_BUILD } } : { build: null, text: b ? builtPanel(p).text : p.text })}>
                 <NativeSelectOption value="build">項目と値を選ぶ</NativeSelectOption>
                 <NativeSelectOption value="sql">SQL で書く</NativeSelectOption>
               </NativeSelect>
@@ -222,7 +233,7 @@ export function PanelEditor() {
               <Textarea rows={8} value={p.body} aria-label="本文" onChange={(e) => set({ body: e.target.value })} />
             </FieldRow>
           ) : null}
-          {isData && b ? (
+          {p.kind === "cross" ? <CrossFields p={p} set={set} columns={dcols} /> : isData && b ? (
             <>
               {!dcols.length ? <Notice tone="warn">データ「{p.data}」の読み込み待ち（読めると列を選択可能）</Notice> : null}
               {RECORDS.has(p.kind) && !(MAPS.has(p.kind) && b.spatial) ? (
@@ -280,6 +291,7 @@ export function PanelEditor() {
                   {records ? <MoreChartFields chart={chart} columns={dcols} kindOf={(c) => dkinds[c]} onChange={(c) => set({ chart: c })} /> : null}
                 </FieldRow>
               ) : null}
+              {facetField(dcols, b.group)}
             </>
           ) : p.kind === "selector" && isData ? null : (p.kind !== "text" || p.text.trim() || !isData) ? (
             <>
@@ -308,6 +320,7 @@ export function PanelEditor() {
                   </>}
                 </FieldRow>
               ) : null}
+              {columns.length || p.facet ? facetField(columns, chart.x) : null}
               {MAPS.has(p.kind) ? (
                 <DrawFields map={p.map} title={p.title} answer={answer} tall={p.kind === "map3d"} onChange={(map) => set({ map })}
                   note="細かな決め方（大きさ・記号・時刻など）は「SQL で開いて編集」から地図の画面で（「パネルに反映」で戻す）" />
@@ -400,7 +413,7 @@ export function PanelEditor() {
 
 /** 空の説明・行がないときの文字・重ねる先を落とす（条件のパネルは重ねない）。 */
 function tidy(p: Panel): Panel {
-  const { note, empty, stack, rules, goal, drill, through, compare, tick, layers, obs, calendar, ...rest } = p;
+  const { note, empty, stack, rules, goal, drill, through, compare, tick, layers, obs, calendar, cross, facet, ...rest } = p;
   // 問いのないレイヤーは落とす
   const usedLayers = (layers ?? []).filter((l) => l.data || l.text.trim());
   const kept = (rules ?? []).filter((r) => r.column && (r.color || r.background));
@@ -420,6 +433,8 @@ function tidy(p: Panel): Panel {
     ...(tick && tickable(p) ? { tick } : {}),
     ...(usedLayers.length && LAYERED.has(p.kind) ? { layers: usedLayers.map((l) => (l.lang === "sparql" && !l.data ? { ...l, tick: undefined } : l)) } : {}),
     ...(p.kind === "calendar" ? { calendar: calendar ?? newCalendar() } : {}),
+    ...(p.kind === "cross" ? { cross: cross ?? newCross() } : {}),
+    ...(facet && p.kind === "chart" && (!p.chart || FACET_KINDS.has(p.chart.kind)) && !p.build?.spatial && !p.build?.records ? { facet } : {}),
   };
 }
 

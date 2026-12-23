@@ -5,7 +5,7 @@ import { nameInList, nameKey, parameters, quoteName } from "./text";
 import { msOfText, partsOf, valueText } from "../core/zone";
 import { addAoi } from "./aoi";
 import { inNamedShapes, stDistanceKm, stIntersects, stNear } from "./geo";
-import { linkKey, listKeys, satSeries } from "./keys";
+import { linkKey, listKeys, pathHead, satSeries } from "./keys";
 import { TRACK_MAX_MINUTES, TRACK_MINUTES, epochMs, lineWkt, pointWkt, positionAt, satrecOf, trackBetween } from "../orbit/sat";
 import { spanOf } from "../orbit/span";
 import { satReach } from "../orbit/reach";
@@ -303,6 +303,8 @@ function addAggregates(db: Db): void {
   db.createFunction({ name: "st_near", arity: 3, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue, km: SqlValue) => stNear(a, b, typeof km === "bigint" ? Number(km) : km) });
   // 名前を比べる形（NFKC・小文字・文字と数字だけ。NULL は NULL）
   db.createFunction({ name: "name_key", arity: 1, deterministic: true, xFunc: (_ctx, v: SqlValue) => (v === null || v === undefined ? null : nameKey(v)) });
+  // 分類の道筋のはじめの n 段（クロス集計表の段。sql/keys.ts）
+  db.createFunction({ name: "path_head", arity: 2, deterministic: true, xFunc: (_ctx, v: SqlValue, n: SqlValue) => pathHead(v, Number(n)) });
   // 名前が区切った名前の並び（衛星名の対応表の別名「OX1, OPTX-01」など）のどれかか（1・0。名前を比べる形で）
   db.createFunction({ name: "name_in_list", arity: 2, deterministic: true, xFunc: (_ctx, v: SqlValue, list: SqlValue) => (nameInList(v, list) ? 1 : 0) });
   // つなぐ列の比べる形（ダッシュボードの連動）: 1 つの値・並びの値（JSON の配列）。比べ方 'sat' は衛星名（別名も同じ衛星）・'name'・''

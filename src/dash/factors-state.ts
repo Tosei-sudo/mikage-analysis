@@ -12,6 +12,7 @@ import { guessColumns } from "../ui/sql/words";
 import { fmtDigits } from "./values";
 import * as sql from "../ui/sql/state";
 import { compareName } from "./compare";
+import { additive, crossCells, crossDims, valueName } from "./cross";
 import { drillBuild, levelAt } from "./drill";
 import {
   type FactorAsk, type FactorDim, type FactorFixed, type FactorInput, type FactorOpts, type FactorResult, type FactorSpans, type Words, DEFAULT_SPAN, binHow, binSpan, explain, factorOptsOut,
@@ -34,6 +35,8 @@ export interface FactorCell {
   value: SqlValue;
   /** 項目のまとめ方（日時のまとめ方か数の幅。なしは値そのまま）。 */
   bin?: Bin;
+  /** 分類の道筋の、はじめの何段までの値か。 */
+  depth?: number;
 }
 /** 値の決め方と呼び名（name: 「観測記録」、unit: 「件」。なしは「件数」などの見当）。 */
 export interface FactorValueOf {
@@ -62,7 +65,7 @@ export function factorsOfCells(p: Panel, v: FactorValueOf, cells: FactorCell[]):
     const bin = c.bin ?? "";
     const part = typeof bin === "string" && PART_BINS.has(bin);
     if (part || (typeof bin === "number" && bin > 0) || (!bin && kinds[c.column] !== "date")) {
-      where.push({ column: c.column, values: [c.value], ...(bin ? { bin } : {}) });
+      where.push({ column: c.column, values: [c.value], ...(bin ? { bin } : {}), ...(c.depth ? { depth: c.depth } : {}) });
       continue;
     }
     // 日時のまとまり: その期間（日・週・月・四半期・年。時・分は短すぎる）を、1 つ前と
@@ -118,8 +121,21 @@ function valueOfPanel(p: Panel): { v: FactorValueOf; b: BuildSpec; cells: Factor
   };
 }
 
-/** パネルの値（rows: グラフ・表の行。なしはパネルの全体）の増減の決め方。見られないパネル・値なら null。 */
-export function factorsOf(p: Panel, a?: { columns: string[]; rows: SqlValue[][] }, rows: number[] = []): FactorOpts | null {
+/** クロス集計表のます（column: 押した値の列。なしは表の全体の、はじめの値）。 */
+function factorsOfCross(p: Panel, a: { columns: string[]; rows: SqlValue[][] } | undefined, rows: number[], column: string): FactorOpts | null {
+  const s = p.cross;
+  if (!s || rows.length > 1) return null;
+  const at = a && column ? a.columns.indexOf(column) - s.rows.length - s.cols.length : 0;
+  const v = s.values[at];
+  if (!v || !additive(v)) return null;
+  const row = a && rows.length ? a.rows[rows[0]] : null;
+  const cells = row ? crossCells(s, crossDims(s).map((d) => row[a!.columns.indexOf(d)] ?? null)) : [];
+  return factorsOfCells({ ...p, compare: s.how }, { measure: v.measure === "sum" ? "sum" : "count", of: v.of, name: valueName(v) }, cells);
+}
+
+/** パネルの値（rows: グラフ・表の行。なしはパネルの全体。column: 押した列）の増減の決め方。見られないパネル・値なら null。 */
+export function factorsOf(p: Panel, a?: { columns: string[]; rows: SqlValue[][] }, rows: number[] = [], column = ""): FactorOpts | null {
+  if (p.kind === "cross") return factorsOfCross(p, a, rows, column);
   const got = valueOfPanel(p);
   if (!got) return null;
   const { b, v } = got;
@@ -130,6 +146,10 @@ export function factorsOf(p: Panel, a?: { columns: string[]; rows: SqlValue[][] 
       const values = i < 0 ? [] : [...new Set(rows.map((r) => a.rows[r]?.[i] ?? null))];
       return values.length === 1 ? values[0] : undefined;
     };
+    // 分けて並べたグラフ: 分けた値も。名前を押したときは分けた値だけ
+    const facet = p.kind === "chart" && b.facet ? pick(b.facet) : undefined;
+    if (facet !== undefined) cells.push({ column: b.facet!, value: facet });
+    if (facet !== undefined && column === b.facet) return factorsOfCells(p, v, cells);
     const group = pick(b.group);
     if (group === undefined) return null;
     cells.push({ column: b.group, value: group, bin: binOf(b) });

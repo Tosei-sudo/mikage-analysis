@@ -4,7 +4,8 @@
 // いつもと違う（model.unusual）: 折れ線・面はふだんの幅を帯（w<番号>: 下の線と幅を積み上げ）、外れた点に輪（u<番号>）。棒は外れた棒の縁を赤に。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { cellText } from "../../sql/csv";
-import { type ChartSpec, type Model, type Point, type XyModel, SLOTS, barVertical, clip, fmtNum, fmtTime, isMoreModel, timeOf } from "./chart-model";
+import { type ChartSpec, type Model, type Point, type XyModel, SLOTS, barVertical, clip, fmtNum, fmtTime, isMoreModel, textWidth, timeOf } from "./chart-model";
+import { dayText } from "../../core/zone";
 import { unusualText } from "./chart-unusual";
 import { type MarkExtra, moreParts } from "./chart-more-option";
 
@@ -22,6 +23,11 @@ export interface Palette {
   bad?: string;
 }
 
+/** 軸の範囲（分けて並べるグラフで、軸をそろえる）。 */
+export interface AxisRange { min: number; max: number; interval?: number }
+/** y: 値の軸（right は右の軸）、x: 時・数の横軸。 */
+export interface ChartAxes { y?: AxisRange; right?: AxisRange; x?: AxisRange }
+
 /** 印ごとの色と添える文字（ダッシュボードの式。鍵は markKeys と同じ）。 */
 export type Looks = Record<string, { color?: string; label?: string }>;
 
@@ -37,6 +43,9 @@ export interface OptionInput {
   palette: Palette;
   /** 小さな枠（ダッシュボードのパネル）。 */
   small?: boolean;
+  /** とても小さな枠（分けて並べるグラフの 1 つ）: 目盛りを減らし、線の終わりに値を添える。 */
+  mini?: boolean;
+  axes?: ChartAxes;
   /** 凡例を出す（PNG では題の下に自分で描くので出さない）。 */
   legend?: boolean;
   animation?: boolean;
@@ -60,6 +69,16 @@ export const GHOST = 0.22;
 const LARGE = 4000;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+/** 線の終わりに添える値（およそ 3 桁）。 */
+const endText = (v: number) => fmtNum(Number(v.toFixed(Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2)));
+
+/** 小さなグラフの時刻の軸の文字（1 年ほどまでは「9/28」、長ければ「2026-09」）。 */
+function shortTime(ms: number, span: number): string {
+  if (span < 2 * 86_400_000) return fmtTime(ms, span);
+  const day = dayText(ms);
+  return span > 400 * 86_400_000 ? day.slice(0, 7) : `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}`;
+}
 
 /** 網掛け（markArea）に、ふだんの幅の帯を足す。 */
 function withBands(area: Record<string, unknown> | undefined, more: unknown[][]): Record<string, unknown> | undefined {
@@ -90,13 +109,16 @@ export function chartOption(o: OptionInput): Built {
   const percent = opts.stack === "percent";
   const stacked = Boolean(opts.stack);
   const fmtValue = (v: number) => (percent ? `${fmtNum(Math.round(v * 10) / 10)}%` : fmtNum(v));
-  const axisLabel = { color: c.muted, fontSize: 11, fontFamily: c.font, hideOverlap: true };
+  const { mini, axes = {} } = o;
+  const axisLabel = { color: c.muted, fontSize: mini ? 10 : 11, fontFamily: c.font, hideOverlap: true };
   const catLabel = opts.rotate ? { ...axisLabel, rotate: 40, hideOverlap: false } : axisLabel;
   const axisLine = { lineStyle: { color: c.muted } };
   const splitLine = { lineStyle: { color: c.grid } };
   const valueAxis = (extra: Record<string, unknown> = {}) => ({
-    type: "value", axisLabel: { ...axisLabel, formatter: (v: number) => fmtValue(v) }, splitLine, axisLine: { show: false }, ...(percent ? { max: 100, min: 0 } : {}), ...extra,
+    type: "value", axisLabel: { ...axisLabel, formatter: (v: number) => fmtValue(v) }, splitLine, axisLine: { show: false }, ...(mini ? { splitNumber: 3 } : {}), ...(percent ? { max: 100, min: 0 } : axes.y ?? {}), ...extra,
   });
+  /** 右の軸（左の軸の範囲は使わない）。 */
+  const rightAxis = () => { const { min: _a, max: _b, interval: _c, ...rest } = valueAxis({ splitLine: { show: false } }) as Record<string, unknown>; return { ...rest, ...axes.right }; };
   const label = (text: string | undefined, position: string) => (text ? { show: true, position, formatter: text.replace(/\{/g, "(").replace(/\}/g, ")"), color: c.muted, fontSize: 11 } : undefined);
   const valueLabel = (position: string) => (opts.labels ? { show: true, position, formatter: (p: { value: unknown }) => { const v = Number(Array.isArray(p.value) ? p.value[1] : p.value); return v ? fmtValue(v) : ""; }, color: c.ink, fontSize: 11 } : undefined);
   const series: Record<string, unknown>[] = [];
@@ -139,7 +161,7 @@ export function chartOption(o: OptionInput): Built {
       : { type: "category", data: labels, inverse: true, axisTick: { show: false }, axisLine, axisLabel: { ...axisLabel, color: c.ink, formatter: (v: string) => clip(String(v), width - 8), hideOverlap: false } };
     const cats = base ? [cat, { ...cat, show: false }] : [cat];
     const useRight = vertical && !percent && model.series.some((n) => right.has(n));
-    const vals = useRight ? [valueAxis(), valueAxis({ splitLine: { show: false } })] : [valueAxis()];
+    const vals = useRight ? [valueAxis(), rightAxis()] : [valueAxis()];
     if (vertical) { xAxis = cats; yAxis = vals; } else { yAxis = cats; xAxis = vals; }
     const catKey = vertical ? "xAxisIndex" : "yAxisIndex";
     const valKey = vertical ? "yAxisIndex" : "xAxisIndex";
@@ -196,13 +218,15 @@ export function chartOption(o: OptionInput): Built {
     const inner = opts.donut ? `${Math.round(Number.parseInt(outer, 10) * opts.donut / 100)}%` : 0;
     const legendSide = showLegend && (opts.legendAt === "left" || opts.legendAt === "right");
     series.push({
-      id: "v0", type: "pie", name: model.series[0] ?? "件数", radius: [inner, outer], center: [legendSide ? (opts.legendAt === "left" ? "60%" : "40%") : "50%", "50%"],
+      id: "v0", type: "pie", name: model.series[0] ?? "件数", radius: [inner, mini ? "92%" : outer], center: [legendSide ? (opts.legendAt === "left" ? "60%" : "40%") : "50%", "50%"],
       // 上・下の凡例の所は空けて、扇の文字を凡例に重ねない
       ...(showLegend && !legendSide ? (opts.legendAt === "bottom" ? { bottom: 28 } : { top: 28 }) : {}),
       // 細い扇が並んで文字が重なる所は、後の扇の文字を出さない（吹き出しと凡例で見える）
       avoidLabelOverlap: true, labelLayout: { hideOverlap: true }, minAngle: 2, padAngle: 0.6,
       itemStyle: { borderColor: c.surface, borderWidth: 1.5, borderRadius: 3 },
-      label: { show: true, color: c.ink, fontSize: 11, fontFamily: c.font, formatter: (p: { name: string; percent: number; value: number }) => (opts.labels ? `${clip(p.name, 90)}\n${fmtNum(p.value)}（${Math.round(p.percent)}%）` : `${clip(p.name, 90)} ${Math.round(p.percent)}%`) },
+      // 小さなグラフは、大きな扇の中に割合だけ（名前は上の凡例と吹き出しで）
+      label: mini ? { show: true, position: "inside", fontSize: 10, fontFamily: c.font, formatter: (p: { percent: number }) => (p.percent >= 8 ? `${Math.round(p.percent)}%` : "") }
+        : { show: true, color: c.ink, fontSize: 11, fontFamily: c.font, formatter: (p: { name: string; percent: number; value: number }) => (opts.labels ? `${clip(p.name, 90)}\n${fmtNum(p.value)}（${Math.round(p.percent)}%）` : `${clip(p.name, 90)} ${Math.round(p.percent)}%`) },
       labelLine: { length: 6, length2: 6 },
       emphasis: { scale: true, scaleSize: 4 },
       data: model.bars.map((b, i) => {
@@ -275,12 +299,12 @@ export function chartOption(o: OptionInput): Built {
     const m = model as XyModel;
     const span = m.xhi - m.xlo;
     xAxis = m.time
-      ? { type: "time", axisLine, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { ...catLabel, formatter: (v: number) => fmtTime(v, span) } }
-      : { type: "value", scale: true, splitLine: { show: false }, axisLine, axisLabel: { ...catLabel, formatter: (v: number) => fmtNum(v) } };
+      ? { type: "time", axisLine, axisTick: { show: false }, splitLine: { show: false }, ...(mini ? { splitNumber: 3 } : {}), ...axes.x, axisLabel: { ...catLabel, formatter: (v: number) => (mini ? shortTime(v, span) : fmtTime(v, span)) } }
+      : { type: "value", scale: true, splitLine: { show: false }, axisLine, ...(mini ? { splitNumber: 3 } : {}), ...axes.x, axisLabel: { ...catLabel, formatter: (v: number) => fmtNum(v) } };
     const line = m.kind === "line" || m.kind === "area";
     const useRight = line && !percent && m.groups.some((g) => right.has(g.name));
     const left = valueAxis({ scale: m.kind === "scatter" });
-    yAxis = useRight ? [left, valueAxis({ splitLine: { show: false } })] : left;
+    yAxis = useRight ? [left, rightAxis()] : left;
     // 積み上げ: 横軸の値をそろえる（ない点は 0）。100% は横軸ごとの合計で割る
     const stackXs = line && stacked ? [...new Set(m.groups.flatMap((g) => g.points.map((p) => p.x)))].sort((a, b) => a - b) : null;
     const totals = stackXs && percent ? stackXs.map((xv) => m.groups.reduce((a, g) => a + Math.abs(g.points.find((p) => p.x === xv)?.y ?? 0), 0) || 1) : null;
@@ -289,9 +313,11 @@ export function chartOption(o: OptionInput): Built {
     /** いつもと違う点（系列ごとの点の番号。印の系列 u<番号> の並び）。 */
     const oddAt: number[][] = m.groups.map(() => []);
     const shownGroups = m.groups.filter((g) => !hidden.has(g.name)).length;
+    const endValue = Boolean(mini) && line && m.groups.length === 1 && !opts.labels;
     m.groups.forEach((g, s) => {
       const col = color(s, g.other, g.name);
       const dots = !line || g.points.length <= 80 || Boolean(look);
+      const dotSize = !mini ? 7 : g.points.length > 16 ? 4 : 6;
       const styled = Boolean(look);
       const axis = useRight && right.has(g.name) ? 1 : 0;
       const marks = s === 0 ? { markLine: valueMarks("yAxis", m.groups.length === 1 ? m.stats : null), markArea: bandMarks("xAxis", at) } : {};
@@ -311,16 +337,18 @@ export function chartOption(o: OptionInput): Built {
       }
       if (line) {
         series.push({
-          id: `v${s}`, type: "line", name: g.name, z: 2, data, showSymbol: dots && !stackXs, symbol: "circle", symbolSize: 7, connectNulls: true, yAxisIndex: axis,
+          id: `v${s}`, type: "line", name: g.name, z: 2, data, showSymbol: dots && !stackXs, symbol: "circle", symbolSize: dotSize, connectNulls: true, yAxisIndex: axis,
           smooth: opts.smooth ? 0.35 : false, ...(stackXs ? { stack: "v" } : {}), label: valueLabel("top"),
+          // 小さなグラフは、線の終わりに今の値を
+          ...(endValue ? { endLabel: { show: true, formatter: (q: { value: number[] }) => endText(q.value[1]), color: c.ink, fontSize: 11, fontWeight: "bold", distance: 6 } } : {}),
           ...(m.kind === "area" ? { areaStyle: { color: col, opacity: some ? 0.12 : stacked ? 0.55 : 0.28 } } : {}),
-          lineStyle: { width: 2, color: col, opacity: some ? 0.55 : 1 }, itemStyle: { color: col, borderColor: c.surface, borderWidth: 1.5, opacity: some ? DIM : 1 },
+          lineStyle: { width: 2, color: col, opacity: some ? 0.55 : 1 }, itemStyle: { color: col, borderColor: c.surface, borderWidth: mini ? 0.5 : 1.5, opacity: some ? DIM : 1 },
           emphasis: { focus: "none", scale: 1.4 }, ...marks,
         });
       } else {
         const large = g.points.length > LARGE && !styled;
         series.push({
-          id: `v${s}`, type: "scatter", name: g.name, z: 2, data, symbolSize: 8, large, largeThreshold: LARGE, label: valueLabel("top"),
+          id: `v${s}`, type: "scatter", name: g.name, z: 2, data, symbolSize: mini ? 6 : 8, large, largeThreshold: LARGE, label: valueLabel("top"),
           itemStyle: { color: col, borderColor: c.surface, borderWidth: large ? 0 : 1, opacity: some ? DIM : 0.9 }, emphasis: { focus: "none", scale: 1.3 }, ...marks,
         });
       }
@@ -341,7 +369,7 @@ export function chartOption(o: OptionInput): Built {
         });
       }
       if (picked[s].length && !hidden.has(g.name) && !stackXs) series.push({
-        id: `p${s}`, type: "scatter", name: `${g.name}（選択）`, z: 3, symbolSize: line ? 8 : 9, yAxisIndex: axis,
+        id: `p${s}`, type: "scatter", name: `${g.name}（選択）`, z: 3, symbolSize: (line ? 8 : 9) - (mini ? 2 : 0), yAxisIndex: axis,
         itemStyle: { color: col, borderColor: c.ink, borderWidth: 1.2, opacity: 1 }, data: picked[s].map((p) => [p.x, p.y]),
       });
     });
@@ -374,7 +402,7 @@ export function chartOption(o: OptionInput): Built {
     tipAt = (id, i) => {
       const [p, name, k] = pointAt(id, i);
       if (!p) return [];
-      const xs = m.time ? cellText(rows[p.rows[0]]?.[spec.x]) : fmtNum(p.x);
+      const xs = !m.time ? fmtNum(p.x) : p.rows.length ? cellText(rows[p.rows[0]]?.[spec.x]) : fmtTime(p.x, m.xhi - m.xlo);
       const pct = totals && stackXs ? `（${fmtNum(Math.round((Math.abs(p.y) / totals[stackXs.indexOf(p.x)]) * 1000) / 10)}%）` : "";
       const u = m.unusual?.[Number(id.slice(1))];
       const odd = u && k >= 0 ? unusualText(u, k, fmtNum) : "";
@@ -386,9 +414,11 @@ export function chartOption(o: OptionInput): Built {
   const at = opts.legendAt ?? "top";
   const side = at === "left" || at === "right";
   const sideW = o.small ? 110 : 150;
+  // 線の終わりの値の所（軸をそろえるグラフどうしで描く幅が変わらないように、軸の終わりの値の幅で）
+  const endRoom = Math.max(24, 14 + textWidth(endText(axes.y?.max ?? ("yhi" in model ? model.yhi : 0))));
   const grid = {
     // 時間の軸は右端の日付が枠の外に出て切れるので、ラベルの半分だけ空ける
-    left: 6 + (showLegend && at === "left" ? sideW : 0), right: ((xAxis as { type?: string } | undefined)?.type === "time" ? 32 : o.small ? 12 : 18) + (showLegend && at === "right" ? sideW : 0),
+    left: 6 + (showLegend && at === "left" ? sideW : 0), right: ((xAxis as { type?: string } | undefined)?.type === "time" ? (mini ? endRoom : 32) : o.small ? 12 : 18) + (showLegend && at === "right" ? sideW : 0),
     top: showLegend && at === "top" ? 30 : 10, bottom: (showLegend && at === "bottom" ? 30 : 4) + (model.kind === "heat" ? 30 : 0),
     outerBoundsMode: "same", outerBoundsContain: "axisLabel",
   };

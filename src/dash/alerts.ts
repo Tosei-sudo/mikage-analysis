@@ -4,6 +4,7 @@
 // 見る値: パネルの値（数値・ゲージはその値、ほかは 1 行目の列）・行の数・いつもと違う点の数（グラフ）・見通しの目標（上限）に対する割合（目標・見通し）。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { chartFromNote } from "../notes/note";
+import { facetAt, facetView } from "./facet";
 import { autoSpec, build } from "../ui/sql/chart-model";
 import { type Goal, type GoalSpec, forecast, timedValues } from "./forecast";
 import type { Panel, RuleOp } from "./model";
@@ -79,9 +80,10 @@ export function panelValue(p: Panel, a: Answer, rule: Pick<AlertRule, "on" | "co
     if (p.kind === "obsUnusual") return unusualCount(p.obs, a, now);
     if (p.kind !== "chart" || !p.chart?.opts?.unusual) return null;
     const spec = chartFromNote(p.chart, a.columns) ?? autoSpec(a.columns, a.rows);
-    const m = build(a.columns, a.rows, a.rows.map((_r, i) => i), spec);
-    const u = m && "unusual" in m ? m.unusual : undefined;
-    return u ? u.reduce((n, x) => n + x.count, 0) : 0;
+    // 分けて並べたグラフは、並べたグラフの印を合わせて
+    const at = facetAt(p.facet, a.columns, spec);
+    const models = at < 0 ? [build(a.columns, a.rows, a.rows.map((_r, i) => i), spec)] : facetView(p.facet!, at, a.columns, a.rows, null, spec, p.build).list.map((x) => x.model);
+    return models.reduce((n, m) => n + ((m && "unusual" in m ? m.unusual : undefined)?.reduce((k, x) => k + x.count, 0) ?? 0), 0);
   }
   if (rule.on === "projected") {
     if (p.kind !== "goal" || !p.goal) return null;

@@ -202,6 +202,34 @@ describe("増減の要因", () => {
     expect(await sentence(box)).toContain("全長の合計は 9,225 から 18,720 へ");
   });
 
+  it("クロス集計表のますと、分けて並べたグラフの名前の右クリックから。平均のますでは出さない", async () => {
+    await page.evaluate(() => { const d = (window as unknown as Win).__analysis.dash; d.clearSelection(); d.period.value = "30d"; });
+    const kind = { column: "種別", time: "" };
+    await put({ id: "x", kind: "cross", title: "種別 × 活動", x: 0, y: 20, w: 6, h: 5, build: null,
+      cross: { rows: [{ ...kind, depth: 1 }, kind], cols: [{ column: "活動", time: "" }], values: [{ measure: "count", of: "" }, { measure: "avg", of: "全長" }], subtotal: true, total: true, heat: true, sort: "total", show: "value", how: "prev" } });
+    await put({ id: "f", kind: "chart", title: "日ごと", x: 6, y: 20, w: 6, h: 5, build: count({ group: "DAY", time: "day" }), chart: { kind: "line", x: "DAY", ys: ["件数"], color: "" }, facet: { column: "種別", sort: "total", axis: "same", max: 12 } });
+    await page.waitForFunction(() => { const r = (window as unknown as Win).__analysis.dash.results.value as Record<string, { state: string }>; return ["x", "f"].every((id) => r[id]?.state === "done"); }, null, { timeout: 30_000 });
+    const cell = (row: string, col: number) => page.locator(`[data-panel=x] .crossPanel tr:has(th:text-is("${row}")) td`).nth(col);
+    // 列は 荷役（件数・平均）・停泊（件数・平均）・合計
+    await cell("貨物船", 2).click({ button: "right" });
+    await openItem();
+    expect(await sentence()).toContain("件数は 30 件から 60 件へ、30 件の増加");
+    await close();
+    // 小計は、分類の上の段だけで
+    await page.locator("[data-panel=x] .crossPanel th:has-text('船舶')").first().click({ button: "right" });
+    await openItem();
+    expect(await sentence()).toContain("件数は 90 件から 180 件へ");
+    await close();
+    await cell("貨物船", 3).click({ button: "right" });
+    await page.waitForSelector("[role=menuitem]:has-text('元の記録を見る')");
+    expect(await page.$("[role=menuitem]:has-text('増減の要因を見る')")).toBeNull();
+    await page.keyboard.press("Escape");
+    await page.locator("[data-panel=f] .facetName:has-text('コンテナ船')").click({ button: "right" });
+    await openItem();
+    expect(await sentence()).toContain("コンテナ船の件数は 30 件から 90 件へ、60 件の増加");
+    await close();
+  });
+
   it("書き込み・エラーなし", () => {
     expect(writes).toEqual([]);
     expect(errors).toEqual([]);

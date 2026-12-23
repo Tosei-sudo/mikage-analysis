@@ -1,6 +1,8 @@
 // ダッシュボードの変更履歴（2026-12-23 tsudo「4つとも作る」）の決まり: 前の版との差を文に。
 import { describe, expect, it } from "vitest";
-import { type Layout, type Panel, layoutValue, parseLayout } from "../../src/dash/model";
+import { newCross } from "../../src/dash/cross";
+import { newFacet } from "../../src/dash/facet";
+import { type Layout, type Panel, builtPanel, layoutValue, parseLayout } from "../../src/dash/model";
 import { type Version, changesText, describeChanges } from "../../src/dash/revisions";
 
 const panel = (id: string, x: Record<string, unknown> = {}) => ({ id, kind: "table", title: id, x: 0, y: 0, w: 4, h: 3, lang: "sql", text: "SELECT 1", ...x });
@@ -29,6 +31,15 @@ describe("変更履歴の文", () => {
     expect(diff(a, { panels: [{ ...p1, title: "撮像依頼" }, p2, { ...p3, body: "b", note: "見方" }] })).toEqual(["表「依頼の一覧」の題を「撮像依頼」に", expect.stringMatching(/^文字（題なし）の(中身・説明|説明・中身)を変更$/)]);
     expect(diff(a, { panels: [p1, { ...p2, kind: "number" }, p3] })).toContain("数値「件数」の種類を表から数値に");
     expect(diff(a, { panels: [{ ...p1, text: "SELECT 2", script: "const style = () => ({});", rules: [{ column: "n", op: ">", value: "1", color: "#ff0000" }] }, p2, p3] })).toEqual(["表「依頼の一覧」の問い・式・色のルールを変更"]);
+  });
+
+  it("クロス集計表と「分けて並べる」（作った問いの違いは言わない）", () => {
+    const cross = builtPanel({ ...panel("c", { kind: "cross", text: "", data: "観測", title: "種別 × 地名" }), cross: { ...newCross(), rows: [{ column: "種別", time: "" }] } } as unknown as Panel);
+    const next = builtPanel({ ...cross, cross: { ...cross.cross!, rows: [{ column: "地名", time: "" }] } } as Panel);
+    expect(next.text).not.toBe(cross.text);
+    expect(diff({ panels: [cross] }, { panels: [next] })).toEqual(["クロス集計表「種別 × 地名」の集計の決め方を変更"]);
+    const chart = panel("g", { kind: "chart", title: "推移", chart: { kind: "line", x: "", ys: [], color: "" } }) as unknown as Panel;
+    expect(diff({ panels: [chart] }, { panels: [{ ...chart, facet: newFacet("地名") }] })).toEqual(["グラフ「推移」の分けて並べる欄を変更"]);
   });
 
   it("位置・大きさ: 2 枚までは名前、多ければ枚数", () => {

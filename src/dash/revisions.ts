@@ -43,7 +43,7 @@ const nameOf = (p: Panel): string => (p.title.trim() ? `${KIND_LABEL[p.kind]}「
 const ASPECT: Partial<Record<keyof Panel, string>> = {
   lang: "問い", text: "問い", data: "問い", build: "問い", body: "中身", script: "式", rules: "色のルール", look: "見た目", layers: "重ねるレイヤー",
   pick: "押したときの動き", drill: "押したときの動き", through: "押したときの動き", link: "ほかの選択への反応", compare: "前の期間との比較", tick: "更新の間隔",
-  note: "説明", empty: "行がないときの文字",
+  note: "説明", empty: "行がないときの文字", cross: "集計の決め方", facet: "分けて並べる欄",
 };
 const PLACE = new Set<string>(["x", "y", "w", "h", "dock", "stack"]);
 
@@ -57,7 +57,9 @@ function panelChanges(before: Panel[], after: Panel[]): string[] {
   for (const p of after) {
     const b = was.get(p.id);
     if (!b) continue;
-    const keys = [...new Set([...Object.keys(b), ...Object.keys(p)])].filter((k) => !same(b[k as keyof Panel], p[k as keyof Panel]));
+    const keys = [...new Set([...Object.keys(b), ...Object.keys(p)])].filter((k) => !same(b[k as keyof Panel], p[k as keyof Panel]))
+      // クロス集計表の問いは、決め方から作ったもの
+      .filter((k, _i, all) => k !== "text" || !all.includes("cross"));
     if (keys.some((k) => PLACE.has(k))) moved.push(p);
     if (keys.includes("title")) out.push(`${nameOf(b)}の題を「${cut(p.title.trim())}」に`);
     if (keys.includes("kind")) out.push(`${nameOf(p)}の種類を${KIND_LABEL[b.kind]}から${KIND_LABEL[p.kind]}に`);

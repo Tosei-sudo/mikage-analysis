@@ -41,6 +41,8 @@ import { DetailsBody, ListBody } from "./RecordPanels";
 import { SelectorBody } from "./SelectorPanel";
 import { SkyMenu } from "./SkyMenu";
 import { AddDialog, DataDialog, PanelEditor, SettingsDialog } from "./Editor";
+import { CrossBody, CrossSwitch } from "./CrossPanel";
+import { FacetBody, facetPart } from "./FacetPanel";
 import { DataViewDialog, Empty, PanelInfo, SplashDialog, hasRows, panelTitle, savePanelCsv } from "./PanelExtras";
 import { BookmarksDialog, BookmarksMenu, PeriodBar, RecordsDialog, SuggestDialog } from "./EasyParts";
 import { FactorsItem, OneValueMenu } from "./ValueMenu";
@@ -287,7 +289,7 @@ function PanelBody({ p, docked = "" }: { p: Panel; docked?: "" | "top" | "side" 
   // 問いのない地図は、重ねるレイヤーと表示の部品（衛星パス・撮像の機会 …）が重ねるものだけ描く
   if (p.kind === "map" && !p.text.trim()) return <MapBody p={p} a={NO_ROWS} r={r} />;
   if (p.kind === "map3d" && !p.text.trim()) return <Map3dBody p={p} a={NO_ROWS} r={r} />;
-  if (!p.text.trim()) return <Note className="m-auto">問いなし{st.editing.value ? "（「編集…」で入力）" : ""}</Note>;
+  if (!p.text.trim()) return <Note className="m-auto">{p.kind === "cross" ? "行・列が未選択" : "問いなし"}{st.editing.value ? `（「編集…」で${p.kind === "cross" ? "選択" : "入力"}）` : ""}</Note>;
   if (!r) return null;
   if (r.state === "many") {
     return (
@@ -348,7 +350,10 @@ function KindBody({ p, a, r }: { p: Panel; a: Answer; r: st.PanelResult }) {
     case "table": return <TableBody p={p} a={a} r={r} />;
     case "list": return <ListBody p={p} a={a} r={r} onPick={(row, add) => (p.data ? st.selectRows(p, [row], add) : pickRow(p, a, row))} />;
     case "details": return <DetailsBody p={p} a={a} r={r} />;
-    case "chart": return <ChartBody p={p} a={a} r={r} />;
+    case "chart": {
+      const part = facetPart(p, a);
+      return part ? <FacetBody p={p} a={a} r={r} {...part} /> : <ChartBody p={p} a={a} r={r} />;
+    }
     case "map": return <MapBody p={p} a={a} r={r} />;
     case "map3d": return <Map3dBody p={p} a={a} r={r} />;
     case "text": return <TextBody p={p} a={a} />;
@@ -368,6 +373,7 @@ function KindBody({ p, a, r }: { p: Panel; a: Answer; r: st.PanelResult }) {
     case "obsChange": return <ChangeBody p={p} a={a} r={r} />;
     case "obsParts": return <PartsBody p={p} a={a} r={r} />;
     case "masterCard": return <MasterCardBody p={p} a={a} r={r} />;
+    case "cross": return <CrossBody p={p} a={a} r={r} />;
   }
 }
 
@@ -466,7 +472,7 @@ function PanelBox({ p, geo, sizing, dark, onGrab }: { p: Panel; geo: Geo; sizing
         !s.frame && !alert && "border-transparent shadow-none", s.own && (s.dark ? "dark text-foreground" : "lookLight text-foreground"),
         big && "dashBig fixed inset-6 z-40 shadow-lg")} style={{ ...shownStyle(s), ...style }}>
       <header data-screen-only={bare || undefined} style={s.head === 1 || bare ? undefined : { height: 32 * s.head, ...headVars(s.head) }}
-        className={cn("flex h-8 shrink-0 items-center gap-1.5 px-2.5 select-none", editing && !big && "cursor-move touch-none",
+        className={cn("flex h-8 shrink-0 items-center gap-1.5 px-2.5 select-none", shown.kind === "cross" && !bare && "@container/head", editing && !big && "cursor-move touch-none",
           bare && "bareHeader absolute -top-3 right-2 z-20 h-7 rounded-md border bg-card px-1 opacity-0 shadow-xs transition-opacity group-hover/panel:opacity-100 focus-within:opacity-100")}
         onPointerDown={editing && !big ? (e) => onGrab(e, p, "move") : undefined}
         onDoubleClick={editing ? undefined : (e) => { if (!(e.target as HTMLElement).closest("button")) st.maximized.value = big ? null : p.id; }}>
@@ -488,6 +494,7 @@ function PanelBox({ p, geo, sizing, dark, onGrab }: { p: Panel; geo: Geo; sizing
         {shown.pick && !shown.data ? <span className="text-[11px] text-muted-foreground" title={`押すと :${shown.pick.param} に ${shown.pick.column} の値`}>押して絞り込み</span> : null}
         {r?.base ? <span className="linkState text-[11px] font-medium text-primary" title="ほかのパネルの選択・地図の範囲で絞り込み中（薄い色は全体）">絞り込み中</span> : null}
         {r?.state === "running" ? <Spinner className="size-3.5" /> : null}
+        {shown.kind === "cross" ? <CrossSwitch p={shown} /> : null}
         <PanelTalk p={shown} />
         {big ? <Button variant="ghost" size="icon-xs" aria-label="元の大きさに戻す" title="元の大きさに戻す（Esc）" onClick={() => { st.maximized.value = null; }}><Minimize2Icon /></Button> : null}
         <PanelMenu p={shown} />

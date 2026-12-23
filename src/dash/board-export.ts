@@ -229,7 +229,8 @@ async function panelSlide(pptx: PptxGenJS, src: BoardSource, p: Panel, sub: stri
   const a = src.answers[p.id];
   const el = src.grid.querySelector<HTMLElement>(`section[data-shown="${CSS.escape(p.id)}"]`);
   const t = { title, subtitle: [p.note?.trim() ?? "", sub].filter(Boolean).join("・"), note };
-  if (p.kind === "chart" && a?.rows.length) {
+  // 分けて並べたグラフは、並んだ画面の絵で
+  if (p.kind === "chart" && a?.rows.length && !p.facet) {
     const spec = (p.chart ? chartFromNote(p.chart, a.columns) : null) ?? autoSpec(a.columns, a.rows);
     const model = build(a.columns, a.rows, a.rows.map((_r, i) => i), spec);
     if (model && model.kind !== "heat" && chartPoints(model) <= CHART_POINT_LIMIT) {

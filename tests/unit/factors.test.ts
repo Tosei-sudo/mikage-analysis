@@ -205,6 +205,7 @@ describe("期間と列", () => {
     expect(dimOf("B", ["A"])).toBeNull();
     expect(fixedCond({ column: "A", values: ["x'y", null] })).toBe(`("A" = 'x''y' OR ("A" IS NULL OR "A" = ''))`);
     expect(fixedCond({ column: "T", values: ["月"], bin: "weekday" })).toBe(`WEEKDAY("T") = 1`);
+    expect(fixedCond({ column: "K", values: ["船舶 > 貨物船"], depth: 2 })).toBe(`PATH_HEAD("K", 2) = '船舶 > 貨物船'`);
   });
 });
 
@@ -258,7 +259,7 @@ describe("文", () => {
 
 describe("残したパネルの見え方", () => {
   it("保存して読み直しても同じ。読めないものは落とす", () => {
-    const o = factorOpts({ measure: "sum", of: "長さ", where: [{ column: "KIND", values: ["船舶"], head: true }], path: [{ column: "撮像日時", values: ["月"], bin: "weekday" }], how: "year", span: "2026-11-01~2026-11-30", name: "長さの合計", unit: "m", factor: 0.001, column: "地名" });
+    const o = factorOpts({ measure: "sum", of: "長さ", where: [{ column: "KIND", values: ["船舶"], head: true }, { column: "KIND", values: ["船舶 > 貨物船"], depth: 2 }], path: [{ column: "撮像日時", values: ["月"], bin: "weekday" }], how: "year", span: "2026-11-01~2026-11-30", name: "長さの合計", unit: "m", factor: 0.001, column: "地名" });
     expect(factorOpts(JSON.parse(JSON.stringify(factorOptsOut(o))))).toEqual(o);
     expect(factorOptsOut(factorOpts({}))).toEqual({});
     expect(factorOpts({ measure: "avg", how: "x", span: "変", where: [{ column: 1 }, { column: "A", values: [{}] }], factor: 0 })).toEqual(factorOpts({}));
