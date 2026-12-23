@@ -37,10 +37,9 @@ async function reopen(m: object): Promise<void> {
 
 function askAgain(same: boolean): void {
   if (same && (dash.listing.peek() || dash.listError.peek())) void dash.loadList();
-  if (mikage.inputs && (inputState.peek() || inputStateError.peek())) {
-    void loadInputState(true);
-    written.value = { at: Date.now(), urls: [] };
-  }
+  if (mikage.inputs && (inputState.peek() || inputStateError.peek())) void loadInputState(true);
+  // 入力の部品の一覧と、AOI の個人の関心地域（dash/aoi-setup.ts）を読み直させる
+  written.value = { at: Date.now(), urls: [] };
   if (mikage.views && (viewState.peek() || viewStateError.peek())) void loadViewState(true);
   if (dash.item.peek()) dash.runAll();
   if (G.feedShown.peek()) {
