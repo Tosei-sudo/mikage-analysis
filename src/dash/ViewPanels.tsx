@@ -48,6 +48,9 @@ import { NetworkBody, NetworkFields } from "./views/NetworkView";
 // 見せ方（時計）
 import { ClockIcon } from "lucide-react";
 import { ClockFields, ClockView } from "./views/Clock";
+// 見せ方（増減の要因）
+import { ChartNoAxesColumnIncreasingIcon } from "lucide-react";
+import { FactorsFields, FactorsView } from "./views/Factors";
 // 観測記録と基礎情報
 import { ObsFlowFields, ObsFlowView } from "./views/ObsFlow";
 
@@ -115,6 +118,7 @@ const BODIES: Record<string, ComponentType<ViewProps>> = {
   spatial: SpatialBody,
   network: NetworkBody,
   clock: ClockView,
+  factors: FactorsView,
 };
 
 /** 部品の見え方の編集欄（あるものだけ。1 行 1 部品）。 */
@@ -145,6 +149,7 @@ const FIELDS: Record<string, ComponentType<ViewFieldsProps>> = {
   spatial: SpatialFields,
   network: NetworkFields,
   clock: ClockFields,
+  factors: FactorsFields,
 };
 
 /** 「パネルを追加 ▸ MIKAGE の表示」のアイコン（なければ目。1 行 1 部品）。 */
@@ -178,6 +183,7 @@ export const VIEW_ICONS: Record<string, ReactNode> = {
   spatial: <MapPinnedIcon />,
   network: <NetworkIcon />,
   clock: <ClockIcon />,
+  factors: <ChartNoAxesColumnIncreasingIcon />,
 };
 
 export const viewIcon = (id: string): ReactNode => VIEW_ICONS[id] ?? <EyeIcon />;

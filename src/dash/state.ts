@@ -713,7 +713,18 @@ function wantFor(d: DataDef, l: Layout = layout.peek(), span: string = period.pe
     const s = x.data === d.name && x.pick ? l.panels.find((p) => p.id === x.panel)?.selector : null;
     return s?.mode === "date" && s.column === time ? [rangeOf(s, x.pick!)] : [];
   });
-  return wantOf(d.name, l, span, { picks, whole: wholeData.has(d.name) });
+  const more = Object.values(extraDays.value).flatMap((x) => (x.data === d.name ? x.ranges : []));
+  return wantOf(d.name, l, span, { picks, more, whole: wholeData.has(d.name) });
+}
+
+/** 期間のほかに見ている日の範囲（増減の要因の窓・パネルが比べる期間。名前はその窓・パネル）。 */
+const extraDays = signal<Record<string, { data: string; ranges: DayRange[] }>>({});
+/** 日の範囲を足す（読んでいない範囲があれば読む。null は外す）。 */
+export function needDays(key: string, want: { data: string; ranges: DayRange[] } | null): void {
+  const { [key]: had, ...rest } = extraDays.peek();
+  if (JSON.stringify(had ?? null) === JSON.stringify(want)) return;
+  extraDays.value = want ? { ...rest, [key]: want } : rest;
+  if (want && lacking().includes(want.data)) loadData([want.data]);
 }
 
 /** 期間を広げた・パネルを足したなどで、読んだ範囲では足りなくなったデータ。 */
@@ -899,6 +910,14 @@ function pickedConds(p: Panel, except: string | null, base: (n: string) => strin
     const near = nearestLinked(n, links, (x) => store.has(x) && own(x).length > 0);
     return near ? [...out, ...conds(n, [{ panel: "", data: near, dims: [], tuples: [], where: own(near).join(" AND "), label: "" }], base)] : out;
   };
+}
+
+/** 「絞り込む」のパネル p の値を絞っている条件（期間のほか。増減の要因が、パネルの値と同じ記録を数える）。 */
+export function linkConds(p: Panel): (n: string) => string[] {
+  if (p.link !== "filter") return () => [];
+  const within = selections.peek().find((x) => x.panel === p.id)?.within;
+  const conds = pickedConds(p, p.id, periodFor(p));
+  return (n) => [...conds(n), ...(within && n === p.data ? [within] : [])];
 }
 
 /** データのパネルの今の答え（ほかの選択で絞る・強調する）。 */
