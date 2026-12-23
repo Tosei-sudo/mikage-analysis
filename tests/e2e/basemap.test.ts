@@ -210,23 +210,23 @@ describe("ダッシュボードの背景地図", () => {
   for (const [id, name] of [["pale", "段 2 から上しかタイルがない画像"], ["J", "データのない所のタイルがない緯度経度"], ["T", "平面直角座標系"], ["D", "段 4 から上しかタイルがないのに、サーバーの情報に書いていない"], ["S", "段 4 からのスタイル"]]) {
     it(`タイルの欠けたサーバーでも、どこまで引いても消えない（${name}）`, async () => {
       await show(ASIA, { base: id });
-      const seen = async () => {
+      // 平面直角座標系は世界を 1 つだけ描くので、引いたときの陸が小さい
+      const least = ({ pale: 0.9, T: 0.002 } as Record<string, number>)[id] ?? 0.004;
+      // 混んだ PC ではタイルが出そろう前に写るので、出そろうまで待つ（消えたままなら落ちる）
+      const seen = (when: string) => expect.poll(async () => {
         const s = (await look()).share;
         if (id === "pale") return s.red ?? 0;
-        expect((s.land ?? 0) + (s.sea ?? 0)).toBeGreaterThan(0.95);
-        return s.land ?? 0;
-      };
+        return (s.land ?? 0) + (s.sea ?? 0) > 0.95 ? s.land ?? 0 : 0;
+      }, { message: when, timeout: 8_000, interval: 200 }).toBeGreaterThan(least);
       // 1 段ずつ引いて、どの縮尺でも陸（画像は一面）が見える
-      const shares = [await seen()];
-      for (let i = 0; i < 9; i++) {
+      await seen("はじめ");
+      for (let i = 1; i <= 9; i++) {
         await wheel(1);
-        shares.push(await seen());
+        await seen(`${i} 段引いたとき`);
       }
       // はじめから引いて開いたとき（寄ったときのタイルを覚えていない）
       await show(FAR, { base: id });
-      shares.push(await seen());
-      // 平面直角座標系は世界を 1 つだけ描くので、引いたときの陸が小さい
-      for (const v of shares) expect(v, shares.map((x) => x.toFixed(4)).join(" ")).toBeGreaterThan(({ pale: 0.9, T: 0.002 } as Record<string, number>)[id] ?? 0.004);
+      await seen("はじめから引いて開いたとき");
     });
   }
 
