@@ -1,4 +1,5 @@
 // Esri の表を読む（query だけ。書き込みはしない）。MIKAGE の analysis.py の read_esri・esri.py の query_all と同じ決まり。
+import { located } from "./aoi";
 import * as cache from "./cache";
 import { AnalysisError, Column, localText } from "./engine";
 import { SHAPE, fold } from "./text";
@@ -169,7 +170,9 @@ export async function queryAll(client: Client, url: string, where: string, opt: 
   const info = await client.layer(url);
   const outFields = opt.outFields ?? "*";
   const limit = opt.limit ?? 1_000_000;
-  const params: Record<string, string> = { where: where || "1=1", outFields, returnGeometry: opt.geometry ? "true" : "false" };
+  // 条件に AOI を囲む四角があれば、問いの geometry に（sql/aoi.ts）
+  const from = located(where || "1=1");
+  const params: Record<string, string> = { ...from, outFields, returnGeometry: opt.geometry ? "true" : "false" };
   if (opt.geometry) params.outSR = "4326";
   // 形の高さ（Z）は 3D マップが使う。Z のないレイヤーには書かない（問いを変えない）
   if (opt.geometry && info.hasZ) params.returnZ = "true";
@@ -184,7 +187,7 @@ export async function queryAll(client: Client, url: string, where: string, opt: 
     if (wanted.has("*") || wanted.has(oid.toUpperCase())) return pagesAfter(client, url, params, oid, size, limit, check);
     return pagesFrom(client, url, { ...params, orderByFields: oid }, 0, size, limit, check);
   }
-  const ids = ((await client.ask(`${url}/query`, { where: params.where, returnIdsOnly: "true" })).objectIds || []).filter(isNum).sort((a: number, b: number) => a - b);
+  const ids = ((await client.ask(`${url}/query`, { ...from, returnIdsOnly: "true" })).objectIds || []).filter(isNum).sort((a: number, b: number) => a - b);
   if (ids.length > limit) throw tooMany(limit);
   const out: Feature[] = [];
   for (let i = 0; i < ids.length; i += size) {

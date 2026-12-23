@@ -12,9 +12,11 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Note } from "@/components/app";
 import { cellText } from "../sql/csv";
 import { fmtNum } from "../ui/sql/chart-model";
-import { isTreeMode, newSelector, type Panel, type SelValue } from "./model";
+import { isAoiSelector, isTreeMode, newSelector, type Panel, type SelValue } from "./model";
+import { AoiChooser } from "../ui/aoi/AoiField";
 import { TreeSelectorBody } from "./TreeSelector";
-import { DATE_PRESETS, isEmpty, selValueOfParams } from "./selector";
+import { DATE_PRESETS, aoiItems, isEmpty, selValueOfParams, selectorLabel } from "./selector";
+import * as masters from "./masters";
 import { numOf } from "./values";
 import * as st from "./state";
 
@@ -62,6 +64,16 @@ export function SelectorBody({ p, r, docked = "" }: { p: Panel; r?: st.PanelResu
   const s = p.selector ?? newSelector();
   const v = selectorValue(p);
   const set = (next: SelValue | null) => st.setSelector(p, isEmpty(next) ? null : next);
+  if (isAoiSelector(s)) {
+    // 位置で絞る（関心地域・リスト・個人・描いた形）
+    const label = selectorLabel(s, v, masters.context(), p.title).replace(/^.*? = /, "") || "すべて";
+    return (
+      <div className={cn("selector flex min-h-0 flex-col gap-1.5", docked !== "top" && "h-full")} data-mode="aoi">
+        <AoiChooser items={aoiItems(v)} km={v?.lo ?? ""} label={label} name={p.title || "地域"} compact={docked === "top"}
+          onChange={(items, km) => set(items.length ? { list: items, ...(km ? { lo: km } : {}) } : null)} />
+      </div>
+    );
+  }
   if (!s.column && !s.values.length && !(s.param && !p.data)) return <Note className="m-auto">列が未選択{st.editing.value ? "（「編集…」で選択）" : ""}</Note>;
   if (isTreeMode(s.mode)) {
     if (!p.data) return <Note className="m-auto">データなし{st.editing.value ? "（「編集…」で元のデータを選択）" : ""}</Note>;

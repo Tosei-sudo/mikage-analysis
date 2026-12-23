@@ -40,6 +40,8 @@ export interface Selection {
   pick?: SelValue;
   /** 「これを除く」（where は除く条件。tuples は除いた値）。 */
   not?: boolean;
+  /** 条件「地域」の「位置」: 選んだ AOI の並びと、まわりの km。位置のあるデータすべてを絞る（where は ""。state.ts の pickedConds）。 */
+  zone?: { list: string; km: number };
 }
 
 /** 除く条件（値が空の記録は残す）。 */

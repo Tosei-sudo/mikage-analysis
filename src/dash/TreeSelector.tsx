@@ -305,8 +305,10 @@ const MIKAGE_TITLES: Record<string, string> = { taxonomy: "分類", satellite: "
 
 // ---- 木 ---------------------------------------------------------------------------------------------------
 
-function Tree({ nodes, chosen, set, label, head, headLabel = "組織:", placeholder, empty = "値なし" }: {
-  nodes: TreeNode[]; chosen: string[]; set: (keys: string[]) => void; label: string; head: ReactNode; headLabel?: string; placeholder: string; empty?: string;
+export function Tree({ nodes, chosen, set, label, head, headLabel = "組織:", placeholder, empty = "値なし", bare = false }: {
+  nodes: TreeNode[]; chosen: string[]; set: (keys: string[]) => void; label: string; head?: ReactNode; headLabel?: string; placeholder: string; empty?: string;
+  /** 件数を出さない（データの値でなく、名前だけの木）。 */
+  bare?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -359,20 +361,22 @@ function Tree({ nodes, chosen, set, label, head, headLabel = "組織:", placehol
     const expanded = n.children.length > 0 && isOpen(n, depth);
     return (
       <li key={n.key} role="treeitem" aria-expanded={n.children.length ? expanded : undefined} aria-selected={on.has(n.key)} data-key={n.key}>
-        <div className={cn("treeRow group flex items-center gap-1 rounded py-0.5 pr-1 text-xs hover:bg-accent/50", n.count === 0 && "text-muted-foreground")} style={{ paddingLeft: `${depth * 14 + 2}px` }} title={n.hint}>
+        <div className={cn("treeRow group flex items-center gap-1 rounded py-0.5 pr-1 text-xs hover:bg-accent/50", n.count === 0 && !bare && "text-muted-foreground")} style={{ paddingLeft: `${depth * 14 + 2}px` }} title={n.hint}>
           {n.children.length ? (
             <button type="button" className="flex size-4 shrink-0 items-center justify-center text-muted-foreground" aria-label={expanded ? "閉じる" : "開く"}
               onClick={() => setOpen({ ...open, [n.key]: !expanded })}>
               {expanded ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
             </button>
           ) : <span className="size-4 shrink-0" />}
-          <Checkbox checked={checked} disabled={inherited} aria-label={n.label} title={inherited ? "上を選択中（上を外すと個別に選択可能）" : undefined} onCheckedChange={() => toggle(n)} />
-          <button type="button" className="min-w-0 flex-1 overflow-hidden text-left text-ellipsis whitespace-nowrap" title={n.hint ?? "これだけを選ぶ（もう一度で解除）"} onClick={() => only(n)}>
+          {n.caption ? null : <Checkbox checked={checked} disabled={inherited} aria-label={n.label} title={inherited ? "上を選択中（上を外すと個別に選択可能）" : undefined} onCheckedChange={() => toggle(n)} />}
+          <button type="button" className={cn("min-w-0 flex-1 overflow-hidden text-left text-ellipsis whitespace-nowrap", n.caption && "font-semibold text-muted-foreground")}
+            title={n.hint ?? (n.caption ? undefined : bare ? "選ぶ（もう一度で解除）" : "これだけを選ぶ（もう一度で解除）")}
+            onClick={() => (n.caption ? setOpen({ ...open, [n.key]: !expanded }) : bare ? inherited || toggle(n) : only(n))}>
             {n.label}
             {n.level ? <span className="ml-1.5 text-[10px] text-muted-foreground">{n.level}</span> : null}
           </button>
           {n.badge ? <Badge variant="outline" className="h-4 border-orange-600 px-1 text-[10px] text-orange-700 dark:text-orange-400">{n.badge}</Badge> : null}
-          <span className="shrink-0 text-muted-foreground tabular-nums" title={n.count === n.all ? "件数" : COUNT_TIP}>{countText(n)}</span>
+          {bare ? null : <span className="shrink-0 text-muted-foreground tabular-nums" title={n.count === n.all ? "件数" : COUNT_TIP}>{countText(n)}</span>}
         </div>
         {expanded ? <ul role="group">{n.children.map((c) => row(c, depth + 1))}</ul> : null}
       </li>

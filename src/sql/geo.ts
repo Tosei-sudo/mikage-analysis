@@ -1,9 +1,9 @@
 // 形状（WKT）が重なるか: SQL の ST_INTERSECTS(形状, 形状)（ダッシュボードの「位置でつなぐ」も使う）。
 // 経度・緯度のまま平面として見る（地域・港などの範囲の中の点を選ぶ用途。数 km の誤差を問わない）。DOM なし。
 
-type Pt = [number, number];
+export type Pt = [number, number];
 /** 点・線（頂点の列）・面（外周と穴の輪）。 */
-interface Shape {
+export interface Shape {
   points: Pt[];
   lines: Pt[][];
   polys: Pt[][][];
@@ -103,9 +103,30 @@ function* edges(s: Shape): Generator<[Pt, Pt]> {
   for (const l of [...s.lines, ...s.polys.flat()]) for (let i = 1; i < l.length; i++) yield [l[i - 1], l[i]];
 }
 
+/** 点 1 つの形か。 */
+const lone = (s: Shape) => s.points.length === 1 && !s.lines.length && !s.polys.length;
+
+/** 点が形に重なるか（縁・線の上も）。頂点の多い面を何万の点と比べるので、配列を作らずに。 */
+function pointIn(p: Pt, s: Shape): boolean {
+  for (const q of s.points) if (p[0] === q[0] && p[1] === q[1]) return true;
+  for (const poly of s.polys) if (inPoly(p, poly)) return true;
+  return s.lines.some((l) => onLine(p, l)) || s.polys.some((poly) => poly.some((l) => onLine(p, l)));
+}
+/** 点が線の上か。 */
+function onLine(p: Pt, l: Pt[]): boolean {
+  for (let i = 1; i < l.length; i++) {
+    const [a, b] = [l[i - 1], l[i]];
+    if ((a[1] < p[1] && b[1] < p[1]) || (a[1] > p[1] && b[1] > p[1])) continue;
+    if (segs(a, b, p, p)) return true;
+  }
+  return false;
+}
+
 /** 2 つの形が重なるか（触れるのも）。 */
 export function shapesIntersect(a: Shape, b: Shape): boolean {
   if (a.box[0] > b.box[2] || b.box[0] > a.box[2] || a.box[1] > b.box[3] || b.box[1] > a.box[3]) return false;
+  if (lone(a)) return pointIn(a.points[0], b);
+  if (lone(b)) return pointIn(b.points[0], a);
   const verts = (s: Shape) => [...s.points, ...s.lines.flat(), ...s.polys.map((p) => p[0] ?? []).flat()];
   // 片方の頂点がもう片方の面の中・同じ点
   if (verts(a).some((p) => b.polys.some((q) => inPoly(p, q)))) return true;
@@ -143,8 +164,8 @@ export function stIntersects(a: unknown, b: unknown): number | null {
 
 // ---- 距離（km）: 「近くの記録」。2 つの形の中ほどの緯度で、経度・緯度を km の平面にして測る（数十 km までの用途） ----
 
-const KM_LAT = 110.574;
-const KM_LON = 111.32;
+export const KM_LAT = 110.574;
+export const KM_LON = 111.32;
 
 /** 点と線分の距離（km の平面）。 */
 function segDist(p: Pt, a: Pt, b: Pt): number {
@@ -155,10 +176,10 @@ function segDist(p: Pt, a: Pt, b: Pt): number {
   return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
 }
 
-/** 2 つの形のいちばん近いところの距離（km。重なれば 0）。 */
-export function shapesDistanceKm(a: Shape, b: Shape): number {
+/** 2 つの形のいちばん近いところの距離（km。重なれば 0）。at: km の平面にする緯度（なければ 2 つの形の中ほど）。 */
+export function shapesDistanceKm(a: Shape, b: Shape, at?: number): number {
   if (shapesIntersect(a, b)) return 0;
-  const lat = ((a.box[1] + a.box[3]) / 2 + (b.box[1] + b.box[3]) / 2) / 2;
+  const lat = at ?? ((a.box[1] + a.box[3]) / 2 + (b.box[1] + b.box[3]) / 2) / 2;
   const kx = KM_LON * Math.cos((lat * Math.PI) / 180);
   const km = (p: Pt): Pt => [p[0] * kx, p[1] * KM_LAT];
   const verts = (s: Shape) => [...s.points, ...s.lines.flat(), ...s.polys.flat(2)].map(km);
