@@ -1,9 +1,11 @@
 // 地図の見えている範囲（AOI）でデータを絞る（地図の「表示範囲で絞り込む」）。行の値ではなく四角（経度・緯度）で絞る:
 // 位置の列（形状の WKT・経度と緯度・地域の ID や地名）のあるデータは、範囲に少しでも重なる記録だけ。位置のないデータは、
 // つなぐ列で一番近い、位置のあるデータから（state.ts の aoiFor）。範囲に記録がなければ 0 件（全件に戻さない）。
+// 条件「地域」で選んだ AOI（関心地域・描いた形。IN_AOI と同じ並び）でも、同じしくみで絞る。
 // 範囲に入る記録は、地図を動かすたびにここで 1 回だけ調べ、行の番号を置き場（data.ts）の表に入れる。どのパネルもその表で絞る。
 // DOM なし（単体テストが読む）。
 import { parseShape, shapesIntersect, shapeOf } from "../sql/geo";
+import { aoiTest } from "../sql/aoi";
 import { columnRoles } from "../map/spec";
 
 /** 経度・緯度の四角 [西, 南, 東, 北]。 */
@@ -103,6 +105,27 @@ export function inside(spots: Spots, boxes: Box[]): number[] {
       out.push(i + 1);
       break;
     }
+  }
+  return out;
+}
+
+/** 選んだ AOI（IN_AOI と同じ並びと、まわりの km）に重なる記録の番号。見つからない名前があれば Error。 */
+export function insideAoi(spots: Spots, list: string, km: number): number[] {
+  const hit = aoiTest(list, km);
+  const out: number[] = [];
+  const b = spots.boxes;
+  // 同じ形（地域の列など）は 1 回だけ確かめる
+  const seen = new Map<string, boolean>();
+  for (let i = 0, k = 0; k < b.length; i++, k += 4) {
+    const box: Box = [b[k], b[k + 1], b[k + 2], b[k + 3]];
+    if (box[0] !== box[0]) continue;
+    const wkt = spots.wkts?.[i] ?? null;
+    let on = wkt === null ? undefined : seen.get(wkt);
+    if (on === undefined) {
+      on = hit(box, () => (wkt === null ? { points: [[box[0], box[1]]], lines: [], polys: [], box } : parseShape(wkt)));
+      if (wkt !== null) seen.set(wkt, on);
+    }
+    if (on) out.push(i + 1);
   }
   return out;
 }

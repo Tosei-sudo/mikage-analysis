@@ -1,7 +1,7 @@
 // 「AOI を選択」: 共有の関心地域・管理番号リスト・個人の関心地域と地点・地図で描いた形から、IN_AOI の並びを選ぶ。
 // AoiPicker は選んだものを並べる行（簡易集計・:名前 の値）、AoiInsert は書いてある SQL に IN_AOI を入れるボタン（SQL の画面・ダッシュボードの問い）。
 import { useEffect, useMemo, useState } from "react";
-import { MapPinnedIcon, PencilIcon, PlusIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, MapPinnedIcon, PencilIcon, PlusIcon, XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,12 +12,10 @@ import { aoiTree, itemOfKey, itemText, keyOfItem } from "../../dash/aoi-book";
 import { aoiState, finder, loadAois, own } from "../../dash/aoi-setup";
 import * as masters from "../../dash/masters";
 import { Tree } from "../../dash/TreeSelector";
-import { isWkt, splitAoi } from "../../sql/aoi";
+import { isWkt, listText, splitAoi } from "../../sql/aoi";
 import { aoiSql } from "../../sql/builder";
 import { AoiMap } from "./AoiMap";
 import { type AoiCall, addToWhere, aoiCallAt, insertAt, shapeOf } from "./insert";
-
-export const listText = (items: string[]): string => items.join(", ");
 
 /** 並びの形（地図に重ねる）。 */
 const shapesOf = (items: string[]): string[] => items.flatMap((x) => {
@@ -33,7 +31,7 @@ function Chip({ item, remove, edit }: { item: string; remove: () => void; edit?:
   const bad = typeof hit === "string" ? `見つからない${hit ? `（${hit}）` : ""}` : hit && !hit.wkts.length ? "形なし" : "";
   const label = <>{text.name}{text.kind ? <span className="text-muted-foreground">{text.kind}</span> : null}</>;
   return (
-    <Badge variant="secondary" className={cn("aoiChip h-6 max-w-64 gap-1 pr-0.5 font-normal", bad && "border-destructive text-destructive")} title={bad || (edit ? "押すと地図で直す" : text.name)}>
+    <Badge variant="secondary" className={cn("aoiItem h-6 max-w-64 gap-1 pr-0.5 font-normal", bad && "border-destructive text-destructive")} title={bad || (edit ? "押すと地図で直す" : text.name)}>
       {edit ? <button type="button" className="inline-flex items-center gap-1 hover:underline" onClick={edit}><PencilIcon className="size-3" />{label}</button>
         : <span className="inline-flex min-w-0 gap-1 overflow-hidden text-ellipsis whitespace-nowrap">{label}</span>}
       <Button type="button" variant="ghost" size="icon-xs" className="size-5" aria-label={`${text.name}を外す`} onClick={remove}><XIcon /></Button>
@@ -130,6 +128,40 @@ export function AoiValue({ value, onChange, name }: { value: string; onChange: (
         </PopoverContent>
       </Popover>
       {map ? <MapFor items={items} at={map.at} close={() => setMap(null)} done={(next) => { setMap(null); set(next); }} /> : null}
+    </>
+  );
+}
+
+/** ダッシュボードの条件「地域」の「位置」: パネルの中に木と km（compact は 1 つのボタンから開く: 上の欄）。 */
+export function AoiChooser({ items, km, label, name, compact, onChange }: {
+  items: string[]; km: string; label: string; name: string; compact: boolean; onChange: (items: string[], km: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [map, setMap] = useState<{ at: number | null } | null>(null);
+  // km は打ち終えてから（Enter・欄を離れたとき）
+  const [far, setFar] = useState(km);
+  useEffect(() => setFar(km), [km]);
+  const apply = () => { if (far !== km && !(Number(far) < 0)) onChange(items, far); };
+  const body = (
+    <>
+      {items.length ? <div className="flex flex-wrap gap-1"><Chips items={items} set={(next) => onChange(next, far)} edit={(at) => { setOpen(false); setMap({ at }); }} /></div> : null}
+      <AoiList items={items} set={(next) => onChange(next, far)} draw={() => { setOpen(false); setMap({ at: null }); }} />
+      {items.length ? <form onSubmit={(e) => { e.preventDefault(); apply(); }} onBlur={apply}><KmField km={far} set={setFar} /></form> : null}
+    </>
+  );
+  return (
+    <>
+      {compact ? (
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>
+            <Button variant="outline" size="xs" className="treePick max-w-64 justify-between" aria-label={name}>
+              <span className="overflow-hidden text-ellipsis whitespace-nowrap">{label}</span><ChevronDownIcon />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="aoiList flex max-h-[28rem] w-96 flex-col gap-1.5 p-2">{body}</PopoverContent>
+        </Popover>
+      ) : body}
+      {map ? <MapFor items={items} at={map.at} close={() => setMap(null)} done={(next) => { setMap(null); onChange(next, far); }} /> : null}
     </>
   );
 }

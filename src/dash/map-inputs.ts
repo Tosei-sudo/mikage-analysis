@@ -164,7 +164,7 @@ export function useMapInputs(p: Panel, a: Answer, r?: st.PanelResult) {
   const dataKey = [String(r?.base?.at ?? a.at), ...layers.map(({ lp }) => { const x = results[lp.id]; return String(x?.base?.at ?? x?.answer?.at ?? ""); })].join("|");
   // ほかのパネルで選んだら寄せて光らせる（選びが消えたら全体に戻す）
   const mine = new Set(groupPanels.map((g) => g.id));
-  const othersKey = sels.filter((x) => !mine.has(x.panel)).map((x) => x.where).join("|");
+  const othersKey = sels.filter((x) => !mine.has(x.panel)).map((x) => (x.zone ? JSON.stringify(x.zone) : x.where)).join("|");
   const rowsAll = a.rows.length + layers.reduce((n, { lp }) => n + (results[lp.id]?.answer?.rows.length ?? 0), 0);
   // 重ねたレイヤーの読めなかった理由・位置の列なし
   const layerNotes = layers.flatMap(({ l, i, lp }, k) => {

@@ -249,7 +249,7 @@ export interface SelectorSpec {
   look?: TreeLook;
   /** 基礎情報の分類・衛星を、データにないもの（件数 0）も出す。 */
   all?: boolean;
-  /** 地域: 列の中身（id・oid・name・shape）。チーム・人: team・person。イベント: 絞り方（link・period・either）。 */
+  /** 地域: 列の中身（id・oid・name・shape。aoi は列でなく位置で、位置のあるすべてのデータを絞る）。チーム・人: team・person。イベント: 絞り方（link・period・either）。 */
   by?: string;
   /** 地域の木の分け方（parent・category）。 */
   group?: string;
@@ -897,7 +897,7 @@ function selectorOf(v: unknown): SelectorSpec {
     const member = mode === "taxonomy" || (mode === "org" && v.by === "holding") ? str(v.member, "", 200) : "";
     const memberName = member ? str(v.memberName, "", 200) : "";
     const one = (x: unknown, keys: string[]) => (typeof x === "string" && keys.includes(x) ? x : keys[0]);
-    const extra = mode === "area" ? { by: one(v.by, ["id", "oid", "name", "shape"]), group: one(v.group, ["parent", "category"]) }
+    const extra = mode === "area" ? { by: one(v.by, ["id", "oid", "name", "shape", "aoi"]), group: one(v.group, ["parent", "category"]) }
       : mode === "team" ? { by: one(v.by, ["team", "person"]) }
         : mode === "org" ? { by: one(v.by, ["org", "holding"]) }
         : mode === "event" ? {
@@ -1082,10 +1082,13 @@ export function builtPanel(p: Panel): Panel {
   };
 }
 
+/** 条件「地域」の「位置」（値は IN_AOI と同じ並び、まわりの km は lo。位置のあるすべてのデータを絞る）か。 */
+export const isAoiSelector = (s: SelectorSpec | null | undefined): boolean => s?.mode === "area" && s.by === "aoi";
+
 /** 条件のパネルの候補・範囲を読む SQL（データの名前の表に。columns: データの列。撮像依頼の衛星の並びはシリーズ・種別の列も見る）。 */
 export function selectorSql(data: string, s: SelectorSpec, columns: string[] = []): string {
   const t = quoteName(data);
-  if (!s.column) return "";
+  if (!s.column || isAoiSelector(s)) return "";
   const c = quoteName(s.column);
   if (s.mode === "list") return `SELECT ${c}, COUNT(*) AS "件数" FROM ${t} GROUP BY 1 ORDER BY 1`;
   // 分類のツリー: 種別と個体ごとの件数（個体の名前は名前の列から）。衛星: 値ごとの件数

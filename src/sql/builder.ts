@@ -2,6 +2,7 @@
 import { TABLES } from "../core/schema.js";
 import { AnalysisError } from "./engine";
 import type { Table } from "./esri-read";
+import { listText } from "./aoi";
 import { quoteName, sqlQuote } from "./text";
 import { type TimeBin, binLabel, binOrder, binSql, isTimeBin } from "./bins";
 
@@ -199,7 +200,7 @@ export function figureName(f: Figure): string {
 export function aoiSql(shape: string, items: string[], km = ""): string {
   const far = km.trim() ? Number(km) : 0;
   if (!Number.isFinite(far) || far < 0) throw new AnalysisError("AOI の「周り」は 0 以上の数（km）で入力");
-  return `IN_AOI(${shape}, ${sqlQuote(items.join(", "))}${far ? `, ${far}` : ""})`;
+  return `IN_AOI(${shape}, ${sqlQuote(listText(items))}${far ? `, ${far}` : ""})`;
 }
 
 /** 条件: 書いた WHERE と、AOI。 */

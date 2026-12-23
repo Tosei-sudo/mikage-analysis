@@ -22,7 +22,16 @@ let loader: (() => Promise<void>) | null = null;
 export function setAoiFinder(f: AoiFinder | null): void {
   finder = f;
   kept.clear();
+  version++;
+  for (const run of listeners) run();
 }
+
+let version = 0;
+/** 名前の引き方が変わるたびに増える（IN_AOI の答えを覚えているところの目印）。 */
+export const aoiVersion = (): number => version;
+const listeners: (() => void)[] = [];
+/** 名前の引き方が変わったら呼ぶ（形を覚えているところが調べ直す）。 */
+export const onAoi = (run: () => void): void => { listeners.push(run); };
 
 /** 関心地域の読み方（ページの始めに 1 回。読んだら setAoiFinder を呼ぶもの）。 */
 export function setAoiLoader(f: (() => Promise<void>) | null): void {
@@ -49,6 +58,8 @@ export function splitAoi(list: string): string[] {
   }
   return [...out, now].map((x) => x.trim()).filter(Boolean);
 }
+
+export const listText = (items: string[]): string => items.join(", ");
 
 interface Target { shape: Shape; lat: number; box: Box }
 interface Aoi { labels: string[]; targets: Target[] }
@@ -109,6 +120,21 @@ export function kmOf(v: unknown): number {
   return km;
 }
 
+/** AOI の並びに重なるかを確かめる関数（外接の四角と、要るときだけ読む形で）。見つからない名前があれば Error。 */
+export function aoiTest(list: string, km = 0): (box: Box, shape: () => Shape | null) => boolean {
+  const { targets } = aoiOf(list, km);
+  return ([w, s, e, n], shape) => {
+    let own: Shape | null | undefined;
+    for (const t of targets) {
+      if (w > t.box[2] || e < t.box[0] || s > t.box[3] || n < t.box[1]) continue;
+      if (own === undefined) own = shape();
+      if (!own) return false;
+      if (km ? shapesDistanceKm(own, t.shape, t.lat) <= km : shapesIntersect(own, t.shape)) return true;
+    }
+    return false;
+  };
+}
+
 /** SQL の IN_AOI。 */
 export function inAoi(...args: unknown[]): number | null {
   const [a, b, c, d] = args;
@@ -117,21 +143,14 @@ export function inAoi(...args: unknown[]): number | null {
   if (list === null || list === undefined) return null;
   const text = String(list).trim();
   if (!text) return 1;
-  const aoi = aoiOf(text, kmOf(km));
+  const hit = aoiTest(text, kmOf(km));
   let shape: Shape | null;
   if (lonlat) {
     if (a === null || b === null || a === "" || b === "") return null;
     const [x, y] = [Number(a), Number(b)];
     shape = Number.isFinite(x) && Number.isFinite(y) ? { points: [[x, y]], lines: [], polys: [], box: [x, y, x, y] } : null;
   } else shape = typeof a === "string" ? shapeOf(a) : null;
-  if (!shape) return null;
-  const [w, s, e, n] = shape.box;
-  const far = kmOf(km);
-  for (const t of aoi.targets) {
-    if (w > t.box[2] || e < t.box[0] || s > t.box[3] || n < t.box[1]) continue;
-    if (far ? shapesDistanceKm(shape, t.shape, t.lat) <= far : shapesIntersect(shape, t.shape)) return 1;
-  }
-  return 0;
+  return shape ? Number(hit(shape.box as Box, () => shape)) : null;
 }
 
 /** SQLite に IN_AOI を足す（関心地域は読み直すことがあるので、同じ引数でも毎回）。 */
@@ -200,6 +219,12 @@ export function namesAoi(sql: string, values: Record<string, unknown> = {}): boo
 
 /** IN_AOI の AOI の名前を引く前に、関心地域を読むのを待つか（aoiReady が読み終えたら false）。 */
 export const aoiWaits = (sql: string, values: Record<string, unknown> = {}): boolean => loader !== null && finder === null && namesAoi(sql, values);
+
+/** SQL でない並び（ダッシュボードの条件「地域」）: 関心地域を読むのを待つか・読む。 */
+export const listWaits = (list: string): boolean => loader !== null && finder === null && splitAoi(list).some((x) => !isWkt(x));
+export async function listReady(): Promise<void> {
+  if (loader) await loader();
+}
 
 /** IN_AOI を使う文なら、関心地域を先に読んでおく（SQL の関数は待てない）。 */
 export async function aoiReady(sql: string, values: Record<string, unknown> = {}): Promise<void> {

@@ -25,7 +25,7 @@ import {
 import { type BoardLook, type PanelLook, lookOf, withPreset } from "./look";
 import { isObsData } from "./obs";
 import type { KeptQuery } from "../sql/plan";
-import { isEmpty, selectorFromText, selectorKey, rangeOf, selectorLabel, selectorText, selectorValues, selectorWhere, selectorWithin } from "./selector";
+import { isEmpty, selectorFromText, selectorKey, rangeOf, selectorLabel, selectorText, selectorValues, selectorWhere, selectorWithin, selectorZone } from "./selector";
 import { isPeriod, periodLabel, periodRange, periodWhere } from "./period";
 import { CAL_PRESETS, type PresetMade, newCalendar, presetOf, presetText } from "./calendar";
 import { type Metric, expandMetrics, metricsFor, renameMetric } from "./metrics";
@@ -46,7 +46,7 @@ import { ensureWebMaps, webMapsReady } from "./webmaps";
 import type { WebMapRef } from "./webmap";
 import { me, setMe } from "./places";
 import { usesReach } from "../orbit/reach";
-import { aoiParams, aoiReady, aoiWaits } from "../sql/aoi";
+import { aoiParams, aoiReady, aoiVersion, aoiWaits, listReady, listWaits, onAoi, usesAoi } from "../sql/aoi";
 import { cloudMisses, usesClouds } from "../orbit/cloud-point";
 import { DEFAULT_SKY, type SkyStep, usesSky } from "../icons/sky";
 import type { AreaShapes } from "../map/build";
@@ -190,7 +190,7 @@ export const readOnly = computed(() => listing.value?.readOnly ?? true);
 export const canEdit = computed(() => !readOnly.value && Boolean(item.value) && (item.value!.id === "" || item.value!.mine));
 export const params = computed(() => paramsOf(layout.value.panels, layout.value.params));
 /** IN_AOI の並びに使う :名前（値の横に「AOI を選択」）。 */
-export const aoiNames = computed(() => [...new Set(withLayers(layout.value.panels).flatMap((p) => (p.lang === "sql" || p.data ? aoiParams(p.text).list : [])))]);
+export const aoiNames = computed(() => [...new Set([...layout.value.data, ...withLayers(layout.value.panels)].flatMap((x) => (usesAoi(x.text) ? aoiParams(x.text).list : [])))]);
 
 // ---- 一覧 -----------------------------------------------------------------------------------------
 
@@ -560,6 +560,8 @@ function selectorSelection(p: Panel, v: SelValue | null): Selection | null {
   const s = p.selector;
   if (!s || s.param || !p.data || isEmpty(v)) return null;
   const m = { ...masters.context(), columns: store.columns(p.data), time: timeColumnOf(p.data) };
+  const zone = selectorZone(s, v);
+  if (zone) return { panel: p.id, data: p.data, dims: [], tuples: [], where: "", label: selectorLabel(s, v, m, p.title), pick: v!, zone };
   const where = selectorWhere(s, v, Date.now(), m);
   const within = selectorWithin(s, v, m);
   return where ? { panel: p.id, data: p.data, dims: [s.column], tuples: [], where, label: selectorLabel(s, v, m, p.title), pick: v!, ...(within ? { within } : {}) } : null;
@@ -858,7 +860,7 @@ function fullAnswer(p: Panel, vals: Record<string, string>): sql.Answer {
   const periodConds = periodFor(p);
   const span = JSON.stringify(store.names().map((n) => periodConds(n)));
   const text = panelText(p);
-  const sig = `${store.version}|${text}|${JSON.stringify(vals)}|${span}`;
+  const sig = `${store.version}|${text}|${JSON.stringify(vals)}|${span}|${usesAoi(text) ? aoiVersion() : ""}`;
   const had = full.get(p.id);
   if (had?.sig === sig) return had.answer;
   const t = store.run(text, vals, periodConds);
@@ -877,23 +879,25 @@ function marksOf(a: sql.Answer, own: Selection | undefined): Set<number> {
   return out;
 }
 
-/** パネル p のデータを絞る条件: ほかのパネルの選択（except のパネルのものは除く）と、地図の見えている範囲。 */
+/** パネル p のデータを絞る条件: ほかのパネルの選択（except のパネルのものは除く）と、範囲（地図の見えている範囲・条件「地域」の「位置」）。 */
 function pickedConds(p: Panel, except: string | null, base: (n: string) => string[]): (n: string) => string[] {
-  const sels = selections.peek();
+  const sels = selections.peek().filter((x) => !x.zone);
+  const zones = selections.peek().filter((x) => x.zone && x.panel !== except).map((x) => x.panel);
   const links = layout.peek().links;
   const table = (n: string) => store.table(n);
   const conds = (n: string, from: Selection[], always: (n: string) => string[]) => condsFor(n, from, links, except, table, new Set([n]), always, columnsOf);
   // 範囲を決めている地図とそのレイヤーは、範囲では絞らない（動かした先の記録も見えるように）
   const a = aoi.peek();
-  if (!a || ofPanel(p.id, a.panel)) return (n) => conds(n, sels, base);
-  const own = (n: string) => { const c = store.aoiCond(n); return c ? [c] : []; };
+  const seen = a && !ofPanel(p.id, a.panel);
+  if (!seen && !zones.length) return (n) => conds(n, sels, base);
+  const own = (n: string) => [...(seen ? [store.aoiCond(n)] : []), ...zones.map((z) => store.zoneCond(n, z))].filter(Boolean);
   return (n) => {
     // つないだ相手の選択は、相手の範囲の中の記録で
     const out = conds(n, sels, (x) => [...base(x), ...own(x)]);
     if (own(n).length) return [...out, ...own(n)];
     // 位置のないデータ: つなぐ列で一番近い、位置のあるデータの範囲の中の記録につながるもの
     const near = nearestLinked(n, links, (x) => store.has(x) && own(x).length > 0);
-    return near ? [...out, ...conds(n, [{ panel: "", data: near, dims: [], tuples: [], where: own(near)[0], label: "" }], base)] : out;
+    return near ? [...out, ...conds(n, [{ panel: "", data: near, dims: [], tuples: [], where: own(near).join(" AND "), label: "" }], base)] : out;
   };
 }
 
@@ -960,6 +964,8 @@ export function relink(ids?: string[], keepAt = false): void {
   // 期間を広げたなどで、読んだ範囲では足りないデータは読み直す（読めたらここへ戻る）
   const short = lacking();
   if (short.length) loadData(short);
+  // 条件「地域」の「位置」: 関心地域を読んでから絞る（読めたら onAoi で問い直す）
+  const zoneWait = syncZones();
   const want = ids ? new Set(ids) : null;
   const next = { ...results.peek() };
   const waiting: string[] = [];
@@ -971,6 +977,10 @@ export function relink(ids?: string[], keepAt = false): void {
     }
     const was = next[p.id];
     // IN_AOI: 関心地域を読んでから
+    if (zoneWait && p.link !== "none") {
+      next[p.id] = { ...was, state: "running" };
+      continue;
+    }
     if (aoiWaits(p.text, values.peek())) {
       waiting.push(p.id);
       next[p.id] = { ...was, state: "running" };
@@ -1160,10 +1170,44 @@ function areaWkt(): AreaWkt | null {
   return areaWkts.get;
 }
 
+/** 置き場に渡した「位置」の条件（パネルの id → 渡したときの並び・km・関心地域の版）。 */
+const zoneSigs = new Map<string, string>();
+/** 条件「地域」の「位置」を置き場に渡す（変わったものだけ調べ直す）。関心地域を読むのを待つなら true。 */
+function syncZones(): boolean {
+  const sels = selections.peek().filter((x) => x.zone);
+  if (sels.some((x) => listWaits(x.zone!.list))) {
+    void listReady();
+    return true;
+  }
+  if (sels.length) needAreas();
+  for (const id of [...zoneSigs.keys()]) if (!sels.some((x) => x.panel === id)) {
+    zoneSigs.delete(id);
+    store.setZone(id, null);
+  }
+  for (const x of sels) {
+    const sig = `${dataEpoch}|${aoiVersion()}|${JSON.stringify(x.zone)}`;
+    if (zoneSigs.get(x.panel) === sig) continue;
+    zoneSigs.set(x.panel, sig);
+    store.setZone(x.panel, x.zone!, areaWkt());
+  }
+  return false;
+}
+// 関心地域を読んだ・読み直した: 「位置」の条件と、IN_AOI を使うデータのパネルを問い直す
+onAoi(() => {
+  if (!layout.peek().data.length) return;
+  const uses = withLayers(layout.peek().panels).some((p) => p.data && usesAoi(panelText(p)));
+  if (uses || selections.peek().some((x) => x.zone)) relink();
+});
+
+/** 地域の ID・地名だけで位置が決まるデータがあれば、地域の形を読む（読めたら渡し直して問い直す）。 */
+function needAreas(): void {
+  if (!ms.areaShapes.peek() && store.needsAreas()) void ms.loadAreas().then(() => { if (ms.areaShapes.peek() && syncAoi()) relink(); });
+}
+
 /** 置き場に今の範囲を渡す（どれかのデータで入る記録が変わったら true）。 */
 function syncAoi(): boolean {
   const box = aoi.peek()?.box;
-  if (box && !ms.areaShapes.peek() && store.needsAreas()) void ms.loadAreas().then(() => { if (ms.areaShapes.peek() && syncAoi()) relink(); });
+  if (box) needAreas();
   return store.setAoi(box ? splitBox(box) : null, areaWkt());
 }
 
