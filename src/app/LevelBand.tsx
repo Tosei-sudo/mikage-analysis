@@ -1,0 +1,52 @@
+// 機密区分の帯と印（MIKAGE の地図の上の帯・状態の欄の印と同じ見た目: 区分の色に、名前と取扱い）。印のない区分・設定なしは何も出ない。
+// 帯は、画面の一番上（全画面のダッシュボードでは、その中の一番上）に出る。
+import { computed } from "@preact/signals-react";
+import { graphUsed } from "@/core/data.js";
+import { type Level, highest, inkOn, levelOf, screenLevel, shown } from "@/core/classification";
+import { boardLevel } from "@/dash/used";
+import * as dash from "@/dash/state";
+import { graphTick } from "@/ui/graph/state";
+import { usedOnMap } from "@/ui/map/state";
+import * as sql from "@/ui/sql/state";
+import { currentView } from "@/ui/views";
+import { cn } from "@/lib/utils";
+
+/**
+ * 今の画面の区分: どの表も開ける画面は設定にある区分のうちいちばん高いもの（出している結果・レイヤー・点に、それより高い
+ * 1 件があれば上がる）。開いているダッシュボードは、そのダッシュボードが使う表から。
+ */
+export const viewLevel = computed<Level | null>(() => {
+  switch (currentView.value) {
+    case "graph":
+      void graphTick.value; // S は signal ではない: 読んだら描き直す合図で
+      return highest([screenLevel.value, levelOf(graphUsed())]);
+    case "sql":
+      return highest([screenLevel.value, levelOf(sql.result.value?.used)]);
+    case "map":
+      return highest([screenLevel.value, levelOf(usedOnMap())]);
+    case "dashboard":
+      return dash.item.value ? boardLevel.value : screenLevel.value;
+    default:
+      return screenLevel.value;
+  }
+});
+
+export function LevelBand({ level, className }: { level: Level | null; className?: string }) {
+  if (!shown(level)) return null;
+  return (
+    <div role="note" aria-label="機密区分" data-level={level.name} className={cn("levelBand flex shrink-0 items-center justify-center gap-3.5 px-4 py-0.5 text-[13px] leading-5", className)}
+      style={{ backgroundColor: level.color, color: inkOn(level) }}>
+      <b className="whitespace-nowrap">{level.name}</b>
+      {level.note ? <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{level.note}</span> : null}
+    </div>
+  );
+}
+
+/** 題・一覧の横の小さな印。 */
+export function LevelMark({ level, className }: { level: Level | null | undefined; className?: string }) {
+  if (!shown(level)) return null;
+  return (
+    <span className={cn("levelMark inline-block shrink-0 rounded-[3px] px-1.5 text-[11px] leading-[18px] font-bold whitespace-nowrap", className)} title={`機密区分: ${level.name}${level.note ? `（${level.note}）` : ""}`}
+      style={{ backgroundColor: level.color, color: inkOn(level) }}>{level.name}</span>
+  );
+}

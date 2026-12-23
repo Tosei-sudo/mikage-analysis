@@ -5,6 +5,7 @@ import { computed, signal } from "@preact/signals-react";
 import { servedByMikage } from "../core/mikage";
 import { type Level, NOTHING, type Used, current, highest, levelNamed, levelOf, shown, usedAll, usedTables } from "../core/classification";
 import type { Source } from "../export/save";
+import SCHEMA from "../schema/mikage-schema.json";
 import { referenced } from "../sql/text";
 import * as sql from "../ui/sql/state";
 import * as api from "./api";
@@ -55,6 +56,15 @@ export const boardRaised = computed(() => raisedBy(st.layout.value));
 /** 使う表だけから決まる区分（作成者はこれより上げるだけ）。 */
 export const boardOwnLevel = computed(() => levelOf(boardUsed.value));
 export const boardLevel = computed(() => highest([boardOwnLevel.value, boardRaised.value]));
+
+const TITLES = SCHEMA.tables as unknown as Record<string, { title: string }>;
+/** どの表でその区分になったか（高い区分から。表は題名で）。 */
+export const boardReasons = computed<[Level, string[]][]>(() => {
+  const title = (name: string) => sql.tables.value.find((t) => t.name === name)?.title || TITLES[name]?.title || name;
+  const out = new Map<Level, string[]>();
+  for (const [name, x] of boardUsed.value) if (x) out.set(x, [...(out.get(x) ?? []), title(name)]);
+  return [...out].sort((a, b) => b[0].rank - a[0].rank);
+});
 
 /** ダッシュボード全体・パネル 1 つを保存・コピーするとき。 */
 export const boardSource = (): Source => ({ what: "web-dashboard", used: boardUsed.peek(), raised: boardRaised.peek() });

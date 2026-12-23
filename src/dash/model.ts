@@ -1428,6 +1428,7 @@ export function layoutValue(l: Layout): Layout {
     ...(l.alerts?.length ? { alerts: l.alerts.filter((a) => l.panels.some((p) => p.id === a.panel)) } : {}),
     ...(l.timebar ? { timebar: l.timebar } : {}), ...(l.use ? { use: l.use } : {}),
     ...(l.webMaps?.length ? { webMaps: l.webMaps } : {}), ...(skyStepsOf(l.sky) ? { sky: skyStepsOf(l.sky) } : {}),
+    ...(l.level ? { level: l.level } : {}),
   };
 }
 

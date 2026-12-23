@@ -81,7 +81,7 @@ function listChanges(what: string, before: { name: string }[] = [], after: { nam
 }
 
 /** 構成の項目のうち、下で自分の文にするもの（ほかの項目が違えば「設定を変更」）。 */
-const TOLD = new Set<string>(["format", "version", "panels", "data", "links", "params", "refresh", "height", "size", "look", "theme", "splash", "period", "bookmarks", "metrics", "alerts", "timebar", "use", "webMaps", "sky"]);
+const TOLD = new Set<string>(["format", "version", "panels", "data", "links", "params", "refresh", "height", "size", "look", "theme", "splash", "period", "bookmarks", "metrics", "alerts", "timebar", "use", "webMaps", "sky", "level"]);
 
 /** 前の版（なければ新しいダッシュボード）との違いの文。 */
 export function describeChanges(before: Version | null, after: Version): string[] {
@@ -114,6 +114,7 @@ export function describeChanges(before: Version | null, after: Version): string[
   put("use", `使い方を「${labelIn(DASH_USES, b.use)}」に`);
   put("webMaps", "重ねる Web マップを変更");
   put("sky", "天気アイコンの段を変更");
+  put("level", b.level ? `機密区分を「${b.level}」に上げた` : "機密区分を使う表のとおりに");
   if ([...new Set([...Object.keys(a), ...Object.keys(b)])].some((k) => !TOLD.has(k) && !same(a[k as keyof Layout], b[k as keyof Layout]))) out.push("設定を変更");
   return out.length ? out : ["変更なし（保存のみ）"];
 }
