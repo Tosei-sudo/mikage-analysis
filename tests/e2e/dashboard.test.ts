@@ -223,7 +223,7 @@ function style(r) {
     await page.waitForFunction(() => !(window as unknown as Win).__analysis.dash.editing.value);
   });
 
-  it("ほかの画面で先に保存されていれば、上書きしない（E301）。「複製」で自分のものに", async () => {
+  it("ほかの画面で先に保存されていれば、上書きせずに合わせる窓を開く。「複製」で自分のものに", async () => {
     const p2 = await browser.newPage({ viewport: { width: 1300, height: 900 } });
     try {
       await p2.goto(`${url}#dashboard/${id}`);
@@ -236,8 +236,11 @@ function style(r) {
       await page.waitForFunction(() => !(window as unknown as Win).__analysis.dash.editing.value);
       await p2.evaluate(() => { const d = (window as unknown as Win).__analysis.dash; d.setItemProps({ description: "B が変更" }); });
       await p2.click("#dashSave");
-      await p2.waitForSelector("#status .msg.bad", { timeout: 30_000 });
-      expect(await p2.textContent("#status .msg.bad")).toContain("保存に失敗: ほかの人が先に変更［E301］");
+      // 同じところ（説明）を両方で変えた: どちらかを選ぶ窓（合わせ方は dash-together.test.ts）
+      await p2.waitForSelector("#dashMerge", { timeout: 30_000 });
+      expect(await p2.textContent("#dashMerge")).toContain("A が変更");
+      await p2.click("#dashMerge button:has-text('編集に戻る')");
+      expect(await p2.evaluate(async (x) => ((await (await fetch(`mikage/dashboards/one?id=${x}`)).json()) as { item: { description: string } }).item.description, id)).toBe("A が変更");
       expect(await p2.evaluate(() => (window as unknown as Win).__analysis.dash.editing.value)).toBe(true);
     } finally {
       await p2.close();

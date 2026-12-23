@@ -4807,6 +4807,46 @@
      "type": "TEXT",
      "role": "members",
      "length": 4000
+    },
+    {
+     "name": "PUBLISH_MODE",
+     "alias": "公開の仕方",
+     "type": "TEXT",
+     "role": "mode",
+     "length": 16
+    },
+    {
+     "name": "ASKED_BY",
+     "alias": "公開を申請した人",
+     "type": "TEXT",
+     "role": "askedBy",
+     "length": 255
+    },
+    {
+     "name": "ASKED_AT",
+     "alias": "公開の申請日時",
+     "type": "DATE",
+     "role": "askedAt"
+    },
+    {
+     "name": "RETURNED_BY",
+     "alias": "差し戻した人",
+     "type": "TEXT",
+     "role": "returnedBy",
+     "length": 255
+    },
+    {
+     "name": "RETURNED_AT",
+     "alias": "差し戻し日時",
+     "type": "DATE",
+     "role": "returnedAt"
+    },
+    {
+     "name": "REVIEW_NOTE",
+     "alias": "申請のメモ・差し戻しの理由",
+     "type": "TEXT",
+     "role": "note",
+     "length": 1000
     }
    ]
   },
@@ -5144,6 +5184,13 @@
      "alias": "保存した日時",
      "type": "DATE",
      "role": "at"
+    },
+    {
+     "name": "APPROVED_BY",
+     "alias": "承認した人",
+     "type": "TEXT",
+     "role": "approved",
+     "length": 255
     }
    ]
   },
@@ -5255,6 +5302,48 @@
      "alias": "保存した日時",
      "type": "DATE",
      "role": "at"
+    }
+   ]
+  },
+  "TBL_DASHBOARD_EDITING": {
+   "title": "ダッシュボードの編集中の人",
+   "geometry": null,
+   "setting": "dashboardEditing",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "EDITING_ID",
+     "alias": "編集中の画面のID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "DASHBOARD_ID",
+     "alias": "ダッシュボードID",
+     "type": "TEXT",
+     "role": "dashboard",
+     "length": 64
+    },
+    {
+     "name": "EDIT_USER",
+     "alias": "編集中の人",
+     "type": "TEXT",
+     "role": "user",
+     "length": 255
+    },
+    {
+     "name": "STARTED_AT",
+     "alias": "編集を始めた日時",
+     "type": "DATE",
+     "role": "since"
+    },
+    {
+     "name": "SEEN_AT",
+     "alias": "最後に確かめた日時",
+     "type": "DATE",
+     "role": "seen"
     }
    ]
   }

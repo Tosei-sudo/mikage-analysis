@@ -6,11 +6,13 @@ import { currentView } from "../ui/views";
 import * as api from "./api";
 import { type Comment, type Thread, markOf, openCounts, threadsOf, viewStateOf } from "./comments";
 import type { Panel } from "./model";
+import { homeId } from "./review";
 import type { Past } from "./revisions";
 import * as st from "./state";
 
+export type Pane = "" | "comments" | "history" | "review";
 /** 右の欄（1 度に 1 つ）。 */
-export const pane = signal<"" | "comments" | "history">("");
+export const pane = signal<Pane>("");
 /** コメントの欄で見ているところ（null は全部、"" は画面全体、ほかはパネルの id）。 */
 export const place = signal<string | null>(null);
 /** 対応済みも出す。 */
@@ -23,20 +25,26 @@ export const historyError = signal("");
 /** 書き込みの答えを待っている（もう一度押しても頼まない）。 */
 export const busy = signal(false);
 
-const itemId = computed(() => st.item.value?.id ?? "");
+/** 公開中の ID（コメントは、確認用で書いてもダッシュボードのもの。公開しても残る）。 */
+const itemId = computed(() => (st.item.value ? homeId(st.item.value) : ""));
+/** 開いているものの ID（変更履歴は、公開中と確認用で別）。 */
+const versionsOf = computed(() => st.item.value?.id ?? "");
 /** コメントを出すか（表があり、保存してあるダッシュボードで、大画面用でない）。 */
 export const talking = computed(() => Boolean(itemId.value && !st.readOnly.value && st.listing.value?.comments && st.layout.value.use !== "wall"));
 /** 変更履歴を出すか（編集中は出さない）。 */
 export const tracking = computed(() => Boolean(itemId.value && !st.readOnly.value && st.listing.value?.revisions && !st.editing.value));
+/** 公開前の確認用を見ているか（公開中との違い・点検を出せる）。 */
+export const reviewing = computed(() => Boolean(st.item.value?.draftOf && st.item.value.revision > 0 && !st.editing.value && !st.viewing.value));
 /** いま出す欄。 */
-export const shownPane = computed(() => (pane.value === "comments" && talking.value && !(st.editing.value && st.lookOpen.value) ? "comments" : pane.value === "history" && tracking.value ? "history" : ""));
+export const shownPane = computed((): Pane => (pane.value === "comments" && talking.value && !(st.editing.value && st.lookOpen.value) ? "comments"
+  : pane.value === "history" && tracking.value ? "history" : pane.value === "review" && reviewing.value ? "review" : ""));
 
 export const threads = computed<Thread[]>(() => threadsOf(comments.value ?? []));
 /** 未対応の数（パネルごと。"" は画面全体）。 */
 export const counts = computed(() => openCounts(threads.value));
 
 /** 欄を開く・閉じる（編集中の「大きさと見た目」の欄と入れ替わる）。 */
-export function openPane(which: "" | "comments" | "history", at: string | null = null): void {
+export function openPane(which: Pane, at: string | null = null): void {
   if (which === "comments") {
     st.lookOpen.value = false;
     place.value = at;
@@ -69,11 +77,11 @@ async function loadComments(id: string): Promise<void> {
 async function loadHistory(id: string): Promise<void> {
   try {
     const got = await api.revisions(id);
-    if (itemId.peek() !== id) return;
+    if (versionsOf.peek() !== id) return;
     history.value = got;
     historyError.value = "";
   } catch (e) {
-    if (itemId.peek() === id) historyError.value = (e as Error).message;
+    if (versionsOf.peek() === id) historyError.value = (e as Error).message;
   }
 }
 
@@ -82,10 +90,14 @@ effect(() => {
   void itemId.value;
   comments.value = null;
   commentsError.value = "";
-  history.value = null;
-  historyError.value = "";
   place.value = null;
   pane.value = "";
+});
+// 公開中と確認用を切り替えたら、変更履歴だけ読み直す
+effect(() => {
+  void versionsOf.value;
+  history.value = null;
+  historyError.value = "";
 });
 // 開いたとき・全部を読み直したとき（「更新」・自動更新・つなぎ直したとき）
 let due = false;
@@ -109,7 +121,7 @@ effect(() => {
 });
 // 変更履歴: 欄を開いたときと、保存で版が進んだとき
 effect(() => {
-  if (shownPane.value === "history" && st.item.value) void loadHistory(itemId.value);
+  if (shownPane.value === "history" && st.item.value) void loadHistory(versionsOf.value);
 });
 
 // ---- 書く ------------------------------------------------------------------------------------------

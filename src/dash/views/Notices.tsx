@@ -12,17 +12,18 @@ import { esri } from "../../core/esri.js";
 import { store } from "../../core/util.js";
 import { clockText, dayText } from "../../core/zone";
 import * as sql from "../../ui/sql/state";
+import { homeId } from "../review";
 import * as st from "../state";
 import { openTalk } from "../talk-state";
 import {
   NOTICE_DAYS, NOTICE_EVERY, NOTICE_LABEL, NOTICE_SOURCES, PER_TABLE, type Notice, type NoticeKind, dayLabel, inListed, isNew, mergeNotices,
-  noticeKindOf, noticeOf, noticeOpts, noticeWhere, seenKey, timeColumn,
+  noticeKindOf, noticeOf, noticeOpts, noticeWhere, publishNotices, seenKey, timeColumn,
 } from "../notices";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
 
 const TONE: Record<NoticeKind, string> = {
   alert: "bg-destructive text-white", building: "bg-violet-600 text-white", approval: "bg-sky-600 text-white", shot: "bg-amber-500 text-white", image: "bg-emerald-600 text-white",
-  comment: "bg-indigo-600 text-white",
+  comment: "bg-indigo-600 text-white", publish: "bg-teal-700 text-white",
 };
 const AT_ONCE = 3;
 const DAY = 86_400_000;
@@ -35,6 +36,8 @@ export function NoticesView({ p, opts, wall }: ViewProps) {
     // コメントは手元のダッシュボードだけ（大画面用には出さない）
     return kind && o.kinds.includes(kind) && !(wall && kind === "comment") ? [{ t, kind }] : [];
   }), [list, o.kinds.join(","), wall]);
+  // 公開の申請・差し戻しは、ダッシュボードの一覧から（コメントと同じく、手元のダッシュボードだけ）
+  const publishes = o.kinds.includes("publish") && !wall && st.listing.value?.reviews === true;
   const [found, setFound] = useState<Record<string, Notice[]>>({});
   const [failed, setFailed] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -55,6 +58,7 @@ export function NoticesView({ p, opts, wall }: ViewProps) {
       setBusy(true);
       const from = Date.now() - o.days * DAY;
       const queue = [...sources];
+      if (publishes && !st.listBusy.peek()) void st.loadList();
       const work = async () => {
         for (let s = queue.shift(); s && !stop; s = queue.shift()) {
           const { t, kind } = s;
@@ -85,15 +89,16 @@ export function NoticesView({ p, opts, wall }: ViewProps) {
     };
     void once();
     return () => { stop = true; window.clearTimeout(timer); running.current = false; };
-  }, [key, o.days, o.every, round]);
+  }, [key, o.days, o.every, round, publishes]);
 
   // 最後に見た時刻（ダッシュボードとパネルごと。表示の好み）
-  const dash = st.item.value?.id ?? "";
+  const dash = st.item.value ? homeId(st.item.value) : "";
   const where = seenKey(dash, p.id);
   const [seen, setSeen] = useState<number | null>(() => Number(store.get(where)) || null);
   useEffect(() => setSeen(Number(store.get(where)) || null), [where]);
   const urls = new Set(sources.map((x) => x.t.url));
-  const items = inListed(mergeNotices(Object.entries(found).filter(([u]) => urls.has(u)).map(([, v]) => v)), st.listing.value?.items ?? []);
+  const listed = st.listing.value?.items ?? [];
+  const items = inListed(mergeNotices([...Object.entries(found).filter(([u]) => urls.has(u)).map(([, v]) => v), publishes ? publishNotices(listed, Date.now() - o.days * DAY) : []]), listed);
   // 一覧を読んだあとに作られたダッシュボードのコメント: 一覧を読み直す（ほかの人の「自分のみ」のものは出てこないので、ID ごとに 1 度だけ）
   const told = useRef(new Set<string>());
   useEffect(() => {
@@ -113,7 +118,7 @@ export function NoticesView({ p, opts, wall }: ViewProps) {
   const bad = Object.entries(failed).filter(([u]) => urls.has(u));
 
   if (!o.kinds.length) return <Note className="m-auto">流れに出す種類を選んでいない（「編集…」で選ぶ）</Note>;
-  if (!sources.length) return <Note className="m-auto">設定ファイルに流れに入れる表なし（通報記録・建物の変更記録・撮像依頼の承認の記録・撮像の範囲・画像カタログ・ダッシュボードのコメント）</Note>;
+  if (!sources.length && !publishes) return <Note className="m-auto">設定ファイルに流れに入れる表なし（通報記録・建物の変更記録・撮像依頼の承認の記録・撮像の範囲・画像カタログ・ダッシュボードのコメント）</Note>;
   const now = Date.now();
   const today = dayText(now);
   const yesterday = dayText(now - DAY);
@@ -150,7 +155,8 @@ export function NoticesView({ p, opts, wall }: ViewProps) {
                   <div className="min-w-0 flex-1">
                     <div className={`noticeTitle overflow-hidden text-ellipsis whitespace-nowrap ${nw ? "font-semibold" : ""} ${wall ? "text-base" : ""}`}>
                       {nw ? <span className="mr-1 inline-block size-2 rounded-full bg-primary align-middle" aria-label="新しい" /> : null}
-                      {n.dash ? <button type="button" className="hover:underline" title="ダッシュボードのコメントを開く" onClick={() => void openTalk(n.dash!)}>{n.title}</button> : n.title}
+                      {n.dash ? <button type="button" className="hover:underline" title="ダッシュボードのコメントを開く" onClick={() => void openTalk(n.dash!)}>{n.title}</button>
+                        : n.draft ? <button type="button" className="hover:underline" title="確認用を開く" onClick={() => void st.openOther(n.draft!)}>{n.title}</button> : n.title}
                     </div>
                     {n.sub ? <div className="overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground">{n.sub}</div> : null}
                   </div>

@@ -61,7 +61,7 @@ export const PanelTalkItem = ({ p }: { p: Panel }) =>
 // ---- コメント ----------------------------------------------------------------------------------------
 
 /** 付いているパネルを見えるところへ（重ねたパネルはタブも切り替える）。 */
-function goTo(id: string): void {
+export function goTo(id: string): void {
   const panels = st.layout.peek().panels;
   const p = panels.find((x) => x.id === id);
   if (!p) return;
@@ -222,6 +222,7 @@ function VersionRow({ v, current, last }: { v: Past; current: boolean; last: boo
           <span className="text-muted-foreground">{v.user}</span>
           {seeing ? <span className="font-medium text-primary">表示中</span> : null}
         </div>
+        {v.approved ? <span className="versionApproved text-xs text-muted-foreground">承認: {v.approved}</span> : null}
         <ul className="versionChanges flex flex-col text-sm break-words">
           {(v.changes || "変更点の記録なし").split("\n").map((x, i) => <li key={i}>{x}</li>)}
         </ul>
@@ -255,7 +256,7 @@ function History() {
 /** 右の欄（コメントか変更履歴。1 度に 1 つ）。 */
 export function TalkPane() {
   const which = talk.shownPane.value;
-  if (!which) return null;
+  if (which !== "comments" && which !== "history") return null;
   return (
     <aside aria-label={which === "comments" ? "コメント" : "変更履歴"} data-screen-only className="talkPane flex w-80 shrink-0 flex-col gap-3 overflow-auto border-l bg-background p-4">
       {which === "comments" ? <Comments /> : <History />}
