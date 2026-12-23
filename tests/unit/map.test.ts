@@ -7,7 +7,7 @@ import { CATEGORY_SLOTS, OTHER, SEQUENTIAL, DIVERGING, HOTSPOT, EMERGING, catego
 import { histogram, timeOf, binWidth, DAY } from "../../src/map/time";
 import { DEFAULT_BASE_MAPS, baseMapType, baseMapsOf, esriStyle, resolveUrl, rewritePmtiles } from "../../src/map/basemap";
 import Polygon from "ol/geom/Polygon";
-import { fromLonLat, getTransform, toLonLat } from "ol/proj";
+import { fromLonLat, getTransform, toLonLat, transformExtent } from "ol/proj";
 import { tileScheme } from "../../src/map/tile-scheme";
 import { tmForward, tmInverse, tmOfWkid, tmOfWkt } from "../../src/map/tm";
 import { setZone } from "../../src/core/zone";
@@ -295,7 +295,13 @@ describe("ArcGIS のベクトルタイルの区切り方（社内のサーバー
       tileInfo: { rows: 512, origin: { x: -180, y: 90 }, spatialReference: { wkid: 6668 }, lods: lods(0.703125, 18) },
       fullExtent: { xmin: 122, ymin: 20, xmax: 154, ymax: 46, spatialReference: { wkid: 6668 } },
     });
-    expect(s.projection).toBe("EPSG:4326");
+    // 緯度・経度のままだが、極の先（正方形の大きいタイルがはみ出す所）でも座標が数のまま
+    const there = getTransform(s.projection, "EPSG:3857")!;
+    expect(there([139.7, 35.6])).toEqual(fromLonLat([139.7, 35.6]));
+    expect(there([-180, -270, 180, 90]).every(Number.isFinite)).toBe(true);
+    const whole = transformExtent([-180, -270, 180, 90], s.projection, "EPSG:3857", 32);
+    expect(whole[1]).toBeLessThan(-20037508);
+    expect(whole[3]).toBeGreaterThan(20037508);
     expect(s.origin).toEqual([-180, 90]);
     expect(s.extent).toEqual([122, 20, 154, 46]);
     expect(s.styleResolutions[3]).toBeCloseTo((0.703125 / 8) * 111319.49079327357, 3);
@@ -308,6 +314,13 @@ describe("ArcGIS のベクトルタイルの区切り方（社内のサーバー
     const [lon, lat] = toLonLat([x, y]);
     expect(lon).toBeCloseTo(139 + 5 / 6, 9);
     expect(lat).toBeCloseTo(36, 9);
+    // 世界全体のタイル・範囲のずっと外まであるタイルも、座標系の範囲（日本のあたり）を含む四角に写る
+    const all = transformExtent([-20037508, -20037508, 20037508, 20037508], "EPSG:3857", s.projection);
+    expect(all[0]).toBeLessThan(-1_500_000);
+    expect(all[2]).toBeGreaterThan(1_500_000);
+    const far = transformExtent([-5_120_900, -10_000_000, 15_000_000, 9_998_100], s.projection, "EPSG:3857", 32);
+    const japan = [...fromLonLat([125, 25]), ...fromLonLat([153, 46])];
+    expect(far[0] <= japan[0] && far[1] <= japan[1] && far[2] >= japan[2] && far[3] >= japan[3]).toBe(true);
     // 1 m は Web メルカトルでは 1 / cos(36°) m ほど
     expect(s.styleResolutions[0] / s.resolutions[0]).toBeCloseTo(1 / Math.cos((36 * Math.PI) / 180), 6);
   });

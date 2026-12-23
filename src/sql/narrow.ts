@@ -4,7 +4,7 @@
 // どちらもサーバーへ送る条件を足すだけ（plan.ts の prepareReads の narrow）。日の範囲を決めるのは dash/need.ts。DOM なし。
 import { msAt } from "../core/zone";
 import { type Table } from "./esri-read";
-import { type Outputs, type Plan, type TableRead, WHY_ALWAYS, WHY_ROWID, conditioned, day, mentions, outputsOf } from "./plan";
+import { type Outputs, type Plan, type TableRead, WHY_ALWAYS, WHY_ROWID, conditioned, day, mentions, narrowed, outputsOf } from "./plan";
 import { fold } from "./text";
 
 const CATALOG = "TBL_IMAGE_CATALOG";
@@ -136,7 +136,7 @@ export function narrower(sql: string, want: Want): { narrow: (plan: Plan | null,
     const timeBy = field && isDate(field[1]) ? field[0] : "";
     const recent = want.whole ? [] : catalogs.flatMap((r): [TableRead, string][] => {
       const acquired = acquiredOf(r.table, r.info!.fields);
-      return !acquired || r.keys.length || r.pushed.some((p) => !NULL_ONLY.test(p)) || dated(sql, plan, r, acquired) ? [] : [[r, acquired]];
+      return !acquired || narrowed(r, (p) => !NULL_ONLY.test(p)) || dated(sql, plan, r, acquired) ? [] : [[r, acquired]];
     });
     // 期間の中だけ。ほかの表の日時で絞るのは、直近だけにする画像カタログがないとき（読んだ範囲は 1 つだけ覚える）
     if (want.exact && timed && timeBy && !recent.some(([r]) => r !== timed)) {

@@ -64,7 +64,7 @@ group("計画", () => {
     expect(parts("SELECT * FROM TBL_AI_RESULT, TBL_IMAGE_CATALOG WHERE TBL_AI_RESULT.IMAGE_ID = TBL_IMAGE_CATALOG.IMG_ID AND TBL_AI_RESULT.MODEL = 'm'"))
       .toEqual({ tbl_ai_result: [`TBL_AI_RESULT."MODEL" = 'm'`] });
     // 分からないもの: 計画なし（列はそれでも減らす）。
-    for (const sql of ["SELECT * FROM (TBL_AI_RESULT a JOIN TBL_IMAGE_CATALOG c ON 1)", "SELECT * FROM main.TBL_AI_RESULT",
+    for (const sql of ["SELECT * FROM main.TBL_AI_RESULT",
       "SELECT * FROM TBL_AI_RESULT WHERE SCORE > 1 AND window = 2", "SELECT * FROM NOPE", "SELECT 'x", "SELECT 1",
       "SELECT * FROM TBL_AI_RESULT; SELECT 2"]) {
       expect(planOf(sql, {}, TABLES), sql).toBeNull();
@@ -128,9 +128,22 @@ group("計画", () => {
     expect(esri("substr(AT, 1, 10) >= '2026-11-01' AND substr(\"AT\", 1, 10) <= :to AND date(AT) = '2026-11-05'", { to: "2026-11-30" }).map(([t]) => t))
       .toEqual(["AT >= TIMESTAMP '2026-10-31 00:00:00'", "AT < TIMESTAMP '2026-12-02 00:00:00'", "(AT >= TIMESTAMP '2026-11-04 00:00:00' AND AT < TIMESTAMP '2026-11-07 00:00:00')"]);
     expect(esri("AT >= date(:from, '-7 days')", { from: "2026-11-10" })).toEqual([["AT >= TIMESTAMP '2026-11-02 00:00:00'", ""]]);
-    // 月までの頭（1 日の幅に収まらない）・日付でない列の頭は送らない
-    expect(esri("substr(AT, 1, 7) >= '2026-11'")).toEqual([]);
-    expect(esri("substr(MODEL, 1, 10) = 'abc'")[0][0]).toBeNull();
+    // 年・月の頭は、その始めから終わりまで（両側に 1 日ずつ）
+    const span = (low: string, high: string) => `(AT >= TIMESTAMP '${low} 00:00:00' AND AT < TIMESTAMP '${high} 00:00:00')`;
+    expect(esri("substr(AT, 1, 7) >= '2026-11' AND substr(AT, 1, 7) = '2026-02' AND strftime('%Y', AT) = '2026' AND AT LIKE '2026-11%'").map(([t]) => t))
+      .toEqual(["AT >= TIMESTAMP '2026-10-31 00:00:00'", span("2026-01-31", "2026-03-02"), span("2025-12-31", "2027-01-02"), span("2026-10-31", "2026-12-02")]);
+    // 年・月だけの文字は、その中のどの日時よりも小さい
+    expect(esri("AT < '2026-11' AND substr(AT, 1, 7) <= '2026-11' AND substr(AT, 1, 7) < '2026-11-15'").map(([t]) => t))
+      .toEqual(["AT < TIMESTAMP '2026-11-02 00:00:00'", "AT < TIMESTAMP '2026-12-02 00:00:00'", "AT < TIMESTAMP '2026-12-02 00:00:00'"]);
+    expect(esri("date(AT) IN ('2026-11-02', '2026-11-05')")[0][0]).toBe(`(${span("2026-11-01", "2026-11-04")} OR ${span("2026-11-04", "2026-11-07")})`);
+    for (const no of ["substr(AT, 1, 7) = '2026-13'", "AT LIKE '%-11-%'", "AT > '2026/11/01'", "strftime('%Y', AT) = 2026", "substr(MODEL, 1, 10) = 'abc'", "date(AT) IN ('x')"]) expect([no, esri(no)[0][0]]).toEqual([no, null]);
+    // COALESCE の値で偽なら列の条件と同じ、真なら NULL の行も（列と同じ種類の値と比べるときだけ）
+    const typed = new Map([["t", ["T", new Map([["model", "TEXT"], ["score", "REAL"], ["at", "TEXT"]])] as [string, Map<string, string>]]]);
+    const coalesce = (where: string) => (planOf("SELECT * FROM T WHERE " + where, {}, typed)!.parts.get("t") ?? []).map((p) => esriText(p, fields)[0]);
+    expect(coalesce("COALESCE(MODEL, '') = 'a'")).toEqual(["MODEL = 'a'"]);
+    expect(coalesce("IFNULL(SCORE, 0) < 3")).toEqual(["(SCORE < 3 OR SCORE IS NULL)"]);
+    expect(coalesce("NOT IFNULL(SCORE, 9) < 3")).toEqual(["(NOT (SCORE < 3 AND SCORE IS NOT NULL))"]);
+    expect(coalesce("IFNULL(SCORE, 0) = '3'")).toEqual([]);
     // 問い直すたびに時刻が進む問い（読んだ表を持っておく）では、今の時刻を送らない
     expect(esri("AT >= date('now', '-30 days')")[0][0]).toMatch(/^AT >= TIMESTAMP '\d{4}-\d\d-\d\d 00:00:00'$/);
     expect(esri("AT >= NOW()")[0][0]).toMatch(/^AT >= TIMESTAMP '/);
@@ -401,7 +414,7 @@ group("読む", () => {
     text = await plan("SELECT COUNT(*) FROM TBL_AI_RESULT a JOIN TBL_AI_RESULT b ON a.IMAGE_ID = b.IMAGE_ID WHERE a.MODEL = 'm1' AND b.MODEL = 'm2'");
     expect(text).toContain("1. TBL_AI_RESULT（AI）  SQL では a・b");
     expect(text).toContain("(MODEL = 'm1') OR (MODEL = 'm2')");
-    text = await plan("SELECT COUNT(*) FROM TBL_AI_RESULT a JOIN TBL_AI_RESULT b ON a.IMAGE_ID = b.IMAGE_ID WHERE a.MODEL = 'm1'");
+    text = await plan("SELECT COUNT(*) FROM TBL_AI_RESULT a, TBL_AI_RESULT b WHERE a.MODEL = 'm1'");
     expect(text).toContain("サーバーへ送る WHERE: なし（すべての行）");
     expect(text).toContain("すべての行を読む理由: SQL に同じ表が 2 回以上あり、条件のない（送れない）使い方がある");
     // 中の行を減らすと答えが変わる条件は送らず、理由を出す
@@ -417,7 +430,7 @@ group("読む", () => {
     expect(text).toContain("サーバーへ送る WHERE: (N < 3)");
     // WITH の中の結合でも、つなぐ列の値で絞る
     text = await plan("WITH w AS (SELECT IMAGE_ID FROM TBL_AI_RESULT WHERE MODEL = 'm1') SELECT c.SAT FROM TBL_IMAGE_CATALOG c JOIN w ON w.IMAGE_ID = c.IMG_ID");
-    expect(text).toContain("結合キー: 先に読む TBL_AI_RESULT の IMAGE_ID の値で IMG_ID を絞る");
+    expect(text).toContain("結合キー: 先に求める WITH の w の答えの値で IMG_ID を絞る");
   });
 });
 
@@ -458,6 +471,11 @@ const conditionOn = (r: ReturnType<typeof rng>, x: string): string => r.choice([
     `(:day = '' OR ${x}.AT >= :day) AND (:none = '' OR ${x}.AT <= :none)`, `substr(${x}.AT, 1, 10) >= '2026-11-0${r.int(1, 9)}'`,
     `substr(${x}.AT, 1, 10) BETWEEN '2026-11-03' AND :day`, `date(${x}.AT) <= :day`, `${x}.AT >= date(:day, '-1 days')`, `${x}.AT < datetime('2026-11-05', '+6 hours')`,
     `${x}.AT <= NOW()`, `(${x}.CODE LIKE '%' || :c || '%' OR ${x}.V > 2)`, `substr(${x}.CODE, 1, 10) = 'ab'`,
+    // 年・月・日の頭、日付の IN・LIKE、NULL を値にする COALESCE
+    r.choice([`substr(${x}.AT, 1, 7) = '2026-11'`, `substr(${x}.AT, 1, 7) > '2026-10'`, `strftime('%Y-%m-%d', ${x}.AT) >= :day`, `substr(${x}.AT, 1, 4) < '2026'`, `strftime('%Y', ${x}.AT) IN ('2025', '2026')`]),
+    r.choice([`${x}.AT < '2026-11'`, `${x}.AT >= '2026'`, `${x}.AT <= '2026-12'`, `${x}.AT BETWEEN '2026-10' AND '2026-11-04'`, `${x}.AT LIKE '2026-11-0${r.int(1, 9)}%'`, `${x}.AT LIKE '2026-1%'`]),
+    `date(${x}.AT) IN ('2026-11-02', :day)`, `COALESCE(${x}.NAME, '${r.choice(["a", "z"])}') ${r.choice(["=", "<>", ">", "<="])} 'a'`, `NOT COALESCE(${x}.NAME, '${r.choice(["a", "z"])}') = 'a'`,
+    `IFNULL(${x}.K, ${r.int(0, 7)}) ${r.choice(["=", ">=", "<"])} ${r.int(0, 7)}`, `NOT (IFNULL(${x}.K, 9) BETWEEN 2 AND 9 AND ${x}.V > 1)`, `COALESCE(${x}.K, 1) = '1'`, `COALESCE(${x}.NAME, 'b') ${r.choice(["IS NULL", "IS NOT NULL", "IN ('b', 'c')", "NOT IN ('b')"])}`,
     `${x}.${r.choice(["ID", "K", "CODE"])} IN (SELECT ${r.choice(["ID", "K", "q.CODE"])} FROM R${r.int(0, 2)} q WHERE q.V > 1 AND NAME = 'a')`,
     `(${x}.K IN (SELECT K FROM R2) AND ${x}.V < 2)`, `${x}.K NOT IN (SELECT K FROM R1 WHERE K IS NOT NULL)`]);
 
@@ -473,7 +491,7 @@ function randomTables(r: ReturnType<typeof rng>, most = 18) {
   layers.forEach((layer, i) => {
     for (let n = r.int(0, most); n > 0; n--) {
       layer.add({ ID: r.choice([null, ...range(8)]), K: r.choice([null, ...range(8)]), NAME: r.choice([null, "a", "b", "c"]),
-        CODE: r.choice([null, "Ab", "ab", "AB", "x_y", "xay", "東京", "ä", "Ä", "10%"]), V: r.choice([null, 0.5, 1.5, 2.5]), AT: r.choice([null, ...days]),
+        CODE: r.choice([null, "Ab", "ab", "AB", "x_y", "xay", "東京", "ä", "Ä", "10%", "2", "02"]), V: r.choice([null, 0.5, 1.5, 2, 2.5]), AT: r.choice([null, ...days]),
         ...(i === 2 ? { EXTRA: r.choice([null, "e1", "e2"]) } : {}) });
     }
   });
@@ -518,23 +536,46 @@ const ALL = COLUMNS.join(", ");
 function nestedCase(r: ReturnType<typeof rng>) {
   const { fake, tables } = randomTables(r, 40);
   const ctes: [string, string][] = [];
+  // 値だけの WITH
+  const fixed = r.random() < 0.2;
+  if (fixed) ctes.push(["p", `p AS (SELECT ${r.int(0, 7)} AS pk, '${r.choice(["a", "b"])}' AS pn, '2026-11-0${r.int(1, 9)}' AS pd)`]);
   const where = (x: string, most = 2) => {
-    const list = Array.from({ length: r.int(0, most) }, () => (r.random() < 0.15 ? r.choice([
+    const list = Array.from({ length: r.int(0, most) }, () => (r.random() < 0.25 ? r.choice([
       `EXISTS (SELECT 1 FROM ${from(0)} e WHERE e.K = ${x}.K AND ${conditionOn(r, "e")})`, `NOT EXISTS (SELECT * FROM ${from(0)} e WHERE e.ID = ${x}.ID AND e.V > 1)`,
       `EXISTS (SELECT COUNT(*) FROM ${from(0)} e WHERE e.K = ${x}.K)`, `${x}.K IN (SELECT K FROM ${from(0)} e WHERE ${conditionOn(r, "e")})`,
       `${x}.V >= (SELECT AVG(e.V) FROM ${from(0)} e WHERE e.K = ${x}.K AND e.ID > 1)`, `${x}.ID IN (SELECT MAX(ID) FROM ${from(0)} GROUP BY K)`,
-      `(SELECT COUNT(*) FROM ${from(0)} e WHERE e.CODE = ${x}.CODE) > 1`]) : conditionOn(r, x)));
+      `(SELECT COUNT(*) FROM ${from(0)} e WHERE e.CODE = ${x}.CODE) > 1`,
+      // 先に答えを求められるもの・NOT IN・同じ表の内と外
+      `${x}.${r.choice(["K", "ID", "CODE"])} NOT IN (SELECT ${r.choice(["K", "ID", "CODE"])} FROM ${from(0)} e${r.random() < 0.6 ? ` WHERE ${conditionOn(r, "e")}` : ""})`,
+      `${x}.K IN (SELECT K FROM ${from(0)} e WHERE ${conditionOn(r, "e")} ${r.choice(["UNION", "UNION ALL", "EXCEPT", "INTERSECT"])} SELECT ${r.choice(["ID", "K"])} FROM ${from(0)})`,
+      `${x}.ID IN (SELECT K FROM ${from(0)} e ORDER BY ${ALL} LIMIT ${r.int(1, 4)})`, `${x}.K IN (SELECT K FROM ${from(0)} e WHERE ${conditionOn(r, "e")} GROUP BY K HAVING COUNT(*) > 1)`,
+      `${x}.K = (SELECT K FROM ${from(0)} e WHERE ${conditionOn(r, "e")} ORDER BY ${ALL} LIMIT 1)`, `${x}.K ${r.choice(["=", ">=", "<"])} (SELECT MAX(K) FROM ${from(0)} e WHERE ${conditionOn(r, "e")})`,
+      `${x}.AT ${r.choice([">=", "<", "="])} (SELECT ${r.choice(["MAX(AT)", "MIN(AT)", "substr(MIN(AT), 1, 10)"])} FROM ${from(0)} e WHERE ${conditionOn(r, "e")})`,
+      `(${x}.K IN (SELECT K FROM ${from(0)} e WHERE ${conditionOn(r, "e")}) OR ${conditionOn(r, x)})`, `NOT ${x}.K IN (SELECT ID FROM ${from(0)} e WHERE ${conditionOn(r, "e")})`,
+      `${x}.NAME = (SELECT NAME FROM ${from(0)} e WHERE e.K = ${x}.K AND e.ID > 3)`, `${x}.K IN (SELECT a.K FROM ${from(0)} a JOIN ${from(0)} b ON a.K = b.ID WHERE ${conditionOn(r, "b")})`,
+      ...(fixed ? [`${x}.K >= (SELECT pk FROM p)`, `${x}.AT >= (SELECT pd FROM p)`, `${x}.NAME = (SELECT pn FROM p)`, `${x}.K IN (SELECT pk FROM p)`] : []),
+    ]) : conditionOn(r, x)));
     return list.length ? ` WHERE ${list.join(" AND ")}` : "";
   };
   /** FROM に書くもの（表・WITH の名前・副問い合わせ）。 */
   const from = (depth: number): string => {
-    const names = ["R0", "R1", "R2", ...ctes.map(([n]) => n), ...ctes.map(([n]) => n)];
-    return depth > 0 && r.random() < 0.6 ? `(${select(depth - 1)})` : r.choice(names);
+    const mine = ctes.map(([n]) => n).filter((n) => n !== "p");
+    const names = ["R0", "R1", "R2", ...mine, ...mine];
+    if (depth > 0 && r.random() < 0.6) return r.random() < 0.1 ? `((${select(depth - 1)}))` : `(${select(depth - 1)})`;
+    return r.random() < 0.05 ? `(SELECT * FROM (${r.choice(names)}))` : r.choice(names);
   };
   const join = (depth: number) => {
     const kind = r.choice(["JOIN", "JOIN", "LEFT JOIN", "LEFT JOIN", ",", "RIGHT JOIN"]);
     const on = `a.${r.choice(["ID", "K"])} = b.${r.choice(["ID", "K"])}` + (r.random() < 0.3 ? ` AND ${conditionOn(r, r.choice(["a", "b"]))}` : "");
     const w = where(r.choice(["a", "b"]));
+    if (fixed && r.random() < 0.3) return `${from(depth)} a JOIN ${from(depth)} b ON ${on}${r.choice([", p", " CROSS JOIN p", " JOIN p ON b.K = p.pk", " LEFT JOIN p ON a.K = p.pk"])}${w}${w ? " AND" : " WHERE"} ${r.choice(["a.K >= p.pk", "b.AT >= p.pd", "(p.pn = a.NAME OR p.pn IS NULL)"])}`;
+    if (r.random() < 0.2) {
+      // 括弧でまとめた結合（b と c）
+      const inner = `(${from(0)} b ${r.choice(["JOIN", "LEFT JOIN", "JOIN", "RIGHT JOIN"])} ${from(0)} c ON b.${r.choice(["ID", "K"])} = c.${r.choice(["ID", "K"])}${r.random() < 0.3 ? ` AND ${conditionOn(r, r.choice(["b", "c"]))}` : ""})`;
+      const more = where(r.choice(["a", "b", "c"]));
+      if (r.random() < 0.2) return `${inner}, ${from(depth)} a WHERE ${on}${more.replace(" WHERE ", " AND ")}`;
+      return `${from(depth)} a ${r.choice(["JOIN", "LEFT JOIN", "LEFT JOIN"])} ${inner} ON ${on}${r.random() < 0.4 ? ` AND ${conditionOn(r, r.choice(["a", "b", "c"]))}` : ""}${more}`;
+    }
     return kind === "," ? `${from(depth)} a, ${from(depth)} b WHERE ${on}${w.replace(" WHERE ", " AND ")}` : `${from(depth)} a ${kind} ${from(depth)} b ON ${on}${w}`;
   };
   const select = (depth: number): string => {
@@ -545,7 +586,9 @@ function nestedCase(r: ReturnType<typeof rng>) {
       () => `SELECT a.ID, b.K, a.NAME, b.CODE, a.V, b.AT FROM ${join(depth)}`,
       () => `SELECT ID, K, NAME, MAX(CODE) AS CODE, SUM(V) AS V, ${r.choice(["substr(AT, 1, 10) AS AT", "MIN(AT) AS AT"])} FROM ${from(depth)} a${where("a")} GROUP BY ID, 2, NAME, substr(AT, 1, 10)`.replace(/(MIN\(AT\).*), substr\(AT, 1, 10\)$/, "$1"),
       () => `SELECT MAX(ID) AS ID, COUNT(*) AS K, 'a' AS NAME, MIN(CODE) AS CODE, 1.5 AS V, MAX(AT) AS AT FROM ${from(depth)} a${where("a")}`,
-      () => `SELECT ID, K, NAME, CODE, ROW_NUMBER() OVER (PARTITION BY K ORDER BY ${ALL}) AS V, AT FROM ${from(depth)} a${where("a")}`,
+      () => `SELECT ID, K, NAME, CODE, ROW_NUMBER() OVER (PARTITION BY ${r.choice(["K", "K", "NAME, K", "ID", "a.K, substr(AT, 1, 10)", "COALESCE(K, 3)"])} ORDER BY ${ALL}) AS V, AT FROM ${from(depth)} a${where("a")}`,
+      () => `SELECT ID, K, NAME, CODE, ${r.choice(["COUNT(*) OVER w", "COUNT(*) OVER (w ORDER BY ID)", "COUNT(*) OVER w + COUNT(*) OVER (PARTITION BY K)"])} AS V, AT FROM ${from(depth)} a${where("a")} WINDOW w AS (PARTITION BY ${r.choice(["K", "K, ID", "NAME"])})`,
+      () => `SELECT ID, COALESCE(K, ${r.int(0, 7)}) AS K, COALESCE(NAME, 'a') AS NAME, CODE, V, substr(AT, 1, ${r.choice([4, 7, 10, 13])}) AS AT FROM ${from(depth)} a${where("a")}`,
       () => `SELECT ID, 2 AS K, '${r.choice(["a", "b"])}' AS NAME, CODE, NULL AS V, AT FROM ${from(depth)} a${where("a")}`,
       () => `SELECT ID, NAME AS K, K AS NAME, CODE, V, AT FROM ${from(depth)} a${where("a")}`,
     ])();
@@ -660,6 +703,68 @@ const TRICKY = [
   "SELECT NAME FROM (SELECT * FROM R0) UNION SELECT CODE FROM (SELECT * FROM R1 WHERE K > 2)",
   "SELECT COUNT(*) FROM (SELECT * FROM R0)",
   "SELECT * FROM (SELECT ID, NAME FROM R0 WHERE V IS NOT DISTINCT FROM 1.5) WHERE ID > 1",
+  // つなぐ列どうしで条件を移すのは、同じ種類の列だけ（数と文字・数の LIKE では、同じ値でも条件の答えが違う）
+  "SELECT a.ID, b.ID FROM R0 a JOIN R1 b ON a.K = b.CODE WHERE a.K = 2",
+  "SELECT a.ID, b.ID FROM R0 a JOIN R1 b ON a.K = b.V WHERE b.V LIKE '2.0'",
+  "SELECT a.ID, b.ID FROM R0 a JOIN R1 b ON a.K = b.V WHERE a.K LIKE '2'",
+  "SELECT a.ID, b.ID FROM R0 a LEFT JOIN R1 b ON a.K = b.K AND b.K = 2",
+  "SELECT a.ID, b.ID FROM R0 a LEFT JOIN R1 b ON a.K = b.K WHERE a.K = 2 OR b.K IS NULL",
+  "SELECT a.ID, b.ID, c.ID FROM R0 a LEFT JOIN R1 b ON a.K = b.K LEFT JOIN R2 c ON c.K = b.K AND c.K > 2",
+  // NOT IN: 中に NULL が 1 つでもあれば、どの行も残らない
+  "SELECT * FROM R0 WHERE K NOT IN (SELECT K FROM R1 WHERE V > 2)",
+  "SELECT * FROM R0 WHERE K NOT IN (SELECT K FROM R1 WHERE V > 2) AND K IN (1, 3, 5)",
+  "SELECT * FROM R0 WHERE K IN (1, 3, 5) AND K NOT IN (SELECT ID FROM (SELECT ID, K FROM R1 WHERE V > 2) WHERE K > 1)",
+  "SELECT * FROM R0 WHERE K IN (1, 3, 5) AND K NOT IN (SELECT b.K FROM R1 a LEFT JOIN R2 b ON a.ID = b.ID WHERE a.V > 2)",
+  "SELECT * FROM R0 WHERE K IN (1, 3, 5) AND K NOT IN (SELECT b.K FROM R1 a LEFT JOIN R2 b ON a.ID = b.ID WHERE a.V > 2 AND a.K > 3)",
+  "SELECT * FROM R0 WHERE K IN (1, 3, 5) AND NOT K IN (SELECT K FROM R1 WHERE V > 2 UNION SELECT ID FROM R2 WHERE V > 2)",
+  "SELECT a.ID, b.K FROM R0 a LEFT JOIN R1 b ON a.K = b.K WHERE a.V > 1 AND b.K NOT IN (SELECT K FROM R2 WHERE V > 2)",
+  "SELECT a.ID, b.K FROM R0 a LEFT JOIN R1 b ON a.K = b.K AND b.ID NOT IN (SELECT ID FROM R2 WHERE V > 2)",
+  "SELECT * FROM R0 WHERE K IN (1, 3, 5) AND COALESCE(K NOT IN (SELECT K FROM R1 WHERE V > 2), 1)",
+  // NOT IN: 比べる値が NULL の行は、中に 1 行でもあれば残らない（中を値で絞って空にしない）
+  "SELECT * FROM R0 WHERE (K IS NULL OR K = 3) AND K NOT IN (SELECT ID FROM R1 WHERE ID > 3) OR ID = 1",
+  "SELECT * FROM R0 WHERE COALESCE(K, 3) = 3 AND K NOT IN (SELECT ID FROM R1 WHERE ID > 3)",
+  "SELECT * FROM R0 WHERE K NOT IN (SELECT ID FROM R1 WHERE ID > 6)",
+  "SELECT a.ID, b.K FROM R0 a LEFT JOIN (SELECT K FROM R1 WHERE K < 3) b ON a.K = b.K WHERE b.K NOT IN (SELECT ID FROM R2 WHERE ID > 3)",
+  "SELECT * FROM (SELECT a.ID, b.K FROM R0 a LEFT JOIN R1 b ON a.K = b.K AND b.K < 3) WHERE K NOT IN (SELECT ID FROM R2 WHERE ID > 3)",
+  // 窓関数: 組の違う窓があれば、どちらの組でもある列の条件だけ
+  "SELECT * FROM (SELECT ID, K, NAME, COUNT(*) OVER (PARTITION BY K) AS A, COUNT(*) OVER (PARTITION BY NAME) AS B FROM R0) WHERE K = 2",
+  "SELECT * FROM (SELECT ID, K, NAME, COUNT(*) OVER (PARTITION BY K, NAME) AS A, COUNT(*) OVER (PARTITION BY NAME) AS B FROM R0) WHERE NAME = 'a' AND K > 2",
+  "SELECT * FROM (SELECT ID, K, COUNT(*) OVER w AS A, SUM(ID) OVER (w ORDER BY ID) AS B FROM R0 WINDOW w AS (PARTITION BY K)) WHERE K = 2",
+  "SELECT * FROM (SELECT K, COUNT(*) FILTER (WHERE V > 1) OVER (PARTITION BY NAME) AS A FROM R0) WHERE K = 2",
+  "SELECT * FROM (SELECT K, COUNT(*) AS N, RANK() OVER (PARTITION BY K ORDER BY COUNT(*)) AS A FROM R0 GROUP BY K, NAME) WHERE K = 2",
+  "SELECT * FROM (SELECT K, COUNT(*) AS N, RANK() OVER (ORDER BY COUNT(*)) AS A FROM R0 GROUP BY K) WHERE K > 2",
+  "SELECT a.ID, x.A FROM R0 a JOIN (SELECT K, COUNT(*) OVER (PARTITION BY NAME) AS A FROM R1) x ON x.K = a.ID WHERE a.V > 2",
+  "SELECT ID, COUNT(*) OVER (PARTITION BY K) AS A FROM R0 WHERE K > 2 ORDER BY SUM(ID) OVER (PARTITION BY NAME)",
+  // 括弧の結合と、NULL で埋める段
+  "SELECT a.ID, b.ID, c.ID FROM R0 a LEFT JOIN (R1 b LEFT JOIN R2 c ON b.K = c.K) ON a.K = b.K AND c.NAME IS NULL",
+  "SELECT a.ID, b.ID, c.ID FROM R0 a LEFT JOIN (R1 b LEFT JOIN R2 c ON b.K = c.K AND c.V > 1) ON a.K = b.K WHERE c.V IS NULL",
+  "SELECT a.ID, b.ID, c.ID FROM R0 a LEFT JOIN (R1 b JOIN R2 c ON b.K = c.K) ON a.K = b.K AND a.V > 1",
+  "SELECT a.ID, b.ID, c.ID FROM R0 a LEFT JOIN (R1 b JOIN R2 c) ON a.K = b.K AND b.ID = c.ID",
+  "SELECT a.ID, b.ID, c.ID FROM R0 a LEFT JOIN (R1 b JOIN R2 c ON b.K = c.K AND 1 = 0) ON a.K = b.K",
+  "SELECT a.ID, b.ID, c.ID FROM (R1 b RIGHT JOIN R2 c ON b.K = c.K) JOIN R0 a ON a.K = c.ID WHERE b.ID IS NULL",
+  "SELECT a.ID, b.ID, c.ID FROM (R1 b LEFT JOIN R2 c ON b.K = c.K), R0 a WHERE a.K = b.ID AND (c.V > 1 OR c.ID IS NULL)",
+  // NULL を値にする COALESCE・年月
+  "SELECT * FROM R0 WHERE NOT COALESCE(NAME, 'z') = 'a'",
+  "SELECT * FROM R0 WHERE NOT (COALESCE(K, 0) > 2 AND V > 1)",
+  "SELECT * FROM R0 WHERE COALESCE(K, '3') = '3'",
+  "SELECT * FROM R0 WHERE COALESCE(CODE, 2) < 3 OR COALESCE(CODE, 2) = '2'",
+  "SELECT * FROM R0 WHERE COALESCE(K, 3) IS NOT NULL AND COALESCE(NAME, 'a') IN ('a', 'b')",
+  "SELECT * FROM (SELECT ID, COALESCE(K, 3) AS K FROM R0) x JOIN R1 b ON b.K = x.K WHERE x.K = 3",
+  "SELECT * FROM (SELECT ID, substr(AT, 1, 7) AS M, substr(AT, 1, 4) AS Y FROM R0) WHERE M >= '2026-11' AND Y = '2026'",
+  // 値だけの WITH の列も、LEFT JOIN の右では NULL になる
+  "WITH p AS (SELECT 2 AS k, 'a' AS n) SELECT a.ID, p.n FROM R0 a LEFT JOIN p ON a.K = p.k WHERE p.n = 'a' OR p.n IS NULL",
+  "WITH p AS (SELECT 2 AS k, 'a' AS n) SELECT a.ID, p.n FROM R0 a LEFT JOIN p ON a.K = p.k WHERE COALESCE(p.k, a.ID) > 2",
+  "WITH p AS (SELECT 2 AS k WHERE 1 = 0) SELECT a.ID, (SELECT k FROM p) FROM R0 a WHERE COALESCE((SELECT k FROM p), 5) > a.K",
+  "SELECT a.ID, x.C FROM R0 a LEFT JOIN (SELECT ID, 3 AS C FROM R1 WHERE V > 1) x ON x.ID = a.K WHERE x.C IS NULL OR a.K > x.C",
+  // 先に答えを求める副問い合わせ
+  "SELECT * FROM R0 WHERE K = (SELECT CODE FROM R1 WHERE CODE LIKE '%2' ORDER BY CODE LIMIT 1) OR ID = 1",
+  "SELECT * FROM R0 WHERE CODE = (SELECT MAX(K) FROM R1 WHERE K < 3) OR ID = 1",
+  "SELECT * FROM R0 WHERE CODE IN (SELECT K FROM R1 GROUP BY K) OR ID = 1",
+  "SELECT * FROM R0 WHERE K NOT IN (SELECT MAX(K) FROM R1 WHERE V > 1 GROUP BY NAME)",
+  "SELECT * FROM R0 WHERE K > (SELECT MIN(K) FROM R0 WHERE V > 1) AND K < (SELECT MAX(K) FROM R0 WHERE V < 2)",
+  "SELECT * FROM R0 WHERE K >= (SELECT AVG(K) FROM R1 WHERE K IN (SELECT K FROM R2 WHERE V > 1))",
+  "SELECT * FROM R0 WHERE ID IN (SELECT K FROM R1 WHERE K = (SELECT MAX(K) FROM R0 WHERE V > 1) UNION SELECT K FROM R2 WHERE V > 1)",
+  "SELECT * FROM R0 WHERE K BETWEEN (SELECT MIN(K) FROM R1 WHERE V > 1) AND (SELECT MAX(K) FROM R2)",
 ];
 
 group("結果は変わらない", () => {

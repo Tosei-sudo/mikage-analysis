@@ -2,7 +2,8 @@
 // Web メルカトルの標準の区切り（Esri・Google と同じ）とは限らない（社内のサーバーは緯度経度・平面直角座標系のことがある）。
 // 標準の区切りと決めつけて読むと、背景地図が大きくずれる（緯度経度のタイルなら南極のあたりに重なる）。
 import Projection from "ol/proj/Projection";
-import { addCoordinateTransforms, addProjection, fromLonLat, get as getProjection, toLonLat } from "ol/proj";
+import { type TransformFunction, addCoordinateTransforms, addProjection, fromLonLat, get as getProjection, getTransform } from "ol/proj";
+import { add as addTransform } from "ol/proj/transforms";
 import type { Extent } from "ol/extent";
 import { type Tm, tmForward, tmInverse, tmOfWkid, tmOfWkt } from "./tm";
 
@@ -40,13 +41,53 @@ const GEOGRAPHIC = new Set([4326, 4612, 6668, 4019, 4269, 4258, 4283, 4167, 4617
 
 const wkidOf = (sr?: SpatialRef) => sr?.latestWkid ?? sr?.wkid;
 
-/** 横メルカトルの座標系を OpenLayers に登録して、その名前を返す（地図の Web メルカトル・緯度経度との行き来つき）。 */
-function tmProjection(p: Tm): string {
-  const code = `MIKAGE-TM:${p.lat0}:${p.lon0}:${p.k0}:${p.fe}:${p.fn}`;
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+/** 地図 → 経度・緯度（ol/proj の toLonLat と違い、世界の端の外を反対側へ回さない）。 */
+const toLonLat3857 = getTransform("EPSG:3857", "EPSG:4326")!;
+
+const LONLAT = "MIKAGE-LONLAT";
+/**
+ * 緯度経度のタイルの座標系。段の小さい（引いた）タイルは、正方形なので極の先（緯度 90 度の外）まではみ出す。OpenLayers の
+ * EPSG:4326 のままだと、そこが数でなくなり（NaN）、そのタイルを丸ごと描かない（引くと背景地図が消える）。緯度を極の手前で止める。
+ */
+function lonLatProjection(): string {
+  if (getProjection(LONLAT)) return LONLAT;
+  addProjection(new Projection({ code: LONLAT, units: "degrees" }));
+  const own = getProjection(LONLAT)!;
+  for (const code of ["EPSG:3857", "EPSG:4326"]) {
+    const there = getTransform("EPSG:4326", code)!;
+    const tamed: TransformFunction = (input, output, dimension, stride) => {
+      const step = stride ?? dimension ?? 2;
+      const out = output ?? input.slice();
+      if (out !== input) for (let i = 0; i < input.length; i++) out[i] = input[i];
+      for (let i = 1; i < out.length; i += step) out[i] = clamp(out[i], -89.9, 89.9);
+      return there(out, out, dimension, stride);
+    };
+    addTransform(own, getProjection(code)!, tamed);
+    addTransform(getProjection(code)!, own, getTransform(code, "EPSG:4326")!);
+  }
+  return LONLAT;
+}
+
+/** 横メルカトルの式を使う範囲: 中央の経線から 40 度、地図の真ん中の緯度から 30 度（m では東西 4,000 km）。 */
+const REACH = { lon: 40, lat: 30, east: 4_000_000 };
+
+/**
+ * 横メルカトルの座標系を OpenLayers に登録して、その名前を返す（地図の Web メルカトル・緯度経度との行き来つき）。lat は地図の
+ * 真ん中の緯度。引いたときは世界の端や、範囲のずっと外まであるタイルの角も変換する。式の合わない遠くは、使う範囲の端に寄せる
+ * （でたらめな所に写って、そのタイルが丸ごと消えるのを防ぐ）。
+ */
+function tmProjection(p: Tm, lat: number): string {
+  const [south, north] = [clamp(lat - REACH.lat, -80, 80), clamp(lat + REACH.lat, -80, 80)];
+  const code = `MIKAGE-TM:${p.lat0}:${p.lon0}:${p.k0}:${p.fe}:${p.fn}:${south}:${north}`;
   if (getProjection(code)) return code;
+  const [bottom, top] = [tmForward(p, [p.lon0, south])[1], tmForward(p, [p.lon0, north])[1]];
+  const forward = (c: number[]) => tmForward(p, [clamp(c[0], p.lon0 - REACH.lon, p.lon0 + REACH.lon), clamp(c[1], south, north)]);
+  const inverse = (c: number[]) => tmInverse(p, [clamp(c[0], p.fe - REACH.east, p.fe + REACH.east), clamp(c[1], bottom, top)]);
   addProjection(new Projection({ code, units: "m" }));
-  addCoordinateTransforms(code, "EPSG:4326", (c) => tmInverse(p, c), (c) => tmForward(p, c));
-  addCoordinateTransforms(code, "EPSG:3857", (c) => fromLonLat(tmInverse(p, c)), (c) => tmForward(p, toLonLat(c)));
+  addCoordinateTransforms(code, "EPSG:4326", inverse, forward);
+  addCoordinateTransforms(code, "EPSG:3857", (c) => fromLonLat(inverse(c)), (c) => forward(toLonLat3857(c, undefined, 2)));
   return code;
 }
 
@@ -57,13 +98,13 @@ function projectionOf(sr: SpatialRef | undefined, center: [number, number] | nul
   if (wkid !== undefined && MERCATOR.has(wkid)) return { projection: "EPSG:3857", toMercator: 1 };
   if ((wkid !== undefined && GEOGRAPHIC.has(wkid)) || (wkid === undefined && /^\s*GEOGCS\[[^\]]*SPHEROID\["[^"]*",\s*6378137(?:\.0*)?\s*,/i.test(sr?.wkt ?? ""))) {
     // 経度 1 度は Web メルカトルで 2πR / 360 m（R = 6378137）
-    return { projection: "EPSG:4326", toMercator: (Math.PI * 6378137) / 180 };
+    return { projection: lonLatProjection(), toMercator: (Math.PI * 6378137) / 180 };
   }
   const tm = (wkid !== undefined ? tmOfWkid(wkid) : null) ?? (sr?.wkt ? tmOfWkt(sr.wkt) : null);
   if (!tm) return null;
   // 横メルカトルの 1 m は、Web メルカトルでは 1 / cos(緯度) m（範囲の真ん中の緯度で見積もる）
   const lat = center ? tmInverse(tm, center)[1] : tm.lat0;
-  return { projection: tmProjection(tm), toMercator: 1 / Math.cos((Math.max(-80, Math.min(80, lat)) * Math.PI) / 180) };
+  return { projection: tmProjection(tm, clamp(lat, -80, 80)), toMercator: 1 / Math.cos((clamp(lat, -80, 80) * Math.PI) / 180) };
 }
 
 const finite = (...v: unknown[]): boolean => v.every((x) => typeof x === "number" && Number.isFinite(x));

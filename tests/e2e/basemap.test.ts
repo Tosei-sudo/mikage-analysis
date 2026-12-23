@@ -157,6 +157,9 @@ const TOKYO = "SELECT 'a' AS ID, 139.7 AS LON, 35.6 AS LAT";
 /** 陸の中に離れた 2 点（寄せても引いた縮尺なので、すぐ世界全体まで引ける）。 */
 const ASIA = "SELECT 'a' AS ID, 124 AS LON, 25 AS LAT UNION ALL SELECT 'b', 146, 45";
 
+/** 世界の両側の 2 点（はじめから引いて開く）。 */
+const FAR = "SELECT 'a' AS ID, 135 AS LON, 35 AS LAT UNION ALL SELECT 'b', -120, -40";
+
 describe("ダッシュボードの背景地図", () => {
   it("パネルで選んだ背景地図は、寄っても・データを読み直しても・大きく表示しても戻らない", async () => {
     await show(TOKYO);
@@ -201,6 +204,29 @@ describe("ダッシュボードの背景地図", () => {
         expect((await marks()).length).toBeGreaterThanOrEqual(2 * lands.length);
       }
       await page.setViewportSize({ width: 1400, height: 900 });
+    });
+  }
+
+  for (const [id, name] of [["pale", "段 2 から上しかタイルがない画像"], ["J", "データのない所のタイルがない緯度経度"], ["T", "平面直角座標系"], ["D", "段 4 から上しかタイルがないのに、サーバーの情報に書いていない"], ["S", "段 4 からのスタイル"]]) {
+    it(`タイルの欠けたサーバーでも、どこまで引いても消えない（${name}）`, async () => {
+      await show(ASIA, { base: id });
+      const seen = async () => {
+        const s = (await look()).share;
+        if (id === "pale") return s.red ?? 0;
+        expect((s.land ?? 0) + (s.sea ?? 0)).toBeGreaterThan(0.95);
+        return s.land ?? 0;
+      };
+      // 1 段ずつ引いて、どの縮尺でも陸（画像は一面）が見える
+      const shares = [await seen()];
+      for (let i = 0; i < 9; i++) {
+        await wheel(1);
+        shares.push(await seen());
+      }
+      // はじめから引いて開いたとき（寄ったときのタイルを覚えていない）
+      await show(FAR, { base: id });
+      shares.push(await seen());
+      // 平面直角座標系は世界を 1 つだけ描くので、引いたときの陸が小さい
+      for (const v of shares) expect(v, shares.map((x) => x.toFixed(4)).join(" ")).toBeGreaterThan(({ pale: 0.9, T: 0.002 } as Record<string, number>)[id] ?? 0.004);
     });
   }
 
