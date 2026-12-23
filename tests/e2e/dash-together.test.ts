@@ -91,6 +91,12 @@ const SUZUKI = { kind: "user", name: "suzuki", role: "edit" };
 /** 1 分を待たずに聞き直す（ページに戻ったときと同じ）。 */
 const askNow = (page: Page) => page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
 const EDITING = "**/mikage/dashboards/editing";
+/** 共通のデータを足す・変える（「共通の指標」の画面と同じ窓口）。 */
+const METRIC = "DM-0000E2E1";
+const define = (page: Page, item: object) => page.evaluate(async (x) => {
+  const r = await fetch("mikage/dashboards/metric-save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: [{ kind: "data", name: "共通の記録", source: "", key: "", time: "", unit: "", digits: null, note: "", retired: false, reason: "試し", ...x }] }) });
+  if (!r.ok) throw new Error(await r.text());
+}, item);
 
 beforeAll(async () => {
   browser = await chromium.launch();
@@ -113,6 +119,7 @@ afterAll(async () => {
     const v = (await (await fetch("mikage/dashboards/list")).json()) as { items: { id: string; title: string; revision: number; mine: boolean }[] };
     for (const x of v.items) if (x.mine && x.title.startsWith(title)) await fetch("mikage/dashboards/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: x.id, revision: x.revision }) });
   }, TITLE).catch(() => {});
+  await fetch(`http://127.0.0.1:${Number(process.env.MOCK_PORT || 8790)}/arcgis/rest/services/Dashboards/FeatureServer/3/deleteFeatures`, { method: "POST", body: new URLSearchParams({ where: `METRIC_ID = '${METRIC}'`, f: "json" }) }).catch(() => {});
   await browser?.close();
   for (const x of servers) x.kill();
 });
@@ -218,6 +225,36 @@ describe("合わせて保存", () => {
     await a.waitForSelector("#dashEdit");
     expect(await state(a)).toMatchObject({ item: { title: `${TITLE}（自分の版）`, revision: 1 }, editing: false, of: { p1: { title: "乙" } } });
     expect((await state(a)).item.id).not.toBe(id);
+  });
+});
+
+describe("共通の指標", () => {
+  it("定義が変わった分は、相手の変更とも自分の変更とも数えない", async () => {
+    const [before, after] = ["SELECT KIND FROM TBL_OBSERVATION", "SELECT KIND, OBS_ID FROM TBL_OBSERVATION"];
+    await define(a, { newId: METRIC, text: before });
+    await edit(b);
+    await b.evaluate(([shared, text]) => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const l = d.layout.value as { data: object[] };
+      d.putLayout({ ...l, data: [...l.data, { name: "共通の記録", lang: "sql", text, key: "", shared: { id: shared, revision: 1 } }] });
+    }, [METRIC, before] as const);
+    await saved(b);
+    // b は前の定義のまま編集し、そのあとに開いた a は新しい定義で編集する
+    await edit(b);
+    await define(a, { id: METRIC, revision: 1, text: after });
+    await edit(a);
+    const data = (page: Page) => page.evaluate(() => ((window as unknown as Win).__analysis.dash.layout.value as unknown as { data: { name: string; text: string; reload?: number; shared?: { revision: number } }[] }).data.find((x) => x.name === "共通の記録")!);
+    expect([(await data(a)).text, (await data(b)).text]).toEqual([after, before]);
+    await put(b, "p1", { title: "丙" });
+    await saved(b);
+    await a.evaluate(() => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const l = d.layout.value as { data: { name: string }[] };
+      d.putLayout({ ...l, data: l.data.map((x) => (x.name === "共通の記録" ? { ...x, reload: 60 } : x)) });
+    });
+    await saved(a);
+    expect(await data(a)).toMatchObject({ text: after, reload: 60, shared: { revision: 2 } });
+    expect(await bar(a)).toMatch(/^別の画面の版 \d+ から取り込み: 数値「.+」の題を「丙」に$/);
   });
 });
 

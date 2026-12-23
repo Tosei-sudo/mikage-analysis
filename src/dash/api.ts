@@ -9,6 +9,7 @@ import { type Comment, type NewComment, viewStateFrom } from "./comments";
 import type { Board } from "./impact";
 import type { Past } from "./revisions";
 import type { Member } from "./sharing";
+import type { Draft, SharedBook, SharedItem } from "./shared";
 
 /** 頼みが通らなかったとき（MIKAGE の理由をそのまま。id は MIKAGE のエラーの番号: E301 ほかの人が先に変更・E302 ほかの人が削除済み）。 */
 export class DashError extends Error {
@@ -35,6 +36,8 @@ export interface Listing {
   administers?: boolean;
   /** 一覧に出せなかったものの理由。 */
   note?: string;
+  /** 共通の指標の表があるか。 */
+  metrics?: boolean;
 }
 
 const BASE = "mikage/dashboards/";
@@ -67,20 +70,23 @@ function itemOf(v: DashItem, problems: string[] = []): DashItem {
 // ---- 設定ファイルを開いて使うとき（見るだけ） -----------------------------------------------------------
 
 const FIELDS = { id: "DASHBOARD_ID", title: "TITLE", description: "DESCRIPTION", layout: "LAYOUT", owner: "OWNER_USER", shared: "SHARED", revision: "REVISION" };
-type Fields = typeof FIELDS;
+const METRIC_FIELDS = {
+  id: "METRIC_ID", revision: "REVISION", kind: "ITEM_KIND", name: "METRIC_NAME", source: "SOURCE_ID", definition: "DEFINITION", key: "KEY_COLUMN", time: "TIME_COLUMN",
+  unit: "UNIT_NAME", digits: "DECIMAL_PLACES", note: "DESCRIPTION", status: "STATUS", reason: "REASON", user: "SAVED_USER", at: "SAVED_AT",
+};
 
-function fileSource(): { url: string; fields: Fields } | null {
-  const raw = (S.cfg as { raw?: Record<string, unknown> } | null)?.raw?.dashboards;
+function fileSource<F extends Record<string, string>>(setting: string, names: F): { url: string; fields: F } | null {
+  const raw = (S.cfg as { raw?: Record<string, unknown> } | null)?.raw?.[setting];
   const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
   const url = typeof raw === "string" ? raw : isObj(raw) && typeof raw.url === "string" ? raw.url : "";
   if (!/^https?:\/\/.+\/(FeatureServer|MapServer)\/\d+\/?$/i.test(url.split("?")[0])) return null;
-  const fields = { ...FIELDS };
-  if (isObj(raw) && isObj(raw.fields)) for (const k of Object.keys(fields) as (keyof Fields)[]) if (typeof raw.fields[k] === "string") fields[k] = raw.fields[k] as string;
-  return { url: url.split("?")[0].replace(/\/+$/, ""), fields };
+  const fields: Record<string, string> = { ...names };
+  if (isObj(raw) && isObj(raw.fields)) for (const k of Object.keys(fields)) if (typeof raw.fields[k] === "string") fields[k] = raw.fields[k] as string;
+  return { url: url.split("?")[0].replace(/\/+$/, ""), fields: fields as F };
 }
 
 async function fileRows(where: string, withLayout: boolean): Promise<DashItem[]> {
-  const src = fileSource();
+  const src = fileSource("dashboards", FIELDS);
   if (!src) return [];
   const f = src.fields;
   const out = [f.id, f.title, f.description, f.owner, f.shared, f.revision, ...(withLayout ? [f.layout] : [])];
@@ -123,17 +129,21 @@ export async function list(): Promise<Listing> {
     const v = await call<Omit<Listing, "readOnly">>("list");
     return { ...v, items: v.items.map((x) => itemOf(x)), readOnly: false };
   }
-  const src = fileSource();
+  const src = fileSource("dashboards", FIELDS);
   if (!src) return { ready: false, why: "設定ファイルに dashboards（ダッシュボードの表）なし", user: "", items: [], readOnly: true };
   const f = src.fields;
-  return { ready: true, why: "", user: "", items: await fileRows(`${f.shared} <> 0 OR ${f.shared} IS NULL`, false), readOnly: true };
+  return { ready: true, why: "", user: "", items: await fileRows(`${f.shared} <> 0 OR ${f.shared} IS NULL`, false), readOnly: true, metrics: Boolean(fileSource("dashboardMetrics", METRIC_FIELDS)) };
 }
 
-/** 影響範囲の確認: 全ダッシュボードを構成つきで（ほかの人の「自分だけ」のものは題名なし・hidden）。MIKAGE から開いたときのみ。 */
+/** 全ダッシュボードを構成つきで（共通の指標を使っているところ・影響範囲の確認）。ほかの人の「自分だけ」のものは題なし（hidden。作成者と件数だけを出す）。 */
 export async function layouts(): Promise<Board[]> {
-  if (!servedByMikage()) throw new DashError("影響範囲を調べるのは MIKAGE から開いたときのみ可能");
-  const v = await call<{ items: Board[] }>("layouts");
-  return v.items.map((x) => ({ id: x.id, title: x.title, owner: x.owner, mine: x.mine, layout: parseLayout(x.layout), ...(x.hidden ? { hidden: true } : {}) }));
+  const boards = (items: (DashItem & { hidden?: boolean })[]): Board[] =>
+    items.map((x) => ({ id: x.id, title: x.title, owner: x.owner, mine: x.mine, layout: x.layout ?? parseLayout(null), ...(x.hidden ? { hidden: true } : {}) }));
+  if (servedByMikage()) return boards((await call<{ items: (DashItem & { hidden?: boolean })[] }>("layouts")).items.map((x) => itemOf(x)));
+  const src = fileSource("dashboards", FIELDS);
+  if (!src) return [];
+  const f = src.fields;
+  return boards(await fileRows(`${f.shared} <> 0 OR ${f.shared} IS NULL`, true));
 }
 
 /** 1 件（構成つき）。problems に読めなかったところ。 */
@@ -142,7 +152,7 @@ export async function one(id: string, problems: string[] = []): Promise<DashItem
     const v = await call<{ item: DashItem }>(`one?id=${encodeURIComponent(id)}`);
     return itemOf(v.item, problems);
   }
-  const src = fileSource();
+  const src = fileSource("dashboards", FIELDS);
   if (!src) throw new DashError("設定ファイルに dashboards（ダッシュボードの表）なし");
   const got = await fileRows(`${src.fields.id} = ${quote(id)}`, true);
   if (!got.length) throw new DashError(`ダッシュボード ${id} なし（削除済みか ID の誤り）`);
@@ -221,6 +231,38 @@ export interface Told {
 }
 /** この画面（windowId）が編集中と伝え（on が false は編集を終えた）、ほかに編集中の人と今の版を聞く。 */
 export const editing = (dashboard: string, windowId: string, on = true): Promise<Told> => call<Told>("editing", { dashboard, window: windowId, on }, !on);
+
+// ---- 共通の指標（決まりは shared.ts。足す・変える・廃止は MIKAGE が書く: core/dashboard_metrics.py） --------------------------------
+
+/** 今の定義（廃止したものも）。 */
+export async function metrics(): Promise<SharedBook> {
+  if (servedByMikage()) return call<SharedBook>("metrics");
+  const src = fileSource("dashboardMetrics", METRIC_FIELDS);
+  if (!src) throw new DashError("設定ファイルに dashboardMetrics（共通の指標の表）なし");
+  const f = src.fields;
+  const got = (await esri(`${src.url}/query`, { where: "1=1", outFields: "*", returnGeometry: "false", orderByFields: `${f.id}, ${f.revision} DESC` })) as { features?: { attributes: Record<string, unknown> }[] };
+  const items = new Map<string, SharedItem>();
+  for (const { attributes: a } of got.features ?? []) {
+    const text = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+    const [id, kind] = [text(a[f.id]), text(a[f.kind])];
+    if (!id || items.has(id) || (kind !== "データ" && kind !== "指標")) continue;
+    let definition: { text?: unknown } | null = null;
+    try {
+      definition = JSON.parse(text(a[f.definition])) as { text?: unknown } | null;
+    } catch { /* 読めない定義は飛ばす（ダッシュボードの控えで計算する） */ }
+    if (typeof definition?.text !== "string") continue;
+    items.set(id, {
+      id, revision: Number(a[f.revision]) || 0, kind: kind === "データ" ? "data" : "metric", name: text(a[f.name]), source: text(a[f.source]), text: definition.text,
+      key: text(a[f.key]), time: text(a[f.time]), unit: text(a[f.unit]), digits: typeof a[f.digits] === "number" ? (a[f.digits] as number) : null, note: text(a[f.note]),
+      retired: text(a[f.status]) === "廃止", reason: text(a[f.reason]), user: text(a[f.user]), at: typeof a[f.at] === "number" ? (a[f.at] as number) : null,
+    });
+  }
+  return { canEdit: false, items: [...items.values()] };
+}
+/** 1 つの定義の変更履歴（新しい順）。 */
+export const metricHistory = async (id: string): Promise<SharedItem[]> => (await call<{ items: SharedItem[] }>(`metric-history?id=${encodeURIComponent(id)}`)).items;
+/** 足す・変える・廃止にする（担当「管理者」のみ。全部か、なし）。答えは、今の定義の全部。 */
+export const saveMetrics = (items: (Draft & { newId?: string })[]): Promise<SharedBook> => call<SharedBook>("metric-save", { items });
 
 /** 記録の形（WKT・緯度経度）を MIKAGE（QGIS）の地図に出して寄せる（MIKAGE から開いたときのみ）。 */
 export async function showOnMap(title: string, shapes: string[]): Promise<{ message: string; shown: number }> {

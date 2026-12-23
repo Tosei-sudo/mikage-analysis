@@ -12,7 +12,9 @@ import { servedByMikage } from "../core/mikage";
 import * as api from "./api";
 import { type Clash, type Merged, type Side, decide, mergeVersions } from "./merge";
 import type { DashItem, Layout } from "./model";
-import { describeChanges, same } from "./revisions";
+import { type Version, describeChanges, same } from "./revisions";
+import { isLinked } from "./shared";
+import { latest, readBook } from "./shared-book";
 import * as st from "./state";
 
 const EVERY_MS = 60_000;
@@ -130,12 +132,17 @@ const sameClash = (a: Clash, b: Clash): boolean => a.key === b.key && same(a.min
 /** 窓を出すか（まだ選んでいないところがある・上限を超えた）。 */
 const asks = (j: Joining): boolean => j.merged.clashes.some((c) => !j.picks[c.key]) || Boolean(decide(j.merged, j.picks).over);
 
+/** 共通の指標の控えは、3 つとも今の定義で比べる（定義が変わった分は、だれの変更でもない）。 */
+const today = (v: Version): Version => ({ ...v, layout: latest(v.layout) });
+
 /** ほかの人の版を読んで合わせる。prev は合わせ直す前のもの（同じところの選び方は残す）。 */
 async function meet(how: Joining["how"], base: DashItem, prev: Joining | null): Promise<Joining | null> {
   const theirs = await api.one(base.id);
   const who = await savers(theirs, base.revision);
+  if (theirs.layout && isLinked(theirs.layout)) await readBook();
   if (!going(base)) return null;
-  const merged = mergeVersions(st.versionOf(base), st.versionNow(), st.versionOf(theirs));
+  if (theirs.layout) theirs.layout = latest(theirs.layout);
+  const merged = mergeVersions(today(st.versionOf(base)), today(st.versionNow()), st.versionOf(theirs));
   const picks = Object.fromEntries(merged.clashes.flatMap((c) => (prev?.merged.clashes.some((x) => sameClash(x, c)) ? [[c.key, prev.picks[c.key]]] : [])));
   return { how, theirs, who, merged, picks, sent: st.layout.peek(), note: prev ? `保存の前に、${byWhom(who)}版 ${theirs.revision} を保存。選ぶところを確認して、もう一度保存` : "" };
 }
@@ -191,7 +198,7 @@ async function write(j: Joining, base: DashItem): Promise<boolean> {
     return true;
   }
   // 待つ間に SQL の画面などから足したものは、編集中のまま残す
-  const more = st.layout.peek() !== j.sent;
+  const more = st.layout.peek() !== j.sent && !same(st.layout.peek(), latest(j.sent));
   st.rebase(saved, more ? decide(mergeVersions(version, st.versionNow(), st.versionOf(saved))).version : st.versionOf(saved), !more);
   taken.value = { id: saved.id, who: j.who, revision: j.theirs.revision, lines: tookLines(j, notes) };
   const rest = [note, more ? "保存中に加えた変更は未保存" : ""].filter(Boolean).join("。");

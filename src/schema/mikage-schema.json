@@ -4807,6 +4807,46 @@
      "type": "TEXT",
      "role": "members",
      "length": 4000
+    },
+    {
+     "name": "PUBLISH_MODE",
+     "alias": "公開の仕方",
+     "type": "TEXT",
+     "role": "mode",
+     "length": 16
+    },
+    {
+     "name": "ASKED_BY",
+     "alias": "公開を申請した人",
+     "type": "TEXT",
+     "role": "askedBy",
+     "length": 255
+    },
+    {
+     "name": "ASKED_AT",
+     "alias": "公開の申請日時",
+     "type": "DATE",
+     "role": "askedAt"
+    },
+    {
+     "name": "RETURNED_BY",
+     "alias": "差し戻した人",
+     "type": "TEXT",
+     "role": "returnedBy",
+     "length": 255
+    },
+    {
+     "name": "RETURNED_AT",
+     "alias": "差し戻し日時",
+     "type": "DATE",
+     "role": "returnedAt"
+    },
+    {
+     "name": "REVIEW_NOTE",
+     "alias": "申請のメモ・差し戻しの理由",
+     "type": "TEXT",
+     "role": "note",
+     "length": 1000
     }
    ]
   },
@@ -5144,6 +5184,13 @@
      "alias": "保存した日時",
      "type": "DATE",
      "role": "at"
+    },
+    {
+     "name": "APPROVED_BY",
+     "alias": "承認した人",
+     "type": "TEXT",
+     "role": "approved",
+     "length": 255
     }
    ]
   },

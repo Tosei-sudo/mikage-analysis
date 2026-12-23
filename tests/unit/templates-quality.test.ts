@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import SCHEMA from "../../src/schema/mikage-schema.json";
 import { DataStore } from "../../src/dash/data";
+import { expandMetrics } from "../../src/dash/metrics";
 import { Resolver, type TableInfo } from "../../src/dash/templates";
 import { QUALITY_TEMPLATES } from "../../src/dash/templates-quality";
 import { setSqlite } from "../../src/sql/engine";
@@ -16,7 +17,7 @@ const table = (kind: string): TableInfo => ({
   columns: [{ name: "OBJECTID" }, { name: "SHAPE" }, ...(SCHEMA.tables as unknown as Record<string, { fields: { name: string }[] }>)[kind].fields.map((f) => ({ name: f.name }))],
 });
 const made = (id: string) => QUALITY_TEMPLATES.find((t) => t.id === id)!.make(new Resolver(Object.keys(SCHEMA.tables).map(table)));
-const text = (id: string, panel: string) => made(id).panels.find((p) => p.id === panel)!.text;
+const text = (id: string, panel: string) => { const m = made(id); return expandMetrics(m.panels.find((p) => p.id === panel)!.text, m.metrics ?? []); };
 
 describe("画像の評価", () => {
   const store = () => {
@@ -66,7 +67,7 @@ describe("週のまとめ", () => {
   });
   it("大分類ごと・撮像率（結果がまだの依頼は数えない）", () => {
     expect(store().run(text("weekly", "t9"), {}).rows).toEqual([["船舶", 2], ["航空機", 1]]);
-    expect(store().run(text("weekly", "t7"), {}).rows).toEqual([[66.7]]);
+    expect(store().run(text("weekly", "t7"), {}).rows).toEqual([[expect.closeTo(66.67, 1)]]);
   });
   it("まとめの文に入る列が、問いにすべてある", () => {
     const t = store().run(text("weekly", "t1"), {});

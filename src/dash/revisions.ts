@@ -93,6 +93,20 @@ function listChanges(what: string, before: { name: string }[] = [], after: { nam
   return ([[added, "追加"], [gone, "削除"], [changed, "変更"]] as const).flatMap(([list, verb]) => (list.length ? [`${what}${quoted(list.map((x) => x.name))}を${verb}`] : []));
 }
 
+interface Defined { name: string; shared?: { id: string } }
+/** データ・指標の変更（共通の指標・共通のデータの定義が変わった分は、この保存の変更ではないので数えない）。 */
+function definedChanges(what: "データ" | "指標", before: Defined[] = [], after: Defined[] = []): string[] {
+  const was = new Map(before.map((x) => [x.name, x]));
+  const own = (x: Defined) => (x.shared ? Object.fromEntries(Object.entries(x).filter(([k]) => k === "name" || k === "calc" || k === "reload")) as unknown as Defined : x);
+  const common = after.filter((x) => x.shared && was.has(x.name) && was.get(x.name)!.shared?.id !== x.shared.id);
+  const added = after.filter((x) => x.shared && !was.has(x.name));
+  const rest = (l: Defined[]) => l.filter((x) => !common.some((c) => c.name === x.name) && !added.includes(x)).map(own);
+  return [
+    ...(added.length ? [`共通の${what}${quoted(added.map((x) => x.name))}を追加`] : []), ...(common.length ? [`${what}${quoted(common.map((x) => x.name))}を共通の${what}に置き換え`] : []),
+    ...listChanges(what, rest(before), rest(after)),
+  ];
+}
+
 /** 構成の項目のうち、下で自分の文にするもの（ほかの項目が違えば「設定を変更」）。 */
 const TOLD = new Set<string>(["format", "version", "panels", "data", "links", "params", "refresh", "height", "size", "look", "theme", "splash", "period", "bookmarks", "metrics", "alerts", "timebar", "use", "webMaps", "sky"]);
 
@@ -111,13 +125,13 @@ export function describeChanges(before: Version | null, after: Version, quiet: Q
   if (before.description !== after.description) out.push(!before.description ? "説明を追加" : after.description ? "説明を変更" : "説明を削除");
   if (before.shared !== after.shared) out.push(after.shared ? "全員の一覧に表示" : "全員の一覧から外して自分のみに");
   out.push(...panelChanges(a.panels, b.panels, quiet));
-  out.push(...listChanges("データ", a.data, b.data));
+  out.push(...definedChanges("データ", a.data, b.data));
   const put = (key: keyof Layout, text: string) => { if (!same(a[key], b[key])) out.push(text); };
   put("links", "データをつなぐ列を変更");
   const was = new Map(a.params.map((x) => [x.name, x.value]));
   const values = b.params.filter((x) => was.has(x.name) && was.get(x.name) !== x.value);
   if (values.length) out.push(`共通の条件${quoted(values.map((x) => x.name))}のはじめの値を変更`);
-  out.push(...listChanges("条件の組", a.bookmarks, b.bookmarks), ...listChanges("指標", a.metrics, b.metrics));
+  out.push(...listChanges("条件の組", a.bookmarks, b.bookmarks), ...definedChanges("指標", a.metrics, b.metrics));
   put("alerts", "知らせを変更");
   put("period", b.period ? `はじめの期間を「${periodLabel(b.period)}」に` : "期間の切り替えをなしに");
   put("timebar", a.timebar && b.timebar ? "時刻の帯を変更" : b.timebar ? "時刻の帯を追加" : "時刻の帯を削除");
