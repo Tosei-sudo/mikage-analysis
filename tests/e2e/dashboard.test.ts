@@ -294,10 +294,21 @@ function style(r) {
     });
     const layout = () => page.evaluate(() => (window as unknown as Win).__analysis.dash.layout.value as { height: string; panels: { id: string; x: number; y: number; w: number; h: number }[] });
     await page.click("button[aria-label=一覧に戻る]");
+    // 開いたときに 1 段の高さが決まりの高さ（56px）で出てから変わると、パネルが跳ねる: 出た順にすべて控える
+    await page.evaluate(() => {
+      const seen: number[] = ((window as unknown as { __rows: number[] }).__rows = []);
+      new MutationObserver((_, me) => {
+        const g = document.querySelector<HTMLElement>(".dashGrid");
+        if (!document.querySelector("#dashEdit")) return;
+        if (g && seen.at(-1) !== Number(g.dataset.rowPx)) seen.push(Number(g.dataset.rowPx));
+        setTimeout(() => me.disconnect(), 500);
+      }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-row-px"] });
+    });
     await page.locator(".dashItem").first().click();
     await page.waitForSelector("#dashEdit");
     expect((await layout()).height).toBe("fit");
     let b = await box();
+    expect(await page.evaluate(() => (window as unknown as { __rows: number[] }).__rows)).toEqual([b.row]);
     expect(b.sh).toBeLessThanOrEqual(b.ch);
     expect(b.row).toBeGreaterThan(56);
     await page.click("#dashEdit");

@@ -995,16 +995,19 @@ function Board() {
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
   }, []);
-  // 「画面に合わせる」の基準: パネルを並べる欄の見えている高さ（上下の余白を除く）
+  // 「画面に合わせる」の基準: パネルを並べる欄の見えている高さ（上下の余白を除く）。
+  // 画面に出る前に測る（あとから測ると、開いた直後に決まりの段の高さで出たパネルが跳ねる）
   const scroller = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => {
+    const measure = () => {
       const cs = getComputedStyle(el);
       setRoom(el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom));
-    });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
