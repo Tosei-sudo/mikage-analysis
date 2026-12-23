@@ -1,14 +1,77 @@
 // 3D マップの WebGL の部品（Three.js の ShaderMaterial）: 線（幅は画面の px、記録ごとの色・濃さ・点線）、幕・立体（記録ごとの色と
 // 濃さ）、立てた印（絵を 1 枚にまとめた「見本帳」から、いつもこちら向きに）。色は sRGB の値をそのまま出す（2D の地図と同じ色）。
 import * as THREE from "three";
+import { BEND_GLSL } from "./globe";
 
-/** 画面の大きさ（CSS の px）と、1 px が画素いくつか（どの部品も同じものを使う）。 */
-export const screen = () => ({ uSize: { value: new THREE.Vector2(1, 1) }, uRatio: { value: 1 } });
+/**
+ * どの部品も同じものを使う値: 画面の大きさ（CSS の px）、地球の丸み（globe.ts の bend）、空の色と、地球の縁を空の色にかすませる濃さ
+ * （低い所から見るときは 0）。
+ */
+export const screen = () => ({
+  uSize: { value: new THREE.Vector2(1, 1) }, uBend: { value: new THREE.Vector4() }, uSky: { value: new THREE.Color() }, uHaze: { value: 0 },
+});
 export type Screen = ReturnType<typeof screen>;
+
+/** 平らな場面の点 → カメラから見た位置。 */
+const SEEN = /* glsl */ `
+vec4 seen(vec3 p) { return viewMatrix * vec4(bend((modelMatrix * vec4(p, 1.0)).xyz), 1.0); }
+`;
+
+/** 光の当たる材質（地面・建物）を、地球の丸みに合わせて曲げる。向き（法線）は平らなままなので、どこも同じ明るさ。 */
+export function rounded<M extends THREE.MeshLambertMaterial>(m: M, s: Screen): M {
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uBend: s.uBend, uSky: s.uSky, uHaze: s.uHaze });
+    sh.vertexShader = `${BEND_GLSL}${SEEN}varying float vFace;\n${sh.vertexShader.replace("#include <project_vertex>", `
+      vec4 mvPosition = seen(transformed);
+      gl_Position = projectionMatrix * mvPosition;
+      vFace = dot(normalize(-mvPosition.xyz), mat3(viewMatrix) * bendUp((modelMatrix * vec4(transformed, 1.0)).xy));`)}`;
+    sh.fragmentShader = `uniform vec3 uSky;\nuniform float uHaze;\nvarying float vFace;\n${sh.fragmentShader.replace("#include <fog_fragment>", `
+      #include <fog_fragment>
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, uSky, uHaze * pow(1.0 - clamp(vFace, 0.0, 1.0), 3.0));`)}`;
+  };
+  m.customProgramCacheKey = () => "rounded";
+  return m;
+}
+
+const SKY_FRAG = /* glsl */ `
+uniform vec3 uSky;
+uniform vec3 uSpace;
+uniform vec3 uFrom;
+uniform mat4 uBack;
+varying vec2 vAt;
+void main() {
+  // 視線が地球の中心にいちばん近づく所の高さで、空の色 → 宇宙の色
+  vec4 far = uBack * vec4(vAt, 1.0, 1.0);
+  vec3 d = normalize(far.xyz / far.w);
+  float along = max(0.0, -dot(uFrom, d));
+  float high = max(0.0, length(uFrom + d * along) - 1.0);
+  float glow = exp(-high / 0.02);
+  gl_FragColor = vec4(mix(uSpace, uSky, glow), 1.0);
+}`;
+/** 空と宇宙: 地球の縁から外へ、空の色が薄れる。低い所からは一面の空。 */
+export class Sky {
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  constructor(s: Screen) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      vertexShader: "varying vec2 vAt; void main() { vAt = position.xy; gl_Position = vec4(position.xy, 1.0, 1.0); }", fragmentShader: SKY_FRAG,
+      uniforms: { uSky: s.uSky, uSpace: { value: new THREE.Color() }, uFrom: { value: new THREE.Vector3() }, uBack: { value: new THREE.Matrix4() } }, depthTest: false, depthWrite: false,
+    }));
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = -10;
+  }
+  /** from: 地球の中心から見たカメラ（半径 = 1）。 */
+  look(cam: THREE.PerspectiveCamera, from: THREE.Vector3): void {
+    const u = this.mesh.material.uniforms;
+    u.uFrom.value.copy(from);
+    u.uBack.value.copy(cam.matrixWorld).setPosition(0, 0, 0).multiply(cam.projectionMatrixInverse);
+  }
+}
 
 // ---- 線 ----------------------------------------------------------------------------------------------
 
-const LINE_VERT = /* glsl */ `
+const LINE_VERT = /* glsl */ `${BEND_GLSL}${SEEN}
 attribute vec3 aA;
 attribute vec3 aB;
 attribute vec4 aColor;
@@ -19,8 +82,8 @@ varying vec3 vAt;
 varying float vLong;
 varying vec2 vLook;
 void main() {
-  vec4 a = modelViewMatrix * vec4(aA, 1.0);
-  vec4 b = modelViewMatrix * vec4(aB, 1.0);
+  vec4 a = seen(aA);
+  vec4 b = seen(aB);
   // 手前で切る（カメラの後ろへ続く線）
   float near = -projectionMatrix[3][2] / (projectionMatrix[2][2] - 1.0) * 1.01;
   if (a.z > near && b.z > near) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -99,12 +162,12 @@ export class LineSet {
 
 // ---- 幕・立体 ------------------------------------------------------------------------------------------
 
-const FACE_VERT = /* glsl */ `
+const FACE_VERT = /* glsl */ `${BEND_GLSL}${SEEN}
 attribute vec4 aColor;
 varying vec4 vColor;
 void main() {
   vColor = aColor;
-  vec4 p = modelViewMatrix * vec4(position, 1.0);
+  vec4 p = seen(position);
   p.xyz *= 0.9995;
   gl_Position = projectionMatrix * p;
 }`;
@@ -122,13 +185,13 @@ export class FaceSet {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private solid: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   readonly color: Uint8Array;
-  constructor(at: ArrayLike<number>) {
+  constructor(at: ArrayLike<number>, s: Screen) {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(Float32Array.from(at), 3));
     this.color = new Uint8Array((at.length / 3) * 4);
     g.setAttribute("aColor", new THREE.BufferAttribute(this.color, 4, true));
     const part = (solid: boolean) => {
-      const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: FACE_VERT, fragmentShader: FACE_FRAG, uniforms: { uSolid: { value: solid ? 1 : 0 } }, transparent: !solid, depthWrite: solid, side: THREE.DoubleSide }));
+      const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: FACE_VERT, fragmentShader: FACE_FRAG, uniforms: { ...s, uSolid: { value: solid ? 1 : 0 } }, transparent: !solid, depthWrite: solid, side: THREE.DoubleSide }));
       m.frustumCulled = false;
       m.renderOrder = 1;
       return m;
@@ -150,21 +213,28 @@ export class FaceSet {
 
 // ---- 印 ----------------------------------------------------------------------------------------------
 
-const MARK_VERT = /* glsl */ `
+const MARK_VERT = /* glsl */ `${BEND_GLSL}${SEEN}
 attribute vec3 aAt;
 attribute vec4 aCell;
 attribute vec3 aLook;
 uniform vec2 uSize;
 varying vec2 vUv;
 varying float vAlpha;
+// 地球の向こう側か（カメラと印を結ぶ線が、海面より下を通る）
+bool beyond(vec3 at) {
+  vec3 from = cameraPosition / RADIUS + vec3(0.0, 0.0, 1.0);
+  vec3 to = at / RADIUS + vec3(0.0, 0.0, 1.0) - from;
+  float k = -dot(from, to) / dot(to, to);
+  return k > 0.0 && k < 1.0 && length(from + to * k) < 0.999;
+}
 void main() {
-  vec4 c = modelViewMatrix * vec4(aAt, 1.0);
-  if (aLook.x <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  vec4 c = seen(aAt);
+  if (aLook.x <= 0.0 || beyond(bend((modelMatrix * vec4(aAt, 1.0)).xyz))) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   // 印の全体を、足元の奥行きで隠すか決める（少し手前に）
   c.xyz *= 0.99;
   vec4 p = projectionMatrix * c;
   // 地面に立つ印は、斜めに見るほど上げて（真上からは真ん中に）、下の端が場所を指す
-  float down = abs(viewMatrix[2][2]);
+  float down = abs((mat3(viewMatrix) * bendUp((modelMatrix * vec4(aAt, 1.0)).xy)).z);
   float up = aLook.z * (1.0 - down * down);
   p.xy += (position.xy * aLook.x + vec2(0.0, up)) / (uSize * 0.5) * p.w;
   gl_Position = p;
@@ -183,8 +253,11 @@ void main() {
   gl_FragColor = vec4(t.rgb / max(t.a, 0.001), a * uFaint);
 }`;
 
-/** 斜めに見たとき印を上げる割合（MARK_VERT の up と同じ。押した所を調べるとき）。 */
-export const liftOf = (viewMatrix: THREE.Matrix4): number => 1 - viewMatrix.elements[10] ** 2;
+/** 斜めに見たとき印を上げる割合（MARK_VERT の up と同じ。押した所を調べるとき）。up は印の場所の真上の向き。 */
+export function liftOf(viewMatrix: THREE.Matrix4, up: [number, number, number]): number {
+  const e = viewMatrix.elements;
+  return 1 - (e[2] * up[0] + e[6] * up[1] + e[10] * up[2]) ** 2;
+}
 
 /** 印の絵の見本帳: 見た目ごとに 1 ます。2 倍の細かさで描く。 */
 export class Sheet {
@@ -251,7 +324,7 @@ export class Sheet {
   }
 }
 
-/** 印の束。陰になるものは、薄く透けて見える（山の向こうにもあると分かる）。 */
+/** 印の束。山や建物の陰になるものは、薄く透けて見える（向こうにもあると分かる）。地球の裏側のものは出さない。 */
 export class MarkSet {
   readonly group = new THREE.Group();
   readonly at: Float32Array;
