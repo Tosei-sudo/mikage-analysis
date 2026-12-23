@@ -11,8 +11,8 @@ import {
   CROSS_SORTS, MAX_COL_DIMS, MAX_COLS, MAX_DEPTH, MAX_LINES, MAX_ROW_DIMS, MAX_VALUES, newCross, sameDim, valueName,
   type CrossDim, type CrossShow, type CrossSort, type CrossSpec, type CrossValue,
 } from "./cross";
-import { metricsFor } from "./metrics";
-import { type BuildSpec, type Measure, type Panel, type TimeBin, MEASURES, TIME_BINS } from "./model";
+import { type BuildSpec, type Panel, type TimeBin, TIME_BINS } from "./model";
+import { MeasureSelect } from "./SharedParts";
 import * as st from "./state";
 
 /** そのままだとこれより多くの値になる数の列は、はじめから幅ごとに。 */
@@ -108,7 +108,6 @@ export function CrossFields({ p, set, columns }: { p: Panel; set: (patch: Partia
   const s = p.cross ?? newCross();
   const put = (patch: Partial<CrossSpec>) => set({ cross: { ...s, ...patch } });
   if (!p.data) return <Notice tone="warn">{st.layout.value.data.length ? "元のデータを選択" : "クロス集計表はデータから作成（データは上の「データ…」で追加）"}</Notice>;
-  const metrics = metricsFor(st.layout.value.metrics ?? [], p.data);
   const putValue = (i: number, v: CrossValue) => put({ values: s.values.map((x, k) => (k === i ? v : x)) });
   const names = s.values.map(valueName);
   return (
@@ -123,14 +122,8 @@ export function CrossFields({ p, set, columns }: { p: Panel; set: (patch: Partia
       <FieldRow label="値" note="小計・合計も、ますの値を足さずに元の記録から集計（平均・種類の数も正しい値）">
         {s.values.map((v, i) => (
           <Chip key={i} label={`値「${names[i]}」`} onRemove={s.values.length > 1 ? () => put({ values: s.values.filter((_x, k) => k !== i) }) : undefined}>
-            <NativeSelect size="sm" className="h-6 py-0 text-xs" value={v.metric ? `指標:${v.metric}` : v.measure} aria-label={`値 ${i + 1} の集計`} onChange={(e) => {
-              const t = e.target.value;
-              putValue(i, t.startsWith("指標:") ? { measure: "count", of: "", metric: t.slice(3) } : { measure: t as Measure, of: t === "count" ? "" : v.of });
-            }}>
-              {MEASURES.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
-              {metrics.map((m) => <NativeSelectOption key={m.name} value={`指標:${m.name}`}>指標「{m.name}」{m.unit ? `（${m.unit}）` : ""}</NativeSelectOption>)}
-              {v.metric && !metrics.some((m) => m.name === v.metric) ? <NativeSelectOption value={`指標:${v.metric}`}>指標「{v.metric}」（なし）</NativeSelectOption> : null}
-            </NativeSelect>
+            <MeasureSelect className="h-6 py-0 text-xs" data={p.data} metric={v.metric} measure={v.measure} label={`値 ${i + 1} の集計`}
+              onChange={(t) => putValue(i, t.metric ? { measure: "count", of: "", metric: t.metric } : { measure: t.measure, of: t.measure === "count" ? "" : v.of })} />
             {v.measure !== "count" && !v.metric ? (
               <NativeSelect size="sm" className="h-6 py-0 text-xs" value={v.of} aria-label={`値 ${i + 1} の列`} onChange={(e) => putValue(i, { ...v, of: e.target.value })}>
                 <NativeSelectOption value="">値の列を選択</NativeSelectOption>

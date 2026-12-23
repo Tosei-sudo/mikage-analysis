@@ -258,3 +258,14 @@ describe("結果の列", () => {
     expect(of("SELECT ACQ, (SELECT COUNT(*) FROM OBS WHERE IMAGE_ID = IMG_ID) n FROM CAT")).toEqual({ acq: "CAT.ACQ", n: null });
   });
 });
+
+describe("はじめの共通の指標のデータ「画像と判読済み」（shared-first.ts の形）", () => {
+  it("判読済みかを見る副問い合わせがあっても、画像カタログは期間の分だけを読む", async () => {
+    const sql = 'SELECT i."OBJECTID", i."IMG_ID", i."ACQ",\n  CASE WHEN i."IMG_ID" IN (SELECT "IMAGE_ID" FROM OBS) THEN 1 ELSE 0 END AS "判読済み"\nFROM CAT i';
+    const l = { ...layout([panel({})]), data: [data(sql, { time: "ACQ" })] };
+    const got = await read(world(), sql, wantOf("画像", l, "30d", { now: NOW }));
+    expect(got.rows.CAT).toBeLessThan(40);
+    expect(got.rows.OBS).toBe(4);
+    expect(got.answer.rows.filter((r) => r[3] === 1).length).toBe(2);
+  });
+});

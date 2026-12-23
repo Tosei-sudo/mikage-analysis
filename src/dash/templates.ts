@@ -4,6 +4,8 @@ import { SC } from "../core/schema.js";
 import { quoteName } from "../sql/text";
 import type { DataLink } from "./link";
 import type { SkyStep } from "../icons/sky";
+import type { Metric } from "./metrics";
+import { firstData, firstMetric } from "./shared-first"; // 撮像率などは、登録してあれば共通の指標で（TemplatesDialog の adoptShared）
 import type { LayerSpec } from "../map/spec";
 import {
   type BuildSpec, type CellRule, type DataDef, type Map3dOpts, type MapLayer, type Panel, type PanelKind, DEFAULT_SIZE, builtPanel, defaultLink, newGauge, newList, newSelector, selectorSql,
@@ -31,6 +33,8 @@ export interface Made {
   sky?: readonly SkyStep[];
   /** 自動更新（分）。 */
   refresh?: number;
+  /** 指標（撮像率など。shared-first.ts の firstMetric）。 */
+  metrics?: Metric[];
 }
 
 export interface Template {
@@ -329,15 +333,15 @@ export const TEMPLATES: Template[] = [
         title: "判読の進み具合", description: "画像のうち判読済みのもの（判読した人・日ごと）", period: "30d",
         data: [
           { name: done, lang: "sql", text: `SELECT * FROM ${r.table(DONE)}`, key: "OBJECTID", time: at },
-          { name: img, lang: "sql", text: `SELECT * FROM ${r.table(IMG)}`, key: imgId, time: r.col(IMG, "acquired") },
+          firstData(r, "images", img),
         ],
         links: [{ from: done, fromColumn: doneImage, to: img, toColumn: imgId }],
+        metrics: [firstMetric(r, "done", img)],
         panels: [
           panel("t1", "number", "判読した画像", [0, 0, 3, 2], { data: done, build: count({ measure: "distinct", of: doneImage }), number: { value: "", reference: "", unit: "枚" } }),
           panel("t2", "number", "画像", [3, 0, 3, 2], { data: img, build: count(), number: { value: "", reference: "", unit: "枚" } }),
           panel("t3", "gauge", "判読済みの割合", [6, 0, 3, 4], {
-            data: img, text: `SELECT COUNT(*) * 100.0 / MAX(1, (SELECT COUNT(*) FROM ${q(img)})) AS "割合" FROM ${q(img)} WHERE ${q(imgId)} IN (SELECT ${q(doneImage)} FROM ${q(done)})`,
-            gauge: { ...newGauge(), value: "割合", unit: "%", digits: 0 },
+            data: img, build: count({ metric: firstMetric(r, "done").name }),
           }),
           panel("t4", "chart", "判読した人ごと", [9, 0, 3, 4], { data: done, build: count({ group: user }), chart: chart("bar") }),
           panel("t5", "chart", "日ごとの判読", [0, 2, 6, 4], { data: done, build: count({ group: at, time: "day" }), chart: chart("line") }),
@@ -564,21 +568,18 @@ FROM ${q(d)} ORDER BY "種別", "衛星"`,
       const cap = q(r.col(HISTORY, "captured"));
       const team = r.col(HISTORY, "group");
       const sat = r.col(HISTORY, "satellite");
-      const rate = (g: string) => `SELECT ${q(g)} AS "項目", ROUND(SUM(CASE WHEN ${cap} = '撮像済み' THEN 1 ELSE 0 END) * 100.0 / MAX(1, SUM(CASE WHEN ${cap} IN ('撮像済み', '未撮像') THEN 1 ELSE 0 END)), 1) AS "撮像率（%）" FROM ${q(d)} GROUP BY 1 ORDER BY 2`;
+      const rate = firstMetric(r, "captured", d);
       return {
         title: "撮像率", description: "採用した依頼の撮像結果（定期照合）", period: "30d",
-        data: [{ name: d, lang: "sql", text: `SELECT * FROM ${r.table(HISTORY)} WHERE ${q(r.col(HISTORY, "result"))} = '採用'`, key: "OBJECTID", time: day }],
+        data: [firstData(r, "requests", d)], metrics: [rate],
         links: [],
         panels: [
-          panel("t1", "gauge", "撮像率", [0, 0, 3, 4], {
-            data: d, text: `SELECT ROUND(SUM(CASE WHEN ${cap} = '撮像済み' THEN 1 ELSE 0 END) * 100.0 / MAX(1, SUM(CASE WHEN ${cap} IN ('撮像済み', '未撮像') THEN 1 ELSE 0 END)), 1) AS "撮像率" FROM ${q(d)}`,
-            gauge: { ...newGauge(), value: "撮像率", unit: "%", digits: 1 },
-          }),
+          panel("t1", "gauge", "撮像率", [0, 0, 3, 4], { data: d, build: count({ metric: rate.name }) }),
           panel("t2", "number", "未撮像", [3, 0, 3, 2], { data: d, text: `SELECT COUNT(*) AS "未撮像" FROM ${q(d)} WHERE ${cap} = '未撮像'`, number: { value: "未撮像", reference: "", unit: "件" } }),
           panel("t3", "number", "結果待ち", [3, 2, 3, 2], { data: d, text: `SELECT COUNT(*) AS "結果待ち" FROM ${q(d)} WHERE COALESCE(${cap}, '') = ''`, number: { value: "結果待ち", reference: "", unit: "件" } }),
           panel("t4", "chart", "日ごとの撮像結果", [6, 0, 6, 4], { data: d, build: count({ group: day, time: "day", split: r.col(HISTORY, "captured") }), chart: chart("line") }),
-          panel("t5", "chart", "チームごとの撮像率", [0, 4, 6, 4], { data: d, text: rate(team), chart: chart("bar") }),
-          panel("t6", "chart", "衛星ごとの撮像率", [6, 4, 6, 4], { data: d, text: rate(sat), chart: chart("bar") }),
+          panel("t5", "chart", "チームごとの撮像率", [0, 4, 6, 4], { data: d, build: count({ group: team, metric: rate.name }), chart: chart("bar") }),
+          panel("t6", "chart", "衛星ごとの撮像率", [6, 4, 6, 4], { data: d, build: count({ group: sat, metric: rate.name }), chart: chart("bar") }),
           panel("t7", "table", "未撮像の一覧", [0, 8, 12, 5], {
             data: d, text: `SELECT ${[day, r.col(HISTORY, "name"), team, sat, r.col(HISTORY, "reason")].map(q).join(", ")} FROM ${q(d)} WHERE ${cap} = '未撮像' ORDER BY ${q(day)} DESC`,
           }),
@@ -618,17 +619,13 @@ FROM ${q(d)} ORDER BY "種別", "衛星"`,
       const at = r.col(TRAINING, "FINISHED");
       const score = r.col(TRAINING, "SCORE");
       const who = r.col(TRAINING, "USER_NAME");
-      const passed = q(r.col(TRAINING, "PASSED"));
       return {
         title: "判読の練習の成績", description: "判読の練習の点・合格・見落とし", period: "thisYear",
-        data: [{ name: d, lang: "sql", text: `SELECT * FROM ${r.table(TRAINING)}`, key: "OBJECTID", time: at }],
+        data: [firstData(r, "training", d)], metrics: [firstMetric(r, "passed", d)],
         links: [],
         panels: [
           panel("t1", "number", "平均点", [0, 0, 3, 2], { data: d, build: count({ measure: "avg", of: score }), number: { value: "", reference: "", unit: "点" } }),
-          panel("t2", "gauge", "合格の割合", [3, 0, 3, 4], {
-            data: d, text: `SELECT ROUND(SUM(CASE WHEN ${passed} IN (1, '1', 'はい', '合格') THEN 1 ELSE 0 END) * 100.0 / MAX(1, COUNT(*)), 1) AS "合格の割合" FROM ${q(d)}`,
-            gauge: { ...newGauge(), value: "合格の割合", unit: "%", digits: 0 },
-          }),
+          panel("t2", "gauge", "合格の割合", [3, 0, 3, 4], { data: d, build: count({ metric: firstMetric(r, "passed").name }) }),
           panel("t3", "number", "解いた数", [0, 2, 3, 2], { data: d, build: count(), number: { value: "", reference: "", unit: "回" } }),
           panel("t4", "chart", "人ごとの平均点", [6, 0, 6, 4], { data: d, build: count({ group: who, measure: "avg", of: score }), chart: chart("bar") }),
           panel("t5", "chart", "コースごとの平均点", [0, 4, 6, 4], { data: d, build: count({ group: r.col(TRAINING, "COURSE_NAME"), measure: "avg", of: score }), chart: chart("bar") }),

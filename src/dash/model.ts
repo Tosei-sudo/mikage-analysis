@@ -13,7 +13,7 @@ import { type Bin, type TimeBin, PART_BINS, binLabel, binOrder, binSql, isTimeBi
 import { type GoalSpec, goalSpecOf } from "./forecast";
 import { type ObsSpec, obsSpecOf } from "./obs";
 import { type AlertRule, alertsOf } from "./alerts";
-import { type Metric, metricsOf } from "./metrics";
+import { type Metric, type SharedRef, metricsOf, sharedRefOf } from "./metrics";
 import { type SkyStep, skyStepsOf } from "../icons/sky";
 import { type DrillSpec, type ThroughSpec, drillOf, throughOf } from "./drill";
 import { type CompareHow, isCompareHow } from "./compare";
@@ -409,6 +409,8 @@ export interface DataDef {
   calc?: CalcColumn[];
   /** 読み直す間隔（秒。表の更新日時が変わったときだけ読み直す）。 */
   reload?: number;
+  /** 共通のデータの控え（なしは、このダッシュボードだけのデータ。計算する列と読み直す間隔はダッシュボードのもの）。 */
+  shared?: SharedRef;
 }
 /** データの数の上限。 */
 export const MAX_DATA = 12;
@@ -955,9 +957,10 @@ export function dataOf(v: unknown): DataDef | null {
   const time = str(v.time, "", 200);
   const calc = calcOf(v.calc);
   const reload = secondsOf(v.reload, RELOAD_SECONDS);
+  const shared = sharedRefOf(v.shared);
   return {
     name: v.name.slice(0, 64), lang: v.lang === "sparql" ? "sparql" : "sql", text: str(v.text), key: str(v.key, "", 200), ...(time ? { time } : {}), ...(calc.length ? { calc } : {}),
-    ...(reload ? { reload } : {}),
+    ...(reload ? { reload } : {}), ...(shared ? { shared } : {}),
   };
 }
 
