@@ -71,7 +71,7 @@ function Body() {
     const { signal: stop } = ac.current;
     setError("");
     setMade(null);
-    setStage("生成 AI が部品を選択中…（はじめはモデルの読み込みと一覧の読み取りで 1 分ほど）");
+    setStage("生成 AI が部品を選択中…（はじめはモデルの読み込みと一覧の読み取りで 1〜2 分）");
     try {
       const l = await read();
       const picks = await next(() => askParts(question, l.parts, l.data, stop));
