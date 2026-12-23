@@ -138,7 +138,11 @@ describe("撮像計画ファイル出力", () => {
       const card = (name: string) => part.locator(`.planCard:has-text('${name}')`).first();
       const order = async () => lane("taken").locator(".planCard").evaluateAll((xs) => xs.map((x) => x.textContent?.match(/^\d+(.+?) /)?.[1] ?? ""));
       await part.locator("text=対象日とシステムを選んで「計算」").waitFor();
-      // 明日（既定）を計算: モックの依頼 3 件がすべて採用（枠に入る）
+      // 明日を計算: モックの依頼 3 件がすべて採用（枠に入る）。撮像の機会があるのは模擬サーバーを立てた日の次の日まで
+      // なので、日本時間の 0 時をまたいで流したときは（既定の「明日」が 2 日後になる）、立てた日の次の日を選ぶ
+      const day = part.locator("select[aria-label=対象日]");
+      expect(await day.locator("option:checked").textContent()).toContain("（明日）");
+      await day.selectOption(new Date(Date.parse(inject("day")) + 86400_000).toISOString().slice(0, 10));
       await part.locator("button.planRun").click();
       await lane("taken").locator(".planCard").nth(2).waitFor({ timeout: 60_000 });
       await part.locator(".planText:has-text('採用 3 件')").waitFor();

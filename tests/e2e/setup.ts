@@ -27,6 +27,7 @@ export default async function setup(project: TestProject) {
   const python = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
   // サンプルの衛星の軌道は PC の暦の今日・明日に合わせて作る。使う PC と同じ日本時間にそろえる（UTC の機械だと、日本時間の
   // 0〜9 時に日付がずれて「明日」の撮像機会がなくなる）
+  project.provide("day", new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10));
   const server: ChildProcess = spawn(python, [script, "--data", data, "--port", String(PORT), "--reset", "--quiet"], { stdio: "inherit", env: { ...process.env, TZ: "Asia/Tokyo" } });
   await waitFor(`http://127.0.0.1:${PORT}/arcgis/rest/services?f=json`, 30_000);
   project.provide("config", join(data, "config.mock.jsonc"));
@@ -39,5 +40,7 @@ export default async function setup(project: TestProject) {
 declare module "vitest" {
   export interface ProvidedContext {
     config: string;
+    /** 模擬サーバーを立てた日（日本時間の YYYY-MM-DD）。撮像の機会は、この日と次の日の分がある。 */
+    day: string;
   }
 }

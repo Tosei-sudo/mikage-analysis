@@ -110,7 +110,8 @@ describe("天気アイコン", () => {
     await put({ id: "fn", kind: "table", title: "関数", x: 0, y: 40, w: 8, h: 4, text: `SELECT CLOUD_COVER(139.7, 35.3, '${dateText(today + 1)}') AS "日", CLOUD_COVER(139.7, 35.3, '${dateText(today + 2)} 21:00') AS "時刻",
       CLOUD_COVER(-120, 35, '${dateText(today + 1)}') AS "西", CLOUD_COVER(139.7, 35.3, '${dateText(today + 40)}') AS "先", CLOUD_COVER(NULL, 35.3) AS "場所なし", CLOUD_ICON(NULL) AS "なし", CLOUD_COVER(139.7, 35.3) AS "今"` });
     await settled();
-    expect((await rowsOf("fn"))[0]).toEqual([coverOn(today + 1), coverOn(today + 2), 0, null, null, null, coverOn(dayOf(Date.now()))]);
+    // 「今」は、いちばん近い正時の予報（23 時半を過ぎたら、翌日の 0 時）
+    expect((await rowsOf("fn"))[0]).toEqual([coverOn(today + 1), coverOn(today + 2), 0, null, null, null, coverOn(dayOf(Date.now() + HOUR / 2))]);
   });
 
   it("「SQL」の画面でも、読んでから答える", async () => {

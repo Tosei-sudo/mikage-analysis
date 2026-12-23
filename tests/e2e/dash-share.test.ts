@@ -89,6 +89,28 @@ afterAll(async () => {
 });
 
 describe("チームでの共有", () => {
+  it("チームの表を読み終えるまでは、打った名前を人として足せない", async () => {
+    let read = () => {};
+    const gate = new Promise<void>((ok) => { read = ok; });
+    const TEAMS = "**/Requests/FeatureServer/2/query*";
+    await root.route(TEAMS, async (route) => { await gate; await route.continue(); });
+    await root.click("#dashPeople");
+    const name = "[aria-label='チームか人を追加']";
+    await root.fill(name, "第1班");
+    await root.waitForSelector("#shareDialog :text('チームと人を読み込み中')");
+    expect(await root.locator("[role=option]").count()).toBe(0);
+    expect(await root.isDisabled("#shareAdd")).toBe(true);
+    // 読み終えると、打ってある名前のチームが候補に
+    read();
+    await root.waitForSelector("[role=option]:has-text('第1班')");
+    expect(await root.locator("[role=option]").allTextContents()).toEqual(["第第1班チーム"]);
+    await root.click("#shareAdd");
+    expect(await root.textContent("[data-member='第1班']")).toContain("チーム");
+    await root.unroute(TEAMS);
+    await root.keyboard.press("Escape");
+    await root.waitForSelector("#shareDialog", { state: "detached" });
+  });
+
   it("作成者がチームと人を選んで共有する", async () => {
     await root.click("#dashPeople");
     await root.waitForSelector("#shareDialog");
