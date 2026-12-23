@@ -24,6 +24,7 @@ import {
 } from "./model";
 import { type CrossShow, crossDims, crossLabel, crossWhere, newCross } from "./cross";
 import { type BoardLook, type PanelLook, lookOf, withPreset } from "./look";
+import { type Past, changesText, describeChanges } from "./revisions";
 import { isObsData } from "./obs";
 import type { KeptQuery } from "../sql/plan";
 import { isEmpty, selectorFromText, selectorKey, rangeOf, selectorLabel, selectorText, selectorValues, selectorWhere, selectorWithin, selectorZone } from "./selector";
@@ -86,7 +87,7 @@ export interface DataResult {
 }
 
 /** 確かめる（はい: true）。 */
-async function sure(title: string, text: string, ok: string, danger = false): Promise<boolean> {
+export async function sure(title: string, text: string, ok: string, danger = false): Promise<boolean> {
   return Boolean(await modal(title, [el("p", { text })], [{ label: "取消", value: null }, { label: ok, value: true, cls: danger ? "danger" : "primary" }]));
 }
 
@@ -100,6 +101,10 @@ export const listTab = signal<ListTab>("mine");
 
 /** 開いているダッシュボード（新しく作っているときは id が ""）。 */
 export const item = signal<DashItem | null>(null);
+/** 保存してあるダッシュボード（item の題・説明・見せる相手は編集中に変わる。やめたときに戻し、保存のときに違いを文にする）。 */
+let stored: DashItem | null = null;
+/** 変更履歴から見ている前の版（見るだけ。null は今の版）。 */
+export const viewing = signal<(Past & { description: string }) | null>(null);
 /** 出している構成（編集中は手元の案）。 */
 export const layout = signal<Layout>(newLayout());
 export const editing = signal(false);
@@ -124,6 +129,8 @@ export const adding = signal<{ panel: Panel; fromResult: boolean } | null>(null)
 /** SQL の画面でパネルを書き直している（「パネルに反映」で戻る）。 */
 export const sqlEdit = signal<{ panelId: string; title: string } | null>(null);
 export const lastRun = signal<number | null>(null);
+/** 全部を読み直した回数（「更新」・自動更新・開いたとき・つなぎ直したとき。コメントもいっしょに読み直す）。 */
+export const asked = signal(0);
 /** データの読み込みの様子（名前ごと）。 */
 export const dataResults = signal<Record<string, DataResult>>({});
 /** 選択（パネルごとに 1 つ）。 */
@@ -173,6 +180,9 @@ async function alone<T>(what: Exclude<Writing, "">, work: () => Promise<T>): Pro
   }
 }
 
+/** 書き込みの結果（note は、いっしょに書けなかったもの: 変更履歴など）。 */
+const said = (text: string, note: string): void => { if (note) status(`${text}（${note}）`, "warn"); else status(text); };
+
 /** 次に新しく保存する（複製する）ダッシュボードの ID。保存できるまで変えない（api.ts の newId）。 */
 let nextId = api.newDashId();
 /** テンプレートの窓・データから提案の窓・条件の組の窓。 */
@@ -188,7 +198,7 @@ let store = new DataStore();
 export const dataStore = () => store;
 
 export const readOnly = computed(() => listing.value?.readOnly ?? true);
-export const canEdit = computed(() => !readOnly.value && Boolean(item.value) && (item.value!.id === "" || item.value!.mine));
+export const canEdit = computed(() => !readOnly.value && !viewing.value && Boolean(item.value) && (item.value!.id === "" || item.value!.mine));
 export const params = computed(() => paramsOf(layout.value.panels, layout.value.params));
 /** IN_AOI の並びに使う :名前（値の横に「AOI を選択」）。 */
 export const aoiNames = computed(() => [...new Set([...layout.value.data, ...withLayers(layout.value.panels)].flatMap((x) => (usesAoi(x.text) ? aoiParams(x.text).list : [])))]);
@@ -241,6 +251,31 @@ function initialValues(l: Layout, given: Record<string, string>): Record<string,
   return out;
 }
 
+/** 読んだダッシュボード（version は、その前の版）を画面に出す（問うのは runAll）。 */
+function show(it: DashItem, given: Record<string, string>, found: string[], version: (Past & { description: string; layout: Layout }) | null = null): void {
+  resetData();
+  stored = it;
+  batch(() => {
+    item.value = it;
+    viewing.value = version;
+    layout.value = version?.layout ?? it.layout ?? newLayout();
+    values.value = initialValues(layout.value, given);
+    problems.value = found;
+    editing.value = false;
+    dirty.value = false;
+    results.value = {};
+    selections.value = initialSelections(layout.value, given);
+    aoiSet.value = initialAoi(layout.value);
+    maximized.value = null;
+    activeTab.value = {};
+    period.value = initialPeriod(layout.value, given);
+    sessionMarks.value = [];
+    records.value = null;
+    drills.value = {};
+  });
+  clearHistory();
+}
+
 /** 開く（values は URL の ?名前=値）。 */
 export async function open(id: string, given: Record<string, string> = {}): Promise<void> {
   if (editing.peek() && dirty.peek() && !(await sure("ダッシュボードを開く", "保存していない変更あり。破棄して開く", DISCARD, true))) return;
@@ -251,27 +286,9 @@ export async function open(id: string, given: Record<string, string> = {}): Prom
     if (!listing.peek()) void loadList();
     const found: string[] = [];
     const it = await api.one(id, found);
-    resetData();
     nextId = api.newDashId();
-    batch(() => {
-      item.value = it;
-      layout.value = it.layout ?? newLayout();
-      values.value = initialValues(layout.value, given);
-      problems.value = found;
-      editing.value = false;
-      dirty.value = false;
-      results.value = {};
-      selections.value = initialSelections(layout.value, given);
-      aoiSet.value = initialAoi(layout.value);
-      maximized.value = null;
-      activeTab.value = {};
-      splashOpen.value = Boolean(layout.value.splash?.trim());
-      period.value = initialPeriod(layout.value, given);
-      sessionMarks.value = [];
-      records.value = null;
-      drills.value = {};
-    });
-    clearHistory();
+    show(it, given, found);
+    splashOpen.value = Boolean(layout.peek().splash?.trim());
     touch(it.id);
     const mark = given[MARK_KEY] && !params.peek().some((x) => x.name === MARK_KEY) ? layout.peek().bookmarks?.find((b) => b.name === given[MARK_KEY]) : undefined;
     if (mark) applyBookmark(mark, false);
@@ -291,8 +308,10 @@ export async function close(force = false): Promise<void> {
   stopRuns();
   resetData();
   nextId = api.newDashId();
+  stored = null;
   batch(() => {
     item.value = null;
+    viewing.value = null;
     layout.value = newLayout();
     editing.value = false;
     dirty.value = false;
@@ -321,7 +340,9 @@ export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLi
   if (extra.period) l.period = extra.period;
   if (extra.sky) l.sky = extra.sky;
   if (extra.refresh) l.refresh = extra.refresh;
+  stored = null;
   batch(() => {
+    viewing.value = null;
     item.value = { id: "", title: extra.title ?? "新しいダッシュボード", description: extra.description ?? "", owner: listing.peek()?.user ?? "", shared: true, revision: 0, updated: null, mine: true };
     layout.value = l;
     values.value = initialValues(l, {});
@@ -443,6 +464,7 @@ export function setSky(sky: SkyStep[] | undefined): void {
 
 /** すべて問い直す（データは読み直す）。 */
 export function runAll(): void {
+  asked.value = asked.peek() + 1;
   // 重ねる Web マップ: 表（WM_…）がそろってから（開いたときに 1 度読む。読めなかったものは問題に出して、ほかは動かす）
   const maps = layout.peek().webMaps;
   if (!webMapsReady(maps)) {
@@ -1358,8 +1380,8 @@ async function addSaved(target: string, put: (l: Layout) => string): Promise<voi
       const got = await api.one(target);
       const l = got.layout ?? newLayout();
       const what = put(l);
-      const saved = await api.save({ id: got.id, revision: got.revision, title: got.title, description: got.description, shared: got.shared, layout: layoutValue(l) });
-      status(`「${saved.title}」に${what}を追加`);
+      const { item: saved, note } = await api.save({ id: got.id, revision: got.revision, title: got.title, description: got.description, shared: got.shared, layout: layoutValue(l), changes: `${what}を追加` });
+      said(`「${saved.title}」に${what}を追加`, note);
       adding.value = null;
       views.show("dashboard");
       await open(saved.id, values.peek());
@@ -1545,10 +1567,11 @@ export function startEdit(): void {
 
 export async function cancelEdit(): Promise<void> {
   if (dirty.peek() && !(await sure("編集をやめる", "保存していない変更あり。破棄して編集前に戻す", DISCARD, true))) return;
-  const it = item.peek();
+  const it = stored;
   if (!it?.id) return close(true);
   const before = layout.peek().data;
   batch(() => {
+    item.value = it;
     layout.value = it.layout ?? newLayout();
     editing.value = false;
     dirty.value = false;
@@ -1958,22 +1981,24 @@ async function saveItem(): Promise<boolean> {
   const sent = layout.peek();
   const l = { ...layout.peek(), params: paramsOf(layout.peek().panels, Object.entries(values.peek()).map(([name, value]) => ({ name, value }))) };
   try {
-    const saved = await api.save({
-      ...(it.id ? { id: it.id, revision: it.revision } : { newId: nextId }),
-      title: it.title.trim() || "ダッシュボード", description: it.description, shared: it.shared, layout: layoutValue(l),
+    const next = { title: it.title.trim() || "ダッシュボード", description: it.description, shared: it.shared, layout: layoutValue(l) };
+    const { item: saved, note } = await api.save({
+      ...(it.id ? { id: it.id, revision: it.revision } : { newId: nextId }), ...next,
+      changes: changesText(describeChanges(stored && { ...stored, layout: stored.layout ?? newLayout() }, next)),
     });
     void loadList();
     // 待つ間に別のダッシュボードを開いた（リンクなどで）: 保存だけ
     if (item.peek() !== it) {
-      status(`「${saved.title}」を保存`);
+      said(`「${saved.title}」を保存`, note);
       return true;
     }
     nextId = api.newDashId();
+    stored = saved;
     // 待つ間に SQL の画面などから足したものは、編集中のまま残す
     if (layout.peek() !== sent) {
       item.value = saved;
       syncHash();
-      status(`「${saved.title}」を保存（保存中に加えた変更は未保存）`, "warn");
+      status(`「${saved.title}」を保存（保存中に加えた変更は未保存${note ? `。${note}` : ""}）`, "warn");
       return true;
     }
     batch(() => {
@@ -1984,7 +2009,7 @@ async function saveItem(): Promise<boolean> {
     });
     clearHistory();
     syncHash();
-    status(`「${saved.title}」を保存`);
+    said(`「${saved.title}」を保存`, note);
     return true;
   } catch (e) {
     status(`保存に失敗: ${(e as Error).message}`, "bad", true);
@@ -1992,19 +2017,67 @@ async function saveItem(): Promise<boolean> {
   }
 }
 
-/** 複製（自分のダッシュボードとして保存し、開く）。 */
-export async function duplicate(): Promise<void> {
+/** 複製（自分のダッシュボードとして保存し、開く。past は変更履歴の版。なければ今見ているもの）。 */
+export async function duplicate(past: Past | null = viewing.peek()): Promise<void> {
   await alone("copy", async () => {
     const it = item.peek();
     if (!it) return;
     try {
-      const saved = await api.save({ newId: nextId, title: `${it.title}（コピー）`, description: it.description, shared: false, layout: layoutValue(layout.peek()) });
-      status(`「${saved.title}」として保存（自分のみ。共有は設定で）`);
+      const from = past ? await api.revision(it.id, past.revision) : { title: it.title, description: it.description, layout: layout.peek() };
+      const { item: saved, note } = await api.save({
+        newId: nextId, title: `${from.title || it.title}（コピー）`, description: from.description, shared: false, layout: layoutValue(from.layout),
+        changes: `「${it.title}」${past ? `の版 ${past.revision} ` : ""}を複製`,
+      });
+      said(`「${saved.title}」として保存（自分のみ。共有は設定で）`, note);
       // 待つ間に別のダッシュボードを開いていたら、そのまま
       if (item.peek() === it) await open(saved.id, values.peek());
       void loadList();
     } catch (e) {
       status(`複製に失敗: ${(e as Error).message}`, "bad", true);
+    }
+  });
+}
+
+/** 変更履歴の前の版を見る（見るだけ。null で今の版に戻る）。 */
+export async function viewVersion(past: Past | null): Promise<void> {
+  const it = stored;
+  if (!it?.id || editing.peek()) return;
+  opening.value = true;
+  try {
+    const found: string[] = [];
+    const version = past ? { ...past, ...(await api.revision(it.id, past.revision, found)) } : null;
+    // 待つ間に別のダッシュボードを開いた・編集を始めた
+    if (stored !== it || editing.peek()) return;
+    stopRuns();
+    show(it, values.peek(), found, version);
+    runAll();
+  } catch (e) {
+    status(`版 ${past?.revision ?? ""} を読めない: ${(e as Error).message}`, "bad", true);
+  } finally {
+    opening.value = false;
+  }
+}
+
+/** 前の版に戻す（作成者のみ。その版の中身を新しい版として保存するので、今の版も履歴に残る）。 */
+export async function restoreVersion(past: Past): Promise<void> {
+  const it = stored;
+  if (!it?.id || !it.mine || editing.peek()) return;
+  if (!(await sure(`版 ${past.revision} に戻す`, `題名・説明・パネルなどを版 ${past.revision} の中身にして、新しい版として保存（今の版は履歴に残る）`, "戻す"))) return;
+  await alone("save", async () => {
+    try {
+      const v = await api.revision(it.id, past.revision);
+      const { item: saved, note } = await api.save({
+        id: it.id, revision: it.revision, title: v.title || it.title, description: v.description, shared: it.shared, layout: layoutValue(v.layout), changes: `版 ${past.revision} に戻す`,
+      });
+      void loadList();
+      said(`「${saved.title}」を版 ${past.revision} に戻して保存（版 ${saved.revision}）`, note);
+      if (stored !== it) return;
+      stopRuns();
+      show(saved, {}, []);
+      syncHash();
+      runAll();
+    } catch (e) {
+      status(`版 ${past.revision} に戻せない: ${(e as Error).message}`, "bad", true);
     }
   });
 }
@@ -2015,9 +2088,9 @@ export async function removeNow(): Promise<void> {
   if (!(await sure("ダッシュボードの削除", `「${it.title}」を削除（取り消し不可。共有のリンクも使用不可に）`, "削除", true))) return;
   await alone("delete", async () => {
     try {
-      await api.remove(it.id, it.revision);
+      const note = await api.remove(it.id, it.revision);
       forget(it.id);
-      status(`「${it.title}」を削除`);
+      said(`「${it.title}」を削除`, note);
       if (item.peek() === it) await close(true);
       else void loadList();
     } catch (e) {
@@ -2042,7 +2115,7 @@ export function shareLink(withValues = true): string {
 const plain = (v: unknown): v is string | number | null => v === null || typeof v === "string" || (typeof v === "number" && Number.isFinite(v));
 
 /** 今の共通の条件・選択・期間（地図の範囲の絞り込みは除く）。 */
-function bookmarkNow(name: string): Bookmark {
+export function bookmarkNow(name: string): Bookmark {
   const sels: BookmarkSel[] = selections.peek().flatMap((x): BookmarkSel[] => {
     if (x.pick) return [{ panel: x.panel, pick: x.pick }];
     if (!x.dims.length || !x.tuples.length || !x.tuples.every((t) => t.every(plain))) return [];
@@ -2073,7 +2146,7 @@ export function removeBookmark(name: string, session: boolean): void {
 }
 
 /** 条件の組を当てはめる（共通の条件・選択・期間を、組のとおりに。組にない共通の条件は空に）。 */
-export function applyBookmark(b: Bookmark, run = true): void {
+export function applyBookmark(b: Bookmark, run = true, done = `条件の組「${b.name}」`): void {
   const l = layout.peek();
   const sels: Selection[] = [];
   for (const x of b.sels) {
@@ -2106,7 +2179,7 @@ export function applyBookmark(b: Bookmark, run = true): void {
   }
   setValues(next);
   relink();
-  status(`条件の組「${b.name}」`);
+  status(done);
 }
 
 // ---- 元の記録・MIKAGE の地図で見る --------------------------------------------------------------------
@@ -2538,15 +2611,20 @@ export function drillTo(p: Panel, depth: number): void {
 
 /** ドリルスルー: 押した値を共通の条件にして別のダッシュボードを開く（「戻る」で今のものに）。 */
 export async function openThrough(p: Panel, value: string): Promise<void> {
+  if (p.through) await openOther(p.through.dashboard, { [p.through.param]: value });
+}
+
+/** 今のダッシュボードから別のものを開く（「戻る」で今のものに）。 */
+export async function openOther(id: string, given: Record<string, string> = {}): Promise<void> {
   const it = item.peek();
-  if (!p.through || !it) return;
+  if (!it) return;
   if (editing.peek()) {
     status("編集中は別のダッシュボードを開けない（保存かやめるのあと）", "warn");
     return;
   }
   const back = it.id ? [...backStack.peek(), { id: it.id, title: it.title, given: { ...values.peek(), ...(period.peek() ? { [PERIOD_KEY]: period.peek() } : {}) } }] : backStack.peek();
-  await open(p.through.dashboard, { [p.through.param]: value });
-  if (item.peek()?.id === p.through.dashboard) backStack.value = back.slice(-10);
+  await open(id, given);
+  if (item.peek()?.id === id) backStack.value = back.slice(-10);
 }
 
 /** ドリルスルーで開く前のダッシュボードに戻る。 */

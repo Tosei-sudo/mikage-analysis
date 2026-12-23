@@ -1,7 +1,7 @@
 // 表示の部品「通知の流れ」（A15）の決まり: 見え方・時刻の列・読む条件・行の言葉・1 本にまとめる・新しい印。
 import { describe, expect, it } from "vitest";
 import {
-  NOTICE_SOURCES, dayLabel, isNew, mergeNotices, noticeKindOf, noticeOf, noticeOpts, noticeWhere, seenKey, timeColumn,
+  NOTICE_SOURCES, dayLabel, inListed, isNew, mergeNotices, noticeKindOf, noticeOf, noticeOpts, noticeWhere, seenKey, timeColumn,
 } from "../../src/dash/notices";
 
 const T = Date.UTC(2026, 11, 20, 0, 30, 0);
@@ -47,6 +47,17 @@ describe("通知の流れ", () => {
       .toMatchObject({ title: "新着画像 OPTX1_A", sub: "OPT-X1・撮像 2026-12-20 01:30" });
     // 時刻がなければ入れない
     expect(noticeOf("alert", { OBJECTID: 4, REPORTED_AT: null }, {}, "REPORTED_AT", "通報記録")).toBeNull();
+  });
+
+  it("ダッシュボードのコメント: 一覧にあるダッシュボードのものだけ。どのダッシュボードかを添える", () => {
+    const row = { OBJECTID: 7, COMMENT_ID: "DC-1", DASHBOARD_ID: "DB-A", PANEL_TITLE: "件数", PARENT_ID: "DC-0", BODY: "急増。確認\n2 行目", VIEW_STATE: "{}", AUTHOR_USER: "suzuki", COMMENTED_AT: T, RESOLVED_AT: null };
+    expect(timeColumn("comment", {})).toBe("COMMENTED_AT");
+    const n = noticeOf("comment", row, {}, "COMMENTED_AT", "コメント")!;
+    expect(n).toMatchObject({ title: "suzuki: 急増。確認", sub: "件数・返信", dash: "DB-A", detail: row.BODY });
+    expect(inListed([n], [{ id: "DB-A", title: "港の週のまとめ" }])[0].sub).toBe("「港の週のまとめ」・件数・返信");
+    expect(inListed([n], [])).toEqual([]);
+    const other = noticeOf("alert", { OBJECTID: 3, REPORTED_AT: T }, {}, "REPORTED_AT", "通報記録")!;
+    expect(inListed([other], [])).toEqual([other]);
   });
 
   it("1 本にまとめる: 新しい順・同じものは 1 つ・上限まで。新しい印は見た時刻より後", () => {

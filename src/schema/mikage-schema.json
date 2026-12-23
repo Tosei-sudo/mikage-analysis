@@ -4992,6 +4992,153 @@
      "role": "at"
     }
    ]
+  },
+  "TBL_DASHBOARD_COMMENT": {
+   "title": "ダッシュボードのコメント",
+   "geometry": null,
+   "setting": "dashboardComments",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "COMMENT_ID",
+     "alias": "コメントID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "DASHBOARD_ID",
+     "alias": "ダッシュボードID",
+     "type": "TEXT",
+     "role": "dashboard",
+     "length": 64
+    },
+    {
+     "name": "PANEL_ID",
+     "alias": "パネルID",
+     "type": "TEXT",
+     "role": "panel",
+     "length": 64
+    },
+    {
+     "name": "PANEL_TITLE",
+     "alias": "パネルの題",
+     "type": "TEXT",
+     "role": "panelTitle",
+     "length": 255
+    },
+    {
+     "name": "PARENT_ID",
+     "alias": "返信先のコメントID",
+     "type": "TEXT",
+     "role": "parent",
+     "length": 64
+    },
+    {
+     "name": "BODY",
+     "alias": "本文",
+     "type": "TEXT",
+     "role": "body",
+     "length": 2000
+    },
+    {
+     "name": "VIEW_STATE",
+     "alias": "書いたときの表示",
+     "type": "TEXT",
+     "role": "state",
+     "length": 20000
+    },
+    {
+     "name": "AUTHOR_USER",
+     "alias": "書いた人",
+     "type": "TEXT",
+     "role": "author",
+     "length": 255
+    },
+    {
+     "name": "COMMENTED_AT",
+     "alias": "書いた日時",
+     "type": "DATE",
+     "role": "at"
+    },
+    {
+     "name": "RESOLVED_USER",
+     "alias": "対応済みにした人",
+     "type": "TEXT",
+     "role": "doneBy",
+     "length": 255
+    },
+    {
+     "name": "RESOLVED_AT",
+     "alias": "対応済みの日時",
+     "type": "DATE",
+     "role": "doneAt"
+    }
+   ]
+  },
+  "TBL_DASHBOARD_REVISION": {
+   "title": "ダッシュボードの変更履歴",
+   "geometry": null,
+   "setting": "dashboardRevisions",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "DASHBOARD_ID",
+     "alias": "ダッシュボードID",
+     "type": "TEXT",
+     "role": "dashboard",
+     "length": 64
+    },
+    {
+     "name": "REVISION",
+     "alias": "版",
+     "type": "LONG",
+     "role": "revision"
+    },
+    {
+     "name": "TITLE",
+     "alias": "題名",
+     "type": "TEXT",
+     "role": "title",
+     "length": 255
+    },
+    {
+     "name": "DESCRIPTION",
+     "alias": "説明",
+     "type": "TEXT",
+     "role": "description",
+     "length": 1000
+    },
+    {
+     "name": "LAYOUT",
+     "alias": "構成",
+     "type": "TEXT",
+     "role": "layout",
+     "length": 100000
+    },
+    {
+     "name": "CHANGES",
+     "alias": "変更点",
+     "type": "TEXT",
+     "role": "changes",
+     "length": 2000
+    },
+    {
+     "name": "SAVED_USER",
+     "alias": "保存した人",
+     "type": "TEXT",
+     "role": "user",
+     "length": 255
+    },
+    {
+     "name": "SAVED_AT",
+     "alias": "保存した日時",
+     "type": "DATE",
+     "role": "at"
+    }
+   ]
   }
  },
  "editTrackingFields": [

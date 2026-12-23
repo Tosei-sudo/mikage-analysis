@@ -5,6 +5,8 @@ import { MIKAGE_GONE, canShowOnMap, servedByMikage } from "../core/mikage";
 import { esri } from "../core/esri.js";
 import { S } from "../core/data.js";
 import { type DashItem, type Layout, parseLayout } from "./model";
+import { type Comment, type NewComment, viewStateFrom } from "./comments";
+import type { Past } from "./revisions";
 
 /** 頼みが通らなかったとき（MIKAGE の理由をそのまま）。 */
 export class DashError extends Error {}
@@ -18,6 +20,9 @@ export interface Listing {
   items: DashItem[];
   /** 見るだけ（設定ファイルを開いて使うとき）。 */
   readOnly: boolean;
+  /** コメント・変更履歴の表があるか（前の MIKAGE は言わない = なし）。 */
+  comments?: boolean;
+  revisions?: boolean;
 }
 
 const BASE = "mikage/dashboards/";
@@ -103,7 +108,7 @@ const quote = (s: string) => `'${s.replace(/'/g, "''")}'`;
 /** 一覧（自分のもの・共有のもの。構成なし）。 */
 export async function list(): Promise<Listing> {
   if (servedByMikage()) {
-    const v = await call<{ ready: boolean; why: string; user: string; items: DashItem[] }>("list");
+    const v = await call<Omit<Listing, "readOnly">>("list");
     return { ...v, items: v.items.map((x) => itemOf(x)), readOnly: false };
   }
   const src = fileSource();
@@ -125,10 +130,10 @@ export async function one(id: string, problems: string[] = []): Promise<DashItem
   return got[0];
 }
 
-/** 新しいダッシュボードの ID（MIKAGE の core/dashboards.py の new_id と同じ形: DB- と 8 文字）。 */
-export function newDashId(): string {
+/** 新しい行の ID（MIKAGE の core/dashboard_text.py の new_id と同じ形: ダッシュボードは DB-、コメントは DC- と 8 文字）。 */
+export function newDashId(head = "DB-"): string {
   const letters = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-  return "DB-" + [...crypto.getRandomValues(new Uint8Array(8))].map((n) => letters[n & 31]).join("");
+  return head + [...crypto.getRandomValues(new Uint8Array(8))].map((n) => letters[n & 31]).join("");
 }
 
 export interface SaveRequest {
@@ -145,19 +150,38 @@ export interface SaveRequest {
   layout: Layout;
   /** 読んだときの版（ほかの人が先に保存していれば断られる）。 */
   revision?: number;
+  /** 変更履歴に残す変更点（revisions.ts の describeChanges。1 行に 1 つ）。 */
+  changes?: string;
 }
 
-/** 保存（MIKAGE が書く。作成者のみ）。 */
-export async function save(req: SaveRequest): Promise<DashItem> {
+/** 保存（MIKAGE が書く。作成者のみ）。note は変更履歴に残せなかった理由（"" は残した・表なし）。 */
+export async function save(req: SaveRequest): Promise<{ item: DashItem; note: string }> {
   if (!servedByMikage()) throw new DashError("保存は MIKAGE から開いたときのみ可能");
-  const v = await call<{ item: DashItem }>("save", req);
-  return itemOf(v.item);
+  const v = await call<{ item: DashItem; note?: string }>("save", req);
+  return { item: itemOf(v.item), note: v.note ?? "" };
 }
 
-/** 削除（作成者のみ）。 */
-export async function remove(id: string, revision?: number): Promise<void> {
+/** 削除（作成者のみ。コメントと変更履歴も）。答えは、消せなかったコメント・変更履歴の理由（"" はなし）。 */
+export async function remove(id: string, revision?: number): Promise<string> {
   if (!servedByMikage()) throw new DashError("削除は MIKAGE から開いたときのみ可能");
-  await call<{ deleted: string }>("delete", revision === undefined ? { id } : { id, revision });
+  return (await call<{ deleted: string; note?: string }>("delete", revision === undefined ? { id } : { id, revision })).note ?? "";
+}
+
+// ---- コメント・変更履歴（MIKAGE から開いたときのみ。決まりは comments.ts・revisions.ts） ----------------------------
+
+/** コメントの窓口はどれも、終わったあとのダッシュボードのコメント（古い順）を返す。 */
+const talk = async (path: string, body?: unknown): Promise<Comment[]> => (await call<{ items: Comment[] }>(path, body)).items.map((c) => ({ ...c, state: viewStateFrom(c.state) }));
+export const comments = (id: string): Promise<Comment[]> => talk(`comments?id=${encodeURIComponent(id)}`);
+export const addComment = (dashboard: string, c: NewComment): Promise<Comment[]> => talk("comment", { dashboard, ...c });
+export const resolveComment = (dashboard: string, id: string, done: boolean): Promise<Comment[]> => talk("comment-done", { dashboard, id, done });
+export const deleteComment = (dashboard: string, id: string): Promise<Comment[]> => talk("comment-delete", { dashboard, id });
+
+/** 変更履歴（新しい順。構成なし）。 */
+export const revisions = async (id: string): Promise<Past[]> => (await call<{ items: Past[] }>(`revisions?id=${encodeURIComponent(id)}`)).items;
+/** 1 つの版（構成つき）。 */
+export async function revision(id: string, n: number, problems: string[] = []): Promise<Past & { description: string; layout: Layout }> {
+  const { item } = await call<{ item: Past & { description: string; layout: unknown } }>(`revision?id=${encodeURIComponent(id)}&revision=${n}`);
+  return { ...item, layout: parseLayout(item.layout, problems) };
 }
 
 /** 記録の形（WKT・緯度経度）を MIKAGE（QGIS）の地図に出して寄せる（MIKAGE から開いたときのみ）。 */

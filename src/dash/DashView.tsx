@@ -72,6 +72,7 @@ import { OverlayAddDialog, overlayAddOpen } from "./OverlayFields"; // MIKAGE �
 import { FunnelItem, TimelineMenu } from "./TimelineMenu";
 import { secretStep } from "./roulette";
 import { LookPane } from "./LookPane"; // 大きさと見た目
+import { PanelTalk, PanelTalkItem, TalkButtons, TalkPane, VersionBar } from "./TalkPane"; // コメントと変更履歴
 import { ROUND_PX, boardShown, panelShown, plainBody, textVars, type Shown } from "./look";
 import { AoiValue } from "../ui/aoi/AoiField"; // :名前 の AOI を選ぶ
 
@@ -230,6 +231,7 @@ function PanelMenu({ p }: { p: Panel }) {
             {st.maximized.value === (p.stack || p.id) ? "元の大きさに戻す" : "大きく表示"}
           </DropdownMenuItem>
         ) : null}
+        <PanelTalkItem p={p} />
         {hasRows(p) ? <DropdownMenuItem onSelect={() => { st.dataView.value = p.id; }}>データを見る</DropdownMenuItem> : null}
         {p.data && p.kind !== "text" && st.dataResults.value[p.data]?.state === "done" ? (
           <DropdownMenuItem onSelect={() => st.showRecords(p)}>{st.selections.value.some((x) => x.panel === p.id) ? "選んだものの元の記録を見る" : "元の記録を見る"}</DropdownMenuItem>
@@ -490,6 +492,7 @@ function PanelBox({ p, geo, sizing, dark, onGrab }: { p: Panel; geo: Geo; sizing
         {r?.base ? <span className="linkState text-[11px] font-medium text-primary" title="ほかのパネルの選択・地図の範囲で絞り込み中（薄い色は全体）">絞り込み中</span> : null}
         {r?.state === "running" ? <Spinner className="size-3.5" /> : null}
         {shown.kind === "cross" ? <CrossSwitch p={shown} /> : null}
+        <PanelTalk p={shown} />
         {big ? <Button variant="ghost" size="icon-xs" aria-label="元の大きさに戻す" title="元の大きさに戻す（Esc）" onClick={() => { st.maximized.value = null; }}><Minimize2Icon /></Button> : null}
         <PanelMenu p={shown} />
       </header>
@@ -680,6 +683,7 @@ function ShareButton() {
 
 function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }) {
   const it = st.item.value!;
+  const head = st.viewing.value ?? it; // 前の版を見ている間は、その版の題と説明
   const editing = st.editing.value;
   const ro = st.readOnly.value;
   const writing = st.writing.value;
@@ -690,8 +694,8 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
       {full ? null : <Button variant="ghost" size="sm" onClick={() => void st.close()} aria-label="一覧に戻る"><ArrowLeftIcon />一覧</Button>}
       <BackButton />
       <div className="min-w-0 flex-1">
-        <h2 id="dashTitle" className="overflow-hidden text-base font-semibold text-ellipsis whitespace-nowrap">{it.title}{st.dirty.value ? " *" : ""}</h2>
-        {it.description ? <div className="overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground">{it.description}</div> : null}
+        <h2 id="dashTitle" className="overflow-hidden text-base font-semibold text-ellipsis whitespace-nowrap">{head.title}{st.dirty.value ? " *" : ""}</h2>
+        {head.description ? <div className="overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground">{head.description}</div> : null}
       </div>
       {editing ? (
         <>
@@ -838,9 +842,10 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
           <ExportMenu />
           {!ro && it.id ? <Button id="dashCopy" variant="outline" size="sm" disabled={Boolean(writing)} onClick={() => void st.duplicate()} title="自分のダッシュボードとして保存">{writing === "copy" ? <><Spinner />複製中…</> : <><CopyIcon />複製</>}</Button> : null}
           {st.canEdit.value ? <Button id="dashEdit" variant="outline" size="sm" disabled={Boolean(writing)} onClick={() => st.startEdit()}><PencilIcon />編集</Button> : null}
-          {!ro && !st.canEdit.value && it.id ? <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title="作成者以外は変更不可。「複製」で自分のものに">{it.owner} 作成</span> : null}
+          {!ro && !it.mine && it.id ? <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title="作成者以外は変更不可。「複製」で自分のものに">{it.owner} 作成</span> : null}
         </>
       )}
+      <TalkButtons />
       {it.id || editing ? <BookmarksMenu /> : null}
       {it.id && !editing ? (
         <DropdownMenu>
@@ -1011,6 +1016,7 @@ function Board() {
     <div ref={root} className="dashBoard flex min-h-0 flex-1 flex-col bg-background" inert={locked} aria-busy={locked}>
       {st.maximized.value ? <div role="presentation" className="fixed inset-0 z-30 bg-background/80 backdrop-blur-[1px]" onClick={() => { st.maximized.value = null; }} /> : null}
       <Toolbar full={full} toggleFull={toggleFull} />
+      <VersionBar />
       <AlertBanner />
       <PeriodBar />
       <TimeBar />
@@ -1027,7 +1033,7 @@ function Board() {
             </Note>
           )}
         </div>
-        {st.editing.value && st.lookOpen.value ? <LookPane /> : null}
+        {st.editing.value && st.lookOpen.value ? <LookPane /> : <TalkPane />}
       </div>
     </div>
   );
