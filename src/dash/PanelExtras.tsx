@@ -13,6 +13,7 @@ import { crossSeen } from "./CrossPanel";
 import { KIND_LABEL, type Panel } from "./model";
 import { fill } from "./values";
 import * as st from "./state";
+import { panelSource } from "./used";
 
 /** 題（{行数}・{列名} に今の答えの値。答えがなければ {…} を外した題）。 */
 export function panelTitle(p: Panel): string {
@@ -45,7 +46,7 @@ const seenAnswer = (p: Panel, r: st.PanelResult | undefined | null) => (p.kind =
 export function savePanelCsv(p: Panel): void {
   const a = seenAnswer(p, st.results.peek()[p.id]);
   if (!a) return;
-  saveCsv(`${safeName(panelTitle(p) || KIND_LABEL[p.kind])}_${fileStamp()}.csv`, csvText(a.columns, a.rows));
+  saveCsv(`${safeName(panelTitle(p) || KIND_LABEL[p.kind])}_${fileStamp()}.csv`, csvText(a.columns, a.rows), panelSource(p, a.rows.length));
 }
 
 const cmp = (a: SqlValue, b: SqlValue) => {

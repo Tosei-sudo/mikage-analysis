@@ -4,6 +4,7 @@
 // 流れ（対象物ごとの記録の並び・消失と不在）は MIKAGE の core/obs/flows.py（away_ids・flow_of・flows）から、要るところだけ。
 // 日時はこのページの時刻の表し方（core/zone: 日本時間か UTC）。MIKAGE はその PC の時刻（比べるテストは TZ=Asia/Tokyo）。
 // DOM なし（単体テストが読む）。
+import { inkOn, shown, type Level } from "../core/classification";
 import { dayText, valueText } from "../core/zone";
 
 /** 1 件の観測記録（MIKAGE の Observation のうち、報告書が読むもの。時刻はミリ秒）。 */
@@ -30,6 +31,8 @@ export interface Obs {
   unseen: string;
   /** 数量（2 以上。null は 1 つ）。 */
   quantity: number | null;
+  /** 1 件の機密区分の名前（"" か なしは表の区分）。 */
+  level?: string;
 }
 
 /** 不可範囲（MIKAGE の ObsArea のうち、報告書が読むもの）。 */
@@ -44,6 +47,7 @@ export interface ObsArea {
   recordedBy: string;
   /** 不可の理由（"" は誤検出: 報告書には出さない）。 */
   unseen: string;
+  level?: string;
 }
 
 /** 報告書に入れるもの。 */
@@ -415,6 +419,21 @@ export function reportHtml(selection: ReportSelection, options: ReportOptions, c
   const title = escape(options.title || "観測報告");
   return `<!doctype html>\n<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title>\n`
     + `<style>\n${REPORT_STYLE}\n</style></head><body>\n${parts.join("\n")}\n</body></html>\n`;
+}
+
+/** 機密区分の見た目（MIKAGE の LEVEL_STYLE と同じ）。 */
+const LEVEL_STYLE = `table.paged{width:100%;margin:0;border:0}table.paged>thead>tr>td,table.paged>tbody>tr>td{border:0;padding:0}
+.level{text-align:center;padding:0 0 10px;font-size:13px}.level b{display:inline-block;padding:1px 10px;border-radius:3px;-webkit-print-color-adjust:exact;print-color-adjust:exact}`;
+
+/** 報告書のページの頭に機密区分（印刷では各ページの上。MIKAGE の marked_page と同じ）。印のない区分・なしはそのまま。 */
+export function markedPage(page: string, level: Level | null): string {
+  if (!shown(level)) return page;
+  const mark = `<table class="paged"><thead><tr><td><div class="level"><b style="background:${level.color};color:${inkOn(level)}">${escape(level.name)}</b>`
+    + `${level.note ? ` ${escape(level.note)}` : ""}</div></td></tr></thead><tbody><tr><td>\n`;
+  const start = "</style></head><body>\n";
+  const at = page.indexOf(start);
+  const end = page.lastIndexOf("\n</body>");
+  return `${page.slice(0, at)}${LEVEL_STYLE}\n${start}${mark}${page.slice(at + start.length, end)}\n</td></tr></tbody></table>${page.slice(end)}`;
 }
 
 /** 報告書のファイル名「観測報告_20261025.html」。 */

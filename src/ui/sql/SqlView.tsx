@@ -28,7 +28,7 @@ import { ChartLookButton } from "./ChartLook";
 import { MORE_HINT, MoreColumns, colsOf, specOfCols } from "./ChartMoreFields";
 import { isMoreKind, switchKind } from "./chart-more";
 import { chartPng, chartPptx } from "./chart-export";
-import { fileStamp, saveCsv, saveText } from "../../export/save";
+import { copyText, fileStamp, saveCsv, saveText, type Source } from "../../export/save";
 import { ResultTable, viewOf } from "./ResultTable";
 import { candidates, guessColumns, pieces } from "./words";
 import { sparqlCandidates, sparqlPieces } from "./sparql-words";
@@ -412,7 +412,8 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
     status(`ネットワーク図に ${shown} 点を表示`);
   };
   const setChart = (patch: Partial<ChartSpec>) => setSpec({ ...chart, ...patch });
-  const chartSrc = { columns: r.columns, rows: r.rows, view, spec: chart, lang: r.lang };
+  const chartSrc = { columns: r.columns, rows: r.rows, view, spec: chart, lang: r.lang, used: r.used };
+  const saved = (count?: number): Source => ({ what: "web-sql", used: r.used, count });
   const colOptions = (filter?: (k: string) => boolean) => r.columns.map((c, i) => (!filter || filter(kinds[i]) ? <NativeSelectOption key={i} value={i}>{c}</NativeSelectOption> : null));
   const n = (v: number) => v.toLocaleString("ja-JP");
   const minus = r.lang === "sql" ? dateMinus(r.sql, st.isDateIn(r.sql)) : [];
@@ -441,9 +442,9 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
           <Button id="btnAddToDash" variant="outline" size="sm" title="問いと表示方法をダッシュボードのパネルとして追加（地図にした結果は地図のパネルにも）"
             onClick={() => { const p = dash.panelFromResult(tab === "chart" ? "chart" : "table"); if (p) dash.adding.value = { panel: p, fromResult: true }; }}><LayoutDashboardIcon />ダッシュボードに追加</Button>
           <ButtonGroup>
-            <Button variant="outline" size="sm" onClick={() => saveCsv(`結果_${fileStamp()}.csv`, csvText(r.columns, view.map((i) => r.rows[i])))}><DownloadIcon />CSV で保存</Button>
-            {graphForm ? <Button variant="outline" size="sm" title="RDF の Turtle（選択した行、なければすべて）" onClick={() => saveText(`結果_${fileStamp()}.ttl`, turtle((sel.size ? [...sel].sort((a, b) => a - b) : r.triples!.map((_t, i) => i)).map((i) => r.triples![i])), "text/turtle")}><FileTextIcon />Turtle で保存</Button> : null}
-            <Button variant="outline" size="sm" title="表計算ソフトに貼り付け可能な形式（タブ区切り）" onClick={async () => { await navigator.clipboard.writeText(tsvText(r.columns, view.map((i) => r.rows[i]))); status("クリップボードへコピー（表計算ソフトに貼り付け可能）"); }}><CopyIcon />コピー</Button>
+            <Button variant="outline" size="sm" onClick={() => saveCsv(`結果_${fileStamp()}.csv`, csvText(r.columns, view.map((i) => r.rows[i])), saved(view.length))}><DownloadIcon />CSV で保存</Button>
+            {graphForm ? <Button variant="outline" size="sm" title="RDF の Turtle（選択した行、なければすべて）" onClick={() => saveText(`結果_${fileStamp()}.ttl`, turtle((sel.size ? [...sel].sort((a, b) => a - b) : r.triples!.map((_t, i) => i)).map((i) => r.triples![i])), "text/turtle", saved())}><FileTextIcon />Turtle で保存</Button> : null}
+            <Button variant="outline" size="sm" title="表計算ソフトに貼り付け可能な形式（タブ区切り）" onClick={async () => { await copyText(tsvText(r.columns, view.map((i) => r.rows[i])), saved(view.length)); status("クリップボードへコピー（表計算ソフトに貼り付け可能）"); }}><CopyIcon />コピー</Button>
           </ButtonGroup>
         </div>
       </Bar>

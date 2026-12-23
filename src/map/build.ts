@@ -17,6 +17,7 @@ import { CLASS_COLORS, type ObsState, endsOf, obsColumns, obsRows, outlineOf, to
 import { type ObsMark, obsLegendExtras } from "./obs-marks";
 import { quicklookCorners } from "./quicklook";
 import { lineBetween } from "./world";
+import type { Used } from "../core/classification";
 
 export interface LayerData {
   columns: string[];
@@ -25,6 +26,8 @@ export interface LayerData {
   at: number;
   /** 問い（SQL か SPARQL）。 */
   text: string;
+  /** 読んだ表と機密区分。 */
+  used?: Used;
 }
 
 /** 地域の ID → 形（地域の ID の列で位置を取るとき）。 */

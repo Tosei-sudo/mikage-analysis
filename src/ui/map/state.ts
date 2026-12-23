@@ -11,6 +11,7 @@ import { readEsri } from "../../sql/esri-read";
 import { loadSqlite } from "../../sql/load";
 import WKT from "ol/format/WKT";
 import * as sql from "../sql/state";
+import { type Used, usedAll, usedTables } from "../../core/classification";
 import { csvText } from "../../sql/csv";
 import { fileStamp, safeName, saveCsv } from "../../export/save";
 import type { IconSpec } from "../../icons/icons";
@@ -75,7 +76,12 @@ export function configChanged(): void {
   areaProblem.value = "";
 }
 
-export const dataOf = (r: sql.Outcome): LayerData => ({ columns: r.columns, rows: r.rows, at: r.at, text: r.sql });
+export const dataOf = (r: sql.Outcome): LayerData => ({ columns: r.columns, rows: r.rows, at: r.at, text: r.sql, used: r.used });
+
+/** 層が使う表と機密区分（地域の ID で位置を取る層は、地域の表も）。 */
+export const usedOfLayer = (l: MapLayer): Used => usedAll([l.data.used, l.spec.place.kind === "area" || l.spec.place2?.kind === "area" ? usedTables(["TBL_NAMED_AREA"]) : null]);
+/** 見えている層が使う表と機密区分。 */
+export const usedOnMap = (): Used => usedAll(layers.value.filter((l) => l.spec.visible).map(usedOfLayer));
 
 /** 結果から層を足す（同じ結果の層があればそれを開く）。足せたら true。 */
 export function addFromResult(r: sql.Outcome): boolean {
@@ -180,7 +186,7 @@ export function moveLayer(id: number, by: -1 | 1): void {
 
 /** 層の行を CSV で保存する（全部の行・全部の列。形の列は文字のまま）。 */
 export function layerCsv(l: MapLayer): void {
-  saveCsv(`${safeName(l.spec.name)}_${fileStamp()}.csv`, csvText(l.data.columns, l.data.rows));
+  saveCsv(`${safeName(l.spec.name)}_${fileStamp()}.csv`, csvText(l.data.columns, l.data.rows), { what: l.analysis ? "web-stats" : "web-map", used: usedOfLayer(l), count: l.data.rows.length });
 }
 
 /** 層が今の結果のものか（地図で選んだ行が、結果の表でも選ばれる）。 */

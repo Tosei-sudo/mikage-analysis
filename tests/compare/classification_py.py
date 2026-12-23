@@ -1,0 +1,39 @@
+"""
+比べるテスト（tests/compare/classification.test.ts）の Python 側: 標準入力の JSON（設定ファイルの classification と、聞く表・名前の
+並び）を MIKAGE の mikage/core/classification.py に通し、読めなかったところ・区分・表ごとの区分・画面の区分・印を返す。
+"""
+import json
+import os
+import sys
+
+sys.path.insert(0, os.environ["MIKAGE_DIR"])
+
+from mikage.core import classification as c  # noqa: E402
+
+
+def said(level):
+    return None if level is None else {
+        "name": level.name, "mark": level.mark, "color": level.color, "note": level.note, "rank": level.rank,
+        "shown": level.shown, "ink": level.ink, "line": level.line,
+    }
+
+
+def run(case: dict) -> dict:
+    problems: list = []
+    s = c.classification_of(case["settings"], problems)
+    name = lambda level: None if level is None else level.name  # noqa: E731
+    return {
+        "problems": problems,
+        "levels": [said(v) for v in s.levels],
+        "tables": [name(s.of_table(t)) for t in case["tables"]],
+        "highest": name(s.of_tables(*case["tables"])),
+        "screen": name(s.screen()),
+        "named": [name(s.named(n)) for n in case["names"]],
+        "files": [c.file_name("結果.csv", s.named(n)) for n in case["names"]],
+        "items": [name(s.of_item(t, n)) for t in case["tables"] for n in case["names"]],
+        "images": [name(s.of_image(n)) for n in case["names"]],
+    }
+
+
+if __name__ == "__main__":
+    sys.stdout.write(json.dumps([run(x) for x in json.load(sys.stdin)], ensure_ascii=False))

@@ -3,6 +3,7 @@ import { ALL_SPECS, SC } from "./schema.js";
 import { $, isName, isObj, text } from "./util.js";
 import { signIn } from "./esri.js";
 import { S } from "./data.js";
+import { classificationOf } from "./classification";
 import { expandExtra, extraEntries } from "../sql/extra";
 
 // ---------------------------------------------------------------- 設定ファイル
@@ -76,6 +77,7 @@ export function parseConfig(v) {
   out.signIn = signInRules(v.signIn, problems);
   const said = [];
   out.extraEntries = extraEntries(v.analysisTables, said);
+  classificationOf(v.classification, said);
   for (const t of said) problems.push(warnP(t));
   if (!out.srcs.size && !out.extraEntries.length) problems.push(badP("設定ファイルに取得可能な表なし（observationStores・namedAreas・organizations など）"));
   return out;

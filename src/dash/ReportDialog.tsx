@@ -14,15 +14,18 @@ import { Note, Notice } from "@/components/app";
 import { S } from "../core/data.js";
 import { serverRoot, status, tokens } from "../core/esri.js";
 import { dayText, msOfText } from "../core/zone";
-import { saveText } from "../export/save";
+import { levelFor, tellSaved } from "../core/audit";
+import { usedAll } from "../core/classification";
+import { saveText, type Source } from "../export/save";
 import * as sql from "../ui/sql/state";
-import { type Obs, type ObsArea, reportFileName, reportHtml, reportOptions, selectForReport } from "../obs/report";
+import { type Obs, type ObsArea, markedPage, reportFileName, reportHtml, reportOptions, selectForReport } from "../obs/report";
 import { snapshot } from "./board-export";
 import { KIND_LABEL } from "./model";
 import { periodRange } from "./period";
-import { OBS_TABLE, areasOfRows, kindChoices, levelsOf, obsOfRows, reportSql } from "./report";
+import { OBS_TABLE, areasOfRows, kindChoices, levelsOf, obsOfRows, reportSql, reportUsed } from "./report";
 import { panelTitle } from "./PanelExtras";
 import * as st from "./state";
+import { usedOfPanel } from "./used";
 
 export const reportOpen = signal(false);
 
@@ -138,10 +141,17 @@ export function ReportDialog() {
       const made = Date.now();
       const picture = map ? await mapPicture(map) : null;
       const html = reportHtml(picked, options, { store: obsSource()?.label || "MIKAGE の観測記録", author: author.trim(), made, map: picture });
+      // 地図のパネルを入れたら、その表も
+      const p = map ? st.panelById(map) : undefined;
+      const source: Source = { what: "web-report", used: usedAll([reportUsed(picked, options), p ? usedOfPanel(p) : null]), count: picked.records.length };
+      const page = markedPage(html, levelFor(source));
       if (how === "save") {
-        saveText(reportFileName(title, made), html, "text/html");
+        saveText(reportFileName(title, made), page, "text/html", source);
         status(`報告書を保存（記録 ${picked.records.length} 件）`);
-      } else printHtml(html);
+      } else {
+        printHtml(page);
+        void tellSaved(`印刷: ${title}`, new Blob([page]), source);
+      }
       if (map && !picture) status("地図は画像にできないため報告書に入れず", "warn");
     } finally {
       setBusy("");

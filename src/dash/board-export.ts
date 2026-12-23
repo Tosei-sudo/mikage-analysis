@@ -5,12 +5,15 @@
 // グラフは PowerPoint のグラフ（あとで直せる）、表は PowerPoint の表、ほかのパネルは画面の絵を貼る。
 import type PptxGenJS from "pptxgenjs";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
+import { levelFor } from "../core/audit";
+import { shown, type Level } from "../core/classification";
+import { drawHandling, drawTag } from "../export/figure";
 import { hexColor } from "../icons/picker";
 import { scaleOf } from "../core/look";
 import { cellText } from "../sql/csv";
 import { timeText } from "../core/zone";
 import { PPTX_TYPE, chartDeck, fitTable, newDeck, pictureDeck, pptxBytes, tableDeck } from "../export/pptx";
-import { fileStamp, safeName, saveBlob, saveCanvas } from "../export/save";
+import { fileStamp, safeName, saveBlob, saveCanvas, type Source } from "../export/save";
 import { chartFromNote } from "../notes/note";
 import { autoSpec, build } from "../ui/sql/chart-model";
 import { CHART_POINT_LIMIT, chartDeckOf, chartPoints } from "../ui/sql/chart-deck";
@@ -163,8 +166,8 @@ export async function snapshot(el: HTMLElement, scale = 2, background = ""): Pro
 
 const cssVar = (name: string, fallback: string, el: Element = document.documentElement) => getComputedStyle(el).getPropertyValue(name).trim() || fallback;
 
-/** 題・条件・時刻を上と下に描いた 1 枚。 */
-export function framed(body: HTMLCanvasElement, s: BoardState, at: number, scale = 2): HTMLCanvasElement {
+/** 題・条件・時刻を上と下に描いた 1 枚（level: 機密区分を右上と右下に）。 */
+export function framed(body: HTMLCanvasElement, s: BoardState, at: number, level: Level | null, scale = 2): HTMLCanvasElement {
   const pad = 16, head = 54, foot = 24;
   const w = body.width / scale, h = body.height / scale;
   const c = document.createElement("canvas");
@@ -178,12 +181,16 @@ export function framed(body: HTMLCanvasElement, s: BoardState, at: number, scale
   g.fillStyle = cssVar("--foreground", "#1d2433");
   g.font = `600 18px ${font}`;
   g.textBaseline = "top";
-  g.fillText(s.title, pad, 12);
+  const mark = shown(level) ? level : null;
+  const tag = mark ? drawTag(g, mark, pad + w, 12) + 12 : 0;
+  g.fillText(clipText(g, s.title, w - tag), pad, 12);
   g.fillStyle = cssVar("--muted-foreground", "#5b6478");
   g.font = `12px ${font}`;
   g.fillText(clipText(g, conditionText(s), w), pad, 36);
   g.drawImage(body, pad, head, w, h);
   g.fillText(footText(at), pad, head + h + 6);
+  g.textBaseline = "alphabetic";
+  if (mark) drawHandling(g, mark, pad + w, head + h + 17);
   return c;
 }
 
@@ -210,17 +217,19 @@ export interface BoardSource {
   titleOf: (p: Panel) => string;
   /** 並べた格子（.dashGrid）。 */
   grid: HTMLElement;
+  /** 使う表と機密区分。 */
+  source: Source;
 }
 
 /** 全体の絵（題・条件・時刻つき）。 */
 export async function boardCanvas(src: BoardSource, at = Date.now()): Promise<HTMLCanvasElement> {
   const body = await snapshot(src.grid, 2, cssVar("--board", "#ffffff"));
-  return framed(body, src.state, at);
+  return framed(body, src.state, at, levelFor(src.source));
 }
 
 export async function boardPng(src: BoardSource): Promise<void> {
   const c = await boardCanvas(src);
-  await saveCanvas(`${safeName(src.state.title)}_${fileStamp()}.png`, c);
+  await saveCanvas(`${safeName(src.state.title)}_${fileStamp()}.png`, c, src.source);
 }
 
 /** パネル 1 枚分のスライド。 */
@@ -228,7 +237,7 @@ async function panelSlide(pptx: PptxGenJS, src: BoardSource, p: Panel, sub: stri
   const title = src.titleOf(p) || KIND_LABEL[p.kind];
   const a = src.answers[p.id];
   const el = src.grid.querySelector<HTMLElement>(`section[data-shown="${CSS.escape(p.id)}"]`);
-  const t = { title, subtitle: [p.note?.trim() ?? "", sub].filter(Boolean).join("・"), note };
+  const t = { title, subtitle: [p.note?.trim() ?? "", sub].filter(Boolean).join("・"), note, level: levelFor(src.source) };
   // 分けて並べたグラフは、並んだ画面の絵で
   if (p.kind === "chart" && a?.rows.length && !p.facet) {
     const spec = (p.chart ? chartFromNote(p.chart, a.columns) : null) ?? autoSpec(a.columns, a.rows);
@@ -260,10 +269,10 @@ export async function boardPptx(src: BoardSource): Promise<{ slides: number }> {
   const note = footText(at);
   const pptx = newDeck(src.state.title);
   const whole = await snapshot(src.grid, 2, cssVar("--board", "#ffffff"));
-  pictureDeck(whole.toDataURL("image/png"), whole.width, whole.height, { title: src.state.title, subtitle: sub, note }, pptx);
+  pictureDeck(whole.toDataURL("image/png"), whole.width, whole.height, { title: src.state.title, subtitle: sub, note, level: levelFor(src.source) }, pptx);
   let slides = 1;
   for (const p of boardOrder(src.panels)) if (await panelSlide(pptx, src, p, sub, note)) slides++;
   const bytes = await pptxBytes(pptx);
-  saveBlob(`${safeName(src.state.title)}_${fileStamp()}.pptx`, new Blob([bytes as BlobPart], { type: PPTX_TYPE }));
+  saveBlob(`${safeName(src.state.title)}_${fileStamp()}.pptx`, new Blob([bytes as BlobPart], { type: PPTX_TYPE }), src.source);
   return { slides };
 }

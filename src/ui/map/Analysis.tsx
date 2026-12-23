@@ -12,10 +12,11 @@ import * as an from "./analysis";
 import { addToNote } from "../sql/Side";
 import * as sql from "../sql/state";
 import { S } from "../../core/data.js";
+import { levelOf } from "../../core/classification";
 import { hexColor } from "../../icons/picker";
 import { sourceNote, svgFigure, tableFigure, type FigureText, type LegendItem } from "../../export/figure";
 import { PPTX_TYPE, chartDeck, opaque, pptxBytes, sceneDeck, tableDeck, type DeckText } from "../../export/pptx";
-import { fileStamp, safeName, saveBlob, saveCanvas, saveCsv } from "../../export/save";
+import { fileStamp, safeName, saveBlob, saveCanvas, saveCsv, type Source } from "../../export/save";
 import { LIFT_SIZE, giDeck, kDeck, knoxTable, knoxTone, liftLayout, liftScene, mantelDeck } from "./analysis-figures";
 import type PptxGenJS from "pptxgenjs";
 import { cn } from "@/lib/utils";
@@ -310,8 +311,11 @@ export function Summary({ children }: { children: ReactNode }) {
 /** 図と表の文字（題・層と条件・凡例・出どころ）。 */
 function figText(title: string, legend?: LegendItem[], axes = ""): FigureText {
   const r = an.result.value!;
-  return { title, subtitle: [`${r.params.layer}: ${r.note}`, axes].filter(Boolean).join("・"), legend, note: sourceNote(S.fileName) };
+  return { title, subtitle: [`${r.params.layer}: ${r.note}`, axes].filter(Boolean).join("・"), legend, note: sourceNote(S.fileName), level: levelOf(r.used) };
 }
+
+/** 分析の答えの出どころ。 */
+const source = (count?: number): Source => ({ what: "web-stats", used: an.result.peek()!.used, count });
 
 interface CsvSpec { label?: string; name: string; head: string[]; rows: () => unknown[][] }
 
@@ -325,18 +329,18 @@ function Saves({ title, legend, axes, svg, png, deck, csv = [] }: {
     const t = figText(title, legend, axes);
     const el = svg?.current?.querySelector("svg");
     const c = png ? png(t) : el ? await svgFigure(el, t) : null;
-    if (c) await saveCanvas(`${safeName(title)}_${fileStamp()}.png`, c);
+    if (c) await saveCanvas(`${safeName(title)}_${fileStamp()}.png`, c, source());
   };
   const toPptx = async () => {
     const t = figText(title, legend, axes);
-    const bytes = await pptxBytes(deck!({ title: t.title, subtitle: t.subtitle, note: t.note }));
-    saveBlob(`${safeName(title)}_${fileStamp()}.pptx`, new Blob([bytes as BlobPart], { type: PPTX_TYPE }));
+    const bytes = await pptxBytes(deck!({ title: t.title, subtitle: t.subtitle, note: t.note, level: t.level }));
+    saveBlob(`${safeName(title)}_${fileStamp()}.pptx`, new Blob([bytes as BlobPart], { type: PPTX_TYPE }), source());
   };
   return (
     <Bar className="anSave gap-1">
       {svg || png ? <Button variant="outline" size="xs" title="題と凡例付きの画像" onClick={() => void toPng()}><DownloadIcon />PNG で保存</Button> : null}
       {deck ? <Button variant="outline" size="xs" title="PowerPoint の 1 枚" onClick={() => void toPptx()}>PowerPoint で保存</Button> : null}
-      {csv.map((c) => <Button key={c.name} variant="outline" size="xs" onClick={() => saveCsv(`${safeName(c.name)}_${fileStamp()}.csv`, csvText(c.head, c.rows()))}><DownloadIcon />{c.label ?? "CSV で保存"}</Button>)}
+      {csv.map((c) => <Button key={c.name} variant="outline" size="xs" onClick={() => { const rows = c.rows(); saveCsv(`${safeName(c.name)}_${fileStamp()}.csv`, csvText(c.head, rows), source(rows.length)); }}><DownloadIcon />{c.label ?? "CSV で保存"}</Button>)}
     </Bar>
   );
 }
@@ -435,7 +439,7 @@ function HotView({ v }: { v: Extract<an.AnValue, { kind: "hotspot" | "emerging" 
         <Note>地図のレイヤー「時空間ホットスポット」の時間の帯は、最後の区切りに設定済み。帯を動かすか「再生」で推移を確認。有意は FDR で補正した Gi*</Note>
         <Bar className="anSave gap-1">
           <Button variant="outline" size="xs" onClick={() => { ms.timeWindow.value = [cube.starts[cube.T - 1], cube.starts[cube.T - 1] + v.stepMs - 1]; }}>最後の区切りを表示</Button>
-          <Button variant="outline" size="xs" onClick={() => saveCsv(`${an.AN_LABEL.hotspot}_${fileStamp()}.csv`, csvText(["判定", "段", "最後の区切り", "すべての箱"], levels.map((lv) => [HOT_LABEL[lv], lv, lastCount(lv), allCount(lv)])))}><DownloadIcon />CSV で保存</Button>
+          <Button variant="outline" size="xs" onClick={() => saveCsv(`${an.AN_LABEL.hotspot}_${fileStamp()}.csv`, csvText(["判定", "段", "最後の区切り", "すべての箱"], levels.map((lv) => [HOT_LABEL[lv], lv, lastCount(lv), allCount(lv)])), source(levels.length))}><DownloadIcon />CSV で保存</Button>
           {cellsButton}
         </Bar>
       </>
@@ -450,7 +454,7 @@ function HotView({ v }: { v: Extract<an.AnValue, { kind: "hotspot" | "emerging" 
       <Summary><li>格子 {fmt(cube.L)}・時間 {fmt(cube.T)} 区切り。傾向は Gi* の z の並びに Mann-Kendall（95%）、ホット・コールドは 90%（FDR で補正）</li></Summary>
       <Table head={["種類", "格子の数"]} rows={EMERGING.filter(([n]) => counts.has(n)).map(([n]) => [<Chip color={colors.get(n)!}>{n}</Chip>, fmt(counts.get(n)!)])} />
       <Bar className="anSave gap-1">
-        <Button variant="outline" size="xs" onClick={() => saveCsv(`${an.AN_LABEL.emerging}_${fileStamp()}.csv`, csvText(["種類", "格子の数"], EMERGING.filter(([n]) => counts.has(n)).map(([n]) => [n, counts.get(n)!])))}><DownloadIcon />CSV で保存</Button>
+        <Button variant="outline" size="xs" onClick={() => saveCsv(`${an.AN_LABEL.emerging}_${fileStamp()}.csv`, csvText(["種類", "格子の数"], EMERGING.filter(([n]) => counts.has(n)).map(([n]) => [n, counts.get(n)!])), source(counts.size))}><DownloadIcon />CSV で保存</Button>
         {cellsButton}
       </Bar>
       {series ? (

@@ -19,7 +19,7 @@ async function open(bytes: Uint8Array) {
 
 describe("PowerPoint", () => {
   it("棒のグラフ: PowerPoint のグラフで、項目と値・色・題が入る", async () => {
-    const p = chartDeck({ kind: "bar", horizontal: true, categories: ["船", "車", "飛行機"], series: [{ name: "件数", values: [12, 5, 3], color: "#257de0" }], xTitle: "種類", yTitle: "件数" }, { title: "種類ごとの件数", note: "出どころ" });
+    const p = chartDeck({ kind: "bar", horizontal: true, categories: ["船", "車", "飛行機"], series: [{ name: "件数", values: [12, 5, 3], color: "#257de0" }], xTitle: "種類", yTitle: "件数" }, { title: "種類ごとの件数", note: "出どころ", level: null });
     const f = await open(await pptxBytes(p));
     const xml = await f.chart();
     expect(xml).toContain("<c:barDir val=\"bar\"/>");
@@ -34,7 +34,7 @@ describe("PowerPoint", () => {
   it("散布図の色分け: 組にない値の点は入れない（空の値を残さない）", async () => {
     const p = chartDeck({ kind: "xy", xs: [1, 2, 3, 4], lines: false, xTitle: "x", yTitle: "y", series: [
       { name: "A", values: [1, null, 3, null], color: "#257de0" }, { name: "B", values: [null, 2, null, 4], color: "#f47230" },
-    ] }, { title: "散布図" });
+    ] }, { title: "散布図", level: null });
     const xml = await (await open(await pptxBytes(p))).chart();
     expect(xml).toContain("<c:scatterChart>");
     expect(xml).not.toMatch(/<c:v><\/c:v>/);
@@ -48,7 +48,7 @@ describe("PowerPoint", () => {
     // 2026-12-01 0 時（時刻の表示の時刻: 既定は日本時間）
     const t0 = Date.UTC(2026, 10, 30, 15);
     expect(excelDate(t0)).toBe(46357);
-    const p = chartDeck({ kind: "time", times: [t0, t0 + 86400000], withTime: false, markers: true, xTitle: "日", yTitle: "件数", series: [{ name: "件数", values: [3, 4], color: "#257de0" }] }, { title: "日ごと" });
+    const p = chartDeck({ kind: "time", times: [t0, t0 + 86400000], withTime: false, markers: true, xTitle: "日", yTitle: "件数", series: [{ name: "件数", values: [3, 4], color: "#257de0" }] }, { title: "日ごと", level: null });
     const xml = await (await open(await pptxBytes(p))).chart();
     expect(xml).toContain("<c:dateAx>");
     expect(xml).toContain("yyyy/m/d");
@@ -60,7 +60,7 @@ describe("PowerPoint", () => {
 
   it("時刻の折れ線: 期間が長いと目盛りを週・月ごとに（順は baseTimeUnit・majorUnit・majorTimeUnit）", async () => {
     const t0 = new Date(2026, 8, 28).getTime();
-    const week = (n: number) => chartDeck({ kind: "time", times: Array.from({ length: n }, (_x, i) => t0 + i * 7 * 86400000), withTime: false, markers: true, xTitle: "週", yTitle: "件数", series: [{ name: "件数", values: Array.from({ length: n }, (_x, i) => i), color: "#257de0" }] }, { title: "週ごと" });
+    const week = (n: number) => chartDeck({ kind: "time", times: Array.from({ length: n }, (_x, i) => t0 + i * 7 * 86400000), withTime: false, markers: true, xTitle: "週", yTitle: "件数", series: [{ name: "件数", values: Array.from({ length: n }, (_x, i) => i), color: "#257de0" }] }, { title: "週ごと", level: null });
     const nine = await (await open(await pptxBytes(week(9)))).chart();
     expect(nine).toContain('<c:baseTimeUnit val="days"/><c:majorUnit val="7"/><c:majorTimeUnit val="days"/>');
     const year = await (await open(await pptxBytes(week(52)))).chart();
@@ -76,7 +76,7 @@ describe("PowerPoint", () => {
   });
 
   it("ネットワーク図: 点・線・名前・凡例を図形で（PowerPoint で動かせる）", async () => {
-    const { pptx, shapes } = sceneDeck(scene(3), { title: "データのつながり" }, { png: PNG, w: 800, h: 500 });
+    const { pptx, shapes } = sceneDeck(scene(3), { title: "データのつながり", level: null }, { png: PNG, w: 800, h: 500 });
     expect(shapes).toBe(true);
     const f = await open(await pptxBytes(pptx));
     const slide = await f.text("ppt/slides/slide1.xml");
@@ -90,7 +90,7 @@ describe("PowerPoint", () => {
   });
 
   it(`ネットワーク図: 点が ${SHAPE_LIMIT.nodes} を超えたら画像を貼る`, async () => {
-    const { pptx, shapes } = sceneDeck(scene(SHAPE_LIMIT.nodes + 1), { title: "多い" }, { png: PNG, w: 800, h: 500 });
+    const { pptx, shapes } = sceneDeck(scene(SHAPE_LIMIT.nodes + 1), { title: "多い", level: null }, { png: PNG, w: 800, h: 500 });
     expect(shapes).toBe(false);
     const slide = await (await open(await pptxBytes(pptx))).text("ppt/slides/slide1.xml");
     expect(slide).not.toContain('prst="star5"');
@@ -98,7 +98,7 @@ describe("PowerPoint", () => {
   });
 
   it("表: 見出しと塗ったます", async () => {
-    const p = tableDeck(["場所 ＼ 時間", "1 日以内"], [["100 m 以内", "2.5 倍"]], { title: "ノックス検定" }, (r, c) => (c === 1 ? "#f4a59e" : null));
+    const p = tableDeck(["場所 ＼ 時間", "1 日以内"], [["100 m 以内", "2.5 倍"]], { title: "ノックス検定", level: null }, (r, c) => (c === 1 ? "#f4a59e" : null));
     const slide = await (await open(await pptxBytes(p))).text("ppt/slides/slide1.xml");
     expect(slide).toContain("<a:tbl>");
     expect(slide).toContain("2.5 倍");
@@ -211,7 +211,7 @@ describe("分析の図 → PowerPoint", async () => {
     expect(tb.rows[1][0]).toBe("1.5 km 以内");
     expect(tb.rows[0][1]).toContain("4.5 倍");
     expect([tb.fill(0, 0), tb.fill(0, 1), tb.fill(0, 2), tb.fill(1, 1)]).toEqual([null, f.KNOX_FILL[3], null, f.KNOX_FILL[1]]);
-    const xml = await (await open(await pptxBytes(tableDeck(tb.head, tb.rows, { title: "ノックス検定" }, tb.fill)))).text("ppt/slides/slide1.xml");
+    const xml = await (await open(await pptxBytes(tableDeck(tb.head, tb.rows, { title: "ノックス検定", level: null }, tb.fill)))).text("ppt/slides/slide1.xml");
     expect(xml).toContain("4.5 倍");
     expect(xml).toContain("EE968D");
   });
@@ -221,7 +221,7 @@ describe("分析の図 → PowerPoint", async () => {
     expect(lay.nodes.map((n) => n.n).sort()).toEqual([0, 1, 2]);
     expect(lay.edges[1].width).toBeGreaterThan(lay.edges[0].width);
     const s = f.liftScene(lay, ["船", "車", "機", "人"], { background: "#ffffff", node: "#257de0", edge: "#99c0ee", ink: "#1d2433", muted: "#5b6478" });
-    const { shapes, pptx } = sceneDeck(s, { title: "リフト" });
+    const { shapes, pptx } = sceneDeck(s, { title: "リフト", level: null });
     expect(shapes).toBe(true);
     const xml = await (await open(await pptxBytes(pptx))).text("ppt/slides/slide1.xml");
     for (const v of ["船", "車", "機", "3", "algn=\"ctr\""]) expect(xml).toContain(v);
