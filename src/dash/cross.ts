@@ -220,6 +220,9 @@ function partsOf(s: CrossSpec, tuple: SqlValue[]): [CrossDim, SqlValue][] {
     list.filter(([d, v], i) => !(d.depth && v !== null && list.slice(i + 1).some(([e, w]) => e.column === d.column && !e.time && !e.width && w !== null))));
 }
 
+/** ますの値の組 → 決まっている項目（列・値・まとめ方・分類の段。増減の要因へ渡す形）。 */
+export const crossCells = (s: CrossSpec, tuple: SqlValue[]) => partsOf(s, tuple).map(([d, value]) => ({ column: d.column, value, bin: binOfDim(d), depth: d.depth }));
+
 /** 選んだます → データの条件（ますごとの AND を OR で。全体の合計は "1"）。 */
 export function crossWhere(s: CrossSpec, tuples: SqlValue[][]): string {
   if (!tuples.length) return "0";

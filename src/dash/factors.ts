@@ -27,6 +27,8 @@ export interface FactorFixed {
   bin?: Bin;
   /** 分類の道筋「船舶 > 貨物船」の頭（大分類）で。 */
   head?: boolean;
+  /** 道筋のはじめの何段までで（クロス集計表の分類の段）。 */
+  depth?: number;
 }
 
 /** 何の増減を見るか（データの名前は別に）。 */
@@ -95,6 +97,7 @@ export function fixedCond(f: FactorFixed): string {
   const one = (v: SqlValue): string => {
     if (v === null || v === undefined || v === "") return `(${c} IS NULL OR ${c} = '')`;
     if (f.head) return `${dimSql(c, { column: f.column, head: true })} = ${literal(v)}`;
+    if (f.depth) return `PATH_HEAD(${c}, ${f.depth}) = ${literal(v)}`;
     if (f.bin) return binCond(f.column, String(v), f.bin) ?? "0";
     return `${c} = ${literal(v)}`;
   };
@@ -530,7 +533,8 @@ function fixedOf(v: unknown, max: number): FactorFixed[] {
     const values = f.values.filter(valueOf).slice(0, 200);
     if (!values.length) return [];
     const bin: Bin = typeof f.bin === "number" && f.bin > 0 && Number.isFinite(f.bin) ? f.bin : isTimeBin(f.bin) ? f.bin : "";
-    return [{ column: str(f.column), values, ...(bin ? { bin } : {}), ...(f.head === true ? { head: true } : {}) }];
+    return [{ column: str(f.column), values, ...(bin ? { bin } : {}), ...(f.head === true ? { head: true } : {}),
+      ...(typeof f.depth === "number" && Number.isInteger(f.depth) && f.depth > 0 && f.depth <= 9 ? { depth: f.depth } : {}) }];
   }).slice(0, max);
 }
 

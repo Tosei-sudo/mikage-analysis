@@ -66,7 +66,7 @@ export function ValueMenu({ p, a, at, onClose }: { p: Panel; a: Answer; at: Menu
   } else if (p.pick && !p.data) {
     items.push(<DropdownMenuItem key="pick" onSelect={() => pickRow(p, a, at.rows[0])}>これで絞る（:{p.pick.param}）</DropdownMenuItem>);
   }
-  const factors = factorsOf(p, a, at.rows);
+  const factors = factorsOf(p, a, at.rows, at.column);
   if (factors) items.push(<DropdownMenuItem key="factors" onSelect={() => openFactors(p, factors)}>増減の要因を見る</DropdownMenuItem>);
   if (p.data) items.push(<DropdownMenuItem key="rec" onSelect={() => st.showRecords(p, selectable ? at.rows : undefined)}>元の記録を見る</DropdownMenuItem>);
   if (ci >= 0 && params.length) {
