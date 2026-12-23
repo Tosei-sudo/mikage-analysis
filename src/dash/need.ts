@@ -4,6 +4,7 @@ import { dayText } from "../core/zone";
 import { type DayRange, RECENT_DAYS, type Want, merged } from "../sql/narrow";
 import { referenced } from "../sql/text";
 import { addDays, compareRange } from "./compare";
+import { factorOpts, spansOf } from "./factors";
 import { spanOf } from "./forecast";
 import type { DataLink } from "./link";
 import { COMPARED, type Layout, OBS_KINDS, type Panel, withLayers } from "./model";
@@ -28,10 +29,11 @@ export function reach(p: Panel, names: string[], links: DataLink[]): Set<string>
 }
 
 /**
- * データ name に要る範囲。period: 今の期間、picks: 条件のパネルで選んだ日付の範囲、whole: 「すべて読む」。
+ * データ name に要る範囲。period: 今の期間、picks: 条件のパネルで選んだ日付の範囲、more: ほかに見ている範囲（増減の要因の
+ * 窓で比べる期間）、whole: 「すべて読む」。
  * 今日を含む範囲は終わりなしに（日をまたいでも読み直さないように）。
  */
-export function wantOf(name: string, l: Pick<Layout, "panels" | "data" | "links" | "timebar">, period: string, opt: { picks?: DayRange[]; whole?: boolean; now?: number } = {}): Want {
+export function wantOf(name: string, l: Pick<Layout, "panels" | "data" | "links" | "timebar">, period: string, opt: { picks?: DayRange[]; more?: DayRange[]; whole?: boolean; now?: number } = {}): Want {
   const now = opt.now ?? Date.now();
   const today = dayText(now);
   const low = addDays(today, 1 - RECENT_DAYS);
@@ -41,10 +43,18 @@ export function wantOf(name: string, l: Pick<Layout, "panels" | "data" | "links"
   const users = withLayers(l.panels).filter((p) => p.data && reach(p, names, l.links).has(name));
   const open = ([lo, hi]: DayRange): DayRange => [lo, hi && hi < today ? hi : ""];
 
+  // 増減の要因のパネルは、今の期間と比べる期間
+  const factors = users.flatMap((p): DayRange[] => {
+    const o = p.view?.part === "factors" && p.data === name ? factorOpts(p.view.opts ?? {}) : null;
+    const spans = o && !o.time ? spansOf(o, period, now) : null;
+    return spans ? [spans.now, spans.before] : [];
+  });
+  const more = [...factors, ...(opt.more ?? [])].map(open);
+
   const range = periodRange(period, now);
   const inside: DayRange[] = [];
   if (range[0] || range[1]) {
-    inside.push(open(range));
+    inside.push(open(range), ...more);
     for (const p of users) {
       const back = p.compare && COMPARED.has(p.kind) ? compareRange(range, p.compare) : null;
       if (back) inside.push(open(back));
@@ -63,7 +73,7 @@ export function wantOf(name: string, l: Pick<Layout, "panels" | "data" | "links"
     return [[dayText(from), ""], ...(p.goal.method === "season" ? [[dayText(was), dayText(end - 1)] as DayRange] : [])];
   });
   // 始まりを決めていない日付の条件（「〜まで」だけ）は、ここでは広げない（全件になるため）
-  const recent = merged([[low, ""], ...(bounded ? ranges : []), ...goals, ...(opt.picks ?? []).filter(([lo]) => lo).map(open)]);
+  const recent = merged([[low, ""], ...(bounded ? ranges : []), ...more, ...goals, ...(opt.picks ?? []).filter(([lo]) => lo).map(open)]);
   return { time, exact, recent, low, whole: opt.whole ?? false };
 }
 

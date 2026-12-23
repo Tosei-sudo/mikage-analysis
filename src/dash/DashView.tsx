@@ -43,6 +43,8 @@ import { SkyMenu } from "./SkyMenu";
 import { AddDialog, DataDialog, PanelEditor, SettingsDialog } from "./Editor";
 import { DataViewDialog, Empty, PanelInfo, SplashDialog, hasRows, panelTitle, savePanelCsv } from "./PanelExtras";
 import { BookmarksDialog, BookmarksMenu, PeriodBar, RecordsDialog, SuggestDialog } from "./EasyParts";
+import { FactorsItem, OneValueMenu } from "./ValueMenu";
+import { FactorsDialog } from "./views/Factors";
 import { TemplatesDialog } from "./TemplatesDialog";
 import { ARRANGES } from "./arrange";
 import { prefs, toggleFav, toggleHome } from "./prefs";
@@ -234,6 +236,7 @@ function PanelMenu({ p }: { p: Panel }) {
         {p.data && p.kind !== "text" && st.dataResults.value[p.data]?.state === "done" ? (
           <DropdownMenuItem onSelect={() => st.showRecords(p)}>{st.selections.value.some((x) => x.panel === p.id) ? "選んだものの元の記録を見る" : "元の記録を見る"}</DropdownMenuItem>
         ) : null}
+        <FactorsItem p={p} />
         {canShowOnMap() && hasShape(p) ? <DropdownMenuItem onSelect={() => void st.showOnMap(p)}>MIKAGE の地図で見る</DropdownMenuItem> : null}
         {hasRows(p) ? <DropdownMenuItem onSelect={() => savePanelCsv(p)}>CSV で保存</DropdownMenuItem> : null}
         {p.text.trim() && !p.data ? <DropdownMenuItem onSelect={() => st.openInSql(p, editing)}>{editing ? "SQL で開いて編集" : "SQL で開く"}</DropdownMenuItem> : null}
@@ -340,8 +343,8 @@ function Compared({ p, a, r }: { p: Panel; a: Answer; r: st.PanelResult }) {
 
 function KindBody({ p, a, r }: { p: Panel; a: Answer; r: st.PanelResult }) {
   switch (p.kind) {
-    case "number": return <NumberBody p={p} a={a} r={r} />;
-    case "gauge": return <GaugeBody p={p} a={a} />;
+    case "number": return <OneValueMenu p={p} a={a}><NumberBody p={p} a={a} r={r} /></OneValueMenu>;
+    case "gauge": return <OneValueMenu p={p} a={a}><GaugeBody p={p} a={a} /></OneValueMenu>;
     case "table": return <TableBody p={p} a={a} r={r} />;
     case "list": return <ListBody p={p} a={a} r={r} onPick={(row, add) => (p.data ? st.selectRows(p, [row], add) : pickRow(p, a, row))} />;
     case "details": return <DetailsBody p={p} a={a} r={r} />;
@@ -1048,6 +1051,7 @@ export function DashView() {
       <TemplatesDialog />
       <SuggestDialog />
       <BookmarksDialog />
+      <FactorsDialog />
       <RecordsDialog />
       <WordsDialog />
       <ReportDialog />

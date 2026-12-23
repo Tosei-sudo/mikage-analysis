@@ -1,4 +1,5 @@
-// 値の右クリックのメニュー（グラフの棒・点、表のマス）: これだけ・これを除く・元の記録を見る・共通の条件に入れる・MIKAGE の地図で見る・値をコピー。
+// 値の右クリックのメニュー（グラフの棒・点、表のマス、数値・ゲージ）: これだけ・これを除く・増減の要因を見る・元の記録を見る・共通の条件に入れる・
+// MIKAGE の地図で見る・値をコピー。
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -14,7 +15,9 @@ import type { Panel } from "./model";
 import { pickRow } from "./Panels";
 import { throughValue } from "./drill";
 import { valueLabel } from "./AdvancedParts";
+import { factorsOf, openFactors } from "./factors-state";
 import * as st from "./state";
+import { valueText } from "./values";
 
 export interface MenuAt {
   rows: number[];
@@ -36,7 +39,10 @@ export function ValueMenu({ p, a, at, onClose }: { p: Panel; a: Answer; at: Menu
   const selectable = Boolean(p.data && r?.dims?.length);
   const params = st.params.value;
   const hasShape = a.columns.some((c) => /^SHAPE$/i.test(c)) || Boolean(p.data && st.dataColumns(p.data).some((c) => /^SHAPE$/i.test(c)));
-  const what = ci >= 0 ? `${at.column} = ${short(text || "（空）")}` : `${at.rows.length.toLocaleString("ja-JP")} 件`;
+  // 数値・ゲージは、見えているとおりの数と単位で
+  const one = p.kind === "number" ? p.number : p.kind === "gauge" ? p.gauge : null;
+  const what = one ? `${short(p.title || at.column)} = ${valueText(value, one.factor ?? 1, one.digits ?? null)}${one.unit ? ` ${one.unit}` : ""}`
+    : ci >= 0 ? `${at.column} = ${short(text || "（空）")}` : `${at.rows.length.toLocaleString("ja-JP")} 件`;
   const items: ReactNode[] = [];
   // ドリルダウン（押した項目の中を次の段で）・ドリルスルー（押した値で別のダッシュボード）
   if (at.rows.length === 1 && st.drillable(p)) {
@@ -60,6 +66,8 @@ export function ValueMenu({ p, a, at, onClose }: { p: Panel; a: Answer; at: Menu
   } else if (p.pick && !p.data) {
     items.push(<DropdownMenuItem key="pick" onSelect={() => pickRow(p, a, at.rows[0])}>これで絞る（:{p.pick.param}）</DropdownMenuItem>);
   }
+  const factors = factorsOf(p, a, at.rows);
+  if (factors) items.push(<DropdownMenuItem key="factors" onSelect={() => openFactors(p, factors)}>増減の要因を見る</DropdownMenuItem>);
   if (p.data) items.push(<DropdownMenuItem key="rec" onSelect={() => st.showRecords(p, selectable ? at.rows : undefined)}>元の記録を見る</DropdownMenuItem>);
   if (ci >= 0 && params.length) {
     items.push(
@@ -95,4 +103,23 @@ export function ValueMenu({ p, a, at, onClose }: { p: Panel; a: Answer; at: Menu
 /** 右クリックの位置を覚える（パネルの中身で使う）。 */
 export function useValueMenu(): [MenuAt | null, (at: MenuAt | null) => void] {
   return useState<MenuAt | null>(null);
+}
+
+/** パネルの「…」の「増減の要因を見る」（件数・合計を、項目と値を選んで作ったパネル）。 */
+export function FactorsItem({ p }: { p: Panel }) {
+  const factors = factorsOf(p);
+  return factors ? <DropdownMenuItem onSelect={() => openFactors(p, factors)}>増減の要因を見る</DropdownMenuItem> : null;
+}
+
+/** 数値・ゲージ（値が 1 つ）の右クリックのメニュー。 */
+export function OneValueMenu({ p, a, children }: { p: Panel; a: Answer; children: ReactNode }) {
+  const [menu, setMenu] = useValueMenu();
+  const spec = p.kind === "gauge" ? p.gauge : p.number;
+  const one = Boolean(a.rows.length && spec?.value && a.columns.includes(spec.value));
+  return (
+    <div className="h-full min-h-0" onContextMenu={one ? (e) => { e.preventDefault(); setMenu({ rows: [0], column: spec!.value, x: e.clientX, y: e.clientY }); } : undefined}>
+      {children}
+      <ValueMenu p={p} a={a} at={menu} onClose={() => setMenu(null)} />
+    </div>
+  );
 }
