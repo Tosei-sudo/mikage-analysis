@@ -70,7 +70,7 @@ export function compareRange(range: [string, string], how: CompareHow): [string,
   const lo = back(range[0], s);
   let hi = back(range[1], s);
   // 月末までの範囲は、ずらした先も月末まで（2-28 → 1-31、9-30 → 8-31）
-  if (s.months && addDays(range[1], 1).slice(8) === "01") hi = addDays(addMonths(addDays(hi, 1).slice(0, 8) + "01", 0), -1) < hi ? hi : addDays(addMonths(hi.slice(0, 8) + "01", 1), -1);
+  if (s.months && addDays(range[1], 1).slice(8) === "01") hi = addDays(addMonths(hi.slice(0, 8) + "01", 1), -1);
   return [lo, hi];
 }
 
