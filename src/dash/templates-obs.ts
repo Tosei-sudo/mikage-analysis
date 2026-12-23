@@ -5,6 +5,7 @@ import type { DataLink } from "./link";
 import { masterCardData, masterCardPanelSql } from "./master-cards";
 import { type CellRule, type DataDef, type MapLayer, type Panel, type SelectorSpec, selectorSql } from "./model";
 import { OBS_NAMES, type ObsRole, type ObsSpec } from "./obs";
+import { newParts } from "./obs-more";
 import { BUILDING_COLORS, overlaySpec } from "./overlays";
 import { type Resolver, type Template, chart, count, notDeleted, panel } from "./templates";
 import { type At, BUILDING, IMG, OBS, across, has, imagesData, in3d, link, obsData, obsList, tabs, topList, viewAt } from "./templates-parts";
@@ -133,7 +134,7 @@ export const OBS_TEMPLATES: Template[] = [
           panel("t4", "presence", "動静表", [3, 7, 9, 4], { data: d, build: count(), link: "filter", obs }),
           ...across([3, 11, 9, 6], [
             [5, (at) => viewAt("t5", "obs_flow", at, d, time)],
-            r.has(PART) ? [4, (at) => panel("t6", "obsParts", "可動部", at, { data: d, build: count(), link: "filter", obs })] : null,
+            r.has(PART) ? [4, (at) => panel("t6", "obsParts", "可動部", at, { data: d, build: count(), link: "filter", obs: { ...obs, parts: { ...newParts(), view: "plan" } } })] : null,
           ]),
         ],
       };

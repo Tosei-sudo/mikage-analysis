@@ -244,6 +244,45 @@ describe("観測記録の分析のパネル（活動の推移・いつもと違�
     await clear();
   });
 
+  it("可動部の平面図: すべての対象物 → 押した記録の時点・前の記録との比較・前後の記録", async () => {
+    const p = panel("可動部");
+    await p.getByRole("radio", { name: "平面図" }).click();
+    await p.locator(".planGrid .planSmall").first().waitFor();
+    const names = await p.locator(".planGrid .planSmall").allInnerTexts();
+    expect(names.some((x) => x.includes("あさひ丸") && /変化 [12]/.test(x))).toBe(true);
+    // 押すと、その記録（最後: ハッチ 開→閉、クレーン 前→右 90°）を大きく。ほかのパネルにもその記録
+    await p.locator(".planSmall", { hasText: "あさひ丸" }).click();
+    await settled();
+    const last = cargoSeen().filter((x) => x.k === 1).at(-1)!;
+    expect((await selections()).map((s) => s.label)).toEqual([expect.stringMatching(/^あさひ丸 \d{4}-\d\d-\d\d 10:00/)]);
+    const fig = p.locator(".planBig .planFigure");
+    await fig.waitFor();
+    expect(await fig.getAttribute("aria-label")).toMatch(/^あさひ丸 .* の平面図: ハッチ 閉・クレーン 右 90°$/);
+    expect(await fig.locator("[data-part=hatch][data-state=閉]").count()).toBe(1);
+    expect(await fig.locator("[data-part=crane]").first().getAttribute("data-angle")).toBe("90");
+    expect(await fig.locator(".planChanged").count()).toBe(2);
+    expect(await p.locator(".planNews").innerText()).toMatch(/^前の記録（\d+\/\d+）から変わった 2$/);
+    expect(await p.locator(".planTable tr[data-part=hatch]").innerText()).toMatch(/閉\s*!\s*開/);
+    // 前の記録へ: 図も選択も移る
+    await p.getByRole("button", { name: "前の記録" }).click();
+    await settled();
+    expect(await fig.locator("[data-part=hatch][data-state=開]").count()).toBe(1);
+    expect(await selections()).toHaveLength(1);
+    expect(await p.locator(".planFilm [aria-current=true]").getAttribute("data-record")).not.toBe(last.id);
+    expect(await p.getByRole("button", { name: "次の記録" }).isEnabled()).toBe(true);
+    await clear();
+    // ほかのパネルで記録を押すと、その記録の時点に。前後の記録は絞られていても並ぶ
+    const c = panel("いつもと違う動き");
+    await c.locator(".unusualItem", { hasText: "さまよい丸" }).click();
+    await settled();
+    expect(await p.locator("select[aria-label=対象物] option:checked").innerText()).toBe("さまよい丸");
+    expect(await p.locator(".planFilm .planSmall").count()).toBeGreaterThan(5);
+    expect(await fig.locator("[data-state]").count()).toBe(0);
+    await clear();
+    await p.locator("select[aria-label=対象物]").selectOption("");
+    expect(await p.locator(".planGrid .planSmall").count()).toBe(names.length);
+  });
+
   it("読むだけ・エラーなし", () => {
     expect(writes).toEqual([]);
     expect(errors).toEqual([]);

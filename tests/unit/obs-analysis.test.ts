@@ -16,6 +16,7 @@ import {
   type PartRec, type PartValue, angleText, changeText, changed, classesWithParts, match, nowTable, partBoard, partChanges, planAt, planOf, records, under,
 } from "../../src/dash/obs-parts";
 import { newUnusual } from "../../src/dash/obs-more";
+import { type PlanRec, armLabelBox, boundsOf, fitLabel, fitTo, followed, isLight, labelOf, laidOut, sameKeys, shownOf, stepsByThing, thingsIn, tipOf } from "../../src/dash/parts-plan";
 
 beforeAll(() => setZone("jst"));
 
@@ -159,13 +160,14 @@ const recOf = (r: R, i: number): PartRec => ({
 
 describe("可動部", () => {
   it("平面図を読む（記録する可動部・目印・名前でも結ぶ）", () => {
-    const defs = planOf(JSON.stringify(PLAN))!;
+    const { defs, outline } = planOf(JSON.stringify(PLAN))!;
     expect(defs.map((d) => [d.id, d.name, records(d)])).toEqual([["hatch", "ハッチ", true], ["crane", "クレーン", true], ["gun", "砲", true], ["mark", "目印", false]]);
+    expect(outline).toEqual(PLAN.outline);
     expect(defs[0].colors).toEqual(["#ff0000"]);
     expect(defs[2]).toMatchObject({ valueName: "仰角", valueUnit: "°" });
     expect(planOf("")).toBeNull();
     expect(planOf("{")).toBeNull();
-    expect(planOf([{ name: "扉", states: "開、閉" }])![0]).toMatchObject({ id: "扉", states: ["開", "閉"] });
+    expect(planOf([{ name: "扉", states: "開、閉" }])!.defs[0]).toMatchObject({ id: "扉", states: ["開", "閉"] });
     const m = match([{ id: "x", name: "ハッチ", state: "開", angle: null, value: null }, { id: "crane", name: "古い名前", state: "", angle: 30, value: null }], defs);
     expect([...m.keys()]).toEqual(["hatch", "crane"]);
   });
@@ -182,8 +184,7 @@ describe("可動部", () => {
   });
 
   it("分類の平面図（上の分類のもの）と記録のある分類", () => {
-    const defs = planOf(PLAN)!;
-    const book = { plans: new Map([["船舶 > 貨物船", defs]]) };
+    const book = { plans: new Map([["船舶 > 貨物船", planOf(PLAN)!]]) };
     expect(planAt(book, "船舶 > 貨物船 > 〇〇型")?.at).toBe("船舶 > 貨物船");
     expect(planAt(book, "船舶")).toBeNull();
     expect(under("船舶 > 貨物船 > 〇〇型", "船舶 > 貨物船")).toBe(true);
@@ -205,7 +206,7 @@ describe("可動部", () => {
   ];
 
   it("変わった記録・いまの一覧・状態の推移", () => {
-    const defs = planOf(PLAN)!.filter(records);
+    const defs = planOf(PLAN)!.defs.filter(records);
     const recs = RECORDS.map(recOf);
     expect(partChanges(recs, defs).map((c) => [RECORDS[c.rec.i].id, c.part, c.what])).toEqual([
       // 新しい順（同じ記録の中は平面図の逆の順: MIKAGE と同じ）
@@ -246,7 +247,7 @@ describe("可動部", () => {
       { records: many, part: "クレーン", unit: "week", start: msAt(2026, 10, 15), end: null },
     ];
     const want = mikage({ parts: cases.map((c) => ({ ...c, plan: PLAN })) });
-    const defs = planOf(PLAN)!.filter(records);
+    const defs = planOf(PLAN)!.defs.filter(records);
     cases.forEach((c, n) => {
       const recs = c.records.map(recOf);
       const id = (r: PartRec) => c.records[r.i].id;
@@ -269,6 +270,124 @@ describe("可動部", () => {
         changes: Object.fromEntries(r.changes),
       }))).toEqual(byThing(w.now));
     });
+  });
+});
+
+describe("記録の時点の平面図", () => {
+  const FIG = {
+    outline: [[0, 0], [300, 0], [300, 100], [0, 100]],
+    parts: [
+      { id: "h1", name: "ハッチ 1", states: ["開", "閉"], at: [20, 20, 40, 60] },
+      { id: "tank", name: "タンク", shape: "circle", states: ["あり", "なし"], at: [120, 50, 20] },
+      { id: "crane", name: "クレーン", shape: "turn", states: ["起立", "伏せ"], at: [200, 50, 60], rest: 180 },
+      { id: "mark", name: "居住区" },
+      { id: "rail", name: "台車", shape: "rail", at: [10, 90, 290, 90], states: ["稼働"] },
+    ],
+  };
+  const plan = laidOut(planOf(FIG)!);
+  const of = (id: string) => plan.defs.find((d) => d.id === id)!;
+
+  it("形: 場所・回る部品の先・置いていない部品（知らない形も）は輪郭の下に", () => {
+    expect(planOf(FIG)!.defs.map((d) => d.at)).toEqual([[20, 20, 40, 60], [120, 50, 20], [200, 50, 60], [], []]);
+    expect(planOf({ parts: [{ name: "a", at: [0, 0, 0, 5] }, { name: "b", shape: "circle", at: [1, 2] }, { name: "c", at: [0, "1", 2, 3] }] })!.defs.map((d) => d.at)).toEqual([[], [], []]);
+    // 幅 64・高さ 36・間 12（回る部品の届く所 110 の 20 下から）
+    expect([of("mark").at, of("rail").at]).toEqual([[0, 130, 64, 36], [76, 130, 64, 36]]);
+    expect(boundsOf(plan)).toEqual([0, -10, 300, 166]);
+    expect(boundsOf(planOf({ outline: FIG.outline, parts: [FIG.parts[2]] })!)).toEqual([0, -10, 300, 110]);
+    const near = ([x, y]: [number, number]) => [Math.round(x), Math.round(y)];
+    // 前が右、角度は時計回り（右 90° は下）。記録なしは置いたときの向き
+    expect([near(tipOf(of("crane"), 0)), near(tipOf(of("crane"), 90)), near(tipOf(of("crane"), null))]).toEqual([[260, 50], [200, 110], [140, 50]]);
+    const { k, ox, oy } = fitTo([0, 0, 300, 100], 330, 200, 15, 20);
+    expect([k, ox, oy]).toEqual([1, 15, 60]);
+  });
+
+  it.skipIf(!HAS_MIKAGE)("形は MIKAGE（Plan.laid_out・bounds、PartDef.tip）と同じ", () => {
+    const loose = [...Array(7).keys()].map((k) => ({ id: `x${k}`, name: `部品 ${k}`, shape: ["rect", "circle", "turn"][k % 3], states: ["開"] }));
+    const plans = [{ ...FIG, parts: FIG.parts.slice(0, 4) }, { outline: FIG.outline, parts: [...FIG.parts.slice(0, 3), ...loose] }, { parts: loose }, { outline: [[-20, 5], [90, 0], [60, 70]], parts: loose.slice(0, 2) }];
+    const angles = [0, 30, 200, null];
+    const want = mikage({ plans: plans.map((p) => ({ plan: p, angles })) }).plans;
+    plans.forEach((p, n) => {
+      const mine = laidOut(planOf(p)!);
+      expect(mine.defs.map((d) => d.at)).toEqual(want[n].at);
+      expect(boundsOf(mine)).toEqual(want[n].bounds);
+      const tips = mine.defs.filter((d) => d.shape === "turn").map((d) => angles.map((a) => tipOf(d, a)));
+      tips.flat().forEach((t, k) => t.forEach((v, i) => expect(v).toBeCloseTo(want[n].tips.flat()[k][i], 9)));
+    });
+  });
+
+  it("文字: 入るだけ（名前と状態 → 名前 → 番号 → なし）、明るい色の上は濃く、回る部品の名前は空いている所に", () => {
+    const v: PartValue = { id: "h1", name: "ハッチ 1", state: "開", angle: null, value: null };
+    expect(labelOf(of("h1"), undefined)).toEqual(["ハッチ 1", "記録なし"]);
+    expect(labelOf(of("mark"), undefined)).toEqual(["居住区"]);
+    expect(fitLabel(of("h1"), v, 80, 40, 11)).toEqual(["ハッチ 1", "開"]);
+    expect(fitLabel(of("h1"), v, 80, 16, 11)).toEqual(["ハッチ 1"]);
+    expect(fitLabel(of("h1"), v, 20, 40, 11)).toEqual(["1"]);
+    expect(fitLabel(of("h1"), v, 6, 40, 11)).toEqual([]);
+    expect([isLight("#ffe066"), isLight("#2f9e44")]).toEqual([true, false]);
+    const size = { w: 400, h: 200 };
+    const free = armLabelBox([200, 50], [150, 150], 80, 14, size, 16, []);
+    expect(free).toEqual([62, 154, 142, 168]);
+    // 左下に部品があれば、右下へ
+    expect(armLabelBox([200, 50], [150, 150], 80, 14, size, 16, [[40, 140, 140, 180]])[0]).toBeGreaterThan(150);
+  });
+
+  const day = (d: number, h = 10) => msAt(2026, 12, d, h);
+  const book = { plans: new Map([["船舶 > 貨物船", planOf(FIG)!]]) };
+  const rec = (id: string, thing: string, t: number, parts: R["parts"], kind = "船舶 > 貨物船"): R => ({ id, object_id: thing, object_name: thing, kind, t, parts });
+  const LIST: R[] = [
+    rec("r1", "A", day(1), [{ id: "h1", name: "ハッチ 1", state: "閉" }, { id: "crane", name: "クレーン", state: "伏せ", angle: 0 }]),
+    rec("r2", "A", day(3), [{ id: "h1", name: "ハッチ 1", state: "開" }]),
+    rec("r3", "A", day(5), [{ id: "h1", name: "ハッチ 1", state: "開" }, { id: "crane", name: "クレーン", state: "伏せ", angle: 90 }, { id: "old", name: "旧ブーム", state: "起立" }]),
+    rec("r4", "B", day(4), []),
+    rec("r5", "B", day(2), [{ name: "タンク", state: "あり" }], "船舶 > 貨物船 > 〇〇型"),
+    rec("r6", "C", day(4), [], "航空機"),
+    { id: "r7", object_name: "名前だけ", t: day(6), parts: [] },
+  ];
+  const recs = LIST.map((r, i): PlanRec => ({ ...recOf(r, i), id: r.id, key: r.id }));
+  const all = stepsByThing(book, recs);
+
+  it("記録ごとの時点: 前に言った値・変わった所・今の平面図にない可動部", () => {
+    expect([...all].map(([k, s]) => [k, s.map((x) => x.rec.id)])).toEqual([["A", ["r1", "r2", "r3"]], ["B", ["r5", "r4"]], ["#r7", ["r7"]]]);
+    const [r1, r2, r3] = all.get("A")!;
+    expect([r1.prev, r1.before.size, r1.changes.size]).toEqual([null, 0, 0]);
+    expect([r2.prev, [...r2.changes]]).toEqual([day(1), [["h1", "閉→開"]]]);
+    // r2 はクレーンを言っていない → r3 は r1 の値と比べる
+    expect(r3.before.get("crane")).toMatchObject({ value: { angle: 0 }, t: day(1) });
+    expect([...r3.changes]).toEqual([["crane", "角度 前→右 90°"]]);
+    expect(r3.gone.map((v) => v.name)).toEqual(["旧ブーム"]);
+    expect([...stepsByThing(book, recs, day(3, 12)).keys()]).toEqual(["A", "B"]);
+    // 変わった所は「変わった記録」と同じ
+    const same = [...all.values()].flat().flatMap((s) => [...s.changes].map(([part, what]) => [s.rec.id, part, what])).sort();
+    expect(same).toEqual(partChanges(recs.filter((r) => r.kind !== "航空機"), plan.defs.filter(records)).map((c) => [(c.rec as PlanRec).id, c.partId, c.what]).sort());
+  });
+
+  it("見せるもの: 期間・ほかのパネルの絞り込み・選んだ記録", () => {
+    const things = (start: number | null, focus: string[] | null) => thingsIn(all, start, focus && new Set(focus));
+    expect(things(null, null).map((x) => [x.name, x.last.rec.id])).toEqual([["名前だけ", "r7"], ["A", "r3"], ["B", "r4"]].sort((a, b) => a[0].localeCompare(b[0], "ja")));
+    expect(things(day(5, 0), null).map((x) => x.last.rec.id).sort()).toEqual(["r3", "r7"]);
+    expect(things(null, ["r1", "r2"]).map((x) => x.last.rec.id)).toEqual(["r2"]);
+    // 絞った記録が期間の外だけ → それでも見せる
+    expect(things(day(5, 0), ["r1"]).map((x) => x.last.rec.id)).toEqual(["r1"]);
+    const shown = (start: number | null, focus: string[] | null, pick: { thing: string; key: string } | null) => {
+      const s = shownOf(all, things(start, focus), start, pick);
+      return s && [s.steps.map((x) => x.rec.id), s.steps[s.at].rec.id];
+    };
+    expect(shown(null, null, null)).toBeNull();
+    expect(shown(null, ["r2"], null)).toEqual([["r1", "r2", "r3"], "r2"]);
+    expect(shown(null, ["r2"], { thing: "", key: "" })).toBeNull();
+    expect(shown(null, null, { thing: "A", key: "" })).toEqual([["r1", "r2", "r3"], "r3"]);
+    expect(shown(day(3, 0), null, { thing: "A", key: "r2" })).toEqual([["r2", "r3"], "r2"]);
+    expect(shown(day(5, 0), ["r1"], null)).toEqual([["r1", "r3"], "r1"]);
+  });
+
+  it("ほかのパネルの絞り込みに付いていく", () => {
+    const a = { thing: "A", key: "r3" };
+    expect(followed(a, all, null)).toBe(a);
+    expect(followed(a, all, new Set(["r3", "r4"]))).toBe(a);
+    expect(followed(a, all, new Set(["r1"]))).toEqual({ thing: "A", key: "" });
+    expect(followed(a, all, new Set(["r4"]))).toBeNull();
+    expect(followed({ thing: "", key: "" }, all, new Set(["r4"]))).toBeNull();
+    expect([sameKeys(null, null), sameKeys(new Set(["a"]), new Set(["a"])), sameKeys(new Set(["a"]), null), sameKeys(new Set(["a"]), new Set(["b"]))]).toEqual([true, true, false, false]);
   });
 });
 

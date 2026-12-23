@@ -54,8 +54,8 @@ export function load(): Promise<void> {
       const plans: PlanBook = { plans: new Map() };
       for (const r of tax?.rows ?? []) {
         const path = kindPath(String(r[tax!.at("path")] ?? ""));
-        const defs = tax!.at("plan") >= 0 ? planOf(r[tax!.at("plan")]) : null;
-        if (path.length && defs) plans.plans.set(path.join(" > "), defs);
+        const plan = tax!.at("plan") >= 0 ? planOf(r[tax!.at("plan")]) : null;
+        if (path.length && plan) plans.plans.set(path.join(" > "), plan);
       }
       book.value = { rows, plans, note: notes.join("。") };
       state.value = "done";
