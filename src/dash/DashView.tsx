@@ -80,6 +80,10 @@ import { ImpactView } from "./ImpactView"; // 影響範囲
 import { openImpact, opened as impactOpen } from "./impact-state";
 import { ROUND_PX, boardShown, panelShown, plainBody, textVars, type Shown } from "./look";
 import { AoiValue } from "../ui/aoi/AoiField"; // :名前 の AOI を選ぶ
+import { SigmaIcon } from "lucide-react"; // 共通の指標
+import { SharedMark, SharedNotice, SharedPickDialog, sharedOn } from "./SharedParts";
+import { SharedPage } from "./SharedPage";
+import * as ss from "./shared-state";
 
 /** 入力の部品のアイコン（なければ鉛筆。1 行 1 部品）。 */
 const INPUT_ICONS: Record<string, ReactNode> = {
@@ -140,6 +144,7 @@ function List() {
         </Tabs>
         <span className="flex-1" />
         <Button variant="outline" size="sm" onClick={() => void st.loadList()} disabled={st.listBusy.value}><RefreshCwIcon className={cn(st.listBusy.value && "animate-spin")} />一覧を更新</Button>
+        {ss.available.value ? <Button id="dashShared" variant="outline" size="sm" onClick={() => void ss.openPage()} title="「撮像率」などの、全ダッシュボードで 1 つの定義"><SigmaIcon />共通の指標</Button> : null}
         {l && !l.readOnly && l.ready ? <Button id="dashImpact" variant="outline" size="sm" title="表・列・共通の指標を変える前に、影響を受けるダッシュボードを調べる。今すでに動かないものも" onClick={() => void openImpact()}><WaypointsIcon />影響範囲</Button> : null}
         {l && !l.readOnly && l.ready ? <Button id="dashTemplates" variant="outline" size="sm" onClick={() => { st.templatesOpen.value = true; }}><LayoutTemplateIcon />テンプレートから</Button> : null}
         {l && !l.readOnly && l.ready ? <Button id="dashNew" size="sm" onClick={() => st.create()}><PlusIcon />新しいダッシュボード</Button> : null}
@@ -465,6 +470,7 @@ function PanelBox({ p, geo, sizing, dark, onGrab }: { p: Panel; geo: Geo; sizing
     ? { height: spanPx(0, p.h, px, gap).height }
     : { position: "absolute" as const, left: `calc((100% + ${gap}px) * ${p.x / COLS})`, width: `calc((100% + ${gap}px) * ${p.w / COLS} - ${gap}px)`, ...spanPx(p.y, p.h, px, gap) };
   const title = panelTitle(shown);
+  const shared = sharedOn(shown);
   // 知らせの当たったパネルは縁の色（重ねたパネルはどれか 1 つでも）
   const levels = st.alertLevels.value;
   const alert = tabs.some((t) => levels[t.id] === "bad") ? "bad" : tabs.some((t) => levels[t.id] === "warn") ? "warn" : "";
@@ -491,10 +497,11 @@ function PanelBox({ p, geo, sizing, dark, onGrab }: { p: Panel; geo: Geo; sizing
             ))}
           </div>
         ) : (
-          <h3 className={cn("min-w-0 flex-1 overflow-hidden text-sm font-semibold text-ellipsis whitespace-nowrap", bare && "sr-only")} style={s.title ? { color: s.title } : undefined} title={title}>{title || (editing ? `（${KIND_LABEL[p.kind]}）` : "")}</h3>
+          <h3 className={cn("min-w-0 overflow-hidden text-sm font-semibold text-ellipsis whitespace-nowrap", !shared.length && "flex-1", bare && "sr-only")} style={s.title ? { color: s.title } : undefined} title={title}>{title || (editing ? `（${KIND_LABEL[p.kind]}）` : "")}</h3>
         )}
         {editing && !s.header ? <span className="shrink-0 text-[11px] text-muted-foreground" title="題を出さないパネル。運ぶ・メニューのため、編集中だけ題の行を表示">編集中だけ表示</span> : null}
-        <PanelInfo p={shown} />
+        {shared.length ? <SharedMark p={shown} metrics={shared} /> : <PanelInfo p={shown} />}
+        {shared.length && tabs.length === 1 ? <span className="flex-1" /> : null}
         {shown.pick && !shown.data ? <span className="text-[11px] text-muted-foreground" title={`押すと :${shown.pick.param} に ${shown.pick.column} の値`}>押して絞り込み</span> : null}
         {r?.base ? <span className="linkState text-[11px] font-medium text-primary" title="ほかのパネルの選択・地図の範囲で絞り込み中（薄い色は全体）">絞り込み中</span> : null}
         {r?.state === "running" ? <Spinner className="size-3.5" /> : null}
@@ -715,6 +722,11 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
                 title={mikage.words ? "作りたいパネルを言葉で（MIKAGE の生成 AI が問いを作成）" : "MIKAGE の生成 AI（ミカゲと話す）の設定なし"}>
                 <MessageSquareTextIcon />言葉で作る…
               </DropdownMenuItem>
+              {ss.available.value ? (
+                <DropdownMenuItem id="addShared" onSelect={() => { ss.pickOpen.value = true; }} title="「撮像率」などの、全ダッシュボードで 1 つの定義の値を出すパネル（元のデータも一緒に追加）">
+                  <SigmaIcon />共通の指標…
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuSeparator />
               {PANEL_KINDS.filter(([k]) => !OBS_KINDS.has(k) && !MIKAGE_VIEWS.has(k) && !HIDDEN_KINDS.has(k)).map(([k, label]) => <DropdownMenuItem key={k} onSelect={() => { st.editorPanel.value = st.blankPanel(k); }}>{label}</DropdownMenuItem>)}
               <DropdownMenuSeparator />
@@ -1030,6 +1042,7 @@ function Board() {
       <Params />
       <Docked where="top" />
       <LinkBar />
+      <SharedNotice />
       {st.problems.value.length ? <Notice tone="warn" className="mx-4 mt-2">{st.problems.value.join("\n")}</Notice> : null}
       <div className={cn("flex min-h-0 flex-1", locked && "opacity-60 transition-opacity delay-300")}>
         <Docked where="side" />
@@ -1050,7 +1063,7 @@ export function DashView() {
   const it = st.item.value;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      {st.opening.value && !it ? <div className="m-auto"><Spinner /></div> : it ? <Board /> : impactOpen.value ? <ImpactView /> : <List />}
+      {ss.pageOpen.value ? <SharedPage /> : st.opening.value && !it ? <div className="m-auto"><Spinner /></div> : it ? <Board /> : impactOpen.value ? <ImpactView /> : <List />}
       <PanelEditor />
       <CalendarAddDialog />
       <OverlayAddDialog />
@@ -1068,6 +1081,7 @@ export function DashView() {
       <ReportDialog />
       <MetricsDialog />
       <AlertsDialog />
+      <SharedPickDialog />
     </div>
   );
 }

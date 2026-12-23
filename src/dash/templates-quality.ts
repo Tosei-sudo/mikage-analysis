@@ -1,7 +1,8 @@
 // テンプレート「品質と報告」（2026-12-22）: 画像の評価・AI 検出の精度・週のまとめ。DOM なし（単体テストが読む）。
 import { quoteName } from "../sql/text";
 import type { DataLink } from "./link";
-import { type DataDef, type Panel, newGauge } from "./model";
+import type { DataDef, Panel } from "./model";
+import { firstData, firstMetric } from "./shared-first";
 import { REVIEW_COLORS, overlaySpec } from "./overlays";
 import { type Resolver, type Template, chart, count, notDeleted, panel } from "./templates";
 import { type At, IMG, OBS, across, has, imagesData, link, listSql, obsData, plainData, topList, viewAt } from "./templates-parts";
@@ -17,12 +18,6 @@ const WEEK = ["月", "火", "水", "木", "金", "土", "日"];
 
 /** 種別（分類の道「船舶 > 貨物船」）の大分類。 */
 const topKind = (r: Resolver) => { const k = q(r.col(OBS, "kind")); return `TRIM(SUBSTR(${k}, 1, INSTR(${k} || ' >', ' >') - 1))`; };
-
-/** 撮像率（%）: 採用した依頼のうち、撮像の結果が出たものに占める撮像済み。結果がまだなければ空。 */
-const captureRate = (r: Resolver, data: string) => {
-  const c = q(r.col(HISTORY, "captured"));
-  return `SELECT ROUND(SUM(CASE WHEN ${c} = '撮像済み' THEN 1 ELSE 0 END) * 100.0 / NULLIF(SUM(CASE WHEN ${c} IN ('撮像済み', '未撮像') THEN 1 ELSE 0 END), 0), 1) AS "撮像率" FROM ${q(data)}`;
-};
 
 export const QUALITY_TEMPLATES: Template[] = [
   {
@@ -41,16 +36,14 @@ export const QUALITY_TEMPLATES: Template[] = [
       const area = has(r, REVIEW, "areaName") ? c("areaName") : c("areaId");
       return {
         title: "画像の評価", description: "画像の評価の割合と、使えなかった理由", period: "30d",
-        data: [plainData(r, REVIEW, d, "id", "imageTime")], links: [],
+        data: [firstData(r, "reviews", d)], links: [],
+        metrics: [firstMetric(r, "good", d), ...(visible ? [firstMetric(r, "visible", d)] : [])],
         panels: [
           topList("t1", "衛星", d, c("satellite")),
           ...(has(r, REVIEW, "reviewedBy") ? [topList("t11", "評価した人", d, c("reviewedBy"))] : []),
-          panel("t2", "gauge", "「可」の割合", [0, 0, 3, 4], {
-            data: d, text: `SELECT ROUND(SUM(CASE WHEN ${rating} = '可' THEN 1 ELSE 0 END) * 100.0 / MAX(1, COUNT(*)), 1) AS "割合" FROM ${q(d)}`,
-            gauge: { ...newGauge(), value: "割合", unit: "%", digits: 0 },
-          }),
+          panel("t2", "gauge", "「可」の割合", [0, 0, 3, 4], { data: d, build: count({ metric: firstMetric(r, "good").name }) }),
           panel("t3", "number", "評価", [3, 0, 3, visible ? 2 : 4], { data: d, build: count(), number: { value: "", reference: "", unit: "件" } }),
-          ...(visible ? [panel("t4", "number", "平均の可視率", [3, 2, 3, 2], { data: d, build: count({ measure: "avg", of: c("visible") }), number: { value: "", reference: "", unit: "%", digits: 0 } })] : []),
+          ...(visible ? [panel("t4", "number", "平均の可視率", [3, 2, 3, 2], { data: d, build: count({ metric: firstMetric(r, "visible").name }), number: { value: "", reference: "", unit: "" } })] : []),
           panel("t5", "chart", "日ごとの評価", [6, 0, 6, 4], { data: d, text: by(time, `SUBSTR(${q(time)}, 1, 10)`), chart: stacked(time, false) }),
           panel("t6", "chart", "衛星ごとの割合", [0, 4, 6, 5], { data: d, text: by(c("satellite")), chart: stacked(c("satellite"), true) }),
           panel("t7", "chart", "地名ごとの割合（評価の多い 20）", [6, 4, 6, 5], { data: d, text: by(area, q(area), "20"), chart: stacked(area, true) }),
@@ -151,15 +144,15 @@ export const QUALITY_TEMPLATES: Template[] = [
         says.push([`(SELECT COUNT(*) FROM ${q(alert)}) AS "通報"`, "通報した記録 {通報} 件"]);
       }
       if (r.has(HISTORY)) {
-        data.push({ name: hist, lang: "sql", text: `SELECT * FROM ${r.table(HISTORY)} WHERE ${q(r.col(HISTORY, "result"))} = '採用'`, key: "OBJECTID", time: r.col(HISTORY, "targetDate") });
-        number("t7", "撮像率", hist, { text: captureRate(r, hist), number: { value: "撮像率", reference: "", unit: "%", digits: 0 } }, "%");
+        data.push(firstData(r, "requests", hist));
+        number("t7", "撮像率", hist, { build: count({ metric: firstMetric(r, "captured").name }) }, "");
         says.push([`(SELECT COUNT(*) FROM ${q(hist)}) AS "採用"`, "採用した撮像依頼 {採用} 件"]);
       }
       // 数値は 3 つずつ（3 つまでなら 1 段で高く）
       const rows = [numbers.slice(0, 3), numbers.slice(3)].filter((x) => x.length);
       return {
         title: "週のまとめ", description: "この 7 日と前の 7 日", period: "7d",
-        data, links,
+        data, links, metrics: r.has(HISTORY) ? [firstMetric(r, "captured", hist)] : undefined,
         panels: [
           panel("t1", "text", "まとめ", [0, 0, 3, 6], {
             data: obs, link: "filter", text: `SELECT ${says.map(([sql]) => sql).join(",\n  ")},\n  SUBSTR(MIN(${q(time)}), 1, 10) AS "始め", SUBSTR(MAX(${q(time)}), 1, 10) AS "終わり"\nFROM ${q(obs)}`,

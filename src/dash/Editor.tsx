@@ -20,15 +20,17 @@ import { isMoreKind } from "../ui/sql/chart-more";
 import { CHART_KINDS, autoSpec, barVertical, build, columnKinds, seriesOf, type ChartKind } from "../ui/sql/chart-model";
 import { ChartLookFields, ChartOptsFields } from "../ui/sql/ChartLook";
 import {
-  COMPARED, DASH_USES, DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, HIDDEN_KINDS, KIND_LABEL, MIKAGE_VIEWS, OBS_KINDS, RULED, THEMES, type Theme, LINK_MODES, MEASURES, PANEL_KINDS, PART_BINS, RECORDS, REFRESH_MINUTES, TIME_BINS, binOf, buildChart, buildKinds, buildTitle, builtPanel, defaultLink, isParamName, measureName,
+  COMPARED, DASH_USES, DEFAULT_SIZE, EMPTY_KINDS, HEIGHT_MODES, HIDDEN_KINDS, KIND_LABEL, MIKAGE_VIEWS, OBS_KINDS, RULED, THEMES, type Theme, LINK_MODES, PANEL_KINDS, PART_BINS, RECORDS, REFRESH_MINUTES, TIME_BINS, binOf, buildChart, buildKinds, buildTitle, builtPanel, defaultLink, isParamName, measureName,
   LAYERED, MAPS, MAX_DATA, isAoiSelector, isTreeMode, newGauge, newList, newSelector, selectorSql, splits,
-  type BuildSpec, type DashUse, type DataDef, type HeightMode, type LinkMode, type Measure, type Panel, type PanelKind, type TimeBin,
+  type BuildSpec, type DashUse, type DataDef, type HeightMode, type LinkMode, type Panel, type PanelKind, type TimeBin,
 } from "./model";
 import { GaugeFields, ListFields, MapOptsFields, NumberFields, ObsFields, RulesFields, SelectorFields, selectorOk } from "./EditorFields";
 import { treeSelector } from "./trees";
 import { CompareField, DrillFields, GoalFields, SpatialFields, ThroughFields, throughOk } from "./AdvancedFields";
 import { newGoal } from "./forecast";
-import { metricsFor } from "./metrics";
+import { freeName } from "./shared";
+import { DataBadge, MeasureSelect } from "./SharedParts"; // 共通の指標
+import { sharedDataLeft } from "./shared-state";
 import { SkyDialog, SkySummary, skyOr } from "./SkyDialog";
 import type { SkyStep } from "../icons/sky";
 import { TIME_STEPS, SPEEDS, newTimebar, type TimebarSpec } from "./timebar";
@@ -167,7 +169,6 @@ export function PanelEditor() {
   const records = p.kind === "chart" && Boolean(b?.records);
   const answerKinds = answer ? columnKinds(answer.columns, answer.rows) : [];
   const kindOfAnswer = (c: string) => answerKinds[columns.indexOf(c)];
-  const metrics = isData ? metricsFor(st.layout.value.metrics ?? [], p.data) : [];
   // 重ねる先: 格子のパネル（自分と、自分に重ねたパネルがあるときは除く）
   const all = st.layout.value.panels;
   const hosts = all.some((x) => x.stack === p.id) ? [] : all.filter((x) => x.id !== p.id && !x.dock && !x.stack);
@@ -225,6 +226,7 @@ export function PanelEditor() {
                 <NativeSelectOption value="sql">SQL で書く</NativeSelectOption>
               </NativeSelect>
             ) : null}
+            {isData ? <DataBadge d={st.layout.value.data.find((d) => d.name === p.data)} /> : null}
           </FieldRow>
           {p.kind === "input" ? <InputFields p={p} set={set} columns={dcols.length ? dcols : columns} /> : null}
           {p.kind === "view" ? <ViewFields p={p} set={set} columns={dcols.length ? dcols : columns} /> : null}
@@ -264,16 +266,9 @@ export function PanelEditor() {
                 </FieldRow>
               ) : null}
               {(!RECORDS.has(p.kind) || (MAPS.has(p.kind) && b.spatial)) && (p.kind !== "table" || b.group) && !records ? (
-                <FieldRow label="値" note={b.metric ? "「指標…」で決めた式で集計" : b.spatial ? `値の列はデータ「${b.spatial.records}」の列` : undefined}>
-                  <NativeSelect size="sm" value={b.metric && !b.spatial ? `指標:${b.metric}` : b.measure} aria-label="集計" onChange={(e) => {
-                    const v = e.target.value;
-                    if (v.startsWith("指標:")) setBuild({ metric: v.slice(3), measure: "count", of: "" });
-                    else setBuild({ measure: v as Measure, metric: undefined });
-                  }}>
-                    {MEASURES.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
-                    {!b.spatial ? metrics.map((m) => <NativeSelectOption key={m.name} value={`指標:${m.name}`}>指標「{m.name}」{m.unit ? `（${m.unit}）` : ""}</NativeSelectOption>) : null}
-                    {b.metric && !b.spatial && !metrics.some((m) => m.name === b.metric) ? <NativeSelectOption value={`指標:${b.metric}`}>指標「{b.metric}」（なし）</NativeSelectOption> : null}
-                  </NativeSelect>
+                <FieldRow label="値" note={b.metric && !b.spatial ? (st.layout.value.metrics?.some((m) => m.shared && m.name === b.metric) ? "全ダッシュボードで同じ式（式は「共通の指標」の画面で変更）" : "名前を付けた式で集計（式は右上の「…」の「指標…」）") : b.spatial ? `値の列はデータ「${b.spatial.records}」の列` : undefined}>
+                  <MeasureSelect data={p.data} metric={b.spatial ? undefined : b.metric} measure={b.measure} plain={Boolean(b.spatial)} label="集計"
+                    onChange={(v) => setBuild(v.metric ? { metric: v.metric, measure: "count", of: "" } : { measure: v.measure, metric: undefined })} />
                   {b.measure !== "count" && !(b.metric && !b.spatial) ? <ColumnSelect value={b.of} columns={b.spatial ? st.dataColumns(b.spatial.records) : dcols} none="値の列を選択" label="値の列" onChange={(v) => setBuild({ of: v })} /> : null}
                 </FieldRow>
               ) : null}
@@ -636,6 +631,7 @@ export function DataDialog() {
   });
   const set = (i: number, patch: Partial<DraftData>) => setDefs(defs.map((d, k) => (k === i ? { ...d, ...patch } : d)));
   const names = defs.map((d) => d.name);
+  const left = defs.length < MAX_DATA ? sharedDataLeft(defs) : [];
   const bad = defs.map((d, i) => (!isDataName(d.name) ? "名前は文字で始まり、文字・数字・_ のみ（__ で始まる名前は不可）" : names.indexOf(d.name) !== i ? "同じ名前のデータあり" : ""));
   const tryRun = async (i: number) => {
     const d = defs[i];
@@ -662,7 +658,7 @@ export function DataDialog() {
     const renames: Record<string, string> = {};
     for (const d of defs) if (d.orig && d.orig !== d.name) renames[d.orig] = d.name;
     const fixed = links.map((l) => ({ ...l }));
-    st.setDataDefs(defs.map(({ name, lang, text, key, time, calc, reload }) => ({ name, lang, text, key, ...(time ? { time } : {}), ...(reload && lang === "sql" ? { reload } : {}),
+    st.setDataDefs(defs.map(({ name, lang, text, key, time, calc, reload, shared }) => ({ name, lang, text, key, ...(time ? { time } : {}), ...(shared ? { shared } : {}), ...(reload && lang === "sql" ? { reload } : {}),
       ...(calc?.length ? { calc: calc.map((c) => ({ ...c, name: c.name.trim() })) } : {}) })), fixed, renames);
     close();
   };
@@ -688,6 +684,7 @@ export function DataDialog() {
               <section key={i} className="dataDef flex flex-col gap-1 rounded-md border p-2.5" aria-label={`データ「${d.name}」`}>
                 <FieldRow label="名前" note="SQL では表の名前として使う">
                   <Input className="h-8 w-48" value={d.name} aria-label="データの名前" aria-invalid={Boolean(bad[i])} onChange={(e) => set(i, { name: e.target.value.trim() })} />
+                  <DataBadge d={d} />
                   <span className="flex-1" />
                   <Button variant="ghost" size="xs" className="text-destructive" onClick={() => {
                     setDefs(defs.filter((_x, k) => k !== i));
@@ -696,15 +693,15 @@ export function DataDialog() {
                 </FieldRow>
                 {bad[i] ? <Notice tone="warn">{bad[i]}</Notice> : null}
                 <FieldRow label="問い">
-                  <NativeSelect size="sm" value={d.lang} aria-label="データの問いの言語" onChange={(e) => set(i, { lang: e.target.value as "sql" | "sparql", trial: undefined })}>
+                  <NativeSelect size="sm" value={d.lang} disabled={Boolean(d.shared)} aria-label="データの問いの言語" onChange={(e) => set(i, { lang: e.target.value as "sql" | "sparql", trial: undefined })}>
                     <NativeSelectOption value="sql">SQL</NativeSelectOption>
                     <NativeSelectOption value="sparql">SPARQL</NativeSelectOption>
                   </NativeSelect>
                   <Button variant="outline" size="xs" disabled={!d.text.trim() || Boolean(busy)} onClick={() => void tryRun(i)}>試しに実行</Button>
-                  <Textarea rows={4} className="font-mono text-xs" value={d.text} data-aoi-sql={`data-${i}`} aria-label="データの問い" spellCheck={false} onChange={(e) => set(i, { text: e.target.value, trial: undefined })} />
-                  {d.lang === "sql" ? <AoiInsert sql={d.text} onSql={(text) => set(i, { text, trial: undefined })} area={() => document.querySelector<HTMLTextAreaElement>(`[data-aoi-sql=data-${i}]`)} /> : null}
+                  <Textarea rows={4} className="font-mono text-xs" value={d.text} readOnly={Boolean(d.shared)} data-aoi-sql={`data-${i}`} aria-label="データの問い" spellCheck={false} onChange={(e) => set(i, { text: e.target.value, trial: undefined })} />
+                  {d.lang === "sql" && !d.shared ? <AoiInsert sql={d.text} onSql={(text) => set(i, { text, trial: undefined })} area={() => document.querySelector<HTMLTextAreaElement>(`[data-aoi-sql=data-${i}]`)} /> : null}
                   {(() => {
-                    const minus = d.lang === "sql" ? dateMinus(d.text, sql.isDateIn(d.text)) : [];
+                    const minus = d.lang === "sql" && !d.shared ? dateMinus(d.text, sql.isDateIn(d.text)) : [];
                     return minus.length ? <DateMinusNotice found={minus} fixLabel="日数の差に直す" onFix={() => set(i, { text: fixDateMinus(d.text, minus), trial: undefined })} /> : null;
                   })()}
                   {d.trial ? <Note className="w-full">{"error" in d.trial ? d.trial.error : `${d.trial.rows.toLocaleString("ja-JP")} 行・列 ${d.trial.columns.join("、")}${d.trial.note}`}</Note>
@@ -715,10 +712,10 @@ export function DataDialog() {
                     <ReloadSelect value={d.reload} onChange={(reload) => set(i, { reload })} />
                   </FieldRow>
                 ) : null}
-                <FieldRow label="ID の列" note="地図・表で選んだ記録をこの列の値で見分ける（なしは結果の列で）">
+                {d.shared ? null : <FieldRow label="ID の列" note="地図・表で選んだ記録をこの列の値で見分ける（なしは結果の列で）">
                   <ColumnSelect value={d.key} columns={cols} none="なし" label="ID の列" onChange={(v) => set(i, { key: v })} />
-                </FieldRow>
-                {st.layout.value.period ? (
+                </FieldRow>}
+                {st.layout.value.period && !d.shared ? (
                   <FieldRow label="期間の列" note="上の期間の切り替えで絞る日時の列">
                     <NativeSelect size="sm" value={d.time ?? ""} aria-label="期間の列" onChange={(e) => set(i, { time: e.target.value || undefined })}>
                       <NativeSelectOption value="">自動{st.dataStore().timeColumn(d.orig || d.name) ? `（${st.dataStore().timeColumn(d.orig || d.name)}）` : ""}</NativeSelectOption>
@@ -750,7 +747,18 @@ export function DataDialog() {
               </section>
             );
           })}
-          <div><Button variant="outline" size="sm" onClick={add}><PlusIcon />データを追加</Button></div>
+          <div className="flex flex-wrap gap-1.5">
+            <Button variant="outline" size="sm" onClick={add}><PlusIcon />データを追加</Button>
+            {left.length ? (
+              <NativeSelect size="sm" className="h-8" value="" aria-label="共通のデータを追加" onChange={(e) => {
+                const x = left.find((y) => y.id === e.target.value);
+                if (x) setDefs([...defs, { ...x.def, name: freeName(x.def.name, defs), orig: "" }]);
+              }}>
+                <NativeSelectOption value="">＋ 共通のデータを追加</NativeSelectOption>
+                {left.map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.def.name}</NativeSelectOption>)}
+              </NativeSelect>
+            ) : null}
+          </div>
           <section className="flex flex-col gap-1.5 rounded-md border p-2.5" aria-label="つなぐ列">
             <h3 className="text-sm font-semibold">つなぐ列</h3>
             <Note>別のデータどうしを属性か位置で結ぶ（例: 観測記録の IMAGE_ID ＝ 画像の IMAGE_ID、観測記録の SHAPE と位置が重なる 地域の SHAPE）。片方で選ぶと、もう片方も結びつく記録に絞り込み（位置は形状の列どうし。多いと重い）。分類体系とは CLASS_ID か PATH で結ぶと、選んだ分類とその下の分類の記録に絞り込み（CLASS_ID が空の記録は KIND で）。撮像依頼の衛星（SATELLITES）のように値がいくつも入る列は、どれか 1 つが合えば。衛星名どうしは別名も同じ衛星。MIKAGE の表のデータを足すと、決まった組で自動でつなぐ</Note>
