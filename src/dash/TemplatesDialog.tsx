@@ -9,6 +9,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { tables } from "../ui/sql/state";
 import { COLS } from "./model";
+import { adoptShared } from "./shared-first";
+import { readBook } from "./shared-book";
+import { available, items } from "./shared-state";
 import * as st from "./state";
 import { Resolver, type Template, missing } from "./templates";
 import { type PlanTone, ALL_TEMPLATES, planOf, searchTemplates } from "./templates-book";
@@ -60,7 +63,9 @@ function Body() {
     close();
     // 使う表の列を確かめてから作る（ない列は問いに入れない）
     await st.learnColumns([...t.needs, ...(t.uses ?? [])]);
-    st.createFrom(t.make(st.resolver()));
+    // 撮像率などは、登録してあれば共通の指標で
+    if (available.peek()) await readBook();
+    st.createFrom(adoptShared(t.make(st.resolver()), items.peek()));
   };
   return (
     <Dialog open onOpenChange={(v) => { if (!v) close(); }}>

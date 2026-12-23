@@ -5139,7 +5139,199 @@
      "role": "at"
     }
    ]
+  },
+  "TBL_DASHBOARD_METRIC": {
+   "title": "ダッシュボードの共通の指標",
+   "geometry": null,
+   "setting": "dashboardMetrics",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "METRIC_ID",
+     "alias": "指標ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "REVISION",
+     "alias": "版",
+     "type": "LONG",
+     "role": "revision"
+    },
+    {
+     "name": "ITEM_KIND",
+     "alias": "種類",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 16
+    },
+    {
+     "name": "METRIC_NAME",
+     "alias": "名前",
+     "type": "TEXT",
+     "role": "name",
+     "length": 64
+    },
+    {
+     "name": "SOURCE_ID",
+     "alias": "元のデータのID",
+     "type": "TEXT",
+     "role": "source",
+     "length": 64
+    },
+    {
+     "name": "DEFINITION",
+     "alias": "SQL・式",
+     "type": "TEXT",
+     "role": "definition",
+     "length": 100000
+    },
+    {
+     "name": "KEY_COLUMN",
+     "alias": "IDの列",
+     "type": "TEXT",
+     "role": "key",
+     "length": 255
+    },
+    {
+     "name": "TIME_COLUMN",
+     "alias": "期間で使う日時の列",
+     "type": "TEXT",
+     "role": "time",
+     "length": 255
+    },
+    {
+     "name": "UNIT_NAME",
+     "alias": "単位",
+     "type": "TEXT",
+     "role": "unit",
+     "length": 64
+    },
+    {
+     "name": "DECIMAL_PLACES",
+     "alias": "小数の桁",
+     "type": "LONG",
+     "role": "digits"
+    },
+    {
+     "name": "DESCRIPTION",
+     "alias": "説明",
+     "type": "TEXT",
+     "role": "note",
+     "length": 1000
+    },
+    {
+     "name": "STATUS",
+     "alias": "状態",
+     "type": "TEXT",
+     "role": "status",
+     "length": 16
+    },
+    {
+     "name": "REASON",
+     "alias": "変更の理由",
+     "type": "TEXT",
+     "role": "reason",
+     "length": 1000
+    },
+    {
+     "name": "SAVED_USER",
+     "alias": "保存した人",
+     "type": "TEXT",
+     "role": "user",
+     "length": 255
+    },
+    {
+     "name": "SAVED_AT",
+     "alias": "保存した日時",
+     "type": "DATE",
+     "role": "at"
+    }
+   ]
   }
+ },
+ "views": {
+  "VW_PLAN_HISTORY": [
+   "TBL_REQUEST_GROUP",
+   "TBL_REQUEST_HISTORY",
+   "TBL_REQUEST_SHOT"
+  ],
+  "VW_PLAN_REQUEST_DAY": [
+   "VW_PLAN_HISTORY"
+  ],
+  "VW_PLAN_SHOT": [
+   "TBL_REQUEST_HISTORY",
+   "TBL_REQUEST_SHOT"
+  ],
+  "VW_PLAN_QUOTA_USAGE": [
+   "TBL_IMAGING_QUOTA",
+   "VW_PLAN_SHOT"
+  ],
+  "VW_PLAN_QUOTA_MONTH": [
+   "TBL_IMAGING_QUOTA",
+   "VW_PLAN_QUOTA_USAGE",
+   "VW_PLAN_SHOT"
+  ],
+  "VW_PLAN_FIXED_POINT": [
+   "TBL_IMAGING_REQUEST",
+   "TBL_REQUEST_GROUP",
+   "VW_PLAN_HISTORY"
+  ],
+  "VW_OBS_RECORD": [
+   "TBL_AREA_CATEGORY",
+   "TBL_NAMED_AREA",
+   "TBL_OBSERVATION",
+   "TBL_ORGANIZATION",
+   "TBL_ORG_LINK",
+   "TBL_TAXONOMY"
+  ],
+  "VW_OBS_THING": [
+   "VW_OBS_RECORD"
+  ],
+  "VW_OBS_IMAGE_WORK": [
+   "TBL_ASSIGNMENT",
+   "TBL_OBSERVATION_AREA",
+   "VW_OBS_RECORD"
+  ],
+  "VW_ALERT_LOG": [
+   "TBL_ALERT_LOG",
+   "VW_OBS_RECORD"
+  ],
+  "VW_NAMED_AREA_WEEK": [
+   "TBL_NAMED_AREA",
+   "VW_OBS_RECORD"
+  ],
+  "VW_NAMED_AREA_THING": [
+   "TBL_NAMED_AREA",
+   "VW_OBS_RECORD",
+   "VW_OBS_THING"
+  ],
+  "VW_NAMED_AREA_STATUS": [
+   "TBL_AREA_CATEGORY",
+   "TBL_NAMED_AREA",
+   "VW_ALERT_LOG",
+   "VW_NAMED_AREA_WEEK",
+   "VW_OBS_RECORD",
+   "VW_OBS_THING"
+  ],
+  "VW_OBS_PART": [
+   "TBL_OBSERVATION",
+   "TBL_OBS_PART",
+   "TBL_TAXONOMY",
+   "TBL_TAXONOMY_MEMBER",
+   "VW_OBS_RECORD"
+  ],
+  "VW_NAMED_AREA_INOUT": [
+   "TBL_NAMED_AREA",
+   "VW_OBS_RECORD"
+  ],
+  "VW_OBS_CANDIDATE": [
+   "TBL_OBSERVATION",
+   "TBL_TAXONOMY",
+   "VW_OBS_RECORD"
+  ]
  },
  "editTrackingFields": [
   {

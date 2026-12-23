@@ -7,6 +7,12 @@
 import { quoteName } from "../sql/text";
 import { isDataName } from "./link";
 
+/** 共通の指標・共通のデータ（shared.ts）の控えが、どの定義のどの版か。 */
+export interface SharedRef {
+  id: string;
+  revision: number;
+}
+
 export interface Metric {
   name: string;
   /** データの名前（"" はデータによらない式）。 */
@@ -18,6 +24,8 @@ export interface Metric {
   digits: number | null;
   /** 説明（定義の言葉）。 */
   note: string;
+  /** 共通の指標の控え（なしは、このダッシュボードだけの指標）。 */
+  shared?: SharedRef;
 }
 
 export const MAX_METRICS = 30;
@@ -30,6 +38,12 @@ export const isMetricName = (n: string) => /^[\p{L}\p{M}_][\p{L}\p{M}\p{N}_]*$/u
 const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
 
+/** 読み込んだ値 → 共通の定義への参照（なければ undefined）。 */
+export function sharedRefOf(v: unknown): SharedRef | undefined {
+  if (!isObj(v) || typeof v.id !== "string" || !/^[\w-]{1,64}$/.test(v.id)) return undefined;
+  return { id: v.id, revision: typeof v.revision === "number" && Number.isInteger(v.revision) && v.revision > 0 ? v.revision : 0 };
+}
+
 /** 読み込んだ値 → 指標の並び（読めないもの・同じ名前の 2 つ目は落とす）。 */
 export function metricsOf(v: unknown, problems: string[] = []): Metric[] {
   const out: Metric[] = [];
@@ -40,10 +54,11 @@ export function metricsOf(v: unknown, problems: string[] = []): Metric[] {
       continue;
     }
     const data = str(m.data, 64);
+    const shared = sharedRefOf(m.shared);
     out.push({
       name: m.name, data: isDataName(data) ? data : "", expr: str(m.expr, MAX_EXPR), unit: str(m.unit, 40),
       digits: typeof m.digits === "number" && Number.isInteger(m.digits) && m.digits >= 0 && m.digits <= 6 ? m.digits : null,
-      note: str(m.note, 400),
+      note: str(m.note, 400), ...(shared ? { shared } : {}),
     });
     if (out.length >= MAX_METRICS) break;
   }
@@ -64,10 +79,25 @@ export function metricRefs(sql: string): string[] {
   return out;
 }
 
+/** この SQL が使う指標（指標の式の中の指標も。metrics は使える指標）。 */
+export function metricsIn(sql: string, metrics: Metric[]): Metric[] {
+  const out: Metric[] = [];
+  const add = (text: string) => {
+    for (const n of metricRefs(text)) {
+      const m = metrics.find((x) => x.name === n);
+      if (!m || out.includes(m)) continue;
+      out.push(m);
+      add(m.expr);
+    }
+  };
+  add(sql);
+  return out;
+}
+
 export class MetricError extends Error {}
 
 /** 文字列・コメントの外だけを置き換える。 */
-function outside(sql: string, f: (code: string) => string): string {
+export function outside(sql: string, f: (code: string) => string): string {
   let out = "";
   let at = 0;
   for (const m of sql.matchAll(STRING_OR_COMMENT)) {

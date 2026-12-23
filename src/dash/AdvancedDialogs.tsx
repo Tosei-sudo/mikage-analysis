@@ -18,6 +18,9 @@ import { MAX_EXPR, MAX_METRICS, isMetricName, metricSql, newMetric, type Metric 
 import { ALERT_LEVELS, ALERT_ON, MAX_ALERTS, checkAlerts, newAlert, panelValue, type AlertLevel, type AlertOn, type AlertRule } from "./alerts";
 import { fmtDigits } from "./values";
 import { panelTitle } from "./PanelExtras";
+import { usable } from "./shared"; // 共通の指標
+import { SharedBadge } from "./SharedParts";
+import * as ss from "./shared-state";
 import * as st from "./state";
 
 export const wordsOpen = signal(false);
@@ -139,7 +142,9 @@ export function MetricsDialog() {
   const data = st.layout.value.data.map((d) => d.name);
   const close = () => { metricsOpen.value = false; };
   const set = (i: number, patch: Partial<DraftMetric>) => setList(list.map((m, k) => (k === i ? { ...m, ...patch, ...(patch.expr !== undefined || patch.data !== undefined ? { trial: undefined } : {}) } : m)));
-  const bad = list.map((m, i) => (!isMetricName(m.name) ? "名前は文字で始まり、文字・数字・_ のみ"
+  // 共通の指標と同じ名前は付けられない（前からあるものは「共通に置き換える」を出す）
+  const common = new Map(ss.available.value ? usable(ss.items.value, "metric").map((x) => [x.name, x]) : []);
+  const bad = list.map((m, i) => (!m.shared && m.orig !== m.name && common.has(m.name) ? "共通の指標と同じ名前" : !isMetricName(m.name) ? "名前は文字で始まり、文字・数字・_ のみ"
     : list.some((x, k) => k < i && x.name === m.name) ? "同じ名前あり" : !m.expr.trim() ? "式が空" : ""));
   const tryOne = async (i: number) => {
     const m = list[i];
@@ -152,6 +157,13 @@ export function MetricsDialog() {
       set(i, { trial: `誤り: ${(e as Error).message}` });
     }
   };
+  const toShared = (i: number) => {
+    const c = ss.clashesHere.peek().find((x) => x.kind === "metric" && x.at === list[i].orig);
+    if (!c) return;
+    ss.replaceHere(c);
+    const now = st.layout.peek().metrics?.find((x) => x.name === c.at);
+    if (now) setList(list.map((m, k) => (k === i ? { ...now, orig: now.name } : m)));
+  };
   const save = () => {
     const metrics = list.map(({ orig: _o, trial: _t, ...m }) => ({ ...m, expr: m.expr.trim() }));
     const renames = Object.fromEntries(list.filter((m) => m.orig && m.orig !== m.name).map((m) => [m.orig, m.name]));
@@ -163,10 +175,21 @@ export function MetricsDialog() {
       <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>計算した指標</DialogTitle>
-          <DialogDescription>名前を付けた式を、どのパネルからも同じ定義で（SQL では 指標(名前)、データから作るパネルは「値」で選択）。名前を変えると、使っているパネルも変更</DialogDescription>
+          <DialogDescription>名前を付けた式を、どのパネルからも同じ定義で（SQL では 指標(名前)、データから作るパネルは「値」で選択）。名前を変えると、使っているパネルも変更。「共通」は全ダッシュボードで同じ定義</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2">
-          {list.map((m, i) => (
+          {list.map((m, i) => (m.shared ? (
+            <section key={i} className="metric flex flex-col gap-1 rounded-md border p-2.5" aria-label={`指標 ${m.name}`}>
+              <div className="flex flex-wrap items-center gap-1.5 text-sm">
+                <b>{m.name}</b><SharedBadge /><Note>データ「{m.data}」{m.unit ? `・${m.unit}` : ""}</Note>
+                <span className="flex-1" />
+                <Button variant="link" size="xs" onClick={() => { close(); void ss.openPage(m.shared!.id); }}>「共通の指標」の画面で見る</Button>
+                <Button variant="ghost" size="icon-xs" aria-label={`指標「${m.name}」をこのダッシュボードから外す`} title="このダッシュボードから外す（共通の指標は消えない）" onClick={() => setList(list.filter((_x, k) => k !== i))}><XIcon /></Button>
+              </div>
+              {m.note ? <Note>{m.note}</Note> : null}
+              <pre className="overflow-auto rounded-sm bg-muted p-2 font-mono text-xs whitespace-pre-wrap">{m.expr}</pre>
+            </section>
+          ) : (
             <section key={i} className="metric flex flex-col gap-1 rounded-md border p-2.5" aria-label={`指標 ${m.name || i + 1}`}>
               <div className="flex flex-wrap items-center gap-1.5">
                 <Input className="h-8 w-40" value={m.name} aria-label="指標の名前" placeholder="判読率" aria-invalid={Boolean(bad[i])} onChange={(e) => set(i, { name: e.target.value.trim() })} />
@@ -186,9 +209,10 @@ export function MetricsDialog() {
                 <Button variant="outline" size="xs" disabled={Boolean(bad[i])} onClick={() => void tryOne(i)}>試す</Button>
                 {m.trial ? <Note className={m.trial.startsWith("誤り") ? "text-destructive" : ""}>{m.trial}</Note> : null}
                 {bad[i] ? <Note className="text-destructive">{bad[i]}</Note> : null}
+                {m.orig && m.orig === m.name && common.has(m.name) ? <><Note className="text-warning">共通の指標と同じ名前</Note><Button variant="outline" size="xs" onClick={() => toShared(i)}>共通に置き換える</Button></> : null}
               </div>
             </section>
-          ))}
+          )))}
           {!list.length ? <Note>指標なし。「指標を追加」で作成</Note> : null}
           <Button variant="outline" size="sm" className="self-start" disabled={list.length >= MAX_METRICS} onClick={() => setList([...list, { ...newMetric(), data: data[0] ?? "", orig: "" }])}><PlusIcon />指標を追加</Button>
         </div>

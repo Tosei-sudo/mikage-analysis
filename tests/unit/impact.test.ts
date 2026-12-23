@@ -194,7 +194,7 @@ describe("テンプレートで", () => {
   const r = new Resolver(tables.filter((t) => t.kind).map((t) => ({ name: t.name, kind: t.kind, roles: {}, columns: t.columns })));
   const boards = ALL_TEMPLATES.map((t): Board => {
     const m = t.make(r);
-    return board(t.title, { data: m.data, links: m.links, panels: m.panels, period: m.period });
+    return board(t.title, { data: m.data, links: m.links, panels: m.panels, period: m.period, ...(m.metrics ? { metrics: m.metrics } : {}) });
   });
 
   it("今の表では、すべて動く", async () => {
