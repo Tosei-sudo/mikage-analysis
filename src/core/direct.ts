@@ -29,6 +29,8 @@ export interface Route {
   expires: number;
   why: string;
   zone?: ZoneNames | null;
+  /** 聞いた時刻（直接でない道は RETRY_MS ごとに聞き直す: QGIS の起動の途中に聞いた答えを使い続けない）。 */
+  at?: number;
 }
 
 /** トークンを聞き直す、期限までの残り（MIKAGE は残り 5 分を切ったものを作り直す）。 */
@@ -128,7 +130,7 @@ async function ask(url: string, renew: boolean, base: boolean): Promise<Route | 
   } catch {
     return null;
   }
-  // 合言葉が違う（MIKAGE が新しく立てたサーバー）: 届かないのと同じ。
+  // 窓口のない相手（MIKAGE ではない）: 届かないのと同じ。
   if (res.status === 404) return null;
   let v: { direct?: unknown; token?: unknown; expires?: unknown; why?: unknown; zone?: { data?: unknown; service?: unknown }; error?: { message?: unknown } } = {};
   try {
@@ -149,12 +151,12 @@ async function ask(url: string, renew: boolean, base: boolean): Promise<Route | 
 export async function routeFor(url: string, renew = false, now: () => number = Date.now, base = false): Promise<Route | null> {
   const key = (base ? "base:" : "") + layerKey(url);
   const k = kept.get(key);
-  if (k && !renew && !(k.direct && k.token && k.expires && k.expires - now() < RENEW_MS)) return k;
+  if (k && !renew && !(k.direct ? k.token && k.expires && k.expires - now() < RENEW_MS : now() - (k.at ?? 0) > RETRY_MS)) return k;
   const pending = asking.get(key);
   if (pending) return pending;
   const p = ask(url, renew, base)
     .then((r) => {
-      if (r) kept.set(key, r);
+      if (r) kept.set(key, { ...r, at: now() });
       return r;
     })
     .finally(() => asking.delete(key));
@@ -185,7 +187,7 @@ async function sendDirect(url: string, form: Record<string, string>, route: Rout
     mode: "cors",
     credentials: "omit",
     cache: "no-store",
-    // トークンはページのオリジンに結び付いている。オリジンだけを送る（ページの住所の合言葉は送らない）
+    // トークンはページのオリジンに結び付いている。オリジンだけを送る（ページの住所の # の中は送らない）
     referrerPolicy: route.token && !noReferer.has(server) ? "origin" : "no-referrer",
   });
   return { status: res.status, text: await res.text() };
@@ -286,7 +288,7 @@ export async function readFromMikage(url: string, form: Record<string, string>, 
   }
 }
 
-/** 覚えた道を忘れる（テスト・設定ファイルの読み直し）。 */
+/** 覚えた道を忘れる（テスト・MIKAGE につなぎ直したとき）。 */
 export function forgetRoutes(): void {
   kept.clear();
   timesKept.clear();

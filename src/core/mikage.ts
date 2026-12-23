@@ -3,6 +3,8 @@
 // 直接読めないレイヤーは MIKAGE を通す（MIKAGE のサインイン・プロキシ・時間帯の設定のまま）。
 // MIKAGE の側（QGIS_SKYWATCH の mikage/core/analysis_server.py）は、設定ファイルの表のレイヤーの情報と query しか通さず、
 // トークンもそのレイヤーにしか渡さない。
+// アドレスはいつも同じ（http://127.0.0.1:<analysisPort>/）。QGIS を閉じて起動し直したら、開いたままのページは自動でつなぎ直す
+// （core/link.ts・ui/reconnect.ts）。
 
 export const mikage = {
   /** MIKAGE から開いている。 */
@@ -21,7 +23,25 @@ export const mikage = {
   views: false,
   /** 空間 ETL のタブが使えるか（MIKAGE の空間 ETL の窓口 mikage/etl。etl/api.ts）。 */
   etl: false,
+  /** つないでいる MIKAGE の起動の印（QGIS を起動し直すと変わる。core/link.ts）。"" はまだつないでいない。 */
+  server: "",
+  /** ページを開いたときの起動の印（ブラウザが 1 時間覚える新着画像のサムネイルの住所に。feed/api.ts）。 */
+  run: "",
 };
+
+/** MIKAGE の設定（mikage/config）の値を受け取る。 */
+export function takeSettings(m: MikageSettings): void {
+  mikage.on = true;
+  mikage.name = m.name;
+  mikage.map = m.qgisMap === true;
+  mikage.words = m.words === true;
+  mikage.direct = m.direct === true;
+  mikage.inputs = m.inputs === true;
+  mikage.views = m.views === true;
+  mikage.etl = m.etl === true;
+  mikage.server = m.server ?? "";
+  mikage.run ||= mikage.server;
+}
 
 /** ダッシュボードの「MIKAGE の地図で見る」を出すか。 */
 export const canShowOnMap = (): boolean => mikage.on && mikage.map;
@@ -49,6 +69,8 @@ export interface MikageSettings {
   views?: boolean;
   /** 空間 ETL の窓口があり、設定ファイルに spatialEtl があるか（古い MIKAGE にはない: タブを出さない）。 */
   etl?: boolean;
+  /** MIKAGE の起動の印（起動し直すと変わる）。 */
+  server?: string;
 }
 
 /** MIKAGE の設定ファイル（MIKAGE から開いていなければ null）。 */
@@ -65,7 +87,7 @@ export async function mikageSettings(): Promise<MikageSettings | null> {
 }
 
 /** MIKAGE に届かないとき（QGIS を閉じた・MIKAGE を読み込み直した）。 */
-export const MIKAGE_GONE = "MIKAGE に接続不可（QGIS の終了か、MIKAGE の再読み込み）。MIKAGE のメニュー「解析・処理 ▸ 統合データ分析（ブラウザ）」から再度開く";
+export const MIKAGE_GONE = "MIKAGE に接続不可（QGIS の終了か、MIKAGE の再読み込み）。QGIS で MIKAGE を起動すると自動で再接続";
 
 /**
  * MIKAGE の窓口（mikage/input/…・mikage/view/…）への頼み（body なしは GET、ありは JSON の POST）。答えはそのまま。
@@ -85,7 +107,7 @@ export async function windowFetch(address: string, body: unknown, fail: (message
   try {
     message = (JSON.parse(await res.text()) as { error?: { message?: string } } | null)?.error?.message ?? "";
   } catch { /* JSON でない答え */ }
-  // 合言葉が違う（MIKAGE が新しく立てたサーバー）・窓口のない MIKAGE
+  // 窓口のない MIKAGE
   if (res.status === 404) throw fail(message && message !== "ない" ? message : MIKAGE_GONE);
   throw fail(message || `MIKAGE から応答なし（${res.status}）`);
 }
@@ -109,7 +131,7 @@ export async function viaMikage(url: string, params: Record<string, string>): Pr
       headers: { "Content-Type": "application/json" },
       cache: "no-store",
     });
-    // 合言葉が違う（MIKAGE が新しく立てたサーバー）: 届かないのと同じ。
+    // 窓口のない相手（MIKAGE ではない）: 届かないのと同じ。
     if (res.status === 404) return null;
     return { status: res.status, text: await res.text() };
   } catch {

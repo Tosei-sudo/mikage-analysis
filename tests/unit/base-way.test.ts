@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RETRY_MS, forgetRoutes, wayLines } from "../../src/core/direct";
 import { mikage } from "../../src/core/mikage";
-import { baseWay, baseWayNote, baseWays, forgetBaseWays } from "../../src/map/base-way";
+import { baseWay, baseWayNote, baseWays, forgetBaseWays, teachBases } from "../../src/map/base-way";
 import type { BaseMap } from "../../src/map/basemap";
 
 const ESRI: BaseMap = { id: "in", label: "社内", type: "esri", url: "https://gis.example.jp/server/rest/services/Base/VectorTileServer", attributions: "", maxZoom: 20, style: "" };
@@ -119,6 +119,35 @@ describe("背景地図を直接", () => {
     answers = [{ status: 403 }];
     expect(await (await way!.load!(TILE)).text()).toBe("via");
     expect(baseWays.value.gsi).toEqual({ direct: false, why: "直接ではサーバーが受け付けない（403）" });
+  });
+
+  it("起動し直した MIKAGE には、MIKAGE 経由の地図のスタイルを読ませ直す", async () => {
+    const styles = [`${ESRI.url}/resources/styles/root.json`, `${ESRI.url}?f=json`];
+    const read = () => through().splice(0).map((c) => decodeURIComponent(c.url.slice("mikage/base?u=".length)));
+    // はじめから MIKAGE 経由の地図
+    routes = [{ direct: false, why: "SAML のサインインは MIKAGE が担当" }];
+    await baseWay(ESRI, clock);
+    await teachBases();
+    expect(read()).toEqual(styles);
+    // 途中で MIKAGE 経由にした地図: 起動の印が変わったら、次のタイルの前に
+    forgetBaseWays();
+    calls = [];
+    mikage.server = "a";
+    forgetRoutes();
+    routes = [{ direct: true, token: "", expires: 0 }];
+    const way = await baseWay(ESRI, clock);
+    answers = [new TypeError("Failed to fetch")];
+    await way!.load!(`${ESRI.url}?f=json`);
+    const tile = `${ESRI.url}/tile/1/0/0.pbf`;
+    calls = [];
+    await way!.load!(tile);
+    expect(read()).toEqual([tile]);
+    mikage.server = "b";
+    calls = [];
+    await way!.load!(tile);
+    await way!.load!(tile);
+    expect(read()).toEqual([...styles, tile, tile]);
+    mikage.server = "";
   });
 
   it("MIKAGE が「MIKAGE 経由」と答えた地図・analysisDirect が false・ファイルとして開いたとき", async () => {

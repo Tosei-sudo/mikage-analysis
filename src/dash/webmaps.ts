@@ -16,6 +16,14 @@ const done = new Map<string, string[]>();
 /** 設定ファイルのポータル（ID だけの入力に）。 */
 export const portals = (): string[] => configPortals((S.cfg as { raw?: unknown } | null)?.raw);
 
+/** 読んだ Web マップを読み直す（起動し直した MIKAGE は、Web マップを 1 度読むまで、その中のレイヤーを通さない）。 */
+export async function rereadWebMaps(): Promise<void> {
+  const urls = [...read.keys()];
+  read.clear();
+  done.clear();
+  await Promise.all(urls.map((u) => readWebMap(u).catch(() => null)));
+}
+
 /** 入力した Web マップ → アイテムの URL（読めなければ理由を投げる）。 */
 export function itemUrlOf(text: string): string {
   const url = webMapItemUrl(text, portals());

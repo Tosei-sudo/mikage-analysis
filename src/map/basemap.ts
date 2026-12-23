@@ -192,11 +192,28 @@ async function getJson(url: string, way?: Way): Promise<GlStyle> {
   return (await res.json()) as GlStyle;
 }
 
-/** 画像のタイルを load で読む（ページの中の blob にするので、地図を画像にできる）。 */
-function imageLoader(load: Load): LoadFunction {
+/** 読めなかった背景地図・タイル（目印 → 読み直し方）。 */
+const broken = new Map<unknown, () => void>();
+
+/** 読めなかった背景地図・タイルを、MIKAGE につなぎ直したら読み直す（同じ目印は 1 度だけ）。 */
+export function retryLater(key: unknown, again: () => void): void {
+  broken.set(key, again);
+}
+
+/** 読めなかった背景地図・タイルを読み直す（MIKAGE につなぎ直したとき）。 */
+export function retryBases(): void {
+  const list = [...broken.values()];
+  broken.clear();
+  for (const again of list) again();
+}
+const refreshLater = (s: { refresh: () => void }) => retryLater(s, () => s.refresh());
+
+/** 画像のタイルを load で読む（ページの中の blob にするので、地図を画像にできる）。source: このタイルの読み元。 */
+function imageLoader(load: Load, source: () => { refresh: () => void }): LoadFunction {
   return (tile, src) => {
     const img = (tile as ImageTile).getImage() as HTMLImageElement;
     readTile(load, src)
+      .catch((e: unknown) => { refreshLater(source()); throw e; })
       .then(async (r) => {
         if (!r) throw new Error("タイルなし");
         const u = URL.createObjectURL(await r.blob());
@@ -213,7 +230,7 @@ function imageLoader(load: Load): LoadFunction {
  * ベクトルタイルを load で読む。サーバーにないタイル（データのない所）は空のタイルにする: 画面のタイル 1 枚は何枚ものタイルから
  * 作ることがあり（緯度経度の区切り・引いたとき）、OpenLayers は 1 枚でも失敗だとその画面のタイルを丸ごと描かない。
  */
-function vectorLoader(load: Load): LoadFunction {
+function vectorLoader(load: Load, source: () => { refresh: () => void }): LoadFunction {
   return (tile, src) => {
     const t = tile as VectorTile<FeatureLike>;
     t.setLoader((extent, _resolution, projection) => {
@@ -221,7 +238,10 @@ function vectorLoader(load: Load): LoadFunction {
         .then(async (r) => {
           t.setFeatures(r ? (t.getFormat().readFeatures(await r.arrayBuffer(), { extent, featureProjection: projection }) as FeatureLike[]) : []);
         })
-        .catch(() => t.setState(TileState.ERROR));
+        .catch(() => {
+          refreshLater(source());
+          t.setState(TileState.ERROR);
+        });
     });
   };
 }
@@ -258,12 +278,18 @@ export async function baseLayer(b: BaseMap, way?: Way, still = false): Promise<B
   const via = way?.via;
   const load: Load = way?.load ?? ((u) => (via ? fetch(via(u), { credentials: "same-origin" }) : fetch(u, { credentials: "omit" })));
   if (b.type === "xyz") {
-    const source = (minZoom: number) => new XYZ({ url, minZoom, maxZoom: b.maxZoom, crossOrigin: "anonymous", attributions, ...(still ? { transition: 0 } : {}), tileLoadFunction: imageLoader(load) });
+    const source = (minZoom: number) => {
+      const s: XYZ = new XYZ({ url, minZoom, maxZoom: b.maxZoom, crossOrigin: "anonymous", attributions, ...(still ? { transition: 0 } : {}), tileLoadFunction: imageLoader(load, () => s) });
+      return s;
+    };
     const first = source(await levelOf(url, source(0), 0, b.maxZoom, load));
     return new TileLayer({ source: first, maxResolution: farthestOf(first) });
   }
   if (b.type === "mvt") {
-    const source = (minZoom: number) => new VectorTileSource({ url, format: new MVT(), minZoom, maxZoom: b.maxZoom, attributions, tileLoadFunction: vectorLoader(load) });
+    const source = (minZoom: number) => {
+      const s: VectorTileSource = new VectorTileSource({ url, format: new MVT(), minZoom, maxZoom: b.maxZoom, attributions, tileLoadFunction: vectorLoader(load, () => s) });
+      return s;
+    };
     const first = source(await levelOf(url, source(0), 0, b.maxZoom, load));
     return new VectorTileLayer({ source: first, style: plainVector, declutter: true, maxResolution: farthestOf(first) });
   }
@@ -294,7 +320,7 @@ export async function baseLayer(b: BaseMap, way?: Way, still = false): Promise<B
   group.getLayers().forEach((l) => {
     if (!(l instanceof VectorTileLayer)) return;
     const source = l.getSource() as VectorTileSource;
-    source.setTileLoadFunction(vectorLoader(load));
+    source.setTileLoadFunction(vectorLoader(load, () => source));
     const id = Object.keys(style.sources ?? {}).find((k) => style.sources![k] === source.get("mapbox-source"));
     const top = STYLE_TOP / 2 ** Math.max(source.getTileGrid()!.getMinZoom(), firstZoom(style, id));
     tops.push(top);
@@ -329,17 +355,20 @@ async function esriLayer(style: GlStyle, service: EsriService, options: Record<s
   const src = Object.values(style.sources ?? {}).find((s) => s.type === "vector");
   const tiles = Array.isArray(src?.tiles) ? (src.tiles as string[]) : [];
   if (!tiles.length) throw new Error("背景地図のスタイルに、ベクトルタイルの読み先がない");
-  const make = (minZoom: number) => new VectorTileSource({
-    projection: scheme.projection,
-    tileGrid: new TileGrid({ origin: scheme.origin, resolutions: scheme.resolutions, tileSize: scheme.tileSize, minZoom, extent: scheme.extent }),
-    urls: tiles,
-    tileLoadFunction: vectorLoader(load),
-    // ol-mapbox-style のスタイルは、タイルの中の層の名前を mvt:layer で見る
-    format: new MVT({ layerName: "mvt:layer" }),
-    attributions,
-    // 東西に続ける（タイルの座標系が何でも、くり返すのは地図の Web メルカトルの幅）
-    wrapX: true,
-  });
+  const make = (minZoom: number) => {
+    const s: VectorTileSource = new VectorTileSource({
+      projection: scheme.projection,
+      tileGrid: new TileGrid({ origin: scheme.origin, resolutions: scheme.resolutions, tileSize: scheme.tileSize, minZoom, extent: scheme.extent }),
+      urls: tiles,
+      tileLoadFunction: vectorLoader(load, () => s),
+      // ol-mapbox-style のスタイルは、タイルの中の層の名前を mvt:layer で見る
+      format: new MVT({ layerName: "mvt:layer" }),
+      attributions,
+      // 東西に続ける（タイルの座標系が何でも、くり返すのは地図の Web メルカトルの幅）
+      wrapX: true,
+    });
+    return s;
+  };
   const first = await levelOf(tiles[0], make(scheme.minZoom), scheme.minZoom, scheme.resolutions.length - 1, load);
   const source = make(first);
   source.set("mapbox-source", src);

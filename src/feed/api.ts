@@ -2,7 +2,7 @@
 // カタログを読むのはこのページ（search.ts）。MIKAGE には検索の作り（plan）を聞き、見つけた画像（カードの鍵・画像 ID・
 // 版のオブジェクト ID）を渡す（marks）。ほかに送るのはカードの鍵とファイルの番号だけ（パス・URL は送らない）。
 // サムネイル・画像ファイル・写っている地物・開く・判読済みは MIKAGE がする（判読済みの表に書くのは MIKAGE。このページは ArcGIS へ書かない）。
-import { MIKAGE_GONE } from "../core/mikage";
+import { MIKAGE_GONE, mikage } from "../core/mikage";
 import type { AreaChoices, Conditions, Choices, Details, FeedState, History, Last, MapView, Saved } from "./model";
 import type { Found, Marks, Plan } from "./search";
 
@@ -26,7 +26,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
     value = JSON.parse(text);
   } catch { /* JSON でない答え */ }
   const message = (value as { error?: { message?: string } } | null)?.error?.message;
-  // 合言葉が違う（MIKAGE が新しく立てたサーバー）・新着画像のない MIKAGE
+  // 新着画像のない MIKAGE
   if (res.status === 404) throw new FeedError(message && message !== "ない" ? message : MIKAGE_GONE);
   if (!res.ok) throw new FeedError(message || `MIKAGE から応答なし（${res.status}）`);
   return value as T;
@@ -67,7 +67,10 @@ export function feedCommand(name: "open" | "map" | "record", key: string, extra:
   return call<Done>(name, { key, ...extra });
 }
 
-/** カードのサムネイル（MIKAGE がサインインのまま読み、手元に残したもの）。 */
+/**
+ * カードのサムネイル（MIKAGE がサインインのまま読み、手元に残したもの）。ブラウザが 1 時間覚えるので、ページを開いたときの
+ * MIKAGE の起動の印を付ける（QGIS を起動し直してから開いたページでは、読み直す）。
+ */
 export function thumbUrl(key: string): string {
-  return `${BASE}thumb?key=${encodeURIComponent(key)}`;
+  return `${BASE}thumb?key=${encodeURIComponent(key)}&run=${encodeURIComponent(mikage.run)}`;
 }

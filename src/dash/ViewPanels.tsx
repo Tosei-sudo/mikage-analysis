@@ -1,7 +1,7 @@
 // 表示のパネル: 部品の共通の作り（MIKAGE に聞く部品は MIKAGE から開いたときだけ・部品が使えない理由・対象の選び方）と、
 // 部品の本体の一覧（BODIES: 1 行 1 部品。本体は views/<名前>.tsx）・見え方の編集欄（FIELDS）・アイコン（VIEW_ICONS）。
 // 決まりは views.ts の頭に。見るだけ（書くのは入力の部品）。
-import { useEffect, type ComponentType, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { EyeIcon } from "lucide-react";
 import { ActivityIcon, BellIcon, LinkIcon, UsersRoundIcon } from "lucide-react"; // MIKAGE とのつながり
 import { CalendarClockIcon, CalendarX2Icon, CloudSunIcon, CompassIcon, GaugeIcon, OrbitIcon, SatelliteIcon } from "lucide-react"; // 撮像計画
@@ -12,7 +12,8 @@ import { GalleryHorizontalIcon } from "lucide-react"; // 観測記録と基礎�
 import { Note, Notice } from "@/components/app";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
-import { mikage } from "../core/mikage";
+import { returned } from "../core/link";
+import { MIKAGE_GONE, mikage } from "../core/mikage";
 import type { Panel } from "./model";
 import * as st from "./state";
 import type { TargetRow } from "./inputs";
@@ -208,14 +209,31 @@ export function ViewBody({ p, r }: { p: Panel; r?: st.PanelResult }) {
   const s = all.parts[part.id];
   if (!s) return <Center><Note>この MIKAGE に「{part.label}」なし（MIKAGE を更新）</Note></Center>;
   if (!s.ok) return <Center><Notice tone="warn">{part.label}: {s.why || all.problem}</Notice></Center>;
-  return <Ready p={p} r={r} part={part} state={s} />;
+  return <Asking p={p} r={r} part={part} state={s} />;
 }
 
-function Ready({ p, r, part, state }: { p: Panel; r?: st.PanelResult; part: ViewPart; state: ViewPartState | null }) {
+/** MIKAGE に聞く部品: 届かなかった問いがあれば、つなぎ直したときに部品を作り直して聞き直す（届いていた部品はそのまま）。 */
+function Asking(props: { p: Panel; r?: st.PanelResult; part: ViewPart; state: ViewPartState }) {
+  const back = returned.value;
+  const missed = useRef(false);
+  const [run, setRun] = useState(0);
+  useEffect(() => {
+    if (!missed.current) return;
+    missed.current = false;
+    setRun((n) => n + 1);
+  }, [back]);
+  return <Ready key={run} {...props} gone={() => { missed.current = true; }} />;
+}
+
+function Ready({ p, r, part, state, gone }: { p: Panel; r?: st.PanelResult; part: ViewPart; state: ViewPartState | null; gone?: () => void }) {
   const t = useTargets(p, r, part.target, p.view?.column ?? "");
   const Body = BODIES[part.id];
-  const call = <T,>(path: string, body?: unknown, query?: ViewQuery) => viewCall<T>(part.id, path, body, query);
-  const blob = (path: string, query?: ViewQuery) => viewBlob(part.id, path, query);
+  const noting = <T,>(answer: Promise<T>): Promise<T> => {
+    answer.catch((e: Error) => { if (e.message === MIKAGE_GONE) gone?.(); });
+    return answer;
+  };
+  const call = <T,>(path: string, body?: unknown, query?: ViewQuery) => noting(viewCall<T>(part.id, path, body, query));
+  const blob = (path: string, query?: ViewQuery) => noting(viewBlob(part.id, path, query));
   return (
     <div className="viewPart flex h-full min-h-0 flex-col gap-1.5" data-part={part.id}>
       {t.bar}

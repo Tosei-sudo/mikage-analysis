@@ -25,7 +25,7 @@ import { build, radiusOf, type Built } from "../../map/build";
 import { binPoints, type Cell } from "../../map/grid";
 import { heatLayer } from "../../map/heat";
 import { OTHER, cssColor, valueScale, withAlpha, type Scale } from "../../map/colors";
-import { baseLayer } from "../../map/basemap";
+import { baseLayer, retryLater } from "../../map/basemap";
 import { baseWay } from "../../map/base-way";
 import { extentCopies, nearTo } from "../../map/world";
 import { mikage } from "../../core/mikage";
@@ -497,7 +497,13 @@ async function setBase(id: string): Promise<void> {
     base = layer;
     map.getLayers().insertAt(0, layer);
   } catch (e) {
-    if (baseFor === id) status(`背景地図「${b.label}」の取得に失敗: ${(e as Error).message}`, "bad");
+    if (baseFor !== id) return;
+    status(`背景地図「${b.label}」の取得に失敗: ${(e as Error).message}`, "bad");
+    retryLater("地図", () => {
+      if (baseFor !== id) return;
+      baseFor = "\0";
+      void setBase(id);
+    });
   }
 }
 

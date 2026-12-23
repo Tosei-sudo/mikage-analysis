@@ -32,7 +32,7 @@ function start(): Promise<string> {
     let out = "";
     server.stdout!.on("data", (b: Buffer) => {
       out += b.toString();
-      const m = out.match(/http:\/\/127\.0\.0\.1:\d+\/\S+\//);
+      const m = out.match(/http:\/\/127\.0\.0\.1:\d+\//);
       if (m) ok(m[0]);
     });
     server.on("exit", (code) => fail(new Error(`analysis_server が終わった（${code}）`)));
@@ -163,7 +163,7 @@ describe("ダッシュボード", () => {
     expect(Number((await page.textContent("[data-kind=number] .number"))!.replace(/\D/g, ""))).toBe(all);
   });
 
-  it("共有のリンク（合言葉なし・localhost でも）で、値を入れて開く", async () => {
+  it("共有のリンク（localhost でも）で、値を入れて開く", async () => {
     const kind = await page.evaluate(() => {
       const r = Object.values((window as unknown as Win).__analysis.dash.results.value as Record<string, { answer?: { columns: string[]; rows: unknown[][] } }>)
         .find((x) => x.answer?.columns[0] === "KIND")!;
@@ -172,7 +172,7 @@ describe("ダッシュボード", () => {
     const p2 = await browser.newPage({ viewport: { width: 1300, height: 900 } });
     try {
       await p2.goto(`http://localhost:${port}/dashboard/${id}?種類=${encodeURIComponent(kind)}`);
-      expect(p2.url()).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${port}/[\\w-]+/#dashboard/${id}\\?`));
+      expect(p2.url()).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${port}/#dashboard/${id}\\?`));
       await ready(p2);
       await p2.waitForSelector("[data-kind=number] .number", { timeout: 60_000 });
       await settled(p2);

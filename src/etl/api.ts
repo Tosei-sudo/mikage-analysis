@@ -30,7 +30,7 @@ async function post<T>(what: string, body: unknown): Promise<T> {
   }
   const refused = v as { error?: { message?: string }; problems?: Problem[] } | null;
   const message = refused?.error?.message ?? "";
-  // 合言葉が違う（MIKAGE が新しく立てたサーバー）・窓口のない MIKAGE
+  // 窓口のない MIKAGE
   if (res.status === 404) throw new EtlError(message && message !== "ない" ? message : MIKAGE_GONE);
   const e = new EtlError(message || (res.status === 400 ? "組み立てに直すところがある" : `MIKAGE から応答なし（${res.status}）`));
   if (Array.isArray(refused?.problems)) e.problems = refused!.problems!;

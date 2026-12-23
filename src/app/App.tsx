@@ -1,6 +1,6 @@
 // 画面全体: 上の欄（設定ファイル・画面の切り替え・サインイン）と、6 つの画面（ネットワーク図・SQL・地図・新着画像・ダッシュボード・空間 ETL）。
 import { useLayoutEffect, type ReactNode } from "react";
-import { XIcon } from "lucide-react";
+import { PlugZapIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { currentView, views, type View } from "@/ui/views";
 import * as G from "@/ui/graph/state";
 import * as ui from "@/ui/ui.js";
@@ -12,6 +12,8 @@ import { DashView } from "@/dash/DashView";
 import { EtlView } from "@/etl/EtlView";
 import { servedByMikage } from "@/core/mikage";
 import { wayLines, wayText } from "@/core/direct";
+import { away, newer } from "@/core/link";
+import { sharePort } from "@/dash/state";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
@@ -60,6 +62,31 @@ function Header() {
   );
 }
 
+/** MIKAGE とのつながりの知らせ（QGIS を閉じた・MIKAGE を更新した）。ふだんは出ない。 */
+function LinkBand() {
+  if (away.value) {
+    // 2 つ目の QGIS のページ（空いていた番号で開いた）: その QGIS を閉じると、この番号には戻らない
+    const fixed = sharePort();
+    const other = location.port !== String(fixed);
+    return (
+      <div id="mikageAway" role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-warning/40 bg-warning/10 px-4 py-1.5 text-sm text-warning">
+        <PlugZapIcon className="size-4 shrink-0" />
+        <b>MIKAGE の起動待ち</b>
+        <span>QGIS で MIKAGE を起動すると自動で再接続（このページの内容はそのまま）</span>
+        {other ? <a className="underline" href={`http://127.0.0.1:${fixed}/${location.hash}`}>いつものアドレス（{`http://127.0.0.1:${fixed}/`}）で開く</a> : null}
+      </div>
+    );
+  }
+  if (!newer.value) return null;
+  return (
+    <div id="mikageNewer" role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-primary/25 bg-accent px-4 py-1.5 text-sm text-accent-foreground">
+      <RefreshCwIcon className="size-4 shrink-0" />
+      <span>MIKAGE の更新あり。再読み込みで新しい画面に切り替え（保存していない変更は消去）</span>
+      <Button variant="outline" size="xs" onClick={() => location.reload()}>再読み込み</Button>
+    </div>
+  );
+}
+
 function StatusStack() {
   const list = G.statusList.value;
   return (
@@ -87,6 +114,7 @@ export function App() {
   return (
     <>
       <Header />
+      <LinkBand />
       <GraphView hidden={view !== "graph"} />
       <Pane id="sqlView" on={view === "sql"}><SqlView showGraph={() => views.show("graph")} showMap={() => views.show("map")} /></Pane>
       <Pane id="mapView" on={view === "map"}><MapView /></Pane>

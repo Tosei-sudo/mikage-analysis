@@ -112,7 +112,7 @@ describe("表示の窓口", () => {
     expect(await b.text()).toBe("PNGDATA");
     expect(answers[0].url).toBe("mikage/view/tiles/1/2/3.png?look=%E5%BC%B7%E8%AA%BF");
   });
-  it("断られたら MIKAGE の理由、届かない・合言葉違いは開き直しの案内", async () => {
+  it("断られたら MIKAGE の理由、届かない・窓口がないときは MIKAGE の起動の案内", async () => {
     stub(() => reply(400, JSON.stringify({ error: { code: 400, message: "設定ファイルに forecast なし" } })));
     await expect(viewCall("cloud", "now")).rejects.toThrow(new ViewError("設定ファイルに forecast なし"));
     stub(() => reply(404, JSON.stringify({ error: { code: 404, message: "ない" } })));

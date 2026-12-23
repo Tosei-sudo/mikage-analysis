@@ -67,7 +67,7 @@ function start(config: string): Promise<string> {
     let out = "";
     server.stdout!.on("data", (b: Buffer) => {
       out += b.toString();
-      const m = out.match(/http:\/\/127\.0\.0\.1:\d+\/\S+\//);
+      const m = out.match(/http:\/\/127\.0\.0\.1:\d+\//);
       if (m) ok(m[0]);
     });
     server.on("exit", (code) => fail(new Error(`analysis_server が終わった（${code}）`)));
@@ -246,9 +246,9 @@ describe("MIKAGE から開く", () => {
     }
     // トークンも、設定ファイルの表のレイヤーにしか渡さない
     expect(answers.token).toEqual([403, 403]);
-    // 合言葉のない所は何も返さない。
-    const origin = new URL(url).origin;
-    expect((await page.evaluate(async (o) => (await fetch(`${o}/mikage/config`)).status, origin))).toBe(404);
+    // このページのほかからは何も返さない（ブラウザの付ける印のない要求。ほかのサイトのページは restart.test.ts）。
+    const outside = await fetch(`${url}mikage/config`, { headers: { "Sec-Fetch-Site": "none" } });
+    expect(outside.status).toBe(403);
   });
 
   it("このツールについて: 版とライセンスの全文", async () => {
@@ -261,7 +261,7 @@ describe("MIKAGE から開く", () => {
     await page.click("dialog.modal button:has-text('閉じる')");
   });
 
-  it("MIKAGE を閉じたら、MIKAGE を通す表は開き直すよう知らせる（直接読む表はトークンの期限まで読める）", async () => {
+  it("MIKAGE を閉じたら、MIKAGE を通す表は接続できないと知らせる（直接読む表はトークンの期限まで読める）", async () => {
     server.kill();
     await new Promise((r) => setTimeout(r, 500));
     await page.click("#viewSql");

@@ -173,6 +173,17 @@ describe("つながらないとき・MIKAGE 経由のとき", () => {
     expect(wayLines.value).toEqual(["gis.example.jp: MIKAGE 経由（SAML のサインインは MIKAGE が担当）", "open.example.org: 直接"]);
   });
 
+  it("「MIKAGE 経由」の答えは 10 分ごとに聞き直す（QGIS の起動の途中に聞いた答えを使い続けない）", async () => {
+    routes.push({ direct: false, why: "統合 Windows 認証の準備中" }, direct());
+    await readFromMikage(LAYER, {}, clock);
+    now += RETRY_MS;
+    await readFromMikage(LAYER, {}, clock);
+    expect([asked().length, throughMikage().length, sent().length]).toEqual([1, 2, 0]);
+    now += 1;
+    await readFromMikage(LAYER, {}, clock);
+    expect([asked().length, throughMikage().length, sent().length]).toEqual([2, 2, 1]);
+  });
+
   it("analysisDirect が false の MIKAGE: トークンを聞かずに MIKAGE を通す", async () => {
     mikage.direct = false;
     await readFromMikage(LAYER, {}, clock);
@@ -180,7 +191,7 @@ describe("つながらないとき・MIKAGE 経由のとき", () => {
     expect(throughMikage().length).toBe(1);
   });
 
-  it("MIKAGE に届かない（合言葉が変わった）: null", async () => {
+  it("相手が MIKAGE でない（窓口がない）: null", async () => {
     routes.push(404);
     expect(await readFromMikage(LAYER, {}, clock)).toBeNull();
   });

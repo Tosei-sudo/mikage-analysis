@@ -658,7 +658,7 @@ function ShareButton() {
       <Button id="dashShare" variant="outline" size="sm" onClick={() => void copy()} title={`共有のリンク: ${url}`}><LinkIcon />リンクをコピー</Button>
       <DropdownMenuTrigger asChild><span /></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-[28rem] p-2">
-        <Note className="pb-1">このアドレスをコピー（合言葉なし。MIKAGE が動いている PC で開く）</Note>
+        <Note className="pb-1">このアドレスをコピー（MIKAGE が動いている PC で開く）</Note>
         <Input readOnly value={url} onFocus={(e) => e.target.select()} aria-label="共有のリンク" />
       </DropdownMenuContent>
     </DropdownMenu>

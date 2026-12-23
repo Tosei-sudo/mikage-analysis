@@ -19,6 +19,8 @@ import { type BaseMap, type Way, resolveUrl, viaMikageUrl } from "./basemap";
 export const baseWays = signal<Record<string, { direct: boolean; why: string }>>({});
 /** MIKAGE 経由にした地図 → いつまで。 */
 const viaUntil = new Map<string, number>();
+/** はじめから MIKAGE 経由で読んでいる地図（MIKAGE につなぎ直したら、読み先を覚えさせ直す）。 */
+const through = new Map<string, BaseMap>();
 
 function shown(b: BaseMap, url: string, direct: boolean, why = ""): void {
   noteWay(`base:${b.id}`, serverOf(url), direct, why);
@@ -55,28 +57,47 @@ function roots(b: BaseMap, url: string): string[] {
   return [(b.style && resolveUrl(b.style)) || `${server}/resources/styles/root.json`, `${server}?f=json`];
 }
 
+const throughMikage = (u: string) => fetch(viaMikageUrl(u), { credentials: "same-origin" });
+/** 地図のスタイルを MIKAGE に読ませる（失敗はそのまま: タイルの読み込みで分かる）。 */
+const teach = (b: BaseMap, url: string) => Promise.all(roots(b, url).map((r) => throughMikage(r).catch(() => null)));
+
+/** 起動し直した MIKAGE に、MIKAGE 経由で読んでいる地図の読み先を覚えさせる（スタイルの名指す読み先は、読ませるまで断られる）。 */
+export async function teachBases(): Promise<void> {
+  await Promise.all([...through.values()].map((b) => {
+    const url = resolveUrl(b.url);
+    return url ? teach(b, url) : null;
+  }));
+}
+
 /** 背景地図の読み方（MIKAGE から開いたときだけ。ほかは undefined = URL のまま）。 */
 export async function baseWay(b: BaseMap, now: () => number = Date.now): Promise<Way | undefined> {
   if (!mikage.on) return undefined;
   const url = resolveUrl(b.url);
-  if (!url || !mikage.direct) return { via: viaMikageUrl };
+  const via = (): Way => {
+    through.set(b.id, b);
+    return { via: viaMikageUrl };
+  };
+  if (!url || !mikage.direct) return via();
   const until = viaUntil.get(b.id) ?? 0;
   if (until > now()) {
     shown(b, url, false, CANNOT_REACH);
-    return { via: viaMikageUrl };
+    return via();
   }
   const first = await routeFor(url, false, now, true);
   if (!first?.direct) {
     shown(b, url, false, first?.why || "MIKAGE に接続不可");
-    return { via: viaMikageUrl };
+    return via();
   }
   const tokenOrigin = serverOf(url);
   /** 直接で 1 つでも読めたオリジン。 */
   const reached = new Set<string>();
   let direct = true;
-  let learning: Promise<unknown> | null = null;
-  const throughMikage = (u: string) => fetch(viaMikageUrl(u), { credentials: "same-origin" });
-  const learn = () => (learning ??= Promise.all(roots(b, url).map((r) => throughMikage(r).catch(() => null))));
+  /** MIKAGE に覚えさせている所（MIKAGE の起動ごとに 1 度）。 */
+  let learning: { server: string; done: Promise<unknown> } | null = null;
+  const learn = (): Promise<unknown> => {
+    if (learning?.server !== mikage.server) learning = { server: mikage.server, done: teach(b, url) };
+    return learning.done;
+  };
   const switchToMikage = async (why: string): Promise<void> => {
     if (direct) {
       direct = false;
@@ -86,14 +107,17 @@ export async function baseWay(b: BaseMap, now: () => number = Date.now): Promise
     await learn();
   };
   const load = async (u: string): Promise<Response> => {
-    if (!direct) return throughMikage(u);
+    if (!direct) {
+      await learn();
+      return throughMikage(u);
+    }
     const origin = serverOf(u);
     for (let tried = 0; ; tried++) {
       const route = origin === tokenOrigin ? await routeFor(url, tried > 0, now, true) : null;
       const token = route?.direct ? route.token : "";
       let res: Response;
       try {
-        // トークンはページのオリジンに結び付いている。Referer はオリジンだけ（ページの住所の合言葉は送らない）
+        // トークンはページのオリジンに結び付いている。Referer はオリジンだけ
         res = await fetch(withToken(u, token), { mode: "cors", credentials: "omit", referrerPolicy: "origin" });
       } catch {
         if (!reached.has(origin)) await switchToMikage(CANNOT_REACH);
@@ -121,6 +145,7 @@ export async function baseWay(b: BaseMap, now: () => number = Date.now): Promise
 /** 覚えた地図の道を忘れる（テスト）。 */
 export function forgetBaseWays(): void {
   viaUntil.clear();
+  through.clear();
   baseWays.value = {};
 }
 

@@ -48,7 +48,7 @@ import { binPoints } from "../map/grid";
 import { heatLayer } from "../map/heat";
 import { textScale as readScale } from "../core/look";
 import { OTHER, colorsFrom, valueScale } from "../map/colors";
-import { sharedBase } from "../map/basemap";
+import { retryLater, sharedBase } from "../map/basemap";
 import { baseWay } from "../map/base-way";
 import { type LonLatBox, WORLD, copiesOf, lonLatBox, lonLatRings, nearTo, worldOf } from "../map/world";
 import type { LayerSpec } from "../map/spec";
@@ -918,7 +918,13 @@ export class PanelMap {
       baseProblem.value = "";
     } catch (e) {
       // 背景地図なしで描き、理由はパネルの下に（ダッシュボードだけ開いた人には地図の画面が見えない）
-      if (this.baseFor === id) baseProblem.value = `背景地図「${b.label}」の取得に失敗: ${(e as Error).message}`;
+      if (this.baseFor !== id) return;
+      baseProblem.value = `背景地図「${b.label}」の取得に失敗: ${(e as Error).message}`;
+      retryLater(this, () => {
+        if (this.baseFor !== id || this.base) return;
+        this.baseFor = "";
+        this.setBase(id);
+      });
     }
   }
 
