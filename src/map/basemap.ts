@@ -382,6 +382,14 @@ async function esriLayer(style: GlStyle, service: EsriService, options: Record<s
   return new LayerGroup({ layers: [layer] });
 }
 
+/**
+ * 層の描いたタイルを捨てる。OpenLayers は層を捨てても描いたタイルを捨てないので、読み元を使い回していると、
+ * ほかの地図が使っている間、捨てた地図の読んだタイル（形）が読み元に残り続ける。
+ */
+function forgetTiles(layer: VectorTileLayer): void {
+  if (layer.hasRenderer()) layer.getRenderer()?.getTileCache().clear();
+}
+
 /** 使い回している背景地図（見本の層と、使っている地図の数）。 */
 const shared = new Map<string, { sample: Promise<BaseLayer>; users: number }>();
 
@@ -408,7 +416,7 @@ export async function sharedBase(b: BaseMap, way?: Way, still = false): Promise<
     // 地図記号の絵はあとから読めて、見本の層だけが知らされる
     const changed = () => layer.changed();
     from.on("change", changed);
-    return { layer, drop: () => { from.un("change", changed); layer.dispose(); leave(); } };
+    return { layer, drop: () => { from.un("change", changed); forgetTiles(layer); layer.dispose(); leave(); } };
   } catch (e) {
     // 読めなかった: 次に使うときに読み直す
     if (shared.get(key) === kept) shared.delete(key);

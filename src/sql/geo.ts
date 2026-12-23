@@ -141,17 +141,32 @@ export function shapesIntersect(a: Shape, b: Shape): boolean {
   return false;
 }
 
-const cache = new Map<string, Shape | null>();
-/** 読んだ形を覚える（同じ WKT を何度も読まない。多すぎたら忘れる）。 */
+/** 覚える形の 1 世代の上限: 数と、WKT の文字数（読んだ形は WKT の数倍のメモリを使う）。 */
+export const SHAPES_MAX = 20_000;
+export const SHAPES_CHARS = 4_000_000;
+let young = new Map<string, Shape | null>();
+let old = new Map<string, Shape | null>();
+let chars = 0;
+/**
+ * 読んだ形を覚える（同じ WKT を何度も読まない）。上限まで覚えたら世代を替え、前の世代の間に使わなかった形を忘れる:
+ * 動く衛星の位置・軌道は計算するたびに別の WKT になるので、忘れないと過去の形が溜まる。使い続ける画像・記録の形は残る。
+ */
 export function shapeOf(wkt: string): Shape | null {
-  let s = cache.get(wkt);
-  if (s === undefined) {
-    if (cache.size > 20_000) cache.clear();
-    s = parseShape(wkt);
-    cache.set(wkt, s);
+  let s = young.get(wkt);
+  if (s !== undefined) return s;
+  s = old.get(wkt);
+  if (s === undefined) s = parseShape(wkt);
+  if (young.size && (young.size >= SHAPES_MAX || chars + wkt.length > SHAPES_CHARS)) {
+    old = young;
+    young = new Map();
+    chars = 0;
   }
+  young.set(wkt, s);
+  chars += wkt.length;
   return s;
 }
+/** 覚えている形の数（テスト・計測）。 */
+export const shapesHeld = (): number => young.size + old.size;
 
 /** SQL の ST_INTERSECTS（どちらかが形でなければ NULL）。 */
 export function stIntersects(a: unknown, b: unknown): number | null {

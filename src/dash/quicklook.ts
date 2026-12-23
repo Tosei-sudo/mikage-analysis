@@ -19,7 +19,10 @@ export const QL_MAX = 300;
 /** MIKAGE に一度に渡す画像の数。 */
 const MARK_BATCH = 200;
 
-/** カードの鍵 → サムネイル。 */
+/** 覚えておくサムネイルの数（いま出しているもののほか。新しい画像が入るたびに増えるので、古いものから忘れる）。 */
+const THUMBS_KEEP = 1_000;
+
+/** カードの鍵 → サムネイル（使った順）。 */
 const thumbs = new Map<string, Thumb>();
 /** カードの鍵 → 読み終えたら描き直す地図。 */
 const waiting = new Map<string, Set<() => void>>();
@@ -77,6 +80,20 @@ async function fetchThumbs(cards: CardRow[]): Promise<void> {
   }
 }
 
+/** 使った順の最後に回し、多すぎれば古いものから忘れる（読んでいる途中のものは残す。また要れば読み直す）。 */
+function touch(keys: string[]): void {
+  for (const key of keys) {
+    const t = thumbs.get(key);
+    if (t === undefined) continue;
+    thumbs.delete(key);
+    thumbs.set(key, t);
+  }
+  for (const [key, t] of thumbs) {
+    if (thumbs.size <= Math.max(THUMBS_KEEP, keys.length)) break;
+    if (t !== "loading") thumbs.delete(key);
+  }
+}
+
 /** クイックルックの層の元: 行 → サムネイル（null は MIKAGE なし・画像でない行）と、凡例の下に出す言葉。 */
 export interface QuickSource {
   thumb(row: number): Thumb;
@@ -101,11 +118,17 @@ export function quicklookSource(data: LayerData, redraw: () => void): QuickSourc
     if (t === undefined || t === "loading") waiting.set(c.key, new Set([...(waiting.get(c.key) ?? []), redraw]));
   }
   for (const c of fresh) thumbs.set(c.key, "loading");
+  touch(shown.map((c) => c.key));
+  // この地図で出したもの（ほかの地図のために忘れても、出したままにする）
+  const mine = new Map<string, Thumb>();
   if (fresh.length) void fetchThumbs(fresh);
   return {
     thumb: (row) => {
       const key = byRow.get(row);
-      return key ? thumbs.get(key) ?? "loading" : null;
+      if (!key) return null;
+      const t = thumbs.get(key) ?? mine.get(key) ?? "loading";
+      if (t !== "loading") mine.set(key, t);
+      return t;
     },
     note: cards.length > QL_MAX ? `サムネイルは先頭の ${QL_MAX} 枚まで（ほかは範囲だけ）` : "",
   };
