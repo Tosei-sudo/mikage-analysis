@@ -3,8 +3,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import SCHEMA from "../../src/schema/mikage-schema.json";
 import { setSqlite } from "../../src/sql/engine";
-import { type Board, type Change, type Hit, type ImpactTable, ImpactCheck, impactOf, totals } from "../../src/dash/impact";
-import { CARD_TABLES, INPUT_TABLES, KIND_TABLES, TREE_TABLES, VIEW_TABLES } from "../../src/dash/impact-parts";
+import { type Board, type Change, type Hit, type ImpactTable, ImpactCheck, commentOf, impactOf, rowsOf, totals } from "../../src/dash/impact";
+import { CARD_TABLES, INPUT_TABLES, KIND_TABLES, TREE_TABLES, VIEW_TABLES, partsUsing, sourcesOfView, viewNamed, viewsUsing } from "../../src/dash/impact-parts";
 import { INPUT_PARTS } from "../../src/dash/inputs";
 import { MASTER_CARDS } from "../../src/dash/master-cards";
 import { type Layout, type Panel, layoutValue, newLayout, parseLayout } from "../../src/dash/model";
@@ -139,6 +139,17 @@ describe("列までは分からないもの", () => {
   });
 });
 
+describe("ほかに使っているもの", () => {
+  it("ビューはもとの表までたどり、部品は名前で", () => {
+    expect(sourcesOfView("VW_PLAN_QUOTA_USAGE").sort()).toEqual(["TBL_IMAGING_QUOTA", "TBL_REQUEST_HISTORY", "TBL_REQUEST_SHOT", "VW_PLAN_SHOT"]);
+    expect(viewsUsing(HISTORY)).toEqual(expect.arrayContaining(["VW_PLAN_HISTORY", "VW_PLAN_SHOT", "VW_PLAN_QUOTA_USAGE"]));
+    expect(viewsUsing("TBL_IMAGE_CATALOG")).toEqual([]);
+    expect(["MIKAGE.VW_OBS_PART", "vw_plan_shot_2", "撮像の範囲"].map((n) => viewNamed([n]))).toEqual(["VW_OBS_PART", "VW_PLAN_SHOT", ""]);
+    expect(partsUsing(HISTORY)).toEqual(expect.arrayContaining(["年間撮像上限", "撮像計画ファイル出力"]));
+    expect(partsUsing("TBL_AREA_CATEGORY")).toEqual(["共有の関心地域", "基礎情報で選ぶ条件"]);
+  });
+});
+
 describe("値や意味を変える・指標を変える", () => {
   it("そのまま渡す列は、その列を使うパネルだけ。条件・計算に使うデータはすべて", () => {
     const panels = [
@@ -210,8 +221,21 @@ describe("テンプレートで", () => {
     expect(rate.worst).toBe("error");
     expect(rate.stopped.length).toBe(7);
     const t = totals(got);
-    expect(t.boards).toBe(got.length);
+    expect(t.boards + t.maybe).toBe(got.length);
     expect(t.stopped).toBeLessThanOrEqual(t.panels);
+  });
+
+  it("一覧の行: 自分だけのものは作成者ごとに 1 行。コメントには影響を受けるところが付く", async () => {
+    const all = [...boards, ...boards.map((b) => ({ ...b, id: `${b.id}-2`, title: "", owner: "kato", hidden: true }))];
+    const got = (await impactOf(column("CAPTURED"), all, tables))!;
+    const rows = rowsOf(got, (x) => x.title);
+    expect(rows.filter((x) => !x.board)).toEqual([{ board: null, count: got.length / 2, owner: "kato", at: "", why: "", panels: [], n: got.filter((b) => b.board.hidden).reduce((a, b) => a + b.panels.length, 0), effect: "data" }]);
+    const rate = got.find((b) => b.board.title === "撮像率")!;
+    const text = commentOf("列を変えます。", rate, (x) => x.title);
+    expect(text).toMatch(/^列を変えます。\n\n影響を受けるところ\n・データ「採用した依頼」: エラーになる（/);
+    const short = commentOf("列を変えます。", { ...rate, hits: Array.from({ length: 30 }, (_, i) => ({ ...rate.hits[0], at: `ところ ${i}` })) }, (x) => x.title, 300);
+    expect(short.length).toBeLessThanOrEqual(300);
+    expect(short).toMatch(/・ほか \d+ か所$/);
   });
 
   it("取り消すと null", async () => {
