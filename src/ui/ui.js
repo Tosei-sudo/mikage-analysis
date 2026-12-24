@@ -5,7 +5,7 @@ import { attr, isNum, isObj, loadJsonc, localTime, plain, store, withoutTokens }
 import { configUrls, openExtra, parseConfig } from "../core/config.js";
 import { DATE_TYPES, esri, modal, serverRoot, showSignState, signIn, status } from "../core/esri.js";
 import { mikage, mikageSettings, takeSettings } from "../core/mikage";
-import { rowLabel } from "../core/classification";
+import { COLUMN_TITLES, rowSays } from "../core/classification";
 import { wayLines } from "../core/direct";
 import { setZone } from "../core/zone";
 import licenses from "../../THIRD_PARTY_LICENSES?raw";
@@ -59,14 +59,17 @@ export function attrRows(rows) {
     if (seen.has(src)) continue;
     seen.add(src);
     const table = (src.info && src.info.name) || src.spec.t;
-    const level = rowLabel({ roles: src.fields || {}, words: src.words });
+    const row = rowSays({ roles: src.fields || {}, words: src.words });
+    const said = row ? row.of((name) => attr(a, name)) : new Map();
     for (const f of (src.info && src.info.fields) || []) {
       if (SKIP_ATTRS.has(f.name.toLowerCase()) || f.type === "esriFieldTypeGeometry") continue;
-      const raw = attr(a, f.name);
-      const v = attrValue(src, f, level && level.column === f.name.toLowerCase() ? level.say(raw) : raw);
+      const v = attrValue(src, f, said.has(f.name.toLowerCase()) ? said.get(f.name.toLowerCase()) : attr(a, f.name));
       if (v === null) continue;
       out.push([table, f.alias && f.alias !== f.name ? f.alias : f.name, f.name, v]);
+      said.delete(f.name.toLowerCase());
     }
+    // 外部のカタログの対比表で振り分けた区分（カタログにない列）
+    for (const [name, part] of row ? row.made : []) if (said.get(name.toLowerCase())) out.push([table, COLUMN_TITLES[part], name, said.get(name.toLowerCase())]);
   }
   return out;
 }

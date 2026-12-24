@@ -2,7 +2,7 @@
 // MIKAGE の mikage/core/analysis.py の Database と同じ決まり（authorizer で SELECT 以外を断る・値の長さの上限）。
 import type { Database as Db, SqlValue, Sqlite3Static } from "@sqlite.org/sqlite-wasm";
 import { nameInList, nameKey, parameters, quoteName } from "./text";
-import { levelName } from "../core/classification";
+import { categoryName, hasCategory, levelName } from "../core/classification";
 import { msOfText, partsOf, valueText } from "../core/zone";
 import { addAoi } from "./aoi";
 import { inNamedShapes, stDistanceKm, stIntersects, stNear } from "./geo";
@@ -305,7 +305,11 @@ function addAggregates(db: Db): void {
   // 機密区分の値（名前か符号）の言い方: LEVEL_NAME(値) は日本語の名前、'en' は英語、'code' は符号（区分の一覧は設定ファイル。一覧にない値はそのまま）
   for (const arity of [1, 2]) {
     db.createFunction({ name: "level_name", arity, deterministic: false, xFunc: (_ctx, v: SqlValue, words: SqlValue = "") => levelName(v, words) });
+    // 情報の種類（営業情報・技術情報）も同じに
+    db.createFunction({ name: "category_name", arity, deterministic: false, xFunc: (_ctx, v: SqlValue, words: SqlValue = "") => categoryName(v, words) });
   }
+  // その情報の種類（名前か符号。いくつかなら、そのすべて）が付いているか: HAS_CATEGORY(SECURITY_CATEGORY, '営業情報')
+  db.createFunction({ name: "has_category", arity: 2, deterministic: false, xFunc: (_ctx, v: SqlValue, wanted: SqlValue) => (hasCategory(v, wanted) ? 1 : 0) });
   // 名前を比べる形（NFKC・小文字・文字と数字だけ。NULL は NULL）
   db.createFunction({ name: "name_key", arity: 1, deterministic: true, xFunc: (_ctx, v: SqlValue) => (v === null || v === undefined ? null : nameKey(v)) });
   // 分類の道筋のはじめの n 段（クロス集計表の段。sql/keys.ts）

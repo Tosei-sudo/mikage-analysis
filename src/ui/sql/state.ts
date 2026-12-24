@@ -1,7 +1,7 @@
 // SQL の画面の状態（signals）と、実行のながれ（読み込み計画 → 確認 → 読む → SQLite で実行）。
 import { computed, signal } from "@preact/signals-react";
 import { S, graphUsed } from "../../core/data.js";
-import { NONE, type Used, classificationOf, current, rowLevelColumn, usedAll, usedOf } from "../../core/classification";
+import { NONE, NOTHING, type Used, classificationOf, current, rowLevelColumns, satelliteUsed, usedAll, usedOf } from "../../core/classification";
 import { KINDS } from "../../core/schema.js";
 import { modal } from "../../core/esri.js";
 import { el } from "../../core/util.js";
@@ -29,7 +29,7 @@ import type { Plain } from "../../sparql/worker";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import type { ChartSpec } from "./Chart";
 import { type WorkTable, tablesOfWork, work, workTable } from "../../work/store";
-import { reachReady } from "../../orbit/reach";
+import { reachReady, usesReach } from "../../orbit/reach";
 import { aoiParams, aoiReady } from "../../sql/aoi";
 import { usesClouds, withClouds } from "../../orbit/cloud-point";
 
@@ -97,6 +97,7 @@ export function configChanged(): void {
   const cfg = S.cfg as { srcs: Map<string, Source[]>; extra?: ExtraSource[]; raw?: Record<string, unknown> } | null;
   tables.value = cfg ? sqlTables(cfg.srcs, cfg.extra) : work.value ? tablesOfWork(work.value) : [];
   current.value = cfg ? classificationOf(cfg.raw?.classification, []) : NONE;
+  satelliteUsed.value = NOTHING;
   const minutes = cfg?.raw?.analysisCacheMinutes;
   cacheMinutes.value = typeof minutes === "number" && minutes >= 0 ? minutes : cache.DEFAULT_MINUTES;
   columnsOf.value = Object.fromEntries([...(work.value?.tables.values() ?? [])].map((t) => [t.name, t.columns.filter((c) => c.name.toUpperCase() !== "SHAPE")]));
@@ -162,11 +163,12 @@ export function tablesIn(language: "sql" | "sparql", text: string): Table[] {
   }
 }
 
-/** 読んだ表と機密区分（ネットワーク図の点と線は、図に読んだ表。ほかの画面の行の表は、その行の表）。 */
-const usedIn = (reads: { table: Table; columns: Column[]; rows: unknown[][] }[]): Used => {
+/** 読んだ表と機密区分（ネットワーク図の点と線は、図に読んだ表。ほかの画面の行の表は、その行の表。SAT_REACH は衛星カタログも）。 */
+const usedIn = (text: string, reads: { table: Table; columns: Column[]; rows: unknown[][] }[]): Used => {
   const page = (t: Table) => (t.url ? undefined : pageTables.peek().find((x) => x.name === t.name));
   const local = (t: Table) => !t.url && LOCAL_TABLES.some((x) => x.name === t.name);
-  return usedAll([usedOf(reads.filter((r) => !local(r.table) && !page(r.table))), ...(reads.some((r) => local(r.table)) ? [graphUsed()] : []), ...reads.map((r) => page(r.table)?.used())]);
+  return usedAll([usedOf(reads.filter((r) => !local(r.table) && !page(r.table))), ...(reads.some((r) => local(r.table)) ? [graphUsed()] : []), ...reads.map((r) => page(r.table)?.used()),
+    usesReach(text) ? satelliteUsed.peek() : null]);
 };
 
 const localTable = (name: string): Table => {
@@ -207,7 +209,7 @@ async function planFor(text: string, vals: Record<string, string> = valuesOf(tex
   await aoiReady(text, vals);
   const client = browserClient();
   const reading = await prepareReads(client, prepared(text), text, {
-    values: vals, conditions: conds, shape, countAll: true, cacheMinutes: cacheMinutes.value, also: rowLevelColumn, ...more,
+    values: vals, conditions: conds, shape, countAll: true, cacheMinutes: cacheMinutes.value, also: rowLevelColumns, ...more,
   });
   // 一覧に列を出す（聞いたレイヤーの情報から）。
   const known = { ...columnsOf.value };
@@ -288,7 +290,7 @@ export async function run(): Promise<void> {
     progress.value = "SQL を実行中…";
     const r = await withClouds(() => runOn(reads, text, valuesOf(text), cancelled), cancelled);
     chartSpec.value = null;
-    result.value = { ...r, sql: text, lang: "sql", reads: reads.map((x) => [x.table.name, x.rows.length, x.note]), used: usedIn(reads), seconds: (performance.now() - started) / 1000, at: Date.now() };
+    result.value = { ...r, sql: text, lang: "sql", reads: reads.map((x) => [x.table.name, x.rows.length, x.note]), used: usedIn(text, reads), seconds: (performance.now() - started) / 1000, at: Date.now() };
     selected.value = new Set();
     onlySelected.value = false;
   } catch (e) {
@@ -358,7 +360,7 @@ export async function query(language: "sql" | "sparql", text: string, vals: Reco
           kept = null;
         }
         const span = range?.result.span();
-        return { columns: r.columns, rows: r.rows, cut: r.cut, at: Date.now(), used: usedIn(reads), ...(span ? { span } : {}), ...(range?.result.time ? { time: range.result.time } : {}) };
+        return { columns: r.columns, rows: r.rows, cut: r.cut, at: Date.now(), used: usedIn(text, reads), ...(span ? { span } : {}), ...(range?.result.time ? { time: range.result.time } : {}) };
       } finally {
         kept?.close();
       }
@@ -369,7 +371,7 @@ export async function query(language: "sql" | "sparql", text: string, vals: Reco
     const reads = await prepareSparql(client, a, tables.value, { conditions: {}, cacheMinutes: cacheMinutes.value, ...(range ? { narrow: range.narrow } : {}) });
     const n = sparqlEstimate(reads, limit);
     if (n > CONFIRM_REQUESTS && !opt.force) throw new ManyReads(n);
-    const { tables: read } = await readSparql(client, reads, { conditions: {}, limit, cancelled, cacheMinutes: cacheMinutes.value, also: rowLevelColumn });
+    const { tables: read } = await readSparql(client, reads, { conditions: {}, limit, cancelled, cacheMinutes: cacheMinutes.value, also: rowLevelColumns });
     if (cancelled()) throw new Stopped();
     const rdf = toRdf(read);
     await sparqlEngine.load(fingerprint(rdf.chunks), () => rdf.chunks);
@@ -482,7 +484,7 @@ export async function runSparql(): Promise<void> {
     }
     const { tables: read, notes } = await readSparql(client, reads, {
       conditions: conditions.value, limit: tableLimit.value, cancelled, cacheMinutes: cacheMinutes.value,
-      progress: (t) => { progress.value = `${t.name} を取得中…`; }, also: rowLevelColumn,
+      progress: (t) => { progress.value = `${t.name} を取得中…`; }, also: rowLevelColumns,
     });
     if (cancelled()) throw new Stopped();
     progress.value = "RDF に変換中…";

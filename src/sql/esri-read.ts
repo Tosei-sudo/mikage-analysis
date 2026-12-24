@@ -3,7 +3,7 @@ import { located } from "./aoi";
 import * as cache from "./cache";
 import { AnalysisError, Column, localText } from "./engine";
 import { SHAPE, fold } from "./text";
-import { type Words, rowLabel } from "../core/classification";
+import { COLUMN_TITLES, type Words, rowSays } from "../core/classification";
 import { pushAll } from "../many";
 import { project, readThisSession, workTable } from "../work/store";
 
@@ -118,10 +118,16 @@ export function esriType(fieldType: string): "INTEGER" | "REAL" | "TEXT" {
 
 /** レイヤーの属性から表の列（SQLite が持てるもの。形状・BLOB・ラスターは除く）。 */
 export function esriColumns(table: Table, fields: Record<string, any>[]): Column[] {
-  return fields
+  const out: Column[] = fields
     .filter((f) => !["esrifieldtypegeometry", "esrifieldtypeblob", "esrifieldtyperaster"].includes(String(f.type ?? "").toLowerCase()))
     .map((f) => ({ name: f.name, type: esriType(f.type), role: roleOf(table, f.name), alias: String(f.alias || ""), oid: String(f.type ?? "").toLowerCase() === "esrifieldtypeoid",
       ...(DATE_FIELDS.has(String(f.type ?? "").toLowerCase()) ? { date: true } : {}) }));
+  // 外部の画像カタログの対比表で振り分けた区分の列（カタログの元の列はそのまま）
+  const there = new Set(out.map((c) => c.name.toLowerCase()));
+  for (const [name, part] of rowSays(table)?.made ?? []) {
+    if (!there.has(name.toLowerCase())) out.push({ name, type: "TEXT", role: roleOf(table, name), alias: COLUMN_TITLES[part], oid: false });
+  }
+  return out;
 }
 
 export const shapeColumn = (): Column => ({ name: SHAPE, type: "TEXT", role: "", alias: "形状（WKT）", oid: false });
@@ -364,6 +370,7 @@ export async function readEsri(client: Client, table: Table, where: string, opt:
   let full: Column[];
   let features: Feature[];
   let drawn = false;
+  let said: ReturnType<typeof rowSays> = null;
   try {
     info = await client.layer(table.url, true);
     full = esriColumns(table, info.fields);
@@ -371,9 +378,14 @@ export async function readEsri(client: Client, table: Table, where: string, opt:
     if (drawn) full.push(shapeColumn());
     const fields = opt.fields ?? null;
     columns = fields === null ? full : full.filter((c) => fields.has(fold(c.name)) || c.oid);
+    said = rowSays(table);
     let out: string[] | null = null;
     if (columns.length < full.length) {
-      out = columns.filter((c) => !(drawn && c.name === SHAPE)).map((c) => c.name);
+      const own = new Map([...info.fieldTypes.keys()].map((n) => [n.toLowerCase(), n]));
+      out = columns.filter((c) => !(drawn && c.name === SHAPE) && own.has(c.name.toLowerCase())).map((c) => c.name);
+      if (columns.some((c) => said?.columns.has(c.name.toLowerCase()))) {
+        for (const n of said!.reads.map((x) => own.get(x.toLowerCase()))) if (n && !out.includes(n)) out.push(n);
+      }
       const oid = info.objectIdField;
       if (!out.includes(oid) && info.fieldTypes.has(oid)) out.push(oid);
     }
@@ -398,10 +410,13 @@ export async function readEsri(client: Client, table: Table, where: string, opt:
   table.spatial = Boolean(info.geometryType);
   readThisSession.add(table.name);
   const dates = new Set(info.fields.filter((f) => String(f.type ?? "").toLowerCase() === "esrifieldtypedate").map((f) => f.name as string));
-  const level = rowLabel(table);
+  // 機密区分と情報の種類は、名前にして（core/classification.ts の rowSays）
+  const says = columns.map((c) => (said?.columns.has(c.name.toLowerCase()) ? c.name.toLowerCase() : ""));
+  const level = says.some(Boolean) ? said : null;
   const rows = features.map((f) => {
     const a = f.attributes || {};
-    return columns.map((c) => (c.name === SHAPE && drawn ? esriWkt(f.geometry) : dates.has(c.name) ? localText(a[c.name]) : level?.column === c.name.toLowerCase() ? level.say(a[c.name]) : a[c.name]));
+    const row = level?.of((name) => attribute(f, name));
+    return columns.map((c, i) => (c.name === SHAPE && drawn ? esriWkt(f.geometry) : row && says[i] ? row.get(says[i]) : dates.has(c.name) ? localText(a[c.name]) : a[c.name]));
   });
   table.columns = full;
   return { columns, rows };

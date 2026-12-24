@@ -1,6 +1,7 @@
 // 入力の部品（参考情報・イベント）が紐付ける項目: ほかのパネルで選んだ行が何の行か（表の種類と列の役割から）と、
 // MIKAGE に渡す形（{type, id, label, time, layer}）。言い方は MIKAGE の参考情報・イベントの項目と同じ。DOM なし（単体テストが読む）。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
+import { join } from "../../core/classification";
 import { msOfText } from "../../core/zone";
 import { words } from "../../sql/text";
 import { type TargetRow, valueOf } from "../inputs";
@@ -96,7 +97,7 @@ export function linkItems(rows: TargetRow[], table: TableInfo | null, type: Item
     const time = TIME_ROLES[kind].map((r) => timeOf(roleValue(t, table, r))).find((x) => x !== null) ?? null;
     // 表の行のときだけ、その表の URL（行の中のほかの項目は MIKAGE の既定の表）
     const layer = kind === TYPE_OF_KIND[table?.kind ?? ""] ? table?.url ?? "" : "";
-    const level = layer ? textOf(roleValue(t, table, "securityLevel")) : "";
+    const level = layer ? join(roleValue(t, table, "securityLevel"), roleValue(t, table, "securityCategory")) : "";
     out.set(id, { type: kind, id, label: label && label !== id ? label : id, time, layer, ...(level ? { level } : {}) });
   }
   return [...out.values()];

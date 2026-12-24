@@ -12,7 +12,7 @@ sys.path.insert(0, os.environ["MIKAGE_DIR"])
 
 from mikage.core.obs.areas import ObsArea  # noqa: E402
 from mikage.core.obs.model import ConfidenceLevel, Observation  # noqa: E402
-from mikage.core.classification import Level  # noqa: E402
+from mikage.core.classification import Category, Level, Marking  # noqa: E402
 from mikage.core.obs.report import ReportContext, ReportOptions, report_file_name, marked_page, report_html, select_for_report  # noqa: E402
 
 
@@ -41,7 +41,7 @@ def run(case: dict) -> dict:
     selection = select_for_report([observation(x) for x in case["records"]], [area(x) for x in case["areas"]], options, levels)
     c = case["context"]
     context = ReportContext(store=c["store"], author=c["author"], made=c["made"], levels=levels, map=c["map"])
-    level = Level(**case["level"]) if case["level"] else None
+    level = Marking(Level(**case["level"]["level"]), tuple(Category(**x) for x in case["level"]["categories"])) if case["level"] else None
     return {"html": marked_page(report_html(selection, options, context), level), "name": report_file_name(o["title"], c["made"])}
 
 

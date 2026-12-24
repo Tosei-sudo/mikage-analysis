@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe as group, expect, it } from 
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import * as cache from "../../src/sql/cache";
 import { AnalysisError, Column, col, setSqlite } from "../../src/sql/engine";
-import { NONE, classificationOf, current } from "../../src/core/classification";
+import { NONE, analysisRoles, classificationOf, current, levelOf, rowLevelColumns, usedOf, wordsOf } from "../../src/core/classification";
 import { CHUNK, Table, readEsri } from "../../src/sql/esri-read";
 import {
   LocalReader, Read, WHY_ALWAYS, WHY_NULL, WHY_ON, WHY_PARSE, describe, esriText, fieldsOf, keyValues, outputsOf, planOf, prepareReads, readTables, runOn,
@@ -897,6 +897,33 @@ group("機密区分の列", () => {
     expect(one).toEqual({ rows: [["i0", "Level 2", "2"], ["i1", "Level 2", "2"]], sent: [] });
     const linked = await run("SELECT c.IMG_ID FROM TBL_AI_RESULT a JOIN TBL_IMAGE_CATALOG c ON c.SECURITY_LEVEL = a.IMAGE_ID ORDER BY 1");
     expect(linked).toEqual({ rows: [["i0"], ["i1"]], sent: [] });
+  });
+
+  it("外部のカタログの対比表で振り分けた列: カタログの元の列を読んで作り、条件もキーも送らない。カタログの元の列の条件は送る", async () => {
+    current.value = classificationOf({ levels: [{ name: "秘密" }, { name: "極秘" }], categories: [{ name: "営業情報", en: "Business" }, "技術情報"], default: "秘密" }, []);
+    const words = wordsOf({ rules: [{ match: "TS*", level: "極秘" }, { match: "S-*", level: "秘密" }, { match: "*BIZ", categories: ["営業情報"] }, { field: "handling", match: "T", categories: ["技術情報"] }], default: "秘密" }, [], "x", "CLASS_TXT");
+    const ask = async (sql: string, also?: (t: Table) => string[]) => {
+      const fake = new FakeEsri(true);
+      const layer = fake.addLayer(CAT, new FakeLayer({ IMG_ID: S, CLASS_TXT: S, HANDLING: S, MEMO: S }));
+      ([["TS-BIZ", "T"], ["S-BIZ", null], [null, null], ["TS", "T"]] as const).forEach(([c, h], i) => layer.add({ IMG_ID: `i${i}`, CLASS_TXT: c, HANDLING: h, MEMO: "x" }));
+      const cat: Table = { ...table("TBL_IMAGE_CATALOG", "画像カタログ", "TBL_IMAGE_CATALOG", CAT), roles: analysisRoles({ id: "IMG_ID", securityLevel: "CLASS_TXT" }, words), words };
+      const reads = await readTables(fake.client(), await prepareReads(fake.client(), [[cat, null]], sql, { ...(also ? { also } : {}) }), { limit: 1000 });
+      const asked = fake.asked.map(([, form]) => form).filter((f) => f.outFields);
+      return { rows: runOn(reads, sql).rows, where: asked.map((f) => f.where), fields: asked.map((f) => String(f.outFields).split(",").sort()), columns: cat.columns.map((c) => [c.name, c.alias, c.role]), used: levelOf(usedOf(reads))?.name };
+    };
+    const one = await ask("SELECT IMG_ID, SECURITY_LEVEL, CATEGORY_NAME(SECURITY_CATEGORY, 'en') FROM TBL_IMAGE_CATALOG WHERE HAS_CATEGORY(SECURITY_CATEGORY, '営業情報') AND SECURITY_LEVEL = '極秘'");
+    expect(one.rows).toEqual([["i0", "極秘", "Business, 技術情報"]]);
+    expect(one.where.some((w) => /SECURITY|CLASS_TXT|HANDLING/.test(w ?? ""))).toBe(false);
+    expect(one.fields).toEqual([["CLASS_TXT", "HANDLING", "IMG_ID", "OBJECTID"]]);
+    expect(one.columns.slice(-2)).toEqual([["SECURITY_LEVEL", "機密区分", "securityLevel"], ["SECURITY_CATEGORY", "情報の種類", "securityCategory"]]);
+    const own = await ask("SELECT IMG_ID, CLASS_TXT FROM TBL_IMAGE_CATALOG WHERE CLASS_TXT = 'TS'", rowLevelColumns);
+    expect(own.rows).toEqual([["i3", "TS"]]);
+    expect(own.where.every((w) => /CLASS_TXT = 'TS'/.test(w ?? ""))).toBe(true);
+    // SQL に出なくても、読んだ行の区分に（レベルは極秘の行だけ）
+    expect(own.used).toBe("極秘・技術情報");
+    expect((await ask("SELECT IMG_ID FROM TBL_IMAGE_CATALOG", rowLevelColumns)).used).toBe("極秘・営業情報・技術情報");
+    // SELECT * にも作った列
+    expect((await ask("SELECT * FROM TBL_IMAGE_CATALOG WHERE IMG_ID = 'i1'")).rows).toEqual([[2, "i1", "S-BIZ", null, "x", "秘密", "営業情報"]]);
   });
 
   it("符号のない設定では、これまでどおりサーバーへ送る（英語があっても）", async () => {

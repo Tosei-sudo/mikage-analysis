@@ -1,6 +1,6 @@
 // 図を PNG にする: 画面の SVG（グラフ・分析の図）や表を、題・凡例・出どころつきの Canvas に描く（2 倍の細かさ）。
 import { drawMark, type IconSpec } from "../icons/icons";
-import { inkOn, lineOf, shown, type Level } from "../core/classification";
+import { inkOn, lineOf, shown, type Marking } from "../core/classification";
 import { timeText } from "../core/zone";
 
 export interface LegendItem { label: string; color: string; icon?: IconSpec; dash?: boolean }
@@ -12,7 +12,7 @@ export interface FigureText {
   /** 下に小さく（出どころ・作った時刻）。 */
   note?: string;
   /** 機密区分（右上の印と、下の右の 1 行。印のない区分・区分の設定なしは出ない）。 */
-  level: Level | null;
+  level: Marking | null;
 }
 
 const css = (name: string, fallback: string) => (typeof document === "undefined" ? fallback : getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback);
@@ -88,7 +88,7 @@ function clip(g: CanvasRenderingContext2D, text: string, width: number): string 
 export const TAG_H = 20;
 
 /** 機密区分の印（右端 right・上端 top）。答えは幅。 */
-export function drawTag(g: CanvasRenderingContext2D, level: Level, right: number, top: number): number {
+export function drawTag(g: CanvasRenderingContext2D, level: Marking, right: number, top: number): number {
   g.save();
   g.font = `700 12px ${FONT}`;
   const w = Math.ceil(g.measureText(level.name).width) + 20;
@@ -105,7 +105,7 @@ export function drawTag(g: CanvasRenderingContext2D, level: Level, right: number
 }
 
 /** 機密区分の名前と取扱い（右端 right・ベースライン base）。 */
-export function drawHandling(g: CanvasRenderingContext2D, level: Level, right: number, base: number): void {
+export function drawHandling(g: CanvasRenderingContext2D, level: Marking, right: number, base: number): void {
   g.save();
   g.font = `700 11px ${FONT}`;
   g.textAlign = "right";
@@ -115,7 +115,7 @@ export function drawHandling(g: CanvasRenderingContext2D, level: Level, right: n
 }
 
 /** 画面をそのまま描いた図（地図・ネットワーク図）の隅に機密区分: 右上に印、右下に名前と取扱い（下から up px の高さに）。 */
-export function drawCorners(g: CanvasRenderingContext2D, level: Level | null, w: number, h: number, up = 0): void {
+export function drawCorners(g: CanvasRenderingContext2D, level: Marking | null, w: number, h: number, up = 0): void {
   if (!shown(level)) return;
   drawTag(g, level, w - 10, 10);
   g.save();

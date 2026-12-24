@@ -560,7 +560,7 @@ export interface Layout {
   webMaps?: WebMapRef[];
   /** 天気アイコンの段（SQL の関数 CLOUD_ICON。なしは、はじめの段）。 */
   sky?: SkyStep[];
-  /** 作成者が上げた機密区分の名前（使う表の区分より高いときだけ効く。dash/used.ts）。 */
+  /** 作成者が上げた機密区分（レベル//情報の種類,情報の種類。使う表の区分に重ねる。dash/used.ts）。 */
   level?: string;
 }
 /** 1 つのダッシュボードの Web マップの上限。 */
@@ -1025,7 +1025,7 @@ export function parseLayout(v: unknown, problems: string[] = []): Layout {
   const use: DashUse = v.use === "wall" ? "wall" : "";
   const webMaps = webMapsOf(v.webMaps);
   const sky = skyStepsOf(v.sky);
-  const level = str(v.level, "", 64).trim();
+  const level = str(v.level, "", 400).trim();
   return {
     format: DASH_FORMAT, version: DASH_VERSION, refresh, height, ...(size ? { size } : {}), ...(look ? { look } : {}), params, data, links, panels: compact(fixStacks(panels)), ...(theme ? { theme } : {}), ...(splash.trim() ? { splash } : {}),
     ...(period ? { period } : {}), ...(bookmarks.length ? { bookmarks } : {}),

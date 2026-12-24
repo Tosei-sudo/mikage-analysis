@@ -2,7 +2,7 @@
 // 数・使った表・機密区分だけで、中身は送らない。だれが・どの PC かは MIKAGE が書く。MIKAGE から開いていないときは何もしない。
 // QGIS を閉じている間のものは、このページの中で覚えておき、つなぎ直したら送る（ブラウザには残さない）。
 import { effect } from "@preact/signals-react";
-import { levelOf, type Level, type Used } from "./classification";
+import { highest, levelOf, type Marking, type Used } from "./classification";
 import { away, returned } from "./link";
 import { mikage, windowFetch } from "./mikage";
 
@@ -30,18 +30,14 @@ export interface Source {
   what: Action;
   /** 使った表と区分（業務の記録が入らないもの: null。印は付けず、監査ログには残す）。 */
   used: Used | null;
-  /** 使った表より高い区分にするとき（作成者が上げたダッシュボード）。 */
-  raised?: Level | null;
+  /** 使った表に重ねる区分（作成者が上げたダッシュボード）。 */
+  raised?: Marking | null;
   /** 行の数。 */
   count?: number;
 }
 
-/** 付ける区分: 使った表のうちいちばん高いもの（と、作成者が上げた区分）。 */
-export const levelFor = (s: Source): Level | null => {
-  if (!s.used) return null;
-  const x = levelOf(s.used);
-  return s.raised && (!x || s.raised.rank > x.rank) ? s.raised : x;
-};
+/** 付ける区分: 使った表の区分（と、作成者が上げた区分）を重ねたもの。 */
+export const levelFor = (s: Source): Marking | null => (s.used ? highest([levelOf(s.used), s.raised]) : null);
 
 interface Event {
   kind: "export" | "copy";

@@ -5,7 +5,7 @@
 import { timeOf } from "../map/time";
 import { parseShape } from "../sql/geo";
 import { quoteName } from "../sql/text";
-import { levelOfValues, type Used } from "../core/classification";
+import { join, levelOfValues, type Used } from "../core/classification";
 import { kindOf, pathOf, type Obs, type ObsArea, type ReportOptions, type ReportSelection } from "../obs/report";
 import type { Resolver } from "./templates";
 
@@ -13,8 +13,8 @@ export const OBS_TABLE = "TBL_OBSERVATION";
 export const AREA_TABLE = "TBL_OBSERVATION_AREA";
 
 const OBS_ROLES = ["id", "imageId", "imageName", "imageTime", "objectId", "objectName", "kind", "activity", "present", "note", "created",
-  "deleted", "confidence", "recordedBy", "unseen", "quantity", "securityLevel"] as const;
-const AREA_ROLES = ["id", "imageId", "imageName", "imageTime", "note", "recordedBy", "created", "deleted", "unseen", "securityLevel"] as const;
+  "deleted", "confidence", "recordedBy", "unseen", "quantity", "securityLevel", "securityCategory"] as const;
+const AREA_ROLES = ["id", "imageId", "imageName", "imageTime", "note", "recordedBy", "created", "deleted", "unseen", "securityLevel", "securityCategory"] as const;
 
 /** 表の列を役割の名前で選ぶ（ない列は NULL。消した行は読まない）。 */
 function selectOf(r: Resolver, kind: string, roles: readonly string[], shape: boolean): string {
@@ -78,7 +78,7 @@ export function obsOfRows(columns: string[], rows: unknown[][]): Obs[] {
       objectName: text(get(row, "objectName")), kind: text(get(row, "kind")), activity: text(get(row, "activity")),
       present: !unseen && (pv === null || presentOf(pv)), note: text(get(row, "note")), lon: p[0], lat: p[1], createdAt: created,
       deletedAt: msOf(get(row, "deleted")), confidence: text(get(row, "confidence")), recordedBy: text(get(row, "recordedBy")), unseen,
-      quantity: unseen ? null : quantityOf(get(row, "quantity")), level: text(get(row, "securityLevel")),
+      quantity: unseen ? null : quantityOf(get(row, "quantity")), level: join(get(row, "securityLevel"), get(row, "securityCategory")),
     });
   }
   return out;
@@ -96,7 +96,7 @@ export function areasOfRows(columns: string[], rows: unknown[][]): ObsArea[] {
     out.push({
       id, imageId: text(get(row, "imageId")), imageName: text(get(row, "imageName")), imageTime: msOf(get(row, "imageTime")), note: text(get(row, "note")),
       createdAt: created, deletedAt: msOf(get(row, "deleted")), recordedBy: text(get(row, "recordedBy")), unseen: text(get(row, "unseen")).trim(),
-      level: text(get(row, "securityLevel")),
+      level: join(get(row, "securityLevel"), get(row, "securityCategory")),
     });
   }
   return out;

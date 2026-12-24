@@ -4,7 +4,7 @@
 // 流れ（対象物ごとの記録の並び・消失と不在）は MIKAGE の core/obs/flows.py（away_ids・flow_of・flows）から、要るところだけ。
 // 日時はこのページの時刻の表し方（core/zone: 日本時間か UTC）。MIKAGE はその PC の時刻（比べるテストは TZ=Asia/Tokyo）。
 // DOM なし（単体テストが読む）。
-import { inkOn, shown, type Level } from "../core/classification";
+import { inkOn, shown, type Marking } from "../core/classification";
 import { dayText, valueText } from "../core/zone";
 
 /** 1 件の観測記録（MIKAGE の Observation のうち、報告書が読むもの。時刻はミリ秒）。 */
@@ -426,7 +426,7 @@ const LEVEL_STYLE = `table.paged{width:100%;margin:0;border:0}table.paged>thead>
 .level{text-align:center;padding:0 0 10px;font-size:13px}.level b{display:inline-block;padding:1px 10px;border-radius:3px;-webkit-print-color-adjust:exact;print-color-adjust:exact}`;
 
 /** 報告書のページの頭に機密区分（印刷では各ページの上。MIKAGE の marked_page と同じ）。印のない区分・なしはそのまま。 */
-export function markedPage(page: string, level: Level | null): string {
+export function markedPage(page: string, level: Marking | null): string {
   if (!shown(level)) return page;
   const mark = `<table class="paged"><thead><tr><td><div class="level"><b style="background:${level.color};color:${inkOn(level)}">${escape(level.name)}</b>`
     + `${level.note ? ` ${escape(level.note)}` : ""}</div></td></tr></thead><tbody><tr><td>\n`;

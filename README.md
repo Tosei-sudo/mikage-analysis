@@ -202,12 +202,13 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
 
 ### 機密区分（2026-12-23、設定ファイルに `classification` があるとき）
 
-決まりと付け方の表は QGIS_SKYWATCH の `docs/admin/operations.md`「統合データ分析（ブラウザ）の機密区分」。設定がなければ何も出さない。見せないようにする・保存を止めるものではない。
+区分は、レベル 1 つ（秘密・極秘）と情報の種類いくつでも（営業情報・技術情報・特許）。いくつかを重ねると、いちばん高いレベルに情報の種類をすべて（極秘の技術情報と秘密の営業情報 → 極秘・営業情報・技術情報。2026-12-24 tsudo）。決まりと付け方の表は QGIS_SKYWATCH の `docs/admin/operations.md`「統合データ分析（ブラウザ）の機密区分」「レベルと情報の種類」。設定がなければ何も出さない。見せないようにする・保存を止めるものではない。
 
-- 計算は `src/core/classification.ts`（MIKAGE の `core/classification.py` と同じ。乱数の設定で同じ答えかを `tests/compare/classification.test.ts` で比べる）。使った表 → 区分の対応表 `Used` を、読んだ答え（SQL の `Answer.used`・地図のレイヤー・分析・ダッシュボードのデータ）に付けて運ぶ
-- 1 件ごとの区分（役割 `securityLevel` の列）は、問いに書いていなくても読む（`src/sql/plan.ts`・`src/sparql/plan.ts` の `also`）
-- 画像カタログの値は、設定ファイルの `imageCatalogs` の `securityLevel`（`values` = カタログの値 → 区分の名前か符号、`default` = 値のない画像の区分）で読み替えてから見る（`Words`・`nameByWords`。表の `words` に付けて運ぶ）
-- 区分に符号（`code`）があるとき（2026-12-24）: 表の列には符号が入っている。読んだとき（`src/sql/esri-read.ts`）に `rowLabel` で日本語の名前へ読み替えるので、SQL・SPARQL の答え、グラフ、条件、ダッシュボードはすべて名前。符号の行と名前の行も同じ区分として数える。サーバーの値とは違う文字なので、この列の条件とキーは送らない（`src/sql/plan.ts` の `LEVEL`。MIKAGE の `core/analysis_plan.py` も同じ）。英語（`en`）と符号は SQL の関数 `LEVEL_NAME(値, 'en')`・`LEVEL_NAME(値, 'code')`。英語は出すときだけで、英語から区分には戻さない（ちがう区分に同じ英語があってもよい）。ダッシュボードの構成の `level` には符号を保存する
+- 計算は `src/core/classification.ts`（MIKAGE の `core/classification.py` と同じ。乱数の設定で同じ答えかを `tests/compare/classification.test.ts` で比べる）。使った表 → 区分の対応表 `Used` を、読んだ答え（SQL の `Answer.used`・地図のレイヤー・分析・ダッシュボードのデータ）に付けて運ぶ。区分 `Marking`（レベルと情報の種類）は `highest` で重ね、1 つの文にするときは `レベル//種類,種類`（`join`・`split`。MIKAGE に渡す形・ダッシュボードの構成の `level` もこれ）
+- 1 件ごとの区分（役割 `securityLevel`・`securityCategory` の列）は、問いに書いていなくても読む（`src/sql/plan.ts`・`src/sparql/plan.ts` の `also`）
+- 外部の画像カタログの機密フィールドは、設定ファイルの `imageCatalogs` の `securityLevel` の対比表（`rules` = 属性 `field` の値が `match` なら、レベル `level` と情報の種類 `categories`。`default` = 値のない画像の区分）で中の区分に振り分ける（`Words`・`valueByWords`。表の `words` に付けて運ぶ）。対比表のあるカタログには、振り分けた列 `SECURITY_LEVEL`・`SECURITY_CATEGORY` を読むときに作る（`rowSays`。カタログの元の列はそのまま）
+- 衛星ごとの区分（衛星カタログに列を書いたとき）は、衛星を中で使う部品のあるダッシュボードと `SAT_REACH` を使う SQL だけに付く（`satelliteUsed`）。画像と観測記録には付かない
+- 区分に符号（`code`）があるとき（2026-12-24）: 表の列には符号が入っている。読んだとき（`src/sql/esri-read.ts`）に `rowSays` で日本語の名前へ読み替えるので（情報の種類は「営業情報・技術情報」）、SQL・SPARQL の答え、グラフ、条件、ダッシュボードはすべて名前。符号の行と名前の行も同じ区分として数える。サーバーの値とは違う文字なので、この列の条件とキーは送らない（`src/sql/plan.ts` の `LEVEL`。MIKAGE の `core/analysis_plan.py` も同じ）。英語（`en`）と符号は SQL の関数 `LEVEL_NAME(値, 'en')`・`LEVEL_NAME(値, 'code')`、情報の種類は `CATEGORY_NAME(値, …)`、付いているかは `HAS_CATEGORY(値, '営業情報')`。英語は出すときだけで、英語から区分には戻さない（ちがう区分に同じ英語があってもよい）。ダッシュボードの構成の `level` には符号を保存する
 - 画面: 帯と印 `src/app/LevelBand.tsx`、ダッシュボードの題の横の印と「設定…」の欄 `src/dash/BoardLevel.tsx`、ダッシュボードの使う表 `src/dash/used.ts`（作成者が上げた区分は構成の `level`）。MIKAGE の部品を足したら `src/dash/impact-parts.ts` に使う表を 1 行
 - 保存とコピーは、すべて `src/export/save.ts` を通す（`Source` = 何を・どの表から）。ファイル名の印と監査ログ（`src/core/audit.ts` → MIKAGE の `mikage/audit`）が付く。直にダウンロード・コピーを書くと `tests/unit/classification.test.ts` が落ちる
 - 保存するものの種類を足したら `src/core/audit.ts` の `ACTIONS` と、MIKAGE の `docs/admin/operations.md` の表に足す
