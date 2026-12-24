@@ -167,7 +167,6 @@ export const SQL_ONLY = [
   { t: "TBL_QUOTA_SHARE", at: ["requestStores[].quotaShares"], fieldsAt: "quotaShareFields" },
   { t: "TBL_INTEREST_POINT", at: ["interests.points"] },
   { t: "TBL_INTEREST_AREA", at: ["interests.areas"] },
-  { t: "TBL_USER_ROLE", at: ["userRoles"] },
   { t: "TBL_SATELLITE_OUTAGE", at: ["satelliteOutages"] },
   { t: "TBL_GLOSSARY", at: ["glossary"] },
   { t: "TBL_IMAGE_CORRECTION", at: ["imageCorrections"] },

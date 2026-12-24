@@ -2665,29 +2665,6 @@
     }
    ]
   },
-  "TBL_USER_ROLE": {
-   "title": "担当",
-   "geometry": null,
-   "setting": "userRoles",
-   "writable": true,
-   "editTracking": true,
-   "fields": [
-    {
-     "name": "USER_NAME",
-     "alias": "利用者名",
-     "type": "TEXT",
-     "role": "user",
-     "length": 255
-    },
-    {
-     "name": "ROLE_NAME",
-     "alias": "担当",
-     "type": "TEXT",
-     "role": "role",
-     "length": 32
-    }
-   ]
-  },
   "TBL_SATELLITE_OUTAGE": {
    "title": "衛星の障害情報",
    "geometry": null,
