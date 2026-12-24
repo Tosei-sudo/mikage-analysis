@@ -72,6 +72,8 @@ beforeAll(async () => {
   await bar().waitFor({ timeout: 30_000 });
   // 日付の変わり目に流しても同じになるように
   await bar().getByLabel("期間").selectOption("hour");
+  // 開いた直後は、まだ読み始めていなくて「最新を取得」が出ていることがある: 行が出てから、読み終わるのを待つ
+  await groups().getByRole("row", { name: /ORA-01438/ }).waitFor({ timeout: 30_000 });
   await done();
 });
 

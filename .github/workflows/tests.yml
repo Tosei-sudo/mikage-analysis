@@ -5,7 +5,9 @@ name: テスト
 # mikage.core.analysis_server を立てて使う。MIKAGE は、PR と同じ名前のブランチが QGIS_SKYWATCH にあって、まだその main に
 # 入っていなければそのブランチ（両方を同時に変えるとき）、それ以外は main を使う。main への push では、入れた PR のブランチで同じように選ぶ
 # （対になる MIKAGE の PR は、こちらより後にマージされることがあるため）。
-# 結果は PR のチェックと、この実行の「Summary」に出る（マージは止めない。必須にするならリポジトリの設定で「テスト」を必須のチェックにする）。
+# 待ち時間を短くするため、型・単体で 1 台、ブラウザのテストを SHARDS 組に分けて 1 台ずつ、同時に回す（分け方は tests/e2e/sequencer.ts）。
+# 結果は PR のチェックに出る。「テスト（まとめ）」が、すべての組が通ったかを 1 つのチェックで出す
+# （マージは止めない。必須にするなら、リポジトリの設定で「テスト（まとめ）」を必須のチェックにする）。
 on:
   pull_request:
   push:
@@ -29,9 +31,15 @@ concurrency:
 
 jobs:
   test:
-    name: テスト（型・単体・ブラウザ）
+    name: テスト（${{ matrix.part == 'unit' && '型・単体' || format('ブラウザ {0}/8', matrix.part) }}）
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
+    strategy:
+      # 1 組が落ちても、ほかの組は最後まで回す（落ちたテストをすべて出す）
+      fail-fast: false
+      matrix:
+        # 組の数を変えるときは、上の name と下の SHARDS も
+        part: [unit, 1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
         working-directory: mikage-analysis
@@ -40,6 +48,8 @@ jobs:
       LANG: C.UTF-8
       # 隣に QGIS_SKYWATCH を置く（npm run e2e の既定の ../QGIS_SKYWATCH と同じ並び）
       MIKAGE_DIR: ${{ github.workspace }}/QGIS_SKYWATCH
+      SHARD: ${{ matrix.part }}
+      SHARDS: 8
     steps:
       - uses: actions/checkout@v7
         with:
@@ -89,7 +99,8 @@ jobs:
             fi
           fi
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          echo "MIKAGE（QGIS_SKYWATCH）のブランチ: $ref（$why）" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "MIKAGE（QGIS_SKYWATCH）のブランチ: $ref（$why）"
+          if [ "$SHARD" = unit ]; then echo "MIKAGE（QGIS_SKYWATCH）のブランチ: $ref（$why）" >> "$GITHUB_STEP_SUMMARY"; fi
 
       - uses: actions/checkout@v7
         with:
@@ -104,24 +115,64 @@ jobs:
           cache: npm
           cache-dependency-path: mikage-analysis/package-lock.json
 
+      - name: npm の部品を入れる
+        run: npm ci --no-audit --no-fund
+
       # 模擬サーバーと analysis_server は Python の標準ライブラリと NumPy で動く（QGIS はいらない）。表示の部品
-      # 「画像を見る」は MIKAGE が GDAL で画像を読むので、Ubuntu の Python（/usr/bin/python3）に GDAL と NumPy を入れて使う
-      - name: 部品を入れる
-        run: |
-          npm ci --no-audit --no-fund
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends python3-gdal python3-numpy
-          /usr/bin/python3 -c "from osgeo import gdal; import numpy; print('GDAL', gdal.__version__, 'NumPy', numpy.__version__)"
-          # Playwright の版に合う Chromium と、その動作に要るもの（日本語の字体を含む）
-          npx playwright install --with-deps chromium
+      # 「画像を見る」は MIKAGE が GDAL で画像を読むので、Ubuntu の Python（/usr/bin/python3）に GDAL と NumPy を入れて使う。
+      # ブラウザは Playwright の版に合う Chromium と、その動作に要るもの（日本語の字体を含む）。
+      # 毎回入れると遅いので、前に入れたものの控え（GitHub のキャッシュ）を広げる。くわしくは .github/ci/env.sh
+      - name: GDAL とブラウザの控えの鍵
+        id: env
+        run: echo "key=$(.github/ci/env.sh key)" | tee -a "$GITHUB_OUTPUT"
+
+      - name: 控えを取ってくる
+        id: saved
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/ci-env.tar.zst
+          key: ${{ steps.env.outputs.key }}
+
+      - name: GDAL とブラウザを入れる（控えがあれば広げるだけ）
+        run: .github/ci/env.sh ready ~/ci-env.tar.zst
+
+      - name: 控えを作る
+        id: pack
+        if: steps.saved.outputs.cache-hit != 'true' && matrix.part == 'unit'
+        run: .github/ci/env.sh pack ~/ci-env.tar.zst
+
+      - name: 控えを残す
+        if: steps.pack.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/ci-env.tar.zst
+          key: ${{ steps.env.outputs.key }}
 
       - name: 型の確認
+        if: matrix.part == 'unit'
         run: npm run check
 
       - name: 単体テスト
+        if: matrix.part == 'unit'
         run: npm test
 
       - name: ブラウザのテスト
+        if: matrix.part != 'unit'
         env:
           PYTHON: /usr/bin/python3
-        run: npm run e2e
+        run: npm run e2e -- --shard="$SHARD/$SHARDS"
+
+  # すべての組が通ったか（必須のチェックにするときはこれを選ぶ。組の数を変えても名前は変わらない）
+  result:
+    name: テスト（まとめ）
+    needs: test
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: すべての組の結果
+        env:
+          RESULT: ${{ needs.test.result }}
+        run: |
+          echo "テストの組の結果: $RESULT"
+          test "$RESULT" = "success"

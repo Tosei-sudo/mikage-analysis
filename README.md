@@ -385,11 +385,13 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 ### 自動のテストとレビュー（GitHub Actions）
 
 - **テスト**（`.github/workflows/tests.yml`）: PR と main への push で、型の確認・単体テスト・ブラウザのテストを回す。MIKAGE は公開の QGIS_SKYWATCH を隣に置いて使う。PR と同じ名前のブランチが QGIS_SKYWATCH にあって、まだその main に入っていなければそのブランチ（両方を同時に変えるとき）、それ以外は main。main への push でも、入れた PR のブランチで同じように選ぶ（対になる MIKAGE の PR が後からマージされても、main のテストが古い MIKAGE で落ちないように）。手で回すときは Actions の「テスト」→「Run workflow」で MIKAGE のブランチも選べる
+  - 待ち時間を短くするため、型・単体で 1 台、ブラウザのテストを 8 組に分けて 1 台ずつ、同時に回す（1 回 3〜4 分）。「テスト（まとめ）」のチェックが、すべての組が通ったかを出す。分け方は `tests/e2e/sequencer.ts`（かかる秒数の目安から、組の長さをそろえる。10 秒より長いファイルを足したら、秒数の表にも足す）。手元で 1 組だけ回すなら `npm run e2e -- --shard=3/8`
+  - テストの機械に入れる GDAL と Chromium は、前に入れたものの控え（GitHub のキャッシュ）から広げる（`.github/ci/env.sh`。機械のイメージや Playwright の版が変わったら、自動で入れ直して控えも作り直す）
 - **Claude のレビュー**（`.github/workflows/claude-review.yml`）: PR を Claude が読み、確かな不具合と CLAUDE.md の約束に反するところを行ごとのコメントで残す（公式の code-review プラグイン。なければ「問題なし」のまとめを 1 つ）。読むだけで、マージは止めない。1 つの PR に 1 回（下書き・ささいな PR・Claude のコメントがもう付いた PR は飛ばす）
   - 動かすには、リポジトリの Settings → Secrets and variables → Actions に鍵を 1 つ登録する: `CLAUDE_CODE_OAUTH_TOKEN`（Claude のサブスクリプションで動かす。手元で `claude setup-token` を実行して出た値）か、`ANTHROPIC_API_KEY`（Claude Console の API キー。使った分の請求）。どちらもなければ何もせずに通る
   - Claude の GitHub アプリがこのリポジトリに入っていること（コメントはアプリの名前で付く）
   - レビューのワークフローを変えた PR では、そのレビューは動かない（main と同じ中身のときだけ動く）
-- どちらも GitHub Actions の時間を使う（非公開のリポジトリは月の無料の枠がある）
+- どちらも GitHub Actions の時間を使う（公開のリポジトリは無料。非公開にすると月の無料の枠があり、組の数だけ早く減る）
 
 ### 構成
 
