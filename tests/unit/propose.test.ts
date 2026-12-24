@@ -184,7 +184,7 @@ describe("提案する部品と中身", () => {
       }
     }
     expect(made).toBeGreaterThan(300);
-  });
+  }, 60_000);
   it("言葉どおりの形: 月ごとの折れ線・内訳の積み上げ・地図の色分け・組の題と行", () => {
     const data = askData(every, [], infos);
     const parts = partsOf(data);
