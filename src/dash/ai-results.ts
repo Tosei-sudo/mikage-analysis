@@ -2,6 +2,7 @@
 // 観測記録（正解）との照合（正検出・誤検出・見落とし）・適合率・再現率・F1・AP、モデルごとの推移で見せる。
 // 照合は MIKAGE の「AI 検出の精度評価」（core/ai/accuracy.py・qgis_io/accuracy_io.py）と同じ決め方:
 // - 正解は観測記録のうち、生きている・在・不可でない・数量 1 の記録。幅と向きと長さがあれば外形、なければ点
+// - 「点検で自動継続」の記録（人が 1 件ずつ見ていない、AI の答えのまま）は正解にせず、その場所の検出も正誤に数えない
 // - 同じ画像（画像 ID）の検出と正解のうち、面どうしは IoU がしきい値以上、点と面は点が面の中、点どうしは近いもの
 // - 確信度の高い検出から、まだ取られていない正解のうち重なりのいちばんよいものと 1 対 1（COCO と同じ）。クラス整合では
 //   クラスが同じか、片方がもう片方の上（AI「船舶」と記録「船舶 > 貨物船」）のときだけ
@@ -60,6 +61,8 @@ export interface TruthCols {
   unseen: string;
   deleted: string;
   quantity: string;
+  /** 継続の判定（AI_CONTINUATION）。 */
+  continuation: string;
   length: string;
   width: string;
   heading: string;
@@ -75,6 +78,7 @@ const TRUTH_NAMES: Record<TruthRole, string[]> = {
   unseen: ["UNSEEN_REASON", "不可の理由"],
   deleted: ["DELETED_AT", "削除日時"],
   quantity: ["QUANTITY", "数量"],
+  continuation: ["AI_CONTINUATION", "継続の判定"],
   length: ["LENGTH_M", "長さ"],
   width: ["WIDTH_M", "幅"],
   heading: ["HEADING", "向き"],
@@ -163,6 +167,9 @@ export function detectionsOf(columns: string[], rows: unknown[][], cols: AiCols,
   return out;
 }
 
+/** MIKAGE の「点検して完了」の一覧でまとめて継続にした記録の、継続の判定（ai_origin.py の CONTINUED_AT_CHECK）。 */
+export const CONTINUED_AT_CHECK = "点検で自動継続";
+
 /** 正解から外した記録の数（理由ごと）。 */
 export interface Skipped {
   削除: number;
@@ -170,17 +177,19 @@ export interface Skipped {
   消失・不在: number;
   複数: number;
   位置なし: number;
+  点検で自動継続: number;
 }
 
 /**
  * データの行 → 正解（images の画像の記録だけ。MIKAGE の record_shapes と同じく、削除・不可・いない・数量 2 以上は除く）。
- * 幅・向き・長さがあれば外形の面、なければ点。
+ * 幅・向き・長さがあれば外形の面、なければ点。unlooked は点検で自動継続の記録（正解にしない。judgeable で、その場所の検出を外す）。
  */
-export function truthsOf(columns: string[], rows: unknown[][], cols: TruthCols, images: Set<string>): { items: Item[]; skipped: Skipped } {
+export function truthsOf(columns: string[], rows: unknown[][], cols: TruthCols, images: Set<string>): { items: Item[]; unlooked: Item[]; skipped: Skipped } {
   const at = (c: string) => (c ? columns.indexOf(c) : -1);
-  const [ii, ki, pi, ui, di, qi, li, wi, hi, gi, xi, yi] = [cols.image, cols.kind, cols.present, cols.unseen, cols.deleted, cols.quantity, cols.length, cols.width, cols.heading, cols.shape, cols.lon, cols.lat].map(at);
-  const skipped: Skipped = { 削除: 0, 不可: 0, 消失・不在: 0, 複数: 0, 位置なし: 0 };
+  const [ii, ki, pi, ui, di, qi, ci, li, wi, hi, gi, xi, yi] = [cols.image, cols.kind, cols.present, cols.unseen, cols.deleted, cols.quantity, cols.continuation, cols.length, cols.width, cols.heading, cols.shape, cols.lon, cols.lat].map(at);
+  const skipped: Skipped = { 削除: 0, 不可: 0, 消失・不在: 0, 複数: 0, 位置なし: 0, 点検で自動継続: 0 };
   const items: Item[] = [];
+  const unlooked: Item[] = [];
   rows.forEach((r, row) => {
     const image = ii >= 0 ? text(r[ii]) : "";
     if (!image || !images.has(image)) return;
@@ -199,9 +208,11 @@ export function truthsOf(columns: string[], rows: unknown[][], cols: TruthCols, 
     }
     if (!point) return void skipped.位置なし++;
     const ring = outline(point, li >= 0 ? num(r[li]) : null, wi >= 0 ? num(r[wi]) : null, hi >= 0 ? num(r[hi]) : null);
-    items.push({ row, image, cls: ki >= 0 ? text(r[ki]) : "", score: null, model: "", t: null, poly: ring ? [ring] : null, point: ring ? null : point });
+    const nobody = ci >= 0 && text(r[ci]) === CONTINUED_AT_CHECK;
+    if (nobody) skipped.点検で自動継続++;
+    (nobody ? unlooked : items).push({ row, image, cls: ki >= 0 ? text(r[ki]) : "", score: null, model: "", t: null, poly: ring ? [ring] : null, point: ring ? null : point });
   });
-  return { items, skipped };
+  return { items, unlooked, skipped };
 }
 
 // ---- 位置（経度・緯度 → その場の m） ------------------------------------------------------------------
@@ -326,6 +337,17 @@ export function pairsOf(dets: Item[], truths: Item[], iouMin = 0.5, nearM = 10):
     }
   }
   return out;
+}
+
+/**
+ * 正誤を決められる検出（kept）と、対象外の検出（left）。点検で自動継続の記録だけがある場所の検出は、AI の答えを AI の
+ * 正解にすることになるので、正検出にも誤検出にもしない（MIKAGE の精度評価と同じ。ほかの正解と重なる検出は残す）。
+ */
+export function judgeable(dets: Item[], truths: Item[], unlooked: Item[], iouMin = 0.5, nearM = 10): { kept: Item[]; left: Item[] } {
+  if (!unlooked.length) return { kept: dets, left: [] };
+  const there = new Set(pairsOf(dets, unlooked, iouMin, nearM).map((p) => p.det));
+  if (there.size) for (const p of pairsOf(dets, truths, iouMin, nearM)) there.delete(p.det);
+  return there.size ? { kept: dets.filter((_, i) => !there.has(i)), left: dets.filter((_, i) => there.has(i)) } : { kept: dets, left: [] };
 }
 
 const pathOf = (cls: string) => String(cls ?? "").split(/\s*[>›＞]\s*/).map((s) => s.trim()).filter(Boolean);
@@ -560,8 +582,8 @@ export interface ImageRow {
 /** 確信度 → ますの番号。 */
 export const binOf = (s: number) => Math.max(0, Math.min(SCORE_BINS - 1, Math.floor(s * SCORE_BINS)));
 
-/** 画像ごとの数（検出の多い順。ev がなければ照合の数は 0）。 */
-export function byImage(dets: Item[], truths: Item[], ev: Evaluation | null): ImageRow[] {
+/** 画像ごとの数（検出の多い順。ev がなければ照合の数は 0）。left は対象外の検出（検出の数と確信度の分布にだけ入れる）。 */
+export function byImage(dets: Item[], truths: Item[], ev: Evaluation | null, left: Item[] = []): ImageRow[] {
   const rows = new Map<string, ImageRow>();
   const get = (image: string) => {
     let r = rows.get(image);
@@ -569,7 +591,7 @@ export function byImage(dets: Item[], truths: Item[], ev: Evaluation | null): Im
     return r;
   };
   const sums = new Map<string, [number, number]>();
-  dets.forEach((d, i) => {
+  [...dets, ...left].forEach((d, i) => {
     const r = get(d.image);
     r.detections++;
     r.rows.push(d.row);
@@ -580,7 +602,7 @@ export function byImage(dets: Item[], truths: Item[], ev: Evaluation | null): Im
       const s = sums.get(d.image) ?? [0, 0];
       sums.set(d.image, [s[0] + d.score, s[1] + 1]);
     }
-    if (ev) ev.detections[i].judgement === TP ? r.tp++ : r.fp++;
+    if (ev && i < dets.length) ev.detections[i].judgement === TP ? r.tp++ : r.fp++;
   });
   truths.forEach((t, j) => {
     const r = get(t.image);

@@ -20,7 +20,7 @@ import { Num } from "./common";
 import * as st from "../state";
 import {
   type AiOpts, type AiTab, type Evaluation, type ImageRow, type ModelTrend, type PrPoint, AI_ROLE_LABEL, AI_ROLES, AI_TABS, FN, TREND_BINS, FP, SCORE_BINS, TP, aiColumns, bestStep, byImage,
-  aiOptsOf, detectionsOf, f1Of, match, meanIou, numberText, pairsOf, prPrecision, prRecall, precisionOf, recallOf, summary, trends, truthColumns, truthsOf,
+  aiOptsOf, detectionsOf, f1Of, judgeable, match, meanIou, numberText, pairsOf, prPrecision, prRecall, precisionOf, recallOf, summary, trends, truthColumns, truthsOf,
 } from "../ai-results";
 
 const fmt = (n: number) => n.toLocaleString("ja-JP");
@@ -56,6 +56,8 @@ function configKinds(): Record<string, string> {
 
 interface Computed {
   dets: ReturnType<typeof detectionsOf>;
+  /** 点検で自動継続の記録の場所にあって、正誤に数えない検出の数。 */
+  left: number;
   truths: ReturnType<typeof truthsOf>["items"];
   skipped: ReturnType<typeof truthsOf>["skipped"] | null;
   ev: Evaluation | null;
@@ -70,6 +72,7 @@ function compute(p: Panel, a: Answer, opts: AiOpts): Computed {
   const dets = detectionsOf(a.columns, a.rows as unknown[][], cols, opts.minScore, configKinds());
   const truthName = truthData(opts, p.data);
   let truths: Computed["truths"] = [];
+  let unlooked: Computed["truths"] = [];
   let skipped: Computed["skipped"] = null;
   let problem = "";
   if (!cols.image) problem = "画像 ID の列（IMAGE_ID）なし";
@@ -78,16 +81,18 @@ function compute(p: Panel, a: Answer, opts: AiOpts): Computed {
       const t = st.tryLocal(`SELECT * FROM ${quoteName(truthName)}`);
       const r = truthsOf(t.columns, t.rows as unknown[][], truthColumns(t.columns), new Set(dets.map((d) => d.image)));
       truths = r.items;
+      unlooked = r.unlooked;
       skipped = r.skipped;
     } catch (e) {
       problem = `正解のデータ「${truthName}」を読めない（${(e as Error).message}）`;
     }
   }
   const pairs = (d: typeof dets, t: typeof truths) => pairsOf(d, t, opts.iou, opts.near);
-  const ev = truthName && !problem ? match(dets, truths, pairs(dets, truths), opts.sameClass) : null;
+  const { kept, left } = judgeable(dets, truths, unlooked, opts.iou, opts.near);
+  const ev = truthName && !problem ? match(kept, truths, pairs(kept, truths), opts.sameClass) : null;
   return {
-    dets, truths, skipped, ev, images: byImage(dets, truths, ev),
-    trend: truthName && !problem && cols.time ? trends(dets, truths, pairs, opts.sameClass, opts.bin) : [], truthName, problem,
+    dets, left: left.length, truths, skipped, ev, images: byImage(kept, truths, ev, left),
+    trend: truthName && !problem && cols.time ? trends(kept, truths, pairs, opts.sameClass, opts.bin) : [], truthName, problem,
   };
 }
 
@@ -136,6 +141,7 @@ export function AiResultsBody({ p, a, r, opts }: { p: Panel; a: Answer; r?: st.P
         {c.truthName
           ? `正解: データ「${c.truthName}」の観測記録 ${fmt(c.truths.length)} 件（検出のある画像の、在・不可でない・数量 1）・IoU ${opts.iou} 以上${opts.sameClass ? "・クラス整合" : ""}`
             + (c.skipped && Object.values(c.skipped).some(Boolean) ? `。除外: ${Object.entries(c.skipped).filter(([, n]) => n).map(([k, n]) => `${k} ${fmt(n)}`).join("・")}` : "")
+            + (c.left ? `。点検で自動継続の記録の場所の検出 ${fmt(c.left)} 件は対象外` : "")
           : "正解（観測記録のデータ）なし: 照合しない（パネルの編集の「正解のデータ」で選ぶ）"}
         {!c.truthName && opts.truth !== "-" && sql.tables.value.some((x) => x.kind === "TBL_OBSERVATION") ? (
           <Button id="aiAddTruth" variant="outline" size="sm" className="ml-2 h-6 px-2 text-xs" onClick={addTruthData}>観測記録のデータを足す</Button>
@@ -207,7 +213,7 @@ function ImagesTab({ p, r, c }: { p: Panel; r?: st.PanelResult; c: Computed }) {
                   <td className="border-b px-1.5 py-0.5 text-right">{fmt(row.tp)}</td>
                   <td className="border-b px-1.5 py-0.5 text-right" style={row.fp ? { color: JUDGE_COLORS[FP] } : undefined}>{fmt(row.fp)}</td>
                   <td className="border-b px-1.5 py-0.5 text-right" style={row.fn ? { color: JUDGE_COLORS[FN] } : undefined}>{fmt(row.fn)}</td>
-                  <td className="border-b px-1.5 py-0.5 text-right">{numberText(row.detections ? row.tp / row.detections : null, 2)}</td>
+                  <td className="border-b px-1.5 py-0.5 text-right">{numberText(row.tp + row.fp ? row.tp / (row.tp + row.fp) : null, 2)}</td>
                   <td className="border-b px-1.5 py-0.5 text-right">{numberText(row.truths ? (row.truths - row.fn) / row.truths : null, 2)}</td>
                 </>
               ) : null}

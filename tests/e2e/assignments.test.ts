@@ -19,6 +19,8 @@ const SATO = "e2e分担-sato";
 const MOCK = "モック";
 const OBS = `http://127.0.0.1:${MOCK_PORT}/arcgis/rest/services/Observations/FeatureServer/0`;
 let image = "";
+// 完了だけの画像。サンプルの画像の名前は作った日から数えた日付なので、それと重ならない古い日付に
+const DONE_ONLY = "OPTX1_20260101_0130";
 async function sampleImage(): Promise<{ image: string; created: number }> {
   const q = new URLSearchParams({ where: `OBSERVER = '${MOCK}'`, outFields: "IMAGE_ID,CREATED_AT", f: "json" });
   const got = (await (await fetch(`${OBS}/query?${q}`)).json()) as { features: { attributes: { IMAGE_ID: string; CREATED_AT: number } }[] };
@@ -77,7 +79,7 @@ beforeAll(async () => {
       row("SARY1_20261215_2048", SUZUKI, "保留", now - 80 * H, now - 60 * H),
       row("OPTX2_20261216_0142", SATO, "保留", now - 10 * H, now - 3 * H),
       row(image, SATO, "作業中", now - 2 * H, now - 2 * H),
-      row("OPTX1_20261218_0130", SATO, "完了", now - 50 * H, now - 30 * H, now - 30 * H),
+      row(DONE_ONLY, SATO, "完了", now - 50 * H, now - 30 * H, now - 30 * H),
     ]),
   });
   const url = await start();
@@ -132,7 +134,7 @@ describe("分担の状況", () => {
     expect(order.indexOf("SARY1_20261215_2048")).toBeLessThan(order.indexOf("OPTX2_20261216_0142"));
     expect(order.indexOf("OPTX2_20261216_0142")).toBeLessThan(order.indexOf(image));
     // 完了だけの画像は出ない
-    expect(order).not.toContain("OPTX1_20261218_0130");
+    expect(order).not.toContain(DONE_ONLY);
     const both = await box().locator(`.workImageRow[data-image=${image}]`).innerText();
     expect(both).toContain(MOCK);
     expect(both).toContain(SATO);
