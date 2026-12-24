@@ -39,6 +39,7 @@ import { turtle } from "../../sparql/results";
 import * as st from "./state";
 import { refresh as refreshWork } from "./work";
 import { NotesBox, WorkBox, addToNote } from "./Side";
+import { HistoryButton } from "./HistoryButton";
 import { work } from "../../work/store";
 import * as ms from "../map/state";
 import * as dash from "../../dash/state";
@@ -543,6 +544,7 @@ export function SqlView({ showGraph, showMap }: { showGraph: () => void; showMap
           </ToggleGroup>
           <Button size="sm" className="primary" disabled={busy || !st.currentSql()} onClick={() => void st.run()} title="Ctrl+Enter"><PlayIcon />実行</Button>
           <Button variant="outline" size="sm" disabled={busy || !st.currentSql()} onClick={() => void st.showPlan()} title="サーバーへ送る条件・取得する列・件数を、取得せずに確認"><ScrollTextIcon />読み込み計画</Button>
+          <HistoryButton />
           {busy ? <Button variant="outline" size="sm" onClick={st.cancel}><XIcon />取消</Button> : null}
           {st.progress.value ? <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><Spinner className="size-3.5 text-primary" />{st.progress.value}</span> : null}
           <div className="ml-auto flex items-center gap-2">

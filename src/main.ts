@@ -9,6 +9,7 @@ import * as graph from "./graph/graph.js";
 import * as graphData from "./core/data.js";
 import * as layout from "./graph/layout-ctl";
 import * as sql from "./ui/sql/state";
+import * as sqlHistory from "./ui/sql/history";
 import * as map from "./ui/map/state";
 import * as mapCtl from "./ui/map/ctl";
 import * as an from "./ui/map/analysis";
@@ -81,7 +82,7 @@ window.addEventListener("mikage:config", () => { sql.configChanged(); map.config
 map.configChanged();
 createRoot(document.getElementById("app")!).render(createElement(App));
 start();
-(window as unknown as { __analysis: unknown }).__analysis = { S, sql, map, mapCtl, an, notes, work, showView, sparqlEngine, mikage, graph, graphData, layout, feed, zone, dash, chart: { markAt, typesAt }, etl, logs, daily, forceGl, followExtent, open3d };
+(window as unknown as { __analysis: unknown }).__analysis = { S, sql, sqlHistory, map, mapCtl, an, notes, work, showView, sparqlEngine, mikage, graph, graphData, layout, feed, zone, dash, chart: { markAt, typesAt }, etl, logs, daily, forceGl, followExtent, open3d };
 // 新着画像（MIKAGE の「画像 ▸ 新着画像（ブラウザ）」は #feed で開く）
 if (servedByMikage()) {
   if (location.hash === "#feed") showView("feed");
