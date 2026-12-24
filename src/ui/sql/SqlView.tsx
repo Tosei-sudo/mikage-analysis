@@ -50,7 +50,7 @@ function columnsFor(t: Table): Column[] {
   return st.columnsOf.value[t.name] ?? guessColumns(t);
 }
 function allTables() {
-  return [...st.tables.value.map((t) => ({ name: t.name, title: t.title, columns: columnsFor(t) })), ...st.LOCAL_TABLES];
+  return [...st.tables.value.map((t) => ({ name: t.name, title: t.title, columns: columnsFor(t) })), ...st.localTables()];
 }
 
 // ---- 表の一覧 ----------------------------------------------------------------------------------
@@ -104,7 +104,7 @@ function TableList({ insert }: { insert: (text: string) => void }) {
       {extra.length ? <Note className="px-3 pb-1">設定ファイルの analysisTables（データベースのビューなど）</Note> : null}
       {shown.filter((t) => t.extra).map(item)}
       <NavHead>このページの表</NavHead>
-      {st.LOCAL_TABLES.map((t) => (
+      {st.localTables().map((t) => (
         <NavItem key={t.name} name={t.name} title="SQL に入力" onName={() => insert(t.name)} sub={`${t.title}（${t.columns.map((c) => c.name).join(", ")}）`} />
       ))}
       <Examples />

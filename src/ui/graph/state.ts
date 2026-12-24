@@ -48,3 +48,7 @@ export const feedShown = signal(false);
 export const etlOn = signal(false);
 /** 空間 ETL の画面を一度でも出したか（はじめて出すときに作る）。 */
 export const etlShown = signal(false);
+/** ログ分析のタブを出すか（MIKAGE の設定 mikage/config の logs: 担当「管理者」で開いた）。 */
+export const logsOn = signal(false);
+/** ログ分析の画面を一度でも出したか。 */
+export const logsShown = signal(false);
