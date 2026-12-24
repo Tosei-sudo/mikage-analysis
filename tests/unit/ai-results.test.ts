@@ -4,7 +4,7 @@ import { setZone } from "../../src/core/zone";
 import {
   type Item, type Overlap, aiColumns, kindOfClass, aiOptsOf, averagePrecision, bestStep, binStart, byImage, classesAgree, detectionsOf, DUPLICATE, f1Of, FN, FP,
   iouOf, isAiData, labelOf, match, NO_CLASS, OTHER_CLASS, pairsOf, prCurve, prPrecision, prRecall, precisionOf, recallOf, summary, TP, trends,
-  truthColumns, truthsOf,
+  judgeable, truthColumns, truthsOf,
 } from "../../src/dash/ai-results";
 
 beforeAll(() => setZone("jst"));
@@ -139,7 +139,31 @@ describe("データの行から", () => {
     ];
     const { items, skipped } = truthsOf(columns, rows, truthColumns(columns), new Set(["IMG1"]));
     expect(items.map((t) => [t.row, Boolean(t.poly), Boolean(t.point)])).toEqual([[0, true, false], [1, false, true]]);
-    expect(skipped).toEqual({ 削除: 1, 不可: 1, 消失・不在: 1, 複数: 1, 位置なし: 1 });
+    expect(skipped).toEqual({ 削除: 1, 不可: 1, 消失・不在: 1, 複数: 1, 位置なし: 1, 点検で自動継続: 0 });
+  });
+
+  it("点検で自動継続の記録は正解にせず、その場所の検出は正誤に数えない（ほかの正解と重なる検出は残す）", () => {
+    const dc = ["IMAGE_ID", "CLASS", "SCORE", "SHAPE"];
+    const dets = detectionsOf(dc, [
+      ["IMG1", "船舶", 0.9, box(135, 35)],
+      ["IMG1", "船舶", 0.95, box(135.01, 35)],
+      ["IMG1", "船舶", 0.6, box(135.02, 35)],
+    ], aiColumns(dc));
+    const tc = ["IMAGE_ID", "KIND", "PRESENT", "SHAPE", "AI_CONTINUATION"];
+    const { items, unlooked, skipped } = truthsOf(tc, [
+      ["IMG1", "船舶", 1, "POINT (135.00005 35.00005)", "自動継続"],
+      ["IMG1", "船舶", 1, "POINT (135.00006 35.00005)", "点検で自動継続"],
+      ["IMG1", "船舶", 1, "POINT (135.01005 35.00005)", "点検で自動継続"],
+    ], truthColumns(tc), new Set(["IMG1"]));
+    expect([items.map((t) => t.row), unlooked.map((t) => t.row), skipped.点検で自動継続]).toEqual([[0], [1, 2], 2]);
+    const { kept, left } = judgeable(dets, items, unlooked);
+    expect([kept.map((d) => d.row), left.map((d) => d.row)]).toEqual([[0, 2], [1]]);
+    const ev = match(kept, items, pairsOf(kept, items));
+    expect([ev.total.detections, ev.total.tp, ev.total.truths, ev.total.found]).toEqual([2, 1, 1, 1]);
+    // 検出の数と確信度の分布にはある
+    const [row] = byImage(kept, items, ev, left);
+    expect([row.detections, row.tp, row.fp, row.fn, row.bins[9], row.rows]).toEqual([3, 1, 1, 0, 2, [0, 2, 1]]);
+    expect(judgeable(dets, items, [])).toEqual({ kept: dets, left: [] });
   });
 
   it("同じ画像の組だけ: 面は IoU、点は面の中、点どうしは近いもの", () => {
