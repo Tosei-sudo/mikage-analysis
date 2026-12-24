@@ -6,7 +6,7 @@
 import type PptxGenJS from "pptxgenjs";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { levelFor } from "../core/audit";
-import { shown, type Level } from "../core/classification";
+import { shown, type Marking } from "../core/classification";
 import { drawHandling, drawTag } from "../export/figure";
 import { hexColor } from "../icons/picker";
 import { scaleOf } from "../core/look";
@@ -167,7 +167,7 @@ export async function snapshot(el: HTMLElement, scale = 2, background = ""): Pro
 const cssVar = (name: string, fallback: string, el: Element = document.documentElement) => getComputedStyle(el).getPropertyValue(name).trim() || fallback;
 
 /** 題・条件・時刻を上と下に描いた 1 枚（level: 機密区分を右上と右下に）。 */
-export function framed(body: HTMLCanvasElement, s: BoardState, at: number, level: Level | null, scale = 2): HTMLCanvasElement {
+export function framed(body: HTMLCanvasElement, s: BoardState, at: number, level: Marking | null, scale = 2): HTMLCanvasElement {
   const pad = 16, head = 54, foot = 24;
   const w = body.width / scale, h = body.height / scale;
   const c = document.createElement("canvas");

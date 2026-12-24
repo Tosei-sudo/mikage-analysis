@@ -3,6 +3,7 @@
 // sensorCatalogs・satelliteAliases・satelliteOutages・satelliteKinds・groundStations・cloudForecast・requestExports）を読み、
 // 表は SQL の画面と同じ読み方（ArcGIS へは query だけ）。撮像の機会・次に撮れる日・上限シミュレーションの部品が使う。
 import { S } from "../core/data.js";
+import { NOTHING, satelliteUsed } from "../core/classification";
 import { msOfText } from "../core/zone";
 import { quoteName } from "../sql/text";
 import * as sql from "../ui/sql/state";
@@ -68,6 +69,8 @@ async function readTable(kind: string, url: string | null, at: string, fresh: bo
   if (!t) return null;
   if (fresh) sql.forgetTables([t.url]);
   const a = await sql.query("sql", `SELECT * FROM ${quoteName(t.name)}`, {}, { force: true });
+  // 衛星ごとの機密区分（撮像計画・衛星パスの部品と SAT_REACH を使うもの）
+  if (kind === "TBL_SATELLITE") satelliteUsed.value = new Map([...satelliteUsed.peek(), ...(a.used ?? NOTHING)]);
   return a.rows.map((row) => Object.fromEntries(a.columns.map((c, i) => [c, row[i]])));
 }
 

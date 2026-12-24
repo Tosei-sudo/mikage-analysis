@@ -1,6 +1,6 @@
 // 設定ファイルの Esri の表を、SQL の名前で（MIKAGE の analysis.py の esri_tables と同じ: TBL_…、同じ種類の 2 つ目は TBL_…_2）。
 import SCHEMA from "../schema/mikage-schema.json";
-import type { Words } from "../core/classification";
+import { type Words, analysisRoles } from "../core/classification";
 import type { Table } from "./esri-read";
 import type { ExtraSource } from "./extra";
 
@@ -39,7 +39,7 @@ export function sqlTables(srcs: Map<string, Source[]>, extra: ExtraSource[] = []
       const name = uniqueName(t, taken);
       out.push({
         name, title: src.label && src.label !== what ? `${what}（${src.label}）` : what, kind: t, url: src.url, where: src.where || null,
-        roles: Object.fromEntries(Object.entries(src.fields || {}).filter(([, v]) => typeof v === "string" && v)), spatial: null, columns: [], at: src.at,
+        roles: analysisRoles(Object.fromEntries(Object.entries(src.fields || {}).filter(([, v]) => typeof v === "string" && v)), src.words), spatial: null, columns: [], at: src.at,
         ...(src.words ? { words: src.words } : {}),
       });
     }

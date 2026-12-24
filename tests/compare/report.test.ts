@@ -2,7 +2,7 @@
 // 乱数で作った記録（対象物・撮像日時のないもの・消失・不在・不可・数量・確度・消した記録・大きく動いたもの）と不可範囲を、
 // 選び方（期間・分類・確度・入れるもの）を変えて同じ JSON で通し、HTML とファイル名が同じかを見る。日時は日本時間でそろえる。
 import { describe, expect, it } from "vitest";
-import type { Level } from "../../src/core/classification";
+import { marking, type Marking } from "../../src/core/classification";
 import { markedPage, reportFileName, reportHtml, reportOptions, selectForReport, type Obs, type ObsArea } from "../../src/obs/report";
 import { setZone } from "../../src/core/zone";
 import { rng } from "./request-run";
@@ -18,9 +18,10 @@ const KINDS = ["", "船舶", "船舶 > 貨物船", "船舶 > 貨物船 > 〇〇�
 const ACTS = ["", "停泊", "航行", "駐機", "移動", "工事"];
 const LEVELS = ["確定", "推定", "不明"];
 /** 報告書の頭の機密区分（なし・印なし・薄い色・取扱いなし）。 */
-const MARKS: (Level | null)[] = [
-  null, { name: "公開", mark: "", color: "#334155", note: "", rank: 0, code: "", en: "" }, { name: "機密性2", mark: "【機2】", color: "#c2410c", note: "複製・転送は許可制", rank: 1, code: "", en: "" },
+const MARKS: (Marking | null)[] = [
+  null, ...[{ name: "公開", mark: "", color: "#334155", note: "", rank: 0, code: "", en: "" }, { name: "機密性2", mark: "【機2】", color: "#c2410c", note: "複製・転送は許可制", rank: 1, code: "", en: "" },
   { name: "<注意> & \"確認\"", mark: "【注】", color: "#fde047", note: "", rank: 2, code: "", en: "" }, { name: "極秘", mark: "【極】", color: "#991b1b", note: "取扱者 <限り>", rank: 3, code: "", en: "" },
+  ].flatMap((x) => [marking(x), marking(x, [{ name: "営業情報", mark: "", rank: 0, code: "", en: "" }, { name: "<技術> & 特許", mark: "", rank: 1, code: "", en: "" }])]),
 ];
 const WORDS = ["", "メモ", "雲 <多い> & \"影\"", "'引用'", "長い備考の文字 100 m"];
 

@@ -9,6 +9,8 @@ import { expandExtra, extraEntries } from "../sql/extra";
 // ---------------------------------------------------------------- 設定ファイル
 
 export const LAYER_URL = /\/(FeatureServer|MapServer)\/\d+\/?$/i;
+/** 1 件ごとの機密区分を、設定ファイルに列を書いたときだけ読む表。 */
+const GIVEN_LEVELS = new Set(["TBL_IMAGE_CATALOG", "TBL_SATELLITE"]);
 export const warnP = (t) => ({ text: t, level: "warn" });
 export const badP = (t) => ({ text: t, level: "bad" });
 
@@ -58,18 +60,23 @@ export function sourcesOf(cfg, spec, problems) {
         if (Array.isArray(name)) { const first = name.find(isName); if (first) f[role] = first; }
         else if (isName(name)) f[role] = name;
       }
-      // 画像の機密区分は、設定ファイルに列を書いたカタログだけ読む（MIKAGE の core/catalog/config.py と同じ）
-      if (spec.t === "TBL_IMAGE_CATALOG" && !isName(fields?.securityLevel)) delete f.securityLevel;
+      // 画像と衛星の機密区分は、設定ファイルに列を書いたカタログだけ読む（MIKAGE の core/catalog/config.py・core/orbit/satellites.py と同じ）
+      if (GIVEN_LEVELS.has(spec.t)) for (const role of ["securityLevel", "securityCategory"]) if (!isName(fields?.[role])) delete f[role];
       // 観測記録の where（プロジェクトなど）はプラグインと同じに使う。
       if (spec.fieldsAt === "fields" && isObj(it.holder) && typeof it.holder.where === "string" && it.holder.where.trim()) where = it.holder.where.trim();
-      // 画像カタログの区分の言い方（値の読み替えと、値のない画像の区分）
-      const words = spec.t === "TBL_IMAGE_CATALOG" && isObj(it.v) ? wordsOf(it.v.securityLevel, [], it.at) : undefined;
+      // 画像カタログの区分の言い方（外部のカタログの対比表と、値のない画像の区分）
+      const words = spec.t === "TBL_IMAGE_CATALOG" && isObj(it.v) ? catalogWords(it.v, [], it.at) : undefined;
       const label = [it.v, it.holder].map((o) => (isObj(o) && typeof o.label === "string" ? o.label.trim() : "")).find(Boolean) || "";
       out.push({ spec, url: clean, at: it.at, label, fields: f, where, words, info: null, byLower: new Map(), oidField: "OBJECTID", error: null, missing: [] });
     }
   }
   return out;
 }
+/** 画像カタログ（imageCatalogs の 1 つ）の機密区分の言い方。 */
+const catalogWords = (c, problems, at) => {
+  const column = (role) => (isObj(c.fields) && isName(c.fields[role]) ? c.fields[role] : "");
+  return wordsOf(c.securityLevel, problems, at, column("securityLevel"), column("securityCategory"));
+};
 export function parseConfig(v) {
   const problems = [];
   const out = { srcs: new Map(), extraEntries: [], extra: [], signIn: [], problems, raw: isObj(v) ? v : {} };
@@ -84,7 +91,7 @@ export function parseConfig(v) {
   const levels = classificationOf(v.classification, said);
   if (Array.isArray(v.imageCatalogs)) v.imageCatalogs.forEach((c, i) => {
     const at = `imageCatalogs[${i}].securityLevel`;
-    if (isObj(c)) said.push(...wordsProblems(levels, wordsOf(c.securityLevel, said, at), at));
+    if (isObj(c)) said.push(...wordsProblems(levels, catalogWords(c, said, at), at));
   });
   for (const t of said) problems.push(warnP(t));
   if (!out.srcs.size && !out.extraEntries.length) problems.push(badP("設定ファイルに取得可能な表なし（observationStores・namedAreas・organizations など）"));

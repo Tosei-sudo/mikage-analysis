@@ -103,8 +103,8 @@ export function describeSparql(a: Analysis, reads: SparqlRead[], conditions: Rec
 /** 表を読む（同じサーバーへは esri.js が 4 つずつ）。読めない表があれば止める。 */
 export async function readSparql(client: Client, reads: SparqlRead[], opt: {
   conditions?: Record<string, string>; limit: number; cancelled?: () => boolean; cacheMinutes?: number; progress?: (t: Table) => void;
-  /** 表ごとに、問いに出なくても読む列（1 件ごとの機密区分。なければ ""）。 */
-  also?: (t: Table) => string;
+  /** 表ごとに、問いに出なくても読む列（1 件ごとの機密区分と情報の種類）。 */
+  also?: (t: Table) => string[];
 }): Promise<{ tables: RdfTable[]; notes: [string, number, string][] }> {
   const out: RdfTable[] = [];
   const notes: [string, number, string][] = [];
@@ -113,7 +113,7 @@ export async function readSparql(client: Client, reads: SparqlRead[], opt: {
     if (!r.info) throw new AnalysisError(`${t.name} のレイヤーの情報を読めない: ${r.problem}`);
     opt.progress?.(t);
     const got: string[] = [];
-    const fields = r.pick.fields ? new Set([...r.pick.fields, opt.also?.(t) ?? ""].filter(Boolean).map(fold)) : null;
+    const fields = r.pick.fields ? new Set([...r.pick.fields, ...(opt.also?.(t) ?? [])].map(fold)) : null;
     const { columns, rows } = await readEsri(client, t, r.condition ?? opt.conditions?.[t.name] ?? "", {
       fields, limit: opt.limit, cancelled: opt.cancelled, cacheMinutes: opt.cacheMinutes ?? 0, notes: got,
     });

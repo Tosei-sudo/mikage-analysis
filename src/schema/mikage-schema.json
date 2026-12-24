@@ -72,6 +72,13 @@
      "type": "TEXT",
      "role": "securityLevel",
      "length": 64
+    },
+    {
+     "name": "SECURITY_CATEGORY",
+     "alias": "情報の種類",
+     "type": "TEXT",
+     "role": "securityCategory",
+     "length": 255
     }
    ]
   },
@@ -222,6 +229,20 @@
      "alias": "衛星システム",
      "type": "TEXT",
      "role": "system",
+     "length": 255
+    },
+    {
+     "name": "SECURITY_LEVEL",
+     "alias": "機密区分",
+     "type": "TEXT",
+     "role": "securityLevel",
+     "length": 64
+    },
+    {
+     "name": "SECURITY_CATEGORY",
+     "alias": "情報の種類",
+     "type": "TEXT",
+     "role": "securityCategory",
      "length": 255
     }
    ]
@@ -1133,6 +1154,13 @@
      "type": "TEXT",
      "role": "securityLevel",
      "length": 64
+    },
+    {
+     "name": "SECURITY_CATEGORY",
+     "alias": "情報の種類",
+     "type": "TEXT",
+     "role": "securityCategory",
+     "length": 255
     }
    ]
   },
@@ -1262,6 +1290,13 @@
      "type": "TEXT",
      "role": "securityLevel",
      "length": 64
+    },
+    {
+     "name": "SECURITY_CATEGORY",
+     "alias": "情報の種類",
+     "type": "TEXT",
+     "role": "securityCategory",
+     "length": 255
     }
    ]
   },
@@ -1659,6 +1694,13 @@
      "type": "TEXT",
      "role": "securityLevel",
      "length": 64
+    },
+    {
+     "name": "SECURITY_CATEGORY",
+     "alias": "情報の種類",
+     "type": "TEXT",
+     "role": "securityCategory",
+     "length": 255
     }
    ]
   },
@@ -1776,6 +1818,13 @@
      "type": "TEXT",
      "role": "securityLevel",
      "length": 64
+    },
+    {
+     "name": "SECURITY_CATEGORY",
+     "alias": "情報の種類",
+     "type": "TEXT",
+     "role": "securityCategory",
+     "length": 255
     }
    ]
   },
@@ -1896,6 +1945,13 @@
      "type": "TEXT",
      "role": "securityLevel",
      "length": 64
+    },
+    {
+     "name": "SECURITY_CATEGORY",
+     "alias": "情報の種類",
+     "type": "TEXT",
+     "role": "securityCategory",
+     "length": 255
     }
    ]
   },
@@ -3550,6 +3606,13 @@
      "type": "TEXT",
      "role": "securityLevel",
      "length": 64
+    },
+    {
+     "name": "SECURITY_CATEGORY",
+     "alias": "情報の種類",
+     "type": "TEXT",
+     "role": "securityCategory",
+     "length": 255
     }
    ]
   },

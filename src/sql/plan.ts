@@ -16,14 +16,14 @@
 //    その値をキー・比べる値に。順は、ほかの値を待っても減らない表から、どれも減るなら今のキーで行の少ない表から（pick）
 // 4. 同じ表を何度も使うなら、使い方ごと（Leg）の条件を OR で 1 度に読むか、使い方ごとに読んで OBJECTID で合わせるか、要求の少ないほう
 // 5. 答えは数分覚えておく（cache.ts）
-// 機密区分の列は、読んだ値を区分の名前に読み替えるので（core/classification.ts の rowLabel）、条件もキーも送らない
+// 機密区分の列は、読んだ値を区分の名前に読み替えるので（core/classification.ts の rowSays）、条件もキーも送らない
 // 直すときは MIKAGE の core/analysis_condition.py・analysis_tree.py・analysis_plan.py も同じに（あちらに NOW() の関数はない）
 import { aoiBoxes, aoiMark, aoiWords, checkAoi, kmOf, located, mergeBoxes } from "./aoi";
 import * as cache from "./cache";
 import { NUMBER, type Node, columnsOf, each, mapOperands, operands, simplify, treeSql } from "./condition";
 import { AnalysisError, Column, Database, RESULT_LIMIT, type Result, checkSingle, plain, sqlMessage, sqlite, withAuthorizer, readingOnly } from "./engine";
 import { CHUNK, Client, EsriFailure, LayerInfo, Table, esriColumns, ownCondition, readEsri, shapeColumn } from "./esri-read";
-import { rowLabel } from "../core/classification";
+import { rowSays } from "../core/classification";
 import { SHAPE, asciiUpper, fold, is, quoteName, sqlQuote, tokName, tokens } from "./text";
 import { type Kept, type Key, type Part, type Plan, WHY_PARSE, planOf } from "./tree";
 import { workTable } from "../work/store";
@@ -159,13 +159,14 @@ function kindOf(fieldType: string): "number" | "text" | "date" | null {
   return null;
 }
 
-/** 機密区分の列の型の代わり（名前に読み替えて読むので、サーバーの値とは比べられない: kindOf は null）。 */
+/** 機密区分・情報の種類の列の型の代わり（名前に読み替えて読む・対比表で作るので、サーバーの値とは比べられない: kindOf は null）。 */
 const LEVEL = "mikageSecurityLevel";
 
-/** レイヤーの属性: 小文字の名前 → [名前, 型]。level: 名前に読み替えて読む機密区分の列（小文字）。 */
-export function fieldsOf(infoFields: Record<string, any>[], level = ""): Map<string, [string, string]> {
-  return new Map(infoFields.filter((f) => f && typeof f.name === "string")
-    .map((f) => [f.name.toLowerCase(), [f.name, level && f.name.toLowerCase() === level ? LEVEL : String(f.type ?? "")]]));
+/** レイヤーの属性: 小文字の名前 → [名前, 型]。levels: 名前に読み替えて読む・作る機密区分の列（小文字）。 */
+export function fieldsOf(infoFields: Record<string, any>[], levels: Iterable<string> = []): Map<string, [string, string]> {
+  const out = new Map<string, [string, string]>(infoFields.filter((f) => f && typeof f.name === "string").map((f) => [f.name.toLowerCase(), [f.name, String(f.type ?? "")]]));
+  for (const name of levels) out.set(name, [out.get(name)?.[0] ?? name.toUpperCase(), LEVEL]);
+  return out;
 }
 
 const pad = (n: number, w = 2) => String(n).padStart(w, "0");
@@ -529,8 +530,8 @@ export interface PrepareOptions {
   clock?: boolean;
   /** 件数を聞く前に、送る条件（pushed）を足す（ダッシュボード: 期間・直近 90 日。sql/narrow.ts）。 */
   narrow?: (plan: Plan | null, reads: TableRead[]) => void;
-  /** 表ごとに、SQL に出なくても読む列（1 件ごとの機密区分。なければ ""）。 */
-  also?: (t: Table) => string;
+  /** 表ごとに、SQL に出なくても読む列（1 件ごとの機密区分と情報の種類）。 */
+  also?: (t: Table) => string[];
 }
 
 const oneLeg = (uses: string[], keys: Key[] = [], late: Part[] = []): Leg => ({ uses, pushed: [], late, keys, count: null });
@@ -678,7 +679,7 @@ export async function prepareReads(client: Client, prepared: [Table, LocalReader
       r.problem = (e as Error).message; // 前と同じに読む（readEsri が理由を言う）
       return;
     }
-    r.fields = fieldsOf(r.info.fields, rowLabel(r.table)?.column);
+    r.fields = fieldsOf(r.info.fields, rowSays(r.table)?.columns.keys());
     r.columns = esriColumns(r.table, r.info.fields);
     if (r.info.geometryType && opt.shape && !r.columns.some((c) => c.name.toUpperCase() === SHAPE)) {
       r.columns.push(shapeColumn());
@@ -734,10 +735,10 @@ export async function prepareReads(client: Client, prepared: [Table, LocalReader
     }
     if (plan) push(plan, r, rowid, values, usable);
     // SQL に出なくても読む列（1 件ごとの機密区分）
-    const also = fold(opt.also?.(r.table) ?? "");
-    if (also && r.wanted && names.has(also)) {
-      r.wanted = new Set([...r.wanted, also]);
-      r.blank.delete(also);
+    const also = (opt.also?.(r.table) ?? []).map(fold).filter((c) => names.has(c));
+    if (also.length && r.wanted) {
+      r.wanted = new Set([...r.wanted, ...also]);
+      for (const c of also) r.blank.delete(c);
     }
   }
   opt.narrow?.(plan, reads);

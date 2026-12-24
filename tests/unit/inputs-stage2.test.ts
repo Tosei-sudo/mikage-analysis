@@ -47,9 +47,9 @@ describe("入力の部品（2 段目）", () => {
       .toMatchObject({ label: "東京湾", layer: REQ.url, time: expect.any(Number) });
     expect(linkItems([{ id: "I-9", row: { IMAGE_ID: "I-9", ACQUIRED_AT: 5 } }], CAT, "image")[0]).toEqual({ type: "image", id: "I-9", label: "I-9", time: 5, layer: CAT.url });
     // 1 件ごとの機密区分のある行は、その区分も（その表の行のときだけ。空なら送らない）
-    const marked = { ...OBS, roles: { ...OBS.roles, securityLevel: "SECURITY_LEVEL" } };
-    const levels = [{ id: "O-1", row: { ...rows[0].row, SECURITY_LEVEL: "機密性3" } }, { id: "O-2", row: { ...rows[1].row, SECURITY_LEVEL: null } }];
-    expect(linkItems(levels, marked, "observation").map((x) => x.level)).toEqual(["機密性3", undefined]);
+    const marked = { ...OBS, roles: { ...OBS.roles, securityLevel: "SECURITY_LEVEL", securityCategory: "SECURITY_CATEGORY" } };
+    const levels = [{ id: "O-1", row: { ...rows[0].row, SECURITY_LEVEL: "機密性3", SECURITY_CATEGORY: "営業情報・技術情報" } }, { id: "O-2", row: { ...rows[1].row, SECURITY_LEVEL: null } }];
+    expect(linkItems(levels, marked, "observation").map((x) => x.level)).toEqual(["機密性3//営業情報・技術情報", undefined]);
     expect(linkItems(levels, marked, "image").map((x) => x.level)).toEqual([undefined, undefined]);
   });
 });
