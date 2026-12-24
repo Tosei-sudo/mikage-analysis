@@ -112,7 +112,22 @@ export const LOCAL_TABLES: { name: string; title: string; columns: Column[] }[] 
   { name: "LINKS", title: "ネットワーク図の線（つながり）", columns: [col("FROM_ID"), col("FROM_KIND"), col("TO_ID"), col("TO_KIND"), col("RELATION"), col("N", "INTEGER")] },
 ];
 
+/** ほかの画面が読んだ行の表（ログ分析の LOGS。その画面が読んだときに入れる。src/logs/table.ts）。 */
+export interface PageTable {
+  name: string;
+  title: string;
+  columns: Column[];
+  rows: () => unknown[][];
+  /** 出ている行の表と機密区分。 */
+  used: () => Used;
+}
+export const pageTables = signal<PageTable[]>([]);
+/** このページの中の表すべて。 */
+export const localTables = (): { name: string; title: string; columns: Column[] }[] => [...LOCAL_TABLES, ...pageTables.value];
+
 function localReader(name: string): LocalReader {
+  const page = pageTables.peek().find((t) => t.name === name);
+  if (page) return { columns: page.columns, read: () => ({ columns: page.columns, rows: page.rows() }) };
   const spec = LOCAL_TABLES.find((t) => t.name === name)!;
   return {
     columns: spec.columns,
@@ -148,21 +163,23 @@ export function tablesIn(language: "sql" | "sparql", text: string): Table[] {
   }
 }
 
-/** 読んだ表と機密区分（ネットワーク図の点と線は、図に読んだ表。SAT_REACH は衛星カタログも）。 */
+/** 読んだ表と機密区分（ネットワーク図の点と線は、図に読んだ表。ほかの画面の行の表は、その行の表。SAT_REACH は衛星カタログも）。 */
 const usedIn = (text: string, reads: { table: Table; columns: Column[]; rows: unknown[][] }[]): Used => {
+  const page = (t: Table) => (t.url ? undefined : pageTables.peek().find((x) => x.name === t.name));
   const local = (t: Table) => !t.url && LOCAL_TABLES.some((x) => x.name === t.name);
-  return usedAll([usedOf(reads.filter((r) => !local(r.table))), ...(reads.some((r) => local(r.table)) ? [graphUsed()] : []), usesReach(text) ? satelliteUsed.peek() : null]);
+  return usedAll([usedOf(reads.filter((r) => !local(r.table) && !page(r.table))), ...(reads.some((r) => local(r.table)) ? [graphUsed()] : []), ...reads.map((r) => page(r.table)?.used()),
+    usesReach(text) ? satelliteUsed.peek() : null]);
 };
 
 const localTable = (name: string): Table => {
-  const spec = LOCAL_TABLES.find((t) => t.name === name)!;
+  const spec = localTables().find((t) => t.name === name)!;
   return { name, title: spec.title, kind: "", url: "", where: null, roles: {}, spatial: false, columns: spec.columns };
 };
 
 // ---- 実行 --------------------------------------------------------------------------------------
 
 function prepared(text: string): [Table, LocalReader | null][] {
-  const names = [...tables.value.map((t) => t.name), ...LOCAL_TABLES.map((t) => t.name)];
+  const names = [...tables.value.map((t) => t.name), ...localTables().map((t) => t.name)];
   const used = referenced(text, names);
   return used.map((n) => {
     const t = tables.value.find((x) => x.name === n);

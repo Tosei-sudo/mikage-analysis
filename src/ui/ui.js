@@ -227,6 +227,7 @@ export function takeMikage(m) {
   setZone(m.timeZone);
   takeSettings(m);
   G.etlOn.value = mikage.etl;
+  G.logsOn.value = mikage.logs;
   G.fromMikage.value = true;
   showSignState();
 }

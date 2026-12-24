@@ -18,6 +18,7 @@ export const ACTIONS = {
   "web-impact": "影響範囲",
   "web-work": "作業データ",
   "web-note": "分析ノート",
+  "web-log": "ログ分析",
   "web-text": "文（引き継ぎメモ・値・リンクなど）",
   "web-etl": "空間 ETL の組み立て",
   "web-icons": "アイコンの設定",

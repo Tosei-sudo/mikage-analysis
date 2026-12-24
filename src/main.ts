@@ -15,9 +15,11 @@ import * as an from "./ui/map/analysis";
 import * as notes from "./ui/sql/Side";
 import * as sparqlEngine from "./sparql/engine";
 import { currentView, views, type View } from "./ui/views";
-import { etlOn, etlShown, feedShown } from "./ui/graph/state";
+import { etlOn, etlShown, feedShown, logsOn, logsShown } from "./ui/graph/state";
 import { etlShown as etlStarted } from "./etl/EtlView";
 import * as etl from "./etl/state";
+import { logsShown as logsStarted } from "./logs/LogsView";
+import * as logs from "./logs/state";
 import { work } from "./work/store";
 import { mikage, mikageSettings, servedByMikage } from "./core/mikage";
 import { watchLink } from "./core/link";
@@ -41,22 +43,28 @@ import { open3d } from "./dash/Map3dBody";
 
 setupClouds();
 
-/** 画面を切り替える（ネットワーク図・SQL・地図・新着画像・ダッシュボード）。 */
+/** 画面を切り替える（ネットワーク図・SQL・地図・新着画像・ダッシュボード・空間 ETL・ログ分析）。 */
 export function showView(view: View): void {
   if (view === "feed" && !servedByMikage()) return;
   if (view === "etl" && !etlOn.peek()) return;
+  if (view === "logs" && !logsOn.peek()) return;
   // 空間 ETL は MIKAGE が窓口を持つときだけ（mikage/config の etl）。はじめて出すときに作り、接続・フォルダを聞く。
   if (view === "etl") {
     etlShown.value = true;
     etlStarted();
   }
+  // ログ分析は担当「管理者」だけ（mikage/config の logs）。はじめて出すときに作り、今日のログを読む。
+  if (view === "logs") {
+    logsShown.value = true;
+    logsStarted();
+  }
   // 新着画像は MIKAGE から開いたときだけ（MIKAGE が検索し、開く）。はじめて出すときに作る。
   if (view === "feed") feedShown.value = true;
   currentView.value = view;
   feed.active.value = view === "feed";
-  // アドレスの #: 新着画像は #feed、空間 ETL は #etl、ダッシュボードは #dashboard/<ID>（ほかの画面では外す）
-  const own = view === "feed" ? "#feed" : view === "etl" ? "#etl" : view === "dashboard" ? null : "";
-  if (own !== null && location.hash !== own && (own || location.hash === "#feed" || location.hash === "#etl" || location.hash.startsWith("#dashboard"))) {
+  // アドレスの #: 新着画像は #feed、空間 ETL は #etl、ログ分析は #logs、ダッシュボードは #dashboard/<ID>（ほかの画面では外す）
+  const own = view === "feed" ? "#feed" : view === "etl" ? "#etl" : view === "logs" ? "#logs" : view === "dashboard" ? null : "";
+  if (own !== null && location.hash !== own && (own || location.hash === "#feed" || location.hash === "#etl" || location.hash === "#logs" || location.hash.startsWith("#dashboard"))) {
     history.replaceState(null, "", own || location.pathname + location.search);
   }
 }
@@ -73,7 +81,7 @@ window.addEventListener("mikage:config", () => { sql.configChanged(); map.config
 map.configChanged();
 createRoot(document.getElementById("app")!).render(createElement(App));
 start();
-(window as unknown as { __analysis: unknown }).__analysis = { S, sql, map, mapCtl, an, notes, work, showView, sparqlEngine, mikage, graph, graphData, layout, feed, zone, dash, chart: { markAt, typesAt }, etl, daily, forceGl, followExtent, open3d };
+(window as unknown as { __analysis: unknown }).__analysis = { S, sql, map, mapCtl, an, notes, work, showView, sparqlEngine, mikage, graph, graphData, layout, feed, zone, dash, chart: { markAt, typesAt }, etl, logs, daily, forceGl, followExtent, open3d };
 // 新着画像（MIKAGE の「画像 ▸ 新着画像（ブラウザ）」は #feed で開く）
 if (servedByMikage()) {
   if (location.hash === "#feed") showView("feed");
@@ -107,15 +115,16 @@ window.addEventListener("mikage:config", () => {
   void dash.open(want.id, want.values);
 });
 if (dashWanted || location.hash === "#dashboard") showView("dashboard");
-// MIKAGE から開いたとき（127.0.0.1）は、MIKAGE の設定ファイルですぐ開く。空間 ETL（#etl）は MIKAGE の答え（etl）を待ってから。
+// MIKAGE から開いたとき（127.0.0.1）は、MIKAGE の設定ファイルですぐ開く。空間 ETL（#etl）・ログ分析（#logs）は MIKAGE の答え（etl・logs）を待ってから。
 // そのあとは MIKAGE とのつながりを見て、QGIS を起動し直したら自動でつなぎ直す（core/link.ts）。
+const showFromHash = () => { if (location.hash === "#etl") showView("etl"); else if (location.hash === "#logs") showView("logs"); };
 async function startWithMikage(): Promise<void> {
   if (!servedByMikage()) return;
   const m = await mikageSettings();
-  if (m) void openFromMikage(m).then(() => { if (location.hash === "#etl") showView("etl"); });
+  if (m) void openFromMikage(m).then(showFromHash);
   watchLink({ settled: () => Boolean(S.cfg), back: reconnect, version: __MIKAGE_ANALYSIS_VERSION__ });
 }
 void startWithMikage();
 watchEditing();
 watchVersion();
-window.addEventListener("hashchange", () => { if (location.hash === "#etl") showView("etl"); });
+window.addEventListener("hashchange", showFromHash);

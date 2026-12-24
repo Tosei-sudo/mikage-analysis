@@ -26,8 +26,8 @@ export function uniqueName(base: string, taken: Set<string>): string {
 
 const titles = SCHEMA.tables as Record<string, { title: string }>;
 
-/** このページの表の名前（state.ts の LOCAL_TABLES。analysisTables の表はこの名前にしない）。 */
-const LOCAL_NAMES = ["RECORDS", "LINKS"];
+/** このページの表の名前（ui/sql/state.ts の LOCAL_TABLES と、ログ分析の LOGS。analysisTables の表はこの名前にしない）。 */
+const LOCAL_NAMES = ["RECORDS", "LINKS", "LOGS"];
 
 /** 設定ファイルのすべての Esri の表（MIKAGE の表の定義の順）と、そのあとに analysisTables の表（ビューなど）。 */
 export function sqlTables(srcs: Map<string, Source[]>, extra: ExtraSource[] = []): Table[] {
