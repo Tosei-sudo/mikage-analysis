@@ -131,7 +131,7 @@ export function MergeDialog({ body }: { body: Body }) {
         </DialogHeader>
         <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-1">
           {j.note ? <Notice tone="warn">{j.note}</Notice> : null}
-          {over ? <Notice tone="bad">{over}。編集に戻って減らすか、自分の版を別のダッシュボードとして保存</Notice> : null}
+          {over ? <Notice quiet tone="bad">{over}。編集に戻って減らすか、自分の版を別のダッシュボードとして保存</Notice> : null}
           {kept.length ? (
             <section className="flex flex-col gap-1.5" aria-label="両方を残す変更">
               <Heading n={kept.length}>両方を残す変更</Heading>

@@ -3,6 +3,7 @@
 import { effect } from "@preact/signals-react";
 import { status } from "../core/esri.js";
 import { mikage } from "../core/mikage";
+import { shown } from "../core/web-log";
 import { setSkySteps } from "../icons/sky";
 import { forgetClouds, onCloudsRead, setCloudOpener } from "../orbit/cloud-point";
 import { askGfs } from "../orbit/gfs";
@@ -47,7 +48,10 @@ export function setupClouds(): void {
   window.addEventListener("mikage:config", forgetClouds);
   let said = "";
   onCloudsRead((problem) => {
-    if (problem && problem !== said) status(`雲量の予報の取得に失敗: ${problem}`, "warn");
+    if (problem && problem !== said) {
+      status(`雲量の予報の取得に失敗: ${problem}`, "warn");
+      shown(`雲量の予報の取得に失敗: ${problem}`);
+    }
     said = problem;
     st.cloudsRead();
   });

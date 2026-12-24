@@ -74,6 +74,8 @@ export interface Client {
   tokenOf(url: string): string;
   /** 開いている作業データを使わず、サーバーに聞く（「最新にする」・作業データの保存）。 */
   ignoreWork?: boolean;
+  /** 失敗した問いを、ほかの読み方でやり直すとき（失敗として監査ログに残さない）。 */
+  again?(url: string, error: unknown): void;
 }
 
 export type Feature = { attributes?: Record<string, any>; geometry?: any };
@@ -396,6 +398,7 @@ export async function readEsri(client: Client, table: Table, where: string, opt:
     } catch (e) {
       if (e instanceof EsriFailure && e.fatal) throw e;
       if (!(pushed.length || opt.key || columns.length < full.length) || opt.cancelled?.()) throw e;
+      client.again?.(table.url, e);
       columns = full;
       features = await esriFeatures(client, table, info, clauses, null, drawn, limit, opt.cancelled, null, opt.cacheMinutes ?? 0, notes);
       notes.push("fallback");

@@ -1,6 +1,6 @@
 // 空間 ETL の MIKAGE の窓口（MIKAGE の mikage/etl/<what>。QGIS_SKYWATCH の core/spatial_etl_jobs.py、取り決めは docs/spatial-etl.md）。
 // MIKAGE が設定ファイルの ArcGIS Pro の Python で実行部を動かす（試し実行・一覧・.sd 作り）。MIKAGE が書くことはない（試しだけ）。
-import { MIKAGE_GONE, windowFetch, windowJson } from "../core/mikage";
+import { MIKAGE_GONE, refusals, windowFetch, windowJson } from "../core/mikage";
 import type { FieldInfo, Pipeline, Problem } from "./model";
 
 /** 窓口が断ったとき（MIKAGE の理由のまま。組み立ての問題なら problems も）。 */
@@ -30,6 +30,7 @@ async function post<T>(what: string, body: unknown): Promise<T> {
   }
   const refused = v as { error?: { message?: string }; problems?: Problem[] } | null;
   const message = refused?.error?.message ?? "";
+  refusals.add(message);
   // 窓口のない MIKAGE
   if (res.status === 404) throw new EtlError(message && message !== "ない" ? message : MIKAGE_GONE);
   const e = new EtlError(message || (res.status === 400 ? "組み立てに直すところがある" : `MIKAGE から応答なし（${res.status}）`));

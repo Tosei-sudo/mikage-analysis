@@ -45,6 +45,11 @@ export type Side = "mikage" | "server";
 export interface Line {
   key: string;
   side: Side;
+  /** 統合データ分析（ブラウザ）のエラー・操作と、その頼みで MIKAGE がしたこと（監査ログの detail.page）。 */
+  web: boolean;
+  /** そのとき出していた画面と、知らせを出したパネル（ページのエラーだけ）。 */
+  screen: string;
+  panels: string[];
   /** この PC の時計に直した時刻と、ログに書かれた時刻（ミリ秒）。 */
   at: number;
   raw: number;
@@ -151,18 +156,24 @@ function refusedOf(value: unknown): Refused[] {
   return value.map((v) => ({ id: record(v).id, columns: numbers(record(v).columns), chars: numbers(record(v).chars), why: str(record(v).why) }));
 }
 
+/** ページが知らせた操作（公開・計算）: ArcGIS への保存ではない。 */
+export const isWebAction = (action: string): boolean => action.startsWith("web-");
+
 export function auditLine(r: AuditRow, key: string): Line {
   const detail = record(r.detail);
+  // ページがあとで知らせたもの: 行の時刻は MIKAGE が書いたとき、detail.at がそのことの起きたとき
+  const told = Date.parse(str(detail.at));
+  const at = Number.isFinite(told) ? told : r.ms;
   const text = str(r.error);
   const url = str(r.target);
   const result = str(r.result) || "ok";
   const place = serviceIn(`${url} ${text}`);
   const failed = result === "error" || result === "failed" || result === "partial";
   return {
-    key, side: "mikage", at: r.ms, raw: r.ms, sure: true,
+    key, side: "mikage", at, raw: at, sure: true, web: Boolean(detail.page), screen: str(detail.screen), panels: Array.isArray(detail.panels) ? detail.panels.map(str) : [],
     level: r.kind === "error" ? (detail.level === "warning" ? "warn" : "error") : failed ? "error" : "info",
     from: str(r.computer), user: str(r.user), ...place, host: place.service ? hostIn(`${url} ${text}`) : "", url, kind: str(r.kind), action: str(r.action), result, text,
-    code: str(detail.code) || codeIn(text), rows: failed ? num(detail.failed) ?? num(r.count) ?? (r.kind === "edit" ? 1 : 0) : num(r.count) ?? 0,
+    code: str(detail.code) || codeIn(text), rows: failed ? num(detail.failed) ?? num(r.count) ?? (r.kind === "edit" && !isWebAction(str(r.action)) ? 1 : 0) : num(r.count) ?? 0,
     ms: num(detail.ms), refused: r.kind === "edit" ? refusedOf(detail.refused) : [], refusedCut: num(detail.refusedCut) ?? 0,
     repeated: num(detail.repeated) ?? 0, trace: str(detail.traceback), session: str(r.session), request: "",
   };
@@ -173,7 +184,7 @@ const LEVELS: Record<string, Level> = { SEVERE: "error", ERROR: "error", WARNING
 export function serverLine(r: ServerRow, key: string): Line {
   const inText = serviceIn(r.message);
   return {
-    key, side: "server", at: r.ms, raw: r.ms, sure: true, level: LEVELS[r.level.toUpperCase()] ?? "info", from: str(r.machine), user: str(r.user), host: "",
+    key, side: "server", web: false, screen: "", panels: [], at: r.ms, raw: r.ms, sure: true, level: LEVELS[r.level.toUpperCase()] ?? "info", from: str(r.machine), user: str(r.user), host: "",
     service: serviceOfSource(str(r.source)) || inText.service, layer: inText.layer, url: "", kind: str(r.source), action: str(r.method), result: "", text: r.message,
     code: str(r.code), rows: 0, ms: r.elapsed ?? null, refused: [], refusedCut: 0, repeated: 0, trace: "", session: "", request: str(r.request),
   };

@@ -24,7 +24,7 @@ import * as st from "./state";
 import { LOG_COLUMNS, logRow } from "./rows";
 import { LOG_SQL, logTable } from "./table";
 import { VersionsView } from "./VersionsView";
-import { LEVEL_WORD, badgeOf, candidateText, candidatesOf, detailText, exact, short, sideWord, spanText, whatOf } from "./words";
+import { LEVEL_WORD, badgeOf, candidateText, candidatesOf, detailText, exact, placeWord, short, sideWord, spanText, whatOf } from "./words";
 
 let started = false;
 /** はじめてタブを出したとき: 何が読めるかを MIKAGE に聞き、今日のログを読む。 */
@@ -184,6 +184,7 @@ function Files() {
 function Situation() {
   const lines = st.built.value.lines;
   const server = useMemo(() => lines.filter((l) => l.side === "server").length, [lines]);
+  const web = useMemo(() => lines.filter((l) => l.web).length, [lines]);
   const unsure = useMemo(() => lines.filter((l) => !l.sure).length, [lines]);
   const ahead = Object.entries(st.ahead.value);
   const read = st.read.value;
@@ -192,7 +193,7 @@ function Situation() {
     <div className="flex flex-col gap-1.5 border-b px-3 py-1.5 text-xs">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground" role="status" aria-label="読み取りの様子">
         {st.loading.value ? <span className="inline-flex items-center gap-1.5"><Spinner className="size-3" />{st.loading.value}</span> : null}
-        <span>MIKAGE {many(lines.length - server)} 行・ArcGIS Server {many(server)} 行{read ? `（${timeText(read.from)} 〜 ${timeText(read.to)}）` : ""}</span>
+        <span title="Web: 統合データ分析（ブラウザ）のエラーと操作">MIKAGE {many(lines.length - server)} 行{web ? `（うち Web ${many(web)} 行）` : ""}・ArcGIS Server {many(server)} 行{read ? `（${timeText(read.from)} 〜 ${timeText(read.to)}）` : ""}</span>
         {ahead.length ? <span title="サーバーの応答の時刻（Date）とこの PC の時計の差">時計の差: {ahead.map(([h, s]) => `${ahead.length > 1 ? `${h} は` : "サーバーが"} ${secondsText(s)}`).join("、")}<b className="ml-1 font-semibold text-success">（補正して並べ替え済み）</b></span> : null}
         {unsure ? <span className="text-warning">時計の差が不明で未補正: {many(unsure)} 行</span> : null}
       </div>
@@ -262,11 +263,11 @@ function textOf(l: Line, table: string): string {
   const more = l.repeated ? `（ほか ${many(l.repeated)} 回）` : "";
   // 表のない行（開いた画像・書いたファイルなど）は、その対象
   const target = table || (l.url && !/^https?:/.test(l.url) ? l.url : "");
-  return [`${what}${count}${more}`, target, l.text].filter(Boolean).join(" ｜ ");
+  return [`${what}${count}${more}`, target, l.text, placeWord(l)].filter(Boolean).join(" ｜ ");
 }
 const matches = (l: Line, words: string[], b: Built): boolean => {
   if (!words.length) return true;
-  const all = [l.text, l.user, l.from, l.service, l.url, l.code, whatOf(l), b.failures.get(l.key)?.table ?? "", b.failures.get(l.key)?.cause.title ?? ""].join("\n").toLowerCase();
+  const all = [l.text, l.user, l.from, l.service, l.url, l.code, sideWord(l), placeWord(l), whatOf(l), b.failures.get(l.key)?.table ?? "", b.failures.get(l.key)?.cause.title ?? ""].join("\n").toLowerCase();
   return words.every((w) => all.includes(w));
 };
 
@@ -334,7 +335,7 @@ function Timeline() {
         </table>
       </div>
       <div className="mt-1 flex flex-wrap gap-x-4 text-xs text-muted-foreground">
-        {([["bg-surface", "MIKAGE の監査ログ"], ["bg-warning/10", "ArcGIS Server のログ"], ["bg-destructive/15", "選んだ失敗と、対応する行"]] as const).map(([c, t]) => (
+        {([["bg-surface", "MIKAGE の監査ログ（Web は統合データ分析のブラウザ）"], ["bg-warning/10", "ArcGIS Server のログ"], ["bg-destructive/15", "選んだ失敗と、対応する行"]] as const).map(([c, t]) => (
           <span key={t} className="inline-flex items-center gap-1.5"><span className={cn("inline-block h-3 w-5 rounded-[2px] border", c)} />{t}</span>
         ))}
       </div>
@@ -383,7 +384,9 @@ function Detail() {
         <dl className="mt-2 grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-xs [&_dd]:break-words [&_dt]:text-muted-foreground">
           <dt>時刻</dt><dd className="tabular-nums">{exact(l.at)}{l.sure ? "" : "（時計の差が不明で未補正）"}</dd>
           <dt>人</dt><dd>{l.user || "不明"}（{l.from || "不明"}）</dd>
-          <dt>操作</dt><dd>{whatOf(l)}{l.rows ? ` ${many(l.rows)} 件` : ""}{l.ms !== null ? `・${(l.ms / 1000).toFixed(2)} 秒` : ""}</dd>
+          <dt>操作</dt><dd>{l.web ? "Web・" : ""}{whatOf(l)}{l.rows ? ` ${many(l.rows)} 件` : ""}{l.ms !== null ? `・${(l.ms / 1000).toFixed(2)} 秒` : ""}</dd>
+          {l.screen ? <><dt>画面</dt><dd>{l.screen}</dd></> : null}
+          {l.panels.length ? <><dt>パネル</dt><dd>{l.panels.join("、")}</dd></> : null}
           <dt>表</dt><dd title={l.url}>{f.table || "不明"}</dd>
         </dl>
       </Section>

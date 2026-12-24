@@ -1,7 +1,7 @@
 // ダッシュボードの窓口。MIKAGE から開いたときは MIKAGE（mikage/dashboards/…。QGIS_SKYWATCH の mikage/core/dashboards.py）が
 // 表 TBL_DASHBOARD を読み書きする（このツールは ArcGIS へ query しか送らない）。
 // 設定ファイルを開いて使うときは、共有のダッシュボードを query で読んで見るだけ。
-import { MIKAGE_GONE, canShowOnMap, servedByMikage } from "../core/mikage";
+import { MIKAGE_GONE, canShowOnMap, refusals, servedByMikage } from "../core/mikage";
 import { esri } from "../core/esri.js";
 import { S } from "../core/data.js";
 import { type DashItem, type Layout, parseLayout } from "./model";
@@ -60,6 +60,7 @@ async function call<T>(path: string, body?: unknown, keepalive = false): Promise
     value = JSON.parse(text);
   } catch { /* JSON 以外の答え */ }
   const { message, id } = (value as { error?: { message?: string; id?: string } } | null)?.error ?? {};
+  if (!res.ok && message) refusals.add(message);
   if (res.status === 404) throw new DashError(message && message !== "ない" ? message : MIKAGE_GONE);
   if (!res.ok) throw new DashError(message || `MIKAGE から応答なし（${res.status}）`, id);
   return value as T;

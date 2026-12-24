@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Note } from "@/components/app";
+import { Note, Problem } from "@/components/app";
 import type { LedgerBuilding } from "../b3d/scene";
 import { isDark } from "../core/dark";
 import { useLook } from "../core/look";
@@ -208,7 +208,7 @@ export function Map3dBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
             : notes.buildings ? <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center"><Note className="buildingNote rounded bg-card/90 px-2 py-0.5">{notes.buildings}</Note></div> : null}
       </div>
       <MapNotes p={p} m={m} base={notes.base} />
-      {notes.dem ? <Note className="demProblem pt-1 text-destructive">{notes.dem}</Note> : null}
+      {notes.dem ? <Problem className="demProblem pt-1">{notes.dem}</Problem> : null}
       {drawn.notes.map((t) => <Note key={t} className="layerNote pt-1">{t}</Note>)}
     </div>
   );

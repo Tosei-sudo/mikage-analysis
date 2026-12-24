@@ -74,7 +74,7 @@ function NodeSettings({ n }: { n: EtlNode }) {
       <Text label="部品の名前" value={n.label ?? ""} placeholder={KINDS[n.kind].label} onCommit={(v) => set({ label: v.trim() || undefined })}
         className="mb-1 font-semibold" />
       {probs.length ? (
-        <Notice tone={probs.some((x) => x.level !== "warn") ? "bad" : "warn"} className="my-1">{probs.map((x) => x.message).join("\n")}</Notice>
+        <Notice quiet tone={probs.some((x) => x.level !== "warn") ? "bad" : "warn"} className="my-1">{probs.map((x) => x.message).join("\n")}</Notice>
       ) : null}
       {a?.error ? <Notice tone="bad" className="my-1">{a.error}</Notice> : null}
       <KindSettings n={n} set={set} params={params} />

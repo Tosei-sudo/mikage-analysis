@@ -17,7 +17,7 @@ import { ScanIcon } from "lucide-react"; // 地図の範囲で絞り込み
 import { WaypointsIcon } from "lucide-react"; // 影響範囲
 import { addQuicklook } from "./quicklook";
 import { cn } from "@/lib/utils";
-import { Bar, Note, Notice } from "@/components/app";
+import { Bar, Note, Notice, Problem } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -339,7 +339,7 @@ function PanelBody({ p, docked = "" }: { p: Panel; docked?: "" | "top" | "side" 
   return (
     <div className="flex h-full min-h-0 flex-col">
       {r.state === "error" ? <Notice tone="bad" className="mb-1">{r.error}</Notice> : null}
-      {r.scriptError ? <Note className="pb-1 text-destructive">{r.scriptError}</Note> : null}
+      {r.scriptError ? <Problem className="pb-1">{r.scriptError}</Problem> : null}
       <Compared p={p} a={a} r={r} />
       {a.cut ? <Note className="pt-1">結果が多いため一部のみ</Note> : null}
       {recent ? <RecentOnly label={recent} onWhole={() => st.readWholePanel(p.id)} /> : null}

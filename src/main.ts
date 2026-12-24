@@ -15,15 +15,17 @@ import * as mapCtl from "./ui/map/ctl";
 import * as an from "./ui/map/analysis";
 import * as notes from "./ui/sql/Side";
 import * as sparqlEngine from "./sparql/engine";
-import { currentView, views, type View } from "./ui/views";
+import { VIEW_LABEL, currentView, views, type View } from "./ui/views";
 import { etlOn, etlShown, feedShown, logsOn, logsShown } from "./ui/graph/state";
 import { etlShown as etlStarted } from "./etl/EtlView";
 import * as etl from "./etl/state";
 import { logsShown as logsStarted } from "./logs/LogsView";
 import * as logs from "./logs/state";
 import { work } from "./work/store";
+import { layerKey } from "./core/direct";
 import { mikage, mikageSettings, servedByMikage } from "./core/mikage";
 import { watchLink } from "./core/link";
+import * as webLog from "./core/web-log";
 import { watchEditing } from "./dash/together";
 import { watchVersion } from "./dash/watch";
 import { reconnect } from "./ui/reconnect";
@@ -43,6 +45,14 @@ import { followExtent } from "./dash/follow";
 import { open3d } from "./dash/Map3dBody";
 
 setupClouds();
+// エラーを MIKAGE の監査ログに（core/web-log.ts）: どの画面・どの表のものか
+webLog.place.screen = () => {
+  const view = currentView.peek();
+  const board = view === "dashboard" ? dash.item.peek()?.title : "";
+  return board ? `${VIEW_LABEL[view]}「${board}」` : VIEW_LABEL[view];
+};
+webLog.place.table = (url) => sql.tables.peek().find((t) => layerKey(t.url) === layerKey(url))?.name ?? "";
+webLog.watchErrors();
 
 /** 画面を切り替える（ネットワーク図・SQL・地図・新着画像・ダッシュボード・空間 ETL・ログ分析）。 */
 export function showView(view: View): void {

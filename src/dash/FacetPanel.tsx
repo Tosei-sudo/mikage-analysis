@@ -1,7 +1,7 @@
 // 分けて並べるグラフ（計算は dash/facet.ts）: 列の値ごとの小さなグラフを、パネルの大きさに合わせて並べる（入りきらなければ縦にスクロール）。
 // 名前を押すとその値で、棒・点・範囲はその値と項目で、ほかのパネルを絞り込む（Ctrl・Shift で足す・外す）。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Note } from "@/components/app";
+import { Note, Problem } from "@/components/app";
 import { cn } from "@/lib/utils";
 import { chartFromNote } from "../notes/note";
 import { Chart, autoSpec, fmtNum, markKeys, type ChartSpec } from "../ui/sql/Chart";
@@ -106,7 +106,7 @@ export function FacetBody({ p, a, r, f, spec, at }: { p: Panel; a: Answer; r?: s
       </div>
       <ValueMenu p={p} a={a} at={menu} onClose={() => setMenu(null)} />
       {view.note ? <Note className="facetNote shrink-0">{view.note}</Note> : null}
-      {error ? <Note className="text-destructive">{error}</Note> : null}
+      {error ? <Problem>{error}</Problem> : null}
     </div>
   );
 }

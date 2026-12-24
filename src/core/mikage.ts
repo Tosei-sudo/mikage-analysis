@@ -104,16 +104,26 @@ export async function mikageSettings(): Promise<MikageSettings | null> {
 /** MIKAGE に届かないとき（QGIS を閉じた・MIKAGE を読み込み直した）。 */
 export const MIKAGE_GONE = "MIKAGE に接続不可（QGIS の終了か、MIKAGE の再読み込み）。QGIS で MIKAGE を起動すると自動で再接続";
 
+/** MIKAGE が断った理由（新しい 50 個）。残すべきものは MIKAGE が監査ログに残しているので、画面に出ても重ねて送らない（core/web-log.ts）。 */
+export const refusals = {
+  list: [] as string[],
+  add(message: string): void {
+    if (message.length < 4 || message === MIKAGE_GONE) return;
+    refusals.list = [...refusals.list.filter((m) => m !== message), message].slice(-50);
+  },
+  some: (f: (message: string) => boolean): boolean => refusals.list.some(f),
+};
+
 /**
  * MIKAGE の窓口（mikage/input/…・mikage/view/…）への頼み（body なしは GET、ありは JSON の POST）。答えはそのまま。
- * 届かなければ fail(MIKAGE_GONE)、断られたら fail(MIKAGE の理由のまま)。
+ * 届かなければ fail(MIKAGE_GONE)、断られたら fail(MIKAGE の理由のまま)。keepalive: ページを閉じても送り終える。
  */
-export async function windowFetch(address: string, body: unknown, fail: (message: string) => Error): Promise<Response> {
+export async function windowFetch(address: string, body: unknown, fail: (message: string) => Error, keepalive = false): Promise<Response> {
   let res: Response;
   try {
     res = await fetch(address, body === undefined
       ? { cache: "no-store" }
-      : { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" }, cache: "no-store" });
+      : { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" }, cache: "no-store", keepalive });
   } catch {
     throw fail(MIKAGE_GONE);
   }
@@ -122,6 +132,7 @@ export async function windowFetch(address: string, body: unknown, fail: (message
   try {
     message = (JSON.parse(await res.text()) as { error?: { message?: string } } | null)?.error?.message ?? "";
   } catch { /* JSON でない答え */ }
+  refusals.add(message);
   // 窓口のない MIKAGE
   if (res.status === 404) throw fail(message && message !== "ない" ? message : MIKAGE_GONE);
   throw fail(message || `MIKAGE から応答なし（${res.status}）`);

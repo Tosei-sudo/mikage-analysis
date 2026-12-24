@@ -1,4 +1,5 @@
 // ログ分析の画面・CSV・詳細のコピーに出す言葉。DOM なし。
+import { ACTIONS as SAVED } from "../core/audit";
 import { timeText, valueText } from "../core/zone";
 import { candidates, type Candidate } from "./causes";
 import type { Failure, Group } from "./match";
@@ -9,7 +10,11 @@ const KINDS: Record<string, string> = {
   session: "起動・終了", config: "設定ファイル", edit: "保存", offline: "送信待ち", open: "画像を開く", export: "ファイル出力", copy: "コピー", mail: "メール",
   receive: "外部からの図形", command: "ミカゲと話す（操作）", chat: "ミカゲと話す（質問）", error: "エラー",
 };
+/** ページ（統合データ分析）のエラーと操作（core/web-log.ts）。 */
+const WEB_ERRORS: Record<string, string> = { "web-read": "サーバーの読み込み", "web-shown": "画面の知らせ", "web-script": "プログラム", "web-window": "MIKAGE への頼み" };
+const WEB_DID: Record<string, string> = { "web-dashboard": "ダッシュボードを開く", "web-publish": "Web ツールの公開", "web-daily": "日次の計算" };
 const ACTIONS: Record<string, string> = {
+  ...SAVED, ...WEB_ERRORS,
   add: "追加", update: "更新", delete: "削除", log: "ログメッセージ", python: "Python", task: "裏の処理", message: "メッセージバー", "file-save": "ファイルに保存",
   config: "設定ファイル", save: "QGIS の編集",
   start: "起動", end: "終了", clock: "時計の差", image: "", "image-folder": "フォルダ", "external-app": "外部アプリ", keep: "残した", discard: "破棄",
@@ -17,12 +22,16 @@ const ACTIONS: Record<string, string> = {
 /** 何をした行か（保存（追加）・エラー（メッセージバー）・サーバーのログの出どころ）。 */
 export function whatOf(l: Line): string {
   if (l.side === "server") return l.kind || "ArcGIS Server";
+  if ((l.kind === "open" || l.kind === "edit") && WEB_DID[l.action]) return WEB_DID[l.action];
   const kind = KINDS[l.kind] ?? l.kind;
   const action = ACTIONS[l.action] ?? l.action;
   return action ? `${kind}（${action}）` : kind;
 }
 export const LEVEL_WORD: Record<Level, string> = { error: "エラー", warn: "警告", info: "情報" };
-export const sideWord = (l: Line): string => (l.side === "server" ? "サーバー" : "MIKAGE");
+/** 出どころ（Web: 統合データ分析のブラウザ）。 */
+export const sideWord = (l: Line): string => (l.side === "server" ? "サーバー" : l.web ? "Web" : "MIKAGE");
+/** ページのどこで（「画面 ▸ パネル」。なければ ""）。 */
+export const placeWord = (l: Line): string => [l.screen, l.panels.join("、")].filter(Boolean).join(" ▸ ");
 
 /** 時刻をミリ秒まで（時計の差を直したあとの、この PC の時刻）。 */
 export const exact = (ms: number): string => `${valueText(ms)}.${String(((ms % 1000) + 1000) % 1000).padStart(3, "0")}`;
@@ -49,6 +58,7 @@ export function detailText(f: Failure, g: Group | null): string {
   const l = f.line;
   const out = [`【${badgeOf(f.cause) ? `${badgeOf(f.cause)} ` : ""}${f.cause.title}】`, `時刻: ${exact(l.at)}${l.sure ? "" : "（時計の差が不明で未補正）"}`,
     `利用者: ${l.user || "不明"}（${l.from || "不明"}）`, `操作: ${whatOf(l)}${l.rows ? ` ${l.rows} 件` : ""}`, `表: ${f.table || "不明"}`];
+  if (l.web) out.push(`出どころ: Web（統合データ分析）${placeWord(l) ? ` ${placeWord(l)}` : ""}`);
   if (l.url) out.push(`場所: ${l.url}`);
   if (l.ms !== null) out.push(`かかった時間: ${(l.ms / 1000).toFixed(2)} 秒`);
   if (l.text) out.push(`理由: ${l.text}`);

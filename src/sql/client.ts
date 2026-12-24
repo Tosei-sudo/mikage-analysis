@@ -2,6 +2,7 @@
 import { EsriError, esri, serverRoot, tokens } from "../core/esri.js";
 import { Client, EsriFailure, LayerInfo } from "./esri-read";
 import { workOfUrl } from "../work/store";
+import { readAgain } from "../core/web-log";
 
 /** レイヤーの情報を覚えておく秒数（refresh でも、これより新しければ聞き直さない）。 */
 const FRESH_SECONDS = 60;
@@ -42,6 +43,7 @@ export function browserClient(opt: { ignoreWork?: boolean } = {}): Client {
         throw failure(e);
       }
     },
+    again: readAgain,
     tokenOf: (url: string) => tokens.get(serverRoot(url))?.token ?? "",
   };
 }

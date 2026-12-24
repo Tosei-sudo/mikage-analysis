@@ -142,6 +142,48 @@ describe("ログ分析", () => {
     await expect.poll(logged, { timeout: 15_000 }).toMatch(/"action": ?"web-log"/);
   });
 
+  it("Web のエラーと操作: 開いたダッシュボードの読み込みの失敗が、監査ログに残って「Web」で並ぶ", async () => {
+    type Dash = Record<string, ((...x: unknown[]) => unknown) & { value: unknown }>;
+    const lines = () => readdirSync(join(tmp, "here")).filter((n) => n.endsWith(".jsonl")).flatMap((n) => readFileSync(join(tmp, "here", n), "utf-8").split("\n").filter(Boolean).map((l) => JSON.parse(l)))
+      .filter((r) => r.detail?.page === "統合データ分析" && /^(web-(read|shown|script|window)|web-dashboard)$/.test(r.action));
+    const id = await page.evaluate(async () => {
+      const d = (window as unknown as { __analysis: { dash: Dash } }).__analysis.dash;
+      const panel = (x: string, title: string, y: number) => ({ ...(d.blankPanel("table") as object), id: x, title, x: 0, y, w: 12, h: 4, text: "SELECT REQ_ID, REQ_NAME FROM TBL_IMAGING_REQUEST WHERE REQ_NAME <> '秘密の名前'" });
+      const made = await fetch("mikage/dashboards/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: "朝の確認", layout: { ...(d.layout.value as object), panels: [panel("p1", "依頼の一覧", 0), panel("p2", "依頼の表", 4)] } }) });
+      return ((await made.json()) as { item: { id: string } }).item.id;
+    });
+    // 撮像依頼の表だけ、サーバーが断る（直接でも MIKAGE 経由でも）
+    const refuse = (r: import("playwright").Route) => {
+      const asks = `${r.request().url()} ${decodeURIComponent(r.request().postData() ?? "")}`;
+      return /Request[^ ]*\/query/i.test(asks) ? r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ error: { code: 500, message: "Unable to perform query operation.", details: [] } }) }) : r.fallback();
+    };
+    await page.route("**/*", refuse);
+    await page.evaluate((x) => {
+      const a = (window as unknown as { __analysis: { dash: Dash; showView: (v: string) => void } }).__analysis;
+      a.showView("dashboard");
+      return a.dash.open(x);
+    }, id);
+    await expect.poll(() => page.locator(".dashGrid").innerText(), { timeout: 30_000 }).toContain("Unable to perform query operation.");
+    await expect.poll(() => lines().filter((r) => r.action === "web-read").length, { timeout: 15_000 }).toBeGreaterThan(0);
+    await page.unroute("**/*", refuse);
+    expect(lines().find((r) => r.action === "web-dashboard")).toMatchObject({ kind: "open", target: "朝の確認", result: "ok", detail: { id } });
+    const wrong = lines().filter((r) => r.kind === "error");
+    // 2 つのパネルに出ても、失敗は 1 行
+    expect(wrong.map((r) => [r.action, r.error, r.detail.screen, r.detail.panels])).toEqual([["web-read", "Unable to perform query operation.", "ダッシュボード「朝の確認」", ["依頼の一覧", "依頼の表"]]]);
+    expect(JSON.stringify(lines())).not.toContain("秘密の名前");
+
+    await page.getByRole("tab", { name: "ログ分析" }).click();
+    await bar().getByRole("button", { name: "最新を取得" }).click();
+    await done();
+    await list().getByLabel("文字で絞り込み").fill("web");
+    await expect.poll(() => list().getByRole("row").filter({ hasText: "ダッシュボードを開く" }).count()).toBe(1);
+    const row = list().getByRole("row").filter({ hasText: "Unable to perform query operation." });
+    expect((await row.innerText()).replace(/\s+/g, " ")).toMatch(/Web・エラー root.* エラー（サーバーの読み込み） ｜ TBL_IMAGING_REQUEST ｜ Unable to perform query operation\. ｜ ダッシュボード「朝の確認」 ▸ 依頼の一覧、依頼の表/);
+    await row.click();
+    await expect.poll(() => detail().innerText()).toMatch(/画面\s+ダッシュボード「朝の確認」\s+パネル\s+依頼の一覧、依頼の表\s+表\s+TBL_IMAGING_REQUEST/);
+    await list().getByLabel("文字で絞り込み").fill("");
+  });
+
   it("サーバーのログのファイルを足す（読めないファイルは断る）", async () => {
     const at = new Date(Date.now() - 60_000);
     const p = (n: number) => String(n).padStart(2, "0");

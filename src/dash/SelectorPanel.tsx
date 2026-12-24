@@ -9,7 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Note } from "@/components/app";
+import { Note, Problem } from "@/components/app";
 import { cellText } from "../sql/csv";
 import { fmtNum } from "../ui/sql/chart-model";
 import { isAoiSelector, isTreeMode, newSelector, type Panel, type SelValue } from "./model";
@@ -79,7 +79,7 @@ export function SelectorBody({ p, r, docked = "" }: { p: Panel; r?: st.PanelResu
     if (!p.data) return <Note className="m-auto">データなし{st.editing.value ? "（「編集…」で元のデータを選択）" : ""}</Note>;
     return <div className={cn("selector flex min-h-0 flex-col gap-1.5", docked !== "top" && "h-full")} data-mode={s.mode}><TreeSelectorBody p={p} r={r} v={v} set={set} docked={docked} /></div>;
   }
-  if (r?.state === "error" && !r.answer) return <Note className="m-auto text-destructive">{r.error}</Note>;
+  if (r?.state === "error" && !r.answer) return <Problem className="m-auto">{r.error}</Problem>;
   const body = s.mode === "list" ? <ListSel p={p} r={r} v={v} set={set} docked={docked} /> : s.mode === "number" ? <NumberSel p={p} r={r} v={v} set={set} /> : <DateSel p={p} r={r} v={v} set={set} />;
   return <div className={cn("selector flex min-h-0 flex-col gap-1.5", docked !== "top" && "h-full")} data-mode={s.mode}>{body}</div>;
 }
