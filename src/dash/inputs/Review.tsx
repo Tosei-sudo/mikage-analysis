@@ -1,5 +1,7 @@
 // 入力「画像の評価」: 対象の画像を地名ごとに 可・一部・不可（可視率・理由・メモ）で評価して保存（MIKAGE の観測記録の「評価…」と同じ。
 // 地名の切り出し・不可範囲からの案・保存は MIKAGE: mikage/input/review/form・save）。
+// 評価に出す地域の基準（設定ファイルの imageReviews.areas）があれば、並ぶのは基準に合う地名と評価済みの地名。
+// ほかの地名は「基準外も表示」で読み（outside）、戻すと評価・書きかけのない行だけ隠す（窓と同じ）。
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Bar, Note, Notice } from "@/components/app";
@@ -9,7 +11,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner";
 import { status } from "../../core/esri.js";
 import { type InputProps, imageItems, useAct, when } from "./common";
-import { type Rated, afterSave, changed, pickVisible, pressRating, restore, toSave, unrated, unsaved } from "./ratings";
+import { type Rated, afterSave, changed, pickVisible, pressRating, restore, seen, toSave, unrated, unsaved } from "./ratings";
 
 interface Row extends Rated {
   whole: boolean;
@@ -21,6 +23,8 @@ interface Form {
   image: { id: string; name: string; time: number | null; satellite: string; catalog: string; found: boolean };
   rows: Row[];
   notes: string[];
+  /** 評価に出す地域の基準（「種類 港・施設」。なければ空）。 */
+  rule?: string;
   canSave: boolean;
 }
 interface Saved extends Form {
@@ -49,21 +53,29 @@ export function ReviewInput({ p, state, wall, targets, call }: InputProps) {
   const [rows, setRows] = useState<Row[]>([]);
   const [said, setSaid] = useState("");
   const [problems, setProblems] = useState<string[]>([]);
+  /** 「基準外も表示」を押している・この画像の基準外の地名を読んである。 */
+  const [showOutside, setShowOutside] = useState(false);
+  const [outside, setOutside] = useState(false);
   const act = useAct();
   const key = image ? JSON.stringify(image) : "";
   /** 今の対象（保存の答えが届いたとき、もう別の画像を選んでいれば画面に出さない）。 */
   const now = useRef(key);
   now.current = key;
-  const load = () => {
+  const load = (others: boolean) => {
     if (!image) return;
     setSaid("");
     setProblems([]);
-    void act.read(() => call<Form>("form", { image }), (f) => {
+    void act.read(() => call<Form>("form", { image, ...(others ? { outside: true } : {}) }), (f) => {
       setForm(f);
+      setOutside(others);
       setRows(restore(f.rows, drafts.get(f.image.id)?.rows ?? []));
     });
   };
-  useEffect(load, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 別の画像: 基準に合う地名から（基準外の地名に書きかけがあれば、それも読む）
+  useEffect(() => {
+    setShowOutside(false);
+    load(!!image && (drafts.get(image.id)?.rows ?? []).some((r) => r.outside));
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!image) return null;
   if (!form || form.image.id !== image.id) return act.error ? <Notice tone="bad">{act.error}</Notice> : <div className="flex h-full"><Spinner className="m-auto" /></div>;
   const before = new Map(form.rows.map((r) => [r.key, r]));
@@ -83,7 +95,7 @@ export function ReviewInput({ p, state, wall, targets, call }: InputProps) {
   };
   const put = (k: string, patch: Partial<Row>) => change(k, (r) => ({ ...r, ...patch }));
   const save = () => void act.run(async () => {
-    const v = await call<Saved>("save", { image, rows: rows.map((r) => ({ key: r.key, rating: r.rating, visible: r.visible, reasons: r.reasons, note: r.note })) });
+    const v = await call<Saved>("save", { image, ...(outside ? { outside: true } : {}), rows: rows.map((r) => ({ key: r.key, rating: r.rating, visible: r.visible, reasons: r.reasons, note: r.note })) });
     status(`画像の評価を保存（${v.image.name}）`);
     // 答えを待つ間に直した行（書きかけにある、送った値と違う行）は残す
     const typed = unsaved(restore(rows, drafts.get(form.image.id)?.rows ?? []), rows);
@@ -108,12 +120,12 @@ export function ReviewInput({ p, state, wall, targets, call }: InputProps) {
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
+          {rows.filter((r) => showOutside || seen(r, before.get(r.key))).map((r) => (
             <tr key={r.key} data-key={r.key} className={cn("reviewRow border-t align-top", changed(r, before.get(r.key)) && "bg-amber-50 dark:bg-amber-950/30")}>
               <td className="py-1 pr-1">
                 <div className={cn(r.whole && "font-semibold")}>{r.name}</div>
                 <div className="text-[11px] text-muted-foreground">
-                  {[r.records ? `記録 ${r.records} 件` : "", r.saved ? `保存済み ${r.by} ${when(r.at)}` : r.draft ? "案（不可範囲から）" : ""].filter(Boolean).join("・")}
+                  {[r.outside ? "基準外" : "", r.records ? `記録 ${r.records} 件` : "", r.saved ? `保存済み ${r.by} ${when(r.at)}` : r.draft ? "案（不可範囲から）" : ""].filter(Boolean).join("・")}
                 </div>
               </td>
               <td className="py-1 pr-1 whitespace-nowrap">
@@ -152,7 +164,14 @@ export function ReviewInput({ p, state, wall, targets, call }: InputProps) {
       {left.length && canSave ? <Notice tone="warn">評価のない行は保存しない（{left.map((r) => r.name).join("・")}）。評価を選んでから保存</Notice> : null}
       <Bar className="sticky bottom-0 bg-background py-1">
         <Button size="sm" className="saveReview" disabled={!canSave || !pending || act.busy} onClick={save}>{act.busy ? <Spinner /> : null}保存</Button>
-        <Button size="sm" variant="outline" disabled={act.busy} onClick={load}>最新を取得</Button>
+        <Button size="sm" variant="outline" disabled={act.busy} onClick={() => load(outside || showOutside)}>最新を取得</Button>
+        {form.rule ? (
+          <Button size="sm" variant={showOutside ? "secondary" : "outline"} className="outsideReview" disabled={act.busy} aria-pressed={showOutside} title={`評価に出す地域の基準（${form.rule}）に合わない地名も並べる`}
+            onClick={() => {
+              if (!showOutside && !outside) load(true);
+              setShowOutside(!showOutside);
+            }}>基準外も表示</Button>
+        ) : null}
         {dirty && canSave ? <Button size="sm" variant="ghost" className="undoReview" disabled={act.busy} title="直した評価・可視率・理由・メモを開いたときに戻す" onClick={undo}>取消</Button> : null}
         <Note>{!form.canSave ? "担当の機能外のため表示だけ" : pending ? `保存する行 ${pending}` : said}</Note>
         {others.length ? <Note className="otherDrafts ml-auto"><span title={others.join("\n")}>ほかに書きかけの画像 {others.length} 件</span></Note> : null}

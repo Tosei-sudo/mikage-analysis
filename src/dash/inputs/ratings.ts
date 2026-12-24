@@ -16,6 +16,8 @@ export interface Rated {
   saved: boolean;
   /** 不可範囲からの案（評価を押して確かめるか、保存するまで）。 */
   draft: boolean;
+  /** 評価に出す地域の基準に合わない地名（「基準外も表示」で読んだ行）。 */
+  outside?: boolean;
 }
 
 /** 可視率が評価に合うか（可は 100%、一部は 10〜90%、不可は 0〜90%）。 */
@@ -53,6 +55,9 @@ export function pickVisible<T extends Rated>(r: T, visible: number | null): T {
 
 const values = (r: Rated) => JSON.stringify([r.rating, r.visible, r.reasons, r.note]);
 export const changed = (r: Rated, before: Rated | undefined): boolean => !before || values(r) !== values(before);
+
+/** 「基準外も表示」を押していないときも並べる行（基準に合う・評価がある・書きかけの行）。 */
+export const seen = (r: Rated, before: Rated | undefined): boolean => !r.outside || r.rating !== "" || changed(r, before);
 
 /** 保存で書く行（評価のある行のうち直したもの・案と、保存済みで評価を外した行（消える））。 */
 export function toSave<T extends Rated>(rows: T[], before: T[]): T[] {
