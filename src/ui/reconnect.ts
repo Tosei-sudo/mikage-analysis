@@ -3,7 +3,7 @@
 //
 // - 設定ファイルが同じなら、MIKAGE の機能の有無だけを受け取り直す。変わっていたら開き直す（ネットワーク図は空に戻る）。
 // - 起動し直した MIKAGE は、Web マップのレイヤーと背景地図のスタイルの読み先を、このページが 1 度読むまで通さない: 先に読み直す。
-// - 届かなかったもの（ダッシュボードの一覧・入力と表示の部品の様子・新着画像・空間 ETL の接続・背景地図）を聞き直し、
+// - 届かなかったもの（ダッシュボードの一覧・入力と表示の部品の様子・新着画像・空間 ETL の接続・ログ分析・背景地図）を聞き直し、
 //   開いているダッシュボードのデータを読み直す。
 import { S } from "../core/data.js";
 import { status } from "../core/esri.js";
@@ -18,6 +18,7 @@ import { loadViewState, viewState, viewStateError } from "../dash/views";
 import { rereadWebMaps } from "../dash/webmaps";
 import * as etl from "../etl/state";
 import * as feed from "../feed/state";
+import * as logs from "../logs/state";
 import * as G from "./graph/state";
 import { openFromMikage, sameSettings, takeMikage } from "./ui.js";
 
@@ -47,6 +48,7 @@ function askAgain(same: boolean): void {
     else if (feed.shown.peek()) void feed.search(false);
   }
   if (G.etlShown.peek()) void etl.loadPlaces();
+  if (G.logsShown.peek() && (!logs.start.peek() || logs.problems.peek().length)) void logs.open();
   retryBases();
 }
 
