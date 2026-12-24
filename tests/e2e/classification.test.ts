@@ -74,13 +74,13 @@ async function ask<T>(path: string, body?: unknown): Promise<T> {
 
 /** 帯の文字（出ていなければ null）。 */
 const band = () => page.evaluate(() => { const x = document.querySelector<HTMLElement>("#app > .levelBand"); return x ? { name: x.dataset.level, text: x.innerText.replace(/\s+/g, " ").trim(), top: x.getBoundingClientRect().top } : null; });
-/** 監査ログの行（書き終わるまで待つ）。 */
+/** 監査ログの保存・コピーの行（書き終わるまで待つ）。ダッシュボードを開いた行（open・web-dashboard）は数えない。 */
 async function lines(action: string, least = 1): Promise<Line[]> {
   for (let i = 0; ; i++) {
     let got: Line[] = [];
     try {
       const files = readdirSync(join(tmp, "audit"), { recursive: true }).map(String).filter((f) => f.endsWith(".jsonl"));
-      got = files.flatMap((f) => readFileSync(join(tmp, "audit", f), "utf-8").trim().split("\n").map((x) => JSON.parse(x) as Line)).filter((x) => x.action === action);
+      got = files.flatMap((f) => readFileSync(join(tmp, "audit", f), "utf-8").trim().split("\n").map((x) => JSON.parse(x) as Line)).filter((x) => x.action === action && x.kind !== "open");
     } catch { /* まだフォルダがない */ }
     if (got.length >= least) return got;
     if (i > 50) throw new Error(`監査ログに ${action} が ${least} 行ない（${got.length} 行）`);
