@@ -5,6 +5,7 @@ import { signInRuleFor } from "./config.js";
 import { busy, note } from "./data.js";
 import { MIKAGE_GONE, mikage } from "./mikage";
 import { readFromMikage, showWays } from "./direct";
+import { readFailed } from "./web-log";
 import { pushStatus, signState } from "../ui/graph/state";
 import { buttonVariants } from "@/components/ui/button";
 
@@ -35,8 +36,18 @@ function release(root) {
   const next = s.queue.shift();
   if (next) next(); else s.n--;
 }
-/** ArcGIS REST への要求（POST の form）。トークンがない・切れた（499・498）ときはサインインを出して 1 度だけやり直す。同じサーバーへは PER_SERVER 個まで。 */
+/** ArcGIS REST への要求（POST の form）。トークンがない・切れた（499・498）ときはサインインを出して 1 度だけやり直す。同じサーバーへは PER_SERVER 個まで。失敗は監査ログに残す（web-log.ts）。 */
 export async function esri(url, params = {}, opt = {}) {
+  const at = { sent: performance.now() };
+  try {
+    return await request(url, params, opt, at);
+  } catch (e) {
+    readFailed(url, e, performance.now() - at.sent);
+    throw e;
+  }
+}
+/** at.sent: 送った時刻（順番を待った時間を除く）を入れる。 */
+async function request(url, params, opt, at) {
   const root = serverRoot(url);
   const form = new URLSearchParams();
   for (const [k, v] of Object.entries({ ...params, f: "json" })) if (v !== undefined && v !== null) form.set(k, typeof v === "string" ? v : JSON.stringify(v));
@@ -45,6 +56,7 @@ export async function esri(url, params = {}, opt = {}) {
   if (token) form.set("token", token);
   let res, body;
   await acquire(root);
+  at.sent = performance.now();
   try {
     if (mikage.on) {
       // MIKAGE から開いたとき: MIKAGE にもらったトークンでこのページから直接、できなければ MIKAGE が自分のサインインで読む

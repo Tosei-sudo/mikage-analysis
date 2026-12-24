@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Note } from "@/components/app";
+import { Note, Problem } from "@/components/app";
 import type { Panel, SelValue } from "./model";
 import {
   type OrgScope, type TreeNode, type ValueCount, MEMBER_HEAD, ORG_HEAD, foldText, levelCaptions, narrowedAt, nodeMatches, orgFind, orgScope, orgTree, orgsWithClasses,
@@ -131,7 +131,7 @@ export function TreeSelectorBody({ p, r, v, set, docked = "" }: { p: Panel; r?: 
   const org = s.mode === "taxonomy" ? up : "";
   const scope = useScope(org);
   const nodes = useTree(p, r, keys, scope, s.mode === "area" ? up : "");
-  if (r?.state === "error" && !r.answer) return <Note className="m-auto text-destructive">{r.error}</Note>;
+  if (r?.state === "error" && !r.answer) return <Problem className="m-auto">{r.error}</Problem>;
   /** 木の鍵を入れる（組織・リストはそのまま）。 */
   const setKeys = (next: string[]) => {
     const list = [...(up ? [HEAD + up] : []), ...next];

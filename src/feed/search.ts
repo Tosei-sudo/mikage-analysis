@@ -8,6 +8,7 @@
 // 撮像日時の新しい順に max 件。サムネイル・画像ファイル・写っている地物・開く・判読済みにするのは MIKAGE（marks で渡した鍵で）。
 import { MIKAGE_GONE } from "../core/mikage";
 import { readFromMikage } from "../core/direct";
+import { readFailed } from "../core/web-log";
 import { timeText as zoneTimeText } from "../core/zone";
 import type { Conditions, Head, Review, SearchResult, Shape } from "./model";
 
@@ -277,6 +278,15 @@ type Ask = (url: string, params: Record<string, string>) => Promise<Record<strin
 
 /** カタログに聞く（MIKAGE にもらったトークンで直接、できなければ MIKAGE 経由）。 */
 export const askCatalog: Ask = async (url, params) => {
+  const sent = performance.now();
+  try {
+    return await answerOf(url, params);
+  } catch (e) {
+    readFailed(url, e, performance.now() - sent);
+    throw e;
+  }
+};
+const answerOf: Ask = async (url, params) => {
   const a = await readFromMikage(url, params);
   if (!a) throw new SearchError(MIKAGE_GONE);
   let json: { error?: { code?: number; message?: string; details?: unknown[] } } & Record<string, unknown>;

@@ -587,7 +587,7 @@ export function SqlView({ showGraph, showMap }: { showGraph: () => void; showMap
             ))}
           </div>
         ) : null}
-        {st.error.value ? <Notice tone="bad">{st.error.value}</Notice> : null}
+        {st.error.value ? <Notice quiet tone="bad">{st.error.value}</Notice> : null}
         <Results showGraph={showGraph} showMap={showMap} />
       </section>
     </div>

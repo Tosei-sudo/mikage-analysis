@@ -3,7 +3,8 @@
 // 読んで材料にし（src/daily/material.ts）、ツールに上げて計算させる。手の変更のたびに、同じ材料とそれまでの手の変更を全部送る。
 // 書き出しはしない（MIKAGE の入力の窓口に、手の変更と見ていた計画の印を添えて頼む。PlanFiles.tsx）。DOM なし。
 import { makeMaterial, materialText, packMaterial, stampOf } from "../daily/material";
-import { type DailyResult, DailyTool, ToolUnavailable } from "../daily/service";
+import { operate } from "../core/web-log";
+import { type DailyResult, DailyTool, ToolStopped, ToolUnavailable } from "../daily/service";
 
 /** 手の変更（/plan_files/change の本体から session を除いたもの）。 */
 export type PlanChange = Record<string, unknown>;
@@ -22,10 +23,13 @@ export class DailyPanel {
 
   constructor(readonly tool: DailyTool) {}
 
-  /** 結果がこの材料のものか（違えば使わない）。 */
-  private checked(r: DailyResult): DailyResult {
-    if (r.material && r.material !== this.stamp) throw new ToolUnavailable("Web ツールの答えが別の材料のもの");
-    return r;
+  /** 計算させる（監査ログに残す）。結果がこの材料のものでなければ使わない。 */
+  private async run(changes: PlanChange[], cancelled: () => boolean): Promise<DailyResult> {
+    return operate("web-daily", this.tool.svc.task, async () => {
+      const r = await this.tool.run(this.item, changes, cancelled);
+      if (r.material && r.material !== this.stamp) throw new ToolUnavailable("Web ツールの答えが別の材料のもの");
+      return r;
+    }, (e) => e instanceof ToolStopped);
   }
 
   /**
@@ -50,7 +54,7 @@ export class DailyPanel {
     this.store = material.store;
     this.target = o.system;
     o.step("Web ツールで計算中");
-    this.result = this.checked(await this.tool.run(item, [], o.cancelled));
+    this.result = await this.run([], o.cancelled);
     return this.result;
   }
 
@@ -58,7 +62,7 @@ export class DailyPanel {
   async change(body: PlanChange, cancelled: () => boolean): Promise<DailyResult> {
     if (!this.item) throw new ToolUnavailable("材料なし（「計算」から）");
     const changes = [...this.changes, body];
-    const r = this.checked(await this.tool.run(this.item, changes, cancelled));
+    const r = await this.run(changes, cancelled);
     this.changes = changes;
     this.result = r;
     return r;

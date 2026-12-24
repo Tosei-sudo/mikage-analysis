@@ -25,6 +25,7 @@ import {
 import { type InputProps, useAct } from "./common";
 import { DailyTool, ToolStopped, ToolUnavailable, dailyServiceOf } from "../../daily/service";
 import { Stopped } from "../../daily/recorder";
+import { did } from "../../core/web-log";
 import { DailyPanel, type PlanChange } from "../plan-daily";
 
 /** ドラッグと見る動きの大きさ（px）。 */
@@ -137,7 +138,9 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
         setStep("");
       }
     } else toMikage("");
+    const sent = performance.now();
     setView(await call<PlanView>("run", { session: session.current, store, day, system }));
+    did("web-daily", "この PC の MIKAGE", performance.now() - sent);
   });
   const chooseSystem = (v: string) => {
     setSystem(v);

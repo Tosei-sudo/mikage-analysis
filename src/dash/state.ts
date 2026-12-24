@@ -3,6 +3,7 @@ import { batch, computed, effect, signal } from "@preact/signals-react";
 import { modal, status } from "../core/esri.js";
 import { el } from "../core/util.js";
 import { S } from "../core/data.js";
+import { opened } from "../core/web-log";
 import { type DayRange, type Span, type Want, contains, covered } from "../sql/narrow";
 import * as sql from "../ui/sql/state";
 import * as ms from "../ui/map/state";
@@ -306,6 +307,7 @@ export async function open(id: string, given: Record<string, string> = {}, keep:
     if (keep && editing.peek()) return;
     nextId = api.newDashId();
     show(it, given, found);
+    opened(it.title, it.id);
     splashOpen.value = !keep && Boolean(layout.peek().splash?.trim());
     touch(homeId(it));
     if (keep) applyBookmark(keep, false);

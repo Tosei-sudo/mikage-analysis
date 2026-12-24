@@ -1,5 +1,6 @@
 // ネットワーク図の画面の状態（React の部品が読む signal）。図そのもの（点・線・位置）は core/data.js の S。
 import { batch, signal } from "@preact/signals-react";
+import { shown } from "../../core/web-log";
 
 /** 凡例・右の欄・下の情報を描き直す合図（S が変わったら ui.js が上げる）。 */
 export const graphTick = signal(0);
@@ -30,6 +31,7 @@ export const statusList = signal<StatusMessage[]>([]);
 let statusId = 0;
 /** 右下に知らせを出す（bad と sticky は閉じるまで）。 */
 export function pushStatus(msg: string, level: StatusMessage["level"] = "ok", sticky = false): void {
+  if (level === "bad") shown(msg);
   const id = ++statusId;
   statusList.value = [...statusList.value, { id, msg, level }].slice(-4);
   if (!sticky && level !== "bad") setTimeout(() => closeStatus(id), level === "warn" ? 9000 : 4500);

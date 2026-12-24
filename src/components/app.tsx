@@ -1,8 +1,9 @@
 // このツールの画面で何度も使う組み合わせ（shadcn/ui の部品の上に）。
 // 新しい画面は、なるべくこれと src/components/ui の部品を並べるだけで作る（見た目を 1 から決めない）。
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { AlertCircleIcon, InfoIcon, TriangleAlertIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { shown } from "@/core/web-log";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -62,11 +63,41 @@ const TONE = {
   bad: { icon: AlertCircleIcon, cls: "border-destructive/40 bg-destructive/10 text-destructive" },
 } as const;
 
-/** 知らせの枠（info・warn・bad）。 */
-export function Notice({ tone = "info", children, className }: { tone?: keyof typeof TONE; children?: ReactNode; className?: string }) {
+/** 出ている所の名前（パネルか、ダイアログの題）。 */
+function placeOf(el: HTMLElement): string {
+  const at = el.closest("[data-panel], [role=dialog]");
+  return at?.getAttribute("aria-label") ?? document.getElementById(at?.getAttribute("aria-labelledby") ?? "")?.textContent ?? "";
+}
+
+/** 赤い文がこれだけ出たままなら残す（ほかのデータを読み終わるまでの間だけ出て消えるものは残さない）。web-log.ts の WAIT_MS より短く。 */
+const STAYS_MS = 1000;
+/** 赤で出した文を、MIKAGE の監査ログに残す（core/web-log.ts。文が変わったとき）。 */
+function useTold(on: boolean): RefObject<HTMLDivElement | null> {
+  const ref = useRef<HTMLDivElement>(null);
+  const told = useRef("");
+  const timer = useRef(0);
+  useEffect(() => {
+    const text = on ? ref.current?.textContent ?? "" : "";
+    if (text === told.current) return;
+    told.current = text;
+    clearTimeout(timer.current);
+    if (text) timer.current = window.setTimeout(() => { if (ref.current) shown(text, placeOf(ref.current)); }, STAYS_MS);
+  });
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return ref;
+}
+
+/** 読めなかった理由など（小さな赤い文）。 */
+export function Problem({ className, ...props }: ComponentProps<"div">) {
+  return <Note ref={useTold(true)} className={cn("text-destructive", className)} {...props} />;
+}
+
+/** 知らせの枠（info・warn・bad）。quiet: 組み立て・入力の直すところなど、監査ログに残さないもの。 */
+export function Notice({ tone = "info", quiet, children, className }: { tone?: keyof typeof TONE; quiet?: boolean; children?: ReactNode; className?: string }) {
   const t = TONE[tone];
+  const ref = useTold(tone === "bad" && !quiet);
   return (
-    <Alert className={cn("box px-3 py-2", tone, t.cls, className)}>
+    <Alert ref={ref} className={cn("box px-3 py-2", tone, t.cls, className)}>
       <t.icon />
       <AlertDescription className="text-current whitespace-pre-wrap">{children}</AlertDescription>
     </Alert>

@@ -5,7 +5,7 @@
 // - 結ぶ決まり: 失敗の時間の範囲（かかった時間 + 余裕）に入る行のうち、サービスも人も食い違わず、サービス・表の名前・人・
 //   データベースの番号のどれかが合うもの。サーバーの 1 行は、失敗 1 つにだけ付ける（合うものから、はじめは 1 つずつ）。
 import { causeOf, type Cause, type CodeText } from "./causes";
-import { type AuditRow, type Line, type Offset, type ServerRow, auditLine, isClock, sameUser, serverLine, serviceTitle } from "./model";
+import { type AuditRow, type Line, type Offset, type ServerRow, auditLine, isClock, isWebAction, sameUser, serverLine, serviceTitle } from "./model";
 
 export interface AuditInput { rows: AuditRow[]; clocks: AuditRow[] }
 /** host: サーバーの名前（ファイルから読んだ行は ""）。 */
@@ -105,7 +105,7 @@ function lowerBound(lines: Line[], t: number): number {
 }
 
 const isFailure = (l: Line) => l.side === "mikage" && l.level !== "info";
-const isSave = (l: Line) => l.kind === "edit";
+const isSave = (l: Line) => l.kind === "edit" && !isWebAction(l.action);
 /** 保存・データベースのエラーの文（apply edits などの操作の名前も）。 */
 const TROUBLE = /ORA-\d|DBMS|\bSDE\b|(apply|add|update|delete).?(edits|features)/i;
 

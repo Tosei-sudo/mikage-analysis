@@ -1,5 +1,5 @@
-// 保存・コピーしたものを、MIKAGE の監査ログに残す（窓口 mikage/audit、MIKAGE の core/page_audit.py）。名前・大きさ・SHA-256・行の
-// 数・使った表・機密区分だけで、中身は送らない。だれが・どの PC かは MIKAGE が書く。MIKAGE から開いていないときは何もしない。
+// 保存・コピーしたもの（と、エラーと主な操作。core/web-log.ts）を、MIKAGE の監査ログに残す（窓口 mikage/audit、MIKAGE の
+// core/page_audit.py）。名前・大きさ・SHA-256・行の数・使った表・機密区分だけで、中身は送らない。だれが・どの PC かは MIKAGE が書く。MIKAGE から開いていないときは何もしない。
 // QGIS を閉じている間のものは、このページの中で覚えておき、つなぎ直したら送る（ブラウザには残さない）。
 import { effect } from "@preact/signals-react";
 import { highest, levelOf, type Marking, type Used } from "./classification";
@@ -39,30 +39,54 @@ export interface Source {
 /** 付ける区分: 使った表の区分（と、作成者が上げた区分）を重ねたもの。 */
 export const levelFor = (s: Source): Marking | null => (s.used ? highest([levelOf(s.used), s.raised]) : null);
 
-interface Event {
-  kind: "export" | "copy";
-  action: Action;
-  name?: string;
-  bytes?: number;
-  chars?: number;
-  sha256?: string;
-  count?: number;
-  level?: string;
-  tables: string[];
-}
+/** 残すもの（MIKAGE の core/page_audit.py の events と同じ形）。 */
+export type ToldEvent =
+  | { kind: "export" | "copy"; action: Action; name?: string; bytes?: number; chars?: number; sha256?: string; count?: number; level?: string; tables: string[] }
+  | {
+    kind: "error"; action: "web-read" | "web-shown" | "web-script"; name?: string; message: string; trace?: string; screen?: string; panels?: string[]; version?: string; ms?: number;
+    /** 前に送ってから、同じものがあと何回あったか。 */
+    repeated?: number;
+  }
+  | { kind: "open"; action: "web-dashboard"; name: string; id: string }
+  | { kind: "edit"; action: "web-publish" | "web-daily"; name: string; result: "ok" | "error"; message?: string; ms: number };
 
 const MOST = 200;
+/** QGIS を閉じている間に覚えておく数（古いものから捨てる）。 */
+const MOST_WAITING = 2000;
+/** ページを閉じても送り終えられる要求の大きさ（ブラウザの上限は、送っている途中のものを合わせて 64 KiB）。 */
+const KEEPALIVE = 60_000;
+interface Waiting { at: number; event: ToldEvent }
 /** まだ送っていないもの（いつのものか）。 */
-let waiting: { at: number; event: Event }[] = [];
+let waiting: Waiting[] = [];
+/** いま送っているもの。 */
+let part: Waiting[] = [];
 let sending: Promise<void> | null = null;
 
+const bodyOf = (list: Waiting[]) => {
+  const now = Date.now();
+  return { events: list.map(({ at, event }) => ({ ...event, late: Math.max(0, now - at) / 1000 })) };
+};
+
 async function send(): Promise<void> {
-  while (waiting.length) {
-    const part = waiting.slice(0, MOST);
-    const now = Date.now();
-    await windowFetch("mikage/audit", { events: part.map(({ at, event }) => ({ ...event, late: Math.round((now - at) / 1000) })) }, (m) => new Error(m));
-    waiting = waiting.filter((x) => !part.includes(x));
+  try {
+    while (waiting.length) {
+      part = waiting.slice(0, MOST);
+      const body = bodyOf(part);
+      await windowFetch("mikage/audit", body, (m) => new Error(m), JSON.stringify(body).length * 3 < KEEPALIVE);
+      waiting = waiting.filter((x) => !part.includes(x));
+    }
+  } finally {
+    part = [];
   }
+}
+
+/** ページを閉じるとき: まだ送っていないものを、答えを待たずに送る（入るだけ）。 */
+export function tellAll(): void {
+  const list = waiting.filter((x) => !part.includes(x));
+  while (list.length && new Blob([JSON.stringify(bodyOf(list))]).size > KEEPALIVE) list.splice(Math.floor(list.length / 2));
+  if (!list.length || away.peek()) return;
+  waiting = waiting.filter((x) => !list.includes(x));
+  void windowFetch("mikage/audit", bodyOf(list), (m) => new Error(m), true).catch(() => { waiting = [...list, ...waiting]; });
 }
 
 /** たまっているものを送る（届かなければ、次に送るときか、つなぎ直したときに）。 */
@@ -75,8 +99,10 @@ async function sha256(data: ArrayBuffer): Promise<string> {
   return [...new Uint8Array(await crypto.subtle.digest("SHA-256", data))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function tell(event: Event): Promise<void> {
-  waiting.push({ at: Date.now(), event });
+/** 1 つ残す（at: いつのものか）。 */
+export function tell(event: ToldEvent, at = Date.now()): Promise<void> {
+  waiting.push({ at, event });
+  if (waiting.length > MOST_WAITING) waiting = waiting.slice(-MOST_WAITING);
   return (sending ?? Promise.resolve()).then(flush);
 }
 

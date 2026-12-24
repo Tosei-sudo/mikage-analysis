@@ -211,6 +211,7 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
 - 区分に符号（`code`）があるとき（2026-12-24）: 表の列には符号が入っている。読んだとき（`src/sql/esri-read.ts`）に `rowSays` で日本語の名前へ読み替えるので（情報の種類は「営業情報・技術情報」）、SQL・SPARQL の答え、グラフ、条件、ダッシュボードはすべて名前。符号の行と名前の行も同じ区分として数える。サーバーの値とは違う文字なので、この列の条件とキーは送らない（`src/sql/plan.ts` の `LEVEL`。MIKAGE の `core/analysis_plan.py` も同じ）。英語（`en`）と符号は SQL の関数 `LEVEL_NAME(値, 'en')`・`LEVEL_NAME(値, 'code')`、情報の種類は `CATEGORY_NAME(値, …)`、付いているかは `HAS_CATEGORY(値, '営業情報')`。英語は出すときだけで、英語から区分には戻さない（ちがう区分に同じ英語があってもよい）。ダッシュボードの構成の `level` には符号を保存する
 - 画面: 帯と印 `src/app/LevelBand.tsx`、ダッシュボードの題の横の印と「設定…」の欄 `src/dash/BoardLevel.tsx`、ダッシュボードの使う表 `src/dash/used.ts`（作成者が上げた区分は構成の `level`）。MIKAGE の部品を足したら `src/dash/impact-parts.ts` に使う表を 1 行
 - 保存とコピーは、すべて `src/export/save.ts` を通す（`Source` = 何を・どの表から）。ファイル名の印と監査ログ（`src/core/audit.ts` → MIKAGE の `mikage/audit`）が付く。直にダウンロード・コピーを書くと `tests/unit/classification.test.ts` が落ちる
+- エラーと主な操作も、同じ窓口で MIKAGE の監査ログに残す（`src/core/web-log.ts`。2026-12-24）。サーバーの読み込みの失敗は `esri()` を通せば残り、画面に赤で出す理由は `Notice tone="bad"`・`Problem`・`status(…, "bad")` で出せば残る（出したパネルの名前も）。入力・組み立ての直すところは `Notice quiet`。MIKAGE の窓口が断ったものは MIKAGE が残すので送らない。サーバーに頼む操作を足したら `operate()` で包む。表の中身と SQL の文は送らない
 - 保存するものの種類を足したら `src/core/audit.ts` の `ACTIONS` と、MIKAGE の `docs/admin/operations.md` の表に足す
 
 ### 空間 ETL（MIKAGE から開いたときだけ）
@@ -231,6 +232,7 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
 - 期間（直近 1 時間・今日・昨日から・直近 7 日・指定）を新しい日から 1 日ずつ読む。「ファイルを追加…」で監査ログ（.jsonl・.csv）と ArcGIS Server のログのファイル（.log・管理 API の答えの JSON）も足せる（ページの中で読むだけ）
 - 時刻はこの PC の時計にそろえる: サーバーの行は MIKAGE が測った差で、ほかの PC の行はその PC の監査ログにある差（`session` の `clock`）で直す。差が分からない行は直さずに印を付け、突き合わせの幅を広げる
 - 突き合わせ（`match.ts`）: 失敗の時間（かかった時間 + 3 秒、差が不明なら 90 秒）に入るサーバーの行のうち、サーバー・サービス・人が食い違わず、サービス・表の名前・人・データベースのエラーのどれかが合うもの。1 行は失敗 1 つにだけ付け、決め手を画面に出す。保存の失敗に続いて画面に出た同じ知らせは数えない
+- 統合データ分析のエラーと操作、その頼みで MIKAGE がしたこと（監査ログの `detail.page`）は、出どころを「Web」と出す（2026-12-24。表 `LOGS` の `SIDE` は `web`、画面とパネルは `SCREEN`・`PANEL`）。起きた時刻は `detail.at`（ミリ秒まで）を使い、読み込みの失敗もサーバーの行と突き合わせる
 - 原因の推定（`causes.ts`）: データベースの番号（`ORA-…`）→ よくある ArcGIS Server の文 → MIKAGE のエラーコード → 文そのもの、の順。`ORA-01438` のように列の名前が出ないときは、監査ログに残った送った数値を整数の桁の大きい順に出す
 - 上の切り替えで「MIKAGE のバージョン」（2026-12-24）: 人と PC ごとに、いちばん後の起動のバージョン・状態（最新・古い・新旧不明）・QGIS・最後の起動と記録、右にバージョンごとの台数。監査ログの起動の行から（窓口 `mikage/view/logs/versions`。「ファイルを追加…」の監査ログも合わせる）。新旧は番号と、後ろの作成日時（`0.4.0.20261224093000`、UTC）で比べ、日時のないものは同じ番号どうしを決めつけない（`versions.ts`）
 - 読んだ行は SQL の表 `LOGS`（`rows.ts`。`FAILURE_ID` は失敗と対応するサーバーの行で同じ）。一覧の CSV も同じ列
@@ -409,7 +411,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 
 | 場所 | 中身 |
 |---|---|
-| `src/core/` | 表の読み方（`schema.js`）、設定ファイル（`config.js`）、サインインと ArcGIS への問い合わせ（`esri.js`）、MIKAGE から開いたとき（`mikage.ts`）、読んだ記録（`data.js`）、機密区分（`classification.ts`、DOM なし）と保存・コピーの監査ログ（`audit.ts`） |
+| `src/core/` | 表の読み方（`schema.js`）、設定ファイル（`config.js`）、サインインと ArcGIS への問い合わせ（`esri.js`）、MIKAGE から開いたとき（`mikage.ts`）、読んだ記録（`data.js`）、機密区分（`classification.ts`、DOM なし）と監査ログ（保存・コピー `audit.ts`、エラーと操作 `web-log.ts`） |
 | `src/graph/` | ネットワーク図（Canvas の描画と操作 `graph.js`、力学の配置 `layout-core.ts`・ワーカー `layout-worker.ts`・`layout-ctl.ts`） |
 | `src/app/` | 画面の外枠（上の欄・画面の切り替え・知らせ。`App.tsx`） |
 | `src/components/` | 画面の部品。`ui/` は shadcn/ui の部品（写したもの）、`app.tsx` はこのツールでよく使う組み合わせ（欄・ラベルと入力の行・説明・知らせ・チェックボックス・入れ終えたときに渡す入力）、`icon.tsx` は記号 |

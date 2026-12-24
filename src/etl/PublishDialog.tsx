@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Note, Notice } from "@/components/app";
 import { cn } from "@/lib/utils";
 import { status } from "../core/esri.js";
+import { operate } from "../core/web-log";
 import { saveText } from "../export/save";
 import * as api from "./api";
 import { PARAM_TYPES, defaultText, nodeLabel, paramKey, toolName, WRITE_MODES, type Pipeline } from "./model";
@@ -188,7 +189,9 @@ function PublishInner() {
       }
     };
     let step = "stage";
-    try {
+    /** 失敗ではなく、途中で閉じた。 */
+    const stopped = () => stopRef.current;
+    const publish = async () => {
       mark("stage", "run");
       const job = await api.startStage(p, {
         name, folder, summary: p.description || p.name, tags: "MIKAGE,空間ETL", sync, overwrite: exists === true,
@@ -225,6 +228,9 @@ function PublishInner() {
       setDone({ url: result.url, item, notShared });
       chosen.set(p.name, { name, folder, groups, sync });
       status(`Web ツールを公開した: ${name}`);
+    };
+    try {
+      await operate("web-publish", url, publish, stopped);
     } catch (e) {
       mark(step, "fail");
       setFailure((e as Error).message);
@@ -343,7 +349,7 @@ function AccessBox({ access, error, user, pasted, setPasted, usePasted }: {
   access: Access; error: string; user: string; pasted: string; setPasted: (v: string) => void; usePasted: (t: string) => void;
 }) {
   if (access.state === "loading") return <Note className="flex items-center gap-1"><Spinner className="size-3" />公開先のポータルを MIKAGE に問い合わせ中…</Note>;
-  if (access.state === "none") return <Notice tone="bad">{access.why}</Notice>;
+  if (access.state === "none") return <Notice quiet tone="bad">{access.why}</Notice>;
   if (access.state === "needToken") {
     return (
       <div className="flex flex-col gap-1 rounded-md border p-2">

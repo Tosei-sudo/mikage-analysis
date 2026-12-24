@@ -1,8 +1,9 @@
 // パネル 1 つの描画の誤りを、そのパネルの中だけにとどめる（包まないと、どれか 1 つの誤りでページ全体が白くなる）。
 // パネルの設定か読んだ答えが変わったら、もう一度描く。
-import { Component, type ReactNode } from "react";
+import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Notice } from "@/components/app";
-import type { Panel } from "./model";
+import { broke } from "../core/web-log";
+import { KIND_LABEL, type Panel } from "./model";
 import type { PanelResult } from "./state";
 
 interface Props { p: Panel; r?: PanelResult; children: ReactNode }
@@ -12,6 +13,11 @@ export class PanelGuard extends Component<Props, { error: string }> {
 
   static getDerivedStateFromError(e: unknown) {
     return { error: (e instanceof Error ? e.message : String(e)) || "不明" };
+  }
+
+  componentDidCatch(e: unknown, info: ErrorInfo) {
+    const { p } = this.props;
+    broke(e, p.title || KIND_LABEL[p.kind], info.componentStack ?? "");
   }
 
   componentDidUpdate(prev: Props) {

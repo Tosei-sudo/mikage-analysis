@@ -5,7 +5,7 @@ import { build, type Inputs } from "../../src/logs/match";
 import { auditLine, mask, readLogFile, sameUser, serverLine, serverRowsOf, serverTime, serviceIn, serviceOfSource, type AuditRow, type ServerRow } from "../../src/logs/model";
 import { pieces } from "../../src/logs/api";
 import { LOG_COLUMNS, logRow } from "../../src/logs/rows";
-import { badgeOf, detailText, spanText } from "../../src/logs/words";
+import { badgeOf, detailText, sideWord, spanText, whatOf } from "../../src/logs/words";
 
 const T = Date.UTC(2026, 11, 24, 2, 41, 7, 900);
 const URL_OBS = "https://gis.example/arcgis/rest/services/Mikage/Observations/FeatureServer/0";
@@ -201,5 +201,31 @@ describe("期間と SQL の表", () => {
     expect(rows[1].REFUSED_COLUMNS).toBe("PIXEL_X,PIXEL_Y,LON,SHOT_AT,COUNT");
     expect(rows[0].FAILURE_ID).toBe(rows[1].FAILURE_ID);
     expect(serverLine(said(), "x").level).toBe("error");
+  });
+});
+
+describe("Web（統合データ分析）の行", () => {
+  const web = (over: Partial<AuditRow> = {}): AuditRow => edit({
+    ms: T + 2000, seq: 9, kind: "error", action: "web-read", target: URL_OBS, result: "error", count: null, error: "Unable to perform query.",
+    detail: { page: "統合データ分析", screen: "ダッシュボード「朝の確認」", panels: ["観測の推移", "観測の地図"], ms: 300, at: new Date(T).toISOString() }, ...over,
+  });
+  it("起きた時刻（detail.at）で並べ、サーバーのログと結ぶ", () => {
+    const b = build(inputs({ audits: [{ rows: [web()], clocks: [] }], servers: [{ rows: [said({ ms: T - 100, message: "Unable to perform query. ORA-00942" })], host: "gis.example", offset: { seconds: 0, within: 0.3, answers: 9 } }] }));
+    const [f] = [...b.failures.values()];
+    expect(f.line.at).toBe(T);
+    expect(f.server).toHaveLength(1);
+    expect(f.because).toEqual(["同じサービス", "同じ人", "同じ時刻"]);
+    expect([sideWord(f.line), whatOf(f.line), f.table]).toEqual(["Web", "エラー（サーバーの読み込み）", "TBL_OBSERVATION"]);
+    expect(detailText(f, null)).toContain("出どころ: Web（統合データ分析） ダッシュボード「朝の確認」 ▸ 観測の推移、観測の地図");
+    const row = Object.fromEntries(LOG_COLUMNS.map((c, i) => [c.name, logRow(f.line, b)[i]]));
+    expect(row).toMatchObject({ SIDE: "web", SCREEN: "ダッシュボード「朝の確認」", PANEL: "観測の推移、観測の地図", FAILURE_ID: f.line.key });
+  });
+  it("ページからの保存は MIKAGE の保存のまま「Web」。公開・計算・開いたダッシュボードは保存と数えない", () => {
+    const detail = { page: "統合データ分析" };
+    const lines = [edit({ detail: { ...detail, failed: 1 } }), web({ kind: "edit", action: "web-daily", target: "https://gis.example/arcgis/rest/services/M/Daily/GPServer/DailyPlan", detail }),
+      web({ kind: "open", action: "web-dashboard", target: "朝の確認", result: "ok", error: "", detail }), web({ kind: "export", action: "web-sql", target: "a.csv", result: "ok", error: "", detail })].map((r) => auditLine(r, "k"));
+    expect(lines.map((l) => [sideWord(l), whatOf(l), l.rows, l.level])).toEqual([
+      ["Web", "保存（追加）", 1, "error"], ["Web", "日次の計算", 0, "error"], ["Web", "ダッシュボードを開く", 0, "info"], ["Web", "ファイル出力（SQL・SPARQL の結果）", 0, "info"]]);
+    expect(sideWord(auditLine(edit(), "k"))).toBe("MIKAGE");
   });
 });
