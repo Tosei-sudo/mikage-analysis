@@ -69,16 +69,21 @@ function placeOf(el: HTMLElement): string {
   return at?.getAttribute("aria-label") ?? document.getElementById(at?.getAttribute("aria-labelledby") ?? "")?.textContent ?? "";
 }
 
+/** 赤い文がこれだけ出たままなら残す（ほかのデータを読み終わるまでの間だけ出て消えるものは残さない）。web-log.ts の WAIT_MS より短く。 */
+const STAYS_MS = 1000;
 /** 赤で出した文を、MIKAGE の監査ログに残す（core/web-log.ts。文が変わったとき）。 */
 function useTold(on: boolean): RefObject<HTMLDivElement | null> {
   const ref = useRef<HTMLDivElement>(null);
   const told = useRef("");
+  const timer = useRef(0);
   useEffect(() => {
     const text = on ? ref.current?.textContent ?? "" : "";
     if (text === told.current) return;
     told.current = text;
-    if (text) shown(text, placeOf(ref.current!));
+    clearTimeout(timer.current);
+    if (text) timer.current = window.setTimeout(() => { if (ref.current) shown(text, placeOf(ref.current)); }, STAYS_MS);
   });
+  useEffect(() => () => clearTimeout(timer.current), []);
   return ref;
 }
 
