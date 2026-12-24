@@ -117,5 +117,5 @@ describe.skipIf(!mikageDir())("機密区分（MIKAGE の classification.py と�
     });
     const py = runPython<ReturnType<typeof run>[]>("classification_py.py", cases)!;
     cases.forEach((c, i) => expect(run(c), `設定 ${i}: ${JSON.stringify(c.settings)} ${JSON.stringify(c.wordsSetting)} ${JSON.stringify(c.rows)}`).toEqual(py[i]));
-  });
+  }, 60_000); // Python を起こして 600 件を比べる（CI の機械で約 7 秒）
 });
