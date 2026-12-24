@@ -33,12 +33,14 @@ import { ResultTable, viewOf } from "./ResultTable";
 import { candidates, guessColumns, pieces } from "./words";
 import { sparqlCandidates, sparqlPieces } from "./sparql-words";
 import { LinkBuilder, SparqlNav, sparqlToGraph } from "./SparqlParts";
-import { BUILDER, BUILDER_ROW, ColumnList, DateMinusNotice, ExampleButton, Flag, NavBox, NavHead, NavItem, PREVIEW } from "./parts";
+import { BUILDER, BUILDER_ROW, ColumnList, DateMinusNotice, ExampleButton, Flag, NavBox, NavHead, NavItem, PREVIEW, TOKEN } from "./parts";
 import { dateMinus, fixDateMinus } from "../../sql/dates";
 import { turtle } from "../../sparql/results";
 import * as st from "./state";
 import { refresh as refreshWork } from "./work";
 import { NotesBox, WorkBox, addToNote } from "./Side";
+import { HistoryButton } from "./HistoryButton";
+import { move } from "./recall";
 import { work } from "../../work/store";
 import * as ms from "../map/state";
 import * as dash from "../../dash/state";
@@ -131,17 +133,6 @@ function Examples() {
 
 // ---- SQL の入力 --------------------------------------------------------------------------------
 
-/** 色分けの部品の見た目（words.ts の kind ごと）。 */
-const TOKEN: Record<string, string> = {
-  kw: "font-semibold text-primary",
-  fn: "text-(--s7)",
-  str: "text-(--s6)",
-  num: "text-(--s2)",
-  comment: "italic text-muted-foreground",
-  param: "font-semibold text-(--s5)",
-  tbl: "font-semibold text-(--s3)",
-  qid: "text-foreground",
-};
 /** 色分けの下書きと入力の文字は、ぴったり重ねる（同じ字・行の高さ・余白）。 */
 const CODE = "absolute inset-0 m-0 px-2.5 py-2 font-mono text-[13px] leading-normal break-words whitespace-pre-wrap [tab-size:2]";
 
@@ -183,6 +174,14 @@ function Editor({ area }: { area: { current: HTMLTextAreaElement | null } }) {
           onScroll={sync}
           onKeyDown={(e) => {
             if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); void st.run(); return; }
+            if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+              e.preventDefault();
+              const a = e.currentTarget;
+              void move(e.key === "ArrowUp").then((moved) => {
+                if (moved) requestAnimationFrame(() => { a.setSelectionRange(a.value.length, a.value.length); setCaret(a.value.length); setHide(true); });
+              });
+              return;
+            }
             if (e.key === "Tab" && sugg.items.length) { e.preventDefault(); accept(sugg.items[0].text); return; }
             if (e.key === "Escape") setHide(true);
             if (e.key === " " && e.ctrlKey) { e.preventDefault(); setHide(false); }
@@ -543,6 +542,7 @@ export function SqlView({ showGraph, showMap }: { showGraph: () => void; showMap
           </ToggleGroup>
           <Button size="sm" className="primary" disabled={busy || !st.currentSql()} onClick={() => void st.run()} title="Ctrl+Enter"><PlayIcon />実行</Button>
           <Button variant="outline" size="sm" disabled={busy || !st.currentSql()} onClick={() => void st.showPlan()} title="サーバーへ送る条件・取得する列・件数を、取得せずに確認"><ScrollTextIcon />読み込み計画</Button>
+          <HistoryButton focusEditor={() => { const a = area.current; a?.focus(); a?.setSelectionRange(a.value.length, a.value.length); }} />
           {busy ? <Button variant="outline" size="sm" onClick={st.cancel}><XIcon />取消</Button> : null}
           {st.progress.value ? <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><Spinner className="size-3.5 text-primary" />{st.progress.value}</span> : null}
           <div className="ml-auto flex items-center gap-2">
