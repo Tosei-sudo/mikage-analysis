@@ -7,12 +7,17 @@ import { tables } from "../ui/sql/state";
 import * as api from "./api";
 import { build, type AuditInput, type Built, type Failure, type Group, type ServerInput } from "./match";
 import { hostIn, isClock, readLogFile, textOf, type AuditRow, type Line, type ServerRow } from "./model";
+import { mergeUses, summarize, usesOfRows, type Summary, type Use } from "./versions";
 
 const DAY = 86_400_000;
 
 export type Period = "hour" | "today" | "yesterday" | "week" | "custom";
 export const PERIODS: [Period, string][] = [["hour", "直近 1 時間"], ["today", "今日"], ["yesterday", "昨日から"], ["week", "直近 7 日"], ["custom", "期間を指定"]];
 export const LEVELS: [string, string][] = [["SEVERE", "エラーだけ"], ["WARNING", "警告とエラー"], ["INFO", "情報も"]];
+
+/** 出しているもの: 失敗の原因か、MIKAGE のバージョン。 */
+export type Screen = "causes" | "versions";
+export const screen = signal<Screen>("causes");
 
 export const start = signal<api.Start | null>(null);
 export const startError = signal("");
@@ -117,10 +122,11 @@ let turn = 0;
 const LONGEST = 92 * DAY;
 
 export async function load(): Promise<void> {
-  const mine = ++turn;
   const s = start.peek();
-  const r = range();
   if (!s) return void await open();
+  const mine = ++turn;
+  const r = range();
+  readFrom.causes = sourcesNow();
   error.value = !r ? "期間の始めと終わりを入力（始めは終わりより前）" : r.to - r.from > LONGEST ? "期間が長すぎる（92 日まで）" : "";
   if (!r || error.peek()) return;
   const live = () => mine === turn;
@@ -191,7 +197,57 @@ export async function open(): Promise<void> {
     startError.value = (e as Error).message;
     return;
   }
-  await load();
+  await reload();
+}
+
+// ---- MIKAGE のバージョン -----------------------------------------------------------------------------------
+
+export const DAYS: [string, string][] = [["7", "直近 7 日"], ["30", "直近 30 日"], ["90", "直近 90 日"]];
+export const days = signal("30");
+const uses = signal<Use[]>([]);
+/** 読んだ期間の始めと、読んだ時刻。 */
+export const usesRead = signal<{ from: number; at: number } | null>(null);
+export const usesBusy = signal(false);
+export const usesProblems = signal<string[]>([]);
+export const versions = computed<Summary>(() => {
+  const since = usesRead.value?.from ?? 0;
+  return summarize(mergeUses(uses.value, ...files.value.filter((f) => f.kind === "audit").map((f) => usesOfRows(f.audit, since))));
+});
+
+/** この画面を読んだときの、読むログの選択（変わっていたら、出したときに読み直す）。 */
+const readFrom: Record<Screen, string> = { causes: "", versions: "" };
+const sourcesNow = () => `${useHere.peek()} ${useShared.peek()}`;
+
+let usesTurn = 0;
+export async function loadVersions(): Promise<void> {
+  const s = start.peek();
+  if (!s) return void await open();
+  const mine = ++usesTurn;
+  const now = Date.now();
+  const from = now - Number(days.peek()) * DAY;
+  readFrom.versions = sourcesNow();
+  usesBusy.value = true;
+  usesProblems.value = [];
+  try {
+    const got = await api.versions(from, useHere.peek() && s.here, useShared.peek() && Boolean(s.shared));
+    if (mine !== usesTurn) return;
+    uses.value = got.rows;
+    usesProblems.value = got.problems;
+  } catch (e) {
+    if (mine !== usesTurn) return;
+    uses.value = [];
+    usesProblems.value = [(e as Error).message];
+  }
+  usesRead.value = { from, at: now };
+  usesBusy.value = false;
+}
+
+/** 出している画面を読む。 */
+export const reload = (): Promise<void> => (screen.peek() === "versions" ? loadVersions() : load());
+/** 画面を切り替える（まだ読んでいないか、読むログの選択が変わっていれば読む）。 */
+export function show(next: Screen): void {
+  screen.value = next;
+  if (readFrom[next] !== sourcesNow()) void reload();
 }
 
 export async function addFiles(list: readonly File[]): Promise<string[]> {

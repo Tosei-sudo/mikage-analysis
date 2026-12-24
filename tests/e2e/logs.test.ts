@@ -158,6 +158,40 @@ describe("ログ分析", () => {
     await expect.poll(() => groups().getByRole("row", { name: /ORA-01653/ }).count()).toBe(0);
   });
 
+  it("MIKAGE のバージョン: 人と PC ごとの最後の起動・古いものの絞り込み・CSV・足したファイル", async () => {
+    const people = () => page.getByRole("region", { name: "利用者ごとのバージョン" });
+    const rows = async () => (await people().locator("tbody tr").allInnerTexts()).map((t) => t.replace(/\s+/g, " "));
+    await bar().getByRole("radio", { name: "MIKAGE のバージョン" }).click();
+    await done();
+    expect(await bar().getByLabel("サーバーのログ").count()).toBe(0);
+    await expect.poll(rows).toEqual([
+      expect.stringMatching(/^suzuki PC-02 0\.4\.0（2026-12-21 18:30） 古い（最新の 3 日前） 3\.34\.4 /),
+      // このページの保存（root）には、MIKAGE の起動の行がない
+      expect.stringMatching(/^root .* 不明 不明 — 不明 /),
+      expect.stringMatching(/^tanaka PC-03 0\.4\.0（日時なし） 新旧不明 3\.34\.4 /),
+      expect.stringMatching(/^sato .* 0\.4\.0（2026-12-24 18:30） 最新 3\.34\.4 /),
+    ]);
+    expect(await page.getByRole("status", { name: "バージョンのまとめ" }).innerText()).toMatch(/4 人・3 台[\s\S]*最新: 0\.4\.0（2026-12-24 18:30） 1 台[\s\S]*古いバージョン 1 台/);
+    // ほかの PC の監査ログのファイル（送信先フォルダにない分）
+    const log = join(tmp, "audit-pc04.jsonl");
+    writeFileSync(log, `${JSON.stringify({ time: new Date(Date.now() - 60_000).toISOString(), user: "ito", computer: "PC-04", session: "f", seq: 1, kind: "session", action: "start", target: "", result: "ok", detail: { plugin: "0.4.0.20261221093000", qgis: "3.34.4-Prizren" }, error: "" })}\n`);
+    await page.getByLabel("ログのファイル").setInputFiles([log]);
+    await people().getByLabel("古いバージョンだけ").click();
+    await expect.poll(async () => (await rows()).map((t) => t.split(" ")[0]).sort()).toEqual(["ito", "suzuki"]);
+    const [file] = await Promise.all([page.waitForEvent("download"), people().getByRole("button", { name: "CSV で保存…" }).click()]);
+    expect(readFileSync((await file.path())!, "utf-8")).toMatch(/^\uFEFFUSER_NAME,COMPUTER,TOOL,VERSION,MADE_AT,STATE,[\s\S]*suzuki,PC-02,,0\.4\.0\.20261221093000,2026-12-21 18:30:00,古い（最新の 3 日前）,/);
+    await people().getByLabel("古いバージョンだけ").click();
+    // 右の台数を押すと、そのバージョンだけ
+    const count = page.getByRole("complementary", { name: "バージョンごとの台数" });
+    await count.getByRole("row", { name: /2026-12-21 18:30/ }).click();
+    await expect.poll(rows).toHaveLength(2);
+    await count.getByRole("button", { name: "絞り込みを解除" }).click();
+    await expect.poll(rows).toHaveLength(5);
+    await page.getByRole("button", { name: "audit-pc04.jsonl を外す" }).click();
+    await bar().getByRole("radio", { name: "失敗の原因" }).click();
+    await expect.poll(() => groups().getByRole("row", { name: /ORA-01438/ }).count()).toBe(1);
+  });
+
   it("管理者でない担当にはタブが出ない。サーバーのログはページから直接は読まない", async () => {
     const other = await start("--roles", "OBSERVER");
     const p = await browser.newPage();

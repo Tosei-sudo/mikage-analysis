@@ -1,5 +1,6 @@
 // タブ「ログ分析」（担当「管理者」。tsudo 2026-12-24）: 上に期間とログの選択、原因ごとのまとめ、下に時刻順の一覧、右に選んだ失敗。
 // 監査ログ（この PC・共有フォルダの全員）と ArcGIS Server のログを、時計の差を直して 1 つの時間に並べる。読むだけ。
+// 上の切り替えで「MIKAGE のバージョン」（VersionsView.tsx）。
 import { useEffect, useMemo, useRef, useState } from "react";
 import { signal } from "@preact/signals-react";
 import { ChevronLeftIcon, ChevronRightIcon, CopyIcon, DatabaseIcon, DownloadIcon, FilePlusIcon, RefreshCwIcon, SquareIcon, XIcon } from "lucide-react";
@@ -8,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Check, InlineField, Note, Notice, Section } from "@/components/app";
 import { cn } from "@/lib/utils";
 import { status } from "../core/esri.js";
@@ -21,6 +23,7 @@ import type { Line } from "./model";
 import * as st from "./state";
 import { LOG_COLUMNS, logRow } from "./rows";
 import { LOG_SQL, logTable } from "./table";
+import { VersionsView } from "./VersionsView";
 import { LEVEL_WORD, badgeOf, candidateText, candidatesOf, detailText, exact, short, sideWord, spanText, whatOf } from "./words";
 
 let started = false;
@@ -40,6 +43,14 @@ export function LogsView() {
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" id="logsRoot">
       <TopBar />
+      {st.screen.value === "versions" ? <VersionsView files={<Files />} /> : <Causes />}
+    </div>
+  );
+}
+
+function Causes() {
+  return (
+    <>
       <Situation />
       <div className="flex min-h-0 flex-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -48,7 +59,7 @@ export function LogsView() {
         </div>
         <aside className="w-[22rem] shrink-0 min-[1400px]:w-[26rem] overflow-auto border-l bg-background" aria-label="選んだ失敗"><Detail /></aside>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -58,8 +69,9 @@ function TopBar() {
   const s = st.start.value;
   const file = useRef<HTMLInputElement>(null);
   const skipped = st.skipped.value;
-  const busy = st.loading.value;
-  const again = () => void st.load();
+  const versions = st.screen.value === "versions";
+  const busy = versions ? st.usesBusy.value : st.loading.value;
+  const again = () => void st.reload();
   const pickPeriod = (p: st.Period) => {
     if (p === "custom" && !st.fromText.peek()) {
       const r = st.range();
@@ -78,8 +90,55 @@ function TopBar() {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-3 py-2" role="toolbar" aria-label="ログ分析">
       <h2 className="text-sm font-semibold whitespace-nowrap">ログ分析</h2>
+      <ToggleGroup type="single" variant="outline" size="sm" value={st.screen.value} aria-label="調べること" onValueChange={(v) => { if (v) st.show(v as st.Screen); }}>
+        <ToggleGroupItem value="causes" className="px-3 text-xs" title="保存の失敗などの原因を、ArcGIS Server のログと突き合わせて調べる">失敗の原因</ToggleGroupItem>
+        <ToggleGroupItem value="versions" className="px-3 text-xs" title="だれが・どの PC で・どのバージョンの MIKAGE を使っているか">MIKAGE のバージョン</ToggleGroupItem>
+      </ToggleGroup>
+      {versions ? (
+        <InlineField label="期間" title="この期間に MIKAGE を使った人と PC">
+          <NativeSelect size="sm" value={st.days.value} onChange={(e) => { st.days.value = e.target.value; again(); }}>
+            {st.DAYS.map(([v, label]) => <NativeSelectOption key={v} value={v}>{label}</NativeSelectOption>)}
+          </NativeSelect>
+        </InlineField>
+      ) : <Period pick={pickPeriod} />}
+      <Check className="text-xs" checked={st.useHere.value} disabled={!s?.here} title={s?.here === false ? "この PC に監査ログなし（設定ファイルの auditLog）" : "この PC の監査ログ"}
+        onChange={(v) => { st.useHere.value = v; again(); }}>この PC</Check>
+      <Check className="text-xs" checked={st.useShared.value && Boolean(s?.shared)} disabled={!s?.shared} onChange={(v) => { st.useShared.value = v; again(); }}
+        title={s?.shared ? `${s.shared}\n各 PC から ${s.sendMinutes} 分ごとに送信（まだ送っていない行は出ない）` : "設定ファイルに監査ログの送信先フォルダなし（auditLog.folder）"}>送信先フォルダ（全員）</Check>
+      {versions ? null : s?.sites.map((x) => (
+        <Check key={x.url} className="text-xs" checked={!skipped.has(x.url)} title={`${x.url}\nArcGIS Server のログ（管理者か公開者の権限が必要）`} onChange={(v) => {
+          st.skipped.value = new Set(v ? [...skipped].filter((u) => u !== x.url) : [...skipped, x.url]);
+          again();
+        }}>ArcGIS Server{s.sites.length > 1 ? `（${x.name}）` : ""}</Check>
+      ))}
+      {!versions && s?.sites.length ? (
+        <InlineField label="サーバーのログ">
+          <NativeSelect size="sm" value={st.serverLevel.value} onChange={(e) => { st.serverLevel.value = e.target.value; again(); }}>
+            {st.LEVELS.map(([v, label]) => <NativeSelectOption key={v} value={v}>{label}</NativeSelectOption>)}
+          </NativeSelect>
+        </InlineField>
+      ) : null}
+      {versions ? null : (
+        <Check className="text-xs" checked={st.withOk.value} title="失敗しなかった操作の監査ログも取得（失敗の前後に何をしていたかを見る）" onChange={(v) => { st.withOk.value = v; if (v) onlyBad.value = false; again(); }}>成功した操作も</Check>
+      )}
+      <span className="flex-1" />
+      <Button variant="outline" size="sm" title="監査ログ（.jsonl・.csv）か ArcGIS Server のログのファイル（.log）を選んで足す。ファイルはこのページの中で読むだけ" onClick={() => file.current?.click()}><FilePlusIcon />ファイルを追加…</Button>
+      <input ref={file} type="file" multiple accept=".log,.jsonl,.csv,.json,.xml,.txt" className="hidden" aria-label="ログのファイル" onChange={(e) => {
+        const list = [...(e.target.files ?? [])];
+        e.target.value = "";
+        void add(list);
+      }} />
+      {busy ? <Button variant="outline" size="sm" disabled={versions} onClick={() => st.stop()}>{versions ? <><Spinner />読み取り中</> : <><SquareIcon />取消<Spinner /></>}</Button>
+        : <Button size="sm" onClick={again}><RefreshCwIcon />最新を取得</Button>}
+    </div>
+  );
+}
+
+function Period({ pick }: { pick: (p: st.Period) => void }) {
+  return (
+    <>
       <InlineField label="期間">
-        <NativeSelect size="sm" value={st.period.value} onChange={(e) => pickPeriod(e.target.value as st.Period)}>
+        <NativeSelect size="sm" value={st.period.value} onChange={(e) => pick(e.target.value as st.Period)}>
           {st.PERIODS.map(([v, label]) => <NativeSelectOption key={v} value={v}>{label}</NativeSelectOption>)}
         </NativeSelect>
       </InlineField>
@@ -89,45 +148,44 @@ function TopBar() {
           <Input type="datetime-local" className="h-7 w-44 text-xs" max="9999-12-31T23:59" aria-label="期間の終わり" value={st.toText.value} onChange={(e) => { st.toText.value = e.target.value; }} />
         </span>
       ) : null}
-      <Check className="text-xs" checked={st.useHere.value} disabled={!s?.here} title={s?.here === false ? "この PC に監査ログなし（設定ファイルの auditLog）" : "この PC の監査ログ"}
-        onChange={(v) => { st.useHere.value = v; again(); }}>この PC</Check>
-      <Check className="text-xs" checked={st.useShared.value && Boolean(s?.shared)} disabled={!s?.shared} onChange={(v) => { st.useShared.value = v; again(); }}
-        title={s?.shared ? `${s.shared}\n各 PC から ${s.sendMinutes} 分ごとに送信（まだ送っていない行は出ない）` : "設定ファイルに監査ログの送信先フォルダなし（auditLog.folder）"}>送信先フォルダ（全員）</Check>
-      {s?.sites.map((x) => (
-        <Check key={x.url} className="text-xs" checked={!skipped.has(x.url)} title={`${x.url}\nArcGIS Server のログ（管理者か公開者の権限が必要）`} onChange={(v) => {
-          st.skipped.value = new Set(v ? [...skipped].filter((u) => u !== x.url) : [...skipped, x.url]);
-          again();
-        }}>ArcGIS Server{s.sites.length > 1 ? `（${x.name}）` : ""}</Check>
-      ))}
-      {s?.sites.length ? (
-        <InlineField label="サーバーのログ">
-          <NativeSelect size="sm" value={st.serverLevel.value} onChange={(e) => { st.serverLevel.value = e.target.value; again(); }}>
-            {st.LEVELS.map(([v, label]) => <NativeSelectOption key={v} value={v}>{label}</NativeSelectOption>)}
-          </NativeSelect>
-        </InlineField>
-      ) : null}
-      <Check className="text-xs" checked={st.withOk.value} title="失敗しなかった操作の監査ログも取得（失敗の前後に何をしていたかを見る）" onChange={(v) => { st.withOk.value = v; if (v) onlyBad.value = false; again(); }}>成功した操作も</Check>
-      <span className="flex-1" />
-      <Button variant="outline" size="sm" title="監査ログ（.jsonl・.csv）か ArcGIS Server のログのファイル（.log）を選んで足す。ファイルはこのページの中で読むだけ" onClick={() => file.current?.click()}><FilePlusIcon />ファイルを追加…</Button>
-      <input ref={file} type="file" multiple accept=".log,.jsonl,.csv,.json,.xml,.txt" className="hidden" aria-label="ログのファイル" onChange={(e) => {
-        const list = [...(e.target.files ?? [])];
-        e.target.value = "";
-        void add(list);
-      }} />
-      {busy ? <Button variant="outline" size="sm" onClick={() => st.stop()}><SquareIcon />取消<Spinner /></Button>
-        : <Button size="sm" onClick={again}><RefreshCwIcon />最新を取得</Button>}
-    </div>
+    </>
   );
 }
 
 const secondsText = (s: number) => (Math.abs(s) < 0.05 ? "差なし" : `${Math.abs(s).toFixed(1)} 秒${s > 0 ? "進み" : "遅れ"}`);
+
+/** 選んで足したログのファイル。 */
+function Files() {
+  const files = st.files.value;
+  if (!files.length) return null;
+  const causes = st.screen.value === "causes";
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="text-muted-foreground">追加したファイル:</span>
+      {files.map((f) => (
+        <Badge key={f.file.name} variant="outline" className="gap-1 pr-1">
+          {f.file.name}（{f.kind === "server" ? "ArcGIS Server" : "監査ログ"} {many(f.audit.length + f.server.length)} 行）
+          <button type="button" aria-label={`${f.file.name} を外す`} title="外す" className="rounded hover:bg-muted" onClick={() => { st.files.value = files.filter((x) => x !== f); }}><XIcon className="size-3" /></button>
+        </Badge>
+      ))}
+      {files.some((f) => f.kind === "server") ? (
+        <InlineField label="ファイルの時刻" title="ArcGIS Server のログのファイルの時刻には、時間帯の印なし">
+          <NativeSelect size="sm" value={st.filesUtc.value ? "utc" : "local"} onChange={(e) => void st.readFilesAs(e.target.value === "utc")}>
+            <NativeSelectOption value="local">この PC と同じ時間帯</NativeSelectOption>
+            <NativeSelectOption value="utc">UTC</NativeSelectOption>
+          </NativeSelect>
+        </InlineField>
+      ) : null}
+      {causes && st.outside.value ? <span className="text-warning">期間の外で非表示: {many(st.outside.value)} 行</span> : null}
+    </div>
+  );
+}
 
 function Situation() {
   const lines = st.built.value.lines;
   const server = useMemo(() => lines.filter((l) => l.side === "server").length, [lines]);
   const unsure = useMemo(() => lines.filter((l) => !l.sure).length, [lines]);
   const ahead = Object.entries(st.ahead.value);
-  const files = st.files.value;
   const read = st.read.value;
   const problems = [st.startError.value, st.error.value, ...st.problems.value].filter(Boolean);
   return (
@@ -138,26 +196,7 @@ function Situation() {
         {ahead.length ? <span title="サーバーの応答の時刻（Date）とこの PC の時計の差">時計の差: {ahead.map(([h, s]) => `${ahead.length > 1 ? `${h} は` : "サーバーが"} ${secondsText(s)}`).join("、")}<b className="ml-1 font-semibold text-success">（補正して並べ替え済み）</b></span> : null}
         {unsure ? <span className="text-warning">時計の差が不明で未補正: {many(unsure)} 行</span> : null}
       </div>
-      {files.length ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-muted-foreground">追加したファイル:</span>
-          {files.map((f) => (
-            <Badge key={f.file.name} variant="outline" className="gap-1 pr-1">
-              {f.file.name}（{f.kind === "server" ? "ArcGIS Server" : "監査ログ"} {many(f.audit.length + f.server.length)} 行）
-              <button type="button" aria-label={`${f.file.name} を外す`} title="外す" className="rounded hover:bg-muted" onClick={() => { st.files.value = files.filter((x) => x !== f); }}><XIcon className="size-3" /></button>
-            </Badge>
-          ))}
-          {files.some((f) => f.kind === "server") ? (
-            <InlineField label="ファイルの時刻" title="ArcGIS Server のログのファイルの時刻には、時間帯の印なし">
-              <NativeSelect size="sm" value={st.filesUtc.value ? "utc" : "local"} onChange={(e) => void st.readFilesAs(e.target.value === "utc")}>
-                <NativeSelectOption value="local">この PC と同じ時間帯</NativeSelectOption>
-                <NativeSelectOption value="utc">UTC</NativeSelectOption>
-              </NativeSelect>
-            </InlineField>
-          ) : null}
-          {st.outside.value ? <span className="text-warning">期間の外で非表示: {many(st.outside.value)} 行</span> : null}
-        </div>
-      ) : null}
+      <Files />
       {problems.length ? <Notice tone="warn" className="py-1.5 text-xs">{problems.join("\n")}</Notice> : null}
     </div>
   );

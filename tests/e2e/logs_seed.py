@@ -1,6 +1,7 @@
 """
 ログ分析の e2e（tests/e2e/logs.test.ts）の材料: 模擬サーバー（--server-logs --whole-digits PIXEL_Y=5 --clock-ahead 42）へ実際に保存を送って
-断られ、MIKAGE の監査ログを 2 台分（この PC と、時計が 10 秒遅れた PC-02）残し、共有フォルダへ送る。
+断られ、MIKAGE の監査ログを 2 台分（この PC と、時計が 10 秒遅れた PC-02）残し、共有フォルダへ送る。「MIKAGE のバージョン」のために、
+起動の行（この PC は新しいもの、PC-02 は 3 日古いもの、3 日前に使った PC-03 は日時なし）も残す。
 使い方: MIKAGE_DIR=… python3 logs_seed.py <模擬サーバーの設定ファイル> <作る設定ファイル> <この PC の監査ログのフォルダ> <共有フォルダ>
 """
 import json
@@ -53,7 +54,8 @@ def main() -> None:
     mine = AuditLog(here, settings, session="here-1", user="sato", computer=audit.computer_name())
     audit.set_log(mine)
     now = time.time
-    mine.write([(now(), "session", "clock", {"result": "ok", "detail": {"offsets": {host: round(ahead, 2)}}}),
+    mine.write([(now(), "session", "start", {"result": "ok", "detail": {"plugin": "0.4.0.20261224093000", "qgis": "3.34.4-Prizren"}}),
+                (now(), "session", "clock", {"result": "ok", "detail": {"offsets": {host: round(ahead, 2)}}}),
                 (now(), "open", "image", {"target": "IMG-001", "result": "ok"})])
     save(157587.99, 12.5)
     mine.write_queued()
@@ -79,9 +81,17 @@ def main() -> None:
             line = json.loads(f.readlines()[-1])
         other = AuditLog(os.path.join(tmp, "b"), settings, session="there-2", user="suzuki", computer="PC-02")
         fields = {k: line[k] for k in ("target", "result", "count", "ids", "detail", "error") if k in line}
-        other.write([(now() - BEHIND - 1, "session", "clock", {"result": "ok", "detail": {"offsets": {host: round(ahead + BEHIND, 2)}}}),
+        other.write([(now() - BEHIND - 2, "session", "start", {"result": "ok", "detail": {"plugin": "0.4.0.20261221093000", "qgis": "3.34.4-Prizren"}}),
+                     (now() - BEHIND - 1, "session", "clock", {"result": "ok", "detail": {"offsets": {host: round(ahead + BEHIND, 2)}}}),
                      (now() - BEHIND, "edit", "add", fields)])
         assert not other.send(now()).error
+
+        # PC-03（田中）: 3 日前に使った、日時のないバージョン
+        before = now() - 3 * 86400
+        old = AuditLog(os.path.join(tmp, "c"), settings, session="there-3", user="tanaka", computer="PC-03")
+        old.write([(before, "session", "start", {"result": "ok", "detail": {"plugin": "0.4.0", "qgis": "3.34.4-Prizren"}}),
+                   (before + 60, "open", "image", {"target": "IMG-002", "result": "ok"})])
+        assert not old.send(before + 120).error
 
 
 main()
