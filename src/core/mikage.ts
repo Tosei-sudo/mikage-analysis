@@ -27,6 +27,8 @@ export const mikage = {
   etl: false,
   /** ログ分析のタブが使えるか（担当「管理者」で開いた。MIKAGE の窓口 mikage/view/logs。logs/api.ts）。 */
   logs: false,
+  /** クエリの履歴をこの PC に残すか（MIKAGE の窓口 mikage/history。ui/sql/history.ts）。 */
+  history: false,
   /** つないでいる MIKAGE の起動の印（QGIS を起動し直すと変わる。core/link.ts）。"" はまだつないでいない。 */
   server: "",
   /** ページを開いたときの起動の印（ブラウザが 1 時間覚える新着画像のサムネイルの住所に。feed/api.ts）。 */
@@ -45,6 +47,7 @@ export function takeSettings(m: MikageSettings): void {
   mikage.views = m.views === true;
   mikage.etl = m.etl === true;
   mikage.logs = m.logs === true;
+  mikage.history = m.history === true;
   mikage.server = m.server ?? "";
   mikage.run ||= mikage.server;
 }
@@ -79,6 +82,8 @@ export interface MikageSettings {
   etl?: boolean;
   /** ログ分析の窓口があり、担当が「管理者」か（古い MIKAGE にはない: タブを出さない）。 */
   logs?: boolean;
+  /** クエリの履歴の窓口があるか（古い MIKAGE にはない: ページを閉じるまでの履歴）。 */
+  history?: boolean;
   /** MIKAGE の起動の印（起動し直すと変わる）。 */
   server?: string;
 }

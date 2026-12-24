@@ -28,6 +28,7 @@ import { projection, tableOf } from "../../sparql/results";
 import type { Plain } from "../../sparql/worker";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import type { ChartSpec } from "./Chart";
+import { remember } from "./history";
 import { type WorkTable, tablesOfWork, work, workTable } from "../../work/store";
 import { reachReady, usesReach } from "../../orbit/reach";
 import { aoiParams, aoiReady } from "../../sql/aoi";
@@ -171,6 +172,10 @@ const usedIn = (text: string, reads: { table: Table; columns: Column[]; rows: un
     usesReach(text) ? satelliteUsed.peek() : null]);
 };
 
+/** 問いに出る表の、今の読み込み条件（履歴に残す分）。 */
+export const conditionsIn = (language: "sql" | "sparql", text: string): Record<string, string> =>
+  Object.fromEntries(tablesIn(language, text).map((t) => [t.name, conditions.value[t.name] ?? ""]).filter(([, v]) => v));
+
 const localTable = (name: string): Table => {
   const spec = localTables().find((t) => t.name === name)!;
   return { name, title: spec.title, kind: "", url: "", where: null, roles: {}, spatial: false, columns: spec.columns };
@@ -272,6 +277,7 @@ export async function run(): Promise<void> {
   cancelFlag = false;
   const cancelled = () => cancelFlag;
   const started = performance.now();
+  const asked = { lang: "sql", text, values: valuesOf(text), conditions: conditionsIn("sql", text) } as const;
   try {
     progress.value = "読み込み計画を作成中…";
     const { client, reading } = await planFor(text);
@@ -291,10 +297,12 @@ export async function run(): Promise<void> {
     const r = await withClouds(() => runOn(reads, text, valuesOf(text), cancelled), cancelled);
     chartSpec.value = null;
     result.value = { ...r, sql: text, lang: "sql", reads: reads.map((x) => [x.table.name, x.rows.length, x.note]), used: usedIn(text, reads), seconds: (performance.now() - started) / 1000, at: Date.now() };
+    remember({ ...asked, seconds: result.value.seconds, rows: r.rows.length, error: "" });
     selected.value = new Set();
     onlySelected.value = false;
   } catch (e) {
     error.value = e instanceof AnalysisError ? e.message : `エラー: ${(e as Error).message}`;
+    remember({ ...asked, seconds: (performance.now() - started) / 1000, rows: null, error: error.value });
     result.value = null;
     selected.value = new Set();
   } finally {
@@ -471,6 +479,7 @@ export async function runSparql(): Promise<void> {
   cancelFlag = false;
   const cancelled = () => cancelFlag;
   const started = performance.now();
+  const asked = { lang: "sparql", text, values: {}, conditions: conditionsIn("sparql", text) } as const;
   try {
     progress.value = "読み込み計画を作成中…";
     const { a, client, reads } = await sparqlPlan(text);
@@ -499,11 +508,13 @@ export async function runSparql(): Promise<void> {
       columns: t.columns, rows: t.rows, cut: t.cut, triples: t.triples, lang: "sparql", form: a.form, loaded: rdf.triples,
       sql: text, reads: notes, used: usedOf(read), seconds: (performance.now() - started) / 1000, at: Date.now(),
     };
+    remember({ ...asked, seconds: result.value.seconds, rows: t.rows.length, error: "" });
     selected.value = new Set();
     onlySelected.value = false;
   } catch (e) {
     error.value = e instanceof Stopped || e instanceof sparqlEngine.Cancelled ? "取消"
       : e instanceof AnalysisError ? e.message : sparqlMessage((e as Error).message);
+    remember({ ...asked, seconds: (performance.now() - started) / 1000, rows: null, error: error.value });
     result.value = null;
     selected.value = new Set();
   } finally {

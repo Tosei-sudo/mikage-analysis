@@ -6,6 +6,18 @@ import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/app";
 import type { DateMinus } from "../../sql/dates";
 
+/** 問いの色分けの見た目（words.ts・sparql-words.ts の kind ごと。入力欄と履歴の一覧で同じ）。 */
+export const TOKEN: Record<string, string> = {
+  kw: "font-semibold text-primary",
+  fn: "text-(--s7)",
+  str: "text-(--s6)",
+  num: "text-(--s2)",
+  comment: "italic text-muted-foreground",
+  param: "font-semibold text-(--s5)",
+  tbl: "font-semibold text-(--s3)",
+  qid: "text-foreground",
+};
+
 /** 左の一覧の入れ物（SQL・SPARQL で同じ）。 */
 export function NavBox({ children }: { children: ReactNode }) {
   return <nav className="sqlNav min-h-0 flex-1 overflow-auto pb-6">{children}</nav>;
