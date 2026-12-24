@@ -2,6 +2,7 @@
 import { viewCall } from "../dash/views";
 import type { CodeText } from "./causes";
 import type { AuditRow, Offset, ServerRow } from "./model";
+import type { Use } from "./versions";
 
 export interface Site { url: string; name: string }
 export interface Start {
@@ -16,12 +17,16 @@ export interface Start {
   codes: CodeText[];
 }
 export interface AuditAnswer { rows: AuditRow[]; clocks: AuditRow[]; files: number; cut: boolean; problems: string[] }
+export interface VersionsAnswer { rows: Use[]; files: number; problems: string[] }
 export interface ServerAnswer { rows: ServerRow[]; cut: boolean; problem: string; offset: Offset | null }
 
 export const start = () => viewCall<Start>("logs", "start");
 /** 監査ログ（where: この PC・共有フォルダ）。from・to はミリ秒。all: 成功した操作も。 */
 export const audit = (where: "here" | "shared", from: number, to: number, all: boolean) =>
   viewCall<AuditAnswer>("logs", "audit", undefined, { where, from: Math.floor(from), to: Math.ceil(to), ...(all ? { all: 1 } : {}) });
+/** MIKAGE のバージョン: from（ミリ秒）から今までに使った人と PC ごとの、いちばん後の起動。 */
+export const versions = (from: number, here: boolean, shared: boolean) =>
+  viewCall<VersionsAnswer>("logs", "versions", undefined, { from: Math.floor(from), ...(here ? { here: 1 } : {}), ...(shared ? { shared: 1 } : {}) });
 /** ArcGIS Server のログ。level: SEVERE・WARNING・INFO（それより重いものも）。 */
 export const server = (site: string, from: number, to: number, level: string) =>
   viewCall<ServerAnswer>("logs", "server", undefined, { site, from: Math.floor(from), to: Math.ceil(to), level });

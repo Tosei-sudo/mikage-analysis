@@ -48,7 +48,7 @@ function askAgain(same: boolean): void {
     else if (feed.shown.peek()) void feed.search(false);
   }
   if (G.etlShown.peek()) void etl.loadPlaces();
-  if (G.logsShown.peek() && (!logs.start.peek() || logs.problems.peek().length)) void logs.open();
+  if (G.logsShown.peek() && (!logs.start.peek() || logs.problems.peek().length || logs.usesProblems.peek().length)) void logs.open();
   retryBases();
 }
 
