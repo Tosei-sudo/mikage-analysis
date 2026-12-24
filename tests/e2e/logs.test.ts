@@ -1,0 +1,170 @@
+// ログ分析のタブ: 模擬サーバーを、サーバーのログつき・桁の足りない列 PIXEL_Y・42 秒進んだ時計で立て、実際に断られた保存の
+// 監査ログ（この PC と、時計が 10 秒遅れた PC-02。./logs_seed.py）と突き合わせる。
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { chromium, type Browser, type Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const DIST = join(__dirname, "..", "..", "dist", "index.html");
+const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
+const PYTHON = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
+const PORT = Number(process.env.LOGS_MOCK_PORT || 8794);
+let browser: Browser;
+let page: Page;
+let url = "";
+let config = "";
+let tmp = "";
+const running: ChildProcess[] = [];
+const errors: string[] = [];
+/** 模擬サーバーへページが直接送ったもの（ログの管理 API はページからは呼ばない）。 */
+const asked: string[] = [];
+
+async function until(address: string): Promise<void> {
+  for (let i = 0; i < 150; i++) {
+    try {
+      if ((await fetch(address)).ok) return;
+    } catch { /* まだ立っていない */ }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`立たない: ${address}`);
+}
+
+function start(...more: string[]): Promise<string> {
+  const server = spawn(PYTHON, ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", config, ...more], { cwd: DIR, stdio: ["ignore", "pipe", "inherit"] });
+  running.push(server);
+  return new Promise((ok, fail) => {
+    let out = "";
+    server.stdout!.on("data", (b: Buffer) => {
+      out += b.toString();
+      const m = out.match(/http:\/\/127\.0\.0\.1:\d+\//);
+      if (m) ok(m[0]);
+    });
+    setTimeout(() => fail(new Error("analysis_server が 20 秒で立たない")), 20_000);
+  });
+}
+
+const groups = () => page.getByRole("region", { name: "原因ごとのまとめ" });
+const list = () => page.getByRole("region", { name: "時刻順" });
+const detail = () => page.getByRole("complementary", { name: "選んだ失敗" });
+const bar = () => page.getByRole("toolbar", { name: "ログ分析" });
+/** 読み終わるまで（読んでいる間は「取消」）。 */
+const done = () => bar().getByRole("button", { name: "最新を取得" }).waitFor({ timeout: 30_000 });
+
+beforeAll(async () => {
+  tmp = mkdtempSync(join(tmpdir(), "logs-e2e-"));
+  const [data, here, shared] = ["data", "here", "shared"].map((n) => join(tmp, n));
+  mkdirSync(shared);
+  running.push(spawn(PYTHON, [join(DIR, "scripts", "mock_esri", "mock_esri.py"), "--data", data, "--port", String(PORT), "--reset", "--quiet", "--server-logs",
+    "--whole-digits", "PIXEL_Y=5", "--clock-ahead", "42"], { stdio: "inherit" }));
+  await until(`http://127.0.0.1:${PORT}/arcgis/rest/services?f=json`);
+  config = join(tmp, "config.logs.json");
+  const seed = spawnSync(PYTHON, [join(__dirname, "logs_seed.py"), join(data, "config.mock.jsonc"), config, here, shared], { encoding: "utf8", env: { ...process.env, MIKAGE_DIR: DIR } });
+  if (seed.status !== 0) throw new Error(seed.stderr);
+  url = await start("--audit-folder", here);
+  browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, acceptDownloads: true, permissions: ["clipboard-read", "clipboard-write"] });
+  page = await ctx.newPage();
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("request", (r) => { if (r.url().includes(`:${PORT}/`)) asked.push(r.url()); });
+  await page.goto(`${url}#logs`);
+  await bar().waitFor({ timeout: 30_000 });
+  // 日付の変わり目に流しても同じになるように
+  await bar().getByLabel("期間").selectOption("hour");
+  await done();
+});
+
+afterAll(async () => {
+  await browser?.close();
+  for (const p of running) p.kill();
+  if (tmp) rmSync(tmp, { recursive: true, force: true });
+});
+
+describe("ログ分析", () => {
+  it("断られた保存を、サーバーのログと突き合わせて原因ごとにまとめる", async () => {
+    const row = groups().getByRole("row", { name: /ORA-01438/ });
+    expect(await row.count()).toBe(1);
+    const text = (await row.innerText()).replace(/\s+/g, " ");
+    // この PC の 2 回と、PC-02 の 1 回（この PC の行は共有フォルダにもあるが、1 つに数える）
+    expect(text).toMatch(/数値が列の桁数を超過 TBL_OBSERVATION 3 2 人 .* 3 行と一致/);
+    expect((await groups().getByRole("row", { name: /E102/ }).innerText()).replace(/\s+/g, " ")).toMatch(/ 3 1 人 .* なし/);
+    expect(await groups().getByText("サーバーのみ").count()).toBe(0);
+    expect(await page.getByRole("status", { name: "読み取りの様子" }).innerText()).toMatch(/時計の差: サーバーが 4[12]\.\d 秒進み（補正して並べ替え済み）/);
+  });
+
+  it("選んだ失敗: 断られた列と値・対処・対応するサーバーのログ", async () => {
+    await groups().getByRole("row", { name: /ORA-01438/ }).click();
+    const text = () => detail().innerText();
+    // いちばん新しい失敗は PC-02（10 秒遅れの時計も直して最後に並ぶ）
+    await expect.poll(text).toContain("suzuki（PC-02）");
+    expect(await detail().getByRole("region", { name: "断られた列と値" }).locator("tr[data-first]").innerText()).toMatch(/PIXEL_Y\s+188,000（整数 6 桁）/);
+    expect(await text()).toContain("NUMBER(38,8)");
+    expect(await text()).toContain("ORA-01438: value larger than specified precision");
+    expect(await text()).not.toContain("確認用のメモ");
+    expect(await list().locator('tr[data-of="failure"]').count()).toBe(1);
+    expect(await list().locator('tr[data-of="matched"][data-side="server"]').count()).toBe(1);
+    await detail().getByRole("button", { name: "前の失敗" }).click();
+    await expect.poll(text).toContain("PIXEL_Y");
+    await expect.poll(text).toContain("sato");
+    await detail().getByRole("button", { name: "詳細をコピー" }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/【ORA-01438 数値が列の桁数を超過】[\s\S]*→ PIXEL_Y = 203,456\.5（整数 6 桁）/);
+  });
+
+  it("時刻順の一覧: 絞り込み・成功した操作・行を押して選ぶ", async () => {
+    expect(await list().getByRole("row").filter({ hasText: "画像を開く" }).count()).toBe(0);
+    await bar().getByLabel("成功した操作も").click();
+    await done();
+    await expect.poll(() => list().getByRole("row").filter({ hasText: "画像を開く" }).count()).toBe(1);
+    await list().getByLabel("文字で絞り込み").fill("E102");
+    await expect.poll(() => list().getByLabel("行の数").innerText()).toBe("1 行");
+    await list().getByRole("row").filter({ hasText: "E102" }).click();
+    await expect.poll(() => detail().innerText()).toContain("応答なし");
+    await list().getByLabel("文字で絞り込み").fill("");
+  });
+
+  it("SQL の表 LOGS で集計", async () => {
+    await groups().getByRole("button", { name: "SQL で集計" }).click();
+    await page.locator("#sqlView").getByRole("button", { name: "実行", exact: true }).click();
+    const table = page.locator("#sqlView .resultTable");
+    await expect.poll(async () => (await table.innerText()).replace(/\s+/g, " "), { timeout: 30_000 }).toMatch(/数値が列の桁数を超過 TBL_OBSERVATION \d{4}-\d\d-\d\d [123] /);
+    await page.getByRole("tab", { name: "ログ分析" }).click();
+  });
+
+  it("CSV に保存し、監査ログに残る", async () => {
+    const [file] = await Promise.all([page.waitForEvent("download"), list().getByRole("button", { name: "CSV で保存…" }).click()]);
+    const text = readFileSync((await file.path())!, "utf-8");
+    expect(text.split(/\r?\n/)[0]).toMatch(/^\uFEFFTIME,SIDE,LEVEL,/);
+    expect(text).toContain("PIXEL_X,PIXEL_Y");
+    const logged = () => readdirSync(join(tmp, "here")).filter((n) => n.endsWith(".jsonl")).map((n) => readFileSync(join(tmp, "here", n), "utf-8")).join("");
+    await expect.poll(logged, { timeout: 15_000 }).toMatch(/"action": ?"web-log"/);
+  });
+
+  it("サーバーのログのファイルを足す（読めないファイルは断る）", async () => {
+    const at = new Date(Date.now() - 60_000);
+    const p = (n: number) => String(n).padStart(2, "0");
+    const time = await page.evaluate((ms) => { const d = new Date(ms); return [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()]; }, at.getTime());
+    const [y, mo, d, h, mi, s] = time;
+    const log = join(tmp, "server.log");
+    writeFileSync(log, `<Msg time="${y}-${p(mo)}-${p(d)}T${p(h)}:${p(mi)}:${p(s)},000" type="SEVERE" code="9" source="Requests.MapServer" machine="GIS02" user="" elapsed="" requestID="">Underlying DBMS error [ORA-01653: unable to extend table MIKAGE.TBL_IMAGING_REQUEST]</Msg>\n`);
+    const bad = join(tmp, "memo.txt");
+    writeFileSync(bad, "ただの文");
+    await page.getByLabel("ログのファイル").setInputFiles([log, bad]);
+    await expect.poll(() => groups().getByRole("row", { name: /ORA-01653/ }).innerText().catch(() => "")).toMatch(/データベースの空き容量が不足[\s\S]*TBL_IMAGING_REQUEST[\s\S]*サーバーのみ/);
+    await expect.poll(() => page.locator("#status").innerText()).toContain("memo.txt");
+    await page.getByRole("button", { name: "server.log を外す" }).click();
+    await expect.poll(() => groups().getByRole("row", { name: /ORA-01653/ }).count()).toBe(0);
+  });
+
+  it("管理者でない担当にはタブが出ない。サーバーのログはページから直接は読まない", async () => {
+    const other = await start("--roles", "OBSERVER");
+    const p = await browser.newPage();
+    await p.goto(`${other}#logs`);
+    await p.waitForFunction(() => Boolean((window as unknown as { __analysis: { S: { cfg: unknown } } }).__analysis?.S.cfg), null, { timeout: 30_000 });
+    expect(await p.getByRole("tab", { name: "ログ分析" }).count()).toBe(0);
+    expect(await p.locator("#logsView").count()).toBe(0);
+    await p.close();
+    expect(asked.filter((u) => /\/admin\//.test(u))).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+});

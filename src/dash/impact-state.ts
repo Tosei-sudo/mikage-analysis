@@ -103,7 +103,7 @@ export function changeOf(g: Target): Change | null {
 // ---- 表の列 ------------------------------------------------------------------------------------------
 
 const col = (name: string, type: ColumnType = "TEXT"): Column => ({ name, type, role: "", alias: "", oid: false });
-const local = (): ImpactTable[] => sql.LOCAL_TABLES.map((t) => ({ name: t.name, title: t.title, kind: "", roles: {}, columns: t.columns.map((c) => col(c.name, c.type)) }));
+const local = (): ImpactTable[] => sql.localTables().map((t) => ({ name: t.name, title: t.title, kind: "", roles: {}, columns: t.columns.map((c) => col(c.name, c.type)) }));
 
 /** レイヤーの情報から、今の列（読めなければ列は空）。 */
 async function ask(t: Table): Promise<ImpactTable> {

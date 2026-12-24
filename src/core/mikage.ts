@@ -25,6 +25,8 @@ export const mikage = {
   views: false,
   /** 空間 ETL のタブが使えるか（MIKAGE の空間 ETL の窓口 mikage/etl。etl/api.ts）。 */
   etl: false,
+  /** ログ分析のタブが使えるか（担当「管理者」で開いた。MIKAGE の窓口 mikage/view/logs。logs/api.ts）。 */
+  logs: false,
   /** つないでいる MIKAGE の起動の印（QGIS を起動し直すと変わる。core/link.ts）。"" はまだつないでいない。 */
   server: "",
   /** ページを開いたときの起動の印（ブラウザが 1 時間覚える新着画像のサムネイルの住所に。feed/api.ts）。 */
@@ -42,6 +44,7 @@ export function takeSettings(m: MikageSettings): void {
   mikage.inputs = m.inputs === true;
   mikage.views = m.views === true;
   mikage.etl = m.etl === true;
+  mikage.logs = m.logs === true;
   mikage.server = m.server ?? "";
   mikage.run ||= mikage.server;
 }
@@ -74,6 +77,8 @@ export interface MikageSettings {
   views?: boolean;
   /** 空間 ETL の窓口があり、設定ファイルに spatialEtl があるか（古い MIKAGE にはない: タブを出さない）。 */
   etl?: boolean;
+  /** ログ分析の窓口があり、担当が「管理者」か（古い MIKAGE にはない: タブを出さない）。 */
+  logs?: boolean;
   /** MIKAGE の起動の印（起動し直すと変わる）。 */
   server?: string;
 }
