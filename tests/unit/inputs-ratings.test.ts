@@ -1,6 +1,6 @@
 // 入力「画像の評価」: 評価と可視率の連動（MIKAGE の観測記録の「評価…」と同じ決まり）と、保存する行。
 import { describe, expect, it } from "vitest";
-import { type Rated, afterSave, fits, pickVisible, pressRating, ratingFor, restore, toSave, unrated, unsaved, visibleFor } from "../../src/dash/inputs/ratings";
+import { type Rated, afterSave, fits, pickVisible, pressRating, ratingFor, restore, seen, toSave, unrated, unsaved, visibleFor } from "../../src/dash/inputs/ratings";
 
 const row = (patch: Partial<Rated> = {}): Rated => ({ key: "a", name: "A 港", rating: "", visible: null, reasons: [], note: "", saved: false, draft: false, ...patch });
 
@@ -55,5 +55,10 @@ describe("保存する行", () => {
     const again = [before[1], before[2], { ...before[3], note: "ほかの人" }];
     expect(restore(again, kept)).toEqual([now[1], now[2], again[2]]);
     expect(unsaved(before, before)).toEqual([]);
+  });
+  it("基準外の地名は「基準外も表示」を押すまで隠す。評価・書きかけのある行は隠さない", () => {
+    const other = row({ outside: true });
+    expect([seen(row(), row()), seen(other, other)]).toEqual([true, false]);
+    expect([seen({ ...other, rating: "可" }, other), seen({ ...other, note: "雲" }, other)]).toEqual([true, true]);
   });
 });
