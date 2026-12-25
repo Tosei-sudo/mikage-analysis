@@ -341,7 +341,7 @@ function sync(): void {
       // ラベルの決め方だけの変更は、印の層はそのまま
       if (JSON.stringify(now.spec.label) !== had) {
         relabel(rec);
-        // 観測記録の印は、ラベルを決めたら名前と活動の名札を出さない
+        // 観測記録の印は、ラベルを決めたら名札を出さない
         rec.ol.changed();
       } else rec.labels?.setVisible(now.spec.visible);
       rec.ol.setOpacity(now.spec.opacity);
@@ -376,7 +376,7 @@ function sync(): void {
 
 /** ラベルの層の重なりの始まり（印の層より上）。 */
 const LABELS_Z = 1000;
-const SHAPE_KEYS = ["draw", "place", "place2", "time", "group", "color", "colorMode", "size", "weight", "cell", "cellShape", "agg", "cluster", "icon", "icons"] as const;
+const SHAPE_KEYS = ["draw", "place", "place2", "time", "group", "color", "colorMode", "size", "weight", "cell", "cellShape", "agg", "cluster", "icon", "icons", "tag"] as const;
 function sameShape(a: ms.MapLayer["spec"], b: ms.MapLayer["spec"]): boolean {
   return SHAPE_KEYS.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k])) && a.name === b.name;
 }

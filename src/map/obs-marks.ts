@@ -1,6 +1,6 @@
 // 地図の観測記録の印（MIKAGE の観測記録ドックの地図の印と同じ形: ui/obs_overlay.py）。
 // 在: 大分類の色の丸（白い縁）、長さと向きがあれば後端 → 前端の線と前端の矢印、幅もあれば外形。
-// 消失・不在: 大分類の色の白抜きのひし形。不可: 灰色の点線の丸に「?」。名札は名前と活動（消失・不在・不可は括弧で）。
+// 消失・不在: 大分類の色の白抜きのひし形。不可: 灰色の点線の丸に「?」。名札は分類名(名前)と活動（消失・不在・不可は括弧で。層の tag が "name" なら名前と活動）。
 // 名札だけ重なりを間引く（層を declutter にして、印は declutterMode "none"）。
 import type { FeatureLike } from "ol/Feature";
 import LineString from "ol/geom/LineString";

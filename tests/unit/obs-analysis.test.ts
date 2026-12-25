@@ -87,9 +87,9 @@ describe("活動の推移（平常との差）", () => {
 
   it("数える件: 分け方ごとの鍵（在だけ、すべてなら在以外も）", () => {
     const rows: ObsRow[] = [
-      { i: 0, who: "M1", thing: "T1", name: "あさひ", kind: "船舶 > 貨物船", t: 1, state: "在", activity: "停泊" },
-      { i: 1, who: "M1", thing: "T1", name: "あさひ", kind: "船舶 > 貨物船", t: 2, state: "消失", activity: "" },
-      { i: 2, who: "M2", thing: "T2", name: "しらせ", kind: "艦船 > 砕氷艦", t: 3, state: "在", activity: "" },
+      { i: 0, who: "M1", thing: "T1", name: "あさひ", title: "貨物船(あさひ)", kind: "船舶 > 貨物船", t: 1, state: "在", activity: "停泊" },
+      { i: 1, who: "M1", thing: "T1", name: "あさひ", title: "貨物船(あさひ)", kind: "船舶 > 貨物船", t: 2, state: "消失", activity: "" },
+      { i: 2, who: "M2", thing: "T2", name: "しらせ", title: "砕氷艦(しらせ)", kind: "艦船 > 砕氷艦", t: 3, state: "在", activity: "" },
     ];
     const input = { placeOf: (i: number) => (i === 0 ? "横須賀" : ""), where: (i: number): [number, number] => [139.6 + i * 0.1, 35.3] };
     expect(trendItems(rows, "activity", false, input).items.map((x) => x.key)).toEqual(["停泊", "（活動なし）"]);
@@ -557,7 +557,7 @@ describe("記録の時点の平面図", () => {
 
 // ---- いつもと違う動き・2 時期の変化 ----------------------------------------------------------------------
 
-const row = (i: number, who: string, t: number, state: ObsRow["state"] = "在"): ObsRow => ({ i, who, thing: who, name: who, kind: "船舶", t, state, activity: "" });
+const row = (i: number, who: string, t: number, state: ObsRow["state"] = "在"): ObsRow => ({ i, who, thing: who, name: who, title: `船舶(${who})`, kind: "船舶", t, state, activity: "" });
 
 describe("いつもと違う動き", () => {
   const end = msAt(2026, 12, 20, 12);

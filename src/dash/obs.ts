@@ -8,10 +8,8 @@
 import { dayText, msAt, partsOf, timeText } from "../core/zone";
 import { leastOf, mostOf } from "../many";
 import { timeOf } from "../map/time";
+import { pathOf, titleOf } from "../obs/title";
 import { type ObsMore, obsMoreOf } from "./obs-more";
-
-/** 分類の道（「船舶 > 貨物船」。trees.ts の pathOf と同じ。model.ts が読むので trees.ts は読まない）。 */
-const pathOf = (kind: string): string[] => String(kind ?? "").split(/\s*[>›＞]\s*/).map((s) => s.trim()).filter(Boolean);
 
 export type ObsState = "在" | "消失" | "不在" | "不可";
 export const OBS_STATES: ObsState[] = ["在", "消失", "不在", "不可"];
@@ -111,6 +109,8 @@ export interface ObsRow {
   /** 消失・不在を決める鍵（モノ ID、なければ who）。 */
   thing: string;
   name: string;
+  /** 分類名(名前)（地図の名札。名前がなければ分類名、それもなければ ID）。 */
+  title: string;
   kind: string;
   t: number | null;
   state: ObsState;
@@ -134,8 +134,10 @@ export function obsRows(columns: string[], rows: unknown[][], cols: ObsCols, nam
     const named = ni >= 0 ? text(r[ni]) : "";
     const who = member || object || named;
     if (!who) return;
+    const name = (member && names.get(member)) || named;
+    const kind = ki >= 0 ? text(r[ki]) : "";
     out.push({
-      i, who, thing: object || who, name: (member && names.get(member)) || named || who, kind: ki >= 0 ? text(r[ki]) : "",
+      i, who, thing: object || who, name: name || who, title: titleOf(kind, name) || who, kind,
       t: ti >= 0 ? timeOf(r[ti]) : null, state: unseen ? "不可" : present ? "在" : "不在", activity: present && !unseen && ai >= 0 ? text(r[ai]) : "",
     });
   });

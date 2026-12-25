@@ -234,7 +234,7 @@ function LayerEdit({ layer }: { layer: ms.MapLayer }) {
       ) : null}
       {s.draw !== "heat" ? (
         <FieldRow label="ラベル" labelWidth="4.5rem">
-          <LabelControls key={s.draw} spec={s} columns={others} onChange={(label) => set({ label })} />
+          <LabelControls key={s.draw} spec={s} columns={others} onChange={set} />
         </FieldRow>
       ) : null}
       <Row label="不透明度"><Range label="不透明度" min={0.1} max={1} step={0.05} value={s.opacity} onChange={(v) => set({ opacity: v })} /><span className="w-12 text-right tabular-nums">{Math.round(s.opacity * 100)}%</span></Row>
