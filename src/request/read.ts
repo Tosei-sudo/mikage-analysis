@@ -12,7 +12,7 @@ import { sharesOf, teamKey } from "./shares";
 import { exportSystemsOf, type ExportSystem } from "./systems";
 import type { Day } from "./py";
 
-/** 設定ファイルの表の読み先（core/config.js の sourcesOf の形）。 */
+/** 設定ファイルの表の読み先（core/sources.js の sourcesOf の形）。 */
 interface Src {
   url: string;
   at: string;

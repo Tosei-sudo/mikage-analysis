@@ -18,14 +18,17 @@
 // 5. 答えは数分覚えておく（cache.ts）
 // ダッシュボードの「表示の上限」（core/limit.ts）を超える行は、読んですぐ除く（over。どの行も超える表は読まない）
 // 機密区分の列は、読んだ値を区分の名前に読み替えるので（core/classification.ts の rowSays）、条件もキーも送らない
+// 名前の横に ID のある列（依頼のチームなど。core/name-links.ts）は、ID の行のいまの名前で読むので、サーバーの行の名前とは違うことが
+// ある: 条件にもキーにも、その名前の ID も入れて送る（orIds）
 // 直すときは MIKAGE の core/analysis_condition.py・analysis_tree.py・analysis_plan.py も同じに（あちらに NOW() の関数はない）
 import { aoiBoxes, aoiMark, aoiWords, checkAoi, kmOf, located, mergeBoxes } from "./aoi";
 import * as cache from "./cache";
 import { NUMBER, type Node, columnsOf, each, mapOperands, operands, simplify, treeSql } from "./condition";
 import { AnalysisError, Column, Database, RESULT_LIMIT, type Result, checkSingle, plain, sqlMessage, sqlite, withAuthorizer, readingOnly } from "./engine";
-import { CHUNK, Client, EsriFailure, LayerInfo, Table, esriColumns, ownCondition, readEsri, shapeColumn } from "./esri-read";
+import { CHUNK, Client, EsriFailure, LayerInfo, type ReadOptions, Table, esriColumns, ownCondition, readEsri, shapeColumn } from "./esri-read";
 import { type Marking, rowLevelColumns, rowSays } from "../core/classification";
 import { type Limit, sift, tableOver, under } from "../core/limit";
+import type { Shown } from "../core/name-links";
 import { SHAPE, asciiUpper, fold, is, quoteName, sqlQuote, tokName, tokens } from "./text";
 import { type Kept, type Key, type Part, type Plan, WHY_PARSE, planOf } from "./tree";
 import { workTable } from "../work/store";
@@ -49,6 +52,7 @@ export const WHY_ROWID = "rowid を読む（行を減らすと値が変わる）
 export const WHY_REFUSED = "サーバーが受け付けない";
 export const WHY_ALWAYS = "指定なし（すべての行で真）";
 export const WHY_SMALL = "SQL に同じ表が 2 回以上あり、使い方ごとに分けて読んでも早くならない（行が少ない）";
+export const WHY_NOT = "NOT・<> の中の文字・日付の条件（Oracle で残る行が SQLite と違うことがある）";
 export const WHY_LATE = "副問い合わせの答えが、表を読む前に決まらない";
 /** 日付の IN で送る値の数の上限（1 つずつ日の範囲にする）。 */
 const DAYS = 40;
@@ -163,13 +167,35 @@ function kindOf(fieldType: string): "number" | "text" | "date" | null {
 
 /** 機密区分・情報の種類の列の型の代わり（名前に読み替えて読む・対比表で作るので、サーバーの値とは比べられない: kindOf は null）。 */
 const LEVEL = "mikageSecurityLevel";
+/** 同じく、横の ID の名前が前もって分からない列（名前の並び・指される表が読めない）。 */
+const NAMES = "mikageNames";
 
-/** レイヤーの属性: 小文字の名前 → [名前, 型]。levels: 名前に読み替えて読む・作る機密区分の列（小文字）。 */
-export function fieldsOf(infoFields: Record<string, any>[], levels: Iterable<string> = []): Map<string, [string, string]> {
-  const out = new Map<string, [string, string]>(infoFields.filter((f) => f && typeof f.name === "string").map((f) => [f.name.toLowerCase(), [f.name, String(f.type ?? "")]]));
+/** レイヤーの属性: 名前・型と、横に ID のある名前の列なら、ID の列と ID ごとのいまの名前。 */
+export type Attribute = [name: string, type: string, shown?: Shown];
+
+/** レイヤーの属性: 小文字の名前 → [名前, 型]。levels: 名前に読み替えて読む・作る機密区分の列（小文字）。shown: 横に ID のある名前の列（小文字）。 */
+export function fieldsOf(infoFields: Record<string, any>[], levels: Iterable<string> = [], shown: ReadonlyMap<string, Shown | null> = new Map()): Map<string, Attribute> {
+  const out = new Map<string, Attribute>(infoFields.filter((f) => f && typeof f.name === "string").map((f) => [f.name.toLowerCase(), [f.name, String(f.type ?? "")]]));
+  for (const [name, by] of shown) {
+    const f = out.get(name);
+    if (f) out.set(name, by ? [f[0], f[1], by] : [f[0], NAMES]);
+  }
   for (const name of levels) out.set(name, [out.get(name)?.[0] ?? name.toUpperCase(), LEVEL]);
   return out;
 }
+
+/** 名前の列の条件 text か、いまの名前が holds に合う行の ID か。 */
+function orIds(text: string, shown: Shown | undefined, holds: (name: string) => boolean): string {
+  const ids = shown ? [...shown.names].filter(([, name]) => holds(name)).map(([id]) => sqlQuote(id)) : [];
+  if (!ids.length) return text;
+  return `(${text} OR ${ids.length <= CHUNK.size ? `UPPER(${shown!.id}) IN (${ids.join(", ")})` : `${shown!.id} IS NOT NULL`})`;
+}
+
+/** 結合キーの `F IN (…)`（値は Esri の書き方）。 */
+const among = (key: { name: string; shown?: Shown }, values: string[]): string => {
+  const all = new Set(values);
+  return orIds(`${key.name} IN (${values.join(", ")})`, key.shown, (n) => all.has(sqlQuote(n)));
+};
 
 const pad = (n: number, w = 2) => String(n).padStart(w, "0");
 
@@ -208,8 +234,18 @@ export function likeText(name: string, pattern: string, escape: string | null): 
   return [`${name} LIKE ${sqlQuote(pattern)}${end}`, ""];
 }
 
+/** `F LIKE pattern` に（少なくとも）合う文字か。 */
+function likes(pattern: string, escape: string | null): (text: string) => boolean {
+  const plainText = (ch: string) => ch.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&");
+  let out = "";
+  const chars = [...pattern];
+  for (let i = 0; i < chars.length; i++) out += chars[i] === escape ? plainText(chars[++i] ?? "") : chars[i] === "%" ? ".*" : chars[i] === "_" ? "." : plainText(chars[i]);
+  const all = new RegExp(`^(?:${out})$`, "isu");
+  return (text) => all.test(text);
+}
+
 /** 部分を Oracle 向けの Esri の WHERE に（属性名はレイヤーのとおり、:名前 は値）と ""。SQLite が残す行をサーバーが捨てうるときは null と理由。 */
-export function esriText(part: Part, fields: Map<string, [string, string]>, values: Record<string, unknown> = {}): [string | null, string] {
+export function esriText(part: Part, fields: Map<string, Attribute>, values: Record<string, unknown> = {}): [string | null, string] {
   const why: string[] = [];
   const no = (reason: string): null => {
     why.push(reason);
@@ -264,6 +300,33 @@ export function esriText(part: Part, fields: Map<string, [string, string]>, valu
       return no((e as Error).message);
     }
   };
+  /** 文字の列の条件。 */
+  const compared = (p: Node): string | null => {
+    if (p[0] === "cmp" && p[1] === "=") return treeSql(p, textValue);
+    if (p[0] === "in" && p[1][0] === "col" && p[2].every((o: Node) => o[0] !== "col")) return treeSql(p, textValue);
+    if (p[0] === "like" && p[1][0] === "col") {
+      const pattern = value(p[2]);
+      const escape = p[3] ? value(p[3]) : null;
+      if (pattern === null || (p[3] && escape === null)) return no("LIKE のパターンが値でない（未入力・列）");
+      const [text, reason] = likeText(fieldName(p[1]), pattern, escape);
+      return text ?? no(reason);
+    }
+    return no("文字の大小比較・<>（Oracle の並び順や NULL の扱いが SQLite と違うことがある）");
+  };
+  /** 横に ID のある名前の列の条件: その名前の行と、いまの名前がそうなっている ID の行。 */
+  const byId = (p: Node, positive: boolean, shown: Shown): string | null => {
+    if (!positive || (p[0] !== "null" && p[p.length - 1] === true)) return no(WHY_NOT);
+    if (p[0] === "null") {
+      if (p[1][0] !== "col") return no("列のない式");
+      const name = fieldName(p[1]);
+      return p[2] ? `(${name} IS NOT NULL OR ${shown.id} IS NOT NULL)` : orIds(`${name} IS NULL`, shown, (n) => !n);
+    }
+    const text = compared(p);
+    if (text === null) return null;
+    if (p[0] === "like") return orIds(text, shown, likes(value(p[2]) ?? "", p[3] ? value(p[3]) : null));
+    const given = new Set((p[0] === "in" ? p[2] : [p[2], p[3]]).map(value));
+    return orIds(text, shown, (n) => given.has(n));
+  };
   const predicate = (p: Node, positive: boolean): string | null => {
     if (p[0] === "aoi") return inAoi(p, positive);
     const columns = columnsOf(p);
@@ -274,29 +337,21 @@ export function esriText(part: Part, fields: Map<string, [string, string]>, valu
       if (!f) return no(`表にない列: ${c[2]}`);
       if (!FIELD.test(f[0])) return no(`サーバーに送れない列名: ${f[0]}`);
       if (f[1] === LEVEL) return no("機密区分の列（区分の名前に読み替えてから比べる）");
+      if (f[1] === NAMES) return no("ID から名前を引く列（いまの名前にしてから比べる）");
       kinds.add(kindOf(f[1]));
     }
     if (kinds.has(null)) return no("数・文字・日付以外の列（GUID など）");
     if (kinds.size > 1) return no("型の違う列どうしの比較");
     const kind = [...kinds][0];
+    const shown = columns.map((c) => fields.get(c[2].toLowerCase())![2]).find((x) => x);
+    if (shown) return columns.length === 1 ? byId(p, positive, shown) : no("ID から名前を引く列と、ほかの列の比較");
     if (p[0] === "null") return p[1][0] === "col" ? `${fieldName(p[1])} IS ${p[2] ? "NOT " : ""}NULL` : no("列のない式");
     if (kind === "number") {
       if (p[0] === "like") return no("数の列の LIKE");
       return treeSql(p, number);
     }
-    if (!positive || p[p.length - 1] === true) return no("NOT・<> の中の文字・日付の条件（Oracle で残る行が SQLite と違うことがある）");
-    if (kind === "text") {
-      if (p[0] === "cmp" && p[1] === "=") return treeSql(p, textValue);
-      if (p[0] === "in" && p[1][0] === "col" && p[2].every((o: Node) => o[0] !== "col")) return treeSql(p, textValue);
-      if (p[0] === "like" && p[1][0] === "col") {
-        const pattern = value(p[2]);
-        const escape = p[3] ? value(p[3]) : null;
-        if (pattern === null || (p[3] && escape === null)) return no("LIKE のパターンが値でない（未入力・列）");
-        const [text, reason] = likeText(fieldName(p[1]), pattern, escape);
-        return text ?? no(reason);
-      }
-      return no("文字の大小比較・<>（Oracle の並び順や NULL の扱いが SQLite と違うことがある）");
-    }
+    if (!positive || p[p.length - 1] === true) return no(WHY_NOT);
+    if (kind === "text") return compared(p);
     // 日付: PC の文字は現地時刻、サーバーは時点。両側に 1 日ずつ広げる。年・年と月だけの文字は、その期間の始めと終わりの日で
     const bounds = (o: Node, column: Node): [low: string, high: string, below: string] | null => {
       const days = period(dateValue(o), column[0] === "head" ? column[4] : 19);
@@ -460,7 +515,7 @@ export interface TableRead {
   info: LayerInfo | null;
   /** レイヤーの情報を読めなかった理由。 */
   problem: string;
-  fields: Map<string, [string, string]>;
+  fields: Map<string, Attribute>;
   /** すべての列（SQL が SHAPE を読めば SHAPE も）。 */
   columns: Column[];
   /** SQL が読む列（fold）。null は全部。 */
@@ -690,7 +745,7 @@ export async function prepareReads(client: Client, prepared: [Table, LocalReader
       r.problem = (e as Error).message; // 前と同じに読む（readEsri が理由を言う）
       return;
     }
-    r.fields = fieldsOf(r.info.fields, rowSays(r.table)?.columns.keys());
+    r.fields = fieldsOf(r.info.fields, rowSays(r.table)?.columns.keys(), await client.shown?.(r.table.url, r.info.fields.map((f) => f.name)));
     r.columns = esriColumns(r.table, r.info.fields);
     if (r.info.geometryType && opt.shape && !r.columns.some((c) => c.name.toUpperCase() === SHAPE)) {
       r.columns.push(shapeColumn());
@@ -891,7 +946,7 @@ class Early {
 }
 
 /** 結合キー 1 つの値。nulls: NULL の行も要る。 */
-interface Values { name: string; kind: "number" | "text"; values: string[]; nulls: boolean }
+interface Values { name: string; kind: "number" | "text"; values: string[]; nulls: boolean; shown?: Shown }
 
 /** 1 回の読み込みでしたこと。 */
 interface Log { conditions: boolean; key: number | null; span: [string, string] | null; columns: number; notes: string[] }
@@ -921,7 +976,7 @@ async function pick(client: Client, reading: Reading, left: Step[], valuesOf: (s
       if (!key || !b) return;
       if (key.values.length > CHUNK.size || !key.values.length) sizes.set(s, Math.min(leg.count, key.values.length));
       else {
-        const n = await countOf(client, r.table, [...b, ...[...r.pushed, ...leg.pushed].map((p) => `(${p})`), `${key.name} IN (${key.values.join(", ")})`], cache.stampOf(r.info!.raw), opt.cacheMinutes ?? 0);
+        const n = await countOf(client, r.table, [...b, ...[...r.pushed, ...leg.pushed].map((p) => `(${p})`), among(key, key.values)], cache.stampOf(r.info!.raw), opt.cacheMinutes ?? 0);
         if (n !== null) sizes.set(s, n);
       }
     }));
@@ -946,24 +1001,24 @@ async function readLeg(client: Client, reading: Reading, { r, leg }: Step, known
   const conditions = sent.length > 0;
   const all = merged(known.filter((v) => !v.nulls));
   const main = all[0] ?? merged(known)[0] ?? null;
-  let key: [string, string[]] | null = null;
+  let key: ReadOptions["key"] = null;
   let span: [string, string, string] | null = null;
   if (main) {
     const n = main.values.length;
     if (main.kind === "number" && n > CHUNK.size && !main.nulls) span = await spanOf(client, r, leg, sent, main.name, main.values, condition, opt.limit, minutes);
     // 1 回で足りる表も、その値でほかの表が絞れるなら（同じ 1 回で、次のキーが減る）
     const passed = n <= CHUNK.size && !main.nulls && left.some((s) => s.leg !== leg && feeds(leg, s.leg, plan));
-    if (!span && (passed || worth(n + (main.nulls ? CHUNK.size : 0), leg.count, pageOf(r), opt.limit))) key = [main.name, main.values];
+    if (!span && (passed || worth(n + (main.nulls ? CHUNK.size : 0), leg.count, pageOf(r), opt.limit))) key = [(values) => among(main, values), main.values];
   }
   // ほかの列のキーも、1 回で送れる数なら条件に足す
-  if ((key && key[1].length) || span) for (const v of all.slice(1)) if (v.values.length <= CHUNK.size) sent.push(`${v.name} IN (${v.values.join(", ")})`);
-  const read = (pushed: string[], by: [string, string[]] | null) => readEsri(client, r.table, condition, {
+  if ((key && key[1].length) || span) for (const v of all.slice(1)) if (v.values.length <= CHUNK.size) sent.push(among(v, v.values));
+  const read = (pushed: string[], by: ReadOptions["key"]) => readEsri(client, r.table, condition, {
     shape: reading.shape, limit: opt.limit, cancelled: opt.cancelled, pushed, key: by, notes, fields: r.wanted, cacheMinutes: minutes,
   });
   let got = await read([...sent, ...(span ? [span[0]] : [])], key);
   const over = () => notes.includes("fallback") || notes.includes("work");
   if (main?.nulls && key && !over()) {
-    const more = await read([...sent, `${main.name} IS NULL`], null);
+    const more = await read([...sent, orIds(`${main.name} IS NULL`, main.shown, (n) => !n)], null);
     got = over() ? more : { columns: got.columns, rows: [...got.rows, ...more.rows] };
   }
   // キーで分けて聞いた行も、表の順（OBJECTID）に: 並びで決まる答えが、1 回で読んだときと同じになる
@@ -1020,7 +1075,7 @@ export async function readTables(client: Client, reading: Reading, opt: ReadTabl
   const unread = () => new Set(left.flatMap((s) => s.leg.uses));
   /** 結合キーの値（まだ分からない・サーバーで比べられないものは除く）。 */
   const valuesOf = (s: Step): Values[] => s.leg.keys.flatMap((k) => {
-    const [name, type] = s.r.fields.get(k.targetColumn.toLowerCase())!;
+    const [name, type, shown] = s.r.fields.get(k.targetColumn.toLowerCase())!;
     const kind = kindOf(type) as "number" | "text";
     const ask = k.ask === undefined ? null : plan!.asks[k.ask];
     const answer = ask && (ask.kind === "none" || ask.kind === kind) && !ask.uses.some((u) => unread().has(u)) ? early.answer(k.ask!) : null;
@@ -1028,7 +1083,7 @@ export async function readTables(client: Client, reading: Reading, opt: ReadTabl
     const at = source?.columns.findIndex((c) => fold(c.name) === fold(k.sourceColumn)) ?? -1;
     if (k.nulls && (answer ? answer.includes(null) : source?.rows.some((row) => (row[at] ?? null) === null))) return [];
     const values = answer ? literals(answer, kind) : source ? keyValues(source.columns, source.rows, k.sourceColumn, kind) : plan!.dead.has(k.source) ? [] : null;
-    return values ? [{ name, kind, values, nulls: Boolean(k.nulls) }] : [];
+    return values ? [{ name, kind, values, nulls: Boolean(k.nulls), shown }] : [];
   });
   while (left.length) {
     const step = left.length > 1 && left.some((s) => s.leg.keys.length || s.leg.late.length) ? await pick(client, reading, left, valuesOf, opt) : left[0];

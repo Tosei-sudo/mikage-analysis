@@ -225,6 +225,24 @@ describe("SQL", () => {
     expect(hours).toEqual([...hours].sort((a, b) => b - a));
   });
 
+  it("改名の前の名前で残っている行も、横の ID の行のいまの名前で読み、絞る", async () => {
+    // チーム「第2班」（TEAM-000002）の依頼を、書いたときの名前「前の第2班」のままにする
+    const LEDGER = `http://127.0.0.1:${Number(process.env.MOCK_PORT || 8790)}/arcgis/rest/services/Requests/FeatureServer/0`;
+    const rename = async (REQUEST_GROUP: string) => {
+      const updates = JSON.stringify([{ attributes: { OBJECTID: 2, REQUEST_GROUP } }]);
+      expect(await (await fetch(`${LEDGER}/applyEdits`, { method: "POST", body: new URLSearchParams({ f: "json", updates }) })).json()).toMatchObject({ updateResults: [{ success: true }] });
+    };
+    await rename("前の第2班");
+    try {
+      const r = await run("SELECT OBJECTID, REQUEST_GROUP FROM TBL_IMAGING_REQUEST WHERE REQUEST_GROUP = '第2班'");
+      expect(r.error).toBe("");
+      expect(r.rows).toEqual([[2, "第2班"]]);
+      expect(queries.some((q) => q.includes("(REQUEST_GROUP = '第2班' OR UPPER(TEAM_ID) IN ('TEAM-000002'))"))).toBe(true);
+    } finally {
+      await rename("第2班");
+    }
+  });
+
   it("ページのエラーがなく、外へは何も読みに行かない", () => {
     expect(errors).toEqual([]);
     expect(outside).toEqual([]);
