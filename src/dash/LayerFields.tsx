@@ -110,9 +110,9 @@ export function DrawFields({ map, title, answer, onChange, note, labelWidth, tal
     </FieldRow>
     {now && now.draw !== "heat" ? (
       <FieldRow label="ラベル" labelWidth={labelWidth}>
-        <LabelControls spec={now} columns={cols} onChange={(label) => {
-          const { label: _had, ...rest } = now;
-          onChange([label ? { ...rest, label } : rest]);
+        <LabelControls spec={now} columns={cols} onChange={({ label, tag }) => {
+          const { label: _label, tag: _tag, ...rest } = now;
+          onChange([{ ...rest, ...(label ? { label } : {}), ...(tag ? { tag } : {}) }]);
         }} />
       </FieldRow>
     ) : null}

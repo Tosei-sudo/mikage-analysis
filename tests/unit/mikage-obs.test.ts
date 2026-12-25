@@ -165,8 +165,11 @@ describe("地図の観測記録の印", () => {
     const built = build(spec, { columns: COLS, rows, at: 0, text: "" });
     const marks = built.features.map((f) => f.get("obs") as ObsMark);
     expect(marks.map((m) => [m.state, m.label, Boolean(m.ends), Boolean(m.outline)])).toEqual([
-      ["在", "あさひ・停泊", true, true], ["消失", "あさひ（消失）", true, false], ["不可", "いぶき（不可）", false, false],
+      ["在", "貨物船(あさひ)・停泊", true, true], ["消失", "貨物船(あさひ)（消失）", true, false], ["不可", "哨戒機(いぶき)（不可）", false, false],
     ]);
+    // 「名前と活動」を選んだ層
+    const plain = build({ ...spec, tag: "name" }, { columns: COLS, rows, at: 0, text: "" });
+    expect(plain.features.map((f) => (f.get("obs") as ObsMark).label)).toEqual(["あさひ・停泊", "あさひ（消失）", "いぶき（不可）"]);
     expect(built.features.map((f) => f.get("c"))).toEqual(["船舶", "船舶", "航空機"]);
     expect(built.scale.legend.map((x) => x[1])).toEqual(["船舶", "航空機", "◇ 消失・不在", "? 不可"]);
     expect(built.scale.color("航空機")).toBe("#e11d48");

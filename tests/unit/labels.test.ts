@@ -103,7 +103,7 @@ describe("ラベルを出す記録", () => {
     expect(texts(drawn(label({}), many, ["N", "SHAPE"], 10, (r) => ({ sel: r === 3, dim: r !== 3 }))).sort()).toEqual(["船3", "船599"]);
   });
 
-  it("観測記録の印: ラベルを決めた層では、名前と活動の名札を出さない", () => {
+  it("観測記録の印: ラベルを決めた層では、名札を出さない", () => {
     const s = spec({ draw: "obs" });
     const cols = ["OBJECTID", "OBJECT_ID", "OBJECT_NAME", "KIND", "PRESENT", "SHAPE"];
     const f = build(s, { columns: cols, rows: [[1, "T1", "船 1", "船舶", 1, "POINT (139 35)"]], at: 1, text: "" }).features[0];
@@ -124,6 +124,11 @@ describe("ラベルの決め方を残す", () => {
     expect(back(undefined)).toBeUndefined();
     expect(back({ size: 15 })).toBeUndefined();
     expect(back(l, "heat")).toBeUndefined();
+  });
+
+  it("観測記録の印の「名前と活動」を残す（ほかの描き方・読めない値は捨てる）", () => {
+    const tag = (v: unknown, draw = "obs") => parseNote(JSON.stringify({ format: NOTE_FORMAT, version: NOTE_VERSION, entries: [{ text: "x", map: [{ ...spec({ draw: draw as LayerSpec["draw"] }), tag: v }] }] })).entries[0].map[0].tag;
+    expect([tag("name"), tag("title"), tag(undefined), tag("name", "point")]).toEqual(["name", undefined, undefined, undefined]);
   });
 
   it("描き方を変えても残す。格子（マスの値）と行き来したら外す", () => {

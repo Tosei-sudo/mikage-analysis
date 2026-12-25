@@ -112,6 +112,34 @@ describe("地図のパネルのラベル", () => {
     expect(errors).toEqual([]);
   });
 
+  it("観測記録の印の名札は、分類名(名前)と活動が標準。「名前と活動」に変えられて、戻せる", async () => {
+    const text = "SELECT 'T1' AS OBJECT_ID, 'かが' AS OBJECT_NAME, '船舶 > 護衛艦 > いずも型' AS KIND, 1 AS PRESENT, '停泊' AS ACTIVITY, 139.70 AS LON, 35.30 AS LAT";
+    await show(text, [{ ...LAYER, draw: "obs" }]);
+    const standard = await page.locator(MAP).screenshot();
+    const choose = async (label: string): Promise<Any> => {
+      await page.evaluate(() => { const x = (window as Any).__analysis.dash; x.editing.value = true; x.editorPanel.value = x.layout.value.panels[0]; });
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: "試しに実行" }).click();
+      const pick = dialog.getByLabel("ラベル", { exact: true });
+      await pick.waitFor();
+      if (label === "名前と活動") expect((await pick.locator("option").allInnerTexts()).slice(0, 3)).toEqual(["分類名(名前)と活動（標準）", "名前と活動", "なし"]);
+      await pick.selectOption({ label });
+      expect(await pick.locator("option:checked").innerText()).toBe(label);
+      await page.click("#panelApply");
+      await dialog.waitFor({ state: "hidden" });
+      await done();
+      await page.evaluate(() => { (window as Any).__analysis.dash.editing.value = false; });
+      await page.waitForTimeout(500);
+      await page.mouse.move(5, 5);
+      return (await saved())[0];
+    };
+    expect(await choose("名前と活動")).toMatchObject({ draw: "obs", tag: "name" });
+    expect((await page.locator(MAP).screenshot()).equals(standard)).toBe(false);
+    const back = await choose("分類名(名前)と活動（標準）");
+    expect([back.draw, back.tag, back.label]).toEqual(["obs", undefined, undefined]);
+    expect(errors).toEqual([]);
+  });
+
   it("面の中のラベルの上を押しても、その面の記録が選べる", async () => {
     await show("SELECT '湾' AS N, 'POLYGON ((139.6 35.2, 140.1 35.2, 140.1 35.7, 139.6 35.7, 139.6 35.2))' AS SHAPE", [{ ...LAYER, draw: "area", place: { kind: "wkt", col: "SHAPE" }, label: { text: "{N}", color: COLOR, size: 19 } }]);
     const { at } = await inked();

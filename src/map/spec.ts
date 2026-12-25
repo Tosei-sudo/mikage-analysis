@@ -16,7 +16,7 @@ export type ColorMode = "category" | "value" | "diverging" | "hotspot" | "emergi
 
 /** 記録のそばに出す文字（map/labels.ts）。 */
 export interface LabelSpec {
-  /** 書式（{列名} で値、\n で改行。格子は {値} がマスの値）。"" は出さない（観測記録の印の名前と活動も消す）。 */
+  /** 書式（{列名} で値、\n で改行。格子は {値} がマスの値）。"" は出さない（観測記録の印の名札も消す）。 */
   text: string;
   /** 文字の大きさ（px。なしは 12）。 */
   size?: number;
@@ -85,8 +85,10 @@ export interface LayerSpec {
   icons?: Record<string, IconSpec>;
   /** 観測記録の印の列（見当と違うときだけ。書いていない役割は列の名前で見当）。 */
   obs?: Partial<ObsCols>;
-  /** ラベル（なしは出さない。観測記録の印は、なしなら寄ったときに名前と活動）。 */
+  /** ラベル（なしは出さない。観測記録の印は、なしなら寄ったときに名札 = 分類名(名前)と活動）。 */
   label?: LabelSpec;
+  /** 観測記録の印の名札を、名前と活動だけに（なしは分類名(名前)と活動。obs/title.ts）。 */
+  tag?: "name";
   /** 画像のクイックルックの四隅の向き（map/quicklook.ts。なしは北西を左上）。 */
   ql?: { order: QlOrder };
   /** 3D マップでの高さ（なしは形の Z）。 */

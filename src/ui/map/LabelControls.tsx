@@ -12,12 +12,16 @@ import type { LabelSpec, LayerSpec } from "../../map/spec";
 const SIZES: [number, string][] = [[10, "小"], [LABEL_SIZE, "中"], [15, "大"], [19, "特大"]];
 /** 出す縮尺（1 画素の m。パネルの幅がおよそその広さになる縮尺）。 */
 const FROM: [number, string][] = [[0, "いつも出す"], [400, "県の広さまで寄ったら"], [LABEL_RESOLUTION, "市の広さまで寄ったら"], [10, "港の広さまで寄ったら"]];
-/** 選ぶ欄の値: 書式で決める・出さない（観測記録の印だけ。ほかは "" が「なし」）。列は「c:列の名前」。 */
+/** 選ぶ欄の値: 書式で決める・出さない・名前と活動（後の 2 つは観測記録の印だけ。ほかは "" が「なし」）。列は「c:列の名前」。 */
 const FREE = "free";
 const OFF = "off";
+const NAME = "name";
+
+/** ラベルの決め方（label）と、観測記録の印の名札の決め方（tag）。 */
+export type Labelling = Pick<LayerSpec, "label" | "tag">;
 
 export function LabelControls({ spec, columns, onChange }: {
-  spec: LayerSpec; columns: string[]; onChange: (label: LabelSpec | undefined) => void;
+  spec: LayerSpec; columns: string[]; onChange: (to: Labelling) => void;
 }) {
   const l = spec.label;
   const grid = spec.draw === "grid";
@@ -27,19 +31,20 @@ export function LabelControls({ spec, columns, onChange }: {
   const [writing, setWriting] = useState(false);
   const free = Boolean(l) && (writing || (l!.text !== "" && one === null));
   const list = grid ? [CELL_VALUE] : one && !columns.includes(one) ? [one, ...columns] : columns;
-  const put = (patch: Partial<LabelSpec>) => onChange({ text: "", ...l, ...patch });
-  const value = !l ? "" : free ? FREE : one !== null ? `c:${one}` : obs ? OFF : "";
+  const put = (patch: Partial<LabelSpec>) => onChange({ label: { text: "", ...l, ...patch }, tag: undefined });
+  const value = !l ? (obs && spec.tag) || "" : free ? FREE : one !== null ? `c:${one}` : obs ? OFF : "";
   return (
     <>
       <NativeSelect size="sm" value={value} aria-label="ラベル" onChange={(e) => {
         const v = e.target.value;
         setWriting(v === FREE);
-        if (!v) onChange(undefined);
-        else if (v === OFF) onChange({ text: "" });
-        // 観測記録は多いので、列を選んだはじめは、名前と活動と同じ縮尺から
+        if (!v || v === NAME) onChange({ label: undefined, tag: v === NAME ? NAME : undefined });
+        else if (v === OFF) onChange({ label: { text: "" }, tag: undefined });
+        // 観測記録は多いので、列を選んだはじめは、名札と同じ縮尺から
         else put({ text: v === FREE ? l?.text || labelOfColumn(list[0] ?? "") : labelOfColumn(v.slice(2)), ...(obs && !l?.text ? { from: LABEL_RESOLUTION } : {}) });
       }}>
-        <NativeSelectOption value="">{obs ? "名前と活動（標準）" : "なし"}</NativeSelectOption>
+        <NativeSelectOption value="">{obs ? "分類名(名前)と活動（標準）" : "なし"}</NativeSelectOption>
+        {obs ? <NativeSelectOption value={NAME}>名前と活動</NativeSelectOption> : null}
         {obs ? <NativeSelectOption value={OFF}>なし</NativeSelectOption> : null}
         {list.map((c) => <NativeSelectOption key={c} value={`c:${c}`}>{grid ? "マスの値" : c}</NativeSelectOption>)}
         <NativeSelectOption value={FREE}>書式で決める…</NativeSelectOption>
