@@ -1,6 +1,6 @@
 // 撮像計画の衛星をこのページで読む（MIKAGE の撮像計画ドックの「衛星カタログを取得」と同じ順: 衛星カタログの行 → 衛星、
 // 衛星名の対応表の別名、センサーの撮像モードごとに並べ、衛星の障害情報を付ける）。設定ファイル（satelliteCatalogs・
-// sensorCatalogs・satelliteAliases・satelliteOutages・satelliteKinds・groundStations・cloudForecast・requestExports）を読み、
+// sensorCatalogs・satelliteAliases・satelliteOutages・satelliteKinds・cloudForecast・requestExports）を読み、
 // 表は SQL の画面と同じ読み方（ArcGIS へは query だけ）。撮像の機会・次に撮れる日・上限シミュレーションの部品が使う。
 import { S } from "../core/data.js";
 import { NOTHING, satelliteUsed } from "../core/classification";
@@ -11,7 +11,7 @@ import { type SatelliteKinds, DEFAULT_KINDS, satelliteKindsOf, setKinds } from "
 import { type SensorCatalog, type SensorMode, sensorCatalogOf, sensorModeOf, withModes } from "./modes";
 import { NO_NAMES, SatelliteNames, aliasesOf, plain } from "./names";
 import { DEFAULT_OUTAGE_FIELDS, type Outage, attach, outageOf } from "./outages";
-import { type GroundStation, type SatelliteSpec, groundStationsOf, satelliteCatalogOf, satelliteOf } from "./satellites";
+import { type SatelliteSpec, satelliteCatalogOf, satelliteOf } from "./satellites";
 import { type CloudForecastConfig, DEFAULT_CLOUD_FORECAST, cloudForecastOf } from "./weather";
 
 /** 衛星カタログの役割（MIKAGE の SATELLITE_ROLES）。 */
@@ -33,7 +33,6 @@ export interface PlanInputs {
   outages: Outage[];
   /** 障害情報の行（障害情報の役割 → 値。日時はミリ秒。Worker に渡して読み直す）。 */
   outageRows: Record<string, unknown>[];
-  stations: GroundStation[];
   /** 雲量の予報（使わないときは null）。 */
   clouds: CloudForecastConfig | null;
   kinds: SatelliteKinds;
@@ -247,7 +246,7 @@ export async function loadSatellites(opts: { catalog?: number; force?: boolean; 
   const kinds = kindsValue ? satelliteKindsOf(kindsValue, problems) : DEFAULT_KINDS;
   setKinds(kinds);
   const empty: PlanInputs = {
-    sats: [], problems, outages: [], outageRows: [], stations: groundStationsOf(raw?.groundStations), clouds: !raw ? null : "cloudForecast" in raw ? cloudForecastOf(raw.cloudForecast, problems) : DEFAULT_CLOUD_FORECAST,
+    sats: [], problems, outages: [], outageRows: [], clouds: !raw ? null : "cloudForecast" in raw ? cloudForecastOf(raw.cloudForecast, problems) : DEFAULT_CLOUD_FORECAST,
     kinds, kindsValue, catalog: "", systems: [], names: NO_NAMES,
   };
   if (!raw) {

@@ -57,15 +57,6 @@ export interface SatelliteSpec {
   outages?: Outage[];
 }
 
-/** 地上局。 */
-export interface GroundStation {
-  name: string;
-  lon: number;
-  lat: number;
-  /** 受けられる最も低い仰角（度）。 */
-  minElevation: number;
-}
-
 /** 日照のある衛星が撮る最も低い太陽（度）: 衛星の値、なければ計画の値。 */
 export const sunLimit = (sat: SatelliteSpec, common: number): number => (sat.minSunElevation ?? common);
 
@@ -207,19 +198,4 @@ export function satelliteOf(attributes: Record<string, unknown>, catalog: Satell
     minSunElevation: sunOf(get("minSunElevation")),
     maxSquint: squintOf(get("maxSquint")) ?? Math.min(MAX_SQUINT, defaults.maxSquint ?? 0),
   };
-}
-
-/** 設定ファイルの groundStations → 地上局（読めないものは飛ばす）。 */
-export function groundStationsOf(value: unknown): GroundStation[] {
-  if (!Array.isArray(value)) return [];
-  const out: GroundStation[] = [];
-  value.forEach((v, i) => {
-    if (!v || typeof v !== "object") return;
-    const o = v as Record<string, unknown>;
-    const { lon, lat, minElevation } = o;
-    if (typeof lon !== "number" || typeof lat !== "number" || Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
-    const low = typeof minElevation === "number" && minElevation >= 0 && minElevation < 90 ? minElevation : 5;
-    out.push({ name: typeof o.name === "string" && o.name ? o.name : `地上局 ${i + 1}`, lon, lat, minElevation: low });
-  });
-  return out;
 }

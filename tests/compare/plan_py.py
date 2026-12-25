@@ -16,7 +16,7 @@ from mikage.core.plan.kinds import DEFAULT_KINDS, satellite_kinds_of  # noqa: E4
 from mikage.core.plan.outages import (  # noqa: E402
     attach, leave_out, on_day, outage_of, outage_reason, stopped, summary_text, system_limits, warning_of,
 )
-from mikage.core.plan.satellites import GroundStation, SatelliteSpec, satellite_catalog_of, satellite_of  # noqa: E402
+from mikage.core.plan.satellites import SatelliteSpec, satellite_catalog_of, satellite_of  # noqa: E402
 from mikage.core.plan.targets import cells_of  # noqa: E402
 from mikage.core.plan.weather import apply_clouds, cloud_at, CloudSeries, forecast_urls, key_of, CloudForecastConfig  # noqa: E402
 from mikage.core.plan.names import plain  # noqa: E402
@@ -64,7 +64,6 @@ def options_of(d):
         start=d["start"], end=d["end"], maxOffNadir=d.get("maxOffNadir"), daylight=d.get("daylight", "optical"),
         minSunElevation=d.get("minSunElevation", 10), step=d.get("step", 60), now=d.get("now"),
         minIncidence=d.get("minIncidence"), maxIncidence=d.get("maxIncidence"), pass_=d.get("pass"), side=d.get("side"),
-        stations=[GroundStation(s["name"], s["lon"], s["lat"], s["minElevation"]) for s in d.get("stations") or []],
         azimuth=tuple(az) if az else None, squintSpans=bool(d.get("squintSpans")),
     )
 
@@ -72,7 +71,7 @@ def options_of(d):
 def op_json(op):
     out = {k: getattr(op, k) for k in (
         "satellite", "target", "time", "offNadir", "incidence", "elevation", "side", "ascending", "sunElevation", "range", "width",
-        "strips", "length", "frames", "coverage", "window", "along", "tleAge", "azimuth", "satEcef", "orbitRadius", "downlink", "cloud",
+        "strips", "length", "frames", "coverage", "window", "along", "tleAge", "azimuth", "satEcef", "orbitRadius", "cloud",
         "squint", "shift", "squintSpan")}
     out["cells"] = op.cells.tolist() if op.cells is not None else None
     out["cellsAlong"] = op.cellsAlong.tolist() if op.cellsAlong is not None else None

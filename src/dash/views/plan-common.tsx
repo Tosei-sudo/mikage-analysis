@@ -79,7 +79,7 @@ export async function planFor(owner: string, inputs: PlanInputs, targets: PlanTa
   const systems = sats.map((s) => inputs.systems[inputs.sats.indexOf(s)] ?? "");
   const result = await runPlan(owner, {
     sats: bareSats(sats), systems, outageRows: inputs.outageRows, kindsValue: inputs.kindsValue, targets, now,
-    options: { start, end, maxOffNadir: o.maxOffNadir, daylight: o.daylight, minSunElevation: o.minSun, now, stations: inputs.stations },
+    options: { start, end, maxOffNadir: o.maxOffNadir, daylight: o.daylight, minSunElevation: o.minSun, now },
   }, progress);
   let clouds = "";
   const cfg = inputs.clouds;
