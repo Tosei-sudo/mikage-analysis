@@ -155,6 +155,7 @@ export const TABLES = [
 /** SQL だけで使う表（ネットワーク図には出さない）の、設定ファイルの項目。 */
 export const SQL_ONLY = [
   { t: "TBL_SENSOR_MODE", at: ["sensorCatalogs[]"] },
+  { t: "TBL_SATELLITE_MODE_LINK", at: ["satelliteModes"] },
   { t: "TBL_SATELLITE_ALIAS", at: ["satelliteAliases", "satelliteAliases[]"] },
   { t: "TBL_ALERT_RULE", at: ["alertReports.rules"] },
   { t: "TBL_ALERT_GEOFENCE", at: ["alertReports.geofences"] },
