@@ -9,7 +9,8 @@
 import type * as LercModule from "lerc";
 import type { Way } from "../map/basemap";
 import { WORLD } from "../map/world";
-import { gunzip64 } from "../sql/load";
+import LERC from "lerc/lerc-wasm.wasm?url";
+import { part } from "../core/parts";
 import { tileBox } from "./frame";
 
 /** 標高 1 枚の、1 辺の区切りの数（点は +1）。 */
@@ -98,18 +99,13 @@ export function lercTop(info: ServiceInfo): number | null {
 }
 
 let lerc: Promise<typeof LercModule> | null = null;
-/** LERC の読み取り（WebAssembly はページの中）。 */
+/** LERC の読み取り（はじめて使うときに読む）。 */
 function loadLerc(): Promise<typeof LercModule> {
   return (lerc ??= (async () => {
-    const [m, packed] = await Promise.all([import("lerc"), import("virtual:lerc-wasm")]);
-    const url = URL.createObjectURL(new Blob([await gunzip64(packed.default)], { type: "application/wasm" }));
-    try {
-      await m.load({ locateFile: () => url });
-    } finally {
-      URL.revokeObjectURL(url);
-    }
+    const m = await part(() => import("lerc"));
+    await m.load({ locateFile: () => new URL(LERC, location.href).href });
     return m;
-  })());
+  })().catch((e) => { lerc = null; throw e; }));
 }
 
 /** 標高サービスの読み先（サービスの情報を聞いてから）。 */

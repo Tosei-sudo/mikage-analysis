@@ -23,11 +23,10 @@ import { AGGREGATES, Builder, JOIN_TYPES, aliases, buildSql, examples, newFigure
 import { TIME_BINS, type TimeBin } from "../../sql/bins";
 import { csvText, tsvText } from "../../sql/csv";
 import { AnalysisError } from "../../sql/engine";
-import { CHART_KINDS, Chart, ChartSpec, autoSpec, build, columnKinds } from "./Chart";
+import { CHART_KINDS, ChartSpec, autoSpec, build, columnKinds } from "./chart-model";
 import { ChartLookButton } from "./ChartLook";
 import { MORE_HINT, MoreColumns, colsOf, specOfCols } from "./ChartMoreFields";
 import { isMoreKind, switchKind } from "./chart-more";
-import { chartPng, chartPptx } from "./chart-export";
 import { copyText, fileStamp, saveCsv, saveText, type Source } from "../../export/save";
 import { ResultTable, viewOf } from "./ResultTable";
 import { candidates, guessColumns, pieces } from "./words";
@@ -46,6 +45,16 @@ import * as ms from "../map/state";
 import * as dash from "../../dash/state";
 import { aoiParams } from "../../sql/aoi";
 import { AoiInsert, AoiPicker, AoiValue } from "../aoi/AoiField";
+import { forSaving } from "../../export/parts";
+import { later } from "../later";
+import type { ChartSource } from "./chart-export";
+
+// グラフ（ECharts）は、はじめて出すときに読む
+const Chart = later(() => import("./Chart").then((m) => m.Chart));
+async function saveChart(as: "png" | "pptx", src: ChartSource): Promise<void> {
+  const m = await forSaving(() => import("./chart-export"));
+  await (as === "png" ? m.chartPng(src) : m.chartPptx(src));
+}
 
 /** 表の列（聞いたもの、なければ MIKAGE の表の定義からの見込み）。 */
 function columnsFor(t: Table): Column[] {
@@ -491,8 +500,8 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
             <ChartLookButton kind={chart.kind} value={chart} onChange={(v) => setSpec({ ...chart, colors: v.colors, legend: v.legend, opts: v.opts })}
               model={() => build(r.columns, r.rows, view, chart)} />
             <ButtonGroup>
-              <Button variant="outline" size="sm" title="題と凡例付きの画像" onClick={() => void chartPng(chartSrc)}><DownloadIcon />PNG で保存</Button>
-              <Button variant="outline" size="sm" title="PowerPoint のグラフ（値付きで、あとから編集可能）" onClick={() => void chartPptx(chartSrc)}>PowerPoint で保存</Button>
+              <Button variant="outline" size="sm" title="題と凡例付きの画像" onClick={() => void saveChart("png", chartSrc)}><DownloadIcon />PNG で保存</Button>
+              <Button variant="outline" size="sm" title="PowerPoint のグラフ（値付きで、あとから編集可能）" onClick={() => void saveChart("pptx", chartSrc)}>PowerPoint で保存</Button>
             </ButtonGroup>
           </Bar>
           <Chart columns={r.columns} rows={r.rows} view={view} spec={chart} selected={sel} onSelect={onSelect} />

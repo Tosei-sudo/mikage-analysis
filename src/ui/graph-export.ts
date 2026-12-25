@@ -6,7 +6,9 @@ import { status } from "../core/esri.js";
 import * as graph from "../graph/graph.js";
 import { kindNow } from "../icons/picker";
 import { glyphPng, loadImages, type IconSpec } from "../icons/icons";
-import { PPTX_TYPE, hex, opaque, pptxBytes, sceneDeck, type Scene, type SceneLegend } from "../export/pptx";
+import { pptxMaker } from "../export/parts";
+import type { Scene, SceneLegend } from "../export/pptx";
+import { hex, opaque } from "../map/colors";
 import { drawCorners, sourceNote } from "../export/figure";
 import { csvText } from "../sql/csv";
 import { fileStamp, saveBlob, saveCanvas, saveCsv, type Source } from "../export/save";
@@ -57,6 +59,7 @@ export async function graphPng(): Promise<void> {
 /** PowerPoint: 見えている点・線・名前を図形で（多すぎるときは画像）。 */
 export async function graphPptx(): Promise<void> {
   if (empty()) return;
+  const { PPTX_TYPE, pptxBytes, sceneDeck } = await pptxMaker();
   await loadImages(imagesInView());
   const { W, H } = size();
   const scene: Scene & { edgeColor: string } = { w: W, h: H, background: C().surface, nodes: [], edges: [], texts: [], legend: [], edgeColor: opaque(C().edge, C().surface) };

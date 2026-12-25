@@ -20,42 +20,13 @@ import * as st from "./state";
 import type { TargetRow } from "./inputs";
 import { useTargets } from "./InputPanels";
 import { panelOver } from "./used";
-import { HardRequestsView } from "./views/HardRequests";
-import { LimitSimView } from "./views/LimitSim";
+import { later } from "../ui/later";
 import {
   VIEW_GROUPS, VIEW_PARTS, type ViewPart, type ViewPartState, type ViewQuery, loadViewState, viewBlob, viewCall, viewPart, viewState, viewStateError,
 } from "./views";
-// MIKAGE とのつながり（連動・分担・通知・接続）
-import { FollowFields, FollowView } from "./views/Follow";
-import { ConnectionsFields, ConnectionsView } from "./views/Connections";
-import { AssignmentsFields, AssignmentsView } from "./views/Assignments";
-import { NoticesFields, NoticesView } from "./views/Notices";
-// 撮像計画
-import { DeliveryTrial, DeliveryTrialFields } from "./views/DeliveryTrial";
-import { NextShot, NextShotFields } from "./views/NextShot";
-import { PlanAccess, PlanAccessFields } from "./views/PlanAccess";
-import { SatPass, SatPassFields } from "./views/SatPass";
-import { Sky, SkyFields } from "./views/Sky";
-import { CloudMap, CloudMapFields } from "./views/CloudMap";
-// 画像と地図
-import { ImageView, ImageViewFields } from "./views/ImageView";
-import { Building2Icon, ScanSearchIcon, ShipIcon } from "lucide-react";
-import { AiResultsView, AiResultsViewFields } from "./views/AiResults";
-import { Building3dFields, Building3dView } from "./views/Building3d";
-import { MovingFields, MovingView } from "./views/Moving";
-// 見せ方
-import { Talk } from "./views/Talk";
-// 見せ方（地図の分析・ネットワーク図）
-import { SpatialBody, SpatialFields } from "./views/SpatialView";
-import { NetworkBody, NetworkFields } from "./views/NetworkView";
-// 見せ方（時計）
-import { ClockIcon } from "lucide-react";
-import { ClockFields, ClockView } from "./views/Clock";
-// 見せ方（増減の要因）
-import { ChartNoAxesColumnIncreasingIcon } from "lucide-react";
-import { FactorsFields, FactorsView } from "./views/Factors";
-// 観測記録と基礎情報
-import { ObsFlowFields, ObsFlowView } from "./views/ObsFlow";
+import { Building2Icon, ScanSearchIcon, ShipIcon } from "lucide-react"; // 画像と地図（AI の結果・動き・建物）
+import { ClockIcon } from "lucide-react"; // 見せ方（時計）
+import { ChartNoAxesColumnIncreasingIcon } from "lucide-react"; // 見せ方（増減の要因）
 
 /** 部品の本体に渡すもの。 */
 export interface ViewProps {
@@ -90,71 +61,71 @@ export interface ViewFieldsProps {
   columns: string[];
 }
 
-/** 部品の本体（1 行 1 部品。自分の見出しの下に）。 */
+/** 部品の本体（1 行 1 部品。自分の見出しの下に。はじめて出すときに読む）。 */
 const BODIES: Record<string, ComponentType<ViewProps>> = {
   // MIKAGE とのつながり（連動・分担・通知・接続）
-  follow: FollowView,
-  connections: ConnectionsView,
-  assignments: AssignmentsView,
-  notices: NoticesView,
+  follow: later(() => import("./views/Follow").then((m) => m.FollowView)),
+  connections: later(() => import("./views/Connections").then((m) => m.ConnectionsView)),
+  assignments: later(() => import("./views/Assignments").then((m) => m.AssignmentsView)),
+  notices: later(() => import("./views/Notices").then((m) => m.NoticesView)),
 
   // 撮像計画
-  plan_access: PlanAccess,
-  next_shot: NextShot,
-  delivery_trial: DeliveryTrial,
-  sat_pass: SatPass,
-  sky: Sky,
-  limit_sim: LimitSimView,
-  hard_requests: HardRequestsView,
-  cloud_map: CloudMap,
+  plan_access: later(() => import("./views/PlanAccess").then((m) => m.PlanAccess)),
+  next_shot: later(() => import("./views/NextShot").then((m) => m.NextShot)),
+  delivery_trial: later(() => import("./views/DeliveryTrial").then((m) => m.DeliveryTrial)),
+  sat_pass: later(() => import("./views/SatPass").then((m) => m.SatPass)),
+  sky: later(() => import("./views/Sky").then((m) => m.Sky)),
+  limit_sim: later(() => import("./views/LimitSim").then((m) => m.LimitSimView)),
+  hard_requests: later(() => import("./views/HardRequests").then((m) => m.HardRequestsView)),
+  cloud_map: later(() => import("./views/CloudMap").then((m) => m.CloudMap)),
 
   // 画像と地図
-  image_view: ImageView,
-  ai_results: AiResultsView,
-  moving: MovingView,
-  building_3d: Building3dView,
+  image_view: later(() => import("./views/ImageView").then((m) => m.ImageView)),
+  ai_results: later(() => import("./views/AiResults").then((m) => m.AiResultsView)),
+  moving: later(() => import("./views/Moving").then((m) => m.MovingView)),
+  building_3d: later(() => import("./views/Building3d").then((m) => m.Building3dView)),
 
   // 観測記録と基礎情報
-  obs_flow: ObsFlowView,
+  obs_flow: later(() => import("./views/ObsFlow").then((m) => m.ObsFlowView)),
 
   // 見せ方
-  talk: Talk,
-  spatial: SpatialBody,
-  network: NetworkBody,
-  clock: ClockView,
-  factors: FactorsView,
+  talk: later(() => import("./views/Talk").then((m) => m.Talk)),
+  spatial: later(() => import("./views/SpatialView").then((m) => m.SpatialBody)),
+  network: later(() => import("./views/NetworkView").then((m) => m.NetworkBody)),
+  clock: later(() => import("./views/Clock").then((m) => m.ClockView)),
+  factors: later(() => import("./views/Factors").then((m) => m.FactorsView)),
 };
 
 /** 部品の見え方の編集欄（あるものだけ。1 行 1 部品）。 */
 const FIELDS: Record<string, ComponentType<ViewFieldsProps>> = {
   // MIKAGE とのつながり（連動・分担・通知・接続）
-  follow: FollowFields,
-  connections: ConnectionsFields,
-  assignments: AssignmentsFields,
-  notices: NoticesFields,
+  follow: later(() => import("./views/Follow").then((m) => m.FollowFields)),
+  connections: later(() => import("./views/Connections").then((m) => m.ConnectionsFields)),
+  assignments: later(() => import("./views/Assignments").then((m) => m.AssignmentsFields)),
+  notices: later(() => import("./views/Notices").then((m) => m.NoticesFields)),
 
   // 撮像計画
-  plan_access: PlanAccessFields,
-  next_shot: NextShotFields,
-  delivery_trial: DeliveryTrialFields,
-  sat_pass: SatPassFields,
-  sky: SkyFields,
-  cloud_map: CloudMapFields,
+  plan_access: later(() => import("./views/PlanAccess").then((m) => m.PlanAccessFields)),
+  next_shot: later(() => import("./views/NextShot").then((m) => m.NextShotFields)),
+  delivery_trial: later(() => import("./views/DeliveryTrial").then((m) => m.DeliveryTrialFields)),
+  sat_pass: later(() => import("./views/SatPass").then((m) => m.SatPassFields)),
+  sky: later(() => import("./views/Sky").then((m) => m.SkyFields)),
+  cloud_map: later(() => import("./views/CloudMap").then((m) => m.CloudMapFields)),
 
   // 画像と地図
-  image_view: ImageViewFields,
-  ai_results: AiResultsViewFields,
-  moving: MovingFields,
-  building_3d: Building3dFields,
+  image_view: later(() => import("./views/ImageView").then((m) => m.ImageViewFields)),
+  ai_results: later(() => import("./views/AiResults").then((m) => m.AiResultsViewFields)),
+  moving: later(() => import("./views/Moving").then((m) => m.MovingFields)),
+  building_3d: later(() => import("./views/Building3d").then((m) => m.Building3dFields)),
 
   // 観測記録と基礎情報
-  obs_flow: ObsFlowFields,
+  obs_flow: later(() => import("./views/ObsFlow").then((m) => m.ObsFlowFields)),
 
   // 見せ方
-  spatial: SpatialFields,
-  network: NetworkFields,
-  clock: ClockFields,
-  factors: FactorsFields,
+  spatial: later(() => import("./views/SpatialView").then((m) => m.SpatialFields)),
+  network: later(() => import("./views/NetworkView").then((m) => m.NetworkFields)),
+  clock: later(() => import("./views/Clock").then((m) => m.ClockFields)),
+  factors: later(() => import("./views/Factors").then((m) => m.FactorsFields)),
 };
 
 /** 「パネルを追加 ▸ MIKAGE の表示」のアイコン（なければ目。1 行 1 部品）。 */

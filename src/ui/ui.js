@@ -8,7 +8,7 @@ import { mikage, mikageSettings, takeSettings } from "../core/mikage";
 import { COLUMN_TITLES, rowSays } from "../core/classification";
 import { wayLines } from "../core/direct";
 import { setZone } from "../core/zone";
-import licenses from "../../THIRD_PARTY_LICENSES?raw";
+import { part } from "../core/parts";
 import { S, loadAll, loadKind, neighbors, note, preload, searchAll, startFrom } from "../core/data.js";
 import { fit, loop, readColors, refresh, select } from "../graph/graph.js";
 import { edgesCsv, graphPng, graphPptx, nodesCsv } from "./graph-export";
@@ -259,6 +259,9 @@ export async function signInAll() {
 /** 「このツールについて」: 版・動き方・同梱したライブラリとライセンスの全文。 */
 export function about() {
   const note = el("span", { text: drawNote() });
+  // ライセンスの全文（140 KB）は、開いたときに読む
+  const licenses = el("pre", { class: "licenses", text: "読み込み中…" });
+  void part(() => import("../../THIRD_PARTY_LICENSES?raw")).then((m) => { licenses.textContent = m.default; }, (e) => { licenses.textContent = e.message; });
   modal("このツールについて", [
     el("p", {}, el("b", { text: "MIKAGE 統合データ分析" }), el("span", { class: "note", text: ` 版 ${__MIKAGE_ANALYSIS_VERSION__}` })),
     el("p", { class: "note", text: !mikage.on
@@ -273,7 +276,7 @@ export function about() {
         el("option", { value: "canvas", text: "Canvas だけ", selected: drawWay.peek() === "canvas" }))),
     el("p", { class: "note", text: "取得したデータはこのページの中のみにあり、閉じると消去。残すには「作業データを保存」。使い方は MIKAGE のヘルプ「データを分析する（統合データ分析）」" }),
     el("p", { text: "同梱したライブラリ: SQLite（@sqlite.org/sqlite-wasm）・Oxigraph・React・shadcn/ui（Radix UI・Tailwind CSS）・OpenLayers・ol-mapbox-style ほか。ライセンスの全文:" }),
-    el("pre", { class: "licenses", text: licenses }),
+    licenses,
   ], [{ label: "閉じる", value: null }]);
 }
 export function saveOpts() {

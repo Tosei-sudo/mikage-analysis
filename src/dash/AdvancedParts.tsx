@@ -17,7 +17,7 @@ import { facetAt } from "./facet";
 import { periodLabel } from "./period";
 import { stepIndex, stepPeriod, stepText, timeSteps } from "./timebar";
 import { boardPng, boardPptx, type BoardSource } from "./board-export";
-import { reportOpen } from "./ReportDialog";
+import { reportOpen } from "./opens";
 import { fmtDigits, numOf } from "./values";
 import { panelTitle } from "./PanelExtras";
 import { metricDigits, metricUnit } from "./Panels";

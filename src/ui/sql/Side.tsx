@@ -13,7 +13,7 @@ import * as ctl from "../map/ctl";
 import * as an from "../map/analysis";
 import * as st from "./state";
 import { closeWork, openWork, saveWork } from "./work";
-import { autoSpec } from "./Chart";
+import { autoSpec } from "./chart-model";
 import { LinkButton } from "./parts";
 import { ArrowUpIcon, FolderOpenIcon, LayoutDashboardIcon, NotebookPenIcon, SaveIcon, XIcon } from "lucide-react";
 import * as dash from "../../dash/state";

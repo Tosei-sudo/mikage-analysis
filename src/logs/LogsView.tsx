@@ -27,19 +27,19 @@ import { VersionsView } from "./VersionsView";
 import { LEVEL_WORD, badgeOf, candidateText, candidatesOf, detailText, exact, placeWord, short, sideWord, spanText, whatOf } from "./words";
 
 let started = false;
-/** はじめてタブを出したとき: 何が読めるかを MIKAGE に聞き、今日のログを読む。 */
-export function logsShown(): void {
-  if (started) return;
-  started = true;
-  pageTables.value = [...pageTables.peek().filter((t) => t.name !== logTable.name), logTable];
-  void st.open();
-}
 
 const search = signal("");
 const onlyBad = signal(true);
 const many = (n: number) => n.toLocaleString("ja-JP");
 
 export function LogsView() {
+  // はじめてタブを出したとき: 何が読めるかを MIKAGE に聞き、今日のログを読む
+  useEffect(() => {
+    if (started) return;
+    started = true;
+    pageTables.value = [...pageTables.peek().filter((t) => t.name !== logTable.name), logTable];
+    void st.open();
+  }, []);
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" id="logsRoot">
       <TopBar />

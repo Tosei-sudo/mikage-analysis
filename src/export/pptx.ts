@@ -3,7 +3,7 @@
 import PptxGenJS from "pptxgenjs";
 import JSZip from "jszip";
 import type { IconSpec, Shape } from "../icons/icons";
-import { alphaOf, rgb } from "../map/colors";
+import { hex, opaque } from "../map/colors";
 import { offsetMs } from "../core/zone";
 import { inkOn, lineOf, shown, type Marking } from "../core/classification";
 
@@ -15,17 +15,7 @@ const GRID = "E3E6EC";
 /** 図形で入れる点・線の上限（超えたら画像を貼る。PowerPoint が重くなる）。 */
 export const SHAPE_LIMIT = { nodes: 1500, edges: 4000 };
 
-/** CSS の色（#rrggbb・#rgb・rgb()）を PowerPoint の 16 進（RRGGBB）に。 */
-export function hex(color: string): string {
-  return rgb(color).map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("").toUpperCase();
-}
-
-/** 半透明の色を背景の上に置いた不透明な色（PowerPoint の線は不透明）。alpha がなければ rgba() の値。 */
-export function opaque(color: string, bg: string, alpha?: number): string {
-  const k = alpha ?? alphaOf(color);
-  const [r, g, b] = rgb(color), [R, G, B] = rgb(bg);
-  return `#${[r * k + R * (1 - k), g * k + G * (1 - k), b * k + B * (1 - k)].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
-}
+export { hex, opaque };
 
 export interface DeckText {
   title: string;

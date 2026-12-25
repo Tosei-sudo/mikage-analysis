@@ -2,7 +2,6 @@
 // 地図のパネルの編集の「MIKAGE の重ねるレイヤーから足す」（1 つずつ）も。表を読むだけの自分の問い（dash/overlays.ts）。
 // Web マップは設定ファイルのポータルのもの。このページが ArcGIS から直接読む（dash/webmaps.ts。MIKAGE は道とトークンだけ）。
 import { useEffect, useState } from "react";
-import { signal } from "@preact/signals-react";
 import { status } from "../core/esri.js";
 import { tables } from "../ui/sql/state";
 import { Button } from "@/components/ui/button";
@@ -11,12 +10,11 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Input } from "@/components/ui/input";
 import { Check, Note } from "@/components/app";
 import { type MapLayer, MAX_LAYERS } from "./model";
+import { overlayAddOpen } from "./opens";
 import { type OverlayMade, OVERLAYS, overlayLayer, overlayOf } from "./overlays";
 import { type WebMapLayer, webMapOverlay } from "./webmap";
 import { addTables, itemUrlOf, readWebMap, tableOfUrl } from "./webmaps";
 import * as st from "./state";
-
-export const overlayAddOpen = signal(false);
 
 /** 読んだ Web マップ（窓で選ぶレイヤーと、その Web マップ）。 */
 export interface WebMapPick {

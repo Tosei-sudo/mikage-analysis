@@ -2,7 +2,6 @@
 // 中身（データ・項目・まとめ方・値・色分け）を仮に入れる。人が見て「追加」か「編集してから追加」。ほかの候補を押せばそちらに。
 // 窓を開いたらすぐ、モデルの読み込みと部品の一覧の読み取りを頼んでおく（書いている間に済むように）。
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { signal } from "@preact/signals-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,8 +10,7 @@ import { Note, Notice } from "@/components/app";
 import { status } from "../core/esri.js";
 import { MAX_ASK, type ProposePart, type Settings, askParts, askSettings, asksSettings, prepare, settingRows } from "./propose";
 import { type AskLists, addProposed, editable, opens, readAsk } from "./propose-add";
-
-export const proposeOpen = signal(false);
+import { proposeOpen } from "./opens";
 
 const EXAMPLES = ["月ごとの観測記録の件数の推移", "チームごとの撮像依頼の件数を比べたい", "記録の集まっている場所を地図で", "衛星の障害の期間を帯で"];
 

@@ -1,8 +1,8 @@
-// メインのスレッドから SPARQL のワーカーを使う。wasm は HTML の中（gzip・base64）から戻してコンパイルし、ワーカーへ渡す。
-import WASM from "virtual:oxigraph-wasm";
-import SparqlWorker from "./worker?worker&inline";
+// メインのスレッドから SPARQL のワーカーを使う。wasm ははじめて使うときに読んでコンパイルし、ワーカーへ渡す。
+import WASM from "oxigraph/web_bg.wasm?url";
+import SparqlWorker from "./worker?worker";
 import type { Answer, Request } from "./worker";
-import { gunzip64 } from "../sql/load";
+import { partFile, workerError } from "../core/parts";
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
 type Op = Request extends infer R ? (R extends { id: number } ? Omit<R, "id"> : never) : never;
@@ -32,7 +32,7 @@ function send(op: Op, transfer: Transferable[] = []): Promise<unknown> {
 
 function start(): Promise<unknown> {
   if (worker && ready) return ready;
-  module ??= gunzip64(WASM).then((bytes) => WebAssembly.compile(bytes));
+  module ??= WebAssembly.compileStreaming(partFile(WASM)).catch((e) => { module = null; stop(); throw e; });
   const w = new SparqlWorker();
   worker = w;
   loadedKey = null;
@@ -44,7 +44,8 @@ function start(): Promise<unknown> {
     else p.reject(new Error(e.data.error));
   };
   w.onerror = (e) => {
-    for (const p of pending.values()) p.reject(new Error(`SPARQL の処理が停止: ${e.message || "原因不明"}`));
+    const why = workerError("SPARQL の処理", e);
+    for (const p of pending.values()) p.reject(why);
     pending.clear();
     stop();
   };

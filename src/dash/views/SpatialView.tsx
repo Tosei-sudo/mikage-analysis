@@ -17,7 +17,7 @@ import { heatCss } from "../../map/heat";
 import { useCalmKey, useLook } from "../../core/look";
 import { patternName } from "../../stats/hotspot";
 import { AN_HINT, AN_LABEL, AN_ORDER } from "../../stats/params";
-import { fmtNum } from "../../ui/sql/Chart";
+import { fmtNum } from "../../ui/sql/chart-model";
 import { KNOX_TONE, LiftGraph, LineChart, Scatter, Summary, TABLE, TABLE_BOX, Table } from "../../ui/map/Analysis";
 import { knoxTone } from "../../ui/map/analysis-figures";
 import { PanelMap, type Hit, type LegendGroup, type MapInput } from "../panel-map";

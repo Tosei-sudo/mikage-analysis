@@ -12,7 +12,7 @@ import { hexColor } from "../icons/picker";
 import { scaleOf } from "../core/look";
 import { cellText } from "../sql/csv";
 import { timeText } from "../core/zone";
-import { PPTX_TYPE, chartDeck, fitTable, newDeck, pictureDeck, pptxBytes, tableDeck } from "../export/pptx";
+import { pptxMaker } from "../export/parts";
 import { fileStamp, safeName, saveBlob, saveCanvas, type Source } from "../export/save";
 import { chartFromNote } from "../notes/note";
 import { autoSpec, build } from "../ui/sql/chart-model";
@@ -233,7 +233,7 @@ export async function boardPng(src: BoardSource): Promise<void> {
 }
 
 /** パネル 1 枚分のスライド。 */
-async function panelSlide(pptx: PptxGenJS, src: BoardSource, p: Panel, sub: string, note: string): Promise<boolean> {
+async function panelSlide(make: Awaited<ReturnType<typeof pptxMaker>>, pptx: PptxGenJS, src: BoardSource, p: Panel, sub: string, note: string): Promise<boolean> {
   const title = src.titleOf(p) || KIND_LABEL[p.kind];
   const a = src.answers[p.id];
   const el = src.grid.querySelector<HTMLElement>(`section[data-shown="${CSS.escape(p.id)}"]`);
@@ -243,36 +243,37 @@ async function panelSlide(pptx: PptxGenJS, src: BoardSource, p: Panel, sub: stri
     const spec = (p.chart ? chartFromNote(p.chart, a.columns) : null) ?? autoSpec(a.columns, a.rows);
     const model = build(a.columns, a.rows, a.rows.map((_r, i) => i), spec);
     if (model && model.kind !== "heat" && chartPoints(model) <= CHART_POINT_LIMIT) {
-      chartDeck(chartDeckOf(model, a.columns, spec, (c) => hexColor(c, el)), { ...t, subtitle: [t.subtitle, model.note].filter(Boolean).join("・") }, pptx);
+      make.chartDeck(chartDeckOf(model, a.columns, spec, (c) => hexColor(c, el)), { ...t, subtitle: [t.subtitle, model.note].filter(Boolean).join("・") }, pptx);
       return true;
     }
   }
   if (p.kind === "table" && a) {
     const cols = a.columns.filter((c) => !/^SHAPE$/i.test(c)).slice(0, TABLE_COLS);
     const at = cols.map((c) => a.columns.indexOf(c));
-    const { rows, colW } = fitTable(cols, a.rows.slice(0, TABLE_ROWS).map((r) => at.map((i) => cellText(r[i]))));
+    const { rows, colW } = make.fitTable(cols, a.rows.slice(0, TABLE_ROWS).map((r) => at.map((i) => cellText(r[i]))));
     const more = a.rows.length > rows.length ? `先頭の ${rows.length} 行（全 ${a.rows.length.toLocaleString("ja-JP")} 行）` : "";
-    tableDeck(cols, rows, { ...t, subtitle: [t.subtitle, more].filter(Boolean).join("・") }, undefined, pptx, colW);
+    make.tableDeck(cols, rows, { ...t, subtitle: [t.subtitle, more].filter(Boolean).join("・") }, undefined, pptx, colW);
     return true;
   }
   // ほかは画面の絵（見えているパネルだけ）
   if (!el) return false;
   const pic = await snapshot(el, 2, cssVar("--card", "#ffffff", el));
-  pictureDeck(pic.toDataURL("image/png"), pic.width, pic.height, t, pptx);
+  make.pictureDeck(pic.toDataURL("image/png"), pic.width, pic.height, t, pptx);
   return true;
 }
 
 /** 全体 1 枚 + パネルごと 1 枚の PowerPoint。 */
 export async function boardPptx(src: BoardSource): Promise<{ slides: number }> {
+  const make = await pptxMaker();
   const at = Date.now();
   const sub = conditionText(src.state);
   const note = footText(at);
-  const pptx = newDeck(src.state.title);
+  const pptx = make.newDeck(src.state.title);
   const whole = await snapshot(src.grid, 2, cssVar("--board", "#ffffff"));
-  pictureDeck(whole.toDataURL("image/png"), whole.width, whole.height, { title: src.state.title, subtitle: sub, note, level: levelFor(src.source) }, pptx);
+  make.pictureDeck(whole.toDataURL("image/png"), whole.width, whole.height, { title: src.state.title, subtitle: sub, note, level: levelFor(src.source) }, pptx);
   let slides = 1;
-  for (const p of boardOrder(src.panels)) if (await panelSlide(pptx, src, p, sub, note)) slides++;
-  const bytes = await pptxBytes(pptx);
-  saveBlob(`${safeName(src.state.title)}_${fileStamp()}.pptx`, new Blob([bytes as BlobPart], { type: PPTX_TYPE }), src.source);
+  for (const p of boardOrder(src.panels)) if (await panelSlide(make, pptx, src, p, sub, note)) slides++;
+  const bytes = await make.pptxBytes(pptx);
+  saveBlob(`${safeName(src.state.title)}_${fileStamp()}.pptx`, new Blob([bytes as BlobPart], { type: make.PPTX_TYPE }), src.source);
   return { slides };
 }

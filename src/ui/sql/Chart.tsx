@@ -6,6 +6,7 @@ import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { cn } from "@/lib/utils";
 import { Note } from "@/components/app";
 import { osDark } from "../../core/dark";
+import { hooks } from "../../core/hooks";
 import { localPoint, scaleOf, sharpness, useLook } from "../../core/look";
 import { cssColor } from "../../map/colors";
 import { echarts, type EChartsType } from "../../chart/echarts";
@@ -242,6 +243,8 @@ export function typesAt(el: Element): string[] {
   const chart = node ? echarts.getInstanceByDom(node as HTMLElement) : undefined;
   return chart ? ((chart.getOption() as { series?: { type?: string }[] }).series ?? []).map((s) => s.type ?? "") : [];
 }
+
+hooks.chart = { markAt, typesAt };
 
 /** グラフを画面に出さずに描いた Canvas（PNG・PowerPoint の保存。凡例なし、動きなし、2 倍の細かさ）。 */
 export function chartCanvas(input: Omit<OptionInput, "palette" | "legend" | "animation">, w: number, h: number, scale = 2): HTMLCanvasElement {

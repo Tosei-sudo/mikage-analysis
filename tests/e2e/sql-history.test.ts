@@ -1,12 +1,11 @@
 // クエリの履歴（2026-12-24、tsudo「統合データ分析、実行したクエリの履歴がほしい再呼び出ししたい」）: SQL・SPARQL の画面で実行した問いが
 // 「履歴」に並び、押すと入力欄へ戻る。MIKAGE から開いたときはこの PC（MIKAGE のファイル）に残り、起動し直しても・ページを開き直しても
-// 呼び出せる。ブラウザには残さない。ファイルとして開いたときは、ページを閉じるまで。
+// 呼び出せる。ブラウザには残さない。MIKAGE なしのときは、ページを閉じるまで。
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
@@ -255,10 +254,10 @@ describe("クエリの履歴", () => {
     await again.context().close();
   });
 
-  it("ファイルとして開いたときは、ページを閉じるまで", async () => {
+  it("MIKAGE なしのときは、ページを閉じるまで", async () => {
     const alone = await browser.newPage();
     alone.on("pageerror", (e) => errors.push(e.message));
-    await alone.goto(pathToFileURL(DIST).href);
+    await alone.goto(inject("page"));
     await alone.click("#viewSql");
     await run("SELECT 1 AS a", alone);
     await run("SELECT 2 AS b", alone);

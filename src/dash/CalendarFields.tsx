@@ -1,6 +1,5 @@
 // カレンダーのパネルの編集（見え方・パネルの問いのレイヤーの列）と、レイヤーの列の欄・「予定のカレンダー」の窓。
 import { useEffect, useState } from "react";
-import { signal } from "@preact/signals-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -9,10 +8,8 @@ import { Check, FieldRow, Note } from "@/components/app";
 import { tables } from "../ui/sql/state";
 import { CAL_PRESETS, CAL_VIEWS, PICK_COLORS, type CalCols, type CalView, guessCols, newCalendar } from "./calendar";
 import type { Panel } from "./model";
+import { calendarAddOpen } from "./opens";
 import * as st from "./state";
-
-/** 「予定のカレンダー」の窓を開く。 */
-export const calendarAddOpen = signal(false);
 
 function ColumnPick({ value, columns, onChange, none, label, extra = [] }: {
   value: string; columns: string[]; onChange: (v: string) => void; none: string; label: string; extra?: [string, string][];

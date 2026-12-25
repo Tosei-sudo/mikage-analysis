@@ -1,24 +1,30 @@
 // 画面全体: 上の欄（設定ファイル・画面の切り替え・サインイン）と、7 つの画面（ネットワーク図・SQL・地図・新着画像・ダッシュボード・空間 ETL・ログ分析）。
-import { useLayoutEffect, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { PlugZapIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { VIEW_LABEL, currentView, views, type View } from "@/ui/views";
 import * as G from "@/ui/graph/state";
 import * as ui from "@/ui/ui.js";
 import { GraphView } from "@/ui/graph/GraphView";
-import { SqlView } from "@/ui/sql/SqlView";
-import { MapView } from "@/ui/map/MapView";
-import { FeedView } from "@/feed/FeedView";
-import { DashView } from "@/dash/DashView";
-import { EtlView } from "@/etl/EtlView";
-import { LogsView } from "@/logs/LogsView";
+import { later } from "@/ui/later";
 import { servedByMikage } from "@/core/mikage";
 import { wayLines, wayText } from "@/core/direct";
 import { away, newer } from "@/core/link";
-import { sharePort } from "@/dash/state";
+import { adding, sharePort } from "@/dash/state";
 import { LevelBand, viewLevel } from "@/app/LevelBand";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+
+// 画面は、はじめて出すときに読んで作る（そのあとは隠すだけで、内容は残る）。ネットワーク図だけは、はじめの画面なので最初から
+const SqlView = later(() => import("@/ui/sql/SqlView").then((m) => m.SqlView));
+const MapView = later(() => import("@/ui/map/MapView").then((m) => m.MapView));
+const FeedView = later(() => import("@/feed/FeedView").then((m) => m.FeedView));
+const DashView = later(() => import("@/dash/DashView").then((m) => m.DashView));
+const EtlView = later(() => import("@/etl/EtlView").then((m) => m.EtlView));
+const LogsView = later(() => import("@/logs/LogsView").then((m) => m.LogsView));
+
+/** 「ダッシュボードに追加」の窓（SQL・SPARQL の画面と分析ノートからも開く）。 */
+const AddDialog = later(() => import("@/dash/Editor").then((m) => m.AddDialog), () => adding.value);
 
 const TABS: [View, string, string?][] = [
   ["graph", "viewGraph"],
@@ -115,6 +121,8 @@ export function App() {
   const feedShown = G.feedShown.value;
   const etlShown = G.etlShown.value;
   const logsShown = G.logsShown.value;
+  const been = useRef(new Set<View>()).current;
+  been.add(view);
   useLayoutEffect(() => { views.shown(view); }, [view]);
   return (
     <>
@@ -122,12 +130,13 @@ export function App() {
       <Header />
       <LinkBand />
       <GraphView hidden={view !== "graph"} />
-      <Pane id="sqlView" on={view === "sql"}><SqlView showGraph={() => views.show("graph")} showMap={() => views.show("map")} /></Pane>
-      <Pane id="mapView" on={view === "map"}><MapView /></Pane>
+      {been.has("sql") ? <Pane id="sqlView" on={view === "sql"}><SqlView showGraph={() => views.show("graph")} showMap={() => views.show("map")} /></Pane> : null}
+      {been.has("map") ? <Pane id="mapView" on={view === "map"}><MapView /></Pane> : null}
       {feedShown ? <Pane id="feedView" on={view === "feed"}><FeedView /></Pane> : null}
-      <Pane id="dashView" on={view === "dashboard"}><DashView /></Pane>
+      {been.has("dashboard") ? <Pane id="dashView" on={view === "dashboard"}><DashView /></Pane> : null}
       {etlShown ? <Pane id="etlView" on={view === "etl"}><EtlView /></Pane> : null}
       {logsShown ? <Pane id="logsView" on={view === "logs"}><LogsView /></Pane> : null}
+      <AddDialog />
       <StatusStack />
     </>
   );

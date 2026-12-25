@@ -1,13 +1,11 @@
 // 書き出しとアイコン: ネットワーク図・結果のグラフ・分析の図・地図を PNG・PowerPoint・CSV に。アイコンを変えるとブラウザに残る。
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import JSZip from "jszip";
 import { chromium, type Browser, type Download, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { chartReady } from "./chart";
 
-const PAGE = pathToFileURL(join(__dirname, "..", "..", "dist", "index.html")).href;
+const PAGE = inject("page");
 let browser: Browser;
 let page: Page;
 const errors: string[] = [];
@@ -74,7 +72,7 @@ beforeAll(async () => {
   page = await browser.newPage({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
-  page.on("request", (r) => { if (!/^(file|data|blob):|^http:\/\/127\.0\.0\.1:/.test(r.url())) outside.push(r.url()); });
+  page.on("request", (r) => { if (!/^(data|blob):|^http:\/\/(127\.0\.0\.1|localhost):/.test(r.url())) outside.push(r.url()); });
   await page.goto(PAGE);
   await openConfig();
 });

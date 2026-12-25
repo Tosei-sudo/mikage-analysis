@@ -36,12 +36,6 @@ interface Draw {
 const draws = new Map<string, Draw>();
 const newDraw = (key: string, n: number, results: string[], blank: string): Draw => ({ key, rungs: makeRungs(n, fairRandom), ends: placeResults(results, n, blank, fairRandom), opened: [] });
 
-/** 新しいあみだくじのパネル（参加者は手で書く）。 */
-export function blankAmida(): Panel {
-  const p = st.blankPanel("amida");
-  return { ...p, title: "あみだくじ", data: "", text: "", build: null, link: "filter", amida: newAmida() };
-}
-
 /** 人の色（グラフの --s1〜--s8）。 */
 const colorOf = (i: number) => `var(--s${(i % 8) + 1})`;
 const f1 = (v: number) => Math.round(v * 10) / 10;

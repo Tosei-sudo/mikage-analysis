@@ -2,8 +2,8 @@
 // docs/daily-webtool.md と daily_material.schema.json）をこのページで作る: 設定ファイル・衛星（撮像モード・別名・障害情報）・
 // 雲量予報の答え・ArcGIS から読んだ答え（MIKAGE の gather_day と同じ読み方。reads.ts）。Web ツール「日次の計算」に送ると、
 // MIKAGE の計算がこの答えで読み直す（足りない読み込みは結果の misses）。読んだものはメモリにだけ持つ（ブラウザに残さない）。
-import JSZip from "jszip";
 import { esri } from "../core/esri.js";
+import { part } from "../core/parts";
 import { zoneName } from "../core/zone";
 import { configRaw, loadSatellites } from "../orbit/load";
 import { onDay } from "../orbit/outages";
@@ -196,6 +196,7 @@ export const materialText = (m: Material): string => JSON.stringify(m);
 
 /** 材料の .zip（中は material.json）。 */
 export async function packMaterial(m: Material): Promise<Blob> {
+  const { default: JSZip } = await part(() => import("jszip"));
   const zip = new JSZip();
   zip.file(MATERIAL_FILE, materialText(m));
   return zip.generateAsync({ type: "blob", compression: "DEFLATE" });

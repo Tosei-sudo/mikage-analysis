@@ -1,11 +1,9 @@
 // ネットワーク図の速さ: 1 万点・約 1.7 万線の作った図で、配置が落ち着くまで・配置中に画面が止まる長さ・動かすときのコマ数を測る。
 // 上限は目標（落ち着くまで 8 秒・動かす 30 コマ/秒）の 2 倍。PC の速さで変わるので、ゆるめにしてある。
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { chromium, type Browser, type Page } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, inject } from "vitest";
 
-const PAGE = pathToFileURL(join(__dirname, "..", "..", "dist", "index.html")).href;
+const PAGE = inject("page");
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
 let browser: Browser;
