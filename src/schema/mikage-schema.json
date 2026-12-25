@@ -449,6 +449,13 @@
      "length": 255
     },
     {
+     "name": "TEAM_ID",
+     "alias": "チームID",
+     "type": "TEXT",
+     "role": "groupId",
+     "length": 64
+    },
+    {
      "name": "CATEGORY",
      "alias": "区分",
      "type": "TEXT",
@@ -693,6 +700,13 @@
    "editTracking": true,
    "fields": [
     {
+     "name": "HISTORY_ID",
+     "alias": "履歴ID",
+     "type": "TEXT",
+     "role": "",
+     "length": 64
+    },
+    {
      "name": "RUN_ID",
      "alias": "出力ID",
      "type": "TEXT",
@@ -752,6 +766,13 @@
      "type": "TEXT",
      "role": "group",
      "length": 255
+    },
+    {
+     "name": "TEAM_ID",
+     "alias": "チームID",
+     "type": "TEXT",
+     "role": "groupId",
+     "length": 64
     },
     {
      "name": "SYSTEM",
@@ -1420,6 +1441,13 @@
    "editTracking": false,
    "fields": [
     {
+     "name": "ALERT_RULE_ID",
+     "alias": "条件ID",
+     "type": "TEXT",
+     "role": "",
+     "length": 64
+    },
+    {
      "name": "KIND",
      "alias": "分類",
      "type": "TEXT",
@@ -1446,6 +1474,13 @@
      "type": "TEXT",
      "role": "area",
      "length": 255
+    },
+    {
+     "name": "GEOFENCE_ID",
+     "alias": "ジオフェンスID",
+     "type": "TEXT",
+     "role": "areaId",
+     "length": 64
     },
     {
      "name": "ACTIVE",
@@ -1501,6 +1536,13 @@
    "writable": false,
    "editTracking": false,
    "fields": [
+    {
+     "name": "GEOFENCE_ID",
+     "alias": "ジオフェンスID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
     {
      "name": "NAME",
      "alias": "名前",
@@ -1627,6 +1669,13 @@
      "length": 255
     },
     {
+     "name": "OWNER_TEAM_ID",
+     "alias": "担当チームID",
+     "type": "TEXT",
+     "role": "ownerGroupId",
+     "length": 64
+    },
+    {
      "name": "PRIORITY",
      "alias": "重要度",
      "type": "LONG",
@@ -1655,6 +1704,13 @@
    "writable": true,
    "editTracking": true,
    "fields": [
+    {
+     "name": "REPORT_ID",
+     "alias": "通報記録ID",
+     "type": "TEXT",
+     "role": "",
+     "length": 64
+    },
     {
      "name": "OBS_ID",
      "alias": "記録ID",
@@ -1733,6 +1789,13 @@
    "editTracking": true,
    "fields": [
     {
+     "name": "ASSIGNMENT_ID",
+     "alias": "分担ID",
+     "type": "TEXT",
+     "role": "",
+     "length": 64
+    },
+    {
      "name": "IMAGE_ID",
      "alias": "画像ID",
      "type": "TEXT",
@@ -1794,6 +1857,13 @@
    "writable": true,
    "editTracking": true,
    "fields": [
+    {
+     "name": "MEMO_ID",
+     "alias": "メモID",
+     "type": "TEXT",
+     "role": "",
+     "length": 64
+    },
     {
      "name": "TEXT",
      "alias": "本文",
@@ -2079,6 +2149,13 @@
    "editTracking": true,
    "fields": [
     {
+     "name": "DETECTION_ID",
+     "alias": "検出ID",
+     "type": "TEXT",
+     "role": "",
+     "length": 64
+    },
+    {
      "name": "IMAGE_ID",
      "alias": "画像ID",
      "type": "TEXT",
@@ -2262,6 +2339,13 @@
    "editTracking": true,
    "fields": [
     {
+     "name": "TEAM_ID",
+     "alias": "チームID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
      "name": "GROUP_NAME",
      "alias": "チーム名",
      "type": "TEXT",
@@ -2302,6 +2386,13 @@
      "length": 255
     },
     {
+     "name": "PARENT_TEAM_ID",
+     "alias": "親チームID",
+     "type": "TEXT",
+     "role": "parentId",
+     "length": 64
+    },
+    {
      "name": "PORTAL_GROUP",
      "alias": "ポータルのグループ",
      "type": "TEXT",
@@ -2333,6 +2424,13 @@
      "alias": "結合ルール",
      "type": "TEXT",
      "role": "joinRules",
+     "length": 1000
+    },
+    {
+     "name": "JOIN_RULE_IDS",
+     "alias": "結合ルールID",
+     "type": "TEXT",
+     "role": "joinRuleIds",
      "length": 1000
     }
    ]
@@ -2541,6 +2639,13 @@
      "type": "TEXT",
      "role": "team",
      "length": 255
+    },
+    {
+     "name": "TEAM_ID",
+     "alias": "チームID",
+     "type": "TEXT",
+     "role": "teamId",
+     "length": 64
     }
    ]
   },
@@ -2551,6 +2656,13 @@
    "writable": true,
    "editTracking": true,
    "fields": [
+    {
+     "name": "QUOTA_ID",
+     "alias": "上限ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
     {
      "name": "SENSOR",
      "alias": "センサー",
@@ -2849,6 +2961,13 @@
    "editTracking": false,
    "fields": [
     {
+     "name": "TERM_ID",
+     "alias": "語ID",
+     "type": "TEXT",
+     "role": "",
+     "length": 64
+    },
+    {
      "name": "TERM",
      "alias": "語",
      "type": "TEXT",
@@ -3036,6 +3155,13 @@
    "editTracking": true,
    "fields": [
     {
+     "name": "ANSWER_ID",
+     "alias": "正解ID",
+     "type": "TEXT",
+     "role": "",
+     "length": 64
+    },
+    {
      "name": "EXERCISE_ID",
      "alias": "問題ID",
      "type": "TEXT",
@@ -3128,6 +3254,13 @@
    "writable": true,
    "editTracking": true,
    "fields": [
+    {
+     "name": "TRAINING_RESULT_ID",
+     "alias": "結果ID",
+     "type": "TEXT",
+     "role": "",
+     "length": 64
+    },
     {
      "name": "EXERCISE_ID",
      "alias": "問題ID",
@@ -3245,6 +3378,13 @@
    "writable": true,
    "editTracking": true,
    "fields": [
+    {
+     "name": "CORRECTION_ID",
+     "alias": "補正ID",
+     "type": "TEXT",
+     "role": "",
+     "length": 64
+    },
     {
      "name": "IMAGE_ID",
      "alias": "画像ID",
@@ -4077,6 +4217,13 @@
    "editTracking": true,
    "fields": [
     {
+     "name": "BUILDING_3D_ID",
+     "alias": "3D ID",
+     "type": "TEXT",
+     "role": "",
+     "length": 64
+    },
+    {
      "name": "BUILDING_ID",
      "alias": "建物ID",
      "type": "TEXT",
@@ -4602,6 +4749,13 @@
      "length": 255
     },
     {
+     "name": "TEAM_ID",
+     "alias": "チームID",
+     "type": "TEXT",
+     "role": "teamId",
+     "length": 64
+    },
+    {
      "name": "OWNER_USER",
      "alias": "作成者",
      "type": "TEXT",
@@ -4680,6 +4834,13 @@
      "type": "TEXT",
      "role": "group",
      "length": 255
+    },
+    {
+     "name": "TEAM_ID",
+     "alias": "チームID",
+     "type": "TEXT",
+     "role": "groupId",
+     "length": 64
     },
     {
      "name": "ACTION",
@@ -4768,6 +4929,13 @@
      "length": 255
     },
     {
+     "name": "PRIMARY_TEAM_ID",
+     "alias": "主たるチームID",
+     "type": "TEXT",
+     "role": "teamId",
+     "length": 64
+    },
+    {
      "name": "RECORDER_NAME",
      "alias": "記録者名",
      "type": "TEXT",
@@ -4783,6 +4951,13 @@
    "writable": true,
    "editTracking": true,
    "fields": [
+    {
+     "name": "JOIN_RULE_ID",
+     "alias": "結合ルールID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
     {
      "name": "RULE_NAME",
      "alias": "名前",
@@ -5031,6 +5206,13 @@
      "length": 255
     },
     {
+     "name": "QUOTA_ID",
+     "alias": "上限ID",
+     "type": "TEXT",
+     "role": "quotaId",
+     "length": 64
+    },
+    {
      "name": "YEAR_START",
      "alias": "年の始まりの日",
      "type": "TEXT",
@@ -5043,6 +5225,13 @@
      "type": "TEXT",
      "role": "team",
      "length": 255
+    },
+    {
+     "name": "TEAM_ID",
+     "alias": "チームID",
+     "type": "TEXT",
+     "role": "teamId",
+     "length": 64
     },
     {
      "name": "SHARE_SCENES",
@@ -5088,6 +5277,13 @@
      "length": 255
     },
     {
+     "name": "QUOTA_ID",
+     "alias": "上限ID",
+     "type": "TEXT",
+     "role": "quotaId",
+     "length": 64
+    },
+    {
      "name": "YEAR_START",
      "alias": "年の始まりの日",
      "type": "TEXT",
@@ -5109,11 +5305,25 @@
      "length": 255
     },
     {
+     "name": "FROM_TEAM_ID",
+     "alias": "移したチームID",
+     "type": "TEXT",
+     "role": "fromTeamId",
+     "length": 64
+    },
+    {
      "name": "TO_GROUP",
      "alias": "移した先のチーム",
      "type": "TEXT",
      "role": "toTeam",
      "length": 255
+    },
+    {
+     "name": "TO_TEAM_ID",
+     "alias": "移した先のチームID",
+     "type": "TEXT",
+     "role": "toTeamId",
+     "length": 64
     },
     {
      "name": "SCENES",

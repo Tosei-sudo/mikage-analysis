@@ -280,6 +280,7 @@ QGIS の「データ分析」と同じ書き方（SQLite の SQL。表は `TBL_�
   - 同じサーバーへは 4 つずつ並べて送る。要求が 50 回を超えそうなら確かめる
   - 読んだ表は 5 分のあいだ覚えて使い回す（変更の時刻が変わったら読み直す。設定の `analysisCacheMinutes`）。「最新を取得」で忘れる
 - SQL の条件は、サーバーで判断できるものをサーバーへ送る: 列と値の比較のほか、共通の条件の `(:種類 = '' OR KIND = :種類)`（値があれば `KIND = '…'`、なければ条件なし）、日付の頭（`substr(F, 1, 10)`・`date(F)`、年・月・時までの `substr(F, 1, 7)`・`strftime('%Y-%m', F)` も）、日付の `IN`・`LIKE '2026-12%'`、`COALESCE(F, '値')` の比較、`NOW()`・`date('now', '-30 days')` などの計算、`F IN (SELECT G FROM 表 WHERE …)`（中の表を先に読み、G の値だけを聞く）
+- 名前の横の ID（2026-12-25。`src/core/name-links.ts`、MIKAGE の `core/name_links.py`・`config_links.py` と同じ決まり）: チーム・年間撮像上限・結合ルール・ジオフェンスを名前で書いてある列（`REQUEST_GROUP` など）の横に ID の列（`TEAM_ID` など）があれば、読んだ名前をその ID の行のいまの名前にする（ページのすべての読み込み。改名の前の履歴も、いまの名前で数え・つなぎ・絞れる）。サーバーの行の名前は前のままのことがあるので、SQL の条件・結合キーには、その名前の ID も入れて聞く。ID のない行・ID の列のまだない表は、書いてある名前のまま
 - WITH・FROM の副問い合わせ・UNION の中の表も絞る（2026-12-22。`src/sql/tree.ts`）: SQL を SELECT の木に読み解き、外の条件と結合のキーを中の SELECT の列に直して、元の表まで届ける。中で決まらない（送ると答えが変わる）条件は PC で計算する: LIMIT・WITH RECURSIVE の外の条件、まとめた後・窓関数の値の条件（GROUP BY・PARTITION BY の列の条件は届ける。`ROW_NUMBER() OVER (PARTITION BY 画像 …) = 1` の外の画像の条件など）、計算した列、LEFT JOIN で NULL も残る条件、RIGHT・FULL JOIN の外の条件。外で使わない列は読まない（`SELECT *` の WITH でも。SQLite の `EXPLAIN` で実際に読む列を調べ、読まない列は NULL で埋める）。答えは全件を読んだときと同じ（`tests/unit/plan.test.ts` がでたらめな SQL で比べる）
 - 重なった副問い合わせ（2026-12-23。`tests/unit/plan-nested.test.ts` が、読む行の数まで確かめる）
   - 括弧を重ねた `((SELECT …))`・括弧でまとめた結合 `(A JOIN B ON …)` も中まで。何度も使う WITH は、使う所ごとの条件で

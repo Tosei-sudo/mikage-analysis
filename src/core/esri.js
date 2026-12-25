@@ -2,7 +2,7 @@
 import { SC, STORE_LOGIN } from "./schema.js";
 import { $, el, isNum, quote, store, text } from "./util.js";
 import { signInRuleFor } from "./config.js";
-import { busy, note } from "./data.js";
+import { S, busy, note } from "./data.js";
 import { MIKAGE_GONE, mikage } from "./mikage";
 import { readFromMikage, showWays } from "./direct";
 import { readFailed } from "./web-log";
@@ -36,11 +36,20 @@ function release(root) {
   const next = s.queue.shift();
   if (next) next(); else s.n--;
 }
-/** ArcGIS REST への要求（POST の form）。トークンがない・切れた（499・498）ときはサインインを出して 1 度だけやり直す。同じサーバーへは PER_SERVER 個まで。失敗は監査ログに残す（web-log.ts）。 */
+/**
+ * ArcGIS REST への要求（POST の form）。トークンがない・切れた（499・498）ときはサインインを出して 1 度だけやり直す。同じサーバーへは PER_SERVER 個まで。
+ * query の答えの名前は、横の ID の行のいまの名前に（name-links.ts）。失敗は監査ログに残す（web-log.ts）。
+ */
 export async function esri(url, params = {}, opt = {}) {
   const at = { sent: performance.now() };
   try {
-    return await request(url, params, opt, at);
+    const names = S.cfg?.names;
+    if (!names) return await request(url, params, opt, at);
+    const [form, named] = await names.asked(url, params);
+    const answer = await request(url, form, opt, at);
+    names.learn(url, answer);
+    await names.put(answer, named);
+    return answer;
   } catch (e) {
     readFailed(url, e, performance.now() - at.sent);
     throw e;
