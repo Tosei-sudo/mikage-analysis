@@ -21,6 +21,8 @@ function configOf(r: Rng): Record<string, unknown> {
   const renamed = (roles: string[]) => Object.fromEntries(roles.filter(() => r.chance(0.2)).map((role) => [role, `MY_${role.toUpperCase()}`]));
   const table = (...roles: string[]) => (r.chance(0.5) ? at(n++) : { url: at(n++), fields: renamed(roles) });
   const maybe = <T>(key: string, value: () => T, p = 0.8) => (r.chance(p) ? { [key]: value() } : {});
+  const catalog = () => ({ url: at(n++), fields: { tle: "TLE", ...(r.chance(0.8) ? { name: r.pick(["SAT_NAME", "MY_NAME"]) } : {}), ...(r.chance(0.4) ? { satId: r.pick(["SAT_ID", "MY_SAT_ID"]) } : {}) } });
+  const aliases = () => ({ url: at(n++), fields: { satellite: r.pick(["SAT_NAME", "MY_SAT"]), alias: "ALIAS", ...(r.chance(0.4) ? { satId: "MY_SAT_ID" } : {}) } });
   const store = (i: number) => Object.assign({ label: `台帳${i}`, url: at(n++), ...maybe("fields", () => renamed(["group", "groupId"]), 0.4) },
     ...IN_STORE.map(([key, fieldsAt, roles]) => (r.chance(0.75) ? { [key]: at(n++), ...maybe(fieldsAt, () => renamed(roles), 0.4) } : {})));
   const areas = () => ({ url: at(n++), fields: renamed(["ownerGroup", "ownerGroupId"]), ...(r.chance(0.6) ? { lists: table("team", "teamId"), listItems: at(n++) } : {}) });
@@ -28,6 +30,8 @@ function configOf(r: Rng): Record<string, unknown> {
   return {
     ...maybe("requestStores", () => Array.from({ length: r.int(1, 2) }, (_, i) => store(i)), 0.9), ...maybe("namedAreas", areas), ...maybe("users", () => table("team", "teamId")),
     ...maybe("dashboards", () => at(n++)), ...maybe("imageJoinRules", () => table("id", "name")), ...maybe("alertReports", alerts),
+    ...maybe("satelliteCatalogs", () => Array.from({ length: r.int(1, 3) }, catalog)), ...maybe("satelliteAliases", () => (r.chance(0.5) ? aliases() : [aliases(), aliases()])),
+    ...maybe("satelliteOutages", () => table("satellite", "satId")),
   };
 }
 
