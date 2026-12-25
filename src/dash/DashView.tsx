@@ -3,7 +3,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type C
 import {
   ArrowLeftIcon, CopyIcon, DatabaseIcon, EllipsisIcon, ExpandIcon, HouseIcon, LayoutTemplateIcon, Minimize2Icon, PencilIcon, PlusIcon, Redo2Icon, RefreshCwIcon,
   SettingsIcon, ShrinkIcon, SparklesIcon, StarIcon, Undo2Icon, XIcon, AlignHorizontalSpaceAroundIcon, MessageSquareTextIcon, ListTreeIcon, SatelliteIcon, MapPinnedIcon, UsersIcon, SirenIcon, NetworkIcon, OrbitIcon,
-  CalendarRangeIcon, IdCardIcon, MapPinIcon, ActivityIcon, ImagesIcon, ClipboardCheckIcon, UserCheckIcon, ListChecksIcon, NotebookPenIcon, PenLineIcon,
+  CalendarRangeIcon, IdCardIcon, MapPinIcon, ActivityIcon, ImagesIcon, ClipboardCheckIcon, ClipboardPenIcon, UserCheckIcon, ListChecksIcon, NotebookPenIcon, PenLineIcon,
 } from "lucide-react";
 // 段 3 の入力の部品のアイコン
 import { CameraIcon, FilePenLineIcon, MegaphoneIcon, SatelliteDishIcon } from "lucide-react";
@@ -114,6 +114,7 @@ const INPUT_ICONS: Record<string, ReactNode> = {
   interests: <MapPinnedIcon />,
 
   // 段 3
+  obs_new: <ClipboardPenIcon />,
   obs_edit: <FilePenLineIcon />,
   alert: <MegaphoneIcon />,
   request: <CameraIcon />,

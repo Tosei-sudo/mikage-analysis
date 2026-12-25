@@ -1,6 +1,6 @@
 // 入力「観測記録の直し」: 選んだ観測記録（表・地図・動静表 …）の種別・活動・確度・数量・備考を、観測記録の「一括編集」と同じ決まりで
 // 直す（消失の記録は活動なし、ほかの人が先に直した記録は上書きしない）。個体（対象物の名前）は 1 つの対象物の記録を選んだときだけ
-// （その対象物の記録すべて: 観測記録の「名前の変更」と同じ）。位置・向き・長さ・新しい記録は QGIS で。
+// （その対象物の記録すべて: 観測記録の「名前の変更」と同じ）。位置・向き・長さ・新しい記録は「観測記録の作成」（ObsNew.tsx）か QGIS で。
 // 書くのは MIKAGE（mikage/input/obs_edit/records・save。観測記録のドックの順番待ちを通る）。
 import { useEffect, useRef, useState } from "react";
 import { Bar, Check, FieldRow, Note, Notice } from "@/components/app";
@@ -165,7 +165,7 @@ export function ObsEditInput({ state, wall, targets, call }: InputProps) {
         </>
       ) : null}
       {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
-      <Note className="text-[11px]">位置・向き・長さ・不可範囲と新しい記録は QGIS の観測記録で</Note>
+      <Note className="text-[11px]">位置・向き・長さと新しい記録は入力「観測記録の作成」か QGIS の観測記録で（不可範囲は QGIS）</Note>
     </div>
   );
 }

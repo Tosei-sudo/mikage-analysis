@@ -28,6 +28,7 @@ import { ApprovalInput } from "./inputs/Approval";
 import { InterestsInput } from "./inputs/Interests";
 
 // 段 3
+import { ObsNewInput } from "./inputs/ObsNew";
 import { ObsEditInput } from "./inputs/ObsEdit";
 import { AlertInput } from "./inputs/Alert";
 import { RequestInput } from "./inputs/Request";
@@ -55,6 +56,7 @@ const BODIES: Record<string, ComponentType<InputProps>> = {
   interests: InterestsInput,
 
   // 段 3
+  obs_new: ObsNewInput,
   obs_edit: ObsEditInput,
   alert: AlertInput,
   request: RequestInput,

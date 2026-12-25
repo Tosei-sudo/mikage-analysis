@@ -88,7 +88,7 @@ describe("テンプレートを選ぶ窓", () => {
     ]);
     const all = await page.locator(".dashTemplate").count();
     expect(await page.locator(".dashTemplate svg.templatePlan rect").count()).toBeGreaterThan(all * 3);
-    expect(await page.getAttribute(".dashTemplate[data-template=workbench] svg", "aria-label")).toBe("配置: 画像のカード・画像を見る・画像の観測記録・画像の評価");
+    expect(await page.getAttribute(".dashTemplate[data-template=workbench] svg", "aria-label")).toBe("配置: 画像のカード・画像を見る・観測記録の作成・画像の観測記録・画像の評価");
     await page.fill("#templateSearch", "引き継ぎメモ");
     expect(await page.locator(".dashTemplate").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.template))).toEqual(["shift"]);
     await page.fill("#templateSearch", "ないもの");

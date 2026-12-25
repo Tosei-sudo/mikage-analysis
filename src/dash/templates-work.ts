@@ -17,25 +17,26 @@ const SAT = "TBL_SATELLITE";
 export const WORK_TEMPLATES: Template[] = [
   {
     id: "workbench", title: "判読の作業台", needs: [IMG, OBS],
-    description: "新着画像のカードから 1 枚を選ぶと、その画像とその画像の観測記録が並び、画像の評価・判読済み・分担まで同じ画面で。期間（はじめは 7 日）",
+    description: "新着画像のカードから 1 枚を選ぶと、その画像が開き、押して測って観測記録を作成。前後の画像の対象物の継続・消失、画像の評価・判読済み・分担まで同じ画面で。期間（はじめは 7 日）",
     make: (r) => {
       const img = "画像";
       const obs = "観測記録";
       const id = r.col(IMG, "id");
       const time = r.col(IMG, "acquired");
       return {
-        title: "判読の作業台", description: "画像を選んで、見る・記録を確かめる・評価する・判読済みにする", period: "7d",
+        title: "判読の作業台", description: "画像を選んで、見る・記録する・評価する・判読済みにする", period: "7d",
         data: [imagesData(r, img), obsData(r, obs)],
         links: [link(obs, r.col(OBS, "imageId"), img, id)],
         panels: [
           topList("t1", "センサー", img, r.col(IMG, "sensor")),
-          panel("t2", "imageCards", "画像のカード", [0, 0, 4, 16], {
+          panel("t2", "imageCards", "画像のカード", [0, 0, 3, 20], {
             data: img, text: `SELECT * FROM ${q(img)} ORDER BY ${q(time)} DESC LIMIT 200`,
             note: "新着画像と同じカード（新しい順に 200 枚まで）。押すと右の画像・記録・評価がその画像に。MIKAGE から開いたときだけ",
           }),
-          viewAt("t3", "image_view", [4, 0, 8, 9], img, time),
-          panel("t4", "table", "画像の観測記録", [4, 9, 4, 7], { data: obs, text: obsList(r, obs), empty: "この画像の観測記録なし" }),
-          ...tabs([inputAt("t5", "review", [8, 9, 4, 7], img, time), inputAt("t6", "work", [8, 9, 4, 7], img, time)]),
+          viewAt("t3", "image_view", [3, 0, 5, 14], img, time),
+          inputAt("t7", "obs_new", [8, 0, 4, 14], img, time),
+          panel("t4", "table", "画像の観測記録", [3, 14, 5, 6], { data: obs, text: obsList(r, obs), empty: "この画像の観測記録なし" }),
+          ...tabs([inputAt("t5", "review", [8, 14, 4, 6], img, time), inputAt("t6", "work", [8, 14, 4, 6], img, time)]),
         ],
       };
     },
