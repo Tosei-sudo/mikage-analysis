@@ -168,8 +168,8 @@ function jsString(v: unknown): string {
 }
 const textOf = (v: unknown) => (v === null || v === undefined ? "" : jsString(v).trim());
 
-/** 衛星カタログの行の属性 → 衛星（TLE が読めなければその理由の文字）。 */
-export function satelliteOf(attributes: Record<string, unknown>, catalog: SatelliteCatalog, kinds: SatelliteKinds = kindsInUse()): SatelliteSpec | string {
+/** 衛星カタログの行の属性 → 衛星（TLE が読めなければその理由の文字。orbitless: TLE の空の衛星として読む。通過の要らない入手時間の試算）。 */
+export function satelliteOf(attributes: Record<string, unknown>, catalog: SatelliteCatalog, kinds: SatelliteKinds = kindsInUse(), orbitless = false): SatelliteSpec | string {
   const { fields, defaults } = catalog;
   const get = (role: string) => (fields[role] ? attributes[fields[role]] : null);
   const text = fields.tle ? jsString(get("tle")) : `${jsString(get("tle1"))}\n${jsString(get("tle2"))}`;
@@ -177,7 +177,7 @@ export function satelliteOf(attributes: Record<string, unknown>, catalog: Satell
   const rawName = get("name");
   let name = (rawName !== null && rawName !== undefined ? jsString(rawName) : tle ? tle.name : "").trim();
   if (!name && tle) name = `NORAD ${tle.tle1.slice(2, 7).trim()}`;
-  if (!tle) return `${name || "名前のない衛星"}: TLE なし`;
+  if (!tle && !(orbitless && name)) return `${name || "名前のない衛星"}: TLE なし`;
   const scale = catalog.swathUnit === "m" ? 0.001 : 1;
   const width = numberOf(get("swath"));
   const swath = (width !== null ? width : defaults.swath / scale) * scale;
@@ -187,7 +187,7 @@ export function satelliteOf(attributes: Record<string, unknown>, catalog: Satell
   const own = kinds.ofText(kind, catalog.sarPattern);
   const round = (x: number) => Math.floor(x + 0.5);
   return {
-    name, id: textOf(get("id")) || name, tle1: tle.tle1, tle2: tle.tle2,
+    name, id: textOf(get("id")) || name, tle1: tle?.tle1 ?? "", tle2: tle?.tle2 ?? "",
     maxOffNadir: num("maxOffNadir", defaults.maxOffNadir), minOffNadir: num("minOffNadir", defaults.minOffNadir),
     swath, length: length === null ? swath : length * scale,
     scenesPerPass: Math.max(1, round(num("scenesPerPass", defaults.scenesPerPass))),

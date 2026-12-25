@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { EyeIcon } from "lucide-react";
 import { ActivityIcon, BellIcon, LinkIcon, UsersRoundIcon } from "lucide-react"; // MIKAGE とのつながり
-import { CalendarClockIcon, CalendarX2Icon, CloudSunIcon, CompassIcon, GaugeIcon, OrbitIcon, SatelliteIcon } from "lucide-react"; // 撮像計画
+import { CalendarClockIcon, CalendarX2Icon, CloudSunIcon, CompassIcon, GaugeIcon, OrbitIcon, SatelliteDishIcon, SatelliteIcon } from "lucide-react"; // 撮像計画
 import { ImageIcon } from "lucide-react"; // 画像と地図
 import { MessagesSquareIcon } from "lucide-react"; // 見せ方
 import { MapPinnedIcon, NetworkIcon } from "lucide-react"; // 見せ方（地図の分析・ネットワーク図）
@@ -31,6 +31,7 @@ import { ConnectionsFields, ConnectionsView } from "./views/Connections";
 import { AssignmentsFields, AssignmentsView } from "./views/Assignments";
 import { NoticesFields, NoticesView } from "./views/Notices";
 // 撮像計画
+import { DeliveryTrial, DeliveryTrialFields } from "./views/DeliveryTrial";
 import { NextShot, NextShotFields } from "./views/NextShot";
 import { PlanAccess, PlanAccessFields } from "./views/PlanAccess";
 import { SatPass, SatPassFields } from "./views/SatPass";
@@ -100,6 +101,7 @@ const BODIES: Record<string, ComponentType<ViewProps>> = {
   // 撮像計画
   plan_access: PlanAccess,
   next_shot: NextShot,
+  delivery_trial: DeliveryTrial,
   sat_pass: SatPass,
   sky: Sky,
   limit_sim: LimitSimView,
@@ -134,6 +136,7 @@ const FIELDS: Record<string, ComponentType<ViewFieldsProps>> = {
   // 撮像計画
   plan_access: PlanAccessFields,
   next_shot: NextShotFields,
+  delivery_trial: DeliveryTrialFields,
   sat_pass: SatPassFields,
   sky: SkyFields,
   cloud_map: CloudMapFields,
@@ -165,6 +168,7 @@ export const VIEW_ICONS: Record<string, ReactNode> = {
   // 撮像計画
   plan_access: <SatelliteIcon />,
   next_shot: <CalendarClockIcon />,
+  delivery_trial: <SatelliteDishIcon />,
   sat_pass: <OrbitIcon />,
   sky: <CompassIcon />,
   limit_sim: <GaugeIcon />,

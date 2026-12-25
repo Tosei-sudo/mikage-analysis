@@ -26,6 +26,11 @@ from mikage.core.cloud_cover import map_grid  # noqa: E402
 from mikage.core.plan.track import (  # noqa: E402
     reach_angles, satellite_track, step_for, tick_minutes, track_rows, track_shapes, track_ticks, wrap_line, wrap_polygon,
 )
+from mikage.core.plan import delivery_trial as trial  # noqa: E402
+from mikage.core.plan.delivery import add_deliveries, next_open, span_text, way_lines  # noqa: E402
+from mikage.core.plan.stations import (  # noqa: E402
+    DEFAULT_STATION_FIELDS, DEFAULT_STATION_LINK_FIELDS, DEFAULT_STEP_FIELDS, DownlinkNetwork, link_of, station_of, step_of,
+)
 from datetime import date  # noqa: E402
 
 
@@ -274,7 +279,76 @@ def clouds(case):
     }
 
 
-COMMANDS = {"clouds": clouds, "track": track, "shapes": shapes, "plan": plan, "squint": squint, "outages": outages, "catalog": catalog, "misc": misc, "modes": modes}
+def network_of(case):
+    """地上局・紐付け・工程の行 → DownlinkNetwork（load_network の、読んだあと）。"""
+    problems, stations = [], {}
+    for row in case["stations"]:
+        g = station_of(row, DEFAULT_STATION_FIELDS, problems)
+        if g is not None and g.id in stations:
+            problems.append(f"地上局「{g.name}」: 地上局 ID {g.id} が「{stations[g.id].name}」と重複（使わない）")
+        elif g is not None:
+            stations[g.id] = g
+    links = [link_of(r, DEFAULT_STATION_LINK_FIELDS, tuple(stations.values()), problems) for r in case["links"]]
+    steps = [step_of(r, DEFAULT_STEP_FIELDS, problems) for r in case["steps"]]
+    return DownlinkNetwork(
+        tuple(sorted(stations.values(), key=lambda g: g.id)), tuple(sorted((k for k in links if k), key=lambda k: k.id)),
+        tuple(sorted((s for s in steps if s), key=lambda s: (s.order, s.id))), tuple(problems))
+
+
+def step_json(s):
+    return {"id": s.id, "name": s.name, "order": s.order, "typical": s.typical, "long": s.long, "satellite": s.satellite, "system": s.system,
+            "station": s.station, "kind": s.kind, "hours": s.hours, "weekdays": s.weekdays, "source": s.source, "text": s.hours_text(),
+            "minutes": trial.minutes_text(s)}
+
+
+def way_json(w):
+    return {"contact": w.contact, "received": w.received, "registered": w.registered,
+            "legs": [[leg.step.id, leg.ready, leg.start, leg.end] for leg in w.legs]}
+
+
+def delivery_json(d):
+    if d is None:
+        return None
+    return {"imaged": d.imaged, "station": d.station.id, "waited": d.waited, "usual": way_json(d.usual), "long": way_json(d.long),
+            "lines": [*way_lines(d), *way_lines(d, True)]}
+
+
+def deliveries(case):
+    """地上局の 3 つの表の行・衛星・対象から、機会ごとの登録見込み（add_deliveries）と、入手時間の試算（delivery_trial）。"""
+    network = network_of(case)
+    sats, targets = [sat_of(s) for s in case["sats"]], [target_of(t) for t in case["targets"]]
+    system_of = {id(s): n for s, n in zip(sats, case["systems"])}
+    own = lambda s: system_of[id(s)]  # noqa: E731
+    flows, of = trial.flows_of(sats, network, own)
+    # TLE のない衛星は計算に入れない（番号は残す）
+    flying = [i for i, s in enumerate(sats) if s.tle1]
+    ops = plan_access([sats[i] for i in flying], targets, options_of(case["options"])).opportunities
+    add_deliveries(ops, [sats[i] for i in flying], network, own)
+    shots = [*trial.assumed_shots(flows, case["assumed"]), *trial.shots_of(ops, targets, [of[i] for i in flying])]
+    tried = []
+    for without in case["without"]:
+        trial.deliver_shots(shots, flows, {(flows[f].key, g) for f, g in without})
+        tried.append({
+            "shots": [{"flow": s.flow, "imaged": s.imaged, "target": s.target, "assumed": s.assumed, "delivery": delivery_json(s.delivery),
+                       "taken": [trial.taken_ms(s.delivery), trial.taken_ms(s.delivery, True)] if s.delivery else None,
+                       "stretches": list(trial.stretches(s.delivery)) if s.delivery else [], "path": trial.path_parts(s, flows[s.flow].name)} for s in shots],
+            "typical": [list(trial.typical(shots, i).text()) for i in range(len(flows))],
+        })
+    return {
+        "problems": network.problems, "steps": [step_json(s) for s in network.steps],
+        "stations": [[g.id, g.name, g.lon, g.lat, g.min_elevation, g.operator, g.note] for g in network.stations],
+        "links": [[k.id, k.station, k.satellite, k.system, k.receive, k.wait, k.wait_long] for k in network.links],
+        "ops": [delivery_json(o.delivery) for o in ops], "of": of,
+        "flows": [{"name": f.name, "kind": f.kind, "system": f.system, "orbitless": f.orbitless, "names": trial.step_names([f]),
+                   "receive": trial.receive_text(f.routes) if f.routes else "", "waits": [trial.wait_text(r) for r in f.routes],
+                   "lines": [[[s.id for s in steps], [r.station.id for r in routes]] for steps, routes in f.lines()]} for f in flows],
+        "names": trial.step_names(flows), "tried": tried,
+        "open": [[next_open(ms, s) for s in network.steps] for ms in case["moments"]],
+        "spans": [span_text(ms) for ms in case["spans"]], "clocks": [trial.day_clock(a, b) for a, b in case["clocks"]],
+    }
+
+
+COMMANDS = {"deliveries": deliveries, "clouds": clouds, "track": track, "shapes": shapes, "plan": plan, "squint": squint, "outages": outages, "catalog": catalog, "misc": misc, "modes": modes}
 
 
 def main():
