@@ -220,7 +220,7 @@ export function build(spec: LayerSpec, data: LayerData, areas?: AreaShapes, z = 
       const ends = o.state === "不可" ? null : endsOf(lon, lat, len, head);
       const outline = o.state === "在" ? outlineOf(lon, lat, len, wid, head) : null;
       const mark: ObsMark = {
-        state: o.state, label: `${o.name}${o.state === "在" ? (o.activity ? `・${o.activity}` : "") : `（${o.state}）`}`,
+        state: o.state, label: `${spec.tag === "name" ? o.name : o.title}${o.state === "在" ? (o.activity ? `・${o.activity}` : "") : `（${o.state}）`}`,
         ends: ends ? [fromLonLat(ends[0]), fromLonLat(ends[1])] : null, outline: outline ? outline.map((p) => fromLonLat(p)) : null,
       };
       extend(extent, g.getExtent());

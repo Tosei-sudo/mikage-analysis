@@ -107,6 +107,7 @@ function layerOf(v: unknown): LayerSpec | null {
     ...(cleanIcon(v.icon) ? { icon: cleanIcon(v.icon) } : {}),
     ...(Object.keys(cleanIcons(v.icons)).length ? { icons: cleanIcons(v.icons) } : {}),
     ...(label ? { label } : {}),
+    ...(v.draw === "obs" && v.tag === "name" ? { tag: "name" as const } : {}),
     ...(heightOf(v.height) ? { height: heightOf(v.height) } : {}),
     ...(v.draw === "quicklook" && isObj(v.ql) && v.ql.order === "ring" ? { ql: { order: "ring" as const } } : {}),
     ...(v.draw === "obs" && isObj(v.obs) ? { obs: Object.fromEntries(OBS_KEYS.filter((k) => typeof (v.obs as Record<string, unknown>)[k] === "string").map((k) => [k, (v.obs as Record<string, string>)[k]])) } : {}),
