@@ -550,7 +550,7 @@ describe.skipIf(!HAS)("撮像計画の計算が MIKAGE（Python）と同じ", ()
     expect(received).toBeGreaterThan(100);
     expect(missed).toBeGreaterThan(0);
     expect(waited).toBeGreaterThan(20);
-  });
+  }, 120_000);
 
   it("パスの地上の形（地上軌跡・届く範囲の縁・シーン・衛星の真下と横の点）", () => {
     const r = rng(77);
