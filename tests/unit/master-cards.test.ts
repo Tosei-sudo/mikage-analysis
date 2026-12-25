@@ -176,6 +176,16 @@ describe("条件「組織」", () => {
     db.close();
   });
 
+  it("組織の持つもので: 下の分類がほかの組織に紐付いていれば、その分類の件数は上の分類の組織に数えない（2026-12-25）", () => {
+    const own: TaxonomyMaster = { classes: [["船舶", "貨物船"], ["船舶", "貨物船", "コンテナ船"]].map((path, i) => ({ path, id: `K${i}`, levels: null, nameLabel: "", order: i })), members: [] };
+    const links = [["ORG-A", "K0"], ["ORG-D", "K1"]].map(([org, item]) => ({ org, type: "class", item, start: null, end: null }));
+    const counts = [{ value: "船舶 > 貨物船", member: null, count: 2, all: 2 }, { value: "船舶 > 貨物船 > コンテナ船", member: null, count: 5, all: 5 }];
+    const top = (l: typeof links) => orgTreeOf({ orgs: book.orgs, links: l }, own, counts, { by: "holding" }).map((n) => [n.label, n.count]);
+    expect(top(links)).toEqual([["第1艦隊", 2], ["海運会社", 5]]);
+    // 下の組織に紐付いた分類は、上の組織にも（1 度だけ）数える
+    expect(top([...links, { ...links[1], org: "ORG-C" }])).toEqual([["第1艦隊", 7], ["海運会社", 5]]);
+  });
+
   it("条件のパネル: 列の見当（組織の列 → 組織の列で、なければ分類の列で持つもの）、件数の問い・上の欄の言葉・保存の形", () => {
     const a = treeSelector("org", ["LINK_ID", "ORG_ID", "ITEM_TYPE"]);
     expect(a).toMatchObject({ mode: "org", column: "ORG_ID", by: "org" });

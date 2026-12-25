@@ -297,7 +297,7 @@ function OrgFields({ p, s, put, columns }: { p: Panel; s: SelectorSpec; put: (pa
   const by = (s.by ?? "org") as OrgBy;
   return (
     <>
-      <FieldRow label="絞り方" note="組織の列: 組織の紐付け・組織台帳のように組織 ID の列があるデータ。組織の持つもの: 観測記録のように分類の列があるデータで、組織に紐付けた分類とその下・個体・対象物・記録（観測記録ドックの「組織」と同じ。紐付けの期間は日時の列で）。どちらも選んだ組織の下の組織を含む">
+      <FieldRow label="絞り方" note="組織の列: 組織の紐付け・組織台帳のように組織 ID の列があるデータ。組織の持つもの: 観測記録のように分類の列があるデータで、組織に紐付けた分類とその下（下でほかの組織に紐付けた分類は除く）・個体・対象物・記録（観測記録ドックの「組織」と同じ。紐付けの期間は日時の列で）。どちらも選んだ組織の下の組織を含む">
         <NativeSelect size="sm" value={by} aria-label="組織の絞り方" onChange={(e) => {
           const next = e.target.value as OrgBy;
           const column = next === "org" ? guessColumn(columns, COLUMN_NAMES.org) : guessColumn(columns, COLUMN_NAMES.taxonomy);

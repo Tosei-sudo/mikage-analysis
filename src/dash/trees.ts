@@ -199,8 +199,8 @@ export function taxonomyTree(master: TaxonomyMaster | null, counts: ValueCount[]
     for (const c of byKind.values()) ensure(c.path);
     for (const m of master?.members ?? []) if (m.id && m.path.length) memberNode(m.path, m.id, m.name);
   } else if (scope) {
-    // 組織のもの: 紐付いた分類とその下、個体・対象物の分類、個体（データになくても）
-    for (const c of byKind.values()) if (scope.linked.some((l) => atOrBelow(c.path, l.path)) || scope.holding.some((h) => kindOf(h) === kindOf(c.path))) ensure(c.path);
+    // 組織のもの: 紐付いた分類とその下（ほかの組織に紐付いた分類は除く）、個体・対象物の分類、個体（データになくても）
+    for (const c of byKind.values()) if (usesClass(scope, c.path) || scope.holding.some((h) => kindOf(h) === kindOf(c.path))) ensure(c.path);
     for (const m of master?.members ?? []) if (m.id && m.path.length && keepsMember(scope, m.id, m.path)) memberNode(m.path, m.id, m.name);
   }
   let empty: TreeNode | null = null;
@@ -400,8 +400,12 @@ export interface LinkWindow {
 /** 組織（とその下の組織）が持つ分類体系のもの（MIKAGE の OrgScope）。紐付けの期間はデータの日時で見る（orgWhere）。 */
 export interface OrgScope {
   id: string;
-  /** 紐付いた分類（ITEM_TYPE class）: その分類と下すべて。 */
+  /** 紐付いた分類（ITEM_TYPE class）: その分類と下（apart の分類から下は除く）。 */
   linked: { path: string[]; win: LinkWindow }[];
+  /** 紐付いた分類の言葉（kindOf）。 */
+  linkedKinds: Set<string>;
+  /** 紐付いた分類より下で、ほかの組織に紐付いた分類（言葉 → 期間）。いちばん近い分類の紐付けが先（MIKAGE の OrgScope.apart）。 */
+  apart: Map<string, { path: string[]; wins: LinkWindow[] }>;
   /** 紐付いた個体の分類（ボタンで出す）。 */
   holding: string[][];
   /** 紐付いた個体（個体 ID → 期間）。 */
@@ -420,14 +424,14 @@ export function orgScope(book: OrgBook, orgId: string, master: TaxonomyMaster | 
   const ids = orgBelow(book, orgId);
   const byClass = new Map((master?.classes ?? []).filter((c) => c.id).map((c) => [c.id, c.path]));
   const byMember = new Map((master?.members ?? []).map((m) => [m.id, m]));
-  const scope: OrgScope = { id: orgId, linked: [], holding: [], members: new Map(), things: new Map(), records: new Set(), elsewhere: new Set() };
+  const scope: OrgScope = { id: orgId, linked: [], linkedKinds: new Set(), apart: new Map(), holding: [], members: new Map(), things: new Map(), records: new Set(), elsewhere: new Set() };
   const add = (map: Map<string, LinkWindow[]>, k: string, w: LinkWindow) => map.set(k, [...(map.get(k) ?? []), w]);
   for (const x of book.links) {
     if (!ids.has(lower(x.org)) || !x.item) continue;
     const win = { start: x.start, end: x.end };
     if (x.type === "class") {
       const path = byClass.get(x.item);
-      if (path?.length) scope.linked.push({ path, win });
+      if (path?.length) { scope.linked.push({ path, win }); scope.linkedKinds.add(kindOf(path)); }
     } else if (x.type === "member") {
       add(scope.members, x.item, win);
       const m = byMember.get(x.item);
@@ -436,6 +440,13 @@ export function orgScope(book: OrgBook, orgId: string, master: TaxonomyMaster | 
     else if (x.type === "observation") scope.records.add(x.item);
   }
   if (scope.linked.length) {
+    for (const x of book.links) {
+      const path = x.type === "class" && !ids.has(lower(x.org)) ? byClass.get(x.item) : undefined;
+      if (!path || !scope.linked.some((l) => below(path, l.path))) continue;
+      const a = scope.apart.get(kindOf(path)) ?? { path, wins: [] };
+      a.wins.push({ start: x.start, end: x.end });
+      scope.apart.set(kindOf(path), a);
+    }
     const linkedMembers = new Set(book.links.filter((x) => x.type === "member").map((x) => x.item));
     for (const m of master?.members ?? []) {
       if (!scope.members.has(m.id) && linkedMembers.has(m.id) && scope.linked.some((l) => atOrBelow(m.path, l.path))) scope.elsewhere.add(m.id);
@@ -444,17 +455,31 @@ export function orgScope(book: OrgBook, orgId: string, master: TaxonomyMaster | 
   return scope;
 }
 
-/** 分類を出すか: 組織のものがその分類か下にある、または紐付いた分類かその下。 */
-export function keepsClass(scope: OrgScope, path: string[]): boolean {
-  if (!path.length) return true;
-  return scope.linked.some((l) => atOrBelow(l.path, path)) || scope.holding.some((h) => atOrBelow(h, path)) || scope.linked.some((l) => atOrBelow(path, l.path));
+/** path が top の下か（同じ分類は除く）。 */
+const below = (path: string[], top: string[]) => path.length > top.length && atOrBelow(path, top);
+
+/** 組織の使う分類か: 上へたどって、いちばん近い紐付けのある分類が、この組織に紐付いている（期間は見ない）。 */
+export function usesClass(scope: OrgScope, path: string[]): boolean {
+  if (!scope.linked.length) return false;
+  for (let d = path.length; d > 0; d--) {
+    const kind = kindOf(path.slice(0, d));
+    if (scope.linkedKinds.has(kind)) return true;
+    if (scope.apart.has(kind)) return false;
+  }
+  return false;
 }
 
-/** 個体を出すか: 組織に紐付いた個体、または紐付けのない個体で、紐付いた分類のもの。 */
+/** 分類を出すか: 組織のものがその分類か下にある、または組織の使う分類。 */
+export function keepsClass(scope: OrgScope, path: string[]): boolean {
+  if (!path.length) return true;
+  return scope.linked.some((l) => atOrBelow(l.path, path)) || scope.holding.some((h) => atOrBelow(h, path)) || usesClass(scope, path);
+}
+
+/** 個体を出すか: 組織に紐付いた個体、または紐付けのない個体で、組織の使う分類のもの。 */
 export function keepsMember(scope: OrgScope, id: string, path: string[]): boolean {
   if (scope.members.has(id)) return true;
   if (scope.elsewhere.has(id)) return false;
-  return scope.linked.some((l) => atOrBelow(path, l.path));
+  return usesClass(scope, path);
 }
 
 export const scopeIsEmpty = (s: OrgScope) => !s.linked.length && !s.holding.length && !s.members.size && !s.things.size && !s.records.size;
@@ -469,8 +494,8 @@ export interface OrgColumns {
 }
 
 /**
- * 組織で絞る SQL の条件: 紐付いた個体・対象物・記録、紐付いた分類とその下（ほかの組織の個体は除く）。日時の列があれば
- * 紐付けの期間の中の記録だけ（観測記録の組織は撮像日時を含む紐付けで決まる）。何もなければ "0"（当たらない）。
+ * 組織で絞る SQL の条件: 紐付いた個体・対象物・記録、紐付いた分類とその下（ほかの組織の個体と、下でほかの組織に紐付いた分類は
+ * 除く。記録の組織は、いちばん近い分類の紐付けで決まる）。日時の列があれば紐付けの期間の中の記録だけ（観測記録の組織は撮像日時を含む紐付けで決まる）。何もなければ "0"（当たらない）。
  */
 export function orgWhere(scope: OrgScope, cols: OrgColumns, dayOf: (ms: number) => string, master: TaxonomyMaster | null = null): string {
   const memberPaths = new Map((master?.members ?? []).map((m) => [m.id, m.path]));
@@ -499,11 +524,17 @@ export function orgWhere(scope: OrgScope, cols: OrgColumns, dayOf: (ms: number) 
   if (cols.kind) {
     const c = quoteName(cols.kind);
     const m = cols.member ? quoteName(cols.member) : "";
+    const inKind = (kind: string) => `(${c} = ${sqlQuote(kind)} OR instr(${c}, ${sqlQuote(kind + SEP)}) = 1)`;
+    /** ほかの組織の分類の記録（その紐付けの期間の中）。日時のない記録は、期間のある紐付けに当たらない。 */
+    const ofOthers = (a: { path: string[]; wins: LinkWindow[] }) => {
+      const wins = a.wins.map((w) => within(w).join(" AND "));
+      return wins.includes("") ? inKind(kindOf(a.path)) : `(${inKind(kindOf(a.path))} AND COALESCE(${wins.join(" OR ")}, 0))`;
+    };
     for (const l of scope.linked) {
-      const kind = kindOf(l.path);
       // ほかの組織に紐付いたこの分類の個体は除く
       const away = m ? [...scope.elsewhere].filter((id) => atOrBelow(memberPaths.get(id) ?? [], l.path)) : [];
-      const conds = [`(${c} = ${sqlQuote(kind)} OR instr(${c}, ${sqlQuote(kind + SEP)}) = 1)`, ...within(l.win),
+      const others = [...scope.apart.values()].filter((a) => below(a.path, l.path)).map(ofOthers);
+      const conds = [inKind(kindOf(l.path)), ...within(l.win), ...(others.length ? [`NOT (${others.join(" OR ")})`] : []),
         ...(away.length ? [`COALESCE(${m}, '') NOT IN (${away.map(sqlQuote).join(", ")})`] : [])];
       parts.push(`(${conds.join(" AND ")})`);
     }
