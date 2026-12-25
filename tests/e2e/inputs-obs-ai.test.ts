@@ -16,7 +16,8 @@ const GDAL = spawnSync(PYTHON, ["-c", "from osgeo import gdal"], { encoding: "ut
 const MOCK_PORT = Number(process.env.MOCK_PORT || 8790);
 const REST = `http://127.0.0.1:${MOCK_PORT}/arcgis/rest/services`;
 const OBS = "Observations/FeatureServer/0";
-const IMAGE = "SARY1_20261220_2048";
+/** 見本の 2 枚目の画像（SAR-Y1）。名前の日時は、模擬サーバーを立てた日から決まる。 */
+let IMAGE = "";
 let dir = "";
 let config = "";
 let browser: Browser;
@@ -82,6 +83,7 @@ beforeAll(async () => {
   await page.goto(url);
   await page.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
   for (const t of tables) had.set(t, new Set((await rows(t)).map((x) => Number(x.OBJECTID))));
+  IMAGE = String((await rows("Catalog/FeatureServer/0", "SENSOR_NAME='SAR-Y1'"))[0].IMG_ID);
   await page.click("#viewDashboard");
   await page.click("#dashNew");
 }, 120_000);
