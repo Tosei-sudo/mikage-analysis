@@ -352,6 +352,80 @@ describe("組織で絞る（観測記録ドックの「組織」）", () => {
     expect(selectorText(s, v)).toBe(`${ORG_HEAD}ORG-A,船舶 > 支援船`);
   });
 
+  it("紐付いた分類の下で、ほかの組織に紐付いた分類は除く（いちばん近い分類の紐付けが先。観測記録ドックと同じ、2026-12-25）", () => {
+    // 支援船は海軍、その下の 〇〇級 は造船
+    const book: OrgBook = { orgs: BOOK.orgs, links: [
+      { org: "ORG-A", type: "class", item: "C3", start: null, end: null },
+      { org: "ORG-C", type: "class", item: "C4", start: DAY(2026, 12, 1), end: null },
+    ] };
+    const kyu = ["船舶", "支援船", "〇〇級"];
+    const navy = orgScope(book, "ORG-A", TAX)!;
+    const yard = orgScope(book, "ORG-C", TAX)!;
+    expect([keepsClass(navy, kyu.slice(0, 2)), keepsClass(navy, [...kyu.slice(0, 2), "△△級"]), keepsClass(navy, kyu)]).toEqual([true, true, false]);
+    expect([keepsClass(yard, kyu.slice(0, 2)), keepsClass(yard, kyu)]).toEqual([true, true]);
+    // 自分の紐付けのない個体も、その分類の組織のもの
+    expect([keepsMember(navy, "m1", kyu), keepsMember(yard, "m1", kyu)]).toEqual([false, true]);
+    // 木: 〇〇級 は、この組織の件数があるときだけ
+    expect(flat(taxonomyTree(TAX, [], { scope: navy }))).toEqual(["船舶［大分類］ 0/0", "  支援船［種別］ 0/0"]);
+    // 両方に、または下の組織に紐付いていれば出す
+    for (const org of ["ORG-A", "ORG-A1"]) {
+      const both = orgScope({ orgs: book.orgs, links: [...book.links, { org, type: "class", item: "C4", start: null, end: null }] }, "ORG-A", TAX)!;
+      expect(keepsClass(both, kyu)).toBe(true);
+    }
+    // 記録: 造船の紐付けの期間（12/1 から）の 〇〇級 だけ除く。日時のない記録は、期間のある紐付けに当たらない
+    const db = new Database();
+    db.add("D", [col("KIND"), col("OBS_ID"), col("IMAGE_TIME")], [
+      ["船舶 > 支援船", "R1", "2026-12-05 10:00:00"], ["船舶 > 支援船 > 〇〇級", "R2", "2026-11-20 10:00:00"], ["船舶 > 支援船 > 〇〇級", "R3", "2026-12-05 10:00:00"],
+      ["船舶 > 支援船 > 〇〇級 > 改", "R4", "2026-12-05 10:00:00"], ["船舶 > 支援船 > 〇〇級", "R5", null], [null, "R6", "2026-12-05 10:00:00"],
+    ]);
+    const cols = { kind: "KIND", member: "", thing: "", record: "", time: "IMAGE_TIME" };
+    const day = (ms: number) => new Date(ms + 9 * 3600000).toISOString().slice(0, 10);
+    const ids = (where: string) => db.run(`SELECT OBS_ID FROM D WHERE ${where} ORDER BY OBS_ID`).rows.map((r) => r[0]);
+    expect(ids(orgWhere(navy, cols, day, TAX))).toEqual(["R1", "R2", "R5"]);
+    expect(ids(orgWhere(yard, cols, day, TAX))).toEqual(["R3", "R4"]);
+    db.close();
+  });
+
+  it("分類の紐付けの条件は、記録ごとにいちばん近い分類の紐付けを探した答えと同じ（組織・期間をいろいろに）", () => {
+    let seed = 11;
+    const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
+    const paths = ["船", "船 > 艦", "船 > 艦 > あ", "船 > 艦 > い", "船 > 艦 > い > 改", "船 > 貨", "機"].map((x) => x.split(" > "));
+    const tax = { classes: paths.map((path, i) => ({ id: `K${i}`, path, levels: [], nameLabel: "", order: i })), members: [] } as unknown as TaxonomyMaster;
+    const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+    const at = (d: number) => Date.UTC(2026, 11, d);
+    let hits = 0;
+    let apart = 0;
+    for (let round = 0; round < 60; round++) {
+      const orgs = ["A", "B", "C"].map((id, i) => ({ id, name: id, kana: "", aliases: [], parent: i === 1 && rnd(2) ? "A" : "", active: true, order: i }));
+      const links = Array.from({ length: 6 }, () => ({
+        org: "ABC"[rnd(3)], type: "class", item: `K${rnd(7)}`, start: rnd(3) ? null : at(5 + rnd(6)), end: rnd(3) ? null : at(11 + rnd(6)),
+      }));
+      const book: OrgBook = { orgs, links };
+      const rows = Array.from({ length: 60 }, (_x, i) => ({ id: `R${String(i).padStart(2, "0")}`, path: paths[rnd(7)], t: at(1 + rnd(20)) }));
+      const db = new Database();
+      db.add("D", [col("KIND"), col("OBS_ID"), col("IMAGE_TIME")], rows.map((r) => [r.path.join(" > "), r.id, `${day(r.t)} 03:00:00`]));
+      for (const o of orgs) {
+        const ids = new Set([o.id, ...orgs.filter((x) => x.parent === o.id).map((x) => x.id)]);
+        const mine = (r: (typeof rows)[number]) => {
+          for (let d = r.path.length; d > 0; d--) {
+            const k = `K${paths.findIndex((p) => p.join() === r.path.slice(0, d).join())}`;
+            const now = links.filter((x) => x.item === k && (x.start === null || r.t >= x.start) && (x.end === null || r.t <= x.end));
+            if (now.length) return now.some((x) => ids.has(x.org));
+          }
+          return false;
+        };
+        const scope = orgScope(book, o.id, tax)!;
+        apart += scope.apart.size;
+        const got = db.run(`SELECT OBS_ID FROM D WHERE ${orgWhere(scope, { kind: "KIND", member: "", thing: "", record: "", time: "IMAGE_TIME" }, day, tax)} ORDER BY 1`).rows.map((r) => r[0]);
+        expect(got, `${round} 回目 ${o.id}`).toEqual(rows.filter(mine).map((r) => r.id));
+        hits += got.length;
+      }
+      db.close();
+    }
+    expect(hits).toBeGreaterThan(500);
+    expect(apart).toBeGreaterThan(50);
+  });
+
   it("見出しの幅（分類体系の出しうる見出しすべて）", () => {
     expect(levelCaptions(TAX)).toEqual(expect.arrayContaining(["大分類", "種別", "級", "型式", "艦名", "機番", "個体"]));
   });

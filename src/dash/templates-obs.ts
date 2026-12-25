@@ -66,7 +66,7 @@ SELECT * FROM x WHERE "個体" IS NOT NULL AND (SELECT COUNT(DISTINCT "個体") 
 }
 
 /** 組織と、その組織（下の組織も）の観測記録の組の問い（列 org・rec）。MIKAGE の「組織の持つもの」と同じ: 紐付けた個体・対象物・記録と、
- * 紐付けた分類とその下（ほかの組織に紐付いた個体は除く）。紐付けの期間があれば、その間に撮った記録だけ。 */
+ * 紐付けた分類とその下（ほかの組織に紐付いた個体と、下でほかの組織に紐付いた分類は除く）。紐付けの期間があれば、その間に撮った記録だけ。 */
 export function orgPairsSql(r: Resolver): string {
   const id = q(r.col(ORG, "id"));
   const l = (role: string) => `l.${q(r.col(ORG_LINK, role))}`;
@@ -74,19 +74,24 @@ export function orgPairsSql(r: Resolver): string {
   const from = `FROM held h JOIN ${r.table(OBS)} o`;
   const bound = (role: string) => (has(r, ORG_LINK, role) ? `substr(${l(role)}, 1, 10)` : "NULL");
   const day = `substr(${o("imageTime")}, 1, 10)`;
-  const within = `(h.since IS NULL OR ${day} >= h.since) AND (h.until IS NULL OR ${day} <= h.until)`;
+  const covers = (x: string) => `(${x}.since IS NULL OR ${day} >= ${x}.since) AND (${x}.until IS NULL OR ${day} <= ${x}.until)`;
+  const within = covers("h");
+  const tax = r.has(TAXONOMY);
   const member = has(r, OBS, "memberId");
   const parts = [
     ...(member ? [`SELECT h.org, ${o("id")} AS rec ${from} ON ${o("memberId")} = h.item WHERE h.type = 'member' AND ${within}`] : []),
     `SELECT h.org, ${o("id")} AS rec ${from} ON ${o("objectId")} = h.item WHERE h.type = 'thing' AND ${within}`,
     `SELECT h.org, ${o("id")} AS rec ${from} ON ${o("id")} = h.item WHERE h.type = 'observation'`,
   ];
-  if (r.has(TAXONOMY)) {
+  if (tax) {
     const path = `c.${q(r.col(TAXONOMY, "path"))}`;
     const m = o("memberId");
     parts.push(`SELECT h.org, ${o("id")} AS rec FROM held h JOIN ${r.table(TAXONOMY)} c ON c.${q(r.col(TAXONOMY, "id"))} = h.item
   JOIN ${r.table(OBS)} o ON ${o("kind")} = ${path} OR instr(${o("kind")}, ${path} || ' > ') = 1
-  WHERE h.type = 'class' AND ${within}${member ? `
+  WHERE h.type = 'class' AND ${within}
+    -- 下の分類がほかの組織に紐付いていれば、その分類から下は除く（いちばん近い分類の紐付けが先）
+    AND NOT EXISTS (SELECT 1 FROM apart a WHERE a.org = h.org AND instr(a.path, ${path} || ' > ') = 1
+      AND (${o("kind")} = a.path OR instr(${o("kind")}, a.path || ' > ') = 1) AND ${covers("a")})${member ? `
     -- ほかの組織に紐付いた個体は除く（個体の紐付けが先）
     AND (${m} IS NULL OR ${m} NOT IN (SELECT item FROM held WHERE type = 'member')
       OR ${m} IN (SELECT x.item FROM held x WHERE x.type = 'member' AND x.org = h.org))` : ""}`);
@@ -98,7 +103,12 @@ export function orgPairsSql(r: Resolver): string {
 held AS (
   SELECT b.up AS org, ${l("type")} AS type, ${l("item")} AS item, ${bound("start")} AS since, ${bound("end")} AS until
   FROM below b JOIN ${r.table(ORG_LINK)} l ON ${l("org")} = b.org WHERE ${l("item")} IS NOT NULL
-)
+)${tax ? `,
+apart AS (
+  SELECT u.${id} AS org, c.${q(r.col(TAXONOMY, "path"))} AS path, ${bound("start")} AS since, ${bound("end")} AS until
+  FROM ${r.table(ORG)} u JOIN ${r.table(ORG_LINK)} l ON ${l("type")} = 'class' JOIN ${r.table(TAXONOMY)} c ON c.${q(r.col(TAXONOMY, "id"))} = ${l("item")}
+  WHERE NOT EXISTS (SELECT 1 FROM below b WHERE b.up = u.${id} AND b.org = ${l("org")})
+)` : ""}
 ${parts.join("\nUNION ")}`;
 }
 

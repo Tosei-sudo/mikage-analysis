@@ -5,8 +5,8 @@
 import { quoteName, sqlQuote } from "../sql/text";
 import { dayText } from "../core/zone";
 import {
-  type OrgBook, type OrgColumns, type TaxonomyMaster, type TreeNode, type ValueCount, EMPTY_KEY, ORG_HEAD, atOrBelow, orgBelow, orgFind, orgScope, orgWhere,
-  pathOf, wordsOf,
+  type OrgBook, type OrgColumns, type TaxonomyMaster, type TreeNode, type ValueCount, EMPTY_KEY, ORG_HEAD, orgBelow, orgFind, orgScope, orgWhere,
+  pathOf, usesClass, wordsOf,
 } from "./trees";
 import { tally } from "./places";
 
@@ -71,7 +71,7 @@ export function orgTreeOf(book: OrgBook | null, tax: TaxonomyMaster | null, coun
         for (const [id, s] of own) {
           if (!s) continue;
           const mine = v.member ? s.members.has(v.member) : false;
-          const linked = !mine && path.length > 0 && !(v.member && s.elsewhere.has(v.member)) && s.linked.some((l) => atOrBelow(path, l.path));
+          const linked = !mine && path.length > 0 && !(v.member && s.elsewhere.has(v.member)) && usesClass(s, path);
           if (mine || linked) hits.push(ORG_HEAD + id);
         }
         return hits;
