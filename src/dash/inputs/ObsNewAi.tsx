@@ -57,7 +57,7 @@ export function AiBar({ ai, say, setScores, loading, off, todo, next, again, mat
       <Bar className="obsNewAi rounded-md border border-purple-600/30 bg-purple-600/5 px-1.5 py-0.5">
         <SparklesIcon className="size-3.5 text-purple-600" />
         <span className="obsNewAiSum text-xs font-medium" title={tip}>{summaryOf(ai)}</span>
-        {matched ? <Button size="xs" className="carryMatched bg-green-700 text-white hover:bg-green-800" disabled={off} onClick={carry} title="一致した対象物を、AI が見つけた位置・大きさで継続（不可範囲の中は除く）">AI の一致 {matched} 件を継続</Button> : null}
+        {matched ? <Button size="xs" className="carryMatched bg-green-700 text-white hover:bg-green-800" disabled={off} onClick={carry} title="一致した対象物を、AI が見つけた位置・大きさで継続（不可範囲の中は除く）">一致 {matched} 件を継続</Button> : null}
         {todo ? <Button size="xs" variant="outline" className="nextFound" onClick={next} title={`確信度 ${scoreText(say.sure)} 未満を、低い順に。記録・継続・誤検出にすると次へ進む`}><SkipForwardIcon />次の要確認へ（{todo}）</Button> : null}
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Button size="xs" variant="ghost" className="aiMenu ml-auto" aria-label="AI の設定">{loading ? <Spinner /> : null}AI<ChevronDownIcon /></Button></DropdownMenuTrigger>
