@@ -1,6 +1,6 @@
 // 撮像計画の衛星をこのページで読む（MIKAGE の撮像計画ドックの「衛星カタログを取得」と同じ順: 衛星カタログの行 → 衛星、
-// 衛星名の対応表の別名、センサーの撮像モードごとに並べ、衛星の障害情報を付ける）。設定ファイル（satelliteCatalogs・
-// sensorCatalogs・satelliteAliases・satelliteOutages・satelliteKinds・groundStations・cloudForecast・requestExports）を読み、
+// 衛星名の対応表の別名、センサーの撮像モードごとに並べ（衛星とモードの紐付けも）、衛星の障害情報を付ける）。設定ファイル
+// （satelliteCatalogs・sensorCatalogs・satelliteModes・satelliteAliases・satelliteOutages・satelliteKinds・groundStations・cloudForecast・requestExports）を読み、
 // 表は SQL の画面と同じ読み方（ArcGIS へは query だけ）。撮像の機会・次に撮れる日・上限シミュレーションの部品が使う。
 import { S } from "../core/data.js";
 import { NOTHING, satelliteUsed } from "../core/classification";
@@ -8,7 +8,7 @@ import { msOfText } from "../core/zone";
 import { quoteName } from "../sql/text";
 import * as sql from "../ui/sql/state";
 import { type SatelliteKinds, DEFAULT_KINDS, satelliteKindsOf, setKinds } from "./kinds";
-import { type SensorCatalog, type SensorMode, sensorCatalogOf, sensorModeOf, withModes } from "./modes";
+import { DEFAULT_MODE_LINK_FIELDS, type ModeLink, type SensorCatalog, type SensorMode, linkProblems, modeLinkOf, sensorCatalogOf, sensorModeOf, withModes } from "./modes";
 import { NO_NAMES, SatelliteNames, aliasesOf, plain } from "./names";
 import { DEFAULT_OUTAGE_FIELDS, type Outage, attach, outageOf } from "./outages";
 import { type GroundStation, type SatelliteSpec, groundStationsOf, satelliteCatalogOf, satelliteOf } from "./satellites";
@@ -18,6 +18,7 @@ import { type CloudForecastConfig, DEFAULT_CLOUD_FORECAST, cloudForecastOf } fro
 const SATELLITE_ROLES = [
   "name", "id", "tle", "tle1", "tle2", "maxOffNadir", "minOffNadir", "swath", "length", "lookSide", "kind", "scenesPerPass", "minInterval",
   "maxPerDay", "leadTime", "series", "sensor", "mode", "resolution", "system", "shotsPerPass", "minSunElevation", "maxSquint",
+  "satId",
 ];
 const NAME = /^[A-Za-z0-9_.]+$/;
 const LAYER = /\/(FeatureServer|MapServer)\/\d+\/?$/i;
@@ -200,14 +201,34 @@ async function modesOf(raw: Record<string, unknown>, problems: string[], fresh: 
   return modes;
 }
 
+/** 衛星とモードの紐付け（satelliteModes。URL か { url, fields, where }）。読めなければ、紐付けがないとき（センサー名のモード）と同じ。 */
+async function linksOf(raw: Record<string, unknown>, modes: SensorMode[], problems: string[], fresh: boolean): Promise<ModeLink[]> {
+  const { url, fields } = tableOf(raw.satelliteModes, DEFAULT_MODE_LINK_FIELDS);
+  if (!url || !modes.length) return [];
+  try {
+    const rows = await readTable("TBL_SATELLITE_MODE_LINK", url, "satelliteModes", fresh);
+    const links = (rows ?? []).map((row) => modeLinkOf((name) => pick(row, name), fields)).filter((l): l is ModeLink => l !== null);
+    problems.push(...linkProblems(modes, links));
+    return links;
+  } catch (e) {
+    problems.push(`衛星とモードの紐付けの取得に失敗: ${(e as Error).message}`);
+    return [];
+  }
+}
+
+/** URL か { url, fields } で書く 1 つの表の設定: URL（なければ null）と、役割 → 属性名（書いていない役割は defaults）。 */
+function tableOf(value: unknown, defaults: Record<string, string>): { url: string | null; fields: Record<string, string> } {
+  const url = typeof value === "string" ? value : isRecord(value) && typeof value.url === "string" ? value.url : null;
+  const fields = { ...defaults };
+  for (const [role, name] of Object.entries(isRecord(value) && isRecord(value.fields) ? value.fields : {})) if (typeof name === "string" && name) fields[role] = name;
+  return { url, fields };
+}
+
 /** 衛星の障害情報の行（satelliteOutages。役割 → 値、日時はミリ秒）。 */
 async function outageRowsOf(raw: Record<string, unknown>, problems: string[], fresh: boolean): Promise<Record<string, unknown>[]> {
   const value = raw.satelliteOutages;
   if (!value) return [];
-  const url = typeof value === "string" ? value : isRecord(value) && typeof value.url === "string" ? value.url : null;
-  const given = isRecord(value) && isRecord(value.fields) ? (value.fields as Record<string, unknown>) : {};
-  const fields: Record<string, string> = { ...DEFAULT_OUTAGE_FIELDS };
-  for (const [role, name] of Object.entries(given)) if (typeof name === "string" && name) fields[role] = name;
+  const { url, fields } = tableOf(value, DEFAULT_OUTAGE_FIELDS);
   let rows: Record<string, unknown>[] | null;
   try {
     rows = await readTable("TBL_SATELLITE_OUTAGE", url, "satelliteOutages", fresh);
@@ -241,7 +262,7 @@ export async function loadSatellites(opts: { catalog?: number; force?: boolean; 
   const raw = configRaw();
   const problems: string[] = [];
   const index = opts.catalog ?? 0;
-  const stamp = JSON.stringify([index, raw?.satelliteCatalogs, raw?.sensorCatalogs, raw?.satelliteAliases, raw?.satelliteOutages, raw?.satelliteKinds, raw?.requestExports]);
+  const stamp = JSON.stringify([index, raw?.satelliteCatalogs, raw?.sensorCatalogs, raw?.satelliteModes, raw?.satelliteAliases, raw?.satelliteOutages, raw?.satelliteKinds, raw?.requestExports]);
   if (!opts.force && !opts.systemOf && kept && kept.stamp === stamp && Date.now() - kept.at < KEEP_MS) return kept.value;
   const kindsValue = raw?.satelliteKinds ?? null;
   const kinds = kindsValue ? satelliteKindsOf(kindsValue, problems) : DEFAULT_KINDS;
@@ -276,10 +297,11 @@ export async function loadSatellites(opts: { catalog?: number; force?: boolean; 
   const names = await namesOf(raw, problems, fresh);
   const named = names === NO_NAMES ? own : own.map((s) => ({ ...s, aliases: [...names.expand(s.name, s.id)].sort() }));
   const modes = await modesOf(raw, problems, fresh);
+  const links = await linksOf(raw, modes, problems, fresh);
   const outageRows = await outageRowsOf(raw, problems, fresh);
   const outages = outagesOf(outageRows);
   const systemOf = opts.systemOf ?? systemNamesOf(raw);
-  const sats = attach(withModes(named, modes), outages, systemOf);
+  const sats = attach(withModes(named, modes, links), outages, systemOf);
   const value: PlanInputs = { ...empty, sats, outages, outageRows, catalog: c.catalog.label, systems: sats.map((s) => systemOf(s) || ""), names };
   if (!opts.systemOf) kept = { stamp, at: Date.now(), value };
   return value;
