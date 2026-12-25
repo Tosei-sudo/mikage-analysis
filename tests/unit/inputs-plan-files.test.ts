@@ -1,7 +1,7 @@
 // 入力の部品「撮像計画ファイル出力」: 部品の一覧、枠、ドロップで MIKAGE に頼むこと（take・hold・move）、カードの言葉。
 import { describe, expect, it } from "vitest";
 import { inputPart } from "../../src/dash/inputs";
-import { type PlanCard, cardLine, clockText, dayChoices, dropOf, lanes, movable, reasonTag, teamsOf } from "../../src/dash/plan-files";
+import { type PlanCard, cardLine, clockText, dayAfter, dayChoices, dropOf, lanes, movable, reasonTag, teamsOf } from "../../src/dash/plan-files";
 
 const card = (key: string, result: string, more: Partial<PlanCard> = {}): PlanCard => ({
   key, id: key.split("#")[0], name: `依頼 ${key}`, times: "", group: "第2班", category: "", priority: "中（500）", out: 500, outText: "",
@@ -71,5 +71,16 @@ describe("カードの言葉", () => {
     expect(days[0]).toEqual(["2026-12-19", "2026-12-19（今日）"]);
     expect(days[1]).toEqual(["2026-12-20", "2026-12-20（明日）"]);
     expect(days[6][0]).toBe("2026-12-25");
+    // 開いたままで過ぎた日の計画が出ている間は、その日も選択肢に（なければ欄は「今日」に見え、計算は過ぎた日になる）
+    expect(dayChoices("2026-12-21", "2026-12-22", 7, "2026-12-20")[0]).toEqual(["2026-12-20", "2026-12-20"]);
+    expect(dayChoices("2026-12-21", "2026-12-22", 7, "2026-12-23").length).toBe(7);
+  });
+  it("開いたままで日付が変わったら、対象日も新しい明日に（計算した計画が出ている間・手で選んだ先の日はそのまま）", () => {
+    const at = (day: string, planned = false) => dayAfter(day, "2026-12-20", "2026-12-20", "2026-12-21", planned);
+    expect(at("2026-12-20")).toBe("2026-12-21");
+    expect(at("2026-12-19")).toBe("2026-12-21");
+    expect(at("2026-12-24")).toBe("2026-12-24");
+    expect(at("2026-12-20", true)).toBe("2026-12-20");
+    expect(dayAfter("2026-12-20", "2026-12-20", "2026-12-19", "2026-12-20", false)).toBe("2026-12-20");
   });
 });

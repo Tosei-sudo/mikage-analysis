@@ -183,8 +183,16 @@ export function cardLine(c: PlanCard): string {
   return [c.reason, prio, cloud && !c.reason.includes("雲量") ? cloud : ""].filter(Boolean).join("・");
 }
 
-/** 対象日の選択肢（今日から 7 日）: [YYYY-MM-DD, 画面の言葉]。 */
-export function dayChoices(today: string, tomorrow: string, n = 7): [string, string][] {
+/**
+ * 日付が変わったあとの対象日（ページは何日も開いたまま）: 計算していなければ、前の「明日」のまま・もう過ぎた日は新しい明日に。
+ * 計算した計画が出ている間と、手で選んだ先の日はそのまま。
+ */
+export function dayAfter(day: string, was: string, today: string, tomorrow: string, planned: boolean): string {
+  return !planned && (day === was || (Boolean(today) && day < today)) ? tomorrow : day;
+}
+
+/** 対象日の選択肢（今日から 7 日）: [YYYY-MM-DD, 画面の言葉]。選択肢にない今の対象日（過ぎた日の計画が出ている）は頭に足す。 */
+export function dayChoices(today: string, tomorrow: string, n = 7, day = ""): [string, string][] {
   const base = Date.parse(`${today}T00:00:00Z`);
   if (!Number.isFinite(base)) return tomorrow ? [[tomorrow, `${tomorrow}（明日）`]] : [];
   const out: [string, string][] = [];
@@ -192,5 +200,6 @@ export function dayChoices(today: string, tomorrow: string, n = 7): [string, str
     const d = new Date(base + i * 86400_000).toISOString().slice(0, 10);
     out.push([d, i === 0 ? `${d}（今日）` : d === tomorrow ? `${d}（明日）` : d]);
   }
+  if (day && !out.some(([d]) => d === day)) out.unshift([day, day]);
   return out;
 }
