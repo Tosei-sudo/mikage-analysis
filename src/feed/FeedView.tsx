@@ -1,7 +1,7 @@
 // 新着画像の画面（MIKAGE から開いたときだけ。MIKAGE の「画像 ▸ 新着画像（ブラウザ）」・Ctrl+Alt+N で #feed）:
 // 左に条件（保存・更新・絞り込み）、まん中にカード（古いものが上、いちばん下が新しい）、右に地図。
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { effect } from "@preact/signals-react";
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { effect, useComputed } from "@preact/signals-react";
 import { ArrowDownIcon, CheckIcon, EllipsisIcon, HistoryIcon, MapPinIcon, PencilIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import * as st from "./state";
 import * as fm from "./feed-map";
@@ -523,16 +523,50 @@ function textOn(color: string): string {
   return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#111" : "#fff";
 }
 
-function CardView({ card, observe }: { card: Card; observe: (el: Element | null) => void }) {
+/** 一度出したカードの高さ（遠くなって中身を外している間の高さ）。 */
+const heights = new Map<string, number>();
+/** まだ出していないカードの高さの見込み。 */
+const CARD_H = 264;
+
+/** 遠いカードの中身: ページ内の検索（Ctrl+F）で見つかるように、文字だけ。 */
+function CardText({ card }: { card: Card }) {
+  const d = st.details.value.get(card.key);
+  return (
+    <div className="text-xs text-muted-foreground">
+      <b className="id">{card.id}</b>
+      <p className="[overflow-wrap:anywhere]">
+        {[timeText(card.acquired, true), ...card.rows.map(([k, v]) => `${k} ${v}`), ...(d?.sections ?? []).flatMap((x) => [x.heading, ...x.lines.map((l) => l.text)])].join(" ")}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * カード。中身（ボタン・サムネイル・表）は、画面の近くにあるものだけに持たせる（1,000 枚を全部作ったままだと、
+ * 別の画面に切り替えても 200 MB 余りを持ち続ける。隠れている間はどのカードも中身を外す）。
+ */
+const CardView = memo(function CardView({ card, watch }: { card: Card; watch: (el: Element, near: (on: boolean) => void) => () => void }) {
+  const el = useRef<HTMLElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => watch(el.current!, setNear), [watch]);
+  const on = useComputed(() => st.current.value === card.key).value;
+  return (
+    <article data-key={card.key} ref={el} onMouseEnter={() => { st.current.value = card.key; fm.highlight(card.key); }}
+      style={near ? undefined : { height: heights.get(card.key) ?? CARD_H, overflow: "hidden" }}
+      className={cn("card mb-2.5 scroll-m-2 rounded-lg border bg-card px-3 pt-2 pb-3 text-card-foreground shadow-xs", undone(card) && "undone border-l-4 border-l-primary", card.done !== null && "done", on && "current ring-2 ring-[#f47230]/40")}>
+      {near ? <CardFull card={card} /> : <CardText card={card} />}
+    </article>
+  );
+});
+
+function CardFull({ card }: { card: Card }) {
   const s = st.state.value!;
   const entry = s.catalogs.find((x) => x.label === card.catalog);
   const withoutFiles = entry ? !entry.files : !card.files;
-  const on = st.current.value === card.key;
   const todo = undone(card);
   const marking = st.marking.value.has(card.key);
   return (
-    <article data-key={card.key} ref={observe} onMouseEnter={() => { st.current.value = card.key; fm.highlight(card.key); }}
-      className={cn("card mb-2.5 scroll-m-2 rounded-lg border bg-card px-3 pt-2 pb-3 text-card-foreground shadow-xs", todo && "undone border-l-4 border-l-primary", card.done !== null && "done", on && "current ring-2 ring-[#f47230]/40")}>
+    <>
       <header className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
         {todo ? <span className="size-2 rounded-full bg-primary" title="未判読" aria-label="未判読" /> : null}
         <b className="id text-[15px] font-semibold break-all">{card.id}</b>
@@ -576,14 +610,27 @@ function CardView({ card, observe }: { card: Card; observe: (el: Element | null)
         <Files card={card} />
         <Features card={card} />
       </div>
-    </article>
+    </>
   );
+}
+
+/** カードへ動かす。動く間に近くのカードの中身が入って高さが変わるので、止まったところでもう一度合わせる。 */
+function toCard(el: HTMLElement, block: "start" | "end" | "nearest", smooth = false): void {
+  el.scrollIntoView({ block, behavior: smooth ? "smooth" : "instant" });
+  const again = () => requestAnimationFrame(() => el.scrollIntoView({ block, behavior: "instant" }));
+  if (!smooth) { requestAnimationFrame(again); return; }
+  const gone = new AbortController();
+  el.closest(".cardScroll")?.addEventListener("scrollend", again, { once: true, signal: gone.signal });
+  // 動かなかった（もう見えていた）ときに、あとで人が動かしたのを戻さない
+  setTimeout(() => gone.abort(), 1500);
 }
 
 function CardList() {
   const list = useRef<HTMLDivElement>(null);
   const near = useRef<IntersectionObserver | null>(null);
   const seen = useRef<IntersectionObserver | null>(null);
+  /** 中身を持たせるカード（一覧の上下 1200px まで）と、その高さ。 */
+  const body = useRef<{ near: IntersectionObserver; size: ResizeObserver; tell: Map<Element, (on: boolean) => void> } | null>(null);
   const placed = useRef<string>("");
   const v = st.visible.value;
   const cardOf = (e: IntersectionObserverEntry) => st.cards.value.find((c) => c.key === (e.target as HTMLElement).dataset.key);
@@ -604,8 +651,40 @@ function CardList() {
       }
     }, { root: null, threshold: [0, 0.25, 0.5, 0.75, 1] });
   }
-  useEffect(() => () => { near.current?.disconnect(); seen.current?.disconnect(); }, []);
-  const observe = (el: Element | null) => { if (el) { near.current?.observe(el); seen.current?.observe(el); } };
+  const watch = useCallback((el: Element, tell: (on: boolean) => void) => {
+    if (!body.current) {
+      const inside = new Set<Element>();
+      const size = new ResizeObserver((entries) => {
+        for (const { target } of entries) {
+          const h = (target as HTMLElement).offsetHeight;
+          if (heights.size > 5000) heights.clear();
+          if (h && inside.has(target)) heights.set((target as HTMLElement).dataset.key!, h);
+        }
+      });
+      const tells = new Map<Element, (on: boolean) => void>();
+      const io = new IntersectionObserver((entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) inside.add(e.target); else inside.delete(e.target);
+          tells.get(e.target)?.(e.isIntersecting);
+        }
+      }, { root: list.current, rootMargin: "1200px 0px" });
+      body.current = { near: io, size, tell: tells };
+    }
+    const b = body.current;
+    b.tell.set(el, tell);
+    b.near.observe(el);
+    b.size.observe(el);
+    near.current?.observe(el);
+    seen.current?.observe(el);
+    return () => {
+      b.tell.delete(el);
+      b.near.unobserve(el);
+      b.size.unobserve(el);
+      near.current?.unobserve(el);
+      seen.current?.unobserve(el);
+    };
+  }, []);
+  useEffect(() => () => { near.current?.disconnect(); seen.current?.disconnect(); body.current?.near.disconnect(); body.current?.size.disconnect(); }, []);
   // 条件を変えて並べ直したら: いちばん古い未判読（なければいちばん下）を出す
   useEffect(() => {
     const at = st.lastAt.value;
@@ -615,12 +694,12 @@ function CardList() {
     placed.current = mark;
     const target = v.cards.find(undone) ?? v.cards[v.cards.length - 1];
     const el = target && list.current.querySelector(`[data-key="${CSS.escape(target.key)}"]`);
-    if (el) (el as HTMLElement).scrollIntoView({ block: v.cards.find(undone) ? "start" : "end" });
+    if (el) toCard(el as HTMLElement, v.cards.find(undone) ? "start" : "end");
   });
   const arrivals = st.unseenArrivals.value;
   return (
     <div className="cardScroll @container relative min-h-0 flex-1 overflow-auto pb-16" ref={list}>
-      {v.cards.map((c) => <CardView key={c.key} card={c} observe={observe} />)}
+      {v.cards.map((c) => <CardView key={c.key} card={c} watch={watch} />)}
       {!st.shown.value && !st.busy.value ? (
         <div className="emptyList notYet flex flex-col items-center gap-3 py-10 text-center text-muted-foreground">
           <span>検索前。左の条件を確認して「この条件で表示」</span>
@@ -633,7 +712,7 @@ function CardList() {
       {arrivals.length ? (
         <Button className="newBelow sticky bottom-3 z-[5] mx-auto flex rounded-full px-4 shadow-lg" onClick={() => {
           const el = list.current?.querySelector(`[data-key="${CSS.escape(arrivals[0].key)}"]`);
-          (el as HTMLElement | null)?.scrollIntoView({ block: "start", behavior: "smooth" });
+          if (el) toCard(el as HTMLElement, "start", true);
         }}><ArrowDownIcon />新着 {fmt(arrivals.length)} 件</Button>
       ) : null}
     </div>
@@ -671,7 +750,7 @@ function HistoryDialog({ onClose }: { onClose: () => void }) {
     onClose();
     setTimeout(() => {
       const el = document.querySelector(`#feedView [data-key="${CSS.escape(key)}"]`) as HTMLElement | null;
-      el?.scrollIntoView({ block: "start", behavior: "smooth" });
+      if (el) toCard(el, "start", true);
       st.current.value = key;
       fm.highlight(key);
     }, 50);
@@ -774,7 +853,7 @@ export function FeedView() {
       st.current.value = key;
       fm.highlight(key);
       const el = document.querySelector(`#feedView [data-key="${CSS.escape(key)}"]`) as HTMLElement | null;
-      el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      if (el) toCard(el, "nearest", true);
       el?.classList.add("animate-flash");
       setTimeout(() => el?.classList.remove("animate-flash"), 1200);
     });

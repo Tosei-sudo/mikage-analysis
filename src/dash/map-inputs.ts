@@ -5,7 +5,7 @@ import { useCalmKey } from "../core/look";
 import { imageOf, loadImages } from "../icons/icons";
 import { type SkyStep, skyMarks } from "../icons/sky";
 import { imagesIn } from "../map/point-icon";
-import { autoLayer, type LayerSpec } from "../map/spec";
+import { autoSpecs, type LayerSpec } from "../map/spec";
 import { cellText } from "../sql/csv";
 import { parameters } from "../sql/text";
 import { areaShapes, loadAreas } from "./areas";
@@ -104,15 +104,15 @@ export function useMapInputs(p: Panel, a: Answer, r?: st.PanelResult) {
   const specs = useMemo((): LayerSpec[] | string => {
     if (p.map.length) return withSky(p.map, a, sky);
     if (!p.text.trim()) return [];
-    const auto = autoLayer(p.title || "結果", a.columns, a.rows);
-    return typeof auto === "string" ? auto : withSky([auto], a, sky);
+    const auto = autoSpecs(p.title || "結果", a);
+    return typeof auto === "string" ? auto : withSky(auto, a, sky);
   }, [p.map, p.title, a, sky]);
   const layerSpecs = layers.map(({ l, lp }) => {
     const la = results[lp.id]?.answer;
     if (!la) return null;
     if (l.map.length) return withSky(l.map, la, sky);
-    const auto = autoLayer(l.title || "レイヤー", la.columns, la.rows);
-    return typeof auto === "string" ? auto : withSky([auto], la, sky);
+    const auto = autoSpecs(l.title || "レイヤー", la);
+    return typeof auto === "string" ? auto : withSky(auto, la, sky);
   });
   const drawn = useIconImages([specs, ...layerSpecs].flatMap((x) => (Array.isArray(x) ? imagesIn(x) : [])));
   const areaOf = (x: LayerSpec[] | string | null) => Array.isArray(x) && x.some((s) => s.place.kind === "area" || s.place2?.kind === "area");

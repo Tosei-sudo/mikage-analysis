@@ -1,9 +1,13 @@
 // 開いたままのページに、使わなくなったものが溜まらない（条件の変わる問い合わせの答え・動く形・作り直した地図のタイル）。
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type VectorTileLayer from "ol/layer/VectorTile";
+import Feature from "ol/Feature";
+import Point from "ol/geom/Point";
 import { get as getProjection } from "ol/proj";
 import type VectorTileSource from "ol/source/VectorTile";
 import { type BaseMap, sharedBase } from "../../src/map/basemap";
+import { obsMarkStyles, type ObsMark } from "../../src/map/obs-marks";
+import { autoSpecs } from "../../src/map/spec";
 import * as cache from "../../src/sql/cache";
 import { SHAPES_CHARS, SHAPES_MAX, shapeOf, shapesHeld } from "../../src/sql/geo";
 
@@ -78,5 +82,27 @@ describe("使い回す背景地図", () => {
     expect(held()).toBeLessThan(both);
     b.drop();
     expect(held()).toBe(0);
+  });
+});
+
+describe("地図の印と層", () => {
+  it("消失・不在の印の画像は、記録ごとに作らない（OpenLayers は塗りの透明な印ごとに、当たりを調べる canvas をもう 1 枚作る）", () => {
+    const images = (["消失", "不在"] as ObsMark["state"][]).flatMap((state) => Array.from({ length: 50 }, (_v, i) => {
+      const f = new Feature(new Point([i, 0]));
+      f.set("obs", { state, label: "", ends: null, outline: null } satisfies ObsMark);
+      return obsMarkStyles(f, "#2a78d6", false, 1, "#000000", 10).map((x) => x.getImage()).filter(Boolean);
+    })).flat();
+    expect(images.length).toBeGreaterThan(100);
+    expect(new Set(images).size).toBeLessThan(10);
+  });
+
+  it("描き方を決めていない層は、同じ答え・同じ題なら同じ層（出し直すたびに描き直さない）", () => {
+    const answer = () => ({ columns: ["LON", "LAT", "KIND"], rows: [[139, 35, "船舶"], [140, 36, "航空機"]], cut: false, at: 0 });
+    const a = answer();
+    const specs = autoSpecs("観測記録", a);
+    expect(specs).toHaveLength(1);
+    expect(autoSpecs("観測記録", a)).toBe(specs);
+    expect(autoSpecs("ほかの題", a)).not.toBe(specs);
+    expect(autoSpecs("観測記録", answer())).not.toBe(specs);
   });
 });

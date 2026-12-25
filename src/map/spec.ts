@@ -212,6 +212,22 @@ export function autoLayer(name: string, columns: string[], rows: unknown[][]): L
   };
 }
 
+const autoKept = new WeakMap<object, Map<string, LayerSpec[] | string>>();
+/**
+ * 描き方を決めていない層の描き方（答えの列から）。同じ答え・同じ題なら同じもの: 毎回作ると「描く組が変わった」ことになり、
+ * 描く → 凡例を置く → 部品を出し直す → また描く、と、見えていなくても描き直しが止まらない（2026-12-25）。
+ */
+export function autoSpecs(title: string, a: { columns: string[]; rows: unknown[][] }): LayerSpec[] | string {
+  const had = autoKept.get(a) ?? new Map<string, LayerSpec[] | string>();
+  autoKept.set(a, had);
+  let out = had.get(title);
+  if (out === undefined) {
+    const auto = autoLayer(title, a.columns, a.rows);
+    had.set(title, (out = typeof auto === "string" ? auto : [auto]));
+  }
+  return out;
+}
+
 /** 決め方が結果の列で使えるか（使えない列の名前）。 */
 export function missingColumns(spec: LayerSpec, columns: string[]): string[] {
   const has = new Set(columns);

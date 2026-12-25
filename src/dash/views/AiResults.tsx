@@ -1,7 +1,8 @@
 // 表示の部品「AI 結果」（A16）の中身: 画像ごと（検出の数・確信度の分布・照合の数）、照合（まとめ・クラスごと・PR カーブ）、
 // モデルの推移（適合率・再現率・F1）。計算は ai-results.ts（MIKAGE の AI 検出の精度評価と同じ決め方）。
 // 正解は、見え方の「正解のデータ」（観測記録を読むデータ。自動は観測記録らしいデータ）の、検出のある画像の記録。
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import * as sql from "../../ui/sql/state";
@@ -162,66 +163,72 @@ function ScoreBins({ bins }: { bins: number[] }) {
   return (
     <svg width={bins.length * w} height={h} viewBox={`0 0 ${bins.length * w} ${h}`} role="img" aria-label={`確信度の分布: ${bins.map((n, i) => `${i / SCORE_BINS}〜 ${n}`).join("、")}`} className="block">
       <line x1={0} x2={bins.length * w} y1={h - 0.5} y2={h - 0.5} stroke="var(--border)" />
-      {bins.map((n, i) => {
-        const bh = n ? Math.max(2, (n / max) * (h - 2)) : 0;
-        return n ? (
-          <rect key={i} x={i * w + 1} y={h - bh} width={w - 2} height={bh} rx={1} fill="var(--s1)">
-            <title>{`確信度 ${(i / SCORE_BINS).toFixed(1)}〜${((i + 1) / SCORE_BINS).toFixed(1)}: ${n} 件`}</title>
-          </rect>
-        ) : null;
-      })}
+      <path d={bins.map((n, i) => (n ? `M${i * w + 1} ${h}v${-Math.max(2, (n / max) * (h - 2))}h${w - 2}V${h}Z` : "")).join("")} fill="var(--s1)" />
+      <title>{bins.map((n, i) => (n ? `確信度 ${(i / SCORE_BINS).toFixed(1)}〜${((i + 1) / SCORE_BINS).toFixed(1)}: ${n} 件` : "")).filter(Boolean).join("\n")}</title>
     </svg>
   );
 }
 
+/** 画像の行の高さ（見えている行だけを作る。画像が数千枚あるとき、全部の行を持たない）。 */
+const IMAGE_ROW_H = 23;
+
 function ImagesTab({ p, r, c }: { p: Panel; r?: st.PanelResult; c: Computed }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const virtual = useVirtualizer({ count: c.images.length, getScrollElement: () => scroller.current, estimateSize: () => IMAGE_ROW_H, overscan: 12 });
   const marked = r?.marked;
   const clickable = Boolean(r?.dims?.length);
   if (!c.images.length) return <Note className="p-2">検出なし</Note>;
   const judged = Boolean(c.ev);
+  const items = virtual.getVirtualItems();
+  const pad = items.length ? [items[0].start, virtual.getTotalSize() - items[items.length - 1].end] : [0, 0];
   return (
-    <table className="aiImages w-full border-separate border-spacing-0 text-xs tabular-nums" aria-label="画像ごとの検出">
-      <thead className="sticky top-0 z-10 bg-background text-muted-foreground">
-        <tr>
-          <th className="border-b px-1.5 py-1 text-left font-medium">画像 ID</th>
-          <th className="border-b px-1.5 py-1 text-right font-medium">検出</th>
-          <th className="border-b px-1.5 py-1 text-left font-medium" title="確信度 0〜1 を 0.1 ごとに">確信度の分布</th>
-          <th className="border-b px-1.5 py-1 text-right font-medium">平均</th>
-          {judged ? (
-            <>
-              <th className="border-b px-1.5 py-1 text-right font-medium">{TP}</th>
-              <th className="border-b px-1.5 py-1 text-right font-medium">{FP}</th>
-              <th className="border-b px-1.5 py-1 text-right font-medium">{FN}</th>
-              <th className="border-b px-1.5 py-1 text-right font-medium">適合率</th>
-              <th className="border-b px-1.5 py-1 text-right font-medium">再現率</th>
-            </>
-          ) : null}
-        </tr>
-      </thead>
-      <tbody>
-        {c.images.map((row) => {
-          const on = Boolean(marked?.size) && row.rows.some((i) => marked!.has(i));
-          return (
-            <tr key={row.image} data-image={row.image} onClick={(e) => { if (clickable && row.rows.length) st.selectRows(p, row.rows, e.ctrlKey || e.metaKey || e.shiftKey); }}
-              className={cn(clickable && "cursor-pointer hover:bg-accent/40", on && "bg-primary/10")}>
-              <td className="max-w-56 overflow-hidden border-b px-1.5 py-0.5 text-ellipsis whitespace-nowrap" title={[row.image, row.models.join("・"), row.t !== null ? dayText(row.t) : ""].filter(Boolean).join("\n")}>{row.image}</td>
-              <td className="border-b px-1.5 py-0.5 text-right">{fmt(row.detections)}</td>
-              <td className="border-b px-1.5 py-0.5"><ScoreBins bins={row.bins} /></td>
-              <td className="border-b px-1.5 py-0.5 text-right">{numberText(row.meanScore, 2)}</td>
-              {judged ? (
-                <>
-                  <td className="border-b px-1.5 py-0.5 text-right">{fmt(row.tp)}</td>
-                  <td className="border-b px-1.5 py-0.5 text-right" style={row.fp ? { color: JUDGE_COLORS[FP] } : undefined}>{fmt(row.fp)}</td>
-                  <td className="border-b px-1.5 py-0.5 text-right" style={row.fn ? { color: JUDGE_COLORS[FN] } : undefined}>{fmt(row.fn)}</td>
-                  <td className="border-b px-1.5 py-0.5 text-right">{numberText(row.tp + row.fp ? row.tp / (row.tp + row.fp) : null, 2)}</td>
-                  <td className="border-b px-1.5 py-0.5 text-right">{numberText(row.truths ? (row.truths - row.fn) / row.truths : null, 2)}</td>
-                </>
-              ) : null}
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <div ref={scroller} className="h-full overflow-auto">
+      <table className="aiImages w-full border-separate border-spacing-0 text-xs tabular-nums" aria-label="画像ごとの検出">
+        <thead className="sticky top-0 z-10 bg-background text-muted-foreground">
+          <tr>
+            <th className="border-b px-1.5 py-1 text-left font-medium">画像 ID</th>
+            <th className="border-b px-1.5 py-1 text-right font-medium">検出</th>
+            <th className="border-b px-1.5 py-1 text-left font-medium" title="確信度 0〜1 を 0.1 ごとに">確信度の分布</th>
+            <th className="border-b px-1.5 py-1 text-right font-medium">平均</th>
+            {judged ? (
+              <>
+                <th className="border-b px-1.5 py-1 text-right font-medium">{TP}</th>
+                <th className="border-b px-1.5 py-1 text-right font-medium">{FP}</th>
+                <th className="border-b px-1.5 py-1 text-right font-medium">{FN}</th>
+                <th className="border-b px-1.5 py-1 text-right font-medium">適合率</th>
+                <th className="border-b px-1.5 py-1 text-right font-medium">再現率</th>
+              </>
+            ) : null}
+          </tr>
+        </thead>
+        <tbody>
+          {pad[0] > 0 ? <tr aria-hidden style={{ height: pad[0] }} /> : null}
+          {items.map((it) => {
+            const row = c.images[it.index];
+            const on = Boolean(marked?.size) && row.rows.some((i) => marked!.has(i));
+            return (
+              <tr key={row.image} data-image={row.image} style={{ height: IMAGE_ROW_H }} onClick={(e) => { if (clickable && row.rows.length) st.selectRows(p, row.rows, e.ctrlKey || e.metaKey || e.shiftKey); }}
+                className={cn(clickable && "cursor-pointer hover:bg-accent/40", on && "bg-primary/10")}>
+                <td className="max-w-56 overflow-hidden border-b px-1.5 py-0.5 text-ellipsis whitespace-nowrap" title={[row.image, row.models.join("・"), row.t !== null ? dayText(row.t) : ""].filter(Boolean).join("\n")}>{row.image}</td>
+                <td className="border-b px-1.5 py-0.5 text-right">{fmt(row.detections)}</td>
+                <td className="border-b px-1.5 py-0.5"><ScoreBins bins={row.bins} /></td>
+                <td className="border-b px-1.5 py-0.5 text-right">{numberText(row.meanScore, 2)}</td>
+                {judged ? (
+                  <>
+                    <td className="border-b px-1.5 py-0.5 text-right">{fmt(row.tp)}</td>
+                    <td className="border-b px-1.5 py-0.5 text-right" style={row.fp ? { color: JUDGE_COLORS[FP] } : undefined}>{fmt(row.fp)}</td>
+                    <td className="border-b px-1.5 py-0.5 text-right" style={row.fn ? { color: JUDGE_COLORS[FN] } : undefined}>{fmt(row.fn)}</td>
+                    <td className="border-b px-1.5 py-0.5 text-right">{numberText(row.tp + row.fp ? row.tp / (row.tp + row.fp) : null, 2)}</td>
+                    <td className="border-b px-1.5 py-0.5 text-right">{numberText(row.truths ? (row.truths - row.fn) / row.truths : null, 2)}</td>
+                  </>
+                ) : null}
+              </tr>
+            );
+          })}
+          {pad[1] > 0 ? <tr aria-hidden style={{ height: pad[1] }} /> : null}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
