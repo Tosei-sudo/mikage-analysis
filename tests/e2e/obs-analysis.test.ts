@@ -229,7 +229,8 @@ describe("観測記録の分析のパネル（活動の推移・いつもと違�
     await p.locator(".changeCounts button[data-kind=動いた]").click();
     // 1 年前と比べる: 前と後の年も書く
     const spans = p.locator(".changeSpans");
-    expect(await spans.innerText()).toMatch(/^前 \d+\/\d+〜/);
+    // （年は、2 つの期間が年をまたぐときも付く: 1 月の前半）
+    expect(await spans.innerText()).toMatch(/^前 (\d{4}\/)?\d+\/\d+〜/);
     await p.locator("select[aria-label=前の期間]").selectOption("year");
     expect(await spans.innerText()).toMatch(/^前 (\d{4})\/\d+\/\d+〜\d{4}\/\d+\/\d+ → 後 \d{4}\//);
     await p.locator("select[aria-label=前の期間]").selectOption("prev");

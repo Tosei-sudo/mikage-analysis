@@ -805,8 +805,11 @@ function style(r) {
     expect(await marks(ids["日"], days)).toBe(false);
     await chartReady(page, `section[data-panel="${ids["月"]}"]`, "v0", 11);
     const box = (await page.locator(`section[data-panel="${ids["月"]}"] .echart`).boundingBox())!;
-    const [p0, p1] = await page.evaluate((id) => [0, 1].map((i) => (window as unknown as Win).__analysis.chart.markAt(document.querySelector(`section[data-panel="${id}"] .echart`)!, "v0", i)!), ids["月"]);
-    expect(p1.x - p0.x).toBeGreaterThan(Math.abs(p1.y - p0.y));
+    // 並ぶ向きは、記録のない隣どうしの 2 か月（高さが同じ）で見る。見本の記録の月は、きょうの日付で変わる
+    const having = new Set(r[ids["月"]].answer!.rows.map((x) => parseInt(String(x[0])) - 1));
+    const gap = [...Array(11).keys()].find((i) => !having.has(i) && !having.has(i + 1))!;
+    const [p0, g0, g1] = await page.evaluate(([id, gap]) => [0, gap, gap + 1].map((i) => (window as unknown as Win).__analysis.chart.markAt(document.querySelector(`section[data-panel="${id}"] .echart`)!, "v0", i)!), [ids["月"], gap] as const);
+    expect(g1.x - g0.x).toBeGreaterThan(Math.abs(g1.y - g0.y));
     expect(p0.x).toBeLessThan(box.x + box.width / 2);
     // 最初の月の棒を押す → ほかのパネルはその月の記録に
     const first = String(r[ids["月"]].answer!.rows[0][0]);
