@@ -144,12 +144,13 @@ export function systemNamesOf(raw: Record<string, unknown> | null): (sat: Satell
   };
 }
 
-/** 衛星名の対応表（satelliteAliases）の別名。 */
+/** 衛星名の対応表（satelliteAliases）の別名と、その種別（fields.kind があれば）。 */
 async function namesOf(raw: Record<string, unknown>, problems: string[], fresh: boolean): Promise<SatelliteNames> {
   const value = raw.satelliteAliases;
   if (value === undefined || value === null || value === false) return NO_NAMES;
   const items = Array.isArray(value) ? value : [value];
   const bySatellite = new Map<string, string[]>();
+  const kinds: [string, string][] = [];
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
     const at = Array.isArray(value) ? `satelliteAliases[${i}]` : "satelliteAliases";
@@ -168,10 +169,13 @@ async function namesOf(raw: Record<string, unknown>, problems: string[], fresh: 
       if (!plain(satellite)) continue;
       const k = plain(satellite);
       if (!bySatellite.has(k)) bySatellite.set(k, [satellite]);
-      bySatellite.get(k)!.push(...aliasesOf(pick(row, f.alias)));
+      const names = aliasesOf(pick(row, f.alias));
+      bySatellite.get(k)!.push(...names);
+      const kind = typeof f.kind === "string" && f.kind ? String(pick(row, f.kind) ?? "").trim() : "";
+      if (kind) for (const n of names) kinds.push([n, kind]);
     }
   }
-  return bySatellite.size ? SatelliteNames.of(bySatellite.values()) : NO_NAMES;
+  return bySatellite.size ? SatelliteNames.of(bySatellite.values(), kinds) : NO_NAMES;
 }
 
 /** センサーの撮像モード（sensorCatalogs）。 */

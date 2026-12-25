@@ -2,6 +2,7 @@
 // 別名をまとめる）。MIKAGE の基礎情報（分類体系・個体・組織台帳と紐付け・衛星カタログ・衛星名の対応表）は模擬サーバーの
 // サンプル（QGIS_SKYWATCH の mikage/core/training/sample.py）。データは件数を揃えた作りもの（SQL の WITH RECURSIVE）。
 import { spawn, type ChildProcess } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
@@ -207,6 +208,41 @@ describe("MIKAGE の部品（分類のツリー・衛星）", () => {
     expect((await selections()).map((s) => s.label)).toEqual(["衛星 = SAR"]);
     await panel("衛星").locator("[role=checkbox][aria-label=SAR]").click();
     await settled();
+  });
+
+  it("光学と IR の両方を積む衛星: 対応表の別名（OX2）の種別が IR なら、IR の下にも出し、その別名の画像だけを数えて絞る", async () => {
+    const cfg = readFileSync(inject("config"), "utf8");
+    const table = cfg.match(/"satelliteAliases":\s*\{[^}]*?"url":\s*"([^"]+)"/)![1];
+    const ask = async (path: string, params: Record<string, string>) => (await fetch(`${table}/${path}`, { method: "POST", body: new URLSearchParams({ f: "json", ...params }) })).json();
+    const { features, objectIdFieldName: oid = "OBJECTID" } = await ask("query", { where: "ALIAS = 'OX2'", outFields: "*" });
+    const kind = (v: string | null) => ask("applyEdits", { updates: JSON.stringify([{ attributes: { [oid]: features[0].attributes[oid], SENSOR_TYPE: v } }]) });
+    expect((await kind("IR")).updateResults[0].success).toBe(true);
+    const first = page;
+    try {
+      page = await browser.newPage({ viewport: { width: 1400, height: 950 } });
+      await page.goto(first.url().split("#")[0]);
+      await page.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
+      await page.click("#viewDashboard");
+      await page.evaluate((text) => (window as unknown as Win).__analysis.dash.create([], [{ name: "観測", lang: "sql", text, key: "OBJECTID" }]), DEMO);
+      await page.waitForFunction(() => ((window as unknown as Win).__analysis.dash.dataResults.value as Record<string, { state: string }>)["観測"]?.state === "done", null, { timeout: 60_000 });
+      await page.click("#dashAddPanel");
+      await page.click("[role=menuitem]:text-is('衛星')");
+      await page.click("#panelApply");
+      // 衛星カタログ・対応表を読み終わるまで（それまではデータの値の一覧）
+      await page.waitForSelector("[role=tree][aria-label=衛星] [role=checkbox][aria-label=光学]", { timeout: 60_000 });
+      await settled();
+      expect(await treeRows("衛星")).toEqual([
+        "光学［種別］ 14", "OPT-X［衛星シリーズ］ 14", "OPT-X1［衛星］ 14", "SAR［種別］ 29", "SAR-Y［衛星シリーズ］ 29", "SAR-Y1［衛星］ 15", "SAR-Y2［衛星］ 14",
+        "IR［種別］ 15", "OPT-X［衛星シリーズ］ 15", "OPT-X2［衛星］ 15", "（衛星カタログにない） 14", "WV-3［衛星］ 14",
+      ]);
+      await panel("衛星").locator("[role=checkbox][aria-label=OPT-X2]").click();
+      await settled();
+      expect(await selections()).toMatchObject([{ label: "衛星 = OPT-X2（IR）", where: `NAME_KEY("SATELLITE") IN ('ox2')` }]);
+    } finally {
+      await page.close();
+      page = first;
+      await kind(null);
+    }
   });
 
   it("読むだけ・エラーなし", () => {

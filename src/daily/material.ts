@@ -41,6 +41,8 @@ export interface Material {
   outages: Record<string, unknown>[];
   outageProblem: string;
   names: string[][] | null;
+  /** 別名と種別の組（衛星名の対応表に種別のある別名だけ。なければ項目なし）。 */
+  nameKinds?: string[][];
   forecast: { asked: boolean; issued?: number | null; series?: Record<string, { times: number[]; cover: (number | null)[] }>; error?: string };
   reads: Reads;
   notes: string[];
@@ -185,7 +187,7 @@ export async function makeMaterial(o: MakeOptions): Promise<Material> {
     kind: MATERIAL_KIND, version: MATERIAL_VERSION, made: { by: "ページ", mikage: pageVersion(), at: now },
     day: o.day, now, store: store.label, target: o.target || null, timeDisplay: zoneName.peek(), settings: materialSettings(raw),
     satellites: inputs.sats.map(satelliteJson), outages: inputs.outages.map(outageJson), outageProblem,
-    names: inputs.names.groups.map((g) => [...g].sort()), forecast, reads: rec.reads(), notes: [], schemas: {},
+    names: inputs.names.groups.map((g) => [...g].sort()), ...(inputs.names.kinds.length ? { nameKinds: inputs.names.kinds.map((x) => [...x]) } : {}), forecast, reads: rec.reads(), notes: [], schemas: {},
   };
 }
 

@@ -96,10 +96,17 @@ export const emptySql = (x: string) => `COALESCE(TRIM(${x}), '') = ''`;
 /** 衛星の木の鍵の頭（種別・シリーズ。撮像依頼の衛星を指定していない依頼を、この頭の値として数える）。 */
 export const SAT_KIND_HEAD = "種別:";
 export const SAT_SERIES_HEAD = "シリーズ:";
+/**
+ * 種別つきの衛星・シリーズの頭（「衛星@IR:KOMPSAT-3A」「シリーズ@IR:KOMPSAT」）。光学と IR の両方を積む衛星の、主な種別の
+ * ほかの種別の点の鍵と、撮像依頼の衛星・シリーズ（依頼の種別つき）の値。
+ */
+export const SAT_OF_KIND_HEAD = "衛星@";
+export const SERIES_OF_KIND_HEAD = "シリーズ@";
 
 /**
  * 衛星の条件の候補を読む SQL（値ごとの件数。selectorSql から）。並びの列は区切って 1 つずつ数える。撮像依頼は、衛星を指定せず
  * シリーズを指定した依頼を「シリーズ:名前」、どちらも指定していない依頼を「種別:名前」として数える（木のシリーズ・種別の枝に）。
+ * 種別のある依頼は「衛星@種別:名前」「シリーズ@種別:名前」（光学と IR の両方を積む衛星を、依頼の種別の枝に数える）。
  */
 export function satelliteCountSql(table: string, column: string, columns: string[] = []): string {
   const c = quoteName(column);
@@ -107,8 +114,13 @@ export function satelliteCountSql(table: string, column: string, columns: string
   const req = requestColumns(column, columns);
   const col = (x: string) => `${table}.${quoteName(x)}`;
   const each = (x: string) => `json_each(LIST_KEYS(${col(x)}, '')) AS "__e"`;
-  const out = [`SELECT "__e".value AS "値", COUNT(*) AS "件数" FROM ${table}, ${each(column)} GROUP BY 1`];
-  if (req?.series) out.push(`SELECT ${sqlQuote(SAT_SERIES_HEAD)} || "__e".value, COUNT(*) FROM ${table}, ${each(req.series)} WHERE ${emptySql(col(column))} GROUP BY 1`);
+  /** 並びの 1 つの値（head: 種別のない依頼・種別のある依頼の頭）。 */
+  const value = (head: string, ofKind: string) => {
+    const one = `${head ? `${sqlQuote(head)} || ` : ""}"__e".value`;
+    return req?.kind ? `CASE WHEN ${emptySql(col(req.kind))} THEN ${one} ELSE ${sqlQuote(ofKind)} || TRIM(${col(req.kind)}) || ':' || "__e".value END` : one;
+  };
+  const out = [`SELECT ${value("", SAT_OF_KIND_HEAD)} AS "値", COUNT(*) AS "件数" FROM ${table}, ${each(column)} GROUP BY 1`];
+  if (req?.series) out.push(`SELECT ${value(SAT_SERIES_HEAD, SERIES_OF_KIND_HEAD)}, COUNT(*) FROM ${table}, ${each(req.series)} WHERE ${emptySql(col(column))} GROUP BY 1`);
   const rest = [emptySql(col(column)), ...(req?.series ? [emptySql(col(req.series))] : [])].join(" AND ");
   const kindValue = req?.kind ? `CASE WHEN ${emptySql(col(req.kind))} THEN NULL ELSE ${sqlQuote(SAT_KIND_HEAD)} || TRIM(${col(req.kind)}) END` : "NULL";
   out.push(`SELECT ${kindValue}, COUNT(*) FROM ${table} WHERE ${rest} GROUP BY 1`);
