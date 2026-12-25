@@ -1,13 +1,17 @@
 // センサーの撮像モード（MIKAGE の mikage/core/plan/modes.py を移したもの。決まりは同じ）。
 // 衛星はセンサー（なければシリーズ・衛星名）を名乗り、そのセンサーのモードごとに 1 行ずつ並ぶ（モードの値が衛星の値に代わる）。
-// モードは設定ファイルの sensorCatalogs に書くか（sensors）、表（url と fields）から読む。DOM なし（単体テストと Worker が読む）。
+// モードは設定ファイルの sensorCatalogs に書くか（sensors）、表（url と fields）から読む。衛星とモードの紐付け（satelliteModes）に
+// 行のある衛星は、センサー名ではなくその行のモードだけを使う（衛星は SAT_ID、モードは MODE_ID で指す）。DOM なし（単体テストと Worker が読む）。
 import { type SatelliteKinds, kinds as kindsInUse } from "./kinds";
 import { type LookSide, type SatelliteSpec, lookSideOf, platformKey, squintOf, sunOf } from "./satellites";
 
 export const SENSOR_ROLES = [
   "sensor", "mode", "kind", "maxOffNadir", "minOffNadir", "swath", "length", "lookSide",
   "scenesPerPass", "minInterval", "maxPerDay", "leadTime", "resolution", "primary", "shotsPerPass", "minSunElevation", "maxSquint",
+  "modeId",
 ] as const;
+/** satelliteModes（TBL_SATELLITE_MODE_LINK）の役割と、既定の属性名。 */
+export const DEFAULT_MODE_LINK_FIELDS: Record<string, string> = { id: "LINK_ID", satellite: "SAT_ID", mode: "MODE_ID", primary: "IS_DEFAULT" };
 const NUMBER_ROLES = ["maxOffNadir", "minOffNadir", "swath", "length", "scenesPerPass", "minInterval", "maxPerDay", "leadTime", "resolution", "shotsPerPass"] as const;
 const TABLE = /\/(FeatureServer|MapServer)\/\d+\/?$/i;
 const YES = /^(1|true|yes|y|はい|既定|標準)$/i;
@@ -37,6 +41,16 @@ export interface SensorMode {
   shotsPerPass: number | null;
   minSunElevation: number | null;
   maxSquint: number | null;
+  /** モード ID（MODE_ID。紐付けの行がこれで指す）。"" はなし。 */
+  modeId: string;
+}
+
+/** 衛星とモードの紐付けの 1 行（satellite は SAT_ID、mode は MODE_ID）。 */
+export interface ModeLink {
+  satellite: string;
+  mode: string;
+  /** この衛星のふだんのモード。 */
+  primary: boolean;
 }
 
 /** 設定ファイルの sensorCatalogs の 1 つ。 */
@@ -63,7 +77,7 @@ const yes = (v: unknown) => v === true || (v === 1) || YES.test(textOf(v));
 
 const empty = (sensor: string, mode: string): SensorMode => ({
   sensor, mode, sar: null, kindName: null, daylight: null, maxOffNadir: null, minOffNadir: null, swath: null, length: null, lookSide: null,
-  scenesPerPass: null, minInterval: null, maxPerDay: null, leadTime: null, resolution: null, primary: null, shotsPerPass: null, minSunElevation: null, maxSquint: null,
+  scenesPerPass: null, minInterval: null, maxPerDay: null, leadTime: null, resolution: null, primary: null, shotsPerPass: null, minSunElevation: null, maxSquint: null, modeId: "",
 });
 
 /** 名前の付いた値からモード（数は確かめ、大きさは scale で km に）。センサー名がなければ null。種別は衛星と同じ読み方。 */
@@ -168,22 +182,61 @@ export function sensorCatalogOf(value: unknown, problems: string[], index: numbe
 /** センサーの表の行 → モード（センサー名がなければ null）。 */
 export function sensorModeOf(attributes: Record<string, unknown>, catalog: SensorCatalog, kinds: SatelliteKinds | null = null): SensorMode | null {
   const get = (role: string) => (catalog.fields[role] ? attributes[catalog.fields[role]] : null);
-  return modeFrom(get, catalog.swathUnit === "m" ? 0.001 : 1, catalog.sarPattern, kinds);
+  const m = modeFrom(get, catalog.swathUnit === "m" ? 0.001 : 1, catalog.sarPattern, kinds);
+  if (m) m.modeId = textOf(get("modeId"));
+  return m;
+}
+
+/** 紐付けの表の行 → 紐付け（衛星かモードの ID がなければ null）。 */
+export function modeLinkOf(row: (name: string) => unknown, fields: Record<string, string>): ModeLink | null {
+  const satellite = textOf(row(fields.satellite)), mode = textOf(row(fields.mode));
+  return satellite && mode ? { satellite, mode, primary: yes(row(fields.primary)) } : null;
 }
 
 const key = (text: string | null | undefined) => (text ?? "").trim().toLowerCase();
 
+/** モード ID → モード（並びはモードの順。同じ ID が 2 つあれば先のもの）。 */
+function byIdOf(modes: SensorMode[]): Map<string, SensorMode> {
+  const out = new Map<string, SensorMode>();
+  for (const m of modes) if (m.modeId && !out.has(key(m.modeId))) out.set(key(m.modeId), m);
+  return out;
+}
+
+/** 紐付けの誤り: センサーモードにないモードを指す行（withModes は使わない）。 */
+export function linkProblems(modes: SensorMode[], links: ModeLink[]): string[] {
+  const known = byIdOf(modes);
+  const lost = [...new Set(links.filter((l) => !known.has(key(l.mode))).map((l) => l.mode))].sort();
+  return lost.length ? [`衛星とモードの紐付け: センサーモードにないモード ID ${lost.slice(0, 3).join("、")}${lost.length > 3 ? " …" : ""}（${lost.length} 件）`] : [];
+}
+
 /**
- * 衛星をそのセンサー（なければシリーズ・衛星名）の撮像モードごとに並べる（モードの値が衛星の値に代わる）。モードを
- * 名乗る衛星はそのモードの値に。1 つの衛星の行のうち 1 つが primary（印のあるモード、なければ最初）。1 行の衛星は印なし。
+ * 衛星を撮像モードごとに並べる（モードの値が衛星の値に代わる）: 紐付け（links）のある衛星はそのモード、なければセンサー
+ * （なければシリーズ・衛星名）のモード。モードを名乗る衛星はそのモードの値に。1 つの衛星の行のうち 1 つが primary（印のある
+ * 紐付け、なければ印のあるモード、なければ最初）。1 行の衛星は印なし。
  */
-export function withModes(sats: SatelliteSpec[], modes: SensorMode[]): SatelliteSpec[] {
+export function withModes(sats: SatelliteSpec[], modes: SensorMode[], links: ModeLink[] = []): SatelliteSpec[] {
   const bySensor = new Map<string, SensorMode[]>();
   for (const m of modes) {
     const k = key(m.sensor);
     if (!bySensor.has(k)) bySensor.set(k, []);
     bySensor.get(k)!.push(m);
   }
+  const byId = byIdOf(modes);
+  const linked = new Map<string, Map<string, boolean>>();
+  for (const l of links) {
+    if (!byId.has(key(l.mode))) continue;
+    const k = key(l.satellite);
+    if (!linked.has(k)) linked.set(k, new Map());
+    const own = linked.get(k)!;
+    own.set(key(l.mode), (own.get(key(l.mode)) ?? false) || l.primary);
+  }
+  const modesOf = (sat: SatelliteSpec): SensorMode[] => {
+    const own = sat.satId ? linked.get(key(sat.satId)) : undefined;
+    if (!own) return [sat.sensor, sat.series, sat.name].map((k) => bySensor.get(key(k))).find((x) => x?.length) ?? [];
+    const found = [...byId].filter(([k]) => own.has(k));
+    // 紐付けに印があれば、ふだんのモードは衛星ごとに（共有するモードの行の印は見ない）
+    return [...own.values()].some(Boolean) ? found.map(([k, m]) => ({ ...m, primary: own.get(k) || null })) : found.map(([, m]) => m);
+  };
   const apply = (sat: SatelliteSpec, m: SensorMode): SatelliteSpec => {
     const swath = m.swath ?? sat.swath;
     const out: SatelliteSpec = {
@@ -212,15 +265,8 @@ export function withModes(sats: SatelliteSpec[], modes: SensorMode[]): Satellite
   };
   const out: SatelliteSpec[] = [];
   for (const sat of sats) {
-    let found: SensorMode[] | undefined;
-    for (const k of [sat.sensor, sat.series, sat.name]) {
-      const hit = bySensor.get(key(k));
-      if (hit?.length) {
-        found = hit;
-        break;
-      }
-    }
-    if (!found) out.push(sat);
+    const found = modesOf(sat);
+    if (!found.length) out.push(sat);
     else if (sat.mode) {
       const same = found.find((m) => key(m.mode) === key(sat.mode));
       out.push(same ? apply(sat, same) : { ...sat });

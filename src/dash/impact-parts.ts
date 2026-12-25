@@ -5,7 +5,7 @@ import { MASTER_CARDS } from "./master-cards";
 import { KIND_LABEL, type Panel, type PanelKind, type SelectorMode } from "./model";
 import { VIEW_PARTS, viewPart } from "./views";
 
-const SATELLITES = ["TBL_SATELLITE", "TBL_SENSOR_MODE", "TBL_SATELLITE_ALIAS"];
+const SATELLITES = ["TBL_SATELLITE", "TBL_SENSOR_MODE", "TBL_SATELLITE_MODE_LINK", "TBL_SATELLITE_ALIAS"];
 const REQUESTS = ["TBL_IMAGING_REQUEST", "TBL_REQUEST_GROUP"];
 const APPROVALS = [...REQUESTS, "TBL_REQUEST_APPROVAL"];
 /** 撮像計画の計算（システムの上限・年間上限・障害・関心地域の形）。 */

@@ -57,6 +57,8 @@ export interface SatelliteSpec {
   primary?: boolean;
   /** 当たる衛星の障害情報（outages.attach で付ける。時刻は問わない）。 */
   outages?: Outage[];
+  /** 衛星 ID（SAT_ID。モードの紐付けがこれで指す）。"" はなし。 */
+  satId?: string;
 }
 
 /** 地上局。 */
@@ -208,6 +210,7 @@ export function satelliteOf(attributes: Record<string, unknown>, catalog: Satell
     shotsPerPass: Math.max(0, round(num("shotsPerPass", defaults.shotsPerPass ?? 0))),
     minSunElevation: sunOf(get("minSunElevation")),
     maxSquint: squintOf(get("maxSquint")) ?? Math.min(MAX_SQUINT, defaults.maxSquint ?? 0),
+    satId: textOf(get("satId")),
   };
 }
 

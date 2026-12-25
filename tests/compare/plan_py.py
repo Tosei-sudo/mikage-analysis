@@ -20,7 +20,7 @@ from mikage.core.plan.satellites import GroundStation, SatelliteSpec, satellite_
 from mikage.core.plan.targets import cells_of  # noqa: E402
 from mikage.core.plan.weather import apply_clouds, cloud_at, CloudSeries, forecast_urls, key_of, CloudForecastConfig  # noqa: E402
 from mikage.core.plan.names import plain  # noqa: E402
-from mikage.core.plan.modes import sensor_catalog_of, sensor_mode_of, with_modes  # noqa: E402
+from mikage.core.plan.modes import DEFAULT_MODE_LINK_FIELDS, link_problems, mode_link_of, sensor_catalog_of, sensor_mode_of, with_modes  # noqa: E402
 from mikage.core.plan.scene import ground_state_at, pass_shapes  # noqa: E402
 from mikage.core.cloud_cover import map_grid  # noqa: E402
 from mikage.core.plan.track import (  # noqa: E402
@@ -43,7 +43,7 @@ def clean(v):
 
 
 SPEC_KEYS = ("name", "id", "tle1", "tle2", "maxOffNadir", "minOffNadir", "swath", "length", "scenesPerPass", "minInterval", "maxPerDay",
-             "leadTime", "series", "lookSide", "sar", "source", "sensor", "mode", "system", "minSunElevation", "maxSquint", "shotsPerPass")
+             "leadTime", "series", "lookSide", "sar", "source", "sensor", "mode", "system", "minSunElevation", "maxSquint", "shotsPerPass", "satId")
 
 
 def sat_of(d):
@@ -186,7 +186,7 @@ def misc(case):
 
 
 MODE_KEYS = ("sensor", "mode", "sar", "kind_name", "daylight", "maxOffNadir", "minOffNadir", "swath", "length", "lookSide", "scenesPerPass",
-             "minInterval", "maxPerDay", "leadTime", "resolution", "primary", "shotsPerPass", "minSunElevation", "maxSquint")
+             "minInterval", "maxPerDay", "leadTime", "resolution", "primary", "shotsPerPass", "minSunElevation", "maxSquint", "modeId")
 
 
 def modes(case):
@@ -198,7 +198,9 @@ def modes(case):
             continue
         found.extend(c.modes)
         found.extend(m for m in (sensor_mode_of(r, c) for r in rows) if m)
-    sats = with_modes([sat_of(d) for d in case["sats"]], found)
+    links = [link for link in (mode_link_of(r, DEFAULT_MODE_LINK_FIELDS) for r in case.get("links") or []) if link]
+    problems += link_problems(found, links)
+    sats = with_modes([sat_of(d) for d in case["sats"]], found, links)
     return {
         "problems": problems,
         "modes": [{("kindName" if k == "kind_name" else k): getattr(m, k) for k in MODE_KEYS} for m in found],
