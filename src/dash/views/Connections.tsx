@@ -5,6 +5,7 @@ import { Note } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { esri } from "../../core/esri.js";
+import { limit, tableOver } from "../../core/limit";
 import { valueText } from "../../core/zone";
 import * as sql from "../../ui/sql/state";
 import {
@@ -19,7 +20,9 @@ const MOST_AT_ONCE = 4;
 
 export function ConnectionsView({ opts, wall }: ViewProps) {
   const o = connOpts(opts);
-  const list = sql.tables.value;
+  // 表示の上限を超える表は、名前も更新の日時も出さない
+  const over = limit.value;
+  const list = sql.tables.value.filter((t) => !over || !tableOver(over, t));
   const [checks, setChecks] = useState<Record<string, ConnCheck>>({});
   const [busy, setBusy] = useState(false);
   const [round, setRound] = useState(0);

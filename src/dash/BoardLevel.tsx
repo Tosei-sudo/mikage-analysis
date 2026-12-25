@@ -1,10 +1,18 @@
 // ダッシュボードの題の横の機密区分の印（押すと、どの表でその区分になったか）と、設定の「機密区分」（作成者は上げる・足すだけ）。
+// 表示の上限（core/limit.ts）の「秘密まで表示」と、設定の「表示の上限」。除いた件数は、編集する人の設定の窓にだけ出す。
 import { Check, FieldRow } from "@/components/app";
 import { LevelMark } from "@/app/LevelBand";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { adds, categoriesOf, current, findLevel, join, lineOf, shown, split, valueOf } from "../core/classification";
-import { boardLevel, boardOwnLevel, boardRaised, boardReasons } from "./used";
+import { type Cap, hiddenBy, limit, limitOf } from "../core/limit";
+import { inputState } from "./input-api";
+import { KIND_LABEL } from "./model";
+import { panelTitle } from "./PanelExtras";
+import * as st from "./state";
+import { boardLevel, boardOwnLevel, boardRaised, boardReasons, boardTables, hiddenUnder } from "./used";
+import { viewState } from "./views";
 
 export function BoardLevel() {
   const level = boardLevel.value;
@@ -56,5 +64,78 @@ export function BoardLevelRow({ value, onChange }: { value: string; onChange: (v
           onChange={(on) => change(level, new Set(on ? [...added, c.name] : [...added].filter((x) => x !== c.name)))}>{c.name}</Check>
       ))}
     </FieldRow>
+  );
+}
+
+/** 題の横の「秘密まで表示」（上限のあるダッシュボードだけ。除いたものがあるか・件数は言わない）。 */
+export function BoardLimit() {
+  const x = limit.value;
+  if (!x) return null;
+  return (
+    <span id="dashLimit" className={cn("shrink-0 rounded border px-1.5 py-0.5 text-[11px] leading-none whitespace-nowrap", x.problem ? "border-destructive text-destructive" : "text-muted-foreground")}
+      title={x.problem || `表示の上限: ${x.name}。上限を超えるデータは、このダッシュボードに出ない`}>
+      {x.problem ? "表示の上限を判定不可" : `${x.level}まで表示`}
+    </span>
+  );
+}
+
+/** 「設定…」の表示の上限の行（区分の設定がなく、上限も決めていなければ出ない）。 */
+export function BoardCapRow({ value, onChange }: { value: Cap | undefined; onChange: (v: Cap | undefined) => void }) {
+  const { levels, categories } = current.value;
+  if (!levels.length && !value) return null;
+  const now = value ? findLevel(current.value, value.level) : null;
+  const allowed = value?.categories ? new Set(categoriesOf(current.value, value.categories.join(",")).map((c) => c.name)) : null;
+  const allow = (name: string, on: boolean) => {
+    const next = categories.filter((c) => (c.name === name ? on : !allowed || allowed.has(c.name)));
+    onChange({ level: value!.level, ...(next.length < categories.length ? { categories: next.map(valueOf) } : {}) });
+  };
+  return (
+    <FieldRow label="表示の上限" note="上限を超えるデータを、集計・グラフ・地図・書き出しの前に 1 件ごとに除く。画面から除くだけで、アクセス制御ではない（ArcGIS の権限があれば、SQL の画面では見える）">
+      <NativeSelect size="sm" value={value ? (now ? valueOf(now) : value.level) : ""} aria-label="表示の上限" onChange={(e) => onChange(e.target.value ? { ...value, level: e.target.value } : undefined)}>
+        <NativeSelectOption value="">なし</NativeSelectOption>
+        {value && !now ? <NativeSelectOption value={value.level}>（設定ファイルにない区分: {value.level || "不明"}）</NativeSelectOption> : null}
+        {levels.map((x) => <NativeSelectOption key={x.name} value={valueOf(x)}>{x.name}まで</NativeSelectOption>)}
+      </NativeSelect>
+      {value && categories.length ? (
+        <div className="capKinds flex w-full flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="text-xs text-muted-foreground">出してよい情報の種類</span>
+          {categories.map((c) => <Check key={c.name} checked={!allowed || allowed.has(c.name)} className="text-xs" onChange={(on) => allow(c.name, on)}>{c.name}</Check>)}
+        </div>
+      ) : null}
+      {value ? <HiddenList cap={value} /> : null}
+    </FieldRow>
+  );
+}
+
+/** この上限で出なくなるもの（編集する人にだけ。1 件ごとの数は、このダッシュボードが読んだ行のうち）。 */
+function HiddenList({ cap }: { cap: Cap }) {
+  const x = limitOf(current.value, cap);
+  const parts = st.layout.value.panels.flatMap((p) => {
+    const state = p.kind === "input" ? inputState.value?.parts[p.input?.part ?? ""] : p.kind === "view" ? viewState.value?.parts[p.view?.part ?? ""] : undefined;
+    return hiddenUnder(x, p, state) ? [panelTitle(p) || KIND_LABEL[p.kind]] : [];
+  });
+  const tables = hiddenBy(x, boardTables.value);
+  return (
+    <div className="capHidden w-full space-y-1 rounded-md border bg-muted/40 px-2.5 py-2 text-xs">
+      {x.problem ? <p className="text-destructive">{x.problem}（どのデータも表示なし）</p> : (
+        <>
+          <p className="font-medium">この上限で出なくなるもの</p>
+          {!tables.length && !parts.length ? <p className="text-muted-foreground">なし（読んだデータはすべて上限の中）</p> : null}
+          {tables.length ? (
+            <ul className="space-y-1">
+              {tables.map((h) => (
+                <li key={h.name} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span title={h.name}>{h.title}</span>
+                  {h.level ? <LevelMark level={h.level} /> : null}
+                  <span className="ml-auto shrink-0 tabular-nums">{h.whole ? "表ごと" : `読んだ ${h.total.toLocaleString("ja-JP")} 件のうち ${h.over.toLocaleString("ja-JP")} 件`}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {parts.length ? <p>「表示なし」になるパネル: {parts.join("・")}</p> : null}
+        </>
+      )}
+      <p className="text-muted-foreground">件数は編集する人にだけ表示</p>
+    </div>
   );
 }

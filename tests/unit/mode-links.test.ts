@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ rows: {} as Record<string, Record<string, unknown>[]>, fail: "" }));
 vi.mock("../../src/core/data.js", () => ({ S: { cfg: null } })); // 画面を読まない（設定ファイルだけ使う）
 vi.mock("../../src/ui/sql/state", () => ({
-  tables: { peek: () => Object.keys(state.rows).map((name, i) => ({ name, kind: name, at: "", url: `https://example.com/arcgis/rest/services/M/FeatureServer/${i}` })) },
+  tables: { peek: () => Object.keys(state.rows).map((name, i) => ({ name, kind: name, at: "", roles: {}, url: `https://example.com/arcgis/rest/services/M/FeatureServer/${i}` })) },
   forgetTables: () => undefined,
   query: async (_: string, text: string) => {
     const name = text.replace(/^SELECT \* FROM /, "").replace(/"/g, "");

@@ -9,25 +9,28 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { InlineField, Note } from "@/components/app";
 import { aoiTree, itemOfKey, itemText, keyOfItem } from "../../dash/aoi-book";
-import { aoiState, finder, loadAois, own } from "../../dash/aoi-setup";
+import { aoiState, choices, finder, loadAois, own } from "../../dash/aoi-setup";
 import * as masters from "../../dash/masters";
 import { Tree } from "../../dash/TreeSelector";
-import { isWkt, listText, splitAoi } from "../../sql/aoi";
+import { isWkt, listText, namedAoi, splitAoi } from "../../sql/aoi";
 import { aoiSql } from "../../sql/builder";
 import { AoiMap } from "./AoiMap";
 import { type AoiCall, addToWhere, aoiCallAt, insertAt, shapeOf } from "./insert";
 
+/** 名前を引く（読むまで null）。 */
+const named = (item: string) => (finder.value ? namedAoi(item, choices.value.over) : null);
+
 /** 並びの形（地図に重ねる）。 */
 const shapesOf = (items: string[]): string[] => items.flatMap((x) => {
   if (isWkt(x)) return [x];
-  const hit = finder.value?.(x);
+  const hit = named(x);
   return hit && typeof hit !== "string" ? hit.wkts : [];
 });
 
 /** 選んだ AOI の 1 つ（見つからない名前は赤く。描いた形は押すと地図で直す）。 */
 function Chip({ item, remove, edit }: { item: string; remove: () => void; edit?: () => void }) {
-  const text = itemText(masters.areas.value, own.value.places, item);
-  const hit = isWkt(item) ? null : finder.value?.(item);
+  const text = itemText(choices.value.book, choices.value.places, item);
+  const hit = isWkt(item) ? null : named(item);
   const bad = typeof hit === "string" ? `見つからない${hit ? `（${hit}）` : ""}` : hit && !hit.wkts.length ? "形なし" : "";
   const label = <>{text.name}{text.kind ? <span className="text-muted-foreground">{text.kind}</span> : null}</>;
   return (
@@ -47,9 +50,9 @@ function Chips({ items, set, edit }: { items: string[]; set: (items: string[]) =
 /** 関心地域・リスト・個人の木と「地図で描く」。 */
 function AoiList({ items, set, draw }: { items: string[]; set: (items: string[]) => void; draw: () => void }) {
   useEffect(() => { void loadAois(); }, []);
-  const book = masters.areas.value;
-  const mine = own.value;
-  const nodes = useMemo(() => aoiTree(book, mine.places), [book, mine]);
+  const { book, places } = choices.value;
+  const mine = { places, why: own.value.why };
+  const nodes = useMemo(() => aoiTree(book, places), [book, places]);
   const keys = items.map((x) => keyOfItem(book, mine.places, x)).filter(Boolean);
   const pick = (next: string[]) => {
     // 木にないもの（描いた形・カテゴリーなど）はそのまま、外した鍵のものは除き、足した鍵を後ろに

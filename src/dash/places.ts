@@ -554,7 +554,8 @@ export function teamText(key: string, book: TeamBook | null): string {
 // ---- イベント ------------------------------------------------------------------------------------------------
 
 export interface EventRow { id: string; name: string; kind: string; status: string; start: number | null; end: number | null; note: string; shape: string }
-export interface EventLink { event: string; type: string; item: string }
+/** said: 紐付けに付いた機密区分の文（なしは表の区分）。 */
+export interface EventLink { event: string; type: string; item: string; said?: string }
 export interface EventBook { events: EventRow[]; links: EventLink[] }
 
 /** イベントで絞る見方: 紐付けた項目・期間と範囲・どちらか。 */

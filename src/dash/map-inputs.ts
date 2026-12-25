@@ -8,7 +8,7 @@ import { imagesIn } from "../map/point-icon";
 import { autoLayer, type LayerSpec } from "../map/spec";
 import { cellText } from "../sql/csv";
 import { parameters } from "../sql/text";
-import * as ms from "../ui/map/state";
+import { areaShapes, loadAreas } from "./areas";
 import { tables, type Answer } from "../ui/sql/state";
 import { type MapLayer, type Panel, layerPanel } from "./model";
 import type { MapInput } from "./panel-map";
@@ -117,10 +117,10 @@ export function useMapInputs(p: Panel, a: Answer, r?: st.PanelResult) {
   const drawn = useIconImages([specs, ...layerSpecs].flatMap((x) => (Array.isArray(x) ? imagesIn(x) : [])));
   const areaOf = (x: LayerSpec[] | string | null) => Array.isArray(x) && x.some((s) => s.place.kind === "area" || s.place2?.kind === "area");
   const needsAreas = areaOf(specs) || layerSpecs.some(areaOf);
-  const areas = ms.areaShapes.value;
+  const areas = areaShapes.value;
   // 表の一覧を読み終える前に開いたとき（共有のリンク）・読み直したときにも、地域の形を読み直す
   const tableCount = tables.value.length;
-  useEffect(() => { if (needsAreas && !areas) void ms.loadAreas(); }, [needsAreas, areas, tableCount, a]);
+  useEffect(() => { if (needsAreas && !areas) void loadAreas(); }, [needsAreas, areas, tableCount, a]);
   const items = useMemo(() => (p.script.trim() && a.rows.length <= MAP_STYLE_ROWS ? rowObjects(a.columns, a.rows) : null), [a, p.script]);
   const { looks: scripted, error } = useLooks(p.script, items);
   // 色のルールは記録の色に（式の見た目が勝つ）

@@ -1,15 +1,17 @@
 // AOI の名前（IN_AOI・「AOI を選択」）のもとを読む: 共有の関心地域・リスト（基礎情報 masters.ts と同じ読み方）と、個人の関心地域・地点
-// （MIKAGE から開いていれば MIKAGE の入力の窓口の一覧、なければ表の自分の行。どちらも読むだけ）。main.ts が 1 度読む。
-import { signal } from "@preact/signals-react";
+// （読むのは表示の上限（core/limit.ts）によらず、使うときに除く: SQL の画面でも使うため。MIKAGE から開いていれば MIKAGE の入力の窓口の一覧、なければ表の自分の行。どちらも読むだけ）。main.ts が 1 度読む。
+import { computed, signal } from "@preact/signals-react";
+import { type Limit, limit, nameOver } from "../core/limit";
 import { mikage } from "../core/mikage";
 import { type AoiFinder, setAoiFinder, setAoiLoader } from "../sql/aoi";
 import { esriWkt } from "../sql/esri-read";
 import { quoteName, sqlQuote } from "../sql/text";
 import * as sql from "../ui/sql/state";
-import { type OwnPlace, aoiFinder } from "./aoi-book";
+import { currentView } from "../ui/views";
+import { type OwnPlace, aoiFinder, tableOfOwn } from "./aoi-book";
 import { inputCall, written } from "./input-api";
 import * as masters from "./masters";
-import { me } from "./places";
+import { type AreaBook, me } from "./places";
 
 /** 個人の関心地域・地点（自分のもの）と、読めなかった理由。 */
 export const own = signal<{ places: OwnPlace[]; why: string }>({ places: [], why: "" });
@@ -36,7 +38,7 @@ async function ownOfTable(kind: "TBL_INTEREST_AREA" | "TBL_INTEREST_POINT", user
   if (!t) return null;
   const owner = quoteName(t.col("owner"));
   const mine = users.map((u) => `${owner} LIKE ${sqlQuote(u.replace(/[\\%_]/g, "\\$&"))} ESCAPE '\\'`).join(" OR ");
-  const a = await sql.query("sql", `SELECT ${quoteName(t.col("id"))}, ${quoteName(t.col("name"))}, SHAPE FROM ${quoteName(t.name)} WHERE ${mine}`, {}, { force: true });
+  const a = await sql.query("sql", `SELECT ${quoteName(t.col("id"))}, ${quoteName(t.col("name"))}, SHAPE FROM ${quoteName(t.name)} WHERE ${mine}`, {}, { force: true, over: null });
   return a.rows.map((r) => ({ id: String(r[0] ?? ""), name: String(r[1] ?? "").trim(), kind: kind === "TBL_INTEREST_POINT" ? "point" as const : "area" as const, wkt: String(r[2] ?? "") }));
 }
 
@@ -61,11 +63,17 @@ async function readOwn(): Promise<{ places: OwnPlace[]; why: string }> {
   }
 }
 
+/** 「AOI を選択」に出すもの（ダッシュボードの画面では、表示の上限を超える表のものを除く）。 */
+export const choices = computed<{ book: AreaBook | null; places: OwnPlace[]; over: Limit | null }>(() => {
+  const over = currentView.value === "dashboard" ? limit.value : null;
+  return { book: over ? masters.areas.value : masters.allAreas.value, places: over ? own.value.places.filter((p) => !nameOver(over, tableOfOwn(p))) : own.value.places, over };
+});
+
 /** 名前の引き方を、今読んであるものに。 */
 function refresh(): void {
   const i = masters.info.peek().area;
-  finder.value = aoiFinder(masters.areas.peek(), own.peek().places, {
-    ...(masters.areas.peek() ? {} : { shared: i.state === "error" ? `関心地域の読み込みに失敗: ${i.error}` : i.note ?? "" }), own: own.peek().why,
+  finder.value = aoiFinder(masters.allAreas.peek(), own.peek().places, {
+    ...(masters.allAreas.peek() ? {} : { shared: i.state === "error" ? `関心地域の読み込みに失敗: ${i.error}` : i.note ?? "" }), own: own.peek().why,
   });
   setAoiFinder(finder.peek());
 }
@@ -104,6 +112,6 @@ written.subscribe((w) => {
   if (w.at !== seen) forget();
   seen = w.at;
 });
-masters.areas.subscribe((book) => {
+masters.allAreas.subscribe((book) => {
   if (book && at > 0) refresh();
 });

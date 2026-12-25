@@ -1,12 +1,13 @@
 // MIKAGE の見せ方の部品のパネル: 衛星の状況（衛星ごとの稼働・制限あり・撮像停止と直近の画像の数）と、画像のカード（新着画像と同じカード）。
 import { useEffect, useMemo, useRef, useState } from "react";
-import { signal } from "@preact/signals-react";
+import { effect, signal } from "@preact/signals-react";
 import { CheckIcon, MapPinIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Note, Notice } from "@/components/app";
 import { status } from "../core/esri.js";
+import { limit, nameOver, overText, sentCap, tableOver } from "../core/limit";
 import { mikage } from "../core/mikage";
 import { nameKey } from "../sql/text";
 import { valueText } from "../core/zone";
@@ -35,34 +36,39 @@ const text = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 
 /** 直近の画像の数を読み直す間隔（ミリ秒）。 */
 const SHOTS_MS = 10 * 60_000;
-/** センサーの名前（名前を比べる形）ごとの直近の画像の数。null は読んでいない・画像カタログなし。 */
-const shots = signal<{ counts: Map<string, Shots>; at: number; note: string } | null>(null);
-let shotsJob: Promise<void> | null = null;
+/** センサーの名前（名前を比べる形）ごとの直近の画像の数。null は読んでいない・画像カタログなし。cap: 数えたときの表示の上限。 */
+const shots = signal<{ counts: Map<string, Shots>; at: number; note: string; cap: string } | null>(null);
+let shotsJob: { cap: string; done: Promise<void> } | null = null;
 
-/** 画像カタログ（すべて）の直近 30 日の画像を読んで数える（読んでいる最中ならその終わりを待つ）。 */
+/** 画像カタログ（すべて）の直近 30 日の画像を読んで数える（読んでいる最中ならその終わりを待つ。表示の上限が違えば数え直す）。 */
 function loadShots(force = false): Promise<void> {
   const had = shots.peek();
-  if (shotsJob) return shotsJob;
-  if (!force && had && Date.now() - had.at < SHOTS_MS) return Promise.resolve();
+  const over = limit.peek();
+  const cap = over?.key ?? "";
+  if (shotsJob?.cap === cap) return shotsJob.done;
+  if (!force && had?.cap === cap && Date.now() - had.at < SHOTS_MS) return Promise.resolve();
   const r = st.resolver();
-  const texts = catalogTables().map((t) => shotsSql(r, t.name)).filter((x): x is string => Boolean(x));
+  const catalogs = catalogTables();
+  const texts = catalogs.filter((t) => !over || !tableOver(over, t)).map((t) => shotsSql(r, t.name)).filter((x): x is string => Boolean(x));
   if (!texts.length) {
-    shots.value = { counts: new Map(), at: Date.now(), note: "画像カタログなし" };
+    shots.value = { counts: new Map(), at: Date.now(), note: over && catalogs.length ? `画像の数: ${overText(over)}` : "画像カタログなし", cap };
     return Promise.resolve();
   }
-  shotsJob = (async () => {
+  const job = { cap, done: Promise.resolve() };
+  job.done = (async () => {
     const rows: unknown[][] = [];
     const failed: string[] = [];
     for (const t of texts) {
       try {
-        pushAll(rows, (await sql.query("sql", t, {})).rows as unknown[][]);
+        pushAll(rows, (await sql.query("sql", t, {}, { over })).rows as unknown[][]);
       } catch (e) {
         failed.push((e as Error).message);
       }
     }
-    shots.value = { counts: tally(rows), at: Date.now(), note: failed.length ? `画像の数の一部を取得不可（${failed[0]}）` : "" };
-  })().finally(() => { shotsJob = null; });
-  return shotsJob;
+    if (shotsJob === job) shots.value = { counts: tally(rows), at: Date.now(), note: failed.length ? `画像の数の一部を取得不可（${failed[0]}）` : "", cap };
+  })().finally(() => { if (shotsJob === job) shotsJob = null; });
+  shotsJob = job;
+  return job.done;
 }
 
 interface SatLine {
@@ -112,7 +118,7 @@ export function SatStatusBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelRe
     const t = window.setInterval(() => { if (!document.hidden) void loadShots(); }, SHOTS_MS);
     return () => window.clearInterval(t);
   }, []);
-  const counts = shots.value;
+  const counts = shots.value?.cap === (limit.value?.key ?? "") ? shots.value : null;
   const sat = masters.satellites.value;
   const namesOf = (name: string) => [name, ...(sat?.aliases ?? []).filter((x) => nameKey(x.name) === nameKey(name)).flatMap((x) => splitList(x.alias))];
   const marked = r?.marked;
@@ -249,6 +255,16 @@ const marks = signal<Map<string, Mark>>(new Map());
 const asking = new Set<string>();
 const marking = signal<Set<string>>(new Set());
 const markNotes = signal<string[]>([]);
+/** 表示の上限が変わったら、数を聞き直す（表ごと上限を超えるものは出さない）。 */
+let markedCap = "";
+effect(() => {
+  const cap = sentCap(limit.value);
+  if (cap === markedCap) return;
+  markedCap = cap;
+  asking.clear();
+  marks.value = new Map();
+  markNotes.value = [];
+});
 
 /**
  * まだ渡していない画像を MIKAGE に渡し（サムネイル・開くの前に要る）、判読済み・評価・観測記録の数を聞く。
@@ -258,16 +274,20 @@ async function markCards(cards: CardRow[], again = false): Promise<void> {
   const fresh = cards.filter((c) => (again || !marks.peek().has(c.key)) && !asking.has(c.key));
   if (!fresh.length) return;
   for (const c of fresh) asking.add(c.key);
+  const over = limit.peek();
+  const cap = sentCap(over);
+  const hides = (table: string) => over !== null && nameOver(over, table);
   try {
-    const m = await api.feedMarks(fresh.map((c) => c.found));
+    const m = await api.feedMarks(fresh.map((c) => c.found), cap);
+    if (cap !== markedCap) return;
     const next = new Map(marks.peek());
     for (const c of fresh) {
       const id = c.found.id;
       next.set(c.key, {
-        markable: m.done !== null && Boolean(id),
-        done: m.done !== null && id in m.done ? m.done[id] || 0 : null,
-        review: m.reviews === null ? null : m.reviews[id] ?? null,
-        records: m.records === null ? null : m.records[id] ?? 0,
+        markable: m.done !== null && Boolean(id) && !hides("TBL_IMAGE_DONE"),
+        done: m.done !== null && id in m.done && !hides("TBL_IMAGE_DONE") ? m.done[id] || 0 : null,
+        review: m.reviews === null || hides("TBL_IMAGE_REVIEW") ? null : m.reviews[id] ?? null,
+        records: m.records === null || hides("TBL_OBSERVATION") ? null : m.records[id] ?? 0,
       });
     }
     marks.value = next;
@@ -275,7 +295,7 @@ async function markCards(cards: CardRow[], again = false): Promise<void> {
   } catch (e) {
     status((e as Error).message, "bad");
   } finally {
-    for (const c of fresh) asking.delete(c.key);
+    if (cap === markedCap) for (const c of fresh) asking.delete(c.key);
   }
 }
 

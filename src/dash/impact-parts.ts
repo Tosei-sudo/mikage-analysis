@@ -13,7 +13,7 @@ const PLAN = [...REQUESTS, "TBL_REQUEST_HISTORY", "TBL_REQUEST_SHOT", "TBL_IMAGI
 const CLASSES = ["TBL_TAXONOMY", "TBL_TAXONOMY_MEMBER"];
 
 /** 参考情報・イベントに紐付けるもの。 */
-const LINKED = ["TBL_IMAGE_CATALOG", "TBL_OBSERVATION", "TBL_IMAGING_REQUEST", "TBL_BUILDING"];
+export const LINKED = ["TBL_IMAGE_CATALOG", "TBL_OBSERVATION", "TBL_IMAGING_REQUEST", "TBL_BUILDING"];
 
 /** 入力の部品（dash/inputs.ts の INPUT_PARTS の id）→ 読む・書く表。 */
 export const INPUT_TABLES: Record<string, string[]> = {

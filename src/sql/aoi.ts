@@ -6,12 +6,13 @@
 // ArcGIS からは AOI のまわりだけを読む: 読み込み計画（plan.ts）が、AOI を囲む四角の印 MIKAGE_AOI('西 南 東 北, …') を送る条件に入れ、
 // 問うところ（located）で query の geometry に変える。四角は少し広く（多めに読んで、ページの SQLite で確かめる）。DOM なし。
 import { KM_LAT, KM_LON, type Shape, parseShape, shapeOf, shapesDistanceKm, shapesIntersect } from "./geo";
+import { type Limit, askingLimit, nameOver, overText } from "../core/limit";
 import { type Tok, is, tokens } from "./text";
 
 type Box = [west: number, south: number, east: number, north: number];
 
-/** AOI の 1 つ: 名前と形（WKT。上位の地域は下の地域の形も）。 */
-export interface AoiHit { label: string; wkts: string[] }
+/** AOI の 1 つ: 名前と形（WKT。上位の地域は下の地域の形も）。from: もとの表（表示の上限を超える表の名前は使えない）。 */
+export interface AoiHit { label: string; wkts: string[]; from?: string }
 /** 並びの 1 つ → AOI（見つからなければ、その理由の文字）。 */
 export type AoiFinder = (item: string) => AoiHit | string;
 
@@ -77,21 +78,27 @@ function around(s: Shape, km: number, lat: number): Box {
   return [s.box[0] - dx, s.box[1] - dy, s.box[2] + dx, s.box[3] + dy];
 }
 
+/** 名前を引く（問いの表示の上限を超える表のものは、その理由）。 */
+export function namedAoi(item: string, over: Limit | null = askingLimit()): AoiHit | string {
+  const hit = finder ? finder(item) : "関心地域を読み込めず";
+  return over && typeof hit !== "string" && hit.from && nameOver(over, hit.from) ? overText(over) : hit;
+}
+
 function found(item: string): AoiHit {
   if (isWkt(item)) return { label: "描いた形", wkts: [item] };
-  const hit = finder ? finder(item) : "関心地域を読み込めず";
+  const hit = namedAoi(item);
   if (typeof hit === "string") throw new Error(`AOI が見つからない: ${item}${hit ? `（${hit}）` : ""}`);
   return hit;
 }
 
 /** AOI の並び → 形。見つからない名前・形のない AOI があれば Error（黙って 0 件にしない）。 */
 export function aoiOf(list: string, km = 0): Aoi {
-  const key = `${km}\n${list}`;
+  const key = `${askingLimit()?.key ?? ""}\n${km}\n${list}`;
   const had = kept.get(key);
   if (had) return had;
   const items = splitAoi(list);
   // 「,」や「、」の入った名前: 並び全体で 1 つの名前
-  const whole = items.length > 1 && !isWkt(list.trim()) && finder ? finder(list.trim()) : "";
+  const whole = items.length > 1 && !isWkt(list.trim()) && finder ? namedAoi(list.trim()) : "";
   const hits = typeof whole === "string" ? items.map((x) => [x, found(x)] as const) : [[list.trim(), whole] as const];
   const targets: Target[] = [];
   for (const [item, hit] of hits) {

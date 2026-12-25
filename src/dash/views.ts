@@ -13,7 +13,8 @@
 //   見え方（opts）は部品が自分で読む（model.ts は JSON として大きさだけ確かめる）。既存の地図の描き方・グラフの形に
 //   足すほうが自然なもの（地図に重ねる絵・新しいグラフ）は、ここではなくそちらに足す。
 // DOM なし（単体テストが読む）。
-import { signal } from "@preact/signals-react";
+import { effect, signal } from "@preact/signals-react";
+import { limit, sentCap } from "../core/limit";
 import { windowFetch, windowJson } from "../core/mikage";
 import { imageTarget, obsTarget, type InputTarget, requestTarget } from "./inputs";
 
@@ -95,6 +96,8 @@ export interface ViewPartState {
   label: string;
   ok: boolean;
   why: string;
+  /** 表示の上限を超えるものを 1 件ごとに除けるか（除けない部品は、上限のある頼みを断る）。 */
+  capped?: boolean;
   [key: string]: unknown;
 }
 
@@ -131,19 +134,36 @@ export async function viewBlob(part: string, path: string, query: ViewQuery = {}
 export const viewState = signal<ViewState | null>(null);
 export const viewStateError = signal("");
 let asking: Promise<void> | null = null;
+let round = 0;
 
 export function loadViewState(force = false): Promise<void> {
   if (asking && !force) return asking;
   if (viewState.peek() && !force) return Promise.resolve();
+  const mine = ++round;
   asking = (async () => {
     try {
-      viewState.value = await windowJson<ViewState>(`${BASE}state`, undefined, fail);
+      const cap = sentCap(limit.peek());
+      const got = await windowJson<ViewState>(`${BASE}state${cap ? `?cap=${encodeURIComponent(cap)}` : ""}`, undefined, fail);
+      if (mine !== round) return;
+      viewState.value = got;
       viewStateError.value = "";
     } catch (e) {
-      viewStateError.value = (e as Error).message;
+      if (mine === round) viewStateError.value = (e as Error).message;
     } finally {
-      asking = null;
+      if (mine === round) asking = null;
     }
   })();
   return asking;
 }
+
+// 表示の上限が変わったら、前の上限で聞いた様子は使わない（出ている部品のパネルが聞き直す）
+let askedCap = "";
+effect(() => {
+  const cap = sentCap(limit.value);
+  if (cap === askedCap) return;
+  askedCap = cap;
+  round++;
+  asking = null;
+  viewState.value = null;
+  viewStateError.value = "";
+});

@@ -7,6 +7,7 @@
 // - 残るパネルが使うデータ・指標は、片方が消していても残す（パネルが読めなくならないように）。
 //
 // 保存の流れは together.ts、窓は MergeDialog.tsx。
+import { type Cap, capName } from "../core/limit";
 import { referenced } from "../sql/text";
 import { CHART_KINDS } from "../ui/sql/chart-model";
 import { type AlertRule, ALERT_LEVELS, MAX_ALERTS } from "./alerts";
@@ -82,7 +83,7 @@ const SETTINGS: Record<string, [string, ((v: never) => string)?]> = {
   theme: ["明るさ", (v: string) => labelIn(THEMES, v)],
   use: ["使い方", (v: string) => labelIn(DASH_USES, v)],
   splash: ["開いたときの案内", (v: string) => v],
-  level: ["機密区分", (v: string) => v],
+  level: ["機密区分", (v: string) => v], cap: ["表示の上限", (v: Cap) => capName(v)],
   size: ["画面の大きさ"], look: ["画面全体の見た目"], timebar: ["時刻の帯"], sky: ["天気アイコンの段"],
 };
 /** 中の 1 つずつを別の設定とみるもの（横幅と段の高さ、背景と文字の大きさ）。 */

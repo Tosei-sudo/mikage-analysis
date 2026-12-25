@@ -5,6 +5,7 @@ import type { LayerSpec } from "../map/spec";
 import type { NoteChart, NoteEntry } from "../notes/note";
 import type { ChartKind } from "../ui/sql/chart-model";
 import { parseNote, NOTE_FORMAT, NOTE_VERSION } from "../notes/note";
+import { type Cap, capOf } from "../core/limit";
 import { parameters, quoteName } from "../sql/text";
 import { satelliteCountSql } from "../sql/keys";
 import { type DataLink, isDataName } from "./link";
@@ -31,6 +32,11 @@ import type { DashRole, Member } from "./sharing";
 import type { Asked, Draft, Publishing } from "./review";
 
 export const DASH_FORMAT = "mikage-dashboard";
+/**
+ * 表示の上限（cap）のある構成の format。上限を知らない前の版のページは、新しい version の構成も注意を出すだけで開いてしまうので、
+ * 名前を変えて開けないようにする（MIKAGE の core/dashboards.py もこの 2 つを受け取る）。
+ */
+export const CAPPED_FORMAT = "mikage-dashboard-capped";
 export const DASH_VERSION = 1;
 /** 格子の列の数。 */
 export const COLS = 12;
@@ -524,7 +530,7 @@ export interface Param {
 }
 
 export interface Layout {
-  format: typeof DASH_FORMAT;
+  format: typeof DASH_FORMAT | typeof CAPPED_FORMAT;
   version: number;
   /** 自動更新（分。0 は止める）。 */
   refresh: number;
@@ -562,6 +568,8 @@ export interface Layout {
   sky?: SkyStep[];
   /** 作成者が上げた機密区分（レベル//情報の種類,情報の種類。使う表の区分に重ねる。dash/used.ts）。 */
   level?: string;
+  /** 表示の上限（超えるデータを除く。core/limit.ts）。 */
+  cap?: Cap;
 }
 /** 1 つのダッシュボードの Web マップの上限。 */
 export const MAX_WEB_MAPS = 8;
@@ -979,10 +987,12 @@ export function dataOf(v: unknown): DataDef | null {
 
 /** LAYOUT の値 → 決め方（読めないところは落とし、problems に）。 */
 export function parseLayout(v: unknown, problems: string[] = []): Layout {
-  if (!isObj(v) || v.format !== DASH_FORMAT) {
+  if (!isObj(v) || (v.format !== DASH_FORMAT && v.format !== CAPPED_FORMAT)) {
     problems.push("ダッシュボードの構成以外（format が mikage-dashboard 以外）");
     return newLayout();
   }
+  // 上限の format なのに上限がない（手で直したなど）: 上限なしとは読まない（判定できない上限 = どの行も出さない）
+  const cap = capOf(v.cap ?? (v.format === CAPPED_FORMAT ? {} : undefined));
   if (typeof v.version === "number" && v.version > DASH_VERSION) problems.push(`新しい版の構成（version ${v.version}）。このツールを更新`);
   const panels: Panel[] = [];
   const ids = new Set<string>();
@@ -1027,10 +1037,10 @@ export function parseLayout(v: unknown, problems: string[] = []): Layout {
   const sky = skyStepsOf(v.sky);
   const level = str(v.level, "", 400).trim();
   return {
-    format: DASH_FORMAT, version: DASH_VERSION, refresh, height, ...(size ? { size } : {}), ...(look ? { look } : {}), params, data, links, panels: compact(fixStacks(panels)), ...(theme ? { theme } : {}), ...(splash.trim() ? { splash } : {}),
+    format: cap ? CAPPED_FORMAT : DASH_FORMAT, version: DASH_VERSION, refresh, height, ...(size ? { size } : {}), ...(look ? { look } : {}), params, data, links, panels: compact(fixStacks(panels)), ...(theme ? { theme } : {}), ...(splash.trim() ? { splash } : {}),
     ...(period ? { period } : {}), ...(bookmarks.length ? { bookmarks } : {}),
     ...(metrics.length ? { metrics } : {}), ...(alerts.length ? { alerts } : {}), ...(timebar ? { timebar } : {}), ...(use ? { use } : {}),
-    ...(webMaps.length ? { webMaps } : {}), ...(sky ? { sky } : {}), ...(level ? { level } : {}),
+    ...(webMaps.length ? { webMaps } : {}), ...(sky ? { sky } : {}), ...(level ? { level } : {}), ...(cap ? { cap } : {}),
   };
 }
 
@@ -1439,14 +1449,14 @@ export function portOf(config: unknown): number {
 /** 保存する JSON の値（MIKAGE に送る）。 */
 export function layoutValue(l: Layout): Layout {
   return {
-    format: DASH_FORMAT, version: DASH_VERSION, refresh: l.refresh, height: l.height, ...(boardSizeOf(l.size) ? { size: boardSizeOf(l.size) } : {}), ...(lookOf(l.look, true) ? { look: lookOf(l.look, true) } : {}), params: l.params, data: l.data, links: l.links, panels: compact(fixStacks(l.panels)),
+    format: l.cap ? CAPPED_FORMAT : DASH_FORMAT, version: DASH_VERSION, refresh: l.refresh, height: l.height, ...(boardSizeOf(l.size) ? { size: boardSizeOf(l.size) } : {}), ...(lookOf(l.look, true) ? { look: lookOf(l.look, true) } : {}), params: l.params, data: l.data, links: l.links, panels: compact(fixStacks(l.panels)),
     ...(l.theme ? { theme: l.theme } : {}), ...(l.splash?.trim() ? { splash: l.splash } : {}),
     ...(l.period ? { period: l.period } : {}), ...(l.bookmarks?.length ? { bookmarks: l.bookmarks } : {}),
     ...(l.metrics?.length ? { metrics: l.metrics } : {}),
     ...(l.alerts?.length ? { alerts: l.alerts.filter((a) => l.panels.some((p) => p.id === a.panel)) } : {}),
     ...(l.timebar ? { timebar: l.timebar } : {}), ...(l.use ? { use: l.use } : {}),
     ...(l.webMaps?.length ? { webMaps: l.webMaps } : {}), ...(skyStepsOf(l.sky) ? { sky: skyStepsOf(l.sky) } : {}),
-    ...(l.level ? { level: l.level } : {}),
+    ...(l.level ? { level: l.level } : {}), ...(l.cap ? { cap: l.cap } : {}),
   };
 }
 

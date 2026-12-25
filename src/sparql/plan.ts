@@ -1,5 +1,7 @@
 // SPARQL の読み込み計画: 問いに出てくる名前から読む表と列を決め、件数を聞き、読む。読み方（Esri への問い合わせ・キャッシュ・
 // 同じサーバーへは 4 つずつ）は SQL と同じ（sql/esri-read.ts の readEsri）。
+import { rowLevelColumns } from "../core/classification";
+import { type Limit, sift, tableOver } from "../core/limit";
 import * as cache from "../sql/cache";
 import { AnalysisError } from "../sql/engine";
 import { type Client, type LayerInfo, type Table, esriColumns, readEsri } from "../sql/esri-read";
@@ -18,6 +20,8 @@ export interface SparqlRead {
   count: number | null;
   /** 足した読み込み条件（ダッシュボード: 画像カタログの直近 90 日）。 */
   condition?: string;
+  /** どの行も表示の上限を超えるので、読まない（0 行とする）。 */
+  over?: boolean;
 }
 
 /** 読む表を決め、レイヤーの情報と件数を聞く（表のデータは読まない）。 */
@@ -25,6 +29,8 @@ export async function prepareSparql(client: Client, a: Analysis, tables: Table[]
   conditions?: Record<string, string>; cacheMinutes?: number;
   /** 表ごとに足す読み込み条件（"" は足さない）。 */
   narrow?: (t: Table, info: LayerInfo) => string;
+  /** 表示の上限（ダッシュボード）。どの行も超える表は読まない。 */
+  over?: Limit | null;
 } = {}): Promise<SparqlRead[]> {
   const conditions = opt.conditions ?? {};
   const minutes = opt.cacheMinutes ?? 0;
@@ -40,6 +46,7 @@ export async function prepareSparql(client: Client, a: Analysis, tables: Table[]
   const columnsOf = (t: Table) => known.get(t) ?? (t.columns.length ? t.columns.map((c) => c.name) : Object.values(t.roles));
   const chosen = picks(a, tables, columnsOf);
   return Promise.all(chosen.map(async (pick): Promise<SparqlRead> => {
+    if (opt.over && tableOver(opt.over, pick.table)) return { pick, info: null, problem: "", count: 0, over: true };
     let info: LayerInfo | null = null;
     let problem = "";
     let count: number | null = null;
@@ -105,20 +112,28 @@ export async function readSparql(client: Client, reads: SparqlRead[], opt: {
   conditions?: Record<string, string>; limit: number; cancelled?: () => boolean; cacheMinutes?: number; progress?: (t: Table) => void;
   /** 表ごとに、問いに出なくても読む列（1 件ごとの機密区分と情報の種類）。 */
   also?: (t: Table) => string[];
-}): Promise<{ tables: RdfTable[]; notes: [string, number, string][] }> {
-  const out: RdfTable[] = [];
+  /** 表示の上限（ダッシュボード）。超える行は、読んですぐ除く。 */
+  over?: Limit | null;
+}): Promise<{ tables: (RdfTable & { dropped?: string[] })[]; notes: [string, number, string][] }> {
+  const out: (RdfTable & { dropped?: string[] })[] = [];
   const notes: [string, number, string][] = [];
   await Promise.all(reads.map(async (r) => {
     const t = r.pick.table;
+    if (r.over) {
+      out.push({ table: t, columns: [], rows: [], dates: new Set() });
+      notes.push([t.name, 0, ""]);
+      return;
+    }
     if (!r.info) throw new AnalysisError(`${t.name} のレイヤーの情報を読めない: ${r.problem}`);
     opt.progress?.(t);
     const got: string[] = [];
-    const fields = r.pick.fields ? new Set([...r.pick.fields, ...(opt.also?.(t) ?? [])].map(fold)) : null;
-    const { columns, rows } = await readEsri(client, t, r.condition ?? opt.conditions?.[t.name] ?? "", {
+    const fields = r.pick.fields ? new Set([...r.pick.fields, ...(opt.also?.(t) ?? []), ...(opt.over ? rowLevelColumns(t) : [])].map(fold)) : null;
+    const { columns, rows: all } = await readEsri(client, t, r.condition ?? opt.conditions?.[t.name] ?? "", {
       fields, limit: opt.limit, cancelled: opt.cancelled, cacheMinutes: opt.cacheMinutes ?? 0, notes: got,
     });
     const dates = new Set(r.info.fields.filter((f) => String(f.type ?? "").toLowerCase() === "esrifieldtypedate").map((f) => f.name as string));
-    out.push({ table: t, columns, rows, dates });
+    const { rows, dropped } = opt.over ? sift(opt.over, t, columns, all) : { rows: all, dropped: [] };
+    out.push({ table: t, columns, rows, dates, dropped });
     const ages = got.filter((n) => n.startsWith("cache:")).map((n) => Number(n.split(":")[1]));
     const parts = got.includes("work") ? ["作業データから"] : [...(columns.length < t.columns.length ? [`サーバーで絞り込み: 列 ${columns.length}/${t.columns.length}`] : []),
       ...(ages.length ? [got.includes("read") ? "一部キャッシュ" : `キャッシュ（${ago(Math.max(...ages))}）`] : [])];

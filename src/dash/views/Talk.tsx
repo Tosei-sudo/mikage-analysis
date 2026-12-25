@@ -3,7 +3,7 @@
 // words.ts の pickShown）。答えは「パネルとして残す」で、このダッシュボードのパネルに（言葉で作ったパネルと同じもの）。
 // 1 問ずつ（前の答えは引き継がない）。やりとりはこのページのメモリだけ（閉じると消える。ブラウザにもダッシュボードにも残さない）。
 import { useEffect, useMemo, useRef, useState } from "react";
-import { signal } from "@preact/signals-react";
+import { effect, signal } from "@preact/signals-react";
 import { SendHorizontalIcon } from "lucide-react";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Note, Notice } from "@/components/app";
 import { status } from "../../core/esri.js";
+import { limit, sentCap } from "../../core/limit";
 import { mikage } from "../../core/mikage";
 import { cellText } from "../../sql/csv";
 import { chartFromNote } from "../../notes/note";
@@ -56,6 +57,15 @@ interface Turn {
 const talks = signal<Record<string, Turn[]>>({});
 const asking = new Map<string, AbortController>();
 let serial = 0;
+// 表示の上限が変わったら、前の上限で読んだ答えは残さない
+let askedCap = "";
+effect(() => {
+  const cap = sentCap(limit.value);
+  if (cap === askedCap) return;
+  askedCap = cap;
+  for (const ac of asking.values()) ac.abort();
+  talks.value = {};
+});
 
 function patch(panel: string, n: number, change: Partial<Turn>): void {
   const all = talks.peek();

@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { esri } from "../../core/esri.js";
+import { levelOfValue, levelTable, rowValue } from "../../core/classification";
+import { limit, tableOver } from "../../core/limit";
 import { store } from "../../core/util.js";
 import { clockText, dayText } from "../../core/zone";
 import * as sql from "../../ui/sql/state";
@@ -31,11 +33,12 @@ const DAY = 86_400_000;
 export function NoticesView({ p, opts, wall }: ViewProps) {
   const o = noticeOpts(opts);
   const list = sql.tables.value;
+  const over = limit.value;
   const sources = useMemo(() => list.flatMap((t) => {
-    const kind = noticeKindOf(t.kind);
+    const kind = over && tableOver(over, t) ? null : noticeKindOf(t.kind);
     // コメントは手元のダッシュボードだけ（大画面用には出さない）
     return kind && o.kinds.includes(kind) && !(wall && kind === "comment") ? [{ t, kind }] : [];
-  }), [list, o.kinds.join(","), wall]);
+  }), [list, o.kinds.join(","), wall, over]);
   // 公開の申請・差し戻しは、ダッシュボードの一覧から（コメントと同じく、手元のダッシュボードだけ）
   const publishes = o.kinds.includes("publish") && !wall && st.listing.value?.reviews === true;
   const [found, setFound] = useState<Record<string, Notice[]>>({});
@@ -71,7 +74,11 @@ export function NoticesView({ p, opts, wall }: ViewProps) {
             const r = await esri(`${t.url}/query`, {
               where: noticeWhere(col, from, t.where), outFields: "*", returnGeometry: "false", orderByFields: `${col} DESC`, resultRecordCount: String(PER_TABLE),
             });
-            const rows = ((r.features || []) as { attributes?: Record<string, unknown> }[]).map((f) => f.attributes || {});
+            const rows = ((r.features || []) as { attributes?: Record<string, unknown> }[]).map((f) => f.attributes || {}).filter((a) => {
+              if (!over) return true;
+              const by = new Map(Object.entries(a).map(([k, v]) => [k.toLowerCase(), v]));
+              return over.allows(levelOfValue(levelTable(t), rowValue(t, (c) => by.get(c.toLowerCase()))));
+            });
             const items = rows.map((a) => noticeOf(kind, a, t.roles, col, t.title || t.name)).filter((n): n is Notice => n !== null);
             if (stop) return;
             setFound((x) => ({ ...x, [t.url]: items }));

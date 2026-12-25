@@ -1,6 +1,7 @@
 // ダッシュボードのデータの置き場（ページの中の SQLite。開いている間だけ。ブラウザには残さない）。
 // データ X は表 "__データ_<番号>" に入れ、問うたびに一時ビュー X（条件で絞った表）を作り直す。データから作ったパネルの SQL は X に問う。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
+import { limit, under } from "../core/limit";
 import { Database, type Column, type ColumnType } from "../sql/engine";
 import { quoteName } from "../sql/text";
 import { type AreaWkt, type At, type Box, type Spots, atColumns, atOf, inside, insideAoi, sameRows, spotsOf } from "./aoi";
@@ -222,7 +223,8 @@ export class DataStore {
       if (!zone && old && this.db && t.inside.has(key)) this.db.db.exec(`DROP TABLE IF EXISTS ${this.insideTable(t, key)}`);
     }
     if (!zone) this.zones.delete(key);
-    for (const t of this.tables.values()) if (this.narrow(t, key)) changed = true;
+    // （表示の上限を超える表の AOI は、名前が見つからないのと同じ）
+    under(limit.peek(), () => { for (const t of this.tables.values()) if (this.narrow(t, key)) changed = true; });
     return changed;
   }
 
@@ -277,7 +279,8 @@ export class DataStore {
   run(sql: string, values: Record<string, unknown>, conds: (name: string) => string[] = () => []): Table {
     const db = this.open();
     for (const name of this.tables.keys()) this.setView(name, conds(name));
-    const r = db.run(sql, values);
+    // 置き場の行は、読むときに表示の上限を超えるものを除いてある（SAT_REACH・IN_AOI の中で引くものにだけ要る）
+    const r = under(limit.peek(), () => db.run(sql, values));
     return { columns: r.columns, rows: r.rows, cut: r.cut };
   }
 

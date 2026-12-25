@@ -7,6 +7,11 @@ import { type TreeNode, foldText, wordsOf } from "./trees";
 /** 個人の関心地域・地点（自分の 1 件）。 */
 export interface OwnPlace { id: string; name: string; kind: "area" | "point"; wkt: string }
 
+const OWN_TABLES = { area: "TBL_INTEREST_AREA", point: "TBL_INTEREST_POINT" } as const;
+/** 個人の関心地域・地点の表。 */
+export const tableOfOwn = (p: OwnPlace): string => OWN_TABLES[p.kind];
+const AREAS = "TBL_NAMED_AREA";
+
 /** 並びの 1 つの頭（「個人:見張り場所」）。頭のないものは、共有の関心地域、なければ個人の名前。 */
 export const OWN = "個人";
 export const LIST = "リスト";
@@ -54,7 +59,7 @@ export function aoiFinder(book: AreaBook | null, own: OwnPlace[], why: { shared?
   const mine = (name: string): AoiHit | null => {
     const named = own.filter((p) => same(p.name) === same(name));
     const hit = named.length ? named : own.filter((p) => p.id === name);
-    return hit.length ? { label: `${OWN}:${hit[0].name}`, wkts: hit.map((p) => p.wkt).filter(Boolean) } : null;
+    return hit.length ? { label: `${OWN}:${hit[0].name}`, wkts: hit.map((p) => p.wkt).filter(Boolean), from: tableOfOwn(hit[0]) } : null;
   };
   return (item) => {
     const [, head, rest] = HEAD.exec(item) ?? [null, "", ""];
@@ -70,10 +75,10 @@ export function aoiFinder(book: AreaBook | null, own: OwnPlace[], why: { shared?
         const codes = book.countries.filter((c) => same(c.name) === same(name) || same(c.code) === same(name)).map((c) => c.code);
         areas = areasOfKeys(book, (codes.length ? codes : [name]).map((c) => `国:${c}`));
       } else areas = areasOfKeys(book, book.categories.filter((c) => same(c.name) === same(name) || same(c.id) === same(name)).map((c) => `カテゴリー:${c.id}`));
-      if (areas?.length) return { label: `${head}:${name}`, wkts: wktsOf(areas) };
+      if (areas?.length) return { label: `${head}:${name}`, wkts: wktsOf(areas), from: AREAS };
     }
     const hit = book && areasNamed(book, item);
-    if (hit?.length) return { label: hit[0].name || hit[0].id, wkts: wktsOf(areasOfKeys(book!, hit.map((a) => AREA_HEAD + areaKey(a)))) };
+    if (hit?.length) return { label: hit[0].name || hit[0].id, wkts: wktsOf(areasOfKeys(book!, hit.map((a) => AREA_HEAD + areaKey(a)))), from: AREAS };
     const personal = mine(item);
     if (personal) return personal;
     if (why.shared) return why.shared;

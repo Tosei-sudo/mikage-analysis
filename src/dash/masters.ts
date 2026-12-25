@@ -2,9 +2,13 @@
 // 地名と共有の関心地域・地域のカテゴリー・国・管理番号リスト・チーム・利用者・イベントと紐付け）を読む。MIKAGE の条件の
 // パネル（分類のツリー・衛星・地域・チーム・人・イベント）の木と「組織」「リスト」に使う。表は設定ファイルにあるものだけ（なければ null: 木はデータの値だけで作る）。
 // ArcGIS へは query だけ（SQL の画面と同じ読み方。5 分は覚えたものを使う）。
-import { signal } from "@preact/signals-react";
+// 読んだものはダッシュボードをまたいで使うので、表示の上限（core/limit.ts）によらずすべて読み（read…）、使う所（下の taxonomy などの
+// computed）で、開いているダッシュボードの上限を超えるものを除く。
+import { computed, effect, signal } from "@preact/signals-react";
 import { S } from "../core/data.js";
 import { SC } from "../core/schema.js";
+import { levelOfValue, sayerOf } from "../core/classification";
+import { type Limit, limit, nameOver, overText } from "../core/limit";
 import * as sql from "../ui/sql/state";
 import { msOfText } from "../core/zone";
 import { quoteName } from "../sql/text";
@@ -30,16 +34,63 @@ export interface MasterInfo {
   note?: string;
 }
 
-export const taxonomy = signal<TaxonomyMaster | null>(null);
-/** 組織台帳と紐付け（分類体系といっしょに読む。表がなければ null: 「組織」の行は出さない）。 */
-export const orgs = signal<OrgBook | null>(null);
-export const satellites = signal<SatelliteMaster | null>(null);
-export const areas = signal<AreaBook | null>(null);
-export const teams = signal<TeamBook | null>(null);
-export const events = signal<EventBook | null>(null);
-export const info = signal<Record<MasterKind, MasterInfo>>({
+/** 読んだもの（すべて）。 */
+const read = {
+  taxonomy: signal<TaxonomyMaster | null>(null), orgs: signal<OrgBook | null>(null), satellites: signal<SatelliteMaster | null>(null),
+  areas: signal<AreaBook | null>(null), teams: signal<TeamBook | null>(null), events: signal<EventBook | null>(null),
+};
+const progress = signal<Record<MasterKind, MasterInfo>>({
   taxonomy: { state: "idle" }, satellite: { state: "idle" }, area: { state: "idle" }, team: { state: "idle" }, event: { state: "idle" }, org: { state: "idle" },
 });
+/** 共有の関心地域（除かないもの。SQL の画面の IN_AOI と「AOI を選択」に）。 */
+export const allAreas = computed(() => read.areas.value);
+
+/** 使えるもの: main の表が表示の上限を超えればなし（null）、ほかは part で除く（over: 表の名前 → 表ごと超えるか）。 */
+const within = <T>(from: { value: T | null }, main: string, part: (book: T, over: (table: string) => boolean, x: Limit) => T | null) => computed<T | null>(() => {
+  const x = limit.value;
+  const book = from.value;
+  return !x || !book ? book : nameOver(x, main) ? null : part(book, (table) => nameOver(x, table), x);
+});
+export const taxonomy = within(read.taxonomy, "TBL_TAXONOMY", (b, over) => (over("TBL_TAXONOMY_MEMBER") ? { ...b, members: [] } : b));
+/** 組織台帳と紐付け（分類体系といっしょに読む。表がなければ null: 「組織」の行は出さない）。 */
+export const orgs = within(read.orgs, "TBL_ORGANIZATION", (b, over) => (over("TBL_ORG_LINK") ? null : b));
+export const satellites = within(read.satellites, "TBL_SATELLITE", (b, over, x) => {
+  const gone = new Set(b.sats.filter((s) => !x.allows(levelOfValue("TBL_SATELLITE", s.said ?? ""))).map((s) => s.name));
+  return {
+    ...b, sats: b.sats.filter((s) => !gone.has(s.name)), aliases: over("TBL_SATELLITE_ALIAS") ? [] : b.aliases.filter((a) => !gone.has(a.name)),
+    outages: over("TBL_SATELLITE_OUTAGE") ? [] : b.outages.filter((o) => !gone.has(o.satellite)),
+  };
+});
+export const areas = within(read.areas, "TBL_NAMED_AREA", (b, over) => ({
+  ...b, categories: over("TBL_AREA_CATEGORY") ? [] : b.categories, countries: over("TBL_COUNTRY") ? [] : b.countries,
+  lists: over("TBL_NAMED_AREA_LIST") || over("TBL_NAMED_AREA_LIST_ITEM") ? [] : b.lists,
+}));
+export const teams = within(read.teams, "TBL_REQUEST_GROUP", (b, over) => (over("TBL_USERS") ? { ...b, users: [] } : b));
+export const events = within(read.events, "TBL_EVENT", (b, _over, x) => ({ ...b, links: b.links.filter((l) => x.allows(levelOfValue("TBL_EVENT_LINK", l.said ?? ""))) }));
+const MAIN: Record<MasterKind, string> = { taxonomy: "TBL_TAXONOMY", satellite: "TBL_SATELLITE", area: "TBL_NAMED_AREA", team: "TBL_REQUEST_GROUP", event: "TBL_EVENT", org: "TBL_ORGANIZATION" };
+export const info = computed<Record<MasterKind, MasterInfo>>(() => {
+  const x = limit.value;
+  if (!x) return progress.value;
+  return Object.fromEntries(Object.entries(progress.value).map(([k, v]) => [k, v.state === "done" && nameOver(x, MAIN[k as MasterKind]) ? { ...v, note: overText(x) } : v])) as Record<MasterKind, MasterInfo>;
+});
+
+// つなぐ列の衛星名（SQL の LINK_KEY・SAT_SERIES）も別名を同じ衛星に
+effect(() => {
+  const m = satellites.value;
+  setSatNames(m ? satIndex(m) : new Map(), new Map((m?.sats ?? []).map((x) => [x.name, x.series])));
+});
+// 条件のパネルの、選んだ地域・イベントの形
+const shapesOf = (group: string, shapes: () => Map<string, string> | null) => {
+  let any = false;
+  effect(() => {
+    const now = shapes();
+    if (now || any) setNamedShapes(group, now ?? new Map());
+    any ||= Boolean(now);
+  });
+};
+shapesOf("area", () => areas.value && new Map(areas.value.areas.filter((x) => x.shape).map((x) => [areaKey(x), x.shape])));
+shapesOf("event", () => events.value && new Map(events.value.events.filter((x) => x.shape).map((x) => [x.id, x.shape])));
+
 /** 基礎情報の名前（読み込み中・失敗の知らせ）。 */
 export const MASTER_LABEL: Record<MasterKind, string> = { taxonomy: "分類体系", satellite: "衛星カタログ", area: "地名・共有の関心地域", team: "チームの表", event: "イベント", org: "組織台帳" };
 
@@ -52,13 +103,16 @@ export function tableOf(kind: string): { name: string; col: (role: string) => st
   return { name: t.name, col: (role) => t.roles[role] || roles[kind]?.[role] || role };
 }
 
-export async function rows(kind: string, wanted: string[], shape = false): Promise<{ get: (row: unknown[], role: string) => unknown; rows: unknown[][] } | null> {
+/** 表のすべての行（表示の上限によらず。said: 行に付いた機密区分の文）。 */
+async function rows(kind: string, wanted: string[], shape = false): Promise<{ get: (row: unknown[], role: string) => unknown; said: (row: unknown[]) => string; rows: unknown[][] } | null> {
   const t = tableOf(kind);
   if (!t) return null;
-  const a = await sql.query("sql", `SELECT * FROM ${quoteName(t.name)}`, {}, { force: true, shape });
+  const a = await sql.query("sql", `SELECT * FROM ${quoteName(t.name)}`, {}, { force: true, shape, over: null });
   // 役割のほかに OBJECTID・SHAPE（列の名前のまま）
   const at = new Map(wanted.map((r) => [r, a.columns.findIndex((c) => c.toUpperCase() === (r === "OBJECTID" || r === "SHAPE" ? r : t.col(r).toUpperCase()))]));
-  return { rows: a.rows as unknown[][], get: (row, role) => { const i = at.get(role) ?? -1; return i >= 0 ? row[i] : null; } };
+  const table = sql.tables.peek().find((x) => x.name === t.name);
+  const said = (table && sayerOf(table, a.columns.map((name) => ({ name })))) ?? (() => "");
+  return { rows: a.rows as unknown[][], said, get: (row, role) => { const i = at.get(role) ?? -1; return i >= 0 ? row[i] : null; } };
 }
 
 const text = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -117,7 +171,7 @@ async function readOrgs(): Promise<OrgBook | null> {
 async function readSatellites(): Promise<{ master: SatelliteMaster | null; note: string }> {
   const t = await rows("TBL_SATELLITE", ["name", "series", "kind", "system"]);
   if (!t) return { master: null, note: "設定ファイルに衛星カタログなし（データの値の一覧）" };
-  const sats: SatRow[] = t.rows.map((r) => ({ name: text(t.get(r, "name")), series: text(t.get(r, "series")), kind: text(t.get(r, "kind")), system: text(t.get(r, "system")) }))
+  const sats: SatRow[] = t.rows.map((r) => ({ name: text(t.get(r, "name")), series: text(t.get(r, "series")), kind: text(t.get(r, "kind")), system: text(t.get(r, "system")), said: t.said(r) }))
     .filter((s) => s.name);
   const a = await rows("TBL_SATELLITE_ALIAS", ["satellite", "alias", "kind"]).catch(() => null);
   const aliases = (a?.rows ?? []).map((r) => {
@@ -180,7 +234,6 @@ async function readAreas(): Promise<{ master: AreaBook | null; note: string }> {
   }).filter((x) => x.id && x.name);
   const users = signedInUsers();
   const shown = lists.some((x) => x.share.trim() === "チーム") ? visibleLists(lists, users, (await readTeams().catch(() => null))?.teams ?? []) : visibleLists(lists, users);
-  setNamedShapes("area", new Map(list.filter((x) => x.shape).map((x) => [areaKey(x), x.shape])));
   return { master: { areas: list, categories, countries, lists: shown.sort((x, y) => x.name.localeCompare(y.name, "ja")) }, note: "" };
 }
 
@@ -192,8 +245,7 @@ async function readEvents(): Promise<{ master: EventBook | null; note: string }>
     note: text(e.get(r, "note")), shape: text(e.get(r, "SHAPE")),
   })).filter((x) => x.id);
   const l = await rows("TBL_EVENT_LINK", ["event", "type", "item"]).catch(() => null);
-  const links: EventLink[] = (l?.rows ?? []).map((r) => ({ event: text(l!.get(r, "event")), type: text(l!.get(r, "type")), item: text(l!.get(r, "item")) })).filter((x) => x.event && x.item);
-  setNamedShapes("event", new Map(list.filter((x) => x.shape).map((x) => [x.id, x.shape])));
+  const links: EventLink[] = (l?.rows ?? []).map((r) => ({ event: text(l!.get(r, "event")), type: text(l!.get(r, "type")), item: text(l!.get(r, "item")), said: l!.said(r) })).filter((x) => x.event && x.item);
   return { master: { events: list, links }, note: "" };
 }
 
@@ -204,38 +256,36 @@ export function load(kinds: MasterKind[], done: () => void = () => {}): Promise<
   const jobs = [...new Set(kinds)].map((k) => {
     const had = running.get(k);
     if (had) return had;
-    info.value = { ...info.peek(), [k]: { state: "running" } };
+    progress.value = { ...progress.peek(), [k]: { state: "running" } };
     const job = (async () => {
       try {
         let r: { note: string } = { note: "" };
         if (k === "taxonomy" || k === "org") {
           // 組織の条件も分類体系を読む（組織の持つ分類・個体で絞る）
           const t = await readTaxonomy();
-          taxonomy.value = t.master;
+          read.taxonomy.value = t.master;
           // 組織は読めなくても木は出す（「組織」の行を出さないだけ）
-          orgs.value = await readOrgs().catch(() => null);
-          r = k === "org" ? { note: orgs.peek() ? "" : "設定ファイルに組織台帳（organizations）なし" } : t;
+          read.orgs.value = await readOrgs().catch(() => null);
+          r = k === "org" ? { note: read.orgs.peek() ? "" : "設定ファイルに組織台帳（organizations）なし" } : t;
         } else if (k === "satellite") {
           const t = await readSatellites();
-          satellites.value = t.master;
-          // つなぐ列の衛星名（SQL の LINK_KEY・SAT_SERIES）も別名を同じ衛星に
-          setSatNames(t.master ? satIndex(t.master) : new Map(), new Map((t.master?.sats ?? []).map((x) => [x.name, x.series])));
+          read.satellites.value = t.master;
           r = t;
         } else if (k === "area") {
           const t = await readAreas();
-          areas.value = t.master;
+          read.areas.value = t.master;
           r = t;
         } else if (k === "team") {
-          teams.value = await readTeams();
-          r = { note: teams.peek() ? "" : "設定ファイルにチームの表なし（データの値の一覧）" };
+          read.teams.value = await readTeams();
+          r = { note: read.teams.peek() ? "" : "設定ファイルにチームの表なし（データの値の一覧）" };
         } else {
           const t = await readEvents();
-          events.value = t.master;
+          read.events.value = t.master;
           r = t;
         }
-        info.value = { ...info.peek(), [k]: { state: "done", ...(r.note ? { note: r.note } : {}) } };
+        progress.value = { ...progress.peek(), [k]: { state: "done", ...(r.note ? { note: r.note } : {}) } };
       } catch (e) {
-        info.value = { ...info.peek(), [k]: { state: "error", error: (e as Error).message } };
+        progress.value = { ...progress.peek(), [k]: { state: "error", error: (e as Error).message } };
       } finally {
         running.delete(k);
       }
