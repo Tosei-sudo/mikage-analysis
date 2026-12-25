@@ -2,12 +2,15 @@
 // 最初に読むのは開いた画面の部品だけ、残りは手のあいたときに先に読んでおく（QGIS を閉じている間も、まだ開いていない画面を開ける）。
 // 部品が読めないときは、その場所に理由を出し、もう一度読める。
 import { spawn, type ChildProcess } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
+/** ページの写し（部品を消して、MIKAGE の更新で前の部品がなくなったときと同じにする）。 */
+const COPY = mkdtempSync(join(tmpdir(), "mikage-parts-"));
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
 const PYTHON = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
 let browser: Browser;
@@ -15,7 +18,7 @@ let server: ChildProcess;
 let url = "";
 
 function start(): Promise<string> {
-  server = spawn(PYTHON, ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", inject("config")], { cwd: DIR, stdio: ["ignore", "pipe", "inherit"] });
+  server = spawn(PYTHON, ["-m", "mikage.core.analysis_server", "--page", join(COPY, "index.html"), "--config", inject("config")], { cwd: DIR, stdio: ["ignore", "pipe", "inherit"] });
   return new Promise((ok, fail) => {
     let out = "";
     server.stdout!.on("data", (b: Buffer) => {
@@ -46,12 +49,14 @@ async function open(): Promise<{ page: Page; read: Set<string>; errors: string[]
 const has = (read: Set<string>, start: string) => [...read].some((n) => n.startsWith(`${start}-`));
 
 beforeAll(async () => {
+  cpSync(join(DIST, ".."), COPY, { recursive: true });
   url = await start();
   browser = await chromium.launch();
 });
 afterAll(async () => {
   await browser?.close();
   server?.kill();
+  rmSync(COPY, { recursive: true, force: true });
 });
 
 describe("ページの部品", () => {
@@ -71,17 +76,19 @@ describe("ページの部品", () => {
 
   it("部品が読めないときは、その場所に理由を出し、「もう一度」で読める", async () => {
     const { page, errors } = await open();
-    await page.route(/\/assets\/DashView-/, (r) => r.fulfill({ status: 404, body: "" }));
+    const assets = join(COPY, "assets");
+    const file = join(assets, readdirSync(assets).find((n) => /^DashView-.*\.js$/.test(n))!);
+    renameSync(file, `${file}.gone`);
     await page.click("#viewDashboard");
     await page.waitForSelector(".partGone");
     expect(await page.locator(".partGone").innerText()).toContain("画面の部品を読めない（QGIS を閉じているか、MIKAGE の更新あり）");
     // ほかの画面は使える
     await page.click("#viewMap");
-    await page.waitForSelector(".partGone", { state: "hidden" });
-    await page.unroute(/\/assets\/DashView-/);
+    await page.waitForSelector(".ol-viewport");
+    renameSync(`${file}.gone`, file);
     await page.click("#viewDashboard");
     await page.click(".partGone button:has-text('もう一度')");
-    await page.waitForSelector("#dashNew");
+    await expect.poll(() => page.locator("#dashView").innerText(), { timeout: 20_000 }).toContain("新しいダッシュボード");
     expect(await page.locator(".partGone").count()).toBe(0);
     expect(errors).toEqual([]);
     await page.close();
