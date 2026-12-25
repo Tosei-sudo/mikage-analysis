@@ -122,7 +122,6 @@ function options(r: Rng, epoch: number): PlanOptions {
   if (r.chance(0.2)) o.pass = r.pick(["ascending", "descending"] as const);
   if (r.chance(0.2)) o.side = r.pick(["left", "right"] as const);
   if (r.chance(0.2)) o.azimuth = [r.between(0, 360), r.between(0, 360)];
-  if (r.chance(0.25)) o.stations = [{ name: "局 1", lon: r.between(-180, 180), lat: r.between(-60, 70), minElevation: r.between(0, 15) }];
   return o;
 }
 
@@ -151,7 +150,7 @@ function outageRows(r: Rng, sats: SatelliteSpec[], now: number): Record<string, 
 const TOL: Record<string, number> = {
   time: 150, shift: 150, offNadir: 0.05, incidence: 0.05, elevation: 0.05, sunElevation: 0.05, azimuth: 0.05, squint: 0.05, across: 0.05,
   range: 0.5, width: 0.5, length: 0.5, tleAge: 1e-5, orbitRadius: 0.01, coverage: 0.01, satEcef: 1, window: 1e-4, along: 1e-4, cells: 1e-4, cellsAlong: 1e-4,
-  downlink: 1500, squintSpan: 1100, cloud: 1,
+  squintSpan: 1100, cloud: 1,
 };
 
 /** 2 つの値が同じか（数は key の幅まで）。違えば理由の文字。 */
@@ -168,8 +167,8 @@ function differs(a: unknown, b: unknown, key: string, at: string): string | null
   if (Array.isArray(a) && Array.isArray(b)) {
     if (a.length !== b.length) return `${at}: 長さ ${a.length} ≠ ${b.length}`;
     for (let i = 0; i < a.length; i++) {
-      // 時刻と方位の組（squintSpan・downlink）: 前 2 つは時刻、後ろは角度
-      const k = key === "squintSpan" && i >= 2 ? "azimuth" : key === "downlink" && i === 1 ? "satellite" : key;
+      // 時刻と方位の組（squintSpan）: 前 2 つは時刻、後ろは角度
+      const k = key === "squintSpan" && i >= 2 ? "azimuth" : key;
       const d = differs(a[i], b[i], k, `${at}[${i}]`);
       if (d) return d;
     }

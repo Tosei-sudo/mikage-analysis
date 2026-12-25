@@ -8,15 +8,12 @@ import {
   DEG, POLAR_RADIUS, R, RAD, type Frame, Orbit, type Vec, azimuthOf, cross, dot, ecefOf, frameOf, groundRange, jsRound, lonLatOf, mod360, norm,
   offNadirFor, sub, sunElevation, trackAngles, unit, upOf,
 } from "./earth";
-import { type GroundStation, type SatelliteSpec, sideFor, sunLimit } from "./satellites";
+import { type SatelliteSpec, sideFor, sunLimit } from "./satellites";
 
 /** 対象のまとまりの地平線の試しのゆとり（rad）。 */
 const HORIZON_MARGIN = 0.5 * (Math.PI / 180);
 /** 地平線の試しで対象をまとめる升の大きさ（度）。 */
 const GROUP_CELL = 4;
-/** 撮像のあと地上局を探す長さ（ms）と、その間隔（秒）。 */
-const DOWNLINK_WINDOW = 86400000;
-const DOWNLINK_STEP = 30;
 /** 前後に傾けるときに試す時刻の間（秒）。 */
 export const SQUINT_STEP = 1.0;
 
@@ -58,7 +55,6 @@ export interface PlanOptions {
   pass?: "ascending" | "descending" | null;
   /** left か right。null は両方。 */
   side?: "left" | "right" | null;
-  stations?: GroundStation[];
   /** 視線の方位（対象から見た衛星の、北から時計回りの度。from > to は北をまたぐ）。null はどれでも。 */
   azimuth?: [number, number] | null;
   /** 呼ぶ側の視線の条件（対象の番号・時刻・方位・仰角 → 合うか）。 */
@@ -95,7 +91,6 @@ export interface Opportunity {
   /** 地域: 升ごとの横の角（見えない升は NaN）と前後の角（float32）。 */
   cells?: Float32Array | null;
   cellsAlong?: Float32Array | null;
-  downlink?: [number, number] | null;
   cloud?: number | null;
   /** 前後の傾き（度、前が正）。真横は 0。 */
   squint: number;
@@ -482,54 +477,10 @@ export function planAccess(sats: SatelliteSpec[], targets: PlanTarget[], options
         }
       }
     });
-    if (options.stations?.length) {
-      const mine = opportunities.filter((op) => op.satellite === s);
-      if (mine.length) addDownlinks(orbit, mine, options.stations);
-    }
     progress(s);
   });
   opportunities.sort((a, b) => a.time - b.time);
   return { opportunities, problems, tooSoon, outaged: 0 };
-}
-
-/** 衛星の機会それぞれに、次に地上局の上に十分高く来る時刻（1 秒まで）。 */
-export function addDownlinks(orbit: Orbit, ops: Opportunity[], stations: readonly GroundStation[]): void {
-  const sites = stations.map((g) => ({ r: ecefOf([g.lon, g.lat]), up: upOf([g.lon, g.lat]), sn: Math.sin(g.minElevation * RAD) }));
-  const inView = (ms: number): number => {
-    const st = orbit.state(ms);
-    if (!st) return -1;
-    for (let i = 0; i < sites.length; i++) {
-      const d = sub(st.r, sites[i].r);
-      if (dot(d, sites[i].up) / norm(d) >= sites[i].sn) return i;
-    }
-    return -1;
-  };
-  const step = DOWNLINK_STEP * 1000;
-  const seen = new Map<number, number>();
-  const sample = (ms: number) => {
-    if (!seen.has(ms)) seen.set(ms, inView(ms));
-    return seen.get(ms)!;
-  };
-  for (const op of [...ops].sort((a, b) => a.time - b.time)) {
-    if (sample(op.time) >= 0) {
-      op.downlink = [op.time, sample(op.time)];
-      continue;
-    }
-    for (let t = Math.ceil(op.time / step) * step; t <= op.time + DOWNLINK_WINDOW; t += step) {
-      const station = sample(t);
-      if (station < 0) continue;
-      let a = Math.max(op.time, t - step);
-      let b = t;
-      while (b - a > 1000) {
-        const m = jsRound((a + b) / 2);
-        if (inView(m) >= 0) b = m;
-        else a = m;
-      }
-      const v = inView(b);
-      op.downlink = [b, v >= 0 ? v : station];
-      break;
-    }
-  }
 }
 
 // ---- シーン ------------------------------------------------------------------------------------------
