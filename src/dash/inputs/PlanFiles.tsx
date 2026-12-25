@@ -20,7 +20,7 @@ import { status } from "../../core/esri.js";
 import * as st from "../state";
 import {
   type PlanCard, type PlanDrop, type PlanLane, type PlanState, type PlanView, type Prepared, type Written,
-  PLAN_LANE_WORDS, TAKEN, cardLine, dayChoices, dropOf, lanes, movable, reasonTag, teamsOf,
+  PLAN_LANE_WORDS, TAKEN, cardLine, dayAfter, dayChoices, dropOf, lanes, movable, reasonTag, teamsOf,
 } from "../plan-files";
 import { type InputProps, useAct } from "./common";
 import { DailyTool, ToolStopped, ToolUnavailable, dailyServiceOf } from "../../daily/service";
@@ -60,7 +60,13 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
   const root = useRef<HTMLDivElement>(null);
   const start = useRef<{ x: number; y: number; card: PlanCard; id: number } | null>(null);
   const dragged = useRef(false);
-  const days = useMemo(() => dayChoices(s.today ?? "", s.tomorrow ?? ""), [s.today, s.tomorrow]);
+  const days = useMemo(() => dayChoices(s.today ?? "", s.tomorrow ?? "", 7, day), [s.today, s.tomorrow, day]);
+  // 日付が変わったら（様子の読み直し）、対象日も新しい明日に
+  const tomorrow = useRef(s.tomorrow ?? "");
+  useEffect(() => {
+    setDay(dayAfter(day, tomorrow.current, s.today ?? "", s.tomorrow ?? "", view !== null));
+    tomorrow.current = s.tomorrow ?? "";
+  }, [s.today, s.tomorrow]); // eslint-disable-line react-hooks/exhaustive-deps
   const dailyKey = JSON.stringify(s.daily ?? null);
   const daily = useMemo(() => dailyServiceOf(JSON.parse(dailyKey)), [dailyKey]);
   // Web ツールで計算した計画（このページの材料）。onTool: 今の計画がそれ（false は MIKAGE の計画）

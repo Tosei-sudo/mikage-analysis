@@ -8,7 +8,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Answer } from "../ui/sql/state";
 import { msAt, timeText } from "../core/zone";
 import type { Panel } from "./model";
-import { type ObsCols, agoText } from "./obs";
+import { type ObsCols, agoText, bucketStart } from "./obs";
 import { type TrendBy, type TrendUnit, TREND_BYS, TREND_UNITS, newChange, newTrend, newUnusual, CHANGE_SPANS, CHANGE_BACKS, type ChangeBack } from "./obs-more";
 import { STEP_WORD, TONE_COLORS, type TrendRow, type TrendTone, gridWkt, pointOf, toneOf, trendItems, trendStep, trendsOf } from "./obs-trend";
 import { circleWkt, kmText, unusualOf } from "./obs-unusual";
@@ -296,7 +296,9 @@ export function ChangeBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResul
   const range = rangeNow();
   const sp = span ?? spec.span;
   const bk = back ?? spec.back;
-  const spans = useMemo(() => periodsOf(sp, bk, range, Date.now()), [sp, bk, range?.[0], range?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 開いたままで日付が変わったら、期間も新しい今日までに（読み直しで描き直すとき）
+  const today = bucketStart(Date.now(), "day");
+  const spans = useMemo(() => periodsOf(sp, bk, range, today), [sp, bk, range?.[0], range?.[1], today]); // eslint-disable-line react-hooks/exhaustive-deps
   const res = useMemo(() => changesOf(list, whereOf(a, cols), spans, spec.km), [list, a, cols, spans, spec.km]);
   if (problem) return <Note className="m-auto text-center">{problem}</Note>;
   // 前と後が年をまたぐ（1 年前と比べる・年明け）: 年も書く

@@ -1,7 +1,7 @@
 // ダッシュボードの入力の部品の 3 段目（観測記録の直し・通報・撮像依頼（簡易）・衛星の障害情報）: 部品の一覧と、送る値の作り方。
 import { describe, expect, it } from "vitest";
 import { inputPart } from "../../src/dash/inputs";
-import { LIMITS, addDays, blankOutage, changeOf, keepLines, keepTyped, leavesOf, limitOf, outputsOf, quantityOk, sameTarget, satText, timeOf, unlessTyped, type SatNode } from "../../src/dash/inputs/forms";
+import { LIMITS, addDays, blankOutage, changeOf, keepLines, keepTyped, leavesOf, limitOf, outputsOf, periodOf, quantityOk, sameTarget, satText, timeOf, unlessTyped, type SatNode } from "../../src/dash/inputs/forms";
 
 describe("3 段目の部品", () => {
   it("観測記録を対象にする部品と、自分で一覧・フォームを出す部品", () => {
@@ -85,5 +85,21 @@ describe("保存の答えを待つ間に打ったもの", () => {
   it("保存のあとに空にする欄も、打ち直していれば残す", () => {
     expect(unlessTyped("送った", "")("送った")).toBe("");
     expect(unlessTyped("送った", "")("次の依頼")).toBe("次の依頼");
+  });
+});
+
+describe("引き継ぎメモの期間", () => {
+  const given = { start: "2026-12-25 08:00", end: "2026-12-25 09:00" };
+  const last = Date.parse("2026-12-25T12:30:15+09:00"); // ほかの人が保存したメモの終わり
+  const now = Date.parse("2026-12-25T17:45:20+09:00");
+  it("直していない欄は、作成のときの「前回のメモの終わりから今まで」", () => {
+    expect(periodOf(given, given, last, now)).toEqual({ start: last, end: now });
+    expect(periodOf({ start: "", end: "" }, { start: "", end: "" }, last, now)).toEqual({ start: last, end: now });
+  });
+  it("直した欄はその日時、読めなければなし", () => {
+    expect(periodOf({ ...given, start: "2026-12-25 07:00" }, given, last, now)).toEqual({ start: Date.parse("2026-12-25T07:00:00+09:00"), end: now });
+    expect(periodOf({ ...given, end: "2026-12-25 16:00" }, given, last, now)).toEqual({ start: last, end: Date.parse("2026-12-25T16:00:00+09:00") });
+    expect(periodOf({ ...given, end: "夕方" }, given, last, now)).toBeUndefined();
+    expect(periodOf({ ...given, start: "" }, given, last, now)).toBeUndefined();
   });
 });

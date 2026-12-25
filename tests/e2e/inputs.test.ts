@@ -6,7 +6,7 @@ import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
-import { notARead } from "./reads";
+import { fetchAsPage, notARead } from "./reads";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -211,11 +211,39 @@ describe("入力の部品", () => {
   });
 
   it("引き継ぎメモ: 期間と申し送りから作成し、直して保存。MIKAGE が引き継ぎメモの表に書く", async () => {
+    // 9 時間前に開いたままのパネル（はじめの答えの期間を 9 時間前に）
+    const old = 9 * 3600_000;
+    await page.route("**/mikage/input/handover/last*", async (route) => {
+      const got = await fetchAsPage(route);
+      const v = await got.json();
+      await route.fulfill({ response: got, json: { ...v, start: v.start - old, end: v.end - old } });
+    }, { times: 1 });
     await addInput("handover");
     const box = await panelOf("handover");
     await box.locator("textarea[aria-label=申し送り]").fill("次は浦賀を優先");
-    await expect.poll(() => box.locator("input[aria-label=期間の始まり]").inputValue(), { timeout: 30_000 }).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
+    const period = async () => (await Promise.all(["期間の始まり", "期間の終わり"].map((x) => box.locator(`input[aria-label=${x}]`).inputValue()))).map((t) => Date.parse(`${t.replace(" ", "T")}:00+09:00`));
+    await expect.poll(async () => (await period())[1], { timeout: 30_000 }).toBeGreaterThan(0);
+    expect(Date.now() - (await period())[1]).toBeGreaterThan(old - 120_000);
+    // 直していない期間は、作成したときまで
+    const asked = page.waitForRequest("**/mikage/input/handover/make*");
     await box.locator(".makeMemo").click();
+    const sent = (await asked).postDataJSON() as { start: number; end: number };
+    expect(Math.abs(Date.now() - sent.end)).toBeLessThan(120_000);
+    // 手で直した始まりは、作り直してもそのまま（終わりは今まで）
+    await box.locator("textarea.memoText").waitFor({ timeout: 60_000 });
+    const typed = Math.floor((sent.start - 3600_000) / 60_000) * 60_000;
+    await box.locator("input[aria-label=期間の始まり]").fill(new Date(typed + old).toISOString().slice(0, 16).replace("T", " "));
+    for (let i = 0; i < 2; i++) {
+      const again = page.waitForRequest("**/mikage/input/handover/make*");
+      const done = page.waitForResponse("**/mikage/input/handover/make*");
+      await box.locator(".makeMemo").click();
+      const body = (await again).postDataJSON() as { start: number; end: number };
+      expect(body.start).toBe(typed);
+      expect(body.end).toBeGreaterThanOrEqual(sent.end);
+      sent.end = body.end;
+      await done;
+      await expect.poll(() => box.locator(".makeMemo").isEnabled()).toBe(true);
+    }
     const memo = box.locator("textarea.memoText");
     await memo.waitFor({ timeout: 60_000 });
     expect(await memo.inputValue()).toContain("次は浦賀を優先");
@@ -224,6 +252,8 @@ describe("入力の部品", () => {
     await box.locator(".saveMemo").click();
     await expect.poll(async () => (await rows("Work/FeatureServer/1")).length, { timeout: 30_000 }).toBe(before + 1);
     expect(JSON.stringify(await rows("Work/FeatureServer/1"))).toContain("e2e で追記");
+    // 次のメモは、保存したメモの終わりから
+    await expect.poll(async () => (await period())[0], { timeout: 30_000 }).toBe(Math.floor(sent.end / 60_000) * 60_000);
   });
 
   it("大画面: 入力の部品は表示だけ（書き込みのボタンが押せない）", async () => {

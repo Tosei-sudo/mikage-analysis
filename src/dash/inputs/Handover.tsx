@@ -1,6 +1,6 @@
 // 入力「引き継ぎメモ」: 期間（前回のメモの終わりから今まで）と申し送りから MIKAGE がメモを作成し、ここで直してから保存（表と、
 // 設定ファイルのファイル）・コピー。MIKAGE の観測記録の「分担と引き継ぎ…」の引き継ぎメモと同じ（mikage/input/handover/last・make・save）。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CopyIcon } from "lucide-react";
 import { Bar, Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
@@ -11,9 +11,13 @@ import { status } from "../../core/esri.js";
 import { current, levelNamed, markedName, usedTables } from "../../core/classification";
 import { levelFor } from "../../core/audit";
 import { copyText, type Source } from "../../export/save";
-import { msOfText, timeText } from "../../core/zone";
+import { timeText } from "../../core/zone";
 import { INPUT_TABLES } from "../impact-parts";
 import { type InputProps, useAct, when } from "./common";
+import { type PeriodTexts, periodOf } from "./forms";
+
+/** 前回のメモを読み直す間（ms）: 開いたままのページで、ほかの人が保存したメモを出す。 */
+const READ_AGAIN_MS = 5 * 60_000;
 
 interface Memo {
   text: string;
@@ -44,22 +48,47 @@ export function HandoverInput({ state, wall, call }: InputProps) {
   const [said, setSaid] = useState("");
   const [showLast, setShowLast] = useState(false);
   const act = useAct();
+  /** 欄に入れた期間の文字（欄がこのままなら手で直していない: 作成のときに「前回のメモの終わりから今まで」にする）。 */
+  const given = useRef<PeriodTexts>({ start: "", end: "" });
+  const texts = useRef<PeriodTexts>({ start, end });
+  texts.current = { start, end };
+  /** 作成したメモの期間（保存するのはこの期間）と、まだ保存していないか（欄はそのメモの期間のまま）。 */
+  const used = useRef<{ start: number; end: number } | null>(null);
+  const unsaved = useRef(false);
+  /** 期間を欄に入れる（手で直した欄は残す。again: 直した欄も）。 */
+  const give = (from: number, to: number, again = false) => {
+    const next = { start: timeText(from), end: timeText(to) };
+    const auto = given.current;
+    if (again || texts.current.start === auto.start) setStart(next.start);
+    else next.start = auto.start; // （直した欄は、直したまま）
+    if (again || texts.current.end === auto.end) setEnd(next.end);
+    else next.end = auto.end;
+    given.current = next;
+  };
   useEffect(() => {
     void act.run(async () => {
       const v = await call<Last>("last");
       setLast(v.last);
-      setStart(timeText(v.start));
-      setEnd(timeText(v.end));
+      give(v.start, v.end);
     });
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      call<Last>("last").then((v) => {
+        setLast(v.last);
+        if (!unsaved.current) give(v.start, v.end);
+      }, () => undefined); // （読めなければ次で。作成のときは理由が出る）
+    }, READ_AGAIN_MS);
+    return () => clearInterval(timer);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const period = () => {
-    const s = msOfText(start);
-    const e = msOfText(end);
-    if (s === null || e === null) throw new Error("期間の日時が読めない（YYYY-MM-DD HH:MM）");
-    return { start: s, end: e };
-  };
   const make = () => void act.run(async () => {
-    const v = await call<{ text: string; problems: string[]; level?: string }>("make", { ...period(), memo });
+    const to = await call<Last>("last");
+    setLast(to.last);
+    const at = periodOf({ start, end }, given.current, to.start, to.end);
+    if (!at) throw new Error("期間の日時が読めない（YYYY-MM-DD HH:MM）");
+    const v = await call<{ text: string; problems: string[]; level?: string }>("make", { ...at, memo });
+    used.current = at;
+    unsaved.current = true;
+    give(at.start, at.end);
     setText(v.text);
     setLevel(v.level ?? "");
     setMade(true);
@@ -67,12 +96,19 @@ export function HandoverInput({ state, wall, call }: InputProps) {
     setSaid("");
   });
   const save = () => void act.run(async () => {
-    const v = await call<{ ok: boolean; message: string }>("save", { ...period(), memo, text, level });
+    const v = await call<{ ok: boolean; message: string }>("save", { ...used.current, memo, text, level });
     setSaid(v.message);
     status(`引き継ぎメモを保存（${v.message}）`);
-    // 保存したメモを「前回のメモ」に（期間はそのまま）
-    setLast((await call<Last>("last")).last);
+    unsaved.current = false;
+    // 保存したメモを「前回のメモ」に、期間は次のメモの分（このメモの終わりから今まで）に（MIKAGE の引き継ぎメモと同じ）
+    const next = await call<Last>("last");
+    setLast(next.last);
+    give(next.start, next.end, true);
   });
+  const endNow = () => {
+    given.current = { ...given.current, end: timeText(Date.now()) };
+    setEnd(given.current.end);
+  };
   const copy = async () => {
     // 渡す文なので、1 行目の頭に機密区分の印（MIKAGE の引き継ぎメモの「コピー」と同じ）
     const source: Source = { what: "web-text", used: usedTables(INPUT_TABLES.handover), raised: levelNamed(current.value, level) };
@@ -90,7 +126,7 @@ export function HandoverInput({ state, wall, call }: InputProps) {
         <Input className="h-7 w-40 text-xs" value={start} aria-label="期間の始まり" disabled={wall} onChange={(e) => setStart(e.target.value)} />
         <span className="text-xs">〜</span>
         <Input className="h-7 w-40 text-xs" value={end} aria-label="期間の終わり" disabled={wall} onChange={(e) => setEnd(e.target.value)} />
-        <Button size="sm" variant="outline" className="nowEnd" disabled={act.busy || wall} onClick={() => setEnd(timeText(Date.now()))}>今</Button>
+        <Button size="sm" variant="outline" className="nowEnd" disabled={act.busy || wall} onClick={endNow}>今</Button>
       </Bar>
       <Textarea rows={2} value={memo} placeholder="申し送り（次の担当者へ伝えること）" aria-label="申し送り" disabled={wall} onChange={(e) => setMemo(e.target.value)} />
       <Bar>

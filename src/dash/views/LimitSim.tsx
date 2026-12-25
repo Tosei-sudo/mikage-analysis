@@ -40,7 +40,9 @@ export function LimitSimView({ p, column, wall, opts }: ViewProps) {
   const { systems, problems: systemProblems } = useMemo(() => exportSystems(), []);
   const labels = useMemo(() => new Map(systems.map((s) => [s.system, s.label])), [systems]);
   const [store, setStore] = useState(stores[0]?.index ?? 0);
-  const [start, setStart] = useState(tomorrow());
+  /** はじめの開始日（明日）。手で変えていなければ、試算のときの明日にする（開いたままで日付が変わる）。 */
+  const given = useRef(tomorrow());
+  const [start, setStart] = useState(given.current);
   const [days, setDays] = useState(() => {
     const n = Number(opts.days);
     return Number.isInteger(n) && n >= 1 && n <= MOST_DAYS ? n : DEFAULT_DAYS;
@@ -61,16 +63,21 @@ export function LimitSimView({ p, column, wall, opts }: ViewProps) {
     const s = stores.find((x) => x.index === store);
     if (!s) return;
     setError("");
+    const from = start === given.current ? tomorrow() : start;
+    if (from !== start) {
+      given.current = from;
+      setStart(from);
+    }
     try {
       setBusy("依頼・出力履歴・年間撮像上限・衛星カタログを取得中…");
-      const r = await planData(s, start, days, reload, stale);
+      const r = await planData(s, from, days, reload, stale);
       if (stale()) return;
       const tried = changedSystems(systems, changesOf(rows));
-      const { answer, notes } = await planRun(p.id, r, start, days, systems, { kind: "limits", tried, labels: [...labels] }, {
+      const { answer, notes } = await planRun(p.id, r, from, days, systems, { kind: "limits", tried, labels: [...labels] }, {
         weather: weather && canWeather, reload, cancelled: stale, busy: (t: string) => { if (!stale()) setBusy(t); },
       });
       if (answer.kind !== "limits") return;
-      setRan({ sums: answer.sums, days: answer.days, expired: answer.expired, text: doneText(start, days, r.ledger.requests.length, systems.length, notes) });
+      setRan({ sums: answer.sums, days: answer.days, expired: answer.expired, text: doneText(from, days, r.ledger.requests.length, systems.length, notes) });
     } catch (e) {
       if (!(e instanceof Stopped) && !stale()) setError(`試算に失敗: ${(e as Error).message}`);
     } finally {

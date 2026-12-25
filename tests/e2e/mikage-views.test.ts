@@ -164,7 +164,8 @@ describe("画像のカード", () => {
     await box.locator("article.imageCard button:has-text('MIKAGE で開く')").first().waitFor({ state: "visible" });
     // 模擬の設定ファイルの画像カタログにはサムネイルなし: MIKAGE に頼まない
     await expect.poll(() => box.locator("article.imageCard .thumb:has-text('サムネイルなし')").count()).toBe(n);
-    expect(await box.locator("article.imageCard button:has-text('MIKAGE で開く')").first().isEnabled()).toBe(true);
+    // （渡したという答えがページに届くまで、ボタンは押せない）
+    await expect.poll(() => box.locator("article.imageCard button:has-text('MIKAGE で開く')").first().isEnabled()).toBe(true);
     // 新しい順
     const r = await results();
     const id = l.panels.find((p) => p.kind === "imageCards")!.id;

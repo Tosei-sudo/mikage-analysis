@@ -152,3 +152,21 @@ export function keepTyped<T extends object>(now: T, sent: T, saved: T): T {
 
 /** 保存のあとに空にする欄: 送った値のままなら empty に、答えを待つ間に打ち直していれば残す（setState に渡す）。 */
 export const unlessTyped = <T,>(sent: T, empty: T) => (now: T): T => (now === sent ? empty : now);
+
+// ---- 引き継ぎメモの期間 ------------------------------------------------------------------------------
+
+/** 期間の 2 つの欄の文字。 */
+export interface PeriodTexts {
+  start: string;
+  end: string;
+}
+
+/**
+ * 作成に使う期間: 手で直していない（入れた文字 given のままの）欄は、始まりは前回のメモの終わり（start。読み直したもの）、終わりは今（end）。
+ * 直した欄はその日時。ページは何時間も開いたままなので、開いたときの「今」のままにしない。読めない日時があれば undefined。
+ */
+export function periodOf(texts: PeriodTexts, given: PeriodTexts, start: number, end: number): { start: number; end: number } | undefined {
+  const s = texts.start === given.start ? start : msOfText(texts.start);
+  const e = texts.end === given.end ? end : msOfText(texts.end);
+  return s === null || e === null ? undefined : { start: s, end: e };
+}
