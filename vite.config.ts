@@ -50,6 +50,17 @@ function libraryFixes(): Plugin {
   };
 }
 
+/** ビルドした import() の、部品を読む仕組み（Vite の preload）を、届くのを確かめてから読む自分のもの（src/core/parts.ts の loadPart）に替える。 */
+function partLoader(): Plugin {
+  const parts = fileURLToPath(new URL("./src/core/parts.ts", import.meta.url));
+  return {
+    name: "mikage-part-loader",
+    apply: "build",
+    enforce: "pre",
+    load: (id) => (id === "\0vite/preload-helper.js" ? `export { loadPart as __vitePreload } from ${JSON.stringify(parts)};` : null),
+  };
+}
+
 /** 版: package.json の version と、ビルドしたときのコミット（MIKAGE に取り込んだページがどれかわかるように）。 */
 function version(): string {
   const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf-8")) as { version: string };
@@ -105,7 +116,7 @@ function noCircles(): Plugin {
  * どの部品も使う小さなもの（部品を読む仕組み）は、大きいライブラリに入ると最初に読むことになるので先に分けておく。
  */
 const LIBRARIES: [string, RegExp][] = [
-  ["parts", /vite[\\/]preload-helper/],
+  ["parts", /vite[\\/]preload-helper|src[\\/]core[\\/]parts\.ts/],
   ["react", /node_modules[\\/](react|react-dom|scheduler|use-sync-external-store|react-compiler-runtime)[\\/]/],
   ["ui", /node_modules[\\/](lucide-react|@radix-ui|@floating-ui|radix-ui|tailwind-merge|clsx|class-variance-authority|react-remove-scroll|react-remove-scroll-bar|react-style-singleton|use-callback-ref|use-sidecar|aria-hidden|get-nonce|tslib)[\\/]|src[\\/](components[\\/]ui|lib)[\\/]/],
   ["openlayers", /node_modules[\\/](ol|rbush|quickselect|earcut)[\\/]/],
@@ -123,6 +134,7 @@ const LIBRARIES: [string, RegExp][] = [
 export default defineConfig({
   plugins: [
     libraryFixes(),
+    partLoader(),
     react(),
     babel({ include: /src[\\/].*\.tsx$/, plugins: [["module:@preact/signals-react-transform", { mode: "auto" }]] }),
     tailwindcss(),

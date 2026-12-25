@@ -11,6 +11,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { esri } from "../../core/esri.js";
 import { levelOfValue, levelTable, rowValue } from "../../core/classification";
 import { limit, tableOver } from "../../core/limit";
+import { returned } from "../../core/link";
 import { store } from "../../core/util.js";
 import { clockText, dayText } from "../../core/zone";
 import * as sql from "../../ui/sql/state";
@@ -47,6 +48,8 @@ export function NoticesView({ p, opts, wall }: ViewProps) {
   const [round, setRound] = useState(0);
   const key = sources.map((x) => x.t.url).join("|");
   const running = useRef(false);
+  // MIKAGE につなぎ直したら、次の確認を待たずに読み直す（届かなかった表を「読めない表」のままにしない）
+  const back = returned.value;
 
   useEffect(() => {
     let stop = false;
@@ -96,7 +99,7 @@ export function NoticesView({ p, opts, wall }: ViewProps) {
     };
     void once();
     return () => { stop = true; window.clearTimeout(timer); running.current = false; };
-  }, [key, o.days, o.every, round, publishes]);
+  }, [key, o.days, o.every, round, publishes, back]);
 
   // 最後に見た時刻（ダッシュボードとパネルごと。表示の好み）
   const dash = st.item.value ? homeId(st.item.value) : "";
