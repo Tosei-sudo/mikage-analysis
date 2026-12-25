@@ -90,6 +90,8 @@ export interface KindInfo {
   /** 分類がまだ足りないわけ（"" は足りている）。 */
   problem: string;
   activities: string[];
+  /** 活動がこの分類（か上の段）のもの。false は既定の活動。 */
+  own: boolean;
   members: string[];
   /** 個体の欄の名前（「艦名」など。"" は個体のない分類）。 */
   nameLabel: string;
@@ -123,7 +125,23 @@ export interface Finding {
   lon: number | null;
   lat: number | null;
 }
+/** 点検で継続にする AI の一致。 */
+export interface Settled {
+  object: string;
+  record: string;
+  tag: string;
+  name: string;
+  kind: string;
+  score: number | null;
+  distance: number;
+  lon: number;
+  lat: number;
+  text: string;
+}
 export interface Checked {
+  matches?: Settled[];
+  /** 点検をやり直したわけ。 */
+  note?: string;
   findings: Finding[];
   skipped: string[];
   own: number;
@@ -178,11 +196,16 @@ export interface Form {
   edit: Rec | null;
   /** 直す記録の場所を測り直した。 */
   move: boolean;
+  /** もとにした AI の結果の札（"" は人だけの記録）。 */
+  found: string;
+  /** 開いたときの中身（AI の結果から開いたとき。変えたかを見るため）。 */
+  opened: string;
 }
 
 /** 空のフォーム（種別・活動・確度は前の記録のものを引き継ぐ: 観測記録のドックと同じ）。 */
 export const blank = (last: { kind: string; activity: string; confidence: string }): Form => ({
   ...last, object: "", length: "", width: "", heading: "", quantity: "", note: "", seen: "present", reason: "", building: null, at: null, source: null, edit: null, move: false,
+  found: "", opened: "",
 });
 
 /** 数の欄（測った値は小数 1 桁）。 */
@@ -194,9 +217,15 @@ export function formOf(r: Rec, how: "source" | "edit"): Form {
     kind: r.kind, object: r.name, activity: r.activity, confidence: r.confidence, length: numText(r.length), width: numText(r.width), heading: numText(r.heading),
     quantity: r.quantity === null ? "" : String(r.quantity), note: r.note, building: r.building ? { id: r.building, label: r.building } : null, at: [r.lon, r.lat],
     seen: how === "source" || r.present ? "present" : r.unseen ? "unseen" : "gone", reason: how === "edit" ? r.unseen : "",
-    source: how === "source" ? r : null, edit: how === "edit" ? r : null, move: false,
+    source: how === "source" ? r : null, edit: how === "edit" ? r : null, move: false, found: "", opened: "",
   };
 }
+
+/** AI の結果から開いたフォームに（開いたままなら、入力中とみなさない）。 */
+export const openedWith = (f: Form, found: string): Form => {
+  const now = { ...f, found, opened: "" };
+  return { ...now, opened: JSON.stringify(now) };
+};
 
 /** 測った値を入れる（1 点なら場所だけ。建物は、まだなければ中にあるもの）。 */
 export function withMeasured(f: Form, m: Measured): Form {
@@ -209,12 +238,13 @@ export function asSame(f: Form, c: Rec): Form {
   const from = formOf(c, "source");
   return {
     ...from, at: f.at, length: f.length || from.length, width: f.width || from.width, heading: f.heading || from.heading,
-    activity: f.kind === c.kind && f.activity ? f.activity : from.activity, note: f.note || from.note, building: f.building ?? from.building,
+    activity: f.kind === c.kind && f.activity ? f.activity : from.activity, note: f.note || from.note, building: f.building ?? from.building, found: f.found,
   };
 }
 
 /** 捨てたら惜しいものが入っているか（種別・活動・確度は前の記録のものなので数えない）。 */
 export function isTyped(f: Form): boolean {
+  if (f.opened) return JSON.stringify({ ...f, opened: "" }) !== f.opened;
   if (f.edit || f.source) {
     const was = formOf((f.edit ?? f.source)!, f.edit ? "edit" : "source");
     return f.move || JSON.stringify(f) !== JSON.stringify(was);
@@ -232,8 +262,14 @@ export function bodyOf(f: Form): Record<string, unknown> {
       heading: f.heading.trim(), quantity: f.quantity.trim(), building: f.building?.id ?? "",
     },
     ...(f.source ? { source: f.source.id } : {}),
+    ...(f.found && !f.edit && !gone ? { found: f.found } : {}),
     ...(f.edit ? { edit: f.edit.id, updatedAt: f.edit.updatedAt, ...(f.move ? { move: true } : {}) } : {}),
   };
+}
+
+/** 分類を選び直したあとの活動: 選んだ分類に活動が決まっていて、その中にないものだけ外す（QGIS の観測記録と同じ）。 */
+export function fitActivity(f: Form, info: KindInfo): Form {
+  return info.kind === f.kind && info.own && f.activity && !info.activities.includes(f.activity) ? { ...f, activity: "" } : f;
 }
 
 /** 保存できないわけ（"" は保存できる）。 */
@@ -283,21 +319,23 @@ export function withWritten(a: Around, wrote: Rec[]): Around {
 export function boardOf(a: Around, f: Form, day: (ms: number) => string): Board {
   return {
     ids: a.image.ids, records: a.records.map((r) => markOf(r)), carried: a.carried.map((c) => markOf(c, c.imageTime === null ? "" : day(c.imageTime))),
-    areas: a.areas, form: formMark(f), open: f.edit?.id ?? f.source?.id ?? "",
+    found: [], areas: a.areas, form: formMark(f), open: f.edit?.id ?? f.source?.id ?? f.found,
   };
 }
 
 // ---- 前後の画像の対象物 --------------------------------------------------------------------------------
 
 /** 切り出しの広さ（m）: 長さの 2.5 倍（60〜1,000 m）、長さがなければ 150 m。 */
-export const spanOf = (r: Rec): number => (r.length && r.length > 0 ? Math.min(1000, Math.max(60, Math.round(r.length * 2.5))) : 150);
+export const spanOf = (r: Pick<Rec, "length">): number => (r.length && r.length > 0 ? Math.min(1000, Math.max(60, Math.round(r.length * 2.5))) : 150);
 
-/** 前後の画像と、この画像の同じ場所の切り出し（部品「対象物の流れ」の chip）。 */
-export function chipsOf(c: Carried, image: Around["image"], size: number): { then: ViewQuery; now: ViewQuery } {
-  const place = { lon: Number(c.lon.toFixed(7)), lat: Number(c.lat.toFixed(7)), span: spanOf(c), size };
+/** 前後の画像と、この画像の同じ場所（at: AI が見つけた所）の切り出し（部品「対象物の流れ」の chip）。 */
+export function chipsOf(c: Carried, image: Around["image"], size: number, at: Pick<Rec, "lon" | "lat"> = c): { then: ViewQuery; now: ViewQuery } {
+  const span = spanOf(c);
+  const placeOf = (p: Pick<Rec, "lon" | "lat">) => ({ lon: Number(p.lon.toFixed(7)), lat: Number(p.lat.toFixed(7)), span, size });
+  const place = placeOf(c);
   return {
     then: { image: c.imageId, name: c.imageName && c.imageName !== c.imageId ? c.imageName : null, ...place, ...(c.file && c.px !== null && c.py !== null ? { file: c.file, px: c.px, py: c.py } : {}) },
-    now: { image: c.scene || image.id, name: !c.scene && image.name !== image.id ? image.name : null, ...place },
+    now: { image: c.scene || image.id, name: !c.scene && image.name !== image.id ? image.name : null, ...placeOf(at) },
   };
 }
 

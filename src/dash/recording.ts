@@ -18,7 +18,7 @@ export interface Scene {
   handle: string;
 }
 
-/** 画像の上の印 1 つ（この画像の記録・前後の画像の対象物・入力中の形）。 */
+/** 画像の上の印 1 つ（この画像の記録・前後の画像の対象物・AI の新規・入力中の形）。 */
 export interface Mark {
   id: string;
   label: string;
@@ -29,6 +29,10 @@ export interface Mark {
   heading: number | null;
   /** 在・消失・不可（不在も消失の印）。 */
   state: "在" | "消失" | "不可";
+  /** AI の結果と一致した対象物（確認不要の確信度以上か）。 */
+  ai?: "sure" | "match";
+  /** AI が見つけた外形（経度・緯度）。 */
+  ring?: Place[] | null;
 }
 
 /** 「観測記録の作成」が今扱っている画像と、画像に重ねる印。 */
@@ -37,6 +41,8 @@ export interface Board {
   ids: string[];
   records: Mark[];
   carried: Mark[];
+  /** AI の結果のうち、どの対象物とも一致しないもの（id は結果の札）。 */
+  found: Mark[];
   /** 不可範囲。 */
   areas: { ring: Place[]; unseen: string }[];
   /** 入力中の形（測った結果・開いている記録）。 */

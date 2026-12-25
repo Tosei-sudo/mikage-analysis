@@ -198,6 +198,13 @@ describe("部品ごと出さないとき", () => {
     use({ ...SETTINGS, tables: { TBL_REQUEST_HISTORY: "極秘" } });
     expect(["limit_sim", "hard_requests"].map((x) => why(view(x)) !== "")).toEqual([true, true]);
     expect(why(input("request_board"), "秘密", { capped: true })).toBe("");
+    // 観測記録の作成: AI の結果の表だけが超えるなら、部品は出す（AI の結果を出さないのは MIKAGE）
+    const ai = ["TBL_AI_RESULT", "TBL_DETECTION", "TBL_OBSERVATION"].map((kind) => table(kind));
+    const obsNew = () => overReason(input("obs_new"), upTo("秘密"), ai, { capped: true });
+    use({ ...SETTINGS, tables: { TBL_AI_RESULT: "極秘", TBL_DETECTION: "極秘" } });
+    expect(obsNew()).toBe("");
+    use({ ...SETTINGS, tables: { TBL_OBSERVATION: "極秘" } });
+    expect(obsNew()).not.toBe("");
   });
 
   it("このページが読む部品は、使う表がどれも超えるときだけ（ほかは読む所で除いてある）", () => {
