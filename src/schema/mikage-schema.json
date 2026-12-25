@@ -5492,6 +5492,214 @@
      "role": "primary"
     }
    ]
+  },
+  "TBL_GROUND_STATION": {
+   "title": "地上局",
+   "geometry": "POINT",
+   "setting": "groundStations",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "STATION_ID",
+     "alias": "地上局ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "STATION_NAME",
+     "alias": "地上局名",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "OPERATOR_NAME",
+     "alias": "運用者",
+     "type": "TEXT",
+     "role": "operator",
+     "length": 255
+    },
+    {
+     "name": "MIN_ELEVATION",
+     "alias": "最低仰角",
+     "type": "DOUBLE",
+     "role": "minElevation"
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 2000
+    }
+   ]
+  },
+  "TBL_GROUND_STATION_LINK": {
+   "title": "地上局の紐付け",
+   "geometry": null,
+   "setting": "groundStations.links",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "LINK_ID",
+     "alias": "紐付けID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "STATION_ID",
+     "alias": "地上局ID",
+     "type": "TEXT",
+     "role": "station",
+     "length": 64
+    },
+    {
+     "name": "SAT_ID",
+     "alias": "衛星ID",
+     "type": "TEXT",
+     "role": "satellite",
+     "length": 64
+    },
+    {
+     "name": "SYSTEM_NAME",
+     "alias": "システム名",
+     "type": "TEXT",
+     "role": "system",
+     "length": 255
+    },
+    {
+     "name": "RECEIVE_MIN",
+     "alias": "受信にかかる分",
+     "type": "DOUBLE",
+     "role": "receive"
+    },
+    {
+     "name": "WAIT_MIN",
+     "alias": "撮像から受信までの分",
+     "type": "DOUBLE",
+     "role": "wait"
+    },
+    {
+     "name": "WAIT_LONG_MIN",
+     "alias": "撮像から受信までの長めの分",
+     "type": "DOUBLE",
+     "role": "waitLong"
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 2000
+    }
+   ]
+  },
+  "TBL_PROCESS_STEP": {
+   "title": "処理の工程",
+   "geometry": null,
+   "setting": "groundStations.steps",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "STEP_ID",
+     "alias": "工程ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "STEP_NAME",
+     "alias": "工程名",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "STEP_ORDER",
+     "alias": "順番",
+     "type": "LONG",
+     "role": "order"
+    },
+    {
+     "name": "SAT_ID",
+     "alias": "衛星ID",
+     "type": "TEXT",
+     "role": "satellite",
+     "length": 64
+    },
+    {
+     "name": "SYSTEM_NAME",
+     "alias": "システム名",
+     "type": "TEXT",
+     "role": "system",
+     "length": 255
+    },
+    {
+     "name": "STATION_ID",
+     "alias": "地上局ID",
+     "type": "TEXT",
+     "role": "station",
+     "length": 64
+    },
+    {
+     "name": "SENSOR_TYPE",
+     "alias": "センサー種別",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 64
+    },
+    {
+     "name": "TYPICAL_MIN",
+     "alias": "標準の分",
+     "type": "DOUBLE",
+     "role": "typical"
+    },
+    {
+     "name": "LONG_MIN",
+     "alias": "長めの分",
+     "type": "DOUBLE",
+     "role": "long"
+    },
+    {
+     "name": "TIME_FROM",
+     "alias": "稼働の始まり",
+     "type": "TEXT",
+     "role": "from",
+     "length": 8
+    },
+    {
+     "name": "TIME_TO",
+     "alias": "稼働の終わり",
+     "type": "TEXT",
+     "role": "to",
+     "length": 8
+    },
+    {
+     "name": "WEEKDAYS_ONLY",
+     "alias": "平日だけ",
+     "type": "SHORT",
+     "role": "weekdays"
+    },
+    {
+     "name": "SOURCE",
+     "alias": "統計の出典",
+     "type": "TEXT",
+     "role": "source",
+     "length": 255
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 2000
+    }
+   ]
   }
  },
  "views": {

@@ -72,7 +72,7 @@ def main() -> None:
         return
     targets = [PlanTarget(t["label"], (t["lon"], t["lat"]), [], None) for t in ask["targets"]]
     options = PlanOptions(start=ask["start"], end=ask["end"], maxOffNadir=None, daylight="optical", minSunElevation=10,
-                          now=ask["start"], stations=list(config.ground_stations))
+                          now=ask["start"])
     result = plan_access(sats, targets, options)
     leave_out(result, sats, ask["start"])
     ops = sorted(result.opportunities, key=lambda op: (op.time, sats[op.satellite].name, sats[op.satellite].mode or ""))

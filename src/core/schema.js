@@ -156,6 +156,9 @@ export const TABLES = [
 export const SQL_ONLY = [
   { t: "TBL_SENSOR_MODE", at: ["sensorCatalogs[]"] },
   { t: "TBL_SATELLITE_MODE_LINK", at: ["satelliteModes"] },
+  { t: "TBL_GROUND_STATION", at: ["groundStations"] },
+  { t: "TBL_GROUND_STATION_LINK", at: ["groundStations.links"] },
+  { t: "TBL_PROCESS_STEP", at: ["groundStations.steps"] },
   { t: "TBL_SATELLITE_ALIAS", at: ["satelliteAliases", "satelliteAliases[]"] },
   { t: "TBL_ALERT_RULE", at: ["alertReports.rules"] },
   { t: "TBL_ALERT_GEOFENCE", at: ["alertReports.geofences"] },
