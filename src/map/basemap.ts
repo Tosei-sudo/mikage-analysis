@@ -111,7 +111,7 @@ export function baseMapsOf(raw: Record<string, unknown> | null | undefined, prob
 /** URL の {z} などを、URL の書き直しで %7B…%7D にされたものから戻す。 */
 const unbrace = (url: string) => url.replace(/%7B/gi, "{").replace(/%7D/gi, "}");
 
-/** 相対 URL を開ける形に（ページが http(s) で開かれていればその場所から。ファイルとして開いたなら解けない）。 */
+/** 相対 URL を開ける形に（ページの場所から）。 */
 export function resolveUrl(url: string, base = typeof document !== "undefined" ? document.baseURI : ""): string | null {
   if (url.startsWith("//")) return "https:" + url;
   if (/^https?:\/\//i.test(url)) return url;

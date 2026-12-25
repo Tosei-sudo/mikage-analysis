@@ -1,7 +1,6 @@
 // 第 4 弾（高度 10）の窓: 言葉で作る（MIKAGE の生成 AI）・計算した指標・しきい値で知らせ。
 import { useEffect, useRef, useState } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
-import { signal } from "@preact/signals-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -21,11 +20,8 @@ import { panelTitle } from "./PanelExtras";
 import { usable } from "./shared"; // 共通の指標
 import { SharedBadge } from "./SharedParts";
 import * as ss from "./shared-state";
+import { alertsOpen, metricsOpen, wordsOpen } from "./opens";
 import * as st from "./state";
-
-export const wordsOpen = signal(false);
-export const metricsOpen = signal(false);
-export const alertsOpen = signal(false);
 
 // ---- 言葉で作る ------------------------------------------------------------------------------------------
 

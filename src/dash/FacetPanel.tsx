@@ -3,13 +3,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Note, Problem } from "@/components/app";
 import { cn } from "@/lib/utils";
-import { chartFromNote } from "../notes/note";
-import { Chart, autoSpec, fmtNum, markKeys, type ChartSpec } from "../ui/sql/Chart";
+import { Chart, fmtNum, markKeys, type ChartSpec } from "../ui/sql/Chart";
 import type { Answer } from "../ui/sql/state";
-import { type Facet, type FacetSpec, facetAt, facetLayout, facetView } from "./facet";
+import { type Facet, type FacetSpec, facetLayout, facetView } from "./facet";
 import { NONE, pickedRows, useLooks } from "./map-inputs";
 import type { Panel } from "./model";
-import { markLooks, pickRow } from "./Panels";
+import { markLooks } from "./ChartPanels";
+import { pickRow } from "./Panels";
 import { ruleLooks } from "./rules";
 import { rowObjects } from "./script";
 import { ValueMenu, useValueMenu } from "./ValueMenu";
@@ -18,14 +18,6 @@ import * as st from "./state";
 const HEAD_H = 20;
 /** 1 つの幅と高さ（見出しを除く）の、これより小さくしない大きさ。 */
 const leastOf = (spec: ChartSpec, bars: number): [number, number] => (spec.kind === "pie" ? [130, 110] : bars ? [190, Math.min(320, Math.max(110, 34 + bars * 13))] : [190, 110]);
-
-/** 分けて並べるパネルなら、その決め方と列の番号（分けないなら null）。 */
-export function facetPart(p: Panel, a: Answer): { f: FacetSpec; spec: ChartSpec; at: number } | null {
-  if (p.kind !== "chart" || !p.facet) return null;
-  const spec = (p.chart ? chartFromNote(p.chart, a.columns) : null) ?? autoSpec(a.columns, a.rows);
-  const at = facetAt(p.facet, a.columns, spec);
-  return at < 0 ? null : { f: p.facet, spec, at };
-}
 
 export function FacetBody({ p, a, r, f, spec, at }: { p: Panel; a: Answer; r?: st.PanelResult; f: FacetSpec; spec: ChartSpec; at: number }) {
   // 絞り込んだときは全体を薄く重ねる（列が同じとき）

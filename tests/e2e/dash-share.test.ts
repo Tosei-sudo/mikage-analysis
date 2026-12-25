@@ -149,6 +149,7 @@ describe("チームでの共有", () => {
     expect(await yamada.locator("[role=menuitem]:has-text('削除…')").count()).toBe(0);
     await yamada.keyboard.press("Escape");
     await yamada.click("button:has-text('設定…')");
+    await yamada.waitForSelector("[role=dialog]:has-text('ダッシュボードの設定')");
     expect(await yamada.locator("[role=dialog]:has-text('ダッシュボードの設定') :text('第1班 ほか 1 と共有')").count()).toBe(1);
     await yamada.fill("[aria-label='ダッシュボードの題']", `${TITLE}（直し）`);
     await yamada.click("[role=dialog] button:has-text('反映')");

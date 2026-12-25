@@ -5,7 +5,7 @@ import { status } from "../../core/esri.js";
 import { levelOf, type Used } from "../../core/classification";
 import { hexColor } from "../../icons/picker";
 import { canvasFigure, sourceNote, type FigureText } from "../../export/figure";
-import { PPTX_TYPE, chartDeck, pictureDeck, pptxBytes } from "../../export/pptx";
+import { pptxMaker } from "../../export/parts";
 import { fileStamp, safeName, saveBlob, saveCanvas, type Source } from "../../export/save";
 import { build, chartCanvas, type ChartSpec } from "./Chart";
 import { CHART_POINT_LIMIT, chartDeckOf, chartLegend, chartPoints, chartTitle } from "./chart-deck";
@@ -63,6 +63,7 @@ export async function chartPng(src: ChartSource): Promise<void> {
 export async function chartPptx(src: ChartSource): Promise<void> {
   const r = ready(src);
   if (!r) return;
+  const { PPTX_TYPE, chartDeck, pictureDeck, pptxBytes } = await pptxMaker();
   const deckText = { title: r.t.title, subtitle: r.t.subtitle, note: r.t.note, level: r.t.level };
   let pptx;
   if (chartPoints(r.model) > CHART_POINT_LIMIT) {

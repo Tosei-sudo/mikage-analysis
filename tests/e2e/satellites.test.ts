@@ -39,7 +39,7 @@ type R = Record<string, { state: string; error?: string; answer?: { columns: str
 const results = () => page.evaluate(() => (window as unknown as Win).__analysis.dash.results.value as R);
 const settled = () => page.waitForFunction(() => {
   const r = (window as unknown as Win).__analysis.dash.results.value as Record<string, { state: string }>;
-  return Object.values(r).length > 0 && Object.values(r).every((x) => x.state !== "running");
+  return Object.values(r).length > 0 && Object.values(r).every((x) => x.state !== "running") && !document.querySelector(".partWait");
 }, null, { timeout: 60_000 });
 const col = (r: R, id: string, c: string) => r[id].answer!.rows.map((x) => x[r[id].answer!.columns.indexOf(c)]);
 
@@ -155,6 +155,7 @@ describe("衛星の今の位置", () => {
 
   it("パネルの編集: 描き方・重ねるレイヤー（題・元・問い・更新の間隔）を変える", async () => {
     const boxes = page.locator("section.mapLayer");
+    await boxes.first().waitFor();
     expect(await boxes.count()).toBe(1);
     const box = boxes.nth(0);
     expect(await box.locator("input[aria-label=レイヤーの題]").inputValue()).toBe("今の位置");

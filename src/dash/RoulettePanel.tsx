@@ -1,7 +1,6 @@
 // ダッシュボードの隠し部品「ルーレット」の画面: 円盤（SVG）・回す・当たり・紙吹雪と、編集の窓。決め方と計算は roulette.ts。
 // 回したあとの様子（回転・当たり・これまで・外した候補）はこの画面の中だけ（ブラウザにもダッシュボードにも残さない）。
 import { useEffect, useMemo, useRef, useState } from "react";
-import { signal } from "@preact/signals-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,9 +17,6 @@ import {
 } from "./roulette";
 import * as st from "./state";
 
-/** 隠しコマンドで隠し部品（ルーレット・あみだくじ）を「パネルを追加」に出した（ページを開いている間だけ。ブラウザには残さない）。 */
-export const secretShown = signal(false);
-
 /** 回したあとの様子（パネルごと。最大化・編集の切り替えで描き直しても残す。画面の中だけ）。 */
 interface Spun {
   rotation: number;
@@ -30,12 +26,6 @@ interface Spun {
 }
 const spun = new Map<string, Spun>();
 const NONE: Spun = { rotation: 0, winner: "", history: [], out: [] };
-
-/** 新しいルーレットのパネル（候補は手で書く）。 */
-export function blankRoulette(): Panel {
-  const p = st.blankPanel("roulette");
-  return { ...p, title: "ルーレット", data: "", text: "", build: null, link: "filter", roulette: newRoulette() };
-}
 
 /** 円盤の半径（SVG の単位。viewBox は -112〜112）。 */
 const R = 100;

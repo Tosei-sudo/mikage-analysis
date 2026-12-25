@@ -54,7 +54,7 @@ function check(material: unknown): Promise<Checked> {
   });
 }
 
-type Win = { __analysis: { S: { cfg: unknown }; daily: { makeMaterial(o: { day: string; now?: number }): Promise<unknown> } } };
+type Win = { __analysis: { S: { cfg: unknown }; daily(): Promise<{ makeMaterial(o: { day: string; now?: number }): Promise<unknown> }> } };
 
 /** 日本時間の日（今日から n 日後）。 */
 const jstDay = (n: number) => new Date(Date.now() + 9 * 3600_000 + n * 86400_000).toISOString().slice(0, 10);
@@ -81,7 +81,7 @@ describe("日次の計算の材料", () => {
   for (const [label, n] of [["明日", 1], ["今日", 0], ["あさって", 2]] as const) {
     it(`${label}: ページの材料と MIKAGE の材料で計算が同じ（足りない読み込みなし）`, async () => {
       const day = jstDay(n);
-      const material = await page.evaluate((day) => (window as unknown as Win).__analysis.daily.makeMaterial({ day }), day) as {
+      const material = await page.evaluate(async (day) => (await (window as unknown as Win).__analysis.daily()).makeMaterial({ day }), day) as {
         kind: string; made: { by: string }; day: string; satellites: unknown[]; reads: { answers: unknown[] };
       };
       expect(material.kind).toBe("mikage-daily-material");

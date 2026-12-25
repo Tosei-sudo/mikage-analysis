@@ -228,3 +228,15 @@ export function emergingScale(values: unknown[]): Scale {
   const legend = EMERGING.filter(([k]) => count.has(k)).map(([k, c]) => [c, `${k}（${count.get(k)!.toLocaleString("ja-JP")}）`] as [string, string]);
   return { kind: "emerging", color: (v) => colors.get(String(v)) ?? OTHER, legend };
 }
+
+/** CSS の色（#rrggbb・#rgb・rgb()）を PowerPoint の 16 進（RRGGBB）に。 */
+export function hex(color: string): string {
+  return rgb(color).map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+
+/** 半透明の色を背景の上に置いた不透明な色（PowerPoint の線は不透明）。alpha がなければ rgba() の値。 */
+export function opaque(color: string, bg: string, alpha?: number): string {
+  const k = alpha ?? alphaOf(color);
+  const [r, g, b] = rgb(color), [R, G, B] = rgb(bg);
+  return `#${[r * k + R * (1 - k), g * k + G * (1 - k), b * k + B * (1 - k)].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
+}

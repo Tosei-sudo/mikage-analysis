@@ -1,11 +1,9 @@
 // SQL: 設定ファイルの表を SQLite で集計する。読み込み計画・サーバーでの絞り込み・覚えた答え・表とグラフ・選んだもので絞る・かんたん集計。
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { chartReady, clickMark } from "./chart";
 
-const PAGE = pathToFileURL(join(__dirname, "..", "..", "dist", "index.html")).href;
+const PAGE = inject("page");
 let browser: Browser;
 let page: Page;
 const errors: string[] = [];
@@ -37,7 +35,7 @@ beforeAll(async () => {
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   // 問い合わせは POST のことが多いので、URL と本文の両方を見る（+ は空白）。
   page.on("request", (r) => {
-    if (!/^(file|data|blob):|^http:\/\/127\.0\.0\.1:/.test(r.url())) outside.push(r.url());
+    if (!/^(data|blob):|^http:\/\/(127\.0\.0\.1|localhost):/.test(r.url())) outside.push(r.url());
     if (/\/(FeatureServer|MapServer)\/\d+\/query/.test(r.url())) queries.push(decodeURIComponent(`${r.url()}&${r.postData() ?? ""}`.replace(/\+/g, " ")));
   });
   await page.goto(PAGE);

@@ -2,7 +2,6 @@
 // （src/obs/report.ts）を保存する、または印刷（PDF に保存）。地図はダッシュボードの地図のパネルの今の見た目（MIKAGE が
 // その時の地図を入れるのと同じ）。読むのは MIKAGE の表（観測記録・不可範囲）の query だけ。作った報告書はブラウザに残さない。
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { signal } from "@preact/signals-react";
 import { FileDownIcon, PrinterIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -26,8 +25,7 @@ import { OBS_TABLE, areasOfRows, kindChoices, levelsOf, obsOfRows, reportSql, re
 import { panelTitle } from "./PanelExtras";
 import * as st from "./state";
 import { usedOfPanel } from "./used";
-
-export const reportOpen = signal(false);
+import { reportOpen } from "./opens";
 
 interface Loaded {
   records: Obs[];

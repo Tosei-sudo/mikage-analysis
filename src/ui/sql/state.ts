@@ -28,7 +28,7 @@ import { fingerprint, toRdf } from "../../sparql/rdf";
 import { projection, tableOf } from "../../sparql/results";
 import type { Plain } from "../../sparql/worker";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
-import type { ChartSpec } from "./Chart";
+import type { ChartSpec } from "./chart-model";
 import { remember } from "./history";
 import { type WorkTable, tablesOfWork, work, workTable } from "../../work/store";
 import { reachReady, usesReach } from "../../orbit/reach";

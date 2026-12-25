@@ -1,6 +1,7 @@
 // メインのスレッドから上限シミュレーションの計算を流す（部品のパネルごとにワーカーを 1 つ。同じパネルの次の計算はワーカーごと
 // 止め、次は作り直す）。ワーカーのない所（単体テスト）では、その場で計算する。src/orbit/run.ts と同じ作り。
-import LimitWorker from "./limit-worker?worker&inline";
+import { workerError } from "../core/parts";
+import LimitWorker from "./limit-worker?worker";
 import { type LimitAnswer, type LimitJob, limitJob } from "./limit-job";
 import type { LimitReply } from "./limit-worker";
 import { Stopped } from "../request/read";
@@ -34,7 +35,7 @@ export function runLimitJob(owner: string, job: LimitJob): Promise<LimitAnswer> 
     };
     worker.onerror = (e) => {
       end();
-      reject(new Error(`試算が停止: ${e.message || "原因不明（メモリ不足の可能性）"}`));
+      reject(workerError("試算", e));
     };
     worker.postMessage({ ...job, id });
   });

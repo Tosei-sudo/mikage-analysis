@@ -12,6 +12,7 @@ import type { LedgerBuilding } from "../b3d/scene";
 import { isDark } from "../core/dark";
 import { useLook } from "../core/look";
 import { canShowOnMap } from "../core/mikage";
+import { open3d } from "../map3d/open";
 import { Map3d, type Notes, type Seat3d } from "../map3d/view";
 import * as ms from "../ui/map/state";
 import type { Answer } from "../ui/sql/state";
@@ -29,8 +30,6 @@ import * as st from "./state";
 const picked3d = signal<Record<string, { up?: number; buildings?: boolean; over: string }>>({});
 /** 作り直すパネルの見ている所（Panels.tsx の seats と同じ決まり）。 */
 const seats = new Map<string, { seat: Seat3d; board: number }>();
-/** 開いている 3D マップ（パネルの id → 場面。テスト）。 */
-export const open3d = new Map<string, Map3d>();
 
 const NO_NOTES: Notes = { base: "", dem: "", buildings: "", credit: "" };
 

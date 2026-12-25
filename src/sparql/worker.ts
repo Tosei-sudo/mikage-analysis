@@ -1,5 +1,5 @@
 // SPARQL のワーカー（Oxigraph）。重い問いで画面が止まらないように、また「取消」でワーカーごと止められるように、別のスレッドで動かす。
-// wasm はメインのスレッドがコンパイルして渡す（このファイルはビルドで HTML の中に入る）。
+// wasm はメインのスレッドがコンパイルして渡す（このファイルはビルドで別の部品になる）。
 import { initSync, Store, type Quad, type Term } from "oxigraph/web.js";
 
 export type Plain = { t: "iri" | "blank" | "literal" | "triple"; v: string; dt?: string; lang?: string };

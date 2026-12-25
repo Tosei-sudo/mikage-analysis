@@ -37,7 +37,7 @@ import * as ms from "./state";
 import { drawMark, markCanvas, onImageReady, plainIcon, type IconSpec } from "../../icons/icons";
 import { levelOf } from "../../core/classification";
 import { drawCorners, sourceNote } from "../../export/figure";
-import { PPTX_TYPE, pictureDeck, pptxBytes } from "../../export/pptx";
+import { pptxMaker } from "../../export/parts";
 import { fileStamp, saveBlob, saveCanvas } from "../../export/save";
 import { S } from "../../core/data.js";
 import { timeText } from "../../core/zone";
@@ -743,6 +743,7 @@ export async function exportPptx(): Promise<void> {
   const w = ms.timeWindow.value;
   const credit = creditText();
   const sub = [shown.map((l) => l.spec.name).join("・"), w ? `時間 ${timeText(w[0], true)} 〜 ${timeText(w[1], true)}` : ""].filter(Boolean).join("・");
+  const { PPTX_TYPE, pictureDeck, pptxBytes } = await pptxMaker();
   const pptx = pictureDeck(c.toDataURL("image/png"), c.width, c.height, { title: "地図", subtitle: sub, note: sourceNote(S.fileName, credit ? `背景地図: ${credit}` : ""), level: levelOf(ms.usedOnMap()) });
   const bytes = await pptxBytes(pptx);
   saveBlob(`地図_${fileStamp()}.pptx`, new Blob([bytes as BlobPart], { type: PPTX_TYPE }), { what: "web-map", used: ms.usedOnMap() });

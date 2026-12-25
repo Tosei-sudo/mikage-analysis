@@ -1,6 +1,7 @@
 // メインのスレッドから撮像の機会の計算を流す（部品のパネルごとにワーカーを 1 つ。同じパネルの次の計算・「取消」は
 // ワーカーごと止め、次は作り直す）。ワーカーのない所（単体テスト）では、その場で計算する。
-import PlanWorker from "./plan-worker?worker&inline";
+import { workerError } from "../core/parts";
+import PlanWorker from "./plan-worker?worker";
 import { type PlanJob, type PlanResult, planJob } from "./plan-job";
 import type { PlanAnswer } from "./plan-worker";
 
@@ -40,7 +41,7 @@ export function runPlan(owner: string, job: PlanJob, progress: (f: number) => vo
     };
     worker.onerror = (e) => {
       end();
-      reject(new Error(`撮像の機会の計算が停止: ${e.message || "原因不明（メモリ不足の可能性）"}`));
+      reject(workerError("撮像の機会の計算", e));
     };
     worker.postMessage({ ...job, id });
   });

@@ -254,7 +254,7 @@ describe("MIKAGE から開く", () => {
   it("このツールについて: 版とライセンスの全文", async () => {
     await page.click("#btnAbout");
     const d = await page.waitForSelector("dialog.modal pre.licenses");
-    expect(await d.textContent()).toContain("Oxigraph");
+    await expect.poll(() => d.textContent(), { timeout: 30_000 }).toContain("Oxigraph");
     expect(await page.textContent("dialog.modal")).toMatch(/版 \d+\.\d+\.\d+/);
     expect(await page.textContent("dialog.modal")).toContain("MIKAGE が発行したトークンでこのページから直接取得");
     expect(await page.textContent("dialog.modal")).toContain(`127.0.0.1:${MOCK}: 直接`); // サーバーの並びは読んだ順（背景地図が先のことがある）

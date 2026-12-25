@@ -108,7 +108,7 @@ describe.skipIf(!GDAL)("観測記録の作成", () => {
     await page.click("#dashAddPanel");
     await page.click("#addInput-obs_new");
     await box().waitFor({ timeout: 60_000 });
-    expect(await box().textContent()).toContain("記録する画像なし");
+    await expect.poll(() => box().textContent()).toContain("記録する画像なし");
     await view().getByRole("radio", { name: "クリック記録" }).click();
     await expect.poll(() => box().locator(".obsNewImage").textContent(), { timeout: 60_000 }).toBe(image);
     await expect.poll(() => view().locator(".recordHint").textContent(), { timeout: 60_000 }).toContain("1/3 後端をクリック");

@@ -1,8 +1,8 @@
 # mikage-analysis
 
-MIKAGE の管理データ（観測記録・撮像依頼・画像・地域・組織・建物・イベントなど）を、QGIS の外のブラウザで分析するツール。ビルドすると 1 つの HTML になり、ファイルとして開くだけで動く（インストール不要、外から何も読み込まないので閉じたネットワークでも動く。背景地図を選んだときだけ、設定ファイルに書いた地図のタイルを読む。MIKAGE から開いたときは MIKAGE を通して読む）。
+MIKAGE の管理データ（観測記録・撮像依頼・画像・地域・組織・建物・イベントなど）を、QGIS の外のブラウザで分析するツール。MIKAGE に同梱され、MIKAGE のメニューから開く（ページも部品も MIKAGE がこの PC の中で配り、外から何も読み込まないので閉じたネットワークでも動く。背景地図を選んだときだけ、設定ファイルに書いた地図のタイルを読む）。
 
-できること: データのつながりのネットワーク図（QGIS_SKYWATCH の `tools/data_network.html` から移した）、SQL（SQLite）での集計、SPARQL（Oxigraph）でのつながりの問い、結果の地図（時間の帯と再生つき）、空間・時空間の分析、作業データ（.sqlite）と分析ノート（.json）、表・グラフ・地図を 1 画面に並べて共有するダッシュボード、アイコンの変更と、図・表の保存（PNG・PowerPoint・CSV）。MIKAGE に同梱され、MIKAGE のメニューから開ける。
+できること: データのつながりのネットワーク図（QGIS_SKYWATCH の `tools/data_network.html` から移した）、SQL（SQLite）での集計、SPARQL（Oxigraph）でのつながりの問い、結果の地図（時間の帯と再生つき）、空間・時空間の分析、作業データ（.sqlite）と分析ノート（.json）、表・グラフ・地図を 1 画面に並べて共有するダッシュボード、アイコンの変更と、図・表の保存（PNG・PowerPoint・CSV）。
 
 ## 使い方
 
@@ -244,11 +244,9 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
 - 上の切り替えで「MIKAGE のバージョン」（2026-12-24）: 人と PC ごとに、いちばん後の起動のバージョン・状態（最新・古い・新旧不明）・QGIS・最後の起動と記録、右にバージョンごとの台数。監査ログの起動の行から（窓口 `mikage/view/logs/versions`。「ファイルを追加…」の監査ログも合わせる）。新旧は番号と、後ろの作成日時（`0.4.0.20261224093000`、UTC）で比べ、日時のないものは同じ番号どうしを決めつけない（`versions.ts`）
 - 読んだ行は SQL の表 `LOGS`（`rows.ts`。`FAILURE_ID` は失敗と対応するサーバーの行で同じ）。一覧の CSV も同じ列
 
-### ファイルとして開く
+### 読むだけ
 
-1. `mikage-analysis.html`（リリースに付けたもの。自分でビルドしたときは `dist/index.html`）を Edge か Chrome（111 以降）で開く
-2. 「設定ファイルを開く…」で MIKAGE の設定ファイル（`config.json`）を選ぶ（ページに落としてもよい）。サインインは設定ファイルの `signIn` のとおり（統合 Windows 認証・ポータルのトークン・ユーザー名とパスワード）
-3. 上の「ネットワーク図」「SQL・SPARQL」「地図」で画面を切り替える
+ファイルとして直接開く使い方（`file://`）は 2026-12-25 で終わり。必ず MIKAGE から開く（開発用のサーバー `npm run dev` とテストだけは、MIKAGE なしで「設定ファイルを開く…」から始める）。
 
 テーブルには書き込まない（ArcGIS REST の `query` とレイヤーの情報だけを読む）。読んだデータはブラウザを閉じると消える（「作業データ」で .sqlite に保存したときだけファイルに残る）。
 
@@ -340,7 +338,6 @@ SQL・SPARQL の結果の「地図に追加」で、結果を地図のレイヤ�
 - 押すと行を選ぶ（Shift・Ctrl で足す）、Ctrl を押しながらドラッグで囲んで選ぶ。選んだ行は結果の表・グラフでも選ばれる（今の結果から作ったレイヤーだけ。前の結果のレイヤーは「現在の結果に置換」で今の行にできる）。指すと行の値が出る
 - 点のレイヤーの「記号」: レイヤーの記号（形・図柄・画像。1 色のときは色も）と、種類で色分けした値ごとの記号と色（多い 3 つのほかの値も選べる。選んだ値は凡例に自分の行を持つ）。決め方に入るので分析ノートに残る（ブラウザには残さない）
 - 「PNG で保存」（凡例と背景地図の出典つき）・「PowerPoint で保存」（同じ画像を 1 枚に）・レイヤーごとの「GeoJSON で保存」（行の列を属性に）と「CSV で保存」（全部の行と列）
-- ファイルとして開いたときは、タイルのサーバーが CORS を許していないと背景地図ごとの画像にできない（MIKAGE から開けば MIKAGE を通すのでできる）
 - 背景地図: はじめは「なし」（設定ファイルの `defaultBaseMap` があればそれ）。一覧は設定ファイルの `baseMaps`（書いていなければ MIKAGE と同じ 地理院・OpenStreetMap など）。種類は MIKAGE と同じ xyz・mvt・style（Mapbox / MapLibre のスタイル。地理院の最適化ベクトルタイルの PMTiles は {z}/{x}/{y} のタイルで読む）・esri（ArcGIS の VectorTileServer）。esri のタイルはサーバーの区切り方（`?f=json` の tileInfo: 原点・段の解像度・座標系）のまま読む。社内のサーバーには Web メルカトルでないもの（緯度経度・平面直角座標系）があり、標準の区切りと決めつけると地図が大きくずれる（緯度経度のタイルなら、データの位置に南極のあたりが重なる）。座標系は Web メルカトル・緯度経度（JGD2011・JGD2000・WGS84）・横メルカトル（平面直角座標系 I〜XIX 系・UTM。`src/map/tm.ts`、国土地理院の式）に対応し、ほか（旧日本測地系など）はずれた地図を出さずに座標系の番号を言う。選んだものはこの PC に覚える。東西にはいくらでも続き、隣の世界でも記録を押せる・囲んで選べる（経度のくり返しの扱いは `src/map/world.ts`）。どこまで引いても消えない（2026-12-23）: 地図のサーバーには、引いたときの段のタイルがないものがある（地理院の淡色・写真は段 2 から、ベクトルは段 4 から。社内のサーバーは作った縮尺から）。タイルのある最初の段を先に確かめ（`src/map/levels.ts`。日本のおもな都市の所を地図ごとに 1 度だけ、ふつうは 1 枚）、それより引いたらその段のタイルを、その段の見た目（スタイルの zoom・背景の色）で縮めて描く。サーバーにないタイル（404 など）は空のタイルとし、10 分は聞き直さない。混んでいる・届かないだけのタイルは 2 度まで読み直す。1 つのサーバーに 1 度に求めるのは 16 件まで。段 6 以上からしかなく範囲も分からない世界の地図だけは、3 段引いた所まで描く（その先は何万枚も求めることになる）。描くのは Canvas なので、WebGL のない端末（仮想デスクトップなど）でも動く
 
 ### 空間・時空間の分析
@@ -387,7 +384,7 @@ Node.js 22 以降。
 ```sh
 npm ci
 npm run dev          # 開発用のサーバー
-npm run build        # dist/index.html（1 つの HTML）
+npm run build        # dist/（index.html と、使うときに読む部品 assets/）
 npm run check        # 型の確認
 npm test             # 単体テスト（Vitest）
 MIKAGE_DIR=../QGIS_SKYWATCH npm run e2e   # ブラウザのテスト（MIKAGE の模擬サーバーにつなぐ）
@@ -397,9 +394,17 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 - ブラウザのテストは QGIS_SKYWATCH の `scripts/mock_esri`（Python の標準ライブラリで動く模擬の ArcGIS サーバー）を、毎回サンプルのデータで立てて使う
 - MIKAGE の表・属性名・役割・型は `src/schema/mikage-schema.json`（QGIS_SKYWATCH の `tools/arcgis/export_schema.py` の出力）から知る。MIKAGE の表を変えたら `npm run sync-schema` で取り込み、`npm test` で図の読み方と食い違いがないか確かめる
 - 背景地図のタイルとスタイルは、設定ファイルに書いた URL から読む（ページの部品ではなく、表の URL と同じ読み先）。何も選ばなければ読まない。ol-mapbox-style の字体はネットから読まない（`webfonts: false`）
-- 1 つの HTML にする理由: ファイルとして開いたページ（`file://`）は、別ファイルのモジュールも WebAssembly も読めない。ライブラリと WebAssembly はビルドで中に入れる（SQLite と Oxigraph の wasm は gzip と base64 にして中に入れ、`DecompressionStream` で戻す。`vite.config.ts`。Oxigraph はページの中に入れたワーカーで動かし、wasm はページで組み立てて渡す）
+- ページの分け方（2026-12-25。それまでは 1 つの HTML）: ビルドは `index.html` と部品 `assets/`（スクリプト・CSS・WebAssembly・ワーカー）。MIKAGE が同じアドレス（`http://127.0.0.1:…/assets/<名前>`）から配る。外の URL は読まない
+  - 最初に読むのは共通の部分と開いた画面だけ。画面（SQL・地図・新着画像・ダッシュボード・空間 ETL・ログ分析）、ダッシュボードのパネルの中身と窓は `later(() => import("…"))`（`src/ui/later.tsx`）で、はじめて出すときに読む。画面でないもの（PowerPoint・JSZip・LERC・Oxigraph など）は `part(() => import("…"))`（`src/core/parts.ts`）
+  - 開いて 5 秒後から、残りを手のあいたときに 1 つずつ先に読む（`prefetchParts`。ブラウザの控えに入れるだけ）。QGIS を閉じている間も、まだ開いていない画面を開ける
+  - 部品の名前には中身の印（ハッシュ）が入るので、MIKAGE を更新する前から開いていたページが新しい部品と混ざることはない。更新で前の部品がなくなったときは、その場所に「画面の部品を読めない…」と「もう一度」「再読み込み」を出し、頭に「MIKAGE の更新あり」を出す
+  - `import()` の前に、要るファイルがすべて届くかを `fetch` で確かめる（`loadPart`。ビルドのとき `vite.config.ts` の `partLoader` が Vite の読み込みの仕組みと入れ替える）。ブラウザの版によっては（Chromium 153 など）、一度読めなかったスクリプトをページを開いている間ずっと「読めない」と覚え、QGIS を起動し直しても開けないため
+  - 窓を開いているかの signal は、窓の本体とは別のファイル（`src/dash/opens.ts` など）に置く。本体から読むと、窓まで最初に読むことになる
+  - 大きいライブラリの分け方は `vite.config.ts` の `LIBRARIES`。部品どうしが互いを読み合う組み合わせ（開いたときに止まる）は、ビルドが止めて知らせる
+  - Oxigraph はワーカーで動かし、wasm はページで組み立てて渡す
+  - ブラウザのテスト: 画面・パネル・窓の中身は少し遅れて出るので、出るのを待ってから読む（`waitFor`・`expect.poll`。パネルの答えを待つ `settled` は `.partWait` がなくなるのも待つ）
 - 同梱したライブラリのライセンスは `THIRD_PARTY_LICENSES`。ライブラリを足したら全文を足す（ページの「このツールについて」にも同じ全文が出る）
-- MIKAGE に入れる: `npm run build` のあと、QGIS_SKYWATCH で `python3 scripts/import_mikage_analysis.py <このフォルダ>`（`dist/index.html` と `THIRD_PARTY_LICENSES` を `mikage/web/` に写す。ページの頭の `<meta name="mikage-analysis-version">` が版とコミット）
+- MIKAGE に入れる: `npm run build` のあと、QGIS_SKYWATCH で `python3 scripts/import_mikage_analysis.py <このフォルダ>`（`dist/` を `mikage/web/analysis/` に、`THIRD_PARTY_LICENSES` を `mikage/web/` に写す。前の部品は消す。ページの頭の `<meta name="mikage-analysis-version">` が版とコミット）
 - 空間 ETL のブラウザのテスト `tests/e2e/etl.test.ts` は、MIKAGE の Web サーバーを `--etl-fake`（ArcGIS Pro の代わりに模擬の ArcPy）で立て、公開はポータルと PublishingTools の模擬（`tests/e2e/etl-portal.ts`）へ送る
 - ログ分析のブラウザのテスト `tests/e2e/logs.test.ts` は、模擬サーバーを `--server-logs --whole-digits PIXEL_Y=5 --clock-ahead 42`（ログに答える・桁の足りない列・時計が進んでいる）でもう 1 つ立て、`tests/e2e/logs_seed.py` が実際に保存を断られて監査ログを残す
 - MIKAGE から開いたときの読み込みは `src/core/mikage.ts`。ブラウザのテスト `tests/e2e/mikage.test.ts` は、MIKAGE の Web サーバーを MIKAGE なしで立てて（`python3 -m mikage.core.analysis_server`）試す。Python は標準ライブラリと NumPy があればよい（QGIS はいらない）。表示の部品「画像を見る」のテスト `tests/e2e/view-image.test.ts` は GDAL の Python（`from osgeo import gdal`）も使う（なければ飛ばす。CI は Ubuntu の python3-gdal）

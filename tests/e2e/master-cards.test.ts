@@ -45,7 +45,7 @@ type Win = { __analysis: { S: { cfg: unknown }; dash: Record<string, { value: un
 type Res = Record<string, { state: string; error?: string; answer?: { columns: string[]; rows: unknown[][] } }>;
 const settled = () => page.waitForFunction(() => {
   const r = (window as unknown as Win).__analysis.dash.results.value as Res;
-  return Object.keys(r).length > 0 && Object.values(r).every((x) => x.state !== "running");
+  return Object.keys(r).length > 0 && Object.values(r).every((x) => x.state !== "running") && !document.querySelector(".partWait");
 }, null, { timeout: 60_000 });
 const results = () => page.evaluate(() => (window as unknown as Win).__analysis.dash.results.value as Res);
 

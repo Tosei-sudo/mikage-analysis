@@ -184,6 +184,7 @@ describe("ダッシュボードで使う", () => {
     await admin.click("#dashEdit");
     await admin.click("#dashMore");
     await admin.click("#dashMetrics");
+    await admin.waitForSelector(".metric");
     expect(await admin.locator(".metric").count()).toBe(2);
     expect(await admin.locator(".metric textarea").count()).toBe(0); // 共通の指標の式はここでは変えられない
     await admin.click("[role=dialog] button:has-text('指標を追加')");

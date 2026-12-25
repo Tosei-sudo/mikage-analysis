@@ -9,7 +9,7 @@ import { addMasterCard } from "./MasterCards";
 import { addImageCards, addSatelliteStatus, addView } from "./mikage-views";
 import { type DataDef, MAX_DATA, type ObsKind, type Panel, type TreeMode } from "./model";
 import { isObsData } from "./obs";
-import { overlayAddOpen } from "./OverlayFields";
+import { overlayAddOpen } from "./opens";
 import { type ProposePart, type Settings, proposePanel, proposeParts, usedColumns } from "./propose";
 import { type AskData, type OwnData, STANDARD, askData, dataFor } from "./propose-data";
 import { addQuicklook } from "./quicklook";

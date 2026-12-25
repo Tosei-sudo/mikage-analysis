@@ -15,59 +15,35 @@ import { type InputProps, DRAFT_NOTE, WALL_NOTE } from "./inputs/common";
 import { cardColumns } from "./image-cards";
 import { catalogOfData } from "./mikage-views";
 import { panelOver } from "./used";
-// 段 1
-import { ReviewInput } from "./inputs/Review";
-import { WorkInput } from "./inputs/Work";
-import { CheckInput } from "./inputs/Check";
-import { HandoverInput } from "./inputs/Handover";
+import { later } from "../ui/later";
 
-// 段 2
-import { ReferenceInput } from "./inputs/Reference";
-import { EventsInput } from "./inputs/Events";
-import { ApprovalInput } from "./inputs/Approval";
-import { InterestsInput } from "./inputs/Interests";
-
-// 段 3
-import { ObsNewInput } from "./inputs/ObsNew";
-import { ObsEditInput } from "./inputs/ObsEdit";
-import { AlertInput } from "./inputs/Alert";
-import { RequestInput } from "./inputs/Request";
-import { OutageInput } from "./inputs/Outage";
-
-// 追加の部品
-import { RequestBoardInput } from "./inputs/RequestBoard";
-import { RequestDetailInput } from "./inputs/RequestDetail";
-import { OrgAreasInput } from "./inputs/OrgAreas";
-import { PlanFilesInput } from "./inputs/PlanFiles";
-import { QuotaInput } from "./inputs/Quota";
-
-/** 部品の本体（1 行 1 部品）。 */
+/** 部品の本体（1 行 1 部品。はじめて出すときに読む）。 */
 const BODIES: Record<string, ComponentType<InputProps>> = {
   // 段 1
-  review: ReviewInput,
-  work: WorkInput,
-  check: CheckInput,
-  handover: HandoverInput,
+  review: later(() => import("./inputs/Review").then((m) => m.ReviewInput)),
+  work: later(() => import("./inputs/Work").then((m) => m.WorkInput)),
+  check: later(() => import("./inputs/Check").then((m) => m.CheckInput)),
+  handover: later(() => import("./inputs/Handover").then((m) => m.HandoverInput)),
 
   // 段 2
-  reference: ReferenceInput,
-  events: EventsInput,
-  approval: ApprovalInput,
-  interests: InterestsInput,
+  reference: later(() => import("./inputs/Reference").then((m) => m.ReferenceInput)),
+  events: later(() => import("./inputs/Events").then((m) => m.EventsInput)),
+  approval: later(() => import("./inputs/Approval").then((m) => m.ApprovalInput)),
+  interests: later(() => import("./inputs/Interests").then((m) => m.InterestsInput)),
 
   // 段 3
-  obs_new: ObsNewInput,
-  obs_edit: ObsEditInput,
-  alert: AlertInput,
-  request: RequestInput,
-  outage: OutageInput,
+  obs_new: later(() => import("./inputs/ObsNew").then((m) => m.ObsNewInput)),
+  obs_edit: later(() => import("./inputs/ObsEdit").then((m) => m.ObsEditInput)),
+  alert: later(() => import("./inputs/Alert").then((m) => m.AlertInput)),
+  request: later(() => import("./inputs/Request").then((m) => m.RequestInput)),
+  outage: later(() => import("./inputs/Outage").then((m) => m.OutageInput)),
 
   // 追加の部品
-  request_board: RequestBoardInput,
-  request_detail: RequestDetailInput,
-  org_areas: OrgAreasInput,
-  plan_files: PlanFilesInput,
-  quota: QuotaInput,
+  request_board: later(() => import("./inputs/RequestBoard").then((m) => m.RequestBoardInput)),
+  request_detail: later(() => import("./inputs/RequestDetail").then((m) => m.RequestDetailInput)),
+  org_areas: later(() => import("./inputs/OrgAreas").then((m) => m.OrgAreasInput)),
+  plan_files: later(() => import("./inputs/PlanFiles").then((m) => m.PlanFilesInput)),
+  quota: later(() => import("./inputs/Quota").then((m) => m.QuotaInput)),
 };
 
 function Center({ children }: { children: ReactNode }) {

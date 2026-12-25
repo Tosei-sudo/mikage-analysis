@@ -55,7 +55,7 @@ export function takeSettings(m: MikageSettings): void {
 /** ダッシュボードの「MIKAGE の地図で見る」を出すか。 */
 export const canShowOnMap = (): boolean => mikage.on && mikage.map;
 
-/** MIKAGE が出したページか（http の 127.0.0.1。ファイルとして開いたときは違う）。 */
+/** MIKAGE が出したページか（http の 127.0.0.1。開発用のサーバーとテストの localhost は違う）。 */
 export function servedByMikage(loc: { protocol: string; hostname: string } = location): boolean {
   return loc.protocol === "http:" && loc.hostname === "127.0.0.1";
 }

@@ -1,10 +1,8 @@
 // ネットワーク図: 設定ファイルを開き、起点から・全部・種類でまとめる。
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
-const PAGE = pathToFileURL(join(__dirname, "..", "..", "dist", "index.html")).href;
+const PAGE = inject("page");
 let browser: Browser;
 let page: Page;
 const errors: string[] = [];
@@ -15,7 +13,7 @@ const S = () => page.evaluate(() => {
 const idle = () => page.waitForFunction(() => document.getElementById("progress")!.classList.contains("hidden"), null, { timeout: 60_000 });
 
 beforeAll(async () => {
-  // 模擬サーバーは CORS の応答を返さないので、ファイルとして開いたページから読めるようにする
+  // 模擬サーバーは CORS の応答を返さないので、MIKAGE なしのページ（localhost）から読めるようにする
   browser = await chromium.launch({ args: ["--disable-web-security"] });
   page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   page.on("pageerror", (e) => errors.push(e.message));

@@ -1,11 +1,9 @@
 // 地図: 結果の位置の列から層を作る・描き方を替える・時間の帯で絞る・押して選ぶ・地域の ID・PNG と GeoJSON・背景地図はなしから。
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
-const PAGE = pathToFileURL(join(__dirname, "..", "..", "dist", "index.html")).href;
+const PAGE = inject("page");
 let browser: Browser;
 let page: Page;
 const errors: string[] = [];
@@ -41,7 +39,7 @@ beforeAll(async () => {
   page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
-  page.on("request", (r) => { if (!/^(file|data|blob):|^http:\/\/127\.0\.0\.1:/.test(r.url())) outside.push(r.url()); });
+  page.on("request", (r) => { if (!/^(data|blob):|^http:\/\/(127\.0\.0\.1|localhost):/.test(r.url())) outside.push(r.url()); });
   await page.goto(PAGE);
   await page.setInputFiles("#configInput", inject("config"));
   await page.waitForFunction(() => !(document.getElementById("search") as HTMLInputElement).disabled, null, { timeout: 60_000 });

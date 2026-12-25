@@ -51,7 +51,7 @@ async function ready(p: Page): Promise<void> {
 async function settled(p: Page): Promise<void> {
   await p.waitForFunction(() => {
     const r = (window as unknown as Win).__analysis.dash.results.value as Record<string, { state: string }>;
-    return Object.values(r).every((x) => x.state !== "running");
+    return Object.values(r).every((x) => x.state !== "running") && !document.querySelector(".partWait");
   }, null, { timeout: 60_000 });
 }
 
@@ -645,6 +645,7 @@ function style(r) {
     if (await page.locator("button[aria-label=一覧に戻る]").count()) await page.click("button[aria-label=一覧に戻る]");
     // テンプレート「観測の件数」: データ・パネル・期間（はじめは 30 日）を一式で
     await page.click("#dashTemplates");
+    await page.waitForSelector(".dashTemplate");
     expect(await page.locator(".dashTemplate").count()).toBe(ALL_TEMPLATES.length);
     await page.click(".dashTemplate[data-template=observations]");
     await page.waitForSelector("section[data-panel=t2]");

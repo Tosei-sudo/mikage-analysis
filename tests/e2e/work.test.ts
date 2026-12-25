@@ -1,11 +1,9 @@
 // 作業データ（.sqlite）と分析ノート（.json）: 保存して開き直すと、サーバーに聞かずに続きから分析でき、ノートの問いを見せ方ごと実行し直せる。
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
-const PAGE = pathToFileURL(join(__dirname, "..", "..", "dist", "index.html")).href;
+const PAGE = inject("page");
 let browser: Browser;
 let page: Page;
 const errors: string[] = [];
@@ -39,7 +37,7 @@ beforeAll(async () => {
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   page.on("request", (r) => {
-    if (!/^(file|data|blob):|^http:\/\/127\.0\.0\.1:/.test(r.url())) outside.push(r.url());
+    if (!/^(data|blob):|^http:\/\/(127\.0\.0\.1|localhost):/.test(r.url())) outside.push(r.url());
     if (/\/(FeatureServer|MapServer)\/\d+\/query/.test(r.url())) queries.push(decodeURIComponent(`${r.url()}&${r.postData() ?? ""}`.replace(/\+/g, " ")));
   });
   await page.goto(PAGE);

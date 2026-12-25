@@ -28,14 +28,14 @@ const DRAG = "application/x-mikage-etl";
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 
 let started = false;
-/** はじめてタブを出したとき: MIKAGE の接続・フォルダを聞く。 */
-export function etlShown(): void {
-  if (started) return;
-  started = true;
-  void st.loadPlaces();
-}
 
 export function EtlView() {
+  // はじめてタブを出したとき: MIKAGE の接続・フォルダを聞く
+  useEffect(() => {
+    if (started) return;
+    started = true;
+    void st.loadPlaces();
+  }, []);
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" id="etlRoot">
       <TopBar />

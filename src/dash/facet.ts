@@ -3,9 +3,10 @@
 // 項目の並び・ヒストグラムの区切り・系列の色・横軸は、分ける前の全体から作った中身（frame）にそろえる。縦軸をそろえるかは決め方で。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { cellText } from "../sql/csv";
-import { type ChartKind, type ChartSpec, type Model, build, isMoreModel, seriesOf, statsOf } from "../ui/sql/chart-model";
+import { type ChartKind, type ChartSpec, type Model, autoSpec, build, isMoreModel, seriesOf, statsOf } from "../ui/sql/chart-model";
 import type { AxisRange, ChartAxes } from "../ui/sql/chart-option";
-import type { BuildSpec } from "./model";
+import { chartFromNote } from "../notes/note";
+import type { BuildSpec, Panel } from "./model";
 import { SEP, pathOf } from "./trees";
 
 /** 並び: 多い順（件数・合計。ほかの値は平均の大きい順）・前半と後半の平均の差が大きい順・名前の順。 */
@@ -243,4 +244,12 @@ export function facetLayout(n: number, width: number, height: number, [minW, min
     if (s < score) { score = s; best = { cols, height: h }; }
   }
   return best;
+}
+
+/** 分けて並べるパネルなら、その決め方と列の番号（分けないなら null）。 */
+export function facetPart(p: Panel, a: { columns: string[]; rows: SqlValue[][] }): { f: FacetSpec; spec: ChartSpec; at: number } | null {
+  if (p.kind !== "chart" || !p.facet) return null;
+  const spec = (p.chart ? chartFromNote(p.chart, a.columns) : null) ?? autoSpec(a.columns, a.rows);
+  const at = facetAt(p.facet, a.columns, spec);
+  return at < 0 ? null : { f: p.facet, spec, at };
 }

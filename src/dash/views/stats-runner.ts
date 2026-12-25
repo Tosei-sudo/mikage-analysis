@@ -1,6 +1,7 @@
 // ダッシュボードのパネルごとの分析のワーカー（地図の画面の src/stats/run.ts は 1 つを使い回すので、パネルどうしで止め合わないように
 // パネルごとに持つ）。1 つのパネルでは 1 度に 1 つ: 新しい計算・取消・パネルを閉じたときはワーカーごと止める。
-import StatsWorker from "../../stats/worker?worker&inline";
+import { workerError } from "../../core/parts";
+import StatsWorker from "../../stats/worker?worker";
 import type { Answer, Job } from "../../stats/worker";
 import { Cancelled } from "../../stats/run";
 
@@ -28,7 +29,7 @@ export class StatsRunner {
       this.current = null;
       this.worker?.terminate();
       this.worker = null;
-      c?.reject(new Error(`分析の処理が停止: ${e.message || "原因不明（メモリ不足の可能性）"}`));
+      c?.reject(workerError("分析の処理", e));
     };
     this.worker = w;
     return w;

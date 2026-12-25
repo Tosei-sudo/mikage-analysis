@@ -1,5 +1,6 @@
 // メインのスレッドから分析のワーカーを使う（1 度に 1 つ。「取消」でワーカーを止め、次は作り直す）。
-import StatsWorker from "./worker?worker&inline";
+import { workerError } from "../core/parts";
+import StatsWorker from "./worker?worker";
 import type { Answer, Job } from "./worker";
 
 export class Cancelled extends Error {
@@ -29,7 +30,7 @@ function ensure(): Worker {
     current = null;
     worker?.terminate();
     worker = null;
-    c?.reject(new Error(`分析の処理が停止: ${e.message || "原因不明（メモリ不足の可能性）"}`));
+    c?.reject(workerError("分析の処理", e));
   };
   worker = w;
   return w;

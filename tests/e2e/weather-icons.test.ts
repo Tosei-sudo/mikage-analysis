@@ -34,7 +34,7 @@ const panels = () => page.evaluate(() => (window as Any).__analysis.dash.layout.
 const idOf = async (title: string) => (await panels()).find((p) => p[2] === title)![0];
 const settled = () => page.waitForFunction(() => {
   const r = Object.values((window as Any).__analysis.dash.results.value) as Any[];
-  return r.length > 0 && r.every((x) => x.state !== "running");
+  return r.length > 0 && r.every((x) => x.state !== "running") && !document.querySelector(".partWait");
 }, null, { timeout: 60_000 });
 const rowsOf = (id: string) => page.evaluate((x) => (window as Any).__analysis.dash.results.value[x].answer.rows as unknown[][], id);
 const put = (p: Record<string, unknown>) => page.evaluate((patch) => (window as Any).__analysis.dash.putPanel({

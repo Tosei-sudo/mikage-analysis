@@ -1,6 +1,6 @@
 // 表示の部品「ネットワーク図」の配置（パネルごと）。ネットワーク図の画面と同じ計算（graph/layout-core.ts・layout-worker.ts）を、
 // パネルごとのワーカーで回す（画面のネットワーク図の配置は 1 つだけなので、それとは別）。ワーカーが作れないときは画面のスレッドで少しずつ。
-import LayoutWorker from "../../graph/layout-worker?worker&inline";
+import LayoutWorker from "../../graph/layout-worker?worker";
 import { layoutStep, type LayoutState } from "../../graph/layout-core";
 
 export const ALPHA_MIN = 0.002;
@@ -21,6 +21,8 @@ export class NetLayout {
   private failed = false;
   private gen = 0;
   private local: LayoutState | null = null;
+  /** ワーカーに渡したはじめの様子（ワーカーが動きだすまで。スクリプトが読めずに止まったら、これを画面のスレッドで進める）。 */
+  private sent: LayoutState | null = null;
   private fixed = new Uint8Array(0);
   private timer = 0;
 
@@ -31,12 +33,16 @@ export class NetLayout {
       w.onmessage = (e: MessageEvent) => {
         const m = e.data as { type: string; gen: number; x: Float64Array; y: Float64Array; alpha: number; done: boolean };
         if (m.type !== "pos" || m.gen !== this.gen) return;
+        this.sent = null;
         this.apply(m.x, m.y, m.alpha, m.done);
       };
       w.onerror = () => {
         this.failed = true;
         w.terminate();
         this.worker = null;
+        this.local = this.sent;
+        this.sent = null;
+        this.pump();
       };
       this.worker = w;
     } catch {
@@ -77,6 +83,7 @@ export class NetLayout {
     const wk = n > 0 ? this.ensure() : null;
     if (wk) {
       this.local = null;
+      this.sent = st;
       wk.postMessage({ type: "init", gen: this.gen, state: st });
     } else {
       this.local = n > 0 ? st : null;

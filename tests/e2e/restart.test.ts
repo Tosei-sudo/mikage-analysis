@@ -136,7 +136,7 @@ describe("QGIS を起動し直したとき", () => {
     expect(d.layout.panels.map((p) => p.title)).toEqual(["通報", "通知", "入力", "閉じている間に書いたメモ"]);
     await page.waitForFunction(() => ((window as unknown as Win).__analysis.dash.results.value as Res).t?.state === "done", null, { timeout: 60_000 });
     // 部品も、届かなかった知らせのままにしない
-    await page.waitForFunction(() => !document.querySelector(".dashBoard")!.textContent!.includes("MIKAGE に接続不可"), null, { timeout: 30_000 });
+    await expect.poll(() => page.locator(".dashBoard").innerText(), { timeout: 30_000 }).not.toMatch(/MIKAGE に接続不可|部品を読めない/);
     // 起動し直した MIKAGE は、Web マップを読み直したので、その中のレイヤーをまた通す
     const harbor = await page.evaluate(async (mock) => {
       const url = (window as unknown as { __analysis: { sql: { tables: { value: { name: string; url: string }[] } } } }).__analysis.sql.tables.value.find((t) => t.name === "WM_港湾施設")?.url ?? `${mock}/x`;

@@ -2,27 +2,15 @@
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { gzipSync } from "node:zlib";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
-import { viteSingleFile } from "vite-plugin-singlefile";
-
-const SQLITE_DIST = fileURLToPath(new URL("./node_modules/@sqlite.org/sqlite-wasm/dist/", import.meta.url));
-const OXIGRAPH = fileURLToPath(new URL("./node_modules/oxigraph/", import.meta.url));
-const LERC = fileURLToPath(new URL("./node_modules/lerc/", import.meta.url));
-
-/** wasm を gzip して base64 にした文字を返す仮のモジュール（ブラウザで DecompressionStream で戻す）。 */
-const WASM_MODULES: Record<string, string> = {
-  "virtual:sqlite-wasm": SQLITE_DIST + "sqlite3.wasm",
-  "virtual:oxigraph-wasm": OXIGRAPH + "web_bg.wasm",
-  "virtual:lerc-wasm": LERC + "lerc-wasm.wasm",
-};
 
 /**
- * ライブラリの `new URL("…", import.meta.url)`（wasm・OPFS とワーカーの別ファイル）は、ビルドがそのまま中に入れないように外す
- * （SQLite はメインのスレッドでメモリの中のデータベースだけ、Oxigraph はコンパイルした wasm を渡して initSync で使う）。
+ * ライブラリの `new URL("…", import.meta.url)`（wasm・OPFS とワーカーの別ファイル）は、使わないファイルを部品に出さないように外す
+ * （SQLite はメインのスレッドでメモリの中のデータベースだけ、Oxigraph はコンパイルした wasm を渡して initSync で使う。
+ * wasm は src/core/parts.ts で読んで渡す）。
  */
 const URL_FIXES: [string, [string, string][]][] = [
   ["@sqlite.org/sqlite-wasm/dist/index.mjs", [
@@ -39,24 +27,17 @@ const URL_FIXES: [string, [string, string][]][] = [
   ]],
 ];
 
-/** SQLite・Oxigraph・LERC の WebAssembly を HTML の中に（satellite.js の WebAssembly 版は入れない）。 */
-function inlineWasm(): Plugin {
+/** 上の直しと、使わないもの（satellite.js の WebAssembly 版）を外す。 */
+function libraryFixes(): Plugin {
   return {
-    name: "mikage-inline-wasm",
+    name: "mikage-library-fixes",
     enforce: "pre",
     resolveId: (source, importer) => {
-      if (source in WASM_MODULES) return "\0" + source;
       // satellite.js の WebAssembly 版（まとめて計算する道具。ワーカーと別ファイルの wasm を読む）は使わない: 空のモジュールに
       if (source === "./wasm/index.js" && importer?.replaceAll("\\", "/").includes("satellite.js/dist/index.js")) return "\0satellite-no-wasm";
       return null;
     },
-    load(source) {
-      if (source === "\0satellite-no-wasm") return "export {};";
-      const file = source.startsWith("\0") ? WASM_MODULES[source.slice(1)] : undefined;
-      if (!file) return null;
-      const gz = gzipSync(readFileSync(file), { level: 9 });
-      return `export default ${JSON.stringify(gz.toString("base64"))};`;
-    },
+    load: (source) => (source === "\0satellite-no-wasm" ? "export {};" : null),
     transform(code, source) {
       const path = source.replaceAll("\\", "/");
       const fix = URL_FIXES.find(([end]) => path.includes(end));
@@ -69,7 +50,18 @@ function inlineWasm(): Plugin {
   };
 }
 
-/** 版: package.json の version と、ビルドしたときのコミット（MIKAGE に取り込んだ HTML がどれかわかるように）。 */
+/** ビルドした import() の、部品を読む仕組み（Vite の preload）を、届くのを確かめてから読む自分のもの（src/core/parts.ts の loadPart）に替える。 */
+function partLoader(): Plugin {
+  const parts = fileURLToPath(new URL("./src/core/parts.ts", import.meta.url));
+  return {
+    name: "mikage-part-loader",
+    apply: "build",
+    enforce: "pre",
+    load: (id) => (id === "\0vite/preload-helper.js" ? `export { loadPart as __vitePreload } from ${JSON.stringify(parts)};` : null),
+  };
+}
+
+/** 版: package.json の version と、ビルドしたときのコミット（MIKAGE に取り込んだページがどれかわかるように）。 */
 function version(): string {
   const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf-8")) as { version: string };
   let commit = "";
@@ -81,30 +73,84 @@ function version(): string {
 }
 const VERSION = version();
 
-/** HTML の頭に版（MIKAGE の取り込みのスクリプトとテストが読む）。 */
-function versionMeta(): Plugin {
+/** HTML に版（MIKAGE の取り込みのスクリプトとテストが読む）と、最初には読まない部品の一覧（src/core/parts.ts の prefetchParts が先に読んでおく）。 */
+function pageMeta(): Plugin {
   return {
-    name: "mikage-version-meta",
-    transformIndexHtml: () => [{ tag: "meta", attrs: { name: "mikage-analysis-version", content: VERSION }, injectTo: "head" }],
+    name: "mikage-page-meta",
+    transformIndexHtml: {
+      order: "post",
+      handler: (html, { bundle = {} }) => {
+        const later = Object.keys(bundle).filter((name) => name.startsWith("assets/") && !html.includes(name)).sort();
+        return [
+          { tag: "meta", attrs: { name: "mikage-analysis-version", content: VERSION }, injectTo: "head" },
+          { tag: "script", attrs: { type: "application/json", id: "parts" }, children: JSON.stringify(later.map((name) => `./${name}`)), injectTo: "body" },
+        ];
+      },
+    },
   };
 }
 
-// 1 つの HTML にまとめる（ファイルとして開いたページは、別ファイルのモジュールも WebAssembly も読めないため）
+/**
+ * 部品どうしが互いを読み合う組み合わせ（輪）がないことを確かめる。輪があると、先に動く側から見て相手の中身がまだなく、開いたときに止まる。
+ * 出たら、輪の中のライブラリが使っている小さなライブラリも、下の LIBRARIES の同じ組（か、先に読む組）に入れる。
+ */
+function noCircles(): Plugin {
+  return {
+    name: "mikage-no-circles",
+    generateBundle(_, bundle) {
+      const reads = new Map(Object.values(bundle).flatMap((c) => (c.type === "chunk" ? [[c.fileName, c.imports] as const] : [])));
+      const done = new Set<string>();
+      const visit = (name: string, trail: string[]): void => {
+        if (trail.includes(name)) this.error(`部品が互いを読み合っている: ${[...trail.slice(trail.indexOf(name)), name].join(" → ")}`);
+        if (done.has(name)) return;
+        for (const next of reads.get(name) ?? []) visit(next, [...trail, name]);
+        done.add(name);
+      };
+      for (const name of reads.keys()) visit(name, []);
+    },
+  };
+}
+
+/**
+ * 大きいライブラリは、アプリを直しても中身（と名前の印）が変わらないように部品を分ける（名前と分け方だけ。いつ読むかは import() で決まる）。
+ * どの部品も使う小さなもの（部品を読む仕組み）は、大きいライブラリに入ると最初に読むことになるので先に分けておく。
+ */
+const LIBRARIES: [string, RegExp][] = [
+  ["parts", /vite[\\/]preload-helper|src[\\/]core[\\/]parts\.ts/],
+  ["react", /node_modules[\\/](react|react-dom|scheduler|use-sync-external-store|react-compiler-runtime)[\\/]/],
+  ["ui", /node_modules[\\/](lucide-react|@radix-ui|@floating-ui|radix-ui|tailwind-merge|clsx|class-variance-authority|react-remove-scroll|react-remove-scroll-bar|react-style-singleton|use-callback-ref|use-sidecar|aria-hidden|get-nonce|tslib)[\\/]|src[\\/](components[\\/]ui|lib)[\\/]/],
+  ["openlayers", /node_modules[\\/](ol|rbush|quickselect|earcut)[\\/]/],
+  ["echarts", /node_modules[\\/](echarts|zrender)[\\/]/],
+  ["three", /node_modules[\\/]three[\\/]/],
+  ["pptxgenjs", /node_modules[\\/]pptxgenjs[\\/]/],
+  ["jszip", /node_modules[\\/]jszip[\\/]/],
+  ["fullcalendar", /node_modules[\\/](@fullcalendar|@full-ui|temporal-[a-z]+)[\\/]/],
+  ["xyflow", /node_modules[\\/](@xyflow|d3-[a-z]+|zustand|classcat)[\\/]/],
+  ["sqlite", /node_modules[\\/]@sqlite\.org[\\/].*\.mjs$/],
+];
+
+// ページは index.html と、使うときに読む部品 assets/（名前に中身の印）。MIKAGE が配る（相対のアドレスで読む）
 // 画面は React と shadcn/ui（Tailwind CSS）。signal は @preact/signals-react（部品が読んだ signal が変わると描き直す変換を Babel で）
 export default defineConfig({
   plugins: [
-    inlineWasm(),
+    libraryFixes(),
+    partLoader(),
     react(),
     babel({ include: /src[\\/].*\.tsx$/, plugins: [["module:@preact/signals-react-transform", { mode: "auto" }]] }),
     tailwindcss(),
-    versionMeta(),
-    viteSingleFile(),
+    pageMeta(),
+    noCircles(),
   ],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   define: { __MIKAGE_ANALYSIS_VERSION__: JSON.stringify(VERSION) },
-  build: { target: "es2022", outDir: "dist", assetsInlineLimit: Infinity },
-  // SPARQL のワーカーも HTML の中に（?worker&inline: Blob から立てる）
-  worker: { format: "iife", plugins: () => [inlineWasm()] },
+  base: "./",
+  build: {
+    target: "es2022",
+    outDir: "dist",
+    chunkSizeWarningLimit: 2000,
+    rolldownOptions: { output: { codeSplitting: { includeDependenciesRecursively: false, groups: LIBRARIES.map(([name, test], i) => ({ name, test, priority: LIBRARIES.length - i })) } } },
+  },
+  worker: { format: "iife", plugins: () => [libraryFixes()] },
   optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm", "oxigraph", "lerc"] },
   test: { include: ["tests/unit/**/*.test.ts", "tests/compare/**/*.test.ts"] },
 });

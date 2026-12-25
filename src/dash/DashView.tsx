@@ -40,29 +40,21 @@ import { boardLevel, listLevels, readListLevels } from "./used";
 import { LevelBand, LevelMark } from "@/app/LevelBand";
 import { current } from "../core/classification";
 import { limit } from "../core/limit";
-import { Map3dBody } from "./Map3dBody";
-import { ChartBody, GaugeBody, MapBody, NumberBody, TableBody, TextBody, pickRow } from "./Panels";
+import { MapBody, NumberBody, TableBody, TextBody, pickRow } from "./Panels";
 import { PanelGuard } from "./PanelGuard";
 import { DetailsBody, ListBody } from "./RecordPanels";
 import { SelectorBody } from "./SelectorPanel";
 import { SkyMenu } from "./SkyMenu";
-import { AddDialog, DataDialog, PanelEditor, SettingsDialog } from "./Editor";
 import { CrossBody, CrossSwitch } from "./CrossPanel";
-import { FacetBody, facetPart } from "./FacetPanel";
+import { facetPart } from "./facet";
 import { DataViewDialog, Empty, PanelInfo, SplashDialog, hasRows, panelTitle, savePanelCsv } from "./PanelExtras";
 import { BookmarksDialog, BookmarksMenu, PeriodBar, RecordsDialog, SuggestDialog } from "./EasyParts";
 import { FactorsItem, OneValueMenu } from "./ValueMenu";
-import { FactorsDialog } from "./views/Factors";
-import { TemplatesDialog } from "./TemplatesDialog";
 import { ARRANGES } from "./arrange";
 import { prefs, toggleFav, toggleHome } from "./prefs";
 import { canShowOnMap, mikage } from "../core/mikage";
 import { AlertBanner, BackButton, CompareLine, DrillCrumbs, ExportMenu, TimeBar, compareView } from "./AdvancedParts";
-import { AlertsDialog, MetricsDialog, WordsDialog, alertsOpen, metricsOpen, wordsOpen } from "./AdvancedDialogs";
-import { ProposeDialog, proposeOpen } from "./ProposeDialog"; // どう見せたい？
-import { ReportDialog } from "./ReportDialog";
-import { GoalBody } from "./GoalPanel";
-import { ImageCardsBody, SatStatusBody } from "./MikageViews";
+import { alertsOpen, calendarAddOpen, metricsOpen, overlayAddOpen, proposeOpen, reportOpen, wordsOpen } from "./opens";
 import { addImageCards, addInput, addSatelliteStatus, addView } from "./mikage-views";
 import { MasterCardBody, MasterCardMenu } from "./MasterCards";
 import { InputBody } from "./InputPanels";
@@ -71,17 +63,9 @@ import { ViewBody, viewIcon } from "./ViewPanels";
 import { offeredViews } from "./views";
 import { INPUT_PARTS } from "./inputs";
 import { BookOpenTextIcon, StampIcon } from "lucide-react"; // 入力の部品（段 2）
-import { CardBody, PresenceBody } from "./ObsPanels";
-import { ChangeBody, TrendBody, UnusualBody } from "./ObsAnalysis";
-import { PartsBody } from "./PartsPanel";
-import { AmidaBody, blankAmida } from "./AmidaPanel";
-import { RouletteBody, blankRoulette, secretShown } from "./RoulettePanel";
-import { CalendarBody } from "./CalendarPanel";
-import { CalendarAddDialog, calendarAddOpen } from "./CalendarFields";
-import { OverlayAddDialog, overlayAddOpen } from "./OverlayFields"; // MIKAGE の重ねるレイヤー
+import { blankAmida, blankRoulette, secretShown } from "./hidden-parts";
 import { FunnelItem, TimelineMenu } from "./TimelineMenu";
 import { secretStep } from "./roulette";
-import { LookPane } from "./LookPane"; // 大きさと見た目
 import { PanelTalk, PanelTalkItem, TalkButtons, TalkPane, VersionBar } from "./TalkPane"; // コメントと変更履歴
 import { EditingBadge, MergeDialog, TogetherBar } from "./MergeDialog"; // 同時の編集
 import { PeopleBadge, ShareButtons, ShareDialog } from "./ShareDialog"; // チームでの共有
@@ -90,14 +74,51 @@ import { DraftBadge, DraftSwitch, NewerBar, PanelMark, ReviewBar, ReviewDialog, 
 import { homeId, viaDraft } from "./review";
 import { askedCount } from "./review-state";
 import { shownPane } from "./talk-state";
-import { ImpactView } from "./ImpactView"; // 影響範囲
 import { openImpact, opened as impactOpen } from "./impact-state";
 import { ROUND_PX, boardShown, panelShown, plainBody, textVars, type Shown } from "./look";
 import { AoiValue } from "../ui/aoi/AoiField"; // :名前 の AOI を選ぶ
 import { SigmaIcon } from "lucide-react"; // 共通の指標
 import { SharedMark, SharedNotice, SharedPickDialog, sharedOn } from "./SharedParts";
-import { SharedPage } from "./SharedPage";
 import * as ss from "./shared-state";
+import { opened as factorsOpen } from "./factors-state";
+import { later } from "../ui/later";
+
+// ---- はじめて出すときに読むもの（src/ui/later.tsx） ------------------------------------------------------
+
+// パネルの中身
+const ChartBody = later(() => import("./ChartPanels").then((m) => m.ChartBody));
+const GaugeBody = later(() => import("./ChartPanels").then((m) => m.GaugeBody));
+const FacetBody = later(() => import("./FacetPanel").then((m) => m.FacetBody));
+const GoalBody = later(() => import("./GoalPanel").then((m) => m.GoalBody));
+const Map3dBody = later(() => import("./Map3dBody").then((m) => m.Map3dBody));
+const CalendarBody = later(() => import("./CalendarPanel").then((m) => m.CalendarBody));
+const ImageCardsBody = later(() => import("./MikageViews").then((m) => m.ImageCardsBody));
+const SatStatusBody = later(() => import("./MikageViews").then((m) => m.SatStatusBody));
+const CardBody = later(() => import("./ObsPanels").then((m) => m.CardBody));
+const PresenceBody = later(() => import("./ObsPanels").then((m) => m.PresenceBody));
+const ChangeBody = later(() => import("./ObsAnalysis").then((m) => m.ChangeBody));
+const TrendBody = later(() => import("./ObsAnalysis").then((m) => m.TrendBody));
+const UnusualBody = later(() => import("./ObsAnalysis").then((m) => m.UnusualBody));
+const PartsBody = later(() => import("./PartsPanel").then((m) => m.PartsBody));
+const RouletteBody = later(() => import("./RoulettePanel").then((m) => m.RouletteBody));
+const AmidaBody = later(() => import("./AmidaPanel").then((m) => m.AmidaBody));
+// ダッシュボードの代わりに出す画面と、右の欄
+const SharedPage = later(() => import("./SharedPage").then((m) => m.SharedPage));
+const ImpactView = later(() => import("./ImpactView").then((m) => m.ImpactView));
+const LookPane = later(() => import("./LookPane").then((m) => m.LookPane));
+// 窓
+const PanelEditor = later(() => import("./Editor").then((m) => m.PanelEditor), () => st.editorPanel.value);
+const SettingsDialog = later(() => import("./Editor").then((m) => m.SettingsDialog), () => st.settingsOpen.value);
+const DataDialog = later(() => import("./Editor").then((m) => m.DataDialog), () => st.dataOpen.value);
+const CalendarAddDialog = later(() => import("./CalendarFields").then((m) => m.CalendarAddDialog), () => calendarAddOpen.value);
+const OverlayAddDialog = later(() => import("./OverlayFields").then((m) => m.OverlayAddDialog), () => overlayAddOpen.value);
+const TemplatesDialog = later(() => import("./TemplatesDialog").then((m) => m.TemplatesDialog), () => st.templatesOpen.value);
+const FactorsDialog = later(() => import("./views/Factors").then((m) => m.FactorsDialog), () => factorsOpen.value);
+const WordsDialog = later(() => import("./AdvancedDialogs").then((m) => m.WordsDialog), () => wordsOpen.value);
+const MetricsDialog = later(() => import("./AdvancedDialogs").then((m) => m.MetricsDialog), () => metricsOpen.value);
+const AlertsDialog = later(() => import("./AdvancedDialogs").then((m) => m.AlertsDialog), () => alertsOpen.value);
+const ProposeDialog = later(() => import("./ProposeDialog").then((m) => m.ProposeDialog), () => proposeOpen.value);
+const ReportDialog = later(() => import("./ReportDialog").then((m) => m.ReportDialog), () => reportOpen.value);
 
 /** 入力の部品のアイコン（なければ鉛筆。1 行 1 部品）。 */
 const INPUT_ICONS: Record<string, ReactNode> = {
@@ -1093,7 +1114,6 @@ export function DashView() {
       <ShareDialog />
       <ReviewDialog />
       <DataDialog />
-      <AddDialog />
       <DataViewDialog />
       <SplashDialog />
       <TemplatesDialog />

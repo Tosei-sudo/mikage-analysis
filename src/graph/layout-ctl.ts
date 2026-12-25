@@ -1,6 +1,6 @@
 // 配置の計算をワーカーに任せる。位置は届いたら図の点（S.pos の物）に写す。
 // ワーカーが作れないときは、画面のスレッドで 1 コマ 8 ms まで計算する。
-import LayoutWorker from "./layout-worker?worker&inline";
+import LayoutWorker from "./layout-worker?worker";
 import { layoutStep, type LayoutState } from "./layout-core";
 
 export interface SimNode { x: number; y: number; vx: number; vy: number; fx: number | null; fy: number | null; r: number; w: number }
@@ -27,6 +27,8 @@ let failed = false;
 let gen = 0;
 let nodes: SimNode[] = [];
 let local: LayoutState | null = null;
+/** ワーカーに渡したはじめの様子（ワーカーが動きだすまで。スクリプトが読めずに止まったら、これを画面のスレッドで進める）。 */
+let sent: LayoutState | null = null;
 
 function ensure(): Worker | null {
   if (worker || failed) return worker;
@@ -35,9 +37,10 @@ function ensure(): Worker | null {
     worker.onmessage = (e: MessageEvent) => {
       const m = e.data as { type: string; gen: number; x: Float64Array; y: Float64Array; alpha: number; done: boolean; ticks: number };
       if (m.type !== "pos" || m.gen !== gen) return;
+      sent = null;
       apply(m.x, m.y, m.alpha, m.done, m.ticks);
     };
-    worker.onerror = () => { failed = true; worker?.terminate(); worker = null; };
+    worker.onerror = () => { failed = true; worker?.terminate(); worker = null; local = sent; sent = null; };
   } catch {
     failed = true;
     worker = null;
@@ -84,7 +87,7 @@ export function startLayout(ns: SimNode[], links: SimLink[], pull: number, alpha
   lay.startedAt = performance.now();
   lay.doneAt = 0;
   const w = ensure();
-  if (w) { local = null; w.postMessage({ type: "init", gen, state: st }); }
+  if (w) { local = null; sent = st; w.postMessage({ type: "init", gen, state: st }); }
   else local = st;
 }
 

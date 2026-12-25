@@ -17,9 +17,7 @@ import * as notes from "./ui/sql/Side";
 import * as sparqlEngine from "./sparql/engine";
 import { VIEW_LABEL, currentView, views, type View } from "./ui/views";
 import { etlOn, etlShown, feedShown, logsOn, logsShown } from "./ui/graph/state";
-import { etlShown as etlStarted } from "./etl/EtlView";
 import * as etl from "./etl/state";
-import { logsShown as logsStarted } from "./logs/LogsView";
 import * as logs from "./logs/state";
 import { work } from "./work/store";
 import { layerKey } from "./core/direct";
@@ -35,14 +33,14 @@ import * as dash from "./dash/state";
 import { parseHash } from "./dash/model";
 import * as zone from "./core/zone";
 import { App } from "./app/App";
-import { markAt, typesAt } from "./ui/sql/Chart";
-import * as daily from "./daily/material";
 import "./dash/aoi-setup";
 import "./orbit/reach-setup";
 import { setupClouds } from "./dash/cloud-setup";
 import { forceGl } from "./map/gpu";
 import { followExtent } from "./dash/follow";
-import { open3d } from "./dash/Map3dBody";
+import { open3d } from "./map3d/open";
+import { hooks } from "./core/hooks";
+import { onPartGone, prefetchParts } from "./core/parts";
 
 setupClouds();
 // エラーを MIKAGE の監査ログに（core/web-log.ts）: どの画面・どの表のものか
@@ -60,15 +58,9 @@ export function showView(view: View): void {
   if (view === "etl" && !etlOn.peek()) return;
   if (view === "logs" && !logsOn.peek()) return;
   // 空間 ETL は MIKAGE が窓口を持つときだけ（mikage/config の etl）。はじめて出すときに作り、接続・フォルダを聞く。
-  if (view === "etl") {
-    etlShown.value = true;
-    etlStarted();
-  }
+  if (view === "etl") etlShown.value = true;
   // ログ分析は担当「管理者」だけ（mikage/config の logs）。はじめて出すときに作り、今日のログを読む。
-  if (view === "logs") {
-    logsShown.value = true;
-    logsStarted();
-  }
+  if (view === "logs") logsShown.value = true;
   // 新着画像は MIKAGE から開いたときだけ（MIKAGE が検索し、開く）。はじめて出すときに作る。
   if (view === "feed") feedShown.value = true;
   currentView.value = view;
@@ -92,7 +84,7 @@ window.addEventListener("mikage:config", () => { sql.configChanged(); map.config
 map.configChanged();
 createRoot(document.getElementById("app")!).render(createElement(App));
 start();
-(window as unknown as { __analysis: unknown }).__analysis = { S, sql, sqlHistory, map, mapCtl, an, notes, work, showView, sparqlEngine, mikage, graph, graphData, layout, feed, zone, dash, chart: { markAt, typesAt }, etl, logs, daily, forceGl, followExtent, open3d };
+(window as unknown as { __analysis: unknown }).__analysis = Object.assign(hooks, { S, sql, sqlHistory, map, mapCtl, an, notes, work, showView, sparqlEngine, mikage, graph, graphData, layout, feed, zone, dash, etl, logs, daily: () => import("./daily/material"), forceGl, followExtent, open3d });
 // 新着画像（MIKAGE の「画像 ▸ 新着画像（ブラウザ）」は #feed で開く）
 if (servedByMikage()) {
   if (location.hash === "#feed") showView("feed");
@@ -133,9 +125,13 @@ async function startWithMikage(): Promise<void> {
   if (!servedByMikage()) return;
   const m = await mikageSettings();
   if (m) void openFromMikage(m).then(showFromHash);
-  watchLink({ settled: () => Boolean(S.cfg), back: reconnect, version: __MIKAGE_ANALYSIS_VERSION__ });
+  const link = watchLink({ settled: () => Boolean(S.cfg), back: reconnect, version: __MIKAGE_ANALYSIS_VERSION__ });
+  // 部品が読めなかった: MIKAGE の様子（閉じた・更新した）をすぐ見て、頭に出す
+  onPartGone.tell = () => void link.look();
 }
 void startWithMikage();
 watchEditing();
 watchVersion();
 window.addEventListener("hashchange", showFromHash);
+// まだ読んでいない画面の部品を、落ち着いてから先に読んでおく（QGIS を閉じている間も開けるように）
+window.addEventListener("load", () => setTimeout(() => void prefetchParts(), 5000));

@@ -87,7 +87,7 @@ const count = (id: string) => page.evaluate((p) => Number(Object.values((window 
 const settled = () => page.waitForFunction(() => {
   const d = (window as unknown as Win).__analysis.dash;
   const asks = d.layout.value.panels.filter((p: Any) => p.text);
-  return asks.length && asks.every((p: Any) => ["done", "error"].includes(d.results.value[p.id]?.state));
+  return asks.length && asks.every((p: Any) => ["done", "error"].includes(d.results.value[p.id]?.state)) && !document.querySelector(".partWait");
 }, null, { timeout: 60_000 });
 async function openBoard(title: string): Promise<void> {
   if (await page.locator("button[aria-label=一覧に戻る]").count()) await page.click("button[aria-label=一覧に戻る]");
@@ -147,6 +147,7 @@ describe("表示の上限", () => {
   it("「設定…」で決める: 出なくなるものを見せてから、反映", async () => {
     await page.click("#dashEdit");
     await page.click(".dashBar button:has-text('設定…')");
+    await page.waitForSelector("select[aria-label=表示の上限]");
     expect(await page.$$eval("select[aria-label=表示の上限] option", (list) => list.map((x) => x.textContent))).toEqual(["なし", "社外秘まで", "秘密まで", "極秘まで"]);
     await page.selectOption("select[aria-label=表示の上限]", { label: "秘密まで" });
     const hidden = (await page.innerText(".capHidden")).replace(/\s+/g, " ");

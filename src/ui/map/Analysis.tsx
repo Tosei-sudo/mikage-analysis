@@ -6,7 +6,7 @@ import { columnRoles } from "../../map/spec";
 import { EMERGING, HOTSPOT, cssColor } from "../../map/colors";
 import { csvText } from "../../sql/csv";
 import { HOT_LABEL, patternName } from "../../stats/hotspot";
-import { ticks, fmtNum } from "../sql/Chart";
+import { ticks, fmtNum } from "../sql/chart-model";
 import * as ms from "./state";
 import * as an from "./analysis";
 import { addToNote } from "../sql/Side";
@@ -15,7 +15,9 @@ import { S } from "../../core/data.js";
 import { levelOf } from "../../core/classification";
 import { hexColor } from "../../icons/picker";
 import { sourceNote, svgFigure, tableFigure, type FigureText, type LegendItem } from "../../export/figure";
-import { PPTX_TYPE, chartDeck, opaque, pptxBytes, sceneDeck, tableDeck, type DeckText } from "../../export/pptx";
+import { pptxMaker } from "../../export/parts";
+import type { DeckText } from "../../export/pptx";
+import { opaque } from "../../map/colors";
 import { fileStamp, safeName, saveBlob, saveCanvas, saveCsv, type Source } from "../../export/save";
 import { LIFT_SIZE, giDeck, kDeck, knoxTable, knoxTone, liftLayout, liftScene, mantelDeck } from "./analysis-figures";
 import type PptxGenJS from "pptxgenjs";
@@ -323,7 +325,7 @@ interface CsvSpec { label?: string; name: string; head: string[]; rows: () => un
 function Saves({ title, legend, axes, svg, png, deck, csv = [] }: {
   title: string; legend?: LegendItem[]; axes?: string;
   svg?: { current: HTMLElement | null }; png?: (t: FigureText) => HTMLCanvasElement;
-  deck?: (t: DeckText) => PptxGenJS; csv?: CsvSpec[];
+  deck?: (make: Awaited<ReturnType<typeof pptxMaker>>, t: DeckText) => PptxGenJS; csv?: CsvSpec[];
 }) {
   const toPng = async () => {
     const t = figText(title, legend, axes);
@@ -333,8 +335,9 @@ function Saves({ title, legend, axes, svg, png, deck, csv = [] }: {
   };
   const toPptx = async () => {
     const t = figText(title, legend, axes);
-    const bytes = await pptxBytes(deck!({ title: t.title, subtitle: t.subtitle, note: t.note, level: t.level }));
-    saveBlob(`${safeName(title)}_${fileStamp()}.pptx`, new Blob([bytes as BlobPart], { type: PPTX_TYPE }), source());
+    const make = await pptxMaker();
+    const bytes = await make.pptxBytes(deck!(make, { title: t.title, subtitle: t.subtitle, note: t.note, level: t.level }));
+    saveBlob(`${safeName(title)}_${fileStamp()}.pptx`, new Blob([bytes as BlobPart], { type: make.PPTX_TYPE }), source());
   };
   return (
     <Bar className="anSave gap-1">
@@ -365,7 +368,7 @@ function KView({ v }: { v: Extract<an.AnValue, { kind: "k" }> }) {
       <Note>0 より上はその距離で偶然より多数、下は少数。包絡線の外が有意（各距離で {k.nsim ? fixed(2 / (k.nsim + 1) * 100, 1) : "—"}% 水準）。端の補正: 境界から r より内側の点のみを中心に計算</Note>
       <Saves title={title} svg={fig} axes={`横: ${km ? "距離（km）" : "距離（m）"}・縦: L(r) − r（m）`}
         legend={[{ label: "L(r) − r（観測）", color: cssColor("--s1") }, ...(k.nsim ? [{ label: bandLabel, color: opaque(cssColor("--muted-foreground"), cssColor("--surface"), 0.3) }] : [])]}
-        deck={(t) => chartDeck(kDeck(k, { line: hexColor("var(--s1)"), band: hexColor("var(--muted-foreground)") }), t)}
+        deck={(make, t) => make.chartDeck(kDeck(k, { line: hexColor("var(--s1)"), band: hexColor("var(--muted-foreground)") }), t)}
         csv={[{ name: "K関数", head: ["距離_m", "K", "L-r", "包絡線_下", "包絡線_上"], rows: () => k.r.map((r, i) => [r, k.k[i], k.l[i], k.lo[i], k.hi[i]]) }]} />
     </>
   );
@@ -398,7 +401,7 @@ function KnoxView({ v }: { v: Extract<an.AnValue, { kind: "knox" }> }) {
       <Note>各ますは「観測 / 期待」と比。色は、期待より多く p ≤ 0.1・0.05・0.01 ほど濃い色</Note>
       <Saves title={an.AN_LABEL.knox}
         png={(t) => { const tb = knoxTable(knox); return tableFigure({ ...tb, rowHead: true }, { ...t, note: [t.note, "比・観測 / 期待・p。色は期待より多く p ≤ 0.1・0.05・0.01"].join("。") }); }}
-        deck={(t) => { const tb = knoxTable(knox); return tableDeck(tb.head, tb.rows, { ...t, note: [t.note, "比・観測 / 期待・p。色は期待より多く p ≤ 0.1・0.05・0.01"].join("。") }, tb.fill); }}
+        deck={(make, t) => { const tb = knoxTable(knox); return make.tableDeck(tb.head, tb.rows, { ...t, note: [t.note, "比・観測 / 期待・p。色は期待より多く p ≤ 0.1・0.05・0.01"].join("。") }, tb.fill); }}
         csv={[{ name: "ノックス検定", head: ["場所の近さ_m", "時間の近さ_日", "観測", "期待", "比", "p"], rows: () => knox.cells.map((c) => [c.ds, c.dt / 86400000, c.observed, c.expected, c.ratio, c.p]) }]} />
     </>
   );
@@ -416,7 +419,7 @@ function MantelView({ v }: { v: Extract<an.AnValue, { kind: "mantel" }> }) {
       <div ref={fig}><Scatter pts={m.sample} xName="場所の距離（km）" yName="時間の差（日）" /></div>
       <Note>散布図は組から {fmt(m.sample.length)} 組を抜き出したもの。p は相関が観測以上になる割合（片側）</Note>
       <Saves title={`${an.AN_LABEL.mantel}（r = ${fixed(m.r, 3)}・p = ${pText(m.p)}）`} svg={fig} axes="横: 場所の距離（km）・縦: 時間の差（日）"
-        deck={(t) => chartDeck(mantelDeck(m, hexColor("var(--s1)")), t)}
+        deck={(make, t) => make.chartDeck(mantelDeck(m, hexColor("var(--s1)")), t)}
         csv={[{ name: "マンテル検定の組", head: ["場所の距離_km", "時間の差_日"], rows: () => m.sample }]} />
     </>
   );
@@ -466,7 +469,7 @@ function HotView({ v }: { v: Extract<an.AnValue, { kind: "hotspot" | "emerging" 
           <Note>点の色はその時間の判定（FDR で補正したあと）。破線は補正前の 90%・95% の目安（±1.645・±1.96）</Note>
           <Saves title={`格子 ${pick! + 1} の Gi* の z（${patternName(e.pattern[pick!], e.hot[pick!])}）`} svg={fig} axes="横: 時間・縦: Gi* の z"
             legend={[3, 2, 1, 0, -1, -2, -3].filter((lv) => cube.level.subarray(pick! * cube.T, (pick! + 1) * cube.T).includes(lv)).map((lv) => ({ label: HOT_LABEL[lv], color: HOTSPOT[lv], icon: { shape: "circle" as const } }))}
-            deck={(t) => chartDeck(giDeck(cube.starts, series, v.stepMs, hexColor("var(--foreground)")), t)}
+            deck={(make, t) => make.chartDeck(giDeck(cube.starts, series, v.stepMs, hexColor("var(--foreground)")), t)}
             csv={[{ name: `格子${pick! + 1}_Gi`, head: ["時間", "点の数", "Gi* の z", "p 値", "判定"], rows: () => Array.from({ length: cube.T }, (_x, t) => { const b = pick! * cube.T + t; return [an.timeText(cube.starts[t]), cube.count[b], cube.z[b], cube.p[b], HOT_LABEL[cube.level[b]]]; }) }]} />
         </>
       ) : <Note>地図の格子をクリックで、その場所の Gi* の時系列を表示</Note>}
@@ -517,7 +520,7 @@ function ItemsView({ v }: { v: Extract<an.AnValue, { kind: "items" }> }) {
       {tab === "rules" ? <Saves title="共起ルール" csv={[{ name: "共起ルール", head: ["条件部", "結論部", "支持度", "確信度", "リフト", "まとまりの数"], rows: () => items.rules.map((r) => [label(r.from), label(r.to), r.support, r.confidence, r.lift, r.count]) }]} /> : null}
       {tab === "sets" ? <Saves title="よく出る組" csv={[{ name: "よく出る組", head: ["組", "大きさ", "まとまり", "支持度"], rows: () => items.sets.map((x) => [label(x.items), x.items.length, x.count, x.support]) }]} /> : null}
       {tab === "graph" && pairs.length ? <Saves title="種類どうしのリフト" svg={fig} legend={[{ label: "線の太さ = リフト、点の大きさ = まとまりの数", color: cssColor("--s1"), icon: { shape: "circle" } }]}
-        deck={(t) => sceneDeck(liftScene(liftLayout(items.itemCounts, pairs), names, {
+        deck={(make, t) => make.sceneDeck(liftScene(liftLayout(items.itemCounts, pairs), names, {
           background: hexColor("var(--surface)"), node: hexColor("var(--s1)"), edge: opaque(hexColor("var(--s1)"), hexColor("var(--surface)"), 0.55), ink: hexColor("var(--foreground)"), muted: hexColor("var(--muted-foreground)"),
         }), t).pptx}
         csv={[{ name: "種類どうしのリフト", head: ["種類 1", "種類 2", "リフト", "まとまり（種類 1）", "まとまり（種類 2）"], rows: () => pairs.map(([a, b, l]) => [names[a], names[b], l, items.itemCounts[a], items.itemCounts[b]]) }]} /> : null}

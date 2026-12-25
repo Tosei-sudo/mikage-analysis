@@ -4,7 +4,7 @@
 // 対象（画像・記録 …）は、ほかのパネルで選んだ行（つなぐ列で絞り込んだ、このパネルのデータの行）。
 //
 // 部品を足すとき（1 部品 1 行ずつ）:
-//   ページ: このファイルの INPUT_PARTS に 1 行、InputPanels.tsx の BODIES に 1 行、本体は inputs/<名前>.tsx
+//   ページ: このファイルの INPUT_PARTS に 1 行、InputPanels.tsx の BODIES に 1 行（later で、使うときに読む）、本体は inputs/<名前>.tsx
 //   MIKAGE: core/dash_inputs/<名前>.py と、core/dash_inputs/__init__.py の PARTS に 1 行
 // DOM なし（単体テストが読む）。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";

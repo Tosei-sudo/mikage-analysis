@@ -38,7 +38,7 @@ type R = Record<string, { state: string; error?: string; answer?: { columns: str
 const results = () => page.evaluate(() => (window as unknown as Win).__analysis.dash.results.value as R);
 const settled = () => page.waitForFunction(() => {
   const r = (window as unknown as Win).__analysis.dash.results.value as Record<string, { state: string }>;
-  return Object.values(r).length > 0 && Object.values(r).every((x) => x.state !== "running");
+  return Object.values(r).length > 0 && Object.values(r).every((x) => x.state !== "running") && !document.querySelector(".partWait");
 }, null, { timeout: 60_000 });
 
 async function edit(op: "addFeatures" | "deleteFeatures", form: Record<string, string>): Promise<void> {
