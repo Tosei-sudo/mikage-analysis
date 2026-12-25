@@ -4,7 +4,7 @@ import { type Words, analysisRoles } from "../core/classification";
 import type { Table } from "./esri-read";
 import type { ExtraSource } from "./extra";
 
-/** 設定ファイルを読んだ表の読み先（core/config.js の sourcesOf の形）。 */
+/** 設定ファイルを読んだ表の読み先（core/sources.js の sourcesOf の形）。 */
 export interface Source {
   spec: { t: string };
   url: string;

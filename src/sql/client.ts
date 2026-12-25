@@ -1,5 +1,7 @@
 // ブラウザのサーバーへの道（core/esri.js の esri() を、読み込み計画の Client に）。
+import { S } from "../core/data.js";
 import { EsriError, esri, serverRoot, tokens } from "../core/esri.js";
+import type { NameLinks } from "../core/name-links";
 import { Client, EsriFailure, LayerInfo } from "./esri-read";
 import { workOfUrl } from "../work/store";
 import { readAgain } from "../core/web-log";
@@ -43,6 +45,7 @@ export function browserClient(opt: { ignoreWork?: boolean } = {}): Client {
         throw failure(e);
       }
     },
+    shown: async (url: string, columns: string[]) => (await (S.cfg as { names?: NameLinks } | null)?.names?.shown(url, columns)) ?? new Map(),
     again: readAgain,
     tokenOf: (url: string) => tokens.get(serverRoot(url))?.token ?? "",
   };

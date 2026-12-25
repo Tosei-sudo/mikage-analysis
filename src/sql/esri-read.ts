@@ -4,6 +4,7 @@ import * as cache from "./cache";
 import { AnalysisError, Column, localText } from "./engine";
 import { SHAPE, fold } from "./text";
 import { COLUMN_TITLES, type Words, rowSays } from "../core/classification";
+import type { Shown } from "../core/name-links";
 import { pushAll } from "../many";
 import { project, readThisSession, workTable } from "../work/store";
 
@@ -74,6 +75,8 @@ export interface Client {
   tokenOf(url: string): string;
   /** 開いている作業データを使わず、サーバーに聞く（「最新にする」・作業データの保存）。 */
   ignoreWork?: boolean;
+  /** 名前の列（小文字）が、読むと横の ID の行のいまの名前になるか（core/name-links.ts。前もって分からない列は null）。 */
+  shown?(url: string, columns: string[]): Promise<Map<string, Shown | null>>;
   /** 失敗した問いを、ほかの読み方でやり直すとき（失敗として監査ログに残さない）。 */
   again?(url: string, error: unknown): void;
 }
@@ -333,8 +336,8 @@ export interface ReadOptions {
   cancelled?: () => boolean;
   /** サーバーへ送る Esri の WHERE（読み込み計画）。 */
   pushed?: string[];
-  /** 結合キー: 属性名と、その値（Esri の書き方）。その行だけ読む。 */
-  key?: [string, string[]] | null;
+  /** 結合キー: 値（Esri の書き方）と、そのいくつかの値の条件。その行だけ読む。 */
+  key?: [among: (values: string[]) => string, values: string[]] | null;
   /** 何をしたかのメモ（fallback・cache:<秒>・read）。 */
   notes?: string[];
   /** 読む列（fold した名前。OBJECTID はいつも）。null は全部。 */
@@ -426,7 +429,7 @@ export async function readEsri(client: Client, table: Table, where: string, opt:
 }
 
 /** 条件（と結合キーの値の塊ごと）の地物。names の属性だけ（null は全部）。 */
-async function esriFeatures(client: Client, table: Table, info: LayerInfo, clauses: string[], key: [string, string[]] | null, geometry: boolean,
+async function esriFeatures(client: Client, table: Table, info: LayerInfo, clauses: string[], key: ReadOptions["key"], geometry: boolean,
   limit: number, cancelled: (() => boolean) | undefined, names: string[] | null, minutes: number, notes: string[]): Promise<Feature[]> {
   const wanted = names ? new Set(names.map((n) => n.toLowerCase())) : null;
   const stamp = cache.stampOf(info.raw);
@@ -446,7 +449,7 @@ async function esriFeatures(client: Client, table: Table, info: LayerInfo, claus
     return found;
   };
   if (!key) return query(clauses.join(" AND ") || "1=1");
-  const [name, values] = key;
+  const [among, values] = key;
   const oid = info.objectIdField;
   const out = new Map<unknown, Feature>();
   // 塊は 4 つずつ並べて聞く（同じサーバーへは core/esri.js も 4 つまでに抑える）。上限は届くたびに確かめる。
@@ -461,7 +464,7 @@ async function esriFeatures(client: Client, table: Table, info: LayerInfo, claus
       const c = next++;
       if (cancelled?.()) throw new Cancelled();
       try {
-        answers[c] = await query([...clauses, `${name} IN (${chunks[c].join(", ")})`].join(" AND "));
+        answers[c] = await query([...clauses, among(chunks[c])].join(" AND "));
       } catch (e) {
         stop = true;
         throw e;
