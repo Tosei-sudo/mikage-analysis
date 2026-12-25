@@ -145,6 +145,25 @@ describe("上限シミュレーション", () => {
     await days.press("Enter");
   });
 
+  it("開いたままで日付が変わったら、手で変えていない開始日は試算のときの明日に", async () => {
+    const start = page.locator(".limitSim input[aria-label=開始日]");
+    const first = await start.inputValue();
+    const next = new Date(Date.parse(`${first}T00:00:00Z`) + 86400_000).toISOString().slice(0, 10);
+    const later = new Date(Date.parse(`${first}T00:00:00Z`) + 3 * 86400_000).toISOString().slice(0, 10);
+    const run = async (day: string) => {
+      await page.click(".limitSim button[data-act=run]");
+      await expect.poll(() => page.locator(".limitSimStatus").textContent(), { timeout: 60_000 }).toContain(`${day} から 14 日・`);
+      expect(await start.inputValue()).toBe(day);
+    };
+    await page.evaluate(() => { const w = window as unknown as { realNow?: () => number }; const real = Date.now.bind(Date); w.realNow = real; Date.now = () => real() + 86400_000; });
+    await run(next);
+    await start.fill(later);
+    await run(later);
+    await page.evaluate(() => { Date.now = (window as unknown as { realNow: () => number }).realNow; });
+    await start.fill(first);
+    await run(first);
+  });
+
   it("期限切れの依頼を押すと選択に", async () => {
     await page.click(".limitSim button[data-act=run]");
     await page.click(".limitSim [role=tab]:has-text('期限切れ')");

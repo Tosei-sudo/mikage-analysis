@@ -234,6 +234,15 @@ describe("観測記録の分析のパネル（活動の推移・いつもと違�
     await p.locator("select[aria-label=前の期間]").selectOption("year");
     expect(await spans.innerText()).toMatch(/^前 (\d{4})\/\d+\/\d+〜\d{4}\/\d+\/\d+ → 後 \d{4}\//);
     await p.locator("select[aria-label=前の期間]").selectOption("prev");
+    // 開いたままで日付が変わる: 「更新」で、後の期間の終わりも次の日に
+    const before = await spans.innerText();
+    await page.evaluate(() => { const w = window as unknown as { realNow?: () => number }; const real = Date.now.bind(Date); w.realNow = real; Date.now = () => real() + 86400_000; });
+    await page.click("button:text-is('更新')");
+    await expect.poll(() => spans.innerText()).not.toBe(before);
+    await page.evaluate(() => { Date.now = (window as unknown as { realNow: () => number }).realNow; });
+    await page.click("button:text-is('更新')");
+    await expect.poll(() => spans.innerText()).toBe(before);
+    await settled();
   });
 
   it("可動部: いまの一覧（変わったところに ●）・状態の推移・変わった記録", async () => {
