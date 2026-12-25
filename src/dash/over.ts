@@ -9,7 +9,7 @@
 import { type TableLike, levelTable, rowLevelColumns } from "../core/classification";
 import { type Limit, nameOver, overText, tableOver } from "../core/limit";
 import SCHEMA from "../schema/mikage-schema.json";
-import { LINKED, partTables } from "./impact-parts";
+import { FOUND, LINKED, partTables } from "./impact-parts";
 import type { Panel } from "./model";
 import { viewPart } from "./views";
 
@@ -24,6 +24,8 @@ type Listed = TableLike & { title?: string };
 const WHOLE = ["limit_sim", "hard_requests"];
 /** 紐付ける相手の表は、行をほかのパネルから受け取るだけの部品（相手の表が上限を超えても、部品は使える）。 */
 const LINKING = ["reference", "events"];
+/** 表が上限を超えたら、その表の分だけ出さない部品（出さないのは MIKAGE）。 */
+const APART: Record<string, string[]> = { obs_new: FOUND };
 
 /** 部品が中で使う表（種類）のうち、どの行も上限を超えるもの。同じ種類の表がいくつもあれば、すべてが超えるときだけ。 */
 export function kindsOver(x: Limit, kinds: string[], tables: readonly Listed[]): string[] {
@@ -45,7 +47,7 @@ export function overReason(p: Panel, x: Limit | null, tables: readonly Listed[],
   if (!x || x.all || !(p.kind === "input" || p.kind === "view" || p.kind === "masterCard" || p.kind === "selector")) return "";
   const id = p.kind === "input" ? p.input?.part ?? "" : p.kind === "view" ? p.view?.part ?? "" : "";
   const asks = p.kind === "input" || Boolean(p.kind === "view" && viewPart(id)?.mikage);
-  const kinds = partTables(p)[1].filter((k) => !(p.kind === "input" && LINKING.includes(id) && LINKED.includes(k)));
+  const kinds = partTables(p)[1].filter((k) => !(p.kind === "input" && (LINKING.includes(id) && LINKED.includes(k) || APART[id]?.includes(k))));
   if (!kinds.length) return "";
   const over = kindsOver(x, kinds, tables);
   if (asks || WHOLE.includes(id) ? over.length : over.length === kinds.length) {

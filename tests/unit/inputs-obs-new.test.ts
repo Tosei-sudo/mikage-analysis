@@ -72,7 +72,7 @@ describe("フォーム", () => {
   });
   it("保存できないわけ（全角の数字は受ける）", () => {
     const f = { ...withMeasured(empty(), measured) };
-    const info: KindInfo = { kind: "船舶", problem: "種別まで選択", activities: [], members: [], nameLabel: "艦名" };
+    const info: KindInfo = { kind: "船舶", problem: "種別まで選択", activities: [], own: false, members: [], nameLabel: "艦名" };
     expect(whyNot(empty(), null)).toBe("場所なし");
     expect(whyNot(f, null)).toBe("分類を選択");
     expect(whyNot({ ...f, kind: "船舶" }, info)).toBe("種別まで選択");
