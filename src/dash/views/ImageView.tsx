@@ -1,6 +1,6 @@
 // 表示の部品「画像を見る」（A13）: 地図のパネルに画像そのもの。画素は MIKAGE が GDAL で読み、MIKAGE の画像補正で
 // 補正した PNG のタイル（mikage/view/image_view/tile）。2 時期のスワイプ・押した点（範囲）のスペクトルのグラフ・
-// 影から高さ。絵はブラウザに残さない（Blob → object URL、読んだら revoke）。大画面では画像だけ（MIKAGE に頼る操作は隠す）。
+// 影から高さ・「観測記録の作成」のための「クリック記録」（recording.ts）。絵はブラウザに残さない（Blob → object URL、読んだら revoke）。大画面では画像だけ（MIKAGE に頼る操作は隠す）。
 // 計算は image-view.ts（単体テスト）。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import OlMap from "ol/Map";
@@ -17,6 +17,7 @@ import Point from "ol/geom/Point";
 import Polygon from "ol/geom/Polygon";
 import LineString from "ol/geom/LineString";
 import DragBox from "ol/interaction/DragBox";
+import DoubleClickZoom from "ol/interaction/DoubleClickZoom";
 import { defaults as defaultControls } from "ol/control/defaults";
 import ScaleLine from "ol/control/ScaleLine";
 import { fromLonLat, toLonLat, transformExtent } from "ol/proj";
@@ -26,7 +27,7 @@ import type RenderEvent from "ol/render/Event";
 import type BaseLayer from "ol/layer/Base";
 import { Circle as CircleStyle, Fill, Stroke, Style, Text } from "ol/style";
 import {
-  CrosshairIcon, DownloadIcon, ExpandIcon, HandIcon, RotateCcwIcon, RulerIcon, SlidersHorizontalIcon, SquareDashedIcon, Trash2Icon, XIcon,
+  ClipboardPenIcon, CrosshairIcon, DownloadIcon, ExpandIcon, HandIcon, RotateCcwIcon, RulerIcon, SlidersHorizontalIcon, SquareDashedIcon, TagIcon, Trash2Icon, XIcon,
 } from "lucide-react";
 import { Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Slider } from "@/components/ui/slider";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Input } from "@/components/ui/input";
 import { baseLayer } from "../../map/basemap";
@@ -44,6 +46,8 @@ import { timeText } from "../../core/zone";
 import { copyText, fileStamp, safeName, saveCsv } from "../../export/save";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
 import type { Panel } from "../model";
+import * as rec from "../recording";
+import { boardFeatures, sketchFeatures } from "./record-marks";
 import { panelSource } from "../used";
 import { viewState } from "../views";
 import {
@@ -53,7 +57,7 @@ import {
   geodesicMetres,
 } from "./image-view";
 
-type Tool = "pan" | "point" | "box" | "shadow";
+type Tool = "pan" | "record" | "point" | "box" | "shadow";
 type Look = { key: string; black: number[]; white: number[]; dra: boolean; eight: boolean };
 /** 開いた 1 枚（手前・比べる画像）。 */
 interface Shown {
@@ -248,7 +252,7 @@ export function ImageView({ p, state, targets, opts: rawOpts, wall, call, blob }
   // ---- 地図 ----
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<OlMap | null>(null);
-  const layersRef = useRef<{ base: BaseLayer | null; main: TileLayer<XYZ>; compare: TileLayer<XYZ>; outline: VectorSource; marks: VectorSource; sketch: VectorSource } | null>(null);
+  const layersRef = useRef<{ base: BaseLayer | null; main: TileLayer<XYZ>; compare: TileLayer<XYZ>; outline: VectorSource; marks: VectorSource; sketch: VectorSource; records: VectorLayer<VectorSource> } | null>(null);
   const [swipe, setSwipe] = useState(50);
   const [vertical, setVertical] = useState(true);
   const swipeRef = useRef({ at: 50, vertical: true });
@@ -259,6 +263,8 @@ export function ImageView({ p, state, targets, opts: rawOpts, wall, call, blob }
     const outline = new VectorSource();
     const marks = new VectorSource();
     const sketch = new VectorSource();
+    // 観測記録の印（名札は重なれば間引く）
+    const records = new VectorLayer({ source: new VectorSource(), zIndex: 6, declutter: true });
     const mainLayer = new TileLayer<XYZ>({ zIndex: 1 });
     const compareLayer = new TileLayer<XYZ>({ zIndex: 2, className: "imageCompare" });
     const clip = (e: RenderEvent) => {
@@ -282,12 +288,12 @@ export function ImageView({ p, state, targets, opts: rawOpts, wall, call, blob }
     const map = new OlMap({
       target: host.current,
       layers: [mainLayer, compareLayer, new VectorLayer({ source: outline, style: outlineStyle, zIndex: 3 }),
-        new VectorLayer({ source: marks, zIndex: 4 }), new VectorLayer({ source: sketch, zIndex: 5 })],
+        new VectorLayer({ source: marks, zIndex: 4 }), new VectorLayer({ source: sketch, zIndex: 7 }), records],
       view: new View({ center: fromLonLat([139.7, 35.7]), zoom: 5, maxZoom: 24 }),
       controls: defaultControls({ attribution: true, rotate: false }).extend([new ScaleLine()]),
     });
     mapRef.current = map;
-    layersRef.current = { base: null, main: mainLayer, compare: compareLayer, outline, marks, sketch };
+    layersRef.current = { base: null, main: mainLayer, compare: compareLayer, outline, marks, sketch, records };
     let t = 0;
     map.on("moveend", () => {
       window.clearTimeout(t);
@@ -392,8 +398,12 @@ export function ImageView({ p, state, targets, opts: rawOpts, wall, call, blob }
   const [sun, setSun] = useState<{ sun: Sun | null; time: number | null; why: string } | null>(null);
   const [manual, setManual] = useState("");
   const [snap, setSnap] = useState(true);
-  const toolRef = useRef({ tool, main, foot, sun, manual, snap });
-  toolRef.current = { tool, main, foot, sun, manual, snap };
+  const scene = useMemo<rec.Scene | null>(() => {
+    const id = main ? main.opened.record || main.opened.image : "";
+    return main && id ? { id, name: main.opened.image || main.opened.name, catalog: main.opened.catalog, time: main.opened.time, handle: main.opened.handle } : null;
+  }, [main]);
+  const toolRef = useRef({ tool, main, foot, sun, manual, snap, scene });
+  toolRef.current = { tool, main, foot, sun, manual, snap, scene };
   const effectiveSun = (): Sun | null => {
     const m = Number(toolRef.current.manual);
     if (toolRef.current.manual.trim() && Number.isFinite(m) && m > 0 && m < 90) return { elevation: m, azimuth: toolRef.current.sun?.sun?.azimuth ?? null, origin: "manual" };
@@ -403,6 +413,83 @@ export function ImageView({ p, state, targets, opts: rawOpts, wall, call, blob }
   // 画像が変われば太陽も変わる
   useEffect(() => { setSun(null); setFoot(null); setLive(null); layersRef.current?.sketch.clear(); }, [shownKey]);
   useEffect(() => { if (tool !== "shadow") { setFoot(null); setLive(null); layersRef.current?.sketch.clear(); } }, [tool]);
+
+  // ---- 道具: クリック記録（部品「観測記録の作成」のあるダッシュボードで） ----
+  const taker = !wall && rec.takers.value.length > 0;
+  const recordOn = rec.clicking.value;
+  const board = rec.board.value;
+  const placed = rec.placed.value;
+  const count = rec.count.value;
+  const [showMarks, setShowMarks] = useState(true);
+  const boardHere = rec.isFor(board, scene) ? board : null;
+  const placedHere = placed && placed.scene.id === scene?.id ? placed : null;
+  /** 入力が別の画像のまま（入力中の記録がある）。 */
+  const elsewhere = tool === "record" && scene && board && !boardHere;
+  // 道具と「クリック記録」の入・切をそろえる（部品の「画像で測る」からも入る。どのパネルで切っても切れる）
+  const chooseTool = (t: Tool) => {
+    setTool(t);
+    if (t === "record") rec.clicking.value = true;
+    else if (tool === "record") rec.stop();
+  };
+  useEffect(() => { if (taker) setTool((t) => (recordOn ? "record" : t === "record" ? "pan" : t)); }, [recordOn, taker]);
+  useEffect(() => { if (!taker) setTool((t) => (t === "record" ? "pan" : t)); }, [taker]);
+  useEffect(() => { if (tool === "record" && scene) rec.asked.value = scene; }, [tool, scene]);
+  useEffect(() => () => { if (toolRef.current.tool === "record") rec.stop(); }, []);
+  useEffect(() => {
+    const layer = layersRef.current?.records;
+    const source = layer?.getSource();
+    if (!source) return;
+    source.clear();
+    if (boardHere) for (const f of boardFeatures(boardHere, showMarks)) source.addFeature(f);
+  }, [boardHere, showMarks]);
+  useEffect(() => {
+    if (tool !== "record") return;
+    const map = mapRef.current;
+    const sk = layersRef.current?.sketch;
+    if (!map || !sk) return;
+    const draw = (at: rec.Place | null) => {
+      sk.clear();
+      if (placedHere && !(placedHere.done && boardHere?.form)) for (const f of sketchFeatures(placedHere, count, at)) sk.addFeature(f);
+    };
+    draw(null);
+    const move = map.on("pointermove", (ev) => { if (placedHere && !placedHere.done && !ev.dragging) draw(toLonLat(ev.coordinate) as rec.Place); });
+    return () => { map.un("pointermove", move.listener); sk.clear(); };
+  }, [tool, placedHere, count, boardHere?.form]);
+  useEffect(() => {
+    // 続けて押すと寄る（ダブルクリック）のをやめ、押すたびに点を置く
+    const map = mapRef.current;
+    if (!map || tool !== "record") return;
+    const zooms = map.getInteractions().getArray().filter((x) => x instanceof DoubleClickZoom);
+    zooms.forEach((x) => x.setActive(false));
+    const click = map.on("click", (ev) => {
+      const at = toolRef.current.scene;
+      if (!at) return;
+      const now = rec.board.peek();
+      const going = rec.placed.peek();
+      if (now && !rec.isFor(now, at)) return;
+      if (now && !(going && !going.done)) {
+        const hit = map.forEachFeatureAtPixel(ev.pixel, (f) => f.get("mark") as { id: string; carried: boolean } | undefined,
+          { layerFilter: (l) => l === layersRef.current?.records, hitTolerance: 3 });
+        if (hit && hit.id !== now.open) { rec.press(hit.id, hit.carried); return; }
+      }
+      rec.put(at, toLonLat(ev.coordinate) as rec.Place);
+    });
+    return () => {
+      zooms.forEach((x) => x.setActive(true));
+      map.un("click", click.listener);
+    };
+  }, [tool]);
+  // 「画像で見る」（部品の一覧・点検の指摘から）
+  const go = rec.goTo.value;
+  const gone = useRef(go?.n ?? 0);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!go || go.n === gone.current || !map || !boardHere) return;
+    gone.current = go.n;
+    const c = fromLonLat([go.lon, go.lat]);
+    const half = Math.max(80, (go.length ?? 0) * 1.5) / Math.cos((go.lat * Math.PI) / 180);
+    map.getView().fit([c[0] - half, c[1] - half, c[0] + half, c[1] + half], { maxZoom: 21, duration: 250 });
+  }, [go, boardHere]);
 
   const addSpectrum = (line: Omit<SpectrumLine, "n" | "color">) => {
     setProblem("");
@@ -572,12 +659,25 @@ export function ImageView({ p, state, targets, opts: rawOpts, wall, call, blob }
             ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <ToggleGroup type="single" variant="outline" size="sm" value={tool} aria-label="道具" onValueChange={(v) => { if (v) setTool(v as Tool); }}>
+            <ToggleGroup type="single" variant="outline" size="sm" value={tool} aria-label="道具" onValueChange={(v) => { if (v) chooseTool(v as Tool); }}>
               <ToggleGroupItem value="pan" className="px-2" title="地図を動かす"><HandIcon />移動</ToggleGroupItem>
+              {taker ? (
+                <ToggleGroupItem value="record" className="px-2" title="画像の上を押して対象物を測り、「観測記録の作成」に渡す（後端 → 前端 → 側面）。白抜きの印を押すと継続、この画像の記録を押すと直す">
+                  <ClipboardPenIcon />クリック記録
+                </ToggleGroupItem>
+              ) : null}
               <ToggleGroupItem value="point" className="px-2" title="押した点のバンドごとの値"><CrosshairIcon />点のスペクトル</ToggleGroupItem>
               <ToggleGroupItem value="box" className="px-2" title="ドラッグした範囲のバンドごとの平均・最小・最大"><SquareDashedIcon />範囲のスペクトル</ToggleGroupItem>
               <ToggleGroupItem value="shadow" className="px-2" title="根元と影の先を押して、影の長さと太陽高度から高さ"><RulerIcon />影から高さ</ToggleGroupItem>
             </ToggleGroup>
+            {taker && tool === "record" ? (
+              <NativeSelect size="sm" value={String(count)} aria-label="1 つの対象物の点数" onChange={(e) => rec.setCount(Number(e.target.value))}>
+                {rec.COUNTS.map(([n, label]) => <NativeSelectOption key={n} value={String(n)}>{label}</NativeSelectOption>)}
+              </NativeSelect>
+            ) : null}
+            {boardHere ? (
+              <Toggle size="sm" variant="outline" className="px-2" pressed={showMarks} onPressedChange={setShowMarks} title="この画像の記録（実線）と前後の画像の対象物（白抜き）の印"><TagIcon />記録の印</Toggle>
+            ) : null}
             <Correction main={main} presets={presets} ops={ops} preset={preset} firstLook={firstLook} look={mainLook}
               setOps={setOps} setPreset={setPreset} setBands={(bands) => setMain((m) => (m ? { ...m, bands } : m))} />
             <Button variant="outline" size="sm" disabled={!main} onClick={fit} title="画像の全体を表示"><ExpandIcon />全体</Button>
@@ -596,6 +696,13 @@ export function ImageView({ p, state, targets, opts: rawOpts, wall, call, blob }
           <SwipeHandle at={swipe} vertical={vertical} set={(v) => { setSwipe(v); mapRef.current?.render(); }}
             before={shortName(compare.opened)} after={main ? shortName(main.opened) : ""} />
         ) : null}
+        {!wall && tool === "record" && main ? (
+          <div className="recordHint pointer-events-none absolute top-1 left-10 z-10 max-w-[80%] rounded bg-background/90 px-1.5 py-0.5 text-xs font-medium">
+            {!scene ? "画像 ID のないレイヤーには記録不可（画像カタログの画像を選ぶ）"
+              : elsewhere ? "「観測記録の作成」は別の画像の記録を入力中（保存か取消で、この画像に替わる）"
+                : board ? rec.hintOf(placedHere, count) : "「観測記録の作成」がこの画像の記録を読み込み中"}
+          </div>
+        ) : null}
         {!mainKey && !busy ? (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <Note className="rounded bg-background/85 px-2 py-1">ほかのパネル（表・画像のカード・地図）で画像を選ぶか、上で選ぶ（QGIS で開いている画像も）</Note>
@@ -609,12 +716,13 @@ export function ImageView({ p, state, targets, opts: rawOpts, wall, call, blob }
       </div>
       {baseProblem ? <Note>{baseProblem}</Note> : null}
       {main?.opened.look.note ? <Note>{main.opened.look.note}</Note> : null}
+      {main?.opened.note ? <Note className="imagePlaced">{main.opened.note}</Note> : null}
       {!wall && tool === "shadow" ? (
         <ShadowPanel p={p} sunShown={sunShown} needManual={!sun?.sun} manual={manual} setManual={setManual} snap={snap} setSnap={setSnap}
           canSnap={effectiveSun()?.azimuth !== null && effectiveSun() !== null} foot={Boolean(foot)} live={live} shadows={shadows}
           remove={(n) => setShadows((xs) => xs.filter((x) => x.n !== n))} clear={() => setShadows([])} />
       ) : null}
-      {!wall && (tool === "point" || tool === "box" || spectrum.length) && tool !== "shadow" ? (
+      {!wall && (tool === "point" || tool === "box" || spectrum.length) && tool !== "shadow" && tool !== "record" ? (
         <SpectrumPanel p={p} lines={spectrum} labels={labels} name={main?.opened.name ?? ""} tool={tool}
           remove={(n) => setSpectrum((xs) => xs.filter((x) => x.n !== n))} clear={() => setSpectrum([])} />
       ) : null}

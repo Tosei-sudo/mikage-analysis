@@ -78,7 +78,7 @@ describe("テンプレートの一覧", () => {
       for (const b of plan.boxes) expect(b.y + b.h <= plan.rows && b.x + b.w <= COLS, `${t.id} ${b.title}`).toBe(true);
     }
     const plan = planOf(ALL_TEMPLATES.find((t) => t.id === "workbench")!);
-    expect(plan.boxes.map((b) => b.tone)).toEqual(["view", "map", "list", "input"]);
+    expect(plan.boxes.map((b) => b.tone)).toEqual(["view", "map", "input", "list", "input"]);
     expect(plan.top).toBe(2);
   });
 });

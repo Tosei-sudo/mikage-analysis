@@ -25,10 +25,10 @@ import {
 const AT_ONCE = 3;
 const KEEP = 400;
 
-type Chip = { url?: string; why?: string };
+export type Chip = { url?: string; why?: string };
 
 /** 絵を MIKAGE に頼む（新しい記録から、同時に AT_ONCE まで）。答えはメモリだけに持ち、パネルを閉じれば捨てる。 */
-function useChips(blob: ViewProps["blob"], wanted: { key: string; q: ViewQuery }[], on: boolean, read: unknown): Map<string, Chip> {
+export function useChips(blob: ViewProps["blob"], wanted: { key: string; q: ViewQuery }[], on: boolean, read: unknown): Map<string, Chip> {
   const cache = useRef(new Map<string, Chip>());
   const ask = useRef(blob);
   ask.current = blob;
@@ -288,7 +288,7 @@ function FlowChip({ f, x, first, o, span, activities, chip, canCut, on, onPick }
 }
 
 /** 記録の印（観測記録の地図の印と同じ形を小さく: 在は後端 → 前端の線と矢印か点、消失・不在は白抜きのひし形、不可は「?」の丸）。 */
-function FlowMark({ m, size, state, color }: { m: ReturnType<typeof markOf>; size: number; state: ObsState; color: string }) {
+export function FlowMark({ m, size, state, color }: { m: ReturnType<typeof markOf>; size: number; state: ObsState; color: string }) {
   const halo = { stroke: "#ffffff", strokeOpacity: 0.9, strokeLinecap: "round" as const };
   let body: React.ReactNode;
   if (state === "不可") {

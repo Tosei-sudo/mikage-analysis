@@ -41,6 +41,10 @@ export interface Opened {
   time: number | null;
   sun: Sun | null;
   look: { bands: number[]; ops: Op[] | null; noData: number[]; from: "" | "layer" | "rule"; rule?: string; note?: string };
+  /** 置き方の知らせ（位置ずらし・クイック幾何補正で QGIS と同じ位置に置いた など）。 */
+  note?: string;
+  /** 観測記録での画像 ID（結合画像のシーンのレイヤーは結合画像の ID。"" は画像 ID のないレイヤー）。 */
+  record?: string;
 }
 
 export interface Sun {
