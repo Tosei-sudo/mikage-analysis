@@ -14,6 +14,9 @@ import { DEFAULT_MODE_LINK_FIELDS, type ModeLink, type SensorMode, linkProblems,
 import { groundStateAt, passShapes } from "../../src/orbit/scene";
 import { reachAngles, satelliteTrack, stepFor, tickMinutes, trackRows, trackShapes, trackTicks, wrapLine, wrapPolygon } from "../../src/orbit/track";
 import { FRAME_MS, GRID_SIDE, STYLES, STYLE_LABELS, leadText, mapGrid } from "../../src/orbit/cloud-grid";
+import { type Delivery, addDeliveries, best, nextOpen, spanText, wayLines } from "../../src/orbit/delivery";
+import * as trial from "../../src/orbit/delivery-trial";
+import { DEFAULT_STATION_FIELDS, DEFAULT_STATION_LINK_FIELDS, DEFAULT_STEP_FIELDS, hoursText, networkOf } from "../../src/orbit/stations";
 import { mikageDir, runPython } from "./py";
 import { type Orbit } from "../../src/orbit/earth";
 
@@ -436,6 +439,118 @@ describe.skipIf(!HAS)("撮像計画の計算が MIKAGE（Python）と同じ", ()
     expect(out.filter((x) => x.name === "紐付け3").map((x) => x.mode)).toEqual(["標準"]);
     expect(out.filter((x) => x.name === "紐付け4").map((x) => x.mode)).toEqual(["高分解能", "標準"]);
   });
+
+  it("地上局・下ろせる衛星とシステム・工程の表と、撮像から登録まで（撮像の機会・入手時間の試算）", () => {
+    const row = (a: Record<string, unknown>) => (name: string) => a[name];
+    const cases = Array.from({ length: 6 }, (_, seed) => {
+      const r = rng(900 + seed);
+      const start = BASE + Math.round(r.between(0, 6) * DAY);
+      const sats = satellites(r, 6, start).map((s, i) => ({ ...s, satId: i % 3 === 2 ? "" : `SAT-${String(i + 1).padStart(6, "0")}` }));
+      // モードの違う同じ衛星は、衛星 ID もシステムも同じ
+      sats.forEach((s, i) => { if (i && s.name === sats[i - 1].name) Object.assign(s, { satId: sats[i - 1].satId, system: sats[i - 1].system }); });
+      // TLE のない衛星（待ちの分あり・なし・地上局なし）、通りの長い衛星（離心率）
+      const bare = (name: string, satId: string, sys: string | null) => ({ ...sats[0], name, id: name, satId, tle1: "", tle2: "", system: sys });
+      const [far1, far2] = tle(70, start - DAY, 63.4, 40, 0.3, 270, 10, 6.5);
+      sats.push({ ...sats[1], name: "楕円", id: "E1", satId: "SAT-000020", tle1: far1, tle2: far2, system: "SYS-A" },
+        bare("TLEなし1", "SAT-000031", null), bare("TLEなし2", "SAT-000032", null), bare("TLEなし3", "SAT-000033", "SYS-Z"));
+      const stations = [
+        { attributes: { STATION_ID: "GS-000002", STATION_NAME: "北海道局", OPERATOR_NAME: "道", MIN_ELEVATION: 10 }, geometry: { x: 143.2, y: 42.5 } },
+        { attributes: { STATION_ID: "GS-000001", STATION_NAME: "房総局", MIN_ELEVATION: null }, geometry: { x: 140.1, y: 35.2 } },
+        { attributes: { STATION_ID: "GS-000003", STATION_NAME: " 北欧局 ", MIN_ELEVATION: "3", NOTE: "極" }, geometry: { x: 20.2, y: 67.9 } },
+        { attributes: { STATION_ID: "GS-000004", STATION_NAME: "", MIN_ELEVATION: 95 }, geometry: { x: -70.9, y: -52.9 } },
+        { attributes: { STATION_ID: "GS-000001", STATION_NAME: "重なり" }, geometry: { x: 1, y: 1 } },
+        { attributes: { STATION_ID: "", STATION_NAME: "符号なし" }, geometry: { x: 1, y: 1 } },
+        { attributes: { STATION_ID: "GS-000009", STATION_NAME: "位置なし" }, geometry: null },
+      ];
+      const links = [
+        { LINK_ID: "c", STATION_ID: "GS-000001", SYSTEM_NAME: "SYS-A", RECEIVE_MIN: 5 }, { LINK_ID: "b", STATION_ID: "GS-000003", SYSTEM_NAME: "sys-a", RECEIVE_MIN: 6 },
+        { LINK_ID: "d", STATION_ID: "GS-000002", SYSTEM_NAME: "SYS-B", RECEIVE_MIN: "7.5" }, { LINK_ID: "e", STATION_ID: "GS-000004", SYSTEM_NAME: "SYS-B", RECEIVE_MIN: null },
+        // 衛星の行があればそれだけ（同じ地上局の 2 行目は使わない）
+        { LINK_ID: "a", STATION_ID: "GS-000003", SAT_ID: "SAT-000001", RECEIVE_MIN: 4 }, { LINK_ID: "f", STATION_ID: "GS-000003", SAT_ID: "SAT-000001", RECEIVE_MIN: 9 },
+        { LINK_ID: "g", STATION_ID: "GS-000001", SAT_ID: "SAT-000031", RECEIVE_MIN: 5, WAIT_MIN: 180, WAIT_LONG_MIN: 240 }, { LINK_ID: "h", STATION_ID: "GS-000002", SAT_ID: "SAT-000031", RECEIVE_MIN: 5, WAIT_MIN: 90 },
+        { LINK_ID: "i", STATION_ID: "GS-000001", SAT_ID: "SAT-000032", RECEIVE_MIN: 5, WAIT_LONG_MIN: 30 },
+        { LINK_ID: "j", STATION_ID: "GS-000077", SYSTEM_NAME: "SYS-A" }, { LINK_ID: "k", STATION_ID: "GS-000001" }, { LINK_ID: "l", STATION_ID: null, SAT_ID: "SAT-000002" },
+      ];
+      const steps = [
+        { STEP_ID: "STEP-000001", STEP_NAME: "画像化処理", STEP_ORDER: 10, SENSOR_TYPE: "光学", TYPICAL_MIN: 20, LONG_MIN: 45, SOURCE: "2026/10 の 120 件" },
+        { STEP_ID: "STEP-000002", STEP_NAME: "画像化処理", STEP_ORDER: 10, SENSOR_TYPE: "SAR", TYPICAL_MIN: 50.5, LONG_MIN: 110 },
+        { STEP_ID: "STEP-000003", STEP_NAME: "システム間転送", STEP_ORDER: 20, TYPICAL_MIN: 15, LONG_MIN: 10 },
+        { STEP_ID: "STEP-000004", STEP_NAME: "検疫", STEP_ORDER: 30, TYPICAL_MIN: 40, LONG_MIN: 90, TIME_FROM: "08:00", TIME_TO: "20:00", WEEKDAYS_ONLY: 1 },
+        { STEP_ID: "STEP-000005", STEP_NAME: "検疫", STEP_ORDER: 30, SYSTEM_NAME: "ＳＹＳ-Ｂ", TYPICAL_MIN: 25, TIME_FROM: "22時", TIME_TO: "６：３０" },
+        { STEP_ID: "STEP-000006", STEP_NAME: "検疫", STEP_ORDER: 30, SAT_ID: "SAT-000001", TYPICAL_MIN: 0, LONG_MIN: 0 },
+        { STEP_ID: "STEP-000007", STEP_NAME: "中継", STEP_ORDER: 5, STATION_ID: "GS-000003", TYPICAL_MIN: "12", WEEKDAYS_ONLY: "平日" },
+        { STEP_ID: "STEP-000008", STEP_NAME: "登録の点検", STEP_ORDER: null, TYPICAL_MIN: 3, TIME_FROM: "朝", TIME_TO: "20:00" },
+        { STEP_ID: "STEP-000009", STEP_NAME: "登録", STEP_ORDER: 40, TYPICAL_MIN: 2, TIME_FROM: "00:00", TIME_TO: "24:00" },
+        { STEP_ID: "STEP-000010", STEP_NAME: "分なし", STEP_ORDER: 40, TYPICAL_MIN: -1 }, { STEP_ID: "STEP-000011", STEP_NAME: null, TYPICAL_MIN: 1 },
+      ];
+      const t0 = start - (start % 60000);
+      return {
+        cmd: "deliveries", stations, links, steps, sats, systems: sats.map((s) => s.system ?? ""), targets: targets(r, 3),
+        options: { start, end: start + 2 * DAY, daylight: "none", minSunElevation: 0, step: 60, squintSpans: false } as PlanOptions, assumed: start + 3600000,
+        without: [[], [[0, "GS-000003"], [1, "GS-000001"], [1, "GS-000002"]]] as [number, string][][],
+        moments: Array.from({ length: 40 }, () => t0 + r.int(0, 10 * 1440) * 60000), spans: [0, 29999, 30000, 45 * 60000, 3600000, 200 * 60000, 1440 * 60000, 1560.4 * 60000, 3 * DAY],
+        clocks: [[t0, t0], [t0 + DAY, t0], [t0 + 3 * DAY, t0], [t0 + 9 * 3600000, t0]],
+      };
+    });
+    type Json = Record<string, unknown>;
+    const py = runPython<Json[]>("plan_py.py", cases)!;
+    // 通過の始まりは 1 秒まで探す（SGP4 の違いで、探す刻みもわずかにずれる）
+    const wayOf = (w: Delivery["usual"]) => ({ contact: w.contact, received: w.received, registered: w.registered, legs: w.legs.map((l) => [l.step.id, l.ready, l.start, l.end]) });
+    const jsonDelivery = (d: Delivery | null) => (d ? { imaged: d.imaged, station: d.station.id, waited: d.waited, usual: wayOf(d.usual), long: wayOf(d.long), lines: [...wayLines(d), ...wayLines(d, true)] } : null);
+    /** 分までの言葉は、1 分の境目の前後で変わりうる: 数字を外して比べる。 */
+    const loose = (v: unknown, key = ""): unknown => (typeof v === "string" && ["lines", "path", "typical"].includes(key) ? v.replace(/\d+/g, "#").replace(/# (日|時間) # (時間|分)/g, "# $1").replace(/翌 /g, "").replace(/#\/# /g, "")
+      : Array.isArray(v) ? v.map((x) => loose(x, key)) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, loose(x, k)])) : v);
+    const near = (a: unknown, b: unknown, at: string): string[] => {
+      if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) <= (Math.abs(b) > 1e5 ? 2500 : 1e-9) ? [] : [`${at}: ${a} ≠ ${b}`];
+      if (a && b && typeof a === "object" && typeof b === "object") {
+        const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+        return [...keys].flatMap((k) => near((a as Json)[k], (b as Json)[k], `${at}.${k}`));
+      }
+      return a === b ? [] : [`${at}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`];
+    };
+    let received = 0;
+    let missed = 0;
+    let waited = 0;
+    const bad: string[] = [];
+    cases.forEach((c, i) => {
+      const network = networkOf({
+        stations: c.stations.map((f) => ({ row: row(f.attributes), shape: f.geometry ? `POINT (${f.geometry.x} ${f.geometry.y})` : null })), links: c.links.map(row), steps: c.steps.map(row),
+      }, { stations: DEFAULT_STATION_FIELDS, links: DEFAULT_STATION_LINK_FIELDS, steps: DEFAULT_STEP_FIELDS });
+      const { flows, of } = trial.flowsOf(c.sats, c.systems, network);
+      const flying = c.sats.flatMap((s, k) => (s.tle1 ? [k] : []));
+      const { opportunities: ops } = planAccess(flying.map((k) => c.sats[k]), c.targets, c.options);
+      addDeliveries(ops, flying.map((k) => c.sats[k]), flying.map((k) => c.systems[k]), network);
+      const shots = [...trial.assumedShots(flows, c.assumed), ...trial.shotsOf(ops, c.targets, flying.map((k) => of[k]))];
+      const ts = {
+        problems: network.problems, steps: network.steps.map((s) => ({ ...s, text: hoursText(s), minutes: trial.minutesText(s) })),
+        stations: network.stations.map((g) => [g.id, g.name, g.lon, g.lat, g.minElevation, g.operator, g.note]),
+        links: network.links.map((k) => [k.id, k.station, k.satellite, k.system, k.receive, k.wait, k.waitLong]),
+        ops: ops.map((o) => jsonDelivery(best(o.deliveries))), of,
+        flows: flows.map((f) => ({ name: f.name, kind: f.kind, system: f.system, orbitless: f.orbitless, names: trial.stepNames([f]), receive: f.routes.length ? trial.receiveText(f.routes) : "",
+          waits: f.routes.map(trial.waitText), lines: trial.linesOf(f).map((l) => [l.steps.map((s) => s.id), l.routes.map((x) => x.station.id)]) })),
+        names: trial.stepNames(flows),
+        tried: c.without.map((without) => {
+          const got = trial.deliverShots(shots, flows, new Set(without.map(([f, g]) => trial.outKey(flows[f], g))));
+          for (const s of got) {
+            if (s.delivery) received++;
+            else missed++;
+            if (s.delivery?.usual.legs.some((l) => l.start > l.ready)) waited++;
+          }
+          return {
+            shots: got.map((s) => ({ flow: s.flow, imaged: s.imaged, target: s.target, assumed: s.op === null, delivery: jsonDelivery(s.delivery), taken: s.delivery ? [trial.takenMs(s.delivery), trial.takenMs(s.delivery, true)] : null,
+              stretches: s.delivery ? trial.stretchesOf(s.delivery).map((x) => [x.kind === "off" ? "off_hours" : x.kind, x.step, x.start, x.end]) : [], path: trial.pathParts(s, flows[s.flow].name) })),
+            typical: flows.map((_f, k) => trial.typicalText(got, k)),
+          };
+        }),
+        open: c.moments.map((ms) => network.steps.map((s) => nextOpen(ms, s))), spans: c.spans.map(spanText), clocks: c.clocks.map(([a, b]) => trial.dayClock(a, b)),
+      };
+      bad.push(...near(loose(jsonOf(ts)), loose(py[i]), `例 ${i}`).slice(0, 12));
+    });
+    expect(bad).toEqual([]);
+    expect(received).toBeGreaterThan(100);
+    expect(missed).toBeGreaterThan(0);
+    expect(waited).toBeGreaterThan(20);
+  }, 120_000);
 
   it("パスの地上の形（地上軌跡・届く範囲の縁・シーン・衛星の真下と横の点）", () => {
     const r = rng(77);

@@ -8,6 +8,7 @@ import {
   DEG, POLAR_RADIUS, R, RAD, type Frame, Orbit, type Vec, azimuthOf, cross, dot, ecefOf, frameOf, groundRange, jsRound, lonLatOf, mod360, norm,
   offNadirFor, sub, sunElevation, trackAngles, unit, upOf,
 } from "./earth";
+import type { Delivery } from "./delivery";
 import { type SatelliteSpec, sideFor, sunLimit } from "./satellites";
 
 /** 対象のまとまりの地平線の試しのゆとり（rad）。 */
@@ -92,6 +93,8 @@ export interface Opportunity {
   cells?: Float32Array | null;
   cellsAlong?: Float32Array | null;
   cloud?: number | null;
+  /** 登録までの見込み（使える地上局ごと。delivery.ts の best で選ぶ）。[] は 24 時間以内に受信できる回なし、なしは下ろせる地上局なし。 */
+  deliveries?: Delivery[];
   /** 前後の傾き（度、前が正）。真横は 0。 */
   squint: number;
   /** 最も近い時刻から撮る時刻まで（ms。前に傾けるときは負）。 */

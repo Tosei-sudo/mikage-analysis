@@ -1,6 +1,7 @@
 // 表示の部品「次に撮れる日」（高度化: 関心地域ごとに、次の撮像の機会までの時間を光学・SAR 別に。光学は雲量の予報を
-// 見込む）。地域はこのパネルのデータ（関心地域の表）の行で、ほかのパネルの選択で絞る。ダッシュボードの地図の地域を
-// 待ちの長さで塗る。計算は撮像の機会と同じ（MIKAGE の撮像計画の計算をこのページで）。見るだけ。
+// 見込む）。地上局の表があれば、その画像が画像カタログに登録される見込みも。地域はこのパネルのデータ（関心地域の表）の行で、
+// ほかのパネルの選択で絞る。ダッシュボードの地図の地域を待ちの長さで塗る。計算は撮像の機会と同じ（MIKAGE の撮像計画の計算を
+// このページで）。見るだけ。
 import { useEffect, useMemo, useState } from "react";
 import { RefreshCwIcon } from "lucide-react";
 import { Bar, FieldRow, Note, Notice } from "@/components/app";
@@ -8,7 +9,9 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import type { PlanTarget } from "../../orbit/access";
-import { dayText, timeText } from "../../core/zone";
+import { timeText } from "../../core/zone";
+import { wayTip } from "../../orbit/delivery";
+import { shortText } from "../../orbit/delivery-trial";
 import { type AreaNext, type NextShot as Shot, WAIT_CLASSES, WAIT_COLORS, nextShots, planOptsOf, rowLabel, targetOfRow, waitClassOf, waitOf, waitText } from "../plan-views";
 import { polygonWkt, setViewLayer, viewSpec } from "../view-layers";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
@@ -34,8 +37,8 @@ export function NextShot({ p, r, scope, column, opts, wall }: ViewProps) {
   const owner = `next_shot:${p.id}`;
   const o = planOptsOf(opts, DEFAULTS);
   const by = byOf(opts.by);
-  const source = usePlanInputs(o.catalog);
-  const { inputs, error: loadError, reload } = source;
+  const source = usePlanInputs(o.catalog, true);
+  const { inputs, network, networkError, error: loadError, reload } = source;
   const [order, setOrder] = useState<Order>("wait");
   const [chosen, setChosen] = useState<number | null>(null);
   const [again, setAgain] = useState(0);
@@ -116,8 +119,10 @@ export function NextShot({ p, r, scope, column, opts, wall }: ViewProps) {
         <span className="mt-1 inline-block size-2 shrink-0 rounded-full" style={{ background: WAIT_COLORS[c] }} />
         {s ? (
           <div className="min-w-0">
-            <div className="whitespace-nowrap">{dayText(s.time).slice(5).replace("-", "/")} {timeText(s.time).slice(11, 16)}</div>
+            <div className="whitespace-nowrap">{shortText(s.time)}</div>
             <Note className="overflow-hidden text-ellipsis whitespace-nowrap" title={`${s.satellite}${s.cloud !== null ? `・雲量 ${s.cloud}%` : ""}`}>{waitText(wait!)}・{s.satellite}</Note>
+            {s.delivery ? <Note className="nextRegistered whitespace-nowrap" data-registered={s.delivery.usual.registered} title={wayTip(s.delivery)}>登録見込み {shortText(s.delivery.usual.registered)}</Note> : null}
+            {network && !s.delivery ? <Note className="nextRegistered whitespace-nowrap">登録見込みなし</Note> : null}
             {cloudy ? <Note>雲で見送り {cloudy} 回</Note> : null}
           </div>
         ) : (
@@ -129,6 +134,7 @@ export function NextShot({ p, r, scope, column, opts, wall }: ViewProps) {
   return (
     <div className="nextShot flex h-full min-h-0 flex-col gap-1.5 text-sm">
       {loadError ? <Notice tone="bad">衛星カタログを読めない: {loadError}</Notice> : null}
+      {networkError ? <Note className="stationProblem">登録見込みなし（{networkError}）</Note> : null}
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {!areas.total ? <Note>関心地域なし（このパネルのデータに行がないか、ほかのパネルの選択に当たる地域なし）</Note> : null}
       {areas.total > MAX_AREAS ? <Note>関心地域が多い（{areas.total} か所）: はじめの {MAX_AREAS} か所まで。ほかのパネルで選ぶか、データで絞る</Note> : null}

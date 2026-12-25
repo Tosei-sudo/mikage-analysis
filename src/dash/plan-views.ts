@@ -1,7 +1,8 @@
-// 撮像計画の表示の部品（撮像の機会・次に撮れる日）の、画面に依らないところ: 行・描いた形 → 計画の対象、見え方の
+// 撮像計画の表示の部品（撮像の機会・次に撮れる日・入手時間の試算）の、画面に依らないところ: 行・描いた形 → 計画の対象、見え方の
 // 決め方（opts）、機会の言い方（MIKAGE の撮像計画の一覧と同じ）、次に撮れる日のまとめ、時間軸の並べ方。DOM なし（単体テストが読む）。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { type Opportunity, type PlanTarget } from "../orbit/access";
+import { type Delivery, best } from "../orbit/delivery";
 import { type SatelliteSpec, platformKey, satelliteLabel } from "../orbit/satellites";
 import { type Shape as PlanShape, inPolygon, targetOf } from "../orbit/targets";
 import { parseShape } from "../sql/geo";
@@ -265,6 +266,8 @@ export interface NextShot {
   /** 機会の番号（結果の並び）。 */
   index: number;
   cloud: number | null;
+  /** 登録までの見込み（いちばん早い地上局。地上局の表がない・受信できないときは null）。 */
+  delivery: Delivery | null;
 }
 
 export interface AreaNext {
@@ -288,7 +291,7 @@ export function nextShots(ops: Opportunity[], sats: SatelliteSpec[], targets: nu
     const a = out[op.target];
     if (!a) continue;
     const sat = sats[op.satellite];
-    const shot: NextShot = { time: op.time, satellite: satelliteLabel(sat), index: i, cloud: op.cloud ?? null };
+    const shot: NextShot = { time: op.time, satellite: satelliteLabel(sat), index: i, cloud: op.cloud ?? null, delivery: best(op.deliveries) };
     if (sat.sar) {
       a.count.sar++;
       if (!a.sar) a.sar = shot;

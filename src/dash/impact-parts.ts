@@ -6,6 +6,8 @@ import { KIND_LABEL, type Panel, type PanelKind, type SelectorMode } from "./mod
 import { VIEW_PARTS, viewPart } from "./views";
 
 const SATELLITES = ["TBL_SATELLITE", "TBL_SENSOR_MODE", "TBL_SATELLITE_MODE_LINK", "TBL_SATELLITE_ALIAS"];
+/** 登録までの見込み（使える地上局・受信・処理の工程）。 */
+const STATIONS = ["TBL_GROUND_STATION", "TBL_GROUND_STATION_LINK", "TBL_PROCESS_STEP"];
 const REQUESTS = ["TBL_IMAGING_REQUEST", "TBL_REQUEST_GROUP"];
 const APPROVALS = [...REQUESTS, "TBL_REQUEST_APPROVAL"];
 /** 撮像計画の計算（システムの上限・年間上限・障害・関心地域の形）。 */
@@ -43,8 +45,9 @@ export const VIEW_TABLES: Record<string, string[]> = {
   connections: [],
   assignments: ["TBL_ASSIGNMENT", "TBL_OBSERVATION"],
   notices: ["TBL_ALERT_LOG", "TBL_BUILDING_CHANGE", "TBL_REQUEST_APPROVAL", "TBL_REQUEST_SHOT", "TBL_IMAGE_CATALOG", "TBL_DASHBOARD_COMMENT"],
-  plan_access: ["TBL_NAMED_AREA", ...SATELLITES, "TBL_SATELLITE_OUTAGE"],
-  next_shot: ["TBL_NAMED_AREA", ...SATELLITES, "TBL_SATELLITE_OUTAGE"],
+  plan_access: ["TBL_NAMED_AREA", ...SATELLITES, "TBL_SATELLITE_OUTAGE", ...STATIONS],
+  next_shot: ["TBL_NAMED_AREA", ...SATELLITES, "TBL_SATELLITE_OUTAGE", ...STATIONS],
+  delivery_trial: ["TBL_NAMED_AREA", ...SATELLITES, "TBL_SATELLITE_OUTAGE", ...STATIONS],
   sat_pass: SATELLITES,
   sky: ["TBL_SIGHT_TARGET", "TBL_BUILDING", "TBL_BUILDING_OPENING", ...SATELLITES, "TBL_SATELLITE_OUTAGE"],
   limit_sim: PLAN,

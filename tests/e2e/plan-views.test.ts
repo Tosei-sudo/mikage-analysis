@@ -1,4 +1,4 @@
-// 撮像計画の表示の部品（2026-12-20）: 撮像の機会・次に撮れる日・衛星パスはページだけで計算する（MIKAGE の窓口は使わない）。
+// 撮像計画の表示の部品（2026-12-20）: 撮像の機会・次に撮れる日・入手時間の試算・衛星パスはページだけで計算する（MIKAGE の窓口は使わない）。
 // 天空図は MIKAGE の表示の窓口（mikage/view/sky）が見通しの計算で出したものを描く。
 // 衛星カタログ・センサーカタログ・別名・障害情報は模擬サーバーのサンプル（OPT-X1・X2 光学、SAR-Y1・Y2 SAR）を
 // ページが読み（src/orbit/load.ts）、MIKAGE が同じ表を撮像計画のドックと同じに読んで同じ時刻から計算した答え
@@ -36,7 +36,13 @@ function start(): Promise<string> {
   });
 }
 
-interface PyOp { time: number; satellite: string; mode: string; target: number; optical: boolean }
+interface PyOp {
+  time: number; satellite: string; mode: string; target: number; optical: boolean;
+  /** いちばん早い地上局と、画像カタログに登録される見込み（標準・長め）。 */
+  delivery: { station: string; registered: number; long: number } | null;
+}
+/** 受信の始まりは 1 秒まで探す（SGP4 の違いで、探す刻みもわずかにずれる）。 */
+const NEAR = 2500;
 interface PyPlan { satellites: string[]; problems: string[]; ops: PyOp[]; outaged: number }
 
 /** MIKAGE（の撮像計画）が模擬サーバーの表を読んで計算した撮像の機会。 */
@@ -121,6 +127,7 @@ describe("撮像の機会", () => {
     expect(end - start).toBe(3 * 86_400_000);
     const shown = await box.locator("tr.planRow").evaluateAll((rows) => rows.map((r) => ({
       time: Number(r.getAttribute("data-time")), satellite: r.getAttribute("data-sat") ?? "", mode: r.getAttribute("data-mode") ?? "",
+      registered: Number(r.querySelector(".planRegistered")?.getAttribute("data-registered")),
     })));
     const py = await mikagePlan({ start, end, targets: [{ label: "地点", lon: 139.7, lat: 35.3 }] });
     expect(py.problems).toEqual([]);
@@ -128,6 +135,9 @@ describe("撮像の機会", () => {
     const key = (x: { satellite: string; mode: string; time: number }) => `${x.satellite}/${x.mode}`;
     expect(shown.map(key)).toEqual(py.ops.map(key));
     shown.forEach((x, i) => expect(Math.abs(x.time - py.ops[i].time)).toBeLessThan(150));
+    // 登録見込み（地上局での受信・処理の工程から）も MIKAGE と同じ
+    shown.forEach((x, i) => expect(Math.abs(x.registered - py.ops[i].delivery!.registered)).toBeLessThan(NEAR));
+    expect(await box.locator(".planRegistered").first().getAttribute("title")).toMatch(/^標準\n受信: .+\n画像化処理: /);
     const optical = py.ops.filter((x) => x.optical).length;
     const sar = py.ops.length - optical;
     const counts = [optical ? `光学 ${optical}` : "", sar ? `SAR ${sar}` : ""].filter(Boolean);
@@ -253,6 +263,9 @@ describe("次に撮れる日", () => {
         if (c.time !== null) expect(c.time).toBeGreaterThanOrEqual(start);
       }
     }
+    // 撮れる回には、画像カタログに登録される見込みも
+    expect(await box.locator(".nextRegistered[data-registered]").count()).toBe(cells.flat().filter((c) => c.time !== null).length);
+    expect(await box.locator(".nextRegistered").first().innerText()).toMatch(/^登録見込み \d\d\/\d\d \d\d:\d\d$/);
     // 待ちの長い順（早いほう。なしがいちばん長い）
     const waits = cells.map(([o, s]) => Math.min(o.time ?? Infinity, s.time ?? Infinity));
     expect([...waits].sort((a, b) => b - a)).toEqual(waits);
@@ -300,6 +313,126 @@ describe("次に撮れる日", () => {
     await expect.poll(() => box.locator("tr.nextRow").count(), { timeout: 60_000 }).toBe(count);
     // 前に選んだ地域は外れている（番号が同じ別の地域を選んだことにしない）
     expect(await box.locator("tr.nextRow[aria-selected=true]").count()).toBe(0);
+  });
+});
+
+describe("入手時間の試算", () => {
+  let id = "";
+  const box = () => page.locator(`section[data-panel=${id}]`);
+  const shots = () => box().locator("tr.trialShot").evaluateAll((rows) => rows.map((r) => ({
+    time: Number(r.getAttribute("data-time")), satellite: r.getAttribute("data-sat") ?? "", station: r.getAttribute("data-station") ?? "",
+    registered: Number(r.getAttribute("data-registered")), long: Number(r.getAttribute("data-long")),
+  })));
+
+  it("衛星ごとに使える地上局と処理の工程。地点を入れると、撮像 1 回ごとの登録見込みが MIKAGE と同じ", async () => {
+    ({ id } = await addPart("delivery_trial"));
+    expect((await layout()).panels.find((p) => p.id === id)).toMatchObject({ kind: "view", view: { part: "delivery_trial" }, title: "入手時間の試算", data: "関心地域" });
+    // 対象の前から、流れは出る（受信・工程の分は表の値のまま）
+    const flow = (sat: string) => box().locator(`tr.trialFlow[data-sat="${sat}"]`);
+    await flow("OPT-X1").waitFor({ timeout: 60_000 });
+    expect(await box().locator(".trialFlows thead").innerText()).toMatch(/衛星\s+使える地上局\s+受信\s+画像化処理\s+システム間転送\s+検疫\s+撮像から登録まで/);
+    expect((await flow("OPT-X1").innerText()).split(/\s*[\n\t]\s*/).filter(Boolean)).toEqual([
+      "OPT-X1", "光学・モック光学システム", "房総局", "北海道局", "5 分", "20 分（長め 45 分）", "15 分（長め 30 分）", "40 分（長め 90 分）", "08:00〜20:00", "対象を選ぶと計算",
+    ]);
+    // 衛星に登録した地上局があれば、システムの地上局は使わない
+    expect(await flow("OPT-X2").locator(".trialStation").allInnerTexts()).toEqual(["北欧局"]);
+    expect(await box().locator("tr.trialShot").count()).toBe(0);
+
+    await box().locator("input[aria-label='経度・緯度']").fill("139.7, 35.3");
+    await box().locator("input[aria-label='経度・緯度']").press("Enter");
+    await box().locator("tr.trialShot").first().waitFor({ timeout: 60_000 });
+    const summary = box().locator(".trialSummary");
+    const [start, end] = [Number(await summary.getAttribute("data-start")), Number(await summary.getAttribute("data-end"))];
+    expect(end - start).toBe(7 * 86_400_000);
+    const py = await mikagePlan({ start, end, targets: [{ label: "地点", lon: 139.7, lat: 35.3 }] });
+    // 同じ回のモード違いは 1 つに
+    const want = py.ops.filter((x, i) => !py.ops.slice(0, i).some((y) => y.satellite === x.satellite && x.time - y.time < 600_000));
+    const got = await shots();
+    expect(got.map((x) => [x.satellite, x.station])).toEqual(want.map((x) => [x.satellite, x.delivery?.station ?? ""]));
+    got.forEach((x, i) => {
+      expect(Math.abs(x.time - want[i].time)).toBeLessThan(150);
+      expect(Math.abs(x.registered - want[i].delivery!.registered)).toBeLessThan(NEAR);
+      expect(Math.abs(x.long - want[i].delivery!.long)).toBeLessThan(NEAR);
+    });
+    expect(await flow("OPT-X1").locator(".trialResult").innerText()).toMatch(/^\d+ (時間|分)/);
+  });
+
+  it("地上局のチェックを外すと、その局なしで計算（登録内容は変わらない）。すべて外すと使う地上局なし", async () => {
+    const flow = box().locator('tr.trialFlow[data-sat="OPT-X1"]');
+    const own = async () => (await shots()).filter((x) => x.satellite === "OPT-X1");
+    const before = await own();
+    expect(before.length).toBeGreaterThan(0);
+    const used = before[0].station;
+    const [first, other] = [flow.locator(`.trialStation[data-station="${used}"]`), flow.locator(`.trialStation:not([data-station="${used}"])`)];
+    await first.getByRole("checkbox").click();
+    await expect.poll(async () => (await own())[0].station).not.toBe(used);
+    const after = await own();
+    after.forEach((x, i) => { if (x.station) expect(x.registered).toBeGreaterThanOrEqual(before[i].registered); });
+    await other.getByRole("checkbox").click();
+    await expect.poll(() => flow.locator(".trialResult").innerText()).toBe("使う地上局なし");
+    expect((await own()).map((x) => x.station)).toEqual(before.map(() => ""));
+    await first.getByRole("checkbox").click();
+    await other.getByRole("checkbox").click();
+    await expect.poll(own).toEqual(before);
+  });
+
+  it("回を押すと道のりと、撮像範囲・地上軌跡を地図に。見出しを押すと並べ替え", async () => {
+    const legend = page.locator("section[data-panel=map] .mapLegend");
+    await expect.poll(() => legend.innerText()).toContain("地上局");
+    const row = box().locator("tr.trialShot").first();
+    await row.click();
+    await expect.poll(() => box().locator(".trialPath").innerText()).toMatch(/ 撮像 → .+局の上空 .+ → 受信の終わり .+ → 画像化処理 .+ → 登録 /);
+    await expect.poll(() => legend.innerText()).toContain("地上軌跡");
+    await row.click();
+    await expect.poll(() => box().locator(".trialPath").count()).toBe(0);
+    await expect.poll(() => legend.innerText()).not.toContain("地上軌跡");
+    await box().getByRole("button", { name: "撮像から", exact: true }).click();
+    const taken = (await shots()).map((x) => x.registered - x.time);
+    expect(taken).toEqual([...taken].sort((a, b) => a - b));
+    expect(await box().locator("th[aria-sort=ascending]").innerText()).toBe("撮像から");
+  });
+
+  it("TLE のない衛星は、決めた時刻に撮ったものとして（撮像から受信までの分は表の値）。地上局の表を読めなければその理由", async () => {
+    const raw = await page.evaluate(() => ((window as unknown as Win).__analysis.S.cfg as { raw: Record<string, never> }).raw) as unknown as {
+      satelliteCatalogs: { url: string }[]; groundStations: { url: string; links: string | { url: string } };
+    };
+    const links = typeof raw.groundStations.links === "string" ? raw.groundStations.links : raw.groundStations.links.url;
+    const adding = (url: string, attributes: Record<string, unknown>) => page.route((u) => u.href.startsWith(`${url}/query`), async (route) => {
+      const res = await route.fetch();
+      const body = await res.json() as { features?: { attributes: Record<string, unknown> }[]; count?: number };
+      if (body.features?.length) body.features.push({ attributes: { ...Object.fromEntries(Object.keys(body.features[0].attributes).map((k) => [k, null])), ...attributes } });
+      if (typeof body.count === "number") body.count += 1;
+      await route.fulfill({ response: res, json: body });
+    });
+    await adding(raw.satelliteCatalogs[0].url, { OBJECTID: 9001, SAT_ID: "SAT-009001", SAT_NAME: "TLEなし1", SENSOR_TYPE: "光学" });
+    await adding(links, { OBJECTID: 9001, LINK_ID: "e2e", STATION_ID: "GS-000001", SAT_ID: "SAT-009001", RECEIVE_MIN: 5, WAIT_MIN: 90, WAIT_LONG_MIN: 120 });
+    await box().getByRole("button", { name: "計算し直す" }).click();
+    const flow = box().locator('tr.trialFlow[data-sat="TLEなし1"]');
+    await flow.waitFor({ timeout: 60_000 });
+    expect(await flow.innerText()).toContain("撮像から 90 分（長め 120 分）");
+    // 10:00 撮像 + 90 分 + 受信 5 分 + 20・15・40 分
+    expect(await flow.locator(".trialResult").innerText()).toBe("2 時間 50 分");
+    const shot = box().locator('tr.trialShot[data-sat="TLEなし1"]');
+    expect(await shot.innerText()).toMatch(/^\d\d\/\d\d 10:00（仮定）/);
+    expect(await shot.innerText()).toContain("12:50");
+    await page.unrouteAll({ behavior: "wait" });
+
+    // 読めない: 試算はその理由、撮像の機会は登録見込みなしで計算する
+    await page.route((u) => u.href.startsWith(`${raw.groundStations.url}/query`), (route) => route.fulfill({ json: { error: { code: 500, message: "模擬の誤り" } } }));
+    await box().getByRole("button", { name: "計算し直す" }).click();
+    await expect.poll(() => box().innerText(), { timeout: 60_000 }).toContain("地上局の取得に失敗");
+    const { box: access } = await addPart("plan_access");
+    await access.locator("input[aria-label='経度・緯度']").fill("139.7, 35.3");
+    await access.locator("input[aria-label='経度・緯度']").press("Enter");
+    await access.getByRole("button", { name: "計算し直す" }).click({ timeout: 60_000 });
+    await expect.poll(() => access.innerText(), { timeout: 60_000 }).toContain("登録見込みなし（地上局の取得に失敗");
+    await access.locator("tr.planRow").first().waitFor({ timeout: 60_000 });
+    expect(await access.locator(".planRegistered").count()).toBe(0);
+    await page.unrouteAll({ behavior: "wait" });
+    await box().getByRole("button", { name: "計算し直す" }).click();
+    await box().locator("tr.trialShot").first().waitFor({ timeout: 60_000 });
+    const made = [id, await access.getAttribute("data-panel")];
+    await page.evaluate((ids) => { for (const x of ids) (window as unknown as Win).__analysis.dash.removePanel(x); }, made);
   });
 });
 

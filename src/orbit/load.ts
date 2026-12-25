@@ -1,7 +1,8 @@
 // 撮像計画の衛星をこのページで読む（MIKAGE の撮像計画ドックの「衛星カタログを取得」と同じ順: 衛星カタログの行 → 衛星、
 // 衛星名の対応表の別名、センサーの撮像モードごとに並べ（衛星とモードの紐付けも）、衛星の障害情報を付ける）。設定ファイル
 // （satelliteCatalogs・sensorCatalogs・satelliteModes・satelliteAliases・satelliteOutages・satelliteKinds・cloudForecast・requestExports）を読み、
-// 表は SQL の画面と同じ読み方（ArcGIS へは query だけ）。撮像の機会・次に撮れる日・上限シミュレーションの部品が使う。
+// 表は SQL の画面と同じ読み方（ArcGIS へは query だけ）。撮像の機会・次に撮れる日・入手時間の試算・上限シミュレーションの部品が使う。
+// 登録までの見込みを出す部品は、地上局と処理の工程（groundStations）も読む（loadNetwork）。
 import { S } from "../core/data.js";
 import { sayerOf } from "../core/classification";
 import { type Limit, limit, noteSatellites } from "../core/limit";
@@ -13,6 +14,7 @@ import { DEFAULT_MODE_LINK_FIELDS, type ModeLink, type SensorCatalog, type Senso
 import { NO_NAMES, SatelliteNames, aliasesOf, plain } from "./names";
 import { DEFAULT_OUTAGE_FIELDS, type Outage, attach, outageOf } from "./outages";
 import { type SatelliteSpec, satelliteCatalogOf, satelliteOf } from "./satellites";
+import { DEFAULT_STATION_FIELDS, DEFAULT_STATION_LINK_FIELDS, DEFAULT_STEP_FIELDS, type DownlinkNetwork, networkOf } from "./stations";
 import { type CloudForecastConfig, DEFAULT_CLOUD_FORECAST, cloudForecastOf } from "./weather";
 
 /** 衛星カタログの役割（MIKAGE の SATELLITE_ROLES）。 */
@@ -44,6 +46,9 @@ export interface PlanInputs {
   catalog: string;
   /** 衛星ごとの発注のシステム（sats と同じ並び。"" はなし）。 */
   systems: string[];
+  /** TLE のない衛星（撮像モードごと。通過を計算できないので撮像の機会には出ず、入手時間の試算だけが使う）と、そのシステム。 */
+  orbitless: SatelliteSpec[];
+  orbitlessSystems: string[];
   /** 衛星名の対応表（satelliteAliases）の別名のまとまり（なければ NO_NAMES）。 */
   names: SatelliteNames;
 }
@@ -68,13 +73,13 @@ interface How { fresh: boolean; over: Limit | null }
 /** 衛星カタログの行に足す、衛星に付いた区分の文（SAT_REACH が、問いの上限を超える衛星を引かないために）。 */
 const SAID = "\u0000said";
 
-/** 表の行を読む（url の表。設定ファイルの表の一覧から。fresh は SQL の画面のキャッシュを使わない）: 列 → 値の行。読めない表は null。 */
-async function readTable(kind: string, url: string | null, at: string, { fresh, over }: How): Promise<Record<string, unknown>[] | null> {
+/** 表の行を読む（url の表。設定ファイルの表の一覧から。fresh は SQL の画面のキャッシュを使わない。shape は形状の WKT も SHAPE の列に）: 列 → 値の行。読めない表は null。 */
+async function readTable(kind: string, url: string | null, at: string, { fresh, over }: How, shape = false): Promise<Record<string, unknown>[] | null> {
   const tables = sql.tables.peek().filter((t) => t.kind === kind);
   const t = (url ? tables.find((x) => layerUrl(x.url) === layerUrl(url)) : null) ?? tables.find((x) => x.at === at) ?? (url ? null : tables[0]);
   if (!t) return null;
   if (fresh) sql.forgetTables([t.url]);
-  const a = await sql.query("sql", `SELECT * FROM ${quoteName(t.name)}`, {}, { force: true, over });
+  const a = await sql.query("sql", `SELECT * FROM ${quoteName(t.name)}`, {}, { force: true, over, shape });
   const rows = a.rows.map((row) => Object.fromEntries(a.columns.map((c, i) => [c, row[i] as unknown])));
   // 衛星ごとの機密区分（撮像計画・衛星パスの部品と SAT_REACH を使うもの）
   if (kind === "TBL_SATELLITE") {
@@ -285,7 +290,7 @@ export async function loadSatellites(opts: { catalog?: number; force?: boolean; 
   setKinds(kinds);
   const empty: PlanInputs = {
     sats: [], problems, outages: [], outageRows: [], clouds: !raw ? null : "cloudForecast" in raw ? cloudForecastOf(raw.cloudForecast, problems) : DEFAULT_CLOUD_FORECAST,
-    kinds, kindsValue, catalog: "", systems: [], names: NO_NAMES,
+    kinds, kindsValue, catalog: "", systems: [], orbitless: [], orbitlessSystems: [], names: NO_NAMES,
   };
   if (!raw) {
     problems.push("設定ファイルなし");
@@ -306,9 +311,13 @@ export async function loadSatellites(opts: { catalog?: number; force?: boolean; 
   }
   const own: SatelliteSpec[] = [];
   for (const row of rows) {
-    const s = satelliteOf(attributes(row, c.catalog.fields), c.catalog, kinds);
-    if (typeof s === "string") problems.push(s);
-    else own.push(row[SAID] ? { ...s, said: String(row[SAID]) } : s);
+    const s = satelliteOf(attributes(row, c.catalog.fields), c.catalog, kinds, true);
+    if (typeof s === "string") {
+      problems.push(s);
+      continue;
+    }
+    if (!s.tle1) problems.push(`${s.name}: TLE なし`);
+    own.push(row[SAID] ? { ...s, said: String(row[SAID]) } : s);
   }
   const names = await namesOf(raw, problems, how);
   const named = names === NO_NAMES ? own : own.map((s) => ({ ...s, aliases: [...names.expand(s.name, s.id)].sort() }));
@@ -317,13 +326,63 @@ export async function loadSatellites(opts: { catalog?: number; force?: boolean; 
   const outageRows = await outageRowsOf(raw, problems, how);
   const outages = outagesOf(outageRows);
   const systemOf = opts.systemOf ?? systemNamesOf(raw);
-  const sats = attach(withModes(named, modes, links), outages, systemOf);
-  const value: PlanInputs = { ...empty, sats, outages, outageRows, catalog: c.catalog.label, systems: sats.map((s) => systemOf(s) || ""), names };
+  const moded = withModes(named, modes, links);
+  const sats = attach(moded.filter((s) => s.tle1), outages, systemOf);
+  const orbitless = moded.filter((s) => !s.tle1);
+  const system = (s: SatelliteSpec) => systemOf(s) || "";
+  const value: PlanInputs = { ...empty, sats, outages, outageRows, catalog: c.catalog.label, systems: sats.map(system), orbitless, orbitlessSystems: orbitless.map(system), names };
   if (!opts.systemOf) mine.set(over?.key ?? "", { at: Date.now(), value });
   return value;
 }
 
-/** 読んだ衛星を忘れる（設定ファイルを開き直したとき・テスト）。 */
+/** 読んだ衛星・地上局を忘れる（設定ファイルを開き直したとき・テスト）。 */
 export function forgetSatellites(): void {
   kept = { stamp: "", by: new Map() };
+  keptNetwork = { stamp: "", by: new Map() };
+}
+
+// ---- 地上局と処理の工程 --------------------------------------------------------------------------------
+
+let keptNetwork: { stamp: string; by: Map<string, { at: number; value: DownlinkNetwork | null }> } = { stamp: "", by: new Map() };
+
+/** 設定ファイルに地上局の表があるか。 */
+export const hasStations = (raw = configRaw()): boolean => Boolean(tableOf(raw?.groundStations, {}).url);
+
+/**
+ * 地上局・下ろせる衛星とシステム・処理の工程（設定ファイルの groundStations: { url, links, steps }。なければ null）を読む。
+ * 読めない表があれば例外。読んだものの使い方・上限は loadSatellites と同じ。
+ */
+export async function loadNetwork(opts: { force?: boolean; over?: Limit | null } = {}): Promise<DownlinkNetwork | null> {
+  const value = configRaw()?.groundStations;
+  const table = tableOf(value, DEFAULT_STATION_FIELDS);
+  if (!table.url) return null;
+  const over = opts.over === undefined ? limit.peek() : opts.over;
+  const stamp = JSON.stringify(value);
+  if (keptNetwork.stamp !== stamp) keptNetwork = { stamp, by: new Map() };
+  const mine = keptNetwork.by;
+  const had = mine.get(over?.key ?? "");
+  if (!opts.force && had && Date.now() - had.at < KEEP_MS) return had.value;
+  const how: How = { fresh: opts.force ?? false, over };
+  const more = isRecord(value) ? value : {};
+  const links = tableOf(more.links, DEFAULT_STATION_LINK_FIELDS);
+  const steps = tableOf(more.steps, DEFAULT_STEP_FIELDS);
+  const read = async (kind: string, url: string | null, at: string, title: string) => {
+    if (!url) return [];
+    try {
+      return (await readTable(kind, url, at, how, kind === "TBL_GROUND_STATION")) ?? [];
+    } catch (e) {
+      throw new Error(`${title}の取得に失敗: ${(e as Error).message}`);
+    }
+  };
+  const [a, b, c] = await Promise.all([
+    read("TBL_GROUND_STATION", table.url, "groundStations", "地上局"),
+    read("TBL_GROUND_STATION_LINK", links.url, "groundStations.links", "地上局の紐付け"),
+    read("TBL_PROCESS_STEP", steps.url, "groundStations.steps", "処理の工程"),
+  ]);
+  const by = (row: Record<string, unknown>) => (name: string) => pick(row, name);
+  const network = networkOf({ stations: a.map((row) => ({ row: by(row), shape: pick(row, "SHAPE") })), links: b.map(by), steps: c.map(by) },
+    { stations: table.fields, links: links.fields, steps: steps.fields });
+  if (!links.url) network.problems.push("設定ファイルの groundStations.links（地上局の紐付け）なし: 地上局を使える衛星なし");
+  mine.set(over?.key ?? "", { at: Date.now(), value: network });
+  return network;
 }

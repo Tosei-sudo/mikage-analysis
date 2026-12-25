@@ -106,6 +106,7 @@ const OBS_ABOUT: Record<string, string> = {
 const VIEW_ABOUT: Record<string, string> = {
   follow: "MIKAGEで開いた画像・選んだ記録・地図の範囲に付いてくる", connections: "サーバーの表ごとに、つながる・遅い・止まっている", assignments: "人ごとの担当の画像と、作業中・保留・完了",
   notices: "通報・承認・予定・新着画像を新しい順に1本の流れで", plan_access: "地点をこの先N日に撮れる回を、衛星×時刻の帯と一覧で", next_shot: "関心地域ごとに、次に撮れるまでの待ち時間（光学・SAR）",
+  delivery_trial: "衛星ごとの地上局・処理の工程と、撮像から登録までの時間を帯で",
   sat_pass: "衛星の地上軌跡と撮像できる範囲を地図に", sky: "地点から見上げた空に、衛星の通る方向と見通しの窓", limit_sim: "1日の上限を変えると、枠超過・回送・期限切れが何件か試算",
   hard_requests: "期限までに採用になる見込みのない撮像依頼を先頭に", cloud_map: "雲の予報を地図に色で重ね、時刻を送る", image_view: "選んだ衛星画像を表示。画像補正・2時期のスワイプ・スペクトル",
   ai_results: "AIの検出の数・確信度、見逃し・誤検出、適合率・再現率", moving: "船舶・航空機の現在位置をライブで地図に", building_3d: "選んだ建物とその周りを立体で。変更の前と後",
