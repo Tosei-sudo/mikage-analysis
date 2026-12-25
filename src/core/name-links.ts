@@ -7,6 +7,7 @@
 // - ID のない行（ID ができる前に書いた行）・ID の行がもうないときは、書いてある名前のまま。ID の列のまだない表は名前だけで見る
 // - many: 名前の並び（チームの結合ルール）。ID も同じ順の並び。数が合わなければ（ArcGIS Pro で名前だけ直した）書いてある名前のまま
 // - typed: ArcGIS Pro だけで直す表（通報の条件）。いまある名前が書いてあれば、それが ID より先
+// - 1 つの ID が何行かの表（モードごとに行を分けた衛星）では、書いてある名前がその中の行の名前ならそのまま。ほかははじめの行の名前
 // - サーバーの行の名前は、このページの見る名前と違うことがある。SQL の条件・結合キーには、その名前の ID も入れて送る（sql/plan.ts）
 import { type Client, LayerInfo, queryAll } from "../sql/esri-read";
 import { zonedQuery } from "./time-zone";
@@ -34,7 +35,11 @@ export interface Shown {
   names: ReadonlyMap<string, string>;
 }
 
-type Names = ReadonlyMap<string, readonly string[]>;
+/** 指される表の行: ID → いまの名前（何行かあればはじめの行の）と、名前（keyOf）→ ID（同じ名前の行ははじめの行の）。 */
+interface Names {
+  names: ReadonlyMap<string, readonly string[]>;
+  ids: ReadonlyMap<string, string>;
+}
 type Ask = (url: string, params: Record<string, string>) => Promise<any>;
 
 /** 指される表を読み直すまで・読めなかったあと聞き直すまでの時間。 */
@@ -77,12 +82,12 @@ const TEAM_ELSEWHERE: [string, string[], [string, string]][] = [
   ["TBL_USERS", ["users"], ["teamId", "team"]],
 ];
 
-/** 設定ファイルの表のつながり（MIKAGE の config_links.links_of）。 */
+/** 設定ファイルの表のつながり（MIKAGE の config_links.links_of と同じ）。 */
 export function linksOf(cfg: Record<string, unknown>, find: Find): Link[] {
   const out: Link[] = [];
-  const directory = (from: unknown, t: string, at: string, names: string[], fieldsAt?: string): Directory | null => {
+  const directory = (from: unknown, t: string, at: string, names: string[], fieldsAt?: string, id = "id"): Directory | null => {
     const src = find(from, { t, at: [at], fieldsAt })[0];
-    return src && src.fields.id && names.every((n) => src.fields[n]) ? { url: src.url, id: src.fields.id, names: names.map((n) => src.fields[n]) } : null;
+    return src && src.fields[id] && names.every((n) => src.fields[n]) ? { url: src.url, id: src.fields[id], names: names.map((n) => src.fields[n]) } : null;
   };
   const link = (to: Directory | null, from: unknown, spec: { t: string; at: string[]; fieldsAt?: string }, id: string, names: string[], more: Partial<Link> = {}) => {
     if (to) for (const { url, fields: f } of find(from, spec)) if (f[id] && names.every((n) => f[n])) out.push({ url, id: f[id], names: names.map((n) => f[n]), to, ...more });
@@ -101,6 +106,12 @@ export function linksOf(cfg: Record<string, unknown>, find: Find): Link[] {
   }
   for (const [t, at, [id, role]] of TEAM_ELSEWHERE) link(shared, cfg, { t, at }, id, [role]);
   link(directory(cfg, "TBL_ALERT_GEOFENCE", "alertReports.geofences", ["name"]), cfg, { t: "TBL_ALERT_RULE", at: ["alertReports.rules"] }, "areaId", ["area"], { typed: true });
+  // 衛星の別名・障害情報の衛星: 衛星 ID の属性（satId）を書いたはじめの衛星カタログ、なければはじめのカタログの
+  const catalogs = (Array.isArray(cfg.satelliteCatalogs) ? cfg.satelliteCatalogs : []).filter((c) => c?.fields?.name);
+  const catalog = catalogs.find((c) => c.fields.satId) ?? catalogs[0];
+  const satellites = catalog ? directory({ satelliteCatalogs: [catalog] }, "TBL_SATELLITE", "satelliteCatalogs[]", ["name"], undefined, "satId") : null;
+  link(satellites, cfg, { t: "TBL_SATELLITE_ALIAS", at: ["satelliteAliases", "satelliteAliases[]"] }, "satId", ["satellite"]);
+  link(satellites, cfg, { t: "TBL_SATELLITE_OUTAGE", at: ["satelliteOutages"] }, "satId", ["satellite"]);
   return out;
 }
 
@@ -159,10 +170,9 @@ export class NameLinks {
     for (const link of named) {
       const pointing = rows.filter((a) => idOf(a[link.id]));
       const names = pointing.length ? await this.namesOf(link.to) : null;
-      if (!names?.size) continue;
-      const known = link.typed ? new Set([...names.values()].map(keyOf)) : null;
+      if (!names?.names.size) continue;
       for (const a of pointing) {
-        const now = nameNow(a, link, names, known);
+        const now = nameNow(a, link, names);
         if (now) link.names.forEach((column, i) => { if (column in a) a[column] = now[i] || null; });
       }
     }
@@ -178,7 +188,7 @@ export class NameLinks {
     for (const link of this.at.get(layerKey(url)) ?? []) {
       if (!have.has(link.id)) continue;
       const names = link.many ? null : await this.namesOf(link.to);
-      link.names.forEach((column, i) => out.set(column.toLowerCase(), names && { id: link.id, names: new Map([...names].map(([id, all]) => [id, all[i]])) }));
+      link.names.forEach((column, i) => out.set(column.toLowerCase(), names && { id: link.id, names: new Map([...names.names].map(([id, all]) => [id, all[i]])) }));
     }
     return out;
   }
@@ -197,22 +207,31 @@ export class NameLinks {
 
   private async readNames(to: Directory): Promise<Names> {
     const info = new LayerInfo(await this.ask(to.url, {}));
-    if ([to.id, ...to.names].some((n) => !info.fieldTypes.has(n))) return new Map();
+    if ([to.id, ...to.names].some((n) => !info.fieldTypes.has(n))) return { names: new Map(), ids: new Map() };
     const client: Client = { layer: async () => info, ask: this.ask, tokenOf: () => "" };
     const rows = await queryAll(client, to.url, "1=1", { outFields: [info.objectIdField, to.id, ...to.names].join(",") });
-    return new Map(rows.map((r) => r.attributes ?? {}).filter((a) => idOf(a[to.id])).map((a) => [idOf(a[to.id]), to.names.map((n) => textOf(a[n]))]));
+    const names = new Map<string, string[]>();
+    const ids = new Map<string, string>();
+    for (const { attributes: a = {} } of rows) {
+      const id = idOf(a[to.id]);
+      if (!id) continue;
+      const own = to.names.map((n) => textOf(a[n]));
+      if (!names.has(id)) names.set(id, own);
+      if (!ids.has(keyOf(own))) ids.set(keyOf(own), id);
+    }
+    return { names, ids };
   }
 }
 
-/** ID のある行の、いまの名前（null: 書いてあるまま）。known: typed の表が指す表の、いまの名前。 */
-function nameNow(a: Record<string, unknown>, link: Link, names: Names, known: Set<string> | null): readonly string[] | null {
+/** ID のある行の、いまの名前（null: 書いてあるまま）。 */
+function nameNow(a: Record<string, unknown>, link: Link, { names, ids: known }: Names): readonly string[] | null {
   if (link.many) {
     const [said, ids] = [namesIn(a[link.names[0]]), textOf(a[link.id]).split(",").map(idOf)];
     return said.length === ids.length ? [said.map((n, i) => names.get(ids[i])?.[0] ?? n).join(", ")] : null;
   }
-  if (known) {
-    const said = link.names.map((n) => textOf(a[n]));
-    if (!said.some(Boolean) || (said.length === 1 && said[0] === ANY) || known.has(keyOf(said))) return null;
-  }
-  return names.get(idOf(a[link.id])) ?? null;
+  const said = link.names.map((n) => textOf(a[n]));
+  if (link.typed && (!said.some(Boolean) || (said.length === 1 && said[0] === ANY) || known.has(keyOf(said)))) return null;
+  const id = idOf(a[link.id]);
+  const now = names.get(id);
+  return !now || (keyOf(said) !== keyOf(now) && known.get(keyOf(said)) === id) ? null : now;
 }

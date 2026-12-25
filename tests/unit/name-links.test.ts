@@ -111,6 +111,15 @@ group("名前の横の ID", () => {
     expect((await answered(through(fake), ALERTS, "*")).map((a) => a.GEOFENCE_NAME)).toEqual(["空港", "*", null, "港"]);
   });
 
+  it("1 つの ID が何行かの表では、その中の行の名前はそのまま", async () => {
+    const fake = server();
+    fake.layers.get(TEAMS)!.add({ TEAM_ID: "TEAM-000001", GROUP_NAME: "第1班 夜" });
+    history(fake, ["第1班 夜", "TEAM-000001"], ["昔の名前", "TEAM-000001"], ["ALPHA", "TEAM-000002"]);
+    expect((await answered(through(fake), HISTORY, "*")).map((a) => a.REQUEST_GROUP)).toEqual(["第1班 夜", "第1班", "Alpha"]);
+    expect(await run(fake, "SELECT REQ_ID FROM HISTORY WHERE REQUEST_GROUP = '第1班 夜'")).toEqual([["R0"]]);
+    expect(await run(fake, "SELECT REQ_ID FROM HISTORY WHERE REQUEST_GROUP = '第1班'")).toEqual([["R1"]]);
+  });
+
   it("指される表は 1 分ごとに読み直し、読めない間は名前のまま", async () => {
     const fake = server();
     let now = 0;
@@ -193,7 +202,7 @@ group("読み込みの計画", () => {
     };
     const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)];
     const many = (n: number) => Array.from({ length: Math.floor(random() * (n + 1)) });
-    const names = [null, "第1班", "Alpha", "ALPHA", "旧第1班"];
+    const names = [null, "第1班", "Alpha", "ALPHA", "旧第1班", "第1班 夜"];
     const teams = ["TEAM-000001", "TEAM-000002", "TEAM-000009", null];
     const aliases = { h: "HISTORY", s: "SHARES", t: "TEAMS" };
     const columns = { h: ["REQUEST_GROUP"], s: ["REQUEST_GROUP", "SENSOR", "MODE"], t: ["GROUP_NAME", "JOIN_RULES"] };
@@ -201,7 +210,7 @@ group("読み込みの計画", () => {
     type Alias = keyof typeof aliases;
     const condition = (x: Alias) => {
       const c = `${x}.${pick(columns[x])}`;
-      const v = pick(["第1班", "Alpha", "旧第1班", "光学", "Spot", "SAR", "規則", ""]);
+      const v = pick(["第1班", "Alpha", "旧第1班", "第1班 夜", "光学", "Spot", "SAR", "規則", ""]);
       return pick([
         `${c} = '${v}'`, `'${v}' = ${c}`, `${c} <> '${v}'`, `${c} IN ('${v}', 'Alpha')`, `${c} NOT IN ('${v}')`, `${c} IS NULL`, `${c} IS NOT NULL`, `NOT ${c} IS NULL`,
         `${c} LIKE 'a%'`, `${c} LIKE '%班'`, `${c} LIKE 'S_\\ot' ESCAPE '\\'`, `${c} NOT LIKE 's%'`, `${c} > 'B'`, `(${c} = '${v}' OR ${c} IS NULL)`,
@@ -212,6 +221,8 @@ group("読み込みの計画", () => {
     let narrowed = 0;
     for (let n = 0; n < 300; n++) {
       const fake = server(3);
+      // 1 つの ID が 2 行の表も
+      if (random() < 0.5) fake.layers.get(TEAMS)!.add({ TEAM_ID: "TEAM-000001", GROUP_NAME: "第1班 夜", JOIN_RULES: null, JOIN_RULE_IDS: null });
       history(fake, ...many(14).map((): [string | null, string | null] => [pick(names), pick(teams)]));
       for (const _ of many(14)) fake.layers.get(SHARES)!.add({ REQUEST_GROUP: pick(names), TEAM_ID: pick(teams), SENSOR: pick([null, "光学", "SAR", "旧"]), MODE: pick([null, "Spot", "spot"]), QUOTA_ID: pick(["QUOTA-000001", "QUOTA-000002", null]) });
       const chosen = (Object.keys(aliases) as Alias[]).sort(() => random() - 0.5).slice(0, 1 + Math.floor(random() * 3));

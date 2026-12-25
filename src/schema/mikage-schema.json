@@ -391,6 +391,13 @@
      "length": 255
     },
     {
+     "name": "SAT_ID",
+     "alias": "衛星ID",
+     "type": "TEXT",
+     "role": "satId",
+     "length": 64
+    },
+    {
      "name": "ALIAS",
      "alias": "別名",
      "type": "TEXT",
@@ -2818,6 +2825,13 @@
      "type": "TEXT",
      "role": "satellite",
      "length": 255
+    },
+    {
+     "name": "SAT_ID",
+     "alias": "衛星ID",
+     "type": "TEXT",
+     "role": "satId",
+     "length": 64
     },
     {
      "name": "SYSTEM_NAME",
