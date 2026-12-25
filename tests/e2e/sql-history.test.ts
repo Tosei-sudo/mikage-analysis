@@ -157,8 +157,8 @@ describe("クエリの履歴", () => {
     expect(s.sql).toBe(KINDS);
     expect(s.values["始め"]).toBe("2000-01-01");
     expect(s.rows).toEqual(before);
-    // 入力欄に戻っている（そのまま直せる）
-    expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("SQL");
+    // 入力欄に戻る（そのまま直せる）。フォーカスが移るのは一覧が消えた次の間なので、移るまで待つ
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "SQL", null, { timeout: 5_000 });
     await open();
     await row("COUNT(*) AS events").locator(".historyPick").click();
     expect((await now()).conditions).toEqual({ TBL_EVENT: "OBJECTID > 0" });

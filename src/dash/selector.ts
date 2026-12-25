@@ -196,7 +196,7 @@ export function selectorLabel(s: SelectorSpec, v: SelValue | null | undefined, m
     // 組織で絞っていれば後ろに「・組織 第2支援群」
     const orgText = org ? `組織 ${short((m.orgs && orgFind(m.orgs, org)?.name) || org)}` : "";
     if (!list.length) return orgText ? `${short(head)} = ${orgText}` : "";
-    const first = s.mode === "taxonomy" ? taxonomyText(list[0], name) : satelliteText(list[0]);
+    const first = s.mode === "taxonomy" ? taxonomyText(list[0], name) : satelliteText(list[0], m.satellites);
     return `${short(head)} = ${short(first)}${list.length > 1 ? ` ほか ${list.length - 1}` : ""}${orgText ? `・${orgText}` : ""}`;
   }
   if (s.mode === "list") {

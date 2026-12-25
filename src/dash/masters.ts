@@ -119,8 +119,11 @@ async function readSatellites(): Promise<{ master: SatelliteMaster | null; note:
   if (!t) return { master: null, note: "設定ファイルに衛星カタログなし（データの値の一覧）" };
   const sats: SatRow[] = t.rows.map((r) => ({ name: text(t.get(r, "name")), series: text(t.get(r, "series")), kind: text(t.get(r, "kind")), system: text(t.get(r, "system")) }))
     .filter((s) => s.name);
-  const a = await rows("TBL_SATELLITE_ALIAS", ["satellite", "alias"]).catch(() => null);
-  const aliases = (a?.rows ?? []).map((r) => ({ name: text(a!.get(r, "satellite")), alias: text(a!.get(r, "alias")) })).filter((x) => x.name && x.alias);
+  const a = await rows("TBL_SATELLITE_ALIAS", ["satellite", "alias", "kind"]).catch(() => null);
+  const aliases = (a?.rows ?? []).map((r) => {
+    const kind = text(a!.get(r, "kind"));
+    return { name: text(a!.get(r, "satellite")), alias: text(a!.get(r, "alias")), ...(kind ? { kind } : {}) };
+  }).filter((x) => x.name && x.alias);
   const o = await rows("TBL_SATELLITE_OUTAGE", ["satellite", "system", "reason", "stop", "start", "expected", "recovered"]).catch(() => null);
   const outages: SatOutage[] = (o?.rows ?? []).map((r) => ({
     satellite: text(o!.get(r, "satellite")), system: text(o!.get(r, "system")), reason: text(o!.get(r, "reason")), stop: yes(o!.get(r, "stop")),

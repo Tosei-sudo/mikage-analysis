@@ -382,6 +382,13 @@
      "type": "TEXT",
      "role": "alias",
      "length": 1000
+    },
+    {
+     "name": "SENSOR_TYPE",
+     "alias": "種別",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 64
     }
    ]
   },

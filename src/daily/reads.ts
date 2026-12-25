@@ -4,7 +4,8 @@
 // 形・件数の上限・IN の分け方）は MIKAGE の関数とそっくり同じにする（store.py・groups.py・covered.py・geometry.py・quota.py・
 // shares.py・use_time.py）。読めなかったところは MIKAGE と同じところで止め、同じところで続ける（計算はツールがする）。
 // DOM なし（設定と ask は呼ぶ側が渡す）。
-import { type SatelliteNames, NO_NAMES, plain } from "../orbit/names";
+import { ANY_KIND } from "../orbit/kinds";
+import { type SatelliteNames, NO_NAMES, namesSatellite, plain } from "../orbit/names";
 import { subtracts } from "../request/covered";
 import { wanted as lookWanted } from "../request/geometry";
 import type { ImagingRequest } from "../request/model";
@@ -215,28 +216,14 @@ const shotDaysWhere = (store: StoreConfig, first: string, last: string): string 
 /** 1 つの条件で聞く依頼の数（covered.IDS_PER_QUERY）。 */
 const COVERED_IDS = 100;
 
-const ALNUM = /[\p{L}\p{N}]/u;
-const words = (s: unknown): string => [...String(s ?? "").toLowerCase()].map((ch) => (ALNUM.test(ch) ? ch : " ")).join("").split(/\s+/).filter(Boolean).join(" ");
-
-/** 画像のセンサーの値が衛星のものか（MIKAGE の plan.names.names_satellite）。 */
-export function namesSatellite(value: unknown, names: Set<string>, written: readonly unknown[] = []): boolean {
-  const s = plain(value);
-  if (!s) return false;
-  if (names.has(s)) return true;
-  const w = words(value);
-  for (const x of written) {
-    const ww = words(x);
-    if (ww && (w === ww || w.startsWith(`${ww} `))) {
-      const rest = w.slice(ww.length).split(" ").filter(Boolean);
-      if (!(rest.length && /\p{Nd}/u.test(ww[ww.length - 1]) && /\p{L}/u.test(rest[0][0]) && rest[0].length === 1)) return true;
-    }
+/** 行に数える画像（MIKAGE の follow.fitting_images）: 依頼の衛星の画像で、対応表の種別が依頼の種別と違わないもの。 */
+export function fittingImages(found: Feature[], sensor: string, row: HistoryRow, req: ImagingRequest, names: SatelliteNames): Feature[] {
+  if (req.kind && req.kind !== ANY_KIND) {
+    found = found.filter((f) => {
+      const kind = names.kindOf((f.attributes ?? {})[sensor]);
+      return kind === null || plain(kind) === plain(req.kind);
+    });
   }
-  for (const n of names) if (n && s.startsWith(n) && s.length > n.length && /\p{L}/u.test(n[n.length - 1]) && /^\p{Nd}+$/u.test(s.slice(n.length))) return true;
-  return false;
-}
-
-/** 行に数える画像（MIKAGE の follow.fitting_images）。 */
-function fittingImages(found: Feature[], sensor: string, row: HistoryRow, req: ImagingRequest, names: SatelliteNames): Feature[] {
   if (!(req.satellites.length || req.series.length)) return found;
   const want = names.expand(row.satellite, ...req.satellites, ...req.series);
   if (!want.size) return found;
