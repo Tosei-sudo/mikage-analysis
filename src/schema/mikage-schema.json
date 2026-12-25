@@ -244,6 +244,13 @@
      "type": "TEXT",
      "role": "securityCategory",
      "length": 255
+    },
+    {
+     "name": "SAT_ID",
+     "alias": "衛星ID",
+     "type": "TEXT",
+     "role": "satId",
+     "length": 64
     }
    ]
   },
@@ -359,6 +366,13 @@
      "alias": "既定モード",
      "type": "SHORT",
      "role": "primary"
+    },
+    {
+     "name": "MODE_ID",
+     "alias": "モードID",
+     "type": "TEXT",
+     "role": "modeId",
+     "length": 64
     }
    ]
   },
@@ -5440,6 +5454,42 @@
      "alias": "最後に確かめた日時",
      "type": "DATE",
      "role": "seen"
+    }
+   ]
+  },
+  "TBL_SATELLITE_MODE_LINK": {
+   "title": "衛星とモードの紐付け",
+   "geometry": null,
+   "setting": "satelliteModes",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "LINK_ID",
+     "alias": "紐付けID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "SAT_ID",
+     "alias": "衛星ID",
+     "type": "TEXT",
+     "role": "satellite",
+     "length": 64
+    },
+    {
+     "name": "MODE_ID",
+     "alias": "モードID",
+     "type": "TEXT",
+     "role": "mode",
+     "length": 64
+    },
+    {
+     "name": "IS_DEFAULT",
+     "alias": "既定モード",
+     "type": "SHORT",
+     "role": "primary"
     }
    ]
   },

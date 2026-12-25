@@ -10,7 +10,7 @@ import { attach, leaveOut, onDay, outageOf, outageReason, stopped, summaryText, 
 import { cellsOf, spreadOut } from "../../src/orbit/targets";
 import { applyClouds, cloudAt, DEFAULT_CLOUD_FORECAST, forecastUrls, keyOf } from "../../src/orbit/weather";
 import { plain } from "../../src/orbit/names";
-import { type SensorMode, sensorCatalogOf, sensorModeOf, withModes } from "../../src/orbit/modes";
+import { DEFAULT_MODE_LINK_FIELDS, type ModeLink, type SensorMode, linkProblems, modeLinkOf, sensorCatalogOf, sensorModeOf, withModes } from "../../src/orbit/modes";
 import { groundStateAt, passShapes } from "../../src/orbit/scene";
 import { reachAngles, satelliteTrack, stepFor, tickMinutes, trackRows, trackShapes, trackTicks, wrapLine, wrapPolygon } from "../../src/orbit/track";
 import { FRAME_MS, GRID_SIDE, STYLES, STYLE_LABELS, leadText, mapGrid } from "../../src/orbit/cloud-grid";
@@ -325,10 +325,10 @@ describe.skipIf(!HAS)("撮像計画の計算が MIKAGE（Python）と同じ", ()
   it("衛星カタログの行と衛星の種別", () => {
     const catalog = { label: "衛星カタログ", url: "https://example.com/arcgis/rest/services/S/FeatureServer/0", swathUnit: "m", defaults: { maxOffNadir: 25, maxSquint: 12 }, sarPattern: "^SR",
       fields: { name: "SAT_NAME", tle1: "TLE1", tle2: "TLE2", swath: "SWATH", length: "LEN", maxOffNadir: "MAX_OFF", minOffNadir: "MIN_OFF", lookSide: "SIDE", kind: "SENSOR_TYPE",
-        scenesPerPass: "SCENES", leadTime: "LEAD", series: "SERIES", system: "SYSTEM_NAME", minSunElevation: "MIN_SUN", maxSquint: "MAX_SQUINT", id: "NORAD", resolution: "RES" } };
+        scenesPerPass: "SCENES", leadTime: "LEAD", series: "SERIES", system: "SYSTEM_NAME", minSunElevation: "MIN_SUN", maxSquint: "MAX_SQUINT", id: "NORAD", resolution: "RES", satId: "SAT_ID" } };
     const [l1, l2] = tle(5, BASE, 97.5, 10, 0.001, 90, 270, 15.1);
     const rows = [
-      { SAT_NAME: "WorldView-3", TLE1: l1, TLE2: l2, SWATH: 13100, LEN: "15000", MAX_OFF: 30, SIDE: "右", SENSOR_TYPE: "光学", SCENES: 2.5, MIN_SUN: "-30", MAX_SQUINT: 75, NORAD: 40115, RES: 0.31 },
+      { SAT_NAME: "WorldView-3", TLE1: l1, TLE2: l2, SWATH: 13100, LEN: "15000", MAX_OFF: 30, SIDE: "右", SENSOR_TYPE: "光学", SCENES: 2.5, MIN_SUN: "-30", MAX_SQUINT: 75, NORAD: 40115, RES: 0.31, SAT_ID: " SAT-000001 " },
       { SAT_NAME: "ICEYE-X27", TLE1: l1, TLE2: l2, SWATH: null, MAX_OFF: "35", MIN_OFF: 15, SIDE: "L", SENSOR_TYPE: "SAR(X帯)", LEAD: 24, SERIES: "", SYSTEM_NAME: " SYS-A " },
       { SAT_NAME: "TIR-1", TLE1: l1, TLE2: l2, SENSOR_TYPE: "熱赤外", MIN_SUN: "", MAX_SQUINT: "" },
       { SAT_NAME: "SR-2", TLE1: l1, TLE2: l2, SENSOR_TYPE: "SRX" },
@@ -344,7 +344,7 @@ describe.skipIf(!HAS)("撮像計画の計算が MIKAGE（Python）と同じ", ()
       name: s.name, id: s.id, tle1: s.tle1, tle2: s.tle2, maxOffNadir: s.maxOffNadir, minOffNadir: s.minOffNadir, swath: s.swath, length: s.length,
       scenesPerPass: s.scenesPerPass, minInterval: s.minInterval, maxPerDay: s.maxPerDay, leadTime: s.leadTime, series: s.series, lookSide: s.lookSide,
       sar: s.sar, source: s.source, sensor: s.sensor, mode: s.mode, system: s.system, minSunElevation: s.minSunElevation, maxSquint: s.maxSquint,
-      shotsPerPass: s.shotsPerPass, kindName: s.kindName, daylight: s.daylight, kind: s.kind, resolution: s.resolution,
+      shotsPerPass: s.shotsPerPass, kindName: s.kindName, daylight: s.daylight, kind: s.kind, resolution: s.resolution, satId: s.satId,
     });
     expect({
       sats: rows.map((row) => pick(satelliteOf(row, cat, kinds))),
@@ -384,6 +384,14 @@ describe.skipIf(!HAS)("撮像計画の計算が MIKAGE（Python）と同じ", ()
     const sats = [
       { ...base[0], sensor: "センサーA" }, { ...base[1] }, { ...base[2], sensor: "センサーB", mode: "スポット" }, { ...base[3], sensor: "センサーB", mode: "なし" },
       { ...base[4], name: "単独" }, { ...base[5], sensor: "センサーC" },
+      // 紐付けのある衛星: そのモードだけ（既定は紐付けの印・印なし・モードを名乗る衛星・モードのない行だけの衛星）
+      { ...base[0], name: "紐付け1", id: "L1", sensor: "センサーA", satId: "SAT-000001" }, { ...base[1], name: "紐付け2", id: "L2", sensor: null, satId: "sat-000002" },
+      { ...base[2], name: "紐付け3", id: "L3", sensor: "センサーC", mode: "標準", satId: "SAT-000003" }, { ...base[3], name: "紐付け4", id: "L4", sensor: "センサーC", satId: "SAT-000004" },
+    ];
+    const links = [
+      { LINK_ID: "a", SAT_ID: "SAT-000001", MODE_ID: "MODE-000002", IS_DEFAULT: 1 }, { LINK_ID: "b", SAT_ID: "SAT-000001", MODE_ID: "mode-000001", IS_DEFAULT: 0 },
+      { LINK_ID: "c", SAT_ID: "SAT-000002", MODE_ID: "MODE-000001" }, { LINK_ID: "d", SAT_ID: "SAT-000002", MODE_ID: "MODE-000002" }, { LINK_ID: "e", SAT_ID: "SAT-000002", MODE_ID: "MODE-000002" },
+      { LINK_ID: "f", SAT_ID: "SAT-000003", MODE_ID: "MODE-000002" }, { LINK_ID: "g", SAT_ID: "SAT-000004", MODE_ID: "MODE-000009" }, { LINK_ID: "h", SAT_ID: null, MODE_ID: "MODE-000001" },
     ];
     const catalogs = [
       { label: "書いたモード", sensors: [
@@ -393,7 +401,7 @@ describe.skipIf(!HAS)("撮像計画の計算が MIKAGE（Python）と同じ", ()
         { sensor: "センサーB", modes: [{ mode: "スポット", maxPerDay: 3.5, shotsPerPass: "2", resolution: 0.5, kind: "  " }, { mode: "広域", swath: 100, primary: 1 }, 5] },
       ] },
       { label: "表のモード", url: "https://example.com/arcgis/rest/services/S/FeatureServer/2?f=json", swathUnit: "m", sarPattern: "^S",
-        fields: { sensor: "SENSOR", mode: "MODE", kind: "KIND", swath: "SWATH_M", length: "LEN_M", maxOffNadir: "MAX_OFF", lookSide: "SIDE", primary: "MAIN", leadTime: "LEAD", bad: "x", minOffNadir: "bad name" } },
+        fields: { sensor: "SENSOR", mode: "MODE", kind: "KIND", swath: "SWATH_M", length: "LEN_M", maxOffNadir: "MAX_OFF", lookSide: "SIDE", primary: "MAIN", leadTime: "LEAD", modeId: "MODE_ID", bad: "x", minOffNadir: "bad name" } },
       { label: "壊れた", url: "https://example.com/x" },
       { url: "https://example.com/arcgis/rest/services/S/FeatureServer/3", fields: { mode: "MODE" } },
       { url: "https://example.com/arcgis/rest/services/S/FeatureServer/4" },
@@ -401,11 +409,11 @@ describe.skipIf(!HAS)("撮像計画の計算が MIKAGE（Python）と同じ", ()
       { sensors: [], sarPattern: "([" },
     ];
     const rows = [[], [
-      { SENSOR: "センサーC", MODE: "高分解能", KIND: "SAR", SWATH_M: 5000, LEN_M: "5000", MAX_OFF: "35", SIDE: "L", MAIN: null, LEAD: -1 },
-      { SENSOR: "センサーC", MODE: "標準", KIND: "光学", SWATH_M: 20000, MAX_OFF: 25, MAIN: "既定" },
+      { SENSOR: "センサーC", MODE: "高分解能", KIND: "SAR", SWATH_M: 5000, LEN_M: "5000", MAX_OFF: "35", SIDE: "L", MAIN: null, LEAD: -1, MODE_ID: "MODE-000001" },
+      { SENSOR: "センサーC", MODE: "標準", KIND: "光学", SWATH_M: 20000, MAX_OFF: 25, MAIN: "既定", MODE_ID: "MODE-000002" },
       { SENSOR: "", MODE: "名なし" }, { SENSOR: "SER-B", MODE: "", KIND: "SX", SWATH_M: "abc" },
     ], [], [], [], [], []];
-    const py = runPython<Record<string, unknown>[]>("plan_py.py", [{ cmd: "modes", catalogs, rows, sats }])![0];
+    const py = runPython<Record<string, unknown>[]>("plan_py.py", [{ cmd: "modes", catalogs, rows, sats, links }])![0];
     const problems: string[] = [];
     const found: SensorMode[] = [];
     catalogs.forEach((v, i) => {
@@ -413,15 +421,20 @@ describe.skipIf(!HAS)("撮像計画の計算が MIKAGE（Python）と同じ", ()
       if (!c) return;
       found.push(...c.modes, ...rows[i].map((row) => sensorModeOf(row as Record<string, unknown>, c)).filter((m) => m !== null));
     });
-    const out = withModes(sats, found);
+    const linked = links.map((row) => modeLinkOf((name) => (row as Record<string, unknown>)[name], DEFAULT_MODE_LINK_FIELDS)).filter((l): l is ModeLink => l !== null);
+    problems.push(...linkProblems(found, linked));
+    const out = withModes(sats, found, linked);
     const keys = ["name", "id", "tle1", "tle2", "maxOffNadir", "minOffNadir", "swath", "length", "scenesPerPass", "minInterval", "maxPerDay", "leadTime", "series",
-      "lookSide", "sar", "source", "sensor", "mode", "system", "minSunElevation", "maxSquint", "shotsPerPass", "kindName", "daylight", "resolution"] as const;
+      "lookSide", "sar", "source", "sensor", "mode", "system", "minSunElevation", "maxSquint", "shotsPerPass", "kindName", "daylight", "resolution", "satId"] as const;
     expect(jsonOf({
       problems,
       modes: found,
-      sats: out.map((x) => ({ ...Object.fromEntries(keys.map((k) => [k, x[k] ?? null])), primary: x.primary ?? null })),
+      sats: out.map((x) => ({ ...Object.fromEntries(keys.map((k) => [k, x[k] ?? (k === "satId" ? "" : null)])), primary: x.primary ?? null })),
     })).toEqual(py);
     expect(out.length).toBeGreaterThan(sats.length);
+    expect(out.filter((x) => x.name === "紐付け1").map((x) => [x.mode, x.primary])).toEqual([["高分解能", false], ["標準", true]]);
+    expect(out.filter((x) => x.name === "紐付け3").map((x) => x.mode)).toEqual(["標準"]);
+    expect(out.filter((x) => x.name === "紐付け4").map((x) => x.mode)).toEqual(["高分解能", "標準"]);
   });
 
   it("パスの地上の形（地上軌跡・届く範囲の縁・シーン・衛星の真下と横の点）", () => {
