@@ -1,6 +1,6 @@
 """
 比べるテスト（tests/compare/classification.test.ts）の Python 側: 標準入力の JSON（設定ファイルの classification・画像カタログの securityLevel と、聞く表・
-区分の文・画像カタログの行）を MIKAGE の mikage/core/classification.py に通し、読めなかったところ・区分・表ごとの区分・画面の区分・印・行の区分を返す。
+区分の文・画像カタログの行・表示の上限）を MIKAGE の mikage/core/classification.py に通し、読めなかったところ・区分・表ごとの区分・画面の区分・印・行の区分・上限までに入る区分を返す。
 """
 import json
 import os
@@ -49,6 +49,7 @@ def run(case: dict) -> dict:
         "reads": None if says is None else [dict(says.columns), list(says.reads)],
         "rows": None if says is None else [says.of(row.get) for row in case["rows"]],
         "wordsProblems": [*said_words, *c.words_problems(s, words, at)],
+        "allowed": [[c.cap_of(cap).allows(m) for m in [*map(s.of_table, case["tables"]), *map(s.named, case["names"])]] for cap in case["caps"]],
     }
 
 

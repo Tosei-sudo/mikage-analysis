@@ -1,11 +1,12 @@
 // 機密区分の計算（MIKAGE の mikage/core/classification.py と、その TS への移し src/core/classification.ts）を比べる。
 // 乱数で作った設定（読めないものも）と表・区分の文・画像カタログの行を両方に通し、読めなかったところの言葉・区分・表ごとの区分・
-// 行の区分が同じかを見る。
+// 行の区分が同じかを見る。ダッシュボードの表示の上限（src/core/limit.ts と、MIKAGE の Cap）が出してよいとする区分も。
 import { describe, expect, it } from "vitest";
 import {
   analysisRoles, classificationOf, current, highest, inkOn, labelOf, levelNamed, levelOfScreen, levelOfTable, levelOfValues, lineOf, markedName, markingValue, rowSays, saidIn, saidOf, shown,
   valueByWords, valueOf, wordsOf, wordsProblems, type Category, type Level, type Marking,
 } from "../../src/core/classification";
+import { limitOf, sentCap, type Cap } from "../../src/core/limit";
 import { mikageDir, runPython } from "./py";
 import { rng } from "./request-run";
 
@@ -67,6 +68,9 @@ const VALUES = ["S", "s-tech", "C", "ｃ", "c-(BIZ)", "S-TEC?", "S-TECH/PATENT",
 const rowOf = (r: Rng): Record<string, unknown> =>
   Object.fromEntries(["CLASS_TXT", "HANDLING", "SECURITY_LEVEL", "SECURITY_CATEGORY"].filter(() => r.chance(0.85)).map((n) => [n, r.pick(VALUES)]));
 
+/** 表示の上限（一覧にない・空のレベル、一覧にない情報の種類も）。 */
+const CAPS: Cap[] = ["公開", "機密性１", "2", "機密性3", "極秘", ""].flatMap((level) => [undefined, [], ["営業情報"], ["T", "特許", "未知"]].map((categories) => ({ level, ...(categories ? { categories } : {}) })));
+
 const WORDS = ["name", "en", "code"];
 const entry = (x: Level | Category) => ({ name: x.name, mark: x.mark, rank: x.rank, code: x.code, en: x.en, value: valueOf(x), said: WORDS.map((w) => saidIn(x, w)) });
 const marking = (m: Marking | null) => (m === null ? null : {
@@ -74,7 +78,7 @@ const marking = (m: Marking | null) => (m === null ? null : {
   said: WORDS.map((w) => (["", "level", "category"] as const).map((part) => saidOf(m, w, part))),
 });
 
-interface Case { settings: unknown; wordsSetting: unknown; level: string; category: string; tables: string[]; names: unknown[]; rows: Record<string, unknown>[] }
+interface Case { settings: unknown; wordsSetting: unknown; level: string; category: string; tables: string[]; names: unknown[]; rows: Record<string, unknown>[]; caps: string[] }
 
 function run(c: Case) {
   const problems: string[] = [];
@@ -103,6 +107,7 @@ function run(c: Case) {
     reads: says && [upper(says.columns), says.reads],
     rows: says && c.rows.map((row) => upper(says.of((k) => row[k]))),
     wordsProblems: [...said, ...wordsProblems(s, w, at)],
+    allowed: CAPS.map((cap) => limitOf(s, cap)).filter((x) => !x.all).map((x) => [...c.tables.map((t) => levelOfTable(s, t)), ...c.names.map((n) => levelNamed(s, n))].map((m) => x.allows(m))),
   };
 }
 
@@ -110,9 +115,11 @@ describe.skipIf(!mikageDir())("機密区分（MIKAGE の classification.py と�
   it("乱数で作った 600 の設定", () => {
     const cases: Case[] = Array.from({ length: 600 }, (_, i) => {
       const r = rng(9500 + i);
+      const settings = settingsOf(rng(500 + i));
       return {
-        settings: settingsOf(rng(500 + i)), wordsSetting: wordsSettingOf(r), level: r.pick(["SECURITY_LEVEL", "SECURITY_LEVEL", "CLASS_TXT", ""]), category: r.pick(["SECURITY_CATEGORY", ""]),
+        settings, wordsSetting: wordsSettingOf(r), level: r.pick(["SECURITY_LEVEL", "SECURITY_LEVEL", "CLASS_TXT", ""]), category: r.pick(["SECURITY_CATEGORY", ""]),
         tables: TABLES, names: NAMES, rows: Array.from({ length: 12 }, () => rowOf(r)),
+        caps: CAPS.map((cap) => sentCap(limitOf(classificationOf(settings, []), cap))).filter(Boolean), // （何も除かない上限は、MIKAGE に渡さない）
       };
     });
     const py = runPython<ReturnType<typeof run>[]>("classification_py.py", cases)!;

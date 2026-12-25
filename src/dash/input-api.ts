@@ -1,6 +1,7 @@
 // 入力の窓口（MIKAGE の mikage/input/<部品>/…。QGIS_SKYWATCH の mikage/core/dash_inputs）への頼みと、書いたあとの読み直し。
 // 書くのは MIKAGE（このページは ArcGIS へ書かない）。MIKAGE は書いた表の URL を wrote で返し、ここでその表を読むデータ・パネルを読み直す。
-import { signal } from "@preact/signals-react";
+import { effect, signal } from "@preact/signals-react";
+import { limit, sentCap } from "../core/limit";
 import { windowJson } from "../core/mikage";
 import * as sql from "../ui/sql/state";
 import { tablesWritten, toReload } from "./inputs";
@@ -16,6 +17,8 @@ export interface PartState {
   label: string;
   ok: boolean;
   why: string;
+  /** 表示の上限を超えるものを 1 件ごとに除けるか（除けない部品は、上限のある頼みを断る）。 */
+  capped?: boolean;
   [key: string]: unknown;
 }
 
@@ -27,11 +30,11 @@ export interface InputState {
   parts: Record<string, PartState>;
 }
 
-const send = <T>(path: string, body?: unknown): Promise<T> => windowJson<T>(BASE + path, body, (m) => new InputError(m));
+const send = <T>(path: string, cap: string, body?: unknown): Promise<T> => windowJson<T>(`${BASE}${path}${cap ? `?cap=${encodeURIComponent(cap)}` : ""}`, body, (m) => new InputError(m));
 
-/** 部品への頼み（POST mikage/input/<part>/<path>）。答えに wrote があれば、その表を読むデータ・パネルを読み直す。 */
-export async function inputCall<T>(part: string, path: string, body: unknown = {}): Promise<T> {
-  const v = await send<T>(`${encodeURIComponent(part)}/${path.replace(/^\/+/, "")}`, body);
+/** 部品への頼み（POST mikage/input/<part>/<path>。cap: 表示の上限の鍵）。答えに wrote があれば、その表を読むデータ・パネルを読み直す。 */
+export async function inputCall<T>(part: string, path: string, body: unknown = {}, cap = ""): Promise<T> {
+  const v = await send<T>(`${encodeURIComponent(part)}/${path.replace(/^\/+/, "")}`, cap, body);
   const wrote = (v as { wrote?: unknown } | null)?.wrote;
   if (Array.isArray(wrote) && wrote.length) afterWrite(wrote.filter((u): u is string => typeof u === "string"));
   return v;
@@ -41,6 +44,7 @@ export async function inputCall<T>(part: string, path: string, body: unknown = {
 export const inputState = signal<InputState | null>(null);
 export const inputStateError = signal("");
 let asking: Promise<void> | null = null;
+let round = 0;
 /** 読んだ日（日本時間。様子の「今日」「明日」・期間の既定は MIKAGE が日本時間の日付で返す）。 */
 let loadedDay = 0;
 const dayNow = (): number => Math.floor((Date.now() + 9 * 3600_000) / 86400_000);
@@ -49,20 +53,35 @@ export function loadInputState(force = false): Promise<void> {
   if (asking && !force) return asking;
   if (inputState.peek() && !force) return Promise.resolve();
   if (!inputState.peek()) inputStateError.value = "";
+  const mine = ++round;
   asking = (async () => {
     try {
       const day = dayNow();
-      inputState.value = await send<InputState>("state");
+      const got = await send<InputState>("state", sentCap(limit.peek()));
+      if (mine !== round) return;
+      inputState.value = got;
       inputStateError.value = "";
       loadedDay = day;
     } catch (e) {
-      inputStateError.value = (e as Error).message;
+      if (mine === round) inputStateError.value = (e as Error).message;
     } finally {
-      asking = null;
+      if (mine === round) asking = null;
     }
   })();
   return asking;
 }
+
+// 表示の上限が変わったら、前の上限で聞いた様子は使わない（出ている部品のパネルが聞き直す）
+let askedCap = "";
+effect(() => {
+  const cap = sentCap(limit.value);
+  if (cap === askedCap) return;
+  askedCap = cap;
+  round++;
+  asking = null;
+  inputState.value = null;
+  inputStateError.value = "";
+});
 
 /** 出したままのときの見直し: まだ読めていない・日付が変わったなら読み直す（部品のパネルが 1 分ごとに呼ぶ）。 */
 export async function keepInputState(): Promise<void> {

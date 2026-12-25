@@ -1,7 +1,8 @@
 // SQL の画面の状態（signals）と、実行のながれ（読み込み計画 → 確認 → 読む → SQLite で実行）。
 import { computed, signal } from "@preact/signals-react";
 import { S, graphUsed } from "../../core/data.js";
-import { NONE, NOTHING, type Used, classificationOf, current, rowLevelColumns, satelliteUsed, usedAll, usedOf } from "../../core/classification";
+import { NONE, type Used, classificationOf, current, levelOf, rowLevelColumns, satelliteSaid, usedAll, usedOf } from "../../core/classification";
+import { type Limit, type Tally, clipped, limit as boardLimit, noteTallies, satelliteUsed, tallyOf, under } from "../../core/limit";
 import { KINDS } from "../../core/schema.js";
 import { modal } from "../../core/esri.js";
 import { el } from "../../core/util.js";
@@ -98,7 +99,7 @@ export function configChanged(): void {
   const cfg = S.cfg as { srcs: Map<string, Source[]>; extra?: ExtraSource[]; raw?: Record<string, unknown> } | null;
   tables.value = cfg ? sqlTables(cfg.srcs, cfg.extra) : work.value ? tablesOfWork(work.value) : [];
   current.value = cfg ? classificationOf(cfg.raw?.classification, []) : NONE;
-  satelliteUsed.value = NOTHING;
+  satelliteSaid.value = new Map();
   const minutes = cfg?.raw?.analysisCacheMinutes;
   cacheMinutes.value = typeof minutes === "number" && minutes >= 0 ? minutes : cache.DEFAULT_MINUTES;
   columnsOf.value = Object.fromEntries([...(work.value?.tables.values() ?? [])].map((t) => [t.name, t.columns.filter((c) => c.name.toUpperCase() !== "SHAPE")]));
@@ -128,10 +129,11 @@ export const localTables = (): { name: string; title: string; columns: Column[] 
 
 function localReader(name: string): LocalReader {
   const page = pageTables.peek().find((t) => t.name === name);
-  if (page) return { columns: page.columns, read: () => ({ columns: page.columns, rows: page.rows() }) };
+  if (page) return { columns: page.columns, read: () => ({ columns: page.columns, rows: page.rows() }), level: () => levelOf(page.used()) };
   const spec = LOCAL_TABLES.find((t) => t.name === name)!;
   return {
     columns: spec.columns,
+    level: () => levelOf(graphUsed()),
     read: () => {
       const nodes = S.nodes as Map<string, any>;
       const edges = S.edges as Map<string, any>;
@@ -164,12 +166,12 @@ export function tablesIn(language: "sql" | "sparql", text: string): Table[] {
   }
 }
 
-/** 読んだ表と機密区分（ネットワーク図の点と線は、図に読んだ表。ほかの画面の行の表は、その行の表。SAT_REACH は衛星カタログも）。 */
-const usedIn = (text: string, reads: { table: Table; columns: Column[]; rows: unknown[][] }[]): Used => {
+/** 読んだ表と機密区分（ネットワーク図の点と線は、図に読んだ表。ほかの画面の行の表は、その行の表。SAT_REACH は衛星カタログも）。over: 表示の上限。 */
+const usedIn = (text: string, reads: { table: Table; columns: Column[]; rows: unknown[][] }[], over: Limit | null = null): Used => {
   const page = (t: Table) => (t.url ? undefined : pageTables.peek().find((x) => x.name === t.name));
   const local = (t: Table) => !t.url && LOCAL_TABLES.some((x) => x.name === t.name);
-  return usedAll([usedOf(reads.filter((r) => !local(r.table) && !page(r.table))), ...(reads.some((r) => local(r.table)) ? [graphUsed()] : []), ...reads.map((r) => page(r.table)?.used()),
-    usesReach(text) ? satelliteUsed.peek() : null]);
+  return clipped(usedAll([usedOf(reads.filter((r) => !local(r.table) && !page(r.table))), ...(reads.some((r) => local(r.table)) ? [graphUsed()] : []), ...reads.map((r) => page(r.table)?.used()),
+    usesReach(text) ? satelliteUsed(over) : null]), over);
 };
 
 /** 問いに出る表の、今の読み込み条件（履歴に残す分）。 */
@@ -208,7 +210,7 @@ const valuesOf = (text: string, from: Record<string, string> = values.value) => 
 };
 
 async function planFor(text: string, vals: Record<string, string> = valuesOf(text), conds: Record<string, string> = conditions.value, shape = wantsShape(text),
-  more: Pick<PrepareOptions, "clock" | "narrow"> = {}) {
+  more: Pick<PrepareOptions, "clock" | "narrow" | "over"> = {}) {
   await loadSqlite();
   // IN_AOI は関心地域を先に読んでおく（SQL の関数は待てない）
   await aoiReady(text, vals);
@@ -327,6 +329,8 @@ export interface Answer {
   at: number;
   /** 読んだ表と機密区分（1 件ごとの区分も見る）。 */
   used?: Used;
+  /** どの行も表示の上限を超えて、読まなかった表（題名）。all: 使う表がすべてそう。 */
+  over?: { tables: string[]; all: boolean };
   /** 画像カタログを範囲を決めて読んだとき、その範囲（なければすべて読んだ）と、データの日時の列（"" は値からの見当）。 */
   span?: Span;
   time?: string;
@@ -336,11 +340,13 @@ export interface Answer {
  * SQL の画面の状態を変えずに問う（ダッシュボードのパネル）。:名前 の値は渡したもの（なければ ''）、表の読み込み条件はなし。
  * 要求が多ければ ManyReads（force で読む）。誤りは画面と同じ言葉の Error。shape: SQL が SHAPE と書かなくても形状を読む
  * （ダッシュボードのデータの SELECT * に形状を入れ、地図のパネルで使えるように）。want: 画像カタログは要る範囲だけ読む（sql/narrow.ts）。
+ * over: 表示の上限（既定は、開いているダッシュボードのもの。null は、除かずに読んで、使う所で除くときだけ）。
  */
 export async function query(language: "sql" | "sparql", text: string, vals: Record<string, string>,
-  opt: { force?: boolean; cancelled?: () => boolean; shape?: boolean; keep?: (k: KeptQuery) => void; stamps?: (s: string) => void; want?: Want } = {}): Promise<Answer> {
+  opt: { force?: boolean; cancelled?: () => boolean; shape?: boolean; keep?: (k: KeptQuery) => void; stamps?: (s: string) => void; want?: Want; over?: Limit | null } = {}): Promise<Answer> {
   const cancelled = opt.cancelled ?? (() => false);
   const limit = DEFAULT_TABLE_LIMIT;
+  const over = opt.over === undefined ? boardLimit.peek() : opt.over;
   try {
     if (language === "sql") {
       // SAT_REACH は衛星カタログを先に読んでおく（SQL の関数は待てない）
@@ -349,18 +355,18 @@ export async function query(language: "sql" | "sparql", text: string, vals: Reco
       const own = Object.fromEntries(parameters(text).map((n) => [n, vals[n] ?? ""]));
       const range = opt.want ? narrower(text, opt.want) : null;
       // 読んだ表を持っておく問いは、NOW() などを始めの時刻で送らない（計算し直すたびに時刻が進む）
-      const { client, reading } = await planFor(text, own, {}, opt.shape || wantsShape(text), { clock: !opt.keep, ...(range ? { narrow: range.narrow } : {}) });
+      const { client, reading } = await planFor(text, own, {}, opt.shape || wantsShape(text), { clock: !opt.keep, over, ...(range ? { narrow: range.narrow } : {}) });
       const n = requestEstimate(reading, limit);
       if (n > CONFIRM_REQUESTS && !opt.force) throw new ManyReads(n);
-      const reads = await readTables(client, reading, { conditions: {}, limit, cancelled, cacheMinutes: cacheMinutes.value });
+      const reads = await readTables(client, reading, { conditions: {}, limit, cancelled, cacheMinutes: cacheMinutes.value, over });
       if (cancelled()) throw new Stopped();
       opt.stamps?.(stampsFrom(reading));
       // 更新の間隔のあるパネル: 読んだ表を入れたままにして、あとはサーバーへ聞かずに計算し直す
       let kept: KeptQuery | null = null;
       try {
         // CLOUD_COVER を使う問いも、予報を読んだら計算し直すので、表を入れたまま
-        kept = opt.keep || usesClouds(text) ? new KeptQuery(reads, text, own) : null;
-        const run = () => (kept ? kept.run(cancelled) : runOn(reads, text, own, cancelled));
+        kept = opt.keep || usesClouds(text) ? new KeptQuery(reads, text, own, over) : null;
+        const run = () => (kept ? kept.run(cancelled) : under(over, () => runOn(reads, text, own, cancelled)));
         const r = await withClouds(run, cancelled);
         if (cancelled()) throw new Stopped();
         if (kept && opt.keep) {
@@ -368,7 +374,7 @@ export async function query(language: "sql" | "sparql", text: string, vals: Reco
           kept = null;
         }
         const span = range?.result.span();
-        return { columns: r.columns, rows: r.rows, cut: r.cut, at: Date.now(), used: usedIn(text, reads), ...(span ? { span } : {}), ...(range?.result.time ? { time: range.result.time } : {}) };
+        return { columns: r.columns, rows: r.rows, cut: r.cut, at: Date.now(), used: usedIn(text, reads, over), ...leftOut(reading.tables, reads), ...(span ? { span } : {}), ...(range?.result.time ? { time: range.result.time } : {}) };
       } finally {
         kept?.close();
       }
@@ -376,10 +382,10 @@ export async function query(language: "sql" | "sparql", text: string, vals: Reco
     const a = analyze(text);
     const client = browserClient();
     const range = opt.want ? sparqlNarrower(text, a.names.attributes, opt.want) : null;
-    const reads = await prepareSparql(client, a, tables.value, { conditions: {}, cacheMinutes: cacheMinutes.value, ...(range ? { narrow: range.narrow } : {}) });
+    const reads = await prepareSparql(client, a, tables.value, { conditions: {}, cacheMinutes: cacheMinutes.value, over, ...(range ? { narrow: range.narrow } : {}) });
     const n = sparqlEstimate(reads, limit);
     if (n > CONFIRM_REQUESTS && !opt.force) throw new ManyReads(n);
-    const { tables: read } = await readSparql(client, reads, { conditions: {}, limit, cancelled, cacheMinutes: cacheMinutes.value, also: rowLevelColumns });
+    const { tables: read } = await readSparql(client, reads, { conditions: {}, limit, cancelled, cacheMinutes: cacheMinutes.value, also: rowLevelColumns, over });
     if (cancelled()) throw new Stopped();
     const rdf = toRdf(read);
     await sparqlEngine.load(fingerprint(rdf.chunks), () => rdf.chunks);
@@ -387,13 +393,22 @@ export async function query(language: "sql" | "sparql", text: string, vals: Reco
     if (a.form === "construct" || a.form === "describe") throw new AnalysisError("CONSTRUCT・DESCRIBE はパネルに表示不可（SELECT で問う）");
     const t = tableOf(a.form, raw, a.form === "select" ? projection(tokens(text)) : null);
     const span = range?.span();
-    return { columns: t.columns, rows: t.rows, cut: t.cut, at: Date.now(), used: usedOf(read), ...(span ? { span } : {}) };
+    return { columns: t.columns, rows: t.rows, cut: t.cut, at: Date.now(), used: clipped(usedOf(read), over), ...leftOut(reads.map((r) => ({ table: r.pick.table, over: Boolean(r.over) })), read), ...(span ? { span } : {}) };
   } catch (e) {
     if (e instanceof ManyReads) throw e;
     if (e instanceof Stopped || e instanceof sparqlEngine.Cancelled) throw new Error("取消");
     if (e instanceof AnalysisError) throw e;
     throw new Error(language === "sparql" ? sparqlMessage((e as Error).message) : `エラー: ${(e as Error).message}`);
   }
+}
+
+/** 読まなかった表と、読んだ行の区分ごとの数（「この上限で出なくなるもの」）。 */
+function leftOut(planned: { table: Table; over: boolean }[], reads: { table: Table; columns: Column[]; rows: unknown[][]; dropped?: string[] }[]): Pick<Answer, "over"> {
+  if (!current.peek().levels.length) return {};
+  const tallies: Tally[] = reads.filter((r) => r.table.url && !planned.find((p) => p.table === r.table)?.over).map((r) => tallyOf(r.table, r.columns, r.rows, r.dropped));
+  noteTallies(tallies);
+  const over = planned.filter((p) => p.over).map((p) => p.table.title || p.table.name);
+  return over.length ? { over: { tables: over, all: over.length === planned.length } } : {};
 }
 
 /** 表の更新日時の組（表の名前の順の JSON）。 */

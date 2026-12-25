@@ -37,8 +37,8 @@ export const feedState = () => call<FeedState>("state");
 export const feedSensors = (catalog: string) => call<{ sensors: string[] }>(`sensors?catalog=${encodeURIComponent(catalog)}`);
 /** 検索の作り（カタログごとの問い・役割・列）。 */
 export const feedPlan = (conditions: Conditions) => call<Plan>("plan", { conditions });
-/** 見つけた画像を MIKAGE に渡し（カードが要るときに MIKAGE が読む）、判読済み・画像の評価・観測記録の数を聞く。 */
-export const feedMarks = (images: Found[]) => call<Marks>("marks", { images });
+/** 見つけた画像を MIKAGE に渡し（カードが要るときに MIKAGE が読む）、判読済み・画像の評価・観測記録の数（cap: 表示の上限を超えないものの）を聞く。 */
+export const feedMarks = (images: Found[], cap = "") => call<Marks>("marks", { images, ...(cap ? { cap } : {}) });
 export const feedDetails = (key: string) => call<Details>("details", { key });
 /** 「判読済み」（done: false で取消）: カードごとの判読済みの時刻（取消は null）。 */
 export const feedDone = (keys: string[], done = true) => call<{ ok: boolean; done: Record<string, number | null> }>("done", { keys, done });

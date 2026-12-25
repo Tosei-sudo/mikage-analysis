@@ -16,6 +16,7 @@
 //    その値をキー・比べる値に。順は、ほかの値を待っても減らない表から、どれも減るなら今のキーで行の少ない表から（pick）
 // 4. 同じ表を何度も使うなら、使い方ごと（Leg）の条件を OR で 1 度に読むか、使い方ごとに読んで OBJECTID で合わせるか、要求の少ないほう
 // 5. 答えは数分覚えておく（cache.ts）
+// ダッシュボードの「表示の上限」（core/limit.ts）を超える行は、読んですぐ除く（over。どの行も超える表は読まない）
 // 機密区分の列は、読んだ値を区分の名前に読み替えるので（core/classification.ts の rowSays）、条件もキーも送らない
 // 直すときは MIKAGE の core/analysis_condition.py・analysis_tree.py・analysis_plan.py も同じに（あちらに NOW() の関数はない）
 import { aoiBoxes, aoiMark, aoiWords, checkAoi, kmOf, located, mergeBoxes } from "./aoi";
@@ -23,7 +24,8 @@ import * as cache from "./cache";
 import { NUMBER, type Node, columnsOf, each, mapOperands, operands, simplify, treeSql } from "./condition";
 import { AnalysisError, Column, Database, RESULT_LIMIT, type Result, checkSingle, plain, sqlMessage, sqlite, withAuthorizer, readingOnly } from "./engine";
 import { CHUNK, Client, EsriFailure, LayerInfo, Table, esriColumns, ownCondition, readEsri, shapeColumn } from "./esri-read";
-import { rowSays } from "../core/classification";
+import { type Marking, rowLevelColumns, rowSays } from "../core/classification";
+import { type Limit, sift, tableOver, under } from "../core/limit";
 import { SHAPE, asciiUpper, fold, is, quoteName, sqlQuote, tokName, tokens } from "./text";
 import { type Kept, type Key, type Part, type Plan, WHY_PARSE, planOf } from "./tree";
 import { workTable } from "../work/store";
@@ -424,6 +426,8 @@ export interface LocalReader {
   /** 読み込み計画と読んだ表の一覧に出すこと（なければ「このページの中の表」）。 */
   label?: string;
   read(cancelled?: () => boolean): { columns: Column[]; rows: unknown[][] } | Promise<{ columns: Column[]; rows: unknown[][] }>;
+  /** 行をまとめた機密区分（行ごとに見ない表: ネットワーク図の点と線など。なければ、設定ファイルの表として行ごとに）。 */
+  level?: () => Marking | null;
 }
 
 export interface Read {
@@ -432,6 +436,8 @@ export interface Read {
   rows: unknown[][];
   /** サーバーでしたこと（なしは ""）。 */
   note: string;
+  /** 表示の上限を超えるため除いた行の、区分の文（行の数だけ）。 */
+  dropped?: string[];
 }
 
 /** 表の 1 回の読み込み。SQL に何度も出る表は、使い方ごとに分けて読むことがある（読んだ行は 1 つの表にまとめる）。 */
@@ -470,6 +476,8 @@ export interface TableRead {
   /** 読み込みの分け方（どれか 1 つでも条件もキーもなければ、分けずに 1 回で読む）。 */
   legs: Leg[];
   refused: boolean;
+  /** どの行も表示の上限を超えるので、読まない（0 行とする）。 */
+  over: boolean;
 }
 
 export interface Reading {
@@ -532,6 +540,8 @@ export interface PrepareOptions {
   narrow?: (plan: Plan | null, reads: TableRead[]) => void;
   /** 表ごとに、SQL に出なくても読む列（1 件ごとの機密区分と情報の種類）。 */
   also?: (t: Table) => string[];
+  /** 表示の上限（ダッシュボード）。どの行も超える表は読まない。 */
+  over?: Limit | null;
 }
 
 const oneLeg = (uses: string[], keys: Key[] = [], late: Part[] = []): Leg => ({ uses, pushed: [], late, keys, count: null });
@@ -660,12 +670,13 @@ export async function prepareReads(client: Client, prepared: [Table, LocalReader
   const conditions = opt.conditions ?? {};
   const minutes = opt.cacheMinutes ?? 0;
   try {
-    checkAoi(sql, values);
+    under(opt.over ?? null, () => checkAoi(sql, values));
   } catch (e) {
     throw new AnalysisError((e as Error).message);
   }
   const reads: TableRead[] = prepared.map(([table, reader]) => ({
     table, reader, uses: [], info: null, problem: "", fields: new Map(), columns: [], wanted: null, blank: new Set(), pushed: [], kept: [], whole: "", count: null, legs: [oneLeg([])], refused: false,
+    over: Boolean(opt.over && !reader && tableOver(opt.over, table)),
   }));
   await Promise.all(reads.map(async (r) => {
     if (!isEsri(r)) {
@@ -734,15 +745,16 @@ export async function prepareReads(client: Client, prepared: [Table, LocalReader
       r.wanted = wanted;
     }
     if (plan) push(plan, r, rowid, values, usable);
-    // SQL に出なくても読む列（1 件ごとの機密区分）
-    const also = (opt.also?.(r.table) ?? []).map(fold).filter((c) => names.has(c));
+    // SQL に出なくても読む列（1 件ごとの機密区分。表示の上限があれば、除くのに要る）
+    const also = [...(opt.also?.(r.table) ?? []), ...(opt.over ? rowLevelColumns(r.table) : [])].map(fold).filter((c) => names.has(c));
     if (also.length && r.wanted) {
       r.wanted = new Set([...r.wanted, ...also]);
       for (const c of also) r.blank.delete(c);
     }
   }
   opt.narrow?.(plan, reads);
-  const esri = reads.filter((r) => isEsri(r) && r.info);
+  for (const r of reads) if (r.over) [r.legs, r.count] = [[], 0];
+  const esri = reads.filter((r) => isEsri(r) && r.info && !r.over);
   const linked = (x: Leg) => x.keys.length > 0 || x.late.length > 0;
   const keyed = esri.some((r) => r.legs.some(linked));
   if (keyed || opt.countAll) {
@@ -828,6 +840,8 @@ export interface ReadTablesOptions {
   cancelled?: () => boolean;
   progress?: (percent: number, table: Table) => void;
   cacheMinutes?: number;
+  /** 表示の上限（ダッシュボード）。超える行は、読んですぐ除く（副問い合わせの答え・結合キーの値にも使わない）。 */
+  over?: Limit | null;
 }
 
 /** 副問い合わせの答えを先に求めるのに待つ時間（ミリ秒）。過ぎれば、その答えでは絞らない。 */
@@ -839,7 +853,7 @@ class Early {
   private tables = new Map<string, { columns: Column[]; rows: unknown[][] }>();
   private stale = new Set<string>();
   private answers = new Map<number, unknown[] | null>();
-  constructor(private reading: Reading) {
+  constructor(private reading: Reading, private over: Limit | null) {
     for (const r of reading.tables) this.set(r.table.name, { columns: r.columns, rows: [] });
   }
 
@@ -861,7 +875,7 @@ class Early {
         if (this.stale.delete(name)) this.db.add(name, this.tables.get(name)!.columns, this.tables.get(name)!.rows);
       }
       const end = performance.now() + PATIENCE;
-      const { rows, cut } = this.db.run(ask.sql, values, () => performance.now() > end);
+      const { rows, cut } = under(this.over, () => this.db!.run(ask.sql, values, () => performance.now() > end));
       if (!cut) got = rows.map((r) => r[0]);
     } catch {
       got = null; // SQL の誤りは、最後に本物の SQL が言う
@@ -967,10 +981,24 @@ export async function readTables(client: Client, reading: Reading, opt: ReadTabl
   const logs = new Map<TableRead, Log[]>();
   const steps = reading.tables.length + 1;
   const { plan } = reading;
-  const early = new Early(reading);
+  const early = new Early(reading, opt.over ?? null);
   const begin = (t: Table) => {
     if (opt.cancelled?.()) throw new AnalysisError("取消");
     opt.progress?.((100 * out.size) / steps, t);
+  };
+  /** 分けて読んだ表で、同じ行を 2 度数えない（OBJECTID → 区分の文）。 */
+  const dropped = new Map<TableRead, Map<unknown, string>>();
+  const sifted = (r: TableRead, got: { columns: Column[]; rows: unknown[][] }): { columns: Column[]; rows: unknown[][] } => {
+    if (!opt.over) return got;
+    const { rows, dropped: gone } = sift(opt.over, r.table, got.columns, got.rows);
+    if (!gone.length) return got;
+    const at = got.columns.findIndex((c) => c.oid);
+    const left = new Set(rows);
+    const mine = dropped.get(r) ?? new Map<unknown, string>();
+    let i = 0;
+    for (const row of got.rows) if (!left.has(row)) mine.set(at >= 0 ? row[at] : row, gone[i++]);
+    dropped.set(r, mine);
+    return { columns: got.columns, rows };
   };
   const keep = (r: TableRead, uses: string[], got: { columns: Column[]; rows: unknown[][] }, note: string) => {
     out.set(r, { table: r.table, columns: got.columns, rows: got.rows, note });
@@ -978,10 +1006,15 @@ export async function readTables(client: Client, reading: Reading, opt: ReadTabl
     early.set(r.table.name, got);
   };
   for (const r of reading.tables) {
-    if (isEsri(r)) continue;
+    if (isEsri(r)) {
+      if (r.over) keep(r, r.uses, { columns: r.columns, rows: [] }, "");
+      continue;
+    }
     begin(r.table);
+    const { level, label } = r.reader!;
     const got = await r.reader!.read(opt.cancelled);
-    keep(r, r.uses, { columns: [...got.columns], rows: [...got.rows] }, r.reader!.label ?? "");
+    const own = { columns: [...got.columns], rows: opt.over && level && !opt.over.allows(level()) ? [] : [...got.rows] };
+    keep(r, r.uses, level ? own : sifted(r, own), label ?? "");
   }
   let left: Step[] = reading.tables.filter(isEsri).flatMap((r) => r.legs.map((leg) => ({ r, leg })));
   const unread = () => new Set(left.flatMap((s) => s.leg.uses));
@@ -1004,7 +1037,7 @@ export async function readTables(client: Client, reading: Reading, opt: ReadTabl
     const { got, log, whole } = await readLeg(client, reading, step, valuesOf(step), early, left, opt);
     left = left.filter((s) => s !== step && !(whole && s.r === r));
     logs.set(r, [...(logs.get(r) ?? []), log]);
-    const now = filled(got, r);
+    const now = filled(sifted(r, got), r);
     const had = out.get(r);
     keep(r, whole ? r.uses : leg.uses, now, "");
     if (had && !whole) {
@@ -1018,7 +1051,10 @@ export async function readTables(client: Client, reading: Reading, opt: ReadTabl
     }
   }
   early.close();
-  for (const [r, read] of out) if (isEsri(r)) read.note = noteOf(r, logs.get(r)!);
+  for (const [r, read] of out) {
+    if (logs.has(r)) read.note = noteOf(r, logs.get(r)!);
+    if (dropped.has(r)) read.dropped = [...dropped.get(r)!.values()];
+  }
   return [...out.values()];
 }
 
@@ -1136,7 +1172,7 @@ export function describe(reading: Reading, conditions: Record<string, string> = 
  */
 export class KeptQuery {
   private db: Database | null = new Database();
-  constructor(reads: Read[], readonly sql: string, private values: Record<string, unknown> = {}) {
+  constructor(reads: Read[], readonly sql: string, private values: Record<string, unknown> = {}, private over: Limit | null = null) {
     try {
       for (const r of reads) this.db!.add(r.table.name, r.columns, r.rows);
     } catch (e) {
@@ -1147,7 +1183,7 @@ export class KeptQuery {
 
   run(cancelled?: () => boolean, limit = RESULT_LIMIT): Result {
     if (!this.db) throw new AnalysisError("問い直す表なし（読み直しが必要）");
-    return this.db.run(this.sql, this.values, cancelled, limit);
+    return under(this.over, () => this.db!.run(this.sql, this.values, cancelled, limit));
   }
 
   close(): void {

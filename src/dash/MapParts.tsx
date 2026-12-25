@@ -8,6 +8,7 @@ import { Note, Problem } from "@/components/app";
 import { skyKey } from "../icons/sky";
 import { heatCss } from "../map/heat";
 import * as ms from "../ui/map/state";
+import { areaProblem } from "./areas";
 import { MAP_STYLE_ROWS, type MapInputs } from "./map-inputs";
 import type { Panel } from "./model";
 import type { LegendGroup } from "./panel-map";
@@ -99,7 +100,7 @@ export function MapNotes({ p, m, base }: { p: Panel; m: MapInputs; base: string 
     <>
       {typeof m.specs === "string" && m.inputs.length ? <Note className="pt-1 text-destructive">{p.title || "パネルの問い"}: {m.specs}</Note> : null}
       {m.layerNotes.map((t) => <Problem key={t} className="layerProblem pt-1">{t}</Problem>)}
-      {m.needsAreas && ms.areaProblem.value ? <Problem className="pt-1">{ms.areaProblem.value}</Problem> : null}
+      {m.needsAreas && areaProblem.value ? <Problem className="pt-1">{areaProblem.value}</Problem> : null}
       {base ? <Problem className="baseProblem pt-1">{base}</Problem> : null}
       {m.error ? <Problem className="pt-1">{m.error}</Problem> : null}
       {m.plain ? <Note className="pt-1">{MAP_STYLE_ROWS.toLocaleString("ja-JP")} 行を超えるため式の見た目は不使用</Note> : null}

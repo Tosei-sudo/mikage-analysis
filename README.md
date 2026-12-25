@@ -202,13 +202,18 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
 
 ### 機密区分（2026-12-23、設定ファイルに `classification` があるとき）
 
-区分は、レベル 1 つ（秘密・極秘）と情報の種類いくつでも（営業情報・技術情報・特許）。いくつかを重ねると、いちばん高いレベルに情報の種類をすべて（極秘の技術情報と秘密の営業情報 → 極秘・営業情報・技術情報。2026-12-24 tsudo）。決まりと付け方の表は QGIS_SKYWATCH の `docs/admin/operations.md`「統合データ分析（ブラウザ）の機密区分」「レベルと情報の種類」。設定がなければ何も出さない。見せないようにする・保存を止めるものではない。
+区分は、レベル 1 つ（秘密・極秘）と情報の種類いくつでも（営業情報・技術情報・特許）。いくつかを重ねると、いちばん高いレベルに情報の種類をすべて（極秘の技術情報と秘密の営業情報 → 極秘・営業情報・技術情報。2026-12-24 tsudo）。決まりと付け方の表は QGIS_SKYWATCH の `docs/admin/operations.md`「統合データ分析（ブラウザ）の機密区分」「レベルと情報の種類」。設定がなければ何も出さない。見せないようにする・保存を止めるものではない（ダッシュボードごとに、出すデータの上限は決められる。下の「表示の上限」）。
 
 - 計算は `src/core/classification.ts`（MIKAGE の `core/classification.py` と同じ。乱数の設定で同じ答えかを `tests/compare/classification.test.ts` で比べる）。使った表 → 区分の対応表 `Used` を、読んだ答え（SQL の `Answer.used`・地図のレイヤー・分析・ダッシュボードのデータ）に付けて運ぶ。区分 `Marking`（レベルと情報の種類）は `highest` で重ね、1 つの文にするときは `レベル//種類,種類`（`join`・`split`。MIKAGE に渡す形・ダッシュボードの構成の `level` もこれ）
 - 1 件ごとの区分（役割 `securityLevel`・`securityCategory` の列）は、問いに書いていなくても読む（`src/sql/plan.ts`・`src/sparql/plan.ts` の `also`）
 - 外部の画像カタログの機密フィールドは、設定ファイルの `imageCatalogs` の `securityLevel` の対比表（`rules` = 属性 `field` の値が `match` なら、レベル `level` と情報の種類 `categories`。`default` = 値のない画像の区分）で中の区分に振り分ける（`Words`・`valueByWords`。表の `words` に付けて運ぶ）。対比表のあるカタログには、振り分けた列 `SECURITY_LEVEL`・`SECURITY_CATEGORY` を読むときに作る（`rowSays`。カタログの元の列はそのまま）
 - 衛星ごとの区分（衛星カタログに列を書いたとき）は、衛星を中で使う部品のあるダッシュボードと `SAT_REACH` を使う SQL だけに付く（`satelliteUsed`）。画像と観測記録には付かない
 - 区分に符号（`code`）があるとき（2026-12-24）: 表の列には符号が入っている。読んだとき（`src/sql/esri-read.ts`）に `rowSays` で日本語の名前へ読み替えるので（情報の種類は「営業情報・技術情報」）、SQL・SPARQL の答え、グラフ、条件、ダッシュボードはすべて名前。符号の行と名前の行も同じ区分として数える。サーバーの値とは違う文字なので、この列の条件とキーは送らない（`src/sql/plan.ts` の `LEVEL`。MIKAGE の `core/analysis_plan.py` も同じ）。英語（`en`）と符号は SQL の関数 `LEVEL_NAME(値, 'en')`・`LEVEL_NAME(値, 'code')`、情報の種類は `CATEGORY_NAME(値, …)`、付いているかは `HAS_CATEGORY(値, '営業情報')`。英語は出すときだけで、英語から区分には戻さない（ちがう区分に同じ英語があってもよい）。ダッシュボードの構成の `level` には符号を保存する
+- ダッシュボードの「表示の上限」（2026-12-25 tsudo「設定しだいでは、機密区分を設定しておいて、それを超えるデータは出さない」→「1 件ごとに除く」）: 構成の `cap`（レベルと、出してよい情報の種類）を超える行を、集計・グラフ・地図・書き出しの前に除く。既定はなしで、今までどおり。決まりは QGIS_SKYWATCH の `docs/admin/operations.md`「ダッシュボードの表示の上限」。ブラウザの中で除くだけで、アクセス制御ではない
+  - 計算は `src/core/limit.ts`。除くのは読んだ直後（`readTables`・`readSparql` の `over`。副問い合わせの答え・結合キーにも除く前の値を使わない）。**ダッシュボードの問い（`src/ui/sql/state.ts` の `query`）は、書かなくても開いているダッシュボードの上限で読む**。上限によらず読んで覚えるもの（基礎情報・衛星など）だけ `over: null` で読み、使う所で `limit` で除く
+  - MIKAGE に聞く部品には `sentCap(limit.value)` を付ける。MIKAGE が 1 件ごとに除けない部品（様子の `capped` が false）は「表示なし」（`src/dash/over.ts`）。データのほかに表を読む部品を足したら `impact-parts.ts` に使う表を 1 行（上限で隠すかもここで決まる）
+  - 上限のある構成の `format` は `mikage-dashboard-capped`（上限を知らない前の版のページが、除かずに開くのを防ぐ）
+  - 試験: どの形の問いでも「超える行が初めからないとき」と同じ答えか（`tests/unit/limit.test.ts`）、MIKAGE と同じ判定か（`tests/compare/classification.test.ts`）、画面で（`tests/e2e/dash-limit.test.ts`）
 - 画面: 帯と印 `src/app/LevelBand.tsx`、ダッシュボードの題の横の印と「設定…」の欄 `src/dash/BoardLevel.tsx`、ダッシュボードの使う表 `src/dash/used.ts`（作成者が上げた区分は構成の `level`）。MIKAGE の部品を足したら `src/dash/impact-parts.ts` に使う表を 1 行
 - 保存とコピーは、すべて `src/export/save.ts` を通す（`Source` = 何を・どの表から）。ファイル名の印と監査ログ（`src/core/audit.ts` → MIKAGE の `mikage/audit`）が付く。直にダウンロード・コピーを書くと `tests/unit/classification.test.ts` が落ちる
 - エラーと主な操作も、同じ窓口で MIKAGE の監査ログに残す（`src/core/web-log.ts`。2026-12-24）。サーバーの読み込みの失敗は `esri()` を通せば残り、画面に赤で出す理由は `Notice tone="bad"`・`Problem`・`status(…, "bad")` で出せば残る（出したパネルの名前も）。入力・組み立ての直すところは `Notice quiet`。MIKAGE の窓口が断ったものは MIKAGE が残すので送らない。サーバーに頼む操作を足したら `operate()` で包む。表の中身と SQL の文は送らない

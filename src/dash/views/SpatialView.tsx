@@ -10,6 +10,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Bar, Note, Notice } from "@/components/app";
 import * as ms from "../../ui/map/state";
+import { areaShapes, loadAreas } from "../areas";
 import { columnRoles, placeColumns } from "../../map/spec";
 import { HOTSPOT, cssColor } from "../../map/colors";
 import { heatCss } from "../../map/heat";
@@ -61,8 +62,8 @@ function SpatialRun({ p, r, opts: raw, a }: ViewProps & { a: Answer }) {
   const eff: SpatialOpts = { ...o, typeCol: o.typeCol && columns.includes(o.typeCol) ? o.typeCol : needsType(o.kind) ? guessed : o.typeCol, groupCol: o.groupCol || guessGroup(columns, tcol) };
   const placeOk = typeof place !== "string";
   const areasNeeded = placeOk && needsPlace(o.kind) && place.kind === "area";
-  const areas = ms.areaShapes.value;
-  useEffect(() => { if (areasNeeded && !areas) void ms.loadAreas(); }, [areasNeeded, areas]);
+  const areas = areaShapes.value;
+  useEffect(() => { if (areasNeeded && !areas) void loadAreas(); }, [areasNeeded, areas]);
   const used = [...(placeOk && needsPlace(o.kind) ? placeColumns(place) : []), tcol, eff.typeCol, eff.groupCol.startsWith(DAY_PREFIX) ? eff.groupCol.slice(DAY_PREFIX.length) : eff.groupCol, eff.weight].filter(Boolean);
   const usedKey = used.join("\u0001");
   const rk = useMemo(() => rowsKey(columns, rows, used), [a, usedKey]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -5,6 +5,7 @@ import { Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
+import { limit, sentCap } from "../core/limit";
 import { mikage } from "../core/mikage";
 import type { Panel } from "./model";
 import * as st from "./state";
@@ -13,6 +14,7 @@ import { type PartState, inputCall, inputState, inputStateError, keepInputState,
 import { type InputProps, DRAFT_NOTE, WALL_NOTE } from "./inputs/common";
 import { cardColumns } from "./image-cards";
 import { catalogOfData } from "./mikage-views";
+import { panelOver } from "./used";
 // 段 1
 import { ReviewInput } from "./inputs/Review";
 import { WorkInput } from "./inputs/Work";
@@ -73,12 +75,13 @@ function Center({ children }: { children: ReactNode }) {
 export function InputBody({ p, r }: { p: Panel; r?: st.PanelResult }) {
   const part = inputPart(p.input?.part);
   const on = mikage.on && mikage.inputs;
+  const cap = sentCap(limit.value);
   useEffect(() => {
     if (!on) return;
     void loadInputState();
     const timer = setInterval(() => void keepInputState(), 60_000);
     return () => clearInterval(timer);
-  }, [on]);
+  }, [on, cap]);
   if (!part) return <Center><Note>入力の部品が不明（「{p.input?.part ?? ""}」。このツールを更新）</Note></Center>;
   if (!on) {
     return (
@@ -101,10 +104,12 @@ export function InputBody({ p, r }: { p: Panel; r?: st.PanelResult }) {
   const s = all.parts[part.id];
   if (!s) return <Center><Note>この MIKAGE に「{part.label}」なし（MIKAGE を更新）</Note></Center>;
   if (!s.ok) return <Center><Notice tone="warn">{part.label}: {s.why || all.problem}</Notice></Center>;
-  return <Ready p={p} r={r} part={part} state={s} user={all.user} />;
+  const over = panelOver(p, r, s);
+  if (over) return <Center><Note className="overLimit">{over}</Note></Center>;
+  return <Ready key={cap} p={p} r={r} part={part} state={s} user={all.user} cap={s.capped ? cap : ""} />;
 }
 
-function Ready({ p, r, part, state, user }: { p: Panel; r?: st.PanelResult; part: InputPart; state: PartState; user: string }) {
+function Ready({ p, r, part, state, user, cap }: { p: Panel; r?: st.PanelResult; part: InputPart; state: PartState; user: string; cap: string }) {
   const wall = st.showOnly.value;
   const t = useTargets(p, r, part.target, p.input?.column ?? "");
   const Body = BODIES[part.id];
@@ -113,7 +118,7 @@ function Ready({ p, r, part, state, user }: { p: Panel; r?: st.PanelResult; part
   const call = async <T,>(path: string, body?: unknown): Promise<T> => {
     setAsking((n) => n + 1);
     try {
-      return await inputCall<T>(part.id, path, body);
+      return await inputCall<T>(part.id, path, body, cap);
     } finally {
       setAsking((n) => n - 1);
     }

@@ -3,10 +3,13 @@ import { batch, computed, effect, signal } from "@preact/signals-react";
 import { modal, status } from "../core/esri.js";
 import { el } from "../core/util.js";
 import { S } from "../core/data.js";
+import { current } from "../core/classification";
+import { boardCap, limit, seen } from "../core/limit";
 import { opened } from "../core/web-log";
 import { type DayRange, type Span, type Want, contains, covered } from "../sql/narrow";
 import * as sql from "../ui/sql/state";
 import * as ms from "../ui/map/state";
+import { areaShapes, loadAreas } from "./areas";
 import { chartToNote } from "../notes/note";
 import { currentView, views } from "../ui/views";
 import * as api from "./api";
@@ -91,6 +94,8 @@ export interface DataResult {
   span?: Span;
   /** 読んだ表と機密区分（読み直している間は前のもの）。 */
   used?: sql.Answer["used"];
+  /** 表示の上限を超えるため、表ごと読まなかった表。 */
+  over?: sql.Answer["over"];
 }
 
 /** 確かめる（はい: true）。 */
@@ -275,6 +280,7 @@ function show(it: DashItem, given: Record<string, string>, found: string[], vers
     item.value = it;
     viewing.value = version;
     layout.value = version ? latest(version.layout) : it.layout ?? newLayout();
+    openCap();
     values.value = initialValues(layout.value, given);
     problems.value = found;
     editing.value = false;
@@ -353,6 +359,7 @@ export async function close(force = false): Promise<void> {
     item.value = null;
     viewing.value = null;
     layout.value = newLayout();
+    openCap();
     editing.value = false;
     dirty.value = false;
     results.value = {};
@@ -386,6 +393,7 @@ export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLi
     viewing.value = null;
     item.value = { id: "", title: extra.title ?? "新しいダッシュボード", description: extra.description ?? "", owner: listing.peek()?.user ?? "", shared: true, role: "owner", members: [], revision: 0, updated: null, mine: true };
     layout.value = l;
+    openCap();
     values.value = initialValues(l, {});
     // 条件のパネルのはじめの値（テンプレート「自分の記録」の「自分」など）
     selections.value = initialSelections(l, {});
@@ -502,6 +510,40 @@ export function setSky(sky: SkyStep[] | undefined): void {
   relink();
   schedule(using(l, usesSky).filter((p) => !p.data).map((p) => p.id));
 }
+
+// 表示の上限（core/limit.ts）: 問いは、開いているダッシュボードの上限で読む。
+const capNow = () => (item.value ? layout.value.cap ?? null : null);
+/** 今の上限（設定ファイルの区分が変われば、同じ上限でも読み直す）。 */
+const limitSign = (): string => { const x = limit.value; return x ? JSON.stringify([x.key, x.name, x.problem, current.value.levels.map((l) => l.name)]) : ""; };
+let limitWas = "";
+/** 開いた・作った・閉じた（このあと、すべて読む）: 前のダッシュボードの上限と数は残さない。 */
+function openCap(): void {
+  boardCap.value = capNow();
+  seen.value = new Map();
+  limitWas = limitSign();
+}
+// 開いたまま上限が変わった（設定・元に戻す・ほかの人の版・設定ファイル）: 前の上限で読んだものをすべて捨てて、読み直す
+effect(() => {
+  const cap = capNow();
+  if (JSON.stringify(cap) !== JSON.stringify(boardCap.peek())) boardCap.value = cap;
+  const sign = limitSign();
+  if (sign === limitWas) return;
+  limitWas = sign;
+  // 変えた所の続き（値・選択のそろえ直し）が済んでから
+  queueMicrotask(() => {
+    if (limitWas !== sign || !item.peek()) return;
+    stopRuns();
+    batch(() => {
+      resetData();
+      results.value = {};
+      records.value = null;
+      drills.value = {};
+      selections.value = initialSelections(layout.peek(), {});
+      aoiSet.value = initialAoi(layout.peek());
+    });
+    runAll();
+  });
+});
 
 /** すべて問い直す（データは読み直す）。 */
 export function runAll(): void {
@@ -879,7 +921,7 @@ export function loadData(names: string[], force = false, quiet = false): void {
         store.load(d.name, withCalc(a, d.calc, problems), a.time);
         // 地域の ID・地名だけのデータが届いた: 範囲で絞るのに地域の形が要る
         if (aoi.peek()?.box && store.needsAreas()) syncAoi();
-        r = { state: "done", rows: a.rows.length, columns: store.columns(d.name), cut: a.cut, ...(problems.length ? { problems } : {}), ...(a.span ? { span: a.span } : {}), used: a.used };
+        r = { state: "done", rows: a.rows.length, columns: store.columns(d.name), cut: a.cut, ...(problems.length ? { problems } : {}), ...(a.span ? { span: a.span } : {}), used: a.used, over: a.over };
         if (problems.length) status(`データ「${d.name}」: ${problems.join("。")}`, "warn");
       } catch (e) {
         if (stale(d.name)) continue;
@@ -1262,7 +1304,7 @@ export function moveAoi(panel: string, box: Box): void {
 let areaWkts: { of: AreaShapes; get: AreaWkt } | null = null;
 /** 地域の形を WKT で引く（地域の ID・地名だけのデータの位置）。 */
 function areaWkt(): AreaWkt | null {
-  const of = ms.areaShapes.peek();
+  const of = areaShapes.peek();
   if (!of) return null;
   if (areaWkts?.of !== of) {
     const wkt = new WKT();
@@ -1309,7 +1351,7 @@ onAoi(() => {
 
 /** 地域の ID・地名だけで位置が決まるデータがあれば、地域の形を読む（読めたら渡し直して問い直す）。 */
 function needAreas(): void {
-  if (!ms.areaShapes.peek() && store.needsAreas()) void ms.loadAreas().then(() => { if (ms.areaShapes.peek() && syncAoi()) relink(); });
+  if (!areaShapes.peek() && store.needsAreas()) void loadAreas().then(() => { if (areaShapes.peek() && syncAoi()) relink(); });
 }
 
 /** 置き場に今の範囲を渡す（どれかのデータで入る記録が変わったら true）。 */
@@ -2068,7 +2110,7 @@ export function copyPanel(id: string): void {
   putPanel({ ...p, id: panelId(layout.peek().panels.map((x) => x.id)), title: p.title ? `${p.title}（コピー）` : "" });
 }
 
-export function setLayoutProps(patch: Partial<Pick<Layout, "refresh" | "height" | "theme" | "splash" | "period" | "use" | "level">>): void {
+export function setLayoutProps(patch: Partial<Pick<Layout, "refresh" | "height" | "theme" | "splash" | "period" | "use" | "level" | "cap">>): void {
   const before = layout.peek().period ?? "";
   change({ ...layout.peek(), ...patch });
   // 期間の切り替えを出した・やめた・はじめの期間を変えた: 今の期間もそれに

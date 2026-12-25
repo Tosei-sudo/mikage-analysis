@@ -17,6 +17,8 @@ export type LookSide = "both" | "left" | "right";
 
 /** 計画に使う衛星（またはその撮像モード）。大きさは km、角度は度。 */
 export interface SatelliteSpec {
+  /** 衛星に付いた機密区分の文（core/classification.ts の join。なしは表の区分）。 */
+  said?: string;
   name: string;
   id: string;
   tle1: string;

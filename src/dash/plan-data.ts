@@ -2,6 +2,7 @@
 // 衛星（衛星カタログ・撮像モード・衛星名の対応表・障害情報: src/orbit/load.ts。障害情報のシステムは requestExports の割り当てで）、
 // 雲量の予報（その日の依頼の場所）。部品どうしで使い回す（同じ台帳で、年間撮像上限を読んだ日の範囲に入る間）。
 // ページのメモリにだけ持つ（閉じれば消える）。MIKAGE の ui/limit_sim_dialog.py の _load と同じもの。
+import { limit } from "../core/limit";
 import { configRaw, loadSatellites } from "../orbit/load";
 import { type CloudForecastConfig, type CloudSeries, DEFAULT_CLOUD_FORECAST, cloudForecastOf, fetchClouds, isLocal } from "../orbit/weather";
 import type { SatelliteSpec } from "../request/plan";
@@ -34,6 +35,8 @@ export interface PlanData {
   kindsValue: unknown;
   /** 雲量の予報の読み先（設定ファイルの cloudForecast。なければ null）。 */
   cloudConfig: CloudForecastConfig | null;
+  /** 衛星を読んだときの表示の上限の鍵。 */
+  cap: string;
   /** 年間撮像上限を読んだ日の範囲。 */
   first: Day;
   last: Day;
@@ -42,29 +45,31 @@ export interface PlanData {
 let kept: PlanData | null = null;
 let reading: { key: string; promise: Promise<PlanData> } | null = null;
 
+const capNow = () => limit.peek()?.key ?? "";
 const covers = (d: PlanData | null, store: number, run: Day[]) =>
-  d !== null && d.ledger.store.index === store && d.first <= run[0] && run[run.length - 1] <= d.last;
+  d !== null && d.ledger.store.index === store && d.cap === capNow() && d.first <= run[0] && run[run.length - 1] <= d.last;
 
 /** 衛星（障害情報のシステムは MIKAGE と同じく requestExports の割り当てで: route.system_names）。 */
-type Sats = Pick<PlanData, "sats" | "satNotes" | "outageRows" | "kindsValue" | "cloudConfig">;
+type Sats = Pick<PlanData, "sats" | "satNotes" | "outageRows" | "kindsValue" | "cloudConfig" | "cap">;
 
 async function satellites(force: boolean): Promise<Sats> {
   const { systems } = exportSystems();
+  const cap = capNow();
   const r = await loadSatellites({ force, systemOf: (s) => systemOfSatellite(s, systems)?.system ?? "" });
-  return { sats: r.sats, satNotes: r.problems.slice(0, 3), outageRows: r.outageRows, kindsValue: r.kindsValue, cloudConfig: r.clouds };
+  return { sats: r.sats, satNotes: r.problems.slice(0, 3), outageRows: r.outageRows, kindsValue: r.kindsValue, cloudConfig: r.clouds, cap };
 }
 
 /** start から days 日の計算に要るもの（reload で読み直す。cancelled で止める: Stopped）。 */
 export async function planData(store: RequestStore, start: Day, days: number, reload = false, cancelled: () => boolean = () => false): Promise<PlanData> {
   const run = horizonDays(start, days);
   if (!reload && covers(kept, store.index, run)) return kept!;
-  const key = `${store.index}\n${run[0]}\n${run[run.length - 1]}`;
+  const key = `${store.index}\n${run[0]}\n${run[run.length - 1]}\n${capNow()}`;
   if (!reload && reading?.key === key) return reading.promise;
-  const sats: Promise<Sats> = !reload && kept ? Promise.resolve(kept) : satellites(reload);
+  const sats: Promise<Sats> = !reload && kept?.cap === capNow() ? Promise.resolve(kept) : satellites(reload);
   const promise = (async (): Promise<PlanData> => {
     const [ledger, s] = await Promise.all([readLedger(store, start, days, cancelled), sats]);
     return {
-      ledger, sats: s.sats, satNotes: s.satNotes, outageRows: s.outageRows, kindsValue: s.kindsValue, cloudConfig: s.cloudConfig,
+      ledger, sats: s.sats, satNotes: s.satNotes, outageRows: s.outageRows, kindsValue: s.kindsValue, cloudConfig: s.cloudConfig, cap: s.cap,
       first: run[0], last: run[run.length - 1],
     };
   })();

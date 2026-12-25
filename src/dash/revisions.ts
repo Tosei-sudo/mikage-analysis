@@ -1,6 +1,7 @@
 // ダッシュボードの変更履歴の決まり（DOM なし。単体テストが読む）。保存のたびに MIKAGE が 1 版ずつ残す（core/dashboard_revisions.py。
 // 表 TBL_DASHBOARD_REVISION。新しい 25 版まで）。何を変えたかは、ここで前の版との差から文にして保存といっしょに渡す。
 import { current, labelOf } from "../core/classification";
+import { capName } from "../core/limit";
 import { DASH_USES, HEIGHT_MODES, KIND_LABEL, type Layout, type Panel, THEMES, layoutValue, parseLayout } from "./model";
 import { periodLabel } from "./period";
 
@@ -111,7 +112,7 @@ function definedChanges(what: "データ" | "指標", before: Defined[] = [], af
 }
 
 /** 構成の項目のうち、下で自分の文にするもの（ほかの項目が違えば「設定を変更」）。 */
-const TOLD = new Set<string>(["format", "version", "panels", "data", "links", "params", "refresh", "height", "size", "look", "theme", "splash", "period", "bookmarks", "metrics", "alerts", "timebar", "use", "webMaps", "sky", "level"]);
+const TOLD = new Set<string>(["format", "version", "panels", "data", "links", "params", "refresh", "height", "size", "look", "theme", "splash", "period", "bookmarks", "metrics", "alerts", "timebar", "use", "webMaps", "sky", "level", "cap"]);
 
 /** 同じ書き方にそろえる（表から読んだものと、編集中のもの）。 */
 export const even = (l: Layout): Layout => layoutValue(parseLayout(JSON.parse(JSON.stringify(l))));
@@ -148,6 +149,7 @@ export function describeChanges(before: Version | null, after: Version, quiet: Q
   put("webMaps", "重ねる Web マップを変更");
   put("sky", "天気アイコンの段を変更");
   put("level", b.level ? `機密区分を「${labelOf(current.value, b.level)}」に` : "機密区分を使う表のとおりに");
+  put("cap", b.cap ? `表示の上限を「${capName(b.cap)}」に` : "表示の上限をなしに");
   if ([...new Set([...Object.keys(a), ...Object.keys(b)])].some((k) => !TOLD.has(k) && !same(a[k as keyof Layout], b[k as keyof Layout]))) out.push("設定を変更");
   return out.length ? out : [NO_CHANGES];
 }

@@ -35,10 +35,11 @@ import { timeText } from "../core/zone";
 import { COLS, GAP_PX, HIDDEN_KINDS, KIND_LABEL, LINK_MODES, MIKAGE_PARTS, MIKAGE_VIEWS, OBS_KINDS, OBS_PARTS, PANEL_KINDS, REFRESH_MINUTES, ROW_PX, EMPTY_KINDS, STEPS, compact, docked, gridRows, rowPx, selectorParams, snap, spanPx, stackOf, type Edges, type LinkMode, type Panel } from "./model";
 import { type Answer, tables } from "../ui/sql/state";
 import * as st from "./state";
-import { BoardLevel } from "./BoardLevel";
+import { BoardLevel, BoardLimit } from "./BoardLevel";
 import { boardLevel, listLevels, readListLevels } from "./used";
 import { LevelBand, LevelMark } from "@/app/LevelBand";
 import { current } from "../core/classification";
+import { limit } from "../core/limit";
 import { Map3dBody } from "./Map3dBody";
 import { ChartBody, GaugeBody, MapBody, NumberBody, TableBody, TextBody, pickRow } from "./Panels";
 import { PanelGuard } from "./PanelGuard";
@@ -65,6 +66,7 @@ import { ImageCardsBody, SatStatusBody } from "./MikageViews";
 import { addImageCards, addInput, addSatelliteStatus, addView } from "./mikage-views";
 import { MasterCardBody, MasterCardMenu } from "./MasterCards";
 import { InputBody } from "./InputPanels";
+import { panelOver } from "./used"; // 表示の上限
 import { ViewBody, viewIcon } from "./ViewPanels";
 import { offeredViews } from "./views";
 import { INPUT_PARTS } from "./inputs";
@@ -305,6 +307,8 @@ const NO_ROWS = { columns: [], rows: [], cut: false, at: 0 };
 
 function PanelBody({ p, docked = "" }: { p: Panel; docked?: "" | "top" | "side" }) {
   const r = st.results.value[p.id];
+  const over = panelOver(p, r);
+  if (over) return <Note className="overLimit m-auto text-center">{over}</Note>;
   // 入力の部品（対象はデータの行。問いなし・行なしも部品が出す）
   if (p.kind === "input") return <InputBody p={p} r={r} />;
   // 表示の部品（問いなし・行なしも部品が出す）
@@ -421,7 +425,7 @@ function Docked({ where }: { where: "top" | "side" }) {
             <h3 className="text-xs font-semibold text-muted-foreground">{p.title || p.selector?.column || KIND_LABEL[p.kind]}</h3>
             {editing ? <PanelMenu p={p} /> : null}
           </header>
-          <PanelGuard p={p} r={st.results.value[p.id]}><PanelBody p={p} docked={where} /></PanelGuard>
+          <PanelGuard key={limit.value?.key} p={p} r={st.results.value[p.id]}><PanelBody p={p} docked={where} /></PanelGuard>
         </section>
       ))}
     </div>
@@ -535,7 +539,7 @@ function PanelBox({ p, geo, sizing, dark, onGrab }: { p: Panel; geo: Geo; sizing
         <LookContext.Provider value={now}>
           <Scaled p={shown} k={s.text}>
             <DrillCrumbs p={shown} />
-            <div className="min-h-0 flex-1"><PanelGuard key={shown.id} p={shown} r={r}><PanelBody p={shown} /></PanelGuard></div>
+            <div className="min-h-0 flex-1"><PanelGuard key={`${shown.id} ${limit.value?.key ?? ""}`} p={shown} r={r}><PanelBody p={shown} /></PanelGuard></div>
           </Scaled>
         </LookContext.Provider>
       </div>
@@ -710,6 +714,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
         <div className={cn("flex items-center gap-x-2", !both && "flex-wrap")}>
           <h2 id="dashTitle" className="min-w-0 max-w-full overflow-hidden text-base font-semibold text-ellipsis whitespace-nowrap">{head.title}{st.dirty.value ? " *" : ""}</h2>
           <BoardLevel />
+          <BoardLimit />
           <DraftSwitch />
           <EditingBadge />
         </div>

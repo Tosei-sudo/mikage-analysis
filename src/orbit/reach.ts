@@ -4,6 +4,8 @@
 // ページが先に読んで setReachSatellites で渡す（setReachLoader の読み方で。reachReady が問いの前に待つ）。DOM なし。
 import polygonClipping, { type MultiPolygon, type Polygon } from "polygon-clipping";
 import { satrecOf } from "./access";
+import { levelOfValue } from "../core/classification";
+import { askingLimit, nameOver, overText } from "../core/limit";
 import { type Orbit, sunElevation } from "./earth";
 import { plain } from "./names";
 import { type SatelliteSpec, platformKey, satelliteLabel, sunLimit } from "./satellites";
@@ -85,8 +87,14 @@ export async function reachReady(...texts: string[]): Promise<void> {
   await load();
 }
 
-/** 名前（衛星名・ID・別名。「衛星名（撮像モード）」はそのモード）→ 衛星。大文字小文字・記号は問わない。 */
+/** 名前（衛星名・ID・別名。「衛星名（撮像モード）」はそのモード）→ 衛星。大文字小文字・記号は問わない。問いの表示の上限を超える衛星は null。 */
 export function reachSatellite(name: unknown): SatelliteSpec | null {
+  const over = askingLimit();
+  if (over && nameOver(over, "TBL_SATELLITE")) throw new Error(`SAT_REACH の衛星カタログ: ${overText(over)}`);
+  const hit = satelliteNamed(name);
+  return hit && over && !over.allows(levelOfValue("TBL_SATELLITE", hit.said ?? "")) ? null : hit;
+}
+function satelliteNamed(name: unknown): SatelliteSpec | null {
   if (!book) return null;
   const want = plain(name);
   if (!want) return null;

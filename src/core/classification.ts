@@ -499,7 +499,7 @@ const CATEGORY_COLUMN = "SECURITY_CATEGORY";
 export const COLUMN_TITLES = { level: "機密区分", category: "情報の種類" } as const;
 
 /** SQL・SPARQL が読む表（sql/esri-read.ts の Table のうち、ここで見るもの）。 */
-interface TableLike { name: string; kind: string; roles: Record<string, string>; words?: Words }
+export interface TableLike { name: string; kind: string; roles: Record<string, string>; words?: Words }
 
 /** SQL・SPARQL の表の役割: 対比表のあるカタログの区分は、振り分けて作る列に。 */
 export const analysisRoles = (roles: Record<string, string>, words?: Words): Record<string, string> =>
@@ -558,36 +558,50 @@ export function rowSays(t: { roles: Record<string, string>; words?: Words }): Sa
 export const rowValue = (t: { roles: Record<string, string>; words?: Words }, get: (column: string) => unknown): string =>
   valueByWords(current.value, t.words ?? { ...AS_WRITTEN, level: t.roles[ROW_LEVEL] ?? "", category: t.roles[ROW_CATEGORY] ?? "" }, get);
 
-/** 行に付いた区分の文（空は表の区分）から（MIKAGE の of_image・of_item と同じ決め方）。値がなければ表の区分。 */
-export function levelOfValues(table: string, values: Iterable<unknown>): Marking | null {
+/** 行に付いた区分の文（空は表の区分）から（MIKAGE の of_image・of_item と同じ決め方）。 */
+export function levelOfValue(table: string, value: unknown): Marking | null {
   const c = current.value;
-  const own = levelOfTable(c, table);
-  const given = AS_GIVEN.has(table);
-  const found = [...values].map((v) => {
-    const said = levelNamed(c, v);
-    return given && keyOf(split(v)[0]) ? said : highest([own, said]);
-  });
-  return found.length ? highest(found) : own;
+  const said = levelNamed(c, value);
+  return AS_GIVEN.has(table) && keyOf(split(value)[0]) ? said : highest([levelOfTable(c, table), said]);
+}
+/** 行に付いた区分の文をまとめて。値がなければ表の区分。 */
+export function levelOfValues(table: string, values: Iterable<unknown>): Marking | null {
+  const found = [...values].map((v) => levelOfValue(table, v));
+  return found.length ? highest(found) : levelOfTable(current.value, table);
 }
 
-/** 読んだ行の区分（値は rowSays で読み替えたもの）。 */
-export function levelOfRows(t: TableLike, columns: readonly { name: string }[], rows: readonly (readonly unknown[])[]): Marking | null {
+/** SQL・SPARQL の表の、区分を引く名前（TBL_…。ビューなどは表の名前）。 */
+export const levelTable = (t: Pick<TableLike, "name" | "kind">): string => t.kind || t.name;
+
+/** 行の区分が、表の区分より低いこともある表か（連携元の値をそのまま使う画像カタログ）。 */
+export const givenByRow = (t: TableLike): boolean => AS_GIVEN.has(levelTable(t)) && Boolean(t.roles[ROW_LEVEL]);
+
+/** 読んだ行（値は rowSays で読み替えたもの）の区分の文を引く。行ごとの区分のない表・その列を読んでいないときは null（表の区分）。 */
+export function sayerOf(t: TableLike, columns: readonly { name: string }[]): ((row: readonly unknown[]) => string) | null {
   const indexOf = (name: string | undefined) => (name && current.value.levels.length ? columns.findIndex((x) => x.name.toLowerCase() === name.toLowerCase()) : -1);
   const [level, category] = [indexOf(t.roles[ROW_LEVEL]), indexOf(t.roles[ROW_CATEGORY])];
   const [own, more] = split(t.words?.default ?? "");
+  if (level < 0 && category < 0 && (t.roles[ROW_LEVEL] || !(own || more))) return null;
   // 値のない画像は、カタログの default（区分の列のないカタログは、どの画像も）。列があるのに読んでいないときは表の区分
-  const say = (r: readonly unknown[]) => {
+  return (r) => {
     const said = level >= 0 ? textOf(r[level]) : "";
     const kinds = category >= 0 ? textOf(r[category]) : "";
     return said ? join(said, kinds) : join(own, [kinds, more].filter(Boolean).join(","));
   };
-  const read = level >= 0 || category >= 0 || (!t.roles[ROW_LEVEL] && Boolean(own || more));
-  return levelOfValues(t.kind || t.name, read ? new Set(rows.map(say)) : []);
+}
+
+/** 読んだ行の区分。 */
+export function levelOfRows(t: TableLike, columns: readonly { name: string }[], rows: readonly (readonly unknown[])[]): Marking | null {
+  const say = sayerOf(t, columns);
+  return levelOfValues(levelTable(t), say ? new Set(rows.map(say)) : []);
 }
 
 /** 読んだ表（readTables・readSparql の答え）から。 */
 export const usedOf = (reads: Iterable<{ table: TableLike; columns: readonly { name: string }[]; rows: readonly (readonly unknown[])[] }>): Used =>
   usedAll([...reads].map((r) => new Map([[r.table.name, levelOfRows(r.table, r.columns, r.rows)]])));
 
-/** 読んだ衛星カタログの区分（衛星ごとの区分を重ねたもの）: 部品と SAT_REACH が中で使う衛星は、問いの答えの表に出ないため。 */
-export const satelliteUsed = signal<Used>(NOTHING);
+/**
+ * 読んだ衛星カタログの、衛星に付いた区分の文（表の名前 → 文）: 部品と SAT_REACH が中で使う衛星は、問いの答えの表に出ないため。
+ * 区分は core/limit.ts の satelliteUsed（表示の上限を超える衛星は使わないので、入れない）。
+ */
+export const satelliteSaid = signal<ReadonlyMap<string, readonly string[]>>(new Map());

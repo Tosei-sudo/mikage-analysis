@@ -618,6 +618,8 @@ export interface SatRow {
   /** 衛星カタログの種別の値（そのまま）。 */
   kind: string;
   system: string;
+  /** 衛星に付いた機密区分の文（なしは表の区分）。 */
+  said?: string;
 }
 export interface SatOutage {
   satellite: string;

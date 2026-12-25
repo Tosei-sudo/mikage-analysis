@@ -1,7 +1,9 @@
 // 可動部のパネルが読むもの: 観測記録の可動部（TBL_OBS_PART）と分類体系の平面図（TBL_TAXONOMY の PART_PLAN と、
 // 既知の個体が自分で持つ TBL_TAXONOMY_MEMBER の PART_PLAN）。
-// ArcGIS へは query だけ（SQL の画面と同じ読み方。覚えたものは表の更新日時で読み直す）。表がなければ理由。
-import { signal } from "@preact/signals-react";
+// ArcGIS へは query だけ（SQL の画面と同じ読み方。覚えたものは表の更新日時で読み直す）。表がなければ理由。ダッシュボードをまたいで使うので、
+// 表示の上限（core/limit.ts）によらず読み、使う所（book）で除く（どの表にも行ごとの区分はない）。
+import { computed, signal } from "@preact/signals-react";
+import { limit, nameOver } from "../core/limit";
 import { SC } from "../core/schema.js";
 import * as sql from "../ui/sql/state";
 import { quoteName } from "../sql/text";
@@ -15,7 +17,13 @@ export interface PartsBook {
   note: string;
 }
 
-export const book = signal<PartsBook | null>(null);
+const all = signal<PartsBook | null>(null);
+export const book = computed<PartsBook | null>(() => {
+  const [x, b] = [limit.value, all.value];
+  if (!x || !b) return b;
+  const plans: PlanBook = nameOver(x, "TBL_TAXONOMY") ? { plans: new Map() } : nameOver(x, "TBL_TAXONOMY_MEMBER") ? { plans: b.plans.plans } : b.plans;
+  return { ...b, rows: nameOver(x, "TBL_OBS_PART") ? [] : b.rows, plans };
+});
 export const state = signal<"idle" | "running" | "done" | "error">("idle");
 export const error = signal("");
 
@@ -28,7 +36,7 @@ function tableOf(kind: string): { name: string; col: (role: string) => string } 
 async function read(kind: string, wanted: string[]): Promise<{ rows: unknown[][]; at: (role: string) => number } | null> {
   const t = tableOf(kind);
   if (!t) return null;
-  const a = await sql.query("sql", `SELECT * FROM ${quoteName(t.name)}`, {}, { force: true });
+  const a = await sql.query("sql", `SELECT * FROM ${quoteName(t.name)}`, {}, { force: true, over: null });
   const idx = new Map(wanted.map((r) => [r, a.columns.findIndex((c) => c.toUpperCase() === t.col(r).toUpperCase())]));
   return { rows: a.rows as unknown[][], at: (role) => idx.get(role) ?? -1 };
 }
@@ -68,7 +76,7 @@ export function load(): Promise<void> {
         }).filter((m) => m.name && m.path.length);
         if (members.some((m) => m.plan)) plans.members = members;
       }
-      book.value = { rows, plans, note: notes.join("。") };
+      all.value = { rows, plans, note: notes.join("。") };
       state.value = "done";
       error.value = "";
     } catch (e) {

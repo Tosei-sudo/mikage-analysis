@@ -44,7 +44,8 @@ import { SCRIPT_EXAMPLES, SCRIPT_MS } from "./script";
 import { SharedNow } from "./ShareDialog";
 import { canSave } from "./sharing";
 import * as st from "./state";
-import { BoardLevelRow } from "./BoardLevel";
+import type { Cap } from "../core/limit";
+import { BoardCapRow, BoardLevelRow } from "./BoardLevel";
 import { DrawFields, LayersFields, RELOAD_NOTE, ReloadSelect, TICK_NOTE, TickSelect } from "./LayerFields";
 import { AmidaEditor } from "./AmidaPanel";
 import { RouletteEditor } from "./RoulettePanel";
@@ -457,10 +458,12 @@ export function SettingsDialog() {
   const [sky, setSky] = useState<SkyStep[] | undefined>();
   const [skyOpen, setSkyOpen] = useState(false);
   const [level, setLevel] = useState("");
+  const [cap, setCap] = useState<Cap | undefined>();
   useEffect(() => {
     if (!open || !it) return;
     setSky(st.layout.peek().sky);
     setLevel(st.layout.peek().level ?? "");
+    setCap(st.layout.peek().cap);
     setPeriod(st.layout.peek().period ?? "");
     setUse(st.layout.peek().use ?? "");
     setTimebar(st.layout.peek().timebar ?? null);
@@ -489,6 +492,7 @@ export function SettingsDialog() {
             {it.id ? <SharedNow /> : <Check checked={shared} onChange={setShared}>全員の一覧に表示（外すと自分のみ。リンクを知っていれば開く）</Check>}
           </FieldRow>
           <BoardLevelRow value={level} onChange={setLevel} />
+          <BoardCapRow value={cap} onChange={setCap} />
           <FieldRow label="自動更新">
             <NativeSelect size="sm" value={String(refresh)} aria-label="自動更新の既定" onChange={(e) => setRefresh(Number(e.target.value))}>
               {REFRESH_MINUTES.map((m) => <NativeSelectOption key={m} value={String(m)}>{m ? `${m} 分ごと` : "なし"}</NativeSelectOption>)}
@@ -545,6 +549,7 @@ export function SettingsDialog() {
               st.setLayoutProps({ refresh, height, theme, splash, period: period || undefined, use: use || undefined, level: level || undefined });
             }
             if (JSON.stringify(timebar ?? null) !== JSON.stringify(st.layout.peek().timebar ?? null)) st.setAdvanced({ timebar: timebar ?? undefined });
+            if (JSON.stringify(cap) !== JSON.stringify(st.layout.peek().cap)) st.setLayoutProps({ cap });
             if (JSON.stringify(sky) !== JSON.stringify(st.layout.peek().sky)) st.setSky(sky);
             close();
           }}>反映</Button>

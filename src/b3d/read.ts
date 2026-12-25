@@ -1,6 +1,7 @@
 // 建物の立体が ArcGIS から読むもの（読むだけ: query とレイヤーの情報）: 建物の 3D の表の行（マルチパッチ。
 // multipatchOption=stripMaterials・returnZ。知らないサーバーには付けずに聞き直す。MIKAGE の core/building_3d.py と同じ）、
 // 開口部、選んだ建物の変更記録。建物台帳の行はパネルのデータ（SQL の答え）から。読んだものはこのページのメモリだけに持つ。
+import { limit, tableOver } from "../core/limit";
 import { browserClient } from "../sql/client";
 import type { Client, Feature, Table } from "../sql/esri-read";
 import * as sql from "../ui/sql/state";
@@ -18,8 +19,11 @@ const whereOf = (t: Table, w: string) => (t.where ? `(${t.where}) AND (${w})` : 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const text = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
-/** 設定ファイルの表（種類で）。 */
-export const tableOf = (kind: string): Table | null => sql.tables.peek().find((t) => t.kind === kind) ?? null;
+/** 設定ファイルの表（種類で）。どの行も表示の上限（core/limit.ts）を超える表は、ないものとする（建物の表に行ごとの区分はない）。 */
+export function tableOf(kind: string): Table | null {
+  const t = sql.tables.peek().find((x) => x.kind === kind);
+  return t && !(limit.peek() && tableOver(limit.peek()!, t)) ? t : null;
+}
 
 /** 属性（大文字・小文字を問わない）。 */
 function attr(f: Feature, name: string | undefined): unknown {

@@ -12,12 +12,14 @@ import { GalleryHorizontalIcon } from "lucide-react"; // 観測記録と基礎�
 import { Note, Notice } from "@/components/app";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
+import { limit, sentCap } from "../core/limit";
 import { returned } from "../core/link";
 import { MIKAGE_GONE, mikage } from "../core/mikage";
 import type { Panel } from "./model";
 import * as st from "./state";
 import type { TargetRow } from "./inputs";
 import { useTargets } from "./InputPanels";
+import { panelOver } from "./used";
 import { HardRequestsView } from "./views/HardRequests";
 import { LimitSimView } from "./views/LimitSim";
 import {
@@ -196,7 +198,8 @@ export function ViewBody({ p, r }: { p: Panel; r?: st.PanelResult }) {
   const part = viewPart(p.view?.part);
   const asks = Boolean(part?.mikage);
   const on = mikage.on && mikage.views;
-  useEffect(() => { if (asks && on) void loadViewState(); }, [asks, on]);
+  const cap = sentCap(limit.value);
+  useEffect(() => { if (asks && on) void loadViewState(); }, [asks, on, cap]);
   if (!part) return <Center><Note>表示の部品が不明（「{p.view?.part ?? ""}」。このツールを更新）</Note></Center>;
   if (!BODIES[part.id]) return <Center><Note>{part.label}: 作成中（このツールを更新）</Note></Center>;
   if (!asks) return <Ready p={p} r={r} part={part} state={null} />;
@@ -215,7 +218,9 @@ export function ViewBody({ p, r }: { p: Panel; r?: st.PanelResult }) {
   const s = all.parts[part.id];
   if (!s) return <Center><Note>この MIKAGE に「{part.label}」なし（MIKAGE を更新）</Note></Center>;
   if (!s.ok) return <Center><Notice tone="warn">{part.label}: {s.why || all.problem}</Notice></Center>;
-  return <Asking p={p} r={r} part={part} state={s} />;
+  const over = panelOver(p, r, s);
+  if (over) return <Center><Note className="overLimit">{over}</Note></Center>;
+  return <Asking key={cap} p={p} r={r} part={part} state={s} />;
 }
 
 /** MIKAGE に聞く部品: 届かなかった問いがあれば、つなぎ直したときに部品を作り直して聞き直す（届いていた部品はそのまま）。 */
@@ -238,8 +243,10 @@ function Ready({ p, r, part, state, gone }: { p: Panel; r?: st.PanelResult; part
     answer.catch((e: Error) => { if (e.message === MIKAGE_GONE) gone?.(); });
     return answer;
   };
-  const call = <T,>(path: string, body?: unknown, query?: ViewQuery) => noting(viewCall<T>(part.id, path, body, query));
-  const blob = (path: string, query?: ViewQuery) => noting(viewBlob(part.id, path, query));
+  // 表示の上限（除ける部品だけがここまで来る。除けない部品に付けると断られる）
+  const cap = state?.capped ? sentCap(limit.value) : "";
+  const call = <T,>(path: string, body?: unknown, query?: ViewQuery) => noting(viewCall<T>(part.id, path, body, { ...query, cap }));
+  const blob = (path: string, query?: ViewQuery) => noting(viewBlob(part.id, path, { ...query, cap }));
   return (
     <div className="viewPart flex h-full min-h-0 flex-col gap-1.5" data-part={part.id}>
       {t.bar}
