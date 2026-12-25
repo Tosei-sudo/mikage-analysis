@@ -182,7 +182,7 @@ async function show(first: object): Promise<void> {
   await settled();
 }
 async function settled(): Promise<void> {
-  await page.waitForFunction(() => { const r = (window as Any).__analysis.dash.results.value; return ["p", "note", "sky", "rec"].every((k) => r[k]?.state === "done"); }, null, { timeout: 60_000 });
+  await page.waitForFunction(() => { const r = (window as Any).__analysis.dash.results.value; return ["p", "note", "sky", "rec"].every((k) => r[k]?.state === "done") && !document.querySelector(".partWait"); }, null, { timeout: 60_000 });
 }
 
 describe("ダッシュボードの条件「地域」の「位置」", () => {

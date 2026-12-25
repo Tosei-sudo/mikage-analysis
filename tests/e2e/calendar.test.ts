@@ -43,7 +43,7 @@ const results = () => page.evaluate(() => {
 });
 const settled = () => page.waitForFunction(() => {
   const r = (window as unknown as Win).__analysis.dash.results.value;
-  return Object.values(r).length > 0 && Object.values(r).every((x) => x.state !== "running");
+  return Object.values(r).length > 0 && Object.values(r).every((x) => x.state !== "running") && !document.querySelector(".partWait");
 }, null, { timeout: 60_000 });
 const selections = () => page.evaluate(() => (window as unknown as Win).__analysis.dash.selections.value.map((s) => ({ data: s.data, where: s.where })));
 const period = () => page.evaluate(() => (window as unknown as Win).__analysis.dash.period.value);

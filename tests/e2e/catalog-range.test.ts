@@ -56,7 +56,7 @@ const day = (n: number) => new Date(Date.now() + 9 * 3_600_000 - n * DAY).toISOS
 
 const settled = () => page.waitForFunction(() => {
   const d = (window as unknown as Win).__analysis.dash;
-  const done = (r: unknown) => Object.values(r as Record<string, { state: string }>).every((x) => x.state !== "running");
+  const done = (r: unknown) => Object.values(r as Record<string, { state: string }>).every((x) => x.state !== "running") && !document.querySelector(".partWait");
   return Object.keys(d.results.value as object).length > 0 && done(d.dataResults.value) && done(d.results.value);
 }, null, { timeout: 60_000 });
 

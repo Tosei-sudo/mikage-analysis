@@ -40,7 +40,7 @@ type Win = { __analysis: { S: { cfg: unknown }; dash: Record<string, { value: un
 type Res = Record<string, { state: string; error?: string; answer?: { columns: string[]; rows: unknown[][] } }>;
 const settled = () => page.waitForFunction(() => {
   const r = (window as unknown as Win).__analysis.dash.results.value as Res;
-  return Object.keys(r).length > 0 && Object.values(r).every((x) => x.state !== "running");
+  return Object.keys(r).length > 0 && Object.values(r).every((x) => x.state !== "running") && !document.querySelector(".partWait");
 }, null, { timeout: 60_000 });
 const results = () => page.evaluate(() => (window as unknown as Win).__analysis.dash.results.value as Res);
 
@@ -134,6 +134,7 @@ describe("MIKAGE の重ねるレイヤー", () => {
       d.editorPanel.value = l.panels.find((x) => x.layers?.length);
     });
     await page.selectOption('select[aria-label="MIKAGE の重ねるレイヤーから足す"]', "geofence");
+    await expect.poll(() => page.locator("[role=dialog] input").evaluateAll((l) => l.map((x) => (x as HTMLInputElement).value))).toContain("ジオフェンス");
     await page.click("#panelApply");
     await page.evaluate(() => { (window as unknown as Win).__analysis.dash.editing.value = false; });
     await settled();

@@ -14,6 +14,8 @@ export default defineConfig({
     globalSetup: ["tests/e2e/setup.ts"],
     testTimeout: 120_000,
     hookTimeout: 120_000,
+    // 画面の部品ははじめて出すときに読むので、expect.poll の既定（1 秒）では遅い機械で足りない
+    expect: { poll: { timeout: 15_000 } },
     fileParallelism: false,
     // 何組かに分けて回すとき（--shard）は、かかる時間がそろうように分ける
     sequence: { sequencer: ByTime },

@@ -402,6 +402,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
   - 窓を開いているかの signal は、窓の本体とは別のファイル（`src/dash/opens.ts` など）に置く。本体から読むと、窓まで最初に読むことになる
   - 大きいライブラリの分け方は `vite.config.ts` の `LIBRARIES`。部品どうしが互いを読み合う組み合わせ（開いたときに止まる）は、ビルドが止めて知らせる
   - Oxigraph はワーカーで動かし、wasm はページで組み立てて渡す
+  - ブラウザのテスト: 画面・パネル・窓の中身は少し遅れて出るので、出るのを待ってから読む（`waitFor`・`expect.poll`。パネルの答えを待つ `settled` は `.partWait` がなくなるのも待つ）
 - 同梱したライブラリのライセンスは `THIRD_PARTY_LICENSES`。ライブラリを足したら全文を足す（ページの「このツールについて」にも同じ全文が出る）
 - MIKAGE に入れる: `npm run build` のあと、QGIS_SKYWATCH で `python3 scripts/import_mikage_analysis.py <このフォルダ>`（`dist/` を `mikage/web/analysis/` に、`THIRD_PARTY_LICENSES` を `mikage/web/` に写す。前の部品は消す。ページの頭の `<meta name="mikage-analysis-version">` が版とコミット）
 - 空間 ETL のブラウザのテスト `tests/e2e/etl.test.ts` は、MIKAGE の Web サーバーを `--etl-fake`（ArcGIS Pro の代わりに模擬の ArcPy）で立て、公開はポータルと PublishingTools の模擬（`tests/e2e/etl-portal.ts`）へ送る

@@ -87,7 +87,7 @@ const count = (id: string) => page.evaluate((p) => Number(Object.values((window 
 const settled = () => page.waitForFunction(() => {
   const d = (window as unknown as Win).__analysis.dash;
   const asks = d.layout.value.panels.filter((p: Any) => p.text);
-  return asks.length && asks.every((p: Any) => ["done", "error"].includes(d.results.value[p.id]?.state));
+  return asks.length && asks.every((p: Any) => ["done", "error"].includes(d.results.value[p.id]?.state)) && !document.querySelector(".partWait");
 }, null, { timeout: 60_000 });
 async function openBoard(title: string): Promise<void> {
   if (await page.locator("button[aria-label=一覧に戻る]").count()) await page.click("button[aria-label=一覧に戻る]");

@@ -62,7 +62,7 @@ const dash = () => page.evaluate(() => (window as unknown as Win).__analysis.das
 const loaded = (name: string) => page.waitForFunction((n) => ((window as unknown as Win).__analysis.dash.dataResults.value as Record<string, { state: string }>)[n]?.state === "done", name, { timeout: 60_000 });
 const settled = () => page.waitForFunction(() => {
   const r = (window as unknown as Win).__analysis.dash.results.value as Record<string, { state: string }>;
-  return Object.values(r).length > 0 && Object.values(r).every((x) => x.state !== "running");
+  return Object.values(r).length > 0 && Object.values(r).every((x) => x.state !== "running") && !document.querySelector(".partWait");
 }, null, { timeout: 60_000 });
 
 /** データを足す（データの欄の「データを追加」と同じ: 読めたら自動でつなぐ）と、その一覧のパネル（link: 連動のしかた）。 */

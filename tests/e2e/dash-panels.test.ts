@@ -33,7 +33,7 @@ type Win = { __analysis: { S: { cfg: unknown }; dash: Dash } };
 const settled = () => page.waitForFunction(() => {
   const d = (window as unknown as Win).__analysis.dash;
   const all = [...Object.values(d.results.value as Record<string, { state: string }>), ...Object.values(d.dataResults.value as Record<string, { state: string }>)];
-  return all.length > 0 && all.every((x) => x.state !== "running");
+  return all.length > 0 && all.every((x) => x.state !== "running") && !document.querySelector(".partWait");
 }, null, { timeout: 60_000 });
 
 beforeAll(async () => {

@@ -35,7 +35,7 @@ type R = Record<string, { state: string; error?: string; answer?: { columns: str
 const results = () => page.evaluate(() => (window as unknown as Win).__analysis.dash.results.value as R);
 const settled = () => page.waitForFunction(() => {
   const r = (window as unknown as Win).__analysis.dash.results.value as Record<string, { state: string }>;
-  return Object.values(r).length > 0 && Object.values(r).every((x) => x.state !== "running");
+  return Object.values(r).length > 0 && Object.values(r).every((x) => x.state !== "running") && !document.querySelector(".partWait");
 }, null, { timeout: 60_000 });
 
 async function openDialog(): Promise<void> {
@@ -48,7 +48,7 @@ async function make(id: string): Promise<R> {
   await openDialog();
   await page.click(`.dashTemplate[data-template=${id}]`);
   await page.waitForSelector("section[data-panel=t2]", { timeout: 60_000 });
-  await page.waitForFunction(() => Object.values((window as unknown as Win).__analysis.dash.dataResults.value as Record<string, { state: string }>).every((x) => x.state !== "running"), null, { timeout: 60_000 });
+  await page.waitForFunction(() => Object.values((window as unknown as Win).__analysis.dash.dataResults.value as Record<string, { state: string }>).every((x) => x.state !== "running") && !document.querySelector(".partWait"), null, { timeout: 60_000 });
   await settled();
   return results();
 }
@@ -366,8 +366,8 @@ describe("品質と報告", () => {
     expect(await troubles()).toEqual([]);
     const all = r.t6.answer!.rows.length;
     expect(all).toBeGreaterThan(0);
-    const shown = await page.evaluate(() => ["t3", "t4", "t5"].map((id) => document.querySelector(`section[data-panel=${id}] [aria-pressed=true], section[data-panel=${id}] [data-state=on], section[data-panel=${id}] [aria-selected=true]`)?.textContent));
-    expect(shown).toEqual(["照合", "画像ごと", "モデルの推移"]);
+    const shown = () => page.evaluate(() => ["t3", "t4", "t5"].map((id) => document.querySelector(`section[data-panel=${id}] [aria-pressed=true], section[data-panel=${id}] [data-state=on], section[data-panel=${id}] [aria-selected=true]`)?.textContent));
+    await expect.poll(shown, { timeout: 30_000 }).toEqual(["照合", "画像ごと", "モデルの推移"]);
     const images = r.t6.answer!.columns.indexOf("IMAGE_ID");
     const truth = r["t6~obs"].answer!;
     const ids = new Set(r.t6.answer!.rows.map((x) => x[images]));

@@ -41,7 +41,7 @@ type Sel = { panel: string; label: string; dims: string[]; tuples: unknown[][] }
 const selections = () => page.evaluate(() => (window as unknown as Win).__analysis.dash.selections.value as Sel[]);
 const settled = () => page.waitForFunction(() => {
   const r = (window as unknown as Win).__analysis.dash.results.value as Record<string, { state: string }>;
-  return Object.values(r).every((x) => x.state !== "running");
+  return Object.values(r).every((x) => x.state !== "running") && !document.querySelector(".partWait");
 }, null, { timeout: 60_000 });
 
 /** 模擬サーバーの記録の船の ID と名前（sample.py: 船 n の OBJECT_ID は UUID(int=n+1)、名前は 船舶-(n+1)）。 */

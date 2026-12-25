@@ -32,7 +32,7 @@ function start(): Promise<string> {
 type Win = { __analysis: { S: { cfg: unknown }; dash: Record<string, { value: unknown }> } };
 const settled = () => page.waitForFunction(() => {
   const r = (window as unknown as Win).__analysis.dash.results.value as Record<string, { state: string }>;
-  return Object.values(r).length > 0 && Object.values(r).every((x) => x.state !== "running");
+  return Object.values(r).length > 0 && Object.values(r).every((x) => x.state !== "running") && !document.querySelector(".partWait");
 }, null, { timeout: 60_000 });
 const amida = () => page.locator("section[data-kind=amida]");
 const rungs = async () => Number(await amida().locator(".amidaBody").getAttribute("data-rungs"));

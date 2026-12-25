@@ -55,7 +55,7 @@ async function ready(p: Page): Promise<void> {
 async function settled(p: Page): Promise<void> {
   await p.waitForFunction(() => {
     const r = (window as unknown as Win).__analysis.dash.results.value as Record<string, { state: string }>;
-    return Object.values(r).every((x) => x.state !== "running");
+    return Object.values(r).every((x) => x.state !== "running") && !document.querySelector(".partWait");
   }, null, { timeout: 60_000 });
 }
 
