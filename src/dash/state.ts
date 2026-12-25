@@ -976,6 +976,9 @@ const noPeriod = (_n: string): string[] => [];
 const periodFor = (p: Panel) => (ignoresPeriod(p) ? noPeriod : (n: string) => periodOf(n));
 const periodOf = (n: string, v?: string) => periodConds(n, v);
 
+/** データをそのまま出す問い（SELECT * FROM データ。列で並べるだけのものも）。 */
+const NAME = String.raw`(?:"[^"]+"|[^\s"(),;]+)`;
+const WHOLE = new RegExp(String.raw`^\s*SELECT\s+\*\s+FROM\s+${NAME}(?:\s+ORDER\s+BY\s+${NAME}(?:\s+(?:ASC|DESC))?)?\s*$`, "i");
 /** データのパネルの全体の答え（期間の中の全部。覚えていればそれ）。 */
 function fullAnswer(p: Panel, vals: Record<string, string>): sql.Answer {
   const periodConds = periodFor(p);
@@ -984,7 +987,9 @@ function fullAnswer(p: Panel, vals: Record<string, string>): sql.Answer {
   const sig = `${store.version}|${text}|${JSON.stringify(vals)}|${span}|${usesAoi(text) ? aoiVersion() : ""}`;
   const had = full.get(p.id);
   if (had?.sig === sig) return had.answer;
-  const t = store.run(text, vals, periodConds);
+  // データをそのまま出すパネル（AI 結果・地図など）が並ぶとき、同じ行をパネルの数だけ持たない（時刻で変わる式のない問いだけ）
+  const same = WHOLE.test(text) ? [...full.values()].find((x) => x.sig === sig)?.answer : undefined;
+  const t = same ?? store.run(text, vals, periodConds);
   const answer = { ...t, at: Date.now() };
   full.set(p.id, { sig, answer });
   return answer;

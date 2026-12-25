@@ -30,14 +30,25 @@ const HIDDEN_LINE = 12;
 const dots = new Map<string, Style>();
 /** 在の丸（同じ見た目を使い回す）。 */
 function dot(color: string, edge: string, sel: boolean, zIndex: number): Style {
-  const key = `${color}|${edge}|${sel}`;
-  let s = dots.get(key);
+  return kept(dots, `${color}|${edge}|${sel}`, () => new Style({ image: new CircleStyle({ declutterMode: "none", radius: sel ? 9 : 7, fill: new Fill({ color }), stroke: new Stroke({ color: edge, width: 2 }) }), zIndex }));
+}
+/** 同じ見た目のものを使い回す（500 種類まで）。 */
+function kept<T>(all: Map<string, T>, key: string, make: () => T): T {
+  let s = all.get(key);
   if (!s) {
-    if (dots.size > 500) dots.clear();
-    dots.set(key, (s = new Style({ image: new CircleStyle({ declutterMode: "none", radius: sel ? 9 : 7, fill: new Fill({ color }), stroke: new Stroke({ color: edge, width: 2 }) }), zIndex })));
+    if (all.size > 500) all.clear();
+    all.set(key, (s = make()));
   }
   return s;
 }
+
+/**
+ * 白抜きのひし形（消失・不在）。記録ごとに作ってはいけない: 塗りが透明な形は、OpenLayers が 1 つごとに当たり判定用の canvas を作り、
+ * canvas は 1 枚で 50 KB ほど使う（消失・不在の記録 1 万件で 1 GB を超え、ページがメモリ不足で落ちた。2026-12-25）。
+ */
+const diamonds = new Map<string, RegularShape>();
+const diamond = (color: string, width: number, sel: boolean): RegularShape => kept(diamonds, `${color}|${width}|${sel}`, () =>
+  new RegularShape({ declutterMode: "none", points: 4, radius: sel ? 10 : 8, angle: 0, stroke: new Stroke({ color, width }), fill: new Fill({ color: "rgba(0,0,0,0)" }) }));
 
 function rgba(hex: string, a: number): string {
   const m = /^#([0-9a-f]{6})$/i.exec(hex.trim());
@@ -96,9 +107,8 @@ export function obsMarkStyles(f: FeatureLike, color: string, sel: boolean, alpha
     }));
   } else {
     // 消失・不在: 白抜きのひし形（下に白い縁で、画像の上でも見える）
-    const diamond = (stroke: Stroke) => new RegularShape({ declutterMode: "none", points: 4, radius: sel ? 10 : 8, angle: 0, stroke, fill: new Fill({ color: "rgba(0,0,0,0)" }) });
-    out.push(new Style({ geometry: at, image: diamond(new Stroke({ color: white, width: 5 })), zIndex: z + 1 }));
-    out.push(new Style({ geometry: at, image: diamond(new Stroke({ color: c, width: 3 })), zIndex: z + 1 }));
+    out.push(new Style({ geometry: at, image: diamond(white, 5, sel), zIndex: z + 1 }));
+    out.push(new Style({ geometry: at, image: diamond(c, 3, sel), zIndex: z + 1 }));
   }
   if (names && m.label && (sel || resolution <= LABEL_RESOLUTION)) {
     out.push(new Style({

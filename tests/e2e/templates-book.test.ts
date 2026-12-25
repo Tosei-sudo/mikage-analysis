@@ -382,6 +382,26 @@ describe("品質と報告", () => {
       return x.state !== "running" && x.answer!.rows.length > 0 && x.answer!.rows.length < n;
     }, all, { timeout: 30_000 });
   });
+
+  it("AI 検出の精度: 開いたまま置いても地図を描き直し続けない・同じデータの行をパネルの数だけ持たない（メモリ不足になる）", async () => {
+    await make("aiAccuracy");
+    await page.waitForTimeout(1500);
+    const idle = await page.evaluate(async () => {
+      // 毎コマ動くネットワーク図のもの（いちばん多く頼む 1 つ）のほかに、次のコマを頼んだ数 = 地図を描いた数
+      const was = window.requestAnimationFrame;
+      const asked = new Map<FrameRequestCallback, number>();
+      window.requestAnimationFrame = (f) => { asked.set(f, (asked.get(f) ?? 0) + 1); return was.call(window, f); };
+      await new Promise((ok) => setTimeout(ok, 2000));
+      window.requestAnimationFrame = was;
+      const counts = [...asked.values()].sort((a, b) => b - a);
+      const n = counts.slice(1).reduce((a, b) => a + b, 0);
+      const r = (window as unknown as Win).__analysis.dash.results.value as R;
+      return { n, same: ["t4", "t5"].every((id) => r[id].answer!.rows === r.t3.answer!.rows) };
+    });
+    // 重ねた「観測記録」（描き方を決めていない層）を毎回新しい層と見ると、描く → 出し直す → 描く、が止まらない
+    expect(idle.n).toBeLessThan(10);
+    expect(idle.same).toBe(true);
+  });
 });
 
 describe("全体", () => {
