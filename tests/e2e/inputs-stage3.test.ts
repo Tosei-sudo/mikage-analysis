@@ -6,7 +6,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
-import { notARead } from "./reads";
+import { fetchAsPage, notARead } from "./reads";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -149,6 +149,28 @@ describe("入力の部品（3 段目）", () => {
     await box.locator(".copyAlert").click();
     await expect.poll(() => box.locator(".alertSaid").textContent(), { timeout: 30_000 }).toContain("記録せず");
     expect((await rows("Alerts/FeatureServer/2", `OBS_ID='${id}'`)).length).toBe(1);
+  });
+
+  it("通報: 近くの地域の名前を使った行は、色を付けて方向と距離を出す（行の文はそのまま）", async () => {
+    // サンプルの書式には近傍の限度（nearKm）がないので、MIKAGE の返事に足す（計算は MIKAGE の tests/test_dash_inputs_alert.py）
+    const lines = "**/mikage/input/alert/lines*";
+    await page.route(lines, async (route) => {
+      const res = await fetchAsPage(route);
+      const v = await res.json();
+      await route.fulfill({ response: res, json: { ...v, items: v.items.map((x: object) => ({ ...x, near: ["横須賀港の北東 3.2 km"] })) } });
+    });
+    try {
+      // 上で足した部品で、もう 1 つの記録を選ぶ（サンプルの記録は 2 件）
+      const box = await panelOf("alert");
+      await pickRecord(box, 1);
+      await box.locator(".nearNote").first().waitFor({ timeout: 60_000 });
+      expect(await box.locator("li.nearLine").count()).toBe(1);
+      expect(await box.locator(".nearNote").textContent()).toContain("横須賀港の北東 3.2 km");
+      expect(await box.locator(".alertCount").textContent()).toContain("近傍の地域を使った行 1 件");
+      expect(await box.locator(".alertLine").first().inputValue()).not.toContain("北東");
+    } finally {
+      await page.unroute(lines);
+    }
   });
 
   it("撮像依頼（簡易）: 共有の関心地域で範囲を決め、名前・期間で保存。MIKAGE が撮像依頼の表に書く", async () => {

@@ -1,6 +1,7 @@
 // 入力「通報」: 選んだ観測記録を、通報の書式（設定ファイルの alertReports）の行にして（「通報文の作成…」の「通報に追加」と同じ:
 // ジオフェンス・地名・国・センサーを付ける）、行を直してから「記録してコピー」（書式のとおりクリップボード・ファイル、通報の表に 1 件 1 行。
 // ほかの人には通報済み）か「記録せずにコピー」。メールの設定があれば、通知の「メールを作成」と同じメールも。
+// 書式の近傍の限度（nearKm）で近くの地域の名前を使った行は、色を付けて方向と距離を出す（行の文は範囲の中と同じ。2026-12-25）。
 // 書くのは MIKAGE（mikage/input/alert/lines・send）。練習モードではメールソフトを開かず、中身をここに表示。
 import { useEffect, useRef, useState } from "react";
 import { Bar, Check, FieldRow, Note, Notice } from "@/components/app";
@@ -9,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
+import { cn } from "@/lib/utils";
 import { status } from "../../core/esri.js";
 import { written } from "../input-api";
 import { type InputProps, useAct } from "./common";
@@ -21,6 +23,8 @@ interface Item {
   kind: string;
   reported: boolean;
   correction: string;
+  /** 行に使った、記録を含まない近くの地域（「横須賀港の北東 3.2 km」）。前の MIKAGE にはない */
+  near?: string[];
 }
 interface Lines {
   format: string;
@@ -65,6 +69,7 @@ export function AlertInput({ state, wall, targets, call }: InputProps) {
     if (shown.current === now) setSent(v);
     status(v.said, v.mail && !v.mail.opened && !v.mail.practice ? "warn" : undefined);
   });
+  const near = got?.items.filter((x) => x.near?.length).length ?? 0;
   const reported = got?.items.filter((x) => x.reported).length ?? 0;
   return (
     <div className="alertInput flex h-full min-h-0 flex-col gap-1.5 text-sm">
@@ -78,17 +83,18 @@ export function AlertInput({ state, wall, targets, call }: InputProps) {
       {got ? (
         <>
           <Note className="alertCount">
-            {got.items.length} 件{reported ? `（うち通報済み ${reported} 件）` : ""}{got.missing ? `。見つからない記録 ${got.missing} 件` : ""}
+            {got.items.length} 件{near ? <span className="font-medium text-warning">（近傍の地域を使った行 {near} 件）</span> : null}{reported ? `（うち通報済み ${reported} 件）` : ""}{got.missing ? `。見つからない記録 ${got.missing} 件` : ""}
           </Note>
           <ul className="alertLines min-h-0 flex-1 overflow-auto rounded border">
             {got.items.map((x, i) => (
-              <li key={x.id} data-record={x.id} className="flex flex-col gap-0.5 border-b px-1.5 py-1 last:border-b-0">
+              <li key={x.id} data-record={x.id} className={cn("flex flex-col gap-0.5 border-b px-1.5 py-1 last:border-b-0", x.near?.length && "nearLine bg-warning/15")}>
                 <div className="flex items-center gap-1.5 text-xs">
                   <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-medium" title={x.id}>{x.name || x.id}</span>
                   <span className="text-muted-foreground">{x.kind}</span>
                   {x.reported ? <Badge variant="secondary" className="reportedMark h-4 px-1 text-[10px]">通報済み</Badge> : null}
                   {x.correction ? <Badge variant="outline" className="h-4 px-1 text-[10px]" title="前の通報から変わった項目">{x.correction}</Badge> : null}
                 </div>
+                {x.near?.length ? <div className="nearNote text-xs text-warning">近傍: {x.near.join("、")}（範囲の中ではない。通報文では区別なし）</div> : null}
                 <Input className="alertLine h-7 font-mono text-xs" value={lines[i] ?? ""} aria-label={`通報の行 ${i + 1}`} readOnly={wall}
                   onChange={(e) => setLines(lines.map((l, j) => (j === i ? e.target.value : l)))} />
               </li>
