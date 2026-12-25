@@ -265,7 +265,7 @@ export function about() {
   modal("このツールについて", [
     el("p", {}, el("b", { text: "MIKAGE 統合データ分析" }), el("span", { class: "note", text: ` 版 ${__MIKAGE_ANALYSIS_VERSION__}` })),
     el("p", { class: "note", text: !mikage.on
-      ? "ファイルとして起動中。設定ファイルを選択し、サーバーにはこのページからサインインして取得（読み取りのみ）"
+      ? "MIKAGE なしで起動中。設定ファイルを選択し、サーバーにはこのページからサインインして取得（読み取りのみ）"
       : mikage.direct
         ? "MIKAGE から起動中。設定ファイルは MIKAGE のものを使い、サーバーからは MIKAGE が発行したトークンでこのページから直接取得（読み取りのみ。直接取得できないサーバーは MIKAGE 経由）。MIKAGE を閉じるとトークンの更新不可（起動すると自動で再接続）"
         : "MIKAGE から起動中。設定ファイルは MIKAGE のものを使い、サーバーからの取得も MIKAGE 経由（読み取りのみ）。MIKAGE を閉じると取得不可（起動すると自動で再接続）" }),

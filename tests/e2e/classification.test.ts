@@ -196,6 +196,7 @@ describe("機密区分", () => {
     expect((await band())?.name).toBe("機密性1");
     await page.click("#dashEdit");
     await page.click(".dashBar button:has-text('設定…')");
+    await page.waitForSelector("select[aria-label=機密区分]");
     expect(await page.$$eval("select[aria-label=機密区分] option", (list) => list.map((x) => x.textContent))).toEqual(["使う表のとおり（機密性1）", "機密性2", "機密性3"]);
     // 情報の種類だけを足す（レベルは使う表のとおり）
     await page.click("[role=dialog] label:has-text('特許')");

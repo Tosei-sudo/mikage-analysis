@@ -150,7 +150,7 @@ describe("背景地図を直接", () => {
     mikage.server = "";
   });
 
-  it("MIKAGE が「MIKAGE 経由」と答えた地図・analysisDirect が false・ファイルとして開いたとき", async () => {
+  it("MIKAGE が「MIKAGE 経由」と答えた地図・analysisDirect が false・MIKAGE なしのとき", async () => {
     routes = [{ direct: false, why: "SAML のサインインは MIKAGE が担当" }];
     expect(await baseWay(ESRI, clock)).toEqual({ via: expect.any(Function) });
     expect(baseWayNote("in")).toBe("タイルは MIKAGE 経由で取得（SAML のサインインは MIKAGE が担当）");

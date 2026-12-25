@@ -147,6 +147,7 @@ describe("表示の上限", () => {
   it("「設定…」で決める: 出なくなるものを見せてから、反映", async () => {
     await page.click("#dashEdit");
     await page.click(".dashBar button:has-text('設定…')");
+    await page.waitForSelector("select[aria-label=表示の上限]");
     expect(await page.$$eval("select[aria-label=表示の上限] option", (list) => list.map((x) => x.textContent))).toEqual(["なし", "社外秘まで", "秘密まで", "極秘まで"]);
     await page.selectOption("select[aria-label=表示の上限]", { label: "秘密まで" });
     const hidden = (await page.innerText(".capHidden")).replace(/\s+/g, " ");

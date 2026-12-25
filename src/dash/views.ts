@@ -6,7 +6,7 @@
 // 窓口の絵（タイル・切り出し）はブラウザに残らない（no-store）。ページはメモリだけに持つ（viewBlob → URL.createObjectURL）。
 //
 // 部品を足すとき（1 部品 1 行ずつ、自分の見出しの下に）:
-//   ページ: このファイルの VIEW_PARTS に 1 行、ViewPanels.tsx の BODIES に 1 行（本体は views/<名前>.tsx）、
+//   ページ: このファイルの VIEW_PARTS に 1 行、ViewPanels.tsx の BODIES に 1 行（later で、使うときに読む。本体は views/<名前>.tsx）、
 //           見え方の編集欄があれば FIELDS に 1 行、アイコンは VIEW_ICONS に 1 行
 //   MIKAGE（mikage: true の部品）: core/dash_views/<名前>.py と、core/dash_views/__init__.py の PARTS に 1 行。
 //           QGIS にしかないものは ui/dash_views_web.py の LOOKS に 1 行（部品からは ask.qgis）
