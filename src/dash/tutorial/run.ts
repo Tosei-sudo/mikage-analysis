@@ -113,7 +113,10 @@ export async function start(course: Course, at = 0): Promise<void> {
   coursesOpen.value = false;
   let n = Math.min(Math.max(0, at), course.steps.length - 1);
   // 本物の記録のコース: 途中の画面が残っていなければ、作るところ（手順 2）から。最後の手順は、保存したものを開く
-  if (!course.practice && n > 1 && !course.steps[n].board && !course.held?.()) n = 1;
+  if (!course.practice && n > 1 && !course.steps[n].board && !course.held?.()) {
+    n = 1;
+    status("作りかけの画面なし。テンプレートを選ぶところから再開");
+  }
   if (!course.practice && (!n || !course.held?.())) {
     await st.close(true);
     course.steps[n].board?.();
