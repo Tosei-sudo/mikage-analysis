@@ -3,7 +3,7 @@ import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { ntString } from "./rdf";
 import { BASE, KIND_OF_NAME, XSD, compact, localName, recordOf, unLocal } from "./names";
 import type { Form, Token } from "./query";
-import type { Plain, Solutions, Triples } from "./worker";
+import type { Plain, Solutions, Triples } from "./terms";
 
 const NUMERIC = new Set(["integer", "decimal", "double", "float", "long", "int", "short", "byte", "nonNegativeInteger", "positiveInteger",
   "negativeInteger", "nonPositiveInteger", "unsignedLong", "unsignedInt", "unsignedShort", "unsignedByte"].map((t) => XSD + t));

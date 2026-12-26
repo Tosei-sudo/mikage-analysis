@@ -23,7 +23,8 @@ import { ClockCheck } from "./ClockBar";
 import { usesTime } from "./clock-links";
 import { OverlayPresetSelect } from "./OverlayFields"; // MIKAGE の重ねるレイヤー
 import { AoiInsert } from "../ui/aoi/AoiField"; // IN_AOI を入れるボタン
-import { ReferenceButton } from "../ui/reference/ReferenceButton"; // SQL の書き方
+import { ReferenceButton } from "../ui/reference/ReferenceButton"; // SQL・SPARQL の書き方
+import { sqlField } from "../ui/reference/open";
 
 /** 更新の間隔の説明（パネル・レイヤー）。 */
 export const TICK_NOTE = "ページの中で計算し直す（サーバーには問い合わせない。NOW()・SAT_ で始まる衛星の関数の値が進む）。パネル・データの編集の窓を開いている間・ページが隠れている間は止める";
@@ -205,10 +206,10 @@ export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>
                 ) : null}
               </FieldRow>
               <FieldRow label="問い" labelWidth="4.5rem" note={l.data ? <>空はデータの記録をそのまま。データの名前を表として使う SQL も（例: SELECT *, SAT_POINT(TLE1, TLE2) AS SHAPE FROM {l.data}）</> : undefined}>
-                <Textarea rows={3} className="font-mono text-xs" value={l.text} data-aoi-sql={`layer-${i}`} data-sql-field={l.lang === "sql" || l.data ? "レイヤーの問い" : undefined} aria-label="レイヤーの問い" spellCheck={false}
+                <Textarea rows={3} className="font-mono text-xs" value={l.text} data-aoi-sql={`layer-${i}`} {...sqlField("レイヤーの問い", l.data ? "sql" : l.lang)} aria-label="レイヤーの問い" spellCheck={false}
                   placeholder={l.data ? `SELECT * FROM ${l.data}` : ""} onChange={(e) => edit(i, { text: e.target.value })} />
                 {l.lang === "sql" || l.data ? <AoiInsert sql={l.text} onSql={(text) => edit(i, { text })} area={() => document.querySelector<HTMLTextAreaElement>(`[data-aoi-sql=layer-${i}]`)} /> : null}
-                {l.lang === "sql" || l.data ? <ReferenceButton area={() => document.querySelector<HTMLTextAreaElement>(`[data-aoi-sql=layer-${i}]`)} /> : null}
+                <ReferenceButton area={() => document.querySelector<HTMLTextAreaElement>(`[data-aoi-sql=layer-${i}]`)} />
               </FieldRow>
               {calendar ? (
                 <CalColsFields cols={l.cal ?? newCalCols()} columns={answerOf(l)?.columns ?? (l.data && !l.text.trim() ? st.dataColumns(l.data) : [])}

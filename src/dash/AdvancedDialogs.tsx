@@ -9,6 +9,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner";
 import { Note, Notice } from "@/components/app";
 import { ReferenceButton } from "../ui/reference/ReferenceButton";
+import { sqlField } from "../ui/reference/open";
 import { status } from "../core/esri.js";
 import { cellText } from "../sql/csv";
 import * as sql from "../ui/sql/state";
@@ -198,7 +199,7 @@ export function MetricsDialog() {
                 <span className="flex-1" />
                 <Button variant="ghost" size="icon-xs" aria-label={`指標「${m.name}」を削除`} onClick={() => setList(list.filter((_x, k) => k !== i))}><XIcon /></Button>
               </div>
-              <Textarea rows={2} className="font-mono text-xs" value={m.expr} maxLength={MAX_EXPR} data-sql-field={`指標「${m.name}」の式`} data-sql-kind="expr" data-metric={i} aria-label="指標の式" spellCheck={false}
+              <Textarea rows={2} className="font-mono text-xs" value={m.expr} maxLength={MAX_EXPR} {...sqlField(`指標「${m.name}」の式`, "sql", "expr")} data-metric={i} aria-label="指標の式" spellCheck={false}
                 placeholder={m.data ? "SUM(CASE WHEN STATUS = '判読済み' THEN 1 ELSE 0 END) * 100.0 / COUNT(*)" : "(SELECT COUNT(*) FROM TBL_IMAGE_DONE) * 100.0 / (SELECT COUNT(*) FROM TBL_CATALOG)"}
                 onChange={(e) => set(i, { expr: e.target.value })} />
               <Input className="h-8" value={m.note} aria-label="指標の説明" placeholder="説明（定義の言葉。例: 判読済みの画像 ÷ 新着の画像）" onChange={(e) => set(i, { note: e.target.value })} />

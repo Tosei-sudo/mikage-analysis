@@ -59,7 +59,8 @@ import { CrossFields, crossFromBuild } from "./CrossFields"; // クロス集計�
 import { crossOf, crossTitle, newCross } from "./cross";
 import { MORE_NOTES, ObsMoreFields } from "./ObsMoreFields"; // 観測記録の分析のパネル
 import { AoiInsert } from "../ui/aoi/AoiField"; // IN_AOI を入れるボタン
-import { FixButton, ReferenceButton } from "../ui/reference/ReferenceButton"; // SQL の書き方
+import { FixButton, ReferenceButton } from "../ui/reference/ReferenceButton"; // SQL・SPARQL の書き方
+import { sqlField } from "../ui/reference/open";
 
 /** 押して絞り込みができる種類（自分の問いのとき）。 */
 const PICKABLE = new Set<PanelKind>(["table", "list", "chart", "map", "map3d"]);
@@ -304,9 +305,9 @@ export function PanelEditor() {
                     <NativeSelectOption value="sparql">SPARQL</NativeSelectOption>
                   </NativeSelect>
                 ) : null}
-                <Textarea rows={p.kind === "text" || p.kind === "selector" ? 3 : 6} className="font-mono text-xs" value={p.text} data-aoi-sql="panel" data-sql-field={p.lang === "sql" || isData ? "問い" : undefined} aria-label="問い" spellCheck={false} onChange={(e) => set({ text: e.target.value })} />
+                <Textarea rows={p.kind === "text" || p.kind === "selector" ? 3 : 6} className="font-mono text-xs" value={p.text} data-aoi-sql="panel" {...sqlField("問い", isData ? "sql" : p.lang)} aria-label="問い" spellCheck={false} onChange={(e) => set({ text: e.target.value })} />
                 {p.lang === "sql" || isData ? <AoiInsert sql={p.text} onSql={(text) => set({ text })} area={() => document.querySelector<HTMLTextAreaElement>("[data-aoi-sql=panel]")} /> : null}
-                {p.lang === "sql" || isData ? <ReferenceButton area={() => document.querySelector<HTMLTextAreaElement>("[data-aoi-sql=panel]")} /> : null}
+                <ReferenceButton area={() => document.querySelector<HTMLTextAreaElement>("[data-aoi-sql=panel]")} />
                 {minus.length ? <DateMinusNotice found={minus} fixLabel="日数の差に直す" onFix={() => set({ text: fixDateMinus(p.text, minus) })} /> : null}
               </FieldRow>
               {p.kind === "chart" ? (
@@ -358,7 +359,7 @@ export function PanelEditor() {
           {runnable && p.kind !== "selector" ? (
             <FieldRow label="">
               <Button variant="outline" size="xs" disabled={busy || (!isData && !p.text.trim())} onClick={() => void tryRun()}>試しに実行</Button>
-              {trial ? <Note className="w-full">{trial}{p.lang === "sql" || isData ? <FixButton error={trial} /> : null}</Note> : null}
+              {trial ? <Note className="w-full">{trial}<FixButton error={trial} lang={isData ? "sql" : p.lang} /></Note> : null}
             </FieldRow>
           ) : null}
           {p.kind === "chart" ? (
@@ -723,14 +724,14 @@ export function DataDialog() {
                     <NativeSelectOption value="sparql">SPARQL</NativeSelectOption>
                   </NativeSelect>
                   <Button variant="outline" size="xs" disabled={!d.text.trim() || Boolean(busy)} onClick={() => void tryRun(i)}>試しに実行</Button>
-                  <Textarea rows={4} className="font-mono text-xs" value={d.text} readOnly={Boolean(d.shared)} data-aoi-sql={`data-${i}`} data-sql-field={d.lang === "sql" && !d.shared ? `データ「${d.name}」の問い` : undefined} aria-label="データの問い" spellCheck={false} onChange={(e) => set(i, { text: e.target.value, trial: undefined })} />
+                  <Textarea rows={4} className="font-mono text-xs" value={d.text} readOnly={Boolean(d.shared)} data-aoi-sql={`data-${i}`} {...(d.shared ? null : sqlField(`データ「${d.name}」の問い`, d.lang))} aria-label="データの問い" spellCheck={false} onChange={(e) => set(i, { text: e.target.value, trial: undefined })} />
                   {d.lang === "sql" && !d.shared ? <AoiInsert sql={d.text} onSql={(text) => set(i, { text, trial: undefined })} area={() => document.querySelector<HTMLTextAreaElement>(`[data-aoi-sql=data-${i}]`)} /> : null}
-                  {d.lang === "sql" && !d.shared ? <ReferenceButton area={() => document.querySelector<HTMLTextAreaElement>(`[data-aoi-sql=data-${i}]`)} /> : null}
+                  {!d.shared ? <ReferenceButton area={() => document.querySelector<HTMLTextAreaElement>(`[data-aoi-sql=data-${i}]`)} /> : null}
                   {(() => {
                     const minus = d.lang === "sql" && !d.shared ? dateMinus(d.text, sql.isDateIn(d.text)) : [];
                     return minus.length ? <DateMinusNotice found={minus} fixLabel="日数の差に直す" onFix={() => set(i, { text: fixDateMinus(d.text, minus), trial: undefined })} /> : null;
                   })()}
-                  {d.trial ? <Note className="w-full">{"error" in d.trial ? <>{d.trial.error}{d.lang === "sql" ? <FixButton error={d.trial.error} /> : null}</> : `${d.trial.rows.toLocaleString("ja-JP")} 行・列 ${d.trial.columns.join("、")}${d.trial.note}`}</Note>
+                  {d.trial ? <Note className="w-full">{"error" in d.trial ? <>{d.trial.error}<FixButton error={d.trial.error} lang={d.lang} /></> : `${d.trial.rows.toLocaleString("ja-JP")} 行・列 ${d.trial.columns.join("、")}${d.trial.note}`}</Note>
                     : loaded?.state === "done" ? <Note className="w-full">読み込み済み {loaded.rows?.toLocaleString("ja-JP")} 行</Note> : null}
                 </FieldRow>
                 {d.lang === "sql" ? (

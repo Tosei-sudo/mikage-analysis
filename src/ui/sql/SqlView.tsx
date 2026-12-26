@@ -47,6 +47,7 @@ import { aoiParams } from "../../sql/aoi";
 import { AoiInsert, AoiPicker, AoiValue } from "../aoi/AoiField";
 import { forSaving } from "../../export/parts";
 import { FixButton, ReferenceButton } from "../reference/ReferenceButton";
+import { sqlField } from "../reference/open";
 import { part } from "../../core/parts";
 import { later } from "../later";
 import type { ChartSource } from "./chart-export";
@@ -160,7 +161,7 @@ function Editor({ area }: { area: { current: HTMLTextAreaElement | null } }) {
     : sparql ? sparqlCandidates(text, caret, st.tables.value.flatMap(columnsFor))
     : candidates(text, caret, allTables())), [text, caret, hide, sparql, st.columnsOf.value, st.tables.value]);
   // 関数の候補には、リファレンスの 1 行の説明を（はじめて候補に出たときに読む）
-  const [shorts, setShorts] = useState<ReadonlyMap<string, string> | null>(null);
+  const [shorts, setShorts] = useState<typeof import("../../reference/shorts").SHORTS | null>(null);
   const wantShorts = !shorts && sugg.items.some((c) => c.kind === "function");
   useEffect(() => { if (wantShorts) void part(() => import("../../reference/shorts")).then((m) => setShorts(m.SHORTS), () => {}); }, [wantShorts]);
   const accept = (s: string) => {
@@ -179,7 +180,7 @@ function Editor({ area }: { area: { current: HTMLTextAreaElement | null } }) {
         <pre ref={pre} aria-hidden="true" className={cn(CODE, "pointer-events-none overflow-hidden text-foreground")}>
           {parts.map(([k, v], i) => (k === "plain" || !TOKEN[k] ? v : <span key={i} className={TOKEN[k]}>{v}</span>))}
         </pre>
-        <textarea ref={area} spellCheck={false} value={text} aria-label={sparql ? "SPARQL" : "SQL"} data-sql-field={sparql ? undefined : "SQL の入力欄"}
+        <textarea ref={area} spellCheck={false} value={text} aria-label={sparql ? "SPARQL" : "SQL"} {...sqlField(sparql ? "SPARQL の入力欄" : "SQL の入力欄", st.lang.value)}
           className={cn(CODE, "size-full resize-none overflow-auto border-0 bg-transparent text-transparent caret-foreground outline-none placeholder:text-muted-foreground")}
           placeholder={sparql ? "SELECT ?地域 ?名前 WHERE { ?地域 a 種類:地域 ; rdfs:label ?名前 }（左の種類・関係をクリックで入力。Ctrl+Enter で実行）"
             : "SELECT … FROM 表 WHERE …（左の表の名前をクリックで入力。Ctrl+Enter で実行）"}
@@ -207,7 +208,7 @@ function Editor({ area }: { area: { current: HTMLTextAreaElement | null } }) {
           ? <Note>Ctrl+Enter で実行。接頭辞（種類: 関係: 属性: 地域: など）の宣言は不要。読み取りのみ（SELECT・ASK・CONSTRUCT・DESCRIBE）</Note>
           : <Note>Ctrl+Enter で実行。:名前 は実行時に入力</Note>}
         {sugg.items.map((c) => (
-          <Button key={c.kind + c.text} variant="outline" size="xs" title={(c.kind === "function" && shorts?.get(c.text.replace("(", ""))) || c.note} onClick={() => accept(c.text)}
+          <Button key={c.kind + c.text} variant="outline" size="xs" title={(c.kind === "function" && shorts?.[st.lang.value].get(c.text.replace("(", "").toUpperCase())) || c.note} onClick={() => accept(c.text)}
             className={cn("font-mono font-normal", c.kind === "table" && "border-(--s3)", c.kind === "column" && "border-dashed")}>{c.text}</Button>
         ))}
         {sparql ? null : <span className="ml-auto"><AoiInsert sql={text} onSql={(v) => { st.sql.value = v; }} area={() => area.current} /></span>}
@@ -603,7 +604,7 @@ export function SqlView({ showGraph, showMap }: { showGraph: () => void; showMap
             ))}
           </div>
         ) : null}
-        {st.error.value ? <Notice quiet tone="bad"><span>{st.error.value}{sparql ? null : <FixButton error={st.error.value} />}</span></Notice> : null}
+        {st.error.value ? <Notice quiet tone="bad"><span>{st.error.value}<FixButton error={st.error.value} lang={st.lang.value} /></span></Notice> : null}
         <Results showGraph={showGraph} showMap={showMap} />
       </section>
     </div>

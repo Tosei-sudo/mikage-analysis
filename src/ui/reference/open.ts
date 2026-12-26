@@ -1,19 +1,26 @@
 // リファレンス（右の欄）を開いているか・何を出すか・例を入れる入力欄。本文と画面（ReferencePane.tsx）は、はじめて開くときに読む。
-// SQL の入力欄には data-sql-field="欄の名前" を付ける: F1 で開き、最後に使った欄に例を入れる。
+// SQL・SPARQL の入力欄には {...sqlField("欄の名前", 言語)} を付ける: F1 で開き、最後に使った欄に例を入れる。
 import { signal } from "@preact/signals-react";
+import type { Lang } from "../../reference/types";
 import { insertAt } from "../aoi/insert";
 
 /** 開いているか。 */
 export const referenceOpen = signal(false);
 /** 開くときに出すもの（欄が本文を読んでから引く）: カーソルの所・エラーの文・項目。null はそのまま。 */
-export type Ask = { sql: string; caret: number } | { error: string } | { id: string };
+export type Ask = { text: string; caret: number } | { error: string } | { id: string };
 export const ask = signal<Ask | null>(null);
+/** 出している本（SQL か SPARQL）。 */
+export const lang = signal<Lang>("sql");
 /** 検索の言葉。 */
 export const words = signal("");
 /** たどった項目（最後が今の項目。空なら一覧）。 */
 export const trail = signal<string[]>([]);
 
 const FIELD = "textarea[data-sql-field]";
+/** 入力欄の印。kind="expr": 式だけの欄（例の文は入れず、部分だけ）。 */
+export const sqlField = (name: string, l: Lang, kind?: "expr") => ({ "data-sql-field": name, "data-sql-lang": l, "data-sql-kind": kind });
+export const fieldLang = (a: HTMLTextAreaElement): Lang => (a.dataset.sqlLang === "sparql" ? "sparql" : "sql");
+
 /** 最後に使った入力欄。 */
 const used = signal<HTMLTextAreaElement | null>(null);
 /** 入力欄が替わったことの印（窓を閉じた・画面を替えたあとに、欄が見直す）。 */
@@ -28,8 +35,17 @@ export function field(): HTMLTextAreaElement | null {
 }
 export const fieldName = (a: HTMLTextAreaElement): string => a.dataset.sqlField || a.getAttribute("aria-label") || "";
 
-export function openReference(what: Ask | null = null, area: HTMLTextAreaElement | null = null): void {
+/** 本を替える（検索の言葉は残す）。 */
+export function turnTo(l: Lang): void {
+  if (lang.value === l) return;
+  lang.value = l;
+  trail.value = [];
+}
+
+/** l: 本。なければ入力欄の言語（入力欄もなければ、そのまま）。 */
+export function openReference(what: Ask | null = null, area: HTMLTextAreaElement | null = null, l: Lang | null = area && fieldLang(area)): void {
   if (area) used.value = area;
+  if (l) turnTo(l);
   if (what) ask.value = what;
   referenceOpen.value = true;
 }
@@ -64,14 +80,14 @@ export function put(a: HTMLTextAreaElement, part: string): void {
 /** 欄の文をすべて替える。 */
 export const replaceAll = (a: HTMLTextAreaElement, text: string): void => type(a, 0, a.value.length, text);
 
-/** F1（SQL の入力欄で）: カーソルの所の語を開く。使った欄を覚える。App が 1 回呼ぶ。 */
+/** F1（SQL・SPARQL の入力欄で）: カーソルの所の語を開く。使った欄を覚える。App が 1 回呼ぶ。 */
 export function watchFields(): () => void {
   const at = (e: Event) => (e.target instanceof HTMLTextAreaElement && e.target.matches(FIELD) ? e.target : null);
   const onKey = (e: KeyboardEvent) => {
     const a = e.key === "F1" ? at(e) : null;
     if (!a) return;
     e.preventDefault();
-    openReference({ sql: a.value, caret: a.selectionStart }, a);
+    openReference({ text: a.value, caret: a.selectionStart }, a);
   };
   const onFocus = (e: FocusEvent) => {
     const a = at(e);

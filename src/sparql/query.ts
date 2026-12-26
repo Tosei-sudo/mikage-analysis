@@ -10,7 +10,8 @@ import { BASE, KIND_OF_NAME, NS, REL_FROM, REL_TO, ROW_TABLE_OF_NAME, relationNa
 
 export type Form = "select" | "ask" | "construct" | "describe";
 type Kind = "iri" | "pname" | "var" | "str" | "num" | "word" | "punct";
-export interface Token { k: Kind; v: string }
+/** at: 文の中の位置（文字）。 */
+export interface Token { k: Kind; v: string; at: number }
 
 const PN_PREFIX = String.raw`(?:[\p{L}_][\p{L}\p{N}_\-.·]*)?`;
 const PN_LOCAL = String.raw`(?:[\p{L}\p{N}_:]|%[0-9A-Fa-f]{2}|\\[_~.\-!$&'()*+,;=/?#@%])(?:[\p{L}\p{N}_\-.:·]|%[0-9A-Fa-f]{2}|\\[_~.\-!$&'()*+,;=/?#@%])*`;
@@ -32,21 +33,22 @@ export function tokens(text: string): Token[] {
   let s = text;
   while (s.length) {
     let m: RegExpExecArray | null;
+    const at = text.length - s.length;
     if ((m = RE.space.exec(s)) || (m = RE.comment.exec(s))) { s = s.slice(m[0].length); continue; }
-    if ((m = RE.iri.exec(s))) { out.push({ k: "iri", v: m[0].slice(1, -1) }); s = s.slice(m[0].length); continue; }
-    if ((m = RE.str.exec(s))) { out.push({ k: "str", v: m[0] }); s = s.slice(m[0].length); continue; }
+    if ((m = RE.iri.exec(s))) { out.push({ k: "iri", v: m[0].slice(1, -1), at }); s = s.slice(m[0].length); continue; }
+    if ((m = RE.str.exec(s))) { out.push({ k: "str", v: m[0], at }); s = s.slice(m[0].length); continue; }
     if ((m = RE.pname.exec(s))) {
       let v = m[0];
       while (v.endsWith(".") && !v.endsWith("\\.")) v = v.slice(0, -1); // 名前の最後の . は文の終わり
-      out.push({ k: "pname", v });
+      out.push({ k: "pname", v, at });
       s = s.slice(v.length);
       continue;
     }
-    if ((m = RE.var.exec(s))) { out.push({ k: "var", v: m[0].slice(1) }); s = s.slice(m[0].length); continue; }
-    if ((m = RE.num.exec(s)) && !/^[+-]/.test(m[0])) { out.push({ k: "num", v: m[0] }); s = s.slice(m[0].length); continue; }
-    if ((m = RE.word.exec(s))) { out.push({ k: "word", v: m[0] }); s = s.slice(m[0].length); continue; }
-    if ((m = RE.punct.exec(s))) { out.push({ k: "punct", v: m[0] }); s = s.slice(m[0].length); continue; }
-    out.push({ k: "punct", v: s[0] });
+    if ((m = RE.var.exec(s))) { out.push({ k: "var", v: m[0].slice(1), at }); s = s.slice(m[0].length); continue; }
+    if ((m = RE.num.exec(s)) && !/^[+-]/.test(m[0])) { out.push({ k: "num", v: m[0], at }); s = s.slice(m[0].length); continue; }
+    if ((m = RE.word.exec(s))) { out.push({ k: "word", v: m[0], at }); s = s.slice(m[0].length); continue; }
+    if ((m = RE.punct.exec(s))) { out.push({ k: "punct", v: m[0], at }); s = s.slice(m[0].length); continue; }
+    out.push({ k: "punct", v: s[0], at });
     s = s.slice(1);
   }
   return out;
@@ -75,6 +77,7 @@ export function formOf(toks: Token[]): Form {
   if (!t) throw new AnalysisError("問いが空");
   if (t.k === "word" && UPDATES.includes(t.v.toUpperCase())) throw new AnalysisError("読み取り（SELECT・ASK・CONSTRUCT・DESCRIBE）以外は実行不可");
   const form = t.k === "word" ? FORMS[t.v.toUpperCase()] : undefined;
+  if (!form && t.v === "-" && toks[1]?.v === "-") throw new AnalysisError("コメントは # で書く（-- は SQL の書き方）");
   if (!form) throw new AnalysisError("SELECT・ASK・CONSTRUCT・DESCRIBE のいずれかで開始");
   if (toks.some((x) => word(x, "SERVICE"))) throw new AnalysisError("SERVICE（外のサーバーへの問い合わせ）は使用不可");
   return form;
