@@ -84,6 +84,8 @@ export interface TaxClass {
   id: string;
   /** 根からの段の名前（この分類が決めていれば）。 */
   levels: string[] | null;
+  /** levels のうち、上の分類の名前を付けて呼ぶ段（「〇〇級 改良型」。obs/title.ts）。 */
+  parentNameLevels?: string[];
   /** 個体の名前の見出し（艦名・機番）。 */
   nameLabel: string;
   order: number;
@@ -106,13 +108,14 @@ export interface TaxonomyMaster {
 }
 
 /** 読み込んだ分類体系の行 → 分類（MIKAGE の stores.py の _taxon_of_row の形。#諸元項目 の行は分類でない）。 */
-export function taxClassOf(a: { path: unknown; id?: unknown; levels?: unknown; nameLabel?: unknown; order?: unknown }, i: number): TaxClass | null {
+export function taxClassOf(a: { path: unknown; id?: unknown; levels?: unknown; parentNameLevels?: unknown; nameLabel?: unknown; order?: unknown }, i: number): TaxClass | null {
   const text = String(a.path ?? "").trim();
   if (!text || text === "#諸元項目") return null;
   const levels = splitList(a.levels);
+  const above = splitList(a.parentNameLevels).filter((x) => levels.includes(x));
   const order = Number(a.order);
   return {
-    path: pathOf(text), id: String(a.id ?? "").trim(), levels: levels.length ? levels : null, nameLabel: String(a.nameLabel ?? "").trim(),
+    path: pathOf(text), id: String(a.id ?? "").trim(), levels: levels.length ? levels : null, ...(above.length ? { parentNameLevels: above } : {}), nameLabel: String(a.nameLabel ?? "").trim(),
     order: Number.isFinite(order) && a.order !== null && a.order !== "" ? order : i,
   };
 }
