@@ -24,6 +24,7 @@ import * as dr from "../drawn";
 import { written } from "../input-api";
 import type { ImageItem } from "../inputs";
 import { STATE_LOOK } from "../obs";
+import * as masters from "../masters";
 import * as rec from "../recording";
 import { viewCall } from "../views";
 import { type InputProps, imageItems, useAct } from "./common";
@@ -72,6 +73,9 @@ export function ObsNewInput({ p, state, user, wall, targets, call }: InputProps)
 
   // ---- どの画像に: ほかのパネルで選んだ画像か、「画像を見る」で「クリック記録」を入れた画像（あとから決めたほう） ----
   useEffect(() => rec.take(p.id), [p.id]);
+  // 対象物の言い方（分類名(名前)）は、分類体系の呼び方で
+  const classNames = masters.classNames.value;
+  useEffect(() => masters.needClassNames(), []);
   const first = rec.takers.value[0] === p.id;
   const target = targets[0] ? imageItems(p, targets.slice(0, 1))[0] : null;
   const scene = first ? rec.asked.value : null;
@@ -277,7 +281,7 @@ export function ObsNewInput({ p, state, user, wall, targets, call }: InputProps)
   useEffect(() => {
     if (!first) return;
     rec.board.value = got ? boardWith(boardOf(got, f, day), got, ai) : null;
-  }, [first, got, f, ai]);
+  }, [first, got, f, ai, classNames]);
 
   // ---- 書く ----
   const busy = act.busy || measures.busy;

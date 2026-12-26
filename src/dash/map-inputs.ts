@@ -10,6 +10,7 @@ import { cellText } from "../sql/csv";
 import { parameters } from "../sql/text";
 import { areaShapes, loadAreas } from "./areas";
 import { tables, type Answer } from "../ui/sql/state";
+import * as masters from "./masters";
 import { type MapLayer, type Panel, layerPanel } from "./model";
 import type { MapInput } from "./panel-map";
 import { markColor, mergeLooks, ruleLooks } from "./rules";
@@ -121,6 +122,11 @@ export function useMapInputs(p: Panel, a: Answer, r?: st.PanelResult) {
   // 表の一覧を読み終える前に開いたとき（共有のリンク）・読み直したときにも、地域の形を読み直す
   const tableCount = tables.value.length;
   useEffect(() => { if (needsAreas && !areas) void loadAreas(); }, [needsAreas, areas, tableCount, a]);
+  // 観測記録の名札（分類名(名前)）は、分類体系の呼び方で（読めたら描き直す）
+  const obsOf = (x: LayerSpec[] | string | null) => Array.isArray(x) && x.some((s) => s.draw === "obs");
+  const needsNames = obsOf(specs) || layerSpecs.some(obsOf);
+  useEffect(() => { if (needsNames) masters.needClassNames(); }, [needsNames, tableCount, a]);
+  const classNames = masters.classNames.value;
   const items = useMemo(() => (p.script.trim() && a.rows.length <= MAP_STYLE_ROWS ? rowObjects(a.columns, a.rows) : null), [a, p.script]);
   const { looks: scripted, error } = useLooks(p.script, items);
   // 色のルールは記録の色に（式の見た目が勝つ）
@@ -136,7 +142,7 @@ export function useMapInputs(p: Panel, a: Answer, r?: st.PanelResult) {
   const multi = layers.length > 0;
   const inputs: MapInput[] = [];
   if (typeof specs !== "string") {
-    inputs.push(steady(p.id, [specs, a, looks, areas, p.text, multi, lookKey, drawn], () => ({
+    inputs.push(steady(p.id, [specs, a, looks, areas, p.text, multi, lookKey, drawn, obsOf(specs) && classNames], () => ({
       key: p.id, specs, data: { columns: a.columns, rows: a.rows as unknown[][], at: a.at, text: p.text }, looks, selected: picked, areas,
       ...(multi ? { title: p.title.trim() || "パネルの問い" } : {}),
     })));
@@ -146,7 +152,7 @@ export function useMapInputs(p: Panel, a: Answer, r?: st.PanelResult) {
     const sp = layerSpecs[k];
     if (!la || !Array.isArray(sp)) return;
     // 色のルールは、その列があるレイヤーにも
-    inputs.push(steady(lp.id, [sp, la, areas, lp.text, layerTitle(l, i), p.rules, lookKey, drawn], () => ({
+    inputs.push(steady(lp.id, [sp, la, areas, lp.text, layerTitle(l, i), p.rules, lookKey, drawn, obsOf(sp) && classNames], () => ({
       key: lp.id, specs: sp, data: { columns: la.columns, rows: la.rows as unknown[][], at: la.at, text: lp.text },
       looks: ruleLooks(p.rules, la.columns, la.rows)?.map((x) => (x ? { color: markColor(x) } : null)) ?? null,
       selected: marks.get(lp.id) ?? NONE, areas, title: layerTitle(l, i),
