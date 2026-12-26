@@ -52,7 +52,7 @@ webLog.place.screen = () => {
 webLog.place.table = (url) => sql.tables.peek().find((t) => layerKey(t.url) === layerKey(url))?.name ?? "";
 webLog.watchErrors();
 
-/** 画面を切り替える（ネットワーク図・SQL・地図・新着画像・ダッシュボード・空間 ETL・ログ分析）。 */
+/** 画面を切り替える（ネットワーク図・SQL・地図（1 つの画面）・新着画像・ダッシュボード・空間 ETL・ログ分析）。 */
 export function showView(view: View): void {
   if (view === "feed" && !servedByMikage()) return;
   if (view === "etl" && !etlOn.peek()) return;
@@ -75,7 +75,7 @@ views.show = showView;
 /** 出した画面の大きさを測り直す（隠れていた間は 0 なので）。 */
 views.shown = (view) => {
   if (view === "graph") { resize(); S.dirty = true; }
-  if (view === "map") mapCtl.updateSize();
+  if (view === "sql") mapCtl.updateSize();
   if (view === "feed") feedMap.updateFeedMapSize();
   if (view === "dashboard") dash.shown();
 };

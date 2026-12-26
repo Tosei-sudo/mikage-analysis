@@ -1,5 +1,5 @@
 // SQL の画面の状態（signals）と、実行のながれ（読み込み計画 → 確認 → 読む → SQLite で実行）。
-import { computed, signal } from "@preact/signals-react";
+import { batch, computed, effect, signal } from "@preact/signals-react";
 import { S, graphUsed } from "../../core/data.js";
 import { NONE, type Used, classificationOf, current, levelOf, rowLevelColumns, satelliteSaid, usedAll, usedOf } from "../../core/classification";
 import { type Limit, type Tally, clipped, limit as boardLimit, noteTallies, satelliteUsed, tallyOf, under } from "../../core/limit";
@@ -71,14 +71,53 @@ export interface Outcome extends Result {
   at: number;
 }
 export const result = signal<Outcome | null>(null);
-/** 結果の見せ方（表・グラフ）。 */
-export const resultTab = signal<"table" | "chart">("table");
+/** 結果の見せ方。 */
+export type ResultTab = "table" | "chart" | "map";
+export const resultTab = signal<ResultTab>("table");
+/** 左の欄: データ（作業データ・分析ノート・表の一覧）か、地図のレイヤー・分析。 */
+export type SideTab = "data" | "layers" | "analysis";
+export const sideTab = signal<SideTab>("data");
+/** 地図のとき、入力欄を 1 行にたたんでいるか（表・グラフのときは、いつも開いている）。 */
+export const folded = signal(false);
+// たたんだまま問いや入力方法が変わった（表の名前・例・履歴を入れたなど）、実行に失敗した: 見えるように開く
+effect(() => {
+  void [sql.value, sparql.value, mode.value];
+  folded.value = false;
+});
+effect(() => { if (error.value) folded.value = false; });
+/** 地図に戻したときに出す左の欄（最後に使ったほう）。 */
+let mapSide: SideTab = "layers";
+/** 結果の見せ方を選ぶ: 左の欄もそれに合わせ、地図なら入力欄をたたんで広くする（結果がまだなければ、書けるように開いておく）。 */
+export function showResult(tab: ResultTab): void {
+  batch(() => {
+    if (tab !== resultTab.peek()) sideTab.value = tab === "map" ? mapSide : "data";
+    resultTab.value = tab;
+    folded.value = tab === "map" && result.peek() !== null;
+  });
+}
+/** 左の欄を選ぶ（レイヤー・分析は地図のもの: 地図を出していなければ、出す）。 */
+export function showSide(tab: SideTab): void {
+  batch(() => {
+    if (tab !== "data") {
+      mapSide = tab;
+      if (resultTab.peek() !== "map") showResult("map");
+    }
+    sideTab.value = tab;
+  });
+}
 /** グラフの決め方（null は結果に合わせて決める。新しい結果で null に戻す）。 */
 export const chartSpec = signal<ChartSpec | null>(null);
 /** 結果で選んだ行（元の行の番号）。 */
 export const selected = signal<Set<number>>(new Set());
 /** 選んだ行だけを見る。 */
 export const onlySelected = signal(false);
+/** 選択を解除（選んだ行での絞り込みも）。 */
+export function clearSelected(): void {
+  batch(() => {
+    selected.value = new Set();
+    onlySelected.value = false;
+  });
+}
 export const cacheMinutes = signal(cache.DEFAULT_MINUTES);
 /** 表の列（レイヤーの情報を聞いたあと）。表の名前 → 列。 */
 export const columnsOf = signal<Record<string, Column[]>>({});

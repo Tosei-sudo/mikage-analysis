@@ -21,9 +21,8 @@ export const viewLevel = computed<Marking | null>(() => {
       void graphTick.value; // S は signal ではない: 読んだら描き直す合図で
       return highest([screenLevel.value, levelOf(graphUsed())]);
     case "sql":
-      return highest([screenLevel.value, levelOf(sql.result.value?.used)]);
-    case "map":
-      return highest([screenLevel.value, levelOf(usedOnMap())]);
+      // 地図を出しているときは、見えているレイヤー（残した前の結果も）の分も
+      return highest([screenLevel.value, levelOf(sql.result.value?.used), sql.resultTab.value === "map" ? levelOf(usedOnMap()) : null]);
     case "dashboard":
       return dash.item.value ? boardLevel.value : screenLevel.value;
     default:

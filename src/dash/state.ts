@@ -2698,9 +2698,9 @@ export function addSuggestions(name: string, list: Suggestion[]): void {
   });
 }
 
-// ---- SQL の画面と行き来する --------------------------------------------------------------------------
+// ---- SQL・地図の画面と行き来する --------------------------------------------------------------------------
 
-/** パネルの問いを SQL の画面で開く（edit: 「パネルに反映」で戻す）。 */
+/** パネルの問いを SQL・地図の画面で、パネルと同じ見せ方（表・グラフ・地図）で開く（edit: 「パネルに反映」で戻す）。 */
 export function openInSql(p: Panel, edit: boolean): void {
   const text = p.data ? sqlWithData(p) : p.text;
   if (text === null) return;
@@ -2710,6 +2710,10 @@ export function openInSql(p: Panel, edit: boolean): void {
     else sql.sql.value = text;
     sql.values.value = { ...sql.values.peek(), ...values.peek() };
     sqlEdit.value = edit && !p.data ? { panelId: p.id, title: p.title || "（題なし）" } : null;
+    ms.seedFollow(MAPS.has(p.kind) ? p.map : []);
+    sql.showResult(MAPS.has(p.kind) ? "map" : p.kind === "chart" ? "chart" : "table");
+    // まず問いを読む・直すので、入力欄は開いておく
+    sql.folded.value = false;
   });
   views.show("sql");
 }
@@ -2738,8 +2742,9 @@ export function takeFromSql(): void {
   if (r && r.sql === text) {
     if (p.kind === "chart" && sql.chartSpec.peek()) next.chart = chartToNote(sql.chartSpec.peek()!, r.columns);
     if (MAPS.has(p.kind)) {
-      const linked = ms.layers.peek().filter((l) => l.data.at === r.at).map((l) => l.spec);
-      if (linked.length) next.map = linked;
+      // 描き方を決めていないパネルは、変えたときだけ決まったものに
+      const specs = ms.specsOf(r, { title: p.title, chosen: !p.map.length });
+      if (specs.length) next.map = specs;
     }
   }
   editing.value = true;
@@ -2748,6 +2753,7 @@ export function takeFromSql(): void {
 
 export function cancelSqlEdit(): void {
   sqlEdit.value = null;
+  ms.seedFollow([]);
   views.show("dashboard");
 }
 
@@ -2757,10 +2763,11 @@ export function panelFromResult(kind: PanelKind): Panel | null {
   if (!r) return null;
   const [w, h] = DEFAULT_SIZE[kind];
   const chart = sql.chartSpec.peek() ? chartToNote(sql.chartSpec.peek()!, r.columns) : null;
+  const title = titleFor(r.columns, r.rows as unknown[][], kind === "chart" ? chart : null);
   const p: Panel = {
-    id: panelId(), kind, title: titleFor(r.columns, r.rows as unknown[][], kind === "chart" ? chart : null), x: 0, y: 0, w, h, lang: r.lang, text: r.sql,
+    id: panelId(), kind, title, x: 0, y: 0, w, h, lang: r.lang, text: r.sql,
     chart: kind === "chart" ? chart : null,
-    map: MAPS.has(kind) ? ms.layers.peek().filter((l) => l.data.at === r.at).map((l) => l.spec) : [],
+    map: MAPS.has(kind) ? ms.specsOf(r, { title }) : [],
     number: kind === "number" ? { value: r.columns.find((_c, i) => typeof r.rows[0]?.[i] === "number") ?? "", reference: "", unit: "" } : null,
     body: "", script: "", pick: null, data: "", link: defaultLink(kind), build: null,
   };

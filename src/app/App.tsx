@@ -1,4 +1,4 @@
-// 画面全体: 上の欄（設定ファイル・画面の切り替え・サインイン）と、7 つの画面（ネットワーク図・SQL・地図・新着画像・ダッシュボード・空間 ETL・ログ分析）。
+// 画面全体: 上の欄（設定ファイル・画面の切り替え・サインイン）と、6 つの画面（ネットワーク図・SQL・地図（1 つの画面）・新着画像・ダッシュボード・空間 ETL・ログ分析）。
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { PlugZapIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { VIEW_LABEL, currentView, views, type View } from "@/ui/views";
@@ -19,19 +19,17 @@ import { cn } from "@/lib/utils";
 
 // 画面は、はじめて出すときに読んで作る（そのあとは隠すだけで、内容は残る）。ネットワーク図だけは、はじめの画面なので最初から
 const SqlView = later(() => import("@/ui/sql/SqlView").then((m) => m.SqlView));
-const MapView = later(() => import("@/ui/map/MapView").then((m) => m.MapView));
 const FeedView = later(() => import("@/feed/FeedView").then((m) => m.FeedView));
 const DashView = later(() => import("@/dash/DashView").then((m) => m.DashView));
 const EtlView = later(() => import("@/etl/EtlView").then((m) => m.EtlView));
 const LogsView = later(() => import("@/logs/LogsView").then((m) => m.LogsView));
 
-/** 「ダッシュボードに追加」の窓（SQL・SPARQL の画面と分析ノートからも開く）。 */
+/** 「ダッシュボードに追加」の窓（SQL・地図の画面と分析ノートからも開く）。 */
 const AddDialog = later(() => import("@/dash/Editor").then((m) => m.AddDialog), () => adding.value);
 
 const TABS: [View, string, string?][] = [
   ["graph", "viewGraph"],
-  ["sql", "viewSql"],
-  ["map", "viewMap"],
+  ["sql", "viewSql", "SQL・SPARQL の結果を、表・グラフ・地図で表示"],
   ["feed", "viewFeed", "画像カタログの新着画像（MIKAGE から起動したときのみ）"],
   ["dashboard", "viewDashboard", "表・グラフ・地図を 1 画面に並べて共有"],
   ["etl", "viewEtl", "読む・変換・空間結合・書くを組み立て、試し実行して Web ツールとして公開（MIKAGE から起動したときのみ）"],
@@ -133,8 +131,7 @@ export function App() {
       <Header />
       <LinkBand />
       <GraphView hidden={view !== "graph"} />
-      {been.has("sql") ? <Pane id="sqlView" on={view === "sql"}><SqlView showGraph={() => views.show("graph")} showMap={() => views.show("map")} /><ReferenceRoom on={view === "sql"} /></Pane> : null}
-      {been.has("map") ? <Pane id="mapView" on={view === "map"}><MapView /></Pane> : null}
+      {been.has("sql") ? <Pane id="sqlView" on={view === "sql"}><SqlView showGraph={() => views.show("graph")} /><ReferenceRoom on={view === "sql"} /></Pane> : null}
       {feedShown ? <Pane id="feedView" on={view === "feed"}><FeedView /></Pane> : null}
       {been.has("dashboard") ? <Pane id="dashView" on={view === "dashboard"}><DashView /><ReferenceRoom on={view === "dashboard"} /></Pane> : null}
       {etlShown ? <Pane id="etlView" on={view === "etl"}><EtlView /></Pane> : null}

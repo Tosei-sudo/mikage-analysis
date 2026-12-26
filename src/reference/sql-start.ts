@@ -45,7 +45,7 @@ export const START: Item[] = [
     id: "parameter", group: "基本", name: ":名前（実行のときに入れる値）", keys: [":"], words: "パラメーター バインド変数 変数 共通の条件 コロン",
     short: ":名前 と書いた所に、実行のときの値を入れる",
     form: "WHERE 列 = :名前",
-    body: ["SQL の画面では、入力欄の下に値の欄が出る。ダッシュボードでは、上の欄の「共通の条件」になる。", "値は文字として入る。' で囲まない。"],
+    body: ["「SQL・地図」の画面では、入力欄の下に値の欄が出る。ダッシュボードでは、上の欄の「共通の条件」になる。", "値は文字として入る。' で囲まない。"],
     examples: [{ code: "SELECT OBS_ID, KIND\nFROM TBL_OBSERVATION\nWHERE ACTIVITY = :活動", part: "ACTIVITY = :活動", values: { 活動: "航行" } }],
     see: ["board_parameter", "err_value"],
   },

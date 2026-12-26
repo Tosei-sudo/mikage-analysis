@@ -37,7 +37,7 @@ export const ERROR: Item[] = [
     short: "表の名前の間違いか、読み込んでいない表",
     body: [
       "左の表の一覧から名前を押して入れると確か。",
-      "ダッシュボードのデータの名前は、そのダッシュボードのパネルの中だけで使える。SQL の画面では使えない。",
+      "ダッシュボードのデータの名前は、そのダッシュボードのパネルの中だけで使える。「SQL・地図」の画面では使えない。",
       "DUAL は要らない。連番を作る GENERATE_SERIES はなく、WITH RECURSIVE で作る。",
     ],
     see: ["tables", "board_data", "ora_dual", "recursive"],

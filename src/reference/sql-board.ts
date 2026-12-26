@@ -60,7 +60,7 @@ export const BOARD: Item[] = [
     form: "指標(名前)\n指標(\"空白のある 名前\")",
     body: ["式を 1 か所で決めておき、どのパネルからも同じ定義で使う。式を直すと、使っているパネルがすべて変わる。", "実行のときに、式を括弧で囲んだものに置き換わる。"],
     examples: [{ title: "指標「停泊率」の式: COUNT(*) FILTER (WHERE ACTIVITY = '停泊') * 100.0 / COUNT(*)", code: "SELECT KIND, ROUND(指標(停泊率), 1) AS 停泊率\nFROM 観測記録\nWHERE KIND LIKE '船舶%'\nGROUP BY KIND", part: "指標(停泊率)", metrics: { 停泊率: "COUNT(*) FILTER (WHERE ACTIVITY = '停泊') * 100.0 / COUNT(*)" } }],
-    notes: ["SQL の画面では使えない。「SQL で開いて編集」では、式に置き換えたものが開く。"],
+    notes: ["「SQL・地図」の画面では使えない。「SQL で開いて編集」では、式に置き換えたものが開く。"],
     see: ["howto_rate", "divide"],
   },
   {

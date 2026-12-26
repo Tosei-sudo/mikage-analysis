@@ -1,7 +1,8 @@
-// SQL の画面: 左に表の一覧（列・読み込み条件）と例、まん中に SQL（または簡易集計）と値、下に結果（表・グラフ）。
+// SQL・地図の画面: 左の欄は「データ」（作業データ・ノート・表の一覧と例）「レイヤー」「分析」のタブ、まん中に SQL・SPARQL（または簡易集計）と値、
+// 下に結果（表・グラフ・地図を切り替える。選んだ行は 3 つで共通）。地図のときは入力欄を 1 行にたたみ、地図を広くする。
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ChartColumnIcon, CopyIcon, DownloadIcon, FileTextIcon, FilterIcon, FilterXIcon, LayoutDashboardIcon, MapIcon, NotebookPenIcon, PlayIcon, PlusIcon,
+  ChartColumnIcon, ChevronRightIcon, ChevronUpIcon, CopyIcon, DownloadIcon, FileTextIcon, FilterIcon, FilterXIcon, LayoutDashboardIcon, MapIcon, NotebookPenIcon, PlayIcon, PlusIcon,
   RefreshCwIcon, ScrollTextIcon, SearchIcon, Share2Icon, TableIcon, XIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -11,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Bar, Check, CommitInput, InlineField, Note, Notice } from "@/components/app";
 import { S } from "../../core/data.js";
@@ -41,19 +43,23 @@ import { NotesBox, WorkBox, addToNote } from "./Side";
 import { HistoryButton } from "./HistoryButton";
 import { move } from "./recall";
 import { work } from "../../work/store";
-import * as ms from "../map/state";
 import * as dash from "../../dash/state";
 import { aoiParams } from "../../sql/aoi";
 import { AoiInsert, AoiPicker, AoiValue } from "../aoi/AoiField";
 import { forSaving } from "../../export/parts";
 import { FixButton, ReferenceButton } from "../reference/ReferenceButton";
-import { sqlField } from "../reference/open";
+import { fieldTick, sqlField } from "../reference/open";
 import { part } from "../../core/parts";
 import { later } from "../later";
 import type { ChartSource } from "./chart-export";
 
 // グラフ（ECharts）は、はじめて出すときに読む
 const Chart = later(() => import("./Chart").then((m) => m.Chart));
+// 地図も
+const MapView = later(() => import("../map/MapView").then((m) => m.MapView));
+const MapTools = later(() => import("../map/MapView").then((m) => m.MapTools));
+const MapSaves = later(() => import("../map/MapView").then((m) => m.MapSaves));
+const MapSide = later(() => import("../map/MapView").then((m) => m.MapSide));
 async function saveChart(as: "png" | "pptx", src: ChartSource): Promise<void> {
   const m = await forSaving(() => import("./chart-export"));
   await (as === "png" ? m.chartPng(src) : m.chartPptx(src));
@@ -148,7 +154,8 @@ function Examples() {
 /** 色分けの下書きと入力の文字は、ぴったり重ねる（同じ字・行の高さ・余白）。 */
 const CODE = "absolute inset-0 m-0 px-2.5 py-2 font-mono text-[13px] leading-normal break-words whitespace-pre-wrap [tab-size:2]";
 
-function Editor({ area }: { area: { current: HTMLTextAreaElement | null } }) {
+/** room: 右上に「たたむ」を置く分だけ、文字を空ける。 */
+function Editor({ area, room }: { area: { current: HTMLTextAreaElement | null }; room: boolean }) {
   const pre = useRef<HTMLPreElement>(null);
   const [caret, setCaret] = useState(0);
   const [hide, setHide] = useState(false);
@@ -177,11 +184,11 @@ function Editor({ area }: { area: { current: HTMLTextAreaElement | null } }) {
   return (
     <div className="editorWrap flex flex-col gap-1">
       <div className="editor relative h-44 min-h-24 resize-y overflow-hidden rounded-md border border-input bg-surface shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
-        <pre ref={pre} aria-hidden="true" className={cn(CODE, "pointer-events-none overflow-hidden text-foreground")}>
+        <pre ref={pre} aria-hidden="true" className={cn(CODE, room && "pr-20", "pointer-events-none overflow-hidden text-foreground")}>
           {parts.map(([k, v], i) => (k === "plain" || !TOKEN[k] ? v : <span key={i} className={TOKEN[k]}>{v}</span>))}
         </pre>
         <textarea ref={area} spellCheck={false} value={text} aria-label={sparql ? "SPARQL" : "SQL"} {...sqlField(sparql ? "SPARQL の入力欄" : "SQL の入力欄", st.lang.value)}
-          className={cn(CODE, "size-full resize-none overflow-auto border-0 bg-transparent text-transparent caret-foreground outline-none placeholder:text-muted-foreground")}
+          className={cn(CODE, room && "pr-20", "size-full resize-none overflow-auto border-0 bg-transparent text-transparent caret-foreground outline-none placeholder:text-muted-foreground")}
           placeholder={sparql ? "SELECT ?地域 ?名前 WHERE { ?地域 a 種類:地域 ; rdfs:label ?名前 }（左の種類・関係をクリックで入力。Ctrl+Enter で実行）"
             : "SELECT … FROM 表 WHERE …（左の表の名前をクリックで入力。Ctrl+Enter で実行）"}
           onChange={(e) => { const a = e.currentTarget; target.value = a.value; setCaret(a.selectionStart); setHide(false); }}
@@ -391,20 +398,46 @@ function showInGraph(ids: string[]): number {
   return vids.length;
 }
 
-function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () => void }) {
+/** 表・グラフ・地図の切り替え。 */
+function ResultSwitch() {
+  return (
+    <ToggleGroup type="single" variant="outline" size="sm" value={st.resultTab.value} aria-label="結果の表示方法" onValueChange={(v) => { if (v) st.showResult(v as st.ResultTab); }}>
+      <ToggleGroupItem value="table" className="px-2.5"><TableIcon />表</ToggleGroupItem>
+      <ToggleGroupItem value="chart" className="px-2.5"><ChartColumnIcon />グラフ</ToggleGroupItem>
+      <ToggleGroupItem value="map" className="px-2.5" title="位置の列（形状 SHAPE・経度と緯度・地域の ID・地名）で地図に表示"><MapIcon />地図</ToggleGroupItem>
+    </ToggleGroup>
+  );
+}
+
+function Results({ showGraph }: { showGraph: () => void }) {
   const r = st.result.value;
+  const onMap = st.resultTab.value === "map";
+  // 地図は、1 度出したら隠すだけ（見ていた所を残す）
+  const been = useRef(false);
+  if (onMap) been.current = true;
+  return (
+    <div className="results flex min-h-0 flex-1 flex-col gap-1.5">
+      {r ? <ResultBody r={r} showGraph={showGraph} /> : (
+        <>
+          <Bar className="noResult gap-2"><ResultSwitch />{onMap ? <div className="ml-auto"><MapTools /></div> : null}</Bar>
+          {onMap ? null : (
+            <div className="flex flex-1 items-center justify-center rounded-md border border-dashed">
+              <Note className="max-w-md text-center">{st.lang.value === "sparql" ? "ここに結果を表示。種類・関係の名前をクリックして SPARQL を書くか、左の「例」から選択" : "ここに結果を表示。表の名前をクリックして SQL を書くか、左の「例」から選択"}</Note>
+            </div>
+          )}
+        </>
+      )}
+      {been.current ? <div id="mapView" className={cn("flex min-h-0 flex-1", !onMap && "hidden")}><MapView /></div> : null}
+    </div>
+  );
+}
+
+function ResultBody({ r, showGraph }: { r: st.Outcome; showGraph: () => void }) {
   const tab = st.resultTab.value;
   const [sort, setSort] = useState<[number, 1 | -1] | null>(null);
   const spec = st.chartSpec.value;
   const setSpec = (x: ChartSpec) => { st.chartSpec.value = x; };
   useEffect(() => { setSort(null); }, [r]);
-  if (!r) {
-    return (
-      <div className="results empty flex flex-1 items-center justify-center rounded-md border border-dashed">
-        <Note className="max-w-md text-center">{st.lang.value === "sparql" ? "ここに結果を表示。種類・関係の名前をクリックして SPARQL を書くか、左の「例」から選択" : "ここに結果を表示。表の名前をクリックして SQL を書くか、左の「例」から選択"}</Note>
-      </div>
-    );
-  }
   const sel = st.selected.value;
   const view = viewOf(r.rows, sort, st.onlySelected.value ? sel : null);
   const chart = spec ?? autoSpec(r.columns, r.rows);
@@ -433,46 +466,53 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
   const n = (v: number) => v.toLocaleString("ja-JP");
   const minus = r.lang === "sql" ? dateMinus(r.sql, st.isDateIn(r.sql)) : [];
   return (
-    <div className="results flex min-h-0 flex-1 flex-col gap-1.5">
-      <Bar className="resBar gap-2">
-        <ToggleGroup type="single" variant="outline" size="sm" value={tab} aria-label="結果の表示方法" onValueChange={(v) => { if (v) st.resultTab.value = v as "table" | "chart"; }}>
-          <ToggleGroupItem value="table" className="px-2.5"><TableIcon />表</ToggleGroupItem>
-          <ToggleGroupItem value="chart" className="px-2.5"><ChartColumnIcon />グラフ</ToggleGroupItem>
-        </ToggleGroup>
-        <span className="text-sm font-semibold tabular-nums">{n(r.rows.length)} 行</span>
-        <Note>{r.seconds.toFixed(1)} 秒{r.cut ? `・上限 ${n(r.rows.length)} 行で打ち切り` : ""}</Note>
-        {sel.size ? <Badge variant="secondary" className="tabular-nums">選択 {n(sel.size)} 行</Badge> : null}
-        <div className="ml-auto flex flex-wrap items-center gap-1.5">
-          <ButtonGroup>
-            <Button variant="outline" size="sm" disabled={!sel.size && !st.onlySelected.value} onClick={() => { st.onlySelected.value = !st.onlySelected.value; }}>
-              {st.onlySelected.value ? <><FilterXIcon />絞り込みを解除</> : <><FilterIcon />選択した行で絞り込み</>}
-            </Button>
-            <Button variant="outline" size="sm" disabled={!sel.size} onClick={() => { st.selected.value = new Set(); st.onlySelected.value = false; }}>選択を解除</Button>
-          </ButtonGroup>
-          <ButtonGroup>
+    <>
+      <div className="resBar flex flex-col gap-1.5">
+        <Bar className="gap-2">
+          <ResultSwitch />
+          <span className="text-sm font-semibold tabular-nums">{n(r.rows.length)} 行</span>
+          <Note>{r.seconds.toFixed(1)} 秒{r.cut ? `・上限 ${n(r.rows.length)} 行で打ち切り` : ""}</Note>
+          {sel.size ? <Badge variant="secondary" className="tabular-nums">選択 {n(sel.size)} 行</Badge> : null}
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
+            {tab === "map" ? <MapTools /> : null}
+            <ButtonGroup>
+              <Button variant="outline" size="sm" disabled={!sel.size && !st.onlySelected.value} onClick={() => { st.onlySelected.value = !st.onlySelected.value; }}>
+                {st.onlySelected.value ? <><FilterXIcon />絞り込みを解除</> : <><FilterIcon />選択した行で絞り込み</>}
+              </Button>
+              <Button variant="outline" size="sm" disabled={!sel.size} onClick={st.clearSelected}>選択を解除</Button>
+            </ButtonGroup>
+          </div>
+        </Bar>
+        <Bar className="items-start gap-2">
+          {r.reads.length ? (
+            <details className="reads group min-w-0 flex-1 basis-20 py-1.5 text-xs text-muted-foreground open:basis-full">
+              <summary className="cursor-pointer overflow-hidden text-ellipsis whitespace-nowrap select-none hover:text-foreground">取得した表（{r.reads.map(([name, k]) => `${name} ${n(k)} 行`).join("・")}）{r.loaded !== undefined ? `・RDF ${n(r.loaded)} トリプル` : ""}</summary>
+              <ul className="mt-1 list-disc pl-5">{r.reads.map(([name, k, note]) => <li key={name}><code className="font-mono">{name}</code> {n(k)} 行{note ? `（${note}）` : ""}</li>)}</ul>
+            </details>
+          ) : null}
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
             <Button variant="outline" size="sm" disabled={!sel.size && !graphForm} title={graphForm ? "3 つ組（選択した行、なければすべて）の記録どうしを関係の線でつないで表示" : "選択した行の ID に合う点をネットワーク図に表示"} onClick={() => void toGraph()}><Share2Icon />ネットワーク図に表示</Button>
-            <Button variant="outline" size="sm" disabled={!r.rows.length} title="位置の列（SHAPE・経度と緯度・地域の ID・地名）から地図にレイヤーを追加" onClick={() => { if (ms.addFromResult(r)) showMap(); }}><MapIcon />地図に追加</Button>
-          </ButtonGroup>
-          <Button variant="outline" size="sm" title="問いと表示方法を分析ノートに追加" onClick={() => void addToNote()}><NotebookPenIcon />ノートに追加</Button>
-          <Button id="btnAddToDash" variant="outline" size="sm" title="問いと表示方法をダッシュボードのパネルとして追加（地図にした結果は地図のパネルにも）"
-            onClick={() => { const p = dash.panelFromResult(tab === "chart" ? "chart" : "table"); if (p) dash.adding.value = { panel: p, fromResult: true }; }}><LayoutDashboardIcon />ダッシュボードに追加</Button>
-          <ButtonGroup>
-            <Button variant="outline" size="sm" onClick={() => saveCsv(`結果_${fileStamp()}.csv`, csvText(r.columns, view.map((i) => r.rows[i])), saved(view.length))}><DownloadIcon />CSV で保存</Button>
-            {graphForm ? <Button variant="outline" size="sm" title="RDF の Turtle（選択した行、なければすべて）" onClick={() => saveText(`結果_${fileStamp()}.ttl`, turtle((sel.size ? [...sel].sort((a, b) => a - b) : r.triples!.map((_t, i) => i)).map((i) => r.triples![i])), "text/turtle", saved())}><FileTextIcon />Turtle で保存</Button> : null}
-            <Button variant="outline" size="sm" title="表計算ソフトに貼り付け可能な形式（タブ区切り）" onClick={async () => { await copyText(tsvText(r.columns, view.map((i) => r.rows[i])), saved(view.length)); status("クリップボードへコピー（表計算ソフトに貼り付け可能）"); }}><CopyIcon />コピー</Button>
-          </ButtonGroup>
-        </div>
-      </Bar>
-      {r.reads.length ? (
-        <details className="reads group text-xs text-muted-foreground">
-          <summary className="cursor-pointer select-none hover:text-foreground">取得した表（{r.reads.map(([name, k]) => `${name} ${n(k)} 行`).join("・")}）{r.loaded !== undefined ? `・RDF ${n(r.loaded)} トリプル` : ""}</summary>
-          <ul className="mt-1 list-disc pl-5">{r.reads.map(([name, k, note]) => <li key={name}><code className="font-mono">{name}</code> {n(k)} 行{note ? `（${note}）` : ""}</li>)}</ul>
-        </details>
-      ) : null}
+            <Button variant="outline" size="sm" title="問いと今の表示方法（表・グラフ・地図）を分析ノートに追加" onClick={() => void addToNote()}><NotebookPenIcon />ノートに追加</Button>
+            <Button id="btnAddToDash" variant="outline" size="sm" title="問いと今の表示方法（表・グラフ・地図）をダッシュボードのパネルとして追加"
+              onClick={() => { const p = dash.panelFromResult(tab); if (p) dash.adding.value = { panel: p, fromResult: true }; }}><LayoutDashboardIcon />ダッシュボードに追加</Button>
+            <ButtonGroup>
+              <Button variant="outline" size="sm" onClick={() => saveCsv(`結果_${fileStamp()}.csv`, csvText(r.columns, view.map((i) => r.rows[i])), saved(view.length))}><DownloadIcon />CSV で保存</Button>
+              {graphForm ? <Button variant="outline" size="sm" title="RDF の Turtle（選択した行、なければすべて）" onClick={() => saveText(`結果_${fileStamp()}.ttl`, turtle((sel.size ? [...sel].sort((a, b) => a - b) : r.triples!.map((_t, i) => i)).map((i) => r.triples![i])), "text/turtle", saved())}><FileTextIcon />Turtle で保存</Button> : null}
+              <Button variant="outline" size="sm" title="表計算ソフトに貼り付け可能な形式（タブ区切り）" onClick={async () => { await copyText(tsvText(r.columns, view.map((i) => r.rows[i])), saved(view.length)); status("クリップボードへコピー（表計算ソフトに貼り付け可能）"); }}><CopyIcon />コピー</Button>
+            </ButtonGroup>
+            {tab === "chart" ? (
+              <ButtonGroup>
+                <Button variant="outline" size="sm" title="題と凡例付きの画像" onClick={() => void saveChart("png", chartSrc)}><DownloadIcon />PNG で保存</Button>
+                <Button variant="outline" size="sm" title="PowerPoint のグラフ（値付きで、あとから編集可能）" onClick={() => void saveChart("pptx", chartSrc)}>PowerPoint で保存</Button>
+              </ButtonGroup>
+            ) : tab === "map" ? <MapSaves /> : null}
+          </div>
+        </Bar>
+      </div>
       {minus.length ? <DateMinusNotice found={minus} onFix={st.mode.value === "sql" && st.sql.value.trim() === r.sql ? () => { st.sql.value = fixDateMinus(r.sql, minus); void st.run(); } : undefined} /> : null}
       {tab === "table" ? (
         <ResultTable columns={r.columns} rows={r.rows} view={view} selected={sel} onSelect={onSelect} sort={sort} onSort={setSort} />
-      ) : (
+      ) : tab === "map" ? null : (
         <div className="chartPane flex min-h-0 flex-1 flex-col gap-1.5">
           <Bar className="chartBar gap-x-3">
             <InlineField label="グラフの種類">
@@ -506,15 +546,11 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
             <span className="ml-auto" />
             <ChartLookButton kind={chart.kind} value={chart} onChange={(v) => setSpec({ ...chart, colors: v.colors, legend: v.legend, opts: v.opts })}
               model={() => build(r.columns, r.rows, view, chart)} />
-            <ButtonGroup>
-              <Button variant="outline" size="sm" title="題と凡例付きの画像" onClick={() => void saveChart("png", chartSrc)}><DownloadIcon />PNG で保存</Button>
-              <Button variant="outline" size="sm" title="PowerPoint のグラフ（値付きで、あとから編集可能）" onClick={() => void saveChart("pptx", chartSrc)}>PowerPoint で保存</Button>
-            </ButtonGroup>
           </Bar>
           <Chart columns={r.columns} rows={r.rows} view={view} spec={chart} selected={sel} onSelect={onSelect} />
         </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -523,7 +559,25 @@ function Results({ showGraph, showMap }: { showGraph: () => void; showMap: () =>
 /** 上の切り替え（SQL・SPARQL・簡易集計）の値。 */
 const modeKey = (m: typeof st.mode.value) => (m === "builder" || m === "links" ? "easy" : m);
 
-export function SqlView({ showGraph, showMap }: { showGraph: () => void; showMap: () => void }) {
+/** たたんだ入力欄: 問いを 1 行で。押すと開く。 */
+function FoldedInput() {
+  const text = st.currentSql().replace(/\s+/g, " ");
+  const names = new Set(allTables().map((t) => t.name.toUpperCase()));
+  return (
+    <button type="button" className="foldedInput flex w-full min-w-0 items-center gap-2 rounded-md border border-input bg-surface px-2.5 py-1.5 text-left shadow-xs outline-none hover:border-ring focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      aria-expanded={false} title="入力欄を開く" onClick={() => { st.folded.value = false; }}>
+      <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 overflow-hidden font-mono text-[13px] text-ellipsis whitespace-nowrap">
+        {text ? (st.lang.value === "sparql" ? sparqlPieces(text) : pieces(text, names)).map(([k, v], i) => <span key={i} className={TOKEN[k]}>{v}</span>) : <span className="text-muted-foreground">（問いなし）</span>}
+      </span>
+      <span className="shrink-0 text-xs text-muted-foreground">クリックで入力欄を開く</span>
+    </button>
+  );
+}
+
+const SIDE_LABEL: Record<st.SideTab, string> = { data: "データ", layers: "レイヤー", analysis: "分析" };
+
+export function SqlView({ showGraph }: { showGraph: () => void }) {
   const area = useRef<HTMLTextAreaElement>(null);
   const sparql = st.lang.value === "sparql";
   const insert = (text: string) => {
@@ -532,6 +586,7 @@ export function SqlView({ showGraph, showMap }: { showGraph: () => void; showMap
     const a = area.current;
     const v = target.value;
     const [s, e] = a ? [a.selectionStart, a.selectionEnd] : [v.length, v.length];
+    st.folded.value = false;
     target.value = v.slice(0, s) + text + v.slice(e);
     requestAnimationFrame(() => { a?.focus(); a?.setSelectionRange(s + text.length, s + text.length); });
   };
@@ -539,14 +594,28 @@ export function SqlView({ showGraph, showMap }: { showGraph: () => void; showMap
   const aoiNames = sparql ? [] : aoiParams(st.sql.value).list;
   const mode = st.mode.value;
   const busy = st.running.value;
+  const side = st.sideTab.value;
+  const onMap = st.resultTab.value === "map";
+  const folded = onMap && st.folded.value;
+  // 見えている入力欄が替わった: リファレンスの「例を入れる」先を見直す
+  useEffect(() => { fieldTick.value += 1; }, [folded]);
   return (
-    <div className="sqlLayout grid min-h-0 min-w-0 flex-1 grid-cols-[280px_minmax(0,1fr)]">
+    <div className={cn("sqlLayout grid min-h-0 min-w-0 flex-1", side === "analysis" ? "wide grid-cols-[440px_minmax(0,1fr)]" : "grid-cols-[300px_minmax(0,1fr)]")}>
       <aside className="sqlSide flex min-h-0 flex-col border-r bg-surface">
-        <WorkBox />
-        <NotesBox />
-        {sparql ? <SparqlNav insert={insert} /> : <TableList insert={insert} />}
+        <Tabs value={side} onValueChange={(v) => st.showSide(v as st.SideTab)} className="px-3 pt-2.5 pb-1.5">
+          <TabsList className="sideTabs w-full" aria-label="左の欄">
+            {Object.entries(SIDE_LABEL).map(([k, l]) => <TabsTrigger key={k} value={k}>{l}</TabsTrigger>)}
+          </TabsList>
+        </Tabs>
+        {side === "data" ? (
+          <>
+            <WorkBox />
+            <NotesBox />
+            {sparql ? <SparqlNav insert={insert} /> : <TableList insert={insert} />}
+          </>
+        ) : <MapSide tab={side} />}
       </aside>
-      <section className="sqlMain flex min-h-0 min-w-0 flex-col gap-2 overflow-hidden px-3 py-2.5">
+      <section className="sqlMain flex min-h-0 min-w-0 flex-col gap-2 overflow-x-hidden overflow-y-auto px-3 py-2.5">
         <Bar className="sqlBar gap-2">
           <ToggleGroup type="single" variant="outline" size="sm" value={modeKey(mode)} aria-label="入力方法" onValueChange={(v) => {
             if (v === "easy") st.mode.value = sparql ? "links" : "builder";
@@ -559,7 +628,7 @@ export function SqlView({ showGraph, showMap }: { showGraph: () => void; showMap
           <Button size="sm" className="primary" disabled={busy || !st.currentSql()} onClick={() => void st.run()} title="Ctrl+Enter"><PlayIcon />実行</Button>
           <Button variant="outline" size="sm" disabled={busy || !st.currentSql()} onClick={() => void st.showPlan()} title="サーバーへ送る条件・取得する列・件数を、取得せずに確認"><ScrollTextIcon />読み込み計画</Button>
           <HistoryButton focusEditor={() => { const a = area.current; a?.focus(); a?.setSelectionRange(a.value.length, a.value.length); }} />
-          <ReferenceButton size="sm" area={() => area.current} />
+          <ReferenceButton size="sm" area={() => { st.folded.value = false; return area.current; }} />
           {busy ? <Button variant="outline" size="sm" onClick={st.cancel}><XIcon />取消</Button> : null}
           {st.progress.value ? <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><Spinner className="size-3.5 text-primary" />{st.progress.value}</span> : null}
           <div className="ml-auto flex items-center gap-2">
@@ -583,13 +652,18 @@ export function SqlView({ showGraph, showMap }: { showGraph: () => void; showMap
             </span>
           </Notice>
         ) : null}
-        {mode === "builder" || mode === "links" ? (
-          <ToggleGroup type="single" variant="outline" size="sm" className="seg sub" value={mode} aria-label="簡易集計の種類" onValueChange={(v) => { if (v) st.mode.value = v as "builder" | "links"; }}>
-            <ToggleGroupItem value="builder" className="px-3 text-xs">表で集計（SQL）</ToggleGroupItem>
-            <ToggleGroupItem value="links" className="px-3 text-xs">つながりで集計（SPARQL）</ToggleGroupItem>
-          </ToggleGroup>
-        ) : null}
-        {mode === "sql" || mode === "sparql" ? <Editor area={area} /> : mode === "builder" ? <BuilderForm /> : <LinkBuilder />}
+        {folded ? <FoldedInput /> : null}
+        {/* たたんでも消さない（打った跡（Ctrl+Z）とカーソルの位置を残す） */}
+        <div className={cn("sqlInput relative flex flex-col gap-2", folded && "hidden")}>
+          {mode === "builder" || mode === "links" ? (
+            <ToggleGroup type="single" variant="outline" size="sm" className="seg sub" value={mode} aria-label="簡易集計の種類" onValueChange={(v) => { if (v) st.mode.value = v as "builder" | "links"; }}>
+              <ToggleGroupItem value="builder" className="px-3 text-xs">表で集計（SQL）</ToggleGroupItem>
+              <ToggleGroupItem value="links" className="px-3 text-xs">つながりで集計（SPARQL）</ToggleGroupItem>
+            </ToggleGroup>
+          ) : null}
+          {mode === "sql" || mode === "sparql" ? <Editor area={area} room={onMap} /> : mode === "builder" ? <BuilderForm /> : <LinkBuilder />}
+          {onMap ? <Button variant="secondary" size="xs" className="foldInput absolute top-1.5 right-1.5 z-[2]" title="入力欄を 1 行にたたんで、地図を広くする" onClick={() => { st.folded.value = true; }}><ChevronUpIcon />たたむ</Button> : null}
+        </div>
         {asked.length ? (
           <div className="params flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <span className="text-xs text-muted-foreground">値</span>
@@ -605,7 +679,7 @@ export function SqlView({ showGraph, showMap }: { showGraph: () => void; showMap
           </div>
         ) : null}
         {st.error.value ? <Notice quiet tone="bad"><span>{st.error.value}<FixButton error={st.error.value} lang={st.lang.value} /></span></Notice> : null}
-        <Results showGraph={showGraph} showMap={showMap} />
+        <Results showGraph={showGraph} />
       </section>
     </div>
   );

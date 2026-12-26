@@ -1,9 +1,10 @@
-// 地図の画面の状態: 層（結果の行 + 決め方）・背景地図・時間の帯。
-import { signal } from "@preact/signals-react";
+// 地図の状態: 層（結果の行 + 決め方）・背景地図・時間の帯。
+import { batch, effect, signal, untracked } from "@preact/signals-react";
 import { S } from "../../core/data.js";
 import { status } from "../../core/esri.js";
 import { store } from "../../core/util.js";
-import { autoLayer, missingColumns, type LayerSpec } from "../../map/spec";
+import { type Followed, FOLLOW_NAME, autoLayer, carrySpec, missingColumns, named, type LayerSpec } from "../../map/spec";
+import { titleOf } from "../../history/model";
 import type { AreaShapes, LayerData } from "../../map/build";
 import { baseMapsOf, type BaseMap } from "../../map/basemap";
 import { browserClient } from "../../sql/client";
@@ -83,21 +84,111 @@ export const usedOfLayer = (l: MapLayer): Used => usedAll([l.data.used, l.spec.p
 /** 見えている層が使う表と機密区分。 */
 export const usedOnMap = (): Used => usedAll(layers.value.filter((l) => l.spec.visible).map(usedOfLayer));
 
-/** 結果から層を足す（同じ結果の層があればそれを開く）。足せたら true。 */
-export function addFromResult(r: sql.Outcome): boolean {
-  const same = layers.value.find((l) => l.data.at === r.at);
-  if (same) {
-    editing.value = same.id;
-    return true;
+// ---- 現在の結果のレイヤー ----------------------------------------------------------------------------
+
+/** 今の結果に付いていくレイヤーの ID（実行し直すと、その行に入れ替わる）。 */
+export const follow = signal<number | null>(null);
+/** 今の結果を地図に出せない理由（位置の列なし）。 */
+export const noPlace = signal("");
+/** 付いていくレイヤーの決め方の元。レイヤーがなくなっても（位置の列のない結果の間）覚えておき、次に出すときに使う。 */
+let followed: Followed | null = null;
+/** パネルから渡された決め方（この時刻より後の結果に使う）。 */
+let seed: { specs: LayerSpec[]; after: number } | null = null;
+let holding = false;
+
+/** 地図に出すときの今の結果のレイヤー（なければ作り、あれば行を入れ替える。描き方は使えるだけ引き継ぐ）。 */
+function followResult(r: sql.Outcome): void {
+  noPlace.value = "";
+  if (seed && r.at !== seed.after) {
+    const specs = seed.specs.filter((x) => !missingColumns(x, r.columns).length);
+    seed = null;
+    if (specs.length) {
+      showSpecs(specs, r);
+      return;
+    }
   }
-  const spec = autoLayer(`結果 ${nextId}`, r.columns, r.rows);
-  if (typeof spec === "string") {
-    status(spec, "warn");
-    return false;
+  if (layers.value.some((l) => !l.analysis && l.data.at === r.at)) return;
+  const cur = layers.value.find((l) => l.id === follow.value);
+  if (cur && followed) followed = { ...followed, spec: cur.spec };
+  const auto = autoLayer(FOLLOW_NAME, r.columns, r.rows);
+  if (typeof auto === "string") {
+    noPlace.value = auto;
+    if (cur) dropLayer(cur.id);
+    follow.value = null;
+    return;
   }
-  addLayer(spec, dataOf(r));
-  return true;
+  const next = carrySpec(followed, auto, r.columns, r.rows.length > 0);
+  const data = dataOf(r);
+  const spec = withValues(next.spec, data, valueIcons(), true)?.spec ?? next.spec;
+  // 自動のまま（変えていない）なら、覚えてある記号を足したあとも自動のまま
+  followed = { ...next, spec, base: sameLook(next.spec, next.base) ? spec : next.base };
+  if (cur && cur.spec.draw === spec.draw) {
+    layers.value = layers.value.map((l) => (l.id === cur.id ? { ...l, spec, data } : l));
+    if (usesAreas(spec)) void loadAreas();
+    return;
+  }
+  // 描き方が変わった: 重なりの順（面は点の下）を決め直す
+  const open = !cur || editing.value === cur.id;
+  if (cur) dropLayer(cur.id);
+  follow.value = addLayer(spec, data).id;
+  if (!open) editing.value = null;
 }
+
+// 地図を出している間（出したときも）、今の結果に合わせる
+effect(() => {
+  const r = sql.result.value;
+  if (r && sql.resultTab.value === "map" && !holding) untracked(() => followResult(r));
+});
+
+/** 「残す」: 今の行のまま残し、次の結果は新しいレイヤーに。仮の名前のままなら、問いの 1 行目のコメントから付ける。変えた名前 [前, 後] を返す（変えなければ null）。 */
+export function keepFollowed(): [string, string] | null {
+  const l = layers.value.find((x) => x.id === follow.value);
+  follow.value = null;
+  followed = null;
+  if (!l || l.spec.name !== FOLLOW_NAME) return null;
+  const want = titleOf(l.data.text) || `結果 ${l.id}`;
+  let name = want;
+  for (let i = 2; layers.value.some((x) => x.spec.name === name); i++) name = `${want}（${i}）`;
+  updateSpec(l.id, { name });
+  return [FOLLOW_NAME, name];
+}
+
+/** 決め方を決めて今の結果を地図にする（分析ノートの項目・パネルの問い）。1 つ目が、今の結果に付いていくレイヤーになる。 */
+export function showSpecs(specs: LayerSpec[], r: sql.Outcome): void {
+  batch(() => {
+    const names = new Set(specs.map((x) => x.name));
+    for (const l of layers.value) if (l.id === follow.value || names.has(l.spec.name)) dropLayer(l.id);
+    const added = specs.map((spec) => addLayer({ ...spec }, dataOf(r)));
+    follow.value = added[0]?.id ?? null;
+    followed = added.length ? { spec: added[0].spec, base: added[0].spec, draw: null } : null;
+  });
+}
+
+/** この間、今の結果に合わせない（実行してから、決めた描き方で出すとき）。 */
+export async function withoutFollow<T>(go: () => Promise<T>): Promise<T> {
+  holding = true;
+  try {
+    return await go();
+  } finally {
+    holding = false;
+    const r = sql.result.peek();
+    if (r && sql.resultTab.peek() === "map") batch(() => followResult(r));
+  }
+}
+
+/** パネルの問いを直すとき: これから実行する結果は、パネルの描き方で地図に出す（空でやめる）。 */
+export function seedFollow(specs: LayerSpec[]): void {
+  seed = specs.length ? { specs, after: sql.result.peek()?.at ?? 0 } : null;
+}
+
+/** 結果 r のレイヤーの決め方（ノート・パネルに渡す）。title: 仮の名前「現在の結果」の代わり。chosen: 自分で決めたものだけ（自動のままなら空）。 */
+export function specsOf(r: sql.Outcome, { title = "", chosen = false } = {}): LayerSpec[] {
+  return layers.peek().filter((l) => !l.analysis && l.data.at === r.at)
+    .filter((l) => !chosen || l.id !== follow.peek() || !followed || !sameLook(l.spec, followed.base))
+    .map((l) => named(l.spec, title));
+}
+const sameLook = (a: LayerSpec, b: LayerSpec) => JSON.stringify({ ...a, visible: true }) === JSON.stringify({ ...b, visible: true });
+const usesAreas = (s: LayerSpec) => s.place.kind === "area" || s.place2?.kind === "area";
 
 /** 重なりの順の決まり: 面・格子・ヒートマップは、点や線より下に足す。 */
 const UNDER: Record<LayerSpec["draw"], number> = { area: 0, grid: 1, heat: 2, track: 3, pair: 3, point: 3, obs: 3,
@@ -145,7 +236,7 @@ export function addLayer(spec: LayerSpec, data: LayerData, extra: Pick<MapLayer,
   list.splice(at, 0, layer);
   layers.value = list;
   editing.value = layer.id;
-  if (spec.place.kind === "area" || spec.place2?.kind === "area") void loadAreas();
+  if (usesAreas(spec)) void loadAreas();
   return layer;
 }
 
@@ -153,7 +244,7 @@ export function updateSpec(id: number, patch: Partial<LayerSpec>): void {
   if (patch.icons) rememberValueIcons(patch.icons);
   layers.value = layers.value.map((l) => (l.id === id ? { ...l, spec: { ...l.spec, ...patch } } : l));
   const l = layers.value.find((x) => x.id === id);
-  if (l && (l.spec.place.kind === "area" || l.spec.place2?.kind === "area")) void loadAreas();
+  if (l && usesAreas(l.spec)) void loadAreas();
 }
 
 /** 層の行を今の結果に入れ替える（決め方はそのまま。列が足りなければ入れ替えない）。 */
@@ -171,6 +262,15 @@ export function replaceData(id: number): void {
 }
 
 export function removeLayer(id: number): void {
+  // 付いていくレイヤーを消した: 次に出すときは、描き方も決め直す
+  if (follow.value === id) {
+    follow.value = null;
+    followed = null;
+  }
+  dropLayer(id);
+}
+
+function dropLayer(id: number): void {
   layers.value = layers.value.filter((l) => l.id !== id);
   if (editing.value === id) editing.value = null;
 }

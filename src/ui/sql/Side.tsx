@@ -1,4 +1,4 @@
-// SQL・SPARQL の画面の左上: 作業データ（.sqlite）と分析ノート（.json）。
+// SQL・地図の画面の左上（「データ」のタブ）: 作業データ（.sqlite）と分析ノート（.json）。
 import { signal } from "@preact/signals-react";
 import { status, modal } from "../../core/esri.js";
 import { el } from "../../core/util.js";
@@ -68,7 +68,7 @@ function firstLine(text: string): string {
   return "";
 }
 
-/** 今の結果（とその見せ方）をノートに足す。view を省くと、表かグラフの今の見せ方。 */
+/** 今の結果（とその見せ方）をノートに足す。view を省くと、今の見せ方（表・グラフ・地図）。 */
 export async function addToNote(view?: NoteEntry["view"]): Promise<void> {
   const r = st.result.value;
   if (!r) {
@@ -82,7 +82,10 @@ export async function addToNote(view?: NoteEntry["view"]): Promise<void> {
     el("label", { class: "lab" }, "題名 ", input),
   ], [{ label: "取消", value: null }, { label: "追加", value: true, cls: "primary" }]);
   if (!ok) return;
-  const shown = view ?? st.resultTab.value;
+  let shown = view ?? st.resultTab.value;
+  // 地図で見せないなら、レイヤーは自分で決めたものだけ
+  const map = ms.specsOf(r, { chosen: shown !== "map" });
+  if (shown === "map" && !map.length) shown = "table";
   const spec = st.chartSpec.value ?? (shown === "chart" ? autoSpec(r.columns, r.rows) : null);
   const asked = r.lang === "sql" ? st.askedParameters.value : [];
   const entry: NoteEntry = {
@@ -92,7 +95,7 @@ export async function addToNote(view?: NoteEntry["view"]): Promise<void> {
     values: Object.fromEntries(asked.map((k) => [k, st.values.value[k] ?? ""])),
     view: shown,
     chart: spec ? chartToNote(spec, r.columns) : null,
-    map: ms.layers.value.filter((l) => l.data.at === r.at).map((l) => l.spec),
+    map,
   };
   const analysis = an.forNote(entry.map.map((m) => m.name));
   if (analysis) entry.analysis = analysis as unknown as NoteAnalysis;
@@ -130,34 +133,31 @@ export async function runEntry(i: number): Promise<void> {
     if (e.lang === "sparql") st.sparql.value = e.text;
     else st.sql.value = e.text;
     st.values.value = { ...st.values.value, ...e.values };
-    await st.run();
-    const r = st.result.value;
-    if (!r || r.sql !== e.text.trim() || st.error.value) return;
-    const chart = e.chart ? chartFromNote(e.chart, r.columns) : null;
-    if (e.chart && !chart) status(`「${e.title}」のグラフの列が結果にないため、グラフを再設定`, "warn");
-    st.chartSpec.value = chart;
-    st.resultTab.value = e.view === "chart" ? "chart" : "table";
-    let added = 0;
-    for (const spec of e.map) {
-      const missing = missingColumns(spec, r.columns);
-      if (missing.length) {
-        status(`地図のレイヤー「${spec.name}」の列が結果になし: ${missing.join("、")}`, "warn");
-        continue;
+    const shown = await ms.withoutFollow(async () => {
+      await st.run();
+      const r = st.result.value;
+      if (!r || r.sql !== e.text.trim() || st.error.value) return null;
+      const chart = e.chart ? chartFromNote(e.chart, r.columns) : null;
+      if (e.chart && !chart) status(`「${e.title}」のグラフの列が結果にないため、グラフを再設定`, "warn");
+      st.chartSpec.value = chart;
+      const specs = e.map.filter((spec) => {
+        const missing = missingColumns(spec, r.columns);
+        if (missing.length) status(`地図のレイヤー「${spec.name}」の列が結果になし: ${missing.join("、")}`, "warn");
+        return !missing.length;
+      });
+      if (specs.length) {
+        ctl.fitWhenReady();
+        ms.showSpecs(specs, r);
       }
-      const same = ms.layers.value.find((l) => l.spec.name === spec.name);
-      if (same) ms.removeLayer(same.id);
-      ms.addLayer({ ...spec }, ms.dataOf(r));
-      added++;
-    }
-    if (added) ctl.fitWhenReady();
-    const analysis = e.analysis && added ? an.fromNote(e.analysis) : null;
-    if (analysis) {
-      an.params.value = analysis;
-      an.sideTab.value = "analysis";
-      views.show("map");
-      await an.run();
-    } else if (e.view === "map" && added) views.show("map");
-    else if (views.current !== "sql") views.show("sql");
+      return specs;
+    });
+    if (!shown) return;
+    if (views.current !== "sql") views.show("sql");
+    const analysis = e.analysis && shown.length ? an.fromNote(e.analysis) : null;
+    if (analysis) an.params.value = analysis;
+    st.showResult(shown.length && (analysis || e.view === "map") ? "map" : e.view === "chart" ? "chart" : "table");
+    if (st.resultTab.value === "map") st.showSide(analysis ? "analysis" : "layers");
+    if (analysis) await an.run();
   } finally {
     runningEntry.value = null;
   }

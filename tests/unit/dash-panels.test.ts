@@ -39,7 +39,7 @@ describe("題・誤りの文", () => {
   it("ない列・ない表は日本語だけで", () => {
     expect(sqlMessage(new Error('no such column: "ACQ_TIME" - should this be a string literal in single-quotes?'))).toBe('該当する列なし: "ACQ_TIME"');
     expect(sqlMessage(new Error("no such column: t.NAI"))).toBe("該当する列なし: t.NAI");
-    expect(sqlMessage(new Error("no such table: TBL_NAI"))).toBe("該当する表なし: TBL_NAI（使える表は SQL の画面の左の一覧）");
+    expect(sqlMessage(new Error("no such table: TBL_NAI"))).toBe("該当する表なし: TBL_NAI（使える表は「SQL・地図」の画面の左の「データ」）");
   });
 });
 

@@ -16,6 +16,8 @@ const specs = () => page.evaluate(() => (window as unknown as Win).__analysis.ma
 
 async function run(sql: string): Promise<{ error: string; rows: number }> {
   await page.click("#viewSql");
+  // 地図を出しているときは、入力欄を開いてから書く
+  if (await page.isVisible(".foldedInput")) await page.click(".foldedInput");
   await page.fill(".editor textarea", sql);
   await page.click(".sqlBar button.primary");
   await page.waitForTimeout(100);
@@ -23,7 +25,7 @@ async function run(sql: string): Promise<{ error: string; rows: number }> {
   return page.evaluate(() => { const s = (window as unknown as Win).__analysis.sql; return { error: s.error.value, rows: s.result.value?.rows.length ?? -1 }; });
 }
 async function toMap() {
-  await page.click(".resBar button:has-text('地図に追加')");
+  await page.click(".resBar button:has-text('地図')");
   await page.waitForSelector("#mapView:not(.hidden)");
   await page.waitForTimeout(300);
 }
@@ -47,21 +49,26 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); });
 
 describe("地図", () => {
-  it("層がないときは作り方を言い、背景地図ははじめなし（設定ファイルの一覧から選べる）", async () => {
-    await page.click("#viewMap");
-    expect(await page.textContent(".mapSide")).toContain("地図に追加");
+  it("レイヤーがないときは出し方を言い、背景地図ははじめなし（設定ファイルの一覧から選べる）", async () => {
+    await page.click("#viewSql");
+    await page.click(".sideTabs button:has-text('レイヤー')");
+    await page.waitForSelector("#mapView:not(.hidden) .ol-viewport");
+    expect(await page.textContent(".mapSide")).toContain("位置の列（形状 SHAPE・経度と緯度・地域の ID・地名）のある結果を、ここにレイヤーとして表示");
     const options = await page.$$eval(".mapSide select[aria-label=背景地図] option", (o) => o.map((x) => (x as HTMLOptionElement).textContent));
     expect(options[0]).toBe("なし");
     expect(options).toContain("地理院 淡色");
     expect(await page.inputValue(".mapSide select[aria-label=背景地図]")).toBe("");
   });
 
-  it("面の形状（SHAPE）の結果は面の層になり、点の層は上に足す", async () => {
+  it("面の形状（SHAPE）の結果は面の層になり、「残す」と次の結果の点の層は上に重なる", async () => {
     expect(await run("SELECT NAMED_AREA_ID, NAME, KIND, SHAPE FROM TBL_NAMED_AREA")).toMatchObject({ error: "", rows: 4 });
     await toMap();
     expect((await specs())[0]).toMatchObject({ draw: "area", place: { kind: "wkt", col: "SHAPE" }, color: "KIND" });
     expect(Object.values(await counts())).toEqual([4]);
     expect(await page.textContent(".mlayer .legend")).toContain("海域");
+    expect((await specs())[0].name).toBe("現在の結果");
+    await page.click(".mlayer button:has-text('残す')");
+    expect((await specs()).map((s) => s.name)).toEqual(["結果 1"]);
   });
 
   it("経度・緯度と時刻の結果は点の層。線（動き）に替え、時間の帯で絞る", async () => {
@@ -141,7 +148,7 @@ describe("地図", () => {
 
   it("点を押すと、その行を結果の表でも選ぶ（指すと行の値が出る）", async () => {
     await page.selectOption(".layerEdit label:has-text('描き方') select", "point");
-    await page.click(".mapBar button:has-text('全体を表示')");
+    await page.click(".resBar button:has-text('全体を表示')");
     await page.waitForTimeout(500);
     const host = (await (await page.$(".mapCanvas"))!.boundingBox())!;
     let picked = 0;
@@ -155,8 +162,16 @@ describe("地図", () => {
       }
     }
     expect(picked).toBe(1);
-    expect(await page.textContent(".mapBar")).toContain("選択した行へ移動（1）");
-    await page.click(".mapBar button:has-text('選択を解除')");
+    expect(await page.textContent(".resBar")).toContain("選択 1 行");
+    // 「選択した行で絞り込み」は地図にも効く（印も 1 つに）
+    await page.selectOption(".layerEdit label:has-text('描き方') select", "grid");
+    const name = (await specs())[1].name;
+    expect((await counts())[name]).toBeGreaterThan(1);
+    await page.click(".resBar button:has-text('選択した行で絞り込み')");
+    expect((await counts())[name]).toBe(1);
+    await page.click(".resBar button:has-text('選択を解除')");
+    expect((await counts())[name]).toBeGreaterThan(1);
+    await page.selectOption(".layerEdit label:has-text('描き方') select", "point");
   });
 
   it("ヒートマップと格子で集計", async () => {
@@ -181,7 +196,7 @@ describe("地図", () => {
   });
 
   it("PNG（凡例つき）と層の GeoJSON で保存", async () => {
-    const [png] = await Promise.all([page.waitForEvent("download"), page.click(".mapBar button:has-text('PNG で保存')")]);
+    const [png] = await Promise.all([page.waitForEvent("download"), page.click(".resBar button:has-text('PNG で保存')")]);
     const bytes = readFileSync((await png.path())!);
     expect(bytes.subarray(1, 4).toString()).toBe("PNG");
     expect(bytes.length).toBeGreaterThan(5000);
@@ -195,9 +210,8 @@ describe("地図", () => {
     expect(json.features[0].geometry.type).toBe("Polygon");
   });
 
-  it("前の結果の層は「今の結果に入れ替える」で今の行にでき、外せる", async () => {
+  it("残した層は「現在の結果に置換」で今の行にでき、外せる", async () => {
     expect(await run("SELECT NAMED_AREA_ID, NAME, KIND, SHAPE FROM TBL_NAMED_AREA WHERE KIND = '港'")).toMatchObject({ error: "" });
-    await page.click("#viewMap");
     expect(await page.textContent(".mapSide")).toContain("前の結果");
     await page.click(".layerEdit button:has-text('現在の結果に置換')");
     const first = (await specs()).find((x) => x.name === "結果 1")!;
