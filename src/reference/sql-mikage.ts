@@ -1,0 +1,202 @@
+// SQL リファレンス: MIKAGE の関数（src/sql/engine.ts・src/sql/aoi.ts の createFunction で足したもの）
+import type { Item } from "./types";
+
+const OBS = "FROM TBL_OBSERVATION";
+const SPAN: [string, string][] = [
+  ["書かない", "今"], ["日時", "その時点"], ["分", "今の前後その分"], ["分, 日時", "その日時の前後"],
+  ["前の分, 後の分", "今の前・後の分数"], ["始め, 終わり", "その間（終わりが日付だけならその日の終わりまで）"],
+];
+
+export const MIKAGE: Item[] = [
+  // ---- 日付と時刻 ----
+  {
+    id: "days_between", group: "日付と時刻", name: "DAYS_BETWEEN・HOURS_BETWEEN・MINUTES_BETWEEN", keys: ["DAYS_BETWEEN", "HOURS_BETWEEN", "MINUTES_BETWEEN"], words: "差 経過 日数 時間 分 何日 何時間 所要時間 引き算 DATEDIFF",
+    short: "2 つの日時の差を日・時間・分で返す（終わり − 始め）",
+    form: "DAYS_BETWEEN(始め, 終わり)\nHOURS_BETWEEN(始め, 終わり)\nMINUTES_BETWEEN(始め, 終わり)",
+    args: [["始め・終わり", "日時の列か、'2026-12-26 09:00:00' の形の文字"], ["返す値", "小数。どちらかが日時でなければ NULL"]],
+    examples: [
+      { sql: "SELECT HOURS_BETWEEN('2026-12-25 21:00:00',\n                     '2026-12-26 09:30:00') AS 時間" },
+      { title: "撮像から記録までの時間", sql: `SELECT OBS_ID,\n       ROUND(HOURS_BETWEEN(IMAGE_TIME, CREATED_AT), 1) AS 時間\n${OBS}\nORDER BY 時間 DESC\nLIMIT 3`, part: "HOURS_BETWEEN(IMAGE_TIME, CREATED_AT)" },
+    ],
+    notes: ["列どうしの引き算（`CREATED_AT - IMAGE_TIME`）は時間の差にならない。日時は文字のため、年の差（多くは 0）になる。"],
+    oracle: "終わり - 始め（日数）。時間は * 24",
+    see: ["now", "howto_interval", "howto_delay", "err_minus"],
+  },
+  {
+    id: "now", group: "日付と時刻", name: "NOW", keys: ["NOW", "CURRENT_DATE", "CURRENT_TIMESTAMP"], words: "今 現在 今日 日時",
+    short: "今の日時",
+    form: "NOW()",
+    args: [["返す値", "'2026-12-26 09:30:00' の形の文字。時刻の表示（日本時間か UTC）の時刻"]],
+    examples: [{ title: "直近 30 日", sql: `SELECT OBS_ID, KIND, IMAGE_TIME\n${OBS}\nWHERE IMAGE_TIME >= DATE(NOW(), '-30 days')`, part: "IMAGE_TIME >= DATE(NOW(), '-30 days')", varies: "実行した日時で変わる" }],
+    notes: ["ダッシュボードでは、時刻に連動するパネルの NOW() は「ページの時刻」になる。", "CURRENT_DATE・CURRENT_TIMESTAMP・DATE('now') は世界時（UTC）になる。NOW() を使う。"],
+    see: ["date", "days_between", "howto_30days", "board_clock"],
+  },
+  {
+    id: "year_month", group: "日付と時刻", name: "YEAR・QUARTER・MONTH・DAY・HOUR・WEEKDAY", keys: ["YEAR", "QUARTER", "MONTH", "DAY", "HOUR", "WEEKDAY", "EXTRACT"], words: "年 四半期 月 日 時 曜日 取り出す",
+    short: "日時から年・四半期・月・日・時・曜日を数で取り出す",
+    form: "YEAR(日時)\nMONTH(日時)\nWEEKDAY(日時)",
+    args: [["QUARTER", "1〜4（1〜3 月が 1）"], ["HOUR", "0〜23"], ["WEEKDAY", "月曜 1〜日曜 7"]],
+    examples: [{ sql: "SELECT YEAR('2026-12-26 09:30:00') AS 年,\n       QUARTER('2026-12-26 09:30:00') AS 四半期,\n       MONTH('2026-12-26 09:30:00') AS 月,\n       HOUR('2026-12-26 09:30:00') AS 時,\n       WEEKDAY('2026-12-26 09:30:00') AS 曜日", part: "MONTH(IMAGE_TIME)" }],
+    notes: ["「2026-12」のように年と月を合わせて使うなら STRFTIME。"],
+    oracle: "EXTRACT(MONTH FROM 日時)",
+    see: ["strftime", "howto_season", "howto_weekday"],
+  },
+  // ---- 集計 ----
+  {
+    id: "median", group: "集計", name: "MEDIAN", keys: ["MEDIAN"], words: "中央値 真ん中",
+    short: "中央値を求める（極端な値に引っ張られない平均の代わり）",
+    form: "MEDIAN(列)",
+    examples: [{ sql: `SELECT MEDIAN(LENGTH_M) AS 中央値, ROUND(AVG(LENGTH_M), 1) AS 平均\n${OBS}`, part: "MEDIAN(LENGTH_M)" }],
+    see: ["avg", "percentile"],
+  },
+  {
+    id: "stddev", group: "集計", name: "STDDEV", keys: ["STDDEV"], words: "標準偏差 ばらつき 分散",
+    short: "標準偏差（標本）。2 件以上で求まる",
+    form: "STDDEV(列)",
+    examples: [{ sql: `SELECT KIND, ROUND(STDDEV(LENGTH_M), 1) AS ばらつき\n${OBS}\nWHERE KIND LIKE '船舶%'\nGROUP BY KIND`, part: "STDDEV(LENGTH_M)" }],
+    see: ["avg", "median"],
+  },
+  // ---- 位置 ----
+  {
+    id: "in_aoi", group: "位置と地域", name: "IN_AOI", keys: ["IN_AOI"], words: "関心地域 地域の中 範囲内 港 ポリゴン 地図で描いた形 エリア",
+    short: "位置が関心地域（AOI）に重なれば 1、重ならなければ 0",
+    form: "IN_AOI(SHAPE, 'AOI の並び')\nIN_AOI(SHAPE, 'AOI の並び', km)\nIN_AOI(経度, 緯度, 'AOI の並び')",
+    args: [
+      ["AOI の並び", "地域の名前・別名・管理番号を「、」か「,」で並べる。どれかに重なれば 1"],
+      ["リスト:名前", "管理番号リスト"], ["国:名前", "その国の地域"], ["カテゴリー:名前", "そのカテゴリーの地域"], ["個人:名前", "自分の関心地域・地点"],
+      ["POLYGON ((…))", "地図で描いた形"], ["km", "AOI の外側も、この距離まで対象にする"],
+    ],
+    body: ["上位の地域を書くと、下の地域も含む。並びが空なら、すべて 1（絞らない）。", "「AOI を選択」ボタンで、名前を選ぶか地図で描いて入れるのが確か。"],
+    examples: [
+      { sql: `SELECT OBS_ID, KIND\n${OBS}\nWHERE IN_AOI(SHAPE, '横須賀港')`, part: "IN_AOI(SHAPE, '横須賀港')" },
+      { title: "周り 10 km まで", sql: `SELECT OBS_ID, KIND\n${OBS}\nWHERE IN_AOI(SHAPE, '横須賀港、木更津港', 10)`, part: "IN_AOI(SHAPE, '横須賀港、木更津港', 10)" },
+    ],
+    notes: ["見つからない名前は、0 件にせずエラーで知らせる。", "ArcGIS からは AOI の周りだけを読むため、広い表でも速い。"],
+    see: ["st_near", "st_intersects", "howto_area"],
+  },
+  {
+    id: "st_intersects", group: "位置と地域", name: "ST_INTERSECTS", keys: ["ST_INTERSECTS"], words: "重なる 交わる 空間結合 含まれる",
+    short: "2 つの形が重なれば 1、重ならなければ 0",
+    form: "ST_INTERSECTS(形, 形)",
+    args: [["形", "SHAPE の列か、'POINT (139.7 35.3)' の形の文字"], ["返す値", "触れるだけでも 1。形でなければ NULL"]],
+    examples: [{ title: "観測記録に地名を付ける", sql: `SELECT o.OBS_ID, a.NAME\nFROM TBL_OBSERVATION AS o\nJOIN TBL_NAMED_AREA AS a ON ST_INTERSECTS(a.SHAPE, o.SHAPE)\nWHERE a.KIND = '港'\nORDER BY o.OBS_ID, a.NAME`, part: "ST_INTERSECTS(a.SHAPE, o.SHAPE)" }],
+    notes: ["2 つの表のすべての組を比べる。大きな表どうしでは、先に期間や種類で絞る。"],
+    oracle: "SDE.ST_INTERSECTS(形, 形) = 1",
+    see: ["in_aoi", "st_near"],
+  },
+  {
+    id: "st_near", group: "位置と地域", name: "ST_NEAR", keys: ["ST_NEAR"], words: "近く 以内 周辺 半径 距離",
+    short: "2 つの形が n km 以内なら 1",
+    form: "ST_NEAR(形, 形, km)",
+    examples: [{ title: "ある地点から 10 km 以内", sql: `SELECT OBS_ID, KIND\n${OBS}\nWHERE ST_NEAR(SHAPE, 'POINT (139.66 35.29)', 10)`, part: "ST_NEAR(SHAPE, 'POINT (139.66 35.29)', 10)" }],
+    see: ["st_distance_km", "in_aoi", "howto_near"],
+  },
+  {
+    id: "st_distance_km", group: "位置と地域", name: "ST_DISTANCE_KM", keys: ["ST_DISTANCE_KM"], words: "距離 何キロ 離れ",
+    short: "2 つの形の最も近い所の距離（km。重なれば 0）",
+    form: "ST_DISTANCE_KM(形, 形)",
+    examples: [{ sql: `SELECT OBS_ID, ROUND(ST_DISTANCE_KM(SHAPE, 'POINT (139.66 35.29)'), 1) AS 距離\n${OBS}\nORDER BY 距離\nLIMIT 4`, part: "ST_DISTANCE_KM(SHAPE, 'POINT (139.66 35.29)')" }],
+    notes: ["経度と緯度を平面に直して測る。数百 km を超える距離は誤差が大きくなる。"],
+    see: ["st_near", "howto_near"],
+  },
+  // ---- 衛星 ----
+  {
+    id: "sat_point", group: "衛星", name: "SAT_POINT・SAT_LAT・SAT_LON・SAT_ALT_KM", keys: ["SAT_POINT", "SAT_LAT", "SAT_LON", "SAT_ALT_KM"], words: "衛星の位置 直下点 緯度 経度 高度 TLE 軌道",
+    short: "TLE から、衛星の真下の点・緯度・経度・高度を求める",
+    form: "SAT_POINT(TLE1, TLE2, 日時)\nSAT_LAT(TLE1, TLE2, 日時)\nSAT_LON(TLE1, TLE2, 日時)\nSAT_ALT_KM(TLE1, TLE2, 日時)",
+    args: [["TLE1・TLE2", "衛星カタログの TLE_LINE1・TLE_LINE2"], ["日時", "省くと今"], ["返す値", "SAT_POINT は形（地図に出る）。TLE が読めなければ NULL"]],
+    examples: [
+      { sql: "SELECT SAT_NAME,\n       ROUND(SAT_LAT(TLE_LINE1, TLE_LINE2, '2026-10-08 09:00:00'), 1) AS 緯度,\n       ROUND(SAT_LON(TLE_LINE1, TLE_LINE2, '2026-10-08 09:00:00'), 1) AS 経度,\n       ROUND(SAT_ALT_KM(TLE_LINE1, TLE_LINE2, '2026-10-08 09:00:00')) AS 高度\nFROM TBL_SATELLITE", part: "SAT_POINT(TLE_LINE1, TLE_LINE2)" },
+      { title: "地図に今の位置を出す", sql: "SELECT SAT_NAME, SAT_POINT(TLE_LINE1, TLE_LINE2) AS SHAPE\nFROM TBL_SATELLITE", varies: "実行した日時で変わる" },
+    ],
+    see: ["sat_track", "sat_reach", "sat_epoch"],
+  },
+  {
+    id: "sat_track", group: "衛星", name: "SAT_TRACK", keys: ["SAT_TRACK"], words: "地上軌跡 軌道 通り道 線",
+    short: "衛星が通る地上の線（書かなければ今の前後 15 分）",
+    form: "SAT_TRACK(TLE1, TLE2)\nSAT_TRACK(TLE1, TLE2, 時間の決め方…)",
+    args: SPAN,
+    examples: [{ title: "これから 60 分の軌道", sql: "SELECT SAT_NAME, SAT_TRACK(TLE_LINE1, TLE_LINE2, 0, 60) AS SHAPE\nFROM TBL_SATELLITE", part: "SAT_TRACK(TLE_LINE1, TLE_LINE2, 0, 60)", varies: "実行した日時で変わる" }],
+    see: ["sat_point", "sat_reach"],
+  },
+  {
+    id: "sat_reach", group: "衛星", name: "SAT_REACH", keys: ["SAT_REACH"], words: "撮像可能な範囲 見える範囲 衛星パス カバー",
+    short: "衛星が撮像可能な範囲（衛星パスと同じ計算）",
+    form: "SAT_REACH(衛星名)\nSAT_REACH(衛星名, 時間の決め方…)",
+    args: SPAN,
+    body: ["時点を書くとその瞬間の範囲、期間を書くとその間の範囲の合計になる。衛星の諸元は衛星カタログから引く。"],
+    examples: [{ title: "今日 1 日の範囲", sql: "SELECT SAT_NAME, SAT_REACH(SAT_NAME, DATE(NOW()), DATE(NOW())) AS SHAPE\nFROM TBL_SATELLITE\nWHERE SAT_NAME = 'OPT-X1'", part: "SAT_REACH(SAT_NAME, DATE(NOW()), DATE(NOW()))", varies: "実行した日時で変わる" }],
+    notes: ["期間は 7 日まで。"],
+    see: ["sat_track", "sat_point"],
+  },
+  {
+    id: "sat_epoch", group: "衛星", name: "SAT_EPOCH", keys: ["SAT_EPOCH"], words: "TLE の日時 元期 古い TLE 更新",
+    short: "TLE の基準の日時（元期）。TLE の古さを調べる",
+    form: "SAT_EPOCH(TLE1)",
+    examples: [{ sql: "SELECT SAT_NAME, SAT_EPOCH(TLE_LINE1) AS 元期,\n       ROUND(DAYS_BETWEEN(SAT_EPOCH(TLE_LINE1), '2026-10-10')) AS 経過日数\nFROM TBL_SATELLITE", part: "SAT_EPOCH(TLE_LINE1)" }],
+    see: ["sat_point"],
+  },
+  {
+    id: "sat_series", group: "衛星", name: "SAT_SERIES", keys: ["SAT_SERIES"], words: "衛星シリーズ 別名",
+    short: "衛星名から、衛星カタログのシリーズ名を引く",
+    form: "SAT_SERIES(衛星名)",
+    examples: [{ sql: `SELECT SAT_SERIES(SATELLITE) AS シリーズ, COUNT(*) AS 件数\n${OBS}\nGROUP BY 1`, part: "SAT_SERIES(SATELLITE)" }],
+    notes: ["ダッシュボードが衛星カタログを読んだあとに使える。カタログにない名前は NULL。"],
+    see: ["name_key"],
+  },
+  // ---- 雲量 ----
+  {
+    id: "cloud_cover", group: "雲量", name: "CLOUD_COVER", keys: ["CLOUD_COVER"], words: "雲 天気 予報 晴れ 曇り",
+    short: "地点の雲量の予報（0〜100 %）",
+    form: "CLOUD_COVER(SHAPE)\nCLOUD_COVER(SHAPE, 日時)\nCLOUD_COVER(経度, 緯度, 日時)",
+    args: [["日時", "省くと今。日付だけなら 9・12・15 時の平均"], ["返す値", "0〜100 の数。予報のない日時は NULL"]],
+    examples: [{ title: "地名ごとの明日の雲量", sql: "SELECT NAME, CLOUD_COVER(SHAPE, DATE(NOW(), '+1 day')) AS 雲量\nFROM TBL_NAMED_AREA\nWHERE KIND = '港'", part: "CLOUD_COVER(SHAPE)", varies: "予報で変わる" }],
+    notes: ["初めて使う地点と日時は、予報を読んでから計算し直す。読めるまで空になる。"],
+    see: ["cloud_icon"],
+  },
+  {
+    id: "cloud_icon", group: "雲量", name: "CLOUD_ICON", keys: ["CLOUD_ICON"], words: "天気の絵 マーク 絵文字 晴れ",
+    short: "雲量を天気のアイコンにする",
+    form: "CLOUD_ICON(雲量)",
+    examples: [{ sql: "SELECT CLOUD_ICON(10) AS \"10 %\", CLOUD_ICON(40) AS \"40 %\",\n       CLOUD_ICON(70) AS \"70 %\", CLOUD_ICON(95) AS \"95 %\"", part: "CLOUD_ICON(CLOUD_COVER(SHAPE))" }],
+    notes: ["ダッシュボードでは「設定…」の「天気アイコン」で、段の区切りと絵を変えられる。"],
+    see: ["cloud_cover"],
+  },
+  // ---- 名前と分類 ----
+  {
+    id: "path_head", group: "名前と分類", name: "PATH_HEAD", keys: ["PATH_HEAD"], words: "大分類 分類の道筋 階層 上の段 種別",
+    short: "分類の道筋（船舶 > 貨物船 > …）の、上から n 段を取り出す",
+    form: "PATH_HEAD(道筋, 段の数)",
+    examples: [{ title: "大分類ごとの件数", sql: `SELECT PATH_HEAD(KIND, 1) AS 大分類, COUNT(*) AS 件数\n${OBS}\nGROUP BY 1\nORDER BY 2 DESC`, part: "PATH_HEAD(KIND, 1)" }],
+    see: ["substr", "group_by"],
+  },
+  {
+    id: "name_key", group: "名前と分類", name: "NAME_KEY・NAME_IN_LIST", keys: ["NAME_KEY", "NAME_IN_LIST"], words: "表記ゆれ 衛星名 全角 半角 別名 名寄せ",
+    short: "名前の書き方の違い（記号・全角・大文字）をそろえて比べる",
+    form: "NAME_KEY(名前)\nNAME_IN_LIST(名前, '名前の並び')",
+    args: [["NAME_KEY", "比べるための形にする"], ["NAME_IN_LIST", "「,」区切りの並びのどれかと同じなら 1"]],
+    examples: [{ sql: "SELECT NAME_KEY('WorldView-3') = NAME_KEY('ＷＯＲＬＤＶＩＥＷ 3') AS 同じ,\n       NAME_IN_LIST('OPT X1', 'OPT-X1, SAR-Y1') AS 並びにある", part: "NAME_KEY(SATELLITE)" }],
+    see: ["sat_series", "upper_lower", "name_similar"],
+  },
+  {
+    id: "name_similar", group: "名前と分類", name: "NAME_SIMILAR", keys: ["NAME_SIMILAR"], words: "似た名前 類似 重複 表記ゆれ あいまい 棚卸し 近い",
+    short: "2 つの名前がどれだけ似ているか（0〜100）",
+    form: "NAME_SIMILAR(名前, 名前)",
+    args: [["返す値", "100 は書き方の違いだけ（かなの種類・長音・全角半角）。60 以上が「似た名前」の目安"]],
+    body: ["並んだ 2 文字の組の重なりで比べる。英数字の違う名前（C-130H と C-130J）と、かな以外の 1 字だけの違い（大型船 と 小型船）は、別の言葉として 0。"],
+    examples: [
+      { sql: "SELECT NAME_SIMILAR('コンテナ船', 'コンテナー船') AS 長音だけ,\n       NAME_SIMILAR('大型トラック', 'トラック（大型）') AS 並びの違い,\n       NAME_SIMILAR('大型船', '小型船') AS 別の言葉", part: "NAME_SIMILAR(OBJECT_NAME, '名前')" },
+    ],
+    notes: ["意味が同じでも文字の違う名前（給油 と 燃料補給）は見つからない。"],
+    see: ["name_key"],
+  },
+  // ---- 機密区分 ----
+  {
+    id: "level_name", group: "機密区分", name: "LEVEL_NAME・CATEGORY_NAME・HAS_CATEGORY", keys: ["LEVEL_NAME", "CATEGORY_NAME", "HAS_CATEGORY"], words: "機密 区分 秘密 レベル 情報の種類 英語 符号",
+    short: "機密区分・情報の種類の名前、その種類が付いているか",
+    form: "LEVEL_NAME(SECURITY_LEVEL)\nLEVEL_NAME(SECURITY_LEVEL, 'en')\nCATEGORY_NAME(SECURITY_CATEGORY)\nHAS_CATEGORY(SECURITY_CATEGORY, '種類')",
+    args: [["書かない", "日本語の名前"], ["'en'", "英語の名前"], ["'code'", "符号"], ["HAS_CATEGORY", "付いていれば 1、なければ 0"]],
+    body: ["区分の一覧は設定ファイルの `classification` から引く。一覧にない値はそのまま返す。"],
+    examples: [{ sql: `SELECT LEVEL_NAME(SECURITY_LEVEL) AS 区分, COUNT(*) AS 件数\n${OBS}\nGROUP BY 1`, part: "LEVEL_NAME(SECURITY_LEVEL)", varies: "設定ファイルの区分で変わる" }],
+  },
+];

@@ -80,6 +80,7 @@ import { shownPane } from "./talk-state";
 import { openImpact, opened as impactOpen } from "./impact-state";
 import { ROUND_PX, boardShown, panelShown, plainBody, textVars, type Shown } from "./look";
 import { AoiValue } from "../ui/aoi/AoiField"; // :名前 の AOI を選ぶ
+import { FixButton } from "../ui/reference/ReferenceButton"; // エラーの「直し方」
 import { SigmaIcon } from "lucide-react"; // 共通の指標
 import { SharedMark, SharedNotice, SharedPickDialog, sharedOn } from "./SharedParts";
 import * as ss from "./shared-state";
@@ -373,7 +374,8 @@ function PanelBody({ p, docked = "" }: { p: Panel; docked?: "" | "top" | "side" 
       </div>
     );
   }
-  if (r.state === "error" && !r.answer) return <Notice tone="bad" className="m-1">{r.error}</Notice>;
+  const fix = r.state === "error" && st.editing.value && p.lang === "sql" ? <FixButton error={r.error ?? ""} /> : null;
+  if (r.state === "error" && !r.answer) return <Notice tone="bad" className="m-1"><span>{r.error}{fix}</span></Notice>;
   const a = r.answer;
   if (!a) return <div className="m-auto"><Spinner /></div>;
   const recent = p.data ? "" : a.span?.recent;
@@ -383,7 +385,7 @@ function PanelBody({ p, docked = "" }: { p: Panel; docked?: "" | "top" | "side" 
   }
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {r.state === "error" ? <Notice tone="bad" className="mb-1">{r.error}</Notice> : null}
+      {r.state === "error" ? <Notice tone="bad" className="mb-1"><span>{r.error}{fix}</span></Notice> : null}
       {r.scriptError ? <Problem className="pb-1">{r.scriptError}</Problem> : null}
       <Compared p={p} a={a} r={r} />
       {a.cut ? <Note className="pt-1">結果が多いため一部のみ</Note> : null}
