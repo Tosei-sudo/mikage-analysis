@@ -42,17 +42,21 @@ function baseSql(r: Resolver): string {
   const who = has(r, OBS, "recordedBy") ? o("recordedBy") : "NULL";
   const team = r.has(USERS) && has(r, USERS, "team") && has(r, OBS, "recordedBy");
   const u = (role: string) => `u.${q(r.col(USERS, role))}`;
+  const named = (role: string) => `SELECT ${u(role)} AS name, NULLIF(${u("team")}, '') AS team FROM ${r.table(USERS)} u`;
+  // 記録の分類: 種別が今の分類ならその分類、でなければ分類 ID の分類（MIKAGE と同じ）。kin は分類と、その下のどれかに記録のある道筋
   return `WITH cls AS (
   SELECT ${t("path")} AS path, ${byId ? t("id") : "NULL"} AS id FROM ${r.table(TAXONOMY)} t WHERE ${t("path")} <> '#諸元項目'
 ), seen AS (
   SELECT ${o("kind")} AS kind, ${byId ? o("classId") : "NULL"} AS id, ${o("activity")} AS act, ${who} AS who, COUNT(*) AS n, MAX(${at}) AS last
   FROM ${r.table(OBS)} o${deleted} GROUP BY 1, 2, 3, 4
-), used AS (
-  -- 記録の分類: 種別が今の分類ならその分類、でなければ分類 ID の分類（MIKAGE と同じ）
-  SELECT CASE WHEN s.kind IN (SELECT path FROM cls) THEN s.kind ELSE COALESCE((SELECT c.path FROM cls c WHERE c.id = s.id), s.kind) END AS path,
-    s.act, s.who, s.n, s.last${team ? `,
-    COALESCE((SELECT NULLIF(${u("team")}, '') FROM ${r.table(USERS)} u WHERE ${u("user")} = s.who${has(r, USERS, "recorder") ? ` OR ${u("recorder")} = s.who` : ""} LIMIT 1), 'チームなし') AS team` : ""}
-  FROM seen s
+)${team ? `, member AS (
+  SELECT name, MIN(team) AS team FROM (${named("user")}${has(r, USERS, "recorder") ? ` UNION ALL ${named("recorder")}` : ""}) m GROUP BY 1
+)` : ""}, used AS (
+  SELECT COALESCE(k.path, i.path, s.kind) AS path, s.act, s.who, SUM(s.n) AS n, MAX(s.last) AS last${team ? ", COALESCE(m.team, 'チームなし') AS team" : ""}
+  FROM seen s LEFT JOIN (SELECT DISTINCT path FROM cls) k ON k.path = s.kind
+  LEFT JOIN (SELECT id, MIN(path) AS path FROM cls GROUP BY 1) i ON i.id = s.id${team ? " LEFT JOIN member m ON m.name = s.who" : ""} GROUP BY 1, 2, 3
+), kin AS (
+  SELECT c.path, k.path AS below FROM (SELECT DISTINCT path FROM cls) c JOIN (SELECT DISTINCT path FROM used) k ON k.path = c.path OR INSTR(k.path, c.path || ' > ') = 1
 )`;
 }
 
@@ -67,10 +71,9 @@ export const TAXONOMY_TEMPLATES: Template[] = [
       const [path, id] = [r.col(TAXONOMY, "path"), r.col(TAXONOMY, "id")];
       const made = r.hasCol(TAXONOMY, "CREATED_DATE");
       const by = r.hasCol(TAXONOMY, "CREATED_USER");
-      const people = `COUNT(DISTINCT u.who) AS "人"${team ? `, COUNT(DISTINCT u.team) AS "チーム数", REPLACE(GROUP_CONCAT(DISTINCT u.team), ',', '、') AS "使うチーム"` : ""}`;
+      const people = `COUNT(DISTINCT u.who) AS "人"${team ? `, COUNT(DISTINCT u.team) AS "チーム数", REPLACE(GROUP_CONCAT(DISTINCT u.team ORDER BY u.team), ',', '、') AS "使うチーム"` : ""}`;
       const shown = team ? `"人", "チーム数", "使うチーム"` : `"人"`;
-      const under = (col: string, top: string) => `(${col} = ${top} OR INSTR(${col}, ${top} || ' > ') = 1)`;
-      const kinds = `${base}, total AS (SELECT c.path, SUM(u.n) AS n, MAX(u.last) AS last FROM cls c LEFT JOIN used u ON ${under("u.path", "c.path")} GROUP BY 1)`;
+      const kinds = `${base}, total AS (SELECT k.path, SUM(u.n) AS n FROM kin k JOIN used u ON u.path = k.below GROUP BY 1)`;
       const word = `TRIM(CASE WHEN INSTR(REPLACE(j.value, '：', ':'), ':') > 0 THEN SUBSTR(j.value, INSTR(REPLACE(j.value, '：', ':'), ':') + 1) ELSE j.value END)`;
       const list = `t.${q(r.col(TAXONOMY, "activities"))}`;
       const clean = ["'\"', ''", "'\\', ''", "'、', ','", "CHAR(10), ','", "CHAR(13), ','"].reduce((x, y) => `REPLACE(${x}, ${y})`, list);
@@ -78,19 +81,18 @@ export const TAXONOMY_TEMPLATES: Template[] = [
         {
           name: cls, lang: "sql", key: "分類", time: "-",
           text: `${base}, sum AS (
-  SELECT c.path, SUM(u.n) AS n, MAX(u.last) AS last, ${people}
-  FROM cls c LEFT JOIN used u ON ${under("u.path", "c.path")} GROUP BY 1
+  SELECT k.path, SUM(u.n) AS n, MAX(u.last) AS last, ${people} FROM kin k JOIN used u ON u.path = k.below GROUP BY 1
 )
 SELECT t.${q(path)}, ${has(r, TAXONOMY, "id") ? `t.${q(id)}, ` : ""}t.${q(path)} AS "分類", ${topOf(`t.${q(path)}`)} AS "大分類",
   ${useSql("s.n", "s.last", made ? `t."CREATED_DATE"` : "")} AS "使われ方",
   COALESCE(s.n, 0) AS "件数", SUBSTR(s.last, 1, 10) AS "最後の記録", ${shown},
   (SELECT COUNT(*) FROM cls b WHERE INSTR(b.path, t.${q(path)} || ' > ') = 1) AS "下の分類"${made ? `, t."CREATED_DATE" AS "追加した日"` : ""}${by ? `, t."CREATED_USER" AS "追加した人"` : ""}
-FROM ${r.table(TAXONOMY)} t JOIN sum s ON s.path = t.${q(path)}`,
+FROM ${r.table(TAXONOMY)} t LEFT JOIN sum s ON s.path = t.${q(path)} WHERE t.${q(path)} <> '#諸元項目'`,
         },
         {
           name: alike, lang: "sql", key: "", time: "-",
           text: `${kinds}, name AS (
-  SELECT t.path, ${topOf("t.path")} AS top, TRIM(${leafOf("t.path")}) AS leaf, COALESCE(t.n, 0) AS n FROM total t
+  SELECT t.path, ${topOf("t.path")} AS top, TRIM(${leafOf("t.path")}) AS leaf, COALESCE(n.n, 0) AS n FROM cls t LEFT JOIN total n ON n.path = t.path
 ), pair AS (
   SELECT a.path AS a, b.path AS b, a.top, b.top AS top2, a.n AS an, b.n AS bn, NAME_SIMILAR(a.leaf, b.leaf) AS alike
   FROM name a JOIN name b ON a.path < b.path AND (a.top = b.top OR a.leaf = b.leaf)
