@@ -63,7 +63,7 @@ function baseSql(r: Resolver): string {
 export const TAXONOMY_TEMPLATES: Template[] = [
   {
     id: "taxonomyReview", title: "分類体系と活動の棚卸し", needs: [TAXONOMY, OBS], uses: [USERS],
-    description: "分類と活動の使用件数・最後に記録した日・使っている人とチーム、似た名前の組、手入力の活動を一覧に。使っていないもの・重なっているものを見つけて、統合するか残すかを決める",
+    description: "分類と活動の使用件数・最後に記録した日・使っている人とチーム、似た名前の組、手入力の活動を一覧に。使っていない分類や重なっている分類を見つけて、統合するか残すかを決める",
     make: (r) => {
       const [cls, act, alike, actAlike, obs] = ["分類", "活動一覧", "似た分類", "似た活動", "観測記録"];
       const base = baseSql(r);
