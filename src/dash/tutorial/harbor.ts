@@ -1,7 +1,9 @@
 // コース 1〜4 の練習用のデータ（harbor-sql.ts）で、手順ごとのパネルとダッシュボードを作る。
 import { blankPanel, createPractice, putPanel } from "../state";
 import { DEFAULT_SIZE, builtPanel, type BuildSpec, type DataDef, type Panel, type PanelKind } from "../model";
+import type { NoteChart } from "../../notes/note";
 import { presetRange } from "../selector";
+import type { ChartKind } from "../../ui/sql/chart-model";
 import { harborSql } from "./harbor-sql";
 
 export const HARBOR = "港の観測記録";
@@ -13,7 +15,8 @@ export function dayAgo(n: number): string {
   return new Date(Date.UTC(y, m - 1, d - n)).toISOString().slice(0, 10);
 }
 
-export const harborData = (): DataDef => ({ name: HARBOR, lang: "sql", text: harborSql(dayAgo(0)), key: "記録番号", time: "撮像日時" });
+/** place: 位置の列（経度・緯度）も。 */
+export const harborData = (place = false): DataDef => ({ name: HARBOR, lang: "sql", text: harborSql(dayAgo(0), place), key: "記録番号", time: "撮像日時" });
 
 const EMPTY: BuildSpec = { group: "", time: "", measure: "count", of: "", split: "" };
 
@@ -36,6 +39,8 @@ function set(id: string, kind: PanelKind, title: string, [x, y, w, h]: number[],
   };
 }
 
+const shape = (x: string, kind: ChartKind): NoteChart => ({ kind, x, ys: ["件数"], color: "" });
+
 /** 完成した「港の様子」（コース 1 の見本・コース 2 のはじめ）。 */
 export const SAMPLE = (): Panel[] => [
   set("count", "number", "記録の数", [0, 0, 3, 5], {}),
@@ -45,9 +50,23 @@ export const SAMPLE = (): Panel[] => [
 ];
 
 /** 練習用のダッシュボードを出す（パネルは項目と値から）。 */
-export function practice(panels: Panel[], title: string, edit: boolean): void {
-  createPractice(panels.map(builtPanel), [harborData()], { title }, edit);
+export function practice(panels: Panel[], title: string, edit: boolean, place = false): void {
+  createPractice(panels.map(builtPanel), [harborData(place)], { title }, edit);
 }
 
 /** 記録の一覧だけの画面（もとの記録を見る手順）。 */
 export const RECORDS = (): Panel[] => [set("records", "table", "港の観測記録の一覧", [0, 0, 12, 9], {})];
+
+/** コース 3 のはじめ: 港と船の種類の棒グラフだけ（この下に、地図と一覧を足していく）。 */
+export const SHIPS = (): Panel[] => [
+  set("ports", "chart", "港ごとの件数", [0, 0, 6, 4], { group: "港" }),
+  set("ships", "chart", "船の種類ごとの件数", [6, 0, 6, 4], { group: "船の種類" }),
+];
+
+/** コース 4 のはじめ: 中身は正しいのに、読みにくい画面（円・いらない色・題なし・大事な数が下）。 */
+export const POOR = (): Panel[] => [
+  set("ports", "chart", "グラフ 1", [0, 0, 6, 5], { group: "港" }, { chart: shape("港", "pie") }),
+  set("days", "chart", "グラフ 2", [6, 0, 6, 5], { group: "撮像日時", time: "day", split: "船の種類" }, { chart: shape("撮像日時", "bar") }),
+  set("ships", "chart", "グラフ 3", [0, 5, 8, 5], { group: "船の種類" }, { chart: shape("船の種類", "pie") }),
+  set("count", "number", "記録の数", [8, 5, 4, 5], {}),
+];

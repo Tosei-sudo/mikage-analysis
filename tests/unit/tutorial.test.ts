@@ -38,6 +38,17 @@ describe("練習用のデータ", () => {
       expect(ask(`SELECT "船の種類", COUNT(*) FROM 記録 WHERE "港" = '南港' AND "撮像日時" >= date('${today}', '-12 days') GROUP BY 1 ORDER BY 2 DESC LIMIT 1`, today)).toEqual([["タンカー", 42]]);
     }
   });
+
+  it("位置の列（コース 3）: 南港のタンカーは 46 件。増えた分のほとんどは、港から離れた沖の 1 か所に停泊している", () => {
+    const place = (sql: string) => db.run(`WITH 記録 AS (${harborSql("2026-12-26", true)}) ${sql}`, {}).rows;
+    // 位置の列を足しても、ほかの列は同じ
+    expect(place(`SELECT "記録番号", "撮像日時", "港", "船の種類", "活動", "全長" FROM 記録`)).toEqual(ask("SELECT * FROM 記録"));
+    const off = `"緯度" < 35.345`;
+    expect(place(`SELECT COUNT(*), SUM(${off}), SUM("活動" = '停泊') FROM 記録 WHERE "港" = '南港' AND "船の種類" = 'タンカー'`)).toEqual([[46, 40, 39]]);
+    // 沖にいるのは、増えた分のタンカーだけ
+    expect(place(`SELECT DISTINCT "港", "船の種類", date("撮像日時") >= '2026-12-14' FROM 記録 WHERE ${off}`)).toEqual([["南港", "タンカー", 1]]);
+    expect(place(`SELECT "活動" FROM 記録 WHERE "港" = '南港' AND "船の種類" = 'タンカー' GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1`)).toEqual([["停泊"]]);
+  });
 });
 
 describe("進み具合", () => {
