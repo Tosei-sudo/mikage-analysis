@@ -19,6 +19,8 @@ import {
 import * as st from "./state";
 import { CAL_PRESETS, newCalCols } from "./calendar";
 import { CalColsFields } from "./CalendarFields";
+import { ClockCheck } from "./ClockBar";
+import { usesTime } from "./clock-links";
 import { OverlayPresetSelect } from "./OverlayFields"; // MIKAGE の重ねるレイヤー
 import { AoiInsert } from "../ui/aoi/AoiField"; // IN_AOI を入れるボタン
 
@@ -219,6 +221,7 @@ export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>
                     {LINK_MODES.map(([k, label]) => <NativeSelectOption key={k} value={k}>ほかの選択で: {label}</NativeSelectOption>)}
                   </NativeSelect>
                 ) : null}
+                {usesTime(l.text) ? <ClockCheck p={{ kind: p.kind, text: l.text, clock: l.clock }} onChange={(clock) => edit(i, { clock })} /> : null}
                 <Button variant="outline" size="xs" disabled={Boolean(busy) || (!l.data && !l.text.trim())} onClick={() => void tryRun(l)}>試しに実行</Button>
               </FieldRow>
               {trial ? <Note className="pl-[5rem]">{trial.note}</Note> : null}

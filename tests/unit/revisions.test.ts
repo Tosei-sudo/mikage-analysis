@@ -56,6 +56,11 @@ describe("変更履歴の文", () => {
     expect(diff({ splash: "案内" }, { refresh: 5, height: "scroll", theme: "dark", period: "30d", use: "wall" })).toEqual([
       "はじめの期間を「直近 30 日」に", "自動更新を 5 分ごとに", "高さを「縦にスクロール」に", "明るさを「暗い」に", "開いたときの案内を削除", "使い方を「大画面」に"]);
     expect(diff({ period: "30d", refresh: 5 }, {})).toEqual(["期間の切り替えをなしに", "自動更新をなしに"]);
+    // ページの時刻（欄・パネルごとの連動・選んだ行で動かす・データの NOW()）
+    expect(diff({}, { clockBar: true, timebar: { step: "day", ms: 1000, cumulative: false } })).toEqual(["期間の再生を追加", "ページの時刻の欄を表示"]);
+    expect(diff({ clockBar: true }, {})).toEqual(["ページの時刻の欄を非表示"]);
+    expect(diff({ panels: [p] }, { panels: [{ ...p, clock: true, clockFrom: "ACQ_TIME" }] })).toEqual(["表「p」のページの時刻との連動・選んだ行でページの時刻を動かす設定を変更"]);
+    expect(diff({ data: [d("観測")] }, { data: [{ ...d("観測"), clock: true }] })).toEqual(["データ「観測」を変更"]);
   });
 
   it("長すぎる題・多すぎる変更は縮める（表は 2000 文字まで）", () => {

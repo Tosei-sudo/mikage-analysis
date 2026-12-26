@@ -13,7 +13,7 @@ const SECONDS: Record<string, number> = {
   "templates-book.test.ts": 28, "restart.test.ts": 27, "clock.test.ts": 27, "plan-views.test.ts": 24, "inputs-reselect.test.ts": 22,
   "map-aoi.test.ts": 18, "dash-shared.test.ts": 18, "inputs-plan-files.test.ts": 17, "dash-together.test.ts": 14, "moving.test.ts": 13,
   "advanced.test.ts": 12, "feed.test.ts": 12, "in-aoi.test.ts": 11, "etl.test.ts": 11, "map-labels.test.ts": 11, "dash-review.test.ts": 11,
-  "direct-zone.test.ts": 10, "classification.test.ts": 10, "parts.test.ts": 15, "tutorial.test.ts": 55,
+  "page-clock.test.ts": 12, "direct-zone.test.ts": 10, "classification.test.ts": 10, "parts.test.ts": 15, "tutorial.test.ts": 55,
 };
 const REST = 6;
 

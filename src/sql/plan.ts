@@ -23,8 +23,8 @@
 // 直すときは MIKAGE の core/analysis_condition.py・analysis_tree.py・analysis_plan.py も同じに（あちらに NOW() の関数はない）
 import { aoiBoxes, aoiMark, aoiWords, checkAoi, kmOf, located, mergeBoxes } from "./aoi";
 import * as cache from "./cache";
-import { NUMBER, type Node, columnsOf, each, mapOperands, operands, simplify, treeSql } from "./condition";
-import { AnalysisError, Column, Database, RESULT_LIMIT, type Result, checkSingle, plain, sqlMessage, sqlite, withAuthorizer, readingOnly } from "./engine";
+import { type Clock, NUMBER, type Node, columnsOf, each, mapOperands, operands, simplify, treeSql } from "./condition";
+import { AnalysisError, Column, Database, RESULT_LIMIT, type Result, asOf, checkSingle, plain, sqlMessage, sqlite, withAuthorizer, readingOnly } from "./engine";
 import { CHUNK, Client, EsriFailure, LayerInfo, type ReadOptions, Table, esriColumns, ownCondition, readEsri, shapeColumn } from "./esri-read";
 import { type Marking, rowLevelColumns, rowSays } from "../core/classification";
 import { type Limit, sift, tableOver, under } from "../core/limit";
@@ -589,8 +589,8 @@ export interface PrepareOptions {
   /** 結合がなくても件数を聞く（「読み込み計画」・要求の数の見込み）。 */
   countAll?: boolean;
   cacheMinutes?: number;
-  /** NOW()・date('now', …) を今の時刻で計算してよいか（読んだ表を持っておき、あとで問い直すなら false）。 */
-  clock?: boolean;
+  /** NOW()・date('now', …) を今の時刻（数ならその時刻）で計算してよいか（読んだ表を持っておき、あとで問い直すなら false）。 */
+  clock?: Clock;
   /** 件数を聞く前に、送る条件（pushed）を足す（ダッシュボード: 期間・直近 90 日。sql/narrow.ts）。 */
   narrow?: (plan: Plan | null, reads: TableRead[]) => void;
   /** 表ごとに、SQL に出なくても読む列（1 件ごとの機密区分と情報の種類）。 */
@@ -897,6 +897,8 @@ export interface ReadTablesOptions {
   cacheMinutes?: number;
   /** 表示の上限（ダッシュボード）。超える行は、読んですぐ除く（副問い合わせの答え・結合キーの値にも使わない）。 */
   over?: Limit | null;
+  /** 副問い合わせの中の「今」（ms。なしは実際の時刻）。 */
+  now?: number | null;
 }
 
 /** 副問い合わせの答えを先に求めるのに待つ時間（ミリ秒）。過ぎれば、その答えでは絞らない。 */
@@ -908,7 +910,7 @@ class Early {
   private tables = new Map<string, { columns: Column[]; rows: unknown[][] }>();
   private stale = new Set<string>();
   private answers = new Map<number, unknown[] | null>();
-  constructor(private reading: Reading, private over: Limit | null) {
+  constructor(private reading: Reading, private over: Limit | null, private now: number | null) {
     for (const r of reading.tables) this.set(r.table.name, { columns: r.columns, rows: [] });
   }
 
@@ -930,7 +932,7 @@ class Early {
         if (this.stale.delete(name)) this.db.add(name, this.tables.get(name)!.columns, this.tables.get(name)!.rows);
       }
       const end = performance.now() + PATIENCE;
-      const { rows, cut } = under(this.over, () => this.db!.run(ask.sql, values, () => performance.now() > end));
+      const { rows, cut } = asOf(this.now, () => under(this.over, () => this.db!.run(ask.sql, values, () => performance.now() > end)));
       if (!cut) got = rows.map((r) => r[0]);
     } catch {
       got = null; // SQL の誤りは、最後に本物の SQL が言う
@@ -1036,7 +1038,7 @@ export async function readTables(client: Client, reading: Reading, opt: ReadTabl
   const logs = new Map<TableRead, Log[]>();
   const steps = reading.tables.length + 1;
   const { plan } = reading;
-  const early = new Early(reading, opt.over ?? null);
+  const early = new Early(reading, opt.over ?? null, opt.now ?? null);
   const begin = (t: Table) => {
     if (opt.cancelled?.()) throw new AnalysisError("取消");
     opt.progress?.((100 * out.size) / steps, t);

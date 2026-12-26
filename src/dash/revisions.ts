@@ -48,6 +48,7 @@ export const nameOf = (p: Panel): string => (p.title.trim() ? `${KIND_LABEL[p.ki
 const ASPECT: Partial<Record<keyof Panel, string>> = {
   lang: "問い", text: "問い", data: "問い", build: "問い", body: "中身", script: "式", rules: "色のルール", look: "見た目", layers: "重ねるレイヤー",
   pick: "押したときの動き", drill: "押したときの動き", through: "押したときの動き", link: "ほかの選択への反応", compare: "前の期間との比較", tick: "更新の間隔",
+  clock: "ページの時刻との連動", clockFrom: "選んだ行でページの時刻を動かす設定",
   note: "説明", empty: "行がないときの文字", cross: "集計の決め方", facet: "分けて並べる欄",
 };
 /** パネルの置き方（ほかは中身）。 */
@@ -112,7 +113,7 @@ function definedChanges(what: "データ" | "指標", before: Defined[] = [], af
 }
 
 /** 構成の項目のうち、下で自分の文にするもの（ほかの項目が違えば「設定を変更」）。 */
-const TOLD = new Set<string>(["format", "version", "panels", "data", "links", "params", "refresh", "height", "size", "look", "theme", "splash", "period", "bookmarks", "metrics", "alerts", "timebar", "use", "webMaps", "sky", "level", "cap"]);
+const TOLD = new Set<string>(["format", "version", "panels", "data", "links", "params", "refresh", "height", "size", "look", "theme", "splash", "period", "bookmarks", "metrics", "alerts", "timebar", "clockBar", "use", "webMaps", "sky", "level", "cap"]);
 
 /** 同じ書き方にそろえる（表から読んだものと、編集中のもの）。 */
 export const even = (l: Layout): Layout => layoutValue(parseLayout(JSON.parse(JSON.stringify(l))));
@@ -138,7 +139,8 @@ export function describeChanges(before: Version | null, after: Version, quiet: Q
   out.push(...listChanges("条件の組", a.bookmarks, b.bookmarks), ...definedChanges("指標", a.metrics, b.metrics));
   put("alerts", "知らせを変更");
   put("period", b.period ? `はじめの期間を「${periodLabel(b.period)}」に` : "期間の切り替えをなしに");
-  put("timebar", a.timebar && b.timebar ? "時刻の帯を変更" : b.timebar ? "時刻の帯を追加" : "時刻の帯を削除");
+  put("timebar", a.timebar && b.timebar ? "期間の再生を変更" : b.timebar ? "期間の再生を追加" : "期間の再生を削除");
+  put("clockBar", b.clockBar ? "ページの時刻の欄を表示" : "ページの時刻の欄を非表示");
   put("refresh", b.refresh ? `自動更新を ${b.refresh} 分ごとに` : "自動更新をなしに");
   put("height", `高さを「${labelIn(HEIGHT_MODES, b.height)}」に`);
   put("size", "画面の大きさを変更");

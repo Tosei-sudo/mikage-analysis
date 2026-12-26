@@ -15,6 +15,7 @@ import { shortText } from "../../orbit/delivery-trial";
 import { type AreaNext, type NextShot as Shot, WAIT_CLASSES, WAIT_COLORS, nextShots, planOptsOf, rowLabel, targetOfRow, waitClassOf, waitOf, waitText } from "../plan-views";
 import { polygonWkt, setViewLayer, viewSpec } from "../view-layers";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
+import { useChosenTime } from "../ClockBar";
 import { PlanBusy, PlanOptsFields, usePlan, usePlanInputs } from "./plan-common";
 
 /** 一度に計算する地域の上限（多ければ選んで絞る）。 */
@@ -82,6 +83,10 @@ export function NextShot({ p, r, scope, column, opts, wall }: ViewProps) {
   }, [wall]);
 
   const next = useMemo(() => (run ? nextShots(run.result.opportunities, run.sats, run.targets.length, run.start, o.cloudMax) : []), [run, o.cloudMax]);
+  // 選んだ地域の、次に撮れる回
+  const soonest = chosen === null ? undefined : next.find((x) => x.target === chosen);
+  const shot = soonest ? [by === "sar" ? null : soonest.optical, by === "optical" ? null : soonest.sar].filter((x) => x !== null).sort((x, y) => x.time - y.time)[0] : undefined;
+  useChosenTime(p, shot?.time ?? null, soonest && shot ? `${run!.targets[soonest.target].label}・${shot.satellite}` : "");
   const sorted = useMemo(() => {
     const at = run?.start ?? 0;
     const w = (x: AreaNext) => waitOf(x, by, at) ?? Number.POSITIVE_INFINITY;

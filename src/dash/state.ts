@@ -33,6 +33,9 @@ import { type Member, canSave, sharedWithMe } from "./sharing";
 import { type Publishing, backToPublished, homeId, isAsked, newDraft, viaDraft } from "./review";
 import { isObsData } from "./obs";
 import type { KeptQuery } from "../sql/plan";
+import { asOf } from "../sql/engine";
+import { clockValue, dataFollows, followsClock, usesNow } from "./clock-links";
+import { clockAt, goLive } from "./page-clock";
 import { isEmpty, selectorFromText, selectorKey, rangeOf, selectorLabel, selectorText, selectorValues, selectorWhere, selectorWithin, selectorZone } from "./selector";
 import { isPeriod, periodLabel, periodRange, periodWhere } from "./period";
 import { CAL_PRESETS, type PresetMade, newCalendar, presetOf, presetText } from "./calendar";
@@ -522,9 +525,12 @@ function using(l: Layout, test: (text: string) => boolean): Panel[] {
  * 問うときに読み終えるのを待つ）。
  */
 export function cloudsRead(): void {
-  const ids = using(layout.peek(), usesClouds).filter((p) => p.data).map((p) => p.id);
+  const all = using(layout.peek(), usesClouds);
+  const ids = all.filter((p) => p.data).map((p) => p.id);
   for (const id of ids) full.delete(id);
   if (ids.length) relink(ids);
+  // 自分の問い: ページの時刻が動いて、まだ読んでいない時刻だったもの（はじめの問いは、読み終えるのを待って答える）
+  for (const p of all) if (!p.data && kept.has(p.id)) void tick(p.id);
 }
 
 /** 今のダッシュボードの天気アイコンの段（CLOUD_ICON と、段の文字の代わりの絵）。 */
@@ -629,14 +635,19 @@ export function panelText(p: Panel): string {
   return p.lang === "sql" ? expandMetrics(text, metricsFor(layout.peek().metrics ?? [], p.data)) : text;
 }
 
+/** パネルの計算の「今」（ページの時刻に連動していて、今に追従でないとき。ほかは null: 実際の時刻）。 */
+const clockOf = (p: Panel): number | null => (followsClock(p) ? clockAt() : null);
+
 async function runOne(p: Panel, force: boolean): Promise<void> {
   const mine = epoch;
+  const at = clockOf(p);
   let r: PanelResult;
   let held: KeptQuery | null = null;
   try {
-    // 更新の間隔のある SQL のパネル: 読んだ表を持っておき、あとはサーバーへ聞かずに計算し直す
-    const keep = p.tick && p.lang === "sql" ? (k: KeptQuery) => { held = k; } : undefined;
-    let a = await sql.query(p.lang, panelText(p), values.peek(), { force, cancelled: () => mine !== epoch, shape: wantsShapeFor(p.kind, p.text), keep, want: directWant(wholePanels.has(p.id)) });
+    // 更新の間隔のある SQL のパネルと、ページの時刻に連動するパネル: 読んだ表を持っておき、あとはサーバーへ聞かずに計算し直す
+    // （NOW() で行を絞る問いは、表を全部読むことになるので、連動だけなら時刻が変わるたびに聞く）
+    const keep = (p.tick || (followsClock(p) && !usesNow(p.text))) && p.lang === "sql" ? (k: KeptQuery) => { held = k; } : undefined;
+    let a = await sql.query(p.lang, panelText(p), values.peek(), { force, cancelled: () => mine !== epoch, shape: wantsShapeFor(p.kind, p.text), keep, want: directWant(wholePanels.has(p.id)), now: at });
     let scriptError = "";
     if (p.script.trim()) {
       try {
@@ -669,6 +680,8 @@ async function runOne(p: Panel, force: boolean): Promise<void> {
   }
   setKept(p.id, k);
   setResult(p.id, r);
+  // 問うている間にページの時刻が動いた
+  if (k && clockOf(p) !== at) void tick(p.id);
 }
 
 // ---- 共通の条件・押して絞り込み ---------------------------------------------------------------------
@@ -833,6 +846,7 @@ function resetData(): void {
     dataResults.value = {};
     selections.value = [];
     aoiSet.value = null;
+    goLive();
   });
 }
 
@@ -944,7 +958,7 @@ export function loadData(names: string[], force = false, quiet = false): void {
         if (!d.text.trim()) throw new Error("問いなし");
         const own = Object.fromEntries(parameters(d.text).map((n) => [n, values.peek()[n] ?? ""]));
         let seen = "";
-        const a = await sql.query(d.lang, d.text, own, { force, cancelled: () => stale(d.name), shape: wantsShapeFor("data", d.text), stamps: (x) => { seen = x; }, ...(want ? { want } : {}) });
+        const a = await sql.query(d.lang, d.text, own, { force, cancelled: () => stale(d.name), shape: wantsShapeFor("data", d.text), stamps: (x) => { seen = x; }, ...(want ? { want } : {}), now: dataFollows(d) ? clockAt() : null });
         if (stale(d.name)) continue;
         stamps.set(d.name, seen);
         asked();
@@ -1015,7 +1029,7 @@ function fullAnswer(p: Panel, vals: Record<string, string>): sql.Answer {
   const periodConds = periodFor(p);
   const span = JSON.stringify(store.names().map((n) => periodConds(n)));
   const text = panelText(p);
-  const sig = `${store.version}|${text}|${JSON.stringify(vals)}|${span}|${usesAoi(text) ? aoiVersion() : ""}`;
+  const sig = `${store.version}|${text}|${JSON.stringify(vals)}|${span}|${usesAoi(text) ? aoiVersion() : ""}|${clockOf(p) ?? ""}`;
   const had = full.get(p.id);
   if (had?.sig === sig) return had.answer;
   // データをそのまま出すパネル（AI 結果・地図など）が並ぶとき、同じ行をパネルの数だけ持たない（時刻で変わる式のない問いだけ）
@@ -1067,7 +1081,8 @@ export function linkConds(p: Panel): (n: string) => string[] {
 }
 
 /** データのパネルの今の答え（ほかの選択で絞る・強調する）。 */
-function linkedResult(p: Panel): PanelResult {
+const linkedResult = (p: Panel): PanelResult => asOf(clockOf(p), () => linkedNow(p));
+function linkedNow(p: Panel): PanelResult {
   const d = layout.peek().data.find((x) => x.name === p.data);
   if (!d) return { state: "error", error: `データ「${p.data}」なし（「データ…」で追加）` };
   const dr = dataResults.peek()[p.data];
@@ -1280,6 +1295,39 @@ export function setLink(id: string, link: LinkMode): void {
   if (editing.peek()) change({ ...l, panels });
   else layout.value = { ...l, panels };
   relink([id]);
+}
+
+/** ページの時刻への連動を付ける・外す（地図に重ねたレイヤーも。見ているときは保存しない一時の変更）。問い直すのは clock-state.ts。 */
+export function setClock(id: string, on: boolean): void {
+  const l = layout.peek();
+  const p = panelById(id);
+  if (!p) return;
+  const clock = clockValue(p, on);
+  const put = <T extends { clock?: boolean }>(x: T): T => { const { clock: _was, ...rest } = x; return (clock === undefined ? rest : { ...rest, clock }) as T; };
+  const [host, layer] = id.split(LAYER_SEP);
+  const panels = l.panels.map((x) => (x.id === id ? put(x) : layer && x.id === host ? { ...x, layers: (x.layers ?? []).map((y) => (y.id === layer ? put(y) : y)) } : x));
+  if (editing.peek()) change({ ...l, panels });
+  else layout.value = { ...l, panels };
+}
+
+/** 選んだ行の日時へページの時刻を動かすか（column は日時の列。"" は動かさない。見ているときは保存しない一時の変更）。 */
+export function setClockFrom(id: string, column: string): void {
+  const l = layout.peek();
+  const panels = l.panels.map((x) => {
+    if (x.id !== id) return x;
+    const { clockFrom: _was, ...rest } = x;
+    return column ? { ...rest, clockFrom: column } : rest;
+  });
+  if (editing.peek()) change({ ...l, panels });
+  else layout.value = { ...l, panels };
+}
+
+/** ページの時刻の欄を出す・出さない（見ているときは保存しない一時の変更）。 */
+export function setClockBar(on: boolean): void {
+  const { clockBar: _was, ...rest } = layout.peek();
+  const next: Layout = on ? { ...rest, clockBar: true } : rest;
+  if (editing.peek()) change(next);
+  else layout.value = next;
 }
 
 /** クロス集計表の見せ方（値・行の % …）を変える（見ているときは保存しない一時の変更）。 */
@@ -2761,8 +2809,11 @@ function dropKept(): void {
 
 const sameSet = (a?: Set<number>, b?: Set<number>) => a === b || (Boolean(a) && Boolean(b) && a!.size === b!.size && [...a!].every((x) => b!.has(x)));
 
-/** 計算し直している途中のパネル（重ねて計算しない）。 */
-const ticking = new Set<string>();
+/** 計算し直している途中のパネル（重ねて計算しない。途中でページの時刻が動いたら、終わってからもう一度）。 */
+const ticking = new Map<string, number | null>();
+const tickAgain = new Set<string>();
+/** 読んだ表を持っているパネル（サーバーへ聞かずに計算し直せる）か。 */
+export const recounts = (p: Panel): boolean => Boolean(p.data) || kept.has(p.id);
 
 /**
  * パネル（地図に重ねたレイヤーも）を、ページの中で計算し直す（更新の間隔。サーバーへは聞かない）。
@@ -2771,8 +2822,9 @@ const ticking = new Set<string>();
 export async function tick(id: string): Promise<void> {
   const p = panelById(id);
   const r = results.peek()[id];
+  if (p && ticking.has(id) && ticking.get(id) !== clockOf(p)) tickAgain.add(id);
   if (ticking.has(id) || !p || !r?.answer || r.state !== "done") return;
-  ticking.add(id);
+  ticking.set(id, clockOf(p));
   const mine = epoch;
   try {
     let next: PanelResult;
@@ -2789,7 +2841,10 @@ export async function tick(id: string): Promise<void> {
     } else {
       const k = kept.get(id);
       if (!k) return;
-      const t = k.run();
+      const misses = cloudMisses();
+      const t = asOf(clockOf(p), () => k.run());
+      // 雲量の予報を読んでいる: 前の答えのまま（読めたら cloudsRead で計算し直す）
+      if (cloudMisses() !== misses) return;
       let a: sql.Answer = { columns: t.columns, rows: t.rows, cut: t.cut, at: r.answer.at };
       if (p.script.trim()) {
         try {
@@ -2811,6 +2866,7 @@ export async function tick(id: string): Promise<void> {
     /* 計算し直せなかった: 前の答えのまま（次の間隔でまた） */
   } finally {
     ticking.delete(id);
+    if (tickAgain.delete(id)) void tick(id);
   }
 }
 

@@ -9,7 +9,7 @@
 // - 結合キー（この列の値は、あの列の値のどれか）でつながる列には、相手の列だけの条件も同じに効く（infer）
 // - 外の列を使わない副問い合わせは、その表を読んだ時点で、先に答えを求めておける（Ask。plan.ts がキー・比べる値に使う）
 // 読み解けない SELECT があれば、そこに名前の出る表・WITH は「どんな行も要る」とする（stray）。
-import { type Node, Parser, ParseError, closes, columnsOf, constantOf, each, flat, has, nullRejected, opened, opens, operands, parts, settle, sqliteOperand, tokText, treeSql } from "./condition";
+import { type Clock, type Node, Parser, ParseError, closes, columnsOf, constantOf, each, flat, has, nullRejected, opened, opens, operands, parts, settle, sqliteOperand, tokText, treeSql } from "./condition";
 import type { Column } from "./engine";
 import { Tok, fold, is, tokName, tokens } from "./text";
 
@@ -622,7 +622,7 @@ class Flow {
   private busy = new Set<Core>();
   asks: { sql: string; text: string; sources: Source[]; kind: Ask["kind"] }[] = [];
 
-  constructor(toks: Tok[], readonly known: Known, readonly values: Record<string, unknown>, readonly clock: boolean) {
+  constructor(toks: Tok[], readonly known: Known, readonly values: Record<string, unknown>, readonly clock: Clock) {
     this.reader = new Reader(toks, known);
     let end = toks.length;
     if (end && is(toks[end - 1], "punct", ";")) end--;
@@ -1479,7 +1479,7 @@ function swap(tree: Node, f: (c: Node) => Node | null): Node | null {
  * SQL のうちサーバーでできること。tables（fold した名前 → [名前, fold した列名か null]）を使う SELECT でなければ null。
  * clock: NOW()・date('now', …) を今の時刻で計算してよいか。
  */
-export function planOf(sql: string, values: Record<string, unknown> = {}, tables: Known = new Map(), clock = true): Plan | null {
+export function planOf(sql: string, values: Record<string, unknown> = {}, tables: Known = new Map(), clock: Clock = true): Plan | null {
   const toks = tokens(sql);
   if (!toks?.length) return null;
   const flow = new Flow(toks, tables, values, clock);

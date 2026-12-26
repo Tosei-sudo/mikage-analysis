@@ -104,7 +104,7 @@ export function TimeBar() {
   };
   const shown = at >= 0 ? steps[at] : null;
   return (
-    <div className="dashTime flex flex-wrap items-center gap-x-2 gap-y-1 border-b bg-muted/40 px-4 py-1.5 text-xs" role="group" aria-label="時刻の帯">
+    <div className="dashTime flex flex-wrap items-center gap-x-2 gap-y-1 border-b bg-muted/40 px-4 py-1.5 text-xs" role="group" aria-label="期間の再生">
       <span className="font-semibold text-muted-foreground">時刻</span>
       <Button variant="ghost" size="icon-xs" aria-label="はじめのこまへ" title="はじめへ" onClick={() => { setPlaying(false); st.setPeriod(stepPeriod(steps, 0, cum)); }}><SkipBackIcon /></Button>
       {playing
