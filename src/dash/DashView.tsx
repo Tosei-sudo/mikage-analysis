@@ -85,6 +85,8 @@ import { SharedMark, SharedNotice, SharedPickDialog, sharedOn } from "./SharedPa
 import * as ss from "./shared-state";
 import { opened as factorsOpen } from "./factors-state";
 import { later } from "../ui/later";
+import { GraduationCapIcon } from "lucide-react"; // チュートリアル
+import { coursesOpen, guiding } from "./tutorial/open";
 
 // ---- はじめて出すときに読むもの（src/ui/later.tsx） ------------------------------------------------------
 
@@ -109,6 +111,7 @@ const AmidaBody = later(() => import("./AmidaPanel").then((m) => m.AmidaBody));
 const SharedPage = later(() => import("./SharedPage").then((m) => m.SharedPage));
 const ImpactView = later(() => import("./ImpactView").then((m) => m.ImpactView));
 const LookPane = later(() => import("./LookPane").then((m) => m.LookPane));
+const GuidePane = later(() => import("./tutorial/GuidePane").then((m) => m.GuidePane));
 // 窓
 const PanelEditor = later(() => import("./Editor").then((m) => m.PanelEditor), () => st.editorPanel.value);
 const SettingsDialog = later(() => import("./Editor").then((m) => m.SettingsDialog), () => st.settingsOpen.value);
@@ -122,6 +125,7 @@ const MetricsDialog = later(() => import("./AdvancedDialogs").then((m) => m.Metr
 const AlertsDialog = later(() => import("./AdvancedDialogs").then((m) => m.AlertsDialog), () => alertsOpen.value);
 const ProposeDialog = later(() => import("./ProposeDialog").then((m) => m.ProposeDialog), () => proposeOpen.value);
 const ReportDialog = later(() => import("./ReportDialog").then((m) => m.ReportDialog), () => reportOpen.value);
+const CoursesDialog = later(() => import("./tutorial/CoursesDialog").then((m) => m.CoursesDialog), () => coursesOpen.value);
 
 /** 入力の部品のアイコン（なければ鉛筆。1 行 1 部品）。 */
 const INPUT_ICONS: Record<string, ReactNode> = {
@@ -190,6 +194,7 @@ function List() {
         <Button variant="outline" size="sm" onClick={() => void st.loadList()} disabled={st.listBusy.value}><RefreshCwIcon className={cn(st.listBusy.value && "animate-spin")} />一覧を更新</Button>
         {ss.available.value ? <Button id="dashShared" variant="outline" size="sm" onClick={() => void ss.openPage()} title="「撮像率」などの、全ダッシュボードで 1 つの定義"><SigmaIcon />共通の指標</Button> : null}
         {l && !l.readOnly && l.ready ? <Button id="dashImpact" variant="outline" size="sm" title="表・列・共通の指標を変える前に、影響を受けるダッシュボードを調べる。今すでに動かないものも" onClick={() => void openImpact()}><WaypointsIcon />影響範囲</Button> : null}
+        <Button id="dashTutorial" variant="outline" size="sm" title="練習用のデータで、実際に作りながら学ぶ" onClick={() => { coursesOpen.value = true; }}><GraduationCapIcon />チュートリアル</Button>
         {l && !l.readOnly && l.ready ? <Button id="dashTemplates" variant="outline" size="sm" onClick={() => { st.templatesOpen.value = true; }}><LayoutTemplateIcon />テンプレートから</Button> : null}
         {l && !l.readOnly && l.ready ? <Button id="dashNew" size="sm" onClick={() => st.create()}><PlusIcon />新しいダッシュボード</Button> : null}
       </Bar>
@@ -199,6 +204,16 @@ function List() {
       {l?.note ? <Notice tone="warn">{l.note}</Notice> : null}
       {l?.readOnly && l.ready ? <Notice>設定ファイルを開いて使うときは、共有のダッシュボードの表示のみ（作成・編集は MIKAGE の「統合データ分析（ブラウザ）」から）</Notice> : null}
       {l && l.ready && !items.length ? <Note className="py-6 text-center">{empty}</Note> : null}
+      {l && l.ready && !items.length && tab === "mine" ? (
+        <div className="mx-auto flex max-w-xl flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border bg-card p-4">
+          <GraduationCapIcon className="size-7 shrink-0 text-primary" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">はじめての方は、チュートリアルから</p>
+            <p className="text-xs text-muted-foreground">練習用のデータで、数値・グラフを 1 枚ずつ作りながら学ぶ。MIKAGE の表には書き込みなし</p>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => { coursesOpen.value = true; }}>コースを選択</Button>
+        </div>
+      ) : null}
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
         {items.map((it) => {
           const fav = pr.fav.includes(it.id);
@@ -1113,8 +1128,16 @@ function Board() {
 export function DashView() {
   const it = st.item.value;
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      {ss.pageOpen.value ? <SharedPage /> : st.opening.value && !it ? <div className="m-auto"><Spinner /></div> : it ? <Board /> : impactOpen.value ? <ImpactView /> : <List />}
+    <div className="flex min-h-0 min-w-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {st.practice.value ? (
+          <div role="status" className="practiceBand flex shrink-0 items-center gap-3 border-b border-amber-400 bg-amber-100 px-4 py-1.5 text-sm text-amber-950 dark:bg-amber-950/60 dark:text-amber-100">
+            <b>練習中</b><span>練習用のデータで作成中。保存しても MIKAGE の表には書き込みなし</span>
+          </div>
+        ) : null}
+        {ss.pageOpen.value ? <SharedPage /> : st.opening.value && !it ? <div className="m-auto"><Spinner /></div> : it ? <Board /> : impactOpen.value ? <ImpactView /> : <List />}
+      </div>
+      {guiding.value ? <GuidePane /> : null}
       <PanelEditor />
       <CalendarAddDialog />
       <OverlayAddDialog />
@@ -1132,6 +1155,7 @@ export function DashView() {
       <WordsDialog />
       <ProposeDialog />
       <ReportDialog />
+      <CoursesDialog />
       <MetricsDialog />
       <AlertsDialog />
       <SharedPickDialog />

@@ -181,6 +181,15 @@
 .lookText .text-\[11px\] { font-size: calc(11px * var(--fs, 1)); }
 .lookText .text-\[0\.6875rem\]\/\[1\.090909\] { font-size: calc(0.6875rem * var(--fs, 1)); }
 
+/* チュートリアルの案内中: 窓は、右の欄（--guide-w）を除いた幅の真ん中に。Tailwind のクラスに勝つよう、層に入れない */
+[data-guiding] [data-slot="dialog-content"] {
+  left: calc((100vw - var(--guide-w, 0px)) / 2);
+  width: calc(100vw - var(--guide-w, 0px) - 2rem);
+}
+[data-guiding] #status {
+  right: calc(var(--guide-w, 0px) + 1rem);
+}
+
 @layer components {
   /*
    * ダイアログ（core/esri.js の modal()。中身は el() で作る）: shadcn/ui の Dialog と同じ見た目に。
