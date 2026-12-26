@@ -180,6 +180,7 @@ export const SQL_ONLY = [
   { t: "TBL_TRAINING_ANSWER", at: ["training.exercises.answers"] },
   { t: "TBL_TRAINING_RESULT", at: ["training.exercises.results"] },
   { t: "TBL_DASHBOARD_COMMENT", at: ["dashboardComments"] },
+  { t: "TBL_USERS", at: ["users"] },
 ];
 /** 設定ファイルから読むすべての表（MIKAGE の表の定義の順）。 */
 export const ALL_SPECS = (() => {
