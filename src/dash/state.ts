@@ -494,9 +494,12 @@ function using(l: Layout, test: (text: string) => boolean): Panel[] {
  * 問うときに読み終えるのを待つ）。
  */
 export function cloudsRead(): void {
-  const ids = using(layout.peek(), usesClouds).filter((p) => p.data).map((p) => p.id);
+  const all = using(layout.peek(), usesClouds);
+  const ids = all.filter((p) => p.data).map((p) => p.id);
   for (const id of ids) full.delete(id);
   if (ids.length) relink(ids);
+  // 自分の問い: ページの時刻が動いて、まだ読んでいない時刻だったもの（はじめの問いは、読み終えるのを待って答える）
+  for (const p of all) if (!p.data && kept.has(p.id)) void tick(p.id);
 }
 
 /** 今のダッシュボードの天気アイコンの段（CLOUD_ICON と、段の文字の代わりの絵）。 */
@@ -2775,7 +2778,7 @@ function dropKept(): void {
 const sameSet = (a?: Set<number>, b?: Set<number>) => a === b || (Boolean(a) && Boolean(b) && a!.size === b!.size && [...a!].every((x) => b!.has(x)));
 
 /** 計算し直している途中のパネル（重ねて計算しない。途中でページの時刻が動いたら、終わってからもう一度）。 */
-const ticking = new Set<string>();
+const ticking = new Map<string, number | null>();
 const tickAgain = new Set<string>();
 /** 読んだ表を持っているパネル（サーバーへ聞かずに計算し直せる）か。 */
 export const recounts = (p: Panel): boolean => Boolean(p.data) || kept.has(p.id);
@@ -2787,9 +2790,9 @@ export const recounts = (p: Panel): boolean => Boolean(p.data) || kept.has(p.id)
 export async function tick(id: string): Promise<void> {
   const p = panelById(id);
   const r = results.peek()[id];
-  if (ticking.has(id) && p && clockOf(p) !== null) tickAgain.add(id);
+  if (p && ticking.has(id) && ticking.get(id) !== clockOf(p)) tickAgain.add(id);
   if (ticking.has(id) || !p || !r?.answer || r.state !== "done") return;
-  ticking.add(id);
+  ticking.set(id, clockOf(p));
   const mine = epoch;
   try {
     let next: PanelResult;
@@ -2806,7 +2809,10 @@ export async function tick(id: string): Promise<void> {
     } else {
       const k = kept.get(id);
       if (!k) return;
+      const misses = cloudMisses();
       const t = asOf(clockOf(p), () => k.run());
+      // 雲量の予報を読んでいる: 前の答えのまま（読めたら cloudsRead で計算し直す）
+      if (cloudMisses() !== misses) return;
       let a: sql.Answer = { columns: t.columns, rows: t.rows, cut: t.cut, at: r.answer.at };
       if (p.script.trim()) {
         try {

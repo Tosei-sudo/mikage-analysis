@@ -112,6 +112,7 @@ beforeAll(async () => {
       view("clock", "clock", { x: 9, y: 0, w: 3, h: 3 }, { face: "digital", clocks: [{ zone: "Asia/Tokyo" }] }),
       { ...base, id: "sat", kind: "table", title: "衛星の位置", x: 9, y: 3, w: 3, h: 3, text: "SELECT NOW() AS T, SAT_LON(TLE_LINE1, TLE_LINE2) AS LON, SAT_NAME FROM TBL_SATELLITE ORDER BY 3" },
       { ...base, id: "days", kind: "number", title: "今日", x: 9, y: 6, w: 3, h: 3, data: "日数", text: "SELECT * FROM 日数" },
+      { ...base, id: "cover", kind: "number", title: "今の雲量", x: 9, y: 9, w: 3, h: 2, text: "SELECT CLOUD_COVER(139.7, 35.3) AS C, COUNT(*) AS N FROM TBL_SATELLITE" },
       { ...base, id: "images", kind: "table", title: "画像", x: 0, y: 6, w: 9, h: 5, data: "画像", text: "SELECT IMG_ID, ACQ_TIME FROM 画像 ORDER BY ACQ_TIME DESC" },
     ], [
       { name: "日数", lang: "sql", text: "SELECT NOW() AS T, COUNT(*) AS N FROM TBL_SATELLITE", key: "" },
@@ -151,6 +152,11 @@ describe("ページの時刻", () => {
     near(await cover(), 47, 2);
     await expect.poll(() => valueOf("sat")).toBe(`${jst(TOMORROW)}:00`);
     expect(await box("sat").locator(".clockMark").innerText()).toBe(jst(TOMORROW).slice(5));
+    // 日時を省いた CLOUD_COVER は、いちばん近い予報の時刻（10:00）の値。まだ読んでいない時刻は、読めてから
+    await expect.poll(() => valueOf("cover")).toBe("60");
+    await setTime(TOMORROW + 3 * HOUR);
+    await expect.poll(() => valueOf("cover")).toBe("20");
+    await setTime(TOMORROW);
     near(msOf(await valueOf("days")), Date.now(), 180_000);
     expect(await clockText()).not.toBe("10:20");
     // 今に戻る
