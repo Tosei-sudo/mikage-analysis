@@ -32,6 +32,8 @@ import { mikage } from "../../core/mikage";
 import { DRAW_LABEL, AGG_LABEL } from "../../map/spec";
 import { obsMarkStyles } from "../../map/obs-marks";
 import { cellText, labelLayer, labelText } from "../../map/labels";
+import * as masters from "../../dash/masters";
+import type { ClassNames } from "../../obs/title";
 import * as sql from "../sql/state";
 import * as ms from "./state";
 import { drawMark, markCanvas, onImageReady, plainIcon, type IconSpec } from "../../icons/icons";
@@ -57,6 +59,8 @@ interface Rec {
   cells?: Cell[];
   /** 時間の列がある層。 */
   timed: boolean;
+  /** 名札に使った分類の呼び方（観測記録の印。obs/title.ts）。 */
+  names?: ClassNames;
   /** 点の記号（凡例の値ごと。ふつうの丸は null）。 */
   icons: Map<string, { icon: IconSpec; id: number } | null>;
 }
@@ -326,15 +330,18 @@ function sync(): void {
   if (!map) return;
   const list = ms.layers.value;
   const areas = ms.areaShapes.value;
+  const classNames = masters.classNames.value;
   for (const [id, rec] of recs) {
     const now = list.find((l) => l.id === id);
     const usesAreas = now && (now.spec.place.kind === "area" || now.spec.place2?.kind === "area");
-    if (now && now.spec === rec.layer.spec && now.data === rec.layer.data && !(usesAreas && (rec as { areas?: unknown }).areas !== areas)) {
+    // 分類の呼び方が変わった: 観測記録の名札を作り直す
+    const renamed = now?.spec.draw === "obs" && rec.names !== classNames;
+    if (now && now.spec === rec.layer.spec && now.data === rec.layer.data && !renamed && !(usesAreas && (rec as { areas?: unknown }).areas !== areas)) {
       rec.layer = now;
       continue;
     }
     // 見えるか・不透明度だけの変更は作り直さない
-    if (now && now.data === rec.layer.data && !usesAreas && sameShape(now.spec, rec.layer.spec)) {
+    if (now && now.data === rec.layer.data && !usesAreas && !renamed && sameShape(now.spec, rec.layer.spec)) {
       const had = JSON.stringify(rec.layer.spec.label);
       rec.layer = now;
       rec.ol.setVisible(now.spec.visible);
@@ -357,6 +364,7 @@ function sync(): void {
     if (recs.has(l.id)) continue;
     const rec = makeRec(l);
     (rec as { areas?: unknown }).areas = areas;
+    rec.names = classNames;
     recs.set(l.id, rec);
     byOl.set(rec.ol, rec);
     map.addLayer(rec.ol);
@@ -463,6 +471,9 @@ export function mount(target: HTMLElement, tipEl: HTMLDivElement): void {
     void ms.layers.value;
     void ms.areaShapes.value;
     sync();
+  });
+  effect(() => {
+    if (ms.layers.value.some((l) => l.spec.draw === "obs")) masters.needClassNames();
   });
   effect(() => {
     void ms.timeWindow.value;
