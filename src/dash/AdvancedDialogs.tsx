@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Note, Notice } from "@/components/app";
+import { ReferenceButton } from "../ui/reference/ReferenceButton";
 import { status } from "../core/esri.js";
 import { cellText } from "../sql/csv";
 import * as sql from "../ui/sql/state";
@@ -197,12 +198,13 @@ export function MetricsDialog() {
                 <span className="flex-1" />
                 <Button variant="ghost" size="icon-xs" aria-label={`指標「${m.name}」を削除`} onClick={() => setList(list.filter((_x, k) => k !== i))}><XIcon /></Button>
               </div>
-              <Textarea rows={2} className="font-mono text-xs" value={m.expr} maxLength={MAX_EXPR} aria-label="指標の式" spellCheck={false}
+              <Textarea rows={2} className="font-mono text-xs" value={m.expr} maxLength={MAX_EXPR} data-sql-field={`指標「${m.name}」の式`} data-sql-kind="expr" data-metric={i} aria-label="指標の式" spellCheck={false}
                 placeholder={m.data ? "SUM(CASE WHEN STATUS = '判読済み' THEN 1 ELSE 0 END) * 100.0 / COUNT(*)" : "(SELECT COUNT(*) FROM TBL_IMAGE_DONE) * 100.0 / (SELECT COUNT(*) FROM TBL_CATALOG)"}
                 onChange={(e) => set(i, { expr: e.target.value })} />
               <Input className="h-8" value={m.note} aria-label="指標の説明" placeholder="説明（定義の言葉。例: 判読済みの画像 ÷ 新着の画像）" onChange={(e) => set(i, { note: e.target.value })} />
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="outline" size="xs" disabled={Boolean(bad[i])} onClick={() => void tryOne(i)}>試す</Button>
+                <ReferenceButton area={() => document.querySelector<HTMLTextAreaElement>(`textarea[data-metric="${i}"]`)} />
                 {m.trial ? <Note className={m.trial.startsWith("誤り") ? "text-destructive" : ""}>{m.trial}</Note> : null}
                 {bad[i] ? <Note className="text-destructive">{bad[i]}</Note> : null}
                 {m.orig && m.orig === m.name && common.has(m.name) ? <><Note className="text-warning">共通の指標と同じ名前</Note><Button variant="outline" size="xs" onClick={() => toShared(i)}>共通に置き換える</Button></> : null}

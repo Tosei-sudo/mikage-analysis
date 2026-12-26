@@ -1,0 +1,86 @@
+// リファレンス（右の欄）を開いているか・何を出すか・例を入れる入力欄。本文と画面（ReferencePane.tsx）は、はじめて開くときに読む。
+// SQL の入力欄には data-sql-field="欄の名前" を付ける: F1 で開き、最後に使った欄に例を入れる。
+import { signal } from "@preact/signals-react";
+import { insertAt } from "../aoi/insert";
+
+/** 開いているか。 */
+export const referenceOpen = signal(false);
+/** 開くときに出すもの（欄が本文を読んでから引く）: カーソルの所・エラーの文・項目。null はそのまま。 */
+export type Ask = { sql: string; caret: number } | { error: string } | { id: string };
+export const ask = signal<Ask | null>(null);
+/** 検索の言葉。 */
+export const words = signal("");
+/** たどった項目（最後が今の項目。空なら一覧）。 */
+export const trail = signal<string[]>([]);
+
+const FIELD = "textarea[data-sql-field]";
+/** 最後に使った入力欄。 */
+const used = signal<HTMLTextAreaElement | null>(null);
+/** 入力欄が替わったことの印（窓を閉じた・画面を替えたあとに、欄が見直す）。 */
+export const fieldTick = signal(0);
+
+/** 例を入れる入力欄: 最後に使った欄が見えていればそれ、なければ見えている最初の欄（書き換え不可の欄は除く）。 */
+export function field(): HTMLTextAreaElement | null {
+  void fieldTick.value;
+  const ok = (a: HTMLTextAreaElement | null) => Boolean(a?.isConnected && a.offsetParent && !a.readOnly && !a.disabled);
+  if (ok(used.value)) return used.value;
+  return [...document.querySelectorAll<HTMLTextAreaElement>(FIELD)].find(ok) ?? null;
+}
+export const fieldName = (a: HTMLTextAreaElement): string => a.dataset.sqlField || a.getAttribute("aria-label") || "";
+
+export function openReference(what: Ask | null = null, area: HTMLTextAreaElement | null = null): void {
+  if (area) used.value = area;
+  if (what) ask.value = what;
+  referenceOpen.value = true;
+}
+export function closeReference(): void {
+  referenceOpen.value = false;
+  const a = field();
+  if (a?.offsetParent) a.focus();
+}
+
+/**
+ * 入力欄の start〜end を text に替える（打ったのと同じに。欄の onChange が走り、Ctrl+Z でも戻る）。
+ * caret: 入れたあとのカーソル（なければ入れた文字の後ろ）。
+ */
+export function type(a: HTMLTextAreaElement, start: number, end: number, text: string): void {
+  a.focus();
+  a.setSelectionRange(start, end);
+  const before = a.value;
+  // execCommand は、打ったのと同じ記録（Ctrl+Z）が残るただ 1 つの方法。使えなければ値を直に
+  if (!document.execCommand?.("insertText", false, text) || (a.value === before && before.slice(start, end) !== text)) {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(a, before.slice(0, start) + text + before.slice(end));
+    a.dispatchEvent(new Event("input", { bubbles: true }));
+    a.setSelectionRange(start + text.length, start + text.length);
+  }
+}
+
+/** カーソルの所（選んだ文字の代わり）に部分を入れる。前後の空白は補う。 */
+export function put(a: HTMLTextAreaElement, part: string): void {
+  const [start, end] = [a.selectionStart, a.selectionEnd];
+  const next = insertAt(a.value, start, end, part);
+  type(a, start, end, next.sql.slice(start, next.caret));
+}
+/** 欄の文をすべて替える。 */
+export const replaceAll = (a: HTMLTextAreaElement, text: string): void => type(a, 0, a.value.length, text);
+
+/** F1（SQL の入力欄で）: カーソルの所の語を開く。使った欄を覚える。App が 1 回呼ぶ。 */
+export function watchFields(): () => void {
+  const at = (e: Event) => (e.target instanceof HTMLTextAreaElement && e.target.matches(FIELD) ? e.target : null);
+  const onKey = (e: KeyboardEvent) => {
+    const a = e.key === "F1" ? at(e) : null;
+    if (!a) return;
+    e.preventDefault();
+    openReference({ sql: a.value, caret: a.selectionStart }, a);
+  };
+  const onFocus = (e: FocusEvent) => {
+    const a = at(e);
+    if (a && !a.readOnly) used.value = a;
+  };
+  document.addEventListener("keydown", onKey);
+  document.addEventListener("focusin", onFocus);
+  return () => {
+    document.removeEventListener("keydown", onKey);
+    document.removeEventListener("focusin", onFocus);
+  };
+}

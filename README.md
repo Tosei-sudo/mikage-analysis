@@ -338,6 +338,18 @@ QGIS の「データ分析」と同じ書き方（SQLite の SQL。表は `TBL_�
 - 残す場所は MIKAGE（窓口 `mikage/history/…`、QGIS_SKYWATCH の `mikage/core/query_history.py`。この PC のプロファイルの `query_history.sqlite`、新しい 300 件と固定）。問いには業務の値が入るのでブラウザには残さない。QGIS を閉じている間のものは、つなぎ直したら送る。ファイルとして開いたとき・古い MIKAGE では、ページを閉じるまで
 - 作り: まとめ方・検索・前後への移り方は `src/history/model.ts`（DOM なし）、MIKAGE への頼みは `src/ui/sql/history.ts`、入力欄への呼び出しは `recall.ts`、一覧は `HistoryButton.tsx`
 
+### リファレンス
+
+「リファレンス」（「履歴」の右、ダッシュボードの SQL の欄の下）で、右の欄に SQL の書き方・関数・例を出す（2026-12-26、tsudo「SQL 文のリファレンス文書を同梱できる？」）。欄を開いたまま SQL を書ける。ダッシュボードの窓を開いている間も使える。
+
+- 章: はじめに・やりたいことから（逆引き）・文の書き方・条件と演算子・関数・MIKAGE の関数・ダッシュボードでの書き方・Oracle からの読み替え・エラーの直し方。検索は名前・語・1 行の説明・言いかえから
+- SQL の入力欄で F1 を押すと、カーソルの所の語（なければ、囲んでいる関数）を開く。エラーの「直し方」は、その文に当てはまる項目へ。関数の候補にマウスを載せると 1 行の説明
+- 例は、空の入力欄には文ごと、書きかけの欄にはカーソルの位置に部分（式・条件）を入れる。「例に置き換え」は「置き換え前に戻す」で戻る。入れる先は最後に使った入力欄（欄の下に「挿入先」）。Ctrl+Z でも戻る
+- 本文は `src/reference/sql-*.ts`（DOM なし。形は `types.ts`、検索と F1・エラーの引き当ては `find.ts`・`errors.ts`）、欄は `src/ui/reference/`。例の結果 `sql-results.json` は、単体テスト `tests/unit/reference.test.ts` が見本の表（`tests/unit/reference-sample.ts`）で例をすべて実行して比べる。例を足す・直すときは `UPDATE_REFERENCE=1 npx vitest run tests/unit/reference.test.ts` で作り直し、差分を目で確かめる
+- **SQL の関数を足したら（`createFunction`）、リファレンスにも書く**。入力の候補（`src/ui/sql/words.ts` の `FUNCTIONS`・`KEYWORDS`）とページの関数に説明がなければ、単体テストが落ちる
+- SQL の入力欄を足すときは、`data-sql-field="欄の名前"`（式だけの欄は `data-sql-kind="expr"` も）を付け、下に `ReferenceButton` を置く
+- 右の欄（チュートリアルとリファレンス）の幅は `src/ui/side-room.ts` の `useSideRoom`（窓は残りの幅の真ん中に）。`data-keep-dialog` の中は、押しても Esc でも窓を閉じない
+
 ### 地図
 
 SQL・SPARQL の結果の「地図に追加」で、結果を地図のレイヤーにする。レイヤーはいくつでも重ねられ、レイヤーごとに描き方を選べる。
@@ -439,7 +451,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 | `src/graph/` | ネットワーク図（Canvas の描画と操作 `graph.js`、力学の配置 `layout-core.ts`・ワーカー `layout-worker.ts`・`layout-ctl.ts`） |
 | `src/app/` | 画面の外枠（上の欄・画面の切り替え・知らせ。`App.tsx`） |
 | `src/components/` | 画面の部品。`ui/` は shadcn/ui の部品（写したもの）、`app.tsx` はこのツールでよく使う組み合わせ（欄・ラベルと入力の行・説明・知らせ・チェックボックス・入れ終えたときに渡す入力）、`icon.tsx` は記号 |
-| `src/ui/` | 画面。`src/ui/graph/` はネットワーク図の画面（`GraphView.tsx`・状態 `state.ts`。`ui.js` は動き）、`src/ui/sql/` は SQL・SPARQL の画面と作業データ・分析ノートの欄（共通の小さな部品とグラフの見た目は `parts.tsx`）、`src/ui/map/` は地図の画面（OpenLayers）、`src/ui/aoi/` は AOI を選ぶ欄と地図で描く窓 |
+| `src/ui/` | 画面。`src/ui/graph/` はネットワーク図の画面（`GraphView.tsx`・状態 `state.ts`。`ui.js` は動き）、`src/ui/sql/` は SQL・SPARQL の画面と作業データ・分析ノートの欄（共通の小さな部品とグラフの見た目は `parts.tsx`）、`src/ui/map/` は地図の画面（OpenLayers）、`src/ui/aoi/` は AOI を選ぶ欄と地図で描く窓、`src/ui/reference/` はリファレンスの右の欄 |
 | `src/sql/` | SQL: SQLite の実行と守り（`engine.ts`）、読み込み計画（`plan.ts`。SQL を SELECT の木に読み解く `tree.ts`・条件の式 `condition.ts`。MIKAGE の `analysis_plan.py` と同じ考え方）、ArcGIS から表を読む（`esri-read.ts`）、覚えた答え（`cache.ts`）、画像カタログを読む範囲（`narrow.ts`）、簡易集計（`builder.ts`）、CSV（`csv.ts`）、形の関数 ST_INTERSECTS（`geo.ts`、DOM なし）、AOI の関数 IN_AOI と読む四角（`aoi.ts`、DOM なし） |
 | `src/orbit/` | 衛星の位置: TLE → SGP4 で真下の点・高度・地上軌跡（`sat.ts`、satellite.js。SQL の `SAT_` の関数が使う。DOM なし）、雲量の予報（`weather.ts` 予報サービス・`gfs.ts` NOAA の GFS（GRIB2 をほどく）・`cloud-grid.ts` 点の格子と色・`cloud-point.ts` SQL の `CLOUD_COVER`）、撮った画像が登録されるまでの見込み（`stations.ts` 地上局・処理の工程の表、`delivery.ts` 1 回の見込み、`delivery-trial.ts` 部品「入手時間の試算」。MIKAGE の `core/plan/` の同じ名前のファイルを移したもの。`tests/compare/plan-compare.test.ts` が MIKAGE と比べる） |
 | `src/sparql/` | SPARQL: 名前と IRI（`names.ts`）、表の行を RDF に（`rdf.ts`）、問いの名前から読む表と列を決める（`query.ts`・`plan.ts`）、Oxigraph のワーカー（`worker.ts`・`engine.ts`）、結果の表と Turtle（`results.ts`）、例とつながりで数える（`examples.ts`） |
@@ -449,6 +461,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 | `src/work/` | 作業データ: 開いている作業データ（`store.ts`）、.sqlite のファイル（`file.ts`）、最新にする（`refresh.ts`） |
 | `src/notes/` | 分析ノートのファイル（`note.ts`） |
 | `src/history/` | クエリの履歴の中身（`model.ts`、DOM なし） |
+| `src/reference/` | SQL のリファレンスの本文（`sql-*.ts`）・例の結果・検索と引き当て（DOM なし） |
 | `src/dash/` | ダッシュボードの画面: 構成の形と格子・共通の条件・アドレス・データから作るパネルの SQL（`model.ts`）、選択 → データの条件とつなぐ列（`link.ts`）、データの置き場（ページの中の SQLite、`data.ts`）、カタログの検索（`search.ts`）、MIKAGE への問い合わせ（`api.ts`）、式を閉じた場所で動かす（`script.ts`）、状態とパネルの問い・連動（`state.ts`）、パネルの地図（`panel-map.ts`。重ねたレイヤーは組ごとに描き、変わった組だけ描き直す）、地図の描き方・重ねるレイヤー・更新の間隔の欄（`LayerFields.tsx`）、表のパネル（TanStack Table・Virtual、`TablePanel.tsx`）、パネルの中身（`Panels.tsx`、リスト・詳細は `RecordPanels.tsx`、条件は `SelectorPanel.tsx`、題・説明・データを見る・開いたときの案内は `PanelExtras.tsx`）、条件の値 → データの条件（`selector.ts`、DOM なし）、MIKAGE の部品の木と絞り方（`trees.ts`・地域・チーム・人・イベントは `places.ts`・組織は `org-select.ts`・AOI の名前引きと木は `aoi-book.ts`、DOM なし）・基礎情報の読み込み（`masters.ts`）・木と段ごとのボタン（`TreeSelector.tsx`）・観測記録の在・消失・不在・不可と動静表・カードの中身（`obs.ts`、DOM なし）と画面（`ObsPanels.tsx`）・観測記録の分析（活動の推移・いつもと違う動き・2 時期の変化・可動部の計算 `obs-trend.ts`・`obs-unusual.ts`・`obs-change.ts`・`obs-parts.ts`、記録の時点の平面図 `parts-plan.ts`、DOM なし。画面 `ObsAnalysis.tsx`・`PartsPanel.tsx`・`PartsPlan.tsx`・図 `PlanFigure.tsx`・`MiniMap.tsx`）・MIKAGE の重ねるレイヤー（MIKAGE の表のテンプレート `overlays.ts`・Web マップの読み方 `webmap.ts`、DOM なし。読んで表にする `webmaps.ts`・窓 `OverlayFields.tsx`）・基礎情報のカード（問い `master-cards.ts`、DOM なし・画面 `MasterCards.tsx`）・衛星の状況と画像のカードの問い・中身（`satstatus.ts`・`image-cards.ts`、DOM なし）・足し方（`mikage-views.ts`）・画面（`MikageViews.tsx`）、数値・ゲージの値と差し込み（`values.ts`、DOM なし）、期間（`period.ts`）・色の決まり（`rules.ts`）・整える（`arrange.ts`）・提案（`suggest.ts`）・テンプレート（`templates.ts`・`templates-*.ts`、窓 `TemplatesDialog.tsx`）・一覧の好み（`prefs.ts`）、期間の欄・提案・条件の組・元の記録の窓（`EasyParts.tsx`）、値の右クリック（`ValueMenu.tsx`）、第 4 弾の計算（`compare.ts`・`drill.ts`・`timebar.ts`・`spatial.ts`・`forecast.ts`・`metrics.ts`・`alerts.ts`・`words.ts`・`board-export.ts`、DOM なし）と画面の部品（知らせの帯・時刻の帯・パンくず・書き出す `AdvancedParts.tsx`、言葉で作る・指標・知らせの窓 `AdvancedDialogs.tsx`、編集の欄 `AdvancedFields.tsx`、目標のパネル `GoalPanel.tsx`）、隠し部品のルーレット（決め方と計算 `roulette.ts`、DOM なし・円盤と編集の窓 `RoulettePanel.tsx`）とあみだくじ（`amida.ts`、DOM なし・`AmidaPanel.tsx`）、カレンダー（予定の作り方・列の見当・MIKAGE の表のレイヤー `calendar.ts`、DOM なし・描く `CalendarPanel.tsx`（FullCalendar、見た目は `src/components/calendar/`）・編集の欄と「予定のカレンダー」の窓 `CalendarFields.tsx`）、窓（`Editor.tsx`・種類ごとの欄 `EditorFields.tsx`）、コメントと変更履歴（決まり `comments.ts`・`revisions.ts`、DOM なし・読み書きと開いている欄 `talk-state.ts`・右の欄と帯 `TalkPane.tsx`）、同時の編集（合わせ方 `merge.ts`、DOM なし・編集中の人と保存の流れ `together.ts`・窓と帯 `MergeDialog.tsx`）、影響範囲（調べ方 `impact.ts`・部品とビューの使う表 `impact-parts.ts`、DOM なし・状態と読み込み `impact-state.ts`・画面 `ImpactView.tsx`）、大きさと見た目（決まりと色の計算 `look.ts`、DOM なし・右の欄 `LookPane.tsx`）、画面（`DashView.tsx`） |
 | `src/chart/`・`src/ui/sql/chart-*.ts` | グラフ: ECharts の使う部品だけ（`src/chart/echarts.ts`）、結果 → 棒・点・系列（`chart-model.ts`、DOM なし）、ECharts の option（`chart-option.ts`、DOM なし）、描画と押す・範囲・凡例（`Chart.tsx`）、見た目と色と凡例（`ChartLook.tsx`）、PNG・PowerPoint（`chart-export.ts`・`chart-deck.ts`） |
 | `src/etl/` | 空間 ETL: 組み立ての型・線の決まり・名前の決め方（`model.ts`、DOM なし。名前は MIKAGE の `spatial_etl.py` と同じ）、MIKAGE の窓口 `mikage/etl/…`（`api.ts`）、状態と試し実行（`state.ts`）、列の候補（`lookups.ts`）、ArcGIS への公開（`publish.ts`。ArcGIS に書くのはこのファイルだけ）、呼び出し用の PowerShell と curl（`script.ts`）、画面（組み立て図 `EtlView.tsx`（React Flow）・部品の設定 `NodeSettings.tsx`・`Fields.tsx`・結果 `Results.tsx`・実行時の値 `ParamsDialog.tsx`・公開 `PublishDialog.tsx`） |

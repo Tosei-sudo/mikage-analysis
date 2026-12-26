@@ -1,11 +1,13 @@
 // 画面全体: 上の欄（設定ファイル・画面の切り替え・サインイン）と、7 つの画面（ネットワーク図・SQL・地図・新着画像・ダッシュボード・空間 ETL・ログ分析）。
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { PlugZapIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { VIEW_LABEL, currentView, views, type View } from "@/ui/views";
 import * as G from "@/ui/graph/state";
 import * as ui from "@/ui/ui.js";
 import { GraphView } from "@/ui/graph/GraphView";
 import { later } from "@/ui/later";
+import { ReferenceRoom } from "@/ui/reference/ReferenceRoom";
+import { watchFields } from "@/ui/reference/open";
 import { servedByMikage } from "@/core/mikage";
 import { wayLines, wayText } from "@/core/direct";
 import { away, newer } from "@/core/link";
@@ -124,16 +126,17 @@ export function App() {
   const been = useRef(new Set<View>()).current;
   been.add(view);
   useLayoutEffect(() => { views.shown(view); }, [view]);
+  useEffect(watchFields, []);
   return (
     <>
       <LevelBand level={viewLevel.value} className="relative z-40" />
       <Header />
       <LinkBand />
       <GraphView hidden={view !== "graph"} />
-      {been.has("sql") ? <Pane id="sqlView" on={view === "sql"}><SqlView showGraph={() => views.show("graph")} showMap={() => views.show("map")} /></Pane> : null}
+      {been.has("sql") ? <Pane id="sqlView" on={view === "sql"}><SqlView showGraph={() => views.show("graph")} showMap={() => views.show("map")} /><ReferenceRoom on={view === "sql"} /></Pane> : null}
       {been.has("map") ? <Pane id="mapView" on={view === "map"}><MapView /></Pane> : null}
       {feedShown ? <Pane id="feedView" on={view === "feed"}><FeedView /></Pane> : null}
-      {been.has("dashboard") ? <Pane id="dashView" on={view === "dashboard"}><DashView /></Pane> : null}
+      {been.has("dashboard") ? <Pane id="dashView" on={view === "dashboard"}><DashView /><ReferenceRoom on={view === "dashboard"} /></Pane> : null}
       {etlShown ? <Pane id="etlView" on={view === "etl"}><EtlView /></Pane> : null}
       {logsShown ? <Pane id="logsView" on={view === "logs"}><LogsView /></Pane> : null}
       <AddDialog />

@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { cn } from "@/lib/utils"
+import { inSidePane } from "@/ui/side-room"
 import { XIcon } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
@@ -52,6 +53,7 @@ function DialogContent({
   children,
   showCloseButton = true,
   onPointerDownOutside,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
@@ -66,9 +68,13 @@ function DialogContent({
           className
         )}
         onPointerDownOutside={(e) => {
-          // [data-keep-dialog]: 押しても窓を閉じないところ（チュートリアルの右の欄）
-          if ((e.target as Element | null)?.closest?.("[data-keep-dialog]")) e.preventDefault()
+          // チュートリアル・リファレンスの右の欄は、押しても窓を閉じない
+          if (inSidePane(e.detail.originalEvent.target)) e.preventDefault()
           onPointerDownOutside?.(e)
+        }}
+        onEscapeKeyDown={(e) => {
+          if (inSidePane(e.target)) e.preventDefault()
+          onEscapeKeyDown?.(e)
         }}
         {...props}
       >
