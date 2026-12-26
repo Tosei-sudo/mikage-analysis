@@ -1,7 +1,7 @@
 // ブラウザの中の SQLite（公式の WebAssembly 版）。読んだ表を入れて、読み取りの文だけを実行する。
 // MIKAGE の mikage/core/analysis.py の Database と同じ決まり（authorizer で SELECT 以外を断る・値の長さの上限）。
 import type { Database as Db, SqlValue, Sqlite3Static } from "@sqlite.org/sqlite-wasm";
-import { nameInList, nameKey, parameters, quoteName } from "./text";
+import { nameInList, nameKey, nameSimilar, parameters, quoteName } from "./text";
 import { categoryName, hasCategory, levelName } from "../core/classification";
 import { msOfText, partsOf, valueText } from "../core/zone";
 import { addAoi } from "./aoi";
@@ -327,6 +327,8 @@ function addAggregates(db: Db): void {
   db.createFunction({ name: "path_head", arity: 2, deterministic: true, xFunc: (_ctx, v: SqlValue, n: SqlValue) => pathHead(v, Number(n)) });
   // 名前が区切った名前の並び（衛星名の対応表の別名「OX1, OPTX-01」など）のどれかか（1・0。名前を比べる形で）
   db.createFunction({ name: "name_in_list", arity: 2, deterministic: true, xFunc: (_ctx, v: SqlValue, list: SqlValue) => (nameInList(v, list) ? 1 : 0) });
+  // 2 つの名前の似方（0〜100。書き方の違いだけなら 100。NULL は NULL）
+  db.createFunction({ name: "name_similar", arity: 2, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue) => (a === null || a === undefined || b === null || b === undefined ? null : nameSimilar(a, b)) });
   // つなぐ列の比べる形（ダッシュボードの連動）: 1 つの値・並びの値（JSON の配列）。比べ方 'sat' は衛星名（別名も同じ衛星）・'name'・''
   // 衛星名の対応表はページが読んだら入れ替わるので、同じ引数でも毎回
   db.createFunction({ name: "link_key", arity: 2, deterministic: false, xFunc: (_ctx, v: SqlValue, mode: SqlValue) => linkKey(v, mode) });

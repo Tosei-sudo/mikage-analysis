@@ -361,6 +361,21 @@ describe("品質と報告", () => {
     expect(await troubles()).toEqual([]);
   });
 
+  it("分類体系と活動の棚卸し: 分類を押すと、記録がその分類とその下だけに", async () => {
+    const r = await make("taxonomyReview");
+    expect(await troubles()).toEqual([]);
+    const [name, n] = ["分類", "件数"].map((c) => r.t2.answer!.columns.indexOf(c));
+    const all = r.t8.answer!.rows.length;
+    // 記録のある分類のうち、いちばん少ないもの
+    const row = r.t2.answer!.rows.filter((x) => Number(x[n]) > 0).sort((a, b) => Number(a[n]) - Number(b[n]))[0];
+    expect(Number(row[n])).toBeLessThan(all);
+    await page.locator("section[data-panel=t2]").getByText(String(row[name]), { exact: true }).first().click();
+    await page.waitForFunction((want) => {
+      const x = ((window as unknown as Win).__analysis.dash.results.value as R).t8;
+      return x.state !== "running" && x.answer!.rows.length === want;
+    }, Number(row[n]), { timeout: 30_000 });
+  });
+
   it("AI 検出の精度: 照合・画像ごと・推移の 3 つの見方。クラスを選ぶと検出が減り、正解は検出のある画像の記録だけ", async () => {
     const r = await make("aiAccuracy");
     expect(await troubles()).toEqual([]);

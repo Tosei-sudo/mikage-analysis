@@ -9,6 +9,7 @@ import { OBS_TEMPLATES } from "./templates-obs";
 import { QUALITY_TEMPLATES } from "./templates-quality";
 import { PLAN_TEMPLATES } from "./templates-plan";
 import { WEATHER_TEMPLATES } from "./templates-weather";
+import { TAXONOMY_TEMPLATES } from "./templates-taxonomy";
 import { WORK_TEMPLATES } from "./templates-work";
 
 export type TemplateGroup = "work" | "plan" | "obs" | "quality";
@@ -32,7 +33,7 @@ export const TEMPLATE_BOOK: Record<TemplateGroup, Template[]> = {
   work: [...WORK_TEMPLATES, ...first("work")],
   plan: [...PLAN_TEMPLATES, ...WEATHER_TEMPLATES, ...first("plan")],
   obs: [...OBS_TEMPLATES, ...first("obs")],
-  quality: [...QUALITY_TEMPLATES, ...first("quality")],
+  quality: [...QUALITY_TEMPLATES, ...TAXONOMY_TEMPLATES, ...first("quality")],
 };
 export const ALL_TEMPLATES: Template[] = TEMPLATE_GROUPS.flatMap(([g]) => TEMPLATE_BOOK[g]);
 

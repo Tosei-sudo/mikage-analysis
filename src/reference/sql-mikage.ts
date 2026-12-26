@@ -176,7 +176,19 @@ export const MIKAGE: Item[] = [
     form: "NAME_KEY(名前)\nNAME_IN_LIST(名前, '名前の並び')",
     args: [["NAME_KEY", "比べるための形にする"], ["NAME_IN_LIST", "「,」区切りの並びのどれかと同じなら 1"]],
     examples: [{ sql: "SELECT NAME_KEY('WorldView-3') = NAME_KEY('ＷＯＲＬＤＶＩＥＷ 3') AS 同じ,\n       NAME_IN_LIST('OPT X1', 'OPT-X1, SAR-Y1') AS 並びにある", part: "NAME_KEY(SATELLITE)" }],
-    see: ["sat_series", "upper_lower"],
+    see: ["sat_series", "upper_lower", "name_similar"],
+  },
+  {
+    id: "name_similar", group: "名前と分類", name: "NAME_SIMILAR", keys: ["NAME_SIMILAR"], words: "似た名前 類似 重複 表記ゆれ あいまい 棚卸し 近い",
+    short: "2 つの名前がどれだけ似ているか（0〜100）",
+    form: "NAME_SIMILAR(名前, 名前)",
+    args: [["返す値", "100 は書き方の違いだけ（かなの種類・長音・全角半角）。60 以上が「似た名前」の目安"]],
+    body: ["並んだ 2 文字の組の重なりで比べる。英数字の違う名前（C-130H と C-130J）と、かな以外の 1 字だけの違い（大型船 と 小型船）は、別の言葉として 0。"],
+    examples: [
+      { sql: "SELECT NAME_SIMILAR('コンテナ船', 'コンテナー船') AS 長音だけ,\n       NAME_SIMILAR('大型トラック', 'トラック（大型）') AS 並びの違い,\n       NAME_SIMILAR('大型船', '小型船') AS 別の言葉", part: "NAME_SIMILAR(OBJECT_NAME, '名前')" },
+    ],
+    notes: ["意味が同じでも文字の違う名前（給油 と 燃料補給）は見つからない。"],
+    see: ["name_key"],
   },
   // ---- 機密区分 ----
   {
