@@ -97,12 +97,20 @@ describe("チュートリアル", () => {
     }
   });
 
-  /** コースを「実演」で最後まで通す（自分で押すだけの手順は「保存」を押す）。 */
-  const walk = async (id: string) => {
+  /** 今のダッシュボードの中身（パネルの ID は作るたびに変わるので除く。「設定…」が残す空の値も、ないのと同じ）。 */
+  const board = () => page.evaluate(() => {
+    const { panels, ...rest } = (window as unknown as Win).__analysis.dash.layout.value as { panels: { id: string }[] };
+    return JSON.stringify({ ...Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== "")), panels: panels.map(({ id: _id, ...p }) => p) }, null, 1);
+  });
+
+  /** コースを「実演」で最後まで通す（自分で押すだけの手順は「保存」を押す）。戻り値は、手順ごとの、始めたときの中身。 */
+  const walk = async (id: string): Promise<string[]> => {
+    const boards: string[] = [];
     const steps = await page.evaluate((c) => (window as unknown as Win).__analysis.courses.find((x) => x.id === c)!.steps.map((s) => ({ acts: Boolean(s.next), hint: Boolean(s.hint), own: Boolean(s.own) })), id);
     await page.locator(`[data-course=${id}] button`, { hasText: "開始" }).click();
     for (const [i, s] of steps.entries()) {
       await expect.poll(at).toBe(`手順 ${i + 1} / ${steps.length}`);
+      boards.push(await board());
       if (s.acts) {
         // 腕試しは、ヒントを押すまで枠を出さない
         if (s.hint) {
@@ -119,14 +127,27 @@ describe("チュートリアル", () => {
     }
     await page.waitForSelector(`[data-course=${id}] [aria-label=済み]`);
     expect(await page.locator(".guidePane, .practiceBand, #guideSpot").count()).toBe(0);
+    return boards;
   };
 
   it("練習のコースは、どれも実演で最後まで進む。MIKAGE には書かない", async () => {
     const ids = await page.evaluate(() => (window as unknown as Win).__analysis.courses.filter((c) => c.practice).map((c) => c.id));
     expect(ids).toEqual(["first", "narrow", "check", "show"]);
-    for (const id of ids) await walk(id);
+    const made: Record<string, string[]> = {};
+    for (const id of ids) made[id] = await walk(id);
     // ブラウザに残るのは、手順の番号と「済み」だけ
-    expect(await page.evaluate(() => localStorage.getItem("mikage.analysis.tutorial"))).toBe(JSON.stringify(Object.fromEntries(ids.map((id) => [id, { at: 0, done: true }]))));
+    const kept = JSON.stringify(Object.fromEntries(ids.map((id) => [id, { at: 0, done: true }])));
+    expect(await page.evaluate(() => localStorage.getItem("mikage.analysis.tutorial"))).toBe(kept);
+    // 途中から始めた（とばす・戻る・続きから）画面は、操作して進んだ画面と同じ中身
+    for (const id of ids) {
+      for (const [i, want] of made[id].entries()) {
+        await begin(id, i);
+        expect.soft(await board(), `${id} ${i + 1}`).toBe(want);
+      }
+    }
+    await page.evaluate((v) => localStorage.setItem("mikage.analysis.tutorial", v), kept);
+    await page.reload();
+    await ready();
     expect(writes).toEqual([]);
     expect(errors).toEqual([]);
   }, 180_000);

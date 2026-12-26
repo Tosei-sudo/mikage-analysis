@@ -60,7 +60,8 @@ export const course4: Course = {
       ],
       next: () => edit(days(), [[2, "色分け", ""]], 3),
       done: () => Boolean(days() && !days()!.build?.split),
-      apply: () => { const p = days(); if (p?.build) st.putPanel({ ...p, build: { ...p.build, split: "" } }); },
+      // text: "" で、SQL と色分けを作り直す（残っていると putPanel は前の SQL のまま）
+      apply: () => { const p = days(); if (p?.build) st.putPanel({ ...p, text: "", build: { ...p.build, split: "" } }); },
       learned: ["1 色になり、右のほうが高いことに気づきやすくなった。"],
     },
     {
