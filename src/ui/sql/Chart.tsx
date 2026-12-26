@@ -208,20 +208,23 @@ function gridRect(chart: EChartsType): { x: number; y: number; width: number; he
   return grid?.coordinateSystem?.getRect() ?? null;
 }
 
-/** 印の真ん中（画面の座標。試験で押すため）。el はグラフの枠かその中。描いている途中（動き）は null
+/** 印の真ん中（画面の座標。試験で押す・チュートリアルの実演の指し先）。el はグラフの枠かその中。描いている途中（動き）は null
  * （伸びている途中の棒は真ん中を押しても当たらない）。 */
 export function markAt(el: Element, seriesId = "v0", index = 0): { x: number; y: number } | null {
   const node = el.matches(".echart") ? el : el.querySelector(".echart");
   const chart = node ? echarts.getInstanceByDom(node as HTMLElement) : undefined;
   if (!chart || !node) return null;
   if ((chart.getZr() as unknown as { animation?: { isFinished?(): boolean } }).animation?.isFinished?.() === false) return null;
-  type Data = { getItemLayout(i: number): unknown; count(): number };
+  type Data = { getItemLayout(i: number): unknown; getLayout(key: string): unknown; count(): number };
   const s = (chart as unknown as { getModel(): { getSeries(): { id: string; getData(): Data }[] } }).getModel().getSeries().find((x) => x.id === seriesId);
   if (!s || index >= s.getData().count()) return null;
   const r = node.getBoundingClientRect();
   const k = scaleOf(node);
   const at = s.getData().getItemLayout(index) as number[] | { x: number; y: number; width?: number; height?: number; dx?: number; dy?: number } | null;
   if (!at) {
+    // 折れ線・面の点の位置は、系列にまとめて [x, y, x, y, …]
+    const line = s.getData().getLayout("points") as ArrayLike<number> | undefined;
+    if (line) return { x: r.left + line[index * 2] * k, y: r.top + line[index * 2 + 1] * k };
     // 自分で描く系列（タイムラインの帯・点）: 値 [行, 始まり, 終わり] の真ん中
     const item = ((chart.getOption() as { series?: { id?: string; data?: { value?: number[] }[] }[] }).series ?? []).find((x) => x.id === seriesId)?.data?.[index]?.value;
     if (!item || item.length < 3) return null;

@@ -121,6 +121,9 @@ export const viewing = signal<(Past & { description: string }) | null>(null);
 export const layout = signal<Layout>(newLayout());
 export const editing = signal(false);
 export const dirty = signal(false);
+/** 練習用のダッシュボード（チュートリアル。dash/tutorial/）を出している: 「保存」は画面の中だけで、MIKAGE には何も頼まない。
+ * ほかのダッシュボードを開く・作る・閉じると終わり（null）。saved: 「保存」を押した。 */
+export const practice = signal<{ saved: boolean } | null>(null);
 /** 共通の条件の今の値。 */
 export const values = signal<Record<string, string>>({});
 export const results = signal<Record<string, PanelResult>>({});
@@ -214,7 +217,7 @@ export const dataStore = () => store;
 export const readOnly = computed(() => listing.value?.readOnly ?? true);
 /** 入力の部品は表示だけにするか（大画面用・公開前の確認用）。 */
 export const showOnly = computed(() => layout.value.use === "wall" || Boolean(item.value?.draftOf));
-export const canEdit = computed(() => !readOnly.value && !viewing.value && Boolean(item.value) && (item.value!.id === "" || canSave(item.value!)));
+export const canEdit = computed(() => (Boolean(practice.value) || !readOnly.value) && !viewing.value && Boolean(item.value) && (item.value!.id === "" || canSave(item.value!)));
 export const params = computed(() => paramsOf(layout.value.panels, layout.value.params));
 /** IN_AOI の並びに使う :名前（値の横に「AOI を選択」）。 */
 export const aoiNames = computed(() => [...new Set([...layout.value.data, ...withLayers(layout.value.panels)].flatMap((x) => (usesAoi(x.text) ? aoiParams(x.text).list : [])))]);
@@ -277,6 +280,7 @@ function show(it: DashItem, given: Record<string, string>, found: string[], vers
   if (it.layout) it.layout = latest(it.layout);
   stored = it;
   batch(() => {
+    practice.value = null;
     item.value = it;
     viewing.value = version;
     layout.value = version ? latest(version.layout) : it.layout ?? newLayout();
@@ -300,7 +304,7 @@ function show(it: DashItem, given: Record<string, string>, found: string[], vers
 
 /** 開く（values は URL の ?名前=値）。 */
 export async function open(id: string, given: Record<string, string> = {}, keep: Bookmark | null = null): Promise<void> {
-  if (editing.peek() && dirty.peek() && !(await sure("ダッシュボードを開く", "保存していない変更あり。破棄して開く", DISCARD, true))) return;
+  if (!practice.peek() && editing.peek() && dirty.peek() && !(await sure("ダッシュボードを開く", "保存していない変更あり。破棄して開く", DISCARD, true))) return;
   stopRuns();
   opening.value = true;
   openError.value = "";
@@ -350,12 +354,14 @@ export async function openSame(id: string): Promise<boolean> {
 
 /** 一覧に戻る。 */
 export async function close(force = false): Promise<void> {
-  if (!force && editing.peek() && dirty.peek() && !(await sure("一覧に戻る", "保存していない変更あり。破棄して一覧に戻る", DISCARD, true))) return;
+  // 練習用のダッシュボードは、残すものがない（チュートリアルは手順ごとに作り直す）ので確かめない
+  if (!force && !practice.peek() && editing.peek() && dirty.peek() && !(await sure("一覧に戻る", "保存していない変更あり。破棄して一覧に戻る", DISCARD, true))) return;
   stopRuns();
   resetData();
   nextId = api.newDashId();
   stored = null;
   batch(() => {
+    practice.value = null;
     item.value = null;
     viewing.value = null;
     layout.value = newLayout();
@@ -390,6 +396,7 @@ export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLi
   if (extra.metrics?.length) l.metrics = extra.metrics;
   stored = null;
   batch(() => {
+    practice.value = null;
     viewing.value = null;
     item.value = { id: "", title: extra.title ?? "新しいダッシュボード", description: extra.description ?? "", owner: listing.peek()?.user ?? "", shared: true, role: "owner", members: [], revision: 0, updated: null, mine: true };
     layout.value = l;
@@ -411,6 +418,30 @@ export function create(panels: Panel[] = [], data: DataDef[] = [], links: DataLi
   });
   clearHistory();
   runAll();
+}
+
+/** 練習用のダッシュボードを出す（チュートリアル。editing: 編集中から始める）。 */
+export function createPractice(panels: Panel[], data: DataDef[], extra: { title: string; description?: string; period?: string }, edit: boolean): void {
+  create(panels, data, [], extra);
+  batch(() => {
+    practice.value = { saved: false };
+    editing.value = edit;
+    dirty.value = false;
+  });
+}
+
+/** 練習用のダッシュボードの「保存」: 画面の中で保存した形にするだけ（MIKAGE には頼まない）。 */
+function savePractice(): boolean {
+  const it = item.peek()!;
+  stored = { ...it, layout: layout.peek() };
+  batch(() => {
+    practice.value = { saved: true };
+    editing.value = false;
+    dirty.value = false;
+  });
+  clearHistory();
+  status(`練習用の${called(it)}を保存（練習のため、MIKAGE の表には書き込みなし）`);
+  return true;
 }
 
 /** テンプレートから作る（保存するまで表にない）。 */
@@ -1733,7 +1764,7 @@ export async function cancelEdit(): Promise<void> {
   // まだ保存していない確認用: 公開中に戻る
   if (stored?.draftOf && !stored.revision) stored = backToPublished(stored);
   const it = stored;
-  if (!it?.id) return close(true);
+  if (!it || (!it.id && !practice.peek())) return close(true);
   const before = layout.peek().data;
   batch(() => {
     item.value = it;
@@ -2183,6 +2214,7 @@ export async function saveNow(): Promise<boolean> {
 async function saveItem(again = true): Promise<boolean | Refused> {
   const it = item.peek();
   if (!it) return false;
+  if (practice.peek()) return savePractice();
   const sent = layout.peek();
   try {
     const next = versionNow();
