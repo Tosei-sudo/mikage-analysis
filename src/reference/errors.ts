@@ -1,7 +1,9 @@
 // エラーの文 → リファレンスの項目（DOM なし。本文を読む前に「直し方」を出すかを決めるので、本文とは別のファイル）。
 
+import type { Lang } from "./types";
+
 /** エラーの文 → 項目の id（[1] に語があれば、その語の項目を先に）。 */
-export const ERRORS: [RegExp, string][] = [
+const SQL: [RegExp, string][] = [
   [/no such function: (\S+)/, "err_function"],
   [/wrong number of arguments to function (\w+)/, "err_args"],
   [/該当する表なし: ([^\s（]+)/, "err_table"],
@@ -23,5 +25,32 @@ export const ERRORS: [RegExp, string][] = [
   [/AOI (?:が見つからない|の形を読めず|に形なし)/, "in_aoi"],
 ];
 
+/** SPARQL の書き間違いの理由は src/sparql/trouble.ts が出す文。 */
+const SPARQL: [RegExp, string][] = [
+  [/GROUP BY にない変数/, "err_group"],
+  [/閉じ忘れ|括弧が 1 つ多い/, "err_bracket"],
+  [/知らない接頭辞/, "err_prefix"],
+  [/:名前 は SPARQL では使用不可/, "parameter"],
+  [/コメントは # で書く/, "comment"],
+  [/等しくないは != と書く/, "and_or"],
+  [/計算は \(式 AS|SELECT の変数は空白で区切る/, "select"],
+  [/変数は \?名前 のように/, "variable"],
+  [/並べる順は DESC/, "order_by"],
+  [/条件は \( \) で囲む|比べる式は FILTER/, "filter"],
+  [/に \. か ; が必要|; の次は述語から/, "semicolon"],
+  [/後に行数|「TOP」/i, "limit"],
+  [/すでに使っている名前/, "bind"],
+  [/「LIKE」/i, "sql_like"],
+  [/「(?:AND|OR|IS|BETWEEN|JOIN|ON|CASE)」/i, "sql_words"],
+  [/知らない関数|custom function/, "err_function"],
+  [/SPARQL の書き方に誤り/, "err_syntax"],
+  [/パネルに表示不可/, "err_panel"],
+  [/SERVICE（/, "err_service"],
+  [/以外は実行不可/, "err_readonly"],
+  [/のいずれかで開始|問いが空/, "first"],
+  [/件数が上限/, "err_limit"],
+];
+export const ERRORS: Record<Lang, [RegExp, string][]> = { sql: SQL, sparql: SPARQL };
+
 /** 直し方の項目があるか。 */
-export const hasFix = (message: string): boolean => ERRORS.some(([re]) => re.test(message));
+export const hasFix = (message: string, lang: Lang): boolean => ERRORS[lang].some(([re]) => re.test(message));

@@ -50,7 +50,7 @@ export const ERROR: Item[] = [
       "WITH や FROM の括弧の中で選んでいない列は、外では使えない。中の SELECT に足す。",
       "SYSDATE・ROWNUM は Oracle の書き方。NOW()・LIMIT に読み替える。",
     ],
-    examples: [{ title: "正しい書き方", sql: `SELECT COUNT(*) AS 件数\n${OBS}\nWHERE ACTIVITY = '停泊'`, part: "ACTIVITY = '停泊'" }],
+    examples: [{ title: "正しい書き方", code: `SELECT COUNT(*) AS 件数\n${OBS}\nWHERE ACTIVITY = '停泊'`, part: "ACTIVITY = '停泊'" }],
     see: ["values_text", "tables", "ora_sysdate"],
   },
   {
@@ -69,14 +69,14 @@ export const ERROR: Item[] = [
     id: "err_ambiguous", group: "エラーの文から", name: "ambiguous column name", words: "あいまい 同じ列名 どちらの表",
     short: "同じ名前の列が 2 つの表にある",
     body: ["結合したときは、`o.IMAGE_ID` のように表の別名を付けて書く。"],
-    examples: [{ sql: "SELECT o.IMAGE_ID, r.RATING\nFROM TBL_OBSERVATION AS o\nJOIN TBL_IMAGE_REVIEW AS r ON r.IMAGE_ID = o.IMAGE_ID\nLIMIT 2" }],
+    examples: [{ code: "SELECT o.IMAGE_ID, r.RATING\nFROM TBL_OBSERVATION AS o\nJOIN TBL_IMAGE_REVIEW AS r ON r.IMAGE_ID = o.IMAGE_ID\nLIMIT 2" }],
     see: ["join", "as"],
   },
   {
     id: "err_aggregate", group: "エラーの文から", name: "misuse of aggregate・misuse of window function", words: "集計 WHERE の中 COUNT",
     short: "WHERE の中に集計や窓関数を書いている",
     body: ["集計した値で絞るときは HAVING。窓関数の値で絞るときは、WITH で一度まとめてから外の WHERE で絞る。", "集計の中に集計は書けない（`SUM(COUNT(*))`）。WITH で段に分ける。"],
-    examples: [{ sql: `SELECT KIND, COUNT(*) AS 件数\n${OBS}\nGROUP BY KIND\nHAVING COUNT(*) >= 2` }],
+    examples: [{ code: `SELECT KIND, COUNT(*) AS 件数\n${OBS}\nGROUP BY KIND\nHAVING COUNT(*) >= 2` }],
     see: ["having", "with", "howto_latest"],
   },
   {
@@ -139,14 +139,14 @@ export const ERROR: Item[] = [
     id: "err_minus", group: "結果が思ったとおりにならない", name: "日時の差が 0 になる", words: "引き算 日数 年の差",
     short: "日時は文字のため、引き算は年どうしの差になる",
     body: ["DAYS_BETWEEN・HOURS_BETWEEN を使う。引き算を見つけると、結果の上に「日数の差に直して実行」が出る。"],
-    examples: [{ sql: "SELECT '2026-12-26' - '2026-12-01' AS 引き算,\n       DAYS_BETWEEN('2026-12-01', '2026-12-26') AS 日数", part: "DAYS_BETWEEN(IMAGE_TIME, CREATED_AT)" }],
+    examples: [{ code: "SELECT '2026-12-26' - '2026-12-01' AS 引き算,\n       DAYS_BETWEEN('2026-12-01', '2026-12-26') AS 日数", part: "DAYS_BETWEEN(IMAGE_TIME, CREATED_AT)" }],
     see: ["days_between", "date_text"],
   },
   {
     id: "err_zero_rate", group: "結果が思ったとおりにならない", name: "割合が 0 や 100 になる", words: "割り算 整数 小数が出ない",
     short: "整数どうしの割り算で、小数点より下が消えている",
     body: ["先に `100.0` を掛ける。"],
-    examples: [{ sql: "SELECT 3 / 10 * 100 AS 間違い, 3 * 100.0 / 10 AS 正しい" }],
+    examples: [{ code: "SELECT 3 / 10 * 100 AS 間違い, 3 * 100.0 / 10 AS 正しい" }],
     see: ["divide", "howto_rate"],
   },
   {
@@ -170,7 +170,7 @@ export const ERROR: Item[] = [
   {
     id: "err_sort", group: "結果が思ったとおりにならない", name: "10 が 9 より前に並ぶ", words: "並び順 文字の順 数の順",
     short: "数が文字として入っている。CAST で数に直して並べる",
-    examples: [{ sql: "WITH 表(値) AS (VALUES ('9'), ('10'), ('100'))\nSELECT 値\nFROM 表\nORDER BY CAST(値 AS REAL)", part: "ORDER BY CAST(値 AS REAL)" }],
+    examples: [{ code: "WITH 表(値) AS (VALUES ('9'), ('10'), ('100'))\nSELECT 値\nFROM 表\nORDER BY CAST(値 AS REAL)", part: "ORDER BY CAST(値 AS REAL)" }],
     see: ["cast", "typeof", "order_by"],
   },
 ];

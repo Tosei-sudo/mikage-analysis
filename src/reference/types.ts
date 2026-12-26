@@ -1,7 +1,11 @@
-// リファレンス（SQL の書き方・関数）の項目の形。本文は sql-*.ts、例の結果は sql-results.json（tests/unit/reference.test.ts が作り、毎回照合する）。
+// リファレンス（SQL と SPARQL の書き方・関数）の項目の形。本文は sql-*.ts・sparql-*.ts、例の結果は sql-results.json・sparql-results.json
+// （tests/unit/reference.test.ts・reference-sparql.test.ts が作り、毎回照合する）。
+
+export type Lang = "sql" | "sparql";
+export const LANG_NAME: Record<Lang, string> = { sql: "SQL", sparql: "SPARQL" };
 
 /** 章（右の欄の一覧の並び）。 */
-export const CHAPTERS = [
+const SQL_CHAPTERS = [
   ["start", "はじめに"],
   ["howto", "やりたいことから"],
   ["statement", "文の書き方"],
@@ -12,14 +16,26 @@ export const CHAPTERS = [
   ["oracle", "Oracle からの読み替え"],
   ["error", "エラーの直し方"],
 ] as const;
-export type Chapter = (typeof CHAPTERS)[number][0];
-export const chapterName = (c: Chapter): string => CHAPTERS.find(([k]) => k === c)![1];
+const SPARQL_CHAPTERS = [
+  ["start", "はじめに"],
+  ["howto", "やりたいことから"],
+  ["statement", "文の書き方"],
+  ["path", "つながりのたどり方"],
+  ["condition", "条件と組み合わせ"],
+  ["function", "関数"],
+  ["names", "MIKAGE の名前"],
+  ["sqldiff", "SQL からの読み替え"],
+  ["error", "エラーの直し方"],
+] as const;
+export type Chapter = (typeof SQL_CHAPTERS | typeof SPARQL_CHAPTERS)[number][0];
+export const CHAPTERS: Record<Lang, readonly (readonly [Chapter, string])[]> = { sql: SQL_CHAPTERS, sparql: SPARQL_CHAPTERS };
+export const chapterName = (lang: Lang, c: Chapter): string => CHAPTERS[lang].find(([k]) => k === c)![1];
 
 export interface Example {
   /** 例の前の一言（例が 1 つなら省ける）。 */
   title?: string;
   /** そのまま実行できる文。 */
-  sql: string;
+  code: string;
   /** 書きかけの入力欄のカーソルの所に入れる部分（なければ文ごと置き換える）。 */
   part?: string;
   /** `:名前` の値。 */

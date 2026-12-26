@@ -374,7 +374,7 @@ function PanelBody({ p, docked = "" }: { p: Panel; docked?: "" | "top" | "side" 
       </div>
     );
   }
-  const fix = r.state === "error" && st.editing.value && p.lang === "sql" ? <FixButton error={r.error ?? ""} /> : null;
+  const fix = r.state === "error" && st.editing.value ? <FixButton error={r.error ?? ""} lang={p.lang} /> : null;
   if (r.state === "error" && !r.answer) return <Notice tone="bad" className="m-1"><span>{r.error}{fix}</span></Notice>;
   const a = r.answer;
   if (!a) return <div className="m-auto"><Spinner /></div>;

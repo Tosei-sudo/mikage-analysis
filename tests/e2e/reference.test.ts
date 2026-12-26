@@ -18,6 +18,7 @@ type Win = { __analysis: { S: { cfg: unknown }; showView(v: string): void; sql: 
 const EDITOR = ".editor textarea";
 const SEARCH = ".refPane input[type=search]";
 const shown = () => page.getAttribute(".refItem", "data-id");
+const lang = () => page.getAttribute(".refPane", "aria-label");
 const caret = (selector: string, at: number) => page.locator(selector).evaluate((a: HTMLTextAreaElement, n) => { a.focus(); a.setSelectionRange(n, n); }, at);
 
 beforeAll(async () => {
@@ -131,6 +132,64 @@ describe("SQL の画面", () => {
   });
 });
 
+describe("SPARQL", () => {
+  const mode = (name: string) => page.click(`.sqlBar [role=radio]:has-text("${name}")`);
+
+  it("入力の言語に合わせて本が替わる。手で選んだ本は、入力の言語を替えるまでそのまま", async () => {
+    await page.click(".sqlBar .refButton");
+    await page.waitForSelector(".refPane");
+    expect(await lang()).toBe("SQL リファレンス");
+    await mode("SPARQL");
+    await expect.poll(lang).toBe("SPARQL リファレンス");
+    await page.fill(EDITOR, "");
+    await page.fill(SEARCH, "最新");
+    await page.click(".refRow[data-id=howto_latest]");
+    await page.click(".refInsert >> nth=0");
+    expect(await page.inputValue(EDITOR)).toMatch(/^SELECT \?対象物名 /);
+    // SQL の本にすると、SPARQL の欄には入れられない
+    await page.click(".refLang [role=radio]:has-text('SQL')");
+    await expect.poll(lang).toBe("SQL リファレンス");
+    await page.fill(SEARCH, "count");
+    await page.click(".refRow[data-id=count]");
+    expect(await page.locator(".refInsert >> nth=0").isDisabled()).toBe(true);
+    await page.waitForTimeout(600);
+    expect(await lang()).toBe("SQL リファレンス");
+  });
+
+  it("F1 で SPARQL の語。書き間違いは、場所と理由と「直し方」", async () => {
+    await page.fill(EDITOR, "SELECT ?名前 WHERE { ?下 関係:上位+ ?上 }");
+    await caret(EDITOR, "SELECT ?名前 WHERE { ?下 関係:上".length);
+    await page.keyboard.press("F1");
+    await expect.poll(shown).toBe("parent");
+    expect(await lang()).toBe("SPARQL リファレンス");
+    await page.fill(EDITOR, "SELECT ?地域 ?名前\nWHERE {\n  ?地域 a 種類:地域\n  ?地域 rdfs:label ?名前\n}");
+    await page.click(".sqlBar .primary");
+    await page.click(".refFix", { timeout: 60_000 });
+    expect(await page.evaluate(() => (window as unknown as Win).__analysis.sql.error.value)).toBe("SPARQL の書き方に誤り（4 行 3 文字目「?地域」）: この前に . か ; が必要");
+    await expect.poll(shown).toBe("semicolon");
+  });
+
+  it("載せた例が、読み込んだ記録でそのまま動く", async () => {
+    await page.fill(SEARCH, "種類・種別ごと");
+    await page.click(".refRow[data-id=howto_count]");
+    await page.click(".refInsert >> nth=0");
+    await page.click(".sqlBar .primary");
+    await page.waitForFunction(() => !(window as unknown as Win).__analysis.sql.running.value && !(window as unknown as Win).__analysis.sql.error.value && (window as unknown as Win).__analysis.sql.result.value, null, { timeout: 60_000 });
+    expect(await page.evaluate(() => ((window as unknown as Win).__analysis.sql.result.value as { columns: string[] }).columns)).toEqual(["地域名", "件数"]);
+  });
+
+  it("関数の候補に 1 行の説明。SQL に戻すと SQL の本", async () => {
+    await page.fill(EDITOR, "");
+    await page.click(EDITOR);
+    await page.keyboard.type("STRBEF");
+    await page.waitForSelector(".sugg button[title*='より前']");
+    await mode("SQL");
+    await expect.poll(lang).toBe("SQL リファレンス");
+    await page.fill(SEARCH, "");
+    await page.click(".refPane [aria-label=リファレンスを閉じる]");
+  });
+});
+
 describe("ダッシュボードの窓を開いたまま", () => {
   const QUERY = "[role=dialog] textarea[data-sql-field]";
 
@@ -142,15 +201,15 @@ describe("ダッシュボードの窓を開いたまま", () => {
     await page.waitForSelector(QUERY);
     await page.click("[role=dialog] .refButton >> nth=0");
     await page.waitForSelector(".refPane");
-    // 窓は、欄を除いた幅に収まる
-    const [win, pane] = await Promise.all([page.locator("[role=dialog]").boundingBox(), page.locator(".refPane").boundingBox()]);
-    expect(win!.x + win!.width).toBeLessThanOrEqual(pane!.x);
+    // 窓は、欄を除いた幅に収まる（動いて収まるので、待つ）
+    const pane = (await page.locator(".refPane").boundingBox())!;
+    await expect.poll(async () => { const win = (await page.locator("[role=dialog]").boundingBox())!; return win.x + win.width; }).toBeLessThanOrEqual(pane.x);
     await page.click(SEARCH);
     await page.keyboard.type("クロス集計");
     expect(await page.inputValue(SEARCH)).toBe("クロス集計");
     await page.fill(SEARCH, "");
     const scroll = () => page.locator(".refBody").evaluate((e) => e.scrollTop);
-    await page.mouse.move(pane!.x + 200, 500);
+    await page.mouse.move(pane.x + 200, 500);
     await page.mouse.wheel(0, 300);
     await expect.poll(scroll).toBeGreaterThan(100);
     await page.fill(SEARCH, "重複");
@@ -164,6 +223,13 @@ describe("ダッシュボードの窓を開いたまま", () => {
     // 窓は開いたまま。入れたあとは窓の欄に続けて打てる
     expect(await page.evaluate(() => document.activeElement?.matches("[role=dialog] textarea"))).toBe(true);
     await page.keyboard.type(" ");
+  });
+
+  it("データの問いの言語を SPARQL にすると、SPARQL の本に替わる", async () => {
+    await page.selectOption("[role=dialog] [aria-label=データの問いの言語] >> nth=0", "sparql");
+    await expect.poll(lang).toBe("SPARQL リファレンス");
+    await page.selectOption("[role=dialog] [aria-label=データの問いの言語] >> nth=0", "sql");
+    await expect.poll(lang).toBe("SQL リファレンス");
   });
 
   it("欄の Esc では窓を閉じず、窓の Esc では窓だけ閉じる", async () => {

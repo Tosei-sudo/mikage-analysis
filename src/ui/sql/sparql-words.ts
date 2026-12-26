@@ -2,12 +2,9 @@
 import { TABLES } from "../../core/schema.js";
 import type { Column } from "../../sql/engine";
 import { KIND_NAME, REL_FROM, REL_TO, ROW_KIND_NAME, relationName } from "../../sparql/names";
+import { SPARQL_FUNCTIONS, SPARQL_KEYWORDS } from "../../sparql/words";
 import type { Candidate, Piece } from "./words";
 
-export const SPARQL_KEYWORDS = `SELECT DISTINCT REDUCED AS WHERE OPTIONAL FILTER BIND VALUES UNION MINUS GRAPH NOT EXISTS IN GROUP BY HAVING ORDER ASC DESC
-LIMIT OFFSET ASK CONSTRUCT DESCRIBE PREFIX BASE a`.split(/\s+/);
-export const SPARQL_FUNCTIONS = `COUNT SUM AVG MIN MAX SAMPLE GROUP_CONCAT STR LANG DATATYPE IRI BNODE STRLEN SUBSTR UCASE LCASE STRSTARTS STRENDS CONTAINS
-STRBEFORE STRAFTER CONCAT REPLACE REGEX ABS ROUND CEIL FLOOR NOW YEAR MONTH DAY HOURS MINUTES SECONDS COALESCE IF BOUND isIRI isLITERAL`.split(/\s+/);
 const KW = new Set(SPARQL_KEYWORDS.map((k) => k.toUpperCase()));
 const FN = new Set(SPARQL_FUNCTIONS.map((k) => k.toUpperCase()));
 

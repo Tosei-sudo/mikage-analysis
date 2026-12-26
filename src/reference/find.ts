@@ -1,16 +1,17 @@
 // リファレンスの項目を引く（DOM なし）: 言葉で検索・カーソルの所の語（F1）・エラーの文。
 import { ERRORS } from "./errors";
-import { type Entry, CHAPTERS } from "./types";
+import { type Entry, type Lang, CHAPTERS } from "./types";
 
 /** 引くための索引（本文を読んだときに 1 回作る）。 */
 export interface Book {
+  lang: Lang;
   items: Entry[];
   byId: Map<string, Entry>;
   /** 語（大文字）→ 項目。 */
   byKey: Map<string, Entry>;
 }
-export function bookOf(items: Entry[]): Book {
-  return { items, byId: new Map(items.map((x) => [x.id, x])), byKey: new Map(items.flatMap((x) => (x.keys ?? []).map((k) => [k, x] as const))) };
+export function bookOf(lang: Lang, items: Entry[]): Book {
+  return { lang, items, byId: new Map(items.map((x) => [x.id, x])), byKey: new Map(items.flatMap((x) => (x.keys ?? []).map((k) => [k, x] as const))) };
 }
 
 // ---- 検索 ---------------------------------------------------------------------------------------
@@ -55,8 +56,8 @@ export function search(book: Book, words: string): Entry[] {
 }
 
 /** 章・節の順に並べた一覧（検索の結果も）。 */
-export function grouped(items: Entry[]): { chapter: Entry["chapter"]; name: string; groups: [string, Entry[]][] }[] {
-  return CHAPTERS.map(([chapter, name]) => {
+export function grouped(lang: Lang, items: Entry[]): { chapter: Entry["chapter"]; name: string; groups: [string, Entry[]][] }[] {
+  return CHAPTERS[lang].map(([chapter, name]) => {
     const groups = new Map<string, Entry[]>();
     for (const x of items) if (x.chapter === chapter) groups.set(x.group, [...(groups.get(x.group) ?? []), x]);
     return { chapter, name, groups: [...groups] };
@@ -65,20 +66,34 @@ export function grouped(items: Entry[]): { chapter: Entry["chapter"]; name: stri
 
 // ---- カーソルの所の語 -----------------------------------------------------------------------------
 
-const PIECE = /(?<comment>--[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|(?<str>'(?:[^']|'')*'?|"(?:[^"]|"")*"?)|(?<word>:?[\p{L}\p{M}_][\p{L}\p{M}\p{N}_]*)|(?<op>->>|->|\|\||<>|!=|<=|>=|[-+*/%=<>()])/gu;
+const PIECE: Record<Lang, RegExp> = {
+  sql: /(?<comment>--[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|(?<str>'(?:[^']|'')*'?|"(?:[^"]|"")*"?)|(?<word>:?[\p{L}\p{M}_][\p{L}\p{M}\p{N}_]*)|(?<num>\d[\d.]*)|(?<op>->>|->|\|\||<>|!=|<=|>=|[-+*/%=<>()])/gu,
+  sparql: /(?<comment>#[^\n]*)|(?<str>"(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?)|(?<iri><[^<>"{}|^`\\\s]*>)|(?<param>[?$][\p{L}\p{N}_]+)|(?<name>(?:[\p{L}_][\p{L}\p{N}_-]*)?:(?:[\p{L}\p{N}_:.%-]*[\p{L}\p{N}_:%-])?)|(?<word>[\p{L}_][\p{L}\p{N}_]*)|(?<num>\d[\d.]*)|(?<op>\^\^|&&|\|\||!=|<=|>=|[-+*/|^!=<>;,.[\](){}])/gu,
+};
+interface Piece { at: number; end: number; text: string; kind: string }
 
 /** カーソルの所の語の項目（2 語の GROUP BY なども。なければ、囲んでいる関数。どれもなければ null）。 */
-export function entryAt(book: Book, sql: string, caret: number): Entry | null {
-  const parts = [...sql.matchAll(PIECE)].map((m) => ({ at: m.index, end: m.index + m[0].length, text: m[0].toUpperCase(), kind: Object.keys(m.groups!).find((k) => m.groups![k] !== undefined)! }));
+export function entryAt(book: Book, text: string, caret: number): Entry | null {
+  const parts = [...text.matchAll(PIECE[book.lang])].map((m): Piece => ({ at: m.index, end: m.index + m[0].length, text: m[0].toUpperCase(), kind: Object.keys(m.groups!).find((k) => m.groups![k] !== undefined)! }));
+  const get = (...keys: string[]) => keys.map((k) => book.byKey.get(k)).find(Boolean) ?? null;
   // カーソルの右の語を先に（「|COUNT(」）、次に左の語（「COUNT|(」）
-  const touch = parts.filter((p) => p.at <= caret && caret <= p.end && p.text !== "(" && p.text !== ")");
-  for (const p of touch.reverse()) {
-    if (p.kind === "comment") return book.byKey.get("--") ?? null;
-    if (p.kind === "word" && p.text.startsWith(":")) return book.byKey.get(":") ?? null;
-    if (p.kind === "str") continue;
+  const touch = parts.filter((p) => p.at <= caret && caret <= p.end && !["(", ")", "{", "}"].includes(p.text)).reverse();
+  const near = (k: number) => (parts[k]?.kind === "word" ? parts[k].text : "");
+  for (const p of touch) {
     const i = parts.indexOf(p);
-    const near = (k: number) => (parts[k]?.kind === "word" ? parts[k].text : "");
-    const hit = [`${near(i - 1)} ${p.text}`, `${p.text} ${near(i + 1)}`, p.text, p.text.replace(/^([<>])=$/, "$1")].map((k) => book.byKey.get(k)).find(Boolean);
+    if (p.kind === "comment") return get(book.lang === "sql" ? "--" : "#");
+    if (p.kind === "word" && p.text.startsWith(":")) return get(":");
+    // 接頭辞つきの名前: 名前ごと（関係:上位・rdfs:label）→ 接頭辞（種類:）→ 決まった 1 件（地域:NA-1）
+    if (p.kind === "name") return p.text.startsWith(":") ? book.byId.get("parameter") ?? null : get(p.text, p.text.replace(/:.*$/, ":"), "*:");
+    if (p.kind !== "word" && p.kind !== "op") continue;
+    if (book.lang === "sparql" && /^[-+*/]$/.test(p.text)) {
+      // 計算の + - * / と、道の / + *、COUNT(*) と SELECT * は、前にあるもので分かれる
+      const was = parts[i - 1];
+      if (!was || was.text === "(") continue;
+      if (was.kind === "word") return get(was.text);
+      if (was.kind === "param" || was.kind === "num" || (was.text === ")" && was.end < p.at)) return get("-");
+    }
+    const hit = get(`${near(i - 1)} ${p.text}`, `${p.text} ${near(i + 1)}`, p.text, p.text.replace(/^([<>])=$/, "$1"));
     if (hit) return hit;
   }
   // 囲んでいる関数: 左へ、閉じていない「(」の前の語
@@ -88,19 +103,19 @@ export function entryAt(book: Book, sql: string, caret: number): Entry | null {
     if (p.end > caret && !(p.text === "(" && p.at < caret)) continue;
     if (p.text === ")") depth++;
     else if (p.text === "(" && depth-- === 0) {
-      const hit = parts[i - 1]?.kind === "word" ? book.byKey.get(parts[i - 1].text) : undefined;
+      const hit = parts[i - 1]?.kind === "word" || parts[i - 1]?.kind === "name" ? get(parts[i - 1].text) : null;
       if (hit) return hit;
       depth = 0;
     }
   }
-  return null;
+  return touch.some((p) => p.kind === "param") ? get("?") : null;
 }
 
 // ---- エラーの文 -----------------------------------------------------------------------------------
 
 /** エラーの文の直し方（当てはまるものがなければ null）。Oracle の語（NVL・SYSDATE・ROWNUM など）は、その読み替えへ。 */
 export function entryOfError(book: Book, message: string): Entry | null {
-  for (const [re, id] of ERRORS) {
+  for (const [re, id] of ERRORS[book.lang]) {
     const m = re.exec(message);
     if (!m) continue;
     const word = m[1] ? book.byKey.get(m[1].toUpperCase()) : undefined;

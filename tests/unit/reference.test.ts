@@ -6,17 +6,18 @@ import { beforeAll, describe, expect, it } from "vitest";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { aoiFinder } from "../../src/dash/aoi-book";
 import { expandMetrics } from "../../src/dash/metrics";
-import { bookOf, entryAt, entryOfError, grouped, search } from "../../src/reference/find";
+import { bookOf, entryAt, entryOfError, search } from "../../src/reference/find";
 import { SQL } from "../../src/reference/sql";
-import { type Example, type Results, CHAPTERS, resultKey } from "../../src/reference/types";
+import { type Example, type Results, resultKey } from "../../src/reference/types";
 import { setAoiFinder } from "../../src/sql/aoi";
 import { type Column, Database, setSqlite } from "../../src/sql/engine";
 import { setSatNames } from "../../src/sql/keys";
 import { FUNCTIONS, KEYWORDS } from "../../src/ui/sql/words";
+import { checkBook } from "./reference-rules";
 import { AREAS, TABLES } from "./reference-sample";
 
 const FILE = join(__dirname, "..", "..", "src", "reference", "sql-results.json");
-const book = bookOf(SQL);
+const book = bookOf("sql", SQL);
 let db: Database;
 
 beforeAll(async () => {
@@ -29,7 +30,7 @@ beforeAll(async () => {
 
 const run = (x: Example) => {
   const metrics = Object.entries(x.metrics ?? {}).map(([name, expr]) => ({ name, expr, data: "", unit: "", digits: null, note: "" }));
-  return db.run(metrics.length ? expandMetrics(x.sql, metrics) : x.sql, x.values ?? {});
+  return db.run(metrics.length ? expandMetrics(x.code, metrics) : x.code, x.values ?? {});
 };
 const all = SQL.flatMap((x) => (x.examples ?? []).map((e, i) => [resultKey(x.id, i), x, e] as const));
 
@@ -38,7 +39,7 @@ describe("例", () => {
     const now: Results = {};
     for (const [key, , e] of all) {
       let r;
-      try { r = run(e); } catch (err) { throw new Error(`${key}: ${(err as Error).message}\n${e.sql}`); }
+      try { r = run(e); } catch (err) { throw new Error(`${key}: ${(err as Error).message}\n${e.code}`); }
       if (e.varies) continue;
       expect(r.rows.length, `${key} の行数（欄に収まる数で、空でない）`).toBeGreaterThan(0);
       expect(r.rows.length, key).toBeLessThanOrEqual(12);
@@ -72,20 +73,7 @@ describe("書き忘れ・つながり", () => {
     expect(names.filter((k) => !known.has(k) && !NOT_HERE.has(k))).toEqual([]);
   });
 
-  it("id と語に重なりがなく、関連と章が正しい。文末・用語の決まり", () => {
-    expect(new Set(SQL.map((x) => x.id)).size).toBe(SQL.length);
-    const keys = SQL.flatMap((x) => x.keys ?? []);
-    expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual([]);
-    for (const x of SQL) {
-      expect(x.id).toMatch(/^[a-z0-9_]+$/);
-      for (const s of x.see ?? []) expect(book.byId.has(s) && s !== x.id, `${x.id} の関連 ${s}`).toBe(true);
-      expect(x.short, x.id).not.toMatch(/。$/);
-      const text = JSON.stringify(x);
-      expect(text, x.id).not.toMatch(/——|できる|できない|できます|いちばん|ようす/);
-      for (const b of [...(x.body ?? []), ...(x.notes ?? [])]) expect(b, x.id).toMatch(/[。`」]$/);
-    }
-    expect(grouped(SQL).map((c) => c.chapter)).toEqual(CHAPTERS.map(([k]) => k));
-  });
+  it("id と語に重なりがなく、関連と章が正しい。文末・用語の決まり", () => checkBook(book));
 
   it("入れる部分（part）は、例の文に出てくるか、短い式", () => {
     for (const [key, , e] of all) if (e.part) expect(e.part.length, key).toBeLessThanOrEqual(170);

@@ -26,7 +26,8 @@ import { analyze, picks, tokens } from "../../sparql/query";
 import { sparqlExamples } from "../../sparql/examples";
 import { fingerprint, toRdf } from "../../sparql/rdf";
 import { projection, tableOf } from "../../sparql/results";
-import type { Plain } from "../../sparql/worker";
+import { sparqlMessage } from "../../sparql/trouble";
+import type { Plain } from "../../sparql/terms";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import type { ChartSpec } from "./chart-model";
 import { remember } from "./history";
@@ -400,7 +401,7 @@ export async function query(language: "sql" | "sparql", text: string, vals: Reco
     if (e instanceof ManyReads) throw e;
     if (e instanceof Stopped || e instanceof sparqlEngine.Cancelled) throw new Error("取消");
     if (e instanceof AnalysisError) throw e;
-    throw new Error(language === "sparql" ? sparqlMessage((e as Error).message) : `エラー: ${(e as Error).message}`);
+    throw new Error(language === "sparql" ? sparqlMessage((e as Error).message, text) : `エラー: ${(e as Error).message}`);
   }
 }
 
@@ -445,17 +446,6 @@ export const forgetTables = (urls: string[]) => { for (const u of urls) cache.fo
 
 /** 「取消」 */
 class Stopped extends Error {}
-
-/** Oxigraph の誤りを短く（行は書いた問いの行。前に足した接頭辞の 1 行を引く）。 */
-export function sparqlMessage(message: string): string {
-  const m = /^error at (\d+):(\d+):\s*([\s\S]*)$/.exec(message);
-  if (m) {
-    const line = Math.max(1, Number(m[1]) - 1);
-    const rest = m[3].trim();
-    return `SPARQL の書き方に誤り（${line} 行 ${m[2]} 文字目）${rest.length <= 80 ? `: ${rest}` : ""}`;
-  }
-  return `SPARQL: ${message}`;
-}
 
 async function sparqlPlan(text: string) {
   const a = analyze(text);
@@ -530,7 +520,7 @@ export async function runSparql(): Promise<void> {
     onlySelected.value = false;
   } catch (e) {
     error.value = e instanceof Stopped || e instanceof sparqlEngine.Cancelled ? "取消"
-      : e instanceof AnalysisError ? e.message : sparqlMessage((e as Error).message);
+      : e instanceof AnalysisError ? e.message : sparqlMessage((e as Error).message, text);
     remember({ ...asked, seconds: (performance.now() - started) / 1000, rows: null, error: error.value });
     result.value = null;
     selected.value = new Set();
