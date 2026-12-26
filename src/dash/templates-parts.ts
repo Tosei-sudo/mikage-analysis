@@ -4,7 +4,7 @@ import { quoteName } from "../sql/text";
 import { CAL_PRESETS, newCalendar, presetOf, presetText } from "./calendar";
 import { inputPart } from "./inputs";
 import type { DataLink } from "./link";
-import { type DataDef, type MapLayer, type Panel, newSelector, selectorSql } from "./model";
+import { type DataDef, type MapLayer, type Panel, type SelectorSpec, newSelector, selectorSql } from "./model";
 import { type Resolver, count, notDeleted, panel } from "./templates";
 import { treeSelector } from "./trees";
 import { viewPart } from "./views";
@@ -89,6 +89,10 @@ export function topList(id: string, title: string, data: string, column: string)
   const s = { ...newSelector(), column, style: "dropdown" as const };
   return panel(id, "selector", title, [0, 0, 3, 2], { data, dock: "top", selector: s, text: selectorSql(data, s) });
 }
+
+/** 木の条件（選び方は決めたもの）。at がなければ上の欄に。 */
+export const tree = (id: string, title: string, data: string, s: SelectorSpec, at?: At): Panel =>
+  panel(id, "selector", title, at ?? [0, 0, 3, 2], { data, ...(at ? {} : { dock: "top" as const }), selector: s, text: selectorSql(data, s) });
 
 /** MIKAGE の木の条件（分類・衛星・地域・チーム・人・イベント・組織）。at がなければ上の欄に。 */
 export function treeAt(id: string, title: string, mode: "taxonomy" | "satellite" | "area" | "team" | "event" | "org", data: string, columns: string[], at?: At): Panel {
