@@ -140,6 +140,45 @@ describe("地図のパネルのラベル", () => {
     expect(errors).toEqual([]);
   });
 
+  it("「改良型」のような分類は、分類体系の「上の分類名も表示」の階層なら、上の分類名を付けた名札に", async () => {
+    // 大分類「試験船」の派生型を、上の分類の名前を付けて呼ぶ（終わったら消す: 模擬サーバーはほかのテストも使う）
+    const layer = await page.evaluate(() => ((window as Any).__analysis.sql.tables.value as Any[]).find((x) => x.kind === "TBL_TAXONOMY").url as string);
+    const edit = async (form: Record<string, string>) => await (await fetch(`${layer}/applyEdits`, { method: "POST", body: new URLSearchParams({ f: "json", ...form }) })).json() as Any;
+    const did = await edit({ adds: JSON.stringify([{ attributes: { PATH: "試験船", LEVELS: "大分類,級,派生型", PARENT_NAME_LEVELS: "派生型" } }]) });
+    expect(did.addResults[0].success).toBe(true);
+    // 地図の名札は絵なので、書いた文字を覚えておく。分類体系を読むのはページに 1 度なので、新しいページで
+    const own = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    const first = page;
+    try {
+      await own.addInitScript(() => {
+        const said = ((window as Any).__said = new Set<string>());
+        const fill = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function (text, ...at) { said.add(text); return fill.call(this, text, ...at); };
+      });
+      await own.goto(first.url());
+      await own.waitForFunction(() => (window as Any).__analysis?.S.cfg, null, { timeout: 60_000 });
+      page = own;
+      const said = () => own.evaluate(() => [...(window as Any).__said as Set<string>].filter((x) => x.includes("改良型")));
+      const text = "SELECT 'T1' AS OBJECT_ID, 'しらぬい' AS OBJECT_NAME, '試験船 > あさひ級 > 改良型' AS KIND, 1 AS PRESENT, '停泊' AS ACTIVITY, 139.70 AS LON, 35.30 AS LAT";
+      // 「地図」の画面
+      await own.evaluate(() => (window as Any).__analysis.map.chooseBaseMap("", false));
+      await own.click("#viewSql");
+      await own.fill(".editor textarea", text);
+      await own.click(".sqlBar button.primary");
+      await own.click(".resBar button:has-text('地図に追加')");
+      await expect.poll(said).toContain("あさひ級 改良型(しらぬい)・停泊");
+      // ダッシュボードの地図のパネル
+      await own.evaluate(() => (window as Any).__said.clear());
+      await own.click("#viewDashboard");
+      await show(text, [{ ...LAYER, draw: "obs" }]);
+      await expect.poll(said).toEqual(["あさひ級 改良型(しらぬい)・停泊"]);
+    } finally {
+      page = first;
+      await own.close();
+      await edit({ deletes: did.addResults[0].objectId });
+    }
+  });
+
   it("面の中のラベルの上を押しても、その面の記録が選べる", async () => {
     await show("SELECT '湾' AS N, 'POLYGON ((139.6 35.2, 140.1 35.2, 140.1 35.7, 139.6 35.7, 139.6 35.2))' AS SHAPE", [{ ...LAYER, draw: "area", place: { kind: "wkt", col: "SHAPE" }, label: { text: "{N}", color: COLOR, size: 19 } }]);
     const { at } = await inked();

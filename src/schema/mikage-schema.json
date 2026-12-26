@@ -1378,6 +1378,13 @@
      "length": 1000
     },
     {
+     "name": "PARENT_NAME_LEVELS",
+     "alias": "上の分類名も表示する階層",
+     "type": "TEXT",
+     "role": "parentNameLevels",
+     "length": 1000
+    },
+    {
      "name": "NAME_LABEL",
      "alias": "名前の見出し",
      "type": "TEXT",

@@ -15,6 +15,7 @@ import { quoteName } from "../sql/text";
 import { setNamedShapes } from "../sql/geo";
 import { setSatNames } from "../sql/keys";
 import { tokens } from "../core/esri.js";
+import { ClassNames, type NamedLevels, setClassNames } from "../obs/title";
 import type { TreeMode } from "./model";
 import { specsOf } from "./obs";
 import {
@@ -79,6 +80,16 @@ effect(() => {
   const m = satellites.value;
   setSatNames(m ? satIndex(m) : new Map(), new Map((m?.sats ?? []).map((x) => [x.name, x.series])));
 });
+// 対象物の言い方（分類名(名前)）の、上の分類の名前を付けて呼ぶ階層。呼び方の変わらない読み直しでは作り直さない（地図を描き直さない）
+const namedLevels = computed(() => JSON.stringify((taxonomy.value?.classes ?? []).flatMap((c): NamedLevels[] => (
+  c.levels ? [{ path: c.path, levels: c.levels, ...(c.parentNameLevels ? { parentNameLevels: c.parentNameLevels } : {}) }] : []))));
+/** 今の分類の呼び方（変わったら、観測記録の名札のある地図を描き直す。名札は obs/title.ts の titleOf）。 */
+export const classNames = signal(new ClassNames());
+effect(() => {
+  const now = new ClassNames(JSON.parse(namedLevels.value) as NamedLevels[]);
+  setClassNames(now);
+  classNames.value = now;
+});
 // 条件のパネルの、選んだ地域・イベントの形
 const shapesOf = (group: string, shapes: () => Map<string, string> | null) => {
   let any = false;
@@ -124,7 +135,7 @@ const msOf = (v: unknown): number | null => {
 const yes = (v: unknown) => v === 1 || v === true || v === "1" || /^(true|yes|はい|停止|○)$/i.test(text(v));
 
 async function readTaxonomy(): Promise<{ master: TaxonomyMaster | null; note: string }> {
-  const t = await rows("TBL_TAXONOMY", ["path", "id", "levels", "nameLabel", "order", "specs", "length"]);
+  const t = await rows("TBL_TAXONOMY", ["path", "id", "levels", "parentNameLevels", "nameLabel", "order", "specs", "length"]);
   if (!t) return { master: null, note: "設定ファイルに分類体系の表なし（データの値で木を作成）" };
   // 諸元と全長（個体・分類のカード）
   const sized = (get: (role: string) => unknown) => {
@@ -132,7 +143,7 @@ async function readTaxonomy(): Promise<{ master: TaxonomyMaster | null; note: st
     return { specs: specsOf(get("specs")), length: get("length") !== null && get("length") !== "" && Number.isFinite(length) && length > 0 ? length : null };
   };
   const classes = t.rows.map((r, i): TaxClass | null => {
-    const c = taxClassOf({ path: t.get(r, "path"), id: t.get(r, "id"), levels: t.get(r, "levels"), nameLabel: t.get(r, "nameLabel"), order: t.get(r, "order") }, i);
+    const c = taxClassOf({ path: t.get(r, "path"), id: t.get(r, "id"), levels: t.get(r, "levels"), parentNameLevels: t.get(r, "parentNameLevels"), nameLabel: t.get(r, "nameLabel"), order: t.get(r, "order") }, i);
     return c ? { ...c, ...sized((role) => t.get(r, role)) } : null;
   }).filter((c): c is TaxClass => Boolean(c));
   const members: TaxMember[] = [];
@@ -294,6 +305,11 @@ export function load(kinds: MasterKind[], done: () => void = () => {}): Promise<
     return job;
   });
   return Promise.all(jobs).then(() => done());
+}
+
+/** 対象物の名札を出すとき: 分類の呼び方のために、分類体系をまだ読んでいなければ読む（表の一覧を読み終える前・表がなければ何もしない）。 */
+export function needClassNames(): void {
+  if (!read.taxonomy.peek() && progress.peek().taxonomy.state !== "running" && tableOf("TBL_TAXONOMY")) void load(["taxonomy"]);
 }
 
 /** 選択の条件・上の欄の言葉に使う、今の基礎情報。 */
