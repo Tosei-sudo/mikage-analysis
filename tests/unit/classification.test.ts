@@ -218,8 +218,9 @@ describe("ダッシュボードの区分", () => {
 });
 
 describe("保存とコピーの入口", () => {
-  // 中身に業務の記録が入らないもの（列の名前・リンク・設定の書き方）は、ここに挙げたものだけ
-  const COPIES = ["src/dash/ShareDialog.tsx", "src/etl/NodeSettings.tsx", "src/etl/PublishDialog.tsx", "src/export/save.ts"];
+  // 中身に業務の記録が入らないもの（列の名前・リンク・設定の書き方・リファレンスに同梱した例の文）は、ここに挙げたものだけ
+  const COPIES = ["src/dash/ShareDialog.tsx", "src/etl/NodeSettings.tsx", "src/etl/PublishDialog.tsx", "src/export/save.ts",
+    "src/ui/reference/ReferencePane.tsx"];
   const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : /\.(ts|tsx|js)$/.test(e.name) ? [join(dir, e.name)] : []));
   const having = (re: RegExp) => files("src").filter((f) => re.test(readFileSync(f, "utf8"))).map((f) => relative(".", f)).sort();
 

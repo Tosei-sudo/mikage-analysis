@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, HistoryIcon, PlusIcon, SearchIcon, TriangleAlertIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { FieldRow, Note, Notice } from "@/components/app";
+import { ReferenceButton } from "../ui/reference/ReferenceButton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -178,8 +179,9 @@ function Form({ d }: { d: Draft }) {
       )}
       {!data && source ? <Note>{source.note || source.name}</Note> : null}
       <Field label={data ? "SQL（記録 1 件が 1 行。集計は指標の側で）" : "式（元のデータの行の集計）"}>
-        <Textarea rows={data ? 9 : 6} className="font-mono text-xs" value={d.text} readOnly={!can} spellCheck={false} placeholder={data ? "SELECT * FROM TBL_… WHERE …" : "SUM(CASE WHEN … THEN 1 ELSE 0 END) * 100.0 / NULLIF(COUNT(*), 0)"} onChange={(e) => ss.edit({ text: e.target.value })} />
+        <Textarea rows={data ? 9 : 6} className="font-mono text-xs" value={d.text} readOnly={!can} data-shared-sql data-sql-field={data ? "SQL" : "指標の式"} data-sql-kind={data ? undefined : "expr"} spellCheck={false} placeholder={data ? "SELECT * FROM TBL_… WHERE …" : "SUM(CASE WHEN … THEN 1 ELSE 0 END) * 100.0 / NULLIF(COUNT(*), 0)"} onChange={(e) => ss.edit({ text: e.target.value })} />
       </Field>
+      {can ? <div><ReferenceButton area={() => document.querySelector<HTMLTextAreaElement>("textarea[data-shared-sql]")} /></div> : null}
       {lines.length ? <Diff lines={lines} /> : null}
       {data ? (
         <div className="flex flex-wrap gap-3">

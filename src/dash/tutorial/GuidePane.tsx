@@ -1,8 +1,8 @@
 // チュートリアルの右の欄（タスク・考え方・タスク完了・戻る / 実演 / とばす / 次へ）と、押す所の赤い枠。
-import { useLayoutEffect } from "react";
 import { CheckIcon, XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { useSideRoom } from "../../ui/side-room";
 import { Rich } from "./Rich";
 import { Spot } from "./Spot";
 import { back, hinted, next, now, play, playing, reached, skip, spot, stop, wrong } from "./run";
@@ -21,15 +21,7 @@ function Box({ title, lines, className }: { title: string; lines: string[]; clas
 
 export function GuidePane() {
   const g = now.value;
-  useLayoutEffect(() => {
-    const el = document.documentElement;
-    el.dataset.guiding = "";
-    el.style.setProperty("--guide-w", `${GUIDE_PX}px`);
-    return () => {
-      delete el.dataset.guiding;
-      el.style.removeProperty("--guide-w");
-    };
-  }, []);
+  useSideRoom("guide", GUIDE_PX);
   if (!g) return null;
   const { course, at } = g;
   const s = course.steps[at];

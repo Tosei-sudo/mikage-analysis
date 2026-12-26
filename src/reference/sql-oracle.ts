@@ -1,0 +1,156 @@
+// SQL リファレンス: Oracle からの読み替え
+import type { Item } from "./types";
+
+const OBS = "FROM TBL_OBSERVATION";
+
+export const ORACLE: Item[] = [
+  {
+    id: "ora_nvl", group: "空の値", name: "NVL・NVL2", keys: ["NVL", "NVL2"], words: "空なら 代わりの値",
+    short: "NVL は COALESCE、NVL2 は IIF(… IS NOT NULL, …)",
+    form: "NVL(値, 代わり)　→　COALESCE(値, 代わり)\nNVL2(値, あれば, なければ)　→　IIF(値 IS NOT NULL, あれば, なければ)",
+    examples: [{ sql: `SELECT OBS_ID, COALESCE(NOTE, '（なし）') AS 備考,\n       IIF(NOTE IS NOT NULL, 'あり', 'なし') AS 有無\n${OBS}\nLIMIT 2`, part: "COALESCE(NOTE, '')" }],
+    see: ["coalesce", "iif"],
+  },
+  {
+    id: "ora_empty", group: "空の値", name: "空の文字と NULL", words: "'' 空文字",
+    short: "Oracle は '' を NULL とみなす。このページでは別の値",
+    body: ["Oracle から読んだ列の空は NULL で入る。`列 = ''` ではなく `列 IS NULL` で調べる。", "`||` でつなぐとき、Oracle は NULL を空として扱うが、このページでは全体が NULL になる。CONCAT を使う。"],
+    examples: [{ sql: "SELECT '' IS NULL AS 空の文字, NULL IS NULL AS ヌル,\n       'A' || NULL AS つなぐ, CONCAT('A', NULL) AS CONCAT" }],
+    see: ["is_null", "concat"],
+  },
+  {
+    id: "ora_nulls_order", group: "空の値", name: "NULL の並び順", words: "ORDER BY 昇順 降順 空が先頭",
+    short: "Oracle は NULL が最大、このページでは最小",
+    form: "ORDER BY 列 ASC NULLS LAST　（Oracle の昇順と同じ）\nORDER BY 列 DESC NULLS FIRST　（Oracle の降順と同じ）",
+    see: ["order_by"],
+  },
+  {
+    id: "ora_decode", group: "空の値", name: "DECODE", keys: ["DECODE"], words: "読み替え 場合分け",
+    short: "CASE 列 WHEN 値 THEN … END に読み替える",
+    form: "DECODE(列, 値1, 結果1, 値2, 結果2, その他)\n　→　CASE 列 WHEN 値1 THEN 結果1 WHEN 値2 THEN 結果2 ELSE その他 END",
+    examples: [{ sql: `SELECT ACTIVITY,\n       CASE ACTIVITY WHEN '停泊' THEN '止まる' WHEN '航行' THEN '動く' ELSE 'その他' END AS 動き\n${OBS}\nLIMIT 3`, part: "CASE ACTIVITY WHEN '停泊' THEN '止まる' ELSE 'その他' END" }],
+    see: ["case"],
+  },
+  {
+    id: "ora_sysdate", group: "日付と時刻", name: "SYSDATE・SYSTIMESTAMP", keys: ["SYSDATE", "SYSTIMESTAMP"], words: "今 今日 現在",
+    short: "NOW()。今日の日付は DATE(NOW())",
+    form: "SYSDATE　→　NOW()\nTRUNC(SYSDATE)　→　DATE(NOW())\nSYSDATE - 30　→　DATE(NOW(), '-30 days')",
+    examples: [{ sql: `SELECT COUNT(*) AS 件数\n${OBS}\nWHERE IMAGE_TIME >= DATE(NOW(), '-30 days')`, part: "DATE(NOW(), '-30 days')", varies: "実行した日時で変わる" }],
+    see: ["now", "date"],
+  },
+  {
+    id: "ora_to_char_date", group: "日付と時刻", name: "TO_CHAR（日時）", keys: ["TO_CHAR"], words: "書式 年月 日付の形",
+    short: "STRFTIME('書式', 日時)。書式が先",
+    args: [
+      ["'YYYY-MM-DD'", "'%Y-%m-%d'、または DATE(日時)"], ["'YYYY-MM'", "'%Y-%m'"], ["'YYYYMMDD'", "'%Y%m%d'"],
+      ["'HH24:MI:SS'", "'%H:%M:%S'"], ["'D'", "WEEKDAY(日時)（月曜 1〜日曜 7）"], ["'IW'", "'%V'"], ["'Q'", "QUARTER(日時)"],
+    ],
+    examples: [{ sql: "SELECT STRFTIME('%Y%m%d', '2026-12-26 09:30:00') AS 日付,\n       STRFTIME('%H:%M', '2026-12-26 09:30:00') AS 時刻", part: "STRFTIME('%Y-%m-%d', IMAGE_TIME)" }],
+    notes: ["数を文字にする TO_CHAR は PRINTF に読み替える。"],
+    see: ["strftime", "ora_to_char_number"],
+  },
+  {
+    id: "ora_date", group: "日付と時刻", name: "TO_DATE・DATE '…'・TIMESTAMP '…'", keys: ["TO_DATE", "TO_TIMESTAMP"], words: "日付リテラル 日付の定数 文字から日付",
+    short: "変換は要らない。'2026-12-26' と文字で書く",
+    form: "DATE '2026-12-26'　→　'2026-12-26'\nTO_DATE('2026-12-26 09:30', 'YYYY-MM-DD HH24:MI')　→　'2026-12-26 09:30:00'",
+    examples: [{ sql: `SELECT OBS_ID, IMAGE_TIME\n${OBS}\nWHERE IMAGE_TIME >= '2026-12-20'`, part: "IMAGE_TIME >= '2026-12-20'" }],
+    notes: ["「/」区切り（2026/12/26）では比べられない。必ず「-」で、月と日は 2 桁。", "表の「読み込み条件」の欄は Oracle の書き方のまま `DATE '2026-12-26'` と書く。"],
+    see: ["date_text", "read_condition"],
+  },
+  {
+    id: "ora_trunc", group: "日付と時刻", name: "TRUNC（日時）", words: "日付だけ 月初 切り捨て",
+    short: "DATE(日時)。月の初めは DATE(日時, 'start of month')",
+    form: "TRUNC(日時)　→　DATE(日時)\nTRUNC(日時, 'MM')　→　DATE(日時, 'start of month')\nTRUNC(日時, 'YYYY')　→　DATE(日時, 'start of year')",
+    examples: [{ sql: "SELECT DATE('2026-12-26 09:30:00') AS 日,\n       DATE('2026-12-26 09:30:00', 'start of month') AS 月初", part: "DATE(IMAGE_TIME, 'start of month')" }],
+    see: ["date", "floor"],
+  },
+  {
+    id: "ora_add_months", group: "日付と時刻", name: "ADD_MONTHS・LAST_DAY・日時 + 1", keys: ["ADD_MONTHS", "LAST_DAY", "NEXT_DAY", "MONTHS_BETWEEN", "INTERVAL", "NUMTODSINTERVAL"], words: "足す 引く 月末 翌月 何か月後",
+    short: "DATE・DATETIME の変え方で足し引きする",
+    form: "日時 + 1　→　DATETIME(日時, '+1 day')\n日時 + 6/24　→　DATETIME(日時, '+6 hours')\nADD_MONTHS(日時, 1)　→　DATETIME(日時, '+1 month', 'floor')\nLAST_DAY(日時)　→　DATE(日時, 'start of month', '+1 month', '-1 day')",
+    examples: [{ sql: "SELECT DATETIME('2026-12-26 09:30:00', '+6 hours') AS 六時間後,\n       DATE('2026-01-31', '+1 month', 'floor') AS 翌月", part: "DATETIME(IMAGE_TIME, '+6 hours')" }],
+    see: ["date", "days_between"],
+  },
+  {
+    id: "ora_minus_date", group: "日付と時刻", name: "日時の引き算", words: "差 日数 時間",
+    short: "DAYS_BETWEEN(始め, 終わり)。引き算では求まらない",
+    form: "終わり - 始め　→　DAYS_BETWEEN(始め, 終わり)\n(終わり - 始め) * 24　→　HOURS_BETWEEN(始め, 終わり)\n(終わり - 始め) * 1440　→　MINUTES_BETWEEN(始め, 終わり)",
+    see: ["days_between", "err_minus"],
+  },
+  {
+    id: "ora_rownum", group: "行を選ぶ", name: "ROWNUM・FETCH FIRST", keys: ["ROWNUM", "FETCH", "TOP"], words: "先頭 n 件 上位 ページ",
+    short: "LIMIT n に読み替える",
+    form: "WHERE ROWNUM <= 10　→　LIMIT 10\nOFFSET 20 ROWS FETCH NEXT 10 ROWS ONLY　→　LIMIT 10 OFFSET 20",
+    examples: [{ sql: `SELECT OBS_ID, KIND\n${OBS}\nORDER BY IMAGE_TIME DESC, OBS_ID\nLIMIT 2`, part: "LIMIT 10" }],
+    see: ["limit", "row_number"],
+  },
+  {
+    id: "ora_dual", group: "行を選ぶ", name: "DUAL", keys: ["DUAL"], words: "表なし 値だけ",
+    short: "FROM を書かなくてよい",
+    form: "SELECT 式 FROM DUAL　→　SELECT 式",
+    examples: [{ sql: "SELECT 180 * 3.28 AS 長さ_ft" }],
+    see: ["select"],
+  },
+  {
+    id: "ora_plus", group: "行を選ぶ", name: "(+)（外部結合）", keys: ["(+)"], words: "外部結合 LEFT JOIN 古い書き方",
+    short: "LEFT JOIN に読み替える",
+    form: "FROM a, b WHERE a.列 = b.列(+)\n　→　FROM a LEFT JOIN b ON a.列 = b.列",
+    see: ["left_join"],
+  },
+  {
+    id: "ora_minus", group: "行を選ぶ", name: "MINUS", keys: ["MINUS"], words: "差集合",
+    short: "EXCEPT に読み替える",
+    see: ["except", "howto_missing"],
+  },
+  {
+    id: "ora_connect", group: "行を選ぶ", name: "CONNECT BY・LEVEL", keys: ["CONNECT", "CONNECT BY", "LEVEL", "PRIOR"], words: "階層 連番 親子",
+    short: "WITH RECURSIVE に読み替える",
+    form: "SELECT LEVEL FROM DUAL CONNECT BY LEVEL <= 5\n　→　WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5) SELECT i FROM n",
+    examples: [{ sql: "WITH RECURSIVE n(i) AS (\n  SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3\n)\nSELECT i FROM n" }],
+    see: ["recursive", "howto_children"],
+  },
+  {
+    id: "ora_listagg", group: "文字と数", name: "LISTAGG", keys: ["LISTAGG", "WITHIN"], words: "連結 並べる",
+    short: "GROUP_CONCAT(列, '区切り' ORDER BY 列)",
+    form: "LISTAGG(列, '、') WITHIN GROUP (ORDER BY 列)\n　→　GROUP_CONCAT(列, '、' ORDER BY 列)",
+    see: ["group_concat"],
+  },
+  {
+    id: "ora_to_char_number", group: "文字と数", name: "TO_CHAR（数）・TO_NUMBER・LPAD", keys: ["TO_NUMBER", "LPAD", "RPAD"], words: "0 埋め 桁区切り 数値に変換",
+    short: "PRINTF('書式', 数)、CAST(文字 AS REAL)",
+    form: "TO_CHAR(数, 'FM999,990')　→　PRINTF('%,d', 数)\nLPAD(数, 5, '0')　→　PRINTF('%05d', 数)\nTO_NUMBER(文字)　→　CAST(文字 AS REAL)",
+    examples: [{ sql: "SELECT PRINTF('%,d', 1234567) AS 桁区切り, PRINTF('%05d', 42) AS 埋める,\n       CAST('12.5' AS REAL) AS 数", part: "PRINTF('%05d', QUANTITY)" }],
+    see: ["printf", "cast"],
+  },
+  {
+    id: "ora_regexp", group: "文字と数", name: "REGEXP_LIKE・REGEXP_SUBSTR", keys: ["REGEXP", "REGEXP_LIKE", "REGEXP_SUBSTR", "REGEXP_REPLACE", "REGEXP_INSTR", "REGEXP_COUNT"], words: "正規表現",
+    short: "正規表現は使えない。LIKE・GLOB・SUBSTR に読み替える",
+    form: "REGEXP_LIKE(列, '^IMG-[0-9]')　→　列 GLOB 'IMG-[0-9]*'\nREGEXP_LIKE(列, 'A|B')　→　列 LIKE '%A%' OR 列 LIKE '%B%'",
+    see: ["glob", "like", "substr"],
+  },
+  {
+    id: "ora_greatest", group: "文字と数", name: "GREATEST・LEAST", keys: ["GREATEST", "LEAST"], words: "大きいほう 小さいほう",
+    short: "MAX(値, 値)・MIN(値, 値) に読み替える",
+    examples: [{ sql: "SELECT MAX(3, 8) AS 大きいほう, MIN(3, 8) AS 小さいほう" }],
+    see: ["min_max"],
+  },
+  {
+    id: "ora_divide", group: "文字と数", name: "整数の割り算", words: "7 / 2 小数 切り捨て",
+    short: "このページでは整数どうしの割り算が切り捨てになる",
+    examples: [{ sql: "SELECT 7 / 2 AS このページ, 7 * 1.0 / 2 AS Oracleと同じ" }],
+    see: ["divide"],
+  },
+  {
+    id: "ora_sde", group: "位置", name: "SDE.ST_ の関数", keys: ["ST_WITHIN", "ST_CONTAINS", "ST_DISTANCE", "ST_BUFFER", "ST_ASTEXT", "ST_X", "ST_Y", "ST_AREA"], words: "空間 形状 バッファ 含む",
+    short: "ST_INTERSECTS・ST_NEAR・ST_DISTANCE_KM・IN_AOI の 4 つに読み替える",
+    form: "SDE.ST_INTERSECTS(a, b) = 1　→　ST_INTERSECTS(a, b)\nSDE.ST_DISTANCE(a, b, 'kilometer')　→　ST_DISTANCE_KM(a, b)\nSDE.ST_WITHIN(a, SDE.ST_BUFFER(b, …)) = 1　→　ST_NEAR(a, b, km)",
+    body: ["SHAPE は WKT（`POINT (139.7 35.3)` の形の文字）で入る。ST_ASTEXT は要らない。"],
+    see: ["st_intersects", "st_near", "in_aoi"],
+  },
+  {
+    id: "ora_write", group: "使えない文", name: "UPDATE・INSERT・MERGE・PL/SQL", keys: ["UPDATE", "INSERT", "DELETE", "MERGE", "BEGIN", "DECLARE", "CREATE", "DROP", "ALTER"], words: "書き込み 更新 登録 削除 手続き",
+    short: "読み取り専用。書き換えの文は実行しない",
+    body: ["途中の結果を残したいときは、WITH で段に分けるか、「作業データ」に保存する。", "MIKAGE の記録を変えるときは、QGIS の MIKAGE かダッシュボードの入力の部品を使う。"],
+    see: ["with", "err_readonly"],
+  },
+];
