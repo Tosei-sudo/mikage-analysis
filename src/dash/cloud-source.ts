@@ -6,7 +6,7 @@
 import type { RasterGrid } from "../map/raster";
 import type { LonLatBox } from "../map/world";
 import { gridPlaces, mapGrid } from "../orbit/cloud-grid";
-import { GFS_GRID, GFS_LABEL, type GfsAsk, gfsFrames, gfsPath, latestRun, readGfs } from "../orbit/gfs";
+import { GFS_GRID, GFS_LABEL, type GfsAsk, type GfsFrame, gfsDay, gfsFrames, gfsPath, latestRun, readGfs } from "../orbit/gfs";
 import { type CloudForecastConfig, fetchClouds, keyOf } from "../orbit/weather";
 import { type CloudSource, coverByte } from "./cloud-views";
 
@@ -35,8 +35,12 @@ export async function fileSource(info: () => Promise<unknown>, frame: (query: { 
 }
 
 /** NOAA の GFS（now の時点の、いちばん新しい回）。 */
-export async function gfsSource(ask: GfsAsk, now: number, past: number): Promise<CloudSource> {
-  const frames = gfsFrames(await latestRun(ask, now), now, past);
+export const gfsSource = async (ask: GfsAsk, now: number, past: number): Promise<CloudSource> => gfsOf(ask, gfsFrames(await latestRun(ask, now), now, past));
+
+/** NOAA の GFS の、過ぎた日（ms を含む UTC の日）の分。 */
+export const gfsPast = (ask: GfsAsk, ms: number): CloudSource => gfsOf(ask, gfsDay(ms));
+
+function gfsOf(ask: GfsAsk, frames: GfsFrame[]): CloudSource {
   return {
     label: GFS_LABEL, file: "", whole: true, box: null, grid: GFS_GRID, times: frames.map((f) => f.time), issued: frames.map((f) => f.run),
     key: (i) => `gfs:${gfsPath(frames[i].run, frames[i].hour)}`,

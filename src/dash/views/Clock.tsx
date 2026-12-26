@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Check, Note } from "@/components/app";
 import { scaleOf } from "../../core/look";
+import { followsClock } from "../clock-links";
+import { clockMode, pageNow } from "../page-clock";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
 import {
   CLOCK_ARRANGES, CLOCK_FACES, type ClockArrange, type ClockFace, type ClockItem, type ClockOpts, LINE, MAX_CLOCKS, WORLD_CLOCKS, type Wall, type Widths, type ZoneChoice,
@@ -67,10 +69,12 @@ function shownOf(o: ClockOpts, names: { name: string; place: string }[], now: nu
   });
 }
 
-export function ClockView({ opts }: ViewProps) {
+export function ClockView({ p, opts }: ViewProps) {
   const o = useMemo(() => clockOpts(opts), [opts]);
   const names = useMemo(() => o.clocks.map((c) => ({ name: clockName(c), place: choiceOf(c).place })), [o]);
-  const now = useNow(o.sec ? 1000 : 60_000);
+  // ページの時刻に連動していれば、選んだ時刻・再生の間はその時刻
+  const real = useNow(o.sec ? 1000 : 60_000);
+  const now = followsClock(p) && clockMode.value !== "live" ? pageNow.value : real;
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState<[number, number]>([0, 0]);
   useEffect(() => {

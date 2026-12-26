@@ -2,6 +2,7 @@
 // 予報の元の格子を 1 時刻ずつ全体で読み（cloud-source.ts）、1 枚の画像としてダッシュボードの地図・3D マップのパネルに重ねる。
 // 地図を動かしても取り直さない。予報は、組織の予報ファイル（MIKAGE が読む。表示の窓口 mikage/view/cloud_map。MIKAGE から開いた
 // ときだけ）か NOAA の GFS（ページが直接読む）。点でしか聞けない予報サービスは、地図の表示範囲を最大 20 × 20 点で。見るだけ。
+// 時刻は、ページの時刻に連動（はじめのとおり。前後の予報から内挿して、時刻どおりに動く）か、この部品だけの時刻（予報の時刻を 1 つずつ）。
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon, RefreshCwIcon } from "lucide-react";
 import { Bar, Check, FieldRow, Note, Notice } from "@/components/app";
@@ -13,23 +14,42 @@ import { FRAME_MS, type CloudStyle, STYLE_LABELS, nearestIndex } from "../../orb
 import { askGfs } from "../../orbit/gfs";
 import { FORECAST_DAYS, PAST_DAYS } from "../../orbit/weather";
 import { askJson, cloudConfig, cloudFrames as frames } from "../cloud-setup";
-import { fileSource, gfsSource, pointSource } from "../cloud-source";
+import { followsClock } from "../clock-links";
+import { fileSource, gfsPast, gfsSource, pointSource } from "../cloud-source";
 import {
-  type CloudOpts, type CloudSource, cloudOptsOf, cloudOptsValue, frameText, legendGradient, legendItems, movedAway, rasterOf, sourceText, statusText, wayOf,
+  type CloudOpts, type CloudSource, around, aroundText, between, cloudOptsOf, cloudOptsValue, frameText, legendGradient, legendItems, movedAway, rasterOf, sourceText,
+  spanText, statusText, wayOf,
 } from "../cloud-views";
 import { MAPS } from "../model";
+import { clockMode, goLive, holdClock, pageNow, pauseClock, playClock, setPageTime, speed } from "../page-clock";
 import * as st from "../state";
 import { mapExtent, setViewLayer } from "../view-layers";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
+import { ClockBadge } from "../ClockBar";
+import { timeText } from "../../core/zone";
 import { Num } from "./common";
 
-/** 大画面で取り直す間隔（予報は 1 時間ごと）。 */
+/** 大画面とページの時刻に連動しているときに、取り直す間隔（予報は 1 時間ごと）。 */
 const WALL_MS = 60 * 60_000;
 /** スライダーが止まってから読むまで（ms）。 */
 const SETTLE_MS = 150;
 /** 再生で先に読んでおく時刻の数と、読めない時刻をとばすまで（ms）。 */
 const AHEAD = 3;
 const SKIP_MS = 5_000;
+/** 「開いたら再生」の、ページの時刻の速さ（1 秒で進む分）。 */
+const OPEN_SPEED = 60;
+/** 連動しているときのスライダーの刻み。 */
+const SLIDE_MS = 10 * 60_000;
+const DAY = 86_400_000;
+
+/** 地図に出す格子: 予報の時刻 a と b の間（b へ f だけ進んだところ。a と b が同じなら、その予報のまま）。 */
+interface Pick {
+  source: CloudSource;
+  a: number;
+  b: number;
+  f: number;
+}
+const samePick = (x: Pick | null, y: Pick | null) => Boolean(x && y && x.source === y.source && x.a === y.a && x.b === y.b);
 
 const wait = (ms: number, then: () => void) => {
   const t = setTimeout(then, ms);
@@ -46,8 +66,13 @@ export function CloudMap({ p, opts, wall, call, blob }: ViewProps) {
   const [source, setSource] = useState<CloudSource | null>(null);
   const [index, setIndex] = useState(0);
   // 地図に出ている時刻（読んでいる間は前の時刻のまま）
-  const [shown, setShown] = useState<{ source: CloudSource; index: number; values: Uint8Array } | null>(null);
-  const [playing, setPlaying] = useState(o.play);
+  const [shown, setShown] = useState<(Pick & { values: Uint8Array }) | null>(null);
+  // ページの時刻に連動（しなければ、この部品だけの時刻）
+  const linked = followsClock(p);
+  const now = linked ? pageNow.value : 0;
+  const live = linked && clockMode.value === "live";
+  const [ownPlay, setPlaying] = useState(o.play);
+  const playing = linked ? clockMode.value === "play" : ownPlay;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [frameError, setFrameError] = useState("");
@@ -105,49 +130,83 @@ export function CloudMap({ p, opts, wall, call, blob }: ViewProps) {
   const ready = way === "points" ? box !== null : hasMap;
   useEffect(() => { if (ready) void load(); }, [ready, o.past]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!wall) return;
+    if (!wall && !linked) return;
     const t = setInterval(() => void load(), WALL_MS);
     return () => clearInterval(t);
-  }, [wall, o.past]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { asked.current++; setViewLayer(owner, null); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [wall, linked, o.past]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { asked.current++; setViewLayer(owner, null); holdClock(owner, false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 選んだ時刻を読む（スライダーを動かしている間は、止まってから）
   const n = source?.times.length ?? 0;
-  const at = Math.max(0, Math.min(index, n - 1));
-  const drawn = shown !== null && shown.source === source && shown.index === at;
+  // 連動: 予報より前の日は、置き場に残っている NOAA の前の回から
+  const before = linked && way === "gfs" && source !== null && now < source.times[0] ? Math.floor(now / DAY) : null;
+  const past = useMemo(() => (before === null ? null : gfsPast(askGfs, before * DAY)), [before]);
+  const from = past ?? source;
+  const pair = linked && from ? around(from.times, now) : null;
+  const own = Math.max(0, Math.min(index, n - 1));
+  const pick: Pick | null = !from ? null : !linked ? { source: from, a: own, b: own, f: 0 } : pair && { source: from, ...pair };
+  const at = pick?.a ?? 0;
+  const drawn = samePick(shown, pick);
+  const f = pick?.f ?? 0;
   useEffect(() => {
-    if (!source || drawn) return;
-    let live = true;
-    const show = (values: Uint8Array) => {
-      if (!live) return;
+    if (!source) return;
+    if (!pick) {
+      // 連動: 予報の外の時刻では何も出さない
       setFrameError("");
-      setShown({ source, index: at, values });
-    };
-    const have = frames.peek(source, at);
-    if (have) {
-      show(have);
-      return;
+      setShown(null);
+      return holdClock(owner, false);
     }
+    if (drawn && shown?.f === f) return;
+    let on = true;
+    const show = ([a, b]: Uint8Array[]) => {
+      if (!on) return;
+      setFrameError("");
+      setShown({ ...pick, values: between(a, b, pick.f) });
+      holdClock(owner, false);
+    };
+    const have = [frames.peek(pick.source, pick.a), frames.peek(pick.source, pick.b)];
+    if (have[0] && have[1]) return show(have as Uint8Array[]);
+    if (linked) holdClock(owner, true);
     const stop = wait(playing || !shown ? 0 : SETTLE_MS, () => {
-      frames.load(source, at).then(show, (e: Error) => { if (live) setFrameError(`この時刻の雲量の取得に失敗: ${e.message}`); });
+      Promise.all([frames.load(pick.source, pick.a), frames.load(pick.source, pick.b)]).then(show, (e: Error) => {
+        if (!on) return;
+        setFrameError(`この時刻の雲量の取得に失敗: ${e.message}`);
+        // 連動: ほかのパネルの時刻と違う雲を残さない
+        if (linked) setShown(null);
+        holdClock(owner, false);
+      });
     });
-    return () => { live = false; stop(); };
-  }, [source, at, drawn, again]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { on = false; stop(); };
+  }, [source, pick?.source, at, pick?.b, f, drawn, again, linked]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 次の時刻を先に読んでおく。再生は、出してから FRAME_MS で次へ（まだ読めていなければ、読めてから）
+  // 次の時刻を先に読んでおく。この部品だけの再生は、出してから FRAME_MS で次へ（まだ読めていなければ、読めてから）
+  const size = from?.times.length ?? 0;
   useEffect(() => {
-    if (!source || !drawn || n < 2) return;
-    for (let k = 1; k <= (playing ? AHEAD : 1); k++) frames.load(source, (at + k) % n).catch(() => undefined);
-    if (playing) return wait(FRAME_MS, () => setIndex((at + 1) % n));
-  }, [source, at, drawn, playing, n]);
+    if (!pick || !drawn || size < 2) return;
+    for (let k = 1; k <= (playing ? AHEAD : 1); k++) if (!linked || pick.b + k < size) frames.load(pick.source, (pick.b + k) % size).catch(() => undefined);
+    if (playing && !linked) return wait(FRAME_MS, () => setIndex((at + 1) % n));
+  }, [pick?.source, at, pick?.b, drawn, playing, linked, n, size]); // eslint-disable-line react-hooks/exhaustive-deps
   // 再生中に読めない時刻は、少し待ってとばす
   useEffect(() => {
-    if (playing && frameError && n > 1) return wait(SKIP_MS, () => { setFrameError(""); setIndex((at + 1) % n); });
-  }, [playing, frameError, at, n]);
+    if (playing && !linked && frameError && n > 1) return wait(SKIP_MS, () => { setFrameError(""); setIndex((at + 1) % n); });
+  }, [playing, linked, frameError, at, n]);
+  // 「開いたら再生」: はじめの雲を出したら、ページの時刻を進める（1 度だけ）
+  const started = useRef(false);
+  useEffect(() => {
+    if (!linked || !o.play || !drawn || started.current) return;
+    started.current = true;
+    if (clockMode.peek() !== "live") return;
+    speed.value = OPEN_SPEED;
+    playClock();
+  }, [linked, o.play, drawn]);
 
   // 地図: 1 時刻の格子を画像で重ねる（地図は寄せない）
+  const none = linked && source !== null && !pick;
   useEffect(() => {
-    if (!shown) return;
+    if (!shown) {
+      if (linked) setViewLayer(owner, null);
+      return;
+    }
     setViewLayer(owner, { title: "雲量マップ", raster: rasterOf(shown.source.grid, shown.values, o.style), fit: false, legend: legendItems(o.style) });
   }, [shown, o.style]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -157,6 +216,19 @@ export function CloudMap({ p, opts, wall, call, blob }: ViewProps) {
     setAgain((x) => x + 1);
     if (n) setIndex(((i % n) + n) % n);
   };
+  // 連動: 前後・スライダー・再生・今は、ページの時刻を動かす
+  const times = source?.times ?? [];
+  const step = (sign: 1 | -1) => {
+    if (!linked) return go(at + sign);
+    setAgain((x) => x + 1);
+    const t = sign > 0 ? (from?.times ?? []).find((x) => x > now) : (from?.times ?? []).findLast((x) => x < now);
+    setPageTime(t ?? now + sign * 3600_000);
+  };
+  const slider = linked
+    ? { min: times[0] ?? 0, max: times[n - 1] ?? 0, step: SLIDE_MS, value: now, change: (v: number) => setPageTime(v) }
+    : { min: 0, max: Math.max(0, n - 1), step: 1, value: at, change: go };
+  const toggle = () => { if (!linked) setPlaying(!playing); else if (playing) pauseClock(); else playClock(); };
+  const toNow = () => { if (linked) goLive(); else if (source) go(nearestIndex(source.times, Date.now())); };
   const whole = way !== "points";
   return (
     <div className="cloudMap flex h-full min-h-0 flex-col gap-1.5 text-sm">
@@ -166,18 +238,20 @@ export function CloudMap({ p, opts, wall, call, blob }: ViewProps) {
       {error || frameError ? <Notice tone="bad">{error || frameError}</Notice> : null}
       {source ? (
         <>
-          <Bar className="cloudTime" data-index={at} data-count={n} data-at={source.times[at]} data-playing={playing ? "1" : "0"} data-drawn={drawn ? "1" : "0"}>
-            <Button size="xs" variant="outline" className="cloudPrev" title="前の時刻" aria-label="前の時刻" onClick={() => go(at - 1)}><ChevronLeftIcon /></Button>
-            <input type="range" className="cloudSlider min-w-24 flex-1 accent-primary" min={0} max={Math.max(0, n - 1)} step={1} value={at} aria-label="時刻"
-              onChange={(e) => go(Number(e.target.value))} />
-            <Button size="xs" variant="outline" className="cloudNext" title="次の時刻" aria-label="次の時刻" onClick={() => go(at + 1)}><ChevronRightIcon /></Button>
-            <Button size="xs" variant={playing ? "secondary" : "outline"} className="cloudPlay" title={`時刻を進める（${FRAME_MS / 1000} 秒ごと）`}
-              onClick={() => setPlaying(!playing)}>{playing ? <PauseIcon /> : <PlayIcon />}{playing ? "停止" : "再生"}</Button>
-            <Button size="xs" variant="outline" className="cloudNow" title="今に最も近い予報の時刻" onClick={() => go(nearestIndex(source.times, Date.now()))}>今</Button>
+          <Bar className="cloudTime" data-index={at} data-count={n} data-at={linked ? now : source.times[at]} data-linked={linked ? "1" : "0"} data-playing={playing ? "1" : "0"} data-drawn={drawn ? "1" : "0"}>
+            <Button size="xs" variant="outline" className="cloudPrev" title="前の時刻" aria-label="前の時刻" onClick={() => step(-1)}><ChevronLeftIcon /></Button>
+            <input type="range" className="cloudSlider min-w-24 flex-1 accent-primary" min={slider.min} max={slider.max} step={slider.step} value={slider.value} aria-label="時刻"
+              onChange={(e) => slider.change(Number(e.target.value))} />
+            <Button size="xs" variant="outline" className="cloudNext" title="次の時刻" aria-label="次の時刻" onClick={() => step(1)}><ChevronRightIcon /></Button>
+            <Button size="xs" variant={playing ? "secondary" : "outline"} className="cloudPlay" title={linked ? "ページの時刻を進める" : `時刻を進める（${FRAME_MS / 1000} 秒ごと）`}
+              onClick={toggle}>{playing ? <PauseIcon /> : <PlayIcon />}{playing ? "停止" : "再生"}</Button>
+            <Button size="xs" variant={live ? "secondary" : "outline"} className="cloudNow" title={linked ? "ページの時刻を今に戻す（実際の時刻に追従）" : "今に最も近い予報の時刻"} onClick={toNow}>今</Button>
           </Bar>
-          <div className="flex items-center gap-1.5">
-            <span className="cloudWhen font-medium">{frameText(source, at)}</span>
-            {!drawn && !frameError ? <Spinner /> : null}
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span className="cloudWhen font-medium">{linked ? timeText(now) : frameText(source, at)}</span>
+            {linked ? <ClockBadge /> : null}
+            {none ? <span className="cloudNone text-muted-foreground">予報なし（{spanText(times)} の予報あり）</span> : !drawn && !frameError ? <Spinner /> : null}
+            {linked && pick ? <Note className="cloudFrom">{aroundText(pick.source, pick)}</Note> : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="cloudLegend h-3 w-40 rounded-sm border" style={{ background: legendGradient(o.style) }} title={STYLE_LABELS[o.style]} />
@@ -200,7 +274,8 @@ export function CloudMap({ p, opts, wall, call, blob }: ViewProps) {
   );
 }
 
-export function CloudMapFields({ opts, setOpts }: ViewFieldsProps) {
+export function CloudMapFields({ p, opts, setOpts }: ViewFieldsProps) {
+  const linked = followsClock(p);
   const o = cloudOptsOf(opts);
   const set = (patch: Partial<CloudOpts>) => setOpts(cloudOptsValue({ ...o, ...patch }));
   const config = cloudConfig();
@@ -217,7 +292,7 @@ export function CloudMapFields({ opts, setOpts }: ViewFieldsProps) {
           <Note>日前から</Note>
         </FieldRow>
       ) : null}
-      <FieldRow label="再生">
+      <FieldRow label="再生" note={linked ? "ページの時刻を 1 秒で 1 時間ずつ進める（連動しているほかのパネルも動く）" : undefined}>
         <Check checked={o.play} label="開いたら再生" onChange={(v) => set({ play: v })}>開いたら再生（大画面向け）</Check>
       </FieldRow>
     </div>

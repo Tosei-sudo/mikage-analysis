@@ -21,6 +21,7 @@ import { exportSystems } from "../../request/read";
 import { type PlanOpts, pickSats, planOptsOf } from "../plan-views";
 import { setViewLayer, viewSpec } from "../view-layers";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
+import { useChosenTime } from "../ClockBar";
 import { AimBar, PlanBusy, PlanOptsFields, kindColor, usePassLayer, usePlan, usePlanAim, usePlanInputs } from "./plan-common";
 
 /** 一覧に出す回の上限（多ければ早い順）。 */
@@ -90,7 +91,9 @@ export function DeliveryTrial({ p, targets: rows, opts, wall }: ViewProps) {
   const names = useMemo(() => stepNames(flows), [flows]);
   const span = Math.max(HOUR / 2, ...tried.flatMap((s) => (s.delivery ? [takenMs(s.delivery), takenMs(s.delivery, true)] : []))) * 1.02;
   const idOf = (s: Shot) => `${flows[s.flow].key}\n${s.target}\n${s.imaged}`;
-  usePassLayer(owner, "入手時間の試算", run, tried.find((s) => idOf(s) === chosen)?.op ?? null, o.map);
+  const shot = tried.find((s) => idOf(s) === chosen);
+  useChosenTime(p, shot?.imaged ?? null, shot ? flows[shot.flow].name : "");
+  usePassLayer(owner, "入手時間の試算", run, shot?.op ?? null, o.map);
 
   // 使える地上局を地図に（地図は地上局に寄せない）
   const stations = useMemo(() => [...new Map(flows.flatMap((f) => f.routes.map((r) => [r.station.id, r.station] as const))).values()], [flows]);

@@ -14,6 +14,7 @@ import {
   windowPath, wayText,
 } from "../sky-views";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
+import { useChosenTime } from "../ClockBar";
 import { usePlanInputs } from "./plan-common";
 
 /** 大画面で計算し直す間隔。 */
@@ -28,7 +29,7 @@ const OUTSIDE = "#9aa5b1";
 const keyOf = (p: SkyPass) => `${p.time}/${p.satellite}`;
 const most = (state: Record<string, unknown> | null) => (typeof state?.maxDays === "number" ? state.maxDays : SKY_MAX_DAYS);
 
-export function Sky({ targets, opts, wall, call, state }: ViewProps) {
+export function Sky({ p, targets, opts, wall, call, state }: ViewProps) {
   const o = skyOptsOf(opts, most(state));
   const target = targets[0]?.id ?? "";
   const [answer, setAnswer] = useState<SkyAnswer | null>(null);
@@ -60,6 +61,8 @@ export function Sky({ targets, opts, wall, call, state }: ViewProps) {
   }, [wall]);
 
   const shown = useMemo(() => (answer ? shownPasses(answer.passes, o) : []), [answer, o.outside, o.sunInside]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pass = chosen === null ? undefined : answer?.passes.find((x) => keyOf(x) === chosen);
+  useChosenTime(p, pass?.time ?? null, pass?.satellite ?? "");
   const squints = Boolean(answer?.passes.some((p) => p.squint !== "—"));
   const overlaps = shown.some((p) => p.overlap);
   const choose = (k: string) => {

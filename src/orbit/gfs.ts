@@ -68,13 +68,19 @@ export async function latestRun(ask: GfsAsk, now: number): Promise<number> {
   throw new Error("NOAA GFS の新しい予報なし");
 }
 
+/** その時刻にいちばん近い回の、はじめの 6 時間の予報（回が出そろった過ぎた時刻に）。 */
+const pastFrame = (t: number): GfsFrame => {
+  const cycle = Math.floor(t / CYCLE) * CYCLE;
+  return { time: t, run: cycle, hour: (t - cycle) / HOUR };
+};
+
+/** 過ぎた日（ms を含む UTC の日）の 1 時間ごと。前の回の予報は置き場に残っている（2021 年から）。 */
+export const gfsDay = (ms: number): GfsFrame[] => Array.from({ length: 25 }, (_x, h) => pastFrame(Math.floor(ms / DAY) * DAY + h * HOUR));
+
 /** 出す時刻の並び: 今日の 0 時（UTC）の past 日前から、run の回の予報の終わりまで。run より前は、その時刻に近い回の予報から。 */
 export function gfsFrames(run: number, now: number, past: number): GfsFrame[] {
   const out: GfsFrame[] = [];
-  for (let t = Math.min(run, Math.floor(now / DAY) * DAY - past * DAY); t < run; t += HOUR) {
-    const cycle = Math.floor(t / CYCLE) * CYCLE;
-    out.push({ time: t, run: cycle, hour: (t - cycle) / HOUR });
-  }
+  for (let t = Math.min(run, Math.floor(now / DAY) * DAY - past * DAY); t < run; t += HOUR) out.push(pastFrame(t));
   for (let h = 0; h <= LAST_HOUR; h += h < HOURLY ? 1 : 3) out.push({ time: run + h * HOUR, run, hour: h });
   return out;
 }

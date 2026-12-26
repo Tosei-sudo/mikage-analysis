@@ -343,6 +343,8 @@ export interface MapLayer {
   link: LinkMode;
   /** 更新の間隔（秒）。 */
   tick?: number;
+  /** ページの時刻に連動するか（なしは、はじめのとおり。dash/clock-links.ts）。 */
+  clock?: boolean;
   /** 出さない（凡例・選択にも出ない）。カレンダーは、はじめは隠す（レイヤーの一覧のチェックで出す）。 */
   hidden?: boolean;
   /** カレンダーのレイヤーの列（カレンダーのパネルのとき。dash/calendar.ts）。 */
@@ -416,6 +418,8 @@ export interface DataDef {
   calc?: CalcColumn[];
   /** 読み直す間隔（秒。表の更新日時が変わったときだけ読み直す）。 */
   reload?: number;
+  /** NOW()・衛星の位置などの「今」を、ページの時刻にする（なしは実際の時刻。dash/clock-links.ts）。 */
+  clock?: true;
   /** 共通のデータの控え（なしは、このダッシュボードだけのデータ。計算する列と読み直す間隔はダッシュボードのもの）。 */
   shared?: SharedRef;
 }
@@ -478,6 +482,10 @@ export interface Panel {
   compare?: CompareHow;
   /** 更新の間隔（秒。ページの中で計算し直す）。 */
   tick?: number;
+  /** ページの時刻に連動するか（なしは、はじめのとおり。dash/clock-links.ts）。 */
+  clock?: boolean;
+  /** 選んだ行のこの列の日時へ、ページの時刻を動かす（"*" はデータの日時の列。なしは動かさない）。 */
+  clockFrom?: string;
   /** 地図に重ねるレイヤー（地図のパネル）。 */
   layers?: MapLayer[];
   /** レイヤーのパネルのとき、元の地図のパネルの id（ページの中だけ。残さない）。 */
@@ -560,6 +568,8 @@ export interface Layout {
   alerts?: AlertRule[];
   /** 時刻の帯と再生（上に出す。期間を 1 こまずつ進める）。 */
   timebar?: TimebarSpec;
+  /** ページの時刻の帯を上に出す（dash/page-clock.ts）。 */
+  clockBar?: true;
   /** 使い方（"" か なしは手元。"wall" は大画面: 入力の部品は表示だけ）。 */
   use?: DashUse;
   /** 重ねる ArcGIS Web マップ（開くたびに読んで、中のレイヤーを表 WM_… にする。dash/webmaps.ts）。 */
@@ -732,6 +742,7 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
     ...(throughOf(v.through) ? { through: throughOf(v.through)! } : {}),
     ...(isCompareHow(v.compare) && COMPARED.has(kind) ? { compare: v.compare } : {}),
     ...(secondsOf(v.tick, TICK_SECONDS) && kind !== "text" && kind !== "selector" ? { tick: secondsOf(v.tick, TICK_SECONDS) } : {}),
+    ...(typeof v.clock === "boolean" ? { clock: v.clock } : {}), ...(typeof v.clockFrom === "string" && v.clockFrom ? { clockFrom: str(v.clockFrom, "", 200) } : {}),
     ...(layers.length ? { layers } : {}),
     ...(kind === "input" ? { input: inputSpecOf(v.input) } : {}),
     ...(kind === "view" ? { view: viewSpecOf(v.view) } : {}),
@@ -787,7 +798,7 @@ export function layersOf(v: unknown[], problems: string[] = [], kind: PanelKind 
     const l: MapLayer = {
       id, title: str(x.title, "", 200), data: isDataName(data) ? data : "", lang: x.lang === "sparql" && !data ? "sparql" : "sql", text: str(x.text),
       map: entry?.map ?? [], link: LINK_MODES.some(([k]) => k === x.link) ? (x.link as LinkMode) : "highlight",
-      ...(secondsOf(x.tick, TICK_SECONDS) ? { tick: secondsOf(x.tick, TICK_SECONDS) } : {}), ...(x.hidden === true ? { hidden: true } : {}),
+      ...(secondsOf(x.tick, TICK_SECONDS) ? { tick: secondsOf(x.tick, TICK_SECONDS) } : {}), ...(typeof x.clock === "boolean" ? { clock: x.clock } : {}), ...(x.hidden === true ? { hidden: true } : {}),
       ...(kind === "calendar" ? { map: [], cal: calColsOf(x.cal) } : {}),
     };
     if (!l.data && !l.text.trim()) {
@@ -811,7 +822,7 @@ export function layerPanel(host: Panel, l: MapLayer): Panel {
   return {
     id: `${host.id}${LAYER_SEP}${l.id}`, kind: host.kind === "calendar" ? "calendar" : "map", title: l.title, x: host.x, y: host.y, w: host.w, h: host.h,
     lang: l.data ? "sql" : l.lang, text: layerText(l), chart: null, map: host.kind === "calendar" ? [] : l.map, number: null, body: "", script: "", pick: null,
-    data: l.data, link: l.link, build: null, host: host.id, ...(l.tick ? { tick: l.tick } : {}),
+    data: l.data, link: l.link, build: null, host: host.id, ...(l.tick ? { tick: l.tick } : {}), ...(l.clock === undefined ? {} : { clock: l.clock }), ...(host.clockFrom ? { clockFrom: host.clockFrom } : {}),
   };
 }
 
@@ -981,7 +992,7 @@ export function dataOf(v: unknown): DataDef | null {
   const shared = sharedRefOf(v.shared);
   return {
     name: v.name.slice(0, 64), lang: v.lang === "sparql" ? "sparql" : "sql", text: str(v.text), key: str(v.key, "", 200), ...(time ? { time } : {}), ...(calc.length ? { calc } : {}),
-    ...(reload ? { reload } : {}), ...(shared ? { shared } : {}),
+    ...(reload ? { reload } : {}), ...(v.clock === true ? { clock: true as const } : {}), ...(shared ? { shared } : {}),
   };
 }
 
@@ -1039,7 +1050,7 @@ export function parseLayout(v: unknown, problems: string[] = []): Layout {
   return {
     format: cap ? CAPPED_FORMAT : DASH_FORMAT, version: DASH_VERSION, refresh, height, ...(size ? { size } : {}), ...(look ? { look } : {}), params, data, links, panels: compact(fixStacks(panels)), ...(theme ? { theme } : {}), ...(splash.trim() ? { splash } : {}),
     ...(period ? { period } : {}), ...(bookmarks.length ? { bookmarks } : {}),
-    ...(metrics.length ? { metrics } : {}), ...(alerts.length ? { alerts } : {}), ...(timebar ? { timebar } : {}), ...(use ? { use } : {}),
+    ...(metrics.length ? { metrics } : {}), ...(alerts.length ? { alerts } : {}), ...(timebar ? { timebar } : {}), ...(v.clockBar === true ? { clockBar: true as const } : {}), ...(use ? { use } : {}),
     ...(webMaps.length ? { webMaps } : {}), ...(sky ? { sky } : {}), ...(level ? { level } : {}), ...(cap ? { cap } : {}),
   };
 }
@@ -1454,7 +1465,7 @@ export function layoutValue(l: Layout): Layout {
     ...(l.period ? { period: l.period } : {}), ...(l.bookmarks?.length ? { bookmarks: l.bookmarks } : {}),
     ...(l.metrics?.length ? { metrics: l.metrics } : {}),
     ...(l.alerts?.length ? { alerts: l.alerts.filter((a) => l.panels.some((p) => p.id === a.panel)) } : {}),
-    ...(l.timebar ? { timebar: l.timebar } : {}), ...(l.use ? { use: l.use } : {}),
+    ...(l.timebar ? { timebar: l.timebar } : {}), ...(l.clockBar ? { clockBar: true as const } : {}), ...(l.use ? { use: l.use } : {}),
     ...(l.webMaps?.length ? { webMaps: l.webMaps } : {}), ...(skyStepsOf(l.sky) ? { sky: skyStepsOf(l.sky) } : {}),
     ...(l.level ? { level: l.level } : {}), ...(l.cap ? { cap: l.cap } : {}),
   };

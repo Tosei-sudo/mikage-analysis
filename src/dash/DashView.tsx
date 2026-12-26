@@ -48,6 +48,9 @@ import { SkyMenu } from "./SkyMenu";
 import { CrossBody, CrossSwitch } from "./CrossPanel";
 import { facetPart } from "./facet";
 import { DataViewDialog, Empty, PanelInfo, SplashDialog, hasRows, panelTitle, savePanelCsv } from "./PanelExtras";
+import { ClockBar, ClockChip, ClockItems, ClockMark } from "./ClockBar";
+import { clockUsed } from "./clock-state";
+import { clockMode } from "./page-clock";
 import { BookmarksDialog, BookmarksMenu, PeriodBar, RecordsDialog, SuggestDialog } from "./EasyParts";
 import { FactorsItem, OneValueMenu } from "./ValueMenu";
 import { ARRANGES } from "./arrange";
@@ -322,6 +325,7 @@ function PanelMenu({ p }: { p: Panel }) {
             {st.selections.value.some((x) => x.panel === p.id) ? <DropdownMenuItem onSelect={() => st.clearSelection(p.id)}>このパネルの選択を解除</DropdownMenuItem> : null}
           </>
         ) : null}
+        <ClockItems p={p} />
         {editing ? (
           <>
             <DropdownMenuItem onSelect={() => st.copyPanel(p.id)}>複製</DropdownMenuItem>
@@ -565,6 +569,7 @@ function PanelBox({ p, geo, sizing, dark, onGrab }: { p: Panel; geo: Geo; sizing
         {shared.length && tabs.length === 1 ? <span className="flex-1" /> : null}
         {shown.pick && !shown.data ? <span className="text-[11px] text-muted-foreground" title={`押すと :${shown.pick.param} に ${shown.pick.column} の値`}>押して絞り込み</span> : null}
         {r?.base ? <span className="linkState text-[11px] font-medium text-primary" title="ほかのパネルの選択・地図の範囲で絞り込み中（薄い色は全体）">絞り込み中</span> : null}
+        <ClockMark p={shown} />
         {r?.state === "running" ? <Spinner className="size-3.5" /> : null}
         {shown.kind === "cross" ? <CrossSwitch p={shown} /> : null}
         <PanelMark p={shown} />
@@ -945,8 +950,9 @@ function LinkBar() {
   const aoi = st.aoi.value;
   const aoiMap = aoi ? panels.find((p) => p.id === aoi.panel) : undefined;
   // データがあるダッシュボードでは、選んでいないときも 1 行を取っておく（選んだときに下のパネルが下がって、押した行がマウスの下から逃げないように）
-  if (!data.length && !sels.length && !aoi && !bad.length && !busy.length && !recent.length) return null;
-  const idle = !sels.length && !aoi && !bad.length && !busy.length;
+  const moved = clockMode.value !== "live" && clockUsed.value && !st.layout.value.clockBar;
+  if (!data.length && !sels.length && !aoi && !bad.length && !busy.length && !recent.length && !moved) return null;
+  const idle = !sels.length && !aoi && !bad.length && !busy.length && !moved;
   return (
     <div className="dashLink flex h-8 shrink-0 items-center gap-x-2 overflow-x-auto overflow-y-hidden border-b px-4 text-xs whitespace-nowrap *:shrink-0">
       {idle ? <span className="text-muted-foreground">選択なし（表の行・グラフ・地図の点を押すと、ほかのパネルを絞り込み）</span> : null}
@@ -981,6 +987,7 @@ function LinkBar() {
           <Button variant="ghost" size="xs" onClick={() => st.clearSelection()} title="Esc でも解除">すべて解除</Button>
         </>
       ) : null}
+      {moved ? <><span className="font-semibold text-muted-foreground">ページの時刻</span><ClockChip /></> : null}
       {recent.length ? <span className="flex-1" /> : null}
       {recent.map((x) => <RecentOnly key={x.panel ?? x.name} name={x.name} label={x.label} onWhole={() => (x.panel ? st.readWholePanel(x.panel) : st.readWhole(x.name))} />)}
     </div>
@@ -1097,6 +1104,7 @@ function Board() {
       <AlertBanner />
       <PeriodBar />
       <TimeBar />
+      <ClockBar />
       <Params />
       <Docked where="top" />
       <LinkBar />

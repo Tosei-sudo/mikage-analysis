@@ -192,6 +192,17 @@ export const BETWEEN_UNITS = { days_between: 86_400_000, hours_between: 3_600_00
 let runAt = 0;
 /** 今の時刻（ms。文の中では実行し始めた時刻）。 */
 export const nowMs = (): number => runAt || Date.now();
+/** f の中の「今」を at（ms）にする（ダッシュボードのページの時刻に連動した問い。null は実際の時刻）。f は待たない処理だけ。 */
+export function asOf<T>(at: number | null, f: () => T): T {
+  if (at === null) return f();
+  const outer = runAt;
+  runAt = at;
+  try {
+    return f();
+  } finally {
+    runAt = outer;
+  }
+}
 
 /** 衛星の位置の時刻の引数（日時の文字は時刻の表示の時刻で。数は 1970 年からのミリ秒。なし・NULL は今）。読めなければ null。 */
 function satTime(v: SqlValue | undefined): number | null {
