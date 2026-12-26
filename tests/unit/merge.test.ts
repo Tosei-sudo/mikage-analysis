@@ -37,6 +37,13 @@ describe("選ばずに合わせられるもの", () => {
     expect(mergeVersions(version(), two, three).clashes.map((c) => [c.key, c.name, clashWords(c, "mine"), clashWords(c, "theirs")])).toEqual([["set:level", "機密区分", "機密性2", "機密性3"]]);
   });
 
+  it("ページの時刻の欄と、パネルの連動は別の変更として合わせる", () => {
+    const m = mergeVersions(base, version({ panels: [{ ...A, clock: true }, B, C] }), version({ panels: [A, B, C], clockBar: true }));
+    expect(m).toMatchObject({ clashes: [], kept: { mine: ["表「a」のページの時刻との連動を変更"], theirs: ["ページの時刻の欄を表示"] } });
+    const { layout } = decide(m).version;
+    expect([at(layout, "a").clock, layout.clockBar]).toEqual([true, true]);
+  });
+
   it("同じ変更・片方だけの変更・変更なし", () => {
     const twice = version({ panels: [{ ...A, title: "一覧" }, B, C] });
     expect(mergeVersions(base, twice, twice)).toMatchObject({ clashes: [], moved: [] });

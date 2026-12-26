@@ -12,6 +12,7 @@ import { best, wayTip } from "../../orbit/delivery";
 import { dayClock } from "../../orbit/delivery-trial";
 import { dayTicks, opRow, planOptsOf, timelineLanes } from "../plan-views";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
+import { useChosenTime } from "../ClockBar";
 import { AimBar, PlanBusy, type PlanRun, PlanOptsFields, kindColor, usePassLayer, usePlan, usePlanAim, usePlanInputs } from "./plan-common";
 
 /** 一覧に出す機会の上限（多ければ早い順）。 */
@@ -29,6 +30,8 @@ export function PlanAccess({ p, targets: rows, opts, wall }: ViewProps) {
   const { run, busy, error } = plan;
   // 回の番号は計算ごと: 計算し直したら選び直す
   useEffect(() => setChosen(null), [run]);
+  const picked = run && chosen !== null ? run.result.opportunities[chosen] : undefined;
+  useChosenTime(p, picked?.time ?? null, picked ? run!.sats[picked.satellite].name : "");
   usePassLayer(owner, "撮像の機会", run, chosen, o.map);
 
   const ops = run?.result.opportunities ?? [];

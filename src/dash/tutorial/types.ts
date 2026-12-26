@@ -30,6 +30,8 @@ export interface Step {
   board?: () => void;
   /** 前の手順の選択を残して始める。 */
   keep?: boolean;
+  /** この手順に入ったとき（はじめの様子を覚える）。 */
+  begin?: () => void;
   /** 次にする操作。 */
   next?: () => Act | null;
   /** できたか（なしは読むだけの手順）。 */
@@ -38,6 +40,12 @@ export interface Step {
   wrong?: () => string;
   /** できた形にする（「とばす」「戻る」「続きから」で、画面を作り直すとき）。 */
   apply?: () => void;
+  /** 一覧の画面でする手順（ダッシュボードを開いていなくても、案内を続ける）。 */
+  home?: boolean;
+  /** とばせない（次の手順の元になる・本物の保存）。 */
+  must?: boolean;
+  /** 自分で押すだけの手順（実演なし。本物の保存）。 */
+  own?: boolean;
 }
 
 export interface Course {
@@ -47,7 +55,11 @@ export interface Course {
   title: string;
   /** コースを選ぶ窓の 1 行。 */
   hint: string;
-  /** 練習用のデータで作る（保存しても MIKAGE に書かない）。 */
+  /** 練習用のデータで作る（保存しても MIKAGE に書かない）。false は本物の記録で、画面は作り直さない。 */
   practice: boolean;
+  /** 始められない理由（"" は始められる。なしはいつでも）。 */
+  why?: () => string;
+  /** 本物の記録のコースで、途中の画面が残っているか（なければ「続きから」は作るところから）。 */
+  held?: () => boolean;
   steps: Step[];
 }

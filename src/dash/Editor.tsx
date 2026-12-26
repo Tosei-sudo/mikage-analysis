@@ -51,6 +51,8 @@ import { AmidaEditor } from "./AmidaPanel";
 import { RouletteEditor } from "./RoulettePanel";
 import { CalendarFields } from "./CalendarFields";
 import { newCalendar } from "./calendar";
+import { ClockFields } from "./ClockBar";
+import { choosesTime, clockable, usesTime } from "./clock-links";
 import { FACET_KINDS } from "./facet";
 import { FacetFields } from "./FacetFields";
 import { CrossFields, crossFromBuild } from "./CrossFields"; // クロス集計表の欄
@@ -370,6 +372,7 @@ export function PanelEditor() {
               <TickSelect value={p.tick} onChange={(tick) => set({ tick })} />
             </FieldRow>
           ) : null}
+          <ClockFields p={p} set={set} />
           {isData && !(p.kind === "selector" && isAoiSelector(p.selector)) ? (
             <FieldRow label="ほかの選択で" note={p.kind === "selector" ? "ほかの条件・選択で候補を絞る（絞り込む）か、すべて出す（連動しない）" : "同じデータ（つないだデータも）のほかのパネルで選んだとき。地図は「強調する」が既定"}>
               <NativeSelect size="sm" value={p.link} aria-label="ほかの選択で" onChange={(e) => set({ link: e.target.value as LinkMode })}>
@@ -412,7 +415,7 @@ export function PanelEditor() {
 
 /** 空の説明・行がないときの文字・重ねる先を落とす（条件のパネルは重ねない）。 */
 function tidy(p: Panel): Panel {
-  const { note, empty, stack, rules, goal, drill, through, compare, tick, layers, obs, calendar, cross, facet, ...rest } = p;
+  const { note, empty, stack, rules, goal, drill, through, compare, tick, clock, clockFrom, layers, obs, calendar, cross, facet, ...rest } = p;
   // 問いのないレイヤーは落とす
   const usedLayers = (layers ?? []).filter((l) => l.data || l.text.trim());
   const kept = (rules ?? []).filter((r) => r.column && (r.color || r.background));
@@ -430,6 +433,8 @@ function tidy(p: Panel): Panel {
     ...(stack && p.kind !== "selector" ? { stack } : {}),
     ...(kept.length && RULED.has(p.kind) ? { rules: kept } : {}),
     ...(tick && tickable(p) ? { tick } : {}),
+    ...(clock !== undefined && clockable(p) ? { clock } : {}),
+    ...(clockFrom && choosesTime(p) ? { clockFrom } : {}),
     ...(usedLayers.length && LAYERED.has(p.kind) ? { layers: usedLayers.map((l) => (l.lang === "sparql" && !l.data ? { ...l, tick: undefined } : l)) } : {}),
     ...(p.kind === "calendar" ? { calendar: calendar ?? newCalendar() } : {}),
     ...(p.kind === "cross" ? { cross: cross ?? newCross() } : {}),
@@ -454,6 +459,7 @@ export function SettingsDialog() {
   const [splash, setSplash] = useState("");
   const [period, setPeriod] = useState("");
   const [timebar, setTimebar] = useState<TimebarSpec | null>(null);
+  const [clockBar, setClockBar] = useState(false);
   const [use, setUse] = useState<DashUse>("");
   const [sky, setSky] = useState<SkyStep[] | undefined>();
   const [skyOpen, setSkyOpen] = useState(false);
@@ -467,6 +473,7 @@ export function SettingsDialog() {
     setPeriod(st.layout.peek().period ?? "");
     setUse(st.layout.peek().use ?? "");
     setTimebar(st.layout.peek().timebar ?? null);
+    setClockBar(Boolean(st.layout.peek().clockBar));
     setTitle(it.title);
     setDescription(it.description);
     setShared(it.shared);
@@ -518,8 +525,11 @@ export function SettingsDialog() {
               {PERIOD_STARTS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
             </NativeSelect>
           </FieldRow>
-          <FieldRow label="時刻の帯" note="上に時刻の帯と ▶。1 日（1 週・1 か月）ずつ期間を進めて、データのパネル（地図・グラフ・数値）を一緒に動かす">
-            <NativeSelect size="sm" value={timebar?.step ?? ""} aria-label="時刻の帯" onChange={(e) => setTimebar(e.target.value ? { ...(timebar ?? newTimebar()), step: e.target.value as TimebarSpec["step"] } : null)}>
+          <FieldRow label="ページの時刻" note="今に追従・選んだ時刻・再生（早送り）。連動したパネル（雲量マップ・衛星パス・衛星の位置など。パネルごとに付け外し）が、この時刻で動く。出さなくても連動はそのまま">
+            <Check checked={clockBar} onChange={setClockBar}>上に時刻の欄を出す</Check>
+          </FieldRow>
+          <FieldRow label="期間の再生" note="上に時刻の帯と ▶。1 日（1 週・1 か月）ずつ期間を進めて、データのパネル（地図・グラフ・数値）を一緒に動かす">
+            <NativeSelect size="sm" value={timebar?.step ?? ""} aria-label="期間の再生" onChange={(e) => setTimebar(e.target.value ? { ...(timebar ?? newTimebar()), step: e.target.value as TimebarSpec["step"] } : null)}>
               <NativeSelectOption value="">出さない</NativeSelectOption>
               {TIME_STEPS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
             </NativeSelect>
@@ -549,6 +559,7 @@ export function SettingsDialog() {
               st.setLayoutProps({ refresh, height, theme, splash, period: period || undefined, use: use || undefined, level: level || undefined });
             }
             if (JSON.stringify(timebar ?? null) !== JSON.stringify(st.layout.peek().timebar ?? null)) st.setAdvanced({ timebar: timebar ?? undefined });
+            if (clockBar !== Boolean(st.layout.peek().clockBar)) st.setClockBar(clockBar);
             if (JSON.stringify(cap) !== JSON.stringify(st.layout.peek().cap)) st.setLayoutProps({ cap });
             if (JSON.stringify(sky) !== JSON.stringify(st.layout.peek().sky)) st.setSky(sky);
             close();
@@ -670,7 +681,7 @@ export function DataDialog() {
     const renames: Record<string, string> = {};
     for (const d of defs) if (d.orig && d.orig !== d.name) renames[d.orig] = d.name;
     const fixed = links.map((l) => ({ ...l }));
-    st.setDataDefs(defs.map(({ name, lang, text, key, time, calc, reload, shared }) => ({ name, lang, text, key, ...(time ? { time } : {}), ...(shared ? { shared } : {}), ...(reload && lang === "sql" ? { reload } : {}),
+    st.setDataDefs(defs.map(({ name, lang, text, key, time, calc, reload, clock, shared }) => ({ name, lang, text, key, ...(time ? { time } : {}), ...(shared ? { shared } : {}), ...(reload && lang === "sql" ? { reload } : {}), ...(clock && lang === "sql" ? { clock } : {}),
       ...(calc?.length ? { calc: calc.map((c) => ({ ...c, name: c.name.trim() })) } : {}) })), fixed, renames);
     close();
   };
@@ -722,6 +733,14 @@ export function DataDialog() {
                 {d.lang === "sql" ? (
                   <FieldRow label="読み直す間隔" note={RELOAD_NOTE}>
                     <ReloadSelect value={d.reload} onChange={(reload) => set(i, { reload })} />
+                  </FieldRow>
+                ) : null}
+                {d.lang === "sql" && (usesTime(d.text) || d.clock) ? (
+                  <FieldRow label="NOW() の時刻" note="ページの時刻にすると、時刻を動かしたときに、その時刻で読み直す（衛星の位置・雲量の「今」も）">
+                    <NativeSelect size="sm" value={d.clock ? "page" : ""} aria-label="NOW() の時刻" onChange={(e) => set(i, { clock: e.target.value ? true : undefined })}>
+                      <NativeSelectOption value="">実際の時刻</NativeSelectOption>
+                      <NativeSelectOption value="page">ページの時刻</NativeSelectOption>
+                    </NativeSelect>
                   </FieldRow>
                 ) : null}
                 {d.shared ? null : <FieldRow label="ID の列" note="地図・表で選んだ記録をこの列の値で見分ける（なしは結果の列で）">

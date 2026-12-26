@@ -18,12 +18,13 @@ export function CoursesDialog() {
       <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>チュートリアル</DialogTitle>
-          <DialogDescription>練習用のデータで、実際に作りながら学ぶ。右の欄の案内どおりに操作すると、次の手順へ進む</DialogDescription>
+          <DialogDescription>実際に作りながら学ぶ。右の欄の案内どおりに操作すると、次の手順へ進む。コース 1〜4 は練習用のデータで、MIKAGE の表には書き込みなし</DialogDescription>
         </DialogHeader>
         <ol className="flex flex-col gap-2">
           {COURSES.map((c) => {
             const p = done[c.id];
             const on = c.id === nextId;
+            const why = c.why?.() ?? "";
             return (
               <li key={c.id} data-course={c.id} className={cn("flex items-center gap-3 rounded-lg border bg-card p-3", on && "border-primary bg-accent/50")}>
                 <span className={cn("grid size-7.5 shrink-0 place-items-center rounded-full text-sm font-semibold",
@@ -33,13 +34,14 @@ export function CoursesDialog() {
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="text-sm font-semibold">{c.title}</span>
                   <span className="text-xs text-muted-foreground">{c.hint}</span>
+                  {why ? <span className="text-xs text-destructive">{why}</span> : null}
                 </span>
                 <span className="shrink-0 text-right text-xs text-muted-foreground">
                   {c.steps.length} 手順
                   {p?.at ? <span className="block">手順 {p.at} まで</span> : p?.done ? <span className="block">済み</span> : null}
                 </span>
-                {p?.at ? <Button size="sm" variant="ghost" onClick={() => void start(c)}>最初から</Button> : null}
-                <Button size="sm" variant={on ? "default" : "outline"} onClick={() => void start(c, p?.at ?? 0)}>{p?.at ? "続きから" : p?.done ? "再挑戦" : "開始"}</Button>
+                {p?.at ? <Button size="sm" variant="ghost" disabled={Boolean(why)} onClick={() => void start(c)}>最初から</Button> : null}
+                <Button size="sm" variant={on ? "default" : "outline"} disabled={Boolean(why)} onClick={() => void start(c, p?.at ?? 0)}>{p?.at ? "続きから" : p?.done ? "再挑戦" : "開始"}</Button>
               </li>
             );
           })}

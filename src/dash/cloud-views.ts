@@ -6,6 +6,7 @@ import { type CloudStyle, STYLES, STYLE_LABELS, cloudTimeText, leadText, styleCo
 import { GFS_LABEL } from "../orbit/gfs";
 import { type CloudForecastConfig, PAST_DAYS } from "../orbit/weather";
 import { pyRound } from "../request/py";
+import { clockText, timeText } from "../core/zone";
 
 /** 見え方（パネルの編集）。 */
 export interface CloudOpts {
@@ -75,6 +76,44 @@ export function frameText(source: Pick<CloudSource, "times" | "issued">, index: 
   const lead = leadText(t, source.issued[index]);
   return cloudTimeText(t) + (lead ? `・${lead}` : "");
 }
+
+/** 時刻 ms の前後の予報（times の番号 a・b と、a から b へ進んだ割合 f）。予報の外は null。 */
+export function around(times: readonly number[], ms: number): { a: number; b: number; f: number } | null {
+  const last = times.length - 1;
+  if (last < 0 || !(ms >= times[0] && ms <= times[last])) return null;
+  let lo = 0;
+  let hi = last;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (times[mid] <= ms) lo = mid;
+    else hi = mid;
+  }
+  if (ms === times[lo] || lo === hi) return { a: lo, b: lo, f: 0 };
+  return ms === times[hi] ? { a: hi, b: hi, f: 0 } : { a: lo, b: hi, f: (ms - times[lo]) / (times[hi] - times[lo]) };
+}
+
+/** 前後の予報の間の雲量（升ごとの内挿。撮像の機会の雲量と同じ、時刻の割合で。片方が値なしなら、ある方）。 */
+export function between(a: Uint8Array, b: Uint8Array, f: number): Uint8Array {
+  if (a === b || f <= 0) return a;
+  const out = new Uint8Array(a.length);
+  const w = Math.round(f * 256);
+  for (let i = 0; i < out.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    out[i] = x === NO_VALUE ? y : y === NO_VALUE ? x : (x * (256 - w) + y * w + 128) >> 8;
+  }
+  return out;
+}
+
+/** ページの時刻の雲量の元（「10:00 と 11:00 の予報から内挿・予報 +31 h」。予報の時刻ちょうどなら「10:00 の予報・…」）。 */
+export function aroundText(source: Pick<CloudSource, "times" | "issued">, at: { a: number; b: number }): string {
+  const { times, issued } = source;
+  const lead = leadText(times[at.a], issued[at.a]);
+  return (at.a === at.b ? `${clockText(times[at.a])} の予報` : `${clockText(times[at.a])} と ${clockText(times[at.b])} の予報から内挿`) + (lead ? `・${lead}` : "");
+}
+
+/** 予報の届く範囲（「2026-12-26 09:00〜2027-01-11 03:00」）。 */
+export const spanText = (times: readonly number[]): string => (times.length ? `${timeText(times[0])}〜${timeText(times[times.length - 1])}` : "");
 
 const degrees = (v: number) => String(Math.round(Math.abs(v) * 1e4) / 1e4);
 

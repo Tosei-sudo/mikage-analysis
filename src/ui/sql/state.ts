@@ -7,7 +7,7 @@ import { KINDS } from "../../core/schema.js";
 import { modal } from "../../core/esri.js";
 import { el } from "../../core/util.js";
 import * as cache from "../../sql/cache";
-import { AnalysisError, Column, DEFAULT_TABLE_LIMIT, RESULT_LIMIT, Result, col } from "../../sql/engine";
+import { AnalysisError, Column, DEFAULT_TABLE_LIMIT, RESULT_LIMIT, Result, asOf, col } from "../../sql/engine";
 import { Table } from "../../sql/esri-read";
 import { browserClient } from "../../sql/client";
 import { loadSqlite } from "../../sql/load";
@@ -343,7 +343,9 @@ export interface Answer {
  * over: 表示の上限（既定は、開いているダッシュボードのもの。null は、除かずに読んで、使う所で除くときだけ）。
  */
 export async function query(language: "sql" | "sparql", text: string, vals: Record<string, string>,
-  opt: { force?: boolean; cancelled?: () => boolean; shape?: boolean; keep?: (k: KeptQuery) => void; stamps?: (s: string) => void; want?: Want; over?: Limit | null } = {}): Promise<Answer> {
+  opt: { force?: boolean; cancelled?: () => boolean; shape?: boolean; keep?: (k: KeptQuery) => void; stamps?: (s: string) => void; want?: Want; over?: Limit | null; now?: number | null } = {}): Promise<Answer> {
+  /** 問いの中の「今」（ms。ダッシュボードのページの時刻。なしは実際の時刻）。 */
+  const now = opt.now ?? null;
   const cancelled = opt.cancelled ?? (() => false);
   const limit = DEFAULT_TABLE_LIMIT;
   const over = opt.over === undefined ? boardLimit.peek() : opt.over;
@@ -355,10 +357,10 @@ export async function query(language: "sql" | "sparql", text: string, vals: Reco
       const own = Object.fromEntries(parameters(text).map((n) => [n, vals[n] ?? ""]));
       const range = opt.want ? narrower(text, opt.want) : null;
       // 読んだ表を持っておく問いは、NOW() などを始めの時刻で送らない（計算し直すたびに時刻が進む）
-      const { client, reading } = await planFor(text, own, {}, opt.shape || wantsShape(text), { clock: !opt.keep, over, ...(range ? { narrow: range.narrow } : {}) });
+      const { client, reading } = await planFor(text, own, {}, opt.shape || wantsShape(text), { clock: !opt.keep && (now ?? true), over, ...(range ? { narrow: range.narrow } : {}) });
       const n = requestEstimate(reading, limit);
       if (n > CONFIRM_REQUESTS && !opt.force) throw new ManyReads(n);
-      const reads = await readTables(client, reading, { conditions: {}, limit, cancelled, cacheMinutes: cacheMinutes.value, over });
+      const reads = await readTables(client, reading, { conditions: {}, limit, cancelled, cacheMinutes: cacheMinutes.value, over, now });
       if (cancelled()) throw new Stopped();
       opt.stamps?.(stampsFrom(reading));
       // 更新の間隔のあるパネル: 読んだ表を入れたままにして、あとはサーバーへ聞かずに計算し直す
@@ -366,7 +368,7 @@ export async function query(language: "sql" | "sparql", text: string, vals: Reco
       try {
         // CLOUD_COVER を使う問いも、予報を読んだら計算し直すので、表を入れたまま
         kept = opt.keep || usesClouds(text) ? new KeptQuery(reads, text, own, over) : null;
-        const run = () => (kept ? kept.run(cancelled) : under(over, () => runOn(reads, text, own, cancelled)));
+        const run = () => asOf(now, () => (kept ? kept.run(cancelled) : under(over, () => runOn(reads, text, own, cancelled))));
         const r = await withClouds(run, cancelled);
         if (cancelled()) throw new Stopped();
         if (kept && opt.keep) {

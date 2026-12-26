@@ -71,9 +71,9 @@ export const usable = (items: SharedItem[], kind: SharedKind): SharedItem[] => i
 /** 共通の定義を使っているダッシュボードか。 */
 export const isLinked = (l: Layout): boolean => l.data.some((d) => d.shared) || Boolean(l.metrics?.some((m) => m.shared));
 
-/** 共通のデータの控え（名前・計算する列・読み直す間隔はダッシュボードのもの）。 */
-export const dataCopy = (x: SharedItem, d: Pick<DataDef, "name" | "calc" | "reload">): DataDef => ({
-  name: d.name, lang: "sql", text: x.text, key: x.key, ...(x.time ? { time: x.time } : {}), ...(d.calc ? { calc: d.calc } : {}), ...(d.reload ? { reload: d.reload } : {}),
+/** 共通のデータの控え（名前・計算する列・読み直す間隔・NOW() の時刻はダッシュボードのもの）。 */
+export const dataCopy = (x: SharedItem, d: Pick<DataDef, "name" | "calc" | "reload" | "clock">): DataDef => ({
+  name: d.name, lang: "sql", text: x.text, key: x.key, ...(x.time ? { time: x.time } : {}), ...(d.calc ? { calc: d.calc } : {}), ...(d.reload ? { reload: d.reload } : {}), ...(d.clock ? { clock: d.clock } : {}),
   shared: { id: x.id, revision: x.revision },
 });
 const metricCopy = (x: SharedItem, data: string): Metric => ({

@@ -44,13 +44,13 @@ const nextAct = (s: Step): Act | null => {
 function watch(): void {
   const g = now.peek();
   if (!g) return;
+  const s = g.course.steps[g.at];
   // 練習用のダッシュボードを閉じた・ほかのダッシュボードを開いた: 案内も終わる
-  if (g.course.practice ? !st.practice.peek() : !st.item.peek() && g.at > 0) {
+  if (g.course.practice ? !st.practice.peek() : !s.home && !st.item.peek() && !st.opening.peek()) {
     leave();
     status("チュートリアルを中断。一覧の「チュートリアル」▸「続きから」で再開可能");
     return;
   }
-  const s = g.course.steps[g.at];
   const here = currentView.peek() === "dashboard";
   const ok = reached.peek() || Boolean(s.done?.());
   const act = ok || !here || (s.hint && !hinted.peek() && !playing.peek()) ? null : nextAct(s);
@@ -84,11 +84,16 @@ function enter(course: Course, at: number): void {
     playing.value = false;
     hand.value = null;
   });
+  // 前の手順で開いた、読むだけの窓は閉じる
+  st.records.value = null;
+  st.dataView.value = null;
+  course.steps[at].begin?.();
   reach(course.id, at);
 }
 
-/** 手順 at のはじめの画面を、はじめから作り直す（戻る・続きから）。 */
+/** 手順 at のはじめの画面を、はじめから作り直す（戻る・続きから）。本物の記録のコースは、作ったものをそのまま残す。 */
 function rebuild(course: Course, at: number): void {
+  if (!course.practice) return;
   closeWindows();
   const { steps } = course;
   let from = at;
@@ -106,7 +111,16 @@ function rebuild(course: Course, at: number): void {
 export async function start(course: Course, at = 0): Promise<void> {
   if (!st.practice.peek() && st.editing.peek() && st.dirty.peek() && !(await st.sure("チュートリアルを始める", "編集中のダッシュボードに保存していない変更あり。破棄して始める", "破棄して始める", true))) return;
   coursesOpen.value = false;
-  const n = Math.min(Math.max(0, at), course.steps.length - 1);
+  let n = Math.min(Math.max(0, at), course.steps.length - 1);
+  // 本物の記録のコース: 途中の画面が残っていなければ、作るところ（手順 2）から。最後の手順は、保存したものを開く
+  if (!course.practice && n > 1 && !course.steps[n].board && !course.held?.()) {
+    n = 1;
+    status("作りかけの画面なし。テンプレートを選ぶところから再開");
+  }
+  if (!course.practice && (!n || !course.held?.())) {
+    await st.close(true);
+    course.steps[n].board?.();
+  }
   rebuild(course, n);
   enter(course, n);
   guiding.value = true;
@@ -120,7 +134,7 @@ export function next(): void {
   if (!g) return;
   if (g.at + 1 >= g.course.steps.length) return complete();
   const s = g.course.steps[g.at + 1];
-  if (s.board) {
+  if (s.board && g.course.practice) {
     closeWindows();
     s.board();
   } else if (!s.keep) st.clearSelection();
@@ -163,6 +177,7 @@ function complete(): void {
   const { course } = now.peek()!;
   finish(course.id);
   leave();
+  closeWindows();
   if (course.practice) void st.close(true);
   coursesOpen.value = true;
 }
