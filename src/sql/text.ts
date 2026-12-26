@@ -72,6 +72,41 @@ export function nameInList(name: unknown, list: unknown): boolean {
   return Boolean(k) && String(list ?? "").split(/[,、，;；]/).some((x) => nameKey(x) === k);
 }
 
+/** 小さいかな → 大きいかな（トラツク と トラック を同じに）。 */
+const SMALL_KANA = "ァィゥェォッャュョヮヵヶ";
+const LARGE_KANA = "アイウエオツヤユヨワカケ";
+const KATAKANA = /^\p{Script=Katakana}$/u;
+/** 似方を比べる形: NAME_KEY を、ひらがな → カタカナ、小さいかな → 大きいかな、長音なしに（コンテナー船 → コンテナ船）。 */
+function soundKey(s: unknown): string {
+  return nameKey(s).replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60)).replace(/[ァ-ヶ]/g, (c) => LARGE_KANA[SMALL_KANA.indexOf(c)] ?? c).replace(/ー/g, "");
+}
+
+/**
+ * 2 つの名前の似方（0〜100。100 は書き方の違いだけ）。SQL の NAME_SIMILAR(名前, 名前)。並んだ 2 文字の組がどれだけ重なるか
+ * （大型トラック と トラック（大型）は 80、停泊 と 停泊中 は 67）。英数字が違うもの（C-130H と C-130J）と、漢字 1 字の
+ * 置き換えだけのもの（大型船 と 小型船、輸送機 と 輸送艦）は、似ていても別の言葉なので 0。
+ */
+export function nameSimilar(a: unknown, b: unknown): number {
+  const [x, y] = [[...soundKey(a)], [...soundKey(b)]];
+  if (!x.length || !y.length) return 0;
+  if (x.join("") === y.join("")) return 100;
+  const codes = (s: string[]) => s.filter((c) => /[a-z0-9]/.test(c)).join("");
+  if (codes(x) !== codes(y)) return 0;
+  if (x.length === y.length) {
+    const other = x.flatMap((c, i) => (c === y[i] ? [] : [[c, y[i]]]));
+    if (other.length === 1 && !other[0].every((c) => KATAKANA.test(c))) return 0;
+  }
+  const pairs = (s: string[]) => s.slice(1).map((c, i) => s[i] + c);
+  const [p, rest] = [pairs(x), pairs(y)];
+  const total = p.length + rest.length;
+  let same = 0;
+  for (const g of p) {
+    const i = rest.indexOf(g);
+    if (i >= 0) { rest.splice(i, 1); same++; }
+  }
+  return total ? Math.round((200 * same) / total) : 0;
+}
+
 // ---- 字句 -----------------------------------------------------------------------------------------
 
 export type Tok = [kind: string, value: string];
