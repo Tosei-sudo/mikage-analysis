@@ -14,10 +14,12 @@ const shape = (p: Panel | undefined): string => p?.chart?.kind ?? "";
 /** 仮の題（「グラフ 1」）でも空でもない題が付いているか。 */
 const named = (p: Panel | undefined): boolean => Boolean(p && p.title.trim().length >= 4 && !/^グラフ\s*[0-9０-９]*$/.test(p.title.trim()));
 /** ほかのパネルの窓が開いていたら閉じる（直すのは p）。 */
-const edit = (p: Panel | undefined, fields: [number, string, string][], apply: number): Act | null => (p ? panelWindow({ open: 1, kind: "chart", fields, apply, fix: p, mine: (x) => x.id !== p.id }) : null);
+const edit = (p: Panel | undefined, fields: [number, string, string][], apply: number, open = 1): Act | null => (p ? panelWindow({ open, kind: "chart", fields, apply, fix: p, mine: (x) => x.id !== p.id }) : null);
 const chart = (p: Panel | undefined, kind: "bar" | "line", title = ""): void => {
   if (p?.chart) st.putPanel({ ...p, chart: { ...p.chart, kind }, ...(title ? { title } : {}) });
 };
+
+const TITLES = { days: "2 週間ほど前から船が増えた", ports: "最も多いのは中央港" };
 
 /** 「記録の数」を左上に置いたか。 */
 const atTop = (): boolean => { const p = number(); return Boolean(p && p.x === 0 && p.y === 0); };
@@ -72,12 +74,17 @@ export const course4: Course = {
     },
     {
       title: "題に、分かったことを書く",
-      todo: ["「グラフ 2」の **…** ▸ **編集…** を開く", "**題**に、グラフを見て分かったことを書く（例: 2 週間ほど前から船が増えた）", "下の **反映** を押す"],
+      todo: [
+        "「グラフ 2」の **…** ▸ **編集…** を開き、**題**に、見て分かったことを書いて **反映** を押す（例: 2 週間ほど前から船が増えた）",
+        "「グラフ 1」にも、同じように題を付ける（例: 最も多いのは中央港）",
+      ],
       why: ["「グラフ 2」では、何を見ればよいのか分からない。題が**答え**になっていれば、グラフを読むのが苦手な人にも伝わる。"],
-      next: () => edit(days(), [[2, "題", "2 週間ほど前から船が増えた"]], 3),
-      done: () => named(days()),
-      wrong: () => (days() && days()!.title.trim() !== "グラフ 2" ? "もう少し長く。「いつ・何が・どうなった」まで書くと伝わる" : ""),
-      apply: () => { const p = days(); if (p) st.putPanel({ ...p, title: "2 週間ほど前から船が増えた" }); },
+      next: () => (named(days()) ? edit(ports(), [[2, "題", TITLES.ports]], 2, 2) : edit(days(), [[1, "題", TITLES.days]], 1)),
+      done: () => named(days()) && named(ports()),
+      wrong: () => ([days(), ports()].some((p) => p && !named(p) && !/^グラフ [12]$/.test(p.title.trim())) ? "もう少し長く。「いつ・何が・どうなった」まで書くと伝わる" : ""),
+      apply: () => {
+        for (const [p, title] of [[days(), TITLES.days], [ports(), TITLES.ports]] as const) if (p && !named(p)) st.putPanel({ ...p, title });
+      },
       learned: ["題を読んでから線を見ると、どこを見ればよいかがすぐ分かる。"],
     },
     {
