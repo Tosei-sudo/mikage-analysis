@@ -1,5 +1,5 @@
 // チュートリアル: コースを「実演」で最後まで通す（赤い枠の所と「タスク完了」の判定が、今の画面と合っているか）、手で操作する、
-// 戻る・とばす・続きから。練習なので、MIKAGE には何も書かない。
+// 戻る・とばす・続きから。練習のコースは MIKAGE に何も書かず、コース 5 の保存だけが本物。
 import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
@@ -16,8 +16,8 @@ const errors: string[] = [];
 /** ダッシュボードの窓口への、読むだけでない要求。 */
 const writes: string[] = [];
 
-type Step = { title: string; todo: string[]; why: string[]; learned?: string[]; points?: string[]; hint?: string; board?: unknown; next?: unknown; done?: () => boolean; apply?: () => void };
-type Course = { id: string; no: number; practice: boolean; steps: Step[] };
+type Step = { title: string; todo: string[]; why: string[]; learned?: string[]; points?: string[]; hint?: string; own?: boolean; board?: unknown; next?: unknown; done?: () => boolean; apply?: () => void };
+type Course = { id: string; no: number; practice: boolean; why?: () => string; steps: Step[] };
 type Tutorial = { pace: { move: number; press: number }; now: { value: { at: number } | null }; reached: { value: boolean }; start(c: Course, at?: number): Promise<void>; stepNow(): Step | null };
 type Win = { __analysis: { S: { cfg: unknown }; tutorial: Tutorial; courses: Course[]; dash: Record<string, { value: unknown }> } };
 
@@ -83,7 +83,7 @@ describe("チュートリアル", () => {
       id: c.id, no: c.no, practice: c.practice,
       steps: c.steps.map((s) => ({ next: Boolean(s.next), done: Boolean(s.done), board: Boolean(s.board), points: s.points?.length ?? 0, counts: [s.todo.length, s.why.length, s.done ? s.learned?.length ?? 0 : 1], words: [s.title, ...s.todo, ...s.why, ...(s.learned ?? []), ...(s.points ?? []), s.hint ?? ""].join("\n") })),
     })));
-    expect(courses.map((c) => c.steps.length)).toEqual([12, 9]);
+    expect(courses.map((c) => c.steps.length)).toEqual([12, 9, 8, 8, 8]);
     expect(courses.map((c) => c.no)).toEqual(courses.map((_, i) => i + 1));
     for (const c of courses) {
       if (c.practice) expect(c.steps[0].board, c.id).toBe(true);
@@ -97,30 +97,70 @@ describe("チュートリアル", () => {
     }
   });
 
-  it("どのコースも、実演で最後まで進む", async () => {
-    const courses = await page.evaluate(() => (window as unknown as Win).__analysis.courses.map((c) => ({ id: c.id, steps: c.steps.map((s) => ({ acts: Boolean(s.next), hint: Boolean(s.hint) })) })));
-    for (const c of courses) {
-      await page.locator(`[data-course=${c.id}] button`, { hasText: "開始" }).click();
-      for (const [i, s] of c.steps.entries()) {
-        await expect.poll(at).toBe(`手順 ${i + 1} / ${c.steps.length}`);
-        if (s.acts) {
-          // 腕試しは、ヒントを押すまで枠を出さない
-          if (s.hint) {
-            await page.waitForTimeout(300);
-            expect(await page.locator("#guideSpot").count(), `${c.id} ${i + 1}`).toBe(0);
-          } else await page.waitForSelector("#guideSpot", { timeout: 10_000 });
-          await pane("実演").click();
-          await done().catch(async () => { throw new Error(`${c.id} の手順 ${i + 1} が実演で終わらない: ${await page.locator("#guideTitle").textContent()}`); });
-        }
-        await page.click("#guideNext");
+  /** コースを「実演」で最後まで通す（自分で押すだけの手順は「保存」を押す）。 */
+  const walk = async (id: string) => {
+    const steps = await page.evaluate((c) => (window as unknown as Win).__analysis.courses.find((x) => x.id === c)!.steps.map((s) => ({ acts: Boolean(s.next), hint: Boolean(s.hint), own: Boolean(s.own) })), id);
+    await page.locator(`[data-course=${id}] button`, { hasText: "開始" }).click();
+    for (const [i, s] of steps.entries()) {
+      await expect.poll(at).toBe(`手順 ${i + 1} / ${steps.length}`);
+      if (s.acts) {
+        // 腕試しは、ヒントを押すまで枠を出さない
+        if (s.hint) {
+          await page.waitForTimeout(300);
+          expect(await page.locator("#guideSpot").count(), `${id} ${i + 1}`).toBe(0);
+        } else await page.waitForSelector("#guideSpot", { timeout: 10_000 });
+        if (s.own) {
+          expect(await pane("実演").count() + await page.locator("#guideSkip").count(), `${id} ${i + 1}`).toBe(0);
+          await page.click("#dashSave");
+        } else await pane("実演").click();
+        await done().catch(async () => { throw new Error(`${id} の手順 ${i + 1} が実演で終わらない: ${await page.locator("#guideTitle").textContent()}`); });
       }
-      await page.waitForSelector(`[data-course=${c.id}] [aria-label=済み]`);
-      expect(await page.locator(".guidePane, .practiceBand, #guideSpot").count()).toBe(0);
+      await page.click("#guideNext");
     }
-    expect(await page.evaluate(() => localStorage.getItem("mikage.analysis.tutorial"))).toBe(JSON.stringify(Object.fromEntries(courses.map((c) => [c.id, { at: 0, done: true }]))));
+    await page.waitForSelector(`[data-course=${id}] [aria-label=済み]`);
+    expect(await page.locator(".guidePane, .practiceBand, #guideSpot").count()).toBe(0);
+  };
+
+  it("練習のコースは、どれも実演で最後まで進む。MIKAGE には書かない", async () => {
+    const ids = await page.evaluate(() => (window as unknown as Win).__analysis.courses.filter((c) => c.practice).map((c) => c.id));
+    expect(ids).toEqual(["first", "narrow", "check", "show"]);
+    for (const id of ids) await walk(id);
+    // ブラウザに残るのは、手順の番号と「済み」だけ
+    expect(await page.evaluate(() => localStorage.getItem("mikage.analysis.tutorial"))).toBe(JSON.stringify(Object.fromEntries(ids.map((id) => [id, { at: 0, done: true }]))));
     expect(writes).toEqual([]);
     expect(errors).toEqual([]);
-  }, 240_000);
+  }, 180_000);
+
+  it("コース 5 は本物の観測記録で作り、本当に保存する（自分のみ）", async () => {
+    await walk("own");
+    expect(writes.length).toBeGreaterThan(0);
+    // 窓を閉じると、保存したダッシュボードが残っている
+    await page.keyboard.press("Escape");
+    expect(await page.evaluate(() => { const it = (window as unknown as Win).__analysis.dash.item.value as { id: string; title: string; shared: boolean }; return [Boolean(it.id), it.title, it.shared]; })).toEqual([true, "観測の件数（練習）", false]);
+    // 続きから: 最後の手順は、保存したものを開く。途中の手順は、画面が残っていなければ、作るところから
+    await page.click(".dashBar [aria-label=一覧に戻る]");
+    await page.waitForSelector("#dashNew");
+    await begin("own", 7);
+    await page.waitForSelector(".dashBar >> text=観測の件数（練習）");
+    await page.waitForSelector("#guideSpot");
+    expect(await at()).toBe("手順 8 / 8");
+    await page.locator(".guidePane").getByRole("button", { name: "チュートリアルを中断" }).click();
+    // ほかの作りかけがないところから、途中の手順
+    await page.click(".dashBar [aria-label=一覧に戻る]");
+    await page.waitForSelector("#dashNew");
+    await begin("own", 4);
+    expect(await at()).toBe("手順 2 / 8");
+    await page.locator(".guidePane").getByRole("button", { name: "チュートリアルを中断" }).click();
+    // 片付け: ほかのテストの一覧に残さない
+    await page.click(".dashItem:has-text('観測の件数（練習）')");
+    await page.click("#dashEdit");
+    await page.click("#dashMore");
+    await page.click("[role=menuitem]:has-text('削除…')");
+    await page.click("dialog button:has-text('削除')");
+    await page.waitForSelector("#dashNew");
+    expect(errors).toEqual([]);
+    writes.length = 0;
+  }, 120_000);
 
   it("作り直した画面（とばす・戻る・続きから）でも、その手順は完了になる", async () => {
     const left = await page.evaluate(async () => {
@@ -130,6 +170,8 @@ describe("チュートリアル", () => {
         for (const [i, s] of c.steps.entries()) {
           if (!s.done || !s.apply) continue;
           await a.tutorial.start(c, i);
+          const read = () => Object.values(a.dash.dataResults.value as Record<string, { state: string }>).every((x) => x.state === "done");
+          for (let n = 0; n < 50 && !read(); n++) await new Promise((r) => setTimeout(r, 50));
           s.apply();
           for (let n = 0; n < 50 && !s.done(); n++) await new Promise((r) => setTimeout(r, 100));
           if (!s.done()) out.push(`${c.id} ${i + 1} ${s.title}`);
@@ -212,6 +254,35 @@ describe("チュートリアル", () => {
     await page.getByRole("menuitem", { name: "高さをそろえる（段ごとに高いほうへ）" }).click();
     await done();
   }, 120_000);
+
+  it("手で操作しても進む: 元の記録・表の行・題をつかんで左上へ", async () => {
+    await begin("check", 3);
+    await expect.poll(() => page.locator(".selChip").allTextContents()).toEqual(["港 = 南港", "船の種類 = タンカー"]);
+    await page.locator("section[data-kind=chart]", { hasText: "船の種類ごとの件数" }).getByRole("button", { name: /の操作$/ }).click();
+    await page.getByRole("menuitem", { name: "選んだものの元の記録を見る" }).click();
+    await done();
+    expect(await page.textContent("[data-slot=dialog-content]")).toContain("46 件");
+    await page.click("#guideNext"); // 窓は閉じる
+    await page.waitForSelector("[data-slot=dialog-content]", { state: "detached" });
+    await addPanel("表");
+    await page.click("#panelApply");
+    await done();
+    await page.click("#guideNext");
+    await page.locator("section[data-kind=table] tbody tr").nth(2).click();
+    await done();
+    await begin("show", 5);
+    const head = (await page.locator("section[data-kind=number] header").boundingBox())!;
+    const grid = (await page.locator(".dashGrid").boundingBox())!;
+    await page.mouse.move(head.x + 40, head.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(grid.x + 60, grid.y + 40, { steps: 8 });
+    await page.mouse.move(grid.x + 42, grid.y + 14, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(() => page.locator("#guideSpot").textContent()).toBe("2");
+    await page.click("#dashArrange");
+    await page.getByRole("menuitem", { name: "幅をそろえる（段ごとに等分）" }).click();
+    await done();
+  }, 60_000);
 
   it("中断すると一覧に戻り、読み込み直しても続きから。戻るは前の手順のはじめから", async () => {
     await begin("narrow", 3);

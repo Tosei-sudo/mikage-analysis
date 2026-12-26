@@ -92,10 +92,10 @@ export function GuidePane() {
         <footer className="flex items-center gap-2 border-t px-4 py-3">
           <Button variant="outline" size="sm" disabled={!at} onClick={back}>戻る</Button>
           {s.hint && !ok && !hinted.value ? <Button variant="outline" size="sm" onClick={() => { hinted.value = true; }}>ヒント</Button> : null}
-          {read || ok ? null : <Button variant="outline" size="sm" aria-pressed={demo} title="代わりに操作して見せる" onClick={() => void play()}>{demo ? "停止" : "実演"}</Button>}
+          {read || ok || s.own ? null : <Button variant="outline" size="sm" aria-pressed={demo} title="代わりに操作して見せる" onClick={() => void play()}>{demo ? "停止" : "実演"}</Button>}
           <span className="flex-1" />
           {read || ok ? <Button id="guideNext" size="sm" onClick={next}>{last ? "コースを終了" : "次へ"}</Button>
-            : <Button id="guideSkip" variant="ghost" size="sm" title="この手順を済ませた形にして、次へ進む" onClick={skip}>とばす</Button>}
+            : s.must ? null : <Button id="guideSkip" variant="ghost" size="sm" title="この手順を済ませた形にして、次へ進む" onClick={skip}>とばす</Button>}
         </footer>
       </aside>
       <Spot />
