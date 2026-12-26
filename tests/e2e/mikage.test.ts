@@ -192,7 +192,7 @@ describe("MIKAGE から開く", () => {
     await page.click(".sqlBar button.primary");
     await page.waitForTimeout(100);
     await page.waitForFunction(() => !(window as unknown as { __analysis: { sql: { running: { value: boolean } } } }).__analysis.sql.running.value, null, { timeout: 60_000 });
-    await page.click(".resBar button:has-text('地図に追加')");
+    await page.click(".resBar button:has-text('地図')");
     await page.waitForSelector("#mapView:not(.hidden)");
     expect(await page.inputValue(".mapSide select[aria-label=背景地図]")).toBe("local");
     await page.waitForFunction(() => performance.getEntriesByType("resource").some((e) => e.name.includes("mikage/base?u=")), null, { timeout: 30_000 });
@@ -204,7 +204,7 @@ describe("MIKAGE から開く", () => {
     // 設定ファイルにない所は断る
     const refused = await page.evaluate(async () => (await fetch("mikage/base?u=" + encodeURIComponent("http://127.0.0.1:1/other.png"))).status);
     expect(refused).toBe(403);
-    const [png] = await Promise.all([page.waitForEvent("download"), page.click(".mapBar button:has-text('PNG で保存')")]);
+    const [png] = await Promise.all([page.waitForEvent("download"), page.click(".resBar button:has-text('PNG で保存')")]);
     expect((await png.path()) && png.suggestedFilename()).toMatch(/\.png$/);
     expect(await page.textContent("#status")).not.toContain("画像化不可");
   });
@@ -221,7 +221,7 @@ describe("MIKAGE から開く", () => {
     expect(tileAsked.slice(asked).every((p) => p.startsWith("/open/"))).toBe(true);
     expect(await page.textContent(".mapSide")).toContain("タイルは地図のサーバーから直接取得");
     expect(await page.getAttribute("#signState", "title")).toContain(`127.0.0.1:${tilePort}: 直接`);
-    const [png] = await Promise.all([page.waitForEvent("download"), page.click(".mapBar button:has-text('PNG で保存')")]);
+    const [png] = await Promise.all([page.waitForEvent("download"), page.click(".resBar button:has-text('PNG で保存')")]);
     expect((await png.path()) && png.suggestedFilename()).toMatch(/\.png$/);
     expect(await page.textContent("#status")).not.toContain("画像化不可");
   });
@@ -265,6 +265,7 @@ describe("MIKAGE から開く", () => {
     server.kill();
     await new Promise((r) => setTimeout(r, 500));
     await page.click("#viewSql");
+    await page.click(".results [role=radio]:has-text('表')");
     const run = async (sql: string) => {
       await page.fill(".editor textarea", sql);
       await page.click(".sqlBar button.primary");

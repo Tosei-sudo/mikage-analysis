@@ -238,6 +238,43 @@ export function missingColumns(spec: LayerSpec, columns: string[]): string[] {
   return [...new Set(used.filter((c) => !has.has(c)))];
 }
 
+/** 今の結果に付いていく層の仮の名前（「残す」か、パネルにするときに、中身の分かる名前に替える）。 */
+export const FOLLOW_NAME = "現在の結果";
+/** 仮の名前を title に替える（title がなければそのまま）。 */
+export const named = (spec: LayerSpec, title: string): LayerSpec => (title && spec.name === FOLLOW_NAME ? { ...spec, name: title } : spec);
+
+/** 実行し直すたびに入れ替わる層の決め方。base: 自動で（またはノート・パネルから）決めたときのもの。draw: そのとき自動で選んだ描き方（決まっていなければ null）。 */
+export interface Followed {
+  spec: LayerSpec;
+  base: LayerSpec;
+  draw: DrawKind | null;
+}
+
+/**
+ * 新しい結果（列 columns、自動の決め方 auto）に、前の決め方を引き継ぐ。位置の列がなくなった・形の種類が変わった（点 → 面）なら auto。
+ * なくなった列（色・大きさなど）と、前は自動で決まらなかったもの（時刻・色）は、auto から入れる。
+ */
+export function carrySpec(had: Followed | null, auto: LayerSpec, columns: string[], hasRows: boolean): Followed {
+  const fresh = { spec: auto, base: auto, draw: hasRows ? auto.draw : null };
+  if (!had) return fresh;
+  const has = new Set(columns);
+  const { spec } = had;
+  const places = [...placeColumns(spec.place), ...(spec.draw === "pair" && spec.place2 ? placeColumns(spec.place2) : [])];
+  // 名前は、自分で付けたものなら残す
+  const own = { ...auto, name: spec.name };
+  if (places.some((c) => !has.has(c)) || (hasRows && had.draw && had.draw !== auto.draw)) return { ...fresh, spec: own, base: own };
+  const patch: Partial<LayerSpec> = {};
+  const gone = (c: string) => Boolean(c) && !has.has(c);
+  const unset = (k: "time" | "color") => !spec[k] && !had.base[k];
+  if (gone(spec.time) || unset("time")) patch.time = auto.time;
+  if (spec.draw !== "obs" && (gone(spec.color) || (unset("color") && auto.color))) Object.assign(patch, { color: auto.color, colorMode: auto.colorMode });
+  if (gone(spec.group)) patch.group = "";
+  if (gone(spec.size)) patch.size = "";
+  if (gone(spec.weight)) Object.assign(patch, { weight: "", agg: "count" });
+  // 自分で変えていなければ、変えていないまま（base も同じだけ動かす）
+  return { spec: { ...spec, ...patch }, base: { ...had.base, ...patch }, draw: hasRows ? auto.draw : had.draw };
+}
+
 export const placeColumns = (p: Place): string[] => (p.kind === "lonlat" ? [p.lon, p.lat] : [p.col]);
 
 /** 描き方を変える（位置は前の決め方か、結果から見当を付ける）。位置の列がなければ理由の文字。 */

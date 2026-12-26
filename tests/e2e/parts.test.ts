@@ -83,7 +83,8 @@ describe("ページの部品", () => {
     await page.waitForSelector(".partGone");
     expect(await page.locator(".partGone").innerText()).toContain("画面の部品を読めない（QGIS を閉じているか、MIKAGE の更新あり）");
     // ほかの画面は使える
-    await page.click("#viewMap");
+    await page.click("#viewSql");
+    await page.click(".sideTabs button:has-text('レイヤー')");
     await page.waitForSelector(".ol-viewport");
     renameSync(`${file}.gone`, file);
     await page.click("#viewDashboard");
@@ -108,7 +109,8 @@ describe("ページの部品", () => {
     // ダッシュボードの画面（一覧は MIKAGE に聞くので、起動待ちの知らせ）
     await page.click("#viewDashboard");
     await page.waitForSelector("text=MIKAGE に接続不可");
-    await page.click("#viewMap");
+    await page.click("#viewSql");
+    await page.click(".sideTabs button:has-text('レイヤー')");
     await page.waitForSelector(".ol-viewport");
     expect(await page.locator(".partGone").count()).toBe(0);
     expect(errors).toEqual([]);

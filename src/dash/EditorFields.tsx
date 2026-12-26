@@ -204,7 +204,7 @@ export function MapOptsFields({ p, set }: { p: Panel; set: Set }) {
       {p.data ? <Check checked={Boolean(o.follow)} onChange={(v) => set({ mapOpts: { ...o, follow: v } })}>ほかのパネルで選んだら、その記録へ寄せて光らせる</Check> : null}
       {tall ? <Map3dFields p={p} set={set} /> : <Check checked={Boolean(o.extent)} onChange={(v) => set({ mapOpts: { ...o, extent: v } })}>はじめから表示範囲で絞り込む（ほかのパネルを、見えている範囲の記録だけに）</Check>}
       <NativeSelect size="sm" value={o.base ?? ""} aria-label="背景地図" onChange={(e) => set({ mapOpts: { ...o, base: e.target.value } })}>
-        <NativeSelectOption value="">背景地図: 地図の画面と同じ</NativeSelectOption>
+        <NativeSelectOption value="">背景地図: 「SQL・地図」と同じ</NativeSelectOption>
         {ms.baseMaps().map((b) => <NativeSelectOption key={b.id} value={b.id}>背景地図: {b.label}</NativeSelectOption>)}
       </NativeSelect>
     </FieldRow>

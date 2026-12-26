@@ -67,7 +67,7 @@ export const START: Item[] = [
       "選択の連動には、記録の ID だけの列があると使いやすい。`属性:OBS_ID` のように ID の列を SELECT に入れる。",
       "データの問いを SPARQL で書くと、そのデータを元にしたパネルは SQL で集計可能。",
     ],
-    notes: ["パネルに出せるのは SELECT と ASK だけ。CONSTRUCT・DESCRIBE は SQL・SPARQL の画面で使う。", ":名前 と、地図の範囲での絞り込みは SPARQL の中には効かない。"],
+    notes: ["パネルに出せるのは SELECT と ASK だけ。CONSTRUCT・DESCRIBE は「SQL・地図」の画面で使う。", ":名前 と、地図の範囲での絞り込みは SPARQL の中には効かない。"],
     see: ["parameter", "which"],
   },
   {

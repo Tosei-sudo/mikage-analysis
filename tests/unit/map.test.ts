@@ -1,6 +1,6 @@
 // 地図: 位置の列の見つけ方・層の形・格子・色・時刻・背景地図の設定。
 import { describe, expect, it } from "vitest";
-import { autoLayer, columnRoles, missingColumns, type LayerSpec } from "../../src/map/spec";
+import { FOLLOW_NAME, autoLayer, carrySpec, columnRoles, missingColumns, named, type Followed, type LayerSpec } from "../../src/map/spec";
 import { build, centerOf, radiusOf } from "../../src/map/build";
 import { binPoints, latOf, mercatorScale } from "../../src/map/grid";
 import { CATEGORY_SLOTS, OTHER, SEQUENTIAL, DIVERGING, HOTSPOT, EMERGING, categoryScale, divergingScale, emergingScale, hotspotScale, rgb, valueScale } from "../../src/map/colors";
@@ -17,6 +17,45 @@ const spec = (patch: Partial<LayerSpec>): LayerSpec => ({
   size: "", weight: "", radius: 16, cell: 1, cellShape: "hex", agg: "count", cluster: false, opacity: 0.85, visible: true, ...patch,
 });
 const data = (columns: string[], rows: unknown[][]) => ({ columns, rows, at: 1, text: "SELECT" });
+
+describe("実行し直した結果に、前の決め方を引き継ぐ", () => {
+  const cols = ["KIND", "SCORE", "AT", "SHAPE"];
+  const auto = spec({ name: FOLLOW_NAME, time: "AT", color: "KIND" });
+  const had = (patch: Partial<LayerSpec> = {}): Followed => ({ spec: { ...auto, ...patch }, base: auto, draw: "point" });
+
+  it("はじめては自動の決め方。変えたものは、列がある限り残す", () => {
+    expect(carrySpec(null, auto, cols, true)).toEqual({ spec: auto, base: auto, draw: "point" });
+    expect(carrySpec(had({ draw: "heat", weight: "SCORE", opacity: 0.4, name: "船" }), auto, cols, true).spec).toMatchObject({ draw: "heat", weight: "SCORE", opacity: 0.4, name: "船" });
+  });
+
+  it("なくなった列だけ自動に戻す。消した時刻・色は、消したまま", () => {
+    const now = spec({ name: FOLLOW_NAME, color: "TYPE" });
+    expect(carrySpec(had({ size: "SCORE" }), now, ["TYPE", "SHAPE"], true).spec).toMatchObject({ draw: "point", time: "", color: "TYPE", size: "" });
+    expect(carrySpec(had({ time: "", color: "" }), auto, cols, true).spec).toMatchObject({ time: "", color: "" });
+    // 前は自動で決まらなかった時刻は、列ができたら入れる
+    const none = spec({ name: FOLLOW_NAME });
+    expect(carrySpec({ spec: none, base: none, draw: "point" }, auto, cols, true).spec).toMatchObject({ time: "AT", color: "KIND" });
+  });
+
+  it("位置の列がなくなるか、形の種類が変わったら決め直す（自分で付けた名前は残す）。0 行の結果では決め直さない", () => {
+    const lonlat = spec({ name: FOLLOW_NAME, place: { kind: "lonlat", lon: "X", lat: "Y" } });
+    expect(carrySpec(had({ draw: "grid", name: "船" }), lonlat, ["X", "Y"], true).spec).toEqual({ ...lonlat, name: "船" });
+    const area = spec({ name: FOLLOW_NAME, draw: "area" });
+    expect(carrySpec(had(), area, cols, true).spec.draw).toBe("area");
+    // 0 行では形の種類が分からない（点とみなされる）: 面のまま。次に行が出たときも面
+    const empty = carrySpec({ spec: area, base: area, draw: "area" }, spec({ name: FOLLOW_NAME }), cols, false);
+    expect(empty).toMatchObject({ spec: { draw: "area" }, draw: "area" });
+    expect(carrySpec(empty, area, cols, true).spec.draw).toBe("area");
+  });
+
+  it("変えていなければ、変えていないまま（base と同じ）。仮の名前は、渡すときに題に替える", () => {
+    const next = carrySpec(had(), spec({ name: FOLLOW_NAME, color: "TYPE" }), ["TYPE", "SHAPE"], true);
+    expect(next.spec).toEqual(next.base);
+    expect(named(auto, "船の一覧").name).toBe("船の一覧");
+    expect(named(auto, "").name).toBe(FOLLOW_NAME);
+    expect(named(spec({ name: "港" }), "船の一覧").name).toBe("港");
+  });
+});
 
 describe("位置の列を見つける", () => {
   it("SHAPE の WKT・経度と緯度・地域の ID・時刻", () => {

@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Bar, Check, CommitInput, FieldRow, Note } from "@/components/app";
+import { Bar, Check, CommitInput, FieldRow, Note, Notice } from "@/components/app";
 import { DownloadIcon, NotebookPenIcon, PlayIcon, XIcon } from "lucide-react";
 import { CHART } from "../sql/parts";
 
@@ -542,6 +542,7 @@ function Result() {
         <Button variant="outline" size="xs" className="ml-auto" disabled={!linked} title={linked ? "結果の問い・地図のレイヤー・この分析の条件を分析ノートに追加" : "分析したレイヤーが現在の結果のものでないため追加不可"} onClick={() => void addToNote("map")}><NotebookPenIcon />ノートに追加</Button>
       </Bar>
       <Note>{r.params.layer}: {r.note}</Note>
+      {layer && layer.data.at !== r.at ? <Notice quiet>結果が替わる前の行での分析。今の行で計算するには、もう一度「実行」</Notice> : null}
       {v.kind === "k" ? <KView v={v} /> : null}
       {v.kind === "knox" ? <KnoxView v={v} /> : null}
       {v.kind === "mantel" ? <MantelView v={v} /> : null}
@@ -559,7 +560,7 @@ export function AnalysisPanel() {
   }, [first]);
   return (
     <div className="anPanel flex flex-col gap-2.5 px-3 py-2">
-      {!an.sourceLayers().length ? <Note>先に SQL・SPARQL の結果の「地図に追加」でレイヤーを作成。分析はそのレイヤーの点（位置・時刻・種類の列）で計算</Note> : <Form />}
+      {!an.sourceLayers().length ? <Note>先に位置の列のある結果を出す（レイヤーになる）。分析はそのレイヤーの点（位置・時刻・種類の列）で計算</Note> : <Form />}
       <Result />
     </div>
   );

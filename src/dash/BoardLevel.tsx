@@ -90,7 +90,7 @@ export function BoardCapRow({ value, onChange }: { value: Cap | undefined; onCha
     onChange({ level: value!.level, ...(next.length < categories.length ? { categories: next.map(valueOf) } : {}) });
   };
   return (
-    <FieldRow label="表示の上限" note="上限を超えるデータを、集計・グラフ・地図・書き出しの前に 1 件ごとに除く。画面から除くだけで、アクセス制御ではない（ArcGIS の権限があれば、SQL の画面では見える）">
+    <FieldRow label="表示の上限" note="上限を超えるデータを、集計・グラフ・地図・書き出しの前に 1 件ごとに除く。画面から除くだけで、アクセス制御ではない（ArcGIS の権限があれば、「SQL・地図」の画面では見える）">
       <NativeSelect size="sm" value={value ? (now ? valueOf(now) : value.level) : ""} aria-label="表示の上限" onChange={(e) => onChange(e.target.value ? { ...value, level: e.target.value } : undefined)}>
         <NativeSelectOption value="">なし</NativeSelectOption>
         {value && !now ? <NativeSelectOption value={value.level}>（設定ファイルにない区分: {value.level || "不明"}）</NativeSelectOption> : null}

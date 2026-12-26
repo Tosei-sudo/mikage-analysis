@@ -100,14 +100,15 @@ describe("分析ノート", () => {
     await page.press(".params input", "Enter");
     await page.waitForTimeout(100);
     await idle();
-    await page.click(".resBar button:has-text('地図に追加')");
+    await page.click(".resBar button:has-text('地図')");
     await page.waitForSelector("#mapView:not(.hidden)");
     await page.selectOption(".layerEdit label:has-text('描き方') select", "point");
-    await page.click(".mapBar button:has-text('ノートに追加')");
+    // 見せ方は、今の表示（地図）のまま
+    await page.click(".resBar button:has-text('ノートに追加')");
     await page.waitForSelector("dialog.modal");
     expect(await page.inputValue("dialog.modal input")).toBe("種類で絞る");
     await page.click("dialog.modal button.primary");
-    await page.click("#viewSql");
+    await page.click(".foldedInput");
     await run(SQL);
     await page.click(".resBar button:has-text('グラフ')");
     await page.click(".resBar button:has-text('ノートに追加')");
@@ -136,7 +137,7 @@ describe("分析ノート", () => {
     expect(layers).toEqual(["point"]);
     const n = await page.evaluate(() => (window as unknown as Win).__analysis.sql.result.value.rows.length);
     expect(Object.values(await page.evaluate(() => (window as unknown as Win).__analysis.mapCtl.counts()))).toEqual([n]);
-    await page.click("#viewSql");
+    await page.click(".sideTabs button:has-text('データ')");
     await page.click(".sideBox .entries li >> nth=1 >> button.link");
     await idle();
     expect(await page.$(".chartPane .echart canvas")).not.toBeNull();

@@ -327,7 +327,7 @@ export function PanelEditor() {
               {columns.length || p.facet ? facetField(columns, chart.x) : null}
               {MAPS.has(p.kind) ? (
                 <DrawFields map={p.map} title={p.title} answer={answer} tall={p.kind === "map3d"} onChange={(map) => set({ map })}
-                  note="細かな決め方（大きさ・記号・時刻など）は「SQL で開いて編集」から地図の画面で（「パネルに反映」で戻す）" />
+                  note="細かな決め方（大きさ・記号・時刻など）は「SQL で開いて編集」の地図で（「パネルに反映」で戻す）" />
               ) : null}
               {PICKABLE.has(p.kind) && !isData ? (
                 <FieldRow label="押して絞り込み" note="押した行のこの列の値を、共通の条件 :名前 に入れる（ほかのパネルがその :名前 で絞る）">

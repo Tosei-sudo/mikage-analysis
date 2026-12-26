@@ -15,6 +15,8 @@ const anIdle = () => page.waitForFunction(() => !(window as unknown as Win).__an
 
 async function run(sql: string): Promise<{ error: string; rows: number }> {
   await page.click("#viewSql");
+  // 地図を出しているときは、入力欄を開いてから書く
+  if (await page.isVisible(".foldedInput")) await page.click(".foldedInput");
   await page.fill(".editor textarea", sql);
   await page.click(".sqlBar button.primary");
   await page.waitForTimeout(100);
@@ -56,16 +58,15 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); });
 
 describe("空間・時空間の分析", () => {
-  it("層がないときは作り方を言い、層を作ると分析する層に入る", async () => {
-    await page.click("#viewMap");
+  it("レイヤーがないときは出し方を言い、結果を出すと分析するレイヤーに入る", async () => {
+    await page.click("#viewSql");
     await page.click(".sideTabs button:has-text('分析')");
-    expect(await page.textContent(".anPanel")).toContain("地図に追加");
-    expect(await run(SITES)).toMatchObject({ error: "", rows: 300 });
-    await page.click(".resBar button:has-text('地図に追加')");
     await page.waitForSelector("#mapView:not(.hidden)");
+    expect(await page.textContent(".anPanel")).toContain("先に位置の列のある結果を出す");
+    expect(await run(SITES)).toMatchObject({ error: "", rows: 300 });
     await page.waitForSelector(".anForm");
-    expect(await page.inputValue(".anForm label:has-text('レイヤー') select")).toBe("結果 1");
-    expect(await page.$eval(".mapLayout", (e) => e.classList.contains("wide"))).toBe(true);
+    expect(await page.inputValue(".anForm label:has-text('レイヤー') select")).toBe("現在の結果");
+    expect(await page.$eval(".sqlLayout", (e) => e.classList.contains("wide"))).toBe(true);
   });
 
   it("クロス K 関数: 船のまわりに車が多い（近い距離で包絡線より上）", async () => {
@@ -191,7 +192,7 @@ describe("空間・時空間の分析", () => {
     await page.fill("dialog.modal input", "近さの検定");
     await page.click("dialog.modal button.primary");
     const entry = await page.evaluate(() => (window as unknown as Win).__analysis.notes.note.value.entries.at(-1));
-    expect(entry.analysis).toMatchObject({ kind: "knox", layer: "結果 1", dsList: "500", dtList: "2" });
+    expect(entry.analysis).toMatchObject({ kind: "knox", layer: "現在の結果", dsList: "500", dtList: "2" });
     // 違う分析にしてから、ノートの項目を流す
     await analyse({ kind: "mantel", nsim: 9, maxN: 100 });
     await page.evaluate(() => { (window as unknown as Win).__analysis.an.result.value = null; });
@@ -200,7 +201,24 @@ describe("空間・時空間の分析", () => {
     await anIdle();
     const again = await page.evaluate(() => (window as unknown as Win).__analysis.an.result.value?.params);
     expect(again).toMatchObject({ kind: "knox", dsList: "500" });
+    expect(await page.evaluate(() => (window as unknown as Win).__analysis.sql.sideTab.value)).toBe("analysis");
+    await page.click(".sideTabs button:has-text('データ')");
     expect(await page.textContent(".sideBox[aria-label=分析ノート]")).toContain("ノックス検定");
+    await page.click(".sideTabs button:has-text('分析')");
+  });
+
+  it("実行し直すと前の行での分析だと言い、「残す」と名前が変わっても同じレイヤーを指す", async () => {
+    expect(await run(SITES.replace("i < 299", "i < 199"))).toMatchObject({ error: "", rows: 200 });
+    expect(await page.textContent(".anResult")).toContain("結果が替わる前の行での分析");
+    expect((await analyse({ kind: "knox", nsim: 9 })).error).toBe("");
+    expect(await page.textContent(".anResult")).not.toContain("結果が替わる前の行での分析");
+    await page.click(".sideTabs button:has-text('レイヤー')");
+    await page.click(".mlayer button:has-text('残す')");
+    const name = await page.evaluate(() => (window as unknown as Win).__analysis.map.layers.value.find((l: Any) => !l.analysis).spec.name as string);
+    expect(name).toMatch(/^結果 \d+$/);
+    await page.click(".sideTabs button:has-text('分析')");
+    expect(await page.inputValue(".anForm label:has-text('レイヤー') select")).toBe(name);
+    expect(await page.textContent(".anResult")).toContain(`${name}: `);
   });
 
   it("外の URL に行かず、エラーもない", () => {

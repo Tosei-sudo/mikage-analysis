@@ -129,10 +129,10 @@ describe("結果のグラフ", () => {
     expect(await run(`SELECT KIND, COUNT(*) AS N FROM (${SITES}) GROUP BY KIND ORDER BY N DESC, KIND`)).toMatchObject({ error: "", rows: 3 });
     await page.click(".resBar button:has-text('グラフ')");
     await chartReady(page, ".chartPane");
-    const png = await save(() => page.click(".chartBar button:has-text('PNG で保存')"));
+    const png = await save(() => page.click(".resBar button:has-text('PNG で保存')"));
     expect(isPng(png.bytes)).toBe(true);
     expect(png.name).toMatch(/^N（KIND/);
-    const ppt = await save(() => page.click(".chartBar button:has-text('PowerPoint で保存')"));
+    const ppt = await save(() => page.click(".resBar button:has-text('PowerPoint で保存')"));
     const p = await pptx(ppt.bytes);
     expect(p.chart).toContain('<c:barDir val="bar"/>');
     for (const v of ["船", "車", "機", ">100<"]) expect(p.chart).toContain(v);
@@ -145,7 +145,7 @@ describe("結果のグラフ", () => {
 describe("地図", () => {
   it("値ごとの記号と色を選ぶと、地図と凡例に出て、ノートに残す決め方に入る", async () => {
     expect(await run(SITES)).toMatchObject({ error: "", rows: 300 });
-    await page.click(".resBar button:has-text('地図に追加')");
+    await page.click(".resBar button:has-text('地図')");
     await page.waitForSelector("#mapView:not(.hidden)");
     await page.selectOption(".layerEdit label:has-text('色') select", "KIND");
     await page.click("button[aria-label='「船」の記号と色を変更']");
@@ -160,7 +160,7 @@ describe("地図", () => {
     expect(chip).toContain("svg");
     expect(chip).toContain("#c0392b");
     // 層の記号（全部の点を四角に）
-    await page.click("button[aria-label='結果 1の記号を変更']");
+    await page.click("button[aria-label='現在の結果の記号を変更']");
     await top().locator("[aria-label=形] button[aria-label=四角]").click();
     await top().locator("button.primary").click();
     await page.waitForTimeout(200);
@@ -171,7 +171,7 @@ describe("地図", () => {
     const csv = await save(() => page.click(".layerEdit button:has-text('CSV で保存')"));
     expect(bom(csv.bytes)).toBe(true);
     expect(csv.bytes.toString("utf8").split("\n")).toHaveLength(302);
-    const ppt = await save(() => page.click(".mapBar button:has-text('PowerPoint で保存')"));
+    const ppt = await save(() => page.click(".resBar button:has-text('PowerPoint で保存')"));
     const p = await pptx(ppt.bytes);
     expect(p.slide).toContain("地図");
     expect(p.names.some((n) => /^ppt\/media\/.+\.png$/.test(n))).toBe(true);

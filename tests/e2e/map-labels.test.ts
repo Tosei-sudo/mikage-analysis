@@ -160,12 +160,12 @@ describe("地図のパネルのラベル", () => {
       page = own;
       const said = () => own.evaluate(() => [...(window as Any).__said as Set<string>].filter((x) => x.includes("改良型")));
       const text = "SELECT 'T1' AS OBJECT_ID, 'しらぬい' AS OBJECT_NAME, '試験船 > あさひ級 > 改良型' AS KIND, 1 AS PRESENT, '停泊' AS ACTIVITY, 139.70 AS LON, 35.30 AS LAT";
-      // 「地図」の画面
+      // SQL・地図の画面の地図
       await own.evaluate(() => (window as Any).__analysis.map.chooseBaseMap("", false));
       await own.click("#viewSql");
       await own.fill(".editor textarea", text);
       await own.click(".sqlBar button.primary");
-      await own.click(".resBar button:has-text('地図に追加')");
+      await own.click(".resBar button:has-text('地図')");
       await expect.poll(said).toContain("あさひ級 改良型(しらぬい)・停泊");
       // ダッシュボードの地図のパネル
       await own.evaluate(() => (window as Any).__said.clear());

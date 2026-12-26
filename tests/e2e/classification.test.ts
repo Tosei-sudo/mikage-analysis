@@ -137,7 +137,7 @@ afterAll(async () => {
 
 describe("機密区分", () => {
   it("帯: どの表も開ける画面は、設定にある区分のうちいちばん高いレベルに、情報の種類をすべて。画面の一番上に", async () => {
-    for (const id of ["#viewGraph", "#viewSql", "#viewMap", "#viewFeed", "#viewDashboard"]) {
+    for (const id of ["#viewGraph", "#viewSql", "#viewFeed", "#viewDashboard"]) {
       await page.click(id);
       expect(await band(), id).toEqual({ name: "機密性2・営業情報", text: "機密性2 営業情報 複製・転送は許可制", top: 0 });
     }

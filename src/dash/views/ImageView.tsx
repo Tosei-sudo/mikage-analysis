@@ -1003,7 +1003,7 @@ export function ImageViewFields({ opts: raw, setOpts }: ViewFieldsProps) {
       {row("DRA", <Switch checked={o.dra} aria-label="はじめの DRA" onCheckedChange={(v) => set({ dra: v })} />)}
       {row("背景地図", (
         <NativeSelect size="sm" value={o.base} aria-label="背景地図" onChange={(e) => set({ base: e.target.value })}>
-          <NativeSelectOption value="">地図の画面と同じ</NativeSelectOption>
+          <NativeSelectOption value="">「SQL・地図」と同じ</NativeSelectOption>
           <NativeSelectOption value="-">なし</NativeSelectOption>
           {ms.baseMaps().map((b) => <NativeSelectOption key={b.id} value={b.id}>{b.label}</NativeSelectOption>)}
         </NativeSelect>

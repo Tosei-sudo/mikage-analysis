@@ -1,13 +1,12 @@
-// 地図の画面: 左に背景地図・層（決め方）・凡例、まん中に地図、下に時間の帯（再生）。
+// 結果の「地図」（SqlView が並べる）: 左の欄の背景地図・層（決め方）・凡例と分析、まん中に地図、下に時間の帯（再生）。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowDownIcon, ArrowUpIcon, CrosshairIcon, DownloadIcon, Maximize2Icon, NotebookPenIcon, PlayIcon, SquareIcon, XIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, CrosshairIcon, DownloadIcon, Maximize2Icon, PinIcon, PlayIcon, SquareIcon, XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Bar, Check, CommitInput, FieldRow, InlineField, Note } from "@/components/app";
+import { Bar, Check, CommitInput, FieldRow, InlineField, Note, Notice } from "@/components/app";
 import { Ico } from "@/components/icon";
 import { LinkButton, NavHead } from "../sql/parts";
 import { status } from "../../core/esri.js";
@@ -18,7 +17,6 @@ import * as sql from "../sql/state";
 import * as ms from "./state";
 import * as ctl from "./ctl";
 import { LabelControls } from "./LabelControls";
-import { addToNote } from "../sql/Side";
 import { AnalysisPanel } from "./Analysis";
 import * as an from "./analysis";
 import { categoryScale } from "../../map/colors";
@@ -239,7 +237,8 @@ function LayerEdit({ layer }: { layer: ms.MapLayer }) {
       ) : null}
       <Row label="不透明度"><Range label="不透明度" min={0.1} max={1} step={0.05} value={s.opacity} onChange={(v) => set({ opacity: v })} /><span className="w-12 text-right tabular-nums">{Math.round(s.opacity * 100)}%</span></Row>
       <Bar className="mt-1 gap-1">
-        <Button variant="outline" size="xs" disabled={!r || r.at === layer.data.at} title="設定はそのままで、行を現在の SQL・SPARQL の結果に置換" onClick={() => ms.replaceData(layer.id)}>現在の結果に置換</Button>
+        {layer.id === ms.follow.value ? null
+          : <Button variant="outline" size="xs" disabled={!r || r.at === layer.data.at} title="設定はそのままで、行を現在の結果に置換" onClick={() => ms.replaceData(layer.id)}>現在の結果に置換</Button>}
         <Button variant="outline" size="xs" onClick={() => {
           const text = ctl.geojsonOf(layer.id);
           if (text) saveText(`${safeName(s.name)}_${fileStamp()}.geojson`, text, "application/geo+json", { what: "web-map", used: ms.usedOfLayer(layer), count: layer.data.rows.length });
@@ -256,20 +255,11 @@ function LayerEdit({ layer }: { layer: ms.MapLayer }) {
 
 // ---- 左の欄 --------------------------------------------------------------------------------------
 
-function Side() {
-  const list = ms.layers.value;
-  const bases = ms.baseMaps();
-  const legs = ctl.legends.value;
-  const tab = an.sideTab.value;
+/** 左の欄の「レイヤー」・「分析」の中身（タブは SqlView）。 */
+export function MapSide({ tab }: { tab: "layers" | "analysis" }) {
   return (
-    <nav className="mapSide min-h-0 overflow-auto border-r bg-surface pt-2.5 pb-6 text-sm">
-      <Tabs value={tab} onValueChange={(v) => { an.sideTab.value = v as typeof tab; }} className="px-3">
-        <TabsList className="sideTabs w-full">
-          <TabsTrigger value="layers">レイヤー</TabsTrigger>
-          <TabsTrigger value="analysis">分析</TabsTrigger>
-        </TabsList>
-      </Tabs>
-      {tab === "analysis" ? <AnalysisPanel /> : <LayersPanel list={list} bases={bases} legs={legs} />}
+    <nav className="mapSide min-h-0 flex-1 overflow-auto pb-6 text-sm" aria-label={tab === "analysis" ? "分析" : "レイヤー"}>
+      {tab === "analysis" ? <AnalysisPanel /> : <LayersPanel list={ms.layers.value} bases={ms.baseMaps()} legs={ctl.legends.value} />}
     </nav>
   );
 }
@@ -289,7 +279,8 @@ function LayersPanel({ list, bases, legs }: { list: ms.MapLayer[]; bases: Return
         <NavHead className="flex-1">レイヤー（{list.length}）</NavHead>
         <Button variant="outline" size="xs" className="mt-2" title="ネットワーク図の種類のアイコンと、アイコンのファイルの保存・インポート（地図の値ごとの記号も含む）" onClick={() => void openIconDialog()}>アイコン…</Button>
       </div>
-      {!list.length ? <Note className="px-3">SQL・SPARQL の結果で「地図に追加」を押すと、ここにレイヤーを追加。位置は形状（SHAPE）・経度と緯度・地域の ID・地名の列から取得</Note> : null}
+      <Note className="px-3 pb-1">{list.length ? "地図のクリックで行を選択（Shift・Ctrl で追加、Ctrl＋ドラッグで囲んで選択）。選択は表・グラフと共通"
+        : "位置の列（形状 SHAPE・経度と緯度・地域の ID・地名）のある結果を、ここにレイヤーとして表示"}</Note>
       {[...list].reverse().map((l) => {
         const open = ms.editing.value === l.id;
         const leg = legs.find((x) => x.id === l.id);
@@ -298,6 +289,7 @@ function LayersPanel({ list, bases, legs }: { list: ms.MapLayer[]; bases: Return
             <div className="flex items-center gap-1.5">
               <Check checked={l.spec.visible} title="表示" label={`${l.spec.name} を表示`} onChange={(v) => ms.updateSpec(l.id, { visible: v })} />
               <LinkButton className="name flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-sm font-semibold" aria-expanded={open} onClick={() => { ms.editing.value = open ? null : l.id; }}>{l.spec.name}</LinkButton>
+              {ms.follow.value === l.id ? <Button variant="outline" size="xs" className="keep h-5 px-1.5" title="今の行のまま残す（実行し直しても変わらない）。次の結果は新しいレイヤーに" onClick={() => an.keepLayer()}><PinIcon className="size-3" />残す</Button> : null}
               <span className="kind text-[11px] whitespace-nowrap text-muted-foreground">{DRAW_LABEL[l.spec.draw]}</span>
               <span className="flex">
                 <Button variant="ghost" size="icon-xs" className="icon text-muted-foreground" title="上へ（手前に表示）" aria-label="上へ" onClick={() => ms.moveLayer(l.id, 1)}><ArrowUpIcon /></Button>
@@ -420,37 +412,43 @@ function TimeBand() {
 /** 地図の上に出す行の中身（ctl.ts が .tt・table・.note で書く）。 */
 const TIP = "mapTip pointer-events-none absolute z-[5] max-w-[360px] rounded-md border bg-popover px-2 py-1.5 text-xs text-popover-foreground shadow-md [&_.tt]:mb-0.5 [&_.tt]:font-semibold [&_table]:border-collapse [&_td]:break-all [&_th]:pr-2 [&_th]:text-left [&_th]:align-top [&_th]:font-normal [&_th]:whitespace-nowrap [&_th]:text-muted-foreground [&_.note]:text-muted-foreground";
 
+/** 地図の見る所を動かすボタン（結果の上の段）。 */
+export function MapTools() {
+  const sel = sql.selected.value.size;
+  return (
+    <ButtonGroup className="mapTools">
+      <Button variant="outline" size="sm" onClick={() => ctl.fitAll()} disabled={!ms.layers.value.length}><Maximize2Icon />全体を表示</Button>
+      <Button variant="outline" size="sm" disabled={!sel} onClick={() => { if (!ctl.fitSelected()) status("選択した行は表示中のレイヤーになし", "warn"); }}><CrosshairIcon />選択した行へ移動</Button>
+    </ButtonGroup>
+  );
+}
+
+/** 地図の保存（結果の下の段）。 */
+export function MapSaves() {
+  const none = !ms.layers.value.length;
+  return (
+    <ButtonGroup className="mapSaves">
+      <Button variant="outline" size="sm" disabled={none} title="凡例付きの地図の画像" onClick={() => void ctl.exportPng()}><DownloadIcon />PNG で保存</Button>
+      <Button variant="outline" size="sm" disabled={none} title="凡例付きの地図の画像を 1 枚のスライドで保存" onClick={() => void ctl.exportPptx()}>PowerPoint で保存</Button>
+    </ButtonGroup>
+  );
+}
+
+/** 結果の「地図」: 今の結果が出ないときの理由・地図・時間の帯。 */
 export function MapView() {
   const host = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (host.current && tip.current) ctl.mount(host.current, tip.current);
   }, []);
-  const sel = sql.selected.value.size;
-  const none = !ms.layers.value.length;
-  const wide = an.sideTab.value === "analysis";
+  const kept = ms.layers.value.length;
   return (
-    <div className={cn("mapLayout grid min-h-0 flex-1", wide ? "wide grid-cols-[440px_minmax(0,1fr)]" : "grid-cols-[300px_minmax(0,1fr)]")}>
-      <Side />
-      <section className="mapMain flex min-h-0 min-w-0 flex-col gap-2 px-3 py-2.5">
-        <Bar className="mapBar gap-2">
-          <Button variant="outline" size="sm" onClick={() => ctl.fitAll()} disabled={none}><Maximize2Icon />全体を表示</Button>
-          <ButtonGroup>
-            <Button variant="outline" size="sm" disabled={!sel} onClick={() => { if (!ctl.fitSelected()) status("選択した行は表示中のレイヤーになし", "warn"); }}><CrosshairIcon />選択した行へ移動{sel ? `（${fmt(sel)}）` : ""}</Button>
-            <Button variant="outline" size="sm" disabled={!sel} onClick={() => { sql.selected.value = new Set(); }}>選択を解除</Button>
-          </ButtonGroup>
-          <ButtonGroup>
-            <Button variant="outline" size="sm" disabled={none} onClick={() => void ctl.exportPng()}><DownloadIcon />PNG で保存</Button>
-            <Button variant="outline" size="sm" disabled={none} title="凡例付きの地図の画像を 1 枚のスライドで保存" onClick={() => void ctl.exportPptx()}>PowerPoint で保存</Button>
-          </ButtonGroup>
-          <Button variant="outline" size="sm" disabled={!sql.result.value || !ms.layers.value.some(ms.linked)} title="現在の結果の問いと、そのレイヤーの設定を分析ノートに追加（開くと地図に表示）" onClick={() => void addToNote("map")}><NotebookPenIcon />ノートに追加</Button>
-          <Note className="min-w-60 flex-1">クリックで行を選択（Shift・Ctrl で追加）。Ctrl＋ドラッグで囲んで選択。選択した行は SQL・SPARQL の結果の表でも選択</Note>
-        </Bar>
-        <div className="mapCanvas relative min-h-[200px] flex-1 overflow-hidden rounded-md border bg-surface" ref={host}>
-          <div className={cn(TIP, "hidden")} ref={tip} />
-        </div>
-        <TimeBand />
-      </section>
-    </div>
+    <section className="mapMain flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+      {ms.noPlace.value && sql.result.value ? <Notice quiet className="noPlace">現在の結果は地図に表示不可: {ms.noPlace.value}{kept ? `（表示中は、残したレイヤー ${fmt(kept)} 件）` : ""}</Notice> : null}
+      <div className="mapCanvas relative min-h-[200px] flex-1 overflow-hidden rounded-md border bg-surface" ref={host}>
+        <div className={cn(TIP, "hidden")} ref={tip} />
+      </div>
+      <TimeBand />
+    </section>
   );
 }

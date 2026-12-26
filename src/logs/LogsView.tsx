@@ -16,7 +16,7 @@ import { status } from "../core/esri.js";
 import { timeText } from "../core/zone";
 import { copyText, fileStamp, saveCsv } from "../export/save";
 import { csvText } from "../sql/csv";
-import { pageTables, sql as sqlText, mode as sqlMode } from "../ui/sql/state";
+import { pageTables, showResult, sql as sqlText, mode as sqlMode } from "../ui/sql/state";
 import { views } from "../ui/views";
 import type { Built, Group } from "./match";
 import type { Line } from "./model";
@@ -216,6 +216,7 @@ function Groups() {
   const openSql = () => {
     sqlText.value = LOG_SQL;
     sqlMode.value = "sql";
+    showResult("table");
     views.show("sql");
   };
   return (
@@ -223,7 +224,7 @@ function Groups() {
       <div className="mb-1 flex items-center gap-2">
         <h3 className="text-xs font-semibold">原因ごとのまとめ</h3>
         <span className="text-xs text-muted-foreground">{groups.length ? `${many(groups.length)} 種類・${many(total)} 回` : ""}</span>
-        <Button variant="ghost" size="xs" className="ml-auto" title="読んだ行を SQL の表 LOGS として集計（SQL・SPARQL の画面へ）" disabled={!st.read.value} onClick={openSql}><DatabaseIcon />SQL で集計</Button>
+        <Button variant="ghost" size="xs" className="ml-auto" title="読んだ行を SQL の表 LOGS として集計（SQL・地図の画面へ）" disabled={!st.read.value} onClick={openSql}><DatabaseIcon />SQL で集計</Button>
       </div>
       {groups.length ? (
         <div className="min-h-0 flex-1 overflow-auto rounded-md border bg-surface">

@@ -1,7 +1,7 @@
 // ダッシュボードの決め方（MIKAGE の表 TBL_DASHBOARD の LAYOUT に JSON で残す。QGIS_SKYWATCH の mikage/core/dashboards.py）。
 // パネル = 問い（SQL・SPARQL）＋見せ方（表・グラフ・地図・数値・文字）と、12 列の格子の上の位置（1/4 刻み）。行は残さない（開いた人が読み直す）。
 // DOM なし（単体テストが読む）。
-import type { LayerSpec } from "../map/spec";
+import { type LayerSpec, named } from "../map/spec";
 import type { NoteChart, NoteEntry } from "../notes/note";
 import type { ChartKind } from "../ui/sql/chart-model";
 import { parseNote, NOTE_FORMAT, NOTE_VERSION } from "../notes/note";
@@ -1425,7 +1425,7 @@ export function titleFor(columns: string[], rows: unknown[][], chart?: NoteChart
 export function panelFromEntry(e: NoteEntry, id: string): Panel {
   const kind: PanelKind = e.view === "map" ? "map" : e.view === "chart" ? "chart" : "table";
   const [w, h] = DEFAULT_SIZE[kind];
-  return { id, kind, title: e.title, x: 0, y: 0, w, h, lang: e.lang, text: e.text, chart: e.chart, map: e.map, number: null, body: "", script: "", pick: null, data: "", link: defaultLink(kind), build: null };
+  return { id, kind, title: e.title, x: 0, y: 0, w, h, lang: e.lang, text: e.text, chart: e.chart, map: e.map.map((x) => named(x, e.title)), number: null, body: "", script: "", pick: null, data: "", link: defaultLink(kind), build: null };
 }
 
 // ---- アドレス ----------------------------------------------------------------------------------------

@@ -35,10 +35,10 @@ export interface AnResult {
   seconds: number;
   /** 使った層（B の層・範囲の層も）が読んだ表と機密区分。 */
   used: Used;
+  /** 分析した層の行の時刻（層の行が入れ替わったら、前の行での答え）。 */
+  at: number;
 }
 
-/** 地図の横の欄: 層か分析か。 */
-export const sideTab = signal<"layers" | "analysis">("layers");
 export const params = signal<AnParams>({ ...DEFAULT_PARAMS });
 export const running = signal(false);
 export const progress = signal(0);
@@ -59,6 +59,16 @@ let autoWindow: [number, number] | null = null;
 // ---- 点を取り出す -------------------------------------------------------------------------------
 
 export const layerByName = (name: string) => ms.layers.value.find((l) => l.spec.name === name) ?? null;
+
+/** 「残す」: 今の結果のレイヤーを、今の行のまま残す（分析の条件が指すレイヤーの名前も合わせる）。 */
+export function keepLayer(): void {
+  const names = ms.keepFollowed();
+  if (!names) return;
+  const [from, to] = names;
+  const renamed = (p: AnParams): AnParams => ({ ...p, layer: p.layer === from ? to : p.layer, area: p.area === from ? to : p.area, b: p.b === `l:${from}` ? `l:${to}` : p.b });
+  params.value = renamed(params.value);
+  if (result.value) result.value = { ...result.value, params: renamed(result.value.params) };
+}
 
 /** 分析に使える層（結果の行から作った層。分析の答えの層は外す）。 */
 export const sourceLayers = () => ms.layers.value.filter((l) => !l.analysis);
@@ -205,7 +215,7 @@ export async function run(): Promise<void> {
   const layer = layerByName(p.layer);
   error.value = "";
   if (!layer) {
-    error.value = "分析するレイヤーを選択（SQL・SPARQL の結果の「地図に追加」でレイヤーを作成）";
+    error.value = "分析するレイヤーを選択（位置の列のある結果がレイヤーになる）";
     return;
   }
   if (autoWindow && ms.timeWindow.value === autoWindow && !p.onlyWindow) {
@@ -224,7 +234,7 @@ export async function run(): Promise<void> {
   const onProgress = (f: number) => { progress.value = f; };
   try {
     const value = await compute(p, layer, onProgress);
-    result.value = { params: p, value: value.value, note: value.note, seconds: (performance.now() - started) / 1000, used };
+    result.value = { params: p, value: value.value, note: value.note, seconds: (performance.now() - started) / 1000, used, at: layer.data.at };
   } catch (e) {
     if (e instanceof Cancelled) status("分析を取消");
     else error.value = (e as Error).message;
