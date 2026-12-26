@@ -74,6 +74,7 @@ export const VIEW_PARTS: ViewPart[] = [
 
   // 観測記録と基礎情報
   { id: "obs_flow", label: "対象物の流れ", hint: "選んだ個体・対象物の記録を撮像日時の順に、画像から切り出した小さな絵で（枠の色は在・消失・不在・不可）。押すとその記録を選ぶ（MIKAGE が画像を GDAL で読んで切り出し、画像補正をかける）", group: "obs", size: [9, 6], mikage: true, target: { ...obsTarget(5000), scope: true, optional: true } },
+  { id: "teach_export", label: "AI教師データの書き出し", hint: "観測記録のある画像の一覧から画像を選び、画像ごとの GeoJSON（画像ファイルの画素での枠。QGIS の「観測記録をピクセル座標で書き出す」と同じ中身）を ZIP で保存。一覧はほかのパネルの選択（分類・衛星など）で絞る。書くのは画像の記録すべて", group: "obs", size: [7, 9], mikage: true, target: { ...obsTarget(1), scope: true, optional: true } },
 
   // 見せ方
   { id: "talk", label: "ミカゲと話す", hint: "質問を打つと MIKAGE の生成 AI が表から答える（数・表・グラフ）。答えはパネルとして残せる（MIKAGE の生成 AI の設定があるとき）", group: "general", size: [6, 9], mikage: false, target: null },

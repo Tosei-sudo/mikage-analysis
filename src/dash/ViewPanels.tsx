@@ -8,7 +8,7 @@ import { CalendarClockIcon, CalendarX2Icon, CloudSunIcon, CompassIcon, GaugeIcon
 import { ImageIcon } from "lucide-react"; // 画像と地図
 import { MessagesSquareIcon } from "lucide-react"; // 見せ方
 import { MapPinnedIcon, NetworkIcon } from "lucide-react"; // 見せ方（地図の分析・ネットワーク図）
-import { GalleryHorizontalIcon } from "lucide-react"; // 観測記録と基礎情報
+import { FileJsonIcon, GalleryHorizontalIcon } from "lucide-react"; // 観測記録と基礎情報
 import { Note, Notice } from "@/components/app";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
@@ -87,6 +87,7 @@ const BODIES: Record<string, ComponentType<ViewProps>> = {
 
   // 観測記録と基礎情報
   obs_flow: later(() => import("./views/ObsFlow").then((m) => m.ObsFlowView)),
+  teach_export: later(() => import("./views/TeachExport").then((m) => m.TeachExportView)),
 
   // 見せ方
   talk: later(() => import("./views/Talk").then((m) => m.Talk)),
@@ -154,6 +155,7 @@ export const VIEW_ICONS: Record<string, ReactNode> = {
 
   // 観測記録と基礎情報
   obs_flow: <GalleryHorizontalIcon />,
+  teach_export: <FileJsonIcon />,
 
   // 見せ方
   talk: <MessagesSquareIcon />,

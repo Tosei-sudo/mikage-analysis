@@ -61,6 +61,7 @@ export const VIEW_TABLES: Record<string, string[]> = {
   moving: ["TBL_IMAGE_CATALOG"],
   building_3d: ["TBL_BUILDING", "TBL_BUILDING_3D", "TBL_BUILDING_CHANGE"],
   obs_flow: ["TBL_OBSERVATION", "TBL_IMAGE_CATALOG"],
+  teach_export: ["TBL_OBSERVATION", "TBL_IMAGE_CATALOG", ...CLASSES],
   talk: [],
   spatial: [],
   network: [],

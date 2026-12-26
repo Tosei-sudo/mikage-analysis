@@ -3,12 +3,12 @@
 import { quoteName, sqlQuote } from "../sql/text";
 import type { DataLink } from "./link";
 import { masterCardData, masterCardPanelSql } from "./master-cards";
-import { type CellRule, type DataDef, type MapLayer, type Panel, type SelectorSpec, selectorSql } from "./model";
+import type { CellRule, DataDef, MapLayer, Panel } from "./model";
 import { OBS_NAMES, type ObsRole, type ObsSpec } from "./obs";
 import { newParts } from "./obs-more";
 import { BUILDING_COLORS, overlaySpec } from "./overlays";
 import { type Resolver, type Template, chart, count, notDeleted, panel } from "./templates";
-import { type At, BUILDING, IMG, OBS, across, has, imagesData, in3d, link, obsData, obsList, tabs, topList, viewAt } from "./templates-parts";
+import { type At, BUILDING, IMG, OBS, across, has, imagesData, in3d, link, obsData, obsList, tabs, topList, tree, viewAt } from "./templates-parts";
 import { treeSelector } from "./trees";
 
 const q = quoteName;
@@ -33,9 +33,6 @@ function obsCols(r: Resolver): ObsSpec {
   return Object.fromEntries(Object.entries(roles).filter(([k, role]) => has(r, OBS, role) && !OBS_NAMES[k as ObsRole].includes(r.col(OBS, role).toUpperCase()))
     .map(([k, role]) => [k, r.col(OBS, role)])) as ObsSpec;
 }
-
-const tree = (id: string, title: string, data: string, s: SelectorSpec, at?: At): Panel =>
-  panel(id, "selector", title, at ?? [0, 0, 3, 2], { data, ...(at ? {} : { dock: "top" as const }), selector: s, text: selectorSql(data, s) });
 
 /** 分類のツリー（分類 ▸ 個体）。at がなければ上の欄に。 */
 const kindTree = (r: Resolver, id: string, title: string, data: string, at?: At): Panel => tree(id, title, data, {

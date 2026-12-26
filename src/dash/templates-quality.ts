@@ -1,11 +1,12 @@
-// テンプレート「品質と報告」（2026-12-22）: 画像の評価・AI 検出の精度・週のまとめ。DOM なし（単体テストが読む）。
+// テンプレート「品質と報告」（2026-12-22）: 画像の評価・AI 検出の精度・AI教師データの書き出し・週のまとめ。DOM なし（単体テストが読む）。
 import { quoteName } from "../sql/text";
 import type { DataLink } from "./link";
 import type { DataDef, Panel } from "./model";
 import { firstData, firstMetric } from "./shared-first";
 import { REVIEW_COLORS, overlaySpec } from "./overlays";
-import { type Resolver, type Template, chart, count, notDeleted, panel } from "./templates";
-import { type At, IMG, OBS, across, has, imagesData, link, listSql, obsData, plainData, topList, viewAt } from "./templates-parts";
+import { type Resolver, SATELLITE_TABLES, type Template, chart, count, notDeleted, panel } from "./templates";
+import { type At, IMG, OBS, across, has, imagesData, link, listSql, obsData, plainData, topList, tree, viewAt } from "./templates-parts";
+import { treeSelector } from "./trees";
 
 const q = quoteName;
 const REVIEW = "TBL_IMAGE_REVIEW";
@@ -13,6 +14,7 @@ const AI = "TBL_AI_RESULT";
 const DONE = "TBL_IMAGE_DONE";
 const ALERT = "TBL_ALERT_LOG";
 const HISTORY = "TBL_REQUEST_HISTORY";
+const TAXONOMY = "TBL_TAXONOMY";
 const RATINGS = Object.keys(REVIEW_COLORS);
 const WEEK = ["月", "火", "水", "木", "金", "土", "日"];
 
@@ -95,6 +97,31 @@ export const QUALITY_TEMPLATES: Template[] = [
           panel("t6", "map", "検出の場所", [6, 6, 6, 10], {
             data: d, link: "filter", text: `SELECT * FROM ${q(d)}`, map: [overlaySpec("AI検出", "area", cls, {}, 0.4)],
             layers: [{ id: "obs", title: "観測記録", data: truth, lang: "sql", text: "", map: [], link: "filter" }], mapOpts: { popup: true, legend: true, scale: true, follow: true },
+          }),
+        ],
+      };
+    },
+  },
+  {
+    id: "teachData", title: "AI教師データの書き出し", needs: [OBS], uses: [TAXONOMY, IMG, ...SATELLITE_TABLES],
+    description: "分類体系のツリーと衛星のツリーで絞った、観測記録のある画像の一覧から画像を選び、画像ごとの GeoJSON（画像ファイルの画素での枠）を ZIP で保存。押した画像の表示と種別ごとの記録の数も。期間（はじめは 90 日）は撮像日時",
+    make: (r) => {
+      const d = "観測記録";
+      const time = r.col(OBS, "imageTime");
+      const [kind, image] = [r.col(OBS, "kind"), r.col(OBS, "imageId")];
+      const present = has(r, OBS, "present") ? `${q(r.col(OBS, "present"))} = 1 AND ` : "";
+      return {
+        title: "AI教師データの書き出し", description: "分類と衛星で画像を選び、画像ごとの GeoJSON を ZIP で保存", period: "90d",
+        data: [obsData(r, d)], links: [],
+        panels: [
+          tree("t1", "分類体系", d, { ...treeSelector("taxonomy", []), column: kind }, [0, 0, 3, 10]),
+          tree("t2", "衛星", d, { ...treeSelector("satellite", []), column: r.col(OBS, "satellite") }, [0, 10, 3, 8]),
+          viewAt("t3", "teach_export", [3, 0, 5, 18], d, time, undefined, { title: "観測記録のある画像" }),
+          viewAt("t4", "image_view", [8, 0, 4, 10], d, time, undefined, { title: "押した画像", view: { part: "image_view", column: image } }),
+          panel("t5", "chart", "種別ごとの記録（在）", [8, 10, 4, 8], {
+            data: d, chart: { ...chart("bar"), x: kind, ys: ["件数"] },
+            text: `SELECT ${q(kind)}, COUNT(*) AS "件数" FROM ${q(d)} WHERE ${present}${q(kind)} IS NOT NULL GROUP BY 1 ORDER BY 2 DESC`,
+            note: "学習の種別のかたよりの目安。棒を押すとその種別の画像に絞る",
           }),
         ],
       };

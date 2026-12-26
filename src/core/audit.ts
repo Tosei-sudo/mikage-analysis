@@ -14,6 +14,7 @@ export const ACTIONS = {
   "web-stats": "空間・時空間の分析",
   "web-dashboard": "ダッシュボード",
   "web-report": "観測記録の報告書",
+  "web-teach": "AI教師データ",
   "web-spectrum": "スペクトル",
   "web-impact": "影響範囲",
   "web-work": "作業データ",
