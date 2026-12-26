@@ -502,7 +502,11 @@ describe("衛星パス", () => {
     expect(await shownRows()).toEqual(await mikagePass({ at: before - 50 * 60_000, window: 50, names: ["SAR-Y1"] }));
   });
 
-  it("時刻の欄に年からキーで打てる。再生中に期間の表示へ変えると止まる", async () => {
+  it("時刻の欄に年からキーで打てる。ページの時刻と連動しなければ、再生中に期間の表示へ変えると止まる", async () => {
+    // 連動を外すと、この部品だけの時刻（今）に
+    await page.evaluate((pid) => (window as unknown as Win).__analysis.dash.setClock(pid, false), (await box().getAttribute("data-panel"))!);
+    await expect.poll(() => box().locator(".clockBadge").count()).toBe(0);
+    expect(Math.abs((await atOf()) - Date.now())).toBeLessThan(120_000);
     const field = box().locator("input[aria-label=時刻]");
     // 欄の並び（年月日）は言葉で違う: 年・月・日・時・分の順に、その段だけ打つ
     await field.fill("2026-12-22T05:52");
@@ -593,7 +597,7 @@ describe("雲量マップ", () => {
   const box = () => page.locator("section[data-kind=view]").filter({ has: page.locator(".cloudMap") });
   const map2 = () => page.locator("section[data-panel=map2]");
   const bar = () => box().locator(".cloudTime");
-  const indexOf = async () => Number(await bar().getAttribute("data-index"));
+  const atOf = async () => Number(await bar().getAttribute("data-at"));
   const drawn = () => expect.poll(() => bar().getAttribute("data-drawn"), { timeout: 20_000 }).toBe("1");
   /** 升の雲量は、時刻（時間）と升の場所で決まる。 */
   const coverAt = (time: number, cell: number) => ((time / HOUR) * 7 + Math.floor(cell / 1440) * 3 + (cell % 1440)) % 101;
@@ -642,9 +646,15 @@ describe("雲量マップ", () => {
     await tip.waitFor({ timeout: 5_000 });
     return (await tip.innerText()).match(/雲量（%）: (\d+)\s+経度: (\S+)\s+緯度: (\S+)/)!.slice(1).map(Number);
   };
-  const expected = async ([, lon, lat]: number[]) => coverAt(Number(await bar().getAttribute("data-at")), gfsCell(lon, lat));
+  /** 吹き出しの値は、ページの時刻の前後の予報から時刻の割合で（待つ間に進む分の ±2 %）。 */
+  const right = async ([value, lon, lat]: number[]) => {
+    const at = await atOf();
+    const hour = Math.floor(at / HOUR) * HOUR;
+    const [a, b] = [hour, hour + HOUR].map((t) => coverAt(t, gfsCell(lon, lat)));
+    expect(Math.abs(value - (a + ((b - a) * (at - hour)) / HOUR))).toBeLessThanOrEqual(2);
+  };
 
-  it("既定では NOAA の GFS を元の格子（0.25°）で読み、今に最も近い時刻を地図に重ねる", async () => {
+  it("既定では NOAA の GFS を元の格子（0.25°）で読み、今の雲量を前後の予報から内挿して地図に重ねる", async () => {
     expect(await (async () => { await page.click("#dashAddPanel"); const t = await page.locator("#addView-cloud_map").innerText(); await page.keyboard.press("Escape"); return t; })()).toBe("雲量マップ");
     const { id } = await addPart("cloud_map");
     expect((await layout()).panels.find((p) => p.id === id)).toMatchObject({ kind: "view", view: { part: "cloud_map" }, title: "雲量マップ" });
@@ -654,19 +664,20 @@ describe("雲量マップ", () => {
     const count = Number(await bar().getAttribute("data-count"));
     expect(await box().locator(".cloudStatus").innerText()).toMatch(new RegExp(`^NOAA GFS: 1440 × 721 升（0\\.25° 間隔）・${count} 時刻・予報の作成 .* UTC$`));
     expect(points).toEqual([]);
-    // 回は新しい方から、最後の時刻の目次で確かめる。読むのは今の時刻と、先に読む次の時刻だけ
+    // 回は新しい方から、最後の時刻の目次で確かめる。読むのは今の前後の時刻と、先に読む次の時刻だけ
     expect(noaa.asked.slice(0, 2)).toEqual([{ run: noaa.run + 6 * HOUR, hour: 384, index: true }, { run: noaa.run, hour: 384, index: true }]);
-    const at = Number(await bar().getAttribute("data-at"));
-    expect(Math.abs(at - Date.now())).toBeLessThanOrEqual(30 * 60_000 + 60_000);
-    await expect.poll(() => new Set(noaa.asked.filter((x) => !x.index).map((x) => x.run + x.hour * HOUR))).toEqual(new Set([at, at + HOUR]));
-    expect(await box().locator(".cloudWhen").innerText()).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:00 UTC（日本時間 (\d{2}-\d{2} )?\d{2}:00）・予報 \+\d+ h$/);
+    const at = await atOf();
+    expect(Math.abs(at - Date.now())).toBeLessThanOrEqual(60_000);
+    const hour = Math.floor(at / HOUR) * HOUR;
+    await expect.poll(() => new Set(noaa.asked.filter((x) => !x.index).map((x) => x.run + x.hour * HOUR))).toEqual(new Set([hour, hour + HOUR, hour + 2 * HOUR]));
+    expect(await box().locator(".cloudWhen").innerText()).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+    expect(await box().locator(".cloudFrom").innerText()).toMatch(/^\d{2}:00 と \d{2}:00 の予報から内挿・予報 \+\d+ h$/);
     // 地図の凡例に段（MIKAGE と同じ 0・30・60・100 %）
     await expect.poll(() => map2().locator(".mapLegend").innerText(), { timeout: 10_000 }).toContain("雲量 60 %");
-    const tip = await tipAt();
-    expect(tip[0]).toBe(await expected(tip));
+    await right(await tipAt());
   });
 
-  it("地図を動かしても取り直さず、元の升のまま。前後・スライダー・再生・今で時刻を送る", async () => {
+  it("地図を動かしても取り直さず、元の升のまま。前後・スライダー・再生・今でページの時刻を送る", async () => {
     const before = noaa.asked.length;
     const r = (await map2().locator(".ol-viewport").boundingBox())!;
     const wheel = async (by: number, times: number) => {
@@ -681,29 +692,29 @@ describe("雲量マップ", () => {
       await wheel(by, times);
       const tip = await tipAt();
       expect([tip[1] % 0.25, tip[2] % 0.25].map(Math.abs)).toEqual([0, 0]);
-      expect(tip[0]).toBe(await expected(tip));
+      await right(tip);
     }
     expect(noaa.asked.length).toBe(before);
     expect(await box().locator(".cloudMoved").count()).toBe(0);
-    const now = await indexOf();
+    // 次へ: 次の予報の時刻ちょうどへ（内挿なし）
+    const hour = Math.floor((await atOf()) / HOUR) * HOUR;
     await box().locator(".cloudNext").click();
-    await expect.poll(indexOf).toBe(now + 1);
+    await expect.poll(atOf).toBe(hour + HOUR);
     await drawn();
-    const next = await tipAt();
-    expect(next[0]).toBe(await expected(next));
-    await box().locator(".cloudSlider").fill(String(now + 9));
-    await expect.poll(indexOf).toBe(now + 9);
+    expect(await box().locator(".cloudFrom").innerText()).toMatch(/^\d{2}:00 の予報・予報 \+\d+ h$/);
+    await right(await tipAt());
+    await box().locator(".cloudSlider").fill(String(hour + 9.5 * HOUR));
+    await expect.poll(atOf).toBe(hour + 9.5 * HOUR);
     await drawn();
-    const far = await tipAt();
-    expect(far[0]).toBe(await expected(far));
+    await right(await tipAt());
     // 再生: 読めた時刻から次へ → 停止
     await box().locator(".cloudPlay").click();
     expect(await bar().getAttribute("data-playing")).toBe("1");
-    await expect.poll(indexOf, { timeout: 15_000 }).toBeGreaterThan(now + 10);
+    await expect.poll(atOf, { timeout: 15_000 }).toBeGreaterThan(hour + 10 * HOUR);
     await box().locator(".cloudPlay").click();
     expect(await bar().getAttribute("data-playing")).toBe("0");
     await box().locator(".cloudNow").click();
-    await expect.poll(indexOf).toBe(now);
+    await expect.poll(async () => Math.abs((await atOf()) - Date.now())).toBeLessThan(60_000);
     // 一度読んだ時刻は読み直さない
     const read = noaa.asked.length;
     await drawn();
@@ -735,7 +746,7 @@ describe("雲量マップ", () => {
       return tip.count();
     }, { timeout: 10_000 }).toBe(1);
     const got = (await tip.innerText()).match(/雲量（%）: (\d+)\s+経度: (\S+)\s+緯度: (\S+)/)!.slice(1).map(Number);
-    expect(got[0]).toBe(await expected(got));
+    await right(got);
     expect([got[1], got[2]].map((v, i) => Math.abs(v - [139.7, 35.3][i]) < 1)).toEqual([true, true]);
     await page.evaluate(() => (window as unknown as Win).__analysis.dash.removePanel("map3"));
   });

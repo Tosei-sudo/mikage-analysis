@@ -1,5 +1,5 @@
 // ダッシュボードの高度な 10 項目（第 4 弾）: 言葉で作る（MIKAGE の窓口の --words の決まった答え）・計算した指標・前の期間と比べる・
-// いつもと違うに印・目標と見通し・しきい値で知らせ・ドリルダウンとドリルスルー・時刻の帯と再生・空間の集計と地名の色分け地図・全体を書き出す。
+// いつもと違うに印・目標と見通し・しきい値で知らせ・ドリルダウンとドリルスルー・期間の再生・空間の集計と地名の色分け地図・全体を書き出す。
 // データは日付を今日から数えて作る（模擬サーバーの記録の日付によらない。日付は UTC でそろえる）。
 // グラフの印の位置（chartReady・markPoint）は棒の系列で読む（折れ線は印ごとの位置を持たない）。
 import { spawn, type ChildProcess } from "node:child_process";
@@ -314,7 +314,7 @@ describe("ダッシュボード（第 4 弾）", () => {
     expect(await page.locator(".backThrough").count()).toBe(0);
   });
 
-  it("時刻の帯と再生: 1 か月ずつ進めて、パネルが一緒に動く", async () => {
+  it("期間の再生: 1 か月ずつ進めて、パネルが一緒に動く", async () => {
     await page.evaluate(() => {
       const d = (window as unknown as Win).__analysis.dash;
       d.startEdit();

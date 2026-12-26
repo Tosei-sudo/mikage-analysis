@@ -1,6 +1,6 @@
 // SQL の条件（WHERE・ON の部分）を木に読み、値だけの部分を計算する。読み込みの計画（plan.ts）と SQL の組み立て（tree.ts）が使う。DOM なし。
 import { addAoi } from "./aoi";
-import { Database, plain, sqlite } from "./engine";
+import { Database, asOf, plain, sqlite } from "./engine";
 import { Tok, is, sqlQuote, tokName } from "./text";
 
 /** 数の書き方（素直な 10 進）。 */
@@ -450,8 +450,11 @@ export function opened(tree: Node, values: Record<string, unknown>, kind: (colum
   });
 }
 
+/** NOW() などを計算してよいか（true は今の時刻で、数はその時刻（ms）で）。 */
+export type Clock = boolean | number;
+
 /** 木の値（|| でつないだ文字・列のない計算）を求めて置き換える。求められなければ ParseError。 */
-export function settle(tree: Node, values: Record<string, unknown>, clock: boolean): Node {
+export function settle(tree: Node, values: Record<string, unknown>, clock: Clock): Node {
   if (!Array.isArray(tree)) return tree;
   if (tree[0] === "cat") {
     const items = tree[1].map((o: Node) => (o[0] === "str" ? o[1] : values[o[1]]));
@@ -460,11 +463,12 @@ export function settle(tree: Node, values: Record<string, unknown>, clock: boole
   }
   if (tree[0] === "fn") {
     // 問い直すたびに今の時刻が進むパネル（読んだ表を持っておく）では、始めの時刻で行を減らさない
-    if (!clock) throw new ParseError("clock");
+    if (clock === false) throw new ParseError("clock");
     let v: unknown;
     try {
       calc ??= new Database();
-      v = calc.run(`SELECT ${tree[1]}`, values).rows[0]?.[0];
+      const db = calc;
+      v = asOf(clock === true ? null : clock, () => db.run(`SELECT ${tree[1]}`, values).rows[0]?.[0]);
     } catch {
       throw new ParseError("function");
     }

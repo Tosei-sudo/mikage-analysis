@@ -11,6 +11,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { catalogLabels } from "../../orbit/load";
 import { type SatelliteTrack, satelliteTrack, trackRows } from "../../orbit/track";
 import { timeText } from "../../core/zone";
+import { ClockBadge } from "../ClockBar";
+import { followsClock } from "../clock-links";
+import { clockMode, goLive, pageNow, pauseClock, playClock, setPageTime } from "../page-clock";
 import { PASS_DAYS, PASS_WINDOWS, type PassOpts, passColor, passLayer, passOptsOf, passOptsValue, passSats, passSpan } from "../pass-views";
 import { setViewLayer, viewSpec } from "../view-layers";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
@@ -30,23 +33,26 @@ export function SatPass({ p, targets, opts, wall }: ViewProps) {
   const [fixed, setFixed] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
   const [play, setPlaying] = useState(false);
-  // 再生は時点の表示だけ（期間に変えたら止める）
-  const playing = play && o.mode === "at";
   useEffect(() => { if (o.mode !== "at") setPlaying(false); }, [o.mode]);
   const [marked, setChosen] = useState<string | null>(null);
-  const following = fixed === null && (o.follow || wall);
-  const at = fixed ?? now;
+  // ページの時刻に連動（はじめのとおり）していれば、時刻の操作はページの時刻を動かす
+  const linked = followsClock(p);
+  const live = linked ? clockMode.value === "live" : fixed === null;
+  const following = linked ? live : live && (o.follow || wall);
+  const at = linked ? pageNow.value : fixed ?? now;
   useEffect(() => () => setViewLayer(owner, null), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // この部品だけの再生は時点の表示だけ（期間に変えたら止める）
+  const playing = linked ? clockMode.value === "play" : play && o.mode === "at";
   useEffect(() => {
-    if (!following) return;
+    if (!following || linked) return;
     const t = setInterval(() => setNow(Date.now()), FOLLOW_MS);
     return () => clearInterval(t);
-  }, [following]);
+  }, [following, linked]);
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || linked) return;
     const t = setInterval(() => setFixed((x) => (x ?? Date.now()) + PLAY_MINUTES * 60_000), 500);
     return () => clearInterval(t);
-  }, [playing]);
+  }, [playing, linked]);
 
   const picked = useMemo(() => targets.map((t) => t.id).filter(Boolean), [targets]);
   const chosenSats = useMemo(() => (inputs ? passSats(inputs.sats, picked, o) : null), [inputs, picked, o.kinds.join("\n"), o.satellites]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -79,24 +85,34 @@ export function SatPass({ p, targets, opts, wall }: ViewProps) {
     });
   }, [tracks, shownAt, o.ticks, chosen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const step = (sign: number) => {
+  const moveTo = (ms: number) => {
+    if (linked) return setPageTime(ms);
     setPlaying(false);
-    setFixed(at + sign * (o.mode === "at" ? o.window : o.days * 1440) * 60_000);
+    setFixed(ms);
   };
+  const step = (sign: number) => moveTo(at + sign * (o.mode === "at" ? o.window : o.days * 1440) * 60_000);
+  const toNow = () => {
+    if (linked) return goLive();
+    setPlaying(false);
+    setFixed(null);
+    setNow(Date.now());
+  };
+  const toggle = () => { if (!linked) setPlaying(!playing); else if (playing) pauseClock(); else playClock(); };
   return (
     <div className="satPass flex h-full min-h-0 flex-col gap-1.5 text-sm">
       {loadError ? <Notice tone="bad">衛星カタログを読めない: {loadError}</Notice> : null}
       <Bar className="passTime" data-at={at} data-start={start} data-end={end} data-following={following ? "1" : "0"}>
         <Button size="xs" variant="outline" className="passPrev" title={o.mode === "at" ? `${o.window} 分前へ` : `${o.days} 日前へ`} aria-label="前へ" onClick={() => step(-1)}><ChevronLeftIcon /></Button>
-        <When value={at} label="時刻" onChange={(ms) => { setPlaying(false); setFixed(ms); }} />
+        <When value={at} label="時刻" onChange={moveTo} />
         <Button size="xs" variant="outline" className="passNext" title={o.mode === "at" ? `${o.window} 分後へ` : `${o.days} 日後へ`} aria-label="次へ" onClick={() => step(1)}><ChevronRightIcon /></Button>
-        <Button size="xs" variant={fixed === null ? "secondary" : "outline"} className="passNow" title="現在時刻に設定（追従する設定なら 30 秒ごとに進む）"
-          onClick={() => { setPlaying(false); setFixed(null); setNow(Date.now()); }}>今</Button>
+        <Button size="xs" variant={live ? "secondary" : "outline"} className="passNow" title={linked ? "ページの時刻を今に戻す（実際の時刻に追従）" : "現在時刻に設定（追従する設定なら 30 秒ごとに進む）"}
+          onClick={toNow}>今</Button>
         {o.mode === "at" ? (
-          <Button size="xs" variant="ghost" className="passPlay" title={playing ? "止める" : `時刻を進める（0.5 秒で ${PLAY_MINUTES} 分）`} aria-label={playing ? "止める" : "再生"}
-            onClick={() => setPlaying(!playing)}>{playing ? <PauseIcon /> : <PlayIcon />}</Button>
+          <Button size="xs" variant="ghost" className="passPlay" title={playing ? "止める" : linked ? "ページの時刻を進める" : `時刻を進める（0.5 秒で ${PLAY_MINUTES} 分）`} aria-label={playing ? "止める" : "再生"}
+            onClick={toggle}>{playing ? <PauseIcon /> : <PlayIcon />}</Button>
         ) : null}
         <Note className="passSpan">{o.mode === "at" ? `${timeText(at).slice(0, 16)} 前後 ${o.window} 分` : `${timeText(start).slice(0, 16)}〜${timeText(end).slice(0, 16)}`}{following ? "（追従中）" : ""}</Note>
+        {linked ? <ClockBadge /> : null}
         <Button size="xs" variant="ghost" className="ml-auto" title="衛星カタログを読み直す" disabled={loading} onClick={reload}><RefreshCwIcon />読み直す</Button>
       </Bar>
       {!inputs && !loadError ? <div className="m-auto"><Spinner /></div> : null}
@@ -132,7 +148,7 @@ export function SatPass({ p, targets, opts, wall }: ViewProps) {
   );
 }
 
-export function SatPassFields({ opts, setOpts }: ViewFieldsProps) {
+export function SatPassFields({ p, opts, setOpts }: ViewFieldsProps) {
   const o = passOptsOf(opts);
   const { inputs } = usePlanInputs(o.catalog);
   const set = (patch: Partial<PassOpts>) => setOpts(passOptsValue({ ...o, ...patch }));
@@ -183,7 +199,7 @@ export function SatPassFields({ opts, setOpts }: ViewFieldsProps) {
       </FieldRow>
       <FieldRow label="時刻">
         <Check checked={o.ticks} label="軌跡に時刻を表示" onChange={(v) => set({ ticks: v })}>軌跡に時刻を表示</Check>
-        <Check checked={o.follow} label="現在時刻に追従" onChange={(v) => set({ follow: v })}>現在時刻に追従（30 秒ごと）</Check>
+        {followsClock(p) ? null : <Check checked={o.follow} label="現在時刻に追従" onChange={(v) => set({ follow: v })}>現在時刻に追従（30 秒ごと）</Check>}
       </FieldRow>
     </div>
   );

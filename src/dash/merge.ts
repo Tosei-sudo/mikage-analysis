@@ -84,7 +84,7 @@ const SETTINGS: Record<string, [string, ((v: never) => string)?]> = {
   use: ["使い方", (v: string) => labelIn(DASH_USES, v)],
   splash: ["開いたときの案内", (v: string) => v],
   level: ["機密区分", (v: string) => v], cap: ["表示の上限", (v: Cap) => capName(v)],
-  size: ["画面の大きさ"], look: ["画面全体の見た目"], timebar: ["時刻の帯"], sky: ["天気アイコンの段"],
+  size: ["画面の大きさ"], look: ["画面全体の見た目"], timebar: ["期間の再生"], clockBar: ["ページの時刻の欄", (v: boolean) => (v ? "表示" : "非表示")], sky: ["天気アイコンの段"],
 };
 /** 中の 1 つずつを別の設定とみるもの（横幅と段の高さ、背景と文字の大きさ）。 */
 const PARTS = new Set(["size", "look"]);
