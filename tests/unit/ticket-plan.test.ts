@@ -11,7 +11,7 @@ let n = 0;
 const row = (v: Partial<Row>): Row => ({
   id: `TK-${++n}`, no: `TKT-${String(n).padStart(6, "0")}`, project: "P", title: "", kind: "", state: "", stateClass: "TODO", priority: "MIDDLE", impact: "", assignee: "", reporter: "", reportedAt: NOW,
   part: "", labels: [], start: null, due: null, foundVersion: "", fixedVersion: "", parent: "", sprint: "", release: "", estimate: null, spent: null, rank: n * 1000, responseDue: null, respondedAt: null,
-  resolveDue: null, closedAt: null, pausedAt: null, approval: "", errorCode: "", sameCount: 0, custom: {}, activityAt: NOW, revision: 1, unread: false, watching: false, blocked: false, blockedBy: [], ...v,
+  resolveDue: null, closedAt: null, pausedAt: null, approval: "", errorCode: "", level: "", sameCount: 0, custom: {}, activityAt: NOW, revision: 1, unread: false, watching: false, blocked: false, blockedBy: [], ...v,
 });
 const plan = (v: Partial<Plan>): Plan => ({ id: "S1", project: "P", type: "SPRINT", name: "スプリント 1", goal: "", start: null, end: null, status: "PLANNED", notes: "", order: 0, ...v });
 

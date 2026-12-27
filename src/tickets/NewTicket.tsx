@@ -16,6 +16,8 @@ import { attachFiles, filesIn, refusedFile } from "./files";
 import * as m from "./model";
 import { DayInput, OptionPick, PersonPick, Picker, StateBadge, colorStyle, priorityChoices } from "./parts";
 import * as st from "./state";
+import { LevelPick, capOf, leveled } from "./levels";
+import { current, findLevel } from "../core/classification";
 import { WriteBox } from "./Text";
 
 export function NewTicketDialog() {
@@ -48,8 +50,11 @@ function Form({ d }: { d: st.Draft }) {
   const project = (id: string) => {
     if (id === d.project) return;
     // 種類・部品・プロジェクトの項目は、プロジェクトごと
-    const { kind: _k, part: _p, custom: _c, state: _s, sprint: _sp, release: _r, parent: _pa, ...rest } = s;
-    change({ project: id, set: rest, template: "" });
+    const { kind: _k, part: _p, custom: _c, state: _s, sprint: _sp, release: _r, parent: _pa, level, ...rest } = s;
+    // 機密区分は、移した先の上限まで
+    const top = capOf(st.projectOf(id));
+    const fits = level && (!top || (findLevel(current.peek(), level)?.rank ?? Infinity) <= top.rank);
+    change({ project: id, set: { ...rest, ...(fits ? { level } : {}) }, template: "" });
   };
   const template = (t: Setting | undefined) => {
     const body = (t?.body ?? {}) as { set?: TicketSet };
@@ -106,6 +111,7 @@ function Form({ d }: { d: st.Draft }) {
             {show("due") ? <Labeled label={label("due", "期限")}><DayInput label="期限" end className="w-full" disabled={!work} value={s.due ?? null} onChange={(due) => set({ due })} /></Labeled> : null}
             {show("impact") ? <Labeled label={label("impact", "影響")}><Picker label="影響" className="w-full" choices={[{ value: "", label: "なし" }, ...m.IMPACTS.map((v) => ({ value: v, label: m.IMPACT_WORD[v] }))]} value={[s.impact ?? ""]} onChange={([v]) => set({ impact: v as Impact })} /></Labeled> : null}
             {show("part") && m.optionsOf(home, d.project, "PART").length ? <Labeled label={label("part", "部品")}><OptionPick project={d.project} type="PART" label="部品" none="なし" className="w-full" value={s.part ?? ""} onChange={(part) => set({ part })} /></Labeled> : null}
+            {leveled.value ? <Labeled label={label("level", "機密区分")}><LevelPick className="w-full" value={s.level ?? ""} floor={s.parent ? st.rowOf(s.parent)?.level : ""} project={st.projectOf(d.project)} onChange={(level) => set({ level })} /></Labeled> : null}
             {show("start") && work ? <Labeled label={label("start", "開始")}><DayInput label="開始" className="w-full" value={s.start ?? null} onChange={(v) => set({ start: v })} /></Labeled> : null}
             {show("labels") ? <Labeled wide label={label("labels", "ラベル")}><div className="flex min-h-9 items-center"><LabelPick value={s.labels ?? []} onChange={(labels) => set({ labels })} /></div></Labeled> : null}
           </div>

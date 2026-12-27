@@ -6022,6 +6022,13 @@
      "length": 255
     },
     {
+     "name": "SECURITY_LEVEL_MAX",
+     "alias": "機密区分の上限",
+     "type": "TEXT",
+     "role": "maxLevel",
+     "length": 64
+    },
+    {
      "name": "ARCHIVED",
      "alias": "終了",
      "type": "SHORT",
@@ -6380,6 +6387,20 @@
      "alias": "版",
      "type": "LONG",
      "role": "revision"
+    },
+    {
+     "name": "SECURITY_LEVEL",
+     "alias": "機密区分",
+     "type": "TEXT",
+     "role": "securityLevel",
+     "length": 64
+    },
+    {
+     "name": "SECURITY_CATEGORY",
+     "alias": "情報の種類",
+     "type": "TEXT",
+     "role": "securityCategory",
+     "length": 255
     }
    ]
   },

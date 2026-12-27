@@ -16,6 +16,8 @@ export interface Team { id: string; name: string; parent: string; mine: boolean 
 export interface Project {
   id: string; name: string; description: string; color: string; template: string; owner: string; managers: string[];
   createAll: boolean; createTeams: string[]; workAll: boolean; workTeams: string[]; viewMode: "ALL" | "MEMBERS";
+  /** 機密区分の上限（レベル。"" はなし）。 */
+  maxLevel: string;
   archived: boolean; order: number; revision: number;
   can: { create: boolean; work: boolean; manage: boolean };
 }
@@ -43,6 +45,8 @@ export interface Home {
   people: Person[]; teams: Team[];
   projects: Project[]; options: Option[]; plans: Plan[]; settings: Setting[]; templates: Template[];
   feedbackProject: string; attachments: boolean; fileMax: number;
+  /** チケットの機密区分・プロジェクトの上限を使えるか（前の版の MIKAGE にはない）。 */
+  levels?: boolean; maxLevels?: boolean;
 }
 
 export interface Row {
@@ -53,6 +57,8 @@ export interface Row {
   responseDue: number | null; respondedAt: number | null; resolveDue: number | null; closedAt: number | null; pausedAt: number | null;
   approval: "" | "NEEDED" | "WAITING" | "APPROVED" | "RETURNED"; errorCode: string; sameCount: number;
   custom: Record<string, unknown>; activityAt: number; revision: number;
+  /** 機密区分（レベル//種類,種類。"" は表の区分のまま）。 */
+  level: string;
   /** blocked: 先に終わらせるチケットが未完了。blockedBy: 先に終わらせるチケットの ID（完了も含む）。 */
   unread: boolean; watching: boolean; blocked: boolean; blockedBy: string[];
 }
@@ -95,7 +101,7 @@ export interface Whole {
 
 /** 直す項目（変えるものだけ。空にするのは null か ""）。 */
 export type TicketSet = Partial<Pick<Row, "title" | "kind" | "state" | "priority" | "impact" | "assignee" | "part" | "labels" | "start" | "due"
-  | "foundVersion" | "fixedVersion" | "parent" | "sprint" | "release" | "estimate" | "rank" | "project" | "custom" | "errorCode">>
+  | "foundVersion" | "fixedVersion" | "parent" | "sprint" | "release" | "estimate" | "rank" | "project" | "custom" | "errorCode" | "level">>
   & { body?: string; context?: Context | null; errorKey?: string };
 
 export interface Conflict { field: string; label: string; mine: string; theirs: string; by: string; at: number }

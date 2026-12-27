@@ -27,7 +27,7 @@ type Handler = (fake: TicketsFake, body: Record<string, any>, query: URLSearchPa
 
 const LABEL: Record<string, string> = {
   title: "題名", body: "内容", kind: "種類", state: "状態", priority: "優先度", impact: "影響", assignee: "担当", part: "部品", labels: "ラベル", start: "開始", due: "期限",
-  foundVersion: "発生バージョン", fixedVersion: "修正バージョン", parent: "親チケット", sprint: "スプリント", release: "リリース", estimate: "見積り", project: "プロジェクト", rank: "順",
+  foundVersion: "発生バージョン", fixedVersion: "修正バージョン", parent: "親チケット", sprint: "スプリント", release: "リリース", estimate: "見積り", project: "プロジェクト", rank: "順", level: "機密区分",
 };
 const WORD: Record<string, string> = { URGENT: "緊急", HIGH: "高", MIDDLE: "中", LOW: "低", STOP: "仕事が止まる", HARD: "不便", MINOR: "気になる程度" };
 
@@ -135,7 +135,7 @@ export class TicketsFake {
     this.rows.set(id, {
       id, no: `TKT-${String(++this.n).padStart(6, "0")}`, project, title: "", kind: pick("KIND"), state, stateClass: this.option(state)?.stateClass ?? "TODO", priority: "MIDDLE", impact: "",
       assignee: "", reporter, reportedAt: at, part: "", labels: [], start: null, due: null, foundVersion: "", fixedVersion: "", parent: "", sprint: "", release: "", estimate: null, spent: null,
-      rank: at / 1e6, responseDue: null, respondedAt: null, resolveDue: null, closedAt: null, pausedAt: null, approval: "", errorCode: "", sameCount: 0, custom: {}, activityAt: at, revision: 0,
+      rank: at / 1e6, responseDue: null, respondedAt: null, resolveDue: null, closedAt: null, pausedAt: null, approval: "", errorCode: "", level: "", sameCount: 0, custom: {}, activityAt: at, revision: 0,
       unread: false, watching: true, blocked: false, blockedBy: [],
     });
     this.one(id).watchers.push(reporter);
@@ -267,7 +267,7 @@ const BASE: Record<string, Handler> = {
     if (!p) {
       if (!b.set?.name?.trim()) throw new Refused("プロジェクトの名前を入力");
       p = {
-        id: b.newId, name: "", description: "", color: "blue", template: b.template ?? "EMPTY", owner: f.user, managers: [f.user], createAll: true, createTeams: [], workAll: true, workTeams: [], viewMode: "ALL",
+        id: b.newId, name: "", description: "", color: "blue", template: b.template ?? "EMPTY", owner: f.user, managers: [f.user], createAll: true, createTeams: [], workAll: true, workTeams: [], viewMode: "ALL", maxLevel: "",
         archived: false, order: h.projects.length + 1, revision: 0, can: { create: true, work: true, manage: true },
       };
       h.projects.push(p);
@@ -339,7 +339,7 @@ const template = (id: "DEV" | "WORK" | "AI" | "EMPTY", name: string, about: stri
 });
 
 function sampleHome(user: string, now: number): Home {
-  const base = { description: "", owner: "sato", viewMode: "ALL" as const, archived: false, revision: 1 };
+  const base = { description: "", owner: "sato", viewMode: "ALL" as const, maxLevel: "", archived: false, revision: 1 };
   const of = (project: string, head: string, [s, k, p]: [O[], O[], O[]]) => [...options(project, "STATE", s, `${head}S`), ...options(project, "KIND", k, `${head}K`), ...options(project, "PART", p, `${head}P`)];
   return {
     user, developer: false, now,
@@ -358,7 +358,7 @@ function sampleHome(user: string, now: number): Home {
     settings: [],
     templates: [template("DEV", "開発管理", "不具合・要望・作業を、受付から完了まで", DEV), template("WORK", "業務管理", "依頼・調整・報告を、上長の確認まで", WORK), template("AI", "AI 管理", "モデルの改善・学習・評価・公開", AI),
       template("EMPTY", "空", "状態は「未着手・進行中・完了」だけ", [[["未着手", "gray", "TODO"], ["進行中", "orange", "DOING"], ["完了", "green", "DONE"]], [["作業", "gray"]], []])],
-    feedbackProject: "TP-DEV00001", attachments: true, fileMax: 10 * 1024 * 1024,
+    feedbackProject: "TP-DEV00001", attachments: true, fileMax: 10 * 1024 * 1024, levels: true, maxLevels: true,
   };
 }
 
@@ -372,7 +372,7 @@ function sampleRows(f: TicketsFake): void {
       id, no: `TKT-${String(no).padStart(6, "0")}`, project, title, kind: `${head}K${kind}`, state: o.id, stateClass: o.stateClass!, priority, impact: "", assignee, reporter: "ito", reportedAt,
       part: "", labels: [], start: null, due: null, foundVersion: "", fixedVersion: "", parent: "", sprint: "", release: "", estimate: null, spent: null, rank: no, responseDue: null,
       respondedAt: o.stateClass === "TODO" ? null : reportedAt + 12 * MIN, resolveDue: null, closedAt: o.stateClass === "DONE" ? now - (150 - no) * HOUR : null, pausedAt: o.pauses ? now - DAY : null, approval: "",
-      errorCode: "", sameCount: 0, custom: {}, activityAt: now - (150 - no) * HOUR, revision: 1, unread: false, watching: false, blocked: false, blockedBy: [], ...more,
+      errorCode: "", level: "", sameCount: 0, custom: {}, activityAt: now - (150 - no) * HOUR, revision: 1, unread: false, watching: false, blocked: false, blockedBy: [], ...more,
     };
     f.rows.set(id, r);
     f.one(id).watchers.push(...new Set([r.reporter, ...(assignee ? [assignee] : []), ...(r.watching ? [f.user] : [])]));
@@ -440,7 +440,7 @@ const DIST = join(HERE, "..", "..", "dist");
 const KINDS: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript", css: "text/css", wasm: "application/wasm" };
 
 /** ビルドしたページと、MIKAGE の窓口の見本（127.0.0.1: ページは MIKAGE から開いたと見なす）。 */
-export async function serveTickets(fake: TicketsFake, port = 0): Promise<{ url: string; server: Server }> {
+export async function serveTickets(fake: TicketsFake, port = 0, config: Record<string, unknown> = {}): Promise<{ url: string; server: Server }> {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     const json = (status: number, v: unknown) => res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify(v));
@@ -449,7 +449,7 @@ export async function serveTickets(fake: TicketsFake, port = 0): Promise<{ url: 
       for await (const b of req) parts.push(b as Buffer);
       const text = Buffer.concat(parts).toString();
       const path = url.pathname.slice("/mikage/".length);
-      if (path === "config") return void json(200, { name: "見本.json", config: { services: {} }, problem: "", inputs: true, tickets: true, server: "fake" });
+      if (path === "config") return void json(200, { name: "見本.json", config: { services: {}, ...config }, problem: "", inputs: true, tickets: true, server: "fake" });
       if (path === "alive") return void json(200, { server: "fake", page: "" });
       if (!path.startsWith("input/tickets/")) return void json(path === "audit" ? 200 : 404, {});
       try {

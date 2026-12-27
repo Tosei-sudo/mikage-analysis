@@ -12,6 +12,7 @@ import { messageOf, refusedWords, saveMany, say } from "../more/base";
 import { Chip } from "../more/parts";
 import { DayInput, OptionPick, PersonPick, Picker, PlanPick, priorityChoices } from "../parts";
 import { isHidden } from "../fields/CustomFields";
+import { LevelPick, leveled, levelOfRow } from "../levels";
 import * as st from "../state";
 
 const STEP = 500;
@@ -39,6 +40,7 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
   say1("assignee", "担当", set.assignee ? st.nameOf(set.assignee) : "");
   say1("priority", "優先度", set.priority ? PRIORITY_WORD[set.priority] : "");
   say1("due", "期限", set.due ? shortDay(set.due, st.now.value) : "");
+  say1("level", "機密区分", set.level === undefined ? "" : levelOfRow({ level: set.level })?.name ?? "");
   say1("kind", "種類", st.optionOf(set.kind ?? "")?.name ?? "");
   say1("part", "部品", st.optionOf(set.part ?? "")?.name ?? "");
   say1("sprint", "スプリント", st.planOf(set.sprint ?? "")?.name ?? "");
@@ -83,6 +85,7 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
         {one ? <OptionPick project={one} type="STATE" label="状態" value={set.state ?? ""} onChange={(state) => put({ state })}>{field("状態")}</OptionPick> : null}
         <PersonPick project={one} label="担当" value={set.assignee ?? "\u0000"} onChange={(assignee) => put({ assignee })}>{field("担当")}</PersonPick>
         <Picker label="優先度" choices={priorityChoices} value={set.priority ? [set.priority] : []} onChange={([v]) => put({ priority: v as Priority })}>{field("優先度")}</Picker>
+        {leveled.value ? <LevelPick value={set.level ?? ""} project={st.projectOf(one)} onChange={(level) => put({ level })}>{field("機密区分")}</LevelPick> : null}
         {hidden("due") ? null : <Due value={set.due} onPick={(due) => put({ due })}>{field("期限")}</Due>}
         {one ? (
           <>

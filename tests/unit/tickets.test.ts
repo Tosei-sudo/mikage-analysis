@@ -9,10 +9,10 @@ const NOW = at("2026-12-27T15:00:00");
 const row = (part: Partial<Row> = {}): Row => ({
   id: "TK-1", no: "TKT-000001", project: "P1", title: "題名", kind: "K1", state: "S1", stateClass: "TODO", priority: "MIDDLE", impact: "", assignee: "", reporter: "ito", reportedAt: NOW - m.DAY,
   part: "", labels: [], start: null, due: null, foundVersion: "", fixedVersion: "", parent: "", sprint: "", release: "", estimate: null, spent: null, rank: 0, responseDue: null, respondedAt: null,
-  resolveDue: null, closedAt: null, pausedAt: null, approval: "", errorCode: "", sameCount: 0, custom: {}, activityAt: NOW, revision: 1, unread: false, watching: false, blocked: false, blockedBy: [], ...part,
+  resolveDue: null, closedAt: null, pausedAt: null, approval: "", errorCode: "", level: "", sameCount: 0, custom: {}, activityAt: NOW, revision: 1, unread: false, watching: false, blocked: false, blockedBy: [], ...part,
 });
 const state = (id: string, order: number, stateClass: Option["stateClass"], part: Partial<Option> = {}): Option => ({ id, project: "P1", type: "STATE", name: id, color: "gray", order, active: true, stateClass, limit: null, pauses: false, ...part });
-const project: Project = { id: "P1", name: "開発", description: "", color: "blue", template: "DEV", owner: "sato", managers: ["sato"], createAll: true, createTeams: [], workAll: false, workTeams: ["T1"], viewMode: "ALL", archived: false, order: 1, revision: 3, can: { create: true, work: false, manage: false } };
+const project: Project = { id: "P1", name: "開発", description: "", color: "blue", template: "DEV", owner: "sato", managers: ["sato"], createAll: true, createTeams: [], workAll: false, workTeams: ["T1"], viewMode: "ALL", maxLevel: "", archived: false, order: 1, revision: 3, can: { create: true, work: false, manage: false } };
 const eye: m.Eye = { user: "sato", now: NOW };
 
 describe("日付と期限", () => {

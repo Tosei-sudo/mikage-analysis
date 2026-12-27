@@ -13,7 +13,7 @@ const now = Date.UTC(2026, 11, 27, 3);
 const row = (part: Partial<Row>): Row => ({
   id: "TK-1", no: "TKT-000001", project: "TP-1", title: "保存が断られる", kind: "", state: "", stateClass: "TODO", priority: "MIDDLE", impact: "", assignee: "", reporter: "", reportedAt: now, part: "", labels: [],
   start: null, due: null, foundVersion: "", fixedVersion: "", parent: "", sprint: "", release: "", estimate: null, spent: null, rank: 0, responseDue: null, respondedAt: null, resolveDue: null, closedAt: null, pausedAt: null,
-  approval: "", errorCode: "", sameCount: 0, custom: {}, activityAt: now, revision: 1, unread: false, watching: false, blocked: false, blockedBy: [], ...part,
+  approval: "", errorCode: "", level: "", sameCount: 0, custom: {}, activityAt: now, revision: 1, unread: false, watching: false, blocked: false, blockedBy: [], ...part,
 });
 
 describe("作業時間の書き方", () => {

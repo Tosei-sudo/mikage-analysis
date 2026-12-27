@@ -5,6 +5,7 @@ import { graphUsed } from "@/core/data.js";
 import { type Marking, highest, inkOn, levelOf, screenLevel, shown } from "@/core/classification";
 import { boardLevel } from "@/dash/used";
 import * as dash from "@/dash/state";
+import { ticketLevel } from "@/tickets/level-now";
 import { graphTick } from "@/ui/graph/state";
 import { usedOnMap } from "@/ui/map/state";
 import * as sql from "@/ui/sql/state";
@@ -23,6 +24,9 @@ export const viewLevel = computed<Marking | null>(() => {
     case "sql":
       // 地図を出しているときは、見えているレイヤー（残した前の結果も）の分も
       return highest([screenLevel.value, levelOf(sql.result.value?.used), sql.resultTab.value === "map" ? levelOf(usedOnMap()) : null]);
+    case "tickets":
+      // 出ているチケットの分も
+      return highest([screenLevel.value, ticketLevel.value]);
     case "dashboard":
       return dash.item.value ? boardLevel.value : screenLevel.value;
     default:

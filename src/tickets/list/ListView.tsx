@@ -11,8 +11,10 @@ import { BulkBar } from "../bulk/BulkBar";
 import * as m from "../model";
 import { NoticesView } from "../notices/NoticesView";
 import { OptionPick, PersonMark, PersonPick, Picker, PriorityMark, StateBadge, TargetText, priorityChoices } from "../parts";
+import { markOfRow } from "../levels";
 import { SaveSearch } from "../search/Saved";
 import * as st from "../state";
+import { LevelMark } from "../../app/LevelBand";
 import { saveList } from "./csv";
 import { FilterChips } from "./filters";
 import { Sidebar } from "./Sidebar";
@@ -172,7 +174,10 @@ function Line({ row: r, top, on, picked, subs, onPick }: { row: Row; top: number
       <Hold><span onClickCapture={(e) => { range.current = e.shiftKey; }}><Checkbox aria-label={`${r.no} を選択`} checked={picked} onCheckedChange={(v) => onPick(v === true, range.current)} /></span></Hold>
       <span role="cell" className={cn(WIDE, "flex items-center gap-1 text-[13px] text-muted-foreground tabular-nums")}>{unread}{r.no}</span>
       <span role="cell" className="min-w-0">
-        <span className={cn("block overflow-hidden text-ellipsis whitespace-nowrap", r.unread ? "font-semibold" : "font-medium")} title={r.title}>{r.title}</span>
+        <span className="flex items-center gap-1.5">
+          <span className={cn("min-w-0 overflow-hidden text-ellipsis whitespace-nowrap", r.unread ? "font-semibold" : "font-medium")} title={r.title}>{r.title}</span>
+          <LevelMark level={markOfRow(r)} />
+        </span>
         <span className="flex gap-3 overflow-hidden text-xs whitespace-nowrap text-muted-foreground">
           <span className="flex shrink-0 items-center gap-1 tabular-nums @3xl:hidden">{unread}{r.no}</span>
           {hit && hit.where !== "title" ? <span className="overflow-hidden text-ellipsis" title={hit.text}>{hit.where === "body" ? "内容" : "コメント"}: {hit.text}</span>

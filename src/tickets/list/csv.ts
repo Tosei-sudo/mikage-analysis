@@ -1,9 +1,10 @@
 // 一覧の CSV（出している行と順のまま）。
-import { usedTables } from "../../core/classification";
+import { current, saidOf, usedTables } from "../../core/classification";
 import { valueText } from "../../core/zone";
 import { fileStamp, saveCsv } from "../../export/save";
 import { csvText } from "../../sql/csv";
 import type { Row } from "../api";
+import { levelOfRow, levelOfRows, leveled } from "../levels";
 import * as m from "../model";
 import * as st from "../state";
 
@@ -23,6 +24,8 @@ const COLUMNS: [string, (r: Row) => unknown][] = [
 export const ticketTables = () => usedTables(["TBL_TICKET"]);
 
 export function saveList(rows: Row[]): void {
-  const text = csvText(COLUMNS.map(([name]) => name), rows.map((r) => COLUMNS.map(([, f]) => f(r) ?? "")));
-  saveCsv(`チケット_${fileStamp()}.csv`, text, { what: "web-tickets", used: ticketTables(), count: rows.length });
+  const part = (which: "level" | "category") => (r: Row) => { const x = levelOfRow(r); return x ? saidOf(x, "name", which) : ""; };
+  const columns: typeof COLUMNS = [...COLUMNS, ...(leveled.value ? [["機密区分", part("level")] as const, ...(current.value.categories.length ? [["情報の種類", part("category")] as const] : [])] : [])].map(([name, f]) => [name, f]);
+  const text = csvText(columns.map(([name]) => name), rows.map((r) => columns.map(([, f]) => f(r) ?? "")));
+  saveCsv(`チケット_${fileStamp()}.csv`, text, { what: "web-tickets", used: ticketTables(), raised: levelOfRows(rows), count: rows.length });
 }

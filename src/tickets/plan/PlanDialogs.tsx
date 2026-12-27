@@ -95,10 +95,11 @@ export function DeletePlanDialog({ plan, onClose }: { plan: Plan; onClose: () =>
 export function NotesDialog({ plan, onClose }: { plan: Plan; onClose: () => void }) {
   const [name, setName] = useState("");
   const [text, setText] = useState<string | null>(null);
+  const [level, setLevel] = useState("");
   const [why, setWhy] = useState("");
   useEffect(() => {
     let on = true;
-    call<{ name: string; text: string }>(ask("release_notes", { plan: plan.id })).then((v) => { if (on) { setName(v.name); setText(v.text); } }, (e) => { if (on) setWhy(messageOf(e)); });
+    call<{ name: string; text: string; level?: string }>(ask("release_notes", { plan: plan.id })).then((v) => { if (on) { setName(v.name); setText(v.text); setLevel(v.level ?? ""); } }, (e) => { if (on) setWhy(messageOf(e)); });
     return () => { on = false; };
   }, [plan.id]);
   return (
@@ -107,8 +108,8 @@ export function NotesDialog({ plan, onClose }: { plan: Plan; onClose: () => void
         <DialogHeader><DialogTitle>{plan.name}のリリースノート</DialogTitle><DialogDescription>完了したチケットからの下書き。ここで直してからコピーか保存（この欄の変更は残らない）</DialogDescription></DialogHeader>
         {why ? <Problem>{why}</Problem> : text === null ? <Spinner className="m-auto" /> : <Textarea aria-label="リリースノートの下書き" className="h-[50vh] font-mono text-xs" value={text} onChange={(e) => setText(e.target.value)} />}
         <div className="flex justify-end gap-2">
-          <Button variant="outline" disabled={!text} onClick={() => saveText(`${safeName((name || `リリースノート_${plan.name}`).replace(/\.md$/i, ""))}.md`, text!, "text/markdown", ticketSource())}><DownloadIcon />保存（Markdown）</Button>
-          <Button disabled={!text} onClick={() => void copyText(text!, ticketSource()).then(() => say("リリースノートをコピー"), (e) => fail("コピー", e))}><CopyIcon />コピー</Button>
+          <Button variant="outline" disabled={!text} onClick={() => saveText(`${safeName((name || `リリースノート_${plan.name}`).replace(/\.md$/i, ""))}.md`, text!, "text/markdown", ticketSource(undefined, level))}><DownloadIcon />保存（Markdown）</Button>
+          <Button disabled={!text} onClick={() => void copyText(text!, ticketSource(undefined, level)).then(() => say("リリースノートをコピー"), (e) => fail("コピー", e))}><CopyIcon />コピー</Button>
         </div>
       </DialogContent>
     </Dialog>
