@@ -5931,6 +5931,937 @@
      "length": 2000
     }
    ]
+  },
+  "TBL_TICKET_PROJECT": {
+   "title": "チケットのプロジェクト",
+   "geometry": null,
+   "setting": "tickets.projects",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "PROJECT_ID",
+     "alias": "プロジェクトID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "PROJECT_NAME",
+     "alias": "プロジェクト名",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "DESCRIPTION",
+     "alias": "説明",
+     "type": "TEXT",
+     "role": "description",
+     "length": 2000
+    },
+    {
+     "name": "COLOR_CODE",
+     "alias": "色",
+     "type": "TEXT",
+     "role": "color",
+     "length": 16
+    },
+    {
+     "name": "TEMPLATE_KIND",
+     "alias": "作ったときのテンプレート",
+     "type": "TEXT",
+     "role": "template",
+     "length": 16
+    },
+    {
+     "name": "CREATE_ALL",
+     "alias": "全員が作れる",
+     "type": "SHORT",
+     "role": "createAll"
+    },
+    {
+     "name": "CREATE_TEAM_IDS",
+     "alias": "作れるチームのID",
+     "type": "TEXT",
+     "role": "createTeams",
+     "length": 4000
+    },
+    {
+     "name": "WORK_ALL",
+     "alias": "全員が進められる",
+     "type": "SHORT",
+     "role": "workAll"
+    },
+    {
+     "name": "WORK_TEAM_IDS",
+     "alias": "進めるチームのID",
+     "type": "TEXT",
+     "role": "workTeams",
+     "length": 4000
+    },
+    {
+     "name": "VIEW_MODE",
+     "alias": "見られる人",
+     "type": "TEXT",
+     "role": "viewMode",
+     "length": 16
+    },
+    {
+     "name": "MANAGER_USERS",
+     "alias": "管理者",
+     "type": "TEXT",
+     "role": "managers",
+     "length": 4000
+    },
+    {
+     "name": "OWNER_USER",
+     "alias": "作成者",
+     "type": "TEXT",
+     "role": "owner",
+     "length": 255
+    },
+    {
+     "name": "ARCHIVED",
+     "alias": "終了",
+     "type": "SHORT",
+     "role": "archived"
+    },
+    {
+     "name": "SORT_ORDER",
+     "alias": "順番",
+     "type": "LONG",
+     "role": "order"
+    },
+    {
+     "name": "REVISION",
+     "alias": "版",
+     "type": "LONG",
+     "role": "revision"
+    }
+   ]
+  },
+  "TBL_TICKET_OPTION": {
+   "title": "チケットの状態・種類・部品",
+   "geometry": null,
+   "setting": "tickets.options",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "OPTION_ID",
+     "alias": "選択肢ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "PROJECT_ID",
+     "alias": "プロジェクトID",
+     "type": "TEXT",
+     "role": "project",
+     "length": 64
+    },
+    {
+     "name": "OPTION_TYPE",
+     "alias": "何の選択肢か",
+     "type": "TEXT",
+     "role": "type",
+     "length": 16
+    },
+    {
+     "name": "OPTION_NAME",
+     "alias": "名前",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "COLOR_CODE",
+     "alias": "色",
+     "type": "TEXT",
+     "role": "color",
+     "length": 16
+    },
+    {
+     "name": "SORT_ORDER",
+     "alias": "順番",
+     "type": "LONG",
+     "role": "order"
+    },
+    {
+     "name": "STATE_CLASS",
+     "alias": "状態の区分",
+     "type": "TEXT",
+     "role": "stateClass",
+     "length": 16
+    },
+    {
+     "name": "ITEM_LIMIT",
+     "alias": "件数の上限",
+     "type": "LONG",
+     "role": "limit"
+    },
+    {
+     "name": "PAUSES_CLOCK",
+     "alias": "目標の時間を止める",
+     "type": "SHORT",
+     "role": "pauses"
+    },
+    {
+     "name": "ACTIVE",
+     "alias": "使用中",
+     "type": "SHORT",
+     "role": "active"
+    }
+   ]
+  },
+  "TBL_TICKET": {
+   "title": "チケット",
+   "geometry": null,
+   "setting": "tickets.url",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "TICKET_ID",
+     "alias": "チケットID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "TICKET_NO",
+     "alias": "番号",
+     "type": "TEXT",
+     "role": "no",
+     "length": 64
+    },
+    {
+     "name": "PROJECT_ID",
+     "alias": "プロジェクトID",
+     "type": "TEXT",
+     "role": "project",
+     "length": 64
+    },
+    {
+     "name": "TITLE",
+     "alias": "題名",
+     "type": "TEXT",
+     "role": "title",
+     "length": 255
+    },
+    {
+     "name": "BODY",
+     "alias": "内容",
+     "type": "TEXT",
+     "role": "body",
+     "length": 20000
+    },
+    {
+     "name": "KIND_ID",
+     "alias": "種類のID",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 64
+    },
+    {
+     "name": "STATE_ID",
+     "alias": "状態のID",
+     "type": "TEXT",
+     "role": "state",
+     "length": 64
+    },
+    {
+     "name": "STATE_CLASS",
+     "alias": "状態の区分",
+     "type": "TEXT",
+     "role": "stateClass",
+     "length": 16
+    },
+    {
+     "name": "PRIORITY",
+     "alias": "優先度",
+     "type": "TEXT",
+     "role": "priority",
+     "length": 16
+    },
+    {
+     "name": "IMPACT",
+     "alias": "影響",
+     "type": "TEXT",
+     "role": "impact",
+     "length": 16
+    },
+    {
+     "name": "ASSIGNEE_USER",
+     "alias": "担当",
+     "type": "TEXT",
+     "role": "assignee",
+     "length": 255
+    },
+    {
+     "name": "REPORTER_USER",
+     "alias": "報告者",
+     "type": "TEXT",
+     "role": "reporter",
+     "length": 255
+    },
+    {
+     "name": "REPORTED_AT",
+     "alias": "報告日時",
+     "type": "DATE",
+     "role": "reportedAt"
+    },
+    {
+     "name": "PART_ID",
+     "alias": "部品のID",
+     "type": "TEXT",
+     "role": "part",
+     "length": 64
+    },
+    {
+     "name": "LABELS",
+     "alias": "ラベル",
+     "type": "TEXT",
+     "role": "labels",
+     "length": 1000
+    },
+    {
+     "name": "START_AT",
+     "alias": "開始",
+     "type": "DATE",
+     "role": "start"
+    },
+    {
+     "name": "DUE_AT",
+     "alias": "期限",
+     "type": "DATE",
+     "role": "due"
+    },
+    {
+     "name": "FOUND_VERSION",
+     "alias": "発生バージョン",
+     "type": "TEXT",
+     "role": "foundVersion",
+     "length": 64
+    },
+    {
+     "name": "FIXED_VERSION",
+     "alias": "修正バージョン",
+     "type": "TEXT",
+     "role": "fixedVersion",
+     "length": 64
+    },
+    {
+     "name": "PARENT_TICKET_ID",
+     "alias": "親のチケットID",
+     "type": "TEXT",
+     "role": "parent",
+     "length": 64
+    },
+    {
+     "name": "SPRINT_ID",
+     "alias": "スプリントのID",
+     "type": "TEXT",
+     "role": "sprint",
+     "length": 64
+    },
+    {
+     "name": "RELEASE_ID",
+     "alias": "リリースのID",
+     "type": "TEXT",
+     "role": "release",
+     "length": 64
+    },
+    {
+     "name": "ESTIMATE_HOURS",
+     "alias": "見積もりの時間",
+     "type": "DOUBLE",
+     "role": "estimate"
+    },
+    {
+     "name": "SPENT_HOURS",
+     "alias": "作業した時間",
+     "type": "DOUBLE",
+     "role": "spent"
+    },
+    {
+     "name": "RANK_ORDER",
+     "alias": "並び順",
+     "type": "DOUBLE",
+     "role": "rank"
+    },
+    {
+     "name": "RESPONSE_DUE_AT",
+     "alias": "初動の目標",
+     "type": "DATE",
+     "role": "responseDue"
+    },
+    {
+     "name": "RESPONDED_AT",
+     "alias": "初動の日時",
+     "type": "DATE",
+     "role": "respondedAt"
+    },
+    {
+     "name": "RESOLVE_DUE_AT",
+     "alias": "解決の目標",
+     "type": "DATE",
+     "role": "resolveDue"
+    },
+    {
+     "name": "CLOSED_AT",
+     "alias": "完了した日時",
+     "type": "DATE",
+     "role": "closedAt"
+    },
+    {
+     "name": "PAUSED_AT",
+     "alias": "時計を止めた日時",
+     "type": "DATE",
+     "role": "pausedAt"
+    },
+    {
+     "name": "PAUSED_MIN",
+     "alias": "時計を止めていた分",
+     "type": "DOUBLE",
+     "role": "pausedMinutes"
+    },
+    {
+     "name": "APPROVAL_STATE",
+     "alias": "承認の状態",
+     "type": "TEXT",
+     "role": "approval",
+     "length": 16
+    },
+    {
+     "name": "ERROR_CODE",
+     "alias": "エラーコード",
+     "type": "TEXT",
+     "role": "errorCode",
+     "length": 16
+    },
+    {
+     "name": "ERROR_KEY",
+     "alias": "同じエラーの印",
+     "type": "TEXT",
+     "role": "errorKey",
+     "length": 64
+    },
+    {
+     "name": "SAME_COUNT",
+     "alias": "同じエラーの件数",
+     "type": "LONG",
+     "role": "sameCount"
+    },
+    {
+     "name": "CONTEXT_INFO",
+     "alias": "自動で付いた情報",
+     "type": "TEXT",
+     "role": "context",
+     "length": 100000
+    },
+    {
+     "name": "CUSTOM_VALUES",
+     "alias": "独自の項目",
+     "type": "TEXT",
+     "role": "custom",
+     "length": 20000
+    },
+    {
+     "name": "ACTIVITY_AT",
+     "alias": "最後の動き",
+     "type": "DATE",
+     "role": "activityAt"
+    },
+    {
+     "name": "REVISION",
+     "alias": "版",
+     "type": "LONG",
+     "role": "revision"
+    }
+   ]
+  },
+  "TBL_TICKET_COMMENT": {
+   "title": "チケットのコメント",
+   "geometry": null,
+   "setting": "tickets.comments",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "COMMENT_ID",
+     "alias": "コメントID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "TICKET_ID",
+     "alias": "チケットID",
+     "type": "TEXT",
+     "role": "ticket",
+     "length": 64
+    },
+    {
+     "name": "PROJECT_ID",
+     "alias": "プロジェクトID",
+     "type": "TEXT",
+     "role": "project",
+     "length": 64
+    },
+    {
+     "name": "BODY",
+     "alias": "本文",
+     "type": "TEXT",
+     "role": "body",
+     "length": 10000
+    },
+    {
+     "name": "AUTHOR_USER",
+     "alias": "書いた人",
+     "type": "TEXT",
+     "role": "author",
+     "length": 255
+    },
+    {
+     "name": "COMMENTED_AT",
+     "alias": "書いた日時",
+     "type": "DATE",
+     "role": "at"
+    },
+    {
+     "name": "EDITED_AT",
+     "alias": "直した日時",
+     "type": "DATE",
+     "role": "editedAt"
+    },
+    {
+     "name": "MENTIONS",
+     "alias": "指名した人",
+     "type": "TEXT",
+     "role": "mentions",
+     "length": 4000
+    },
+    {
+     "name": "ATTACHMENT_IDS",
+     "alias": "添付のID",
+     "type": "TEXT",
+     "role": "files",
+     "length": 1000
+    }
+   ]
+  },
+  "TBL_TICKET_CHANGE": {
+   "title": "チケットの変更の記録",
+   "geometry": null,
+   "setting": "tickets.changes",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "CHANGE_ID",
+     "alias": "記録ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "TICKET_ID",
+     "alias": "チケットID",
+     "type": "TEXT",
+     "role": "ticket",
+     "length": 64
+    },
+    {
+     "name": "PROJECT_ID",
+     "alias": "プロジェクトID",
+     "type": "TEXT",
+     "role": "project",
+     "length": 64
+    },
+    {
+     "name": "ACTION",
+     "alias": "操作",
+     "type": "TEXT",
+     "role": "action",
+     "length": 16
+    },
+    {
+     "name": "ACTOR_USER",
+     "alias": "操作した人",
+     "type": "TEXT",
+     "role": "actor",
+     "length": 255
+    },
+    {
+     "name": "ACTED_AT",
+     "alias": "操作日時",
+     "type": "DATE",
+     "role": "at"
+    },
+    {
+     "name": "FROM_STATE_ID",
+     "alias": "前の状態のID",
+     "type": "TEXT",
+     "role": "fromState",
+     "length": 64
+    },
+    {
+     "name": "TO_STATE_ID",
+     "alias": "後の状態のID",
+     "type": "TEXT",
+     "role": "toState",
+     "length": 64
+    },
+    {
+     "name": "CHANGES",
+     "alias": "変更した項目",
+     "type": "TEXT",
+     "role": "changes",
+     "length": 20000
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 1000
+    }
+   ]
+  },
+  "TBL_TICKET_LINK": {
+   "title": "チケットのつながり",
+   "geometry": null,
+   "setting": "tickets.links",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "LINK_ID",
+     "alias": "つながりID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "TICKET_ID",
+     "alias": "チケットID",
+     "type": "TEXT",
+     "role": "ticket",
+     "length": 64
+    },
+    {
+     "name": "LINK_TYPE",
+     "alias": "つながりの種類",
+     "type": "TEXT",
+     "role": "type",
+     "length": 16
+    },
+    {
+     "name": "TO_TICKET_ID",
+     "alias": "相手のチケットID",
+     "type": "TEXT",
+     "role": "to",
+     "length": 64
+    },
+    {
+     "name": "ITEM_KIND",
+     "alias": "データの種類",
+     "type": "TEXT",
+     "role": "itemKind",
+     "length": 16
+    },
+    {
+     "name": "ITEM_ID",
+     "alias": "データのID",
+     "type": "TEXT",
+     "role": "itemId",
+     "length": 255
+    },
+    {
+     "name": "ITEM_NAME",
+     "alias": "データの名前",
+     "type": "TEXT",
+     "role": "itemName",
+     "length": 1000
+    },
+    {
+     "name": "LINKED_USER",
+     "alias": "つないだ人",
+     "type": "TEXT",
+     "role": "user",
+     "length": 255
+    },
+    {
+     "name": "LINKED_AT",
+     "alias": "つないだ日時",
+     "type": "DATE",
+     "role": "at"
+    }
+   ]
+  },
+  "TBL_TICKET_WATCH": {
+   "title": "チケットのウォッチ",
+   "geometry": null,
+   "setting": "tickets.watches",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "WATCH_ID",
+     "alias": "ウォッチID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "TICKET_ID",
+     "alias": "チケットID",
+     "type": "TEXT",
+     "role": "ticket",
+     "length": 64
+    },
+    {
+     "name": "USER_NAME",
+     "alias": "利用者名",
+     "type": "TEXT",
+     "role": "user",
+     "length": 255
+    },
+    {
+     "name": "WATCHING",
+     "alias": "ウォッチ中",
+     "type": "SHORT",
+     "role": "watching"
+    },
+    {
+     "name": "SAME_ERROR",
+     "alias": "自分も同じ",
+     "type": "SHORT",
+     "role": "same"
+    },
+    {
+     "name": "READ_AT",
+     "alias": "読んだ日時",
+     "type": "DATE",
+     "role": "readAt"
+    }
+   ]
+  },
+  "TBL_TICKET_WORK": {
+   "title": "チケットの作業時間",
+   "geometry": null,
+   "setting": "tickets.works",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "WORK_ID",
+     "alias": "作業ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "TICKET_ID",
+     "alias": "チケットID",
+     "type": "TEXT",
+     "role": "ticket",
+     "length": 64
+    },
+    {
+     "name": "PROJECT_ID",
+     "alias": "プロジェクトID",
+     "type": "TEXT",
+     "role": "project",
+     "length": 64
+    },
+    {
+     "name": "USER_NAME",
+     "alias": "作業した人",
+     "type": "TEXT",
+     "role": "user",
+     "length": 255
+    },
+    {
+     "name": "WORKED_AT",
+     "alias": "作業した日",
+     "type": "DATE",
+     "role": "at"
+    },
+    {
+     "name": "WORK_HOURS",
+     "alias": "時間",
+     "type": "DOUBLE",
+     "role": "hours"
+    },
+    {
+     "name": "NOTE",
+     "alias": "メモ",
+     "type": "TEXT",
+     "role": "note",
+     "length": 1000
+    }
+   ]
+  },
+  "TBL_TICKET_PLAN": {
+   "title": "スプリント・リリース",
+   "geometry": null,
+   "setting": "tickets.plans",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "PLAN_ID",
+     "alias": "計画ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "PROJECT_ID",
+     "alias": "プロジェクトID",
+     "type": "TEXT",
+     "role": "project",
+     "length": 64
+    },
+    {
+     "name": "PLAN_TYPE",
+     "alias": "計画の種類",
+     "type": "TEXT",
+     "role": "type",
+     "length": 16
+    },
+    {
+     "name": "PLAN_NAME",
+     "alias": "名前",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "GOAL",
+     "alias": "目標",
+     "type": "TEXT",
+     "role": "goal",
+     "length": 2000
+    },
+    {
+     "name": "START_AT",
+     "alias": "開始",
+     "type": "DATE",
+     "role": "start"
+    },
+    {
+     "name": "END_AT",
+     "alias": "終了",
+     "type": "DATE",
+     "role": "end"
+    },
+    {
+     "name": "STATUS",
+     "alias": "状態",
+     "type": "TEXT",
+     "role": "status",
+     "length": 16
+    },
+    {
+     "name": "RELEASE_NOTE",
+     "alias": "リリースノート",
+     "type": "TEXT",
+     "role": "notes",
+     "length": 20000
+    },
+    {
+     "name": "SORT_ORDER",
+     "alias": "順番",
+     "type": "LONG",
+     "role": "order"
+    }
+   ]
+  },
+  "TBL_TICKET_SETTING": {
+   "title": "チケットの設定",
+   "geometry": null,
+   "setting": "tickets.settings",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "SETTING_ID",
+     "alias": "設定ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "PROJECT_ID",
+     "alias": "プロジェクトID",
+     "type": "TEXT",
+     "role": "project",
+     "length": 64
+    },
+    {
+     "name": "SETTING_TYPE",
+     "alias": "設定の種類",
+     "type": "TEXT",
+     "role": "type",
+     "length": 16
+    },
+    {
+     "name": "SETTING_NAME",
+     "alias": "名前",
+     "type": "TEXT",
+     "role": "name",
+     "length": 255
+    },
+    {
+     "name": "OWNER_USER",
+     "alias": "作成者",
+     "type": "TEXT",
+     "role": "owner",
+     "length": 255
+    },
+    {
+     "name": "SHARED",
+     "alias": "全員で使う",
+     "type": "SHORT",
+     "role": "shared"
+    },
+    {
+     "name": "ACTIVE",
+     "alias": "使用中",
+     "type": "SHORT",
+     "role": "active"
+    },
+    {
+     "name": "DEFINITION",
+     "alias": "中身",
+     "type": "TEXT",
+     "role": "body",
+     "length": 100000
+    },
+    {
+     "name": "LAST_RUN_AT",
+     "alias": "最後に動いた日時",
+     "type": "DATE",
+     "role": "ranAt"
+    },
+    {
+     "name": "SORT_ORDER",
+     "alias": "順番",
+     "type": "LONG",
+     "role": "order"
+    },
+    {
+     "name": "REVISION",
+     "alias": "版",
+     "type": "LONG",
+     "role": "revision"
+    }
+   ]
   }
  },
  "views": {

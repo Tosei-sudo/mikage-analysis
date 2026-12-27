@@ -181,6 +181,15 @@ export const SQL_ONLY = [
   { t: "TBL_TRAINING_RESULT", at: ["training.exercises.results"] },
   { t: "TBL_DASHBOARD_COMMENT", at: ["dashboardComments"] },
   { t: "TBL_USERS", at: ["users"] },
+  // チケット管理（書くのは MIKAGE の入力の窓口だけ）。だれが何をウォッチしているか（watches）と、画面の設定の JSON（settings）は出さない
+  { t: "TBL_TICKET", at: ["tickets"] },
+  { t: "TBL_TICKET_PROJECT", at: ["tickets.projects"] },
+  { t: "TBL_TICKET_OPTION", at: ["tickets.options"] },
+  { t: "TBL_TICKET_COMMENT", at: ["tickets.comments"] },
+  { t: "TBL_TICKET_CHANGE", at: ["tickets.changes"] },
+  { t: "TBL_TICKET_LINK", at: ["tickets.links"] },
+  { t: "TBL_TICKET_WORK", at: ["tickets.works"] },
+  { t: "TBL_TICKET_PLAN", at: ["tickets.plans"] },
 ];
 /** 設定ファイルから読むすべての表（MIKAGE の表の定義の順）。 */
 export const ALL_SPECS = (() => {
