@@ -478,6 +478,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 
 - 使っていないコード: `npm run unused`（knip。設定は `knip.json`）。どこからも読まれないファイル・`export`・ライブラリがあれば失敗する。消すか、`export` を外す。`ignoreIssues` は 2026-12-28 の時点で残っていたもので、増やさない
 - 分岐の数: `npm run complexity`（oxlint の `complexity`）。30 を超える関数を台帳 `scripts/complexity.json` に置き、台帳にない関数が超えたときと、台帳より増えたときに失敗する。関数を分けて減らしたら `npm run complexity -- --write` で台帳も下げる。分けられない理由があるときだけ `-- --accept` で増えた値を書き、理由を PR に書く
+- MIKAGE から移した計算は、同じ入力を MIKAGE（`MIKAGE_DIR` の Python）と TypeScript に通して答えを比べる（`tests/compare/*.test.ts` と、Python 側の `*_py.py`。`npm test` に入る）。計算を移したら 1 組足す。MIKAGE の画面のファイルにしかない決まりは、Qt の代わり `tests/compare/no_qt.py` で動かして比べる。わざと違えているところは、テストの頭に「比べないもの」として書く
 - ブラウザのテストは QGIS_SKYWATCH の `scripts/mock_esri`（Python の標準ライブラリで動く模擬の ArcGIS サーバー）を、毎回サンプルのデータで立てて使う
 - MIKAGE の表・属性名・役割・型は `src/schema/mikage-schema.json`（QGIS_SKYWATCH の `tools/arcgis/export_schema.py` の出力）から知る。MIKAGE の表を変えたら `npm run sync-schema` で取り込み、`npm test` で図の読み方と食い違いがないか確かめる
 - 背景地図のタイルとスタイルは、設定ファイルに書いた URL から読む（ページの部品ではなく、表の URL と同じ読み先）。何も選ばなければ読まない。ol-mapbox-style の字体はネットから読まない（`webfonts: false`）
