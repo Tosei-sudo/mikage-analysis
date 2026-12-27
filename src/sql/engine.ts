@@ -11,6 +11,7 @@ import { TRACK_MAX_MINUTES, TRACK_MINUTES, epochMs, lineWkt, pointWkt, positionA
 import { spanOf } from "../orbit/span";
 import { satReach } from "../orbit/reach";
 import { cloudCover } from "../orbit/cloud-point";
+import { sunElevationOf } from "../orbit/daylight";
 import { cloudIcon } from "../icons/sky";
 
 /** 1 つの表から読む行の上限（超えたらエラー。条件で絞る）。 */
@@ -343,6 +344,8 @@ function addAggregates(db: Db): void {
   // 雲量のアイコン（段はダッシュボードの「天気アイコン」。icons/sky.ts）
   for (const arity of [1, 2, 3]) db.createFunction({ name: "cloud_cover", arity, deterministic: false, xFunc: (_ctx, ...args: SqlValue[]) => cloudCover(nowMs(), ...args) });
   db.createFunction({ name: "cloud_icon", arity: 1, deterministic: false, xFunc: (_ctx, v: SqlValue) => cloudIcon(v) });
+  // 地点の太陽高度（SUN_ELEVATION(形状[, 日時])・SUN_ELEVATION(経度, 緯度[, 日時])。orbit/daylight.ts）
+  for (const arity of [1, 2, 3]) db.createFunction({ name: "sun_elevation", arity, deterministic: false, xFunc: (_ctx, ...args: SqlValue[]) => sunElevationOf(nowMs(), ...args) });
   // 衛星の位置（時刻を入れないものは今の位置なので、同じ引数でも毎回計算する）
   for (const [name, { arity, f }] of Object.entries(SAT_FUNCTIONS)) {
     for (const n of arity) db.createFunction({ name, arity: n, deterministic: name === "sat_epoch", xFunc: (_ctx, ...args: SqlValue[]) => f(...args) });

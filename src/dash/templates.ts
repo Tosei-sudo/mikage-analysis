@@ -8,7 +8,7 @@ import type { Metric } from "./metrics";
 import { firstData, firstMetric } from "./shared-first"; // 撮像率などは、登録してあれば共通の指標で（TemplatesDialog の adoptShared）
 import type { LayerSpec } from "../map/spec";
 import {
-  type BuildSpec, type CellRule, type DataDef, type Map3dOpts, type MapLayer, type Panel, type PanelKind, DEFAULT_SIZE, builtPanel, defaultLink, newGauge, newList, newSelector, selectorSql,
+  type BuildSpec, type CellRule, type DataDef, type Map3dOpts, type MapLayer, type Panel, type PanelKind, DEFAULT_SIZE, SUN_MIN, builtPanel, defaultLink, newGauge, newList, newSelector, selectorSql,
 } from "./model";
 import { treeSelector } from "./trees";
 import { overlaySpec } from "./overlays";
@@ -222,12 +222,13 @@ FROM ${d}`,
 /**
  * テンプレートの地図: 「衛星の位置」のうち、今の位置と今見える範囲だけ（軌道は隣の 3D マップで）。
  * 世界全体の表示では今見える範囲が数〜十数 px しかなく、衛星の絵の印（半径 11 px）に隠れるので、印は小さな点と衛星名に、範囲は濃く。
+ * 日照域を下に敷く（光学衛星が今撮れる側か）。
  */
 export function satelliteNowMap(id: string, data: string, at: [number, number, number, number]): Panel {
   const all = satelliteMap(id, data, at);
   const [reach, now] = ["reach", "now"].map((x) => all.layers!.find((l) => l.id === x)!);
   return {
-    ...all, text: reach.text, map: reach.map.map((x) => ({ ...x, opacity: 1 })), tick: reach.tick,
+    ...all, text: reach.text, map: reach.map.map((x) => ({ ...x, opacity: 1 })), tick: reach.tick, mapOpts: { ...all.mapOpts!, sun: SUN_MIN },
     layers: [{ ...now, map: [{ ...satLayer("今の位置", "point"), label: { text: "{衛星}" } }] }],
   };
 }
@@ -248,7 +249,7 @@ export function orbitMap(id: string, data: string, at: [number, number, number, 
   return panel(id, "map3d", `先 ${ORBIT_MINUTES} 分の軌道`, at, {
     data, link: "filter", tick: 60, map: [{ ...satLayer(`先 ${ORBIT_MINUTES} 分の軌道`, "area"), height: high("none") }],
     text: `SELECT ${cols}, SAT_TRACK(${TLE}, 0, ${ORBIT_MINUTES}) AS "SHAPE" FROM ${d}`,
-    layers: [now], rules: SAT_RULES(false), mapOpts: { popup: true, legend: false, follow: false }, map3d: ORBIT_VIEW,
+    layers: [now], rules: SAT_RULES(false), mapOpts: { popup: true, legend: false, follow: false, sun: SUN_MIN }, map3d: ORBIT_VIEW,
     note: `衛星カタログの TLE から計算。高さは衛星の今の高度、縦線は真下の点まで。地球の裏側の衛星は、ドラッグで地球を回すと見える`,
   });
 }
@@ -509,7 +510,7 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: "satellites", title: "衛星の今の位置", needs: [SAT], uses: [OUTAGE, ALIAS],
-    description: `衛星カタログの衛星の今の位置と今見える範囲を地図に、今の位置と先 ${ORBIT_MINUTES} 分の軌道を 3D マップに、緯度・経度・高度・TLE の元期を一覧に（1 秒ごと）。左の衛星で絞る。TLE が ${TLE_OLD_DAYS} 日より古いものに色`,
+    description: `衛星カタログの衛星の今の位置と今見える範囲を地図に、今の位置と先 ${ORBIT_MINUTES} 分の軌道を 3D マップに、緯度・経度・高度・TLE の元期を一覧に（1 秒ごと）。地図と 3D マップに日照域（昼・夜）。左の衛星で絞る。TLE が ${TLE_OLD_DAYS} 日より古いものに色`,
     make: (r) => {
       const d = "衛星";
       const sats = treeSelector("satellite", ["衛星", "シリーズ", "種別"]);

@@ -152,7 +152,7 @@ export const MIKAGE: Item[] = [
     args: [["日時", "省くと今。日付だけなら 9・12・15 時の平均"], ["返す値", "0〜100 の数。予報のない日時は NULL"]],
     examples: [{ title: "地名ごとの明日の雲量", code: "SELECT NAME, CLOUD_COVER(SHAPE, DATE(NOW(), '+1 day')) AS 雲量\nFROM TBL_NAMED_AREA\nWHERE KIND = '港'", part: "CLOUD_COVER(SHAPE)", varies: "予報で変わる" }],
     notes: ["初めて使う地点と日時は、予報を読んでから計算し直す。読めるまで空になる。"],
-    see: ["cloud_icon"],
+    see: ["cloud_icon", "sun_elevation"],
   },
   {
     id: "cloud_icon", group: "雲量", name: "CLOUD_ICON", keys: ["CLOUD_ICON"], words: "天気の絵 マーク 絵文字 晴れ",
@@ -161,6 +161,19 @@ export const MIKAGE: Item[] = [
     examples: [{ code: "SELECT CLOUD_ICON(10) AS \"10 %\", CLOUD_ICON(40) AS \"40 %\",\n       CLOUD_ICON(70) AS \"70 %\", CLOUD_ICON(95) AS \"95 %\"", part: "CLOUD_ICON(CLOUD_COVER(SHAPE))" }],
     notes: ["ダッシュボードでは「設定…」の「天気アイコン」で、段の区切りと絵を変えられる。"],
     see: ["cloud_cover"],
+  },
+  // ---- 太陽 ----
+  {
+    id: "sun_elevation", group: "太陽", name: "SUN_ELEVATION", keys: ["SUN_ELEVATION"], words: "太陽高度 日照 昼 夜 日の出 日の入り 南中 明るさ 影",
+    short: "地点の太陽高度（度。夜は負の数）",
+    form: "SUN_ELEVATION(SHAPE)\nSUN_ELEVATION(SHAPE, 日時)\nSUN_ELEVATION(経度, 緯度, 日時)",
+    args: [["日時", "省くと今。日付だけなら、その日に太陽が最も高くなるとき（南中）の値"], ["返す値", "度の数。場所や日時が空なら NULL"]],
+    examples: [
+      { title: "撮像したときの太陽高度", code: `SELECT DISTINCT IMAGE_ID, SATELLITE, IMAGE_TIME,\n       ROUND(SUN_ELEVATION(SHAPE, IMAGE_TIME)) AS 太陽高度\n${OBS}\nORDER BY 太陽高度 DESC`, part: "SUN_ELEVATION(SHAPE, IMAGE_TIME)" },
+      { title: "冬至と夏至の南中", code: "SELECT SUN_ELEVATION(139.8, 35.7, '2026-12-22') AS 冬至,\n       SUN_ELEVATION(139.8, 35.7, '2026-06-21') AS 夏至", part: "SUN_ELEVATION(SHAPE)" },
+    ],
+    notes: ["地球の丸みだけで計算する。山や建物の影と、大気の屈折は入らない。", "面や線は、範囲の真ん中の値。", "ダッシュボードの地図では、編集の「日照域を重ねる」で昼と夜を塗り分けられる。"],
+    see: ["cloud_cover", "sat_reach"],
   },
   // ---- 名前と分類 ----
   {

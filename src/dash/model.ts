@@ -286,7 +286,12 @@ export interface MapOpts {
   extent?: boolean;
   /** 背景地図（設定ファイルの背景地図の id。"" は地図の画面と同じ）。 */
   base?: string;
+  /** 日照域を重ねる: 日照域とする太陽高度の下限（度）。なければ重ねない。 */
+  sun?: number;
 }
+/** 日照域の太陽高度の下限: はじめの値（撮像計画の光学衛星と同じ）と、選べる範囲（度）。 */
+export const SUN_MIN = 10;
+export const SUN_MOST = 60;
 export const MAP_OPTS: MapOpts = { popup: true, legend: false };
 
 /** 3D マップの見え方: 真ん中の経度・緯度、そこまでの距離（m）、向き（北が 0、時計回り）と、見下ろす角度（°）。 */
@@ -877,8 +882,9 @@ function mapOptsOf(v: Record<string, unknown>): MapOpts {
   const base = str(v.base, "", 100);
   return {
     popup: v.popup !== false, legend: v.legend === true,
-    ...(v.scale === true ? { scale: true } : {}), ...(v.follow === true ? { follow: true } : {}), ...(v.extent === true ? { extent: true } : {}), ...(base ? { base } : {}), ...(typeof v.sun === "number" ? { sun: v.sun } : {}),
-  } as MapOpts;
+    ...(v.scale === true ? { scale: true } : {}), ...(v.follow === true ? { follow: true } : {}), ...(v.extent === true ? { extent: true } : {}), ...(base ? { base } : {}),
+    ...(typeof v.sun === "number" && v.sun >= 0 && v.sun <= SUN_MOST ? { sun: v.sun } : {}),
+  };
 }
 
 /** 重ねる先が格子のパネルでなければ外す（重ねたパネルにさらに重ねない）。 */

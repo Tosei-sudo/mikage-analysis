@@ -36,7 +36,7 @@ import { build, radiusOf, type AreaShapes, type Built, type LayerData } from "..
 import { LABEL_RESOLUTION } from "../map/obs-marks";
 import { pointIcon } from "../map/point-icon";
 import { Styles, colorsOf, ink, recordStyle, rgba, surface } from "../map/record-style";
-import { type Raster, cellAtMap, recordOf } from "../map/raster";
+import { type MapImage, cellAtMap, recordOf } from "../map/raster";
 import { rasterLayer } from "../map/raster-layer";
 import { stillLayer, topmost } from "../map/still";
 import { cellText, labelLayer, labelText } from "../map/labels";
@@ -96,8 +96,10 @@ export interface MapInput {
   fit?: boolean;
   /** 凡例の項目（色・文字。表示の部品が見た目で塗るもの: 雲量の段）。なければ層の色分けから。 */
   legend?: [string, string][];
-  /** 格子の画像（雲量）。行の代わりに升を描き、押した升の番号を行の番号として返す。 */
-  raster?: Raster;
+  /** 地面に敷く画像。格子（雲量）は行の代わりに升を描き、押した升の番号を行の番号として返す。日照域は塗るだけ。 */
+  raster?: MapImage;
+  /** 形を押しても・かざしても反応しない（日照域の線。下や近くの記録を押せるように）。 */
+  quiet?: boolean;
 }
 
 /** 地図で押した記録（組と行。格子の画像は升の番号）。 */
@@ -720,6 +722,7 @@ export class PanelMap {
       const layer = rasterLayer(input.raster) as unknown as Layer;
       g.layers.push(layer);
       this.map.addLayer(layer);
+      // 形もある組（日照域）の凡例は、下の形の層に付く
       if (!input.specs.length) g.legend.push({ name: name(""), items: input.legend ?? [] });
     }
     for (const spec of input.specs) {
@@ -751,7 +754,7 @@ export class PanelMap {
         tags = this.labels(key, spec, shapes, input, null);
       } else {
         built.features.forEach((f, i) => {
-          f.set("g", key, true);
+          if (!input.quiet) f.set("g", key, true);
           f.set("i", i, true);
         });
         // 画像のクイックルック: サムネイルは MIKAGE から（読めたら描き直す）

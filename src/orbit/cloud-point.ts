@@ -2,8 +2,7 @@
 // SQL の関数は待てないので、まだ読んでいない時刻は NULL を返して覚え、読み終えたら onCloudsRead で知らせる（ダッシュボードが問い直す）。
 // 待てる所（データの読み込み・SQL の画面）は withClouds で、読んでから計算し直す。予報の読み方は setCloudOpener で渡す
 // （ページは src/dash/cloud-setup.ts。NOAA の GFS なら地点は外に送らない）。DOM なし（単体テストが読む）。
-import { msOfText } from "../core/zone";
-import { shapeOf } from "../sql/geo";
+import { DAY_ONLY, msOfArg, pointArgs } from "./point-args";
 
 /** 読んだ予報: 時刻の並びと、地点の値。 */
 export interface PointForecast {
@@ -23,7 +22,6 @@ const NEAR_MS = 90 * 60_000;
 /** 日付だけのときに平均する、その地点の日中の時刻（時）。 */
 const DAYTIME = [9, 12, 15];
 const HOUR = 3600_000;
-const DAY_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 let opener: (() => Promise<PointForecast>) | null = null;
 let forecast: PointForecast | null = null;
@@ -133,34 +131,22 @@ export function daytimeOf(day: string, lon: number): number[] {
   return DAYTIME.map((h) => Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) + (h - zone) * HOUR);
 }
 
-const num = (v: unknown): number | null => (typeof v === "bigint" ? Number(v) : typeof v === "number" && Number.isFinite(v) ? v : null);
-
-/** 形（WKT）の真ん中（範囲の中心）。読めなければ null。 */
-function middle(wkt: string): [number, number] | null {
-  const b = shapeOf(wkt)?.box;
-  return b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : null;
-}
-
 /**
  * SQL の CLOUD_COVER(経度, 緯度[, 日時])・CLOUD_COVER(形状[, 日時]): 地点（形なら範囲の中心）の雲量の予報（%、整数）。
  * 日時を書かなければ今。日付だけ（YYYY-MM-DD）はその地点の日中（9・12・15 時）の平均。日時が NULL・読めない・予報の外は NULL。
  */
 export function cloudCover(now: number, ...args: unknown[]): number | null {
-  const shape = typeof args[0] === "string";
-  if (!shape && args.length < 2) return null;
-  const place = shape ? middle(args[0] as string) : [num(args[0]), num(args[1])];
-  if (!place || place[0] === null || place[1] === null) return null;
-  const [lon, lat] = place as [number, number];
-  const rest = args.slice(shape ? 1 : 2);
-  if (!rest.length) return cloudCoverAt(lon, lat, now);
-  const when = rest[0];
+  const at = pointArgs(args);
+  if (!at) return null;
+  const { lon, lat, when } = at;
+  if (when === undefined) return cloudCoverAt(lon, lat, now);
   const text = typeof when === "string" ? when.trim() : "";
   if (DAY_ONLY.test(text)) {
     // すべての時刻を聞く（まだ読んでいない時刻をまとめて読めるように）
     const got = daytimeOf(text, lon).map((ms) => cloudCoverAt(lon, lat, ms)).filter((v): v is number => v !== null);
     return got.length ? Math.round(got.reduce((a, b) => a + b, 0) / got.length) : null;
   }
-  const ms = text ? msOfText(text) : num(when);
+  const ms = msOfArg(when);
   return ms === null ? null : cloudCoverAt(lon, lat, ms);
 }
 

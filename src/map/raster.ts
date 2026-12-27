@@ -19,16 +19,23 @@ export interface Raster extends RasterGrid {
   values: Uint8Array;
   /** 値（0〜255）→ 色（r, g, b, 不透明度を 256 組。255 は透明に）。 */
   colors: Uint8Array;
-  /** 試作: 太陽高度で塗る（格子は使わない）。 */
-  sun?: { ms: number; min: number };
   /** 値の名前（吹き出し・押したときの表: 「雲量（%）」）。 */
   name: string;
 }
 
+/** 画素ごとに自分で色を決める画像（日照域。orbit/daylight.ts）。升がないので、押しても・かざしても何も出ない。 */
+export interface Painted {
+  paint(box: readonly number[], w: number, h: number): Uint8ClampedArray<ArrayBuffer>;
+}
+/** 地図の地面に敷く画像。 */
+export type MapImage = Raster | Painted;
+const isPainted = (r: MapImage): r is Painted => "paint" in r;
+
 export const NO_VALUE = 255;
 const HALF = 20037508.342789244;
-const latOf = (y: number) => (Math.atan(Math.sinh((y / HALF) * Math.PI)) * 180) / Math.PI;
-const lonOf = (x: number) => (x / HALF) * 180;
+/** Web メルカトルの y・x → 緯度・経度（度）。 */
+export const latOf = (y: number) => (Math.atan(Math.sinh((y / HALF) * Math.PI)) * 180) / Math.PI;
+export const lonOf = (x: number) => (x / HALF) * 180;
 
 /** 列の番号（東西にくり返す。格子の外は -1）。 */
 function wrapped(c: number, g: RasterGrid): number {
@@ -46,13 +53,12 @@ export function gridCell(g: RasterGrid, lon: number, lat: number): number {
 
 /** 経度・緯度の、値のある升の番号（なければ -1）。 */
 export function cellAt(r: Raster, lon: number, lat: number): number {
-  if (r.sun) return -1;
   const i = gridCell(r, lon, lat);
   return i < 0 || r.values[i] === NO_VALUE ? -1 : i;
 }
 
 /** Web メルカトルの点の升（なければ -1）。 */
-export const cellAtMap = (r: Raster, x: number, y: number): number => cellAt(r, lonOf(x), latOf(y));
+export const cellAtMap = (r: MapImage, x: number, y: number): number => (isPainted(r) ? -1 : cellAt(r, lonOf(x), latOf(y)));
 
 /** 升の表（値と、升の真ん中の経度・緯度）。 */
 export function cellRow(r: Raster, cell: number): { columns: string[]; row: unknown[] } | null {
@@ -119,9 +125,12 @@ export function paintRaster(r: Raster, box: readonly number[], w: number, h: num
   return new Uint8ClampedArray(out.buffer);
 }
 
+/** 画像を w × h の画素に塗る（範囲は paintRaster と同じ）。 */
+export const paintImage = (r: MapImage, box: readonly number[], w: number, h: number): Uint8ClampedArray<ArrayBuffer> => (isPainted(r) ? r.paint(box, w, h) : paintRaster(r, box, w, h));
+
 /** 組の記録（格子の画像は升、ほかは行）の列と値（なければ null）。 */
-export function recordOf(input: { data: { columns: string[]; rows: unknown[][] }; raster?: Raster }, row: number): { columns: string[]; row: unknown[] } | null {
-  if (input.raster) return cellRow(input.raster, row);
+export function recordOf(input: { data: { columns: string[]; rows: unknown[][] }; raster?: MapImage }, row: number): { columns: string[]; row: unknown[] } | null {
+  if (input.raster && !isPainted(input.raster)) return cellRow(input.raster, row);
   const { columns, rows } = input.data;
   return rows[row] ? { columns, row: rows[row] } : null;
 }

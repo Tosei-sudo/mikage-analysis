@@ -1,9 +1,9 @@
 // ページの時刻が動いたときの動き: 連動したパネルを計算し直す・データを読み直す・選んだ行の日時へ時刻を動かす。
-// 時刻そのものは page-clock.ts、連動の決まりは clock-links.ts。表示の部品（雲量マップなど）は、自分で pageNow を見る。
+// 時刻そのものは page-clock.ts、連動の決まりは clock-links.ts。表示の部品（雲量マップなど）と地図の日照域は、自分で pageNow を見る。
 import { computed, effect, untracked } from "@preact/signals-react";
 import { quoteName } from "../sql/text";
 import { currentView } from "../ui/views";
-import { AUTO_COLUMN, clockable, choosesTime, dataFollows, followsClock, ownTimes, timeOfValue } from "./clock-links";
+import { AUTO_COLUMN, asksClock, clockable, choosesTime, dataFollows, followsClock, ownTimes, timeOfValue } from "./clock-links";
 import type { Selection } from "./link";
 import { KIND_LABEL, LAYER_SEP, type Panel, withLayers } from "./model";
 import { clockAt, clockMode, goLive, pageClock, pageNow, releaseClock, setPageTime, ticking } from "./page-clock";
@@ -53,7 +53,7 @@ function late(): { data: string[]; panels: string[] } {
   const { panels, data } = followers.peek();
   return {
     data: data.filter((d) => (dataAt.get(d.name) ?? null) !== at).map((d) => d.name),
-    panels: panels.filter((p) => p.kind !== "view" && !st.recounts(p) && (askedAt.get(p.id) ?? null) !== at).map((p) => p.id),
+    panels: panels.filter((p) => asksClock(p) && !st.recounts(p) && (askedAt.get(p.id) ?? null) !== at).map((p) => p.id),
   };
 }
 function askSoon(): void {
@@ -80,7 +80,7 @@ effect(() => {
   void clockMode.value;
   if (!ticking.value) return;
   untracked(() => {
-    for (const p of followers.peek().panels) if (p.kind !== "view" && st.recounts(p)) count(p);
+    for (const p of followers.peek().panels) if (asksClock(p) && st.recounts(p)) count(p);
     askSoon();
   });
 });
@@ -91,7 +91,7 @@ let seen = { at: -1, panels: new Map<string, boolean>(), data: new Map<string, b
 effect(() => {
   const l = st.layout.value;
   const at = st.openedAt();
-  const now = { at, panels: new Map(withLayers(l.panels).map((p) => [p.id, followsClock(p)])), data: new Map(l.data.map((d) => [d.name, dataFollows(d)])) };
+  const now = { at, panels: new Map(withLayers(l.panels).map((p) => [p.id, asksClock(p)])), data: new Map(l.data.map((d) => [d.name, dataFollows(d)])) };
   const was = seen;
   seen = now;
   if (was.at !== at) {

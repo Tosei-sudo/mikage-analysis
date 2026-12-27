@@ -9,7 +9,7 @@ import { DropdownMenuCheckboxItem, DropdownMenuSeparator } from "@/components/ui
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Check, FieldRow, Note } from "@/components/app";
 import { dayText, timeText } from "../core/zone";
-import { AUTO_COLUMN, choosesTime, clockValue, clockable, followsClock, ownTimes } from "./clock-links";
+import { type Asked, AUTO_COLUMN, choosesTime, clockValue, clockable, followsClock, ownTimes } from "./clock-links";
 import { chooseTime, clockTargets, clockUsed, fromTitle } from "./clock-state";
 import type { Panel } from "./model";
 import { RANGE_DAYS, SPEEDS, clockMode, clockRange, goLive, pageNow, pauseClock, playClock, setPageTime, shiftClock, speed } from "./page-clock";
@@ -114,7 +114,7 @@ export function ClockFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>)
   if (!can && !chooses) return null;
   const auto = p.data ? st.timeColumnOf(p.data) : "";
   return (
-    <FieldRow label="ページの時刻" note={can ? "連動すると、NOW()・衛星の位置・雲量などの「今」がページの時刻に（外すと実際の時刻）" : "ページの時刻に連動したパネル（雲量マップ・衛星パスなど）が、選んだ行の日時のものに"}>
+    <FieldRow label="ページの時刻" note={can ? "連動すると、NOW()・衛星の位置・日照域・雲量などの「今」がページの時刻に（外すと実際の時刻）" : "ページの時刻に連動したパネル（雲量マップ・衛星パスなど）が、選んだ行の日時のものに"}>
       {can ? <ClockCheck p={p} onChange={(clock) => set({ clock })} /> : null}
       {chooses && own ? <Check checked={Boolean(p.clockFrom)} label="選んだ回の日時へページの時刻を動かす" onChange={(v) => set({ clockFrom: v ? AUTO_COLUMN : undefined })}>選んだ回の日時へページの時刻を動かす</Check> : null}
       {chooses && !own ? (
@@ -129,6 +129,6 @@ export function ClockFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>)
 }
 
 /** 連動のチェック（パネル・レイヤー）。 */
-export const ClockCheck = ({ p, onChange }: { p: Pick<Panel, "kind" | "text" | "view" | "clock">; onChange: (clock: boolean | undefined) => void }) => (
+export const ClockCheck = ({ p, onChange }: { p: Asked; onChange: (clock: boolean | undefined) => void }) => (
   <Check checked={followsClock(p)} label="ページの時刻に連動" onChange={(v) => onChange(clockValue(p, v))}>ページの時刻に連動</Check>
 );

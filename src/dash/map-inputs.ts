@@ -17,8 +17,9 @@ import { markColor, mergeLooks, ruleLooks } from "./rules";
 import { type Look, rowObjects, style } from "./script";
 import * as st from "./state";
 import { lineWkt, viewLayers, viewMapInputs, viewSpec } from "./view-layers";
+import { followsClock, hasSun } from "./clock-links";
 import { pageNow } from "./page-clock";
-import { sunLine } from "../orbit/daylight";
+import { SUN_COLORS, sunImage, sunLine } from "../orbit/daylight";
 
 export const NONE = new Set<number>();
 /** 地図のパネルで式の style を問う行の上限。 */
@@ -95,6 +96,40 @@ function useIconImages(urls: string[]): number {
   return ready;
 }
 
+const MINUTE = 60_000;
+/** 実際の時刻を見直す間隔（ページの時刻に連動していない日照域）。 */
+const SUN_MS = 30_000;
+/** 日照域の時刻（ms、分まで）。ページの時刻に連動していなければ、実際の今。日照域のない地図は 0（時刻が動いても描き直さない）。 */
+function useSunTime(p: Panel): number {
+  const on = hasSun(p);
+  const linked = on && followsClock(p);
+  const [real, setReal] = useState(Date.now);
+  useEffect(() => {
+    if (!on || linked) return;
+    setReal(Date.now());
+    const timer = window.setInterval(() => setReal(Date.now()), SUN_MS);
+    return () => window.clearInterval(timer);
+  }, [on, linked]);
+  return on ? Math.floor((linked ? pageNow.value : real) / MINUTE) * MINUTE : 0;
+}
+
+/** 昼夜の境目と、太陽高度の下限の線の色（明るい地図でも暗い地図でも見える色）。 */
+const EDGE_COLOR = "#475569";
+const MIN_COLOR = "#ea801e";
+/** 日照域: 地面の塗りと、昼夜の境目・太陽高度 min 度の線。押しても反応しない。 */
+function sunInput(key: string, ms: number, min: number): MapInput {
+  const lines: [string, number, string][] = [["昼夜の境目", 0, EDGE_COLOR], ...(min > 0 ? [[`太陽高度 ${min}°`, min, MIN_COLOR] as [string, number, string]] : [])];
+  return {
+    key, title: "日照域", fit: false, quiet: true, areas: null, selected: NONE, raster: sunImage(ms, min),
+    specs: [viewSpec("日照域", { opacity: 1, label: { text: "{線}", size: 11 } })],
+    data: { columns: ["線", "SHAPE"], rows: lines.map(([name, h]) => [name, lineWkt(sunLine(ms, h))]), at: ms, text: "" },
+    looks: lines.map(([, , color]) => ({ color, width: 2 })),
+    legend: [
+      [SUN_COLORS.day, `日照域（太陽高度 ${min}° 以上）`], ...(min > 0 ? [[SUN_COLORS.low, `太陽高度 0〜${min}°`] as [string, string]] : []), [SUN_COLORS.night, "夜（太陽高度 0° 未満）"],
+    ],
+  };
+}
+
 /** 描く組と、その印・目印。 */
 export function useMapInputs(p: Panel, a: Answer, r?: st.PanelResult) {
   const results = st.results.value;
@@ -165,16 +200,10 @@ export function useMapInputs(p: Panel, a: Answer, r?: st.PanelResult) {
   // 格子の画像（雲量）は、記録を隠さないようにいちばん下に
   inputs.unshift(...views.filter((x) => x.raster));
   inputs.push(...views.filter((x) => !x.raster));
-  const min = (p.mapOpts as { sun?: number } | undefined)?.sun;
-  const sunAt = min === undefined ? 0 : Math.floor(pageNow.value / 60_000) * 60_000;
-  if (min !== undefined) inputs.unshift(steady(`sun:${p.id}`, [sunAt, min, lookKey], () => ({
-    key: `sun:${p.id}`, title: "日照域", fit: false, areas: null, selected: NONE,
-    raster: { width: 0, height: 0, west: 0, north: 0, dx: 1, dy: 1, values: new Uint8Array(), colors: new Uint8Array(1024), name: "", sun: { ms: sunAt, min } },
-    legend: [["#ffffff", `日照域（太陽高度 ${min}° 以上）`], ["#dfe1e7", `太陽高度 0〜${min}°`], ["#8a90a8", "夜（太陽高度 0° 未満）"]],
-    specs: [{ ...viewSpec("日照域", { opacity: 1 }), label: { text: "{線}", size: 11 } }],
-    data: { columns: ["線", "SHAPE"], rows: [["昼夜の境目", lineWkt(sunLine(sunAt, 0))], [`太陽高度 ${min}°`, lineWkt(sunLine(sunAt, min))]], at: sunAt, text: "" },
-    looks: [{ color: "#1e293b", width: 2 } as Look, { color: "#ea801e", width: 2 } as Look],
-  })));
+  // 日照域は、さらにその下に
+  const sunAt = useSunTime(p);
+  const sunMin = p.mapOpts?.sun;
+  if (sunMin !== undefined) inputs.unshift(steady(`sun:${p.id}`, [sunAt, sunMin, lookKey], () => sunInput(`sun:${p.id}`, sunAt, sunMin)));
   // 寄せ直すのは、問い・共通の条件の値が変わったときと、読み直した全体の答え（地図を動かしていなければ）。
   // 絞り込み・更新の間隔の計算し直しでは寄せ直さない
   const vals = st.values.value;
