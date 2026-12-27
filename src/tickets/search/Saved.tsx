@@ -37,7 +37,7 @@ export function SavedSearches() {
           <SideRow key={s.id} label={s.name} title={title} count={countOf(v, st.inProject.value, st.eye.value)} on={on} onClick={() => st.applySearch(s.body)}>
             {mayEdit(s, st.me(), st.projectOf(s.project), st.home.value?.developer === true) ? (
               <DropdownMenu>
-                <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" className="-ml-1.5 w-0 overflow-hidden px-0 opacity-0 group-hover:ml-0 group-hover:w-6 group-hover:opacity-100 focus-visible:ml-0 focus-visible:w-6 focus-visible:opacity-100 data-[state=open]:ml-0 data-[state=open]:w-6 data-[state=open]:opacity-100" aria-label={`検索「${s.name}」の操作`}><EllipsisIcon /></Button></DropdownMenuTrigger>
+                <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" className="w-0 overflow-hidden px-0 opacity-0 group-hover:w-6 group-hover:opacity-100 focus-visible:w-6 focus-visible:opacity-100 data-[state=open]:w-6 data-[state=open]:opacity-100" aria-label={`検索「${s.name}」の操作`}><EllipsisIcon /></Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
                   <DropdownMenuItem disabled={on} onSelect={() => change(s, "今の条件で上書き", { body: st.searchNow() })}>今の条件で上書き</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => setNaming(s)}>名前を変更…</DropdownMenuItem>

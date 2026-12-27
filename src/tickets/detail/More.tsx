@@ -47,7 +47,7 @@ export function DetailFacts({ whole: w }: MoreProps) {
             <span className={r.estimate !== null && (r.spent ?? 0) > r.estimate ? "font-semibold text-warning" : undefined}>{workNumber(r.spent ?? 0)}</span>
             <span className="text-muted-foreground">/</span>
             <Estimate value={r.estimate} disabled={off} onSave={(estimate) => save({ estimate })} />
-            <span className="text-xs text-muted-foreground">時間</span>
+            <span className="shrink-0 text-xs text-muted-foreground">時間</span>
           </span>
         </Fact>
       )}
