@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import { current, levelNamed, markedName, usedTables } from "../../core/classification";
 import { levelFor } from "../../core/audit";
 import { copyText, type Source } from "../../export/save";

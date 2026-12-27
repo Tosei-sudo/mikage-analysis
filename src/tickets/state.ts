@@ -3,8 +3,8 @@
 import { batch, computed, signal } from "@preact/signals-react";
 import { hooks } from "../core/hooks";
 import { returned } from "../core/link";
-import { status } from "../core/esri.js";
-import { store } from "../core/util.js";
+import { status } from "../core/esri";
+import { store } from "../core/util";
 import { currentView, tabCount } from "../ui/views";
 import * as api from "./api";
 import type { Conflict, Found, Home, Notice, Option, Person, Project, Row, Saved, StateClass, TicketSet, Whole } from "./api";

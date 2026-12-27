@@ -12,7 +12,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { COLS, GAP_PX, HEIGHT_MODES, KIND_LABEL, MAX_H, MIN_H, MIN_W, ROW_PX, SIZE_RANGE, STEPS, type HeightMode, type Panel } from "./model";
 import { panelTitle } from "./PanelExtras";
 import { isDark } from "../core/dark";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { PALETTES, PRESETS, ROUND_PX, ROUND_RANGE, STANDARD, TEXT_RANGE, boardShown, paletteColors, panelShown, presetOf, tokensOf, type BoardLook, type PaletteId, type PanelLook } from "./look";
 import * as st from "./state";
 

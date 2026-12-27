@@ -10,8 +10,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Note, Notice } from "@/components/app";
-import { S } from "../core/data.js";
-import { serverRoot, status, tokens } from "../core/esri.js";
+import { S } from "../core/data";
+import { serverRoot, status, tokens } from "../core/esri";
 import { dayText, msOfText } from "../core/zone";
 import { levelFor, tellSaved } from "../core/audit";
 import { usedAll } from "../core/classification";
@@ -35,7 +35,7 @@ interface Loaded {
 }
 
 type Src = { url: string; label: string };
-const obsSource = (): Src | null => ((S.cfg as { srcs?: Map<string, Src[]> } | null)?.srcs?.get(OBS_TABLE) ?? [])[0] ?? null;
+const obsSource = (): Src | null => (S.cfg?.srcs?.get(OBS_TABLE) ?? [])[0] ?? null;
 
 /** 地図のパネルの今の見た目（道具のボタンは除く）。描けなければ null。 */
 async function mapPicture(id: string): Promise<string | null> {
@@ -71,7 +71,7 @@ function printHtml(html: string): void {
 export function ReportDialog() {
   const open = reportOpen.value;
   const maps = st.layout.value.panels.filter((p) => p.kind === "map");
-  const levels = useMemo(() => levelsOf((S.cfg as { raw?: unknown } | null)?.raw), [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const levels = useMemo(() => levelsOf(S.cfg?.raw), [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const [title, setTitle] = useState("観測報告");
   const [lo, setLo] = useState("");
   const [hi, setHi] = useState("");

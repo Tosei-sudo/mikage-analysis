@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadJsonc, quote, withoutTokens } from "../../src/core/util.js";
+import { loadJsonc, quote, withoutTokens } from "../../src/core/util";
 
 describe("設定ファイルの読み込み", () => {
   it("コメントと末尾のカンマ、BOM を許す", () => {

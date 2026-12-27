@@ -12,7 +12,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Check, InlineField, Note, Notice, Section } from "@/components/app";
 import { cn } from "@/lib/utils";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { timeText } from "../core/zone";
 import { copyText, fileStamp, saveCsv } from "../export/save";
 import { csvText } from "../sql/csv";

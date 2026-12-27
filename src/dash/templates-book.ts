@@ -1,6 +1,6 @@
 // テンプレートの一覧（選ぶ窓 TemplatesDialog.tsx が出す）: 場面ごとの見出し・検索・見取り図（パネルの並び）。
 // テンプレートを足すとき: 場面のファイル（templates-work.ts …）に 1 つ書くと、その見出しの下に出る。DOM なし（単体テストが読む）。
-import { SC } from "../core/schema.js";
+import { SC } from "../core/schema";
 import { COLS, KIND_LABEL, type Panel, compact, docked } from "./model";
 import { inputPart } from "./inputs";
 import { viewPart } from "./views";

@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { PlugZapIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { VIEW_LABEL, currentView, tabCount, views, type View } from "@/ui/views";
 import * as G from "@/ui/graph/state";
-import * as ui from "@/ui/ui.js";
+import * as ui from "@/ui/ui";
 import { GraphView } from "@/ui/graph/GraphView";
 import { later } from "@/ui/later";
 import { ReferenceRoom } from "@/ui/reference/ReferenceRoom";

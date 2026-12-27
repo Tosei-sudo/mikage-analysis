@@ -5,11 +5,11 @@
 // - 起動し直した MIKAGE は、Web マップのレイヤーと背景地図のスタイルの読み先を、このページが 1 度読むまで通さない: 先に読み直す。
 // - 届かなかったもの（ダッシュボードの一覧・入力と表示の部品の様子・新着画像・空間 ETL の接続・ログ分析・背景地図）を聞き直し、
 //   開いているダッシュボードのデータを読み直す。
-import { S } from "../core/data.js";
-import { status } from "../core/esri.js";
+import { S } from "../core/data";
+import { status } from "../core/esri";
 import { forgetRoutes } from "../core/direct";
 import { away } from "../core/link";
-import { MIKAGE_GONE, mikage, mikageSettings } from "../core/mikage";
+import { MIKAGE_GONE, mikage, mikageSettings, type MikageSettings } from "../core/mikage";
 import { retryBases } from "../map/basemap";
 import { teachBases } from "../map/base-way";
 import * as dash from "../dash/state";
@@ -20,16 +20,17 @@ import * as etl from "../etl/state";
 import * as feed from "../feed/state";
 import * as logs from "../logs/state";
 import * as G from "./graph/state";
-import { openFromMikage, sameSettings, takeMikage } from "./ui.js";
+import { openFromMikage, sameSettings, takeMikage } from "./ui";
+import type { ExtraSource } from "../sql/extra";
 
 /** 届かなかったために読めなかったレイヤーを、もう一度読めるように。 */
 function forgiveLayers(): void {
-  const cfg = S.cfg as { srcs: Map<string, { error?: string }[]>; extra?: { error?: string }[] } | null;
-  for (const src of [...(cfg?.srcs.values() ?? [])].flat().concat(cfg?.extra ?? [])) if (src.error === MIKAGE_GONE) src.error = "";
+  const cfg = S.cfg;
+  for (const src of ([...(cfg?.srcs.values() ?? [])].flat() as { error?: string | null }[]).concat((cfg?.extra ?? []) as (ExtraSource & { error?: string })[])) if (src.error === MIKAGE_GONE) src.error = "";
 }
 
 /** 設定ファイルを開き直す（表の一覧ができるまで待つ。中身の読み込みは待たない）。 */
-async function reopen(m: object): Promise<void> {
+async function reopen(m: MikageSettings): Promise<void> {
   await new Promise<void>((done) => {
     window.addEventListener("mikage:config", () => done(), { once: true });
     void openFromMikage(m).finally(done);

@@ -1,6 +1,6 @@
 // SPARQL の名前: 記録の IRI（例 地域:NA-000102）、種類:・関係:・属性:・行: の接頭辞。どれも urn:mikage: の下に作る（外は読まない）。
 import SCHEMA from "../schema/mikage-schema.json";
-import { KINDS, TABLES } from "../core/schema.js";
+import { KINDS, TABLES } from "../core/schema";
 
 export const BASE = "urn:mikage:";
 export const RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -9,7 +9,7 @@ export const XSD = "http://www.w3.org/2001/XMLSchema#";
 export const RDF_TYPE = RDF + "type";
 export const RDFS_LABEL = RDFS + "label";
 
-/** 点の種類（core/schema.js の KINDS）→ SPARQL での名前（接頭辞と 種類: の名前。空白なし）。 */
+/** 点の種類（core/schema.ts の KINDS）→ SPARQL での名前（接頭辞と 種類: の名前。空白なし）。 */
 export const KIND_NAME: Record<string, string> = {
   obs: "観測記録", alert: "通報", obsArea: "不可範囲", review: "記録の確認",
   request: "撮像依頼", group: "依頼グループ", shot: "撮像の範囲",

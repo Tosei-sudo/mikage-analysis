@@ -1,5 +1,5 @@
 // ネットワーク図の配置の 1 回分（ワーカーと単体テストで使う。DOM なし）。
-// graph.js の tick() と同じ力: 線のばね（長さ dist・強さ strength・偏り bias）、Barnes-Hut の反発（重さ w）、中心への引き（pull）。
+// graph.ts の tick() と同じ力: 線のばね（長さ dist・強さ strength・偏り bias）、Barnes-Hut の反発（重さ w）、中心への引き（pull）。
 // 点の動きが小さいまま続いたら（図の大きさの 1 万分の 1 より小さい＝全体を表示して 0.1 px ほど）、300 回を待たずに止める。
 
 export interface LayoutState {

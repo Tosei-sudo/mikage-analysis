@@ -1,15 +1,15 @@
-// @ts-nocheck — data_network.html（QGIS_SKYWATCH）から移したコード。型は付けていない
 import SCHEMA from "../schema/mikage-schema.json";
+import type { Shape } from "../icons/icons";
 
 /** 役割 → 既定の属性名（同じ役割の属性が 2 つあれば先のもの）。MIKAGE の tools/arcgis/mikage_schema.py と同じ決め方。 */
-export function rolesOf(fields) {
-  const out = {};
+export function rolesOf(fields: readonly { name: string; role?: string }[]): Record<string, string> {
+  const out: Record<string, string> = {};
   for (const f of fields) if (f.role && !(f.role in out)) out[f.role] = f.name;
   return out;
 }
 
 /** MIKAGE から取り込んだ表の定義（src/schema/mikage-schema.json。npm run sync-schema で更新）から、このページが使う形。 */
-export const SC = {
+export const SC: { tables: Record<string, Record<string, string>>; signInMethods: string[][] } = {
   tables: Object.fromEntries(Object.entries(SCHEMA.tables).map(([t, d]) => [t, rolesOf(d.fields)])),
   signInMethods: SCHEMA.signInMethods,
 };
@@ -18,6 +18,31 @@ export const STORE_LOGIN = "mikage.analysis.login";
 export const STORE_OPTS = "mikage.analysis.options";
 
 // ---------------------------------------------------------------- 点の種類と、表の読み方
+
+/** 点の種類の説明。 */
+export interface KindSpec { label: string; group: string; shape: Shape; hidden?: boolean; hub?: boolean }
+/** その点からほかの点への線（決まりは TABLES の説明）。 */
+export interface RefSpec {
+  role: string; kind: string; label: string;
+  list?: boolean; by?: "oid" | "path"; hint?: string; onlyIfEmpty?: string;
+  fallback?: { role: string; by?: "oid" | "path" };
+}
+/** 1 行 = 線の表の、線（from・to は [種類, 役割]）。 */
+export interface EdgeSpec {
+  from: [string, string]; to?: [string, string]; label: string;
+  typed?: { type: string; item: string; hint?: string; types: Record<string, string> };
+  labelRole?: string; prefix?: string; skip?: Record<string, string[]>;
+}
+/** 点にせず、kind の点の詳細に出す表。 */
+export interface DetailSpec { kind: string; role: string; title: string; show: string[]; order?: string }
+/** 表ごとの読み方（決まりは TABLES の説明）。 */
+export interface TableSpec {
+  t: string; at: string[]; fieldsAt?: string;
+  kind?: string; key?: string; oidKey?: boolean; pathRole?: string; label?: string[]; sub?: string[];
+  master?: boolean; linkedOnly?: boolean; search?: string[]; searchAs?: string;
+  time?: string; ends?: string; alive?: string;
+  refs?: RefSpec[]; edges?: EdgeSpec[]; detailOf?: DetailSpec;
+}
 
 /** 色のまとまり（色は順番どおりの 8 色。種類は形で分ける）。 */
 export const GROUPS = [
@@ -31,7 +56,7 @@ export const GROUPS = [
   { id: "bld", label: "建物", slot: 8 },
 ];
 /** 点の種類。hidden: 最初は隠す（何にでもつながって絡まる・数が多い）。hub: 2 段目からは広げない。 */
-export const KINDS = {
+export const KINDS: Record<string, KindSpec> = {
   obs: { label: "観測記録", group: "obs", shape: "circle" },
   alert: { label: "通報", group: "obs", shape: "triangle" },
   obsArea: { label: "不可範囲・誤検出", group: "obs", shape: "square", hidden: true },
@@ -66,7 +91,7 @@ export const KIND_ORDER = Object.keys(KINDS);
  * time: 「全部」で期間を絞る役割。ends: 期間に重なる行（終了が期間の始まりより後か空）。alive: 空の行だけ（削除日時）。
  * master: 最初にまとめて読む基礎情報（名前の引き当てと、探す・たどるのに使う）。linkedOnly: 「全部」でも、たどった ID だけ読む。
  */
-export const TABLES = [
+export const TABLES: TableSpec[] = [
   { t: "TBL_NAMED_AREA", at: ["namedAreas", "alertReports.namedAreas"], kind: "area", key: "id", oidKey: true, label: ["name", "id"], sub: ["kind", "id"],
     master: true, search: ["name", "kana", "alias", "id"],
     refs: [{ role: "parent", kind: "area", label: "上位" }, { role: "category", kind: "category", label: "カテゴリー" },
@@ -152,7 +177,7 @@ export const TABLES = [
       types: { event: "event", thing: "thing", observation: "obs", building: "building" } }, label: "参考情報" }] },
 ];
 /** SQL だけで使う表（ネットワーク図には出さない）の、設定ファイルの項目。 */
-export const SQL_ONLY = [
+export const SQL_ONLY: TableSpec[] = [
   { t: "TBL_SENSOR_MODE", at: ["sensorCatalogs[]"] },
   { t: "TBL_SATELLITE_MODE_LINK", at: ["satelliteModes"] },
   { t: "TBL_GROUND_STATION", at: ["groundStations"] },
@@ -191,9 +216,9 @@ export const SQL_ONLY = [
   { t: "TBL_TICKET_PLAN", at: ["tickets.plans"] },
 ];
 /** 設定ファイルから読むすべての表（MIKAGE の表の定義の順）。 */
-export const ALL_SPECS = (() => {
+export const ALL_SPECS: TableSpec[] = (() => {
   const by = new Map([...TABLES, ...SQL_ONLY].map((s) => [s.t, s]));
-  return Object.keys(SCHEMA.tables).filter((t) => by.has(t)).map((t) => by.get(t));
+  return Object.keys(SCHEMA.tables).filter((t) => by.has(t)).map((t) => by.get(t)!);
 })();
 export const TABLE_OF = Object.fromEntries(TABLES.map((s) => [s.t, s]));
 /** 表のある種類（ない種類＝対象物は、ID と名前だけで完結する）。 */

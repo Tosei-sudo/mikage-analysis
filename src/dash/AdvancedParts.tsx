@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Note } from "@/components/app";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { cellText } from "../sql/csv";
 import { chartFromNote, chartToNote } from "../notes/note";
 import { autoSpec } from "../ui/sql/chart-model";

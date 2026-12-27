@@ -9,7 +9,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Bar, Check, CommitInput, FieldRow, InlineField, Note, Notice } from "@/components/app";
 import { Ico } from "@/components/icon";
 import { LinkButton, NavHead } from "../sql/parts";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import { AGG_LABEL, DRAW_LABEL, DRAW_ORDER, columnRoles, placeColumns, type LayerSpec, type Place } from "../../map/spec";
 import { heatCss } from "../../map/heat";
 import { histogram, timeLabel, DAY } from "../../map/time";

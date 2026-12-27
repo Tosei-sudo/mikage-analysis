@@ -1,7 +1,7 @@
 // SPARQL: 名前の書き方、問いの読み方（形・読む表と列・述語が変数か）、表から RDF、Oxigraph で問う。
 import { Store } from "oxigraph";
 import { describe, expect, it } from "vitest";
-import { SC } from "../../src/core/schema.js";
+import { SC } from "../../src/core/schema";
 import type { Column } from "../../src/sql/engine";
 import type { Table } from "../../src/sql/esri-read";
 import { compact, localName, prologue, recordIri, recordOf } from "../../src/sparql/names";

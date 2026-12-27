@@ -1,5 +1,5 @@
 // 「かんたん集計」と、表どうしの結合の候補・例（MIKAGE の analysis.py の Builder・build_sql・suggest_join・examples と同じ決まり）。
-import { TABLES } from "../core/schema.js";
+import { TABLES, type TableSpec } from "../core/schema";
 import { AnalysisError } from "./engine";
 import type { Table } from "./esri-read";
 import { listText } from "./aoi";
@@ -40,8 +40,8 @@ const PLUGIN_RELATIONS: [End, End][] = [
 /** ネットワーク図の表の読み方（refs・edges）から、つなぐキー（カンマ区切りの複数は = で結べないので除く）。 */
 function graphRelations(): [End, End][] {
   const out: [End, End][] = [];
-  const byKind = new Map<string, any>();
-  for (const s of TABLES as any[]) if (s.kind && !byKind.has(s.kind)) byKind.set(s.kind, s);
+  const byKind = new Map<string, TableSpec>();
+  for (const s of TABLES) if (s.kind && !byKind.has(s.kind)) byKind.set(s.kind, s);
   const target = (kind: string, by?: string): End | null => {
     const s = byKind.get(kind);
     if (!s) return null;
@@ -49,14 +49,14 @@ function graphRelations(): [End, End][] {
     if (by === "path") return s.pathRole ? [s.t, s.pathRole] : null;
     return s.key ? [s.t, s.key] : null;
   };
-  for (const s of TABLES as any[]) {
+  for (const s of TABLES) {
     for (const r of s.refs || []) {
       if (r.list) continue;
       const to = target(r.kind, r.by);
       if (to) out.push([[s.t, r.role], to]);
     }
     for (const e of s.edges || []) {
-      for (const [kind, role] of [e.from, e.to].filter(Boolean)) {
+      for (const [kind, role] of [e.from, e.to].filter(Boolean) as [string, string][]) {
         const to = target(kind);
         if (to) out.push([[s.t, role], to]);
       }

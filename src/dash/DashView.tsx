@@ -30,7 +30,7 @@ import {
 import { isDark } from "../core/dark";
 import { LookContext, type LookNow } from "../core/look";
 import { currentView } from "@/ui/views";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { timeText } from "../core/zone";
 import { COLS, GAP_PX, HIDDEN_KINDS, KIND_LABEL, LINK_MODES, MIKAGE_PARTS, MIKAGE_VIEWS, OBS_KINDS, OBS_PARTS, PANEL_KINDS, REFRESH_MINUTES, ROW_PX, EMPTY_KINDS, STEPS, compact, docked, gridRows, rowPx, selectorParams, snap, spanPx, stackOf, type Edges, type LinkMode, type Panel } from "./model";
 import { type Answer, tables } from "../ui/sql/state";

@@ -10,7 +10,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Note, Notice } from "@/components/app";
 import { ReferenceButton } from "../ui/reference/ReferenceButton";
 import { sqlField } from "../ui/reference/open";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { cellText } from "../sql/csv";
 import * as sql from "../ui/sql/state";
 import { KIND_LABEL, RULE_OPS, type Panel, type RuleOp } from "./model";

@@ -15,9 +15,9 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import { limit, sentCap } from "../../core/limit";
-import { store } from "../../core/util.js";
+import { store } from "../../core/util";
 import { dayText, timeText } from "../../core/zone";
 import { titleOf } from "../../obs/title";
 import * as dr from "../drawn";

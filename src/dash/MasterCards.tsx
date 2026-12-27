@@ -6,7 +6,7 @@ import { IdCardIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@/components/ui/dropdown-menu";
 import { Note } from "@/components/app";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { tables } from "../ui/sql/state";
 import type { Answer } from "../ui/sql/state";
 import { MAX_DATA, type Panel } from "./model";

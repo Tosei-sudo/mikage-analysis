@@ -3,10 +3,10 @@
 // 読んだ答え（reads）と計算の結果まで同じかは e2e（tests/e2e/daily-material.test.ts）が模擬サーバーで見る。
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../src/core/data.js", () => ({ S: { cfg: null } })); // 画面を読まない（設定ファイルだけ使う）
+vi.mock("../../src/core/data", () => ({ S: { cfg: null } })); // 画面を読まない（設定ファイルだけ使う）
 
-import { parseConfig } from "../../src/core/config.js";
-import { S } from "../../src/core/data.js";
+import { parseConfig } from "../../src/core/config";
+import { S } from "../../src/core/data";
 import { MATERIAL_FILE, MATERIAL_KIND, MATERIAL_VERSION, type Material, SETTINGS_KEYS, catalogFor, imageCatalogs, materialSettings, materialText, outageJson, satelliteJson, stampOf, storeConfigs } from "../../src/daily/material";
 import { cloudsJson } from "../../src/daily/material-json";
 import { SatelliteNames } from "../../src/orbit/names";

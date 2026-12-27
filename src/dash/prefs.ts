@@ -1,6 +1,6 @@
 // ダッシュボードの一覧の好み（お気に入り・最近開いたもの・開いたときに出すもの）。このブラウザに残すのはダッシュボードの ID だけ。
 import { signal } from "@preact/signals-react";
-import { store } from "../core/util.js";
+import { store } from "../core/util";
 
 export const STORE_DASH = "mikage.analysis.dashboards";
 /** 最近開いたものを覚える数。 */

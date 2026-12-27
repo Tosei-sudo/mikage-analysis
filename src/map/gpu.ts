@@ -2,7 +2,7 @@
 // GPU のない PC・仮想デスクトップでは、ブラウザが WebGL を CPU で代わりに描く（Windows は WARP、ほかは SwiftShader など）。
 // それは Canvas より遅いので、GPU の名前を見て、本物のときだけ WebGL を使う。
 import { signal } from "@preact/signals-react";
-import { store } from "../core/util.js";
+import { store } from "../core/util";
 
 /** 地図の描き方の好み（このブラウザに残す）: auto は GPU があれば WebGL、canvas は使わない。 */
 export type DrawWay = "auto" | "canvas";

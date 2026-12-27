@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Store } from "oxigraph";
 import { beforeAll, describe, expect, it } from "vitest";
-import { TABLES } from "../../src/core/schema.js";
+import { TABLES } from "../../src/core/schema";
 import { bookOf, entryAt, entryOfError, search } from "../../src/reference/find";
 import { SPARQL } from "../../src/reference/sparql";
 import { type Results, resultKey } from "../../src/reference/types";

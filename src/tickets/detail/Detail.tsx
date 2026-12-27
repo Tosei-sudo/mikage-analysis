@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { CommitInput, Note, Notice } from "@/components/app";
 import { cn } from "@/lib/utils";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import { timeText } from "../../core/zone";
 import { copyText } from "../../export/save";
 import type { Change, Comment, Context, Row, TicketFile, TicketSet, Whole } from "../api";

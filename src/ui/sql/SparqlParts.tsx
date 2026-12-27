@@ -1,7 +1,7 @@
 // SPARQL の画面の部品: 左の種類・関係・例、「つながりで数える」、結果をネットワーク図に。
 import { useEffect, useMemo, useState } from "react";
-import { S, link, nodeOf, resolveStubs } from "../../core/data.js";
-import { KINDS, TABLES } from "../../core/schema.js";
+import { S, link, nodeOf, resolveStubs } from "../../core/data";
+import { KINDS, TABLES } from "../../core/schema";
 import type { Column } from "../../sql/engine";
 import type { Table } from "../../sql/esri-read";
 import { kindsIn, linkSparql, relationsIn, sparqlExamples, stepLabel, stepsFrom } from "../../sparql/examples";
@@ -13,7 +13,7 @@ import { BUILDER, BUILDER_ROW, ColumnList, ExampleButton, NavBox, NavHead, NavIt
 import { InlineField, Note } from "@/components/app";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 
-const specOf = (t: Table) => (TABLES as any[]).find((s) => s.t === t.kind);
+const specOf = (t: Table) => TABLES.find((s) => s.t === t.kind);
 const columnsFor = (t: Table): Column[] => st.columnsOf.value[t.name] ?? guessColumns(t);
 
 /** 左: 種類（▸ で属性）・行の表・関係・例。 */
@@ -21,7 +21,7 @@ export function SparqlNav({ insert }: { insert: (text: string) => void }) {
   const list = st.tables.value;
   const kinds = useMemo(() => kindsIn(list), [list]);
   const relations = useMemo(() => relationsIn(list), [list]);
-  const rows = list.filter((t) => specOf(t) && !specOf(t).kind);
+  const rows = list.filter((t) => specOf(t) && !specOf(t)!.kind);
   const examples = useMemo(() => sparqlExamples(list), [list]);
   const [open, setOpen] = useState<string | null>(null);
   const tablesOf = (k: string) => list.filter((t) => specOf(t)?.kind === k);
@@ -36,7 +36,7 @@ export function SparqlNav({ insert }: { insert: (text: string) => void }) {
         return (
           <NavItem key={k} name={`種類:${KIND_NAME[k]}`} title="SPARQL に入力" onName={() => insert(`種類:${KIND_NAME[k]}`)}
             open={open === k} onToggle={ts.length ? () => setOpen(open === k ? null : k) : undefined} toggleTitle="属性（列）"
-            sub={`${(KINDS as any)[k].label}${ts.length ? `（${ts.map((t) => t.name).join("・")}）` : "（表なし。参照する側の表から取得）"}・IRI は ${KIND_NAME[k]}:ID`}>
+            sub={`${KINDS[k].label}${ts.length ? `（${ts.map((t) => t.name).join("・")}）` : "（表なし。参照する側の表から取得）"}・IRI は ${KIND_NAME[k]}:ID`}>
             <ColumnList items={cols.map((c) => ({ name: `属性:${c.name}`, note: c.alias, onClick: () => insert(`属性:${c.name}`) }))} />
           </NavItem>
         );
@@ -44,7 +44,7 @@ export function SparqlNav({ insert }: { insert: (text: string) => void }) {
       {rows.length ? <NavHead>行の表（紐付け・履歴・詳細）</NavHead> : null}
       {rows.map((t) => (
         <NavItem key={t.name} name={`種類:${ROW_KIND_NAME[t.kind]}`} title="SPARQL に入力" onName={() => insert(`種類:${ROW_KIND_NAME[t.kind]}`)}
-          sub={`${t.name}・関係:元 で${specOf(t).detailOf ? "記録" : "紐付けの元"}${specOf(t).edges?.length ? "、関係:先 で相手" : ""}`} />
+          sub={`${t.name}・関係:元 で${specOf(t)!.detailOf ? "記録" : "紐付けの元"}${specOf(t)!.edges?.length ? "、関係:先 で相手" : ""}`} />
       ))}
       {relations.length ? <NavHead>関係</NavHead> : null}
       {relations.map((r) => (

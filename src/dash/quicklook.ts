@@ -7,7 +7,7 @@ import { defaultConditions } from "../feed/model";
 import type { LayerData } from "../map/build";
 import type { Thumb } from "../map/quicklook";
 import type { LayerSpec } from "../map/spec";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { quoteName } from "../sql/text";
 import { type CardRow, cardColumns, cardRows, catalogLabel, catalogOfText, imageData } from "./image-cards";
 import { catalogSources, catalogTables, useData } from "./mikage-views";

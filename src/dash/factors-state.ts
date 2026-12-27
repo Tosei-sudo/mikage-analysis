@@ -5,7 +5,7 @@
 import { signal } from "@preact/signals-react";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { dayText } from "../core/zone";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import type { Bin } from "../sql/bins";
 import { quoteName, referenced } from "../sql/text";
 import { guessColumns } from "../ui/sql/words";

@@ -2,9 +2,9 @@
 // 取り込みの更新: npm run sync-schema -- <QGIS_SKYWATCH のフォルダ>
 import { describe, expect, it } from "vitest";
 import SCHEMA from "../../src/schema/mikage-schema.json";
-import { ALL_SPECS, GROUPS, KINDS, SC, TABLES, rolesOf } from "../../src/core/schema.js";
-import { sourcesOf } from "../../src/core/sources.js";
-import { type Source, sqlTables } from "../../src/sql/tables";
+import { ALL_SPECS, GROUPS, KINDS, SC, TABLES, rolesOf, type TableSpec } from "../../src/core/schema";
+import { sourcesOf, type Problem } from "../../src/core/sources";
+import { sqlTables } from "../../src/sql/tables";
 
 type Spec = Record<string, unknown>;
 /** 値が役割の名前になっている項目。 */
@@ -25,7 +25,7 @@ function walk(v: unknown, roles: Set<string>, kinds: Set<string>) {
     else walk(x, roles, kinds);
   }
 }
-function used(spec: Spec) {
+function used(spec: TableSpec) {
   const roles = new Set<string>();
   const kinds = new Set<string>();
   walk({ ...spec, at: undefined, fieldsAt: undefined }, roles, kinds);
@@ -40,8 +40,8 @@ describe("MIKAGE の表の定義", () => {
   });
 
   it("図が読む表と役割がすべてある", () => {
-    for (const spec of TABLES as Spec[]) {
-      const t = spec.t as string;
+    for (const spec of TABLES) {
+      const t = spec.t;
       expect(tables[t], `${t} が mikage_schema.py にない`).toBeTruthy();
       const roles = rolesOf(tables[t].fields);
       const missing = [...used(spec).roles].filter((r) => !(r in roles)).sort();
@@ -50,17 +50,17 @@ describe("MIKAGE の表の定義", () => {
   });
 
   it("線と点の種類がすべて決まっている", () => {
-    const groups = new Set(GROUPS.map((g: { id: string }) => g.id));
-    for (const [k, v] of Object.entries(KINDS as Record<string, { group: string }>)) expect(groups.has(v.group), `${k} のまとまり`).toBe(true);
+    const groups = new Set(GROUPS.map((g) => g.id));
+    for (const [k, v] of Object.entries(KINDS)) expect(groups.has(v.group), `${k} のまとまり`).toBe(true);
     const all = new Set<string>();
-    for (const spec of TABLES as Spec[]) used(spec).kinds.forEach((k) => all.add(k));
+    for (const spec of TABLES) used(spec).kinds.forEach((k) => all.add(k));
     expect([...all].filter((k) => !(k in KINDS)).sort()).toEqual([]);
   });
 
   it("紐付けの表の種類の値がプラグインと同じ", () => {
     const types = (t: string) => {
-      const spec = (TABLES as Spec[]).find((s) => s.t === t) as { edges: { typed: { types: Record<string, string> } }[] };
-      return Object.keys(spec.edges[0].typed.types).sort();
+      const spec = TABLES.find((s) => s.t === t)!;
+      return Object.keys(spec.edges![0].typed!.types).sort();
     };
     for (const [t, values] of Object.entries(SCHEMA.itemTypes)) expect(types(t), t).toEqual([...values].sort());
   });
@@ -69,8 +69,8 @@ describe("MIKAGE の表の定義", () => {
     const S = "https://gis.example/server/rest/services/m/FeatureServer";
     const keys = ["projects", "options", "comments", "changes", "links", "watches", "works", "plans", "settings"];
     const cfg = { tickets: { url: `${S}/70`, ...Object.fromEntries(keys.map((k, i) => [k, `${S}/${80 + i}`])), feedbackProject: "TP-FEEDBACK" } };
-    const problems: unknown[] = [];
-    const srcs = new Map((ALL_SPECS as Spec[]).map((s) => [s.t as string, sourcesOf(cfg, s, problems) as Source[]]));
+    const problems: Problem[] = [];
+    const srcs = new Map(ALL_SPECS.map((s) => [s.t, sourcesOf(cfg, s, problems)]));
     expect(problems).toEqual([]);
     const out = sqlTables(srcs);
     expect(out.map((t) => t.name).sort()).toEqual(

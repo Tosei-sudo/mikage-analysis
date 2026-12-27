@@ -1,8 +1,8 @@
 // 作業データの操作（保存・開く・閉じる・最新にする）。表の一覧と SQL・SPARQL の読み方は store を見る。
-import { status } from "../../core/esri.js";
-import { el } from "../../core/util.js";
-import { modal } from "../../core/esri.js";
-import { S } from "../../core/data.js";
+import { status } from "../../core/esri";
+import { el } from "../../core/util";
+import { modal } from "../../core/esri";
+import { S } from "../../core/data";
 import * as cache from "../../sql/cache";
 import { browserClient } from "../../sql/client";
 import { AnalysisError } from "../../sql/engine";

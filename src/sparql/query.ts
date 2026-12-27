@@ -1,9 +1,6 @@
 // SPARQL の問いを読む: 形（SELECT・ASK・CONSTRUCT・DESCRIBE）、読み取りだけか、出てくる名前（種類:・関係:・属性:・記録）、
 // 述語が変数か（そのときは全部の表の全部の列を読む）。そこから、読む表と列を決める。
-import { KIND_HAS_TABLE, TABLES, TABLE_OF as SPECS } from "../core/schema.js";
-
-/** 表の読み方（core/schema.js。型は付いていない）。 */
-const TABLE_OF: Record<string, any> = SPECS;
+import { KIND_HAS_TABLE, TABLES, TABLE_OF } from "../core/schema";
 import { AnalysisError } from "../sql/engine";
 import type { Table } from "../sql/esri-read";
 import { BASE, KIND_OF_NAME, NS, REL_FROM, REL_TO, ROW_TABLE_OF_NAME, relationName, unLocal } from "./names";
@@ -176,7 +173,7 @@ export function variablePredicate(toks: Token[]): boolean {
 
 /** 問いに出てくる名前。 */
 export interface Names {
-  /** 記録の種類（core/schema.js の KINDS の名前）。 */
+  /** 記録の種類（core/schema.ts の KINDS の名前）。 */
   kinds: Set<string>;
   /** 行の表（TBL_… の基の名前）。 */
   rowTables: Set<string>;
@@ -239,7 +236,7 @@ function relationTables(): { fixed: Map<string, Set<string>>; dynamic: Set<strin
     if (!s) fixed.set(n, (s = new Set()));
     s.add(t);
   };
-  for (const s of TABLES as any[]) {
+  for (const s of TABLES) {
     for (const r of s.refs ?? []) add(r.label, s.t);
     if (s.pathRole) add("上位", s.t);
     for (const e of s.edges ?? []) { add(e.label, s.t); if (e.labelRole) dynamic.add(s.t); }
@@ -251,9 +248,9 @@ const REL = relationTables();
 
 /** 種類 → それを作る表（表のある種類はその表。対象物のように表のない種類は、指す側の表）。 */
 function kindTables(kind: string): string[] {
-  if (KIND_HAS_TABLE.has(kind)) return (TABLES as any[]).filter((s) => s.kind === kind).map((s) => s.t);
+  if (KIND_HAS_TABLE.has(kind)) return TABLES.filter((s) => s.kind === kind).map((s) => s.t);
   const out = new Set<string>();
-  for (const s of TABLES as any[]) {
+  for (const s of TABLES) {
     for (const r of s.refs ?? []) if (r.kind === kind) out.add(s.t);
     for (const e of s.edges ?? []) if (e.to?.[0] === kind || (e.typed && Object.values(e.typed.types).includes(kind))) out.add(s.t);
   }

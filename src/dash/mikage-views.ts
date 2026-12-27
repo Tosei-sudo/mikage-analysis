@@ -1,7 +1,7 @@
 // 「パネルを追加 ▸ MIKAGE」の見せ方の部品（衛星の状況・画像のカード・入力・表示）を今のダッシュボードに足す。
 // データは同じ問いのものがあれば使い、なければ足す。衛星の条件・データ「衛星」とは衛星の列でつなぐ（選んだ衛星で絞る）。
-import { status } from "../core/esri.js";
-import { S } from "../core/data.js";
+import { status } from "../core/esri";
+import { S } from "../core/data";
 import * as sql from "../ui/sql/state";
 import { panelId, type DataDef, type Panel } from "./model";
 import type { DataLink } from "./link";
@@ -56,7 +56,7 @@ export async function addSatelliteStatus(): Promise<void> {
 
 /** 設定ファイルの画像カタログ（URL・名前・設定ファイルのどこか）。 */
 export function catalogSources(): CatalogSource[] {
-  const srcs = (S.cfg as { srcs?: Map<string, { url: string; label: string; at?: string }[]> } | null)?.srcs?.get("TBL_IMAGE_CATALOG") ?? [];
+  const srcs = S.cfg?.srcs?.get("TBL_IMAGE_CATALOG") ?? [];
   return srcs.map((s) => ({ url: s.url, label: s.label, at: s.at }));
 }
 

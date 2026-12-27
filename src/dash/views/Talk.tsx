@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Note, Notice } from "@/components/app";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import { limit, sentCap } from "../../core/limit";
 import { mikage } from "../../core/mikage";
 import { cellText } from "../../sql/csv";

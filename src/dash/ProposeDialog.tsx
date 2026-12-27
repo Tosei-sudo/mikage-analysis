@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { Note, Notice } from "@/components/app";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { MAX_ASK, type ProposePart, type Settings, askParts, askSettings, asksSettings, prepare, settingRows } from "./propose";
 import { type AskLists, addProposed, editable, opens, readAsk } from "./propose-add";
 import { proposeOpen } from "./opens";

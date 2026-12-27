@@ -1,7 +1,7 @@
 // ダッシュボードの雲量の予報で共通のもの: 設定ファイルの予報・読んだ格子を覚える所と、SQL の関数 CLOUD_COVER の予報の読み方
 // （main.ts が 1 度読む）。設定ファイルを開き直したら忘れる。読めたら、読む前に計算したパネルを出し直す。
 import { effect } from "@preact/signals-react";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { mikage } from "../core/mikage";
 import { shown } from "../core/web-log";
 import { setSkySteps } from "../icons/sky";

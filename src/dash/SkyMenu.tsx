@@ -1,7 +1,7 @@
 // 「パネルを追加 ▸ MIKAGE ▸ 天気アイコン ▸ 表・地図」: 関心地域ごとの天気アイコン（SQL の CLOUD_COVER・CLOUD_ICON）を 1 押しで足す。
 import { CloudSunIcon, MapIcon, TableIcon } from "lucide-react";
 import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@/components/ui/dropdown-menu";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { tables } from "../ui/sql/state";
 import { useData } from "./mikage-views";
 import { MAX_DATA, panelId } from "./model";

@@ -15,9 +15,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Bar, Check, CommitInput, InlineField, Note, Notice } from "@/components/app";
-import { S } from "../../core/data.js";
-import { fit, refresh, select } from "../../graph/graph.js";
-import { status } from "../../core/esri.js";
+import { S } from "../../core/data";
+import { fit, refresh, select } from "../../graph/graph";
+import { status } from "../../core/esri";
 import { browserClient } from "../../sql/client";
 import type { Column } from "../../sql/engine";
 import { conditionProblem, esriColumns, Table } from "../../sql/esri-read";
@@ -366,7 +366,7 @@ function BuilderForm() {
 /** 選んだ行の値に合う、ネットワーク図に読んだ点。 */
 /** 選んだ行に合うネットワーク図の点（行の順）。点の ID（種類|キー）の値があればそれだけ、なければキーで合わせる。 */
 function nodesFor(rows: unknown[][]): string[] {
-  const nodes = S.nodes as Map<string, { id: string; key: string }>;
+  const nodes = S.nodes;
   const byKey = new Map<string, string[]>();
   for (const n of nodes.values()) byKey.set(String(n.key), [...(byKey.get(String(n.key)) ?? []), n.id]);
   const cells = rows.map((r) => r.filter((v) => v !== null && v !== undefined).map((v) => String(v).trim()).filter(Boolean));
@@ -381,7 +381,7 @@ function nodesFor(rows: unknown[][]): string[] {
  */
 function showInGraph(ids: string[]): number {
   const want = new Set(ids);
-  const graph = S as any;
+  const graph = S;
   for (const id of ids) {
     const n = S.nodes.get(id);
     if (!n) continue;
@@ -389,9 +389,9 @@ function showInGraph(ids: string[]): number {
     S.hiddenNodes.delete(id);
     S.hiddenKinds.delete(n.kind);
   }
-  for (const v of graph.view?.nodes ?? []) if (v.group && v.group.ids.some((id: string) => want.has(id))) S.openGroups.add(v.id);
+  for (const v of graph.view?.nodes ?? []) if (v.group && v.group.ids.some((id) => want.has(id))) S.openGroups.add(v.id);
   refresh(0.4);
-  const vids = [...new Set(ids.map((id) => (graph.view.byId.has(id) ? id : graph.view.nodes.find((v: any) => v.merged && v.merged.includes(id))?.id)).filter(Boolean))] as string[];
+  const vids = [...new Set(ids.map((id) => (graph.view!.byId.has(id) ? id : graph.view!.nodes.find((v) => v.merged && v.merged.includes(id))?.id)).filter(Boolean))] as string[];
   if (!vids.length) return 0;
   select(vids[0]);
   graph.autoFit = vids; // 配置が落ち着くまで、出した点に寄せ続ける

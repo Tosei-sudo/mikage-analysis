@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Note, Notice } from "@/components/app";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { limit, nameOver, overText, sentCap, tableOver } from "../core/limit";
 import { mikage } from "../core/mikage";
 import { nameKey } from "../sql/text";

@@ -10,7 +10,7 @@ import {
   CHOSEN_KINDS, clock, conditionsText, daysAgo, doneText, historyByDay, intervalText, joinWhen, lineRating, nextAt, ratingOf, ratingTone, splitWhen,
   timeText, undone, type Area, type AreaChoices, type Card, type ChosenKind, type Conditions, type Period, type Review,
 } from "./model";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { zoneName } from "../core/zone";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

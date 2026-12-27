@@ -1,11 +1,11 @@
 // SQL の画面の状態（signals）と、実行のながれ（読み込み計画 → 確認 → 読む → SQLite で実行）。
 import { batch, computed, effect, signal } from "@preact/signals-react";
-import { S, graphUsed } from "../../core/data.js";
+import { S, graphUsed } from "../../core/data";
 import { NONE, type Used, classificationOf, current, levelOf, rowLevelColumns, satelliteSaid, usedAll, usedOf } from "../../core/classification";
 import { type Limit, type Tally, clipped, limit as boardLimit, noteTallies, satelliteUsed, tallyOf, under } from "../../core/limit";
-import { KINDS } from "../../core/schema.js";
-import { modal } from "../../core/esri.js";
-import { el } from "../../core/util.js";
+import { KINDS } from "../../core/schema";
+import { modal } from "../../core/esri";
+import { el } from "../../core/util";
 import * as cache from "../../sql/cache";
 import { AnalysisError, Column, DEFAULT_TABLE_LIMIT, RESULT_LIMIT, Result, asOf, col } from "../../sql/engine";
 import { Table } from "../../sql/esri-read";
@@ -13,8 +13,7 @@ import { browserClient } from "../../sql/client";
 import { loadSqlite } from "../../sql/load";
 import { KeptQuery, LocalReader, PrepareOptions, Read, Reading, describe, prepareReads, readTables, requestEstimate, runOn } from "../../sql/plan";
 import { type Span, type Want, narrower, sparqlNarrower } from "../../sql/narrow";
-import { Source, sqlTables } from "../../sql/tables";
-import type { ExtraSource } from "../../sql/extra";
+import { sqlTables } from "../../sql/tables";
 import { fold, parameters, referenced, wantsShape } from "../../sql/text";
 import { dateNames } from "../../sql/dates";
 import { guessColumns } from "./words";
@@ -138,7 +137,7 @@ export const cancel = () => {
 
 /** 設定ファイルを開いたとき: 表の一覧を作り直す。 */
 export function configChanged(): void {
-  const cfg = S.cfg as { srcs: Map<string, Source[]>; extra?: ExtraSource[]; raw?: Record<string, unknown> } | null;
+  const cfg = S.cfg;
   tables.value = cfg ? sqlTables(cfg.srcs, cfg.extra) : work.value ? tablesOfWork(work.value) : [];
   current.value = cfg ? classificationOf(cfg.raw?.classification, []) : NONE;
   satelliteSaid.value = new Map();
@@ -177,11 +176,11 @@ function localReader(name: string): LocalReader {
     columns: spec.columns,
     level: () => levelOf(graphUsed()),
     read: () => {
-      const nodes = S.nodes as Map<string, any>;
-      const edges = S.edges as Map<string, any>;
-      const adj = S.adj as Map<string, Set<string>>;
+      const nodes = S.nodes;
+      const edges = S.edges;
+      const adj = S.adj;
       if (name === "RECORDS") {
-        const rows = [...nodes.values()].map((n) => [n.id, n.kind, (KINDS as any)[n.kind]?.label ?? n.kind, n.key, n.label || null, n.sub || null, adj.get(n.id)?.size ?? 0, S.shown.has(n.id) ? 1 : 0]);
+        const rows = [...nodes.values()].map((n) => [n.id, n.kind, KINDS[n.kind]?.label ?? n.kind, n.key, n.label || null, n.sub || null, adj.get(n.id)?.size ?? 0, S.shown.has(n.id) ? 1 : 0]);
         return { columns: spec.columns, rows };
       }
       const rows: unknown[][] = [];

@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import { written } from "../input-api";
 import {
   type QuotaList, type QuotaRow, type QuotaTeam, afterMove, barOf, capacityOf, dropWord, firstScenes, logTime, movableFrom, paceWord,

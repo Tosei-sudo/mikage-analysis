@@ -426,7 +426,7 @@ QGIS の「データ分析」と同じ書き方（SQLite の SQL。表は `TBL_�
 - 検索は名前・語・1 行の説明・言いかえから。入力欄で F1 を押すと、カーソルの所の語（なければ、囲んでいる関数）を開く。エラーの「直し方」は、その文に当てはまる項目へ。関数の候補にマウスを載せると 1 行の説明
 - 例は、空の入力欄には文ごと、書きかけの欄にはカーソルの位置に部分（式・条件）を入れる。「例に置き換え」は「置き換え前に戻す」で戻る。入れる先は最後に使った入力欄（欄の下に「挿入先」。本と違う言語の欄には入れない）。Ctrl+Z でも戻る
 - 本文は `src/reference/sql-*.ts`・`sparql-*.ts`（DOM なし。形は `types.ts`、検索と F1・エラーの引き当ては `find.ts`・`errors.ts`）、欄は `src/ui/reference/`。例の結果 `sql-results.json`・`sparql-results.json` は、単体テスト `tests/unit/reference.test.ts`・`reference-sparql.test.ts` が見本の表と記録（`reference-sample.ts`・`reference-sparql-sample.ts`）で例をすべて実行して比べる。例を足す・直すときは `UPDATE_REFERENCE=1 npx vitest run tests/unit/reference` で作り直し、差分を目で確かめる
-- **SQL の関数を足したら（`createFunction`）、リファレンスにも書く**。入力の候補（SQL は `src/ui/sql/words.ts` の `FUNCTIONS`・`KEYWORDS`、SPARQL は `src/sparql/words.ts`）とページの関数、記録の種類と関係の名前（`src/core/schema.js`）に説明がなければ、単体テストが落ちる
+- **SQL の関数を足したら（`createFunction`）、リファレンスにも書く**。入力の候補（SQL は `src/ui/sql/words.ts` の `FUNCTIONS`・`KEYWORDS`、SPARQL は `src/sparql/words.ts`）とページの関数、記録の種類と関係の名前（`src/core/schema.ts`）に説明がなければ、単体テストが落ちる
 - 問いの入力欄を足すときは、`{...sqlField("欄の名前", 言語)}`（`src/ui/reference/open.ts`。式だけの欄は 3 つ目に `"expr"`）を付け、下に `ReferenceButton` を置く
 - 右の欄（チュートリアルとリファレンス）の幅は `src/ui/side-room.ts` の `useSideRoom`（窓は残りの幅の真ん中に）。`data-keep-dialog` の中は、押しても Esc でも窓を閉じない
 
@@ -534,11 +534,11 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 
 | 場所 | 中身 |
 |---|---|
-| `src/core/` | 表の読み方（`schema.js`）、設定ファイル（`config.js`）、サインインと ArcGIS への問い合わせ（`esri.js`）、MIKAGE から開いたとき（`mikage.ts`）、読んだ記録（`data.js`）、機密区分（`classification.ts`、DOM なし）と監査ログ（保存・コピー `audit.ts`、エラーと操作 `web-log.ts`） |
-| `src/graph/` | ネットワーク図（Canvas の描画と操作 `graph.js`、力学の配置 `layout-core.ts`・ワーカー `layout-worker.ts`・`layout-ctl.ts`） |
+| `src/core/` | 表の読み方（`schema.ts`）、設定ファイル（`config.ts`）、サインインと ArcGIS への問い合わせ（`esri.ts`）、MIKAGE から開いたとき（`mikage.ts`）、読んだ記録（`data.ts`）、機密区分（`classification.ts`、DOM なし）と監査ログ（保存・コピー `audit.ts`、エラーと操作 `web-log.ts`） |
+| `src/graph/` | ネットワーク図（Canvas の描画と操作 `graph.ts`、力学の配置 `layout-core.ts`・ワーカー `layout-worker.ts`・`layout-ctl.ts`） |
 | `src/app/` | 画面の外枠（上の欄・画面の切り替え・知らせ。`App.tsx`） |
 | `src/components/` | 画面の部品。`ui/` は shadcn/ui の部品（写したもの）、`app.tsx` はこのツールでよく使う組み合わせ（欄・ラベルと入力の行・説明・知らせ・チェックボックス・入れ終えたときに渡す入力）、`icon.tsx` は記号 |
-| `src/ui/` | 画面。`src/ui/graph/` はネットワーク図の画面（`GraphView.tsx`・状態 `state.ts`。`ui.js` は動き）、`src/ui/sql/` は SQL・地図の画面と作業データ・分析ノートの欄（共通の小さな部品とグラフの見た目は `parts.tsx`）、`src/ui/map/` はその画面の地図・レイヤーと分析の欄（OpenLayers）、`src/ui/aoi/` は AOI を選ぶ欄と地図で描く窓、`src/ui/reference/` はリファレンスの右の欄 |
+| `src/ui/` | 画面。`src/ui/graph/` はネットワーク図の画面（`GraphView.tsx`・状態 `state.ts`。`ui.ts` は動き）、`src/ui/sql/` は SQL・地図の画面と作業データ・分析ノートの欄（共通の小さな部品とグラフの見た目は `parts.tsx`）、`src/ui/map/` はその画面の地図・レイヤーと分析の欄（OpenLayers）、`src/ui/aoi/` は AOI を選ぶ欄と地図で描く窓、`src/ui/reference/` はリファレンスの右の欄 |
 | `src/sql/` | SQL: SQLite の実行と守り（`engine.ts`）、読み込み計画（`plan.ts`。SQL を SELECT の木に読み解く `tree.ts`・条件の式 `condition.ts`。MIKAGE の `analysis_plan.py` と同じ考え方）、ArcGIS から表を読む（`esri-read.ts`）、覚えた答え（`cache.ts`）、画像カタログを読む範囲（`narrow.ts`）、簡易集計（`builder.ts`）、「組み立て」の図 → SQL（`flow.ts`・`flow-base.ts`・`flow-parts.ts`・`flow-probe.ts`、DOM なし）、CSV（`csv.ts`）、形の関数 ST_INTERSECTS など（`geo.ts`、DOM なし。SQLite からの受け取りは `shape-args.ts`）、AOI の関数 IN_AOI と読む範囲（`aoi.ts`、DOM なし）、形のまわりを囲む四角（`cover.ts`、DOM なし） |
 | `src/orbit/` | 衛星の位置: TLE → SGP4 で真下の点・高度・地上軌跡（`sat.ts`、satellite.js。SQL の `SAT_` の関数が使う。DOM なし）、雲量の予報（`weather.ts` 予報サービス・`gfs.ts` NOAA の GFS（GRIB2 をほどく）・`cloud-grid.ts` 点の格子と色・`cloud-point.ts` SQL の `CLOUD_COVER`）、日照域（`daylight.ts` 太陽高度の塗り・線と SQL の `SUN_ELEVATION`）、撮った画像が登録されるまでの見込み（`stations.ts` 地上局・処理の工程の表、`delivery.ts` 1 回の見込み、`delivery-trial.ts` 部品「入手時間の試算」。MIKAGE の `core/plan/` の同じ名前のファイルを移したもの。`tests/compare/plan-compare.test.ts` が MIKAGE と比べる） |
 | `src/sparql/` | SPARQL: 名前と IRI（`names.ts`）、表の行を RDF に（`rdf.ts`）、問いの名前から読む表と列を決める（`query.ts`・`plan.ts`）、Oxigraph のワーカー（`worker.ts`・`engine.ts`、答えの形は `terms.ts`）、結果の表と Turtle（`results.ts`）、書き間違いの場所と理由（`trouble.ts`）、キーワードと関数（`words.ts`）、例とつながりで数える（`examples.ts`） |
@@ -564,7 +564,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 - React 19 と shadcn/ui（Radix UI・Tailwind CSS v4）。状態は `@preact/signals-react` の signal（Babel の変換で、読んだ部品だけが描き直る）
 - 新しい画面は `src/components/ui` の部品と `src/components/app.tsx` の組み合わせを並べて作る。見た目を 1 から決めない（CSS のファイルを足さない。色は `src/styles.css` の名前: `primary`・`muted-foreground`・`border`・`destructive`・`warning`・`success`・グラフの 8 色 `--s1`〜`--s8`）
 - shadcn/ui の部品を足すとき: `npx shadcn add <名前>`（`components.json`）。つながらないときは shadcn/ui の GitHub の `apps/v4/registry/new-york-v4/ui/<名前>.tsx` を `src/components/ui/` に写し、`@/registry/new-york-v4/ui/` を `@/components/ui/` に直す。ボタン・入力の高さは詰めてある（ふつう h-8、小さい h-7）
-- `core/esri.js` の `modal()` のダイアログは、`el()` で作る素の `<dialog class="modal">`。見た目は `src/styles.css` の `dialog.modal`
+- `core/esri.ts` の `modal()` のダイアログは、`el()` で作る素の `<dialog class="modal">`。見た目は `src/styles.css` の `dialog.modal`
 - Tailwind の `truncate` は書かない（読むだけのテストが「truncate」の文字を探す）。`overflow-hidden text-ellipsis whitespace-nowrap` と書く。ECharts の軸の文字も `overflow: "truncate"` ではなく formatter で切る（`chart-model.ts` の `clip`）
 - グラフは ECharts（Canvas）。押す・範囲・凡例の動きは `Chart.tsx`、テストは `window.__analysis.chart.markAt(要素, 系列 id, 番号)` で印の位置を読んで押す（`tests/e2e/chart.ts`）
 - テストが探す印のクラス（`sqlBar`・`resBar`・`builder`・`mlayer`・`layerEdit`・`anForm`・`card` など）と id は消さない
@@ -586,4 +586,4 @@ MIKAGE の画面の決まり（言い切り・用語の統一・締め直し、Q
 - 失敗と空の表示のあとに、次にすることを書く（「図が空。先にデータを取得」）
 - 確認の窓は問いにせず言い切り、ボタンは動作の名前（［取消］［実行］）
 
-`src/core`・`src/graph`・`src/ui` の `.js` は `tools/data_network.html`（QGIS_SKYWATCH PR #464）から移したままのもので、型を付けていない（`@ts-nocheck`）。新しく書くところは TypeScript にする。
+ソースはすべて TypeScript。設定ファイルと表の読み先の型は `src/core/config.ts` の `Config` と `src/core/sources.ts` の `Source`、表の読み方は `src/core/schema.ts` の `TableSpec`、ネットワーク図の点・線・状態は `src/core/data.ts` の `GraphNode`・`GraphEdge`・`GraphState`。

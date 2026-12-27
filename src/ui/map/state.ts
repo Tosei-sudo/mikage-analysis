@@ -1,8 +1,8 @@
 // 地図の状態: 層（結果の行 + 決め方）・背景地図・時間の帯。
 import { batch, effect, signal, untracked } from "@preact/signals-react";
-import { S } from "../../core/data.js";
-import { status } from "../../core/esri.js";
-import { store } from "../../core/util.js";
+import { S } from "../../core/data";
+import { status } from "../../core/esri";
+import { store } from "../../core/util";
 import { type Followed, FOLLOW_NAME, autoLayer, carrySpec, missingColumns, named, type LayerSpec } from "../../map/spec";
 import { titleOf } from "../../history/model";
 import type { AreaShapes, LayerData } from "../../map/build";
@@ -51,13 +51,13 @@ let baseChosen = false;
 
 /** 設定ファイルの背景地図の一覧。 */
 export function baseMaps(): BaseMap[] {
-  const raw = (S.cfg as { raw?: Record<string, unknown> } | null)?.raw;
+  const raw = S.cfg?.raw;
   return baseMapsOf(raw).list;
 }
 
 /** 背景地図のはじめ: 前に選んだもの（表示の好み）、なければ設定ファイルの defaultBaseMap。 */
 export function initialBaseMap(): string {
-  const raw = (S.cfg as { raw?: Record<string, unknown> } | null)?.raw;
+  const raw = S.cfg?.raw;
   const { list, initial } = baseMapsOf(raw);
   const kept = store.get(STORE_BASEMAP);
   if (kept !== null && (kept === "" || list.some((b) => b.id === kept))) return kept;

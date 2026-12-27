@@ -3,7 +3,7 @@
 import { computed, signal } from "@preact/signals-react";
 import SCHEMA from "../schema/mikage-schema.json";
 import { usedTables } from "../core/classification";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { fileStamp, saveCsv } from "../export/save";
 import { browserClient } from "../sql/client";
 import { csvText } from "../sql/csv";

@@ -2,7 +2,7 @@
 // 残すのは MIKAGE（窓口 mikage/history、この PC のプロファイルの query_history.sqlite）。ブラウザには残さない（問いには地名や ID など
 // 業務の値が入るため）。MIKAGE から開いていないとき・古い MIKAGE では、ページを閉じるまで。QGIS を閉じている間のものは、つなぎ直したら送る。
 import { effect, signal } from "@preact/signals-react";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import { returned } from "../../core/link";
 import { MIKAGE_GONE, mikage, windowJson } from "../../core/mikage";
 import { type HistoryItem, type Place, type Query, type Run, added, keyOf } from "../../history/model";

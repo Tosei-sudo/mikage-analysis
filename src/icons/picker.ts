@@ -1,9 +1,9 @@
 // アイコンを選ぶ画面: 形・色・同梱の絵・自分の画像。ネットワーク図の種類の一覧と、アイコンのファイルの書き出し・読み込み。
-import { GROUPS, KINDS as KIND_TABLE, KIND_ORDER } from "../core/schema.js";
-import { el } from "../core/util.js";
-import { modal, status } from "../core/esri.js";
+import { GROUPS, KINDS, KIND_ORDER } from "../core/schema";
+import { el } from "../core/util";
+import { modal, status } from "../core/esri";
 import { saveText, fileStamp } from "../export/save";
-import { GLYPHS, SHAPES, iconElement, readImageFile, type IconSpec, type Shape } from "./icons";
+import { GLYPHS, SHAPES, iconElement, readImageFile, type IconSpec } from "./icons";
 import { iconFileText, kindIcon, kindIcons, readIconFile, rememberValueIcons, setKindIcon, setKindIcons, valueSource } from "./prefs";
 
 /** 元のアイコンとの違いだけ（同じなら undefined）。画像を選んだら、形と絵は残さない。baseColor は元の色。 */
@@ -105,8 +105,6 @@ export function pickIcon(o: PickOptions): Promise<IconSpec | "reset" | null> {
 }
 
 // ---- ネットワーク図の種類 ------------------------------------------------------------------------
-
-const KINDS = KIND_TABLE as Record<string, { label: string; group: string; shape: Shape }>;
 
 /** 種類の元のアイコン（形は種類）。 */
 export const kindBase = (kind: string): IconSpec => ({ shape: KINDS[kind].shape });

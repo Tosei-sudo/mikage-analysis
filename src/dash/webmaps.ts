@@ -1,8 +1,8 @@
 // Web マップを読んで、中のフィーチャレイヤーを SQL の表にする（dash/webmap.ts の読み方で）。読み方は表と同じ esri():
 // MIKAGE から開いたときは mikage/token で道を聞いてこのページから ArcGIS へ直接（MIKAGE は Web マップの JSON を 1 度読んで、
 // 名前の出るレイヤーだけを通す）。直接読めないときだけ MIKAGE 経由。読むのはアイテムの情報と JSON、レイヤーの情報と query だけ。
-import { S } from "../core/data.js";
-import { esri } from "../core/esri.js";
+import { S } from "../core/data";
+import { esri } from "../core/esri";
 import { tables } from "../ui/sql/state";
 import { uniqueName } from "../sql/tables";
 import type { Table } from "../sql/esri-read";
@@ -14,7 +14,7 @@ const read = new Map<string, Promise<{ title: string; layers: WebMapLayer[] }>>(
 const done = new Map<string, string[]>();
 
 /** 設定ファイルのポータル（ID だけの入力に）。 */
-export const portals = (): string[] => configPortals((S.cfg as { raw?: unknown } | null)?.raw);
+export const portals = (): string[] => configPortals(S.cfg?.raw);
 
 /** 読んだ Web マップを読み直す（起動し直した MIKAGE は、Web マップを 1 度読むまで、その中のレイヤーを通さない）。 */
 export async function rereadWebMaps(): Promise<void> {

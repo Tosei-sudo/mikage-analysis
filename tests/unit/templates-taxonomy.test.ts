@@ -2,7 +2,7 @@
 // 似た名前の決まり（SQL の NAME_SIMILAR）と、使用者の表（TBL_USERS）をページが読むこと。
 import { beforeAll, describe, expect, it } from "vitest";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
-import { ALL_SPECS } from "../../src/core/schema.js";
+import { ALL_SPECS } from "../../src/core/schema";
 import { type Made, Resolver, type TableInfo } from "../../src/dash/templates";
 import { TAXONOMY_TEMPLATES } from "../../src/dash/templates-taxonomy";
 import { Database, col, setSqlite } from "../../src/sql/engine";

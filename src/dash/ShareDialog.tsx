@@ -11,7 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/compon
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { initialOf } from "./comments";
 import * as masters from "./masters";
 import type { DashItem } from "./model";

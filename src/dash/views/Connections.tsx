@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Note } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { esri } from "../../core/esri.js";
+import { esri } from "../../core/esri";
 import { limit, tableOver } from "../../core/limit";
 import { valueText } from "../../core/zone";
 import * as sql from "../../ui/sql/state";

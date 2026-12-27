@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { Note } from "@/components/app";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Answer } from "../ui/sql/state";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { timeText } from "../core/zone";
 import type { Panel } from "./model";
 import {

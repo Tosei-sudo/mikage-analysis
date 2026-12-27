@@ -2,8 +2,8 @@
 // 表 TBL_DASHBOARD を読み書きする（このツールは ArcGIS へ query しか送らない）。
 // 設定ファイルを開いて使うときは、共有のダッシュボードを query で読んで見るだけ。
 import { MIKAGE_GONE, canShowOnMap, refusals, servedByMikage } from "../core/mikage";
-import { esri } from "../core/esri.js";
-import { S } from "../core/data.js";
+import { esri } from "../core/esri";
+import { S } from "../core/data";
 import { type DashItem, type Layout, parseLayout } from "./model";
 import { type Comment, type NewComment, viewStateFrom } from "./comments";
 import type { Board } from "./impact";
@@ -80,7 +80,7 @@ const METRIC_FIELDS = {
 };
 
 function fileSource<F extends Record<string, string>>(setting: string, names: F): { url: string; fields: F } | null {
-  const raw = (S.cfg as { raw?: Record<string, unknown> } | null)?.raw?.[setting];
+  const raw = S.cfg?.raw?.[setting];
   const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
   const url = typeof raw === "string" ? raw : isObj(raw) && typeof raw.url === "string" ? raw.url : "";
   if (!/^https?:\/\/.+\/(FeatureServer|MapServer)\/\d+\/?$/i.test(url.split("?")[0])) return null;

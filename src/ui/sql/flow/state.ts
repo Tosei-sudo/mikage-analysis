@@ -1,6 +1,6 @@
 // SQL の「組み立て」の状態（図・選んだ部品・途中の件数）。できた SQL は sql/state.ts の flowSql へ（実行・読み込み計画・履歴はいつもの SQL と同じ）。
 import { batch, computed, effect, signal } from "@preact/signals-react";
-import { status } from "../../../core/esri.js";
+import { status } from "../../../core/esri";
 import { AnalysisError } from "../../../sql/engine";
 import { suggestJoin } from "../../../sql/builder";
 import { esriColumns, shapeColumn } from "../../../sql/esri-read";
