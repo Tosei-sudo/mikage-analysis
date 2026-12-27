@@ -375,7 +375,7 @@ function sampleRows(f: TicketsFake): void {
       errorCode: "", sameCount: 0, custom: {}, activityAt: now - (150 - no) * HOUR, revision: 1, unread: false, watching: false, blocked: false, blockedBy: [], ...more,
     };
     f.rows.set(id, r);
-    f.one(id).watchers.push(r.reporter, ...(assignee ? [assignee] : []), ...(r.watching ? [f.user] : []));
+    f.one(id).watchers.push(...new Set([r.reporter, ...(assignee ? [assignee] : []), ...(r.watching ? [f.user] : [])]));
     f.one(id).changes.push({ id: f.id("TH-"), action: "CREATE", actor: r.reporter, at: reportedAt, note: "", changes: [] });
     return r;
   };

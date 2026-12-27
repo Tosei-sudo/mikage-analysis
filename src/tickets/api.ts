@@ -1,6 +1,7 @@
 // チケット管理の窓口（MIKAGE の入力の窓口の tickets/…、QGIS_SKYWATCH の mikage/core/dash_inputs/tickets.py）の型と頼み。
 // 取り決めは QGIS_SKYWATCH の docs/features/tickets.md。書くのは MIKAGE だけで、答えはブラウザに残さない。
 // 時刻はすべてエポックのミリ秒。開始はその日の 0:00:00、期限・終わりはその日の 23:59:59（model.ts の dayStart・dayEnd）。
+import { status } from "../core/esri.js";
 import { newDashId } from "../dash/api";
 import { inputAsk } from "../dash/input-api";
 
@@ -123,11 +124,15 @@ export interface Report {
 export interface Found { hits: Hit[]; rows: Row[] }
 
 /** 新しい行の ID（newId）の頭。答えが届かず頼み直すときは、同じ ID で頼む（2 つにならないように）。 */
-export const HEAD = { ticket: "TK-", project: "TP-", comment: "TC-", link: "TL-", work: "TW-", plan: "TN-", setting: "TG-" } as const;
+export const HEAD = { ticket: "TK-", project: "TP-", comment: "TC-", link: "TL-", work: "TT-", plan: "TN-", setting: "TS-", option: "TO-" } as const;
 export const newId = (of: keyof typeof HEAD): string => newDashId(HEAD[of]);
 
-/** 窓口への頼み（body なしは GET、ありは POST）。断られたら MIKAGE の理由の Error。書いた表（wrote）を読むデータ・パネルは読み直す。 */
-export const call = <T>(path: string, body?: unknown): Promise<T> => inputAsk<T>(`tickets/${path}`, body);
+/** 窓口への頼み（body なしは GET、ありは POST）。断られたら MIKAGE の理由の Error。書いた表（wrote）を読むデータ・パネルは読み直す。伝えること（note）はそのまま出す。 */
+export async function call<T>(path: string, body?: unknown): Promise<T> {
+  const v = await inputAsk<T & { note?: string }>(`tickets/${path}`, body);
+  if (body !== undefined && typeof v?.note === "string" && v.note) status(v.note, "warn");
+  return v;
+}
 
 /** GET の道（空の値は付けない）。 */
 export function ask(path: string, params: Record<string, string | number | null | undefined>): string {

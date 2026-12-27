@@ -21,6 +21,7 @@ export const ACTIONS = {
   "web-note": "分析ノート",
   "web-flow": "SQL の組み立ての図",
   "web-log": "ログ分析",
+  "web-tickets": "チケット",
   "web-text": "文（引き継ぎメモ・値・リンクなど）",
   "web-etl": "空間 ETL の組み立て",
   "web-icons": "アイコンの設定",

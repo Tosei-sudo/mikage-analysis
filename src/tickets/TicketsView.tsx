@@ -12,7 +12,8 @@ import { BoardView } from "./board/BoardView";
 import { ListView } from "./list/ListView";
 import { numberOf } from "./model";
 import { Picker } from "./parts";
-import { ConflictDialog } from "./ConflictDialog";
+import { AskDialog, ConflictDialog } from "./ConflictDialog";
+import { Detail } from "./detail/Detail";
 import { NewTicketDialog } from "./NewTicket";
 import * as st from "./state";
 
@@ -33,7 +34,7 @@ export function TicketsView() {
   if (!home) {
     return problem ? (
       <div className="m-auto flex max-w-lg flex-col items-center gap-3 p-4">
-        <Notice tone="bad">チケットの取得に失敗: {problem}</Notice>
+        <Notice tone="bad">{problem}</Notice>
         <Button variant="outline" onClick={() => void st.open()}>もう一度</Button>
       </div>
     ) : <div className="m-auto p-4"><Spinner /></div>;
@@ -41,9 +42,13 @@ export function TicketsView() {
   return (
     <div id="ticketsRoot" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <TopBar />
-      <Body />
+      <div className="flex min-h-0 min-w-0 flex-1">
+        <Body />
+        {st.opened.value && st.screen.value !== "settings" ? <aside aria-label="詳細" className="w-[clamp(24rem,34vw,38rem)] shrink-0 border-l bg-background"><Detail /></aside> : null}
+      </div>
       <NewTicketDialog />
       <ConflictDialog />
+      <AskDialog />
     </div>
   );
 }

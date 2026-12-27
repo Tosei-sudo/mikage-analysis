@@ -52,6 +52,9 @@ export function spanWord(ms: number): string {
   return `${Math.floor(h / 24)} 日`;
 }
 
+/** 英数字で終わる名前の後ろに、空白を 1 つ（「root が」「A の」）。 */
+export const spaced = (name: string): string => (/[\w)]$/.test(name) ? `${name} ` : name);
+
 /** 今週の始め（月曜の 0:00）。 */
 export function weekStart(now: number): number {
   const day = dayStart(now);
@@ -84,7 +87,7 @@ export function targetOf(r: Row, now: number): Target {
     const late = at !== null && r.closedAt > at;
     return { text: `${shortDay(r.closedAt, now)} 完了${late ? "（超過）" : ""}`, tone: late ? "warn" : "muted", at: r.closedAt, title: at === null ? "" : `${what}: ${shortTime(at, now)}` };
   }
-  if (r.due !== null && r.due < now) return { text: `${spanWord(now - r.due)}超過`, tone: "bad", at: r.due, title: `期限: ${shortDay(r.due, now)}` };
+  if (r.due !== null && r.due < now) return { text: `${Math.round((dayStart(now) - dayStart(r.due)) / DAY)} 日超過`, tone: "bad", at: r.due, title: `期限: ${shortDay(r.due, now)}` };
   if (r.pausedAt !== null && r.due === null) return { text: "停止中", tone: "muted", at: null, title: "目標の時間を止めている状態" };
   if (r.respondedAt === null && r.responseDue !== null && r.pausedAt === null) {
     const d = r.responseDue;
@@ -283,17 +286,20 @@ export function mergeRows(now: ReadonlyMap<string, Row>, rows: Iterable<Row>, go
 export const optionsOf = (home: Home | null, project: string, type: Option["type"], all = false): Option[] =>
   (home?.options ?? []).filter((o) => o.type === type && (!project || o.project === project) && (all || o.active)).sort((a, b) => a.order - b.order);
 
-/** 本文の @ユーザー名 を分ける（人の表にある名前だけ）。 */
-export function mentionParts(body: string, known: (user: string) => boolean): { text: string; user: string }[] {
+/** 本文の @人 を分ける（MIKAGE と同じ決まり: ユーザー名か名前の、当たるうちのいちばん長いもの。「@鈴木さん」も当たる）。names は [文字, ユーザー名]。 */
+export function mentionParts(body: string, names: [string, string][]): { text: string; user: string }[] {
+  const list = names.filter(([n]) => n).map(([n, user]) => [n.toLowerCase(), user] as const).sort((a, b) => b[0].length - a[0].length);
   const out: { text: string; user: string }[] = [];
   let at = 0;
-  for (const m of body.matchAll(/@([\w.\\-]+(?:@[\w.-]+\w)?)/g)) {
-    let user = m[1];
-    while (user && !known(user)) user = /[.\\-]$/.test(user) ? user.slice(0, -1) : "";
-    if (!user) continue;
+  for (const m of body.matchAll(/[@＠]/g)) {
+    if (m.index < at) continue;
+    const rest = body.slice(m.index + 1, m.index + 101).toLowerCase();
+    const hit = list.find(([n]) => rest.startsWith(n));
+    if (!hit) continue;
+    const end = m.index + 1 + hit[0].length;
     if (m.index > at) out.push({ text: body.slice(at, m.index), user: "" });
-    out.push({ text: `@${user}`, user });
-    at = m.index + 1 + user.length;
+    out.push({ text: body.slice(m.index, end), user: hit[1] });
+    at = end;
   }
   if (at < body.length) out.push({ text: body.slice(at), user: "" });
   return out;

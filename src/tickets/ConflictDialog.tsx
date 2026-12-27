@@ -1,4 +1,4 @@
-// 同時に直したとき: 同じ項目がぶつかったら、相手の値を見せて、どちらを残すかを選ぶ。
+// 窓: 同時に直したとき（同じ項目がぶつかったら、相手の値を見せて、どちらを残すかを選ぶ）と、確かめる窓（st.sure）。
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { shortTime } from "./model";
@@ -29,6 +29,25 @@ export function ConflictDialog() {
         <DialogFooter>
           <Button variant="outline" onClick={() => c.answer(false)}>相手の値を残す</Button>
           <Button onClick={() => c.answer(true)}>自分の値で上書き</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function AskDialog() {
+  const a = st.asking.value;
+  if (!a) return null;
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) a.answer(false); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{a.title}</DialogTitle>
+          <DialogDescription>{a.text}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => a.answer(false)}>キャンセル</Button>
+          <Button variant={a.bad ? "destructive" : "default"} onClick={() => a.answer(true)}>{a.go}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

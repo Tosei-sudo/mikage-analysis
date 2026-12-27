@@ -51,8 +51,15 @@ export function keepPrefs(): void {
   store.set(STORE, JSON.stringify(v));
 }
 
-/** 設定の画面で保存していない変更があるか（あれば、離れる前に確かめる。project/ の画面が入れる）。 */
+/** 画面・プロジェクト・設定のタブを変える前に確かめる（false なら変えない）。 */
 export const leaving = { ask: async (): Promise<boolean> => true };
+/** 確かめを重ねる（保存していない変更があれば聞く）。答えで元に戻す。 */
+export function guard(f: () => Promise<boolean>): () => void {
+  const before = leaving.ask;
+  const mine = async () => (await f()) && before();
+  leaving.ask = mine;
+  return () => { if (leaving.ask === mine) leaving.ask = before; };
+}
 
 export async function show(next: Screen, p: string = project.peek()): Promise<void> {
   if ((next !== screen.peek() || p !== project.peek()) && !(await leaving.ask())) return;
@@ -100,7 +107,8 @@ export const optionOf = (id: string): Option | undefined => index.value.options.
 export const planOf = (id: string): api.Plan | undefined => index.value.plans.get(id);
 /** 人の名前（利用者の表になければユーザー名）。 */
 export const nameOf = (user: string): string => index.value.people.get(user) || user;
-export const isPerson = (user: string): boolean => index.value.people.has(user);
+/** @ で知らせるときの名前（ユーザー名と名前）→ ユーザー名。 */
+export const callNames = computed<[string, string][]>(() => people.value.flatMap((p): [string, string][] => [[p.user, p.user], [p.name, p.user]]));
 export const people = computed<Person[]>(() => home.value?.people ?? []);
 export const me = (): string => home.value?.user ?? "";
 export const eye = computed<m.Eye>(() => ({ user: home.value?.user ?? "", now: now.value }));
@@ -124,17 +132,33 @@ export const inProject = computed<Row[]>(() => (project.value ? rows.value.filte
 export const found = signal<{ q: string; hits: ReadonlyMap<string, api.Hit>; extra: Row[] }>({ q: "", hits: new Map(), extra: [] });
 export const finding = signal(false);
 
-/** 絞り込んで並べたチケット（一覧・かんばん・CSV）。検索しているときは完了も含めて探す（状態の条件が「未完了」だけのとき）。 */
-export const shown = computed<Row[]>(() => {
+function select(f: m.Filter): Row[] {
   const words = m.wordsOf(query.value);
-  const f = filter.value;
   const e = eye.value;
   const hit = found.value.q === query.value.trim() ? found.value : null;
   const p = project.value;
   const base = words.length && hit ? [...inProject.value, ...hit.extra.filter((r) => (!p || r.project === p) && !rowMap.value.has(r.id))] : inProject.value;
-  const use = words.length && m.sameFilter(f, m.OPEN_ONLY) ? {} : f;
-  return m.sortRows(base.filter((r) => m.passes(r, use, e) && (m.matches(r, words) || Boolean(hit?.hits.has(r.id)))), sort.value, names);
+  return base.filter((r) => m.passes(r, f, e) && (m.matches(r, words) || Boolean(hit?.hits.has(r.id))));
+}
+/** 絞り込んで並べたチケット（一覧・CSV）。検索しているときは完了も含めて探す（状態の条件が「未完了」だけのとき）。 */
+export const shown = computed<Row[]>(() => m.sortRows(select(query.value.trim() && m.sameFilter(filter.value, m.OPEN_ONLY) ? {} : filter.value), sort.value, names));
+/** かんばんで、状態では絞らないか（状態の条件が「未完了」だけのとき。完了の列にも出すため）。 */
+export const boardAll = computed(() => { const s = filter.value.state; return !s?.length || (s.length === 1 && s[0] === "@open"); });
+/** かんばんに出すチケット。 */
+export const onBoard = computed<Row[]>(() => {
+  const { state: _state, ...rest } = filter.value;
+  return select(boardAll.value ? rest : filter.value);
 });
+
+// ---- 確かめる窓 ------------------------------------------------------------------------------------------------
+
+export const asking = signal<{ title: string; text: string; go: string; bad: boolean; answer: (v: boolean) => void } | null>(null);
+/** 確かめる（go のボタンで true）。 */
+export async function sure(title: string, text: string, go: string, bad = false): Promise<boolean> {
+  const v = await new Promise<boolean>((answer) => { asking.value = { title, text, go, bad, answer }; });
+  asking.value = null;
+  return v;
+}
 
 // ---- 読み取り ------------------------------------------------------------------------------------------------
 
@@ -452,24 +476,44 @@ export async function setWatch(id: string, on: boolean): Promise<void> {
 
 // ---- 新しいチケット ----------------------------------------------------------------------------------------------
 
-export interface Draft { newId: string; project: string; set: TicketSet; template: string }
+export interface Draft { newId: string; project: string; set: TicketSet; template: string; files: File[] }
 /** 登録の窓（null は閉じている）。 */
 export const creating = signal<Draft | null>(null);
+/** 書きかけで閉じた登録の窓（次に「新規チケット」を押したら、その続き。ページを閉じるまで）。 */
+let kept: Draft | null = null;
+/** 今の登録の窓が、書きかけの続きか。 */
+export const resumed = signal(false);
 /** チケットを作れるプロジェクト。 */
 export const makeable = computed<Project[]>(() => projects.value.filter((p) => p.can.create));
+
+const filled = (d: Draft): boolean => Boolean(d.set.title?.trim() || d.set.body?.trim() || d.files.length);
 
 /** 登録の窓を開く（初期値つき。project がなければ選んでいるもの、なければ前に作った所か 1 つ目）。 */
 export function newTicket(start: { project?: string; set?: TicketSet; template?: string } = {}): void {
   const can = makeable.peek();
+  if (kept && !start.project && !start.set && !start.template) {
+    resumed.value = true;
+    creating.value = kept;
+    return;
+  }
   const p = [start.project, project.peek(), lastMade].find((id) => id && can.some((x) => x.id === id)) ?? can[0]?.id ?? "";
-  creating.value = { newId: api.newId("ticket"), project: p, set: start.set ?? {}, template: start.template ?? "" };
+  resumed.value = false;
+  creating.value = { newId: api.newId("ticket"), project: p, set: start.set ?? {}, template: start.template ?? "", files: [] };
+}
+/** 登録の窓を閉じる（書きかけは残す。clear なら捨てる）。 */
+export function closeNew(clear = false): void {
+  const d = creating.peek();
+  kept = !clear && d && filled(d) ? d : null;
+  creating.value = null;
 }
 let lastMade = "";
-/** 登録する（通れば窓を閉じてチケットを開く）。断られた理由は投げる。 */
+/** 登録する。断られた理由は投げる。 */
 export async function createTicket(d: Draft): Promise<Row> {
   const v = await call<{ ticket: Row }>("save", { newId: d.newId, project: d.project, set: d.set, ...(d.template ? { template: d.template } : {}) });
   put(v.ticket);
   lastMade = d.project;
+  // テンプレートのサブチケットも一覧に
+  if (d.template) void refresh();
   return v.ticket;
 }
 
