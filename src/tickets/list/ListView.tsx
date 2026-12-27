@@ -33,13 +33,13 @@ function List() {
   const picked = st.picked.value;
   const ids = useMemo(() => rows.filter((r) => picked.has(r.id)).map((r) => r.id), [rows, picked]);
   return (
-    <section aria-label="チケットの一覧" className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
+    <section aria-label="チケットの一覧" className="@container flex min-h-0 min-w-0 flex-1 flex-col bg-background">
       <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
         <FilterChips always={["state", "kind", "assignee"]}><SaveSearch /></FilterChips>
         <span className="flex-1" />
         <span className="text-xs text-muted-foreground tabular-nums" role="status" aria-label="件数">{rows.length.toLocaleString("ja-JP")} 件</span>
         <Button variant="ghost" size="icon-sm" title="最新を取得" aria-label="最新を取得" onClick={() => void st.refresh(false)}><RefreshCwIcon /></Button>
-        <Button variant="outline" size="sm" disabled={!rows.length} title="出しているチケットを CSV で保存" onClick={() => saveList(rows)}><DownloadIcon />CSV</Button>
+        <Button variant="outline" size="sm" disabled={!rows.length} title="出しているチケットを CSV で保存" aria-label="CSV" onClick={() => saveList(rows)}><DownloadIcon /><span className="@max-2xl:hidden">CSV</span></Button>
       </div>
       {ids.length ? <BulkBar ids={ids} onDone={() => { st.picked.value = new Set(); }} /> : null}
       <Table rows={rows} />
@@ -48,9 +48,12 @@ function List() {
   );
 }
 
-/** 列の幅（印・番号・題名・優先度・状態・担当・期限）。 */
-const GRID = "2rem 6.25rem minmax(0,1fr) 4.75rem 8.25rem 3.5rem 8.5rem";
-const HEADS: [m.SortKey, string][] = [["no", "番号"], ["title", "題名"], ["priority", "優先度"], ["state", "状態"], ["assignee", "担当"], ["due", "期限・目標"]];
+/**
+ * 列の幅（印・番号・題名・優先度・状態・担当・期限）。詳細を開いて表が狭いとき（48rem 未満）は、題名の幅を残すため、番号は題名の下に出し、担当は出さない。
+ */
+const GRID = "grid gap-2 px-3 grid-cols-[2rem_minmax(0,1fr)_3.5rem_6rem_6.5rem] @3xl:grid-cols-[2rem_6.25rem_minmax(0,1fr)_4.75rem_8.25rem_3.5rem_8.5rem]";
+const WIDE = "@max-3xl:hidden";
+const HEADS: [m.SortKey, string, boolean?][] = [["no", "番号", true], ["title", "題名"], ["priority", "優先度"], ["state", "状態"], ["assignee", "担当", true], ["due", "期限・目標"]];
 
 function Table({ rows }: { rows: Row[] }) {
   const box = useRef<HTMLDivElement>(null);
@@ -84,11 +87,11 @@ function Table({ rows }: { rows: Row[] }) {
     } else if (e.key === "Escape") st.closeTicket();
   };
   return (
-    <div role="table" aria-label="チケット" aria-rowcount={rows.length} className="flex min-h-0 flex-1 flex-col text-sm">
-      <div role="row" className="grid shrink-0 items-center gap-2 border-b bg-muted/60 px-3 text-xs font-semibold text-muted-foreground" style={{ gridTemplateColumns: GRID }}>
+    <div role="table" aria-label="チケット" aria-rowcount={rows.length} className="@container flex min-h-0 flex-1 flex-col text-sm">
+      <div role="row" className={cn(GRID, "shrink-0 items-center border-b bg-muted/60 text-xs font-semibold text-muted-foreground")}>
         <span role="columnheader" className="py-2"><Checkbox aria-label="すべて選択" checked={allPicked ? true : picked.size ? "indeterminate" : false} onCheckedChange={(v) => { st.picked.value = v === true ? new Set(rows.map((r) => r.id)) : new Set(); }} /></span>
-        {HEADS.map(([key, label]) => (
-          <span key={key} role="columnheader" aria-sort={sort.key === key ? (sort.desc ? "descending" : "ascending") : "none"}>
+        {HEADS.map(([key, label, wide]) => (
+          <span key={key} role="columnheader" className={cn(wide && WIDE)} aria-sort={sort.key === key ? (sort.desc ? "descending" : "ascending") : "none"}>
             <button type="button" className={cn("inline-flex items-center gap-1 py-2 hover:text-foreground", sort.key === key && "text-foreground")} title={`${label}で並べ替え`} onClick={() => setSort(key)}>
               {label}{sort.key === key ? sort.desc ? <ArrowDownIcon className="size-3" /> : <ArrowUpIcon className="size-3" /> : null}
             </button>
@@ -154,16 +157,18 @@ function Line({ row: r, top, on, picked, subs, onPick }: { row: Row; top: number
   const work = st.mayWork(r);
   const hit = st.query.value.trim() && st.found.value.q === st.query.value.trim() ? st.found.value.hits.get(r.id) : undefined;
   const range = useRef(false);
+  const unread = r.unread ? <span className="size-1.5 shrink-0 rounded-full bg-primary" title="未読" aria-label="未読" role="img" /> : null;
   const flat = "rounded px-1 py-0.5 text-left hover:bg-muted disabled:hover:bg-transparent";
   return (
     <div role="row" data-ticket={r.no} aria-selected={on} onClick={() => void st.openTicket(r.id)}
-      className={cn("ticketRow absolute inset-x-0 grid cursor-pointer items-center gap-2 border-b px-3", on ? "bg-accent" : picked ? "bg-accent/50" : "hover:bg-muted/50", r.stateClass === "DONE" && "text-muted-foreground")}
-      style={{ gridTemplateColumns: GRID, height: ROW_H, transform: `translateY(${top}px)` }}>
+      className={cn(GRID, "ticketRow absolute inset-x-0 cursor-pointer items-center border-b", on ? "bg-accent" : picked ? "bg-accent/50" : "hover:bg-muted/50", r.stateClass === "DONE" && "text-muted-foreground")}
+      style={{ height: ROW_H, transform: `translateY(${top}px)` }}>
       <Hold><span onClickCapture={(e) => { range.current = e.shiftKey; }}><Checkbox aria-label={`${r.no} を選択`} checked={picked} onCheckedChange={(v) => onPick(v === true, range.current)} /></span></Hold>
-      <span role="cell" className="flex items-center gap-1 text-[13px] text-muted-foreground tabular-nums">{r.unread ? <span className="size-1.5 shrink-0 rounded-full bg-primary" title="未読" aria-label="未読" role="img" /> : null}{r.no}</span>
+      <span role="cell" className={cn(WIDE, "flex items-center gap-1 text-[13px] text-muted-foreground tabular-nums")}>{unread}{r.no}</span>
       <span role="cell" className="min-w-0">
         <span className={cn("block overflow-hidden text-ellipsis whitespace-nowrap", r.unread ? "font-semibold" : "font-medium")} title={r.title}>{r.title}</span>
         <span className="flex gap-3 overflow-hidden text-xs whitespace-nowrap text-muted-foreground">
+          <span className="flex shrink-0 items-center gap-1 tabular-nums @3xl:hidden">{unread}{r.no}</span>
           {hit && hit.where !== "title" ? <span className="overflow-hidden text-ellipsis" title={hit.text}>{hit.where === "body" ? "内容" : "コメント"}: {hit.text}</span>
             : <>{subLine(r, subs, !st.project.value).map((x, i) => <span key={i} className={i ? "shrink-0" : "min-w-20 overflow-hidden text-ellipsis"}>{x}</span>)}{r.labels.map((x) => <span key={x} className="shrink-0 rounded bg-muted px-1.5 text-[11px]">{x}</span>)}</>}
         </span>
@@ -178,7 +183,7 @@ function Line({ row: r, top, on, picked, subs, onPick }: { row: Row; top: number
           <button type="button" className="flex max-w-full rounded hover:opacity-80 disabled:hover:opacity-100"><StateBadge id={r.state} /></button>
         </OptionPick>
       </Hold>
-      <Hold>
+      <Hold className={WIDE}>
         <PersonPick value={r.assignee} project={r.project} disabled={!work} onChange={(v) => { if (v !== r.assignee) void st.saveTicket(r.id, { assignee: v }); }}>
           <button type="button" className={cn(flat, "text-xs")}><PersonMark user={r.assignee} /></button>
         </PersonPick>
