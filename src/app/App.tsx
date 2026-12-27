@@ -33,7 +33,7 @@ const TABS: [View, string, string?][] = [
   ["feed", "viewFeed", "画像カタログの新着画像（MIKAGE から起動したときのみ）"],
   ["dashboard", "viewDashboard", "表・グラフ・地図を 1 画面に並べて共有"],
   ["etl", "viewEtl", "読む・変換・空間結合・書くを組み立て、試し実行して Web ツールとして公開（MIKAGE から起動したときのみ）"],
-  ["logs", "viewLogs", "監査ログと ArcGIS Server のログを時刻で突き合わせ、保存の失敗などの原因を調べる（担当「管理者」のみ）"],
+  ["logs", "viewLogs", "監査ログと ArcGIS Server のログを時刻で突き合わせ、保存の失敗などの原因を調べる（開発者グループのみ）"],
 ];
 
 function Header() {

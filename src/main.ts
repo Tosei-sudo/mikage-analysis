@@ -59,7 +59,7 @@ export function showView(view: View): void {
   if (view === "logs" && !logsOn.peek()) return;
   // 空間 ETL は MIKAGE が窓口を持つときだけ（mikage/config の etl）。はじめて出すときに作り、接続・フォルダを聞く。
   if (view === "etl") etlShown.value = true;
-  // ログ分析は担当「管理者」だけ（mikage/config の logs）。はじめて出すときに作り、今日のログを読む。
+  // ログ分析はポータルの「開発者グループ」だけ（mikage/config の logs）。はじめて出すときに作り、今日のログを読む。
   if (view === "logs") logsShown.value = true;
   // 新着画像は MIKAGE から開いたときだけ（MIKAGE が検索し、開く）。はじめて出すときに作る。
   if (view === "feed") feedShown.value = true;
