@@ -201,6 +201,21 @@ describe("詳細", () => {
     await detail().getByRole("button", { name: "詳細を閉じる" }).click();
     await expect.poll(() => new URL(page.url()).hash).toBe("#tickets");
   });
+
+  it("幅が狭くても、一覧に題名が残り、上の帯は 1 段", async () => {
+    const title = () => page.locator(".ticketRow").first().getByRole("cell").nth(1);
+    await page.evaluate(() => { location.hash = "#tickets/TKT-000128"; });
+    await detail().getByRole("button", { name: "詳細を閉じる" }).waitFor();
+    await page.setViewportSize({ width: 1180, height: 720 });
+    await expect.poll(async () => (await page.getByRole("columnheader", { name: "担当" }).count())).toBe(0);
+    expect((await page.getByRole("columnheader", { name: "題名" }).boundingBox())!.width).toBeGreaterThan(160);
+    expect(await title().innerText()).toMatch(/TKT-\d+/); // 番号は題名の下
+    const height = async (name: string) => (await bar().getByRole("button", { name, exact: true }).boundingBox())!.y;
+    expect(Math.abs(await height("新規チケット") - await height("一覧"))).toBeLessThan(8);
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.getByRole("columnheader", { name: "担当" }).waitFor();
+    await detail().getByRole("button", { name: "詳細を閉じる" }).click();
+  });
 });
 
 describe("登録", () => {
@@ -373,6 +388,23 @@ describe("プロジェクトの設定", () => {
     await go("一覧");
     await ask.getByRole("button", { name: "破棄" }).click();
     await row("TKT-000138").waitFor();
+  });
+
+  it("終了したプロジェクトは、すべてのプロジェクトに出ない。再開できる", async () => {
+    await go("設定");
+    await page.getByRole("navigation", { name: "プロジェクト" }).getByRole("button", { name: /^業務管理/ }).click();
+    await form().getByRole("button", { name: "プロジェクトを終了" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "終了", exact: true }).click();
+    await page.getByRole("button", { name: "終了したプロジェクト 1" }).waitFor();
+    await project("すべてのプロジェクト");
+    await go("一覧");
+    await row("TKT-000128").waitFor();
+    expect(await row("TKT-000138").count()).toBe(0);
+    await go("設定");
+    await page.getByRole("button", { name: "終了したプロジェクト 1" }).click();
+    await page.getByRole("navigation", { name: "プロジェクト" }).getByRole("button", { name: /^業務管理/ }).click();
+    await form().getByRole("button", { name: "プロジェクトを再開" }).click();
+    await page.getByRole("button", { name: "終了したプロジェクト 1" }).waitFor({ state: "detached" });
   });
 
   it("管理者でなければ見るだけ", async () => {

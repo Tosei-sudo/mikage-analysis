@@ -2,6 +2,7 @@
 // ドラッグはマウス・ペン・タッチ（pointer）。キーは Alt と左右で隣の列へ。
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
+import { signal } from "@preact/signals-react";
 import { ChevronDownIcon, ChevronRightIcon, RefreshCwIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InlineField } from "@/components/app";
@@ -21,7 +22,9 @@ const DONE_STEP = 10;
 const DRAG_PX = 5;
 
 interface Drop { lane: string; group: string; before: string }
-interface Drag extends Partial<Drop> { row: Row; x: number; y: number; w: number; why: string }
+interface Drag extends Partial<Drop> { row: Row; w: number; why: string }
+/** ドラッグの影の場所（影だけが読む。動くたびに列を描き直さない）。 */
+const pointer = signal({ x: 0, y: 0 });
 
 /** 段（担当・優先度などの 1 つ）。 */
 interface Group { key: string; title: React.ReactNode; rows: Row[] }
@@ -79,7 +82,25 @@ export function BoardView() {
   const all = st.inProject.value;
   const home = st.home.value;
   const lanes = useMemo(() => m.lanesOf(project ? m.optionsOf(home, project, "STATE") : m.optionsOf(home, "", "STATE", true), Boolean(project)), [home, project]);
-  const groups = groupsOf(rows, split);
+  // 段と列ごとのカード（ドラッグの間は作り直さない）
+  const { groups, cells } = useMemo(() => {
+    const groups = groupsOf(rows, split);
+    const laneOf = new Map(lanes.flatMap((l) => l.states.map((s) => [s, l.key])));
+    const cells = new Map<string, Row[]>();
+    for (const g of groups) for (const r of g.rows) {
+      const k = `${laneOf.get(r.state)}\t${g.key}`;
+      const list = cells.get(k);
+      if (list) list.push(r);
+      else cells.set(k, [r]);
+    }
+    for (const l of lanes) for (const g of groups) {
+      const k = `${l.key}\t${g.key}`;
+      const list = cells.get(k);
+      if (list) cells.set(k, m.laneOrder(list, l.stateClass));
+    }
+    return { groups, cells };
+  }, [rows, split, lanes, home]);
+  const totals = useMemo(() => new Map(lanes.map((l) => [l.key, l.limit === null ? 0 : all.filter((r) => l.states.includes(r.state)).length])), [all, lanes]);
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const [more, setMore] = useState<Record<string, number>>({});
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -87,8 +108,8 @@ export function BoardView() {
   const dragged = useRef(false);
   const root = useRef<HTMLDivElement>(null);
   const subs = useChildren();
-  const of = (g: Group, l: m.Lane) => m.laneOrder(g.rows.filter((r) => l.states.includes(r.state)), l.stateClass);
-  const count = (l: m.Lane, list: Row[]) => list.filter((r) => l.states.includes(r.state)).length;
+  const of = (g: Group, l: m.Lane): Row[] => cells.get(`${l.key}\t${g.key}`) ?? [];
+  const isFull = (l: m.Lane) => l.limit !== null && totals.get(l.key)! >= l.limit;
   const open = rows.filter((r) => r.stateClass !== "DONE").length;
 
   // ---- ドラッグ ----
@@ -125,7 +146,8 @@ export function BoardView() {
     const box = root.current?.getBoundingClientRect();
     // 端に寄せたら流す
     if (box) root.current!.scrollBy({ left: e.clientX > box.right - 40 ? 24 : e.clientX < box.left + 40 ? -24 : 0, top: e.clientY > box.bottom - 40 ? 24 : e.clientY < box.top + 40 ? -24 : 0 });
-    setDrag({ row: s.row, x: e.clientX, y: e.clientY, w: s.w, ...(to ?? {}), why: to ? result(s.row, to).why : "" });
+    pointer.value = { x: e.clientX, y: e.clientY };
+    if (!drag || drag.lane !== to?.lane || drag.group !== to?.group || drag.before !== to?.before) setDrag({ row: s.row, w: s.w, ...(to ?? {}), why: to ? result(s.row, to).why : "" });
   };
   const up = (e: ReactPointerEvent<HTMLElement>) => {
     const s = start.current;
@@ -168,13 +190,12 @@ export function BoardView() {
         <div className="flex min-h-full flex-col pb-3" style={width}>
         <div className="sticky top-0 z-10 grid gap-2.5 bg-background pt-3 pb-1.5" style={grid}>
           {lanes.map((l) => {
-            const n = count(l, rows);
-            const total = l.limit === null ? n : count(l, all);
-            const full = l.limit !== null && total >= l.limit;
+            const n = groups.reduce((sum, g) => sum + of(g, l).length, 0);
+            const full = isFull(l);
             return (
               <div key={l.key} className="flex items-center justify-between px-1 text-sm">
                 <OptionBadge option={l} />
-                <span className={cn("text-xs tabular-nums", full ? "font-semibold text-warning" : "text-muted-foreground")} title={l.limit === null ? undefined : `件数の上限: ${l.limit}（条件で絞る前の件数と比較）`}>{l.limit === null ? n : `${total} / 上限 ${l.limit}`}</span>
+                <span className={cn("text-xs tabular-nums", full ? "font-semibold text-warning" : "text-muted-foreground")} title={l.limit === null ? undefined : `件数の上限: ${l.limit}（条件で絞る前の件数と比較）`}>{l.limit === null ? n : `${totals.get(l.key)} / 上限 ${l.limit}`}</span>
               </div>
             );
           })}
@@ -193,7 +214,7 @@ export function BoardView() {
                   const list = of(g, l);
                   const cap = shownOf(l, g.key);
                   const over = drag?.lane === l.key && drag.group === g.key;
-                  const full = l.limit !== null && count(l, all) >= l.limit;
+                  const full = isFull(l);
                   const mark = over && !drag.why ? <div aria-hidden className="h-14 rounded-md border-2 border-dashed border-primary bg-primary/5" /> : null;
                   return (
                     <div key={l.key} data-lane={l.key} data-group={g.key} role="list" aria-label={l.name} className={cn("boardLane flex min-h-20 flex-col gap-2 rounded-lg bg-muted p-2", over && (drag.why ? "ring-2 ring-destructive/60" : "ring-2 ring-primary/50"))} style={full ? { backgroundColor: colorStyle("orange").backgroundColor } : undefined}>
@@ -215,12 +236,18 @@ export function BoardView() {
         {groups.length ? null : <div className="p-10 text-center text-sm text-muted-foreground">条件に合うチケットなし</div>}
         </div>
       </div>
-      {drag ? createPortal(
-        <div className="pointer-events-none fixed z-50" style={{ left: drag.x + 8, top: drag.y + 8, width: drag.w }}>
-          <div className="rotate-1 rounded-md border-2 border-primary bg-background px-2.5 py-2 shadow-lg"><CardBody row={drag.row} subs={subs.get(drag.row.id)} /></div>
-          {drag.why ? <div className="mt-1 w-fit rounded bg-destructive px-2 py-1 text-xs text-white">{drag.why}</div> : null}
-        </div>, document.body) : null}
+      {drag ? createPortal(<Ghost drag={drag} subs={subs.get(drag.row.id)} />, document.body) : null}
     </section>
+  );
+}
+
+function Ghost({ drag, subs }: { drag: Drag; subs?: { all: number; done: number } }) {
+  const { x, y } = pointer.value;
+  return (
+    <div className="pointer-events-none fixed z-50" style={{ left: x + 8, top: y + 8, width: drag.w }}>
+      <div className="rotate-1 rounded-md border-2 border-primary bg-background px-2.5 py-2 shadow-lg"><CardBody row={drag.row} subs={subs} /></div>
+      {drag.why ? <div className="mt-1 w-fit rounded bg-destructive px-2 py-1 text-xs text-white">{drag.why}</div> : null}
+    </div>
   );
 }
 

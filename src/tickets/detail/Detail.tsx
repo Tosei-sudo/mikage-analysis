@@ -50,7 +50,7 @@ function Body({ w }: { w: Whole }) {
   };
   const canAttach = Boolean(st.home.value?.attachments) && w.can.edit;
   return (
-    <article aria-label={`チケット ${r.no}`} className={cn("flex h-full min-h-0 flex-col", over && "ring-2 ring-primary ring-inset")}
+    <article aria-label={`チケット ${r.no}`} className={cn("@container flex h-full min-h-0 flex-col", over && "ring-2 ring-primary ring-inset")}
       onDragOver={(e) => { if (canAttach && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
       onDrop={(e) => { setOver(false); if (canAttach && e.dataTransfer.files.length) { e.preventDefault(); void attach(filesIn(e.dataTransfer)); } }}>
       <div className="min-h-0 flex-1 overflow-auto px-4 py-3">
@@ -84,7 +84,7 @@ function Head({ w, save }: { w: Whole; save: (set: TicketSet) => void }) {
   return (
     <header className="flex flex-col gap-2 border-b pb-3">
       <div className="flex items-center gap-1.5 text-xs">
-        <button type="button" className="text-muted-foreground tabular-nums hover:text-foreground" title="番号をコピー" onClick={() => copy(r.no, "番号")}>{r.no}</button>
+        <button type="button" className="shrink-0 whitespace-nowrap text-muted-foreground tabular-nums hover:text-foreground" title="番号をコピー" onClick={() => copy(r.no, "番号")}>{r.no}</button>
         <span className="overflow-hidden rounded bg-muted px-1.5 py-0.5 text-ellipsis whitespace-nowrap">{st.projectOf(r.project)?.name}</span>
         {r.parent ? <Parent id={r.parent} /> : null}
         <span className="flex-1" />
@@ -259,7 +259,7 @@ function Extra({ r, same }: { r: Whole["ticket"]; same: boolean }) {
   const error = [r.errorCode && !c.error?.includes(r.errorCode) ? r.errorCode : "", c.error].filter(Boolean).join(" ");
   return (
     <section aria-label="自動で付いた情報" className="pb-3">
-      <Head2 actions={<span className="flex items-center gap-2 text-xs text-muted-foreground">{r.sameCount ? `同じ報告: ${r.sameCount} 人` : ""}{same || r.stateClass === "DONE" ? (same ? "（自分も）" : null) : <Button variant="outline" size="xs" title="同じことが起きている人の数に加え、動きを通知で受け取る" onClick={() => void sayMe(r.id)}>自分も同じ</Button>}</span>}>{has ? "自動で付いた情報" : "同じ報告"}</Head2>
+      <Head2 actions={<span className="flex items-center gap-2 text-xs text-muted-foreground">{r.sameCount ? `${has ? "同じ報告: " : ""}${r.sameCount} 人` : ""}{same || r.stateClass === "DONE" ? (same ? "（自分も）" : null) : <Button variant="outline" size="xs" title="同じことが起きている人の数に加え、動きを通知で受け取る" onClick={() => void sayMe(r.id)}>自分も同じ</Button>}</span>}>{has ? "自動で付いた情報" : "同じ報告"}</Head2>
       {has ? <div className="flex flex-col gap-0.5 rounded-md border bg-muted/50 px-3 py-2 text-xs leading-relaxed">
         {error || c.detail ? <div className="break-words"><b className="text-destructive">{error}</b> {c.detail}</div> : null}
         {c.image || c.screen ? <div>{[c.image ? `画像 ${c.image.name || c.image.id}` : "", c.screen ? `画面 ${c.screen}` : ""].filter(Boolean).join("　")}</div> : null}
