@@ -1,5 +1,5 @@
 // 足した形（タイムライン・サンキー・ツリーマップ・サンバースト・箱ひげ・レーダー）の列を選ぶ欄。列は名前で（SQL の画面は番号を名前にして渡す）。
-// 形ごとに: タイムライン = 行・始まり・終わり・色分け、サンキー・ツリーマップ・サンバースト = 段（足す・外す）と値、
+// 形ごとに: タイムライン = 行・始まり・終わり・色分け・進捗・前の作業、サンキー・ツリーマップ・サンバースト = 段（足す・外す）と値、
 // 箱ひげ = 値と分ける列、レーダー = 名前と軸（数の列をチェックで 3 つ以上）。
 import { PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -44,7 +44,7 @@ export function specOfCols(v: MoreCols, columns: string[]): { x: number; ys: num
 
 /** 形の説明（欄の下に）。 */
 export const MORE_HINT: Record<MoreKind, string> = {
-  timeline: "行ごとに、始まり〜終わりを帯で（終わりなしは点）。Ctrl＋ホイールで拡大、ドラッグで移動。押すとその記録を選択",
+  timeline: "行ごとに、始まり〜終わりを帯で（終わりなしは点）。進捗（0〜1 か 0〜100 の数）は帯の濃いところと % で。前の作業（行の名前。複数は「、」で区切る）からは矢印。Ctrl＋ホイールで拡大、ドラッグで移動。押すとその記録を選択",
   sankey: "段の列の値から次の段の値へ、件数（値の列の合計）の太さで流れを。節・流れを押すとその記録を選択",
   treemap: "段の列（大分類 ▸ 分類 …）の値ごとの件数（値の列の合計）を面積で。四角を押すとその記録を選択",
   sunburst: "段の列の値ごとの件数（値の列の合計）を、内側から外側への輪で。扇を押すとその記録を選択",
@@ -61,12 +61,16 @@ export function MoreColumns({ kind, columns, kindOf, value, onChange }: {
   const times = columns.filter((c) => known(c) !== "text");
   const set = (patch: Partial<MoreCols>) => onChange({ ...value, ...patch });
   if (kind === "timeline") {
+    const [start = "", end = "", done = ""] = value.ys;
+    const setTimes = (v: string[]) => set({ ys: v[2] ? v : v.slice(0, 2) });
     return (
       <>
         <Pick label="行" value={value.x} columns={columns} onChange={(x) => set({ x })} />
-        <Pick label="始まり" value={value.ys[0] ?? ""} columns={times} onChange={(v) => set({ ys: [v, value.ys[1] ?? ""] })} />
-        <Pick label="終わり" value={value.ys[1] ?? ""} columns={times} none="なし（点）" onChange={(v) => set({ ys: [value.ys[0] ?? "", v] })} />
+        <Pick label="始まり" value={start} columns={times} onChange={(v) => setTimes([v, end, done])} />
+        <Pick label="終わり" value={end} columns={times} none="なし（点）" onChange={(v) => setTimes([start, v, done])} />
         <Pick label="色分け" value={value.color} columns={columns} none="なし" onChange={(color) => set({ color })} />
+        <Pick label="進捗" value={done} columns={columns.filter((c) => known(c) !== "date")} none="なし" onChange={(v) => setTimes([start, end, v])} />
+        <Pick label="前の作業" value={value.levels[0] ?? ""} columns={columns.filter((c) => c !== value.x)} none="なし" onChange={(v) => set({ levels: v ? [v] : [] })} />
       </>
     );
   }

@@ -65,7 +65,7 @@ export function ChartOptsFields({ kind, value, series, ordered = false, onChange
       {box || kind === "timeline" ? (
         <Row label="並べ方">
           <NativeSelect size="sm" value={o.sort ?? ""} aria-label="並べ方" onChange={(e) => set({ sort: (e.target.value || undefined) as ChartOpts["sort"] })}>
-            {(box ? [["", "名前の順"], ["value", "中央値の大きい順"], ["valueAsc", "中央値の小さい順"]] : [["", "始まりの早い順"], ["name", "名前の順"]]).map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+            {(box ? [["", "名前の順"], ["value", "中央値の大きい順"], ["valueAsc", "中央値の小さい順"]] : [["", "始まりの早い順"], ["name", "名前の順"], ["data", "データの順"]]).map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
           </NativeSelect>
         </Row>
       ) : null}

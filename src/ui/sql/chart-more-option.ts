@@ -3,7 +3,7 @@
 // data の rk（モデルの節・流れの番号）で元の行へ戻す（rowsAt・tipAt の extra）。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { cellText } from "../../sql/csv";
-import { type MoreModel, OTHER, treePath } from "./chart-more";
+import { type MoreModel, OTHER, progressText, treePath } from "./chart-more";
 import { SLOTS, clip, fmtNum, fmtTime, textWidth } from "./chart-model";
 import type { Looks, Palette } from "./chart-option";
 import { inkOver } from "../../map/colors";
@@ -33,6 +33,8 @@ export interface MoreInput {
   look?: Looks;
   palette: Palette;
   small?: boolean;
+  /** 凡例で隠した系列（タイムラインの前後関係の線も、隠した帯の分は出さない）。 */
+  hidden?: Set<string>;
   /** 凡例を出すか（上の位置なら上を空ける）。 */
   legendTop: boolean;
   dim: number;
@@ -61,6 +63,43 @@ export function alpha(color: string, a: number): string {
   }
   const rgb = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(color);
   return rgb ? `rgba(${rgb[1]},${rgb[2]},${rgb[3]},${a})` : color;
+}
+
+/** 行の名前を幅 px に（「 ▸ 」の後の工程などは残し、前を縮める）。 */
+export function clipLane(text: string, px: number): string {
+  const at = text.lastIndexOf(LANE_SEP);
+  if (at <= 0 || textWidth(text) <= px) return clip(text, px);
+  const tail = text.slice(at);
+  const room = px - textWidth(tail);
+  return room >= 40 ? clip(text.slice(0, at), room) + tail : clip(text, px);
+}
+/** 行のまとまりの区切り（「千葉港 岸壁 ▸ 撮像」）。 */
+const LANE_SEP = " ▸ ";
+const laneHead = (text: string) => { const at = text.lastIndexOf(LANE_SEP); return at > 0 ? text.slice(0, at) : text; };
+
+/** 帯の左右の端と真ん中の高さ（px）。 */
+export interface BarEnds { x0: number; x1: number; y: number }
+
+/**
+ * 前後関係の線（前の帯 a → 次の帯 b、帯の高さ h、px）と矢じり。前が終わってから始まるなら、終わりから次の始まりへ折れ線。
+ * 前が終わる前に始まるなら、始まりの位置へ縦の線。同じ行で重なるときは null。
+ */
+export function linkPath(a: BarEnds, b: BarEnds, h: number): { line: number[][]; head: number[][] } | null {
+  const gap = b.x0 - a.x1;
+  const size = 5;
+  const right = [[b.x0, b.y], [b.x0 - size - 1, b.y - size * 0.7], [b.x0 - size - 1, b.y + size * 0.7]];
+  if (a.y === b.y) return gap >= size * 2 ? { line: [[a.x1, a.y], [b.x0 - size, b.y]], head: right } : null;
+  if (gap >= 14) {
+    const mid = a.x1 + Math.min(8, gap / 2);
+    return { line: [[a.x1, a.y], [mid, a.y], [mid, b.y], [b.x0 - size, b.y]], head: right };
+  }
+  const down = b.y > a.y ? 1 : -1;
+  // 点・短い帯は真ん中へ
+  const x = Math.min(b.x0 + 5, (b.x0 + b.x1) / 2);
+  const tip = b.y - (down * h) / 2;
+  const s = Math.max(2, Math.min(size, (Math.abs(b.y - a.y) - h) * 0.7));
+  const start = x >= a.x0 && x <= a.x1 ? [[x, a.y + (down * h) / 2]] : [[x < a.x0 ? a.x0 : a.x1, a.y], [x, a.y]];
+  return { line: [...start, [x, tip - down * s]], head: [[x, tip], [x - s * 0.7, tip - down * (s + 1)], [x + s * 0.7, tip - down * (s + 1)]] };
 }
 
 const rk = (extra?: MarkExtra) => {
@@ -346,25 +385,29 @@ export function moreParts(o: MoreInput): MoreParts {
     };
   }
 
-  // タイムライン: 行 × 時間。期間は帯、終わりのない記録は点（ひし形）。色分けごとの系列（凡例で出す・隠す）
+  // タイムライン: 行 × 時間。期間は帯、終わりのない記録は点（ひし形）。色分けごとの系列（凡例で出す・隠す）。
+  // 進捗は帯の濃いところと %、前後関係は矢印の系列 l0（押せない）
   const m = model;
   const span = m.thi - m.tlo;
   const pad = span * 0.03;
-  const width = Math.min(o.small ? 140 : 220, Math.max(60, m.labelWidth));
+  // まとまりのある行（「千葉港 岸壁 ▸ 撮像」）は、名前の幅を広めに、横の線はまとまりの間だけに
+  const heads = m.lanes.map(laneHead);
+  const grouped = heads.some((x, i) => i > 0 && x === heads[i - 1]);
+  const width = Math.min(o.small ? (grouped ? 180 : 140) : 220, Math.max(60, m.labelWidth));
   const xAxis = m.time
     ? { type: "time", min: m.tlo - pad, max: m.thi + pad, axisLine, axisTick: { show: false }, splitLine: { show: true, lineStyle: { color: c.grid, opacity: 0.6 } }, axisLabel: { ...axisLabel, formatter: (v: number) => fmtTime(v, span) } }
     : { type: "value", min: m.tlo - pad, max: m.thi + pad, axisLine, splitLine: { show: true, lineStyle: { color: c.grid, opacity: 0.6 } }, axisLabel: { ...axisLabel, formatter: (v: number) => fmtNum(v) } };
-  const yAxis = { type: "category", data: m.lanes, inverse: true, axisTick: { show: false }, axisLine, splitLine: { show: true, lineStyle: { color: c.grid, opacity: 0.4 } },
-    axisLabel: { ...axisLabel, color: c.ink, hideOverlap: false, formatter: (v: string) => clip(String(v), width - 8) } };
+  const yAxis = { type: "category", data: m.lanes, inverse: true, axisTick: { show: false }, axisLine, splitLine: { show: !grouped, lineStyle: { color: c.grid, opacity: 0.4 } },
+    axisLabel: { ...axisLabel, color: c.ink, hideOverlap: false, formatter: (v: string) => clipLane(String(v), width - 8) } };
   const byGroup = m.groups.map((_g, s) => m.items.map((it, i) => ({ it, i })).filter((x) => x.it.group === s));
   type Api = { value(i: number): number; coord(v: number[]): number[]; size(v: number[]): number[]; style(): Record<string, unknown> };
   type Params = { coordSys: { x: number; y: number; width: number; height: number } };
+  const barHeight = (api: Api) => Math.max(4, Math.min(18, api.size([0, 1])[1] * 0.62));
   const renderItem = (params: Params, api: Api) => {
     const lane = api.value(0);
     const [x0, y] = api.coord([api.value(1), lane]);
     const [x1] = api.coord([api.value(2), lane]);
-    const band = api.size([0, 1])[1];
-    const h = Math.max(4, Math.min(18, band * 0.62));
+    const h = barHeight(api);
     const cs = params.coordSys;
     const style = api.style();
     if (api.value(3) === 1) {
@@ -374,21 +417,74 @@ export function moreParts(o: MoreInput): MoreParts {
     }
     const a = Math.max(x0, cs.x), b = Math.min(x1, cs.x + cs.width);
     if (b < a) return null;
-    return { type: "rect", shape: { x: a, y: y - h / 2, width: Math.max(2, b - a), height: h, r: 2 }, style };
+    const rect = (from: number, to: number, own: Record<string, unknown>) => ({ type: "rect", shape: { x: from, y: y - h / 2, width: Math.max(2, to - from), height: h, r: 2 }, style: own });
+    const done = api.value(4);
+    if (!Number.isFinite(done)) return rect(a, b, style);
+    // 進捗: 済んだ分を濃く、残りを薄く。% は濃いところ、入らなければ薄いところ、どちらも狭ければ帯の右
+    const fill = String(style.fill ?? c.series[0]);
+    const edge = Math.min(b, x0 + (x1 - x0) * done);
+    const children: Record<string, unknown>[] = [rect(a, b, { ...style, fill: alpha(fill, 0.28) })];
+    if (done > 0 && edge > a) children.push(rect(a, edge, style));
+    if (h >= 11) {
+      const text = progressText(done);
+      const w = textWidth(text);
+      const from = Math.max(a, edge);
+      const [x, ink] = edge - a >= w + 14 ? [a + 8, inkOver(fill)] : b - from >= w + 10 ? [from + 5, c.ink] : [b + 5, c.ink];
+      children.push({ type: "text", silent: true, style: { text, x, y, align: "left", verticalAlign: "middle", fill: ink, opacity: style.opacity, font: `600 ${o.small ? 10 : 11}px ${c.font}`, ...(x > b ? { stroke: c.surface, lineWidth: 3 } : {}) } });
+    }
+    return { type: "group", children };
+  };
+  // 前後関係の線: 値は [前の行, 始まり, 終わり, 点か, 次の行, 始まり, 終わり, 点か]
+  const renderLink = (_params: Params, api: Api) => {
+    const h = barHeight(api);
+    const ends = (k: number): BarEnds => {
+      const [x0, y] = api.coord([api.value(k + 1), api.value(k)]);
+      const [x1] = api.coord([api.value(k + 2), api.value(k)]);
+      const r = api.value(k + 3) === 1 ? h / 2 + 1 : 0;
+      return { x0: x0 - r, x1: x1 + r, y };
+    };
+    const path = linkPath(ends(0), ends(4), h);
+    if (!path) return null;
+    const { opacity } = api.style();
+    return {
+      type: "group", silent: true, children: [
+        { type: "polyline", shape: { points: path.line }, style: { fill: null, stroke: c.muted, lineWidth: 1.3, opacity } },
+        { type: "polygon", shape: { points: path.head }, style: { fill: c.muted, opacity } },
+      ],
+    };
   };
   const now = Date.now();
   const nowLine = m.time && now >= m.tlo - pad && now <= m.thi + pad
     ? { markLine: { silent: true, symbol: "none", animation: false, data: [{ xAxis: now }], lineStyle: { color: c.bad || "#d92d20", type: "dashed", width: 1.2 }, label: { formatter: "今", color: c.bad || "#d92d20", fontSize: 11, position: "start", rotate: 0, distance: 1 } } }
     : {};
-  const series = m.groups.map((g, s) => ({
+  const series: Record<string, unknown>[] = m.groups.map((g, s) => ({
     id: `v${s}`, type: "custom", name: g, renderItem, encode: { x: [1, 2], y: 0 }, clip: true,
     itemStyle: { color: color(s, s === m.otherAt, g) },
     data: byGroup[s].map(({ it, i }) => ({
-      value: [it.lane, it.start, it.end ?? it.start, it.end === null ? 1 : 0],
+      value: [it.lane, it.start, it.end ?? it.start, it.end === null ? 1 : 0, ...(m.progress ? [it.done ?? Number.NaN] : [])],
       itemStyle: { color: look?.[`k${i}`]?.color ?? color(s, s === m.otherAt, g), opacity: on(it.rows) ? 0.92 : o.dim },
     })),
     ...(s === 0 ? nowLine : {}),
   }));
+  const shown = (i: number) => !o.hidden?.has(m.groups[m.items[i].group]);
+  const links = m.links.filter((l) => shown(l.from) && shown(l.to));
+  if (links.length) {
+    const ends = (i: number) => { const it = m.items[i]; return [it.lane, it.start, it.end ?? it.start, it.end === null ? 1 : 0]; };
+    series.push({
+      id: "l0", type: "custom", name: "前後関係", renderItem: renderLink, encode: { x: [1, 2], y: 0 }, clip: true, silent: true, z: 3, tooltip: { show: false },
+      data: links.map((l) => ({ value: [...ends(l.from), ...ends(l.to)], itemStyle: { opacity: on([...m.items[l.from].rows, ...m.items[l.to].rows]) ? 0.9 : o.dim } })),
+    });
+  }
+  if (grouped) {
+    // まとまりの最後の行の下に線（軸の splitLine は、逆さの軸で間引くと位置がずれる）
+    const renderGap = (params: Params, api: Api) => {
+      const y = api.coord([m.tlo, api.value(0)])[1] + api.size([0, 1])[1] / 2;
+      const cs = params.coordSys;
+      return { type: "line", silent: true, shape: { x1: cs.x, y1: y, x2: cs.x + cs.width, y2: y }, style: { stroke: c.grid, lineWidth: 1 } };
+    };
+    const last = heads.map((_x, i) => i).filter((i) => i < heads.length - 1 && heads[i] !== heads[i + 1]);
+    series.push({ id: "b0", type: "custom", name: "行のまとまり", renderItem: renderGap, encode: { y: 0 }, silent: true, z: 1, tooltip: { show: false }, data: last.map((i) => ({ value: [i] })) });
+  }
   const startCol = spec.ys[0] ?? -1, endCol = spec.ys[1] ?? -1;
   const at = (id: string, i: number) => byGroup[Number(id.slice(1))]?.[i]?.it;
   return {
@@ -403,7 +499,9 @@ export function moreParts(o: MoreInput): MoreParts {
       const s = cellText(r?.[startCol]) || (m.time ? "" : fmtNum(it.start));
       const e = endCol >= 0 ? cellText(r?.[endCol]) : "";
       return [[m.lane, m.lanes[it.lane]], [it.end === null ? (columns[startCol] ?? "日時") : "期間", it.end === null ? s : `${s} 〜 ${e}`],
-        ...(spec.color >= 0 ? [[columns[spec.color] ?? "", m.groups[it.group] ?? ""] as [string, string]] : [])];
+        ...(spec.color >= 0 ? [[columns[spec.color] ?? "", m.groups[it.group] ?? ""] as [string, string]] : []),
+        ...(it.done !== null ? [[m.progress, progressText(it.done)] as [string, string]] : []),
+        ...(m.before && r ? [cellText(r[columns.indexOf(m.before)])].filter(Boolean).map((v) => [m.before, v] as [string, string]) : [])];
     },
   };
 }

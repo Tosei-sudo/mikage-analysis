@@ -57,7 +57,7 @@ export interface Decided { version: Version; over: string; notes: string[] }
 interface ListOf<T> { id: (x: T) => string; name: (x: T, panels: Panel[]) => string; words: (x: T) => string }
 const list = <T>(x: ListOf<T>) => x as unknown as ListOf<unknown>;
 /** パネルの見せ方の言葉（「横棒グラフ・値の大きい順」）。 */
-const SORTED: Record<string, string> = { value: "・値の大きい順", valueAsc: "・値の小さい順", name: "・名前の順" };
+const SORTED: Record<string, string> = { value: "・値の大きい順", valueAsc: "・値の小さい順", name: "・名前の順", data: "・データの順" };
 function panelWords(p: Panel): string {
   if (p.kind !== "chart" || !p.chart) return KIND_LABEL[p.kind];
   const { kind, opts } = p.chart;
