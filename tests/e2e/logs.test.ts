@@ -113,6 +113,20 @@ describe("ログ分析", () => {
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/【ORA-01438 数値が列の桁数を超過】[\s\S]*→ PIXEL_Y = 203,456\.5（整数 6 桁）/);
   });
 
+  it("チケットを作成: 選んだ失敗の内容を入れて、登録の窓を開く。作ったあとは、同じエラーのチケットとして出る", async () => {
+    await detail().getByRole("button", { name: "チケットを作成…" }).click();
+    const box = page.getByRole("dialog", { name: "新規チケット" });
+    await expect.poll(() => box.getByLabel("題名", { exact: true }).inputValue(), { timeout: 30_000 }).toBe("数値が列の桁数を超過（TBL_OBSERVATION）");
+    expect(await box.getByLabel("内容", { exact: true }).inputValue()).toMatch(/^ログ分析の「原因ごとのまとめ」から作成[\s\S]*【ORA-01438 数値が列の桁数を超過】/);
+    await box.getByRole("button", { name: "作成", exact: true }).click();
+    await page.getByRole("article").getByText("ORA-01438").first().waitFor();
+    await page.getByRole("tab", { name: "ログ分析" }).click();
+    await detail().getByRole("button", { name: "チケットを作成…" }).click();
+    const same = detail().getByRole("group", { name: "同じエラーのチケット" });
+    await same.getByRole("button", { name: /^TKT-\d+\s*数値が列の桁数を超過/ }).waitFor();
+    await same.getByRole("button", { name: "新しく作成…" }).waitFor();
+  });
+
   it("時刻順の一覧: 絞り込み・成功した操作・行を押して選ぶ", async () => {
     expect(await list().getByRole("row").filter({ hasText: "画像を開く" }).count()).toBe(0);
     await bar().getByLabel("成功した操作も").click();
