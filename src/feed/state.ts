@@ -1,7 +1,7 @@
 // 新着画像の画面の状態と動き（検索・定期的な更新・判読済み・開く・条件の保存）。カタログを読むのはこのページ（search.ts）、
 // 条件・判読済み・サムネイル・開く処理は MIKAGE（mikage/feed/…）。
 import { batch, computed, signal } from "@preact/signals-react";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import * as api from "./api";
 import * as fm from "./feed-map";
 import { searchFeed } from "./search";

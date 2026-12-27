@@ -1,5 +1,5 @@
 // SPARQL の例（設定ファイルにある表に合わせる）と、「つながりで数える」（起点の種類 → 関係 → 数える種類）。
-import { KINDS, TABLES } from "../core/schema.js";
+import { KINDS, TABLES } from "../core/schema";
 import type { Table } from "../sql/esri-read";
 import { KIND_NAME, REL_FROM, REL_TO, ROW_KIND_NAME, relationName } from "./names";
 
@@ -82,7 +82,7 @@ WHERE { ?下 a 種類:組織 ; 関係:上位 ?上 ; rdfs:label ?名前 }`,
 
 // ---- つながりで数える ------------------------------------------------------------------------
 
-/** 種類から出ていく・入ってくる関係（core/schema.js の refs・edges から）。 */
+/** 種類から出ていく・入ってくる関係（core/schema.ts の refs・edges から）。 */
 export interface Step { relation: string; dir: "out" | "in"; to: string; via?: string }
 
 /** 表がある（設定ファイルにある）種類から使える、関係の一覧。 */
@@ -90,7 +90,7 @@ export function stepsFrom(kind: string, tables: Table[]): Step[] {
   const have = new Set(tables.map((t) => t.kind));
   const out: Step[] = [];
   const add = (s: Step) => { if (!out.some((x) => x.relation === s.relation && x.dir === s.dir && x.to === s.to && x.via === s.via)) out.push(s); };
-  for (const s of TABLES as any[]) {
+  for (const s of TABLES) {
     if (!have.has(s.t)) continue;
     if (s.kind === kind && s.pathRole) add({ relation: "上位", dir: "out", to: kind });
     for (const r of s.refs ?? []) {
@@ -98,7 +98,7 @@ export function stepsFrom(kind: string, tables: Table[]): Step[] {
       if ((r.by === "path" ? "class" : r.kind) === kind && s.kind) add({ relation: relationName(r.label), dir: "in", to: s.kind });
     }
     for (const e of s.edges ?? []) {
-      const targets: string[] = e.typed ? [...new Set(Object.values(e.typed.types) as string[])] : [e.to[0]];
+      const targets: string[] = e.typed ? [...new Set(Object.values(e.typed.types))] : [e.to![0]];
       // 紐付けの表は、行を通る（関係の名前が行の値でも数えられる）
       if (e.from[0] === kind) for (const t of targets) add({ relation: e.labelRole ? "" : relationName(e.label), dir: "out", to: t, via: s.t });
       if (targets.includes(kind)) add({ relation: e.labelRole ? "" : relationName(e.label), dir: "in", to: e.from[0], via: s.t });
@@ -130,7 +130,7 @@ export function linkSparql(from: string, step: Step | null, to: string): string 
 export function kindsIn(tables: Table[]): string[] {
   const have = new Set(tables.map((t) => t.kind));
   const out = new Set<string>();
-  for (const s of TABLES as any[]) {
+  for (const s of TABLES) {
     if (!have.has(s.t)) continue;
     if (s.kind) out.add(s.kind);
     for (const r of s.refs ?? []) out.add(r.by === "path" ? "class" : r.kind);
@@ -146,12 +146,12 @@ export function relationsIn(tables: Table[]): { relation: string; from: string; 
   const add = (relation: string, from: string, to: string, note = "") => {
     if (!out.some((x) => x.relation === relation && x.from === from && x.to === to)) out.push({ relation, from, to, note });
   };
-  for (const s of TABLES as any[]) {
+  for (const s of TABLES) {
     if (!have.has(s.t)) continue;
-    if (s.pathRole) add("上位", s.kind, s.kind);
-    for (const r of s.refs ?? []) add(relationName(r.label), s.kind, r.by === "path" ? "class" : r.kind);
+    if (s.pathRole) add("上位", s.kind!, s.kind!);
+    for (const r of s.refs ?? []) add(relationName(r.label), s.kind!, r.by === "path" ? "class" : r.kind);
     for (const e of s.edges ?? []) {
-      const targets: string[] = e.typed ? [...new Set(Object.values(e.typed.types) as string[])] : [e.to[0]];
+      const targets: string[] = e.typed ? [...new Set(Object.values(e.typed.types))] : [e.to![0]];
       for (const t of targets) add(relationName(e.label), e.from[0], t, e.labelRole ? `${ROW_KIND_NAME[s.t]}の値が名前（空なら ${relationName(e.label)}）` : "");
     }
   }

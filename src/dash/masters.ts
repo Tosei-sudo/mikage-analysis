@@ -5,8 +5,8 @@
 // 読んだものはダッシュボードをまたいで使うので、表示の上限（core/limit.ts）によらずすべて読み（read…）、使う所（下の taxonomy などの
 // computed）で、開いているダッシュボードの上限を超えるものを除く。
 import { computed, effect, signal } from "@preact/signals-react";
-import { S } from "../core/data.js";
-import { SC } from "../core/schema.js";
+import { S } from "../core/data";
+import { SC } from "../core/schema";
 import { levelOfValue, sayerOf } from "../core/classification";
 import { type Limit, limit, nameOver, overText } from "../core/limit";
 import * as sql from "../ui/sql/state";
@@ -14,7 +14,7 @@ import { msOfText } from "../core/zone";
 import { quoteName } from "../sql/text";
 import { setNamedShapes } from "../sql/geo";
 import { setSatNames } from "../sql/keys";
-import { tokens } from "../core/esri.js";
+import { tokens } from "../core/esri";
 import { ClassNames, type NamedLevels, setClassNames } from "../obs/title";
 import type { TreeMode } from "./model";
 import { specsOf } from "./obs";
@@ -194,7 +194,7 @@ async function readSatellites(): Promise<{ master: SatelliteMaster | null; note:
     satellite: text(o!.get(r, "satellite")), system: text(o!.get(r, "system")), reason: text(o!.get(r, "reason")), stop: yes(o!.get(r, "stop")),
     start: msOf(o!.get(r, "start")), expected: msOf(o!.get(r, "expected")), recovered: msOf(o!.get(r, "recovered")),
   })).filter((x) => x.satellite || x.system);
-  const raw = (S.cfg as { raw?: Record<string, unknown> } | null)?.raw;
+  const raw = S.cfg?.raw;
   return { master: { sats, aliases, outages, kinds: satKindsOf(raw?.satelliteKinds) }, note: "" };
 }
 

@@ -2,7 +2,7 @@
 // docs/daily-webtool.md と daily_material.schema.json）をこのページで作る: 設定ファイル・衛星（撮像モード・別名・障害情報）・
 // 雲量予報の答え・ArcGIS から読んだ答え（MIKAGE の gather_day と同じ読み方。reads.ts）。Web ツール「日次の計算」に送ると、
 // MIKAGE の計算がこの答えで読み直す（足りない読み込みは結果の misses）。読んだものはメモリにだけ持つ（ブラウザに残さない）。
-import { esri } from "../core/esri.js";
+import { esri } from "../core/esri";
 import { part } from "../core/parts";
 import { zoneName } from "../core/zone";
 import { configRaw, loadSatellites } from "../orbit/load";
@@ -132,7 +132,7 @@ export interface MakeOptions {
   target?: string | null;
   now?: number;
   cancelled?: () => boolean;
-  /** ArcGIS への問い合わせ（既定は core/esri.js の esri）。 */
+  /** ArcGIS への問い合わせ（既定は core/esri.ts の esri）。 */
   ask?: Ask;
   /** 雲量予報の問い合わせ（既定は fetch。テスト用）。 */
   askForecast?: (url: string) => Promise<unknown>;

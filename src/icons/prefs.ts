@@ -1,6 +1,6 @@
 // ネットワーク図の種類ごとのアイコン（表示の好みとしてこのブラウザに残す）と、アイコンのファイル（.json）。
 // 地図の値ごとのアイコンは層の決め方に持つ（分析ノートに残る）。ブラウザには残さない（値は業務のデータのことがある）。
-import { store } from "../core/util.js";
+import { store } from "../core/util";
 import { cleanIcon, cleanIcons, type IconSpec } from "./icons";
 
 export const STORE_ICONS = "mikage.analysis.icons";

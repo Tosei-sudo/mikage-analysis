@@ -11,7 +11,7 @@ import * as ms from "./state";
 import * as an from "./analysis";
 import { addToNote } from "../sql/Side";
 import * as sql from "../sql/state";
-import { S } from "../../core/data.js";
+import { S } from "../../core/data";
 import { levelOf } from "../../core/classification";
 import { hexColor } from "../../icons/picker";
 import { sourceNote, svgFigure, tableFigure, type FigureText, type LegendItem } from "../../export/figure";

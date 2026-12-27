@@ -20,7 +20,7 @@ import { PauseIcon, PlayIcon, XIcon } from "lucide-react";
 import { Check, FieldRow, Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { S } from "../../core/data.js";
+import { S } from "../../core/data";
 import { msOfText, timeText } from "../../core/zone";
 import { parseShape } from "../../sql/geo";
 import { quoteName } from "../../sql/text";
@@ -60,7 +60,7 @@ const settingsOf = (o: MovingOpts): Partial<MovingSettings> => ({
 /** 設定ファイルのフィード（使えるもの）と、書き方の誤り。 */
 export function configFeeds(): { feeds: FeedConfig[]; problems: string[] } {
   const problems: string[] = [];
-  const raw = (S.cfg as { raw?: Record<string, unknown> } | null)?.raw;
+  const raw = S.cfg?.raw;
   return { feeds: movingFeedsOf(raw?.movingFeeds, problems), problems };
 }
 

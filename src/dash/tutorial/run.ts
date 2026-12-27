@@ -1,9 +1,9 @@
 // チュートリアルを進める: 今のコースと手順、できたかの見張り、赤い枠を出す所、実演、画面の作り直し。
 // 画面の様子（窓・欄の値・ダッシュボードの構成・選択）を短い間隔で見て決める。画面の側には、案内のための仕掛けを足さない。
 import { batch, signal } from "@preact/signals-react";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import { hooks } from "../../core/hooks";
-import { sleep } from "../../core/util.js";
+import { sleep } from "../../core/util";
 import { currentView } from "@/ui/views";
 import * as st from "../state";
 import { coursesOpen, guiding } from "./open";

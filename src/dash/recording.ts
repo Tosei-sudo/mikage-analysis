@@ -3,7 +3,7 @@
 // 記録・前後の画像の対象物・入力中の形（印）を置く。画像が同じ（ids に入る）ときだけ、互いのものを使う。
 // 測るのも書くのも MIKAGE（mikage/input/obs_new/…）。DOM なし（キーの受け口を除く。単体テストが読む）。
 import { signal } from "@preact/signals-react";
-import { store } from "../core/util.js";
+import { store } from "../core/util";
 
 export type Place = [number, number];
 

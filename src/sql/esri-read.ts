@@ -69,7 +69,7 @@ export class LayerInfo {
   }
 }
 
-/** サーバーへの道（ブラウザでは core/esri.js の esri()、テストでは偽のサーバー）。 */
+/** サーバーへの道（ブラウザでは core/esri.ts の esri()、テストでは偽のサーバー）。 */
 export interface Client {
   /** レイヤーの情報。refresh: 直近（1 分）に聞いたもの以外は聞き直す。 */
   layer(url: string, refresh?: boolean): Promise<LayerInfo>;
@@ -469,7 +469,7 @@ async function esriFeatures(client: Client, table: Table, info: LayerInfo, claus
   const [among, values] = key;
   const oid = info.objectIdField;
   const out = new Map<unknown, Feature>();
-  // 塊は 4 つずつ並べて聞く（同じサーバーへは core/esri.js も 4 つまでに抑える）。上限は届くたびに確かめる。
+  // 塊は 4 つずつ並べて聞く（同じサーバーへは core/esri.ts も 4 つまでに抑える）。上限は届くたびに確かめる。
   const chunks: string[][] = [];
   for (let i = 0; i < values.length; i += CHUNK.size) chunks.push(values.slice(i, i + CHUNK.size));
   const answers: Feature[][] = [];

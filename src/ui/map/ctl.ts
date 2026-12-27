@@ -20,7 +20,7 @@ import { containsExtent, createEmpty, extend, intersects, isEmpty, type Extent }
 import { Circle as CircleStyle, Fill, Icon, RegularShape, Stroke, Style, Text } from "ol/style";
 import type BaseLayer from "ol/layer/Base";
 import type Layer from "ol/layer/Layer";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import { build, radiusOf, type Built } from "../../map/build";
 import { binPoints, type Cell } from "../../map/grid";
 import { heatLayer } from "../../map/heat";
@@ -41,7 +41,7 @@ import { levelOf } from "../../core/classification";
 import { drawCorners, sourceNote } from "../../export/figure";
 import { pptxMaker } from "../../export/parts";
 import { fileStamp, saveBlob, saveCanvas } from "../../export/save";
-import { S } from "../../core/data.js";
+import { S } from "../../core/data";
 import { timeText } from "../../core/zone";
 
 interface Rec {

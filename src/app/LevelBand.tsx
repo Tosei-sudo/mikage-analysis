@@ -1,7 +1,7 @@
 // 機密区分の帯と印（MIKAGE の地図の上の帯・状態の欄の印と同じ見た目: 区分の色に、レベル・情報の種類・取扱い）。印のない区分・設定なしは何も出ない。
 // 帯は、画面の一番上（全画面のダッシュボードでは、その中の一番上）に出る。
 import { computed } from "@preact/signals-react";
-import { graphUsed } from "@/core/data.js";
+import { graphUsed } from "@/core/data";
 import { type Marking, highest, inkOn, levelOf, screenLevel, shown } from "@/core/classification";
 import { boardLevel } from "@/dash/used";
 import * as dash from "@/dash/state";

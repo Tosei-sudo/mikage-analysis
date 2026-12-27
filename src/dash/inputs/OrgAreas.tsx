@@ -14,7 +14,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import * as dr from "../drawn";
 import { written } from "../input-api";
 import * as st from "../state";

@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import * as st from "../state";
 import {
   type PlanCard, type PlanDrop, type PlanLane, type PlanState, type PlanView, type Prepared, type Written,

@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Note, Notice } from "@/components/app";
 import { cn } from "@/lib/utils";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { operate } from "../core/web-log";
 import { saveText } from "../export/save";
 import * as api from "./api";

@@ -1,6 +1,6 @@
 // チュートリアルの進み具合。このブラウザに残すのは、コースごとの手順の番号と「済み」だけ。
 import { signal } from "@preact/signals-react";
-import { store } from "../../core/util.js";
+import { store } from "../../core/util";
 
 export const STORE_TUTORIAL = "mikage.analysis.tutorial";
 

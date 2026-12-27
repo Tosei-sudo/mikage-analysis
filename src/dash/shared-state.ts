@@ -1,7 +1,7 @@
 // 共通の指標の状態と動き（決まりは shared.ts、読んだ定義は shared-book.ts、画面は SharedPage.tsx・SharedParts.tsx。書くのは MIKAGE）。
 import { computed, effect, signal } from "@preact/signals-react";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import * as sql from "../ui/sql/state";
 import * as api from "./api";
 import { DataStore } from "./data";

@@ -1,7 +1,7 @@
 // 名前の横の ID で指す表のつながり（MIKAGE の mikage/core/config_links.py と、その TS への移し src/core/name-links.ts の linksOf）を
 // 比べる。乱数で表を抜き、列の名前を変えた設定ファイルを両方に通し、同じ表の同じ列が同じ表を指すかを見る。
 import { describe, expect, it } from "vitest";
-import { nameLinks } from "../../src/core/sources.js";
+import { nameLinks } from "../../src/core/sources";
 import type { Link } from "../../src/core/name-links";
 import { mikageDir, runPython } from "./py";
 import { rng } from "./request-run";

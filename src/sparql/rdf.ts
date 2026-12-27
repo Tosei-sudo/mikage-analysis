@@ -1,9 +1,6 @@
-// 読んだ表を RDF（N-Triples）にする。決まりはネットワーク図（core/data.js の ingest・refLinks・edgeLinks）と同じ:
+// 読んだ表を RDF（N-Triples）にする。決まりはネットワーク図（core/data.ts の ingest・refLinks・edgeLinks）と同じ:
 // 1 行 = 1 つの記録の IRI（種類:・rdfs:label・属性:列名）、ID の列 = 関係:線の名前、紐付け・履歴・詳細の表の行 = 行: の IRI。
-import { KIND_HAS_TABLE, TABLE_OF as SPECS } from "../core/schema.js";
-
-/** 表の読み方（core/schema.js。型は付いていない）。 */
-const TABLE_OF: Record<string, any> = SPECS;
+import { KIND_HAS_TABLE, TABLE_OF } from "../core/schema";
 import type { Column } from "../sql/engine";
 import type { Table } from "../sql/esri-read";
 import { SHAPE } from "../sql/text";
@@ -139,7 +136,7 @@ export function toRdf(tables: RdfTable[]): Rdf {
   const w = new Writer();
   const { areaByOid, classByPath } = lookups(tables);
   const classKey = (path: string) => { const p = normPath(path); return classByPath.get(p) ?? `path:${p}`; };
-  /** core/data.js の targetOf と同じ（OBJECTID・パスで指すものは、分かれば ID に）。 */
+  /** core/data.ts の targetOf と同じ（OBJECTID・パスで指すものは、分かれば ID に）。 */
   const target = (kind: string, v: string, by?: string): [string, string] => {
     if (by === "oid") return [kind, areaByOid.get(v) ?? `oid:${v}`];
     if (by === "path") return ["class", classKey(v)];
@@ -211,8 +208,8 @@ export function toRdf(tables: RdfTable[]): Rdf {
           const item = text(r.val(row, e.typed.item));
           if (kind && item) to = hinted(kind, item, e.typed.hint ? text(r.val(row, e.typed.hint)) : "");
         } else {
-          const k = text(r.val(row, e.to[1]));
-          if (k) to = w.record(e.to[0], k);
+          const k = text(r.val(row, e.to![1]));
+          if (k) to = w.record(e.to![0], k);
         }
         if (!to) continue;
         const from = w.record(e.from[0], fromKey);

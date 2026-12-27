@@ -3,7 +3,7 @@
 // MIKAGE から開いたときだけ。カードの鍵は新着画像と同じ（画像 ID。なければカタログとオブジェクト ID）なので、判読済みは新着画像と同じ。
 // MIKAGE には、画像の鍵・画像 ID・カタログの名前・オブジェクト ID だけを渡す（MIKAGE がカタログからその画像を読む）。
 // DOM なし（単体テストが読む）。
-import { SC } from "../core/schema.js";
+import { SC } from "../core/schema";
 import { msOfText } from "../core/zone";
 import { quoteName as q, referenced } from "../sql/text";
 import { idKey, jsString, type Found } from "../feed/search";

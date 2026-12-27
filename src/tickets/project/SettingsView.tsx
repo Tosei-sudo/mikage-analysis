@@ -13,7 +13,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { Note, Notice } from "@/components/app";
 import { cn } from "@/lib/utils";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import { copyText } from "../../export/save";
 import type { Color, Option, Project, StateClass, Template } from "../api";
 import { call, newId } from "../api";

@@ -1,10 +1,11 @@
-// ネットワーク図の画面の状態（React の部品が読む signal）。図そのもの（点・線・位置）は core/data.js の S。
+// ネットワーク図の画面の状態（React の部品が読む signal）。図そのもの（点・線・位置）は core/data.ts の S。
 import { batch, signal } from "@preact/signals-react";
+import type { GraphNode } from "../../core/data";
 import { shown } from "../../core/web-log";
 
-/** 凡例・右の欄・下の情報を描き直す合図（S が変わったら ui.js が上げる）。 */
+/** 凡例・右の欄・下の情報を描き直す合図（S が変わったら ui.ts が上げる）。 */
 export const graphTick = signal(0);
-/** 上の欄: 読み方と、その値（core/data.js が読む）。 */
+/** 上の欄: 読み方と、その値（core/data.ts が読む）。 */
 export const mode = signal<"start" | "all">("start");
 export const steps = signal("2");
 export const period = signal("30");
@@ -23,7 +24,7 @@ export const signState = signal("");
 /** はじめの画面の代わりに出す説明（MIKAGE から開いたとき）。 */
 export const welcomeNote = signal<{ title: string; help?: string } | null>(null);
 /** 起点の検索: 入れた文字・結果（null は探している途中）・矢印キーで選んでいる行・出しているか。 */
-export const search = signal({ text: "", hits: [] as unknown[] | null, cur: -1, open: false });
+export const search = signal({ text: "", hits: [] as GraphNode[] | null, cur: -1, open: false });
 /** 右下の知らせ。 */
 export interface StatusMessage { id: number; msg: string; level: "ok" | "warn" | "bad" }
 export const statusList = signal<StatusMessage[]>([]);

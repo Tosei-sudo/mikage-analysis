@@ -6,7 +6,7 @@
 //   両方が同じところを変えていれば窓（MergeDialog.tsx）で選んでから。E302（削除済み）と、編集中に共有が外れて保存できなくなったときは、別のダッシュボードとして残せる。
 // - 同じ人が 2 つの画面で編集したときも同じ（「別の画面」と言う）。前の MIKAGE（editing がない）では、編集中の人が出ないだけ。
 import { computed, effect, signal, untracked } from "@preact/signals-react";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { away, returned } from "../core/link";
 import { servedByMikage } from "../core/mikage";
 import * as api from "./api";

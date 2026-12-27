@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import { timeText } from "../../core/zone";
 import * as masters from "../masters";
 import { written } from "../input-api";

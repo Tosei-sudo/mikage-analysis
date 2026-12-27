@@ -1,6 +1,6 @@
 // テンプレート: よく使うダッシュボードを一式（データ・つなぐ列・パネル・期間）で作る。表と列の名前は設定ファイルから（属性名を変えていても合う）。
 // DOM なし（単体テストが読む）。
-import { SC } from "../core/schema.js";
+import { SC } from "../core/schema";
 import { quoteName } from "../sql/text";
 import type { DataLink } from "./link";
 import type { SkyStep } from "../icons/sky";

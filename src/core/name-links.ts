@@ -1,7 +1,7 @@
 // 名前の横の ID（2026-12-25 tsudo「ミカゲで管理するデータは全て識別符号があるべき」「名前ではなく ID で」。MIKAGE の
 // mikage/core/name_links.py・config_links.py と同じ決まり）: 撮像依頼のチーム（REQUEST_GROUP）のように、ほかの表の行を名前で
 // 書いてある列には、横にその行の ID の列（TEAM_ID）がある。どの行かは ID で決まり、名前の列は書いたときの名前のまま（履歴など）
-// のことがあるので、このページのどの読み込みも、query の答えの名前を ID の行のいまの名前にしてから渡す（core/esri.js の esri()）。
+// のことがあるので、このページのどの読み込みも、query の答えの名前を ID の行のいまの名前にしてから渡す（core/esri.ts の esri()）。
 // あとは今まで通り名前で数え・つなぎ・絞れる。
 //
 // - ID のない行（ID ができる前に書いた行）・ID の行がもうないときは、書いてある名前のまま。ID の列のまだない表は名前だけで見る
@@ -62,7 +62,7 @@ function namesIn(v: unknown): string[] {
 
 // ---- 設定ファイルのどの表が、どの表を指すか -----------------------------------------------------------
 
-/** 設定ファイル cfg の項目 at にある表の URL と属性名（core/sources.js の sourcesOf）。 */
+/** 設定ファイル cfg の項目 at にある表の URL と属性名（core/sources.ts の sourcesOf）。 */
 export type Find = (cfg: unknown, spec: { t: string; at: string[]; fieldsAt?: string }) => { url: string; fields: Record<string, string> }[];
 
 /** 撮像依頼の台帳（requestStores の 1 つ）の中で、チームを指す表: [表, 項目, 属性名の項目, ID と名前の役割]。 */
@@ -121,7 +121,7 @@ export function linksOf(cfg: Record<string, unknown>, find: Find): Link[] {
 const NO_ROWS = ["returnCountOnly", "returnIdsOnly", "returnExtentOnly", "returnDistinctValues"];
 const NO_ROW_TEXT = ["outStatistics", "groupByFieldsForStatistics"];
 
-/** 読んだ名前を、横の ID の行のいまの名前に。ask: サーバーへの道（core/esri.js の esri()）。設定ファイルを開くごとに 1 つ。 */
+/** 読んだ名前を、横の ID の行のいまの名前に。ask: サーバーへの道（core/esri.ts の esri()）。設定ファイルを開くごとに 1 つ。 */
 export class NameLinks {
   private readonly at = new Map<string, Link[]>();
   private readonly columns = new Map<string, Set<string>>();

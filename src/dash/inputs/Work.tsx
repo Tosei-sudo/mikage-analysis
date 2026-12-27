@@ -6,7 +6,7 @@ import { Bar, Note, Notice } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import { written } from "../input-api";
 import { type InputProps, imageItems, useAct, when } from "./common";
 

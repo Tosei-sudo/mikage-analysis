@@ -1,5 +1,5 @@
 // 添付ファイル: 選んだ・貼り付けたファイルを送る、開く（画像はその場で、ほかは保存）。
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { saveBlob } from "../export/save";
 import type { TicketFile } from "./api";
 import { ask, call } from "./api";

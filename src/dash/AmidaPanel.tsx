@@ -10,7 +10,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { FieldRow, Note, Notice } from "@/components/app";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { scaleOf, useSeriesInk } from "../core/look";
 import type { LinkMode, Panel } from "./model";
 import {

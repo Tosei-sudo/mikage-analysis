@@ -21,7 +21,7 @@ import { splitBox } from "../dash/aoi";
 import { baseLayer, retryLater } from "../map/basemap";
 import { baseWay } from "../map/base-way";
 import { lonLatBox, lonLatRings, nearTo } from "../map/world";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import * as ms from "../ui/map/state";
 import type { Shape } from "./model";
 

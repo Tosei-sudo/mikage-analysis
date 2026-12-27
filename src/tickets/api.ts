@@ -1,7 +1,7 @@
 // チケット管理の窓口（MIKAGE の入力の窓口の tickets/…、QGIS_SKYWATCH の mikage/core/dash_inputs/tickets.py）の型と頼み。
 // 取り決めは QGIS_SKYWATCH の docs/features/tickets.md。書くのは MIKAGE だけで、答えはブラウザに残さない。
 // 時刻はすべてエポックのミリ秒。開始はその日の 0:00:00、期限・終わりはその日の 23:59:59（model.ts の dayStart・dayEnd）。
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { newDashId } from "../dash/api";
 import { inputAsk } from "../dash/input-api";
 

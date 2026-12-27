@@ -151,7 +151,7 @@ const said = (e: unknown): ErrorSaid => {
 };
 
 /**
- * 読んだ答えを覚えるクライアント（MIKAGE の Recorder）。ask は ArcGIS への 1 回の要求（ページでは core/esri.js の esri。
+ * 読んだ答えを覚えるクライアント（MIKAGE の Recorder）。ask は ArcGIS への 1 回の要求（ページでは core/esri.ts の esri。
  * MIKAGE から開いていれば直接か MIKAGE 経由）。
  */
 export class Recorder {

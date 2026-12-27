@@ -4,7 +4,7 @@
 // 表示の上限（core/limit.ts）によらず読み、使う所（book）で除く（どの表にも行ごとの区分はない）。
 import { computed, signal } from "@preact/signals-react";
 import { limit, nameOver } from "../core/limit";
-import { SC } from "../core/schema.js";
+import { SC } from "../core/schema";
 import * as sql from "../ui/sql/state";
 import { quoteName } from "../sql/text";
 import { type PartRow, type PlanBook, kindPath, partRowOf, planOf } from "./obs-parts";

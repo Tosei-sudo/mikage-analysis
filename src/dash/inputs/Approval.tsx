@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import { written } from "../input-api";
 import { type InputProps, useAct } from "./common";
 import { unlessTyped } from "./forms";

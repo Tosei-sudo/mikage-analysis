@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ rows: {} as Record<string, Record<string, unknown>[]>, shapes: [] as string[], fail: "" }));
-vi.mock("../../src/core/data.js", () => ({ S: { cfg: null } })); // 画面を読まない（設定ファイルだけ使う）
+vi.mock("../../src/core/data", () => ({ S: { cfg: null } })); // 画面を読まない（設定ファイルだけ使う）
 vi.mock("../../src/ui/sql/state", () => ({
   tables: { peek: () => Object.keys(state.rows).map((name, i) => ({ name, kind: name, at: "", roles: {}, url: `https://example.com/arcgis/rest/services/M/FeatureServer/${i}` })) },
   forgetTables: () => undefined,
@@ -16,7 +16,7 @@ vi.mock("../../src/ui/sql/state", () => ({
   },
 }));
 
-import { S } from "../../src/core/data.js";
+import { S } from "../../src/core/data";
 import { type Route, best, deliverEach, nextOpen, spanText, wayTip } from "../../src/orbit/delivery";
 import { type Flow, assumedShots, dayClock, deliverShots, firstAt, hourTicks, outKey, pathParts, typicalText } from "../../src/orbit/delivery-trial";
 import { forgetSatellites, hasStations, loadNetwork, loadSatellites } from "../../src/orbit/load";

@@ -1,18 +1,33 @@
-// @ts-nocheck — data_network.html（QGIS_SKYWATCH）から移したコード。型は付けていない
-import { ALL_SPECS, SC } from "./schema.js";
-import { badP, catalogWords, nameLinks, sourcesOf, warnP } from "./sources.js";
-import { isObj } from "./util.js";
-import { esri, signIn } from "./esri.js";
-import { S } from "./data.js";
+import { ALL_SPECS, SC } from "./schema";
+import { badP, catalogWords, nameLinks, sourcesOf, warnP, type Problem, type Source } from "./sources";
+import { isObj } from "./util";
+import { esri } from "./esri";
+import { S } from "./data";
 import { classificationOf, wordsProblems } from "./classification";
 import { NameLinks } from "./name-links";
-import { expandExtra, extraEntries } from "../sql/extra";
+import { expandExtra, extraEntries, type ExtraEntry, type ExtraSource } from "../sql/extra";
+
+/** signIn の 1 つ: サーバーのドメインと、サインインの仕方。 */
+export interface SignInRule { method: string; portal: string; domains: string[]; label: string }
+/** 読んだ設定ファイル。 */
+export interface Config {
+  /** 表の名前 → 読み先（設定ファイルの順）。 */
+  srcs: Map<string, Source[]>;
+  /** analysisTables の書いたままと、サービスを開いたあとの読む表。 */
+  extraEntries: ExtraEntry[];
+  extra: ExtraSource[];
+  signIn: SignInRule[];
+  names: NameLinks | null;
+  problems: Problem[];
+  /** 設定ファイルの値そのまま。 */
+  raw: Record<string, any>;
+}
 
 // ---------------------------------------------------------------- 設定ファイル
 
-export function parseConfig(v) {
-  const problems = [];
-  const out = { srcs: new Map(), extraEntries: [], extra: [], signIn: [], names: null, problems, raw: isObj(v) ? v : {} };
+export function parseConfig(v: unknown): Config {
+  const problems: Problem[] = [];
+  const out: Config = { srcs: new Map(), extraEntries: [], extra: [], signIn: [], names: null, problems, raw: isObj(v) ? v : {} };
   if (!isObj(v)) { problems.push(badP("設定はオブジェクトで指定")); return out; }
   for (const spec of ALL_SPECS) {
     const list = sourcesOf(v, spec, problems);
@@ -20,10 +35,10 @@ export function parseConfig(v) {
   }
   out.signIn = signInRules(v.signIn, problems);
   out.names = new NameLinks(nameLinks(v), esri);
-  const said = [];
+  const said: string[] = [];
   out.extraEntries = extraEntries(v.analysisTables, said);
   const levels = classificationOf(v.classification, said);
-  if (Array.isArray(v.imageCatalogs)) v.imageCatalogs.forEach((c, i) => {
+  if (Array.isArray(v.imageCatalogs)) v.imageCatalogs.forEach((c: unknown, i: number) => {
     const at = `imageCatalogs[${i}].securityLevel`;
     if (isObj(c)) said.push(...wordsProblems(levels, catalogWords(c, said, at), at));
   });
@@ -32,21 +47,21 @@ export function parseConfig(v) {
   return out;
 }
 /** analysisTables のサービス・レイヤーを開いて、読む表にする（cfg.extra。サービスの情報を 1 回ずつ聞く）。 */
-export async function openExtra(cfg, ask) {
+export async function openExtra(cfg: Config | null, ask: Parameters<typeof expandExtra>[1]): Promise<void> {
   if (!cfg || !cfg.extraEntries.length) return;
   const known = new Set([...cfg.srcs.values()].flat().map((s) => s.url.toLowerCase()));
-  const said = [];
+  const said: string[] = [];
   cfg.extra = await expandExtra(cfg.extraEntries, ask, known, said);
   for (const t of said) cfg.problems.push(warnP(t));
 }
 /** 設定ファイルが読むサーバーの URL（MIKAGE の表と analysisTables。サインインの先）。 */
-export const configUrls = (cfg) => [...[...cfg.srcs.values()].flat().map((s) => s.url), ...cfg.extraEntries.map((e) => e.url)];
+export const configUrls = (cfg: Config): string[] => [...[...cfg.srcs.values()].flat().map((s) => s.url), ...cfg.extraEntries.map((e) => e.url)];
 /** signIn（core/sign_in.py の sign_in_rules_of）: サーバーのドメインごとのサインインの仕方。 */
-export function signInRules(v, problems) {
+export function signInRules(v: unknown, problems: Problem[]): SignInRule[] {
   if (v === undefined || v === null) return [];
   if (isObj(v)) v = [v];
   if (!Array.isArray(v)) { problems.push(warnP("signIn は配列で指定（無視）")); return []; }
-  const out = [], seen = new Set();
+  const out: SignInRule[] = [], seen = new Set<string>();
   v.forEach((e, i) => {
     if (!isObj(e) || !SC.signInMethods.some(([k]) => k === e.method)) return problems.push(warnP(`signIn[${i}] の method は ${SC.signInMethods.map(([k]) => k).join("・")} で指定（無視）`));
     let portal = typeof e.portal === "string" ? e.portal.trim().replace(/\/+$/, "") : "";
@@ -60,10 +75,10 @@ export function signInRules(v, problems) {
   });
   return out;
 }
-export function signInRuleFor(url) {
+export function signInRuleFor(url: string): SignInRule | null {
   let host = "";
   try { host = new URL(url).hostname.toLowerCase(); } catch (e) { return null; }
-  let best = null, at = 0;
+  let best: SignInRule | null = null, at = 0;
   for (const r of (S.cfg && S.cfg.signIn) || []) for (const d of r.domains) {
     const p = d.startsWith("*.") ? (host.endsWith(d.slice(1)) && host !== d.slice(2) ? d.length : 0) : (host === d ? 10000 : 0);
     if (p > at) { best = r; at = p; }

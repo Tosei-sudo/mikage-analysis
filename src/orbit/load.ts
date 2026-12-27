@@ -3,7 +3,7 @@
 // （satelliteCatalogs・sensorCatalogs・satelliteModes・satelliteAliases・satelliteOutages・satelliteKinds・cloudForecast・requestExports）を読み、
 // 表は SQL の画面と同じ読み方（ArcGIS へは query だけ）。撮像の機会・次に撮れる日・入手時間の試算・上限シミュレーションの部品が使う。
 // 登録までの見込みを出す部品は、地上局と処理の工程（groundStations）も読む（loadNetwork）。
-import { S } from "../core/data.js";
+import { S } from "../core/data";
 import { sayerOf } from "../core/classification";
 import { type Limit, limit, noteSatellites } from "../core/limit";
 import { msOfText } from "../core/zone";
@@ -58,7 +58,7 @@ const layerUrl = (url: string) => url.split("?", 1)[0].replace(/\/+$/, "");
 
 /** 設定ファイル（開いていなければ null）。 */
 export function configRaw(): Record<string, unknown> | null {
-  const raw = (S.cfg as { raw?: Record<string, unknown> } | null)?.raw;
+  const raw = S.cfg?.raw;
   return isRecord(raw) ? raw : null;
 }
 

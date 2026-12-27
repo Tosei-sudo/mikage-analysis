@@ -1,9 +1,9 @@
 // ネットワーク図の保存: PNG（凡例つき）・PowerPoint（点と線を図形で）・点と線の一覧（CSV）。
-import { S, graphUsed } from "../core/data.js";
+import { S, graphUsed, type GraphEdge, type ViewNode } from "../core/data";
 import { levelOf } from "../core/classification";
-import { KINDS, KIND_ORDER } from "../core/schema.js";
-import { status } from "../core/esri.js";
-import * as graph from "../graph/graph.js";
+import { KINDS, KIND_ORDER } from "../core/schema";
+import { status } from "../core/esri";
+import * as graph from "../graph/graph";
 import { kindNow } from "../icons/picker";
 import { glyphPng, loadImages, type IconSpec } from "../icons/icons";
 import { pptxMaker } from "../export/parts";
@@ -13,18 +13,13 @@ import { drawCorners, sourceNote } from "../export/figure";
 import { csvText } from "../sql/csv";
 import { fileStamp, saveBlob, saveCanvas, saveCsv, type Source } from "../export/save";
 
-const KIND = KINDS as Record<string, { label: string }>;
-// graph.js は型のない JS: 使う分だけ型を付ける
-const C = () => graph.C as unknown as { surface: string; edge: string };
-const size = () => ({ W: graph.W as number, H: graph.H as number });
-// 使うときに取る（graph.js とは互いに読み合うので、読み込みの時点ではまだないことがある）
-const draw = (g: CanvasRenderingContext2D, w: number, h: number, dpr: number, forExport: boolean, scene?: unknown) =>
-  (graph.draw as (...a: unknown[]) => void)(g, w, h, dpr, forExport, scene);
-const colorOf = (kind: string) => (graph.colorOf as (kind: string) => string)(kind);
-const edgeText = (e: unknown) => (graph.edgeText as (e: unknown) => string)(e);
-interface ViewNode { id: string; kind: string; label: string; sub?: string; deg: number; count: number; stub?: boolean; missing?: boolean; merged?: string[]; group?: unknown; kindNode?: boolean; node?: { key: string } }
-interface ViewEdge { a: string; b: string; labels: Map<string, number>; n: number }
-const view = () => S.view as { nodes: ViewNode[]; edges: ViewEdge[]; byId: Map<string, ViewNode>; kinds: boolean } | null;
+// 使うときに取る（graph.ts とは互いに読み合うので、読み込みの時点ではまだないことがある）
+const C = () => graph.C;
+const size = () => ({ W: graph.W, H: graph.H });
+const draw = (g: CanvasRenderingContext2D, w: number, h: number, dpr: number, forExport: boolean, scene?: Parameters<typeof graph.draw>[5]) => graph.draw(g, w, h, dpr, forExport, scene);
+const colorOf = (kind: string) => graph.colorOf(kind);
+const edgeText = (e: GraphEdge) => graph.edgeText(e);
+const view = () => S.view;
 const empty = () => {
   const v = view();
   if (v && v.nodes.length) return false;
@@ -33,7 +28,7 @@ const empty = () => {
 };
 /** 図の出どころ（図に読んだ表）。 */
 const source = (count?: number): Source => ({ what: "web-graph", used: graphUsed(), count });
-const kindsInView = (): string[] => KIND_ORDER.filter((k: string) => view()!.nodes.some((n) => n.kind === k));
+const kindsInView = (): string[] => KIND_ORDER.filter((k) => view()!.nodes.some((n) => n.kind === k));
 const imagesInView = () => kindsInView().map((k) => kindNow(k).image).filter((s): s is string => Boolean(s));
 
 function canvasOf(w: number, h: number, scale: number): HTMLCanvasElement {
@@ -74,7 +69,7 @@ export async function graphPptx(): Promise<void> {
   };
   const paint = (icon: IconSpec, color: string, hollow = false) => (icon.image ? { imagePng: icon.image } : icon.glyph ? { glyphPng: glyph(icon.glyph, hollow ? `#${hex(color)}` : "#ffffff") } : {});
   for (const n of scene.nodes) if (n.r >= 5 || n.icon.image) Object.assign(n, paint(n.icon, n.color, n.hollow));
-  scene.legend = kindsInView().map((k): SceneLegend => ({ label: KIND[k].label, icon: kindNow(k), color: colorOf(k), ...paint(kindNow(k), colorOf(k)) }));
+  scene.legend = kindsInView().map((k): SceneLegend => ({ label: KINDS[k].label, icon: kindNow(k), color: colorOf(k), ...paint(kindNow(k), colorOf(k)) }));
   const v = view()!;
   const { pptx, shapes } = sceneDeck(scene, {
     title: "データのつながり",
@@ -92,7 +87,7 @@ const stateOf = (v: ViewNode) => (v.kindNode ? "種類の集約" : v.group ? "�
 export function nodesCsv(): void {
   if (empty()) return;
   const v = view()!;
-  const rows = v.nodes.map((n) => [n.id, KIND[n.kind].label, n.label, n.sub ?? "", n.node?.key ?? "", n.deg, n.kindNode || n.group ? n.count : 1 + (n.merged?.length ?? 0), stateOf(n)]);
+  const rows = v.nodes.map((n) => [n.id, KINDS[n.kind].label, n.label, n.sub ?? "", n.node?.key ?? "", n.deg, n.kindNode || n.group ? n.count : 1 + (n.merged?.length ?? 0), stateOf(n)]);
   saveCsv(`データのつながり_点_${fileStamp()}.csv`, csvText(["点の ID", "種類", "名前", "補足", "キー", "線の数", "件数", "状態"], rows), source(rows.length));
 }
 

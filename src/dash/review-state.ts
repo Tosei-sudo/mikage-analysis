@@ -1,6 +1,6 @@
 // ダッシュボードの「承認してから公開」の状態と動き（決まりは review.ts、画面は ReviewPane.tsx。書くのは MIKAGE）。
 import { computed, effect, signal } from "@preact/signals-react";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { timeText } from "../core/zone";
 import * as api from "./api";
 import type { DashItem } from "./model";

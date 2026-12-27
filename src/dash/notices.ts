@@ -2,7 +2,7 @@
 // 撮像の予定・新着画像・ダッシュボードのコメントを、設定ファイルの表から決めた日数ぶん読み（query だけ）、新しい順に 1 本の流れにする。
 // ダッシュボードの公開の申請・差し戻しは、MIKAGE の答えるダッシュボードの一覧から（確認用のことは、編集できる人にだけ来る）。
 // 最後に見た時刻より新しいものに印（その時刻だけを表示の好みとしてブラウザに残す。中身は残さない）。
-import { utcText } from "../core/util.js";
+import { utcText } from "../core/util";
 import { timeText } from "../core/zone";
 import type { Draft } from "./review";
 

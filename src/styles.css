@@ -192,7 +192,7 @@
 
 @layer components {
   /*
-   * ダイアログ（core/esri.js の modal()。中身は el() で作る）: shadcn/ui の Dialog と同じ見た目に。
+   * ダイアログ（core/esri.ts の modal()。中身は el() で作る）: shadcn/ui の Dialog と同じ見た目に。
    * 中の入力・ボタンは、部品（Input・Button など）と同じクラスを要素に当てる。
    */
   dialog.modal {
@@ -251,7 +251,7 @@
   .mapCanvas .ol-scale-line-inner { @apply border-foreground text-foreground; }
   .mapCanvas .ol-dragbox { @apply border-2 border-primary bg-primary/12; }
 
-  /* ネットワーク図の canvas の指の形（graph.js がクラスを付け外しする） */
+  /* ネットワーク図の canvas の指の形（graph.ts がクラスを付け外しする） */
   #graph.grab { cursor: grab; }
   #graph.grabbing { cursor: grabbing; }
   #graph.point { cursor: pointer; }

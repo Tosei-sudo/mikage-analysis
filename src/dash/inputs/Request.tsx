@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import { askDraw, askEdit, closedRings, drawAsk, drawnOf, forget, hasShape, partsOf, setDrawn, shapeText } from "../drawn";
 import * as masters from "../masters";
 import { type InputProps, useAct } from "./common";

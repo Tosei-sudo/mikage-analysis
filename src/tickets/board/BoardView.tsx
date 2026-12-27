@@ -7,7 +7,7 @@ import { ChevronDownIcon, ChevronRightIcon, RefreshCwIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InlineField } from "@/components/app";
 import { cn } from "@/lib/utils";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import type { Priority, Row, TicketSet } from "../api";
 import { FilterChips } from "../list/filters";
 import { NoRows, subLine, useChildren } from "../list/ListView";

@@ -2,7 +2,7 @@
 // 「パネルを追加 ▸ MIKAGE ▸ 撮像依頼の流れ（ファネル）」（dash/funnel.ts）も。
 import { FilterIcon, GanttChartIcon } from "lucide-react";
 import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from "@/components/ui/dropdown-menu";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { tables } from "../ui/sql/state";
 import { MAX_DATA, type DataDef } from "./model";
 import { TL_PRESETS, timelineOf, timelinePanel, timelinesFor } from "./timeline";

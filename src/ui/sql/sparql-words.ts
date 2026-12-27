@@ -1,5 +1,5 @@
 // SPARQL の色分けと入力の候補。
-import { TABLES } from "../../core/schema.js";
+import { TABLES } from "../../core/schema";
 import type { Column } from "../../sql/engine";
 import { KIND_NAME, REL_FROM, REL_TO, ROW_KIND_NAME, relationName } from "../../sparql/names";
 import { SPARQL_FUNCTIONS, SPARQL_KEYWORDS } from "../../sparql/words";
@@ -34,7 +34,7 @@ export function sparqlPieces(text: string): Piece[] {
 /** 関係の名前（決まった名前。紐付けの種類のように行の値が名前になるものは入らない）。 */
 export function relationNames(): string[] {
   const out = new Set<string>(["上位"]);
-  for (const s of TABLES as any[]) {
+  for (const s of TABLES) {
     for (const r of s.refs ?? []) out.add(relationName(r.label));
     for (const e of s.edges ?? []) out.add(relationName(e.label));
   }

@@ -1,7 +1,7 @@
 // 結果のグラフの保存: PNG（題・凡例つき）と PowerPoint（PowerPoint のグラフ。点が多すぎるときは画像）。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
-import { S } from "../../core/data.js";
-import { status } from "../../core/esri.js";
+import { S } from "../../core/data";
+import { status } from "../../core/esri";
 import { levelOf, type Used } from "../../core/classification";
 import { hexColor } from "../../icons/picker";
 import { canvasFigure, sourceNote, type FigureText } from "../../export/figure";

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { readImageFile } from "../icons/icons";
 import { DEFAULT_SKY, MAX_SKY_STEPS, MAX_SKY_TEXT, SKY_ARTS, SKY_SETS, type SkyStep, artUrl, pictureOf, skyProblem, skyStepsOf } from "../icons/sky";
 import { Num } from "./views/common";

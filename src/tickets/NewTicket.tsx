@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Check, Notice } from "@/components/app";
 import { cn } from "@/lib/utils";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import type { Impact, Priority, Row, Setting, TicketSet } from "./api";
 import { ask } from "./api";
 import { LabelPick } from "./detail/Detail";

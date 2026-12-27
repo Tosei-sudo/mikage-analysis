@@ -1,23 +1,58 @@
-// @ts-nocheck — data_network.html（QGIS_SKYWATCH）から移したコード。型は付けていない
-// 設定ファイルの項目から、表の読み先（URL・属性名・where）を集める（画面を使わない。core/config.js が使う）。
-import { SC } from "./schema.js";
-import { isName, isObj } from "./util.js";
-import { wordsOf } from "./classification";
-import { linksOf } from "./name-links";
+// 設定ファイルの項目から、表の読み先（URL・属性名・where）を集める（画面を使わない。core/config.ts が使う）。
+import { SC, type TableSpec } from "./schema";
+import { isName, isObj } from "./util";
+import { wordsOf, type Words } from "./classification";
+import { linksOf, type Link } from "./name-links";
+
+/** 設定ファイルの読めないところ・気を付けるところ。 */
+export interface Problem { text: string; level: "warn" | "bad" }
+/** レイヤーの情報の属性。 */
+export interface LayerField { name: string; type: string; alias?: string }
+/** レイヤーの情報（読む項目だけ）。 */
+export interface LayerInfo {
+  name?: string; fields: LayerField[]; objectIdField?: string; maxRecordCount?: number;
+  advancedQueryCapabilities?: { supportsPagination?: boolean };
+  [name: string]: unknown;
+}
+/** 表の読み先。info からあとは、レイヤーの情報を読んでから入る（core/esri.ts の layerInfo）。 */
+export interface Source {
+  spec: TableSpec;
+  url: string;
+  /** 設定ファイルのどこか（例 observationStores[0].url）。 */
+  at: string;
+  label: string;
+  /** 役割 → 属性名。 */
+  fields: Record<string, string>;
+  where: string | null;
+  words?: Words;
+  info: LayerInfo | null;
+  byLower: Map<string, LayerField>;
+  oidField: string;
+  /** レイヤーの情報を読めなかった理由。 */
+  error: string | null;
+  /** 線に使うのに、レイヤーにない役割。 */
+  missing: string[];
+  paging?: boolean;
+  pageSize?: number;
+  /** 表の行をすべて読んだ（基礎情報）。 */
+  full?: boolean;
+}
+/** 設定ファイルの項目の値と、その値を持つオブジェクト。 */
+interface Found { v: unknown; holder?: unknown; at: string }
 
 export const LAYER_URL = /\/(FeatureServer|MapServer)\/\d+\/?$/i;
 /** 1 件ごとの機密区分を、設定ファイルに列を書いたときだけ読む表。 */
 const GIVEN_LEVELS = new Set(["TBL_IMAGE_CATALOG", "TBL_SATELLITE"]);
-export const warnP = (t) => ({ text: t, level: "warn" });
-export const badP = (t) => ({ text: t, level: "bad" });
+export const warnP = (t: string): Problem => ({ text: t, level: "warn" });
+export const badP = (t: string): Problem => ({ text: t, level: "bad" });
 
 /** 設定ファイルの項目 path（"a[].b.c"）の値と、その値を持つオブジェクト（と場所の名前）。 */
-export function valuesAt(cfg, path) {
-  let items = [{ v: cfg, parent: null, at: "" }];
+export function valuesAt(cfg: unknown, path: string): Found[] {
+  let items: (Found & { parent?: unknown })[] = [{ v: cfg, parent: null, at: "" }];
   for (const seg of path.split(".")) {
     const many = seg.endsWith("[]");
     const name = many ? seg.slice(0, -2) : seg;
-    const next = [];
+    const next: (Found & { parent?: unknown })[] = [];
     for (const it of items) {
       if (!isObj(it.v) || !(name in it.v)) continue;
       const at = it.at ? `${it.at}.${name}` : name;
@@ -30,12 +65,12 @@ export function valuesAt(cfg, path) {
   return items;
 }
 /** 表の読み先（URL・属性名の対応・where）。同じ URL は 1 つ。 */
-export function sourcesOf(cfg, spec, problems) {
+export function sourcesOf(cfg: unknown, spec: TableSpec, problems: Problem[]): Source[] {
   const defaults = SC.tables[spec.t] || {};
-  const out = [], seen = new Set();
+  const out: Source[] = [], seen = new Set<string>();
   for (const path of spec.at) {
     for (const it of valuesAt(cfg, path)) {
-      let url = null, fields = null, where = null;
+      let url: string | null = null, fields: Record<string, unknown> | null = null, where: string | null = null;
       if (typeof it.v === "string") {
         url = it.v;
         if (spec.fieldsAt && isObj(it.holder) && isObj(it.holder[spec.fieldsAt])) fields = it.holder[spec.fieldsAt];
@@ -70,9 +105,9 @@ export function sourcesOf(cfg, spec, problems) {
   return out;
 }
 /** 画像カタログ（imageCatalogs の 1 つ）の機密区分の言い方。 */
-export const catalogWords = (c, problems, at) => {
-  const column = (role) => (isObj(c.fields) && isName(c.fields[role]) ? c.fields[role] : "");
+export const catalogWords = (c: Record<string, any>, problems: string[], at: string): Words => {
+  const column = (role: string) => (isObj(c.fields) && isName(c.fields[role]) ? c.fields[role] : "");
   return wordsOf(c.securityLevel, problems, at, column("securityLevel"), column("securityCategory"));
 };
 /** 設定ファイルの、名前の横の ID で指す表のつながり（読めない項目は parseConfig がもう言っている）。 */
-export const nameLinks = (v) => linksOf(v, (cfg, spec) => sourcesOf(cfg, spec, []));
+export const nameLinks = (v: Record<string, unknown>): Link[] => linksOf(v, (cfg, spec) => sourcesOf(cfg, spec, []));

@@ -6,7 +6,7 @@ import { CommitInput, Note, Notice } from "@/components/app";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { quoteName } from "../../sql/text";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import { msOfText, timeText } from "../../core/zone";
 import type { Panel } from "../model";
 import * as st from "../state";

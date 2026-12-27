@@ -2,7 +2,7 @@
 // 「エラーと主な操作」）。送り方は保存・コピーと同じ（core/audit.ts → 窓口 mikage/audit、MIKAGE の core/page_audit.py）で、
 // 「ログ分析」に「Web」の行として並ぶ。MIKAGE から開いていないときは何もしない。
 //
-// - web-read   サーバーの読み込みの失敗（core/esri.js の esri() と新着画像の検索。どの画面の読み込みでも、ここを通る）
+// - web-read   サーバーの読み込みの失敗（core/esri.ts の esri() と新着画像の検索。どの画面の読み込みでも、ここを通る）
 // - web-shown  画面に赤で出た知らせ（components/app.tsx の Notice・右下の知らせ）のうち、上の失敗でも MIKAGE の答えでもないもの
 // - web-script プログラムの誤り（受け止められなかった誤りと、パネルの描画の誤り）
 // - web-dashboard・web-publish・web-daily  開いたダッシュボード・Web ツールの公開・日次の計算の実行

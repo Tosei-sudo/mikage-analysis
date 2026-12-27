@@ -223,7 +223,7 @@ export const nodeRadius = (n: NetNode) => Math.min(20, 4 + 2.2 * Math.log2(1 + n
 /** 線の太さ（行の数で。px）。 */
 export const edgeWidth = (e: NetEdge) => Math.min(5, 0.8 + 0.7 * Math.log2(e.rows.length));
 
-/** 配置の線の強さ（graph.js と同じ: 長さ・強さ 1/少ない方の線の数・偏り）。 */
+/** 配置の線の強さ（graph.ts と同じ: 長さ・強さ 1/少ない方の線の数・偏り）。 */
 export function layoutLinks(net: Net): { s: number; t: number; dist: number; strength: number; bias: number }[] {
   const cnt = new Float64Array(net.nodes.length);
   for (const e of net.edges) { cnt[e.a]++; cnt[e.b]++; }

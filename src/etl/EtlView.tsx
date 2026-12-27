@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Note, Notice } from "@/components/app";
 import { cn } from "@/lib/utils";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import {
   GROUPS, GROUP_COLOR, KINDS, PORT_WORD, SHELF, connectProblem, groupOf, nodeKindText, nodeLabel, nodeSummary, type EtlNode, type Shelf,
 } from "./model";

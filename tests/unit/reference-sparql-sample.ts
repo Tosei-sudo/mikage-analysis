@@ -1,6 +1,6 @@
 // SPARQL のリファレンスの例を動かす見本の記録（「はじめに ▸ 例で使う見本の記録」に中身を載せる）。
 // 地域・観測記録・撮像依頼は SQL の見本の表（reference-sample.ts）と同じで、対象物・組織・分類・イベントとのつながりを足す。
-import { SC } from "../../src/core/schema.js";
+import { SC } from "../../src/core/schema";
 import type { Column } from "../../src/sql/engine";
 import type { Table } from "../../src/sql/esri-read";
 import { type RdfTable, toRdf } from "../../src/sparql/rdf";

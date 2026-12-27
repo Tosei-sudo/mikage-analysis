@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import { written } from "../input-api";
 import { type InputProps, useAct } from "./common";
 import { type AlertFormatInfo as Format, keepLines, outputsOf } from "./forms";

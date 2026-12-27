@@ -1,15 +1,16 @@
-// ネットワーク図の画面: 上に読み方と探す・保存、左に種類とまとめ方、まん中に図（graph.js の canvas）、右に選んだ点。
+// ネットワーク図の画面: 上に読み方と探す・保存、左に種類とまとめ方、まん中に図（graph.ts の canvas）、右に選んだ点。
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDownIcon, DownloadIcon, Maximize2Icon, SearchIcon, Trash2Icon } from "lucide-react";
-import { GROUPS, KINDS as KINDS_, KIND_ORDER, TABLES } from "@/core/schema.js";
-import { S as S_, graphUsed, loadDetails, rowText, srcsOf } from "@/core/data.js";
-import { fieldName } from "@/core/esri.js";
-import { plain } from "@/core/util.js";
-import { edgeText, expandView, hideNode, mountGraph, releaseFixed, resize, select, underlying, viewEdge, viewNeighbors } from "@/graph/graph.js";
+import { GROUPS, KINDS, KIND_ORDER, TABLES } from "@/core/schema";
+import { S, graphUsed, loadDetails, rowText, srcsOf, type GraphNode, type GraphState, type Row, type ViewNode } from "@/core/data";
+import type { Source } from "@/core/sources";
+import { fieldName } from "@/core/esri";
+import { plain } from "@/core/util";
+import { edgeText, expandView, hideNode, mountGraph, releaseFixed, resize, select, underlying, viewEdge, viewNeighbors } from "@/graph/graph";
 import { kindColor, openIconDialog } from "@/icons/picker";
 import { csvText } from "@/sql/csv";
 import { fileStamp, saveCsv } from "@/export/save";
-import * as ui from "../ui.js";
+import * as ui from "../ui";
 import * as G from "./state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,11 +24,6 @@ import { KindIcon } from "@/components/icon";
 import { cn } from "@/lib/utils";
 import { Spinner } from "@/components/ui/spinner";
 
-/* eslint-disable @typescript-eslint/no-explicit-any -- S は型のない JS（core/data.js） */
-type Any = any;
-const S: Any = S_;
-const KINDS: Any = KINDS_;
-
 const fmt = (n: number) => Number(n).toLocaleString("ja-JP");
 
 // ---- 上: 読み方・探す・保存 ---------------------------------------------------------------------------
@@ -35,7 +31,7 @@ const fmt = (n: number) => Number(n).toLocaleString("ja-JP");
 function Hits() {
   const s = G.search.value;
   if (!s.open) return null;
-  const hits = s.hits as Any[] | null;
+  const hits = s.hits;
   let last = "";
   return (
     <div id="hits" role="listbox" className="absolute top-[calc(100%+4px)] left-0 z-20 max-h-[60vh] w-[460px] overflow-auto rounded-md border bg-popover py-1 text-popover-foreground shadow-md">
@@ -76,7 +72,7 @@ function SearchBox() {
         onFocus={() => { if (s.text.trim() && (s.hits?.length ?? 0)) G.search.value = { ...s, open: true }; }}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); ui.moveHit(e.key === "ArrowDown" ? 1 : -1); }
-          else if (e.key === "Enter") { e.preventDefault(); const n = (s.hits as Any[] | null)?.[Math.max(0, s.cur)]; if (n) void ui.pickHit(n); }
+          else if (e.key === "Enter") { e.preventDefault(); const n = s.hits?.[Math.max(0, s.cur)]; if (n) void ui.pickHit(n); }
           else if (e.key === "Escape") ui.closeHits();
         }} />
       <Hits />
@@ -100,7 +96,7 @@ function Toolbar() {
   const ready = G.configReady.value;
   return (
     <div id="toolbar" className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b bg-background px-4 py-1.5">
-      <ToggleGroup type="single" variant="outline" size="sm" value={mode} aria-label="取得の方法" onValueChange={(v) => { if (v) ui.setMode(v); }}>
+      <ToggleGroup type="single" variant="outline" size="sm" value={mode} aria-label="取得の方法" onValueChange={(v) => { if (v) ui.setMode(v as GraphState["mode"]); }}>
         <ToggleGroupItem id="modeStart" value="start" title="名前・ID で検索した点を起点に、つながりを取得" className="px-3">起点から</ToggleGroupItem>
         <ToggleGroupItem id="modeAll" value="all" title="期間内の記録と基礎情報をまとめて取得" className="px-3">すべて</ToggleGroupItem>
       </ToggleGroup>
@@ -141,20 +137,20 @@ function Legend() {
   const [find, setFind] = useState("");
   const inView = new Map<string, number>();
   const add = (m: Map<string, number>, k: string, n: number) => m.set(k, (m.get(k) || 0) + n);
-  if (S.view) for (const v of S.view.nodes as Any[]) {
+  if (S.view) for (const v of S.view.nodes) {
     add(inView, v.kind, v.kindNode || v.group ? v.count : 1);
     if (v.merged && v.merged.length) add(inView, "obs", v.merged.length);
   }
   const known = new Map<string, number>();
-  for (const n of S.nodes.values() as Iterable<Any>) if (S.shown.has(n.id)) add(known, n.kind, 1);
+  for (const n of S.nodes.values()) if (S.shown.has(n.id)) add(known, n.kind, 1);
   const q = plain(find);
-  const hits = q && S.view ? (S.view.nodes as Any[]).filter((v) => plain(`${v.label} ${v.sub || ""}`).includes(q)).slice(0, 30) : [];
-  const o = S.opts as Any;
+  const hits = q && S.view ? S.view.nodes.filter((v) => plain(`${v.label} ${v.sub || ""}`).includes(q)).slice(0, 30) : [];
+  const o = S.opts;
   return (
     <nav id="legend" className="min-h-0 overflow-auto border-r bg-background pb-6">
       <Section label="種類" title={<>種類<span className="ml-1.5 font-normal">クリックで表示・非表示</span></>} className="border-b-0 px-0 pb-1" headClassName="px-3"
         actions={<Button id="btnIcons" variant="outline" size="xs" title="種類ごとに形・色・図柄を変更" onClick={() => void openIconDialog()}>アイコン…</Button>}>
-        {GROUPS.map((g: Any) => {
+        {GROUPS.map((g) => {
           const kinds = KIND_ORDER.filter((k: string) => KINDS[k].group === g.id);
           const same = new Set(kinds.map(kindColor)).size === 1;
           return (
@@ -208,7 +204,7 @@ function Legend() {
       {S.notes.length ? (
         <Section title="お知らせ" className="border-b-0 py-1" actions={<Button variant="ghost" size="xs" onClick={() => ui.clearNotes()}>消去</Button>}>
           <div className="notes text-xs">
-            {(S.notes as Any[]).slice(-30).map((n, i) => (
+            {S.notes.slice(-30).map((n, i) => (
               <div key={i} className={cn("border-b border-dashed py-0.5", n.level === "warn" && "warn text-warning", n.level === "bad" && "bad text-destructive")}>{n.msg}</div>
             ))}
           </div>
@@ -225,10 +221,10 @@ function Chip({ kind, text }: { kind: string; text?: string | null }) {
 }
 
 function NodeLink({ id, extra }: { id: string; extra?: string }) {
-  const n: Any = S.nodes.get(id) || (S.view && S.view.byId.get(id));
+  const n = S.nodes.get(id) || (S.view && S.view.byId.get(id));
   return (
     <button type="button" className="link text-left text-primary underline-offset-2 hover:underline" title={n && n.sub ? n.sub : ""} onClick={() => ui.goTo(id)}>
-      {n ? n.label || n.key : id}{extra ? <span className="text-xs text-muted-foreground"> {extra}</span> : null}
+      {n ? n.label || (n as GraphNode).key : id}{extra ? <span className="text-xs text-muted-foreground"> {extra}</span> : null}
     </button>
   );
 }
@@ -256,7 +252,7 @@ function Rel({ children, className }: { children: ReactNode; className?: string 
   return <span className={cn("rel text-xs whitespace-nowrap text-muted-foreground", className)}>{children}</span>;
 }
 
-function LinksList({ nodes }: { nodes: Any[] }) {
+function LinksList({ nodes }: { nodes: GraphNode[] }) {
   const groups = ui.linksOf(nodes) as [string, [string, string][]][];
   if (!groups.length) return <Note>取得した範囲では、他のつながりなし</Note>;
   return (
@@ -278,7 +274,7 @@ function LinksList({ nodes }: { nodes: Any[] }) {
   );
 }
 
-function AttrTable({ rows }: { rows: Any[] }) {
+function AttrTable({ rows }: { rows: { src: Source; a: Row }[] }) {
   const list = ui.attrRows(rows) as [string, string, string, string][];
   const many = new Set(list.map((r) => r[0])).size > 1 || rows.length > 1;
   let last: string | null = null;
@@ -298,30 +294,30 @@ function AttrTable({ rows }: { rows: Any[] }) {
 }
 
 /** 「観測記録を読む」など、点の記録の表（押したら読む）。 */
-function DetailTables({ n, label }: { n: Any; label: string }) {
-  const [res, setRes] = useState<Any[] | null>(null);
+function DetailTables({ n, label }: { n: GraphNode; label: string }) {
+  const [res, setRes] = useState<Awaited<ReturnType<typeof loadDetails>> | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { setRes(null); setBusy(false); }, [n]);
-  const details = TABLES.filter((s: Any) => s.detailOf && s.detailOf.kind === n.kind && srcsOf(s).length);
+  const details = TABLES.filter((s) => s.detailOf && s.detailOf.kind === n.kind && srcsOf(s).length);
   if (!details.length || n.key.startsWith("oid:")) return null;
   return (
     <>
       <H3>記録</H3>
       <Button variant="outline" size="xs" disabled={busy} onClick={async () => { setBusy(true); setRes(await loadDetails(n)); }}>
-        {details.map((s: Any) => s.detailOf.title).join("・")}を取得
+        {details.map((s) => s.detailOf!.title).join("・")}を取得
       </Button>
-      {(res ?? []).map(({ spec, src, rows, more }: Any, i: number) => {
-        const roles = spec.detailOf.show.filter((r: string) => fieldName(src, r));
-        const heads = roles.map((r: string) => { const f = src.byLower.get(fieldName(src, r).toLowerCase()); return (f && f.alias) || r; });
+      {(res ?? []).map(({ spec, src, rows, more }, i) => {
+        const roles = spec.detailOf!.show.filter((r) => fieldName(src, r));
+        const heads = roles.map((r) => { const f = src.byLower.get(fieldName(src, r)!.toLowerCase()); return (f && f.alias) || r; });
         return (
           <div key={i}>
-            <H3 csv={rows.length ? csvSave(`${spec.detailOf.title}_${label.slice(0, 30)}`, heads, () => rows.map((a: Any) => roles.map((r: string) => rowText(src, a, r)))) : undefined}>
-              {spec.detailOf.title}（{fmt(rows.length)}{more ? "+" : ""}）
+            <H3 csv={rows.length ? csvSave(`${spec.detailOf!.title}_${label.slice(0, 30)}`, heads, () => rows.map((a) => roles.map((r) => rowText(src, a, r)))) : undefined}>
+              {spec.detailOf!.title}（{fmt(rows.length)}{more ? "+" : ""}）
             </H3>
             {!rows.length ? <Note>なし</Note> : (
               <table className="detail my-1 w-full border-collapse text-xs">
                 <thead><tr>{heads.map((h: string) => <th key={h} className="border-b px-1 py-0.5 text-left font-semibold whitespace-nowrap text-muted-foreground">{h}</th>)}</tr></thead>
-                <tbody>{rows.map((a: Any, j: number) => <tr key={j}>{roles.map((r: string) => <td key={r} className="border-b px-1 py-0.5 align-top break-all">{rowText(src, a, r)}</td>)}</tr>)}</tbody>
+                <tbody>{rows.map((a, j) => <tr key={j}>{roles.map((r) => <td key={r} className="border-b px-1 py-0.5 align-top break-all">{rowText(src, a, r)}</td>)}</tr>)}</tbody>
               </table>
             )}
           </div>
@@ -351,15 +347,15 @@ function Overview() {
 }
 
 function PathDetail() {
-  const ids: string[] = S.path;
+  const ids = S.path!;
   return (
     <>
       <h2 className="mt-1 mb-0.5 text-[17px] font-semibold">経路（{ids.length - 1} 本の線）</h2>
       <Note>図に表示中の点で、線の数が最も少ない経路</Note>
       <div className="links mt-2 text-[13px]">
         {ids.map((id, i) => {
-          const v: Any = S.view.byId.get(id);
-          const e: Any = i < ids.length - 1 ? viewEdge(id, ids[i + 1]) : null;
+          const v = S.view!.byId.get(id)!;
+          const e = i < ids.length - 1 ? viewEdge(id, ids[i + 1]) : null;
           return (
             <div key={id}>
               <Lk><Chip kind={v.kind} text="" /><button type="button" className="link text-primary hover:underline" onClick={() => select(id, true)}>{v.label}</button></Lk>
@@ -373,7 +369,7 @@ function PathDetail() {
   );
 }
 
-function NodeDetail({ v }: { v: Any }) {
+function NodeDetail({ v }: { v: ViewNode }) {
   const head = (
     <>
       <Chip kind={v.kind} text={v.kindNode ? "種類" : null} />
@@ -382,20 +378,20 @@ function NodeDetail({ v }: { v: Any }) {
     </>
   );
   if (v.kindNode) {
-    const rows = (viewNeighbors(v.id) as string[]).map((id) => [id, viewEdge(v.id, id)] as [string, Any]).sort((a, b) => b[1].n - a[1].n);
+    const rows = viewNeighbors(v.id).map((id) => [id, viewEdge(v.id, id)!] as const).sort((a, b) => b[1].n - a[1].n);
     return (
       <>
         {head}
         <Note className="mt-1">表ごとに集約した図。線の太さと名前は、表どうしのつながりの件数</Note>
         <H3>つながる種類</H3>
-        <div className="links">{rows.map(([id, e]) => <Lk key={id}><Chip kind={S.view.byId.get(id).kind} /><Rel>{fmt(e.n)} 本（{edgeText(e)}）</Rel></Lk>)}</div>
+        <div className="links">{rows.map(([id, e]) => <Lk key={id}><Chip kind={S.view!.byId.get(id)!.kind} /><Rel>{fmt(e.n)} 本（{edgeText(e)}）</Rel></Lk>)}</div>
         <Bar className="mt-2.5"><Button variant="outline" size="sm" onClick={() => hideNode(v.id)}>この種類を非表示</Button></Bar>
       </>
     );
   }
   if (v.group) {
-    const parent: Any = S.view.byId.get(v.group.parent);
-    const list = (v.group.ids as string[]).map((id) => S.nodes.get(id) as Any).sort((a, b) => (a.label || "").localeCompare(b.label || "", "ja"));
+    const parent = S.view!.byId.get(v.group.parent);
+    const list = v.group.ids.map((id) => S.nodes.get(id)!).sort((a, b) => (a.label || "").localeCompare(b.label || "", "ja"));
     return (
       <>
         {head}
@@ -409,20 +405,20 @@ function NodeDetail({ v }: { v: Any }) {
       </>
     );
   }
-  const n = v.node;
-  const p: Any = S.pos.get(v.id);
+  const n = v.node!;
+  const p = S.pos.get(v.id);
   const flags: string[] = [];
   if (S.starts.has(v.id)) flags.push("起点");
   if (n.stub) flags.push(n.missing ? "表にない ID" : "ID のみ（未取得）");
   if (p && p.fx !== null) flags.push("固定");
-  const more = [...new Set((underlying(v) as Any[]).flatMap((x) => x.more))];
-  const recs = v.merged && v.merged.length ? (v.merged as string[]).map((id) => S.nodes.get(id) as Any).sort((a, b) => (b.sub || "").localeCompare(a.sub || "")) : null;
+  const more = [...new Set(underlying(v).flatMap((x) => x.more))];
+  const recs = v.merged && v.merged.length ? v.merged.map((id) => S.nodes.get(id)!).sort((a, b) => (b.sub || "").localeCompare(a.sub || "")) : null;
   return (
     <>
       {head}
       {flags.length ? <div className="sub text-xs text-muted-foreground">{flags.join("・")}</div> : null}
       <Bar className="mt-2.5">
-        <Button size="sm" title="ダブルクリック・Enter でも" onClick={() => { for (const x of underlying(v) as Any[]) x.queried = false; void expandView(v); }}>
+        <Button size="sm" title="ダブルクリック・Enter でも" onClick={() => { for (const x of underlying(v)) x.queried = false; void expandView(v); }}>
           {n.queried ? "再展開" : "つながりを展開"}
         </Button>
         <Button variant="outline" size="sm" title="Delete でも" onClick={() => hideNode(v.id)}>非表示</Button>
@@ -441,7 +437,7 @@ function NodeDetail({ v }: { v: Any }) {
         </Collapsible>
       ) : null}
       <H3>つながり</H3>
-      <LinksList nodes={underlying(v) as Any[]} />
+      <LinksList nodes={underlying(v)} />
       {n.rows.length ? (
         <>
           <H3 csv={csvSave(`属性_${(v.label || "").slice(0, 30)}`, ["表", "項目", "列名", "値"], () => ui.attrRows(n.rows.slice(0, 3)))}>属性</H3>
@@ -457,7 +453,7 @@ function Detail() {
   void G.graphTick.value;
   let body: ReactNode = null;
   if (S.cfg) {
-    const v: Any = S.sel && S.view && S.view.byId.get(S.sel);
+    const v = S.sel && S.view && S.view.byId.get(S.sel);
     body = S.path ? <PathDetail /> : v ? <NodeDetail v={v} /> : <Overview />;
   }
   return <aside id="detail" className="min-h-0 overflow-auto border-l bg-background px-3.5 pt-2.5 pb-6">{body}</aside>;
@@ -504,9 +500,9 @@ function Welcome() {
 
 function Info() {
   void G.graphTick.value;
-  const V: Any = S.view;
+  const V = S.view;
   if (!S.cfg || !V) return <div id="info" />;
-  const total = (V.nodes as Any[]).reduce((s, v) => s + (v.kindNode || v.group ? v.count : 1 + (v.merged ? v.merged.length : 0)), 0);
+  const total = V.nodes.reduce((s, v) => s + (v.kindNode || v.group ? v.count : 1 + (v.merged ? v.merged.length : 0)), 0);
   return (
     <div id="info" className="absolute bottom-2 left-2.5 rounded-md bg-surface/85 px-2 py-0.5 text-xs text-muted-foreground tabular-nums">
       点 {fmt(V.nodes.length)}（データ {fmt(total)} 件）・線 {fmt(V.edges.length)}　取得した点 {fmt(S.nodes.size)}

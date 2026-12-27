@@ -2,7 +2,7 @@
 // 地図のパネルの編集の「MIKAGE の重ねるレイヤーから足す」（1 つずつ）も。表を読むだけの自分の問い（dash/overlays.ts）。
 // Web マップは設定ファイルのポータルのもの。このページが ArcGIS から直接読む（dash/webmaps.ts。MIKAGE は道とトークンだけ）。
 import { useEffect, useState } from "react";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { tables } from "../ui/sql/state";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";

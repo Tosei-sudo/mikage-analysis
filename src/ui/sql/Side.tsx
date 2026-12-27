@@ -1,7 +1,7 @@
 // SQL・地図の画面の左上（「データ」のタブ）: 作業データ（.sqlite）と分析ノート（.json）。
 import { signal } from "@preact/signals-react";
-import { status, modal } from "../../core/esri.js";
-import { el } from "../../core/util.js";
+import { status, modal } from "../../core/esri";
+import { el } from "../../core/util";
 import { usedTables } from "../../core/classification";
 import { fileStamp, saveText } from "../../export/save";
 import { work, workLabel } from "../../work/store";

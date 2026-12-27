@@ -6,7 +6,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import * as sql from "../../ui/sql/state";
-import { S } from "../../core/data.js";
+import { S } from "../../core/data";
 import { useData } from "../mikage-views";
 import { cn } from "@/lib/utils";
 import { Check, FieldRow, InlineField, Note, Notice } from "@/components/app";
@@ -42,7 +42,7 @@ export function truthData(opts: AiOpts, self: string): string {
 
 /** 設定ファイルの AI のクラスと種別の対応（aiResultSources・aiModels の kinds。先に書いたものが勝つ）。 */
 function configKinds(): Record<string, string> {
-  const raw = (S.cfg as { raw?: Record<string, unknown> } | null)?.raw ?? {};
+  const raw = S.cfg?.raw ?? {};
   const out: Record<string, string> = {};
   for (const key of ["aiResultSources", "aiModels"]) {
     const list = raw[key];

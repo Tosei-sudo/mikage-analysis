@@ -107,7 +107,7 @@ export function describeSparql(a: Analysis, reads: SparqlRead[], conditions: Rec
   return lines.join("\n").trimEnd() + "\n";
 }
 
-/** 表を読む（同じサーバーへは esri.js が 4 つずつ）。読めない表があれば止める。 */
+/** 表を読む（同じサーバーへは esri.ts が 4 つずつ）。読めない表があれば止める。 */
 export async function readSparql(client: Client, reads: SparqlRead[], opt: {
   conditions?: Record<string, string>; limit: number; cancelled?: () => boolean; cacheMinutes?: number; progress?: (t: Table) => void;
   /** 表ごとに、問いに出なくても読む列（1 件ごとの機密区分と情報の種類）。 */

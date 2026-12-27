@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import { type InputProps, imageItems, useAct, when } from "./common";
 import { type Rated, afterSave, changed, pickVisible, pressRating, restore, seen, toSave, unrated, unsaved } from "./ratings";
 

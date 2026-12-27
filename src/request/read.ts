@@ -1,8 +1,9 @@
 // 撮像依頼の台帳と、日次の計算（上限シミュレーション・撮れそうにない依頼）が読む表を、このページで読む
 // （MIKAGE の ui/limit_sim_dialog.py の _load と同じもの: 依頼・出力履歴の開いた行・年間撮像上限とその年のショット・
 // チームの配分とチームの木）。ArcGIS へは query とレイヤーの情報だけ。読んだものはメモリにだけ持つ。
-import { esri, layerInfo } from "../core/esri.js";
-import { S } from "../core/data.js";
+import { esri, layerInfo } from "../core/esri";
+import type { Source as Src } from "../core/sources";
+import { S } from "../core/data";
 import { lookAheadDays } from "./chances";
 import { horizonDays } from "./simulate";
 import type { ImagingRequest } from "./model";
@@ -11,20 +12,6 @@ import { historyRowOf, requestOf, requestOrder, shotRowOf, teamTree, teamsOf } f
 import { sharesOf, teamKey } from "./shares";
 import { exportSystemsOf, type ExportSystem } from "./systems";
 import type { Day } from "./py";
-
-/** 設定ファイルの表の読み先（core/sources.js の sourcesOf の形）。 */
-interface Src {
-  url: string;
-  at: string;
-  label: string;
-  fields: Record<string, string>;
-  where: string | null;
-  info?: { fields?: unknown[] } | null;
-  oidField?: string;
-  paging?: boolean;
-  pageSize?: number;
-  error?: string | null;
-}
 
 /** 撮像依頼の台帳（requestStores の 1 つ）と、その表。 */
 export interface RequestStore {
@@ -42,13 +29,13 @@ export interface RequestStore {
 }
 
 const sourcesOf = (kind: string): Src[] =>
-  ((S.cfg as { srcs?: Map<string, Src[]> } | null)?.srcs?.get(kind) ?? []) as Src[];
+  S.cfg?.srcs?.get(kind) ?? [];
 
 const STORE_AT = /^requestStores\[(\d+)\]/;
 
 /** 設定ファイルの撮像依頼の台帳（URL のあるもの、設定ファイルの順）。 */
 export function requestStores(): RequestStore[] {
-  const raw = (S.cfg as { raw?: Record<string, unknown> } | null)?.raw ?? {};
+  const raw = S.cfg?.raw ?? {};
   const given = Array.isArray(raw.requestStores) ? (raw.requestStores as unknown[]) : [];
   const lookAhead = (index: number) => {
     const v = given[index];
@@ -69,7 +56,7 @@ export function requestStores(): RequestStore[] {
 
 /** 設定ファイルの出力するシステム（requestExports）と、読めなかったところ。 */
 export function exportSystems(): { systems: ExportSystem[]; problems: string[] } {
-  const raw = (S.cfg as { raw?: Record<string, unknown> } | null)?.raw ?? {};
+  const raw = S.cfg?.raw ?? {};
   const problems: string[] = [];
   const systems = "requestExports" in raw ? exportSystemsOf(raw.requestExports, problems) : [];
   return { systems, problems };

@@ -12,7 +12,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Note } from "@/components/app";
 import { cn } from "@/lib/utils";
-import { status } from "../../../core/esri.js";
+import { status } from "../../../core/esri";
 import { type FlowNode, GROUP_COLOR, KINDS, type Kind, type Link, PORT_WORD, SHELF, linkProblem, summaryOf } from "../../../sql/flow";
 import { DRAG_TABLE, TOKEN } from "../parts";
 import * as st from "../state";

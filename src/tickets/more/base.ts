@@ -1,7 +1,7 @@
 // 計画・レポート・設定・詳細の続きが何度も使う小さなもの: 設定の引き方、失敗と結果の知らせ方、保存・コピーの出どころ。状態と保存は ../state.ts。
 import type { Source } from "../../core/audit";
 import { current, levelNamed, usedTables } from "../../core/classification";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import type { Option, Plan, Setting, TicketSet } from "../api";
 import * as m from "../model";
 import * as st from "../state";

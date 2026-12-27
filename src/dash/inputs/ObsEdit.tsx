@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import { written } from "../input-api";
 import { type InputProps, useAct } from "./common";
 import { changeOf, quantityOk, sameTarget } from "./forms";

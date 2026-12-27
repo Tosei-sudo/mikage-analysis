@@ -6,7 +6,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { outside } from "../core/look";
 import { canShowOnMap } from "../core/mikage";
 import { cellText } from "../sql/csv";

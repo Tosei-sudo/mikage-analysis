@@ -1,6 +1,6 @@
 // ダッシュボードのコメントと変更履歴の状態と動き（決まりは comments.ts・revisions.ts、画面は TalkPane.tsx。書くのは MIKAGE）。
 import { computed, effect, signal } from "@preact/signals-react";
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { away } from "../core/link";
 import { currentView } from "../ui/views";
 import * as api from "./api";

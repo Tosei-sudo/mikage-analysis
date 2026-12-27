@@ -1,5 +1,5 @@
 // 保存するときに読むもの（PowerPoint の書き出しなど）。読めなかったら、理由を画面の下に出す。
-import { status } from "../core/esri.js";
+import { status } from "../core/esri";
 import { part } from "../core/parts";
 
 export async function forSaving<T>(load: () => Promise<T>): Promise<T> {

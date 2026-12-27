@@ -1,10 +1,10 @@
 // 3D マップの標高: MIKAGE の設定ファイルの dem（クイック幾何補正と同じ標高サービス）を、背景地図と同じ道で読む。
-import { S } from "../core/data.js";
+import { S } from "../core/data";
 import { baseWay } from "../map/base-way";
 import { type DemConfig, type HeightSource, demOf, imageServer } from "../map3d/heights";
 
 /** 設定ファイルの標高サービス。 */
-export const demNow = (): DemConfig | null => demOf((S.cfg as { raw?: Record<string, unknown> } | null)?.raw);
+export const demNow = (): DemConfig | null => demOf(S.cfg?.raw);
 
 /** 標高を使えない理由（使えるなら ""）。 */
 export const demNote = (dem: DemConfig | null): string =>

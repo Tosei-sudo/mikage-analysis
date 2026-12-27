@@ -1,8 +1,8 @@
 // ダッシュボードの画面の状態と動き（一覧・開く・パネルを問う・共通の条件・押して絞り込み・編集・保存・自動更新）。
 import { batch, computed, effect, signal } from "@preact/signals-react";
-import { modal, status } from "../core/esri.js";
-import { el } from "../core/util.js";
-import { S } from "../core/data.js";
+import { modal, status } from "../core/esri";
+import { el } from "../core/util";
+import { S } from "../core/data";
 import { current } from "../core/classification";
 import { boardCap, limit, seen } from "../core/limit";
 import { opened } from "../core/web-log";
@@ -2495,7 +2495,7 @@ export async function removeNow(): Promise<void> {
 
 // ---- 共有 ------------------------------------------------------------------------------------------
 
-export const sharePort = () => portOf((S.cfg as { raw?: unknown } | null)?.raw);
+export const sharePort = () => portOf(S.cfg?.raw);
 
 /** 今見ているもの（published は、確認用でも公開中のもの）を、今の値のまま開くリンク。 */
 export function shareLink(withValues = true, published = false): string {

@@ -1,5 +1,5 @@
 // 履歴の問いを入力欄へ呼び出す（一覧のクリックと、入力欄の Alt+↑・↓）。:名前 の値と、問いに出る表の読み込み条件も、実行したときのものに。
-import { status } from "../../core/esri.js";
+import { status } from "../../core/esri";
 import { type Query, placeAt, step } from "../../history/model";
 import { parameters } from "../../sql/text";
 import * as history from "./history";
