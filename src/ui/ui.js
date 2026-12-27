@@ -228,6 +228,7 @@ export function takeMikage(m) {
   takeSettings(m);
   G.etlOn.value = mikage.etl;
   G.logsOn.value = mikage.logs;
+  G.ticketsOn.value = mikage.tickets;
   G.fromMikage.value = true;
   showSignState();
 }

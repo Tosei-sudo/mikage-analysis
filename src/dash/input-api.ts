@@ -34,7 +34,12 @@ const send = <T>(path: string, cap: string, body?: unknown): Promise<T> => windo
 
 /** 部品への頼み（POST mikage/input/<part>/<path>。cap: 表示の上限の鍵）。答えに wrote があれば、その表を読むデータ・パネルを読み直す。 */
 export async function inputCall<T>(part: string, path: string, body: unknown = {}, cap = ""): Promise<T> {
-  const v = await send<T>(`${encodeURIComponent(part)}/${path.replace(/^\/+/, "")}`, cap, body);
+  return noteWritten(await send<T>(`${encodeURIComponent(part)}/${path.replace(/^\/+/, "")}`, cap, body));
+}
+/** ダッシュボードの部品ではない画面（チケット。tickets/api.ts）からの頼み。path は「部品/頼み?問い」、body なしは GET。 */
+export const inputAsk = async <T>(path: string, body?: unknown): Promise<T> => noteWritten(await send<T>(path, "", body));
+
+function noteWritten<T>(v: T): T {
   const wrote = (v as { wrote?: unknown } | null)?.wrote;
   if (Array.isArray(wrote) && wrote.length) afterWrite(wrote.filter((u): u is string => typeof u === "string"));
   return v;

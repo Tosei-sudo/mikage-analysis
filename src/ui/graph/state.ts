@@ -54,3 +54,7 @@ export const etlShown = signal(false);
 export const logsOn = signal(false);
 /** ログ分析の画面を一度でも出したか。 */
 export const logsShown = signal(false);
+/** チケットのタブを出すか（MIKAGE の設定 mikage/config の tickets: 設定ファイルに tickets がある）。 */
+export const ticketsOn = signal(false);
+/** チケットの画面を一度でも出したか。 */
+export const ticketsShown = signal(false);
