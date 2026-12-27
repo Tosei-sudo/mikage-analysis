@@ -18,6 +18,8 @@ import { listTemplates } from "./RecordPanels";
 import { type CardBy, type ObsRole, type ObsSpec, type PresenceUnit, CARD_BYS, PRESENCE_UNITS, obsColumns } from "./obs";
 import { selectorValue } from "./SelectorPanel";
 import * as ms from "../ui/map/state";
+import { Num } from "./views/common";
+import type { MapOpts } from "./model";
 
 type Set = (patch: Partial<Panel>) => void;
 
@@ -196,12 +198,17 @@ function Map3dFields({ p, set }: { p: Panel; set: Set }) {
 export function MapOptsFields({ p, set }: { p: Panel; set: Set }) {
   const o = p.mapOpts ?? MAP_OPTS;
   const tall = p.kind === "map3d";
+  const sun = (o as { sun?: number }).sun;
   return (
     <FieldRow label={tall ? "3D マップ" : "地図"} note={tall ? <>ドラッグで移動・右ドラッグで回転・ホイールで拡大縮小（引くと地球儀）。はじめの見え方は、編集中にパネルのメニュー（山の印）から{demNote(demNow()) ? <>。{demNote(demNow())}</> : null}</> : undefined}>
       <Check checked={o.popup} onChange={(v) => set({ mapOpts: { ...o, popup: v } })}>押すと記録の属性を表示</Check>
       <Check checked={o.legend} onChange={(v) => set({ mapOpts: { ...o, legend: v } })}>凡例を表示</Check>
       {tall ? null : <Check checked={Boolean(o.scale)} onChange={(v) => set({ mapOpts: { ...o, scale: v } })}>縮尺を表示</Check>}
       {p.data ? <Check checked={Boolean(o.follow)} onChange={(v) => set({ mapOpts: { ...o, follow: v } })}>ほかのパネルで選んだら、その記録へ寄せて光らせる</Check> : null}
+      <span className="flex items-center gap-1.5">
+        <Check checked={sun !== undefined} onChange={(v) => set({ mapOpts: { ...o, sun: v ? 10 : undefined } as MapOpts })}>日照域を重ねる</Check>
+        {sun === undefined ? null : <><Num value={sun} min={0} max={60} step="1" width="w-16" label="太陽高度の下限" onChange={(v) => set({ mapOpts: { ...o, sun: v } as MapOpts })} /><Note>° 以上の太陽高度</Note></>}
+      </span>
       {tall ? <Map3dFields p={p} set={set} /> : <Check checked={Boolean(o.extent)} onChange={(v) => set({ mapOpts: { ...o, extent: v } })}>はじめから表示範囲で絞り込む（ほかのパネルを、見えている範囲の記録だけに）</Check>}
       <NativeSelect size="sm" value={o.base ?? ""} aria-label="背景地図" onChange={(e) => set({ mapOpts: { ...o, base: e.target.value } })}>
         <NativeSelectOption value="">背景地図: 「SQL・地図」と同じ</NativeSelectOption>

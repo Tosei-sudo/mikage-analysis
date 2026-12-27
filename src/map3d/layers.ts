@@ -547,7 +547,7 @@ export class Layers3d {
         if (spec.draw !== "grid") g.legend.push({ name: name(spec.name), items: input.legend ?? (quick?.note ? [...built.scale.legend, ["transparent", quick.note]] : built.scale.legend) });
         g.layers.push(new Layer3d(this.st, spec, () => g.input, (row) => this.flashOn && Boolean(this.flashing.get(input.key)?.has(row)), features, built.sizeRange, color, () => quick));
       }
-      if (input.raster) g.legend.push({ name: input.title ?? "", items: input.legend ?? [] });
+      if (input.raster && !input.specs.length) g.legend.push({ name: input.title ?? "", items: input.legend ?? [] });
       return g;
     });
   }

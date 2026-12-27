@@ -16,7 +16,9 @@ import type { MapInput } from "./panel-map";
 import { markColor, mergeLooks, ruleLooks } from "./rules";
 import { type Look, rowObjects, style } from "./script";
 import * as st from "./state";
-import { viewLayers, viewMapInputs } from "./view-layers";
+import { lineWkt, viewLayers, viewMapInputs, viewSpec } from "./view-layers";
+import { pageNow } from "./page-clock";
+import { sunLine } from "../orbit/daylight";
 
 export const NONE = new Set<number>();
 /** 地図のパネルで式の style を問う行の上限。 */
@@ -163,6 +165,16 @@ export function useMapInputs(p: Panel, a: Answer, r?: st.PanelResult) {
   // 格子の画像（雲量）は、記録を隠さないようにいちばん下に
   inputs.unshift(...views.filter((x) => x.raster));
   inputs.push(...views.filter((x) => !x.raster));
+  const min = (p.mapOpts as { sun?: number } | undefined)?.sun;
+  const sunAt = min === undefined ? 0 : Math.floor(pageNow.value / 60_000) * 60_000;
+  if (min !== undefined) inputs.unshift(steady(`sun:${p.id}`, [sunAt, min, lookKey], () => ({
+    key: `sun:${p.id}`, title: "日照域", fit: false, areas: null, selected: NONE,
+    raster: { width: 0, height: 0, west: 0, north: 0, dx: 1, dy: 1, values: new Uint8Array(), colors: new Uint8Array(1024), name: "", sun: { ms: sunAt, min } },
+    legend: [["#ffffff", `日照域（太陽高度 ${min}° 以上）`], ["#dfe1e7", `太陽高度 0〜${min}°`], ["#8a90a8", "夜（太陽高度 0° 未満）"]],
+    specs: [{ ...viewSpec("日照域", { opacity: 1 }), label: { text: "{線}", size: 11 } }],
+    data: { columns: ["線", "SHAPE"], rows: [["昼夜の境目", lineWkt(sunLine(sunAt, 0))], [`太陽高度 ${min}°`, lineWkt(sunLine(sunAt, min))]], at: sunAt, text: "" },
+    looks: [{ color: "#1e293b", width: 2 } as Look, { color: "#ea801e", width: 2 } as Look],
+  })));
   // 寄せ直すのは、問い・共通の条件の値が変わったときと、読み直した全体の答え（地図を動かしていなければ）。
   // 絞り込み・更新の間隔の計算し直しでは寄せ直さない
   const vals = st.values.value;

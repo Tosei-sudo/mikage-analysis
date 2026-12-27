@@ -877,8 +877,8 @@ function mapOptsOf(v: Record<string, unknown>): MapOpts {
   const base = str(v.base, "", 100);
   return {
     popup: v.popup !== false, legend: v.legend === true,
-    ...(v.scale === true ? { scale: true } : {}), ...(v.follow === true ? { follow: true } : {}), ...(v.extent === true ? { extent: true } : {}), ...(base ? { base } : {}),
-  };
+    ...(v.scale === true ? { scale: true } : {}), ...(v.follow === true ? { follow: true } : {}), ...(v.extent === true ? { extent: true } : {}), ...(base ? { base } : {}), ...(typeof v.sun === "number" ? { sun: v.sun } : {}),
+  } as MapOpts;
 }
 
 /** 重ねる先が格子のパネルでなければ外す（重ねたパネルにさらに重ねない）。 */

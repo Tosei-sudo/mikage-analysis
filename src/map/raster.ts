@@ -19,6 +19,8 @@ export interface Raster extends RasterGrid {
   values: Uint8Array;
   /** 値（0〜255）→ 色（r, g, b, 不透明度を 256 組。255 は透明に）。 */
   colors: Uint8Array;
+  /** 試作: 太陽高度で塗る（格子は使わない）。 */
+  sun?: { ms: number; min: number };
   /** 値の名前（吹き出し・押したときの表: 「雲量（%）」）。 */
   name: string;
 }
@@ -44,6 +46,7 @@ export function gridCell(g: RasterGrid, lon: number, lat: number): number {
 
 /** 経度・緯度の、値のある升の番号（なければ -1）。 */
 export function cellAt(r: Raster, lon: number, lat: number): number {
+  if (r.sun) return -1;
   const i = gridCell(r, lon, lat);
   return i < 0 || r.values[i] === NO_VALUE ? -1 : i;
 }

@@ -720,7 +720,7 @@ export class PanelMap {
       const layer = rasterLayer(input.raster) as unknown as Layer;
       g.layers.push(layer);
       this.map.addLayer(layer);
-      g.legend.push({ name: name(""), items: input.legend ?? [] });
+      if (!input.specs.length) g.legend.push({ name: name(""), items: input.legend ?? [] });
     }
     for (const spec of input.specs) {
       if (!spec.visible) continue;
