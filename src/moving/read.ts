@@ -520,9 +520,6 @@ export function feedUrl(text: string, type: FeedType, base?: string): string {
   return url.href;
 }
 
-/** 問いとフラグメント（トークン）を除いた URL。 */
-export const displayUrl = (url: string): string => url.split(/[?#]/, 1)[0];
-
 /** movingFeeds の 1 つ（使えなければ null。理由は problems に）。 */
 export function movingFeedOf(value: unknown, problems: string[], index: number): FeedConfig | null {
   const at = `movingFeeds[${index}]`;
@@ -645,6 +642,3 @@ export function historyRows(bytes: Uint8Array, name: string): Record<string, Pri
   }
   return recordsOf(json, MAX_HISTORY_ROWS);
 }
-
-/** 時刻の文字（UTC）: 2026-10-17 09:30:00 UTC。 */
-export const utcText = (t: number): string => new Date(t).toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");

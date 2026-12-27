@@ -100,9 +100,6 @@ export function levelOf(p: number): string {
 /** 「高（342）」。 */
 export const priorityText = (p: number): string => `${levelOf(p)}（${clampPriority(p)}）`;
 
-/** 繰り上げ後の優先度。 */
-export const effective = (r: ImagingRequest): number => clampPriority(r.priority - r.boost);
-
 /** (n, m): その日が数えられる回数と、空きがあれば撮る最多の回数。 */
 export function timesOf(r: ImagingRequest): [number, number] {
   const n = Math.max(1, Math.trunc(r.timesMin || 1));

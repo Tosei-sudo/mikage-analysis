@@ -4,8 +4,7 @@
 // 割合は範囲に散らした点（samplesOf。passes.targetOf の升と同じ散らし方）で測る。DOM なし。
 import { type ImagingRequest, bboxOf, centerOf, inRings, timesOf } from "./model";
 import { gridCells } from "./passes";
-import { type Day, dayParts } from "./py";
-import type { HistoryRow } from "./quota";
+import { dayParts } from "./py";
 
 /** 撮れたとする範囲の割合（撮像計画の目標と同じ）。 */
 export const GOAL = 0.95;
@@ -101,61 +100,4 @@ export function sharesOf(req: ImagingRequest, covered: Covered | null, points: r
   const taken = shareOf(pts, covered.taken);
   const all = covered.waiting.length ? shareOf(pts, [...covered.taken, ...covered.waiting]) : taken;
   return { taken, waiting: Math.max(0, all - taken) };
-}
-
-// ---------------------------------------------------------------- 出力履歴と撮像（読むのは呼ぶ側）
-
-/** 撮像待ちを知るための出力履歴の行（範囲と分担の番号つき）。 */
-export interface WaitingRow extends HistoryRow {
-  /** 行を書いた範囲（リング）。 */
-  rings?: number[][][];
-  /** 分担の何番目（0 は範囲全体）。 */
-  part?: number;
-}
-
-/** day より前に出してまだ照合していない行（採用・未判定、不採用と答えられていない）のうち、撮った範囲を数える依頼の行。 */
-export function waitingRows<R extends WaitingRow>(history: readonly R[], requests: ReadonlyMap<string, ImagingRequest>, day: Day): R[] {
-  const out: R[] = [];
-  for (const r of history) {
-    const req = requests.get(r.requestId);
-    if (req === undefined || !subtracts(req) || r.result !== "採用" || !(r.captured === "" || r.captured === "未判定")
-      || r.adoption === "不採用" || !r.day || r.day >= day) continue;
-    out.push(r);
-  }
-  return out;
-}
-
-/**
- * 依頼 → まだ照合していない行の外形: その撮像の（shots: SHOT_ID → 撮像の外形のリング）、なければ行を書いた範囲、なければ依頼の。
- */
-export function waitingOutlines(rows: readonly WaitingRow[], requests: ReadonlyMap<string, ImagingRequest>,
-  shots: ReadonlyMap<string, { rings?: number[][][] | null }>): Map<string, Outline[]> {
-  const out = new Map<string, Outline[]>();
-  for (const r of rows) {
-    const shot = r.shotId ? shots.get(r.shotId) : undefined;
-    let outlines: Outline[];
-    if (shot !== undefined && shot.rings && shot.rings.length) outlines = shot.rings.map((ring) => [ring]);
-    else if (r.rings && r.rings.length) outlines = r.part ? r.rings.map((ring) => [ring]) : [r.rings];
-    else {
-      const req = requests.get(r.requestId);
-      outlines = req !== undefined && req.rings.length ? [req.rings] : [];
-    }
-    if (!out.has(r.requestId)) out.set(r.requestId, []);
-    out.get(r.requestId)!.push(...outlines);
-  }
-  return out;
-}
-
-/** Esri の多角形のリング（経度・緯度。3 点に満たないリングは除く）。ほかは []。 */
-export function ringsOfEsri(geometry: unknown): number[][][] {
-  const rings = geometry !== null && typeof geometry === "object" ? (geometry as { rings?: unknown }).rings : null;
-  if (!Array.isArray(rings)) return [];
-  const out: number[][][] = [];
-  for (const ring of rings) {
-    if (!Array.isArray(ring)) continue;
-    const pts = ring.filter((p): p is number[] => Array.isArray(p) && p.length >= 2
-      && p.slice(0, 2).every((v) => typeof v === "number" && Number.isFinite(v))).map((p) => [Number(p[0]), Number(p[1])]);
-    if (pts.length >= 3) out.push(pts);
-  }
-  return out;
 }

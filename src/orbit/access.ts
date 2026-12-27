@@ -123,12 +123,6 @@ export function satrecOf(sat: SatelliteSpec): Orbit | string {
   return orbit.ok ? orbit : `${sat.name}: TLE は読み込み不可`;
 }
 
-/** 衛星の TLE の元期（ms。読めなければ NaN）。 */
-export function tleEpoch(sat: SatelliteSpec): number {
-  const o = satrecOf(sat);
-  return typeof o === "string" ? Number.NaN : o.epoch;
-}
-
 /** 計算の前に整えた対象。 */
 export interface Prepared {
   r: Vec;

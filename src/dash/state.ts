@@ -2979,8 +2979,6 @@ export const listed = computed(() => {
   }
 });
 
-export const urlOf = (it: DashItem) => shareUrl(it.id, sharePort());
-
 // ---- 第 4 弾: ドリルダウン・ドリルスルー・知らせ・時刻の帯 -------------------------------------------------
 
 /** 次の段へ下りられるか（データから作ったパネルで、段を決めたとき）。 */

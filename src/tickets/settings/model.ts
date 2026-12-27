@@ -300,6 +300,4 @@ export function repeatProblem(r: Repeat): string {
   return "";
 }
 
-/** 1 プロジェクトに 1 行の設定（ほかは、いくつでも）。 */
-export const SINGLE = ["SLA", "FLOW", "FIELD", "APPROVAL"] as const;
 export const bodyOf = (s: Setting | undefined): unknown => s?.body ?? {};

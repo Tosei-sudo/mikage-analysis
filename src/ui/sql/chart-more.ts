@@ -511,9 +511,6 @@ export function moreMarkKeys(model: MoreModel): MarkKey[] {
   return model.items.map((it, i) => [`k${i}`, { x: model.lanes[it.lane], y: it.start, series: model.groups[it.group] ?? "", row: it.rows[0] ?? null }]);
 }
 
-/** 印の数（多すぎると PowerPoint のグラフにしない。ここの形はいつも画像）。 */
-export const morePoints = (_m: MoreModel) => Infinity;
-
 /** 題（例「依頼の状態 → 採否 の流れ」）。 */
 export function moreTitle(model: MoreModel): string {
   if (model.kind === "sankey") return `${model.stages.join(" → ")} の流れ（${model.value}）`;

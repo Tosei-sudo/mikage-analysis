@@ -113,8 +113,6 @@ export const stepLabel = (s: Step) => {
   return s.dir === "out" ? `関係:${s.relation} → ${target}` : `${target} から 関係:${s.relation}（逆向き）`;
 };
 
-export interface LinkCount { from: string; step: number; to: string }
-
 /** 「つながりで数える」の SPARQL。 */
 export function linkSparql(from: string, step: Step | null, to: string): string {
   const k = (x: string) => `種類:${KIND_NAME[x]}`;

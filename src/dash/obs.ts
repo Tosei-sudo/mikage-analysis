@@ -12,7 +12,6 @@ import { pathOf, titleOf } from "../obs/title";
 import { type ObsMore, obsMoreOf } from "./obs-more";
 
 export type ObsState = "在" | "消失" | "不在" | "不可";
-export const OBS_STATES: ObsState[] = ["在", "消失", "不在", "不可"];
 
 /** 観測記録の列（データの列の名前。"" はなし）。 */
 export interface ObsCols {

@@ -56,5 +56,3 @@ export function stopJob(): void {
   worker = null;
   c.reject(new Cancelled());
 }
-
-export const busy = () => current !== null;

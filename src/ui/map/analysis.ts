@@ -17,7 +17,7 @@ import * as ms from "./state";
 import { type Used, usedAll } from "../../core/classification";
 import { msAt, partsOf, valueText } from "../../core/zone";
 
-export { AN_HINT, AN_LABEL, AN_ORDER, DEFAULT_PARAMS, fromNote, type AnKind, type AnParams } from "../../stats/params";
+export { AN_HINT, AN_LABEL, AN_ORDER, fromNote, type AnKind, type AnParams } from "../../stats/params";
 
 export type AnValue =
   | { kind: "k"; k: KResult; aLabel: string; bLabel: string }

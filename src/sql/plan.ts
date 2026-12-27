@@ -38,7 +38,7 @@ import { SHAPE, asciiUpper, fold, is, quoteName, sqlQuote, tokName, tokens } fro
 import { type Kept, type Key, type Part, type Plan, WHY_PARSE, planOf } from "./tree";
 import { workTable } from "../work/store";
 
-export { type Ask, type Kept, type Key, type Outputs, type Part, type Plan, WHY_NULL, WHY_ON, WHY_PARSE, WHY_TWO, WHY_WHICH, conditioned, mentions, outputsOf, planOf } from "./tree";
+export { type Kept, type Key, type Outputs, type Part, type Plan, WHY_NULL, WHY_ON, WHY_PARSE, conditioned, mentions, outputsOf, planOf } from "./tree";
 
 /** 件数の分からない表に、IN で聞いてよい回数。 */
 export const UNKNOWN_CHUNKS = 10;

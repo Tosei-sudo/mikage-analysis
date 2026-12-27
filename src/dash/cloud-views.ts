@@ -2,7 +2,7 @@
 // 見え方（opts）、1 時刻の格子を地図の画像に、文字（状況・予報の元・凡例）。予報を読むのは cloud-source.ts。DOM なし（単体テストが読む）。
 import { NO_VALUE, type Raster, type RasterGrid } from "../map/raster";
 import type { LonLatBox } from "../map/world";
-import { type CloudStyle, STYLES, STYLE_LABELS, cloudTimeText, leadText, styleColor, styleCss } from "../orbit/cloud-grid";
+import { type CloudStyle, STYLES, cloudTimeText, leadText, styleColor, styleCss } from "../orbit/cloud-grid";
 import { GFS_LABEL } from "../orbit/gfs";
 import { type CloudForecastConfig, PAST_DAYS } from "../orbit/weather";
 import { pyRound } from "../request/py";
@@ -155,8 +155,6 @@ export function legendGradient(style: CloudStyle): string {
   const stops = Array.from({ length: 11 }, (_, i) => `${styleCss(style, i * 10)} ${i * 10}%`);
   return `linear-gradient(to right, ${stops.join(", ")})`;
 }
-
-export const styleLabel = (style: CloudStyle): string => STYLE_LABELS[style];
 
 /** 地図の凡例の項目（MIKAGE の色の帯と同じ段: 「雲量 0 %」「雲量 30 %」…）。 */
 export const legendItems = (style: CloudStyle): [string, string][] => STYLES[style].map(([v]) => [styleCss(style, v), `雲量 ${v} %`]);

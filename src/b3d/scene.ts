@@ -10,7 +10,8 @@ import {
 } from "./shape";
 
 /** 状態（BUILDING_STATE。MIKAGE の core/buildings.py）と、その色（MIKAGE の建物の地図の色）。 */
-export const IN_USE = "使用中", BUILDING_UP = "建設中", DEMOLISHED = "解体済み", UNKNOWN = "不明";
+const IN_USE = "使用中", BUILDING_UP = "建設中";
+export const DEMOLISHED = "解体済み", UNKNOWN = "不明";
 export const STATE_COLORS: Record<string, string> = { [IN_USE]: "#2563eb", [BUILDING_UP]: "#f59e0b", [DEMOLISHED]: "#9ca3af", [UNKNOWN]: "#7c3aed" };
 /** 1 階の高さ（階数だけのとき）・屋根の勾配（tan 30°）と上がりの上限・高さが分からない建物の高さ（MIKAGE と同じ）。 */
 const LEVEL_M = 3;

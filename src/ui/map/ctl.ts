@@ -678,7 +678,7 @@ function refitIfResized(): void {
   if (map && autoFitted && !fitPending && hasSize() && map.getSize()!.join(",") !== fitSize) fitAll(false);
 }
 
-/** 見えている層が全部、地図の中に入っているか（テスト用）。 */
+/** テスト用: 見えている層が全部、地図の中に入っているか。 @public */
 export function allInView(): boolean {
   if (!map || !hasSize()) return false;
   const view = map.getView().calculateExtent(map.getSize());
@@ -846,11 +846,11 @@ export function geojsonOf(id: number): string | null {
   return new GeoJSON().writeFeatures(features, { featureProjection: "EPSG:3857", dataProjection: "EPSG:4326", decimals: 7 });
 }
 
-/** テスト用: 今の層の描いた形の数。 */
+/** テスト用: 今の層の描いた形の数。 @public */
 export function counts(): Record<string, number> {
   return Object.fromEntries([...recs.values()].map((r) => [r.layer.spec.name, r.layer.spec.draw === "grid" ? r.cells?.length ?? 0 : r.layer.spec.draw === "heat" ? heatPoints(r).length : r.built.features.filter((f) => !r.timed || inWindow(f.get("t"), f.get("t0"))).length]));
 }
-/** テスト用: 今の縮尺でラベルを出す文字（重なりを間引く前）。 */
+/** テスト用: 今の縮尺でラベルを出す文字（重なりを間引く前）。 @public */
 export function labelTexts(name: string): string[] {
   const rec = [...recs.values()].find((r) => r.layer.spec.name === name);
   const layer = rec?.labels as VectorLayer | undefined;

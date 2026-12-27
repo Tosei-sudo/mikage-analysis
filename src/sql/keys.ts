@@ -3,9 +3,6 @@
 // - 衛星名どうしは、衛星名の対応表の別名も同じ衛星に（WV3 と WorldView-3）。ページが衛星カタログを読んだら setSatNames で入れる。
 import { nameKey, quoteName, sqlQuote } from "./text";
 
-/** 比べ方: "sat" 衛星名（別名も同じ衛星）・"name" 名前を比べる形（NAME_KEY）・"" 値の文字そのまま（前後の空白は除く）。 */
-export type KeyMode = "sat" | "name" | "";
-
 /** 名前を比べる形 → 衛星カタログの衛星名（衛星名・別名から）と、衛星名 → シリーズ。 */
 let satNames = new Map<string, string>();
 let satSeriesOf = new Map<string, string>();
@@ -126,4 +123,3 @@ export function satelliteCountSql(table: string, column: string, columns: string
   out.push(`SELECT ${kindValue}, COUNT(*) FROM ${table} WHERE ${rest} GROUP BY 1`);
   return out.join("\nUNION ALL ");
 }
-

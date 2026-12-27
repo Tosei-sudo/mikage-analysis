@@ -6,7 +6,6 @@
 // パス（撮像機会）はその時刻で判定し（blocking）、1 日の値は障害が少しでも掛かる日すべてに（onDay）。
 // 日は日本時間（"YYYY-MM-DD"）。DOM なし（単体テストと Worker が読む）。
 import { plain } from "./names";
-import { sunElevation } from "./earth";
 import type { PlanResult } from "./access";
 import type { SatelliteSpec } from "./satellites";
 
@@ -258,28 +257,6 @@ export function leaveOut(result: PlanResult, sats: SatelliteSpec[], now: number)
   const kept = result.opportunities.filter((op) => blocking(sats[op.satellite], op.time, op.ascending, op.side, op.offNadir, op.sunElevation, now) === null);
   result.outaged += result.opportunities.length - kept.length;
   result.opportunities = kept;
-}
-
-/** 出した撮像予定に当たる障害とその理由（向き・角度・場所が分からなければ撮像停止だけが確か）。 */
-export function handedHit(outages: Outage[], satellite: string, sensor: string, mode: string, others: string[], at: number | null,
-  orbitDir = "", lookSide = "", offNadir: number | null = null, center: [number, number] | null = null, now: number | null = null, system = ""): [Outage, string] | null {
-  if (at === null || !Number.isFinite(at)) return null;
-  const t = now ?? Date.now();
-  for (const o of outages) {
-    if (!o.at(at, t)) continue;
-    if (o.forSystem) {
-      if (!system || plain(system) !== plain(o.system)) continue;
-    } else if (!matchesNames(o, satellite, sensor, mode, ...others)) continue;
-    if (!(orbitDir === "昇交" || orbitDir === "降交") || !(lookSide === "右" || lookSide === "左")) {
-      if (o.stop) return [o, o.stopText];
-      if (o.needsPass) return [o, "障害中（撮り方が分からず確認不可）"];
-      continue;
-    }
-    const sun = o.noNight && center !== null ? sunElevation(center, at) : null;
-    const why = o.blocks(orbitDir === "昇交", lookSide === "右" ? "right" : "left", offNadir, sun);
-    if (why) return [o, why];
-  }
-  return null;
 }
 
 /** 日本時間の日（"YYYY-MM-DD"）の最初と最後の時刻（ms）。 */

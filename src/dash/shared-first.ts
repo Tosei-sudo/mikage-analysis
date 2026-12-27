@@ -74,7 +74,6 @@ export const firstMetric = (r: Resolver, which: FirstMetric, data: string = DATA
   const m = METRICS[which];
   return { name: m.name, data, expr: m.expr(r), unit: "%", digits: m.digits, note: m.note };
 };
-export const firstName = (which: FirstMetric): string => METRICS[which].name;
 
 /** テンプレートで作ったものの、登録してある指標を共通のものに（データも、その定義に）。ID が同じか、名前が同じもの。 */
 export function adoptShared<T extends { data: DataDef[]; metrics?: Metric[] }>(made: T, items: SharedItem[]): T {

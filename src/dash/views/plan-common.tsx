@@ -19,7 +19,7 @@ import { applyClouds, fetchClouds, placesFor } from "../../orbit/weather";
 import { timeText } from "../../core/zone";
 import { type Shape as DrawnShape, askDraw, drawAsk, drawnShapes, setDrawn, shapeText, stopDraw } from "../drawn";
 import type { TargetRow } from "../inputs";
-import { DEFAULT_PLAN_OPTS, PLAN_DAYS, type PlanOpts, lonLatOfText, pickSats, planOptsOf, planOptsValue, rowLabel, targetOfDrawn, targetOfRow } from "../plan-views";
+import { PLAN_DAYS, type PlanOpts, lonLatOfText, pickSats, planOptsOf, planOptsValue, rowLabel, targetOfDrawn, targetOfRow } from "../plan-views";
 import { SAT_KIND_COLORS } from "../templates";
 import { lineWkt, polygonWkt, setViewLayer, viewSpec } from "../view-layers";
 import type { ViewFieldsProps } from "../ViewPanels";
@@ -345,4 +345,3 @@ export function PlanOptsFields({ opts, setOpts, defaults, inputs, cloudMax, clou
   );
 }
 
-export { DEFAULT_PLAN_OPTS };

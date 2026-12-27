@@ -177,9 +177,6 @@ export async function uploadSd(s: Session, server: string, sd: Blob, fileName: s
   return item.itemID;
 }
 
-export type JobState = "esriJobNew" | "esriJobSubmitted" | "esriJobWaiting" | "esriJobExecuting" | "esriJobSucceeded" | "esriJobFailed"
-  | "esriJobTimedOut" | "esriJobCancelling" | "esriJobCancelled";
-
 export interface PublishResult {
   /** Web ツールの REST の URL（サーバーの答え。なければ組み立てた URL）。 */
   url: string;

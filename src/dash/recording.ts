@@ -72,7 +72,6 @@ export const pressed = signal<{ id: string; carried: boolean; n: number } | null
 export const goTo = signal<{ lon: number; lat: number; length: number | null; n: number } | null>(null);
 
 const KEY = "mikage.analysis.recordPoints";
-export const MOST = 4;
 /** 点数の言葉（観測記録のドックと同じ）。 */
 export const COUNTS: [number, string][] = [[1, "1 点（場所）"], [2, "2 点（後端 → 前端）"], [3, "3 点（＋側面）"], [4, "4 点（＋両側面）"]];
 const ORDER = ["後端", "前端", "側面", "反対の側面"];
