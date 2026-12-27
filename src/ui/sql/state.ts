@@ -45,9 +45,11 @@ export const values = signal<Record<string, string>>({});
 /** 表ごとの読み込み条件（Esri の WHERE）。 */
 export const conditions = signal<Record<string, string>>({});
 export const tableLimit = signal(DEFAULT_TABLE_LIMIT);
-/** sql・builder（かんたん集計: 表で）は SQL、sparql・links（かんたん集計: つながりで）は SPARQL。 */
-export const mode = signal<"sql" | "builder" | "sparql" | "links">("sql");
+/** sql・builder（かんたん集計: 表で）・flow（組み立て）は SQL、sparql・links（かんたん集計: つながりで）は SPARQL。 */
+export const mode = signal<"sql" | "builder" | "flow" | "sparql" | "links">("sql");
 export const lang = computed<"sql" | "sparql">(() => (mode.value === "sparql" || mode.value === "links" ? "sparql" : "sql"));
+/** 「組み立て」の図からできた SQL（flow/state.ts が入れる。SQL の入力欄の文とは別）。 */
+export const flowSql = signal("");
 export const sparql = signal("");
 /** つながりで数える: 起点の種類・関係（stepsFrom の番号、-1 はなし）・相手の種類。 */
 export const linkPick = signal<{ from: string; step: number; to: string }>({ from: "", step: -1, to: "" });
@@ -122,7 +124,7 @@ export const cacheMinutes = signal(cache.DEFAULT_MINUTES);
 /** 表の列（レイヤーの情報を聞いたあと）。表の名前 → 列。 */
 export const columnsOf = signal<Record<string, Column[]>>({});
 
-export const askedParameters = computed(() => (lang.value === "sql" ? parameters(sql.value) : []));
+export const askedParameters = computed(() => (lang.value === "sql" ? parameters(currentSql()) : []));
 
 let cancelFlag = false;
 /** 「取消」を押したか（作業データを最新にするときなど）。 */
@@ -300,7 +302,7 @@ export const isDateIn = (text: string) => dateNames(dateColumnsIn(text));
 
 /** 今の SQL・SPARQL（「かんたん集計」なら組み立てたもの）。 */
 export function currentSql(): string {
-  return (lang.value === "sparql" ? sparql.value : sql.value).trim();
+  return (lang.value === "sparql" ? sparql.value : mode.value === "flow" ? flowSql.value : sql.value).trim();
 }
 
 /** 実行: 読み込み計画を立て、要求が多ければ確かめ、表を読んで SQLite で実行する。 */

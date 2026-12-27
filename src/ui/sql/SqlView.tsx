@@ -59,6 +59,7 @@ const Chart = later(() => import("./Chart").then((m) => m.Chart));
 const MapView = later(() => import("../map/MapView").then((m) => m.MapView));
 const MapTools = later(() => import("../map/MapView").then((m) => m.MapTools));
 const MapSaves = later(() => import("../map/MapView").then((m) => m.MapSaves));
+const FlowBuilder = later(() => import("./flow/FlowBuilder").then((m) => m.FlowBuilder));
 const MapSide = later(() => import("../map/MapView").then((m) => m.MapSide));
 async function saveChart(as: "png" | "pptx", src: ChartSource): Promise<void> {
   const m = await forSaving(() => import("./chart-export"));
@@ -97,7 +98,7 @@ function TableList({ insert }: { insert: (text: string) => void }) {
   const own = list.filter((t) => !t.extra);
   const extra = list.filter((t) => t.extra);
   const item = (t: Table) => (
-        <NavItem key={t.name} name={t.name} title="SQL に入力" onName={() => insert(t.name)}
+        <NavItem key={t.name} drag={t.name} name={t.name} title={st.mode.value === "flow" ? "図に置く（ドラッグでも）" : "SQL に入力"} onName={() => insert(t.name)}
           open={open === t.name} onToggle={() => void expand(t)} toggleTitle="列と読み込み条件"
           flag={cond[t.name] ? <Flag title={`読み込み条件: ${cond[t.name]}`}>条件</Flag> : null} sub={t.title}>
           <label className="flex flex-col gap-1 text-muted-foreground" title="サーバーで絞る WHERE 句。この表は常にこの条件で取得">読み込み条件
@@ -125,7 +126,7 @@ function TableList({ insert }: { insert: (text: string) => void }) {
       {shown.filter((t) => t.extra).map(item)}
       <NavHead>このページの表</NavHead>
       {st.localTables().map((t) => (
-        <NavItem key={t.name} name={t.name} title="SQL に入力" onName={() => insert(t.name)} sub={`${t.title}（${t.columns.map((c) => c.name).join(", ")}）`} />
+        <NavItem key={t.name} drag={t.name} name={t.name} title={st.mode.value === "flow" ? "図に置く（ドラッグでも）" : "SQL に入力"} onName={() => insert(t.name)} sub={`${t.title}（${t.columns.map((c) => c.name).join(", ")}）`} />
       ))}
       <Examples />
     </NavBox>
@@ -581,6 +582,12 @@ export function SqlView({ showGraph }: { showGraph: () => void }) {
   const area = useRef<HTMLTextAreaElement>(null);
   const sparql = st.lang.value === "sparql";
   const insert = (text: string) => {
+    if (st.mode.value === "flow") {
+      // 表は図に置く。列は、部品の設定で選ぶ
+      if (allTables().some((t) => t.name === text)) void part(() => import("./flow/state")).then((m) => { st.folded.value = false; m.place({ kind: "table", table: text }, null, null); }, () => {});
+      else status("列は、図の部品を押して右の設定で選択");
+      return;
+    }
     st.mode.value = sparql ? "sparql" : "sql";
     const target = sparql ? st.sparql : st.sql;
     const a = area.current;
@@ -591,7 +598,7 @@ export function SqlView({ showGraph }: { showGraph: () => void }) {
     requestAnimationFrame(() => { a?.focus(); a?.setSelectionRange(s + text.length, s + text.length); });
   };
   const asked = st.askedParameters.value;
-  const aoiNames = sparql ? [] : aoiParams(st.sql.value).list;
+  const aoiNames = sparql ? [] : aoiParams(st.currentSql()).list;
   const mode = st.mode.value;
   const busy = st.running.value;
   const side = st.sideTab.value;
@@ -619,11 +626,12 @@ export function SqlView({ showGraph }: { showGraph: () => void }) {
         <Bar className="sqlBar gap-2">
           <ToggleGroup type="single" variant="outline" size="sm" value={modeKey(mode)} aria-label="入力方法" onValueChange={(v) => {
             if (v === "easy") st.mode.value = sparql ? "links" : "builder";
-            else if (v) st.mode.value = v as "sql" | "sparql";
+            else if (v) st.mode.value = v as "sql" | "sparql" | "flow";
           }}>
             <ToggleGroupItem value="sql" className="px-3">SQL</ToggleGroupItem>
             <ToggleGroupItem value="sparql" className="px-3">SPARQL</ToggleGroupItem>
             <ToggleGroupItem value="easy" className="px-3">簡易集計</ToggleGroupItem>
+            <ToggleGroupItem value="flow" className="px-3">組み立て</ToggleGroupItem>
           </ToggleGroup>
           <Button size="sm" className="primary" disabled={busy || !st.currentSql()} onClick={() => void st.run()} title="Ctrl+Enter"><PlayIcon />実行</Button>
           <Button variant="outline" size="sm" disabled={busy || !st.currentSql()} onClick={() => void st.showPlan()} title="サーバーへ送る条件・取得する列・件数を、取得せずに確認"><ScrollTextIcon />読み込み計画</Button>
@@ -661,7 +669,7 @@ export function SqlView({ showGraph }: { showGraph: () => void }) {
               <ToggleGroupItem value="links" className="px-3 text-xs">つながりで集計（SPARQL）</ToggleGroupItem>
             </ToggleGroup>
           ) : null}
-          {mode === "sql" || mode === "sparql" ? <Editor area={area} room={onMap} /> : mode === "builder" ? <BuilderForm /> : <LinkBuilder />}
+          {mode === "sql" || mode === "sparql" ? <Editor area={area} room={onMap} /> : mode === "flow" ? <FlowBuilder room={onMap} /> : mode === "builder" ? <BuilderForm /> : <LinkBuilder />}
           {onMap ? <Button variant="secondary" size="xs" className="foldInput absolute top-1.5 right-1.5 z-[2]" title="入力欄を 1 行にたたんで、地図を広くする" onClick={() => { st.folded.value = true; }}><ChevronUpIcon />たたむ</Button> : null}
         </div>
         {asked.length ? (
