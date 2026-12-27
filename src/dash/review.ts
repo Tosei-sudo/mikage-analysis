@@ -113,7 +113,7 @@ export interface Check {
   text: string;
   panel?: string;
 }
-/** パネルの今の答え（state.ts の PanelResult のうち、点検に使うもの）。 */
+/** パネルの今の答え（state/core.ts の PanelResult のうち、点検に使うもの）。 */
 export interface Answered {
   state: "running" | "done" | "error" | "many";
   error?: string;
