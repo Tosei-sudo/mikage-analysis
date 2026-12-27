@@ -25,7 +25,6 @@ export const ACTIONS = {
   "web-text": "文（引き継ぎメモ・値・リンクなど）",
   "web-etl": "空間 ETL の組み立て",
   "web-icons": "アイコンの設定",
-  "web-ticket": "チケット",
 } as const;
 export type Action = keyof typeof ACTIONS;
 

@@ -8,7 +8,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Note, Problem } from "@/components/app";
 import { cn } from "@/lib/utils";
 import type { Priority, Row } from "../api";
-import { PRIORITY_WORD, foldText, wordsOf } from "../model";
+import { PRIORITY_WORD, foldText, numberOf, wordsOf } from "../model";
 import { PRIORITY_COLOR, PersonMark, Picker, type Choice } from "../parts";
 import * as st from "../state";
 import { messageOf } from "./base";
@@ -23,9 +23,9 @@ export function WhoDot({ user }: { user: string }) {
 }
 
 /** 札（外せる名前。チーム・人・ラベル・種類など）。 */
-export function Chip({ children, onRemove, label, tone = "accent" }: { children: ReactNode; onRemove?: () => void; label?: string; tone?: "accent" | "muted" }) {
+export function Chip({ children, onRemove, label, tone = "accent" }: { children: ReactNode; onRemove?: () => void; label?: string; tone?: "accent" | "muted" | "plain" }) {
   return (
-    <span className={cn("inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs", tone === "accent" ? "bg-accent text-primary" : "bg-muted text-foreground", onRemove && "pr-1")}>
+    <span className={cn("inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs", { accent: "bg-accent text-primary", muted: "bg-muted text-foreground", plain: "border bg-background text-foreground" }[tone], onRemove && "pr-1")}>
       {children}
       {onRemove ? <button type="button" className="rounded-sm p-0.5 hover:bg-foreground/10" aria-label={`${label ?? "この項目"}を外す`} title="外す" onClick={onRemove}><XIcon className="size-3" /></button> : null}
     </span>
@@ -54,13 +54,18 @@ export function ChipList({ values, choices, label, onChange, disabled, none }: {
 }
 
 /** チケットを番号・題名で探して選ぶ欄。 */
-export function TicketPick({ onPick, except, project, placeholder = "番号か題名", label = "つなぐチケット" }: { onPick: (r: Row) => void; except?: ReadonlySet<string>; project?: string; placeholder?: string; label?: string }) {
+export function TicketPick({ onPick, onNumber, except, project, placeholder = "番号か題名", label = "つなぐチケット" }: {
+  onPick: (r: Row) => void; /** 一覧にない番号（前に完了したもの）を、番号のまま選ぶ。 */ onNumber?: (no: string) => void; except?: ReadonlySet<string>; project?: string; placeholder?: string; label?: string;
+}) {
   const [word, setWord] = useState("");
   const [at, setAt] = useState(0);
   const words = wordsOf(word);
   const found = words.length ? st.rows.value.filter((r) => !except?.has(r.id) && words.every((w) => foldText(`${r.no} ${r.title}`).includes(w)))
     .sort((a, b) => Number(b.project === project) - Number(a.project === project) || Number(a.stateClass === "DONE") - Number(b.stateClass === "DONE") || b.activityAt - a.activityAt).slice(0, 8) : [];
   const pick = (r: Row) => { setWord(""); setAt(0); onPick(r); };
+  const no = onNumber ? numberOf(word) : "";
+  const other = no && !st.rows.value.some((r) => r.no === no) ? no : "";
+  const pickNo = () => { setWord(""); setAt(0); onNumber?.(other); };
   return (
     <div className="relative min-w-0 flex-1">
       <Input className="h-7 text-xs" value={word} placeholder={placeholder} aria-label={label} onChange={(e) => { setWord(e.target.value); setAt(0); }}
@@ -68,7 +73,7 @@ export function TicketPick({ onPick, except, project, placeholder = "番号か�
           if (e.nativeEvent.isComposing) return;
           if (e.key === "ArrowDown") { e.preventDefault(); setAt(Math.min(at + 1, found.length - 1)); }
           if (e.key === "ArrowUp") { e.preventDefault(); setAt(Math.max(0, at - 1)); }
-          if (e.key === "Enter" && found[at]) { e.preventDefault(); pick(found[at]); }
+          if (e.key === "Enter" && (found[at] || other)) { e.preventDefault(); if (found[at]) pick(found[at]); else pickNo(); }
           if (e.key === "Escape" && word) { e.stopPropagation(); setWord(""); }
         }} />
       {words.length ? (
@@ -79,7 +84,8 @@ export function TicketPick({ onPick, except, project, placeholder = "番号か�
               <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{r.title}</span>
             </button>
           ))}
-          {found.length ? null : <Note className="px-2 py-1">当てはまるチケットなし（90 日より前に完了したものは番号で指定）</Note>}
+          {other ? <button type="button" role="option" aria-selected={!found.length} className="w-full rounded-sm px-2 py-1 text-left hover:bg-accent" onClick={pickNo}>{other}（一覧にないチケット）</button> : null}
+          {found.length || other ? null : <Note className="px-2 py-1">当てはまるチケットなし（90 日より前に完了したものは番号で指定）</Note>}
         </div>
       ) : null}
     </div>

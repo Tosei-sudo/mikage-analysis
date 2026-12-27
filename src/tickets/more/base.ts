@@ -21,7 +21,7 @@ export const fail = (what: string, e: unknown): void => status(`${what}に失敗
 export const say = (text: string): void => status(text);
 
 /** 保存・コピーするものの出どころ（機密区分の印と監査ログ）。 */
-export const ticketSource = (count?: number): Source => ({ what: "web-ticket", used: usedTables(["TBL_TICKET"]), ...(count === undefined ? {} : { count }) });
+export const ticketSource = (count?: number): Source => ({ what: "web-tickets", used: usedTables(["TBL_TICKET"]), ...(count === undefined ? {} : { count }) });
 
 /** いくつかのチケットを、まとめて直す（1 件ずつの保存と違い、断られたものだけ残る）。断られた件数を返す。 */
 export async function saveMany(ids: string[], set: TicketSet, more: { addLabels?: string[]; removeLabels?: string[]; note?: string } = {}): Promise<{ rows: number; refused: { id: string; no: string; why: string }[] }> {

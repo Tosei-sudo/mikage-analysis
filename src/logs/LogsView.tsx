@@ -17,6 +17,8 @@ import { timeText } from "../core/zone";
 import { copyText, fileStamp, saveCsv } from "../export/save";
 import { csvText } from "../sql/csv";
 import { pageTables, showResult, sql as sqlText, mode as sqlMode } from "../ui/sql/state";
+import { ticketsOn } from "../ui/graph/state";
+import { later } from "../ui/later";
 import { views } from "../ui/views";
 import type { Built, Group } from "./match";
 import type { Line } from "./model";
@@ -25,6 +27,9 @@ import { LOG_COLUMNS, logRow } from "./rows";
 import { LOG_SQL, logTable } from "./table";
 import { VersionsView } from "./VersionsView";
 import { LEVEL_WORD, badgeOf, candidateText, candidatesOf, detailText, exact, placeWord, short, sideWord, spanText, whatOf } from "./words";
+
+// 失敗からチケットを作る（チケットのタブがあるときだけ。使うときに読む）
+const FromLog = later(() => import("../tickets/FromLog").then((x) => x.FromLog));
 
 let started = false;
 
@@ -434,7 +439,12 @@ function Detail() {
           {l.trace ? <pre className="mt-1.5 max-h-60 overflow-auto rounded bg-muted p-2 text-[11px]">{l.trace}</pre> : null}
         </Section>
       ) : null}
-      <Section><Button variant="outline" size="sm" onClick={() => void copy()}><CopyIcon />詳細をコピー</Button></Section>
+      <Section>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button variant="outline" size="sm" onClick={() => void copy()}><CopyIcon />詳細をコピー</Button>
+          {ticketsOn.value ? <FromLog failure={f} group={g} /> : null}
+        </div>
+      </Section>
     </>
   );
 }

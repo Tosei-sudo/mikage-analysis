@@ -72,8 +72,14 @@ describe("組み立て", () => {
     expect(await page.isDisabled(".sqlBar button.primary")).toBe(true);
     await (await table("TBL_OBSERVATION")).dragTo(page.locator(".flowCanvas"), { targetPosition: { x: 120, y: 60 } });
     await page.waitForSelector("[data-node=table1]");
+    // 落とす先の印が付いてもカードは隠れない（隠れると、その瞬間に落としたものがつながらない）
+    await page.evaluate(() => {
+      const card = document.querySelector<HTMLElement>(".react-flow__node[data-id=table1]")!;
+      new MutationObserver(() => { if (card.style.visibility === "hidden") card.dataset.hid = "1"; }).observe(card, { attributes: true, attributeFilter: ["style"] });
+    });
     await drop("filter", "table1");
     await page.waitForSelector("[data-node=filter1]");
+    expect(await page.getAttribute(".react-flow__node[data-id=table1]", "data-hid")).toBeNull();
     await side().getByRole("button", { name: "条件を追加" }).click();
     await side().getByLabel("列", { exact: true }).selectOption("KIND");
     await side().getByLabel("比べ方").selectOption("starts");

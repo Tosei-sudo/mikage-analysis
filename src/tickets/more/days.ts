@@ -35,8 +35,21 @@ export function minutesWord(m: number): string {
 }
 /** 時間の数: 「1.5」。 */
 export const hoursNumber = (h: number): string => (Math.round(h * 10) / 10).toLocaleString("ja-JP");
+/** 作業時間（15 分の単位まで見えるように、小数 2 桁）。 */
+export const workNumber = (h: number): string => (Math.round(h * 100) / 100).toLocaleString("ja-JP");
 /** 長さ（時間）: 24 時間より長ければ日で「2.5 日」。 */
 export function lengthWord(hours: number | null): string {
   if (hours === null) return "—";
   return hours < 24 ? `${hoursNumber(hours)} 時間` : `${hoursNumber(hours / 24)} 日`;
+}
+/** 時間の書き方を数に（1.5・1:30・90分・1時間半・2h）。読めなければ null。 */
+export function hoursOf(text: string): number | null {
+  const t = text.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+  const clock = /^(\d+):([0-5]?\d)$/.exec(t);
+  if (clock) return Number(clock[1]) + Number(clock[2]) / 60;
+  if (/^\d+(?:\.\d+)?$/.test(t)) return Number(t) > 0 ? Number(t) : null;
+  const m = /^(?:(\d+(?:\.\d+)?)(?:時間|h))?(半)?(?:(\d+)(?:分|m))?$/.exec(t);
+  if (!m || (!m[1] && !m[3])) return null;
+  const h = Number(m[1] ?? 0) + (m[2] ? 0.5 : 0) + Number(m[3] ?? 0) / 60;
+  return h > 0 ? h : null;
 }
