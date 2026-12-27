@@ -247,7 +247,7 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
 - 呼び出し用のスクリプト（`run_etl_<名前>.ps1`、Windows PowerShell 5.1。統合 Windows 認証でトークンを取り、submitJob して終わりまで待ち、失敗なら終了コード 1）と curl の例を出す
 - 組み立ては「保存」で JSON のファイル（`<名前>.etl.json`）に。ブラウザには残さない
 
-### ログ分析（MIKAGE から開いたとき、担当「管理者」だけ）
+### ログ分析（MIKAGE から開いたとき、ポータルの「開発者グループ」だけ）
 
 「ログ分析」の画面で、MIKAGE の監査ログ（この PC・送信先フォルダの全員分）と ArcGIS Server のログを同じ時刻に並べ、保存の失敗などの原因を探す（2026-12-24）。ログは MIKAGE の表示の窓口 `mikage/view/logs/…` が読み、ページからサーバーの管理 API は呼ばない。条件（サーバーの権限・管理用アクセス）は QGIS_SKYWATCH の `docs/admin/operations.md`「ログ分析」。
 

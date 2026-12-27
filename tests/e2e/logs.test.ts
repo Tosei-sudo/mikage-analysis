@@ -234,7 +234,7 @@ describe("ログ分析", () => {
     await expect.poll(() => groups().getByRole("row", { name: /ORA-01438/ }).count()).toBe(1);
   });
 
-  it("管理者でない担当にはタブが出ない。サーバーのログはページから直接は読まない", async () => {
+  it("開発者グループでない人にはタブが出ない。サーバーのログはページから直接は読まない", async () => {
     const other = await start("--roles", "OBSERVER");
     const p = await browser.newPage();
     await p.goto(`${other}#logs`);
