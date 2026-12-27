@@ -191,11 +191,35 @@ function segDist(p: Pt, a: Pt, b: Pt): number {
   return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
 }
 
+/** 点と形の距離（km の平面。kx: 経度 1 度の km）。何万の点と比べるので、配列を作らずに（答えは下の測り方と同じ）。 */
+function pointKm(point: Pt, s: Shape, kx: number): number {
+  const [px, py] = [point[0] * kx, point[1] * KM_LAT];
+  let best = Infinity;
+  for (const q of s.points) best = Math.min(best, Math.hypot(px - q[0] * kx, py - q[1] * KM_LAT));
+  const line = (l: Pt[]) => {
+    for (let i = 0; i < l.length; i++) {
+      const [x, y] = [l[i][0] * kx, l[i][1] * KM_LAT];
+      best = Math.min(best, Math.hypot(px - x, py - y));
+      if (!i) continue;
+      const [ax, ay] = [l[i - 1][0] * kx, l[i - 1][1] * KM_LAT];
+      const [dx, dy] = [x - ax, y - ay];
+      const len = dx * dx + dy * dy;
+      const t = len ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len)) : 0;
+      best = Math.min(best, Math.hypot(px - (ax + t * dx), py - (ay + t * dy)));
+    }
+  };
+  s.lines.forEach(line);
+  for (const poly of s.polys) poly.forEach(line);
+  return best;
+}
+
 /** 2 つの形のいちばん近いところの距離（km。重なれば 0）。at: km の平面にする緯度（なければ 2 つの形の中ほど）。 */
 export function shapesDistanceKm(a: Shape, b: Shape, at?: number): number {
   if (shapesIntersect(a, b)) return 0;
   const lat = at ?? ((a.box[1] + a.box[3]) / 2 + (b.box[1] + b.box[3]) / 2) / 2;
   const kx = KM_LON * Math.cos((lat * Math.PI) / 180);
+  if (lone(a)) return pointKm(a.points[0], b, kx);
+  if (lone(b)) return pointKm(b.points[0], a, kx);
   const km = (p: Pt): Pt => [p[0] * kx, p[1] * KM_LAT];
   const verts = (s: Shape) => [...s.points, ...s.lines.flat(), ...s.polys.flat(2)].map(km);
   const segsOf = (s: Shape) => [...edges(s)].map(([u, v]) => [km(u), km(v)] as [Pt, Pt]);
@@ -221,23 +245,41 @@ function boxKm(a: Shape, b: Shape): number {
   return Math.hypot(gx, gy);
 }
 
+/** 直前に測った 2 つの形とその距離（WHERE の ST_NEAR のすぐあとに、ORDER BY の ST_DISTANCE_KM が同じ組を測る）。 */
+let before: [Shape, Shape, number] | null = null;
+/** 2 つの形の距離（km）。 */
+export function shapesKm(a: Shape, b: Shape): number {
+  if (before && before[0] === a && before[1] === b) return before[2];
+  const km = shapesDistanceKm(a, b);
+  before = [a, b, km];
+  return km;
+}
+
+/** 2 つの形が km 以内か。遠いものは箱で早く外す。 */
+export function nearShapes(a: Shape, b: Shape, km: number): boolean {
+  // 南北に離れたものは、足し算だけで
+  if (Math.max(a.box[1] - b.box[3], b.box[1] - a.box[3]) * KM_LAT > km) return false;
+  return boxKm(a, b) <= km && shapesKm(a, b) <= km;
+}
+
 /** SQL の ST_DISTANCE_KM（形でなければ NULL）。 */
 export function stDistanceKm(a: unknown, b: unknown): number | null {
   if (typeof a !== "string" || typeof b !== "string") return null;
   const x = shapeOf(a);
   const y = shapeOf(b);
   if (!x || !y) return null;
-  return shapesDistanceKm(x, y);
+  return shapesKm(x, y);
 }
 
-/** SQL の ST_NEAR(形, 形, km): km 以内なら 1（形でなければ NULL）。遠いものは箱で早く外す。 */
-export function stNear(a: unknown, b: unknown, km: unknown): number | null {
+/** SQL の ST_NEAR(形, 形, km): km 以内なら 1（形でなければ NULL）。 */
+export function stNear(a: unknown, b: unknown, far: unknown): number | null {
+  // 画面の値（:近さ）は文字で届く
+  const km = typeof far === "string" && far.trim() ? Number(far) : far;
   if (typeof a !== "string" || typeof b !== "string" || typeof km !== "number" || !Number.isFinite(km)) return null;
   const x = shapeOf(a);
   const y = shapeOf(b);
   if (!x || !y) return null;
-  if (boxKm(x, y) > km) return 0;
-  return shapesDistanceKm(x, y) <= km ? 1 : 0;
+  return nearShapes(x, y, km) ? 1 : 0;
 }
 
 // ---- 名前を付けた形（MIKAGE の基礎情報の地域・イベントの範囲）: ダッシュボードの地域・イベントの条件が位置で絞る ----

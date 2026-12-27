@@ -171,7 +171,7 @@ function Body({ n, set, from }: { n: FlowNode; set: (change: Record<string, unkn
           </NativeSelect>
         </FieldRow>
         {n.relation !== "intersects" ? <FieldRow label="遠さ"><Input type="number" min={0} step="any" className={`${small} w-20`} aria-label="遠さ（km）" value={n.km} onChange={(e) => set({ km: e.target.value })} /><span className="text-xs">km まで</span></FieldRow> : null}
-        <Note>左の行 × 右の行が 100 万組ほどになると、計算に数秒かかり、その間は画面が止まる。先に「絞り込み」で行を減らす</Note>
+        <Note>先に行の少ない側を読み、その形のまわりだけをもう片方から読む。左の行 × 右の行が数百万組になると計算に数秒かかり、その間は画面が止まる。「絞り込み」で行を減らす</Note>
         <Rest n={n} set={set} right={from("right")} />
       </>
     );

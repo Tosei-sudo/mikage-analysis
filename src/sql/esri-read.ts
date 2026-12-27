@@ -59,6 +59,10 @@ export class LayerInfo {
   get geometryType(): string {
     return typeof this.raw.geometryType === "string" ? this.raw.geometryType : "";
   }
+  /** 点だけのレイヤー（1 行に 1 点）。 */
+  get points(): boolean {
+    return this.geometryType === "esriGeometryPoint";
+  }
   /** 形が高さ（Z）を持つ。 */
   get hasZ(): boolean {
     return this.raw.hasZ === true;
@@ -185,7 +189,7 @@ export async function queryAll(client: Client, url: string, where: string, opt: 
   const outFields = opt.outFields ?? "*";
   const limit = opt.limit ?? 1_000_000;
   // 条件に AOI を囲む四角があれば、問いの geometry に（sql/aoi.ts）
-  const from = located(where || "1=1");
+  const from = located(where || "1=1", info.points);
   const params: Record<string, string> = { ...from, outFields, returnGeometry: opt.geometry ? "true" : "false" };
   if (opt.geometry) params.outSR = "4326";
   // 形の高さ（Z）は 3D マップが使う。Z のないレイヤーには書かない（問いを変えない）
@@ -336,6 +340,8 @@ export interface ReadOptions {
   cancelled?: () => boolean;
   /** サーバーへ送る Esri の WHERE（読み込み計画）。 */
   pushed?: string[];
+  /** 位置の結合キーの四角の印（aoi.ts の nearMark）。サーバーが受け付けなければ、これだけ外して読む（notes に placeless）。 */
+  near?: string[];
   /** 結合キー: 値（Esri の書き方）と、そのいくつかの値の条件。その行だけ読む。 */
   key?: [among: (values: string[]) => string, values: string[]] | null;
   /** 何をしたかのメモ（fallback・cache:<秒>・read）。 */
@@ -395,9 +401,18 @@ export async function readEsri(client: Client, table: Table, where: string, opt:
       if (!out.includes(oid) && info.fieldTypes.has(oid)) out.push(oid);
     }
     const pushed = opt.pushed ?? [];
+    const near = (opt.near ?? []).map((p) => `(${p})`);
+    const read = (places: string[]) => esriFeatures(client, table, info, [...clauses, ...pushed.map((p) => `(${p})`)], opt.key ?? null,
+      drawn && columns.some((c) => c.name === SHAPE), limit, opt.cancelled, out, opt.cacheMinutes ?? 0, notes, places);
     try {
-      features = await esriFeatures(client, table, info, [...clauses, ...pushed.map((p) => `(${p})`)], opt.key ?? null,
-        drawn && columns.some((c) => c.name === SHAPE), limit, opt.cancelled, out, opt.cacheMinutes ?? 0, notes);
+      try {
+        features = await read(near);
+      } catch (e) {
+        if (!near.length || (e instanceof EsriFailure && e.fatal) || opt.cancelled?.()) throw e;
+        client.again?.(table.url, e);
+        features = await read([]);
+        notes.push("placeless");
+      }
     } catch (e) {
       if (e instanceof EsriFailure && e.fatal) throw e;
       if (!(pushed.length || opt.key || columns.length < full.length) || opt.cancelled?.()) throw e;
@@ -428,15 +443,17 @@ export async function readEsri(client: Client, table: Table, where: string, opt:
   return { columns, rows };
 }
 
-/** 条件（と結合キーの値の塊ごと）の地物。names の属性だけ（null は全部）。 */
+/** 条件（と結合キーの値の塊ごと）の地物。names の属性だけ（null は全部）。near: 位置の結合キーの四角（それなしで読んだ答えを覚えていれば、そちらを使う）。 */
 async function esriFeatures(client: Client, table: Table, info: LayerInfo, clauses: string[], key: ReadOptions["key"], geometry: boolean,
-  limit: number, cancelled: (() => boolean) | undefined, names: string[] | null, minutes: number, notes: string[]): Promise<Feature[]> {
+  limit: number, cancelled: (() => boolean) | undefined, names: string[] | null, minutes: number, notes: string[], near: string[] = []): Promise<Feature[]> {
   const wanted = names ? new Set(names.map((n) => n.toLowerCase())) : null;
   const stamp = cache.stampOf(info.raw);
   const token = client.tokenOf(table.url);
   const over = () => new TooManyError(`件数が上限（${limit.toLocaleString("en-US")} 件）を超えたため取得を中止。条件で絞るか、古い行を整理`);
-  const query = async (where: string): Promise<Feature[]> => {
-    const got = cache.features(table.url, where, token, wanted, geometry, stamp, minutes);
+  const query = async (list: string[]): Promise<Feature[]> => {
+    const where = [...list, ...near].join(" AND ") || "1=1";
+    const got = (near.length ? cache.features(table.url, list.join(" AND ") || "1=1", token, wanted, geometry, stamp, minutes) : null)
+      ?? cache.features(table.url, where, token, wanted, geometry, stamp, minutes);
     if (got) {
       if (got[0].length > limit) throw over();
       notes.push(`cache:${got[1].toFixed(0)}`);
@@ -448,7 +465,7 @@ async function esriFeatures(client: Client, table: Table, info: LayerInfo, claus
     notes.push("read");
     return found;
   };
-  if (!key) return query(clauses.join(" AND ") || "1=1");
+  if (!key) return query(clauses);
   const [among, values] = key;
   const oid = info.objectIdField;
   const out = new Map<unknown, Feature>();
@@ -464,7 +481,7 @@ async function esriFeatures(client: Client, table: Table, info: LayerInfo, claus
       const c = next++;
       if (cancelled?.()) throw new Cancelled();
       try {
-        answers[c] = await query([...clauses, among(chunks[c])].join(" AND "));
+        answers[c] = await query([...clauses, among(chunks[c])]);
       } catch (e) {
         stop = true;
         throw e;

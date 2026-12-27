@@ -7,9 +7,10 @@
 //   LIMIT・WITH RECURSIVE の中へは届けない（先に行を減らすと答えが変わる）
 // - UNION などは、それぞれの SELECT へ。何度も使う WITH は、使う所ごとに別の副問い合わせとして読む
 // - 結合キー（この列の値は、あの列の値のどれか）でつながる列には、相手の列だけの条件も同じに効く（infer）
+// - 位置の結合キー（この列の形は、あの列の形のどれかの km 以内: ST_INTERSECTS・ST_NEAR・ST_DISTANCE_KM(…) <= km）も、同じように表まで届ける
 // - 外の列を使わない副問い合わせは、その表を読んだ時点で、先に答えを求めておける（Ask。plan.ts がキー・比べる値に使う）
 // 読み解けない SELECT があれば、そこに名前の出る表・WITH は「どんな行も要る」とする（stray）。
-import { type Clock, type Node, Parser, ParseError, closes, columnsOf, constantOf, each, flat, has, nullRejected, opened, opens, operands, parts, settle, sqliteOperand, tokText, treeSql } from "./condition";
+import { type Clock, type Node, Parser, ParseError, closes, columnsOf, constantOf, each, flat, has, nearKm, nullRejected, opened, opens, operands, parts, settle, sqliteOperand, tokText, treeSql } from "./condition";
 import type { Column } from "./engine";
 import { Tok, fold, is, tokName, tokens } from "./text";
 
@@ -27,6 +28,7 @@ export const WHY_WINDOW = "窓関数（OVER）のある WITH・副問い合わ�
 export const WHY_LIMIT = "LIMIT のある WITH・副問い合わせの外の条件（中の WHERE に書くと送れる）";
 export const WHY_RECURSIVE = "WITH RECURSIVE の外の条件（中の WHERE に書くと送れる）";
 export const WHY_UNREAD = "読み解けない書き方の中";
+export const WHY_FAR = "近さ（km）が決まった数でない（行ごとに違う・未入力）";
 
 /** 表の列（fold した名前。Map なら SQLite の型も）。null は分からない。 */
 export type Names = Set<string> | Map<string, string> | null;
@@ -47,6 +49,7 @@ export interface Part {
  * target の行を、先に読んだ値で絞れる結合キー。値は、source の列の値（source が "" ならなし）か、副問い合わせの答え
  * （ask: Plan.asks の番号。あれば、使う表をすべて読んだあとはこちら: source の列の値より少ない）。
  * nulls: 値に NULL がなければ、合う行と NULL の行（NOT IN (SELECT …) の中）。
+ * near: 値と等しい行ではなく、値（形）のどれかの near km 以内にある行（位置の結合キー。0 なら重なる行）。
  */
 export interface Key {
   source: string;
@@ -55,6 +58,7 @@ export interface Key {
   targetColumn: string;
   ask?: number;
   nulls?: true;
+  near?: number;
 }
 
 /** 外の列を使わない副問い合わせ。uses の表を読めば、それだけで答えを求められる。 */
@@ -927,8 +931,8 @@ class Flow {
         const sign = (column: string, tree: Node) => `${fold(column)} ${JSON.stringify(tree)}`;
         for (const c of [...s.conds]) {
           if (c.tree[0] !== "key") continue;
-          const [, target, from] = c.tree as [string, Node, From];
-          if (from.nulls) continue;
+          const [, target, from, near] = c.tree as [string, Node, From, number?];
+          if (from.nulls || near !== undefined) continue;
           for (const tree of this.copies(target, from)) {
             s.known ??= new Set(s.conds.flatMap((x) => {
               const list = x.tree[0] === "key" ? [] : columnsOf(x.tree);
@@ -1187,11 +1191,14 @@ class Flow {
     // 決まった値に付けた名前（SELECT 3 AS X … WHERE X = 3）
     if (!columnsOf(p).length) return this.put(core, { ...cond, tree: p }, right);
     const found = columnsOf(p).map((c) => c[3] as Source);
+    if (p[0] === "near" && p[1][0] === "col" && p[2][0] === "col" && found[0] !== found[1]) {
+      const km = nearKm(p, this.values);
+      if (km === null) return keep(WHY_FAR);
+      this.pair(core, p[1], p[2], right, km);
+      return;
+    }
     if (p[0] === "cmp" && p[1] === "=" && p[2][0] === "col" && p[3][0] === "col" && found[0] !== found[1]) {
-      const [a, b] = [p[2], p[3]];
-      for (const [mine, other] of [[b, a], [a, b]]) {
-        if (mine[3].core === core && (right === null || mine[3].lefts.includes(right))) this.key(mine, { source: other[3], column: other[2], query: null, index: 0 });
-      }
+      this.pair(core, p[2], p[3], right);
       return;
     }
     if (found.some((s) => s.core !== core)) return keep(WHY_OUTER);
@@ -1203,9 +1210,46 @@ class Flow {
     s.conds.push({ ...cond, tree: p });
   }
 
-  /** 結合キー: target の列の値は、from の値のどれか。 */
-  private key(target: Node, from: From): void {
-    (target[3] as Source).conds.push({ tree: ["key", target, from], text: "", columns: [], seq: this.seq++ });
+  /** 2 つの表の列の a = b（near があれば、a と b が near km 以内）: 互いの値で絞る。 */
+  private pair(core: Core, a: Node, b: Node, right: Left | null, near?: number): void {
+    for (const [mine, other] of [[b, a], [a, b]]) {
+      if (mine[3].core === core && (right === null || mine[3].lefts.includes(right))) this.key(mine, { source: other[3], column: other[2], query: null, index: 0 }, near);
+    }
+  }
+
+  /** 結合キー: target の列の値は、from の値のどれか（near があれば、どれかの near km 以内）。 */
+  private key(target: Node, from: From, near?: number): void {
+    (target[3] as Source).conds.push({ tree: ["key", target, from, ...(near === undefined ? [] : [near])], text: "", columns: [], seq: this.seq++ });
+  }
+
+  /** 位置の条件（ST_NEAR など）のある問いか。 */
+  private near(q: Query): boolean {
+    return this.reader.toks.slice(...q.range).some((t) => t[0] === "word" && /^st_(intersects|near|distance_km)$/i.test(t[1]));
+  }
+
+  /** 外の SELECT の列を使う問いか（それだけでは答えを求められない）。 */
+  private correlated(q: Query): boolean {
+    const cores = new Set<Core>();
+    const collect = (x: Query) => {
+      for (const c of x.cores) {
+        if (cores.has(c)) continue;
+        cores.add(c);
+        for (const n of [...c.sources.map((s) => s.query), ...c.subs.values()]) if (n) collect(n);
+      }
+    };
+    collect(q);
+    const { toks } = this.reader;
+    return [...cores].some((c) => {
+      let found = false;
+      this.reader.outside(c, c.range, (t, i) => {
+        if (found || c.opaque || !named(t) || is(toks[i - 1], "punct", ".") || is(toks[i - 1], "kw", "AS") || c.froms.some(([a, b]) => a <= i && i < b)) return;
+        const at = columnAt(toks, i)!;
+        if (is(toks[at[1]], "punct", "(")) return;
+        const node = this.find(c, at[0], true);
+        if (node?.[0] === "col" && !cores.has(node[3].core)) found = true;
+      });
+      return found;
+    });
   }
 
   /**
@@ -1225,11 +1269,13 @@ class Flow {
         const list = parts(x);
         if (list.length > 1) return list.forEach(see);
         try {
-          const p = this.bind(inner, new Parser(x).parse());
-          if (!p || p[0] !== "cmp" || p[1] !== "=" || p[2][0] !== "col" || p[3][0] !== "col") return;
-          for (const [a, b] of [[p[2], p[3]], [p[3], p[2]]]) {
+          const p = this.bind(inner, settle(new Parser(x).parse(), this.values, this.clock));
+          const near = p?.[0] === "near" ? (nearKm(p, this.values) ?? undefined) : undefined;
+          const pair = near !== undefined ? [p![1], p![2]] : p?.[0] === "cmp" && p[1] === "=" ? [p[2], p[3]] : null;
+          if (!pair || pair.some((c) => c[0] !== "col")) return;
+          for (const [a, b] of [pair, [pair[1], pair[0]]]) {
             if (a[3].core !== inner || !mine(b)) continue;
-            this.key(b, { source: a[3], column: a[2], query: null, index: 0 });
+            this.key(b, { source: a[3], column: a[2], query: null, index: 0 }, near);
             any = true;
           }
         } catch (e) {
@@ -1253,7 +1299,8 @@ class Flow {
     const q = equal || is(piece[i], "kw", "IN") ? whole(i + 1) : undefined;
     const f = q ? this.bind(core, c[0]) : null;
     if (!q || !f || !mine(f)) return false;
-    const asked = this.ask(q, 0) >= 0;
+    // いちばん近い 1 件（F = (SELECT … WHERE ST_NEAR(外の形, 中の形, km) … LIMIT 1)）は、先に答えを求められない: 中の表の値で絞る
+    const asked = this.ask(q, 0) >= 0 && !(equal && this.near(q) && this.correlated(q));
     const keyed = !not && (equal ? !asked && this.originOf(q, 0) : asked || this.originOf(q, 0));
     if (keyed) this.key(f, { source: null, column: "", query: q, index: 0 });
     if (equal) return Boolean(keyed);
@@ -1457,7 +1504,7 @@ function swap(tree: Node, f: (c: Node) => Node | null): Node | null {
   if (tree[0] === "head" || tree[0] === "key") {
     const c = f(tree[1]);
     if (!c) return null;
-    if (tree[0] === "key") return c[0] === "col" ? ["key", c, tree[2]] : null;
+    if (tree[0] === "key") return c[0] === "col" ? ["key", c, ...tree.slice(2)] : null;
     return c[0] === "col" ? ["head", c, tree[2], tree[3], tree[4]] : c[0] === "head" ? ["head", c[1], tree[2], c[3] === tree[3] ? c[3] : `${tree[3]} ${c[3]}`, Math.min(tree[4], c[4])] : null;
   }
   const out: Node = [];
@@ -1513,7 +1560,8 @@ export function planOf(sql: string, values: Record<string, unknown> = {}, tables
       }
       const { source, column, ask, nulls } = flow.keyOf(c.tree[2]);
       if ((!source && ask < 0) || source === s) continue;
-      const key: Key = { source: source ? ids.get(source)! : "", sourceColumn: source ? column : "", target: id, targetColumn: c.tree[1][2], ...(ask >= 0 ? { ask } : {}), ...(nulls ? { nulls } : {}) };
+      const key: Key = { source: source ? ids.get(source)! : "", sourceColumn: source ? column : "", target: id, targetColumn: c.tree[1][2], ...(ask >= 0 ? { ask } : {}), ...(nulls ? { nulls } : {}),
+        ...(c.tree[3] === undefined ? {} : { near: c.tree[3] as number }) };
       if (!keys.some(([, k]) => JSON.stringify(k) === JSON.stringify(key))) keys.push([c.seq, key]);
     }
   }

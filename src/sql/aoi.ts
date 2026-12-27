@@ -4,12 +4,12 @@
 // 指定なし（すべて 1。「:AOI」を空のまま実行できるように）。名前を引くのは src/dash/aoi-book.ts（ページが先に読む）。
 //
 // ArcGIS からは AOI のまわりだけを読む: 読み込み計画（plan.ts）が、AOI を囲む四角の印 MIKAGE_AOI('西 南 東 北, …') を送る条件に入れ、
-// 問うところ（located）で query の geometry に変える。四角は少し広く（多めに読んで、ページの SQLite で確かめる）。DOM なし。
+// 問うところ（located）で query の geometry に変える。四角は少し広く（多めに読んで、ページの SQLite で確かめる）。
+// 形のまわりの四角の印 MIKAGE_NEAR（位置の結合キー・ST_NEAR などの条件。sql/cover.ts）も、同じに geometry にする。DOM なし。
+import { type Box, MARGIN, fewer, outline } from "./cover";
 import { KM_LAT, KM_LON, type Shape, parseShape, shapeOf, shapesDistanceKm, shapesIntersect } from "./geo";
 import { type Limit, askingLimit, nameOver, overText } from "../core/limit";
 import { type Tok, is, tokens } from "./text";
-
-type Box = [west: number, south: number, east: number, north: number];
 
 /** AOI の 1 つ: 名前と形（WKT。上位の地域は下の地域の形も）。from: もとの表（表示の上限を超える表の名前は使えない）。 */
 export interface AoiHit { label: string; wkts: string[]; from?: string }
@@ -242,8 +242,6 @@ export async function aoiReady(sql: string, values: Record<string, unknown> = {}
 
 /** 1 回の問いの四角の数（多ければ、近いものをまとめて大きく）。 */
 const MAX_BOXES = 60;
-/** 四角の余白（度。サーバーの座標系との行き来・丸めの分。約 300 m）。 */
-const MARGIN = 0.003;
 
 const hit = (a: Box, b: Box) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
 const joined = (a: Box, b: Box): Box => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
@@ -283,14 +281,25 @@ export function aoiBoxes(list: string, km: number, clip = true): Box[] {
 }
 
 /** 四角の印（送る条件の文字の中に置く。located が query の geometry に変える）。 */
-export const aoiMark = (boxes: Box[]): string => (boxes.length ? `MIKAGE_AOI('${boxes.map((b) => b.map((v) => Number(v.toFixed(5))).join(" ")).join(", ")}')` : "1=0");
-const MARK = /MIKAGE_AOI\('([^']*)'\)/g;
+const markOf = (name: string, boxes: Box[]): string => (boxes.length ? `${name}('${boxes.map((b) => b.map((v) => Number(v.toFixed(5))).join(" ")).join(", ")}')` : "1=0");
+export const aoiMark = (boxes: Box[]): string => markOf("MIKAGE_AOI", boxes);
+/** 形のまわりの四角の印（cover.ts の cover）。 */
+export const nearMark = (boxes: Box[]): string => markOf("MIKAGE_NEAR", boxes);
+const MARK = /MIKAGE_(AOI|NEAR)\('([^']*)'\)/g;
 const boxesIn = (text: string): Box[] => text.split(",").map((b) => b.trim().split(/\s+/).map(Number) as Box);
 
-const isMark = (t: Tok[]) => t.length === 4 && t[0][0] === "word" && t[0][1] === "MIKAGE_AOI" && t[2][0] === "str";
+/** 印の四角の数。 */
+export const placesIn = (marks: string[]): number => marks.reduce((n, m) => n + [...m.matchAll(MARK)].reduce((k, x) => k + boxesIn(x[2]).length, 0), 0);
 
-/** 条件に合う行がかならず入る四角（決まらなければ null。[] はどの行も合わない）。 */
-function region(toks: Tok[]): Box[] | null {
+const isMark = (t: Tok[]) => t.length === 4 && t[0][0] === "word" && (t[0][1] === "MIKAGE_AOI" || t[0][1] === "MIKAGE_NEAR") && t[2][0] === "str";
+
+const size = (boxes: Box[]) => boxes.reduce((n, [w, s, e, north]) => n + (e - w) * (north - s), 0);
+
+/**
+ * 条件に合う行がかならず触れる四角（決まらなければ null。[] はどの行も合わない）。points: 点だけのレイヤー。2 つの範囲の両方に触れる行は、
+ * 点なら重なる所にあるが、面・線は重なる所にあるとは限らない（2 つの港にまたがる画像など）ので、狭いほうの範囲だけで絞る。
+ */
+function region(toks: Tok[], points: boolean): Box[] | null {
   /** 括弧の外の word（AND・OR）で分ける。 */
   const split = (word: string): Tok[][] => {
     const out: Tok[][] = [[]];
@@ -305,47 +314,42 @@ function region(toks: Tok[]): Box[] | null {
   };
   const either = split("OR");
   if (either.length > 1) {
-    const all = either.map(region);
-    return all.includes(null) ? null : mergeBoxes(all.flat() as Box[]);
+    const all = either.map((x) => region(x, points));
+    return all.includes(null) ? null : (all.flat() as Box[]);
   }
   // BETWEEN a AND b も分かれるが、その切れに印はない
   const both = split("AND");
   if (both.length > 1) {
-    const all = both.map(region).filter((x): x is Box[] => x !== null);
-    return all.length ? all.reduce((x, y) => (x.length * y.length > 2000 ? (x.length < y.length ? x : y)
+    const all = both.map((x) => region(x, points)).filter((x): x is Box[] => x !== null);
+    return all.length ? all.reduce((x, y) => (!points || x.length * y.length > 40_000 ? (size(x) <= size(y) ? x : y)
       : x.flatMap((a) => y.filter((b) => hit(a, b)).map((b): Box => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])])))) : null;
   }
   if (isMark(toks)) return boxesIn(toks[2][1].slice(1, -1));
   let depth = 0;
   const end = toks.findIndex((t) => (depth += Number(is(t, "punct", "(")) - Number(is(t, "punct", ")"))) === 0);
-  return is(toks[0], "punct", "(") && end === toks.length - 1 ? region(toks.slice(1, -1)) : null;
+  return is(toks[0], "punct", "(") && end === toks.length - 1 ? region(toks.slice(1, -1), points) : null;
 }
 
-/** 四角の輪（時計回り）。横の辺は 0.5 度ごとに点を足す（平面直角などの座標系では緯線が曲がる）。 */
-function ringOf([w, s, e, n]: Box): number[][] {
-  const steps = Math.max(1, Math.ceil((e - w) / 0.5));
-  const xs = Array.from({ length: steps + 1 }, (_v, i) => (i === steps ? e : Number((w + ((e - w) * i) / steps).toFixed(5))));
-  return [...xs.map((x) => [x, n]), ...[...xs].reverse().map((x) => [x, s]), [w, n]];
-}
-
-/** 送る条件の文字 → query に渡すもの（四角の印があれば geometry に。OR の中などで四角が決まらなければ、その条件は送らない）。 */
-export function located(where: string): Record<string, string> {
-  if (!where.includes("MIKAGE_AOI(")) return { where };
+/**
+ * 送る条件の文字 → query に渡すもの（四角の印があれば geometry に。OR の中などで四角が決まらなければ、その条件は送らない）。
+ * points: 点だけのレイヤー（region）。
+ */
+export function located(where: string, points = false): Record<string, string> {
+  if (!where.includes("MIKAGE_AOI(") && !where.includes("MIKAGE_NEAR(")) return { where };
   const plain = where.replace(MARK, "1=1");
   const toks = tokens(where);
-  const boxes = toks && region(toks);
+  const boxes = toks && region(toks, points);
   if (!boxes) return { where: plain };
   if (!boxes.length) return { where: "1=0" };
-  const one = mergeBoxes(boxes);
   return {
-    where: plain, geometry: JSON.stringify({ rings: one.map(ringOf), spatialReference: { wkid: 4326 } }), geometryType: "esriGeometryPolygon",
+    where: plain, geometry: JSON.stringify({ rings: outline(fewer(boxes)), spatialReference: { wkid: 4326 } }), geometryType: "esriGeometryPolygon",
     spatialRel: "esriSpatialRelIntersects", inSR: "4326",
   };
 }
 
 /** 送る条件の文字を人の言葉に（「読み込み計画」）。 */
-export const aoiWords = (where: string): string => where.replace(MARK, (_m, text: string) => {
+export const aoiWords = (where: string): string => where.replace(MARK, (_m, kind: string, text: string) => {
   const boxes = boxesIn(text);
   const [w, s, e, n] = boxes[0].map((v) => v.toFixed(2));
-  return `SHAPE が AOI を囲む四角（経度 ${w}〜${e}・緯度 ${s}〜${n}${boxes.length > 1 ? ` ほか ${boxes.length - 1} か所` : ""}）に重なる`;
+  return `SHAPE が${kind === "AOI" ? " AOI を" : "形のまわりを"}囲む四角（経度 ${w}〜${e}・緯度 ${s}〜${n}${boxes.length > 1 ? ` ほか ${boxes.length - 1} か所` : ""}）に重なる`;
 });

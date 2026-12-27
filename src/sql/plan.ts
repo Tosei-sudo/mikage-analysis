@@ -10,10 +10,13 @@
 //    （すべて NULL）に真にならない部分と、その ON の部分だけ。値だけの部分は先に計算して外す（(:種類 = '' OR KIND = :種類) は、種類を
 //    選んだときは KIND = '…'、選ばないときは条件なし）。日付の列の頭（substr(F, 1, 10)・date(F)、月まで・時までも）も日付として、
 //    NOW()・date('now', …) は計算した日で送る。WITH・副問い合わせ・UNION の中と外の条件も、もとの表まで届ける（tree.ts）。
-//    IN_AOI(SHAPE, 'AOI', km) は、AOI を囲む四角を query の geometry に（aoi.ts。このページだけ: MIKAGE の SQL に IN_AOI はない）
+//    IN_AOI(SHAPE, 'AOI', km) は、AOI を囲む四角を query の geometry に（aoi.ts。このページだけ: MIKAGE の SQL に IN_AOI はない）。
+//    ST_INTERSECTS(SHAPE, '形')・ST_NEAR(SHAPE, '形', km)・ST_DISTANCE_KM(SHAPE, '形') <= km も、形のまわりの四角を（cover.ts）
 // 3. 結合キー: 結合する表は、前に読んだ表のキーの値だけ（KEY IN (…) を CHUNK 個ずつ、数で多ければ範囲）。F IN (SELECT G …)・
 //    EXISTS (SELECT … WHERE G = F) も同じ。外の列を使わない副問い合わせは、使う表を読んだところで答えを先に求めて（Early）、
 //    その値をキー・比べる値に。順は、ほかの値を待っても減らない表から、どれも減るなら今のキーで行の少ない表から（pick）
+//    位置の結合キー（2 つの表の ST_INTERSECTS・ST_NEAR・ST_DISTANCE_KM(…) <= km。このページだけ）: 前に読んだ表の形の km 以内だけを、
+//    形のまわりの四角で。LEFT JOIN の左・NOT・OR の中は絞らない。サーバーが位置の条件を断れば、その条件だけ外して読む
 // 4. 同じ表を何度も使うなら、使い方ごと（Leg）の条件を OR で 1 度に読むか、使い方ごとに読んで OBJECTID で合わせるか、要求の少ないほう
 // 5. 答えは数分覚えておく（cache.ts）
 // ダッシュボードの「表示の上限」（core/limit.ts）を超える行は、読んですぐ除く（over。どの行も超える表は読まない）
@@ -21,11 +24,13 @@
 // 名前の横に ID のある列（依頼のチームなど。core/name-links.ts）は、ID の行のいまの名前で読むので、サーバーの行の名前とは違うことが
 // ある: 条件にもキーにも、その名前の ID も入れて送る（orIds）
 // 直すときは MIKAGE の core/analysis_condition.py・analysis_tree.py・analysis_plan.py も同じに（あちらに NOW() の関数はない）
-import { aoiBoxes, aoiMark, aoiWords, checkAoi, kmOf, located, mergeBoxes } from "./aoi";
+import { aoiBoxes, aoiMark, aoiWords, checkAoi, kmOf, located, mergeBoxes, nearMark, placesIn } from "./aoi";
 import * as cache from "./cache";
-import { type Clock, NUMBER, type Node, columnsOf, each, mapOperands, operands, simplify, treeSql } from "./condition";
+import { COVER_MAX, cover } from "./cover";
+import { type Clock, NUMBER, type Node, columnsOf, each, mapOperands, nearKm, operands, simplify, treeSql } from "./condition";
 import { AnalysisError, Column, Database, RESULT_LIMIT, type Result, asOf, checkSingle, plain, sqlMessage, sqlite, withAuthorizer, readingOnly } from "./engine";
 import { CHUNK, Client, EsriFailure, LayerInfo, type ReadOptions, Table, esriColumns, ownCondition, readEsri, shapeColumn } from "./esri-read";
+import { type Shape, shapeOf } from "./geo";
 import { type Marking, rowLevelColumns, rowSays } from "../core/classification";
 import { type Limit, sift, tableOver, under } from "../core/limit";
 import type { Shown } from "../core/name-links";
@@ -54,6 +59,8 @@ export const WHY_ALWAYS = "指定なし（すべての行で真）";
 export const WHY_SMALL = "SQL に同じ表が 2 回以上あり、使い方ごとに分けて読んでも早くならない（行が少ない）";
 export const WHY_NOT = "NOT・<> の中の文字・日付の条件（Oracle で残る行が SQLite と違うことがある）";
 export const WHY_LATE = "副問い合わせの答えが、表を読む前に決まらない";
+/** 位置の結合キーで分けて読む（使い方ごと）のは、これより行の多い表。 */
+const NEAR_ROWS = 500;
 /** 日付の IN で送る値の数の上限（1 つずつ日の範囲にする）。 */
 const DAYS = 40;
 /** 形状の属性の型（SHAPE の列）。 */
@@ -244,6 +251,12 @@ function likes(pattern: string, escape: string | null): (text: string) => boolea
   return (text) => all.test(text);
 }
 
+/** 形（WKT）のどれかの km 以内の行を囲む四角の印（形がなければ、どの行も合わない）。 */
+function nearClause(wkts: Iterable<unknown>, km: number, points: boolean): string {
+  const shapes = [...new Set(wkts)].map((w) => (typeof w === "string" ? shapeOf(w) : null)).filter((x): x is Shape => x !== null);
+  return nearMark(km < 0 ? [] : cover(shapes, km, points));
+}
+
 /** 部分を Oracle 向けの Esri の WHERE に（属性名はレイヤーのとおり、:名前 は値）と ""。SQLite が残す行をサーバーが捨てうるときは null と理由。 */
 export function esriText(part: Part, fields: Map<string, Attribute>, values: Record<string, unknown> = {}): [string | null, string] {
   const why: string[] = [];
@@ -300,6 +313,18 @@ export function esriText(part: Part, fields: Map<string, Attribute>, values: Rec
       return no((e as Error).message);
     }
   };
+  /** 列の形と、決まった形の条件（ST_NEAR(SHAPE, 'POINT …', 10) など）: 形のまわりの四角の印。 */
+  const nearTo = (p: Node, positive: boolean): string | null => {
+    const [, a, b] = p;
+    if (!positive) return no("NOT の中の位置の条件（離れた行は、読んでから確かめる）");
+    const [column, other] = a[0] === "col" ? [a, b] : [b, a];
+    if (column[0] !== "col" || fields.get(column[2].toLowerCase())?.[1].toLowerCase() !== GEOMETRY) return no("サーバーの形状の列でない位置（計算した形など）");
+    if (other[0] === "late") return no(WHY_LATE);
+    const [wkt, far] = [value(other), nearKm(p, values)];
+    if (wkt === null) return no("位置の条件の相手が、決まった形でない（列・未入力・計算）");
+    if (far === null) return no("近さ（km）が数でない（未入力・計算）");
+    return nearClause([wkt], far, false);
+  };
   /** 文字の列の条件。 */
   const compared = (p: Node): string | null => {
     if (p[0] === "cmp" && p[1] === "=") return treeSql(p, textValue);
@@ -329,6 +354,7 @@ export function esriText(part: Part, fields: Map<string, Attribute>, values: Rec
   };
   const predicate = (p: Node, positive: boolean): string | null => {
     if (p[0] === "aoi") return inAoi(p, positive);
+    if (p[0] === "near") return nearTo(p, positive);
     const columns = columnsOf(p);
     if (!columns.length) return no("列のない式");
     const kinds = new Set<string | null>();
@@ -561,7 +587,7 @@ export function base(table: Table, condition: string): string[] | null {
   return out;
 }
 
-export async function countOf(client: Client, table: Table, clauses: string[], stamp: number | null, minutes: number): Promise<number | null> {
+export async function countOf(client: Client, table: Table, clauses: string[], stamp: number | null, minutes: number, points = false): Promise<number | null> {
   const saved = client.ignoreWork ? null : workTable(table);
   if (saved) return saved.rows.length;
   const where = clauses.join(" AND ") || "1=1";
@@ -571,7 +597,7 @@ export async function countOf(client: Client, table: Table, clauses: string[], s
   const since = cache.mark(table.url);
   let n: unknown;
   try {
-    n = (await client.ask(`${table.url}/query`, { ...located(where), returnCountOnly: "true" })).count;
+    n = (await client.ask(`${table.url}/query`, { ...located(where, points), returnCountOnly: "true" })).count;
   } catch (e) {
     if (e instanceof EsriFailure || e instanceof Error) return null;
     throw e;
@@ -642,6 +668,7 @@ function push(plan: Plan, r: TableRead, rowid: boolean, values: Record<string, u
     }
     const keys = plan.keys.filter((k) => {
       const f = k.target === a && (k.source || k.ask !== undefined) ? r.fields.get(k.targetColumn.toLowerCase()) : undefined;
+      if (k.near !== undefined) return f?.[1].toLowerCase() === GEOMETRY;
       return f && FIELD.test(f[0]) && ["number", "text"].includes(kindOf(f[1]) ?? "");
     });
     return { use: a, sent, late, keys };
@@ -817,12 +844,15 @@ export async function prepareReads(client: Client, prepared: [Table, LocalReader
       const b = base(r.table, conditions[r.table.name] ?? "");
       if (!b) return;
       const stamp = cache.stampOf(r.info!.raw);
-      const count = (clauses: string[]) => countOf(client, r.table, [...b!, ...clauses.map((p) => `(${p})`)], stamp, minutes);
+      const count = (clauses: string[]) => countOf(client, r.table, [...b!, ...clauses.map((p) => `(${p})`)], stamp, minutes, r.info!.points);
       if (r.legs.length > 1) {
         // 分けても要求が減らないほど小さな表・サーバーが条件を受け付けない表は、1 回で
         const all = either(r.legs.map((x) => x.pushed));
         r.count = await count([...r.pushed, ...all]);
-        if (r.count !== null && Math.ceil(r.count / pageOf(r)) > r.legs.length) await Promise.all(r.legs.map(async (x) => { x.count = await count([...r.pushed, ...x.pushed]); }));
+        // 位置の結合キーは、使い方ごとに分けて読むほうがよく絞れる（形の相手としても: 混ざると、囲む範囲が広がる）
+        const around = plan!.keys.some((k) => isNear(k) && r.uses.includes(k.source) && !r.uses.includes(k.target));
+        const split = r.count !== null && (Math.ceil(r.count / pageOf(r)) > r.legs.length || (r.count > 1 && around) || (r.count > NEAR_ROWS && r.legs.some((x) => x.keys.some(isNear))));
+        if (split) await Promise.all(r.legs.map(async (x) => { x.count = await count([...r.pushed, ...x.pushed]); }));
         if (r.legs.some((x) => x.count === null)) {
           r.legs = [oneLeg(r.uses)];
           r.pushed.push(...all);
@@ -853,6 +883,11 @@ export async function prepareReads(client: Client, prepared: [Table, LocalReader
   const tables = [...reads.filter((r) => !isEsri(r)), ...reads.filter(isEsri).sort((x, y) => (order.get(x) ?? 0) - (order.get(y) ?? 0))];
   return { sql, values, plan, tables, shape: Boolean(opt.shape), compiled: used !== null };
 }
+
+/** 位置の結合キーか。 */
+const isNear = (k: Key) => k.near !== undefined;
+/** どの行も合わない条件。 */
+const NOWHERE = "1=0";
 
 const pageOf = (r: TableRead) => Math.max(1, Math.min(PAGE, r.info?.maxRecordCount || PAGE));
 
@@ -951,7 +986,7 @@ class Early {
 interface Values { name: string; kind: "number" | "text"; values: string[]; nulls: boolean; shown?: Shown }
 
 /** 1 回の読み込みでしたこと。 */
-interface Log { conditions: boolean; key: number | null; span: [string, string] | null; columns: number; notes: string[] }
+interface Log { conditions: boolean; key: number | null; span: [string, string] | null; places: number; columns: number; notes: string[] }
 
 /** 同じ列のキーは、どれにもある値だけに。少ない順。 */
 function merged(known: Values[]): Values[] {
@@ -966,7 +1001,7 @@ function merged(known: Values[]): Values[] {
 }
 
 /** 次に読むもの。どれも、ほかを先に読めばもっと絞れるなら、いま分かるキーの値で何行になるかを聞いて、少ないものから。 */
-async function pick(client: Client, reading: Reading, left: Step[], valuesOf: (s: Step) => Values[], opt: ReadTablesOptions): Promise<Step> {
+async function pick(client: Client, reading: Reading, left: Step[], valuesOf: (s: Step) => Values[], placesOf: (s: Step) => string[], opt: ReadTablesOptions): Promise<Step> {
   const unread = new Set(left.flatMap((s) => s.leg.uses));
   const sizes = new Map(left.map((s) => [s, s.leg.count]));
   if (left.every((s) => waits(s.leg, reading.plan, unread))) {
@@ -974,11 +1009,13 @@ async function pick(client: Client, reading: Reading, left: Step[], valuesOf: (s
       const { r, leg } = s;
       if (leg.count === null || leg.count <= pageOf(r)) return;
       const [key] = merged(valuesOf(s).filter((v) => !v.nulls));
+      const places = placesOf(s);
       const b = base(r.table, opt.conditions?.[r.table.name] ?? "");
-      if (!key || !b) return;
-      if (key.values.length > CHUNK.size || !key.values.length) sizes.set(s, Math.min(leg.count, key.values.length));
+      if ((!key && !places.length) || !b) return;
+      if (places.includes(NOWHERE)) sizes.set(s, 0);
+      else if (key && (key.values.length > CHUNK.size || !key.values.length)) sizes.set(s, Math.min(leg.count, key.values.length));
       else {
-        const n = await countOf(client, r.table, [...b, ...[...r.pushed, ...leg.pushed].map((p) => `(${p})`), among(key, key.values)], cache.stampOf(r.info!.raw), opt.cacheMinutes ?? 0);
+        const n = await countOf(client, r.table, [...b, ...[...r.pushed, ...leg.pushed, ...places].map((p) => `(${p})`), ...(key ? [among(key, key.values)] : [])], cache.stampOf(r.info!.raw), opt.cacheMinutes ?? 0, r.info!.points);
         if (n !== null) sizes.set(s, n);
       }
     }));
@@ -986,9 +1023,12 @@ async function pick(client: Client, reading: Reading, left: Step[], valuesOf: (s
   return nextOf(left, reading.plan, (s) => sizes.get(s) ?? null);
 }
 
-/** 読み込み 1 回。whole: 表の行を（読み込み条件のほかは）すべて読んだ。 */
-async function readLeg(client: Client, reading: Reading, { r, leg }: Step, known: Values[], early: Early, left: Step[],
-  opt: ReadTablesOptions): Promise<{ got: { columns: Column[]; rows: unknown[][] }; log: Log; whole: boolean }> {
+/**
+ * 読み込み 1 回。places: 位置の結合キーの四角の印。had: この表の、もう読んだ行（同じ行を 2 度読まない）。
+ * whole: 表の行を（読み込み条件のほかは）すべて読んだ。less: had の行を除いて読んだ。
+ */
+async function readLeg(client: Client, reading: Reading, { r, leg }: Step, known: Values[], places: string[], had: { columns: Column[]; rows: unknown[][] } | null, early: Early, left: Step[],
+  opt: ReadTablesOptions): Promise<{ got: { columns: Column[]; rows: unknown[][] }; log: Log; whole: boolean; less: boolean }> {
   const { plan, values } = reading;
   const condition = opt.conditions?.[r.table.name] ?? "";
   const minutes = opt.cacheMinutes ?? 0;
@@ -1005,17 +1045,23 @@ async function readLeg(client: Client, reading: Reading, { r, leg }: Step, known
   const main = all[0] ?? merged(known)[0] ?? null;
   let key: ReadOptions["key"] = null;
   let span: [string, string, string] | null = null;
-  if (main) {
+  let less = false;
+  if (places.includes(NOWHERE)) key = [() => NOWHERE, []];
+  else if (main) {
     const n = main.values.length;
-    if (main.kind === "number" && n > CHUNK.size && !main.nulls) span = await spanOf(client, r, leg, sent, main.name, main.values, condition, opt.limit, minutes);
+    if (main.kind === "number" && n > CHUNK.size && !main.nulls) span = await spanOf(client, r, leg, [...sent, ...places], main.name, main.values, condition, opt.limit, minutes);
     // 1 回で足りる表も、その値でほかの表が絞れるなら（同じ 1 回で、次のキーが減る）
     const passed = n <= CHUNK.size && !main.nulls && left.some((s) => s.leg !== leg && feeds(leg, s.leg, plan));
-    if (!span && (passed || worth(n + (main.nulls ? CHUNK.size : 0), leg.count, pageOf(r), opt.limit))) key = [(values) => among(main, values), main.values];
+    if (!span && (passed || worth(n + (main.nulls ? CHUNK.size : 0), leg.count, pageOf(r), opt.limit))) {
+      const not = had && !main.nulls && r.legs.some((x) => x.keys.some(isNear)) ? except(r, had, main) : null;
+      key = [(values) => among(main, values) + (not?.(values) ?? ""), main.values];
+      less = not !== null;
+    }
   }
   // ほかの列のキーも、1 回で送れる数なら条件に足す
   if ((key && key[1].length) || span) for (const v of all.slice(1)) if (v.values.length <= CHUNK.size) sent.push(among(v, v.values));
   const read = (pushed: string[], by: ReadOptions["key"]) => readEsri(client, r.table, condition, {
-    shape: reading.shape, limit: opt.limit, cancelled: opt.cancelled, pushed, key: by, notes, fields: r.wanted, cacheMinutes: minutes,
+    shape: reading.shape, limit: opt.limit, cancelled: opt.cancelled, pushed, near: places, key: by, notes, fields: r.wanted, cacheMinutes: minutes,
   });
   let got = await read([...sent, ...(span ? [span[0]] : [])], key);
   const over = () => notes.includes("fallback") || notes.includes("work");
@@ -1026,8 +1072,31 @@ async function readLeg(client: Client, reading: Reading, { r, leg }: Step, known
   // キーで分けて聞いた行も、表の順（OBJECTID）に: 並びで決まる答えが、1 回で読んだときと同じになる
   const at = got.columns.findIndex((c) => c.oid);
   if (key && at >= 0) got.rows.sort((a, b) => Number(a[at]) - Number(b[at]));
-  const log: Log = { conditions, key: key ? key[1].length + Number(main!.nulls && !key[1].length) : null, span: span ? [span[1], span[2]] : null, columns: got.columns.length, notes };
-  return { got, log, whole: over() || (!sent.length && !key && !span) };
+  const log: Log = {
+    conditions, key: key ? key[1].length + Number(Boolean(main?.nulls) && !key[1].length && !places.includes(NOWHERE)) : null, span: span ? [span[1], span[2]] : null,
+    places: notes.includes("placeless") ? 0 : placesIn(places), columns: got.columns.length, notes,
+  };
+  return { got, log, whole: over() || (!sent.length && !key && !span && (!places.length || notes.includes("placeless"))), less };
+}
+
+/** もう読んだ行 had のうち、結合キー main の値 values に合うものを除く条件（values → ' AND OBJECTID NOT IN (…)'）。除けなければ null。 */
+function except(r: TableRead, had: { columns: Column[]; rows: unknown[][] }, main: Values): ((values: string[]) => string) | null {
+  const oid = r.info!.objectIdField;
+  const [id, at] = [had.columns.findIndex((c) => c.oid), had.columns.findIndex((c) => fold(c.name) === fold(main.name))];
+  if (id < 0 || at < 0 || !FIELD.test(oid)) return null;
+  const by = new Map<string, number[]>();
+  for (const row of had.rows) {
+    const [text] = literals([row[at]], main.kind) ?? [];
+    if (text === undefined || typeof row[id] !== "number") continue;
+    by.set(text, [...(by.get(text) ?? []), row[id] as number]);
+  }
+  if (!by.size) return null;
+  return (values) => {
+    const ids = [...new Set(values.flatMap((v) => by.get(v) ?? []))].slice(0, 4 * CHUNK.size);
+    let out = "";
+    for (let i = 0; i < ids.length; i += CHUNK.size) out += ` AND ${oid} NOT IN (${ids.slice(i, i + CHUNK.size).join(", ")})`;
+    return out;
+  };
 }
 
 /** 計画どおりに各表を読む（読み始めた順）。 */
@@ -1075,8 +1144,24 @@ export async function readTables(client: Client, reading: Reading, opt: ReadTabl
   }
   let left: Step[] = reading.tables.filter(isEsri).flatMap((r) => r.legs.map((leg) => ({ r, leg })));
   const unread = () => new Set(left.flatMap((s) => s.leg.uses));
+  /** 位置の結合キーの相手の形のまわりの四角の印（まだ分からないものは除く）。一度決まれば変わらない。 */
+  const marks = new Map<Key, string>();
+  const placesOf = (s: Step): string[] => s.leg.keys.flatMap((k) => {
+    if (k.near === undefined) return [];
+    let mark = marks.get(k);
+    if (mark === undefined) {
+      const answer = k.ask !== undefined && !plan!.asks[k.ask].uses.some((u) => unread().has(u)) ? early.answer(k.ask) : null;
+      const source = rowsOf.get(k.source);
+      const at = source?.columns.findIndex((c) => fold(c.name) === fold(k.sourceColumn)) ?? -1;
+      const wkts = answer ?? (source && at >= 0 ? source.rows.map((row) => row[at]) : plan!.dead.has(k.source) ? [] : null);
+      if (!wkts) return [];
+      marks.set(k, (mark = nearClause(wkts, k.near, s.r.info!.points)));
+    }
+    return [mark];
+  });
   /** 結合キーの値（まだ分からない・サーバーで比べられないものは除く）。 */
   const valuesOf = (s: Step): Values[] => s.leg.keys.flatMap((k) => {
+    if (isNear(k)) return [];
     const [name, type, shown] = s.r.fields.get(k.targetColumn.toLowerCase())!;
     const kind = kindOf(type) as "number" | "text";
     const ask = k.ask === undefined ? null : plan!.asks[k.ask];
@@ -1088,10 +1173,10 @@ export async function readTables(client: Client, reading: Reading, opt: ReadTabl
     return values ? [{ name, kind, values, nulls: Boolean(k.nulls), shown }] : [];
   });
   while (left.length) {
-    const step = left.length > 1 && left.some((s) => s.leg.keys.length || s.leg.late.length) ? await pick(client, reading, left, valuesOf, opt) : left[0];
+    const step = left.length > 1 && left.some((s) => s.leg.keys.length || s.leg.late.length) ? await pick(client, reading, left, valuesOf, placesOf, opt) : left[0];
     const { r, leg } = step;
     begin(r.table);
-    const { got, log, whole } = await readLeg(client, reading, step, valuesOf(step), early, left, opt);
+    const { got, log, whole, less } = await readLeg(client, reading, step, valuesOf(step), placesOf(step), out.get(r) ?? null, early, left, opt);
     left = left.filter((s) => s !== step && !(whole && s.r === r));
     logs.set(r, [...(logs.get(r) ?? []), log]);
     const now = filled(sifted(r, got), r);
@@ -1104,6 +1189,7 @@ export async function readTables(client: Client, reading: Reading, opt: ReadTabl
       if (rows.size > opt.limit) throw new AnalysisError(`${r.table.name}: 件数が上限（${fmt(opt.limit)} 件）を超えたため取得を中止。条件で絞るか、古い行を整理`, "E_TOO_MANY");
       const all = { columns: now.columns, rows: [...rows].sort((a, b) => a[0] - b[0]).map(([, row]) => row) };
       out.set(r, { ...had, ...all });
+      if (less) for (const u of leg.uses) rowsOf.set(u, all); // 除いた行も、この使い方の行
       early.set(r.table.name, all);
     }
   }
@@ -1133,7 +1219,7 @@ async function spanOf(client: Client, r: TableRead, leg: Leg, sent: string[], na
   const clause = `${name} BETWEEN ${low} AND ${high}`;
   const b = base(r.table, condition);
   if (!b) return null;
-  const n = await countOf(client, r.table, [...b, ...sent.map((p) => `(${p})`), clause], cache.stampOf(r.info!.raw), minutes);
+  const n = await countOf(client, r.table, [...b, ...sent.map((p) => `(${p})`), clause], cache.stampOf(r.info!.raw), minutes, r.info!.points);
   if (n === null || n > limit) return null;
   const pages = Math.max(1, Math.ceil(n / page));
   const whole = leg.count !== null && leg.count <= limit ? Math.ceil(leg.count / page) : Infinity;
@@ -1150,11 +1236,12 @@ function noteOf(r: TableRead, logs: Log[]): string {
   if (notes.includes("fallback") || r.refused) text = "サーバーで絞り込めず、読み込み条件だけで読み込み";
   else if (logs.every((l) => l.key === 0)) return "結合する行がないので読み込みなし";
   else {
-    const what = (l: Log) => [...(l.conditions ? ["条件"] : []), ...(l.key ? [`結合キー ${fmt(l.key)} 件`] : []), ...(l.span ? [`結合キーの範囲 ${l.span[0]}〜${l.span[1]}`] : [])];
+    const what = (l: Log) => [...(l.conditions ? ["条件"] : []), ...(l.key ? [`結合キー ${fmt(l.key)} 件`] : []), ...(l.span ? [`結合キーの範囲 ${l.span[0]}〜${l.span[1]}`] : []), ...(l.places ? [`位置の範囲 ${fmt(l.places)} か所`] : [])];
     const done = logs.length > 1 ? [`${logs.length} 回に分けて（${logs.map((l) => (l.key === 0 ? "なし" : what(l).join("と") || "すべて")).join("／")}）`] : what(logs[0]);
     const columns = Math.min(...logs.map((l) => l.columns));
     if (columns < r.table.columns.length) done.push(`列 ${columns}/${r.table.columns.length}`);
     text = done.length ? "サーバーで絞り込み: " + done.join("・") : "";
+    if (notes.includes("placeless")) text = `${text ? `${text}、` : ""}サーバーが位置の条件を受け付けず、位置では絞らずに読み込み`;
   }
   const ages = notes.filter((n) => n.startsWith("cache:")).map((n) => Number(n.split(":")[1]));
   if (ages.length) {
@@ -1200,6 +1287,12 @@ export function describe(reading: Reading, conditions: Record<string, string> = 
         };
         for (const p of x.late) tell(`先に答えを求めて送る条件: ${p.text || "結合の相手の列と同じ条件"}（副問い合わせの表を読んでから、その値で）`);
         for (const k of x.keys) {
+          if (k.near !== undefined) {
+            const source = plan!.tables.get(k.source);
+            if (source === undefined || !(before.has(source) || source === r.table.name)) continue;
+            tell(`位置の結合キー: 先に読む ${source === r.table.name ? "この表" : source} の ${k.sourceColumn} ${k.near ? `から ${k.near} km 以内` : "に重なる所"}だけを読む（形のまわりを ${COVER_MAX} か所までの四角で囲んで送り、読んでから形どうしを比べる）`);
+            continue;
+          }
           const how = `の値で ${k.targetColumn} を絞る（IN で ${CHUNK.size} 件ずつ、数値で多いときは範囲。全部読むほうが早ければ使わない${k.nulls ? "。NULL の行も読む" : ""}）`;
           const source = plan!.tables.get(k.source);
           const own = source === r.table.name;
