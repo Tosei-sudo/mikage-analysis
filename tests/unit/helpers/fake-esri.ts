@@ -2,7 +2,7 @@
 // WHERE は SQLite で読む。oracle: Oracle のように読む（'' は NULL、LIKE は大文字・小文字を区別、UPPER はどの文字も、TIMESTAMP '…' は UTC）。
 import { Client, EsriFailure, LayerInfo, esriWkt } from "../../../src/sql/esri-read";
 import { sqlite } from "../../../src/sql/engine";
-import { parseShape, shapesIntersect } from "../../../src/sql/geo";
+import { type Shape, parseShape, shapesIntersect } from "../../../src/sql/geo";
 import { tokens } from "../../../src/sql/text";
 
 export const ms = (text: string) => Date.parse(text.replace(" ", "T") + "Z");
@@ -44,6 +44,23 @@ function likeRegex(pattern: string, escape: string | null): RegExp {
     out += ch === "%" ? "[\\s\\S]*" : ch === "_" ? "[\\s\\S]" : ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   }
   return new RegExp(`^${out}$`, "u");
+}
+
+/** 点が輪の集まり（穴も）の中か（どの輪も 1 回ずつ数えて、奇数なら中）。 */
+export function within([x, y]: number[], rings: number[][][]): boolean {
+  let hit = false;
+  for (const ring of rings) {
+    for (let i = 1; i < ring.length; i++) {
+      const [[ax, ay], [bx, by]] = [ring[i - 1], ring[i]];
+      if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) hit = !hit;
+    }
+  }
+  return hit;
+}
+/** 形が、輪の集まりの面に触れるか（サーバーの esriSpatialRelIntersects）。 */
+function touches(s: Shape, rings: number[][][]): boolean {
+  const edge: Shape = parseShape(`MULTILINESTRING (${rings.map((r) => `(${r.map((p) => p.join(" ")).join(", ")})`).join(", ")})`)!;
+  return [...s.points, ...s.lines.flat(), ...s.polys.flat(2)].some((p) => within(p, rings)) || shapesIntersect(s, edge);
 }
 
 export class FakeEsri {
@@ -123,11 +140,10 @@ export class FakeEsri {
     if (form.geometry) {
       if (this.noGeometry) return { error: { code: 400, message: "Invalid geometry" } };
       if (form.geometryType !== "esriGeometryPolygon" || form.spatialRel !== "esriSpatialRelIntersects" || form.inSR !== "4326") return { error: { code: 400, message: "geometry" } };
-      // 輪は 1 つずつ別の面（穴なし）
-      const areas = (JSON.parse(form.geometry).rings as number[][][]).map((ring) => parseShape(esriWkt({ rings: [ring] })!)!);
+      const rings = JSON.parse(form.geometry).rings as number[][][];
       found = found.filter((r) => {
         const s = parseShape(esriWkt(r.geometry) ?? "");
-        return s !== null && areas.some((a) => shapesIntersect(a, s));
+        return s !== null && touches(s, rings);
       });
     }
     if (form.objectIds) {

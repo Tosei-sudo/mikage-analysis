@@ -80,7 +80,7 @@ export const MIKAGE: Item[] = [
     form: "ST_INTERSECTS(形, 形)",
     args: [["形", "SHAPE の列か、'POINT (139.7 35.3)' の形の文字"], ["返す値", "触れるだけでも 1。形でなければ NULL"]],
     examples: [{ title: "観測記録に地名を付ける", code: `SELECT o.OBS_ID, a.NAME\nFROM TBL_OBSERVATION AS o\nJOIN TBL_NAMED_AREA AS a ON ST_INTERSECTS(a.SHAPE, o.SHAPE)\nWHERE a.KIND = '港'\nORDER BY o.OBS_ID, a.NAME`, part: "ST_INTERSECTS(a.SHAPE, o.SHAPE)" }],
-    notes: ["2 つの表のすべての組を比べる。大きな表どうしでは、先に期間や種類で絞る。"],
+    notes: ["結合では、行の少ない側を先に読み、その形のまわりだけをもう片方の表から読む。片方を期間・種類・名前で絞るほど速い。", "LEFT JOIN の左の表と、NOT・OR の中の条件は、位置では絞らずに読む。"],
     oracle: "SDE.ST_INTERSECTS(形, 形) = 1",
     see: ["in_aoi", "st_near"],
   },
@@ -89,6 +89,7 @@ export const MIKAGE: Item[] = [
     short: "2 つの形が n km 以内なら 1",
     form: "ST_NEAR(形, 形, km)",
     examples: [{ title: "ある地点から 10 km 以内", code: `SELECT OBS_ID, KIND\n${OBS}\nWHERE ST_NEAR(SHAPE, 'POINT (139.66 35.29)', 10)`, part: "ST_NEAR(SHAPE, 'POINT (139.66 35.29)', 10)" }],
+    notes: ["km を数か :値 で書けば、その範囲だけをサーバーから読む。km に列を書くと、範囲が決まらないのですべての行を読む。"],
     see: ["st_distance_km", "in_aoi", "howto_near"],
   },
   {

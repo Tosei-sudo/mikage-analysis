@@ -1,6 +1,6 @@
 // SQL の条件（WHERE・ON の部分）を木に読み、値だけの部分を計算する。読み込みの計画（plan.ts）と SQL の組み立て（tree.ts）が使う。DOM なし。
 import { addAoi } from "./aoi";
-import { Database, asOf, plain, sqlite } from "./engine";
+import { Database, addShapes, asOf, plain, sqlite } from "./engine";
 import { Tok, is, sqlQuote, tokName } from "./text";
 
 /** 数の書き方（素直な 10 進）。 */
@@ -66,7 +66,7 @@ const selects = (t: Tok) => is(t, "kw", "SELECT") || is(t, "kw", "WITH") || is(t
 const FORMATS: Record<string, number> = { "%Y": 4, "%Y-%m": 7, "%Y-%m-%d": 10, "%Y-%m-%d %H": 13, "%Y-%m-%d %H:%M": 16, "%Y-%m-%d %H:%M:%S": 19 };
 
 /**
- * 比較・IN・BETWEEN・LIKE・IS [NOT] NULL・IN_AOI(…)・AND・OR・NOT・括弧の条件を木に。ほかは ParseError。
+ * 比較・IN・BETWEEN・LIKE・IS [NOT] NULL・IN_AOI(…)・形の条件（ST_INTERSECTS・ST_NEAR・ST_DISTANCE_KM(…) <= km）・AND・OR・NOT・括弧の条件を木に。ほかは ParseError。
  * sub: 式の中の副問い合わせ（開き括弧の字句）を木に（["late", 番号, "value" か "list"] か、決まった値）。なければ ParseError。
  */
 export class Parser {
@@ -132,10 +132,19 @@ export class Parser {
       this.take("punct", ")");
       return tree;
     }
-    if (this.is("word") && this.peek()[1].toUpperCase() === "IN_AOI" && is(this.peek(1), "punct", "(")) return this.aoi();
+    if (this.called("IN_AOI")) return this.aoi();
+    if (this.called("ST_INTERSECTS") || this.called("ST_NEAR")) return this.near();
+    if (this.called("ST_DISTANCE_KM")) {
+      const [a, b] = this.shapes(2);
+      return within(a, b, this.is("op") ? this.take("op") : "", this.operand());
+    }
     const left = this.operand();
     if (this.is("op")) {
       const op = this.take("op");
+      if (this.called("ST_DISTANCE_KM")) {
+        const [a, b] = this.shapes(2);
+        return within(a, b, FLIP[op] ?? op, left);
+      }
       if (!["=", "==", "!=", "<>", "<", "<=", ">", ">="].includes(op)) throw new ParseError("operator");
       return ["cmp", op === "==" ? "=" : op === "!=" ? "<>" : op, left, this.operand()];
     }
@@ -178,15 +187,41 @@ export class Parser {
     }
     throw new ParseError("no operator");
   }
-  /** IN_AOI(形状, 並び[, km])・IN_AOI(経度, 緯度, 並び[, km])（= 1・= 0 が付いてもよい）: ["aoi", 形状か経度, 緯度か null, 並び, km か null]。 */
-  aoi(): Node {
+  /** いまの字句が関数 name( か。 */
+  private called(name: string): boolean {
+    return this.is("word") && this.peek()[1].toUpperCase() === name && is(this.peek(1), "punct", "(");
+  }
+  /** 関数の引数（いまの字句が関数の名前）。 */
+  private args(): Node[] {
     this.i += 2;
-    const args = [this.operand()];
+    const out = [this.operand()];
     while (this.is("punct", ",")) {
       this.i++;
-      args.push(this.operand());
+      out.push(this.operand());
     }
     this.take("punct", ")");
+    return out;
+  }
+  private shapes(count: number): Node[] {
+    const out = this.args();
+    if (out.length !== count) throw new ParseError("arguments");
+    return out;
+  }
+  /** ST_INTERSECTS(形, 形)・ST_NEAR(形, 形, km)（= 1・= 0・<> 0・> 0 が付いてもよい）: ["near", 形, 形, km, "" か "near"]。 */
+  private near(): Node {
+    const how = this.called("ST_NEAR") ? "near" : "";
+    const [a, b, km] = this.shapes(how ? 3 : 2);
+    const tree: Node = ["near", a, b, km ?? ["num", "0"], how];
+    if (!this.is("op")) return tree;
+    const op = this.take("op");
+    const n = this.take("num");
+    if (["=", "=="].includes(op) && (n === "1" || n === "0")) return n === "1" ? tree : ["not", tree];
+    if (["<>", "!=", ">"].includes(op) && n === "0") return tree;
+    throw new ParseError("near");
+  }
+  /** IN_AOI(形状, 並び[, km])・IN_AOI(経度, 緯度, 並び[, km])（= 1・= 0 が付いてもよい）: ["aoi", 形状か経度, 緯度か null, 並び, km か null]。 */
+  aoi(): Node {
+    const args = this.args();
     if (args.length < 2 || args.length > 4) throw new ParseError("IN_AOI");
     const lonlat = args.length === 4 || (args.length === 3 && args[1][0] === "col");
     const tree: Node = lonlat ? ["aoi", args[0], args[1], args[2], args[3] ?? null] : ["aoi", args[0], null, args[1], args[2] ?? null];
@@ -293,6 +328,13 @@ export class Parser {
   }
 }
 
+const FLIP: Record<string, string> = { "<": ">", "<=": ">=", ">": "<", ">=": "<=" };
+/** ST_DISTANCE_KM(形, 形) op km: 近いほうを選ぶもの（<・<=・=）だけ ["near", 形, 形, km, op]。 */
+function within(a: Node, b: Node, op: string, km: Node): Node {
+  if (!["<", "<=", "=", "=="].includes(op)) throw new ParseError("distance");
+  return ["near", a, b, km, op === "==" ? "=" : op];
+}
+
 /** ["num", 文字]（素直な 10 進。先頭の . は 0.）か ["numx", 文字]（1e3・0x1F …）。 */
 function numberOf(text: string): Node {
   if (NUMBER.test(text)) return ["num", text.startsWith(".") ? "0" + text : text];
@@ -313,6 +355,7 @@ export function columnsOf(tree: Node): Node[] {
     case "between": return [...columnsOf(tree[1]), ...columnsOf(tree[2]), ...columnsOf(tree[3])];
     case "like": return [...columnsOf(tree[1]), ...columnsOf(tree[2]), ...(tree[3] ? columnsOf(tree[3]) : [])];
     case "aoi": return aoiArgs(tree).flatMap(columnsOf);
+    case "near": return [...columnsOf(tree[1]), ...columnsOf(tree[2]), ...columnsOf(tree[3])];
     default: return [];
   }
 }
@@ -362,6 +405,11 @@ export function treeSql(tree: Node, operand: (o: Node) => string | null): string
     const args = aoiArgs(tree).map(operand);
     return args.includes(null) ? null : `IN_AOI(${args.join(", ")})`;
   }
+  if (k === "near") {
+    const [a, b, km] = [operand(tree[1]), operand(tree[2]), operand(tree[3])];
+    if (a === null || b === null || km === null) return null;
+    return tree[4] === "" ? `ST_INTERSECTS(${a}, ${b})` : tree[4] === "near" ? `ST_NEAR(${a}, ${b}, ${km})` : `ST_DISTANCE_KM(${a}, ${b}) ${tree[4]} ${km}`;
+  }
   return operand(tree);
 }
 
@@ -380,6 +428,17 @@ export function sqliteOperand(o: Node): string | null {
     return a === null || b === null ? null : `COALESCE(${a}, ${b})`;
   }
   return null;
+}
+
+/**
+ * 位置の条件（["near", …]）の km の値。決まらなければ null（列・未入力・計算。ST_DISTANCE_KM(…) <= '10' は、数と文字の比較で
+ * どの行も真なので、文字の値も）。
+ */
+export function nearKm(p: Node, values: Record<string, unknown>): number | null {
+  const [, , , o, how] = p;
+  const v = o[0] === "num" ? Number(o[1]) : o[0] === "param" ? values[o[1]] : null;
+  const km = how === "near" && typeof v === "string" && v.trim() ? Number(v) : v;
+  return typeof km === "number" && Number.isFinite(km) ? km : null;
 }
 
 /** 木に、種類 kind の部分があるか。 */
@@ -409,6 +468,7 @@ export const operands = (p: Node): Node[] => {
     case "like": return [p[1], p[2], ...(p[3] ? [p[3]] : [])];
     case "null": return [p[1]];
     case "aoi": return aoiArgs(p);
+    case "near": return p[4] === "" ? [p[1], p[2]] : [p[1], p[2], p[3]];
     default: return [];
   }
 };
@@ -422,6 +482,7 @@ export function mapOperands(p: Node, f: (o: Node) => Node): Node {
     case "like": return ["like", f(p[1]), f(p[2]), p[3] && f(p[3]), p[4]];
     case "null": return ["null", f(p[1]), p[2]];
     case "aoi": return ["aoi", ...p.slice(1).map((o: Node | null) => o && f(o))];
+    case "near": return ["near", f(p[1]), f(p[2]), p[4] === "" ? p[3] : f(p[3]), p[4]];
     default: return p;
   }
 }
@@ -539,6 +600,7 @@ function scratchDb() {
   if (!scratch) {
     scratch = new (sqlite().oo1.DB)(":memory:", "c");
     addAoi(scratch);
+    addShapes(scratch);
   }
   return scratch;
 }

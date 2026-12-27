@@ -100,8 +100,8 @@ group("AOI を囲む四角", () => {
   it("a mark in the condition becomes the geometry of the question", () => {
     const a = aoiMark([[1, 1, 2, 2]]);
     const b = aoiMark([[1.5, 1.5, 3, 3], [8, 8, 9, 9]]);
-    const rings = (where: string) => {
-      const q = located(where);
+    const rings = (where: string, points = true) => {
+      const q = located(where, points);
       return [q.where, q.geometry ? JSON.parse(q.geometry).rings.map((r: number[][]) => [Math.min(...r.map((p) => p[0])), Math.min(...r.map((p) => p[1])), Math.max(...r.map((p) => p[0])), Math.max(...r.map((p) => p[1]))]) : null];
     };
     expect(located("KIND = 'x'")).toEqual({ where: "KIND = 'x'" });
@@ -109,9 +109,12 @@ group("AOI を囲む四角", () => {
     expect(rings(`(KIND = 'x') AND (${a}) AND N BETWEEN 1 AND 2`)).toEqual(["(KIND = 'x') AND (1=1) AND N BETWEEN 1 AND 2", [[1, 1, 2, 2]]]);
     expect(rings(`(${a}) AND (${b})`)).toEqual(["(1=1) AND (1=1)", [[1.5, 1.5, 2, 2]]]);
     expect(rings(`((${a} AND N = 1) OR (${b}))`)).toEqual(["((1=1 AND N = 1) OR (1=1))", [[1, 1, 3, 3], [8, 8, 9, 9]]]);
+    // 面・線の行は、離れた 2 か所の両方に触れることがある: 狭いほうだけで絞る
+    expect(rings(`(${a}) AND (${b})`, false)).toEqual(["(1=1) AND (1=1)", [[1, 1, 2, 2]]]);
     // OR のもう片方に位置の条件がない: 位置では絞れない
     expect(rings(`(${a} OR N = 1) AND M = 2`)).toEqual(["(1=1 OR N = 1) AND M = 2", null]);
     expect(rings(`(${a}) AND (${aoiMark([[5, 5, 6, 6]])})`)).toEqual(["1=0", null]);
+    expect(rings(`(${a}) AND (${aoiMark([[5, 5, 5.5, 5.5]])})`, false)).toEqual(["(1=1) AND (1=1)", [[5, 5, 5.5, 5.5]]]);
     expect(located(a)).toMatchObject({ geometryType: "esriGeometryPolygon", spatialRel: "esriSpatialRelIntersects", inSR: "4326" });
     // 値の中の同じ文字は変えない
     expect(rings(`(${a}) AND NAME = 'MIKAGE_AOI(''1 1 2 2'')'`)[0]).toBe("(1=1) AND NAME = 'MIKAGE_AOI(''1 1 2 2'')'");
@@ -187,6 +190,8 @@ const GOOD: [sql: string, values?: Record<string, unknown>][] = [
   ["SELECT i.IMAGE_ID, COUNT(o.OBS_ID) FROM IMG i LEFT JOIN OBS o ON o.IMAGE_ID = i.IMAGE_ID AND IN_AOI(o.SHAPE, '横須賀港') GROUP BY 1 ORDER BY 1"],
   ["SELECT TEXT FROM NOTE WHERE OBS_ID IN (SELECT OBS_ID FROM OBS WHERE IN_AOI(SHAPE, '横須賀港')) ORDER BY 1"],
 ];
+/** 離れた 2 つの AOI の両方に重なる画像（重なる所はない）。 */
+const BOTH = "SELECT IMAGE_ID FROM IMG WHERE IN_AOI(SHAPE, '横須賀港') AND IN_AOI(SHAPE, 'POLYGON ((139.72 35.2, 139.75 35.2, 139.75 35.4, 139.72 35.2))') ORDER BY 1";
 /** 位置では絞れない（答えは同じ）。 */
 const PLAIN: [sql: string, values?: Record<string, unknown>][] = [
   ["SELECT OBS_ID FROM OBS WHERE NOT IN_AOI(SHAPE, '横須賀港') ORDER BY 1"],
@@ -213,6 +218,9 @@ group("AOI のまわりだけを読む", () => {
       // 印のままサーバーへ送らない
       expect(esri.asked.some(([, f]) => JSON.stringify(f).includes("MIKAGE_AOI")), sql).toBe(false);
     }
+    const both = await ask(esri, BOTH);
+    expect(both.answer.rows).toEqual((await whole(esri, BOTH)).rows);
+    expect(both.answer.rows.length).toBeGreaterThan(0);
     for (const [sql, values] of PLAIN) {
       const got = await ask(esri, sql, values);
       expect(got.answer.rows, sql).toEqual((await whole(esri, sql, values)).rows);

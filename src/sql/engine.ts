@@ -5,7 +5,8 @@ import { nameInList, nameKey, nameSimilar, parameters, quoteName } from "./text"
 import { categoryName, hasCategory, levelName } from "../core/classification";
 import { msOfText, partsOf, valueText } from "../core/zone";
 import { addAoi } from "./aoi";
-import { inNamedShapes, stDistanceKm, stIntersects, stNear } from "./geo";
+import { inNamedShapes, nearShapes, shapesIntersect, shapesKm } from "./geo";
+import { addShapeFunction, trimShapeArgs } from "./shape-args";
 import { linkKey, listKeys, pathHead, satSeries } from "./keys";
 import { TRACK_MAX_MINUTES, TRACK_MINUTES, epochMs, lineWkt, pointWkt, positionAt, satrecOf, trackBetween } from "../orbit/sat";
 import { spanOf } from "../orbit/span";
@@ -272,6 +273,15 @@ export function datePart(name: keyof typeof PART_FUNCTIONS, v: SqlValue): number
   return ms === null ? null : PART_FUNCTIONS[name](ms);
 }
 
+/** 形（WKT）の関数 ST_INTERSECTS・ST_DISTANCE_KM・ST_NEAR。 */
+export function addShapes(db: Db): void {
+  // 形状（WKT）が重なるか（ArcGIS の ST_Geometry と同じ名前。ダッシュボードの「位置でつなぐ」も）
+  addShapeFunction(sqlite(), db, "st_intersects", 2, (a, b) => Number(shapesIntersect(a, b)));
+  // 距離（km）と、km 以内か（ダッシュボードの「近くの記録」。経度・緯度を中ほどの緯度で km の平面にして測る）
+  addShapeFunction(sqlite(), db, "st_distance_km", 2, shapesKm);
+  addShapeFunction(sqlite(), db, "st_near", 3, (a, b, km) => Number(nearShapes(a, b, km)));
+}
+
 /**
  * 集計の関数 MEDIAN・STDDEV（Oracle と同じ名前。SQLite にはないので足す。数でない値・NULL は数えない）と、
  * 日時の差の関数 DAYS_BETWEEN・HOURS_BETWEEN・MINUTES_BETWEEN（始め, 終わり）、今の日時 NOW()、日時の部分の関数 YEAR・QUARTER・MONTH・DAY・HOUR・
@@ -309,11 +319,7 @@ function addAggregates(db: Db): void {
   for (const name of Object.keys(PART_FUNCTIONS)) {
     db.createFunction({ name, arity: 1, deterministic: true, xFunc: (_ctx, v: SqlValue) => datePart(name, v) });
   }
-  // 形状（WKT）が重なるか（ArcGIS の ST_Geometry と同じ名前。ダッシュボードの「位置でつなぐ」も）
-  db.createFunction({ name: "st_intersects", arity: 2, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue) => stIntersects(a, b) });
-  // 距離（km）と、km 以内か（ダッシュボードの「近くの記録」。経度・緯度を中ほどの緯度で km の平面にして測る）
-  db.createFunction({ name: "st_distance_km", arity: 2, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue) => stDistanceKm(a, b) });
-  db.createFunction({ name: "st_near", arity: 3, deterministic: true, xFunc: (_ctx, a: SqlValue, b: SqlValue, km: SqlValue) => stNear(a, b, typeof km === "bigint" ? Number(km) : km) });
+  addShapes(db);
   // 機密区分の値（名前か符号）の言い方: LEVEL_NAME(値) は日本語の名前、'en' は英語、'code' は符号（区分の一覧は設定ファイル。一覧にない値はそのまま）
   for (const arity of [1, 2]) {
     db.createFunction({ name: "level_name", arity, deterministic: false, xFunc: (_ctx, v: SqlValue, words: SqlValue = "") => levelName(v, words) });
@@ -441,6 +447,7 @@ export class Database {
       });
     } finally {
       runAt = outer;
+      trimShapeArgs();
       if (cancelled) capi.sqlite3_progress_handler(this.db.pointer as never, 0, 0 as never, 0 as never);
     }
   }

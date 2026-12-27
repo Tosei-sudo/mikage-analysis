@@ -299,7 +299,7 @@ SQL・地図の画面の入力方法の 1 つ（SQL・SPARQL・簡易集計は�
 - 落とす所: 空いた所なら置くだけ、部品の上ならその先につなぐ（表なら結合を作り、つなぐ列を見立てる）、線の上なら間に入れる。棚を押すと、選んだ部品の先に足す
 - 設定は右の欄。足りないところはカードに赤で出る。結果にする部品（「結果」の印）は線の最後の部品で、カードの ▷ で途中の部品までを実行できる。「途中の件数」で部品ごとの行の数
 - 「できた SQL」で SQL を見て、「SQL で編集」で SQL の入力欄に写す（SQL から図には戻せない）。図は .json に保存して開ける（設定だけ。ブラウザには残さない）。元に戻すは Ctrl+Z
-- 部品 1 つが WITH の 1 つ（名前は部品の名前）。条件・使う列・結合のキーは読み込み計画（`src/sql/tree.ts`）が元の表まで届けるので、図の順番のとおりに全件を読むことはない。「位置で結合」は左の行 × 右の行を 1 組ずつ見る（100 万組で 3〜5 秒、手元で測った値）
+- 部品 1 つが WITH の 1 つ（名前は部品の名前）。条件・使う列・結合のキーは読み込み計画（`src/sql/tree.ts`）が元の表まで届けるので、図の順番のとおりに全件を読むことはない。「位置で結合」も、行の少ない側の形のまわりだけを読む。読んだ左の行 × 右の行は 1 組ずつ見る（100 万組で約 1 秒、手元で測った値）
 - 図の形と SQL は `src/sql/flow.ts`（DOM なし）、画面は `src/ui/sql/flow/`（React Flow。はじめて開くときに読む）。部品を足すときは `KINDS`・`DEFAULTS`・`columnsFor`・`bodyOf`・`summaryOf`・`READ`（ファイル）と `Settings.tsx`
 
 ### SQL
@@ -324,6 +324,13 @@ QGIS の「データ分析」と同じ書き方（SQLite の SQL。表は `TBL_�
   - 読む順は、ほかの表の値で絞れない（待っても減らない）表から。どれも絞れるなら、いま分かる値で何行になるかを聞いて少ないものから。1 つの表に使えるキーが 2 つ以上あれば、どれも送る（同じ列なら共通の値だけ）
   - 同じ表を何度も使う SQL は、使い方ごとに要求の数を比べ、分けて読むほうが少なければ使い方ごとの条件・キーで読んで 1 つの表に合わせる。そうでなければ OR でつないで 1 度に（条件のない使い方があればすべて）
   - `NOT IN (SELECT …)` の中は、外の値に合う行と NULL の行だけ
+- 位置で結合する SQL（2026-12-27、tsudo「空間結合がしっかり実行されつつもできる限り取得数を減らせるようなエンジンに」。`src/sql/tree.ts` の位置の結合キー・`src/sql/cover.ts`・`src/sql/shape-args.ts`）
+  - `ST_INTERSECTS(a, b)`・`ST_NEAR(a, b, km)`・`ST_DISTANCE_KM(a, b) <= km`（左右が逆・`= 1`・`:近さ` も）で結ぶ 2 つの表は、行の少ない側を先に読み、その形のまわりだけをもう片方から読む。形のまわりは 150 か所までの四角で囲み（`cover`。km と、読む形の緯度のずれの分だけ広げる）、外形を 1 つの面（`outline`）にして `query` の `geometry` に付ける。`'POINT …'` のような決まった形との条件も同じ
+  - 四角は多めに読むためのもので、正しい組はページの SQLite が選ぶ。答えは全件を読んだときと同じ（`tests/unit/spatial-plan.test.ts` がでたらめな SQL で比べる）
+  - `EXISTS`・いちばん近い 1 件（`= (SELECT … ORDER BY ST_DISTANCE_KM(…) LIMIT 1)`）・`WITH` の中・「組み立て」・ダッシュボードでも効く。絞らないもの: `LEFT JOIN` の左の表、`NOT`・`OR` の中、距離が行ごとに違うもの（`ST_NEAR(a, b, a.半径)`）、計算した形
+  - 面・線の表に位置の条件が 2 つあるときは、囲む広さの小さいほうだけを送る（離れた 2 か所の両方に触れる形があるので、重なる所だけにはしない。点の表は重なる所だけ）
+  - サーバーが位置の条件を断れば、ほかの条件はそのままで読み直し、注記に書く
+  - 形の関数は、SQLite のメモリの WKT を前の行と比べて、同じなら前に読み解いた形を使う（`shape-args.ts`）。100 万組で約 1 秒（30 頂点の面、手元で測った値）
 - 「読み込み計画」で、読まずに表ごとの条件・読む列・件数・要求の数を見られる。すべての行を読む表には、その理由も出す
 - 読み取り（SELECT）の 1 文だけ。`:名前` と書くと実行のときに値を聞く
 - 「簡易集計」: 表・結合・条件・まとめる列・集計を選ぶと SQL ができる。左の「例」は設定ファイルの表に合わせた集計などの例（画像カタログの「撮像から登録までの時間（直近 30 日・長い順）」は `HOURS_BETWEEN` と `NOW()` の例。`builder.ts` の `examples`）。「最寄りの関心地域（直近 30 日・10 km 以内）」（2026-12-27、tsudo「SQLテンプレートに入れておいて」）は、観測記録 1 件ごとに最も近い関心地域と距離を付ける。遠さは SQL の先頭の「設定」で変える。すべての組の距離を測ると画面が何十秒も固まるので、北の端・南の端までの距離の比較で遠い組を先に外す（`nearestArea`）。日時の列は「まとめ方」（分〜年ごと、月（1〜12 月）・曜日・日・時）を選べ、まとめた列は「ACQ_TIME（月（1〜12 月））」の名前で月の順などに並ぶ
@@ -481,7 +488,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 | `src/app/` | 画面の外枠（上の欄・画面の切り替え・知らせ。`App.tsx`） |
 | `src/components/` | 画面の部品。`ui/` は shadcn/ui の部品（写したもの）、`app.tsx` はこのツールでよく使う組み合わせ（欄・ラベルと入力の行・説明・知らせ・チェックボックス・入れ終えたときに渡す入力）、`icon.tsx` は記号 |
 | `src/ui/` | 画面。`src/ui/graph/` はネットワーク図の画面（`GraphView.tsx`・状態 `state.ts`。`ui.js` は動き）、`src/ui/sql/` は SQL・地図の画面と作業データ・分析ノートの欄（共通の小さな部品とグラフの見た目は `parts.tsx`）、`src/ui/map/` はその画面の地図・レイヤーと分析の欄（OpenLayers）、`src/ui/aoi/` は AOI を選ぶ欄と地図で描く窓、`src/ui/reference/` はリファレンスの右の欄 |
-| `src/sql/` | SQL: SQLite の実行と守り（`engine.ts`）、読み込み計画（`plan.ts`。SQL を SELECT の木に読み解く `tree.ts`・条件の式 `condition.ts`。MIKAGE の `analysis_plan.py` と同じ考え方）、ArcGIS から表を読む（`esri-read.ts`）、覚えた答え（`cache.ts`）、画像カタログを読む範囲（`narrow.ts`）、簡易集計（`builder.ts`）、「組み立て」の図 → SQL（`flow.ts`、DOM なし）、CSV（`csv.ts`）、形の関数 ST_INTERSECTS（`geo.ts`、DOM なし）、AOI の関数 IN_AOI と読む四角（`aoi.ts`、DOM なし） |
+| `src/sql/` | SQL: SQLite の実行と守り（`engine.ts`）、読み込み計画（`plan.ts`。SQL を SELECT の木に読み解く `tree.ts`・条件の式 `condition.ts`。MIKAGE の `analysis_plan.py` と同じ考え方）、ArcGIS から表を読む（`esri-read.ts`）、覚えた答え（`cache.ts`）、画像カタログを読む範囲（`narrow.ts`）、簡易集計（`builder.ts`）、「組み立て」の図 → SQL（`flow.ts`、DOM なし）、CSV（`csv.ts`）、形の関数 ST_INTERSECTS など（`geo.ts`、DOM なし。SQLite からの受け取りは `shape-args.ts`）、AOI の関数 IN_AOI と読む範囲（`aoi.ts`、DOM なし）、形のまわりを囲む四角（`cover.ts`、DOM なし） |
 | `src/orbit/` | 衛星の位置: TLE → SGP4 で真下の点・高度・地上軌跡（`sat.ts`、satellite.js。SQL の `SAT_` の関数が使う。DOM なし）、雲量の予報（`weather.ts` 予報サービス・`gfs.ts` NOAA の GFS（GRIB2 をほどく）・`cloud-grid.ts` 点の格子と色・`cloud-point.ts` SQL の `CLOUD_COVER`）、日照域（`daylight.ts` 太陽高度の塗り・線と SQL の `SUN_ELEVATION`）、撮った画像が登録されるまでの見込み（`stations.ts` 地上局・処理の工程の表、`delivery.ts` 1 回の見込み、`delivery-trial.ts` 部品「入手時間の試算」。MIKAGE の `core/plan/` の同じ名前のファイルを移したもの。`tests/compare/plan-compare.test.ts` が MIKAGE と比べる） |
 | `src/sparql/` | SPARQL: 名前と IRI（`names.ts`）、表の行を RDF に（`rdf.ts`）、問いの名前から読む表と列を決める（`query.ts`・`plan.ts`）、Oxigraph のワーカー（`worker.ts`・`engine.ts`、答えの形は `terms.ts`）、結果の表と Turtle（`results.ts`）、書き間違いの場所と理由（`trouble.ts`）、キーワードと関数（`words.ts`）、例とつながりで数える（`examples.ts`） |
 | `src/stats/` | 空間・時空間の分析の計算（DOM なし）: 平面・凸包・範囲・近い組（`geom.ts`）、K 関数（`kfunc.ts`）、ノックス・マンテル（`knox.ts`）、Gi* とエマージング（`hotspot.ts`）、共起（`colocation.ts`）、乱数・p 値・FDR・Mann-Kendall（`basic.ts`）、ワーカー（`worker.ts`・`run.ts`） |
