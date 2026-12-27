@@ -6,9 +6,12 @@ import { suggestJoin } from "../../../sql/builder";
 import { esriColumns, shapeColumn } from "../../../sql/esri-read";
 import { browserClient } from "../../../sql/client";
 import {
-  type Flow, type FlowNode, type Kind, type Link, type NodeOf, type Pos, type TablesOf, KINDS, addLink, addNode, columnsAt, context, countSql, emptyFlow, firstPort, flowSql, insertOn,
-  flowJson, linkProblem, outOf, parseFlow, patchNode, problemsOf, removeLink, removeNodes, tidyJoin,
+  type Flow, type FlowNode, type How, type Key, type Kind, type Link, type NodeOf, type Pos, type TablesOf, KINDS, addLink, addNode, columnsAt, context, countSql, emptyFlow, firstPort, flowSql,
+  guessPart, insertOn, flowJson, linkProblem, outOf, parseFlow, patchNode, problemsOf, removeLink, removeNodes, setProbe, tidyJoin, valuesTo,
 } from "../../../sql/flow";
+import { probeWith } from "../../../sql/flow-probe";
+import { loadSqlite } from "../../../sql/load";
+import { SHAPE, parameters } from "../../../sql/text";
 import { usedTables } from "../../../core/classification";
 import { fileStamp, saveText } from "../../../export/save";
 import * as st from "../state";
@@ -61,6 +64,13 @@ export const tablesOf = computed<TablesOf>(() => {
 /** 形状のある表か（レイヤーの情報を聞いたあと）。 */
 const spatial = signal<Record<string, boolean>>({});
 
+/** SQLite を読み込んだか（「SQL を書く」の結果の列は、SQLite に聞く）。 */
+const ready = signal(false);
+setProbe(probeWith(() => {
+  if (!ready.value) { void loadSqlite().then(() => { ready.value = true; }, (e: unknown) => status(`SQLite の読み込みに失敗: ${(e as Error).message}`, "bad")); return null; }
+  return { tables: tablesOf.value, names: [...st.tables.value, ...st.localTables()].map((t) => t.name) };
+}));
+
 export const ctx = computed(() => context(flow.value, tablesOf.value));
 export const problems = computed(() => problemsOf(flow.value, tablesOf.value));
 export const out = computed(() => outOf(flow.value));
@@ -79,7 +89,7 @@ export const sqlTo = (id: string): string => { try { return flowSql(flow.value, 
 // ---- 図の変更 ------------------------------------------------------------------------------------------
 
 /** レイヤーの情報から、本当の列を聞く。 */
-export async function askColumns(name: string): Promise<void> {
+async function askColumns(name: string): Promise<void> {
   const t = st.tables.peek().find((x) => x.name === name);
   if (!t || spatial.peek()[name] !== undefined) return;
   try {
@@ -101,10 +111,8 @@ export function remove(ids: string[]): void {
 }
 export const unlink = (links: Link[]) => { if (links.length) change(links.reduce(removeLink, flow.peek())); };
 
-/** 結合の口が 2 つともつながったら、つなぐ列を見立てる。 */
-function guessKeys(f: Flow, id: string): Flow {
-  const n = f.nodes.find((x) => x.id === id);
-  if (n?.kind !== "join" || n.keys.some((k) => k.left && k.right)) return f;
+/** 左右の口につながった元の表から、つなぐ列を見立てる（なければ null）。 */
+function suggestKeys(f: Flow, id: string): Key | null {
   const c = context(f, tablesOf.peek());
   const [left, right] = ["left", "right"].map((port) => {
     const from = f.links.find((l) => l.to === id && l.port === port)?.from;
@@ -118,15 +126,47 @@ function guessKeys(f: Flow, id: string): Flow {
       else at = f.links.find((l) => l.to === at)?.from;
     }
     const t = st.tables.peek().find((x) => x.name === (source as NodeOf<"table"> | undefined)?.table);
-    return t ? { ...t, columns: columnsAt(c, from).filter((x) => x.name !== "SHAPE") } : null;
+    return t ? { ...t, columns: columnsAt(c, from).filter((x) => x.name !== SHAPE) } : null;
   });
   const pair = left && right ? suggestJoin(left, right) : null;
-  return pair ? patchNode(f, id, { keys: [{ left: pair[0], right: pair[1] }] }) : f;
+  return pair ? { left: pair[0], right: pair[1] } : null;
+}
+/** 両方の口がつながって、どちらにも位置があるか（つながっていなければ null）。 */
+function bothPlaced(f: Flow, id: string): boolean | null {
+  const from = ["left", "right"].map((port) => f.links.find((l) => l.to === id && l.port === port)?.from);
+  const c = context(f, tablesOf.peek());
+  return from.every(Boolean) ? from.every((x) => columnsAt(c, x!).some((y) => y.name === SHAPE)) : null;
+}
+/** 線をつないだあと: まだ決めていない日時の列・分類の列・つなぐ列を見立てる。 */
+function guess(f0: Flow, id: string): Flow {
+  const f = guessPart(f0, tablesOf.peek(), id);
+  const n = f.nodes.find((x) => x.id === id);
+  if (!n || !(n.kind === "join" || n.kind === "exists" || n.kind === "around") || n.keys.some((k) => k.left && k.right)) return f;
+  const placed = bothPlaced(f, id);
+  if (n.kind !== "join" && n.how !== "key" && placed !== false) return f;
+  const key = suggestKeys(f, id);
+  // 「ある・ない」: ID どうしの結び付きがなければ、位置で
+  if (n.kind === "exists" && placed && !(key && /ID$/i.test(key.left))) return patchNode(f, id, { how: "intersects" });
+  return key ? patchNode(f, id, { keys: [key], ...(n.kind === "join" ? {} : { how: "key" }) }) : f;
+}
+/** その部品と、下流のすべてを見立てる（上流から順に）。 */
+function guessFrom(f: Flow, id: string): Flow {
+  const list: string[] = [];
+  const go = (x: string) => { if (list.includes(x)) return; list.push(x); f.links.filter((l) => l.from === x).forEach((l) => go(l.to)); };
+  go(id);
+  return list.reduce(guess, f);
+}
+/** 相手の決め方を変える（同じ値なら、つなぐ列を見立てる）。 */
+export function pickHow(id: string, how: How): void {
+  const f = patchNode(flow.peek(), id, { how });
+  const n = f.nodes.find((x) => x.id === id);
+  const key = how === "key" && (n?.kind === "exists" || n?.kind === "around") && !n.keys.some((k) => k.left && k.right) ? suggestKeys(f, id) : null;
+  change(key ? patchNode(f, id, { keys: [key] }) : f);
 }
 export function link(from: string, to: string, port: string): void {
   const why = linkProblem(flow.peek(), from, to, port);
   if (why) { status(`線を引けない: ${why}`, "warn"); return; }
-  change(guessKeys(tidyJoin(addLink(flow.peek(), from, to, port), tablesOf.peek(), to), to));
+  change(guessFrom(tidyJoin(addLink(flow.peek(), from, to, port), tablesOf.peek(), to), to));
 }
 
 /** 置く所: 空いたところ・部品の上（つなぐ）・線の上（間に入れる）。 */
@@ -142,8 +182,15 @@ export function place(what: { kind: Kind; table?: string }, pos: Pos | null, on:
     const { flow: f, id } = addNode(f0, "table", at, { table: what.table });
     if (what.table) void askColumns(what.table);
     if (!base) { change(f); picked.value = id; return; }
+    // 左か右の口が空いている部品なら、その口に
+    const open = ["left", "right"].find((port) => port in KINDS[base.kind].ports && !f0.links.some((l) => l.to === base.id && l.port === port));
+    if (open) {
+      change(guessFrom(tidyJoin(addLink(open === "left" ? f : patchNode(f, id, { pos: { x: base.pos.x - STEP, y: base.pos.y + 90 } }), id, base.id, open), tablesOf.peek(), base.id), base.id));
+      picked.value = base.id;
+      return;
+    }
     const { flow: g, id: join } = addNode(f, "join", { x: base.pos.x + STEP, y: base.pos.y + 50 });
-    change(guessKeys(addLink(addLink(g, base.id, join, "left"), id, join, "right"), join));
+    change(guess(addLink(addLink(g, base.id, join, "left"), id, join, "right"), join));
     picked.value = join;
     return;
   }
@@ -156,14 +203,14 @@ export function place(what: { kind: Kind; table?: string }, pos: Pos | null, on:
     const down = new Set<string>();
     const go = (x: string) => { if (down.has(x)) return; down.add(x); f0.links.filter((l) => l.from === x).forEach((l) => go(l.to)); };
     go(on.link.to);
-    change(guessKeys(insertOn({ ...f, nodes: f.nodes.map((n) => (down.has(n.id) ? { ...n, pos: { ...n.pos, x: n.pos.x + shift } } : n)) }, on.link, id), id));
+    change(guess(insertOn({ ...f, nodes: f.nodes.map((n) => (down.has(n.id) ? { ...n, pos: { ...n.pos, x: n.pos.x + shift } } : n)) }, on.link, id), id));
     picked.value = id;
     return;
   }
   // 部品の上・押したとき: その部品の先につなぐ
   const after = base ?? (pos ? null : f0.nodes.find((n) => n.id === (picked.peek() ?? out.peek())) ?? null);
   const { flow: f, id } = addNode(f0, what.kind, after ? { x: after.pos.x + STEP, y: after.pos.y } : pos ?? free(f0));
-  change(after ? guessKeys(addLink(f, after.id, id, firstPort(what.kind)), id) : f);
+  change(after ? guess(addLink(f, after.id, id, firstPort(what.kind)), id) : f);
   picked.value = id;
 }
 /** 空いたところ（左の列の下）。 */
@@ -242,4 +289,26 @@ export async function countAll(): Promise<void> {
     counting.value = false;
   }
 }
-export { KINDS };
+
+/** 横に並べる値を読んでいる「クロス集計」の部品。 */
+export const reading = signal<string | null>(null);
+/** 横に並べる値の数（これより多い列は、並べても読めない）。 */
+const MOST_VALUES = 30;
+/** 「クロス集計」の横に並べる値を、ここまでの結果から読む。 */
+export async function readValues(id: string): Promise<void> {
+  if (reading.peek()) return;
+  reading.value = id;
+  try {
+    const text = valuesTo(flow.peek(), tablesOf.peek(), id, MOST_VALUES + 2);
+    const a = await st.query("sql", text, Object.fromEntries(parameters(text).map((k) => [k, st.values.peek()[k] ?? ""])));
+    const found = [...new Set(a.rows.map((r) => (r[0] === null ? "" : String(r[0]))))];
+    const all = [...found.filter(Boolean), ...(found.includes("") ? [""] : [])];
+    if (!flow.peek().nodes.some((n) => n.id === id)) return;
+    change(patchNode(flow.peek(), id, { values: all.slice(0, MOST_VALUES) }));
+    status(all.length > MOST_VALUES ? `値が ${MOST_VALUES} を超えるため、はじめの ${MOST_VALUES} だけを横に並べた。残りは「計」に入る` : `横に並べる値を読み込み: ${all.length} 個`, all.length > MOST_VALUES ? "warn" : "ok");
+  } catch (e) {
+    status(`横に並べる値の読み込みに失敗: ${(e as Error).message}`, "bad");
+  } finally {
+    reading.value = null;
+  }
+}

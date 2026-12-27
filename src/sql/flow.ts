@@ -1,73 +1,24 @@
 // SQL の「組み立て」: 表と部品を線でつないだ図から、SQL（WITH … SELECT）を作る。画面は src/ui/sql/flow/。DOM なし。
 // 部品 1 つが WITH の 1 つ（名前は部品の名前）になり、条件・結合のキーは読み込み計画（plan.ts・tree.ts）が元の表まで届ける。
-import { AGGREGATES, type Figure, aoiSql, figureName } from "./builder";
-import { TIME_BINS, type TimeBin, binLabel, binOrder, binSql } from "./bins";
+// 部品の種類と設定の型は flow-base.ts、2026-12-28 に足した部品（ある・ないで残す〜SQL を書く）は flow-parts.ts。
+import { AGGREGATES, aoiSql, figureName } from "./builder";
+import { binOrder, binSql } from "./bins";
 import { AnalysisError, type Column, col } from "./engine";
-import { SHAPE, fold, sqlQuote } from "./text";
+import {
+  type Base, type Flow, type FlowNode, type Key, type Kind, type Link, type NodeOf, type PartKind, type Picked, type Pos, type TablesOf, type Tools, FlowError, KINDS, autoPicked, cond,
+  emptyFlow, figureOf, find, fresh, groupName, groupedOf, has, isObj, keysOf, named, objs, oneOf, pickedList, q, ruleOf, ruleSql, str, texts, typeOf, waiting,
+} from "./flow-base";
+import { PARTS, isPart, valuesSql } from "./flow-parts";
+import { SHAPE, fold, spans, sqlQuote } from "./text";
+
+export * from "./flow-base";
 
 export const FORMAT = "mikage-sql-flow";
-export const VERSION = 1;
+/** 図のファイルの版。2: flow-parts.ts の部品を使う図（使わない図は 1 のまま: 前の版のツールでも開ける）。 */
+export const VERSION = 2;
 
-export type Kind = "table" | "filter" | "aoi" | "columns" | "calc" | "group" | "sort" | "distinct" | "join" | "union" | "near";
-export type Group = "table" | "change" | "unite" | "space";
-
-export interface Pos { x: number; y: number }
-export type Op = "eq" | "ne" | "ge" | "gt" | "le" | "lt" | "between" | "recent" | "contains" | "starts" | "in" | "empty" | "filled";
-export interface Rule { column: string; op: Op; value: string; value2?: string }
-export interface Picked { name: string; as?: string }
-export interface Key { left: string; right: string }
-
-interface Base { id: string; label?: string; pos: Pos }
-export type FlowNode = Base & (
-  | { kind: "table"; table: string }
-  | { kind: "filter"; any: boolean; rules: Rule[]; sql: string }
-  | { kind: "aoi"; items: string[]; km: string }
-  /** columns: 残す列（null はすべて）。 */
-  | { kind: "columns"; columns: Picked[] | null }
-  | { kind: "calc"; columns: { name: string; expr: string }[] }
-  | { kind: "group"; group: { column: string; bin: TimeBin }[]; figures: Figure[] }
-  | { kind: "sort"; keys: { column: string; desc: boolean }[]; limit: number }
-  | { kind: "distinct"; columns: string[]; order: string; desc: boolean }
-  /** columns: 右から付ける列（null は、左にない列をすべて）。 */
-  | { kind: "join"; type: "inner" | "left"; keys: Key[]; columns: Picked[] | null }
-  | { kind: "union" }
-  | { kind: "near"; relation: "intersects" | "near" | "nearest"; km: string; type: "inner" | "left"; columns: Picked[] | null }
-);
-export type NodeOf<K extends Kind> = Extract<FlowNode, { kind: K }>;
-export interface Link { from: string; to: string; port: string }
-export interface Flow {
-  nodes: FlowNode[];
-  links: Link[];
-  /** 結果にする部品（null は、線の先のない最後の部品）。 */
-  out: string | null;
-}
-
-export const GROUP_COLOR: Record<Group, string> = { table: "#2563eb", change: "#16a34a", unite: "#d97706", space: "#7c3aed" };
-/** 部品の種類: 名前・群・口（many: いくつでも）・説明。 */
-export const KINDS: Record<Kind, { label: string; group: Group; ports: Record<string, "one" | "many">; hint: string }> = {
-  table: { label: "表", group: "table", ports: {}, hint: "" },
-  filter: { label: "絞り込み", group: "change", ports: { in: "one" }, hint: "条件に合う行だけを残す" },
-  columns: { label: "列を選ぶ", group: "change", ports: { in: "one" }, hint: "残す列と、列の名前" },
-  calc: { label: "計算する列", group: "change", ports: { in: "one" }, hint: "式（SQL）で列を足す" },
-  group: { label: "集計", group: "change", ports: { in: "one" }, hint: "列ごと・月ごとなどにまとめて、件数・合計・平均を出す" },
-  sort: { label: "並べ替え・上位", group: "change", ports: { in: "one" }, hint: "順番と、上から何件" },
-  distinct: { label: "重複を除く", group: "change", ports: { in: "one" }, hint: "同じ値の行を 1 つにする（新しいものを残す、なども）" },
-  join: { label: "結合", group: "unite", ports: { left: "one", right: "one" }, hint: "同じ ID・名前の行どうしを横に結ぶ" },
-  union: { label: "縦につなぐ", group: "unite", ports: { in: "many" }, hint: "2 つ以上の結果を、同じ名前の列どうしで縦に並べる" },
-  near: { label: "位置で結合", group: "space", ports: { left: "one", right: "one" }, hint: "重なる・近い・最寄りのものを結ぶ" },
-  aoi: { label: "AOI で絞り込み", group: "space", ports: { in: "one" }, hint: "関心地域・地図で描いた形に重なる行だけを残す" },
-};
-/** 棚に並べる順（表は左の一覧から）。 */
-export const SHELF: Kind[] = ["filter", "columns", "calc", "group", "sort", "distinct", "join", "union", "near", "aoi"];
-export const PORT_WORD: Record<string, string> = { in: "入力", left: "左（行を残す側）", right: "右（付ける側）" };
-export const OPS: [Op, string][] = [
-  ["eq", "＝"], ["ne", "≠"], ["ge", "≧"], ["gt", "＞"], ["le", "≦"], ["lt", "＜"], ["between", "範囲"], ["recent", "直近（日）"],
-  ["contains", "含む"], ["starts", "で始まる"], ["in", "いずれか"], ["empty", "空"], ["filled", "空でない"],
-];
-
-export const emptyFlow = (): Flow => ({ nodes: [], links: [], out: null });
-
-const DEFAULTS: { [K in Kind]: () => Omit<NodeOf<K>, keyof Base> } = {
+type FirstKind = Exclude<Kind, PartKind>;
+const DEFAULTS: { [K in FirstKind]: () => Omit<NodeOf<K>, keyof Base> } = {
   table: () => ({ kind: "table", table: "" }),
   filter: () => ({ kind: "filter", any: false, rules: [], sql: "" }),
   aoi: () => ({ kind: "aoi", items: [], km: "" }),
@@ -88,7 +39,7 @@ export function addNode(f: Flow, kind: Kind, pos: Pos, set: Record<string, unkno
   let i = 1;
   while (used.has(`${kind}${i}`)) i++;
   const id = `${kind}${i}`;
-  const node = { id, pos: { x: Math.round(pos.x), y: Math.round(pos.y) }, ...DEFAULTS[kind](), ...set } as FlowNode;
+  const node = { id, pos: { x: Math.round(pos.x), y: Math.round(pos.y) }, ...(isPart(kind) ? PARTS[kind].make() : DEFAULTS[kind as FirstKind]()), ...set } as FlowNode;
   return { flow: { ...f, nodes: [...f.nodes, node] }, id };
 }
 export const patchNode = (f: Flow, id: string, patch: Record<string, unknown>): Flow =>
@@ -129,7 +80,7 @@ export const insertOn = (f: Flow, link: Link, id: string): Flow =>
 
 const inputOf = (f: Flow, id: string, port: string) => f.links.filter((l) => l.to === id && l.port === port).map((l) => l.from);
 /** その部品と、上流のすべて。 */
-export function upstream(f: Flow, id: string): Set<string> {
+function upstream(f: Flow, id: string): Set<string> {
   const seen = new Set<string>();
   const go = (x: string) => {
     if (seen.has(x)) return;
@@ -149,24 +100,12 @@ export function outOf(f: Flow): string | null {
 
 // ---- 名前 ----------------------------------------------------------------------------------------------
 
-const RESERVED = new Set(`ABORT ACTION ADD AFTER ALL ALTER ALWAYS ANALYZE AND AS ASC ATTACH AUTOINCREMENT BEFORE BEGIN BETWEEN BY CASCADE CASE CAST CHECK COLLATE COLUMN COMMIT
-CONFLICT CONSTRAINT CREATE CROSS CURRENT CURRENT_DATE CURRENT_TIME CURRENT_TIMESTAMP DATABASE DEFAULT DEFERRABLE DEFERRED DELETE DESC DETACH DISTINCT DO DROP EACH ELSE END
-ESCAPE EXCEPT EXCLUDE EXCLUSIVE EXISTS EXPLAIN FAIL FILTER FIRST FOLLOWING FOR FOREIGN FROM FULL GENERATED GLOB GROUP GROUPS HAVING IF IGNORE IMMEDIATE IN INDEX INDEXED
-INITIALLY INNER INSERT INSTEAD INTERSECT INTO IS ISNULL JOIN KEY LAST LEFT LIKE LIMIT MATCH MATERIALIZED NATURAL NO NOT NOTHING NOTNULL NULL NULLS OF OFFSET ON OR ORDER
-OTHERS OUTER OVER PARTITION PLAN PRAGMA PRECEDING PRIMARY QUERY RAISE RANGE RECURSIVE REFERENCES REGEXP REINDEX RELEASE RENAME REPLACE RESTRICT RETURNING RIGHT ROLLBACK
-ROW ROWS SAVEPOINT SELECT SET TABLE TEMP TEMPORARY THEN TIES TO TRANSACTION TRIGGER UNBOUNDED UNION UNIQUE UPDATE USING VACUUM VALUES VIEW VIRTUAL WHEN WHERE WINDOW WITH
-WITHOUT`.split(/\s+/));
-/** 引用符のいらない名前はそのまま（読みやすく）。 */
-export const q = (name: string): string => (/^[\p{L}_][\p{L}\p{M}\p{N}_]*$/u.test(name) && !RESERVED.has(name.toUpperCase()) ? name : `"${name.replace(/"/g, '""')}"`);
-
-export type TablesOf = (name: string) => { title: string; columns: Column[] } | null;
-
 /** 部品の名前（図と、WITH の名前。重なれば 2、3…）。 */
 export function namesOf(f: Flow, tables: TablesOf): Map<string, string> {
   const out = new Map<string, string>();
   const taken = new Set(f.nodes.filter((n) => n.kind === "table").map((n) => fold((n as NodeOf<"table">).table)));
   for (const n of f.nodes) {
-    const base = n.label?.trim() || (n.kind === "table" ? tables(n.table)?.title.replace(/（.*$/, "") || n.table : KINDS[n.kind].label.replace(/[^\p{L}\p{N}_]/gu, ""));
+    const base = n.label?.trim() || (n.kind === "table" ? tables(n.table)?.title.replace(/（.*$/, "") || n.table : KINDS[n.kind].as ?? KINDS[n.kind].label.replace(/[^\p{L}\p{N}_]/gu, ""));
     let name = base;
     for (let i = 2; taken.has(fold(name)); i++) name = `${base}${i}`;
     taken.add(fold(name));
@@ -177,30 +116,7 @@ export function namesOf(f: Flow, tables: TablesOf): Map<string, string> {
 
 // ---- 列 ------------------------------------------------------------------------------------------------
 
-const has = (list: Column[], name: string) => list.some((c) => fold(c.name) === fold(name));
-const find = (list: Column[], name: string) => list.find((c) => fold(c.name) === fold(name));
-/** 結合で右から付けないもの（付けると、左の同じ名前と紛れる・地図の形が替わる）。 */
-const SYSTEM = new Set(["objectid", "globalid", "shape", "shape_length", "shape_area", "shape__length", "shape__area", "created_user", "created_date", "last_edited_user", "last_edited_date",
-  "updated_user", "updated_date"]);
-
-/** 右から付ける列の決まり（null のとき）: 左にない列すべて（管理の列は除く）。 */
-export function autoPicked(left: Column[], right: Column[], skip: string[] = []): Picked[] {
-  const drop = new Set(skip.map(fold));
-  return right.filter((c) => !c.oid && !SYSTEM.has(fold(c.name)) && !drop.has(fold(c.name)) && !has(left, c.name)).map((c) => ({ name: c.name }));
-}
-/** 左と重なる名前には、右の部品の名前を付ける。 */
-function named(left: Column[], picked: Picked[], other: string): { name: string; as: string }[] {
-  const taken = new Set(left.map((c) => fold(c.name)));
-  return picked.map((p) => {
-    const want = p.as?.trim() || p.name;
-    let as = want;
-    if (taken.has(fold(as))) as = `${other}_${want}`;
-    for (let i = 2; taken.has(fold(as)); i++) as = `${other}_${want}${i}`;
-    taken.add(fold(as));
-    return { name: p.name, as };
-  });
-}
-export const DISTANCE = "距離km";
+const DISTANCE = "距離km";
 
 export interface Ctx { flow: Flow; tables: TablesOf; names: Map<string, string>; cols: Map<string, Column[]> }
 export const context = (flow: Flow, tables: TablesOf): Ctx => ({ flow, tables, names: namesOf(flow, tables), cols: new Map() });
@@ -209,23 +125,41 @@ const inCols = (c: Ctx, id: string, port: string): Column[] => {
   const from = inputOf(c.flow, id, port)[0];
   return from ? columnsAt(c, from) : [];
 };
-/** 右から付ける列（決めたもの、なければ autoPicked）と、できる名前。 */
-export function pickedOf(c: Ctx, n: NodeOf<"join"> | NodeOf<"near">): { name: string; as: string }[] {
+/** 右から列を付ける部品。 */
+export type Joining = NodeOf<"join"> | NodeOf<"near"> | NodeOf<"time">;
+/** 右から付ける列（決めたもの、なければ autoPicked と、時刻で結合の右の時刻）と、できる名前。 */
+export function pickedOf(c: Ctx, n: Joining): { name: string; as: string }[] {
   const [left, right] = [inCols(c, n.id, "left"), inCols(c, n.id, "right")];
   const other = c.names.get(inputOf(c.flow, n.id, "right")[0] ?? "") ?? "右";
-  return named(left, (n.columns ?? autoPicked(left, right, n.kind === "join" ? n.keys.map((k) => k.right) : [])).filter((p) => has(right, p.name)), other);
+  const auto = (): Picked[] => {
+    const list = autoPicked(left, right, n.kind === "join" ? n.keys.map((k) => k.right) : []);
+    return n.kind === "time" && n.right && !list.some((p) => fold(p.name) === fold(n.right)) ? [{ name: n.right }, ...list] : list;
+  };
+  return named(left, (n.columns ?? auto()).filter((p) => has(right, p.name)), other);
 }
 /** 結合の線を引き直したとき: 新しい入力にない、つなぐ列と付ける列を外す（残らなければ、はじめの決まりに）。 */
 export function tidyJoin(f: Flow, tables: TablesOf, id: string): Flow {
   const n = f.nodes.find((x) => x.id === id);
-  if (n?.kind !== "join" && n?.kind !== "near") return f;
+  if (!n || !("right" in KINDS[n.kind].ports)) return f;
   const c = context(f, tables);
   const [left, right] = [inCols(c, id, "left"), inCols(c, id, "right")];
-  const columns = right.length && n.columns?.length ? n.columns.filter((p) => has(right, p.name)) : n.columns;
-  const keys = n.kind === "join" ? n.keys.filter((k) => (!left.length || has(left, k.left)) && (!right.length || has(right, k.right))) : [];
-  return patchNode(f, id, { columns: n.columns?.length && !columns?.length ? null : columns, ...(n.kind === "join" ? { keys } : {}) });
+  const lost = (cols: Column[], name: string) => cols.length > 0 && name !== "" && !has(cols, name);
+  const set: Record<string, unknown> = {};
+  if ("columns" in n && n.columns?.length && right.length) {
+    const columns = (n.columns as Picked[]).filter((p) => has(right, p.name));
+    set.columns = columns.length ? columns : null;
+  }
+  if ("keys" in n) set.keys = (n.keys as Key[]).filter((k) => (!left.length || has(left, k.left)) && (!right.length || has(right, k.right)));
+  if (n.kind === "time") Object.assign(set, lost(left, n.left) || lost(left, n.end) ? { left: "", end: "" } : {}, lost(right, n.right) ? { right: "" } : {});
+  return patchNode(f, id, set);
 }
-export const groupName = (g: { column: string; bin: TimeBin }) => (g.bin ? `${g.column}（${binLabel(g.bin)}）` : g.column);
+/** まだ決めていない列を、つながった入力から見立てる（日時の列・分類の列）。 */
+export function guessPart(f: Flow, tables: TablesOf, id: string): Flow {
+  const n = f.nodes.find((x) => x.id === id);
+  const guess = n && isPart(n.kind) ? (PARTS[n.kind].guess as ((n: FlowNode, t: Tools) => Record<string, unknown>) | undefined) : undefined;
+  const set = guess ? Object.fromEntries(Object.entries(guess(n!, toolsOf(context(f, tables), n!))).filter(([k, v]) => v !== "" || k === "n")) : {};
+  return Object.keys(set).length ? patchNode(f, id, set) : f;
+}
 function figureNames(n: NodeOf<"group">): string[] {
   const names = n.group.map(groupName);
   return n.figures.map((f) => {
@@ -248,6 +182,7 @@ export function columnsAt(c: Ctx, id: string): Column[] {
   return out;
 }
 function columnsFor(c: Ctx, n: FlowNode): Column[] {
+  if (isPart(n.kind)) return (PARTS[n.kind].columns as (n: FlowNode, t: Tools) => Column[])(n, toolsOf(c, n));
   const input = () => inCols(c, n.id, "in");
   switch (n.kind) {
     case "table": return c.tables(n.table)?.columns ?? [];
@@ -262,8 +197,8 @@ function columnsFor(c: Ctx, n: FlowNode): Column[] {
     case "join":
     case "near": {
       const right = inCols(c, n.id, "right");
-      return [...inCols(c, n.id, "left"), ...pickedOf(c, n).map((p) => ({ ...find(right, p.name)!, name: p.as, oid: false })),
-        ...(n.kind === "near" && n.relation !== "intersects" ? [col(DISTANCE, "REAL")] : [])];
+      const list = [...inCols(c, n.id, "left"), ...pickedOf(c, n).map((p) => ({ ...find(right, p.name)!, name: p.as, oid: false }))];
+      return n.kind === "near" && n.relation !== "intersects" ? [...list, col(fresh(list, DISTANCE), "REAL")] : list;
     }
     case "union": {
       const out: Column[] = [];
@@ -276,60 +211,66 @@ function columnsFor(c: Ctx, n: FlowNode): Column[] {
 
 // ---- SQL -----------------------------------------------------------------------------------------------
 
-const PARAM = /^:[\p{L}\p{M}_][\p{L}\p{M}\p{N}_]*$/u;
-function literal(value: string, column: Column | undefined): string {
-  const v = value.trim();
-  if (PARAM.test(v)) return v;
-  return column && column.type !== "TEXT" && v !== "" && Number.isFinite(Number(v)) ? String(Number(v)) : sqlQuote(v);
-}
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
-/** 日付だけの値の終わりは、その日の終わりまで。 */
-const upTo = (name: string, value: string, column: Column | undefined) =>
-  (column?.date && DAY.test(value.trim()) ? `${name} < ${sqlQuote(nextDay(value.trim()))}` : `${name} <= ${literal(value, column)}`);
-const like = (v: string) => (/[%_\\]/.test(v) ? [v.replace(/[%_\\]/g, "\\$&"), " ESCAPE '\\'"] : [v, ""]);
-
-const SYMBOL: Partial<Record<Op, string>> = { eq: "=", ne: "<>", ge: ">=", gt: ">", lt: "<" };
-/** 値のいる条件で、まだ値がないか。 */
-const waiting = (r: Rule) => !r.column || (r.op !== "empty" && r.op !== "filled" && !r.value.trim() && !(r.op === "between" && r.value2?.trim()));
-export function ruleSql(r: Rule, cols: Column[]): string {
-  const c = find(cols, r.column);
-  const name = q(c?.name ?? r.column);
-  switch (r.op) {
-    case "empty": return c && c.type === "TEXT" && !c.date ? `(${name} IS NULL OR ${name} = '')` : `${name} IS NULL`;
-    case "filled": return c && c.type === "TEXT" && !c.date ? `(${name} IS NOT NULL AND ${name} <> '')` : `${name} IS NOT NULL`;
-    case "contains": { const [v, esc] = like(r.value.trim()); return `${name} LIKE ${sqlQuote(`%${v}%`)}${esc}`; }
-    case "starts": { const [v, esc] = like(r.value.trim()); return `${name} LIKE ${sqlQuote(`${v}%`)}${esc}`; }
-    case "in": return `${name} IN (${r.value.split(/[、,\n]/).map((v) => v.trim()).filter(Boolean).map((v) => literal(v, c)).join(", ")})`;
-    case "recent": return `${name} >= DATE(NOW(), '-${Math.max(0, Math.trunc(Number(r.value) || 0))} days')`;
-    case "between": return [r.value.trim() ? `${name} >= ${literal(r.value, c)}` : "", r.value2?.trim() ? upTo(name, r.value2, c) : ""].filter(Boolean).join(" AND ");
-    case "le": return upTo(name, r.value, c);
-    default: return `${name} ${SYMBOL[r.op]} ${literal(r.value, c)}`;
+/** 行を 1 つに決める列（表の OBJECTID を、行の増えない部品だけを通って残しているとき・まとめた列。分からなければ null）。 */
+function uniqueAt(c: Ctx, id: string): string[] | null {
+  const n = c.flow.nodes.find((x) => x.id === id);
+  const cols = columnsAt(c, id);
+  const before = (port: string) => { const from = inputOf(c.flow, id, port)[0]; return from ? uniqueAt(c, from) : null; };
+  const kept = (names: string[] | null) => (names?.length && names.every((x) => has(cols, x)) ? names : null);
+  switch (n?.kind) {
+    case "table": { const oid = cols.find((x) => x.oid); return oid ? [oid.name] : null; }
+    case "filter": case "aoi": case "calc": case "sort": case "distinct": case "class": case "window": case "band": case "sky": return kept(before("in"));
+    case "exists": case "around": return kept(before("left"));
+    // 右の 1 つだけを付けるなら、左の行は増えない
+    case "near": return n.relation === "nearest" ? kept(before("left")) : null;
+    case "time": return n.how === "nearest" ? kept(before("left")) : null;
+    case "columns": {
+      const names = before("in");
+      return names && n.columns ? kept(names.map((x) => { const p = n.columns!.find((y) => fold(y.name) === fold(x)); return p ? p.as?.trim() || p.name : "\0"; })) : names;
+    }
+    case "group": return n.group.length ? kept(n.group.map(groupName)) : null;
+    default: return null;
   }
 }
 
-const cond = (list: string[], any: boolean) => list.map((x) => (list.length > 1 && (any ? /\bAND\b/i : /\bOR\b/i).test(x) && !x.startsWith("(") ? `(${x})` : x)).join(any ? "\n   OR " : "\n  AND ");
+const TWO = (kind: Kind) => "left" in KINDS[kind].ports;
+/** 部品の列と SQL を書くときの道具。 */
+function toolsOf(c: Ctx, n: FlowNode): Tools {
+  const cols = (port = "in") => inCols(c, n.id, port);
+  const fail = (m: string): never => { throw new FlowError(n.id, `${c.names.get(n.id)}: ${m}`); };
+  return {
+    cols, fail,
+    from(port = "in") {
+      const from = inputOf(c.flow, n.id, port)[0];
+      return from ? refOf(c, from) : fail(TWO(n.kind) ? `${port === "left" ? "左" : "右"}の口に線をつなぐ` : "入力の線をつなぐ");
+    },
+    inputs: () => inputOf(c.flow, n.id, "in").map((id) => { const x = c.flow.nodes.find((y) => y.id === id)!; return { name: x.kind === "table" ? x.table : c.names.get(id)!, columns: columnsAt(c, id) }; }),
+    known: (list, name) => (has(list, name) || !list.length ? q(find(list, name)?.name ?? name) : fail(`列 ${name} が入力にない`)),
+    placed: (port, side = "入力") => { const list = cols(port); if (list.length && !has(list, SHAPE)) fail(`${side}に位置（SHAPE）の列がない`); },
+    once: (names) => { const seen = new Set<string>(); for (const x of names) { if (seen.has(fold(x))) fail(`列の名前 ${x} が重なる。別の名前にする`); seen.add(fold(x)); } },
+    picked: () => pickedOf(c, n as Joining),
+    extra() {
+      const right = cols("right");
+      const gone = right.length ? (n as Joining).columns?.find((p) => !has(right, p.name)) : undefined;
+      if (gone) fail(`付ける列 ${gone.name} が右にない`);
+      return withRight(pickedOf(c, n as Joining));
+    },
+    unique: (port) => { const from = inputOf(c.flow, n.id, port)[0]; return from ? uniqueAt(c, from) : null; },
+    spare(name) {
+      const taken = new Set([...c.names.values(), ...c.flow.nodes.flatMap((x) => (x.kind === "table" ? [x.table] : []))].map(fold));
+      let out = name;
+      for (let i = 2; taken.has(fold(out)); i++) out = `${name}${i}`;
+      return out;
+    },
+  };
+}
 
 /** 部品の SELECT。 */
 function bodyOf(c: Ctx, n: FlowNode): string {
-  const fail = (m: string): never => { throw new FlowError(n.id, `${c.names.get(n.id)}: ${m}`); };
-  const ref = (port: string): string => {
-    const from = inputOf(c.flow, n.id, port)[0];
-    if (!from) return fail(n.kind === "join" || n.kind === "near" ? `${port === "left" ? "左" : "右"}の口に線をつなぐ` : "入力の線をつなぐ");
-    return refOf(c, from);
-  };
-  /** 位置（SHAPE）のない入力。 */
-  const placed = (port: string, side = "入力") => { const cols = inCols(c, n.id, port); if (cols.length && !has(cols, SHAPE)) fail(`${side}に位置（SHAPE）の列がない`); };
-  /** 結果に同じ名前の列が 2 つ（あとの部品がどちらか選べない）。 */
-  const once = (names: string[]) => { const seen = new Set<string>(); for (const x of names) { if (seen.has(fold(x))) fail(`列の名前 ${x} が重なる。別の名前にする`); seen.add(fold(x)); } };
-  /** 右から付ける列。 */
-  const extraOf = (x: NodeOf<"join"> | NodeOf<"near">): string => {
-    const right = inCols(c, x.id, "right");
-    const gone = right.length ? x.columns?.find((p) => !has(right, p.name)) : undefined;
-    if (gone) fail(`付ける列 ${gone.name} が右にない`);
-    return withRight(pickedOf(c, x));
-  };
-  const known = (cols: Column[], name: string): string => (has(cols, name) || !cols.length ? q(find(cols, name)?.name ?? name) : fail(`列 ${name} が入力にない`));
+  const t = toolsOf(c, n);
+  if (isPart(n.kind)) return (PARTS[n.kind].body as (n: FlowNode, t: Tools) => string)(n, t);
+  const { fail, known, placed, once, extra: extraOf } = t;
+  const ref = t.from;
   switch (n.kind) {
     case "table": return c.tables(n.table) ? `SELECT *\nFROM ${q(n.table)}` : fail(`表 ${n.table} が設定ファイルにない`);
     case "filter": {
@@ -394,7 +335,7 @@ function bodyOf(c: Ctx, n: FlowNode): string {
       const [left, right] = [inCols(c, n.id, "left"), inCols(c, n.id, "right")];
       const keys = n.keys.filter((k) => k.left && k.right);
       if (!keys.length) fail("つなぐ列を選択");
-      return `SELECT a.*${extraOf(n)}\nFROM ${a} AS a\n${n.type === "left" ? "LEFT JOIN" : "JOIN"} ${b} AS b ON ${keys.map((k) => `a.${known(left, k.left)} = b.${known(right, k.right)}`).join(" AND ")}`;
+      return `SELECT a.*${extraOf()}\nFROM ${a} AS a\n${n.type === "left" ? "LEFT JOIN" : "JOIN"} ${b} AS b ON ${keys.map((k) => `a.${known(left, k.left)} = b.${known(right, k.right)}`).join(" AND ")}`;
     }
     case "union": {
       const from = inputOf(c.flow, n.id, "in");
@@ -411,8 +352,8 @@ function bodyOf(c: Ctx, n: FlowNode): string {
       placed("left", "左");
       placed("right", "右");
       if (n.relation !== "intersects" && !(km > 0)) fail("距離（km）は 0 より大きい数で入力");
-      const extra = extraOf(n);
-      const far = `,\n       ROUND(ST_DISTANCE_KM(a.SHAPE, b.SHAPE), 1) AS ${q(DISTANCE)}`;
+      const extra = extraOf();
+      const far = `,\n       ROUND(ST_DISTANCE_KM(a.SHAPE, b.SHAPE), 1) AS ${q(fresh([...inCols(c, n.id, "left"), ...t.picked().map((p) => col(p.as))], DISTANCE))}`;
       const how = n.type === "left" ? "LEFT JOIN" : "JOIN";
       if (n.relation === "intersects") return `SELECT a.*${extra}\nFROM ${a} AS a\n${how} ${b} AS b ON ST_INTERSECTS(a.SHAPE, b.SHAPE)`;
       if (n.relation === "near") return `SELECT a.*${extra}${far}\nFROM ${a} AS a\n${how} ${b} AS b ON ST_NEAR(a.SHAPE, b.SHAPE, ${km})`;
@@ -429,14 +370,11 @@ const refOf = (c: Ctx, id: string): string => {
   return q(n.kind === "table" ? n.table : c.names.get(id)!);
 };
 
-/** 部品の直すところ。 */
-export class FlowError extends AnalysisError {
-  constructor(public node: string, message: string) {
-    super(message);
-  }
+/** 字下げ（引用符の中の改行はそのまま: 値が変わる）。 */
+function indent(s: string): string {
+  const inside = (spans(s) ?? []).filter(([kind, v]) => (kind === "str" || kind === "qid") && v.includes("\n"));
+  return s.replace(/^/gm, (_x, at: number) => (inside.some(([, , from, to]) => from < at && at < to) ? "" : "  "));
 }
-
-const indent = (s: string) => s.replace(/^/gm, "  ");
 /** 上流から順に。 */
 function ordered(f: Flow, ids: string[]): FlowNode[] {
   const out: FlowNode[] = [];
@@ -459,7 +397,19 @@ export function flowSql(flow: Flow, tables: TablesOf, out = outOf(flow)): string
   const list = ordered(flow, [out]);
   const last = list.pop()!;
   const parts = list.filter((n) => n.kind !== "table").map((n) => `${q(c.names.get(n.id)!)} AS (\n${indent(bodyOf(c, n))}\n)`);
-  return `${parts.length ? `WITH ${parts.join(",\n")}\n` : ""}${bodyOf(c, last)}`;
+  const body = bodyOf(c, last);
+  if (!parts.length) return body;
+  // WITH で始まる部品（抜けた日を埋める・SQL を書く）は、括弧の中に
+  return `WITH ${parts.join(",\n")}\n${/^WITH\b/i.test(body) ? `SELECT *\nFROM (\n${indent(body)}\n)` : body}`;
+}
+/** 「クロス集計」の横に並べる値を聞く SQL（その部品の入力までを通した値）。 */
+export function valuesTo(flow: Flow, tables: TablesOf, id: string, most: number): string {
+  const c = context(flow, tables);
+  const n = flow.nodes.find((x): x is NodeOf<"pivot"> => x.id === id && x.kind === "pivot");
+  if (!n) throw new AnalysisError("クロス集計の部品がない");
+  const t = toolsOf(c, n);
+  t.from(); // 線がなければ、直すところ
+  return valuesSql(n, t, `(\n${indent(flowSql(flow, tables, inputOf(flow, id, "in")[0]))}\n)`, most);
 }
 /** 途中の件数の SQL（表のほかの部品ごとに 1 行: id・件数）。 */
 export function countSql(flow: Flow, tables: TablesOf, out = outOf(flow)): string {
@@ -481,6 +431,7 @@ export function problemsOf(flow: Flow, tables: TablesOf): Map<string, string> {
 
 /** カードに出す設定の 1 行。 */
 export function summaryOf(c: Ctx, n: FlowNode): string {
+  if (isPart(n.kind)) return (PARTS[n.kind].summary as (n: FlowNode, t: Tools) => string)(n, toolsOf(c, n));
   const cols = () => inCols(c, n.id, "in");
   switch (n.kind) {
     case "table": return n.table;
@@ -500,37 +451,26 @@ export function summaryOf(c: Ctx, n: FlowNode): string {
 // ---- ファイル（.json） ---------------------------------------------------------------------------------
 
 /** 図のファイル（設定だけ。行は入らない）。 */
-export const flowJson = (f: Flow, savedAt: string): string => JSON.stringify({ format: FORMAT, version: VERSION, savedAt, nodes: f.nodes, links: f.links, out: f.out }, null, 2) + "\n";
-
-const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
-const str = (v: unknown, d = "") => (typeof v === "string" ? v : d);
-const texts = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-const objs = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(isObj) : []);
-const pickedList = (v: unknown): Picked[] | null => (Array.isArray(v) ? objs(v).filter((x) => str(x.name)).map((x) => ({ name: str(x.name), ...(str(x.as) ? { as: str(x.as) } : {}) })) : null);
-const oneOf = <T extends string>(v: unknown, list: readonly T[], d: T): T => (list.includes(v as T) ? (v as T) : d);
-const OP_KEYS = OPS.map(([k]) => k);
-const BIN_KEYS = TIME_BINS.map(([k]) => k);
+export const flowJson = (f: Flow, savedAt: string): string => JSON.stringify({ format: FORMAT, version: f.nodes.some((n) => isPart(n.kind)) ? VERSION : 1, savedAt, nodes: f.nodes, links: f.links, out: f.out }, null, 2) + "\n";
 
 /** 設定の読み取り（形の違うところは、はじめの設定に）。 */
-const READ: { [K in Kind]: (v: Record<string, unknown>) => Omit<NodeOf<K>, keyof Base> } = {
+const READ: { [K in FirstKind]: (v: Record<string, unknown>) => Omit<NodeOf<K>, keyof Base> } = {
   table: (v) => ({ kind: "table", table: str(v.table) }),
   filter: (v) => ({
     kind: "filter", any: v.any === true, sql: str(v.sql),
-    rules: objs(v.rules).map((r) => ({ column: str(r.column), op: oneOf(r.op, OP_KEYS, "eq"), value: str(r.value), ...(typeof r.value2 === "string" ? { value2: r.value2 } : {}) })),
+    rules: objs(v.rules).map(ruleOf),
   }),
   aoi: (v) => ({ kind: "aoi", items: texts(v.items), km: str(v.km) }),
   columns: (v) => ({ kind: "columns", columns: pickedList(v.columns) }),
   calc: (v) => ({ kind: "calc", columns: objs(v.columns).map((x) => ({ name: str(x.name), expr: str(x.expr) })) }),
-  group: (v) => ({
-    kind: "group", group: objs(v.group).map((g) => ({ column: str(g.column), bin: oneOf(g.bin, BIN_KEYS, "") })),
-    figures: objs(v.figures).map((f) => ({ function: oneOf(f.function, Object.keys(AGGREGATES), "count"), column: str(f.column), name: str(f.name) })),
-  }),
+  group: (v) => ({ kind: "group", group: groupedOf(v.group), figures: objs(v.figures).map(figureOf) }),
   sort: (v) => ({ kind: "sort", keys: objs(v.keys).map((k) => ({ column: str(k.column), desc: k.desc === true })), limit: typeof v.limit === "number" && v.limit > 0 ? Math.trunc(v.limit) : 0 }),
   distinct: (v) => ({ kind: "distinct", columns: texts(v.columns), order: str(v.order), desc: v.desc !== false }),
-  join: (v) => ({ kind: "join", type: oneOf(v.type, ["left", "inner"], "left"), keys: objs(v.keys).map((k) => ({ left: str(k.left), right: str(k.right) })), columns: pickedList(v.columns) }),
+  join: (v) => ({ kind: "join", type: typeOf(v.type), keys: keysOf(v.keys), columns: pickedList(v.columns) }),
   union: () => ({ kind: "union" }),
-  near: (v) => ({ kind: "near", relation: oneOf(v.relation, ["intersects", "near", "nearest"], "intersects"), km: str(v.km, "10"), type: oneOf(v.type, ["left", "inner"], "left"), columns: pickedList(v.columns) }),
+  near: (v) => ({ kind: "near", relation: oneOf(v.relation, ["intersects", "near", "nearest"], "intersects"), km: str(v.km, "10"), type: typeOf(v.type), columns: pickedList(v.columns) }),
 };
+const readNode = (kind: string, v: Record<string, unknown>) => (isPart(kind) ? PARTS[kind].read(v) : READ[kind as FirstKind](v));
 
 /** ファイルの中身 → 図（読めない部品と線は落とし、落としたことを problems に）。 */
 export function parseFlow(text: string, problems: string[] = []): Flow {
@@ -545,10 +485,10 @@ export function parseFlow(text: string, problems: string[] = []): Flow {
   let f = emptyFlow();
   const all = Array.isArray(v.nodes) ? v.nodes : [];
   for (const x of all) {
-    if (!isObj(x) || !str(x.id) || f.nodes.some((n) => n.id === x.id) || !Object.hasOwn(READ, str(x.kind))) continue;
+    if (!isObj(x) || !str(x.id) || f.nodes.some((n) => n.id === x.id) || !(Object.hasOwn(READ, str(x.kind)) || isPart(str(x.kind)))) continue;
     const pos = isObj(x.pos) ? x.pos : {};
     const at = (k: unknown) => (typeof k === "number" && Number.isFinite(k) ? k : 0);
-    f.nodes.push({ id: str(x.id), ...(str(x.label) ? { label: str(x.label) } : {}), pos: { x: at(pos.x), y: at(pos.y) }, ...READ[x.kind as Kind](x) } as FlowNode);
+    f.nodes.push({ id: str(x.id), ...(str(x.label) ? { label: str(x.label) } : {}), pos: { x: at(pos.x), y: at(pos.y) }, ...readNode(str(x.kind), x) } as FlowNode);
   }
   if (f.nodes.length < all.length) problems.push(`読めない部品 ${all.length - f.nodes.length} 個を除外`);
   const links = objs(v.links);
