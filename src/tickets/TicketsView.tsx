@@ -1,6 +1,7 @@
 // タブ「チケット」（tsudo 2026-12-27。設計は QGIS_SKYWATCH の docs/features/tickets.md）: 上にプロジェクトと画面の切り替え・検索・新規チケット、
 // 下に選んだ画面。計画・ロードマップ・レポートと、設定の続きのタブは、それぞれのフォルダの部品。
 import { useEffect } from "react";
+import { computed, useSignalEffect } from "@preact/signals-react";
 import { InboxIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +16,8 @@ import { Picker } from "./parts";
 import { AskDialog, ConflictDialog } from "./ConflictDialog";
 import { Detail } from "./detail/Detail";
 import { NewTicketDialog } from "./NewTicket";
+import { ticketLevel } from "./level-now";
+import { levelOfRows, leveled } from "./levels";
 import * as st from "./state";
 
 const PlanView = later(() => import("./plan/PlanView").then((x) => x.PlanView));
@@ -22,7 +25,17 @@ const RoadmapView = later(() => import("./plan/RoadmapView").then((x) => x.Roadm
 const ReportView = later(() => import("./report/ReportView").then((x) => x.ReportView));
 const SettingsView = later(() => import("./project/SettingsView").then((x) => x.SettingsView));
 
+/** 今の画面に出ているチケットの区分（帯のため）: 一覧・かんばんは出している行、ほかはプロジェクトの全部。詳細を開いていれば、それと、つながるチケットも。 */
+const levelNow = computed(() => {
+  if (!leveled.value) return null;
+  const w = st.whole.value;
+  const rows = st.screen.value === "list" ? st.shown.value : st.screen.value === "board" ? st.onBoard.value
+    : st.screen.value === "notices" ? st.notices.value.map((n) => st.rowOf(n.ticket)).filter((r) => r !== undefined) : st.inProject.value;
+  return levelOfRows([...rows, ...(w ? [w.ticket, ...w.children, ...w.links.flatMap((l) => (l.ticket ? [l.ticket] : []))] : [])]);
+});
+
 export function TicketsView() {
+  useSignalEffect(() => { ticketLevel.value = levelNow.value; });
   useEffect(() => {
     st.watch();
     void st.open();

@@ -22,6 +22,8 @@ import * as st from "../state";
 import { TicketText, WriteBox } from "../Text";
 import { Fact } from "./Fact";
 import { DetailFacts, DetailMenu, DetailSections } from "./More";
+import { LevelMark } from "../../app/LevelBand";
+import { LevelPick, LevelText, levelOfRow, leveled } from "../levels";
 
 export function Detail() {
   const w = st.whole.value;
@@ -86,6 +88,7 @@ function Head({ w, save }: { w: Whole; save: (set: TicketSet) => void }) {
       <div className="flex items-center gap-1.5 text-xs">
         <button type="button" className="shrink-0 whitespace-nowrap text-muted-foreground tabular-nums hover:text-foreground" title="番号をコピー" onClick={() => copy(r.no, "番号")}>{r.no}</button>
         <span className="overflow-hidden rounded bg-muted px-1.5 py-0.5 text-ellipsis whitespace-nowrap">{st.projectOf(r.project)?.name}</span>
+        <LevelMark level={levelOfRow(r)} />
         {r.parent ? <Parent id={r.parent} /> : null}
         <span className="flex-1" />
         <Button variant={r.watching ? "secondary" : "outline"} size="sm" aria-pressed={r.watching} title={w.watchers.length ? `ウォッチ中: ${w.watchers.map(st.nameOf).join("、")}` : "動きがあると通知"} onClick={() => void st.setWatch(r.id, !r.watching)}><EyeIcon />{r.watching ? "ウォッチ中" : "ウォッチ"} {w.watchers.length}</Button>
@@ -175,6 +178,13 @@ function Facts({ w, save }: { w: Whole; save: (set: TicketSet) => void }) {
           <Picker label="影響" choices={impactChoices} value={[r.impact]} disabled={!w.can.edit && !work} onChange={([v]) => { if (v !== r.impact) save({ impact: v as Row["impact"] }); }}>
             <button type="button" className={cn(FLAT, r.impact === "STOP" && "font-semibold text-destructive")}>{r.impact ? m.IMPACT_WORD[r.impact] : <span className="text-muted-foreground">なし</span>}</button>
           </Picker>
+        </Fact>
+      ) : null}
+      {leveled.value ? (
+        <Fact label="機密区分">
+          <LevelPick value={r.level} floor={st.rowOf(r.parent)?.level} project={st.projectOf(r.project)} disabled={!w.can.edit && !work} onChange={(level) => { if (level !== r.level) save({ level }); }}>
+            <button type="button" aria-label="機密区分" className={cn(FLAT, "flex")}><LevelText level={levelOfRow(r)} /></button>
+          </LevelPick>
         </Fact>
       ) : null}
       <Fact label="報告者" title={timeText(r.reportedAt)}><span className="flex items-center gap-1.5"><PersonMark user={r.reporter} name /><span className="text-xs whitespace-nowrap text-muted-foreground">{m.shortDay(r.reportedAt, now)}</span></span></Fact>

@@ -14,6 +14,8 @@ import { NoRows, subLine, useChildren } from "../list/ListView";
 import * as m from "../model";
 import { OptionBadge, PRIORITY_COLOR, PersonMark, Picker, PriorityMark, TargetText, TicketLink, colorStyle } from "../parts";
 import { SaveSearch } from "../search/Saved";
+import { LevelMark } from "../../app/LevelBand";
+import { markOfRow } from "../levels";
 import * as st from "../state";
 
 /** 1 列にはじめに出す枚数（「さらに表示」で足す）。完了は新しいものから少しだけ。 */
@@ -262,6 +264,7 @@ function CardBody({ row: r, subs }: { row: Row; subs?: { all: number; done: numb
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
         <span className="flex items-center gap-1 tabular-nums">{r.unread ? <span className="size-1.5 rounded-full bg-primary" role="img" aria-label="未読" /> : null}{r.no}</span>
         <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{first}</span>
+        <LevelMark level={markOfRow(r)} />
       </div>
       <div className={cn("my-1 text-sm leading-snug break-words", r.unread ? "font-semibold" : "font-medium")}>{r.title}</div>
       <div className="flex min-h-5 items-end gap-1.5 text-xs">

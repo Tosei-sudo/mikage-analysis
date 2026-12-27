@@ -1,7 +1,7 @@
 // プロジェクトの設定の下書き（DOM・窓口なし）: 直した項目だけを送る形と、状態のリストの確かめ。
 import type { Option, Project } from "../api";
 
-export type ProjectSet = Partial<Pick<Project, "name" | "description" | "color" | "managers" | "createAll" | "createTeams" | "workAll" | "workTeams" | "viewMode" | "archived" | "order">>;
+export type ProjectSet = Partial<Pick<Project, "name" | "description" | "color" | "managers" | "createAll" | "createTeams" | "workAll" | "workTeams" | "viewMode" | "maxLevel" | "archived" | "order">>;
 export interface Draft {
   set: ProjectSet;
   /** 残す選択肢（状態・種類・部品。並びの順）。null は変えていない。 */

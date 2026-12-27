@@ -126,8 +126,8 @@ export function DetailMenu({ whole: w }: { whole: Whole }) {
   const r = w.ticket;
   const brief = async () => {
     try {
-      const v = await st.call<{ name: string; text: string }>(ask("brief", { ticket: r.id }));
-      await copyText(v.text, ticketSource(1));
+      const v = await st.call<{ name: string; text: string; level?: string }>(ask("brief", { ticket: r.id }));
+      await copyText(v.text, ticketSource(1, v.level));
       say(`${r.no} の修正の依頼文をコピー（Claude Code などに貼り付け）`);
     } catch (e) {
       fail("修正の依頼文のコピー", e);

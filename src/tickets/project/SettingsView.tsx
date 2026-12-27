@@ -20,6 +20,8 @@ import { call, newId } from "../api";
 import * as m from "../model";
 import { OptionBadge, PeoplePick, PersonMark, Picker, colorOf, colorStyle, teamChoices } from "../parts";
 import { SETTING_TABS } from "../settings/tabs";
+import { capChoices, capWord, capped } from "../levels";
+import { current, findLevel, valueOf } from "../../core/classification";
 import * as st from "../state";
 import { NOTHING, isDirty, moveBefore, problemOf, withOptions, withSet, type Draft, type ProjectSet } from "./draft";
 
@@ -53,7 +55,7 @@ function ProjectCard({ p, on }: { p: Project; on: boolean }) {
   return (
     <button type="button" aria-current={on ? "true" : undefined} onClick={() => void st.show("settings", p.id)} className={cn("projectCard rounded-lg border bg-background p-3 text-left hover:border-primary/60", on && "border-primary bg-accent/40 ring-1 ring-primary", p.archived && "opacity-70")}>
       <span className="flex items-center gap-1.5 text-sm font-semibold"><span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: colorOf(p.color as Color) }} /><span className="overflow-hidden text-ellipsis whitespace-nowrap">{p.name}</span></span>
-      <span className="my-1 block text-xs text-muted-foreground">作れる人: {whoWord(p.createAll, p.createTeams)}　未完了 {open} 件</span>
+      <span className="my-1 block text-xs text-muted-foreground">作れる人: {whoWord(p.createAll, p.createTeams)}　未完了 {open} 件{capWord(p) ? `　${capWord(p)}` : ""}</span>
       <span className="flex items-center gap-1">{states.slice(0, 3).map((s) => <OptionBadge key={s.id} option={s} className="max-w-20 text-[11px]" />)}{states.length > 3 ? <span className="text-xs whitespace-nowrap text-muted-foreground">ほか {states.length - 3}</span> : null}</span>
     </button>
   );
@@ -173,6 +175,9 @@ function ColorPick({ value, onChange, disabled, children, label }: { value: Colo
   );
 }
 
+/** 上限の値を、選択肢の値に（名前で入っていても符号に）。 */
+const capValue = (v: string): string => { const x = findLevel(current.value, v); return x ? valueOf(x) : v; };
+
 function Base({ p, d, set, options, setOptions, manage, archive }: Part & { archive: () => void }) {
   const v = { ...p, ...d.set };
   return (
@@ -186,6 +191,15 @@ function Base({ p, d, set, options, setOptions, manage, archive }: Part & { arch
           <Radio id="viewAll" value="ALL">全員</Radio><Radio id="viewMembers" value="MEMBERS">進める人と、報告した本人・担当・ウォッチしている人</Radio>
         </RadioGroup>
       </Field>
+      {capped.value ? (
+        <Field label="機密区分の上限" note={v.maxLevel ? "これを超えるチケットの登録・移動と、これを超える印の付いた添付は不可" : "どの区分のチケットも登録可能"}>
+          <NativeSelect aria-label="機密区分の上限" disabled={!manage} value={capValue(v.maxLevel)} onChange={(e) => set({ maxLevel: e.target.value })}>
+            <NativeSelectOption value="">なし</NativeSelectOption>
+            {capChoices().map((x) => <NativeSelectOption key={x.name} value={valueOf(x)}>{x.name}まで</NativeSelectOption>)}
+            {v.maxLevel && !findLevel(current.value, v.maxLevel) ? <NativeSelectOption value={v.maxLevel}>{v.maxLevel}（設定ファイルの一覧になし）</NativeSelectOption> : null}
+          </NativeSelect>
+        </Field>
+      ) : null}
       <Field label="管理者" note="この設定の変更">
         {v.managers.map((u) => <Tag key={u} label={st.nameOf(u)} onRemove={manage && v.managers.length > 1 ? () => set({ managers: v.managers.filter((x) => x !== u) }) : undefined}><PersonMark user={u} name /></Tag>)}
         {manage ? <PeoplePick label="管理者" value={v.managers} onChange={(managers) => set({ managers })}><Button variant="outline" size="sm"><PlusIcon />人</Button></PeoplePick> : null}

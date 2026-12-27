@@ -4,6 +4,7 @@ import { saveBlob } from "../export/save";
 import type { TicketFile } from "./api";
 import { ask, call } from "./api";
 import { ticketTables } from "./list/csv";
+import { levelOfRow } from "./levels";
 import { sizeWord } from "./model";
 import * as st from "./state";
 
@@ -49,7 +50,8 @@ export const isPicture = (f: TicketFile): boolean => /^image\/(png|jpe?g|gif|web
 export async function saveFile(ticket: string, f: TicketFile): Promise<void> {
   try {
     const { name, blob } = await readFile(ticket, f.id);
-    saveBlob(name, blob, { what: "web-tickets", used: ticketTables() });
+    const row = st.rowOf(ticket) ?? (st.whole.peek()?.ticket.id === ticket ? st.whole.peek()!.ticket : undefined);
+    saveBlob(name, blob, { what: "web-tickets", used: ticketTables(), raised: row ? levelOfRow(row) : null });
   } catch (e) {
     status(`${f.name} の取得に失敗: ${(e as Error).message}`, "bad");
   }
