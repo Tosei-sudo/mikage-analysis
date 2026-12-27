@@ -1,4 +1,4 @@
-// 設定「テンプレート」（TEMPLATE）と「繰り返し」（REPEAT）: 新しいチケットに入れておく値と、いっしょに作るサブチケット。繰り返しは決まった日時に MIKAGE が作る。
+// 設定「テンプレート」（TEMPLATE）と「繰り返し」（REPEAT）: 新しいチケットに入れておく値と、いっしょに作るサブチケット。繰り返しは決まった日時に、定期処理の外部ツールが作る。
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -10,6 +10,7 @@ import { weekdayText } from "../more/days";
 import { ActDialog } from "../more/parts";
 import { DayInput } from "../parts";
 import * as st from "../state";
+import { ClockNotice } from "./Clock";
 import { deleteSetting, saveSetting } from "./draft";
 import { type Asked, DeleteDialog, ListTab, copyName } from "./ListTab";
 import { DAYS, type Every, type Repeat, type Template, isoDay, newRepeat, nextRuns, readRepeat, readTemplate, repeatProblem, repeatWords } from "./model";
@@ -62,8 +63,9 @@ export function RepeatsTab({ project }: { project: Project }) {
   };
   return (
     <>
+      <ClockNotice project={project.id} type="REPEAT" />
       <ListTab project={project} type="REPEAT" add="繰り返し" empty="繰り返しなし。週次の点検・月末の報告など、決まった日に作るチケットを登録できる" ask={setAsked}
-        about="決まった日時に、チケットを自動で作る。だれかが MIKAGE を起動しているときに動き、起動していなかった分は次に起動したときに作る"
+        about="決まった日時に、定期処理がチケットを作る。定期処理が止まっていた分は、次に動いたときに作る"
         words={(s) => `${repeatWords(readRepeat(s.body, now))}　${setWords(readTemplate(s.body))}`} detail={detail} />
       {asked?.kind === "delete" ? <DeleteDialog row={asked.row} about="作ったチケットは残る" onClose={close} act={() => deleteSetting(asked.row)} />
         : asked ? <RepeatDialog project={project} row={asked.kind === "edit" ? asked.row : undefined} from={asked.kind === "new" ? asked.from : undefined} onClose={close} /> : null}

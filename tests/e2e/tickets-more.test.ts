@@ -105,6 +105,16 @@ describe("詳細の続き", () => {
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/^# TKT-000128 観測記録の保存がサーバーで断られる[\s\S]*2 点で入力して/);
   });
 
+  it("履歴: 自動化が動いたことは、きっかけと自動化の名前で出る（人の操作にしない）", async () => {
+    const change = (id: string, note: string, changes: { field: string; label: string; from: string; to: string }[]) => void whole(131).changes.push({ id, action: "AUTO", actor: "sato", at: Date.now(), note, changes });
+    change("TH-90000101", "自動化: 判読が済んだら確認へ", [{ field: "data", label: "判読済み", from: "", to: "IMG-20261227-0412" }, { field: "state", label: "状態", from: "対応中", to: "確認待ち" }]);
+    change("TH-90000102", "自動化: 承認で進める。「承認で進める」の状態の変更は中止: 修正バージョンが必須", []);
+    await open(131);
+    const story = part(131, "コメントと履歴");
+    await story.getByText("判読済み「IMG-20261227-0412」、状態を「対応中」から「確認待ち」に変更（自動化: 判読が済んだら確認へ）").waitFor();
+    await story.getByText("自動化: 承認で進める。「承認で進める」の状態の変更は中止: 修正バージョンが必須").waitFor();
+  });
+
   it("承認: 差し戻しは理由が必須。もう一度申請して承認する", async () => {
     await open(124);
     const okay = part(124, "承認");
@@ -270,6 +280,25 @@ describe("設定の続きのタブ", () => {
     expect(setting("RULE", "放置を知らせる")!.body).toEqual({ on: "STALE", days: 14, if: [], then: [{ do: "comment", text: "14 日動きなし" }] });
     await form().getByRole("switch", { name: "緊急は佐藤へを使用" }).click();
     await expect.poll(() => setting("RULE", "緊急は佐藤へ")!.active).toBe(false);
+  });
+
+  it("自動化: つないだデータの動きで状態を進める。定期処理が止まっていれば知らせる", async () => {
+    await tab("自動化");
+    await form().getByRole("button", { name: "自動化", exact: true }).click();
+    await box().getByLabel("名前", { exact: true }).fill("判読が済んだら確認へ");
+    await box().getByLabel("きっかけ").selectOption("DATA:READ");
+    await box().getByText("定期処理が確かめたときに動く").waitFor();
+    const act = box().getByRole("group", { name: "動作 1" });
+    if (!(await act.count())) await box().getByRole("button", { name: "動作", exact: true }).click();
+    await act.getByLabel("動作 1").first().selectOption("set:state");
+    await act.getByLabel("状態の値").selectOption("DS5");
+    await box().getByText(/^つないだ画像が判読済みになったとき: 状態を/).waitFor();
+    await box().getByRole("button", { name: "作成", exact: true }).click();
+    const row = form().getByRole("listitem", { name: "判読が済んだら確認へ" });
+    await row.getByText("確認はまだ").waitFor();
+    expect(setting("RULE", "判読が済んだら確認へ")!.body).toEqual({ on: "DATA", data: "READ", if: [], then: [{ do: "set", field: "state", value: "DS5" }] });
+    // 見本の繰り返しは、6 日前に確かめたきり
+    await form().getByText(/^定期処理が .+ から動いていない/).waitFor();
   });
 
   it("テンプレート: 作ると、登録の窓で値とサブチケットが付く", async () => {
