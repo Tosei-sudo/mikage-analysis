@@ -3,8 +3,9 @@
 // 比べないもの: 撮像日時のない記録（MIKAGE は作成日時の所に、ページは最後に置く）。
 import { beforeAll, describe, expect, it } from "vitest";
 import { setZone, valueText } from "../../src/core/zone";
+import { kmText } from "../../src/obs/distance";
 import { pathOf } from "../../src/obs/title";
-import { MOVE_METRES, SIZES, SPANS, STRETCHES, TURN_MORE, chipQuery, distanceText, flowColumns, flowRecords, flowsOf, metres, thingsOf } from "../../src/dash/views/obs-flow";
+import { MOVE_METRES, SIZES, SPANS, STRETCHES, TURN_MORE, chipQuery, flowColumns, flowRecords, flowsOf, metres, thingsOf } from "../../src/dash/views/obs-flow";
 import { mikageDir, runPython } from "./py";
 import { rng } from "./request-run";
 
@@ -65,13 +66,9 @@ describe.skipIf(!mikageDir())("対象物の流れ（MIKAGE と同じ答え）", 
       for (const f of py.cases[i]) {
         const got = mine.get(f.who)!, at = `場面 ${i} ${f.who}`;
         expect([got.last, got.records.filter((x) => x.state === "在").length], at).toEqual([f.last, f.seen]);
-        // 名前: 今ある違い。最後の記録に名前がないとき、MIKAGE は最後に書いた名前、ページは ID
-        const top = c.find((o) => o.id === f.records[f.records.length - 1][0])!;
-        if (top.name || f.name === f.who) expect(got.name, at).toBe(f.name);
-        else {
-          expect(got.name, at).toBe(f.who);
-          unnamed++;
-        }
+        // 名前: 最後の記録に名前がなければ、最後に書いた名前。どれにもなければ ID
+        expect(got.name, at).toBe(f.name);
+        if (!c.find((o) => o.id === f.records[f.records.length - 1][0])!.name && f.name !== f.who) unnamed++;
         expect(got.records.map((x) => [x.id, x.state, x.activity]), at).toEqual(f.records.map((x) => x.slice(0, 3)));
         got.records.forEach((x, k) => {
           const far = f.records[k][3];
@@ -94,10 +91,8 @@ describe.skipIf(!mikageDir())("対象物の流れ（MIKAGE と同じ答え）", 
   it("2 点の距離と、動いたとみなす距離", () => {
     pairs.forEach(([a, b], i) => expect(Math.abs(metres(a, b) - py.far[i]), JSON.stringify([a, b])).toBeLessThan(Math.max(1e-6, py.far[i] * 1e-7)));
     expect(MOVE_METRES).toBe(py.move);
-    // 言葉は 10 km まで同じ（10 km 以上、MIKAGE の流れは「12 km」、ページは「12.0 km」）
-    const short = py.far.map((m, i) => [m, py.words[i]] as const).filter(([m]) => m < 9_950);
-    expect(short.length).toBeGreaterThan(200);
-    for (const [m, word] of short) expect(distanceText(m), String(m)).toBe(word);
+    expect(py.far.filter((m) => m >= 9_950).length).toBeGreaterThan(100);
+    expect(py.far.map(kmText)).toEqual(py.words);
   });
 
   it("切り出しの問いは、MIKAGE が受け取る大きさ・広さ・明るさの合わせ方の中（丸められない）", () => {

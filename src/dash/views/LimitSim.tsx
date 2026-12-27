@@ -22,7 +22,7 @@ import {
   doneText, rowsChanged, systemRows, tomorrow,
 } from "../limit-sim";
 import { stopLimitJob } from "../limit-run";
-import { cloudConfig, forecastUsable, planData, planRun } from "../plan-data";
+import { cloudConfig, configTurn, forecastUsable, planData, planRun } from "../plan-data";
 import { Num } from "./common";
 
 interface Ran {
@@ -35,7 +35,10 @@ interface Ran {
 /** 表のセル（数は右寄せ）。 */
 const cellCls = (v: unknown) => cn("border-b px-1.5 py-0.5 whitespace-nowrap", typeof v === "number" && "text-right tabular-nums");
 
-export function LimitSimView({ p, column, wall, opts }: ViewProps) {
+/** 設定ファイルを読み直したら、はじめから作り直す。 */
+export const LimitSimView = (props: ViewProps) => <LimitSim key={configTurn.value} {...props} />;
+
+function LimitSim({ p, column, wall, opts }: ViewProps) {
   const stores = useMemo(() => requestStores(), []);
   const { systems, problems: systemProblems } = useMemo(() => exportSystems(), []);
   const labels = useMemo(() => new Map(systems.map((s) => [s.system, s.label])), [systems]);

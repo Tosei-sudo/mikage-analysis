@@ -91,7 +91,7 @@ describe("ワーカーへ渡す計算（limit-job）", () => {
   const tried = changedSystems(systems, changesOf([{ ...systemRows(systems)[0], count: "3", quota: { 定点: "", 臨時: "" } }]));
   const job: LimitJob = {
     requests: reqs, history: [], quotas, sats: bareSats([SAR]), outageRows, kindsValue: null, systems, forecasts: new Map(), lookAhead: 7,
-    now: ms("2026-12-20"), start, days: 3, want: { kind: "limits", tried, labels: [["A", "システムA"]] },
+    now: ms("2026-12-20"), utc: false, start, days: 3, want: { kind: "limits", tried, labels: [["A", "システムA"]] },
   };
 
   it("その場で回したものと同じ（年間撮像上限・障害情報を付け直す）", () => {
@@ -107,6 +107,19 @@ describe("ワーカーへ渡す計算（limit-job）", () => {
     const sums = Object.fromEntries(answer.sums.map((r) => [r.label, r.trial]));
     expect(sums["衛星の障害で見送り"]).toBeGreaterThan(0);
     expect(sums["採用"]).toBeLessThanOrEqual(2);
+  });
+
+  it("障害で見送った理由の日時は、MIKAGE の「時刻の表示」（日本時間・UTC）で", () => {
+    // 期限の日まで衛星が止まっている: 最終日の理由が障害
+    const rows = [{ ...outageRows[0], START_TIME: ms("2026-12-21", 0), EXPECTED_END: ms("2026-12-24", 9) }];
+    const reason = (utc: boolean) => {
+      const answer = limitJob(structuredClone({ ...job, outageRows: rows, utc }));
+      if (answer.kind !== "limits") throw new Error("limits");
+      return answer.expired.map((x) => String(x.cells[4]))[0];
+    };
+    expect([reason(false), reason(true), reason(false)]).toEqual([
+      expect.stringContaining("復旧見込み 12/24 09:00"), expect.stringContaining("復旧見込み 12/24 00:00 UTC"), expect.not.stringContaining("UTC"),
+    ]);
   });
 
   it("撮れそうにない依頼: 期限までの日数は今日から", () => {

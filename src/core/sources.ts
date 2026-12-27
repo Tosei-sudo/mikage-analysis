@@ -36,6 +36,8 @@ export interface Source {
   pageSize?: number;
   /** 表の行をすべて読んだ（基礎情報）。 */
   full?: boolean;
+  /** 同じ URL を指す、設定ファイルのほかの場所（2 つの台帳が同じチームの表を使うときなど。台帳ごとに読む request/read.ts が使う）。 */
+  twins?: Source[];
 }
 /** 設定ファイルの項目の値と、その値を持つオブジェクト。 */
 interface Found { v: unknown; holder?: unknown; at: string }
@@ -64,10 +66,20 @@ export function valuesAt(cfg: unknown, path: string): Found[] {
   }
   return items;
 }
-/** 表の読み先（URL・属性名の対応・where）。同じ URL は 1 つ。 */
+/** 役割 → 属性名（設定ファイルに書いた名前。書いていない役割は既定）。 */
+function namedFields(defaults: Record<string, string>, given: Record<string, unknown> | null): Record<string, string> {
+  const f = { ...defaults };
+  if (given) for (const [role, name] of Object.entries(given)) {
+    if (!(role in defaults)) continue;
+    if (Array.isArray(name)) { const first = name.find(isName); if (first) f[role] = first; }
+    else if (isName(name)) f[role] = name;
+  }
+  return f;
+}
+/** 表の読み先（URL・属性名の対応・where）。同じ URL は 1 つ（2 つ目からは、はじめのものの twins）。 */
 export function sourcesOf(cfg: unknown, spec: TableSpec, problems: Problem[]): Source[] {
   const defaults = SC.tables[spec.t] || {};
-  const out: Source[] = [], seen = new Set<string>();
+  const out: Source[] = [], seen = new Map<string, Source>();
   for (const path of spec.at) {
     for (const it of valuesAt(cfg, path)) {
       let url: string | null = null, fields: Record<string, unknown> | null = null, where: string | null = null;
@@ -84,14 +96,7 @@ export function sourcesOf(cfg: unknown, spec: TableSpec, problems: Problem[]): S
         continue;
       }
       const clean = url.split("?")[0].replace(/\/+$/, "");
-      if (seen.has(clean.toLowerCase())) continue;
-      seen.add(clean.toLowerCase());
-      const f = { ...defaults };
-      if (fields) for (const [role, name] of Object.entries(fields)) {
-        if (!(role in defaults)) continue;
-        if (Array.isArray(name)) { const first = name.find(isName); if (first) f[role] = first; }
-        else if (isName(name)) f[role] = name;
-      }
+      const f = namedFields(defaults, fields);
       // 画像と衛星の機密区分は、設定ファイルに列を書いたカタログだけ読む（MIKAGE の core/catalog/config.py・core/orbit/satellites.py と同じ）
       if (GIVEN_LEVELS.has(spec.t)) for (const role of ["securityLevel", "securityCategory"]) if (!isName(fields?.[role])) delete f[role];
       // 観測記録の where（プロジェクトなど）はプラグインと同じに使う。
@@ -99,7 +104,13 @@ export function sourcesOf(cfg: unknown, spec: TableSpec, problems: Problem[]): S
       // 画像カタログの区分の言い方（外部のカタログの対比表と、値のない画像の区分）
       const words = spec.t === "TBL_IMAGE_CATALOG" && isObj(it.v) ? catalogWords(it.v, [], it.at) : undefined;
       const label = [it.v, it.holder].map((o) => (isObj(o) && typeof o.label === "string" ? o.label.trim() : "")).find(Boolean) || "";
-      out.push({ spec, url: clean, at: it.at, label, fields: f, where, words, info: null, byLower: new Map(), oidField: "OBJECTID", error: null, missing: [] });
+      const source: Source = { spec, url: clean, at: it.at, label, fields: f, where, words, info: null, byLower: new Map(), oidField: "OBJECTID", error: null, missing: [] };
+      const first = seen.get(clean.toLowerCase());
+      if (first) (first.twins ??= []).push(source);
+      else {
+        seen.set(clean.toLowerCase(), source);
+        out.push(source);
+      }
     }
   }
   return out;

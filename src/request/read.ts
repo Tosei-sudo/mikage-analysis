@@ -28,8 +28,9 @@ export interface RequestStore {
   lookAhead: number;
 }
 
+/** その種類の表（同じ URL を 2 つの台帳が指すときは、台帳ごとに 1 つずつ）。 */
 const sourcesOf = (kind: string): Src[] =>
-  S.cfg?.srcs?.get(kind) ?? [];
+  (S.cfg?.srcs?.get(kind) ?? []).flatMap((s) => [s, ...(s.twins ?? [])]);
 
 const STORE_AT = /^requestStores\[(\d+)\]/;
 
@@ -51,7 +52,7 @@ export function requestStores(): RequestStore[] {
       history: of("TBL_REQUEST_HISTORY", index), shots: of("TBL_REQUEST_SHOT", index), quotas: of("TBL_IMAGING_QUOTA", index),
       shares: of("TBL_QUOTA_SHARE", index), groups: of("TBL_REQUEST_GROUP", index), lookAhead: lookAhead(index),
     }];
-  });
+  }).sort((a, b) => a.index - b.index);
 }
 
 /** 設定ファイルの出力するシステム（requestExports）と、読めなかったところ。 */

@@ -257,7 +257,7 @@ export function ObsNewInput({ p, state, user, wall, targets, call }: InputProps)
   const open = (r: Rec, how: "source" | "edit") => {
     // AI の結果と一致した対象物は、AI が見つけた位置・大きさで
     const hit = how === "source" && ai?.can ? ai.matched.get(r.objectId) : undefined;
-    show(r.id, titleOf(r.kind, r.name), () => (hit ? formOfMatch(r, hit) : formOf(r, how)));
+    show(r.id, titleOf(r.kind, r.name), () => (hit ? formOfMatch(r, hit, got?.kinds ?? []) : formOf(r, how)));
   };
   const openFound = (r: AiResult) => show(r.tag, nameOf(r), () => formOfNew(r, got?.kinds ?? []), candidatesOf(r, got?.carried ?? []));
   const byId = (id: string): (() => void) | null => {

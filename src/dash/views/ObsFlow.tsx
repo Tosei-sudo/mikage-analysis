@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { dayText, timeText } from "../../core/zone";
+import { kmText } from "../../obs/distance";
 import * as masters from "../masters";
 import * as st from "../state";
 import { ACTIVITY_COLORS, STATE_LOOK, type ObsState, obsRows, presentColor, stateWord } from "../obs";
@@ -17,7 +18,7 @@ import type { ViewQuery } from "../views";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
 import { useReadMark } from "./common";
 import {
-  type FlowOpts, type FlowRecord, type FlowThing, MOST_THINGS, MOVE_METRES, SIZES, SPANS, STRETCHES, TURN_MORE, chipKey, chipQuery, distanceText, flowColumns, flowOpts,
+  type FlowOpts, type FlowRecord, type FlowThing, MOST_THINGS, MOVE_METRES, SIZES, SPANS, STRETCHES, TURN_MORE, chipKey, chipQuery, flowColumns, flowOpts,
   flowOptsToSave, flowRecords, flowsOf, markOf, spanOf, thingsOf, turnOf, whosOf,
 } from "./obs-flow";
 
@@ -220,7 +221,7 @@ function FlowRow({ f, o, activities, chips, canCut, dpr, on, onPick }: {
         <span className="flowName overflow-hidden font-semibold text-ellipsis whitespace-nowrap" title={f.who}>{f.name}</span>
         {f.kind ? <span className="overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground">{f.kind}</span> : null}
         <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
-          記録 {f.records.length + f.cut} 件・在 {seen}{f.cut ? `（古い ${f.cut} 件は省略）` : ""}・幅 {distanceText(span)}
+          記録 {f.records.length + f.cut} 件・在 {seen}{f.cut ? `（古い ${f.cut} 件は省略）` : ""}・幅 {kmText(span)}
         </span>
       </div>
       <div ref={box} className="flowChips flex gap-2 overflow-x-auto pb-1">
@@ -253,13 +254,13 @@ function FlowChip({ f, x, first, o, span, activities, chip, canCut, on, onPick }
   const word = stateWord(x);
   const where = x.lon === null ? "位置なし" : !(x.image || x.imageName) ? "画像なし" : "";
   const title = [`${f.name}  ${when}`, word, x.imageName || x.image, x.satellite,
-    x.moved !== null && x.moved > MOVE_METRES ? `前の確認から ${distanceText(x.moved)} 移動` : "", chip?.why ?? where].filter(Boolean).join("\n");
+    x.moved !== null && x.moved > MOVE_METRES ? `前の確認から ${kmText(x.moved)} 移動` : "", chip?.why ?? where].filter(Boolean).join("\n");
   const m = markOf(x, span, size, turn !== 0);
   const big = size * TURN_MORE;
   return (
     <div className="flex shrink-0 flex-col items-center" style={{ width: size + 6 }}>
       <div className="flowMove h-4 self-start text-[10px] leading-4 text-muted-foreground tabular-nums">
-        {!first && x.moved !== null && x.moved > MOVE_METRES ? `→ ${distanceText(x.moved)}` : ""}
+        {!first && x.moved !== null && x.moved > MOVE_METRES ? `→ ${kmText(x.moved)}` : ""}
       </div>
       <button type="button" data-state={x.state} data-id={x.id} title={title} aria-label={`${f.name} ${when} ${word}`} aria-pressed={on}
         className={cn("flowChip relative block overflow-hidden rounded-[4px] border-[3px] bg-muted", x.state === "不在" && "border-dashed", on && "ring-2 ring-foreground ring-offset-1")}

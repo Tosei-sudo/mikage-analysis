@@ -24,13 +24,13 @@ interface Py {
 
 // ---- 設定ファイル ---------------------------------------------------------------------------------------------
 
-// 2 つの保存先が同じ表を指す設定は比べない: ページは同じ URL を 1 つと数え、2 つ目の保存先の表をなしにする（MIKAGE は両方で読む）。
 const table = (r: Rng, n: number, of = "C") => `https://gis.jp/arcgis/rest/services/${of}/${r.pick(["FeatureServer", "featureserver"])}/${n}${r.pick(["", "/", "?f=json", "/?token=1"])}`;
 const maybe = (r: Rng, p: number, f: () => unknown) => (r.chance(p) ? f() : undefined);
 const fieldsOf = (r: Rng, roles: string[]) => maybe(r, 0.4, () => Object.fromEntries(roles.filter(() => r.chance(0.4)).map((k) => [k, `X_${k.toUpperCase()}`])));
 
 function configOf(r: Rng): Record<string, unknown> {
-  const storeOf = (i: number) => { const at = (n: number) => table(r, n, `R${i}`); return {
+  // ときどき、2 つの台帳が同じ表を指す（チームの表の使い回しなど）
+  const storeOf = (i: number) => { const at = (n: number) => table(r, n, `R${r.chance(0.2) ? 0 : i}`); return {
     url: r.chance(0.93) ? at(0) : r.pick(["", "https://gis.jp/R", null]), label: r.pick([undefined, "", "第1", "第2"]), history: maybe(r, 0.8, () => at(1)), groups: maybe(r, 0.6, () => at(2)),
     shots: maybe(r, 0.7, () => at(22)), quotas: maybe(r, 0.6, () => at(23)), quotaShares: maybe(r, 0.5, () => at(58)),
     fields: fieldsOf(r, ["id", "name", "priority", "approvedBy"]), historyFields: fieldsOf(r, ["day", "requestId"]), shotFields: fieldsOf(r, ["shotId", "team"]), groupFields: fieldsOf(r, ["name", "parent"]),

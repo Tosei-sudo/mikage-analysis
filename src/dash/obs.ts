@@ -107,6 +107,7 @@ export interface ObsRow {
   who: string;
   /** 消失・不在を決める鍵（モノ ID、なければ who）。 */
   thing: string;
+  /** 名前（この記録になければ、同じ対象物に最後に書いた名前。どれにもなければ who）。 */
   name: string;
   /** 分類名(名前)（地図の名札。名前がなければ分類名、それもなければ ID）。 */
   title: string;
@@ -136,10 +137,14 @@ export function obsRows(columns: string[], rows: unknown[][], cols: ObsCols, nam
     const name = (member && names.get(member)) || named;
     const kind = ki >= 0 ? text(r[ki]) : "";
     out.push({
-      i, who, thing: object || who, name: name || who, title: titleOf(kind, name) || who, kind,
+      i, who, thing: object || who, name, title: titleOf(kind, name) || who, kind,
       t: ti >= 0 ? timeOf(r[ti]) : null, state: unseen ? "不可" : present ? "在" : "不在", activity: present && !unseen && ai >= 0 ? text(r[ai]) : "",
     });
   });
+  // 名前のない記録は、同じ対象物に最後に書いた名前（MIKAGE の流れと同じ）。どの記録にもなければ ID
+  const named = new Map<string, string>();
+  for (const o of [...out].sort(byTime)) if (o.name) named.set(o.who, o.name);
+  for (const o of out) o.name ||= named.get(o.who) ?? o.who;
   // 消失: いない記録のうち、直前（不可を除く）が「いる」もの
   const byThing = new Map<string, ObsRow[]>();
   for (const o of out) if (o.state !== "不可") byThing.set(o.thing, [...(byThing.get(o.thing) ?? []), o]);

@@ -87,10 +87,14 @@ describe("AI の結果のフォーム", () => {
     expect(formOfNew(result("t1", { kind: "潜水艦" }), KINDS).kind).toBe("");
   });
   it("一致の継続: AI の位置・大きさで、AI にない値は前の記録のもの。消失にしたら札は送らない", () => {
-    const f = formOfMatch(thing(1), result("t1"));
+    const f = formOfMatch(thing(1), result("t1"), KINDS);
     expect([f.source?.id, f.kind, f.object, f.at, f.length, f.width, f.heading, f.activity, f.note]).toEqual(["R1", "船舶 > 貨物船", "船舶-1", [139.71, 35.31], "90", "20", "45", "停泊", "前の備考"]);
     expect([isTyped(f), bodyOf(f).found]).toEqual([false, "t1"]);
     expect(bodyOf({ ...f, seen: "gone" })).not.toHaveProperty("found");
+  });
+  it("一致の継続の分類: AI の分類が前の記録より細かいか、前の記録が分類にないときは AI の分類（QGIS と同じ）", () => {
+    const kind = (was: string, said: string) => formOfMatch({ ...thing(1), kind: was }, result("t1", { kind: said }), KINDS).kind;
+    expect([kind("船舶", "船舶 > 貨物船"), kind("船舶 > 貨物船", "船舶"), kind("船舶", "潜水艦"), kind("", "船舶"), kind("前の版の分類", "船舶")]).toEqual(["船舶 > 貨物船", "船舶 > 貨物船", "船舶", "船舶", "船舶"]);
   });
   it("分類を選び直したら、その分類に決まった活動にないものだけ外す（QGIS と同じ）", () => {
     const f = { ...formOfNew(result("t1", { activity: "停泊" }), KINDS), kind: "船舶 > 貨物船" };
