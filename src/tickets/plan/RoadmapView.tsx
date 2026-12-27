@@ -9,11 +9,12 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Check, InlineField, Note } from "@/components/app";
 import { cn } from "@/lib/utils";
 import type { Plan, Row } from "../api";
+import { sameUser } from "../model";
 import { plansNow } from "../more/base";
 import { DAY, addDays, dayOf, dayWord, endOfDay, spanWord } from "../more/days";
 import { PriorityDot, WhoDot } from "../more/parts";
 import { PersonPick, StateBadge } from "../parts";
-import { mayWork, nameOf, now as clock, openTicket, optionOf, planOf, projectOf, rows, saveTicket } from "../state";
+import { live, mayWork, nameOf, now as clock, openTicket, optionOf, planOf, projectOf, rows, saveTicket } from "../state";
 import { DAY_PX, GROUP_WORD, type Grip, type GroupBy, type Line, SCALE_WORD, type Scale, arrowsOf, dragged, groupsOf, rangeOf, spanOf, ticksOf } from "./roadmap";
 
 const ROW = 34, GROUP = 28, HEAD = 48, PLANS = 22;
@@ -29,10 +30,11 @@ interface Drag { id: string; grip: Grip; x: number; days: number }
 interface Draw { id: string; from: number; to: number }
 
 export function RoadmapView({ project }: { project: string }) {
-  const all = rows.value;
+  // 終了したプロジェクトのものは、選んだときだけ
+  const all = project ? rows.value : live.value;
   const now = clock.value;
   const px = DAY_PX[scale.value];
-  const inside = (r: Row) => (!project || r.project === project) && (!person.value || r.assignee === person.value) && (withDone.value || r.stateClass !== "DONE");
+  const inside = (r: Row) => (!project || r.project === project) && (!person.value || sameUser(r.assignee, person.value)) && (withDone.value || r.stateClass !== "DONE");
   const own = useMemo(() => all.filter(inside), [all, project, person.value, withDone.value]); // eslint-disable-line react-hooks/exhaustive-deps
   const dated = own.filter((r) => r.start !== null || r.due !== null);
   // 日付のないものを隠しても、日付のあるサブチケットを持つ親は残す（親子の並びのとき）
@@ -47,7 +49,7 @@ export function RoadmapView({ project }: { project: string }) {
   const groups = groupsOf(seen, all, by.value, {
     person: nameOf, project: (id) => projectOf(id)?.name ?? "", plan: (id) => planOf(id)?.name ?? "", kind: (id) => optionOf(id)?.name ?? "",
   }, now);
-  const ownPlans = plansNow().filter((p) => (!project || p.project === project) && p.status !== "DONE" && (p.start !== null || p.end !== null));
+  const ownPlans = plansNow().filter((p) => (project ? p.project === project : !projectOf(p.project)?.archived) && p.status !== "DONE" && (p.start !== null || p.end !== null));
   // ドラッグの間は、出す期間を動かさない（つかんだ帯が逃げないように）
   const box = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(0);

@@ -105,9 +105,12 @@ export function targetOf(r: Row, now: number): Target {
 
 // ---- 権限・進める先 ------------------------------------------------------------------------------------------
 
+/** 同じ人か（窓口と同じで、ユーザー名の大文字・小文字を区別しない）。 */
+export const sameUser = (a: string, b: string): boolean => Boolean(a) && (a === b || a.toUpperCase() === b.toUpperCase());
+
 /** 状態・担当・期限などを変えられるか（窓口と同じ決まり。最後に決めるのは MIKAGE）。 */
 export function canWork(r: Row, p: Project | undefined, user: string): boolean {
-  return Boolean(p && !p.archived && (p.can.work || p.can.manage || (r.assignee && r.assignee === user)));
+  return Boolean(p && !p.archived && (p.can.work || p.can.manage || sameUser(r.assignee, user)));
 }
 
 /** 今の状態から進める状態（「進める順番」の設定。行のない状態からはどこへでも）。今の状態は入れない。 */
@@ -164,8 +167,8 @@ function hasValue(r: Row, field: string, v: string, eye: Eye): boolean {
     case "kind": return r.kind === v;
     case "priority": return r.priority === v;
     case "impact": return r.impact === v;
-    case "assignee": return v === "@me" ? r.assignee === eye.user : v === "@none" ? !r.assignee : r.assignee === v;
-    case "reporter": return v === "@me" ? r.reporter === eye.user : r.reporter === v;
+    case "assignee": return v === "@none" ? !r.assignee : sameUser(r.assignee, v === "@me" ? eye.user : v);
+    case "reporter": return sameUser(r.reporter, v === "@me" ? eye.user : v);
     case "part": return v === "@none" ? !r.part : r.part === v;
     case "label": return v === "@none" ? !r.labels.length : r.labels.includes(v);
     case "sprint": return v === "@none" ? !r.sprint : r.sprint === v;

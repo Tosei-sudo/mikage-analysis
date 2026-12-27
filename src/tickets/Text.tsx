@@ -4,7 +4,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import type { Person } from "./api";
 import { filesIn } from "./files";
-import { foldText, mentionParts } from "./model";
+import { foldText, mentionParts, sameUser } from "./model";
 import { PersonMark, personChoices } from "./parts";
 import * as st from "./state";
 
@@ -21,7 +21,7 @@ export function TicketText({ text, className }: { text: string; className?: stri
   return (
     <div className={cn("text-sm leading-relaxed break-words whitespace-pre-wrap", className)}>
       {mentionParts(text, st.callNames.value).map((p, i) => (p.user
-        ? <span key={i} className={cn("rounded px-0.5 font-semibold text-primary", p.user === st.me() && "bg-accent")} title={p.user}>@{st.nameOf(p.user)}</span>
+        ? <span key={i} className={cn("rounded px-0.5 font-semibold text-primary", sameUser(p.user, st.me()) && "bg-accent")} title={p.user}>@{st.nameOf(p.user)}</span>
         : <span key={i}>{pieces(p.text)}</span>))}
     </div>
   );

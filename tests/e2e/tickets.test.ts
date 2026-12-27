@@ -97,6 +97,32 @@ describe("一覧", () => {
     await row("TKT-000128").waitFor();
   });
 
+  it("検索しているあいだは、完了も出て「状態: すべて」。ほかのプロジェクトにあれば件数を出す", async () => {
+    const box = page.getByRole("searchbox", { name: "チケットの検索" });
+    const state = () => page.getByRole("button", { name: "条件: 状態" });
+    await project("AI 管理");
+    expect(await state().innerText()).toBe("状態: 未完了");
+    await box.fill("画素の列");
+    await page.getByRole("button", { name: "ほかのプロジェクトに 1 件" }).click();
+    await row("TKT-000098").waitFor();
+    expect(await state().innerText()).toBe("状態: すべて");
+    await state().click();
+    await page.getByRole("option", { name: "未完了", exact: true }).click(); // 選び直せば、そのとおりに
+    await page.keyboard.press("Escape");
+    await row("TKT-000098").waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "条件を外して検索" }).click();
+    await row("TKT-000098").waitFor();
+    // かんばんでも
+    await go("かんばん");
+    await project("AI 管理");
+    await page.getByRole("button", { name: "ほかのプロジェクトに 1 件" }).click();
+    await page.locator('.ticketCard[data-ticket="TKT-000098"]').waitFor();
+    await go("一覧");
+    await page.getByRole("button", { name: "検索を消す" }).click();
+    await expect.poll(() => state().innerText()).toBe("状態: 未完了");
+    await row("TKT-000128").waitFor();
+  });
+
   it("行の中で優先度と担当を変える。断られたら元に戻して理由を出す", async () => {
     await page.getByRole("navigation", { name: "チケットの絞り込み" }).getByRole("button", { name: /^すべて/ }).click();
     await row("TKT-000116").getByRole("button", { name: "低" }).click();

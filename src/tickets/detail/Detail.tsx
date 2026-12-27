@@ -163,8 +163,8 @@ function Facts({ w, save }: { w: Whole; save: (set: TicketSet) => void }) {
         <PersonPick value={r.assignee} project={r.project} disabled={!work} onChange={(v) => { if (v !== r.assignee) save({ assignee: v }); }}><button type="button" className={FLAT}><PersonMark user={r.assignee} name /></button></PersonPick>
       </Fact>
       {r.responseDue !== null || r.resolveDue !== null ? <><Fact label="初動"><Response r={r} /></Fact><Fact label="解決"><TargetText row={{ ...r, due: null, respondedAt: r.respondedAt ?? 0 }} /></Fact></> : null}
-      {show("due") ? <Fact label="期限"><DayInput label="期限" end value={r.due} disabled={!work} className="h-7 w-full max-w-36 text-xs" onChange={(v) => save({ due: v })} /></Fact> : null}
-      {show("start") ? <Fact label="開始"><DayInput label="開始" value={r.start} disabled={!work} className="h-7 w-full max-w-36 text-xs" onChange={(v) => save({ start: v })} /></Fact> : null}
+      {show("due") ? <Fact label="期限"><DayInput label="期限" end value={r.due} disabled={!work} className="h-7 w-full max-w-36 text-xs @max-md:px-1.5" onChange={(v) => save({ due: v })} /></Fact> : null}
+      {show("start") ? <Fact label="開始"><DayInput label="開始" value={r.start} disabled={!work} className="h-7 w-full max-w-36 text-xs @max-md:px-1.5" onChange={(v) => save({ start: v })} /></Fact> : null}
       {show("part") ? (
         <Fact label="部品">
           <OptionPick project={r.project} type="PART" label="部品" none="なし" value={r.part} disabled={!work} onChange={(v) => { if (v !== r.part) save({ part: v }); }}><button type="button" className={FLAT}>{st.optionOf(r.part)?.name ?? <span className="text-muted-foreground">なし</span>}</button></OptionPick>

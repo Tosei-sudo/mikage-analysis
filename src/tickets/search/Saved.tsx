@@ -95,7 +95,7 @@ export function SaveSearch() {
   };
   return (
     <Popover open={open} onOpenChange={(v) => { setOpen(v); if (v) { setName(""); setShared(false); setEvery(!project); } }}>
-      <PopoverTrigger asChild><Button variant="ghost" size="sm" disabled={Boolean(saved)} title={saved ? `検索「${saved.name}」として保存済み` : "今の条件・並び・言葉を、名前を付けて保存"}><BookmarkIcon />検索を保存</Button></PopoverTrigger>
+      <PopoverTrigger asChild><Button variant="ghost" size="sm" aria-label="検索を保存" disabled={Boolean(saved)} title={saved ? `検索「${saved.name}」として保存済み` : "今の条件・並び・言葉を、名前を付けて保存"}><BookmarkIcon /><span className="@max-2xl:hidden">検索を保存</span></Button></PopoverTrigger>
       <PopoverContent align="end" className="w-72 p-3">
         <form className="flex flex-col gap-2 text-sm" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <Input autoFocus aria-label="検索の名前" placeholder="検索の名前" value={name} onChange={(e) => setName(e.target.value)} />

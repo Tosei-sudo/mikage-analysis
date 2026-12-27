@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { status } from "../../core/esri.js";
 import type { Priority, Row, TicketSet } from "../api";
 import { FilterChips } from "../list/filters";
-import { subLine, useChildren } from "../list/ListView";
+import { NoRows, subLine, useChildren } from "../list/ListView";
 import * as m from "../model";
 import { OptionBadge, PRIORITY_COLOR, PersonMark, Picker, PriorityMark, TargetText, TicketLink, colorStyle } from "../parts";
 import { SaveSearch } from "../search/Saved";
@@ -36,7 +36,8 @@ function groupsOf(rows: Row[], split: m.Split): Group[] {
   for (const r of rows) {
     // 親で分けるとき、親そのものは段の見出しになる
     if (split === "parent" && parents.has(r.id)) continue;
-    by.set(r[split], [...(by.get(r[split]) ?? []), r]);
+    const k = split === "assignee" ? st.userOf(r.assignee) : r[split];
+    by.set(k, [...(by.get(k) ?? []), r]);
   }
   const rank = (k: string) => (!k ? Number.MAX_SAFE_INTEGER : split === "priority" ? m.PRIORITIES.indexOf(k as Priority) : split === "kind" || split === "part" ? st.optionOf(k)?.order ?? 1e6 : split === "assignee" ? (k === st.me() ? -1 : 0) : 0);
   const word = (k: string) => (split === "assignee" ? st.nameOf(k) : split === "parent" ? st.rowOf(k)?.no ?? k : k);
@@ -108,6 +109,8 @@ export function BoardView() {
   const dragged = useRef(false);
   const root = useRef<HTMLDivElement>(null);
   const subs = useChildren();
+  // 検索して 0 件なら、空の列の代わりに理由を出す
+  const missed = !rows.length && Boolean(st.query.value.trim());
   const of = (g: Group, l: m.Lane): Row[] => cells.get(`${l.key}\t${g.key}`) ?? [];
   const isFull = (l: m.Lane) => l.limit !== null && totals.get(l.key)! >= l.limit;
   const open = rows.filter((r) => r.stateClass !== "DONE").length;
@@ -200,7 +203,7 @@ export function BoardView() {
             );
           })}
         </div>
-        {groups.map((g) => (
+        {missed ? null : groups.map((g) => (
           <div key={g.key} role="group" aria-label={split ? "段" : "列"} className={cn(!split && "flex flex-1 flex-col")}>
             {split ? (
               <div className="sticky left-0 flex w-fit items-center gap-1.5 py-1.5 text-sm font-semibold">
@@ -233,7 +236,7 @@ export function BoardView() {
             )}
           </div>
         ))}
-        {groups.length ? null : <div className="p-10 text-center text-sm text-muted-foreground">条件に合うチケットなし</div>}
+        {groups.length && !missed ? null : <NoRows />}
         </div>
       </div>
       {drag ? createPortal(<Ghost drag={drag} subs={subs.get(drag.row.id)} />, document.body) : null}

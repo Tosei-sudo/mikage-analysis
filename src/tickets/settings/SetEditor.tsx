@@ -87,7 +87,7 @@ export function SetEditor({ project, value, onChange, titleHint }: { project: st
         <FieldRow label="スプリント"><PlanPick size="sm" className="w-full" project={project} type="SPRINT" label="スプリント" value={text(value.sprint)} onChange={(v) => put("sprint", v)} /></FieldRow>
       </div>
       <FieldRow label="ラベル"><Labels value={texts(value.labels)} project={project} onChange={(v) => put("labels", v)} /></FieldRow>
-      {fields.length ? <div className="grid grid-cols-2 gap-x-4"><CustomFields project={project} kind={kind} state="" values={custom} onChange={(part) => { const next = Object.fromEntries(Object.entries({ ...custom, ...part }).filter(([, v]) => v !== null && v !== "" && v !== undefined)); put("custom", Object.keys(next).length ? next : null); }} /></div> : null}
+      {fields.length ? <div className="@container"><div className="grid grid-cols-2 gap-x-4"><CustomFields project={project} kind={kind} state="" values={custom} onChange={(part) => { const next = Object.fromEntries(Object.entries({ ...custom, ...part }).filter(([, v]) => v !== null && v !== "" && v !== undefined)); put("custom", Object.keys(next).length ? next : null); }} /></div></div> : null}
     </div>
   );
 }

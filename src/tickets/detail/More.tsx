@@ -31,7 +31,7 @@ export function DetailFacts({ whole: w }: MoreProps) {
   const save = (set: Parameters<typeof st.saveTicket>[1]) => void st.saveTicket(r.id, set);
   const parent = r.parent ? st.rowOf(r.parent) : undefined;
   const plan = (field: "sprint" | "release", type: "SPRINT" | "RELEASE", label: string) => (isHidden(r.project, field) ? null : (
-    <Fact label={label}>
+    <Fact label={label} long>
       <PlanPick label={label} project={r.project} type={type} value={r[field]} disabled={off} onChange={(v) => { if (v !== r[field]) save({ [field]: v }); }}>
         <button type="button" className={FLAT}>{st.planOf(r[field])?.name ?? <None />}</button>
       </PlanPick>
@@ -42,7 +42,7 @@ export function DetailFacts({ whole: w }: MoreProps) {
       {plan("sprint", "SPRINT", "スプリント")}
       {plan("release", "RELEASE", "リリース")}
       {isHidden(r.project, "estimate") ? null : (
-        <Fact label="作業時間" title="記録した時間の合計と、見積もりの時間">
+        <Fact label="作業時間" long title="記録した時間の合計と、見積もりの時間">
           <span className="flex items-center gap-1.5 tabular-nums">
             <span className={r.estimate !== null && (r.spent ?? 0) > r.estimate ? "font-semibold text-warning" : undefined}>{workNumber(r.spent ?? 0)}</span>
             <span className="text-muted-foreground">/</span>

@@ -99,19 +99,21 @@ const index = computed(() => {
     projects: new Map((h?.projects ?? []).map((p) => [p.id, p])),
     options: new Map((h?.options ?? []).map((o) => [o.id, o])),
     plans: new Map((h?.plans ?? []).map((p) => [p.id, p])),
-    people: new Map((h?.people ?? []).map((p) => [p.user, p.name])),
+    people: new Map((h?.people ?? []).map((p) => [p.user.toUpperCase(), p])),
   };
 });
 export const projectOf = (id: string): Project | undefined => index.value.projects.get(id);
 export const optionOf = (id: string): Option | undefined => index.value.options.get(id);
 export const planOf = (id: string): api.Plan | undefined => index.value.plans.get(id);
 /** 人の名前（利用者の表になければユーザー名）。 */
-export const nameOf = (user: string): string => index.value.people.get(user) || user;
+export const nameOf = (user: string): string => index.value.people.get(user.toUpperCase())?.name || user;
+/** 利用者の表のとおりのユーザー名（大文字・小文字の違いをそろえる）。 */
+export const userOf = (user: string): string => index.value.people.get(user.toUpperCase())?.user ?? user;
 /** @ で知らせるときの名前（ユーザー名と名前）→ ユーザー名。 */
 export const callNames = computed<[string, string][]>(() => people.value.flatMap((p): [string, string][] => [[p.user, p.user], [p.name, p.user]]));
 export const people = computed<Person[]>(() => home.value?.people ?? []);
-export const me = (): string => home.value?.user ?? "";
-export const eye = computed<m.Eye>(() => ({ user: home.value?.user ?? "", now: now.value }));
+export const me = (): string => userOf(home.value?.user ?? "");
+export const eye = computed<m.Eye>(() => ({ user: me(), now: now.value }));
 export const names: m.Names = { state: optionOf, person: nameOf, project: (id) => projectOf(id)?.name ?? "" };
 /** 使っているプロジェクト（並びの順）。 */
 export const projects = computed<Project[]>(() => (home.value?.projects ?? []).filter((p) => !p.archived).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, "ja")));
@@ -134,23 +136,33 @@ export const inProject = computed<Row[]>(() => (project.value ? rows.value.filte
 export const found = signal<{ q: string; hits: ReadonlyMap<string, api.Hit>; extra: Row[] }>({ q: "", hits: new Map(), extra: [] });
 export const finding = signal(false);
 
-function select(f: m.Filter): Row[] {
+/** 検索しているときに、状態の条件を選び直したか（選び直したら、そのとおりに絞る）。 */
+const stateAsked = signal(false);
+/** 検索しているあいだは、状態の条件が標準の「未完了」だけなら、完了も探す。 */
+export const doneToo = computed(() => Boolean(query.value.trim()) && !stateAsked.value && m.sameFilter(filter.value, m.OPEN_ONLY));
+/** 一覧で効いている条件（条件の札にも、これを出す）。 */
+export const filterNow = computed<m.Filter>(() => (doneToo.value ? {} : filter.value));
+
+function select(f: m.Filter, p = project.value): Row[] {
   const words = m.wordsOf(query.value);
   const e = eye.value;
   const hit = found.value.q === query.value.trim() ? found.value : null;
-  const p = project.value;
-  const base = words.length && hit ? [...inProject.value, ...hit.extra.filter((r) => (!p || r.project === p) && !rowMap.value.has(r.id))] : inProject.value;
+  const own = p === project.value ? inProject.value : live.value;
+  const base = words.length && hit ? [...own, ...hit.extra.filter((r) => (p ? r.project === p : !projectOf(r.project)?.archived) && !rowMap.value.has(r.id))] : own;
   return base.filter((r) => m.passes(r, f, e) && (m.matches(r, words) || Boolean(hit?.hits.has(r.id))));
 }
-/** 絞り込んで並べたチケット（一覧・CSV）。検索しているときは完了も含めて探す（状態の条件が「未完了」だけのとき）。 */
-export const shown = computed<Row[]>(() => m.sortRows(select(query.value.trim() && m.sameFilter(filter.value, m.OPEN_ONLY) ? {} : filter.value), sort.value, names));
+/** 絞り込んで並べたチケット（一覧・CSV）。 */
+export const shown = computed<Row[]>(() => m.sortRows(select(filterNow.value), sort.value, names));
 /** かんばんで、状態では絞らないか（状態の条件が「未完了」だけのとき。完了の列にも出すため）。 */
 export const boardAll = computed(() => { const s = filter.value.state; return !s?.length || (s.length === 1 && s[0] === "@open"); });
-/** かんばんに出すチケット。 */
-export const onBoard = computed<Row[]>(() => {
+const boardFilter = computed<m.Filter>(() => {
   const { state: _state, ...rest } = filter.value;
-  return select(boardAll.value ? rest : filter.value);
+  return boardAll.value ? rest : filter.value;
 });
+/** かんばんに出すチケット。 */
+export const onBoard = computed<Row[]>(() => select(boardFilter.value));
+/** 検索に当てはまる、ほかのプロジェクトのチケットの数（今の画面と同じ条件で）。 */
+export const elsewhere = computed(() => (project.value && query.value.trim() ? select(screen.value === "board" ? boardFilter.value : filterNow.value, "").filter((r) => r.project !== project.value).length : 0));
 
 // ---- 確かめる窓 ------------------------------------------------------------------------------------------------
 
@@ -309,6 +321,7 @@ let findTurn = 0;
 /** 検索の言葉を変える。番号・題名はその場で、内容とコメントは少し待って窓口に聞く。 */
 export function setQuery(q: string): void {
   query.value = q;
+  if (!q.trim()) stateAsked.value = false;
   clearTimeout(findTimer);
   const text = q.trim();
   const mine = ++findTurn;
@@ -338,6 +351,7 @@ export const searchNow = (): object => ({ view: screen.peek() === "board" ? "boa
 export function applySearch(body: object, p: string = project.peek()): void {
   const v = body as { view?: string; filter?: unknown; sort?: m.Sort; q?: string };
   batch(() => {
+    stateAsked.value = false;
     filter.value = m.cleanFilter(v.filter);
     if (v.sort && v.sort.key in m.SORT_WORD) sort.value = v.sort;
     setQuery(typeof v.q === "string" ? v.q : "");
@@ -346,9 +360,19 @@ export function applySearch(body: object, p: string = project.peek()): void {
 }
 /** 絞り込みの項目を変える。 */
 export function setFilter(field: string, values: string[]): void {
-  const next = { ...filter.peek(), [field]: values };
+  const next = { ...filterNow.peek(), [field]: values };
   if (!values.length) delete next[field];
-  filter.value = next;
+  batch(() => {
+    if (field === "state") stateAsked.value = Boolean(query.peek().trim());
+    filter.value = next;
+  });
+}
+/** 条件を標準（未完了）に戻す。検索しているときは、完了も探す。 */
+export function resetFilter(): void {
+  batch(() => {
+    stateAsked.value = false;
+    filter.value = m.OPEN_ONLY;
+  });
 }
 
 // ---- 詳細 -----------------------------------------------------------------------------------------------------
