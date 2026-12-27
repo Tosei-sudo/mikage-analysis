@@ -125,6 +125,14 @@ it("プロジェクトの上限を決める", async () => {
   await page.locator(".projectCard", { hasText: "極秘まで" }).waitFor();
 });
 
+it("設定を出しているときにチケットのリンクを開くと、一覧に替わって詳細が出る", async () => {
+  await go("/TKT-000131");
+  await detail().getByRole("heading", { name: "ダッシュボードの地図" }).waitFor();
+  expect(await bar().getByRole("button", { name: "一覧", exact: true }).getAttribute("aria-current")).toBe("page");
+  await expect.poll(() => new URL(page.url()).hash).toBe("#tickets/TKT-000131");
+  await detail().getByRole("button", { name: "詳細を閉じる" }).click();
+});
+
 it("CSV に機密区分と情報の種類の列。ファイルの印は、行の中のいちばん高い区分", async () => {
   await go(`/${AI}/list`);
   await row("TKT-000143").waitFor();

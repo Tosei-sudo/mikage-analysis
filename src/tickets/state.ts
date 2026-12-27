@@ -385,6 +385,11 @@ let wholeTurn = 0;
 
 /** チケットを開く（ID か番号）。 */
 export async function openTicket(id: string): Promise<void> {
+  // 詳細の欄は「設定」にはない: 一覧へ（書きかけの設定があれば、先に聞く）
+  if (screen.peek() === "settings") {
+    await show("list");
+    if (screen.peek() !== "list") return;
+  }
   const known = id.startsWith("TKT-") ? rows.peek().find((r) => r.no === id)?.id ?? id : id;
   if (whole.peek()?.ticket.id !== known) whole.value = null;
   opened.value = known;

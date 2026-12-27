@@ -264,11 +264,11 @@ function CardBody({ row: r, subs }: { row: Row; subs?: { all: number; done: numb
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
         <span className="flex items-center gap-1 tabular-nums">{r.unread ? <span className="size-1.5 rounded-full bg-primary" role="img" aria-label="未読" /> : null}{r.no}</span>
         <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{first}</span>
-        <LevelMark level={markOfRow(r)} />
       </div>
       <div className={cn("my-1 text-sm leading-snug break-words", r.unread ? "font-semibold" : "font-medium")}>{r.title}</div>
       <div className="flex min-h-5 items-end gap-1.5 text-xs">
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+          <LevelMark level={markOfRow(r)} />
           {[...rest, ...r.labels].map((x) => <span key={x} className="rounded bg-muted px-1.5 text-[11px] leading-5">{x}</span>)}
           {m.targetAt(r) !== null || (done && r.closedAt !== null) || (!done && r.responseDue !== null && r.respondedAt === null) ? <TargetText row={r} /> : null}
         </span>
