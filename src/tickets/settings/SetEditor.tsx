@@ -35,6 +35,7 @@ export function valueChoices(project: string, pick: Pick): Choice[] {
 /** 値の言葉（決まりの文に出す）。 */
 export function valueWords(field: string, value: unknown): string {
   const v = text(value) || (value === null || value === undefined ? "" : String(value));
+  if (field === "team") return st.home.value?.teams.find((t) => t.id === v)?.name ?? "（なくなったチーム）";
   const pick = RULE_FIELDS.find((f) => f.field === field)?.pick;
   if (pick === "kind" || pick === "state" || pick === "part") return st.optionOf(v)?.name ?? "（なくなった選択肢）";
   if (pick === "priority") return PRIORITY_WORD[v as Priority] ?? v;

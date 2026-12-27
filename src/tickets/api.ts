@@ -47,6 +47,8 @@ export interface Home {
   feedbackProject: string; attachments: boolean; fileMax: number;
   /** チケットの機密区分・プロジェクトの上限を使えるか（前の版の MIKAGE にはない）。 */
   levels?: boolean; maxLevels?: boolean;
+  /** 汎用通知（自動化の「知らせる」）と、その宛先の「開発者グループ」を使えるか（前の版の MIKAGE にはない）。 */
+  notices?: boolean; noticeGroup?: boolean;
 }
 
 export interface Row {
@@ -109,7 +111,7 @@ export type Saved = { conflict?: undefined; ticket: Row; wrote: string[] } | { c
 
 export interface Notice {
   id: string; ticket: string; no: string; title: string; project: string;
-  kind: "ASSIGN" | "MENTION" | "COMMENT" | "STATE" | "APPROVAL" | "CREATE" | "CHANGE" | "DUE";
+  kind: "ASSIGN" | "MENTION" | "COMMENT" | "STATE" | "APPROVAL" | "CREATE" | "CHANGE" | "DUE" | "RULE";
   by: string; at: number; text: string; unread: boolean;
 }
 

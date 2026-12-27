@@ -406,7 +406,9 @@ export async function reloadTicket(): Promise<void> {
     const w = await call<Whole>(api.ask("ticket", { id }));
     if (mine !== wholeTurn) return;
     const { body: _body, context: _context, ...row } = w.ticket;
-    const unread = row.unread;
+    // 通知は、ウォッチしていないチケットにも届く（新しいチケット・自動化の「知らせる」）
+    const told = notices.peek().some((n) => n.ticket === row.id && n.unread);
+    const unread = row.unread || told;
     batch(() => {
       whole.value = w;
       opened.value = w.ticket.id;
@@ -416,7 +418,7 @@ export async function reloadTicket(): Promise<void> {
     });
     writeHash();
     if (unread) {
-      await call("read", { ticket: w.ticket.id });
+      await call("read", { ticket: w.ticket.id, ...(told ? { told } : {}) });
       await readNotices();
     }
   } catch (e) {

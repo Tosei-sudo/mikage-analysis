@@ -72,6 +72,9 @@ describe("自動化", () => {
     expect(ruleWords(r, name)).toBe("状態が「確認待ち」になったとき、優先度が緊急・高のどれか、かつ担当が空なら: 担当を佐藤に、ラベル「至急」を追加");
     expect(readRule(JSON.parse(JSON.stringify(r)))).toEqual(r);
     expect(ruleWords({ on: "STALE", days: 14, if: [], then: [{ do: "comment", text: "x" }] }, name)).toBe("14 日動きがないとき: コメントを追加");
+    const told: Rule = { on: "CREATE", if: [], then: [{ do: "notify", users: ["sato"], teams: ["第1班"], developers: true }] };
+    expect(ruleWords(told, name)).toBe("作られたとき: 佐藤・第1班・開発者グループに知らせる");
+    expect(readRule(JSON.parse(JSON.stringify(told)))).toEqual(told);
   });
   it("きっかけは 1 つの欄で選ぶ（データの動きは DATA:SHOT の形）。文と保存する形", () => {
     const keys = EVENTS.flatMap((g) => g.list.map(([k]) => k));
@@ -91,6 +94,8 @@ describe("自動化", () => {
     expect(ruleProblem({ on: "CREATE", if: [], then: [] })).toBe("動作を 1 つ以上追加");
     expect(ruleProblem({ on: "CREATE", if: [{ field: "kind", op: "is" }], then: [{ do: "label", value: "a" }] })).toBe("値のない条件あり");
     expect(ruleProblem({ on: "STALE", if: [], then: [{ do: "label", value: "a" }] })).toContain("日数");
+    expect(ruleProblem({ on: "CREATE", if: [], then: [{ do: "notify", users: [], teams: [], developers: false }] })).toBe("中身のない動作あり");
+    expect(ruleProblem({ on: "CREATE", if: [], then: [{ do: "notify", users: [], teams: [], developers: true }] })).toBe("");
   });
 });
 

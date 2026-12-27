@@ -358,7 +358,7 @@ function sampleHome(user: string, now: number): Home {
     settings: [],
     templates: [template("DEV", "開発管理", "不具合・要望・作業を、受付から完了まで", DEV), template("WORK", "業務管理", "依頼・調整・報告を、上長の確認まで", WORK), template("AI", "AI 管理", "モデルの改善・学習・評価・公開", AI),
       template("EMPTY", "空", "状態は「未着手・進行中・完了」だけ", [[["未着手", "gray", "TODO"], ["進行中", "orange", "DOING"], ["完了", "green", "DONE"]], [["作業", "gray"]], []])],
-    feedbackProject: "TP-DEV00001", attachments: true, fileMax: 10 * 1024 * 1024, levels: true, maxLevels: true,
+    feedbackProject: "TP-DEV00001", attachments: true, fileMax: 10 * 1024 * 1024, levels: true, maxLevels: true, notices: true, noticeGroup: true,
   };
 }
 

@@ -178,7 +178,8 @@ export const onOf = (key: string): { on: On; data?: Data } => (key.startsWith("D
 export const byClock = (r: { on: On; data?: Data }): boolean => r.on === "OVERDUE" || r.on === "STALE" || (r.on === "DATA" && r.data !== "TRAINED");
 export type Op = "is" | "not" | "in" | "has" | "empty" | "filled";
 export interface If { field: string; op: Op; value?: unknown }
-export type Then = { do: "set"; field: string; value: unknown } | { do: "label"; value: string } | { do: "comment"; text: string } | { do: "watch"; users: string[] };
+export type Then = { do: "set"; field: string; value: unknown } | { do: "label"; value: string } | { do: "comment"; text: string } | { do: "watch"; users: string[] }
+  | { do: "notify"; users: string[]; teams: string[]; developers: boolean };
 export interface Rule { on: On; data?: Data; state?: string; days?: number; if: If[]; then: Then[] }
 export const newRule = (): Rule => ({ on: "CREATE", if: [], then: [] });
 export function readRule(body: unknown): Rule {
@@ -189,7 +190,8 @@ export function readRule(body: unknown): Rule {
     ...onOf(EVENT.has(key) ? key : "CREATE"), ...(str(b.state) ? { state: str(b.state) } : {}), ...(number(b.days) !== null ? { days: number(b.days)! } : {}),
     if: list(b.if).filter((x) => str(x.field) && str(x.op)).map((x) => ({ field: str(x.field), op: str(x.op) as Op, ...("value" in x ? { value: x.value } : {}) })),
     then: list(b.then).flatMap((x): Then[] => (x.do === "set" && str(x.field) ? [{ do: "set", field: str(x.field), value: x.value ?? null }] : x.do === "label" ? [{ do: "label", value: str(x.value) }]
-      : x.do === "comment" ? [{ do: "comment", text: str(x.text) }] : x.do === "watch" ? [{ do: "watch", users: texts(x.users) }] : [])),
+      : x.do === "comment" ? [{ do: "comment", text: str(x.text) }] : x.do === "watch" ? [{ do: "watch", users: texts(x.users) }]
+        : x.do === "notify" ? [{ do: "notify", users: texts(x.users), teams: texts(x.teams), developers: x.developers === true }] : [])),
   };
 }
 /** 条件・動作に使う項目。type は、値を選ぶ欄の出し方。 */
@@ -225,14 +227,15 @@ export function ruleWords(r: Rule, name: (field: string, value: unknown) => stri
     const v = (Array.isArray(c.value) ? c.value : [c.value]).map((x) => name(c.field, x)).join("・");
     return c.op === "is" ? `${l}が${v}` : c.op === "not" ? `${l}が${v}以外` : c.op === "in" ? `${l}が${v}のどれか` : `${l}に「${v}」を含む`;
   };
-  const act = (t: Then) => (t.do === "set" ? (t.value === "" || t.value === null ? `${label(t.field)}を空に` : `${label(t.field)}を${name(t.field, t.value)}に`) : t.do === "label" ? `ラベル「${t.value}」を追加` : t.do === "comment" ? "コメントを追加" : `${t.users.map((u) => name("assignee", u)).join("・")}をウォッチに追加`);
+  const act = (t: Then) => (t.do === "set" ? (t.value === "" || t.value === null ? `${label(t.field)}を空に` : `${label(t.field)}を${name(t.field, t.value)}に`) : t.do === "label" ? `ラベル「${t.value}」を追加` : t.do === "comment" ? "コメントを追加"
+    : t.do === "notify" ? `${[...t.users.map((u) => name("assignee", u)), ...t.teams.map((i) => name("team", i)), ...(t.developers ? ["開発者グループ"] : [])].join("・") || "（宛先なし）"}に知らせる` : `${t.users.map((u) => name("assignee", u)).join("・")}をウォッチに追加`);
   return `${when}${r.if.length ? `、${r.if.map(word).join("、かつ")}なら` : ""}: ${r.then.length ? r.then.map(act).join("、") : "動作なし"}`;
 }
 export function ruleProblem(r: Rule): string {
   if (r.on === "STALE" && !(r.days! >= 1)) return "動いていない日数を 1 以上に";
   if (r.if.some((c) => needsValue(c.op) && (c.value === undefined || c.value === "" || (Array.isArray(c.value) && !c.value.length)))) return "値のない条件あり";
   if (!r.then.length) return "動作を 1 つ以上追加";
-  if (r.then.some((t) => (t.do === "label" && !t.value.trim()) || (t.do === "comment" && !t.text.trim()) || (t.do === "watch" && !t.users.length))) return "中身のない動作あり";
+  if (r.then.some((t) => (t.do === "label" && !t.value.trim()) || (t.do === "comment" && !t.text.trim()) || (t.do === "watch" && !t.users.length) || (t.do === "notify" && !t.users.length && !t.teams.length && !t.developers))) return "中身のない動作あり";
   return "";
 }
 

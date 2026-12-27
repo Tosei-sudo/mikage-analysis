@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,7 +10,7 @@ import { FieldRow, Note, Notice } from "@/components/app";
 import type { Project, Setting } from "../api";
 import { oneSetting } from "../more/base";
 import { ActDialog, ChipList } from "../more/parts";
-import { personChoices } from "../parts";
+import { personChoices, teamChoices } from "../parts";
 import * as st from "../state";
 import { ClockNotice, checked } from "./Clock";
 import { deleteSetting, saveSetting } from "./draft";
@@ -84,21 +85,33 @@ function RuleDialog({ project, row, from, onClose }: { project: Project; row?: S
             <Line key={i} label={`動作 ${i + 1}`} onRemove={() => put({ then: r.then.filter((_, j) => j !== i) })}>
               <NativeSelect size="sm" aria-label={`動作 ${i + 1}`} value={t.do === "set" ? `set:${t.field}` : t.do} onChange={(e) => {
                 const v = e.target.value;
-                act(i, v.startsWith("set:") ? { do: "set", field: v.slice(4), value: "" } : v === "label" ? { do: "label", value: "" } : v === "comment" ? { do: "comment", text: "" } : { do: "watch", users: [] });
+                act(i, v.startsWith("set:") ? { do: "set", field: v.slice(4), value: "" } : v === "label" ? { do: "label", value: "" } : v === "comment" ? { do: "comment", text: "" } : v === "notify" ? { do: "notify", users: [], teams: [], developers: false } : { do: "watch", users: [] });
               }}>
                 {fields.filter((x) => x.set).map((x) => <NativeSelectOption key={x.field} value={`set:${x.field}`}>{x.label}を変更</NativeSelectOption>)}
                 <NativeSelectOption value="label">ラベルを追加</NativeSelectOption><NativeSelectOption value="comment">コメントを追加</NativeSelectOption><NativeSelectOption value="watch">ウォッチに追加</NativeSelectOption>
+                {st.home.value?.notices || t.do === "notify" ? <NativeSelectOption value="notify">知らせる</NativeSelectOption> : null}
               </NativeSelect>
               {t.do === "set" ? <ValuePick project={project.id} pick={fields.find((x) => x.field === t.field)?.pick ?? "text"} label={`${label(t.field)}の値`} none={["kind", "priority", "state"].includes(t.field) ? "選択" : "空にする"} value={String(t.value ?? "")} onChange={(value) => act(i, { ...t, value })} />
                 : t.do === "label" ? <Input className="h-8 w-44" maxLength={64} aria-label="追加するラベル" value={t.value} onChange={(e) => act(i, { ...t, value: e.target.value })} />
                   : t.do === "comment" ? <Textarea className="min-h-14 text-sm" maxLength={2000} aria-label="追加するコメント" placeholder="@ユーザー名 で知らせる" value={t.text} onChange={(e) => act(i, { ...t, text: e.target.value })} />
                     : <ChipList label="人" values={t.users} choices={personChoices(st.people.value, project.id)} onChange={(users) => act(i, { ...t, users })} />}
+              {t.do === "notify" ? <Told value={t} onChange={(v) => act(i, v)} /> : null}
             </Line>
           ))}
         </Rows>
         <Notice tone={problem ? "warn" : "info"} quiet>{problem || ruleWords(r, words).replace(/custom:F\d+/g, label)}</Notice>
       </div>
     </ActDialog>
+  );
+}
+/** 「知らせる」の宛先のうち、人のほか（チーム・開発者グループ）。通知に出るのは自動化の名前。 */
+function Told({ value, onChange }: { value: Extract<Then, { do: "notify" }>; onChange: (v: Then) => void }) {
+  return (
+    <>
+      <ChipList label="チーム" values={value.teams} choices={teamChoices(st.home.value?.teams ?? [])} onChange={(teams) => onChange({ ...value, teams })} />
+      {st.home.value?.noticeGroup || value.developers ? <label className="flex items-center gap-1.5 text-sm"><Checkbox checked={value.developers} onCheckedChange={(on) => onChange({ ...value, developers: on === true })} />開発者グループ</label> : null}
+      <Note className="basis-full">通知には自動化の名前が出る。チケットを見られない人と、した本人には届かない</Note>
+    </>
   );
 }
 const needs = (op: Op): boolean => op !== "empty" && op !== "filled";

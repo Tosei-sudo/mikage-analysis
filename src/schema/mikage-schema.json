@@ -4962,6 +4962,19 @@
      "type": "TEXT",
      "role": "recorder",
      "length": 255
+    },
+    {
+     "name": "EMAIL",
+     "alias": "メールアドレス",
+     "type": "TEXT",
+     "role": "email",
+     "length": 255
+    },
+    {
+     "name": "NOTICE_READ_AT",
+     "alias": "通知を読んだ日時",
+     "type": "DATE",
+     "role": "noticeReadAt"
     }
    ]
   },
@@ -6881,6 +6894,111 @@
      "alias": "版",
      "type": "LONG",
      "role": "revision"
+    }
+   ]
+  },
+  "TBL_NOTICE": {
+   "title": "通知",
+   "geometry": null,
+   "setting": "notices",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "NOTICE_ID",
+     "alias": "通知ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "EVENT_KEY",
+     "alias": "出来事のキー",
+     "type": "TEXT",
+     "role": "event",
+     "length": 255
+    },
+    {
+     "name": "NOTICE_KIND",
+     "alias": "通知の種類",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 32
+    },
+    {
+     "name": "TARGET_KIND",
+     "alias": "宛先の種類",
+     "type": "TEXT",
+     "role": "targetKind",
+     "length": 16
+    },
+    {
+     "name": "TARGET_ID",
+     "alias": "宛先",
+     "type": "TEXT",
+     "role": "target",
+     "length": 255
+    },
+    {
+     "name": "TITLE",
+     "alias": "題名",
+     "type": "TEXT",
+     "role": "title",
+     "length": 500
+    },
+    {
+     "name": "BODY",
+     "alias": "内容",
+     "type": "TEXT",
+     "role": "body",
+     "length": 2000
+    },
+    {
+     "name": "ITEM_KIND",
+     "alias": "データの種類",
+     "type": "TEXT",
+     "role": "itemKind",
+     "length": 32
+    },
+    {
+     "name": "ITEM_ID",
+     "alias": "データのID",
+     "type": "TEXT",
+     "role": "item",
+     "length": 255
+    },
+    {
+     "name": "SECURITY_LEVEL",
+     "alias": "機密区分",
+     "type": "TEXT",
+     "role": "securityLevel",
+     "length": 64
+    },
+    {
+     "name": "SECURITY_CATEGORY",
+     "alias": "情報の種類",
+     "type": "TEXT",
+     "role": "securityCategory",
+     "length": 255
+    },
+    {
+     "name": "ACTOR_USER",
+     "alias": "した人",
+     "type": "TEXT",
+     "role": "by",
+     "length": 255
+    },
+    {
+     "name": "NOTICED_AT",
+     "alias": "知らせた日時",
+     "type": "DATE",
+     "role": "at"
+    },
+    {
+     "name": "MAILED_AT",
+     "alias": "メールを送った日時",
+     "type": "DATE",
+     "role": "mailedAt"
     }
    ]
   }
