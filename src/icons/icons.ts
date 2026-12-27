@@ -53,8 +53,6 @@ export function cleanIcons(v: unknown): Record<string, IconSpec> {
 /** ふつうの丸（形・絵・画像の指定がない）か。 */
 export const plainIcon = (i?: IconSpec) => !i || (!i.image && !i.glyph && (i.shape ?? "circle") === "circle");
 
-export const sameIcon = (a?: IconSpec, b?: IconSpec) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
-
 // ---- 形 ------------------------------------------------------------------------------------------
 
 /** 形の線（Canvas）。r は丸の半径にそろえた大きさ。 */

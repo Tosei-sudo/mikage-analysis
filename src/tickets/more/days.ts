@@ -1,12 +1,10 @@
 // 日付の計算（チケットの計画・ロードマップ・カレンダー）。日は、選んだ時刻（日本時間か UTC。core/zone.ts）の 0 時のミリ秒で持つ。DOM なし。
 import { partsOf } from "../../core/zone";
-import { DAY, dayStart as dayOf, shortDay as shortDayAt } from "../model";
+import { DAY, shortDay as shortDayAt } from "../model";
 
 /** dayOf: その時点の日の 0 時。endOfDay: 期限に使う、その日の終わり。 */
 export { DAY, HOUR, dayEnd as endOfDay, dayStart as dayOf } from "../model";
 export const addDays = (ms: number, n: number): number => ms + n * DAY;
-/** b の日 − a の日。 */
-export const daysBetween = (a: number, b: number): number => Math.round((dayOf(b) - dayOf(a)) / DAY);
 
 const WEEK = ["日", "月", "火", "水", "木", "金", "土"];
 /** 0 = 日 … 6 = 土。 */

@@ -6,7 +6,7 @@ import { S } from "../core/data.js";
 import { lookAheadDays } from "./chances";
 import { horizonDays } from "./simulate";
 import type { ImagingRequest } from "./model";
-import { QuotaData, quotasOf, windowOf, type HistoryRow, type ShotRow } from "./quota";
+import { QuotaData, quotasOf, windowOf, type HistoryRow } from "./quota";
 import { historyRowOf, requestOf, requestOrder, shotRowOf, teamTree, teamsOf } from "./rows";
 import { sharesOf, teamKey } from "./shares";
 import { exportSystemsOf, type ExportSystem } from "./systems";
@@ -242,4 +242,3 @@ export async function readLedger(store: RequestStore, start: Day, days: number, 
   return { store, requests, history, quotas, notes, at: Date.now() };
 }
 
-export type { ShotRow };

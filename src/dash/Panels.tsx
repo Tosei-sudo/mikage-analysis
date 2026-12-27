@@ -10,7 +10,6 @@ import { cn } from "@/lib/utils";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { Note } from "@/components/app";
 import { cellText } from "../sql/csv";
 import type { Answer } from "../ui/sql/state";
@@ -347,4 +346,3 @@ export function TextBody({ p, a }: { p: Panel; a?: Answer }) {
   return <div className="textPanel flex h-full flex-col gap-1.5 overflow-auto text-sm">{blocks.length ? blocks : <Note>（文字なし）</Note>}</div>;
 }
 
-export type { SqlValue };

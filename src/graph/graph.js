@@ -11,7 +11,6 @@ import { fixNode, heat, lay, pumpLocal, releaseNode, startLayout } from "./layou
 // ---------------------------------------------------------------- 図に出すもの（まとめ方）
 
 export const isGroupId = (id) => id.startsWith("g|");
-export const isKindId = (id) => id.startsWith("k|");
 /** 図に出す点と線（観測記録を対象物にまとめる・多い葉をまとめる・つながりのない点を除く）。 */
 export function computeView() {
   const vis = (id) => { const n = S.nodes.get(id); return n && !S.hiddenKinds.has(n.kind) && !S.hiddenNodes.has(id); };
@@ -233,10 +232,6 @@ export function readColors() {
 }
 /** 種類の色（アイコンで選んだ色、なければまとまりの色）。 */
 export const colorOf = (kind) => kindNow(kind).color || C.series[kindSlot(kind) - 1];
-/** 種類の見本（凡例・一覧の印）。 */
-export function shapeSvg(kind, size = 14) {
-  return iconElement(kindNow(kind), kindColor(kind), size + 2);
-}
 /** 選んだ点などの輪（画像のアイコンは丸で）。 */
 const ringShape = (icon) => (icon.image ? "circle" : icon.shape);
 const ringR = (icon, r) => (icon.image ? r * 1.25 : r);
@@ -742,4 +737,3 @@ export function findPath(from, to) {
   S.dirty = true;
   renderDetail();
 }
-

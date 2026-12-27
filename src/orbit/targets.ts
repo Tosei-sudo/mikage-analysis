@@ -3,8 +3,6 @@
 // DOM なし（単体テストと Worker が読む）。
 import type { LonLat, PlanTarget } from "./access";
 
-/** 1 つずつ計画する地物の上限。 */
-export const MAX_TARGETS = 2000;
 /** 地域の幅に使う外形の点の上限。 */
 export const MAX_POINTS = 256;
 /** 地域に散らす升の点の数（およそ）。 */
@@ -101,13 +99,4 @@ export function targetOf(shapes: readonly Shape[], label: string): PlanTarget | 
   const cells = cellsOf(polygons);
   const outlines = polygons.filter((rings) => rings.length).map((rings) => rings[0].map((p) => [p[0], p[1]] as LonLat));
   return { label, center: [center[0], center[1]], points: unique.map((p) => [p[0], p[1]] as LonLat), cells: cells.length ? cells : null, rings: outlines };
-}
-
-/** 値の優先度の数（数でなければ null）。 */
-export function priorityOf(value: unknown): number | null {
-  if (typeof value === "boolean") return null;
-  if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  if (typeof value !== "string" || !value.trim()) return null;
-  const n = Number(value.trim());
-  return Number.isFinite(n) ? n : null;
 }

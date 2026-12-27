@@ -30,18 +30,3 @@ export function tsvText(columns: string[], rows: SqlValue[][] | unknown[][]): st
   for (const r of rows) lines.push(r.map((v) => tsvCell(cellText(v))).join("\t"));
   return lines.join("\n") + "\n";
 }
-
-/** 結果の列が持つもの: INTEGER・REAL・TEXT（NULL は除いて）。 */
-export function columnType(values: Iterable<unknown>): "INTEGER" | "REAL" | "TEXT" {
-  let kind = "" as "" | "INTEGER" | "REAL";
-  for (const v of values) {
-    if (v === null || v === undefined) continue;
-    if (typeof v === "bigint") {
-      kind = kind || "INTEGER";
-      continue;
-    }
-    if (typeof v !== "number") return "TEXT";
-    kind = !Number.isInteger(v) || kind === "REAL" ? "REAL" : "INTEGER";
-  }
-  return kind || "TEXT";
-}

@@ -57,7 +57,6 @@ export const KINDS = {
   sight: { label: "見通しの対象", group: "bld", shape: "triangle" },
 };
 export const KIND_ORDER = Object.keys(KINDS);
-export const GROUP_OF = Object.fromEntries(GROUPS.map((g) => [g.id, g]));
 
 /**
  * 表ごとの読み方。at: 設定ファイルの項目（[] は配列の要素ごと。値は URL か { url, fields, where }）。fieldsAt: url の横の
@@ -199,4 +198,3 @@ export const ALL_SPECS = (() => {
 export const TABLE_OF = Object.fromEntries(TABLES.map((s) => [s.t, s]));
 /** 表のある種類（ない種類＝対象物は、ID と名前だけで完結する）。 */
 export const KIND_HAS_TABLE = new Set(TABLES.map((s) => s.kind).filter(Boolean));
-

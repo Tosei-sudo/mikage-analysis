@@ -9,12 +9,8 @@ import type { SatelliteSpec } from "./plan";
 import { type Day, dayOfText, dayParts, pyRound } from "./py";
 import type { Placement, Shot } from "./shots";
 
-/** 定点の依頼の前の画像を何日さかのぼって探すか。 */
-export const LOOK_BACK_DAYS = 120;
 /** この差（度）までの入射角は同じとみなす。 */
 export const SAME_INCIDENCE = 3.0;
-/** 一度に聞く出力履歴の行（依頼 ID）・撮像（撮像 ID）の数。 */
-export const IDS_PER_QUERY = 200;
 
 /** 定点の依頼の前の画像の撮り方（その撮像の）。 */
 export interface LastLook {
@@ -117,50 +113,3 @@ export function lookText(c: { lastLook: LastLook | null; shots: readonly Shot[];
 /** 前の撮り方を聞く依頼: 定点・有効・その日に撮る。 */
 export const wanted = (requests: readonly ImagingRequest[], day: Day): ImagingRequest[] =>
   requests.filter((r) => r.category === "定点" && r.status === "有効" && occursOn(r, day));
-
-/** 前の撮り方を求める出力履歴の行。 */
-export interface LookRow {
-  requestId: string;
-  day: string;
-  captured: string;
-  shotId: string;
-  runDate?: number | null;
-}
-
-/** 前の撮り方を求める撮像の行。 */
-export interface LookShot {
-  shotId: string;
-  day: string;
-  satellite: string;
-  mode?: string | null;
-  orbitDir?: string | null;
-  lookSide?: string | null;
-  incidence?: number | null;
-}
-
-/**
- * 依頼 → 前の撮り方: 撮像を名指す撮像済みの行（依頼ごとにいちばん後の日、その日のいちばん後に書いたもの）とその撮像から。
- * 撮像が見つからない依頼はなし。
- */
-export function lastLooksOf(rows: readonly LookRow[], shots: readonly LookShot[]): Map<string, LastLook> {
-  // Python の {s.shot_id: s}: 同じ ID は後のもの
-  const byId = new Map<string, LookShot>();
-  for (const s of shots) if (s.shotId) byId.set(s.shotId, s);
-  const latest = new Map<string, [[string, number], string]>();
-  for (const r of rows) {
-    if (r.captured !== "撮像済み" || !r.shotId || !byId.has(r.shotId)) continue;
-    const key: [string, number] = [r.day, r.runDate || 0];
-    const was = latest.get(r.requestId);
-    if (was === undefined || key[0] > was[0][0] || (key[0] === was[0][0] && key[1] > was[0][1])) latest.set(r.requestId, [key, r.shotId]);
-  }
-  const out = new Map<string, LastLook>();
-  for (const [requestId, [, shotId]] of latest) {
-    const s = byId.get(shotId)!;
-    if (!s.satellite) continue;
-    out.set(requestId, {
-      day: s.day, satellite: s.satellite, mode: s.mode || "", orbitDir: s.orbitDir || "", lookSide: s.lookSide || "",
-      incidence: s.incidence !== null && s.incidence !== undefined && Number.isFinite(s.incidence) ? s.incidence : null,
-    });
-  }
-  return out;
-}

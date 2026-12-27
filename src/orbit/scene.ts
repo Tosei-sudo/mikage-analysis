@@ -1,8 +1,8 @@
 // パスの地上の形（MIKAGE の mikage/core/plan/scene.py の passShapes・subSatellitePoint・groundStateAt を移したもの）。
 // 撮像の機会の地上軌跡・届く範囲の縁・撮るシーン、ある時刻の衛星の真下と横の点。座標は経度・緯度（WGS84 の度）。
 // DOM なし（単体テストと Worker が読む）。
-import { type Opportunity, type PlanTarget, framed, satrecOf } from "./access";
-import { DEG, type Orbit, R, type State, eciToGeodetic, frameOf, groundRange, lonLatOf, norm, pointAt, trackRate } from "./earth";
+import { type Opportunity, type PlanTarget, satrecOf } from "./access";
+import { DEG, type Orbit, R, type State, eciToGeodetic, frameOf, groundRange, lonLatOf, norm, pointAt } from "./earth";
 import type { SatelliteSpec } from "./satellites";
 
 export type LonLat = [number, number];
@@ -65,19 +65,6 @@ export function passShapes(sat: SatelliteSpec, target: PlanTarget, op: Opportuni
   }
   const sight: LonLat[] | null = sat.maxSquint > 0 ? [[target.center[0], target.center[1]], subPoint(st)] : null;
   return { track, reach, scenes, position: subPoint(st), sight };
-}
-
-/** 共有のシーン（cover）の前後の位置: なければ機会のまま。 */
-export function alongOf(op: Opportunity & { scene?: [number, number] | null }, sat: SatelliteSpec): [number, number] {
-  if (!op.scene) return op.along;
-  const rate = trackRate(op.orbitRadius);
-  return framed(((op.scene[0] - op.time) / 1000) * rate, ((op.scene[1] - op.time) / 1000) * rate, sat.length / R, sat.scenesPerPass);
-}
-
-/** ある時刻の衛星の真下（経度・緯度。計算できなければ null）。 */
-export function subSatellitePoint(sat: SatelliteSpec, ms: number, orbit: Orbit | null = orbitOf(sat)): LonLat | null {
-  const st = orbit?.state(ms);
-  return st ? subPoint(st) : null;
 }
 
 export interface GroundState {

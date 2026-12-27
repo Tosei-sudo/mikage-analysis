@@ -205,10 +205,6 @@ export function stopDraw(): void {
   draw = null;
 }
 
-export function drawing(): boolean {
-  return draw !== null;
-}
-
 export function updateFeedMapSize(): void {
   map?.updateSize();
 }

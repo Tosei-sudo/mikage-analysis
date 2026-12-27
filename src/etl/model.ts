@@ -4,8 +4,6 @@
 
 export const FORMAT = "mikage-spatial-etl";
 export const VERSION = 1;
-/** 試し実行で各ソースから読む行の数（MIKAGE が places の tryLimit で返す値が優先）。 */
-export const TRY_LIMIT = 500;
 
 export type Kind =
   | "read" | "filter" | "fields" | "calc" | "xy" | "project" | "buffer" | "centroid" | "dissolve" | "clip" | "dedupe" | "stats"
@@ -510,9 +508,4 @@ export interface TryAnswer {
   failed?: string;
   error?: string;
   problems?: Problem[];
-}
-
-/** 部品の列（試し実行の答えから）。 */
-export function fieldsOfNode(answer: TryAnswer | null, id: string): FieldInfo[] {
-  return answer?.nodes?.[id]?.fields ?? [];
 }

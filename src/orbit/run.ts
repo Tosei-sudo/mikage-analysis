@@ -55,5 +55,3 @@ export function stopPlan(owner: string): void {
   r.worker.terminate();
   r.reject(new PlanCancelled());
 }
-
-export const planRunning = (owner: string): boolean => running.has(owner);

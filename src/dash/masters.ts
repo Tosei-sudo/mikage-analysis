@@ -314,4 +314,3 @@ export function needClassNames(): void {
 
 /** 選択の条件・上の欄の言葉に使う、今の基礎情報。 */
 export const context = () => ({ taxonomy: taxonomy.peek(), satellites: satellites.peek(), orgs: orgs.peek(), areas: areas.peek(), teams: teams.peek(), events: events.peek() });
-export type MasterContext = ReturnType<typeof context>;

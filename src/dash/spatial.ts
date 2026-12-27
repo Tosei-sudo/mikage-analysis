@@ -88,8 +88,3 @@ export function spatialAgg(measure: string, of: string): string {
     default: return `COUNT(r."__at")`;
   }
 }
-
-/** 説明の文（「観測記録のうち面の中のもの」「観測記録のうち 2 km 以内のもの」）。 */
-export function spatialText(s: SpatialSpec): string {
-  return s.how === "near" ? `${s.records} のうち ${s.km} km 以内のもの` : `${s.records} のうち面の中のもの`;
-}

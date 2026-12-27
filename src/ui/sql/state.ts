@@ -570,8 +570,3 @@ export async function runSparql(): Promise<void> {
     progress.value = "";
   }
 }
-
-/** 「最新にする」: 覚えた答えを忘れる（次の実行はサーバーから読み直す）。 */
-export function forgetAnswers(): void {
-  cache.clear();
-}

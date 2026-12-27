@@ -124,8 +124,6 @@ export const KIND_LABEL = Object.fromEntries(PANEL_KINDS) as Record<PanelKind, s
 export const MAPS = new Set<PanelKind>(["map", "map3d"]);
 /** 項目の列ごとに集計する種類（ほかは 1 つの値か、記録の一覧）。 */
 const GROUPED = new Set<PanelKind>(["chart", "table"]);
-/** 1 つの値を見せる種類。 */
-export const ONE_VALUE = new Set<PanelKind>(["number", "gauge"]);
 /** 記録の一覧を見せる種類（データから作ると SELECT *。目標・見通しは記録を日時で足す）。 */
 export const RECORDS = new Set<PanelKind>(["map", "map3d", "list", "details", "goal", "presence", "card", "calendar", "obsTrend", "obsUnusual", "obsChange", "obsParts"]);
 

@@ -15,9 +15,6 @@ export function pyRound(x: number): number {
 /** Python の math.radians（x * (π / 180)、掛ける順も同じ）。 */
 export const radians = (d: number): number => d * (Math.PI / 180);
 
-/** Python の int(x)（0 へ向けて切り捨て）。 */
-export const pyInt = (x: number): number => Math.trunc(x);
-
 /** Python の a // b。 */
 export const floorDiv = (a: number, b: number): number => Math.floor(a / b);
 
@@ -70,22 +67,6 @@ export function minBy<T>(items: Iterable<T>, key: (t: T) => Key): T | undefined 
   for (const t of items) {
     const k = key(t);
     if (first || cmp(k, bestKey) < 0) {
-      best = t;
-      bestKey = k;
-      first = false;
-    }
-  }
-  return best;
-}
-
-/** Python の max(items, key=key)（同じ値は先のもの）。 */
-export function maxBy<T>(items: Iterable<T>, key: (t: T) => Key): T | undefined {
-  let best: T | undefined;
-  let bestKey: Key = null;
-  let first = true;
-  for (const t of items) {
-    const k = key(t);
-    if (first || cmp(k, bestKey) > 0) {
       best = t;
       bestKey = k;
       first = false;

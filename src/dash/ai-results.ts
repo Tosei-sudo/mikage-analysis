@@ -21,7 +21,6 @@ export type Judgement = typeof TP | typeof FP | typeof FN;
 /** 重なったのに 1 対 1 にならなかった理由。 */
 export const DUPLICATE = "重複";
 export const OTHER_CLASS = "クラス違い";
-export const ALL = "（全体）";
 export const NO_CLASS = "（クラスなし）";
 
 type Pt = [number, number];

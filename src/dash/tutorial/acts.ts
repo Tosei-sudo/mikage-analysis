@@ -28,9 +28,6 @@ export function openWindow(): { el: HTMLElement; title: string } | null {
   return el ? { el, title: el.querySelector("[data-slot=dialog-title]")?.textContent?.trim() ?? "" } : null;
 }
 
-/** 欄の値（名前は aria-label）。 */
-export const fieldValue = (label: string, root: ParentNode): string | null => (find(`[aria-label="${label}"]`, root) as HTMLInputElement | HTMLSelectElement | null)?.value ?? null;
-
 export const panelEl = (p: Panel | undefined): HTMLElement | null => (p ? find(`section[data-panel="${p.id}"]`) : null);
 
 // ---- 操作する ----------------------------------------------------------------------------------------

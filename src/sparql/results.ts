@@ -1,7 +1,7 @@
 // SPARQL の答えを、SQL と同じ表（列と行）に。IRI は 接頭辞:名前、数は数、日時は 'YYYY-MM-DD HH:MM:SS'（グラフで日時になる）。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { ntString } from "./rdf";
-import { BASE, KIND_OF_NAME, XSD, compact, localName, recordOf, unLocal } from "./names";
+import { KIND_OF_NAME, XSD, compact, localName, recordOf, unLocal } from "./names";
 import type { Form, Token } from "./query";
 import type { Plain, Solutions, Triples } from "./terms";
 
@@ -114,5 +114,3 @@ export function turtle(triples: Plain[][]): string {
   const head = [...used].map(([p, ns]) => `@prefix ${p}: <${ns}> .`);
   return [...head, "", ...body].join("\n") + "\n";
 }
-
-export const isMikage = (iri: string) => iri.startsWith(BASE);
