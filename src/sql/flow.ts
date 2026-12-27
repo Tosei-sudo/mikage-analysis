@@ -265,6 +265,23 @@ function toolsOf(c: Ctx, n: FlowNode): Tools {
   };
 }
 
+/** 「位置で結合」の SELECT。 */
+function nearSql(c: Ctx, n: NodeOf<"near">, t: Tools): string {
+  const [a, b] = [t.from("left"), t.from("right")];
+  const km = Number(n.km);
+  t.placed("left", "左");
+  t.placed("right", "右");
+  if (n.relation !== "intersects" && !(km > 0)) t.fail("距離（km）は 0 より大きい数で入力");
+  const extra = t.extra();
+  const far = `,\n       ROUND(ST_DISTANCE_KM(a.SHAPE, b.SHAPE), 1) AS ${q(fresh([...inCols(c, n.id, "left"), ...t.picked().map((p) => col(p.as))], DISTANCE))}`;
+  const how = n.type === "left" ? "LEFT JOIN" : "JOIN";
+  if (n.relation === "intersects") return `SELECT a.*${extra}\nFROM ${a} AS a\n${how} ${b} AS b ON ST_INTERSECTS(a.SHAPE, b.SHAPE)`;
+  if (n.relation === "near") return `SELECT a.*${extra}${far}\nFROM ${a} AS a\n${how} ${b} AS b ON ST_NEAR(a.SHAPE, b.SHAPE, ${km})`;
+  const id = inCols(c, n.id, "right").find((x) => x.role === "id" || x.oid);
+  if (!id) return t.fail("右の表に ID の列がない（「列を選ぶ」で ID を残す）");
+  return `SELECT a.*${extra}${far}\nFROM ${a} AS a\n${how} ${b} AS b ON b.${q(id.name)} = (\n  SELECT x.${q(id.name)}\n  FROM ${b} AS x\n  WHERE ST_NEAR(a.SHAPE, x.SHAPE, ${km})\n  ORDER BY ST_DISTANCE_KM(a.SHAPE, x.SHAPE), x.${q(id.name)}\n  LIMIT 1)`;
+}
+
 /** 部品の SELECT。 */
 function bodyOf(c: Ctx, n: FlowNode): string {
   const t = toolsOf(c, n);
@@ -346,21 +363,7 @@ function bodyOf(c: Ctx, n: FlowNode): string {
         return `SELECT ${all.map((x) => (has(own, x.name) ? q(find(own, x.name)!.name) : `NULL AS ${q(x.name)}`)).join(", ")}\nFROM ${refOf(c, id)}`;
       }).join("\nUNION ALL\n");
     }
-    case "near": {
-      const [a, b] = [ref("left"), ref("right")];
-      const km = Number(n.km);
-      placed("left", "左");
-      placed("right", "右");
-      if (n.relation !== "intersects" && !(km > 0)) fail("距離（km）は 0 より大きい数で入力");
-      const extra = extraOf();
-      const far = `,\n       ROUND(ST_DISTANCE_KM(a.SHAPE, b.SHAPE), 1) AS ${q(fresh([...inCols(c, n.id, "left"), ...t.picked().map((p) => col(p.as))], DISTANCE))}`;
-      const how = n.type === "left" ? "LEFT JOIN" : "JOIN";
-      if (n.relation === "intersects") return `SELECT a.*${extra}\nFROM ${a} AS a\n${how} ${b} AS b ON ST_INTERSECTS(a.SHAPE, b.SHAPE)`;
-      if (n.relation === "near") return `SELECT a.*${extra}${far}\nFROM ${a} AS a\n${how} ${b} AS b ON ST_NEAR(a.SHAPE, b.SHAPE, ${km})`;
-      const id = inCols(c, n.id, "right").find((x) => x.role === "id" || x.oid);
-      if (!id) return fail("右の表に ID の列がない（「列を選ぶ」で ID を残す）");
-      return `SELECT a.*${extra}${far}\nFROM ${a} AS a\n${how} ${b} AS b ON b.${q(id.name)} = (\n  SELECT x.${q(id.name)}\n  FROM ${b} AS x\n  WHERE ST_NEAR(a.SHAPE, x.SHAPE, ${km})\n  ORDER BY ST_DISTANCE_KM(a.SHAPE, x.SHAPE), x.${q(id.name)}\n  LIMIT 1)`;
-    }
+    case "near": return nearSql(c, n, t);
   }
 }
 const withRight = (list: { name: string; as: string }[]) => (list.length ? `, ${list.map((p) => `b.${q(p.name)}${p.as === p.name ? "" : ` AS ${q(p.as)}`}`).join(", ")}` : "");

@@ -100,7 +100,7 @@
   "src/sql/condition.ts#call": 43,
   "src/sql/condition.ts#treeSql": 36,
   "src/sql/esri-read.ts#readEsri": 50,
-  "src/sql/flow.ts#bodyOf": 47,
+  "src/sql/flow.ts#bodyOf": 42,
   "src/sql/plan.ts#forEach(…)": 41,
   "src/sql/plan.ts#predicate": 49,
   "src/sql/plan.ts#prepareReads": 52,
