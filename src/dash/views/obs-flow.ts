@@ -263,6 +263,3 @@ export function markOf(r: FlowRecord, span: number, size: number, turned: boolea
   const round = (v: number) => Math.round(v * 100) / 100;
   return { cx: c, cy: c, front: [round(c + dx), round(c + dy)], rear: [round(c - dx), round(c - dy)], width: r.width !== null && r.width > 0 ? round(r.width * per) : null };
 }
-
-/** 距離の言葉（MIKAGE の流れの移動: 1 km 以上は km で小数 1 桁）。 */
-export const distanceText = (m: number): string => (m >= 1000 ? `${(Math.round(m / 100) / 10).toFixed(1)} km` : `${Math.round(m)} m`);

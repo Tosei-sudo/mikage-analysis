@@ -2,7 +2,7 @@
 // ないように）。ワーカーとの間はクラスを渡せないので、年間撮像上限は中身のまま受けて QuotaData に戻し、障害情報は行のまま受けて
 // 衛星に付け直す（src/orbit/plan-job.ts と同じ）。答えは画面に出す形（limit-sim.ts）にして返す。DOM なし。
 import { DEFAULT_KINDS, satelliteKindsOf, setKinds } from "../orbit/kinds";
-import { DEFAULT_OUTAGE_FIELDS, type Outage, attach, outageOf } from "../orbit/outages";
+import { DEFAULT_OUTAGE_FIELDS, type Outage, attach, outageOf, setOutageDisplay } from "../orbit/outages";
 import type { CloudSeries } from "../orbit/weather";
 import { simulateRun } from "../request/limits";
 import type { ImagingRequest } from "../request/model";
@@ -30,6 +30,8 @@ export interface LimitJob {
   forecasts: Map<string, CloudSeries>;
   lookAhead: number;
   now: number;
+  /** 理由の日時を UTC で書く（MIKAGE の「時刻の表示」。ワーカーは画面の設定を読めないので渡す）。 */
+  utc: boolean;
   start: Day;
   days: number;
   /** 上限シミュレーション（設定の値と試す上限）か、撮れそうにない依頼（設定の値で、依頼ごとの見込み）。 */
@@ -46,6 +48,7 @@ export const bareSats = (sats: readonly SatelliteSpec[]): SatelliteSpec[] => sat
 /** 1 回分を計算する（ワーカーの中で。ワーカーのない所ではその場で）。 */
 export function limitJob(job: LimitJob): LimitAnswer {
   setKinds(job.kindsValue ? satelliteKindsOf(job.kindsValue) : DEFAULT_KINDS);
+  setOutageDisplay(job.utc);
   const quotas = job.quotas ? Object.assign(new QuotaData(), job.quotas) : null;
   const outages = job.outageRows.map((r) => outageOf(r, DEFAULT_OUTAGE_FIELDS)).filter((o): o is Outage => o !== null);
   const sats = outages.length ? attach(job.sats, outages, (s) => systemOfSatellite(s, job.systems)?.system ?? "") : job.sats;

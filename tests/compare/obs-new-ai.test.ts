@@ -2,8 +2,7 @@
 // ai.py・form.py、core/ai/review.py）と比べる: 出どころの言葉と説明・上の行の言葉・要確認の順・フォームに入る値・選べる確信度。
 // 照合は乱数で作り、ページが読む形は MIKAGE の窓口（core/dash_inputs/obs_ai.py の look）に作らせる。
 // 比べないもの（どちらも今の動き）:
-// - 一致した対象物のフォームの種別: MIKAGE は AI の言う分類がより細かいとき（または対象物が未分類のとき）AI の分類を入れる。ページは前の記録の分類のまま
-// - 10 km 以上の距離は、MIKAGE は「12 km」、ページは「12.0 km」。確信度がちょうど 0.125 のような中間の値は丸めの向きが違う
+// - 確信度がちょうど 0.125 のような中間の値は、丸めの向きが違う
 // - 上の行: 下限で除いた結果しかないとき・一部の取得に失敗したときの言葉はページと MIKAGE で違う
 import { beforeAll, describe, expect, it } from "vitest";
 import {
@@ -29,7 +28,7 @@ function caseOf(seed: number) {
   }));
   const ids = things.map((t) => t.id);
   const results = Array.from({ length: r.int(0, 9) }, (_, i) => {
-    const options = r.some(ids, 3).map((object) => ({ object, distance: r.next() * r.pick([20, 900, 9_900]), reasons: r.some(["同じ分類", "長さ ±4%", "分類不明"]), rule: r.pick([null, "", "港の決まり"]) }));
+    const options = r.some(ids, 3).map((object) => ({ object, distance: r.next() * r.pick([20, 900, 9_900, 40_000]), reasons: r.some(["同じ分類", "長さ ±4%", "分類不明"]), rule: r.pick([null, "", "港の決まり"]) }));
     return {
       cls: r.pick(["ship", "車両", ""]), kind: r.pick([...KINDS, "分類にない"]), score: r.chance(0.15) ? null : r.next(), model: r.pick(["", "yolo"]), name: r.pick(["", `結果 ${i}`]), activity: r.pick(["", "航行"]),
       note: r.pick(["", "AI の備考"]), confidence: r.pick(["", "確実"]), lon: 139 + r.next(), lat: 35 + r.next(), length: size(r, 300), width: size(r, 40), heading: size(r, 360),
@@ -88,7 +87,7 @@ describe.skipIf(!mikageDir())("観測記録の作成の AI の結果（MIKAGE �
   });
 
   it("フォームに入る値: 新規と、一致した対象物の継続", () => {
-    let fresh = 0, again = 0;
+    let fresh = 0, again = 0, finer = 0;
     cases.forEach((c, i) => {
       const ai = aiOf(py.cases[i].read), want = py.cases[i];
       expect(ai.fresh.map((x) => x.tag).sort(), String(i)).toEqual(Object.keys(want.new).sort());
@@ -100,14 +99,15 @@ describe.skipIf(!mikageDir())("観測記録の作成の AI の結果（MIKAGE �
       expect([...ai.matched.keys()].sort(), String(i)).toEqual(Object.keys(want.again).sort());
       expect(Object.keys(foundFor(ai, c.things.map((t) => t.id))).length, String(i)).toBe(c.why ? 0 : ai.matched.size);
       for (const [thing, x] of ai.matched) {
-        const t = c.things.find((y) => y.id === thing)!, f = formOfMatch(recOf(t), x), w = want.again[thing];
-        expect([said(f), f.kind], `${i} ${thing}`).toEqual([said({ ...w, object: t.name }), t.kind]);
+        const t = c.things.find((y) => y.id === thing)!, f = formOfMatch(recOf(t), x, KINDS), w = want.again[thing];
+        expect([said(f), f.kind], `${i} ${thing}`).toEqual([said(w), w.kind]);
         expect(w.object).toBe(t.name);
-        if (!KINDS.includes(x.kind) || x.kind === t.kind) expect(w.kind, `${i} ${thing}`).toBe(f.kind);
+        if (w.kind !== t.kind) finer++;
         again++;
       }
     });
     expect(Math.min(fresh, again)).toBeGreaterThan(300);
+    expect(finer).toBeGreaterThan(50);
   });
 
   it("確信度の書き方・選べる値・一度に扱う数", () => {

@@ -1,7 +1,8 @@
 // 入力「観測記録の作成」に混ぜる AI の結果の決まり（2026-12-25 tsudo「AI検出の連携はどうなつて？？」、カード「QGIS と同じ所までつなぐ」）:
 // 窓口 obs_new/ai の答えの形・出どころの言葉・要確認の順・画像の印・フォームの値。DOM なし（単体テストが読む）。
 // 記録との照合（一致・候補・新規・点検で継続）を決めるのも書くのも MIKAGE（mikage/core/dash_inputs/obs_ai.py。QGIS の観測記録と同じ決まり）。
-import { titleOf } from "../../obs/title";
+import { kmText } from "../../obs/distance";
+import { pathOf, titleOf } from "../../obs/title";
 import type { Board, Mark, Place } from "../recording";
 import { type Around, type Candidate, type Carried, type Form, type Rec, blank, formOf, numText, openedWith } from "./obs-new";
 
@@ -131,7 +132,7 @@ export function aiOf(read: AiRead): Ai {
 }
 
 export const scoreText = (score: number | null): string => (score === null ? "" : score.toFixed(2));
-const metres = (m: number | undefined): string => (m === undefined ? "" : m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`);
+const metres = (m: number | undefined): string => (m === undefined ? "" : kmText(m));
 const optionOf = (r: AiResult, thing: string): AiOption | undefined => r.options?.find((o) => o.object === thing);
 
 /** 前後の画像の対象物の「出どころ」（AI の結果がない画像・対象の外の大分類なら null）。 */
@@ -213,12 +214,21 @@ export function formOfNew(r: AiResult, kinds: string[]): Form {
   }, r.tag);
 }
 
+/** 分類が、その分類と同じか下にあるか。 */
+const atOrBelow = (kind: string, top: string): boolean => {
+  const mine = pathOf(kind);
+  return pathOf(top).every((n, i) => mine[i] === n);
+};
+
+/** 一致した対象物の継続の分類: AI の言う分類が前の記録と同じか細かいとき、前の記録の分類が分類体系にないときは AI の分類。ほかは前の記録のまま。 */
+const matchedKind = (was: string, said: string, kinds: string[]): string => (isKind(kinds, said) && (atOrBelow(said, was) || !isKind(kinds, was)) ? said : was);
+
 /** 一致した対象物の継続のフォーム（AI の位置・大きさで。活動・備考は、AI になければ前の記録のもの）。 */
-export function formOfMatch(c: Rec, r: AiResult): Form {
+export function formOfMatch(c: Rec, r: AiResult, kinds: string[]): Form {
   const f = formOf(c, "source");
   return openedWith({
-    ...f, at: [r.lon, r.lat], length: numText(r.length) || f.length, width: numText(r.width) || f.width, heading: numText(r.heading) || f.heading,
-    activity: r.activity || f.activity, note: r.note || f.note,
+    ...f, kind: matchedKind(c.kind, r.kind, kinds), at: [r.lon, r.lat], length: numText(r.length) || f.length, width: numText(r.width) || f.width,
+    heading: numText(r.heading) || f.heading, activity: r.activity || f.activity, note: r.note || f.note,
   }, r.tag);
 }
 

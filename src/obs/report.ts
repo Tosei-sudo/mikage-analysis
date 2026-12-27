@@ -6,6 +6,7 @@
 // DOM なし（単体テストが読む）。
 import { inkOn, shown, type Marking } from "../core/classification";
 import { dayText, valueText } from "../core/zone";
+import { kmText } from "./distance";
 
 /** 1 件の観測記録（MIKAGE の Observation のうち、報告書が読むもの。時刻はミリ秒）。 */
 export interface Obs {
@@ -145,14 +146,6 @@ export function getDistance(a: [number, number], b: [number, number]): number {
   const dLon = ((b[0] - a[0]) * RAD) / 2;
   const h = Math.sin(dLat) ** 2 + Math.sin(dLon) ** 2 * Math.cos(lat1) * Math.cos(lat2);
   return 2 * RADIUS * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
-}
-
-export const jsRound = (x: number) => Math.floor(x + 0.5);
-
-/** 「850 m」「1.2 km」「12 km」。 */
-export function kmText(m: number): string {
-  if (m >= 1000) return `${(m / 1000).toFixed(m >= 10000 ? 0 : 1)} km`;
-  return `${jsRound(m)} m`;
 }
 
 /** 日時「YYYY-MM-DD HH:MM」（なしは ""）。 */

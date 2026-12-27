@@ -177,6 +177,25 @@ describe("上限シミュレーション", () => {
   });
 });
 
+describe("設定ファイルの読み直し", () => {
+  it("MIKAGE につなぎ直して設定ファイルが変わったら、新しい設定のシステムの表に。前の試算は消す", async () => {
+    const systems = () => page.locator(".limitSystems tbody tr").evaluateAll((trs) => trs.map((tr) => tr.getAttribute("data-system")));
+    const reread = (one: boolean) => page.evaluate((only) => {
+      const s = (window as unknown as { __analysis: { S: { cfg: { raw: { requestExports: unknown[] } } } }; before?: unknown[] }).__analysis.S;
+      const w = window as unknown as { before?: unknown[] };
+      w.before ??= s.cfg.raw.requestExports;
+      s.cfg = { ...s.cfg, raw: { ...s.cfg.raw, requestExports: only ? w.before.slice(0, 1) : w.before } };
+      window.dispatchEvent(new CustomEvent("mikage:config"));
+    }, one);
+    expect(await page.locator(".limitSimStatus").count()).toBe(1);
+    await reread(true);
+    await expect.poll(systems).toEqual(["MOCK-OPT"]);
+    expect(await page.locator(".limitSimStatus").count()).toBe(0);
+    await reread(false);
+    await expect.poll(systems).toEqual(["MOCK-OPT", "MOCK-SAR"]);
+  });
+});
+
 describe("撮れそうにない依頼", () => {
   it("期間内1回の依頼ごとの見込み（期限切れが先頭）", async () => {
     await page.click("#dashAddPanel");

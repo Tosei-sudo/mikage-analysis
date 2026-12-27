@@ -2,7 +2,9 @@
 // 衛星（衛星カタログ・撮像モード・衛星名の対応表・障害情報: src/orbit/load.ts。障害情報のシステムは requestExports の割り当てで）、
 // 雲量の予報（その日の依頼の場所）。部品どうしで使い回す（同じ台帳で、年間撮像上限を読んだ日の範囲に入る間）。
 // ページのメモリにだけ持つ（閉じれば消える）。MIKAGE の ui/limit_sim_dialog.py の _load と同じもの。
+import { signal } from "@preact/signals-react";
 import { limit } from "../core/limit";
+import { zoneName } from "../core/zone";
 import { configRaw, loadSatellites } from "../orbit/load";
 import { type CloudForecastConfig, type CloudSeries, DEFAULT_CLOUD_FORECAST, cloudForecastOf, fetchClouds, isLocal } from "../orbit/weather";
 import type { SatelliteSpec } from "../request/plan";
@@ -49,6 +51,16 @@ const capNow = () => limit.peek()?.key ?? "";
 const covers = (d: PlanData | null, store: number, run: Day[]) =>
   d !== null && d.ledger.store.index === store && d.cap === capNow() && d.first <= run[0] && run[run.length - 1] <= d.last;
 
+/** 設定ファイルを読み直した回数。部品は、変わったら作り直す（台帳・システム・上限の表も、読み直した設定ファイルのもので）。 */
+export const configTurn = signal(0);
+// 設定ファイルを読み直したら、前の設定ファイルで読んだものを使わない
+if (typeof window !== "undefined") window.addEventListener("mikage:config", () => {
+  kept = null;
+  reading = null;
+  forecastKept = null;
+  configTurn.value++;
+});
+
 /** 衛星（障害情報のシステムは MIKAGE と同じく requestExports の割り当てで: route.system_names）。 */
 type Sats = Pick<PlanData, "sats" | "satNotes" | "outageRows" | "kindsValue" | "cloudConfig" | "cap">;
 
@@ -66,6 +78,7 @@ export async function planData(store: RequestStore, start: Day, days: number, re
   const key = `${store.index}\n${run[0]}\n${run[run.length - 1]}\n${capNow()}`;
   if (!reload && reading?.key === key) return reading.promise;
   const sats: Promise<Sats> = !reload && kept?.cap === capNow() ? Promise.resolve(kept) : satellites(reload);
+  const turn = configTurn.peek();
   const promise = (async (): Promise<PlanData> => {
     const [ledger, s] = await Promise.all([readLedger(store, start, days, cancelled), sats]);
     return {
@@ -75,9 +88,12 @@ export async function planData(store: RequestStore, start: Day, days: number, re
   })();
   reading = { key, promise };
   try {
-    kept = await promise;
-    forecastKept = null;
-    return kept;
+    const data = await promise;
+    if (turn === configTurn.peek()) {
+      kept = data;
+      forecastKept = null;
+    }
+    return data;
   } finally {
     if (reading?.promise === promise) reading = null;
   }
@@ -155,15 +171,8 @@ export async function planRun(owner: string, data: PlanData, start: Day, days: n
   const { requests, history, quotas } = data.ledger;
   const answer = await runLimitJob(owner, {
     requests, history, quotas, sats: bareSats(data.sats), outageRows: data.outageRows, kindsValue: data.kindsValue, systems: [...systems],
-    forecasts, lookAhead: data.ledger.store.lookAhead, now: Date.now(), start, days, want,
+    forecasts, lookAhead: data.ledger.store.lookAhead, now: Date.now(), utc: zoneName.peek() === "utc", start, days, want,
   });
   if (o.cancelled()) throw new Stopped();
   return { answer, notes };
-}
-
-/** 読んだものを忘れる（設定ファイルを読み直したとき）。 */
-export function forgetPlanData(): void {
-  kept = null;
-  reading = null;
-  forecastKept = null;
 }

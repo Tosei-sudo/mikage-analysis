@@ -3,7 +3,6 @@
   "src/b3d/patches.ts#shapeParts": 31,
   "src/b3d/shape.ts#volumeFaces": 31,
   "src/core/esri.ts#request": 32,
-  "src/core/sources.ts#sourcesOf": 33,
   "src/dash/AmidaPanel.tsx#Board": 34,
   "src/dash/CrossPanel.tsx#map(…)": 32,
   "src/dash/DashView.tsx#List": 37,

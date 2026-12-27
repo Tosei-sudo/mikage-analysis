@@ -17,7 +17,7 @@ import * as st from "../state";
 import type { ViewProps } from "../ViewPanels";
 import { type RequestOutlook, HARD_HINT, MOST_DAYS, horizonFor, outlookText, tomorrow } from "../limit-sim";
 import { stopLimitJob } from "../limit-run";
-import { planData, planRun } from "../plan-data";
+import { configTurn, planData, planRun } from "../plan-data";
 
 /** 見込みの色（期限切れは赤、未定は橙、採用は緑）。 */
 const TONE: Record<RequestOutlook["outlook"], string> = {
@@ -26,7 +26,10 @@ const TONE: Record<RequestOutlook["outlook"], string> = {
   採用: "border-success/40 bg-success/10 text-success",
 };
 
-export function HardRequestsView({ p, column, scope, wall }: ViewProps) {
+/** 設定ファイルを読み直したら、はじめから作り直す。 */
+export const HardRequestsView = (props: ViewProps) => <HardRequests key={configTurn.value} {...props} />;
+
+function HardRequests({ p, column, scope, wall }: ViewProps) {
   const stores = useMemo(() => requestStores(), []);
   const { systems } = useMemo(() => exportSystems(), []);
   const [store, setStore] = useState(stores[0]?.index ?? 0);

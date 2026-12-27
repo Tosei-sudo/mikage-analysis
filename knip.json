@@ -4,12 +4,6 @@
   "ignoreIssues": {
     "src/components/ui/**": [
       "exports"
-    ],
-    "src/dash/plan-data.ts": [
-      "exports"
-    ],
-    "src/orbit/outages.ts": [
-      "exports"
     ]
   }
 }

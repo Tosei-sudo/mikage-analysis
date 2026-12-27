@@ -44,9 +44,9 @@ export function systemRows(systems: readonly ExportSystem[]): SystemRow[] {
   });
 }
 
-/** 入れた上限: 0 以上の整数（小数は切り捨て）、空欄や数でないものは上限なし（null）。 */
+/** 入れた上限: 0 以上の整数（小数は切り捨て。全角の数字も）、空欄や数でないものは上限なし（null）。 */
 export function limitOf(text: string): number | null {
-  const t = text.trim();
+  const t = text.trim().replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
   if (!t) return null;
   const n = Number(t);
   if (!Number.isFinite(n)) return null;

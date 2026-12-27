@@ -186,7 +186,7 @@ export function shareChanges(q: QuotaRow, draft: Record<string, string>): { chan
     if (n !== t.share) changes[t.team] = n;
   }
   const cap = capacityOf(q);
-  if (!problem && total > cap) problem = `配分の合計 ${total} 枚が配分できる ${cap} 枚（上限 ${q.limit} 枚・当初 ${q.initial} 枚）を超える`;
+  if (!problem && total > cap) problem = `配分の合計 ${total} 枚が配分できる ${cap} 枚（上限 ${q.limit} 枚${q.initial ? `・当初 ${q.initial} 枚` : ""}）を超える`;
   return { changes, total, problem };
 }
 

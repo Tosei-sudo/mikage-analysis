@@ -11,8 +11,6 @@ interface Plan { problem?: string; after?: Record<string, number | null>; left?:
 
 const TEAMS = [["全体", 0, true], ["第1班", 1, true], ["第3班", 2, true], ["第2班", 1, true], ["旧班", 1, false]].map(([name, depth, active]) => ({ name, depth, active }));
 const cases = Array.from({ length: 300 }, (_, i) => quotaCaseOf(20_000 + i)).filter((c) => c.quotas !== null).map((c) => ({ start: c.start, quotas: c.quotas, teams: TEAMS }));
-/** 今ある言葉の違い: 当初の消費が 0 のとき、MIKAGE は「・当初 0 枚」を言わない。 */
-const mikageWord = (problem: string) => problem.replace("・当初 0 枚", "");
 /** 当初の消費が上限を超える年は、MIKAGE は配分できる枚数を負の数で言い、合計 0 でも断る（ページは 0 枚と言い、合計 0 は送れる）。ここは比べない。 */
 const spentPast = (q: QuotaRow) => q.initial > q.limit!;
 const ask = <T>(input: unknown[]) => runPython<T[]>("quota_py.py", input)!;
@@ -79,7 +77,7 @@ describe.skipIf(!mikageDir())("年間撮像上限の配分（MIKAGE と同じ答
     const seen = { ok: 0, over: 0, wrong: 0 };
     tries.forEach(({ q, draft }, n) => {
       const { changes, problem } = shareChanges(q, draft), py = got[n], at = `${n} ${q.label} ${JSON.stringify(draft)}`;
-      if (problem) expect(mikageWord(problem), at).toBe(py.problem);
+      if (problem) expect(problem, at).toBe(py.problem);
       else expect(changes, at).toEqual(py.after);
       seen[!problem ? "ok" : problem.startsWith("配分の合計") ? "over" : "wrong"]++;
     });

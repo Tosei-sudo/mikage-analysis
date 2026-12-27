@@ -1,7 +1,6 @@
 // 表示の部品「上限シミュレーション」の表と言葉（src/dash/limit-sim.ts）を MIKAGE の画面（mikage/ui/limit_sim_dialog.py）と比べる:
 // 設定の値の表・入れた上限の読み方・合計（差と、悪くなった色）・日ごと・期限切れ・状態の行・列の題・説明。場面は乱数で作る。
 // 割り当ての計算そのものは tests/compare/request-simulate.test.ts、軌道は request-orbit.test.ts。「撮れそうにない依頼」は MIKAGE にない。
-// 比べないもの: 全角の数字（MIKAGE は「５」を 5 と読む。ページは数でないとみなして上限なし）。
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   DAY_COLUMNS, DEFAULT_DAYS, EXPIRED_COLUMNS, HINT, MOST_DAYS, SYSTEM_COLUMNS, changesOf, dayRows, doneText, expiredRows, rowsChanged, summaryRows, systemRows,
@@ -20,7 +19,7 @@ interface PyCase {
 }
 interface Py { hint: string; days: number; range: [number, number]; columns: string[][]; cases: PyCase[] }
 
-const TEXTS = ["", " ", "0", "3", " 4 ", "2.9", "-1", "1e1", "+5", "abc", "1,000", "12件", "nan"];
+const TEXTS = ["", " ", "0", "3", " 4 ", "2.9", "-1", "1e1", "+5", "abc", "1,000", "12件", "nan", "５", " １２ ", "１．５"];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function given(seed: number): Record<string, any> {

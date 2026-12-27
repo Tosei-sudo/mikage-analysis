@@ -3,9 +3,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { setZone } from "../../src/core/zone";
 import {
-  AUTO_SPAN, MOST_RECORDS, chipKey, chipQuery, distanceText, flowColumns, flowOpts, flowOptsToSave, flowRecords, flowsOf, markOf, metres, spanOf, thingsOf,
+  AUTO_SPAN, MOST_RECORDS, chipKey, chipQuery, flowColumns, flowOpts, flowOptsToSave, flowRecords, flowsOf, markOf, metres, spanOf, thingsOf,
   turnOf, whosOf, type FlowRecord,
 } from "../../src/dash/views/obs-flow";
+import { kmText } from "../../src/obs/distance";
 import { VIEW_PARTS } from "../../src/dash/views";
 
 beforeAll(() => setZone("jst"));
@@ -123,8 +124,9 @@ describe("切り出しの問いと見え方", () => {
   });
 
   it("距離の言葉（MIKAGE の流れの移動と同じ: 1 km からは km）", () => {
-    expect(distanceText(45.4)).toBe("45 m");
-    expect(distanceText(1234)).toBe("1.2 km");
+    expect(kmText(45.4)).toBe("45 m");
+    expect(kmText(1234)).toBe("1.2 km");
+    expect(kmText(12_345)).toBe("12 km");
   });
 });
 
