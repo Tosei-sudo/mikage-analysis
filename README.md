@@ -41,7 +41,7 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
 
 - チュートリアル（2026-12-26、一覧の「チュートリアル」。`src/dash/tutorial/`。設計の文書 https://claude.ai/artifact/3GDawYVjrWKXybi3aaRvL8）: BI ツールがはじめての人が、右の欄の案内に沿って、本物の画面で作りながら覚える。コース 1「はじめてのダッシュボード」（12 手順）・2「選んで絞り込む」（9）・3「地図と一覧で確かめる」（8）・4「伝わる見せ方に直す」（8）・5「自分のデータで作る」（8）
   - 右の欄に「タスク」と「考え方」、次に押す所に赤い枠と番号。できると「タスク完了」と分かったこと。違う所を押すと助けの文。「実演」は代わりに操作して見せ、「戻る」「とばす」「続きから」は画面を作り直す。各コースの終わりの近くに、枠を出さない「腕試し」（「ヒント」で枠）
-  - 練習用のデータは、どの表も読まない SQL（`harbor-sql.ts`。架空の 5 つの港、きのうまでの 56 日）。練習の保存は MIKAGE に書かない（`state.ts` の `practice`、上に「練習中」の帯）。ブラウザに残すのは、コースごとの手順の番号と「済み」だけ
+  - 練習用のデータは、どの表も読まない SQL（`harbor-sql.ts`。架空の 5 つの港、きのうまでの 56 日）。練習の保存は MIKAGE に書かない（`state/core.ts` の `practice`、上に「練習中」の帯）。ブラウザに残すのは、コースごとの手順の番号と「済み」だけ
   - コース 5 だけは本物の観測記録（`practice: false`。テンプレート「観測の件数」から作り、題を付け、自分のみで保存して「共有…」まで）。画面を作り直さず、保存の手順は「実演」「とばす」なし。保存のできる画面でだけ始められる（理由は `why()`）
   - 作り: 手順（`course1.ts`〜、形は `types.ts`）の `next()` が、今の画面から次の操作を 1 つ決める。赤い枠・「実演」・e2e の通しは、どれもこれを使う（`acts.ts` に部品）。`done()` はできたか、`apply()` はできた形にする（作り直すとき）。`run.ts` が 0.12 秒ごとに見る。画面のボタンの名前や欄の `aria-label` を変えたら `tests/e2e/tutorial.test.ts` が落ちるので、手順の文もいっしょに直す
 - パネルを作る: 「SQL・地図」の結果の「ダッシュボードに追加」（表・グラフ・地図の、今の見せ方のパネルになる）、分析ノートの項目の「ダッシュボードに追加」、ダッシュボードの「編集」→「パネルを追加」（数値・ゲージ・表・クロス集計表・リスト・詳細・グラフ・地図・3D マップ・文字・条件）。パネルは問いと見せ方だけで、行は残さない（開いた人が自分のサインインで読み直す）
@@ -91,7 +91,7 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
   - 「パネルを追加」→「MIKAGE」→「天気アイコン」: 関心地域 × 今日から 7 日の表と、今日のアイコンの地図（`SkyMenu.tsx`、問いは `templates-plan.ts`）
 - `NAME_IN_LIST(名前, 並び)`（2026-12-19）: 名前が、区切った名前の並び（「OX1, OPTX-01」。、，;； でも区切る。衛星名の対応表の別名の列など）のどれかと同じなら 1（比べるのは `NAME_KEY` の形）
 - `NAME_SIMILAR(名前, 名前)`（2026-12-26）: 2 つの名前の似方（0〜100）。並んだ 2 文字の組の重なりで、かなの種類・小さいかな・長音・全角半角だけの違いは 100（コンテナ船 と コンテナー船）。英数字の違うもの（C-130H と C-130J）と、かな以外の 1 字の置き換えだけのもの（大型船 と 小型船）は別の言葉として 0。意味が同じで字の違う言葉は見つからない
-- 更新の間隔（パネル・地図のレイヤーごと。1・2・5・10・30 秒・1 分）: サーバーには問い合わせず、ページの中で計算し直す（データから作るパネルはデータの表から、自分の SQL のパネルは読んだ表を持ったまま。`NOW()`・`SAT_` の関数が進む）。答えが同じなら描き直さず、変わった値だけ入れ替える（地図の位置・表のスクロールはそのまま）。パネル・データの編集の窓を開いている間とページが隠れている間は止める（`src/dash/state.ts` の `tick`、`src/sql/plan.ts` の `KeptQuery`）
+- 更新の間隔（パネル・地図のレイヤーごと。1・2・5・10・30 秒・1 分）: サーバーには問い合わせず、ページの中で計算し直す（データから作るパネルはデータの表から、自分の SQL のパネルは読んだ表を持ったまま。`NOW()`・`SAT_` の関数が進む）。答えが同じなら描き直さず、変わった値だけ入れ替える（地図の位置・表のスクロールはそのまま）。パネル・データの編集の窓を開いている間とページが隠れている間は止める（`src/dash/state/run.ts` の `tick`、`src/sql/plan.ts` の `KeptQuery`）
 - データの読み直す間隔（5・10・30 秒・1・5・10 分）: 表のレイヤーの情報（`editingInfo` の更新日時）だけを先に聞き、変わったときだけ読み直す（更新日時を言わない表は毎回読む。読み直す間は前の答えのまま）
 - 1 つの地図に複数のレイヤー（パネルの編集の「重ねるレイヤー」、8 つまで。構成の `layers`）: レイヤーごとに元（データか自分の SQL・SPARQL）・問い・描き方（点・線（動き）・面・線（形のまま）・ヒートマップ・格子、色分け・まとめる列）・更新の間隔・ほかの選択での動き・表示。パネルの問いがいちばん下、後のレイヤーほど上。凡例・選択・押したときの窓はレイヤーごと（内側では `<パネル>~<レイヤー>` のパネルとして問う）
 - 地図のラベル（パネルの編集の「ラベル」、レイヤーごと。「SQL・地図」の画面のレイヤーの設定にも同じ欄。2026-12-22。`src/map/labels.ts`・欄は `src/ui/map/LabelControls.tsx`、決め方は `LayerSpec` の `label`）: 記録のそばに、選んだ列の値か書式（`{地名}（{件数} 件）`、`\n` で改行）の文字を出す。点は上・線は線に沿う・線（動き）は個体のいちばん新しい位置だけ・面は中（いくつかに分かれた面はいちばん大きい部分に 1 つ）・格子は `{値}`（マスの値）・ヒートマップはなし。大きさ・色・出す縮尺（いつも・県・市・港の広さまで寄ったら）・重なっても出すか。重なるラベルは間引き、選んだ記録を先に残す（縮尺が離れていても出す）。印とは別の層に描くので、薄い面でも文字は薄くならず、ほかのレイヤーの印に隠れない。観測記録の印は、決めなければ寄ったときに分類名(名前)と活動（「いずも型(かが)・停泊」。MIKAGE の観測記録の地図・通報と同じ決まり、`src/obs/title.ts`。「名前と活動」も選べる = `LayerSpec` の `tag`）。式の `style` の `label` があればその文字。文字は押せない（下の印・面を押したことになる）。「地図」の画面では、時間の帯で絞ると線（動き）のラベルはその中のいちばん新しい位置に、件数で集約した点は 1 つだけの点に出す
@@ -120,7 +120,7 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
 - ゲージ: 値を最小〜最大の中で（メーター・横の帯）。最大は数か 1 行目の列（目標）、色の帯（この値まで → この色）、換算と桁
 - リスト（行ごとに 2 行の文字 `{列名}`、検索、押すと選ぶ）・詳細（記録の列をすべて、前・次で送る。ほかの選択で絞った記録）
 - 文字のパネル: 問いがあれば本文の `{列名}`・`{行数}` に 1 行目の値（データから作ると、選択で絞った値）
-- 地図の範囲で絞る（地図の右上の「表示範囲で絞り込む」、2026-12-22。`src/dash/aoi.ts`（DOM なし）、行の番号の表は `data.ts`、パネルへは `state.ts` の `pickedConds`）: 見えている範囲（経度・緯度の四角）でほかのパネルを絞る。地図を動かし終えるたびに、どのパネルも絞り直す
+- 地図の範囲で絞る（地図の右上の「表示範囲で絞り込む」、2026-12-22。`src/dash/aoi.ts`（DOM なし）、行の番号の表は `data.ts`、パネルへは `state/answers.ts` の `pickedConds`）: 見えている範囲（経度・緯度の四角）でほかのパネルを絞る。地図を動かし終えるたびに、どのパネルも絞り直す
   - 位置の列のあるデータ（形状の WKT・経度と緯度・地域の ID か地名。データの全部の列から見当）は、範囲に少しでも重なる記録だけ。位置のないデータは、つなぐ列で一番近い、位置のあるデータの範囲の中の記録につながるもの。どちらもないデータと、データから作らないパネルはそのまま。範囲に記録がなければ 0 件
   - パネルの「絞り込む・強調する・連動しない」に従う。範囲を決めている地図（と重ねたレイヤー）の記録は絞らない。範囲を決める地図は 1 枚だけで、後から押したもの。自分の問いだけの地図でも決められる
   - 上の欄の「地図の範囲 ×」・ボタンをもう一度・Esc・「すべて解除」で外す。条件の組とアドレスには入れない。地図の編集の「はじめから表示範囲で絞り込む」（構成の `mapOpts.extent`）を付けると、開いたときから絞る
@@ -187,19 +187,19 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
 - 同時の編集（2026-12-23）: 編集の間は 1 分ごとに MIKAGE に伝え（`mikage/dashboards/editing`、表 `TBL_DASHBOARD_EDITING`、設定 `dashboardEditing`。なければ名前が出ないだけ）、ほかに編集中の人を題の横に、先に保存された版を帯に出す（`src/dash/together.ts`）
   - 合わせて保存: E301 で断られたら相手の版を読み、元（編集を始めた版）・自分・相手の 3 つを `src/dash/merge.ts` の `mergeVersions`（DOM なし）で合わせて保存し直す。パネルは置き方（位置・大きさ・タブ）と中身を別に見る。両方で動かしたパネルは自分の位置、両方で変えた共通の条件のはじめの値は自分の値。残るパネルが使うデータ・指標は、片方が消していても残す
   - 同じパネルの中身・同じ設定を両方で変えた、片方が消してもう片方が中身を変えた: 窓（`MergeDialog.tsx`）でどちらかを選ぶ。窓を開いている間にさらに保存されたら、同じところの選び方は残して合わせ直す。「自分の版を別のダッシュボードとして保存」もできる。編集中に削除されていたら（E302）・共有が外れて保存できなくなっていたら、別のダッシュボードとして残すかを聞く
-  - 帯の「取り込む」は、保存せずに相手の変更を今の編集へ入れる（`state.ts` の `rebase`。「元に戻す」はここまでを忘れる）
+  - 帯の「取り込む」は、保存せずに相手の変更を今の編集へ入れる（`state/save.ts` の `rebase`。「元に戻す」はここまでを忘れる）
   - 構成（`Layout`）に項目を足したら: 並びのもの（名前か ID のある配列）は `merge.ts` の `LISTS` に、ほかは足さなくても 1 つの設定として合わせる（窓に出す言葉は `SETTINGS`）
-- 保存・複製・削除・追加の答えを待つ間（2026-12-22）: ボタンに「保存中…」などを出し、重ねて頼まない（`state.ts` の `writing`・`alone`）。保存・削除の間は画面も押せなくする。新しいダッシュボードの ID はこのページが決め（`newId`）、保存できるまで変えないので、答えが届かず保存し直しても 2 つにならない（同じ ID の自分の行があれば MIKAGE が書き直す）。入力の部品は、答えを待つ間「MIKAGE の応答待ち…」を下に出す
+- 保存・複製・削除・追加の答えを待つ間（2026-12-22）: ボタンに「保存中…」などを出し、重ねて頼まない（`state/core.ts` の `writing`・`alone`）。保存・削除の間は画面も押せなくする。新しいダッシュボードの ID はこのページが決め（`newId`）、保存できるまで変えないので、答えが届かず保存し直しても 2 つにならない（同じ ID の自分の行があれば MIKAGE が書き直す）。入力の部品は、答えを待つ間「MIKAGE の応答待ち…」を下に出す
 - チームでの共有（2026-12-23、上の欄の「共有…」。`src/dash/ShareDialog.tsx`、決まりは `sharing.ts`（DOM なし））: 作成者が、撮像依頼のチームか人を「編集できる」「見るだけ」で足す（部に共有すると下の課の人も）。書くのは MIKAGE（`mikage/dashboards/share`・`owner`、表 `TBL_DASHBOARD` の `SHARED_WITH`）で、だれが編集できるかも MIKAGE が確かめる。ページは答えの `role`（`owner`・`edit`・`view`・`""`）でボタンを出し分けるだけ
   - 一覧の「共有された」は自分かチームに共有されたもの（札「編集できる」「見るだけ」）、「全員の」は「全員の一覧に表示」のもの。共有は閲覧の制限ではない（リンクを知っていれば開く）
-  - 共有の相手・「全員の一覧に表示」・作成者を変えるのは保存と数えない（版は上がらない）。編集中に変えても、編集中の題や構成はそのまま残る（`state.ts` の `takePeople`）
+  - 共有の相手・「全員の一覧に表示」・作成者を変えるのは保存と数えない（版は上がらない）。編集中に変えても、編集中の題や構成はそのまま残る（`state/save.ts` の `takePeople`）
   - 「作成者を変更…」: 前の作成者は「編集できる」相手に残る。担当「管理者」は、ほかの人のダッシュボードでも変えられる（一覧の答えの `administers`）
   - 表に `SHARED_WITH` の列がなければ、相手を選ぶ欄と「共有された」は出さない（一覧の答えの `sharing`）
 - 承認してから公開（2026-12-23、「共有…」の窓の「公開の仕方」。`src/dash/ReviewPane.tsx`・`review-state.ts`、決まりは `review.ts`（DOM なし））: 作成者がダッシュボードごとに選ぶ（既定は、保存したらすぐ反映）。選ぶと保存は「確認用」に入り、申請した人以外の「編集できる」人が承認すると全員が見る「公開中」に写る。書くのも決まりを守らせるのも MIKAGE（`mikage/dashboards/mode`・`ask`・`unask`・`return`・`publish`・`restore`）。表に公開の列がなければ「公開の仕方」は出さない（一覧の答えの `reviews`）
   - 確認用は ID が `DR-` で始まる別のもの（公開中の `DB-` を替えただけ。`draftIdOf`）。`item.draftOf` があれば確認用で、公開中には `item.draft`（編集できる人にだけ来る）。お気に入り・最近・コメントは公開中の ID で持つ（`homeId`）。まだない確認用は、公開中の写しから編集し始め（`newDraft`）、最初の保存で MIKAGE が行を足す
-  - 題の横の「確認用｜公開中」で切り替え、期間・条件・選択はそのまま（`state.ts` の `openSame`）。帯に状態とボタン、右の欄「公開の確認」に公開中との違い（パネルに「変更」「追加」の印。欄を閉じれば出ない）と自動の点検（読めないデータ・パネル、データなし、式の誤り）。一覧には札と「公開の申請」のタブ、部品「通知の流れ」にも
+  - 題の横の「確認用｜公開中」で切り替え、期間・条件・選択はそのまま（`state/open.ts` の `openSame`）。帯に状態とボタン、右の欄「公開の確認」に公開中との違い（パネルに「変更」「追加」の印。欄を閉じれば出ない）と自動の点検（読めないデータ・パネル、データなし、式の誤り）。一覧には札と「公開の申請」のタブ、部品「通知の流れ」にも
   - 申請のあとに確認用を保存すると申請は取り消し。作成者だけは「承認なしで公開…」ができ、変更履歴に残る。公開した版へは承認なしですぐ戻せる
-  - 確認用では、入力の部品は表示だけ（`state.ts` の `showOnly`）
+  - 確認用では、入力の部品は表示だけ（`state/core.ts` の `showOnly`）
   - 編集中に確認用が公開されたら、保存のときに自分の変更を今の公開中に合わせて、次の確認用に（`together.ts` の `newest`）
 - 新しい版に気付く（2026-12-23、`src/dash/watch.ts`）: 開いたままの画面は、更新・自動更新・画面に戻ったとき・5 分ごとに版だけを聞く（`mikage/dashboards/version`）。新しい版があれば帯で知らせ、「新しい版にする」で期間・条件・選択を残して入れ替える。使い方が「大画面」か全画面のときは、押さなくても入れ替わる
 - 共有のリンク「リンクをコピー」（上の欄の鎖の印と「共有…」の窓）: `http://127.0.0.1:<analysisPort>/dashboard/<ID>`（`?名前=値` で共通の条件も。データを絞る条件のパネルの値は `?題=値`: 一覧は `,` でつなぐ（値の中の `,` は `\,`）、範囲は `下限~上限`、日付の決まった範囲は `30d` など）。どの PC でも MIKAGE が動いていれば開く（MIKAGE が `/#dashboard/<ID>` へ送り直す）。`analysisPort` は設定ファイル（既定 47632）
@@ -549,7 +549,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 | `src/notes/` | 分析ノートのファイル（`note.ts`） |
 | `src/history/` | クエリの履歴の中身（`model.ts`、DOM なし） |
 | `src/reference/` | SQL と SPARQL のリファレンスの本文（`sql-*.ts`・`sparql-*.ts`）・例の結果・検索と引き当て（DOM なし） |
-| `src/dash/` | ダッシュボードの画面: 構成の形と格子・共通の条件・アドレス・データから作るパネルの SQL（`model.ts`）、選択 → データの条件とつなぐ列（`link.ts`）、データの置き場（ページの中の SQLite、`data.ts`）、カタログの検索（`search.ts`）、MIKAGE への問い合わせ（`api.ts`）、式を閉じた場所で動かす（`script.ts`）、状態とパネルの問い・連動（`state.ts`）、パネルの地図（`panel-map.ts`。重ねたレイヤーは組ごとに描き、変わった組だけ描き直す）、地図の描き方・重ねるレイヤー・更新の間隔の欄（`LayerFields.tsx`）、表のパネル（TanStack Table・Virtual、`TablePanel.tsx`）、パネルの中身（`Panels.tsx`、リスト・詳細は `RecordPanels.tsx`、条件は `SelectorPanel.tsx`、題・説明・データを見る・開いたときの案内は `PanelExtras.tsx`）、条件の値 → データの条件（`selector.ts`、DOM なし）、MIKAGE の部品の木と絞り方（`trees.ts`・地域・チーム・人・イベントは `places.ts`・組織は `org-select.ts`・AOI の名前引きと木は `aoi-book.ts`、DOM なし）・基礎情報の読み込み（`masters.ts`）・木と段ごとのボタン（`TreeSelector.tsx`）・観測記録の在・消失・不在・不可と動静表・カードの中身（`obs.ts`、DOM なし）と画面（`ObsPanels.tsx`）・観測記録の分析（活動の推移・いつもと違う動き・2 時期の変化・可動部の計算 `obs-trend.ts`・`obs-unusual.ts`・`obs-change.ts`・`obs-parts.ts`、記録の時点の平面図 `parts-plan.ts`、DOM なし。画面 `ObsAnalysis.tsx`・`PartsPanel.tsx`・`PartsPlan.tsx`・図 `PlanFigure.tsx`・`MiniMap.tsx`）・MIKAGE の重ねるレイヤー（MIKAGE の表のテンプレート `overlays.ts`・Web マップの読み方 `webmap.ts`、DOM なし。読んで表にする `webmaps.ts`・窓 `OverlayFields.tsx`）・基礎情報のカード（問い `master-cards.ts`、DOM なし・画面 `MasterCards.tsx`）・衛星の状況と画像のカードの問い・中身（`satstatus.ts`・`image-cards.ts`、DOM なし）・足し方（`mikage-views.ts`）・画面（`MikageViews.tsx`）、数値・ゲージの値と差し込み（`values.ts`、DOM なし）、期間（`period.ts`）・色の決まり（`rules.ts`）・整える（`arrange.ts`）・提案（`suggest.ts`）・テンプレート（`templates.ts`・`templates-*.ts`、窓 `TemplatesDialog.tsx`）・一覧の好み（`prefs.ts`）、期間の欄・提案・条件の組・元の記録の窓（`EasyParts.tsx`）、値の右クリック（`ValueMenu.tsx`）、第 4 弾の計算（`compare.ts`・`drill.ts`・`timebar.ts`・`spatial.ts`・`forecast.ts`・`metrics.ts`・`alerts.ts`・`words.ts`・`board-export.ts`、DOM なし）と画面の部品（知らせの帯・時刻の帯・パンくず・書き出す `AdvancedParts.tsx`、言葉で作る・指標・知らせの窓 `AdvancedDialogs.tsx`、編集の欄 `AdvancedFields.tsx`、目標のパネル `GoalPanel.tsx`）、隠し部品のルーレット（決め方と計算 `roulette.ts`、DOM なし・円盤と編集の窓 `RoulettePanel.tsx`）とあみだくじ（`amida.ts`、DOM なし・`AmidaPanel.tsx`）、カレンダー（予定の作り方・列の見当・MIKAGE の表のレイヤー `calendar.ts`、DOM なし・描く `CalendarPanel.tsx`（FullCalendar、見た目は `src/components/calendar/`）・編集の欄と「予定のカレンダー」の窓 `CalendarFields.tsx`）、窓（`Editor.tsx`・種類ごとの欄 `EditorFields.tsx`）、コメントと変更履歴（決まり `comments.ts`・`revisions.ts`、DOM なし・読み書きと開いている欄 `talk-state.ts`・右の欄と帯 `TalkPane.tsx`）、同時の編集（合わせ方 `merge.ts`、DOM なし・編集中の人と保存の流れ `together.ts`・窓と帯 `MergeDialog.tsx`）、影響範囲（調べ方 `impact.ts`・部品とビューの使う表 `impact-parts.ts`、DOM なし・状態と読み込み `impact-state.ts`・画面 `ImpactView.tsx`）、大きさと見た目（決まりと色の計算 `look.ts`、DOM なし・右の欄 `LookPane.tsx`）、画面（`DashView.tsx`） |
+| `src/dash/` | ダッシュボードの画面: 構成の形と格子・共通の条件・アドレス・データから作るパネルの SQL（`model.ts`）、選択 → データの条件とつなぐ列（`link.ts`）、データの置き場（ページの中の SQLite、`data.ts`）、カタログの検索（`search.ts`）、MIKAGE への問い合わせ（`api.ts`）、式を閉じた場所で動かす（`script.ts`）、状態とパネルの問い・連動（`state.ts` と `state/`。下の「ダッシュボードの状態」）、パネルの地図（`panel-map.ts`。重ねたレイヤーは組ごとに描き、変わった組だけ描き直す）、地図の描き方・重ねるレイヤー・更新の間隔の欄（`LayerFields.tsx`）、表のパネル（TanStack Table・Virtual、`TablePanel.tsx`）、パネルの中身（`Panels.tsx`、リスト・詳細は `RecordPanels.tsx`、条件は `SelectorPanel.tsx`、題・説明・データを見る・開いたときの案内は `PanelExtras.tsx`）、条件の値 → データの条件（`selector.ts`、DOM なし）、MIKAGE の部品の木と絞り方（`trees.ts`・地域・チーム・人・イベントは `places.ts`・組織は `org-select.ts`・AOI の名前引きと木は `aoi-book.ts`、DOM なし）・基礎情報の読み込み（`masters.ts`）・木と段ごとのボタン（`TreeSelector.tsx`）・観測記録の在・消失・不在・不可と動静表・カードの中身（`obs.ts`、DOM なし）と画面（`ObsPanels.tsx`）・観測記録の分析（活動の推移・いつもと違う動き・2 時期の変化・可動部の計算 `obs-trend.ts`・`obs-unusual.ts`・`obs-change.ts`・`obs-parts.ts`、記録の時点の平面図 `parts-plan.ts`、DOM なし。画面 `ObsAnalysis.tsx`・`PartsPanel.tsx`・`PartsPlan.tsx`・図 `PlanFigure.tsx`・`MiniMap.tsx`）・MIKAGE の重ねるレイヤー（MIKAGE の表のテンプレート `overlays.ts`・Web マップの読み方 `webmap.ts`、DOM なし。読んで表にする `webmaps.ts`・窓 `OverlayFields.tsx`）・基礎情報のカード（問い `master-cards.ts`、DOM なし・画面 `MasterCards.tsx`）・衛星の状況と画像のカードの問い・中身（`satstatus.ts`・`image-cards.ts`、DOM なし）・足し方（`mikage-views.ts`）・画面（`MikageViews.tsx`）、数値・ゲージの値と差し込み（`values.ts`、DOM なし）、期間（`period.ts`）・色の決まり（`rules.ts`）・整える（`arrange.ts`）・提案（`suggest.ts`）・テンプレート（`templates.ts`・`templates-*.ts`、窓 `TemplatesDialog.tsx`）・一覧の好み（`prefs.ts`）、期間の欄・提案・条件の組・元の記録の窓（`EasyParts.tsx`）、値の右クリック（`ValueMenu.tsx`）、第 4 弾の計算（`compare.ts`・`drill.ts`・`timebar.ts`・`spatial.ts`・`forecast.ts`・`metrics.ts`・`alerts.ts`・`words.ts`・`board-export.ts`、DOM なし）と画面の部品（知らせの帯・時刻の帯・パンくず・書き出す `AdvancedParts.tsx`、言葉で作る・指標・知らせの窓 `AdvancedDialogs.tsx`、編集の欄 `AdvancedFields.tsx`、目標のパネル `GoalPanel.tsx`）、隠し部品のルーレット（決め方と計算 `roulette.ts`、DOM なし・円盤と編集の窓 `RoulettePanel.tsx`）とあみだくじ（`amida.ts`、DOM なし・`AmidaPanel.tsx`）、カレンダー（予定の作り方・列の見当・MIKAGE の表のレイヤー `calendar.ts`、DOM なし・描く `CalendarPanel.tsx`（FullCalendar、見た目は `src/components/calendar/`）・編集の欄と「予定のカレンダー」の窓 `CalendarFields.tsx`）、窓（`Editor.tsx`・種類ごとの欄 `EditorFields.tsx`）、コメントと変更履歴（決まり `comments.ts`・`revisions.ts`、DOM なし・読み書きと開いている欄 `talk-state.ts`・右の欄と帯 `TalkPane.tsx`）、同時の編集（合わせ方 `merge.ts`、DOM なし・編集中の人と保存の流れ `together.ts`・窓と帯 `MergeDialog.tsx`）、影響範囲（調べ方 `impact.ts`・部品とビューの使う表 `impact-parts.ts`、DOM なし・状態と読み込み `impact-state.ts`・画面 `ImpactView.tsx`）、大きさと見た目（決まりと色の計算 `look.ts`、DOM なし・右の欄 `LookPane.tsx`）、画面（`DashView.tsx`） |
 | `src/chart/`・`src/ui/sql/chart-*.ts` | グラフ: ECharts の使う部品だけ（`src/chart/echarts.ts`）、結果 → 棒・点・系列（`chart-model.ts`、DOM なし）、ECharts の option（`chart-option.ts`、DOM なし）、描画と押す・範囲・凡例（`Chart.tsx`）、見た目と色と凡例（`ChartLook.tsx`）、PNG・PowerPoint（`chart-export.ts`・`chart-deck.ts`） |
 | `src/etl/` | 空間 ETL: 組み立ての型・線の決まり・名前の決め方（`model.ts`、DOM なし。名前は MIKAGE の `spatial_etl.py` と同じ）、MIKAGE の窓口 `mikage/etl/…`（`api.ts`）、状態と試し実行（`state.ts`）、列の候補（`lookups.ts`）、ArcGIS への公開（`publish.ts`。ArcGIS に書くのはこのファイルだけ）、呼び出し用の PowerShell と curl（`script.ts`）、画面（組み立て図 `EtlView.tsx`（React Flow）・部品の設定 `NodeSettings.tsx`・`Fields.tsx`・結果 `Results.tsx`・実行時の値 `ParamsDialog.tsx`・公開 `PublishDialog.tsx`） |
 | `src/logs/` | ログ分析: 行の形と読み取り（`model.ts`）、原因の推定と断られた列の候補（`causes.ts`）、時計の差・突き合わせ・まとめ（`match.ts`）、画面と CSV の言葉（`words.ts`・`rows.ts`）、MIKAGE のバージョンの比べ方と言葉（`versions.ts`、ここまで DOM なし）、MIKAGE の窓口（`api.ts`）、状態と読み取り（`state.ts`）、SQL の表 LOGS（`table.ts`）、画面（`LogsView.tsx`・`VersionsView.tsx`） |
@@ -558,6 +558,35 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 | `src/feed/` | 新着画像の画面: 型と並べ方・絞り込み（`model.ts`）、カタログの検索（`search.ts`）、MIKAGE への問い合わせ（`api.ts`）、状態と定期の検索（`state.ts`）、小さな地図（`feed-map.ts`）、画面（`FeedView.tsx`） |
 | `src/schema/mikage-schema.json` | MIKAGE から取り込んだ表の定義 |
 | `tests/unit/`・`tests/e2e/` | 単体テストとブラウザのテスト |
+
+### ダッシュボードの状態
+
+`src/dash/state.ts` は入口で、名前を並べ直すだけ。使う側はここから読む（`state/` のファイルを直接読まない）。中身は `src/dash/state/` に仕事ごとに分けてある。
+
+下の順に並んでいて、読んでよいのは上のファイルだけ（互いに読み合う輪を作らない。`tests/unit/state-order.test.ts`）。上のファイルから下の動きを呼びたくなったら、置き場所を見直す。
+
+| ファイル | 中身 |
+|---|---|
+| `core.ts` | 状態（signal）と、どこからも使う小さなもの |
+| `answers.ts` | 読んだデータの置き場と、データのパネルの答え（期間・選択・範囲で絞る） |
+| `selectors.ts` | 条件のパネルの選択を作る（はじめの値・リンクの値・日付の決まった範囲・分類のツリー） |
+| `history.ts` | 元に戻す・やり直すの覚えと、構成を変える入口（`change`・`soft`・`together`） |
+| `load.ts` | データを読む・問い直す・地図の見えている範囲で絞る・MIKAGE の表を自動でつなぐ |
+| `run.ts` | パネルを問う（1 つずつ）と、読んだ表のまま計算し直す |
+| `values.ts` | 共通の条件・条件のパネル・期間を選ぶ |
+| `swap.ts` | 構成をまとめて入れ替える（元に戻す・やり直す・指標の定義・整える） |
+| `refresh.ts` | すべて問い直す・表示の上限・読み直す間隔・自動更新 |
+| `select.ts` | 押して選ぶ・つなぎ方・ページの時刻との連動 |
+| `bookmarks.ts` | 条件の組と、共有のリンク |
+| `open.ts` | 一覧・開く・閉じる・作る・編集を始める・やめる |
+| `panels.ts` | パネルの大きさと並び・見た目・足す・消す・写す |
+| `blanks.ts` | 新しいパネルの元 |
+| `save.ts` | 保存・複製・前の版・共有・削除 |
+| `records.ts` | 元の記録を見る・MIKAGE の地図で見る |
+| `sqlview.ts` | データから提案・SQL・地図の画面と行き来する |
+| `drill.ts` | ドリルダウン・ドリルスルー・知らせ・時刻の帯・重ねる Web マップ・指標 |
+
+ほかのファイルの変数には代入できない（import した名前のため）。変えたいときは、置いてあるファイルに小さな関数を足す（`setStored`・`setAoiTimer`・`endSoft` など）。
 
 ### 画面の作り方
 
