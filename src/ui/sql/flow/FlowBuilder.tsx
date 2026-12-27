@@ -41,7 +41,7 @@ export function FlowBuilder({ room = false }: { room?: boolean }) {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
   return (
-    <div ref={box} className="flowBuilder flex h-[380px] min-h-64 resize-y flex-col overflow-hidden rounded-md border bg-surface">
+    <div ref={box} className="flowBuilder flex h-[430px] min-h-64 resize-y flex-col overflow-hidden rounded-md border bg-surface">
       <Shelf room={room} />
       <div className="flex min-h-0 flex-1">
         <ReactFlowProvider><Canvas /></ReactFlowProvider>
@@ -59,7 +59,7 @@ function Shelf({ room }: { room: boolean }) {
         <span key={k} className="contents">
           {i && KINDS[SHELF[i - 1]].group !== KINDS[k].group ? <span className="mx-1 h-4 w-px bg-border" /> : null}
           <button type="button" draggable data-part={k} title={`${KINDS[k].hint}（ドラッグで置く・線の上なら間に入れる。押すと選んだ部品の先に足す）`}
-            className="inline-flex h-7 cursor-grab items-center gap-1.5 rounded-md border bg-card px-1.5 text-xs shadow-xs hover:bg-accent active:cursor-grabbing"
+            className="inline-flex h-6.5 cursor-grab items-center gap-1.5 rounded-md border bg-card px-1.5 text-xs shadow-xs hover:bg-accent active:cursor-grabbing"
             onDragStart={(e) => { e.dataTransfer.setData(DRAG, k); e.dataTransfer.effectAllowed = "copy"; }}
             onClick={() => fs.place({ kind: k }, null, null)}>
             <span className="size-2 rounded-sm" style={{ background: color(k) }} />{KINDS[k].label}
