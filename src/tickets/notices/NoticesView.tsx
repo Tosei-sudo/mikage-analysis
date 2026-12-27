@@ -7,7 +7,7 @@ import * as m from "../model";
 import { PersonMark } from "../parts";
 import * as st from "../state";
 
-const KIND: Record<Notice["kind"], string> = { ASSIGN: "担当になった", MENTION: "指名", COMMENT: "コメント", STATE: "状態の変更", APPROVAL: "承認", CREATE: "新しいチケット", CHANGE: "変更", DUE: "期限" };
+const KIND: Record<Notice["kind"], string> = { ASSIGN: "担当になった", MENTION: "指名", COMMENT: "コメント", STATE: "状態の変更", APPROVAL: "承認", CREATE: "新しいチケット", CHANGE: "変更", DUE: "期限", RULE: "知らせ" };
 
 export function NoticesView() {
   const list = st.notices.value;
@@ -17,7 +17,7 @@ export function NoticesView() {
     <section aria-label="通知" className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
       <div className="flex items-center gap-2 border-b px-3 py-2">
         <h2 className="text-sm font-semibold">通知</h2>
-        <span className="text-xs text-muted-foreground">自分の担当・報告・ウォッチ中のチケット、直近 30 日</span>
+        <span className="text-xs text-muted-foreground">自分の担当・報告・ウォッチ中のチケットと、自分あての知らせ。直近 30 日</span>
         <span className="flex-1" />
         <Button variant="outline" size="sm" disabled={!unread} onClick={() => void st.readAllNotices()}><CheckCheckIcon />すべて既読</Button>
       </div>

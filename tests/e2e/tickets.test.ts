@@ -351,6 +351,20 @@ describe("かんばん", () => {
 });
 
 describe("通知", () => {
+  it("ウォッチしていないチケットの知らせも、開くと既読になる", async () => {
+    const r = [...fake.rows.values()].find((x) => !x.watching && !x.unread && x.stateClass !== "DONE")!;
+    fake.notices.unshift({ id: "NEW-1", ticket: r.id, no: r.no, title: r.title, project: r.project, kind: "CREATE", by: "suzuki", at: fake.now(), text: "新しいチケット", unread: true },
+      { id: "RULE-1", ticket: r.id, no: r.no, title: r.title, project: r.project, kind: "RULE", by: "", at: fake.now(), text: "確認の依頼", unread: true });
+    await bar().getByRole("button", { name: /^通知/ }).click();
+    await page.reload(); // （開いた「通知」のまま、読み直す）
+    await page.getByRole("button", { name: /確認の依頼/ }).getByText("知らせ", { exact: true }).waitFor();
+    await page.getByRole("button", { name: /確認の依頼/ }).click();
+    await expect.poll(() => fake.asked.filter((x) => x.path === "read").at(-1)?.body).toEqual({ ticket: r.id, told: true });
+    await expect.poll(() => page.getByRole("button", { name: /確認の依頼/ }).getByRole("img", { name: "未読" }).count()).toBe(0);
+    await detail().getByRole("button", { name: "詳細を閉じる" }).click();
+    await bar().getByRole("button", { name: /^通知/ }).click();
+  });
+
   it("押すとチケットが開き、すべて既読にすると数が消える", async () => {
     await bar().getByRole("button", { name: /^通知/ }).click();
     await page.getByRole("button", { name: /ArcGIS Server の証明書/ }).first().click();

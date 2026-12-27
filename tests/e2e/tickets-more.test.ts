@@ -282,6 +282,23 @@ describe("設定の続きのタブ", () => {
     await expect.poll(() => setting("RULE", "緊急は佐藤へ")!.active).toBe(false);
   });
 
+  it("自動化: 作られたら、人・チーム・開発者グループに知らせる", async () => {
+    await tab("自動化");
+    await form().getByRole("button", { name: "自動化", exact: true }).click();
+    await box().getByLabel("名前", { exact: true }).fill("起票を知らせる");
+    const act = box().getByRole("group", { name: "動作 1" });
+    if (!(await act.count())) await box().getByRole("button", { name: "動作", exact: true }).click();
+    await act.getByLabel("動作 1").first().selectOption("notify");
+    await box().getByText("中身のない動作あり").waitFor();
+    await act.getByLabel("開発者グループ").click();
+    await choose(act.getByRole("button", { name: "チーム", exact: true }), /解析 1 班/);
+    await box().getByText("作られたとき: 解析 1 班・開発者グループに知らせる").waitFor();
+    await box().getByRole("button", { name: "作成", exact: true }).click();
+    await form().getByRole("listitem", { name: "起票を知らせる" }).waitFor();
+    const team = fake.home.teams.find((t) => t.name === "解析 1 班")!.id;
+    expect(setting("RULE", "起票を知らせる")!.body).toEqual({ on: "CREATE", if: [], then: [{ do: "notify", users: [], teams: [team], developers: true }] });
+  });
+
   it("自動化: つないだデータの動きで状態を進める。定期処理が止まっていれば知らせる", async () => {
     await tab("自動化");
     await form().getByRole("button", { name: "自動化", exact: true }).click();
