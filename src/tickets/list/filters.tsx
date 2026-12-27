@@ -56,7 +56,7 @@ export function wordOf(field: string, v: string): string {
 
 function Chip({ field, start, onEmpty }: { field: string; start?: boolean; onEmpty: () => void }) {
   const [open, setOpen] = useState(Boolean(start));
-  const values = st.filter.value[field] ?? [];
+  const values = st.filterNow.value[field] ?? [];
   const rows = st.inProject.value;
   const project = st.project.value;
   const choices = useMemo(() => (open ? choicesFor(field, project, rows) : []), [open, field, project, rows]);
@@ -82,14 +82,14 @@ function Chip({ field, start, onEmpty }: { field: string; start?: boolean; onEmp
 /** 条件の札の並び。always: いつも出す項目。hide: 札にしない項目（効いていないもの）。 */
 export function FilterChips({ always, hide = [], children }: { always: string[]; hide?: string[]; children?: ReactNode }) {
   const [added, setAdded] = useState<string[]>([]);
-  const now = st.filter.value;
+  const now = st.filterNow.value;
   const shown = [...always, ...Object.keys(m.FIELD_WORD).filter((f) => !always.includes(f) && ((now[f]?.length && !hide.includes(f)) || added.includes(f)))];
   const rest = Object.keys(m.FIELD_WORD).filter((f) => !shown.includes(f));
   return (
     <div role="group" aria-label="条件" className="flex flex-wrap items-center gap-1.5">
       {shown.map((f) => <Chip key={f} field={f} start={added.at(-1) === f && !now[f]?.length} onEmpty={() => setAdded((v) => v.filter((x) => x !== f))} />)}
       <DropdownMenu>
-        <DropdownMenuTrigger asChild><Button variant="outline" size="sm" className="rounded-full font-normal"><PlusIcon />条件</Button></DropdownMenuTrigger>
+        <DropdownMenuTrigger asChild><Button variant="outline" size="sm" aria-label="条件" title="条件を追加" className="rounded-full font-normal"><PlusIcon /><span className="@max-2xl:hidden">条件</span></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="start" onCloseAutoFocus={(e) => e.preventDefault()}>
           {rest.map((f) => <DropdownMenuItem key={f} onSelect={() => setAdded((v) => [...v.filter((x) => x !== f), f])}>{m.FIELD_WORD[f]}</DropdownMenuItem>)}
         </DropdownMenuContent>

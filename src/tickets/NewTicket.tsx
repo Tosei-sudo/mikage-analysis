@@ -85,7 +85,7 @@ function Form({ d }: { d: st.Draft }) {
           <DialogTitle>新規チケット</DialogTitle>
           <DialogDescription className="sr-only">チケットの登録</DialogDescription>
         </DialogHeader>
-        <div className="-mx-1 flex min-h-0 flex-col gap-3 overflow-auto px-1">
+        <div className="@container -mx-1 flex min-h-0 flex-col gap-3 overflow-auto px-1">
           {st.resumed.value ? <Notice quiet>書きかけの続き <Button variant="link" size="xs" onClick={() => { st.closeNew(true); st.newTicket(); }}>最初から入力</Button></Notice> : null}
           <div className="flex flex-wrap items-center gap-2">
             <Picker label="プロジェクト" className="max-w-64 font-semibold" value={[d.project]} choices={st.makeable.value.map((p) => ({ value: p.id, label: p.name }))} onChange={([p]) => project(p)} />

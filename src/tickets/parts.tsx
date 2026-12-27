@@ -167,6 +167,7 @@ export function personChoices(people: Person[], project = ""): Choice[] {
 export function PersonPick({ value, onChange, label = "担当", project, none = "なし", ...rest }: {
   value: string; onChange: (user: string) => void; label?: string; project?: string; none?: string; disabled?: boolean; className?: string; size?: "sm" | "default"; children?: ReactNode;
 }) {
+  value = st.userOf(value);
   const choices = [NONE(none), ...personChoices(st.people.value, project)];
   // 表から消えた人も、選んである値として出す
   if (value && !choices.some((c) => c.value === value)) choices.push({ value, label: value, show: <PersonMark user={value} name /> });

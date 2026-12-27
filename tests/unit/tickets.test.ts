@@ -50,6 +50,8 @@ describe("絞り込みと検索", () => {
     expect(ids(m.OPEN_ONLY)).toBe("ac");
     expect(ids({ state: ["@open"], assignee: ["@me"] })).toBe("a");
     expect(ids({ assignee: ["@me", "@none"] })).toBe("abc");
+    // ユーザー名の大文字・小文字は、窓口と同じで区別しない
+    expect(list.filter((r) => m.passes(r, { assignee: ["@me"] }, { ...eye, user: "SATO" })).length).toBe(2);
     expect(ids({ label: ["本番"], priority: ["HIGH", "URGENT"] })).toBe("c");
     expect(ids({ closed: ["@today"] })).toBe("b");
   });
@@ -82,6 +84,8 @@ describe("権限と進める先", () => {
   it("進める人か、担当の本人", () => {
     expect(m.canWork(row(), project, "sato")).toBe(false);
     expect(m.canWork(row({ assignee: "sato" }), project, "sato")).toBe(true);
+    expect(m.canWork(row({ assignee: "Sato" }), project, "sato")).toBe(true);
+    expect(m.canWork(row(), project, "")).toBe(false);
     expect(m.canWork(row(), { ...project, can: { ...project.can, work: true } }, "sato")).toBe(true);
     expect(m.canWork(row({ assignee: "sato" }), { ...project, archived: true }, "sato")).toBe(false);
   });

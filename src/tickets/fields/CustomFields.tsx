@@ -24,8 +24,7 @@ export function CustomFields({ project, kind, state, values, onChange, disabled 
   const setting = settingOf(project);
   const need = setting.required[state] ?? [];
   return fieldsFor(setting, kind).map((f) => (
-    <Fact key={f.id} wide={f.type === "long" || f.type === "multi"} title={f.help || undefined}
-      label={<>{f.name}{need.includes(customKey(f.id)) ? <span className="ml-1 text-destructive" title="必須">*</span> : null}</>}>
+    <Fact key={f.id} wide={f.type === "long" || f.type === "multi"} title={f.help || undefined} label={f.name} must={need.includes(customKey(f.id))}>
       <div className="flex min-w-0 flex-wrap items-center gap-1.5 py-0.5"><One field={f} value={values[f.id]} disabled={disabled} onChange={(v) => onChange({ [f.id]: v })} /></div>
     </Fact>
   ));

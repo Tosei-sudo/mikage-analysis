@@ -14,10 +14,11 @@ import { EventCalendarViews } from "@/components/calendar/event-calendar-views";
 import { EventCalendarCloseIcon } from "@/components/calendar/event-calendar-icons";
 import { offsetMs } from "../../core/zone";
 import type { Row } from "../api";
+import { sameUser } from "../model";
 import { plansNow } from "../more/base";
 import { DAY, addDays, dayOf } from "../more/days";
 import { PersonPick } from "../parts";
-import { home, mayWork, nameOf, now, openTicket, rowOf, rows, saveTicket } from "../state";
+import { home, live, mayWork, nameOf, now, openTicket, projectOf, rowOf, rows, saveTicket } from "../state";
 import { calendarItems } from "./calendar";
 
 const PLUGINS = [dayGridPlugin, interactionPlugin];
@@ -32,12 +33,13 @@ export function TicketCalendar({ project, tabs }: { project: string; tabs: React
   const controller = useCalendarController();
   const [view, setView] = useState("dayGridMonth");
   const [title, setTitle] = useState("");
-  const all = rows.value;
+  // 終了したプロジェクトのものは、選んだときだけ
+  const all = project ? rows.value : live.value;
   const person = mine.value;
   const done = withDone.value;
   const span = withSpan.value;
-  const own = useMemo(() => all.filter((r) => (!project || r.project === project) && (!person || r.assignee === person) && (done || r.stateClass !== "DONE")), [all, project, person, done]);
-  const events = useMemo(() => calendarItems(own, plansNow().filter((p) => !project || p.project === project), { span, now: now.value }).map((x): EventInput => ({
+  const own = useMemo(() => all.filter((r) => (!project || r.project === project) && (!person || sameUser(r.assignee, person)) && (done || r.stateClass !== "DONE")), [all, project, person, done]);
+  const events = useMemo(() => calendarItems(own, plansNow().filter((p) => (project ? p.project === project : !projectOf(p.project)?.archived)), { span, now: now.value }).map((x): EventInput => ({
     id: x.id, title: x.title, start: new Date(x.from + offsetMs()).toISOString().slice(0, 10), end: new Date(x.to + offsetMs()).toISOString().slice(0, 10), allDay: true, color: x.color, ...(x.text ? { contrastColor: x.text } : {}),
     display: x.plan ? "block" : "auto", startEditable: !x.plan && movable(rowOf(x.id)), extendedProps: { plan: x.plan, late: x.late },
   })), [own, project, span, home.value]); // eslint-disable-line react-hooks/exhaustive-deps

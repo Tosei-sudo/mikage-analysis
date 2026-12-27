@@ -36,10 +36,11 @@ function List() {
     <section aria-label="チケットの一覧" className="@container flex min-h-0 min-w-0 flex-1 flex-col bg-background">
       <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
         <FilterChips always={["state", "kind", "assignee"]}><SaveSearch /></FilterChips>
-        <span className="flex-1" />
-        <span className="text-xs text-muted-foreground tabular-nums" role="status" aria-label="件数">{rows.length.toLocaleString("ja-JP")} 件</span>
-        <Button variant="ghost" size="icon-sm" title="最新を取得" aria-label="最新を取得" onClick={() => void st.refresh(false)}><RefreshCwIcon /></Button>
-        <Button variant="outline" size="sm" disabled={!rows.length} title="出しているチケットを CSV で保存" aria-label="CSV" onClick={() => saveList(rows)}><DownloadIcon /><span className="@max-2xl:hidden">CSV</span></Button>
+        <span className="ml-auto flex items-center gap-2">
+          <span className="text-xs text-muted-foreground tabular-nums" role="status" aria-label="件数">{rows.length.toLocaleString("ja-JP")} 件</span>
+          <Button variant="ghost" size="icon-sm" title="最新を取得" aria-label="最新を取得" onClick={() => void st.refresh(false)}><RefreshCwIcon /></Button>
+          <Button variant="outline" size="sm" disabled={!rows.length} title="出しているチケットを CSV で保存" aria-label="CSV" onClick={() => saveList(rows)}><DownloadIcon /><span className="@max-2xl:hidden">CSV</span></Button>
+        </span>
       </div>
       {ids.length ? <BulkBar ids={ids} onDone={() => { st.picked.value = new Set(); }} /> : null}
       <Table rows={rows} />
@@ -106,18 +107,23 @@ function Table({ rows }: { rows: Row[] }) {
               return <Line key={r.id} row={r} top={v.start} on={r.id === opened} picked={picked.has(r.id)} subs={subs.get(r.id)} onPick={(x, range) => pick(r, x, range)} />;
             })}
           </div>
-        ) : <Empty />}
+        ) : <NoRows />}
       </div>
     </div>
   );
 }
 
-function Empty() {
-  const text = st.query.value.trim() ? "該当するチケットなし。言葉か条件を変更" : st.inProject.value.length ? "条件に合うチケットなし。条件を変更" : "チケットなし。「新規チケット」で作成";
+/** 出すチケットがないとき（一覧とかんばん）: 理由と、次にできること。 */
+export function NoRows() {
+  const others = st.elsewhere.value;
+  const asked = Boolean(st.query.value.trim());
+  const tight = asked ? Object.keys(st.filterNow.value).length > 0 : !m.sameFilter(st.filter.value, m.OPEN_ONLY);
+  const text = asked ? "該当するチケットなし。言葉か条件を変更" : st.inProject.value.length ? "条件に合うチケットなし。条件を変更" : "チケットなし。「新規チケット」で作成";
   return (
     <div className="flex flex-col items-center gap-2 p-10 text-sm text-muted-foreground">
       {text}
-      {m.sameFilter(st.filter.value, m.OPEN_ONLY) ? null : <Button variant="outline" size="sm" onClick={() => { st.filter.value = m.OPEN_ONLY; }}>{st.query.value.trim() ? "条件を外して検索" : "条件を標準に戻す"}</Button>}
+      {others ? <Button variant="outline" size="sm" title="「すべてのプロジェクト」に切り替え" onClick={() => void st.show(st.screen.peek(), "")}>ほかのプロジェクトに {others.toLocaleString("ja-JP")} 件</Button> : null}
+      {tight ? <Button variant="outline" size="sm" onClick={st.resetFilter}>{asked ? "条件を外して検索" : "条件を標準に戻す"}</Button> : null}
     </div>
   );
 }
