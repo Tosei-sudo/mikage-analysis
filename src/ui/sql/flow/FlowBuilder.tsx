@@ -154,13 +154,16 @@ function Canvas() {
   useEffect(() => {
     if (asked || fs.flow.peek().nodes.length) setTimeout(() => void flow.fitView(WHOLE), 60);
   }, [asked]); // eslint-disable-line react-hooks/exhaustive-deps
-  const nodes: CardNode[] = useMemo(() => f.nodes.map((n) => ({ id: n.id, type: "part", position: n.pos, data: { n, over: over === n.id }, selected: n.id === sel })), [f.nodes, sel, over]);
+  // 測った大きさも渡す。渡さないと、作り直すたび（落とす先の印が付いたときも）に測り終えるまでカードが隠れ、その間に落とすとつながらない
+  const sizes = useRef(new Map<string, { width: number; height: number }>());
+  const nodes: CardNode[] = useMemo(() => f.nodes.map((n) => ({ id: n.id, type: "part", position: n.pos, data: { n, over: over === n.id }, selected: n.id === sel, measured: sizes.current.get(n.id) })), [f.nodes, sel, over]);
   const edges = useMemo(() => f.links.map((l) => ({ id: lineId(l), type: "line", source: l.from, target: l.to, sourceHandle: "out", targetHandle: l.port, selected: lines.has(lineId(l)), data: { over: over === lineId(l) } })),
     [f.links, lines, over]);
   const onNodesChange = useCallback((changes: Iterable<NodeChange<CardNode>>) => {
     for (const c of changes) {
       if (c.type === "position" && c.position) fs.move(c.id, c.position);
       else if (c.type === "select" && c.selected) fs.picked.value = c.id;
+      else if (c.type === "dimensions" && c.dimensions) sizes.current.set(c.id, c.dimensions);
     }
   }, []);
   const onEdgesChange = useCallback((changes: Iterable<EdgeChange>) => {
