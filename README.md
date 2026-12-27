@@ -492,12 +492,14 @@ Node.js 22 以降。
 npm ci
 npm run dev          # 開発用のサーバー
 npm run build        # dist/（index.html と、使うときに読む部品 assets/）
-npm run check        # 型の確認
+npm run check        # 型・使っていないコード（knip）・分岐の数（台帳）の確認
 npm test             # 単体テスト（Vitest）
 MIKAGE_DIR=../QGIS_SKYWATCH npm run e2e   # ブラウザのテスト（MIKAGE の模擬サーバーにつなぐ）
 npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込む
 ```
 
+- 使っていないコード: `npm run unused`（knip。設定は `knip.json`）。どこからも読まれないファイル・`export`・ライブラリがあれば失敗する。消すか、`export` を外す。`ignoreIssues` は 2026-12-28 の時点で残っていたもので、増やさない
+- 分岐の数: `npm run complexity`（oxlint の `complexity`）。30 を超える関数を台帳 `scripts/complexity.json` に置き、台帳にない関数が超えたときと、台帳より増えたときに失敗する。関数を分けて減らしたら `npm run complexity -- --write` で台帳も下げる。分けられない理由があるときだけ `-- --accept` で増えた値を書き、理由を PR に書く
 - ブラウザのテストは QGIS_SKYWATCH の `scripts/mock_esri`（Python の標準ライブラリで動く模擬の ArcGIS サーバー）を、毎回サンプルのデータで立てて使う
 - MIKAGE の表・属性名・役割・型は `src/schema/mikage-schema.json`（QGIS_SKYWATCH の `tools/arcgis/export_schema.py` の出力）から知る。MIKAGE の表を変えたら `npm run sync-schema` で取り込み、`npm test` で図の読み方と食い違いがないか確かめる
 - 背景地図のタイルとスタイルは、設定ファイルに書いた URL から読む（ページの部品ではなく、表の URL と同じ読み先）。何も選ばなければ読まない。ol-mapbox-style の字体はネットから読まない（`webfonts: false`）
