@@ -23,7 +23,7 @@ export const colorOf = (color: Color): string => (color === "gray" || !(color in
 
 /** 色つきの札（状態・種類など）。 */
 export function OptionBadge({ option, className }: { option: Pick<Option, "name" | "color">; className?: string }) {
-  return <span className={cn("inline-block max-w-40 overflow-hidden rounded px-2 py-0.5 text-xs/4 font-semibold text-ellipsis whitespace-nowrap", className)} style={colorStyle(option.color)} title={option.name}>{option.name}</span>;
+  return <span className={cn("inline-block max-w-40 overflow-hidden rounded align-middle px-2 py-0.5 text-xs/4 font-semibold text-ellipsis whitespace-nowrap", className)} style={colorStyle(option.color)} title={option.name}>{option.name}</span>;
 }
 /** 状態の札（状態の ID）。 */
 export function StateBadge({ id, className }: { id: string; className?: string }) {
