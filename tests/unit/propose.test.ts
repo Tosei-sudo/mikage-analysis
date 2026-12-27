@@ -139,7 +139,7 @@ describe("提案する部品と中身", () => {
     const few = proposeParts({ tables: new Set(["TBL_ALERT_LOG"]), data: askData(r, [], [{ name: "TBL_ALERT_LOG", kind: "TBL_ALERT_LOG" }]), mikage: { on: false, views: false, words: false } });
     const names = few.map((p) => p.name);
     expect(names).toContain("棒グラフ");
-    for (const n of ["散布図", "地図", "動静表", "ファネル", "タイムライン", "衛星の位置", "画像のカード", "ミカゲと話す"]) expect(names, n).not.toContain(n);
+    for (const n of ["散布図", "地図", "動静表", "ファネル", "タイムライン（ガントチャート）", "衛星の位置", "画像のカード", "ミカゲと話す"]) expect(names, n).not.toContain(n);
     expect(few.find((p) => p.id === "calendar")!.fields[0].options).toEqual(["通報"]);
   });
   const OWN_WAY = new Set(["funnel", "timeline", "calendar", "masterCard", "satStatus", "satPositions", "imageCards", "quicklook", "sky", "overlays"]);
@@ -230,7 +230,7 @@ describe("MIKAGE との約束", () => {
     expect(sent[0].body).toMatchObject({ part: "地図", fields: [{ id: "split" }] });
     expect(sent[0].body.among).toEqual(data.filter((d) => d.placed).map((d) => d.name));
     sent = reply({ settings: {} });
-    await askSettings("q", named(parts, "タイムライン"), parts, data);
+    await askSettings("q", named(parts, "タイムライン（ガントチャート）"), parts, data);
     expect(sent[0].body.among).toEqual([]);
   });
   it("断りは MIKAGE の理由のまま。先読みは失敗しても何も出さない", async () => {

@@ -2,6 +2,7 @@
 // 箱ひげ・レーダーがダッシュボードで描け、印を押すとその記録を選んでほかのパネルを絞る。MIKAGE の窓口（QGIS_SKYWATCH の
 // analysis_server を MIKAGE なしで立てたもの）から開く。
 import { spawn, type ChildProcess } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
@@ -56,7 +57,29 @@ const drawn = (id: string) => page.evaluate((sc) => {
   return el ? (window as unknown as { __analysis: { chart: { typesAt(el: Element): string[] } } }).__analysis.chart.typesAt(el) : [];
 }, scope(id));
 
+const DAY = 86_400_000;
+const undo: (() => Promise<unknown>)[] = [];
+/** 模擬サーバーの表に行を足す（終わったら消す: ほかのテストも使う）。 */
+async function add(layer: string, rows: Record<string, unknown>[]): Promise<void> {
+  const url = `${/https?:\/\/[^"]+?\/rest\/services/.exec(readFileSync(inject("config"), "utf8"))![0]}/${layer}/applyEdits`;
+  const ask = async (form: Record<string, string>) => await (await fetch(url, { method: "POST", body: new URLSearchParams({ f: "json", ...form }) })).json() as { addResults: { success: boolean; objectId: number }[] };
+  const { addResults } = await ask({ adds: JSON.stringify(rows.map((attributes) => ({ attributes }))) });
+  expect(addResults.map((x) => x.success)).toEqual(rows.map(() => true));
+  undo.push(() => ask({ deletes: addResults.map((x) => x.objectId).join(",") }));
+}
+/** 見本の撮像依頼「横須賀 定点」に、採用 4 回（撮像済み 3・画像 2）と見送り 1 行、画像 1 枚の判読済み。 */
+async function addSteps(): Promise<void> {
+  const today = Math.floor(Date.now() / DAY) * DAY;
+  const row = (day: number, more: Record<string, unknown>) => ({ RUN_ID: `GANTT-${day}`, REQ_ID: "00000000-0000-0000-0000-000000001388", REQ_NAME: "横須賀 定点", TARGET_DATE: today + day * DAY, TARGET_DAY: new Date(today + day * DAY).toISOString().slice(0, 10), RESULT: "採用", ...more });
+  await add("Requests/FeatureServer/1", [
+    row(-3, { CAPTURED: "撮像済み", IMAGE_ID: "GANTT_A" }), row(-2, { CAPTURED: "撮像済み", IMAGE_ID: "GANTT_B" }), row(-1, { CAPTURED: "撮像済み" }), row(2, {}),
+    row(-4, { RUN_ID: "GANTT-OUT", RESULT: "見送り" }),
+  ]);
+  await add("Work/FeatureServer/3", [{ IMAGE_ID: "GANTT_A", DONE_USER: "root", DONE_AT: today - DAY }]);
+}
+
 beforeAll(async () => {
+  await addSteps();
   const url = await start();
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 1400, height: 950 } });
@@ -74,6 +97,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await browser?.close();
   server?.kill();
+  for (const back of undo.splice(0)) await back();
 });
 
 describe("タイムライン（MIKAGE の表から）", () => {
@@ -193,6 +217,35 @@ describe("サンキー・ツリーマップ・サンバースト・箱ひげ・�
     await settled();
     const sel = await selections();
     expect(sel.map((x) => x.data)).toEqual(["撮像依頼の流れ"]);
+    expect(sel[0].where).toContain("REQ_ID");
+    await page.click("button:has-text('すべて解除')");
+    await settled();
+  });
+
+  it("撮像依頼の段取り: 依頼・撮像・判読 の行に進捗と矢印。帯を押すとその依頼を選ぶ", async () => {
+    await page.click("#dashAddPanel");
+    await page.hover("#addTimeline");
+    await page.click("#addTimeline-steps");
+    await page.waitForFunction(() => document.querySelectorAll("[role=menu]").length === 0);
+    await page.waitForTimeout(500);
+    await settled();
+    const p = (await panelOf("撮像依頼の段取り"))!;
+    expect(p.chart).toMatchObject({ kind: "timeline", x: "作業", ys: ["始まり", "終わり", "進捗"], levels: ["前の作業"] });
+    await expect.poll(async () => (await results())[p.id]?.state, { timeout: 30_000 }).toBe("done");
+    const rows = await page.evaluate((id) => {
+      const a = (window as unknown as Win).__analysis.dash.results.value[id].answer!;
+      const at = ["作業", "進捗", "前の作業"].map((c) => a.columns.indexOf(c));
+      return a.rows.map((r) => at.map((i) => r[i])).filter((r) => String(r[0]).startsWith("横須賀 定点"));
+    }, p.id);
+    // 撮像 = 撮像済み 3 ÷ 出力 4 回、判読 = 判読済み 1 ÷ 画像 2 枚
+    expect(rows).toEqual([["横須賀 定点 ▸ 依頼", null, null], ["横須賀 定点 ▸ 撮像", 0.75, "横須賀 定点 ▸ 依頼"], ["横須賀 定点 ▸ 判読", 0.5, "横須賀 定点 ▸ 撮像"]]);
+    // 帯（依頼・撮像・判読）・前後関係の線・行のまとまりの線
+    await page.locator(scope(p.id)).scrollIntoViewIfNeeded();
+    await expect.poll(() => drawn(p.id), { timeout: 30_000 }).toEqual(["custom", "custom", "custom", "custom", "custom"]);
+    await clickMark(page, scope(p.id), "v1", 0);
+    await settled();
+    const sel = await selections();
+    expect(sel.map((x) => x.data)).toEqual(["撮像依頼の段取り"]);
     expect(sel[0].where).toContain("REQ_ID");
     await page.click("button:has-text('すべて解除')");
     await settled();

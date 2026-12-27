@@ -2,14 +2,15 @@
 // データから作るときは記録をそのまま渡し（build.records）、列はグラフの決め方（chart の x・ys・color・levels）に持つ。
 import type { NoteChart } from "../notes/note";
 import { MORE_HINT, MoreColumns } from "../ui/sql/ChartMoreFields";
-import { isMoreKind, switchKind } from "../ui/sql/chart-more";
+import { dropGantt, isMoreKind, switchKind } from "../ui/sql/chart-more";
 import type { ChartKind } from "../ui/sql/chart-model";
 import { Note } from "@/components/app";
 
 type Kind = "number" | "date" | "text" | undefined;
 
 /** 形を切り替える（名前の決め方。足した形で今の列が合わなければ、合う列の見当に）。 */
-export function switchNoteKind(chart: NoteChart, kind: ChartKind, columns: string[], kindOf: (c: string) => Kind): NoteChart {
+export function switchNoteKind(now: NoteChart, kind: ChartKind, columns: string[], kindOf: (c: string) => Kind): NoteChart {
+  const chart = dropGantt(now, kind);
   if (!isMoreKind(kind) || !columns.length) return { ...chart, kind };
   const at = (n: string) => (n ? columns.indexOf(n) : -1);
   const name = (i: number) => (i >= 0 && i < columns.length ? columns[i] : "");
@@ -17,7 +18,8 @@ export function switchNoteKind(chart: NoteChart, kind: ChartKind, columns: strin
   const s = switchKind(idx, kind, columns.map((c) => kindOf(c) ?? "text"));
   const levels = (s.levels ?? []).map(name).filter(Boolean);
   const { levels: _old, ...rest } = chart;
-  return { ...rest, kind, x: name(s.x), ys: s.ys.map(name).filter((y, k) => y || k === 0), color: name(s.color), ...(levels.length ? { levels } : {}) };
+  // タイムラインの値の列は位置で決まる（終わりなしのまま進捗の列、など）ので詰めない
+  return { ...rest, kind, x: name(s.x), ys: s.ys.map(name).filter((y, k) => y || k === 0 || kind === "timeline"), color: name(s.color), ...(levels.length ? { levels } : {}) };
 }
 
 /** 足した形の列の欄（「グラフ」の行の中）。 */

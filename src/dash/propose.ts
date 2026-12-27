@@ -12,7 +12,7 @@ import { newGoal } from "./forecast";
 import { MASTER_CARDS } from "./master-cards";
 import { type BuildSpec, type Measure, type Panel, type PanelKind, type TimeBin, MIKAGE_PARTS, OBS_PARTS, builtPanel, newSelector, selectorSql } from "./model";
 import type { AskColumn, AskData } from "./propose-data";
-import { TL_PRESETS } from "./timeline";
+import { timelinesFor } from "./timeline";
 import { offeredViews } from "./views";
 
 /** 頼みの長さの上限（MIKAGE の MAX_QUESTION と同じ）。 */
@@ -128,13 +128,13 @@ export interface ProposeContext {
 export function proposeParts(c: ProposeContext): ProposePart[] {
   const has = (t: string) => c.tables.has(t);
   const obs = has("TBL_OBSERVATION"), sat = has("TBL_SATELLITE"), img = has("TBL_IMAGE_CATALOG");
-  const lines = TL_PRESETS.filter((x) => has(x.table)), days = CAL_PRESETS.filter((x) => has(x.table)), cards = MASTER_CARDS.filter((x) => has(x.table));
+  const lines = timelinesFor(has), days = CAL_PRESETS.filter((x) => has(x.table)), cards = MASTER_CARDS.filter((x) => has(x.table));
   const choice = (options: string[]): FieldAsk[] => [f("choice", { options })];
   return [
     ...PLAIN.filter((p) => !p.fits || c.data.some(p.fits)),
     ...(c.data.length ? MIKAGE_PARTS : []).map(([k, , hint]) => ({ id: `tree:${k}`, name: TREES[k][0], about: TREES[k][1], hint, fields: [] })),
     ...(has("TBL_IMAGING_REQUEST") ? [{ id: "funnel", name: "ファネル", about: "依頼→撮像→画像→判読→通報と段ごとに残る数と、途中で落ちた数", hint: "撮像依頼 → 撮像 → 画像 → 判読 → 通報 の件数と、途中で進まなかった件数（撮像依頼の流れ）", fields: [] }] : []),
-    ...(lines.length ? [{ id: "timeline", name: "タイムライン", about: "始まりと終わりのあるもの（障害・依頼・イベント）を横の帯で", fields: choice(lines.map((x) => x.label)) }] : []),
+    ...(lines.length ? [{ id: "timeline", name: "タイムライン（ガントチャート）", about: "始まりと終わりのあるもの（障害・依頼・イベント・作業の段取り）を横の帯で", fields: choice(lines.map((x) => x.label)) }] : []),
     ...(days.length ? [{ id: "calendar", name: "カレンダー", about: "予定や記録を月・週・日の暦に並べる", fields: choice(days.map((x) => x.label)) }] : []),
     ...(obs ? OBS_PARTS.map(([k, name, hint]) => ({ id: `obs:${k}`, name, about: OBS_ABOUT[k], hint, fields: [] })) : []),
     ...(cards.length ? [{ id: "masterCard", name: "基礎情報のカード", about: "イベント・地域・建物・組織の1件をまとめたカード", fields: choice(cards.map((x) => x.label)) }] : []),
