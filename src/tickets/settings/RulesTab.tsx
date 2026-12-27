@@ -1,20 +1,20 @@
-// 設定「自動化」（RULE）: きっかけ・条件・動作。動かすのは MIKAGE（きっかけの保存のとき、時間で動くものはチケットを開いている人の MIKAGE が順に）。
+// 設定「自動化」（RULE）: きっかけ・条件・動作。動かすのは MIKAGE（チケットの操作は保存のとき、時間と MIKAGE のデータの動きは定期処理の外部ツール）。
 import { useState, type ReactNode } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { FieldRow, Notice } from "@/components/app";
+import { FieldRow, Note, Notice } from "@/components/app";
 import type { Project, Setting } from "../api";
-import { shortTime } from "../model";
 import { oneSetting } from "../more/base";
 import { ActDialog, ChipList } from "../more/parts";
 import { personChoices } from "../parts";
 import * as st from "../state";
+import { ClockNotice, checked } from "./Clock";
 import { deleteSetting, saveSetting } from "./draft";
 import { type Asked, DeleteDialog, ListTab, copyName } from "./ListTab";
-import { type If, ONS, OPS, type On, type Op, type Pick, RULE_FIELDS, type Rule, type Then, newRule, readFields, readRule, ruleProblem, ruleWords } from "./model";
+import { EVENTS, type If, OPS, type Op, type Pick, RULE_FIELDS, type Rule, type Then, byClock, eventOf, newRule, onOf, readFields, readRule, ruleProblem, ruleWords } from "./model";
 import { ValuePick, valueChoices, valueWords } from "./SetEditor";
 
 export function RulesTab({ project }: { project: Project }) {
@@ -22,9 +22,10 @@ export function RulesTab({ project }: { project: Project }) {
   const close = () => setAsked(null);
   return (
     <>
-      <ListTab project={project} type="RULE" add="自動化" empty="自動化なし。例:「緊急のチケットが作られたら、担当を決めてウォッチに足す」" ask={setAsked}
-        about="上から順に動く。1 つの保存で動くのは 1 回だけで、自動化の変更からほかの自動化は始まらない"
-        words={(s) => ruleWords(readRule(s.body), valueWords)} detail={(s) => { const on = readRule(s.body).on; return on === "OVERDUE" || on === "STALE" ? (s.ranAt ? `最後の確認: ${shortTime(s.ranAt, st.now.value)}` : "確認はまだ") : null; }} />
+      <ClockNotice project={project.id} type="RULE" />
+      <ListTab project={project} type="RULE" add="自動化" empty="自動化なし。例:「承認されたら、状態を次へ」「サブチケットがすべて完了したら、親を確認待ちに」「つないだ画像が判読済みになったら、完了に」" ask={setAsked}
+        about="上から順に動く。1 つの保存で動くのは 1 回だけで、自動化の変更からほかの自動化は始まらない。進める順番・必須の項目・承認に反する状態の変更は中止し、理由を履歴に残す"
+        words={(s) => ruleWords(readRule(s.body), valueWords)} detail={(s) => (byClock(readRule(s.body)) ? checked(s) : null)} />
       {asked?.kind === "delete" ? <DeleteDialog row={asked.row} about="これまでに動いた結果は残る" onClose={close} act={() => deleteSetting(asked.row)} />
         : asked ? <RuleDialog project={project} row={asked.kind === "edit" ? asked.row : undefined} from={asked.kind === "new" ? asked.from : undefined} onClose={close} /> : null}
     </>
@@ -53,11 +54,13 @@ function RuleDialog({ project, row, from, onClose }: { project: Project; row?: S
       <div className="flex flex-col gap-3">
         <FieldRow as="label" label="名前"><Input autoFocus value={name} maxLength={100} placeholder="緊急は佐藤へ" onChange={(e) => setName(e.target.value)} /></FieldRow>
         <FieldRow label="きっかけ">
-          <NativeSelect size="sm" aria-label="きっかけ" value={r.on} onChange={(e) => { const on = e.target.value as On; setRule({ on, if: r.if, then: r.then, ...(on === "STALE" ? { days: r.days ?? 7 } : {}), ...(on === "STATE" && r.state ? { state: r.state } : {}) }); }}>
-            {ONS.map(([k, w]) => <NativeSelectOption key={k} value={k}>{w}</NativeSelectOption>)}
+          <NativeSelect size="sm" aria-label="きっかけ" value={eventOf(r)} onChange={(e) => { const o = onOf(e.target.value); setRule({ ...o, if: r.if, then: r.then, ...(o.on === "STALE" ? { days: r.days ?? 7 } : {}), ...(o.on === "STATE" && r.state ? { state: r.state } : {}) }); }}>
+            {EVENTS.map((g) => <NativeSelectOptGroup key={g.title} label={g.title}>{g.list.map(([k, w]) => <NativeSelectOption key={k} value={k}>{w}</NativeSelectOption>)}</NativeSelectOptGroup>)}
           </NativeSelect>
           {r.on === "STATE" ? <ValuePick project={project.id} pick="state" label="入った状態" none="どの状態でも" value={r.state ?? ""} onChange={(state) => setRule({ on: r.on, if: r.if, then: r.then, ...(state ? { state } : {}) })} /> : null}
           {r.on === "STALE" ? <><Input type="number" min={1} max={365} className="h-8 w-20 text-right" aria-label="動いていない日数" value={r.days ?? ""} onChange={(e) => put({ days: Math.round(Number(e.target.value)) || undefined })} /><span className="text-xs text-muted-foreground">日</span></> : null}
+          {r.on === "DATA" ? <Note className="basis-full">{r.data === "TRAINED" ? "「AI 学習（物体検出）」の詳細パラメータで、このチケットの番号を指定した学習が対象" : "チケットの「つながり」に入れたデータが対象。つないだあとの動きで、定期処理が確かめたときに動く"}</Note>
+            : byClock(r) ? <Note className="basis-full">定期処理が確かめたときに動く</Note> : null}
         </FieldRow>
         <Rows label="条件" note={r.if.length > 1 ? "すべて当てはまるとき" : undefined} add="条件" onAdd={() => put({ if: [...r.if, { field: "priority", op: "is", value: "" }] })}>
           {r.if.map((c, i) => {

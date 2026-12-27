@@ -213,7 +213,6 @@ export function open(): Promise<void> {
       readAt = list.at;
       await readNotices();
       readHash();
-      void tick();
     } catch (e) {
       problem.value = said(e);
     } finally {
@@ -270,30 +269,23 @@ export function refresh(quiet = true): Promise<void> {
   return refreshing;
 }
 
-/** 繰り返しのチケットと、時間で動く自動化（MIKAGE が動かす。二重に動かないように見るのも MIKAGE）。 */
-async function tick(): Promise<void> {
-  try {
-    const v = await call<{ made: number; changed: number }>("tick", {});
-    if (v.made || v.changed) await refresh();
-  } catch { /* 次にまた */ }
-}
-
 const CALM = 60_000;
-const TICK = 10 * 60_000;
+/** 選択肢・計画・設定・人の読み直し。 */
+const HOME = 10 * 60_000;
 let watching = false;
 /** 画面が出ている間の読み足し（1 分ごと・前に出たとき・つなぎ直したとき）。 */
 export function watch(): void {
   if (watching) return;
   watching = true;
-  let ticked = Date.now();
+  let homeAt = Date.now();
   const here = () => currentView.peek() === "tickets" && !document.hidden;
   const look = () => {
     now.value = Date.now();
     if (!here()) return;
     void refresh();
-    if (Date.now() - ticked >= TICK) {
-      ticked = Date.now();
-      void Promise.all([tick(), reloadHome().catch(() => {})]);
+    if (Date.now() - homeAt >= HOME) {
+      homeAt = Date.now();
+      void reloadHome().catch(() => {});
     }
   };
   setInterval(look, CALM);
@@ -468,6 +460,8 @@ export function saveTicket(id: string, set: TicketSet, note = ""): Promise<Row |
         if (!v.conflict) {
           put(v.ticket);
           if (opened.peek() === id) await reloadTicket();
+          // 完了で、親や待っていたチケットが自動化で動いたかもしれない
+          if (v.ticket.stateClass === "DONE" && before?.stateClass !== "DONE") void refresh();
           return v.ticket;
         }
         const list = v.conflict;

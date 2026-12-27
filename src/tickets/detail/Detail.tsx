@@ -347,11 +347,10 @@ const long = (s: string) => s.length > 40 || s.includes("\n");
 
 /** 変えたことの文（「佐藤が状態を「新規」から「対応中」に変更」）。 */
 function changeText(c: Change): string {
-  const auto = c.action === "AUTO";
-  const name = auto ? c.note || "自動化" : st.nameOf(c.actor);
-  const who = m.spaced(name);
+  const who = m.spaced(st.nameOf(c.actor));
   const [x] = c.changes;
-  const note = c.note && !auto ? `: ${c.note}` : "";
+  const note = c.note ? `: ${c.note}` : "";
+  const lines = c.changes.map((y) => (y.field === "data" ? `${y.label}${y.to ? `「${y.to}」` : ""}` : long(y.from) || long(y.to) ? `${y.label}を変更` : y.from && y.to ? `${y.label}を「${y.from}」から「${y.to}」に変更` : y.to ? `${y.label}を「${y.to}」に` : `${y.label}「${y.from}」を解除`)).join("、");
   switch (c.action) {
     case "CREATE": return `${who}が作成${c.changes.length ? `（${c.changes.map((y) => `${y.label}: ${y.to}`).join("、")}）` : ""}${note}`;
     case "ATTACH": return x ? `${who}が「${x.to || x.from}」を${x.to ? "添付" : "削除"}` : `${who}が添付${note}`;
@@ -360,16 +359,15 @@ function changeText(c: Change): string {
     case "APPROVE": return `${who}が承認${note}`;
     case "RETURN": return `${who}が差し戻し${note}`;
     case "SAME": return `${who}も同じ${note}`;
-    default: {
-      const lines = c.changes.map((y) => (long(y.from) || long(y.to) ? `${y.label}を変更` : y.from && y.to ? `${y.label}を「${y.from}」から「${y.to}」に変更` : y.to ? `${y.label}を「${y.to}」に` : `${y.label}「${y.from}」を解除`));
-      return `${who}が${lines.join("、") || "変更"}${note}`;
-    }
+    // 自動化: 何があったか・何を変えたかと、自動化の名前（人の操作ではない）
+    case "AUTO": return lines && c.note ? `${lines}（${c.note}）` : lines || c.note || "自動化";
+    default: return `${who}が${lines || "変更"}${note}`;
   }
 }
 
 function ChangeLine({ c }: { c: Change }) {
   const [full, setFull] = useState(false);
-  const more = c.changes.filter((x) => long(x.from) || long(x.to));
+  const more = c.changes.filter((x) => x.field !== "data" && (long(x.from) || long(x.to)));
   return (
     <li className="storyChange pl-7 text-xs leading-relaxed text-muted-foreground">
       <span title={timeText(c.at)}>{m.shortTime(c.at, st.now.value)}</span>　{changeText(c)}

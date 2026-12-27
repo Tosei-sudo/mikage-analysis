@@ -151,19 +151,42 @@ export function approvalProblem(a: Approval): string {
 
 // ---- 自動化 -------------------------------------------------------------------------------------------------
 
-export type On = "CREATE" | "STATE" | "ASSIGN" | "COMMENT" | "OVERDUE" | "STALE";
-export const ONS: [On, string][] = [["CREATE", "チケットが作られた"], ["STATE", "状態が変わった"], ["ASSIGN", "担当が変わった"], ["COMMENT", "コメントが付いた"], ["OVERDUE", "期限を過ぎた"], ["STALE", "しばらく動いていない"]];
+export type On = "CREATE" | "STATE" | "ASSIGN" | "COMMENT" | "REPLY" | "ATTACH" | "WORK" | "APPROVED" | "RETURNED" | "CHILDREN" | "UNBLOCKED" | "OVERDUE" | "STALE" | "DATA";
+/** つないだ MIKAGE のデータの動き（on が DATA のとき）。 */
+export type Data = "SHOT" | "MISSED" | "READ" | "OBSERVED" | "DETECTED" | "EDITED" | "REPORTED" | "TRAINED";
+/** きっかけ（まとまりごと）: キー（データの動きは DATA:SHOT の形）・選ぶ言葉・決まりの文の言葉。MIKAGE の core/tickets/rules.py と facts.py にそろえる。 */
+export const EVENTS: { title: string; list: [string, string, string][] }[] = [
+  { title: "チケットの操作", list: [
+    ["CREATE", "チケットが作られた", "作られたとき"], ["STATE", "状態が変わった", "状態が変わったとき"], ["ASSIGN", "担当が変わった", "担当が変わったとき"],
+    ["APPROVED", "承認された", "承認されたとき"], ["RETURNED", "差し戻された", "差し戻されたとき"],
+    ["CHILDREN", "サブチケットがすべて完了した", "サブチケットがすべて完了したとき"], ["UNBLOCKED", "先に終わらせるチケットがすべて完了した", "先に終わらせるチケットがすべて完了したとき"],
+    ["COMMENT", "コメントが付いた", "コメントが付いたとき"], ["REPLY", "報告した人がコメントした", "報告した人がコメントしたとき"], ["ATTACH", "ファイルが添付された", "ファイルが添付されたとき"], ["WORK", "作業時間が記録された", "作業時間が記録されたとき"],
+  ] },
+  { title: "つないだ MIKAGE のデータ", list: [
+    ["DATA:SHOT", "撮像依頼が撮像済みになった", "つないだ撮像依頼が撮像済みになったとき"], ["DATA:MISSED", "撮像依頼が未撮像になった", "つないだ撮像依頼が未撮像になったとき"],
+    ["DATA:READ", "画像が判読済みになった", "つないだ画像が判読済みになったとき"], ["DATA:OBSERVED", "画像に観測記録が登録された", "つないだ画像に観測記録が登録されたとき"],
+    ["DATA:DETECTED", "AI の検出結果が転記された", "つないだ画像の AI の検出結果が転記されたとき"], ["DATA:EDITED", "観測記録が修正された", "つないだ観測記録が修正されたとき"],
+    ["DATA:REPORTED", "観測記録が通報された", "つないだ観測記録が通報されたとき"], ["DATA:TRAINED", "AI の学習が終わった", "このチケットの AI の学習が終わったとき"],
+  ] },
+  { title: "時間", list: [["OVERDUE", "期限を過ぎた", "期限を過ぎたとき"], ["STALE", "しばらく動いていない", "日動きがないとき"]] },
+];
+const EVENT = new Map(EVENTS.flatMap((g) => g.list).map((x) => [x[0], x]));
+/** きっかけのキー（1 つの欄で選ぶ形）と、その逆。 */
+export const eventOf = (r: { on: On; data?: Data }): string => (r.on === "DATA" ? `DATA:${r.data ?? ""}` : r.on);
+export const onOf = (key: string): { on: On; data?: Data } => (key.startsWith("DATA:") ? { on: "DATA", data: key.slice(5) as Data } : { on: key as On });
+/** 保存のその場でなく、定期処理（タスク スケジューラの外部ツール）が見つけるきっかけ。 */
+export const byClock = (r: { on: On; data?: Data }): boolean => r.on === "OVERDUE" || r.on === "STALE" || (r.on === "DATA" && r.data !== "TRAINED");
 export type Op = "is" | "not" | "in" | "has" | "empty" | "filled";
 export interface If { field: string; op: Op; value?: unknown }
 export type Then = { do: "set"; field: string; value: unknown } | { do: "label"; value: string } | { do: "comment"; text: string } | { do: "watch"; users: string[] };
-export interface Rule { on: On; state?: string; days?: number; if: If[]; then: Then[] }
+export interface Rule { on: On; data?: Data; state?: string; days?: number; if: If[]; then: Then[] }
 export const newRule = (): Rule => ({ on: "CREATE", if: [], then: [] });
 export function readRule(body: unknown): Rule {
   const b = obj(body);
-  const on = ONS.some(([k]) => k === b.on) ? (b.on as On) : "CREATE";
+  const key = b.on === "DATA" ? `DATA:${str(b.data)}` : str(b.on);
   const list = (v: unknown) => (Array.isArray(v) ? v.map(obj) : []);
   return {
-    on, ...(str(b.state) ? { state: str(b.state) } : {}), ...(number(b.days) !== null ? { days: number(b.days)! } : {}),
+    ...onOf(EVENT.has(key) ? key : "CREATE"), ...(str(b.state) ? { state: str(b.state) } : {}), ...(number(b.days) !== null ? { days: number(b.days)! } : {}),
     if: list(b.if).filter((x) => str(x.field) && str(x.op)).map((x) => ({ field: str(x.field), op: str(x.op) as Op, ...("value" in x ? { value: x.value } : {}) })),
     then: list(b.then).flatMap((x): Then[] => (x.do === "set" && str(x.field) ? [{ do: "set", field: str(x.field), value: x.value ?? null }] : x.do === "label" ? [{ do: "label", value: str(x.value) }]
       : x.do === "comment" ? [{ do: "comment", text: str(x.text) }] : x.do === "watch" ? [{ do: "watch", users: texts(x.users) }] : [])),
@@ -193,7 +216,8 @@ const needsValue = (op: Op) => op !== "empty" && op !== "filled";
 /** 決まりの文「状態が「確認待ち」になったとき、優先度が緊急なら、担当を佐藤に」。name は値の名前（項目・値 → 言葉）。 */
 export function ruleWords(r: Rule, name: (field: string, value: unknown) => string): string {
   const label = (f: string) => RULE_FIELDS.find((x) => x.field === f)?.label ?? f;
-  const when = r.on === "STATE" ? (r.state ? `状態が「${name("state", r.state)}」になったとき` : "状態が変わったとき") : r.on === "STALE" ? `${r.days ?? 7} 日動きがないとき` : r.on === "CREATE" ? "作られたとき" : r.on === "ASSIGN" ? "担当が変わったとき" : r.on === "COMMENT" ? "コメントが付いたとき" : "期限を過ぎたとき";
+  const said = EVENT.get(eventOf(r))?.[2] ?? "";
+  const when = r.on === "STATE" && r.state ? `状態が「${name("state", r.state)}」になったとき` : r.on === "STALE" ? `${r.days ?? 7} ${said}` : said;
   const word = (c: If) => {
     const l = label(c.field);
     if (c.op === "empty") return `${l}が空`;
