@@ -99,7 +99,7 @@ export function chartOption(o: OptionInput): Built {
   const mode = spec.legend ?? "auto";
   // 足した形（サンキー・ツリーマップ・サンバースト・箱ひげ・レーダー・タイムライン）は chart-more-option.ts で
   const more = isMoreModel(model)
-    ? moreParts({ model, columns, rows, spec, selected: sel, look: o.look, palette: c, small: o.small, legendTop: o.legend !== false && (opts.legendAt ?? "top") === "top", dim: DIM })
+    ? moreParts({ model, columns, rows, spec, selected: sel, look: o.look, palette: c, small: o.small, hidden: mode === "hide" ? undefined : o.hidden, legendTop: o.legend !== false && (opts.legendAt ?? "top") === "top", dim: DIM })
     : null;
   const count = more ? more.legend.length : model.kind === "bar" ? model.series.length : model.kind === "pie" ? model.bars.length : model.kind === "hist" ? 1 : model.kind === "heat" ? 0 : (model as XyModel).groups.length;
   const showLegend = o.legend !== false && count > 0 && (mode === "show" || (mode === "auto" && count >= 2));

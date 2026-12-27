@@ -4,7 +4,8 @@
 //   サンキー・ツリーマップ・サンバースト: x = 1 段目の列、levels = 2 段目からの列、ys[0] = 値の列（-1 は件数）
 //   箱ひげ: x = 値の列（数）、color = 分ける列（-1 は 1 つの箱）
 //   レーダー: x = 名前の列（1 つの多角形）、ys = 軸の列（数、3 つ以上）。同じ名前の行は平均
-//   タイムライン: x = 行の列（地点・衛星・依頼…）、ys[0] = 始まりの日時、ys[1] = 終わりの日時（-1 は点）、color = 色分けの列
+//   タイムライン（ガントチャート）: x = 行の列（地点・衛星・依頼・作業…）、ys[0] = 始まりの日時、ys[1] = 終わりの日時（-1 は点）、color = 色分けの列、
+//            ys[2] = 進捗の列（0〜1 か 0〜100）、levels[0] = 前の作業の列（行の名前。矢印で結ぶ）
 //   ファネル: x = 1 段目の列、levels = 2 段目からの列（値のある行がその段に進んだ記録。前の段に進んだものだけ数える）、
 //            color = 分ける列（チームなど。値ごとにファネルを並べる）
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
@@ -14,7 +15,7 @@ import { leastOf, mostOf } from "../../many";
 
 export type MoreKind = "timeline" | "sankey" | "treemap" | "sunburst" | "box" | "radar" | "funnel";
 export const MORE_KINDS: [MoreKind, string][] = [
-  ["timeline", "タイムライン"], ["sankey", "サンキー（流れ）"], ["treemap", "ツリーマップ"], ["sunburst", "サンバースト"], ["box", "箱ひげ"], ["radar", "レーダー"], ["funnel", "ファネル（段ごとの残り）"],
+  ["timeline", "タイムライン（ガントチャート）"], ["sankey", "サンキー（流れ）"], ["treemap", "ツリーマップ"], ["sunburst", "サンバースト"], ["box", "箱ひげ"], ["radar", "レーダー"], ["funnel", "ファネル（段ごとの残り）"],
 ];
 const MORE = new Set<string>(MORE_KINDS.map(([k]) => k));
 export const isMoreKind = (v: unknown): v is MoreKind => typeof v === "string" && MORE.has(v);
@@ -30,7 +31,7 @@ export interface MoreSpec {
   ys: number[];
   color: number;
   levels?: number[];
-  opts?: { sort?: "value" | "valueAsc" | "name"; orient?: "h" | "v" };
+  opts?: { sort?: "value" | "valueAsc" | "name" | "data"; orient?: "h" | "v" };
 }
 
 /** サンキーの節（段 stage の値 name）。 */
@@ -49,7 +50,10 @@ export interface BoxItem {
 }
 export interface RadarItem { name: string; values: (number | null)[]; rows: number[] }
 export interface RadarAxis { name: string; min: number; max: number }
-export interface TimeItem { lane: number; start: number; end: number | null; group: number; rows: number[] }
+/** タイムラインの帯・点。done は進捗（0〜1、なしは null）。 */
+export interface TimeItem { lane: number; start: number; end: number | null; group: number; done: number | null; rows: number[] }
+/** 前後関係の線（前の作業の帯の番号 → 次の作業の帯の番号）。 */
+export interface TimeLink { from: number; to: number }
 /** ファネルの段（その段まで進んだ記録と、前の段から進まなかった記録）。 */
 export interface FunnelCell { value: number; rows: number[]; drop: number[] }
 
@@ -61,7 +65,9 @@ export type MoreModel =
   | ({ kind: "sunburst" } & TreeBody & Common)
   | ({ kind: "box"; value: string; group: string; boxes: BoxItem[] } & Common)
   | ({ kind: "radar"; axes: RadarAxis[]; items: RadarItem[] } & Common)
-  | ({ kind: "timeline"; lane: string; lanes: string[]; items: TimeItem[]; groups: string[]; otherAt: number; tlo: number; thi: number; time: boolean; ended: boolean } & Common)
+  | ({ kind: "timeline"; lane: string; lanes: string[]; items: TimeItem[]; groups: string[]; otherAt: number; tlo: number; thi: number; time: boolean; ended: boolean;
+    /** 進捗の列・前の作業の列の名前（"" はなし）と、進捗の 100% の値（1 か 100）。 */
+    progress: string; before: string; full: number; links: TimeLink[] } & Common)
   | ({ kind: "funnel"; stages: string[]; group: string; groups: string[]; otherAt: number; cells: FunnelCell[][] } & Common);
 
 const NO_STATS = { avg: null, median: null };
@@ -324,11 +330,43 @@ function radarOf(columns: string[], rows: SqlValue[][], view: number[], spec: Mo
 
 // ---- タイムライン -----------------------------------------------------------------------------------
 
+const PERCENT = /^\s*(\d+(?:\.\d+)?)\s*[%％]\s*$/;
+/** 進捗の 100% の値: 1 を超える数があれば 100、なければ 1。 */
+const fullOf = (rows: SqlValue[][], c: number) => (rows.some((r) => num(r[c]) > 1) ? 100 : 1);
+/** 進捗の値 → 0〜1（「75%」の文字も。読めなければ null）。 */
+export function progressOf(v: unknown, full: number): number | null {
+  const p = typeof v === "string" ? PERCENT.exec(v) : null;
+  const n = p ? Number(p[1]) / 100 : num(v) / full;
+  return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : null;
+}
+/** 進捗の文字（済んでいないものを 100%、始めたものを 0% と書かない）。 */
+export const progressText = (done: number): string => `${done >= 1 ? 100 : done <= 0 ? 0 : Math.min(99, Math.max(1, Math.round(done * 100)))}%`;
+
+/** 前の作業の名前（そのままの名前が行にあれば 1 つ、なければ「、」などで区切る）。 */
+function namesBefore(v: unknown, known: Set<string>): string[] {
+  const text = typeof v === "string" || typeof v === "number" || typeof v === "bigint" ? cellText(v as SqlValue).trim() : "";
+  if (!text) return [];
+  return known.has(text) ? [text] : [...new Set(text.split(/[、,;\n]/).map((x) => x.trim()).filter(Boolean))];
+}
+
+/** 前の行の帯のうち結ぶもの: 始まりまでに終わったいちばん後のもの、なければ先に始まったいちばん後のもの、なければはじめの帯。 */
+function linkFrom(items: TimeItem[], at: number[], to: TimeItem): number | undefined {
+  const end = (i: number) => items[i].end ?? items[i].start;
+  const last = (list: number[], key: (i: number) => number) => list.reduce((a, b) => (a < 0 || key(b) > key(a) ? b : a), -1);
+  const ended = last(at.filter((i) => end(i) <= to.start), end);
+  if (ended >= 0) return ended;
+  const begun = last(at.filter((i) => items[i].start <= to.start), (i) => items[i].start);
+  return begun >= 0 ? begun : at[0];
+}
+
 function timelineOf(columns: string[], rows: SqlValue[][], view: number[], spec: MoreSpec, frame: (MoreModel & { kind: "timeline" }) | null): MoreModel | null {
   const s = spec.ys[0] ?? -1;
   if (!valid(spec.x, columns) || !valid(s, columns)) return null;
   const e = valid(spec.ys[1] ?? -1, columns) && spec.ys[1] !== s ? spec.ys[1] : -1;
   const split = valid(spec.color, columns);
+  const p = valid(spec.ys[2] ?? -1, columns) ? spec.ys[2] : -1;
+  const b = valid(spec.levels?.[0] ?? -1, columns) ? spec.levels![0] : -1;
+  const full = p < 0 ? 1 : frame && frame.progress === columns[p] ? frame.full : fullOf(rows, p);
   // 日時の列か（文字の日時）。数のときは数の軸
   const first = view.map((r) => rows[r][s]).find((v) => v !== null && v !== undefined);
   const time = frame ? frame.time : typeof first === "string";
@@ -343,15 +381,17 @@ function timelineOf(columns: string[], rows: SqlValue[][], view: number[], spec:
     raw.push({ lane: label(rows[r][spec.x]), start, end, group: split ? label(rows[r][spec.color]) : "", row: r });
   }
   if (!raw.length && !frame) return null;
-  // 行: 全体の並び（絞り込みでは同じ並び）、なければ始まりの早い順（名前の順も選べる）
+  // 行: 全体の並び（絞り込みでは同じ並び）、なければ始まりの早い順（名前の順・データの順も選べる）
   let lanes: string[];
   if (frame) lanes = [...frame.lanes, ...[...new Set(raw.map((x) => x.lane))].filter((l) => !frame.lanes.includes(l))];
   else {
     const firstAt = new Map<string, number>();
     for (const x of raw) firstAt.set(x.lane, Math.min(firstAt.get(x.lane) ?? Infinity, x.start));
-    lanes = [...firstAt.keys()].sort(spec.opts?.sort === "name" ? byName : (a, b) => firstAt.get(a)! - firstAt.get(b)! || byName(a, b));
+    lanes = [...firstAt.keys()];
+    if (spec.opts?.sort !== "data") lanes.sort(spec.opts?.sort === "name" ? byName : (a, b) => firstAt.get(a)! - firstAt.get(b)! || byName(a, b));
   }
   const more = lanes.length - MAX_LANES;
+  const every = new Set(lanes);
   lanes = lanes.slice(0, MAX_LANES);
   const laneAt = new Map(lanes.map((l, i) => [l, i]));
   // 色分け: 多い順の 8 つ（全体があればその組）、ほかは「その他」
@@ -372,15 +412,32 @@ function timelineOf(columns: string[], rows: SqlValue[][], view: number[], spec:
   for (const x of raw) {
     const lane = laneAt.get(x.lane);
     if (lane === undefined) continue;
-    items.push({ lane, start: x.start, end: x.end, group: split ? groupAt.get(x.group) ?? otherAt : 0, rows: [x.row] });
+    items.push({ lane, start: x.start, end: x.end, group: split ? groupAt.get(x.group) ?? otherAt : 0, done: p < 0 ? null : progressOf(rows[x.row][p], full), rows: [x.row] });
+  }
+  // 前後関係: 前の作業（行の名前）の帯 → この帯
+  const links: TimeLink[] = [];
+  let lost = 0;
+  if (b >= 0) {
+    const inLane = lanes.map((): number[] => []);
+    items.forEach((it, i) => inLane[it.lane].push(i));
+    items.forEach((it, to) => {
+      for (const name of namesBefore(rows[it.rows[0]][b], every)) {
+        const lane = laneAt.get(name);
+        if (lane !== undefined && inLane[lane].length) {
+          const from = linkFrom(items, inLane[lane].filter((i) => i !== to), it);
+          if (from !== undefined) links.push({ from, to });
+        } else if (!frame && !every.has(name)) lost++;
+      }
+    });
   }
   const ends = items.flatMap((i) => [i.start, i.end ?? i.start]);
   let tlo = Math.min(leastOf(ends, (t) => t), frame?.tlo ?? Infinity), thi = Math.max(mostOf(ends, (t) => t), frame?.thi ?? -Infinity);
   if (!Number.isFinite(tlo)) [tlo, thi] = [0, 1];
   if (tlo === thi) { tlo -= time ? 43_200_000 : 0.5; thi += time ? 43_200_000 : 0.5; }
-  const notes = [skipped ? `始まりのない ${skipped} 行は表示なし` : "", more > 0 ? `先頭の ${MAX_LANES} 行（他 ${more} 行は表で確認）` : ""].filter(Boolean);
+  const notes = [skipped ? `始まりのない ${skipped} 行は表示なし` : "", more > 0 ? `先頭の ${MAX_LANES} 行（他 ${more} 行は表で確認）` : "", lost ? `行にない前の作業 ${lost} 件は線なし` : ""].filter(Boolean);
   return {
     kind: "timeline", lane: columns[spec.x], lanes, items, groups, otherAt, tlo, thi, time, ended: e >= 0,
+    progress: p < 0 ? "" : columns[p], before: b < 0 ? "" : columns[b], full, links,
     note: notes.join("。"), labelWidth: Math.max(0, ...lanes.map((l) => textWidth(l))) + 12, stats: NO_STATS,
   };
 }
@@ -515,9 +572,16 @@ export function fitsMore(spec: MoreSpec, kinds: ("number" | "date" | "text")[]):
   return ok(spec.x) && spec.ys.filter((i) => ok(i) && kinds[i] === "number").length >= 3;
 }
 
+/** タイムラインとほかの形を行き来するとき、進捗・前の作業の列（ys の 3 つ目・levels）を外す（ほかの形の値・段の列とは別のもの）。 */
+export function dropGantt<T extends { kind: string; ys: unknown[]; levels?: unknown[] }>(spec: T, kind: string): T {
+  if (spec.kind === kind || (spec.kind !== "timeline" && kind !== "timeline")) return spec;
+  const { levels: _levels, ...rest } = spec;
+  return { ...rest, ys: spec.ys.slice(0, 2) } as unknown as T;
+}
+
 /** 形を切り替える（足した形で今の列が合わなければ、合う列の見当に。ほかの形はそのまま）。 */
 export function switchKind<T extends { kind: string; x: number; ys: number[]; color: number; levels?: number[] }>(spec: T, kind: T["kind"], kinds: ("number" | "date" | "text")[]): T {
-  const next = { ...spec, kind };
+  const next = { ...dropGantt(spec, kind), kind };
   if (!isMoreKind(kind)) return next;
   if (fitsMore(next as unknown as MoreSpec, kinds)) return next;
   const g = guessMore(kind, kinds, next as unknown as MoreSpec);

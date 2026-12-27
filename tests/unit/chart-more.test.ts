@@ -4,9 +4,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { setZone } from "../../src/core/zone";
 import { build, markKeys, seriesOf, type ChartSpec } from "../../src/ui/sql/chart-model";
-import { boxStats, fitsMore, guessMore, niceCeil, quantile, switchKind, type MoreModel } from "../../src/ui/sql/chart-more";
+import { boxStats, fitsMore, guessMore, niceCeil, progressOf, progressText, quantile, switchKind, type MoreModel } from "../../src/ui/sql/chart-more";
 import { chartOption, type Palette } from "../../src/ui/sql/chart-option";
-import { twoLines } from "../../src/ui/sql/chart-more-option";
+import { clipLane, linkPath, twoLines } from "../../src/ui/sql/chart-more-option";
 import { chartLegend, chartPoints, chartTitle } from "../../src/ui/sql/chart-deck";
 import { chartFromNote, chartToNote, parseNote, NOTE_FORMAT, NOTE_VERSION } from "../../src/notes/note";
 import { buildSql, builtPanel, parseLayout, layoutValue, newLayout, type Panel } from "../../src/dash/model";
@@ -235,6 +235,115 @@ describe("タイムライン", () => {
     expect(seriesOf(m)).toEqual([{ name: "期間", other: false }]);
     expect(chartLegend(m, { legend: "show" })).toEqual([]);
     expect(chartTitle(m, cols, spec)).toBe("地点ごとのタイムライン");
+  });
+});
+
+describe("ガントチャート（進捗・前後関係の線）", () => {
+  const cols = ["作業", "工程", "開始", "終了", "進捗", "前の作業"];
+  const rows: SqlValue[][] = [
+    ["甲 ▸ 依頼", "依頼", "2026-12-20", "2026-12-30", null, null],
+    ["甲 ▸ 撮像", "撮像", "2026-12-22", "2026-12-24", 100, "甲 ▸ 依頼"],
+    ["甲 ▸ 判読", "判読", "2026-12-25", "2026-12-27", 40, "甲 ▸ 撮像"],
+    ["乙", "依頼", "2026-12-21", "2026-12-23", 0, "甲 ▸ 撮像、甲 ▸ 判読、丙"],
+  ];
+  const spec: ChartSpec = { kind: "timeline", x: 0, ys: [2, 3, 4], color: 1, levels: [5], opts: { sort: "data" } };
+  type T = MoreModel & { kind: "timeline" };
+  const made = (over: Partial<ChartSpec> = {}, view = all(rows), frame: MoreModel | null = null) => build(cols, rows, view, { ...spec, ...over }, frame) as T;
+  it("進捗: 1 を超える数があれば 0〜100、なければ 0〜1。「75%」の文字も。範囲の外は端に", () => {
+    expect(made().items.map((i) => i.done)).toEqual([null, 1, 0.4, 0]);
+    const small = rows.map((r) => r.map((v, k) => (k === 4 && typeof v === "number" ? v / 100 : v)));
+    expect((build(cols, small, all(small), spec) as T).items.map((i) => i.done)).toEqual([null, 1, 0.4, 0]);
+    expect([progressOf("75%", 1), progressOf("済み", 1), progressOf(130, 100), progressOf(-1, 1), progressOf(null, 1)]).toEqual([0.75, null, 1, 0, null]);
+    expect([0, 0.001, 0.5, 0.999, 1].map(progressText)).toEqual(["0%", "1%", "50%", "99%", "100%"]);
+    // 絞り込んだ行に 1 を超える数がなくても、全体と同じ 0〜100 のまま
+    const one: SqlValue[][] = [["甲 ▸ 判読", "判読", "2026-12-25", "2026-12-27", 1, null]];
+    expect((build(cols, one, [0], spec, made()) as T).items[0].done).toBe(0.01);
+  });
+  it("前後関係: 行の名前（複数は「、」）で結び、行にない名前は注記。絞り込んで消えた前の作業は注記しない", () => {
+    const m = made();
+    const names = m.links.map((l) => `${m.lanes[m.items[l.from].lane]}→${m.lanes[m.items[l.to].lane]}`);
+    expect(names).toEqual(["甲 ▸ 依頼→甲 ▸ 撮像", "甲 ▸ 撮像→甲 ▸ 判読", "甲 ▸ 撮像→乙", "甲 ▸ 判読→乙"]);
+    expect(m.note).toBe("行にない前の作業 1 件は線なし");
+    const part = made({}, [2], m);
+    expect(part.links).toEqual([]);
+    expect(part.note).toBe("");
+    expect(made({ levels: [] }).links).toEqual([]);
+  });
+  it("同じ行に帯が複数あるときは、始まりまでに終わったいちばん後の帯から。名前に「、」のある行も", () => {
+    const c = ["行", "始", "終", "前"];
+    const r: SqlValue[][] = [["A、B", 1, 2, null], ["A、B", 3, 4, null], ["A、B", 8, 9, null], ["C", 5, 6, "A、B"], ["D", 0, 1, "A、B"], ["E", 1, 2, "E"]];
+    const m = build(c, r, all(r), { kind: "timeline", x: 0, ys: [1, 2], color: -1, levels: [3] }) as T;
+    expect(m.links).toEqual([{ from: 1, to: 3 }, { from: 0, to: 4 }]);
+  });
+  it("行の並び: データの順。棒では「データの順」を問いの順として扱う", () => {
+    expect(made().lanes).toEqual(["甲 ▸ 依頼", "甲 ▸ 撮像", "甲 ▸ 判読", "乙"]);
+    expect(made({ opts: {} }).lanes).toEqual(["甲 ▸ 依頼", "乙", "甲 ▸ 撮像", "甲 ▸ 判読"]);
+    const bar = build(["名", "数"], [["い", 3], ["あ", 1], ["う", 2]], [0, 1, 2], { kind: "bar", x: 0, ys: [1], color: -1, opts: { sort: "data" } }) as unknown as { bars: { label: string }[] };
+    expect(bar.bars.map((b) => b.label)).toEqual(["い", "あ", "う"]);
+  });
+  const api = (v: number[]) => ({ value: (i: number) => v[i], coord: ([t, y]: number[]) => [t, 20 + y * 30], size: () => [0, 30], style: () => ({ fill: "#111111", opacity: 0.9 }) });
+  const cs = { coordSys: { x: 0, y: 0, width: 1000, height: 300 } };
+  it("ECharts: 薄い帯に済んだ分を濃く、% は濃いところ・薄いところ・帯の右のうち入るところ", () => {
+    const m = made();
+    const out = chartOption({ model: m, columns: cols, rows, spec, palette });
+    const series = out.option.series as S[];
+    expect(series.map((s) => s.id)).toEqual(["v0", "v1", "v2", "l0", "b0"]);
+    const render = series[0].renderItem as (p: S, a: S) => S;
+    const [pale, solid, text] = render(cs, api([0, 100, 300, 0, 0.5])).children as S[];
+    expect(pale.shape).toMatchObject({ x: 100, width: 200 });
+    expect(pale.style.fill).toBe("rgba(17,17,17,0.28)");
+    expect(solid.shape).toMatchObject({ x: 100, width: 100 });
+    expect(text.style).toMatchObject({ text: "50%", x: 108, fill: "#ffffff" });
+    expect(render(cs, api([0, 100, 300, 0, 0])).children).toHaveLength(2);
+    expect(render(cs, api([0, 100, 300, 0, 0])).children[1].style).toMatchObject({ text: "0%", x: 105, fill: "#000000" });
+    expect(render(cs, api([0, 100, 110, 0, 1])).children[2].style.x).toBe(115);
+    // 進捗のない帯は今までと同じ
+    expect(render(cs, api([0, 100, 300, 0, Number.NaN])).type).toBe("rect");
+    expect(out.tipAt("v1", 0).slice(-2)).toEqual([["進捗", "100%"], ["前の作業", "甲 ▸ 依頼"]]);
+    expect(out.rowsAt("l0", 0)).toEqual([]);
+    // まとまりの間だけに線
+    expect((out.option.yAxis as S).splitLine.show).toBe(false);
+    expect(series[4].data).toEqual([{ value: [2] }]);
+    expect(series[4].renderItem(cs, api([2])).shape).toEqual({ x1: 0, y1: 95, x2: 1000, y2: 95 });
+    expect(out.rowsAt("b0", 0)).toEqual([]);
+  });
+  it("ECharts: 線は隠した色分けの帯の分を出さず、選んだ帯につながらない線は薄く", () => {
+    const m = made();
+    const lines = (over: S) => (chartOption({ model: m, columns: cols, rows, spec, palette, ...over }).option.series as S[]).find((s) => s.id === "l0");
+    expect(lines({})!.data).toHaveLength(4);
+    expect(lines({ hidden: new Set(["判読"]) })!.data).toHaveLength(2);
+    expect(lines({ selected: new Set([0]) })!.data.map((d: S) => d.itemStyle.opacity > 0.5)).toEqual([true, false, false, false]);
+    const g = lines({})!.renderItem(cs, api([0, 100, 200, 0, 1, 300, 400, 0])) as S;
+    expect(g.children.map((x: S) => x.type)).toEqual(["polyline", "polygon"]);
+  });
+  it("線の形: 終わってから始まるなら折れ線、重なるなら始まりの位置へ縦の線、同じ行の重なりは線なし", () => {
+    const a = { x0: 100, x1: 200, y: 20 };
+    expect(linkPath(a, { x0: 260, x1: 300, y: 80 }, 16)!.line).toEqual([[200, 20], [208, 20], [208, 80], [255, 80]]);
+    const over = linkPath(a, { x0: 150, x1: 300, y: 50 }, 16)!;
+    expect(over.line.map((p) => p[0])).toEqual([155, 155]);
+    expect(over.head[0]).toEqual([155, 42]);
+    // 上の行へ・前より先に始まるもの
+    expect(linkPath(a, { x0: 150, x1: 300, y: -10 }, 16)!.head[0]).toEqual([155, -2]);
+    expect(linkPath(a, { x0: 40, x1: 60, y: 50 }, 16)!.line.slice(0, 2)).toEqual([[100, 20], [45, 20]]);
+    expect(linkPath(a, { x0: 150, x1: 300, y: 20 }, 16)).toBeNull();
+    expect(linkPath(a, { x0: 260, x1: 300, y: 20 }, 16)!.line).toEqual([[200, 20], [255, 20]]);
+  });
+  it("長い行の名前は、工程を残して前を縮める", () => {
+    const t = clipLane("とても長い名前の撮像依頼の地点その一 ▸ 撮像", 120);
+    expect(t.endsWith(" ▸ 撮像")).toBe(true);
+    expect(t).toContain("…");
+    expect(clipLane("短い ▸ 撮像", 200)).toBe("短い ▸ 撮像");
+  });
+  it("保存: 進捗は値の 3 つ目、前の作業は段の 1 つ目に名前で。終わりなしでも位置がずれない", () => {
+    const note = chartToNote({ ...spec, ys: [2, -1, 4] }, cols);
+    expect(note).toMatchObject({ ys: ["開始", "", "進捗"], levels: ["前の作業"], opts: { sort: "data" } });
+    const back = parseNote(JSON.stringify({ format: NOTE_FORMAT, version: NOTE_VERSION, entries: [{ text: "x", chart: note }] })).entries[0].chart!;
+    expect(chartFromNote(back, cols)).toMatchObject({ ys: [2, -1, 4], levels: [5] });
+    const kindOf = (c: string) => (c === "開始" || c === "終了" ? "date" as const : c === "進捗" ? "number" as const : "text" as const);
+    expect(switchNoteKind(note, "timeline", cols, kindOf).ys).toEqual(["開始", "", "進捗"]);
+    // ほかの形へ移ると、進捗・前の作業の列は持って行かない（段・値の列と混ざらないように）
+    expect(switchNoteKind(note, "bar", cols, kindOf)).not.toHaveProperty("levels");
+    expect(switchKind({ kind: "sankey", x: 0, ys: [2, 3, 4], color: -1, levels: [1] } as ChartSpec, "timeline", ["text", "text", "date", "date", "number", "text"])).toMatchObject({ ys: [2, 3] });
   });
 });
 

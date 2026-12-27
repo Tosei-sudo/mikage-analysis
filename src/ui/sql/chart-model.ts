@@ -32,8 +32,8 @@ export interface ChartOpts {
   stack?: "stack" | "percent";
   /** 滑らかな線（折れ線・面）。 */
   smooth?: boolean;
-  /** 棒・円の並び（value: 値の大きい順、valueAsc: 小さい順、name: 名前の順。なしは問いの順）。 */
-  sort?: "value" | "valueAsc" | "name";
+  /** 棒・円の並び（value: 値の大きい順、valueAsc: 小さい順、name: 名前の順。なしは問いの順）。タイムラインの行（なしは始まりの早い順、data: データの順）。 */
+  sort?: "value" | "valueAsc" | "name" | "data";
   /** 値を印に添える。 */
   labels?: boolean;
   /** 凡例の位置。 */
@@ -58,7 +58,7 @@ export interface ChartOpts {
   unusual?: UnusualOpt;
 }
 
-const ORIENTS = ["h", "v"], STACKS = ["stack", "percent"], SORTS = ["value", "valueAsc", "name"], LEGEND_AT = ["top", "bottom", "left", "right"];
+const ORIENTS = ["h", "v"], STACKS = ["stack", "percent"], SORTS = ["value", "valueAsc", "name", "data"], LEGEND_AT = ["top", "bottom", "left", "right"];
 const PARTS = TIME_PARTS.map(([k]) => k as string);
 const optText = (v: unknown, max = 200) => (typeof v === "string" ? v.slice(0, max) : "");
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -370,7 +370,8 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
   if (frame && frame.kind !== spec.kind) frame = null;
   if (!view.length && !frame) return null;
   if (isMoreKind(spec.kind)) return buildMore(columns, rows, view, spec as MoreSpec, frame as MoreModel | null);
-  const opts = spec.opts ?? {};
+  // 「データの順」はタイムラインの行だけ（棒・円はもともと問いの順）
+  const opts = spec.opts?.sort === "data" ? { ...spec.opts, sort: undefined } : spec.opts ?? {};
   if (spec.kind === "bar" || spec.kind === "pie") {
     const pie = spec.kind === "pie";
     // 棒の色分け: 色分けの列の値ごとの系列（多い順の 8 つ、ほかは「その他」）
