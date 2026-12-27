@@ -10,7 +10,7 @@ import CanvasImmediateRenderer from "ol/render/canvas/Immediate";
 import VectorSource from "ol/source/Vector";
 import type { Style } from "ol/style";
 import { extentCopies } from "../map/world";
-import { type Raster, cellAtMap } from "../map/raster";
+import { type MapImage, cellAtMap } from "../map/raster";
 import { fillCanvas } from "../map/raster-layer";
 import type { Hit } from "../dash/panel-map";
 import type { Drape } from "./terrain";
@@ -24,9 +24,9 @@ export interface DrapedLayer {
   opacity: number;
 }
 
-/** 地面に貼る格子の画像（雲量）。key は組の名前。 */
+/** 地面に貼る画像（雲量の格子・日照域）。key は組の名前。 */
 export interface DrapedRaster {
-  raster: Raster;
+  raster: MapImage;
   key: string;
 }
 export type Draped = DrapedLayer | DrapedRaster;
@@ -97,6 +97,8 @@ export class Drapes implements Drape {
       for (const e of extentCopies([x - tolerance, y - tolerance, x + tolerance, y + tolerance])) {
         const [cx, cy] = getCenter(e);
         const found = l.source.getFeaturesInExtent(e).filter((f) => {
+          // 押せない組（日照域の線）
+          if (f.get("g") === undefined) return false;
           const geom = f.getGeometry() as Geometry;
           if (geom.intersectsCoordinate([cx, cy])) return true;
           if (/Polygon/.test(geom.getType())) return false;

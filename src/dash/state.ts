@@ -34,7 +34,7 @@ import { type Publishing, backToPublished, homeId, isAsked, newDraft, viaDraft }
 import { isObsData } from "./obs";
 import type { KeptQuery } from "../sql/plan";
 import { asOf } from "../sql/engine";
-import { clockValue, dataFollows, followsClock, usesNow } from "./clock-links";
+import { asksClock, clockValue, dataFollows, usesNow } from "./clock-links";
 import { clockAt, goLive } from "./page-clock";
 import { isEmpty, selectorFromText, selectorKey, rangeOf, selectorLabel, selectorText, selectorValues, selectorWhere, selectorWithin, selectorZone } from "./selector";
 import { isPeriod, periodLabel, periodRange, periodWhere } from "./period";
@@ -636,7 +636,7 @@ export function panelText(p: Panel): string {
 }
 
 /** パネルの計算の「今」（ページの時刻に連動していて、今に追従でないとき。ほかは null: 実際の時刻）。 */
-const clockOf = (p: Panel): number | null => (followsClock(p) ? clockAt() : null);
+const clockOf = (p: Panel): number | null => (asksClock(p) ? clockAt() : null);
 
 async function runOne(p: Panel, force: boolean): Promise<void> {
   const mine = epoch;
@@ -646,7 +646,7 @@ async function runOne(p: Panel, force: boolean): Promise<void> {
   try {
     // 更新の間隔のある SQL のパネルと、ページの時刻に連動するパネル: 読んだ表を持っておき、あとはサーバーへ聞かずに計算し直す
     // （NOW() で行を絞る問いは、表を全部読むことになるので、連動だけなら時刻が変わるたびに聞く）
-    const keep = (p.tick || (followsClock(p) && !usesNow(p.text))) && p.lang === "sql" ? (k: KeptQuery) => { held = k; } : undefined;
+    const keep = (p.tick || (asksClock(p) && !usesNow(p.text))) && p.lang === "sql" ? (k: KeptQuery) => { held = k; } : undefined;
     let a = await sql.query(p.lang, panelText(p), values.peek(), { force, cancelled: () => mine !== epoch, shape: wantsShapeFor(p.kind, p.text), keep, want: directWant(wholePanels.has(p.id)), now: at });
     let scriptError = "";
     if (p.script.trim()) {

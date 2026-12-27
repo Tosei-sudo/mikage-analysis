@@ -1,7 +1,7 @@
 // ページの時刻（src/dash/page-clock.ts）・連動の決まり（clock-links.ts）・その時刻の雲量（cloud-views.ts）と、問いの中の NOW()。
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
-import { clockDefault, clockValue, clockable, choosesTime, dataFollows, followsClock, timeOfValue } from "../../src/dash/clock-links";
+import { asksClock, clockDefault, clockValue, clockable, choosesTime, dataFollows, followsClock, timeOfValue, usesTime } from "../../src/dash/clock-links";
 import { around, aroundText, between, spanText } from "../../src/dash/cloud-views";
 import { layoutValue, parseLayout, withLayers } from "../../src/dash/model";
 import { RANGE_DAYS, advance, clockAt, clockRange, goLive, holdClock, pageClock, pageNow, pauseClock, playClock, releaseClock, setPageTime, shiftClock, speed } from "../../src/dash/page-clock";
@@ -94,6 +94,26 @@ describe("連動の決まり", () => {
     expect(off.map(followsClock)).toEqual([false, false, false, false]);
     expect(off.map((p) => followsClock({ ...p, clock: true }))).toEqual([true, true, true, true]);
     expect(followsClock(view("cloud_map", {}, false))).toBe(false);
+  });
+
+  test("日照域を重ねた地図・3D マップは、はじめから連動。問いが時刻を使わなければ、塗り直すだけで問い直さない", () => {
+    const map = (text: string, sun?: number, clock?: boolean, kind: "map" | "map3d" | "table" = "map") => ({ kind, text, mapOpts: { popup: true, legend: false, ...(sun === undefined ? {} : { sun }) }, ...(clock === undefined ? {} : { clock }) });
+    const of = (p: ReturnType<typeof map>) => [clockable(p), followsClock(p), asksClock(p)];
+    expect(of(map("SELECT * FROM t", 10))).toEqual([true, true, false]);
+    expect(of(map("", 0, undefined, "map3d"))).toEqual([true, true, false]);
+    expect(of(map("SELECT * FROM t", 10, false))).toEqual([true, false, false]);
+    expect(of(map("SELECT * FROM t"))).toEqual([false, false, false]);
+    expect(of(map("SELECT * FROM t", 10, undefined, "table"))).toEqual([false, false, false]);
+    // 連動はパネルに 1 つ: 問いの NOW() も日照域と同じ時刻に
+    expect(of(map("SELECT * FROM t WHERE d > NOW()", 10))).toEqual([true, true, true]);
+    expect([clockValue(map("", 10), false), clockValue(map("", 10, false), true)]).toEqual([false, undefined]);
+  });
+
+  test("太陽高度は、日時を省いたものだけが今の時刻で変わる", () => {
+    const now = ["SELECT SUN_ELEVATION(SHAPE) FROM t", "SELECT sun_elevation (LON, LAT) FROM t", "SELECT SUN_ELEVATION(SHAPE, ACQ_TIME), SUN_ELEVATION(\"SHAPE\") FROM t", "SELECT SUN_ELEVATION(X(a, ','), 35.7) FROM t"];
+    const given = ["SELECT SUN_ELEVATION(SHAPE, ACQ_TIME) FROM t", "SELECT SUN_ELEVATION(LON, LAT, '2026-12-28 12:00') FROM t", "SELECT SUN_ELEVATION(\"SHAPE\", COALESCE(a, b)) FROM t", "SELECT SUN_ELEVATION('POINT (139.7 35.7)', a) FROM t"];
+    expect(now.map((t) => [usesTime(t), followsClock(sql(t))])).toEqual(now.map(() => [true, true]));
+    expect(given.map((t) => [usesTime(t), clockable(sql(t))])).toEqual(given.map(() => [false, false]));
   });
 
   test("時刻で変わらないものは連動できない（付いていても効かない）", () => {

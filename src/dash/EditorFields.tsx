@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Check, CommitInput, FieldRow, Note } from "@/components/app";
 import {
-  CELL_OPS, DOCKS, GAUGE_STYLES, MAP_OPTS, MAX_RULES, NUMBER_ICONS, RULE_OPS, SELECTOR_MODES, SELECTOR_STYLES, TREE_LOOKS, UPS, isAoiSelector, isParamName, isTreeMode, map3dOf, newGauge, newList, newSelector,
+  CELL_OPS, DOCKS, GAUGE_STYLES, MAP_OPTS, MAX_RULES, NUMBER_ICONS, RULE_OPS, SELECTOR_MODES, SELECTOR_STYLES, SUN_MIN, SUN_MOST, TREE_LOOKS, UPS, isAoiSelector, isParamName, isTreeMode, map3dOf, newGauge, newList, newSelector,
   type CellOp, type CellRule, type ColorRule, type Dock, type GaugeSpec, type GaugeStyle, type Map3dOpts, type NumberSpec, type Panel, type RuleOp, type SelectorMode, type SelectorSpec, type SelectorStyle,
   type TreeLook,
 } from "./model";
@@ -18,6 +18,7 @@ import { listTemplates } from "./RecordPanels";
 import { type CardBy, type ObsRole, type ObsSpec, type PresenceUnit, CARD_BYS, PRESENCE_UNITS, obsColumns } from "./obs";
 import { selectorValue } from "./SelectorPanel";
 import * as ms from "../ui/map/state";
+import { Num } from "./views/common";
 
 type Set = (patch: Partial<Panel>) => void;
 
@@ -202,6 +203,14 @@ export function MapOptsFields({ p, set }: { p: Panel; set: Set }) {
       <Check checked={o.legend} onChange={(v) => set({ mapOpts: { ...o, legend: v } })}>凡例を表示</Check>
       {tall ? null : <Check checked={Boolean(o.scale)} onChange={(v) => set({ mapOpts: { ...o, scale: v } })}>縮尺を表示</Check>}
       {p.data ? <Check checked={Boolean(o.follow)} onChange={(v) => set({ mapOpts: { ...o, follow: v } })}>ほかのパネルで選んだら、その記録へ寄せて光らせる</Check> : null}
+      <span className="flex items-center gap-1.5">
+        <Check checked={o.sun !== undefined} onChange={(v) => set({ mapOpts: { ...o, sun: v ? SUN_MIN : undefined } })}>日照域を重ねる</Check>
+        {o.sun === undefined ? null : <>
+          <Note>太陽高度</Note>
+          <Num value={o.sun} min={0} max={SUN_MOST} step="1" width="w-16" label="日照域の太陽高度の下限（度）" onChange={(v) => set({ mapOpts: { ...o, sun: v } })} />
+          <Note>° 以上</Note>
+        </>}
+      </span>
       {tall ? <Map3dFields p={p} set={set} /> : <Check checked={Boolean(o.extent)} onChange={(v) => set({ mapOpts: { ...o, extent: v } })}>はじめから表示範囲で絞り込む（ほかのパネルを、見えている範囲の記録だけに）</Check>}
       <NativeSelect size="sm" value={o.base ?? ""} aria-label="背景地図" onChange={(e) => set({ mapOpts: { ...o, base: e.target.value } })}>
         <NativeSelectOption value="">背景地図: 「SQL・地図」と同じ</NativeSelectOption>

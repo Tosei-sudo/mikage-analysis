@@ -222,6 +222,8 @@ describe("衛星の位置（データ「衛星」・地図・テンプレート�
     const now = map.layers![0].map[0];
     expect([now.label?.text, now.icons?.SAR]).toEqual(["{衛星}", { color: expect.any(String) }]);
     expect(map.text).toContain(`SAT_REACH("衛星") AS "SHAPE"`);
+    // どちらにも日照域（太陽高度 10° 以上）を敷く
+    expect([map.mapOpts?.sun, orbit.mapOpts?.sun]).toEqual([10, 10]);
     expect(orbit).toMatchObject({ kind: "map3d", tick: 60, link: "filter", map3d: { flat: true, view: { el: 90 } } });
     // 地球のまわりの高さなので、強調はしない
     expect(orbit.map3d!.up).toBeUndefined();
