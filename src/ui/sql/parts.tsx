@@ -42,16 +42,22 @@ export function Twist({ open, onClick, title }: { open: boolean; onClick: () => 
   );
 }
 
+/** ドラッグしている表の名前の種類。 */
+export const DRAG_TABLE = "application/x-mikage-table";
+
 /**
  * 一覧の 1 行: ▸（開く）・名前（押すと入れる）・右の印・下の小さな説明・開いた中身。
  * onToggle を省くと ▸ の場所は空ける（名前の頭をそろえる）。
  */
-export function NavItem({ name, title, onName, open = false, onToggle, toggleTitle, flag, sub, children }: {
+export function NavItem({ name, title, onName, open = false, onToggle, toggleTitle, flag, sub, children, drag }: {
   name: ReactNode; title?: string; onName: () => void; open?: boolean; onToggle?: () => void; toggleTitle?: string;
   flag?: ReactNode; sub?: ReactNode; children?: ReactNode;
+  /** 表の名前（ドラッグで「組み立て」の図と、入力欄に置ける）。 */
+  drag?: string;
 }) {
   return (
-    <div className={cn("tbl border-b border-border/50 px-2 py-1", open && "open bg-muted/60")}>
+    <div className={cn("tbl border-b border-border/50 px-2 py-1", open && "open bg-muted/60", drag && "cursor-grab active:cursor-grabbing")} draggable={Boolean(drag)}
+      onDragStart={drag ? (e) => { e.dataTransfer.setData(DRAG_TABLE, drag); e.dataTransfer.setData("text/plain", drag); e.dataTransfer.effectAllowed = "copy"; } : undefined}>
       <div className="flex items-center gap-1">
         {onToggle ? <Twist open={open} onClick={onToggle} title={toggleTitle} /> : <span className="w-6 shrink-0" />}
         <LinkButton className="name overflow-hidden text-ellipsis whitespace-nowrap font-mono text-xs" title={title} onClick={onName}>{name}</LinkButton>
