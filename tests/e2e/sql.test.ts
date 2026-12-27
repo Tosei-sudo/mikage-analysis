@@ -223,6 +223,18 @@ describe("SQL", () => {
     expect(hours).toEqual([...hours].sort((a, b) => b - a));
   });
 
+  it("例「最寄りの関心地域」: 関心地域だけを読み、記録 1 件に 1 行で距離を付ける", async () => {
+    await page.click(".sqlNav .example:has-text('最寄りの関心地域')");
+    const r = await run(await page.inputValue(".editor textarea"));
+    expect(r.error).toBe("");
+    expect(r.columns!.slice(-3)).toEqual(["関心地域", "距離km", "SHAPE"]);
+    expect(queries.some((q) => /AREA_USE IN \(/.test(q))).toBe(true);
+    const ids = r.rows!.map((x) => x[0]);
+    expect(new Set(ids).size).toBe(ids.length);
+    const near = r.rows!.map((x) => x.at(-2)).filter((km) => km !== null).map(Number);
+    expect(near.every((km) => km >= 0 && km <= 10)).toBe(true);
+  });
+
   it("改名の前の名前で残っている行も、横の ID の行のいまの名前で読み、絞る", async () => {
     // チーム「第2班」（TEAM-000002）の依頼を、書いたときの名前「前の第2班」のままにする
     const LEDGER = `http://127.0.0.1:${Number(process.env.MOCK_PORT || 8790)}/arcgis/rest/services/Requests/FeatureServer/0`;

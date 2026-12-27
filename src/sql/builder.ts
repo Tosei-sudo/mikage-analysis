@@ -270,6 +270,61 @@ export interface Example {
   builder: Builder | null;
 }
 
+/** 観測記録に最寄りの関心地域を付けるとき、紐付ける遠さ（km。SQL の先頭の「設定」で変える）。 */
+const NEAR_KM = 10;
+
+/**
+ * 観測記録に最寄りの関心地域を 1 つずつ付ける SQL（直近 30 日）。要る列が設定ファイルになければ null。
+ * すべての組の距離を測ると、画面が何十秒も固まる。北の端・南の端までの距離を行ごとに先に求め、数の比較で遠い組を外してから測る。
+ * 入れ子の地域の中（どちらも 0 km）は、南北に短い（内側の）地域にする。
+ */
+function nearestArea(obs: Table, area: Table): string | null {
+  const [o, a] = [obs.roles, area.roles];
+  if (!(o.id && o.imageTime && a.id && a.name)) return null;
+  const q = quoteName;
+  const cols = [o.id, o.kind, o.imageTime].filter(Boolean).map(q);
+  const ends = `ST_DISTANCE_KM("SHAPE", 'LINESTRING (-180 90, 180 90)') AS 北,\n         ST_DISTANCE_KM("SHAPE", 'LINESTRING (-180 -90, 180 -90)') AS 南`;
+  const used = [a.use ? `${q(a.use)} IN ('関心地域', '両方')` : "", a.active ? `(${q(a.active)} IS NULL OR ${q(a.active)} <> 0)` : ""].filter(Boolean);
+  const recent = [o.deleted ? `${q(o.deleted)} IS NULL` : "", `${q(o.imageTime)} >= DATE(NOW(), '-30 days')`].filter(Boolean);
+  return `-- 観測記録に最寄りの関心地域を付ける
+WITH 設定 AS (
+  SELECT ${NEAR_KM} AS 近さkm   -- これより遠い地域は紐付けない
+),
+地域 AS MATERIALIZED (
+  SELECT ${q(a.id)}, ${q(a.name)}, "SHAPE",
+         ${ends}
+  FROM ${q(area.name)}${used.length ? `\n  WHERE ${used.join("\n    AND ")}` : ""}
+),
+記録 AS MATERIALIZED (
+  SELECT ${cols.join(", ")}, "SHAPE",
+         ${ends}
+  FROM ${q(obs.name)}
+  WHERE ${recent.join("\n    AND ")}
+),
+組 AS MATERIALIZED (
+  SELECT ${cols.map((c) => `o.${c}`).join(", ")}, o."SHAPE",
+         a.${q(a.id)} AS 地域ID, a.${q(a.name)} AS 関心地域,
+         ST_DISTANCE_KM(o."SHAPE", a."SHAPE") AS km,
+         a.北 + a.南 AS 小ささ   -- 南北に短い地域ほど大きい値
+  FROM 記録 AS o
+  CROSS JOIN 設定 AS s
+  LEFT JOIN 地域 AS a
+    ON o.北 >= a.北 - s.近さkm   -- 緯度で先に外す（速い）
+   AND o.南 >= a.南 - s.近さkm
+   AND ST_NEAR(o."SHAPE", a."SHAPE", s.近さkm)
+),
+順 AS (
+  SELECT *, ROW_NUMBER() OVER (
+    PARTITION BY ${q(o.id)}
+    ORDER BY km, 小ささ DESC, 地域ID) AS 順位
+  FROM 組
+)
+SELECT ${cols.join(", ")},
+       地域ID AS ${q(a.id)}, 関心地域, ROUND(km, 1) AS 距離km, "SHAPE"
+FROM 順
+WHERE 順位 = 1`;
+}
+
 /** 設定ファイルの表に合わせた、できあいの分析（「例」に出す。保存するまで残さない）。 */
 export function examples(tables: Table[]): Example[] {
   const out: Example[] = [];
@@ -315,6 +370,11 @@ export function examples(tables: Table[]): Example[] {
     out.push({ name: `${obs.title}: 日ごと・種別ごとの件数`, builder: null,
       sql: `SELECT date(${quoteName(obs.roles.imageTime)}) AS "日", ${quoteName(obs.roles.kind)} AS "種別", COUNT(*) AS "件数"\nFROM ${quoteName(obs.name)}\n`
         + `WHERE ${quoteName(obs.roles.imageTime)} >= :from\nGROUP BY 1, 2\nORDER BY 1, 2` });
+  }
+  const area = first("TBL_NAMED_AREA");
+  if (obs && area) {
+    const sql = nearestArea(obs, area);
+    if (sql) out.push({ name: `${obs.title}: 最寄りの関心地域（直近 30 日・${NEAR_KM} km 以内）`, builder: null, sql });
   }
   const e = first("TBL_EVENT");
   const x = first("TBL_EVENT_LINK");
