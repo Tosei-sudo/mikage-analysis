@@ -2,7 +2,9 @@
 // 取り込みの更新: npm run sync-schema -- <QGIS_SKYWATCH のフォルダ>
 import { describe, expect, it } from "vitest";
 import SCHEMA from "../../src/schema/mikage-schema.json";
-import { GROUPS, KINDS, SC, TABLES, rolesOf } from "../../src/core/schema.js";
+import { ALL_SPECS, GROUPS, KINDS, SC, TABLES, rolesOf } from "../../src/core/schema.js";
+import { sourcesOf } from "../../src/core/sources.js";
+import { type Source, sqlTables } from "../../src/sql/tables";
 
 type Spec = Record<string, unknown>;
 /** 値が役割の名前になっている項目。 */
@@ -61,6 +63,19 @@ describe("MIKAGE の表の定義", () => {
       return Object.keys(spec.edges[0].typed.types).sort();
     };
     for (const [t, values] of Object.entries(SCHEMA.itemTypes)) expect(types(t), t).toEqual([...values].sort());
+  });
+
+  it("チケットの表は SQL で読める（ウォッチと設定は出さない）", () => {
+    const S = "https://gis.example/server/rest/services/m/FeatureServer";
+    const keys = ["projects", "options", "comments", "changes", "links", "watches", "works", "plans", "settings"];
+    const cfg = { tickets: { url: `${S}/70`, ...Object.fromEntries(keys.map((k, i) => [k, `${S}/${80 + i}`])), feedbackProject: "TP-FEEDBACK" } };
+    const problems: unknown[] = [];
+    const srcs = new Map((ALL_SPECS as Spec[]).map((s) => [s.t as string, sourcesOf(cfg, s, problems) as Source[]]));
+    expect(problems).toEqual([]);
+    const out = sqlTables(srcs);
+    expect(out.map((t) => t.name).sort()).toEqual(
+      ["TBL_TICKET", "TBL_TICKET_CHANGE", "TBL_TICKET_COMMENT", "TBL_TICKET_LINK", "TBL_TICKET_OPTION", "TBL_TICKET_PLAN", "TBL_TICKET_PROJECT", "TBL_TICKET_WORK"]);
+    expect(out.find((t) => t.name === "TBL_TICKET")).toMatchObject({ url: `${S}/70`, roles: { title: "TITLE", stateClass: "STATE_CLASS" } });
   });
 
   it("役割の既定の属性名は先にある属性", () => {
