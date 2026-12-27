@@ -148,7 +148,7 @@ jobs:
           path: ~/ci-env.tar.zst
           key: ${{ steps.env.outputs.key }}
 
-      - name: 型の確認
+      - name: 型・使っていないコード・分岐の数の確認
         if: matrix.part == 'unit'
         run: npm run check
 
