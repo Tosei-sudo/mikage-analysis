@@ -125,8 +125,10 @@ export function movesFor(r: Row): Option[] {
 }
 export const mayWork = (r: Row): boolean => m.canWork(r, projectOf(r.project), me());
 
+/** 終了したプロジェクトを除いたチケット（すべてのプロジェクトを見るとき）。 */
+export const live = computed<Row[]>(() => rows.value.filter((r) => !projectOf(r.project)?.archived));
 /** 絞り込み・検索をする前の、選んだプロジェクトのチケット。 */
-export const inProject = computed<Row[]>(() => (project.value ? rows.value.filter((r) => r.project === project.value) : rows.value));
+export const inProject = computed<Row[]>(() => (project.value ? rows.value.filter((r) => r.project === project.value) : live.value));
 
 /** 窓口の検索（内容・コメント）の答え。q は聞いた言葉。 */
 export const found = signal<{ q: string; hits: ReadonlyMap<string, api.Hit>; extra: Row[] }>({ q: "", hits: new Map(), extra: [] });

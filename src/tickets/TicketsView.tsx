@@ -44,7 +44,7 @@ export function TicketsView() {
       <TopBar />
       <div className="flex min-h-0 min-w-0 flex-1">
         <Body />
-        {st.opened.value && st.screen.value !== "settings" ? <aside aria-label="詳細" className="w-[clamp(24rem,34vw,38rem)] shrink-0 border-l bg-background"><Detail /></aside> : null}
+        {st.opened.value && st.screen.value !== "settings" ? <aside aria-label="詳細" className="w-[clamp(22rem,34vw,38rem)] shrink-0 border-l bg-background"><Detail /></aside> : null}
       </div>
       <NewTicketDialog />
       <ConflictDialog />
@@ -69,23 +69,24 @@ function TopBar() {
   const now = st.screen.value;
   const q = st.query.value;
   const unread = st.noticesUnread.value;
-  const list = st.projects.value;
+  // 終了したプロジェクトは、設定から選んだときだけ
+  const list = [...st.projects.value, ...(st.home.value?.projects ?? []).filter((p) => p.archived && p.id === st.project.value)];
   const find = () => {
     // 番号を入れて Enter: そのチケットを開く
     const no = numberOf(q);
     if (no) void st.openTicket(no);
   };
   return (
-    <div role="toolbar" aria-label="チケット" className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b bg-background px-3 py-2">
+    <div role="toolbar" aria-label="チケット" className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b bg-background px-3 py-2 lg:flex-nowrap">
       <Picker label="プロジェクト" className="max-w-56 font-semibold" value={[st.project.value]} choices={[{ value: "", label: "すべてのプロジェクト" }, ...list.map((p) => ({ value: p.id, label: p.name }))]}
         onChange={([p]) => void st.show(now === "notices" ? "list" : now, p)} />
-      <nav aria-label="チケットの画面" className="flex items-center gap-0.5">
+      <nav aria-label="チケットの画面" className="flex shrink-0 items-center gap-0.5">
         {st.SCREENS.map(([s, label]) => (
-          <Button key={s} variant="ghost" size="sm" aria-current={now === s ? "page" : undefined} className={cn("px-3 text-sm", now === s && "bg-accent font-semibold text-primary")} onClick={() => void st.show(s)}>{label}</Button>
+          <Button key={s} variant="ghost" size="sm" aria-current={now === s ? "page" : undefined} className={cn("px-2.5 text-sm xl:px-3", now === s && "bg-accent font-semibold text-primary")} onClick={() => void st.show(s)}>{label}</Button>
         ))}
       </nav>
       <span className="flex-1" />
-      <div className="relative w-72">
+      <div className="relative w-72 min-w-28 shrink">
         <SearchIcon aria-hidden className="pointer-events-none absolute top-2 left-2 size-4 text-muted-foreground" />
         <Input type="text" role="searchbox" aria-label="チケットの検索" placeholder="番号・言葉・エラーコードで検索" title="番号・題名・エラーコード・ラベル・内容・コメントから検索。番号を入れて Enter で開く"
           className="px-8" value={q} onChange={(e) => { st.setQuery(e.target.value); if (now !== "list" && now !== "board") void st.show("list"); }} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) find(); }} />

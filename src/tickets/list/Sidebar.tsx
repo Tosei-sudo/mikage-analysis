@@ -35,7 +35,7 @@ export function SideRow({ label, count, on, bad, onClick, title, children }: { l
 export const SideHead = ({ children }: { children: ReactNode }) => <h3 className="px-2.5 pt-3 pb-1 text-xs font-semibold text-muted-foreground first:pt-0">{children}</h3>;
 
 export function Sidebar() {
-  const rows = st.rows.value;
+  const rows = st.live.value;
   const eye = st.eye.value;
   const project = st.project.value;
   const filter = st.filter.value;
