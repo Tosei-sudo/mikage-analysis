@@ -255,6 +255,12 @@ export function edit(change: Partial<Conditions>): void {
   savedName.value = "";
 }
 
+/** 「条件をクリア」: カタログのほかを、はじめの条件に戻す（撮像日時の直近 7 日は残る）。 */
+export function clearForm(): Conditions {
+  savedName.value = "";
+  return (form.value = defaultConditions(form.value.catalog));
+}
+
 export function chooseSaved(name: string): void {
   const s = state.value?.saved.find((x) => x.name === name);
   if (!s) { savedName.value = ""; return; }

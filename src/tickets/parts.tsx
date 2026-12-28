@@ -214,18 +214,30 @@ export function teamChoices(teams: Team[]): Choice[] {
   return teams.map((t) => ({ value: t.id, label: path(t) })).sort((a, b) => a.label.localeCompare(b.label, "ja"));
 }
 
-/** 日付の欄（end: その日の終わりの時刻にする）。消すと null。打ちかけのままなら、前の値を変えない。 */
+/** 期限が過去の日付のときの一言（保存は止めない）。 */
+export function PastDue({ due }: { due: number | null | undefined }) {
+  const now = st.now.value;
+  return due && due < now ? <span role="note" className="text-xs text-warning">期限が過去の日付: {m.pastDay(due, now)}</span> : null;
+}
+
+/**
+ * 日付の欄（end: その日の終わりの時刻にする）。消すと null。打ちかけのままなら、前の値を変えない。onChange の答えが null なら
+ * （保存しなかった: saveTicket）、欄を前の値に戻す。
+ */
 export function DayInput({ value, onChange, end = false, label, className, disabled, id }: {
-  value: number | null; onChange: (ms: number | null) => void; end?: boolean; label: string; className?: string; disabled?: boolean; id?: string;
+  value: number | null; onChange: (ms: number | null) => void | Promise<unknown>; end?: boolean; label: string; className?: string; disabled?: boolean; id?: string;
 }) {
   const [text, setText] = useState(m.dayField(value));
   const [half, setHalf] = useState(false);
+  const now = useRef(value);
+  now.current = value;
   useEffect(() => { setText(m.dayField(value)); setHalf(false); }, [value]);
+  const send = async (v: number | null) => { if ((await onChange(v)) === null) setText(m.dayField(now.current)); };
   const commit = (el: HTMLInputElement) => {
     setHalf(el.validity.badInput);
     if (el.validity.badInput) { status(dayHalf(label), "warn"); return; }
     const v = m.dayValue(text, end);
-    if (v !== null || !text) { if (v !== value) onChange(v); } else setText(m.dayField(value));
+    if (v !== null || !text) { if (v !== value) void send(v); } else setText(m.dayField(value));
   };
   return <Input id={id} type="date" max="9999-12-31" aria-label={label} disabled={disabled} className={cn("w-36", className)} value={text} onChange={(e) => setText(e.target.value)} aria-invalid={half || undefined} onBlur={(e) => commit(e.currentTarget)} onKeyDown={(e) => { if (e.key === "Enter") commit(e.currentTarget); }} />;
 }

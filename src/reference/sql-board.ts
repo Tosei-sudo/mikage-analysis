@@ -30,7 +30,7 @@ export const BOARD: Item[] = [
   {
     id: "board_shape", group: "データとパネル", name: "地図に出す列（SHAPE）", keys: ["SHAPE"], words: "地図 位置 形状 ポイント 緯度経度 WKT",
     short: "形状の列を SHAPE の名前で結果に残す",
-    body: ["経度と緯度の列しかない表は、`'POINT (' || 経度 || ' ' || 緯度 || ')' AS SHAPE` と作る。経度が先。"],
+    body: ["`SELECT *` でも形状が入る（ダッシュボードでは、地図のパネルと「データ…」だけ）。", "経度と緯度の列しかない表は、`'POINT (' || 経度 || ' ' || 緯度 || ')' AS SHAPE` と作る。経度が先。"],
     examples: [
       { code: "SELECT KIND, SHAPE\nFROM TBL_OBSERVATION\nLIMIT 2" },
       { title: "経度・緯度から作る", code: "SELECT 'POINT (' || 139.66 || ' ' || 35.29 || ')' AS SHAPE", part: "'POINT (' || 経度 || ' ' || 緯度 || ')' AS SHAPE" },

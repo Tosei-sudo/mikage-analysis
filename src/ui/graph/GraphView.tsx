@@ -103,7 +103,7 @@ function Toolbar() {
       {/* どちらの読み方の欄も置いておき、使わないほうを隠す（読み込み直しても #search がある） */}
       <span className={cn("contents", mode !== "start" && "hidden")}>
         <SearchBox />
-        <Choice id="steps" label="段数" title="起点からたどる段数。2 段目からは、分類・カテゴリーなど多くの点につながる点は展開対象外" options={[["1", "1"], ["2", "2"], ["3", "3"]]} />
+        <Choice id="steps" label="段数" title="起点からたどる段数。変えると図をすぐ描き直す。2 段目からは、分類・カテゴリーなど多くの点につながる点は展開対象外" options={[["1", "1"], ["2", "2"], ["3", "3"]]} />
       </span>
       <span className={cn("contents", mode === "start" && "hidden")}>
         <Choice id="period" label="期間" title="観測記録・撮像依頼・通報など日時のある記録の期間（基礎情報はすべて取得）"

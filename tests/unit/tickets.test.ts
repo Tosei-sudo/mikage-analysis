@@ -152,3 +152,10 @@ describe("プロジェクトの設定の下書き", () => {
     expect(problemOf(project, { ...NOTHING, options: [...states, state("S5", 5, "DOING", { name: "S2" })] })).toBe("同じ名前が 2 つ: S2");
   });
 });
+
+describe("過去の日付の期限", () => {
+  it("何日前かを暦の日で数える", () => {
+    expect([m.pastDay(at("2026-12-19T23:59:59"), NOW), m.pastDay(at("2026-12-26T23:59:59"), NOW)]).toEqual(["12/19（8 日前）", "12/26（1 日前）"]);
+    expect(m.pastDay(at("2025-12-27T23:59:59"), NOW)).toBe("2025/12/27（365 日前）");
+  });
+});

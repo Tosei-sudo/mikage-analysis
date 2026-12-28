@@ -1,7 +1,7 @@
 import { KINDS, KIND_ORDER } from "../core/schema";
 import { el, fmt, localTime } from "../core/util";
 import { status } from "../core/esri";
-import { NODE_LIMIT, S, busy, expandStep, neighbors, note, type GraphEdge, type GraphNode, type Placed, type ViewNode } from "../core/data";
+import { NODE_LIMIT, S, busy, expandOwn, neighbors, note, type GraphEdge, type GraphNode, type Placed, type ViewNode } from "../core/data";
 import { renderDetail, renderInfo, renderLegend, saveOpts } from "../ui/ui";
 import type { Scene } from "../export/pptx";
 import { drawMark, shapePath, shapePoints, type IconSpec, type Shape } from "../icons/icons";
@@ -785,7 +785,7 @@ export async function expandView(v: ViewNode | null | undefined): Promise<void> 
   if (v.kindNode) { status("種類ごとに集約した図では展開不可。「種類ごとに集約」を解除", "warn"); return; }
   if (v.group) { S.openGroups.add(v.id); refresh(0.5); return; }
   const before = S.shown.size;
-  await busy(`「${v.label}」のつながりを取得中…`, () => expandStep(underlying(v)));
+  await busy(`「${v.label}」のつながりを取得中…`, () => expandOwn(underlying(v)));
   refresh(0.6);
   const added = S.shown.size - before;
   status(added ? `「${v.label}」につながる ${fmt(added)} 点を追加` : `「${v.label}」に他のつながりなし`, added ? "ok" : "warn");
