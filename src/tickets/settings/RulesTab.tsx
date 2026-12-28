@@ -101,6 +101,7 @@ function RuleDialog({ project, row, from, onClose }: { project: Project; row?: S
           ))}
         </Rows>
         <Notice tone={problem ? "warn" : "info"} quiet>{problem || ruleWords(r, words).replace(/custom:F\d+/g, label)}</Notice>
+        {r.if.length ? null : <Notice tone="warn" quiet>条件なし: きっかけに当たるすべてのチケットに効く</Notice>}
       </div>
     </ActDialog>
   );

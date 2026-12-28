@@ -43,6 +43,44 @@ describe("ネットワーク図", () => {
     expect(await page.textContent("#detail")).toContain("横須賀本港");
   });
 
+  it("「段数」を変えると、すぐ描き直す。自分で広げた点は残る", async () => {
+    const shown = () => page.evaluate(() => [...(window as unknown as { __analysis: { S: { shown: Set<string> } } }).__analysis.S.shown].sort());
+    const steps = async (n: string) => { await page.selectOption("#steps", n); await page.waitForTimeout(100); await idle(); return shown(); };
+    const two = await shown();
+    const one = await steps("1");
+    expect(one.length).toBeLessThan(two.length);
+    expect(one.every((id) => two.includes(id))).toBe(true);
+    const three = await steps("3");
+    expect(two.every((id) => three.includes(id))).toBe(true);
+    expect(await steps("2")).toEqual(two);
+    // 続けて変えたら、最後の段数に
+    await page.selectOption("#steps", "3");
+    await page.selectOption("#steps", "1");
+    await page.waitForTimeout(300);
+    await idle();
+    expect(await shown()).toEqual(one);
+    // 1 段目の点を自分で広げてから増減しても、広げた点は残る
+    const [from, added] = await page.evaluate(async () => {
+      const { S, graph } = (window as unknown as { __analysis: { S: { shown: Set<string>; starts: Set<string>; view: { nodes: { id: string; node?: { queried?: boolean } }[]; byId: Map<string, unknown> } }; graph: { expandView: (v: unknown) => Promise<void> } } }).__analysis;
+      for (const v of S.view.nodes) {
+        if (!v.node || S.starts.has(v.id)) continue;
+        const before = new Set(S.shown);
+        await graph.expandView(v);
+        const more = [...S.shown].filter((id) => !before.has(id));
+        if (more.length) return [v.id, more];
+      }
+      return ["", []] as [string, string[]];
+    });
+    expect(added.length).toBeGreaterThan(0);
+    await steps("2");
+    const again = await steps("1");
+    expect([...added, from].every((id) => again.includes(id))).toBe(true);
+    // 消去したら、変えても何も出ない
+    await page.click("#btnClear");
+    expect(await steps("3")).toEqual([]);
+    await page.selectOption("#steps", "2");
+  });
+
   it("全部を読み、種類でまとめる", async () => {
     await page.click("#modeAll");
     await page.selectOption("#period", "0");

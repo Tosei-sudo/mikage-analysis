@@ -11,10 +11,10 @@ import { AnalysisError, Column, DEFAULT_TABLE_LIMIT, RESULT_LIMIT, Result, asOf,
 import { Table } from "../../sql/esri-read";
 import { browserClient } from "../../sql/client";
 import { loadSqlite } from "../../sql/load";
-import { KeptQuery, LocalReader, PrepareOptions, Read, Reading, describe, prepareReads, readTables, requestEstimate, runOn } from "../../sql/plan";
+import { KeptQuery, LocalReader, PrepareOptions, Read, Reading, describe, prepareReads, readTables, requestEstimate, runLight, runOn } from "../../sql/plan";
 import { type Span, type Want, narrower, sparqlNarrower } from "../../sql/narrow";
 import { sqlTables } from "../../sql/tables";
-import { fold, parameters, referenced, wantsShape } from "../../sql/text";
+import { code, fold, parameters, referenced, selectsAll, wantsShape } from "../../sql/text";
 import { dateNames } from "../../sql/dates";
 import { guessColumns } from "./words";
 import { Builder, newBuilder } from "../../sql/builder";
@@ -266,6 +266,21 @@ async function planFor(text: string, vals: Record<string, string> = valuesOf(tex
   return { client, reading };
 }
 
+/**
+ * この画面で実行する SQL の計画。* で全部の列を選んでいれば、形状（SHAPE）も入れて、そのまま地図に出せるようにする（tsudo 2026-12-28
+ * 「＊でシェイプも取得する」。ダッシュボードのパネルは query の shape のとおり）。入れると列の数が合わない SQL（形状のない表との UNION
+ * など）と、名前の同じ列どうしをつなぐ NATURAL JOIN は、入れずに。
+ */
+async function planScreen(text: string) {
+  if (wantsShape(text) || !selectsAll(text) || /\bNATURAL\b/i.test(code(text))) return planFor(text);
+  try {
+    return await planFor(text, undefined, undefined, true);
+  } catch (e) {
+    if (e instanceof AnalysisError) return planFor(text);
+    throw e;
+  }
+}
+
 /** 「読み込み計画」: 実行せずに、何をサーバーへ送るかを見せる。 */
 export async function showPlan(): Promise<void> {
   if (lang.value === "sparql") return showSparqlPlan();
@@ -275,7 +290,7 @@ export async function showPlan(): Promise<void> {
   running.value = true;
   progress.value = "読み込み計画を作成中…";
   try {
-    const { reading } = await planFor(text);
+    const { reading } = await planScreen(text);
     const words = describe(reading, conditions.value, cacheMinutes.value, tableLimit.value);
     const n = requestEstimate(reading, tableLimit.value);
     running.value = false;
@@ -323,7 +338,7 @@ export async function run(): Promise<void> {
   const asked = { lang: "sql", text, values: valuesOf(text), conditions: conditionsIn("sql", text) } as const;
   try {
     progress.value = "読み込み計画を作成中…";
-    const { client, reading } = await planFor(text);
+    const { client, reading } = await planScreen(text);
     const n = requestEstimate(reading, tableLimit.value);
     if (n > CONFIRM_REQUESTS) {
       const ok = await modal("読み込みが多い", [
@@ -337,7 +352,7 @@ export async function run(): Promise<void> {
       progress: (_p, t) => { progress.value = `${t.name} を取得中…`; },
     });
     progress.value = "SQL を実行中…";
-    const r = await withClouds(() => runOn(reads, text, valuesOf(text), cancelled), cancelled);
+    const r = await withClouds(() => runLight(reads, text, valuesOf(text), cancelled), cancelled);
     chartSpec.value = null;
     result.value = { ...r, sql: text, lang: "sql", reads: reads.map((x) => [x.table.name, x.rows.length, x.note]), used: usedIn(text, reads), seconds: (performance.now() - started) / 1000, at: Date.now() };
     remember({ ...asked, seconds: result.value.seconds, rows: r.rows.length, error: "" });

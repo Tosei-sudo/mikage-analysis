@@ -40,6 +40,8 @@ export function shortDay(ms: number, now: number): string {
   const p = partsOf(ms);
   return `${p.year === partsOf(now).year || Math.abs(ms - now) < 120 * DAY ? "" : `${p.year}/`}${p.month}/${p.day}`;
 }
+/** 過ぎた日（「12/20（8 日前）」）。 */
+export const pastDay = (ms: number, now: number): string => `${shortDay(ms, now)}（${Math.round((dayStart(now) - dayStart(ms)) / DAY)} 日前）`;
 /** 短い日時（今日なら時刻だけ）。 */
 export const shortTime = (ms: number, now: number): string => (dayStart(ms) === dayStart(now) ? clockText(ms) : `${shortDay(ms, now)} ${clockText(ms)}`);
 

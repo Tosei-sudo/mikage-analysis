@@ -43,7 +43,7 @@ const CloseButton = () => <Button variant="ghost" size="icon-sm" title="詳細�
 
 function Body({ w }: { w: Whole }) {
   const r = w.ticket;
-  const save = (set: TicketSet) => void st.saveTicket(r.id, set);
+  const save = (set: TicketSet) => st.saveTicket(r.id, set);
   const [over, setOver] = useState(false);
   const attach = async (files: File[]) => {
     if (!files.length) return;
@@ -150,7 +150,7 @@ function Response({ r }: { r: Row }) {
   return <TargetText row={{ ...r, due: null, resolveDue: null }} />;
 }
 
-function Facts({ w, save }: { w: Whole; save: (set: TicketSet) => void }) {
+function Facts({ w, save }: { w: Whole; save: (set: TicketSet) => Promise<Row | null> }) {
   const r = w.ticket;
   const work = w.can.work;
   const now = st.now.value;

@@ -469,8 +469,40 @@ function ahead(set: TicketSet): Partial<Row> {
   return (c ? { ...out, stateClass: c } : out) as Partial<Row>;
 }
 
-/** チケットを直す。通れば新しい行、断られたら理由を出して null（一覧は元に戻す）。 */
+/** ids のチケットの、終わっていないサブチケット（ids に入っているものは除く: いっしょに変えるので）。 */
+export function openChildren(ids: string[]): Row[] {
+  const own = new Set(ids);
+  const w = whole.peek();
+  const list = [...rowMap.peek().values(), ...(w && own.has(w.ticket.id) ? w.children.filter((x) => !rowMap.peek().has(x.id)) : [])];
+  return list.filter((r) => own.has(r.parent) && !own.has(r.id) && r.stateClass !== "DONE");
+}
+const becomesDone = (set: TicketSet): boolean => Boolean(set.state) && optionOf(set.state!)?.stateClass === "DONE";
+
+/** 保存の前に確かめること（なければ null）: サブチケットが残っている完了・過去の日付の期限。どちらも、そのまま保存できる。 */
+function careful(before: Row | undefined, set: TicketSet): [title: string, text: string, go: string] | null {
+  if (!before || before.stateClass === "DONE") return null;
+  const left = becomesDone(set) ? openChildren([before.id]) : [];
+  if (left.length) {
+    const some = left.slice(0, 3).map((r) => r.no).join("・");
+    return ["未完了のサブチケットあり", `${before.no} のサブチケット ${left.length} 件が未完了（${some}${left.length > 3 ? " など" : ""}）。このまま完了にする`, "完了にする"];
+  }
+  if (set.due && set.due !== before.due && set.due < Date.now()) return ["期限が過去の日付", `${before.no} の期限が ${m.pastDay(set.due, Date.now())}。このまま保存する`, "保存"];
+  return null;
+}
+let cares: Promise<unknown> = Promise.resolve();
+
+/**
+ * チケットを直す。通れば新しい行、断られたら理由を出して null（一覧は元に戻す）。サブチケットが残っている完了と、過去の日付の
+ * 期限は、保存の前に確かめる（やめたら null）。確かめが重なったら 1 つずつ順に出す。
+ */
 export function saveTicket(id: string, set: TicketSet, note = ""): Promise<Row | null> {
+  const ask = careful(rowMap.peek().get(id) ?? whole.peek()?.ticket, set);
+  if (!ask) return sendTicket(id, set, note);
+  const said = cares.then(() => sure(...ask));
+  cares = said;
+  return said.then((ok) => (ok ? sendTicket(id, set, note) : null));
+}
+function sendTicket(id: string, set: TicketSet, note: string): Promise<Row | null> {
   const before = rowMap.peek().get(id) ?? whole.peek()?.ticket;
   patchRow(id, ahead(set));
   return inTurn(id, async () => {

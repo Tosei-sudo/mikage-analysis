@@ -19,6 +19,24 @@ interface Props {
   onSort: (sort: [number, 1 | -1] | null) => void;
 }
 
+const WKT = /^\s*(?:MULTI)?(POINT|LINESTRING|POLYGON)\s*(?:ZM?\s*|M\s*)?\(/i;
+const SHAPES: Record<string, string> = { POINT: "点", LINESTRING: "線", POLYGON: "面" };
+/** 升目に出す文字。長い形状（WKT）は「面（24 点）」のように短く（CSV・コピー・地図は元のまま）。 */
+function cellShown(v: SqlValue): string {
+  const text = cellText(v);
+  const kind = typeof v === "string" && text.length > 48 ? WKT.exec(text)?.[1] : undefined;
+  if (!kind) return text;
+  let n = 1;
+  for (let i = text.indexOf(","); i >= 0; i = text.indexOf(",", i + 1)) n++;
+  return `${SHAPES[kind.toUpperCase()]}（${n.toLocaleString("ja-JP")} 点）`;
+}
+/** 指したときに出す全文（長い形状は初めだけ）。 */
+function cellTitle(v: SqlValue, shown: string): string | undefined {
+  const text = cellText(v);
+  if (shown === text) return text.length > 40 ? text : undefined;
+  return text.length > 300 ? `${text.slice(0, 300)}…` : text;
+}
+
 /** 文字の幅（ch。全角は 2）。 */
 const chars = (text: string) => [...text].reduce((n, ch) => n + (ch.charCodeAt(0) >= 0x2e80 ? 2 : 1), 0);
 
@@ -38,7 +56,7 @@ export function ResultTable({ columns, rows, view, selected, onSelect, sort, onS
   }, [rows]);
   const widths = useMemo(() => columns.map((c, i) => {
     let w = Math.max(4, chars(c) + 2);
-    for (const r of rows.slice(0, 300)) w = Math.max(w, Math.min(48, chars(cellText(r[i])) + 1));
+    for (const r of rows.slice(0, 300)) w = Math.max(w, Math.min(48, chars(cellShown(r[i]).slice(0, 60)) + 1));
     return Math.min(48, w);
   }), [columns, rows]);
   const first = Math.max(0, Math.floor(top / ROW) - 10);
@@ -78,11 +96,14 @@ export function ResultTable({ columns, rows, view, selected, onSelect, sort, onS
           {view.slice(first, last).map((r, k) => (
             <tr key={r} className={cn("cursor-default hover:bg-muted/60", selected.has(r) && "sel bg-accent hover:bg-accent")} onMouseDown={(e) => { if (e.shiftKey) e.preventDefault(); }} onClick={(e) => pick(e, first + k)}>
               <td className={cn(TD, "num text-right text-muted-foreground tabular-nums")}>{r + 1}</td>
-              {rows[r].map((v, i) => (
-                <td key={i} className={cn(TD, typeof v === "number" && "n text-right tabular-nums", v === null && "null text-muted-foreground italic")} title={cellText(v).length > 40 ? cellText(v) : undefined}>
-                  {v === null ? "NULL" : cellText(v)}
-                </td>
-              ))}
+              {rows[r].map((v, i) => {
+                const shown = cellShown(v);
+                return (
+                  <td key={i} className={cn(TD, typeof v === "number" && "n text-right tabular-nums", v === null && "null text-muted-foreground italic")} title={cellTitle(v, shown)}>
+                    {v === null ? "NULL" : shown}
+                  </td>
+                );
+              })}
             </tr>
           ))}
           {last < view.length ? <tr style={{ height: `${(view.length - last) * ROW}px` }} /> : null}

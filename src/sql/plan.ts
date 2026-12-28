@@ -34,7 +34,7 @@ import { type Shape, shapeOf } from "./geo";
 import { type Marking, rowLevelColumns, rowSays } from "../core/classification";
 import { type Limit, sift, tableOver, under } from "../core/limit";
 import type { Shown } from "../core/name-links";
-import { SHAPE, asciiUpper, fold, is, quoteName, sqlQuote, tokName, tokens } from "./text";
+import { SHAPE, asciiUpper, code, fold, is, quoteName, sqlQuote, tokName, tokens, wantsShape } from "./text";
 import { type Kept, type Key, type Part, type Plan, WHY_PARSE, planOf } from "./tree";
 import { workTable } from "../work/store";
 
@@ -1388,6 +1388,51 @@ export function runOn(reads: Read[], sql: string, values: Record<string, unknown
   try {
     for (const r of reads) db.add(r.table.name, r.columns, r.rows);
     return db.run(sql, values, cancelled, limit);
+  } finally {
+    db.close();
+  }
+}
+
+/** 形状の代わりに表へ入れる印の頭（表の文字には出ない制御文字）。 */
+const MARK = "\u0001";
+/** WITH 名前(列, …) AS（列の名前を付け替えるので、SHAPE と書かずに形状を使える）。 */
+const RENAMES = /\w\s*\([^()]*\)\s*AS\s*(?:(?:NOT\s+)?MATERIALIZED\s*)?\(/iu;
+
+/**
+ * runOn と同じ答えを、形状（SHAPE）を短い印に置き換えて計算し、結果で元の文字に戻す。SHAPE と書かない SQL（SELECT * だけが形状を
+ * 運ぶもの）用: 大きな面を多くの行につないでも、行ごとに形状の文字を作らないので、時間もメモリも形状なしとほぼ同じ。
+ */
+export function runLight(reads: Read[], sql: string, values: Record<string, unknown> = {}, cancelled?: () => boolean): Result {
+  if (wantsShape(sql) || RENAMES.test(code(sql))) return runOn(reads, sql, values, cancelled);
+  const shapes: string[] = [];
+  const marks = new Map<string, string>();
+  const markOf = (v: string) => {
+    let m = marks.get(v);
+    if (m === undefined) {
+      m = `${MARK}${shapes.push(v) - 1}`;
+      marks.set(v, m);
+    }
+    return m;
+  };
+  function* marked(rows: Read["rows"], at: number) {
+    for (const r of rows) {
+      const copy = r.slice();
+      if (typeof r[at] === "string") copy[at] = markOf(r[at]);
+      yield copy;
+    }
+  }
+  const db = new Database();
+  try {
+    for (const r of reads) {
+      const at = r.columns.findIndex((c) => c.name.toUpperCase() === SHAPE);
+      db.add(r.table.name, r.columns, at < 0 ? r.rows : marked(r.rows, at));
+    }
+    const out = db.run(sql, values, cancelled);
+    for (const r of out.rows) for (let i = 0; i < r.length; i++) {
+      const v = r[i];
+      if (typeof v === "string" && v.charCodeAt(0) === 1) r[i] = shapes[Number(v.slice(1))] ?? v;
+    }
+    return out;
   } finally {
     db.close();
   }

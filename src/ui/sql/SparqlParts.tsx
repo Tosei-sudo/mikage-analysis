@@ -131,7 +131,7 @@ export async function sparqlToGraph(r: st.Outcome, picked: number[]): Promise<st
   }
   const unique = [...new Set(ids)];
   for (const n of nodes) S.hiddenKinds.delete(n.kind);
-  for (const id of unique) { S.shown.add(id); S.hiddenNodes.delete(id); }
+  for (const id of unique) { S.shown.add(id); S.walked.delete(id); S.hiddenNodes.delete(id); }
   const stubs = [...new Set(nodes.filter((n) => n.stub))];
   if (stubs.length) {
     try {
