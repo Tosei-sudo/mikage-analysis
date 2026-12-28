@@ -40,8 +40,8 @@ export const feedPlan = (conditions: Conditions) => call<Plan>("plan", { conditi
 /** 見つけた画像を MIKAGE に渡し（カードが要るときに MIKAGE が読む）、判読済み・画像の評価・観測記録の数（cap: 表示の上限を超えないものの）を聞く。 */
 export const feedMarks = (images: Found[], cap = "") => call<Marks>("marks", { images, ...(cap ? { cap } : {}) });
 export const feedDetails = (key: string) => call<Details>("details", { key });
-/** 「判読済み」（done: false で取消）: カードごとの判読済みの時刻（取消は null）。 */
-export const feedDone = (keys: string[], done = true) => call<{ ok: boolean; done: Record<string, number | null> }>("done", { keys, done });
+/** 「判読済み」（done: false で取消）: カードごとの判読済みの時刻（取消は null）と、書いた表の URL（wrote。前の MIKAGE にはない）。 */
+export const feedDone = (keys: string[], done = true) => call<{ ok: boolean; done: Record<string, number | null>; wrote?: string[] }>("done", { keys, done });
 /** 判読の履歴（直近 days 日の自分の判読済み）。 */
 export const feedHistory = (days: number) => call<History>(`history?days=${encodeURIComponent(String(days))}`);
 export const feedLast = (last: { conditions: Conditions; interval: number; name: string; choices: Choices }) => call<{ last: Last }>("last", last);
