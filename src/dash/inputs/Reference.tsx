@@ -14,7 +14,7 @@ import { el } from "../../core/util";
 import { msOfText, timeText } from "../../core/zone";
 import * as dr from "../drawn";
 import { written } from "../input-api";
-import { type InputProps, useAct, when } from "./common";
+import { type InputProps, useAct, useMended, when } from "./common";
 import { ITEM_WORDS } from "./items";
 import { ShapeField, useEditForm, useLinkItems } from "./Linked";
 import { changesOf } from "./forms";
@@ -101,6 +101,7 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
   const { f, opened, set, open, send, leave } = useEditForm<Form>(owner, "参考情報", blank);
   const [link, setLink] = useState(true);
   const act = useAct();
+  useMended(act, f, dr.drawnOf(owner));
   const seen = written.value.at;
   const key = items.map((x) => `${x.type}:${x.id}`).join(",");
   // 前の頼みの答えがあとから来ても使わない（選び直した・書いたあとの読み直しが重なったとき）
@@ -127,7 +128,7 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
     if (await leave()) open(x ? formOf(x) : blank());
   };
   const editing = list?.find((x) => x.id === f.id) ?? null;
-  const save = () => void act.run(async () => {
+  const save = () => void act.save(async () => {
     const t = msOf(f.time, "出来事");
     if (!f.title.trim()) throw new Error("題名を入力");
     if (t === null) throw new Error("出来事の日時を入力");

@@ -13,7 +13,7 @@ import { status } from "../../core/esri";
 import { msOfText, timeText } from "../../core/zone";
 import * as dr from "../drawn";
 import { written } from "../input-api";
-import { type InputProps, useAct, when } from "./common";
+import { type InputProps, useAct, useMended, when } from "./common";
 import { ITEM_WORDS } from "./items";
 import { ShapeField, useEditForm, useLinkItems } from "./Linked";
 import { changesOf } from "./forms";
@@ -76,6 +76,7 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
   const { f, opened, set, open, send, rebase, leave } = useEditForm<Form>(owner, "イベント", () => blank(kinds[0] ?? ""));
   const [put, setPut] = useState(true);
   const act = useAct();
+  useMended(act, f, dr.drawnOf(owner));
   const seen = written.value.at;
   const key = items.map((x) => `${x.type}:${x.id}`).join(",");
   // 前の頼みの答えがあとから来ても使わない
@@ -114,7 +115,7 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
     asked.current.one += 1;
     open(blank(kinds[0] ?? ""));
   };
-  const save = () => void act.run(async () => {
+  const save = () => void act.save(async () => {
     if (!f.name.trim()) throw new Error("名前を入力");
     const drawn = dr.drawnOf(owner);
     const rings = drawn?.rings ? dr.closedRings(drawn) : f.cleared ? [] : f.id ? undefined : f.area ? dr.closedRings(f.area) : undefined;
