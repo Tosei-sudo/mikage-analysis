@@ -130,6 +130,8 @@ async function openDashOfHash(changed: boolean): Promise<void> {
 }
 showFromHash();
 window.addEventListener("hashchange", () => showFromHash(true));
+// ダッシュボードの保存していない直しがあるまま、タブを閉じる・読み直す・前のページへ戻る: ブラウザが確かめる（「一覧」「やめる」と同じ）
+window.addEventListener("beforeunload", (e) => { if (dash.dirty.peek()) e.preventDefault(); });
 // MIKAGE の起動待ちが終わった: 待ちの間に開けなかったダッシュボードを開く
 away.subscribe((waiting) => { if (!waiting && currentView.peek() === "dashboard") showFromHash(); });
 window.addEventListener("mikage:config", () => {
