@@ -31,6 +31,9 @@ class Stub(metaclass=_Any):
     def __iter__(self):
         return iter(())
 
+    def __index__(self):  # 数（列の数など）を聞かれたら 0
+        return 0
+
     def __or__(self, _other):
         return self
 

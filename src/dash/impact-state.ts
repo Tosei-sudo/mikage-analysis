@@ -236,19 +236,13 @@ export const canTell = (b: BoardImpact): boolean => !b.board.mine && b.board.lay
 /** 知らせた印のキー（変えるものとダッシュボード）。 */
 export const toldKey = (b: BoardImpact): string => `${tab.peek() === "now" ? "now" : JSON.stringify(changeOf(target.peek()))} ${b.board.id}`;
 
-/** 答えが届かず書き直しても 2 つにならないよう、書けるまで同じ ID で頼む。 */
-const newIds = new Map<string, string>();
-
 /** 選んだダッシュボードに 1 つずつコメントを書く。答えは、書けなかったものの理由。 */
 export async function tell(text: string, list: BoardImpact[], step: (done: number) => void): Promise<{ board: Board; why: string }[]> {
   const failed: { board: Board; why: string }[] = [];
   for (const [i, b] of list.entries()) {
     const key = toldKey(b);
-    const newId = newIds.get(key) ?? api.newDashId("DC-");
-    newIds.set(key, newId);
     try {
-      await api.addComment(b.board.id, { newId, body: commentOf(text, b, titleOf) });
-      newIds.delete(key);
+      await api.addComment(b.board.id, { body: commentOf(text, b, titleOf) });
       told.value = new Set([...told.peek(), key]);
     } catch (e) {
       failed.push({ board: b.board, why: (e as Error).message });
