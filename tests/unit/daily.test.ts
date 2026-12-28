@@ -6,7 +6,7 @@ import { Outage } from "../../src/orbit/outages";
 import type { SatelliteSpec } from "../../src/orbit/satellites";
 import { materialSettings, outageJson, satelliteJson } from "../../src/daily/material-json";
 import { type Ask, ReadError, Recorder, Stopped, askKey, queryKey } from "../../src/daily/recorder";
-import { type StoreConfig, historyWhere } from "../../src/daily/reads";
+import { type HistoryRow, type StoreConfig, historyWhere, readDayShots } from "../../src/daily/reads";
 import { DailyTool, type Env, ToolFailed, ToolStopped, ToolUnavailable, dailyServiceOf } from "../../src/daily/service";
 
 const URL0 = "https://gis.example/arcgis/rest/services/Requests/FeatureServer/0";
@@ -18,7 +18,7 @@ function layer(rows: number, o: { paging: boolean; max: number }): { ask: Ask; a
   const ask: Ask = async (url, params) => {
     asked.push({ url, ...params });
     if (!url.endsWith("/query")) {
-      return { fields: [{ name: "OBJECTID", type: "esriFieldTypeOID" }, { name: "NAME", type: "esriFieldTypeString" }], objectIdField: "OBJECTID",
+      return { fields: [{ name: "OBJECTID", type: "esriFieldTypeOID" }, { name: "NAME", type: "esriFieldTypeString" }, { name: "TARGET_DAY", type: "esriFieldTypeString" }], objectIdField: "OBJECTID",
         maxRecordCount: o.max, advancedQueryCapabilities: { supportsPagination: o.paging } };
     }
     if (params.returnIdsOnly === "true") return { objectIdFieldName: "OBJECTID", objectIds: features.map((f) => f.attributes.OBJECTID).reverse() };
@@ -94,6 +94,31 @@ describe("MIKAGE と同じ where（store.history_where）", () => {
       "((RESULT = '採用' AND (CAPTURED = '未判定' OR CAPTURED IS NULL)) OR (CAPTURED = '未撮像' AND (BOOST_DONE = 0 OR BOOST_DONE IS NULL)))");
     expect(historyWhere(store, { requestIds: ["a'b", "c"] })).toBe("REQ_ID IN ('a''b','c')");
     expect(historyWhere(store, { first: "2026-12-01", last: "2026-12-20" })).toBe("TARGET_DAY >= '2026-12-01' AND TARGET_DAY <= '2026-12-20'");
+  });
+});
+
+describe("対象日の撮像の時刻（過ぎたパスを採用しない）", () => {
+  const store = { label: "依頼", shots: URL0, shotFields: { shotId: "NAME", day: "TARGET_DAY" } } as unknown as StoreConfig;
+  const now = Date.UTC(2026, 11, 28, 3); // 日本時間 12/28 12:00
+  const row = { day: "2026-12-28", result: "採用", captured: "未判定", satellite: "OPT-X1" } as HistoryRow;
+  const wheres = async (day: string, history: HistoryRow[], at = now, s = store) => {
+    const { ask, asked } = layer(1, { paging: true, max: 10 });
+    await readDayShots(new Recorder(ask), s, day, at, history);
+    return asked.filter((a) => a.url.endsWith("/query")).map((a) => `${a.where} ${a.returnGeometry}`);
+  };
+  it("始まった日に、書き出し済みでまだ撮れたか分からない行があるときだけ、その日の撮像の範囲を形なしで 1 回読む", async () => {
+    const one = ["TARGET_DAY >= '2026-12-28' AND TARGET_DAY <= '2026-12-28' false"];
+    expect(await wheres("2026-12-28", [row, row])).toEqual(one);
+    // 日本時間の 0 時ちょうどは、まだ過ぎたパスがない
+    const midnight = Date.UTC(2026, 11, 27, 15);
+    expect(await wheres("2026-12-28", [row], midnight)).toEqual([]);
+    expect(await wheres("2026-12-28", [row], midnight + 1)).toEqual(one);
+    expect(await wheres("2026-12-29", [{ ...row, day: "2026-12-29" }])).toEqual([]);
+  });
+  it("ほかの日・撮像の結果が分かった行・衛星のない行だけなら読まない。撮像の範囲の表がなければ読まない", async () => {
+    const others = [{ ...row, day: "2026-12-27" }, { ...row, captured: "未撮像" }, { ...row, result: "見送り" }, { ...row, satellite: "" }];
+    expect(await wheres("2026-12-28", others)).toEqual([]);
+    expect(await wheres("2026-12-28", [row], now, { ...store, shots: null })).toEqual([]);
   });
 });
 

@@ -165,7 +165,7 @@ export async function makeMaterial(o: MakeOptions): Promise<Material> {
   const { systems } = exportSystems();
   const reads = await readDay(rec, {
     store, catalog: catalogFor(store, imageCatalogs(raw)), day: o.day, names: inputs.names,
-    useTimeLimited: systems.some((s) => limited(s.useTime)),
+    useTimeLimited: systems.some((s) => limited(s.useTime)), now,
   });
   // 雲量予報（その日の依頼と持ち越しの場所。MIKAGE の gather_day と同じ場所）
   // MIKAGE はいつも聞ける（asked）。予報の設定がなければ計算が「雲量予報なし（組織の設定）」と言う
