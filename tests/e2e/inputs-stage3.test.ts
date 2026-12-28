@@ -168,6 +168,23 @@ describe("入力の部品（3 段目）", () => {
       expect(await box.locator(".nearNote").textContent()).toContain("横須賀港の北東 3.2 km");
       expect(await box.locator(".alertCount").textContent()).toContain("近傍の地域を使った行 1 件");
       expect(await box.locator(".alertLine").first().inputValue()).not.toContain("北東");
+      expect(await box.locator(".nearCountryNote").count()).toBe(0);
+    } finally {
+      await page.unroute(lines);
+    }
+    // 国だけが近傍の行: 色を付けず、件数にも数えない
+    await page.route(lines, async (route) => {
+      const res = await fetchAsPage(route);
+      const v = await res.json();
+      await route.fulfill({ response: res, json: { ...v, items: v.items.map((x: object) => ({ ...x, near: [], nearCountry: ["日本の東 12 km"] })) } });
+    });
+    try {
+      const box = await panelOf("alert");
+      await pickRecord(box, 2);
+      await box.locator(".nearCountryNote").first().waitFor({ timeout: 60_000 });
+      expect(await box.locator(".nearCountryNote").first().textContent()).toContain("日本の東 12 km");
+      expect(await box.locator("li.nearLine").count()).toBe(0);
+      expect(await box.locator(".alertCount").textContent()).not.toContain("近傍");
     } finally {
       await page.unroute(lines);
     }
