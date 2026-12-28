@@ -100,7 +100,7 @@ describe("MIKAGE と同じ where（store.history_where）", () => {
 describe("対象日の撮像の時刻（過ぎたパスを採用しない）", () => {
   const store = { label: "依頼", shots: URL0, shotFields: { shotId: "NAME", day: "TARGET_DAY" } } as unknown as StoreConfig;
   const now = Date.UTC(2026, 11, 28, 3); // 日本時間 12/28 12:00
-  const row = { day: "2026-12-28", result: "採用", captured: "未判定", satellite: "OPT-X1" } as HistoryRow;
+  const row = { day: "2026-12-28", result: "採用", captured: "未判定", system: "OPT-X", satellite: "" } as HistoryRow;
   const wheres = async (day: string, history: HistoryRow[], at = now, s = store) => {
     const { ask, asked } = layer(1, { paging: true, max: 10 });
     await readDayShots(new Recorder(ask), s, day, at, history);
@@ -115,8 +115,8 @@ describe("対象日の撮像の時刻（過ぎたパスを採用しない）", (
     expect(await wheres("2026-12-28", [row], midnight + 1)).toEqual(one);
     expect(await wheres("2026-12-29", [{ ...row, day: "2026-12-29" }])).toEqual([]);
   });
-  it("ほかの日・撮像の結果が分かった行・衛星のない行だけなら読まない。撮像の範囲の表がなければ読まない", async () => {
-    const others = [{ ...row, day: "2026-12-27" }, { ...row, captured: "未撮像" }, { ...row, result: "見送り" }, { ...row, satellite: "" }];
+  it("ほかの日・撮像の結果が分かった行・システムのない行だけなら読まない。撮像の範囲の表がなければ読まない", async () => {
+    const others = [{ ...row, day: "2026-12-27" }, { ...row, captured: "未撮像" }, { ...row, result: "見送り" }, { ...row, system: "" }];
     expect(await wheres("2026-12-28", others)).toEqual([]);
     expect(await wheres("2026-12-28", [row], now, { ...store, shots: null })).toEqual([]);
   });

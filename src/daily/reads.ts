@@ -79,6 +79,7 @@ const get = (a: Attrs, f: Fields, role: string): unknown => (f[role] ? a[f[role]
 
 /** 撮像済み・撮像待ちを数える出力履歴の行（MIKAGE の HistoryRow のうち、読み方を決めるところ）。 */
 export interface HistoryRow extends QuotaRow {
+  system: string;
   satellite: string;
   imageId: string;
   part: number;
@@ -93,8 +94,8 @@ function historyRowOf(a: Attrs, geometry: unknown, f: Fields): HistoryRow {
   return {
     day: text(get(a, f, "day")).slice(0, 10), requestId: text(get(a, f, "requestId")), result: text(get(a, f, "result")) || "採用",
     captured: ["未判定", "撮像済み", "未撮像"].includes(captured) ? captured : "未判定", adoption: text(get(a, f, "adoption")),
-    boostDone: Math.trunc(done || 0), shotId: text(get(a, f, "shotId")), satellite: text(get(a, f, "satellite")), imageId: text(get(a, f, "imageId")),
-    part: part !== null && part >= 1 ? Math.trunc(part) : 0,
+    boostDone: Math.trunc(done || 0), shotId: text(get(a, f, "shotId")), system: text(get(a, f, "system")), satellite: text(get(a, f, "satellite")),
+    imageId: text(get(a, f, "imageId")), part: part !== null && part >= 1 ? Math.trunc(part) : 0,
     rings: Array.isArray(rings) ? rings.map((r) => (Array.isArray(r) ? r.map((p) => (Array.isArray(p) ? p.slice(0, 2) : [])) : [])) : [],
   };
 }
@@ -439,10 +440,10 @@ export async function readOtherUses(rec: Recorder, store: StoreConfig, day: Day)
   await loadHistory(rec, store, `${hf.day} >= ${quote(a)} AND ${hf.day} <= ${quote(b)} AND ${hf.shotId} IS NOT NULL AND ${hf.shotId} <> ''`);
 }
 
-/** 対象日の撮像の範囲（撮像の時刻）。始まった日に、書き出し済みでまだ撮れたか分からない行があるときだけ（過ぎたパスを採用しない）。 */
+/** 対象日の撮像の範囲（撮像の時刻。MIKAGE の _handed_times）。始まった日に、書き出し済みでまだ撮れたか分からない行（handed_today）があるときだけ。 */
 export async function readDayShots(rec: Recorder, store: StoreConfig, day: Day, now: number, history: HistoryRow[]): Promise<void> {
   if (!store.shots || dayBounds(day)[0] >= now) return;
-  if (!history.some((r) => r.day === day && r.result === "採用" && r.captured === "未判定" && r.satellite)) return;
+  if (!history.some((r) => r.day === day && r.result === "採用" && r.captured === "未判定" && r.system)) return;
   await loadShotsWhere(rec, store, shotDaysWhere(store, day, day));
 }
 
