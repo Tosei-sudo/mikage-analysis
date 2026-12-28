@@ -34,6 +34,28 @@ describe("カタログの 1 件", () => {
     expect(recordOf(feature({ FID: 2, IMG_ID: "A", ANGLE: "x", PATH: "\\\\nas\\a.tif" }), catalog(), "").objectId).toBe(2);
     expect(recordOf(feature({ OBJECTID: 1, ANGLE: "x", PATH: "\\\\nas\\a.tif" }), catalog(), "OBJECTID")).toMatchObject({ angle: null, source: true });
   });
+  it("方位角は設定ファイルの azimuthRules で直す（最初に当たった行。MIKAGE の test_catalog_azimuth.py と同じ決まり）", () => {
+    const rules = [
+      { field: "SENSOR", match: "SAT-A*", use: false, add: 0 }, { field: "SENSOR", match: "SAT-B", use: true, add: 180 },
+      { field: "MODE", match: "spot", use: true, add: -90 }, { field: "LOOK", match: "3", use: true, add: 12.25 }, { field: "LOOK", match: "4*", use: false, add: 0 },
+    ];
+    const fields = { ...catalog().fields, azimuth: "AZ" }, labels = { ...catalog().labels, azimuth: "方位角" };
+    const of = (a: Record<string, unknown>, azimuthRules: typeof rules | undefined = rules) =>
+      recordOf(feature({ OBJECTID: 1, ...a }), catalog({ fields, labels, azimuthRules }), "OBJECTID");
+    const az = (a: Record<string, unknown>) => of(a).azimuth;
+    expect([az({ SENSOR: "SAT-C", AZ: 30 }), az({ AZ: 30 }), az({ SENSOR: "SAT-B2", AZ: 30 })]).toEqual([30, 30, 30]);
+    expect([az({ SENSOR: "SAT-A2", AZ: 30 }), az({ SENSOR: " ｓａｔ-a ", AZ: 30 }), az({ SENSOR: "SAT-B", AZ: null })]).toEqual([null, null, null]);
+    expect([az({ SENSOR: "SAT-B", AZ: 30.5, MODE: "SPOT" }), az({ SENSOR: "SAT-C", AZ: "30", MODE: "Spot" }), az({ SENSOR: "SAT-B", AZ: 180 }), az({ SENSOR: "SAT-B", AZ: -10 })])
+      .toEqual([210.5, 300, 0, 170]);
+    // 数の列は丸ごと同じ数だけ
+    expect([az({ LOOK: 3, AZ: 30 }), az({ LOOK: 40, AZ: 30 }), az({ LOOK: "40", AZ: 30 })]).toEqual([42.25, 30, null]);
+    const all = [{ field: "SENSOR", match: "SAT-B", use: true, add: 0 }, { field: "", match: "*", use: false, add: 0 }];
+    expect([of({ SENSOR: "SAT-B", AZ: 5 }, all).azimuth, of({ AZ: 5 }, all).azimuth]).toEqual([5, null]);
+    // 前の MIKAGE（azimuthRules なし）はそのまま。カードの表には直した値、使わない画像は行なし
+    expect(recordOf(feature({ OBJECTID: 1, SENSOR: "SAT-A", AZ: 30 }), catalog({ fields, labels }), "OBJECTID").azimuth).toBe(30);
+    expect(rowsOf(of({ SENSOR: "SAT-B", AZ: 30 }))).toContainEqual(["方位角", "210°"]);
+    expect(rowsOf(of({ SENSOR: "SAT-A", AZ: 30 })).some(([k]) => k === "方位角")).toBe(false);
+  });
   it("カードの鍵は画像 ID（全角・大文字・前後の空白を除く）、画像 ID の列がなければカタログとオブジェクト ID", () => {
     expect(imageKey(recordOf(feature({ OBJECTID: 3, IMG_ID: " Ａbc " }), catalog(), "OBJECTID"))).toBe("id:abc");
     const noId = catalog({ url: URL_B, fields: { ...catalog().fields, id: "" } });

@@ -10,6 +10,7 @@ import { MIKAGE_GONE } from "../core/mikage";
 import { readFromMikage } from "../core/direct";
 import { readFailed } from "../core/web-log";
 import { timeText as zoneTimeText } from "../core/zone";
+import { correctedAzimuth, type AzimuthRule } from "./azimuth";
 import type { Conditions, Head, Review, SearchResult, Shape } from "./model";
 
 /** 画像カタログの役割（MIKAGE の imageCatalogs の fields。カードに出す順）。 */
@@ -38,6 +39,8 @@ export interface CatalogPlan {
   source: string[];
   labels: Partial<Record<Role, string>>;
   columns: { field: string; label: string }[];
+  /** 方位角の手当て（設定ファイルの azimuthRules。前の MIKAGE の答えにはない）。 */
+  azimuthRules?: AzimuthRule[];
   files: boolean;
   thumb: boolean;
   /** 写っている地物の表（footprintLayers）がある。 */
@@ -153,7 +156,7 @@ export function recordOf(feature: { attributes?: Attrs; geometry?: Geometry | nu
     systemRegistered: get("systemRegistered"),
     sensor: sensor === null ? "" : jsString(sensor),
     angle: degrees(get("angle")),
-    azimuth: degrees(get("azimuth")),
+    azimuth: correctedAzimuth(c.azimuthRules, degrees(get("azimuth")), a),
     source: c.source.some((n) => typeof a[n] === "string" && (a[n] as string).trim() !== ""),
     objectId: oid,
     catalog: c,
