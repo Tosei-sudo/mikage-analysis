@@ -12,6 +12,8 @@ import type { Impact, Priority, Row, Setting, TicketSet } from "./api";
 import { ask } from "./api";
 import { LabelPick } from "./detail/Detail";
 import { CustomFields, isHidden, requiredFor } from "./fields/CustomFields";
+import { FromText, FromTextButton, YELLOW } from "./from-text/FromText";
+import { type DraftField, moved, touched } from "./from-text/draft";
 import { attachFiles, filesIn, refusedFile } from "./files";
 import * as m from "./model";
 import { DayInput, OptionPick, PersonPick, Picker, StateBadge, colorStyle, priorityChoices } from "./parts";
@@ -34,7 +36,8 @@ function Form({ d }: { d: st.Draft }) {
   const [again, setAgain] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const change = (part: Partial<st.Draft>) => { st.creating.value = { ...st.creating.peek()!, ...part }; };
-  const set = (part: TicketSet) => change({ set: { ...st.creating.peek()!.set, ...part } });
+  const set = (part: TicketSet) => { const now = st.creating.peek()!; change({ set: { ...now.set, ...part }, pasted: touched(now.pasted, part) }); };
+  const yellow = (f: DraftField) => (d.pasted?.put.includes(f) ? YELLOW : "");
   const home = st.home.value;
   const s = d.set;
   const kinds = m.optionsOf(home, d.project, "KIND");
@@ -54,7 +57,8 @@ function Form({ d }: { d: st.Draft }) {
     // 機密区分は、移した先の上限まで
     const top = capOf(st.projectOf(id));
     const fits = level && (!top || (findLevel(current.peek(), level)?.rank ?? Infinity) <= top.rank);
-    change({ project: id, set: { ...rest, ...(fits ? { level } : {}) }, template: "" });
+    const next = { ...rest, ...(fits ? { level } : {}) };
+    change({ project: id, set: next, pasted: moved(d.pasted, next), template: "" });
   };
   const template = (t: Setting | undefined) => {
     const body = (t?.body ?? {}) as { set?: TicketSet };
@@ -90,28 +94,30 @@ function Form({ d }: { d: st.Draft }) {
           <DialogTitle>新規チケット</DialogTitle>
           <DialogDescription className="sr-only">チケットの登録</DialogDescription>
         </DialogHeader>
-        <div className="@container -mx-1 flex min-h-0 flex-col gap-3 overflow-auto px-1">
+        <div className="@container -m-1 flex min-h-0 flex-col gap-3 overflow-auto p-1">
           {st.resumed.value ? <Notice quiet>書きかけの続き <Button variant="link" size="xs" onClick={() => { st.closeNew(true); st.newTicket(); }}>最初から入力</Button></Notice> : null}
           <div className="flex flex-wrap items-center gap-2">
             <Picker label="プロジェクト" className="max-w-64 font-semibold" value={[d.project]} choices={st.makeable.value.map((p) => ({ value: p.id, label: p.name }))} onChange={([p]) => project(p)} />
             <div role="radiogroup" aria-label="種類" className="flex flex-wrap gap-1">
               {kinds.map((o) => (
-                <button key={o.id} type="button" role="radio" aria-checked={o.id === kind} onClick={() => set({ kind: o.id })} className={cn("rounded-md border px-2.5 py-1 text-sm", o.id === kind ? "border-primary font-semibold ring-1 ring-primary" : "opacity-70 hover:opacity-100")} style={colorStyle(o.color)}>{o.name}</button>
+                <button key={o.id} type="button" role="radio" aria-checked={o.id === kind} onClick={() => set({ kind: o.id })} className={cn("rounded-md border px-2.5 py-1 text-sm", o.id === kind ? cn("border-primary font-semibold ring-1 ring-primary", yellow("kind") && "ring-3 ring-[#facc15]/70") : "opacity-70 hover:opacity-100")} style={colorStyle(o.color)}>{o.name}</button>
               ))}
             </div>
             {templates.length ? <Picker label="テンプレート" value={[d.template]} choices={[{ value: "", label: "テンプレートなし" }, ...templates.map((t) => ({ value: t.id, label: t.name }))]} onChange={([id]) => template(templates.find((t) => t.id === id))} /> : null}
+            <FromTextButton />
           </div>
+          <FromText d={d} change={change} kinds={kinds} />
           {s.parent ? <Parent id={s.parent} onRemove={() => set({ parent: "" })} /> : null}
-          <Labeled label={<>題名<span className="ml-1 text-destructive" title="必須">*</span></>}><Input autoFocus aria-label="題名" maxLength={200} value={s.title ?? ""} onChange={(e) => set({ title: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void send(); }} /></Labeled>
+          <Labeled className={yellow("title")} label={<>題名<span className="ml-1 text-destructive" title="必須">*</span></>}><Input autoFocus aria-label="題名" maxLength={200} value={s.title ?? ""} onChange={(e) => set({ title: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void send(); }} /></Labeled>
           <Similar project={d.project} title={s.title ?? ""} code={s.errorCode ?? ""} />
-          <Labeled label={label("body", "内容")}><WriteBox label="内容" rows={5} value={s.body ?? ""} onChange={(body) => set({ body })} onSend={() => void send()} onFiles={home?.attachments ? addFiles : undefined} placeholder="@ で人に知らせる。画像の貼り付けも可能" /></Labeled>
+          <Labeled className={yellow("body")} label={label("body", "内容")}><WriteBox label="内容" rows={5} value={s.body ?? ""} onChange={(body) => set({ body })} onSend={() => void send()} onFiles={home?.attachments ? addFiles : undefined} placeholder="@ で人に知らせる。画像の貼り付けも可能" /></Labeled>
           <div className="grid grid-cols-3 gap-x-4 gap-y-2.5">
-            <Labeled label={label("priority", "優先度")}><Picker label="優先度" className="w-full" disabled={!work} choices={priorityChoices} value={[s.priority ?? "MIDDLE"]} onChange={([v]) => set({ priority: v as Priority })} /></Labeled>
-            <Labeled label={label("assignee", "担当")}><PersonPick className="w-full" project={d.project} disabled={!work} value={s.assignee ?? ""} onChange={(assignee) => set({ assignee })} /></Labeled>
-            {show("due") ? <Labeled label={label("due", "期限")}><DayInput label="期限" end className="w-full" disabled={!work} value={s.due ?? null} onChange={(due) => set({ due })} /></Labeled> : null}
+            <Labeled className={yellow("priority")} label={label("priority", "優先度")}><Picker label="優先度" className="w-full" disabled={!work} choices={priorityChoices} value={[s.priority ?? "MIDDLE"]} onChange={([v]) => set({ priority: v as Priority })} /></Labeled>
+            <Labeled className={yellow("assignee")} label={label("assignee", "担当")}><PersonPick className="w-full" project={d.project} disabled={!work} value={s.assignee ?? ""} onChange={(assignee) => set({ assignee })} /></Labeled>
+            {show("due") ? <Labeled className={yellow("due")} label={label("due", "期限")}><DayInput label="期限" end className="w-full" disabled={!work} value={s.due ?? null} onChange={(due) => set({ due })} /></Labeled> : null}
             {show("impact") ? <Labeled label={label("impact", "影響")}><Picker label="影響" className="w-full" choices={[{ value: "", label: "なし" }, ...m.IMPACTS.map((v) => ({ value: v, label: m.IMPACT_WORD[v] }))]} value={[s.impact ?? ""]} onChange={([v]) => set({ impact: v as Impact })} /></Labeled> : null}
-            {show("part") && m.optionsOf(home, d.project, "PART").length ? <Labeled label={label("part", "部品")}><OptionPick project={d.project} type="PART" label="部品" none="なし" className="w-full" value={s.part ?? ""} onChange={(part) => set({ part })} /></Labeled> : null}
-            {leveled.value ? <Labeled label={label("level", "機密区分")}><LevelPick className="w-full" value={s.level ?? ""} floor={s.parent ? st.rowOf(s.parent)?.level : ""} project={st.projectOf(d.project)} onChange={(level) => set({ level })} /></Labeled> : null}
+            {show("part") && m.optionsOf(home, d.project, "PART").length ? <Labeled className={yellow("part")} label={label("part", "部品")}><OptionPick project={d.project} type="PART" label="部品" none="なし" className="w-full" value={s.part ?? ""} onChange={(part) => set({ part })} /></Labeled> : null}
+            {leveled.value ? <Labeled className={yellow("level")} label={label("level", "機密区分")}><LevelPick className="w-full" value={s.level ?? ""} floor={s.parent ? st.rowOf(s.parent)?.level : ""} project={st.projectOf(d.project)} onChange={(level) => set({ level })} /></Labeled> : null}
             {show("start") && work ? <Labeled label={label("start", "開始")}><DayInput label="開始" className="w-full" value={s.start ?? null} onChange={(v) => set({ start: v })} /></Labeled> : null}
             {show("labels") ? <Labeled wide label={label("labels", "ラベル")}><div className="flex min-h-9 items-center"><LabelPick value={s.labels ?? []} onChange={(labels) => set({ labels })} /></div></Labeled> : null}
           </div>
@@ -135,7 +141,7 @@ function Form({ d }: { d: st.Draft }) {
     </Dialog>
   );
 }
-const Labeled = ({ label, children, wide }: { label: ReactNode; children: ReactNode; wide?: boolean }) => <div className={cn("flex min-w-0 flex-col gap-1", wide && "col-span-2")}><span className="text-xs text-muted-foreground">{label}</span>{children}</div>;
+const Labeled = ({ label, children, wide, className }: { label: ReactNode; children: ReactNode; wide?: boolean; className?: string }) => <div className={cn("flex min-w-0 flex-col gap-1", wide && "col-span-2", className)}><span className="text-xs text-muted-foreground">{label}</span>{children}</div>;
 
 function Children({ t }: { t: Setting | undefined }) {
   const list = (t?.body as { children?: { title: string }[] } | undefined)?.children ?? [];

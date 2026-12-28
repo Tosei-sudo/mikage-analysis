@@ -2,7 +2,7 @@
 // textAssist.tasks.dashboardPart）が「パネルを追加」の部品を 1 つ（とほかの候補 2 つ）選び、中身（データ・項目・まとめ方・値・色分け）を
 // 仮に入れる。生成 AI が答えられるのは、ここから送る名前だけ（MIKAGE の mikage/core/dashboard_propose.py）: ない部品・ない列は返らない。
 // 理由は生成 AI の文ではなく、部品の説明をそのまま出す。DOM なし（単体テストが読む）。
-import { MIKAGE_GONE } from "../core/mikage";
+import { askMikage } from "../core/ask-mikage";
 import type { NoteChart } from "../notes/note";
 import { quoteName } from "../sql/text";
 import { autoLayer } from "../map/spec";
@@ -155,32 +155,13 @@ export function proposeParts(c: ProposeContext): ProposePart[] {
 
 // ---- MIKAGE への頼み -----------------------------------------------------------------------------------
 
-/** 提案できなかったとき（MIKAGE の理由をそのまま）。 */
-export class ProposeError extends Error {}
-
 /** はじめに読ませるもの（部品とデータの一覧）。同じ一覧なら、MIKAGE は読み直さない。 */
 export const listsOf = (parts: ProposePart[], data: AskData[]) => ({
   parts: parts.map((p) => ({ name: p.name, about: p.about })),
   data: data.map((d) => ({ name: d.name, about: d.about, columns: d.columns.map((c) => ({ name: c.name, kind: c.kind })) })),
 });
 
-async function send(body: unknown, signal?: AbortSignal): Promise<Record<string, unknown>> {
-  let res: Response;
-  try {
-    res = await fetch("mikage/propose", { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" }, cache: "no-store", signal });
-  } catch (e) {
-    throw new ProposeError((e as Error).name === "AbortError" ? "取消" : MIKAGE_GONE);
-  }
-  let value: Record<string, unknown> | null = null;
-  try {
-    value = JSON.parse(await res.text()) as Record<string, unknown> | null;
-  } catch { /* JSON 以外の答え */ }
-  const message = (value as { error?: { message?: string } } | null)?.error?.message;
-  if (res.status === 404) throw new ProposeError(message && message !== "ない" ? message : MIKAGE_GONE);
-  if (message) throw new ProposeError(message);
-  if (!res.ok || !value || typeof value !== "object") throw new ProposeError(`MIKAGE から応答なし（${res.status}）`);
-  return value;
-}
+const send = (body: unknown, signal?: AbortSignal): Promise<Record<string, unknown>> => askMikage("mikage/propose", body, signal);
 
 /** 窓を開いたとき: モデルの読み込みと一覧の読み取りを先に（答えは待たない。できなくても何も出さない）。 */
 export const prepare = (parts: ProposePart[], data: AskData[]): Promise<void> =>
