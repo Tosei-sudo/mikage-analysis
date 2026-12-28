@@ -400,7 +400,7 @@ export async function tell(x: BoardClash): Promise<void> {
   try {
     const where = clash.kind === "metric" ? `このダッシュボードだけの指標「${clash.at}」` : `パネル「${clash.title}」`;
     await api.addComment(board.id, {
-      newId: api.newDashId("DC-"), ...(clash.kind === "panel" ? { panel: clash.at, panelTitle: clash.title } : {}),
+      ...(clash.kind === "panel" ? { panel: clash.at, panelTitle: clash.title } : {}),
       body: `${where}は、共通の指標「${clash.item.name}」と同じ名前で定義が別（${CLASH_WORDS[clash.how]}）。同じ値にするには、ダッシュボードの一覧の「共通の指標」の「同じ名前で式が違うもの」で「共通に置き換える」。別の意味なら名前を変更`,
     });
     told.value = new Set([...told.peek(), clashKey(x)]);

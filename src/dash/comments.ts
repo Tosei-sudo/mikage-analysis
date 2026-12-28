@@ -33,9 +33,8 @@ export interface Comment {
   canDelete: boolean;
 }
 
-/** 書くコメント（newId は答えが届かず書き直しても 2 つにならないように）。 */
+/** 書くコメント。 */
 export interface NewComment {
-  newId: string;
   body: string;
   panel?: string;
   panelTitle?: string;

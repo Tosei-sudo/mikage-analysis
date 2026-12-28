@@ -150,16 +150,12 @@ async function write(what: string, work: (id: string) => Promise<Comment[]>): Pr
 /** 今の表示（期間・共通の条件・選択）。 */
 export const viewNow = () => viewStateOf(st.bookmarkNow(""), st.selections.value.map((x) => x.label));
 
-/** 書けるまで同じ ID で頼む（答えが届かず押し直しても 2 つにならない）。 */
-let nextId = api.newDashId("DC-");
 /** コメントを書く（panel はパネル、null は画面全体。parent は返信先）。 */
-export async function add(body: string, to: { panel: Panel | null; title: string } | { parent: string }, withView: boolean): Promise<boolean> {
+export function add(body: string, to: { panel: Panel | null; title: string } | { parent: string }, withView: boolean): Promise<boolean> {
   const state = withView ? viewNow() : undefined;
-  const ok = await write("コメントを書けない", (id) => api.addComment(id, {
-    newId: nextId, body, ...("parent" in to ? { parent: to.parent } : to.panel ? { panel: to.panel.id, panelTitle: to.title } : {}), ...(state ? { state } : {}),
+  return write("コメントを書けない", (id) => api.addComment(id, {
+    body, ...("parent" in to ? { parent: to.parent } : to.panel ? { panel: to.panel.id, panelTitle: to.title } : {}), ...(state ? { state } : {}),
   }));
-  if (ok) nextId = api.newDashId("DC-");
-  return ok;
 }
 
 export const resolve = (c: Comment, done: boolean): Promise<boolean> => write(done ? "対応済みにできない" : "未対応に戻せない", (id) => api.resolveComment(id, c.id, done));
