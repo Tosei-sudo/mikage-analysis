@@ -52,22 +52,34 @@ effect(() => {
   });
 });
 
+/** 読めなかった Web マップの知らせ（問題に出しているもの）。 */
+let unread: string[] = [];
+/** 読めなかった Web マップを問題に出す。次に読めたら、前の知らせを消す。 */
+function tellWebMaps(said: string[]): void {
+  const was = problems.peek();
+  const kept = was.filter((x) => said.includes(x) || !unread.includes(x));
+  const next = [...kept, ...said.filter((x) => !kept.includes(x))];
+  unread = said;
+  if (next.length !== was.length || next.some((x, i) => x !== was[i])) problems.value = next;
+}
+
 /** すべて問い直す（データは読み直す）。 */
 export function runAll(): void {
-  asked.value = asked.peek() + 1;
+  const mine = asked.peek() + 1;
+  asked.value = mine;
   if (isLinked(layout.peek())) void readBook().then(takeDefs);
   // 重ねる Web マップ: 表（WM_…）がそろってから（開いたときに 1 度読む。読めなかったものは問題に出して、ほかは動かす）
   const maps = layout.peek().webMaps;
   if (!webMapsReady(maps)) {
-    const l = layout.peek();
     void ensureWebMaps(maps).then((said) => {
-      if (layout.peek() !== l) return;
-      const fresh = said.filter((x) => !problems.peek().includes(x));
-      if (fresh.length) problems.value = [...problems.peek(), ...fresh];
+      // 待つ間にもう一度問い直した（別のダッシュボードを開いた・更新）なら、そちらに任せる。編集しただけなら、ここで読む
+      if (asked.peek() !== mine || !item.peek()) return;
+      tellWebMaps(said);
       runAllNow();
     });
     return;
   }
+  tellWebMaps([]);
   runAllNow();
 }
 

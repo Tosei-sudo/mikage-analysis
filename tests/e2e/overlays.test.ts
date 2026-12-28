@@ -176,6 +176,34 @@ describe("MIKAGE の重ねるレイヤー", () => {
     expect(await page.evaluate(() => (window as unknown as Win).__analysis.dash.problems.peek())).toEqual([]);
     expect(writes).toEqual([]);
     expect(errors).toEqual([]);
+
+    const again = async (before: () => Promise<unknown>) => {
+      await page.reload();
+      await page.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
+      await before();
+      await page.click("#viewDashboard");
+      await page.evaluate((id) => (window as unknown as Win).__analysis.dash.open(id), saved);
+    };
+    const problems = () => page.evaluate(() => (window as unknown as Win).__analysis.dash.problems.peek() as string[]);
+    const rows = async () => Object.values(await results()).find((x) => x.answer?.columns.includes("KIND"))?.answer?.rows.length ?? 0;
+    // 開いたときに読めなかった Web マップの知らせは、「更新」で読めたら消える
+    await again(() => page.route(`${ITEM}/data*`, (r) => r.fulfill({ json: { error: { code: 503, message: "停止中" } }, headers: { "Access-Control-Allow-Origin": "*" } })));
+    await expect.poll(problems, { timeout: 30_000 }).toEqual([expect.stringMatching(/^Web マップ「港の施設と区域（サンプル）」を読めない: /)]);
+    await page.unroute(`${ITEM}/data*`);
+    await page.getByRole("button", { name: "更新", exact: true }).click();
+    await expect.poll(rows, { timeout: 30_000 }).toBe(4);
+    expect(await problems()).toEqual([]);
+    // Web マップを読んでいる間に編集しても、データを読む
+    let pass = () => {};
+    const held = new Promise<void>((ok) => { pass = ok; });
+    await again(() => page.route(`${ITEM}/data*`, async (r) => { await held; await r.continue(); }));
+    await page.waitForFunction(() => (window as unknown as Win).__analysis.dash.item.peek());
+    await page.evaluate(() => { const d = (window as unknown as Win).__analysis.dash; d.putPanel({ ...(d.blankPanel("text") as unknown as object), id: "memo", title: "待つ間のメモ", body: "x" }); });
+    pass();
+    await expect.poll(rows, { timeout: 30_000 }).toBe(4);
+    await page.unroute(`${ITEM}/data*`);
+    expect(writes).toEqual([]);
+    expect(errors).toEqual([]);
   });
 });
 
