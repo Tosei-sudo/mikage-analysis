@@ -114,7 +114,7 @@ const ImpactView = later(() => import("./ImpactView").then((m) => m.ImpactView))
 const LookPane = later(() => import("./LookPane").then((m) => m.LookPane));
 const GuidePane = later(() => import("./tutorial/GuidePane").then((m) => m.GuidePane));
 // 窓
-const PanelEditor = later(() => import("./Editor").then((m) => m.PanelEditor), () => st.editorPanel.value);
+const PanelEditor = later(() => import("./PanelEditor").then((m) => m.PanelEditor), () => st.editorPanel.value);
 const SettingsDialog = later(() => import("./Editor").then((m) => m.SettingsDialog), () => st.settingsOpen.value);
 const DataDialog = later(() => import("./Editor").then((m) => m.DataDialog), () => st.dataOpen.value);
 const CalendarAddDialog = later(() => import("./CalendarFields").then((m) => m.CalendarAddDialog), () => calendarAddOpen.value);
