@@ -201,6 +201,26 @@ describe("撮像依頼の有効・無効", () => {
       expect(await card("E2E-B-2").count()).toBe(1);
       await page.evaluate(() => (window as unknown as Win).__analysis.dash.clearSelection());
       await card("E2E-B-1").waitFor();
+
+      // 運んでいる間に別の人が変えて読み直し、つかんだカードが別の枠へ移っても、離したところで終わる（次に押した枠へ動かさない）
+      const ledger = (await rowsOf(LEDGER, "REQ_ID = 'E2E-B-1'"))[0].attributes;
+      const from = (await card("E2E-B-1").boundingBox())!;
+      await page.mouse.move(from.x + 30, from.y + 10);
+      await page.mouse.down();
+      await page.mouse.move(from.x + 45, from.y + 14, { steps: 3 });
+      await page.locator(".boardGhost").waitFor();
+      await edit(LEDGER, { updates: [{ attributes: { OBJECTID: ledger.OBJECTID, STATUS: "停止", UPDATED_AT: Date.now() } }] });
+      await page.evaluate(() => (document.querySelector('.inputPart[data-part=request_board] button[aria-label="最新を取得"]') as HTMLElement).click());
+      await lane("off").locator(".requestCard[data-request=E2E-B-1]").waitFor();
+      const outside = (await board.locator("text=まとめ役: 第2班").boundingBox())!;
+      await page.mouse.move(outside.x + 20, outside.y + 5, { steps: 4 });
+      await page.mouse.up();
+      await card("E2E-B-3").hover();
+      expect(await page.locator(".boardGhost").count()).toBe(0);
+      await card("E2E-B-3").click();
+      await page.waitForTimeout(500);
+      expect([await statusOf("E2E-B-1"), await statusOf("E2E-B-3")]).toEqual(["停止", "有効"]);
+      expect((await rowsOf(APPROVALS, "REQ_ID LIKE 'E2E-B-%'")).length).toBe(4);
       expect(errors).toEqual([]);
       expect(writes).toEqual([]);
     } finally {

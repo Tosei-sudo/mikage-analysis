@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { status } from "../../core/esri";
+import { usePointerDrag } from "../../ui/pointer-drag";
 import { written } from "../input-api";
 import {
   type QuotaList, type QuotaRow, type QuotaTeam, afterMove, barOf, capacityOf, dropWord, firstScenes, logTime, movableFrom, paceWord,
@@ -82,7 +83,7 @@ export function QuotaInput({ state, wall, call }: InputProps) {
   const [setting, setSetting] = useState<Setting | null>(null);
   const act = useAct();
   const root = useRef<HTMLDivElement>(null);
-  const start = useRef<{ x: number; y: number; quota: number; from: string; id: number } | null>(null);
+  const start = useRef<{ x: number; y: number; quota: number; from: string } | null>(null);
   const asked = useRef(0);
   const seen = written.value.at;
 
@@ -105,21 +106,22 @@ export function QuotaInput({ state, wall, call }: InputProps) {
   };
   const down = (e: ReactPointerEvent<HTMLElement>, quota: number, from: string) => {
     if (!editable || !list || !movableFrom(list.quotas[quota], from) || e.button !== 0 || act.busy) return;
-    start.current = { x: e.clientX, y: e.clientY, quota, from, id: e.pointerId };
+    start.current = { x: e.clientX, y: e.clientY, quota, from };
     e.currentTarget.setPointerCapture(e.pointerId);
+    follow(e);
   };
-  const moveTo = (e: ReactPointerEvent<HTMLElement>) => {
+  const moveTo = (e: PointerEvent) => {
     const s = start.current;
-    if (!s || s.id !== e.pointerId || !list) return;
+    if (!s || !list) return;
     if (!drag && Math.hypot(e.clientX - s.x, e.clientY - s.y) < DRAG_PX) return;
     const at = rowAt(e.clientX, e.clientY);
     const over = at && at.quota === s.quota ? at.team : null;
     const d = over !== null ? dropWord(list.quotas[s.quota], s.from, over) : null;
     setDrag({ quota: s.quota, from: s.from, x: e.clientX, y: e.clientY, over, word: d?.word ?? "", ok: Boolean(d?.ok) });
   };
-  const up = (e: ReactPointerEvent<HTMLElement>) => {
+  const up = (e: PointerEvent) => {
     const s = start.current;
-    if (!s || s.id !== e.pointerId) return;
+    if (!s) return;
     start.current = null;
     const d = drag;
     setDrag(null);
@@ -139,6 +141,7 @@ export function QuotaInput({ state, wall, call }: InputProps) {
     start.current = null;
     setDrag(null);
   };
+  const follow = usePointerDrag({ move: moveTo, up, cancel });
 
   const after = async (v: { ok: boolean; text: string }) => {
     status(v.text, v.ok ? undefined : "warn");
@@ -171,9 +174,6 @@ export function QuotaInput({ state, wall, call }: InputProps) {
     "data-quota": qi,
     "data-team": team,
     onPointerDown: from ? (e: ReactPointerEvent<HTMLElement>) => down(e, qi, team) : undefined,
-    onPointerMove: moveTo,
-    onPointerUp: up,
-    onPointerCancel: cancel,
     title: from ? "ドラッグで別のチームへ配分を移す" : undefined,
     className: cn(
       "quotaTeam grid grid-cols-[minmax(6rem,11rem)_minmax(4rem,1fr)_3.5rem_3.5rem_minmax(4.5rem,auto)] items-center gap-x-2 rounded px-1 py-0.5",

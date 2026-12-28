@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { InlineField } from "@/components/app";
 import { cn } from "@/lib/utils";
 import { status } from "../../core/esri";
+import { usePointerDrag } from "../../ui/pointer-drag";
 import type { Priority, Row, TicketSet } from "../api";
 import { FilterChips } from "../list/filters";
 import { NoRows, subLine, useChildren } from "../list/ListView";
@@ -107,7 +108,7 @@ export function BoardView() {
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const [more, setMore] = useState<Record<string, number>>({});
   const [drag, setDrag] = useState<Drag | null>(null);
-  const start = useRef<{ x: number; y: number; row: Row; id: number; w: number } | null>(null);
+  const start = useRef<{ x: number; y: number; row: Row; w: number; el: HTMLElement } | null>(null);
   const dragged = useRef(false);
   const root = useRef<HTMLDivElement>(null);
   const subs = useChildren();
@@ -137,14 +138,15 @@ export function BoardView() {
   const down = (e: ReactPointerEvent<HTMLElement>, row: Row) => {
     dragged.current = false;
     if (e.button !== 0 || !st.mayWork(row) || (e.target as HTMLElement).closest("button")) return;
-    start.current = { x: e.clientX, y: e.clientY, row, id: e.pointerId, w: e.currentTarget.offsetWidth };
+    start.current = { x: e.clientX, y: e.clientY, row, w: e.currentTarget.offsetWidth, el: e.currentTarget };
+    follow(e);
   };
-  const moveTo = (e: ReactPointerEvent<HTMLElement>) => {
+  const moveTo = (e: PointerEvent) => {
     const s = start.current;
-    if (!s || s.id !== e.pointerId) return;
+    if (!s) return;
     if (!drag) {
       if (Math.hypot(e.clientX - s.x, e.clientY - s.y) < DRAG_PX) return;
-      e.currentTarget.setPointerCapture(e.pointerId);
+      if (s.el.isConnected) s.el.setPointerCapture(e.pointerId);
     }
     dragged.current = true;
     const to = placeAt(e.clientX, e.clientY, s.row.id);
@@ -154,9 +156,9 @@ export function BoardView() {
     pointer.value = { x: e.clientX, y: e.clientY };
     if (!drag || drag.lane !== to?.lane || drag.group !== to?.group || drag.before !== to?.before) setDrag({ row: s.row, w: s.w, ...(to ?? {}), why: to ? result(s.row, to).why : "" });
   };
-  const up = (e: ReactPointerEvent<HTMLElement>) => {
+  const up = (e: PointerEvent) => {
     const s = start.current;
-    if (!s || s.id !== e.pointerId) return;
+    if (!s) return;
     start.current = null;
     if (!drag) return;
     setDrag(null);
@@ -167,6 +169,7 @@ export function BoardView() {
     else if (Object.keys(v.set).length) void st.saveTicket(s.row.id, v.set);
   };
   const cancel = () => { start.current = null; setDrag(null); };
+  const follow = usePointerDrag({ move: moveTo, up, cancel });
   const keys = (e: KeyboardEvent, r: Row) => {
     if (e.target !== e.currentTarget) return;
     if (e.key === "Enter") void st.openTicket(r.id);
@@ -226,7 +229,7 @@ export function BoardView() {
                       {list.slice(0, cap).map((r) => (
                         <div key={r.id} role="listitem" className="contents">
                           {over && drag.before === r.id ? mark : null}
-                          <Card row={r} subs={subs.get(r.id)} dim={drag?.row.id === r.id} onDown={down} onMove={moveTo} onUp={up} onCancel={cancel} onKey={keys} onOpen={() => { if (dragged.current) dragged.current = false; else void st.openTicket(r.id); }} />
+                          <Card row={r} subs={subs.get(r.id)} dim={drag?.row.id === r.id} onDown={down} onKey={keys} onOpen={() => { if (dragged.current) dragged.current = false; else void st.openTicket(r.id); }} />
                         </div>
                       ))}
                       {over && !drag.before ? mark : null}
@@ -249,7 +252,7 @@ export function BoardView() {
 function Ghost({ drag, subs }: { drag: Drag; subs?: { all: number; done: number } }) {
   const { x, y } = pointer.value;
   return (
-    <div className="pointer-events-none fixed z-50" style={{ left: x + 8, top: y + 8, width: drag.w }}>
+    <div className="ticketGhost pointer-events-none fixed z-50" style={{ left: x + 8, top: y + 8, width: drag.w }}>
       <div className="rotate-1 rounded-md border-2 border-primary bg-background px-2.5 py-2 shadow-lg"><CardBody row={drag.row} subs={subs} /></div>
       {drag.why ? <div className="mt-1 w-fit rounded bg-destructive px-2 py-1 text-xs text-white">{drag.why}</div> : null}
     </div>
@@ -277,14 +280,14 @@ function CardBody({ row: r, subs }: { row: Row; subs?: { all: number; done: numb
     </>
   );
 }
-function Card({ row: r, subs, dim, onDown, onMove, onUp, onCancel, onKey, onOpen }: {
-  row: Row; subs?: { all: number; done: number }; dim: boolean; onDown: (e: ReactPointerEvent<HTMLElement>, r: Row) => void; onMove: (e: ReactPointerEvent<HTMLElement>) => void;
-  onUp: (e: ReactPointerEvent<HTMLElement>) => void; onCancel: () => void; onKey: (e: KeyboardEvent, r: Row) => void; onOpen: () => void;
+function Card({ row: r, subs, dim, onDown, onKey, onOpen }: {
+  row: Row; subs?: { all: number; done: number }; dim: boolean; onDown: (e: ReactPointerEvent<HTMLElement>, r: Row) => void;
+  onKey: (e: KeyboardEvent, r: Row) => void; onOpen: () => void;
 }) {
   const work = st.mayWork(r);
   return (
     <div data-ticket-id={r.id} data-ticket={r.no} tabIndex={0} role="button" aria-label={`${r.no} ${r.title}`} title={`優先度: ${m.PRIORITY_WORD[r.priority]}`}
-      onPointerDown={(e) => onDown(e, r)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onKeyDown={(e) => onKey(e, r)} onClick={onOpen}
+      onPointerDown={(e) => onDown(e, r)} onKeyDown={(e) => onKey(e, r)} onClick={onOpen}
       className={cn("ticketCard rounded-md border border-l-4 bg-background px-2.5 py-2 shadow-xs outline-none select-none hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring", work ? "cursor-grab touch-none" : "cursor-pointer", st.opened.value === r.id && "ring-2 ring-primary", dim && "opacity-40")}
       style={{ borderLeftColor: PRIORITY_COLOR[r.priority] }}>
       <CardBody row={r} subs={subs} />

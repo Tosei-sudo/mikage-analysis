@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { status } from "../../core/esri";
+import { usePointerDrag } from "../../ui/pointer-drag";
 import * as st from "../state";
 import {
   type PlanCard, type PlanDrop, type PlanLane, type PlanState, type PlanView, type Prepared, type Written,
@@ -58,7 +59,7 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
   const act = useAct();
   const session = useRef(`${p.id}-${Math.random().toString(36).slice(2, 10)}`);
   const root = useRef<HTMLDivElement>(null);
-  const start = useRef<{ x: number; y: number; card: PlanCard; id: number } | null>(null);
+  const start = useRef<{ x: number; y: number; card: PlanCard } | null>(null);
   const dragged = useRef(false);
   const days = useMemo(() => dayChoices(s.today ?? "", s.tomorrow ?? "", 7, day), [s.today, s.tomorrow, day]);
   // 日付が変わったら（様子の読み直し）、対象日も新しい明日に
@@ -232,20 +233,21 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
   const down = (e: ReactPointerEvent<HTMLElement>, c: PlanCard) => {
     dragged.current = false;
     if (!canMove || !movable(c) || e.button !== 0 || act.busy) return;
-    start.current = { x: e.clientX, y: e.clientY, card: c, id: e.pointerId };
+    start.current = { x: e.clientX, y: e.clientY, card: c };
     e.currentTarget.setPointerCapture(e.pointerId);
+    follow(e);
   };
-  const moveTo = (e: ReactPointerEvent<HTMLElement>) => {
+  const moveTo = (e: PointerEvent) => {
     const s0 = start.current;
-    if (!s0 || s0.id !== e.pointerId) return;
+    if (!s0) return;
     if (!drag && Math.hypot(e.clientX - s0.x, e.clientY - s0.y) < DRAG_PX) return;
     dragged.current = true;
     const { over, before } = at(e.clientX, e.clientY, s0.card);
     setDrag({ card: s0.card, x: e.clientX, y: e.clientY, over, before, drop: over ? dropOf(s0.card, over, before, lane.taken) : null });
   };
-  const up = (e: ReactPointerEvent<HTMLElement>) => {
+  const up = (e: PointerEvent) => {
     const s0 = start.current;
-    if (!s0 || s0.id !== e.pointerId) return;
+    if (!s0) return;
     start.current = null;
     const d = drag;
     setDrag(null);
@@ -258,6 +260,7 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
     start.current = null;
     setDrag(null);
   };
+  const follow = usePointerDrag({ move: moveTo, up, cancel });
 
   // 対象日・システムが変わったら確認を閉じる
   useEffect(() => setConfirm(null), [day, system]);
@@ -298,9 +301,6 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
         tabIndex={0}
         title={[...c.notes, canMove && movable(c) ? "ドラッグで順番・採用と見送り。押すと選択（Ctrl で複数）" : "押すと選択（Ctrl で複数）"].filter(Boolean).join("\n")}
         onPointerDown={(e) => down(e, c)}
-        onPointerMove={moveTo}
-        onPointerUp={up}
-        onPointerCancel={cancel}
         onClick={(e: ReactMouseEvent) => {
           if (dragged.current) {
             dragged.current = false;

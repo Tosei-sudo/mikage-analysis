@@ -14,6 +14,7 @@ import { plansNow } from "../more/base";
 import { DAY, addDays, dayOf, dayWord, endOfDay, spanWord } from "../more/days";
 import { PriorityDot, WhoDot } from "../more/parts";
 import { PersonPick, StateBadge } from "../parts";
+import { usePointerDrag } from "../../ui/pointer-drag";
 import { live, mayWork, nameOf, now as clock, openTicket, optionOf, planOf, projectOf, rows, saveTicket } from "../state";
 import { DAY_PX, GROUP_WORD, type Grip, type GroupBy, type Line, SCALE_WORD, type Scale, arrowsOf, dragged, groupsOf, rangeOf, spanOf, ticksOf } from "./roadmap";
 
@@ -43,6 +44,8 @@ export function RoadmapView({ project }: { project: string }) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [draw, setDraw] = useState<Draw | null>(null);
   const moved = useRef(false);
+  /** 日付を引いて付けている行（横の位置を日に直す）。 */
+  const drawBox = useRef<HTMLElement | null>(null);
   /** ドラッグした帯の、新しい日付（期限のない帯の右の端は、今出している終わりの日から）。 */
   const datesOf = (r: Row, d: Drag) => { const s = spanOf(r, now); return dragged(r, d.grip, d.days, s ? addDays(s.to, -1) : null); };
   const seen = shown.map((r) => (drag?.id === r.id ? { ...r, ...(datesOf(r, drag) ?? {}) } : r));
@@ -96,27 +99,36 @@ export function RoadmapView({ project }: { project: string }) {
     e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     moved.current = false;
+    follow(e);
     setDrag({ id: row.id, grip, x: e.clientX, days: 0 });
   };
-  const move = (e: ReactPointerEvent) => {
+  const move = (e: PointerEvent) => {
+    if (draw && drawBox.current) {
+      const to = dayAt(e, drawBox.current);
+      if (to !== draw.to) setDraw({ ...draw, to });
+    }
     if (!drag) return;
     const days = Math.round((e.clientX - drag.x) / px);
     if (days) moved.current = true;
     if (days !== drag.days) setDrag({ ...drag, days });
   };
   const up = () => {
+    const undated = draw && all.find((r) => r.id === draw.id);
+    setDraw(null);
+    if (draw && undated) save(undated, { start: Math.min(draw.from, draw.to), due: endOfDay(Math.max(draw.from, draw.to)) });
     if (!drag) return;
     const row = all.find((r) => r.id === drag.id);
     setDrag(null);
     if (row) save(row, datesOf(row, drag));
   };
+  const follow = usePointerDrag({ move, up, cancel: () => { setDrag(null); setDraw(null); } });
   useEffect(() => {
     if (!drag && !draw) return;
     const stop = (e: KeyboardEvent) => { if (e.key === "Escape") { setDrag(null); setDraw(null); } };
     window.addEventListener("keydown", stop);
     return () => window.removeEventListener("keydown", stop);
   }, [drag, draw]);
-  const dayAt = (e: ReactPointerEvent) => addDays(range.from, Math.floor((e.clientX - (e.currentTarget as HTMLElement).getBoundingClientRect().left) / px));
+  const dayAt = (e: { clientX: number }, el: HTMLElement) => addDays(range.from, Math.floor((e.clientX - el.getBoundingClientRect().left) / px));
 
   const none = own.length - dated.length;
   const late = arrows.filter((a) => a.late).length;
@@ -139,7 +151,7 @@ export function RoadmapView({ project }: { project: string }) {
         {late ? <span className="text-xs text-destructive">前後関係に間に合わない所 {late} か所</span> : null}
       </div>
       {place.length ? (
-        <div ref={box} className="relative min-h-0 flex-1 overflow-auto bg-background" onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)}>
+        <div ref={box} className="relative min-h-0 flex-1 overflow-auto bg-background">
           <div className="relative" style={{ width: LEFT + width, height: HEAD + PLANS + height }}>
             {/* 上の目盛り */}
             <div className="sticky top-0 z-20 flex border-b bg-background" style={{ height: HEAD + PLANS }}>
@@ -169,14 +181,10 @@ export function RoadmapView({ project }: { project: string }) {
                   onPointerDown={(e) => {
                     if (e.button !== 0 || p.line.span || !mayWork(p.line.row)) return;
                     e.currentTarget.setPointerCapture(e.pointerId);
-                    const at = dayAt(e);
+                    drawBox.current = e.currentTarget;
+                    follow(e);
+                    const at = dayAt(e, e.currentTarget);
                     setDraw({ id: p.line.row.id, from: at, to: at });
-                  }}
-                  onPointerMove={(e) => { if (draw?.id === p.line.row.id) { const at = dayAt(e); if (at !== draw.to) setDraw({ ...draw, to: at }); } }}
-                  onPointerUp={() => {
-                    if (draw?.id !== p.line.row.id) return;
-                    setDraw(null);
-                    save(p.line.row, { start: Math.min(draw.from, draw.to), due: endOfDay(Math.max(draw.from, draw.to)) });
                   }}>
                   {p.line.span ? <Bar line={p.line} x={x} now={now} held={drag?.id === p.line.row.id} onDown={(e, grip) => down(e, p.line.row, grip)} onOpen={() => { if (!moved.current) void openTicket(p.line.row.id); }} /> : null}
                   {draw?.id === p.line.row.id ? <span className="absolute top-2 h-[18px] rounded bg-primary/40" style={{ left: x(Math.min(draw.from, draw.to)), width: x(addDays(Math.max(draw.from, draw.to), 1)) - x(Math.min(draw.from, draw.to)) }} /> : null}

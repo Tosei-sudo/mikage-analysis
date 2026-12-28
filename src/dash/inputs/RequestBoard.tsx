@@ -17,6 +17,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { status } from "../../core/esri";
+import { usePointerDrag } from "../../ui/pointer-drag";
 import { written } from "../input-api";
 import * as st from "../state";
 import { type Board, type BoardCard, type Lane, LANE_WORDS, cardShown, dayText, dropOf, movable } from "../request-board";
@@ -58,7 +59,7 @@ export function RequestBoardInput({ p, state, wall, scope, column, call }: Input
   const [localPick, setLocalPick] = useState<Set<string>>(new Set());
   const act = useAct();
   const root = useRef<HTMLDivElement>(null);
-  const start = useRef<{ x: number; y: number; card: BoardCard; id: number } | null>(null);
+  const start = useRef<{ x: number; y: number; card: BoardCard } | null>(null);
   const dragged = useRef(false);
   const asked = useRef(0);
   const seen = written.value.at;
@@ -103,12 +104,13 @@ export function RequestBoardInput({ p, state, wall, scope, column, call }: Input
   const down = (e: ReactPointerEvent<HTMLElement>, c: BoardCard) => {
     dragged.current = false;
     if (!canMove || !movable(c.status) || e.button !== 0 || act.busy) return;
-    start.current = { x: e.clientX, y: e.clientY, card: c, id: e.pointerId };
+    start.current = { x: e.clientX, y: e.clientY, card: c };
     e.currentTarget.setPointerCapture(e.pointerId);
+    follow(e);
   };
-  const moveTo = (e: ReactPointerEvent<HTMLElement>) => {
+  const moveTo = (e: PointerEvent) => {
     const s = start.current;
-    if (!s || s.id !== e.pointerId) return;
+    if (!s) return;
     if (!drag && Math.hypot(e.clientX - s.x, e.clientY - s.y) < DRAG_PX) return;
     const cards = drag?.cards ?? dragCards(s.card);
     dragged.current = true;
@@ -116,9 +118,9 @@ export function RequestBoardInput({ p, state, wall, scope, column, call }: Input
     const d = over ? dropOf(cards, over) : null;
     setDrag({ cards, x: e.clientX, y: e.clientY, over, word: d?.word ?? "", ok: Boolean(d?.moving.length) });
   };
-  const up = (e: ReactPointerEvent<HTMLElement>) => {
+  const up = (e: PointerEvent) => {
     const s = start.current;
-    if (!s || s.id !== e.pointerId) return;
+    if (!s) return;
     start.current = null;
     const d = drag;
     setDrag(null);
@@ -142,6 +144,7 @@ export function RequestBoardInput({ p, state, wall, scope, column, call }: Input
     start.current = null;
     setDrag(null);
   };
+  const follow = usePointerDrag({ move: moveTo, up, cancel });
 
   const send = (to: Lane, cards: BoardCard[], reason: string) => void act.run(async () => {
     const said: string[] = [];
@@ -174,9 +177,6 @@ export function RequestBoardInput({ p, state, wall, scope, column, call }: Input
     "data-request": c.id,
     "data-status": c.status,
     onPointerDown: (e: ReactPointerEvent<HTMLElement>) => down(e, c),
-    onPointerMove: moveTo,
-    onPointerUp: up,
-    onPointerCancel: cancel,
     onClick: (e: ReactMouseEvent) => {
       if (dragged.current) {
         dragged.current = false;
