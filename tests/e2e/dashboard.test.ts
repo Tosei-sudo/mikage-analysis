@@ -706,12 +706,17 @@ function style(r) {
     await page.keyboard.press("Control+y");
     expect(await count()).toBe(added);
     await page.keyboard.press("Control+z");
-    // 整える: 段ごとに幅をそろえる（いちばん上の段は 12 列を等分）
+    // 整える: 左下のパネルを細く・低くしてから幅をそろえると、段の列が同じ幅に戻り、すき間が残らない
+    const boxes = () => page.evaluate(() => ((window as unknown as Win).__analysis.dash.layout.value as { panels: { id: string; x: number; y: number; w: number; h: number; dock?: string; stack?: string }[] }).panels.filter((p) => !p.dock && !p.stack));
+    const gap = (list: { y: number; w: number; h: number }[]) => 12 * Math.max(...list.map((p) => p.y + p.h)) - list.reduce((sum, p) => sum + p.w * p.h, 0);
+    const low = (await boxes()).filter((p) => p.x === 0).sort((a, b) => b.y - a.y)[0];
+    await page.evaluate(({ id, x, y, w, h }) => (window as unknown as Win).__analysis.dash.place(id, { x, y, w: w - 2, h: h - 1 }), low);
+    expect(gap(await boxes())).toBeGreaterThan(0);
     await page.click("#dashArrange");
     await page.click("[role=menuitem]:has-text('幅をそろえる')");
-    const top = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.layout.value as { panels: { y: number; w: number; dock?: string; stack?: string }[] }).panels.filter((p) => p.y === 0 && !p.dock && !p.stack).map((p) => p.w));
-    expect(top.reduce((a, b) => a + b, 0)).toBe(12);
-    expect(new Set(top).size).toBe(1);
+    const tidy = await boxes();
+    expect(gap(tidy)).toBe(0);
+    expect(tidy.find((p) => p.id === low.id)).toMatchObject({ x: 0, w: 6 });
     // 色の決まり（一覧の行の背景）
     await page.evaluate((kind) => {
       const d = (window as unknown as Win).__analysis.dash;
