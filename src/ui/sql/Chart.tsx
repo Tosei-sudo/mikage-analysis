@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { Note } from "@/components/app";
 import { osDark } from "../../core/dark";
 import { hooks } from "../../core/hooks";
+import { usePointerDrag } from "../pointer-drag";
 import { localPoint, scaleOf, sharpness, useLook } from "../../core/look";
 import { cssColor } from "../../map/colors";
 import { echarts, type EChartsType } from "../../chart/echarts";
@@ -155,26 +156,27 @@ export function Chart({ columns, rows, view, spec, selected, onSelect, look, sma
 
   // 範囲で選ぶ（折れ線・面・散布図）
   const ranged = model?.kind === "line" || model?.kind === "area" || model?.kind === "scatter";
-  const local = (e: ReactPointerEvent) => localPoint(host.current!, e);
+  const local = (e: { clientX: number; clientY: number }) => localPoint(host.current!, e);
   const down = (e: ReactPointerEvent) => {
     dragged.current = false;
     if (!ranged || e.button !== 0 || !inst.current) return;
     const [x, y] = local(e);
     if (!inst.current.containPixel({ gridIndex: 0 }, [x, y])) return;
     brushRef.current = { x0: x, y0: y, x1: x, y1: y, on: false };
+    follow(e);
   };
-  const move = (e: ReactPointerEvent) => {
+  const move = (e: PointerEvent) => {
     const b = brushRef.current;
     if (!b) return;
     const [x, y] = local(e);
     const next = { ...b, x1: x, y1: y, on: b.on || Math.abs(x - b.x0) > DRAG_PX || Math.abs(y - b.y0) > DRAG_PX };
     brushRef.current = next;
     if (next.on) {
-      if (!b.on) (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      if (!b.on) host.current?.parentElement?.setPointerCapture(e.pointerId);
       setBrush(next);
     }
   };
-  const up = (e: ReactPointerEvent) => {
+  const up = (e: PointerEvent) => {
     const b = brushRef.current;
     brushRef.current = null;
     setBrush(null);
@@ -184,9 +186,10 @@ export function Chart({ columns, rows, view, spec, selected, onSelect, look, sma
     const [bx, by] = inst.current.convertFromPixel({ gridIndex: 0 }, [b.x1, b.y1]) as number[];
     select.current(rowsInRange(modelRef.current, ax, bx, ay, by), e.shiftKey || e.ctrlKey || e.metaKey, true);
   };
+  const follow = usePointerDrag({ move, up, cancel: () => { brushRef.current = null; setBrush(null); } });
   const grid = brush && inst.current ? gridRect(inst.current) : null;
   return (
-    <div className={cn(CHART.box, small && SMALL_BOX)} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { brushRef.current = null; setBrush(null); }}>
+    <div className={cn(CHART.box, small && SMALL_BOX)} onPointerDown={down}>
       <div ref={host} className={cn("echart absolute inset-1", model?.note && !part && "bottom-6")} role="img" aria-label={`${columns[spec.x] ?? ""} のグラフ`} data-kind={model?.kind ?? ""} />
       {brush && grid ? (
         <div className="brush pointer-events-none absolute border border-dashed border-primary bg-accent/50"

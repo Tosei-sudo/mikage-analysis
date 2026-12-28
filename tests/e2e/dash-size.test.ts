@@ -90,6 +90,24 @@ describe("ダッシュボードの大きさ", () => {
     expect(await at()).toEqual({ a: [0, 0, 6, 4], b: [6, 0, 6, 4], c: [0, 4, 4, 4], d: [4, 4, 8, 4] });
   });
 
+  it("運んでいる間に並びが変わり、画面の外で離しても、そこで終わる（あとのマウスに付いてこない）", async () => {
+    const start = await at();
+    const h = await rect("section[data-panel=a] header");
+    await page.mouse.move(h.x + 60, h.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(h.x + 90, 600, { steps: 6 });
+    await page.mouse.move(h.x + 100, 1400, { steps: 3 }); // 画面（900）の下の外
+    await page.mouse.up();
+    const dropped = await at();
+    expect(dropped.a[1]).toBeGreaterThan(0);
+    await page.mouse.move(h.x + 500, 300, { steps: 6 });
+    await page.waitForTimeout(200);
+    expect(await at()).toEqual(dropped);
+    // 運んだことは 1 回で戻る
+    await page.click("button[aria-label=元に戻す]");
+    expect(await at()).toEqual(start);
+  });
+
   it("右の欄: パネルを押すと切り替わり、幅と高さを数で。続けて変えた分は 1 回で戻る", async () => {
     await page.click("#dashLook");
     const pane = page.locator(".lookPane");

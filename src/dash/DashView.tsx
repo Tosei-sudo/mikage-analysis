@@ -86,6 +86,7 @@ import { SharedMark, SharedNotice, SharedPickDialog, sharedOn } from "./SharedPa
 import * as ss from "./shared-state";
 import { opened as factorsOpen } from "./factors-state";
 import { later } from "../ui/later";
+import { usePointerDrag } from "../ui/pointer-drag";
 import { GraduationCapIcon } from "lucide-react"; // チュートリアル
 import { coursesOpen, guiding } from "./tutorial/open";
 
@@ -704,12 +705,13 @@ function Grid({ scroller, room, dark }: { scroller: RefObject<HTMLDivElement | n
       col: (width + gap) / COLS, row: px + gap, box: { x: p.x, y: p.y, w: p.w, h: p.h }, from: all, at: { x: e.clientX, y: e.clientY }, raf: 0,
     };
     drag.current.raf = requestAnimationFrame(edge);
+    follow(e);
     fit.current ??= { rows: used, count: panels.length };
     setFrozen(px);
     if (how !== "move") setSizing(p.id);
     st.beginMove();
   };
-  const move = (e: ReactPointerEvent) => {
+  const move = (e: PointerEvent) => {
     const d = drag.current;
     if (!d) return;
     d.at = { x: e.clientX, y: e.clientY };
@@ -726,8 +728,9 @@ function Grid({ scroller, room, dark }: { scroller: RefObject<HTMLDivElement | n
     st.layout.value = { ...l, panels: compact(l.panels) };
     st.endMove();
   };
+  const follow = usePointerDrag({ move, up: drop, cancel: drop });
   return (
-    <div ref={box} className={cn("dashGrid relative mx-auto min-h-0", narrow && "flex flex-col")} data-row-px={px} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}
+    <div ref={box} className={cn("dashGrid relative mx-auto min-h-0", narrow && "flex flex-col")} data-row-px={px}
       style={{ width: size?.width, gap: narrow ? gap : undefined, height: narrow ? undefined : rows * (px + gap) - gap }}>
       {editing && !narrow ? (
         <div aria-hidden className="pointer-events-none absolute inset-0 rounded-md"

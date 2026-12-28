@@ -401,6 +401,25 @@ describe("かんばん", () => {
     await detail().getByRole("button", { name: "詳細を閉じる" }).click();
   });
 
+  it("カードの端から一息に引いても移る。離したあとのマウスには付いてこない", async () => {
+    const saves = said("save").length;
+    const a = (await card("TKT-000145").boundingBox())!;
+    const to = (await lane("データ準備").boundingBox())!;
+    await page.mouse.move(a.x + a.width - 6, a.y + 14);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 60, to.y + 3); // 列のカードのない所
+    await page.mouse.up();
+    await expect.poll(() => fake.find("TKT-000145").state).toBe("AS2");
+    expect(said("save").length).toBe(saves + 1);
+    const other = (await card("TKT-000125").boundingBox())!;
+    await page.mouse.move(other.x + 40, other.y + 14, { steps: 4 });
+    await page.mouse.move(other.x + 60, other.y + 24, { steps: 4 });
+    expect(await page.locator(".ticketGhost").count()).toBe(0);
+    await card("TKT-000145").focus();
+    await page.keyboard.press("Alt+ArrowLeft");
+    await expect.poll(() => fake.find("TKT-000145").state).toBe("AS1");
+  });
+
   it("「進める順番」で進めない列には置けない", async () => {
     fake.home.settings.push({ id: "TS-FLOW", project: "TP-AI000001", type: "FLOW", name: "", owner: "sato", shared: false, active: true, body: { moves: { AS1: ["AS2"] } }, ranAt: null, order: 0, revision: 1 });
     await page.getByRole("button", { name: "最新を取得" }).click();
