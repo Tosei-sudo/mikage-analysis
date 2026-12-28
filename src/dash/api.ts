@@ -229,7 +229,21 @@ export async function restore(id: string, revision: number, version: number, cha
 /** コメントの窓口はどれも、終わったあとのダッシュボードのコメント（古い順）を返す。 */
 const talk = async (path: string, body?: unknown): Promise<Comment[]> => (await call<{ items: Comment[] }>(path, body)).items.map((c) => ({ ...c, state: viewStateFrom(c.state) }));
 export const comments = (id: string): Promise<Comment[]> => talk(`comments?id=${encodeURIComponent(id)}`);
-export const addComment = (dashboard: string, c: NewComment): Promise<Comment[]> => talk("comment", { dashboard, ...c });
+
+/** 書けたか分からないコメントの ID（所と文ごと）。 */
+const unsure = new Map<string, string>();
+/**
+ * コメントを書く。答えが届かず書き直しても 2 つにならないよう、書けるまで同じ所・同じ文は同じ ID で頼む。
+ * 所か文が違えば別のコメント（前のものは届いているかもしれないので、同じ ID では捨てられる）。
+ */
+export async function addComment(dashboard: string, c: NewComment): Promise<Comment[]> {
+  const key = JSON.stringify([dashboard, c.parent, c.panel, c.body]);
+  const newId = unsure.get(key) ?? newDashId("DC-");
+  unsure.set(key, newId);
+  const got = await talk("comment", { dashboard, newId, ...c });
+  unsure.delete(key);
+  return got;
+}
 export const resolveComment = (dashboard: string, id: string, done: boolean): Promise<Comment[]> => talk("comment-done", { dashboard, id, done });
 export const deleteComment = (dashboard: string, id: string): Promise<Comment[]> => talk("comment-delete", { dashboard, id });
 

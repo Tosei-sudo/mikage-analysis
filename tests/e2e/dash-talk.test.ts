@@ -135,6 +135,33 @@ describe("コメント", () => {
     expect(await other.locator(".commentThread").count()).toBe(2);
   });
 
+  it("答えが届かないまま、別のところに別のことを書いても捨てない", async () => {
+    const lost = async (route: Route) => { await fetchAsPage(route); await route.abort(); };
+    const bodies = () => other.evaluate(async (dash) => {
+      const v = (await (await fetch(`mikage/dashboards/comments?id=${dash}`)).json()) as { items: { id: string; body: string; panel: string }[] };
+      return v.items.map((c) => `${c.panel}:${c.body}`);
+    }, id);
+    const before = await bodies();
+    await other.route("**/mikage/dashboards/comment", lost);
+    await other.fill(".talkPane textarea[aria-label=画面全体にコメント]", "届いたか分からない");
+    await other.click(".talkPane button:has-text('書く')");
+    await expect.poll(() => bodies()).toContain(":届いたか分からない");
+    await other.waitForFunction(() => !(document.querySelector(".talkPane textarea") as HTMLTextAreaElement).disabled);
+    await other.unroute("**/mikage/dashboards/comment", lost);
+    await other.selectOption(".talkPane [aria-label=付けるところ]", "p2");
+    await other.fill(".talkPane textarea[aria-label='「画像の件数」にコメント']", "画像の数を見直す");
+    await other.click(".talkPane button:has-text('書く')");
+    await other.waitForFunction(() => (document.querySelector(".talkPane textarea") as HTMLTextAreaElement).value === "");
+    expect((await bodies()).filter((x) => !before.includes(x)).sort()).toEqual([":届いたか分からない", "p2:画像の数を見直す"]);
+    // 後片付け
+    for (const text of ["届いたか分からない", "画像の数を見直す"]) {
+      await other.locator(".commentThread", { hasText: text }).locator("[aria-label$='のコメントを削除']").click();
+      await sure(other, "削除");
+      await other.locator(".commentThread", { hasText: text }).waitFor({ state: "detached" });
+    }
+    await other.selectOption(".talkPane [aria-label=付けるところ]", "");
+  });
+
   it("作った人が見て「この表示にする」・返信・対応済み", async () => {
     await mine.click("button:has-text('更新')");
     await mine.waitForFunction(() => document.querySelector("#dashComments")?.textContent === "コメント2", null, { timeout: 30_000 });
