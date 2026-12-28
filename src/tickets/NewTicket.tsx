@@ -28,12 +28,16 @@ export function NewTicketDialog() {
   return <Form key={d.newId} d={d} />;
 }
 
+const choice = (type: "STATE" | "KIND" | "PART") => (project: string, id: string): boolean => !m.optionsOf(st.home.peek(), project, type).some((o) => o.id === id);
+const plan = (_project: string, id: string): boolean => !st.planOf(id);
+/** 項目 → その値が、もうプロジェクトの設定にないか。 */
+const GONE: Record<string, ((project: string, id: string) => boolean) | undefined> = { state: choice("STATE"), kind: choice("KIND"), part: choice("PART"), sprint: plan, release: plan };
+
 const EMPTY = (v: unknown): boolean => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
 
 function Form({ d }: { d: st.Draft }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [again, setAgain] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const change = (part: Partial<st.Draft>) => { st.creating.value = { ...st.creating.peek()!, ...part }; };
   const set = (part: TicketSet) => { const now = st.creating.peek()!; change({ set: { ...now.set, ...part }, pasted: touched(now.pasted, part) }); };
@@ -62,8 +66,10 @@ function Form({ d }: { d: st.Draft }) {
   };
   const template = (t: Setting | undefined) => {
     const body = (t?.body ?? {}) as { set?: TicketSet };
+    // テンプレートのあとで設定から消した種類・部品などは入れない（入れると、選び直すまで作れない）
+    const put = Object.fromEntries(Object.entries(body.set ?? {}).filter(([k, v]) => EMPTY(v) || !GONE[k]?.(d.project, String(v))));
     const typed = Object.fromEntries(Object.entries(s).filter(([, v]) => !EMPTY(v)));
-    change({ template: t?.id ?? "", set: { ...body.set, ...typed } });
+    change({ template: t?.id ?? "", set: { ...put, ...typed } });
   };
   const addFiles = (files: File[]) => {
     const why = files.map(refusedFile).filter(Boolean);
@@ -79,7 +85,7 @@ function Form({ d }: { d: st.Draft }) {
       const got = d.files.length ? await attachFiles(r.id, d.files) : [];
       st.closeNew(true);
       if (got.length === d.files.length) status(`${r.no} を作成: ${r.title}`);
-      if (again) st.newTicket({ project: d.project, set: { kind, ...(s.assignee ? { assignee: s.assignee } : {}), ...(s.labels?.length ? { labels: s.labels } : {}) } });
+      if (d.again) st.newTicket({ project: d.project, again: true, set: { kind, ...(s.assignee ? { assignee: s.assignee } : {}), ...(s.labels?.length ? { labels: s.labels } : {}) } });
       else void st.openTicket(r.id);
     } catch (e) {
       setError((e as Error).message);
@@ -133,7 +139,7 @@ function Form({ d }: { d: st.Draft }) {
           {error ? <Notice tone="bad" quiet>{error}</Notice> : null}
         </div>
         <DialogFooter className="items-center">
-          <Check checked={again} onChange={setAgain} className="mr-auto">続けて作成</Check>
+          <Check checked={Boolean(d.again)} onChange={(again) => change({ again })} className="mr-auto">続けて作成</Check>
           <Button variant="outline" disabled={busy} title="書きかけは、ページを閉じるまで残る" onClick={() => st.closeNew()}>閉じる</Button>
           <Button disabled={busy || missing || !d.project} title={missing ? "必須（*）の欄を入力" : "Ctrl+Enter でも作成"} onClick={() => void send()}>{busy ? <Spinner /> : null}作成</Button>
         </DialogFooter>

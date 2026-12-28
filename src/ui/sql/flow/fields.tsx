@@ -134,8 +134,9 @@ export function PickColumns({ cols, value, set }: { cols: Column[]; value: Picke
       <ul className="flex flex-col gap-0.5">
         {cols.map((x) => {
           const p = value.find((v) => v.name === x.name);
+          // min-h-6: 名前の欄が出ても行の高さは同じ（続けて印を付けるとき、下の列がずれて別の列を押さない）
           return (
-            <li key={x.name} className="flex items-center gap-1.5">
+            <li key={x.name} className="flex min-h-6 items-center gap-1.5">
               <Check checked={Boolean(p)} className="min-w-0 flex-1 text-xs" onChange={(on) => set(on ? cols.flatMap((y) => (y.name === x.name ? [{ name: y.name }] : value.filter((v) => v.name === y.name))) : value.filter((v) => v.name !== x.name))}>
                 <span className="overflow-hidden font-mono text-ellipsis whitespace-nowrap" title={x.alias}>{x.name}</span>
               </Check>

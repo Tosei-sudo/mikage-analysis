@@ -100,6 +100,22 @@ describe("組み立て", () => {
     await expect.poll(() => node("group1").innerText()).toContain(String(r.rows.length));
   });
 
+  it("列を続けて選ぶとき、名前の欄が出ても下の列は動かない", async () => {
+    await still();
+    await drop("columns", "group1");
+    await page.waitForSelector("[data-node=columns1]");
+    await side().getByRole("button", { name: "なし", exact: true }).click();
+    const last = side().getByRole("checkbox").last();
+    const top = async () => (await last.boundingBox())!.y;
+    const before = await top();
+    await side().getByRole("checkbox").first().click();
+    await side().getByLabel(/の結果での名前$/).waitFor();
+    expect(await top()).toBe(before);
+    await node("columns1").click();
+    await page.keyboard.press("Delete");
+    await expect.poll(nodes).toEqual(["filter1", "group1", "table1"]);
+  });
+
   it("途中の件数と、ここまでを実行", async () => {
     await page.getByRole("button", { name: "途中の件数" }).click();
     const n = (await byHand("SELECT COUNT(*) FROM TBL_OBSERVATION WHERE KIND LIKE '船舶%'")).rows[0][0];

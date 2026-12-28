@@ -90,6 +90,8 @@ describe("条件", () => {
     expect(conditionsProblem({ ...defaultConditions("x"), acquired: { kind: "days", days: 0 } })).toBe("撮像日時の日数は 1 以上で入力");
     expect(conditionsProblem({ ...defaultConditions("x"), acquired: { kind: "dates", from: "12/1", to: "" } })).toContain("形式");
     expect(conditionsProblem({ ...defaultConditions("x"), area: { kind: "drawn", rings: [] } })).toContain("描く");
+    expect(conditionsProblem({ ...defaultConditions("x"), azimuthFrom: 90 })).toBe("方位角は始めと終わりの両方を入力");
+    expect(conditionsProblem({ ...defaultConditions("x"), azimuthFrom: 350, azimuthTo: 10 })).toBe("");
     expect(dateOk("2026-12-01 10:00")).toBe(true);
     expect(dateOk("2026-12-01T10:00")).toBe(true);
     expect(dateOk("2026/12/01")).toBe(false);

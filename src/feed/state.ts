@@ -160,12 +160,16 @@ export async function saveDrawnArea(name: string, rings: number[][][]): Promise<
   }
 }
 
+let sensorTurn = 0;
 export async function loadSensors(catalog: string): Promise<void> {
+  const mine = ++sensorTurn;
+  let got: typeof sensors.value = [];
   try {
-    sensors.value = (await api.feedSensors(catalog)).sensors;
+    got = (await api.feedSensors(catalog)).sensors;
   } catch {
-    sensors.value = [];
+    // 選べるセンサーなし（検索はできる）
   }
+  if (mine === sensorTurn) sensors.value = got; // 続けて選び直したときは、最後のカタログのもの
 }
 
 function schedule(): void {
@@ -269,7 +273,14 @@ function savedChanged(saved: Saved[]): void {
 }
 
 export async function save(name: string): Promise<boolean> {
-  const c = form.value.area.kind === "map" && !("box" in form.value.area && form.value.area.box) && shown.value?.area.kind === "map" ? shown.value : form.value;
+  let c = form.value;
+  if (c.area.kind === "map" && !c.area.box) {
+    // 右の地図の範囲: 表示したときの範囲、まだ表示していなければ今の範囲
+    const box = (shown.value?.area.kind === "map" ? shown.value.area.box : undefined) ?? fm.viewBox();
+    if (box) c = { ...c, area: { kind: "map", box } };
+  }
+  const why = conditionsProblem(c);
+  if (why) { status(why, "warn"); return false; }
   try {
     const r = await api.feedSave(name, c, interval.value);
     savedChanged(r.saved);
@@ -285,9 +296,11 @@ export async function save(name: string): Promise<boolean> {
 
 export async function rename(name: string, to: string): Promise<boolean> {
   try {
+    const before = new Set(state.value?.saved.map((s) => s.name));
     const r = await api.feedRename(name, to);
     savedChanged(r.saved);
-    if (savedName.value === name) savedName.value = to.trim();
+    // 名前は MIKAGE が整える（空白・長さ）: 答えにある新しい名前を選ぶ
+    if (savedName.value === name) savedName.value = r.saved.find((s) => !before.has(s.name))?.name ?? name;
     return true;
   } catch (e) {
     status((e as Error).message, "bad");
@@ -395,15 +408,19 @@ export function shownUndone(): string[] {
 }
 
 /** 判読の履歴を読む（直近 days 日）。 */
+let historyTurn = 0;
 export async function loadHistory(days: number): Promise<void> {
+  const mine = ++historyTurn; // 続けて選び直したときは、最後の日数のもの
   historyBusy.value = true;
   try {
-    history.value = await api.feedHistory(days);
+    const got = await api.feedHistory(days);
+    if (mine !== historyTurn) return;
+    history.value = got;
     historyError.value = "";
   } catch (e) {
-    historyError.value = (e as Error).message;
+    if (mine === historyTurn) historyError.value = (e as Error).message;
   } finally {
-    historyBusy.value = false;
+    if (mine === historyTurn) historyBusy.value = false;
   }
 }
 

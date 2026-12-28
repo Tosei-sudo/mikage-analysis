@@ -397,6 +397,7 @@ export function conditionsProblem(c: Conditions): string {
   }
   if (c.area.kind === "drawn" && !c.area.rings.length) return "範囲は右の地図の「範囲を描く」から";
   if (CHOSEN_KINDS.includes(c.area.kind as ChosenKind) && !(c.area as { id: string }).id) return "範囲を選択";
+  if ((c.azimuthFrom === undefined) !== (c.azimuthTo === undefined)) return "方位角は始めと終わりの両方を入力";
   if (c.maxAngle !== undefined && !(c.maxAngle >= 0 && c.maxAngle <= 90)) return "角度の上限は 0〜90 で入力";
   return "";
 }
