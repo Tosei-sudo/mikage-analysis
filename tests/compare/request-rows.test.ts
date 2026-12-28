@@ -50,7 +50,7 @@ function requestAttrs(r: Rng, i: number): Record<string, unknown> {
   a[f.status] = words(r, ["有効", "停止", "完了", "申請中", "差し戻し", "却下"]);
   a[f.priority] = numberish(r);
   a[f.boost] = numberish(r);
-  a[f.kind] = words(r, ["任意", "光学", "SAR"]);
+  a[f.kind] = words(r, ["任意", "光学", "SAR", "IR"]);
   a[f.series] = r.pick([null, "", "ALOS, ASNARO", "ALOS、GRUS,", " WorldView "]);
   a[f.satellites] = r.pick([null, "", "ALOS-4,  ICEYE-X2", "、"]);
   a[f.modes] = r.pick([null, "スポットライト"]);

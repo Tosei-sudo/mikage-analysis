@@ -4,11 +4,11 @@
 import { clampPriority, clockMinutes, type ImagingRequest } from "./model";
 import type { HistoryRow, ShotRow } from "./quota";
 import { casefold, cmp, text } from "./py";
+import { kinds } from "../orbit/kinds";
 
 export const CATEGORIES = ["定点", "臨時"] as const;
 export const ACHIEVES = ["毎回", "期間内1回"] as const;
 export const STATUSES = ["有効", "停止", "完了", "申請中", "差し戻し", "却下"] as const;
-export const KIND_NAMES = ["任意", "光学", "SAR"] as const;
 export const LOOK_SIDES = ["任意", "右", "左"] as const;
 export const ORBIT_DIRS = ["任意", "昇交", "降交"] as const;
 export const TIMES_OF_DAY = ["任意", "昼", "夜", "時刻"] as const;
@@ -101,7 +101,7 @@ export function requestOf(a: Attrs, geometry: unknown, f: Fields, oid = "OBJECTI
     achieve: choice(get(a, f, "achieve"), ACHIEVES, "期間内1回"), start: timeOf(get(a, f, "start")), end: timeOf(get(a, f, "end")),
     repeat: trim(get(a, f, "repeat")) || "毎日", status: choice(get(a, f, "status"), STATUSES, "有効"),
     priority: clampPriority(p !== null ? p : 500), boost: Math.max(0, Math.trunc(boost || 0)),
-    kind: choice(get(a, f, "kind"), KIND_NAMES, "任意"),
+    kind: choice(get(a, f, "kind"), kinds().requestKinds(), "任意"), // 設定ファイルの satelliteKinds（既定は光学・SAR・IR）
     series: list(get(a, f, "series")), satellites: list(get(a, f, "satellites")), modes: list(get(a, f, "modes")),
     offNadirMin: numberOf(get(a, f, "offNadirMin")), offNadirMax: numberOf(get(a, f, "offNadirMax")),
     incidenceMin: numberOf(get(a, f, "incidenceMin")), incidenceMax: numberOf(get(a, f, "incidenceMax")),
