@@ -16,7 +16,7 @@ import { FromText, FromTextButton, YELLOW } from "./from-text/FromText";
 import { type DraftField, moved, touched } from "./from-text/draft";
 import { attachFiles, filesIn, refusedFile } from "./files";
 import * as m from "./model";
-import { DayInput, OptionPick, PersonPick, Picker, StateBadge, colorStyle, priorityChoices } from "./parts";
+import { DayInput, OptionPick, PersonPick, Picker, StateBadge, colorStyle, priorityChoices, unfinishedDay } from "./parts";
 import * as st from "./state";
 import { LevelPick, capOf, leveled } from "./levels";
 import { current, findLevel } from "../core/classification";
@@ -39,6 +39,7 @@ function Form({ d }: { d: st.Draft }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const fields = useRef<HTMLDivElement>(null);
   const change = (part: Partial<st.Draft>) => { st.creating.value = { ...st.creating.peek()!, ...part }; };
   const set = (part: TicketSet) => { const now = st.creating.peek()!; change({ set: { ...now.set, ...part }, pasted: touched(now.pasted, part) }); };
   const yellow = (f: DraftField) => (d.pasted?.put.includes(f) ? YELLOW : "");
@@ -78,6 +79,8 @@ function Form({ d }: { d: st.Draft }) {
   };
   const send = async () => {
     if (busy || missing) return;
+    const half = unfinishedDay(fields.current);
+    if (half) { setError(half); return; }
     setBusy(true);
     setError("");
     try {
@@ -100,7 +103,7 @@ function Form({ d }: { d: st.Draft }) {
           <DialogTitle>新規チケット</DialogTitle>
           <DialogDescription className="sr-only">チケットの登録</DialogDescription>
         </DialogHeader>
-        <div className="@container -m-1 flex min-h-0 flex-col gap-3 overflow-auto p-1">
+        <div ref={fields} className="@container -m-1 flex min-h-0 flex-col gap-3 overflow-auto p-1">
           {st.resumed.value ? <Notice quiet>書きかけの続き <Button variant="link" size="xs" onClick={() => { st.closeNew(true); st.newTicket(); }}>最初から入力</Button></Notice> : null}
           <div className="flex flex-wrap items-center gap-2">
             <Picker label="プロジェクト" className="max-w-64 font-semibold" value={[d.project]} choices={st.makeable.value.map((p) => ({ value: p.id, label: p.name }))} onChange={([p]) => project(p)} />

@@ -162,6 +162,14 @@ describe("詳細", () => {
     await detail().getByLabel("期限").fill("2027-01-15");
     await detail().getByLabel("期限").blur();
     await expect.poll(() => fake.find("TKT-000131").due).toBe(Date.parse("2027-01-15T23:59:59+09:00"));
+    // 日付を途中まで消して離れても、期限は消えない
+    await detail().getByLabel("期限").focus();
+    await page.keyboard.press("Backspace");
+    await detail().getByLabel("期限").blur();
+    await page.getByText("期限が入力途中。最後まで入力か消去").waitFor();
+    expect(fake.find("TKT-000131").due).toBe(Date.parse("2027-01-15T23:59:59+09:00"));
+    await detail().getByLabel("期限").fill("2027-01-15");
+    await detail().getByLabel("期限").blur();
     await detail().getByLabel("ラベルを追加").fill("地図");
     await detail().getByLabel("ラベルを追加").press("Enter");
     await expect.poll(() => fake.find("TKT-000131").labels).toEqual(["地図"]);
@@ -220,18 +228,27 @@ describe("詳細", () => {
 
   it("2 件のチケットが同時にぶつかっても、1 件ずつ選べる", async () => {
     const both = ["TK-00000128", "TK-00000131"];
-    for (const id of both) fake.other(id, { priority: "LOW" }, "suzuki");
+    // 保存が届く直前に、ほかの人が直す（先に直すと、ページの読み直しが間に合うことがある）
+    const first = new Set(both);
+    await page.route("**/tickets/save", async (r) => {
+      const { id } = r.request().postDataJSON() as { id: string };
+      if (first.delete(id)) fake.other(id, { priority: "LOW" }, "suzuki");
+      await r.continue();
+    });
     await page.evaluate((ids) => {
       const { saveTicket } = (window as unknown as { __analysis: { tickets: { saveTicket: (id: string, set: object) => void } } }).__analysis.tickets;
       for (const id of ids) saveTicket(id, { priority: "HIGH" });
     }, both);
+    // 出る順は、答えの届いた順
+    const one = await page.getByRole("dialog").getByRole("heading", { name: /^TKT-/ }).innerText();
+    const other = one.startsWith("TKT-000128") ? "TKT-000131" : "TKT-000128";
     const over = page.getByRole("dialog").getByRole("button", { name: "自分の値で上書き" });
-    for (const id of both) {
-      await page.getByRole("dialog").getByText(fake.find(id).no).waitFor();
-      await over.click();
-    }
+    await over.click();
+    await page.getByRole("dialog").getByRole("heading", { name: other }).waitFor();
+    await over.click();
     await over.waitFor({ state: "detached" });
     await expect.poll(() => both.map((id) => fake.find(id).priority)).toEqual(["HIGH", "HIGH"]);
+    await page.unroute("**/tickets/save");
   });
 
   it("コメントの送信だけに失敗したら、押し直しても添付は 1 つ", async () => {
@@ -340,6 +357,11 @@ describe("登録", () => {
     fake.refuse.save = "入力が必要: 部品";
     await box.getByRole("button", { name: "作成", exact: true }).click();
     await box.getByText("入力が必要: 部品").waitFor();
+    // 打ちかけの日付があるうちは作らない
+    await box.getByLabel("期限").focus();
+    await page.keyboard.type("1");
+    await box.getByRole("button", { name: "作成", exact: true }).click();
+    await box.getByText("期限が入力途中。最後まで入力か消去").waitFor();
     await box.getByRole("button", { name: "最初から入力" }).click();
     expect(await box.getByLabel("題名").inputValue()).toBe("");
     await page.keyboard.press("Escape");
