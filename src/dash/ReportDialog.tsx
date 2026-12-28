@@ -26,6 +26,7 @@ import { panelTitle } from "./PanelExtras";
 import * as st from "./state";
 import { usedOfPanel } from "./used";
 import { reportOpen } from "./opens";
+import { useHalfDay } from "../ui/half-day";
 
 interface Loaded {
   records: Obs[];
@@ -85,6 +86,7 @@ export function ReportDialog() {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
+  const { half, box } = useHalfDay();
   // 開いたとき: 期間はダッシュボードの期間（なければ直近 30 日）、地図ははじめの地図のパネル、記録を読む
   useEffect(() => {
     if (!open) return;
@@ -128,7 +130,8 @@ export function ReportDialog() {
     const end = hi ? msOfText(hi) : null;
     return reportOptions({ title, start, end: end === null ? null : end + 86_399_999, kind, confidence, map: Boolean(map), flows, areas, records });
   }, [title, lo, hi, kind, confidence, map, flows, areas, records]);
-  const picked = useMemo(() => (loaded ? selectForReport(loaded.records, loaded.areas, options, levels) : null), [loaded, options, levels]);
+  // 期間が打ちかけの間は作らない（空の日付は「期限なし」になり、全部の記録の報告書になる）
+  const picked = useMemo(() => (loaded && !half ? selectForReport(loaded.records, loaded.areas, options, levels) : null), [loaded, options, levels, half]);
   const kinds = useMemo(() => (loaded ? kindChoices(loaded.records) : []), [loaded]);
   if (!open) return null;
   const close = () => { reportOpen.value = false; };
@@ -172,7 +175,7 @@ export function ReportDialog() {
         <div className="reportForm flex flex-col gap-2">
           {field("題", <Input id="reportTitle" className="h-8" value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} />)}
           {field("期間", (
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1" {...box}>
               <Input id="reportFrom" type="date" className="h-8 w-40" value={lo} aria-label="期間の始まり" onChange={(e) => setLo(e.target.value)} />〜
               <Input id="reportTo" type="date" className="h-8 w-40" value={hi} aria-label="期間の終わり" onChange={(e) => setHi(e.target.value)} />
             </div>
@@ -203,7 +206,7 @@ export function ReportDialog() {
             </div>
           ))}
           {field("作成者", <Input id="reportAuthor" className="h-8" value={author} maxLength={60} placeholder="（なし）" onChange={(e) => setAuthor(e.target.value)} />)}
-          {error ? <Notice tone="bad">{error}</Notice> : !loaded ? <Note className="flex items-center gap-1.5"><Spinner className="size-3" />観測記録を読み込み中…</Note> : (
+          {error || half ? <Notice tone="bad">{error || half}</Notice> : !loaded ? <Note className="flex items-center gap-1.5"><Spinner className="size-3" />観測記録を読み込み中…</Note> : (
             <Note className="reportCount">
               期間の記録 {inPeriod.toLocaleString("ja-JP")} 件・対象物 {picked?.flows.length.toLocaleString("ja-JP")} 件・画像 {picked?.images.length.toLocaleString("ja-JP")} 枚
               {areas && picked?.areas.length ? `・不可範囲 ${picked.areas.length.toLocaleString("ja-JP")} 件` : ""}

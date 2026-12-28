@@ -14,6 +14,7 @@ import { FieldRow, Note, Notice } from "@/components/app";
 import { csvText } from "../sql/csv";
 import { fileStamp, safeName, saveCsv } from "../export/save";
 import { ResultTable } from "../ui/sql/ResultTable";
+import { useHalfDay } from "../ui/half-day";
 import { KIND_LABEL } from "./model";
 import { PERIODS, periodLabel, periodRange } from "./period";
 import type { Suggestion } from "./suggest";
@@ -28,6 +29,7 @@ export function PeriodBar() {
   const [lo, setLo] = useState("");
   const [hi, setHi] = useState("");
   const [open, setOpen] = useState(false);
+  const { half, box } = useHalfDay();
   useEffect(() => {
     if (!open) return;
     const [a, b] = periodRange(v);
@@ -46,12 +48,13 @@ export function PeriodBar() {
         <PopoverTrigger asChild>
           <Button size="xs" variant={custom ? "default" : "outline"} aria-pressed={custom}><CalendarRangeIcon />{custom ? periodLabel(v) : "期間を指定…"}</Button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="flex w-auto flex-col gap-2 p-3">
+        <PopoverContent align="start" className="flex w-auto flex-col gap-2 p-3" {...box}>
           <div className="flex items-center gap-1.5 text-xs">
             <Input type="date" className="h-7 w-36 text-xs" value={lo} aria-label="期間の始まり" onChange={(e) => setLo(e.target.value)} />〜
             <Input type="date" className="h-7 w-36 text-xs" value={hi} aria-label="期間の終わり" onChange={(e) => setHi(e.target.value)} />
           </div>
-          <Button size="xs" className="self-end" disabled={!lo && !hi} onClick={() => { st.setPeriod(`${lo}~${hi}`); setOpen(false); }}>この期間</Button>
+          {half ? <Note className="text-destructive">{half}</Note> : null}
+          <Button size="xs" className="self-end" disabled={(!lo && !hi) || Boolean(half)} onClick={() => { st.setPeriod(`${lo}~${hi}`); setOpen(false); }}>この期間</Button>
         </PopoverContent>
       </Popover>
       <Note className="ml-1">データのパネルを、データごとの日時の列で絞る</Note>

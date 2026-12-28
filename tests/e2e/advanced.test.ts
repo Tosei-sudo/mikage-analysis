@@ -412,6 +412,13 @@ describe("ダッシュボード（第 4 弾）", () => {
     expect(await page.inputValue("#reportMap")).not.toBe("");
     await page.fill("#reportFrom", "2000-01-01");
     await page.fill("#reportTo", "2100-12-31");
+    // 日付を途中まで消した間は作らない（ブラウザは空として渡すので、期限なしの報告書になる）
+    await page.focus("#reportFrom");
+    await page.keyboard.press("Backspace");
+    await page.getByText("期間の始まりが入力途中").waitFor();
+    expect(await page.isDisabled("#reportSave")).toBe(true);
+    await page.fill("#reportFrom", "2000-01-01");
+    await page.waitForSelector(".reportCount");
     await page.check("#reportRecords");
     await page.fill("#reportTitle", "観測報告 テスト");
     const count = Number((await page.textContent(".reportCount"))!.match(/期間の記録 ([\d,]+) 件/)![1].replace(/,/g, ""));
