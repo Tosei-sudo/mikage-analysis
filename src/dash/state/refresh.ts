@@ -86,8 +86,10 @@ export function runAll(): void {
 function runAllNow(): void {
   refreshPresets();
   loadMasters();
-  loadData(layout.peek().data.map((d) => d.name));
-  schedule(withLayers(layout.peek().panels).filter((p) => !p.data).map((p) => p.id));
+  const names = layout.peek().data.map((d) => d.name);
+  loadData(names);
+  // データのパネルは、データを読めたところで出す。なくなったデータ（消した）のパネルは、ここで「データ「…」なし」と出す
+  schedule(withLayers(layout.peek().panels).filter((p) => !names.includes(p.data)).map((p) => p.id));
 }
 
 // ---- 更新の間隔・読み直す間隔 --------------------------------------------------------------------------

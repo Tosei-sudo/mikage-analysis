@@ -194,6 +194,46 @@ describe("ダッシュボードの保存を待つ間", () => {
     expect(await state()).toMatchObject({ editing: false, panels: 2 });
   });
 
+  it("使っているデータを消して保存したパネルは、開き直しても「データ「…」なし」と出す（空白にしない）", async () => {
+    await page.evaluate(() => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const table = (id: string, data: string, x: number) => ({ ...(d.blankPanel("table") as object), id, title: data, data, text: `SELECT * FROM "${data}"`, x, y: 0, w: 4, h: 4 });
+      d.create([table("a", "残す", 0), table("b", "消す", 4)], ["残す", "消す"].map((name) => ({ name, lang: "sql", text: "SELECT 1 AS n", key: "" })), [], { title: "保存の試し 6" });
+    });
+    await page.waitForSelector("section[data-panel=b] table", { timeout: 30_000 });
+    const why = "section[data-panel=b]:has-text('データ「消す」なし（「データ…」で追加）')";
+    await page.evaluate(() => {
+      const d = (window as unknown as Win).__analysis.dash;
+      d.setDataDefs((d.layout.value as { data: { name: string }[] }).data.filter((x) => x.name !== "消す"), []);
+    });
+    await page.waitForSelector(why);
+    await page.click("#dashSave");
+    await page.waitForSelector("#dashEdit", { timeout: 30_000 });
+    const id = (await state()).item!.id;
+    await page.evaluate(async (id) => { const d = (window as unknown as Win).__analysis.dash; d.close(true); await d.open(id); }, id);
+    await page.waitForSelector("section[data-panel=a] table", { timeout: 30_000 });
+    await page.waitForSelector(why, { timeout: 5000 });
+    // 残りのデータも消したとき（読むデータが 1 つもない）
+    await page.click("#dashEdit");
+    await page.evaluate(() => { (window as unknown as Win).__analysis.dash.setDataDefs([], []); });
+    await page.click("#dashSave");
+    await page.waitForSelector("#dashEdit", { timeout: 30_000 });
+    await page.evaluate(async (id) => { const d = (window as unknown as Win).__analysis.dash; d.close(true); await d.open(id); }, id);
+    await page.waitForSelector(why, { timeout: 5000 });
+  });
+
+  it("開けなかった知らせは、「一覧を更新」で消える（つながったあとも残さない）", async () => {
+    const cut = (route: Route) => route.abort();
+    await page.route("**/mikage/dashboards/one?**", cut);
+    await page.evaluate(() => (window as unknown as Win).__analysis.dash.open("DB-NOTHERE1"));
+    expect(await page.evaluate(() => (window as unknown as Win).__analysis.dash.openError.value)).not.toBe("");
+    const said = (await page.evaluate(() => (window as unknown as Win).__analysis.dash.openError.value)) as string;
+    await page.waitForSelector(`text=${JSON.stringify(said)}`);
+    await page.unroute("**/mikage/dashboards/one?**", cut);
+    await page.click("button:has-text('一覧を更新')");
+    await expect.poll(() => page.getByText(said).count()).toBe(0);
+  });
+
   it("入力の部品: MIKAGE の答えを待つ間は、部品の下に「MIKAGE の応答待ち…」", async () => {
     await page.click("#dashNew");
     await page.click("#dashAddPanel");
