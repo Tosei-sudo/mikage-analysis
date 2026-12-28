@@ -38,7 +38,7 @@ async function reopen(m: MikageSettings): Promise<void> {
 }
 
 function askAgain(same: boolean): void {
-  if (same && (dash.listing.peek() || dash.listError.peek())) void dash.loadList();
+  if (same && (dash.listing.peek() || dash.listError.peek())) dash.refreshList();
   if (mikage.inputs && (inputState.peek() || inputStateError.peek())) void loadInputState(true);
   // 入力の部品の一覧と、AOI の個人の関心地域（dash/aoi-setup.ts）を読み直させる
   written.value = { at: Date.now(), urls: [] };

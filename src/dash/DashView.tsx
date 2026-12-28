@@ -193,7 +193,7 @@ function List() {
           </TabsList>
         </Tabs>
         <span className="flex-1" />
-        <Button variant="outline" size="sm" onClick={() => void st.loadList()} disabled={st.listBusy.value}><RefreshCwIcon className={cn(st.listBusy.value && "animate-spin")} />一覧を更新</Button>
+        <Button variant="outline" size="sm" onClick={st.refreshList} disabled={st.listBusy.value}><RefreshCwIcon className={cn(st.listBusy.value && "animate-spin")} />一覧を更新</Button>
         {ss.available.value ? <Button id="dashShared" variant="outline" size="sm" onClick={() => void ss.openPage()} title="「撮像率」などの、全ダッシュボードで 1 つの定義"><SigmaIcon />共通の指標</Button> : null}
         {l && !l.readOnly && l.ready ? <Button id="dashImpact" variant="outline" size="sm" title="表・列・共通の指標を変える前に、影響を受けるダッシュボードを調べる。今すでに動かないものも" onClick={() => void openImpact()}><WaypointsIcon />影響範囲</Button> : null}
         <Button id="dashTutorial" variant="outline" size="sm" title="練習用のデータで、実際に作りながら学ぶ" onClick={() => { coursesOpen.value = true; }}><GraduationCapIcon />チュートリアル</Button>

@@ -21,7 +21,7 @@ export {
   clearSelection,
 } from "./state/select";
 export { sharePort, shareLink, bookmarkNow, addBookmark, removeBookmark, applyBookmark } from "./state/bookmarks";
-export { loadList, open, openSame, close, create, createPractice, createFrom, addDataTo, startEdit, cancelEdit, shown, listed } from "./state/open";
+export { loadList, refreshList, open, openSame, close, create, createPractice, createFrom, addDataTo, startEdit, cancelEdit, shown, listed } from "./state/open";
 export {
   place, resize, resizePanel, setBoardSize, setPanelLook, clearPanelLook, copyPanelLook, setBoardLook, applyPreset, clearBoardLook, chooseLook,
   openLook, putPanel, setMap3d, removePanel, copyPanel, setLayoutProps, setItemProps,

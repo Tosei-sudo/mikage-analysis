@@ -48,6 +48,12 @@ export async function loadList(): Promise<void> {
   }
 }
 
+/** 「一覧を更新」・MIKAGE につなぎ直したとき: 前に開けなかった知らせは、もう今のことではないので消す。 */
+export function refreshList(): void {
+  openError.value = "";
+  void loadList();
+}
+
 // ---- 開く ----------------------------------------------------------------------------------------------
 
 /** 読んだダッシュボード（version は、その前の版）を画面に出す（問うのは runAll）。 */

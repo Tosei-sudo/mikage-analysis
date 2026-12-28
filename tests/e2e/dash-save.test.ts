@@ -222,6 +222,18 @@ describe("ダッシュボードの保存を待つ間", () => {
     await page.waitForSelector(why, { timeout: 5000 });
   });
 
+  it("開けなかった知らせは、「一覧を更新」で消える（つながったあとも残さない）", async () => {
+    const cut = (route: Route) => route.abort();
+    await page.route("**/mikage/dashboards/one?**", cut);
+    await page.evaluate(() => (window as unknown as Win).__analysis.dash.open("DB-NOTHERE1"));
+    expect(await page.evaluate(() => (window as unknown as Win).__analysis.dash.openError.value)).not.toBe("");
+    const said = (await page.evaluate(() => (window as unknown as Win).__analysis.dash.openError.value)) as string;
+    await page.waitForSelector(`text=${JSON.stringify(said)}`);
+    await page.unroute("**/mikage/dashboards/one?**", cut);
+    await page.click("button:has-text('一覧を更新')");
+    await expect.poll(() => page.getByText(said).count()).toBe(0);
+  });
+
   it("入力の部品: MIKAGE の答えを待つ間は、部品の下に「MIKAGE の応答待ち…」", async () => {
     await page.click("#dashNew");
     await page.click("#dashAddPanel");
