@@ -62,6 +62,8 @@ const cloud = () => box("cloud").locator(".cloudTime");
 const cloudAt = async () => Number(await cloud().getAttribute("data-at"));
 const drawn = () => expect.poll(() => cloud().getAttribute("data-drawn"), { timeout: 20_000 }).toBe("1");
 const clockText = async () => (await box("clock").locator(".clockTime").first().innerText()).slice(0, 5);
+/** 時計が実際の時刻のまま（10:20 に走ることもあるので、「10:20 でない」では確かめられない。分の変わり目は前の分も可）。 */
+const realClock = () => expect.poll(async () => { const now = Date.now(); return [now - 60_000, now].map((x) => jst(x).slice(11)).includes(await clockText()); }).toBe(true);
 /** 上の欄の日時に入れる。 */
 const setTime = (ms: number) => page.locator("input[aria-label='ページの時刻の日時']").fill(jst(ms).replace(" ", "T"));
 /** パネルの「…」のメニューの項目を押す（付け外し）。 */
@@ -158,7 +160,7 @@ describe("ページの時刻", () => {
     await expect.poll(() => valueOf("cover")).toBe("20");
     await setTime(TOMORROW);
     near(msOf(await valueOf("days")), Date.now(), 180_000);
-    expect(await clockText()).not.toBe("10:20");
+    await realClock();
     // 今に戻る
     await page.click(".clockLive");
     await expect.poll(async () => Math.abs((await cloudAt()) - Date.now())).toBeLessThan(60_000);
@@ -182,7 +184,7 @@ describe("ページの時刻", () => {
     await menu("cloud", "ページの時刻に連動");
     expect([(await panelOf("clock")).clock, (await panelOf("cloud")).clock]).toEqual([undefined, undefined]);
     await expect.poll(cloudAt).toBe(TOMORROW);
-    expect(await clockText()).not.toBe("10:20");
+    await realClock();
   });
 
   it("データごとに、NOW() をページの時刻か実際の時刻か", async () => {

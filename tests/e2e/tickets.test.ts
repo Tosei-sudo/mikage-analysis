@@ -282,6 +282,68 @@ describe("登録", () => {
   });
 });
 
+describe("文章から仮入力", () => {
+  const box = () => page.getByRole("dialog");
+  const yellow = (name: string) => box().getByLabel(name, { exact: true }).first().evaluate((x) => getComputedStyle(x).backgroundColor !== getComputedStyle(x.closest("[role=dialog]")!).backgroundColor && Boolean(x.closest("[class*=facc15]")));
+  const due = Math.floor((Date.now() + 9 * 3600_000) / 86400_000) * 86400_000 - 9 * 3600_000 + 3 * 86400_000;
+  const day = new Date(due + 9 * 3600_000).toISOString().slice(0, 10);
+  const words = (more: Record<string, string> = {}) => ({
+    set: { title: "昨日から保存を押すと E305 が出ます", body: "昨日から保存を押すと E305 が出ます。急ぎでお願いします。", part: "DP1", priority: "HIGH", due: day, errorCode: "E305", ...more },
+    read: [{ field: "title", words: "最初の文" }, { field: "body", words: "" }, { field: "part", words: "観測記録" }, { field: "priority", words: "急ぎ" }, { field: "due", words: "あさって" }, { field: "errorCode", words: "E305" }, ...Object.keys(more).map((field) => ({ field, words: "エラー" }))],
+    dropped: ["お疲れ様です。佐藤です。"], notes: [],
+  });
+
+  it("貼った文章から空の欄に入れ、生成 AI の種類と題名に差し替える。直した欄は黄色でなくなる", async () => {
+    fake.drafts = { "E305 が出ます": { words: words(), ai: { kind: "質問", title: "観測記録の保存で E305" } } };
+    await bar().getByRole("button", { name: "新規チケット" }).click();
+    await box().getByRole("button", { name: "文章から仮入力" }).click();
+    await expect.poll(() => said("ticket-draft").at(-1)).toMatchObject({ prime: true, kinds: ["不具合", "要望", "質問", "作業", "変更"] });
+    await box().getByLabel("もとの文章").fill("お疲れ様です。佐藤です。\n昨日から保存を押すと E305 が出ます。急ぎでお願いします。");
+    await box().getByRole("button", { name: "仮入力", exact: true }).click();
+    await expect.poll(() => box().getByLabel("題名").inputValue()).toBe("観測記録の保存で E305");
+    expect(await box().getByLabel("内容").inputValue()).toBe("昨日から保存を押すと E305 が出ます。急ぎでお願いします。");
+    expect(await box().getByRole("radio", { name: "質問" }).getAttribute("aria-checked")).toBe("true");
+    const read = await box().getByRole("region", { name: "読み取り" }).innerText();
+    for (const x of ["種類: 質問（生成 AI）", "題名（生成 AI）", "部品: 観測記録", "優先度: 高（「急ぎ」）", "（「あさって」）", "エラー: E305", "内容から除いた文: お疲れ様です。佐藤です。"]) expect(read).toContain(x);
+    expect(await box().getByLabel("期限").inputValue()).toBe(day);
+    await box().getByRole("region", { name: "近いチケット" }).getByText("TKT-000128").waitFor(); // 同じエラー
+    expect([await yellow("題名"), await yellow("内容"), await yellow("優先度"), await yellow("担当")]).toEqual([true, true, true, false]);
+    await box().getByRole("radio", { name: "不具合" }).click();
+    await box().getByLabel("題名").fill("観測記録の保存で E305 が出る");
+    expect([await yellow("題名"), await yellow("内容")]).toEqual([false, true]);
+    await box().getByRole("button", { name: "作成", exact: true }).click();
+    await detail().getByRole("heading", { name: "観測記録の保存で E305 が出る" }).waitFor();
+    expect(said("save").at(-1).set).toMatchObject({ kind: "DK1", part: "DP1", priority: "HIGH", due: due + 86400_000 - 1000, errorCode: "E305" });
+    expect(JSON.stringify(said("save").at(-1))).not.toContain("佐藤"); // もとの文章は送らない
+    await detail().getByRole("button", { name: "詳細を閉じる" }).click();
+  });
+
+  it("入力済みの欄は変えない。生成 AI が答えなければ言葉の手がかりのまま。元に戻すと黄色の欄だけ空に", async () => {
+    fake.drafts = { "E305 が出ます": { words: words({ kind: "DK1" }), ai: "生成 AI はほかの処理中" } };
+    await bar().getByRole("button", { name: "新規チケット" }).click();
+    await box().getByLabel("題名").fill("自分の題名");
+    await box().getByLabel("もとの文章").fill("昨日から保存を押すと E305 が出ます。");
+    await box().getByLabel("もとの文章").press("Control+Enter");
+    await box().getByText("生成 AI からは回答なし（生成 AI はほかの処理中）。言葉の手がかりだけで仮入力").waitFor();
+    expect(said("ticket-draft").at(-1)).toMatchObject({ title: false }); // 題名は入力済み
+    expect(await box().getByLabel("題名").inputValue()).toBe("自分の題名");
+    expect(await box().getByRole("region", { name: "読み取り" }).innerText()).toContain("題名（入力済みのまま）");
+    await box().getByRole("button", { name: "元に戻す" }).click();
+    // （期限の欄は、値が変わった次の描画で文字を直す）
+    await expect.poll(async () => [await box().getByLabel("題名").inputValue(), await box().getByLabel("内容").inputValue(), await box().getByLabel("期限").inputValue()]).toEqual(["自分の題名", "", ""]);
+    expect(await box().getByLabel("もとの文章").inputValue()).toBe("昨日から保存を押すと E305 が出ます。");
+    // 閉じても、貼った文章は書きかけとして残る（ブラウザには残さない）
+    await box().getByLabel("題名").fill("");
+    await box().getByRole("button", { name: "閉じる", exact: true }).click();
+    await bar().getByRole("button", { name: "新規チケット" }).click();
+    expect(await box().getByLabel("もとの文章").inputValue()).toBe("昨日から保存を押すと E305 が出ます。");
+    expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain("昨日から");
+    await box().getByRole("button", { name: "最初から入力" }).click();
+    await box().getByTitle("たたむ").click();
+    await box().getByRole("button", { name: "閉じる", exact: true }).click();
+  });
+});
+
 describe("かんばん", () => {
   const card = (no: string) => page.locator(`.ticketCard[data-ticket="${no}"]`);
   const lane = (name: string) => page.getByRole("list", { name, exact: true });

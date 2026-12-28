@@ -8,6 +8,7 @@ import { store } from "../core/util";
 import { currentView, tabCount } from "../ui/views";
 import * as api from "./api";
 import type { Conflict, Found, Home, Notice, Option, Person, Project, Row, Saved, StateClass, TicketSet, Whole } from "./api";
+import type { Pasted } from "./from-text/draft";
 import * as m from "./model";
 
 export const call = api.call;
@@ -503,7 +504,8 @@ export async function setWatch(id: string, on: boolean): Promise<void> {
 
 // ---- 新しいチケット ----------------------------------------------------------------------------------------------
 
-export interface Draft { newId: string; project: string; set: TicketSet; template: string; files: File[] }
+/** pasted: 「文章から仮入力」に貼った文章と、その仮入力（from-text/）。 */
+export interface Draft { newId: string; project: string; set: TicketSet; template: string; files: File[]; pasted?: Pasted }
 /** 登録の窓（null は閉じている）。 */
 export const creating = signal<Draft | null>(null);
 /** 書きかけで閉じた登録の窓（次に「新規チケット」を押したら、その続き。ページを閉じるまで）。 */
@@ -513,7 +515,7 @@ export const resumed = signal(false);
 /** チケットを作れるプロジェクト。 */
 export const makeable = computed<Project[]>(() => projects.value.filter((p) => p.can.create));
 
-const filled = (d: Draft): boolean => Boolean(d.set.title?.trim() || d.set.body?.trim() || d.files.length);
+const filled = (d: Draft): boolean => Boolean(d.set.title?.trim() || d.set.body?.trim() || d.pasted?.text.trim() || d.files.length);
 
 /** 登録の窓を開く（初期値つき。project がなければ選んでいるもの、なければ前に作った所か 1 つ目）。 */
 export function newTicket(start: { project?: string; set?: TicketSet; template?: string } = {}): void {

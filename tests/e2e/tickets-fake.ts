@@ -40,6 +40,8 @@ export class TicketsFake {
   /** 頼まれたもの（道と中身）。 */
   asked: { path: string; body: any }[] = [];
   more: Record<string, Handler> = {};
+  /** 「文章から仮入力」の答え: 文にある語 → 言葉の手がかり（窓口 draft）と、生成 AI（mikage/ticket-draft。文字なら断る理由）。 */
+  drafts: Record<string, { words: Record<string, unknown>; ai?: { kind?: string; title?: string } | string }> = {};
   /** 次の頼みを断る理由（道 → 文。1 回だけ）。 */
   refuse: Record<string, string> = {};
   private touched = new Map<string, number>();
@@ -159,6 +161,14 @@ export class TicketsFake {
     const f = this.more[path] ?? BASE[path];
     if (!f) throw new Refused(`見本にない頼み: ${method} ${path}`);
     return structuredClone(f(this, body ?? {}, query));
+  }
+  /** 生成 AI の代わり（mikage/ticket-draft）。 */
+  model(body: any): unknown {
+    this.asked.push({ path: "ticket-draft", body });
+    if (body.prime) return { ready: true };
+    const ai = Object.entries(this.drafts).find(([word]) => body.text.includes(word))?.[1].ai ?? {};
+    if (typeof ai === "string") throw new Refused(ai);
+    return { kind: body.kinds.includes(ai.kind) ? ai.kind : "", title: body.title ? ai.title ?? "" : "" };
   }
   /** since の後に変わった行。 */
   list(since: string | null): unknown {
@@ -296,6 +306,8 @@ const BASE: Record<string, Handler> = {
     f.notices = f.notices.map((n) => ({ ...n, unread: false }));
     return {};
   },
+  draft: (f, b) => Object.entries(f.drafts).find(([word]) => b.text.includes(word))?.[1].words
+    ?? { set: { title: b.text.split(/[。\n]/)[0], body: b.text }, read: [{ field: "title", words: "最初の文" }, { field: "body", words: "" }], dropped: [], notes: [] },
   similar: (f, _b, q) => {
     const title = q.get("title") ?? "";
     return { rows: [...f.rows.values()].filter((r) => r.stateClass !== "DONE" && ((q.get("code") && r.errorCode === q.get("code")) || (title.length > 3 && r.title.includes(title.slice(0, 6))))).slice(0, 5) };
@@ -449,11 +461,11 @@ export async function serveTickets(fake: TicketsFake, port = 0, config: Record<s
       for await (const b of req) parts.push(b as Buffer);
       const text = Buffer.concat(parts).toString();
       const path = url.pathname.slice("/mikage/".length);
-      if (path === "config") return void json(200, { name: "見本.json", config: { services: {}, ...config }, problem: "", inputs: true, tickets: true, server: "fake" });
+      if (path === "config") return void json(200, { name: "見本.json", config: { services: {}, ...config }, problem: "", inputs: true, tickets: true, ticketDraft: true, server: "fake" });
       if (path === "alive") return void json(200, { server: "fake", page: "" });
-      if (!path.startsWith("input/tickets/")) return void json(path === "audit" ? 200 : 404, {});
+      if (path !== "ticket-draft" && !path.startsWith("input/tickets/")) return void json(path === "audit" ? 200 : 404, {});
       try {
-        json(200, fake.handle(req.method ?? "GET", path.slice("input/tickets/".length), url.searchParams, text ? JSON.parse(text) : null));
+        json(200, path === "ticket-draft" ? fake.model(JSON.parse(text)) : fake.handle(req.method ?? "GET", path.slice("input/tickets/".length), url.searchParams, text ? JSON.parse(text) : null));
       } catch (e) {
         if (!(e instanceof Refused)) console.error(e);
         json(e instanceof Refused ? 400 : 500, { error: { message: (e as Error).message } });
