@@ -192,6 +192,15 @@ describe("組み立ての部品", () => {
     const r = await go();
     expect(shape(r)).toEqual([before, last, days + 5, all]);
     expect(r.rows.slice(0, 5).map((x) => x[1])).toEqual([0, 0, 0, 0, 0]);
+    // 日付を途中まで消しても、期間は前のまま。全部消すと空（記録のある日から）
+    await side().getByLabel("期間の始め").focus();
+    await page.keyboard.press("Backspace");
+    await side().getByText("期間の始めが入力途中。最後まで入力か消去").waitFor();
+    expect(shape(await go())).toEqual([before, last, days + 5, all]);
+    await fill("期間の始め", "");
+    await side().getByLabel("期間の始め").blur();
+    await expect.poll(() => side().getByText("期間の始めが入力途中").count()).toBe(0);
+    expect(shape(await go())).toEqual([first, last, days, all]);
   });
 
   it("昼夜・雲量を付ける → SQL を書く（結果の列は次の部品で選べる）。保存して開くと同じ図", async () => {

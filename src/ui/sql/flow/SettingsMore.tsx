@@ -1,5 +1,5 @@
 // 「組み立て」の右の欄のうち、2026-12-28 に足した 10 個の部品（中身は src/sql/flow-parts.ts）。
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowUpIcon, ListIcon, RefreshCwIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,6 +13,7 @@ import type { Column } from "../../../sql/engine";
 import { type Added, type Band, type How, type NodeOf, type PartKind, type What, columnsAt } from "../../../sql/flow";
 import { FILL_BINS, WHATS, inputName } from "../../../sql/flow-parts";
 import { binLabel } from "../../../sql/bins";
+import { useHalfDay } from "../../half-day";
 import { sqlField } from "../../reference/open";
 import {
   Add, BinSelect, type Bodies, Choose, ColumnList, ColumnSelect, Drop, FigureRow, FigureRows, GroupRows, Head, KeyRows, NumberInput, PairsNote, Rest, RuleRow, at, small, without,
@@ -110,6 +111,28 @@ function CodeInputs({ id }: { id: string }) {
       ))}</ul> : <Note>左の口に線をつなぐと、入力1・入力2…の名前で読める</Note>}
       {cols.length ? <Note className="flex gap-1"><ListIcon className="mt-0.5 size-3 shrink-0" /><span className="font-mono break-all">{cols.map((x) => x.name).join(", ")}</span></Note> : null}
     </>
+  );
+}
+
+/** 期間の端 1 つ。打ちかけの間は、前の値を変えない。 */
+function FillDay({ label, value, set }: { label: string; value: string; set: (day: string) => void }) {
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  const put = (el: HTMLInputElement) => { setText(el.value); if (!el.validity.badInput && el.value !== value) set(el.value); };
+  // 打ちかけから空にしたときは値が変わらず onChange が来ないので、離れたときにも見る
+  return <Input type="date" className={`${small} w-31`} aria-label={label} value={text} onChange={(e) => put(e.target)} onBlur={(e) => put(e.target)} />;
+}
+/** 「抜けた日を埋める」の期間。 */
+function FillPeriod({ n, set }: { n: NodeOf<"fill">; set: (x: { from?: string; to?: string }) => void }) {
+  const { half, box } = useHalfDay();
+  return (
+    <div {...box}>
+      <FieldRow label="期間" note={half ? <span className="text-destructive">{half}</span> : "空は、記録のある日の最初と最後"}>
+        <FillDay label="期間の始め" value={n.from} set={(from) => set({ from })} />
+        <span className="text-xs">〜</span>
+        <FillDay label="期間の終わり" value={n.to} set={(to) => set({ to })} />
+      </FieldRow>
+    </div>
   );
 }
 
@@ -216,11 +239,7 @@ export const MORE: Bodies<PartKind> = {
     <>
       <FieldRow label="日時の列"><ColumnSelect cols={dates(from("in"))} label="日時の列" value={n.column} onChange={(column) => set({ column })} /></FieldRow>
       <FieldRow label="刻み"><Choose label="刻み" value={n.bin} set={(bin) => set({ bin })} options={FILL_BINS.map((b) => [b, binLabel(b)] as const)} /></FieldRow>
-      <FieldRow label="期間" note="空は、記録のある日の最初と最後">
-        <Input type="date" className={`${small} w-31`} aria-label="期間の始め" value={n.from} onChange={(e) => set({ from: e.target.value })} />
-        <span className="text-xs">〜</span>
-        <Input type="date" className={`${small} w-31`} aria-label="期間の終わり" value={n.to} onChange={(e) => set({ to: e.target.value })} />
-      </FieldRow>
+      <FillPeriod key={n.id} n={n} set={set} />
       <FieldRow label="ごとに"><ColumnSelect cols={from("in")} label="ごとの列" empty="（分けない）" value={n.by} onChange={(by) => set({ by })} /></FieldRow>
       <Head>集計</Head>
       <FigureRows cols={from("in")} value={n.figures} set={(figures) => set({ figures })} />
