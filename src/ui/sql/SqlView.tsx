@@ -561,12 +561,12 @@ function ResultBody({ r, showGraph }: { r: st.Outcome; showGraph: () => void }) 
 const modeKey = (m: typeof st.mode.value) => (m === "builder" || m === "links" ? "easy" : m);
 
 /** たたんだ入力欄: 問いを 1 行で。押すと開く。 */
-function FoldedInput() {
+function FoldedInput({ onOpen }: { onOpen: () => void }) {
   const text = st.currentSql().replace(/\s+/g, " ");
   const names = new Set(allTables().map((t) => t.name.toUpperCase()));
   return (
     <button type="button" className="foldedInput flex w-full min-w-0 items-center gap-2 rounded-md border border-input bg-surface px-2.5 py-1.5 text-left shadow-xs outline-none hover:border-ring focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      aria-expanded={false} title="入力欄を開く" onClick={() => { st.folded.value = false; }}>
+      aria-expanded={false} title="入力欄を開く" onClick={onOpen}>
       <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="min-w-0 flex-1 overflow-hidden font-mono text-[13px] text-ellipsis whitespace-nowrap">
         {text ? (st.lang.value === "sparql" ? sparqlPieces(text) : pieces(text, names)).map(([k, v], i) => <span key={i} className={TOKEN[k]}>{v}</span>) : <span className="text-muted-foreground">（問いなし）</span>}
@@ -625,6 +625,7 @@ export function SqlView({ showGraph }: { showGraph: () => void }) {
       <section className="sqlMain flex min-h-0 min-w-0 flex-col gap-2 overflow-x-hidden overflow-y-auto px-3 py-2.5">
         <Bar className="sqlBar gap-2">
           <ToggleGroup type="single" variant="outline" size="sm" value={modeKey(mode)} aria-label="入力方法" onValueChange={(v) => {
+            st.folded.value = false; // 今の入力方法をもう一度押したとき（v は空）も、たたんだ欄を開く
             if (v === "easy") st.mode.value = sparql ? "links" : "builder";
             else if (v) st.mode.value = v as "sql" | "sparql" | "flow";
           }}>
@@ -660,7 +661,8 @@ export function SqlView({ showGraph }: { showGraph: () => void }) {
             </span>
           </Notice>
         ) : null}
-        {folded ? <FoldedInput /> : null}
+        {/* 開いたら、続けて打てるように入力欄へ */}
+        {folded ? <FoldedInput onOpen={() => { st.folded.value = false; requestAnimationFrame(() => area.current?.focus()); }} /> : null}
         {/* たたんでも消さない（打った跡（Ctrl+Z）とカーソルの位置を残す） */}
         <div className={cn("sqlInput relative flex flex-col gap-2", folded && "hidden")}>
           {mode === "builder" || mode === "links" ? (

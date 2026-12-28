@@ -22,17 +22,27 @@ export function refusedFile(f: File): string {
   return !f.size ? `${f.name}: 空のファイルは添付不可` : f.size > max ? `${f.name}: 添付は ${sizeWord(max)} まで（${sizeWord(f.size)}）` : "";
 }
 
+/** 付け終えたファイル。コメントの送信だけに失敗して押し直したとき、同じものを 2 つ付けない。 */
+const attached = new WeakMap<File, { ticket: string; file: TicketFile }>();
+
 /** 添付する（1 つずつ。送れなかったものは理由を出す）。答えは付いたもの。 */
 export async function attachFiles(ticket: string, files: File[]): Promise<TicketFile[]> {
   const out: TicketFile[] = [];
   for (const f of files) {
+    const before = attached.get(f);
+    if (before?.ticket === ticket) {
+      out.push(before.file);
+      continue;
+    }
     const why = refusedFile(f);
     if (why) {
       status(why, "warn");
       continue;
     }
     try {
-      out.push((await call<{ file: TicketFile }>("attach", { ticket, name: f.name, type: f.type || "application/octet-stream", data: await base64(f) })).file);
+      const { file } = await call<{ file: TicketFile }>("attach", { ticket, name: f.name, type: f.type || "application/octet-stream", data: await base64(f) });
+      attached.set(f, { ticket, file });
+      out.push(file);
     } catch (e) {
       status(`${f.name} の添付に失敗: ${(e as Error).message}`, "bad");
     }

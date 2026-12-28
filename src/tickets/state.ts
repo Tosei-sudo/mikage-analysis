@@ -168,11 +168,12 @@ export const elsewhere = computed(() => (project.value && query.value.trim() ? s
 // ---- 確かめる窓 ------------------------------------------------------------------------------------------------
 
 export const asking = signal<{ title: string; text: string; go: string; bad: boolean; answer: (v: boolean) => void } | null>(null);
-/** 確かめる（go のボタンで true）。 */
-export async function sure(title: string, text: string, go: string, bad = false): Promise<boolean> {
-  const v = await new Promise<boolean>((answer) => { asking.value = { title, text, go, bad, answer }; });
-  asking.value = null;
-  return v;
+/** 確かめる（go のボタンで true）。前の確かめが出ているときは、前のほうは「キャンセル」にする（答えを待ったまま残さない）。 */
+export function sure(title: string, text: string, go: string, bad = false): Promise<boolean> {
+  asking.peek()?.answer(false);
+  return new Promise<boolean>((done) => {
+    asking.value = { title, text, go, bad, answer: (v) => { asking.value = null; done(v); } };
+  });
 }
 
 // ---- 読み取り ------------------------------------------------------------------------------------------------
@@ -420,12 +421,19 @@ export async function reloadTicket(): Promise<void> {
       if (rowMap.peek().has(row.id)) putRows([row]);
     });
     writeHash();
-    if (unread) {
-      await call("read", { ticket: w.ticket.id, ...(told ? { told } : {}) });
-      await readNotices();
-    }
+    if (unread) void markRead(w.ticket.id, told);
   } catch (e) {
     if (mine === wholeTurn) wholeError.value = said(e);
+  }
+}
+
+/** 既読にする。できなくても、チケットは読めている（未読のまま残り、次に開いたときにもう一度）。 */
+async function markRead(ticket: string, told: boolean): Promise<void> {
+  try {
+    await call("read", { ticket, ...(told ? { told } : {}) });
+    await readNotices();
+  } catch {
+    // 通信断など
   }
 }
 
@@ -433,6 +441,15 @@ export async function reloadTicket(): Promise<void> {
 
 /** 同じ項目を、ほかの人が別の値にしていた（どちらを残すかを選ぶ窓）。 */
 export const clash = signal<{ ticket: Row; list: Conflict[]; answer: (mine: boolean) => void } | null>(null);
+let clashes: Promise<unknown> = Promise.resolve();
+/** 選んでもらう。2 件のチケットが同時にぶつかったら、1 件ずつ順に出す。 */
+function choose(ticket: Row, list: Conflict[]): Promise<boolean> {
+  const mine = clashes.then(() => new Promise<boolean>((done) => {
+    clash.value = { ticket, list, answer: (v) => { clash.value = null; done(v); } };
+  }));
+  clashes = mine;
+  return mine;
+}
 
 const chains = new Map<string, Promise<unknown>>();
 /** 同じチケットの保存は 1 つずつ（前の答えの revision を使う）。 */
@@ -469,10 +486,7 @@ export function saveTicket(id: string, set: TicketSet, note = ""): Promise<Row |
           if (v.ticket.stateClass === "DONE" && before?.stateClass !== "DONE") void refresh();
           return v.ticket;
         }
-        const list = v.conflict;
-        const mine = await new Promise<boolean>((answer) => { clash.value = { ticket: v.ticket, list, answer }; });
-        clash.value = null;
-        if (!mine) {
+        if (!(await choose(v.ticket, v.conflict))) {
           put(v.ticket);
           if (opened.peek() === id) await reloadTicket();
           return null;
@@ -506,8 +520,8 @@ export async function setWatch(id: string, on: boolean): Promise<void> {
 
 // ---- 新しいチケット ----------------------------------------------------------------------------------------------
 
-/** pasted: 「文章から仮入力」に貼った文章と、その仮入力（from-text/）。 */
-export interface Draft { newId: string; project: string; set: TicketSet; template: string; files: File[]; pasted?: Pasted }
+/** pasted: 「文章から仮入力」に貼った文章と、その仮入力（from-text/）。again: 「続けて作成」（作ったら、次の窓を開く）。 */
+export interface Draft { newId: string; project: string; set: TicketSet; template: string; files: File[]; pasted?: Pasted; again?: boolean }
 /** 登録の窓（null は閉じている）。 */
 export const creating = signal<Draft | null>(null);
 /** 書きかけで閉じた登録の窓（次に「新規チケット」を押したら、その続き。ページを閉じるまで）。 */
@@ -520,7 +534,7 @@ export const makeable = computed<Project[]>(() => projects.value.filter((p) => p
 const filled = (d: Draft): boolean => Boolean(d.set.title?.trim() || d.set.body?.trim() || d.pasted?.text.trim() || d.files.length);
 
 /** 登録の窓を開く（初期値つき。project がなければ選んでいるもの、なければ前に作った所か 1 つ目）。 */
-export function newTicket(start: { project?: string; set?: TicketSet; template?: string } = {}): void {
+export function newTicket(start: { project?: string; set?: TicketSet; template?: string; again?: boolean } = {}): void {
   const can = makeable.peek();
   if (kept && !start.project && !start.set && !start.template) {
     resumed.value = true;
@@ -529,7 +543,7 @@ export function newTicket(start: { project?: string; set?: TicketSet; template?:
   }
   const p = [start.project, project.peek(), lastMade].find((id) => id && can.some((x) => x.id === id)) ?? can[0]?.id ?? "";
   resumed.value = false;
-  creating.value = { newId: api.newId("ticket"), project: p, set: start.set ?? {}, template: start.template ?? "", files: [] };
+  creating.value = { newId: api.newId("ticket"), project: p, set: start.set ?? {}, template: start.template ?? "", files: [], ...(start.again ? { again: true } : {}) };
 }
 /** 登録の窓を閉じる（書きかけは残す。clear なら捨てる）。 */
 export function closeNew(clear = false): void {
@@ -568,9 +582,17 @@ function writeHash(): void {
   if (location.hash !== next) history.replaceState(null, "", next);
   seenHash = next;
 }
+/** アドレスの 1 区切り。「%」の並びが壊れていれば、そのまま（開くものがないだけで、画面は止めない）。 */
+function part(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
 export function readHash(): void {
   seenHash = location.hash;
-  const parts = location.hash.split("/").slice(1).map(decodeURIComponent);
+  const parts = location.hash.split("/").slice(1).map(part);
   if (!location.hash.startsWith("#tickets") || !parts.length || !home.peek()) return;
   if (/^TKT-\d+$|^TK-\w+$/.test(parts[0])) {
     if (whole.peek()?.ticket.no !== parts[0] && opened.peek() !== parts[0]) void openTicket(parts[0]);

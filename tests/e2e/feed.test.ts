@@ -426,9 +426,25 @@ describe("新着画像", () => {
     await page.selectOption("select[aria-label=撮像日時の指定方法]", "days");
   });
 
+  it("おかしい条件は保存しない", async () => {
+    await page.fill("input[aria-label=撮像日時の日数]", "0");
+    await page.click("#feedView button:has-text('保存…')");
+    await page.fill("input[aria-label=条件の名前]", "0 日");
+    await page.click(".feedBox form.inlineForm button[type=submit]");
+    await page.waitForFunction(() => document.getElementById("status")!.textContent!.includes("撮像日時の日数は 1 以上で入力"));
+    expect(await page.locator("select[aria-label=保存した条件] option").allTextContents()).not.toContain("0 日");
+    await page.click(".feedBox form.inlineForm button:has-text('取消')");
+  });
+
   it("保存した条件の名前の変更と削除", async () => {
     await page.selectOption("select[aria-label=保存した条件]", "直近3日");
     await idle();
+    // 名前は MIKAGE が整える（続いた空白など）: 選んだままになる
+    await page.click("button[aria-label=保存した条件の操作]");
+    await page.click("[role=menuitem]:has-text('名前の変更…')");
+    await page.fill("input[aria-label=条件の名前]", ` 直近　 3日${"あ".repeat(120)}`);
+    await page.click(".feedBox form.inlineForm button[type=submit]");
+    await page.waitForFunction(() => (document.querySelector("select[aria-label=保存した条件]") as HTMLSelectElement).value.startsWith("直近　 3日ああ"));
     await page.click("button[aria-label=保存した条件の操作]");
     await page.click("[role=menuitem]:has-text('名前の変更…')");
     await page.fill("input[aria-label=条件の名前]", "直近3日（横須賀）");

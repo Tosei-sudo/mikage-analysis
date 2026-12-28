@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { CommitInput, Note, Notice } from "@/components/app";
+import { CommitInput, Note, Notice, Problem } from "@/components/app";
 import { cn } from "@/lib/utils";
 import { status } from "../../core/esri";
 import { timeText } from "../../core/zone";
@@ -431,6 +431,7 @@ function Write({ w }: { w: Whole }) {
   const id = w.ticket.id;
   const [d, setD] = useState(() => drafts.get(id) ?? { text: "", files: [], newId: api.newId("comment") });
   const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState("");
   useEffect(() => { if (d.text || d.files.length) drafts.set(id, d); else drafts.delete(id); }, [d, id]);
   const canFile = Boolean(st.home.value?.attachments);
   const input = useRef<HTMLInputElement>(null);
@@ -438,6 +439,7 @@ function Write({ w }: { w: Whole }) {
   const send = async () => {
     if (busy || (!d.text.trim() && !d.files.length)) return;
     setBusy(true);
+    setWhy("");
     try {
       const files = await attachFiles(id, d.files);
       if (d.files.length && files.length < d.files.length && !d.text.trim() && !files.length) return;
@@ -445,13 +447,15 @@ function Write({ w }: { w: Whole }) {
       setD({ text: "", files: [], newId: api.newId("comment") });
       await st.reloadTicket();
     } catch (e) {
-      status(`コメントの送信に失敗: ${(e as Error).message}`, "bad");
+      // 右下の知らせは「送信」に重なる（押し直せない）ので、欄の上に出す
+      setWhy(`コメントの送信に失敗: ${(e as Error).message}`);
     } finally {
       setBusy(false);
     }
   };
   return (
     <div className="shrink-0 border-t bg-background px-4 py-2.5">
+      {why ? <Problem className="mb-1.5">{why}</Problem> : null}
       {d.files.length ? <div className="mb-1.5 flex flex-wrap gap-1">{d.files.map((f, i) => <span key={i} className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs">{f.name}<button type="button" aria-label={`${f.name} を外す`} onClick={() => setD((x) => ({ ...x, files: x.files.filter((y) => y !== f) }))}><XIcon className="size-3" /></button></span>)}</div> : null}
       <div className="flex items-end gap-1.5">
         <WriteBox label="コメント" rows={1} className="flex-1" placeholder="コメント（@ で知らせる）" value={d.text} disabled={busy} onChange={(text) => setD((x) => ({ ...x, text }))} onSend={() => void send()} onFiles={canFile ? addFiles : undefined} />

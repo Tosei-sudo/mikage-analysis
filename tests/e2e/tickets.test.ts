@@ -162,6 +162,14 @@ describe("詳細", () => {
     await detail().getByLabel("期限").fill("2027-01-15");
     await detail().getByLabel("期限").blur();
     await expect.poll(() => fake.find("TKT-000131").due).toBe(Date.parse("2027-01-15T23:59:59+09:00"));
+    // 日付を途中まで消して離れても、期限は消えない
+    await detail().getByLabel("期限").focus();
+    await page.keyboard.press("Backspace");
+    await detail().getByLabel("期限").blur();
+    await page.getByText("期限が入力途中。最後まで入力か消去").waitFor();
+    expect(fake.find("TKT-000131").due).toBe(Date.parse("2027-01-15T23:59:59+09:00"));
+    await detail().getByLabel("期限").fill("2027-01-15");
+    await detail().getByLabel("期限").blur();
     await detail().getByLabel("ラベルを追加").fill("地図");
     await detail().getByLabel("ラベルを追加").press("Enter");
     await expect.poll(() => fake.find("TKT-000131").labels).toEqual(["地図"]);
@@ -216,6 +224,57 @@ describe("詳細", () => {
     await ask.getByText("鈴木").waitFor();
     await ask.getByRole("button", { name: "自分の値で上書き" }).click();
     await expect.poll(() => fake.find("TKT-000131").priority).toBe("URGENT");
+  });
+
+  it("2 件のチケットが同時にぶつかっても、1 件ずつ選べる", async () => {
+    const both = ["TK-00000128", "TK-00000131"];
+    // 保存が届く直前に、ほかの人が直す（先に直すと、ページの読み直しが間に合うことがある）
+    const first = new Set(both);
+    await page.route("**/tickets/save", async (r) => {
+      const { id } = r.request().postDataJSON() as { id: string };
+      if (first.delete(id)) fake.other(id, { priority: "LOW" }, "suzuki");
+      await r.continue();
+    });
+    await page.evaluate((ids) => {
+      const { saveTicket } = (window as unknown as { __analysis: { tickets: { saveTicket: (id: string, set: object) => void } } }).__analysis.tickets;
+      for (const id of ids) saveTicket(id, { priority: "HIGH" });
+    }, both);
+    // 出る順は、答えの届いた順
+    const one = await page.getByRole("dialog").getByRole("heading", { name: /^TKT-/ }).innerText();
+    const other = one.startsWith("TKT-000128") ? "TKT-000131" : "TKT-000128";
+    const over = page.getByRole("dialog").getByRole("button", { name: "自分の値で上書き" });
+    await over.click();
+    await page.getByRole("dialog").getByRole("heading", { name: other }).waitFor();
+    await over.click();
+    await over.waitFor({ state: "detached" });
+    await expect.poll(() => both.map((id) => fake.find(id).priority)).toEqual(["HIGH", "HIGH"]);
+    await page.unroute("**/tickets/save");
+  });
+
+  it("コメントの送信だけに失敗したら、押し直しても添付は 1 つ", async () => {
+    const box = detail().getByRole("textbox", { name: "コメント" });
+    await detail().getByLabel("コメントに付けるファイル").setInputFiles({ name: "記録.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+    await box.fill("記録を付けた");
+    fake.refuse.comment = "応答なし";
+    await box.press("Control+Enter");
+    await detail().getByText("コメントの送信に失敗: 応答なし").waitFor();
+    // （前のテストの失敗の知らせが右下に残っていれば閉じる）
+    await page.locator("#status button[aria-label='閉じる']").evaluateAll((l) => l.forEach((x) => (x as HTMLElement).click()));
+    await detail().getByRole("button", { name: "送信" }).click();
+    await page.locator(".ticketComment", { hasText: "記録を付けた" }).waitFor();
+    expect(fake.asked.filter((x) => x.path === "attach" && x.body.name === "記録.txt")).toHaveLength(1);
+    const ids = fake.asked.filter((x) => x.path === "comment" && x.body.body === "記録を付けた").map((x) => x.body.newId);
+    expect([ids.length, new Set(ids).size]).toEqual([2, 1]);
+  });
+
+  it("壊れた「%」のアドレスでも止まらない", async () => {
+    await page.evaluate(() => { location.hash = "#tickets/%E3%81"; });
+    await page.evaluate(() => { location.hash = "#tickets/TKT-000131"; });
+    await page.getByRole("article", { name: "チケット TKT-000131" }).waitFor();
+    const other = await page.context().newPage();
+    await other.goto(`${url}#tickets/%`);
+    await other.locator(".ticketRow").first().waitFor();
+    await other.close();
   });
 
   it("ウォッチと、自分も同じ", async () => {
@@ -298,10 +357,50 @@ describe("登録", () => {
     fake.refuse.save = "入力が必要: 部品";
     await box.getByRole("button", { name: "作成", exact: true }).click();
     await box.getByText("入力が必要: 部品").waitFor();
+    // 打ちかけの日付があるうちは作らない
+    await box.getByLabel("期限").focus();
+    await page.keyboard.type("1");
+    await box.getByRole("button", { name: "作成", exact: true }).click();
+    await box.getByText("期限が入力途中。最後まで入力か消去").waitFor();
     await box.getByRole("button", { name: "最初から入力" }).click();
     expect(await box.getByLabel("題名").inputValue()).toBe("");
     await page.keyboard.press("Escape");
     await box.waitFor({ state: "detached" });
+    await detail().getByRole("button", { name: "詳細を閉じる" }).click();
+  });
+});
+
+describe("続けて作成とテンプレート", () => {
+  const box = () => page.getByRole("dialog");
+
+  it("「続けて作成」は、外すまで続く", async () => {
+    await bar().getByRole("button", { name: "新規チケット" }).click();
+    await box().getByLabel("続けて作成").click();
+    for (const title of ["続けて 1", "続けて 2", "続けて 3"]) {
+      await box().getByLabel("題名").fill(title);
+      await box().getByRole("button", { name: "作成", exact: true }).click();
+      await expect.poll(() => box().getByLabel("題名").inputValue()).toBe("");
+      expect(await box().getByLabel("続けて作成").isChecked()).toBe(true);
+    }
+    expect([...fake.rows.values()].filter((r) => r.title.startsWith("続けて "))).toHaveLength(3);
+    await page.keyboard.press("Escape");
+    await box().waitFor({ state: "detached" });
+  });
+
+  it("テンプレートの部品が設定から消えていれば、入れない", async () => {
+    await page.evaluate(() => {
+      const { home } = (window as unknown as { __analysis: { tickets: { home: { value: any } } } }).__analysis.tickets;
+      const row = { id: "TS-GONE0001", project: "TP-DEV00001", type: "TEMPLATE", name: "昔の点検", owner: "sato", shared: false, active: true, ranAt: null, order: 99, revision: 1 };
+      home.value = { ...home.value, settings: [...home.value.settings, { ...row, body: { set: { part: "DP999", priority: "HIGH" } } }] };
+    });
+    await bar().getByRole("button", { name: "新規チケット" }).click();
+    await box().getByRole("button", { name: "テンプレート" }).click();
+    await page.getByRole("option", { name: "昔の点検" }).click();
+    await box().getByLabel("題名").fill("年末の点検");
+    await box().getByRole("button", { name: "作成", exact: true }).click();
+    await box().waitFor({ state: "detached" });
+    const made = [...fake.rows.values()].find((r) => r.title === "年末の点検")!;
+    expect([made.part, made.priority]).toEqual(["", "HIGH"]);
     await detail().getByRole("button", { name: "詳細を閉じる" }).click();
   });
 });

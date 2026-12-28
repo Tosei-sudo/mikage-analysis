@@ -275,8 +275,14 @@ describe("設定の続きのタブ", () => {
     if (!(await act.count())) await box().getByRole("button", { name: "動作", exact: true }).click();
     await act.getByLabel("動作 1").first().selectOption("comment");
     await act.getByRole("textbox").fill("14 日動きなし");
+    // 答えが届かず、もう一度押しても 2 つにならない（同じ ID で頼む）
+    fake.refuse.setting_save = "応答なし";
+    await box().getByRole("button", { name: "作成", exact: true }).click();
+    await box().getByText("応答なし").waitFor();
     await box().getByRole("button", { name: "作成", exact: true }).click();
     await form().getByRole("listitem", { name: "放置を知らせる" }).waitFor();
+    const ids = fake.asked.filter((x) => x.path === "setting_save" && x.body.set.name === "放置を知らせる").map((x) => x.body.newId);
+    expect([ids.length, new Set(ids).size]).toEqual([2, 1]);
     expect(setting("RULE", "放置を知らせる")!.body).toEqual({ on: "STALE", days: 14, if: [], then: [{ do: "comment", text: "14 日動きなし" }] });
     await form().getByRole("switch", { name: "緊急は佐藤へを使用" }).click();
     await expect.poll(() => setting("RULE", "緊急は佐藤へ")!.active).toBe(false);

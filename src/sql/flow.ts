@@ -414,11 +414,13 @@ export function valuesTo(flow: Flow, tables: TablesOf, id: string, most: number)
   t.from(); // 線がなければ、直すところ
   return valuesSql(n, t, `(\n${indent(flowSql(flow, tables, inputOf(flow, id, "in")[0]))}\n)`, most);
 }
-/** 途中の件数の SQL（表のほかの部品ごとに 1 行: id・件数）。 */
+/** 途中の件数の SQL（表のほかの部品ごとに 1 行: id・件数）。直すところのある部品と、その先は数えない。 */
 export function countSql(flow: Flow, tables: TablesOf, out = outOf(flow)): string {
   if (!out) return "";
   const c = context(flow, tables);
-  const list = ordered(flow, [out]).filter((n) => n.kind !== "table");
+  const wrong = problemsOf(flow, tables);
+  for (const n of ordered(flow, [out])) if (flow.links.some((l) => l.to === n.id && wrong.has(l.from))) wrong.set(n.id, "前の部品に直すところ");
+  const list = ordered(flow, [out]).filter((n) => n.kind !== "table" && !wrong.has(n.id));
   if (!list.length) return "";
   return `WITH ${list.map((n) => `${q(c.names.get(n.id)!)} AS (\n${indent(bodyOf(c, n))}\n)`).join(",\n")}\n${list.map((n) => `SELECT ${sqlQuote(n.id)} AS 部品, COUNT(*) AS 件数 FROM ${q(c.names.get(n.id)!)}`).join("\nUNION ALL\n")}`;
 }
