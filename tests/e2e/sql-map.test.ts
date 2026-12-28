@@ -61,7 +61,7 @@ describe("表・グラフ・地図の切り替え", () => {
     // 開く・たたむ
     await page.click(".foldedInput");
     expect(await page.isVisible(".editor textarea")).toBe(true);
-    expect(await page.evaluate(() => document.activeElement === document.querySelector(".editor textarea"))).toBe(true);
+    await page.waitForFunction(() => document.activeElement === document.querySelector(".editor textarea")); // 次の描画で入力欄へ
     // 今の入力方法をもう一度押しても開く
     await page.click(".foldInput");
     await page.getByRole("radio", { name: "SQL", exact: true }).click();
