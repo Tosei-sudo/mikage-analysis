@@ -245,142 +245,188 @@ export async function run(): Promise<void> {
 
 export const cancel = () => stopJob();
 
-async function compute(p: AnParams, layer: ms.MapLayer, onProgress: (f: number) => void): Promise<{ value: AnValue; note: string }> {
-  const seed = Math.max(0, Math.floor(p.seed)) || 1;
-  const nsim = Math.max(0, Math.floor(p.nsim));
-  const needTime = p.kind === "knox" || p.kind === "mantel" || p.kind === "hotspot" || p.kind === "emerging" || (p.kind === "coloc" && p.dtDays > 0);
-  if (needTime && !layer.spec.time) throw new Error(`「${AN_LABEL[p.kind]}」には時刻が必要。レイヤーの設定で時刻の列を選択`);
+interface Answer { value: AnValue; note: string }
+/** 分析 1 回の条件（seed・nsim は読める数に直したもの）。 */
+interface Job { p: AnParams; layer: ms.MapLayer; onProgress: (f: number) => void; seed: number; nsim: number }
 
-  if (p.kind === "items") {
-    const byDay = p.groupCol.startsWith(DAY_PREFIX);
-    const gi = colIndex(layer, byDay ? p.groupCol.slice(DAY_PREFIX.length) : p.groupCol), ti = colIndex(layer, p.typeCol);
-    if (gi < 0 || ti < 0) throw new Error("まとまりの列と種類の列を選択");
-    const groupOf = (v: unknown) => {
-      if (!byDay) return textOf(v);
-      const t = timeOf(v);
-      return t === null ? "" : timeText(t).slice(0, 10);
-    };
-    const names: string[] = [];
-    const code = new Map<string, number>();
-    const baskets = new Map<string, number[]>();
-    const win = p.onlyWindow ? ms.timeWindow.value : null;
-    const tci = layer.spec.time ? colIndex(layer, layer.spec.time) : -1;
-    for (const r of layer.data.rows) {
-      if (win) {
-        const t = tci >= 0 ? timeOf(r[tci]) : null;
-        if (t === null || t < win[0] || t > win[1]) continue;
-      }
-      const g = groupOf(r[gi]), k = textOf(r[ti]);
-      if (!g || !k) continue;
-      let c = code.get(k);
-      if (c === undefined) {
-        c = names.length;
-        code.set(k, c);
-        names.push(k);
-      }
-      const b = baskets.get(g);
-      if (b) b.push(c);
-      else baskets.set(g, [c]);
-    }
-    if (!baskets.size) throw new Error("まとまりの列と種類の列の両方に値のある行なし");
-    const items = await runJob<ItemResult>({ op: "items", input: { baskets: [...baskets.values()], names, minSupport: p.minSupport, minConfidence: p.minConfidence, maxSize: p.maxSize } }, onProgress);
-    return { value: { kind: "items", items, names }, note: `まとまり ${fmt(items.baskets)}・種類 ${fmt(names.length)}` };
+/** 文字に番号を付ける（出てきた順）。 */
+class Codes {
+  readonly names: string[] = [];
+  private readonly code = new Map<string, number>();
+  /** 番号（most 個を超える新しい文字は undefined）。 */
+  of(name: string, most = Infinity): number | undefined {
+    const known = this.code.get(name);
+    if (known !== undefined || this.names.length >= most) return known;
+    this.code.set(name, this.names.length);
+    return this.names.push(name) - 1;
   }
+}
 
-  if (p.kind === "k") {
-    const ai = colIndex(layer, p.typeCol);
-    const isA = (r: unknown[]) => !p.a || (ai >= 0 && textOf(r[ai]) === p.a);
-    let bLayer: ms.MapLayer | null = null;
-    let isB: ((r: unknown[]) => boolean) | null = null;
-    let bLabel = "";
-    if (p.b.startsWith("v:")) {
-      const v = p.b.slice(2);
-      if (ai < 0) throw new Error("B を値で選択するには、種類の列を選択");
-      if (v === p.a) throw new Error("A と B に同じ値を選択中（A どうしなら B を「なし」に）");
-      isB = (r) => textOf(r[ai]) === v;
-      bLayer = layer;
-      bLabel = v;
-    } else if (p.b.startsWith("l:")) {
-      bLayer = layerByName(p.b.slice(2));
-      if (!bLayer) throw new Error(`B のレイヤー「${p.b.slice(2)}」が地図になし`);
-      isB = () => true;
-      bLabel = bLayer.spec.name;
-    }
-    const A = pointsOf(layer, p.onlyWindow, isA);
-    const B = bLayer && isB ? pointsOf(bLayer, p.onlyWindow, isB) : { rows: [], lon: [], lat: [], t: [] };
-    const all: Picked = { rows: [...A.rows, ...B.rows], lon: [...A.lon, ...B.lon], lat: [...A.lat, ...B.lat], t: [...A.t, ...B.t] };
-    const pl = toPlaneSet(all, p.area);
-    const type = Uint8Array.from(pl.keep, (i) => (i < A.rows.length ? 0 : 1));
-    const rs = defaultRs(pl.win, 40, p.rmax > 0 ? p.rmax : undefined);
-    const k = await runJob<KResult>({ op: "k", win: pl.win.rings, input: { x: pl.x, y: pl.y, type, mode: isB ? "cross" : "uni", rs, nsim, seed } }, onProgress);
-    const aLabel = p.a || layer.spec.name;
-    return { value: { kind: "k", k, aLabel, bLabel }, note: `A ${fmt(k.nA)} 点${isB ? `・B ${fmt(k.nB)} 点` : ""}・範囲 ${(k.area / 1e6).toLocaleString("ja-JP", { maximumFractionDigits: 1 })} km²${pl.outside ? `・範囲の外の ${fmt(pl.outside)} 点を除外` : ""}` };
+/** 層の行が「期間のみ」の期間に入るか（期間で絞らなければ、いつも true）。 */
+function windowOf(layer: ms.MapLayer, only: boolean): (row: unknown[]) => boolean {
+  const win = only ? ms.timeWindow.value : null;
+  if (!win) return () => true;
+  const at = layer.spec.time ? colIndex(layer, layer.spec.time) : -1;
+  return (row) => {
+    const t = at >= 0 ? timeOf(row[at]) : null;
+    return t !== null && t >= win[0] && t <= win[1];
+  };
+}
+
+/** 共起（まとまり）: まとまりごとの種類の並びから。 */
+async function itemsAnswer({ p, layer, onProgress }: Job): Promise<Answer> {
+  const byDay = p.groupCol.startsWith(DAY_PREFIX);
+  const gi = colIndex(layer, byDay ? p.groupCol.slice(DAY_PREFIX.length) : p.groupCol), ti = colIndex(layer, p.typeCol);
+  if (gi < 0 || ti < 0) throw new Error("まとまりの列と種類の列を選択");
+  const groupOf = (v: unknown) => {
+    if (!byDay) return textOf(v);
+    const t = timeOf(v);
+    return t === null ? "" : timeText(t).slice(0, 10);
+  };
+  const codes = new Codes();
+  const baskets = new Map<string, number[]>();
+  const inWindow = windowOf(layer, p.onlyWindow);
+  for (const r of layer.data.rows) {
+    if (!inWindow(r)) continue;
+    const g = groupOf(r[gi]), k = textOf(r[ti]);
+    if (!g || !k) continue;
+    const c = codes.of(k)!;
+    const b = baskets.get(g);
+    if (b) b.push(c);
+    else baskets.set(g, [c]);
   }
+  if (!baskets.size) throw new Error("まとまりの列と種類の列の両方に値のある行なし");
+  const { names } = codes;
+  const items = await runJob<ItemResult>({ op: "items", input: { baskets: [...baskets.values()], names, minSupport: p.minSupport, minConfidence: p.minConfidence, maxSize: p.maxSize } }, onProgress);
+  return { value: { kind: "items", items, names }, note: `まとまり ${fmt(items.baskets)}・種類 ${fmt(names.length)}` };
+}
 
-  // ここからは 1 つの層の点
-  const picked0 = pointsOf(layer, p.onlyWindow);
-  const noTime = needTime ? picked0.t.filter((t) => !Number.isFinite(t)).length : 0;
-  const pick: Picked = needTime ? { rows: [], lon: [], lat: [], t: [] } : picked0;
-  if (needTime) picked0.rows.forEach((r, i) => {
-    if (!Number.isFinite(picked0.t[i])) return;
-    pick.rows.push(r);
-    pick.lon.push(picked0.lon[i]);
-    pick.lat.push(picked0.lat[i]);
-    pick.t.push(picked0.t[i]);
+/** K 関数の B の点（同じ層の値か、ほかの層。なければ null）。 */
+function otherOf(p: AnParams, layer: ms.MapLayer, at: number): { points: Picked; label: string } | null {
+  if (p.b.startsWith("v:")) {
+    const v = p.b.slice(2);
+    if (at < 0) throw new Error("B を値で選択するには、種類の列を選択");
+    if (v === p.a) throw new Error("A と B に同じ値を選択中（A どうしなら B を「なし」に）");
+    return { points: pointsOf(layer, p.onlyWindow, (r) => textOf(r[at]) === v), label: v };
+  }
+  if (p.b.startsWith("l:")) {
+    const other = layerByName(p.b.slice(2));
+    if (!other) throw new Error(`B のレイヤー「${p.b.slice(2)}」が地図になし`);
+    return { points: pointsOf(other, p.onlyWindow, () => true), label: other.spec.name };
+  }
+  return null;
+}
+
+/** 点の集まり方（K 関数。A だけか、A と B）。 */
+async function kAnswer({ p, layer, onProgress, seed, nsim }: Job): Promise<Answer> {
+  const at = colIndex(layer, p.typeCol);
+  const B = otherOf(p, layer, at);
+  const A = pointsOf(layer, p.onlyWindow, (r) => !p.a || (at >= 0 && textOf(r[at]) === p.a));
+  const b = B?.points ?? { rows: [], lon: [], lat: [], t: [] };
+  const pl = toPlaneSet({ rows: [...A.rows, ...b.rows], lon: [...A.lon, ...b.lon], lat: [...A.lat, ...b.lat], t: [...A.t, ...b.t] }, p.area);
+  const type = Uint8Array.from(pl.keep, (i) => (i < A.rows.length ? 0 : 1));
+  const rs = defaultRs(pl.win, 40, p.rmax > 0 ? p.rmax : undefined);
+  const k = await runJob<KResult>({ op: "k", win: pl.win.rings, input: { x: pl.x, y: pl.y, type, mode: B ? "cross" : "uni", rs, nsim, seed } }, onProgress);
+  const notes = [
+    `A ${fmt(k.nA)} 点`, B ? `B ${fmt(k.nB)} 点` : "", `範囲 ${(k.area / 1e6).toLocaleString("ja-JP", { maximumFractionDigits: 1 })} km²`,
+    pl.outside ? `範囲の外の ${fmt(pl.outside)} 点を除外` : "",
+  ];
+  return { value: { kind: "k", k, aLabel: p.a || layer.spec.name, bLabel: B?.label ?? "" }, note: notes.filter(Boolean).join("・") };
+}
+
+/** 1 つの層の点（平面）と、「使った点・外した点」の言葉。 */
+interface Dots { pl: Plane; used: string }
+
+/** 時刻のある点だけ。 */
+function timedOf(all: Picked): Picked {
+  const out: Picked = { rows: [], lon: [], lat: [], t: [] };
+  all.rows.forEach((r, i) => {
+    if (!Number.isFinite(all.t[i])) return;
+    out.rows.push(r);
+    out.lon.push(all.lon[i]);
+    out.lat.push(all.lat[i]);
+    out.t.push(all.t[i]);
   });
+  return out;
+}
+
+function dotsOf({ p, layer }: Job, needTime: boolean): Dots {
+  const all = pointsOf(layer, p.onlyWindow);
+  const pick = needTime ? timedOf(all) : all;
+  const noTime = all.rows.length - pick.rows.length;
   const pl = toPlaneSet(pick, p.area);
   const dropped = [noTime ? `時刻のない ${fmt(noTime)} 点` : "", pl.outside ? `範囲の外の ${fmt(pl.outside)} 点` : ""].filter(Boolean).join("・");
-  const used = `${fmt(pl.x.length)} 点${dropped ? `（${dropped}を除外）` : ""}`;
+  return { pl, used: `${fmt(pl.x.length)} 点${dropped ? `（${dropped}を除外）` : ""}` };
+}
 
-  if (p.kind === "knox") {
-    const ds = numList(p.dsList), dt = numList(p.dtList).map((d) => d * DAY);
-    if (!ds.length || !dt.length) throw new Error("場所の近さ（m）と時間の近さ（日）を 1 つ以上入力");
-    if (ds.length * dt.length > 64) throw new Error("近さの組み合わせは 64 まで");
-    const knox = await runJob<KnoxResult>({ op: "knox", input: { x: pl.x, y: pl.y, t: pl.t, ds, dt, nsim, seed } }, onProgress);
-    return { value: { kind: "knox", knox }, note: used };
-  }
-  if (p.kind === "mantel") {
-    const mantel = await runJob<MantelResult>({ op: "mantel", input: { x: pl.x, y: pl.y, t: pl.t, nsim, seed, maxN: Math.max(10, Math.floor(p.maxN)) } }, onProgress);
-    return { value: { kind: "mantel", mantel }, note: `${used}${mantel.n < mantel.total ? `。${fmt(mantel.total)} 点から ${fmt(mantel.n)} 点を抜き出して計算` : ""}` };
-  }
-  if (p.kind === "hotspot" || p.kind === "emerging") {
-    const wi = p.weight ? colIndex(layer, p.weight) : -1;
-    const w = wi >= 0 ? Float64Array.from(pl.rows, (r) => { const v = Number(layer.data.rows[r][wi]); return Number.isFinite(v) ? v : 0; }) : null;
-    const stepMs = p.step * (p.stepUnit === "hour" ? 3600000 : DAY);
-    if (!(stepMs > 0)) throw new Error("時間の幅は 0 より大きい値で入力");
-    let tmax = -Infinity;
-    for (const t of pl.t) tmax = Math.max(tmax, t);
-    // 最後の箱が最後の点の日（時間）の終わりで終わるように
-    const d = partsOf(tmax);
-    const end = p.stepUnit === "day" ? msAt(d.year, d.month, d.day + 1) : msAt(d.year, d.month, d.day, d.hour + 1);
-    const cell = p.cellKm * 1000;
-    const near = p.nearKm > 0 ? p.nearKm * 1000 : cell * 1.01;
-    const out = await runJob<{ cube: Cube; emerging: Emerging | null }>({ op: "hotspot", input: { x: pl.x, y: pl.y, t: pl.t, w, cell, shape: p.shape, step: stepMs, end, near, back: Math.max(0, Math.floor(p.back)) }, emerging: p.kind === "emerging" }, onProgress);
-    const layerId = hotspotLayer(p, out.cube, out.emerging, pl.o, stepMs);
-    const short = out.cube.T < 10 && p.kind === "emerging" ? "。時間の区切りが 10 未満のため、傾向の判定は弱い" : "";
-    return { value: { kind: p.kind, cube: out.cube, emerging: out.emerging, layerId, stepMs }, note: `${used}・格子 ${fmt(out.cube.L)}・時間 ${fmt(out.cube.T)} 区切り${short}` };
-  }
-  // 共起（場所）
+async function knoxAnswer({ p, onProgress, seed, nsim }: Job, { pl, used }: Dots): Promise<Answer> {
+  const ds = numList(p.dsList), dt = numList(p.dtList).map((d) => d * DAY);
+  if (!ds.length || !dt.length) throw new Error("場所の近さ（m）と時間の近さ（日）を 1 つ以上入力");
+  if (ds.length * dt.length > 64) throw new Error("近さの組み合わせは 64 まで");
+  const knox = await runJob<KnoxResult>({ op: "knox", input: { x: pl.x, y: pl.y, t: pl.t, ds, dt, nsim, seed } }, onProgress);
+  return { value: { kind: "knox", knox }, note: used };
+}
+
+async function mantelAnswer({ p, onProgress, seed, nsim }: Job, { pl, used }: Dots): Promise<Answer> {
+  const mantel = await runJob<MantelResult>({ op: "mantel", input: { x: pl.x, y: pl.y, t: pl.t, nsim, seed, maxN: Math.max(10, Math.floor(p.maxN)) } }, onProgress);
+  return { value: { kind: "mantel", mantel }, note: `${used}${mantel.n < mantel.total ? `。${fmt(mantel.total)} 点から ${fmt(mantel.n)} 点を抜き出して計算` : ""}` };
+}
+
+/** 点の重み（列の値。数でなければ 0。列を選んでいなければ null）。 */
+function weightsOf({ p, layer }: Job, rows: number[]): Float64Array | null {
+  const wi = p.weight ? colIndex(layer, p.weight) : -1;
+  if (wi < 0) return null;
+  return Float64Array.from(rows, (r) => { const v = Number(layer.data.rows[r][wi]); return Number.isFinite(v) ? v : 0; });
+}
+
+/** ホットスポット・エマージング（格子と時間の箱）。答えは地図の層にもする。 */
+async function hotspotAnswer(job: Job, kind: "hotspot" | "emerging", { pl, used }: Dots): Promise<Answer> {
+  const { p, onProgress } = job;
+  const w = weightsOf(job, pl.rows);
+  const stepMs = p.step * (p.stepUnit === "hour" ? 3600000 : DAY);
+  if (!(stepMs > 0)) throw new Error("時間の幅は 0 より大きい値で入力");
+  let tmax = -Infinity;
+  for (const t of pl.t) tmax = Math.max(tmax, t);
+  // 最後の箱が最後の点の日（時間）の終わりで終わるように
+  const d = partsOf(tmax);
+  const end = p.stepUnit === "day" ? msAt(d.year, d.month, d.day + 1) : msAt(d.year, d.month, d.day, d.hour + 1);
+  const cell = p.cellKm * 1000;
+  const near = p.nearKm > 0 ? p.nearKm * 1000 : cell * 1.01;
+  const out = await runJob<{ cube: Cube; emerging: Emerging | null }>({ op: "hotspot", input: { x: pl.x, y: pl.y, t: pl.t, w, cell, shape: p.shape, step: stepMs, end, near, back: Math.max(0, Math.floor(p.back)) }, emerging: kind === "emerging" }, onProgress);
+  const layerId = hotspotLayer(p, out.cube, out.emerging, pl.o, stepMs);
+  const short = out.cube.T < 10 && kind === "emerging" ? "。時間の区切りが 10 未満のため、傾向の判定は弱い" : "";
+  return { value: { kind, cube: out.cube, emerging: out.emerging, layerId, stepMs }, note: `${used}・格子 ${fmt(out.cube.L)}・時間 ${fmt(out.cube.T)} 区切り${short}` };
+}
+
+/** 共起（場所）: 近くにある種類の組。 */
+async function colocAnswer({ p, layer, onProgress, seed, nsim }: Job, { pl, used }: Dots): Promise<Answer> {
   const ti = colIndex(layer, p.typeCol);
   if (ti < 0) throw new Error("種類の列を選択");
-  const names: string[] = [];
-  const code = new Map<string, number>();
-  const type = new Uint8Array(pl.rows.length).fill(255);
-  pl.rows.forEach((r, i) => {
-    const v = textOf(layer.data.rows[r][ti]);
-    if (!v) return;
-    let c = code.get(v);
-    if (c === undefined) {
-      if (names.length >= 254) return;
-      c = names.length;
-      code.set(v, c);
-      names.push(v);
-    }
-    type[i] = c;
-  });
-  const co = await runJob<CoResult>({ op: "coloc", input: { x: pl.x, y: pl.y, t: p.dtDays > 0 ? pl.t : null, type, names, d: p.dist, dt: p.dtDays > 0 ? p.dtDays * DAY : null, minPI: p.minPI, maxSize: Math.min(4, Math.max(2, Math.floor(p.maxSize))), nsim, seed } }, onProgress);
+  const codes = new Codes();
+  const { names } = codes;
+  // 255 = 種類なし（254 種類まで）
+  const type = Uint8Array.from(pl.rows, (r) => { const v = textOf(layer.data.rows[r][ti]); return (v ? codes.of(v, 254) : undefined) ?? 255; });
+  const near = p.dtDays > 0;
+  const co = await runJob<CoResult>({ op: "coloc", input: { x: pl.x, y: pl.y, t: near ? pl.t : null, type, names, d: p.dist, dt: near ? p.dtDays * DAY : null, minPI: p.minPI, maxSize: Math.min(4, Math.max(2, Math.floor(p.maxSize))), nsim, seed } }, onProgress);
   const lonlat = Array.from(pl.x, (x, i) => fromPlane(x, pl.y[i], pl.o));
   return { value: { kind: "coloc", co, names, layerName: layer.spec.name, sourceRows: pl.rows, lonlat }, note: `${used}・種類 ${fmt(names.length)}` };
+}
+
+/** 時刻が要る分析。 */
+const TIMED = new Set<AnParams["kind"]>(["knox", "mantel", "hotspot", "emerging"]);
+
+async function compute(p: AnParams, layer: ms.MapLayer, onProgress: (f: number) => void): Promise<Answer> {
+  const needTime = TIMED.has(p.kind) || (p.kind === "coloc" && p.dtDays > 0);
+  if (needTime && !layer.spec.time) throw new Error(`「${AN_LABEL[p.kind]}」には時刻が必要。レイヤーの設定で時刻の列を選択`);
+  const job: Job = { p, layer, onProgress, seed: Math.max(0, Math.floor(p.seed)) || 1, nsim: Math.max(0, Math.floor(p.nsim)) };
+  if (p.kind === "items") return itemsAnswer(job);
+  if (p.kind === "k") return kAnswer(job);
+  // ここからは 1 つの層の点
+  const dots = dotsOf(job, needTime);
+  if (p.kind === "knox") return knoxAnswer(job, dots);
+  if (p.kind === "mantel") return mantelAnswer(job, dots);
+  if (p.kind === "hotspot" || p.kind === "emerging") return hotspotAnswer(job, p.kind, dots);
+  return colocAnswer(job, dots);
 }
 
 /** ホットスポット（箱ごと）・エマージング（場所ごと）の答えを地図の層にする。 */

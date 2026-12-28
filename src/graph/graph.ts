@@ -306,176 +306,249 @@ export class BoxGrid {
     return false;
   }
 }
-/**
- * 図を描く。scene を渡すと、描いた点・線・名前を入れる（PowerPoint の図形にする）。
- */
-export function draw(target = ctx, w = W, h = H, dpr = DPR, forExport = false, scene: (Scene & { edgeColor: string }) | null = null): void {
-  const g = target;
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.fillStyle = C.surface;
-  g.fillRect(0, 0, w, h);
-  const V = S.view;
-  if (!V || !V.nodes.length) {
-    if (S.cfg && !forExport) {
-      g.fillStyle = C.muted;
-      g.font = "14px system-ui, sans-serif";
-      g.textAlign = "center";
-      g.fillText(S.mode === "all" ? "「取得」で期間内の記録と基礎情報を取得" : "上の検索で、起点にする地域・組織・建物・対象物・依頼などを選択", w / 2, h / 2);
-      g.textAlign = "left";
-    }
-    return;
+/** 点の色と、アイコン。 */
+interface KindLook { color: string; icon: IconSpec }
+type ExportScene = Scene & { edgeColor: string };
+/** 1 回分の描く先: 大きさ・見る位置・強調する点。 */
+interface Frame {
+  g: CanvasRenderingContext2D;
+  w: number;
+  h: number;
+  /** 見る位置の拡大率と、図の位置 → 描く先の位置。 */
+  k: number;
+  sx: (x: number) => number;
+  sy: (y: number) => number;
+  view: NonNullable<typeof S.view>;
+  /** 強調する点（なければ、すべて同じ濃さ）。 */
+  focus: Set<string> | null;
+  /** 指している点（控えの絵には入れない）。 */
+  hover: string | null;
+  kindOf: (kind: string) => KindLook;
+  scene: ExportScene | null;
+}
+/** 描く点: 点・位置・半径（どれも描く先の px）。 */
+interface Mark { v: ViewNode; x: number; y: number; r: number }
+
+/** 端からこれだけ外の点は描かない。 */
+const PAD = 40;
+const outside = (f: Frame, x: number, y: number) => x < -PAD || y < -PAD || x > f.w + PAD || y > f.h + PAD;
+
+function frameOf(g: CanvasRenderingContext2D, w: number, h: number, view: Frame["view"], scene: ExportScene | null): Frame {
+  const { x: cx, y: cy, k } = S.cam;
+  const looks = new Map<string, KindLook>();
+  const kindOf = (kind: string) => { let o = looks.get(kind); if (!o) looks.set(kind, (o = { color: colorOf(kind), icon: kindNow(kind) })); return o; };
+  return { g, w, h, k, sx: (x) => (x - cx) * k + w / 2, sy: (y) => (y - cy) * k + h / 2, view, focus: focusSet(), hover: baseMode ? null : S.hover, kindOf, scene };
+}
+
+/** 図がないときの案内。 */
+function drawEmpty(g: CanvasRenderingContext2D, w: number, h: number): void {
+  g.fillStyle = C.muted;
+  g.font = "14px system-ui, sans-serif";
+  g.textAlign = "center";
+  g.fillText(S.mode === "all" ? "「取得」で期間内の記録と基礎情報を取得" : "上の検索で、起点にする地域・組織・建物・対象物・依頼などを選択", w / 2, h / 2);
+  g.textAlign = "left";
+}
+
+/** 強調する線か（道の線・選んだ点の線）。 */
+function strongEdge(): (e: GraphEdge) => boolean {
+  if (!S.path) return (e) => e.a === S.sel || e.b === S.sel;
+  const keys = new Set<string>();
+  for (let i = 1; i < S.path.length; i++) { const e = viewEdge(S.path[i - 1], S.path[i]); if (e) keys.add(e.key); }
+  return (e) => keys.has(e.key);
+}
+
+/** 線をまとめて引く（太さと色は g に入れてある）。sceneColor: 書き出す図形の色。 */
+function strokeEdges({ g, sx, sy, scene }: Frame, list: GraphEdge[], sceneColor: string): void {
+  g.beginPath();
+  for (const e of list) {
+    const a = S.pos.get(e.a)!, b = S.pos.get(e.b)!;
+    g.moveTo(sx(a.x), sy(a.y)); g.lineTo(sx(b.x), sy(b.y));
+    if (scene) scene.edges.push({ x1: sx(a.x), y1: sy(a.y), x2: sx(b.x), y2: sy(b.y), width: g.lineWidth, color: sceneColor });
   }
-  const k = S.cam.k;
-  const sx = (x: number) => (x - S.cam.x) * k + w / 2, sy = (y: number) => (y - S.cam.y) * k + h / 2;
-  const focus = focusSet();
-  const pathEdges = new Set<string>();
-  if (S.path) for (let i = 1; i < S.path.length; i++) { const e = viewEdge(S.path[i - 1], S.path[i]); if (e) pathEdges.add(e.key); }
-  const inFocus = (e: GraphEdge) => focus && (S.path ? pathEdges.has(e.key) : (e.a === S.sel || e.b === S.sel));
-  // 線
+  g.stroke();
+}
+
+/** 線を描く（件数の多い線ほど太く。強調する線は上に）。強調した線を返す。 */
+function drawEdges(f: Frame): GraphEdge[] {
+  const { g, focus, scene } = f;
   const buckets: GraphEdge[][] = [[], [], []];
   const strong: GraphEdge[] = [];
-  for (const e of V.edges) {
-    const a = S.pos.get(e.a), b = S.pos.get(e.b);
-    if (!a || !b) continue;
-    if (inFocus(e)) { strong.push(e); continue; }
-    buckets[e.n >= 20 ? 2 : e.n >= 3 ? 1 : 0].push(e);
+  const isStrong = focus ? strongEdge() : () => false;
+  for (const e of f.view.edges) {
+    if (!S.pos.get(e.a) || !S.pos.get(e.b)) continue;
+    if (isStrong(e)) strong.push(e);
+    else buckets[e.n >= 20 ? 2 : e.n >= 3 ? 1 : 0].push(e);
   }
   g.globalAlpha = focus ? 0.35 : 1;
   g.strokeStyle = C.edge;
   buckets.forEach((list, i) => {
     if (!list.length) return;
     g.lineWidth = [1, 1.8, 2.8][i];
-    g.beginPath();
-    for (const e of list) {
-      const a = S.pos.get(e.a)!, b = S.pos.get(e.b)!;
-      g.moveTo(sx(a.x), sy(a.y)); g.lineTo(sx(b.x), sy(b.y));
-      if (scene) scene.edges.push({ x1: sx(a.x), y1: sy(a.y), x2: sx(b.x), y2: sy(b.y), width: g.lineWidth, color: scene.edgeColor });
-    }
-    g.stroke();
+    strokeEdges(f, list, scene?.edgeColor ?? "");
   });
   g.globalAlpha = 1;
   if (strong.length) {
     g.strokeStyle = S.path ? C.accent : C.strong;
     g.lineWidth = S.path ? 3 : 1.6;
-    g.beginPath();
-    for (const e of strong) {
-      const a = S.pos.get(e.a)!, b = S.pos.get(e.b)!;
-      g.moveTo(sx(a.x), sy(a.y)); g.lineTo(sx(b.x), sy(b.y));
-      if (scene) scene.edges.push({ x1: sx(a.x), y1: sy(a.y), x2: sx(b.x), y2: sy(b.y), width: g.lineWidth, color: g.strokeStyle as string });
-    }
-    g.stroke();
+    strokeEdges(f, strong, g.strokeStyle as string);
   }
-  // 点
-  const pad = 40;
-  const hov = baseMode ? null : S.hover;
-  // 小さく見える点（画面で半径 5.5 px 未満）は、色と形ごとにまとめて塗る（縁取りをしない。とても小さい点は四角）
-  const lod = !forExport && !scene;
-  const kc = new Map<string, { color: string; icon: IconSpec }>();
-  const kindOf = (kind: string) => { let o = kc.get(kind); if (!o) kc.set(kind, (o = { color: colorOf(kind), icon: kindNow(kind) })); return o; };
-  const dots = new Map<string, { color: string; shape: Shape | "dot"; dim: boolean; xy: number[] }>();
-  const full: [ViewNode, Placed, number, number, number][] = [];
-  for (const v of V.nodes) {
+  return strong;
+}
+
+/** 色と形ごとにまとめて塗る、小さく見える点。 */
+interface Dots { color: string; shape: Shape | "dot"; dim: boolean; xy: number[] }
+
+/** 1 つずつ描く点か（まとまり・種類の点・ID だけの点・選んだ点・指した点・起点・道の点）。 */
+const alone = (f: Frame, v: ViewNode) => Boolean(v.group || v.kindNode || v.stub) || v.id === S.sel || v.id === f.hover || S.starts.has(v.id) || Boolean(S.path?.includes(v.id));
+
+/** 点を、まとめて塗るもの（lod）と 1 つずつ描くものに分ける。 */
+function sortNodes(f: Frame, lod: boolean): { dots: Dots[]; marks: Mark[] } {
+  const dots = new Map<string, Dots>();
+  const marks: Mark[] = [];
+  const zoom = Math.min(1.6, Math.max(0.55, Math.sqrt(f.k)));
+  for (const v of f.view.nodes) {
     const p = S.pos.get(v.id)!;
-    const x = sx(p.x), y = sy(p.y), r = Math.max(2.5, p.r * Math.min(1.6, Math.max(0.55, Math.sqrt(k))));
-    if (x < -pad || y < -pad || x > w + pad || y > h + pad) continue;
+    const x = f.sx(p.x), y = f.sy(p.y), r = Math.max(2.5, p.r * zoom);
+    if (outside(f, x, y)) continue;
     p.sr = r;
-    if (lod && r < 5.5 && !v.group && !v.kindNode && !v.stub && v.id !== S.sel && v.id !== hov && !S.starts.has(v.id) && !(S.path && S.path.includes(v.id))) {
-      const o = kindOf(v.kind);
-      if (!o.icon.image && !(o.icon.glyph && r >= 5)) {
-        const dim = Boolean(focus && !focus.has(v.id));
-        const shape = r <= 3.2 ? "dot" : o.icon.shape || "circle";
-        const key = `${o.color}|${shape}|${dim}`;
+    // 小さく見える点（画面で半径 5.5 px 未満）は、色と形ごとにまとめて塗る（縁取りをしない。とても小さい点は四角）
+    if (lod && r < 5.5 && !alone(f, v)) {
+      const { color, icon } = f.kindOf(v.kind);
+      if (!icon.image && !(icon.glyph && r >= 5)) {
+        const dim = Boolean(f.focus && !f.focus.has(v.id));
+        const shape = r <= 3.2 ? "dot" : icon.shape || "circle";
+        const key = `${color}|${shape}|${dim}`;
         let list = dots.get(key);
-        if (!list) dots.set(key, (list = { color: o.color, shape, dim, xy: [] }));
+        if (!list) dots.set(key, (list = { color, shape, dim, xy: [] }));
         list.xy.push(x, y, r);
         continue;
       }
     }
-    full.push([v, p, x, y, r]);
+    marks.push({ v, x, y, r });
   }
-  for (const d of dots.values()) {
+  return { dots: [...dots.values()], marks };
+}
+
+function drawDots(g: CanvasRenderingContext2D, dots: Dots[]): void {
+  for (const d of dots) {
     g.globalAlpha = d.dim ? 0.22 : 1;
     g.fillStyle = d.color;
     g.beginPath();
     for (let i = 0; i < d.xy.length; i += 3) addShape(g, d.shape, d.xy[i], d.xy[i + 1], d.xy[i + 2]);
     g.fill();
   }
-  for (const [v, , x, y, r] of full) {
-    const dim = focus && !focus.has(v.id);
-    g.globalAlpha = dim ? 0.22 : 1;
-    const { color, icon } = lod ? kindOf(v.kind) : { color: colorOf(v.kind), icon: kindNow(v.kind) };
-    drawMark(g, icon, x, y, r, { fill: color, edge: C.surface, hollow: Boolean(v.stub), dash: v.missing ? [2, 2] : [] });
-    if (scene) scene.nodes.push({ x, y, r, icon, color, hollow: Boolean(v.stub) });
-    if (v.group || v.kindNode) { shapePath(g, ringShape(icon), x, y, ringR(icon, r) + 3); g.lineWidth = 1.2; g.strokeStyle = color; g.stroke(); }
-    if (v.id === S.sel || v.id === hov || (S.path && (v.id === S.path[0] || v.id === S.path[S.path.length - 1]))) {
-      shapePath(g, ringShape(icon), x, y, ringR(icon, r) + 4.5);
-      g.lineWidth = 2.2; g.strokeStyle = v.id === S.sel ? C.strong : C.muted; g.stroke();
-    }
-    if (S.starts.has(v.id)) { g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fillStyle = C.surface; g.fill(); }
+}
+
+/** 点を 1 つ描く（アイコン・まとまりの輪・選んだ点の輪・起点の印）。 */
+function drawNode(f: Frame, { v, x, y, r }: Mark): void {
+  const { g, focus, scene } = f;
+  const dim = focus && !focus.has(v.id);
+  g.globalAlpha = dim ? 0.22 : 1;
+  const { color, icon } = f.kindOf(v.kind);
+  drawMark(g, icon, x, y, r, { fill: color, edge: C.surface, hollow: Boolean(v.stub), dash: v.missing ? [2, 2] : [] });
+  if (scene) scene.nodes.push({ x, y, r, icon, color, hollow: Boolean(v.stub) });
+  if (v.group || v.kindNode) { shapePath(g, ringShape(icon), x, y, ringR(icon, r) + 3); g.lineWidth = 1.2; g.strokeStyle = color; g.stroke(); }
+  if (v.id === S.sel || v.id === f.hover || (S.path && (v.id === S.path[0] || v.id === S.path[S.path.length - 1]))) {
+    shapePath(g, ringShape(icon), x, y, ringR(icon, r) + 4.5);
+    g.lineWidth = 2.2; g.strokeStyle = v.id === S.sel ? C.strong : C.muted; g.stroke();
   }
-  g.globalAlpha = 1;
-  // 点の名前（重ならないものだけ）
+  if (S.starts.has(v.id)) { g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fillStyle = C.surface; g.fill(); }
+}
+
+/** 名前を出す順（大きいほど先。強調する点があるとき、ほかの点は null = 出さない）。 */
+function rankOf(f: Frame, v: ViewNode, p: Placed): number | null {
+  if (v.id === S.sel) return 1e6;
+  if (v.id === f.hover) return 9e5;
+  if (S.path?.includes(v.id)) return 8e5;
+  if (f.focus) return f.focus.has(v.id) ? 7e5 + p.r : null;
+  if (S.starts.has(v.id)) return 6e5;
+  return p.r * 10 + (v.group || v.kindNode ? 50 : 0) + (v.stub ? -20 : 0);
+}
+
+/** 縁取りのある文字（左下が x・y）。 */
+function strokeName(g: CanvasRenderingContext2D, text: string, x: number, y: number, color: string): void {
+  g.lineWidth = 3; g.strokeStyle = C.surface; g.strokeText(text, x, y);
+  g.fillStyle = color; g.fillText(text, x, y);
+}
+
+/** 点の名前（重ならないものだけ）。点と名前の置いてある所を返す。 */
+function drawNames(f: Frame): BoxGrid {
+  const { g, k, scene } = f;
   g.lineJoin = "round";
   g.font = "12px system-ui, sans-serif";
-  const cands: [number, ViewNode, number, number, number][] = [];
-  for (const v of V.nodes) {
-    const p = S.pos.get(v.id)!;
-    const x = sx(p.x), y = sy(p.y);
-    if (x < -pad || y < -pad || x > w + pad || y > h + pad) continue;
-    let pri;
-    if (v.id === S.sel) pri = 1e6;
-    else if (v.id === hov) pri = 9e5;
-    else if (S.path && S.path.includes(v.id)) pri = 8e5;
-    else if (focus && focus.has(v.id)) pri = 7e5 + p.r;
-    else if (focus) continue;
-    else if (S.starts.has(v.id)) pri = 6e5;
-    else pri = p.r * 10 + (v.group || v.kindNode ? 50 : 0) + (v.stub ? -20 : 0);
-    if (pri < 5e5 && !v.kindNode && k * p.r < 7 && k < 1.6) continue;
-    cands.push([pri, v, x, y, p.sr || p.r]);
-  }
-  cands.sort((a, b) => b[0] - a[0]);
+  const cands: (Mark & { rank: number })[] = [];
   // 名前は点にも、ほかの名前にも重ねない（右・左・下・上の順に空いている所。選んだ点のまわりは空かなくても右に出す）
   const boxes = new BoxGrid();
-  for (const v of V.nodes) {
+  for (const v of f.view.nodes) {
     const p = S.pos.get(v.id)!;
-    const x = sx(p.x), y = sy(p.y), r = (p.sr || p.r) + 1;
-    if (x >= -pad && y >= -pad && x <= w + pad && y <= h + pad) boxes.add([x - r, y - r, 2 * r, 2 * r]);
+    const x = f.sx(p.x), y = f.sy(p.y), r = p.sr || p.r, around = r + 1;
+    if (outside(f, x, y)) continue;
+    boxes.add([x - around, y - around, 2 * around, 2 * around]);
+    const rank = rankOf(f, v, p);
+    if (rank === null || (rank < 5e5 && !v.kindNode && k * p.r < 7 && k < 1.6)) continue;
+    cands.push({ rank, v, x, y, r });
   }
+  cands.sort((a, b) => b.rank - a.rank);
   let shown = 0;
-  for (const [pri, v, x, y, r] of cands) {
+  for (const { rank, v, x, y, r } of cands) {
     if (shown > 450) break;
-    let t = v.label || "";
-    if (t.length > 28) t = `${t.slice(0, 27)}…`;
+    const name = v.label || "";
+    const t = name.length > 28 ? `${name.slice(0, 27)}…` : name;
     const tw = g.measureText(t).width;
     const spots = [[x + r + 4, y - 8], [x - r - 4 - tw, y - 8], [x - tw / 2, y + r + 2], [x - tw / 2, y - r - 18]];
-    let spot = spots.find(([bx, by]) => !boxes.hits([bx, by, tw, 16]));
-    if (!spot) { if (pri < 7e5) continue; spot = spots[0]; }
+    const spot = spots.find(([bx, by]) => !boxes.hits([bx, by, tw, 16])) ?? (rank < 7e5 ? null : spots[0]);
+    if (!spot) continue;
     const [bx, by] = spot;
     boxes.add([bx, by, tw, 16]);
-    g.lineWidth = 3; g.strokeStyle = C.surface; g.strokeText(t, bx, by + 12);
-    g.fillStyle = v.stub ? C.muted : C.text; g.fillText(t, bx, by + 12);
+    strokeName(g, t, bx, by + 12, v.stub ? C.muted : C.text);
     if (scene) scene.texts.push({ text: t, x: bx, y: by, w: tw, size: 12, color: g.fillStyle as string });
     shown++;
   }
-  // 線の名前（点の名前・ほかの線の名前と重ならない位置に。置けなければ出さない＝右の欄に出る）
+  return boxes;
+}
+
+/** 線の名前（点の名前・ほかの線の名前と重ならない位置に。置けなければ出さない＝右の欄に出る）。 */
+function drawEdgeNames(f: Frame, edges: GraphEdge[], boxes: BoxGrid): void {
+  const { g, w, h, sx, sy, scene } = f;
   g.font = "11px system-ui, sans-serif";
-  const edgeLabels = strong.length ? strong : (S.opts.edgeLabels && k >= 0.8 ? V.edges.slice(0, 400) : []);
-  for (const e of edgeLabels) {
+  for (const e of edges) {
     const a = S.pos.get(e.a)!, b = S.pos.get(e.b)!;
     const t = edgeText(e);
     const tw = g.measureText(t).width;
-    for (const f of [0.5, 0.36, 0.64, 0.24, 0.76]) {
-      const x = sx(a.x) + (sx(b.x) - sx(a.x)) * f - tw / 2, y = sy(a.y) + (sy(b.y) - sy(a.y)) * f;
+    for (const at of [0.5, 0.36, 0.64, 0.24, 0.76]) {
+      const x = sx(a.x) + (sx(b.x) - sx(a.x)) * at - tw / 2, y = sy(a.y) + (sy(b.y) - sy(a.y)) * at;
       const box: Box = [x - 2, y - 7, tw + 4, 14];
       if (x < 0 || y < 8 || x + tw > w || y > h - 4) continue;
       if (boxes.hits(box)) continue;
       boxes.add(box);
-      g.lineWidth = 3; g.strokeStyle = C.surface; g.strokeText(t, x, y + 4);
-      g.fillStyle = C.muted; g.fillText(t, x, y + 4);
+      strokeName(g, t, x, y + 4, C.muted);
       if (scene) scene.texts.push({ text: t, x, y: y - 6, w: tw, size: 11, color: C.muted });
       break;
     }
   }
+}
+
+/**
+ * 図を描く。scene を渡すと、描いた点・線・名前を入れる（PowerPoint の図形にする）。
+ */
+export function draw(target = ctx, w = W, h = H, dpr = DPR, forExport = false, scene: ExportScene | null = null): void {
+  const g = target;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = C.surface;
+  g.fillRect(0, 0, w, h);
+  const V = S.view;
+  if (!V || !V.nodes.length) {
+    if (S.cfg && !forExport) drawEmpty(g, w, h);
+    return;
+  }
+  const f = frameOf(g, w, h, V, scene);
+  const strong = drawEdges(f);
+  const { dots, marks } = sortNodes(f, !forExport && !scene);
+  drawDots(g, dots);
+  for (const m of marks) drawNode(f, m);
+  g.globalAlpha = 1;
+  const boxes = drawNames(f);
+  drawEdgeNames(f, strong.length ? strong : (S.opts.edgeLabels && f.k >= 0.8 ? V.edges.slice(0, 400) : []), boxes);
   if (forExport) drawKey(g, w, h);
 }
 /** PNG に入れる凡例。 */

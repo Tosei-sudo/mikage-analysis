@@ -147,16 +147,103 @@ export interface SimulateOptions {
   now?: number;
 }
 
+/** システム → その衛星。 */
+function membersOf(systems: readonly ExportSystem[], sats: readonly SatelliteSpec[]): Map<string, SatelliteSpec[]> {
+  const members = new Map<string, SatelliteSpec[]>(systems.map((s) => [s.system, []]));
+  for (const sat of sats) {
+    const own = systemOfSatellite(sat, systems);
+    if (own !== null) members.get(own.system)!.push(sat);
+  }
+  return members;
+}
+
+const emptyDay = (day: Day, cands: Candidate[]): DayResult => ({
+  day, candidates: cands.filter((c) => !c.extra && c.main === null).length, taken: 0, over: 0, spilled: 0, cloud: 0, noSystem: 0,
+  noPass: 0, merged: 0, raised: 0, carried: 0, lost: 0, short: 0, quota: 0, useTime: 0, outage: 0, partial: 0, expired: [],
+  used: new Map(), cands,
+});
+
+/** 見送った理由 → 数えるもの。 */
+const HELD_COUNT = new Map<string, Count>([
+  [QUOTA, "quota"], [TEAM_QUOTA, "quota"], [USE_PASS, "useTime"], [USE_DAY, "useTime"], [OVER, "over"], [BUSY, "over"], [NO_SYSTEM, "noSystem"],
+  [NO_PASS, "noPass"], [GAP, "noPass"], [OFF_CLOCK, "noPass"],
+]);
+/** 見送った候補を数えるもの（数えない理由は null）。 */
+function heldCount(c: Candidate): Count | null {
+  const known = HELD_COUNT.get(c.reason);
+  if (known) return known;
+  if (OUTAGE_REASONS.some((r) => c.reason.startsWith(r))) return "outage";
+  return (c.held && c.reason === c.held) || c.reason === CLOUDY ? "cloud" : null;
+}
+
+/** 採用した候補を数える。first: はじめに使えるシステム（ほかへ回ったら spilled）。 */
+function countTaken(result: DayResult, c: Candidate, first: string | null): void {
+  const name = c.system!.system;
+  const [n, scenes] = result.used.get(name) ?? [0, 0];
+  result.taken += c.main !== null ? 0 : 1;
+  result.used.set(name, [n + (c.member ? 0 : 1), scenes + c.scenes]);
+  if (c.member) result.merged += 1;
+  if (first !== null && first !== name) result.spilled += 1;
+}
+
+/** 決めた回数を出した依頼: 出した = 撮れた。繰り上げを戻し、期間内1回は完了（範囲の一部だけなら、残りを続ける）。 */
+function captured(result: DayResult, req: ImagingRequest, same: readonly Candidate[], covered: Map<string, Covered>): void {
+  req.boost = 0;
+  if (req.achieve !== "期間内1回") return;
+  const share = same.find((c) => c.result === TAKEN && c.main === null && c.coverage !== null)?.coverage ?? null;
+  if (!subtracts(req) || share === null || share >= GOAL) {
+    req.status = "完了";
+    return;
+  }
+  // 範囲の一部だけ: 出した分は撮れたものとし、残りは続ける
+  if (!covered.has(req.id)) covered.set(req.id, newCovered());
+  for (const c of same) if (c.result === TAKEN) for (const s of c.shots) covered.get(req.id)!.taken.push([s.ring()]);
+  result.partial += 1;
+}
+
+/** 依頼 1 つの、その日の候補 same の結果から、翌日への持ち越し・期限切れ・欠測を決める。 */
+function closeDay(result: DayResult, same: readonly Candidate[], covered: Map<string, Covered>): void {
+  const req = same[0].request;
+  if (same[0].boostOffer !== null) req.boost = same[0].boostOffer;
+  const got = new Set(same.filter((c) => c.result === TAKEN).map((c) => c.occurrence)).size;
+  const [times] = timesOf(req);
+  if (got >= times) {
+    captured(result, req, same, covered);
+    return;
+  }
+  if (got) result.short += 1;
+  if (req.achieve !== "期間内1回") result.lost += 1;
+  else if (daysLeft(req, result.day) <= 0) {
+    const first = same.find((c) => c.result !== TAKEN && !c.extra) ?? same[0];
+    result.expired.push({ request: req, day: result.day, reason: first.reason || `回数不足（${got}/${times} 回）` });
+  } else result.carried += 1;
+}
+
+/** その日の候補を数え、依頼ごとに翌日へ渡すものを決める。 */
+function dayResult(day: Day, cands: Candidate[], covered: Map<string, Covered>, firstOf: (req: ImagingRequest) => string | null): DayResult {
+  const result = emptyDay(day, cands);
+  const byRequest = new Map<string, Candidate[]>();
+  for (const c of cands) {
+    const same = byRequest.get(c.request.id);
+    if (same) same.push(c);
+    else byRequest.set(c.request.id, [c]);
+    if (c.boostOffer !== null) result.raised += 1;
+    if (c.result === TAKEN) countTaken(result, c, firstOf(c.request));
+    else if (!c.extra) {
+      const name = heldCount(c);
+      if (name) result[name] += 1;
+    }
+  }
+  for (const same of byRequest.values()) closeDay(result, same, covered);
+  return result;
+}
+
 /** start から days 日、requests の写しでその日の仕事を回す。 */
 export function simulate(requests: readonly ImagingRequest[], start: Day, days: number, systems0: readonly ExportSystem[],
   sats0: readonly SatelliteSpec[], o: SimulateOptions = {}): Simulation {
   const ledger = requests.map(copyRequest);
   const systems = [...systems0];
-  const members = new Map<string, SatelliteSpec[]>(systems.map((s) => [s.system, []]));
-  for (const sat of sats0) {
-    const own = systemOfSatellite(sat, systems);
-    if (own !== null) members.get(own.system)!.push(sat);
-  }
+  const members = membersOf(systems, sats0);
   const missed = missedIds(o.history ?? []);
   const out = new Simulation(start, systems);
   const runDays = horizonDays(start, days);
@@ -167,75 +254,18 @@ export function simulate(requests: readonly ImagingRequest[], start: Day, days: 
   let before: OtherUse[] = [];
   const passes = o.passes ?? null;
   const clock = passes !== null && passes.now !== null ? passes.now : o.now ?? Date.now();
-  for (let i = 0; i < runDays.length; i++) {
+  for (const [i, day] of runDays.entries()) {
     if (o.cancelled && o.cancelled()) break;
-    const day = runDays[i];
     const sats = onDay([...sats0], day, clock);
     const dayClouds = o.clouds ? o.clouds(day) : noClouds();
     const left = o.chances ? o.chances(ledger, day, dayClouds) : null;
-    let cands = gather(ledger, day, sats, dayClouds, i === 0 ? missed : new Set(), covered, left);
+    const gathered = gather(ledger, day, sats, dayClouds, i === 0 ? missed : new Set(), covered, left);
     const book = o.quotas && o.quotas.quotas.length ? o.quotas.book(day, replanned, handed) : null;
     const uses = new UseBook(before);
-    cands = allocate(cands, systems, sats, { passes, day, quotas: book, uses, now: clock });
+    const cands = allocate(gathered, systems, sats, { passes, day, quotas: book, uses, now: clock });
     before = uses.own();
     if (book !== null) book.handOut(handed);
-    const result: DayResult = {
-      day, candidates: cands.filter((c) => !c.extra && c.main === null).length, taken: 0, over: 0, spilled: 0, cloud: 0, noSystem: 0,
-      noPass: 0, merged: 0, raised: 0, carried: 0, lost: 0, short: 0, quota: 0, useTime: 0, outage: 0, partial: 0, expired: [],
-      used: new Map(), cands,
-    };
-    const times = new Map<string, Candidate[]>();
-    for (const c of cands) {
-      if (!times.has(c.request.id)) times.set(c.request.id, []);
-      times.get(c.request.id)!.push(c);
-      const req = c.request;
-      if (c.boostOffer !== null) result.raised += 1;
-      if (c.result === TAKEN) {
-        result.taken += c.main !== null ? 0 : 1;
-        const name = c.system!.system;
-        const [n, scenes] = result.used.get(name) ?? [0, 0];
-        result.used.set(name, [n + (c.member ? 0 : 1), scenes + c.scenes]);
-        if (c.member) result.merged += 1;
-        const first = firstSystem(req, systems, members);
-        if (first !== null && first !== name) result.spilled += 1;
-        continue;
-      }
-      if (c.extra) continue;
-      if (c.reason === QUOTA || c.reason === TEAM_QUOTA) result.quota += 1;
-      else if (c.reason === USE_PASS || c.reason === USE_DAY) result.useTime += 1;
-      else if (c.reason === OVER || c.reason === BUSY) result.over += 1;
-      else if (c.reason === NO_SYSTEM) result.noSystem += 1;
-      else if (c.reason === NO_PASS || c.reason === GAP || c.reason === OFF_CLOCK) result.noPass += 1;
-      else if (OUTAGE_REASONS.some((r) => c.reason.startsWith(r))) result.outage += 1;
-      else if ((c.held && c.reason === c.held) || c.reason === CLOUDY) result.cloud += 1;
-    }
-    for (const same of times.values()) {
-      const req = same[0].request;
-      if (same[0].boostOffer !== null) req.boost = same[0].boostOffer;
-      const got = new Set(same.filter((c) => c.result === TAKEN).map((c) => c.occurrence)).size;
-      if (got >= timesOf(req)[0]) {
-        // 出した = 撮れた: 繰り上げを戻し、期間内1回は完了
-        req.boost = 0;
-        const share = same.find((c) => c.result === TAKEN && c.main === null && c.coverage !== null)?.coverage ?? null;
-        if (req.achieve === "期間内1回" && subtracts(req) && share !== null && share < GOAL) {
-          // 範囲の一部だけ: 出した分は撮れたものとし、残りは続ける
-          if (!covered.has(req.id)) covered.set(req.id, newCovered());
-          for (const c of same) if (c.result === TAKEN) for (const s of c.shots) covered.get(req.id)!.taken.push([s.ring()]);
-          result.partial += 1;
-          continue;
-        }
-        if (req.achieve === "期間内1回") req.status = "完了";
-        continue;
-      }
-      if (got) result.short += 1;
-      if (req.achieve === "期間内1回") {
-        if (daysLeft(req, day) <= 0) {
-          const first = same.find((c) => c.result !== TAKEN && !c.extra) ?? same[0];
-          result.expired.push({ request: req, day, reason: first.reason || `回数不足（${got}/${timesOf(req)[0]} 回）` });
-        } else result.carried += 1;
-      } else result.lost += 1;
-    }
-    out.days.push(result);
+    out.days.push(dayResult(day, cands, covered, (req) => firstSystem(req, systems, members)));
   }
   return out;
 }

@@ -743,58 +743,57 @@ function settled(tree: Node, answer: (id: number) => unknown[] | null): Node {
   })!;
 }
 
-/**
- * 表（PC の表は reader、Esri の表は readEsri で読む）を SQL のために読む計画: レイヤーの情報、読む列、送る条件と順。
- * SQL の誤りはここで AnalysisError（何も読む前）。
- */
-export async function prepareReads(client: Client, prepared: [Table, LocalReader | null][], sql: string, opt: PrepareOptions = {}): Promise<Reading> {
-  const values = opt.values ?? {};
-  const conditions = opt.conditions ?? {};
-  const minutes = opt.cacheMinutes ?? 0;
+/** SQL が読む列（空の表で SQLite に聞く。レイヤーの情報を読めない表があれば null）。 */
+interface Asked {
+  schemas: Map<string, Column[]>;
+  /** SQL に出る列。 */
+  used: Map<string, Set<string>> | null;
+  /** 値を使う列。 */
+  seen: Map<string, Set<string>> | null;
+}
+
+/** 表 1 つの読み込み（まだ何も聞いていない）。 */
+const blankRead = (table: Table, reader: LocalReader | null, over: Limit | null): TableRead => ({
+  table, reader, uses: [], info: null, problem: "", fields: new Map(), columns: [], wanted: null, blank: new Set(), pushed: [], kept: [], whole: "", count: null, legs: [oneLeg([])], refused: false,
+  over: Boolean(over && !reader && tableOver(over, table)),
+});
+
+/** 表の列（Esri の表はレイヤーの情報から）。 */
+async function readLayer(client: Client, r: TableRead, shape: boolean): Promise<void> {
+  if (!isEsri(r)) {
+    r.columns = [...(r.reader!.columns.length ? r.reader!.columns : r.table.columns)];
+    return;
+  }
   try {
-    under(opt.over ?? null, () => checkAoi(sql, values));
+    // 聞き直す（直近 1 分のものは使う）: データが最後に変わった時刻で、覚えた答えを使えるか決まる。
+    r.info = await client.layer(r.table.url, true);
   } catch (e) {
-    throw new AnalysisError((e as Error).message);
+    r.problem = (e as Error).message; // 前と同じに読む（readEsri が理由を言う）
+    return;
   }
-  const reads: TableRead[] = prepared.map(([table, reader]) => ({
-    table, reader, uses: [], info: null, problem: "", fields: new Map(), columns: [], wanted: null, blank: new Set(), pushed: [], kept: [], whole: "", count: null, legs: [oneLeg([])], refused: false,
-    over: Boolean(opt.over && !reader && tableOver(opt.over, table)),
-  }));
-  await Promise.all(reads.map(async (r) => {
-    if (!isEsri(r)) {
-      r.columns = [...(r.reader!.columns.length ? r.reader!.columns : r.table.columns)];
-      return;
-    }
-    try {
-      // 聞き直す（直近 1 分のものは使う）: データが最後に変わった時刻で、覚えた答えを使えるか決まる。
-      r.info = await client.layer(r.table.url, true);
-    } catch (e) {
-      r.problem = (e as Error).message; // 前と同じに読む（readEsri が理由を言う）
-      return;
-    }
-    r.fields = fieldsOf(r.info.fields, rowSays(r.table)?.columns.keys(), await client.shown?.(r.table.url, r.info.fields.map((f) => f.name)));
-    r.columns = esriColumns(r.table, r.info.fields);
-    if (r.info.geometryType && opt.shape && !r.columns.some((c) => c.name.toUpperCase() === SHAPE)) {
-      r.columns.push(shapeColumn());
-      r.fields.set(fold(SHAPE), [SHAPE, GEOMETRY]); // 形状の属性の名前はレイヤーごとに違う
-    }
-  }));
-  let used: Map<string, Set<string>> | null = null;
-  let seen: Map<string, Set<string>> | null = null;
+  r.fields = fieldsOf(r.info.fields, rowSays(r.table)?.columns.keys(), await client.shown?.(r.table.url, r.info.fields.map((f) => f.name)));
+  r.columns = esriColumns(r.table, r.info.fields);
+  if (r.info.geometryType && shape && !r.columns.some((c) => c.name.toUpperCase() === SHAPE)) {
+    r.columns.push(shapeColumn());
+    r.fields.set(fold(SHAPE), [SHAPE, GEOMETRY]); // 形状の属性の名前はレイヤーごとに違う
+  }
+}
+
+function askColumns(sql: string, reads: TableRead[], values: Record<string, unknown>): Asked {
   const schemas = new Map(reads.map((r) => [r.table.name, r.columns]));
-  if (reads.every((r) => r.columns.length && !r.problem)) {
-    used = usedColumns(sql, schemas, values);
-    seen = readColumns(sql, schemas);
-  }
-  const known = new Map(reads.map((r) => [fold(r.table.name), [r.table.name, r.columns.length ? new Map(r.columns.map((c) => [fold(c.name), c.type])) : null] as [string, Map<string, string> | null]]));
-  const plan = planOf(sql, values, known, opt.clock ?? true);
+  if (!reads.every((r) => r.columns.length && !r.problem)) return { schemas, used: null, seen: null };
+  return { schemas, used: usedColumns(sql, schemas, values), seen: readColumns(sql, schemas) };
+}
+
+/** 結合キーの列の名前を、表のとおりに（SQL には大文字・小文字を問わずに書ける）。 */
+function nameKeys(plan: Plan, reads: TableRead[]): void {
   const byName = new Map(reads.map((r) => [r.table.name, r]));
-  // 列の名前は表のとおりに（SQL には大文字・小文字を問わずに書ける）
-  for (const k of plan?.keys ?? []) {
-    const named = (use: string, column: string) => byName.get(plan!.tables.get(use)!)?.columns.find((c) => fold(c.name) === fold(column))?.name ?? column;
-    [k.sourceColumn, k.targetColumn] = [named(k.source, k.sourceColumn), named(k.target, k.targetColumn)];
-  }
-  // 先に答えを求める副問い合わせ: それだけで計算できる（外の列を使わない）ものだけ。読む列も聞いておく
+  const named = (use: string, column: string) => byName.get(plan.tables.get(use)!)?.columns.find((c) => fold(c.name) === fold(column))?.name ?? column;
+  for (const k of plan.keys) [k.sourceColumn, k.targetColumn] = [named(k.source, k.sourceColumn), named(k.target, k.targetColumn)];
+}
+
+/** 先に答えを求める副問い合わせ: それだけで計算できる（外の列を使わない）ものの番号と、読む列（表ごと）。 */
+function askable(plan: Plan | null, { seen, schemas }: Asked): { usable: Set<number>; early: Map<string, Set<string>> } {
   const usable = new Set<number>();
   const early = new Map<string, Set<string>>();
   plan?.asks.forEach((ask, i) => {
@@ -804,6 +803,101 @@ export async function prepareReads(client: Client, prepared: [Table, LocalReader
     for (const [name, columns] of got) for (const c of columns) early.set(name, (early.get(name) ?? new Set()).add(c));
   });
   if (plan) for (const k of plan.keys) if (k.ask !== undefined && !usable.has(k.ask)) delete k.ask;
+  return { usable, early };
+}
+
+/** 表 r から読む列（wanted）と、読まずに NULL で入れる列（blank）。rowid を読むかを返す。written: SQL に書いてある rowid の仲間。 */
+function wantColumns(r: TableRead, plan: Plan | null, { used, seen }: Asked, early: Map<string, Set<string>>, written: string[]): boolean {
+  const name = fold(r.table.name);
+  const names = new Set(r.columns.map((c) => fold(c.name)));
+  const mine = used?.get(name);
+  r.wanted = used ? (mine ?? new Set()) : null;
+  if (seen) {
+    const wanted = new Set(seen.get(name) ?? []);
+    // 結合キーの値は、この表の行から取る
+    for (const k of plan?.keys ?? []) if (plan!.tables.get(k.source) === r.table.name) wanted.add(fold(k.sourceColumn));
+    for (const c of early.get(name) ?? []) wanted.add(c);
+    r.blank = new Set([...(mine ?? names)].filter((c) => names.has(c) && !wanted.has(c)));
+    r.wanted = wanted;
+  }
+  // SQL に書いてあるときだけ（括弧の結合に別名を付けると、書かなくても SQLite は rowid を読むと言う）
+  return written.some((w) => !names.has(w)) && (!used || [...(mine ?? [])].some((w) => ROWID.has(w) && !names.has(w)));
+}
+
+/** SQL に出なくても読む列（1 件ごとの機密区分。表示の上限があれば、除くのに要る）を足す。 */
+function wantAlso(r: TableRead, opt: PrepareOptions): void {
+  const names = new Set(r.columns.map((c) => fold(c.name)));
+  const also = [...(opt.also?.(r.table) ?? []), ...(opt.over ? rowLevelColumns(r.table) : [])].map(fold).filter((c) => names.has(c));
+  if (!also.length || !r.wanted) return;
+  r.wanted = new Set([...r.wanted, ...also]);
+  for (const c of also) r.blank.delete(c);
+}
+
+type Count = (clauses: string[]) => Promise<number | null>;
+
+/** 使い方が 2 つ以上ある表の件数。使い方ごとに分けて読むなら true（1 回で読むなら、使い方を 1 つにまとめる）。 */
+async function countLegs(r: TableRead, plan: Plan, count: Count): Promise<boolean> {
+  // 分けても要求が減らないほど小さな表・サーバーが条件を受け付けない表は、1 回で
+  const all = either(r.legs.map((x) => x.pushed));
+  r.count = await count([...r.pushed, ...all]);
+  // 位置の結合キーは、使い方ごとに分けて読むほうがよく絞れる（形の相手としても: 混ざると、囲む範囲が広がる）
+  const around = plan.keys.some((k) => isNear(k) && r.uses.includes(k.source) && !r.uses.includes(k.target));
+  const split = r.count !== null && (Math.ceil(r.count / pageOf(r)) > r.legs.length || (r.count > 1 && around) || (r.count > NEAR_ROWS && r.legs.some((x) => x.keys.some(isNear))));
+  if (split) await Promise.all(r.legs.map(async (x) => { x.count = await count([...r.pushed, ...x.pushed]); }));
+  if (r.legs.every((x) => x.count !== null)) return true;
+  r.legs = [oneLeg(r.uses)];
+  r.pushed.push(...all);
+  if (!r.pushed.length) r.whole = WHY_SMALL;
+  return false;
+}
+
+/** 送る条件での件数を聞いて、読み込みの分け方を決める。 */
+async function countRead(r: TableRead, plan: Plan | null, count: Count): Promise<void> {
+  if (r.legs.length > 1) {
+    if (await countLegs(r, plan!, count)) return;
+  } else r.count = await count(r.pushed);
+  if (r.count === null && r.pushed.length) {
+    r.count = await count([]);
+    if (r.count !== null) {
+      // サーバーが条件を受け付けない: 前と同じに読む。
+      r.kept.push(...r.pushed.map((p) => [p, WHY_REFUSED] as [string, string]));
+      r.pushed = [];
+      r.refused = true;
+    }
+  }
+  r.legs[0].count = r.count;
+}
+
+/** 読む順の見込み（PC の表が先。結合キーがあれば、Esri の表は読む順に。キーの値の数は、読むまで分からない）。 */
+function inTurn(reads: TableRead[], plan: Plan | null, keyed: boolean): TableRead[] {
+  const order = new Map<TableRead, number>();
+  const left = keyed ? reads.filter(isEsri).flatMap((r) => r.legs.map((leg) => ({ r, leg }))) : [];
+  while (left.length) {
+    const [step] = left.splice(left.indexOf(nextOf(left, plan, (x) => x.leg.count)), 1);
+    if (!order.has(step.r)) order.set(step.r, order.size);
+  }
+  return [...reads.filter((r) => !isEsri(r)), ...reads.filter(isEsri).sort((x, y) => (order.get(x) ?? 0) - (order.get(y) ?? 0))];
+}
+
+/**
+ * 表（PC の表は reader、Esri の表は readEsri で読む）を SQL のために読む計画: レイヤーの情報、読む列、送る条件と順。
+ * SQL の誤りはここで AnalysisError（何も読む前）。
+ */
+export async function prepareReads(client: Client, prepared: [Table, LocalReader | null][], sql: string, opt: PrepareOptions = {}): Promise<Reading> {
+  const values = opt.values ?? {};
+  const over = opt.over ?? null;
+  try {
+    under(over, () => checkAoi(sql, values));
+  } catch (e) {
+    throw new AnalysisError((e as Error).message);
+  }
+  const reads = prepared.map(([table, reader]) => blankRead(table, reader, over));
+  await Promise.all(reads.map((r) => readLayer(client, r, Boolean(opt.shape))));
+  const asked = askColumns(sql, reads, values);
+  const known = new Map(reads.map((r) => [fold(r.table.name), [r.table.name, r.columns.length ? new Map(r.columns.map((c) => [fold(c.name), c.type])) : null] as [string, Map<string, string> | null]]));
+  const plan = planOf(sql, values, known, opt.clock ?? true);
+  if (plan) nameKeys(plan, reads);
+  const { usable, early } = askable(plan, asked);
   const written = (tokens(sql) ?? []).filter(([k]) => k === "word" || k === "qid").map((t) => fold(tokName(...t))).filter((w) => ROWID.has(w));
   for (const r of reads) {
     if (plan) {
@@ -812,76 +906,23 @@ export async function prepareReads(client: Client, prepared: [Table, LocalReader
       r.kept = r.uses.flatMap((a) => plan.kept.get(a) ?? []);
     }
     if (!isEsri(r) || !r.info) continue;
-    const name = fold(r.table.name);
-    const names = new Set(r.columns.map((c) => fold(c.name)));
-    const mine = used?.get(name);
-    // SQL に書いてあるときだけ（括弧の結合に別名を付けると、書かなくても SQLite は rowid を読むと言う）
-    const rowid = written.some((w) => !names.has(w)) && (!used || [...(mine ?? [])].some((w) => ROWID.has(w) && !names.has(w)));
-    r.wanted = used ? (mine ?? new Set()) : null;
-    if (seen) {
-      const wanted = new Set(seen.get(name) ?? []);
-      // 結合キーの値は、この表の行から取る
-      for (const k of plan?.keys ?? []) if (plan!.tables.get(k.source) === r.table.name) wanted.add(fold(k.sourceColumn));
-      for (const c of early.get(name) ?? []) wanted.add(c);
-      r.blank = new Set([...(mine ?? names)].filter((c) => names.has(c) && !wanted.has(c)));
-      r.wanted = wanted;
-    }
+    const rowid = wantColumns(r, plan, asked, early, written);
     if (plan) push(plan, r, rowid, values, usable);
-    // SQL に出なくても読む列（1 件ごとの機密区分。表示の上限があれば、除くのに要る）
-    const also = [...(opt.also?.(r.table) ?? []), ...(opt.over ? rowLevelColumns(r.table) : [])].map(fold).filter((c) => names.has(c));
-    if (also.length && r.wanted) {
-      r.wanted = new Set([...r.wanted, ...also]);
-      for (const c of also) r.blank.delete(c);
-    }
+    wantAlso(r, opt);
   }
   opt.narrow?.(plan, reads);
   for (const r of reads) if (r.over) [r.legs, r.count] = [[], 0];
   const esri = reads.filter((r) => isEsri(r) && r.info && !r.over);
-  const linked = (x: Leg) => x.keys.length > 0 || x.late.length > 0;
-  const keyed = esri.some((r) => r.legs.some(linked));
+  const keyed = esri.some((r) => r.legs.some((x) => x.keys.length > 0 || x.late.length > 0));
   if (keyed || opt.countAll) {
     await Promise.all(esri.map(async (r) => {
-      const b = base(r.table, conditions[r.table.name] ?? "");
+      const b = base(r.table, opt.conditions?.[r.table.name] ?? "");
       if (!b) return;
       const stamp = cache.stampOf(r.info!.raw);
-      const count = (clauses: string[]) => countOf(client, r.table, [...b!, ...clauses.map((p) => `(${p})`)], stamp, minutes, r.info!.points);
-      if (r.legs.length > 1) {
-        // 分けても要求が減らないほど小さな表・サーバーが条件を受け付けない表は、1 回で
-        const all = either(r.legs.map((x) => x.pushed));
-        r.count = await count([...r.pushed, ...all]);
-        // 位置の結合キーは、使い方ごとに分けて読むほうがよく絞れる（形の相手としても: 混ざると、囲む範囲が広がる）
-        const around = plan!.keys.some((k) => isNear(k) && r.uses.includes(k.source) && !r.uses.includes(k.target));
-        const split = r.count !== null && (Math.ceil(r.count / pageOf(r)) > r.legs.length || (r.count > 1 && around) || (r.count > NEAR_ROWS && r.legs.some((x) => x.keys.some(isNear))));
-        if (split) await Promise.all(r.legs.map(async (x) => { x.count = await count([...r.pushed, ...x.pushed]); }));
-        if (r.legs.some((x) => x.count === null)) {
-          r.legs = [oneLeg(r.uses)];
-          r.pushed.push(...all);
-          if (!r.pushed.length) r.whole = WHY_SMALL;
-        } else return;
-      } else r.count = await count(r.pushed);
-      if (r.count === null && r.pushed.length) {
-        r.count = await count([]);
-        if (r.count !== null) {
-          // サーバーが条件を受け付けない: 前と同じに読む。
-          r.kept.push(...r.pushed.map((p) => [p, WHY_REFUSED] as [string, string]));
-          r.pushed = [];
-          r.refused = true;
-        }
-      }
-      r.legs[0].count = r.count;
+      await countRead(r, plan, (clauses) => countOf(client, r.table, [...b, ...clauses.map((p) => `(${p})`)], stamp, opt.cacheMinutes ?? 0, r.info!.points));
     }));
   }
-  const order = new Map<TableRead, number>();
-  if (keyed) {
-    // 読む順の見込み（キーの値の数は、読むまで分からない）
-    const left = reads.filter(isEsri).flatMap((r) => r.legs.map((leg) => ({ r, leg })));
-    while (left.length) {
-      const [step] = left.splice(left.indexOf(nextOf(left, plan, (x) => x.leg.count)), 1);
-      if (!order.has(step.r)) order.set(step.r, order.size);
-    }
-  }
-  const tables = [...reads.filter((r) => !isEsri(r)), ...reads.filter(isEsri).sort((x, y) => (order.get(x) ?? 0) - (order.get(y) ?? 0))];
-  return { sql, values, plan, tables, shape: Boolean(opt.shape), compiled: used !== null };
+  return { sql, values, plan, tables: inTurn(reads, plan, keyed), shape: Boolean(opt.shape), compiled: asked.used !== null };
 }
 
 /** 位置の結合キーか。 */

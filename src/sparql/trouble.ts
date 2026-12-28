@@ -97,54 +97,92 @@ function missingEnd(toks: Token[]): Trouble | null {
   return null;
 }
 
+const upper = (t: Token | undefined) => (t?.k === "word" ? t.v.toUpperCase() : "");
+const isPunct = (t: Token | undefined, p: string) => t?.k === "punct" && t.v === p;
+
+/** 語を順に見ていく間の様子。 */
+interface Scan {
+  toks: Token[];
+  /** 宣言した接頭辞。 */
+  declared: Set<string>;
+  /** { } ごとの、出てきた変数（BIND の AS は、同じ { } で使った名前にできない）。 */
+  seen: Set<string>[];
+  /** 開いている括弧の数と、SELECT の列を読んでいる間の、その始まりの数（SELECT の外は -1）。 */
+  depth: number;
+  list: number;
+}
+
+/** 記号: 引用符の閉じ忘れ・-- のコメント。括弧の数と { } の中の変数も数える。 */
+function signTrouble(s: Scan, t: Token, next: Token | undefined): Trouble | null {
+  if (t.v === '"' || t.v === "'") return say(t, "引用符の閉じ忘れ");
+  if (t.v === "-" && isPunct(next, "-") && next!.at === t.at + 1) return say(t, "コメントは # で書く", "--");
+  if (CLOSE[t.v]) s.depth++;
+  else if ("})]".includes(t.v)) s.depth--;
+  if (t.v === "{") s.seen.push(new Set());
+  else if (t.v === "}" && s.seen.length > 1) s.seen.pop();
+  return null;
+}
+
+/** SELECT の列（WHERE・FROM・{ まで）。 */
+function listTrouble(s: Scan, t: Token, next: Token | undefined): Trouble | null {
+  if (s.list < 0) return null;
+  const u = upper(t);
+  if (u === "WHERE" || u === "FROM" || isPunct(t, "{")) { s.list = -1; return null; }
+  if (s.depth !== s.list) return null;
+  if (isPunct(t, ",")) return say(t, "SELECT の変数は空白で区切る");
+  if (AGGREGATES.has(u) || (t.k === "word" && isPunct(next, "("))) return say(t, WHOLE);
+  return t.k === "word" && u !== "DISTINCT" && u !== "REDUCED" ? say(t, NAMED) : null;
+}
+
+/** AS の後の名前。出てきた変数も覚える。 */
+function nameTrouble(s: Scan, t: Token, next: Token | undefined): Trouble | null {
+  if (upper(t) === "AS") {
+    if (next?.k === "word") return say(next, NAMED);
+    if (next?.k === "var" && s.list < 0 && s.seen.at(-1)!.has(next.v)) return say(next, "すでに使っている名前。新しい名前にする");
+  }
+  if (t.k === "var" && s.list < 0) s.seen.at(-1)!.add(t.v);
+  return null;
+}
+
+/** 決まった形で書く語（FILTER・HAVING・DESC・ASC・LIMIT・OFFSET）。 */
+function clauseTrouble(t: Token, before: Token | undefined, next: Token | undefined): Trouble | null {
+  const u = upper(t);
+  const open = isPunct(next, "(");
+  if ((u === "FILTER" || u === "HAVING") && next && !open && next.k !== "word" && next.k !== "pname") return say(t, "条件は ( ) で囲む");
+  if ((u === "DESC" || u === "ASC") && before?.k === "var" && !open) return say(t, `並べる順は ${u}(?名前) のように書く`);
+  return (u === "LIMIT" || u === "OFFSET") && next?.k !== "num" ? say(t, "後に行数（数字）が必要") : null;
+}
+
+/** 知らない語・接頭辞。 */
+function wordTrouble(s: Scan, t: Token, next: Token | undefined): Trouble | null {
+  if (t.k === "word" && t.v !== "a" && !WORDS.has(upper(t))) return say(t, isPunct(next, "(") ? "知らない関数" : "知らない語。値なら \" で囲み、変数なら ? を、名前なら 種類: などを付ける");
+  if (t.k !== "pname") return null;
+  const p = t.v.slice(0, t.v.indexOf(":"));
+  if (!p) return say(t, ":名前 は SPARQL では使用不可（値を直接書く）");
+  return !PREFIXES.has(p) && !s.declared.has(p) ? say(t, "知らない接頭辞") : null;
+}
+
+function tokenTrouble(s: Scan, i: number): Trouble | null {
+  const t = s.toks[i], next = s.toks[i + 1];
+  const sign = t.k === "punct" ? signTrouble(s, t, next) : null;
+  if (sign) return sign;
+  if (t.k === "iri" && !t.v) return say(t, "等しくないは != と書く");
+  const u = upper(t);
+  if (SQL_WORDS.has(u)) return say(t, SQL_WORDS.get(u)!);
+  if (u === "SELECT") { s.list = s.depth; return null; }
+  return listTrouble(s, t, next) ?? nameTrouble(s, t, next) ?? clauseTrouble(t, s.toks[i - 1], next) ?? wordTrouble(s, t, next);
+}
+
 /** 書き間違いを 1 つ（見つからなければ null）。 */
 export function troubleOf(text: string): Trouble | null {
   const toks = tokens(text);
-  const up = (i: number) => (toks[i]?.k === "word" ? toks[i].v.toUpperCase() : "");
-  const is = (i: number, p: string) => toks[i]?.k === "punct" && toks[i].v === p;
   const w = wide(text);
   if (w) return w;
-
-  const declared = new Set(toks.flatMap((_t, i) => (up(i) === "PREFIX" && toks[i + 1]?.k === "pname" ? [toks[i + 1].v.replace(/:.*$/, "")] : [])));
-  /** { } ごとの、出てきた変数（BIND の AS は、同じ { } で使った名前にできない）。 */
-  const seen: Set<string>[] = [new Set()];
-  /** 開いている括弧の数と、SELECT の列を読んでいる間の、その始まりの数（SELECT の外は -1）。 */
-  let depth = 0;
-  let list = -1;
-  for (const [i, t] of toks.entries()) {
-    const u = up(i);
-    const next = toks[i + 1];
-    if (t.k === "punct") {
-      if (t.v === '"' || t.v === "'") return say(t, "引用符の閉じ忘れ");
-      if (t.v === "-" && is(i + 1, "-") && next.at === t.at + 1) return say(t, "コメントは # で書く", "--");
-      if (CLOSE[t.v]) depth++;
-      else if ("})]".includes(t.v)) depth--;
-    }
-    if (is(i, "{")) seen.push(new Set());
-    else if (is(i, "}") && seen.length > 1) seen.pop();
-    if (t.k === "iri" && !t.v) return say(t, "等しくないは != と書く");
-    if (SQL_WORDS.has(u)) return say(t, SQL_WORDS.get(u)!);
-    if (u === "SELECT") { list = depth; continue; }
-    if (list >= 0) {
-      if (u === "WHERE" || u === "FROM" || is(i, "{")) list = -1;
-      else if (depth === list) {
-        if (is(i, ",")) return say(t, "SELECT の変数は空白で区切る");
-        if (AGGREGATES.has(u) || (t.k === "word" && is(i + 1, "("))) return say(t, WHOLE);
-        if (t.k === "word" && u !== "DISTINCT" && u !== "REDUCED") return say(t, NAMED);
-      }
-    }
-    if (u === "AS" && next?.k === "word") return say(next, NAMED);
-    if (u === "AS" && next?.k === "var" && list < 0 && seen.at(-1)!.has(next.v)) return say(next, "すでに使っている名前。新しい名前にする");
-    if (t.k === "var" && list < 0) seen.at(-1)!.add(t.v);
-    if ((u === "FILTER" || u === "HAVING") && next && !is(i + 1, "(") && next.k !== "word" && next.k !== "pname") return say(t, "条件は ( ) で囲む");
-    if ((u === "DESC" || u === "ASC") && toks[i - 1]?.k === "var" && !is(i + 1, "(")) return say(t, `並べる順は ${u}(?名前) のように書く`);
-    if ((u === "LIMIT" || u === "OFFSET") && next?.k !== "num") return say(t, "後に行数（数字）が必要");
-    if (t.k === "word" && t.v !== "a" && !WORDS.has(u)) return say(t, is(i + 1, "(") ? "知らない関数" : "知らない語。値なら \" で囲み、変数なら ? を、名前なら 種類: などを付ける");
-    if (t.k === "pname") {
-      const p = t.v.slice(0, t.v.indexOf(":"));
-      if (!p) return say(t, ":名前 は SPARQL では使用不可（値を直接書く）");
-      if (!PREFIXES.has(p) && !declared.has(p)) return say(t, "知らない接頭辞");
-    }
+  const declared = new Set(toks.flatMap((t, i) => (upper(t) === "PREFIX" && toks[i + 1]?.k === "pname" ? [toks[i + 1].v.replace(/:.*$/, "")] : [])));
+  const s: Scan = { toks, declared, seen: [new Set()], depth: 0, list: -1 };
+  for (const i of toks.keys()) {
+    const found = tokenTrouble(s, i);
+    if (found) return found;
   }
   return brackets(toks) ?? missingEnd(toks);
 }

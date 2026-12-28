@@ -696,6 +696,96 @@ export function panelId(taken: Iterable<string> = []): string {
 /** 名前（共通の条件）として使える文字か。:名前 と同じ決まり（文字で始まり、文字・数字・_）。 */
 export const isParamName = (n: string) => /^[\p{L}\p{M}_][\p{L}\p{M}\p{N}_]*$/u.test(n);
 
+type Raw = Record<string, unknown>;
+/** 値があるときだけ、その鍵を持つ（保存する JSON に空の鍵を作らない）。 */
+const maybe = <K extends string, T>(key: K, value: T | null | undefined | "" | 0 | false) => (value ? { [key]: value } : {}) as { [P in K]?: T };
+/** 文字の値（空白だけならなしとする）。 */
+const words = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? str(v, "", max) : "");
+
+/** 問いを決め方から作る種類（ルーレット・あみだくじ・クロス集計表）の、決め方と問い。 */
+interface Made {
+  own: Pick<Panel, "roulette" | "amida" | "cross">;
+  text: string;
+  /** 隠し部品（ルーレット・あみだくじ）か。 */
+  lot: boolean;
+  /** 候補を手で書く（データを使わない）。 */
+  hand: boolean;
+}
+
+function madeOf(kind: PanelKind, v: Raw, data: string): Made | null {
+  const named = isDataName(data);
+  if (kind === "roulette") {
+    const roulette = rouletteOf(v.roulette);
+    return { own: { roulette }, text: named && roulette.from === "data" ? rouletteSql(data, roulette) : "", lot: true, hand: roulette.from === "hand" };
+  }
+  if (kind === "amida") {
+    const amida = amidaOf(v.amida);
+    return { own: { amida }, text: named && amida.from === "data" ? amidaSql(data, amida) : "", lot: true, hand: amida.from === "hand" };
+  }
+  if (kind === "cross") {
+    const cross = crossOf(v.cross);
+    return { own: { cross }, text: named ? crossText(data, cross) : "", lot: false, hand: false };
+  }
+  return null;
+}
+
+/** 選んだ値を入れる共通の条件（列と :名前。どちらかが読めなければなし）。 */
+function pickOf(v: unknown): Panel["pick"] {
+  if (!isObj(v) || typeof v.column !== "string" || typeof v.param !== "string") return null;
+  return v.column && isParamName(v.param) ? { column: v.column, param: v.param } : null;
+}
+
+/** 見え方の決め方（ゲージ・リスト・セレクター・地図）。 */
+const viewParts = (kind: PanelKind, v: Raw) => ({
+  ...(kind === "gauge" ? { gauge: gaugeOf(v.gauge) } : {}),
+  ...(kind === "list" ? { list: listOf(v.list) } : {}),
+  ...(kind === "selector" ? { selector: selectorOf(v.selector), dock: DOCKS.some(([k]) => k === v.dock) ? (v.dock as Dock) : "" as const } : {}),
+  ...(MAPS.has(kind) && isObj(v.mapOpts) ? { mapOpts: mapOptsOf(v.mapOpts) } : {}),
+  ...(kind === "map3d" ? { map3d: map3dOf(v.map3d) } : {}),
+});
+
+/** 説明・行がないときの文・重ねる先・色のルール。 */
+function dressParts(kind: PanelKind, v: Raw) {
+  const rules = RULED.has(kind) && Array.isArray(v.rules) ? cellRulesOf(v.rules) : [];
+  return {
+    ...maybe("note", words(v.note, MAX_NOTE)), ...maybe("empty", words(v.empty, 200)),
+    ...maybe("stack", kind !== "selector" && str(v.stack, "", 64)), ...maybe("rules", rules.length > 0 && rules),
+  };
+}
+
+/** 目標・観測記録の決め方と、押したとき・前の期間との比べ方。 */
+const askParts = (kind: PanelKind, v: Raw) => ({
+  ...(kind === "goal" ? { goal: goalSpecOf(v.goal) } : {}), ...(OBS_KINDS.has(kind) ? { obs: obsSpecOf(v.obs) } : {}),
+  ...maybe("drill", drillOf(v.drill)), ...maybe("through", throughOf(v.through)),
+  ...(isCompareHow(v.compare) && COMPARED.has(kind) ? { compare: v.compare } : {}),
+});
+
+/** 計算し直す間隔と、時計。 */
+const clockParts = (kind: PanelKind, v: Raw) => ({
+  ...maybe("tick", kind !== "text" && kind !== "selector" && secondsOf(v.tick, TICK_SECONDS)),
+  ...(typeof v.clock === "boolean" ? { clock: v.clock } : {}), ...maybe("clockFrom", str(v.clockFrom, "", 200)),
+});
+
+/** 入力・表示の部品と、基礎情報のカード。 */
+const mikageParts = (kind: PanelKind, v: Raw) => ({
+  ...(kind === "input" ? { input: inputSpecOf(v.input) } : {}),
+  ...(kind === "view" ? { view: viewSpecOf(v.view) } : {}),
+  ...(kind === "masterCard" ? { masterCard: masterCardOf(v.masterCard) } : {}),
+});
+
+/** パネルの置き場所と大きさ（読めなければ種類ごとの既定）。 */
+function placeOf(kind: PanelKind, v: Raw): Pick<Panel, "x" | "y" | "w" | "h"> {
+  const [dw, dh] = DEFAULT_SIZE[kind];
+  const w = steps(v.w, dw, MIN_W, COLS);
+  return { x: steps(v.x, 0, 0, COLS - w), y: steps(v.y, 0, 0, 10_000), w, h: steps(v.h, dh, MIN_H, MAX_H) };
+}
+
+/** 絞り込みの受け方（隠し部品は強調できないので、絞り込む）。 */
+function linkOf(kind: PanelKind, v: unknown, lot: boolean): LinkMode {
+  const link = LINK_MODES.some(([k]) => k === v) ? (v as LinkMode) : defaultLink(kind);
+  return lot && link === "highlight" ? "filter" : link;
+}
+
 /** 読み込んだ値 → パネル（読めなければ null）。 */
 export function panelOf(v: unknown, i: number, problems: string[] = []): Panel | null {
   if (!isObj(v)) return null;
@@ -706,56 +796,30 @@ export function panelOf(v: unknown, i: number, problems: string[] = []): Panel |
   }
   // 地図のレイヤーと グラフの決め方は分析ノートの読み方をそのまま使う。
   const entry = parseNote(JSON.stringify({ format: NOTE_FORMAT, version: NOTE_VERSION, entries: [{ text: str(v.text) || "x", chart: v.chart, map: v.map }] })).entries[0];
-  const [dw, dh] = DEFAULT_SIZE[kind];
-  const n = isObj(v.number) ? v.number : null;
-  const pick = isObj(v.pick) && typeof v.pick.column === "string" && typeof v.pick.param === "string" && v.pick.column && isParamName(v.pick.param)
-    ? { column: v.pick.column, param: v.pick.param } : null;
-  const w = steps(v.w, dw, MIN_W, COLS);
   const data = str(v.data, "", 200);
-  const link = LINK_MODES.some(([k]) => k === v.link) ? (v.link as LinkMode) : defaultLink(kind);
   const layers = LAYERED.has(kind) && Array.isArray(v.layers) ? layersOf(v.layers, problems, kind) : [];
-  const roulette = kind === "roulette" ? rouletteOf(v.roulette) : null;
-  const amida = kind === "amida" ? amidaOf(v.amida) : null;
-  // 隠し部品の問いは決め方から作り直す（データの列から のときだけ）
-  const lot = roulette ?? amida;
-  const cross = kind === "cross" ? crossOf(v.cross) : null;
-  const lotSql = roulette ? rouletteSql(data, roulette) : amida ? amidaSql(data, amida) : "";
+  // 隠し部品とクロス集計表の問いは、決め方から作り直す
+  const made = madeOf(kind, v, data);
   return {
     // レイヤーの区切り（~）は id に使わない
     id: str(v.id, "", 64).replaceAll(LAYER_SEP, "_") || `p${i + 1}`, kind, title: str(v.title, "", 200),
-    x: steps(v.x, 0, 0, COLS - w), y: steps(v.y, 0, 0, 10_000), w, h: steps(v.h, dh, MIN_H, MAX_H),
-    lang: v.lang === "sparql" && !lot && !cross ? "sparql" : "sql",
-    text: cross ? (isDataName(data) ? crossText(data, cross) : "") : lot ? (lot.from === "data" && isDataName(data) ? lotSql : "") : str(v.text),
+    ...placeOf(kind, v),
+    lang: v.lang === "sparql" && !made ? "sparql" : "sql",
+    text: made ? made.text : str(v.text),
     chart: entry?.chart ?? null, map: entry?.map ?? [],
-    number: n ? numberOf(n) : null,
-    body: str(v.body, "", MAX_BODY), script: str(v.script, "", MAX_SCRIPT), pick,
-    data: isDataName(data) && lot?.from !== "hand" ? data : "", link: lot && link === "highlight" ? "filter" : link, build: lot || cross ? null : buildOf(v.build),
-    ...(kind === "gauge" ? { gauge: gaugeOf(v.gauge) } : {}),
-    ...(kind === "list" ? { list: listOf(v.list) } : {}),
-    ...(kind === "selector" ? { selector: selectorOf(v.selector), dock: DOCKS.some(([k]) => k === v.dock) ? (v.dock as Dock) : "" } : {}),
-    ...(MAPS.has(kind) && isObj(v.mapOpts) ? { mapOpts: mapOptsOf(v.mapOpts) } : {}),
-    ...(kind === "map3d" ? { map3d: map3dOf(v.map3d) } : {}),
-    ...(typeof v.note === "string" && v.note.trim() ? { note: str(v.note, "", MAX_NOTE) } : {}),
-    ...(typeof v.empty === "string" && v.empty.trim() ? { empty: str(v.empty, "", 200) } : {}),
-    ...(typeof v.stack === "string" && v.stack && kind !== "selector" ? { stack: str(v.stack, "", 64) } : {}),
-    ...(RULED.has(kind) && Array.isArray(v.rules) && cellRulesOf(v.rules).length ? { rules: cellRulesOf(v.rules) } : {}),
-    ...(kind === "goal" ? { goal: goalSpecOf(v.goal) } : {}),
-    ...(OBS_KINDS.has(kind) ? { obs: obsSpecOf(v.obs) } : {}),
-    ...(drillOf(v.drill) ? { drill: drillOf(v.drill)! } : {}),
-    ...(throughOf(v.through) ? { through: throughOf(v.through)! } : {}),
-    ...(isCompareHow(v.compare) && COMPARED.has(kind) ? { compare: v.compare } : {}),
-    ...(secondsOf(v.tick, TICK_SECONDS) && kind !== "text" && kind !== "selector" ? { tick: secondsOf(v.tick, TICK_SECONDS) } : {}),
-    ...(typeof v.clock === "boolean" ? { clock: v.clock } : {}), ...(typeof v.clockFrom === "string" && v.clockFrom ? { clockFrom: str(v.clockFrom, "", 200) } : {}),
-    ...(layers.length ? { layers } : {}),
-    ...(kind === "input" ? { input: inputSpecOf(v.input) } : {}),
-    ...(kind === "view" ? { view: viewSpecOf(v.view) } : {}),
-    ...(kind === "masterCard" ? { masterCard: masterCardOf(v.masterCard) } : {}),
-    ...(roulette ? { roulette } : {}),
-    ...(amida ? { amida } : {}),
-    ...(cross ? { cross } : {}),
-    ...(kind === "chart" && facetOf(v.facet) ? { facet: facetOf(v.facet)! } : {}),
+    number: isObj(v.number) ? numberOf(v.number) : null,
+    body: str(v.body, "", MAX_BODY), script: str(v.script, "", MAX_SCRIPT), pick: pickOf(v.pick),
+    data: isDataName(data) && !made?.hand ? data : "", link: linkOf(kind, v.link, Boolean(made?.lot)), build: made ? null : buildOf(v.build),
+    ...viewParts(kind, v),
+    ...dressParts(kind, v),
+    ...askParts(kind, v),
+    ...clockParts(kind, v),
+    ...maybe("layers", layers.length > 0 && layers),
+    ...mikageParts(kind, v),
+    ...made?.own,
+    ...maybe("facet", kind === "chart" && facetOf(v.facet)),
     ...(kind === "calendar" ? { calendar: calendarOf(v.calendar) } : {}),
-    ...(lookOf(v.look) ? { look: lookOf(v.look) } : {}),
+    ...maybe("look", lookOf(v.look)),
   };
 }
 
@@ -1000,6 +1064,64 @@ export function dataOf(v: unknown): DataDef | null {
   };
 }
 
+const listIn = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+/** 読み込んだ値 → パネルの並び（同じ id は付け直す）。 */
+function boardPanels(v: unknown, problems: string[]): Panel[] {
+  const panels: Panel[] = [];
+  const ids = new Set<string>();
+  listIn(v).slice(0, MAX_PANELS).forEach((p, i) => {
+    const panel = panelOf(p, i, problems);
+    if (!panel) return;
+    if (ids.has(panel.id)) panel.id = panelId(ids);
+    ids.add(panel.id);
+    panels.push(panel);
+  });
+  return panels;
+}
+
+/** 読み込んだ値 → 共通の条件（同じ名前は先のもの）。 */
+function boardParams(v: unknown): Param[] {
+  const params: Param[] = [];
+  for (const p of listIn(v)) {
+    if (isObj(p) && typeof p.name === "string" && isParamName(p.name) && !params.some((q) => q.name === p.name)) params.push({ name: p.name, value: str(p.value, "", 1000) });
+  }
+  return params;
+}
+
+/** 読み込んだ値 → データの並び（同じ名前は先のもの）。 */
+function boardData(v: unknown): DataDef[] {
+  const data: DataDef[] = [];
+  for (const d of listIn(v)) {
+    const x = dataOf(d);
+    if (x && !data.some((y) => y.name === x.name) && data.length < MAX_DATA) data.push(x);
+  }
+  return data;
+}
+
+/** 読み込んだ値 → つなぐ列（あるデータどうしだけ）。 */
+function boardLinks(v: unknown, names: Set<string>): DataLink[] {
+  const links: DataLink[] = [];
+  for (const l of listIn(v)) {
+    if (!isObj(l)) continue;
+    const x: DataLink = { from: str(l.from, "", 64), fromColumn: str(l.fromColumn, "", 200), to: str(l.to, "", 64), toColumn: str(l.toColumn, "", 200), ...(l.spatial === true ? { spatial: true } : {}) };
+    if (names.has(x.from) && names.has(x.to) && x.from !== x.to && x.fromColumn && x.toColumn) links.push(x);
+  }
+  return links;
+}
+
+/** パネルとレイヤーが使うデータで、ないもの。 */
+function missingData(panels: Panel[], names: Set<string>): string[] {
+  const no = (data: string) => Boolean(data) && !names.has(data);
+  return [
+    ...panels.filter((p) => no(p.data)).map((p) => `パネル「${p.title || p.id}」のデータ「${p.data}」なし`),
+    ...panels.flatMap((p) => (p.layers ?? []).filter((l) => no(l.data)).map((l) => `地図「${p.title || p.id}」のレイヤー「${l.title || l.id}」のデータ「${l.data}」なし`)),
+  ];
+}
+
+/** 空の並びはなしとする。 */
+const filled = <T,>(list: T[]): T[] | null => (list.length ? list : null);
+
 /** LAYOUT の値 → 決め方（読めないところは落とし、problems に）。 */
 export function parseLayout(v: unknown, problems: string[] = []): Layout {
   if (!isObj(v) || (v.format !== DASH_FORMAT && v.format !== CAPPED_FORMAT)) {
@@ -1009,53 +1131,21 @@ export function parseLayout(v: unknown, problems: string[] = []): Layout {
   // 上限の format なのに上限がない（手で直したなど）: 上限なしとは読まない（判定できない上限 = どの行も出さない）
   const cap = capOf(v.cap ?? (v.format === CAPPED_FORMAT ? {} : undefined));
   if (typeof v.version === "number" && v.version > DASH_VERSION) problems.push(`新しい版の構成（version ${v.version}）。このツールを更新`);
-  const panels: Panel[] = [];
-  const ids = new Set<string>();
-  (Array.isArray(v.panels) ? v.panels : []).slice(0, MAX_PANELS).forEach((p, i) => {
-    const panel = panelOf(p, i, problems);
-    if (!panel) return;
-    if (ids.has(panel.id)) panel.id = panelId(ids);
-    ids.add(panel.id);
-    panels.push(panel);
-  });
-  const params: Param[] = [];
-  for (const p of Array.isArray(v.params) ? v.params : []) {
-    if (isObj(p) && typeof p.name === "string" && isParamName(p.name) && !params.some((q) => q.name === p.name)) params.push({ name: p.name, value: str(p.value, "", 1000) });
-  }
-  const refresh = REFRESH_MINUTES.includes(v.refresh as never) ? (v.refresh as number) : 0;
-  const height: HeightMode = v.height === "scroll" ? "scroll" : "fit";
-  const size = boardSizeOf(v.size);
-  const look = lookOf(v.look, true);
-  const data: DataDef[] = [];
-  for (const d of Array.isArray(v.data) ? v.data : []) {
-    const x = dataOf(d);
-    if (x && !data.some((y) => y.name === x.name) && data.length < MAX_DATA) data.push(x);
-  }
+  const panels = boardPanels(v.panels, problems);
+  const data = boardData(v.data);
   const names = new Set(data.map((d) => d.name));
-  const links: DataLink[] = [];
-  for (const l of Array.isArray(v.links) ? v.links : []) {
-    if (!isObj(l)) continue;
-    const x: DataLink = { from: str(l.from, "", 64), fromColumn: str(l.fromColumn, "", 200), to: str(l.to, "", 64), toColumn: str(l.toColumn, "", 200), ...(l.spatial === true ? { spatial: true } : {}) };
-    if (names.has(x.from) && names.has(x.to) && x.from !== x.to && x.fromColumn && x.toColumn) links.push(x);
-  }
-  for (const p of panels) if (p.data && !names.has(p.data)) problems.push(`パネル「${p.title || p.id}」のデータ「${p.data}」なし`);
-  for (const p of panels) for (const l of p.layers ?? []) if (l.data && !names.has(l.data)) problems.push(`地図「${p.title || p.id}」のレイヤー「${l.title || l.id}」のデータ「${l.data}」なし`);
+  problems.push(...missingData(panels, names));
   const theme: Theme = v.theme === "light" || v.theme === "dark" ? v.theme : "";
-  const splash = str(v.splash, "", MAX_NOTE);
-  const period = str(v.period, "", 40);
-  const bookmarks = bookmarksOf(v.bookmarks);
   const metrics = metricsOf(v.metrics, problems).map((m) => (m.data && !names.has(m.data) ? { ...m, data: "" } : m));
   const alerts = alertsOf(v.alerts, panels, problems);
-  const timebar = timebarOf(v.timebar);
-  const use: DashUse = v.use === "wall" ? "wall" : "";
-  const webMaps = webMapsOf(v.webMaps);
-  const sky = skyStepsOf(v.sky);
-  const level = str(v.level, "", 400).trim();
   return {
-    format: cap ? CAPPED_FORMAT : DASH_FORMAT, version: DASH_VERSION, refresh, height, ...(size ? { size } : {}), ...(look ? { look } : {}), params, data, links, panels: compact(fixStacks(panels)), ...(theme ? { theme } : {}), ...(splash.trim() ? { splash } : {}),
-    ...(period ? { period } : {}), ...(bookmarks.length ? { bookmarks } : {}),
-    ...(metrics.length ? { metrics } : {}), ...(alerts.length ? { alerts } : {}), ...(timebar ? { timebar } : {}), ...(v.clockBar === true ? { clockBar: true as const } : {}), ...(use ? { use } : {}),
-    ...(webMaps.length ? { webMaps } : {}), ...(sky ? { sky } : {}), ...(level ? { level } : {}), ...(cap ? { cap } : {}),
+    format: cap ? CAPPED_FORMAT : DASH_FORMAT, version: DASH_VERSION, refresh: REFRESH_MINUTES.includes(v.refresh as never) ? (v.refresh as number) : 0,
+    height: v.height === "scroll" ? "scroll" : "fit", ...maybe("size", boardSizeOf(v.size)), ...maybe("look", lookOf(v.look, true)),
+    params: boardParams(v.params), data, links: boardLinks(v.links, names), panels: compact(fixStacks(panels)),
+    ...maybe("theme", theme), ...maybe("splash", words(str(v.splash, "", MAX_NOTE), MAX_NOTE)), ...maybe("period", str(v.period, "", 40)),
+    ...maybe("bookmarks", filled(bookmarksOf(v.bookmarks))), ...maybe("metrics", filled(metrics)), ...maybe("alerts", filled(alerts)),
+    ...maybe("timebar", timebarOf(v.timebar)), ...(v.clockBar === true ? { clockBar: true as const } : {}), ...(v.use === "wall" ? { use: "wall" as const } : {}),
+    ...maybe("webMaps", filled(webMapsOf(v.webMaps))), ...maybe("sky", skyStepsOf(v.sky)), ...maybe("level", str(v.level, "", 400).trim()), ...maybe("cap", cap),
   };
 }
 

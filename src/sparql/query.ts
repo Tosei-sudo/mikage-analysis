@@ -91,85 +91,123 @@ function closing(toks: Token[], i: number, open: string, close: string): number 
 }
 
 const TERM: Kind[] = ["iri", "pname", "var", "str", "num"];
-/** 3 つ組の述語の位置に変数があるか（?s ?p ?o）。あれば、どの表のどの列が要るか決まらない。 */
-export function variablePredicate(toks: Token[]): boolean {
-  type Ctx = { kind: "group" } | { kind: "bnode"; subject: boolean };
-  const stack: Ctx[] = [];
-  let state: "s" | "p" | "o" | "after" = "s";
-  const inPattern = () => stack.length > 0;
-  /** 道（関係:上位+、^関係:画像、(関係:a|関係:b)/関係:c）を読み飛ばす。 */
-  const path = (i: number): number => {
-    for (;;) {
-      if (punct(toks[i], "^")) i++;
-      if (punct(toks[i], "(")) i = closing(toks, i, "(", ")") + 1;
-      else if (punct(toks[i], "!")) { i++; i = punct(toks[i], "(") ? closing(toks, i, "(", ")") + 1 : i + 1; }
-      else i++;
-      if (toks[i] && toks[i].k === "punct" && ["*", "+", "?"].includes(toks[i].v)) i++;
-      if (punct(toks[i], "/") || punct(toks[i], "|")) { i++; continue; }
-      return i;
-    }
-  };
-  for (let i = 0; i < toks.length;) {
-    const t = toks[i];
-    if (punct(t, "{")) { stack.push({ kind: "group" }); state = "s"; i++; continue; }
-    if (punct(t, "}")) { stack.pop(); state = "s"; i++; continue; }
-    if (!inPattern()) { i++; continue; }
-    if (word(t, "FILTER", "BIND", "HAVING")) {
-      i++;
-      if (word(toks[i], "NOT")) i++;
-      if (word(toks[i], "EXISTS")) { i++; continue; }
-      if (toks[i]?.k === "word" || toks[i]?.k === "pname" || toks[i]?.k === "iri") i++; // FILTER regex(…)
-      if (punct(toks[i], "(")) i = closing(toks, i, "(", ")") + 1;
-      state = "s";
-      continue;
-    }
-    if (word(t, "VALUES")) {
-      i++;
-      if (punct(toks[i], "(")) i = closing(toks, i, "(", ")") + 1;
-      else i++;
-      if (punct(toks[i], "{")) i = closing(toks, i, "{", "}") + 1;
-      state = "s";
-      continue;
-    }
-    if (word(t, "OPTIONAL", "MINUS", "UNION")) { state = "s"; i++; continue; }
-    if (word(t, "GRAPH")) { i += 2; state = "s"; continue; }
-    if (word(t, "SELECT")) { while (i < toks.length && !punct(toks[i], "{") && !word(toks[i], "WHERE")) i = punct(toks[i], "(") ? closing(toks, i, "(", ")") + 1 : i + 1; continue; }
-    if (word(t, "WHERE")) { i++; continue; }
-    if (word(t, "GROUP", "ORDER", "LIMIT", "OFFSET")) {
-      // 副問い合わせの終わりの修飾（} まで）
-      while (i < toks.length && !punct(toks[i], "}")) i = punct(toks[i], "(") ? closing(toks, i, "(", ")") + 1 : i + 1;
-      continue;
-    }
-    if (punct(t, ".")) { state = "s"; i++; continue; }
-    if (punct(t, ";")) { state = "p"; i++; continue; }
-    if (punct(t, ",")) { state = "o"; i++; continue; }
-    if (punct(t, "]")) {
-      const top = stack.pop();
-      state = top && top.kind === "bnode" && top.subject ? "p" : "after";
-      i++;
-      continue;
-    }
-    if (state === "p") {
-      if (t.k === "var") return true;
-      if (word(t, "a")) { state = "o"; i++; continue; }
-      i = path(i);
-      state = "o";
-      continue;
-    }
-    if (state === "s" || state === "o") {
-      if (punct(t, "[")) { stack.push({ kind: "bnode", subject: state === "s" }); state = "p"; i++; continue; }
-      if (punct(t, "(")) { i = closing(toks, i, "(", ")") + 1; state = state === "s" ? "p" : "after"; continue; }
-      if (TERM.includes(t.k) || word(t, "true", "false")) {
-        i++;
-        if (t.k === "str" && (punct(toks[i], "@") || punct(toks[i], "^^"))) i += 2; // "…"@ja、"…"^^xsd:…
-        state = state === "s" ? "p" : "after";
-        continue;
-      }
-    }
-    i++;
+/** { } の中の 3 つ組を順に読む（述語の位置の変数を探す）。 */
+class PatternReader {
+  private i = 0;
+  private readonly stack: ({ kind: "group" } | { kind: "bnode"; subject: boolean })[] = [];
+  private state: "s" | "p" | "o" | "after" = "s";
+  constructor(private readonly toks: Token[]) {}
+
+  private get here(): Token | undefined {
+    return this.toks[this.i];
   }
-  return false;
+  /** 括弧の組（ここが開きなら）を読み飛ばす。 */
+  private skip(open: string, close: string): boolean {
+    if (!punct(this.here, open)) return false;
+    this.i = closing(this.toks, this.i, open, close) + 1;
+    return true;
+  }
+  /** ここが 1 つの語か ( … ) の組なら読み飛ばす。 */
+  private skipOne(): void {
+    if (!this.skip("(", ")")) this.i++;
+  }
+  private go(state: "s" | "p" | "o" | "after", step = 0): true {
+    this.state = state;
+    this.i += step;
+    return true;
+  }
+
+  /** 道（関係:上位+、^関係:画像、(関係:a|関係:b)/関係:c）を読み飛ばす。 */
+  private path(): void {
+    for (;;) {
+      if (punct(this.here, "^")) this.i++;
+      if (punct(this.here, "!")) this.i++;
+      this.skipOne();
+      if (["*", "+", "?"].some((p) => punct(this.here, p))) this.i++;
+      if (!punct(this.here, "/") && !punct(this.here, "|")) return;
+      this.i++;
+    }
+  }
+
+  /** FILTER・BIND・HAVING。EXISTS の { } は中を読む。 */
+  private filter(): true {
+    this.i++;
+    if (word(this.here, "NOT")) this.i++;
+    if (word(this.here, "EXISTS")) { this.i++; return true; }
+    if (["word", "pname", "iri"].includes(this.here?.k ?? "")) this.i++; // FILTER regex(…)
+    this.skip("(", ")");
+    return this.go("s");
+  }
+  private values(): true {
+    this.i++;
+    this.skipOne();
+    this.skip("{", "}");
+    return this.go("s");
+  }
+  /** end（と、words の語）の前まで読み飛ばす。 */
+  private until(end: string, ...words: string[]): true {
+    while (this.i < this.toks.length && !punct(this.here, end) && !word(this.here, ...words)) this.skipOne();
+    return true;
+  }
+
+  /** 3 つ組でない所（読んだら true）。 */
+  private clause(t: Token): boolean {
+    if (word(t, "FILTER", "BIND", "HAVING")) return this.filter();
+    if (word(t, "VALUES")) return this.values();
+    if (word(t, "OPTIONAL", "MINUS", "UNION")) return this.go("s", 1);
+    if (word(t, "GRAPH")) return this.go("s", 2);
+    if (word(t, "SELECT")) return this.until("{", "WHERE");
+    if (word(t, "WHERE")) { this.i++; return true; }
+    // 副問い合わせの終わりの修飾（} まで）
+    return word(t, "GROUP", "ORDER", "LIMIT", "OFFSET") && this.until("}");
+  }
+
+  /** 3 つ組の区切り（読んだら true）。 */
+  private mark(t: Token): boolean {
+    if (punct(t, ".")) return this.go("s", 1);
+    if (punct(t, ";")) return this.go("p", 1);
+    if (punct(t, ",")) return this.go("o", 1);
+    if (!punct(t, "]")) return false;
+    const top = this.stack.pop();
+    return this.go(top && top.kind === "bnode" && top.subject ? "p" : "after", 1);
+  }
+
+  private predicate(t: Token): void {
+    if (word(t, "a")) this.i++;
+    else this.path();
+    this.state = "o";
+  }
+
+  /** 主語・目的語。 */
+  private term(t: Token): void {
+    const subject = this.state === "s";
+    const next = subject ? "p" : "after";
+    if (this.state === "after") this.i++;
+    else if (punct(t, "[")) { this.stack.push({ kind: "bnode", subject }); this.go("p", 1); }
+    else if (this.skip("(", ")")) this.state = next;
+    else if (TERM.includes(t.k) || word(t, "true", "false")) {
+      this.go(next, 1);
+      if (t.k === "str" && (punct(this.here, "@") || punct(this.here, "^^"))) this.i += 2; // "…"@ja、"…"^^xsd:…
+    } else this.i++;
+  }
+
+  findsVariable(): boolean {
+    while (this.i < this.toks.length) {
+      const t = this.toks[this.i];
+      if (punct(t, "{")) { this.stack.push({ kind: "group" }); this.go("s", 1); continue; }
+      if (punct(t, "}")) { this.stack.pop(); this.go("s", 1); continue; }
+      if (!this.stack.length) { this.i++; continue; }
+      if (this.clause(t) || this.mark(t)) continue;
+      if (this.state !== "p") this.term(t);
+      else if (t.k === "var") return true;
+      else this.predicate(t);
+    }
+    return false;
+  }
 }
+
+/** 3 つ組の述語の位置に変数があるか（?s ?p ?o）。あれば、どの表のどの列が要るか決まらない。 */
+export const variablePredicate = (toks: Token[]): boolean => new PatternReader(toks).findsVariable();
 
 /** 問いに出てくる名前。 */
 export interface Names {

@@ -171,42 +171,63 @@ export function selValueOfParams(s: SelectorSpec, values: Record<string, string>
 
 const short = (t: string) => (t.length > 24 ? `${t.slice(0, 24)}…` : t);
 
+/** 「先頭 ほか n」。 */
+const firstOf = (first: string, count: number) => `${first}${count > 1 ? ` ほか ${count - 1}` : ""}`;
+/** 「見出し = 選んだもの・絞る範囲」（どちらもなければ ""）。 */
+function headed(head: string, first: string, count: number, scope: string): string {
+  if (!count) return scope ? `${short(head)} = ${scope}` : "";
+  return `${short(head)} = ${firstOf(short(first), count)}${scope ? `・${scope}` : ""}`;
+}
+const textsOf = (v: SelValue) => (v.list ?? []).filter((x): x is string => typeof x === "string");
+
+/** 基礎情報の木から選ぶ条件の、見出しと鍵の言葉。 */
+const TREE_WORDS: { [K in SelectorSpec["mode"]]?: { head: string; text: (key: string, m: Masters) => string } } = {
+  area: { head: "地域", text: (k, m) => areaText(k, m.areas ?? null) },
+  team: { head: "チーム・人", text: (k, m) => teamText(k, m.teams ?? null) },
+  org: { head: "組織", text: (k, m) => orgText(k, m.orgs ?? null) },
+  event: { head: "イベント", text: (k, m) => eventText(k, m.events ?? null) },
+  taxonomy: { head: "分類", text: (k, m) => taxonomyText(k, (id) => m.taxonomy?.members.find((x) => x.id === id)?.name ?? null) },
+  satellite: { head: "衛星", text: (k, m) => satelliteText(k, m.satellites) },
+};
+
+/** 木の鍵 → 選んだものと、絞る範囲の言葉（地域は管理番号リスト、分類・衛星は組織）。 */
+function treeKeys(s: SelectorSpec, v: SelValue, m: Masters): { keys: string[]; scope: string } {
+  if (s.mode === "area") {
+    const { head: id, keys } = splitHead(textsOf(v), LIST_HEAD);
+    return { keys, scope: id ? `リスト ${short(m.areas?.lists.find((x) => x.id === id)?.name || id)}` : "" };
+  }
+  if (s.mode === "taxonomy" || s.mode === "satellite") {
+    const { org, keys } = splitOrg(textsOf(v));
+    return { keys, scope: org ? `組織 ${short((m.orgs && orgFind(m.orgs, org)?.name) || org)}` : "" };
+  }
+  return { keys: textsOf(v), scope: "" };
+}
+
+/** 範囲の言葉（「10〜50」「10 以上」「50 以下」）。 */
+function rangeText(lo: string, hi: string): string {
+  if (lo && hi) return `${lo}〜${hi}`;
+  return lo ? `${lo} 以上` : `${hi} 以下`;
+}
+
 /** 上の欄の言葉（「種類 = 貨物船」「長さ 10〜50」「撮像日時 直近 7 日」「分類 = 支援船」）。title は分類・衛星の見出し。 */
 export function selectorLabel(s: SelectorSpec, v: SelValue | null | undefined, m: Masters = NO_MASTERS, title = ""): string {
   if (!v || isEmpty(v)) return "";
   const zone = selectorZone(s, v);
   if (zone) {
     const items = aoiItems(v);
-    return `${short(title.trim() || "地域")} = ${short(itemText(m.areas ?? null, [], items[0]).name)}${items.length > 1 ? ` ほか ${items.length - 1}` : ""}${zone.km ? `・周り ${zone.km} km` : ""}`;
+    return headed(title.trim() || "地域", itemText(m.areas ?? null, [], items[0]).name, items.length, zone.km ? `周り ${zone.km} km` : "");
   }
-  if (s.mode === "area" || s.mode === "team" || s.mode === "event" || s.mode === "org") {
-    const raw = (v.list ?? []).filter((x): x is string => typeof x === "string");
-    const { head: listId, keys: list } = s.mode === "area" ? splitHead(raw, LIST_HEAD) : { head: "", keys: raw };
-    const head = title.trim() || (s.mode === "area" ? "地域" : s.mode === "team" ? "チーム・人" : s.mode === "org" ? "組織" : "イベント");
-    const listText = listId ? `リスト ${short(m.areas?.lists.find((x) => x.id === listId)?.name || listId)}` : "";
-    if (!list.length) return listText ? `${short(head)} = ${listText}` : "";
-    const name = (k: string) => (s.mode === "area" ? areaText(k, m.areas ?? null) : s.mode === "team" ? teamText(k, m.teams ?? null)
-      : s.mode === "org" ? orgText(k, m.orgs ?? null) : eventText(k, m.events ?? null));
-    return `${short(head)} = ${short(name(list[0]))}${list.length > 1 ? ` ほか ${list.length - 1}` : ""}${listText ? `・${listText}` : ""}`;
-  }
-  if (s.mode === "taxonomy" || s.mode === "satellite") {
-    const { org, keys: list } = splitOrg((v.list ?? []).filter((x): x is string => typeof x === "string"));
-    const name = (id: string) => m.taxonomy?.members.find((x) => x.id === id)?.name ?? null;
-    const head = title.trim() || (s.mode === "taxonomy" ? "分類" : "衛星");
-    // 組織で絞っていれば後ろに「・組織 第2支援群」
-    const orgText = org ? `組織 ${short((m.orgs && orgFind(m.orgs, org)?.name) || org)}` : "";
-    if (!list.length) return orgText ? `${short(head)} = ${orgText}` : "";
-    const first = s.mode === "taxonomy" ? taxonomyText(list[0], name) : satelliteText(list[0], m.satellites);
-    return `${short(head)} = ${short(first)}${list.length > 1 ? ` ほか ${list.length - 1}` : ""}${orgText ? `・${orgText}` : ""}`;
+  const tree = TREE_WORDS[s.mode];
+  if (tree) {
+    const { keys, scope } = treeKeys(s, v, m);
+    return headed(title.trim() || tree.head, keys.length ? tree.text(keys[0], m) : "", keys.length, scope);
   }
   if (s.mode === "list") {
     const list = v.list ?? [];
-    const first = list[0] === null ? "（空）" : short(String(list[0]));
-    return `${s.column} = ${first}${list.length > 1 ? ` ほか ${list.length - 1}` : ""}`;
+    return `${s.column} = ${firstOf(list[0] === null ? "（空）" : short(String(list[0])), list.length)}`;
   }
   if (s.mode === "date" && v.preset) return `${s.column} ${PRESET_LABEL[v.preset] ?? v.preset}`;
-  const [lo, hi] = [v.lo ?? "", v.hi ?? ""];
-  return `${s.column} ${lo && hi ? `${lo}〜${hi}` : lo ? `${lo} 以上` : `${hi} 以下`}`;
+  return `${s.column} ${rangeText(v.lo ?? "", v.hi ?? "")}`;
 }
 
 // ---- 共有のリンクの値（?種類=船舶,漁船・?撮像日=30d・?長さ=10~200） ---------------------------------------
