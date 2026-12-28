@@ -73,6 +73,16 @@ describe("試算の結果", () => {
     expect(horizonFor(reqs, start)).toBe(3);
   });
 
+  it("撮れそうにない依頼: 一部だけ採用で残りが期限切れの依頼は期限切れ（上限シミュレーションの期限切れと同じ）", () => {
+    // 1 日 2 回の依頼に 1 日 1 件の上限: 1 回だけ採用、期限の日に回数不足
+    const twice = [newRequest("R4", { name: "港D", start: ms(start, 0), end: ms(start, 23), timesMin: 2 })];
+    const sim = simulate(twice, start, 1, systems, [SAR], { now: ms(start) });
+    expect(expiredRows(sim).map((x) => x.id)).toEqual(["R4"]);
+    const [o] = outlooks(sim, twice, start);
+    expect([o.outlook, o.taken]).toEqual(["期限切れ", start]);
+    expect(outlookText(o)).toBe(`${start} に一部だけ採用。残りの最終日の理由: 枠超過`);
+  });
+
   it("状態の行", () => {
     expect(doneText(start, 3, 3, 1, ["年間撮像上限の取得に失敗: x"])).toBe(`${start} から 3 日・依頼 3 件で試算（台帳への書き込みなし）。年間撮像上限の取得に失敗: x`);
     expect(doneText(start, 3, 3, 0, [])).toContain("出力するシステムなし");

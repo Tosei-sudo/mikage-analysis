@@ -39,6 +39,9 @@ function HardRequests({ p, column, scope, wall }: ViewProps) {
   const [text, setText] = useState("");
   const [all, setAll] = useState(false);
   const turn = useRef(0);
+  /** 一覧を出した日（日本時間）と、試算の途中か。 */
+  const shownDay = useRef("");
+  const running = useRef(false);
 
   const run = async (reload = false) => {
     const mine = ++turn.current;
@@ -47,28 +50,43 @@ function HardRequests({ p, column, scope, wall }: ViewProps) {
     if (!s) return;
     setError("");
     setBusy("依頼・出力履歴・年間撮像上限・衛星カタログを取得中…");
+    running.current = true;
     try {
+      const today = jstDay(Date.now());
       const start = tomorrow();
       // 年間撮像上限は見る日の最大（60 日）の範囲で読み、日数は期限のいちばん遅い依頼まで
       const r = await planData(s, start, MOST_DAYS, reload, stale);
       if (stale()) return;
       const days = horizonFor(r.ledger.requests, start);
-      const { answer, notes } = await planRun(p.id, r, start, days, systems, { kind: "outlooks", today: jstDay(Date.now()) }, {
+      const { answer, notes } = await planRun(p.id, r, start, days, systems, { kind: "outlooks", today }, {
         weather: true, reload, cancelled: stale, busy: (t: string) => { if (!stale()) setBusy(t); },
       });
       if (answer.kind !== "outlooks") return;
       setList(answer.outlooks);
+      shownDay.current = today;
       setText([`${start} から ${days} 日・設定の値で試算（台帳への書き込みなし）`, ...notes].join("。"));
     } catch (e) {
       if (!(e instanceof Stopped) && !stale()) setError(`試算に失敗: ${(e as Error).message}`);
     } finally {
-      if (!stale()) setBusy("");
+      if (!stale()) {
+        setBusy("");
+        running.current = false;
+      }
     }
   };
+  const again = useRef(run);
+  again.current = run;
 
   // 開いたら 1 回（台帳を読む）。台帳を変えたら前の一覧を消して読む
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { setList(null); setText(""); void run(); return () => { turn.current++; stopLimitJob(p.id); }; }, [store]);
+  // 開いたまま（壁の画面など）日付が変わったら試算し直す。期限までの日数と「明日から」が前の日のまま残らないように。失敗したら 1 分後にもう一度
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (shownDay.current && shownDay.current !== jstDay(Date.now()) && !running.current) void again.current(true);
+    }, 60_000);
+    return () => clearInterval(t);
+  }, []);
 
   if (!stores.length) return <Notice tone="warn">設定ファイルに撮像依頼の台帳なし（requestStores）</Notice>;
   const picked = column ? new Set(st.selections.value.filter((x) => x.panel === p.id && x.dims.length === 1 && x.dims[0] === column && !x.not).flatMap((x) => x.tuples.map((t) => String(t[0])))) : new Set<string>();

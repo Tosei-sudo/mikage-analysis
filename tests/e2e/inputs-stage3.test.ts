@@ -247,7 +247,19 @@ describe("入力の部品（3 段目）", () => {
     await box.locator(".saveOutage").click();
     await expect.poll(async () => (await rows("Satellites/FeatureServer/3", "OUTAGE_REASON='e2e の障害'")).map((x) => [x.LIMIT_OFF_NADIR, x.START_TIME, x.NOTE]), { timeout: 30_000 })
       .toEqual([[30, Number(now.START_TIME) - 300_000, "書き足した"]]);
-    await item.getByRole("checkbox").click();
+    // 一覧を読み直している間に外したチェックを、読み終わったときに戻さない（違う障害を復旧・削除してしまう）
+    const tick = item.getByRole("checkbox");
+    await page.route("**/mikage/input/outage/list*", async (r) => { await new Promise((ok) => setTimeout(ok, 700)); await r.continue(); });
+    await expect.poll(() => box.getByRole("button", { name: "最新を取得" }).isEnabled()).toBe(true);
+    const read = page.waitForResponse("**/mikage/input/outage/list*");
+    await box.getByRole("button", { name: "最新を取得" }).click();
+    expect(await tick.isChecked()).toBe(true);
+    await tick.click();
+    await read;
+    await expect.poll(() => box.getByRole("button", { name: "最新を取得" }).isEnabled()).toBe(true);
+    expect(await tick.isChecked()).toBe(false);
+    await page.unroute("**/mikage/input/outage/list*");
+    await tick.click();
     await box.locator(".recoverOutage").click();
     await expect.poll(async () => (await rows("Satellites/FeatureServer/3", "OUTAGE_REASON='e2e の障害'")).map((x) => Boolean(x.RECOVERED_AT)), { timeout: 30_000 })
       .toEqual([true]);

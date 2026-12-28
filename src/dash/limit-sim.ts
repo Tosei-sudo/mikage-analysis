@@ -179,7 +179,8 @@ export function outlooks(sim: Simulation, requests: readonly ImagingRequest[], f
     }
     const e = expired.get(r.id);
     const reason = e?.reason || [...reasons.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
-    const outlook: Outlook = taken ? "採用" : e ? "期限切れ" : deadline <= last ? "期限切れ" : "未定";
+    // 範囲の一部・回数の一部だけ採用になり、残りが期限切れになる依頼は、期限切れ（上限シミュレーションの「期限切れ」と同じ数に）
+    const outlook: Outlook = e ? "期限切れ" : taken ? "採用" : deadline <= last ? "期限切れ" : "未定";
     out.push({ request: r, deadline, left: Math.round((Date.parse(deadline) - Date.parse(today)) / 86_400_000), outlook, taken, held, reason });
   }
   const rank = (o: RequestOutlook) => (o.outlook === "期限切れ" ? 0 : o.outlook === "未定" ? 1 : 2);
@@ -203,7 +204,7 @@ export function horizonFor(requests: readonly ImagingRequest[], start: Day): num
 
 /** 見込みの理由の言い方。 */
 export function outlookText(o: RequestOutlook): string {
-  if (o.outlook === "期限切れ") return `最終日の理由: ${o.reason || "見送り"}${o.held > 1 ? `（見送り ${o.held} 日）` : ""}`;
+  if (o.outlook === "期限切れ") return `${o.taken ? `${o.taken} に一部だけ採用。残りの` : ""}最終日の理由: ${o.reason || "見送り"}${o.held > 1 ? `（見送り ${o.held} 日）` : ""}`;
   if (o.outlook === "未定") return `${MOST_DAYS} 日の試算の中では採用なし（期限はその先）${o.reason ? `。いちばん多い見送りの理由: ${o.reason}` : ""}`;
   return "";
 }

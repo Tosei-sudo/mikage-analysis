@@ -171,4 +171,16 @@ describe("ダッシュボードの大きさ", () => {
     await expect.poll(async () => (await layout()).size).toBeUndefined();
     expect(errors).toEqual([]);
   });
+
+  it("保存していない直しがあるまま読み直すと、ブラウザが確かめる。やめたあとは聞かない", async () => {
+    const asked: string[] = [];
+    page.on("dialog", (d) => { asked.push(d.type()); void d.dismiss(); });
+    const before = await layout();
+    await page.evaluate(() => location.reload());
+    await expect.poll(() => asked).toEqual(["beforeunload"]);
+    expect(await layout()).toEqual(before); // とどまり、直しは残る
+    await page.evaluate(() => { (window as unknown as Win).__analysis.dash.close(true); });
+    await Promise.all([page.waitForNavigation(), page.evaluate(() => location.reload())]);
+    expect(asked).toEqual(["beforeunload"]);
+  });
 });
