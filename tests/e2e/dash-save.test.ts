@@ -222,6 +222,40 @@ describe("ダッシュボードの保存を待つ間", () => {
     await page.waitForSelector(why, { timeout: 5000 });
   });
 
+  it("「データ…」で名前を変えると、つなぐ列・パネルの問い・重ねたレイヤー・指標も新しい名前に", async () => {
+    await page.evaluate(() => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const table = (id: string, data: string, x: number, text: string) => ({ ...(d.blankPanel("table") as object), id, title: id, data, text, x, y: 0, w: 4, h: 4 });
+      d.create(
+        [table("a", "記録", 0, 'SELECT N AS "記録" FROM "記録"'), table("b", "画像", 4, "SELECT 画像.M, 指標(数) AS C FROM 画像 JOIN 記録 ON 記録.N = 画像.M")],
+        [{ name: "記録", lang: "sql", text: "SELECT 1 AS N", key: "" }, { name: "画像", lang: "sql", text: "SELECT 1 AS M", key: "" }],
+        [{ from: "記録", fromColumn: "N", to: "画像", toColumn: "M" }], { title: "保存の試し 7" },
+      );
+      d.setMetrics([{ name: "数", data: "画像", expr: "COUNT(*)", unit: "", digits: null, note: "" }]);
+    });
+    await page.waitForSelector("section[data-panel=b] table", { timeout: 30_000 });
+    await page.click("#dashData");
+    // 打つ途中で、ほかのデータと同じ名前を通る（画像 → 記録 → 記録の画像）
+    const name = page.locator("[role=dialog] input[aria-label=データの名前]").nth(1);
+    await name.fill("記録");
+    await name.fill("記録の画像");
+    const kind = page.locator("[role=dialog] select[aria-label=つなぎ方]");
+    await kind.selectOption({ index: 1 });
+    await kind.selectOption({ index: 0 });
+    await page.click("#dataApply");
+    await page.waitForSelector("#dataApply", { state: "detached" });
+    const l = await page.evaluate(() => (window as unknown as Win).__analysis.dash.layout.value as { data: { name: string }[]; links: unknown[]; metrics: { data: string }[]; panels: { id: string; data: string; text: string }[] });
+    expect(l.data.map((d) => d.name)).toEqual(["記録", "記録の画像"]);
+    expect(l.links).toEqual([{ from: "記録", fromColumn: "N", to: "記録の画像", toColumn: "M" }]);
+    expect(l.metrics.map((m) => m.data)).toEqual(["記録の画像"]);
+    expect(l.panels.find((p) => p.id === "b")).toMatchObject({ data: "記録の画像", text: 'SELECT "記録の画像".M, 指標(数) AS C FROM "記録の画像" JOIN 記録 ON 記録.N = "記録の画像".M' });
+    await page.waitForFunction(() => {
+      const r = (window as unknown as Win).__analysis.dash.results.value as Record<string, { state: string; answer?: { rows: unknown[] } }>;
+      return ["a", "b"].every((id) => r[id]?.state === "done" && r[id].answer?.rows.length === 1);
+    }, null, { timeout: 30_000 });
+    expect(errors).toEqual([]);
+  });
+
   it("開けなかった知らせは、「一覧を更新」で消える（つながったあとも残さない）", async () => {
     const cut = (route: Route) => route.abort();
     await page.route("**/mikage/dashboards/one?**", cut);

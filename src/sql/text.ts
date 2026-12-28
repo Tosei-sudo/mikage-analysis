@@ -169,3 +169,54 @@ export function tokName(kind: string, value: string): string {
   const inner = value.slice(1, -1);
   return value[0] === '"' ? inner.replace(/""/g, '"') : value[0] === "`" ? inner.replace(/``/g, "`") : inner;
 }
+
+/** FROM の並びの終わり。 */
+const AFTER_FROM = new Set(["SELECT", "WHERE", "GROUP", "HAVING", "WINDOW", "ORDER", "LIMIT", "UNION", "INTERSECT", "EXCEPT", "VALUES", "WITH"]);
+
+/** SQL の名前の字句のうち、表を指すところ（字句の番号）と、WITH の表・表の別名として作っている名前。 */
+function tableSpots(all: Span[]): { tables: number[]; dotted: number[]; made: Set<string>; aliases: Set<string> } {
+  const out = { tables: [] as number[], dotted: [] as number[], made: new Set<string>(), aliases: new Set<string>() };
+  const isName = (t: Span | undefined) => t?.[0] === "word" || t?.[0] === "qid";
+  const at = (i: number, value: string) => all[i]?.[0] !== "qid" && all[i]?.[1] === value;
+  // かっこの深さごとに: FROM の並びの中か、次が表か
+  const depth = [{ from: false, want: false }];
+  all.forEach((t, i) => {
+    const now = depth[depth.length - 1];
+    if (isName(t)) {
+      const name = fold(tokName(t[0], t[1]));
+      if (at(i - 1, ".")) return;
+      if (at(i - 1, "WITH") || (at(i + 1, "AS") && at(i + 2, "("))) out.made.add(name);
+      else if (at(i + 1, ".")) out.dotted.push(i);
+      else if (now.want) out.tables.push(i);
+      else if (now.from && (at(i - 1, "AS") || at(i - 1, ")") || isName(all[i - 1]))) out.aliases.add(name);
+      now.want = false;
+    } else if (at(i, "(")) depth.push({ from: now.want, want: now.want });
+    else if (at(i, ")")) {
+      if (depth.length > 1) depth.pop();
+      depth[depth.length - 1].want = false;
+    } else if (at(i, ",")) now.want = now.from;
+    else if (at(i, "FROM") || at(i, "JOIN")) now.from = now.want = true;
+    else if (t[0] === "kw" && AFTER_FROM.has(t[1])) now.from = now.want = false;
+  });
+  return out;
+}
+
+/**
+ * SQL の表の名前を変える（to: 前 → 後）。変えるのは FROM・JOIN の表と「表.列」の表だけ: 同じ名前の列・文字列・コメント・
+ * WITH で作った表・別名はそのまま。引用符が閉じていない SQL もそのまま。
+ */
+export function renameTables(sql: string, to: ReadonlyMap<string, string>): string {
+  const all = to.size ? spans(sql) : null;
+  if (!all) return sql;
+  const names = new Map([...to].map(([a, b]) => [fold(a), b]));
+  const { tables, dotted, made, aliases } = tableSpots(all);
+  const name = (i: number) => fold(tokName(all[i][0], all[i][1]));
+  const spots = [...tables, ...dotted.filter((i) => !aliases.has(name(i)))].filter((i) => names.has(name(i)) && !made.has(name(i))).sort((a, b) => a - b);
+  let out = "";
+  let end = 0;
+  for (const i of spots) {
+    out += sql.slice(end, all[i][2]) + quoteName(names.get(name(i))!);
+    end = all[i][3];
+  }
+  return out + sql.slice(end);
+}

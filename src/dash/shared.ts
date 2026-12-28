@@ -3,7 +3,7 @@
 //
 // ダッシュボードは、どの定義か（shared: { id, revision }）と、最後に読んだ定義の控え（いつものデータと指標のまま）を持つ。開いたとき・更新のときに
 // 今の定義を読んで控えを置き換える（applyShared）。定義を読めないときは控えで計算する。SQL からの呼び方は、ダッシュボードだけの指標と同じ 指標(名前)。
-import { quoteName } from "../sql/text";
+import { renameTables } from "../sql/text";
 import { isDataName } from "./link";
 import { MAX_EXPR, MAX_METRICS, type Metric, isMetricName, metricRefs, metricsFor, metricsIn, outside } from "./metrics";
 import { MAX_DATA, type DataDef, type Layout, type Panel, builtPanel, withLayers } from "./model";
@@ -131,12 +131,6 @@ export function applyShared(l: Layout, items: SharedItem[]): Layout {
   return changed ? { ...l, data, metrics, panels } : l;
 }
 
-/** SQL の表の名前 from を to に（文字列・コメントの外）。 */
-function renameTable(sql: string, from: string, to: string): string {
-  return outside(sql, (code) => code.replace(/"((?:[^"]|"")+)"|([\p{L}\p{M}_][\p{L}\p{M}\p{N}_]*)/gu, (all, quoted: string | undefined, bare: string | undefined) =>
-    (quoted !== undefined ? quoted.replace(/""/g, '"') : bare) === from ? quoteName(to) : all));
-}
-
 /** 指標 m を使うパネルを、データ to に移す。同じデータのほかの指標もいっしょに使うパネルは移せないので、そのまま（left に題）。 */
 function movePanels(panels: Panel[], m: Metric, to: string, metrics: Metric[]): { panels: Panel[]; left: string[] } {
   const left: string[] = [];
@@ -147,7 +141,7 @@ function movePanels(panels: Panel[], m: Metric, to: string, metrics: Metric[]): 
       left.push(p.title || p.id);
       return p;
     }
-    return p.build || p.cross ? builtPanel({ ...p, data: to }) : { ...p, data: to, text: renameTable(p.text, m.data, to) };
+    return p.build || p.cross ? builtPanel({ ...p, data: to }) : { ...p, data: to, text: renameTables(p.text, new Map([[m.data, to]])) };
   });
   return { panels: next, left };
 }

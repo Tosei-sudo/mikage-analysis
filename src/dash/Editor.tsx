@@ -166,6 +166,8 @@ export function SettingsDialog() {
 // ---- データ ------------------------------------------------------------------------------------------
 
 interface DraftData extends DataDef {
+  /** 窓の中での印（開いたときの名前か「+番号」）。つなぐ列はこれで指す: 名前は打つ途中で空・ほかと同じになる。 */
+  id: string;
   /** 開いたときの名前（名前を変えたら付け替える）。"" は新しいデータ。 */
   orig: string;
   /** 試しに実行した結果（列・行の数・列の種類）か誤り。 */
@@ -215,6 +217,10 @@ function CalcRow({ c, cols, dates, bad, onChange, onRemove }: {
   );
 }
 
+let made = 0;
+/** 窓で足したデータの印（データの名前にはならない形）。 */
+const newId = () => `+${++made}`;
+
 /** 自動でつなぐ組の説明（ボタンのポインターの説明）。 */
 const AUTO_LINK_NOTE = "MIKAGE の表どうしを決まった列で: 観測記録 ID・撮像依頼 ID・画像 ID・イベント・建物・分類 ID（分類体系と）・個体・地域の管理番号、衛星カタログの衛星名と、ほかの表の衛星名（撮像依頼は衛星の並び、画像はセンサー）。まとまりごとに 1 本だけ（輪にしない）。画像と撮像依頼は依頼の履歴の画像 ID でたどる";
 
@@ -226,7 +232,7 @@ export function DataDialog() {
   const [autoNote, setAutoNote] = useState("");
   useEffect(() => {
     if (!open) return;
-    setDefs(st.layout.peek().data.map((d) => ({ ...d, orig: d.name })));
+    setDefs(st.layout.peek().data.map((d) => ({ ...d, id: d.name, orig: d.name })));
     setLinks(st.layout.peek().links.map((l) => ({ ...l })));
     setAutoNote("");
   }, [open]);
@@ -246,6 +252,7 @@ export function DataDialog() {
   });
   const set = (i: number, patch: Partial<DraftData>) => setDefs(defs.map((d, k) => (k === i ? { ...d, ...patch } : d)));
   const names = defs.map((d) => d.name);
+  const nameOf = (id: string) => defs.find((d) => d.id === id)?.name ?? "";
   const left = defs.length < MAX_DATA ? sharedDataLeft(defs) : [];
   const bad = defs.map((d, i) => (!isDataName(d.name) ? "名前は文字で始まり、文字・数字・_ のみ（__ で始まる名前は不可）" : names.indexOf(d.name) !== i ? "同じ名前のデータあり" : ""));
   const tryRun = async (i: number) => {
@@ -265,20 +272,20 @@ export function DataDialog() {
   const add = () => {
     let n = defs.length + 1;
     while (names.includes(`データ${n}`)) n++;
-    setDefs([...defs, { name: `データ${n}`, lang: "sql", text: "", key: "", orig: "" }]);
+    setDefs([...defs, { name: `データ${n}`, lang: "sql", text: "", key: "", id: newId(), orig: "" }]);
   };
-  const linkOk = (l: DataLink) => names.includes(l.from) && names.includes(l.to) && l.from !== l.to && l.fromColumn && l.toColumn;
+  const linkOk = (l: DataLink) => nameOf(l.from) && nameOf(l.to) && l.from !== l.to && l.fromColumn && l.toColumn;
   const ok = bad.every((b) => !b) && links.every(linkOk) && defs.every((d) => calcBad(d).every((x) => !x));
   const apply = () => {
     const renames: Record<string, string> = {};
     for (const d of defs) if (d.orig && d.orig !== d.name) renames[d.orig] = d.name;
-    const fixed = links.map((l) => ({ ...l }));
+    const fixed = links.map((l) => ({ ...l, from: nameOf(l.from), to: nameOf(l.to) }));
     st.setDataDefs(defs.map(({ name, lang, text, key, time, calc, reload, clock, shared }) => ({ name, lang, text, key, ...(time ? { time } : {}), ...(shared ? { shared } : {}), ...(reload && lang === "sql" ? { reload } : {}), ...(clock && lang === "sql" ? { clock } : {}),
       ...(calc?.length ? { calc: calc.map((c) => ({ ...c, name: c.name.trim() })) } : {}) })), fixed, renames);
     close();
   };
-  const column = (data: string, value: string, onChange: (v: string) => void, label: string) => {
-    const d = defs.find((x) => x.name === data);
+  const column = (id: string, value: string, onChange: (v: string) => void, label: string) => {
+    const d = defs.find((x) => x.id === id);
     return <ColumnSelect value={value} columns={d ? colsOf(d) : []} none="列を選択" label={label} onChange={onChange} />;
   };
   return (
@@ -303,7 +310,7 @@ export function DataDialog() {
                   <span className="flex-1" />
                   <Button variant="ghost" size="xs" className="text-destructive" onClick={() => {
                     setDefs(defs.filter((_x, k) => k !== i));
-                    setLinks(links.filter((l) => l.from !== d.name && l.to !== d.name));
+                    setLinks(links.filter((l) => l.from !== d.id && l.to !== d.id));
                   }}>削除</Button>
                 </FieldRow>
                 {bad[i] ? <Notice tone="warn">{bad[i]}</Notice> : null}
@@ -376,7 +383,7 @@ export function DataDialog() {
             {left.length ? (
               <NativeSelect size="sm" className="h-8" value="" aria-label="共通のデータを追加" onChange={(e) => {
                 const x = left.find((y) => y.id === e.target.value);
-                if (x) setDefs([...defs, { ...x.def, name: freeName(x.def.name, defs), orig: "" }]);
+                if (x) setDefs([...defs, { ...x.def, name: freeName(x.def.name, defs), id: newId(), orig: "" }]);
               }}>
                 <NativeSelectOption value="">＋ 共通のデータを追加</NativeSelectOption>
                 {left.map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.def.name}</NativeSelectOption>)}
@@ -391,19 +398,19 @@ export function DataDialog() {
               return (
                 <div key={i} className="dataLink flex flex-wrap items-center gap-1.5 text-xs">
                   <NativeSelect size="sm" value={l.from} aria-label="つなぐデータ（1 つ目）" onChange={(e) => setL({ from: e.target.value, fromColumn: "" })}>
-                    {names.map((n) => <NativeSelectOption key={n} value={n}>{n}</NativeSelectOption>)}
+                    {defs.map((d) => <NativeSelectOption key={d.id} value={d.id}>{d.name}</NativeSelectOption>)}
                   </NativeSelect>
                   {column(l.from, l.fromColumn, (v) => setL({ fromColumn: v }), "つなぐ列（1 つ目）")}
                   <NativeSelect size="sm" value={l.spatial ? "spatial" : "equal"} aria-label="つなぎ方" onChange={(e) => {
                     const spatial = e.target.value === "spatial";
-                    const shape = (n: string, now: string) => (spatial ? colsOf(defs.find((d) => d.name === n)!).find((c) => /^SHAPE$/i.test(c)) ?? now : now);
+                    const shape = (id: string, now: string) => (spatial ? colsOf(defs.find((d) => d.id === id)!).find((c) => /^SHAPE$/i.test(c)) ?? now : now);
                     setL({ spatial: spatial || undefined, fromColumn: shape(l.from, l.fromColumn), toColumn: shape(l.to, l.toColumn) });
                   }}>
                     <NativeSelectOption value="equal">＝（同じ値）</NativeSelectOption>
                     <NativeSelectOption value="spatial">と位置が重なる</NativeSelectOption>
                   </NativeSelect>
                   <NativeSelect size="sm" value={l.to} aria-label="つなぐデータ（2 つ目）" onChange={(e) => setL({ to: e.target.value, toColumn: "" })}>
-                    {names.map((n) => <NativeSelectOption key={n} value={n}>{n}</NativeSelectOption>)}
+                    {defs.map((d) => <NativeSelectOption key={d.id} value={d.id}>{d.name}</NativeSelectOption>)}
                   </NativeSelect>
                   {column(l.to, l.toColumn, (v) => setL({ toColumn: v }), "つなぐ列（2 つ目）")}
                   <Button variant="ghost" size="icon-xs" aria-label="このつなぎを削除" onClick={() => setLinks(links.filter((_x, k) => k !== i))}><XIcon /></Button>
@@ -415,18 +422,18 @@ export function DataDialog() {
               <Button variant="outline" size="xs" disabled={defs.length < 2} onClick={() => {
                 const [a, b] = [defs[0], defs[1]];
                 const [fromColumn, toColumn] = guessLinkColumns(colsOf(a), colsOf(b));
-                setLinks([...links, { from: a.name, fromColumn, to: b.name, toColumn }]);
+                setLinks([...links, { from: a.id, fromColumn, to: b.id, toColumn }]);
               }}><PlusIcon />つなぐ列を追加</Button>
               <Button variant="outline" size="xs" className="ml-1.5" id="dataAutoLink" disabled={defs.length < 2} title={AUTO_LINK_NOTE} onClick={() => {
                 // 読めたデータ（列がわかるもの）どうしを、決まった組で。画像と撮像依頼は依頼の履歴を足してたどる
-                const known = defs.map((d) => ({ name: d.name, columns: colsOf(d) })).filter((d) => d.columns.length);
+                const known = defs.map((d) => ({ name: d.id, columns: colsOf(d) })).filter((d) => d.columns.length);
                 const plan = autoLinks(known, links);
                 const bridge = plan.bridge ? st.historyBridge() : null;
                 const add = bridge && defs.length < MAX_DATA && !defs.some((d) => d.text === bridge.text);
                 let name = bridge?.name ?? "";
                 for (let n = 2; add && names.includes(name); n++) name = `${bridge!.name}${n}`;
                 setLinks([...links, ...plan.links]);
-                if (add) setDefs([...defs, { ...bridge!, name, orig: "" }]);
+                if (add) setDefs([...defs, { ...bridge!, name, id: newId(), orig: "" }]);
                 setAutoNote(!plan.links.length && !add ? "新しくつなぐ組なし（列が読めたデータどうしで見る。読めていなければ「試しに実行」）"
                   : `${plan.links.length} 組を追加${add ? `。画像と撮像依頼は「${name}」を足してたどる（反映後に読み、つなぐ）` : ""}`);
               }}><Link2Icon />MIKAGE の表を自動でつなぐ</Button>

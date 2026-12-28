@@ -7,9 +7,10 @@ import { type AreaWkt, type Box, splitBox } from "../aoi";
 import { withCalc } from "../calc";
 import { type DataLink, autoLinks } from "../link";
 import { parameters, quoteName } from "../../sql/text";
-import { type DataDef, type Layout, buildSql, builtPanel, MAX_DATA, ofPanel, withLayers } from "../model";
+import { type DataDef, type Layout, MAX_DATA, ofPanel, withLayers } from "../model";
 import { dataFollows } from "../clock-links";
 import { clockAt } from "../page-clock";
+import { metricWith, panelWith, renamesOf } from "../rename";
 import { Resolver } from "../templates";
 import * as masters from "../masters";
 import { aoiReady, aoiVersion, aoiWaits, listReady, listWaits, onAoi, usesAoi } from "../../sql/aoi";
@@ -301,7 +302,7 @@ function autoLink(names: string[]): void {
   status(`つなぐ列を自動で追加: ${words.join("、")}（「データ…」で変更）`);
 }
 
-/** データとつなぐ列を変える（変えたデータは読み直す。renames: 名前を変えたデータ 前 → 後。そのデータのパネルも付け替える）。 */
+/** データとつなぐ列を変える（変えたデータは読み直す。renames: 名前を変えたデータ 前 → 後。そのデータのパネル・レイヤー・指標も付け替える）。 */
 export function setDataDefs(data: DataDef[], links: DataLink[], renames: Record<string, string> = {}): void {
   const before = layout.peek().data.map((d) => (renames[d.name] ? { ...d, name: renames[d.name] } : d));
   // 足したデータ（読めたら自動でつなぐ）
@@ -313,15 +314,11 @@ export function setDataDefs(data: DataDef[], links: DataLink[], renames: Record<
     setData(from, null);
   }
   const names = new Set(data.map((d) => d.name));
-  const panels = layout.peek().panels.map((p) => {
-    const to = renames[p.data];
-    // 地図に重ねたレイヤーのデータも付け替える
-    const layers = p.layers?.some((l) => renames[l.data] && renames[l.data] !== l.data)
-      ? { layers: p.layers.map((l) => (renames[l.data] && renames[l.data] !== l.data ? { ...l, data: renames[l.data] } : l)) } : {};
-    if (!to || to === p.data) return { ...p, ...layers };
-    return { ...p, ...layers, data: to, text: p.build ? buildSql(p.kind, to, p.build) : p.cross ? builtPanel({ ...p, data: to }).text : p.text };
-  });
-  change({ ...layout.peek(), data, links: links.filter((l) => names.has(l.from) && names.has(l.to)), panels });
+  const to = renamesOf(renames);
+  const now = layout.peek();
+  const panels = now.panels.map((p) => panelWith(p, to));
+  const metrics = to.size && now.metrics ? { metrics: now.metrics.map((m) => metricWith(m, to)) } : {};
+  change({ ...now, data, links: links.filter((l) => names.has(l.from) && names.has(l.to)), panels, ...metrics });
   for (const d of before) if (!names.has(d.name)) {
     store.drop(d.name);
     setData(d.name, null);
