@@ -1362,7 +1362,7 @@ export const GIVE_MIN = 2;
  * 右の辺: 同じ段にある右のパネルは左の辺を譲って細くなる（GIVE_MIN 列まで。それより先へは広げない）。
  *   縮めると、接していたパネルは空いた分だけ広がる（ほかと重ならないところまで）。
  * 下の辺: 下のパネルは上の辺を譲って低くなる（GIVE_MIN 段まで。その先は下へずらす）。
- *   縮めると、接していたパネルは空いた分だけ高くなる（ほかと重ならないところまで）。
+ *   縮めると、接していたパネルは空いた分だけ高くなる（ほかと重ならないところ・MAX_H 段まで）。
  * ほかのパネルは動かさない（上へも詰めない）。panels は押したときの並び（運んでいる間はいつもここから）。
  */
 export function resizeTo<T extends Panel>(panels: T[], id: string, size: { w: number; h: number }): T[] {
@@ -1415,7 +1415,7 @@ export function resizeTo<T extends Panel>(panels: T[], id: string, size: { w: nu
     // 縮めた: 下で接していたパネルは、空いた段へ上の辺を伸ばす
     for (const o of others().filter((q) => q.y === bottom0 && colsMeet(q, x, right0))) {
       let top = o.y;
-      while (top > bottom && free({ x: o.x, y: top - STEP, w: o.w, h: STEP }, o.id)) top -= STEP;
+      while (top > bottom && o.y + o.h - top < MAX_H && free({ x: o.x, y: top - STEP, w: o.w, h: STEP }, o.id)) top -= STEP;
       if (top < o.y) now.set(o.id, { ...o, y: top, h: o.y + o.h - top });
     }
   }
@@ -1440,7 +1440,7 @@ function moveTop<T extends Panel>(panels: T[], id: string, to: number): T[] {
   if (!me || docked(me)) return panels;
   const bottom = me.y + me.h;
   const over = panels.filter((o) => o.id !== id && !docked(o) && o.y + o.h <= me.y && o.x < me.x + me.w && me.x < o.x + o.w);
-  let top = Math.min(bottom - Math.min(me.h, MIN_H), Math.max(0, snap(to)));
+  let top = Math.min(bottom - Math.min(me.h, MIN_H), Math.max(0, bottom - MAX_H, snap(to)));
   for (const o of over) top = Math.max(top, o.y + Math.min(o.h, GIVE_MIN));
   const mine = { ...me, y: top, h: bottom - top };
   const now = new Map<string, T>(panels.map((p) => [p.id, p.id === id ? mine : p]));
@@ -1449,7 +1449,7 @@ function moveTop<T extends Panel>(panels: T[], id: string, to: number): T[] {
     else if (o.y + o.h === me.y && top > me.y) {
       let end = me.y;
       const free = (b: Box) => ![...now.values()].some((q) => q.id !== o.id && !docked(q) && overlaps(q, b));
-      while (end < top && free({ x: o.x, y: end, w: o.w, h: STEP })) end += STEP;
+      while (end < top && end - o.y < MAX_H && free({ x: o.x, y: end, w: o.w, h: STEP })) end += STEP;
       if (end > me.y) now.set(o.id, { ...o, h: end - o.y });
     }
   }

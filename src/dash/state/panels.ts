@@ -117,12 +117,12 @@ export function putPanel(given: Panel): void {
   let next: Panel[];
   if (had) {
     next = panels.map((x) => (x.id === p.id ? p : x));
-    // 重ねた・外した: 外したパネルは空いているところへ、空いた場所は詰める
-    if (had.stack && !p.stack) {
+    // 重ねた・外した（上の欄・左の欄に置いた・戻したも）: 外したパネルは空いているところへ、空いた場所は詰める
+    if (docked(had) && !docked(p)) {
       const others = next.filter((x) => x.id !== p.id);
       next = [...others, { ...p, ...freeSpot(others, p.w, p.h) }];
     }
-    if (Boolean(had.stack) !== Boolean(p.stack)) next = compact(next);
+    if (docked(had) !== docked(p)) next = compact(next);
   } else {
     const at = freeSpot(panels, p.w, p.h);
     next = [...panels, { ...p, ...at }];
@@ -172,8 +172,9 @@ function putLayers(had: Panel | undefined, p: Panel): void {
   else if (gone.length) relink();
 }
 
+/** パネルを消す（空いた場所はその場で詰める。保存するときに詰めると、見えていた並びと変わるので）。 */
 export function removePanel(id: string): void {
-  // 重ねていたパネルは、空いているところへ出す
+  // 重ねていたパネルは、空いているところ（消したパネルの場所）へ出す
   let panels = layout.peek().panels.filter((p) => p.id !== id);
   for (const q of panels.filter((x) => x.stack === id)) {
     const { stack: _drop, ...rest } = q;
@@ -182,7 +183,7 @@ export function removePanel(id: string): void {
   }
   if (maximized.peek() === id) maximized.value = null;
   const gone = withLayers(layout.peek().panels).filter((p) => ofPanel(p.id, id));
-  change({ ...layout.peek(), panels });
+  change({ ...layout.peek(), panels: compact(panels) });
   for (const p of gone) {
     setResult(p.id, null);
     setKept(p.id, null);
