@@ -198,6 +198,8 @@ describe("設定ファイルの読み直し", () => {
 
 describe("撮れそうにない依頼", () => {
   it("期間内1回の依頼ごとの見込み（期限切れが先頭）", async () => {
+    // 1 分ごとの見直しを、このテストでは 0.2 秒ごとに
+    await page.evaluate(() => { const real = window.setInterval.bind(window); Object.assign(window, { setInterval: (f: () => void, ms: number) => real(f, ms === 60_000 ? 200 : ms), realEvery: real }); });
     await page.click("#dashAddPanel");
     await page.click("#addView-hard_requests");
     await page.waitForSelector(".hardStatus", { timeout: 60_000 });
@@ -209,6 +211,15 @@ describe("撮れそうにない依頼", () => {
     expect(outlooks.map(rank)).toEqual([...outlooks.map(rank)].sort());
     const bad = outlooks.filter((o) => o === "期限切れ").length;
     expect(await page.locator(".hardCount").textContent()).toBe(`期限切れの見込み ${bad} 件`);
+  });
+
+  it("開いたまま日付が変わったら試算し直す（前の日の「明日から」のまま残さない）", async () => {
+    const from = async () => ((await page.locator(".hardStatus").textContent()) ?? "").slice(0, 10);
+    const before = await from();
+    const next = new Date(Date.parse(`${before}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    await page.evaluate(() => { const real = Date.now; Object.assign(window, { realNow: real }); Date.now = () => real.call(Date) + 86_400_000; });
+    await expect.poll(from, { timeout: 60_000 }).toBe(next);
+    await page.evaluate(() => { const w = window as unknown as { realNow: () => number; realEvery: typeof setInterval }; Date.now = w.realNow; window.setInterval = w.realEvery; });
   });
 
   it("ArcGIS へは書かない・誤りなし", () => {
