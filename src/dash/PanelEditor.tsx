@@ -21,7 +21,7 @@ import { GaugeFields, ListFields, MapOptsFields, NumberFields, ObsFields, RulesF
 import { InputFields } from "./InputPanels";
 import { LayersFields, TICK_NOTE, TickSelect } from "./LayerFields";
 import {
-  COMPARED, EMPTY_KINDS, HIDDEN_KINDS, KIND_LABEL, LINK_MODES, MAPS, OBS_KINDS, PANEL_KINDS, RULED, buildTitle, isAoiSelector, type LinkMode, type Panel, type PanelKind,
+  COMPARED, EMPTY_KINDS, HIDDEN_KINDS, KIND_LABEL, LINK_MODES, MAPS, OBS_KINDS, PANEL_KINDS, RULED, buildTitle, isAoiSelector, type BuildSpec, type LinkMode, type Panel, type PanelKind,
 } from "./model";
 import { ObsMoreFields } from "./ObsMoreFields"; // 観測記録の分析のパネル
 import { type PanelDraft, buildPatch, buildable, chartOf, dataPatch, finished, howPatch, kindPatch, ruleColumns, tickable } from "./panel-draft";
@@ -143,11 +143,13 @@ function MoreFields({ p, b, set, columns, dcols }: PanelDraft) {
   );
 }
 
-/** 「試しに実行」と、その結果の言葉。 */
-function TrialField({ p, b, setAnswer }: PanelDraft & { setAnswer: (a: sql.Answer) => void }) {
+interface Trial { trial: string; busy: boolean; tryRun: (p: Panel, b: BuildSpec | null) => Promise<void> }
+/** 「試しに実行」。待つ間に窓を閉じても続くので、窓の側で持つ（言葉は、開くたびに消す）。 */
+function useTrial(open: Panel | null, setAnswer: (a: sql.Answer) => void): Trial {
   const [trial, setTrial] = useState("");
   const [busy, setBusy] = useState(false);
-  const tryRun = async () => {
+  useEffect(() => setTrial(""), [open]);
+  const tryRun = async (p: Panel, b: BuildSpec | null) => {
     setBusy(true);
     setTrial("");
     try {
@@ -160,10 +162,15 @@ function TrialField({ p, b, setAnswer }: PanelDraft & { setAnswer: (a: sql.Answe
       setBusy(false);
     }
   };
+  return { trial, busy, tryRun };
+}
+
+/** 「試しに実行」と、その結果の言葉。 */
+function TrialField({ p, b, trial, busy, tryRun }: PanelDraft & Trial) {
   if (p.kind === "selector" || (p.kind === "text" && !p.text.trim() && !p.data)) return null;
   return (
     <FieldRow label="">
-      <Button variant="outline" size="xs" disabled={busy || (!p.data && !p.text.trim())} onClick={() => void tryRun()}>試しに実行</Button>
+      <Button variant="outline" size="xs" disabled={busy || (!p.data && !p.text.trim())} onClick={() => void tryRun(p, b)}>試しに実行</Button>
       {trial ? <Note className="w-full">{trial}<FixButton error={trial} lang={p.data ? "sql" : p.lang} /></Note> : null}
     </FieldRow>
   );
@@ -248,11 +255,9 @@ export function PanelEditor() {
   const open = st.editorPanel.value;
   const [p, setP] = useState<Panel | null>(null);
   const [answer, setAnswer] = useState<sql.Answer | null>(null);
-  /** 窓を開いた回（「試しに実行」の言葉を、開くたびに消す）。 */
-  const [turn, setTurn] = useState(0);
+  const trial = useTrial(open, setAnswer);
   useEffect(() => {
     setP(open ? { ...open } : null);
-    setTurn((n) => n + 1);
     setAnswer(answerOf(open));
   }, [open]);
   // 隠し部品のルーレット・あみだくじは専用の窓
@@ -278,7 +283,7 @@ export function PanelEditor() {
           <SourceFields {...d} />
           <KindFields {...d} />
           <MoreFields {...d} />
-          <TrialField key={turn} {...d} setAnswer={setAnswer} />
+          <TrialField {...d} {...trial} />
           {p.kind === "chart" ? <ChartFields {...d} /> : null}
           <BehaviorFields {...d} />
           {!pickOk(p) ? <Notice tone="warn">:名前 は文字で始まり、文字・数字・_ のみ</Notice> : null}
