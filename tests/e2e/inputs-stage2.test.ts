@@ -182,7 +182,18 @@ describe("入力の部品（2 段目）", () => {
     const sampleId = await sample.getAttribute("data-event");
     expect((await rowsOf(EVENT_LINKS, `EVENT_ID = '${sampleId}' AND ITEM_ID = '${image}'`)).map((f) => f.attributes.ITEM_TYPE)).toEqual(["image"]);
     // 新しいイベント: 範囲を地図で描く（3 点、ダブルクリックで終わり）
+    // 開いたまま 3 時間たってから書き始めたら、始まりの既定は開いたときでなく、書き始めたとき
+    const start = part.locator("input[aria-label=始まり]");
+    const opened = await start.inputValue();
+    await page.evaluate(() => { const real = Date.now; Object.assign(window, { realNow: real }); Date.now = () => real.call(Date) + 3 * 3_600_000; });
     await part.locator("input[aria-label=イベントの名前]").fill("e2e 地震");
+    const later = (Date.parse(`${(await start.inputValue()).replace(" ", "T")}:00Z`) - Date.parse(`${opened.replace(" ", "T")}:00Z`)) / 60_000;
+    expect(later).toBeGreaterThanOrEqual(180);
+    expect(later).toBeLessThan(190);
+    await page.evaluate(() => { Date.now = (window as unknown as { realNow: () => number }).realNow; });
+    await part.locator("input[aria-label=イベントの名前]").fill("e2e 地震です");
+    await part.locator("input[aria-label=イベントの名前]").fill("e2e 地震");
+    expect(await start.inputValue()).not.toBe(opened); // 書き始めたあとは動かさない
     await part.locator("select[aria-label=種別]").selectOption("地震");
     await part.locator(".drawButton").click();
     await clickMap(0.4, 0.4);

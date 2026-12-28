@@ -13,7 +13,7 @@ import type { Panel } from "../model";
 import * as st from "../state";
 import { cardColumns } from "../image-cards";
 import { catalogOfData } from "../mikage-views";
-import { keepTyped } from "./forms";
+import { changesOf, keepTyped } from "./forms";
 import { type ItemType, type LinkItem, type TableInfo, hasThing, linkItems, tableOfData, typeOfColumn } from "./items";
 
 /** 部品の対象の表の種類 → 項目の種類（列から決まらないとき）。 */
@@ -73,30 +73,40 @@ export function useEditForm<T extends { id: string }>(owner: string, title: stri
   /** 替えてよいか（直した内容がなければ聞かずに true）。 */
   leave: () => Promise<boolean>;
 } {
+  // born: 開いたときの「新しく」の値。画面を開いたままにすると、既定の日時（今）が古くなる → 直し始めたときの今にする
   const [now, setNow] = useState(() => {
     const f = first();
-    return { f, opened: f };
+    return { f, opened: f, born: f };
   });
+  const fresh = (x: typeof now): typeof now => {
+    if (x.f !== x.opened || x.f.id) return x;
+    const born = first();
+    const f = { ...x.f, ...changesOf(born, x.born) };
+    return { f, opened: f, born };
+  };
   const latest = useRef(now);
   latest.current = now;
   const edited = Boolean(dr.drawnOf(owner)) || JSON.stringify(values(now.f)) !== JSON.stringify(values(now.opened));
   return {
     f: now.f,
     opened: now.opened,
-    set: (patch) => setNow((x) => ({ ...x, f: { ...x.f, ...patch } })),
+    set: (patch) => setNow((was) => {
+      const x = fresh(was);
+      return { ...x, f: { ...x.f, ...patch } };
+    }),
     open: (next) => {
       clearDrawn(owner);
-      setNow({ f: next, opened: next });
+      setNow({ f: next, opened: next, born: first() });
     },
     send: () => {
       const clear = sentShape(owner);
       return (saved) => {
         if (latest.current.opened !== now.opened) return;
         clear();
-        setNow((x) => ({ f: keepTyped(x.f, now.f, saved), opened: saved }));
+        setNow((x) => ({ ...x, f: keepTyped(x.f, now.f, saved), opened: saved }));
       };
     },
-    rebase: (next) => setNow((x) => (x.opened.id === next.id ? { f: keepTyped(x.f, x.opened, next), opened: next } : x)),
+    rebase: (next) => setNow((x) => (x.opened.id === next.id ? { ...x, f: keepTyped(x.f, x.opened, next), opened: next } : x)),
     leave: async () => !edited || askDiscard(title),
   };
 }
