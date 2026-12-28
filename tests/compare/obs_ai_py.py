@@ -100,17 +100,25 @@ class Feed:
         return self.check is not None
 
 
+class Dock(no_qt.Stub):
+    """観測記録ドックの代わり。ドックは部分（form_part・ai_part…、mikage/ui/obs_dock/part.py）に分かれているが、ここではどの部分もこの 1 つが兼ねる。"""
+
+    def __getattr__(self, name):
+        return self if name == "dock" or name.endswith("_part") else super().__getattr__(name)
+
+
 def dock_of(book, look, feed, things):
-    dock = no_qt.Stub()
+    dock = Dock()
     dock.book, dock.feed = book, feed
     dock.refused = lambda: False
-    dock._ai_now = lambda: look
-    dock._ai_lists = lambda: True
-    dock._ai_new_shown = lambda view=True: look.new
+    dock.ai_now = lambda: look
+    dock.ai_lists = lambda: True
+    dock.ai_new_shown = lambda view=True: look.new
     dock._ai_chosen = lambda: []
-    dock._carry_now = ([CarryOver(o, "before") for o in things], [], "")
+    dock.carry_now = ([CarryOver(o, "before") for o in things], [], "")
     dock._a_class = lambda kind: dock_form.FormPart._a_class(dock, kind)
-    dock._fill_confidence = lambda v: dock.confidence.setText(v)
+    dock._fill_measures = lambda *of: dock_form.FormPart._fill_measures(dock, *of)
+    dock.fill_confidence = lambda v: dock.confidence.setText(v)
     dock.measuring = False
     for name in ("ai_label", "length_input", "width_input", "heading_input", "object_input", "kind_input", "activity_input", "note_input", "quantity_input", "origin_text",
                  "confidence"):
@@ -157,9 +165,9 @@ def answer(case, kinds):
     read = obs_ai.look(ask, {"image": "B", "ai": {"least": case["least"], "sure": case["sure"]}})
     feed = Feed(case, rows, results, source)
     dock = dock_of(book, look, feed, things)
-    dock_ai.AiPart._render_ai_bar(dock)
+    dock_ai.AiPart.render_ai_bar(dock)
     listed = set(look.matched.values()) | set(look.new)
-    return {"read": read, "bar": dock.ai_label.said, "origins": {o.object_id: list(dock_ai.AiPart._ai_origin(dock, o)) for o in things},
+    return {"read": read, "bar": dock.ai_label.said, "origins": {o.object_id: list(dock_ai.AiPart.ai_origin(dock, o)) for o in things},
             "queue": [results[i].tag for i in review.queue(results, recorded, rejected, case["sure"]) if i in listed],
             "new": {rows[i].tag: form(dock, rows[i].entry, None) for i in look.new},
             "again": {o: form(dock, rows[i].entry, by_id[o]) for o, i in look.matched.items()}}
