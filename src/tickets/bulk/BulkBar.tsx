@@ -10,12 +10,21 @@ import type { Priority, TicketSet } from "../api";
 import { PRIORITY_WORD, dayEnd, foldText, shortDay } from "../model";
 import { messageOf, refusedWords, saveMany, say } from "../more/base";
 import { Chip } from "../more/parts";
-import { DayInput, OptionPick, PersonPick, Picker, PlanPick, priorityChoices } from "../parts";
+import { DayInput, OptionPick, PastDue, PersonPick, Picker, PlanPick, priorityChoices } from "../parts";
 import { isHidden } from "../fields/CustomFields";
 import { LevelPick, leveled, levelOfRow } from "../levels";
 import * as st from "../state";
 
 const STEP = 500;
+
+/** 完了にするチケットに、終わっていないサブチケットが残っていれば確かめる（いっしょに完了にするものは数えない）。 */
+async function sureDone(ids: string[], set: TicketSet): Promise<boolean> {
+  if (st.optionOf(set.state ?? "")?.stateClass !== "DONE") return true;
+  const left = st.openChildren(ids).filter((r) => st.rowOf(r.parent)?.stateClass !== "DONE");
+  if (!left.length) return true;
+  const of = new Set(left.map((r) => r.parent)).size;
+  return st.sure("未完了のサブチケットあり", `選んだチケットのうち ${of} 件に、未完了のサブチケットが合わせて ${left.length} 件残っている。このまま完了にする`, "完了にする");
+}
 
 /** onDone: 終わったら印を外す。 */
 export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) {
@@ -50,6 +59,7 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
 
   const apply = async () => {
     setWhy("");
+    if (!(await sureDone(ids, send))) return;
     let done = 0;
     const refused: { id: string; no: string; why: string }[] = [];
     try {
@@ -107,6 +117,7 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
           <Button type="button" size="sm" disabled={Boolean(busy) || !chips.length} onClick={() => void apply()}>{busy ? <Spinner /> : null}{busy || `${ids.length} 件に適用`}</Button>
         </div>
       ) : null}
+      <PastDue due={send.due} />
       {why ? <Problem>{why}</Problem> : null}
     </div>
   );

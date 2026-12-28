@@ -386,6 +386,7 @@ function showInGraph(ids: string[]): number {
     const n = S.nodes.get(id);
     if (!n) continue;
     S.shown.add(id);
+    S.walked.delete(id);
     S.hiddenNodes.delete(id);
     S.hiddenKinds.delete(n.kind);
   }

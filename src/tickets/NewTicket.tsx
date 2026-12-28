@@ -16,7 +16,7 @@ import { FromText, FromTextButton, YELLOW } from "./from-text/FromText";
 import { type DraftField, moved, touched } from "./from-text/draft";
 import { attachFiles, filesIn, refusedFile } from "./files";
 import * as m from "./model";
-import { DayInput, OptionPick, PersonPick, Picker, StateBadge, colorStyle, priorityChoices } from "./parts";
+import { DayInput, OptionPick, PastDue, PersonPick, Picker, StateBadge, colorStyle, priorityChoices } from "./parts";
 import { unfinishedDay } from "../ui/half-day";
 import * as st from "./state";
 import { LevelPick, capOf, leveled } from "./levels";
@@ -124,7 +124,7 @@ function Form({ d }: { d: st.Draft }) {
           <div className="grid grid-cols-3 gap-x-4 gap-y-2.5">
             <Labeled className={yellow("priority")} label={label("priority", "優先度")}><Picker label="優先度" className="w-full" disabled={!work} choices={priorityChoices} value={[s.priority ?? "MIDDLE"]} onChange={([v]) => set({ priority: v as Priority })} /></Labeled>
             <Labeled className={yellow("assignee")} label={label("assignee", "担当")}><PersonPick className="w-full" project={d.project} disabled={!work} value={s.assignee ?? ""} onChange={(assignee) => set({ assignee })} /></Labeled>
-            {show("due") ? <Labeled className={yellow("due")} label={label("due", "期限")}><DayInput label="期限" end className="w-full" disabled={!work} value={s.due ?? null} onChange={(due) => set({ due })} /></Labeled> : null}
+            {show("due") ? <Labeled className={yellow("due")} label={label("due", "期限")}><DayInput label="期限" end className="w-full" disabled={!work} value={s.due ?? null} onChange={(due) => set({ due })} /><PastDue due={s.due} /></Labeled> : null}
             {show("impact") ? <Labeled label={label("impact", "影響")}><Picker label="影響" className="w-full" choices={[{ value: "", label: "なし" }, ...m.IMPACTS.map((v) => ({ value: v, label: m.IMPACT_WORD[v] }))]} value={[s.impact ?? ""]} onChange={([v]) => set({ impact: v as Impact })} /></Labeled> : null}
             {show("part") && m.optionsOf(home, d.project, "PART").length ? <Labeled className={yellow("part")} label={label("part", "部品")}><OptionPick project={d.project} type="PART" label="部品" none="なし" className="w-full" value={s.part ?? ""} onChange={(part) => set({ part })} /></Labeled> : null}
             {leveled.value ? <Labeled className={yellow("level")} label={label("level", "機密区分")}><LevelPick className="w-full" value={s.level ?? ""} floor={s.parent ? st.rowOf(s.parent)?.level : ""} project={st.projectOf(d.project)} onChange={(level) => set({ level })} /></Labeled> : null}

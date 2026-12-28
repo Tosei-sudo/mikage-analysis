@@ -56,6 +56,34 @@ describe("SQL", () => {
     expect(await page.$$(".sqlNav .example")).not.toHaveLength(0);
   });
 
+  it("SELECT * は形状（SHAPE）も取り、そのまま地図に出る。列を並べた SQL・ダッシュボードの問いは書いたとおり", async () => {
+    const shapes = () => queries.filter((q) => q.includes("returnGeometry=true")).length;
+    const all = await run("SELECT * FROM TBL_OBSERVATION");
+    expect([all.error, all.columns!.at(-1), shapes() > 0]).toEqual(["", "SHAPE", true]);
+    expect(all.rows!.every((r) => /^POINT \(/.test(String(r.at(-1))))).toBe(true);
+    await page.getByRole("radio", { name: "地図" }).click();
+    await page.waitForSelector("#mapView canvas");
+    expect(await page.locator("#mapView .noPlace").count()).toBe(0);
+    await page.getByRole("radio", { name: "表", exact: true }).click();
+    // 長い形は、表では短く（CSV・地図は元のまま）
+    const area = await run("SELECT * FROM TBL_NAMED_AREA");
+    expect(area.rows!.some((r) => String(r.at(-1)).startsWith("POLYGON"))).toBe(true);
+    await page.locator(".resultTable td", { hasText: /^面（[\d,]+ 点）$/ }).first().waitFor();
+    expect(await page.locator(".resultTable td", { hasText: "POLYGON" }).count()).toBe(0);
+    // 使わないところでは読まない
+    for (const sql of ["SELECT OBS_ID, KIND FROM TBL_OBSERVATION WHERE KIND <> ''", "SELECT COUNT(*) AS n FROM (SELECT * FROM TBL_OBSERVATION WHERE KIND <> 'x')"]) {
+      const r = await run(sql);
+      expect([r.error, r.columns!.includes("SHAPE"), shapes()]).toEqual(["", false, 0]);
+    }
+    // 形状を入れると列の数が合わない SQL は、入れずに実行する
+    const cols = all.columns!.length - 1;
+    const union = await run(`SELECT * FROM TBL_OBSERVATION UNION ALL SELECT ${Array.from({ length: cols }, () => "NULL").join(", ")}`);
+    expect([union.error, union.columns!.length, union.rows!.length]).toEqual(["", cols, all.rows!.length + 1]);
+    // ダッシュボードのパネル（表など）は、前と同じ列
+    const panel = await page.evaluate(async () => (await (window as unknown as { __analysis: { sql: { query: (l: string, t: string, v: object, o: object) => Promise<{ columns: string[] }> } } }).__analysis.sql.query("sql", "SELECT * FROM TBL_OBSERVATION", {}, {})).columns);
+    expect(panel).toEqual(all.columns!.slice(0, -1));
+  });
+
   it("読み込み計画: 日付の条件と読む列をサーバーへ送る形で見せる", async () => {
     await page.fill(".editor textarea", "SELECT KIND, COUNT(*) AS n FROM TBL_OBSERVATION WHERE IMAGE_TIME >= '2000-01-01' GROUP BY KIND");
     await page.click(".sqlBar button:has-text('読み込み計画')");

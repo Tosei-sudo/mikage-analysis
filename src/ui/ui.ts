@@ -8,7 +8,7 @@ import { COLUMN_TITLES, classificationOf, current, rowSays } from "../core/class
 import { wayLines } from "../core/direct";
 import { setZone } from "../core/zone";
 import { part } from "../core/parts";
-import { S, loadAll, loadKind, neighbors, note, preload, searchAll, startFrom, type GraphNode, type GraphState, type Row } from "../core/data";
+import { S, loadAll, loadKind, neighbors, note, preload, retrace, searchAll, startFrom, type GraphNode, type GraphState, type Row } from "../core/data";
 import type { LayerField, Source } from "../core/sources";
 import { fit, loop, readColors, refresh, select } from "../graph/graph";
 import { edgesCsv, graphPng, graphPptx, nodesCsv } from "./graph-export";
@@ -79,6 +79,7 @@ export function goTo(id: string): void {
   const n = S.nodes.get(id);
   if (!n) return;
   S.shown.add(id);
+  S.walked.delete(id);
   S.hiddenNodes.delete(id);
   if (S.hiddenKinds.has(n.kind)) S.hiddenKinds.delete(n.kind);
   for (const gid of S.view!.nodes.filter((v) => v.group && v.group.ids.includes(id)).map((v) => v.id)) S.openGroups.add(gid);
@@ -141,7 +142,7 @@ export function setByKind(on: boolean): void {
 }
 export function fitAll(): void { fit(); }
 export function clearGraph(): void {
-  S.shown.clear(); S.starts.clear(); S.hiddenNodes.clear(); S.openGroups.clear(); S.sel = null; S.path = null; S.pos.clear();
+  S.shown.clear(); S.starts.clear(); S.walked = new Set(); S.hiddenNodes.clear(); S.openGroups.clear(); S.sel = null; S.path = null; S.pos.clear();
   for (const n of S.nodes.values()) n.queried = false;
   S.cam = { x: 0, y: 0, k: 1 };
   refresh(true);
@@ -196,7 +197,7 @@ export async function openConfigText(src: string, name: string, remember = true)
   let value: unknown;
   try { value = loadJsonc(src); } catch (e) { return status(`${name}: ${(e as Error).message}`, "bad"); }
   // 読み込み直し: 読んだ点・線は捨てる。
-  Object.assign(S, { nodes: new Map(), edges: new Map(), adj: new Map(), seenRows: new Set(), rowNode: new Map(), rowLevels: new Map(), shown: new Set(), starts: new Set(),
+  Object.assign(S, { nodes: new Map(), edges: new Map(), adj: new Map(), seenRows: new Set(), rowNode: new Map(), rowLevels: new Map(), shown: new Set(), starts: new Set(), walked: new Set(),
     hiddenNodes: new Set(), openGroups: new Set(), loadedAll: new Set(), areaByOid: new Map(), classByPath: new Map(), notes: [], pos: new Map(), sel: null, path: null });
   S.cfg = parseConfig(value);
   // 機密区分は、画面を出す前に（チケットなどは、下の答えを待たずに出る）
@@ -297,10 +298,21 @@ export function loadOpts(): void {
     if (o.mode === "all" || o.mode === "start") setMode(o.mode);
   } catch (e) { /* 既定のまま */ }
 }
-/** 上の欄の選び方（段数・期間・上限）を変えたら控える。 */
+/** 上の欄の選び方（段数・期間・上限）を変えたら控える。段数は、図が出ていればすぐ描き直す。 */
 export function setChoice(id: ChoiceId, value: string): void {
   G[id].value = value;
   saveOpts();
+  if (id === "steps") void changeSteps(value);
+}
+async function changeSteps(value: string): Promise<void> {
+  try {
+    const changed = await retrace();
+    if (changed === null) return;
+    S.autoFit = true;
+    if (!changed) status(`段数 ${value}: 図の点は変わらず`);
+  } catch (e) {
+    status(`つながりの取得に失敗: ${(e as Error).message}`, "bad");
+  }
 }
 // 部品に入った直後（dragover の前）に離しても drop が来るように、dragenter も受ける
 document.addEventListener("dragenter", (e) => { e.preventDefault(); });

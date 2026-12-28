@@ -8,7 +8,7 @@ import * as fm from "./feed-map";
 import { thumbUrl } from "./api";
 import {
   CHOSEN_KINDS, clock, conditionsText, daysAgo, doneText, historyByDay, intervalText, joinWhen, lineRating, nextAt, ratingOf, ratingTone, splitWhen,
-  timeText, undone, type Area, type AreaChoices, type Card, type ChosenKind, type Conditions, type Period, type Review,
+  periodText, timeText, undone, type Area, type AreaChoices, type Card, type ChosenKind, type Conditions, type Period, type Review,
 } from "./model";
 import { status } from "../core/esri";
 import { zoneName } from "../core/zone";
@@ -307,6 +307,8 @@ function ConditionsBox() {
   const entry = s.catalogs.find((x) => x.label === c.catalog) ?? s.catalogs[0];
   const roles = entry?.roles ?? {};
   const num = (v: string): number | undefined => (v.trim() === "" || !Number.isFinite(Number(v)) ? undefined : Number(v));
+  // 「条件をクリア」のあと、次に条件を変えるまでは、残る条件を出す
+  const [cleared, setCleared] = useState<Conditions | null>(null);
   return (
     <Section title="検索条件" className="feedBox">
       <FieldRow label="カタログ">
@@ -340,14 +342,11 @@ function ConditionsBox() {
       ) : null}
       <Bar className="mt-2">
         <Button onClick={showNow}>この条件で表示</Button>
-        <Button variant="outline" onClick={() => st.edit({ ...clearOf(c) })}>条件をクリア</Button>
+        <Button variant="outline" onClick={() => setCleared(st.clearForm())}>条件をクリア</Button>
       </Bar>
+      {cleared === c && st.shown.value !== c && roles.acquired ? <Note role="status" className="mt-1.5">残る条件: {periodText(c.acquired, roles.acquired)}（すべての期間は「指定なし」）。「この条件で表示」で反映</Note> : null}
     </Section>
   );
-}
-
-function clearOf(c: Conditions): Conditions {
-  return { catalog: c.catalog, area: { kind: "none" }, acquired: { kind: "days", days: 7 }, registered: { kind: "none" }, sensors: [], keyword: "" };
 }
 
 // ---- 左: 更新・絞り込み --------------------------------------------------------------------------------

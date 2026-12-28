@@ -426,6 +426,21 @@ describe("新着画像", () => {
     await page.selectOption("select[aria-label=撮像日時の指定方法]", "days");
   });
 
+  it("「条件をクリア」: 角度なども消し、残る「直近 7 日」を出す。次に変えるか表示したら消える", async () => {
+    const side = page.locator("#feedView .feedSide");
+    const form = () => page.evaluate(() => (window as unknown as Win).__analysis.feed.form.value as Record<string, unknown>);
+    const left = side.getByText(/^残る条件: .+ 直近 7 日（すべての期間は「指定なし」）。「この条件で表示」で反映$/);
+    await side.getByLabel(/角度?の上限$/).first().fill("30");
+    expect((await form()).maxAngle).toBe(30);
+    expect(await left.count()).toBe(0);
+    await side.getByRole("button", { name: "条件をクリア" }).click();
+    await left.waitFor();
+    expect((await form()).maxAngle).toBeUndefined();
+    expect((await form()).acquired).toEqual({ kind: "days", days: 7 });
+    await show();
+    expect(await left.count()).toBe(0);
+  });
+
   it("おかしい条件は保存しない", async () => {
     await page.fill("input[aria-label=撮像日時の日数]", "0");
     await page.click("#feedView button:has-text('保存…')");

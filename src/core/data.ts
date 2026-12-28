@@ -60,6 +60,8 @@ export interface GraphState {
   nodes: Map<string, GraphNode>; edges: Map<string, GraphEdge>; adj: Map<string, Set<string>>;
   seenRows: Set<string>; rowNode: Map<string, GraphNode>; rowLevels: Map<Source, Set<string>>;
   shown: Set<string>; starts: Set<string>;
+  /** 起点からたどって出した点（「段数」を変えたら出し直す。自分で広げた・出した点は入らない）。 */
+  walked: Set<string>;
   hiddenKinds: Set<string>; hiddenNodes: Set<string>; openGroups: Set<string>;
   opts: { mergeObs: boolean; groupLeaves: boolean; groupMin: number; isolated: boolean; edgeLabels: boolean };
   byKind: boolean; loadedAll: Set<string>;
@@ -73,7 +75,7 @@ export const S: GraphState = {
   cfg: null, fileName: "", mode: "start", busy: 0,
   nodes: new Map(), edges: new Map(), adj: new Map(),
   seenRows: new Set(), rowNode: new Map(), rowLevels: new Map(),
-  shown: new Set(), starts: new Set(),
+  shown: new Set(), starts: new Set(), walked: new Set(),
   hiddenKinds: new Set(KIND_ORDER.filter((k) => KINDS[k].hidden)),
   hiddenNodes: new Set(), openGroups: new Set(),
   opts: { mergeObs: true, groupLeaves: true, groupMin: 12, isolated: false, edgeLabels: false },
@@ -295,6 +297,7 @@ export async function loadAll(): Promise<void> {
       if (spec.kind) S.loadedAll.add(spec.kind);
     }));
     for (const n of S.nodes.values()) S.shown.add(n.id);
+    S.walked.clear();
     progress("ID のみの点の名前を取得中…");
     await resolveStubs([...S.nodes.values()].filter((n) => n.stub && !S.hiddenKinds.has(n.kind)));
   });
@@ -361,8 +364,9 @@ export function relValue(n: GraphNode, rel: Relation): string | null {
   }
   return n.key.startsWith("oid:") || n.key.startsWith("path:") ? null : n.key;
 }
-/** 点のつながりを読み、隣の点を図に出す。図に足した点を返す。 */
-export async function expand(nodes: GraphNode[], cap = EXPAND_CAP): Promise<GraphNode[]> {
+/** 点のつながりを読み、隣の点を図（shown）に出す。足した点を返す。 */
+async function expand(nodes: GraphNode[], shown = S.shown): Promise<GraphNode[]> {
+  const cap = EXPAND_CAP;
   nodes = nodes.filter((n) => n && !n.id.startsWith("g|"));
   await resolveStubs(nodes.filter((n) => n.stub));
   const todo = nodes.filter((n) => !n.queried);
@@ -396,39 +400,84 @@ export async function expand(nodes: GraphNode[], cap = EXPAND_CAP): Promise<Grap
   }
   const added: GraphNode[] = [];
   for (const n of nodes) {
-    S.shown.add(n.id);
-    for (const id of neighbors(n.id)) if (!S.shown.has(id)) { S.shown.add(id); added.push(S.nodes.get(id)!); }
+    shown.add(n.id);
+    for (const id of neighbors(n.id)) if (!shown.has(id)) { shown.add(id); added.push(S.nodes.get(id)!); }
   }
   await resolveStubs(added.filter((n) => n.stub && !S.hiddenKinds.has(n.kind)));
   return added;
 }
 /** 広げる。観測記録を対象物にまとめているときは、対象物から見つけた記録も同じ段で広げる（図では記録は対象物の 1 点なので）。 */
-export async function expandStep(list: GraphNode[]): Promise<GraphNode[]> {
-  let added = await expand(list);
+async function expandStep(list: GraphNode[], shown = S.shown): Promise<GraphNode[]> {
+  const added = await expand(list, shown);
   if (!S.opts.mergeObs) return added;
   const things = new Set(list.filter((n) => n.kind === "thing").map((n) => n.id));
   const own = new Set(added.filter((n) => n.kind === "obs" && neighbors(n.id).some((id) => things.has(id))));
   if (!own.size) return added;
-  const more = await expand([...own]);
+  const more = await expand([...own], shown);
   return added.filter((n) => !own.has(n)).concat(more);
 }
-/** 起点からたどる（2 段目からは分類・カテゴリーなど多くにつながる点は広げない）。 */
-export async function startFrom(node: GraphNode): Promise<void> {
-  S.starts.add(node.id);
-  S.shown.add(node.id);
-  S.hiddenNodes.delete(node.id);
-  const steps = Number(stepsSetting.peek());
-  await busy(`「${node.label || node.key}」からつながりを取得中…`, async () => {
-    let frontier = [node];
+/** 自分で広げる: 広げた点と足した点は、「段数」を変えても残す。 */
+export async function expandOwn(list: GraphNode[]): Promise<void> {
+  const added = await expandStep(list);
+  for (const n of [...list, ...added]) S.walked.delete(n.id);
+}
+/** from から steps 段たどり、出す点を shown に足す（2 段目からは分類・カテゴリーなど多くにつながる点は広げない）。 */
+async function walk(from: GraphNode[], steps: number, shown: Set<string>): Promise<void> {
+  const name = from.length === 1 ? `「${from[0].label || from[0].key}」` : `起点 ${fmt(from.length)} 点`;
+  await busy(`${name}からつながりを取得中…`, async () => {
+    let frontier = from;
     for (let i = 0; i < steps && frontier.length; i++) {
       const list = i === 0 ? frontier : frontier.filter((n) => !KINDS[n.kind].hub && !S.hiddenKinds.has(n.kind));
-      if (S.shown.size > NODE_LIMIT) { note("warn", `点が ${fmt(NODE_LIMIT)} を超えたため、つながりの取得を停止`); break; }
-      progress(`「${node.label || node.key}」から ${i + 1} 段目を取得中…`);
-      frontier = await expandStep(list);
+      if (shown.size > NODE_LIMIT) { note("warn", `点が ${fmt(NODE_LIMIT)} を超えたため、つながりの取得を停止`); break; }
+      progress(`${name}から ${i + 1} 段目を取得中…`);
+      frontier = await expandStep(list, shown);
     }
   });
-  refresh(true);
-  select(node.id);
+}
+/** 図に出ている起点が、何段までたどったものか。 */
+let traced = 0;
+/** 起点からたどるのは 1 つずつ（途中で「段数」を変えたら、終わってから出し直す）。 */
+let tracing: Promise<void> = Promise.resolve();
+function inTurn(run: () => Promise<void>): Promise<void> {
+  const mine = tracing.then(run);
+  tracing = mine.catch(() => {});
+  return mine;
+}
+const stepsNow = () => Number(stepsSetting.peek());
+/** 起点からたどる。 */
+export function startFrom(node: GraphNode): Promise<void> {
+  return inTurn(async () => {
+    S.starts.add(node.id);
+    S.shown.add(node.id);
+    S.hiddenNodes.delete(node.id);
+    const before = new Set(S.shown);
+    traced = stepsNow();
+    await walk([node], traced, S.shown);
+    for (const id of S.shown) if (!before.has(id)) S.walked.add(id);
+    refresh(true);
+    select(node.id);
+  });
+}
+/** 「段数」を変えたとき: 起点（どれも）からたどり直して図に出す。自分で広げた・出した点は残す。出し入れした点の数（たどり直さなければ null）。 */
+export async function retrace(): Promise<number | null> {
+  let changed: number | null = null;
+  await inTurn(async () => {
+    const from = [...S.starts].map((id) => S.nodes.get(id)).filter((n) => n !== undefined);
+    const steps = stepsNow();
+    if (!from.length || steps === traced) return;
+    const { walked } = S;
+    const next = new Set<string>();
+    await walk(from, steps, next);
+    if (S.walked !== walked) return; // 待つ間に、図を消去した・設定ファイルを開き直した
+    traced = steps;
+    const old = [...walked].filter((id) => !next.has(id) && !S.starts.has(id));
+    for (const id of old) { S.shown.delete(id); walked.delete(id); }
+    const fresh = [...next].filter((id) => !S.shown.has(id));
+    for (const id of fresh) { S.shown.add(id); walked.add(id); }
+    changed = old.length + fresh.length;
+    refresh(true);
+  });
+  return changed;
 }
 /** 隠していた種類を出したとき: その種類の表を読む（全部なら期間で、起点からなら図の点につながる行）。 */
 export async function loadKind(kind: string): Promise<void> {
@@ -451,11 +500,12 @@ export async function loadKind(kind: string): Promise<void> {
       // 図の点のうち、この種類の表が指す点を広げ直す。
       const targets = new Set(specs.flatMap((s) => (s.refs || []).map((r) => r.kind)));
       const nodes = [...S.shown].map((id) => S.nodes.get(id)).filter((n): n is GraphNode => (n && targets.has(n.kind)) as boolean);
-      for (const n of nodes) n.queried = false;
+      // 図にない点も、次に「段数」を増やしてたどるときに、この種類を読む
+      for (const n of S.nodes.values()) if (targets.has(n.kind)) n.queried = false;
       const keep = new Set(S.shown);
       await expand(nodes);
       // 広げ直しで出た点のうち、この種類だけ残す。
-      for (const id of [...S.shown]) if (!keep.has(id) && S.nodes.get(id)!.kind !== kind) S.shown.delete(id);
+      for (const id of [...S.shown]) if (!keep.has(id)) { if (S.nodes.get(id)!.kind === kind) S.walked.add(id); else S.shown.delete(id); }
     }
   });
 }

@@ -137,6 +137,37 @@ describe("詳細の続き", () => {
     await okay.getByText("承認待ち（1 / 2 人）").waitFor();
     expect(await okay.getByRole("button", { name: "承認…" }).count()).toBe(0);
   });
+
+  it("サブチケットが残っている完了と、過去の日付の期限は、保存の前に確かめる。やめれば元のまま", async () => {
+    await open(127);
+    const [state, due] = [at(127).state, at(127).due];
+    const finish = article(127).getByRole("button", { name: "完了へ", exact: true });
+    const field = article(127).getByLabel("期限", { exact: true });
+    await finish.click();
+    await box().getByText(/^TKT-000127 のサブチケット 4 件が未完了（TKT-\d+・TKT-\d+・TKT-\d+ など）。このまま完了にする$/).waitFor();
+    await box().getByRole("button", { name: "キャンセル" }).click();
+    expect(at(127).state).toBe(state);
+    const typed = await field.inputValue();
+    await field.fill("2020-01-02");
+    await field.blur();
+    await box().getByText(/^TKT-000127 の期限が 2020\/1\/2（[\d]+ 日前）。このまま保存する$/).waitFor();
+    await box().getByRole("button", { name: "キャンセル" }).click();
+    await expect.poll(() => field.inputValue()).toBe(typed);
+    expect(at(127).due).toBe(due);
+    // そのまま保存もできる
+    await field.fill("2020-01-02");
+    await field.press("Enter");
+    await box().getByRole("button", { name: "保存", exact: true }).click();
+    await expect.poll(() => at(127).due).toBe(Date.parse("2020-01-02T23:59:59+09:00"));
+    await finish.click();
+    await box().getByRole("button", { name: "完了にする" }).click();
+    await expect.poll(() => at(127).stateClass).toBe("DONE");
+    // サブチケットのないチケットは聞かずに
+    await open(131);
+    await article(131).getByRole("button", { name: "完了へ", exact: true }).click();
+    await expect.poll(() => at(131).stateClass).toBe("DONE");
+    expect(await box().count()).toBe(0);
+  });
 });
 
 describe("まとめて編集", () => {
@@ -172,6 +203,28 @@ describe("まとめて編集", () => {
     expect([at(116).priority, at(112).priority]).toEqual(["HIGH", "LOW"]);
     await bar().getByRole("button", { name: "選択を解除" }).click();
     await expect.poll(() => bar().count()).toBe(0);
+  });
+
+  it("サブチケットが残っている完了は確かめ、過去の日付の期限は一言出す", async () => {
+    at(112).parent = at(130).id;
+    at(116).parent = at(130).id;
+    await page.reload();
+    await mark(130, 116);
+    await choose(bar().getByRole("button", { name: "状態", exact: true }), "完了");
+    await bar().getByRole("button", { name: "期限", exact: true }).click();
+    await page.getByLabel("期限", { exact: true }).last().fill("2020-01-02");
+    await page.keyboard.press("Enter");
+    await bar().getByText(/^期限が過去の日付: 2020\/1\/2（\d+ 日前）$/).waitFor();
+    const before = fake.asked.filter((x) => x.path === "bulk").length;
+    await bar().getByRole("button", { name: "2 件に適用" }).click();
+    // いっしょに完了にする 116 は数えない
+    await box().getByText("選んだチケットのうち 1 件に、未完了のサブチケットが合わせて 1 件残っている。このまま完了にする").waitFor();
+    await box().getByRole("button", { name: "キャンセル" }).click();
+    expect(fake.asked.filter((x) => x.path === "bulk").length).toBe(before);
+    await bar().getByText("2 件を選択中").waitFor();
+    await bar().getByRole("button", { name: "選択を解除" }).click();
+    at(112).parent = at(116).parent = "";
+    await page.reload();
   });
 });
 
@@ -299,6 +352,13 @@ describe("設定の続きのタブ", () => {
     await act.getByLabel("開発者グループ").click();
     await choose(act.getByRole("button", { name: "チーム", exact: true }), /解析 1 班/);
     await box().getByText("作られたとき: 解析 1 班・開発者グループに知らせる").waitFor();
+    // 条件がなければ、すべてに効くことを保存の前に出す（保存はできる）
+    const all = box().getByText("条件なし: きっかけに当たるすべてのチケットに効く");
+    await all.waitFor();
+    await box().getByRole("button", { name: "条件", exact: true }).click();
+    await expect.poll(() => all.count()).toBe(0);
+    await box().getByRole("button", { name: "条件 1を外す" }).click();
+    await all.waitFor();
     await box().getByRole("button", { name: "作成", exact: true }).click();
     await form().getByRole("listitem", { name: "起票を知らせる" }).waitFor();
     const team = fake.home.teams.find((t) => t.name === "解析 1 班")!.id;

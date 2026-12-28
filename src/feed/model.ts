@@ -275,7 +275,7 @@ export function intervalText(minutes: number): string {
   return minutes > 0 ? `${minutes} 分ごと` : "停止";
 }
 
-function periodText(p: Period, name: string): string {
+export function periodText(p: Period, name: string): string {
   if (p.kind === "days") return `${name} 直近 ${p.days} 日`;
   if (p.kind === "dates") return `${name} ${p.from || "…"}〜${p.to || "…"}`;
   return "";
