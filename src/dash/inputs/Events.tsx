@@ -16,6 +16,7 @@ import { written } from "../input-api";
 import { type InputProps, useAct, when } from "./common";
 import { ITEM_WORDS } from "./items";
 import { ShapeField, useEditForm, useLinkItems } from "./Linked";
+import { changesOf } from "./forms";
 
 export interface Ev {
   id: string;
@@ -57,6 +58,8 @@ function msOf(text: string, what: string): number | null {
   return v;
 }
 
+const valuesOf = (f: Form) => ({ name: f.name, kind: f.kind, status: f.status, start: msOf(f.start, "始まり"), end: msOf(f.end, "終わり"), note: f.note });
+
 /** 期間の言葉（2026-12-19 09:00〜 / 〜2026-12-20 18:00）。 */
 const period = (e: Ev): string => (e.start === null && e.end === null ? "" : `${when(e.start)}〜${when(e.end)}`);
 
@@ -70,7 +73,7 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
   const [events, setEvents] = useState<Ev[] | null>(null);
   const [closed, setClosed] = useState(0);
   const [inside, setInside] = useState<Record<string, number>>({});
-  const { f, set, open, send, rebase, leave } = useEditForm<Form>(owner, "イベント", () => blank(kinds[0] ?? ""));
+  const { f, opened, set, open, send, rebase, leave } = useEditForm<Form>(owner, "イベント", () => blank(kinds[0] ?? ""));
   const [put, setPut] = useState(true);
   const act = useAct();
   const seen = written.value.at;
@@ -115,10 +118,7 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
     if (!f.name.trim()) throw new Error("名前を入力");
     const drawn = dr.drawnOf(owner);
     const rings = drawn?.rings ? dr.closedRings(drawn) : f.cleared ? [] : f.id ? undefined : f.area ? dr.closedRings(f.area) : undefined;
-    const event = {
-      ...(f.id ? { id: f.id } : {}), name: f.name, kind: f.kind, status: f.status, start: msOf(f.start, "始まり"), end: msOf(f.end, "終わり"), note: f.note,
-      ...(rings !== undefined ? { rings } : {}),
-    };
+    const event = { ...(f.id ? { id: f.id, ...changesOf(valuesOf(f), valuesOf(opened)) } : valuesOf(f)), ...(rings !== undefined ? { rings } : {}) };
     const saved = send();
     const v = await call<{ event: Ev; new: boolean; added: number; there: number }>("save", { event, items: put && !f.id && items.length ? items : [] });
     saved(formOf(v.event));

@@ -14,6 +14,7 @@ import * as dr from "../drawn";
 import { written } from "../input-api";
 import { type InputProps, useAct } from "./common";
 import { ShapeField, clearDrawn, useEditForm } from "./Linked";
+import { changesOf } from "./forms";
 
 export interface Item {
   id: string;
@@ -38,6 +39,7 @@ interface Form {
 const shapeOf = (x: Item): dr.Shape | null =>
   x.kind === "point" ? (x.point ? { kind: "point", point: x.point } : null) : x.rings?.length ? { kind: "polygon", rings: dr.openRings(x.rings) } : null;
 const formOf = (x: Item): Form => ({ id: x.id, kind: x.kind, name: x.name, color: x.color, note: x.note, shape: shapeOf(x) });
+const valuesOf = (f: Form) => ({ name: f.name, color: f.color, note: f.note });
 
 export function InterestsInput({ p, state, wall, call }: InputProps) {
   const kinds = (Array.isArray(state.kinds) ? state.kinds : []) as [string, string][];
@@ -47,7 +49,7 @@ export function InterestsInput({ p, state, wall, call }: InputProps) {
   const firstKind = (kinds[0]?.[0] ?? "point") as Form["kind"];
   const blank = (kind: Form["kind"] = firstKind): Form => ({ id: "", kind, name: "", color, note: "", shape: null });
   const [items, setItems] = useState<Item[] | null>(null);
-  const { f, set, open, send, leave } = useEditForm<Form>(owner, title, () => blank(), (x) => [x.name, x.color, x.note]);
+  const { f, opened, set, open, send, leave } = useEditForm<Form>(owner, title, () => blank(), (x) => [x.name, x.color, x.note]);
   const act = useAct();
   const seen = written.value.at;
   // 前の頼みの答えがあとから来ても使わない
@@ -76,7 +78,7 @@ export function InterestsInput({ p, state, wall, call }: InputProps) {
     const shape = drawn ?? (f.id ? null : f.shape);
     if (!f.id && !dr.hasShape(shape)) throw new Error(f.kind === "point" ? "地点を地図のパネルで置く" : "地域を地図のパネルで描く");
     const item = {
-      ...(f.id ? { id: f.id } : { kind: f.kind }), name: f.name, color: f.color, note: f.note,
+      ...(f.id ? { id: f.id, ...changesOf(valuesOf(f), valuesOf(opened)) } : { kind: f.kind, ...valuesOf(f) }),
       ...(shape?.kind === "point" ? { point: shape.point } : shape?.kind === "polygon" ? { rings: dr.closedRings(shape) } : {}),
     };
     const saved = send();

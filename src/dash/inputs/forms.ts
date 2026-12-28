@@ -143,6 +143,13 @@ export function timeOf(text: string): number | null | undefined {
   return ms === null ? undefined : ms;
 }
 
+/** 直すときに送る項目: 開いたときと違うものだけ（開いている間にほかの人が直した項目を、前の値に戻さない）。 */
+export function changesOf<T extends object>(now: T, opened: T): Partial<T> {
+  const out = { ...now } as Partial<T>;
+  for (const k of Object.keys(now) as (keyof T)[]) if (JSON.stringify(now[k]) === JSON.stringify(opened[k])) delete out[k];
+  return out;
+}
+
 /** 保存した（読み直した）値を欄に: 送ったときのままの欄は今の値に、答えを待つ間に直した欄は残す。 */
 export function keepTyped<T extends object>(now: T, sent: T, saved: T): T {
   const out = { ...saved };

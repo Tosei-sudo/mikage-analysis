@@ -274,6 +274,39 @@ describe("入力の部品（2 段目）", () => {
     expect(await rowsOf(POINTS, "INTEREST_NAME = 'e2e 岸壁'")).toEqual([]);
   });
 
+  it("開いている間にほかの人が別の項目を直しても、保存で前の値に戻さない（イベント・参考情報・関心地点）", async () => {
+    const T = Date.parse("2026-12-01T00:00:30Z");
+    type Row = Record<string, string | number | null>;
+    const cases: { part: string; layer: string; id: string; row: Row; theirs: Row; list: string }[] = [
+      { part: "events", layer: EVENTS, id: "EVENT_ID", row: { EVENT_NAME: "e2e 同時の編集", STATUS: "対応中", START_AT: T, NOTE: "" }, theirs: { EVENT_NAME: "e2e 同時の編集（改）", END_AT: T + 86_400_000 }, list: ".eventRow" },
+      { part: "reference", layer: INFOS, id: "INFO_ID", row: { TITLE: "e2e 同時の編集", INFO_TIME: Date.now() - 3_600_000, NOTE: "" }, theirs: { TITLE: "e2e 同時の編集（改）", SUMMARY: "続報" }, list: ".infoRow" },
+      { part: "interests", layer: POINTS, id: "INTEREST_ID", row: { INTEREST_NAME: "e2e 同時の編集", OWNER_USER: "root", COLOR: "#f97316", NOTE: "" }, theirs: { INTEREST_NAME: "e2e 同時の編集（改）", COLOR: "#22c55e" }, list: ".interestRow" },
+    ];
+    for (const c of cases) {
+      const id = `e2e-together-${c.part}`;
+      const where = `${c.id} = '${id}'`;
+      await edit(c.layer, { adds: [{ attributes: { [c.id]: id, ...c.row }, geometry: c.part === "events" ? undefined : { x: 139.7, y: 35.3 } }] });
+      const part = page.locator(`.inputPart[data-part=${c.part}]`);
+      if (!(await part.count())) await addPart(c.part);
+      const target = part.locator("select[aria-label=対象の観測記録]");
+      if (await target.count()) await target.selectOption(""); // 選んでいると、その記録の参考情報だけが並ぶ
+      await part.locator("button[aria-label=最新を取得]").click();
+      await part.locator(c.list, { hasText: "e2e 同時の編集" }).locator("button").first().click({ timeout: 20_000 });
+      const name = part.locator("input[aria-label=イベントの名前], input[aria-label=題名], input[aria-label=名前]");
+      await expect.poll(() => name.inputValue()).toBe("e2e 同時の編集");
+      await part.locator("input[aria-label=メモ]").fill("書き足した");
+      // ほかの人が、別の項目を直す
+      const [now] = await rowsOf(c.layer, where);
+      await edit(c.layer, { updates: [{ attributes: { OBJECTID: now.attributes.OBJECTID, ...c.theirs } }] });
+      await part.getByRole("button", { name: "更新", exact: true }).click();
+      await expect.poll(async () => (await rowsOf(c.layer, where))[0].attributes, { timeout: 30_000 }).toMatchObject({ ...c.theirs, NOTE: "書き足した" });
+      const [saved] = await rowsOf(c.layer, where);
+      if (c.part === "events") expect(saved.attributes.START_AT).toBe(T); // 欄は分まで。直していなければ秒も残る
+      else expect([saved.geometry?.x, saved.geometry?.y].map((v) => Number(v).toFixed(4))).toEqual(["139.7000", "35.3000"]);
+      await removeWhere(c.layer, where);
+    }
+  }, 120_000);
+
   it("ページは ArcGIS へ書かない（書くのは MIKAGE）・エラーなし", () => {
     expect(writes).toEqual([]);
     expect(errors).toEqual([]);

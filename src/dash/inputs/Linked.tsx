@@ -60,6 +60,8 @@ export async function askDiscard(title: string): Promise<boolean> {
 /** 1 件ずつ直す入力欄。開いたときの値を覚え、直した内容があれば、別のものに替える前に聞く。values: 直したかを比べる値（既定は全部）。 */
 export function useEditForm<T extends { id: string }>(owner: string, title: string, first: () => T, values: (f: T) => unknown = (f) => f): {
   f: T;
+  /** 開いたときの値。 */
+  opened: T;
   /** 欄を直す。 */
   set: (patch: Partial<T>) => void;
   /** 別のものを開く（描いた形は消す）。 */
@@ -80,6 +82,7 @@ export function useEditForm<T extends { id: string }>(owner: string, title: stri
   const edited = Boolean(dr.drawnOf(owner)) || JSON.stringify(values(now.f)) !== JSON.stringify(values(now.opened));
   return {
     f: now.f,
+    opened: now.opened,
     set: (patch) => setNow((x) => ({ ...x, f: { ...x.f, ...patch } })),
     open: (next) => {
       clearDrawn(owner);
