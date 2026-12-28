@@ -1,5 +1,6 @@
 // ArcGIS ダッシュボード並みにした回（2026-12-18〜）: グラフの形と見た目、集計（中央値・標準偏差・まとめ方）、
 // 新しいパネル（ゲージ・リスト・詳細・条件）、数値の文字と色の決まり、条件のパネルの値 → データの条件。
+import * as echarts from "echarts";
 import { beforeAll, describe, expect, it } from "vitest";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { Database, col, medianOf, setSqlite, stddevOf } from "../../src/sql/engine";
@@ -149,6 +150,34 @@ describe("グラフの形と見た目", () => {
     expect((o.yAxis as unknown[]).length).toBe(2);
     expect(s[0].markLine?.data.map((d) => d.name)).toContain("目標");
     expect(s[0].markArea).toBeTruthy();
+  });
+
+  it("件数の軸は整数の目盛りだけ（小数の値・割合の軸はそのまま）", () => {
+    const cols = ["日", "件数", "長さ", "種別"];
+    const r = [["2026-12-01", 1, 0.4, "光学"], ["2026-12-02", 0, 0.2, "SAR"], ["2026-12-03", 1, 0.3, "光学"]];
+    /** 描いた軸（向き・番号）の目盛りの文字。 */
+    const axisTexts = (spec: Partial<ChartSpec>, dim: "xAxis" | "yAxis" = "yAxis", at = 0) => {
+      const full: ChartSpec = { kind: "line", x: 0, ys: [1], color: -1, ...spec };
+      const { option } = chartOption({ model: build(cols, r, [0, 1, 2], full)!, columns: cols, rows: r, spec: full, palette, animation: false });
+      const chart = echarts.init(null, null, { renderer: "svg", ssr: true, width: 480, height: 320 });
+      chart.setOption(option);
+      const axis = (chart as unknown as { getModel(): { getComponent(k: string, i: number): { axis: { getViewLabels(): { formattedLabel: string }[] } } } }).getModel().getComponent(dim, at).axis;
+      const texts = axis.getViewLabels().map((x) => x.formattedLabel);
+      chart.dispose();
+      return texts;
+    };
+    for (const spec of [{ kind: "line" }, { kind: "area", opts: { stack: "stack" } }, { kind: "bar", opts: { orient: "v" } }] as const) expect(axisTexts(spec as Partial<ChartSpec>), spec.kind).toEqual(["0", "1"]);
+    expect(axisTexts({ kind: "bar", opts: { orient: "h" } }, "xAxis")).toEqual(["0", "1"]);
+    expect(axisTexts({ kind: "bar", ys: [-1], color: 3, opts: { orient: "v" } })).toEqual(["0", "1"]);
+    expect(axisTexts({ kind: "scatter", x: 1, ys: [1] }, "xAxis")).toEqual(["0", "1"]);
+    // 小数の値・割合
+    expect(axisTexts({ ys: [2] })).toContain("0.1");
+    expect(axisTexts({ kind: "bar", color: 3, opts: { stack: "percent", orient: "v" } })).toContain("20%");
+    // 右の軸は、右に出す列の値で決める
+    const both = { ys: [1, 2], opts: { right: ["長さ"] } };
+    expect(axisTexts(both)).toEqual(["0", "1"]);
+    expect(axisTexts(both, "yAxis", 1)).toContain("0.1");
+    expect(axisTexts({ ys: [1, 2], opts: { right: ["件数"] } }, "yAxis", 1)).toEqual(["0", "1"]);
   });
 });
 
