@@ -2,6 +2,7 @@
 // ジオフェンス・地名・国・センサーを付ける）、行を直してから「記録してコピー」（書式のとおりクリップボード・ファイル、通報の表に 1 件 1 行。
 // ほかの人には通報済み）か「記録せずにコピー」。メールの設定があれば、通知の「メールを作成」と同じメールも。
 // 書式の近傍の限度（nearKm）で近くの地域の名前を使った行は、色を付けて方向と距離を出す（行の文は範囲の中と同じ。2026-12-25）。
+// 国の近傍は、色を付けずに方向と距離だけ出す（港や沖の船はどの国の陸の外でもあるため。2026-12-28）。
 // 書くのは MIKAGE（mikage/input/alert/lines・send）。練習モードではメールソフトを開かず、中身をここに表示。
 import { useEffect, useRef, useState } from "react";
 import { Bar, Check, FieldRow, Note, Notice } from "@/components/app";
@@ -25,6 +26,8 @@ interface Item {
   correction: string;
   /** 行に使った、記録を含まない近くの地域（「横須賀港の北東 3.2 km」）。前の MIKAGE にはない */
   near?: string[];
+  /** 行に使った、記録を含まない近くの国（「日本の東 12 km」）。色は付けない。前の MIKAGE にはない */
+  nearCountry?: string[];
 }
 interface Lines {
   format: string;
@@ -95,6 +98,7 @@ export function AlertInput({ state, wall, targets, call }: InputProps) {
                   {x.correction ? <Badge variant="outline" className="h-4 px-1 text-[10px]" title="前の通報から変わった項目">{x.correction}</Badge> : null}
                 </div>
                 {x.near?.length ? <div className="nearNote text-xs text-warning">近傍: {x.near.join("、")}（範囲の中ではない。通報文では区別なし）</div> : null}
+                {x.nearCountry?.length ? <div className="nearCountryNote text-xs text-muted-foreground">近傍の国: {x.nearCountry.join("、")}（範囲の中ではない。通報文では区別なし）</div> : null}
                 <Input className="alertLine h-7 font-mono text-xs" value={lines[i] ?? ""} aria-label={`通報の行 ${i + 1}`} readOnly={wall}
                   onChange={(e) => setLines(lines.map((l, j) => (j === i ? e.target.value : l)))} />
               </li>
