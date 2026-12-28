@@ -228,6 +228,30 @@ describe("詳細", () => {
     await expect.poll(() => new URL(page.url()).hash).toBe("#tickets");
   });
 
+  it("詳細を開いたまま、かんばんのアドレスに変えると、詳細を閉じてかんばんに", async () => {
+    await page.evaluate(() => { location.hash = "#tickets/TKT-000128"; });
+    await detail().getByRole("button", { name: "詳細を閉じる" }).waitFor();
+    await page.evaluate(() => { location.hash = "#tickets/board"; });
+    await expect.poll(() => detail().count()).toBe(0);
+    expect(new URL(page.url()).hash).toBe("#tickets/board");
+    await page.evaluate(() => { location.hash = "#tickets/list"; });
+    await expect.poll(() => new URL(page.url()).hash).toBe("#tickets");
+  });
+
+  it("アドレスを変えた直後に前のチケットの動きが重なっても、アドレスのチケットを開く", async () => {
+    await page.evaluate(() => { location.hash = "#tickets/TKT-000128"; });
+    await page.getByRole("article", { name: "チケット TKT-000128" }).waitFor();
+    // hashchange が届く前に、前のチケットを閉じる（アドレスを書く）
+    await page.evaluate(() => {
+      location.hash = "#tickets/TKT-000131";
+      (window as unknown as { __analysis: { tickets: { closeTicket: () => void } } }).__analysis.tickets.closeTicket();
+    });
+    await page.getByRole("article", { name: "チケット TKT-000131" }).waitFor();
+    expect(new URL(page.url()).hash).toBe("#tickets/TKT-000131");
+    await detail().getByRole("button", { name: "詳細を閉じる" }).click();
+    await expect.poll(() => new URL(page.url()).hash).toBe("#tickets");
+  });
+
   it("幅が狭くても、一覧に題名が残り、上の帯は 1 段", async () => {
     const title = () => page.locator(".ticketRow").first().getByRole("cell").nth(1);
     await page.evaluate(() => { location.hash = "#tickets/TKT-000128"; });

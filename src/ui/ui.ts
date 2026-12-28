@@ -4,7 +4,7 @@ import { attr, isNum, isObj, loadJsonc, localTime, plain, store, withoutTokens }
 import { configUrls, openExtra, parseConfig } from "../core/config";
 import { DATE_TYPES, esri, modal, serverRoot, showSignState, signIn, status } from "../core/esri";
 import { mikage, mikageSettings, takeSettings, type MikageSettings } from "../core/mikage";
-import { COLUMN_TITLES, rowSays } from "../core/classification";
+import { COLUMN_TITLES, classificationOf, current, rowSays } from "../core/classification";
 import { wayLines } from "../core/direct";
 import { setZone } from "../core/zone";
 import { part } from "../core/parts";
@@ -199,6 +199,8 @@ export async function openConfigText(src: string, name: string, remember = true)
   Object.assign(S, { nodes: new Map(), edges: new Map(), adj: new Map(), seenRows: new Set(), rowNode: new Map(), rowLevels: new Map(), shown: new Set(), starts: new Set(),
     hiddenNodes: new Set(), openGroups: new Set(), loadedAll: new Set(), areaByOid: new Map(), classByPath: new Map(), notes: [], pos: new Map(), sel: null, path: null });
   S.cfg = parseConfig(value);
+  // 機密区分は、画面を出す前に（チケットなどは、下の答えを待たずに出る）
+  current.value = classificationOf(S.cfg.raw?.classification, []);
   // analysisTables（ビューなど）のサービスの中を、表の一覧を作る前に聞く（共有のリンクで開くダッシュボードがすぐ使うため）。
   await openExtra(S.cfg, (url) => esri(url, {}));
   S.fileName = name;

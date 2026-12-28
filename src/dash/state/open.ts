@@ -347,7 +347,8 @@ export function shown(): void {
       return;
     }
   }
-  syncHash();
+  // アドレスのダッシュボードをまだ開いていない（設定ファイルの前）・開けなかった: ID を残す（あとで開く。再読み込みでも）
+  if (item.peek() || !location.hash.startsWith("#dashboard/")) syncHash();
 }
 
 /** 自分のもの・共有されたもの・全員のもの（一覧のタブ）。 */
