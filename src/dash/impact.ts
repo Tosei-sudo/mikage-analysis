@@ -267,6 +267,21 @@ const mentioned = (sql: string, columns: Set<string>): boolean => {
 
 // ---- 調べる ------------------------------------------------------------------------------------------
 
+/** 列・表を消す前と後で、ダッシュボードの問いを準備した結果。 */
+interface Compared {
+  l: Layout;
+  panels: Panel[];
+  hits: Hits;
+  /** 消す列（"" は表ごと）。 */
+  column: string;
+  was: Run;
+  is: Run;
+  /** データごとの、なくなった列。 */
+  lostOf: Map<string, Set<string>>;
+  /** 動かなくなったデータ。 */
+  dead: DataDef[];
+}
+
 /** 1 つの変更について、ダッシュボードを 1 つずつ調べる（終わったら close）。 */
 export class ImpactCheck {
   private readonly base = new Database();
@@ -330,42 +345,63 @@ export class ImpactCheck {
     if (!this.touches(l, panels)) return;
     const was = runBoard(l, panels, this.base, this.made);
     const is = runBoard(l, panels, this.after!, this.made);
+    const x: Compared = {
+      l, panels, hits, column, was, is,
+      lostOf: new Map(l.data.map((d) => [d.name, new Set(lost(was.data.get(d.name)?.columns, is.data.get(d.name)?.columns))])),
+      dead: l.data.filter((d) => was.data.get(d.name)?.error === "" && is.data.get(d.name)?.error),
+    };
+    this.goneData(x);
+    for (const p of panels) {
+      const a = was.panels.get(p.id);
+      if (!p.data && this.broken(a, p.text, column)) hits.add("パネルの SQL", "maybe", this.why(p.text, a!.error), p.id);
+      if (hits.has(p.id, "data") || a?.error) continue;
+      this.gonePanel(x, p);
+    }
+    this.pieces(l, panels, hits, "error", (data, col) => (x.dead.some((d) => d.name === data) ? false : x.lostOf.get(data)?.has(col) ?? false), (p, col) => lost(was.panels.get(p)?.columns, is.panels.get(p)?.columns).includes(col));
+  }
+
+  /** 前から動かない（か、確かめられない）もので、この表と列を使うものか。 */
+  private broken(r: Prepared | undefined, sql: string, column: string): boolean {
+    return Boolean(r?.error) && referenced(sql, [this.table!.name]).length > 0 && (!column || mentioned(sql, new Set([column])));
+  }
+  private why(sql: string, error: string): string {
+    return this.unread(sql) || `今すでに動かない（${error}）`;
+  }
+
+  /** 列を消したときの、データ（SQL・計算する列・期間の日時・ID の列）への影響。 */
+  private goneData({ l, panels, hits, column, was, is, lostOf, dead }: Compared): void {
     const names = l.data.map((d) => d.name);
-    const lostOf = new Map(l.data.map((d) => [d.name, new Set(lost(was.data.get(d.name)?.columns, is.data.get(d.name)?.columns))]));
-    const dead = l.data.filter((d) => was.data.get(d.name)?.error === "" && is.data.get(d.name)?.error);
     for (const d of dead) hits.add(`${dataAt(d)}の SQL`, "data", is.data.get(d.name)!.error, ...panels.filter((p) => p.data && [p.data, ...referenced(sqlOf(p, []), names)].includes(d.name)).map((p) => p.id));
+    const own = (d: DataDef) => panels.filter((p) => p.data === d.name).map((p) => p.id);
     for (const d of l.data) {
       const gone = lostOf.get(d.name)!;
       if (dead.includes(d) || !gone.size) continue;
-      const own = panels.filter((p) => p.data === d.name).map((p) => p.id);
       for (const x of d.calc ?? []) if (gone.has(x.name)) hits.add(`${dataAt(d)}の計算する列「${x.name}」`, "error", "元の列なし");
-      if (d.time && gone.has(d.time)) hits.add(`${dataAt(d)}の期間の日時`, "value", "期間で絞れなくなる", ...own);
+      if (d.time && gone.has(d.time)) hits.add(`${dataAt(d)}の期間の日時`, "value", "期間で絞れなくなる", ...own(d));
       if (d.key && gone.has(d.key)) hits.add(`${dataAt(d)}の ID の列`, "maybe", "行の選び方が変わる");
     }
-    // 前から動かない（か、確かめられない）もので、この表と列を使うもの
-    const broken = (r: Prepared | undefined, sql: string) => Boolean(r?.error) && referenced(sql, [this.table!.name]).length > 0 && (!column || mentioned(sql, new Set([column])));
-    for (const d of l.data) if (broken(was.data.get(d.name), d.text)) hits.add(`${dataAt(d)}の SQL`, "maybe", this.unread(d.text) || `今すでに動かない（${was.data.get(d.name)!.error}）`, ...panels.filter((p) => p.data === d.name).map((p) => p.id));
-    for (const p of panels) {
-      const [a, b] = [was.panels.get(p.id), is.panels.get(p.id)];
-      if (!p.data && broken(a, p.text)) hits.add("パネルの SQL", "maybe", this.unread(p.text) || `今すでに動かない（${a!.error}）`, p.id);
-      if (hits.has(p.id, "data") || a?.error) continue;
-      // このパネルの読むデータ（元のデータと、SQL に書いたほかのデータ）でなくなった列
-      const read = p.data ? l.data.filter((x) => x.name === p.data || referenced(p.text, [x.name]).length > 0) : [];
-      const gone = new Set([...read.flatMap((x) => [...lostOf.get(x.name)!]), ...lost(a?.columns, b?.error ? a?.columns : b?.columns)]);
-      const d = read.find((x) => lostOf.get(x.name)!.size) ?? read[0];
-      if (b?.error) {
-        const names = d ? gone : new Set([column || this.table!.name]);
-        const m = metricsIn(p.text, metricsFor(l.metrics ?? [], p.data)).find((x) => mentioned(x.expr, names));
-        hits.add(m ? metricAt(m) : d ? dataAt(d) : "パネルの SQL", "error", b.error, p.id);
-      } else if (gone.size && (uses(p, gone) || guesses(p, a?.columns ?? [], gone, this.tables))) {
-        hits.add(d ? dataAt(d) : "パネルの SQL", "error", `列 ${[...gone].join("・")} なし`, p.id);
-      } else if (gone.size && mentioned(p.script, gone)) {
-        hits.add("式（JavaScript）", "maybe", "式の中に列の名前あり", p.id);
-      } else if (lost(a?.columns, b?.columns).length && (SHOWS_ALL.has(p.kind) || (p.kind === "chart" && !p.chart))) {
-        hits.add("表をそのまま（SELECT *）", "less", "", p.id);
-      }
+    for (const d of l.data) if (this.broken(was.data.get(d.name), d.text, column)) hits.add(`${dataAt(d)}の SQL`, "maybe", this.why(d.text, was.data.get(d.name)!.error), ...own(d));
+  }
+
+  /** 列を消したときの、今は動くパネル 1 つへの影響。 */
+  private gonePanel({ l, hits, column, was, is, lostOf }: Compared, p: Panel): void {
+    const [a, b] = [was.panels.get(p.id), is.panels.get(p.id)];
+    // このパネルの読むデータ（元のデータと、SQL に書いたほかのデータ）でなくなった列
+    const read = p.data ? l.data.filter((x) => x.name === p.data || referenced(p.text, [x.name]).length > 0) : [];
+    const gone = new Set([...read.flatMap((x) => [...lostOf.get(x.name)!]), ...lost(a?.columns, b?.error ? a?.columns : b?.columns)]);
+    const d = read.find((x) => lostOf.get(x.name)!.size) ?? read[0];
+    const at = d ? dataAt(d) : "パネルの SQL";
+    if (b?.error) {
+      const names = d ? gone : new Set([column || this.table!.name]);
+      const m = metricsIn(p.text, metricsFor(l.metrics ?? [], p.data)).find((x) => mentioned(x.expr, names));
+      hits.add(m ? metricAt(m) : at, "error", b.error, p.id);
+    } else if (gone.size && (uses(p, gone) || guesses(p, a?.columns ?? [], gone, this.tables))) {
+      hits.add(at, "error", `列 ${[...gone].join("・")} なし`, p.id);
+    } else if (gone.size && mentioned(p.script, gone)) {
+      hits.add("式（JavaScript）", "maybe", "式の中に列の名前あり", p.id);
+    } else if (lost(a?.columns, b?.columns).length && (SHOWS_ALL.has(p.kind) || (p.kind === "chart" && !p.chart))) {
+      hits.add("表をそのまま（SELECT *）", "less", "", p.id);
     }
-    this.pieces(l, panels, hits, "error", (data, col) => (dead.some((d) => d.name === data) ? false : lostOf.get(data)?.has(col) ?? false), (p, col) => lost(was.panels.get(p)?.columns, is.panels.get(p)?.columns).includes(col));
   }
 
   /** 列は残して、中の値や意味を変える。 */

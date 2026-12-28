@@ -456,6 +456,24 @@ export interface AllocateOptions {
   now?: number;
 }
 
+/** 採用しなかった理由がいくつもあるときに言うもの（前のものから）。 */
+const WHY_ORDER = [QUOTA, TEAM_QUOTA, USE_DAY, USE_PASS, OVER, BUSY, CLOUDY, GAP, OUTAGE, OFF_CLOCK, NO_PASS];
+
+/** 割り当てをやり直す前に、前の結果を消す（手で決めたことの注意も言い直す）。 */
+function clearResult(c: Candidate): void {
+  c.result = HELD;
+  c.reason = "";
+  c.system = null;
+  c.satellite = null;
+  c.paced = null;
+  c.shots = [];
+  c.coverage = null;
+  c.shotCloud = null;
+  c.opticalCloud = null;
+  c.cloudyKinds = [];
+  c.warnings = c.warnings.filter((w) => !manualWarning(w));
+}
+
 /**
  * 候補をシステムの上限に割り当てる（その場で）。候補を順に返す。passes（衛星の軌道）と day があればその日のパスへ、収まれば 1 回に
  * まとめる。quotas があれば年間上限の残りの中で（渡した分は QuotaBook.spent に）。uses はその日の撮像に結び、使用時間の上限に。
@@ -736,18 +754,81 @@ export function allocate(cands: readonly Candidate[], systems: readonly ExportSy
     return cells !== null && cells.some((v) => v) ? cells : null;
   };
 
+  /** 書き出し済み・手で選んだシステム（と衛星）へ。 */
+  const fitPinned = (c: Candidate, pinned: readonly string[], start: Uint8Array | null): void => {
+    const req = c.request;
+    const system = byName.get(pinned[0])!;
+    const choices = c.able.get(system.system)?.length ? c.able.get(system.system)! : members.get(system.system)!;
+    const sat = choices.find((s) => pinned[1] === s.name || pinned[1] === s.id) ?? (choices.length ? choices[0] : null);
+    if (sat !== null && orbits(system, sat) && byOrbit(c, system, sat, new Set(), true, start)) {
+      c.warnings = c.warnings.filter((w) => !manualWarning(w));
+      return;
+    }
+    const [across, along] = sat !== null && (req.modes.length || req.satellites.length) ? [sat.swath, sat.length] : system.sceneKm;
+    counted(c, system, sat, scenesOf(req, across, along));
+  };
+
+  /** 軌道を使わない衛星（数え方）に割り当てる。割り当てたか（だめなら why に理由）。 */
+  const byCount = (c: Candidate, system: ExportSystem, sat: SatelliteSpec, why: Set<string>): boolean => {
+    const req = c.request;
+    const stop = daySpan !== null ? stopped(sat, daySpan[0], daySpan[1], clock) : null;
+    if (stop !== null) {
+      // 数え方: その日のどこかで障害が撮像を止める衛星は使わない
+      addHits(c, [stop]);
+      why.add(OUTAGE);
+      return false;
+    }
+    if (overcast(c, system, sat) && !(c.near || c.manual === TAKEN)) {
+      // 任意・数え方: 曇りの日の光学の衛星は SAR に譲る
+      c.opticalCloud = c.cloud;
+      c.cloudyKinds = unique([...c.cloudyKinds, sat.kindName]);
+      why.add(CLOUDY);
+      return false;
+    }
+    const [across, along] = req.modes.length || req.satellites.length ? [sat.swath, sat.length] : system.sceneKm;
+    const scenes = scenesOf(req, across, along);
+    const used = perSat.get(platformKey(sat)) ?? 0;
+    if (!((!sat.maxPerDay || used + 1 <= sat.maxPerDay) && roomFits(system, rooms.get(system.system)!, req.category, 1, scenes))) {
+      why.add(OVER);
+      return false;
+    }
+    const stoppedBy = bookQuota.over(sat, scenes, teamOf(c))?.reason ?? useBook.checkCounted(system, sat, scenes)?.[0];
+    if (stoppedBy !== undefined) {
+      why.add(stoppedBy);
+      return false;
+    }
+    counted(c, system, sat, scenes);
+    return true;
+  };
+
+  /** 手動で採用: 空きがなくても最初の衛星へ。 */
+  const force = (c: Candidate, system: ExportSystem, sat: SatelliteSpec, start: Uint8Array | null): void => {
+    if (orbits(system, sat) && byOrbit(c, system, sat, new Set(), true, start)) return;
+    counted(c, system, sat, scenesOf(c.request, system.sceneKm[0], system.sceneKm[1]));
+    c.warnings.push(orbits(system, sat) ? `${NO_PASS}（手動で採用）` : "枠超過（手動で採用）");
+  };
+
+  /** 任意で SAR へ: 雲のために見送った光学の衛星（kindText）。 */
+  const noteCloudy = (c: Candidate, system: ExportSystem, able: readonly SatelliteSpec[]): void => {
+    const over = able.filter((s) => overcast(c, system, s));
+    const told = over.map((s) => clearest(c, system, s)).filter((t): t is number => t !== null);
+    c.opticalCloud = told.length ? Math.min(...told) : c.opticalCloud;
+    c.cloudyKinds = unique([...c.cloudyKinds, ...over.map((s) => s.kindName)]);
+  };
+
+  /** 1 つのシステムの衛星を試す順に。採用したか。 */
+  const fitSystem = (c: Candidate, system: ExportSystem, why: Set<string>, start: Uint8Array | null): boolean => {
+    const able = sortedAble(c, system, c.able.get(system.system)!);
+    for (const sat of able) if (orbits(system, sat) ? byOrbit(c, system, sat, why, false, start) : byCount(c, system, sat, why)) break;
+    if (c.result !== TAKEN && c.manual === TAKEN) force(c, system, able[0], start);
+    if (c.result !== TAKEN) return false;
+    if (c.held) c.warnings.push(`${c.held}（手動で採用）`);
+    if (c.mixed && c.satellite?.sar) noteCloudy(c, system, able);
+    return true;
+  };
+
   const fitOne = (c: Candidate): void => {
-    c.result = HELD;
-    c.reason = "";
-    c.system = null;
-    c.satellite = null;
-    c.paced = null;
-    c.shots = [];
-    c.coverage = null;
-    c.shotCloud = null;
-    c.opticalCloud = null;
-    c.cloudyKinds = [];
-    c.warnings = c.warnings.filter((w) => !manualWarning(w));
+    clearResult(c);
     const req = c.request;
     c.able = new Map();
     for (const system of systemsFor(req, systems)) {
@@ -756,15 +837,7 @@ export function allocate(cands: readonly Candidate[], systems: readonly ExportSy
     }
     const start = startOf(c);
     if (c.pinned && byName.has(c.pinned[0])) {
-      const system = byName.get(c.pinned[0])!;
-      const choices = c.able.get(system.system)?.length ? c.able.get(system.system)! : members.get(system.system)!;
-      const sat = choices.find((s) => c.pinned![1] === s.name || c.pinned![1] === s.id) ?? (choices.length ? choices[0] : null);
-      if (sat !== null && orbits(system, sat) && byOrbit(c, system, sat, new Set(), true, start)) {
-        c.warnings = c.warnings.filter((w) => !manualWarning(w));
-        return;
-      }
-      const [across, along] = sat !== null && (req.modes.length || req.satellites.length) ? [sat.swath, sat.length] : system.sceneKm;
-      counted(c, system, sat, scenesOf(req, across, along));
+      fitPinned(c, c.pinned, start);
       return;
     }
     if (c.manual === HELD) {
@@ -775,77 +848,9 @@ export function allocate(cands: readonly Candidate[], systems: readonly ExportSy
       c.reason = c.held;
       return;
     }
-    const forced = c.manual === TAKEN;
-    let triedAny = false;
     const why = new Set<string>();
-    for (const system of systemsFor(req, systems)) {
-      let able = [...(c.able.get(system.system) ?? [])];
-      if (!able.length) continue;
-      triedAny = true;
-      able = sortedAble(c, system, able);
-      const room = rooms.get(system.system)!;
-      for (const sat of able) {
-        if (orbits(system, sat)) {
-          if (byOrbit(c, system, sat, why, false, start)) break;
-          continue;
-        }
-        const stop = daySpan !== null ? stopped(sat, daySpan[0], daySpan[1], clock) : null;
-        if (stop !== null) {
-          // 数え方: その日のどこかで障害が撮像を止める衛星は使わない
-          addHits(c, [stop]);
-          why.add(OUTAGE);
-          continue;
-        }
-        if (overcast(c, system, sat) && !(c.near || forced)) {
-          // 任意・数え方: 曇りの日の光学の衛星は SAR に譲る
-          c.opticalCloud = c.cloud;
-          c.cloudyKinds = unique([...c.cloudyKinds, sat.kindName]);
-          why.add(CLOUDY);
-          continue;
-        }
-        const [across, along] = req.modes.length || req.satellites.length ? [sat.swath, sat.length] : system.sceneKm;
-        const scenes = scenesOf(req, across, along);
-        const used = perSat.get(platformKey(sat)) ?? 0;
-        if ((!sat.maxPerDay || used + 1 <= sat.maxPerDay) && roomFits(system, room, req.category, 1, scenes)) {
-          const held = bookQuota.over(sat, scenes, teamOf(c));
-          if (held !== null) {
-            why.add(held.reason);
-            continue;
-          }
-          const over = useBook.checkCounted(system, sat, scenes);
-          if (over !== null) {
-            why.add(over[0]);
-            continue;
-          }
-          counted(c, system, sat, scenes);
-          break;
-        }
-        why.add(OVER);
-      }
-      if (c.result !== TAKEN && forced && able.length) {
-        const sat = able[0];
-        if (!(orbits(system, sat) && byOrbit(c, system, sat, new Set(), true, start))) {
-          counted(c, system, sat, scenesOf(req, system.sceneKm[0], system.sceneKm[1]));
-          c.warnings.push(orbits(system, sat) ? `${NO_PASS}（手動で採用）` : "枠超過（手動で採用）");
-        }
-      }
-      if (c.result !== TAKEN) continue;
-      if (c.held) c.warnings.push(`${c.held}（手動で採用）`);
-      const got = c.satellite as SatelliteSpec | null;
-      if (c.mixed && got !== null && got.sar) {
-        // 任意で SAR へ: 雲のために見送った光学の衛星（kindText）
-        const over = able.filter((s) => overcast(c, system, s));
-        const told = over.map((s) => clearest(c, system, s)).filter((t): t is number => t !== null);
-        c.opticalCloud = told.length ? Math.min(...told) : c.opticalCloud;
-        c.cloudyKinds = unique([...c.cloudyKinds, ...over.map((s) => s.kindName)]);
-      }
-      break;
-    }
-    if (c.result !== TAKEN) {
-      c.reason = !triedAny ? NO_SYSTEM : why.has(QUOTA) ? QUOTA : why.has(TEAM_QUOTA) ? TEAM_QUOTA : why.has(USE_DAY) ? USE_DAY
-        : why.has(USE_PASS) ? USE_PASS : why.has(OVER) ? OVER : why.has(BUSY) ? BUSY : why.has(CLOUDY) ? CLOUDY : why.has(GAP) ? GAP
-        : why.has(OUTAGE) ? OUTAGE : why.has(OFF_CLOCK) ? OFF_CLOCK : why.has(NO_PASS) ? NO_PASS : OVER;
-    }
+    const tried = systemsFor(req, systems).filter((s) => c.able.has(s.system));
+    if (!tried.some((system) => fitSystem(c, system, why, start))) c.reason = tried.length ? WHY_ORDER.find((x) => why.has(x)) ?? OVER : NO_SYSTEM;
   };
 
   const fit = (c: Candidate): void => {

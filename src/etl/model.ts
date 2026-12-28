@@ -382,45 +382,57 @@ const word = (list: [string, string][], v: unknown): string => list.find(([k]) =
 const names = (v: unknown): string[] =>
   Array.isArray(v) ? v.map((x) => (isObj(x) ? text(x.as) || text(x.name) || text(x.field) : text(x))).filter(Boolean) : [];
 
-/** 部品の中身の短い説明（図の部品の下の行）。 */
-export function nodeSummary(n: EtlNode): string {
-  const s = n as Record<string, unknown>;
-  switch (n.kind) {
-    case "read": {
-      const src = isObj(s.source) ? s.source : {};
-      if (src.type === "sde") return text(src.name) || "（表を選ぶ）";
-      if (src.type === "file") return [text(src.path), text(src.layer)].filter(Boolean).join(" ▸ ") || "（ファイルを選ぶ）";
-      if (src.type === "service") return text(src.url).replace(/^https?:\/\/[^/]+/, "") || "（URL を書く）";
-      return "";
-    }
-    case "filter": return text(s.where) || "（条件を書く）";
-    case "fields": return names(s.fields).join(", ") || "（列を選ぶ）";
-    case "calc": return `${text(s.field) || "？"} = ${text(s.expression) || "…"}`;
-    case "xy": return `${text(s.x) || "X"} / ${text(s.y) || "Y"}（${s.wkid ?? 4326}）`;
-    case "project": return `WKID ${s.wkid ?? ""}`;
-    case "buffer": return `${s.distance ?? ""} ${word(UNITS, s.unit ?? "Meters")}${s.dissolve ? "・まとめる" : ""}`;
-    case "centroid": return s.inside === false ? "形の重心" : "形の内側の点";
-    case "dissolve": return names(s.fields).join(", ") || "すべてを 1 つに";
-    case "clip": return "切り抜く形で切る";
-    case "dedupe": return names(s.fields).join(", ") || "（列を選ぶ）";
-    case "stats": return [names(s.groupBy).join(", "), (Array.isArray(s.stats) ? s.stats : []).map((x) => (isObj(x) ? `${word(STATS, x.stat)}(${text(x.field)})` : "")).join(", ")].filter(Boolean).join(" ごと ") || "（集計を選ぶ）";
-    case "merge": return `${inputsOf(n).length} つを縦に`;
-    case "join": return `${text(s.targetKey) || "？"} = ${text(s.joinKey) || "？"}・${s.mode === "many" ? "1 対多" : "1 対 1"}${names(s.fields).length ? ` + ${names(s.fields).join(", ")}` : ""}`;
-    case "spatialjoin": {
-      const rel = word(RELATIONS, s.relation);
-      const dist = s.relation === "near" || s.relation === "closest" ? (s.distance !== undefined && s.distance !== "" ? `・${s.distance} ${word(UNITS, s.unit ?? "Meters")}まで` : "") : "";
-      return `${rel}${dist}・${s.mode === "many" ? "1 対多" : "1 対 1"}${names(s.fields).length ? ` + ${names(s.fields).join(", ")}` : ""}`;
-    }
-    case "write": {
-      const t = isObj(s.target) ? s.target : {};
-      if (t.type === "sde") return `${text(t.name) || "（表の名前）"}・${word(WRITE_MODES, s.mode).replace(/（.*$/, "")}`;
-      if (t.type === "file") return `${text(t.name) || "（名前）"}.${t.format === "gdb" ? `gdb ▸ ${text(t.layer)}` : String(t.format ?? "")}`;
-      if (t.type === "result") return `Web ツールの出力（${String(t.format ?? "")}）`;
-      return "";
-    }
-  }
+type Settings = Record<string, unknown>;
+const columnsText = (v: unknown, none: string) => names(v).join(", ") || none;
+const unitText = (s: Settings) => word(UNITS, s.unit ?? "Meters");
+/** 結合の「1 対多 + 足す列」。 */
+const joinedText = (s: Settings) => `${s.mode === "many" ? "1 対多" : "1 対 1"}${names(s.fields).length ? ` + ${names(s.fields).join(", ")}` : ""}`;
+
+function sourceText(src: Settings): string {
+  if (src.type === "sde") return text(src.name) || "（表を選ぶ）";
+  if (src.type === "file") return [text(src.path), text(src.layer)].filter(Boolean).join(" ▸ ") || "（ファイルを選ぶ）";
+  if (src.type === "service") return text(src.url).replace(/^https?:\/\/[^/]+/, "") || "（URL を書く）";
   return "";
 }
+
+function targetText(t: Settings, mode: unknown): string {
+  if (t.type === "sde") return `${text(t.name) || "（表の名前）"}・${word(WRITE_MODES, mode).replace(/（.*$/, "")}`;
+  if (t.type === "file") return `${text(t.name) || "（名前）"}.${t.format === "gdb" ? `gdb ▸ ${text(t.layer)}` : String(t.format ?? "")}`;
+  if (t.type === "result") return `Web ツールの出力（${String(t.format ?? "")}）`;
+  return "";
+}
+
+function statsText(s: Settings): string {
+  const list = (Array.isArray(s.stats) ? s.stats : []).map((x) => (isObj(x) ? `${word(STATS, x.stat)}(${text(x.field)})` : ""));
+  return [names(s.groupBy).join(", "), list.join(", ")].filter(Boolean).join(" ごと ") || "（集計を選ぶ）";
+}
+
+function spatialText(s: Settings): string {
+  const far = (s.relation === "near" || s.relation === "closest") && s.distance !== undefined && s.distance !== "";
+  return `${word(RELATIONS, s.relation)}${far ? `・${s.distance} ${unitText(s)}まで` : ""}・${joinedText(s)}`;
+}
+
+const SUMMARY: { [K in EtlNode["kind"]]: (s: Settings, n: EtlNode) => string } = {
+  read: (s) => sourceText(isObj(s.source) ? s.source : {}),
+  filter: (s) => text(s.where) || "（条件を書く）",
+  fields: (s) => columnsText(s.fields, "（列を選ぶ）"),
+  calc: (s) => `${text(s.field) || "？"} = ${text(s.expression) || "…"}`,
+  xy: (s) => `${text(s.x) || "X"} / ${text(s.y) || "Y"}（${s.wkid ?? 4326}）`,
+  project: (s) => `WKID ${s.wkid ?? ""}`,
+  buffer: (s) => `${s.distance ?? ""} ${unitText(s)}${s.dissolve ? "・まとめる" : ""}`,
+  centroid: (s) => (s.inside === false ? "形の重心" : "形の内側の点"),
+  dissolve: (s) => columnsText(s.fields, "すべてを 1 つに"),
+  clip: () => "切り抜く形で切る",
+  dedupe: (s) => columnsText(s.fields, "（列を選ぶ）"),
+  stats: statsText,
+  merge: (_s, n) => `${inputsOf(n).length} つを縦に`,
+  join: (s) => `${text(s.targetKey) || "？"} = ${text(s.joinKey) || "？"}・${joinedText(s)}`,
+  spatialjoin: spatialText,
+  write: (s) => targetText(isObj(s.target) ? s.target : {}, s.mode),
+};
+
+/** 部品の中身の短い説明（図の部品の下の行）。 */
+export const nodeSummary = (n: EtlNode): string => SUMMARY[n.kind]?.(n as Settings, n) ?? "";
 
 /** 部品の種類の見出し（図の部品の上の小さな文字）。 */
 export function nodeKindText(n: EtlNode): string {

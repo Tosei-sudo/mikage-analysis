@@ -361,158 +361,202 @@ function unusualNote(u: Unusual[] | undefined): string {
   return count ? `いつもと違う ${count} 点（${unusualByName(u[0].by)}の平均から外れた点）` : "";
 }
 
+/** 中身を作る材料: 列・行・使う行の番号・決め方・合わせる全体（なければ null）。 */
+interface Source { columns: string[]; rows: SqlValue[][]; view: number[]; spec: ChartSpec; opts: ChartOpts; frame: Model | null }
+
+/** 項目・色分けの値の名前。 */
+const keyText = (v: SqlValue) => cellText(v) || "（空）";
+
 /**
- * グラフの中身。frame（同じ決め方で全体から作った中身）を渡すと、それに合わせる: 棒の並び・ヒストグラムの区切り・
+ * グラフの中身。given（同じ決め方で全体から作った中身）を渡すと、それに合わせる: 棒の並び・ヒストグラムの区切り・
  * 色分けの組・軸の幅を同じにする（ダッシュボードで、絞り込んだ分を全体に重ねて出すため）。
  */
-export function build(columns: string[], rows: SqlValue[][], view: number[], spec: ChartSpec, frame: Model | null = null): Model | null {
+export function build(columns: string[], rows: SqlValue[][], view: number[], spec: ChartSpec, given: Model | null = null): Model | null {
   if (spec.x < 0 || spec.x >= columns.length) return null;
-  if (frame && frame.kind !== spec.kind) frame = null;
+  const frame = given && given.kind === spec.kind ? given : null;
   if (!view.length && !frame) return null;
   if (isMoreKind(spec.kind)) return buildMore(columns, rows, view, spec as MoreSpec, frame as MoreModel | null);
   // 「データの順」はタイムラインの行だけ（棒・円はもともと問いの順）
   const opts = spec.opts?.sort === "data" ? { ...spec.opts, sort: undefined } : spec.opts ?? {};
-  if (spec.kind === "bar" || spec.kind === "pie") {
-    const pie = spec.kind === "pie";
-    // 棒の色分け: 色分けの列の値ごとの系列（多い順の 8 つ、ほかは「その他」）
-    const split = !pie && spec.color >= 0 && spec.color < columns.length && spec.color !== spec.x;
-    const ys = pie || split ? [spec.ys[0] ?? -1] : spec.ys.length ? spec.ys.slice(0, SLOTS) : [-1];
-    const valueOf = (r: number, y: number) => (y < 0 ? 1 : num(rows[r][y]) || 0);
-    let series: string[];
-    let otherAt = -1;
-    let seriesOfRow: (r: number) => number;
-    if (split) {
-      let keep: string[];
-      if (frame?.kind === "bar") keep = frame.series.filter((_s, i) => i !== frame!.otherAt);
-      else {
-        const totals = new Map<string, number>();
-        for (const r of view) { const k = cellText(rows[r][spec.color]) || "（空）"; totals.set(k, (totals.get(k) ?? 0) + Math.abs(valueOf(r, ys[0]))); }
-        keep = [...totals].sort((a, b) => b[1] - a[1] || byName(a[0], b[0])).slice(0, SLOTS).map(([k]) => k);
-      }
-      const at = new Map(keep.map((k, i) => [k, i]));
-      const hasOther = view.some((r) => !at.has(cellText(rows[r][spec.color]) || "（空）")) || (frame?.kind === "bar" && frame.otherAt >= 0);
-      series = hasOther ? [...keep, "その他"] : keep;
-      otherAt = hasOther ? keep.length : -1;
-      seriesOfRow = (r) => at.get(cellText(rows[r][spec.color]) || "（空）") ?? otherAt;
-    } else {
-      series = ys.map((y) => (y < 0 ? "件数" : columns[y]));
-      seriesOfRow = () => -1;
-    }
-    const n = series.length;
-    const by = new Map<string, Bar>();
-    for (const r of view) {
-      const label = cellText(rows[r][spec.x]) || "（空）";
-      let b = by.get(label);
-      if (!b) by.set(label, (b = { label, values: Array(n).fill(0), rows: [] }));
-      if (split) b.values[seriesOfRow(r)] += valueOf(r, ys[0]);
-      else ys.forEach((y, k) => { b!.values[k] += valueOf(r, y); });
-      b.rows.push(r);
-    }
-    let all = [...by.values()];
-    let ordered = false;
-    const seq = !frame && !pie && !opts.sort ? seqBars(all, n) : null;
-    if (frame?.kind === spec.kind) {
-      const known = new Set(frame.bars.map((b) => b.label));
-      all = [...frame.bars.map((f) => by.get(f.label) ?? { label: f.label, values: Array(n).fill(0), rows: [] }), ...all.filter((b) => !known.has(b.label))];
-      ordered = frame.kind === "bar" && Boolean(frame.ordered);
-    } else if (seq) {
-      all = seq;
-      ordered = true;
-    } else if (opts.sort) {
-      const total = (b: Bar) => b.values.reduce((a, v) => a + v, 0);
-      all.sort(opts.sort === "name" ? (a, b) => byName(a.label, b.label) : opts.sort === "value" ? (a, b) => total(b) - total(a) : (a, b) => total(a) - total(b));
-    }
-    let note = "";
-    if (pie) {
-      // 円: 小さいもの（全体の other % 未満・12 を超える分）を「その他」に
-      const sum = all.reduce((a, b) => a + Math.abs(b.values[0]), 0) || 1;
-      const order = frame?.kind === "pie" ? all : [...all].sort((a, b) => Math.abs(b.values[0]) - Math.abs(a.values[0]));
-      // 全体に合わせるときは、扇も全体と同じ（絞っても、扇の並びと色が変わらないように）
-      const known = frame?.kind === "pie" ? new Set(frame.bars.map((b) => b.label)) : null;
-      const big = order.filter((b, i) => b.label !== "その他" && (known ? known.has(b.label) : i < PIE_SLICES && Math.abs(b.values[0]) / sum * 100 >= (opts.other ?? 0)));
-      const keepSet = new Set(big);
-      const rest = all.filter((b) => !keepSet.has(b));
-      all = all.filter((b) => keepSet.has(b));
-      if (rest.length) {
-        all.push({ label: "その他", values: [rest.reduce((a, b) => a + b.values[0], 0)], rows: rest.flatMap((b) => b.rows) });
-        const n = rest.filter((b) => b.rows.length).length;
-        if (n) note = `${n} 件を「その他」に`;
-      }
-      return { kind: "pie", bars: all, series, otherAt: -1, labelWidth: 0, note, stats: NO_STATS };
-    }
-    const max = ordered ? MAX_SEQ_BARS : MAX_BARS;
-    const bars = all.slice(0, max);
-    // 平均・中央値の線は記録のある棒で（抜けを埋めた 0 の棒は入れない）
-    const real = ordered ? bars.filter((b) => b.rows.length) : bars;
-    // いつもと違う: 系列が 1 つで、100% 積み上げでないとき（項目が日付なら同じ曜日・同じ月とも比べられる）
-    const unusual = opts.unusual && n === 1 && opts.stack !== "percent" ? [unusualOf(bars.map((b) => labelTime(b.label)), bars.map((b) => b.values[0]), opts.unusual)] : undefined;
-    const notes = [all.length > max ? `先頭の ${max} 件（他 ${all.length - max} 件は表で確認）` : "", unusualNote(unusual)].filter(Boolean);
-    return { kind: "bar", bars, series, otherAt, labelWidth: Math.max(0, ...bars.map((b) => textWidth(b.label))) + 12,
-      note: notes.join("。"), stats: n === 1 ? statsOf(real.map((b) => b.values[0])) : NO_STATS, ...(unusual ? { unusual } : {}), ...(ordered ? { ordered } : {}) };
-  }
-  if (spec.kind === "hist") {
-    const pts = view.map((r) => [num(rows[r][spec.x]), r] as const).filter(([v]) => Number.isFinite(v));
-    let lo: number, hi: number, n: number;
-    if (frame?.kind === "hist") {
-      ({ lo, hi } = frame);
-      n = frame.bins.length;
-    } else {
-      if (!pts.length) return null;
-      lo = leastOf(pts, ([v]) => v);
-      hi = mostOf(pts, ([v]) => v);
-      if (lo === hi) { lo -= 0.5; hi += 0.5; }
-      n = opts.bins ?? Math.min(30, Math.max(5, Math.round(Math.sqrt(pts.length))));
-    }
-    const width = (hi - lo) / n;
-    const bins: Bin[] = Array.from({ length: n }, (_v, i) => ({ lo: lo + i * width, hi: lo + (i + 1) * width, rows: [] as number[] }));
-    for (const [v, r] of pts) {
-      const i = Math.floor((v - lo) / width);
-      if (i >= 0 && i <= n) bins[Math.min(n - 1, i)].rows.push(r);
-    }
-    return { kind: "hist", bins, lo, hi, note: "", labelWidth: 0, stats: statsOf(pts.map(([v]) => v)) };
-  }
+  const src: Source = { columns, rows, view, spec, opts, frame };
+  if (spec.kind === "bar" || spec.kind === "pie") return barsOf(src);
+  if (spec.kind === "hist") return histOf(src);
   if (spec.kind === "heat") return heatModel(columns, rows, view, spec, frame?.kind === "heat" ? frame : null);
-  const f = frame?.kind === "line" || frame?.kind === "area" || frame?.kind === "scatter" ? frame : null;
-  const lineLike = spec.kind === "line" || spec.kind === "area";
+  return xyOf(src);
+}
+
+// ---- 棒・円 -------------------------------------------------------------------------------------------
+
+/** 棒の系列。at は行 → 系列の番号（値の列ごとの系列なら null）。 */
+interface BarSeries { series: string[]; otherAt: number; at: ((r: number) => number) | null }
+
+const barValue = (rows: SqlValue[][], r: number, y: number) => (y < 0 ? 1 : num(rows[r][y]) || 0);
+
+/** 棒の色分け: 色分けの列の値ごとの系列（多い順の 8 つ、ほかは「その他」）。 */
+function splitSeries({ rows, view, spec, frame }: Source, y: number): BarSeries {
+  const keyOf = (r: number) => keyText(rows[r][spec.color]);
+  let keep: string[];
+  if (frame?.kind === "bar") keep = frame.series.filter((_s, i) => i !== frame.otherAt);
+  else {
+    const totals = new Map<string, number>();
+    for (const r of view) { const k = keyOf(r); totals.set(k, (totals.get(k) ?? 0) + Math.abs(barValue(rows, r, y))); }
+    keep = [...totals].sort((a, b) => b[1] - a[1] || byName(a[0], b[0])).slice(0, SLOTS).map(([k]) => k);
+  }
+  const at = new Map(keep.map((k, i) => [k, i]));
+  const hasOther = view.some((r) => !at.has(keyOf(r))) || (frame?.kind === "bar" && frame.otherAt >= 0);
+  const otherAt = hasOther ? keep.length : -1;
+  return { series: hasOther ? [...keep, "その他"] : keep, otherAt, at: (r) => at.get(keyOf(r)) ?? otherAt };
+}
+
+/** 項目ごとの棒（はじめて出た順）。 */
+function barsByLabel({ rows, view, spec }: Source, ys: number[], { series, at }: BarSeries): Map<string, Bar> {
+  const by = new Map<string, Bar>();
+  for (const r of view) {
+    const label = keyText(rows[r][spec.x]);
+    let b = by.get(label);
+    if (!b) by.set(label, (b = { label, values: Array(series.length).fill(0), rows: [] }));
+    if (at) b.values[at(r)] += barValue(rows, r, ys[0]);
+    else ys.forEach((y, k) => { b!.values[k] += barValue(rows, r, y); });
+    b.rows.push(r);
+  }
+  return by;
+}
+
+const barTotal = (b: Bar) => b.values.reduce((a, v) => a + v, 0);
+/** 決めた並び（値の大きい順・小さい順・名前の順）の比べ方。 */
+const BAR_ORDER: Record<"name" | "value" | "valueAsc", (a: Bar, b: Bar) => number> = {
+  name: (a, b) => byName(a.label, b.label), value: (a, b) => barTotal(b) - barTotal(a), valueAsc: (a, b) => barTotal(a) - barTotal(b),
+};
+
+/** 棒の並び。ordered は、日付・月などの並びで、抜けも 0 の棒で並べた印。 */
+function inOrder({ spec, opts, frame }: Source, by: Map<string, Bar>, n: number): { all: Bar[]; ordered: boolean } {
+  const all = [...by.values()];
+  if (frame?.kind === "bar" || frame?.kind === "pie") {
+    const known = new Set(frame.bars.map((b) => b.label));
+    return {
+      all: [...frame.bars.map((f) => by.get(f.label) ?? { label: f.label, values: Array(n).fill(0), rows: [] }), ...all.filter((b) => !known.has(b.label))],
+      ordered: frame.kind === "bar" && Boolean(frame.ordered),
+    };
+  }
+  const seq = spec.kind !== "pie" && !opts.sort ? seqBars(all, n) : null;
+  if (seq) return { all: seq, ordered: true };
+  if (opts.sort) all.sort(BAR_ORDER[opts.sort as keyof typeof BAR_ORDER] ?? BAR_ORDER.valueAsc);
+  return { all, ordered: false };
+}
+
+/** 円: 小さいもの（全体の other % 未満・12 を超える分）を「その他」に。 */
+function pieModel({ opts, frame }: Source, all: Bar[], series: string[]): Model {
+  const sum = all.reduce((a, b) => a + Math.abs(b.values[0]), 0) || 1;
+  const order = frame?.kind === "pie" ? all : [...all].sort((a, b) => Math.abs(b.values[0]) - Math.abs(a.values[0]));
+  // 全体に合わせるときは、扇も全体と同じ（絞っても、扇の並びと色が変わらないように）
+  const known = frame?.kind === "pie" ? new Set(frame.bars.map((b) => b.label)) : null;
+  const big = new Set(order.filter((b, i) => b.label !== "その他" && (known ? known.has(b.label) : i < PIE_SLICES && Math.abs(b.values[0]) / sum * 100 >= (opts.other ?? 0))));
+  const rest = all.filter((b) => !big.has(b));
+  const bars = all.filter((b) => big.has(b));
+  let note = "";
+  if (rest.length) {
+    bars.push({ label: "その他", values: [rest.reduce((a, b) => a + b.values[0], 0)], rows: rest.flatMap((b) => b.rows) });
+    const n = rest.filter((b) => b.rows.length).length;
+    if (n) note = `${n} 件を「その他」に`;
+  }
+  return { kind: "pie", bars, series, otherAt: -1, labelWidth: 0, note, stats: NO_STATS };
+}
+
+function barsOf(src: Source): Model {
+  const { columns, spec, opts } = src;
+  const pie = spec.kind === "pie";
+  const split = !pie && spec.color >= 0 && spec.color < columns.length && spec.color !== spec.x;
+  const ys = pie || split ? [spec.ys[0] ?? -1] : spec.ys.length ? spec.ys.slice(0, SLOTS) : [-1];
+  const parts = split ? splitSeries(src, ys[0]) : { series: ys.map((y) => (y < 0 ? "件数" : columns[y])), otherAt: -1, at: null };
+  const { series, otherAt } = parts;
+  const { all, ordered } = inOrder(src, barsByLabel(src, ys, parts), series.length);
+  if (pie) return pieModel(src, all, series);
+  const max = ordered ? MAX_SEQ_BARS : MAX_BARS;
+  const bars = all.slice(0, max);
+  // 平均・中央値の線は記録のある棒で（抜けを埋めた 0 の棒は入れない）
+  const real = ordered ? bars.filter((b) => b.rows.length) : bars;
+  // いつもと違う: 系列が 1 つで、100% 積み上げでないとき（項目が日付なら同じ曜日・同じ月とも比べられる）
+  const one = series.length === 1;
+  const unusual = opts.unusual && one && opts.stack !== "percent" ? [unusualOf(bars.map((b) => labelTime(b.label)), bars.map((b) => b.values[0]), opts.unusual)] : undefined;
+  const notes = [all.length > max ? `先頭の ${max} 件（他 ${all.length - max} 件は表で確認）` : "", unusualNote(unusual)].filter(Boolean);
+  return { kind: "bar", bars, series, otherAt, labelWidth: Math.max(0, ...bars.map((b) => textWidth(b.label))) + 12,
+    note: notes.join("。"), stats: one ? statsOf(real.map((b) => b.values[0])) : NO_STATS, ...(unusual ? { unusual } : {}), ...(ordered ? { ordered } : {}) };
+}
+
+// ---- ヒストグラム -------------------------------------------------------------------------------------
+
+function histOf({ rows, view, spec, opts, frame }: Source): Model | null {
+  const pts = view.map((r) => [num(rows[r][spec.x]), r] as const).filter(([v]) => Number.isFinite(v));
+  let lo: number, hi: number, n: number;
+  if (frame?.kind === "hist") {
+    ({ lo, hi } = frame);
+    n = frame.bins.length;
+  } else {
+    if (!pts.length) return null;
+    lo = leastOf(pts, ([v]) => v);
+    hi = mostOf(pts, ([v]) => v);
+    if (lo === hi) { lo -= 0.5; hi += 0.5; }
+    n = opts.bins ?? Math.min(30, Math.max(5, Math.round(Math.sqrt(pts.length))));
+  }
+  const width = (hi - lo) / n;
+  const bins: Bin[] = Array.from({ length: n }, (_v, i) => ({ lo: lo + i * width, hi: lo + (i + 1) * width, rows: [] as number[] }));
+  for (const [v, r] of pts) {
+    const i = Math.floor((v - lo) / width);
+    if (i >= 0 && i <= n) bins[Math.min(n - 1, i)].rows.push(r);
+  }
+  return { kind: "hist", bins, lo, hi, note: "", labelWidth: 0, stats: statsOf(pts.map(([v]) => v)) };
+}
+
+// ---- 折れ線・面・散布図 -------------------------------------------------------------------------------
+
+/** 横軸の読み方: 項目の並び（names）・日時（time）・数。of は値 → 横軸の数（読めなければ NaN）。 */
+interface XScale { names: string[] | null; time: boolean; of: (v: SqlValue) => number }
+
+function xScaleOf({ rows, view, spec }: Source, lineLike: boolean, f: XyLike | null): XScale {
   const names = !lineLike ? null : f ? f.names ?? null : lineNames(view.map((r) => rows[r][spec.x]));
   const nameAt = new Map(names?.map((n, i) => [n, i]));
   const time = lineLike && !names && (f ? f.time : typeof rows[view[0]]?.[spec.x] === "string");
-  const xOf = (v: SqlValue) => (names ? nameAt.get(cellText(v) || "（空）") ?? NaN : time ? timeOf(v) : num(v));
-  const ys = spec.ys.length ? spec.ys : [-1];
-  const groups: Group[] = [];
-  if (spec.color >= 0 && spec.color < columns.length) {
-    let keep: string[];
-    if (f) keep = f.groups.filter((g) => !g.other).map((g) => g.name);
-    else {
-      const counts = new Map<string, number>();
-      for (const r of view) { const k = cellText(rows[r][spec.color]) || "（空）"; counts.set(k, (counts.get(k) ?? 0) + 1); }
-      const cap = spec.kind === "scatter" ? SCATTER_SLOTS : SLOTS;
-      keep = [...counts].sort((a, b) => b[1] - a[1]).slice(0, cap).map(([k]) => k);
-    }
-    const named = new Map(keep.map((k) => [k, { name: k, points: [] as Point[], other: false }]));
-    const other = { name: "その他", points: [] as Point[], other: true };
-    for (const r of view) {
-      const x = xOf(rows[r][spec.x]);
-      const y = ys[0] < 0 ? 1 : num(rows[r][ys[0]]);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-      (named.get(cellText(rows[r][spec.color]) || "（空）") ?? other).points.push({ x, y, rows: [r] });
-    }
-    groups.push(...named.values());
-    if (other.points.length || f?.groups.some((g) => g.other)) groups.push(other);
-  } else {
-    for (const y of ys.slice(0, spec.kind === "scatter" ? 1 : SLOTS)) {
-      const points: Point[] = [];
-      for (const r of view) {
-        const x = xOf(rows[r][spec.x]);
-        const v = y < 0 ? 1 : num(rows[r][y]);
-        if (Number.isFinite(x) && Number.isFinite(v)) points.push({ x, y: v, rows: [r] });
-      }
-      groups.push({ name: y < 0 ? "件数" : columns[y], points, other: false });
-    }
+  return { names, time, of: (v) => (names ? nameAt.get(keyText(v)) ?? NaN : time ? timeOf(v) : num(v)) };
+}
+
+/** 色分けの列の値ごとの組（多い順。ほかは「その他」）。 */
+function groupsByColor({ rows, view, spec }: Source, y: number, x: XScale, f: XyLike | null): Group[] {
+  let keep: string[];
+  if (f) keep = f.groups.filter((g) => !g.other).map((g) => g.name);
+  else {
+    const counts = new Map<string, number>();
+    for (const r of view) { const k = keyText(rows[r][spec.color]); counts.set(k, (counts.get(k) ?? 0) + 1); }
+    const cap = spec.kind === "scatter" ? SCATTER_SLOTS : SLOTS;
+    keep = [...counts].sort((a, b) => b[1] - a[1]).slice(0, cap).map(([k]) => k);
   }
-  // 折れ線・面: 横軸の順に並べ、同じ横軸の値は足して 1 点にする（線が縦に行き来しないように）。
+  const named = new Map<string, Group>(keep.map((k) => [k, { name: k, points: [], other: false }]));
+  const other: Group = { name: "その他", points: [], other: true };
+  for (const r of view) {
+    const at = x.of(rows[r][spec.x]);
+    const v = y < 0 ? 1 : num(rows[r][y]);
+    if (!Number.isFinite(at) || !Number.isFinite(v)) continue;
+    (named.get(keyText(rows[r][spec.color])) ?? other).points.push({ x: at, y: v, rows: [r] });
+  }
+  return other.points.length || f?.groups.some((g) => g.other) ? [...named.values(), other] : [...named.values()];
+}
+
+/** 値の列ごとの組。 */
+function groupsByValue({ columns, rows, view, spec }: Source, ys: number[], x: XScale): Group[] {
+  return ys.slice(0, spec.kind === "scatter" ? 1 : SLOTS).map((y) => {
+    const points: Point[] = [];
+    for (const r of view) {
+      const at = x.of(rows[r][spec.x]);
+      const v = y < 0 ? 1 : num(rows[r][y]);
+      if (Number.isFinite(at) && Number.isFinite(v)) points.push({ x: at, y: v, rows: [r] });
+    }
+    return { name: y < 0 ? "件数" : columns[y], points, other: false };
+  });
+}
+
+/** 横軸の順に並べ、同じ横軸の値は足して 1 点にする（線が縦に行き来しないように）。足したものがあれば true。 */
+function mergeSameX(groups: Group[]): boolean {
   let merged = false;
-  if (lineLike) for (const g of groups) {
+  for (const g of groups) {
     g.points.sort((a, b) => a.x - b.x);
     const out: Point[] = [];
     for (const p of g.points) {
@@ -521,9 +565,11 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
     }
     g.points = out;
   }
-  const all = groups.flatMap((g) => g.points);
-  const used = all.reduce((n, p) => n + p.rows.length, 0);
-  if (!all.length && !f) return null;
+  return merged;
+}
+
+/** 軸の範囲（全体に合わせるときは、全体の範囲も入れる）。 */
+function xyRange(all: Point[], names: string[] | null, lineLike: boolean, f: XyLike | null) {
   let [xlo, xhi] = [Math.min(leastOf(all, (p) => p.x), f?.xlo ?? Infinity), Math.max(mostOf(all, (p) => p.x), f?.xhi ?? -Infinity)];
   let [ylo, yhi] = [Math.min(leastOf(all, (p) => p.y), f?.ylo ?? Infinity), Math.max(mostOf(all, (p) => p.y), f?.yhi ?? -Infinity)];
   if (!Number.isFinite(xlo)) [xlo, xhi, ylo, yhi] = [0, 1, 0, 1];
@@ -531,11 +577,27 @@ export function build(columns: string[], rows: SqlValue[][], view: number[], spe
   if (xlo === xhi) { xlo -= 1; xhi += 1; }
   if (lineLike) ylo = Math.min(0, ylo);
   if (ylo === yhi) { ylo -= 1; yhi += 1; }
+  return { xlo, xhi, ylo, yhi };
+}
+
+function xyOf(src: Source): Model | null {
+  const { columns, view, spec, opts, frame } = src;
+  const f = frame?.kind === "line" || frame?.kind === "area" || frame?.kind === "scatter" ? frame : null;
+  const lineLike = spec.kind === "line" || spec.kind === "area";
+  const x = xScaleOf(src, lineLike, f);
+  const { names, time } = x;
+  const ys = spec.ys.length ? spec.ys : [-1];
+  const groups = spec.color >= 0 && spec.color < columns.length ? groupsByColor(src, ys[0], x, f) : groupsByValue(src, ys, x);
+  const merged = lineLike && mergeSameX(groups);
+  const all = groups.flatMap((g) => g.points);
+  const used = all.reduce((n, p) => n + p.rows.length, 0);
+  if (!all.length && !f) return null;
+  const range = xyRange(all, names, lineLike, f);
   const dropped = spec.color >= 0 || groups.length === 1 ? view.length - used : 0;
   // いつもと違う: 折れ線・面の系列ごと（積み上げでないとき）
   const unusual = opts.unusual && lineLike && !opts.stack ? groups.map((g) => unusualOf(g.points.map((p) => (names ? labelTime(names[p.x]) : time ? p.x : NaN)), g.points.map((p) => p.y), opts.unusual!)) : undefined;
   const notes = [merged ? "同じ横軸の行は値を合計して 1 点に表示" : "", dropped > 0 ? `値のない ${dropped} 行は表示なし` : "", unusualNote(unusual)].filter(Boolean);
-  return { kind: spec.kind as "line", groups, time, xlo, xhi, ylo, yhi, labelWidth: 0, note: notes.join("。"),
+  return { kind: spec.kind as "line", groups, time, ...range, labelWidth: 0, note: notes.join("。"),
     stats: groups.length === 1 ? statsOf(groups[0].points.map((p) => p.y)) : NO_STATS, ...(unusual ? { unusual } : {}), ...(names ? { names } : {}) };
 }
 

@@ -359,84 +359,113 @@ function linkFrom(items: TimeItem[], at: number[], to: TimeItem): number | undef
   return begun >= 0 ? begun : at[0];
 }
 
-function timelineOf(columns: string[], rows: SqlValue[][], view: number[], spec: MoreSpec, frame: (MoreModel & { kind: "timeline" }) | null): MoreModel | null {
-  const s = spec.ys[0] ?? -1;
-  if (!valid(spec.x, columns) || !valid(s, columns)) return null;
-  const e = valid(spec.ys[1] ?? -1, columns) && spec.ys[1] !== s ? spec.ys[1] : -1;
-  const split = valid(spec.color, columns);
-  const p = valid(spec.ys[2] ?? -1, columns) ? spec.ys[2] : -1;
-  const b = valid(spec.levels?.[0] ?? -1, columns) ? spec.levels![0] : -1;
-  const full = p < 0 ? 1 : frame && frame.progress === columns[p] ? frame.full : fullOf(rows, p);
-  // 日時の列か（文字の日時）。数のときは数の軸
-  const first = view.map((r) => rows[r][s]).find((v) => v !== null && v !== undefined);
-  const time = frame ? frame.time : typeof first === "string";
+/** タイムラインの列の番号（なければ -1）: 始まり・終わり・色分け・進捗・前の作業。 */
+interface TimeColumns { start: number; end: number; group: number; progress: number; before: number }
+/** 絞り込む前の全体。 */
+type TimeFrame = (MoreModel & { kind: "timeline" }) | null;
+/** 始まりのある 1 行。 */
+interface TimeRow { lane: string; start: number; end: number | null; group: string; row: number }
+
+function timeColumns(columns: string[], spec: MoreSpec): TimeColumns | null {
+  const start = spec.ys[0] ?? -1;
+  if (!valid(spec.x, columns) || !valid(start, columns)) return null;
+  const at = (i: number | undefined) => (valid(i ?? -1, columns) ? i! : -1);
+  return { start, end: spec.ys[1] === start ? -1 : at(spec.ys[1]), group: valid(spec.color, columns) ? spec.color : -1, progress: at(spec.ys[2]), before: at(spec.levels?.[0]) };
+}
+
+/** 始まりのある行（終わりが読めない・始まりより前なら、終わりなし）。 */
+function timeRows(rows: SqlValue[][], view: number[], x: number, c: TimeColumns, time: boolean): TimeRow[] {
   const at = (v: unknown) => (time ? timeOf(v) : num(v));
-  let skipped = 0;
-  const raw: { lane: string; start: number; end: number | null; group: string; row: number }[] = [];
+  const out: TimeRow[] = [];
   for (const r of view) {
-    const start = at(rows[r][s]);
-    if (!Number.isFinite(start)) { skipped++; continue; }
-    const endRaw = e >= 0 ? at(rows[r][e]) : NaN;
-    const end = Number.isFinite(endRaw) && endRaw >= start ? endRaw : null;
-    raw.push({ lane: label(rows[r][spec.x]), start, end, group: split ? label(rows[r][spec.color]) : "", row: r });
+    const start = at(rows[r][c.start]);
+    if (!Number.isFinite(start)) continue;
+    const end = c.end >= 0 ? at(rows[r][c.end]) : NaN;
+    out.push({ lane: label(rows[r][x]), start, end: Number.isFinite(end) && end >= start ? end : null, group: c.group >= 0 ? label(rows[r][c.group]) : "", row: r });
   }
-  if (!raw.length && !frame) return null;
-  // 行: 全体の並び（絞り込みでは同じ並び）、なければ始まりの早い順（名前の順・データの順も選べる）
-  let lanes: string[];
-  if (frame) lanes = [...frame.lanes, ...[...new Set(raw.map((x) => x.lane))].filter((l) => !frame.lanes.includes(l))];
+  return out;
+}
+
+/** 行: 全体の並び（絞り込みでは同じ並び）、なければ始まりの早い順（名前の順・データの順も選べる）。 */
+function lanesOf(raw: TimeRow[], sort: string | undefined, frame: TimeFrame): string[] {
+  if (frame) return [...frame.lanes, ...[...new Set(raw.map((x) => x.lane))].filter((l) => !frame.lanes.includes(l))];
+  const firstAt = new Map<string, number>();
+  for (const x of raw) firstAt.set(x.lane, Math.min(firstAt.get(x.lane) ?? Infinity, x.start));
+  const lanes = [...firstAt.keys()];
+  if (sort !== "data") lanes.sort(sort === "name" ? byName : (a, b) => firstAt.get(a)! - firstAt.get(b)! || byName(a, b));
+  return lanes;
+}
+
+/** 色分け: 多い順の 8 つ（全体があればその組）、ほかは「その他」。at は組の名前 → 番号。 */
+function timeGroups(raw: TimeRow[], split: boolean, frame: TimeFrame): { groups: string[]; otherAt: number; at: (group: string) => number } {
+  if (!split) return { groups: ["期間"], otherAt: -1, at: () => 0 };
+  let keep: string[];
+  if (frame) keep = frame.groups.filter((_g, i) => i !== frame.otherAt);
   else {
-    const firstAt = new Map<string, number>();
-    for (const x of raw) firstAt.set(x.lane, Math.min(firstAt.get(x.lane) ?? Infinity, x.start));
-    lanes = [...firstAt.keys()];
-    if (spec.opts?.sort !== "data") lanes.sort(spec.opts?.sort === "name" ? byName : (a, b) => firstAt.get(a)! - firstAt.get(b)! || byName(a, b));
+    const counts = new Map<string, number>();
+    for (const x of raw) counts.set(x.group, (counts.get(x.group) ?? 0) + 1);
+    keep = [...counts].sort((a, b) => b[1] - a[1] || byName(a[0], b[0])).slice(0, GROUP_SLOTS).map(([g]) => g);
   }
-  const more = lanes.length - MAX_LANES;
-  const every = new Set(lanes);
-  lanes = lanes.slice(0, MAX_LANES);
-  const laneAt = new Map(lanes.map((l, i) => [l, i]));
-  // 色分け: 多い順の 8 つ（全体があればその組）、ほかは「その他」
-  let keep: string[] = [];
-  if (split) {
-    if (frame) keep = frame.groups.filter((_g, i) => i !== frame.otherAt);
-    else {
-      const counts = new Map<string, number>();
-      for (const x of raw) counts.set(x.group, (counts.get(x.group) ?? 0) + 1);
-      keep = [...counts].sort((a, b) => b[1] - a[1] || byName(a[0], b[0])).slice(0, GROUP_SLOTS).map(([g]) => g);
-    }
-  }
-  const groupAt = new Map(keep.map((g, i) => [g, i]));
-  const hasOther = split && (raw.some((x) => !groupAt.has(x.group)) || Boolean(frame && frame.otherAt >= 0));
-  const groups = split ? (hasOther ? [...keep, OTHER] : keep) : ["期間"];
+  const at = new Map(keep.map((g, i) => [g, i]));
+  const hasOther = raw.some((x) => !at.has(x.group)) || Boolean(frame && frame.otherAt >= 0);
   const otherAt = hasOther ? keep.length : -1;
-  const items: TimeItem[] = [];
-  for (const x of raw) {
-    const lane = laneAt.get(x.lane);
-    if (lane === undefined) continue;
-    items.push({ lane, start: x.start, end: x.end, group: split ? groupAt.get(x.group) ?? otherAt : 0, done: p < 0 ? null : progressOf(rows[x.row][p], full), rows: [x.row] });
-  }
-  // 前後関係: 前の作業（行の名前）の帯 → この帯
+  return { groups: hasOther ? [...keep, OTHER] : keep, otherAt, at: (g) => at.get(g) ?? otherAt };
+}
+
+/** 前後関係: 前の作業（行の名前）の帯 → この帯。lost は行にない前の作業の数。 */
+function timeLinks(items: TimeItem[], before: (item: TimeItem) => unknown, lanes: string[], every: Set<string>): { links: TimeLink[]; lost: number } {
+  const laneAt = new Map(lanes.map((l, i) => [l, i]));
   const links: TimeLink[] = [];
   let lost = 0;
-  if (b >= 0) {
-    const inLane = lanes.map((): number[] => []);
-    items.forEach((it, i) => inLane[it.lane].push(i));
-    items.forEach((it, to) => {
-      for (const name of namesBefore(rows[it.rows[0]][b], every)) {
-        const lane = laneAt.get(name);
-        if (lane !== undefined && inLane[lane].length) {
-          const from = linkFrom(items, inLane[lane].filter((i) => i !== to), it);
-          if (from !== undefined) links.push({ from, to });
-        } else if (!frame && !every.has(name)) lost++;
-      }
-    });
-  }
+  const inLane = lanes.map((): number[] => []);
+  items.forEach((it, i) => inLane[it.lane].push(i));
+  items.forEach((it, to) => {
+    for (const name of namesBefore(before(it), every)) {
+      const lane = laneAt.get(name);
+      if (lane !== undefined && inLane[lane].length) {
+        const from = linkFrom(items, inLane[lane].filter((i) => i !== to), it);
+        if (from !== undefined) links.push({ from, to });
+      } else if (!every.has(name)) lost++;
+    }
+  });
+  return { links, lost };
+}
+
+/** 時間の軸の範囲（全体があれば、その範囲も入れる）。 */
+function timeRange(items: TimeItem[], time: boolean, frame: TimeFrame): { tlo: number; thi: number } {
   const ends = items.flatMap((i) => [i.start, i.end ?? i.start]);
   let tlo = Math.min(leastOf(ends, (t) => t), frame?.tlo ?? Infinity), thi = Math.max(mostOf(ends, (t) => t), frame?.thi ?? -Infinity);
   if (!Number.isFinite(tlo)) [tlo, thi] = [0, 1];
   if (tlo === thi) { tlo -= time ? 43_200_000 : 0.5; thi += time ? 43_200_000 : 0.5; }
-  const notes = [skipped ? `始まりのない ${skipped} 行は表示なし` : "", more > 0 ? `先頭の ${MAX_LANES} 行（他 ${more} 行は表で確認）` : "", lost ? `行にない前の作業 ${lost} 件は線なし` : ""].filter(Boolean);
+  return { tlo, thi };
+}
+
+function timelineOf(columns: string[], rows: SqlValue[][], view: number[], spec: MoreSpec, frame: TimeFrame): MoreModel | null {
+  const c = timeColumns(columns, spec);
+  if (!c) return null;
+  const { progress: p, before: b } = c;
+  const full = p < 0 ? 1 : frame && frame.progress === columns[p] ? frame.full : fullOf(rows, p);
+  // 日時の列か（文字の日時）。数のときは数の軸
+  const first = view.map((r) => rows[r][c.start]).find((v) => v !== null && v !== undefined);
+  const time = frame ? frame.time : typeof first === "string";
+  const raw = timeRows(rows, view, spec.x, c, time);
+  if (!raw.length && !frame) return null;
+  const all = lanesOf(raw, spec.opts?.sort, frame);
+  const more = all.length - MAX_LANES;
+  const lanes = all.slice(0, MAX_LANES);
+  const laneAt = new Map(lanes.map((l, i) => [l, i]));
+  const { groups, otherAt, at: groupAt } = timeGroups(raw, c.group >= 0, frame);
+  const items: TimeItem[] = [];
+  for (const x of raw) {
+    const lane = laneAt.get(x.lane);
+    if (lane === undefined) continue;
+    items.push({ lane, start: x.start, end: x.end, group: groupAt(x.group), done: p < 0 ? null : progressOf(rows[x.row][p], full), rows: [x.row] });
+  }
+  const { links, lost } = b < 0 ? { links: [], lost: 0 } : timeLinks(items, (it) => rows[it.rows[0]][b], lanes, new Set(all));
+  const skipped = view.length - raw.length;
+  const notes = [skipped ? `始まりのない ${skipped} 行は表示なし` : "", more > 0 ? `先頭の ${MAX_LANES} 行（他 ${more} 行は表で確認）` : "", lost && !frame ? `行にない前の作業 ${lost} 件は線なし` : ""].filter(Boolean);
   return {
-    kind: "timeline", lane: columns[spec.x], lanes, items, groups, otherAt, tlo, thi, time, ended: e >= 0,
+    kind: "timeline", lane: columns[spec.x], lanes, items, groups, otherAt, ...timeRange(items, time, frame), time, ended: c.end >= 0,
     progress: p < 0 ? "" : columns[p], before: b < 0 ? "" : columns[b], full, links,
     note: notes.join("。"), labelWidth: Math.max(0, ...lanes.map((l) => textWidth(l))) + 12, stats: NO_STATS,
   };

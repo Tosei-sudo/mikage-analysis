@@ -172,135 +172,172 @@ export function areaMatcher(book: AreaBook | null, by: AreaBy): (value: string |
   };
 }
 
+interface AreaTreeOptions { by?: AreaBy; group?: AreaGroup; all?: boolean; keep?: string[]; list?: string }
+
+const isBlank = (v: string | null): v is "" | null => v === null || v === "";
+
+/** 地域の情報がないとき: 値の一覧。 */
+function valueList(counts: ValueCount[], by: AreaBy, empty: TreeNode, keepEmpty: boolean): TreeNode[] {
+  const out = new Map<string, TreeNode>();
+  for (const v of counts) {
+    const n = isBlank(v.value) ? empty : out.get(v.value) ?? node(OTHER_AREAS + v.value, v.value, "");
+    if (n !== empty) out.set(v.value!, n);
+    n.count += v.count;
+    n.all += v.all;
+  }
+  const list = by === "shape" ? [] : [...out.values()].sort((a, b) => byText(a.label, b.label));
+  return empty.all || keepEmpty ? [...list, empty] : list;
+}
+
+const STOPPED = { badge: "停止中", tone: "warn" as const };
+
+/** 地域の点（吹き出しに管理番号・種類・カテゴリー・用途・別名）。 */
+function areaNode(a: Area, category: AreaBook["categories"][number] | undefined): TreeNode {
+  const hint = [a.id ? `管理番号 ${a.id}` : "", a.kind ? `種類 ${a.kind}` : "", category ? `カテゴリー ${category.name}` : "", a.use ? `用途 ${a.use}` : "",
+    a.aliases.length ? `別名 ${a.aliases.join("、")}` : ""].filter(Boolean).join("\n");
+  return node(AREA_HEAD + areaKey(a), a.name || a.id, a.kind || "地域", { words: wordsOf(a.name, a.kana, ...a.aliases, a.id), ...(hint ? { hint } : {}), ...(!a.active ? STOPPED : {}) });
+}
+
+/** 地域の点を上位の地域の下へ置き、上位のない地域を返す（輪は止める）。 */
+function nestAreas(areas: Area[], nodes: Map<string, TreeNode>): Area[] {
+  const byId = new Map(areas.filter((a) => a.id).map((a) => [lower(a.id), a]));
+  const parentOf = (a: Area) => (a.parent ? byId.get(lower(a.parent)) : undefined);
+  const inCircle = (a: Area) => {
+    const seen = new Set<Area>([a]);
+    for (let q = parentOf(a); q; q = parentOf(q)) {
+      if (seen.has(q)) return true;
+      seen.add(q);
+    }
+    return false;
+  };
+  const tops: Area[] = [];
+  for (const a of areas) {
+    const p = inCircle(a) ? undefined : parentOf(a);
+    if (p) nodes.get(areaKey(p))!.children.push(nodes.get(areaKey(a))!);
+    else tops.push(a);
+  }
+  return tops;
+}
+
+type SortAreas = (list: TreeNode[]) => void;
+/** 地域の点を読みの順に（下の地域も）。 */
+function areaSorter(areas: Area[]): SortAreas {
+  const sortName = (a: Area) => a.kana || a.name;
+  const order = new Map([...areas].sort((x, y) => byText(sortName(x), sortName(y))).map((a, i) => [areaKey(a), i]));
+  const at = (n: TreeNode) => order.get(n.key.slice(AREA_HEAD.length)) ?? 0;
+  const sort: SortAreas = (list) => {
+    list.sort((x, y) => at(x) - at(y));
+    for (const n of list) sort(n.children);
+  };
+  return sort;
+}
+
+/** カテゴリーの木（上のカテゴリーも出す。並びは表示順・名前）。 */
+function categoryRoots(book: AreaBook, tops: Area[], nodeOf: (a: Area) => TreeNode, sortAreas: SortAreas): TreeNode[] {
+  const cats = new Map(book.categories.map((c) => [lower(c.id), c]));
+  const roots: TreeNode[] = [];
+  const catNodes = new Map<string, TreeNode>();
+  const catNode = (id: string): TreeNode => {
+    const k = lower(id);
+    let n = catNodes.get(k);
+    if (n) return n;
+    const c = cats.get(k);
+    n = node(CATEGORY_HEAD + (c?.id ?? id), id ? c?.name || id : "（カテゴリーなし）", id ? "カテゴリー" : "", { ...(c && !c.active ? STOPPED : {}) });
+    catNodes.set(k, n);
+    return n;
+  };
+  for (const c of book.categories) catNode(c.id);
+  for (const a of tops) catNode(a.category).children.push(nodeOf(a));
+  const placed = new Set<string>();
+  const place = (k: string) => {
+    if (placed.has(k)) return;
+    placed.add(k);
+    const c = cats.get(k);
+    const parent = c?.parent ? lower(c.parent) : "";
+    if (parent && cats.has(parent) && parent !== k) {
+      place(parent);
+      catNode(cats.get(parent)!.id).children.unshift(catNode(c!.id));
+    } else roots.push(catNode(c?.id ?? ""));
+  };
+  for (const k of [...catNodes.keys()]) place(k);
+  const catOrder = (n: TreeNode) => {
+    const c = cats.get(lower(n.key.slice(CATEGORY_HEAD.length)));
+    return [c ? 0 : 1, c?.order ?? Number.MAX_SAFE_INTEGER, n.label] as const;
+  };
+  const sortCats = (list: TreeNode[]) => {
+    const cs = list.filter((n) => n.key.startsWith(CATEGORY_HEAD));
+    const as = list.filter((n) => !n.key.startsWith(CATEGORY_HEAD));
+    cs.sort((x, y) => { const a = catOrder(x), b = catOrder(y); return a[0] - b[0] || a[1] - b[1] || byText(a[2], b[2]); });
+    for (const c of cs) sortCats(c.children);
+    sortAreas(as);
+    list.splice(0, list.length, ...cs, ...as);
+  };
+  sortCats(roots);
+  return roots;
+}
+
+/** 国 ▸ 地域。国が 1 つなら国の段を出さない（keep にあれば出す）。 */
+function countryRoots(book: AreaBook, tops: Area[], nodeOf: (a: Area) => TreeNode, sortAreas: SortAreas, keep: Set<string>): TreeNode[] {
+  const countries = new Map(book.countries.map((c) => [lower(c.code), c]));
+  const countryNodes = new Map<string, TreeNode>();
+  for (const a of tops) {
+    const k = lower(a.country);
+    let n = countryNodes.get(k);
+    if (!n) {
+      const c = countries.get(k);
+      n = node(COUNTRY_HEAD + (c?.code ?? a.country), a.country ? c?.name || a.country : "（国なし）", a.country ? "国" : "", { words: wordsOf(c?.name, a.country) });
+      countryNodes.set(k, n);
+    }
+    n.children.push(nodeOf(a));
+  }
+  const roots = [...countryNodes.values()].sort((x, y) => (x.key === COUNTRY_HEAD ? 1 : y.key === COUNTRY_HEAD ? -1 : byText(x.label, y.label)));
+  for (const r of roots) sortAreas(r.children);
+  return roots.length === 1 && !keep.has(roots[0].key) ? roots[0].children : roots;
+}
+
+/** 値 → 当たる点の鍵。どの地域にも当たらない値は others の下に（scope: リストの地域だけの木では出さない）。 */
+function placeValues(counts: ValueCount[], match: (v: string | null) => string[], known: (key: string) => boolean, others: TreeNode, by: AreaBy, scope: boolean): Map<ValueCount, string[]> {
+  const hits = new Map<ValueCount, string[]>();
+  for (const v of counts) {
+    if (isBlank(v.value)) continue;
+    const h = match(v.value).filter(known);
+    if (h.length) hits.set(v, h.map((k) => AREA_HEAD + k));
+    else if (scope) continue;
+    else if (by === "shape") hits.set(v, [OTHER_AREAS]);
+    else {
+      const key = OTHER_AREAS + v.value;
+      if (!others.children.some((c) => c.key === key)) others.children.push(node(key, v.value, ""));
+      hits.set(v, [key]);
+    }
+  }
+  others.children.sort((a, b) => byText(a.label, b.label));
+  return hits;
+}
+
 /**
  * 地域の木。上位の地域別: 国 ▸ 地域 ▸ 下の地域、カテゴリー別: カテゴリー ▸ 下のカテゴリー ▸ 地域 ▸ 下の地域（上位の地域が
  * 木にあれば、カテゴリーが違ってもその下に）。list はリストの ID（その地域だけ）。どの地域にも当たらない値は「（地域にない）」。
  */
-export function areaTree(book: AreaBook | null, counts: ValueCount[], opts: { by?: AreaBy; group?: AreaGroup; all?: boolean; keep?: string[]; list?: string } = {}): TreeNode[] {
+export function areaTree(book: AreaBook | null, counts: ValueCount[], opts: AreaTreeOptions = {}): TreeNode[] {
   const by = opts.by ?? "id";
+  const shape = by === "shape";
   const keep = new Set(opts.keep ?? []);
-  const empty = node(EMPTY_KEY, by === "shape" ? "（形なし）" : "（空）", "");
-  if (!book || !book.areas.length) {
-    const out = new Map<string, TreeNode>();
-    for (const v of counts) {
-      const n = v.value === null || v.value === "" ? empty : out.get(v.value) ?? node(OTHER_AREAS + v.value, v.value, "");
-      if (n !== empty) out.set(v.value!, n);
-      n.count += v.count;
-      n.all += v.all;
-    }
-    const list = by === "shape" ? [] : [...out.values()].sort((a, b) => byText(a.label, b.label));
-    return empty.all || keep.has(EMPTY_KEY) ? [...list, empty] : list;
-  }
+  const empty = node(EMPTY_KEY, shape ? "（形なし）" : "（空）", "");
+  if (!book || !book.areas.length) return valueList(counts, by, empty, keep.has(EMPTY_KEY));
   const scope = opts.list ? listAreas(book, opts.list) : null;
   const areas = book.areas.filter((a) => !scope || scope.has(areaKey(a)));
   const cats = new Map(book.categories.map((c) => [lower(c.id), c]));
-  const countries = new Map(book.countries.map((c) => [lower(c.code), c]));
-  const areaNodes = new Map<string, TreeNode>();
-  for (const a of areas) {
-    const cat = cats.get(lower(a.category));
-    const hint = [a.id ? `管理番号 ${a.id}` : "", a.kind ? `種類 ${a.kind}` : "", cat ? `カテゴリー ${cat.name}` : "", a.use ? `用途 ${a.use}` : "",
-      a.aliases.length ? `別名 ${a.aliases.join("、")}` : ""].filter(Boolean).join("\n");
-    areaNodes.set(areaKey(a), node(AREA_HEAD + areaKey(a), a.name || a.id, a.kind || "地域", {
-      words: wordsOf(a.name, a.kana, ...a.aliases, a.id), ...(hint ? { hint } : {}), ...(!a.active ? { badge: "停止中", tone: "warn" as const } : {}),
-    }));
-  }
-  // 上位の地域の下へ（輪は止める）
-  const byId = new Map(areas.filter((a) => a.id).map((a) => [lower(a.id), a]));
-  const tops: Area[] = [];
-  for (const a of areas) {
-    let p = a.parent ? byId.get(lower(a.parent)) : undefined;
-    for (let seen = new Set<Area>([a]), q = p; q; q = q.parent ? byId.get(lower(q.parent)) : undefined) {
-      if (seen.has(q)) { p = undefined; break; }
-      seen.add(q);
-    }
-    if (p) areaNodes.get(areaKey(p))!.children.push(areaNodes.get(areaKey(a))!);
-    else tops.push(a);
-  }
-  const sortName = (a: Area) => a.kana || a.name;
-  const order = new Map([...areas].sort((x, y) => byText(sortName(x), sortName(y))).map((a, i) => [areaKey(a), i]));
-  const sortAreas = (list: TreeNode[]) => {
-    list.sort((x, y) => (order.get(x.key.slice(AREA_HEAD.length)) ?? 0) - (order.get(y.key.slice(AREA_HEAD.length)) ?? 0));
-    for (const n of list) sortAreas(n.children);
-  };
-  let roots: TreeNode[] = [];
-  if ((opts.group ?? "parent") === "category") {
-    const catNodes = new Map<string, TreeNode>();
-    const catNode = (id: string): TreeNode => {
-      const k = lower(id);
-      let n = catNodes.get(k);
-      if (n) return n;
-      const c = cats.get(k);
-      n = node(CATEGORY_HEAD + (c?.id ?? id), id ? c?.name || id : "（カテゴリーなし）", id ? "カテゴリー" : "", { ...(c && !c.active ? { badge: "停止中", tone: "warn" as const } : {}) });
-      catNodes.set(k, n);
-      return n;
-    };
-    for (const c of book.categories) catNode(c.id);
-    for (const a of tops) catNode(a.category).children.push(areaNodes.get(areaKey(a))!);
-    // カテゴリーの木（上のカテゴリーも出す。並びは表示順・名前）
-    const placed = new Set<string>();
-    const place = (k: string) => {
-      if (placed.has(k)) return;
-      placed.add(k);
-      const c = cats.get(k);
-      const parent = c?.parent ? lower(c.parent) : "";
-      if (parent && cats.has(parent) && parent !== k) {
-        place(parent);
-        catNode(cats.get(parent)!.id).children.unshift(catNode(c!.id));
-      } else roots.push(catNode(c?.id ?? ""));
-    };
-    for (const k of [...catNodes.keys()]) place(k);
-    const catOrder = (n: TreeNode) => {
-      const c = cats.get(lower(n.key.slice(CATEGORY_HEAD.length)));
-      return [c ? 0 : 1, c?.order ?? Number.MAX_SAFE_INTEGER, n.label] as const;
-    };
-    const sortCats = (list: TreeNode[]) => {
-      const cs = list.filter((n) => n.key.startsWith(CATEGORY_HEAD));
-      const as = list.filter((n) => !n.key.startsWith(CATEGORY_HEAD));
-      cs.sort((x, y) => { const a = catOrder(x), b = catOrder(y); return a[0] - b[0] || a[1] - b[1] || byText(a[2], b[2]); });
-      for (const c of cs) sortCats(c.children);
-      sortAreas(as);
-      list.splice(0, list.length, ...cs, ...as);
-    };
-    sortCats(roots);
-  } else {
-    const countryNodes = new Map<string, TreeNode>();
-    for (const a of tops) {
-      const k = lower(a.country);
-      let n = countryNodes.get(k);
-      if (!n) {
-        const c = countries.get(k);
-        n = node(COUNTRY_HEAD + (c?.code ?? a.country), a.country ? c?.name || a.country : "（国なし）", a.country ? "国" : "", { words: wordsOf(c?.name, a.country) });
-        countryNodes.set(k, n);
-      }
-      n.children.push(areaNodes.get(areaKey(a))!);
-    }
-    roots = [...countryNodes.values()].sort((x, y) => (x.key === COUNTRY_HEAD ? 1 : y.key === COUNTRY_HEAD ? -1 : byText(x.label, y.label)));
-    for (const r of roots) sortAreas(r.children);
-    // 国が 1 つなら国の段を出さない
-    if (roots.length === 1 && !keep.has(roots[0].key)) roots = roots[0].children;
-  }
-  // どの地域にも当たらない値
-  const others = node(OTHER_AREAS, by === "shape" ? "（どの地域にもない）" : "（地域にない）", "");
-  const match = areaMatcher(book, by);
-  const hits = new Map<ValueCount, string[]>();
-  let nowhere = false;
-  for (const v of counts) {
-    if (v.value === null || v.value === "") continue;
-    const h = match(v.value).filter((k) => areaNodes.has(k));
-    if (h.length) hits.set(v, h.map((k) => AREA_HEAD + k));
-    else if (!scope) {
-      if (by === "shape") { hits.set(v, [OTHER_AREAS]); nowhere = true; }
-      else {
-        const key = OTHER_AREAS + v.value;
-        if (!others.children.some((c) => c.key === key)) others.children.push(node(key, v.value, ""));
-        hits.set(v, [key]);
-      }
-    }
-  }
-  others.children.sort((a, b) => byText(a.label, b.label));
+  const nodes = new Map(areas.map((a) => [areaKey(a), areaNode(a, cats.get(lower(a.category)))]));
+  const nodeOf = (a: Area) => nodes.get(areaKey(a))!;
+  const tops = nestAreas(areas, nodes);
+  const sortAreas = areaSorter(areas);
+  const roots = opts.group === "category" ? categoryRoots(book, tops, nodeOf, sortAreas) : countryRoots(book, tops, nodeOf, sortAreas, keep);
+  const others = node(OTHER_AREAS, shape ? "（どの地域にもない）" : "（地域にない）", "");
+  const hits = placeValues(counts, areaMatcher(book, by), (k) => nodes.has(k), others, by, scope !== null);
+  const nowhere = shape && [...hits.values()].some(([k]) => k === OTHER_AREAS);
   if (others.children.length || nowhere || keep.has(OTHER_AREAS)) roots.push(others);
-  if (!scope && (counts.some((v) => v.value === null || v.value === "") || keep.has(EMPTY_KEY))) roots.push(empty);
-  tally(roots, counts, (v) => (v.value === null || v.value === "" ? (scope ? [] : [EMPTY_KEY]) : hits.get(v) ?? []));
+  if (!scope && (counts.some((v) => isBlank(v.value)) || keep.has(EMPTY_KEY))) roots.push(empty);
+  tally(roots, counts, (v) => (isBlank(v.value) ? (scope ? [] : [EMPTY_KEY]) : hits.get(v) ?? []));
   return opts.all ? roots : prune(roots, keep);
 }
 
