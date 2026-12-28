@@ -329,7 +329,8 @@ describe("文章から仮入力", () => {
     expect(await box().getByLabel("題名").inputValue()).toBe("自分の題名");
     expect(await box().getByRole("region", { name: "読み取り" }).innerText()).toContain("題名（入力済みのまま）");
     await box().getByRole("button", { name: "元に戻す" }).click();
-    expect([await box().getByLabel("題名").inputValue(), await box().getByLabel("内容").inputValue(), await box().getByLabel("期限").inputValue()]).toEqual(["自分の題名", "", ""]);
+    // （期限の欄は、値が変わった次の描画で文字を直す）
+    await expect.poll(async () => [await box().getByLabel("題名").inputValue(), await box().getByLabel("内容").inputValue(), await box().getByLabel("期限").inputValue()]).toEqual(["自分の題名", "", ""]);
     expect(await box().getByLabel("もとの文章").inputValue()).toBe("昨日から保存を押すと E305 が出ます。");
     // 閉じても、貼った文章は書きかけとして残る（ブラウザには残さない）
     await box().getByLabel("題名").fill("");
