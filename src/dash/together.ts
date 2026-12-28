@@ -4,7 +4,8 @@
 //   今の版を聞く。先に保存されていれば帯で知らせ、「取り込む」でその場で合わせられる（保存のときにも合わせる）。
 // - 保存が E301（ほかの人が先に変更）で断られたら、その版を読み、元・自分・相手の 3 つを合わせて（merge.ts）保存し直す。
 //   両方が同じところを変えていれば窓（MergeDialog.tsx）で選んでから。E302（削除済み）と、編集中に共有が外れて保存できなくなったときは、別のダッシュボードとして残せる。
-// - 同じ人が 2 つの画面で編集したときも同じ（「別の画面」と言う）。前の MIKAGE（editing がない）では、編集中の人が出ないだけ。
+// - 同じ人が 2 つの画面で編集したときも同じ（「別の画面」と言う）。先に保存したのが、答えの届かなかった自分の前の保存なら、そう言う
+//   （「別の画面」と言うと、ほかの人が直したように読める）。直していなければ、もう保存しない。前の MIKAGE（editing がない）では、編集中の人が出ないだけ。
 import { computed, effect, signal, untracked } from "@preact/signals-react";
 import { status } from "../core/esri";
 import { away, returned } from "../core/link";
@@ -13,7 +14,7 @@ import * as api from "./api";
 import { type Clash, type Merged, type Side, decide, mergeVersions } from "./merge";
 import type { DashItem, Layout } from "./model";
 import { newDraft, newerThan } from "./review";
-import { type Version, describeChanges, same } from "./revisions";
+import { type Version, NO_CHANGES, describeChanges, even, same } from "./revisions";
 import { isLinked } from "./shared";
 import { latest, readBook } from "./shared-book";
 import * as st from "./state";
@@ -25,10 +26,12 @@ const TRIES = 4;
 /** 保存した人の呼び方（分からなければ「ほかの人」、自分なら「別の画面」）。 */
 const isMe = (user: string): boolean => Boolean(user) && user.toUpperCase() === (st.listing.peek()?.user ?? "").toUpperCase();
 const callOf = (user: string | undefined): string => (!user ? "ほかの人" : isMe(user) ? "別の画面" : user);
+/** 答えの届かなかった自分の保存の呼び方。 */
+const OWN = "自分の前の保存";
 /** 「suzuki の」「ほかの人の」。 */
 export const whose = (who: string): string => `${who}${/[!-~]$/.test(who) ? " " : ""}の`;
 /** 「suzuki が」「ほかの人が」「別の画面で」。 */
-export const byWhom = (who: string): string => whose(who).slice(0, -1) + (who === "別の画面" ? "で" : "が");
+export const byWhom = (who: string): string => whose(who).slice(0, -1) + (who === "別の画面" || who === OWN ? "で" : "が");
 
 /** 日本語の文の中で名前の前に置く空き（「編集中に suzuki が」「編集中にほかの人が」）。 */
 export const lead = (who: string): string => (/^[!-~]/.test(who) ? " " : "");
@@ -83,12 +86,17 @@ export const others = computed(() => {
   return people.length ? { list, name: `${people[0].user}${people.length > 1 ? ` ほか ${people.length - 1} 人` : ""}`, rest: " も編集中" } : { list, name: "自分の別の画面", rest: "でも編集中" };
 });
 
+/** この編集で送った、できたか分からない保存（新しい順）。 */
+const unsureOf = (base: DashItem, all: st.Unsure[]): st.Unsure[] => all.filter((u) => u.id === base.id && u.from === base.revision).reverse();
+
 /** 編集中に、ほかの人が先に保存した版（帯で知らせる）・削除した。 */
 export const ahead = computed(() => {
   const t = told.value;
   if (!t || t.id !== at.value) return null;
   const it = st.item.value;
   if (it && newerThan(it, t) === "gone") return { gone: true as const };
+  // 答えの届かなかった自分の保存（違っても、保存のときに合わせる）
+  if (it && isMe(t.updatedBy ?? "") && unsureOf(it, st.unsures.value).some((u) => u.revision === t.revision)) return null;
   return t.revision !== undefined && t.revision > (st.item.value?.revision ?? 0) ? { gone: false as const, who: callOf(t.updatedBy), revision: t.revision, at: t.updated ?? null } : null;
 });
 
@@ -99,12 +107,14 @@ export interface Joining {
   /** 合わせて保存する・保存せずに編集中のものへ取り込む。 */
   how: "save" | "take";
   theirs: DashItem;
-  /** 先に保存した人。 */
+  /** 先に保存した人と、その版。 */
   who: string;
+  version: number;
   merged: Merged;
   /** 選んだもの（ないものは、まだ選んでいない = 自分のもの）。 */
   picks: Record<string, Side>;
-  /** 合わせたときの自分の構成（保存を待つ間に変わったかを見る）。 */
+  /** 合わせたときの自分の版と構成（構成は、保存を待つ間に変わったかを見る）。 */
+  mine: Version;
   sent: Layout;
   /** 窓の中の知らせ（保存する間にさらに新しい版ができた・保存できなかった）。 */
   note: string;
@@ -148,16 +158,37 @@ const numberOf = (it: DashItem): number => it.revision || it.published || 0;
 /** 共通の指標の控えは、3 つとも今の定義で比べる（定義が変わった分は、だれの変更でもない）。 */
 const today = (v: Version): Version => ({ ...v, layout: latest(v.layout) });
 
+/** 答えの届かなかった自分の保存が、MIKAGE に残っていたか（残っていれば、その保存）。 */
+async function arrived(theirs: DashItem, base: DashItem): Promise<st.Unsure | null> {
+  const body = (v: Pick<Version, "title" | "description" | "layout">) => [v.title, v.description || "", even(latest(v.layout))];
+  for (const u of unsureOf(base, st.unsures.peek())) {
+    if (u.revision > theirs.revision) continue;
+    // そのあとにほかの人も保存していれば、変更履歴のその版と比べる
+    const then = u.revision === theirs.revision ? { ...st.versionOf(theirs), user: theirs.updatedBy ?? "" } : await api.revision(theirs.id, u.revision).catch(() => null);
+    if (then && (!then.user || isMe(then.user)) && same(body(then), body(u.sent))) return u;
+  }
+  return null;
+}
+/** 先に保存した人の呼び方と、その版（own: 残っていた自分の保存）。 */
+async function firstBy(theirs: DashItem, base: DashItem, own: st.Unsure | null): Promise<{ who: string; version: number }> {
+  if (own?.revision === theirs.revision) return own.others ? { who: own.others.who, version: own.others.revision } : { who: OWN, version: own.revision };
+  const who = await savers(theirs, own?.revision ?? base.revision);
+  return { who: [...new Set([...who.split("・"), ...(own?.others?.who.split("・") ?? [])])].join("・"), version: numberOf(theirs) };
+}
+
 /** ほかの人の版を読んで合わせる。prev は合わせ直す前のもの（同じところの選び方は残す）。 */
 async function meet(how: Joining["how"], base: DashItem, prev: Joining | null): Promise<Joining | null> {
   const theirs = await newest(base);
-  const who = await savers(theirs, base.revision);
+  const own = await arrived(theirs, base);
+  const { who, version } = await firstBy(theirs, base, own);
   if (theirs.layout && isLinked(theirs.layout)) await readBook();
   if (!going(base)) return null;
   if (theirs.layout) theirs.layout = latest(theirs.layout);
-  const merged = mergeVersions(today(st.versionOf(base)), today(st.versionNow()), st.versionOf(theirs));
+  const mine = st.versionNow();
+  // 自分の前の保存が残っていれば、それを送ったときの自分の版から比べる（前に送った変更を、相手の変更と数えないように）
+  const merged = mergeVersions(today(own?.mine ?? st.versionOf(base)), today(mine), st.versionOf(theirs));
   const picks = Object.fromEntries(merged.clashes.flatMap((c) => (prev?.merged.clashes.some((x) => sameClash(x, c)) ? [[c.key, prev.picks[c.key]]] : [])));
-  return { how, theirs, who, merged, picks, sent: st.layout.peek(), note: prev ? `保存の前に、${byWhom(who)}版 ${numberOf(theirs)} を保存。選ぶところを確認して、もう一度保存` : "" };
+  return { how, theirs, who, version, merged, picks, mine, sent: st.layout.peek(), note: prev ? `保存の前に、${byWhom(who)}版 ${version} を保存。選ぶところを確認して、もう一度保存` : "" };
 }
 
 /** 選ぶところがなければ合わせて保存する（取り込む）。あれば窓を開く。chosen は窓で選んだもの。 */
@@ -196,16 +227,29 @@ function tookLines({ merged: m, picks, who }: Joining, notes: string[]): string[
 function took(j: Joining): boolean {
   const { version, notes } = decide(j.merged, j.picks);
   st.rebase(j.theirs, version, false);
-  taken.value = { id: j.theirs.id, who: j.who, revision: numberOf(j.theirs), lines: tookLines(j, notes) };
-  status(`${byWhom(j.who)}保存した版 ${numberOf(j.theirs)} の変更を取り込み（まだ保存していない）`);
+  taken.value = { id: j.theirs.id, who: j.who, revision: j.version, lines: tookLines(j, notes) };
+  status(`${byWhom(j.who)}保存した版 ${j.version} の変更を取り込み（まだ保存していない）`);
   return true;
 }
 
-/** ほかの人の版の上に、合わせたものを保存する。 */
+/** ほかの人の版の上に、合わせたものを保存する（自分の前の保存から何も直していなければ、もう保存済み）。 */
 async function write(j: Joining, base: DashItem): Promise<boolean> {
   const { version, notes } = decide(j.merged, j.picks);
-  const { item: saved, note } = await st.saveMerged(j.theirs, version, [`${whose(j.who)}版 ${numberOf(j.theirs)} と合わせて保存`, ...describeChanges(st.versionOf(j.theirs), version)]);
-  const text = `「${saved.title}」を保存（${byWhom(j.who)}保存した版 ${numberOf(j.theirs)} の変更も入れて）`;
+  const own = j.who === OWN;
+  const changes = describeChanges(st.versionOf(j.theirs), version);
+  const kept = j.theirs.revision > j.version || own;
+  const take = (id: string) => { taken.value = own ? null : { id, who: j.who, revision: j.version, lines: tookLines(j, notes) }; };
+  if (kept && changes[0] === NO_CHANGES) {
+    st.rebase(j.theirs, st.versionOf(j.theirs), true);
+    take(j.theirs.id);
+    status(`「${j.theirs.title}」は保存済み（${OWN}が、答えだけ届かずに版 ${j.theirs.revision} として残っていた${own ? "" : `。${byWhom(j.who)}保存した版 ${j.version} の変更も入れて`}）`);
+    return true;
+  }
+  const { item: saved, note } = await st.saveMerged(j.theirs, version, [...(own ? [] : [`${whose(j.who)}版 ${j.version} と合わせて保存`]), ...changes]).catch((e: unknown) => {
+    st.keepUnsure(e, { id: base.id, from: base.revision, revision: j.theirs.revision + 1, sent: version, mine: j.mine, ...(own ? {} : { others: { who: j.who, revision: j.version } }) });
+    throw e;
+  });
+  const text = `「${saved.title}」を保存（${own ? `${OWN}も、答えだけ届かずに版 ${j.version} として残っていた` : `${byWhom(j.who)}保存した版 ${j.version} の変更も入れて`}）`;
   if (!going(base)) {
     status(note ? `${text}。${note}` : text, note ? "warn" : undefined);
     return true;
@@ -213,7 +257,7 @@ async function write(j: Joining, base: DashItem): Promise<boolean> {
   // 待つ間に SQL の画面などから足したものは、編集中のまま残す
   const more = st.layout.peek() !== j.sent && !same(st.layout.peek(), latest(j.sent));
   st.rebase(saved, more ? decide(mergeVersions(version, st.versionNow(), st.versionOf(saved))).version : st.versionOf(saved), !more);
-  taken.value = { id: saved.id, who: j.who, revision: numberOf(j.theirs), lines: tookLines(j, notes) };
+  take(saved.id);
   const rest = [note, more ? "保存中に加えた変更は未保存" : ""].filter(Boolean).join("。");
   status(rest ? `${text}。${rest}` : text, rest ? "warn" : undefined);
   return true;

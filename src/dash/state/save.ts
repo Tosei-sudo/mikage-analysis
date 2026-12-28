@@ -1,5 +1,5 @@
 // 保存・複製・前の版・共有・削除。
-import { batch } from "@preact/signals-react";
+import { batch, signal } from "@preact/signals-react";
 import { status } from "../../core/esri";
 import * as api from "../api";
 import { type DashItem, layoutValue, paramsOf } from "../model";
@@ -46,6 +46,26 @@ async function turned(e: unknown, it: DashItem): Promise<boolean> {
 let onRefused: ((why: Refused) => Promise<boolean>) | null = null;
 export const whenRefused = (f: typeof onRefused): void => { onRefused = f; };
 
+/**
+ * 答えが届かず、できたか分からない保存。MIKAGE には残っているかもしれないので、次の保存で断られたとき（先に変更あり）に、
+ * 先に保存したのが自分のこの保存かを together.ts が見分ける。
+ */
+export interface Unsure {
+  id: string;
+  /** 編集を始めた版と、できていればその保存の版。 */
+  from: number;
+  revision: number;
+  sent: Version;
+  /** 送ったときの、編集中の自分の版（合わせて保存のときは、ほかの人の変更を入れる前のもの）と、いっしょに保存したほかの人の版。 */
+  mine: Version;
+  others?: { who: string; revision: number };
+}
+export const unsures = signal<Unsure[]>([]);
+/** できたか分からない保存を控える（断られたものは、残っていないので控えない。元の版の違うものは、もう使わない）。 */
+export function keepUnsure(e: unknown, u: Unsure): void {
+  if (!refusedBy(e)) unsures.value = [...unsures.peek().filter((x) => x.id === u.id && x.from === u.from), u];
+}
+
 /** 保存。 */
 export async function saveNow(): Promise<boolean> {
   const got = await alone("save", () => saveItem());
@@ -57,8 +77,8 @@ async function saveItem(again = true): Promise<boolean | Refused> {
   if (!it) return false;
   if (practice.peek()) return savePractice();
   const sent = layout.peek();
+  const next = versionNow();
   try {
-    const next = versionNow();
     const { item: saved, note } = await api.save({
       ...(it.id ? { id: it.id, revision: it.revision } : { newId: nextId }), ...next,
       changes: changesText(describeChanges(stored && versionOf(stored), next)),
@@ -92,6 +112,7 @@ async function saveItem(again = true): Promise<boolean | Refused> {
     if (again && await turned(e, it)) return saveItem(false);
     const why = it.id && stored && item.peek() === it ? refusedBy(e) ?? await shutBy(e, it.id) : undefined;
     if (why && onRefused && item.peek() === it) return why;
+    if (it.id) keepUnsure(e, { id: it.id, from: it.revision, revision: it.revision + 1, sent: next, mine: next });
     status(`保存に失敗: ${(e as Error).message}`, "bad", true);
     return false;
   }
