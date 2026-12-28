@@ -715,13 +715,15 @@ describe("雲量マップ", () => {
     expect(await bar().getAttribute("data-playing")).toBe("0");
     await box().locator(".cloudNow").click();
     await expect.poll(async () => Math.abs((await atOf()) - Date.now())).toBeLessThan(60_000);
-    // 一度読んだ時刻は読み直さない
+    // 一度読んだ時刻は読み直さない（テストの間に正時をまたぐと、まだ読んでいない次の時刻は読む）
     const read = noaa.asked.length;
+    const had = new Set(noaa.asked.map((x) => `${x.run}+${x.hour}`));
+    const runs = () => noaa.asked.slice(read).filter((x) => x.hour === 384).length;
     await drawn();
     await box().locator(".cloudLoad").click();
-    await expect.poll(() => noaa.asked.length).toBe(read + 2);
+    await expect.poll(runs).toBe(2);
     await drawn();
-    expect(noaa.asked.slice(read).every((x) => x.hour === 384)).toBe(true);
+    expect(noaa.asked.slice(read).filter((x) => x.hour !== 384 && had.has(`${x.run}+${x.hour}`))).toEqual([]);
   });
 
   it("3D マップにも、地面に貼って重ねる（吹き出しは元の升の値）", async () => {
