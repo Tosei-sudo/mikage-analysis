@@ -238,6 +238,15 @@ describe("入力の部品（3 段目）", () => {
     const item = box.locator("li[data-outage]", { hasText: "e2e の障害" });
     await item.waitFor({ timeout: 30_000 });
     expect(await item.locator(".outageStatus").textContent()).toBe("発生中");
+    // 開いている間にほかの人が別の項目を直しても、保存で前の値に戻さない
+    await item.getByRole("checkbox").click();
+    await box.getByRole("button", { name: "編集" }).click();
+    await box.locator("input[aria-label=メモ]").fill("書き足した");
+    const [now] = await rows("Satellites/FeatureServer/3", "OUTAGE_REASON='e2e の障害'");
+    await edit("Satellites/FeatureServer/3", "updateFeatures", { features: JSON.stringify([{ attributes: { OBJECTID: now.OBJECTID, LIMIT_OFF_NADIR: 30, START_TIME: Number(now.START_TIME) - 300_000 } }]) });
+    await box.locator(".saveOutage").click();
+    await expect.poll(async () => (await rows("Satellites/FeatureServer/3", "OUTAGE_REASON='e2e の障害'")).map((x) => [x.LIMIT_OFF_NADIR, x.START_TIME, x.NOTE]), { timeout: 30_000 })
+      .toEqual([[30, Number(now.START_TIME) - 300_000, "書き足した"]]);
     await item.getByRole("checkbox").click();
     await box.locator(".recoverOutage").click();
     await expect.poll(async () => (await rows("Satellites/FeatureServer/3", "OUTAGE_REASON='e2e の障害'")).map((x) => Boolean(x.RECOVERED_AT)), { timeout: 30_000 })

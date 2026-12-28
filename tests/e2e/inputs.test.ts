@@ -140,6 +140,15 @@ describe("入力の部品", () => {
     await box.getByText("評価のない行は保存しない").waitFor({ timeout: 10_000 });
     expect(await box.locator(".saveReview").isDisabled()).toBe(true);
     await other.locator("input").fill("");
+    // ほかの人が画像全体の評価を直した間に、別の行だけを評価して保存: 直していない行は前の値に戻さない
+    const [now] = await rows("Work/FeatureServer/2", `IMAGE_ID='${id}'`);
+    await fetch(`${REST}/Work/FeatureServer/2/updateFeatures`, { method: "POST", body: new URLSearchParams({ f: "json", features: JSON.stringify([{ attributes: { OBJECTID: now.OBJECTID, NOTE: "ほかの人のメモ" } }]) }) });
+    await other.locator(".rating", { hasText: /^可$/ }).click();
+    await box.locator(".saveReview").click();
+    await expect.poll(async () => (await rows("Work/FeatureServer/2", `IMAGE_ID='${id}'`)).map((x) => [x.RATING, x.NOTE ?? ""]).sort(), { timeout: 30_000 })
+      .toEqual([["一部", "ほかの人のメモ"], ["可", ""]].sort());
+    await expect.poll(() => whole.locator("input[aria-label=画像全体のメモ]").inputValue()).toBe("ほかの人のメモ");
+    await other.locator(".rating", { hasText: /^可$/ }).click();
     // 評価を外して保存: その行は消える
     await whole.locator(".rating", { hasText: /^一部$/ }).click();
     await box.locator(".saveReview").click();

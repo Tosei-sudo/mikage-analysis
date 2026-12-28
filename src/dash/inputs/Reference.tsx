@@ -17,6 +17,7 @@ import { written } from "../input-api";
 import { type InputProps, useAct, when } from "./common";
 import { ITEM_WORDS } from "./items";
 import { ShapeField, useEditForm, useLinkItems } from "./Linked";
+import { changesOf } from "./forms";
 
 export interface Info {
   id: string;
@@ -77,6 +78,11 @@ function msOf(text: string, what: string): number | null {
   return v;
 }
 
+const valuesOf = (f: Form) => ({
+  title: f.title, time: msOf(f.time, "出来事"), published: msOf(f.published, "発表"), source: f.source, sourceRef: f.sourceRef,
+  reliability: f.reliability, kind: f.kind, summary: f.summary, note: f.note,
+});
+
 export function ReferenceInput({ p, part, state, wall, targets, call }: InputProps) {
   const reliabilities = (Array.isArray(state.reliabilities) ? state.reliabilities : []) as string[];
   // 機密区分: 表の区分から上だけ、表の区分の情報の種類は外せない（区分の設定・列がなければ欄は出ない）
@@ -92,7 +98,7 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
   const [list, setList] = useState<Info[] | null>(null);
   const [links, setLinks] = useState<Of["links"]>([]);
   const [more, setMore] = useState(false);
-  const { f, set, open, send, leave } = useEditForm<Form>(owner, "参考情報", blank);
+  const { f, opened, set, open, send, leave } = useEditForm<Form>(owner, "参考情報", blank);
   const [link, setLink] = useState(true);
   const act = useAct();
   const seen = written.value.at;
@@ -125,10 +131,12 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
     const t = msOf(f.time, "出来事");
     if (!f.title.trim()) throw new Error("題名を入力");
     if (t === null) throw new Error("出来事の日時を入力");
-    const place = dr.drawnOf(owner) ?? f.place;
+    const values = { ...valuesOf(f), ...(levels.length ? { level: f.level || levels[0], categories: f.categories } : {}) };
+    const point = (dr.drawnOf(owner) ?? f.place)?.point ?? null;
+    const moved = !f.id || JSON.stringify(point) !== JSON.stringify(opened.place?.point ?? null);
     const info = {
-      ...(f.id ? { id: f.id } : {}), title: f.title, time: t, published: msOf(f.published, "発表"), source: f.source, sourceRef: f.sourceRef,
-      reliability: f.reliability, kind: f.kind, summary: f.summary, note: f.note, ...(levels.length ? { level: f.level || levels[0], categories: f.categories } : {}), lon: place?.point?.[0] ?? null, lat: place?.point?.[1] ?? null,
+      ...(f.id ? { id: f.id, ...changesOf(values, { ...valuesOf(opened), ...(levels.length ? { level: opened.level, categories: opened.categories } : {}) }) } : values),
+      ...(moved ? { lon: point?.[0] ?? null, lat: point?.[1] ?? null } : {}),
     };
     const saved = send();
     const v = await call<{ info: Info; new: boolean; added: number; there: number }>("save", { info, links: link && items.length ? items : [] });

@@ -14,7 +14,7 @@ import { timeText } from "../../core/zone";
 import * as masters from "../masters";
 import { written } from "../input-api";
 import { type InputProps, useAct, when } from "./common";
-import { LIMITS, type OutageValue, blankOutage, limitOf, timeOf } from "./forms";
+import { LIMITS, type OutageValue, blankOutage, changesOf, limitOf, timeOf } from "./forms";
 
 interface Listed {
   outages: OutageValue[];
@@ -31,13 +31,16 @@ function OutageForm({ value, state, onSave, onCancel, busy }: {
   const systems = (state.systems as string[] | undefined) ?? [];
   const directions = (state.directions as [string, string][] | undefined) ?? [];
   const [v, setV] = useState(value);
-  const [times, setTimes] = useState({ start: value.start ? timeText(value.start) : "", expected: value.expected ? timeText(value.expected) : "", recovered: value.recovered ? timeText(value.recovered) : "" });
+  const [opened] = useState({ start: value.start ? timeText(value.start) : "", expected: value.expected ? timeText(value.expected) : "", recovered: value.recovered ? timeText(value.recovered) : "" });
+  const [times, setTimes] = useState(opened);
   // 上限は打った文字のまま持ち、保存のときに読む（打つたびに数にすると「22.」の点が消える）
   const [limits, setLimits] = useState<Record<string, string>>(() => Object.fromEntries(LIMITS.map(([role]) => [role, value[role] == null ? "" : String(value[role])])));
   const set = (patch: Partial<OutageValue>) => setV({ ...v, ...patch });
   const sensors = Object.keys(sats[v.satellite] ?? {}).filter(Boolean);
   const modes = (sats[v.satellite] ?? {})[v.sensor] ?? [];
-  const parsed = { start: timeOf(times.start), expected: timeOf(times.expected), recovered: timeOf(times.recovered) };
+  // 欄は分まで。直していない日時は表の値のまま（秒を落とさない）
+  const read = (k: "start" | "expected" | "recovered") => (times[k] === opened[k] ? value[k] : timeOf(times[k]));
+  const parsed = { start: read("start"), expected: read("expected"), recovered: read("recovered") };
   const bad = parsed.start == null ? "発生日時を入力（YYYY-MM-DD HH:MM）" : parsed.expected === undefined || parsed.recovered === undefined ? "日時が読めない（YYYY-MM-DD HH:MM）"
     : !v.forSystem && !v.satellite ? "衛星を選ぶ" : v.forSystem && !v.system ? "システムを選ぶ" : "";
   const shown = LIMITS.filter(([, , , , sys]) => !sys || v.forSystem);
@@ -157,7 +160,7 @@ export function OutageInput({ state, wall, call }: InputProps) {
   };
   const picked = list.filter((o) => o.id && chosen.has(o.id));
   const save = (o: OutageValue) => void act.run(async () => {
-    done(await call<{ said: string }>("save", { outage: o }));
+    done(await call<{ said: string }>("save", { outage: editing?.id ? { id: editing.id, ...changesOf(o, editing) } : o }));
     setEditing(null);
   });
   const recover = () => void act.run(async () => done(await call<{ said: string }>("recover", { ids: picked.map((o) => o.id) })));

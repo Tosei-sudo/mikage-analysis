@@ -6,6 +6,7 @@
 // 部品を足すとき（1 部品 1 行ずつ）:
 //   ページ: このファイルの INPUT_PARTS に 1 行、InputPanels.tsx の BODIES に 1 行（later で、使うときに読む）、本体は inputs/<名前>.tsx
 //   MIKAGE: core/dash_inputs/<名前>.py と、core/dash_inputs/__init__.py の PARTS に 1 行
+//   直す部品: 開いたときと違う項目だけを送る（forms.ts の changesOf。開いている間にほかの人が直した項目を、前の値に戻さない）
 // DOM なし（単体テストが読む）。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { msOfText } from "../core/zone";
