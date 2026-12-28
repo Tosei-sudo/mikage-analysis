@@ -42,6 +42,23 @@ describe("スプリントとリリース", () => {
     expect(await nos(lane("計画なし"))).not.toContain(109);
   });
 
+  it("行に入った直後に離しても受ける（dragenter で断ると、ブラウザは drop を出さない）", async () => {
+    // Playwright のドラッグは dragenter の答えを見ないので、行に直接送る
+    const taken = await lane("1 月前半").locator("li[data-ticket]").first().evaluate((li) => {
+      const send = (type: string) => {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.setData("application/x-mikage-ticket", "TK-00000109");
+        const e = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer });
+        li.dispatchEvent(e);
+        return e.defaultPrevented;
+      };
+      const ok = send("dragenter");
+      send("dragleave");
+      return ok;
+    });
+    expect(taken).toBe(true);
+  });
+
   it("並べ替え: 前のチケットとの間の順番になる", async () => {
     const before = await nos(lane("1 月前半"));
     await lane("1 月前半").getByRole("button", { name: "TKT-000128の操作" }).click();

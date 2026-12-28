@@ -302,6 +302,8 @@ export function setChoice(id: ChoiceId, value: string): void {
   G[id].value = value;
   saveOpts();
 }
+// 部品に入った直後（dragover の前）に離しても drop が来るように、dragenter も受ける
+document.addEventListener("dragenter", (e) => { e.preventDefault(); });
 document.addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("dragging"); });
 document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("dragging"); });
 document.addEventListener("drop", async (e) => {
