@@ -2,6 +2,7 @@
 // 条件・判読済み・サムネイル・開く処理は MIKAGE（mikage/feed/…）。
 import { batch, computed, signal } from "@preact/signals-react";
 import { status } from "../core/esri";
+import { afterWrite } from "../dash/input-api";
 import * as api from "./api";
 import * as fm from "./feed-map";
 import { searchFeed } from "./search";
@@ -377,6 +378,7 @@ export async function setDone(keys: string[], done: boolean): Promise<boolean> {
       if (history.value) history.value = null;
     });
     updateTitle();
+    afterWrite(r.wrote ?? []);
     if (keys.length > 1) status(`${keys.length} 件を判読済みに`);
     return true;
   } catch (e) {

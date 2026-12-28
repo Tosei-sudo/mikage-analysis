@@ -23,6 +23,7 @@ import { RECENT_DAYS, SAT_STATES, STATE_COLORS, type SatState, type Shots, shots
 import { CARD_STEP, cardColumns, cardRows, type CardRow } from "./image-cards";
 import { catalogOfData, catalogTables } from "./mikage-views";
 import * as api from "../feed/api";
+import { afterWrite, written } from "./input-api";
 import type { FeedState, Review } from "../feed/model";
 import { defaultConditions, doneText } from "../feed/model";
 import { ReviewBadge } from "../feed/FeedView";
@@ -253,6 +254,8 @@ interface Mark {
 /** MIKAGE に渡した画像の判読済み・評価・観測記録の数（カードの鍵ごと）。 */
 const marks = signal<Map<string, Mark>>(new Map());
 const asking = new Set<string>();
+/** 聞いている間に MIKAGE が書いたもの（答えは書く前のことがある）: 答えが届いたら、もう一度聞く。 */
+const askAgain = new Map<string, CardRow>();
 const marking = signal<Set<string>>(new Set());
 const markNotes = signal<string[]>([]);
 /** 表示の上限が変わったら、数を聞き直す（表ごと上限を超えるものは出さない）。 */
@@ -262,15 +265,17 @@ effect(() => {
   if (cap === markedCap) return;
   markedCap = cap;
   asking.clear();
+  askAgain.clear();
   marks.value = new Map();
   markNotes.value = [];
 });
 
 /**
  * まだ渡していない画像を MIKAGE に渡し（サムネイル・開くの前に要る）、判読済み・評価・観測記録の数を聞く。
- * again: 渡した画像も聞き直す（MIKAGE の画面で判読済みにした・観測記録が増えた。聞けるまでは前の表示のまま）。
+ * again: 渡した画像も聞き直す（MIKAGE の画面やほかの部品で判読済みにした・観測記録が増えた。聞けるまでは前の表示のまま）。
  */
 async function markCards(cards: CardRow[], again = false): Promise<void> {
+  if (again) for (const c of cards) if (asking.has(c.key)) askAgain.set(c.key, c);
   const fresh = cards.filter((c) => (again || !marks.peek().has(c.key)) && !asking.has(c.key));
   if (!fresh.length) return;
   for (const c of fresh) asking.add(c.key);
@@ -295,7 +300,12 @@ async function markCards(cards: CardRow[], again = false): Promise<void> {
   } catch (e) {
     status((e as Error).message, "bad");
   } finally {
-    if (cap === markedCap) for (const c of fresh) asking.delete(c.key);
+    if (cap === markedCap) {
+      for (const c of fresh) asking.delete(c.key);
+      const more = fresh.flatMap((c) => askAgain.get(c.key) ?? []);
+      for (const c of more) askAgain.delete(c.key);
+      void markCards(more, true);
+    }
   }
 }
 
@@ -307,6 +317,7 @@ async function setDone(c: CardRow, done: boolean): Promise<void> {
     const had = next.get(c.key);
     if (had && c.key in r.done) next.set(c.key, { ...had, done: r.done[c.key] });
     marks.value = next;
+    afterWrite(r.wrote ?? []);
   } catch (e) {
     status(`${c.id}: ${(e as Error).message}`, "bad");
   } finally {
@@ -399,6 +410,15 @@ export function ImageCardsBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelR
     void markCards(shown, again);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig, read]);
+  // 入力の部品・新着画像が書いた（観測記録・画像の評価・判読済み）: 出ているカードの印だけ聞き直す
+  const wroteAt = written.value.at;
+  const sawWrite = useRef(wroteAt);
+  useEffect(() => {
+    if (!mikage.on || sawWrite.current === wroteAt) return;
+    sawWrite.current = wroteAt;
+    void markCards(shown, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wroteAt]);
   if (!mikage.on) return <Note className="m-auto text-center">画像のカードは MIKAGE から開いたときだけ（サムネイル・判読済み・開くは MIKAGE が担当）</Note>;
   if (!cat) return <Notice tone="warn" className="m-1">設定ファイルに画像カタログ（imageCatalogs）なし</Notice>;
   const info = feedInfo.value;

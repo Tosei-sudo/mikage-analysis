@@ -192,6 +192,41 @@ describe("入力の部品", () => {
     }
   });
 
+  it("部品で書いた判読済み・評価は同じ画面の画像のカードにもすぐ出て、カードで書いた判読済みは部品にも出る（データは読み直さない）", async () => {
+    const row = (await panelOf("work")).locator(".workRow").first();
+    await row.locator(".markDone, .doneMark").first().waitFor({ timeout: 60_000 });
+    const id = (await row.getAttribute("data-image"))!;
+    const card = page.locator(`section[data-kind=imageCards] article[data-key="id:${id}" i]`);
+    await card.locator(".markDone, .undo").first().waitFor({ timeout: 60_000 });
+    // （前のテストの取消が画面に出る前に見ないように、表で確かめる）
+    const was = (await rows("Work/FeatureServer/3", `IMAGE_ID='${id}'`)).length > 0;
+    await row.locator(was ? ".doneMark" : ".markDone").waitFor({ timeout: 30_000 });
+    if (was) await row.getByRole("button", { name: "取消" }).click();
+    await card.locator(".markDone").waitFor({ timeout: 30_000 });
+    // 部品 → カード
+    await row.locator(".markDone").click();
+    await card.locator(".doneBadge").waitFor({ timeout: 30_000 });
+    // カード → 部品
+    await card.locator(".undo").click();
+    await row.locator(".markDone").waitFor({ timeout: 30_000 });
+    await card.locator(".markDone").click();
+    await row.locator(".doneMark").waitFor({ timeout: 30_000 });
+    // 画像の評価
+    const box = await panelOf("review");
+    const whole = box.locator(".reviewRow[data-key='']");
+    await whole.locator(".rating", { hasText: /^一部$/ }).click();
+    await box.locator(".saveReview").click();
+    await card.getByText("一部").first().waitFor({ timeout: 30_000 });
+    await whole.locator(".rating", { hasText: /^一部$/ }).click();
+    await box.locator(".saveReview").click();
+    await expect.poll(async () => (await rows("Work/FeatureServer/2", `IMAGE_ID='${id}'`)).length, { timeout: 30_000 }).toBe(0);
+    await expect.poll(() => card.getByText("一部").count(), { timeout: 30_000 }).toBe(0);
+    if (!was) {
+      await row.getByRole("button", { name: "取消" }).click();
+      await expect.poll(async () => (await rows("Work/FeatureServer/3", `IMAGE_ID='${id}'`)).length, { timeout: 30_000 }).toBe(0);
+    }
+  });
+
   it("観測記録の確認: 確認待ちの一覧から、確認する → 記録に一言 → 確認済み", async () => {
     const label = seedReview();
     await addInput("check");
