@@ -1,7 +1,7 @@
 // 入力「衛星の障害情報」: 衛星・システムの障害の一覧（復旧していないもの。復旧済みも出せる）と、新規・編集・復旧・削除（MIKAGE の
 // 「衛星・システムの障害情報…」と同じ。影響は選ぶ: 撮像停止・使用不可の方向・上限・夜間）。保存すると MIKAGE の撮像計画・撮像予定にすぐ効く。
 // 一覧は撮像依頼か撮像計画の担当、登録・復旧・削除は撮像計画の担当。書くのは MIKAGE（mikage/input/outage/list・save・recover・delete）。
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PlusIcon, RefreshCwIcon } from "lucide-react";
 import { Bar, Check, FieldRow, Note, Notice } from "@/components/app";
 import { Badge } from "@/components/ui/badge";
@@ -137,6 +137,8 @@ export function OutageInput({ state, wall, call }: InputProps) {
   const [count, setCount] = useState(Number(state.count ?? 0));
   const [recovered, setRecovered] = useState(false);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const latest = useRef(chosen);
+  latest.current = chosen;
   const [editing, setEditing] = useState<OutageValue | null>(null);
   const [sure, setSure] = useState(false);
   const [said, setSaid] = useState("");
@@ -146,9 +148,10 @@ export function OutageInput({ state, wall, call }: InputProps) {
     const v = await call<Listed>("list", { recovered });
     setList(v.outages);
     setCount(v.count);
-    const left = [...chosen].filter((id) => v.outages.some((o) => o.id === id));
-    setChosen(new Set(left));
-    if (left.length !== chosen.size) setSure(false);
+    // 読む間に付けた・外したチェックを、頼んだときのものに戻さない（違う障害を復旧・削除してしまう）
+    const there = (id: string) => v.outages.some((o) => o.id === id);
+    if ([...latest.current].some((id) => !there(id))) setSure(false);
+    setChosen((now) => new Set([...now].filter(there)));
   });
   useEffect(() => { void read(); }, [recovered, seen]); // eslint-disable-line react-hooks/exhaustive-deps
   const done = (v: { said: string }) => {
