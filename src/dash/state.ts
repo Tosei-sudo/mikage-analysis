@@ -4,7 +4,7 @@ export {
   values, results, openError, opening, problems, editorPanel, settingsOpen, shareOpen, lookOpen, lookTab, lookPanel, adding, sqlEdit, lastRun, asked,
   dataResults, selections, aoi, dataOpen, maximized, activeTab, splashOpen, dataView, period, records, sessionMarks, undoState,
   writing, locked, alone, templatesOpen, suggestOpen, bookmarksOpen, drills, backStack, readOnly, showOnly, canEdit, params, aoiNames,
-  wantsShapeFor, panelById, versionOf, storedNow, refusedBy,
+  wantsShapeFor, panelById, versionOf, storedNow, refusedBy, syncHash, isShown,
 } from "./state/core";
 export { beginMove, endMove } from "./state/history";
 export {

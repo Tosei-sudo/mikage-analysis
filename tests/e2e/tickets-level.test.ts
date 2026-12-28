@@ -123,6 +123,8 @@ it("プロジェクトの上限を決める", async () => {
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect.poll(() => fake.project(DEV)!.maxLevel).toBe("3");
   await page.locator(".projectCard", { hasText: "極秘まで" }).waitFor();
+  // 保存がすべて終わるまで（それまでは「保存していない変更あり」で、次のテストの移動を止める）
+  await page.locator("#status", { hasText: "を保存" }).waitFor();
 });
 
 it("設定を出しているときにチケットのリンクを開くと、一覧に替わって詳細が出る", async () => {

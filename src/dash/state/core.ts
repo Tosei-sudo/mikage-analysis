@@ -9,7 +9,7 @@ import * as api from "../api";
 import type { Box } from "../aoi";
 import type { Selection } from "../link";
 import { selectsAll } from "../../sql/text";
-import { type Bookmark, type DashItem, type Layout, type Panel, type PanelKind, hashOf, newLayout, paramsOf, MAPS, withLayers } from "../model";
+import { type Bookmark, type DashItem, type Layout, type Panel, type PanelKind, hashOf, newLayout, paramsOf, parseHash, MAPS, withLayers } from "../model";
 import type { Past, Version } from "../revisions";
 import { canSave } from "../sharing";
 import { homeId } from "../review";
@@ -192,6 +192,14 @@ export function syncHash(): void {
   if (currentView.peek() !== "dashboard") return;
   if (want && now !== want) history.replaceState(null, "", want);
   if (!want && now.startsWith("#dashboard")) history.replaceState(null, "", "#dashboard");
+}
+
+/** アドレスの ID と値のとおりに、もう出しているか。 */
+export function isShown(id: string, given: Record<string, string>): boolean {
+  const it = item.peek();
+  const now = it?.id ? parseHash(hashOf(linkIdOf(it), values.peek())) : null;
+  const names = Object.keys({ ...now?.values, ...given });
+  return now?.id === id && names.every((k) => now.values[k] === given[k]);
 }
 
 /** アドレスで期間・条件の組を渡す名前（?期間=7d・?条件の組=名前）。 */

@@ -212,6 +212,8 @@ export function open(): Promise<void> {
         if (project.peek() && !h.projects.some((p) => p.id === project.peek())) project.value = "";
       });
       readAt = list.at;
+      // ここからは画面を使える: 通知を待つ間に開いたチケットは、アドレスに書いてよい
+      seenHash = location.hash;
       await readNotices();
       readHash();
     } catch (e) {
@@ -556,12 +558,18 @@ export function hashNow(): string {
   const at = s === "list" ? "" : `/${s}`;
   return project.peek() ? `#tickets/${project.peek()}${at}` : `#tickets${at}`;
 }
+/** 最後に読んだ・書いたアドレス。 */
+let seenHash = "";
 function writeHash(): void {
   if (currentView.peek() !== "tickets") return;
+  // アドレスが変わったばかりで、まだ readHash が読んでいない（前のチケットの答えが先に届いた）: 上書きすると、開くはずのものが開かない
+  if (location.hash.startsWith("#tickets/") && location.hash !== seenHash) return;
   const next = hashNow();
   if (location.hash !== next) history.replaceState(null, "", next);
+  seenHash = next;
 }
 export function readHash(): void {
+  seenHash = location.hash;
   const parts = location.hash.split("/").slice(1).map(decodeURIComponent);
   if (!location.hash.startsWith("#tickets") || !parts.length || !home.peek()) return;
   if (/^TKT-\d+$|^TK-\w+$/.test(parts[0])) {
@@ -570,6 +578,10 @@ export function readHash(): void {
   }
   const s = [...SCREENS.map(([k]) => k), "notices" as Screen].find((k) => k === parts.at(-1));
   const p = home.peek()!.projects.find((x) => x.id === parts[0])?.id;
-  if (s || p !== undefined) void show(s ?? "list", p ?? project.peek());
+  if (s === undefined && p === undefined) return;
+  // 詳細のないアドレスに変わった: 出ている詳細は閉じる（出したままだと、アドレスが詳細のものに戻る）。
+  // 読んでいる途中のチケットは、まだアドレスに入っていないだけなので閉じない
+  if (whole.peek()) closeTicket();
+  void show(s ?? "list", p ?? project.peek());
 }
-hooks.tickets = { home, rows, project, screen, filter, whole, opened, refresh, openTicket, saveTicket };
+hooks.tickets = { home, rows, project, screen, filter, whole, opened, refresh, openTicket, closeTicket, saveTicket };

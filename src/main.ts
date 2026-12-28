@@ -3,6 +3,7 @@ import "./styles.css";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { S } from "./core/data";
+import { status } from "./core/esri";
 import { openFromMikage, start } from "./ui/ui";
 import { resize } from "./graph/graph";
 import * as graph from "./graph/graph";
@@ -16,13 +17,13 @@ import * as an from "./ui/map/analysis";
 import * as notes from "./ui/sql/Side";
 import * as sparqlEngine from "./sparql/engine";
 import { VIEW_LABEL, currentView, views, type View } from "./ui/views";
-import { etlOn, etlShown, feedShown, logsOn, logsShown, ticketsOn, ticketsShown } from "./ui/graph/state";
+import { configReady, etlOn, etlShown, feedShown, logsOn, logsShown, ticketsOn, ticketsShown } from "./ui/graph/state";
 import * as etl from "./etl/state";
 import * as logs from "./logs/state";
 import { work } from "./work/store";
 import { layerKey } from "./core/direct";
 import { mikage, mikageSettings, servedByMikage } from "./core/mikage";
-import { watchLink } from "./core/link";
+import { away, watchLink } from "./core/link";
 import * as webLog from "./core/web-log";
 import { watchEditing } from "./dash/together";
 import { watchVersion } from "./dash/watch";
@@ -52,6 +53,9 @@ webLog.place.screen = () => {
 webLog.place.table = (url) => sql.tables.peek().find((t) => layerKey(t.url) === layerKey(url))?.name ?? "";
 webLog.watchErrors();
 
+/** 画面のアドレス（ネットワーク図は # なし）。 */
+const OWN_HASH: Record<View, string> = { graph: "", sql: "#sql", feed: "#feed", dashboard: "#dashboard", etl: "#etl", logs: "#logs", tickets: "#tickets" };
+const KNOWN_HASH = /^#(sql|feed|dashboard|etl|logs|tickets)/;
 /** 画面を切り替える（ネットワーク図・SQL・地図（1 つの画面）・新着画像・ダッシュボード・空間 ETL・ログ分析・チケット）。 */
 export function showView(view: View): void {
   if (view === "feed" && !servedByMikage()) return;
@@ -68,11 +72,9 @@ export function showView(view: View): void {
   if (view === "feed") feedShown.value = true;
   currentView.value = view;
   feed.active.value = view === "feed";
-  // アドレスの #: 新着画像は #feed、空間 ETL は #etl、ログ分析は #logs、ダッシュボードは #dashboard/<ID>、チケットは #tickets/…（続きは tickets/state.ts。ほかの画面では外す）
-  const own = view === "feed" ? "#feed" : view === "etl" ? "#etl" : view === "logs" ? "#logs" : view === "dashboard" ? (location.hash.startsWith("#tickets") ? "#dashboard" : null) : view === "tickets" ? (location.hash.startsWith("#tickets") ? null : "#tickets") : "";
-  if (own !== null && location.hash !== own && (own || location.hash === "#feed" || location.hash === "#etl" || location.hash === "#logs" || location.hash.startsWith("#dashboard") || location.hash.startsWith("#tickets"))) {
-    history.replaceState(null, "", own || location.pathname + location.search);
-  }
+  // アドレスを今の画面に: ダッシュボード（#dashboard/<ID>）とチケット（#tickets/…）の続きは、それぞれの state が書く
+  const own = OWN_HASH[view];
+  if (own ? !location.hash.startsWith(own) : KNOWN_HASH.test(location.hash)) history.replaceState(null, "", own || location.pathname + location.search);
 }
 views.show = showView;
 /** 出した画面の大きさを測り直す（隠れていた間は 0 なので）。 */
@@ -88,46 +90,63 @@ map.configChanged();
 createRoot(document.getElementById("app")!).render(createElement(App));
 start();
 (window as unknown as { __analysis: unknown }).__analysis = Object.assign(hooks, { S, sql, sqlHistory, map, mapCtl, an, notes, work, showView, sparqlEngine, mikage, graph, graphData, layout, feed, zone, dash, etl, logs, daily: () => import("./daily/material"), forceGl, followExtent, open3d });
-// 新着画像（MIKAGE の「画像 ▸ 新着画像（ブラウザ）」は #feed で開く）
-if (servedByMikage()) {
-  if (location.hash === "#feed") showView("feed");
-  window.addEventListener("hashchange", () => { if (location.hash === "#feed") showView("feed"); });
+// ---- アドレスの画面 ----------------------------------------------------------------------------------------
+// #sql・#feed・#etl・#logs・#dashboard/<ID>・#tickets/…（共有のリンク http://127.0.0.1:<ポート>/dashboard/<ID> は MIKAGE が
+// #dashboard/<ID> に送り直す）。アドレスはいつも今の画面のものなので、何度呼んでもよい。
+/** アドレスの画面（ネットワーク図・知らないものは null）。 */
+function viewOfHash(): View | null {
+  const h = location.hash;
+  if (h === "#sql") return "sql";
+  if (h === "#feed") return "feed";
+  if (h === "#etl") return "etl";
+  if (h === "#logs") return "logs";
+  if (h.startsWith("#dashboard")) return "dashboard";
+  return h.startsWith("#tickets") ? "tickets" : null;
 }
-// ダッシュボード（共有のリンク http://127.0.0.1:<ポート>/dashboard/<ID> は MIKAGE が #dashboard/<ID> に送り直す）。
-// 設定ファイルを読み終えてから開く（パネルの問いが表を使うため）。
-let dashWanted = parseHash(location.hash);
-function openDashFromHash(): void {
+/** アドレスの画面を出せない理由。 */
+const NOT_HERE: Partial<Record<View, string>> = {
+  feed: "MIKAGE から起動したときのみ",
+  etl: "MIKAGE の設定ファイルに spatialEtl なし",
+  logs: "ポータルの「開発者グループ」のみ",
+  tickets: "MIKAGE の設定ファイルに tickets なし",
+};
+/** アドレスの画面を出す（changed: アドレスが変わった。ほかのときは、もう開いているダッシュボードを替えない）。 */
+function showFromHash(changed = false): void {
+  const view = viewOfHash();
+  if (!view) return;
+  showView(view);
+  // 設定ファイルを読む前: 出せない画面とダッシュボードの中身は、読み終えたとき（mikage:config）にもう一度
+  if (!configReady.peek()) return;
+  if (currentView.peek() !== view) return status(`アドレスの画面「${VIEW_LABEL[view]}」は使用不可: ${NOT_HERE[view]}`, "warn");
+  if (view === "dashboard") void openDashOfHash(changed);
+}
+/** アドレスのダッシュボードを、その値で開く（もうそのとおりに出していれば、そのまま）。 */
+async function openDashOfHash(changed: boolean): Promise<void> {
   const want = parseHash(location.hash);
-  if (!want && location.hash !== "#dashboard") return;
-  showView("dashboard");
-  if (!want) return;
-  if (!S.cfg) {
-    dashWanted = want;
-    return;
-  }
-  if (dash.item.peek()?.id !== want.id) void dash.open(want.id, want.values);
+  if (!want || (!changed && dash.item.peek()) || dash.isShown(want.id, want.values)) return;
+  await dash.open(want.id, want.values);
+  // 書きかけがあって開くのをやめた: アドレスを出しているものに戻す
+  if (dash.item.peek()) dash.syncHash();
 }
-window.addEventListener("hashchange", openDashFromHash);
+showFromHash();
+window.addEventListener("hashchange", () => showFromHash(true));
+// MIKAGE の起動待ちが終わった: 待ちの間に開けなかったダッシュボードを開く
+away.subscribe((waiting) => { if (!waiting && currentView.peek() === "dashboard") showFromHash(); });
 window.addEventListener("mikage:config", () => {
-  // 設定ファイルが変わった: 一覧を読み直す（表の場所が変わりうる）
+  // 設定ファイルが変わった: ダッシュボードの一覧を読み直す（表の場所が変わりうる）
   dash.listing.value = null;
-  // （一覧を読み直す。開いたときに出すダッシュボードは、設定ファイルを読んでから開く）
-  if (currentView.peek() === "dashboard" && !dashWanted) dash.shown();
-  else if (currentView.peek() === "dashboard") void dash.loadList();
-  if (!dashWanted) return;
-  const want = dashWanted;
-  dashWanted = null;
-  showView("dashboard");
-  void dash.open(want.id, want.values);
+  showFromHash();
+  if (currentView.peek() === "dashboard" && !dash.opening.peek()) dash.shown();
 });
-if (dashWanted || location.hash === "#dashboard") showView("dashboard");
-// MIKAGE から開いたとき（127.0.0.1）は、MIKAGE の設定ファイルですぐ開く。空間 ETL（#etl）・ログ分析（#logs）・チケット（#tickets/…）は MIKAGE の答え（etl・logs・tickets）を待ってから。
+// 空間 ETL・ログ分析・チケットは、MIKAGE の答え（etl・logs・tickets）で使えるとわかったらすぐ。基礎情報を読み終えるのは待たない
+// （tsudo 2026-12-28「URL指定しても最初の画面に行く」: 待っている間は最初の画面のままで、QGIS の起動の途中に開くと切り替わらなかった）
+for (const on of [etlOn, logsOn, ticketsOn]) on.subscribe((yes) => { if (yes) showFromHash(); });
+// MIKAGE から開いたとき（127.0.0.1）は、MIKAGE の設定ファイルですぐ開く。
 // そのあとは MIKAGE とのつながりを見て、QGIS を起動し直したら自動でつなぎ直す（core/link.ts）。
-const showFromHash = () => { if (location.hash === "#etl") showView("etl"); else if (location.hash === "#logs") showView("logs"); else if (location.hash.startsWith("#tickets")) showView("tickets"); };
 async function startWithMikage(): Promise<void> {
   if (!servedByMikage()) return;
   const m = await mikageSettings();
-  if (m) void openFromMikage(m).then(showFromHash);
+  if (m) void openFromMikage(m);
   const link = watchLink({ settled: () => Boolean(S.cfg), back: reconnect, version: __MIKAGE_ANALYSIS_VERSION__ });
   // 部品が読めなかった: MIKAGE の様子（閉じた・更新した）をすぐ見て、頭に出す
   onPartGone.tell = () => void link.look();
@@ -135,6 +154,5 @@ async function startWithMikage(): Promise<void> {
 void startWithMikage();
 watchEditing();
 watchVersion();
-window.addEventListener("hashchange", showFromHash);
 // まだ読んでいない画面の部品を、落ち着いてから先に読んでおく（QGIS を閉じている間も開けるように）
 window.addEventListener("load", () => setTimeout(() => void prefetchParts(), 5000));
