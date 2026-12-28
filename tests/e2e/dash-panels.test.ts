@@ -127,7 +127,24 @@ describe("パネルの見え方と地図の道具", () => {
     // 欄を離れなくても絞る（離れたときに絞ると、上の帯が増えて押したいボタンがずれる）
     await from("期間").fill("2026-01-01");
     await expect.poll(labels).toEqual(["長さ", "期間"]);
+    // 日付を途中まで消して離れても、数でない文字でも、範囲は前のまま（ブラウザはどちらも空として渡す）
+    const filters = () => page.evaluate(() => JSON.stringify((window as unknown as Win).__analysis.dash.selections.value));
+    const before = await filters();
+    for (const [id, keys, text] of [["期間", ["Backspace"], "「から」が入力途中"], ["長さ", ["End", "-"], "「から」が数でない"]] as const) {
+      await from(id).focus();
+      for (const k of keys) await page.keyboard.press(k);
+      await from(id).blur();
+      await page.locator(`section[data-panel='${id}']`).getByText(text).waitFor();
+      expect(await filters()).toBe(before);
+    }
+    // 直せば知らせは消えて絞る。ほかで外せば、打ちかけも消える
+    await from("期間").fill("2026-02-01");
+    await expect.poll(filters).toContain("2026-02-01");
+    await expect.poll(() => page.locator("section[data-panel='期間']").getByText("「から」が入力途中").count()).toBe(0);
+    await from("期間").focus();
+    await page.keyboard.press("Backspace");
     await page.getByRole("button", { name: "すべて解除" }).click();
+    await expect.poll(() => from("期間").evaluate((x: HTMLInputElement) => x.validity.badInput)).toBe(false);
     await expect.poll(labels).toEqual([]);
     await expect.poll(async () => [await from("長さ").inputValue(), await from("期間").inputValue()]).toEqual(["", ""]);
   });

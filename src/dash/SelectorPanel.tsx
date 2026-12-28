@@ -1,6 +1,6 @@
 // 条件のパネル: 一覧から選ぶ（選ぶ欄・ボタン・チェック）・数の範囲（つまみ・入力）・日付の範囲（今日・直近 7 日…・入力）。
 // データを絞る（ほかのパネルは選択と同じように絞り込む・強調する）か、共通の条件 :名前 に入れる。
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { XIcon } from "lucide-react";
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
 import { cn } from "@/lib/utils";
@@ -10,7 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Note, Problem } from "@/components/app";
+import { status } from "../core/esri";
 import { cellText } from "../sql/csv";
+import { clearHalf, halfFields } from "../ui/half-day";
 import { fmtNum } from "../ui/sql/chart-model";
 import { isAoiSelector, isTreeMode, newSelector, type Panel, type SelValue } from "./model";
 import { AoiChooser } from "../ui/aoi/AoiField";
@@ -147,8 +149,17 @@ function bounds(r?: st.PanelResult): [unknown, unknown] {
 function RangeInputs({ type, lo, hi, set, min, max }: { type: "number" | "date"; lo: string; hi: string; set: (lo: string, hi: string) => void; min?: string; max?: string }) {
   const [a, setA] = useState(lo);
   const [b, setB] = useState(hi);
-  useEffect(() => { setA(lo); setB(hi); }, [lo, hi]);
-  const apply = (x = a, y = b) => { if (x !== lo || y !== hi) set(x, y); };
+  const box = useRef<HTMLFormElement>(null);
+  const [half, setHalf] = useState("");
+  // ほかで変わった（期間のボタン・範囲を消す）: 打ちかけも消す
+  useEffect(() => { setA(lo); setB(hi); clearHalf(box.current); setHalf(""); }, [lo, hi]);
+  const apply = (x = a, y = b) => {
+    const [bad] = halfFields(box.current);
+    const now = bad ? `「${bad.getAttribute("aria-label")}」が${type === "date" ? "入力途中" : "数でない"}。${type === "date" ? "最後まで入力か消去" : "直すか消去"}（範囲は前のまま）` : "";
+    setHalf(now);
+    if (now) status(now, "warn");
+    else if (x !== lo || y !== hi) set(x, y);
+  };
   // 日付は選んだときに絞る（年を打っている途中の 0002 年などでは絞らない）。数は Enter か欄を離れたとき
   const typed = (x: string, y: string, v: string) => {
     setA(x);
@@ -158,11 +169,12 @@ function RangeInputs({ type, lo, hi, set, min, max }: { type: "number" | "date";
   const field = { type, min, max, className: cn("h-7 flex-1 text-xs", type === "date" ? "min-w-[7.25rem]" : "min-w-0"), onBlur: () => apply() };
   return (
     // 欄が 2 つで送るボタンのないフォームは Enter で送られないので、Enter はここで受ける
-    <form className="flex flex-wrap items-center gap-1" onSubmit={(e) => e.preventDefault()} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && e.target instanceof HTMLInputElement) apply(); }}>
+    <form ref={box} className="flex flex-wrap items-center gap-1" onSubmit={(e) => e.preventDefault()} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && e.target instanceof HTMLInputElement) apply(); }}>
       <Input {...field} value={a} placeholder={type === "number" ? min ?? "下限" : undefined} aria-label="から" onChange={(e) => typed(e.target.value, b, e.target.value)} />
       <span className="text-xs text-muted-foreground">〜</span>
       <Input {...field} value={b} placeholder={type === "number" ? max ?? "上限" : undefined} aria-label="まで" onChange={(e) => typed(a, e.target.value, e.target.value)} />
       {lo || hi ? <Button type="button" variant="ghost" size="icon-xs" aria-label="範囲を消す" title="範囲を消す" onClick={() => set("", "")}><XIcon /></Button> : null}
+      {half ? <Note className="w-full text-destructive">{half}</Note> : null}
     </form>
   );
 }

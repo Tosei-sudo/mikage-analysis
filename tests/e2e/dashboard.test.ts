@@ -662,6 +662,12 @@ function style(r) {
     await page.click(".dashPeriod button:has-text('期間を指定')");
     await page.fill("input[aria-label=期間の始まり]", "2000-01-01");
     await page.fill("input[aria-label=期間の終わり]", "2099-12-31");
+    // 日付を途中まで消したら（ブラウザは空として渡す）、「始まりなし」の期間にしない
+    await page.focus("input[aria-label=期間の始まり]");
+    await page.keyboard.press("Backspace");
+    await page.getByText("期間の始まりが入力途中").waitFor();
+    expect(await page.isDisabled("button:has-text('この期間')")).toBe(true);
+    await page.fill("input[aria-label=期間の始まり]", "2000-01-01");
     await page.click("button:has-text('この期間')");
     await settled(page);
     expect(await page.evaluate(() => (window as unknown as Win).__analysis.dash.period.value)).toBe("2000-01-01~2099-12-31");

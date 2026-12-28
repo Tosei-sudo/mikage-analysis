@@ -9,6 +9,7 @@ import type { Color, Option, Person, Plan, Priority, Row, Team } from "./api";
 import * as m from "./model";
 import * as st from "./state";
 import { status } from "../core/esri";
+import { dayHalf } from "../ui/half-day";
 
 // ---- 印 ---------------------------------------------------------------------------------------------------
 
@@ -211,13 +212,6 @@ export function teamChoices(teams: Team[]): Choice[] {
     return list.join(" ▸ ");
   };
   return teams.map((t) => ({ value: t.id, label: path(t) })).sort((a, b) => a.label.localeCompare(b.label, "ja"));
-}
-
-const dayHalf = (label: string) => `${label}が入力途中。最後まで入力か消去`;
-/** 窓の中の日付の欄に打ちかけのものがあれば、その知らせ（ブラウザは値を空にするので、欄に聞く。`form` の中はブラウザが止める）。 */
-export function unfinishedDay(root: ParentNode | null | undefined): string {
-  const el = [...(root?.querySelectorAll<HTMLInputElement>("input[type=date]") ?? [])].find((x) => x.validity.badInput);
-  return el ? dayHalf(el.getAttribute("aria-label") ?? "日付") : "";
 }
 
 /** 日付の欄（end: その日の終わりの時刻にする）。消すと null。打ちかけのままなら、前の値を変えない。 */
