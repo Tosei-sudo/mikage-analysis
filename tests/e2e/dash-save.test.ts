@@ -194,6 +194,54 @@ describe("ダッシュボードの保存を待つ間", () => {
     expect(await state()).toMatchObject({ editing: false, panels: 2 });
   });
 
+  it("パネルを消した・上の欄に置いたら、その場で下のパネルが詰まる。保存しても、開き直しても位置は変わらない", async () => {
+    await page.evaluate((panel) => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const p = (id: string, box: object, more: object = {}) => ({ ...(d.blankPanel("text") as object), ...panel, id, title: id, ...box, ...more });
+      d.create([
+        p("a", { x: 0, y: 0, w: 6, h: 4 }), p("b", { x: 6, y: 0, w: 6, h: 4 }), p("c", { x: 0, y: 4, w: 6, h: 3 }), p("d", { x: 6, y: 4, w: 6, h: 5 }),
+        // a に重ねたタブ
+        p("t", { x: 0, y: 0, w: 6, h: 2 }, { stack: "a" }), p("e", { x: 0, y: 7, w: 6, h: 2 }),
+        { ...(d.blankPanel("selector") as object), id: "s", title: "条件", x: 0, y: 9, w: 12, h: 1 }, p("f", { x: 0, y: 10, w: 12, h: 3 }),
+      ], [], [], { title: "保存の試し 並び" });
+    }, text("本文"));
+    await page.waitForSelector("section[data-panel=f]");
+    const boxes = () => page.evaluate(() => {
+      const d = (window as unknown as Win).__analysis.dash;
+      return Object.fromEntries((d.layout.value as { panels: { id: string; x: number; y: number; w: number; h: number; dock?: string; stack?: string }[] }).panels.map((p) => [p.id, p.dock || p.stack ? "格子の外" : [p.x, p.y, p.w, p.h]]));
+    });
+    /** 画面に出ている縦の順と位置（px）。 */
+    const tops = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll("section[data-panel]")].map((x) => [(x as HTMLElement).dataset.panel, Math.round((x as HTMLElement).offsetTop)])));
+    // メニューの「削除」で消す: 下の d が上がる
+    await page.hover("section[data-panel=b]");
+    await page.click("section[data-panel=b] button[aria-label='パネル「b」の操作']");
+    await page.click("[role=menuitem]:has-text('削除')");
+    await expect.poll(boxes).toMatchObject({ a: [0, 0, 6, 4], c: [0, 4, 6, 3], d: [6, 0, 6, 5], e: [0, 7, 6, 2] });
+    // 重ねたタブのあるパネルを消す: タブは消したパネルの所へ出て、下が詰まる
+    await page.evaluate(() => (window as unknown as Win).__analysis.dash.removePanel("a"));
+    expect(await boxes()).toEqual({ t: [0, 0, 6, 2], c: [0, 2, 6, 3], d: [6, 0, 6, 5], e: [0, 5, 6, 2], s: [0, 7, 12, 1], f: [0, 8, 12, 3] });
+    // 条件を上の欄に置く: 空いた段が詰まる。格子に戻すと、空いている所へ（ほかと重ならない）
+    const dock = (at: string) => page.evaluate((at) => {
+      const d = (window as unknown as Win).__analysis.dash;
+      const p = (d.layout.value as { panels: { id: string }[] }).panels.find((x) => x.id === "s")!;
+      d.putPanel({ ...p, dock: at });
+    }, at);
+    await dock("top");
+    expect(await boxes()).toMatchObject({ s: "格子の外", f: [0, 7, 12, 3] });
+    await dock("");
+    expect(await boxes()).toMatchObject({ s: [0, 10, 12, 1], f: [0, 7, 12, 3] });
+    // 元に戻す・やり直すは 1 回ずつ
+    await page.evaluate(() => { const d = (window as unknown as Win).__analysis.dash; for (let i = 0; i < 4; i++) d.undo(); });
+    expect(Object.keys(await boxes()).sort()).toEqual(["a", "b", "c", "d", "e", "f", "s", "t"]);
+    await page.evaluate(() => { const d = (window as unknown as Win).__analysis.dash; for (let i = 0; i < 4; i++) d.redo(); });
+    // 保存しても、見えていたとおり
+    const [seen, at] = [await boxes(), await tops()];
+    await page.click("#dashSave");
+    await page.waitForSelector("#dashEdit", { timeout: 30_000 });
+    expect(await boxes()).toEqual(seen);
+    expect(await tops()).toEqual(at);
+  });
+
   it("使っているデータを消して保存したパネルは、開き直しても「データ「…」なし」と出す（空白にしない）", async () => {
     await page.evaluate(() => {
       const d = (window as unknown as Win).__analysis.dash;

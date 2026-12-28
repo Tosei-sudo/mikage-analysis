@@ -12,7 +12,7 @@ import { modal, status } from "../../core/esri";
 import { el } from "../../core/util";
 import * as dr from "../drawn";
 import { written } from "../input-api";
-import { type InputProps, useAct } from "./common";
+import { type InputProps, useAct, useMended } from "./common";
 import { ShapeField, clearDrawn, useEditForm } from "./Linked";
 import { changesOf } from "./forms";
 
@@ -51,6 +51,7 @@ export function InterestsInput({ p, state, wall, call }: InputProps) {
   const [items, setItems] = useState<Item[] | null>(null);
   const { f, opened, set, open, send, leave } = useEditForm<Form>(owner, title, () => blank(), (x) => [x.name, x.color, x.note]);
   const act = useAct();
+  useMended(act, f, dr.drawnOf(owner));
   const seen = written.value.at;
   // 前の頼みの答えがあとから来ても使わない
   const asked = useRef(0);
@@ -72,7 +73,7 @@ export function InterestsInput({ p, state, wall, call }: InputProps) {
     set({ kind });
   };
   const word = f.kind === "point" ? "地点" : "地域";
-  const save = () => void act.run(async () => {
+  const save = () => void act.save(async () => {
     if (!f.name.trim()) throw new Error("名前を入力");
     const drawn = dr.drawnOf(owner);
     const shape = drawn ?? (f.id ? null : f.shape);

@@ -20,7 +20,7 @@ import WKT from "ol/format/WKT";
 import { type DataResult, layout, values, results, lastRun, dataResults, selections, aoiSet, aoi, wantsShapeFor, panelById } from "./core";
 import { change } from "./history";
 import {
-  setAoiTimer, store, panelText, full, dataEpoch, loads, wholeData, setData, wantFor, extraDays, lacking, markRunning, linkedResult, aoiTimer,
+  setAoiTimer, store, panelAsks, full, dataEpoch, loads, wholeData, setData, wantFor, extraDays, lacking, markRunning, linkedResult, aoiTimer,
   stamps,
 } from "./answers";
 import { satLinked, refreshTrees } from "./selectors";
@@ -235,7 +235,7 @@ function syncZones(): boolean {
 // 関心地域を読んだ・読み直した: 「位置」の条件と、IN_AOI を使うデータのパネルを問い直す
 onAoi(() => {
   if (!layout.peek().data.length) return;
-  const uses = withLayers(layout.peek().panels).some((p) => p.data && usesAoi(panelText(p)));
+  const uses = withLayers(layout.peek().panels).some((p) => p.data && panelAsks(p, usesAoi));
   if (uses || selections.peek().some((x) => x.zone)) relink();
 });
 

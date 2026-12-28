@@ -54,6 +54,19 @@ function check(material: unknown): Promise<Checked> {
   });
 }
 
+const REQUESTS = `http://127.0.0.1:${Number(process.env.MOCK_PORT || 8790)}/arcgis/rest/services/Requests/FeatureServer`;
+/** 表に行を足す・消す（足した行の OBJECTID を返す）。 */
+async function edit(layer: number, edits: { adds?: Record<string, unknown>[]; deletes?: number[] }): Promise<number[]> {
+  const body = new URLSearchParams({ f: "json" });
+  if (edits.adds) body.set("adds", JSON.stringify(edits.adds.map((attributes) => ({ attributes }))));
+  if (edits.deletes) body.set("deletes", edits.deletes.join(","));
+  const a = await (await fetch(`${REQUESTS}/${layer}/applyEdits`, { method: "POST", body })).json() as { addResults?: { objectId: number; success: boolean }[] };
+  return (a.addResults ?? []).map((x) => {
+    expect(x.success).toBe(true);
+    return x.objectId;
+  });
+}
+
 type Win = { __analysis: { S: { cfg: unknown }; daily(): Promise<{ makeMaterial(o: { day: string; now?: number }): Promise<unknown> }> } };
 
 /** 日本時間の日（今日から n 日後）。 */
@@ -77,27 +90,52 @@ afterAll(async () => {
   server?.kill();
 });
 
+/** ページの材料と MIKAGE の材料が同じ計算になる（足りない読み込みも、片方だけの読み込みもない）。ページが読んだ条件を返す。 */
+async function sameDay(day: string): Promise<string[]> {
+  const material = await page.evaluate(async (day) => (await (window as unknown as Win).__analysis.daily()).makeMaterial({ day }), day) as {
+    kind: string; made: { by: string }; day: string; satellites: unknown[]; reads: { answers: { url: string; where?: string }[] };
+  };
+  expect(material.kind).toBe("mikage-daily-material");
+  expect(material.made.by).toBe("ページ");
+  expect(material.satellites.length).toBeGreaterThan(0);
+  const c = await check(material);
+  expect(c.page.misses).toEqual([]);
+  expect(c.onlyMikage).toEqual([]);
+  expect(c.onlyPage).toEqual([]);
+  expect(c.differ).toEqual([]);
+  expect(c.page.view.text).toBe(c.mikage.view.text);
+  expect(c.page.view.cards).toEqual(c.mikage.view.cards);
+  expect(c.page.view.stamp).toBe(c.mikage.view.stamp);
+  expect(c.page.view).toEqual(c.mikage.view);
+  return material.reads.answers.map((a) => `${a.url.split("/").pop()} ${a.where ?? ""}`);
+}
+
 describe("日次の計算の材料", () => {
   for (const [label, n] of [["明日", 1], ["今日", 0], ["あさって", 2]] as const) {
     it(`${label}: ページの材料と MIKAGE の材料で計算が同じ（足りない読み込みなし）`, async () => {
-      const day = jstDay(n);
-      const material = await page.evaluate(async (day) => (await (window as unknown as Win).__analysis.daily()).makeMaterial({ day }), day) as {
-        kind: string; made: { by: string }; day: string; satellites: unknown[]; reads: { answers: unknown[] };
-      };
-      expect(material.kind).toBe("mikage-daily-material");
-      expect(material.made.by).toBe("ページ");
-      expect(material.satellites.length).toBeGreaterThan(0);
-      const c = await check(material);
-      expect(c.page.misses).toEqual([]);
-      expect(c.onlyMikage).toEqual([]);
-      expect(c.onlyPage).toEqual([]);
-      expect(c.differ).toEqual([]);
-      expect(c.page.view.text).toBe(c.mikage.view.text);
-      expect(c.page.view.cards).toEqual(c.mikage.view.cards);
-      expect(c.page.view.stamp).toBe(c.mikage.view.stamp);
-      expect(c.page.view).toEqual(c.mikage.view);
+      await sameDay(jstDay(n));
     });
   }
+
+  it("今日・書き出し済みの行あり: その日の撮像の時刻も、MIKAGE と同じ条件で 1 回読む（過ぎたパスを採用しない）", async () => {
+    const day = jstDay(0);
+    const dayShots = `3 TARGET_DAY >= '${day}' AND TARGET_DAY <= '${day}'`;
+    const got = await (await fetch(`${REQUESTS}/0/query?${new URLSearchParams({ where: "1=1", outFields: "*", returnGeometry: "false", f: "json" })}`)).json() as { features: { attributes: Record<string, string> }[] };
+    const request = got.features[0].attributes;
+    const row = { RUN_ID: "e2e", TARGET_DAY: day, REQ_ID: request.REQ_ID, REQ_NAME: request.REQ_NAME, SYSTEM: "OPT-X", RESULT: "採用", CAPTURED: "未判定", SHOT_ID: "e2e-shot" };
+    const shots = await edit(3, { adds: [{ SHOT_ID: "e2e-shot", TARGET_DAY: day, REQ_ID: request.REQ_ID, PASS_TIME: Date.now() - 60_000, CAPTURED: "未判定" }] });
+    // システムのない行だけなら、読まない
+    const none = await edit(1, { adds: [{ ...row, SYSTEM: "" }] });
+    try {
+      expect(await sameDay(day)).not.toContain(dayShots);
+      none.push(...await edit(1, { adds: [row] }));
+      expect((await sameDay(day)).filter((x) => x === dayShots)).toEqual([dayShots]);
+      expect(await sameDay(jstDay(1))).not.toContain(dayShots);
+    } finally {
+      await edit(1, { deletes: none });
+      await edit(3, { deletes: shots });
+    }
+  });
 
   it("読むだけ（ArcGIS に書き込みを送らない）・エラーなし", () => {
     expect(writes).toEqual([]);

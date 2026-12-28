@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { Database, setSqlite } from "../../src/sql/engine";
 import { condsFor, notWhere, type Selection } from "../../src/dash/link";
-import { bookmarksOf, builtPanel, cellRulesOf, layoutValue, newLayout, parseLayout, type CellRule, type Panel } from "../../src/dash/model";
+import { bookmarksOf, builtPanel, cellRulesOf, compact, layoutValue, newLayout, parseLayout, type CellRule, type Panel } from "../../src/dash/model";
 import { guessTimeColumn, isPeriod, periodLabel, periodRange, periodWhere } from "../../src/dash/period";
 import { markColor, mergeLooks, ruleLooks, ruleMatches } from "../../src/dash/rules";
 import { arrange } from "../../src/dash/arrange";
@@ -122,13 +122,63 @@ describe("色の決まり", () => {
 
 describe("整える", () => {
   const panels = () => [P("a", { x: 0, y: 0, w: 3, h: 2 }), P("b", { x: 5, y: 0, w: 3, h: 4 }), P("c", { x: 0, y: 4, w: 5, h: 3 }), P("s", { kind: "selector", dock: "top" })];
+  const at = (list: Panel[]) => Object.fromEntries(list.map((p) => [p.id, [p.x, p.y, p.w, p.h]]));
   it("段ごとに幅を等分・高さを高いほうへ・横の隙間を詰める", () => {
-    const at = (list: Panel[]) => Object.fromEntries(list.map((p) => [p.id, [p.x, p.y, p.w, p.h]]));
-    expect(at(arrange(panels(), "widths"))).toMatchObject({ a: [0, 0, 6, 2], b: [6, 0, 6, 4], c: [0, 4, 12, 3] });
+    // 高さの近い段は横に並べたまま（低いほうを伸ばして、下の端をそろえる）
+    expect(at(arrange(panels(), "widths"))).toMatchObject({ a: [0, 0, 6, 4], b: [6, 0, 6, 4], c: [0, 4, 12, 3] });
     expect(at(arrange(panels(), "heights"))).toMatchObject({ a: [0, 0, 3, 4], b: [5, 0, 3, 4] });
     expect(at(arrange(panels(), "gaps"))).toMatchObject({ a: [0, 0, 3, 2], b: [3, 0, 3, 4], c: [0, 4, 5, 3] });
     // 上の欄のパネルはそのまま
     expect(arrange(panels(), "widths").find((p) => p.id === "s")).toMatchObject({ dock: "top" });
+  });
+  it("幅をそろえる: 背の高いパネルが混ざる段は、高さの近いパネルどうしを並べる（すき間も、切れた円グラフも残さない）", () => {
+    // 数値 3 枚の右に背の高い地図、数値の下に円グラフ 2 枚
+    const got = arrange([
+      P("n1", { kind: "number", x: 0, y: 0, w: 2, h: 2 }), P("n2", { kind: "number", x: 2, y: 0, w: 2, h: 2 }), P("n3", { kind: "number", x: 4, y: 0, w: 2, h: 2 }),
+      P("map", { kind: "map", x: 6, y: 0, w: 6, h: 12 }),
+      P("p1", { kind: "chart", x: 0, y: 2, w: 3, h: 5 }), P("p2", { kind: "chart", x: 3, y: 2, w: 3, h: 5 }),
+    ], "widths");
+    expect(at(got)).toEqual({ n1: [0, 0, 4, 2], n2: [4, 0, 4, 2], n3: [8, 0, 4, 2], map: [0, 2, 12, 12], p1: [0, 14, 6, 5], p2: [6, 14, 6, 5] });
+  });
+  it("幅をそろえる: 上下に積んだ列の高さが隣とそろっていれば、並びを崩さない", () => {
+    const got = arrange([
+      P("map", { kind: "map", x: 0, y: 0, w: 8, h: 8 }), P("p1", { kind: "chart", x: 8, y: 0, w: 4, h: 4 }), P("p2", { kind: "chart", x: 8, y: 4, w: 4, h: 3.5 }),
+    ], "widths");
+    expect(at(got)).toEqual({ map: [0, 0, 6, 8], p1: [6, 0, 6, 4], p2: [6, 4, 6, 4] });
+  });
+  it("幅をそろえる: 1 段に読める幅で入らない数は、数の近い段に分ける", () => {
+    const row = (n: number, over: Partial<Panel>) => Array.from({ length: n }, (_, i) => P(`p${i}`, { x: i * 2, y: 0, w: 2, h: 5, ...over }));
+    // もとから細いグラフは、その幅まで
+    expect(arrange(row(6, { kind: "chart" }), "widths").map((p) => [p.x, p.w])).toEqual([0, 2, 4, 6, 8, 10].map((x) => [x, 2]));
+    // 段の違う 5 枚が 1 つの段に集まると 1 枚 2.4 列。3 枚と 2 枚に分ける
+    const got = arrange([
+      P("tall", { kind: "table", x: 9, y: 0, w: 3, h: 12 }),
+      ...[0, 3, 6].map((x) => P(`a${x}`, { kind: "chart", x, y: 0, w: 3, h: 5 })), ...[0, 3].map((x) => P(`b${x}`, { kind: "chart", x, y: 5, w: 3, h: 5 })),
+    ], "widths");
+    expect(got.filter((p) => p.id !== "tall").map((p) => [p.id, p.y, p.w])).toEqual([["a0", 0, 4], ["a3", 0, 4], ["a6", 0, 4], ["b0", 5, 6], ["b3", 5, 6]]);
+  });
+  it("幅をそろえる: どんな並びからでも、重なり・すき間・細くしすぎたパネルを残さない", () => {
+    let seed = 7;
+    const rand = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+    const kinds = ["number", "chart", "map", "table", "selector", "gauge"] as const;
+    for (let round = 0; round < 400; round++) {
+      let before: Panel[] = [];
+      for (let i = 0, n = 1 + rand(12); i < n; i++) {
+        const w = 1 + rand(45) / 4, h = 1 + rand(37) / 4;
+        before = compact([...before, P(`p${i}`, { kind: kinds[rand(kinds.length)], x: rand(12), y: rand(20), w, h })]);
+      }
+      const got = arrange(before, "widths");
+      expect(got.map((p) => p.id).sort()).toEqual(before.map((p) => p.id).sort());
+      const bottom = Math.max(...got.map((p) => p.y + p.h));
+      expect(got.some((p, i) => got.some((q, j) => i < j && p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h))).toBe(false);
+      expect(got.every((p) => p.x >= 0 && p.x + p.w <= 12)).toBe(true);
+      expect(got.reduce((sum, p) => sum + p.w * p.h, 0)).toBe(12 * bottom); // すき間なし
+      for (const p of got) {
+        const was = before.find((q) => q.id === p.id)!;
+        expect(p.w).toBeGreaterThanOrEqual(Math.min(was.w, { number: 1.5, selector: 1.5, gauge: 2 }[p.kind as string] ?? 3));
+        expect(p.h).toBeGreaterThanOrEqual(was.h);
+      }
+    }
   });
 });
 

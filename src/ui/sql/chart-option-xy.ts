@@ -1,7 +1,7 @@
 // グラフの描き方（chart-option）のうち、折れ線・面・散布図。
 import { cellText } from "../../sql/csv";
 import { type Group, type Point, type XyModel, fmtNum, fmtTime, timeOf } from "./chart-model";
-import { DIM, GHOST, type Pen, type ShapeParts, oddTip, rowsTip } from "./chart-option-pen";
+import { DIM, GHOST, type Pen, type ShapeParts, oddTip, rowsTip, wholeTicks } from "./chart-option-pen";
 import { dayText } from "../../core/zone";
 import { unusualText } from "./chart-unusual";
 
@@ -45,14 +45,15 @@ function xAxisOf({ o, catLabel, axisLine }: Pen, m: XyModel) {
   const few = mini ? { splitNumber: 3 } : {};
   return m.time
     ? { type: "time", axisLine, axisTick: { show: false }, splitLine: { show: false }, ...few, ...axes.x, axisLabel: { ...catLabel, formatter: (v: number) => (mini ? shortTime(v, span) : fmtTime(v, span)) } }
-    : { type: "value", scale: true, splitLine: { show: false }, axisLine, ...few, ...axes.x, axisLabel: { ...catLabel, formatter: (v: number) => fmtNum(v) } };
+    : { type: "value", scale: true, splitLine: { show: false }, axisLine, ...few, ...wholeTicks(m.groups.flatMap((g) => g.points.map((p) => p.x))), ...axes.x, axisLabel: { ...catLabel, formatter: (v: number) => fmtNum(v) } };
 }
 
 function yAxisOf(pen: Pen, m: XyModel, useRight: boolean) {
-  const left = pen.valueAxis({ scale: m.kind === "scatter" });
+  const ticks = (right: boolean) => (pen.percent ? {} : wholeTicks(m.groups.filter((g) => !useRight || pen.right.has(g.name) === right).flatMap((g) => g.points.map((p) => p.y))));
+  const left = pen.valueAxis({ scale: m.kind === "scatter", ...ticks(false) });
   // 縦軸は端に（項目の横軸の 0 番目の所に出さない）
   const edge = (axis: object) => (m.names ? { ...axis, axisLine: { show: false, onZero: false } } : axis);
-  return useRight ? [edge(left), edge(pen.rightAxis())] : edge(left);
+  return useRight ? [edge(left), edge(pen.rightAxis(ticks(true)))] : edge(left);
 }
 
 /** 点の値（積み上げは横軸の値をそろえ、100% は横軸ごとの合計で割る。式の色・文字があれば点ごとに持たせる）。 */

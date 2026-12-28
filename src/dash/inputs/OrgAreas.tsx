@@ -20,7 +20,7 @@ import {
   type AreaForm, type AreaImages, type AreaSort, type OrgArea, type OrgList, SORT_WORDS, STOPPED, areasShown, blankForm, formChanges, formEdited, formOf, formProblem, markCounts,
   marksOf, requestsText,
 } from "../org-areas";
-import { type InputProps, useAct } from "./common";
+import { type InputProps, useAct, useMended } from "./common";
 import { keepTyped } from "./forms";
 import { askDiscard, clearDrawn, sentShape } from "./Linked";
 import { AreaFormBox, type Detail, type FormWords, type Tab, shapeOf } from "./OrgAreaForm";
@@ -74,6 +74,7 @@ export function OrgAreasInput({ p, state, wall, scope, column, call }: InputProp
   const has = useMemo(() => new Set(list?.has ?? []), [list]);
   const canEdit = Boolean(list?.editable) && !wall;
   const drawn = dr.drawnOf(owner);
+  useMended(act, f, drawn);
   const edited = formEdited(f, detail?.area ?? null, has) || Boolean(drawn);
   const filter = { scope: scope ?? null, find, mark, stopped };
   const shown = useMemo(() => (list ? areasShown(list.areas, filter, sort) : []), [list, scope, find, mark, stopped, sort]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -124,7 +125,7 @@ export function OrgAreasInput({ p, state, wall, scope, column, call }: InputProp
     if (only && only.oid !== null && only.oid !== detail?.area.oid && !edited) openArea(only.oid);
   }, [only?.oid]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const save = () => void act.run(async () => {
+  const save = () => void act.save(async () => {
     const problem = formProblem(f, dr.hasShape(drawn) || dr.hasShape(shapeOf(detail?.area)));
     if (problem) throw new Error(problem);
     const body = {

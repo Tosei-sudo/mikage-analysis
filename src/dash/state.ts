@@ -27,7 +27,8 @@ export {
   openLook, putPanel, setMap3d, removePanel, copyPanel, setLayoutProps, setItemProps,
 } from "./state/panels";
 export { blankPanel, blankTree, blankObs, blankObsMap, learnColumns, addSatellitePositions, addCalendar, calendarPresetLayer } from "./state/blanks";
-export { versionNow, whenRefused, saveNow, saveMerged, rebase, saveApart, duplicate, viewVersion, restoreVersion, takeAsked, shareNow, removeNow } from "./state/save";
+export { versionNow, whenRefused, saveNow, saveMerged, rebase, unsures, keepUnsure, saveApart, duplicate, viewVersion, restoreVersion, takeAsked, shareNow, removeNow } from "./state/save";
+export type { Unsure } from "./state/save";
 export { showRecords, showOnMap } from "./state/records";
 export { suggestionsFor, addSuggestions, openInSql, sqlWithData, takeFromSql, cancelSqlEdit, panelFromResult, addTo } from "./state/sqlview";
 export {

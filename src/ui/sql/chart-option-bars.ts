@@ -1,6 +1,6 @@
 // グラフの描き方（chart-option）のうち、棒・円・ヒストグラム・カレンダーヒート。
 import { type Bar, type Model, barVertical, clip, fmtNum } from "./chart-model";
-import { DIM, GHOST, type Pen, type ShapeParts, oddTip, rowsTip, statMarks } from "./chart-option-pen";
+import { DIM, GHOST, type Pen, type ShapeParts, oddTip, rowsTip, statMarks, wholeTicks } from "./chart-option-pen";
 import { unusualText } from "./chart-unusual";
 
 type Of<K extends Model["kind"]> = Extract<Model, { kind: K }>;
@@ -23,7 +23,9 @@ function barAxes(pen: Pen, model: Of<"bar">, vertical: boolean, useRight: boolea
     ? { type: "category", data: labels, axisTick: { show: false }, axisLine, axisLabel: { ...catLabel, color: c.ink, formatter: (v: string) => clip(String(v), 120) } }
     : { type: "category", data: labels, inverse: true, axisTick: { show: false }, axisLine, axisLabel: { ...axisLabel, color: c.ink, formatter: (v: string) => clip(String(v), width - 8), hideOverlap: false } };
   const cats = base ? [cat, { ...cat, show: false }] : [cat];
-  const vals = useRight ? [pen.valueAxis(), pen.rightAxis()] : [pen.valueAxis()];
+  // 整数かは、絞り込んだ値で決める（後ろの全体の薄い棒は見ない）
+  const ticks = (right: boolean) => (pen.percent ? {} : wholeTicks(model.bars.flatMap((b) => b.values.filter((_v, k) => !useRight || pen.right.has(model.series[k]) === right))));
+  const vals = useRight ? [pen.valueAxis(ticks(false)), pen.rightAxis(ticks(true))] : [pen.valueAxis(ticks(false))];
   return vertical ? { xAxis: cats, yAxis: vals } : { yAxis: cats, xAxis: vals };
 }
 

@@ -3,9 +3,9 @@
 // 確かめる。書くのは MIKAGE だけ。作ったダッシュボードは最後に消す。
 import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, type Browser, type Page, type Route } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
-import { notARead } from "./reads";
+import { fetchAsPage, notARead } from "./reads";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -256,6 +256,91 @@ describe("共通の指標", () => {
     await saved(a);
     expect(await data(a)).toMatchObject({ text: after, reload: 60, shared: { revision: 2 } });
     expect(await bar(a)).toMatch(/^別の画面の版 \d+ から取り込み: 数値「.+」の題を「丙」に$/);
+  });
+});
+
+describe("答えの届かなかった自分の保存", () => {
+  /** 保存を押し、書いたあとの答えだけ届かない（断られた答えは届く）。reach: false なら、頼みも届かない。 */
+  const lose = async (page: Page, reach = true) => {
+    const on = async (route: Route) => {
+      const got = reach ? await fetchAsPage(route) : null;
+      if (!got || got.ok()) await route.abort();
+      else await route.fulfill({ response: got });
+    };
+    await page.route("**/mikage/dashboards/save", on);
+    await Promise.all([page.waitForEvent("requestfailed", (r) => r.url().endsWith("/dashboards/save")), page.click("#dashSave")]);
+    await page.waitForFunction(() => (window as unknown as Win).__analysis.dash.writing.value === "");
+    await page.unroute("**/mikage/dashboards/save", on);
+    expect((await state(page)).editing).toBe(true);
+    expect(await says(page)).toContain("保存に失敗");
+  };
+  const says = (page: Page) => page.textContent("#status");
+  const history = (page: Page) => page.evaluate(async (x) => ((await (await fetch(`mikage/dashboards/revisions?id=${x}`)).json()) as { items: { revision: number; changes: string }[] }).items, id);
+  const first = async (title: string) => {
+    await edit(a);
+    const { revision } = (await state(a)).item;
+    await put(a, "p1", { title });
+    return revision;
+  };
+
+  it("もう一度押すと「自分の前の保存」と言い、版を増やさない。編集中の帯も「別の画面で」と言わない", async () => {
+    const was = await first("届かない");
+    await lose(a);
+    await Promise.all([a.waitForResponse(EDITING), askNow(a)]);
+    await a.waitForTimeout(200);
+    expect(await a.locator(".togetherBar:has-text('編集中に'), #dashTakeIn").count()).toBe(0);
+    await saved(a);
+    expect(await says(a)).toContain(`「${TITLE}」は保存済み（自分の前の保存が、答えだけ届かずに版 ${was + 1} として残っていた）`);
+    expect(await a.locator(".togetherBar, #dashMerge").count()).toBe(0);
+    expect(await state(a)).toMatchObject({ editing: false, dirty: false, item: { revision: was + 1 }, of: { p1: { title: "届かない" } } });
+    expect((await history(a))[0].revision).toBe(was + 1);
+  });
+
+  it("同じところをさらに直してから保存しても、選ぶ窓を出さずに続きとして保存する", async () => {
+    const was = await first("一度目");
+    await lose(a);
+    await put(a, "p1", { title: "二度目" });
+    await saved(a);
+    expect(await says(a)).toContain(`「${TITLE}」を保存（自分の前の保存も、答えだけ届かずに版 ${was + 1} として残っていた）`);
+    expect(await a.locator(".togetherBar").count()).toBe(0);
+    expect(await state(a)).toMatchObject({ item: { revision: was + 2 }, of: { p1: { title: "二度目" } } });
+    expect((await history(a))[0].changes).toBe("数値「一度目」の題を「二度目」に");
+  });
+
+  it("そのあとにほかの人も保存していたら、その人の変更だけを知らせる", async () => {
+    const was = await first("三度目");
+    await lose(a);
+    await edit(s);
+    await put(s, "p2", { title: "鈴木の題" });
+    await saved(s);
+    await put(a, "p1", { title: "四度目" });
+    await saved(a);
+    expect(await says(a)).toContain(`を保存（suzuki が保存した版 ${was + 2} の変更も入れて）`);
+    expect(await bar(a)).toMatch(new RegExp(`^suzuki の版 ${was + 2} から取り込み: 数値「.+」の題を「鈴木の題」に$`));
+    expect(await state(a)).toMatchObject({ item: { revision: was + 3 }, of: { p1: { title: "四度目" }, p2: { title: "鈴木の題" } } });
+  });
+
+  it("合わせて保存の答えが届かなかったときも、もう一度押すと保存済み。ほかの人の変更は残る", async () => {
+    const was = await first("五度目");
+    await edit(s);
+    await put(s, "p2", { title: "鈴木の題 2" });
+    await saved(s);
+    await lose(a);
+    await saved(a);
+    expect(await says(a)).toContain(`は保存済み（自分の前の保存が、答えだけ届かずに版 ${was + 2} として残っていた。suzuki が保存した版 ${was + 1} の変更も入れて）`);
+    expect(await bar(a)).toMatch(new RegExp(`^suzuki の版 ${was + 1} から取り込み: 数値「.+」の題を「鈴木の題 2」に$`));
+    expect(await state(a)).toMatchObject({ item: { revision: was + 2 }, of: { p1: { title: "五度目" }, p2: { title: "鈴木の題 2" } } });
+  });
+
+  it("届かなかったのが本当に保存できていなくて、別の画面が先に保存していたら、これまでどおり「別の画面で」", async () => {
+    const was = await first("六度目");
+    await lose(a, false);
+    await edit(b);
+    await put(b, "p2", { title: "別の画面の題" });
+    await saved(b);
+    await saved(a);
+    expect(await says(a)).toContain(`を保存（別の画面で保存した版 ${was + 1} の変更も入れて）`);
+    expect(await state(a)).toMatchObject({ item: { revision: was + 2 }, of: { p1: { title: "六度目" }, p2: { title: "別の画面の題" } } });
   });
 });
 

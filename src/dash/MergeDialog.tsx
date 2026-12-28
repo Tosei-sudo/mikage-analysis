@@ -127,7 +127,7 @@ export function MergeDialog({ body }: { body: Body }) {
       <DialogContent id="dashMerge" className="flex max-h-[90vh] flex-col sm:max-w-3xl" onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }}>
         <DialogHeader>
           <DialogTitle>{to.whose(who)}変更{save ? "と合わせて保存" : "を取り込む"}</DialogTitle>
-          <DialogDescription>編集中に{to.lead(who)}{to.byWhom(who)}版 {theirs.revision} を保存{when(theirs.updated)}</DialogDescription>
+          <DialogDescription>編集中に{to.lead(who)}{to.byWhom(who)}版 {j.version} を保存{when(theirs.updated)}</DialogDescription>
         </DialogHeader>
         <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-1">
           {j.note ? <Notice tone="warn">{j.note}</Notice> : null}

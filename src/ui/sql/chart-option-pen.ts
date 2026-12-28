@@ -48,7 +48,7 @@ export interface Pen {
   axisLine: object;
   valueAxis: (extra?: Record<string, unknown>) => Record<string, unknown>;
   /** 右の軸（左の軸の範囲は使わない）。 */
-  rightAxis: () => Record<string, unknown>;
+  rightAxis: (extra?: Record<string, unknown>) => Record<string, unknown>;
   /** 式で添える文字・値の文字。 */
   label: (text: string | undefined, position: string) => object | undefined;
   valueLabel: (position: string) => object | undefined;
@@ -58,6 +58,9 @@ export interface Pen {
   bandMarks: (dim: AxisKey, at: (v: string) => unknown) => Record<string, unknown> | undefined;
 }
 
+/** 値がすべて整数（件数など）の軸は、目盛りも整数に（0 と 1 の間に 0.2 や 0.5 を出さない）。割合（100% 積み上げ）の軸には使わない。 */
+export const wholeTicks = (values: number[]): { minInterval?: 1 } => (values.length && values.every(Number.isInteger) ? { minInterval: 1 } : {});
+
 /** 値の軸と、値の文字。 */
 function valuesOf({ mini, axes = {} }: OptionInput, opts: ChartOpts, c: Palette, axisLabel: Record<string, unknown>) {
   const percent = opts.stack === "percent";
@@ -66,7 +69,7 @@ function valuesOf({ mini, axes = {} }: OptionInput, opts: ChartOpts, c: Palette,
   const valueAxis: Pen["valueAxis"] = (extra = {}) => ({
     type: "value", axisLabel: { ...axisLabel, formatter: (v: number) => fmtValue(v) }, splitLine: { lineStyle: { color: c.grid } }, axisLine: { show: false }, ...(mini ? { splitNumber: 3 } : {}), ...range, ...extra,
   });
-  const rightAxis: Pen["rightAxis"] = () => { const { min: _a, max: _b, interval: _c, ...rest } = valueAxis({ splitLine: { show: false } }); return { ...rest, ...axes.right }; };
+  const rightAxis: Pen["rightAxis"] = (extra = {}) => { const { min: _a, max: _b, interval: _c, ...rest } = valueAxis({ splitLine: { show: false }, ...extra }); return { ...rest, ...axes.right }; };
   const valueLabel: Pen["valueLabel"] = (position) => (opts.labels
     ? { show: true, position, formatter: (p: { value: unknown }) => { const v = Number(Array.isArray(p.value) ? p.value[1] : p.value); return v ? fmtValue(v) : ""; }, color: c.ink, fontSize: 11 } : undefined);
   return { percent, valueAxis, rightAxis, valueLabel };

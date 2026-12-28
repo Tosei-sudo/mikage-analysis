@@ -285,6 +285,51 @@ describe("入力の部品（2 段目）", () => {
     expect(await rowsOf(POINTS, "INTEREST_NAME = 'e2e 岸壁'")).toEqual([]);
   });
 
+  it("保存で出た赤い字は、欄・描いた形を直したら消える。一覧を読めなかった理由は残る（イベント・参考情報・関心地点）", async () => {
+    const cases = [
+      { id: "events", save: "作成", name: "イベントの名前", why: "名前を入力" },
+      { id: "reference", save: "保存", name: "題名", why: "題名を入力" },
+      { id: "interests", save: "保存", name: "名前", why: "名前を入力" },
+    ];
+    for (const c of cases) {
+      const part = page.locator(`.inputPart[data-part=${c.id}]`);
+      if (!(await part.count())) await addPart(c.id);
+      const target = part.locator("select[aria-label=対象の観測記録]");
+      if (await target.count()) await target.selectOption(""); // 選んでいると、その記録の参考情報だけが並ぶ
+      const name = part.locator(`input[aria-label=${c.name}]`);
+      if (await name.inputValue()) await part.locator("button:has-text('新しく')").click();
+      await expect.poll(() => name.inputValue()).toBe("");
+      const red = part.locator(".box.bad");
+      await part.getByRole("button", { name: c.save, exact: true }).click();
+      await expect.poll(() => red.allTextContents()).toEqual([c.why]);
+      await name.fill("e2e 赤い字");
+      await expect.poll(() => red.count(), { message: c.id }).toBe(0);
+      if (c.id === "interests") {
+        // 形がないと言われたあとは、置いたら消える
+        await part.getByRole("button", { name: c.save, exact: true }).click();
+        await expect.poll(() => red.allTextContents()).toEqual(["地点を地図のパネルで置く"]);
+        await part.locator(".drawButton").click();
+        await clickMap(0.5, 0.5);
+        await expect.poll(() => red.count(), { message: "置いたあと" }).toBe(0);
+      }
+      // 一覧を読めなかった理由は、欄とは別のことなので残す
+      const list = `**/mikage/input/${c.id}/${c.id === "reference" ? "recent" : "list"}`;
+      await page.route(list, (r) => r.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: { message: "e2e 読めない" } }) }));
+      const before = errors.length;
+      await part.locator("button[aria-label=最新を取得]").click();
+      await expect.poll(() => red.allTextContents()).toEqual(["e2e 読めない"]);
+      await name.fill("e2e 赤い字 2");
+      await page.waitForTimeout(200);
+      expect(await red.allTextContents(), c.id).toEqual(["e2e 読めない"]);
+      await page.unroute(list);
+      errors.splice(before); // ブラウザの「400」の知らせ（ここで返したもの）
+      await part.locator("button[aria-label=最新を取得]").click();
+      await expect.poll(() => red.count()).toBe(0);
+      await name.fill("");
+      if (c.id === "interests") await part.locator("button:has-text('描き直し')").click();
+    }
+  }, 120_000);
+
   it("開いている間にほかの人が別の項目を直しても、保存で前の値に戻さない（イベント・参考情報・関心地点）", async () => {
     const T = Date.parse("2026-12-01T00:00:30Z");
     type Row = Record<string, string | number | null>;

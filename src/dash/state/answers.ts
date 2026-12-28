@@ -39,6 +39,15 @@ export function panelText(p: Panel): string {
   return p.lang === "sql" ? expandMetrics(text, metricsFor(layout.peek().metrics ?? [], p.data)) : text;
 }
 
+/** パネルの問い（実行するもの）が test に合うか。消した指標を使う問いは、答えも出ないので合わない（ほかのパネルの問い直しを止めない）。 */
+export function panelAsks(p: Panel, test: (text: string) => boolean): boolean {
+  try {
+    return test(panelText(p));
+  } catch {
+    return false;
+  }
+}
+
 /** パネルの計算の「今」（ページの時刻に連動していて、今に追従でないとき。ほかは null: 実際の時刻）。 */
 export const clockOf = (p: Panel): number | null => (asksClock(p) ? clockAt() : null);
 

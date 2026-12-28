@@ -1,5 +1,5 @@
 // 入力の部品の本体（inputs/<名前>.tsx）が使う共通のもの: 本体に渡すもの・画像の渡し方・押して待つ・日時の言葉。
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { timeText } from "../../core/zone";
 import type { Panel } from "../model";
 import type { PartState } from "../input-api";
@@ -45,6 +45,10 @@ export interface Act {
   setError: (s: string) => void;
   /** 押して待つ。 */
   run: <T>(work: () => Promise<T>) => Promise<T | undefined>;
+  /** 入力欄の保存を押して待つ。失敗の理由（「名前を入力」など）は、欄を直したら消す（useMended）。 */
+  save: <T>(work: () => Promise<T>) => Promise<T | undefined>;
+  /** 欄を直した: 保存で出た失敗の理由を消す（一覧を読めなかった理由などは残す）。 */
+  mended: () => void;
   /** 読む（対象を選び直した・読み直した）。あとから読み始めたものがあれば、遅れて届いた前の答え・失敗は捨てる。 */
   read: <T>(ask: () => Promise<T>, take: (v: T) => void) => Promise<void>;
 }
@@ -52,15 +56,17 @@ export interface Act {
 /** 押して待つ・読んで待つ（busy の間は押せない。失敗の理由は error に）。 */
 export function useAct(): Act {
   const [waiting, setWaiting] = useState(0);
-  const [error, setError] = useState("");
+  // saving: 入力欄の保存で出た理由（欄を直したら消す）
+  const [failed, setFailed] = useState({ error: "", saving: false });
+  const setError = (error: string) => setFailed({ error, saving: false });
   const reading = useRef(0);
-  const run = async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
+  const run = async <T,>(work: () => Promise<T>, saving = false): Promise<T | undefined> => {
     setWaiting((n) => n + 1);
     setError("");
     try {
       return await work();
     } catch (e) {
-      setError((e as Error).message);
+      setFailed({ error: (e as Error).message, saving });
       return undefined;
     } finally {
       setWaiting((n) => n - 1);
@@ -77,7 +83,15 @@ export function useAct(): Act {
       }
     });
   };
-  return { busy: waiting > 0, error, setError, run, read };
+  return {
+    busy: waiting > 0, error: failed.error, setError, run, read, save: (work) => run(work, true),
+    mended: () => setFailed((x) => (x.saving ? { error: "", saving: false } : x)),
+  };
+}
+
+/** 入力欄の値（values: 欄・描いた形）を直したら、保存で出た赤い字を消す。 */
+export function useMended(act: Act, ...values: unknown[]): void {
+  useEffect(() => act.mended(), [JSON.stringify(values)]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** 日時（ms）の画面の言葉（なしは ""）。 */

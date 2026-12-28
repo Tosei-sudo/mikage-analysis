@@ -13,7 +13,7 @@ import { cloudMisses, usesClouds } from "../../orbit/cloud-point";
 import { DEFAULT_SKY, type SkyStep, usesSky } from "../../icons/sky";
 import { type PanelResult, layout, values, results, lastRun, dataResults, wantsShapeFor, panelById, setResult, using } from "./core";
 import { change } from "./history";
-import { panelText, clockOf, full, wholePanels, linkedResult } from "./answers";
+import { panelAsks, panelText, clockOf, full, wholePanels, linkedResult } from "./answers";
 import { loadData, relink } from "./load";
 
 // ---- 問う ----------------------------------------------------------------------------------------------
@@ -57,7 +57,7 @@ export function schedule(ids: string[], force = false): void {
 
 /** SQL の関数 SAT_REACH の衛星カタログを読めたら、使うパネルを出し直す（読む前の答えは NULL）。 */
 export function reachLoaded(): void {
-  const ids = withLayers(layout.peek().panels).filter((p) => p.lang === "sql" && usesReach(panelText(p))).map((p) => p.id);
+  const ids = withLayers(layout.peek().panels).filter((p) => p.lang === "sql" && panelAsks(p, usesReach)).map((p) => p.id);
   for (const id of ids) full.delete(id);
   if (ids.length) schedule(ids);
 }

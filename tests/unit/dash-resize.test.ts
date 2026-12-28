@@ -145,6 +145,18 @@ describe("どの辺・角からでも", () => {
     noOverlap(out);
   });
 
+  it("高さは MAX_H 段まで（保存で切られる高さにしない）: 上の辺を上げても、隣が空いた段へ伸びても", () => {
+    const tall = [panel("a", 0, 0, 12, 60), panel("b", 0, 60, 12, 90), panel("c", 0, 150, 12, 90)];
+    expect(at(resizeEdges(tall, "b", { top: 20 }))).toMatchObject({ a: [0, 0, 12, 50], b: [0, 50, 12, MAX_H] });
+    expect(at(resizeEdges(tall, "b", { top: 145 })).a).toEqual([0, 0, 12, MAX_H]);
+    expect(at(resizeEdges(tall, "b", { bottom: 65 })).c).toEqual([0, 140, 12, MAX_H]);
+    // どの並びも、保存して読み直して同じ高さ
+    for (const e of [{ top: 20 }, { top: 145 }, { bottom: 65 }]) {
+      const out = compact(resizeEdges(tall, "b", e));
+      expect(at(parseLayout(JSON.parse(JSON.stringify(layoutValue({ ...newLayout(), panels: out })))).panels)).toEqual(at(out));
+    }
+  });
+
   it("数で決める: 右の端にあるパネルは左へ広がる", () => {
     expect(at(resizeBy(board(), "t1", { w: 6.5 }))).toMatchObject({ t1: [0, 0, 6.5, 6], c1: [6.5, 0, 5.5, 3] });
     expect(at(resizeBy(board(), "c1", { w: 7 }))).toMatchObject({ t1: [0, 0, 5, 6], c1: [5, 0, 7, 3] });
