@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import type { Color, Option, Person, Plan, Priority, Row, Team } from "./api";
 import * as m from "./model";
 import * as st from "./state";
+import { status } from "../core/esri";
 
 // ---- 印 ---------------------------------------------------------------------------------------------------
 
@@ -212,15 +213,25 @@ export function teamChoices(teams: Team[]): Choice[] {
   return teams.map((t) => ({ value: t.id, label: path(t) })).sort((a, b) => a.label.localeCompare(b.label, "ja"));
 }
 
-/** 日付の欄（end: その日の終わりの時刻にする）。消すと null。 */
+const dayHalf = (label: string) => `${label}が入力途中。最後まで入力か消去`;
+/** 窓の中の日付の欄に打ちかけのものがあれば、その知らせ（ブラウザは値を空にするので、欄に聞く。`form` の中はブラウザが止める）。 */
+export function unfinishedDay(root: ParentNode | null | undefined): string {
+  const el = [...(root?.querySelectorAll<HTMLInputElement>("input[type=date]") ?? [])].find((x) => x.validity.badInput);
+  return el ? dayHalf(el.getAttribute("aria-label") ?? "日付") : "";
+}
+
+/** 日付の欄（end: その日の終わりの時刻にする）。消すと null。打ちかけのままなら、前の値を変えない。 */
 export function DayInput({ value, onChange, end = false, label, className, disabled, id }: {
   value: number | null; onChange: (ms: number | null) => void; end?: boolean; label: string; className?: string; disabled?: boolean; id?: string;
 }) {
   const [text, setText] = useState(m.dayField(value));
-  useEffect(() => setText(m.dayField(value)), [value]);
-  const commit = () => {
+  const [half, setHalf] = useState(false);
+  useEffect(() => { setText(m.dayField(value)); setHalf(false); }, [value]);
+  const commit = (el: HTMLInputElement) => {
+    setHalf(el.validity.badInput);
+    if (el.validity.badInput) { status(dayHalf(label), "warn"); return; }
     const v = m.dayValue(text, end);
     if (v !== null || !text) { if (v !== value) onChange(v); } else setText(m.dayField(value));
   };
-  return <Input id={id} type="date" max="9999-12-31" aria-label={label} disabled={disabled} className={cn("w-36", className)} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }} />;
+  return <Input id={id} type="date" max="9999-12-31" aria-label={label} disabled={disabled} className={cn("w-36", className)} value={text} onChange={(e) => setText(e.target.value)} aria-invalid={half || undefined} onBlur={(e) => commit(e.currentTarget)} onKeyDown={(e) => { if (e.key === "Enter") commit(e.currentTarget); }} />;
 }

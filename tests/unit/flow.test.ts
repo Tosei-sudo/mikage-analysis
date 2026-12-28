@@ -143,6 +143,11 @@ describe("図 → SQL", () => {
     expect(col1({ ...f, out: "filter1" })).toHaveLength(3);
     expect(db().run(countSql(f, tables), {}).rows).toEqual([["filter1", 3], ["group1", 2]]);
     expect(countSql(chain(OBSERVATION), tables)).toBe("");
+    // 直すところのある部品と、その先は数えない（ほかは数える）
+    const bad = chain(OBSERVATION, ["filter", { rules: [rule("KIND", "starts", "船舶")] }], ["calc", { columns: [{ name: "", expr: "1" }] }], ["group", { group: [{ column: "PORT_ID", bin: "" }] }]);
+    expect(problemsOf(bad, tables).has("calc1")).toBe(true);
+    expect(db().run(countSql(bad, tables), {}).rows).toEqual([["filter1", 3]]);
+    expect(countSql({ ...bad, links: bad.links.slice(1) }, tables)).toBe("");
   });
 
   it("条件と使う列は、元の表まで届く", () => {

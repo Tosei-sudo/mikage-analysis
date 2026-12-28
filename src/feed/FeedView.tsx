@@ -69,7 +69,7 @@ function SavedBox() {
       </div>
       {mode === "save" || mode === "rename" ? (
         <NameForm value={text} onChange={setText} label="条件の名前" submit={mode === "save" ? "保存" : "変更"} onCancel={close}
-          onSubmit={async () => { if (mode === "save" ? await st.save(text) : await st.rename(name, text)) close(); }}
+          onSubmit={async () => { if (mode === "save" ? finished() && await st.save(text) : await st.rename(name, text)) close(); }}
           note={mode === "save" && s.saved.some((x) => x.name === text.trim()) ? "同じ名前の条件を上書き" : null} />
       ) : null}
       {mode === "delete" ? (
@@ -149,11 +149,16 @@ function unfinished(): string {
   return el?.getAttribute("aria-label") ?? "";
 }
 
+/** 打ちかけの欄がないか。あれば知らせる。 */
+function finished(): boolean {
+  const u = unfinished();
+  if (u) status(`${u}が入力途中。最後まで入力か消去`, "warn");
+  return !u;
+}
+
 /** 「この条件で表示」。 */
 function showNow(): void {
-  const u = unfinished();
-  if (u) { status(`${u}が入力途中。最後まで入力か消去`, "warn"); return; }
-  void st.showConditions(fm.viewBox());
+  if (finished()) void st.showConditions(fm.viewBox());
 }
 
 const GEOMETRY = { polygon: "面", line: "線", point: "点" } as const;

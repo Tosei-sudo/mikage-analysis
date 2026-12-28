@@ -13,7 +13,7 @@ import { ActDialog, ChipList } from "../more/parts";
 import { personChoices, teamChoices } from "../parts";
 import * as st from "../state";
 import { ClockNotice, checked } from "./Clock";
-import { deleteSetting, saveSetting } from "./draft";
+import { deleteSetting, saveSetting, useSettingId } from "./draft";
 import { type Asked, DeleteDialog, ListTab, copyName } from "./ListTab";
 import { EVENTS, type If, OPS, type Op, type Pick, RULE_FIELDS, type Rule, type Then, byClock, eventOf, newRule, onOf, readFields, readRule, ruleProblem, ruleWords } from "./model";
 import { ValuePick, valueChoices, valueWords } from "./SetEditor";
@@ -42,6 +42,7 @@ const fieldsIn = (project: string): RuleField[] => [
 function RuleDialog({ project, row, from, onClose }: { project: Project; row?: Setting; from?: Setting; onClose: () => void }) {
   const [name, setName] = useState(row?.name ?? copyName(from?.name ?? ""));
   const [r, setRule] = useState<Rule>(() => (row ?? from ? readRule((row ?? from)!.body) : newRule()));
+  const id = useSettingId();
   const fields = fieldsIn(project.id);
   const problem = ruleProblem(r);
   const words = (field: string, v: unknown) => (field.startsWith("custom:") ? String(v ?? "") : valueWords(field, v));
@@ -51,7 +52,7 @@ function RuleDialog({ project, row, from, onClose }: { project: Project; row?: S
   const act = (i: number, t: Then) => put({ then: r.then.map((x, j) => (j === i ? t : x)) });
   return (
     <ActDialog wide title={row ? "自動化の編集" : "新しい自動化"} action={row ? "保存" : "作成"} ready={!problem && Boolean(name.trim())} onClose={onClose}
-      act={() => saveSetting(project.id, "RULE", row, { name: name.trim(), body: r })}>
+      act={() => saveSetting(project.id, "RULE", row, { name: name.trim(), body: r }, { id })}>
       <div className="flex flex-col gap-3">
         <FieldRow as="label" label="名前"><Input autoFocus value={name} maxLength={100} placeholder="緊急は佐藤へ" onChange={(e) => setName(e.target.value)} /></FieldRow>
         <FieldRow label="きっかけ">

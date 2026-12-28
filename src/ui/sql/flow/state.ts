@@ -268,9 +268,9 @@ export const counting = signal(false);
 /** 途中の件数: 部品ごとの行の数（表は、サーバーに件数だけ聞く）。 */
 export async function countAll(): Promise<void> {
   const f = flow.peek();
-  const text = countSql(f, tablesOf.peek());
   counting.value = true;
   try {
+    const text = countSql(f, tablesOf.peek());
     const next = { ...counts.peek() };
     const vals = Object.fromEntries(st.askedParameters.peek().map((k) => [k, st.values.peek()[k] ?? ""]));
     await Promise.all([

@@ -11,7 +11,7 @@ import { ActDialog } from "../more/parts";
 import { DayInput } from "../parts";
 import * as st from "../state";
 import { ClockNotice } from "./Clock";
-import { deleteSetting, saveSetting } from "./draft";
+import { deleteSetting, saveSetting, useSettingId } from "./draft";
 import { type Asked, DeleteDialog, ListTab, copyName } from "./ListTab";
 import { DAYS, type Every, type Repeat, type Template, isoDay, newRepeat, nextRuns, readRepeat, readTemplate, repeatProblem, repeatWords } from "./model";
 import { Children, SetEditor, keptChildren, valueWords } from "./SetEditor";
@@ -39,9 +39,10 @@ export function TemplatesTab({ project }: { project: Project }) {
 function TemplateDialog({ project, row, from, onClose }: { project: Project; row?: Setting; from?: Setting; onClose: () => void }) {
   const [name, setName] = useState(row?.name ?? copyName(from?.name ?? ""));
   const [t, setT] = useState<Template>(() => readTemplate((row ?? from)?.body));
+  const id = useSettingId();
   return (
     <ActDialog wide title={row ? "テンプレートの編集" : "新しいテンプレート"} action={row ? "保存" : "作成"} ready={Boolean(name.trim())} onClose={onClose}
-      act={() => saveSetting(project.id, "TEMPLATE", row, { name: name.trim(), body: { set: t.set, children: keptChildren(t.children) } })}>
+      act={() => saveSetting(project.id, "TEMPLATE", row, { name: name.trim(), body: { set: t.set, children: keptChildren(t.children) } }, { id })}>
       <div className="flex flex-col gap-1">
         <FieldRow as="label" label="名前" className="mb-1 border-b pb-3"><Input autoFocus value={name} maxLength={100} placeholder="衛星のモードを足す" onChange={(e) => setName(e.target.value)} /></FieldRow>
         <SetEditor project={project.id} value={t.set} titleHint="空なら、作るときに入力" onChange={(set) => setT({ ...t, set })} />
@@ -77,13 +78,14 @@ function RepeatDialog({ project, row, from, onClose }: { project: Project; row?:
   const now = st.now.peek();
   const [name, setName] = useState(row?.name ?? copyName(from?.name ?? ""));
   const [r, setR] = useState<Repeat>(() => (row ?? from ? readRepeat((row ?? from)!.body, now) : newRepeat(now)));
+  const id = useSettingId();
   const put = (part: Partial<Repeat>) => setR({ ...r, ...part });
   const problem = repeatProblem(r);
   const every = (e: Every) => { const { days: _d, day: _m, ...rest } = r; setR({ ...rest, every: e, ...(e === "WEEK" ? { days: r.days?.length ? r.days : [isoDay(now)] } : e === "MONTH" ? { day: r.day ?? 1 } : {}) }); };
   const next = problem ? [] : nextRuns(r, now, 3);
   return (
     <ActDialog wide title={row ? "繰り返しの編集" : "新しい繰り返し"} action={row ? "保存" : "作成"} ready={!problem} onClose={onClose}
-      act={() => saveSetting(project.id, "REPEAT", row, { name: name.trim() || String(r.set.title), body: { ...r, children: keptChildren(r.children) } })}>
+      act={() => saveSetting(project.id, "REPEAT", row, { name: name.trim() || String(r.set.title), body: { ...r, children: keptChildren(r.children) } }, { id })}>
       <div className="flex flex-col gap-1">
         <FieldRow as="label" label="名前"><Input autoFocus value={name} maxLength={100} placeholder="空なら題名と同じ" onChange={(e) => setName(e.target.value)} /></FieldRow>
         <FieldRow label="いつ">

@@ -16,7 +16,7 @@ import { FromText, FromTextButton, YELLOW } from "./from-text/FromText";
 import { type DraftField, moved, touched } from "./from-text/draft";
 import { attachFiles, filesIn, refusedFile } from "./files";
 import * as m from "./model";
-import { DayInput, OptionPick, PersonPick, Picker, StateBadge, colorStyle, priorityChoices } from "./parts";
+import { DayInput, OptionPick, PersonPick, Picker, StateBadge, colorStyle, priorityChoices, unfinishedDay } from "./parts";
 import * as st from "./state";
 import { LevelPick, capOf, leveled } from "./levels";
 import { current, findLevel } from "../core/classification";
@@ -28,13 +28,18 @@ export function NewTicketDialog() {
   return <Form key={d.newId} d={d} />;
 }
 
+const choice = (type: "STATE" | "KIND" | "PART") => (project: string, id: string): boolean => !m.optionsOf(st.home.peek(), project, type).some((o) => o.id === id);
+const plan = (_project: string, id: string): boolean => !st.planOf(id);
+/** 項目 → その値が、もうプロジェクトの設定にないか。 */
+const GONE: Record<string, ((project: string, id: string) => boolean) | undefined> = { state: choice("STATE"), kind: choice("KIND"), part: choice("PART"), sprint: plan, release: plan };
+
 const EMPTY = (v: unknown): boolean => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
 
 function Form({ d }: { d: st.Draft }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [again, setAgain] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const fields = useRef<HTMLDivElement>(null);
   const change = (part: Partial<st.Draft>) => { st.creating.value = { ...st.creating.peek()!, ...part }; };
   const set = (part: TicketSet) => { const now = st.creating.peek()!; change({ set: { ...now.set, ...part }, pasted: touched(now.pasted, part) }); };
   const yellow = (f: DraftField) => (d.pasted?.put.includes(f) ? YELLOW : "");
@@ -62,8 +67,10 @@ function Form({ d }: { d: st.Draft }) {
   };
   const template = (t: Setting | undefined) => {
     const body = (t?.body ?? {}) as { set?: TicketSet };
+    // テンプレートのあとで設定から消した種類・部品などは入れない（入れると、選び直すまで作れない）
+    const put = Object.fromEntries(Object.entries(body.set ?? {}).filter(([k, v]) => EMPTY(v) || !GONE[k]?.(d.project, String(v))));
     const typed = Object.fromEntries(Object.entries(s).filter(([, v]) => !EMPTY(v)));
-    change({ template: t?.id ?? "", set: { ...body.set, ...typed } });
+    change({ template: t?.id ?? "", set: { ...put, ...typed } });
   };
   const addFiles = (files: File[]) => {
     const why = files.map(refusedFile).filter(Boolean);
@@ -72,6 +79,8 @@ function Form({ d }: { d: st.Draft }) {
   };
   const send = async () => {
     if (busy || missing) return;
+    const half = unfinishedDay(fields.current);
+    if (half) { setError(half); return; }
     setBusy(true);
     setError("");
     try {
@@ -79,7 +88,7 @@ function Form({ d }: { d: st.Draft }) {
       const got = d.files.length ? await attachFiles(r.id, d.files) : [];
       st.closeNew(true);
       if (got.length === d.files.length) status(`${r.no} を作成: ${r.title}`);
-      if (again) st.newTicket({ project: d.project, set: { kind, ...(s.assignee ? { assignee: s.assignee } : {}), ...(s.labels?.length ? { labels: s.labels } : {}) } });
+      if (d.again) st.newTicket({ project: d.project, again: true, set: { kind, ...(s.assignee ? { assignee: s.assignee } : {}), ...(s.labels?.length ? { labels: s.labels } : {}) } });
       else void st.openTicket(r.id);
     } catch (e) {
       setError((e as Error).message);
@@ -94,7 +103,7 @@ function Form({ d }: { d: st.Draft }) {
           <DialogTitle>新規チケット</DialogTitle>
           <DialogDescription className="sr-only">チケットの登録</DialogDescription>
         </DialogHeader>
-        <div className="@container -m-1 flex min-h-0 flex-col gap-3 overflow-auto p-1">
+        <div ref={fields} className="@container -m-1 flex min-h-0 flex-col gap-3 overflow-auto p-1">
           {st.resumed.value ? <Notice quiet>書きかけの続き <Button variant="link" size="xs" onClick={() => { st.closeNew(true); st.newTicket(); }}>最初から入力</Button></Notice> : null}
           <div className="flex flex-wrap items-center gap-2">
             <Picker label="プロジェクト" className="max-w-64 font-semibold" value={[d.project]} choices={st.makeable.value.map((p) => ({ value: p.id, label: p.name }))} onChange={([p]) => project(p)} />
@@ -133,7 +142,7 @@ function Form({ d }: { d: st.Draft }) {
           {error ? <Notice tone="bad" quiet>{error}</Notice> : null}
         </div>
         <DialogFooter className="items-center">
-          <Check checked={again} onChange={setAgain} className="mr-auto">続けて作成</Check>
+          <Check checked={Boolean(d.again)} onChange={(again) => change({ again })} className="mr-auto">続けて作成</Check>
           <Button variant="outline" disabled={busy} title="書きかけは、ページを閉じるまで残る" onClick={() => st.closeNew()}>閉じる</Button>
           <Button disabled={busy || missing || !d.project} title={missing ? "必須（*）の欄を入力" : "Ctrl+Enter でも作成"} onClick={() => void send()}>{busy ? <Spinner /> : null}作成</Button>
         </DialogFooter>

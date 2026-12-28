@@ -7,9 +7,14 @@ import { newId, type Project, type Setting } from "../api";
 import { messageOf, oneSetting, say } from "../more/base";
 import * as st from "../state";
 
-/** 設定を保存して、読み直す。set の一部だけでもよい。 */
-export async function saveSetting(project: string, type: string, row: Setting | undefined, set: { name?: string; body?: object; active?: boolean; shared?: boolean; order?: number }, revision = row?.revision): Promise<Setting> {
-  const v = await st.call<{ setting: Setting }>("setting_save", { ...(row ? { id: row.id, revision } : { newId: newId("setting") }), project, type, set });
+/** 新しい設定の ID。窓を開いているあいだは同じ（答えが届かず押し直したときに、2 つにならないように）。 */
+export const useSettingId = (): string => useState(() => newId("setting"))[0];
+
+/** 設定を保存して、読み直す。set の一部だけでもよい。more.id: 新しい設定の ID（useSettingId）、more.revision: 直し始めた版。 */
+export async function saveSetting(project: string, type: string, row: Setting | undefined, set: { name?: string; body?: object; active?: boolean; shared?: boolean; order?: number },
+  more: { id?: string; revision?: number } = {}): Promise<Setting> {
+  const which = row ? { id: row.id, revision: more.revision ?? row.revision } : { newId: more.id ?? newId("setting") };
+  const v = await st.call<{ setting: Setting }>("setting_save", { ...which, project, type, set });
   await st.reloadHome();
   return v.setting;
 }
@@ -53,7 +58,7 @@ export function useSetting<T extends object>(project: Project, type: string, rea
       setBusy(true);
       setWhy("");
       try {
-        await saveSetting(project.id, type, row, { body: draft.value, active: true }, draft.revision);
+        await saveSetting(project.id, type, row, { body: draft.value, active: true }, { revision: draft.revision });
         setDraft(null);
         say("設定を保存");
       } catch (e) {

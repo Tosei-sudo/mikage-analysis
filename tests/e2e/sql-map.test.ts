@@ -61,6 +61,11 @@ describe("表・グラフ・地図の切り替え", () => {
     // 開く・たたむ
     await page.click(".foldedInput");
     expect(await page.isVisible(".editor textarea")).toBe(true);
+    await page.waitForFunction(() => document.activeElement === document.querySelector(".editor textarea")); // 次の描画で入力欄へ
+    // 今の入力方法をもう一度押しても開く
+    await page.click(".foldInput");
+    await page.getByRole("radio", { name: "SQL", exact: true }).click();
+    expect(await page.isVisible(".editor textarea")).toBe(true);
     await page.click(".foldInput");
     expect(await page.isVisible(".editor textarea")).toBe(false);
     // 左でデータを選んでも、地図のまま。表の名前を入れると入力欄が開く
