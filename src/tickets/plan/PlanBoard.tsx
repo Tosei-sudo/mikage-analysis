@@ -186,7 +186,7 @@ function Lane({ plan, type, rows: own, shown, sorted, manage, picked, plans: lis
     setOver(null);
   };
   return (
-    <section aria-label={title} className={cn("rounded-lg border bg-background", over !== null && "border-primary ring-2 ring-primary/20")} onDragOver={(e) => place(e, shown.length)}
+    <section aria-label={title} className={cn("rounded-lg border bg-background", over !== null && "border-primary ring-2 ring-primary/20")} onDragEnter={(e) => place(e, shown.length)} onDragOver={(e) => place(e, shown.length)}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null); }} onDrop={drop}>
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-2">
         <Button variant="ghost" size="icon-xs" aria-expanded={open} aria-label={open ? "閉じる" : "開く"} onClick={() => setOpen(!open)}><ChevronRightIcon className={cn("transition-transform", open && "rotate-90")} /></Button>
@@ -250,10 +250,11 @@ function Item({ row: r, line, picked, onPick, onOver, menu }: {
 }) {
   const works = mayWork(r);
   const on = picked.has(r.id);
+  const onRow = (e: DragEvent) => { const b = e.currentTarget.getBoundingClientRect(); onOver(e, e.clientY > b.top + b.height / 2); };
   return (
     <li className={cn("group relative flex items-center gap-2 border-b px-2 py-1.5 text-sm last:border-b-0 hover:bg-muted/50", works && "cursor-grab", on && "bg-accent")} draggable={works} data-ticket={r.no}
       onDragStart={(e) => { e.dataTransfer.setData(DRAG, (on ? [...picked] : [r.id]).join(" ")); e.dataTransfer.setData("text/plain", `${r.no} ${r.title}`); e.dataTransfer.effectAllowed = "move"; }}
-      onDragOver={(e) => { const b = e.currentTarget.getBoundingClientRect(); onOver(e, e.clientY > b.top + b.height / 2); }}>
+      onDragEnter={onRow} onDragOver={onRow}>
       {line ? <span className={cn("pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-primary", line === "above" ? "-top-px" : "-bottom-px")} /> : null}
       <Checkbox className={cn("opacity-0 group-hover:opacity-100 focus-visible:opacity-100", (on || picked.size > 0) && "opacity-100", !works && "invisible")} checked={on} aria-label={`${r.no}を選択`} onCheckedChange={(v) => onPick(r.id, v === true)} />
       <PriorityDot value={r.priority} />
