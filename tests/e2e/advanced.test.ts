@@ -216,6 +216,19 @@ describe("ダッシュボード（第 4 弾）", () => {
     await settled(page);
     expect(await page.evaluate((id) => ((window as unknown as Win).__analysis.dash.layout.value as { panels: { id: string; build: { metric?: string } }[] }).panels.find((p) => p.id === id)!.build.metric, id)).toBe("達成率");
     expect((await result(id))?.columns).toEqual(["KIND", "達成率"]);
+    // 使っている指標を消す → パネルに理由。「⋯」のメニューは開き、直せる（ページは白くならない）
+    await page.click("#dashMore");
+    await page.click("#dashMetrics");
+    await page.click("[role=dialog] button[aria-label='指標「達成率」を削除']");
+    await page.click("#metricsApply");
+    await settled(page);
+    expect(await page.textContent(`section[data-panel=${id}]`)).toContain("指標「達成率」なし");
+    await page.click("button[aria-label='パネル「種類ごとの完了率」の操作']");
+    await page.waitForSelector("[role=menuitem]:has-text('編集…')");
+    expect(await page.locator("[role=menuitem]:has-text('SQL で開く')").count()).toBe(0);
+    await page.keyboard.press("Escape");
+    // 衛星カタログを読めたときの問い直しも、このパネルで止まらない
+    await page.evaluate(() => (window as unknown as Win).__analysis.dash.reachLoaded());
     await page.evaluate((id) => (window as unknown as Win).__analysis.dash.removePanel(id), id);
   });
 

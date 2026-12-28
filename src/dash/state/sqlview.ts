@@ -66,12 +66,20 @@ export function openInSql(p: Panel, edit: boolean): void {
   views.show("sql");
 }
 
-/** データのパネルの SQL を、データの問いを WITH で前に付けて 1 つの SQL に（SQL の画面で開く。SPARQL のデータは不可で null）。 */
+/**
+ * データのパネルの SQL を、データの問いを WITH で前に付けて 1 つの SQL に（SQL の画面で開く）。SPARQL のデータと、消した指標を使う問いは不可で null
+ * （メニューを描くときにも呼ぶので投げない。投げるとページ全体が白くなる。指標のない理由はパネルに出ている）。
+ */
 export function sqlWithData(p: Panel): string | null {
   const d = layout.peek().data.find((x) => x.name === p.data);
   if (!d || d.lang !== "sql") return null;
   // パネルの問いが WITH で始まるなら、同じ WITH の並びに足す（WITH は 1 つだけ）。指標は式に
-  const text = expandMetrics(p.text, metricsFor(layout.peek().metrics ?? [], p.data));
+  let text: string;
+  try {
+    text = expandMetrics(p.text, metricsFor(layout.peek().metrics ?? [], p.data));
+  } catch {
+    return null;
+  }
   const own = /^\s*WITH(\s+RECURSIVE)?\s+/i.exec(text);
   return `WITH${own?.[1] ? " RECURSIVE" : ""} ${quoteName(d.name)} AS (\n${d.text.trim().replace(/;+\s*$/, "")}\n)${own ? `, ${text.slice(own[0].length)}` : `\n${text}`}`;
 }
