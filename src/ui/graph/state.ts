@@ -59,3 +59,7 @@ export const logsShown = signal(false);
 export const ticketsOn = signal(false);
 /** チケットの画面を一度でも出したか。 */
 export const ticketsShown = signal(false);
+/** ナレッジのタブを出すか（MIKAGE の設定 mikage/config の knowledge: 設定ファイルに knowledge がある）。 */
+export const knowledgeOn = signal(false);
+/** ナレッジの画面を一度でも出したか。 */
+export const knowledgeShown = signal(false);

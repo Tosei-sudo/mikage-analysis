@@ -7001,6 +7001,426 @@
      "role": "mailedAt"
     }
    ]
+  },
+  "TBL_KNOWLEDGE": {
+   "title": "ナレッジの記事",
+   "geometry": null,
+   "setting": "knowledge.url",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "KNOWLEDGE_ID",
+     "alias": "記事ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "KNOWLEDGE_KIND",
+     "alias": "種類",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 16
+    },
+    {
+     "name": "TITLE",
+     "alias": "題名",
+     "type": "TEXT",
+     "role": "title",
+     "length": 255
+    },
+    {
+     "name": "SUMMARY",
+     "alias": "ひと目で",
+     "type": "TEXT",
+     "role": "summary",
+     "length": 500
+    },
+    {
+     "name": "BODY",
+     "alias": "本文",
+     "type": "TEXT",
+     "role": "body",
+     "length": 100000
+    },
+    {
+     "name": "MANAGER_USER",
+     "alias": "管理人",
+     "type": "TEXT",
+     "role": "manager",
+     "length": 255
+    },
+    {
+     "name": "FIRST_AUTHOR_USER",
+     "alias": "最初に書いた人",
+     "type": "TEXT",
+     "role": "firstBy",
+     "length": 255
+    },
+    {
+     "name": "FIRST_WRITTEN_AT",
+     "alias": "最初に公開した日時",
+     "type": "DATE",
+     "role": "firstAt"
+    },
+    {
+     "name": "AUTHOR_USER",
+     "alias": "今の版を書いた人",
+     "type": "TEXT",
+     "role": "by",
+     "length": 255
+    },
+    {
+     "name": "WRITTEN_AT",
+     "alias": "今の版の日時",
+     "type": "DATE",
+     "role": "at"
+    },
+    {
+     "name": "REVIEW_MONTHS",
+     "alias": "見直しの間隔（月）",
+     "type": "LONG",
+     "role": "reviewMonths"
+    },
+    {
+     "name": "REVIEW_AT",
+     "alias": "見直しの時期",
+     "type": "DATE",
+     "role": "reviewAt"
+    },
+    {
+     "name": "CHECKED_USER",
+     "alias": "確かめた人",
+     "type": "TEXT",
+     "role": "checkedBy",
+     "length": 255
+    },
+    {
+     "name": "CHECKED_AT",
+     "alias": "確かめた日時",
+     "type": "DATE",
+     "role": "checkedAt"
+    },
+    {
+     "name": "ARCHIVED",
+     "alias": "しまった",
+     "type": "SHORT",
+     "role": "archived"
+    },
+    {
+     "name": "REVISION",
+     "alias": "版",
+     "type": "LONG",
+     "role": "revision"
+    },
+    {
+     "name": "SECURITY_LEVEL",
+     "alias": "機密区分",
+     "type": "TEXT",
+     "role": "securityLevel",
+     "length": 64
+    },
+    {
+     "name": "SECURITY_CATEGORY",
+     "alias": "情報の種類",
+     "type": "TEXT",
+     "role": "securityCategory",
+     "length": 255
+    }
+   ]
+  },
+  "TBL_KNOWLEDGE_LINK": {
+   "title": "ナレッジの記事と分類",
+   "geometry": null,
+   "setting": "knowledge.links",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "LINK_ID",
+     "alias": "つながりID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "KNOWLEDGE_ID",
+     "alias": "記事ID",
+     "type": "TEXT",
+     "role": "article",
+     "length": 64
+    },
+    {
+     "name": "TARGET_KIND",
+     "alias": "つなぐもの",
+     "type": "TEXT",
+     "role": "targetKind",
+     "length": 16
+    },
+    {
+     "name": "TARGET_ID",
+     "alias": "分類・個体のID",
+     "type": "TEXT",
+     "role": "target",
+     "length": 64
+    },
+    {
+     "name": "TARGET_NAME",
+     "alias": "書いた時の名前",
+     "type": "TEXT",
+     "role": "name",
+     "length": 500
+    },
+    {
+     "name": "SORT_ORDER",
+     "alias": "順番",
+     "type": "LONG",
+     "role": "order"
+    }
+   ]
+  },
+  "TBL_KNOWLEDGE_FIGURE": {
+   "title": "ナレッジの写真",
+   "geometry": null,
+   "setting": "knowledge.figures",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "FIGURE_ID",
+     "alias": "写真ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "KNOWLEDGE_ID",
+     "alias": "記事ID",
+     "type": "TEXT",
+     "role": "article",
+     "length": 64
+    },
+    {
+     "name": "FILE_NAME",
+     "alias": "ファイル名",
+     "type": "TEXT",
+     "role": "file",
+     "length": 255
+    },
+    {
+     "name": "OBS_ID",
+     "alias": "元の観測記録のID",
+     "type": "TEXT",
+     "role": "obs",
+     "length": 64
+    },
+    {
+     "name": "IMAGE_ID",
+     "alias": "元の画像のID",
+     "type": "TEXT",
+     "role": "image",
+     "length": 255
+    },
+    {
+     "name": "IMAGE_TIME",
+     "alias": "撮像日時",
+     "type": "DATE",
+     "role": "imageTime"
+    },
+    {
+     "name": "SATELLITE",
+     "alias": "衛星",
+     "type": "TEXT",
+     "role": "satellite",
+     "length": 255
+    },
+    {
+     "name": "SENSOR_TYPE",
+     "alias": "センサー種別",
+     "type": "TEXT",
+     "role": "sensorType",
+     "length": 64
+    },
+    {
+     "name": "PLACE_NAME",
+     "alias": "場所",
+     "type": "TEXT",
+     "role": "place",
+     "length": 255
+    },
+    {
+     "name": "KIND",
+     "alias": "種別",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 500
+    },
+    {
+     "name": "ADDED_USER",
+     "alias": "足した人",
+     "type": "TEXT",
+     "role": "by",
+     "length": 255
+    },
+    {
+     "name": "ADDED_AT",
+     "alias": "足した日時",
+     "type": "DATE",
+     "role": "at"
+    },
+    {
+     "name": "SECURITY_LEVEL",
+     "alias": "機密区分",
+     "type": "TEXT",
+     "role": "securityLevel",
+     "length": 64
+    },
+    {
+     "name": "SECURITY_CATEGORY",
+     "alias": "情報の種類",
+     "type": "TEXT",
+     "role": "securityCategory",
+     "length": 255
+    }
+   ]
+  },
+  "TBL_KNOWLEDGE_REVISION": {
+   "title": "ナレッジの版",
+   "geometry": null,
+   "setting": "knowledge.revisions",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "REVISION_ID",
+     "alias": "版ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "KNOWLEDGE_ID",
+     "alias": "記事ID",
+     "type": "TEXT",
+     "role": "article",
+     "length": 64
+    },
+    {
+     "name": "STATE",
+     "alias": "状態",
+     "type": "TEXT",
+     "role": "state",
+     "length": 16
+    },
+    {
+     "name": "REVISION",
+     "alias": "版",
+     "type": "LONG",
+     "role": "revision"
+    },
+    {
+     "name": "BASE_REVISION",
+     "alias": "書き始めたときの版",
+     "type": "LONG",
+     "role": "base"
+    },
+    {
+     "name": "KNOWLEDGE_KIND",
+     "alias": "種類",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 16
+    },
+    {
+     "name": "TITLE",
+     "alias": "題名",
+     "type": "TEXT",
+     "role": "title",
+     "length": 255
+    },
+    {
+     "name": "SUMMARY",
+     "alias": "ひと目で",
+     "type": "TEXT",
+     "role": "summary",
+     "length": 500
+    },
+    {
+     "name": "BODY",
+     "alias": "本文",
+     "type": "TEXT",
+     "role": "body",
+     "length": 100000
+    },
+    {
+     "name": "LINKS",
+     "alias": "つなぐ分類・個体",
+     "type": "TEXT",
+     "role": "links",
+     "length": 20000
+    },
+    {
+     "name": "REVIEW_MONTHS",
+     "alias": "見直しの間隔（月）",
+     "type": "LONG",
+     "role": "reviewMonths"
+    },
+    {
+     "name": "NOTE",
+     "alias": "変更のひとこと",
+     "type": "TEXT",
+     "role": "note",
+     "length": 500
+    },
+    {
+     "name": "AUTHOR_USER",
+     "alias": "書いた人",
+     "type": "TEXT",
+     "role": "by",
+     "length": 255
+    },
+    {
+     "name": "WRITTEN_AT",
+     "alias": "書いた日時",
+     "type": "DATE",
+     "role": "at"
+    },
+    {
+     "name": "DECIDED_USER",
+     "alias": "承認・差し戻しをした人",
+     "type": "TEXT",
+     "role": "decidedBy",
+     "length": 255
+    },
+    {
+     "name": "DECIDED_AT",
+     "alias": "承認・差し戻しの日時",
+     "type": "DATE",
+     "role": "decidedAt"
+    },
+    {
+     "name": "DECIDED_NOTE",
+     "alias": "差し戻しの理由",
+     "type": "TEXT",
+     "role": "decidedNote",
+     "length": 1000
+    },
+    {
+     "name": "SECURITY_LEVEL",
+     "alias": "機密区分",
+     "type": "TEXT",
+     "role": "securityLevel",
+     "length": 64
+    },
+    {
+     "name": "SECURITY_CATEGORY",
+     "alias": "情報の種類",
+     "type": "TEXT",
+     "role": "securityCategory",
+     "length": 255
+    }
+   ]
   }
  },
  "views": {

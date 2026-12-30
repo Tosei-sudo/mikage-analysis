@@ -126,6 +126,7 @@ const LIBRARIES: [string, RegExp][] = [
   ["jszip", /node_modules[\\/]jszip[\\/]/],
   ["fullcalendar", /node_modules[\\/](@fullcalendar|@full-ui|temporal-[a-z]+)[\\/]/],
   ["xyflow", /node_modules[\\/](@xyflow|d3-[a-z]+|zustand|classcat)[\\/]/],
+  ["tiptap", /node_modules[\\/](@tiptap|prosemirror-[a-z-]+|linkifyjs|fast-equals|orderedmap|rope-sequence|w3c-keyname)[\\/]/],
   ["sqlite", /node_modules[\\/]@sqlite\.org[\\/].*\.mjs$/],
 ];
 

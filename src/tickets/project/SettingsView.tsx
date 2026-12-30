@@ -11,6 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { Picker } from "@/components/pick";
 import { Note, Notice } from "@/components/app";
 import { cn } from "@/lib/utils";
 import { status } from "../../core/esri";
@@ -18,7 +19,7 @@ import { copyText } from "../../export/save";
 import type { Color, Option, Project, StateClass, Template } from "../api";
 import { call, newId } from "../api";
 import * as m from "../model";
-import { OptionBadge, PeoplePick, PersonMark, Picker, colorOf, colorStyle, teamChoices } from "../parts";
+import { OptionBadge, PeoplePick, PersonMark, colorOf, colorStyle, teamChoices } from "../parts";
 import { SETTING_TABS } from "../settings/tabs";
 import { capChoices, capWord, capped } from "../levels";
 import { current, findLevel, valueOf } from "../../core/classification";

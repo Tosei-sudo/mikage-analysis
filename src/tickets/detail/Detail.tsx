@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { Picker, type Choice } from "@/components/pick";
 import { CommitInput, Note, Notice, Problem } from "@/components/app";
 import { cn } from "@/lib/utils";
 import { status } from "../../core/esri";
@@ -14,16 +15,18 @@ import { copyText } from "../../export/save";
 import type { Change, Comment, Context, Row, TicketFile, TicketSet, Whole } from "../api";
 import * as api from "../api";
 import { CustomFields, isHidden } from "../fields/CustomFields";
-import { attachFiles, filesIn, isPicture, readFile, saveFile } from "../files";
+import { filesIn } from "../../core/picked-files";
+import { attachFiles, isPicture, readFile, saveFile } from "../files";
 import { labelsIn } from "../list/filters";
 import * as m from "../model";
-import { DayInput, OptionBadge, OptionPick, PersonMark, PersonPick, Picker, PriorityMark, StateBadge, TargetText, TicketLink, priorityChoices, type Choice } from "../parts";
+import { DayInput, OptionBadge, OptionPick, PersonMark, PersonPick, PriorityMark, StateBadge, TargetText, TicketLink, priorityChoices } from "../parts";
 import * as st from "../state";
 import { TicketText, WriteBox } from "../Text";
 import { Fact } from "./Fact";
 import { DetailFacts, DetailMenu, DetailSections } from "./More";
 import { LevelMark } from "../../app/LevelBand";
-import { LevelPick, LevelText, levelOfRow, leveled } from "../levels";
+import { LevelText } from "../../app/LevelPick";
+import { LevelPick, levelOfRow, leveled } from "../levels";
 
 export function Detail() {
   const w = st.whole.value;

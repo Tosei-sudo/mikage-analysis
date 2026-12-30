@@ -214,6 +214,10 @@ export const SQL_ONLY: TableSpec[] = [
   { t: "TBL_TICKET_LINK", at: ["tickets.links"] },
   { t: "TBL_TICKET_WORK", at: ["tickets.works"] },
   { t: "TBL_TICKET_PLAN", at: ["tickets.plans"] },
+  // ナレッジ（書くのは MIKAGE の入力の窓口だけ）。版の表（revisions）には人の下書きと差し戻しの理由があるので出さない
+  { t: "TBL_KNOWLEDGE", at: ["knowledge"] },
+  { t: "TBL_KNOWLEDGE_LINK", at: ["knowledge.links"] },
+  { t: "TBL_KNOWLEDGE_FIGURE", at: ["knowledge.figures"] },
 ];
 /** 設定ファイルから読むすべての表（MIKAGE の表の定義の順）。 */
 export const ALL_SPECS: TableSpec[] = (() => {

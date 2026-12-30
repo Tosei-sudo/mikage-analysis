@@ -17,7 +17,7 @@ import * as an from "./ui/map/analysis";
 import * as notes from "./ui/sql/Side";
 import * as sparqlEngine from "./sparql/engine";
 import { VIEW_LABEL, currentView, views, type View } from "./ui/views";
-import { configReady, etlOn, etlShown, feedShown, logsOn, logsShown, ticketsOn, ticketsShown } from "./ui/graph/state";
+import { configReady, etlOn, etlShown, feedShown, logsOn, logsShown, ticketsOn, ticketsShown, knowledgeOn, knowledgeShown } from "./ui/graph/state";
 import * as etl from "./etl/state";
 import * as logs from "./logs/state";
 import { work } from "./work/store";
@@ -54,25 +54,28 @@ webLog.place.table = (url) => sql.tables.peek().find((t) => layerKey(t.url) === 
 webLog.watchErrors();
 
 /** 画面のアドレス（ネットワーク図は # なし）。 */
-const OWN_HASH: Record<View, string> = { graph: "", sql: "#sql", feed: "#feed", dashboard: "#dashboard", etl: "#etl", logs: "#logs", tickets: "#tickets" };
-const KNOWN_HASH = /^#(sql|feed|dashboard|etl|logs|tickets)/;
-/** 画面を切り替える（ネットワーク図・SQL・地図（1 つの画面）・新着画像・ダッシュボード・空間 ETL・ログ分析・チケット）。 */
+const OWN_HASH: Record<View, string> = { graph: "", sql: "#sql", feed: "#feed", dashboard: "#dashboard", etl: "#etl", logs: "#logs", tickets: "#tickets", knowledge: "#knowledge" };
+const KNOWN_HASH = /^#(sql|feed|dashboard|etl|logs|tickets|knowledge)/;
+/** 画面を切り替える（ネットワーク図・SQL・地図（1 つの画面）・新着画像・ダッシュボード・空間 ETL・ログ分析・チケット・ナレッジ）。 */
 export function showView(view: View): void {
   if (view === "feed" && !servedByMikage()) return;
   if (view === "etl" && !etlOn.peek()) return;
   if (view === "logs" && !logsOn.peek()) return;
   if (view === "tickets" && !ticketsOn.peek()) return;
+  if (view === "knowledge" && !knowledgeOn.peek()) return;
   // 空間 ETL は MIKAGE が窓口を持つときだけ（mikage/config の etl）。はじめて出すときに作り、接続・フォルダを聞く。
   if (view === "etl") etlShown.value = true;
   // ログ分析はポータルの「開発者グループ」だけ（mikage/config の logs）。はじめて出すときに作り、今日のログを読む。
   if (view === "logs") logsShown.value = true;
   // チケットは設定ファイルに tickets があるとき（mikage/config の tickets）。はじめて出すときに作り、プロジェクトと一覧を読む。
   if (view === "tickets") ticketsShown.value = true;
+  // ナレッジは設定ファイルに knowledge があるとき（mikage/config の knowledge）。はじめて出すときに作り、記事の一覧を読む。
+  if (view === "knowledge") knowledgeShown.value = true;
   // 新着画像は MIKAGE から開いたときだけ（MIKAGE が検索し、開く）。はじめて出すときに作る。
   if (view === "feed") feedShown.value = true;
   currentView.value = view;
   feed.active.value = view === "feed";
-  // アドレスを今の画面に: ダッシュボード（#dashboard/<ID>）とチケット（#tickets/…）の続きは、それぞれの state が書く
+  // アドレスを今の画面に: ダッシュボード（#dashboard/<ID>）・チケット（#tickets/…）・ナレッジ（#knowledge/…）の続きは、それぞれの state が書く
   const own = OWN_HASH[view];
   if (own ? !location.hash.startsWith(own) : KNOWN_HASH.test(location.hash)) history.replaceState(null, "", own || location.pathname + location.search);
 }
@@ -91,7 +94,7 @@ createRoot(document.getElementById("app")!).render(createElement(App));
 start();
 (window as unknown as { __analysis: unknown }).__analysis = Object.assign(hooks, { S, sql, sqlHistory, map, mapCtl, an, notes, work, showView, sparqlEngine, mikage, graph, graphData, layout, feed, zone, dash, etl, logs, daily: () => import("./daily/material"), forceGl, followExtent, open3d });
 // ---- アドレスの画面 ----------------------------------------------------------------------------------------
-// #sql・#feed・#etl・#logs・#dashboard/<ID>・#tickets/…（共有のリンク http://127.0.0.1:<ポート>/dashboard/<ID> は MIKAGE が
+// #sql・#feed・#etl・#logs・#dashboard/<ID>・#tickets/…・#knowledge/…（共有のリンク http://127.0.0.1:<ポート>/dashboard/<ID> は MIKAGE が
 // #dashboard/<ID> に送り直す）。アドレスはいつも今の画面のものなので、何度呼んでもよい。
 /** アドレスの画面（ネットワーク図・知らないものは null）。 */
 function viewOfHash(): View | null {
@@ -101,6 +104,7 @@ function viewOfHash(): View | null {
   if (h === "#etl") return "etl";
   if (h === "#logs") return "logs";
   if (h.startsWith("#dashboard")) return "dashboard";
+  if (h.startsWith("#knowledge")) return "knowledge";
   return h.startsWith("#tickets") ? "tickets" : null;
 }
 /** アドレスの画面を出せない理由。 */
@@ -109,6 +113,7 @@ const NOT_HERE: Partial<Record<View, string>> = {
   etl: "MIKAGE の設定ファイルに spatialEtl なし",
   logs: "ポータルの「開発者グループ」のみ",
   tickets: "MIKAGE の設定ファイルに tickets なし",
+  knowledge: "MIKAGE の設定ファイルに knowledge なし",
 };
 /** アドレスの画面を出す（changed: アドレスが変わった。ほかのときは、もう開いているダッシュボードを替えない）。 */
 function showFromHash(changed = false): void {
@@ -140,9 +145,9 @@ window.addEventListener("mikage:config", () => {
   showFromHash();
   if (currentView.peek() === "dashboard" && !dash.opening.peek()) dash.shown();
 });
-// 空間 ETL・ログ分析・チケットは、MIKAGE の答え（etl・logs・tickets）で使えるとわかったらすぐ。基礎情報を読み終えるのは待たない
+// 空間 ETL・ログ分析・チケット・ナレッジは、MIKAGE の答え（etl・logs・tickets・knowledge）で使えるとわかったらすぐ。基礎情報を読み終えるのは待たない
 // （tsudo 2026-12-28「URL指定しても最初の画面に行く」: 待っている間は最初の画面のままで、QGIS の起動の途中に開くと切り替わらなかった）
-for (const on of [etlOn, logsOn, ticketsOn]) on.subscribe((yes) => { if (yes) showFromHash(); });
+for (const on of [etlOn, logsOn, ticketsOn, knowledgeOn]) on.subscribe((yes) => { if (yes) showFromHash(); });
 // MIKAGE から開いたとき（127.0.0.1）は、MIKAGE の設定ファイルですぐ開く。
 // そのあとは MIKAGE とのつながりを見て、QGIS を起動し直したら自動でつなぎ直す（core/link.ts）。
 async function startWithMikage(): Promise<void> {

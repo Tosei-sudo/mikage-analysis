@@ -31,6 +31,8 @@ export const mikage = {
   logs: false,
   /** チケットのタブが使えるか（設定ファイルに tickets がある。MIKAGE の窓口 mikage/input/tickets。tickets/api.ts）。 */
   tickets: false,
+  /** ナレッジのタブが使えるか（設定ファイルに knowledge がある。MIKAGE の窓口 mikage/input/knowledge。knowledge/api.ts）。 */
+  knowledge: false,
   /** クエリの履歴をこの PC に残すか（MIKAGE の窓口 mikage/history。ui/sql/history.ts）。 */
   history: false,
   /** つないでいる MIKAGE の起動の印（QGIS を起動し直すと変わる。core/link.ts）。"" はまだつないでいない。 */
@@ -53,6 +55,7 @@ export function takeSettings(m: MikageSettings): void {
   mikage.etl = m.etl === true;
   mikage.logs = m.logs === true;
   mikage.tickets = m.tickets === true;
+  mikage.knowledge = m.knowledge === true;
   mikage.history = m.history === true;
   mikage.server = m.server ?? "";
   mikage.run ||= mikage.server;
@@ -92,6 +95,8 @@ export interface MikageSettings {
   logs?: boolean;
   /** チケットの窓口があり、設定ファイルに tickets があるか（古い MIKAGE にはない: タブを出さない）。 */
   tickets?: boolean;
+  /** ナレッジの窓口があり、設定ファイルに knowledge があるか（古い MIKAGE にはない: タブを出さない）。 */
+  knowledge?: boolean;
   /** クエリの履歴の窓口があるか（古い MIKAGE にはない: ページを閉じるまでの履歴）。 */
   history?: boolean;
   /** MIKAGE の起動の印（起動し直すと変わる）。 */

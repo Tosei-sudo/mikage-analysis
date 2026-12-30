@@ -5,6 +5,7 @@ import { graphUsed } from "@/core/data";
 import { type Marking, highest, inkOn, levelOf, screenLevel, shown } from "@/core/classification";
 import { boardLevel } from "@/dash/used";
 import * as dash from "@/dash/state";
+import { knowledgeLevel } from "@/knowledge/level-now";
 import { ticketLevel } from "@/tickets/level-now";
 import { graphTick } from "@/ui/graph/state";
 import { usedOnMap } from "@/ui/map/state";
@@ -27,6 +28,9 @@ export const viewLevel = computed<Marking | null>(() => {
     case "tickets":
       // 出ているチケットの分も
       return highest([screenLevel.value, ticketLevel.value]);
+    case "knowledge":
+      // 出ている記事の分も
+      return highest([screenLevel.value, knowledgeLevel.value]);
     case "dashboard":
       return dash.item.value ? boardLevel.value : screenLevel.value;
     default:

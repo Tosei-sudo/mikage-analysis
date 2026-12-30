@@ -3,10 +3,11 @@ import { useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { Picker } from "@/components/pick";
 import { CommitInput } from "@/components/app";
 import { Fact } from "../detail/Fact";
 import { oneSetting } from "../more/base";
-import { DayInput, PersonPick, Picker } from "../parts";
+import { DayInput, PersonPick } from "../parts";
 import { type Field, type Fields, customKey, fieldsFor, readFields } from "../settings/model";
 
 const settingOf = (project: string): Fields => {

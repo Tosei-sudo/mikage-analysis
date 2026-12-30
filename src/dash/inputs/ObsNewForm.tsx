@@ -10,6 +10,7 @@ import { titleOf } from "../../obs/title";
 import * as dr from "../drawn";
 import * as rec from "../recording";
 import { Choices } from "./ObsNewChoices";
+import { Guide } from "./ObsNewGuide";
 import type { AiResult } from "./obs-new-ai";
 import { type Around, type Candidate, type Form, type KindInfo, type Seen, SEEN_WORD, kindAt, levelsOf } from "./obs-new";
 
@@ -84,6 +85,7 @@ export function FormFields({ id, f, set, info, kinds, confidences, reasons, keep
                 set={(v) => { const kind = v ? kindAt(f.kind, i, v) : kindAt(f.kind, i, l.chosen); set({ kind }); }} />
             ))}
             {!kinds.length ? <Note>分類体系なし（管理者に連絡）</Note> : null}
+            <div className="empty:hidden"><Guide kind={f.kind} name={f.object} /></div>
           </div>
         </FieldRow>
         <FieldRow label={info?.nameLabel || "個体"} labelWidth="4.5rem">

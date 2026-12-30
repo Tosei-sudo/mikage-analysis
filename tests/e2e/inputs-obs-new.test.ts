@@ -158,6 +158,28 @@ describe.skipIf(!GDAL)("観測記録の作成", () => {
     await expect.poll(() => box().locator(".obsNewWork").textContent(), { timeout: 30_000 }).toBe("自分が担当中");
   });
 
+  it("選んだ分類のナレッジの記事を、フォームの横の窓で読む。窓を出したまま書ける。全画面でも出る", async () => {
+    const guide = box().getByRole("button", { name: /^見分け方 \d+$/ });
+    const win = page.getByRole("dialog", { name: "見分け方" });
+    await guide.click();
+    await win.getByRole("heading", { name: "コンテナ船と貨物船の見分け方" }).waitFor();
+    expect(await win.getByRole("link", { name: "ナレッジで開く" }).getAttribute("href")).toBe("#knowledge/KN-SAMPLE01");
+    const note = box().getByRole("textbox", { name: "備考" });
+    await note.fill("読みながら");
+    await win.getByRole("list", { name: "近い記事" }).getByRole("button").nth(1).click();
+    await win.getByRole("heading", { name: "コンテナ船と貨物船の見分け方" }).waitFor({ state: "detached" });
+    await shoot("guide");
+    await win.getByRole("button", { name: "閉じる" }).click();
+    expect(await note.inputValue()).toBe("読みながら");
+    await note.fill("");
+    await page.click(".dashBar button[aria-label=全画面]");
+    await guide.click();
+    await win.waitFor();
+    expect(await win.evaluate((el) => Boolean(document.fullscreenElement?.contains(el)))).toBe(true);
+    await win.getByRole("button", { name: "閉じる" }).click();
+    await page.evaluate(() => document.exitFullscreen());
+  });
+
   it("前後の画像の対象物: 前と今の切り出しを並べ、1 件は継続、1 件は消失。記録済みは一覧から外れる", async () => {
     await box().locator(".obsNewCarriedTab").click();
     const list = box().locator(".obsNewCarried li");

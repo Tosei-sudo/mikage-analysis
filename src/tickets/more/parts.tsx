@@ -5,11 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { Picker, type Choice } from "@/components/pick";
 import { Note, Problem } from "@/components/app";
 import { cn } from "@/lib/utils";
 import type { Priority, Row } from "../api";
 import { PRIORITY_WORD, foldText, numberOf, wordsOf } from "../model";
-import { PRIORITY_COLOR, PersonMark, Picker, type Choice } from "../parts";
+import { PRIORITY_COLOR, PersonMark } from "../parts";
 import * as st from "../state";
 import { messageOf } from "./base";
 

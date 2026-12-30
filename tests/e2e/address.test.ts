@@ -11,7 +11,7 @@ const PYTHON = process.env.PYTHON || (process.platform === "win32" ? "python" : 
 const ID = "DB-ADDRESS1";
 /** アドレスと、出る画面。 */
 const PLACES: [string, string][] = [
-  ["#sql", "SQL・地図"], ["#feed", "新着画像"], ["#logs", "ログ分析"], ["#tickets", "チケット"], ["#tickets/TP-FEEDBACK/board", "チケット"],
+  ["#sql", "SQL・地図"], ["#feed", "新着画像"], ["#logs", "ログ分析"], ["#tickets", "チケット"], ["#knowledge", "ナレッジ"], ["#knowledge/KN-SAMPLE01", "ナレッジ"], ["#tickets/TP-FEEDBACK/board", "チケット"],
   ["#dashboard", "ダッシュボード"], [`#dashboard/${ID}`, "ダッシュボード"], [`dashboard/${ID}`, "ダッシュボード"],
 ];
 let browser: Browser;
