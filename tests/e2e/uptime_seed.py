@@ -76,6 +76,7 @@ def main() -> None:
             incidents = work(work(incidents, mute, end - 3 * DAY), None, now)
         for i in incidents:
             if i["level"] == STOP:
+                i["ticket"] = "TKT-000128" if "MIKAGE" in i["title"] else "TKT-000131"
                 i["mail"] = {"stop": i["mail"]["stop"] or now, "back": i["mail"]["back"] or (now if i["to"] else None)}
         state = State(now, PC, items, incidents, {"minutes": 5, "mail": True})
         kept.add_line(state, changes(before.items, items))

@@ -10,6 +10,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
 const PYTHON = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
+// （つながらない。チケットの画面が出ることだけを見る）
+const TICKETS = Object.fromEntries(["url", "projects", "options", "comments", "changes", "links", "watches", "works", "plans", "settings"]
+  .map((k, i) => [k, `http://127.0.0.1:9/arcgis/rest/services/Tickets/FeatureServer/${i}`]));
 let browser: Browser;
 let page: Page;
 let server: ChildProcess;
@@ -29,7 +32,7 @@ beforeAll(async () => {
   const seed = spawnSync(PYTHON, [join(__dirname, "uptime_seed.py"), shared], { encoding: "utf8", env: { ...process.env, MIKAGE_DIR: DIR } });
   if (seed.status !== 0) throw new Error(seed.stderr);
   const config = join(tmp, "config.json");
-  writeFileSync(config, JSON.stringify({ editTracking: { user: "tsudo" }, uptime: { folder: shared } }));
+  writeFileSync(config, JSON.stringify({ editTracking: { user: "tsudo" }, uptime: { folder: shared }, tickets: TICKETS }));
   server = spawn(PYTHON, ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", config, "--audit-folder", join(tmp, "audit")], { cwd: DIR, stdio: ["ignore", "pipe", "inherit"] });
   const url = await new Promise<string>((ok, fail) => {
     let out = "";
@@ -74,7 +77,7 @@ describe("稼働状況", () => {
     const rows = await Promise.all((await events().getByRole("row").all()).slice(1).map(words));
     expect(rows).toHaveLength(5);
     expect(rows.filter((r) => /続いている/.test(r))).toHaveLength(3);
-    expect(rows.find((r) => r.includes("MIKAGE の表"))).toMatch(/^停止 .* 25 分で復旧 .*メール$/);
+    expect(rows.find((r) => r.includes("MIKAGE の表"))).toMatch(/^停止 .* 25 分で復旧 .*メール TKT-000128$/);
     expect(rows.at(-1)).toMatch(/^作業 .* サービスの再公開 20 分 なし$/);
     await events().getByRole("row", { name: /MIKAGE の表/ }).click();
     await expect.poll(() => words(pane())).toMatch(/（25 分） 分かったこと .*ORA-12514.* 知らせ .* 停止をメール .* 復旧をメール .*出来事の ID INC-/);
@@ -115,6 +118,14 @@ describe("稼働状況", () => {
     await bar().getByText("稼働状況").click();
     await list().waitFor();
     expect(await page.evaluate(() => location.hash)).toBe("#logs/uptime");
+  });
+
+  it("停止のチケット: 一覧の番号と「チケットを開く」から、チケットの画面へ", async () => {
+    expect(await events().getByRole("link", { name: "TKT-000128" }).getAttribute("href")).toBe("#tickets/TKT-000128");
+    await list().getByRole("row", { name: /定期照合/ }).click();
+    await pane().getByRole("link", { name: "チケットを開く" }).click();
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe("#tickets/TKT-000131");
+    await expect.poll(() => list().isVisible()).toBe(false);
     expect(errors).toEqual([]);
   });
 });
