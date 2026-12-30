@@ -233,6 +233,7 @@ export function takeMikage(m: MikageSettings): void {
   G.logsOn.value = mikage.logs;
   G.ticketsOn.value = mikage.tickets;
   G.knowledgeOn.value = mikage.knowledge;
+  G.manageOn.value = mikage.dataManage;
   G.fromMikage.value = true;
   showSignState();
 }

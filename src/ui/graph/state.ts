@@ -63,3 +63,7 @@ export const ticketsShown = signal(false);
 export const knowledgeOn = signal(false);
 /** ナレッジの画面を一度でも出したか。 */
 export const knowledgeShown = signal(false);
+/** データ管理をメニューに出すか（MIKAGE の設定 mikage/config の dataManage: 設定ファイルに dataChanges があり、分類体系を編集できる管理者）。 */
+export const manageOn = signal(false);
+/** データ管理の画面を作ったか（はじめて開いたときに作る）。 */
+export const manageShown = signal(false);

@@ -1,6 +1,6 @@
 // 上の欄の左端の ☰ メニュー（2026-12-30。横に並べたタブは、画面が増えて上の欄に収まらなくなった）: ボタンに今の画面の名前と、
 // 確かめるもの（未読の通知・承認待ち）の数の合計。開くと、使える画面を「判読」「分析」「管理」に分けて並べ、下に「このツールについて」。
-import { BookOpenIcon, ImagesIcon, InfoIcon, LayoutDashboardIcon, MenuIcon, ScrollTextIcon, TableIcon, TicketIcon, WaypointsIcon, WorkflowIcon, type LucideIcon } from "lucide-react";
+import { BookOpenIcon, DatabaseIcon, ImagesIcon, InfoIcon, LayoutDashboardIcon, MenuIcon, ScrollTextIcon, TableIcon, TicketIcon, WaypointsIcon, WorkflowIcon, type LucideIcon } from "lucide-react";
 import { VIEW_LABEL, currentView, tabCount, views, type View } from "@/ui/views";
 import * as G from "@/ui/graph/state";
 import * as ui from "@/ui/ui";
@@ -32,11 +32,12 @@ const GROUPS: { name: string; items: Item[] }[] = [
   ] },
   { name: "管理", items: [
     { view: "tickets", id: "viewTickets", icon: TicketIcon, note: "不具合・要望・作業", on: () => G.ticketsOn.value },
+    { view: "manage", id: "viewManage", icon: DatabaseIcon, note: "分類の統合・変更の記録", on: () => G.manageOn.value },
     { view: "etl", id: "viewEtl", icon: WorkflowIcon, note: "データの変換を組み立て、Web ツールに", on: () => G.etlOn.value },
     { view: "logs", id: "viewLogs", icon: ScrollTextIcon, note: "保存の失敗の原因・稼働状況", on: () => G.logsOn.value },
   ] },
 ];
-const COUNT_OF: Partial<Record<View, string>> = { knowledge: "承認待ちと差し戻し", tickets: "未読の通知" };
+const COUNT_OF: Partial<Record<View, string>> = { knowledge: "承認待ちと差し戻し", tickets: "未読の通知", manage: "途中の変更" };
 
 function Count({ n, title }: { n: number; title: string }) {
   return <span className="tabCount rounded-full bg-destructive px-1.5 text-[11px] leading-4 font-bold text-white" title={title}>{n}</span>;

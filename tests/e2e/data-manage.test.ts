@@ -1,0 +1,241 @@
+// 画面「データ管理」: 分類の統合・似た名前の組・手で直すもの・変更の記録・元に戻す。窓口は本物（QGIS_SKYWATCH の analysis_server）で、
+// 管理者（root・全部の担当）と、判読だけの人（sato）の 2 台を立てる。このページは ArcGIS へ書かない（notARead）。
+// 模擬サーバーのデータはほかの e2e と共有なので、はじめの行を覚えておき、最後に戻す。
+import { spawn, type ChildProcess } from "node:child_process";
+import { join, resolve } from "node:path";
+import { chromium, type Browser, type Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { inMenu, viewName } from "./menu";
+import { notARead } from "./reads";
+
+const DIST = join(__dirname, "..", "..", "dist", "index.html");
+const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
+const PYTHON = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
+const REST = `http://127.0.0.1:${Number(process.env.MOCK_PORT || 8790)}/arcgis/rest/services`;
+const RECORDS = "Observations/FeatureServer/0";
+const CLASSES = "Observations/FeatureServer/1";
+const MEMBERS = "Observations/FeatureServer/3";
+const RULES = "Alerts/FeatureServer/0";
+const BOARDS = "Dashboards/FeatureServer/0";
+const TABLES = [RECORDS, CLASSES, MEMBERS, RULES, BOARDS, "DataChanges/FeatureServer/0", "DataChanges/FeatureServer/1"];
+const BOARD = "E2E-MANAGE";
+
+type Row = Record<string, string | number | null>;
+let browser: Browser;
+let page: Page;
+let base = "";
+let plain = "";
+const servers: ChildProcess[] = [];
+const errors: string[] = [];
+const writes: string[] = [];
+const had = new Map<string, Row[]>();
+
+function start(user: string, ...more: string[]): Promise<string> {
+  const server = spawn(PYTHON, ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", inject("config"), ...more], { cwd: DIR, stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, USERNAME: user } });
+  servers.push(server);
+  return new Promise((ok, fail) => {
+    let out = "";
+    server.stdout!.on("data", (b: Buffer) => {
+      out += b.toString();
+      const m = out.match(/http:\/\/127\.0\.0\.1:\d+\//);
+      if (m) ok(m[0]);
+    });
+    server.on("exit", (code) => fail(new Error(`analysis_server が終わった（${code}）`)));
+    setTimeout(() => fail(new Error("analysis_server が 20 秒で立たない")), 20_000);
+  });
+}
+async function rows(layer: string, where = "1=1"): Promise<Row[]> {
+  const r = await fetch(`${REST}/${layer}/query?where=${encodeURIComponent(where)}&outFields=*&returnGeometry=false&f=json`);
+  return ((await r.json()) as { features: { attributes: Row }[] }).features.map((f) => f.attributes);
+}
+const send = (layer: string, op: string, body: Record<string, string>) => fetch(`${REST}/${layer}/${op}`, { method: "POST", body: new URLSearchParams({ ...body, f: "json" }) });
+async function add(layer: string, list: Row[]): Promise<void> {
+  const answer = (await (await send(layer, "addFeatures", { features: JSON.stringify(list.map((attributes) => ({ attributes }))) })).json()) as { addResults: { success: boolean }[] };
+  expect(answer.addResults.every((x) => x.success)).toBe(true);
+}
+async function open(at: string): Promise<Page> {
+  const p = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  p.setDefaultTimeout(8_000);
+  p.on("pageerror", (e) => errors.push(e.message));
+  p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  p.on("request", (r) => { const w = notARead(r); if (w) writes.push(w); });
+  await p.goto(at);
+  return p;
+}
+async function shoot(name: string): Promise<void> {
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `data-manage-${name}.png`) });
+}
+
+const kinds = async () => Object.fromEntries((await rows(RECORDS, "OBS_ID LIKE 'e2e-dm-%'")).map((r) => [String(r.OBS_ID).slice(-1), r.KIND]));
+const paths = async () => (await rows(CLASSES)).map((r) => r.PATH);
+const box = (name: string) => page.getByRole("checkbox", { name, exact: true });
+const pane = () => page.getByRole("region", { name: "統合の内容" });
+const side = (name: string) => page.getByRole("navigation", { name: "データ管理の画面" }).getByRole("button", { name });
+/** 表の「名前: 件数」。 */
+const facts = (name: string) => page.locator(`dl[aria-label="${name}"] > div`).evaluateAll((list) => Object.fromEntries(list.map((d) => [d.querySelector("dt")!.textContent, d.querySelector("dd")!.textContent])));
+
+beforeAll(async () => {
+  for (const t of TABLES) had.set(t, await rows(t));
+  await add(CLASSES, [
+    { PATH: "船舶 > 貨物", CLASS_ID: "E2E-CARGO", ACTIVITIES: "停泊,沖待ち", SPECS: "{\"別名\":\"カーゴ\"}", SORT_ORDER: 90 },
+    { PATH: "船舶 > 貨物 > RORO船", CLASS_ID: "E2E-RORO", SORT_ORDER: 91 },
+  ]);
+  const ship = (id: string, kind: string, classId: string, more: Row = {}): Row => ({ OBS_ID: `e2e-dm-${id}`, IMAGE_ID: "E2E", IMAGE_NAME: "E2E.tif", IMAGE_TIME: 1798000000000, OBJECT_ID: `e2e-dm-${id}`, OBJECT_NAME: kind.split(" > ").at(-1)!, KIND: kind, CLASS_ID: classId, PRESENT: 1, CREATED_AT: 1, UPDATED_AT: 1, ...more });
+  await add(RECORDS, [ship("1", "船舶 > 貨物", "E2E-CARGO"), ship("2", "船舶 > 貨物", "E2E-CARGO", { DELETED_AT: 5 }), ship("3", "船舶 > 貨物 > RORO船", "E2E-RORO")]);
+  await add(RULES, [{ KIND: "船舶 > 貨物", ACTIVITIES: "*", ACTIVE: 1 }]);
+  const layout = { format: "mikage-dashboard", version: 1, params: [], data: [{ name: "貨物の記録", lang: "sql", text: "SELECT * FROM TBL_OBSERVATION WHERE KIND = '船舶 > 貨物'", key: "" }], links: [], panels: [] };
+  await add(BOARDS, [{ DASHBOARD_ID: BOARD, TITLE: "貨物の出入り", OWNER_USER: "root", SHARED: 1, LAYOUT: JSON.stringify(layout), REVISION: 1 }]);
+  [base, plain] = await Promise.all([start("root"), start("sato", "--roles", "OBSERVER")]);
+  browser = await chromium.launch();
+  page = await open(`${base}#data-manage/merge/E2E-CARGO`);
+  await page.locator("#manageRoot").waitFor({ timeout: 60_000 });
+}, 120_000);
+afterAll(async () => {
+  for (const s of servers) s.kill();
+  await browser?.close();
+  for (const t of TABLES) {
+    const before = had.get(t);
+    if (!before) continue;
+    const ids = new Set(before.map((r) => r.OBJECTID));
+    const now = await rows(t);
+    const more = now.filter((r) => !ids.has(r.OBJECTID)).map((r) => r.OBJECTID);
+    if (more.length) await send(t, "deleteFeatures", { objectIds: more.join(",") });
+    const changed = before.filter((r) => JSON.stringify(now.find((x) => x.OBJECTID === r.OBJECTID)) !== JSON.stringify(r));
+    if (changed.length) await send(t, "updateFeatures", { features: JSON.stringify(changed.map((attributes) => ({ attributes }))) });
+  }
+});
+
+describe("分類の統合", () => {
+  it("アドレスの分類にチェックを付けて開く。1 つだけなら、似た名前の分類から足せる", async () => {
+    expect(await viewName(page)).toContain("データ管理");
+    await expect.poll(() => box("船舶 › 貨物").isChecked()).toBe(true);
+    await pane().getByRole("heading", { name: "「貨物」と統合する分類を選ぶ" }).waitFor();
+    await pane().getByRole("button", { name: "船舶 › 貨物船 を足す" }).click();
+    await pane().getByRole("heading", { name: "2 つの分類を「貨物船」に統合" }).or(pane().getByRole("heading", { name: "2 つの分類を「貨物」に統合" })).waitFor();
+    // アドレスは、分類にチェックを付ける前の形に戻る（再読み込みで、同じチェックに戻さない）
+    expect(new URL(page.url()).hash).toBe("#data-manage");
+  });
+
+  it("残す分類を選ぶと、件数・両方に値がある項目・手で直すものが出る", async () => {
+    await pane().getByRole("radio", { name: "船舶 › 貨物船" }).click();
+    await pane().getByRole("heading", { name: "2 つの分類を「貨物船」に統合" }).waitFor();
+    await expect.poll(() => facts("一緒に書き換えるもの")).toEqual({ 観測記録: "3 件", 下の分類: "1 を移動", 通報の条件: "1 件" });
+    await pane().getByText("観測記録のうち 1 件は削除済み").waitFor();
+    await pane().getByText("手で直すもの 1 件").waitFor();
+    await pane().getByRole("button", { name: "一覧を見る" }).click();
+    const list = page.getByRole("dialog", { name: "手で直すもの 1 件" });
+    expect(await list.getByRole("link", { name: "貨物の出入り" }).getAttribute("href")).toBe(`#dashboard/${BOARD}`);
+    await list.getByText("「船舶 › 貨物」: データ「貨物の記録」の SQL").waitFor();
+    await page.keyboard.press("Escape");
+    await pane().getByRole("checkbox", { name: "「貨物」を「貨物船」の別名に残す" }).waitFor();
+    await shoot("ask");
+  });
+
+  it("似た名前の組を押すと、その組にチェックが付く", async () => {
+    await page.getByRole("button", { name: "チェックをすべて外す" }).click();
+    await page.getByRole("tab", { name: "似た名前の組 1" }).click();
+    await page.locator(".manageGroup").click();
+    await pane().getByRole("heading", { name: /2 つの分類を/ }).waitFor();
+    await page.getByRole("tab", { name: "分類", exact: true }).click();
+    expect([await box("船舶 › 貨物").isChecked(), await box("船舶 › 貨物船").isChecked()]).toEqual([true, true]);
+  });
+
+  it("別名で検索できる。チェックは残る", async () => {
+    await page.getByRole("searchbox", { name: "分類の検索" }).fill("カーゴ");
+    await expect.poll(() => page.locator(".manageClass").count()).toBe(2);
+    await page.locator(".manageClass", { hasText: "別名「カーゴ」" }).waitFor();
+    await page.keyboard.press("Escape");
+    await expect.poll(() => page.locator(".manageClass").count()).toBeGreaterThan(5);
+    expect(await box("船舶 › 貨物").isChecked()).toBe(true);
+  });
+
+  it("見ていた件数とちがえば、書かずに新しい件数を出す", async () => {
+    await pane().getByRole("radio", { name: "船舶 › 貨物船" }).click();
+    await expect.poll(() => facts("一緒に書き換えるもの")).toMatchObject({ 観測記録: "3 件" });
+    await page.waitForFunction(() => !(document.querySelector("#btnMerge") as HTMLButtonElement | null)?.disabled);
+    await add(RECORDS, [{ OBS_ID: "e2e-dm-4", IMAGE_ID: "E2E", IMAGE_NAME: "E2E.tif", IMAGE_TIME: 1798000000000, OBJECT_ID: "e2e-dm-4", OBJECT_NAME: "貨物", KIND: "船舶 > 貨物", CLASS_ID: "E2E-CARGO", PRESENT: 1, CREATED_AT: 1, UPDATED_AT: 1 }]);
+    await page.getByRole("textbox", { name: "理由" }).fill("同じ意味の分類");
+    await page.click("#btnMerge");
+    await pane().getByText("まだ統合していない").waitFor();
+    await expect.poll(() => facts("一緒に書き換えるもの")).toMatchObject({ 観測記録: "4 件" });
+    expect(await kinds()).toMatchObject({ 1: "船舶 > 貨物" });
+  });
+
+  it("統合すると、記録・下の分類・通報の条件が書き換わり、分類は 1 つになる", async () => {
+    await page.click("#btnMerge");
+    await pane().getByRole("heading", { name: "統合が完了" }).waitFor({ timeout: 30_000 });
+    expect(await kinds()).toEqual({ 1: "船舶 > 貨物船", 2: "船舶 > 貨物船", 3: "船舶 > 貨物船 > RORO船", 4: "船舶 > 貨物船" });
+    const now = await paths();
+    expect(now).toContain("船舶 > 貨物船 > RORO船");
+    expect(now).not.toContain("船舶 > 貨物");
+    expect((await rows(RULES)).filter((r) => r.KIND === "船舶 > 貨物")).toEqual([]);
+    expect(await facts("書き換えたもの")).toMatchObject({ 観測記録: "4 件", 通報の条件: "1 件" });
+    // 手で直すものは、直すまで残る
+    await pane().getByText("手で直すもの 1 件").waitFor();
+    expect(await box("船舶 › 貨物").count()).toBe(0);
+    await shoot("done");
+  });
+});
+
+describe("変更の記録", () => {
+  it("だれが・なぜ・何件かが残り、元に戻せる", async () => {
+    await side("変更の記録").click();
+    expect(new URL(page.url()).hash).toBe("#data-manage/changes");
+    const line = page.locator(".manageChanges tbody tr").first();
+    for (const text of ["分類の統合", "貨物 → 貨物船", "同じ意味の分類", "5 件", "root", "完了"]) expect(await line.innerText()).toContain(text);
+    await line.getByTitle("中身を表示").click();
+    const dialog = page.getByRole("dialog", { name: "分類の統合" });
+    await dialog.getByText("船舶 › 貨物 → 船舶 › 貨物船").waitFor();
+    await expect.poll(() => facts("書き換えたもの")).toMatchObject({ 観測記録: "4 件" });
+    await page.keyboard.press("Escape");
+    await line.getByRole("button", { name: "元に戻す…" }).click();
+    await page.getByRole("dialog", { name: "分類の統合を元に戻す" }).getByRole("button", { name: "元に戻す", exact: true }).click();
+    await line.getByText("元に戻した").waitFor({ timeout: 30_000 });
+    expect(await line.getByRole("button", { name: "元に戻す…" }).count()).toBe(0);
+    expect(await kinds()).toEqual({ 1: "船舶 > 貨物", 2: "船舶 > 貨物", 3: "船舶 > 貨物 > RORO船", 4: "船舶 > 貨物" });
+    expect(await paths()).toContain("船舶 > 貨物");
+    await shoot("changes");
+    // アドレスのまま開き直しても、変更の記録
+    await page.reload();
+    await line.waitFor({ timeout: 60_000 });
+  });
+
+  it("途中で止まった変更があれば、メニューに印。次は選べず、続きからか元に戻す", async () => {
+    const half = { id: "HALF", kind: "CLASS_MERGE", state: "RUNNING", before: ["航空機 > 輸送ヘリ"], after: "航空機 > 輸送ヘリコプター", reason: "", rows: 310, total: 902, back: null, by: "sato", at: 1798000000000, doneAt: null, undoneBy: "", undoneAt: null, running: false, problem: "通信が切れた", can: { resume: true, undo: true } };
+    const asked: string[] = [];
+    await page.route("**/data_manage/home", async (r) => {
+      const v = (await (await r.fetch({ headers: { ...r.request().headers(), "sec-fetch-site": "same-origin" } })).json()) as { changes: unknown[] };
+      await r.fulfill({ json: { ...v, changes: [half, ...v.changes], open: "HALF" } });
+    });
+    await page.route("**/data_manage/resume", (r) => { asked.push(r.request().postData() ?? ""); return r.fulfill({ status: 400, json: { error: { message: "ほかの人が実行中" } } }); });
+    await side("更新").click();
+    await side("変更の記録 1").waitFor();
+    expect(await page.locator("#mainMenu .tabCount").innerText()).toBe("1");
+    const line = page.locator(".manageChanges tbody tr").first();
+    expect(await line.innerText()).toContain("310 / 902 件");
+    await side("分類の統合").click();
+    await pane().getByRole("heading", { name: "途中で止まった変更あり" }).waitFor();
+    await pane().getByText("止まった理由: 通信が切れた").waitFor();
+    expect(await box("船舶 › 貨物船").isDisabled()).toBe(true);
+    await shoot("half");
+    await pane().getByRole("button", { name: "続きから" }).click();
+    await page.locator("#status", { hasText: "続きからの実行に失敗: ほかの人が実行中" }).waitFor();
+    expect(asked).toEqual([JSON.stringify({ id: "HALF" })]);
+    await page.unrouteAll({ behavior: "wait" });
+  });
+});
+
+describe("だれが使えるか", () => {
+  it("管理者でない人には、メニューに出ない。アドレスで開いても理由だけ", async () => {
+    const other = await open(`${plain}#data-manage`);
+    await other.locator("#status", { hasText: "アドレスの画面「データ管理」は使用不可" }).waitFor({ timeout: 60_000 });
+    expect(await inMenu(other, () => other.locator("#viewManage").count())).toBe(0);
+    await other.context().close();
+    expect(await inMenu(page, () => page.locator("#viewManage").count())).toBe(1);
+  });
+
+  it("このページは ArcGIS に書かない。ページの誤りなし", () => {
+    expect(writes).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+});

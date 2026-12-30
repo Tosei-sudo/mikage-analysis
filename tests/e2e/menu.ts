@@ -1,7 +1,7 @@
 // 上の欄の ☰ メニュー（src/app/MainMenu.tsx）の開け閉めと、画面の切り替え。
 import type { Page } from "playwright";
 
-export type ViewId = "#viewGraph" | "#viewSql" | "#viewFeed" | "#viewDashboard" | "#viewEtl" | "#viewLogs" | "#viewTickets" | "#viewKnowledge";
+export type ViewId = "#viewGraph" | "#viewSql" | "#viewFeed" | "#viewDashboard" | "#viewEtl" | "#viewLogs" | "#viewTickets" | "#viewKnowledge" | "#viewManage";
 
 /** メニューを開いて読み、閉じる。 */
 export async function inMenu<T>(page: Page, read: () => Promise<T>): Promise<T> {
