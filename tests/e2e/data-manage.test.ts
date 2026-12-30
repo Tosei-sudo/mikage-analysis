@@ -122,6 +122,7 @@ describe("分類の統合", () => {
     await pane().getByRole("heading", { name: "2 つの分類を「貨物船」に統合" }).waitFor();
     await expect.poll(() => facts("一緒に書き換えるもの")).toEqual({ 観測記録: "3 件", 下の分類: "1 を移動", 通報の条件: "1 件" });
     await pane().getByText("観測記録のうち 1 件は削除済み").waitFor();
+    await pane().getByText("貨物船（残す分類）").waitFor();
     await pane().getByText("手で直すもの 1 件").waitFor();
     await pane().getByRole("button", { name: "一覧を見る" }).click();
     const list = page.getByRole("dialog", { name: "手で直すもの 1 件" });
