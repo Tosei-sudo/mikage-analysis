@@ -110,7 +110,7 @@ function useBody(start: string, setActive: (e: Editor) => void): Editor | null {
     if (!editor) return;
     last.current = textOf(jsonOf(editor));
     // 本文に入る前に道具で足したものは、終わりに（1 つ目の dispatch で、終わりの空の段ができる）
-    editor.view.dispatch(editor.state.tr);
+    editor.view.dispatch(editor.state.tr.setMeta("addToHistory", false));
     editor.commands.setTextSelection(editor.state.doc.content.size);
     wr.editor.blocks = () => jsonOf(editor);
     wr.editor.replace = (blocks) => { editor.commands.setContent(docOf(blocks)); wr.blocks.value = blocks; };

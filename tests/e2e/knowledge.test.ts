@@ -173,6 +173,7 @@ describe("書く", () => {
   });
 
   it("写真を貼り付けて説明を書き、公開。書かなかった所は記事に出ない", async () => {
+    expect(await writer.getByRole("button", { name: /^元に戻す/ }).isDisabled()).toBe(true); // 開いただけなら、戻すものなし
     await body(writer).getByText("見えないときは").click();
     await writer.keyboard.press("End");
     await paste(writer, "#246");
@@ -183,7 +184,7 @@ describe("書く", () => {
     await said(writer, `「${TITLE}」を公開（版 1）`);
     await article(writer).getByRole("heading", { name: TITLE, level: 1 }).waitFor();
     made = idOf(writer);
-    expect((await titles(writer))[0]).toBe(TITLE); // 下書きの一覧から、全部の一覧へ
+    await expect.poll(async () => (await titles(writer))[0]).toBe(TITLE); // 下書きの一覧から、全部の一覧へ
     await article(writer).getByRole("img", { name: "配管が中央に走る" }).waitFor();
     const text = await article(writer).innerText();
     expect(text).toContain("船尾に船橋");
