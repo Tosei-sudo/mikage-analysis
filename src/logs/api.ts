@@ -2,6 +2,7 @@
 import { viewCall } from "../dash/views";
 import type { CodeText } from "./causes";
 import type { AuditRow, Offset, ServerRow } from "./model";
+import type { Board } from "./uptime";
 import type { Use } from "./versions";
 
 export interface Site { url: string; name: string }
@@ -13,6 +14,8 @@ export interface Start {
   sendMinutes: number;
   computer: string;
   session: string;
+  /** 稼働の確認の設定があるか（設定ファイルの uptime）。 */
+  uptime: boolean;
   sites: Site[];
   codes: CodeText[];
 }
@@ -27,6 +30,8 @@ export const audit = (where: "here" | "shared", from: number, to: number, all: b
 /** MIKAGE のバージョン: from（ミリ秒）から今までに使った人と PC ごとの、いちばん後の起動。 */
 export const versions = (from: number, here: boolean, shared: boolean) =>
   viewCall<VersionsAnswer>("logs", "versions", undefined, { from: Math.floor(from), ...(here ? { here: 1 } : {}), ...(shared ? { shared: 1 } : {}) });
+/** 稼働状況: 確かめる PC が最後に残した状態と出来事。 */
+export const uptime = () => viewCall<Board>("logs", "uptime");
 /** ArcGIS Server のログ。level: SEVERE・WARNING・INFO（それより重いものも）。 */
 export const server = (site: string, from: number, to: number, level: string) =>
   viewCall<ServerAnswer>("logs", "server", undefined, { site, from: Math.floor(from), to: Math.ceil(to), level });
