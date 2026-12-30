@@ -2,11 +2,12 @@
 // 読んだログは、このページのメモリの中だけ（ブラウザには残さない。CLAUDE.md）。
 import { computed, signal } from "@preact/signals-react";
 import { usedTables, type Used } from "../core/classification";
-import { msAt, msOfText, partsOf } from "../core/zone";
+import { msAt, msOfText, partsOf, timeText } from "../core/zone";
 import { tables } from "../ui/sql/state";
 import * as api from "./api";
 import { build, type AuditInput, type Built, type Failure, type Group, type ServerInput } from "./match";
 import { hostIn, isClock, readLogFile, textOf, type AuditRow, type Line, type ServerRow } from "./model";
+import * as uptime from "./uptime-state";
 import { mergeUses, summarize, usesOfRows, type Summary, type Use } from "./versions";
 
 const DAY = 86_400_000;
@@ -15,9 +16,12 @@ export type Period = "hour" | "today" | "yesterday" | "week" | "custom";
 export const PERIODS: [Period, string][] = [["hour", "直近 1 時間"], ["today", "今日"], ["yesterday", "昨日から"], ["week", "直近 7 日"], ["custom", "期間を指定"]];
 export const LEVELS: [string, string][] = [["SEVERE", "エラーだけ"], ["WARNING", "警告とエラー"], ["INFO", "情報も"]];
 
-/** 出しているもの: 失敗の原因か、MIKAGE のバージョン。 */
-export type Screen = "causes" | "versions";
-export const screen = signal<Screen>("causes");
+/** 出しているもの: 失敗の原因か、MIKAGE のバージョンか、稼働状況（アドレスが #logs/uptime ならはじめから）。 */
+export type Screen = "causes" | "versions" | "uptime";
+const UPTIME_HASH = "#logs/uptime";
+export const screen = signal<Screen>(typeof location !== "undefined" && location.hash === UPTIME_HASH ? "uptime" : "causes");
+/** この画面のアドレス。 */
+export const ownHash = (): string => (screen.peek() === "uptime" ? UPTIME_HASH : "#logs");
 
 export const start = signal<api.Start | null>(null);
 export const startError = signal("");
@@ -197,6 +201,10 @@ export async function open(): Promise<void> {
     startError.value = (e as Error).message;
     return;
   }
+  if (screen.peek() === "uptime" && !start.peek()?.uptime) {
+    startError.value = "設定ファイルに稼働の確認の設定なし（uptime）";
+    screen.value = "causes";
+  }
   await reload();
 }
 
@@ -215,7 +223,7 @@ export const versions = computed<Summary>(() => {
 });
 
 /** この画面を読んだときの、読むログの選択（変わっていたら、出したときに読み直す）。 */
-const readFrom: Record<Screen, string> = { causes: "", versions: "" };
+const readFrom: Record<Exclude<Screen, "uptime">, string> = { causes: "", versions: "" };
 const sourcesNow = () => `${useHere.peek()} ${useShared.peek()}`;
 
 let usesTurn = 0;
@@ -243,11 +251,24 @@ export async function loadVersions(): Promise<void> {
 }
 
 /** 出している画面を読む。 */
-export const reload = (): Promise<void> => (screen.peek() === "versions" ? loadVersions() : load());
-/** 画面を切り替える（まだ読んでいないか、読むログの選択が変わっていれば読む）。 */
+export async function reload(): Promise<void> {
+  if (screen.peek() === "uptime") return start.peek() ? void await uptime.load() : open();
+  return screen.peek() === "versions" ? loadVersions() : load();
+}
+/** 画面を切り替える（まだ読んでいないか、読むログの選択が変わっていれば読む。稼働状況は出すたび）。 */
 export function show(next: Screen): void {
   screen.value = next;
-  if (readFrom[next] !== sourcesNow()) void reload();
+  if (location.hash.startsWith("#logs")) history.replaceState(null, "", ownHash());
+  if (next === "uptime" || readFrom[next] !== sourcesNow()) void reload();
+}
+/** 「失敗の原因」を、決めた期間で（稼働状況の「この時間のログ」）。 */
+export function showLogs(r: { from: number; to: number }): void {
+  const text = (ms: number) => timeText(ms).replace(" ", "T").slice(0, 16);
+  fromText.value = text(r.from);
+  toText.value = text(r.to + 59_999);
+  period.value = "custom";
+  readFrom.causes = "";
+  show("causes");
 }
 
 export async function addFiles(list: readonly File[]): Promise<string[]> {

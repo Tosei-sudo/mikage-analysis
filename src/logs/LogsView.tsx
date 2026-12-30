@@ -1,6 +1,6 @@
 // タブ「ログ分析」（ポータルの「開発者グループ」。tsudo 2026-12-24・12-27）: 上に期間とログの選択、原因ごとのまとめ、下に時刻順の一覧、右に選んだ失敗。
 // 監査ログ（この PC・共有フォルダの全員）と ArcGIS Server のログを、時計の差を直して 1 つの時間に並べる。読むだけ。
-// 上の切り替えで「MIKAGE のバージョン」（VersionsView.tsx）。
+// 上の切り替えで「MIKAGE のバージョン」（VersionsView.tsx）と「稼働状況」（UptimeView.tsx）。
 import { useEffect, useMemo, useRef, useState } from "react";
 import { signal } from "@preact/signals-react";
 import { ChevronLeftIcon, ChevronRightIcon, CopyIcon, DatabaseIcon, DownloadIcon, FilePlusIcon, RefreshCwIcon, SquareIcon, XIcon } from "lucide-react";
@@ -25,6 +25,8 @@ import type { Line } from "./model";
 import * as st from "./state";
 import { LOG_COLUMNS, logRow } from "./rows";
 import { LOG_SQL, logTable } from "./table";
+import * as up from "./uptime-state";
+import { LastLook, MuteButton, UptimeView } from "./UptimeView";
 import { VersionsView } from "./VersionsView";
 import { LEVEL_WORD, badgeOf, candidateText, candidatesOf, detailText, exact, placeWord, short, sideWord, spanText, whatOf } from "./words";
 
@@ -48,7 +50,7 @@ export function LogsView() {
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" id="logsRoot">
       <TopBar />
-      {st.screen.value === "versions" ? <VersionsView files={<Files />} /> : <Causes />}
+      {st.screen.value === "uptime" ? <UptimeView /> : st.screen.value === "versions" ? <VersionsView files={<Files />} /> : <Causes />}
     </div>
   );
 }
@@ -71,6 +73,32 @@ function Causes() {
 // ---- 上の欄 ---------------------------------------------------------------------------------------------
 
 function TopBar() {
+  const screen = st.screen.value;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-3 py-2" role="toolbar" aria-label="ログ分析">
+      <h2 className="text-sm font-semibold whitespace-nowrap">ログ分析</h2>
+      <ToggleGroup type="single" variant="outline" size="sm" value={screen} aria-label="調べること" onValueChange={(v) => { if (v) st.show(v as st.Screen); }}>
+        <ToggleGroupItem value="causes" className="px-3 text-xs" title="保存の失敗などの原因を、ArcGIS Server のログと突き合わせて調べる">失敗の原因</ToggleGroupItem>
+        <ToggleGroupItem value="versions" className="px-3 text-xs" title="だれが・どの PC で・どのバージョンの MIKAGE を使っているか">MIKAGE のバージョン</ToggleGroupItem>
+        {st.start.value?.uptime ? <ToggleGroupItem value="uptime" className="px-3 text-xs" title="ArcGIS・画像の取り込み・定期処理・軌道と予報が動いているか">稼働状況</ToggleGroupItem> : null}
+      </ToggleGroup>
+      {screen === "uptime" ? <UptimeBar /> : <LogBar />}
+    </div>
+  );
+}
+
+function UptimeBar() {
+  return (
+    <>
+      <LastLook />
+      <span className="flex-1" />
+      <MuteButton />
+      <Button size="sm" disabled={up.busy.value} title="確かめる PC が最後に残した記録を読み直す（この画面からは確認しない）" onClick={() => void st.reload()}>{up.busy.value ? <Spinner /> : <RefreshCwIcon />}最新を取得</Button>
+    </>
+  );
+}
+
+function LogBar() {
   const s = st.start.value;
   const file = useRef<HTMLInputElement>(null);
   const skipped = st.skipped.value;
@@ -93,12 +121,7 @@ function TopBar() {
     if (bad.length) status(`ログとして読み取れないファイル: ${bad.join("、")}（MIKAGE の監査ログ（.jsonl・.csv）か、ArcGIS Server のログ（.log・JSON）を選択）`, "bad");
   };
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-3 py-2" role="toolbar" aria-label="ログ分析">
-      <h2 className="text-sm font-semibold whitespace-nowrap">ログ分析</h2>
-      <ToggleGroup type="single" variant="outline" size="sm" value={st.screen.value} aria-label="調べること" onValueChange={(v) => { if (v) st.show(v as st.Screen); }}>
-        <ToggleGroupItem value="causes" className="px-3 text-xs" title="保存の失敗などの原因を、ArcGIS Server のログと突き合わせて調べる">失敗の原因</ToggleGroupItem>
-        <ToggleGroupItem value="versions" className="px-3 text-xs" title="だれが・どの PC で・どのバージョンの MIKAGE を使っているか">MIKAGE のバージョン</ToggleGroupItem>
-      </ToggleGroup>
+    <>
       {versions ? (
         <InlineField label="期間" title="この期間に MIKAGE を使った人と PC">
           <NativeSelect size="sm" value={st.days.value} onChange={(e) => { st.days.value = e.target.value; again(); }}>
@@ -135,7 +158,7 @@ function TopBar() {
       }} />
       {busy ? <Button variant="outline" size="sm" disabled={versions} onClick={() => st.stop()}>{versions ? <><Spinner />読み取り中</> : <><SquareIcon />取消<Spinner /></>}</Button>
         : <Button size="sm" onClick={again}><RefreshCwIcon />最新を取得</Button>}
-    </div>
+    </>
   );
 }
 
