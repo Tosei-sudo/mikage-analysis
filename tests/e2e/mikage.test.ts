@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { inMenu, signTitle, toView } from "./menu";
+import { inMenu, openAbout, signTitle, toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 let browser: Browser;
@@ -253,8 +253,7 @@ describe("MIKAGE から開く", () => {
   });
 
   it("このツールについて: 版とライセンスの全文", async () => {
-    await page.click("#mainMenu");
-    await page.click("#btnAbout");
+    await openAbout(page);
     const d = await page.waitForSelector("dialog.modal pre.licenses");
     await expect.poll(() => d.textContent(), { timeout: 30_000 }).toContain("Oxigraph");
     expect(await page.textContent("dialog.modal")).toMatch(/版 \d+\.\d+\.\d+/);

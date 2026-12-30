@@ -5,7 +5,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
-import { toView } from "./menu";
+import { openAbout, toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -214,7 +214,7 @@ SELECT i AS OBJECTID, 'T' || i AS OBJECT_ID, CASE i % 3 WHEN 0 THEN '船舶' WHE
   });
 
   it("「このツールについて」で Canvas だけにできる（このブラウザに残る）", async () => {
-    await page.getByRole("button", { name: "このツールについて" }).click();
+    await openAbout(page);
     await page.selectOption("select[aria-label='地図の描画']", "canvas");
     expect(await marks()).toBe(0);
     expect(await page.evaluate(() => localStorage.getItem("mikage.analysis.mapDraw"))).toBe("canvas");

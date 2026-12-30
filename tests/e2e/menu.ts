@@ -20,6 +20,12 @@ export async function toView(page: Page, id: ViewId): Promise<void> {
   await page.waitForSelector("#views", { state: "detached" });
 }
 
+/** メニューの「このツールについて」を開く。 */
+export async function openAbout(page: Page): Promise<void> {
+  await page.click("#mainMenu");
+  await page.click("#btnAbout");
+}
+
 /** 今の画面の名前（☰ の横）。 */
 export const viewName = (page: Page): Promise<string> => page.locator("#viewName").innerText();
 /** 通信の道のサーバーごとの行（メニューの下の 1 行の title）。 */
