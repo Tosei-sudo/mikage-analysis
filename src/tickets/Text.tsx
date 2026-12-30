@@ -3,16 +3,18 @@ import { useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNo
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import type { Person } from "./api";
-import { filesIn } from "./files";
+import { filesIn } from "../core/picked-files";
 import { foldText, mentionParts, sameUser } from "./model";
+import { knowledgeOn } from "../ui/graph/state";
 import { PersonMark, personChoices } from "./parts";
 import * as st from "./state";
 
-const PIECE = /(TKT-\d{6,9}|https?:\/\/[^\s<>"'（）「」、。]+)/g;
+const PIECE = /(TKT-\d{6,9}|\bKN-[0-9A-Z]{8}\b|https?:\/\/[^\s<>"'（）「」、。]+)/g;
 
 function pieces(text: string): ReactNode[] {
   return text.split(PIECE).map((s, i) => {
     if (i % 2 === 0) return s;
+    if (s.startsWith("KN-")) return knowledgeOn.value ? <a key={i} href={`#knowledge/${s}`} title="ナレッジで開く" className="text-primary hover:underline">{s}</a> : s;
     if (s.startsWith("TKT-")) return <button key={i} type="button" className="text-primary hover:underline" onClick={() => void st.openTicket(s)}>{s}</button>;
     return <a key={i} href={s} target="_blank" rel="noopener noreferrer" className="break-all text-primary underline">{s}</a>;
   });

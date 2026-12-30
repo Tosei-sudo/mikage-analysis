@@ -15,7 +15,7 @@ MIKAGE のメニュー「解析・処理 ▸ 統合データ分析（ブラウ�
 - 次の表は MIKAGE を通す（`mikage/esri`。MIKAGE のサインイン・プロキシ・時間帯の設定のまま）: SAML・「設定…」の認証設定・日時の時間帯の直し（`timeZone`）のある表・オフライン作業中のサーバー・設定ファイルの `analysisDirect` が false、と直接つながらないサーバー（CORS の許可なし・ネットワーク。10 分後に直接を試し直す）。どちらの道でも読むのは設定ファイルの表のレイヤーの情報と `query`（`analysisTables` はサービスの情報も）だけ。右上に「通信: ArcGIS へ直接」などと出し、サーバーごとの道と理由は「このツールについて」
 - 背景地図も、このページから地図のサーバーへ直接読む（2026-12-19、`src/map/base-way.ts`）。地図ごとに MIKAGE に道を聞き（`mikage/token` の `base`）、ポータルのサインインが要る社内の地図は、地図の URL と同じオリジンへの要求にだけ URL の `token=` でページ用のトークンを付ける（タイルは GET のため）。タイルは fetch で読んでページの中の blob にするので、直接でも地図ごと画像・PowerPoint にできる。地図のサーバーが CORS を許していない（直接で 1 つも読めないうちに届かない・断られた）地図は、その場で MIKAGE 経由（`mikage/base?u=…`）に切り替え、10 分は MIKAGE 経由。直接で読めている地図で届かなかったタイルは、そのタイルだけ MIKAGE に聞く（「ない」の答えに CORS の許可を付けないサーバーがある）。MIKAGE が通すのは設定ファイルの `baseMaps`（書いていなければ決まった一覧）の地図のタイル・スタイル・VectorTileServer と、そのスタイルが名指す読み先だけ。地図の画面の「背景地図」の下に、どちらで読んでいるかを出す
 - QGIS を閉じると「MIKAGE の起動待ち」を出し（MIKAGE を通す表・保存・トークンの更新ができない）、起動し直すと自動でつなぎ直す（`src/core/link.ts` が `mikage/alive` の起動の印を見て、`src/ui/reconnect.ts` が設定・Web マップ・背景地図のスタイル・部品の様子を聞き直し、開いているダッシュボードのデータを読み直す。編集中の内容は残る）。設定ファイルが変わっていれば開き直す。QGIS を起動したまま MIKAGE の設定ファイルを変えたら、ページを読み込み直す（F5）
-- アドレスの終わりで画面を選べる（`src/main.ts` の `showFromHash`）: `#sql`・`#feed`・`#dashboard/<ID>`（値は `?名前=値`）・`#tickets/…`・`#etl`・`#logs`・`#logs/uptime`（ログ分析の「稼働状況」）（なしはネットワーク図）。タブで移ってもアドレスはその画面のものになり、再読み込み・ブックマークで同じ画面に戻る。画面は MIKAGE の答えで使えるとわかりしだい出し、基礎情報を読み終えるのを待たない。QGIS の起動の途中に開いても、つながったら出る。使えない画面なら理由を出す。画面を足したら `OWN_HASH`・`viewOfHash` にも足す（`tests/e2e/address.test.ts`）
+- アドレスの終わりで画面を選べる（`src/main.ts` の `showFromHash`）: `#sql`・`#feed`・`#dashboard/<ID>`（値は `?名前=値`）・`#tickets/…`・`#knowledge/…`・`#etl`・`#logs`・`#logs/uptime`（ログ分析の「稼働状況」）（なしはネットワーク図）。タブで移ってもアドレスはその画面のものになり、再読み込み・ブックマークで同じ画面に戻る。画面は MIKAGE の答えで使えるとわかりしだい出し、基礎情報を読み終えるのを待たない。QGIS の起動の途中に開いても、つながったら出る。使えない画面なら理由を出す。画面を足したら `OWN_HASH`・`viewOfHash` にも足す（`tests/e2e/address.test.ts`）
 - MIKAGE に聞くものを足すときは、つなぎ直したときに聞き直すか（`reconnect.ts` の `askAgain`。表示の部品の `call`・`blob` は自動）を確かめる
 - 「このツールについて」で版・同梱したライブラリのライセンスが見られる
 
@@ -277,6 +277,21 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
 - 1 分ごとと、ページが前に出たときに、変わった分だけ読み足す。同じ項目をほかの人が先に変えていたら、どちらを残すかを選ぶ窓を出す
 - アドレス: `#tickets`・`#tickets/TKT-000128`（その詳細）・`#tickets/<プロジェクト ID>/board`
 
+### ナレッジ（MIKAGE から開いたとき、設定ファイルに `knowledge` があるとき）
+
+「ナレッジ」の画面で、見分け方・判読の要領・分類のルール・運用のルールを記事にして、探す・読む・書く（2026-12-30）。決まり・本文の書き方・窓口は QGIS_SKYWATCH の `docs/features/knowledge.md`。書き込みは MIKAGE の入力の窓口 `mikage/input/knowledge/…` だけで、記事も下書きもブラウザに残さない。
+
+- **探す**: 左で種類と分類（重ねて絞れる）、上の欄で言葉。題名・ひと目で・本文・分類と個体の名前と別名・記事の ID から、開いたときに読んだ記事をページの中で探す。当たった行を一覧に出す
+- **読む**: 表の列の見出しが分類の名前なら、分類体系の諸元の行を足して見せる（記事には書き込まない）。合う表がなければ、「ひと目で」の下に小さな表。写真は押すと大きくなり、観測記録から切り抜いたものは「QGIS で開く」でその画像と記録へ。「版 n」から前の版との違いと、その版の中身での書き直し
+- **書く**: 本文の欄は TipTap。置けるのは本文の決まり（Markdown の一部）で書けるものだけで、貼り付けたほかの飾りは落ちる。写真は貼り付け・ドラッグ・ファイル、「観測記録の実例」は記録の画像を MIKAGE が切り抜く。書かなかったひな形の所（空の項目・中身のない見出し）は、公開するときに除く
+- **下書き**: 手を止めて 1.5 秒で MIKAGE が表に保存する。画面を移る・閉じる・Ctrl+S でも。「自分の下書き」から続きを書く
+- **同時の編集**: 書いている間にほかの人が公開したら、上に知らせる（1 分ごとに見る）。そのまま公開しようとすると、その版との違いを見せて、上書きするかを選ぶ
+- **承認**: ルールは管理人が承認すると公開。管理人は「承認待ち」か、その記事のアドレスから、中身（公開中の記事があれば違い）を見て承認か差し戻し（理由が要る）
+- **手入れ**: 見直しの時期（過ぎた記事に「確かめた」）、記事のない分類（直近 1 年の記録が多い順。押すとその分類で書き始める）、しまう、管理人の変更
+- ダッシュボードの「観測記録の作成」: 選んだ分類（と個体）の記事があると「見分け方 n」。押すとフォームの横の窓で読む。窓を出したまま記録できる
+- チケットの文に書いた記事の ID（`KN-…`）は、記事へのリンクになる
+- アドレス: `#knowledge`・`#knowledge/KN-XXXXXXXX`（その記事。公開前なら、書いた人と管理人だけに出る）
+
 ### ログ分析（MIKAGE から開いたとき、ポータルの「開発者グループ」だけ）
 
 「ログ分析」の画面で、MIKAGE の監査ログ（この PC・送信先フォルダの全員分）と ArcGIS Server のログを同じ時刻に並べ、保存の失敗などの原因を探す（2026-12-24）。ログは MIKAGE の表示の窓口 `mikage/view/logs/…` が読み、ページからサーバーの管理 API は呼ばない。条件（サーバーの権限・管理用アクセス）は QGIS_SKYWATCH の `docs/admin/operations.md`「ログ分析」。
@@ -515,7 +530,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 - MIKAGE の表・属性名・役割・型は `src/schema/mikage-schema.json`（QGIS_SKYWATCH の `tools/arcgis/export_schema.py` の出力）から知る。MIKAGE の表を変えたら `npm run sync-schema` で取り込み、`npm test` で図の読み方と食い違いがないか確かめる
 - 背景地図のタイルとスタイルは、設定ファイルに書いた URL から読む（ページの部品ではなく、表の URL と同じ読み先）。何も選ばなければ読まない。ol-mapbox-style の字体はネットから読まない（`webfonts: false`）
 - ページの分け方（2026-12-25。それまでは 1 つの HTML）: ビルドは `index.html` と部品 `assets/`（スクリプト・CSS・WebAssembly・ワーカー）。MIKAGE が同じアドレス（`http://127.0.0.1:…/assets/<名前>`）から配る。外の URL は読まない
-  - 最初に読むのは共通の部分と開いた画面だけ。画面（SQL・地図・新着画像・ダッシュボード・空間 ETL・ログ分析・チケット）、SQL・地図の画面の地図とグラフ、ダッシュボードのパネルの中身と窓は `later(() => import("…"))`（`src/ui/later.tsx`）で、はじめて出すときに読む。画面でないもの（PowerPoint・JSZip・LERC・Oxigraph など）は `part(() => import("…"))`（`src/core/parts.ts`）
+  - 最初に読むのは共通の部分と開いた画面だけ。画面（SQL・地図・新着画像・ダッシュボード・空間 ETL・ログ分析・チケット・ナレッジ）、SQL・地図の画面の地図とグラフ、ダッシュボードのパネルの中身と窓は `later(() => import("…"))`（`src/ui/later.tsx`）で、はじめて出すときに読む。画面でないもの（PowerPoint・JSZip・LERC・Oxigraph など）は `part(() => import("…"))`（`src/core/parts.ts`）
   - 開いて 5 秒後から、残りを手のあいたときに 1 つずつ先に読む（`prefetchParts`。ブラウザの控えに入れるだけ）。QGIS を閉じている間も、まだ開いていない画面を開ける
   - 部品の名前には中身の印（ハッシュ）が入るので、MIKAGE を更新する前から開いていたページが新しい部品と混ざることはない。更新で前の部品がなくなったときは、その場所に「画面の部品を読めない…」と「もう一度」「再読み込み」を出し、頭に「MIKAGE の更新あり」を出す
   - `import()` の前に、要るファイルがすべて届くかを `fetch` で確かめる（`loadPart`。ビルドのとき `vite.config.ts` の `partLoader` が Vite の読み込みの仕組みと入れ替える）。ブラウザの版によっては（Chromium 153 など）、一度読めなかったスクリプトをページを開いている間ずっと「読めない」と覚え、QGIS を起動し直しても開けないため
@@ -565,6 +580,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 | `src/etl/` | 空間 ETL: 組み立ての型・線の決まり・名前の決め方（`model.ts`、DOM なし。名前は MIKAGE の `spatial_etl.py` と同じ）、MIKAGE の窓口 `mikage/etl/…`（`api.ts`）、状態と試し実行（`state.ts`）、列の候補（`lookups.ts`）、ArcGIS への公開（`publish.ts`。ArcGIS に書くのはこのファイルだけ）、呼び出し用の PowerShell と curl（`script.ts`）、画面（組み立て図 `EtlView.tsx`（React Flow）・部品の設定 `NodeSettings.tsx`・`Fields.tsx`・結果 `Results.tsx`・実行時の値 `ParamsDialog.tsx`・公開 `PublishDialog.tsx`） |
 | `src/logs/` | ログ分析: 行の形と読み取り（`model.ts`）、原因の推定と断られた列の候補（`causes.ts`）、時計の差・突き合わせ・まとめ（`match.ts`）、画面と CSV の言葉（`words.ts`・`rows.ts`）、MIKAGE のバージョンの比べ方と言葉（`versions.ts`、ここまで DOM なし）、MIKAGE の窓口（`api.ts`）、状態と読み取り（`state.ts`）、SQL の表 LOGS（`table.ts`）、画面（`LogsView.tsx`・`VersionsView.tsx`）。稼働状況は型と言葉（`uptime.ts`、DOM なし）・状態（`uptime-state.ts`）・画面（`UptimeView.tsx`） |
 | `src/tickets/` | チケット（設定ファイルに `tickets` があるときのタブ。決まりと窓口は QGIS_SKYWATCH の `docs/features/tickets.md`）: 型と窓口（`api.ts`）、言葉・絞り込み・並べ替え・かんばんの順・残り時間（`model.ts`、DOM なし）、状態と読み足し・保存・アドレス（`state.ts`）、印と選ぶ欄（`parts.tsx`）、機密区分と上限（`levels.tsx`。画面の帯が読む値だけ `level-now.ts`）、外枠（`TicketsView.tsx`）、一覧（`list/`）・かんばん（`board/`）・計画とロードマップ（`plan/`）・レポート（`report/`）・詳細（`detail/`）・文章から仮入力（`from-text/`）・まとめて編集（`bulk/`）・保存した検索（`search/`）・プロジェクトの設定（`project/`、続きのタブは `settings/`）。テストと撮影の見本の窓口は `tests/e2e/tickets-fake.ts` と `tickets-fake-more.ts`（計画・承認・設定・レポート） |
+| `src/knowledge/` | ナレッジ（設定ファイルに `knowledge` があるときのタブ。決まりと窓口は QGIS_SKYWATCH の `docs/features/knowledge.md`）: 型と窓口（`api.ts`）、本文の読み書き（`markdown.ts`。MIKAGE の `core/knowledge/markdown.py` と同じ決まりで、`MIKAGE_DIR` の `mikage/tests/knowledge_markdown.json` で確かめる）、エディターの文書との行き来と公開前の片付け（`doc.ts`）、版の違い（`diff.ts`）、分類の木・検索・諸元の行・見直しの時期（`model.ts`、ここまで DOM なし）、読む側の状態とアドレス（`state.ts`）、書く側の状態（下書き・写真・公開。`writing.ts`）、写真（`pictures.ts`）、機密区分（`levels.ts`。画面の帯が読む値だけ `level-now.ts`）、外枠（`KnowledgeView.tsx`）と左の欄・一覧・記事・版（`Side.tsx`・`List.tsx`・`Reader.tsx`・`Versions.tsx`）、書く画面（`write/`。TipTap はここだけ）、ダッシュボードから開く窓（`GuideWindow.tsx`。ボタンは `src/dash/inputs/ObsNewGuide.tsx`） |
 | `src/daily/` | 日次の計算の材料と Web ツール「日次の計算」（MIKAGE の `docs/daily-webtool.md`）: 読んだ答えを覚える（`recorder.ts`、MIKAGE の Recorder と同じキー）、MIKAGE の「計算」と同じ読み方（`reads.ts`・`time-query.ts`・`shapes.ts`）、材料（`material.ts`: 設定・衛星・障害情報・雲量予報・読んだもの）、ツールを呼ぶ（`service.ts`。表に書かない例外はこのファイルだけ）。部品の使い方は `src/dash/plan-daily.ts` |
 | `src/feed/` | 新着画像の画面: 型と並べ方・絞り込み（`model.ts`）、カタログの検索（`search.ts`）、MIKAGE への問い合わせ（`api.ts`）、状態と定期の検索（`state.ts`）、小さな地図（`feed-map.ts`）、画面（`FeedView.tsx`） |
 | `src/schema/mikage-schema.json` | MIKAGE から取り込んだ表の定義 |

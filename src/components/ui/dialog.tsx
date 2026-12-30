@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { cn } from "@/lib/utils"
+import { outside } from "@/core/look"
 import { inSidePane } from "@/ui/side-room"
 import { XIcon } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
@@ -23,7 +24,8 @@ function DialogTrigger({
 function DialogPortal({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
-  return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />
+  // 全画面のときは、その中へ（外に出すと見えない）
+  return <DialogPrimitive.Portal data-slot="dialog-portal" container={outside()} {...props} />
 }
 
 function DialogClose({

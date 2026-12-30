@@ -1,6 +1,9 @@
 // チケットの画面の決まり（DOM・窓口なし）: 言葉・日付・絞り込み・並べ替え・かんばんの列と順・残り時間。
+import { foldText, wordsOf } from "../core/words";
 import { clockText, dayText, msAt, partsOf } from "../core/zone";
 import type { Color, Home, Impact, Option, Priority, Project, Row, Setting, StateClass } from "./api";
+
+export { foldText, wordsOf };
 
 // ---- 言葉 -------------------------------------------------------------------------------------------------
 
@@ -192,10 +195,6 @@ export function passes(r: Row, f: Filter, eye: Eye): boolean {
   return true;
 }
 
-/** 比べる形（全角半角・大文字小文字・カタカナとひらがな・空白を見ない）。 */
-export const foldText = (s: string): string => s.normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
-/** 語（空白で区切る。すべて含むもの）。 */
-export const wordsOf = (q: string): string[] => foldText(q).split(/\s+/).filter(Boolean);
 /** ページの中で当たるか（番号・題名・エラーコード・ラベル。内容とコメントは窓口の search）。「128」は番号にも当てる。 */
 export function matches(r: Row, words: string[]): boolean {
   if (!words.length) return true;

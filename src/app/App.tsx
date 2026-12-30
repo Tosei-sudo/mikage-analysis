@@ -1,4 +1,4 @@
-// 画面全体: 上の欄（設定ファイル・画面の切り替え・サインイン）と、7 つの画面（ネットワーク図・SQL・地図（1 つの画面）・新着画像・ダッシュボード・空間 ETL・ログ分析・チケット）。
+// 画面全体: 上の欄（設定ファイル・画面の切り替え・サインイン）と、8 つの画面（ネットワーク図・SQL・地図（1 つの画面）・新着画像・ダッシュボード・空間 ETL・ログ分析・チケット・ナレッジ）。
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { PlugZapIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { VIEW_LABEL, currentView, tabCount, views, type View } from "@/ui/views";
@@ -24,6 +24,7 @@ const DashView = later(() => import("@/dash/DashView").then((m) => m.DashView));
 const EtlView = later(() => import("@/etl/EtlView").then((m) => m.EtlView));
 const LogsView = later(() => import("@/logs/LogsView").then((m) => m.LogsView));
 const TicketsView = later(() => import("@/tickets/TicketsView").then((m) => m.TicketsView));
+const KnowledgeView = later(() => import("@/knowledge/KnowledgeView").then((m) => m.KnowledgeView));
 
 /** 「ダッシュボードに追加」の窓（SQL・地図の画面と分析ノートからも開く）。 */
 const AddDialog = later(() => import("@/dash/Editor").then((m) => m.AddDialog), () => adding.value);
@@ -36,6 +37,7 @@ const TABS: [View, string, string?][] = [
   ["etl", "viewEtl", "読む・変換・空間結合・書くを組み立て、試し実行して Web ツールとして公開（MIKAGE から起動したときのみ）"],
   ["logs", "viewLogs", "監査ログと ArcGIS Server のログを時刻で突き合わせ、保存の失敗などの原因を調べる（開発者グループのみ）"],
   ["tickets", "viewTickets", "不具合・要望・作業をプロジェクトごとのチケットで管理"],
+  ["knowledge", "viewKnowledge", "見分け方・判読の要領・ルールの記事を探す・読む・書く"],
 ];
 
 function Header() {
@@ -45,6 +47,7 @@ function Header() {
   const etl = G.etlOn.value;
   const logs = G.logsOn.value;
   const tickets = G.ticketsOn.value;
+  const knowledge = G.knowledgeOn.value;
   const count = tabCount.value;
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background px-4 py-2 md:flex-nowrap">
@@ -62,8 +65,8 @@ function Header() {
       <span id="fileName" className="file min-w-0 overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground" title={G.fileName.value}>{G.fileName.value}</span>
       <Tabs className="shrink-0" value={currentView.value} onValueChange={(v) => views.show(v as View)}>
         <TabsList id="views" aria-label="画面">
-          {TABS.filter(([v]) => (v !== "feed" || feed) && (v !== "etl" || etl) && (v !== "logs" || logs) && (v !== "tickets" || tickets)).map(([v, id, title]) => (
-            <TabsTrigger key={v} id={id} value={v} title={title} className="px-3">{VIEW_LABEL[v]}{count[v] ? <span className="tabCount rounded-full bg-destructive px-1.5 text-[11px] leading-4 font-bold text-white" title="未読の通知">{count[v]}</span> : null}</TabsTrigger>
+          {TABS.filter(([v]) => (v !== "feed" || feed) && (v !== "etl" || etl) && (v !== "logs" || logs) && (v !== "tickets" || tickets) && (v !== "knowledge" || knowledge)).map(([v, id, title]) => (
+            <TabsTrigger key={v} id={id} value={v} title={title} className="px-3">{VIEW_LABEL[v]}{count[v] ? <span className="tabCount rounded-full bg-destructive px-1.5 text-[11px] leading-4 font-bold text-white" title={v === "knowledge" ? "承認待ちと差し戻し" : "未読の通知"}>{count[v]}</span> : null}</TabsTrigger>
           ))}
         </TabsList>
       </Tabs>
@@ -126,6 +129,7 @@ export function App() {
   const etlShown = G.etlShown.value;
   const logsShown = G.logsShown.value;
   const ticketsShown = G.ticketsShown.value;
+  const knowledgeShown = G.knowledgeShown.value;
   const been = useRef(new Set<View>()).current;
   been.add(view);
   useLayoutEffect(() => { views.shown(view); }, [view]);
@@ -142,6 +146,7 @@ export function App() {
       {etlShown ? <Pane id="etlView" on={view === "etl"}><EtlView /></Pane> : null}
       {logsShown ? <Pane id="logsView" on={view === "logs"}><LogsView /></Pane> : null}
       {ticketsShown ? <Pane id="ticketsView" on={view === "tickets"}><TicketsView /></Pane> : null}
+      {knowledgeShown ? <Pane id="knowledgeView" on={view === "knowledge"}><KnowledgeView /></Pane> : null}
       <AddDialog />
       <StatusStack />
     </>

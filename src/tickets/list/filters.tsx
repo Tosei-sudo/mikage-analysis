@@ -4,10 +4,11 @@ import { PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { PickList, type Choice } from "@/components/pick";
 import { cn } from "@/lib/utils";
 import type { Option, Plan, Row } from "../api";
 import * as m from "../model";
-import { OptionBadge, PickList, personChoices, priorityChoices, type Choice } from "../parts";
+import { OptionBadge, personChoices, priorityChoices } from "../parts";
 import * as st from "../state";
 
 const special = (field: string): Choice[] => (m.SPECIAL[field] ?? []).map(([value, label]) => ({ value, label }));

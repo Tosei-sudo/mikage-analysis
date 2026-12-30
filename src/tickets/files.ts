@@ -1,5 +1,6 @@
-// 添付ファイル: 選んだ・貼り付けたファイルを送る、開く（画像はその場で、ほかは保存）。
+// 添付ファイル: 選んだ・貼り付けたファイル（core/picked-files.ts）を送る、開く（画像はその場で、ほかは保存）。
 import { status } from "../core/esri";
+import { base64 } from "../core/picked-files";
 import { saveBlob } from "../export/save";
 import type { TicketFile } from "./api";
 import { ask, call } from "./api";
@@ -7,14 +8,6 @@ import { ticketTables } from "./list/csv";
 import { levelOfRow } from "./levels";
 import { sizeWord } from "./model";
 import * as st from "./state";
-
-/** ファイルの中身を base64 に。 */
-async function base64(file: Blob): Promise<string> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let text = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(text);
-}
 
 /** 送れないファイル（大きすぎる・空）の理由。 */
 export function refusedFile(f: File): string {
@@ -65,14 +58,4 @@ export async function saveFile(ticket: string, f: TicketFile): Promise<void> {
   } catch (e) {
     status(`${f.name} の取得に失敗: ${(e as Error).message}`, "bad");
   }
-}
-
-/** 貼り付け・ドロップの中のファイル（貼り付けた画像には、時刻の名前を付ける）。 */
-export function filesIn(data: DataTransfer | null): File[] {
-  return [...(data?.files ?? [])].map((f) => {
-    if (f.name !== "image.png") return f;
-    const d = new Date();
-    const p = (n: number) => String(n).padStart(2, "0");
-    return new File([f], `画面_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.png`, { type: f.type });
-  });
 }

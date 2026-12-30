@@ -78,6 +78,15 @@ describe("MIKAGE の表の定義", () => {
     expect(out.find((t) => t.name === "TBL_TICKET")).toMatchObject({ url: `${S}/70`, roles: { title: "TITLE", stateClass: "STATE_CLASS" } });
   });
 
+  it("ナレッジの記事は SQL で読める（版の表は、人の下書きが入るので出さない）", () => {
+    const S = "https://gis.example/server/rest/services/m/FeatureServer";
+    const cfg = { knowledge: { url: `${S}/79`, links: `${S}/80`, figures: `${S}/81`, revisions: `${S}/82` } };
+    const problems: Problem[] = [];
+    const out = sqlTables(new Map(ALL_SPECS.map((s) => [s.t, sourcesOf(cfg, s, problems)])));
+    expect(problems).toEqual([]);
+    expect(out.map((t) => t.name).sort()).toEqual(["TBL_KNOWLEDGE", "TBL_KNOWLEDGE_FIGURE", "TBL_KNOWLEDGE_LINK"]);
+  });
+
   it("役割の既定の属性名は先にある属性", () => {
     const obs = (SC.tables as Record<string, Record<string, string>>).TBL_OBSERVATION;
     expect(obs.updatedBy).toBe("UPDATED_BY");
