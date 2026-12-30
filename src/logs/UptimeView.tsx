@@ -1,16 +1,17 @@
 // ログ分析の「稼働状況」（tsudo 2026-12-30「3 段階とも作る」）: 確かめる PC が 5 分おきに残した、ArcGIS・画像の取り込み・定期処理・軌道と予報の状態。
 // 左に対象と直前 24 時間の帯、下に最近の出来事、右に選んだもの。書くのは「知らせを止める」だけ（uptime-state.ts）。
 import { Fragment, useState, type ReactNode } from "react";
-import { BellIcon, BellOffIcon, ChevronDownIcon, ScrollTextIcon } from "lucide-react";
+import { BellIcon, BellOffIcon, ChevronDownIcon, ScrollTextIcon, TicketIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Note, Notice, Section } from "@/components/app";
 import { cn } from "@/lib/utils";
 import { timeText } from "../core/zone";
+import { ticketsOn } from "../ui/graph/state";
 import * as st from "./state";
 import * as up from "./uptime-state";
-import { LEVEL_WORD, bandText, counts, lasted, logPeriod, ongoingOf, parts, sinceWord, spanWord, toldLines, toldWord, when, type Board, type Incident, type IncidentLevel, type Item, type Level } from "./uptime";
+import { LEVEL_WORD, bandText, counts, lasted, logPeriod, ongoingOf, parts, sinceWord, spanWord, ticketHash, toldLines, toldWord, when, type Board, type Incident, type IncidentLevel, type Item, type Level } from "./uptime";
 
 const TONE: Record<IncidentLevel, string> = {
   stop: "bg-destructive/15 text-destructive", note: "bg-warning/20 text-warning", ok: "bg-success/15 text-success",
@@ -158,7 +159,10 @@ function Incidents({ b, id }: { b: Board; id: string }) {
                   <td className={cn(TD, "tabular-nums")}>{timeText(i.from).slice(5)}</td>
                   <td className={cn(TD, "break-words")}>{i.title}</td>
                   <td className={cn(TD, "tabular-nums")}>{spanWord(i, b.now)}</td>
-                  <td className={cn(TD, "text-muted-foreground")}>{toldWord(i, b)}</td>
+                  <td className={cn(TD, "text-muted-foreground")}>
+                    {toldWord(i, b)}
+                    {i.ticket ? <div className="tabular-nums">{ticketsOn.value ? <a href={ticketHash(i.ticket)} title="このチケットを開く" className="text-primary hover:underline" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>{i.ticket}</a> : i.ticket}</div> : null}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -219,7 +223,10 @@ function Told({ incident: i, b }: { incident: Incident; b: Board }) {
   return (
     <Section title="知らせ">
       <ul className="text-xs leading-relaxed">{toldLines(i, b).map((t) => <li key={t}>{t}</li>)}</ul>
-      <Button variant="outline" size="sm" className="mt-2" title="「失敗の原因」を、この出来事の時間で開く" onClick={() => st.showLogs(logPeriod(i.from, i.to, b.now))}><ScrollTextIcon />この時間のログ</Button>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" title="「失敗の原因」を、この出来事の時間で開く" onClick={() => st.showLogs(logPeriod(i.from, i.to, b.now))}><ScrollTextIcon />この時間のログ</Button>
+        {i.ticket && ticketsOn.value ? <Button asChild variant="outline" size="sm" title={`${i.ticket} を「チケット」の画面で開く`}><a href={ticketHash(i.ticket)}><TicketIcon />チケットを開く</a></Button> : null}
+      </div>
     </Section>
   );
 }

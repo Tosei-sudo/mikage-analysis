@@ -37,6 +37,7 @@ export interface Incident {
   hints: string;
   targets: { id: string; name: string }[];
   mail: { stop: number | null; back: number | null };
+  /** 停止のチケットの番号（"" はまだない・作らない）。 */
   ticket: string;
   /** だれにも知らせないもの（知らせを止めている間に終わった・作業）。 */
   quiet: boolean;
@@ -110,15 +111,20 @@ export function spanWord(i: Incident, now: number): string {
 export const sinceWord = (from: number, to: number | null, now: number): string =>
   (to === null ? `${when(from, now)} から ${lasted(now - from)}` : `${when(from, now)} 〜 ${when(to, now)}（${lasted(to - from)}）`);
 
-/** だれに、いつ知らせたか。 */
+/** だれに、いつ知らせたか（停止は、チケットも）。 */
 export function toldLines(i: Incident, b: Board): string[] {
   if (i.level === "work") return ["この間の停止と復旧はメールなし（確認と記録は続行）"];
   if (i.level === "note") return [b.mail ? `平日 ${b.summaryAt} の朝のまとめに掲載` : NO_MAIL];
+  return [...mailLines(i, b), ...(i.ticket ? [`チケット ${i.ticket}`] : [])];
+}
+function mailLines(i: Incident, b: Board): string[] {
   const out = [i.mail.stop && `${when(i.mail.stop, b.now)} 停止をメール`, i.mail.back && `${when(i.mail.back, b.now)} 復旧をメール`].filter((x): x is string => Boolean(x));
   if (out.length) return out;
   if (!b.mail) return [NO_MAIL];
   return [i.quiet || b.mute ? "知らせを止めていたため、メールなし" : "メールは未送信（次の確認で送信）"];
 }
+/** 「チケット」の画面のアドレス。 */
+export const ticketHash = (no: string): string => `#tickets/${encodeURIComponent(no)}`;
 const NO_MAIL = "メールの設定（notices.mail）がないため、記録だけ";
 /** 一覧の「知らせ」。 */
 export function toldWord(i: Incident, b: Board): string {

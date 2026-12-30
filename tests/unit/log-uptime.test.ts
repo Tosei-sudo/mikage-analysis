@@ -1,6 +1,6 @@
 // ログ分析「稼働状況」: 時間の言葉・帯・数・知らせ・「この時間のログ」の期間（src/logs/uptime.ts）。
 import { describe, expect, it } from "vitest";
-import { bandText, counts, firstBad, lasted, logPeriod, ongoingOf, parts, sinceWord, spanWord, toldLines, toldWord, when, type Board, type Incident, type Item } from "../../src/logs/uptime";
+import { bandText, counts, firstBad, lasted, logPeriod, ongoingOf, parts, sinceWord, spanWord, ticketHash, toldLines, toldWord, when, type Board, type Incident, type Item } from "../../src/logs/uptime";
 
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
@@ -46,6 +46,7 @@ describe("稼働状況", () => {
     const b = board([]);
     const back = incident({ to: NOW - 60 * MINUTE, mail: { stop: NOW - 90 * MINUTE, back: NOW - 60 * MINUTE } });
     expect([toldLines(back, b), toldWord(back, b)]).toEqual([["08:55 停止をメール", "09:25 復旧をメール"], "08:55 メール"]);
+    expect([toldLines({ ...back, ticket: "TKT-000128" }, b).at(-1), ticketHash("TKT-000128")]).toEqual(["チケット TKT-000128", "#tickets/TKT-000128"]);
     const note = incident({ level: "note", mail: { stop: null, back: null } });
     expect([toldLines(note, b), toldWord(note, b)]).toEqual([["平日 08:00 の朝のまとめに掲載"], "朝のまとめ"]);
     const none = incident({ mail: { stop: null, back: null } });
