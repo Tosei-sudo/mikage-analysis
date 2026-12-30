@@ -203,7 +203,7 @@ function Pick({ x, c, after, noun }: { x: Merge; c: Choice; after: string; noun:
       <div className="text-sm text-muted-foreground">{c.label}{c.kind && c.kind !== after ? <span className="block text-xs">{m.shown(c.kind)}</span> : null}</div>
       <RadioGroup aria-label={`${c.label}${c.kind === after ? "" : `（${m.shown(c.kind)}）`}`} value={now} onValueChange={(v) => { x.choices.value = { ...x.choices.peek(), [c.key]: v }; }} className="gap-1.5">
         {c.both ? row(BOTH, both ? `両方を合わせる（${both}）` : "両方を合わせる", "") : null}
-        {c.options.map((o) => row(o.id, o.text, `${o.kinds.map(m.leafOf).join("・")}${o.kinds.includes(after) ? "（残す${noun}）" : ""}`))}
+        {c.options.map((o) => row(o.id, o.text, `${o.kinds.map(m.leafOf).join("・")}${o.kinds.includes(after) ? `（残す${noun}）` : ""}`))}
       </RadioGroup>
     </div>
   );
