@@ -4,6 +4,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -62,7 +63,7 @@ beforeAll(async () => {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(url);
   await page.waitForFunction(() => (window as Any).__analysis?.S.cfg, null, { timeout: 60_000 });
-  await page.click("#viewDashboard");
+  await toView(page, "#viewDashboard");
   await page.evaluate(() => (window as Any).__analysis.map.chooseBaseMap("", false));
 });
 afterAll(async () => {

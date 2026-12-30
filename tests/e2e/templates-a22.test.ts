@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { notARead } from "./reads";
+import { toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -70,7 +71,7 @@ beforeAll(async () => {
   });
   await page.goto(url);
   await page.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
-  await page.click("#viewDashboard");
+  await toView(page, "#viewDashboard");
   await page.waitForFunction(() => Boolean(((window as unknown as Win).__analysis.dash.listing.value as { user?: string } | null)?.user), null, { timeout: 30_000 });
   user = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.listing.value as { user: string }).user);
   // 自分の記録 2 件（昨日の画像）: ユーザー名そのまま・ドメイン付き

@@ -1,4 +1,4 @@
-// タブ「ナレッジ」（tsudo 2026-12-30。設計は QGIS_SKYWATCH の docs/features/knowledge.md）: 見分け方・判読の要領・ルールの記事を探す・読む・書く。
+// 画面「ナレッジ」（tsudo 2026-12-30。設計は QGIS_SKYWATCH の docs/features/knowledge.md）: 見分け方・判読の要領・ルールの記事を探す・読む・書く。
 // 左に種類・分類・手入れ、真ん中に一覧、右に記事。書く画面（write/）はエディター（TipTap）を読むので、書くときに読む部品。
 import { useEffect } from "react";
 import { computed, useSignalEffect } from "@preact/signals-react";

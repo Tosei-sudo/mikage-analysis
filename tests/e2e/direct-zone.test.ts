@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { signTitle, toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -72,7 +73,7 @@ async function run(cfg: string, sqls: string[]): Promise<Run> {
     await page.goto(url);
     await page.waitForFunction(() => !(document.getElementById("search") as HTMLInputElement).disabled, null, { timeout: 60_000 });
     await page.waitForFunction(() => document.getElementById("progress")!.classList.contains("hidden"), null, { timeout: 60_000 });
-    await page.click("#viewSql");
+    await toView(page, "#viewSql");
     await page.waitForSelector(".sqlNav");
     const rows: string[][][] = [];
     for (const sql of sqls) {
@@ -88,7 +89,7 @@ async function run(cfg: string, sqls: string[]): Promise<Run> {
       rows.push(r.rows.map((x) => x.map(String)));
     }
     expect(errors).toEqual([]);
-    return { rows, where, via, title: (await page.getAttribute("#signState", "title")) ?? "" };
+    return { rows, where, via, title: await signTitle(page) };
   } finally {
     await page.close();
     server.kill();

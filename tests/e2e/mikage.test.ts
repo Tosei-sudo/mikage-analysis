@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { inMenu, openAbout, signTitle, toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 let browser: Browser;
@@ -126,11 +127,11 @@ describe("MIKAGE から開く", () => {
   it("MIKAGE の設定ファイルで開き、サインインと設定ファイルのボタンは出さない", async () => {
     await page.waitForFunction(() => !(document.getElementById("search") as HTMLInputElement).disabled, null, { timeout: 60_000 });
     await page.waitForFunction(() => document.getElementById("progress")!.classList.contains("hidden"), null, { timeout: 60_000 });
-    expect(await page.textContent("#fileName")).toBe("MIKAGE: config.mock.jsonc");
+    expect(await inMenu(page, () => page.textContent("#fileName"))).toBe("MIKAGE: config.mock.jsonc");
     expect(await page.textContent("#status")).toMatch(/表、基礎情報 \d+ 件を取得/);
     // 表はトークンつきで直接（画像カタログの表だけは中継に CORS の許可がなく MIKAGE 経由: 下のテスト）
-    expect(await page.textContent("#signState")).toMatch(/^通信: (ArcGIS へ直接|直接・一部 MIKAGE 経由)$/);
-    expect(await page.getAttribute("#signState", "title")).toContain(`127.0.0.1:${MOCK}: 直接`);
+    expect(await inMenu(page, () => page.textContent("#signState"))).toMatch(/^通信: (ArcGIS へ直接|直接・一部 MIKAGE 経由)$/);
+    expect(await signTitle(page)).toContain(`127.0.0.1:${MOCK}: 直接`);
     // 日時は MIKAGE の「時刻の表示」（既定の日本時間。UTC は新着画像のテスト）
     expect(await page.evaluate(() => (window as unknown as { __analysis: { zone: { zoneName: { value: string } } } }).__analysis.zone.zoneName.value)).toBe("jst");
     expect(await page.isVisible("#btnSignIn")).toBe(false);
@@ -153,7 +154,7 @@ describe("MIKAGE から開く", () => {
   });
 
   it("SQL も直接読む", async () => {
-    await page.click("#viewSql");
+    await toView(page, "#viewSql");
     await page.waitForSelector(".sqlNav");
     await page.fill(".editor textarea", "SELECT COUNT(*) AS n FROM TBL_OBSERVATION");
     await page.click(".sqlBar button.primary");
@@ -183,8 +184,8 @@ describe("MIKAGE から開く", () => {
     // ページは試し（中継まで届くが、答えは読めない）、MIKAGE が中継を通して読んだ
     expect(direct.some((d) => d.url.startsWith(`http://127.0.0.1:${relayPort}/`))).toBe(true);
     expect(relayed.length - before).toBeGreaterThan(1);
-    expect(await page.textContent("#signState")).toBe("通信: 直接・一部 MIKAGE 経由");
-    expect(await page.getAttribute("#signState", "title")).toContain(`127.0.0.1:${relayPort}: MIKAGE 経由（直接の接続不可`);
+    expect(await inMenu(page, () => page.textContent("#signState"))).toBe("通信: 直接・一部 MIKAGE 経由");
+    expect(await signTitle(page)).toContain(`127.0.0.1:${relayPort}: MIKAGE 経由（直接の接続不可`);
   });
 
   it("背景地図: タイルのサーバーに CORS がなければ MIKAGE 経由に切り替えて読み、地図を画像にできる", async () => {
@@ -220,7 +221,7 @@ describe("MIKAGE から開く", () => {
     expect(names.filter((x) => x.includes("mikage/base?u="))).toEqual([]);
     expect(tileAsked.slice(asked).every((p) => p.startsWith("/open/"))).toBe(true);
     expect(await page.textContent(".mapSide")).toContain("タイルは地図のサーバーから直接取得");
-    expect(await page.getAttribute("#signState", "title")).toContain(`127.0.0.1:${tilePort}: 直接`);
+    expect(await signTitle(page)).toContain(`127.0.0.1:${tilePort}: 直接`);
     const [png] = await Promise.all([page.waitForEvent("download"), page.click(".resBar button:has-text('PNG で保存')")]);
     expect((await png.path()) && png.suggestedFilename()).toMatch(/\.png$/);
     expect(await page.textContent("#status")).not.toContain("画像化不可");
@@ -252,7 +253,7 @@ describe("MIKAGE から開く", () => {
   });
 
   it("このツールについて: 版とライセンスの全文", async () => {
-    await page.click("#btnAbout");
+    await openAbout(page);
     const d = await page.waitForSelector("dialog.modal pre.licenses");
     await expect.poll(() => d.textContent(), { timeout: 30_000 }).toContain("Oxigraph");
     expect(await page.textContent("dialog.modal")).toMatch(/版 \d+\.\d+\.\d+/);
@@ -264,7 +265,7 @@ describe("MIKAGE から開く", () => {
   it("MIKAGE を閉じたら、MIKAGE を通す表は接続できないと知らせる（直接読む表はトークンの期限まで読める）", async () => {
     server.kill();
     await new Promise((r) => setTimeout(r, 500));
-    await page.click("#viewSql");
+    await toView(page, "#viewSql");
     await page.click(".results [role=radio]:has-text('表')");
     const run = async (sql: string) => {
       await page.fill(".editor textarea", sql);

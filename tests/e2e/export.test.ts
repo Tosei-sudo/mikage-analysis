@@ -4,6 +4,7 @@ import JSZip from "jszip";
 import { chromium, type Browser, type Download, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { chartReady } from "./chart";
+import { toView } from "./menu";
 
 const PAGE = inject("page");
 let browser: Browser;
@@ -32,7 +33,7 @@ async function pptx(b: Buffer) {
 }
 
 async function run(sql: string): Promise<{ error: string; rows: number }> {
-  await page.click("#viewSql");
+  await toView(page, "#viewSql");
   await page.fill(".editor textarea", sql);
   await page.click(".sqlBar button.primary");
   await page.waitForTimeout(100);
@@ -52,7 +53,7 @@ async function openConfig() {
   await idle();
 }
 async function loadAll() {
-  await page.click("#viewGraph");
+  await toView(page, "#viewGraph");
   await page.click("#modeAll");
   await page.selectOption("#period", "0");
   await page.click("#btnLoadAll");

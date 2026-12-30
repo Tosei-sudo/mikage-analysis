@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -48,7 +49,7 @@ beforeAll(async () => {
   page = await browser.newPage({ viewport: { width: 1200, height: 800 }, colorScheme: "light" });
   await page.goto(url);
   await page.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
-  await page.click("#viewDashboard");
+  await toView(page, "#viewDashboard");
   const panel = {
     id: "c", kind: "chart", title: "種別ごと", x: 0, y: 0, w: 6, h: 4, lang: "sql", text: `SELECT KIND, COUNT(*) AS N FROM "観測" GROUP BY 1`, chart: { kind: "bar", x: "KIND", ys: ["N"], color: "" },
     map: [], number: null, body: "", script: "", pick: null, data: "観測", link: "filter", build: null,

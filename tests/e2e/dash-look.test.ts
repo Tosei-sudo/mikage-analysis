@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { chartReady, clickMark } from "./chart";
+import { toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -65,7 +66,7 @@ beforeAll(async () => {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(url);
   await page.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
-  await page.click("#viewDashboard");
+  await toView(page, "#viewDashboard");
   const P = (id: string, kind: string, [x, y, w, h]: number[], more: object) => ({
     id, kind, title: id, x, y, w, h, lang: "sql", text: "", chart: null, map: [], number: null, body: "", script: "", pick: null, data: "地点", link: "filter", build: null, ...more,
   });
@@ -167,9 +168,9 @@ describe("ダッシュボードの見た目", () => {
     await call("setPanelLook", "t", { bg: "#ffffff" });
     expect(await css("section[data-panel=t]", "color-scheme")).toBe("light");
     expect(await css("section[data-panel=t] td", "color")).toBe("rgb(29, 36, 51)");
-    await page.click("#viewSql");
+    await toView(page, "#viewSql");
     expect(await css("body", "background-color")).toBe("rgb(246, 247, 249)");
-    await page.click("#viewDashboard");
+    await toView(page, "#viewDashboard");
     await expect.poll(() => css("body", "background-color")).toBe("rgb(12, 26, 48)");
     await call("clearPanelLook", "t");
     await pane().getByRole("radio", { name: "標準" }).first().click();

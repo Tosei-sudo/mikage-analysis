@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -133,7 +134,7 @@ const NOTHING = "表示の上限（秘密まで）を超えるため表示なし
 
 describe("表示の上限", () => {
   it("決めていなければ、今までどおりすべて出る", async () => {
-    await page.click("#viewDashboard");
+    await toView(page, "#viewDashboard");
     await openBoard("記録");
     expect(await page.locator("#dashLimit").count()).toBe(0);
     await body("参考情報").locator("select[aria-label=機密区分]").waitFor();
@@ -205,7 +206,7 @@ describe("表示の上限", () => {
     await page.waitForFunction(() => !document.querySelector("#dashLimit"));
     await settled();
     expect(await count("件数")).toBe(total);
-    await page.click("#viewSql");
+    await toView(page, "#viewSql");
     await page.fill(".editor textarea", "SELECT COUNT(*) AS N FROM TBL_OBSERVATION");
     await page.click(".sqlBar button.primary");
     await page.waitForFunction((n) => document.querySelector(".resultTable tbody tr")?.textContent?.endsWith(String(n)), total, { timeout: 60_000 });

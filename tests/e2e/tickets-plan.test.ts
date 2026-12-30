@@ -1,4 +1,4 @@
-// タブ「チケット」の計画（スプリント・リリース・カレンダー）・ロードマップ・レポート: 窓口の見本（./tickets-fake-more.ts）につないだページで。
+// 画面「チケット」の計画（スプリント・リリース・カレンダー）・ロードマップ・レポート: 窓口の見本（./tickets-fake-more.ts）につないだページで。
 import type { Server } from "node:http";
 import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

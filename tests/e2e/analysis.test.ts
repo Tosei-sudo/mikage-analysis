@@ -1,6 +1,7 @@
 // 空間・時空間の分析: 地図の横の「分析」で 6 つ（7 種類）の分析を流し、答えの表・グラフ・地図の層・分析ノート・取消を確かめる。
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { toView } from "./menu";
 
 const PAGE = inject("page");
 let browser: Browser;
@@ -14,7 +15,7 @@ const idle = () => page.waitForFunction(() => !(window as unknown as Win).__anal
 const anIdle = () => page.waitForFunction(() => !(window as unknown as Win).__analysis.an.running.value, null, { timeout: 60_000 });
 
 async function run(sql: string): Promise<{ error: string; rows: number }> {
-  await page.click("#viewSql");
+  await toView(page, "#viewSql");
   // 地図を出しているときは、入力欄を開いてから書く
   if (await page.isVisible(".foldedInput")) await page.click(".foldedInput");
   await page.fill(".editor textarea", sql);
@@ -59,7 +60,7 @@ afterAll(async () => { await browser?.close(); });
 
 describe("空間・時空間の分析", () => {
   it("レイヤーがないときは出し方を言い、結果を出すと分析するレイヤーに入る", async () => {
-    await page.click("#viewSql");
+    await toView(page, "#viewSql");
     await page.click(".sideTabs button:has-text('分析')");
     await page.waitForSelector("#mapView:not(.hidden)");
     expect(await page.textContent(".anPanel")).toContain("先に位置の列のある結果を出す");

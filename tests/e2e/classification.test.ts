@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import JSZip from "jszip";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -92,7 +93,7 @@ async function save(click: () => Promise<unknown>): Promise<{ name: string; byte
   return { name: d.suggestedFilename(), bytes: readFileSync((await d.path())!) };
 }
 async function run(sql: string): Promise<void> {
-  await page.click("#viewSql");
+  await toView(page, "#viewSql");
   await page.fill(".editor textarea", sql);
   await page.click(".sqlBar button.primary");
   await page.waitForTimeout(100);
@@ -137,8 +138,8 @@ afterAll(async () => {
 
 describe("機密区分", () => {
   it("帯: どの表も開ける画面は、設定にある区分のうちいちばん高いレベルに、情報の種類をすべて。画面の一番上に", async () => {
-    for (const id of ["#viewGraph", "#viewSql", "#viewFeed", "#viewDashboard"]) {
-      await page.click(id);
+    for (const id of ["#viewGraph", "#viewSql", "#viewFeed", "#viewDashboard"] as const) {
+      await toView(page, id);
       expect(await band(), id).toEqual({ name: "機密性2・営業情報", text: "機密性2 営業情報 複製・転送は許可制", top: 0 });
     }
   });
@@ -172,7 +173,7 @@ describe("機密区分", () => {
   });
 
   it("ダッシュボード: 帯と印は、使う表の区分。印を押すと、どの表でそうなったか。一覧にも印", async () => {
-    await page.click("#viewDashboard");
+    await toView(page, "#viewDashboard");
     await page.click("[role=tab]:has-text('自分')");
     await page.waitForFunction((h) => [...document.querySelectorAll(".dashItem")].filter((x) => x.textContent!.includes(h) && x.querySelector(".levelMark")).length === 4, HEAD, { timeout: 60_000 });
     const marks = await page.$$eval(".dashItem", (list, h) => Object.fromEntries(list.filter((x) => x.textContent!.includes(h)).map((x) => [x.querySelector("span")!.textContent!.replace(`${h} `, ""), x.querySelector(".levelMark")?.textContent ?? ""])), HEAD);
@@ -269,7 +270,7 @@ describe("機密区分", () => {
     const satellite = await put("TBL_SATELLITE", "SECURITY_CATEGORY", "P");
     const note = await put("TBL_IMAGE_CATALOG", "NOTE", "open");
     try {
-      await page.click("#viewSql");
+      await toView(page, "#viewSql");
       await page.click(".sqlBar button:has-text('最新を取得')");
       expect(await csv(count)).toMatch(/^【機3・営業・技術】/);
       expect((await band())?.name).toBe("機密性3・営業情報・技術情報");
@@ -287,7 +288,7 @@ describe("機密区分", () => {
       expect(await csv(image)).toMatch(/^【機3・技術】/);
       await run("SELECT NOTE, SECURITY_LEVEL, SECURITY_CATEGORY FROM TBL_IMAGE_CATALOG WHERE OBJECTID = 1");
       expect(await page.locator(".resultTable tbody tr").first().locator("td").allTextContents()).toEqual(["1", "SECRET/TECH", "機密性3", "技術情報"]);
-      await page.click("#viewDashboard");
+      await toView(page, "#viewDashboard");
       await page.click("button[aria-label=一覧に戻る]");
       await openBoard("記録");
       await page.waitForFunction(() => document.querySelector<HTMLElement>("#app > .levelBand")?.dataset.level === "機密性3・営業情報・技術情報");
@@ -295,7 +296,7 @@ describe("機密区分", () => {
       await page.click("button[aria-label=一覧に戻る]");
       await openBoard("衛星");
       await page.waitForFunction(() => document.querySelector<HTMLElement>("#app > .levelBand")?.dataset.level === "機密性1・特許");
-      await page.click("#viewGraph");
+      await toView(page, "#viewGraph");
       await page.click("#modeAll");
       await page.selectOption("#period", "0");
       await page.click("#btnLoadAll");
@@ -309,7 +310,7 @@ describe("機密区分", () => {
   });
 
   it("参考情報の入力: 表の区分から上の区分と、情報の種類を選んで保存", async () => {
-    await page.click("#viewDashboard");
+    await toView(page, "#viewDashboard");
     if (await page.locator("button[aria-label=一覧に戻る]").count()) await page.click("button[aria-label=一覧に戻る]");
     await openBoard("入力");
     const part = page.locator(".referenceForm");

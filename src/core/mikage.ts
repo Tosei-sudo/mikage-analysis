@@ -25,13 +25,13 @@ export const mikage = {
   inputs: false,
   /** ダッシュボードの表示の部品が MIKAGE に聞けるか（MIKAGE の表示の窓口 mikage/view。dash/views.ts）。 */
   views: false,
-  /** 空間 ETL のタブが使えるか（MIKAGE の空間 ETL の窓口 mikage/etl。etl/api.ts）。 */
+  /** 空間 ETL が使えるか（MIKAGE の空間 ETL の窓口 mikage/etl。etl/api.ts）。 */
   etl: false,
-  /** ログ分析のタブが使えるか（ポータルの「開発者グループ」の人が開いた。MIKAGE の窓口 mikage/view/logs。logs/api.ts）。 */
+  /** ログ分析が使えるか（ポータルの「開発者グループ」の人が開いた。MIKAGE の窓口 mikage/view/logs。logs/api.ts）。 */
   logs: false,
-  /** チケットのタブが使えるか（設定ファイルに tickets がある。MIKAGE の窓口 mikage/input/tickets。tickets/api.ts）。 */
+  /** チケットが使えるか（設定ファイルに tickets がある。MIKAGE の窓口 mikage/input/tickets。tickets/api.ts）。 */
   tickets: false,
-  /** ナレッジのタブが使えるか（設定ファイルに knowledge がある。MIKAGE の窓口 mikage/input/knowledge。knowledge/api.ts）。 */
+  /** ナレッジが使えるか（設定ファイルに knowledge がある。MIKAGE の窓口 mikage/input/knowledge。knowledge/api.ts）。 */
   knowledge: false,
   /** クエリの履歴をこの PC に残すか（MIKAGE の窓口 mikage/history。ui/sql/history.ts）。 */
   history: false,
@@ -89,13 +89,13 @@ export interface MikageSettings {
   inputs?: boolean;
   /** 表示の窓口があるか（古い MIKAGE にはない: MIKAGE に聞く表示の部品は使えない）。 */
   views?: boolean;
-  /** 空間 ETL の窓口があり、設定ファイルに spatialEtl があるか（古い MIKAGE にはない: タブを出さない）。 */
+  /** 空間 ETL の窓口があり、設定ファイルに spatialEtl があるか（古い MIKAGE にはない: メニューに出さない）。 */
   etl?: boolean;
-  /** ログ分析の窓口があり、開いた人がポータルの「開発者グループ」か（古い MIKAGE にはない: タブを出さない）。 */
+  /** ログ分析の窓口があり、開いた人がポータルの「開発者グループ」か（古い MIKAGE にはない: メニューに出さない）。 */
   logs?: boolean;
-  /** チケットの窓口があり、設定ファイルに tickets があるか（古い MIKAGE にはない: タブを出さない）。 */
+  /** チケットの窓口があり、設定ファイルに tickets があるか（古い MIKAGE にはない: メニューに出さない）。 */
   tickets?: boolean;
-  /** ナレッジの窓口があり、設定ファイルに knowledge があるか（古い MIKAGE にはない: タブを出さない）。 */
+  /** ナレッジの窓口があり、設定ファイルに knowledge があるか（古い MIKAGE にはない: メニューに出さない）。 */
   knowledge?: boolean;
   /** クエリの履歴の窓口があるか（古い MIKAGE にはない: ページを閉じるまでの履歴）。 */
   history?: boolean;

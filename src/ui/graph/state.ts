@@ -19,7 +19,7 @@ export const fileName = signal("設定ファイルが未選択");
 export const configReady = signal(false);
 /** MIKAGE から開いたか（設定ファイルを選ぶ・サインインのボタンは出さない）。 */
 export const fromMikage = signal(false);
-/** サインインの状態（上の右）。 */
+/** サインインの状態（MIKAGE なしのとき、上の右）。 */
 export const signState = signal("");
 /** はじめの画面の代わりに出す説明（MIKAGE から開いたとき）。 */
 export const welcomeNote = signal<{ title: string; help?: string } | null>(null);
@@ -47,19 +47,19 @@ export function redrawPanels(): void {
 }
 /** 新着画像の画面を一度でも出したか（はじめて出すときに作る）。 */
 export const feedShown = signal(false);
-/** 空間 ETL のタブを出すか（MIKAGE の設定 mikage/config の etl: MIKAGE に空間 ETL の窓口がある）。 */
+/** 空間 ETL をメニューに出すか（MIKAGE の設定 mikage/config の etl: MIKAGE に空間 ETL の窓口がある）。 */
 export const etlOn = signal(false);
 /** 空間 ETL の画面を一度でも出したか（はじめて出すときに作る）。 */
 export const etlShown = signal(false);
-/** ログ分析のタブを出すか（MIKAGE の設定 mikage/config の logs: ポータルの「開発者グループ」の人が開いた）。 */
+/** ログ分析をメニューに出すか（MIKAGE の設定 mikage/config の logs: ポータルの「開発者グループ」の人が開いた）。 */
 export const logsOn = signal(false);
 /** ログ分析の画面を一度でも出したか。 */
 export const logsShown = signal(false);
-/** チケットのタブを出すか（MIKAGE の設定 mikage/config の tickets: 設定ファイルに tickets がある）。 */
+/** チケットをメニューに出すか（MIKAGE の設定 mikage/config の tickets: 設定ファイルに tickets がある）。 */
 export const ticketsOn = signal(false);
 /** チケットの画面を一度でも出したか。 */
 export const ticketsShown = signal(false);
-/** ナレッジのタブを出すか（MIKAGE の設定 mikage/config の knowledge: 設定ファイルに knowledge がある）。 */
+/** ナレッジをメニューに出すか（MIKAGE の設定 mikage/config の knowledge: 設定ファイルに knowledge がある）。 */
 export const knowledgeOn = signal(false);
 /** ナレッジの画面を一度でも出したか。 */
 export const knowledgeShown = signal(false);

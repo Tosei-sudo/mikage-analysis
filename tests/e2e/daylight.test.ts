@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { sunLine } from "../../src/orbit/daylight";
 import { sunElevation } from "../../src/orbit/earth";
 import { notARead } from "./reads";
+import { toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -86,7 +87,7 @@ beforeAll(async () => {
   });
   await page.goto(url);
   await page.waitForFunction(() => (window as Any).__analysis?.S.cfg, null, { timeout: 60_000 });
-  await page.click("#viewDashboard");
+  await toView(page, "#viewDashboard");
   await page.waitForSelector("#dashNew");
   await page.evaluate(([lon, lat]) => {
     const A = (window as Any).__analysis;

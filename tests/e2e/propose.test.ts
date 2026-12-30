@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { notARead } from "./reads";
+import { toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -61,7 +62,7 @@ async function answered(id: string): Promise<number> {
 async function board(p: Page, url: string): Promise<void> {
   await p.goto(url);
   await p.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
-  await p.click("#viewDashboard");
+  await toView(p, "#viewDashboard");
   await p.click("#dashNew");
   await p.waitForSelector("#dashAddPanel");
 }

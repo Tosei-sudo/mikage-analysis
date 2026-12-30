@@ -8,6 +8,7 @@ import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { HOUR, type Noaa, mockNoaa } from "./noaa";
 import { notARead } from "./reads";
+import { toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -65,7 +66,7 @@ beforeAll(async () => {
   await page.waitForFunction(() => (window as Any).__analysis?.S.cfg, null, { timeout: 60_000 });
   // 模擬の設定ファイルは雲量予報なし（false）: 既定のサービス（NOAA の GFS）に
   await page.evaluate(() => { (window as Any).__analysis.S.cfg.raw.cloudForecast = { url: "https://api.open-meteo.com/v1/forecast", label: "Open-Meteo" }; });
-  await page.click("#viewDashboard");
+  await toView(page, "#viewDashboard");
   await page.click("#dashNew");
 });
 afterAll(async () => {

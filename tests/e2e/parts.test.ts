@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 /** ページの写し（部品を消して、MIKAGE の更新で前の部品がなくなったときと同じにする）。 */
@@ -66,7 +67,7 @@ describe("ページの部品", () => {
       expect(readdirSync(join(DIST, "..", "assets")).some((n) => n.startsWith(`${name}-`)), `${name} の部品がある`).toBe(true);
       expect(has(read, name), `${name} は最初に読まない`).toBe(false);
     }
-    await page.click("#viewDashboard");
+    await toView(page, "#viewDashboard");
     await page.waitForSelector("#dashNew");
     expect(has(read, "DashView")).toBe(true);
     expect(has(read, "three")).toBe(false);
@@ -79,15 +80,15 @@ describe("ページの部品", () => {
     const assets = join(COPY, "assets");
     const file = join(assets, readdirSync(assets).find((n) => /^DashView-.*\.js$/.test(n))!);
     renameSync(file, `${file}.gone`);
-    await page.click("#viewDashboard");
+    await toView(page, "#viewDashboard");
     await page.waitForSelector(".partGone");
     expect(await page.locator(".partGone").innerText()).toContain("画面の部品を読めない（QGIS を閉じているか、MIKAGE の更新あり）");
     // ほかの画面は使える
-    await page.click("#viewSql");
+    await toView(page, "#viewSql");
     await page.click(".sideTabs button:has-text('レイヤー')");
     await page.waitForSelector(".ol-viewport");
     renameSync(`${file}.gone`, file);
-    await page.click("#viewDashboard");
+    await toView(page, "#viewDashboard");
     await page.click(".partGone button:has-text('もう一度')");
     await expect.poll(() => page.locator("#dashView").innerText(), { timeout: 20_000 }).toContain("新しいダッシュボード");
     expect(await page.locator(".partGone").count()).toBe(0);
@@ -102,14 +103,14 @@ describe("ページの部品", () => {
     await expect.poll(() => all.filter((n) => !read.has(n.replace("./assets/", ""))), { timeout: 60_000 }).toEqual([]);
     await new Promise<void>((ok) => { server.once("exit", () => ok()); server.kill(); });
     // SQL の画面（SQLite の WebAssembly も控えから）
-    await page.click("#viewSql");
+    await toView(page, "#viewSql");
     await page.fill("textarea", "SELECT 40 + 2 AS N");
     await page.keyboard.press("Control+Enter");
     await page.waitForSelector("td:has-text('42')");
     // ダッシュボードの画面（一覧は MIKAGE に聞くので、起動待ちの知らせ）
-    await page.click("#viewDashboard");
+    await toView(page, "#viewDashboard");
     await page.waitForSelector("text=MIKAGE に接続不可");
-    await page.click("#viewSql");
+    await toView(page, "#viewSql");
     await page.click(".sideTabs button:has-text('レイヤー')");
     await page.waitForSelector(".ol-viewport");
     expect(await page.locator(".partGone").count()).toBe(0);

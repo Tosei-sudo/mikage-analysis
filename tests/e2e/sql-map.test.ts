@@ -1,6 +1,7 @@
 // SQL・地図の画面: 結果の「表・グラフ・地図」の切り替え、左の欄のタブ、入力欄のたたみ、実行し直したときの地図、「残す」、ノートとパネルへ。
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { inMenu, toView, viewName } from "./menu";
 
 let browser: Browser;
 let page: Page;
@@ -41,15 +42,15 @@ beforeAll(async () => {
   await page.goto(inject("page"));
   await page.setInputFiles("#configInput", inject("config"));
   await page.waitForFunction(() => !(document.getElementById("search") as HTMLInputElement).disabled, null, { timeout: 60_000 });
-  await page.click("#viewSql");
+  await toView(page, "#viewSql");
   await page.waitForSelector(".editor textarea");
 });
 afterAll(async () => { await browser?.close(); });
 
 describe("表・グラフ・地図の切り替え", () => {
   it("上のタブは 1 つ。地図にすると左はレイヤー、入力欄は 1 行に。表に戻すとデータと入力欄", async () => {
-    expect(await page.locator("#viewSql").innerText()).toBe("SQL・地図");
-    expect(await page.locator("#viewMap").count()).toBe(0);
+    expect(await viewName(page)).toBe("SQL・地図");
+    expect(await inMenu(page, () => page.locator("#viewMap").count())).toBe(0);
     expect(await run(`-- 点の一覧\n${POINTS(8)}`)).toBe("");
     expect(await side()).toBe("データ");
     await show("地図");

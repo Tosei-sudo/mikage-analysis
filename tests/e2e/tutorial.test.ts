@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { chartReady, clickMark, markPoint } from "./chart";
+import { toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -38,7 +39,7 @@ function start(): Promise<string> {
 /** ダッシュボードの画面を開き、コースの部品を読む。 */
 async function ready(): Promise<void> {
   await page.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
-  await page.click("#viewDashboard");
+  await toView(page, "#viewDashboard");
   await page.click("#dashTutorial");
   await page.waitForSelector("[data-course]");
   await page.evaluate(() => { Object.assign((window as unknown as Win).__analysis.tutorial.pace, { move: 40, press: 40 }); });

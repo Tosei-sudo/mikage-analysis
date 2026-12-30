@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { toView } from "./menu";
 
 const PAGE = inject("page");
 let browser: Browser;
@@ -15,7 +16,7 @@ const counts = () => page.evaluate(() => (window as unknown as Win).__analysis.m
 const specs = () => page.evaluate(() => (window as unknown as Win).__analysis.map.layers.value.map((l: { spec: unknown }) => l.spec) as Record<string, any>[]);
 
 async function run(sql: string): Promise<{ error: string; rows: number }> {
-  await page.click("#viewSql");
+  await toView(page, "#viewSql");
   // 地図を出しているときは、入力欄を開いてから書く
   if (await page.isVisible(".foldedInput")) await page.click(".foldedInput");
   await page.fill(".editor textarea", sql);
@@ -50,7 +51,7 @@ afterAll(async () => { await browser?.close(); });
 
 describe("地図", () => {
   it("レイヤーがないときは出し方を言い、背景地図ははじめなし（設定ファイルの一覧から選べる）", async () => {
-    await page.click("#viewSql");
+    await toView(page, "#viewSql");
     await page.click(".sideTabs button:has-text('レイヤー')");
     await page.waitForSelector("#mapView:not(.hidden) .ol-viewport");
     expect(await page.textContent(".mapSide")).toContain("位置の列（形状 SHAPE・経度と緯度・地域の ID・地名）のある結果を、ここにレイヤーとして表示");

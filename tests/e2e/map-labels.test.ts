@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
+import { toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -74,7 +75,7 @@ beforeAll(async () => {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(url);
   await page.waitForFunction(() => (window as Any).__analysis?.S.cfg, null, { timeout: 60_000 });
-  await page.click("#viewDashboard");
+  await toView(page, "#viewDashboard");
   await page.evaluate(() => (window as Any).__analysis.map.chooseBaseMap("", false));
 });
 afterAll(async () => {
@@ -162,14 +163,14 @@ describe("地図のパネルのラベル", () => {
       const text = "SELECT 'T1' AS OBJECT_ID, 'しらぬい' AS OBJECT_NAME, '試験船 > あさひ級 > 改良型' AS KIND, 1 AS PRESENT, '停泊' AS ACTIVITY, 139.70 AS LON, 35.30 AS LAT";
       // SQL・地図の画面の地図
       await own.evaluate(() => (window as Any).__analysis.map.chooseBaseMap("", false));
-      await own.click("#viewSql");
+      await toView(own, "#viewSql");
       await own.fill(".editor textarea", text);
       await own.click(".sqlBar button.primary");
       await own.click(".resBar button:has-text('地図')");
       await expect.poll(said).toContain("あさひ級 改良型(しらぬい)・停泊");
       // ダッシュボードの地図のパネル
       await own.evaluate(() => (window as Any).__said.clear());
-      await own.click("#viewDashboard");
+      await toView(own, "#viewDashboard");
       await show(text, [{ ...LAYER, draw: "obs" }]);
       await expect.poll(said).toEqual(["あさひ級 改良型(しらぬい)・停泊"]);
     } finally {

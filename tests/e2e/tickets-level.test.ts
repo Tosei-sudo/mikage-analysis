@@ -1,10 +1,11 @@
-// タブ「チケット」の機密区分（tsudo 2026-12-27「1 件ごとに付けて明日載せる」「プロジェクトごとに最大の機密区分を入れましょう」）:
+// 画面「チケット」の機密区分（tsudo 2026-12-27「1 件ごとに付けて明日載せる」「プロジェクトごとに最大の機密区分を入れましょう」）:
 // 1 件ごとの区分を選ぶ欄・一覧とかんばんの印・画面の帯・CSV と、プロジェクトの上限。窓口の見本（./tickets-fake.ts）につないだページで。
 import { readFile } from "node:fs/promises";
 import type { Server } from "node:http";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { TicketsFake, serveTickets } from "./tickets-fake";
+import { toView } from "./menu";
 
 /** チケットの表は「注意」。印のない「公開」はどこにも出ない。表には符号で入る。 */
 const CLASSIFICATION = {
@@ -59,9 +60,9 @@ it("一覧とかんばんの印は、表の区分より高いものだけ。帯�
   await go(`/${AI}/board`);
   expect(await page.locator('.ticketCard[data-ticket="TKT-000143"] .levelMark').innerText()).toContain("極秘");
   await expect.poll(() => band().innerText()).toContain("極秘");
-  await page.getByRole("tab", { name: "SQL・地図" }).click();
+  await toView(page, "#viewSql");
   await expect.poll(() => band().innerText()).toBe("注意");
-  await page.getByRole("tab", { name: "チケット" }).click();
+  await toView(page, "#viewTickets");
 });
 
 it("詳細で選ぶ: 表の区分から、プロジェクトの上限まで。情報の種類はいくつでも", async () => {

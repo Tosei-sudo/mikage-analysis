@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -68,7 +69,7 @@ async function run(text: string, p = page): Promise<void> {
 }
 async function ready(p: Page): Promise<void> {
   await p.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
-  await p.click("#viewSql");
+  await toView(p, "#viewSql");
 }
 /** 履歴を開いて、並んでいる文（題か、文の頭）を読む。 */
 const open = async (p = page) => {
@@ -258,7 +259,7 @@ describe("クエリの履歴", () => {
     const alone = await browser.newPage();
     alone.on("pageerror", (e) => errors.push(e.message));
     await alone.goto(inject("page"));
-    await alone.click("#viewSql");
+    await toView(alone, "#viewSql");
     await run("SELECT 1 AS a", alone);
     await run("SELECT 2 AS b", alone);
     await open(alone);

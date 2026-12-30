@@ -1,9 +1,10 @@
-// タブ「チケット」: 窓口の見本（./tickets-fake.ts）につないだページで。
+// 画面「チケット」: 窓口の見本（./tickets-fake.ts）につないだページで。
 import { readFile } from "node:fs/promises";
 import type { Server } from "node:http";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { TicketsFake, serveTickets } from "./tickets-fake";
+import { inMenu, toView, viewName } from "./menu";
 
 let browser: Browser;
 let server: Server;
@@ -30,10 +31,10 @@ afterAll(async () => {
 });
 
 describe("チケットの枠", () => {
-  it("タブと、未読の通知の数", async () => {
-    const tab = page.getByRole("tab", { name: "チケット" });
-    expect(await tab.getAttribute("data-state")).toBe("active");
-    await expect.poll(() => tab.innerText()).toMatch(/チケット\s*3/);
+  it("☰ メニューに今の画面と、未読の通知の数（ボタンとチケットの行）", async () => {
+    expect(await viewName(page)).toBe("チケット");
+    await expect.poll(() => page.locator("#mainMenu").innerText()).toMatch(/チケット\s*3/);
+    expect(await inMenu(page, async () => [await page.getAttribute("#viewTickets", "aria-current"), await page.locator("#viewTickets .tabCount").innerText()])).toEqual(["page", "3"]);
   });
 
   it("画面とプロジェクトの切り替えはアドレスに", async () => {
@@ -45,9 +46,9 @@ describe("チケットの枠", () => {
   });
 
   it("ほかの画面から戻ると、元のアドレスに", async () => {
-    await page.getByRole("tab", { name: "ダッシュボード" }).click();
+    await toView(page, "#viewDashboard");
     expect(new URL(page.url()).hash).not.toContain("tickets");
-    await page.getByRole("tab", { name: "チケット" }).click();
+    await toView(page, "#viewTickets");
     await expect.poll(() => new URL(page.url()).hash).toBe("#tickets/TP-AI000001/board");
   });
 
@@ -574,7 +575,7 @@ describe("通知", () => {
     await page.getByRole("button", { name: /ArcGIS Server の証明書/ }).first().click();
     await detail().getByRole("heading", { name: "ArcGIS Server の証明書" }).waitFor();
     await page.getByRole("button", { name: "すべて既読" }).click();
-    await expect.poll(() => page.getByRole("tab", { name: /チケット/ }).innerText()).toBe("チケット");
+    await expect.poll(() => page.locator("#mainMenu").innerText()).toBe("チケット");
     await detail().getByRole("button", { name: "詳細を閉じる" }).click();
   });
 });
@@ -667,11 +668,11 @@ describe("表が読めないとき", () => {
     fake.refuse.home = why;
     await other.goto(`${url}#tickets`);
     await other.getByText(why).waitFor();
-    await other.getByRole("tab", { name: "SQL・地図" }).click();
-    await other.getByRole("tab", { name: "SQL・地図", selected: true }).waitFor();
+    await toView(other, "#viewSql");
+    await expect.poll(() => viewName(other)).toBe("SQL・地図");
     // 戻ると読み直す。まだ読めなければ、同じ理由
     fake.refuse.home = why;
-    await other.getByRole("tab", { name: "チケット" }).click();
+    await toView(other, "#viewTickets");
     await expect.poll(() => fake.refuse.home).toBeUndefined();
     await other.getByText(why).waitFor();
     await other.getByRole("button", { name: "もう一度" }).click();

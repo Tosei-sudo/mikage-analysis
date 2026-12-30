@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { notARead } from "./reads";
+import { toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -80,7 +81,7 @@ function start(cfg: string): Promise<string> {
 type Win = { __analysis: { S: { cfg: { problems: { text: string; level: string }[] } | null }; sql: Record<string, { value: unknown }>; dash: Record<string, { value: unknown } & ((...a: unknown[]) => unknown)> } };
 
 async function runSql(text: string): Promise<{ error: string; columns: string[]; rows: unknown[][] }> {
-  await page.click("#viewSql");
+  await toView(page, "#viewSql");
   await page.fill(".editor textarea", text);
   await page.click(".sqlBar button.primary");
   await page.waitForTimeout(100);
@@ -135,7 +136,7 @@ describe("そのほかの表（analysisTables）", () => {
     const problems = await page.evaluate(() => (window as unknown as Win).__analysis.S.cfg!.problems);
     expect(problems.some((p) => p.level === "warn" && p.text.startsWith("analysisTables[1]"))).toBe(true);
     // 表の一覧の「そのほかの表」
-    await page.click("#viewSql");
+    await toView(page, "#viewSql");
     await page.waitForSelector(".sqlNav");
     expect(await page.locator(".sqlNav h3").allTextContents()).toContain("そのほかの表（2）");
     expect(await page.locator(".sqlNav").textContent()).toContain("MIKAGE.VW_KIND_DAY（MIKAGE_DASHBOARD）");
@@ -160,7 +161,7 @@ describe("そのほかの表（analysisTables）", () => {
   });
 
   it("ダッシュボードのデータとパネルにも使える", async () => {
-    await page.click("#viewDashboard");
+    await toView(page, "#viewDashboard");
     await page.click("#dashNew");
     await page.evaluate(() => {
       const d = (window as unknown as Win).__analysis.dash;

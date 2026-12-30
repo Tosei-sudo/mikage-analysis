@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { inMenu, toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -120,7 +121,7 @@ describe("ログ分析", () => {
     expect(await box.getByLabel("内容", { exact: true }).inputValue()).toMatch(/^ログ分析の「原因ごとのまとめ」から作成[\s\S]*【ORA-01438 数値が列の桁数を超過】/);
     await box.getByRole("button", { name: "作成", exact: true }).click();
     await page.getByRole("article").getByText("ORA-01438").first().waitFor();
-    await page.getByRole("tab", { name: "ログ分析" }).click();
+    await toView(page, "#viewLogs");
     await detail().getByRole("button", { name: "チケットを作成…" }).click();
     const same = detail().getByRole("group", { name: "同じエラーのチケット" });
     await same.getByRole("button", { name: /^TKT-\d+\s*数値が列の桁数を超過/ }).waitFor();
@@ -144,7 +145,7 @@ describe("ログ分析", () => {
     await page.locator("#sqlView").getByRole("button", { name: "実行", exact: true }).click();
     const table = page.locator("#sqlView .resultTable");
     await expect.poll(async () => (await table.innerText()).replace(/\s+/g, " "), { timeout: 30_000 }).toMatch(/数値が列の桁数を超過 TBL_OBSERVATION \d{4}-\d\d-\d\d [123] /);
-    await page.getByRole("tab", { name: "ログ分析" }).click();
+    await toView(page, "#viewLogs");
   });
 
   it("CSV に保存し、監査ログに残る", async () => {
@@ -186,7 +187,7 @@ describe("ログ分析", () => {
     expect(wrong.map((r) => [r.action, r.error, r.detail.screen, r.detail.panels])).toEqual([["web-read", "Unable to perform query operation.", "ダッシュボード「朝の確認」", ["依頼の一覧", "依頼の表"]]]);
     expect(JSON.stringify(lines())).not.toContain("秘密の名前");
 
-    await page.getByRole("tab", { name: "ログ分析" }).click();
+    await toView(page, "#viewLogs");
     await bar().getByRole("button", { name: "最新を取得" }).click();
     await done();
     await list().getByLabel("文字で絞り込み").fill("web");
@@ -248,12 +249,12 @@ describe("ログ分析", () => {
     await expect.poll(() => groups().getByRole("row", { name: /ORA-01438/ }).count()).toBe(1);
   });
 
-  it("開発者グループでない人にはタブが出ない。サーバーのログはページから直接は読まない", async () => {
+  it("開発者グループでない人にはメニューに出ない。サーバーのログはページから直接は読まない", async () => {
     const other = await start("--roles", "OBSERVER");
     const p = await browser.newPage();
     await p.goto(`${other}#logs`);
     await p.waitForFunction(() => Boolean((window as unknown as { __analysis: { S: { cfg: unknown } } }).__analysis?.S.cfg), null, { timeout: 30_000 });
-    expect(await p.getByRole("tab", { name: "ログ分析" }).count()).toBe(0);
+    expect(await inMenu(p, () => p.locator("#viewLogs").count())).toBe(0);
     expect(await p.locator("#logsView").count()).toBe(0);
     await p.close();
     expect(asked.filter((u) => /\/admin\//.test(u))).toEqual([]);

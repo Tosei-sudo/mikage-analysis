@@ -1,4 +1,4 @@
-// タブ「ナレッジ」: 記事を探す・読む・書く。窓口は本物（QGIS_SKYWATCH の analysis_server）で、管理人（root・全部の担当）と
+// 画面「ナレッジ」: 記事を探す・読む・書く。窓口は本物（QGIS_SKYWATCH の analysis_server）で、管理人（root・全部の担当）と
 // 書く人（sato・判読だけ）の 2 台を立て、同じ模擬サーバーの表を読み書きする。このページは ArcGIS へ書かず（notARead）、下書きも
 // 記事もブラウザに残さない。見本の記事（KN-SAMPLE01〜04）は変えない。模擬サーバーのデータはほかの e2e と共有なので、書いたものは最後に消す。
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
