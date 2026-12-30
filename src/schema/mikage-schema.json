@@ -7421,6 +7421,170 @@
      "length": 255
     }
    ]
+  },
+  "TBL_DATA_CHANGE": {
+   "title": "データの変更の記録",
+   "geometry": null,
+   "setting": "dataChanges.url",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "CHANGE_ID",
+     "alias": "変更ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "CHANGE_KIND",
+     "alias": "したこと",
+     "type": "TEXT",
+     "role": "kind",
+     "length": 32
+    },
+    {
+     "name": "STATE",
+     "alias": "状態",
+     "type": "TEXT",
+     "role": "state",
+     "length": 16
+    },
+    {
+     "name": "BEFORE_NAMES",
+     "alias": "変える前の名前",
+     "type": "TEXT",
+     "role": "before",
+     "length": 2000
+    },
+    {
+     "name": "AFTER_NAME",
+     "alias": "変えたあとの名前",
+     "type": "TEXT",
+     "role": "after",
+     "length": 1000
+    },
+    {
+     "name": "NAME_PAIRS",
+     "alias": "前の名前と今の名前",
+     "type": "TEXT",
+     "role": "names",
+     "length": 100000
+    },
+    {
+     "name": "DETAIL",
+     "alias": "中身",
+     "type": "TEXT",
+     "role": "detail",
+     "length": 100000
+    },
+    {
+     "name": "REASON",
+     "alias": "理由",
+     "type": "TEXT",
+     "role": "reason",
+     "length": 1000
+    },
+    {
+     "name": "ROW_COUNT",
+     "alias": "書き換えた件数",
+     "type": "LONG",
+     "role": "rows"
+    },
+    {
+     "name": "TOTAL_COUNT",
+     "alias": "書き換える件数",
+     "type": "LONG",
+     "role": "total"
+    },
+    {
+     "name": "CHANGED_USER",
+     "alias": "した人",
+     "type": "TEXT",
+     "role": "by",
+     "length": 255
+    },
+    {
+     "name": "CHANGED_AT",
+     "alias": "した日時",
+     "type": "DATE",
+     "role": "at"
+    },
+    {
+     "name": "PROGRESS_AT",
+     "alias": "最後に進んだ日時",
+     "type": "DATE",
+     "role": "beat"
+    },
+    {
+     "name": "FINISHED_AT",
+     "alias": "終わった日時",
+     "type": "DATE",
+     "role": "doneAt"
+    },
+    {
+     "name": "UNDONE_USER",
+     "alias": "元に戻した人",
+     "type": "TEXT",
+     "role": "undoneBy",
+     "length": 255
+    },
+    {
+     "name": "UNDONE_AT",
+     "alias": "元に戻した日時",
+     "type": "DATE",
+     "role": "undoneAt"
+    }
+   ]
+  },
+  "TBL_DATA_CHANGE_ITEM": {
+   "title": "データの変更の中身",
+   "geometry": null,
+   "setting": "dataChanges.items",
+   "writable": true,
+   "editTracking": true,
+   "fields": [
+    {
+     "name": "ITEM_ID",
+     "alias": "中身ID",
+     "type": "TEXT",
+     "role": "id",
+     "length": 64
+    },
+    {
+     "name": "CHANGE_ID",
+     "alias": "変更ID",
+     "type": "TEXT",
+     "role": "change",
+     "length": 64
+    },
+    {
+     "name": "SORT_ORDER",
+     "alias": "順番",
+     "type": "LONG",
+     "role": "order"
+    },
+    {
+     "name": "TABLE_NAME",
+     "alias": "書き換えたデータ",
+     "type": "TEXT",
+     "role": "table",
+     "length": 64
+    },
+    {
+     "name": "ROW_COUNT",
+     "alias": "件数",
+     "type": "LONG",
+     "role": "rows"
+    },
+    {
+     "name": "ROW_VALUES",
+     "alias": "前と後の値",
+     "type": "TEXT",
+     "role": "values",
+     "length": 100000
+    }
+   ]
   }
  },
  "views": {

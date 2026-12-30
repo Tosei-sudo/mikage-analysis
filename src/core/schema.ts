@@ -218,6 +218,8 @@ export const SQL_ONLY: TableSpec[] = [
   { t: "TBL_KNOWLEDGE", at: ["knowledge"] },
   { t: "TBL_KNOWLEDGE_LINK", at: ["knowledge.links"] },
   { t: "TBL_KNOWLEDGE_FIGURE", at: ["knowledge.figures"] },
+  // データの変更の記録（分類の統合・名前の変更）。前の値の表（items）は、元に戻すための中身（JSON）だけなので出さない
+  { t: "TBL_DATA_CHANGE", at: ["dataChanges"] },
 ];
 /** 設定ファイルから読むすべての表（MIKAGE の表の定義の順）。 */
 export const ALL_SPECS: TableSpec[] = (() => {

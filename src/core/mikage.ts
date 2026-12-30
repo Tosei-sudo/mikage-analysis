@@ -33,6 +33,8 @@ export const mikage = {
   tickets: false,
   /** ナレッジが使えるか（設定ファイルに knowledge がある。MIKAGE の窓口 mikage/input/knowledge。knowledge/api.ts）。 */
   knowledge: false,
+  /** データ管理が使えるか（設定ファイルに dataChanges があり、開いた人が分類体系を編集できる管理者。MIKAGE の窓口 mikage/input/data_manage。manage/api.ts）。 */
+  dataManage: false,
   /** クエリの履歴をこの PC に残すか（MIKAGE の窓口 mikage/history。ui/sql/history.ts）。 */
   history: false,
   /** つないでいる MIKAGE の起動の印（QGIS を起動し直すと変わる。core/link.ts）。"" はまだつないでいない。 */
@@ -56,6 +58,7 @@ export function takeSettings(m: MikageSettings): void {
   mikage.logs = m.logs === true;
   mikage.tickets = m.tickets === true;
   mikage.knowledge = m.knowledge === true;
+  mikage.dataManage = m.dataManage === true;
   mikage.history = m.history === true;
   mikage.server = m.server ?? "";
   mikage.run ||= mikage.server;
@@ -97,6 +100,8 @@ export interface MikageSettings {
   tickets?: boolean;
   /** ナレッジの窓口があり、設定ファイルに knowledge があるか（古い MIKAGE にはない: メニューに出さない）。 */
   knowledge?: boolean;
+  /** データ管理の窓口があり、設定ファイルに dataChanges があり、開いた人が分類体系を編集できる管理者か（古い MIKAGE にはない: メニューに出さない）。 */
+  dataManage?: boolean;
   /** クエリの履歴の窓口があるか（古い MIKAGE にはない: ページを閉じるまでの履歴）。 */
   history?: boolean;
   /** MIKAGE の起動の印（起動し直すと変わる）。 */

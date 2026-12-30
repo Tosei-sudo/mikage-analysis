@@ -77,7 +77,7 @@ const SMALL_KANA = "ァィゥェォッャュョヮヵヶ";
 const LARGE_KANA = "アイウエオツヤユヨワカケ";
 const KATAKANA = /^\p{Script=Katakana}$/u;
 /** 似方を比べる形: NAME_KEY を、ひらがな → カタカナ、小さいかな → 大きいかな、長音なしに（コンテナー船 → コンテナ船）。 */
-function soundKey(s: unknown): string {
+export function soundKey(s: unknown): string {
   return nameKey(s).replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60)).replace(/[ァ-ヶ]/g, (c) => LARGE_KANA[SMALL_KANA.indexOf(c)] ?? c).replace(/ー/g, "");
 }
 

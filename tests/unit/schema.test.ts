@@ -87,6 +87,14 @@ describe("MIKAGE の表の定義", () => {
     expect(out.map((t) => t.name).sort()).toEqual(["TBL_KNOWLEDGE", "TBL_KNOWLEDGE_FIGURE", "TBL_KNOWLEDGE_LINK"]);
   });
 
+  it("データの変更の記録は SQL で読める（前の値の表は、元に戻すための中身だけなので出さない）", () => {
+    const S = "https://gis.example/server/rest/services/m/FeatureServer";
+    const problems: Problem[] = [];
+    const out = sqlTables(new Map(ALL_SPECS.map((s) => [s.t, sourcesOf({ dataChanges: { url: `${S}/90`, items: `${S}/91` } }, s, problems)])));
+    expect(problems).toEqual([]);
+    expect(out.map((t) => t.name)).toEqual(["TBL_DATA_CHANGE"]);
+  });
+
   it("役割の既定の属性名は先にある属性", () => {
     const obs = (SC.tables as Record<string, Record<string, string>>).TBL_OBSERVATION;
     expect(obs.updatedBy).toBe("UPDATED_BY");

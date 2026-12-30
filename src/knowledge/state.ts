@@ -1,6 +1,7 @@
 // 画面「ナレッジ」の状態: 記事の一覧（本文つき。検索はページの中で）、左の欄で選んだ所、開いている記事、承認・手入れ、アドレス。
 // 書くほう（下書き・保存・写真）は writing.ts。読んだものは、このページのメモリの中だけ（ブラウザには何も残さない）。
 import { batch, computed, signal } from "@preact/signals-react";
+import { classesChanged } from "../core/changed";
 import { status } from "../core/esri";
 import { hooks } from "../core/hooks";
 import { returned } from "../core/link";
@@ -146,6 +147,13 @@ export function watch(): void {
     back = n;
     void (problem.peek() || !home.peek() ? open() : refresh(false));
     if (wholeError.peek()) void reload();
+  });
+  // 「データ管理」で分類を統合した・元に戻した: 分類の木と、記事のつなぎ先
+  let classes = classesChanged.peek();
+  classesChanged.subscribe((n) => {
+    if (n === classes) return;
+    classes = n;
+    void open().then(reload);
   });
 }
 
