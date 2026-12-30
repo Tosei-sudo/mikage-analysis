@@ -9,7 +9,7 @@ import { ReadOne } from "./ArticleDialog";
 import * as m from "./model";
 import { KindBadge } from "./parts";
 
-const whyOf = (a: Near): string => (a.why === "BOTH" ? "比べる記事" : a.why === "ABOVE" ? `上の分類「${m.lastOf(a.about)}」` : m.lastOf(a.about));
+const whyOf = (a: Near): string => (a.why === "BOTH" ? "比べる記事" : a.why === "ABOVE" ? `上の分類: ${m.lastOf(a.about)}` : m.lastOf(a.about));
 
 /** articles: 近い順の記事。left: 画面の左に出す（フォームが右にあるとき）。 */
 export function GuideWindow({ articles, left, onClose }: { articles: Near[]; left: boolean; onClose: () => void }) {
