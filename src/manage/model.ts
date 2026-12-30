@@ -2,7 +2,7 @@
 import { foldText, wordsOf } from "../core/words";
 import { shortDay } from "../tickets/model";
 import { clockText } from "../core/zone";
-import type { Change, ChangeState, ClassRow, Moved, Option } from "./api";
+import type { ActivityRow, Change, ChangeState, ClassRow, IndividualRow, Moved, Option } from "./api";
 
 const SEP = " > ";
 export const keyOf = (path: readonly string[]): string => path.join(SEP);
@@ -17,19 +17,23 @@ export const when = (ms: number | null, now: number): string => (ms === null ? "
 
 // ---- 分類の木 ----------------------------------------------------------------------------------------------
 
-export interface Node { row: ClassRow; key: string; name: string; below: Node[]; above: Node | null }
+/** 統合で選ぶもの（分類・活動・個体）。say: 画面での言い方、rows: 記録の数、last: 最後の記録の撮像日時。 */
+export interface Thing { id: string; name: string; say: string; rows: number; last: number | null; aliases: readonly string[] }
+
+/** 分類。rows は、下の分類も合わせた記録。 */
+export interface Node extends Thing { key: string; path: readonly string[]; below: Node[]; above: Node | null }
 export interface Tree { roots: Node[]; by: ReadonlyMap<string, Node>; ids: ReadonlyMap<string, Node> }
 
 /** 分類の並び → 木（上の分類が表になければ、いちばん近い上の分類の下。なければ根）。 */
 export function treeOf(classes: readonly ClassRow[]): Tree {
   const by = new Map<string, Node>();
-  for (const row of classes) by.set(keyOf(row.path), { row, key: keyOf(row.path), name: row.path.at(-1)!, below: [], above: null });
+  for (const { id, path, aliases, below, last } of classes) by.set(keyOf(path), { id, key: keyOf(path), path, name: path.at(-1)!, say: shown(keyOf(path)), rows: below, last, aliases, below: [], above: null });
   const roots: Node[] = [];
   for (const n of by.values()) {
-    for (let d = n.row.path.length - 1; d > 0 && !n.above; d--) n.above = by.get(keyOf(n.row.path.slice(0, d))) ?? null;
+    for (let d = n.path.length - 1; d > 0 && !n.above; d--) n.above = by.get(keyOf(n.path.slice(0, d))) ?? null;
     (n.above ? n.above.below : roots).push(n);
   }
-  return { roots, by, ids: new Map([...by.values()].map((n) => [n.row.id, n])) };
+  return { roots, by, ids: new Map([...by.values()].map((n) => [n.id, n])) };
 }
 /** 上の分類（近い順）。 */
 export function aboves(n: Node): Node[] {
@@ -48,7 +52,7 @@ export function linesOf(tree: Tree, open: ReadonlySet<string>, query: string): L
     const walk = (list: Node[], depth: number): void => {
       for (const n of list) {
         out.push({ n, depth, alias: "" });
-        if (open.has(n.row.id)) walk(n.below, depth + 1);
+        if (open.has(n.id)) walk(n.below, depth + 1);
       }
     };
     walk(tree.roots, 0);
@@ -59,7 +63,7 @@ export function linesOf(tree: Tree, open: ReadonlySet<string>, query: string): L
     const name = foldText(n.name);
     if (words.every((w) => name.includes(w))) hit.set(n, "");
     else {
-      const alias = n.row.aliases.find((a) => words.every((w) => foldText(a).includes(w)));
+      const alias = n.aliases.find((a) => words.every((w) => foldText(a).includes(w)));
       // 「船舶 貨物」のように、上の分類の名前と合わせても探せる
       if (alias) hit.set(n, alias);
       else if (words.some((w) => name.includes(w)) && words.every((w) => foldText(n.key).includes(w))) hit.set(n, "");
@@ -87,13 +91,48 @@ export function blocked(n: Node, checked: readonly Node[]): string {
   const up = aboves(n).find((a) => checked.includes(a));
   return up ? `「${up.name}」の下の分類なので残せない` : "";
 }
-/** 残す分類: 選んだもの（残せるなら）、なければ記録がいちばん多いもの（同じなら、先に選んだもの）。 */
-export function keptOf(checked: readonly Node[], chosen: string): Node | undefined {
-  const can = checked.filter((n) => !blocked(n, checked));
-  return can.find((n) => n.row.id === chosen) ?? can.reduce<Node | undefined>((a, b) => (a && a.row.below >= b.row.below ? a : b), undefined);
+
+// ---- 活動・個体 --------------------------------------------------------------------------------------------
+
+/** 活動の言葉（範囲の大分類で合わせたもの）。where: その言葉を活動に持つ分類、settings: 設定ファイルにもある。 */
+export interface Word extends Thing { where: string[]; settings: boolean }
+/** 範囲（大分類。"" はすべて）の活動。設定ファイルだけの言葉は、どの範囲にも。 */
+export function wordsIn(list: readonly ActivityRow[], root: string): Word[] {
+  const by = new Map<string, Word>();
+  for (const a of list) {
+    if (root && a.root && a.root !== root) continue;
+    const w = by.get(a.word);
+    if (w) {
+      w.rows += a.rows;
+      w.last = Math.max(w.last ?? 0, a.last ?? 0) || null;
+      w.where.push(...a.classes);
+      w.settings ||= a.settings;
+    } else by.set(a.word, { id: a.word, name: a.word, say: a.word, rows: a.rows, last: a.last, aliases: [], where: [...a.classes], settings: a.settings });
+  }
+  return [...by.values()];
 }
-/** 前の名前を別名に残せる分類の名前（残す分類と同じ名前は除く）。 */
-export const keepable = (sources: readonly Node[], target: Node): string[] => [...new Set(sources.map((n) => n.name))].filter((x) => x !== target.name);
+/** 個体。kind: 分類の名前。 */
+export interface Member extends Thing { kind: string }
+export const memberOf = (x: IndividualRow): Member => ({ id: x.id, name: x.name, say: `${x.name}（${shown(x.kind)}）`, rows: x.rows, last: x.last, aliases: x.aliases, kind: x.kind });
+
+/** 言葉に当たるもの（名前・別名・分類の名前を合わせて）。alias: 別名で当たったときの、その別名。 */
+export function foundIn<T extends Thing>(list: readonly T[], query: string, more: (t: T) => string = () => ""): { t: T; alias: string }[] {
+  const words = wordsOf(query);
+  if (!words.length) return list.map((t) => ({ t, alias: "" }));
+  return list.flatMap((t) => {
+    const text = foldText([t.name, ...t.aliases, more(t)].join("\n"));
+    if (!words.every((w) => text.includes(w))) return [];
+    const alias = words.every((w) => foldText(`${t.name}\n${more(t)}`).includes(w)) ? "" : t.aliases.find((a) => words.some((w) => foldText(a).includes(w))) ?? "";
+    return [{ t, alias }];
+  });
+}
+/** 残すもの: 選んだもの（残せるなら）、なければ記録がいちばん多いもの（同じなら、先に選んだもの）。 */
+export function keptOf<T extends Thing>(checked: readonly T[], chosen: string, why: (t: T, checked: readonly T[]) => string): T | undefined {
+  const can = checked.filter((n) => !why(n, checked));
+  return can.find((n) => n.id === chosen) ?? can.reduce<T | undefined>((a, b) => (a && a.rows >= b.rows ? a : b), undefined);
+}
+/** 前の名前を別名に残せるものの名前（残すものと同じ名前は除く）。 */
+export const keepable = (sources: readonly Thing[], target: Thing): string[] => [...new Set(sources.map((n) => n.name))].filter((x) => x !== target.name);
 
 /** 「両方を合わせる」と、どうなるか（見出しのない言葉の並びだけ。わからなければ ""）。 */
 export function together(options: readonly Option[]): string {
@@ -116,14 +155,25 @@ export function kindWord(c: Pick<Change, "kind" | "before" | "after">): string {
   const was = c.before[0] ?? "";
   return leafOf(was) === leafOf(c.after) ? "分類の移動" : upOf(was) === upOf(c.after) ? "分類の名前の変更" : "分類の移動と名前の変更";
 }
-/** 前と後の短い言い方: 同じ所の分類どうしは名前だけ、ほかは道筋ごと。 */
-export function wordsOfChange(c: Pick<Change, "before" | "after">): { before: string; after: string } {
-  const near = c.before.every((x) => upOf(x) === upOf(c.after));
-  const say = near ? leafOf : shown;
+/** 名前の後ろの「（船舶 > 貨物船）」（個体の分類・活動の大分類）。 */
+const tailOf = (name: string): string => /（.*）$/.exec(name)?.[0] ?? "";
+/** 前と後の短い言い方: 同じ所の分類どうし・同じ分類の個体どうしは名前だけ、ほかは道筋・分類ごと。 */
+export function wordsOfChange(c: Pick<Change, "kind" | "before" | "after">): { before: string; after: string } {
+  const isClass = c.kind.startsWith("CLASS_");
+  const near = isClass ? c.before.every((x) => upOf(x) === upOf(c.after)) : c.before.every((x) => tailOf(x) === tailOf(c.after));
+  const say = !near ? shown : isClass ? leafOf : (x: string) => x.slice(0, x.length - tailOf(x).length);
   return { before: c.before.map(say).join("・"), after: say(c.after) };
 }
+/** 変更の記録の名前（「第二丸（船舶 > 貨物船）」「入港（船舶）」）から、名前だけ。分類はそのまま。 */
+export function bareName(c: Pick<Change, "kind">, name: string, roots: readonly string[]): string {
+  if (c.kind.startsWith("CLASS_")) return name;
+  const at = roots.map((r) => name.lastIndexOf(`（${r}`)).filter((i) => i > 0);
+  return at.length ? name.slice(0, Math.max(...at)) : name;
+}
+/** なくなった名前（分類は、終わりの名前だけ）。 */
+export const goneNames = (c: Pick<Change, "kind" | "before">, roots: readonly string[]): string[] => [...new Set(c.before.map((x) => leafOf(bareName(c, x, roots))))];
 /** 件数の言い方（「同名 1 を統合・4 を移動」。どちらもなければ ""）。 */
-export const movedWord = (v: Moved | null): string => (v ? [v.joined ? `同名 ${count(v.joined)} を統合` : "", v.moved ? `${count(v.moved)} を移動` : ""].filter(Boolean).join("・") : "");
+export const movedWord = (v: Moved | null | undefined): string => (v ? [v.joined ? `同名 ${count(v.joined)} を統合` : "", v.moved ? `${count(v.moved)} を移動` : ""].filter(Boolean).join("・") : "");
 /** 進み具合（0〜1）と件数の言い方。 */
 export function progressOf(c: Change): { part: number; text: string } {
   const done = c.back ?? c.rows;

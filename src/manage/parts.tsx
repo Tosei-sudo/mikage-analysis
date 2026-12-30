@@ -7,7 +7,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Note, Notice, Problem } from "@/components/app";
 import { tint } from "@/lib/tint";
 import { cn } from "@/lib/utils";
-import type { Change, Count, Detail, Moved } from "./api";
+import type { Change, Count, Detail, Special } from "./api";
 import * as m from "./model";
 import * as st from "./state";
 import type { Use } from "./uses";
@@ -31,21 +31,26 @@ function Fact({ label, children, title }: { label: string; children: ReactNode; 
   );
 }
 /** 書き換えるもの（書き換えたもの）の件数。0 件の表は出さない。 */
-export function Facts({ counts, below, individuals, label }: { counts: readonly Count[]; below: Moved | null; individuals: Moved | null; label: string }) {
+export function Facts({ counts, more, label }: { counts: readonly Count[]; more: Special; label: string }) {
   const [records, ...rest] = counts.filter((c) => c.rows > 0);
   const one = (c: Count) => <Fact key={c.key} label={c.label} title={c.writable ? undefined : c.why}>{m.count(c.rows)} 件{c.writable ? "" : <span className="ml-1.5 text-xs font-normal text-warning">書き換え不可</span>}</Fact>;
-  const [b, i] = [m.movedWord(below), m.movedWord(individuals)];
-  if (!records && !b && !i) return <Note>書き換えるデータなし（分類体系だけを変更）</Note>;
+  const [below, own, things] = [m.movedWord(more.below), m.movedWord(more.individuals), more.things?.joined ?? 0];
+  const classes = more.classes ?? [];
+  if (!records && !below && !own && !things && !classes.length) return <Note>書き換えるデータなし（分類体系だけを変更）</Note>;
   const locked = counts.filter((c) => c.rows > 0 && !c.writable);
   return (
     <>
       <dl aria-label={label} className="grid grid-cols-1 gap-x-8 @lg:grid-cols-2">
         {records ? one(records) : null}
-        {b ? <Fact label="下の分類">{b}</Fact> : null}
-        {i ? <Fact label="個体">{i}</Fact> : null}
+        {below ? <Fact label="下の分類">{below}</Fact> : null}
+        {own ? <Fact label="個体">{own}</Fact> : null}
+        {things ? <Fact label="対象物" title="統合する個体の対象物を、残す個体の対象物に合わせる">{m.count(things)} を合わせる</Fact> : null}
+        {classes.length ? <Fact label="分類の活動" title={classes.map(m.shown).join("\n")}>{m.count(classes.length)} つの分類</Fact> : null}
         {rest.map(one)}
       </dl>
-      {locked.length ? <Note>書き換え不可の表: {[...new Set(locked.map((c) => c.why).filter(Boolean))].join("、") || "編集できない表"}。書いてある前の名前は、今の分類として読む</Note> : null}
+      {more.settings?.length ? <Note>設定ファイルの activities にもある言葉: {more.settings.join("、")}。設定ファイルは書き換えず、画面では残す活動に置き換えて表示</Note> : null}
+      {more.things?.mixed.length ? <Note>変えない対象物（別の個体の記録がまざる）: {more.things.mixed.join("、")}</Note> : null}
+      {locked.length ? <Note>書き換え不可の表: {[...new Set(locked.map((c) => c.why).filter(Boolean))].join("、") || "編集できない表"}。書いてある前の名前は、今の名前として読む</Note> : null}
     </>
   );
 }
@@ -56,7 +61,7 @@ export function StateBadge({ c }: { c: Change }) {
 }
 
 /** 前 → 後。 */
-export function Turned({ c, className }: { c: Pick<Change, "before" | "after">; className?: string }) {
+export function Turned({ c, className }: { c: Pick<Change, "kind" | "before" | "after">; className?: string }) {
   const w = m.wordsOfChange(c);
   return <span className={cn("break-words", className)} title={`${c.before.map(m.shown).join("・")} → ${m.shown(c.after)}`}><b className="font-semibold">{w.before}</b> → {w.after}</span>;
 }
@@ -137,7 +142,7 @@ export function Outcome({ d }: { d: Detail }) {
     <>
       {d.failed.length ? <Notice tone="warn">書き換えられなかった表:{d.failed.map((f) => `\n${f.label}: ${f.why}`)}</Notice> : null}
       {d.stay.length ? <Notice tone="warn">残した分類: {d.stay.map(m.shown).join("、")}（統合の途中で、下に分類か個体が足されたため）</Notice> : null}
-      {d.counts.length || d.below || d.individuals ? <Part title="書き換えたもの"><Facts counts={d.counts} below={d.below} individuals={d.individuals} label="書き換えたもの" /></Part> : null}
+      {st.isMerge(d) ? <Part title="書き換えたもの"><Facts counts={d.counts} more={d} label="書き換えたもの" /></Part> : null}
       {d.leftCount ? (
         <Part title={`元に戻さなかったもの ${m.count(d.leftCount)} 件`}>
           <Note>統合のあとに人が直したため、そのまま</Note>
@@ -147,7 +152,7 @@ export function Outcome({ d }: { d: Detail }) {
           </ul>
         </Part>
       ) : null}
-      {d.kind === "CLASS_MERGE" && d.state === "DONE" ? <ByHand uses={uses} names={[...new Set(d.before.map(m.leafOf))]} /> : null}
+      {st.isMerge(d) && d.state === "DONE" ? <ByHand uses={uses} names={m.goneNames(d, st.tree.value.roots.map((r) => r.name))} /> : null}
     </>
   );
 }

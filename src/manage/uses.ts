@@ -1,29 +1,28 @@
-// 手で直すもの（DOM・窓口なし）: 統合する分類の名前か分類 ID が、書いた SQL・式・設定に出てくるダッシュボードと共通の指標。MIKAGE は書き換えない。
-// 見るのは SQL の '…' の中（列の名前・コメントは見ない）と、SPARQL・式・設定の文字。ほかの分類の名前の一部（「貨物船」の中の「貨物」）は数えない。
+// 手で直すもの（DOM・窓口なし）: 統合する分類・活動・個体の名前か ID が、書いた SQL・式・設定に出てくるダッシュボードと共通の指標。MIKAGE は書き換えない。
+// 見るのは SQL の '…' の中（列の名前・コメントは見ない）と、SPARQL・式・設定の文字。ほかの名前の一部（「貨物船」の中の「貨物」）は数えない。
 import type { Board } from "../dash/impact";
 import { KIND_LABEL, type Layout, type Panel } from "../dash/model";
 import { KIND_WORD, type SharedItem } from "../dash/shared";
 import { spans } from "../sql/text";
-import type { ClassRow } from "./api";
-import { keyOf, leafOf, pathOf, shown } from "./model";
+import { leafOf, pathOf, shown } from "./model";
 
 /** 出てくるダッシュボードか共通の指標（board がなければ共通の指標・共通のデータ）。 */
 export interface Use { board?: Board; shared?: SharedItem; places: string[]; names: string[] }
 
-/** なくなる名前: 統合する分類（id は分かるときだけ）。 */
+/** なくなる名前: 統合する分類・活動・個体（id は分類と個体で、分かるときだけ）。 */
 export interface Gone { name: string; id?: string }
 
 const WORD = /[\p{L}\p{N}ー]/u;
 /** 道筋の区切りの書き方（「船舶>貨物」「船舶 › 貨物」）をそろえる。 */
 const plain = (text: string): string => text.replace(/\s*[>＞›]\s*/g, " > ");
 
-/** 文字の中の、なくなる名前（画面での言い方）を探すもの。after: 残す分類の名前。classes: 今の分類（長い名前の一部を除くため）。 */
-export function finderOf(gone: readonly Gone[], after: string, classes: readonly ClassRow[]): (text: string) => string[] {
+/** 文字の中の、なくなる名前（画面での言い方）を探すもの。after: 残すものの名前。names: 今あるほかの名前（長い名前の一部を除くため）。 */
+export function finderOf(gone: readonly Gone[], after: string, names: Iterable<string>): (text: string) => string[] {
   const kept = leafOf(after);
-  // 名前だけで書いたものは、残す分類と同じ名前なら、そのままで今までどおり
-  const needles = [...new Set(gone.flatMap((g) => [g.name, ...(leafOf(g.name) === kept ? [] : [leafOf(g.name)]), ...(g.id ? [g.id] : [])]))].sort((a, b) => b.length - a.length);
+  // 残すものと同じ名前（同じ名前の個体・分類の終わりの名前）は、そのままで今までどおり
+  const needles = [...new Set(gone.flatMap((g) => [...(g.name === after ? [] : [g.name]), ...(leafOf(g.name) === kept ? [] : [leafOf(g.name)]), ...(g.id ? [g.id] : [])]))].sort((a, b) => b.length - a.length);
   const under = (name: string): boolean => gone.some((g) => name === g.name || name.startsWith(`${g.name} > `));
-  const others = [...new Set(classes.flatMap((c) => (under(keyOf(c.path)) ? [] : [keyOf(c.path), c.path.at(-1)!, ...c.aliases])))]
+  const others = [...new Set(names)].filter((x) => !under(x))
     .flatMap((name) => needles.flatMap((x) => (name !== x && name.includes(x) ? [{ name, needle: x, at: name.indexOf(x) }] : [])));
   const ids = new Set(gone.map((g) => g.id));
   const own = (text: string, needle: string, at: number): boolean => {
@@ -38,7 +37,7 @@ export function finderOf(gone: readonly Gone[], after: string, classes: readonly
       return false;
     });
     // 道筋で見つかったら、その終わりの名前は重ねて言わない
-    return found.filter((x) => !found.some((y) => y !== x && pathOf(y).length > 1 && leafOf(y) === x)).map((x) => (ids.has(x) ? "分類 ID" : shown(x)));
+    return found.filter((x) => !found.some((y) => y !== x && pathOf(y).length > 1 && leafOf(y) === x)).map((x) => (ids.has(x) ? "ID" : shown(x)));
   };
 }
 
