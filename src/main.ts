@@ -73,7 +73,7 @@ export function showView(view: View): void {
   currentView.value = view;
   feed.active.value = view === "feed";
   // アドレスを今の画面に: ダッシュボード（#dashboard/<ID>）とチケット（#tickets/…）の続きは、それぞれの state が書く
-  const own = OWN_HASH[view];
+  const own = view === "logs" ? logs.ownHash() : OWN_HASH[view];
   if (own ? !location.hash.startsWith(own) : KNOWN_HASH.test(location.hash)) history.replaceState(null, "", own || location.pathname + location.search);
 }
 views.show = showView;
@@ -99,7 +99,7 @@ function viewOfHash(): View | null {
   if (h === "#sql") return "sql";
   if (h === "#feed") return "feed";
   if (h === "#etl") return "etl";
-  if (h === "#logs") return "logs";
+  if (h.startsWith("#logs")) return "logs";
   if (h.startsWith("#dashboard")) return "dashboard";
   return h.startsWith("#tickets") ? "tickets" : null;
 }
@@ -119,6 +119,8 @@ function showFromHash(changed = false): void {
   if (!configReady.peek()) return;
   if (currentView.peek() !== view) return status(`アドレスの画面「${VIEW_LABEL[view]}」は使用不可: ${NOT_HERE[view]}`, "warn");
   if (view === "dashboard") void openDashOfHash(changed);
+  // 稼働状況（#logs/uptime。メールのリンク）は、開いたままのログ分析にも
+  if (view === "logs" && changed && location.hash === "#logs/uptime") logs.show("uptime");
 }
 /** アドレスのダッシュボードを、その値で開く（もうそのとおりに出していれば、そのまま）。 */
 async function openDashOfHash(changed: boolean): Promise<void> {
