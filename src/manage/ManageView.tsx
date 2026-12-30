@@ -7,13 +7,17 @@ import { Spinner } from "@/components/ui/spinner";
 import { Notice } from "@/components/app";
 import { cn } from "@/lib/utils";
 import { ChangesPage } from "./ChangesPage";
-import { MergePage } from "./MergePage";
+import { ActivityPage, ClassPage, IndividualPage } from "./MergePage";
 import { UndoDialog } from "./parts";
 import * as st from "./state";
 
 /** 左の並び。することを足すときは、ここに 1 行と state.ts の Page。 */
 const GROUPS: { name: string; items: { page: st.Page; label: string; Body: ComponentType; count?: () => number; countTitle?: string }[] }[] = [
-  { name: "そろえる", items: [{ page: "merge", label: "分類の統合", Body: MergePage }] },
+  { name: "そろえる", items: [
+    { page: "merge", label: "分類の統合", Body: ClassPage },
+    { page: "activities", label: "活動の統合", Body: ActivityPage },
+    { page: "individuals", label: "個体の統合", Body: IndividualPage },
+  ] },
   { name: "記録", items: [{ page: "changes", label: "変更の記録", Body: ChangesPage, count: () => (st.half.value && !st.half.value.running ? 1 : 0), countTitle: "途中の変更" }] },
 ];
 
@@ -37,7 +41,7 @@ function Side() {
         </section>
       ))}
       <span className="flex-1" />
-      <Button variant="ghost" size="sm" className="justify-start text-muted-foreground" disabled={st.reading.value} onClick={() => void st.read().then(st.countNow)}><RefreshCwIcon className={cn(st.reading.value && "animate-spin")} />更新</Button>
+      <Button variant="ghost" size="sm" className="justify-start text-muted-foreground" disabled={st.reading.value} onClick={() => void st.read().then(st.countAll)}><RefreshCwIcon className={cn(st.reading.value && "animate-spin")} />更新</Button>
     </nav>
   );
 }

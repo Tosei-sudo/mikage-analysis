@@ -4,9 +4,9 @@ import type { Board } from "../../src/dash/impact";
 import { type Layout, layoutValue, newLayout, parseLayout } from "../../src/dash/model";
 import type { SharedItem } from "../../src/dash/shared";
 import { panel } from "../../src/dash/templates";
-import type { Change, ClassRow } from "../../src/manage/api";
+import type { ActivityRow, Change, ClassRow } from "../../src/manage/api";
 import * as m from "../../src/manage/model";
-import { alikeTo, similarOf } from "../../src/manage/similar";
+import { alikeTo, groupsOf, similarOf, similarWords } from "../../src/manage/similar";
 import { finderOf, usesOf } from "../../src/manage/uses";
 
 const row = (name: string, below = 0, aliases: string[] = []): ClassRow => ({ id: `id:${name}`, path: name.split(" > "), aliases, members: 0, rows: below, below, last: null });
@@ -33,14 +33,15 @@ describe("分類の木と検索", () => {
 });
 
 describe("残す分類", () => {
+  const kept = (picked: m.Node[], id: string) => m.keptOf(picked, id, m.blocked);
   it("既定は記録がいちばん多いもの。チェックした分類の下にあるものは残せない", () => {
     const picked = [node("船舶 > 貨物"), node("船舶 > 貨物船"), node("船舶 > 一般貨物船")];
-    expect(m.keptOf(picked, "")?.name).toBe("貨物船");
-    expect(m.keptOf(picked, "id:船舶 > 貨物")?.name).toBe("貨物");
+    expect(kept(picked, "")?.name).toBe("貨物船");
+    expect(kept(picked, "id:船舶 > 貨物")?.name).toBe("貨物");
     const under = [node("船舶 > 貨物"), node("船舶 > 貨物 > コンテナ船")];
     expect(m.blocked(under[1], under)).toBe("「貨物」の下の分類なので残せない");
-    expect(m.keptOf(under, "id:船舶 > 貨物 > コンテナ船")?.name).toBe("貨物");
-    expect(m.keptOf([], "")).toBeUndefined();
+    expect(kept(under, "id:船舶 > 貨物 > コンテナ船")?.name).toBe("貨物");
+    expect(kept([], "")).toBeUndefined();
   });
   it("別名に残せるのは、残す分類とちがう名前だけ", () => {
     expect(m.keepable([node("船舶 > 貨物"), node("車両 > 貨物")], node("船舶 > 貨物船"))).toEqual(["貨物"]);
@@ -65,9 +66,13 @@ describe("変更の言い方", () => {
     expect(said("DATA_FIX", [], "")).toBe("データの変更");
   });
   it("同じ所の分類どうしは名前だけ、ほかは道筋ごと", () => {
-    expect(m.wordsOfChange({ before: ["船舶 > 貨物", "船舶 > 一般貨物船"], after: "船舶 > 貨物船" })).toEqual({ before: "貨物・一般貨物船", after: "貨物船" });
-    expect(m.wordsOfChange({ before: ["車両 > 貨物"], after: "船舶 > 貨物船" })).toEqual({ before: "車両 › 貨物", after: "船舶 › 貨物船" });
-    expect(m.wordsOfChange({ before: ["入航"], after: "入港" })).toEqual({ before: "入航", after: "入港" });
+    expect(m.wordsOfChange({ kind: "CLASS_MERGE", before: ["船舶 > 貨物", "船舶 > 一般貨物船"], after: "船舶 > 貨物船" })).toEqual({ before: "貨物・一般貨物船", after: "貨物船" });
+    expect(m.wordsOfChange({ kind: "CLASS_MERGE", before: ["車両 > 貨物"], after: "船舶 > 貨物船" })).toEqual({ before: "車両 › 貨物", after: "船舶 › 貨物船" });
+    const of = (kind: string, before: string[], after: string) => m.wordsOfChange({ kind, before, after });
+    expect(of("ACTIVITY_MERGE", ["入航"], "入港")).toEqual({ before: "入航", after: "入港" });
+    expect(of("ACTIVITY_MERGE", ["入航"], "入港（船舶）")).toEqual({ before: "入航", after: "入港（船舶）" });
+    expect(of("MEMBER_MERGE", ["第２丸（船舶 > 貨物船）"], "第二丸（船舶 > 貨物船）")).toEqual({ before: "第２丸", after: "第二丸" });
+    expect(of("MEMBER_MERGE", ["第２丸（船舶 > 貨物）"], "第二丸（船舶 > 貨物船）")).toEqual({ before: "第２丸（船舶 › 貨物）", after: "第二丸（船舶 › 貨物船）" });
   });
   it("進み具合: 統合は書き換えた件数、元に戻す間は戻した件数", () => {
     expect(m.progressOf(change({ state: "RUNNING", rows: 310, total: 902 }))).toEqual({ part: 310 / 902, text: "310 / 902 件" });
@@ -107,21 +112,56 @@ describe("似た名前の組", () => {
   });
 });
 
+describe("活動・個体", () => {
+  const act = (root: string, word: string, rows: number, more: Partial<ActivityRow> = {}): ActivityRow => ({ root, word, classes: root ? [root] : [], settings: false, rows, last: rows || null, ...more });
+  const LIST = [act("船舶", "停泊", 90), act("船舶", "停泊中", 4), act("船舶", "入港", 30), act("車両", "停泊", 1), act("", "入航", 0, { settings: true })];
+  it("範囲の活動: すべてなら、同じ言葉を合わせる。設定ファイルだけの言葉は、どの範囲にも", () => {
+    const said = (root: string) => m.wordsIn(LIST, root).map((w) => `${w.name} ${w.rows} ${w.where.join("・")}${w.settings ? "設定" : ""}`);
+    expect(said("")).toEqual(["停泊 91 船舶・車両", "停泊中 4 船舶", "入港 30 船舶", "入航 0 設定"]);
+    expect(said("車両")).toEqual(["停泊 1 車両", "入航 0 設定"]);
+    // 合わせるときに、もとの行を変えない
+    expect(LIST[0]).toMatchObject({ rows: 90, classes: ["船舶"] });
+  });
+  it("似た言葉の組と、同じ書き方の個体の組", () => {
+    expect(similarWords(m.wordsIn(LIST, "")).map((g) => [g.lead.name, ...g.list.map((x) => x.n.name)])).toEqual([["停泊", "停泊中"]]);
+    const people = [["a", "第一丸", 2], ["b", "第１丸", 9], ["c", "第１丸 ", 1]].map(([id, name, rows]) => m.memberOf({ id: String(id), name: String(name), aliases: [], kind: "船舶 > 貨物船", classId: "", rows: Number(rows), last: null }));
+    const by = new Map(people.map((p) => [p.id, p]));
+    expect(groupsOf([["a", "b", "c"], ["a", "ない"]], by).map((g) => [g.lead.id, ...g.list.map((x) => x.n.id)])).toEqual([["b", "a", "c"]]);
+    expect(people[0].say).toBe("第一丸（船舶 › 貨物船）");
+  });
+  it("名前・別名・分類の名前で検索", () => {
+    const list = [m.memberOf({ id: "a", name: "第一丸", aliases: ["AA-101"], kind: "船舶 > 貨物船", classId: "", rows: 0, last: null })];
+    const found = (q: string) => m.foundIn(list, q, (t) => t.kind).map((x) => x.alias);
+    expect([found(""), found("第一"), found("aa-1"), found("貨物 第一"), found("貨物 aa"), found("漁船")]).toEqual([[""], [""], ["AA-101"], [""], ["AA-101"], []]);
+  });
+  it("変更の記録の名前から、名前だけ（分類の名前にかっこがあっても）", () => {
+    const bare = (kind: string, name: string) => m.bareName({ kind }, name, ["船舶", "車両"]);
+    expect(bare("MEMBER_MERGE", "第二丸（船舶 > 貨物船（大型））")).toBe("第二丸");
+    expect(bare("ACTIVITY_MERGE", "入港（船舶）")).toBe("入港");
+    expect(bare("ACTIVITY_MERGE", "入港")).toBe("入港");
+    expect(m.goneNames({ kind: "CLASS_MERGE", before: ["船舶 > 貨物", "車両 > 貨物"] }, [])).toEqual(["貨物"]);
+  });
+});
+
 describe("手で直すもの", () => {
   const board = (id: string, patch: Partial<Layout>, more: Partial<Board> = {}): Board => ({ id, title: id, owner: "sato", mine: false, layout: parseLayout(layoutValue({ ...newLayout(), ...patch })), ...more });
+  it("残すものと同じ名前は数えない", () => {
+    expect(finderOf([{ name: "第一丸", id: "M-2" }], "第一丸", [])("第一丸 M-2")).toEqual(["ID"]);
+  });
+  const NAMES = CLASSES.flatMap((c) => [c.path.join(" > "), c.path.at(-1)!, ...c.aliases]);
   const GONE = [{ name: "船舶 > 貨物", id: "C-1" }];
-  const find = finderOf(GONE, "船舶 > 貨物船", CLASSES);
+  const find = finderOf(GONE, "船舶 > 貨物船", NAMES);
   it("名前・道筋・分類 ID。ほかの分類の名前の一部は数えない", () => {
     expect(find("船舶 > 貨物")).toEqual(["船舶 › 貨物"]);
     expect(find("船舶>貨物>コンテナ船")).toEqual(["船舶 › 貨物"]);
     expect(find("船舶 › 貨物")).toEqual(["船舶 › 貨物"]);
     expect(find("%貨物%")).toEqual(["貨物"]);
     expect(find("貨物, 支援船")).toEqual(["貨物"]);
-    expect(find("C-1")).toEqual(["分類 ID"]);
+    expect(find("C-1")).toEqual(["ID"]);
     for (const text of ["船舶 > 貨物船", "貨物船", "一般貨物船", "貨物量", "", "C-12"]) expect(find(text), text).toEqual([]);
   });
   it("残す分類と同じ名前なら、名前だけのものは今までどおりなので言わない", () => {
-    const same = finderOf([{ name: "船舶 > 貨物 > コンテナ船" }], "船舶 > 貨物船 > コンテナ船", CLASSES);
+    const same = finderOf([{ name: "船舶 > 貨物 > コンテナ船" }], "船舶 > 貨物船 > コンテナ船", NAMES);
     expect(same("コンテナ船")).toEqual([]);
     expect(same("船舶 > 貨物 > コンテナ船")).toEqual(["船舶 › 貨物 › コンテナ船"]);
   });

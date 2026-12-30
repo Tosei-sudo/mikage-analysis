@@ -1,4 +1,4 @@
-// 「データ管理」の状態: 分類と変更の記録、統合の指定と件数の確認、進み具合、手で直すもの、アドレス。
+// 「データ管理」の状態: 画面、分類と変更の記録、実行と進み具合、手で直すもの、アドレス。統合の指定と件数は merge.ts、種類ごとのものは merges.ts。
 // 書き換えるのは MIKAGE（この PC の QGIS の中の処理）で、ページは進み具合を聞くだけ。読んだものはこのページのメモリの中だけ。
 import { batch, computed, effect, signal } from "@preact/signals-react";
 import { classesChanged } from "../core/changed";
@@ -13,17 +13,16 @@ import type { SharedItem } from "../dash/shared";
 import * as sql from "../ui/sql/state";
 import { currentView, tabCount } from "../ui/views";
 import * as api from "./api";
-import type { Change, Detail, Home, Preview } from "./api";
+import type { Change, Detail, Home } from "./api";
 import * as m from "./model";
-import { similarOf } from "./similar";
 import { type Gone, type Use, finderOf, usesOf } from "./uses";
 
-const said = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+export const said = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const wait = (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, ms));
 
 // ---- 画面 --------------------------------------------------------------------------------------------------
 
-export type Page = "merge" | "changes";
+export type Page = "merge" | "activities" | "individuals" | "changes";
 export const page = signal<Page>("merge");
 
 // ---- 読んだもの ----------------------------------------------------------------------------------------------
@@ -32,8 +31,9 @@ export const home = signal<Home | null>(null);
 /** 開いて読めなかった理由。 */
 export const problem = signal("");
 export const reading = signal(false);
+/** 読んだ回数（活動・個体の一覧は、これが変わったら読み直す）。 */
+export const readings = signal(0);
 export const tree = computed(() => m.treeOf(home.value?.classes ?? []));
-export const groups = computed(() => similarOf(tree.value));
 const people = computed(() => new Map((home.value?.people ?? []).map((p) => [p.user.toUpperCase(), p.name])));
 /** 人の名前（分からなければユーザー名）。 */
 export const nameOf = (user: string): string => people.value.get(user.toUpperCase()) || user;
@@ -53,7 +53,7 @@ export async function read(): Promise<void> {
     batch(() => {
       home.value = h;
       problem.value = "";
-      checked.value = checked.peek().filter((id) => h.classes.some((c) => c.id === id));
+      readings.value++;
     });
     if (h.open) void follow(h.open);
   } catch (e) {
@@ -76,126 +76,17 @@ function put(c: Change): void {
   };
 }
 
-// ---- 選ぶ --------------------------------------------------------------------------------------------------
-
-export const query = signal("");
-export const tab = signal<"classes" | "similar">("classes");
-/** チェックした分類の ID（残す分類も。チェックした順）。 */
-export const checked = signal<string[]>([]);
-/** 選んだ「残す分類」の ID（"" は記録がいちばん多いもの）。 */
-export const keeping = signal("");
-export const picked = computed(() => checked.value.map((id) => tree.value.ids.get(id)).filter((n): n is m.Node => Boolean(n)));
-export const kept = computed(() => m.keptOf(picked.value, keeping.value));
-export const sources = computed(() => picked.value.filter((n) => n !== kept.value));
-
-export const choices = signal<Record<string, string>>({});
-export const keepNames = signal(true);
-export const together = signal(false);
-export const reason = signal("");
-
-/** 開いている段（分類の ID。null はまだ選んでいない: はじめの開き方）。 */
-const opened = signal<ReadonlySet<string> | null>(null);
-/** はじめは、出る行が多すぎなければ大分類を全部、多ければ 1 つだけ開く。 */
-export const open = computed<ReadonlySet<string>>(() => {
-  if (opened.value) return opened.value;
-  const roots = tree.value.roots.filter((r) => r.below.length);
-  const rows = tree.value.roots.reduce((n, r) => n + 1 + r.below.length, 0);
-  return new Set((rows <= 60 ? roots : roots.slice(0, 1)).map((r) => r.row.id));
-});
-export function flip(id: string): void {
-  const next = new Set(open.peek());
-  if (!next.delete(id)) next.add(id);
-  opened.value = next;
-}
-/** 分類が見えるように、上の段を開く。 */
-function reveal(nodes: m.Node[]): void {
-  opened.value = new Set([...open.peek(), ...nodes.flatMap((n) => m.aboves(n).map((a) => a.row.id))]);
-}
-
-export function check(id: string, on: boolean): void {
-  batch(() => {
-    ended.value = null;
-    checked.value = on ? [...checked.peek().filter((x) => x !== id), id] : checked.peek().filter((x) => x !== id);
-    if (!checked.peek().length) forgetAsk();
-  });
-  writeHash();
-}
-/** この分類だけをチェックする（似た名前の組・アドレスから）。 */
-export function checkOnly(ids: string[]): void {
-  const nodes = ids.map((id) => tree.peek().ids.get(id)).filter((n): n is m.Node => Boolean(n));
-  batch(() => {
-    ended.value = null;
-    forgetAsk();
-    checked.value = nodes.map((n) => n.row.id);
-    reveal(nodes);
-  });
-}
-function forgetAsk(): void {
-  batch(() => {
-    keeping.value = "";
-    choices.value = {};
-    keepNames.value = true;
-    together.value = false;
-    reason.value = "";
-  });
-}
-export function clear(): void {
-  batch(() => { ended.value = null; checked.value = []; forgetAsk(); });
-  writeHash();
-}
-
-// ---- 件数の確認 ----------------------------------------------------------------------------------------------
-
-export const preview = signal<Preview | null>(null);
-export const previewError = signal("");
-export const counting = signal(false);
-/** 押したときに件数が変わっていた（まだ書いていない。新しい件数を出している）。 */
-export const moved = signal(false);
-/** 選び終わるまで待つ時間。 */
-const CALM = 350;
-
-const asked = computed(() => {
-  const target = kept.value?.row.id ?? "";
-  const from = sources.value.map((n) => n.row.id);
-  return target && from.length && from.length <= m.MOST && !half.value ? JSON.stringify({ sources: from, target, together: together.value }) : "";
-});
-let round = 0;
-let timer: ReturnType<typeof setTimeout> | undefined;
-/** 件数を数える（何も書かない）。 */
-export function countNow(): void {
-  clearTimeout(timer);
-  const ask = asked.peek();
-  const mine = ++round;
-  batch(() => { moved.value = false; previewError.value = ""; counting.value = Boolean(ask); });
-  if (!ask) {
-    preview.value = null;
-    return;
-  }
-  timer = setTimeout(() => void (async () => {
-    try {
-      const p = await api.preview(JSON.parse(ask) as api.MergeAsk);
-      if (mine === round) preview.value = p;
-    } catch (e) {
-      if (mine === round) batch(() => { preview.value = null; previewError.value = said(e); });
-    } finally {
-      if (mine === round) counting.value = false;
-    }
-  })(), CALM);
-}
-effect(() => { void asked.value; countNow(); });
-effect(() => {
-  const n = half.value && !half.value.running ? 1 : 0;
-  if ((tabCount.peek().manage ?? 0) !== n) tabCount.value = { ...tabCount.peek(), manage: n };
-});
-
-/** 選んだ中身（選んでいなければ MIKAGE の既定）。 */
-export const chosenOf = (c: api.Choice): string => choices.value[c.key] ?? c.chosen;
-
 // ---- 実行 --------------------------------------------------------------------------------------------------
+
+/** 件数の数え直し（種類ごと。merge.ts が入れる）。 */
+export const recount = new Set<() => void>();
+export const countAll = (): void => { for (const f of recount) f(); };
+/** この人の変更が終わったとき（種類ごと。merge.ts が入れる）。 */
+export const finished = new Set<(c: Change) => void>();
 
 /** 頼んでいる間（ボタンを押せなくする）。 */
 export const busy = signal(false);
-async function act(what: string, work: () => Promise<void>): Promise<void> {
+export async function act(what: string, work: () => Promise<void>): Promise<void> {
   if (busy.peek()) return;
   busy.value = true;
   try {
@@ -209,30 +100,16 @@ async function act(what: string, work: () => Promise<void>): Promise<void> {
   }
 }
 
-/** 変更ごとの、なくなった分類（分類 ID は変更の記録の答えにないので、このページで始めたものだけ）。 */
+/** 変更ごとの、なくなったもの（ID は変更の記録の答えにないので、このページで始めたものだけ）。 */
 const goneOf = new Map<string, Gone[]>();
-
-export const merge = (): Promise<void> => act("分類の統合", async () => {
-  const p = preview.peek();
-  if (!p) return;
-  const picks = Object.fromEntries(p.choices.filter((c) => c.key in choices.peek()).map((c) => [c.key, choices.peek()[c.key]]));
-  const gone = sources.peek().map((n) => ({ name: n.key, id: n.row.id }));
-  const v = await api.merge({ sources: p.sources, target: p.target, together: together.peek(), keepNames: keepNames.peek(), choices: picks, reason: reason.peek().trim(), expect: p.expect });
-  if (v.preview) {
-    batch(() => { preview.value = v.preview!; moved.value = true; });
-    return;
-  }
-  if (!v.change) return;
-  goneOf.set(v.change.id, gone);
-  begun(v.change);
-});
 export const resume = (id: string): Promise<void> => act("続きからの実行", async () => begun(await api.resume(id)));
 export const undo = (id: string): Promise<void> => act("元に戻す操作", async () => begun(await api.undo(id)));
 
 /** このページで始めた変更（途中で開き直したものは、した人で見分ける）。 */
 const begunHere = new Set<string>();
-function begun(c: Change): void {
+export function begun(c: Change, gone?: Gone[]): void {
   begunHere.add(c.id);
+  if (gone) goneOf.set(c.id, gone);
   batch(() => {
     ended.value = null;
     looking.value = "";
@@ -271,8 +148,7 @@ async function finish(c: Change): Promise<void> {
   if (own) {
     batch(() => {
       if (d) ended.value = d;
-      checked.value = [];
-      forgetAsk();
+      for (const f of finished) f(c);
     });
   } else status(`${nameOf(c.by)} の${m.kindWord(c)}が終了（${m.stateWord(c)}）`);
   classesChanged.value++;
@@ -310,13 +186,17 @@ export function rereadBooks(): void {
   books.value = null;
   readBooks();
 }
-const look = (gone: Gone[], after: string): Use[] | null => (books.value ? usesOf(books.value.boards, books.value.shared, finderOf(gone, after, home.value?.classes ?? [])) : null);
-/** 今の指定で、手で直すもの（null は、まだ読んでいない）。 */
-export const uses = computed(() => (kept.value && sources.value.length ? look(sources.value.map((n) => ({ name: n.key, id: n.row.id })), kept.value.key) : []));
+/** 今ある名前（長い名前の一部を、なくなる名前と取りちがえないため）。活動・個体の名前は、読んだら merges.ts が足す。 */
+export const names = signal<{ words: string[]; members: string[] }>({ words: [], members: [] });
+const allNames = computed(() => [...(home.value?.classes ?? []).flatMap((c) => [m.keyOf(c.path), c.path.at(-1)!, ...c.aliases]), ...names.value.words, ...names.value.members]);
+/** なくなる名前が出てくるもの（null は、まだ読んでいない）。 */
+export const look = (gone: Gone[], after: string): Use[] | null => (books.value ? usesOf(books.value.boards, books.value.shared, finderOf(gone, after, allNames.value)) : null);
+export const isMerge = (c: Pick<Change, "kind">): boolean => c.kind.endsWith("_MERGE");
 /** 終わった統合で、手で直すもの（今も残っているもの）。 */
 export function usesAfter(c: Change): Use[] | null {
-  if (c.kind !== "CLASS_MERGE" || c.state === "UNDONE") return [];
-  return look(goneOf.get(c.id) ?? c.before.map((name) => ({ name })), c.after);
+  if (!isMerge(c) || c.state === "UNDONE") return [];
+  const roots = tree.value.roots.map((r) => r.name);
+  return look(goneOf.get(c.id) ?? c.before.map((name) => ({ name: m.bareName(c, name, roots) })), m.bareName(c, c.after, roots));
 }
 
 // ---- 変更の記録 ----------------------------------------------------------------------------------------------
@@ -340,27 +220,27 @@ export const undoing = signal<Change | null>(null);
 // ---- アドレス ------------------------------------------------------------------------------------------------
 
 const HASH = "#data-manage";
-/** 今の画面のアドレス。 */
-const addressNow = (): string => (page.peek() === "changes" ? `${HASH}/changes` : HASH);
+const HASH_OF: Record<Page, string> = { merge: HASH, activities: `${HASH}/activities`, individuals: `${HASH}/individuals`, changes: `${HASH}/changes` };
 export function writeHash(): void {
-  if (currentView.peek() === "manage" && location.hash !== addressNow()) history.replaceState(null, "", addressNow());
+  const now = HASH_OF[page.peek()];
+  if (currentView.peek() === "manage" && location.hash !== now) history.replaceState(null, "", now);
 }
 export function show(next: Page): void {
   page.value = next;
   writeHash();
 }
-/** #data-manage/merge/<分類 ID>（MIKAGE の「分類体系の編集」から）: その分類にチェックを付ける。#data-manage/changes: 変更の記録。 */
+/** アドレスの ID（「,」で並べる）にチェックを付ける（merges.ts が入れる）。 */
+export const pointed: { merge: (ids: string[]) => void; individuals: (ids: string[]) => void } = { merge: () => {}, individuals: () => {} };
+/** #data-manage/…: 画面。#data-manage/merge/<分類 ID>（MIKAGE の「分類体系の編集」から）・#data-manage/individuals/<個体 ID>,<個体 ID> は、チェックも付ける。 */
 export function readHash(): void {
   if (!home.peek() || !location.hash.startsWith(HASH)) return;
-  if (location.hash === `${HASH}/changes`) {
-    page.value = "changes";
+  const [, name, ids] = /^#data-manage\/(merge|individuals)\/([\w,%-]{1,2000})$/.exec(location.hash) ?? [];
+  if (!ids) {
+    page.value = (Object.keys(HASH_OF) as Page[]).find((p) => HASH_OF[p] === location.hash) ?? "merge";
     return;
   }
-  page.value = "merge";
-  const id = /^#data-manage\/merge\/([\w-]{1,64})$/.exec(location.hash)?.[1];
-  if (!id) return;
-  if (!tree.peek().ids.has(id)) return status("アドレスの分類は、今の分類体系になし", "warn");
-  batch(() => { tab.value = "classes"; query.value = ""; checkOnly([id]); });
+  page.value = name as Page;
+  pointed[name as "merge" | "individuals"](ids.replaceAll("%2C", ",").split(",").filter(Boolean));
 }
 
 let watching = false;
@@ -381,7 +261,11 @@ export function watch(): void {
     if (n === back) return;
     back = n;
     following = "";
-    void read().then(countNow);
+    void read().then(countAll);
   });
 }
-hooks.manage = { home, checked, preview, read, uses, groups };
+effect(() => {
+  const n = half.value && !half.value.running ? 1 : 0;
+  if ((tabCount.peek().manage ?? 0) !== n) tabCount.value = { ...tabCount.peek(), manage: n };
+});
+hooks.manage = { home, read };

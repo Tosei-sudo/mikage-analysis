@@ -6,7 +6,7 @@ import { inputAsk } from "../dash/input-api";
 /** 分類。rows: その分類だけの記録、below: 下の分類も合わせた記録（どちらも削除済みは入れない）、last: 最後の記録の撮像日時。 */
 export interface ClassRow { id: string; path: string[]; aliases: string[]; members: number; rows: number; below: number; last: number | null }
 
-/** 変更の種類。段階 2・3 で増える（知らないものは、前と後だけを出す）。 */
+/** 変更の種類（知らないものは、前と後だけを出す）。 */
 export type ChangeKind = "CLASS_MERGE" | "CLASS_RENAME" | "ACTIVITY_MERGE" | "MEMBER_MERGE" | (string & {});
 export type ChangeState = "RUNNING" | "DONE" | "UNDOING" | "UNDONE";
 
@@ -22,6 +22,11 @@ export interface Change {
   can: { resume: boolean; undo: boolean };
 }
 
+/** 活動。大分類ごと（root が空の行は、設定ファイルの activities だけにある言葉）。classes: その言葉を活動に持つ分類。 */
+export interface ActivityRow { root: string; word: string; classes: string[]; settings: boolean; rows: number; last: number | null }
+/** 個体。kind: 分類の名前。 */
+export interface IndividualRow { id: string; name: string; aliases: string[]; kind: string; classId: string; rows: number; last: number | null }
+
 /** 表ごとの件数。writable が偽の表は書き換えない（why に理由）。 */
 export interface Count { key: string; label: string; rows: number; writable: boolean; why: string }
 /** 1 つにする数と、移す数。 */
@@ -31,9 +36,19 @@ export interface Option { id: string; kinds: string[]; text: string }
 export interface Choice { key: string; kind: string; label: string; both: boolean; chosen: string; options: Option[] }
 export const BOTH = "both";
 
-export interface Preview {
+/** 種類ごとの中身。分類は below・individuals、個体は things・twice、活動は root・classes・settings。 */
+export interface Special {
+  below?: Moved | null; individuals?: Moved | null;
+  /** joined: 1 つの個体に合わせる対象物の数、mixed: 別の個体の記録がまざり、変えない対象物。 */
+  things?: { joined: number; mixed: string[] };
+  /** 同じ画像に両方の記録がある（別の個体のおそれ）。list は 20 枚まで。 */
+  twice?: { images: number; list: { image: string; names: string[] }[] } | null;
+  /** classes: 活動が変わる分類、settings: 設定ファイルにもある言葉。 */
+  root?: string; classes?: string[]; settings?: string[];
+}
+export interface Preview extends Special {
   sources: string[]; target: string; before: string[]; after: string;
-  counts: Count[]; total: number; deleted: number; below: Moved; individuals: Moved; choices: Choice[];
+  counts: Count[]; total: number; deleted: number; choices: Choice[];
   /** 大分類をまたぐとき、元の大分類に残る同じ対象物の記録。 */
   others: { rows: number; names: string[] } | null;
   /** 見ていた中身の印（merge にそのまま渡す）。 */
@@ -41,8 +56,8 @@ export interface Preview {
 }
 
 /** 変更と、その中身。failed: 書き換えられなかった表、left: 元に戻さなかったもの、stay: 残した分類。 */
-export interface Detail extends Change {
-  counts: Count[]; below: Moved | null; individuals: Moved | null;
+export interface Detail extends Change, Special {
+  counts: Count[];
   failed: { key: string; label: string; why: string }[]; stay: string[];
   left: { table: string; id: string; what: string }[]; leftCount: number;
 }
@@ -52,17 +67,20 @@ export interface Home {
   user: string; classes: ClassRow[]; changes: Change[]; open: string | null;
   /** 件数を数えられなかった理由（空なら数えた）。 */
   why: string;
-  /** 人の名前（前の MIKAGE は言わない: ユーザー名のまま出す）。 */
+  /** 人の名前（分からない人はユーザー名のまま出す）。 */
   people?: { user: string; name: string }[];
 }
 
-/** 統合の指定。 */
-export interface MergeAsk { sources: string[]; target: string; choices?: Record<string, string>; keepNames?: boolean; together?: boolean }
+/** 統合の指定。sources・target は、分類と個体は ID、活動は言葉。root: 活動の範囲の大分類（"" はすべて）。 */
+export interface MergeAsk { kind: ChangeKind; sources: string[]; target: string; root?: string; choices?: Record<string, string>; keepNames?: boolean; together?: boolean }
 
 const call = <T>(path: string, body?: unknown): Promise<T> => inputAsk<T>(`data_manage/${path}`, body);
 const byId = (path: string, id: string): string => `${path}?id=${encodeURIComponent(id)}`;
 
 export const home = (): Promise<Home> => call("home");
+export const activities = (): Promise<{ activities: ActivityRow[]; why: string }> => call("activities");
+/** alike: 同じ大分類で、名前か別名が同じ書き方の組（個体の ID）。 */
+export const individuals = (): Promise<{ individuals: IndividualRow[]; alike: string[][]; why: string }> => call("individuals");
 export const change = async (id: string): Promise<Detail> => (await call<{ change: Detail }>(byId("change", id))).change;
 export const progress = async (id: string): Promise<Change> => (await call<{ change: Change }>(byId("progress", id))).change;
 export const preview = async (ask: MergeAsk): Promise<Preview> => (await call<{ preview: Preview }>("preview", ask)).preview;

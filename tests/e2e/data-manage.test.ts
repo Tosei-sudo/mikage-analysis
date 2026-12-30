@@ -1,4 +1,4 @@
-// 画面「データ管理」: 分類の統合・似た名前の組・手で直すもの・変更の記録・元に戻す。窓口は本物（QGIS_SKYWATCH の analysis_server）で、
+// 画面「データ管理」: 分類・活動・個体の統合・似た名前の組・手で直すもの・変更の記録・元に戻す。窓口は本物（QGIS_SKYWATCH の analysis_server）で、
 // 管理者（root・全部の担当）と、判読だけの人（sato）の 2 台を立てる。このページは ArcGIS へ書かない（notARead）。
 // 模擬サーバーのデータはほかの e2e と共有なので、はじめの行を覚えておき、最後に戻す。
 import { spawn, type ChildProcess } from "node:child_process";
@@ -74,14 +74,15 @@ const side = (name: string) => page.getByRole("navigation", { name: "データ�
 /** 表の「名前: 件数」。 */
 const facts = (name: string) => page.locator(`dl[aria-label="${name}"] > div`).evaluateAll((list) => Object.fromEntries(list.map((d) => [d.querySelector("dt")!.textContent, d.querySelector("dd")!.textContent])));
 
+const ship = (id: string, kind: string, classId: string, more: Row = {}): Row => ({ OBS_ID: `e2e-${id}`, IMAGE_ID: "E2E", IMAGE_NAME: "E2E.tif", IMAGE_TIME: 1798000000000, OBJECT_ID: `e2e-${id}`, OBJECT_NAME: kind.split(" > ").at(-1)!, KIND: kind, CLASS_ID: classId, PRESENT: 1, CREATED_AT: 1, UPDATED_AT: 1, ...more });
+
 beforeAll(async () => {
   for (const t of TABLES) had.set(t, await rows(t));
   await add(CLASSES, [
     { PATH: "船舶 > 貨物", CLASS_ID: "E2E-CARGO", ACTIVITIES: "停泊,沖待ち", SPECS: "{\"別名\":\"カーゴ\"}", SORT_ORDER: 90 },
     { PATH: "船舶 > 貨物 > RORO船", CLASS_ID: "E2E-RORO", SORT_ORDER: 91 },
   ]);
-  const ship = (id: string, kind: string, classId: string, more: Row = {}): Row => ({ OBS_ID: `e2e-dm-${id}`, IMAGE_ID: "E2E", IMAGE_NAME: "E2E.tif", IMAGE_TIME: 1798000000000, OBJECT_ID: `e2e-dm-${id}`, OBJECT_NAME: kind.split(" > ").at(-1)!, KIND: kind, CLASS_ID: classId, PRESENT: 1, CREATED_AT: 1, UPDATED_AT: 1, ...more });
-  await add(RECORDS, [ship("1", "船舶 > 貨物", "E2E-CARGO"), ship("2", "船舶 > 貨物", "E2E-CARGO", { DELETED_AT: 5 }), ship("3", "船舶 > 貨物 > RORO船", "E2E-RORO")]);
+  await add(RECORDS, [ship("dm-1", "船舶 > 貨物", "E2E-CARGO"), ship("dm-2", "船舶 > 貨物", "E2E-CARGO", { DELETED_AT: 5 }), ship("dm-3", "船舶 > 貨物 > RORO船", "E2E-RORO")]);
   await add(RULES, [{ KIND: "船舶 > 貨物", ACTIVITIES: "*", ACTIVE: 1 }]);
   const layout = { format: "mikage-dashboard", version: 1, params: [], data: [{ name: "貨物の記録", lang: "sql", text: "SELECT * FROM TBL_OBSERVATION WHERE KIND = '船舶 > 貨物'", key: "" }], links: [], panels: [] };
   await add(BOARDS, [{ DASHBOARD_ID: BOARD, TITLE: "貨物の出入り", OWNER_USER: "root", SHARED: 1, LAYOUT: JSON.stringify(layout), REVISION: 1 }]);
@@ -142,10 +143,10 @@ describe("分類の統合", () => {
 
   it("別名で検索できる。チェックは残る", async () => {
     await page.getByRole("searchbox", { name: "分類の検索" }).fill("カーゴ");
-    await expect.poll(() => page.locator(".manageClass").count()).toBe(2);
-    await page.locator(".manageClass", { hasText: "別名「カーゴ」" }).waitFor();
+    await expect.poll(() => page.locator(".manageRow").count()).toBe(2);
+    await page.locator(".manageRow", { hasText: "別名「カーゴ」" }).waitFor();
     await page.keyboard.press("Escape");
-    await expect.poll(() => page.locator(".manageClass").count()).toBeGreaterThan(5);
+    await expect.poll(() => page.locator(".manageRow").count()).toBeGreaterThan(5);
     expect(await box("船舶 › 貨物").isChecked()).toBe(true);
   });
 
@@ -153,7 +154,7 @@ describe("分類の統合", () => {
     await pane().getByRole("radio", { name: "船舶 › 貨物船" }).click();
     await expect.poll(() => facts("一緒に書き換えるもの")).toMatchObject({ 観測記録: "3 件" });
     await page.waitForFunction(() => !(document.querySelector("#btnMerge") as HTMLButtonElement | null)?.disabled);
-    await add(RECORDS, [{ OBS_ID: "e2e-dm-4", IMAGE_ID: "E2E", IMAGE_NAME: "E2E.tif", IMAGE_TIME: 1798000000000, OBJECT_ID: "e2e-dm-4", OBJECT_NAME: "貨物", KIND: "船舶 > 貨物", CLASS_ID: "E2E-CARGO", PRESENT: 1, CREATED_AT: 1, UPDATED_AT: 1 }]);
+    await add(RECORDS, [ship("dm-4", "船舶 > 貨物", "E2E-CARGO")]);
     await page.getByRole("textbox", { name: "理由" }).fill("同じ意味の分類");
     await page.click("#btnMerge");
     await pane().getByText("まだ統合していない").waitFor();
@@ -222,6 +223,79 @@ describe("変更の記録", () => {
     await page.locator("#status", { hasText: "続きからの実行に失敗: ほかの人が実行中" }).waitFor();
     expect(asked).toEqual([JSON.stringify({ id: "HALF" })]);
     await page.unrouteAll({ behavior: "wait" });
+  });
+});
+
+describe("活動の統合・個体の統合", () => {
+  beforeAll(async () => {
+    const roro = (await rows(CLASSES, "CLASS_ID = 'E2E-RORO'"))[0];
+    await send(CLASSES, "updateFeatures", { features: JSON.stringify([{ attributes: { OBJECTID: roro.OBJECTID, ACTIVITIES: "停泊,横付け" } }]) });
+    await add(MEMBERS, [{ MEMBER_ID: "E2E-M1", CLASS_PATH: "船舶 > 貨物船", MEMBER_NAME: "SHIRANAMI", SORT_ORDER: 90 }, { MEMBER_ID: "E2E-M2", CLASS_PATH: "船舶 > 貨物", MEMBER_NAME: "Shiranami", SORT_ORDER: 91 }]);
+    const [cargo, name] = ["船舶 > 貨物", { OBJECT_NAME: "Shiranami", MEMBER_ID: "E2E-M2", OBJECT_ID: "e2e-o2" }];
+    await add(RECORDS, [
+      ship("act-1", cargo, "E2E-CARGO", { ACTIVITY: "横付け" }), ship("act-2", cargo, "E2E-CARGO", { ACTIVITY: "横づけ" }), ship("act-3", cargo, "E2E-CARGO", { ACTIVITY: "停泊" }),
+      ship("who-1", "船舶 > 貨物船", "", { OBJECT_NAME: "SHIRANAMI", MEMBER_ID: "E2E-M1", OBJECT_ID: "e2e-o1" }), ship("who-2", "船舶 > 貨物船", "", { OBJECT_NAME: "SHIRANAMI", MEMBER_ID: "E2E-M1", OBJECT_ID: "e2e-o1", IMAGE_ID: "E2E-B" }),
+      ship("who-3", cargo, "E2E-CARGO", name),
+    ]);
+    await page.goto(`${base}#data-manage/activities`);
+    await page.reload();
+    await page.locator(".manageRow").first().waitFor({ timeout: 60_000 });
+  });
+
+  it("活動は、1 つなら言葉の変更、2 つ以上なら統合。残す言葉は新しくてもよい", async () => {
+    await page.getByRole("combobox", { name: "範囲" }).selectOption("船舶");
+    await page.getByRole("searchbox", { name: "活動の検索" }).fill("横");
+    await expect.poll(() => page.locator(".manageRow").count()).toBe(2);
+    expect(await page.locator(".manageRow", { hasText: "横づけ" }).innerText()).toContain("手入力のみ");
+    await box("横づけ").click();
+    await pane().getByRole("heading", { name: "「横づけ」と統合する活動を選ぶ" }).waitFor();
+    await pane().getByRole("textbox", { name: "残す言葉" }).fill("接舷");
+    await pane().getByRole("heading", { name: "「横づけ」を「接舷」に変更" }).waitFor();
+    await expect.poll(() => facts("一緒に書き換えるもの")).toEqual({ 観測記録: "1 件" });
+    await box("横付け").click();
+    await pane().getByRole("heading", { name: "2 つの活動を「接舷」に統合" }).waitFor();
+    await expect.poll(() => facts("一緒に書き換えるもの")).toEqual({ 観測記録: "2 件", 分類の活動: "1 つの分類" });
+    await shoot("activity");
+    await page.locator("#btnMerge:enabled").click();
+    await pane().getByRole("heading", { name: "統合が完了" }).waitFor({ timeout: 30_000 });
+    expect((await rows(RECORDS, "OBS_ID LIKE 'e2e-act-%'")).map((r) => r.ACTIVITY)).toEqual(["接舷", "接舷", "停泊"]);
+    expect((await rows(CLASSES, "CLASS_ID = 'E2E-RORO'"))[0].ACTIVITIES).toBe("停泊,接舷");
+    await page.getByRole("searchbox", { name: "活動の検索" }).fill("接舷");
+    await box("接舷").waitFor();
+  });
+
+  it("個体は、同じ画像に両方の記録があれば、押す前に知らせる。対象物も 1 つになる", async () => {
+    await side("個体の統合").click();
+    expect(new URL(page.url()).hash).toBe("#data-manage/individuals");
+    await page.getByRole("tab", { name: /似た名前の組/ }).click();
+    await page.locator(".manageGroup", { hasText: "SHIRANAMI" }).click();
+    await pane().getByRole("heading", { name: "2 つの個体を「SHIRANAMI」に統合" }).waitFor();
+    await pane().getByText("同じ画像に両方の記録がある（1 枚）").waitFor();
+    await expect.poll(() => facts("一緒に書き換えるもの")).toMatchObject({ 観測記録: "1 件", 対象物: "1 を合わせる" });
+    await shoot("individual");
+    await page.locator("#btnMerge:enabled").click();
+    await pane().getByRole("heading", { name: "統合が完了" }).waitFor({ timeout: 30_000 });
+    expect((await rows(RECORDS, "OBS_ID = 'e2e-who-3'"))[0]).toMatchObject({ MEMBER_ID: "E2E-M1", OBJECT_ID: "e2e-o1", OBJECT_NAME: "SHIRANAMI", KIND: "船舶 > 貨物船" });
+    expect(await rows(MEMBERS, "MEMBER_ID = 'E2E-M2'")).toEqual([]);
+  });
+
+  it("アドレスの個体にチェックを付けて開く。ない個体は知らせる", async () => {
+    await page.goto(`${base}#data-manage/individuals/E2E-M1,E2E-M2`);
+    await pane().getByRole("heading", { name: "「SHIRANAMI」と統合する個体を選ぶ" }).waitFor();
+    await page.locator("#status", { hasText: "アドレスの個体のうち、今の分類体系にないものあり" }).waitFor();
+    await page.getByRole("button", { name: "チェックをすべて外す" }).click();
+    expect(new URL(page.url()).hash).toBe("#data-manage/individuals");
+  });
+
+  it("変更の記録に、種類と前の名前が残り、元に戻せる", async () => {
+    await side("変更の記録").click();
+    const line = (kind: string) => page.locator(".manageChanges tbody tr", { hasText: kind }).first();
+    expect(await line("個体の統合").innerText()).toContain("Shiranami（船舶 › 貨物） → SHIRANAMI（船舶 › 貨物船）");
+    expect(await line("活動の統合").innerText()).toMatch(/横づけ・横付け → 接舷|横付け・横づけ → 接舷/);
+    await line("活動の統合").getByRole("button", { name: "元に戻す…" }).click();
+    await page.getByRole("dialog", { name: "活動の統合を元に戻す" }).getByRole("button", { name: "元に戻す", exact: true }).click();
+    await line("活動の統合").getByText("元に戻した").waitFor({ timeout: 30_000 });
+    expect((await rows(RECORDS, "OBS_ID LIKE 'e2e-act-%'")).map((r) => r.ACTIVITY)).toEqual(["横付け", "横づけ", "停泊"]);
   });
 });
 

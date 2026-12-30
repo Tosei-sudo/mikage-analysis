@@ -295,15 +295,17 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
 
 ### データ管理（MIKAGE から開いたとき、担当「管理者」だけ）
 
-「データ管理」の画面で、分かれてしまった分類を 1 つにまとめる（2026-12-30）。決まり・窓口・画面のアドレスは QGIS_SKYWATCH の `docs/features/data-management.md`。書き換えるのは MIKAGE（入力の窓口 `mikage/input/data_manage/…`）で、ページは件数を見せ、進み具合を聞くだけ。設定ファイルに `dataChanges` があるときに出る（`mikage/config` の `dataManage`）。
+「データ管理」の画面で、分かれてしまった分類・活動・個体を 1 つにまとめる（2026-12-30）。決まり・窓口・画面のアドレスは QGIS_SKYWATCH の `docs/features/data-management.md`。書き換えるのは MIKAGE（入力の窓口 `mikage/input/data_manage/…`）で、ページは件数を見せ、進み具合を聞くだけ。設定ファイルに `dataChanges` があるときに出る（`mikage/config` の `dataManage`）。
 
 - **分類の統合**: 左の表で、統合する分類をすべてチェックする。残す分類は、記録がいちばん多いものを選んでおく。右に、一緒に書き換えるものの件数、両方に値がある項目のどれを残すか、理由。「統合する」を押したときに件数が変わっていたら、書かずに新しい件数を出す
 - **似た名前の組**: 書き方のちがい・近い名前（SQL の `NAME_SIMILAR` で 60 から）・同じ別名の分類を、ページで計算して並べる（`src/manage/similar.ts`）。大分類がちがう分類は、同じ名前か同じ別名のときだけ。「その他」「不明」「未分類」は入れない
-- **手で直すもの**: 統合する分類の名前か分類 ID が、SQL の文字列・式・設定に出てくるダッシュボードと共通の指標（`src/manage/uses.ts`）。MIKAGE は書き換えないので、一覧から開いて直す。ほかの分類の名前の一部（「貨物船」の中の「貨物」）は数えない
+- **活動の統合**: 言葉ごとに 1 行（使う分類・記録の件数）。範囲（大分類）を選ぶと、その大分類の言葉だけを書き換える。残す活動には、まだない言葉も書ける。1 つだけチェックして書けば、言葉の変更になる
+- **個体の統合**: 名前・別名・分類で探す。似た名前の組は MIKAGE が答える（同じ大分類で、名前か別名が同じ書き方）。**同じ画像に両方の記録があれば、「統合する」の上に「別の個体のおそれ」と画像の一覧を出す**（止めはしない）
+- **手で直すもの**: 統合する分類（活動・個体）の名前か ID が、SQL の文字列・式・設定に出てくるダッシュボードと共通の指標（`src/manage/uses.ts`）。MIKAGE は書き換えないので、一覧から開いて直す。ほかの分類の名前の一部（「貨物船」の中の「貨物」）は数えない
 - **進み具合**: 実行中は 1 秒ごとに聞く。ページを閉じても続き、開き直すとその続きを出す。途中で止まった変更があれば ☰ メニューに印が付き、「続きから」か「元に戻す…」を選ぶ
-- **変更の記録**: 分類の統合と、QGIS の「分類体系の編集」での名前の変更・移動。行を押すと、書き換えた件数・書き換えられなかった表・元に戻さなかったもの
+- **変更の記録**: 分類・活動・個体の統合と、QGIS の「分類体系の編集」での名前の変更・移動。行を押すと、書き換えた件数・書き換えられなかった表・元に戻さなかったもの
 - 終わったら、分類の名前を持つ表を読んでいるダッシュボードと、開いているナレッジを読み直す（`src/core/changed.ts` の `classesChanged`）
-- アドレス: `#data-manage`・`#data-manage/merge/<分類 ID>`（その分類にチェックを付けて開く。QGIS の「分類体系の編集」から）・`#data-manage/changes`（変更の記録）
+- アドレス: `#data-manage`・`#data-manage/merge/<分類 ID>`（その分類にチェックを付けて開く。QGIS の「分類体系の編集」から）・`#data-manage/activities`・`#data-manage/individuals`・`#data-manage/individuals/<個体 ID>,<個体 ID>`（その個体にチェックを付けて開く）・`#data-manage/changes`（変更の記録）
 
 ### ログ分析（MIKAGE から開いたとき、ポータルの「開発者グループ」だけ）
 
@@ -594,7 +596,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 | `src/logs/` | ログ分析: 行の形と読み取り（`model.ts`）、原因の推定と断られた列の候補（`causes.ts`）、時計の差・突き合わせ・まとめ（`match.ts`）、画面と CSV の言葉（`words.ts`・`rows.ts`）、MIKAGE のバージョンの比べ方と言葉（`versions.ts`、ここまで DOM なし）、MIKAGE の窓口（`api.ts`）、状態と読み取り（`state.ts`）、SQL の表 LOGS（`table.ts`）、画面（`LogsView.tsx`・`VersionsView.tsx`）。稼働状況は型と言葉（`uptime.ts`、DOM なし）・状態（`uptime-state.ts`）・画面（`UptimeView.tsx`） |
 | `src/tickets/` | チケット（設定ファイルに `tickets` があるとき。決まりと窓口は QGIS_SKYWATCH の `docs/features/tickets.md`）: 型と窓口（`api.ts`）、言葉・絞り込み・並べ替え・かんばんの順・残り時間（`model.ts`、DOM なし）、状態と読み足し・保存・アドレス（`state.ts`）、印と選ぶ欄（`parts.tsx`）、機密区分と上限（`levels.tsx`。画面の帯が読む値だけ `level-now.ts`）、外枠（`TicketsView.tsx`）、一覧（`list/`）・かんばん（`board/`）・計画とロードマップ（`plan/`）・レポート（`report/`）・詳細（`detail/`）・文章から仮入力（`from-text/`）・まとめて編集（`bulk/`）・保存した検索（`search/`）・プロジェクトの設定（`project/`、続きのタブは `settings/`）。テストと撮影の見本の窓口は `tests/e2e/tickets-fake.ts` と `tickets-fake-more.ts`（計画・承認・設定・レポート） |
 | `src/knowledge/` | ナレッジ（設定ファイルに `knowledge` があるとき。決まりと窓口は QGIS_SKYWATCH の `docs/features/knowledge.md`）: 型と窓口（`api.ts`）、本文の読み書き（`markdown.ts`。MIKAGE の `core/knowledge/markdown.py` と同じ決まりで、`MIKAGE_DIR` の `mikage/tests/knowledge_markdown.json` で確かめる）、エディターの文書との行き来と公開前の片付け（`doc.ts`）、版の違い（`diff.ts`）、分類の木・検索・諸元の行・見直しの時期（`model.ts`、ここまで DOM なし）、読む側の状態とアドレス（`state.ts`）、書く側の状態（下書き・写真・公開。`writing.ts`）、写真（`pictures.ts`）、機密区分（`levels.ts`。画面の帯が読む値だけ `level-now.ts`）、外枠（`KnowledgeView.tsx`）と左の欄・一覧・記事・版（`Side.tsx`・`List.tsx`・`Reader.tsx`・`Versions.tsx`）、書く画面（`write/`。TipTap はここだけ）、ダッシュボードから開く窓（`GuideWindow.tsx`。ボタンは `src/dash/inputs/ObsNewGuide.tsx`） |
-| `src/manage/` | データ管理（担当「管理者」だけ。決まりと窓口は QGIS_SKYWATCH の `docs/features/data-management.md`）: 型と窓口（`api.ts`）、分類の木・残す分類・言い方（`model.ts`、DOM なし）、似た名前の組（`similar.ts`、DOM なし）、手で直すもの（`uses.ts`、DOM なし）、状態（`state.ts`）、画面の枠と左の並び（`ManageView.tsx`。することを足すときは `GROUPS` に 1 行）、分類の統合（`MergePage.tsx`・`MergePane.tsx`）、変更の記録（`ChangesPage.tsx`） |
+| `src/manage/` | データ管理（担当「管理者」だけ。決まりと窓口は QGIS_SKYWATCH の `docs/features/data-management.md`）: 型と窓口（`api.ts`）、分類の木・残す分類・言い方（`model.ts`、DOM なし）、似た名前の組（`similar.ts`、DOM なし）、手で直すもの（`uses.ts`、DOM なし）、共有の状態（`state.ts`: 開いた画面・実行と進み具合・アドレス）、1 種類の統合の指定（`merge.ts`）と、分類・活動・個体のちがい（`merges.ts`）、画面の枠と左の並び（`ManageView.tsx`。することを足すときは `GROUPS` に 1 行）、統合の画面（左の表 `MergePage.tsx`・右の欄 `MergePane.tsx`）、変更の記録（`ChangesPage.tsx`） |
 | `src/daily/` | 日次の計算の材料と Web ツール「日次の計算」（MIKAGE の `docs/daily-webtool.md`）: 読んだ答えを覚える（`recorder.ts`、MIKAGE の Recorder と同じキー）、MIKAGE の「計算」と同じ読み方（`reads.ts`・`time-query.ts`・`shapes.ts`）、材料（`material.ts`: 設定・衛星・障害情報・雲量予報・読んだもの）、ツールを呼ぶ（`service.ts`。表に書かない例外はこのファイルだけ）。部品の使い方は `src/dash/plan-daily.ts` |
 | `src/feed/` | 新着画像の画面: 型と並べ方・絞り込み（`model.ts`）、カタログの検索（`search.ts`）、MIKAGE への問い合わせ（`api.ts`）、状態と定期の検索（`state.ts`）、小さな地図（`feed-map.ts`）、画面（`FeedView.tsx`） |
 | `src/schema/mikage-schema.json` | MIKAGE から取り込んだ表の定義 |
