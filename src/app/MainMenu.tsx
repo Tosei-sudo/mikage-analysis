@@ -32,7 +32,7 @@ const GROUPS: { name: string; items: Item[] }[] = [
   ] },
   { name: "管理", items: [
     { view: "tickets", id: "viewTickets", icon: TicketIcon, note: "不具合・要望・作業", on: () => G.ticketsOn.value },
-    { view: "manage", id: "viewManage", icon: DatabaseIcon, note: "分類の統合・変更の記録", on: () => G.manageOn.value },
+    { view: "manage", id: "viewManage", icon: DatabaseIcon, note: "分類の統合・データの点検", on: () => G.manageOn.value },
     { view: "etl", id: "viewEtl", icon: WorkflowIcon, note: "データの変換を組み立て、Web ツールに", on: () => G.etlOn.value },
     { view: "logs", id: "viewLogs", icon: ScrollTextIcon, note: "保存の失敗の原因・稼働状況", on: () => G.logsOn.value },
   ] },

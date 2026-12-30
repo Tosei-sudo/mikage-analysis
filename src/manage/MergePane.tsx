@@ -216,7 +216,7 @@ function Half({ c }: { c: Change }) {
   const mine = c.by.toUpperCase() === st.home.value!.user.toUpperCase();
   return (
     <>
-      <h2 className={TITLE}>{c.running ? (undoing ? "元に戻している" : "統合を実行中") : "途中で止まった変更あり"}</h2>
+      <h2 className={TITLE}>{c.running ? (undoing ? "元に戻している" : `${st.isMerge(c) ? "統合" : m.kindWord(c)}を実行中`) : "途中で止まった変更あり"}</h2>
       <p className="text-sm"><Turned c={c} />{mine ? "" : <span className="ml-2 text-muted-foreground">（{st.nameOf(c.by)}）</span>}</p>
       <Meter c={c} />
       {c.running ? <Note>{mine ? "ページを閉じても続く。QGIS を閉じると途中で止まり、あとで「続きから」" : "終わるまで、次の統合は不可"}</Note> : (

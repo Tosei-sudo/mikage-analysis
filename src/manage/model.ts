@@ -149,7 +149,7 @@ export const isHalf = (c: Pick<Change, "state">): boolean => c.state === "RUNNIN
 const upOf = (name: string): string => keyOf(pathOf(name).slice(0, -1));
 /** したこと。 */
 export function kindWord(c: Pick<Change, "kind" | "before" | "after">): string {
-  const known = ({ CLASS_MERGE: "分類の統合", ACTIVITY_MERGE: "活動の統合", MEMBER_MERGE: "個体の統合" } as Record<string, string>)[c.kind];
+  const known = ({ CLASS_MERGE: "分類の統合", ACTIVITY_MERGE: "活動の統合", MEMBER_MERGE: "個体の統合", DATA_FIX: "点検の直し", DATA_NUMBER: "識別符号の付与" } as Record<string, string>)[c.kind];
   if (known) return known;
   if (c.kind !== "CLASS_RENAME") return "データの変更";
   const was = c.before[0] ?? "";
@@ -161,7 +161,7 @@ const tailOf = (name: string): string => /（.*）$/.exec(name)?.[0] ?? "";
 export function wordsOfChange(c: Pick<Change, "kind" | "before" | "after">): { before: string; after: string } {
   const isClass = c.kind.startsWith("CLASS_");
   const near = isClass ? c.before.every((x) => upOf(x) === upOf(c.after)) : c.before.every((x) => tailOf(x) === tailOf(c.after));
-  const say = !near ? shown : isClass ? leafOf : (x: string) => x.slice(0, x.length - tailOf(x).length);
+  const say = !near ? shown : isClass ? leafOf : (x: string) => shown(x.slice(0, x.length - tailOf(x).length));
   return { before: c.before.map(say).join("・"), after: say(c.after) };
 }
 /** 変更の記録の名前（「第二丸（船舶 > 貨物船）」「入港（船舶）」）から、名前だけ。分類はそのまま。 */

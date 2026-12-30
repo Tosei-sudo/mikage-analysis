@@ -138,14 +138,16 @@ function UseRow({ u }: { u: Use }) {
 /** 書き換えた件数・書き換えられなかったもの・残した分類・元に戻さなかったもの・手で直すもの。 */
 export function Outcome({ d }: { d: Detail }) {
   const uses = st.usesAfter(d);
+  const skipped = st.isFix(d) && d.state === "DONE";
   return (
     <>
       {d.failed.length ? <Notice tone="warn">書き換えられなかった表:{d.failed.map((f) => `\n${f.label}: ${f.why}`)}</Notice> : null}
       {d.stay.length ? <Notice tone="warn">残した分類: {d.stay.map(m.shown).join("、")}（統合の途中で、下に分類か個体が足されたため）</Notice> : null}
       {st.isMerge(d) ? <Part title="書き換えたもの"><Facts counts={d.counts} more={d} label="書き換えたもの" /></Part> : null}
+      {d.fix ? <Fixed fix={d.fix} /> : null}
       {d.leftCount ? (
-        <Part title={`元に戻さなかったもの ${m.count(d.leftCount)} 件`}>
-          <Note>統合のあとに人が直したため、そのまま</Note>
+        <Part title={`${skipped ? "直さなかったもの" : "元に戻さなかったもの"} ${m.count(d.leftCount)} 件`}>
+          <Note>{skipped ? "点検の" : st.isFix(d) ? "直した" : "統合の"}あとに人が変えたため、そのまま</Note>
           <ul className="max-h-60 overflow-y-auto rounded-md border text-sm">
             {d.left.map((x) => <li key={`${x.table} ${x.id}`} className="flex gap-3 border-b px-3 py-1.5 last:border-b-0"><span className="shrink-0 text-muted-foreground">{x.table}</span><span className="min-w-0 break-words">{x.what || x.id}</span></li>)}
             {d.leftCount > d.left.length ? <li className="px-3 py-1.5 text-muted-foreground">ほか {m.count(d.leftCount - d.left.length)} 件</li> : null}
@@ -154,6 +156,18 @@ export function Outcome({ d }: { d: Detail }) {
       ) : null}
       {st.isMerge(d) && d.state === "DONE" ? <ByHand uses={uses} names={m.goneNames(d, st.tree.value.roots.map((r) => r.name))} /> : null}
     </>
+  );
+}
+
+/** 点検で直した行（元に戻したものは、戻した行）。 */
+function Fixed({ fix }: { fix: NonNullable<Detail["fix"]> }) {
+  return (
+    <Part title={`対象の行 ${m.count(fix.count)}`}>
+      <ul className="max-h-60 overflow-y-auto rounded-md border text-sm">
+        {fix.lines.map((x, n) => <li key={`${n} ${x}`} className="border-b px-3 py-1.5 break-words last:border-b-0">{m.shown(x)}</li>)}
+        {fix.count > fix.lines.length ? <li className="px-3 py-1.5 text-muted-foreground">ほか {m.count(fix.count - fix.lines.length)} 行</li> : null}
+      </ul>
+    </Part>
   );
 }
 

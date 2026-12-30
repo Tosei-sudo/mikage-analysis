@@ -7,7 +7,7 @@ import { inputAsk } from "../dash/input-api";
 export interface ClassRow { id: string; path: string[]; aliases: string[]; members: number; rows: number; below: number; last: number | null }
 
 /** 変更の種類（知らないものは、前と後だけを出す）。 */
-export type ChangeKind = "CLASS_MERGE" | "CLASS_RENAME" | "ACTIVITY_MERGE" | "MEMBER_MERGE" | (string & {});
+export type ChangeKind = "CLASS_MERGE" | "CLASS_RENAME" | "ACTIVITY_MERGE" | "MEMBER_MERGE" | "DATA_FIX" | "DATA_NUMBER" | (string & {});
 export type ChangeState = "RUNNING" | "DONE" | "UNDOING" | "UNDONE";
 
 /** 変更の記録の 1 つ。before・after は名前（分類は「船舶 > 貨物」）。 */
@@ -55,11 +55,13 @@ export interface Preview extends Special {
   expect: string;
 }
 
-/** 変更と、その中身。failed: 書き換えられなかった表、left: 元に戻さなかったもの、stay: 残した分類。 */
+/** 変更と、その中身。failed: 書き換えられなかった表、left: 元に戻さなかったもの（点検の直しは、直さなかったものも）、stay: 残した分類。 */
 export interface Detail extends Change, Special {
   counts: Count[];
   failed: { key: string; label: string; why: string }[]; stay: string[];
   left: { table: string; id: string; what: string }[]; leftCount: number;
+  /** データの点検で直したこと。lines: 直した行（200 行まで。count は全部の数）。 */
+  fix?: { key: string; how: string; lines: string[]; count: number; to: { id: string; name: string; note: string } | null };
 }
 
 /** changes: 新しい順に 500 件まで。open: 途中の変更の ID。 */

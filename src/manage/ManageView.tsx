@@ -7,6 +7,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Notice } from "@/components/app";
 import { cn } from "@/lib/utils";
 import { ChangesPage } from "./ChangesPage";
+import { CheckPage } from "./CheckPage";
 import { ActivityPage, ClassPage, IndividualPage } from "./MergePage";
 import { UndoDialog } from "./parts";
 import * as st from "./state";
@@ -18,6 +19,7 @@ const GROUPS: { name: string; items: { page: st.Page; label: string; Body: Compo
     { page: "activities", label: "活動の統合", Body: ActivityPage },
     { page: "individuals", label: "個体の統合", Body: IndividualPage },
   ] },
+  { name: "点検", items: [{ page: "check", label: "データの点検", Body: CheckPage }] },
   { name: "記録", items: [{ page: "changes", label: "変更の記録", Body: ChangesPage, count: () => (st.half.value && !st.half.value.running ? 1 : 0), countTitle: "途中の変更" }] },
 ];
 

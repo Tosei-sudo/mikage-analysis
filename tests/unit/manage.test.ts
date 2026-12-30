@@ -63,7 +63,8 @@ describe("変更の言い方", () => {
     expect(said("CLASS_RENAME", ["車両 > クレーン車"], "車両 > 建設車両 > クレーン車")).toBe("分類の移動");
     expect(said("CLASS_RENAME", ["車両 > クレーン"], "建物 > クレーン車")).toBe("分類の移動と名前の変更");
     expect(said("ACTIVITY_MERGE", ["入航"], "入港")).toBe("活動の統合");
-    expect(said("DATA_FIX", [], "")).toBe("データの変更");
+    expect(said("DATA_FIX", ["通報の条件: 登録のないジオフェンス"], "空にする")).toBe("点検の直し");
+    expect(said("LATER_KIND", [], "")).toBe("データの変更");
   });
   it("同じ所の分類どうしは名前だけ、ほかは道筋ごと", () => {
     expect(m.wordsOfChange({ kind: "CLASS_MERGE", before: ["船舶 > 貨物", "船舶 > 一般貨物船"], after: "船舶 > 貨物船" })).toEqual({ before: "貨物・一般貨物船", after: "貨物船" });

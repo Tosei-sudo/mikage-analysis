@@ -22,7 +22,7 @@ const wait = (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, m
 
 // ---- 画面 --------------------------------------------------------------------------------------------------
 
-export type Page = "merge" | "activities" | "individuals" | "changes";
+export type Page = "merge" | "activities" | "individuals" | "check" | "changes";
 export const page = signal<Page>("merge");
 
 // ---- 読んだもの ----------------------------------------------------------------------------------------------
@@ -192,6 +192,8 @@ const allNames = computed(() => [...(home.value?.classes ?? []).flatMap((c) => [
 /** なくなる名前が出てくるもの（null は、まだ読んでいない）。 */
 export const look = (gone: Gone[], after: string): Use[] | null => (books.value ? usesOf(books.value.boards, books.value.shared, finderOf(gone, after, allNames.value)) : null);
 export const isMerge = (c: Pick<Change, "kind">): boolean => c.kind.endsWith("_MERGE");
+/** 「データの点検」で直したこと。 */
+export const isFix = (c: Pick<Change, "kind">): boolean => c.kind === "DATA_FIX" || c.kind === "DATA_NUMBER";
 /** 終わった統合で、手で直すもの（今も残っているもの）。 */
 export function usesAfter(c: Change): Use[] | null {
   if (!isMerge(c) || c.state === "UNDONE") return [];
@@ -220,7 +222,7 @@ export const undoing = signal<Change | null>(null);
 // ---- アドレス ------------------------------------------------------------------------------------------------
 
 const HASH = "#data-manage";
-const HASH_OF: Record<Page, string> = { merge: HASH, activities: `${HASH}/activities`, individuals: `${HASH}/individuals`, changes: `${HASH}/changes` };
+const HASH_OF: Record<Page, string> = { merge: HASH, activities: `${HASH}/activities`, individuals: `${HASH}/individuals`, check: `${HASH}/check`, changes: `${HASH}/changes` };
 export function writeHash(): void {
   const now = HASH_OF[page.peek()];
   if (currentView.peek() === "manage" && location.hash !== now) history.replaceState(null, "", now);
