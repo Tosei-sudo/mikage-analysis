@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import { type Browser, type Page, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { COLORS, startTiles } from "./tiles";
+import { toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -45,7 +46,7 @@ beforeAll(async () => {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(url);
   await page.waitForFunction(() => (window as Any).__analysis?.S.cfg, null, { timeout: 60_000 });
-  await page.click("#viewDashboard");
+  await toView(page, "#viewDashboard");
 });
 afterAll(async () => {
   await browser?.close();

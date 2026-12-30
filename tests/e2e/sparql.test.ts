@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { toView } from "./menu";
 
 const PAGE = inject("page");
 let browser: Browser;
@@ -48,7 +49,7 @@ beforeAll(async () => {
   await page.setInputFiles("#configInput", inject("config"));
   await page.waitForFunction(() => !(document.getElementById("search") as HTMLInputElement).disabled, null, { timeout: 60_000 });
   await page.waitForFunction(() => document.getElementById("progress")!.classList.contains("hidden"), null, { timeout: 60_000 });
-  await page.click("#viewSql");
+  await toView(page, "#viewSql");
   await page.click(".sqlBar button:has-text('SPARQL')");
 });
 afterAll(async () => { await browser?.close(); });
@@ -158,7 +159,7 @@ describe("SPARQL", () => {
     expect(g.drawn).toBeGreaterThanOrEqual(2);
     expect(g.counts.every((c: number) => c === 1)).toBe(true); // 図にもうある線は数えなおさない
     expect(g.zoom).toBeGreaterThan(0.1);
-    await page.click("#viewSql");
+    await toView(page, "#viewSql");
   });
 
   it("取消: 重い問いをワーカーごと止め、次の問いはまた動く", async () => {

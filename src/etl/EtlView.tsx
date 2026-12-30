@@ -1,4 +1,4 @@
-// タブ「空間 ETL」: 左に部品の棚、中央に組み立て図（React Flow）、右に選んだ部品の設定、下に試し実行の結果。
+// 画面「空間 ETL」: 左に部品の棚、中央に組み立て図（React Flow）、右に選んだ部品の設定、下に試し実行の結果。
 // 上の欄: 組み立ての名前・新規・開く・保存・実行時の値・試し実行・Web ツールとして公開。
 // 試し実行は MIKAGE の窓口（mikage/etl/try）で、MIKAGE が設定ファイルの ArcGIS Pro の Python で動かす（各ソース 500 行・書き込みなし）。
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";

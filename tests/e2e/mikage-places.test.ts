@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { notARead } from "./reads";
+import { toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -67,7 +68,7 @@ beforeAll(async () => {
   });
   await page.goto(url);
   await page.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
-  await page.click("#viewDashboard");
+  await toView(page, "#viewDashboard");
   await page.evaluate((text) => (window as unknown as Win).__analysis.dash.create([], [{ name: "観測", lang: "sql", text, key: "OBJECTID" }]), DEMO);
   await page.waitForFunction(() => ((window as unknown as Win).__analysis.dash.dataResults.value as Record<string, { state: string }>)["観測"]?.state === "done", null, { timeout: 60_000 });
 });

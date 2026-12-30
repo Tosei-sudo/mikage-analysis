@@ -1,4 +1,4 @@
-// タブ「チケット」（tsudo 2026-12-27。設計は QGIS_SKYWATCH の docs/features/tickets.md）: 上にプロジェクトと画面の切り替え・検索・新規チケット、
+// 画面「チケット」（tsudo 2026-12-27。設計は QGIS_SKYWATCH の docs/features/tickets.md）: 上にプロジェクトと画面の切り替え・検索・新規チケット、
 // 下に選んだ画面。計画・ロードマップ・レポートと、設定の続きのタブは、それぞれのフォルダの部品。
 import { useEffect } from "react";
 import { computed, useSignalEffect } from "@preact/signals-react";

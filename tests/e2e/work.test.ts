@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { toView } from "./menu";
 
 const PAGE = inject("page");
 let browser: Browser;
@@ -17,7 +18,7 @@ const idle = () => page.waitForFunction(() => !(window as unknown as Win).__anal
 const SQL = "SELECT KIND, COUNT(*) AS N FROM TBL_NAMED_AREA GROUP BY KIND ORDER BY KIND";
 
 async function run(sql: string) {
-  await page.click("#viewSql");
+  await toView(page, "#viewSql");
   await page.fill(".editor textarea", sql);
   queries.length = 0;
   await page.click(".sqlBar button.primary");

@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { toView } from "./menu";
 
 let browser: Browser;
 let page: Page;
@@ -61,7 +62,7 @@ beforeAll(async () => {
   await page.goto(inject("page"));
   await page.setInputFiles("#configInput", inject("config"));
   await page.waitForFunction(() => !(document.getElementById("search") as HTMLInputElement).disabled, null, { timeout: 60_000 });
-  await page.click("#viewSql");
+  await toView(page, "#viewSql");
   await mode("組み立て");
   await page.waitForSelector(".flowCanvas .react-flow__pane");
 });

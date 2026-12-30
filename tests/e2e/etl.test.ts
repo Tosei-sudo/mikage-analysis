@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { GROUPS, startPortal, type PortalMock } from "./etl-portal";
+import { inMenu } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -121,8 +122,8 @@ afterAll(async () => {
 });
 
 describe("空間 ETL", () => {
-  it("MIKAGE から開くとタブが出て、ArcGIS Pro と公開先が分かる", async () => {
-    await page.getByRole("tab", { name: "空間 ETL" }).waitFor();
+  it("MIKAGE から開くとメニューに出て、ArcGIS Pro と公開先が分かる", async () => {
+    await expect.poll(() => inMenu(page, () => page.isVisible("#viewEtl"))).toBe(true);
     await expect.poll(() => bar().innerText()).toContain("ArcGIS Pro: 使用可");
     await expect.poll(() => bar().innerText()).toContain(`127.0.0.1:${PORTAL_PORT}/portal`);
     await expect.poll(() => bar().getByRole("button", { name: /Web ツールとして公開/ }).isDisabled()).toBe(true);

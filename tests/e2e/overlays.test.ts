@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { notARead } from "./reads";
+import { toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -58,7 +59,7 @@ beforeAll(async () => {
   });
   await page.goto(url);
   await page.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
-  await page.click("#viewDashboard");
+  await toView(page, "#viewDashboard");
   await page.evaluate(() => (window as unknown as Win).__analysis.dash.create([], []));
 });
 afterAll(async () => {
@@ -166,7 +167,7 @@ describe("MIKAGE の重ねるレイヤー", () => {
     expect(saved).toBeTruthy();
     await page.reload();
     await page.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
-    await page.click("#viewDashboard");
+    await toView(page, "#viewDashboard");
     await page.evaluate((id) => (window as unknown as Win).__analysis.dash.open(id), saved);
     await settled();
     const r = await results();
@@ -181,7 +182,7 @@ describe("MIKAGE の重ねるレイヤー", () => {
       await page.reload();
       await page.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
       await before();
-      await page.click("#viewDashboard");
+      await toView(page, "#viewDashboard");
       await page.evaluate((id) => (window as unknown as Win).__analysis.dash.open(id), saved);
     };
     const problems = () => page.evaluate(() => (window as unknown as Win).__analysis.dash.problems.peek() as string[]);

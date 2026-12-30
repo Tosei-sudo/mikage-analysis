@@ -11,6 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { notARead } from "./reads";
+import { inMenu, viewName } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -139,8 +140,8 @@ afterAll(async () => {
 
 describe("新着画像", () => {
   it("#feed で新着画像の画面が開くが、検索は「この条件で表示」を押してから", async () => {
-    expect(await page.isVisible("#viewFeed")).toBe(true);
-    expect(await page.getAttribute("#viewFeed", "aria-selected")).toBe("true");
+    expect(await inMenu(page, () => page.isVisible("#viewFeed"))).toBe(true);
+    expect(await viewName(page)).toBe("新着画像");
     expect(await page.isVisible("#graphView")).toBe(false);
     await page.waitForTimeout(800);
     expect(searches).toEqual([]);

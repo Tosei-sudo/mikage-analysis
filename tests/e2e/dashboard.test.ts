@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { ALL_TEMPLATES } from "../../src/dash/templates-book";
 import { chartReady, clickMark, markPoint } from "./chart";
 import { notARead } from "./reads";
+import { toView, viewName } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -58,7 +59,7 @@ async function settled(p: Page): Promise<void> {
 const results = (p: Page) => p.evaluate(() => (window as unknown as Win).__analysis.dash.results.value as Record<string, { state: string; error?: string; scriptError?: string; answer?: { columns: string[]; rows: unknown[][] } }>);
 
 async function runSql(text: string): Promise<void> {
-  await page.click("#viewSql");
+  await toView(page, "#viewSql");
   await page.fill(".editor textarea", text);
   await page.click("button.primary:has-text('実行')");
   await page.waitForSelector(".results .resBar", { timeout: 60_000 });
@@ -101,7 +102,7 @@ describe("ダッシュボード", () => {
     await page.selectOption("select[aria-label=見せ方]", "chart");
     expect(await page.inputValue("select[aria-label=追加先]")).toBe("");
     await page.click("#dashAddOk");
-    expect(await page.getAttribute("#viewDashboard", "aria-selected")).toBe("true");
+    expect(await viewName(page)).toBe("ダッシュボード");
     await chartReady(page, "section[data-kind=chart]");
     expect(await page.textContent("#dashTitle")).toContain("新しいダッシュボード");
     // 設定で題を変えて保存
@@ -270,14 +271,14 @@ function style(r) {
     await page.click("#dashEdit");
     await page.click("[data-kind=chart] button[aria-label^=パネル]");
     await page.click("[role=menuitem]:has-text('SQL で開いて編集')");
-    expect(await page.getAttribute("#viewSql", "aria-selected")).toBe("true");
+    expect(await viewName(page)).toBe("SQL・地図");
     expect(await page.textContent(".dashEditing")).toContain("パネル「種類ごとの件数」を編集中");
     const text = "SELECT KIND, COUNT(*) AS n FROM TBL_OBSERVATION GROUP BY KIND ORDER BY KIND DESC";
     await page.fill(".editor textarea", text);
     await page.click("button.primary:has-text('実行')");
     await page.waitForSelector(".results .resBar");
     await page.click("#btnTakeToPanel");
-    expect(await page.getAttribute("#viewDashboard", "aria-selected")).toBe("true");
+    expect(await viewName(page)).toBe("ダッシュボード");
     expect(await page.isVisible(".dashEditing")).toBe(false);
     const panel = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.layout.value as { panels: { kind: string; text: string }[] }).panels.find((p) => p.kind === "chart")!.text);
     expect(panel).toBe(text);
@@ -474,7 +475,7 @@ function style(r) {
   it("ArcGIS の要素: 条件（上の欄・左の欄）・ゲージ・リスト・詳細・文字の差し込み・数値の色の決まり・地図の凡例", async () => {
     type R = Record<string, { state: string; error?: string; answer?: { rows: unknown[][] }; base?: unknown }>;
     const rows = (id: string) => page.evaluate((id) => ((window as unknown as Win).__analysis.dash.results.value as R)[id]?.answer?.rows.length ?? -1, id);
-    await page.click("#viewDashboard");
+    await toView(page, "#viewDashboard");
     if (await page.locator("button[aria-label=一覧に戻る]").count()) await page.click("button[aria-label=一覧に戻る]");
     await page.click("#dashNew");
     // データ（観測記録）
@@ -554,7 +555,7 @@ function style(r) {
   it("操作と見た目: 位置でつなぐ・タブで重ねる・大きく表示・データを見る・行がないとき・説明・明るさ・開いたときの案内", async () => {
     type R = Record<string, { state: string; answer?: { rows: unknown[][] } }>;
     const val = (id: string) => page.evaluate((id) => ((window as unknown as Win).__analysis.dash.results.value as R)[id]?.answer?.rows[0]?.[0], id);
-    await page.click("#viewDashboard");
+    await toView(page, "#viewDashboard");
     if (await page.locator("button[aria-label=一覧に戻る]").count()) await page.click("button[aria-label=一覧に戻る]");
     await page.click("#dashNew");
     await page.evaluate(() => {
@@ -641,7 +642,7 @@ function style(r) {
       await page.locator(".dashPeriod button", { hasText: label }).first().click();
       await settled(page);
     };
-    await page.click("#viewDashboard");
+    await toView(page, "#viewDashboard");
     if (await page.locator("button[aria-label=一覧に戻る]").count()) await page.click("button[aria-label=一覧に戻る]");
     // テンプレート「観測の件数」: データ・パネル・期間（はじめは 30 日）を一式で
     await page.click("#dashTemplates");
@@ -749,7 +750,7 @@ function style(r) {
     expect(JSON.parse(await page.evaluate(() => localStorage.getItem("mikage.analysis.dashboards") ?? "{}"))).toEqual({ fav: [did], recent: expect.any(Array), home: did });
     await page.goto(url);
     await ready(page);
-    await page.click("#viewDashboard");
+    await toView(page, "#viewDashboard");
     await page.waitForFunction((id) => location.hash === `#dashboard/${id}`, did, { timeout: 30_000 });
     await settled(page);
     // 片付け（ほかのテストのために）
@@ -762,7 +763,7 @@ function style(r) {
   it("日付: 計算する列（日時の差）・幅ごと・月（1〜12 月）・日付の軸の棒（抜けた日も 0）。月を押すとほかを絞り込む", async () => {
     type R = Record<string, { state: string; answer?: { columns: string[]; rows: unknown[][] }; base?: unknown }>;
     const res = () => page.evaluate(() => (window as unknown as Win).__analysis.dash.results.value as R);
-    await page.click("#viewDashboard");
+    await toView(page, "#viewDashboard");
     if (await page.locator("button[aria-label=一覧に戻る]").count()) await page.click("button[aria-label=一覧に戻る]");
     await page.click("#dashNew");
     await page.click("#dashData");
@@ -839,7 +840,7 @@ function style(r) {
   it("テンプレート「個体の最後の確認」: 個体ごとに最後に確認した記録。一覧で押すと、その個体の詳細とその時の画像", async () => {
     type R = Record<string, { state: string; error?: string; answer?: { columns: string[]; rows: unknown[][] } }>;
     const res = () => page.evaluate(() => (window as unknown as Win).__analysis.dash.results.value as R);
-    await page.click("#viewDashboard");
+    await toView(page, "#viewDashboard");
     // 前のテストの保存していないダッシュボードは捨てて一覧へ
     await page.evaluate(() => (window as unknown as Win).__analysis.dash.close(true));
     await page.click("#dashTemplates");
@@ -878,7 +879,7 @@ function style(r) {
       const a = ((window as unknown as Win).__analysis.dash.results.value as R).ln?.answer;
       return a ? [...new Set(a.rows.map((r) => String(r[a.columns.indexOf("KIND")])))].sort() : null;
     });
-    await page.click("#viewDashboard");
+    await toView(page, "#viewDashboard");
     await page.evaluate(() => (window as unknown as Win).__analysis.dash.close(true));
     await page.click("#dashNew");
     // 模擬サーバーの分類体系・観測記録は CLASS_ID が空（分類 ID を入れる前の記録）

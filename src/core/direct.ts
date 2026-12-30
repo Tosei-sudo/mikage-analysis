@@ -13,7 +13,7 @@
 //   どおり MIKAGE を通す（mikage/esri）。
 // - 直接つながらないサーバー（CORS の許可なし・ネットワーク）: 10 分は MIKAGE を通し、そのあと直接を試し直す。
 //
-// どの道で読んだかは、上の右（signState）と「このツールについて」に出す。
+// どの道で読んだかは、☰ メニューの下（signState）と「このツールについて」に出す。
 
 import { signal } from "@preact/signals-react";
 import { mikage, viaMikage } from "./mikage";
@@ -73,7 +73,7 @@ const noReferer = new Set<string>();
 /** レイヤーごとに最後に読んだ道（表示用。blocked: つながらなかったサーバーなので MIKAGE 経由）。 */
 const ways = new Map<string, { server: string; direct: boolean; why: string; blocked: boolean }>();
 
-/** 道の表示: 上の右の 1 行と、サーバーごとの行（変わるたびに更新）。 */
+/** 道の表示: ☰ メニューの下の 1 行と、サーバーごとの行（変わるたびに更新）。 */
 export const wayText = signal("");
 export const wayLines = signal<string[]>([]);
 

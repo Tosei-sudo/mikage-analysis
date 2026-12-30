@@ -4,6 +4,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { type ViewId, toView, viewName } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -36,7 +37,6 @@ function start(): Promise<string> {
   });
 }
 
-const tab = (page: Page) => page.locator("#views [data-state=active]").innerText();
 const hash = (page: Page) => page.evaluate(() => decodeURIComponent(location.hash));
 const go = (page: Page, to: string) => page.evaluate((h) => { location.hash = h; }, to);
 const ready = (page: Page) => page.waitForFunction(() => (window as unknown as Win).__analysis?.S.cfg, null, { timeout: 60_000 });
@@ -83,7 +83,7 @@ describe("アドレスの画面で開く", () => {
     await Promise.all(PLACES.map(async ([at, name]) => {
       // 表の行の答えを、ずっと返さない
       const page = await open(at, (c) => c.route(/\/FeatureServer\/\d+\/query/, () => {}));
-      await expect.poll(() => tab(page), { message: at, timeout: 40_000 }).toContain(name);
+      await expect.poll(() => viewName(page), { message: at, timeout: 40_000 }).toContain(name);
       if (at.includes(ID)) await expect.poll(async () => (await board(page)).id, { timeout: 40_000 }).toBe(id);
       await page.context().close();
     }));
@@ -101,7 +101,7 @@ describe("アドレスの画面で開く", () => {
       await page.getByText("設定ファイルなし").first().waitFor({ state: "attached", timeout: 40_000 });
       expect(await hash(page)).toBe(at.replaceAll(ID, id).replace(/^dashboard/, "#dashboard"));
       yes = true;
-      await expect.poll(() => tab(page), { message: at, timeout: 40_000 }).toContain(name);
+      await expect.poll(() => viewName(page), { message: at, timeout: 40_000 }).toContain(name);
       if (at.includes(ID)) await expect.poll(async () => (await board(page)).id, { timeout: 40_000 }).toBe(id);
       await page.context().close();
     }));
@@ -112,7 +112,7 @@ describe("アドレスの画面で開く", () => {
     await ready(page);
     for (const [at, name] of PLACES.filter(([x]) => x.startsWith("#") && !x.includes(ID))) {
       await go(page, at);
-      await expect.poll(() => tab(page), { message: at }).toContain(name);
+      await expect.poll(() => viewName(page), { message: at }).toContain(name);
     }
     await go(page, `#dashboard/${id}`);
     await expect.poll(() => board(page)).toEqual({ id, kind: "" });
@@ -123,24 +123,47 @@ describe("アドレスの画面で開く", () => {
     await page.context().close();
   });
 
-  it("タブで移ってもアドレスはその画面のもので、再読み込みで同じ画面に", async () => {
+  it("メニューで移ってもアドレスはその画面のもので、再読み込みで同じ画面に", async () => {
     const page = await open("#feed");
     await ready(page);
-    for (const [key, at, name] of [["#viewDashboard", "#dashboard", "ダッシュボード"], ["#viewSql", "#sql", "SQL・地図"], ["#viewTickets", "#tickets", "チケット"]]) {
-      await page.click(key);
+    for (const [key, at, name] of [["#viewDashboard", "#dashboard", "ダッシュボード"], ["#viewSql", "#sql", "SQL・地図"], ["#viewTickets", "#tickets", "チケット"]] as [ViewId, string, string][]) {
+      await toView(page, key);
       await expect.poll(() => hash(page)).toBe(at);
       await page.reload();
-      await expect.poll(() => tab(page), { message: at }).toContain(name);
+      await expect.poll(() => viewName(page), { message: at }).toContain(name);
     }
-    await page.click("#viewGraph");
+    await toView(page, "#viewGraph");
     expect(await hash(page)).toBe("");
+    await page.context().close();
+  });
+
+  it("☰ メニューは使える画面だけを、判読・分析・管理に分けて。読んでいる間に開いても閉じない", async () => {
+    let answer = () => {};
+    const wait = new Promise<void>((ok) => { answer = ok; });
+    const page = await open("", (c) => c.route(/\/FeatureServer\/\d+\/query/, async (r) => { await wait; await r.continue(); }));
+    await ready(page);
+    await page.click("#mainMenu");
+    const groups = () => page.locator("#views [role=group]").evaluateAll((list) => list.map((g) => [g.getAttribute("aria-label"), ...[...g.querySelectorAll("[role=menuitem] b")].map((b) => b.textContent)]));
+    // 設定ファイルに spatialEtl はないので、空間 ETL は出ない
+    await expect.poll(groups).toEqual([["判読", "新着画像", "ナレッジ"], ["分析", "ダッシュボード", "SQL・地図", "ネットワーク図"], ["管理", "チケット", "ログ分析"]]);
+    // 読み終えると検索の欄に移る
+    answer();
+    await page.locator("#status", { hasText: /基礎情報 \d+ 件を取得/ }).waitFor({ timeout: 60_000 });
+    expect(await page.isVisible("#views")).toBe(true);
+    // キーでも選べる
+    await page.locator("#viewDashboard").focus();
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe("viewSql");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => viewName(page)).toBe("SQL・地図");
+    expect(await page.locator("#views").count()).toBe(0);
     await page.context().close();
   });
 
   it("使えない画面のアドレスは、理由を出す", async () => {
     const page = await open("#etl");
     await page.locator("#status", { hasText: "アドレスの画面「空間 ETL」は使用不可: MIKAGE の設定ファイルに spatialEtl なし" }).waitFor({ timeout: 40_000 });
-    expect(await tab(page)).toContain("ネットワーク図");
+    expect(await viewName(page)).toContain("ネットワーク図");
     await page.context().close();
   });
 

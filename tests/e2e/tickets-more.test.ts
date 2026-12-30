@@ -1,4 +1,4 @@
-// タブ「チケット」の詳細の続き（承認・サブチケット・つながり・作業時間・依頼文）・まとめて編集・保存した検索・設定の続きのタブ: 窓口の見本（./tickets-fake-more.ts）につないだページで。
+// 画面「チケット」の詳細の続き（承認・サブチケット・つながり・作業時間・依頼文）・まとめて編集・保存した検索・設定の続きのタブ: 窓口の見本（./tickets-fake-more.ts）につないだページで。
 import type { Server } from "node:http";
 import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

@@ -2,6 +2,7 @@
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { chartReady, clickMark } from "./chart";
+import { toView } from "./menu";
 
 const PAGE = inject("page");
 let browser: Browser;
@@ -47,7 +48,7 @@ afterAll(async () => { await browser?.close(); });
 
 describe("SQL", () => {
   it("設定ファイルの表とこのページの表が並ぶ", async () => {
-    await page.click("#viewSql");
+    await toView(page, "#viewSql");
     await page.waitForSelector(".sqlNav");
     const names = await page.$$eval(".sqlNav .tbl", (t) => t.map((x) => x.textContent ?? ""));
     expect(names.some((n) => n.includes("TBL_OBSERVATION"))).toBe(true);
@@ -166,7 +167,7 @@ describe("SQL", () => {
     expect(g.sel).toBe(r.rows![0][0]);
     expect(g.drawn).toBe(true); // 図に描かれている（S.shown に足すだけでなく図を作り直す）
     expect(g.zoom).toBeGreaterThan(0.1); // 隠れていた図の大きさ 0 で寄せない
-    await page.click("#viewSql");
+    await toView(page, "#viewSql");
   });
 
   it("グラフ: 結果に合う形で描き、押した棒の行を選ぶ", async () => {

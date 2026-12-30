@@ -4,6 +4,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
+import { toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -74,7 +75,7 @@ const inArea = async (ids: string[]) => {
 
 describe("SQL の IN_AOI", () => {
   it("簡易集計: 関心地域を選ぶと IN_AOI の条件になり、ArcGIS へはそのまわりだけを聞く", async () => {
-    await page.click("#viewSql");
+    await toView(page, "#viewSql");
     await page.getByRole("radio", { name: "簡易集計" }).click();
     await page.locator(".builder select").first().selectOption("TBL_OBSERVATION");
     await page.click(".aoiRow .aoiPick");
@@ -188,7 +189,7 @@ async function settled(): Promise<void> {
 describe("ダッシュボードの条件「地域」の「位置」", () => {
   let all = 0;
   it("位置のあるデータはすべて選んだ AOI の記録だけ、位置のないデータはつなぐ列の先で、つながらないデータはそのまま", async () => {
-    await page.click("#viewDashboard");
+    await toView(page, "#viewDashboard");
     await show(selector());
     all = Number(await n("rec"));
     expect(await counts()).toEqual([40, 20, 2, all]);

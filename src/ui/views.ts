@@ -9,7 +9,7 @@ export const VIEW_LABEL: Record<View, string> = {
 };
 /** いま出している画面（App が読む）。 */
 export const currentView = signal<View>("graph");
-/** 画面の切り替えの名前の横に出す数（チケットの未読の通知、ナレッジの承認待ち・差し戻し）。画面の部品が入れる。 */
+/** ☰ メニューの画面の名前の横に出す数（チケットの未読の通知、ナレッジの承認待ち・差し戻し）。ボタンには合計。画面の部品が入れる。 */
 export const tabCount = signal<Partial<Record<View, number>>>({});
 export const views = {
   /** 画面を切り替える。 */

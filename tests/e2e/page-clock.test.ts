@@ -6,6 +6,7 @@ import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { HOUR, type Noaa, mockNoaa } from "./noaa";
 import { notARead } from "./reads";
+import { toView } from "./menu";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
 const DIR = resolve(process.env.MIKAGE_DIR || join(__dirname, "..", "..", "..", "QGIS_SKYWATCH"));
@@ -102,7 +103,7 @@ beforeAll(async () => {
   await page.evaluate(() => {
     ((window as unknown as Win).__analysis.S.cfg as { raw: Record<string, unknown> }).raw.cloudForecast = { url: "https://api.open-meteo.com/v1/forecast", label: "Open-Meteo" };
   });
-  await page.click("#viewDashboard");
+  await toView(page, "#viewDashboard");
   await page.waitForSelector("#dashNew");
   await page.evaluate(() => {
     const d = (window as unknown as Win).__analysis.dash;
