@@ -63,16 +63,16 @@ export function ChartOptsFields({ kind, value, series, ordered = false, onChange
         </Row>
       ) : null}
       {box || kind === "timeline" ? (
-        <Row label="並べ方">
-          <NativeSelect size="sm" value={o.sort ?? ""} aria-label="並べ方" onChange={(e) => set({ sort: (e.target.value || undefined) as ChartOpts["sort"] })}>
-            {(box ? [["", "名前の順"], ["value", "中央値の大きい順"], ["valueAsc", "中央値の小さい順"]] : [["", "始まりの早い順"], ["name", "名前の順"], ["data", "データの順"]]).map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
+        <Row label="並び順">
+          <NativeSelect size="sm" value={o.sort ?? ""} aria-label="並び順" onChange={(e) => set({ sort: (e.target.value || undefined) as ChartOpts["sort"] })}>
+            {(box ? [["", "名前の順"], ["value", "中央値の大きい順"], ["valueAsc", "中央値の小さい順"]] : [["", "開始の早い順"], ["name", "名前の順"], ["data", "データの順"]]).map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
           </NativeSelect>
         </Row>
       ) : null}
       {bar ? (
         <Row label="向き">
           <NativeSelect size="sm" value={o.orient ?? ""} aria-label="棒の向き" onChange={(e) => set({ orient: e.target.value === "v" || e.target.value === "h" ? e.target.value : undefined })}>
-            <NativeSelectOption value="">自動（日付・月・曜日・幅は縦棒、ほかは横棒）</NativeSelectOption>
+            <NativeSelectOption value="">自動（日付・月・曜日・幅は縦棒、他は横棒）</NativeSelectOption>
             <NativeSelectOption value="h">横棒</NativeSelectOption><NativeSelectOption value="v">縦棒</NativeSelectOption>
           </NativeSelect>
         </Row>
@@ -86,8 +86,8 @@ export function ChartOptsFields({ kind, value, series, ordered = false, onChange
         </Row>
       ) : null}
       {bar || kind === "pie" ? (
-        <Row label="並べ方">
-          <NativeSelect size="sm" value={o.sort ?? ""} aria-label="並べ方" onChange={(e) => set({ sort: (e.target.value || undefined) as ChartOpts["sort"] })}>
+        <Row label="並び順">
+          <NativeSelect size="sm" value={o.sort ?? ""} aria-label="並び順" onChange={(e) => set({ sort: (e.target.value || undefined) as ChartOpts["sort"] })}>
             {SORTS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
           </NativeSelect>
         </Row>
@@ -119,7 +119,7 @@ export function ChartOptsFields({ kind, value, series, ordered = false, onChange
       ) : null}
       {box || kind === "timeline" ? null : <Row label="文字">
         <Check checked={Boolean(o.labels)} onChange={(v) => set({ labels: v || undefined })} className="text-xs">値を表示</Check>
-        {lineLike || columns || kind === "hist" ? <Check checked={Boolean(o.rotate)} onChange={(v) => set({ rotate: v || undefined })} className="text-xs">横軸の文字を斜めに</Check> : null}
+        {lineLike || columns || kind === "hist" ? <Check checked={Boolean(o.rotate)} onChange={(v) => set({ rotate: v || undefined })} className="text-xs">横軸の文字を斜めに表示</Check> : null}
       </Row>}
       {kind !== "heat" && !flat && !box ? (
         <Row label="凡例の位置">
@@ -144,13 +144,13 @@ export function ChartOptsFields({ kind, value, series, ordered = false, onChange
       ) : null}
       {bar || lineLike ? (
         <Row label="いつもと違う">
-          <NativeSelect size="sm" value={o.unusual?.by ?? ""} aria-label="いつもと違うに印" title="ふだんの幅（平均 ± 標準偏差の何倍か）の外の点に印。折れ線・面は幅を帯で表示"
+          <NativeSelect size="sm" value={o.unusual?.by ?? ""} aria-label="いつもと違うに印" title="通常の幅（平均 ± 標準偏差の何倍か）の外の点に印。折れ線・面は幅を帯で表示"
             onChange={(e) => set({ unusual: e.target.value ? { by: e.target.value as UnusualBy, k: o.unusual?.k ?? 2 } : undefined })}>
             <NativeSelectOption value="">印なし</NativeSelectOption>
             {UNUSUAL_BY.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
           </NativeSelect>
           {o.unusual ? (
-            <NativeSelect size="sm" value={String(o.unusual.k)} aria-label="ふだんの幅" onChange={(e) => set({ unusual: { ...o.unusual!, k: Number(e.target.value) } })}>
+            <NativeSelect size="sm" value={String(o.unusual.k)} aria-label="通常の幅" onChange={(e) => set({ unusual: { ...o.unusual!, k: Number(e.target.value) } })}>
               {UNUSUAL_K.map((k) => <NativeSelectOption key={k} value={String(k)}>± {k}σ</NativeSelectOption>)}
             </NativeSelect>
           ) : null}
@@ -175,9 +175,9 @@ export function ChartOptsFields({ kind, value, series, ordered = false, onChange
           <span className="text-muted-foreground">網掛け（{bar ? "項目" : "横軸"}の範囲。日付は YYYY-MM-DD）</span>
           {bands.map((b, i) => (
             <div key={i} className="band flex items-center gap-1">
-              <Input className="h-7 w-28 text-xs" aria-label="網掛けの始め" placeholder="から" value={b.from} onChange={(e) => setBand(i, { from: e.target.value })} />
+              <Input className="h-7 w-28 text-xs" aria-label="網掛けの開始" placeholder="から" value={b.from} onChange={(e) => setBand(i, { from: e.target.value })} />
               <span>〜</span>
-              <Input className="h-7 w-28 text-xs" aria-label="網掛けの終わり" placeholder="まで" value={b.to} onChange={(e) => setBand(i, { to: e.target.value })} />
+              <Input className="h-7 w-28 text-xs" aria-label="網掛けの終了" placeholder="まで" value={b.to} onChange={(e) => setBand(i, { to: e.target.value })} />
               <Input className="h-7 min-w-0 flex-1 text-xs" aria-label="網掛けの名前" placeholder="名前" value={b.label} onChange={(e) => setBand(i, { label: e.target.value })} />
               <Button variant="ghost" size="icon-xs" aria-label="この網掛けを削除" onClick={() => set({ bands: bands.filter((_b, k) => k !== i) })}><XIcon /></Button>
             </div>
@@ -222,7 +222,7 @@ export function ChartLookFields({ value, series, onChange }: { value: LookValue;
               );
             })}
           </ul>
-        ) : <Note>系列なし（結果を出すと選択可能）</Note>}
+        ) : <Note>系列なし（結果を表示すると選択可能）</Note>}
       </div>
       <Note>凡例を押すとその系列の表示・非表示、ダブルクリックでその系列のみ表示</Note>
     </div>

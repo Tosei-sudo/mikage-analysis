@@ -138,7 +138,7 @@ describe("そのほかの表（analysisTables）", () => {
     // 表の一覧の「そのほかの表」
     await toView(page, "#viewSql");
     await page.waitForSelector(".sqlNav");
-    expect(await page.locator(".sqlNav h3").allTextContents()).toContain("そのほかの表（2）");
+    expect(await page.locator(".sqlNav h3").allTextContents()).toContain("その他の表（2）");
     expect(await page.locator(".sqlNav").textContent()).toContain("MIKAGE.VW_KIND_DAY（MIKAGE_DASHBOARD）");
   });
 

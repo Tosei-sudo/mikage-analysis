@@ -109,8 +109,8 @@ function unusualSeries({ pen, m, axisOf, oddAt }: Xy, g: Group, s: number, col: 
   if (alone && u.lo.some((v) => v !== null)) {
     // 下の線に幅を積み上げて塗る
     const band = { type: "line", z: 1, silent: true, tooltip: { show: false }, showSymbol: false, symbol: "none", yAxisIndex: axis, stack: `w${s}`, lineStyle: { opacity: 0 }, itemStyle: { color: col }, connectNulls: false, animation: false };
-    out.push({ ...band, id: `wl${s}`, name: `${g.name}（ふだんの下）`, data: g.points.map((p, i) => [p.x, u.lo[i]]) });
-    out.push({ ...band, id: `wh${s}`, name: `${g.name}（ふだんの幅）`, areaStyle: { color: col, opacity: 0.13 },
+    out.push({ ...band, id: `wl${s}`, name: `${g.name}（通常の下限）`, data: g.points.map((p, i) => [p.x, u.lo[i]]) });
+    out.push({ ...band, id: `wh${s}`, name: `${g.name}（通常の幅）`, areaStyle: { color: col, opacity: 0.13 },
       data: g.points.map((p, i) => [p.x, u.lo[i] === null || u.hi[i] === null ? null : u.hi[i]! - u.lo[i]!]) });
   }
   oddAt[s] = u.flag.flatMap((f, i) => (f ? [i] : []));

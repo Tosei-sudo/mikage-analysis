@@ -12,7 +12,7 @@ function ask(sql: string, inputs: Input[]): Answer {
     for (const x of inputs) db.add(x.name, x.columns, []);
     const { columns } = db.run(sql, Object.fromEntries(parameters(sql).map((n) => [n, ""])));
     const twice = columns.find((x, i) => columns.findIndex((y) => fold(y) === fold(x)) < i);
-    if (twice) return `結果に同じ名前の列が 2 つ（${twice}）。AS で別の名前にする`;
+    if (twice) return `結果に同じ名前の列が 2 つ（${twice}）。AS で別の名前を指定`;
     // 入力と同じ名前の列は、日時・位置などの扱いも同じに
     return columns.map((name) => {
       const from = inputs.map((x) => find(x.columns, name)).find(Boolean);

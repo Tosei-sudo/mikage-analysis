@@ -7,25 +7,25 @@ export const LANG_NAME: Record<Lang, string> = { sql: "SQL", sparql: "SPARQL" };
 /** 章（右の欄の一覧の並び）。 */
 const SQL_CHAPTERS = [
   ["start", "はじめに"],
-  ["howto", "やりたいことから"],
+  ["howto", "目的から探す"],
   ["statement", "文の書き方"],
   ["condition", "条件と演算子"],
   ["function", "関数"],
   ["mikage", "MIKAGE の関数"],
   ["board", "ダッシュボードでの書き方"],
   ["oracle", "Oracle からの読み替え"],
-  ["error", "エラーの直し方"],
+  ["error", "エラーの修正方法"],
 ] as const;
 const SPARQL_CHAPTERS = [
   ["start", "はじめに"],
-  ["howto", "やりたいことから"],
+  ["howto", "目的から探す"],
   ["statement", "文の書き方"],
   ["path", "つながりのたどり方"],
   ["condition", "条件と組み合わせ"],
   ["function", "関数"],
   ["names", "MIKAGE の名前"],
   ["sqldiff", "SQL からの読み替え"],
-  ["error", "エラーの直し方"],
+  ["error", "エラーの修正方法"],
 ] as const;
 export type Chapter = (typeof SQL_CHAPTERS | typeof SPARQL_CHAPTERS)[number][0];
 export const CHAPTERS: Record<Lang, readonly (readonly [Chapter, string])[]> = { sql: SQL_CHAPTERS, sparql: SPARQL_CHAPTERS };

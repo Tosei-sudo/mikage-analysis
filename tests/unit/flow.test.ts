@@ -164,20 +164,20 @@ describe("直すところ", () => {
   it("つなぐ所・列・名前・位置の足りないもの", () => {
     expect(problemsOf(chain(OBSERVATION, ["filter"], ["group"]), tables).size).toBe(0);
     const alone = (kind: Kind, set = {}) => addNode(emptyFlow(), kind, { x: 0, y: 0 }, set).flow;
-    expect(why(alone("filter"), "filter1")).toBe("入力の線をつなぐ");
-    expect(why(alone("join"), "join1")).toBe("左の口に線をつなぐ");
-    expect(why(alone("table", { table: "TBL_NONE" }), "table1")).toBe("表 TBL_NONE が設定ファイルにない");
-    expect(why(pair("join"), "join1")).toBe("つなぐ列を選択");
-    expect(why(chain(OBSERVATION, ["union"]), "union1")).toBe("2 つ以上の線をつなぐ");
-    expect(why(filter([rule("NAME", "eq", "x")]), "filter1")).toBe("列 NAME が入力にない");
+    expect(why(alone("filter"), "filter1")).toBe("入力の線を接続");
+    expect(why(alone("join"), "join1")).toBe("左の入力に線を接続");
+    expect(why(alone("table", { table: "TBL_NONE" }), "table1")).toBe("設定ファイルに表 TBL_NONE なし");
+    expect(why(pair("join"), "join1")).toBe("結合する列を選択");
+    expect(why(chain(OBSERVATION, ["union"]), "union1")).toBe("2 本以上の線を接続");
+    expect(why(filter([rule("NAME", "eq", "x")]), "filter1")).toBe("入力に列 NAME なし");
     expect(why(chain(OBSERVATION, ["columns", { columns: [] }]), "columns1")).toBe("残す列を選択");
-    expect(why(chain(OBSERVATION, ["columns", { columns: [{ name: "KIND" }, { name: "NOTE", as: "kind" }] }]), "columns1")).toContain("列の名前 kind が重なる");
-    expect(why(chain(OBSERVATION, ["calc", { columns: [{ name: "KIND", expr: "1" }] }]), "calc1")).toContain("列の名前 KIND が重なる");
-    expect(why(chain(OBSERVATION, ["calc", { columns: [{ name: "", expr: "1" }] }]), "calc1")).toBe("計算する列の名前を入力");
-    expect(why(chain(OBSERVATION, ["columns", { columns: [{ name: "KIND" }] }], ["aoi", { items: ["x"] }]), "aoi1")).toBe("入力に位置（SHAPE）の列がない");
+    expect(why(chain(OBSERVATION, ["columns", { columns: [{ name: "KIND" }, { name: "NOTE", as: "kind" }] }]), "columns1")).toContain("列の名前 kind が重複");
+    expect(why(chain(OBSERVATION, ["calc", { columns: [{ name: "KIND", expr: "1" }] }]), "calc1")).toContain("列の名前 KIND が重複");
+    expect(why(chain(OBSERVATION, ["calc", { columns: [{ name: "", expr: "1" }] }]), "calc1")).toBe("計算列の名前を入力");
+    expect(why(chain(OBSERVATION, ["columns", { columns: [{ name: "KIND" }] }], ["aoi", { items: ["x"] }]), "aoi1")).toBe("入力に位置（SHAPE）の列なし");
     expect(why(pair("near", { relation: "near", km: "" }), "near1")).toContain("0 より大きい数");
     expect(why(chain(OBSERVATION, ["group", { figures: [{ function: "avg", column: "", name: "" }] }]), "group1")).toBe("「平均」の列を選択");
-    expect(() => flowSql(pair("join"), tables)).toThrow("結合: つなぐ列を選択");
+    expect(() => flowSql(pair("join"), tables)).toThrow("結合: 結合する列を選択");
   });
   it("結果につながらない部品の直すところは、実行を止めない", () => {
     const f = addNode(chain(OBSERVATION, ["filter"]), "table", { x: 0, y: 0 }, { table: "TBL_NONE" }).flow;
@@ -201,9 +201,9 @@ describe("図の変更", () => {
   });
   it("線: 輪・自分・ない口は引けない。1 本の口は置き替え、縦につなぐは何本でも", () => {
     const f = chain(OBSERVATION, ["filter"], ["sort"]);
-    expect(linkProblem(f, "sort1", "filter1", "in")).toBe("線が輪になる");
-    expect(linkProblem(f, "sort1", "sort1", "in")).toBe("同じ部品にはつなげない");
-    expect(linkProblem(f, "filter1", "table1", "in")).toBe("その口はない");
+    expect(linkProblem(f, "sort1", "filter1", "in")).toBe("線が循環");
+    expect(linkProblem(f, "sort1", "sort1", "in")).toBe("同じ部品への接続は不可");
+    expect(linkProblem(f, "filter1", "table1", "in")).toBe("該当する入力なし");
     expect(linkProblem(f, "table1", "sort1", "in")).toBe("");
     expect(addLink(f, "table1", "sort1", "in").links).toEqual([{ from: "table1", to: "filter1", port: "in" }, { from: "table1", to: "sort1", port: "in" }]);
     expect(pair("union").links).toHaveLength(2);
@@ -226,7 +226,7 @@ describe("結合の線の引き直し", () => {
     const f = pair("join", { keys, columns: [{ name: "NAME" }] });
     expect(tidyJoin(f, tables, "join1")).toEqual(f);
     const g = addLink(f, "table1", "join1", "right");
-    expect(problemsOf(g, tables).get("join1")).toBe("付ける列 NAME が右にない");
+    expect(problemsOf(g, tables).get("join1")).toBe("右の入力に、付ける列 NAME なし");
     expect(tidyJoin(g, tables, "join1").nodes.at(-1)).toMatchObject({ keys, columns: null });
     const h = patchNode(g, "join1", { keys: [{ left: "PORT_ID", right: "NAME" }], columns: [{ name: "NAME" }, { name: "KIND" }] });
     expect(tidyJoin(h, tables, "join1").nodes.at(-1)).toMatchObject({ keys: [], columns: [{ name: "KIND" }] });
@@ -255,7 +255,7 @@ describe("ファイル", () => {
       nodes: [{ id: "a", kind: "table", table: "TBL_PORT", pos: { x: 1, y: "2" } }, { id: "a", kind: "filter" }, { id: "b", kind: "toString" }, { id: "c", kind: "filter", rules: [{ column: "NAME", op: "変", value: 3 }], any: "yes" }, 5],
       links: [{ from: "a", to: "c", port: "in" }, { from: "c", to: "a", port: "in" }, { from: "c", to: "c", port: "in" }],
     }), problems);
-    expect(problems).toEqual(["読めない部品 3 個を除外", "つなげない線 2 本を除外"]);
+    expect(problems).toEqual(["読み込み不可の部品 3 個を除外", "接続不可の線 2 本を除外"]);
     expect(f).toEqual({ nodes: [{ id: "a", kind: "table", table: "TBL_PORT", pos: { x: 1, y: 0 } }, { id: "c", kind: "filter", any: false, sql: "", pos: { x: 0, y: 0 }, rules: [{ column: "NAME", op: "eq", value: "" }] }], links: [{ from: "a", to: "c", port: "in" }], out: null });
   });
 });
