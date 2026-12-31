@@ -54,7 +54,7 @@ export function extraEntries(value: unknown, problems: string[]): ExtraEntry[] {
     const o = isObj(v) ? v : {};
     let name = typeof o.name === "string" ? o.name.trim() : "";
     if (name && service) {
-      problems.push(`${at}.name はレイヤーの URL のときのみ使用可能（サービスの中の表はレイヤーの名前。無視）`);
+      problems.push(`${at}.name はレイヤーの URL のときのみ指定可能（サービス内の表はレイヤーの名前。無視）`);
       name = "";
     } else if (name && sqlName(name) !== name) {
       problems.push(`${at}.name「${name}」は文字・数字・_ のみで、先頭は数字以外（${sqlName(name)} として読み込み）`);
