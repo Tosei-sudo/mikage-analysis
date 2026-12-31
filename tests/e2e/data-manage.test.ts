@@ -1,4 +1,4 @@
-// 画面「データ管理」: 分類・活動・個体の統合・似た名前の組・手で直すもの・変更の記録・元に戻す。窓口は本物（QGIS_SKYWATCH の analysis_server）で、
+// 画面「データ管理」: 分類・活動・個体の統合・似た名前の組・手で直すもの・変更の記録・元に戻す・新しく増えた項目。窓口は本物（QGIS_SKYWATCH の analysis_server）で、
 // 管理者（root・全部の担当）と、判読だけの人（sato）の 2 台を立てる。このページは ArcGIS へ書かない（notARead）。
 // 模擬サーバーのデータはほかの e2e と共有なので、はじめの行を覚えておき、最後に戻す。
 import { spawn, type ChildProcess } from "node:child_process";
@@ -297,6 +297,88 @@ describe("活動の統合・個体の統合", () => {
     await page.getByRole("dialog", { name: "活動の統合を元に戻す" }).getByRole("button", { name: "元に戻す", exact: true }).click();
     await line("活動の統合").getByText("元に戻した").waitFor({ timeout: 30_000 });
     expect((await rows(RECORDS, "OBS_ID LIKE 'e2e-act-%'")).map((r) => r.ACTIVITY)).toEqual(["横付け", "横づけ", "停泊"]);
+  });
+});
+
+describe("新しく増えた項目", () => {
+  const line = (name: string) => page.locator(".newsRow", { hasText: name });
+  const item = () => page.getByRole("region", { name: "項目の内容" });
+  const heading = (name: string) => item().getByRole("heading", { level: 2, name }).waitFor();
+  const tab = (name: string | RegExp) => page.getByRole("tab", { name }).click();
+
+  it("始める前は、いつから増えたものを見るかを選ぶ。今日からなら 0 件", async () => {
+    await side("新しく増えた項目").click();
+    expect(new URL(page.url()).hash).toBe("#data-manage/news");
+    await page.getByRole("radio", { name: "今日から" }).click();
+    await shoot("news-first");
+    await page.getByRole("button", { name: "始める" }).click();
+    await page.getByText("未確認の項目なし").waitFor();
+  });
+
+  it("増えた分類・活動・個体が、登録した人・件数・似た名前つきで並ぶ。未確認の数はメニューにも", async () => {
+    await add(CLASSES, [{ PATH: "船舶 > 貨物線", CLASS_ID: "E2E-NEW", SORT_ORDER: 95 }]);
+    await add(MEMBERS, [{ MEMBER_ID: "E2E-M9", CLASS_PATH: "船舶 > 貨物船", MEMBER_NAME: "ＳＨＩＲＡＮＡＭＩ", SORT_ORDER: 95 }]);
+    await add(RECORDS, [ship("new-1", "船舶 > 貨物線", "E2E-NEW", { ACTIVITY: "入航", OBSERVER: "sato", CREATED_AT: Date.now() })]);
+    // 開き直すと、画面を開く前からメニューに数が付く
+    await page.goto(`${base}#feed`);
+    await page.reload();
+    await expect.poll(() => page.locator("#mainMenu .tabCount").innerText().catch(() => ""), { timeout: 60_000 }).toBe("3");
+    await page.goto(`${base}#data-manage/news`);
+    await line("貨物線").waitFor({ timeout: 60_000 });
+    await side("新しく増えた項目 3").waitFor();
+    await expect.poll(() => line("入航").innerText()).toMatch(/活動\s*船舶 入航手入力/);
+    await expect.poll(() => line("貨物線").innerText()).toMatch(/1 件/);
+    await expect.poll(() => line("ＳＨＩＲＡＮＡＭＩ").innerText()).toContain("似た名前 1");
+    await page.getByRole("checkbox", { name: "似た名前のないものだけ" }).click();
+    await expect.poll(() => page.locator(".newsRow").count()).toBe(1);
+    await page.getByRole("checkbox", { name: "似た名前のないものだけ" }).click();
+    await line("入航").getByRole("button").click();
+    await heading("船舶の活動 入航");
+    await expect.poll(() => facts("使われ方")).toMatchObject({ 観測記録: "1 件", 使っている人: expect.stringMatching(/ 1$/) });
+    await item().getByRole("region", { name: "最近の記録" }).getByText("貨物線").waitFor();
+    await item().getByRole("region", { name: "「船舶」のほかの活動" }).getByRole("button", { name: "停泊 に統合" }).waitFor();
+    await shoot("news");
+  });
+
+  it("「このまま」で次の項目へ。確認済みから、未確認に戻せる", async () => {
+    await page.locator("#btnKeep").click();
+    await expect.poll(() => page.locator(".newsRow").count()).toBe(2);
+    await side("新しく増えた項目 2").waitFor();
+    expect(await page.locator(".newsRow button[aria-current]").count()).toBe(1);
+    await tab("確認済み");
+    await heading("船舶の活動 入航");
+    await item().getByText("確認済み（このまま）").waitFor();
+    await item().getByRole("button", { name: "未確認に戻す" }).click();
+    await page.getByText("確認済みの項目なし").waitFor();
+    await tab("未確認");
+    await side("新しく増えた項目 3").waitFor();
+    // まとめて
+    await tab(/^活動/);
+    await page.getByRole("checkbox", { name: "すべて選ぶ" }).click();
+    await page.getByRole("button", { name: "選んだ 1 件をこのままにする" }).click();
+    await page.getByText("当てはまる項目なし").waitFor();
+    await tab(/^すべて/);
+    await expect.poll(() => page.locator("#mainMenu .tabCount").innerText()).toBe("2");
+  });
+
+  it("「統合…」で統合の欄が右に開き、終わると次の項目へ", async () => {
+    await line("貨物線").getByRole("button").click();
+    await item().getByRole("button", { name: "船舶 › 貨物船 に統合" }).click();
+    await pane().getByRole("heading", { name: "2 つの分類を「貨物船」に統合" }).waitFor();
+    await pane().getByRole("button", { name: "「貨物線」に戻る" }).click();
+    await heading("船舶 › 貨物線");
+    await item().getByRole("button", { name: "船舶 › 貨物船 に統合" }).click();
+    await expect.poll(() => facts("一緒に書き換えるもの")).toMatchObject({ 観測記録: "1 件" });
+    await shoot("news-merge");
+    await page.locator("#btnMerge:enabled").click();
+    await pane().getByRole("heading", { name: "統合が完了" }).waitFor({ timeout: 30_000 });
+    expect((await rows(RECORDS, "OBS_ID = 'e2e-new-1'"))[0].KIND).toBe("船舶 > 貨物船");
+    await side("新しく増えた項目 1").waitFor();
+    await pane().getByRole("button", { name: "次の項目へ" }).click();
+    await heading("船舶 › 貨物船 ＳＨＩＲＡＮＡＭＩ");
+    // 統合の指定は残らない
+    await side("分類の統合").click();
+    await pane().getByText("左の表で、統合する分類をすべてチェック").waitFor();
   });
 });
 
