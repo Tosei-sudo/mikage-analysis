@@ -128,7 +128,7 @@ export function movableFrom(q: QuotaRow, team: string): boolean {
 
 /** 落とすと何になるか（MIKAGE の plan_move の決まりと同じ言葉で断る）。 */
 export function dropWord(q: QuotaRow, from: string, to: string): { ok: boolean; word: string } {
-  if (sameTeam(from, to)) return { ok: false, word: "移す先は別のチーム" };
+  if (sameTeam(from, to)) return { ok: false, word: "移動先は別のチームを指定" };
   const src = poolOf(q, from);
   if (!src) return { ok: false, word: `「${from}」に配分なし` };
   if (src.remaining <= 0) return { ok: false, word: `「${teamWord(from)}」に残りなし` };
@@ -141,9 +141,9 @@ export function scenesProblem(q: QuotaRow, from: string, to: string, scenes: str
   const d = dropWord(q, from, to);
   if (!d.ok) return d.word;
   const n = Number(scenes.trim());
-  if (!/^\d+$/.test(scenes.trim()) || !Number.isInteger(n) || n < 1) return "移す枚数は 1 以上の整数";
+  if (!/^\d+$/.test(scenes.trim()) || !Number.isInteger(n) || n < 1) return "移動する枚数は 1 以上の整数";
   const src = poolOf(q, from)!;
-  if (n > src.remaining) return `移せるのは「${teamWord(from)}」の残り ${src.remaining} 枚まで`;
+  if (n > src.remaining) return `移動できるのは「${teamWord(from)}」の残り ${src.remaining} 枚まで`;
   return "";
 }
 

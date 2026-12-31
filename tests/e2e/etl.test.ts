@@ -168,7 +168,7 @@ describe("空間 ETL", () => {
     // 書く部品: 書く見込みだけ
     await page.locator('[data-node="out"]').click();
     await results.getByRole("tab", { name: /表/ }).click();
-    await page.getByText("書き出しの見込み: 4 行・中身を入れ替える（試し実行のため、書き出しなし）").waitFor();
+    await page.getByText("書き出しの見込み: 4 行・内容を入れ替え（試し実行のため、書き出しなし）").waitFor();
     // ここまで ArcGIS へは何も書いていない
     expect(portal.writes).toEqual([]);
     await expect.poll(() => bar().getByRole("button", { name: /Web ツールとして公開/ }).isEnabled()).toBe(true);

@@ -66,7 +66,7 @@ export function sharesOf(rows: Iterable<Record<string, unknown>>, f: Record<stri
   for (const { s } of sorted) {
     const key = [plain(s.sensor), plain(s.mode), s.year, teamKey(s.team)].join("\n");
     if (seen.has(key)) {
-      problems.push(`チームの配分「${s.sensor}（${s.mode || "全モード"}）${s.team}」の行が 2 つ以上（先の行を使う）`);
+      problems.push(`チームの配分「${s.sensor}（${s.mode || "全モード"}）${s.team}」の行が 2 つ以上（先の行を使用）`);
       continue;
     }
     seen.add(key);

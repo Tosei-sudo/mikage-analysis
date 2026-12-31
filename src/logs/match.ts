@@ -183,7 +183,7 @@ function echoes(failures: Line[]): Map<string, string> {
   for (const l of failures) {
     if (sent(l) || !l.session) continue;
     const f = saves.findLast((s) => s.session === l.session && l.at >= s.at - ECHO_BEFORE && l.at <= s.at + ECHO_AFTER
-      && ((s.text.length > 3 && l.text.includes(s.text.slice(0, 60))) || (l.code !== "" && l.code === s.code) || /受け付けない|保存に失敗|保存できな/.test(l.text)));
+      && ((s.text.length > 3 && l.text.includes(s.text.slice(0, 60))) || (l.code !== "" && l.code === s.code) || /受け付けない|を拒否|保存に失敗|保存できな/.test(l.text)));
     if (f) out.set(l.key, f.key);
   }
   return out;

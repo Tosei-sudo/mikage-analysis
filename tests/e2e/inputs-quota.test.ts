@@ -136,7 +136,7 @@ describe("年間撮像上限", () => {
       await dragTo(row("第2班"), row("第1班"));
       await page.locator("[role=dialog] >> text=第2班（残り 24）→ 第1班（残り 10）").waitFor();
       await page.locator("input[aria-label=移す枚数]").fill("30");
-      await page.locator("[role=dialog] >> text=移せるのは「第2班」の残り 24 枚まで").waitFor();
+      await page.locator("[role=dialog] >> text=移動できるのは「第2班」の残り 24 枚まで").waitFor();
       await page.locator("input[aria-label=移す枚数]").fill("10");
       await page.locator("[role=dialog] >> text=移した後: 第2班 残り 14・第1班 残り 20").waitFor();
       await page.locator("input[aria-label=移す理由]").fill("e2e 撮像の集中");

@@ -306,7 +306,7 @@ export async function loadSatellites(opts: { catalog?: number; force?: boolean; 
   const how: How = { fresh: opts.force ?? false, over };
   const rows = await readTable("TBL_SATELLITE", c.url, `satelliteCatalogs[${index}]`, how);
   if (!rows) {
-    problems.push(`${c.catalog.label} の表が設定ファイルの表の一覧にない`);
+    problems.push(`設定ファイルの表の一覧に ${c.catalog.label} の表なし`);
     return { ...empty, catalog: c.catalog.label };
   }
   const own: SatelliteSpec[] = [];

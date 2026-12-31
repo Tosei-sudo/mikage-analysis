@@ -144,14 +144,14 @@ export function quotasOf(rows: Iterable<Record<string, unknown>>, f: Record<stri
     if (q === null) continue;
     const month = a[f.startMonth];
     if (text(month).trim() && q.startMonth !== whole(month)) {
-      problems.push(`年間撮像上限「${quotaLabel(q)}」の年の始まりの月は 1〜12 で（1 月として数える）`);
+      problems.push(`年間撮像上限「${quotaLabel(q)}」の年の開始月は 1〜12 で指定（1 月として集計）`);
     }
     if (q.initialUsed && q.countFrom === null) {
-      problems.push(`年間撮像上限「${quotaLabel(q)}」の当初の消費枚数には数え始める日が必要（当初の消費枚数は数えない）`);
+      problems.push(`年間撮像上限「${quotaLabel(q)}」の当初の消費枚数には集計の開始日が必要（当初の消費枚数は集計対象外）`);
       q.initialUsed = 0;
     }
     const key = `${plain(q.sensor)}\n${plain(q.mode)}`;
-    if (seen.has(key)) problems.push(`年間撮像上限「${quotaLabel(q)}」の行が 2 つ以上（どちらの上限も守る）`);
+    if (seen.has(key)) problems.push(`年間撮像上限「${quotaLabel(q)}」の行が 2 つ以上（両方の上限を適用）`);
     seen.add(key);
     out.push(q);
   }
@@ -282,7 +282,7 @@ export class Usage {
     const out = this.runsOut(day, spent);
     if (out !== null && used < 1) {
       const [y, m, d] = dayParts(out);
-      t += `・このままだと ${y}/${m}/${d} ごろ上限`;
+      t += `・現在のペースでは ${y}/${m}/${d} 頃に上限へ到達`;
     }
     return t;
   }

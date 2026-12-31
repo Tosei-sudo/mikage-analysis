@@ -72,7 +72,7 @@ export function useTimeOf(value: unknown, at: string, problems: string[]): UseTi
     if (n === null || n === undefined) lim[key] = null;
     else if (isNumber(n) && n > 0) lim[key] = n;
     else {
-      problems.push(`${at}.${key} は 0 より大きい数（秒）で指定（上限なしは書かない）`);
+      problems.push(`${at}.${key} は 0 より大きい数（秒）で指定（上限なしは省略）`);
       lim[key] = null;
     }
   }
