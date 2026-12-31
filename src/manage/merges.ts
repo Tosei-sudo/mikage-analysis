@@ -3,6 +3,7 @@ import { batch, computed, effect, signal } from "@preact/signals-react";
 import { status } from "../core/esri";
 import { hooks } from "../core/hooks";
 import * as api from "./api";
+import { listed } from "./listed";
 import { type Merge, mergeOf } from "./merge";
 import * as m from "./model";
 import { groupsOf, similarOf, similarWords } from "./similar";
@@ -38,10 +39,15 @@ export function checkClasses(ids: string[]): void {
   opened.value = new Set([...open.peek(), ...nodes.flatMap((n) => m.aboves(n).map((a) => a.id))]);
   classes.checkOnly(ids);
 }
+/** アドレスの ID のうち、今あるもの（ないものは知らせる）。 */
+export function knownOf(ids: readonly string[], things: ReadonlyMap<string, unknown>, noun: string): string[] {
+  const here = ids.filter((id) => things.has(id));
+  if (here.length < ids.length) status(`アドレスの${noun}${here.length ? "のうち、今の分類体系にないものあり" : "は、今の分類体系になし"}`, "warn");
+  return here;
+}
 /** アドレスの ID を、一覧（things）で探してチェックする。 */
 function pointAt(x: Merge, ids: readonly string[], check: (ids: string[]) => void): void {
-  const here = ids.filter((id) => x.spec.things.peek().has(id));
-  if (here.length < ids.length) status(`アドレスの${x.spec.noun}${here.length ? "のうち、今の分類体系にないものあり" : "は、今の分類体系になし"}`, "warn");
+  const here = knownOf(ids, x.spec.things.peek(), x.spec.noun);
   if (!here.length) return;
   batch(() => {
     x.tab.value = "all";
@@ -51,32 +57,11 @@ function pointAt(x: Merge, ids: readonly string[], check: (ids: string[]) => voi
 }
 st.pointed.merge = (ids) => pointAt(classes, ids, checkClasses);
 
-// ---- 一覧を読む ----------------------------------------------------------------------------------------------
-
-/** 画面を出したときに読み、変更のあとや「更新」のあとに読み直す一覧。読み直す間は、前のものを出しておく。 */
-function listed<T>(page: st.Page, read: () => Promise<T>) {
-  const value = signal<T | null>(null);
-  const error = signal("");
-  let of = 0;
-  const load = async (now: number): Promise<void> => {
-    of = now;
-    try {
-      const v = await read();
-      if (of === now) batch(() => { value.value = v; error.value = ""; });
-    } catch (e) {
-      if (of === now) error.value = st.said(e);
-    }
-  };
-  effect(() => {
-    const now = st.readings.value;
-    if (st.page.value === page && now && now !== of) void load(now);
-  });
-  return { value, error, again: () => void load(st.readings.peek()) };
-}
-
 // ---- 活動 --------------------------------------------------------------------------------------------------
 
-export const wordList = listed("activities", api.activities);
+/** 「記録の付け直し」の条件で、活動の言葉を選ぶ。 */
+export const wordsWanted = signal(false);
+export const wordList = listed(() => st.page.value === "activities" || (st.page.value === "relabel" && wordsWanted.value), api.activities);
 /** 範囲の大分類（"" はすべて）。 */
 export const range = signal("");
 /** 選べる範囲（活動のある大分類）。 */
@@ -98,7 +83,7 @@ export function setRange(root: string): void {
 
 // ---- 個体 --------------------------------------------------------------------------------------------------
 
-export const memberList = listed("individuals", api.individuals);
+export const memberList = listed(() => st.page.value === "individuals", api.individuals);
 const members = computed(() => new Map((memberList.value.value?.individuals ?? []).map((x) => [x.id, m.memberOf(x)])));
 export const memberRows = computed(() => [...members.value.values()]);
 export const individuals = mergeOf({

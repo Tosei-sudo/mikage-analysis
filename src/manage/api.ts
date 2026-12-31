@@ -7,7 +7,7 @@ import { inputAsk } from "../dash/input-api";
 export interface ClassRow { id: string; path: string[]; aliases: string[]; members: number; rows: number; below: number; last: number | null }
 
 /** 変更の種類（知らないものは、前と後だけを出す）。 */
-export type ChangeKind = "CLASS_MERGE" | "CLASS_RENAME" | "ACTIVITY_MERGE" | "MEMBER_MERGE" | "DATA_FIX" | "DATA_NUMBER" | (string & {});
+export type ChangeKind = "CLASS_MERGE" | "CLASS_RENAME" | "ACTIVITY_MERGE" | "MEMBER_MERGE" | "CLASS_RELABEL" | "DATA_FIX" | "DATA_NUMBER" | (string & {});
 export type ChangeState = "RUNNING" | "DONE" | "UNDOING" | "UNDONE";
 
 /** 変更の記録の 1 つ。before・after は名前（分類は「船舶 > 貨物」）。 */
@@ -45,6 +45,8 @@ export interface Special {
   twice?: { images: number; list: { image: string; names: string[] }[] } | null;
   /** classes: 活動が変わる分類、settings: 設定ファイルにもある言葉。 */
   root?: string; classes?: string[]; settings?: string[];
+  /** 記録の付け直し。things: 付け直した対象物の数、moved: 移した個体の登録の数、made: 新しい分類を作った。 */
+  relabel?: { things: number; moved: number; made: boolean };
 }
 export interface Preview extends Special {
   sources: string[]; target: string; before: string[]; after: string;
@@ -55,7 +57,7 @@ export interface Preview extends Special {
   expect: string;
 }
 
-/** 変更と、その中身。failed: 書き換えられなかった表、left: 元に戻さなかったもの（点検の直しは、直さなかったものも）、stay: 残した分類。 */
+/** 変更と、その中身。failed: 書き換えられなかった表、left: 元に戻さなかったもの（点検の直し・記録の付け直しは、直さなかったものも）、stay: 残した分類。 */
 export interface Detail extends Change, Special {
   counts: Count[];
   failed: { key: string; label: string; why: string }[]; stay: string[];
@@ -76,7 +78,7 @@ export interface Home {
 /** 統合の指定。sources・target は、分類と個体は ID、活動は言葉。root: 活動の範囲の大分類（"" はすべて）。 */
 export interface MergeAsk { kind: ChangeKind; sources: string[]; target: string; root?: string; choices?: Record<string, string>; keepNames?: boolean; together?: boolean }
 
-const call = <T>(path: string, body?: unknown): Promise<T> => inputAsk<T>(`data_manage/${path}`, body);
+export const call = <T>(path: string, body?: unknown): Promise<T> => inputAsk<T>(`data_manage/${path}`, body);
 const byId = (path: string, id: string): string => `${path}?id=${encodeURIComponent(id)}`;
 
 export const home = (): Promise<Home> => call("home");

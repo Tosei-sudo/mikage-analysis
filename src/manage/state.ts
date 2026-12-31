@@ -1,4 +1,4 @@
-// 「データ管理」の状態: 画面、分類と変更の記録、実行と進み具合、手で直すもの、アドレス。統合の指定と件数は merge.ts、種類ごとのものは merges.ts。
+// 「データ管理」の状態: 画面、分類と変更の記録、実行と進み具合、手で直すもの、アドレス。統合の指定と件数は merge.ts、種類ごとのものは merges.ts、記録の付け直しは relabel.ts。
 // 書き換えるのは MIKAGE（この PC の QGIS の中の処理）で、ページは進み具合を聞くだけ。読んだものはこのページのメモリの中だけ。
 import { batch, computed, effect, signal } from "@preact/signals-react";
 import { classesChanged } from "../core/changed";
@@ -22,7 +22,7 @@ const wait = (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, m
 
 // ---- 画面 --------------------------------------------------------------------------------------------------
 
-export type Page = "merge" | "activities" | "individuals" | "check" | "changes";
+export type Page = "merge" | "activities" | "individuals" | "relabel" | "check" | "changes";
 export const page = signal<Page>("merge");
 
 // ---- 読んだもの ----------------------------------------------------------------------------------------------
@@ -37,7 +37,7 @@ export const tree = computed(() => m.treeOf(home.value?.classes ?? []));
 const people = computed(() => new Map((home.value?.people ?? []).map((p) => [p.user.toUpperCase(), p.name])));
 /** 人の名前（分からなければユーザー名）。 */
 export const nameOf = (user: string): string => people.value.get(user.toUpperCase()) || user;
-/** 途中の変更（それまで次の統合は始められない）。 */
+/** 途中の変更（それまで次の統合・付け直しは始められない）。 */
 export const half = computed<Change | null>(() => home.value?.changes.find((c) => c.id === home.value!.open) ?? null);
 /** このページで終わりまで見た変更（右の欄に結果を出す）。 */
 export const ended = signal<Detail | null>(null);
@@ -78,10 +78,10 @@ function put(c: Change): void {
 
 // ---- 実行 --------------------------------------------------------------------------------------------------
 
-/** 件数の数え直し（種類ごと。merge.ts が入れる）。 */
+/** 件数の数え直し（種類ごと。merge.ts・relabel.ts が入れる）。 */
 export const recount = new Set<() => void>();
 export const countAll = (): void => { for (const f of recount) f(); };
-/** この人の変更が終わったとき（種類ごと。merge.ts が入れる）。 */
+/** この人の変更が終わったとき（種類ごと。merge.ts・relabel.ts が入れる）。 */
 export const finished = new Set<(c: Change) => void>();
 
 /** 頼んでいる間（ボタンを押せなくする）。 */
@@ -155,7 +155,7 @@ async function finish(c: Change): Promise<void> {
   // 分類の名前を持つ表を読んでいるダッシュボード・SQL は、読み直す
   afterWrite(sql.tables.peek().filter((t) => t.url && NAMING.has(t.kind)).map((t) => t.url));
 }
-/** 統合で書き換わる表（MIKAGE の core/data_manage/references.py）。 */
+/** 統合・付け直しで書き換わる表（MIKAGE の core/data_manage/references.py）。 */
 const NAMING = new Set(["TBL_OBSERVATION", "TBL_TAXONOMY", "TBL_TAXONOMY_MEMBER", "TBL_ALERT_RULE", "TBL_REFERENCE_INFO", "TBL_KNOWLEDGE_LINK", "TBL_KNOWLEDGE_FIGURE",
   "TBL_ORG_LINK", "TBL_TRAINING_EXERCISE", "TBL_TRAINING_ANSWER", "TBL_GLOSSARY", "TBL_DATA_CHANGE", "TBL_DATA_CHANGE_ITEM"]);
 
@@ -192,6 +192,8 @@ const allNames = computed(() => [...(home.value?.classes ?? []).flatMap((c) => [
 /** なくなる名前が出てくるもの（null は、まだ読んでいない）。 */
 export const look = (gone: Gone[], after: string): Use[] | null => (books.value ? usesOf(books.value.boards, books.value.shared, finderOf(gone, after, allNames.value)) : null);
 export const isMerge = (c: Pick<Change, "kind">): boolean => c.kind.endsWith("_MERGE");
+/** 「記録の付け直し」。 */
+export const isRelabel = (c: Pick<Change, "kind">): boolean => c.kind.endsWith("_RELABEL");
 /** 「データの点検」で直したこと。 */
 export const isFix = (c: Pick<Change, "kind">): boolean => c.kind === "DATA_FIX" || c.kind === "DATA_NUMBER";
 /** 終わった統合で、手で直すもの（今も残っているもの）。 */
@@ -222,7 +224,7 @@ export const undoing = signal<Change | null>(null);
 // ---- アドレス ------------------------------------------------------------------------------------------------
 
 const HASH = "#data-manage";
-const HASH_OF: Record<Page, string> = { merge: HASH, activities: `${HASH}/activities`, individuals: `${HASH}/individuals`, check: `${HASH}/check`, changes: `${HASH}/changes` };
+const HASH_OF: Record<Page, string> = { merge: HASH, activities: `${HASH}/activities`, individuals: `${HASH}/individuals`, relabel: `${HASH}/relabel`, check: `${HASH}/check`, changes: `${HASH}/changes` };
 export function writeHash(): void {
   const now = HASH_OF[page.peek()];
   if (currentView.peek() === "manage" && location.hash !== now) history.replaceState(null, "", now);
@@ -231,18 +233,19 @@ export function show(next: Page): void {
   page.value = next;
   writeHash();
 }
-/** アドレスの ID（「,」で並べる）にチェックを付ける（merges.ts が入れる）。 */
-export const pointed: { merge: (ids: string[]) => void; individuals: (ids: string[]) => void } = { merge: () => {}, individuals: () => {} };
-/** #data-manage/…: 画面。#data-manage/merge/<分類 ID>（MIKAGE の「分類体系の編集」から）・#data-manage/individuals/<個体 ID>,<個体 ID> は、チェックも付ける。 */
+/** アドレスの ID（「,」で並べる）にチェックを付ける・その分類に絞る（merges.ts と relabel.ts が入れる）。 */
+export const pointed: Record<"merge" | "individuals" | "relabel", (ids: string[]) => void> = { merge: () => {}, individuals: () => {}, relabel: () => {} };
+/** #data-manage/…: 画面。#data-manage/merge/<分類 ID>（MIKAGE の「分類体系の編集」から）・#data-manage/individuals/<個体 ID>,<個体 ID> は、チェックも付ける。
+ * #data-manage/relabel/<分類 ID> は、その分類の記録に絞る。 */
 export function readHash(): void {
   if (!home.peek() || !location.hash.startsWith(HASH)) return;
-  const [, name, ids] = /^#data-manage\/(merge|individuals)\/([\w,%-]{1,2000})$/.exec(location.hash) ?? [];
+  const [, name, ids] = /^#data-manage\/(merge|individuals|relabel)\/([\w,%-]{1,2000})$/.exec(location.hash) ?? [];
   if (!ids) {
     page.value = (Object.keys(HASH_OF) as Page[]).find((p) => HASH_OF[p] === location.hash) ?? "merge";
     return;
   }
   page.value = name as Page;
-  pointed[name as "merge" | "individuals"](ids.replaceAll("%2C", ",").split(",").filter(Boolean));
+  pointed[name as keyof typeof pointed](ids.replaceAll("%2C", ",").split(",").filter(Boolean));
 }
 
 let watching = false;

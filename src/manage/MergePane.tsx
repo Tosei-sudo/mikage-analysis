@@ -14,8 +14,8 @@ import type { Merge } from "./merge";
 import { alikeTo } from "./similar";
 import * as st from "./state";
 
-const REASON = 500;
-const TITLE = "text-lg font-semibold break-words";
+export const REASON = 500;
+export const TITLE = "text-lg font-semibold break-words";
 
 export function MergePane({ x }: { x: Merge }) {
   const half = st.half.value;
@@ -211,7 +211,8 @@ function Pick({ x, c, after, noun }: { x: Merge; c: Choice; after: string; noun:
 
 // ---- 実行中・途中・終わったあと ----------------------------------------------------------------------------------
 
-function Half({ c }: { c: Change }) {
+/** 実行中・途中の変更。next: 終わるまでできないこと。 */
+export function Half({ c, next = "統合" }: { c: Change; next?: string }) {
   const undoing = c.state === "UNDOING";
   const mine = c.by.toUpperCase() === st.home.value!.user.toUpperCase();
   return (
@@ -219,9 +220,9 @@ function Half({ c }: { c: Change }) {
       <h2 className={TITLE}>{c.running ? (undoing ? "元に戻している" : `${st.isMerge(c) ? "統合" : m.kindWord(c)}を実行中`) : "途中で止まった変更あり"}</h2>
       <p className="text-sm"><Turned c={c} />{mine ? "" : <span className="ml-2 text-muted-foreground">（{st.nameOf(c.by)}）</span>}</p>
       <Meter c={c} />
-      {c.running ? <Note>{mine ? "ページを閉じても続く。QGIS を閉じると途中で止まり、あとで「続きから」" : "終わるまで、次の統合は不可"}</Note> : (
+      {c.running ? <Note>{mine ? "ページを閉じても続く。QGIS を閉じると途中で止まり、あとで「続きから」" : `終わるまで、次の${next}は不可`}</Note> : (
         <>
-          <Notice tone="warn">{c.problem ? `止まった理由: ${c.problem}\n` : ""}途中の記録も、前か後のどちらかとして読める。次の統合は、続きを終えるか、元に戻してから</Notice>
+          <Notice tone="warn">{c.problem ? `止まった理由: ${c.problem}\n` : ""}途中の記録も、前か後のどちらかとして読める。次の{next}は、続きを終えるか、元に戻してから</Notice>
           <div className="flex flex-wrap gap-2">
             {c.can.resume ? <Button disabled={st.busy.value} onClick={() => void st.resume(c.id)}>{undoing ? "元に戻す続きから" : "続きから"}</Button> : null}
             {c.can.undo ? <Button variant="outline" disabled={st.busy.value} onClick={() => { st.undoing.value = c; }}><Undo2Icon />元に戻す…</Button> : null}

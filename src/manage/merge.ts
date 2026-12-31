@@ -1,7 +1,8 @@
 // 1 種類の統合（分類・活動・個体）の指定: チェックしたもの・残すもの・件数の確認・選ぶこと。種類ごとのちがいは merges.ts。
-import { type ReadonlySignal, batch, computed, effect, signal } from "@preact/signals-react";
+import { type ReadonlySignal, batch, computed, signal } from "@preact/signals-react";
 import * as api from "./api";
 import type { ChangeKind, MergeAsk, Preview } from "./api";
+import { askOn } from "./asking";
 import * as m from "./model";
 import type { Group } from "./similar";
 import * as st from "./state";
@@ -27,8 +28,6 @@ export interface Spec {
   after: (t: m.Thing) => string;
 }
 
-/** 選び終わるまで待つ時間。 */
-const CALM = 350;
 const none = (): string => "";
 
 export function mergeOf(spec: Spec) {
@@ -83,9 +82,6 @@ export function mergeOf(spec: Spec) {
   const clear = (): void => { checkOnly([]); st.writeHash(); };
 
   // ---- 件数の確認
-  const preview = signal<Preview | null>(null);
-  const previewError = signal("");
-  const counting = signal(false);
   /** 押したときに件数が変わっていた（まだ書いていない。新しい件数を出している）。 */
   const moved = signal(false);
   const asked = computed(() => {
@@ -94,30 +90,7 @@ export function mergeOf(spec: Spec) {
     if (!target || !from.length || from.length > m.MOST || st.half.value) return "";
     return JSON.stringify({ kind: spec.kind, sources: from, target, ...(together.value ? { together: true } : {}), ...spec.more?.value } satisfies MergeAsk);
   });
-  let round = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  /** 件数を数える（何も書かない）。 */
-  function countNow(): void {
-    clearTimeout(timer);
-    const ask = asked.peek();
-    const mine = ++round;
-    batch(() => { moved.value = false; previewError.value = ""; counting.value = Boolean(ask); });
-    if (!ask) {
-      preview.value = null;
-      return;
-    }
-    timer = setTimeout(() => void (async () => {
-      try {
-        const p = await api.preview(JSON.parse(ask) as MergeAsk);
-        if (mine === round) preview.value = p;
-      } catch (e) {
-        if (mine === round) batch(() => { preview.value = null; previewError.value = st.said(e); });
-      } finally {
-        if (mine === round) counting.value = false;
-      }
-    })(), CALM);
-  }
-  effect(() => { void asked.value; countNow(); });
+  const { value: preview, error: previewError, busy: counting, now: countNow } = askOn<Preview>(asked, (ask) => api.preview(JSON.parse(ask) as MergeAsk), { said: st.said, start: () => { moved.value = false; } });
   st.recount.add(countNow);
 
   /** 選んだ中身（選んでいなければ MIKAGE の既定）。 */

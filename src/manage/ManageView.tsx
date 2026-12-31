@@ -10,6 +10,7 @@ import { ChangesPage } from "./ChangesPage";
 import { CheckPage } from "./CheckPage";
 import { ActivityPage, ClassPage, IndividualPage } from "./MergePage";
 import { UndoDialog } from "./parts";
+import { RelabelPage } from "./RelabelPage";
 import * as st from "./state";
 
 /** 左の並び。することを足すときは、ここに 1 行と state.ts の Page。 */
@@ -18,6 +19,7 @@ const GROUPS: { name: string; items: { page: st.Page; label: string; Body: Compo
     { page: "merge", label: "分類の統合", Body: ClassPage },
     { page: "activities", label: "活動の統合", Body: ActivityPage },
     { page: "individuals", label: "個体の統合", Body: IndividualPage },
+    { page: "relabel", label: "記録の付け直し", Body: RelabelPage },
   ] },
   { name: "点検", items: [{ page: "check", label: "データの点検", Body: CheckPage }] },
   { name: "記録", items: [{ page: "changes", label: "変更の記録", Body: ChangesPage, count: () => (st.half.value && !st.half.value.running ? 1 : 0), countTitle: "途中の変更" }] },
