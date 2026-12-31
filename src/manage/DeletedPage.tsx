@@ -156,7 +156,7 @@ function Inside({ x }: { x: Line }) {
         <p className="text-sm text-muted-foreground">{dm.countWord(x)}　{m.when(x.at, Date.now())} に{dm.personOf(x) ? ` ${dm.personOf(x)} が削除` : "削除（した人は不明）"}</p>
       </div>
       {d.rowsError.value ? <Problem>中身の取得に失敗: {d.rowsError.value}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={d.rowsAgain}>もう一度</Button></Problem>
-        : !rows ? <Spinner /> : !rows.length ? <Note>復元するものなし（ほかの人が先に復元した可能性。「更新」で取得し直す）</Note> : (
+        : !rows ? <Spinner /> : !rows.length ? (d.result.value ? null : <Note>復元するものなし（ほかの人が先に復元した可能性。「更新」で取得し直す）</Note>) : (
           <>
             <div className="flex flex-wrap items-center gap-3">
               <Button id="btnRestore" disabled={!n || st.busy.value || d.rowsBusy.value} onClick={() => void d.restore()}>{st.busy.value ? <Spinner /> : <ArchiveRestoreIcon />}{n ? `${m.count(n)} 件を復元する` : "復元する"}</Button>

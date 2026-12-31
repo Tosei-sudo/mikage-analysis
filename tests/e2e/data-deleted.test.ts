@@ -133,7 +133,11 @@ describe("削除データの復元", () => {
     await pane().getByText("第八丸 の 1 件を復元した").waitFor();
     expect(await still()).toEqual(["a2", "a3", "area", "cloud", "old"]);
     expect((await rows(RECORDS, "OBS_ID = 'e2e-del-a1'"))[0]).toMatchObject({ OBJECT_NAME: "第八丸", KIND: "船舶 > 貨物船", ACTIVITY: "停泊", DELETED_AT: null });
+    await expect.poll(() => lines().nth(1).innerText()).toMatch(/2 件/);
     await expect.poll(() => pane().locator(".goneRow").count()).toBe(2);
+    // 外したものは、外したまま
+    await pane().locator("#btnRestore:disabled").waitFor();
+    expect(await pane().getByRole("checkbox", { name: "第九丸 E2E-a2.tif" }).isChecked()).toBe(false);
     await shoot("done");
   });
 

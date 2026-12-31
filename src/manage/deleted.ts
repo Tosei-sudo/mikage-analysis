@@ -29,8 +29,11 @@ export const people = computed(() => dm.peopleIn(lines.value, who.value));
 export const shown = computed(() => dm.narrowed(lines.value, { type: type.value, who: who.value, text: text.value }));
 
 const opened = signal("");
+/** 復元したときに、外してあったもの（ID）。 */
+let skipped: ReadonlySet<string> = new Set();
 export const current = computed(() => shown.value.find((x) => dm.keyOf(x) === opened.value));
 export function open(key: string): void {
+  skipped = new Set();
   batch(() => { opened.value = key; result.value = null; });
 }
 
@@ -41,8 +44,8 @@ const found = askOn<{ key: string; rows: Row[] }>(computed(() => (current.value 
   return { key, rows: await api.rowsOf(ids) };
 }, {
   said: st.said,
-  // はじめは、復元できるものを全部選んでおく
-  got: (v) => { picks.value = new Set(v.rows.filter((r) => !r.why).map((r) => r.id)); },
+  // はじめは、復元できるものを全部選んでおく（外したものは、残りを復元するときも外したまま）
+  got: (v) => { picks.value = new Set(v.rows.filter((r) => !r.why && !skipped.has(r.id)).map((r) => r.id)); },
 });
 export const { error: rowsError, busy: rowsBusy, now: rowsAgain } = found;
 /** 開いた行の中身（null は、まだ）。 */
@@ -69,7 +72,13 @@ export const restore = (): Promise<void> => st.act("復元", async () => {
   if (!x || !(ids.records.length + ids.areas.length)) return;
   const done = await api.restore(ids);
   const back = new Set(done.restored);
-  result.value = { ...done, what: dm.some([...new Set((rows.peek() ?? []).filter((r) => back.has(r.id)).map((r) => r.name))]) || dm.titleOf(x) };
+  const had = rows.peek() ?? [];
+  skipped = new Set(had.filter((r) => !picks.peek().has(r.id)).map((r) => r.id));
+  batch(() => {
+    result.value = { ...done, what: dm.some([...new Set(had.filter((r) => back.has(r.id)).map((r) => r.name))]) || dm.titleOf(x) };
+    // 一覧を読み直す間、復元したものをもう一度押せないように
+    found.value.value = { key: dm.keyOf(x), rows: had.filter((r) => !back.has(r.id)) };
+  });
   if (done.restored.length) afterWrite(sql.tables.peek().filter((t) => t.url && TOUCHED.has(t.kind)).map((t) => t.url));
   await st.read();
 });
