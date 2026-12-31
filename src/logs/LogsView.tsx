@@ -364,7 +364,7 @@ function Timeline() {
         </table>
       </div>
       <div className="mt-1 flex flex-wrap gap-x-4 text-xs text-muted-foreground">
-        {([["bg-surface", "MIKAGE の監査ログ（Web は統合データ分析のブラウザ）"], ["bg-warning/10", "ArcGIS Server のログ"], ["bg-destructive/15", "選んだ失敗と、対応する行"]] as const).map(([c, t]) => (
+        {([["bg-surface", "MIKAGE の監査ログ（Web は統合データ分析のブラウザ）"], ["bg-warning/10", "ArcGIS Server のログ"], ["bg-destructive/15", "選択した失敗と、対応する行"]] as const).map(([c, t]) => (
           <span key={t} className="inline-flex items-center gap-1.5"><span className={cn("inline-block h-3 w-5 rounded-[2px] border", c)} />{t}</span>
         ))}
       </div>
