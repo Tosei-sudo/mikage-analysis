@@ -65,8 +65,8 @@ describe("衛星の障害情報", () => {
   it("上限の欄: 空はなし、小数・全角も読み、読めなければわけ", () => {
     expect(limitOf(" ", "上限", false)).toEqual({ value: null, bad: "" });
     expect([limitOf("22.5", "上限", false).value, limitOf("２２．５", "上限", false).value, limitOf("3", "上限", true).value]).toEqual([22.5, 22.5, 3]);
-    expect([limitOf("22.", "上限", false).bad, limitOf("-5", "上限", false).bad, limitOf("abc", "上限", true).bad]).toEqual(Array(3).fill("上限は 0 以上の数で"));
-    expect(limitOf("1.5", "上限", true).bad).toBe("上限は整数で");
+    expect([limitOf("22.", "上限", false).bad, limitOf("-5", "上限", false).bad, limitOf("abc", "上限", true).bad]).toEqual(Array(3).fill("上限は 0 以上の数で入力"));
+    expect(limitOf("1.5", "上限", true).bad).toBe("上限は整数で入力");
   });
   it("日時の欄: 空はなし、読めなければ undefined", () => {
     expect(timeOf("")).toBeNull();

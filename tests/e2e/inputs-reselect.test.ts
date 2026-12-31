@@ -108,7 +108,7 @@ describe("入力の部品: 対象を続けて選び直す", () => {
     await expect.poll(() => note.inputValue().catch(() => "?"), { timeout: 10_000 }).toBe("");
     await note.fill("書きかけのメモ");
     await pick.selectOption(b);
-    await box.getByText("ほかに書きかけの画像 1 件").waitFor({ timeout: 10_000 });
+    await box.getByText("他に未保存の画像 1 件").waitFor({ timeout: 10_000 });
     expect(await note.inputValue()).toBe("");
     await pick.selectOption(a);
     await expect.poll(() => note.inputValue().catch(() => "?"), { timeout: 10_000 }).toBe("書きかけのメモ");
@@ -174,7 +174,7 @@ describe("入力の部品: 対象を続けて選び直す", () => {
     expect(await only()).toEqual([b]);
     await box.locator("select[aria-label=種別]").selectOption({ index: 1 });
     await box.locator("input[aria-label=個体]").fill("打ちかけの個体");
-    await box.locator("label.check", { hasText: "書き換える" }).click();
+    await box.locator("label.check", { hasText: "書き換え" }).click();
     await box.locator("textarea[aria-label=備考]").fill("打ちかけの備考");
     await box.locator("select[aria-label=対象の観測記録]").selectOption(a);
     await expect.poll(only, { timeout: 30_000 }).toEqual([a]);
@@ -260,7 +260,7 @@ describe("入力の部品: 対象を続けて選び直す", () => {
     const answer = page.waitForResponse((r) => r.url().endsWith("/org_areas/get"));
     await part.locator(".orgAreaRow button", { hasText: "横須賀港" }).first().click();
     const area = ((await (await answer).json()) as { area: Record<string, unknown> }).area;
-    await part.getByText("「横須賀港」を直す").waitFor();
+    await part.getByText("「横須賀港」を編集").waitFor();
     await page.route(/\/mikage\/input\/org_areas\/save$/, async (route) => {
       const sent = (route.request().postDataJSON() as { area: Record<string, unknown> }).area;
       await route.fulfill({ json: { ok: true, new: false, said: ["「横須賀港」を更新"], area: { ...area, ...sent } } });

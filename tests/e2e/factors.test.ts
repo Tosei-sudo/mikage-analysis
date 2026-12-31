@@ -122,20 +122,20 @@ describe("増減の要因", () => {
     await page.click(`${DIALOG} .factorCrumbs button:has-text("すべて")`);
     await page.waitForSelector(`${DIALOG} .factorSentence:has-text("90 件から 180 件へ")`);
     // 種類の多い列も、選べば分けられる（多い値は「ほか」に。押すとすべて）
-    await page.selectOption(`${DIALOG} [aria-label="ほかの列で分ける"]`, "備考");
+    await page.selectOption(`${DIALOG} [aria-label="他の列で分ける"]`, "備考");
     await page.waitForSelector(`${DIALOG} .factorRow:has-text("ほか 262 種類")`);
     await page.click(`${DIALOG} .factorColumn:has-text("地名")`);
     await page.waitForSelector(`${DIALOG} .factorCrumbs:has-text("地名ごと")`);
   });
 
   it("比べる相手を変える。前の期間に記録がないとき", async () => {
-    await page.selectOption(`${DIALOG} [aria-label="比べる相手"]`, "year");
+    await page.selectOption(`${DIALOG} [aria-label="比較の対象"]`, "year");
     await page.waitForSelector(`${DIALOG} .factorSpan:has-text("前の年")`);
     await page.waitForSelector(`${DIALOG} .factorSentence:has-text("0 件から 180 件へ、180 件の増加。最も増えたのは")`);
     expect(await page.$(`${DIALOG} .factorImages`)).toBeNull();
-    await page.selectOption(`${DIALOG} [aria-label="比べる相手"]`, "prev");
+    await page.selectOption(`${DIALOG} [aria-label="比較の対象"]`, "prev");
     await page.waitForSelector(`${DIALOG} .factorSentence:has-text("90 件から 180 件へ")`);
-    await page.click(`${DIALOG} button:has-text("今の期間の元の記録を見る")`);
+    await page.click(`${DIALOG} button:has-text("現在の期間の元の記録を表示")`);
     await page.waitForSelector("[role=dialog]:has-text('データ「観測記録」の 180 件（現在の期間')");
     // 窓が出た瞬間（フォーカスが移る前）の Escape は、下の「増減の要因」の窓に届く: 移ってから押す
     await page.waitForFunction(() => document.activeElement?.closest("[role=dialog]")?.textContent?.includes("データ「観測記録」の 180 件"));
@@ -196,9 +196,9 @@ describe("増減の要因", () => {
     // 編集: 合計・分ける列は自動・条件を外す
     await page.click(`${box} button[aria-label*="の操作"]`);
     await page.click("[role=menuitem]:has-text('編集…')");
-    await page.selectOption("select[aria-label='測るもの']", "全長");
+    await page.selectOption("select[aria-label='集計する値']", "全長");
     await page.selectOption("select[aria-label='分ける列']", "");
-    await page.click("button:has-text('条件を外す')");
+    await page.click("button:has-text('条件を解除')");
     await page.click("#panelApply");
     await page.waitForSelector(`${box} .factorSentence:has-text("全長の合計は")`);
     expect((await panels()).find((p) => p.id === kept.id)!.view!.opts).toEqual({ measure: "sum", of: "全長" });

@@ -108,7 +108,7 @@ function SpatialRun({ p, r, opts: raw, a }: ViewProps & { a: Answer }) {
       setErr("");
     }, (x: Error) => {
       if (gen.current !== mine) return;
-      if (x instanceof Cancelled) setErr("取消（条件・データが変わると計算し直す）");
+      if (x instanceof Cancelled) setErr("取消（条件・データが変わると再計算）");
       else {
         setErr(x.message);
         setRes(null);
@@ -241,9 +241,9 @@ function CellsView({ p, r, res, v }: { p: Panel; r?: st.PanelResult; res: Done; 
         </div>
       ) : null}
       <Note className="shrink-0">
-        {hot ? `格子 ${fmt(c.L)}・時間 ${fmt(c.T)} 区切り。この区切りのホット ${fmt(countLevel(c, s, 1))}・コールド ${fmt(countLevel(c, s, -1))}。格子を押すとその点の行を選ぶ`
-          : `格子 ${fmt(c.L)}・時間 ${fmt(c.T)} 区切り。格子を押すとその点の行を選び、Gi* の推移を下に${c.T < 10 ? "（区切りが 10 未満のため傾向の判定は弱い）" : ""}`}
-        {active ? "（もう一度押すと外す）" : ""}
+        {hot ? `格子 ${fmt(c.L)}・時間 ${fmt(c.T)} 区切り。この区切りのホット ${fmt(countLevel(c, s, 1))}・コールド ${fmt(countLevel(c, s, -1))}。格子を押すとその点の行を選択`
+          : `格子 ${fmt(c.L)}・時間 ${fmt(c.T)} 区切り。格子を押すとその点の行を選択し、Gi* の推移を下に表示${c.T < 10 ? "（区切りが 10 未満のため傾向の判定は弱い）" : ""}`}
+        {active ? "（再度押すと解除）" : ""}
       </Note>
       {series && focus !== null && e ? (
         <div className="anSeries max-h-[45%] shrink-0 overflow-auto">
@@ -275,8 +275,8 @@ function KView({ v }: { v: Extract<SpatialValue, { kind: "k" }> }) {
   return (
     <div className="flex flex-col gap-1">
       <Summary>
-        {k.above.map((r) => <li key={`a${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} のまわりに {b} が偶然より<b>多数</b>（集中）</li>)}
-        {k.below.map((r) => <li key={`b${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} のまわりに {b} が偶然より<b>少数</b>（分散）</li>)}
+        {k.above.map((r) => <li key={`a${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} の周囲に {b} が偶然より<b>多数</b>（集中）</li>)}
+        {k.below.map((r) => <li key={`b${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} の周囲に {b} が偶然より<b>少数</b>（分散）</li>)}
         {!k.nsim ? <li>{NO_SIM}</li> : !k.above.length && !k.below.length ? <li>どの距離でも包絡線の中（偶然との区別不可）</li> : null}
       </Summary>
       <LineChart xs={k.r} xName={km ? "距離（km）" : "距離（m）"} yName="L(r) − r（m）" xFmt={km ? (x) => fmtNum(x / 1000) : fmtNum} lines={[{ ys: k.l, color: tokens?.["--s1"] ?? cssColor("--s1"), label: "L(r) − r（観測）" }]}
@@ -290,7 +290,7 @@ function MantelView({ v }: { v: Extract<SpatialValue, { kind: "mantel" }> }) {
   return (
     <div className="flex flex-col gap-1">
       <Summary>
-        <li>相関 r = <b>{fixed(m.r, 3)}</b>、p = <b>{pText(m.nsim ? m.p : null)}</b>（時刻の入れ替え {fmt(m.nsim)} 回、点 {fmt(m.n)}{m.n < m.total ? `。${fmt(m.total)} 点から抜き出し` : ""}）</li>
+        <li>相関 r = <b>{fixed(m.r, 3)}</b>、p = <b>{pText(m.nsim ? m.p : null)}</b>（時刻の入れ替え {fmt(m.nsim)} 回、点 {fmt(m.n)}{m.n < m.total ? `。${fmt(m.total)} 点から抽出` : ""}）</li>
         <li>{!m.nsim ? NO_SIM : m.p <= 0.05 && m.r > 0 ? "近い場所どうしは近い時期に発生（正の相関が有意）" : "場所の離れ方と時間の離れ方に、偶然を超える相関なし"}</li>
       </Summary>
       <Scatter pts={m.sample} xName="場所の距離（km）" yName="時間の差（日）" />
@@ -320,7 +320,7 @@ function KnoxView({ p, r, res, v }: { p: Panel; r?: st.PanelResult; res: Done; v
             const c = cell(a, b);
             const key = `knox:${a}:${b}`;
             return (
-              <td key={b} className={cn("click cursor-pointer hover:outline hover:outline-1", KNOX_TONE[knoxTone(c)] ?? "", active === key && "on outline outline-2 outline-foreground")} title={`観測 ${fmt(c.observed)}・期待 ${fixed(c.expected, 2)}。押すとこの組の点の行を選ぶ`}
+              <td key={b} className={cn("click cursor-pointer hover:outline hover:outline-1", KNOX_TONE[knoxTone(c)] ?? "", active === key && "on outline outline-2 outline-foreground")} title={`観測 ${fmt(c.observed)}・期待 ${fixed(c.expected, 2)}。押すとこの組の点の行を選択`}
                 onClick={(e) => choose(key, knoxRows(res, a, b), `${meters(a)}・${days(b)} 日以内の組`, e.ctrlKey || e.metaKey || e.shiftKey)}>
                 <b className="block">{fixed(c.ratio, 2)} 倍</b><span className="note block text-[11px] text-muted-foreground">{fmt(c.observed)} / {fixed(c.expected, 1)}</span><span className="note block text-[11px] text-muted-foreground">p {pText(knox.nsim ? c.p : null)}</span>
               </td>
@@ -328,7 +328,7 @@ function KnoxView({ p, r, res, v }: { p: Panel; r?: st.PanelResult; res: Done; v
           })}</tr>)}</tbody>
         </table>
       </div>
-      <Note>ますは「観測 / 期待」と比。色は期待より多く p ≤ 0.1・0.05・0.01 ほど濃い。ますを押すと、場所も時間も近い組の点の行を選ぶ</Note>
+      <Note>マスは「観測 / 期待」と比。色は期待より多く p ≤ 0.1・0.05・0.01 ほど濃い。マスを押すと、場所も時間も近い組の点の行を選択</Note>
     </div>
   );
 }
@@ -353,7 +353,7 @@ function CoView({ p, r, res, v }: { p: Panel; r?: st.PanelResult; res: Done; v: 
           }}
           rows={list.map((x) => [x.types.map((t) => names[t]).join(" + "), fixed(x.pi, 3), x.pr.map((y) => fixed(y, 2)).join("・"), fmt(x.instances), pText(x.p)])} />
       ) : null}
-      <Note>参加指数 = 組の種類ごとの「例に入る点の割合」の最小値。行を押すと、その組の例の点の行を選ぶ（例が多い組は先頭 3,000 例）</Note>
+      <Note>参加指数 = 組の種類ごとの「例に入る点の割合」の最小値。行を押すと、その組の例の点の行を選択（例が多い組は先頭 3,000 例）</Note>
     </div>
   );
 }
@@ -374,18 +374,18 @@ function ItemsView({ p, r, res, v }: { p: Panel; r?: st.PanelResult; res: Done; 
   const on = (prefix: string) => (active?.startsWith(prefix) ? Number(active.slice(prefix.length)) : null);
   return (
     <div className="flex flex-col gap-1" onClickCapture={(e) => { mods.current = e.ctrlKey || e.metaKey || e.shiftKey; }}>
-      <Summary><li>まとまり {fmt(items.baskets)}・よく出る組 {fmt(sets.length)}・規則 {fmt(items.rules.length)}</li></Summary>
+      <Summary><li>まとまり {fmt(items.baskets)}・頻出の組 {fmt(sets.length)}・規則 {fmt(items.rules.length)}</li></Summary>
       <ToggleGroup type="single" variant="outline" size="sm" className="seg" value={tab} aria-label="表示方法" onValueChange={(t) => { if (t) setTab(t as typeof tab); }}>
         <ToggleGroupItem value="sets" className="px-3 text-xs">組</ToggleGroupItem>
         <ToggleGroupItem value="rules" className="px-3 text-xs">規則</ToggleGroupItem>
         <ToggleGroupItem value="graph" className="px-3 text-xs">リフトの図</ToggleGroupItem>
       </ToggleGroup>
-      {tab === "sets" ? <Table head={["組", "まとまり", "支持度"]} active={on("set:")} onRow={(i) => choose(`set:${i}`, setRows(res, sets[i].items), `${label(sets[i].items)}（一緒のまとまり）`, add())}
+      {tab === "sets" ? <Table head={["組", "まとまり", "支持度"]} active={on("set:")} onRow={(i) => choose(`set:${i}`, setRows(res, sets[i].items), `${label(sets[i].items)}（同時に含むまとまり）`, add())}
         rows={sets.map((x) => [label(x.items), fmt(x.count), fixed(x.support, 3)])} /> : null}
       {tab === "rules" ? <Table head={["条件部", "結論部", "支持度", "確信度", "リフト"]} active={on("rule:")} onRow={(i) => choose(`rule:${i}`, setRows(res, [...rules[i].from, ...rules[i].to]), `${label(rules[i].from)} → ${label(rules[i].to)}`, add())}
         rows={rules.map((x) => [label(x.from), label(x.to), fixed(x.support, 3), fixed(x.confidence, 3), fixed(x.lift, 2)])} /> : null}
       {tab === "graph" ? <LiftGraph names={names} counts={items.itemCounts} edges={pairs} /> : null}
-      <Note>支持度 = その組が出るまとまりの割合。確信度 = 条件部を含むまとまりのうち結論部も含む割合。リフト = 確信度 ÷ 結論部だけの割合（1 超で共起の傾向）。行を押すと、その組が一緒に出るまとまりの行を選ぶ</Note>
+      <Note>支持度 = その組を含むまとまりの割合。確信度 = 条件部を含むまとまりのうち結論部も含む割合。リフト = 確信度 ÷ 結論部のみの割合（1 超で共起の傾向）。行を押すと、その組を同時に含むまとまりの行を選択</Note>
     </div>
   );
 }
@@ -427,7 +427,7 @@ export function SpatialFields({ p, opts, setOpts, columns }: ViewFieldsProps) {
         </Row>
       ) : null}
       {k === "k" || k === "coloc" || k === "items" ? (
-        <Row label="種類の列" note={!typeCol && k !== "k" ? "なしは種類らしい列を自動で" : undefined}>
+        <Row label="種類の列" note={!typeCol && k !== "k" ? "自動は、種類とみられる列を使用" : undefined}>
           <Choose value={typeCol} label="種類の列" none={k === "k" ? "なし" : "自動"} options={colOpts} onChange={(x) => set({ typeCol: x, a: "", b: "" })} />
         </Row>
       ) : null}
@@ -445,14 +445,14 @@ export function SpatialFields({ p, opts, setOpts, columns }: ViewFieldsProps) {
       {k === "coloc" ? (
         <>
           <Row label="距離"><Num value={o.dist} label="距離" onChange={(x) => set({ dist: x })} /><span className="text-xs">m 以内</span></Row>
-          <Row label="時間差" note="0 は時間を見ない"><Num value={o.dtDays} label="時間差" onChange={(x) => set({ dtDays: x })} /><span className="text-xs">日以内</span></Row>
+          <Row label="時間差" note="0 は時間を考慮しない"><Num value={o.dtDays} label="時間差" onChange={(x) => set({ dtDays: x })} /><span className="text-xs">日以内</span></Row>
           <Row label="参加指数"><Num value={o.minPI} label="参加指数の下限" step="0.05" onChange={(x) => set({ minPI: Math.min(1, x) })} /><span className="text-xs">以上</span></Row>
           <Row label="組の大きさ"><Choose value={String(o.maxSize)} label="組の大きさ" options={SIZES} onChange={(x) => set({ maxSize: Number(x) })} /></Row>
         </>
       ) : null}
       {k === "items" ? (
         <>
-          <Row label="まとまり" note="同じ値の行を 1 つのまとまりに（画像・地域・日など）">
+          <Row label="まとまり" note="同じ値の行を 1 つのまとまりとして集計（画像・地域・日など）">
             <Choose value={o.groupCol} label="まとまりの列" none="自動（画像 ID か日）" onChange={(x) => set({ groupCol: x })}
               options={[...colOpts, ...(time ? [[`${DAY_PREFIX}${time}`, `${time} の日`] as [string, string]] : [])]} />
           </Row>
@@ -467,7 +467,7 @@ export function SpatialFields({ p, opts, setOpts, columns }: ViewFieldsProps) {
           <Row label="時間の近さ" note="日。カンマ区切り"><Words value={o.dtList} label="時間の近さ" onChange={(x) => set({ dtList: x })} /></Row>
         </>
       ) : null}
-      {k === "mantel" ? <Row label="点の上限" note="多ければ抜き出して計算"><Num value={o.maxN} label="点の上限" min={10} step="1" onChange={(x) => set({ maxN: Math.floor(x) })} /></Row> : null}
+      {k === "mantel" ? <Row label="点の上限" note="上限を超える場合は抽出して計算"><Num value={o.maxN} label="点の上限" min={10} step="1" onChange={(x) => set({ maxN: Math.floor(x) })} /></Row> : null}
       {k === "hotspot" || k === "emerging" ? (
         <>
           <Row label="格子">
@@ -486,12 +486,12 @@ export function SpatialFields({ p, opts, setOpts, columns }: ViewFieldsProps) {
         </>
       ) : null}
       {k !== "items" && k !== "hotspot" && k !== "emerging" ? (
-        <Row label="入れ替え" note="有意性を見る回数（0 は見ない）。種は同じなら同じ答え">
-          <Num value={o.nsim} label="入れ替えの回数" step="1" onChange={(x) => set({ nsim: Math.floor(x) })} /><span className="text-xs">回・種</span>
-          <Num value={o.seed} label="種" step="1" min={1} onChange={(x) => set({ seed: Math.floor(x) })} width="w-16" />
+        <Row label="入れ替え" note="有意性の判定に使う回数（0 は判定なし）。シードが同じなら結果も同じ">
+          <Num value={o.nsim} label="入れ替えの回数" step="1" onChange={(x) => set({ nsim: Math.floor(x) })} /><span className="text-xs">回・シード</span>
+          <Num value={o.seed} label="シード" step="1" min={1} onChange={(x) => set({ seed: Math.floor(x) })} width="w-16" />
         </Row>
       ) : null}
-      <Note className="pl-[6rem]">位置の列は自動（SHAPE・経度と緯度・地域の ID）。範囲は点を囲む形。期間・ほかのパネルの選択で絞った行で計算し直す</Note>
+      <Note className="pl-[6rem]">位置の列は自動（SHAPE・経度と緯度・地域の ID）。範囲は点を囲む形。期間・他のパネルの選択で絞り込んだ行で再計算</Note>
     </>
   );
 }

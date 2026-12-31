@@ -104,8 +104,8 @@ export function ObsFlowView({ p, r, state, column, opts, wall, blob }: ViewProps
   const data = useMemo(() => {
     if (!full) return null;
     const cols = flowColumns(full.columns);
-    if (!cols.present && !cols.unseen) return { problem: "在不在（PRESENT）の列なし。観測記録のデータを元に（「編集…」で元のデータを選ぶ）" } as const;
-    if (!cols.member && !cols.object && !cols.name) return { problem: "個体・モノの列（MEMBER_ID・OBJECT_ID・OBJECT_NAME）なし" } as const;
+    if (!cols.present && !cols.unseen) return { problem: "在不在（PRESENT）の列なし。観測記録のデータが必要（「編集…」で元のデータを選択）" } as const;
+    if (!cols.member && !cols.object && !cols.name) return { problem: "個体・対象物の列（MEMBER_ID・OBJECT_ID・OBJECT_NAME）なし" } as const;
     const { list, records } = flowRecords(full.columns, full.rows, cols, names);
     return { cols, list, records, things: thingsOf(list), problem: "" } as const;
   }, [full, names]);
@@ -155,10 +155,10 @@ export function ObsFlowView({ p, r, state, column, opts, wall, blob }: ViewProps
     return new Set<string>();
   }, [own, recCol]);
 
-  if (!p.data) return <Note className="m-auto text-center">対象のデータなし（「編集…」で観測記録のデータを選ぶ）</Note>;
+  if (!p.data) return <Note className="m-auto text-center">対象のデータなし（「編集…」で観測記録のデータを選択）</Note>;
   if (!r || (r.state === "running" && !r.answer)) return <div className="flex h-full"><Spinner className="m-auto" /></div>;
   if (r.state === "error") return <Notice tone="bad">{r.error}</Notice>;
-  if (!data) return <Note className="m-auto text-center">対象のデータなし（「編集…」で観測記録のデータを選ぶ）</Note>;
+  if (!data) return <Note className="m-auto text-center">対象のデータなし（「編集…」で観測記録のデータを選択）</Note>;
   if (data.problem) return <Note className="m-auto text-center">{data.problem}</Note>;
   if (!things.length) return <Note className="m-auto text-center">{p.empty || "観測記録なし"}</Note>;
 
@@ -171,7 +171,7 @@ export function ObsFlowView({ p, r, state, column, opts, wall, blob }: ViewProps
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1">
         {picked ? (
           <span className="flowPicked text-xs text-muted-foreground">
-            ほかのパネルで選んだ {picked.whos.length + picked.more} 個体{picked.more ? `（新しい ${MOST_THINGS} 個体）` : ""}
+            他のパネルで選択した {picked.whos.length + picked.more} 個体{picked.more ? `（新しい ${MOST_THINGS} 個体）` : ""}
           </span>
         ) : !wall ? (
           <NativeSelect size="sm" className="min-w-0 max-w-[22rem]" value={whos[0] ?? ""} aria-label="対象の個体" onChange={(e) => setChosen(e.target.value)}>
@@ -182,8 +182,8 @@ export function ObsFlowView({ p, r, state, column, opts, wall, blob }: ViewProps
         ) : null}
         <FlowLegend activities={activities} />
       </div>
-      {!canCut ? <Note className="shrink-0">絵なし（{String(state?.chipsWhy || "MIKAGE が画像を読めない")}）。枠と記録だけ</Note> : null}
-      {!recCol ? <Note className="shrink-0">記録 ID の列なし（OBS_ID）: 絵を押しても記録を選べない</Note> : null}
+      {!canCut ? <Note className="shrink-0">画像なし（{String(state?.chipsWhy || "MIKAGE で画像の読み込みに失敗")}）。枠と記録のみ</Note> : null}
+      {!recCol ? <Note className="shrink-0">記録 ID の列なし（OBS_ID）: 切り抜きを押しても記録は選択不可</Note> : null}
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
         {flows.map((f) => (
           <FlowRow key={f.who} f={f} o={o} activities={activities} chips={chips} canCut={canCut} dpr={dpr}
@@ -350,14 +350,14 @@ export function ObsFlowFields({ opts, setOpts }: ViewFieldsProps) {
   return (
     <div className="flex flex-col gap-1 py-1 text-sm">
       <div className="flex items-center gap-2">
-        <span className="w-[5.5rem] shrink-0 text-muted-foreground">切り出す広さ</span>
-        <NativeSelect size="sm" value={String(o.span)} aria-label="切り出す広さ" onChange={(e) => set({ span: e.target.value === "auto" ? "auto" : Number(e.target.value) })}>
+        <span className="w-[5.5rem] shrink-0 text-muted-foreground">切り抜く範囲</span>
+        <NativeSelect size="sm" value={String(o.span)} aria-label="切り抜く範囲" onChange={(e) => set({ span: e.target.value === "auto" ? "auto" : Number(e.target.value) })}>
           {SPANS.map(([k, label]) => <NativeSelectOption key={String(k)} value={String(k)}>{label}</NativeSelectOption>)}
         </NativeSelect>
       </div>
       <div className="flex items-center gap-2">
-        <span className="w-[5.5rem] shrink-0 text-muted-foreground">絵の大きさ</span>
-        <NativeSelect size="sm" value={String(o.size)} aria-label="絵の大きさ" onChange={(e) => set({ size: Number(e.target.value) })}>
+        <span className="w-[5.5rem] shrink-0 text-muted-foreground">切り抜きの大きさ</span>
+        <NativeSelect size="sm" value={String(o.size)} aria-label="切り抜きの大きさ" onChange={(e) => set({ size: Number(e.target.value) })}>
           {SIZES.map(([k, label]) => <NativeSelectOption key={k} value={String(k)}>{`${label}（${k} px）`}</NativeSelectOption>)}
         </NativeSelect>
       </div>
@@ -369,7 +369,7 @@ export function ObsFlowFields({ opts, setOpts }: ViewFieldsProps) {
       </div>
       <Label className="flex items-center gap-2 font-normal">
         <Checkbox checked={o.turn} aria-label="前端を上に" onCheckedChange={(v) => set({ turn: v === true })} />
-        前端を上に（向きのある記録の絵を回してそろえる）
+        前端を上に（向きのある記録の切り抜きを回転してそろえる）
       </Label>
       <Label className="flex items-center gap-2 font-normal">
         <Checkbox checked={o.marks} aria-label="記録の印を重ねる" onCheckedChange={(v) => set({ marks: v === true })} />

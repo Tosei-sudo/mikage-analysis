@@ -47,10 +47,10 @@ export function RequestDetailInput({ targets, call }: InputProps) {
     });
   }, [id, seen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!id) return <Note className="py-1">ほかのパネル（撮像依頼の有効・無効・表・地図）で依頼を選ぶか、上で選ぶ</Note>;
+  if (!id) return <Note className="py-1">他のパネル（撮像依頼の有効・無効・表・地図）か、上の欄で依頼を選択</Note>;
   if (act.error) return <Notice tone="bad">{act.error}</Notice>;
   if (!d || (d.request && d.request.id !== id && act.busy)) return <Spinner />;
-  if (!d.found || !d.request) return <Note className="py-1">依頼「{id}」なし（削除済みか）</Note>;
+  if (!d.found || !d.request) return <Note className="py-1">依頼「{id}」なし（削除済みの可能性）</Note>;
   const r = d.request;
   return (
     <div className="requestDetail flex flex-col gap-2 text-sm">
@@ -73,7 +73,7 @@ export function RequestDetailInput({ targets, call }: InputProps) {
       </dl>
       {d.adjusted ? (
         <div>
-          <div className="text-xs font-medium">まとめ役が変えたところ</div>
+          <div className="text-xs font-medium">まとめ役が変更した内容</div>
           <div className="text-xs">{d.adjusted}</div>
         </div>
       ) : null}

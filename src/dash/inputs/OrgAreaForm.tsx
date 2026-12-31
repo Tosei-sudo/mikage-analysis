@@ -101,7 +101,7 @@ function BasicFields({ words, list, f, set, field }: FieldsProps) {
 function IdField({ words, f, set, a }: FieldsProps) {
   const linked = a?.requests?.total;
   return (
-    <FieldRow label="管理番号" as="label" note={linked ? `撮像依頼 ${linked} 件がつながっているので変更不可` : !a ? `空なら自動で付番（${words.idExample} の形）` : undefined}>
+    <FieldRow label="管理番号" as="label" note={linked ? `撮像依頼 ${linked} 件が紐付いているため変更不可` : !a ? `空欄の場合は自動で付番（${words.idExample} の形式）` : undefined}>
       <Input className="h-7 flex-1" value={f.id} aria-label="管理番号" disabled={Boolean(linked)} onChange={(e) => set({ id: e.target.value })} />
     </FieldRow>
   );
@@ -124,7 +124,7 @@ function ColorField({ f, set, a }: FieldsProps) {
   return (
     <FieldRow label="色">
       <input type="color" className="h-6 w-10 cursor-pointer rounded border bg-transparent p-0" aria-label="色" value={shown} onChange={(e) => set({ color: e.target.value })} />
-      {f.color ? <Button size="xs" variant="ghost" onClick={() => set({ color: "" })} title="空にする（カテゴリーの色）">カテゴリーの色に</Button> : <Note>カテゴリーの色</Note>}
+      {f.color ? <Button size="xs" variant="ghost" onClick={() => set({ color: "" })} title="空欄にする（カテゴリーの色を使用）">カテゴリーの色を使用</Button> : <Note>カテゴリーの色</Note>}
     </FieldRow>
   );
 }
@@ -134,14 +134,14 @@ function DetailFields(d: FieldsProps) {
   const teams = list.teams ?? [];
   return (
     <>
-      {field("alias") ? <TextField label="別名" value={f.aliases} note="「,」で区切る" onChange={(aliases) => set({ aliases })} /> : null}
+      {field("alias") ? <TextField label="別名" value={f.aliases} note="「,」区切り" onChange={(aliases) => set({ aliases })} /> : null}
       {field("id") ? <IdField {...d} /> : null}
       {field("parent") ? <ParentField {...d} /> : null}
       {field("ownerGroup") ? (
         <ChoiceField label="担当チーム" value={f.ownerGroup} any={teams.length > 0} options={teams.map((t) => [t, t])} known={teams.includes(f.ownerGroup)} missing="チームの表になし" onChange={(ownerGroup) => set({ ownerGroup })} />
       ) : null}
       {field("priority") ? (
-        <FieldRow label="重要度" as="label" note="1（最も高い）〜1000。空なら依頼の既定と同じ 500">
+        <FieldRow label="重要度" as="label" note="1（最も高い）〜1000。空欄の場合は依頼の既定と同じ 500">
           <Input className="h-7 w-24" inputMode="numeric" value={f.priority} aria-label="重要度" placeholder="500" onChange={(e) => set({ priority: e.target.value })} />
         </FieldRow>
       ) : null}
@@ -150,7 +150,7 @@ function DetailFields(d: FieldsProps) {
       {field("note") ? <FieldRow label="メモ" as="label"><Textarea className="min-h-12 flex-1 text-xs" value={f.note} aria-label="メモ" onChange={(e) => set({ note: e.target.value })} /></FieldRow> : null}
       {field("active") ? (
         <FieldRow label="有効">
-          <Check checked={f.active} onChange={(v) => set({ active: v })} className="text-xs" title="外すと停止中（削除の代わり。一覧では「停止中も」で出す）">有効</Check>
+          <Check checked={f.active} onChange={(v) => set({ active: v })} className="text-xs" title="外すと停止中（削除の代わり。一覧では「停止中も」で表示）">有効</Check>
         </FieldRow>
       ) : null}
     </>
@@ -170,7 +170,7 @@ export function AreaFormBox({ words, owner, list, f, set, tab, setTab, detail, i
   return (
     <div className="orgAreaForm flex flex-col rounded border px-2 py-1">
       <Bar className="pb-0.5">
-        <span className="text-xs font-medium">{a ? (canEdit ? `「${a.name}」を直す` : `「${a.name}」`) : `新しい${title}`}</span>
+        <span className="text-xs font-medium">{a ? (canEdit ? `「${a.name}」を編集` : `「${a.name}」`) : `新しい${title}`}</span>
         <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="ml-auto">
           <TabsList className="h-6!">
             <TabsTrigger value="basic" className="px-2 text-xs">基本</TabsTrigger>
@@ -189,7 +189,7 @@ export function AreaFormBox({ words, owner, list, f, set, tab, setTab, detail, i
         <Bar className="pt-1">
           <Button size="sm" className="orgAreaSave" disabled={busy || (Boolean(a) && !edited)} onClick={onSave}>{a ? "更新" : "保存"}</Button>
           {edited ? <Button size="sm" variant="ghost" disabled={busy} onClick={onUndo}>取消</Button> : null}
-          {following ? <Note>形を変えると、地域の形に合わせる撮像依頼 {following} 件もこの形に</Note> : null}
+          {following ? <Note>形を変更すると、地域の形に合わせる撮像依頼 {following} 件もこの形に変更</Note> : null}
         </Bar>
       ) : null}
     </div>
@@ -203,7 +203,7 @@ function AreaFacts({ a, requests, images, problems }: { a: OrgArea; requests: Li
     <div className="orgAreaFacts mt-1 flex flex-col gap-0.5 border-t pt-1 text-xs">
       <div>
         <span className="text-muted-foreground">撮像依頼: </span>
-        {r?.total ? `${r.total} 件（有効 ${r.active}・地域の形に合わせる ${r.following}）` : "つながる依頼なし"}
+        {r?.total ? `${r.total} 件（有効 ${r.active}・地域の形に合わせる ${r.following}）` : "紐付く依頼なし"}
       </div>
       {requests.length ? (
         <ul className="orgAreaRequests ml-2 flex max-h-24 flex-col overflow-auto">
@@ -219,7 +219,7 @@ function AreaFacts({ a, requests, images, problems }: { a: OrgArea; requests: Li
       <div className="orgAreaImages">
         <span className="text-muted-foreground">この地域の画像: </span>
         {images === "wait" ? "検索中…" : !images ? "取得不可" : images.last
-          ? `最後 ${when(images.last.time)}（${[images.last.sensor, images.last.catalog].filter(Boolean).join("・")}）・直近 ${images.days} 日 ${images.recent} 枚`
+          ? `最新 ${when(images.last.time)}（${[images.last.sensor, images.last.catalog].filter(Boolean).join("・")}）・直近 ${images.days} 日 ${images.recent} 枚`
           : `なし（直近 ${images.days} 日 ${images.recent} 枚）`}
       </div>
       <div className="text-muted-foreground">更新: {a.updatedAt ? `${when(a.updatedAt)}${a.updatedBy ? `（${a.updatedBy}）` : ""}` : "不明"}・{a.shape}</div>

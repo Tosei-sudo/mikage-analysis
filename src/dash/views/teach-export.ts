@@ -28,8 +28,8 @@ const text = (v: unknown) => (v === null || v === undefined ? "" : String(v).tri
 export function teachImages(columns: string[], rows: unknown[][], imageColumn: string): TeachList {
   const cols = obsColumns(columns);
   const none = (problem: string): TeachList => ({ images: [], kinds: [], problem });
-  if (!imageColumn || !columns.includes(imageColumn)) return none("画像 ID の列なし。観測記録のデータを元に（「編集…」で元のデータを選ぶ）");
-  if (!cols.present && !cols.unseen) return none("在不在（PRESENT）の列なし。観測記録のデータを元に（「編集…」で元のデータを選ぶ）");
+  if (!imageColumn || !columns.includes(imageColumn)) return none("画像 ID の列なし。観測記録のデータが必要（「編集…」で元のデータを選択）");
+  if (!cols.present && !cols.unseen) return none("在不在（PRESENT）の列なし。観測記録のデータが必要（「編集…」で元のデータを選択）");
   const [idAt, nameAt, satAt] = [imageColumn, cols.image, cols.satellite].map((c) => (c ? columns.indexOf(c) : -1));
   const images = new Map<string, TeachImage>();
   const kinds = new Map<string, number>();
@@ -143,11 +143,11 @@ export function summaryOf(answers: TeachAnswer[]): TeachDone {
     images: made.length, records: sum((x) => x.count),
     failed: answers.filter((x) => x.why).map((x) => ({ name: x.name, why: x.why })),
     notes: [
-      ...(skipped.size ? [`書かない記録: ${[...skipped].sort((a, b) => b[1] - a[1]).map(([why, k]) => `${why} ${n(k)} 件`).join("・")}`] : []),
+      ...(skipped.size ? [`書き出しの対象外の記録: ${[...skipped].sort((a, b) => b[1] - a[1]).map(([why, k]) => `${why} ${n(k)} 件`).join("・")}`] : []),
       ...(empty ? [`記録 0 件の画像 ${n(empty)} 枚（対象のない画像として保存）`] : []),
       ...(moved ? [`位置合わせをした画像 ${n(moved)} 枚（座標は生画像の画素）`] : []),
-      ...(unlooked ? [`点検で自動継続の記録（人が個別に見ていない）${n(unlooked)} 件（ai_continuation の値で見分けて、学習から外せる）`] : []),
-      ...(unplaced ? [`ポリゴンなし（画素だけ）の記録 ${n(unplaced)} 件`] : []),
+      ...(unlooked ? [`点検で自動継続の記録（人が個別に見ていない）${n(unlooked)} 件（ai_continuation の値で判別し、学習から除外可能）`] : []),
+      ...(unplaced ? [`ポリゴンなし（画素のみ）の記録 ${n(unplaced)} 件`] : []),
       ...made.flatMap((x) => (x.note ? [`${x.name}: ${x.note}`] : [])),
     ],
   };

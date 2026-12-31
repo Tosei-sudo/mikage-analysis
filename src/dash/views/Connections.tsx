@@ -97,7 +97,7 @@ export function ConnectionsView({ opts, wall }: ViewProps) {
                     <td className="w-px py-0.5 pr-2 whitespace-nowrap"><span className={`rounded px-1.5 py-px ${TONE[state]}`}>{CONN_LABEL[state]}</span></td>
                     <td className="w-full max-w-0 overflow-hidden py-0.5 text-ellipsis whitespace-nowrap">{t.title || t.name}</td>
                     <td className="py-0.5 pl-1 whitespace-nowrap text-right tabular-nums text-muted-foreground">{check?.ms !== null && check?.ms !== undefined ? `${check.ms.toLocaleString("ja-JP")} ms` : ""}</td>
-                    <td className="py-0.5 pl-2 whitespace-nowrap text-right text-muted-foreground" title={check?.edited ? valueText(check.edited) : "レイヤーが更新の日時を言わない"}>
+                    <td className="py-0.5 pl-2 whitespace-nowrap text-right text-muted-foreground" title={check?.edited ? valueText(check.edited) : "レイヤーの更新日時は不明"}>
                       {check?.error ? "応答なし" : check?.edited ? `更新 ${agoText(check.edited, now)}` : check ? "更新 —" : ""}
                     </td>
                   </tr>
@@ -107,7 +107,7 @@ export function ConnectionsView({ opts, wall }: ViewProps) {
           </div>
         ))}
       </div>
-      <Note className="shrink-0 text-[11px]">レイヤーの情報だけを {o.every < 60 ? `${o.every} 秒` : `${o.every / 60} 分`}ごとに確認（{(o.slow / 1000).toLocaleString("ja-JP")} 秒以上は遅い）</Note>
+      <Note className="shrink-0 text-[11px]">レイヤーの情報のみを {o.every < 60 ? `${o.every} 秒` : `${o.every / 60} 分`}ごとに確認（{(o.slow / 1000).toLocaleString("ja-JP")} 秒以上は遅い）</Note>
     </div>
   );
 }
@@ -129,7 +129,7 @@ export function ConnectionsFields({ opts, setOpts }: ViewFieldsProps) {
       </div>
       <div className="flex items-center gap-2">
         <span className="w-[5.5rem] shrink-0 text-muted-foreground">遅い</span>
-        <NativeSelect size="sm" value={String(o.slow)} aria-label="遅いとみなす速さ" onChange={(e) => set({ slow: Number(e.target.value) })}>
+        <NativeSelect size="sm" value={String(o.slow)} aria-label="遅いとみなす応答時間" onChange={(e) => set({ slow: Number(e.target.value) })}>
           {CONN_SLOW.map((s) => <NativeSelectOption key={s} value={String(s)}>{s / 1000} 秒以上</NativeSelectOption>)}
         </NativeSelect>
       </div>

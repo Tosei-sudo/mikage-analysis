@@ -36,7 +36,7 @@ export function Sky({ p, targets, opts, wall, call, state }: ViewProps) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [tick, setTick] = useState(0);
-  /** 「計算し直す」を押した（MIKAGE が対象・建物を読み直す。期間・衛星を変えたときは読んだものを使う）。 */
+  /** 「再計算」を押した（MIKAGE が対象・建物を読み直す。期間・衛星を変えたときは読んだものを使う）。 */
   const fresh = useRef(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const list = useRef<HTMLTableSectionElement>(null);
@@ -70,7 +70,7 @@ export function Sky({ p, targets, opts, wall, call, state }: ViewProps) {
     setChosen(next);
     if (next) list.current?.querySelector(`[data-key="${CSS.escape(next)}"]`)?.scrollIntoView({ block: "nearest" });
   };
-  if (!target) return <Note>見通しの対象を選ぶ</Note>;
+  if (!target) return <Note>見通しの対象を選択</Note>;
   const when = answer ? `${timeText(answer.start).slice(0, 16)}〜${timeText(answer.end).slice(0, 16)}` : "";
   // 点: 窓の外を下に、選んだ回をいちばん上に
   const dots = answer ? [...answer.passes].sort((a, b) => Number(a.inside) - Number(b.inside) || Number(keyOf(a) === chosen) - Number(keyOf(b) === chosen)) : [];
@@ -81,10 +81,10 @@ export function Sky({ p, targets, opts, wall, call, state }: ViewProps) {
           {answer ? `${answer.target.name}（高さ ${answer.target.height} m${answer.target.opening ? `・${answer.target.opening}` : "・屋外"}）` : "計算中…"}
         </Note>
         {busy ? <Spinner /> : null}
-        <Button size="xs" variant="ghost" title="建物・開口部・衛星を MIKAGE が読み直して計算" onClick={() => { fresh.current = true; setTick((x) => x + 1); }} disabled={busy}><RefreshCwIcon />計算し直す</Button>
+        <Button size="xs" variant="ghost" title="MIKAGE が建物・開口部・衛星を再読み込みして計算" onClick={() => { fresh.current = true; setTick((x) => x + 1); }} disabled={busy}><RefreshCwIcon />再計算</Button>
       </div>
       {error ? <Notice tone="bad">{error}</Notice> : null}
-      {answer?.target.closed ? <Notice tone="warn">開口部は「閉」と記録されている（開いているときの窓）</Notice> : null}
+      {answer?.target.closed ? <Notice tone="warn">開口部の記録は「閉」（開いている場合の窓を表示）</Notice> : null}
       {answer ? (
         <>
           <Note className="skySummary" data-start={answer.start} data-end={answer.end}>{skySummary(answer, o, when)}</Note>
@@ -144,19 +144,19 @@ export function Sky({ p, targets, opts, wall, call, state }: ViewProps) {
                           <td className="px-1">{timeText(p.time).slice(0, 16)}</td>
                           <td className="px-1"><span className="mr-1 inline-block size-2 rounded-full" style={{ background: p.inside ? INSIDE : OUTSIDE }} />{p.satellite}</td>
                           <td className="px-1">{wayText(p)}</td>
-                          <td className="px-1" title={p.edge ? "窓の縁から 1° 以内。軌道の誤差で外れることがある" : undefined}>{angleText(p)}</td>
+                          <td className="px-1" title={p.edge ? "窓の縁から 1° 以内。軌道の誤差で外れる可能性あり" : undefined}>{angleText(p)}</td>
                           <td className="px-1">{Math.round(p.azimuth)}°</td>
                           {squints ? <td className="px-1">{p.squint}</td> : null}
                           <td className="px-1">{p.inside ? p.depth : "窓の外"}</td>
                           <td className="px-1">{p.sun || "—"}</td>
-                          {overlaps ? <td className="px-1" title="点と同じ距離に、衛星に向いた建物の面（屋根・壁）がある。SAR では同じ画素に重なって写る">{p.overlap || "—"}</td> : null}
+                          {overlaps ? <td className="px-1" title="点と同じ距離に、衛星に向いた建物の面（屋根・壁）あり。SAR では同じ画素に重なって写る">{p.overlap || "—"}</td> : null}
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
               ) : (
-                <Note className="skyNone">{answer.passes.length ? "窓に入る回なし（「編集…」で窓の外の回も一覧に出せる）" : "期間内の撮像機会なし"}</Note>
+                <Note className="skyNone">{answer.passes.length ? "窓に入る回なし（「編集…」で窓の外の回も一覧に表示可能）" : "期間内の撮像機会なし"}</Note>
               )}
               <Note className="mt-1 block">{answer.window.text}・衛星 {answer.satellites} 機</Note>
             </div>
@@ -179,17 +179,17 @@ export function SkyFields({ opts, setOpts }: ViewFieldsProps) {
           {Array.from({ length: SKY_MAX_DAYS }, (_, i) => i + 1).map((d) => <NativeSelectOption key={d} value={String(d)}>今から {d} 日</NativeSelectOption>)}
         </NativeSelect>
       </FieldRow>
-      <FieldRow label="種別" note="なにも選ばなければすべて">
+      <FieldRow label="種別" note="未選択の場合はすべて">
         {kinds.map((k) => (
           <Check key={k} checked={o.kinds.includes(k)} label={`種別 ${k}`} onChange={(v) => set({ kinds: v ? [...o.kinds, k] : o.kinds.filter((x) => x !== k) })}>{k}</Check>
         ))}
       </FieldRow>
-      <FieldRow label="衛星" note="衛星名・別名（カンマ区切り。空はすべて）">
-        <Input className="h-7 min-w-0 flex-1 text-xs" value={o.satellites} aria-label="衛星で絞る" placeholder="SAR-Y1, OPT-X2" onChange={(e) => set({ satellites: e.target.value })} />
+      <FieldRow label="衛星" note="衛星名・別名（カンマ区切り。空欄はすべて）">
+        <Input className="h-7 min-w-0 flex-1 text-xs" value={o.satellites} aria-label="衛星で絞り込み" placeholder="SAR-Y1, OPT-X2" onChange={(e) => set({ satellites: e.target.value })} />
       </FieldRow>
       <FieldRow label="一覧">
         <Check checked={o.outside} label="窓の外の回も一覧に" onChange={(v) => set({ outside: v })}>窓の外の回も一覧に</Check>
-        <Check checked={o.sunInside} label="中まで日が差す回だけ" onChange={(v) => set({ sunInside: v })}>光学は中まで日が差す回だけ</Check>
+        <Check checked={o.sunInside} label="中まで日が差す回のみ" onChange={(v) => set({ sunInside: v })}>光学は中まで日が差す回のみ</Check>
       </FieldRow>
     </div>
   );

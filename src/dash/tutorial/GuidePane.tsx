@@ -77,17 +77,17 @@ export function GuidePane() {
               <ul className="list-disc space-y-1 pl-4.5">{s.points.map((t) => <li key={t}><Rich text={t} /></li>)}</ul>
             </section>
           ) : null}
-          {ok && rest.length ? <Box title={s.points ? "次は" : "分かったこと"} lines={rest} /> : null}
+          {ok && rest.length ? <Box title={s.points ? "次のステップ" : "分かったこと"} lines={rest} /> : null}
           {s.points && ok ? null : <Box title="考え方" lines={s.why} />}
           {s.more && !ok ? <Box title={s.more[0]} lines={[s.more[1]]} /> : null}
         </div>
         <footer className="flex items-center gap-2 border-t px-4 py-3">
           <Button variant="outline" size="sm" disabled={!at} onClick={back}>戻る</Button>
           {s.hint && !ok && !hinted.value ? <Button variant="outline" size="sm" onClick={() => { hinted.value = true; }}>ヒント</Button> : null}
-          {read || ok || s.own ? null : <Button variant="outline" size="sm" aria-pressed={demo} title="代わりに操作して見せる" onClick={() => void play()}>{demo ? "停止" : "実演"}</Button>}
+          {read || ok || s.own ? null : <Button variant="outline" size="sm" aria-pressed={demo} title="この手順の操作を実演" onClick={() => void play()}>{demo ? "停止" : "実演"}</Button>}
           <span className="flex-1" />
           {read || ok ? <Button id="guideNext" size="sm" onClick={next}>{last ? "コースを終了" : "次へ"}</Button>
-            : s.must ? null : <Button id="guideSkip" variant="ghost" size="sm" title="この手順を済ませた形にして、次へ進む" onClick={skip}>とばす</Button>}
+            : s.must ? null : <Button id="guideSkip" variant="ghost" size="sm" title="この手順を完了した状態にして、次へ進む" onClick={skip}>スキップ</Button>}
         </footer>
       </aside>
       <Spot />

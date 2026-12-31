@@ -25,10 +25,10 @@ import { type Stage, ThreeView, webglOk } from "../../b3d/three-view";
 import { CanvasView } from "../../b3d/canvas-view";
 
 /** 周りの範囲（m。0 は選んだ建物だけ）と、周りに出す建物の上限。 */
-export const AROUND_CHOICES: [number, string][] = [[0, "選んだ建物だけ"], [50, "50 m"], [100, "100 m"], [200, "200 m"], [500, "500 m"]];
+export const AROUND_CHOICES: [number, string][] = [[0, "選択した建物のみ"], [50, "50 m"], [100, "100 m"], [200, "200 m"], [500, "500 m"]];
 const MOST_AROUND = 80;
 export type Engine = "auto" | "canvas";
-export const ENGINES: [Engine, string][] = [["auto", "自動（WebGL、使えなければ Canvas）"], ["canvas", "Canvas（奥から順に塗る）"]];
+export const ENGINES: [Engine, string][] = [["auto", "自動（WebGL、使用不可の場合は Canvas）"], ["canvas", "Canvas（奥から順に描画）"]];
 
 export interface B3dOpts {
   around: number;
@@ -111,9 +111,9 @@ export function Building3dView({ p, r, targets, column, opts }: ViewProps) {
       const out: Loaded = { key, rows: new Map(), openings: new Map(), changes: [], error: "" };
       const problems: string[] = [];
       await Promise.all([
-        read3d(ids, origin, fresh).then((m) => { out.rows = m; }, (e: Error) => problems.push(`建物の 3D を読めない（${e.message}）`)),
-        readOpenings(ids).then((m) => { out.openings = m; }, (e: Error) => problems.push(`開口部を読めない（${e.message}）`)),
-        readChanges(selected.id).then((c) => { out.changes = c; }, (e: Error) => problems.push(`変更記録を読めない（${e.message}）`)),
+        read3d(ids, origin, fresh).then((m) => { out.rows = m; }, (e: Error) => problems.push(`建物の 3D の読み込みに失敗（${e.message}）`)),
+        readOpenings(ids).then((m) => { out.openings = m; }, (e: Error) => problems.push(`開口部の読み込みに失敗（${e.message}）`)),
+        readChanges(selected.id).then((c) => { out.changes = c; }, (e: Error) => problems.push(`変更記録の読み込みに失敗（${e.message}）`)),
       ]);
       out.error = problems.join("。");
       if (live) setLoaded(out);
@@ -130,7 +130,7 @@ export function Building3dView({ p, r, targets, column, opts }: ViewProps) {
   const stages = useMemo((): Stage[] => {
     if (!selected || !origin || loaded?.key !== key) return [];
     const make = (b: LedgerBuilding | null, id: string): Shown => {
-      if (!b) return { id, name: selected.name, state: "", faces: [], lod: 0, from: "なし（まだ台帳にない）", top: null, outline: [] };
+      if (!b) return { id, name: selected.name, state: "", faces: [], lod: 0, from: "なし（台帳に未登録）", top: null, outline: [] };
       return shownOf(b, loaded.rows.get(b.id) ?? [], loaded.openings.get(b.id) ?? [], origin);
     };
     const others = shown.slice(1).map((b) => make(b, b.id));
@@ -146,7 +146,7 @@ export function Building3dView({ p, r, targets, column, opts }: ViewProps) {
 
   if (!all) return <div className="flex h-full"><div className="m-auto"><Spinner /></div></div>;
   if (!selected) {
-    return <Note>{target ? `建物「${target}」の外形（SHAPE）なし（データに形の列を入れる: SELECT *）` : "建物を選ぶ"}</Note>;
+    return <Note>{target ? `建物「${target}」の外形（SHAPE）なし（データに形状の列が必要: SELECT *）` : "建物を選択"}</Note>;
   }
   const mine = stages[0]?.buildings[0];
   return (
@@ -165,7 +165,7 @@ export function Building3dView({ p, r, targets, column, opts }: ViewProps) {
             {AROUND_CHOICES.map(([k, l]) => <NativeSelectOption key={k} value={String(k)}>{k ? `周り ${l}` : l}</NativeSelectOption>)}
           </NativeSelect>
           <NativeSelect size="sm" value={String(moment)} aria-label="変化の前後" disabled={!moments.length} onChange={(e) => setMoment(Number(e.target.value))}>
-            <NativeSelectOption value="-1">{moments.length ? "今の形" : "変更の記録なし"}</NativeSelectOption>
+            <NativeSelectOption value="-1">{moments.length ? "現在の形状" : "変更の記録なし"}</NativeSelectOption>
             {moments.map((x, i) => <NativeSelectOption key={i} value={String(i)}>{`${timeText(x.at)} の前後（${x.what.join("・")}）`}</NativeSelectOption>)}
           </NativeSelect>
         </span>
@@ -174,7 +174,7 @@ export function Building3dView({ p, r, targets, column, opts }: ViewProps) {
       <div className="relative min-h-0 flex-1 overflow-hidden rounded-md border">
         {loaded?.key === key ? <Viewer stages={stages} engine={o.engine} /> : <div className="flex h-full"><div className="m-auto"><Spinner /></div></div>}
       </div>
-      {m ? <Note className="shrink-0">{`変更: ${m.what.join("・")}${m.source ? `（${m.source}${m.image ? `・画像 ${m.image}` : ""}）` : ""}。周りの建物は今の形`}</Note> : null}
+      {m ? <Note className="shrink-0">{`変更: ${m.what.join("・")}${m.source ? `（${m.source}${m.image ? `・画像 ${m.image}` : ""}）` : ""}。周りの建物は現在の形状`}</Note> : null}
       <Legend />
     </div>
   );
@@ -192,14 +192,14 @@ function Legend() {
   const items: [string, string][] = [
     ["屋根", faceColor({ kind: "roof", rings: [] }, pal)], ["壁", faceColor({ kind: "wall", rings: [] }, pal)],
     ["窓", faceColor({ kind: "opening", rings: [], what: "窓" }, pal)], ["扉", faceColor({ kind: "opening", rings: [], what: "扉" }, pal)],
-    ["開いた口", faceColor({ kind: "opening", rings: [], state: "開" }, pal)],
+    ["開いた開口部", faceColor({ kind: "opening", rings: [], state: "開" }, pal)],
   ];
   return (
     <div className="b3dLegend flex shrink-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
       {items.map(([l, c]) => (
         <span key={l} className="inline-flex items-center gap-1"><span className="inline-block size-2.5 rounded-sm border" style={{ background: c }} aria-hidden />{l}</span>
       ))}
-      <span>選んだ建物の外形は状態の色・周りの建物は淡く・格子は 10 m</span>
+      <span>選択した建物の外形は状態の色・周りの建物は淡色・格子は 10 m</span>
     </div>
   );
 }
@@ -254,7 +254,7 @@ function Viewer({ stages, engine }: { stages: Stage[]; engine: Engine }) {
         </g>
         <text y="14" textAnchor="middle" fontSize="8" className="fill-muted-foreground">北</text>
       </svg>
-      <span className="pointer-events-none absolute bottom-1 right-2 text-[10px] text-muted-foreground">{kind === "webgl" ? "WebGL" : engine === "canvas" ? "Canvas" : "Canvas（WebGL が使えない）"}</span>
+      <span className="pointer-events-none absolute bottom-1 right-2 text-[10px] text-muted-foreground">{kind === "webgl" ? "WebGL" : engine === "canvas" ? "Canvas" : "Canvas（WebGL は使用不可）"}</span>
       {tip ? (
         <div className="b3dTip pointer-events-none absolute z-10 max-w-64 rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow" style={{ left: tip.x + 12, top: tip.y + 12 }}>
           <div className="font-medium">{tip.s.name || tip.s.id}</div>
@@ -271,12 +271,12 @@ export function Building3dFields({ opts, setOpts }: ViewFieldsProps) {
   const has3d = Boolean(tableOf("TBL_BUILDING_3D"));
   return (
     <>
-      <FieldRow label="周りの建物" note={`選んだ建物から、この距離の中の建物も淡く出す（近い順に ${MOST_AROUND} 棟まで）`}>
+      <FieldRow label="周りの建物" note={`選択した建物からこの距離以内の建物も淡色で表示（近い順に ${MOST_AROUND} 棟まで）`}>
         <NativeSelect size="sm" value={String(o.around)} aria-label="周りの範囲（既定）" onChange={(e) => setOpts({ ...o, around: Number(e.target.value) })}>
           {AROUND_CHOICES.map(([k, l]) => <NativeSelectOption key={k} value={String(k)}>{l}</NativeSelectOption>)}
         </NativeSelect>
       </FieldRow>
-      <FieldRow label="描き方" note={has3d ? "3D の表（建物の 3D）の詳しい形も描く" : "設定ファイルに建物の 3D の表（buildings.threeD）なし: 台帳の数値と箱だけ"}>
+      <FieldRow label="描き方" note={has3d ? "3D の表（建物の 3D）の詳細な形状も描画" : "設定ファイルに建物の 3D の表（buildings.threeD）なし: 台帳の数値と箱のみ"}>
         <NativeSelect size="sm" value={o.engine} aria-label="描き方" onChange={(e) => setOpts({ ...o, engine: e.target.value as Engine })}>
           {ENGINES.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
         </NativeSelect>

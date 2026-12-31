@@ -404,7 +404,7 @@ export function ObsNewInput({ p, state, user, wall, targets, call }: InputProps)
   });
 
   if (!image) {
-    return <Note className="m-auto p-2 text-center">記録する画像なし（ほかのパネル（画像のカード・表・地図）で画像を選ぶか、上で選ぶ。「画像を見る」の「クリック記録」でも）</Note>;
+    return <Note className="m-auto p-2 text-center">記録する画像なし（他のパネル（画像のカード・表・地図）か、上の欄で画像を選択。「画像を見る」の「クリック記録」でも開始可能）</Note>;
   }
   const off = wall || !got;
   const body = (g: Around): React.ReactNode => {
@@ -425,7 +425,7 @@ export function ObsNewInput({ p, state, user, wall, targets, call }: InputProps)
     return ai ? <FoundList got={g} ai={ai} off={off || busy} focus={focus} record={recordFound} reject={rejectFound} open={openFound} pick={pick} /> : null;
   };
   const reread = (
-    <Button size="icon-xs" variant="ghost" className="ml-auto" aria-label="最新を取得" title="この画像の記録・前後の画像の対象物・担当を読み直す" disabled={loads.busy} onClick={() => load(true)}>
+    <Button size="icon-xs" variant="ghost" className="ml-auto" aria-label="最新を取得" title="この画像の記録・前後の画像の対象物・担当の最新を取得" disabled={loads.busy} onClick={() => load(true)}>
       {loads.busy ? <Spinner /> : <RefreshCwIcon />}
     </Button>
   );
@@ -453,7 +453,7 @@ export function ObsNewInput({ p, state, user, wall, targets, call }: InputProps)
           {/* 送るのは欄と一覧だけ。保存と「点検して完了」はいつも見える所に */}
           <div className="min-h-44 flex-1 overflow-y-auto">
             {body(got)}
-            {!wall ? <Note className="pt-1 text-[11px]">不可範囲・見本の連続記録・可動部・記録の削除は QGIS の観測記録で</Note> : null}
+            {!wall ? <Note className="pt-1 text-[11px]">不可範囲・見本の連続記録・可動部・記録の削除は QGIS の観測記録で操作</Note> : null}
           </div>
           {tab === "form" ? (
             <FormBar id={`obsNewForm-${p.id}`} f={f} busy={busy} off={off || busy || Boolean(problem) || !recordId || Boolean(ask)} problem={problem} typed={typed}
@@ -494,7 +494,7 @@ function ImageLine({ image, got, target, reread }: { image: ImageItem; got: Arou
 function ViewTabs({ tab, setTab, f, got, ai }: { tab: Tab; setTab: (t: Tab) => void; f: Form; got: Around; ai: Ai | null }) {
   return (
     <ToggleGroup type="single" variant="outline" size="sm" value={tab} className="flex-wrap" aria-label="観測記録の作成の表示" onValueChange={(v) => { if (v) setTab(v as Tab); }}>
-      <ToggleGroupItem value="form" className="px-2">{f.edit ? "記録を直す" : f.source ? "継続" : "新しい記録"}</ToggleGroupItem>
+      <ToggleGroupItem value="form" className="px-2">{f.edit ? "記録を編集" : f.source ? "継続" : "新しい記録"}</ToggleGroupItem>
       <ToggleGroupItem value="carried" className="obsNewCarriedTab px-2">前後の画像の対象物 {got.carried.length + got.more}</ToggleGroupItem>
       {ai && (ai.fresh.length || tab === "found") ? <ToggleGroupItem value="found" className="obsNewFoundTab px-2 text-purple-700 dark:text-purple-300">AI 新規 {ai.fresh.length + ai.read.more}</ToggleGroupItem> : null}
       <ToggleGroupItem value="records" className="obsNewRecordsTab px-2">この画像の記録 {got.records.length}</ToggleGroupItem>
@@ -506,8 +506,8 @@ function ViewTabs({ tab, setTab, f, got, ai }: { tab: Tab; setTab: (t: Tab) => v
 function WaitNotice({ now, want, drop }: { now: string; want: string; drop: () => void }) {
   return (
     <Notice tone="warn" quiet>
-      {`入力中の記録があるため、画像は ${now} のまま（選んだ画像: ${want}）。保存か取消で替わる `}
-      <Button size="xs" variant="outline" className="dropForm" onClick={drop}>入力を捨てて替える</Button>
+      {`入力中の記録があるため、画像は ${now} のまま（選択した画像: ${want}）。保存か取消で切り替え `}
+      <Button size="xs" variant="outline" className="dropForm" onClick={drop}>入力を破棄して切り替え</Button>
     </Notice>
   );
 }
@@ -515,8 +515,8 @@ function WaitNotice({ now, want, drop }: { now: string; want: string; drop: () =
 function SwapNotice({ name, go, back }: { name: string; go: () => void; back: () => void }) {
   return (
     <Notice tone="warn" quiet>
-      {`入力中の記録あり。「${name}」を開くと捨てる `}
-      <Button size="xs" variant="outline" onClick={go}>捨てて開く</Button>
+      {`入力中の記録あり。「${name}」を開くと破棄 `}
+      <Button size="xs" variant="outline" onClick={go}>破棄して開く</Button>
       <Button size="xs" variant="ghost" onClick={back}>入力に戻る</Button>
     </Notice>
   );

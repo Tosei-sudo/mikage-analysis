@@ -43,7 +43,7 @@ export class CanvasView {
   constructor(private host: HTMLElement, private palette: Palette, private onHover: (s: Shown | null, x: number, y: number) => void) {
     this.canvas = document.createElement("canvas");
     this.canvas.className = "b3dCanvas block h-full w-full touch-none";
-    this.canvas.setAttribute("aria-label", "建物の立体（ドラッグで回す・ホイールで寄る・右ドラッグで動かす）");
+    this.canvas.setAttribute("aria-label", "建物の立体（ドラッグで回転・ホイールで拡大縮小・右ドラッグで移動）");
     host.appendChild(this.canvas);
     const c = this.canvas;
     c.addEventListener("contextmenu", (e) => e.preventDefault());

@@ -205,7 +205,7 @@ describe("対象物の流れ", () => {
     const row = (name: string) => page.locator("section[data-panel=names] tbody tr[data-row]", { has: page.locator(`td:text-is('${name}')`) }).first();
     await row("船舶-1").click();
     await settled();
-    await expect.poll(() => box().locator(".flowPicked").innerText()).toContain("ほかのパネルで選んだ 1 個体");
+    await expect.poll(() => box().locator(".flowPicked").innerText()).toContain("他のパネルで選択した 1 個体");
     expect(await box().locator(".flowThing .flowName").allInnerTexts()).toEqual(["船舶-1"]);
     expect(await box().locator("select[aria-label=対象の個体]").count()).toBe(0);
     await row("船舶-2").click({ modifiers: ["Control"] });

@@ -154,11 +154,11 @@ export function OrgAreasInput({ p, state, wall, scope, column, call }: InputProp
         <span className="text-xs font-medium">{title}</span>
         <Button size="icon-xs" variant="ghost" aria-label="最新を取得" title="最新を取得" disabled={act.busy} onClick={() => load(true)}><RefreshCwIcon /></Button>
         {list ? <Note className="orgAreaCount">{shown.length === list.areas.length ? `${list.areas.length} 件` : `${shown.length} / ${list.areas.length} 件`}</Note> : null}
-        {canEdit ? <Button size="xs" variant="ghost" className="ml-auto" onClick={() => void fresh()}><PlusIcon />新しく</Button> : null}
+        {canEdit ? <Button size="xs" variant="ghost" className="ml-auto" onClick={() => void fresh()}><PlusIcon />新規</Button> : null}
       </Bar>
       <Filters view={view} set={(patch) => setView((v) => ({ ...v, ...patch }))} marks={marks} />
       {!list ? (act.busy ? <Spinner /> : null) : !shown.length ? (
-        <Note>{list.areas.length ? "条件に合う地域なし" : `${title}なし${canEdit ? "（「新しく」から地図のパネルで描く）" : ""}`}</Note>
+        <Note>{list.areas.length ? "条件に合う地域なし" : `${title}なし${canEdit ? "（「新規」から地図のパネルで描く）" : ""}`}</Note>
       ) : (
         <ul className="orgAreaList flex max-h-52 min-h-16 flex-col overflow-auto rounded border">
           {shown.slice(0, view.more).map((x) => (
@@ -195,8 +195,8 @@ function Filters({ view, set, marks }: { view: View; set: (patch: Partial<View>)
         <NativeSelectOption value="any">目印のあるもの</NativeSelectOption>
         {marks.map(([m, n]) => <NativeSelectOption key={m} value={m}>{m}（{n}）</NativeSelectOption>)}
       </NativeSelect>
-      <Check checked={view.stopped} onChange={(v) => set({ stopped: v })} className="text-xs" title="有効でない地域も出す">{STOPPED}も</Check>
-      <Check checked={view.showAll} onChange={(v) => set({ showAll: v })} className="text-xs" title="用途が地名だけの行も出す">地名も</Check>
+      <Check checked={view.stopped} onChange={(v) => set({ stopped: v })} className="text-xs" title="有効でない地域も表示">{STOPPED}も</Check>
+      <Check checked={view.showAll} onChange={(v) => set({ showAll: v })} className="text-xs" title="用途が地名のみの行も表示">地名も</Check>
     </Bar>
   );
 }
@@ -206,7 +206,7 @@ function Row({ x, on, onPick }: { x: OrgArea; on: boolean; onPick: (add: boolean
   const req = requestsText(x.requests);
   return (
     <li data-org-area={x.id || x.key} className={cn("orgAreaRow border-t first:border-t-0", on && "bg-muted/60", !x.active && "opacity-60")}>
-      <button type="button" className="flex w-full items-center gap-1.5 px-1.5 py-0.5 text-left" title="押して開く（Ctrl で選択に足す）"
+      <button type="button" className="flex w-full items-center gap-1.5 px-1.5 py-0.5 text-left" title="押すと開く（Ctrl で選択に追加）"
         onClick={(e) => onPick(e.ctrlKey || e.metaKey || e.shiftKey)}>
         <span className="size-3 shrink-0 rounded-sm border" style={{ background: x.colorShown || "transparent" }} />
         <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
@@ -225,7 +225,7 @@ function Messages({ list, wall, error, said }: { list: OrgList | null; wall: boo
   return (
     <>
       {list?.problems.length ? <Notice tone="warn">{list.problems.join("\n")}</Notice> : null}
-      {list && !list.editable && !wall ? <Notice tone="warn">地名のレイヤーがマップサービスなので変更不可（管理者に連絡: namedAreas に …/FeatureServer/&lt;n&gt;）</Notice> : null}
+      {list && !list.editable && !wall ? <Notice tone="warn">地名のレイヤーがマップサービスのため変更不可（管理者に連絡: namedAreas に …/FeatureServer/&lt;n&gt;）</Notice> : null}
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {said.length ? <Notice className="orgAreaSaid">{said.join("\n")}</Notice> : null}
     </>

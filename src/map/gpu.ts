@@ -53,7 +53,7 @@ export function forceGl(on: boolean): void {
 
 /** 「このツールについて」に出す、今の描き方。 */
 export function drawNote(): string {
-  if (useGl()) return `記録の多い地図は WebGL（${shortGpu(gpuName()) || "確認用"}）、ほかは Canvas`;
+  if (useGl()) return `記録の多い地図は WebGL（${shortGpu(gpuName()) || "確認用"}）、他は Canvas`;
   if (broken) return "Canvas（WebGL の描画が途切れたため）";
   if (drawWay.peek() === "canvas") return "Canvas";
   return gpuName() ? `Canvas（GPU なし: ${shortGpu(gpuName())}）` : "Canvas（GPU なし）";

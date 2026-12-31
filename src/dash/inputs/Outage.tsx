@@ -41,8 +41,8 @@ function OutageForm({ value, state, onSave, onCancel, busy }: {
   // 欄は分まで。直していない日時は表の値のまま（秒を落とさない）
   const read = (k: "start" | "expected" | "recovered") => (times[k] === opened[k] ? value[k] : timeOf(times[k]));
   const parsed = { start: read("start"), expected: read("expected"), recovered: read("recovered") };
-  const bad = parsed.start == null ? "発生日時を入力（YYYY-MM-DD HH:MM）" : parsed.expected === undefined || parsed.recovered === undefined ? "日時が読めない（YYYY-MM-DD HH:MM）"
-    : !v.forSystem && !v.satellite ? "衛星を選ぶ" : v.forSystem && !v.system ? "システムを選ぶ" : "";
+  const bad = parsed.start == null ? "発生日時を入力（YYYY-MM-DD HH:MM）" : parsed.expected === undefined || parsed.recovered === undefined ? "日時の形式が不正（YYYY-MM-DD HH:MM）"
+    : !v.forSystem && !v.satellite ? "衛星を選択" : v.forSystem && !v.system ? "システムを選択" : "";
   const shown = LIMITS.filter(([, , , , sys]) => !sys || v.forSystem);
   const readLimits = shown.map(([role, label, , whole]) => ({ role, ...limitOf(limits[role] ?? "", label, whole) }));
   const wrong = bad || (readLimits.find((x) => x.bad)?.bad ?? "");
@@ -67,14 +67,14 @@ function OutageForm({ value, state, onSave, onCancel, busy }: {
       {v.forSystem ? (
         <FieldRow label="システム">
           <NativeSelect size="sm" value={v.system} aria-label="システム" onChange={(e) => set({ system: e.target.value })}>
-            <NativeSelectOption value="">（選ぶ）</NativeSelectOption>
+            <NativeSelectOption value="">（選択）</NativeSelectOption>
             {systems.map((s) => <NativeSelectOption key={s} value={s}>{s}</NativeSelectOption>)}
           </NativeSelect>
         </FieldRow>
       ) : (
         <FieldRow label="衛星">
           <NativeSelect size="sm" value={v.satellite} aria-label="衛星" onChange={(e) => set({ satellite: e.target.value, sensor: "", mode: "" })}>
-            <NativeSelectOption value="">（選ぶ）</NativeSelectOption>
+            <NativeSelectOption value="">（選択）</NativeSelectOption>
             {Object.keys(sats).map((s) => <NativeSelectOption key={s} value={s}>{s}</NativeSelectOption>)}
             {v.satellite && !(v.satellite in sats) ? <NativeSelectOption value={v.satellite}>{v.satellite}</NativeSelectOption> : null}
           </NativeSelect>
@@ -98,7 +98,7 @@ function OutageForm({ value, state, onSave, onCancel, busy }: {
       <FieldRow label="発生日時">
         <Input className="h-7 w-40 text-xs" value={times.start} aria-label="発生日時" onChange={(e) => setTimes({ ...times, start: e.target.value })} />
       </FieldRow>
-      <FieldRow label="復旧見込み" note="空は未定">
+      <FieldRow label="復旧見込み" note="空欄は未定">
         <Input className="h-7 w-40 text-xs" value={times.expected} aria-label="復旧見込み" placeholder="未定" onChange={(e) => setTimes({ ...times, expected: e.target.value })} />
       </FieldRow>
       {value.id ? (
@@ -117,14 +117,14 @@ function OutageForm({ value, state, onSave, onCancel, busy }: {
       </FieldRow>
       <div className="flex flex-wrap gap-x-3 gap-y-1 pl-1">{shown.map(([role, label, unit, whole]) => limit(role, label, unit, whole))}</div>
       <FieldRow label="その他の影響">
-        <Input className="h-7 min-w-0 flex-1 text-xs" value={v.other} aria-label="その他の影響" placeholder="計算には使わず注意として出す（画質の低下など）" onChange={(e) => set({ other: e.target.value })} />
+        <Input className="h-7 min-w-0 flex-1 text-xs" value={v.other} aria-label="その他の影響" placeholder="計算には使用せず、注意として表示（画質の低下など）" onChange={(e) => set({ other: e.target.value })} />
       </FieldRow>
       <FieldRow label="メモ">
         <Input className="h-7 min-w-0 flex-1 text-xs" value={v.note} aria-label="メモ" onChange={(e) => set({ note: e.target.value })} />
       </FieldRow>
       <Bar>
         <Button size="sm" className="saveOutage" disabled={busy || Boolean(wrong)} onClick={() => onSave({ ...v, ...Object.fromEntries(readLimits.map((x) => [x.role, x.value])), start: parsed.start ?? null, expected: parsed.expected ?? null, recovered: parsed.recovered ?? null })}>保存</Button>
-        <Button size="sm" variant="ghost" onClick={onCancel}>やめる</Button>
+        <Button size="sm" variant="ghost" onClick={onCancel}>取消</Button>
         {wrong ? <Note>{wrong}</Note> : null}
       </Bar>
     </div>
@@ -176,14 +176,14 @@ export function OutageInput({ state, wall, call }: InputProps) {
     <div className="outageInput flex h-full min-h-0 flex-col gap-1.5 text-sm">
       <Bar>
         <Check checked={recovered} onChange={setRecovered}>復旧済みも表示</Check>
-        <Button size="xs" variant="ghost" disabled={act.busy} onClick={() => void read()} title="障害情報の表を読み直す"><RefreshCwIcon />最新を取得</Button>
-        <Note className="outageCount">復旧していない障害 {open} 件（全 {count} 件）</Note>
+        <Button size="xs" variant="ghost" disabled={act.busy} onClick={() => void read()} title="障害情報の表の最新を取得"><RefreshCwIcon />最新を取得</Button>
+        <Note className="outageCount">未復旧の障害 {open} 件（全 {count} 件）</Note>
       </Bar>
       <ul className="outageList min-h-0 flex-1 overflow-auto rounded border">
         {list.map((o) => (
           <li key={o.id} data-outage={o.id} className="flex items-start gap-1.5 border-b px-1.5 py-1 text-xs last:border-b-0">
             {canSave ? (
-              <Check checked={chosen.has(o.id ?? "")} label={`選ぶ ${o.target}`} onChange={(x) => {
+              <Check checked={chosen.has(o.id ?? "")} label={`選択 ${o.target}`} onChange={(x) => {
                 const next = new Set(chosen);
                 if (x) next.add(o.id ?? "");
                 else next.delete(o.id ?? "");
@@ -201,16 +201,16 @@ export function OutageInput({ state, wall, call }: InputProps) {
             </div>
           </li>
         ))}
-        {!list.length && !act.busy ? <li className="px-1.5 py-1 text-xs text-muted-foreground">{recovered ? "障害なし" : "復旧していない障害なし"}</li> : null}
+        {!list.length && !act.busy ? <li className="px-1.5 py-1 text-xs text-muted-foreground">{recovered ? "障害なし" : "未復旧の障害なし"}</li> : null}
       </ul>
       {canSave && !editing ? (
         <Bar>
           <Button size="sm" variant="outline" className="addOutage" disabled={act.busy} onClick={() => setEditing(blankOutage(Date.now()))}><PlusIcon />新規</Button>
           <Button size="sm" variant="outline" disabled={act.busy || picked.length !== 1} onClick={() => setEditing(picked[0])}>編集</Button>
-          <Button size="sm" variant="outline" className="recoverOutage" disabled={act.busy || !picked.some((o) => !o.recovered)} title="選んだ障害の復旧日時を今に" onClick={recover}>復旧</Button>
+          <Button size="sm" variant="outline" className="recoverOutage" disabled={act.busy || !picked.some((o) => !o.recovered)} title="選択した障害の復旧日時を現在の日時に設定" onClick={recover}>復旧</Button>
           {sure
             ? <Button size="sm" variant="destructive" className="deleteOutage" disabled={act.busy || !picked.length} onClick={remove}>{picked.length} 件を削除</Button>
-            : <Button size="sm" variant="ghost" disabled={act.busy || !picked.length} title="間違えて入れた障害を消す（復旧した障害は消さずに「復旧」）" onClick={() => setSure(true)}>削除…</Button>}
+            : <Button size="sm" variant="ghost" disabled={act.busy || !picked.length} title="誤って登録した障害を削除（復旧した障害は削除せず「復旧」を使用）" onClick={() => setSure(true)}>削除…</Button>}
           {act.busy ? <Spinner /> : null}
         </Bar>
       ) : null}

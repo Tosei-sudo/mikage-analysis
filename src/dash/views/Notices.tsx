@@ -87,7 +87,7 @@ export function NoticesView({ p, opts, wall }: ViewProps) {
             setFound((x) => ({ ...x, [t.url]: items }));
             setFailed((x) => { const { [t.url]: _gone, ...rest } = x; return rest; });
           } catch (e) {
-            if (!stop) setFailed((x) => ({ ...x, [t.url]: (e as Error).message || "読めない" }));
+            if (!stop) setFailed((x) => ({ ...x, [t.url]: (e as Error).message || "読み込みに失敗" }));
           }
         }
       };
@@ -127,8 +127,8 @@ export function NoticesView({ p, opts, wall }: ViewProps) {
   for (const n of fresh) counts.set(n.kind, (counts.get(n.kind) ?? 0) + 1);
   const bad = Object.entries(failed).filter(([u]) => urls.has(u));
 
-  if (!o.kinds.length) return <Note className="m-auto">流れに出す種類を選んでいない（「編集…」で選ぶ）</Note>;
-  if (!sources.length && !publishes) return <Note className="m-auto">設定ファイルに流れに入れる表なし（通報記録・建物の変更記録・撮像依頼の承認の記録・撮像の範囲・画像カタログ・ダッシュボードのコメント）</Note>;
+  if (!o.kinds.length) return <Note className="m-auto">表示する種類が未選択（「編集…」で選択）</Note>;
+  if (!sources.length && !publishes) return <Note className="m-auto">設定ファイルに通知の対象となる表なし（通報記録・建物の変更記録・撮像依頼の承認の記録・撮像の範囲・画像カタログ・ダッシュボードのコメント）</Note>;
   const now = Date.now();
   const today = dayText(now);
   const yesterday = dayText(now - DAY);
@@ -136,7 +136,7 @@ export function NoticesView({ p, opts, wall }: ViewProps) {
   return (
     <div className="noticePart flex h-full min-h-0 flex-col gap-1.5 text-sm">
       <div className="noticeCounts flex flex-wrap items-center gap-1.5">
-        {seen === null ? <Note>新しい印は「ここまで見た」のあとから</Note> : (
+        {seen === null ? <Note>新着の印は「ここまで見た」を押した後から表示</Note> : (
           <>
             <span className={`font-medium ${wall ? "text-base" : "text-xs"}`}>新しい {fresh.length.toLocaleString("ja-JP")}</span>
             {NOTICE_SOURCES.filter(([k]) => counts.get(k)).map(([k, label]) => (
@@ -148,7 +148,7 @@ export function NoticesView({ p, opts, wall }: ViewProps) {
         <Button variant="outline" size="xs" className="ml-auto" onClick={markSeen} disabled={!items.length}>ここまで見た</Button>
         {!wall ? <Button variant="ghost" size="xs" disabled={busy} onClick={() => setRound(round + 1)}>{busy ? "確認中…" : "今すぐ確認"}</Button> : null}
       </div>
-      {bad.length ? <Alert tone="warn">読めない表: {bad.map(([u, why]) => `${list.find((t) => t.url === u)?.title || u}（${why}）`).join("、")}</Alert> : null}
+      {bad.length ? <Alert tone="warn">読み込みに失敗した表: {bad.map(([u, why]) => `${list.find((t) => t.url === u)?.title || u}（${why}）`).join("、")}</Alert> : null}
       <div className="min-h-0 flex-1 overflow-auto">
         {items.length ? (
           <ul className="flex flex-col">
@@ -202,8 +202,8 @@ export function NoticesFields({ opts, setOpts }: ViewFieldsProps) {
         ))}
       </div>
       <div className="flex items-center gap-2">
-        <span className="w-[5.5rem] shrink-0 text-muted-foreground">読む日数</span>
-        <NativeSelect size="sm" value={String(o.days)} aria-label="読む日数" onChange={(e) => set({ days: Number(e.target.value) })}>
+        <span className="w-[5.5rem] shrink-0 text-muted-foreground">読み込む日数</span>
+        <NativeSelect size="sm" value={String(o.days)} aria-label="読み込む日数" onChange={(e) => set({ days: Number(e.target.value) })}>
           {NOTICE_DAYS.map((d) => <NativeSelectOption key={d} value={String(d)}>直近 {d} 日</NativeSelectOption>)}
         </NativeSelect>
       </div>

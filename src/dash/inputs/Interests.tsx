@@ -77,7 +77,7 @@ export function InterestsInput({ p, state, wall, call }: InputProps) {
     if (!f.name.trim()) throw new Error("名前を入力");
     const drawn = dr.drawnOf(owner);
     const shape = drawn ?? (f.id ? null : f.shape);
-    if (!f.id && !dr.hasShape(shape)) throw new Error(f.kind === "point" ? "地点を地図のパネルで置く" : "地域を地図のパネルで描く");
+    if (!f.id && !dr.hasShape(shape)) throw new Error(f.kind === "point" ? "地点を地図のパネルで指定" : "地域を地図のパネルで描く");
     const item = {
       ...(f.id ? { id: f.id, ...changesOf(valuesOf(f), valuesOf(opened)) } : { kind: f.kind, ...valuesOf(f) }),
       ...(shape?.kind === "point" ? { point: shape.point } : shape?.kind === "polygon" ? { rings: dr.closedRings(shape) } : {}),
@@ -91,7 +91,7 @@ export function InterestsInput({ p, state, wall, call }: InputProps) {
     const yes = await modal(`${title}の削除`, [el("p", { text: `「${f.name}」を削除` })], [{ label: "取消", value: null }, { label: "削除", value: true, cls: "primary" }]);
     if (!yes) return;
     const v = await call<{ ok: boolean; failed: string[] }>("delete", { ids: [f.id] });
-    if (!v.ok) throw new Error(`削除できなかったもの: ${v.failed.join("・")}`);
+    if (!v.ok) throw new Error(`削除に失敗した項目: ${v.failed.join("・")}`);
     status(`${title}「${f.name}」を削除`);
     open(blank(f.kind));
   });
@@ -102,11 +102,11 @@ export function InterestsInput({ p, state, wall, call }: InputProps) {
         <Button size="icon-xs" variant="ghost" aria-label="最新を取得" title="最新を取得" disabled={act.busy} onClick={load}><RefreshCwIcon /></Button>
         {items ? <Note>{items.length} 件</Note> : null}
       </Bar>
-      {!items ? (act.busy ? <Spinner /> : null) : !items.length ? <Note>{title}なし（下で置く・描く）</Note> : (
+      {!items ? (act.busy ? <Spinner /> : null) : !items.length ? <Note>{title}なし（下の欄で作成）</Note> : (
         <ul className="interestList flex max-h-44 flex-col overflow-auto rounded border">
           {items.map((x) => (
             <li key={x.id} data-interest={x.id} className={cn("interestRow border-t first:border-t-0", f.id === x.id && "bg-muted/60")}>
-              <button type="button" className="flex w-full items-center gap-1.5 px-1.5 py-0.5 text-left" onClick={() => void pick(x)} title={wall ? undefined : "押して直す（下の欄に）"}>
+              <button type="button" className="flex w-full items-center gap-1.5 px-1.5 py-0.5 text-left" onClick={() => void pick(x)} title={wall ? undefined : "押すと下の欄で編集"}>
                 <span className="size-3 shrink-0 rounded-sm border" style={{ background: x.color || color }} />
                 <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-medium">{x.name}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">{x.shape}</span>
@@ -119,8 +119,8 @@ export function InterestsInput({ p, state, wall, call }: InputProps) {
       {wall ? (f.id ? <ShapeField owner={owner} kind={f.kind === "point" ? "point" : "polygon"} label={f.name} shown={f.shape} word="地域" disabled /> : null) : (
         <div className="interestForm flex flex-col rounded border px-2 py-1">
           <Bar className="pb-0.5">
-            <span className="text-xs font-medium">{f.id ? `関心${word}を直す` : `新しい関心${word}`}</span>
-            {f.id ? <Button size="xs" variant="ghost" className="ml-auto" onClick={() => void fresh()}><PlusIcon />新しく</Button> : null}
+            <span className="text-xs font-medium">{f.id ? `関心${word}を編集` : `新しい関心${word}`}</span>
+            {f.id ? <Button size="xs" variant="ghost" className="ml-auto" onClick={() => void fresh()}><PlusIcon />新規</Button> : null}
           </Bar>
           {!f.id && kinds.length > 1 ? (
             <FieldRow label="種類">

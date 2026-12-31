@@ -42,7 +42,7 @@ describe("数値から作る形", () => {
   });
   it("中庭のある屋根は平ら・開口部は壁の穴と板（LOD3）", () => {
     expect(made(CASES[7]).shape).toBe("flat");
-    expect(made(CASES[7]).notes).toEqual(["中庭のある屋根は平らにした"]);
+    expect(made(CASES[7]).notes).toEqual(["中庭のある屋根は平らとして作成"]);
     const d = made(CASES[8]);
     expect(d.lod).toBe(3);
     expect(d.faces.filter((f) => f.kind === "wall")[0].rings).toHaveLength(2);
@@ -147,7 +147,7 @@ const ledger = (over: Partial<LedgerBuilding> = {}): LedgerBuilding => ({
 describe("場面の決め方", () => {
   const origin: [number, number] = [139.75, 35.3];
   it("屋根の形があれば数値から・なければ箱・高さも形もなければ出さない・解体済みは出さない", () => {
-    expect(shownOf(ledger(), [], [], origin).from).toBe("数値から（屋根の形と高さ）");
+    expect(shownOf(ledger(), [], [], origin).from).toBe("数値から作成（屋根の形と高さ）");
     expect(shownOf(ledger(), [], [], origin).top).toBe(10);
     const box = shownOf(ledger({ roofShape: "" }), [], [], origin);
     expect(box.from).toBe("箱（外形と高さ）");

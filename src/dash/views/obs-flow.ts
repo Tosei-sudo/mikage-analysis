@@ -194,7 +194,7 @@ export interface FlowOpts {
 
 export type FlowStretch = "image" | "chip";
 /** 明るさの合わせ方（MIKAGE の chip の stretch）。 */
-export const STRETCHES: [FlowStretch, string][] = [["image", "画像全体で合わせる（MIKAGE で開いたとき）"], ["chip", "絵ごとに合わせる（DRA）"]];
+export const STRETCHES: [FlowStretch, string][] = [["image", "画像全体で合わせる（MIKAGE で開いたとき）"], ["chip", "切り抜きごとに合わせる（DRA）"]];
 
 /** 見え方（パネルの view.opts。読めない値は既定）。 */
 export function flowOpts(v: Record<string, unknown> | undefined): FlowOpts {

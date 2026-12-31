@@ -47,7 +47,7 @@ export class ThreeView {
     this.renderer.setScissorTest(true);
     const el = this.renderer.domElement;
     el.className = "b3dCanvas block h-full w-full";
-    el.setAttribute("aria-label", "建物の立体（ドラッグで回す・ホイールで寄る・右ドラッグで動かす）");
+    el.setAttribute("aria-label", "建物の立体（ドラッグで回転・ホイールで拡大縮小・右ドラッグで移動）");
     host.appendChild(el);
     this.camera = new THREE.PerspectiveCamera(40, 1, 0.5, 20000);
     this.camera.up.set(0, 0, 1);

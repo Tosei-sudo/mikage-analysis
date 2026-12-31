@@ -138,7 +138,7 @@ function Shown({ m }: { m: Made }) {
   return (
     <div className="talkTable flex min-h-0 flex-col" style={{ height: Math.min(208, 44 + rows.length * 25) }}>
       <TablePanel columns={m.columns} rows={rows} marked={NONE} clickable={false} onPick={() => {}} looks={null} />
-      {m.rows.length > rows.length || m.cut ? <Note className="pt-1">先頭 {rows.length.toLocaleString("ja-JP")} 行（残すとすべて）</Note> : null}
+      {m.rows.length > rows.length || m.cut ? <Note className="pt-1">先頭 {rows.length.toLocaleString("ja-JP")} 行（パネルとして残すとすべて表示）</Note> : null}
     </div>
   );
 }
@@ -152,19 +152,19 @@ function TurnView({ panel, t }: { panel: string; t: Turn }) {
       {t.stage ? <Note className="flex items-center gap-1.5"><Spinner className="size-3" />{t.stage}</Note> : null}
       {t.error ? <Notice tone="bad">{t.error}</Notice> : null}
       {m ? (
-        <section className="talkAnswer flex flex-col gap-1 rounded-md border p-2" aria-label="答え">
+        <section className="talkAnswer flex flex-col gap-1 rounded-md border p-2" aria-label="回答">
           <div className="text-sm">
             <span className="font-semibold">{m.panel.title}</span>
             <span className="text-muted-foreground">（{KIND_LABEL[m.panel.kind]}・{m.rows.length.toLocaleString("ja-JP")} 行）{m.note}</span>
           </div>
           {m.problem ? <Notice tone="warn">{m.problem}</Notice> : null}
-          {m.retried ? <Note>1 回目の SQL がエラーのため、エラーを伝えて書き直させた</Note> : null}
+          {m.retried ? <Note>1 回目の SQL がエラーのため、エラーの内容を渡して再作成</Note> : null}
           <Shown m={m} />
           {open ? <pre className="max-h-32 overflow-auto rounded-sm bg-muted p-2 font-mono text-xs whitespace-pre-wrap">{m.answer.sql}</pre> : null}
           <div className="flex flex-wrap items-center gap-1">
             <Button className="talkKeep" size="xs" disabled={Boolean(t.kept)} onClick={() => keep(panel, t, false)}
-              title="この答えをダッシュボードのパネルに（言葉で作ったパネルと同じ。あとで「編集…」で見せ方・題を変更可能）">
-              {t.kept ? "残した" : "パネルとして残す"}
+              title="この回答をダッシュボードのパネルとして追加（「言葉で作る」のパネルと同じ。後から「編集…」で表示方法・題を変更可能）">
+              {t.kept ? "追加済み" : "パネルとして残す"}
             </Button>
             <Button size="xs" variant="outline" onClick={() => keep(panel, t, true)}>編集して残す</Button>
             <Button size="xs" variant="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "SQL を閉じる" : "SQL"}</Button>
@@ -200,7 +200,7 @@ export function Talk({ p }: ViewProps) {
       <div className="talkTurns flex min-h-0 flex-1 flex-col gap-3 overflow-auto pr-1">
         {turns.length ? turns.map((t) => <TurnView key={t.n} panel={p.id} t={t} />) : (
           <div className="m-auto flex max-w-md flex-col items-center gap-2 text-center">
-            <Note>質問を打つと、MIKAGE の生成 AI が表から答える（数・表・グラフ）。答えはパネルとして残せる。1 問ずつ（前の答えは引き継がない）</Note>
+            <Note>質問を入力すると、MIKAGE の生成 AI が表をもとに回答（数・表・グラフ）。回答はパネルとして残すことが可能。1 問ごとに独立（前の回答は引き継がない）</Note>
             <div className="flex flex-wrap justify-center gap-1">
               {EXAMPLES.map((x) => <Button key={x} variant="outline" size="xs" onClick={() => send(x)}>{x}</Button>)}
             </div>
@@ -215,7 +215,7 @@ export function Talk({ p }: ViewProps) {
         {busy ? (
           <Button size="sm" variant="outline" onClick={() => asking.get(p.id)?.abort()}>取消</Button>
         ) : (
-          <Button className="talkSend" size="sm" disabled={!q.trim()} onClick={() => send()} aria-label="聞く"><SendHorizontalIcon />聞く</Button>
+          <Button className="talkSend" size="sm" disabled={!q.trim()} onClick={() => send()} aria-label="送信"><SendHorizontalIcon />送信</Button>
         )}
       </div>
     </div>

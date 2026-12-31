@@ -85,7 +85,7 @@ function compute(p: Panel, a: Answer, opts: AiOpts): Computed {
       unlooked = r.unlooked;
       skipped = r.skipped;
     } catch (e) {
-      problem = `正解のデータ「${truthName}」を読めない（${(e as Error).message}）`;
+      problem = `正解のデータ「${truthName}」の読み込みに失敗（${(e as Error).message}）`;
     }
   }
   const pairs = (d: typeof dets, t: typeof truths) => pairsOf(d, t, opts.iou, opts.near);
@@ -100,7 +100,7 @@ function compute(p: Panel, a: Answer, opts: AiOpts): Computed {
 /** 表示の部品の本体（パネルのデータ = AI の検出。ほかのパネルの選択で絞った行）。 */
 export function AiResultsView({ p, r, opts }: ViewProps) {
   const o = useMemo(() => aiOptsOf(opts), [opts]);
-  if (!p.data) return <Note>AI の結果のデータなし（「編集…」で元のデータを選ぶ。MIKAGE の外部 AI の結果（TBL_AI_RESULT）など）</Note>;
+  if (!p.data) return <Note>AI の結果のデータなし（「編集…」で元のデータを選択。MIKAGE の外部 AI の結果（TBL_AI_RESULT）など）</Note>;
   if (r?.state === "error") return <Notice tone="bad">{r.error}</Notice>;
   if (!r?.answer) return <div className="flex h-full"><div className="m-auto"><Spinner /></div></div>;
   return <AiResultsBody p={p} a={r.answer} r={r} opts={o} />;
@@ -127,7 +127,7 @@ export function AiResultsBody({ p, a, r, opts }: { p: Panel; a: Answer; r?: st.P
   return (
     <div className="aiResults flex h-full min-h-0 flex-col gap-1.5">
       <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <ToggleGroup type="single" size="sm" variant="outline" value={tab} onValueChange={(v) => { if (v) setTab(v as AiTab); }} aria-label="見方">
+        <ToggleGroup type="single" size="sm" variant="outline" value={tab} onValueChange={(v) => { if (v) setTab(v as AiTab); }} aria-label="表示方法">
           {AI_TABS.map(([k, label]) => <ToggleGroupItem key={k} value={k} className="h-6 px-2 text-xs">{label}</ToggleGroupItem>)}
         </ToggleGroup>
         <span className="aiSummary min-w-0 flex-1 text-xs text-muted-foreground">
@@ -143,9 +143,9 @@ export function AiResultsBody({ p, a, r, opts }: { p: Panel; a: Answer; r?: st.P
           ? `正解: データ「${c.truthName}」の観測記録 ${fmt(c.truths.length)} 件（検出のある画像の、在・不可でない・数量 1）・IoU ${opts.iou} 以上${opts.sameClass ? "・クラス整合" : ""}`
             + (c.skipped && Object.values(c.skipped).some(Boolean) ? `。除外: ${Object.entries(c.skipped).filter(([, n]) => n).map(([k, n]) => `${k} ${fmt(n)}`).join("・")}` : "")
             + (c.left ? `。点検で自動継続の記録の場所の検出 ${fmt(c.left)} 件は対象外` : "")
-          : "正解（観測記録のデータ）なし: 照合しない（パネルの編集の「正解のデータ」で選ぶ）"}
+          : "正解（観測記録のデータ）なし: 照合なし（パネルの編集の「正解のデータ」で選択）"}
         {!c.truthName && opts.truth !== "-" && sql.tables.value.some((x) => x.kind === "TBL_OBSERVATION") ? (
-          <Button id="aiAddTruth" variant="outline" size="sm" className="ml-2 h-6 px-2 text-xs" onClick={addTruthData}>観測記録のデータを足す</Button>
+          <Button id="aiAddTruth" variant="outline" size="sm" className="ml-2 h-6 px-2 text-xs" onClick={addTruthData}>観測記録のデータを追加</Button>
         ) : null}
         {r?.base ? `。全体 ${fmt(r.base.rows.length)} 件から絞り込み` : ""}
       </Note>
@@ -289,7 +289,7 @@ function PrChart({ ev }: { ev: Evaluation }) {
 }
 
 function MatchTab({ c }: { c: Computed }) {
-  if (!c.ev) return <Note className="p-2">正解（観測記録のデータ）を選ぶと、正検出・誤検出・見落としと適合率・再現率・F1 を出す</Note>;
+  if (!c.ev) return <Note className="p-2">正解（観測記録のデータ）を選択すると、正検出・誤検出・見落としと適合率・再現率・F1 を表示</Note>;
   const ev = c.ev;
   const rows: [string, typeof ev.total][] = [["（全体）", ev.total], ...ev.byClass];
   return (
@@ -325,7 +325,7 @@ function MatchTab({ c }: { c: Computed }) {
         </tbody>
       </table>
       {ev.curve.length ? <div className="min-w-[240px] flex-1"><PrChart ev={ev} /></div> : <Note className="p-2">確信度の列なし: PR カーブなし</Note>}
-      {ev.unscored ? <Note className="basis-full">確信度のない検出 {fmt(ev.unscored)} 件は PR カーブに入れない</Note> : null}
+      {ev.unscored ? <Note className="basis-full">確信度のない検出 {fmt(ev.unscored)} 件は PR カーブの対象外</Note> : null}
     </div>
   );
 }
@@ -388,7 +388,7 @@ function TrendChart({ m }: { m: ModelTrend }) {
 
 function TrendTab({ c, opts }: { c: Computed; opts: AiOpts }) {
   const [model, setModel] = useState("");
-  if (!c.ev) return <Note className="p-2">正解（観測記録のデータ）を選ぶと、モデルごとの適合率・再現率・F1 の推移を出す</Note>;
+  if (!c.ev) return <Note className="p-2">正解（観測記録のデータ）を選択すると、モデルごとの適合率・再現率・F1 の推移を表示</Note>;
   if (!c.trend.length) return <Note className="p-2">検出日時の列なし: 推移なし</Note>;
   const m = c.trend.find((x) => x.model === model) ?? c.trend[0];
   const pr = precisionOf(m.total);
@@ -423,29 +423,29 @@ export function AiResultsFields({ opts, set, self, columns }: { opts: AiOpts; se
   const guessed = aiColumns(columns);
   return (
     <>
-      <FieldRow label="正解のデータ" note="観測記録を読むデータ。検出のある画像の記録（在・不可でない・数量 1）を正解に">
+      <FieldRow label="正解のデータ" note="観測記録を読み込むデータ。検出のある画像の記録（在・不可でない・数量 1）を正解として使用">
         <NativeSelect size="sm" value={opts.truth} aria-label="正解のデータ" onChange={(e) => set({ ...opts, truth: e.target.value })}>
           <NativeSelectOption value="">自動{auto ? `（${auto}）` : "（観測記録のデータなし）"}</NativeSelectOption>
           <NativeSelectOption value="-">照合しない</NativeSelectOption>
           {names.map((n) => <NativeSelectOption key={n} value={n}>{n}</NativeSelectOption>)}
         </NativeSelect>
       </FieldRow>
-      <FieldRow label="重なり" note="枠どうしは IoU がこの値以上、点（外形のない記録）は枠の中、点どうしはこの距離以内で同じもの">
+      <FieldRow label="重なり" note="枠どうしは IoU がこの値以上、点（外形のない記録）は枠の中、点どうしはこの距離以内の場合に同じものとみなす">
         <InlineField label="IoU"><Num value={opts.iou} min={0.05} max={0.95} step="0.05" label="IoU のしきい値" onChange={(v) => set({ ...opts, iou: v })} onEmpty={() => set({ ...opts, iou: 0.5 })} /></InlineField>
         <InlineField label="点どうし（m）"><Num value={opts.near} max={1000} step="1" label="点どうしの距離" onChange={(v) => set({ ...opts, near: v })} onEmpty={() => set({ ...opts, near: 10 })} /></InlineField>
       </FieldRow>
       <FieldRow label="クラス">
-        <Check checked={opts.sameClass} onChange={(v) => set({ ...opts, sameClass: v })}>クラス整合（同じか上の段のクラスだけ一致。AI「船舶」と記録「船舶 &gt; 貨物船」は一致）</Check>
+        <Check checked={opts.sameClass} onChange={(v) => set({ ...opts, sameClass: v })}>クラス整合（同じクラスか上位のクラスのみ一致。AI「船舶」と記録「船舶 &gt; 貨物船」は一致）</Check>
       </FieldRow>
-      <FieldRow label="確信度の下限" note="これより低い検出は数えない（0 はすべて）">
+      <FieldRow label="確信度の下限" note="この値より低い検出は対象外（0 はすべて）">
         <Num value={opts.minScore} max={1} step="0.05" label="確信度の下限" onChange={(v) => set({ ...opts, minScore: v })} onEmpty={() => set({ ...opts, minScore: 0 })} />
       </FieldRow>
       <FieldRow label="推移の区切り">
         <NativeSelect size="sm" value={opts.bin} aria-label="推移の区切り" onChange={(e) => set({ ...opts, bin: e.target.value as AiOpts["bin"] })}>
           {TREND_BINS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
         </NativeSelect>
-        <InlineField label="はじめの見方">
-          <NativeSelect size="sm" value={opts.tab} aria-label="はじめの見方" onChange={(e) => set({ ...opts, tab: e.target.value as AiTab })}>
+        <InlineField label="初期の表示方法">
+          <NativeSelect size="sm" value={opts.tab} aria-label="初期の表示方法" onChange={(e) => set({ ...opts, tab: e.target.value as AiTab })}>
             {AI_TABS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
           </NativeSelect>
         </InlineField>

@@ -135,7 +135,7 @@ export async function baseWay(b: BaseMap, now: () => number = Date.now): Promise
       // トークンの期限切れ・無効: MIKAGE に新しいものを聞いて 1 度だけやり直す
       if ((code === 498 || code === 499) && token && tried === 0) continue;
       if (reached.has(origin)) return res;
-      await switchToMikage(`直接ではサーバーが受け付けない（${code}）`);
+      await switchToMikage(`直接の接続をサーバーが拒否（${code}）`);
       return throughMikage(u);
     }
   };
@@ -154,5 +154,5 @@ export function baseWayNote(id: string): string {
   if (!mikage.direct) return "タイルは MIKAGE 経由で取得";
   const w = baseWays.value[id];
   if (w && !w.direct) return `タイルは MIKAGE 経由で取得（${w.why}）`;
-  return "タイルは地図のサーバーから直接取得（届かなければ MIKAGE 経由）";
+  return "タイルは地図のサーバーから直接取得（接続不可の場合は MIKAGE 経由）";
 }

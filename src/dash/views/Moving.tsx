@@ -336,12 +336,12 @@ export function MovingView({ p, r, targets, opts, call }: ViewProps) {
   return (
     <div className="moving flex h-full min-h-0 flex-col gap-1.5">
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-        {feeds.length ? null : <Note>設定ファイルに移動体のフィード（movingFeeds）なし: 履歴ファイルだけ</Note>}
+        {feeds.length ? null : <Note>設定ファイルに移動体のフィード（movingFeeds）なし: 履歴ファイルのみ</Note>}
         {wanted.map((f) => {
           const m = layers.current.get(f.label);
           return (
             <span key={f.label} className="movingFeed inline-flex items-center gap-1" data-feed={f.label} data-status={m?.status ?? "off"}>
-              <Check checked={!off.has(f.label)} label={`${f.label} につなぐ`} onChange={(v) => setOff((s) => { const n = new Set(s); if (v) n.delete(f.label); else n.add(f.label); return n; })}>
+              <Check checked={!off.has(f.label)} label={`${f.label} に接続`} onChange={(v) => setOff((s) => { const n = new Set(s); if (v) n.delete(f.label); else n.add(f.label); return n; })}>
                 <span className="font-medium">{f.label}</span>
               </Check>
               <span className={m?.status === "error" ? "text-destructive" : "text-muted-foreground"}>{m ? m.statusText() : "切断"}</span>
@@ -358,7 +358,7 @@ export function MovingView({ p, r, targets, opts, call }: ViewProps) {
         <span className="ml-auto inline-flex items-center gap-1.5">
           {image && shot ? (
             <Button id="movingSync" variant="outline" size="sm" className="h-6 px-2 text-xs" disabled={shot.at === null} onClick={sync}
-              title={shot.at === null ? "画像に撮像日時なし" : `画像 ${image.id} の撮像時刻（${timeText(shot.at, true)}）の位置に`}>撮像時刻に合わせる</Button>
+              title={shot.at === null ? "画像に撮像日時なし" : `画像 ${image.id} の撮像時刻（${timeText(shot.at, true)}）の位置を表示`}>撮像時刻に合わせる</Button>
           ) : null}
           <Button id="movingOpen" variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={() => file.current?.click()}>履歴ファイルを開く…</Button>
           <input ref={file} type="file" accept=".csv,.tsv,.txt,.json,.geojson" className="hidden" aria-label="履歴ファイル"
@@ -386,8 +386,8 @@ export function MovingView({ p, r, targets, opts, call }: ViewProps) {
       </div>
       {hasRange ? (
         <div className="movingTime flex shrink-0 items-center gap-2 text-xs">
-          <Button variant="outline" size="icon-xs" aria-label={playing ? "止める" : "再生"} onClick={togglePlay}>{playing ? <PauseIcon /> : <PlayIcon />}</Button>
-          <NativeSelect size="sm" value={String(speed)} aria-label="再生の速さ" onChange={(e) => setSpeed(Number(e.target.value))}>
+          <Button variant="outline" size="icon-xs" aria-label={playing ? "停止" : "再生"} onClick={togglePlay}>{playing ? <PauseIcon /> : <PlayIcon />}</Button>
+          <NativeSelect size="sm" value={String(speed)} aria-label="再生速度" onChange={(e) => setSpeed(Number(e.target.value))}>
             {SPEEDS.map(([k, l]) => <NativeSelectOption key={k} value={String(k)}>{l}</NativeSelectOption>)}
           </NativeSelect>
           <input type="range" className="min-w-0 flex-1" aria-label="時刻" min={lo} max={hi} step={1000} value={shownAt ?? hi}
@@ -407,7 +407,7 @@ function Legend() {
   return (
     <div className="movingLegend flex shrink-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
       {items.map(([k, url]) => <span key={k} className="inline-flex items-center gap-1"><img src={url} alt="" className="size-3.5" />{MOVING_KINDS[k]}</span>)}
-      <span>向きで回る・線は直近の航跡・薄いものは報告が古い・紫の点線は選んだ画像の範囲</span>
+      <span>記号の向きは移動体の向き・線は直近の航跡・淡色は古い報告・紫の点線は選択した画像の範囲</span>
     </div>
   );
 }
@@ -419,7 +419,7 @@ export function MovingFields({ opts, setOpts }: ViewFieldsProps) {
   const set = (patch: Partial<MovingOpts>) => setOpts({ ...o, ...patch });
   return (
     <>
-      <FieldRow label="フィード" note={feeds.length ? "設定ファイルの movingFeeds のうち、開いたときにつなぐもの" : "設定ファイルに movingFeeds なし（履歴ファイルだけ）"}>
+      <FieldRow label="フィード" note={feeds.length ? "設定ファイルの movingFeeds のうち、開いたときに接続するフィード" : "設定ファイルに movingFeeds なし（履歴ファイルのみ）"}>
         <div className="flex flex-wrap gap-x-3 gap-y-1">
           {feeds.map((f) => (
             <Check key={f.label} checked={o.feeds === null || o.feeds.includes(f.label)}
@@ -432,14 +432,14 @@ export function MovingFields({ opts, setOpts }: ViewFieldsProps) {
         </div>
       </FieldRow>
       {problems.length ? <Notice tone="warn">{problems.join("、")}</Notice> : null}
-      <FieldRow label="航跡（分）" note="空は種類の既定（船舶 30・航空機 5）">
-        <Num value={o.trail} max={1440} width="w-24" label="航跡の分" onChange={(v) => set({ trail: v })} onEmpty={() => set({ trail: null })} />
+      <FieldRow label="航跡（分）" note="空欄は種類ごとの既定値（船舶 30・航空機 5）">
+        <Num value={o.trail} max={1440} width="w-24" label="航跡の時間（分）" onChange={(v) => set({ trail: v })} onEmpty={() => set({ trail: null })} />
       </FieldRow>
-      <FieldRow label="古い（分）" note="最後の報告がこれより古いと薄く（空は 船舶 10・航空機 1）">
-        <Num value={o.stale} max={1440} width="w-24" label="古いとみなす分" onChange={(v) => set({ stale: v })} onEmpty={() => set({ stale: null })} />
+      <FieldRow label="古い（分）" note="最後の報告がこの時間より古い場合は淡色で表示（空欄は 船舶 10・航空機 1）">
+        <Num value={o.stale} max={1440} width="w-24" label="古いとみなす時間（分）" onChange={(v) => set({ stale: v })} onEmpty={() => set({ stale: null })} />
       </FieldRow>
-      <FieldRow label="消す（分）" note="これより古いと消す（空は 船舶 30・航空機 5）">
-        <Num value={o.remove} max={10080} width="w-24" label="消すまでの分" onChange={(v) => set({ remove: v })} onEmpty={() => set({ remove: null })} />
+      <FieldRow label="非表示（分）" note="最後の報告がこの時間より古い場合は非表示（空欄は 船舶 30・航空機 5）">
+        <Num value={o.remove} max={10080} width="w-24" label="非表示までの時間（分）" onChange={(v) => set({ remove: v })} onEmpty={() => set({ remove: null })} />
       </FieldRow>
     </>
   );

@@ -118,7 +118,7 @@ describe("背景地図を直接", () => {
     const way = await baseWay(XYZ, clock);
     answers = [{ status: 403 }];
     expect(await (await way!.load!(TILE)).text()).toBe("via");
-    expect(baseWays.value.gsi).toEqual({ direct: false, why: "直接ではサーバーが受け付けない（403）" });
+    expect(baseWays.value.gsi).toEqual({ direct: false, why: "直接の接続をサーバーが拒否（403）" });
   });
 
   it("起動し直した MIKAGE には、MIKAGE 経由の地図のスタイルを読ませ直す", async () => {

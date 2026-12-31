@@ -143,7 +143,7 @@ describe("分担の状況", () => {
   });
 
   it("記録の数も出す: 観測記録のデータを足し、担当にしたあとの本人の記録を数える", async () => {
-    await box().getByRole("button", { name: "記録の数も出す" }).click();
+    await box().getByRole("button", { name: "記録数も表示" }).click();
     const l = await page.evaluate(() => (window as unknown as Win).__analysis.dash.layout.value as { data: { name: string; text: string }[] });
     expect(l.data.map((d) => d.name)).toContain("観測記録");
     const mock = box().locator(`.workPerson[data-who="${MOCK}"]`);

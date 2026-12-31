@@ -138,7 +138,7 @@ describe("撮像計画ファイル出力", () => {
       const lane = (k: string) => part.locator(`[data-lane=${k}]`);
       const card = (name: string) => part.locator(`.planCard:has-text('${name}')`).first();
       const order = async () => lane("taken").locator(".planCard").evaluateAll((xs) => xs.map((x) => x.textContent?.match(/^\d+(.+?) /)?.[1] ?? ""));
-      await part.locator("text=対象日とシステムを選んで「計算」").waitFor();
+      await part.locator("text=対象日とシステムを選択して「計算」").waitFor();
       // 明日を計算: モックの依頼 3 件がすべて採用（枠に入る）。撮像の機会があるのは模擬サーバーを立てた日の次の日まで
       // なので、日本時間の 0 時をまたいで流したときは（既定の「明日」が 2 日後になる）、立てた日の次の日を選ぶ
       const day = part.locator("select[aria-label=対象日]");
@@ -177,9 +177,9 @@ describe("撮像計画ファイル出力", () => {
       await setStatus(3, "停止");
       try {
         await part.locator("button.planWrite").click();
-        await part.locator(".planChanged:has-text('データが変わったため計画が変わった')").waitFor();
+        await part.locator(".planChanged:has-text('データの変更により計画に変更あり')").waitFor();
         // 浦賀水道の手の変更（見送りへ・採用へ）は当てられずに飛ばした
-        await part.locator(".planChanged:has-text('当てられない手の変更 2 件は飛ばした')").waitFor();
+        await part.locator(".planChanged:has-text('適用できない手動の変更 2 件をスキップ')").waitFor();
         expect(await order()).toEqual(["横須賀", "木更津"]);
         expect(await page.locator(".planConfirm").count()).toBe(0);
       } finally {

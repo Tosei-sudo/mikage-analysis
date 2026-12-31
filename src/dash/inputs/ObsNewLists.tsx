@@ -57,13 +57,13 @@ export function CarriedList({ got, ai, focus, things, picked, setPicked, reasons
   return (
     <div className="obsNewCarried flex flex-col gap-1">
       <Bar>
-        <Check checked={all} disabled={off || !quick.length} onChange={(v) => setPicked(v ? new Set(quick.map((c) => c.objectId)) : new Set())} title="不可範囲の中と分類なしのものは除く">すべて選ぶ</Check>
+        <Check checked={all} disabled={off || !quick.length} onChange={(v) => setPicked(v ? new Set(quick.map((c) => c.objectId)) : new Set())} title="不可範囲の中と分類なしのものは除く">すべて選択</Check>
         <Button size="xs" className="carryPresent" disabled={off || !ids.length} onClick={() => carry(ids, "present")}>選択 {ids.length} 件を継続</Button>
         <Button size="xs" variant="outline" className="carryGone text-destructive" disabled={off || !ids.length} onClick={() => carry(ids, "gone")}>消失</Button>
         {got.keeps.unseen ? <UnseenMenu label="不可" className="carryUnseen" reasons={reasons} off={off || !ids.length} go={(r) => carry(ids, "unseen", r)} /> : null}
       </Bar>
       {got.gap ? <Note>画像の欠け（黒い所・範囲の外）にある {got.gap} 件は除く</Note> : null}
-      {got.gapWhy ? <Note>画像の欠けは確認できず（{got.gapWhy}）: 欠けにある対象物も出る</Note> : null}
+      {got.gapWhy ? <Note>画像の欠けは確認不可（{got.gapWhy}）: 欠けにある対象物も表示</Note> : null}
       <ul className="flex flex-col">
         {list.map((c) => {
           const q = cutsOf(c);
@@ -74,7 +74,7 @@ export function CarriedList({ got, ai, focus, things, picked, setPicked, reasons
           return (
             <li key={c.objectId} ref={c.objectId === looking ? row : undefined} data-thing={c.objectId} aria-current={(Boolean(looking) && c.objectId === looking) || undefined}
               className={`flex items-center gap-2 border-t py-1.5 ${c.objectId === looking ? "bg-purple-600/10" : origin?.look === "sure" ? "bg-green-700/10" : ""}`}>
-              <Check checked={picked.has(c.objectId)} disabled={off || c.unclassed} label={`${title} を選ぶ`} onChange={(v) => {
+              <Check checked={picked.has(c.objectId)} disabled={off || c.unclassed} label={`${title} を選択`} onChange={(v) => {
                 const next = new Set(picked);
                 if (v) next.add(c.objectId); else next.delete(c.objectId);
                 setPicked(next);
@@ -88,7 +88,7 @@ export function CarriedList({ got, ai, focus, things, picked, setPicked, reasons
               ) : null}
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <button type="button" className="min-w-0 cursor-pointer overflow-hidden text-left text-ellipsis whitespace-nowrap font-semibold hover:underline" title="画像で見る" onClick={() => rec.look(here)}>{title}</button>
+                  <button type="button" className="min-w-0 cursor-pointer overflow-hidden text-left text-ellipsis whitespace-nowrap font-semibold hover:underline" title="画像で表示" onClick={() => rec.look(here)}>{title}</button>
                   <OriginBadge o={origin} />
                 </div>
                 <Note className="overflow-hidden text-ellipsis whitespace-nowrap">
@@ -98,7 +98,7 @@ export function CarriedList({ got, ai, focus, things, picked, setPicked, reasons
                   <Button size="xs" disabled={off || c.unclassed} onClick={() => carry([c.objectId], "present")} title={hit ? "AI が見つけた位置・大きさで継続" : undefined}>継続</Button>
                   <Button size="xs" variant="outline" className="text-destructive" disabled={off || c.unclassed} onClick={() => carry([c.objectId], "gone")}>消失</Button>
                   {got.keeps.unseen ? <UnseenMenu label="不可" reasons={reasons} off={off || c.unclassed} go={(r) => carry([c.objectId], "unseen", r)} /> : null}
-                  <Button size="xs" variant="ghost" disabled={off} onClick={() => open(c)} title="活動・場所・大きさなどを直して継続">直して継続…</Button>
+                  <Button size="xs" variant="ghost" disabled={off} onClick={() => open(c)} title="活動・場所・大きさなどを編集して継続">編集して継続…</Button>
                   {origin?.result && ai?.can ? (
                     <OriginMenu o={origin} off={off || c.unclassed} letGo={() => letGo(origin.result!)} asBefore={() => carry([c.objectId], "present", "", {})} there={() => there(origin.result!, c.objectId)} />
                   ) : null}
@@ -111,7 +111,7 @@ export function CarriedList({ got, ai, focus, things, picked, setPicked, reasons
         })}
       </ul>
       {things.length > most ? <Button size="xs" variant="outline" onClick={() => setMost((n) => n + PAGE)}>さらに {Math.min(PAGE, things.length - most)} 件（残り {things.length - most}）</Button> : null}
-      {got.more ? <Note>ほか {got.more} 件は QGIS の観測記録で</Note> : null}
+      {got.more ? <Note>ほか {got.more} 件は QGIS の観測記録に表示</Note> : null}
     </div>
   );
 }
@@ -122,14 +122,14 @@ export function RecordList({ records, ai, open, off, chosen }: { records: Rec[];
     <ul className="obsNewRecords flex flex-col">
       {records.map((r) => (
         <li key={r.id} data-record={r.id} className={`flex items-center gap-2 border-t py-1 ${r.id === chosen ? "bg-accent" : ""}`}>
-          <button type="button" className="min-w-0 flex-1 cursor-pointer text-left hover:underline" title="画像で見る" onClick={() => rec.look(r)}>
+          <button type="button" className="min-w-0 flex-1 cursor-pointer text-left hover:underline" title="画像で表示" onClick={() => rec.look(r)}>
             <span className="block overflow-hidden text-ellipsis whitespace-nowrap font-medium">{titleOf(r.kind, r.name)}</span>
             <span className="block overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground">
               {[r.present ? r.activity : r.unseen ? `不可（${r.unseen}）` : "消失", r.confidence, r.length ? `${Math.round(r.length)} m` : "", r.by, r.review].filter(Boolean).join("・")}
             </span>
           </button>
           {ai?.here.has(r.id) ? <Badge variant="outline" className="h-4 px-1 text-[10px]" title={`同じ場所に AI の結果あり\n${ai.here.get(r.id)!.origin}`}>AI 一致 {scoreText(ai.here.get(r.id)!.score)}</Badge> : null}
-          <Button size="xs" variant="outline" disabled={off} onClick={() => open(r)}>直す</Button>
+          <Button size="xs" variant="outline" disabled={off} onClick={() => open(r)}>編集</Button>
         </li>
       ))}
     </ul>

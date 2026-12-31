@@ -221,7 +221,7 @@ describe("チュートリアル", () => {
     await label("項目の列").selectOption("活動");
     await page.click("#panelApply");
     await page.waitForSelector("#guideWrong");
-    expect(await page.textContent("#guideWrong")).toContain("項目が「活動」のグラフができた");
+    expect(await page.textContent("#guideWrong")).toContain("項目が「活動」になっている");
     await pane("実演").click(); // 間違えたグラフを直す
     await done();
     expect(await page.evaluate(() => ((window as unknown as Win).__analysis.dash.layout.value as { panels: unknown[] }).panels.length)).toBe(2);
@@ -231,7 +231,7 @@ describe("チュートリアル", () => {
     await chartReady(page, ports);
     await clickMark(page, ports, "v0", 1);
     await page.waitForSelector("#guideWrong");
-    expect(await page.textContent("#guideWrong")).toBe("東港は 132 件。もっと長い棒がある");
+    expect(await page.textContent("#guideWrong")).toBe("東港は 132 件。より長い棒がある");
     await clickMark(page, ports, "v0", 0);
     await done();
     await page.click("#guideNext");
@@ -315,7 +315,7 @@ describe("チュートリアル", () => {
     await page.reload();
     await ready();
     expect(await page.locator("[data-course=narrow]").textContent()).toContain("手順 3 まで");
-    await page.locator("[data-course=narrow] button", { hasText: "続きから" }).click();
+    await page.locator("[data-course=narrow] button", { hasText: "再開" }).click();
     await expect.poll(at).toBe("手順 4 / 9");
     await pane("戻る").click();
     await expect.poll(at).toBe("手順 3 / 9");

@@ -180,7 +180,7 @@ describe.skipIf(!GDAL)("観測記録の作成の AI の結果", () => {
     await expect.poll(async () => (await rows("Observations/FeatureServer/2", `IMAGE_ID='${IMAGE}'`)).filter((x) => x.SOURCE === "AI誤検出").length, { timeout: 30_000 }).toBe(1);
     await expect.poll(() => found("fp").count(), { timeout: 30_000 }).toBe(0);
     expect(await said()).toContain("誤検出 1 件を記録");
-    await found("2").getByRole("button", { name: "直して記録…" }).click();
+    await found("2").getByRole("button", { name: "編集して記録…" }).click();
     expect(await box().locator(".obsNewFrom").textContent()).toContain("AI の結果から: 外部AI");
     expect(await box().getByRole("textbox", { name: "長さ（m）" }).inputValue()).toBe("90");
     await box().getByRole("group", { name: "分類 2 段目" }).getByRole("button", { name: "貨物船", exact: true }).click();
@@ -198,12 +198,12 @@ describe.skipIf(!GDAL)("観測記録の作成の AI の結果", () => {
   it("AI の一致を外すと「AI 新規」に。対象物を選んで、また一致に", async () => {
     await box().locator(".obsNewCarriedTab").click();
     await thing("船舶-2").locator(".originMenu").click();
-    await page.getByRole("menuitem", { name: /一致を外す/ }).click();
+    await page.getByRole("menuitem", { name: /一致を解除/ }).click();
     await expect.poll(() => box().locator(".obsNewAiSum").textContent(), { timeout: 30_000 }).toBe("AI 一致 1（点検で継続 1）・新規 1・該当なし 1");
     expect(await thing("船舶-2").locator(".obsNewOrigin").textContent()).toBe("AI 該当なし");
     await box().locator(".obsNewFoundTab").click();
     await found("1").locator(".continueFound").click();
-    await page.getByRole("menuitem", { name: /まだ記録しない/ }).click();
+    await page.getByRole("menuitem", { name: /この時点では記録なし/ }).click();
     await expect.poll(() => box().locator(".obsNewAiSum").textContent(), { timeout: 30_000 }).toBe("AI 一致 2（点検で継続 2）");
   });
 

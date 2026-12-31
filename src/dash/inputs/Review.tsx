@@ -161,20 +161,20 @@ export function ReviewInput({ p, state, wall, targets, call }: InputProps) {
       </table>
       {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
       {problems.length ? <Notice tone="warn">{problems.join("。")}</Notice> : null}
-      {left.length && canSave ? <Notice tone="warn">評価のない行は保存しない（{left.map((r) => r.name).join("・")}）。評価を選んでから保存</Notice> : null}
+      {left.length && canSave ? <Notice tone="warn">評価のない行は保存の対象外（{left.map((r) => r.name).join("・")}）。評価を選択してから保存</Notice> : null}
       <Bar className="sticky bottom-0 bg-background py-1">
         <Button size="sm" className="saveReview" disabled={!canSave || !pending || act.busy} onClick={save}>{act.busy ? <Spinner /> : null}保存</Button>
         <Button size="sm" variant="outline" disabled={act.busy} onClick={() => load(outside || showOutside)}>最新を取得</Button>
         {form.rule ? (
-          <Button size="sm" variant={showOutside ? "secondary" : "outline"} className="outsideReview" disabled={act.busy} aria-pressed={showOutside} title={`評価に出す地域の基準（${form.rule}）に合わない地名も並べる`}
+          <Button size="sm" variant={showOutside ? "secondary" : "outline"} className="outsideReview" disabled={act.busy} aria-pressed={showOutside} title={`評価の対象とする地域の基準（${form.rule}）に合わない地名も表示`}
             onClick={() => {
               if (!showOutside && !outside) load(true);
               setShowOutside(!showOutside);
             }}>基準外も表示</Button>
         ) : null}
-        {dirty && canSave ? <Button size="sm" variant="ghost" className="undoReview" disabled={act.busy} title="直した評価・可視率・理由・メモを開いたときに戻す" onClick={undo}>取消</Button> : null}
-        <Note>{!form.canSave ? "担当の機能外のため表示だけ" : pending ? `保存する行 ${pending}` : said}</Note>
-        {others.length ? <Note className="otherDrafts ml-auto"><span title={others.join("\n")}>ほかに書きかけの画像 {others.length} 件</span></Note> : null}
+        {dirty && canSave ? <Button size="sm" variant="ghost" className="undoReview" disabled={act.busy} title="変更した評価・可視率・理由・メモを開いた時点の状態に戻す" onClick={undo}>取消</Button> : null}
+        <Note>{!form.canSave ? "担当の機能外のため表示のみ" : pending ? `保存する行 ${pending}` : said}</Note>
+        {others.length ? <Note className="otherDrafts ml-auto"><span title={others.join("\n")}>他に未保存の画像 {others.length} 件</span></Note> : null}
       </Bar>
     </div>
   );

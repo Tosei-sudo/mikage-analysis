@@ -39,7 +39,7 @@ function NetRun({ p, r, opts: raw, a }: ViewProps & { a: Answer }) {
   const net = useMemo(() => buildNet(a.columns, rows, cols, o), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const hl = useMemo(() => touched(net, r?.marked), [net, r?.marked]);
   const { active, choose } = useChoose(p, r);
-  if (cols.length < 2) return <div className="m-auto p-2"><Note>点にする列を 2 つ選ぶ（「編集…」の見え方。値の種類がほどよい文字の列）</Note></div>;
+  if (cols.length < 2) return <div className="m-auto p-2"><Note>点にする列を 2 つ選択（「編集…」の表示方法。値の種類が適度な文字の列）</Note></div>;
   const counts = cols.map((_c, k) => net.nodes.filter((n) => n.col === k).length);
   return (
     <div className="netView flex h-full min-h-0 flex-col gap-1" data-nodes={net.nodes.length} data-edges={net.edges.length} data-marked={hl ? hl.nodes.reduce((s, x) => s + x, 0) : 0}>
@@ -49,7 +49,7 @@ function NetRun({ p, r, opts: raw, a }: ViewProps & { a: Answer }) {
             <span key={c} className="netLegend flex items-center gap-1"><i className="inline-block size-2.5 rounded-full" style={{ background: colColor(k) }} />{c}（{fmt(counts[k])}）</span>
           ))}
         <span className="netCount text-muted-foreground">点 {fmt(net.nodes.length)}・線 {fmt(net.edges.length)}</span>
-        {net.cut ? <span className="text-muted-foreground">（行の多い {fmt(net.nodes.length)} 点だけ。省いた点 {fmt(net.cut)}）</span> : null}
+        {net.cut ? <span className="text-muted-foreground">（行の多い {fmt(net.nodes.length)} 点のみ。省略した点 {fmt(net.cut)}）</span> : null}
       </Bar>
       {net.nodes.length ? (
         <NetCanvas p={p} net={net} netKey={key} o={o} hl={hl} active={active}
@@ -67,7 +67,7 @@ function NetRun({ p, r, opts: raw, a }: ViewProps & { a: Answer }) {
               choose(`e:${A.id}\u0002${B.id}`, e.rows, `${A.value} と ${B.value}`, add);
             }
           }} />
-      ) : <div className="m-auto p-2"><Note>点にする値なし（選んだ列が空）</Note></div>}
+      ) : <div className="m-auto p-2"><Note>点にする値なし（選択した列が空）</Note></div>}
     </div>
   );
 }
@@ -435,8 +435,8 @@ function NetCanvas({ p, net, netKey: key, o, hl, active, onPick }: {
         onDoubleClick={(e) => { const [sx, sy] = local(e); if (!hitAt(sx, sy)) { fit.current = true; draw(); } }} />
       <div ref={tip} className="pointer-events-none absolute z-10 hidden max-w-[16rem] whitespace-pre-line rounded border bg-popover px-2 py-1 text-xs shadow" />
       <div className="absolute right-1 bottom-1 flex gap-1">
-        <Button variant="outline" size="xs" className="netFit" title="全体を表示（何もないところをダブルクリックでも）" onClick={() => { fit.current = true; draw(); }}>全体</Button>
-        <Button variant="outline" size="xs" className="netShake" title="配置をもう一度計算" onClick={() => { lay.current?.heat(0.6); setRunning(true); }}>配置し直す</Button>
+        <Button variant="outline" size="xs" className="netFit" title="全体を表示（何もない箇所のダブルクリックでも可能）" onClick={() => { fit.current = true; draw(); }}>全体</Button>
+        <Button variant="outline" size="xs" className="netShake" title="配置を再計算" onClick={() => { lay.current?.heat(0.6); setRunning(true); }}>再配置</Button>
       </div>
     </div>
   );
@@ -476,23 +476,23 @@ export function NetworkFields({ p, opts, setOpts, columns }: ViewFieldsProps) {
           <i className="inline-block size-2.5 rounded-full" style={{ background: colColor(k) }} />
         </Row>
       ))}
-      <Row label="つなぎ方" note="同じ行の値どうしを線に">
-        <Choose value={o.how} label="つなぎ方" options={[["chain", "順に（1 列目–2 列目–3 列目）"], ["star", "1 列目から（1 列目とほかの列）"]]} onChange={(x) => set({ how: x as NetOpts["how"] })} />
+      <Row label="接続方法" note="同じ行の値どうしを線で接続">
+        <Choose value={o.how} label="接続方法" options={[["chain", "順に（1 列目–2 列目–3 列目）"], ["star", "1 列目から（1 列目と他の列）"]]} onChange={(x) => set({ how: x as NetOpts["how"] })} />
       </Row>
       <Row label="同じ値">
         <label className="flex items-center gap-2 text-xs">
-          <Checkbox checked={o.same} onCheckedChange={(v) => set({ same: v === true })} aria-label="列が違っても同じ値は同じ点" />
-          列が違っても同じ値は同じ点（送り元と送り先など）
+          <Checkbox checked={o.same} onCheckedChange={(v) => set({ same: v === true })} aria-label="列が異なっても同じ値は同じ点" />
+          列が異なっても同じ値は同じ点（送り元と送り先など）
         </label>
       </Row>
-      <Row label="値の区切り" note="1 つの欄に値がいくつもあるとき（「A,B」なら ,）。空は分けない">
+      <Row label="値の区切り" note="1 つの欄に複数の値がある場合の区切り（「A,B」なら ,）。空欄は分割なし">
         <Words value={o.split} label="値の区切り" width="w-16" onChange={(x) => set({ split: x })} />
       </Row>
-      <Row label="点の上限" note="多ければ行の多い点から"><Num value={o.max} label="点の上限" min={10} step="1" onChange={(x) => set({ max: Math.floor(x) })} /></Row>
+      <Row label="点の上限" note="上限を超える場合は、行の多い点から表示"><Num value={o.max} label="点の上限" min={10} step="1" onChange={(x) => set({ max: Math.floor(x) })} /></Row>
       <Row label="点の名前">
-        <Choose value={o.labels} label="点の名前" options={[["auto", "自動（大きい点・近づいたとき）"], ["all", "すべて"], ["none", "出さない"]]} onChange={(x) => set({ labels: x as NetOpts["labels"] })} />
+        <Choose value={o.labels} label="点の名前" options={[["auto", "自動（大きい点・拡大時）"], ["all", "すべて"], ["none", "非表示"]]} onChange={(x) => set({ labels: x as NetOpts["labels"] })} />
       </Row>
-      <Note className="pl-[6rem]">点の大きさ = 行の数・線の太さ = 両方の値を持つ行の数。点・線を押すとその行を選ぶ。期間・ほかのパネルの選択で絞った行で作り直す</Note>
+      <Note className="pl-[6rem]">点の大きさ = 行の数・線の太さ = 両方の値を持つ行の数。点・線を押すとその行を選択。期間・他のパネルの選択で絞り込んだ行で作り直し</Note>
     </>
   );
 }

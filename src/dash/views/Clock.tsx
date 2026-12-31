@@ -319,11 +319,11 @@ export function ClockFields({ opts, setOpts }: ViewFieldsProps) {
             );
           })}
           <div className="flex flex-wrap gap-1">
-            <Button type="button" variant="outline" size="xs" className="clockAdd" disabled={full} onClick={add}><PlusIcon />時計を足す</Button>
-            <Button type="button" variant="outline" size="xs" className="clockWorld" disabled={full || !missing.length} title={`足りないものを足す: ${WORLD_CLOCKS.map(clockName).join("・")}`}
-              onClick={() => { set({ clocks: [...o.clocks, ...missing.map((c) => ({ ...c }))].slice(0, MAX_CLOCKS) }); setOpen(-1); }}>主な都市をまとめて足す</Button>
+            <Button type="button" variant="outline" size="xs" className="clockAdd" disabled={full} onClick={add}><PlusIcon />時計を追加</Button>
+            <Button type="button" variant="outline" size="xs" className="clockWorld" disabled={full || !missing.length} title={`不足分を追加: ${WORLD_CLOCKS.map(clockName).join("・")}`}
+              onClick={() => { set({ clocks: [...o.clocks, ...missing.map((c) => ({ ...c }))].slice(0, MAX_CLOCKS) }); setOpen(-1); }}>主な都市を一括で追加</Button>
           </div>
-          <Note>{o.clocks.length} 個（{MAX_CLOCKS} 個まで）。名前を空にすると都市の名前。時差は 1 番目の時計から。時刻はこの PC の時計、夏時間は自動</Note>
+          <Note>{o.clocks.length} 個（{MAX_CLOCKS} 個まで）。名前が空欄の場合は都市名を表示。時差は 1 番目の時計が基準。時刻はこの PC の時計、夏時間は自動</Note>
         </div>
       </div>
     </div>

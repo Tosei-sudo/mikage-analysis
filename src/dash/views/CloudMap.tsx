@@ -36,7 +36,7 @@ const SETTLE_MS = 150;
 /** 再生で先に読んでおく時刻の数と、読めない時刻をとばすまで（ms）。 */
 const AHEAD = 3;
 const SKIP_MS = 5_000;
-/** 「開いたら再生」の、ページの時刻の速さ（1 秒で進む分）。 */
+/** 「開いたときに再生」の、ページの時刻の速さ（1 秒で進む分）。 */
 const OPEN_SPEED = 60;
 /** 連動しているときのスライダーの刻み。 */
 const SLIDE_MS = 10 * 60_000;
@@ -190,7 +190,7 @@ export function CloudMap({ p, opts, wall, call, blob }: ViewProps) {
   useEffect(() => {
     if (playing && !linked && frameError && n > 1) return wait(SKIP_MS, () => { setFrameError(""); setIndex((at + 1) % n); });
   }, [playing, linked, frameError, at, n]);
-  // 「開いたら再生」: はじめの雲を出したら、ページの時刻を進める（1 度だけ）
+  // 「開いたときに再生」: はじめの雲を出したら、ページの時刻を進める（1 度だけ）
   const started = useRef(false);
   useEffect(() => {
     if (!linked || !o.play || !drawn || started.current) return;
@@ -233,8 +233,8 @@ export function CloudMap({ p, opts, wall, call, blob }: ViewProps) {
   return (
     <div className="cloudMap flex h-full min-h-0 flex-col gap-1.5 text-sm">
       <Note className="cloudSource">{sourceText(config, viaMikage, way)}</Note>
-      {!hasMap && usable ? <Note className="cloudNoMap">ダッシュボードに地図のパネルを置くと、雲量を重ねる</Note> : null}
-      {instead && source ? <Note className="cloudInstead">NOAA GFS に届かないため、{source.label} の予報を点で表示（{instead}）</Note> : null}
+      {!hasMap && usable ? <Note className="cloudNoMap">ダッシュボードに地図のパネルを配置すると、雲量を重ねて表示</Note> : null}
+      {instead && source ? <Note className="cloudInstead">NOAA GFS に接続できないため、{source.label} の予報を点で表示（{instead}）</Note> : null}
       {error || frameError ? <Notice tone="bad">{error || frameError}</Notice> : null}
       {source ? (
         <>
@@ -245,7 +245,7 @@ export function CloudMap({ p, opts, wall, call, blob }: ViewProps) {
             <Button size="xs" variant="outline" className="cloudNext" title="次の時刻" aria-label="次の時刻" onClick={() => step(1)}><ChevronRightIcon /></Button>
             <Button size="xs" variant={playing ? "secondary" : "outline"} className="cloudPlay" title={linked ? "ページの時刻を進める" : `時刻を進める（${FRAME_MS / 1000} 秒ごと）`}
               onClick={toggle}>{playing ? <PauseIcon /> : <PlayIcon />}{playing ? "停止" : "再生"}</Button>
-            <Button size="xs" variant={live ? "secondary" : "outline"} className="cloudNow" title={linked ? "ページの時刻を今に戻す（実際の時刻に追従）" : "今に最も近い予報の時刻"} onClick={toNow}>今</Button>
+            <Button size="xs" variant={live ? "secondary" : "outline"} className="cloudNow" title={linked ? "ページの時刻を現在に戻す（実際の時刻に追従）" : "現在に最も近い予報の時刻"} onClick={toNow}>今</Button>
           </Bar>
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <span className="cloudWhen font-medium">{linked ? timeText(now) : frameText(source, at)}</span>
@@ -258,12 +258,12 @@ export function CloudMap({ p, opts, wall, call, blob }: ViewProps) {
             <Note>0〜100 %・{STYLE_LABELS[o.style]}</Note>
           </div>
           <Note className="cloudStatus">{statusText(source)}</Note>
-          {source.box && movedAway(source.box, box) ? <Note className="cloudMoved">地図の範囲が変わった（「取得」で今の範囲を取り直す）</Note> : null}
+          {source.box && movedAway(source.box, box) ? <Note className="cloudMoved">地図の範囲に変更あり（「取得」で現在の範囲を再取得）</Note> : null}
         </>
       ) : busy ? <div className="m-auto"><Spinner /></div> : null}
       {usable ? (
         <Bar className="mt-auto">
-          <Button size="xs" variant="ghost" className="cloudLoad" title={whole ? "いちばん新しい予報を読み直す" : "地図の表示範囲で雲量の予報を取り直す"} disabled={busy || !ready}
+          <Button size="xs" variant="ghost" className="cloudLoad" title={whole ? "最新の予報を取得" : "地図の表示範囲で雲量の予報を再取得"} disabled={busy || !ready}
             onClick={() => void load()}>
             <RefreshCwIcon />{whole ? "最新を取得" : "取得"}
           </Button>
@@ -287,13 +287,13 @@ export function CloudMapFields({ p, opts, setOpts }: ViewFieldsProps) {
         </NativeSelect>
       </FieldRow>
       {config?.url ? (
-        <FieldRow label="過去分" note={`サービスに問い合わせるとき、今日より前の日数（予報は ${FORECAST_DAYS} 日先まで）`}>
+        <FieldRow label="過去分" note={`サービスへの問い合わせに含める、今日より前の日数（予報は ${FORECAST_DAYS} 日先まで）`}>
           <Num value={o.past} max={PAST_DAYS} step="1" int label="過去分" onChange={(v) => set({ past: v })} />
           <Note>日前から</Note>
         </FieldRow>
       ) : null}
-      <FieldRow label="再生" note={linked ? "ページの時刻を 1 秒で 1 時間ずつ進める（連動しているほかのパネルも動く）" : undefined}>
-        <Check checked={o.play} label="開いたら再生" onChange={(v) => set({ play: v })}>開いたら再生（大画面向け）</Check>
+      <FieldRow label="再生" note={linked ? "ページの時刻を 1 秒で 1 時間ずつ進める（連動している他のパネルにも反映）" : undefined}>
+        <Check checked={o.play} label="開いたときに再生" onChange={(v) => set({ play: v })}>開いたときに再生（大画面向け）</Check>
       </FieldRow>
     </div>
   );

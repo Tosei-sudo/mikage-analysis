@@ -78,10 +78,10 @@ export function WorkInput({ p, state, wall, targets, call }: InputProps) {
                     <span className="inline-flex flex-wrap items-center gap-1">
                       {others.map((h) => <Badge key={h.who} variant="secondary" className="holder font-normal" title={h.note || undefined}>{h.who}（{h.status}）</Badge>)}
                       {it.mine ? <Badge className="holder mine">自分（{it.mine}）</Badge> : null}
-                      {canTake && !it.mine && !others.length ? <Button size="xs" variant="outline" className="take" disabled={act.busy} onClick={() => take("take", { image: x }, `担当にした（${x.id}）`)}>担当にする</Button> : null}
+                      {canTake && !it.mine && !others.length ? <Button size="xs" variant="outline" className="take" disabled={act.busy} onClick={() => take("take", { image: x }, `担当に設定（${x.id}）`)}>担当にする</Button> : null}
                       {canTake && it.mine ? (
                         <>
-                          <Button size="xs" variant="ghost" disabled={act.busy} onClick={() => take("hold", { image: x, hold: it.mine !== HOLD }, it.mine !== HOLD ? `保留（${x.id}）` : `作業中に戻した（${x.id}）`)}>{it.mine !== HOLD ? "保留" : "作業中に戻す"}</Button>
+                          <Button size="xs" variant="ghost" disabled={act.busy} onClick={() => take("hold", { image: x, hold: it.mine !== HOLD }, it.mine !== HOLD ? `保留（${x.id}）` : `作業中に変更（${x.id}）`)}>{it.mine !== HOLD ? "保留" : "作業中に戻す"}</Button>
                           <Button size="xs" variant="ghost" disabled={act.busy} onClick={() => take("release", { image: x }, `担当を解除（${x.id}）`)}>解除</Button>
                         </>
                       ) : null}

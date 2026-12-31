@@ -93,7 +93,7 @@ describe.skipIf(!GDAL)("画像を見る（MIKAGE が GDAL で読む）", () => {
     expect(l.panels.find((p) => p.kind === "view")?.view).toEqual({ part: "image_view" });
     expect(l.data.map((d) => d.name)).toEqual(["画像"]);
     // 選ぶまでは案内（QGIS なしなので QGIS の画像はない）
-    await expect.poll(() => box().textContent()).toContain("ほかのパネル（表・画像のカード・地図）で画像を選ぶか");
+    await expect.poll(() => box().textContent()).toContain("他のパネル（表・画像のカード・地図）か、上の欄で画像を選択");
     const pick = box().locator("select[aria-label=対象の画像]");
     await pick.locator("option").nth(2).waitFor({ state: "attached", timeout: 60_000 });
     first = (await pick.locator("option").nth(1).getAttribute("value"))!;
@@ -191,13 +191,13 @@ describe.skipIf(!GDAL)("画像を見る（MIKAGE が GDAL で読む）", () => {
     await pick.selectOption(second);
     await expect.poll(() => box().locator(".imageInfo").textContent(), { timeout: 60_000 }).toContain(`${second}.tif`);
     await newTiles(n);
-    const compare = box().locator("select[aria-label=比べる画像]");
+    const compare = box().locator("select[aria-label=比較する画像]");
     expect(await compare.locator("optgroup[label=このパネルで開いた画像] option").first().getAttribute("value")).toBe(`image:${first}`);
     const m = tiles.filter((t) => t.status === 200).length;
     await compare.selectOption(`image:${first}`);
     await box().locator(".imageSwipe").waitFor({ timeout: 60_000 });
     await newTiles(m);
-    expect(await box().locator(".imageInfo").textContent()).toContain(`比べる: ${first}.tif`);
+    expect(await box().locator(".imageInfo").textContent()).toContain(`比較: ${first}.tif`);
     const handle = box().locator(".imageSwipe");
     expect(await handle.getAttribute("aria-valuenow")).toBe("50");
     const hb = (await handle.boundingBox())!;
@@ -221,7 +221,7 @@ describe.skipIf(!GDAL)("画像を見る（MIKAGE が GDAL で読む）", () => {
     await box().getByRole("button", { name: "補正" }).click();
     await page.locator(".imageCorrection select[aria-label=補正のプリセット]").selectOption("satellite");
     await newTiles(n);
-    expect(await box().textContent()).not.toContain("画像を開き直す");
+    expect(await box().textContent()).not.toContain("画像の再表示が必要");
     expect(await page.locator(".imageCorrection select[aria-label=補正のプリセット]").inputValue()).toBe("satellite");
     await page.keyboard.press("Escape");
   });
@@ -241,7 +241,7 @@ describe.skipIf(!GDAL)("画像を見る（MIKAGE が GDAL で読む）", () => {
     await put({ preset: "vivid" });
     expect(await preset()).toBe("satellite"); // いじった補正はそのまま
     await box().getByRole("button", { name: "補正" }).click();
-    await page.locator(".imageCorrection").getByRole("button", { name: "はじめに戻す" }).click();
+    await page.locator(".imageCorrection").getByRole("button", { name: "初期状態に戻す" }).click();
     await page.keyboard.press("Escape");
     expect(await preset()).toBe("vivid");
     await put({ preset: "blackAndWhite" });
@@ -252,11 +252,11 @@ describe.skipIf(!GDAL)("画像を見る（MIKAGE が GDAL で読む）", () => {
 
   it("大画面では画像だけ（MIKAGE に頼る操作は隠す）", async () => {
     await page.evaluate(() => (window as unknown as Win).__analysis.dash.setLayoutProps({ use: "wall" }));
-    await expect.poll(() => box().locator("select[aria-label=見る画像]").count()).toBe(0);
+    await expect.poll(() => box().locator("select[aria-label=表示する画像]").count()).toBe(0);
     expect(await box().getByRole("radio", { name: "点のスペクトル" }).count()).toBe(0);
     expect(await box().locator(".imageInfo").textContent()).toContain(`${second}.tif`);
     await page.evaluate(() => (window as unknown as Win).__analysis.dash.setLayoutProps({ use: "" }));
-    await box().locator("select[aria-label=見る画像]").waitFor();
+    await box().locator("select[aria-label=表示する画像]").waitFor();
   });
 
   it("見るだけ（ArcGIS に書かない）・ページの誤りなし", () => {

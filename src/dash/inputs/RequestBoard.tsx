@@ -184,7 +184,7 @@ export function RequestBoardInput({ p, state, wall, scope, column, call }: Input
       }
       choose(c, e.ctrlKey || e.metaKey || e.shiftKey);
     },
-    title: canMove && movable(c.status) ? "ドラッグで枠へ・押すと選択（Ctrl で複数）" : "押すと選択（Ctrl で複数）",
+    title: canMove && movable(c.status) ? "ドラッグで枠へ移動・押すと選択（Ctrl で複数）" : "押すと選択（Ctrl で複数）",
     className: cn(
       "requestCard select-none rounded-md border bg-background px-2 py-1 text-left",
       canMove && movable(c.status) ? "cursor-grab touch-none" : "cursor-pointer",
@@ -211,8 +211,8 @@ export function RequestBoardInput({ p, state, wall, scope, column, call }: Input
   const returned = lane("returned");
   const active = lane("active");
   const off = offAll.slice(0, offShown);
-  const none = !board.allowed ? "撮像依頼の有効・無効は撮像依頼・撮像計画の担当だけ（MIKAGE の担当）"
-    : !board.groups.length ? "まとめ役のチームなし（このボードはまとめ役だけ）" : "";
+  const none = !board.allowed ? "撮像依頼の有効・無効は撮像依頼・撮像計画の担当のみ（MIKAGE の担当）"
+    : !board.groups.length ? "まとめ役のチームなし（このボードはまとめ役のみ）" : "";
 
   return (
     <div ref={root} className="requestBoard flex h-full min-h-[22rem] flex-col gap-1.5 text-sm">
@@ -224,7 +224,7 @@ export function RequestBoardInput({ p, state, wall, scope, column, call }: Input
         </NativeSelect>
         <Button size="icon-xs" variant="ghost" aria-label="最新を取得" title="最新を取得" disabled={act.busy} onClick={load}><RefreshCwIcon /></Button>
         {act.busy ? <Spinner className="size-3" /> : null}
-        {scope ? <Badge variant="outline" className="boardScope border-primary/40 bg-primary/5 font-normal text-primary" title="ほかのパネルの選択・地図の範囲で絞り込み中">ほかのパネルで絞り込み（{scope.size} 件中）</Badge> : null}
+        {scope ? <Badge variant="outline" className="boardScope border-primary/40 bg-primary/5 font-normal text-primary" title="他のパネルの選択・地図の範囲で絞り込み中">他のパネルで絞り込み（{scope.size} 件中）</Badge> : null}
         {board.groups.length ? <Note className="ml-auto">まとめ役: {board.groups.join("・")}</Note> : null}
       </Bar>
       {board.notes.map((x) => <Notice key={x} tone="warn">{x}</Notice>)}
@@ -248,13 +248,13 @@ export function RequestBoardInput({ p, state, wall, scope, column, call }: Input
               {!draft.length ? <Note className="px-1 text-xs">申請中の依頼なし</Note> : null}
             </div>
             <div className={cn("returnedStrip flex max-h-[40%] shrink-0 flex-col gap-1 rounded-md border border-dashed bg-background/60 p-1", zone("returned"))} data-lane="returned" aria-label="差し戻し">
-              {head("returned", returned.length, <Note className="ml-auto text-[11px]">ここへ置くと差し戻し（理由）</Note>, "bg-orange-400")}
+              {head("returned", returned.length, <Note className="ml-auto text-[11px]">ここへ移動すると差し戻し（理由を入力）</Note>, "bg-orange-400")}
               <div className="flex min-h-0 flex-col gap-1 overflow-auto">
                 {returned.map((c) => (
                   <button type="button" key={keyOf(c)} {...cardProps(c)}>
                     <div className="overflow-hidden text-ellipsis whitespace-nowrap text-xs">
                       <span className="font-medium">{c.name}</span>
-                      <span className="text-muted-foreground">　{meta([c.group, c.reason ? `理由: ${c.reason}` : "申請者の出し直し待ち"])}</span>
+                      <span className="text-muted-foreground">　{meta([c.group, c.reason ? `理由: ${c.reason}` : "申請者の再申請待ち"])}</span>
                     </div>
                   </button>
                 ))}
@@ -262,7 +262,7 @@ export function RequestBoardInput({ p, state, wall, scope, column, call }: Input
             </div>
           </section>
           <section className={cn("boardLane flex min-h-0 flex-col gap-1 rounded-lg border bg-muted/40 p-1.5", zone("active"))} data-lane="active" aria-label="有効">
-            {head("active", active.length, <Note className="ml-auto text-[11px]">終わりが近い順</Note>, "bg-green-600")}
+            {head("active", active.length, <Note className="ml-auto text-[11px]">終了日が近い順</Note>, "bg-green-600")}
             <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-auto">
               {active.map((c) => (
                 <button type="button" key={keyOf(c)} {...cardProps(c)}>
@@ -271,7 +271,7 @@ export function RequestBoardInput({ p, state, wall, scope, column, call }: Input
                     <Badge variant="outline" className="font-normal">{c.group || "チームなし"}</Badge>
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    {meta([c.end !== null ? `〜${dayText(c.end, true)}` : "終わりなし", c.priority && `優先度 ${c.priority}`, c.approvedBy && `承認 ${c.approvedBy} ${dayText(c.approvedAt)}`])}
+                    {meta([c.end !== null ? `〜${dayText(c.end, true)}` : "終了日なし", c.priority && `優先度 ${c.priority}`, c.approvedBy && `承認 ${c.approvedBy} ${dayText(c.approvedAt)}`])}
                   </div>
                 </button>
               ))}
@@ -303,10 +303,10 @@ export function RequestBoardInput({ p, state, wall, scope, column, call }: Input
               {offAll.length > off.length ? (
                 <Button size="xs" variant="ghost" className="mt-1" onClick={() => setOffShown(offShown + OFF_STEP)}>さらに表示（残り {offAll.length - off.length} 件）</Button>
               ) : null}
-              {!offAll.length ? <Note className="px-1 text-xs">{find ? "当たる依頼なし" : "停止中の依頼なし"}</Note> : null}
+              {!offAll.length ? <Note className="px-1 text-xs">{find ? "該当する依頼なし" : "停止中の依頼なし"}</Note> : null}
               <div className="rejected mt-1">
                 <Button size="xs" variant="ghost" className="text-muted-foreground" disabled={!rejected.length} onClick={() => setShowRejected(!showRejected)}>
-                  却下 直近 {board.rejectedDays} 日 {rejected.length} 件（見るだけ）{rejected.length ? (showRejected ? " ▾" : " ▸") : ""}
+                  却下 直近 {board.rejectedDays} 日 {rejected.length} 件（表示のみ）{rejected.length ? (showRejected ? " ▾" : " ▸") : ""}
                 </Button>
                 {showRejected && rejected.length ? (
                   <ul className="rejectedList flex flex-col gap-0.5 px-1 text-xs">
@@ -338,13 +338,13 @@ export function RequestBoardInput({ p, state, wall, scope, column, call }: Input
               <DialogTitle>{asking.action}の理由</DialogTitle>
               <DialogDescription>
                 {asking.cards.length === 1 ? `「${asking.cards[0].name}」` : `${asking.cards.length} 件`}を{asking.action}。
-                {asking.action === "却下" ? "却下は元に戻せない（申請者は新しく依頼）。" : "申請者が直して出し直すと申請中へ戻る。"}
+                {asking.action === "却下" ? "却下は取り消し不可（申請者は新規に依頼）。" : "申請者が修正して再申請すると申請中に戻る。"}
               </DialogDescription>
             </DialogHeader>
             <Textarea className="min-h-16 text-sm" value={note} autoFocus placeholder="理由（申請者に届く）" aria-label={`${asking.action}の理由`} onChange={(e) => setNote(e.target.value)} />
             {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
             <DialogFooter>
-              <Button variant="outline" onClick={closeAsking}>やめる</Button>
+              <Button variant="outline" onClick={closeAsking}>取消</Button>
               <Button variant={asking.action === "却下" ? "destructive" : "default"} disabled={!note.trim() || act.busy}
                 onClick={() => send(asking.to, asking.cards, note.trim())}>{asking.action}</Button>
             </DialogFooter>

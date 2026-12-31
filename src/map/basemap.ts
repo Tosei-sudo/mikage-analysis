@@ -354,7 +354,7 @@ async function esriLayer(style: GlStyle, service: EsriService, options: Record<s
   const scheme = tileScheme(service);
   const src = Object.values(style.sources ?? {}).find((s) => s.type === "vector");
   const tiles = Array.isArray(src?.tiles) ? (src.tiles as string[]) : [];
-  if (!tiles.length) throw new Error("背景地図のスタイルに、ベクトルタイルの読み先がない");
+  if (!tiles.length) throw new Error("背景地図のスタイルに、ベクトルタイルの読み込み先なし");
   const make = (minZoom: number) => {
     const s: VectorTileSource = new VectorTileSource({
       projection: scheme.projection,

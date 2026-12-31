@@ -120,7 +120,7 @@ describe("入力の部品（3 段目）", () => {
     const to = options.find((o) => o !== before.CONFIDENCE)!;
     expect(to).toBeTruthy();
     await sure.selectOption(to);
-    await box.locator("label.check", { hasText: "書き換える" }).click();
+    await box.locator("label.check", { hasText: "書き換え" }).click();
     await box.locator("textarea[aria-label=備考]").fill("e2e の直し");
     await box.locator(".saveObsEdit").click();
     await expect.poll(async () => (await rows("Observations/FeatureServer/0", `OBS_ID='${id}'`)).map((x) => [x.CONFIDENCE, x.NOTE]), { timeout: 30_000 })
@@ -199,10 +199,10 @@ describe("入力の部品（3 段目）", () => {
     expect(area).toBeTruthy();
     await addInput("request");
     const box = await panelOf("request");
-    await box.locator("select[aria-label=範囲の決め方]").selectOption("area");
+    await box.locator("select[aria-label=範囲の指定方法]").selectOption("area");
     await box.locator("input[aria-label=共有の関心地域]").fill(`${area.NAME}（${area.NAMED_AREA_ID}）`);
     await box.locator("input[aria-label=依頼の名前]").fill("e2e の依頼");
-    await box.locator("input[aria-label=期間の終わり]").fill("2027-01-31");
+    await box.locator("input[aria-label=期間の終了]").fill("2027-01-31");
     const save = box.locator(".saveRequest");
     await expect.poll(() => save.isEnabled(), { timeout: 30_000 }).toBe(true);
     await save.click();

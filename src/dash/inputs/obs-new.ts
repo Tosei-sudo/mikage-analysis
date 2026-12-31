@@ -279,7 +279,7 @@ export function whyNot(f: Form, info: KindInfo | null): string {
   if (info && info.kind === f.kind && info.problem) return info.problem;
   const bad = ([["長さ", f.length], ["幅", f.width], ["向き", f.heading]] as const).find(([, v]) => v.trim() && !Number.isFinite(Number(v.normalize("NFKC"))));
   if (bad) return `${bad[0]}は数値で入力`;
-  if (f.quantity.trim() && !(Number.isInteger(Number(f.quantity.normalize("NFKC"))) && Number(f.quantity.normalize("NFKC")) >= 1)) return "数量は 1 以上の整数で";
+  if (f.quantity.trim() && !(Number.isInteger(Number(f.quantity.normalize("NFKC"))) && Number(f.quantity.normalize("NFKC")) >= 1)) return "数量は 1 以上の整数で入力";
   return "";
 }
 
@@ -299,7 +299,7 @@ export function formMark(f: Form): Mark | null {
   const word = f.kind || f.object ? titleOf(f.kind, f.object) : "";
   return {
     id: "", lon: f.at[0], lat: f.at[1], length: num(f.length), width: num(f.width), heading: num(f.heading), state: SEEN_WORD[f.seen] as Mark["state"],
-    label: [f.edit ? "直す" : f.source ? "継続" : "新規", word].filter(Boolean).join(": "),
+    label: [f.edit ? "編集" : f.source ? "継続" : "新規", word].filter(Boolean).join(": "),
   };
 }
 
@@ -341,7 +341,7 @@ export function chipsOf(c: Carried, image: Around["image"], size: number, at: Pi
 
 /** 並び: 不可範囲の外 → 中（中のものは、まとめて継続・消失にしない: MIKAGE の「すべて継続」と同じ）。 */
 export const inOrder = (list: Carried[]): Carried[] => [...list.filter((c) => !c.area), ...list.filter((c) => c.area)];
-/** 「すべて選ぶ」で選ぶもの。 */
+/** 「すべて選択」で選ぶもの。 */
 export const easy = (list: Carried[]): Carried[] => list.filter((c) => !c.area && !c.unclassed);
 
 /** 担当の言葉。 */
@@ -350,5 +350,5 @@ export function workText(w: WorkState): string {
   if (w.why) return w.why;
   if (w.mine) return w.mine === "保留" ? "自分が担当（保留中）" : "自分が担当中";
   const others = w.holders.filter((h) => !h.mine).map((h) => h.who);
-  return others.length ? `担当 ${others.join("・")}` : "担当者なし（記録すると自分の担当に）";
+  return others.length ? `担当 ${others.join("・")}` : "担当者なし（記録すると自分の担当になる）";
 }

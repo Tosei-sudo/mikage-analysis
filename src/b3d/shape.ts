@@ -483,7 +483,7 @@ export function volumeFaces(outerIn: readonly (readonly number[])[], innersIn: r
   let shape = shapeIn || "flat";
   if (shape !== "flat" && top - eave > 0.05) {
     if (inners.length) {
-      made.notes.push("中庭のある屋根は平らにした");
+      made.notes.push("中庭のある屋根は平らとして作成");
       shape = "flat";
     } else {
       frame = frameOf(outer, shape === "skillion" ? null : direction);

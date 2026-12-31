@@ -178,7 +178,7 @@ export function coLocation(inp: CoInput, progress: Progress = () => {}, stopped:
   let simulated = 0;
   const totalInst = found.reduce((s, f) => s + f.instances, 0);
   if (inp.nsim > 0 && found.length) {
-    if (totalInst * inp.nsim > 50_000_000) note = "組の例が多いため p 値は省略（距離を短くするか、範囲を絞ると計算）";
+    if (totalInst * inp.nsim > 50_000_000) note = "組の例が多いため p 値は省略（距離を短くするか、範囲を絞り込むと計算）";
     else {
       const rnd = rng(inp.seed);
       const perm = inp.type.slice();
