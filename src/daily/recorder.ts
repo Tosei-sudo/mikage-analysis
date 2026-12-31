@@ -141,7 +141,7 @@ export class Stopped extends Error {}
 
 /** 件数の上限を超えた（MIKAGE の TooManyError と同じ文）。 */
 export function tooMany(limit: number): ReadError {
-  return new ReadError(`件数が上限（${limit.toLocaleString("en-US")} 件）を超えた。条件で絞って取得`, "TooManyError");
+  return new ReadError(`件数が上限（${limit.toLocaleString("en-US")} 件）を超過。条件で絞り込んで取得`, "TooManyError");
 }
 
 const said = (e: unknown): ErrorSaid => {

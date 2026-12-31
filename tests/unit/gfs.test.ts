@@ -62,9 +62,9 @@ describe("目次と中身", () => {
   it("違う形・途中までなら理由（間違った絵を出さない）", () => {
     const d = encodeGfs(values);
     expect(() => decodeCover(text("<html>not found at all</html>"))).toThrow("GRIB2 ではない");
-    expect(() => decodeCover(d.slice(0, 5000))).toThrow("途中まで");
+    expect(() => decodeCover(d.slice(0, 5000))).toThrow("データが途中で終了");
     expect(() => decodeCover(encodeGfs(values, { scan: 64 }))).toThrow("格子");
-    expect(() => decodeCover(encodeGfs(values, { bitmap: 0 }))).toThrow("値なしの表");
+    expect(() => decodeCover(encodeGfs(values, { bitmap: 0 }))).toThrow("欠損値の表");
   });
 
   it("1 時刻: 目次 → その所だけ。升は経度・緯度の場所どおり", async () => {
