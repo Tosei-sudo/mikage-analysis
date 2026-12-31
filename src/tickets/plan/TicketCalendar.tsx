@@ -54,12 +54,12 @@ export function TicketCalendar({ project, tabs }: { project: string; tabs: React
           <Button variant="ghost" size="icon-sm" aria-label="次へ" title="次へ" onClick={() => controller.next()}><ChevronRightIcon /></Button>
         </span>
         <h3 className="min-w-28 text-sm font-semibold">{title}</h3>
-        <NativeSelect size="sm" aria-label="見え方" value={view} onChange={(e) => { setView(e.target.value); controller.changeView(e.target.value); }}>
+        <NativeSelect size="sm" aria-label="表示方法" value={view} onChange={(e) => { setView(e.target.value); controller.changeView(e.target.value); }}>
           <NativeSelectOption value="dayGridMonth">月</NativeSelectOption><NativeSelectOption value="dayGridWeek">週</NativeSelectOption>
         </NativeSelect>
         <InlineField label="担当"><PersonPick size="sm" project={project} none="すべて" value={person} onChange={(v) => { mine.value = v; }} /></InlineField>
-        <Check className="text-xs" checked={span} title="開始日から期限までを帯で表示（外すと期限の日だけ）" onChange={(v) => { withSpan.value = v; }}>開始日から表示</Check>
-        <Check className="text-xs" checked={done} onChange={(v) => { withDone.value = v; }}>完了も</Check>
+        <Check className="text-xs" checked={span} title="開始日から期限までを帯で表示（チェックを外すと期限の日のみ）" onChange={(v) => { withSpan.value = v; }}>開始日から表示</Check>
+        <Check className="text-xs" checked={done} onChange={(v) => { withDone.value = v; }}>完了も表示</Check>
         <span className="flex-1" />
         <Note>{noDue ? `期限のない未完了 ${noDue} 件は非表示` : ""}</Note>
       </div>

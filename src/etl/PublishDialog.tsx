@@ -34,8 +34,8 @@ const chosen = new Map<string, Chosen>();
 
 type StepState = "wait" | "run" | "done" | "fail";
 const STEPS: [string, string][] = [
-  ["stage", ".sd を作る（MIKAGE・ArcGIS Pro。ツールを 1 回動かす、書き込みなし）"],
-  ["upload", ".sd をサーバーへ上げる"],
+  ["stage", ".sd を作成（MIKAGE・ArcGIS Pro。ツールを 1 回実行、書き込みなし）"],
+  ["upload", ".sd をサーバーへアップロード"],
   ["publish", "Web ツールとして公開"],
   ["share", "グループに共有"],
 ];
@@ -78,7 +78,7 @@ function usePortal(open: boolean) {
     void (async () => {
       try {
         const a = await api.portalAccess();
-        if (!a.portal) return setAccess({ state: "none", portal: "", why: a.why || st.places.peek()?.portalWhy || "公開先のポータルがない（設定ファイルの spatialEtl.portal）", session: null, windows: false });
+        if (!a.portal) return setAccess({ state: "none", portal: "", why: a.why || st.places.peek()?.portalWhy || "公開先のポータルの設定なし（設定ファイルの spatialEtl.portal）", session: null, windows: false });
         if (!a.token && a.why) return setAccess({ state: "needToken", portal: a.portal, why: a.why, session: null, windows: false });
         const session = { portal: a.portal, token: a.token, user: a.user, expires: a.expires };
         setAccess({ state: "ready", portal: a.portal, why: "", session, windows: Boolean(a.token) });
@@ -210,7 +210,7 @@ function PublishInner() {
       step = "publish";
       mark("publish", "run");
       const result = await again((x) => pub.publishSd(x, serverUrl, itemId, { overwrite: exists === true, version, expectedUrl: url }, (state) => {
-        mark("publish", "run", { esriJobSubmitted: "受け付け", esriJobWaiting: "順番待ち", esriJobExecuting: "公開中" }[state] ?? state);
+        mark("publish", "run", { esriJobSubmitted: "受付済み", esriJobWaiting: "順番待ち", esriJobExecuting: "公開中" }[state] ?? state);
       }));
       mark("publish", "done");
       step = "share";
@@ -221,13 +221,13 @@ function PublishInner() {
       if (found) {
         item = pub.itemPage(access.portal, found.id);
         if (groups.length) notShared = await again((x) => pub.shareItem(x, found, groups));
-        mark("share", notShared.length ? "fail" : "done", groups.length ? (notShared.length ? `共有できなかったグループ ${notShared.length}` : `${groups.length} グループ`) : "共有するグループなし（自分だけ）");
+        mark("share", notShared.length ? "fail" : "done", groups.length ? (notShared.length ? `共有に失敗したグループ ${notShared.length}` : `${groups.length} グループ`) : "共有するグループなし（自分のみ）");
       } else {
-        mark("share", "fail", "ポータルのアイテムが見つからない（ポータルのコンテンツで共有する）");
+        mark("share", "fail", "ポータルのアイテムなし（ポータルのコンテンツで共有が必要）");
       }
       setDone({ url: result.url, item, notShared });
       chosen.set(p.name, { name, folder, groups, sync });
-      status(`Web ツールを公開した: ${name}`);
+      status(`Web ツールを公開: ${name}`);
     };
     try {
       await operate("web-publish", url, publish, stopped);
@@ -257,7 +257,7 @@ function PublishInner() {
         <DialogHeader>
           <DialogTitle>Web ツールとして公開</DialogTitle>
           <DialogDescription>
-            ArcGIS Pro の Python で試しに 1 回動かし（書き込みなし）、その結果から Web ツールを作ってポータルに共有する。同じ名前は上書き。
+            ArcGIS Pro の Python で 1 回試し実行し（書き込みなし）、その結果から Web ツールを作成してポータルに共有。同じ名前は上書き。
           </DialogDescription>
         </DialogHeader>
         <div className="grid max-h-[70vh] grid-cols-1 gap-6 overflow-auto md:grid-cols-2">
@@ -265,18 +265,18 @@ function PublishInner() {
             <AccessBox access={access} error={error} user={info?.user ?? ""} pasted={pasted} setPasted={setPasted} usePasted={usePasted} />
             <Row label="Web ツールの名前（英数字と _）">
               <Text label="Web ツールの名前" value={name} onCommit={(v) => setName(v.trim())} mono />
-              {!nameOk ? <span className="text-xs text-destructive">英字で始め、英数字と _ だけ</span> : null}
+              {!nameOk ? <span className="text-xs text-destructive">先頭は英字、以降は英数字と _ のみ</span> : null}
             </Row>
             {info && info.servers.length > 1 ? (
               <Row label="サーバー（フェデレーション）">
                 <Select label="サーバー" value={serverUrl} onChange={setServerUrl} options={info.servers.map((x) => [x.url, `${x.name}${x.func ? `（${x.func}）` : ""}${x.hosted ? "・ホスティング" : ""}`])} />
               </Row>
             ) : null}
-            <Row label="サーバーのフォルダ" note="空ならルート。ないフォルダは公開のときにできる">
+            <Row label="サーバーのフォルダ" note="空ならルート。存在しないフォルダは公開時に作成">
               <Text label="サーバーのフォルダ" value={folder} onCommit={(v) => setFolder(v.trim())} mono options={folders.map((f) => ({ value: f }))} />
-              {!folderOk ? <span className="text-xs text-destructive">英数字と _ だけ</span> : null}
+              {!folderOk ? <span className="text-xs text-destructive">英数字と _ のみ</span> : null}
             </Row>
-            <Row label="共有するグループ（なしは自分だけ）">
+            <Row label="共有するグループ（選択なしは自分のみ）">
               {info ? (
                 info.groups.length ? (
                   <div className="flex max-h-32 flex-col gap-1 overflow-auto rounded-md border px-2 py-1.5" role="group" aria-label="共有するグループ">
@@ -284,34 +284,34 @@ function PublishInner() {
                       <Tick key={g.id} checked={groups.includes(g.id)} onChange={(on) => setGroups(on ? [...groups, g.id] : groups.filter((x) => x !== g.id))}>{g.title}</Tick>
                     ))}
                   </div>
-                ) : <Note>入っているグループがない</Note>
+                ) : <Note>所属するグループなし</Note>
               ) : <Note>{session ? "ポータルに問い合わせ中…" : "—"}</Note>}
             </Row>
-            <Row label="実行のしかた">
-              <Choice label="実行のしかた" value={sync ? "sync" : "async"} onChange={(v) => setSync(v === "sync")} options={[["async", "非同期（ジョブ）"], ["sync", "同期（すぐ終わるもの）"]]} />
+            <Row label="実行方法">
+              <Choice label="実行方法" value={sync ? "sync" : "async"} onChange={(v) => setSync(v === "sync")} options={[["async", "非同期（ジョブ）"], ["sync", "同期（すぐ終わるもの）"]]} />
             </Row>
             <ParamsTable p={p} />
-            <Note>ほかの設定は Web ツールの中に固定。変えるときは組み立てを直して、試し実行し、同じ名前で公開し直す。</Note>
+            <Note>他の設定は Web ツールの中に固定。変更する場合は、組み立てを編集して試し実行し、同じ名前で再公開。</Note>
           </div>
           <div className="flex flex-col gap-2">
-            <h4 className="text-sm font-semibold">公開の前の点検</h4>
-            <ul className="flex flex-col gap-1 text-sm" aria-label="公開の前の点検">
-              <Check ok={st.tryPassed.value} text={last && st.tryPassed.value ? `試し実行: ${Object.keys(last.answer.nodes ?? {}).length} 部品とも成功（${last.answer.seconds ?? "?"} 秒）` : "試し実行が今の組み立てで通っていない"} />
-              {warns.map((w, i) => <Check key={i} ok={false} text={`${w.message}（公開では止まる）`} />)}
-              <Check ok={canPub !== false} warn={canPub === null} text={canPub === false ? "このポータルの利用者に「サーバー サービスの公開」の権限がない" : canPub === null ? "公開の権限は公開のときに分かる" : "公開の権限あり（サーバー サービスの公開）"} />
-              {exists === true ? <Check ok warn text={`同じ名前の Web ツールがある: 上書きする${version && version < 11.5 ? "（11.3 は .sd の種類 Replacement で上書き）" : ""}`} /> : null}
+            <h4 className="text-sm font-semibold">公開前の点検</h4>
+            <ul className="flex flex-col gap-1 text-sm" aria-label="公開前の点検">
+              <Check ok={st.tryPassed.value} text={last && st.tryPassed.value ? `試し実行: ${Object.keys(last.answer.nodes ?? {}).length} 部品とも成功（${last.answer.seconds ?? "?"} 秒）` : "現在の組み立てでの試し実行の成功なし"} />
+              {warns.map((w, i) => <Check key={i} ok={false} text={`${w.message}（公開時は停止）`} />)}
+              <Check ok={canPub !== false} warn={canPub === null} text={canPub === false ? "このポータルの利用者に「サーバー サービスの公開」の権限がない" : canPub === null ? "公開の権限は公開時に確認" : "公開の権限あり（サーバー サービスの公開）"} />
+              {exists === true ? <Check ok warn text={`同じ名前の Web ツールあり: 上書き${version && version < 11.5 ? "（11.3 は .sd の種類 Replacement で上書き）" : ""}`} /> : null}
               {writes.map((n) => {
                 const a = last?.answer.nodes?.[n.id];
                 const t = (n.target ?? {}) as Record<string, unknown>;
                 const mode = WRITE_MODES.find(([k]) => k === n.mode)?.[1].replace(/（.*$/, "");
                 const where = t.type === "sde" ? `SDE の ${t.name}` : t.type === "file" ? `ファイル ${t.name}.${t.format}` : `Web ツールの出力（${t.format}）`;
-                return <Check key={n.id} ok warn={n.mode === "replace" && t.type !== "result"} text={`${nodeLabel(n)}: ${where}${mode && t.type !== "result" ? ` に毎回「${mode}」` : ""}${a?.count !== undefined ? `（試しでは ${a.count} 行）` : ""}`} />;
+                return <Check key={n.id} ok warn={n.mode === "replace" && t.type !== "result"} text={`${nodeLabel(n)}: ${where}${mode && t.type !== "result" ? ` に毎回「${mode}」` : ""}${a?.count !== undefined ? `（試し実行では ${a.count} 行）` : ""}`} />;
               })}
-              <Check ok warn text="SDE の接続と共有フォルダがサーバーのデータストアに登録済みかは、.sd を作るときに MIKAGE が点検（未登録ならそこで止まる）" />
+              <Check ok warn text="SDE の接続と共有フォルダがサーバーのデータストアに登録済みかは、.sd の作成時に MIKAGE が点検（未登録ならその時点で停止）" />
             </ul>
-            {warnings.length ? <Notice tone="warn">{`.sd を作ったときの注意:\n${warnings.join("\n")}`}</Notice> : null}
+            {warnings.length ? <Notice tone="warn">{`.sd の作成時の注意:\n${warnings.join("\n")}`}</Notice> : null}
             {Object.keys(steps).length ? (
-              <ol className="flex flex-col gap-1 rounded-md border p-2 text-sm" aria-label="公開の進み">
+              <ol className="flex flex-col gap-1 rounded-md border p-2 text-sm" aria-label="公開の進捗">
                 {STEPS.map(([k, label]) => (
                   <li key={k} className="flex items-center gap-2">
                     <StepIcon s={steps[k] ?? "wait"} />
@@ -322,13 +322,13 @@ function PublishInner() {
               </ol>
             ) : null}
             {failure ? <Notice tone="bad">{failure}</Notice> : null}
-            <h4 className="mt-1 text-sm font-semibold">公開したあと（外からの呼び方）</h4>
+            <h4 className="mt-1 text-sm font-semibold">公開後（外部からの呼び出し方法）</h4>
             <Row label="URL">
-              <Code text={url ? `${url}/Run` : "（サーバーが決まると出る）"} />
+              <Code text={url ? `${url}/Run` : "（サーバーの決定後に表示）"} />
             </Row>
             {done?.item ? <a className="text-xs text-primary underline" href={done.item} target="_blank" rel="noreferrer">ポータルのアイテムを開く</a> : null}
             <Row label="タスク スケジューラ（PowerShell。ファイルに保存して登録）">
-              <Code text={`${commandLine(p, name)}\n  → トークンを取る → ${sync ? "execute" : "submitJob → 終わるまで待つ"} → 件数とメッセージをログに、失敗なら終了コード 1`} />
+              <Code text={`${commandLine(p, name)}\n  → トークンを取る → ${sync ? "execute" : "submitJob → 終了まで待機"} → 件数とメッセージをログに、失敗なら終了コード 1`} />
             </Row>
             <Row label="curl の例"><Code text={url ? curlExample(p, call) : ""} /></Row>
           </div>
@@ -336,8 +336,8 @@ function PublishInner() {
         <DialogFooter className="items-center sm:justify-between">
           <Button variant="outline" disabled={!url} onClick={saveScript}><DownloadIcon />呼び出し用のスクリプトを保存…</Button>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={close}>{busy ? "取り消す" : "閉じる"}</Button>
-            <Button disabled={!ready} onClick={() => void runSteps()}>{busy ? <Spinner /> : null}{done ? "公開した" : exists ? "上書きで公開する" : "公開する"}</Button>
+            <Button variant="outline" onClick={close}>{busy ? "取消" : "閉じる"}</Button>
+            <Button disabled={!ready} onClick={() => void runSteps()}>{busy ? <Spinner /> : null}{done ? "公開済み" : exists ? "上書きで公開" : "公開"}</Button>
           </div>
         </DialogFooter>
       </DialogContent>
@@ -354,9 +354,9 @@ function AccessBox({ access, error, user, pasted, setPasted, usePasted }: {
     return (
       <div className="flex flex-col gap-1 rounded-md border p-2">
         <div className="text-sm">ポータル <b>{access.portal}</b> のトークンを貼り付け</div>
-        <Note>{access.why}。ポータルにブラウザでサインインし、発行したトークンを貼り付ける（このページを閉じると消える）。</Note>
+        <Note>{access.why}。ポータルにブラウザでサインインし、発行したトークンを貼り付け（このページを閉じると消去）。</Note>
         <Textarea aria-label="ポータルのトークン" rows={2} value={pasted} onChange={(e) => setPasted(e.target.value)} />
-        <Button size="sm" className="self-end" disabled={!pasted.trim()} onClick={() => usePasted(pasted.trim())}>このトークンを使う</Button>
+        <Button size="sm" className="self-end" disabled={!pasted.trim()} onClick={() => usePasted(pasted.trim())}>このトークンを使用</Button>
       </div>
     );
   }
@@ -385,7 +385,7 @@ function ParamsTable({ p }: { p: Pipeline }) {
             ))}
           </tbody>
         </table>
-      ) : <Note>なし（いつも同じに動く）</Note>}
+      ) : <Note>なし（常に同じ動作）</Note>}
     </Row>
   );
 }
@@ -407,11 +407,11 @@ function StepIcon({ s }: { s: StepState }) {
 }
 
 function Code({ text }: { text: string }) {
-  const copy = useMemo(() => () => void navigator.clipboard?.writeText(text).then(() => status("写した")), [text]);
+  const copy = useMemo(() => () => void navigator.clipboard?.writeText(text).then(() => status("コピー")), [text]);
   return (
     <div className="group relative">
       <pre className="overflow-x-auto rounded-md bg-slate-900 px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap text-slate-50">{text}</pre>
-      {text ? <Button variant="ghost" size="icon-xs" className="absolute top-1 right-1 text-slate-300 opacity-0 group-hover:opacity-100" title="写す" aria-label="写す" onClick={copy}><CopyIcon /></Button> : null}
+      {text ? <Button variant="ghost" size="icon-xs" className="absolute top-1 right-1 text-slate-300 opacity-0 group-hover:opacity-100" title="コピー" aria-label="コピー" onClick={copy}><CopyIcon /></Button> : null}
     </div>
   );
 }

@@ -39,9 +39,9 @@ export function SavedSearches() {
               <DropdownMenu>
                 <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" className="w-0 overflow-hidden px-0 opacity-0 group-hover:w-6 group-hover:opacity-100 focus-visible:w-6 focus-visible:opacity-100 data-[state=open]:w-6 data-[state=open]:opacity-100" aria-label={`検索「${s.name}」の操作`}><EllipsisIcon /></Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
-                  <DropdownMenuItem disabled={on} onSelect={() => change(s, "今の条件で上書き", { body: st.searchNow() })}>今の条件で上書き</DropdownMenuItem>
+                  <DropdownMenuItem disabled={on} onSelect={() => change(s, "現在の条件で上書き", { body: st.searchNow() })}>現在の条件で上書き</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => setNaming(s)}>名前を変更…</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => change(s, s.shared ? "自分だけに変更" : "全員に公開", { shared: !s.shared })}>{s.shared ? "自分だけにする" : "全員に公開"}</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => change(s, s.shared ? "自分のみに変更" : "全員に公開", { shared: !s.shared })}>{s.shared ? "自分のみに変更" : "全員に公開"}</DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem variant="destructive" onSelect={() => setDropping(s)}>削除…</DropdownMenuItem>
                 </DropdownMenuContent>
@@ -51,7 +51,7 @@ export function SavedSearches() {
         );
       })}
       {naming ? <NameDialog search={naming} onClose={() => setNaming(null)} /> : null}
-      {dropping ? <ActDialog title={`検索「${dropping.name}」を削除`} about={dropping.shared ? "全員の画面から消える（チケットは残る）" : "チケットは残る"} action="削除" danger act={() => deleteSetting(dropping)} onClose={() => setDropping(null)} /> : null}
+      {dropping ? <ActDialog title={`検索「${dropping.name}」を削除`} about={dropping.shared ? "全員の画面から削除（チケットは残る）" : "チケットは残る"} action="削除" danger act={() => deleteSetting(dropping)} onClose={() => setDropping(null)} /> : null}
     </section>
   );
 }
@@ -95,12 +95,12 @@ export function SaveSearch() {
   };
   return (
     <Popover open={open} onOpenChange={(v) => { setOpen(v); if (v) { setName(""); setShared(false); setEvery(!project); } }}>
-      <PopoverTrigger asChild><Button variant="ghost" size="sm" aria-label="検索を保存" disabled={Boolean(saved)} title={saved ? `検索「${saved.name}」として保存済み` : "今の条件・並び・言葉を、名前を付けて保存"}><BookmarkIcon /><span className="@max-2xl:hidden">検索を保存</span></Button></PopoverTrigger>
+      <PopoverTrigger asChild><Button variant="ghost" size="sm" aria-label="検索を保存" disabled={Boolean(saved)} title={saved ? `検索「${saved.name}」として保存済み` : "現在の条件・並び順・検索語に名前を付けて保存"}><BookmarkIcon /><span className="@max-2xl:hidden">検索を保存</span></Button></PopoverTrigger>
       <PopoverContent align="end" className="w-72 p-3">
         <form className="flex flex-col gap-2 text-sm" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <Input autoFocus aria-label="検索の名前" placeholder="検索の名前" value={name} onChange={(e) => setName(e.target.value)} />
           <Check checked={shared} onChange={setShared}>全員に公開</Check>
-          {project ? <Check checked={every} disabled={ofProject} onChange={setEvery} title={ofProject ? "状態・種類などの条件は、このプロジェクトだけのもの" : undefined}>ほかのプロジェクトでも使う</Check> : null}
+          {project ? <Check checked={every} disabled={ofProject} onChange={setEvery} title={ofProject ? "状態・種類などの条件は、このプロジェクト専用" : undefined}>他のプロジェクトでも使用</Check> : null}
           {old ? <Note>同じ名前の検索に上書き</Note> : null}
           <div className="flex justify-end gap-1.5">
             <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>取消</Button>

@@ -88,7 +88,7 @@ describe("組み立てのファイル", () => {
     expect(laid.nodes[0].pos!.x).toBeLessThan(laid.nodes[1].pos!.x);
   });
   it("手元の点検: 部品なし・入力のない部品", () => {
-    expect(checkLocal(emptyPipeline()).map((x) => x.message)).toContain("部品がない");
+    expect(checkLocal(emptyPipeline()).map((x) => x.message)).toContain("部品なし");
     const probs = checkLocal(pipeline([node("f", "filter", { where: "X > 1" })]));
     expect(probs.some((x) => x.node === "f")).toBe(true);
   });

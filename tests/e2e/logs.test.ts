@@ -48,7 +48,7 @@ function start(...more: string[]): Promise<string> {
 
 const groups = () => page.getByRole("region", { name: "原因ごとのまとめ" });
 const list = () => page.getByRole("region", { name: "時刻順" });
-const detail = () => page.getByRole("complementary", { name: "選んだ失敗" });
+const detail = () => page.getByRole("complementary", { name: "選択した失敗" });
 const bar = () => page.getByRole("toolbar", { name: "ログ分析" });
 /** 読み終わるまで（読んでいる間は「取消」）。 */
 const done = () => bar().getByRole("button", { name: "最新を取得" }).waitFor({ timeout: 30_000 });
@@ -93,7 +93,7 @@ describe("ログ分析", () => {
     expect(text).toMatch(/数値が列の桁数を超過 TBL_OBSERVATION 3 2 人 .* 3 行と一致/);
     expect((await groups().getByRole("row", { name: /E102/ }).innerText()).replace(/\s+/g, " ")).toMatch(/ 3 1 人 .* なし/);
     expect(await groups().getByText("サーバーのみ").count()).toBe(0);
-    expect(await page.getByRole("status", { name: "読み取りの様子" }).innerText()).toMatch(/時計の差: サーバーが 4[12]\.\d 秒進み（補正して並べ替え済み）/);
+    expect(await page.getByRole("status", { name: "読み取りの状況" }).innerText()).toMatch(/時計の差: サーバーが 4[12]\.\d 秒進み（補正して並べ替え済み）/);
   });
 
   it("選んだ失敗: 断られた列と値・対処・対応するサーバーのログ", async () => {
@@ -101,7 +101,7 @@ describe("ログ分析", () => {
     const text = () => detail().innerText();
     // いちばん新しい失敗は PC-02（10 秒遅れの時計も直して最後に並ぶ）
     await expect.poll(text).toContain("suzuki（PC-02）");
-    expect(await detail().getByRole("region", { name: "断られた列と値" }).locator("tr[data-first]").innerText()).toMatch(/PIXEL_Y\s+188,000（整数 6 桁）/);
+    expect(await detail().getByRole("region", { name: "拒否された列と値" }).locator("tr[data-first]").innerText()).toMatch(/PIXEL_Y\s+188,000（整数 6 桁）/);
     expect(await text()).toContain("NUMBER(38,8)");
     expect(await text()).toContain("ORA-01438: value larger than specified precision");
     expect(await text()).not.toContain("確認用のメモ");
@@ -130,7 +130,7 @@ describe("ログ分析", () => {
 
   it("時刻順の一覧: 絞り込み・成功した操作・行を押して選ぶ", async () => {
     expect(await list().getByRole("row").filter({ hasText: "画像を開く" }).count()).toBe(0);
-    await bar().getByLabel("成功した操作も").click();
+    await bar().getByLabel("成功した操作も表示").click();
     await done();
     await expect.poll(() => list().getByRole("row").filter({ hasText: "画像を開く" }).count()).toBe(1);
     await list().getByLabel("文字で絞り込み").fill("E102");
@@ -211,7 +211,7 @@ describe("ログ分析", () => {
     await page.getByLabel("ログのファイル").setInputFiles([log, bad]);
     await expect.poll(() => groups().getByRole("row", { name: /ORA-01653/ }).innerText().catch(() => "")).toMatch(/データベースの空き容量が不足[\s\S]*TBL_IMAGING_REQUEST[\s\S]*サーバーのみ/);
     await expect.poll(() => page.locator("#status").innerText()).toContain("memo.txt");
-    await page.getByRole("button", { name: "server.log を外す" }).click();
+    await page.getByRole("button", { name: "server.log を削除" }).click();
     await expect.poll(() => groups().getByRole("row", { name: /ORA-01653/ }).count()).toBe(0);
   });
 
@@ -233,18 +233,18 @@ describe("ログ分析", () => {
     const log = join(tmp, "audit-pc04.jsonl");
     writeFileSync(log, `${JSON.stringify({ time: new Date(Date.now() - 60_000).toISOString(), user: "ito", computer: "PC-04", session: "f", seq: 1, kind: "session", action: "start", target: "", result: "ok", detail: { plugin: "0.4.0.20261221093000", qgis: "3.34.4-Prizren" }, error: "" })}\n`);
     await page.getByLabel("ログのファイル").setInputFiles([log]);
-    await people().getByLabel("古いバージョンだけ").click();
+    await people().getByLabel("古いバージョンのみ").click();
     await expect.poll(async () => (await rows()).map((t) => t.split(" ")[0]).sort()).toEqual(["ito", "suzuki"]);
     const [file] = await Promise.all([page.waitForEvent("download"), people().getByRole("button", { name: "CSV で保存…" }).click()]);
     expect(readFileSync((await file.path())!, "utf-8")).toMatch(/^\uFEFFUSER_NAME,COMPUTER,TOOL,VERSION,MADE_AT,STATE,[\s\S]*suzuki,PC-02,,0\.4\.0\.20261221093000,2026-12-21 18:30:00,古い（最新の 3 日前）,/);
-    await people().getByLabel("古いバージョンだけ").click();
+    await people().getByLabel("古いバージョンのみ").click();
     // 右の台数を押すと、そのバージョンだけ
     const count = page.getByRole("complementary", { name: "バージョンごとの台数" });
     await count.getByRole("row", { name: /2026-12-21 18:30/ }).click();
     await expect.poll(rows).toHaveLength(2);
     await count.getByRole("button", { name: "絞り込みを解除" }).click();
     await expect.poll(rows).toHaveLength(5);
-    await page.getByRole("button", { name: "audit-pc04.jsonl を外す" }).click();
+    await page.getByRole("button", { name: "audit-pc04.jsonl を削除" }).click();
     await bar().getByRole("radio", { name: "失敗の原因" }).click();
     await expect.poll(() => groups().getByRole("row", { name: /ORA-01438/ }).count()).toBe(1);
   });

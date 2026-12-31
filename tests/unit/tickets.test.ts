@@ -147,7 +147,7 @@ describe("プロジェクトの設定の下書き", () => {
   it("保存できない理由", () => {
     expect(problemOf(project, NOTHING)).toBe("");
     expect(problemOf(project, withSet(NOTHING, project, { name: " " }))).toBe("プロジェクトの名前を入力");
-    expect(problemOf(project, withSet(NOTHING, project, { createAll: false }))).toContain("作れる人");
+    expect(problemOf(project, withSet(NOTHING, project, { createAll: false }))).toContain("作成できる人");
     expect(problemOf(project, { ...NOTHING, options: states.slice(0, 2) })).toContain("「完了」の区分");
     expect(problemOf(project, { ...NOTHING, options: [...states, state("S5", 5, "DOING", { name: "S2" })] })).toBe("同じ名前が 2 つ: S2");
   });

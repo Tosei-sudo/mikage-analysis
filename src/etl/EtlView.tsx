@@ -68,8 +68,8 @@ function TopBar() {
   const [name, setName] = useState(p.name);
   useEffect(() => setName(p.name), [p.name]);
   const ready = Boolean(places?.ready);
-  const tryWhy = !places ? (st.placesError.value || "MIKAGE に問い合わせ中") : !ready ? places.why || "ArcGIS Pro の Python が使えない" : errors.length ? `直すところがある（${errors.length} 件）` : "";
-  const publishWhy = !passed ? (last && !last.answer.ok ? "試し実行が失敗した（直して試し直す）" : last ? "組み立てを直したので試し実行し直す" : "まず試し実行（通った組み立てだけ公開できる）") : "";
+  const tryWhy = !places ? (st.placesError.value || "MIKAGE に問い合わせ中") : !ready ? places.why || "ArcGIS Pro の Python が使用不可" : errors.length ? `修正が必要な箇所あり（${errors.length} 件）` : "";
+  const publishWhy = !passed ? (last && !last.answer.ok ? "試し実行に失敗（修正して再実行）" : last ? "組み立てを変更したため、試し実行が再度必要" : "先に試し実行が必要（成功した組み立てのみ公開可能）") : "";
   const doTry = async () => {
     try {
       const r = await st.runTry();
@@ -82,12 +82,12 @@ function TopBar() {
   };
   const openFile = async (f: File | undefined) => {
     if (!f) return;
-    if (st.dirty.peek() && !confirm("保存していない変更がある。捨てて開く？")) return;
+    if (st.dirty.peek() && !confirm("未保存の変更あり。破棄して開く？")) return;
     try {
       st.open(await f.text());
-      status(`組み立てを開いた: ${f.name}`);
+      status(`組み立てを表示: ${f.name}`);
     } catch (e) {
-      status(`開けない: ${(e as Error).message}`, "bad");
+      status(`表示不可: ${(e as Error).message}`, "bad");
     }
   };
   return (
@@ -95,19 +95,19 @@ function TopBar() {
       <h2 className="mr-1 text-sm font-semibold whitespace-nowrap">空間 ETL の組み立て</h2>
       <Input aria-label="組み立ての名前" className="h-8 w-72" value={name} onChange={(e) => setName(e.target.value)}
         onBlur={() => { if (name.trim() && name !== p.name) st.rename(name.trim()); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
-      <Button variant="outline" size="sm" title="新しい組み立て" onClick={() => { if (!st.dirty.peek() || confirm("保存していない変更がある。捨てて新しくする？")) st.reset(); }}><FilePlusIcon />新規</Button>
+      <Button variant="outline" size="sm" title="新しい組み立て" onClick={() => { if (!st.dirty.peek() || confirm("未保存の変更あり。破棄して新規作成？")) st.reset(); }}><FilePlusIcon />新規</Button>
       <Button variant="outline" size="sm" onClick={() => file.current?.click()}><FolderOpenIcon />開く…</Button>
       <input ref={file} type="file" accept=".json,application/json" className="hidden" aria-label="組み立てのファイル" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void openFile(f); }} />
       <Button variant="outline" size="sm" onClick={() => st.save()} title="組み立てを JSON のファイルに保存（ブラウザには残さない）"><SaveIcon />保存</Button>
-      <span className="text-xs text-muted-foreground" aria-label="保存の様子">{st.dirty.value ? "未保存" : st.savedAt.value ? `保存済み ${hhmm(st.savedAt.value)}` : ""}</span>
+      <span className="text-xs text-muted-foreground" aria-label="保存の状況">{st.dirty.value ? "未保存" : st.savedAt.value ? `保存済み ${hhmm(st.savedAt.value)}` : ""}</span>
       <span className="flex-1" />
-      <Button variant="outline" size="sm" onClick={() => { paramsOpen.value = true; }} title="Web ツールの入力になる値（期間・距離など）。{名前} で設定に差し込む">
+      <Button variant="outline" size="sm" onClick={() => { paramsOpen.value = true; }} title="Web ツールの入力になる値（期間・距離など）。{名前} で設定に挿入">
         <SlidersHorizontalIcon />実行時の値<Badge variant="secondary" className="ml-0.5 h-4 px-1.5 text-[10px]">{p.params.length}</Badge>
       </Button>
       {run ? (
-        <Button variant="outline" size="sm" onClick={() => st.stopRunning()}><SquareIcon />取り消す<Spinner /></Button>
+        <Button variant="outline" size="sm" onClick={() => st.stopRunning()}><SquareIcon />取消<Spinner /></Button>
       ) : (
-        <Button variant="outline" size="sm" disabled={Boolean(tryWhy)} title={tryWhy || `ArcGIS Pro の Python で試しに動かす（各ソース ${places?.tryLimit ?? 500} 行まで・書き込みなし）`}
+        <Button variant="outline" size="sm" disabled={Boolean(tryWhy)} title={tryWhy || `ArcGIS Pro の Python で試し実行（各ソース ${places?.tryLimit ?? 500} 行まで・書き込みなし）`}
           onClick={() => void doTry()}><CirclePlayIcon />試し実行</Button>
       )}
       <Button size="sm" disabled={Boolean(publishWhy) || Boolean(run)} title={publishWhy || "ArcGIS Enterprise に Web ツールとして公開"} onClick={() => { publishOpen.value = true; }}>
@@ -124,7 +124,7 @@ function TopBar() {
 
 function ShelfPane() {
   return (
-    <nav className="w-60 shrink-0 overflow-auto border-r bg-background px-2 py-2" aria-label="部品の棚">
+    <nav className="w-60 shrink-0 overflow-auto border-r bg-background px-2 py-2" aria-label="部品の一覧">
       {GROUPS.map((g) => (
         <section key={g.id} className="mb-2">
           <h3 className="px-1 pb-1 text-xs font-semibold text-muted-foreground">{g.label}</h3>
@@ -133,7 +133,7 @@ function ShelfPane() {
           </div>
         </section>
       ))}
-      <Note className="px-1">ドラッグで置く（押すと空いたところに置く）。</Note>
+      <Note className="px-1">ドラッグで配置（押すと空いている場所に配置）。</Note>
     </nav>
   );
 }
@@ -202,7 +202,7 @@ const Card = memo(function Card({ data, selected }: NodeProps<CardNode>) {
       <div className="px-2.5 py-1.5">
         <div className="text-[11px] text-muted-foreground">{nodeKindText(n)}</div>
         <div className="overflow-hidden text-ellipsis whitespace-nowrap font-mono text-xs" title={nodeSummary(n)}>{nodeSummary(n)}</div>
-        {a?.kind === "write" || n.kind === "write" ? (a?.plan ? <div className="mt-0.5 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] text-muted-foreground">書く見込み: {a.count?.toLocaleString()} 行・{a.plan}</div> : null) : null}
+        {a?.kind === "write" || n.kind === "write" ? (a?.plan ? <div className="mt-0.5 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] text-muted-foreground">書き出しの見込み: {a.count?.toLocaleString()} 行・{a.plan}</div> : null) : null}
       </div>
       {n.kind !== "write" ? <Handle type="source" id="out" position={Position.Right} className="size-2.5! border-2! bg-background!" /> : null}
     </div>
@@ -249,7 +249,7 @@ function Canvas() {
   const onConnect = useCallback((c: Connection) => {
     if (!c.source || !c.target) return;
     const why = connectProblem(st.pipeline.peek(), c.source, c.target, c.targetHandle ?? "in");
-    if (why) status(`線を引けない: ${why}`, "warn");
+    if (why) status(`接続不可: ${why}`, "warn");
     else st.link(c.source, c.target, c.targetHandle ?? "in");
   }, []);
   const isValid = useCallback((c: Connection | Edge) => !connectProblem(st.pipeline.peek(), c.source!, c.target!, c.targetHandle ?? "in"), []);
@@ -281,11 +281,11 @@ function Canvas() {
       </ReactFlow>
       {!p.nodes.length ? (
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
-          <Note className="text-sm">左の棚から部品を置き、右の口から次の部品へ線を引く（読む → 変換・結合 → 書く）</Note>
+          <Note className="text-sm">左の一覧から部品を配置し、右の出力から次の部品へ線を引く（読み込み → 変換・結合 → 書き出し）</Note>
         </div>
       ) : null}
       <div className="pointer-events-none absolute top-2 right-3 text-xs text-muted-foreground">
-        {last ? `件数は最後の試し実行（${hhmm(last.at)}・各ソース ${st.places.value?.tryLimit ?? 500} 件まで）${st.tryPassed.value ? "" : "。組み立てを直したので古い"}` : "件数は試し実行のあとに出る"}
+        {last ? `件数は最後の試し実行（${hhmm(last.at)}・各ソース ${st.places.value?.tryLimit ?? 500} 件まで）${st.tryPassed.value ? "" : "。組み立ての変更前の結果"}` : "件数は試し実行の後に表示"}
       </div>
       {st.placesError.value ? <Notice tone="bad" className="absolute top-2 left-2 max-w-md">{st.placesError.value}</Notice> : null}
     </div>

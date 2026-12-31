@@ -123,7 +123,7 @@ describe("断られたとき", () => {
     expect(await readFromMikage(LAYER, {}, clock)).toEqual({ status: 200, text: '{"via":"mikage"}' });
     expect(throughMikage().length).toBe(1);
     expect(wayText.value).toBe("通信: MIKAGE 経由");
-    expect(wayLines.value[0]).toContain("直接ではサーバーが受け付けない（498）");
+    expect(wayLines.value[0]).toContain("直接の接続をサーバーが拒否（498）");
   });
 
   it("トークンなしで断られた・サーバーの前でサインインを求められた: MIKAGE 経由", async () => {

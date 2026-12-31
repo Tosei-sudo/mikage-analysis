@@ -25,12 +25,12 @@ export function LinkChip({ link, onRemove, short, onClick }: { link: Link; onRem
   if (onRemove) {
     return (
       <span className={look} title={path}>{words}
-        <button type="button" aria-label={`${m.lastOf(link.name)} を外す`} title="外す" className="text-muted-foreground hover:text-foreground" onClick={onRemove}><XIcon className="size-3" /></button>
+        <button type="button" aria-label={`${m.lastOf(link.name)} を解除`} title="解除" className="text-muted-foreground hover:text-foreground" onClick={onRemove}><XIcon className="size-3" /></button>
       </span>
     );
   }
   return onClick && !link.gone
-    ? <button type="button" className={cn(look, "hover:bg-accent")} title={`「${path}」の記事に絞る`} onClick={onClick}>{words}</button>
+    ? <button type="button" className={cn(look, "hover:bg-accent")} title={`「${path}」の記事に絞り込み`} onClick={onClick}>{words}</button>
     : <span className={look} title={path}>{words}</span>;
 }
 
@@ -62,7 +62,7 @@ export function AskDialog() {
           <DialogDescription>{a.text}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button variant="outline" onClick={() => a.answer(false)}>キャンセル</Button>
+          <Button variant="outline" onClick={() => a.answer(false)}>取消</Button>
           <Button variant={a.bad ? "destructive" : "default"} onClick={() => a.answer(true)}>{a.go}</Button>
         </DialogFooter>
       </DialogContent>

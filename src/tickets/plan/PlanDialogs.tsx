@@ -25,7 +25,7 @@ export function PlanDialog({ project, type, plan, onClose }: { project: string; 
   const [start, setStart] = useState(first.start);
   const [end, setEnd] = useState(first.end);
   const wrong = start !== null && end !== null && dayOf(end) < dayOf(start);
-  const late = wrong ? <span className="text-destructive">始まりの日が{type === "SPRINT" ? "終わりの日" : "公開の日"}より後</span> : undefined;
+  const late = wrong ? <span className="text-destructive">開始日が{type === "SPRINT" ? "終了日" : "公開日"}より後</span> : undefined;
   const word = PLAN_WORD[type];
   return (
     <ActDialog title={plan ? `${word}の編集` : `新しい${word}`} action={plan ? "保存" : "作成"} ready={Boolean(name.trim()) && !wrong} onClose={onClose}
@@ -36,14 +36,14 @@ export function PlanDialog({ project, type, plan, onClose }: { project: string; 
       <div className="flex flex-col gap-1.5">
         <FieldRow as="label" label="名前"><Input autoFocus value={name} maxLength={100} placeholder={type === "SPRINT" ? "スプリント 1" : "1 月リリース"} onChange={(e) => setName(e.target.value)} /></FieldRow>
         {type === "SPRINT" ? (
-          <FieldRow label="期間" note={late}><DayInput label="始まりの日" value={start} onChange={setStart} /><span className="text-xs text-muted-foreground">〜</span><DayInput label="終わりの日" value={end} end onChange={setEnd} /></FieldRow>
+          <FieldRow label="期間" note={late}><DayInput label="開始日" value={start} onChange={setStart} /><span className="text-xs text-muted-foreground">〜</span><DayInput label="終了日" value={end} end onChange={setEnd} /></FieldRow>
         ) : (
           <>
-            <FieldRow label="公開の日" note={late}><DayInput label="公開の日" value={end} end onChange={setEnd} /></FieldRow>
-            <FieldRow label="始まりの日"><DayInput label="始まりの日" value={start} onChange={setStart} /><Note>残りの推移を数え始める日</Note></FieldRow>
+            <FieldRow label="公開日" note={late}><DayInput label="公開日" value={end} end onChange={setEnd} /></FieldRow>
+            <FieldRow label="開始日"><DayInput label="開始日" value={start} onChange={setStart} /><Note>残りの推移の集計を開始する日</Note></FieldRow>
           </>
         )}
-        <FieldRow as="label" label="ねらい"><Textarea className="min-h-16 text-sm" value={goal} maxLength={1000} placeholder={type === "SPRINT" ? "この期間で終わらせること" : "このリリースで届けること"} onChange={(e) => setGoal(e.target.value)} /></FieldRow>
+        <FieldRow as="label" label="ねらい"><Textarea className="min-h-16 text-sm" value={goal} maxLength={1000} placeholder={type === "SPRINT" ? "この期間に完了する内容" : "このリリースで提供する内容"} onChange={(e) => setGoal(e.target.value)} /></FieldRow>
       </div>
     </ActDialog>
   );
@@ -57,8 +57,8 @@ export function FinishDialog({ plan, onClose }: { plan: Plan; onClose: () => voi
   const [to, setTo] = useState(next[0]?.id ?? "");
   const word = PLAN_WORD[plan.type];
   return (
-    <ActDialog title={`${plan.name}を${plan.type === "SPRINT" ? "終了" : "公開済みに"}`} action={plan.type === "SPRINT" ? "終了" : "公開済みにする"} onClose={onClose}
-      about={`完了 ${own.length - open.length} 件・終わらなかったチケット ${open.length} 件`}
+    <ActDialog title={`${plan.name}を${plan.type === "SPRINT" ? "終了" : "公開済みに"}`} action={plan.type === "SPRINT" ? "終了" : "公開済みに変更"} onClose={onClose}
+      about={`完了 ${own.length - open.length} 件・未完了のチケット ${open.length} 件`}
       act={async () => {
         await call<{ plan: Plan; moved: number }>("plan_finish", { id: plan.id, ...(open.length && to ? { to } : {}) });
         putMoved(open, plan, to);
@@ -66,10 +66,10 @@ export function FinishDialog({ plan, onClose }: { plan: Plan; onClose: () => voi
         say(open.length ? `${plan.name}を終了。${open.length} 件を${to ? `「${next.find((p) => p.id === to)?.name}」` : "「計画なし」"}へ移動` : `${plan.name}を終了`);
       }}>
       {open.length ? (
-        <FieldRow as="label" label="移す先" labelWidth="4.5rem">
+        <FieldRow as="label" label="移動先" labelWidth="4.5rem">
           <NativeSelect value={to} onChange={(e) => setTo(e.target.value)}>
             {next.map((p) => <NativeSelectOption key={p.id} value={p.id}>{p.name}</NativeSelectOption>)}
-            <NativeSelectOption value="">計画なし（{word}に入れない）</NativeSelectOption>
+            <NativeSelectOption value="">計画なし（{word}に含めない）</NativeSelectOption>
           </NativeSelect>
         </FieldRow>
       ) : null}
@@ -82,7 +82,7 @@ const putMoved = (list: Row[], plan: Plan, to: string): void => putRows(list.map
 export function DeletePlanDialog({ plan, onClose }: { plan: Plan; onClose: () => void }) {
   const own = rows.value.filter((r) => r[planField(plan.type)] === plan.id);
   return (
-    <ActDialog title={`${plan.name}を削除`} action="削除" danger onClose={onClose} about={own.length ? `入っているチケット ${own.length} 件は削除されず、「計画なし」に戻る` : "入っているチケットなし"}
+    <ActDialog title={`${plan.name}を削除`} action="削除" danger onClose={onClose} about={own.length ? `含まれるチケット ${own.length} 件は削除されず、「計画なし」に戻る` : "含まれるチケットなし"}
       act={async () => {
         await call("plan_delete", { id: plan.id });
         putMoved(own, plan, "");
@@ -105,7 +105,7 @@ export function NotesDialog({ plan, onClose }: { plan: Plan; onClose: () => void
   return (
     <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
       <DialogContent className="sm:max-w-2xl">
-        <DialogHeader><DialogTitle>{plan.name}のリリースノート</DialogTitle><DialogDescription>完了したチケットからの下書き。ここで直してからコピーか保存（この欄の変更は残らない）</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{plan.name}のリリースノート</DialogTitle><DialogDescription>完了したチケットから作成した下書き。この欄で編集してからコピーか保存（編集した内容は残らない）</DialogDescription></DialogHeader>
         {why ? <Problem>{why}</Problem> : text === null ? <Spinner className="m-auto" /> : <Textarea aria-label="リリースノートの下書き" className="h-[50vh] font-mono text-xs" value={text} onChange={(e) => setText(e.target.value)} />}
         <div className="flex justify-end gap-2">
           <Button variant="outline" disabled={!text} onClick={() => saveText(`${safeName((name || `リリースノート_${plan.name}`).replace(/\.md$/i, ""))}.md`, text!, "text/markdown", ticketSource(undefined, level))}><DownloadIcon />保存（Markdown）</Button>

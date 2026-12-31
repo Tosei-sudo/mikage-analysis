@@ -43,9 +43,9 @@ export function UptimeView() {
             <Items b={b} id={id} />
             <Incidents b={b} id={id} />
           </div>
-          <aside className="w-[22rem] shrink-0 overflow-auto border-l bg-background min-[1400px]:w-[26rem]" aria-label="選んだもの">
+          <aside className="w-[22rem] shrink-0 overflow-auto border-l bg-background min-[1400px]:w-[26rem]" aria-label="選択した項目">
             {shown ? "item" in shown ? <ItemPane item={shown.item} b={b} /> : <IncidentPane incident={shown.incident} b={b} />
-              : <Section title="選んだもの"><Note>左の行を選ぶと、分かったこと・影響・確かめることを表示</Note></Section>}
+              : <Section title="選択した項目"><Note>左の行を選択すると、判明したこと・影響・確認事項を表示</Note></Section>}
           </aside>
         </div>
       ) : null}
@@ -57,7 +57,7 @@ export function UptimeView() {
 export function LastLook() {
   const b = up.board.value;
   if (!b || b.at === null) return null;
-  return <span className={cn("text-xs text-muted-foreground", b.old && "font-semibold text-warning")} title={`確かめた PC: ${b.pc}`}>最後の確認 {timeText(b.at).slice(5)}{b.minutes ? `（${b.minutes} 分おき）` : ""}</span>;
+  return <span className={cn("text-xs text-muted-foreground", b.old && "font-semibold text-warning")} title={`確認した PC: ${b.pc}`}>最後の確認 {timeText(b.at).slice(5)}{b.minutes ? `（${b.minutes} 分おき）` : ""}</span>;
 }
 
 /** 「知らせを止める ▾」（止めている間は「知らせを再開」）。 */
@@ -66,15 +66,15 @@ export function MuteButton() {
   const [title, setTitle] = useState("");
   const b = up.board.value;
   if (!b || b.at === null) return null;
-  if (b.mute) return <Button variant="outline" size="sm" disabled={up.busy.value} onClick={() => void up.unmute()}><BellIcon />知らせを再開</Button>;
+  if (b.mute) return <Button variant="outline" size="sm" disabled={up.busy.value} onClick={() => void up.unmute()}><BellIcon />通知を再開</Button>;
   const stop = async (span: string) => {
     if (await up.mute(span, title)) { setOpen(false); setTitle(""); }
   };
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild><Button variant="outline" size="sm"><BellOffIcon />知らせを止める<ChevronDownIcon /></Button></PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-3" aria-label="知らせを止める">
-        <Note className="mb-2">サービスの再公開などの前に。この間に止まったものはメールしない。確認と記録は続け、期限を過ぎても止まったままなら知らせる</Note>
+      <PopoverTrigger asChild><Button variant="outline" size="sm"><BellOffIcon />通知を停止<ChevronDownIcon /></Button></PopoverTrigger>
+      <PopoverContent align="end" className="w-80 p-3" aria-label="通知を停止">
+        <Note className="mb-2">サービスの再公開などの前に使用。この間の停止はメールの対象外。確認と記録は継続し、期限を過ぎても停止中なら通知</Note>
         <Input className="mb-2 h-8 text-xs" maxLength={60} placeholder="作業の内容（省略可）" aria-label="作業の内容" value={title} onChange={(e) => setTitle(e.target.value)} />
         <div className="flex gap-1.5">
           {up.SPANS.map(([v, label]) => <Button key={v} variant="outline" size="sm" className="flex-1" disabled={up.busy.value} onClick={() => void stop(v)}>{label}</Button>)}
@@ -88,10 +88,10 @@ function Said({ b }: { b: Board | null }) {
   const said: ReactNode[] = [];
   const problem = st.startError.value || up.problem.value;
   if (problem) said.push(<Notice key="problem" tone="warn" className="py-1.5 text-xs">{problem}</Notice>);
-  if (b && b.at === null) said.push(<Notice key="none" className="py-1.5 text-xs">まだ確認の記録なし。1 台の PC のタスク スケジューラに scheduled_watch.py を登録すると、ここに状態が出る（ヘルプの「ログ分析」）</Notice>);
-  if (b?.old && b.at !== null) said.push(<Notice key="old" tone="warn" className="py-1.5 text-xs">最後の確認から {lasted(b.now - b.at)}。確かめる PC（{b.pc}）か、そのタスクが止まっている。下は最後の確認のときの状態</Notice>);
-  if (b?.mute) said.push(<Notice key="mute" className="py-1.5 text-xs">知らせは {when(b.mute.until, b.now)} まで停止中（{[b.mute.by, b.mute.title].filter(Boolean).join("・")}）。確認と記録は続行</Notice>);
-  if (b && b.at !== null && !b.mail) said.push(<Notice key="mail" className="py-1.5 text-xs">メールの設定（設定ファイルの notices.mail）がないため、止まってもメールは届かない。記録はこの画面だけ</Notice>);
+  if (b && b.at === null) said.push(<Notice key="none" className="py-1.5 text-xs">確認の記録なし。1 台の PC のタスク スケジューラに scheduled_watch.py を登録すると、ここに状態を表示（ヘルプの「ログ分析」）</Notice>);
+  if (b?.old && b.at !== null) said.push(<Notice key="old" tone="warn" className="py-1.5 text-xs">最後の確認から {lasted(b.now - b.at)}。確認用の PC（{b.pc}）か、そのタスクが停止中。下は最後の確認時の状態</Notice>);
+  if (b?.mute) said.push(<Notice key="mute" className="py-1.5 text-xs">通知は {when(b.mute.until, b.now)} まで停止中（{[b.mute.by, b.mute.title].filter(Boolean).join("・")}）。確認と記録は続行</Notice>);
+  if (b && b.at !== null && !b.mail) said.push(<Notice key="mail" className="py-1.5 text-xs">メールの設定（設定ファイルの notices.mail）がないため、停止時のメールなし。記録はこの画面のみ</Notice>);
   return said.length ? <div className="flex flex-col gap-1.5 border-b px-3 py-1.5">{said}</div> : up.busy.value && !b ? <Note className="px-3 py-2">読み取り中…</Note> : null;
 }
 
@@ -110,7 +110,7 @@ function Items({ b, id }: { b: Board; id: string }) {
       <div className="overflow-hidden rounded-md border bg-surface">
         <table className="w-full table-fixed border-collapse text-xs">
           <colgroup><col style={{ width: "5rem" }} /><col style={{ width: "28%" }} /><col /><col style={{ width: "30%" }} /></colgroup>
-          <thead><tr><th className={TH}>状態</th><th className={TH}>対象</th><th className={TH}>今の値</th><th className={TH}><span className="flex justify-between"><span>24 時間前</span><span>今</span></span></th></tr></thead>
+          <thead><tr><th className={TH}>状態</th><th className={TH}>対象</th><th className={TH}>現在の値</th><th className={TH}><span className="flex justify-between"><span>24 時間前</span><span>今</span></span></th></tr></thead>
           <tbody>
             {b.groups.filter((g) => g.items.length).map((g) => (
               <Fragment key={g.key}>
@@ -151,7 +151,7 @@ function Incidents({ b, id }: { b: Board; id: string }) {
         <div className="overflow-hidden rounded-md border bg-surface">
           <table className="w-full table-fixed border-collapse text-xs">
             <colgroup><col style={{ width: "5rem" }} /><col style={{ width: "7rem" }} /><col /><col style={{ width: "12.5rem" }} /><col style={{ width: "7.5rem" }} /></colgroup>
-            <thead><tr>{["状態", "始まり", "内容", "続いた時間", "知らせ"].map((h) => <th key={h} className={TH}>{h}</th>)}</tr></thead>
+            <thead><tr>{["状態", "開始", "内容", "継続時間", "通知"].map((h) => <th key={h} className={TH}>{h}</th>)}</tr></thead>
             <tbody>
               {b.incidents.map((i) => (
                 <tr key={i.id} data-level={i.level} {...pickable(i.id, i.id === id)}>
@@ -191,10 +191,10 @@ function ItemPane({ item, b }: { item: Item; b: Board }) {
   return (
     <>
       <Head level={item.level} title={item.name} since={sinceWord(item.since, null, b.now)} />
-      {bad ? null : <Words title="今の値" text={item.value} />}
-      <Words title="分かったこと" text={bad ? item.why : ""} />
+      {bad ? null : <Words title="現在の値" text={item.value} />}
+      <Words title="判明したこと" text={bad ? item.why : ""} />
       <Words title="影響" text={bad ? item.affects : ""} />
-      <Words title="確かめること" text={bad ? item.hints : ""} />
+      <Words title="確認事項" text={bad ? item.hints : ""} />
       <Words title="最後のログ" text={item.log} />
       {incident ? <Told incident={incident} b={b} /> : null}
       {item.place ? <Words title="場所" text={item.place} /> : null}
@@ -207,11 +207,11 @@ function IncidentPane({ incident: i, b }: { incident: Incident; b: Board }) {
   return (
     <>
       <Head level={i.level} title={i.title} since={sinceWord(i.from, i.to, b.now)} />
-      <Words title="分かったこと" text={i.why} />
+      <Words title="判明したこと" text={i.why} />
       <Words title="影響" text={i.affects} />
-      <Words title="確かめること" text={i.to === null ? i.hints : ""} />
+      <Words title="確認事項" text={i.to === null ? i.hints : ""} />
       <Words title={`対象（${names.length} 件）`} text={names.length > 1 ? names.join("\n") : ""} />
-      <Words title="登録した人" text={i.by ?? ""} />
+      <Words title="登録者" text={i.by ?? ""} />
       <Told incident={i} b={b} />
       <Words title="出来事の ID" text={i.id} />
     </>
@@ -221,10 +221,10 @@ function IncidentPane({ incident: i, b }: { incident: Incident; b: Board }) {
 /** 知らせと、同じ時間の監査ログ・ArcGIS Server のログへ。 */
 function Told({ incident: i, b }: { incident: Incident; b: Board }) {
   return (
-    <Section title="知らせ">
+    <Section title="通知">
       <ul className="text-xs leading-relaxed">{toldLines(i, b).map((t) => <li key={t}>{t}</li>)}</ul>
       <div className="mt-2 flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" title="「失敗の原因」を、この出来事の時間で開く" onClick={() => st.showLogs(logPeriod(i.from, i.to, b.now))}><ScrollTextIcon />この時間のログ</Button>
+        <Button variant="outline" size="sm" title="この出来事の時間で「失敗の原因」を開く" onClick={() => st.showLogs(logPeriod(i.from, i.to, b.now))}><ScrollTextIcon />この時間のログ</Button>
         {i.ticket && ticketsOn.value ? <Button asChild variant="outline" size="sm" title={`${i.ticket} を「チケット」の画面で開く`}><a href={ticketHash(i.ticket)}><TicketIcon />チケットを開く</a></Button> : null}
       </div>
     </Section>
