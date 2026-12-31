@@ -34,18 +34,18 @@ export function MergePane({ x, back }: { x: Merge; back?: Back }) {
 }
 
 const ABOUT: Record<string, string> = {
-  分類: "観測記録・通報の条件・ナレッジなど、分類を指しているデータを一緒に書き換え。あとから元に戻せる",
-  活動: "分類の活動・観測記録・通報の条件・練習の正解を一緒に書き換え。1 つだけチェックすると、言葉の変更もできる。あとから元に戻せる",
-  個体: "観測記録・候補の種別・ナレッジの記事などを、残す個体に付け替え。あとから元に戻せる",
+  分類: "観測記録・通報の条件・ナレッジなど、分類を参照しているデータも書き換え。後から元に戻すことが可能",
+  活動: "分類の活動・観測記録・通報の条件・練習の正解も書き換え。1 つのみチェックすると、言葉の変更も可能。後から元に戻すことが可能",
+  個体: "観測記録・候補の種別・ナレッジの記事などを、残す個体に付け替え。後から元に戻すことが可能",
 };
 function Empty({ x }: { x: Merge }) {
   const { noun, groups } = x.spec;
   const n = groups.value.length;
   return (
     <div className="flex flex-col items-start gap-3 py-6 text-sm text-muted-foreground">
-      <p>左の表で、統合する{noun}をすべてチェック。どれを残すかは、このあとここで選択</p>
+      <p>左の表で、統合する{noun}をすべてチェック。残すものは、チェック後にこの欄で選択</p>
       <p>{ABOUT[noun]}</p>
-      {n && x.tab.value === "all" ? <Button variant="outline" size="sm" onClick={() => { x.tab.value = "similar"; }}>似た名前の組 {n} を見る</Button> : null}
+      {n && x.tab.value === "all" ? <Button variant="outline" size="sm" onClick={() => { x.tab.value = "similar"; }}>似た名前の組 {n} を表示</Button> : null}
     </div>
   );
 }
@@ -60,18 +60,18 @@ function Ask({ x, back }: { x: Merge; back?: Back }) {
   const p = x.preview.value;
   const error = x.previewError.value;
   const alone = picked.length === 1;
-  const title = !kept ? `残す${noun}を入力` : !sources.length ? `「${picked[0].name}」と統合する${noun}を選ぶ` : alone ? `「${picked[0].name}」を「${kept.name}」に変更` : `${picked.length} つの${noun}を「${kept.name}」に統合`;
+  const title = !kept ? `残す${noun}を入力` : !sources.length ? `「${picked[0].name}」と統合する${noun}を選択` : alone ? `「${picked[0].name}」を「${kept.name}」に変更` : `${picked.length} つの${noun}を「${kept.name}」に統合`;
   return (
     <>
       {back ? <Button variant="ghost" size="sm" className="-mb-3 -ml-2 self-start text-muted-foreground" onClick={back.go}><ArrowLeftIcon />{back.to}</Button> : null}
       <div className="flex items-start gap-3">
         <h2 className={cn(TITLE, "flex-1")}>{title}</h2>
-        {back ? null : <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={x.clear}>チェックをすべて外す</Button>}
+        {back ? null : <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={x.clear}>チェックをすべて解除</Button>}
       </div>
       {alone && !open ? <p className="text-sm text-muted-foreground">{picked[0].say}（記録 {m.count(picked[0].rows)} 件）{picked[0].aliases.length ? `・別名 ${picked[0].aliases.join("、")}` : ""}</p> : <Keep x={x} />}
       {!sources.length || !kept ? (alone && kept ? <Alike x={x} t={picked[0]} /> : null)
-        : sources.length > m.MOST ? <Notice tone="warn">一度に統合できるのは、残す{noun}のほかに {m.MOST} 個まで（今 {sources.length} 個）</Notice>
-          : error ? <Notice tone="warn">{error}<Button variant="link" size="sm" className="ml-2 h-auto p-0" onClick={x.countNow}>もう一度</Button></Notice>
+        : sources.length > m.MOST ? <Notice tone="warn">一度に統合できるのは、残す{noun}のほか {m.MOST} 個まで（現在 {sources.length} 個）</Notice>
+          : error ? <Notice tone="warn">{error}<Button variant="link" size="sm" className="ml-2 h-auto p-0" onClick={x.countNow}>再試行</Button></Notice>
             : p ? <Rest x={x} p={p} kept={kept} /> : <Note className="flex items-center gap-2 py-2"><Spinner className="size-4" />件数を確認中</Note>}
     </>
   );
@@ -83,7 +83,7 @@ function Alike({ x, t }: { x: Merge; t: m.Thing }) {
   const alike = alikeTo(groups.value, t).slice(0, 8);
   return (
     <>
-      <p className="text-sm">左の表で、同じ{noun === "個体" ? "もの" : `意味の${noun}`}にチェックを追加{open ? "。言葉を変えるだけなら、「ほかの言葉」に入力" : ""}</p>
+      <p className="text-sm">左の表で、同じ{noun === "個体" ? "もの" : `意味の${noun}`}にチェックを追加{open ? "。言葉の変更のみの場合は、「他の言葉」に入力" : ""}</p>
       {alike.length ? (
         <Part title={`似た名前の${noun}`}>
           <ul className="rounded-md border">
@@ -91,7 +91,7 @@ function Alike({ x, t }: { x: Merge; t: m.Thing }) {
               <li key={a.n.id} className="flex items-center gap-3 border-b px-3 py-1.5 text-sm last:border-b-0">
                 <span className="min-w-0 flex-1 break-words">{a.n.say}{a.why ? <span className="ml-1.5 text-xs text-muted-foreground">{a.why}</span> : null}</span>
                 <span className="text-muted-foreground tabular-nums">{m.count(a.n.rows)} 件</span>
-                <Button variant="outline" size="xs" aria-label={`${a.n.say} を足す`} onClick={() => x.check(a.n.id, true)}><PlusIcon />足す</Button>
+                <Button variant="outline" size="xs" aria-label={`${a.n.say} を追加`} onClick={() => x.check(a.n.id, true)}><PlusIcon />追加</Button>
               </li>
             ))}
           </ul>
@@ -132,7 +132,7 @@ function Keep({ x }: { x: Merge }) {
         {open ? (
           <div className="flex items-center gap-2.5 px-3 py-1.5 text-sm">
             <RadioGroupItem id="keep-other" value={OTHER} />
-            <label htmlFor="keep-other" className="shrink-0 cursor-pointer">ほかの言葉</label>
+            <label htmlFor="keep-other" className="shrink-0 cursor-pointer">他の言葉</label>
             <Input aria-label="残す言葉" className="h-7 max-w-64" maxLength={64} placeholder="残す言葉を入力" value={other ?? ""} onFocus={() => { if (other === null) pick(OTHER); }} onChange={(e) => { x.other.value = e.target.value; }} />
           </div>
         ) : null}
@@ -148,16 +148,16 @@ function Rest({ x, p, kept }: { x: Merge; p: Preview; kept: m.Thing }) {
   const names = aliases ? m.keepable(sources, kept) : [];
   return (
     <div className={cn("flex flex-col gap-5", counting && "opacity-60")} aria-busy={counting}>
-      {x.moved.value ? <Notice tone="warn">確認のあとに件数が変化。まだ統合していない。新しい件数を確かめて、もう一度「統合する」</Notice> : null}
-      <Part title="一緒に書き換えるもの">
-        <Facts counts={p.counts} more={p} label="一緒に書き換えるもの" />
-        {p.deleted ? <Note>観測記録のうち {m.count(p.deleted)} 件は削除済み（復元したときのために書き換え）</Note> : null}
+      {x.moved.value ? <Notice tone="warn">確認後に件数が変化したため未統合。新しい件数を確認し、再度「統合」</Notice> : null}
+      <Part title="同時に書き換えるデータ">
+        <Facts counts={p.counts} more={p} label="同時に書き換えるデータ" />
+        {p.deleted ? <Note>観測記録のうち {m.count(p.deleted)} 件は削除済み（復元に備えて書き換え）</Note> : null}
         <ByHand uses={x.uses.value} names={[...new Set(sources.map((n) => n.name))]} />
       </Part>
       {p.others ? (
         <Part title="元の大分類に残る記録">
           <Check checked={x.together.value} onChange={(v) => { x.together.value = v; }} className="items-start">
-            <span>同じ対象物のほかの記録 {m.count(p.others.rows)} 件も「{m.pathOf(p.after)[0]}」に移す{p.others.names.length ? <span className="block text-xs text-muted-foreground">{p.others.names.join("、")}</span> : null}</span>
+            <span>同じ対象物の他の記録 {m.count(p.others.rows)} 件も「{m.pathOf(p.after)[0]}」に移動{p.others.names.length ? <span className="block text-xs text-muted-foreground">{p.others.names.join("、")}</span> : null}</span>
           </Check>
         </Part>
       ) : null}
@@ -168,7 +168,7 @@ function Rest({ x, p, kept }: { x: Merge; p: Preview; kept: m.Thing }) {
       {p.twice ? <Twice twice={p.twice} /> : null}
       <div className="flex flex-wrap items-center gap-3 border-t pt-4">
         {names.length ? <Check checked={x.keepNames.value} onChange={(v) => { x.keepNames.value = v; }} className="min-w-0 flex-1">{names.slice(0, 4).map((t) => `「${t}」`).join("")}{names.length > 4 ? `ほか ${names.length - 4} つ` : ""}を「{kept.name}」の別名に残す</Check> : <span className="flex-1" />}
-        <Button id="btnMerge" disabled={counting || st.busy.value} onClick={() => void x.run()}>{st.busy.value ? <Spinner /> : <MergeIcon />}統合する</Button>
+        <Button id="btnMerge" disabled={counting || st.busy.value} onClick={() => void x.run()}>{st.busy.value ? <Spinner /> : <MergeIcon />}統合</Button>
       </div>
     </div>
   );
@@ -179,8 +179,8 @@ function Twice({ twice }: { twice: NonNullable<Preview["twice"]> }) {
   const more = twice.images - twice.list.length;
   return (
     <Notice tone="warn">
-      <b className="font-semibold">別の個体のおそれ: 同じ画像に両方の記録がある（{m.count(twice.images)} 枚）</b>
-      {"\n"}二重に記録しただけなら、そのまま統合してよい
+      <b className="font-semibold">別の個体の可能性: 同じ画像に両方の記録あり（{m.count(twice.images)} 枚）</b>
+      {"\n"}二重に記録した場合は、このまま統合可能
       <ul aria-label="両方の記録がある画像" className="mt-1 max-h-40 list-disc overflow-y-auto pl-5">
         {twice.list.map((t) => <li key={t.image} className="break-all">{t.image}（{t.names.join("・")}）</li>)}
         {more > 0 ? <li>ほか {m.count(more)} 枚</li> : null}
@@ -221,14 +221,14 @@ export function Half({ c, next = "統合" }: { c: Change; next?: string }) {
   const mine = c.by.toUpperCase() === st.home.value!.user.toUpperCase();
   return (
     <>
-      <h2 className={TITLE}>{c.running ? (undoing ? "元に戻している" : `${st.isMerge(c) ? "統合" : m.kindWord(c)}を実行中`) : "途中で止まった変更あり"}</h2>
+      <h2 className={TITLE}>{c.running ? (undoing ? "元に戻す処理を実行中" : `${st.isMerge(c) ? "統合" : m.kindWord(c)}を実行中`) : "途中で停止した変更あり"}</h2>
       <p className="text-sm"><Turned c={c} />{mine ? "" : <span className="ml-2 text-muted-foreground">（{st.nameOf(c.by)}）</span>}</p>
       <Meter c={c} />
-      {c.running ? <Note>{mine ? "ページを閉じても続く。QGIS を閉じると途中で止まり、あとで「続きから」" : `終わるまで、次の${next}は不可`}</Note> : (
+      {c.running ? <Note>{mine ? "ページを閉じても継続。QGIS を閉じると途中で停止（後で「再開」から実行）" : `終了まで、次の${next}は不可`}</Note> : (
         <>
-          <Notice tone="warn">{c.problem ? `止まった理由: ${c.problem}\n` : ""}途中の記録も、前か後のどちらかとして読める。次の{next}は、続きを終えるか、元に戻してから</Notice>
+          <Notice tone="warn">{c.problem ? `停止した理由: ${c.problem}\n` : ""}途中の記録も、変更前か変更後のどちらかとして読み込み可能。次の{next}は、再開して完了するか、元に戻した後に可能</Notice>
           <div className="flex flex-wrap gap-2">
-            {c.can.resume ? <Button disabled={st.busy.value} onClick={() => void st.resume(c.id)}>{undoing ? "元に戻す続きから" : "続きから"}</Button> : null}
+            {c.can.resume ? <Button disabled={st.busy.value} onClick={() => void st.resume(c.id)}>{undoing ? "元に戻す処理を再開" : "再開"}</Button> : null}
             {c.can.undo ? <Button variant="outline" disabled={st.busy.value} onClick={() => { st.undoing.value = c; }}><Undo2Icon />元に戻す…</Button> : null}
           </div>
         </>

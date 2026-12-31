@@ -63,7 +63,7 @@ async function add(label: string): Promise<void> {
 
 describe("条件", () => {
   it("条件がなければ聞かない。足した札はその場で開き、選ぶとすぐ一覧が出る", async () => {
-    await list().getByText("付け直す記録を、条件で絞り込む").waitFor();
+    await list().getByText("付け直す記録を、条件で絞り込み").waitFor();
     expect(wheres()).toEqual([]);
     await add("分類");
     await dialog().getByRole("textbox", { name: "分類を検索" }).fill("貨物船");
@@ -86,7 +86,7 @@ describe("条件", () => {
 
   it("日付・長さ・地域・衛星（空も）を足す。種類どうしは「かつ」。外を押して閉じても残る", async () => {
     await add("撮像日時");
-    await dialog().getByLabel("撮像日時の始まり").fill("2020-01-01");
+    await dialog().getByLabel("撮像日時の開始").fill("2020-01-01");
     await list().getByText(/^対象物/).first().click();
     await conds().getByRole("button", { name: "撮像日時 2020/1/1 から" }).waitFor();
     await add("地域");
@@ -101,10 +101,10 @@ describe("条件", () => {
     const before = wheres().length;
     await shoot("conds");
     await dialog().getByLabel("長さの上限（m）").fill("100");
-    await conds().getByText("長さの下限が上限より大").waitFor();
+    await conds().getByText("長さの下限が上限を超過").waitFor();
     expect(wheres().length).toBe(before);
     await page.keyboard.press("Escape");
-    for (const label of ["長さ", "衛星", "地域", "撮像日時"]) await page.getByRole("button", { name: `${label}の条件を外す` }).click();
+    for (const label of ["長さ", "衛星", "地域", "撮像日時"]) await page.getByRole("button", { name: `${label}の条件を解除` }).click();
     await expect.poll(() => wheres().at(-1)).toEqual({ classes: [CARGO] });
   });
 
@@ -112,10 +112,10 @@ describe("条件", () => {
     fake.state.over = true;
     await add("文字");
     await dialog().getByRole("textbox", { name: "文字の条件" }).fill("丸");
-    await list().getByText("条件に合う記録 45,210 件。条件を足して 20,000 件以下に").waitFor();
+    await list().getByText("条件に合う記録 45,210 件。条件を追加して 20,000 件以下への絞り込みが必要").waitFor();
     fake.state.over = false;
     await page.keyboard.press("Enter");
-    await page.getByRole("button", { name: "文字の条件を外す" }).click();
+    await page.getByRole("button", { name: "文字の条件を解除" }).click();
     await list().getByText(`対象物 ${COUNT} 個`).waitFor();
   });
 });
@@ -138,62 +138,62 @@ describe("選んで付け直す", () => {
     await dialog().getByLabel("長さの下限（m）").fill("237");
     await list().getByText("3 個を選択中").waitFor();
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "長さの条件を外す" }).click();
+    await page.getByRole("button", { name: "長さの条件を解除" }).click();
     await list().getByText(`対象物 ${COUNT} 個`).waitFor();
     await list().getByText("3 個を選択中").waitFor();
   });
 
   it("新しい分類: 上の分類は、選んだ対象物から決まる。件数・移す個体・確かめるものが出る", async () => {
-    await pane().getByRole("heading", { name: "3 個の対象物を付け直す" }).waitFor();
+    await pane().getByRole("heading", { name: "3 個の対象物を付け直し" }).waitFor();
     expect(asks()).toEqual([]);
-    await pane().getByRole("radio", { name: "新しい分類を作る" }).click();
+    await pane().getByRole("radio", { name: "新しい分類を作成" }).click();
     expect(await pane().getByRole("button", { name: "上の分類" }).innerText()).toBe("船舶");
     await pane().getByRole("textbox", { name: "新しい分類の名前" }).fill("コンテナ船");
-    await pane().getByRole("heading", { name: "3 個の対象物を「コンテナ船」に付け直す" }).waitFor();
-    await expect.poll(() => facts("書き換えるもの")).toEqual({ 対象物: "3 個", 観測記録: "15 件", 個体の登録: "1 個を「コンテナ船」へ移動", 新しい分類: "「コンテナ船」を作成" });
+    await pane().getByRole("heading", { name: "3 個の対象物を「コンテナ船」に付け直し" }).waitFor();
+    await expect.poll(() => facts("書き換えるデータ")).toEqual({ 対象物: "3 個", 観測記録: "15 件", 個体の登録: "1 個を「コンテナ船」へ移動", 新しい分類: "「コンテナ船」を作成" });
     const ask = asks().at(-1)!;
     expect(ask).toMatchObject({ kind: "CLASS_RELABEL", where: { classes: [CARGO] }, make: { name: "コンテナ船" } });
     expect([...ask.things].sort()).toEqual(["OB-1", "OB-2", "OB-3"]);
     expect("rest" in ask || "target" in ask).toBe(false);
-    await pane().getByText("新しい分類「コンテナ船」に、「貨物船」の活動（停泊・航行）と平面図を写す").waitFor();
+    await pane().getByText("新しい分類「コンテナ船」に、「貨物船」の活動（停泊・航行）と平面図をコピー").waitFor();
     await pane().getByText("通報の条件 2 件").waitFor();
-    await pane().getByRole("button", { name: "一覧を見る" }).first().click();
+    await pane().getByRole("button", { name: "一覧を表示" }).first().click();
     await dialog().getByText("船舶 › 貨物船・停泊").waitFor();
     await page.keyboard.press("Escape");
     await dialog().waitFor({ state: "detached" });
-    await pane().getByText("「貨物船」が出てくるダッシュボードなし").waitFor();
+    await pane().getByText("「貨物船」を使用しているダッシュボードなし").waitFor();
     await shoot("ask");
-    await pane().getByRole("checkbox", { name: /同じ対象物の、条件の外の記録も付け直す/ }).click();
-    await expect.poll(() => facts("書き換えるもの")).toMatchObject({ 観測記録: "13 件" });
+    await pane().getByRole("checkbox", { name: /同じ対象物の、条件外の記録も付け直す/ }).click();
+    await expect.poll(() => facts("書き換えるデータ")).toMatchObject({ 観測記録: "13 件" });
     expect(asks().at(-1)!.rest).toBe(false);
-    await pane().getByText("条件の外の 2 件は変えない。登録のある個体と、大分類が変わる対象物（1 個）の 1 件は付け直す").waitFor();
+    await pane().getByText("条件外の 2 件は変更なし。登録のある個体と、大分類が変わる対象物（1 個）の 1 件は付け直し").waitFor();
     // 選んだあとにほかの人が変えて、条件に合わなくなったものは変えない。そればかりなら、付け直せない
     fake.state.gone = 1;
-    await pane().getByRole("checkbox", { name: /同じ対象物の、条件の外の記録も付け直す/ }).click();
-    await pane().getByText("条件に合わなくなった対象物 1 個は変えない（ほかの人が先に変更）").waitFor();
-    expect(await facts("書き換えるもの")).toMatchObject({ 対象物: "2 個" });
+    await pane().getByRole("checkbox", { name: /同じ対象物の、条件外の記録も付け直す/ }).click();
+    await pane().getByText("条件に合わなくなった対象物 1 個は対象外（他の人が先に変更）").waitFor();
+    expect(await facts("書き換えるデータ")).toMatchObject({ 対象物: "2 個" });
     fake.state.gone = 3;
     await pane().getByRole("textbox", { name: "新しい分類の名前" }).fill("コンテナ");
     await pane().getByText("付け直す記録なし").waitFor();
-    await pane().getByText("条件に合わなくなった対象物 3 個は変えない（ほかの人が先に変更）").waitFor();
+    await pane().getByText("条件に合わなくなった対象物 3 個は対象外（他の人が先に変更）").waitFor();
     expect(await page.locator("#btnRelabel").isDisabled()).toBe(true);
     fake.state.gone = 0;
     await pane().getByRole("textbox", { name: "新しい分類の名前" }).fill("コンテナ船");
-    await expect.poll(() => facts("書き換えるもの")).toMatchObject({ 観測記録: "15 件" });
+    await expect.poll(() => facts("書き換えるデータ")).toMatchObject({ 観測記録: "15 件" });
   });
 
   it("今ある分類は、一覧から選ぶ", async () => {
     fake.state.target = "船舶 > 漁船";
-    await pane().getByRole("radio", { name: "今ある分類から選ぶ" }).click();
+    await pane().getByRole("radio", { name: "既存の分類から選択" }).click();
     await pane().getByRole("button", { name: "付け直す先の分類" }).click();
     await dialog().getByRole("textbox", { name: "付け直す先の分類を検索" }).fill("船舶");
     const first = dialog().getByRole("option").nth(1);
     const name = (await first.innerText()).split(" › ").at(-1)!;
     await first.click();
-    await pane().getByRole("heading", { name: `3 個の対象物を「${name}」に付け直す` }).waitFor();
+    await pane().getByRole("heading", { name: `3 個の対象物を「${name}」に付け直し` }).waitFor();
     await expect.poll(() => typeof asks().at(-1)!.target).toBe("string");
     expect("make" in asks().at(-1)!).toBe(false);
-    await pane().getByRole("radio", { name: "新しい分類を作る" }).click();
+    await pane().getByRole("radio", { name: "新しい分類を作成" }).click();
     await pane().getByText("新しい分類「コンテナ船」に").waitFor();
   });
 
@@ -201,13 +201,13 @@ describe("選んで付け直す", () => {
     fake.state.stale = true;
     await pane().getByRole("textbox", { name: "理由" }).fill("貨物船から分けたため");
     await page.locator("#btnRelabel:enabled").click();
-    await pane().getByText("まだ付け直していない").waitFor();
-    await expect.poll(() => facts("書き換えるもの")).toMatchObject({ 観測記録: "16 件" });
+    await pane().getByText("内容が変化したため未実行").waitFor();
+    await expect.poll(() => facts("書き換えるデータ")).toMatchObject({ 観測記録: "16 件" });
     await page.locator("#btnRelabel:enabled").click();
     await pane().getByRole("heading", { name: "付け直しが完了" }).waitFor({ timeout: 30_000 });
     expect(fake.bodies<{ expect: string; reason: string }>("relabel").map((b) => [b.expect, b.reason])).toEqual([["見た 15", "貨物船から分けたため"], ["新しい", "貨物船から分けたため"]]);
-    expect(await facts("書き換えたもの")).toMatchObject({ 対象物: "3 個", 個体の登録: "1 個を「コンテナ船」へ移動" });
-    await pane().getByRole("region", { name: "付け直さなかったもの 1 件" }).getByText("「付け直す」を押したあとに人が変えたため").waitFor();
+    expect(await facts("書き換えたデータ")).toMatchObject({ 対象物: "3 個", 個体の登録: "1 個を「コンテナ船」へ移動" });
+    await pane().getByRole("region", { name: "付け直さなかったデータ 1 件" }).getByText("「付け直し」を押した後に他の変更があったため、変更なし").waitFor();
     await list().getByText(`対象物 ${COUNT - 3} 個`).waitFor();
     expect(await list().getByText("個を選択中").count()).toBe(0);
     await conds().getByRole("button", { name: /^分類 船舶 › 貨物船/ }).waitFor();
@@ -218,10 +218,10 @@ describe("選んで付け直す", () => {
     await pane().getByRole("button", { name: "元に戻す…" }).click();
     await page.getByRole("dialog", { name: "分類の付け直しを元に戻す" }).getByRole("button", { name: "元に戻す", exact: true }).click();
     await pane().getByRole("heading", { name: "元に戻した" }).waitFor({ timeout: 30_000 });
-    await pane().getByText("残した分類: 船舶 › コンテナ船（ほかの記録などが使っているため）").waitFor();
-    await pane().getByText("付け直しのあとに人が変えたため").waitFor();
+    await pane().getByText("残した分類: 船舶 › コンテナ船（他の記録などが使用しているため）").waitFor();
+    await pane().getByText("付け直しの後に他の変更があったため、変更なし").waitFor();
     await list().getByText(`対象物 ${COUNT} 個`).waitFor();
-    await pane().getByRole("button", { name: "続けて付け直す" }).click();
+    await pane().getByRole("button", { name: "続けて付け直し" }).click();
     await pane().getByText("左の一覧で、付け直す対象物を選択").waitFor();
   });
 });
@@ -232,8 +232,8 @@ describe("変更の記録・アドレス", () => {
     fake.state.change = { ...done, state: "RUNNING", problem: "通信が切れた", can: { resume: true, undo: true } };
     const update = page.getByRole("navigation", { name: "データ管理の画面" }).getByRole("button", { name: "更新" });
     await update.click();
-    await pane().getByRole("heading", { name: "途中で止まった変更あり" }).waitFor();
-    await pane().getByText("次の付け直しは、続きを終えるか、元に戻してから").waitFor();
+    await pane().getByRole("heading", { name: "途中で停止した変更あり" }).waitFor();
+    await pane().getByText("次の付け直しは、再開して完了するか、元に戻した後に可能").waitFor();
     expect(await cards().first().getByRole("checkbox").isDisabled()).toBe(true);
     fake.state.change = done;
     await update.click();
@@ -250,8 +250,8 @@ describe("変更の記録・アドレス", () => {
     await page.goto(`${base}#data-manage/relabel/${CARGO}`);
     await list().getByText(`対象物 ${COUNT} 個`).waitFor();
     expect(wheres().at(-1)).toEqual({ classes: [CARGO] });
-    await page.getByRole("button", { name: "分類の条件を外す" }).click();
-    await list().getByText("付け直す記録を、条件で絞り込む").waitFor();
+    await page.getByRole("button", { name: "分類の条件を解除" }).click();
+    await list().getByText("付け直す記録を、条件で絞り込み").waitFor();
     expect(new URL(page.url()).hash).toBe("#data-manage/relabel");
   });
 
@@ -271,9 +271,9 @@ describe("活動の付け直し", () => {
     expect(new URL(page.url()).hash).toBe("#data-manage/relabel/activity");
     expect(fake.bodies<{ kind: string; where: Where }>("records").at(-1)).toMatchObject({ kind: "ACTIVITY_RELABEL", where: { classes: [CARGO] } });
     expect(await list().getByText("を選択中").count()).toBe(0);
-    expect(await list().getByRole("columnheader").allInnerTexts()).toEqual(["対象物", "今の活動", "撮像日時 ↓", "地域", "記録者"]);
+    expect(await list().getByRole("columnheader").allInnerTexts()).toEqual(["対象物", "現在の活動", "撮像日時 ↓", "地域", "記録者"]);
     await pane().getByText("左の一覧で、付け直す記録を選択").waitFor();
-    await list().getByRole("button", { name: "今の活動" }).click();
+    await list().getByRole("button", { name: "現在の活動" }).click();
     // 記入なしは後ろ
     await expect.poll(() => words().nth(1).innerText()).not.toBe("記入なし");
     await page.getByRole("button", { name: "並びを逆に" }).click();
@@ -284,7 +284,7 @@ describe("活動の付け直し", () => {
     await rows().nth(0).click();
     await rows().nth(5).click({ modifiers: ["Shift"] });
     await list().getByText("6 件を選択中").waitFor();
-    await pane().getByRole("heading", { name: "6 件の記録の活動を付け直す" }).waitFor();
+    await pane().getByRole("heading", { name: "6 件の記録の活動を付け直し" }).waitFor();
     const before = wordAsks().length;
     await pane().getByRole("button", { name: "付け直す先の活動" }).click();
     const names = await dialog().getByRole("option").allInnerTexts();
@@ -292,20 +292,20 @@ describe("活動の付け直し", () => {
     expect(names.at(-1)).toBe("記入なし");
     expect(wordAsks().length).toBe(before);
     await dialog().getByRole("option", { name: "停泊", exact: true }).click();
-    await pane().getByRole("heading", { name: "6 件の記録の活動を「停泊」に付け直す" }).waitFor();
-    await pane().getByText("すでに「停泊」の記録 6 件は、そのまま").waitFor();
+    await pane().getByRole("heading", { name: "6 件の記録の活動を「停泊」に付け直し" }).waitFor();
+    await pane().getByText("既に「停泊」の記録 6 件は、変更なし").waitFor();
     await pane().getByText("付け直す記録なし").waitFor();
     expect(await page.locator("#btnRelabel").isDisabled()).toBe(true);
     await pane().getByRole("button", { name: "付け直す先の活動" }).click();
     await dialog().getByRole("option", { name: "記入なし" }).click();
-    await pane().getByRole("heading", { name: "6 件の記録の活動を「記入なし」に付け直す" }).waitFor();
-    await expect.poll(() => facts("書き換えるもの")).toEqual({ 対象物: "6 個", 観測記録: "6 件" });
+    await pane().getByRole("heading", { name: "6 件の記録の活動を「記入なし」に付け直し" }).waitFor();
+    await expect.poll(() => facts("書き換えるデータ")).toEqual({ 対象物: "6 個", 観測記録: "6 件" });
     const ask = wordAsks().at(-1)!;
     expect(ask).toMatchObject({ kind: "ACTIVITY_RELABEL", where: { classes: [CARGO] }, activity: "" });
     expect(ask.records.length).toBe(6);
     expect("things" in ask || "target" in ask || "rest" in ask).toBe(false);
     await pane().getByText("通報の条件 1 件").waitFor();
-    await pane().getByText("「停泊」が出てくるダッシュボードなし").waitFor();
+    await pane().getByText("「停泊」を使用しているダッシュボードなし").waitFor();
     expect(await pane().getByRole("checkbox").count()).toBe(0);
     await shoot("word");
   });
@@ -319,8 +319,8 @@ describe("活動の付け直し", () => {
     await shoot("word-cards");
     await pane().getByRole("button", { name: "付け直す先の活動" }).click();
     await dialog().getByRole("option", { name: "停泊", exact: true }).click();
-    await pane().getByText("「停泊」が活動の一覧にない分類: 船舶 › 貨物船（2 件）。付け直しても、一覧には足さない").waitFor();
-    expect(await facts("書き換えるもの")).toEqual({ 対象物: "1 個", 観測記録: "1 件" });
+    await pane().getByText("「停泊」が活動の一覧にない分類: 船舶 › 貨物船（2 件）。付け直し後も、一覧には追加なし").waitFor();
+    expect(await facts("書き換えるデータ")).toEqual({ 対象物: "1 個", 観測記録: "1 件" });
     await page.getByRole("tab", { name: "表" }).click();
   });
 
@@ -372,7 +372,7 @@ describe("SQL の結果から", () => {
     await list().getByText("記録 2 件", { exact: true }).waitFor();
     await list().getByText("渡した 3 件のうち 1 件は対象外（削除済み・消失・不可）").waitFor();
     await conds().getByRole("button", { name: "SQL の結果 3 件" }).click();
-    await dialog().getByText("ページを読み直すと、この条件は消える").waitFor();
+    await dialog().getByText("ページを再読み込みすると、この条件は解除").waitFor();
     await shoot("handed");
     await page.keyboard.press("Escape");
     // ほかの条件を足すと、その中から絞る。「条件」の一覧に「SQL の結果」はない

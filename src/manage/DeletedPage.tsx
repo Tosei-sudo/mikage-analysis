@@ -55,8 +55,8 @@ function Head() {
             {(Object.keys(dm.TYPE_WORD) as Type[]).map((t) => <NativeSelectOption key={t} value={t}>{dm.TYPE_WORD[t]}</NativeSelectOption>)}
           </NativeSelect>
         </InlineField>
-        <InlineField label="削除した人" className="min-w-0">
-          <NativeSelect aria-label="削除した人" size="sm" value={who === null ? ALL : who || UNKNOWN} onChange={(e) => { const v = e.target.value; d.who.value = v === ALL ? null : v === UNKNOWN ? "" : v; }}>
+        <InlineField label="削除者" className="min-w-0">
+          <NativeSelect aria-label="削除者" size="sm" value={who === null ? ALL : who || UNKNOWN} onChange={(e) => { const v = e.target.value; d.who.value = v === ALL ? null : v === UNKNOWN ? "" : v; }}>
             <NativeSelectOption value={ALL}>すべて</NativeSelectOption>
             {d.people.value.map((p) => <NativeSelectOption key={p.who} value={p.who || UNKNOWN}>{p.who || "不明"} {m.count(p.count)}</NativeSelectOption>)}
           </NativeSelect>
@@ -69,19 +69,19 @@ function Head() {
 function List() {
   const [most, setMost] = useState(FIRST);
   const v = d.list.value.value;
-  if (d.list.error.value) return <Problem className="p-4">一覧の取得に失敗: {d.list.error.value}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={d.list.now}>もう一度</Button></Problem>;
+  if (d.list.error.value) return <Problem className="p-4">一覧の取得に失敗: {d.list.error.value}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={d.list.now}>再試行</Button></Problem>;
   if (!v) return <div className="p-6 text-center"><Spinner className="mx-auto" /></div>;
   const list = d.shown.value;
   const now = d.current.value;
   return (
     <div className={cn("min-h-0 flex-1 overflow-y-auto", d.list.busy.value && "opacity-60")} aria-busy={d.list.busy.value}>
-      {v.over ? <Notice tone="warn" className="m-3">削除したデータ {m.count(v.total)} 件。一度に出せるのは {m.count(v.most)} 件まで。期間を短くする</Notice>
+      {v.over ? <Notice tone="warn" className="m-3">削除したデータ {m.count(v.total)} 件。一度に表示できるのは {m.count(v.most)} 件まで。期間の短縮が必要</Notice>
         : list.length ? <ul aria-label="削除">{list.slice(0, most).map((x) => <One key={dm.keyOf(x)} x={x} on={x === now} />)}</ul>
-          : <Note className="p-6 text-center">{v.lines.length ? "当てはまる削除なし" : d.days.value ? "この期間の削除なし" : "削除したデータなし"}</Note>}
+          : <Note className="p-6 text-center">{v.lines.length ? "該当する削除なし" : d.days.value ? "この期間の削除なし" : "削除したデータなし"}</Note>}
       {list.length > most ? <Button variant="ghost" size="sm" className="m-2" onClick={() => setMost(most + FIRST)}>ほか {m.count(list.length - most)} 件を表示</Button> : null}
       <Note className="px-3 py-2">
-        出るのは観測記録・不可範囲・誤検出。撮像依頼やイベントなど、ほかのデータは削除すると復元できない
-        {v.forGood.length ? <><br />削除すると完全に消える設定の保存先: {v.forGood.join("、")}</> : null}
+        表示の対象は観測記録・不可範囲・誤検出。撮像依頼やイベントなど、他のデータは削除すると復元不可
+        {v.forGood.length ? <><br />削除すると復元できない設定の保存先: {v.forGood.join("、")}</> : null}
       </Note>
     </div>
   );
@@ -95,7 +95,7 @@ function One({ x, on }: { x: Line; on: boolean }) {
         <span className="min-w-0 flex-1">
           <b className="font-semibold break-words">{dm.titleOf(x)}</b>
           {about ? <span className="block overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground" title={about}>{about}</span> : null}
-          <span className="block text-xs text-muted-foreground">{m.when(x.at, Date.now())}　{dm.personOf(x) || "削除した人は不明"}</span>
+          <span className="block text-xs text-muted-foreground">{m.when(x.at, Date.now())}　{dm.personOf(x) || "削除者は不明"}</span>
         </span>
         <span className="shrink-0 text-muted-foreground tabular-nums">{m.count(dm.sizeOf(x))} 件</span>
       </button>
@@ -114,7 +114,7 @@ function Pane() {
     <section ref={box} aria-label="削除の内容" className="min-w-0 flex-1 overflow-y-auto bg-background">
       <div className="flex max-w-5xl flex-col gap-4 px-6 pt-4 pb-16">
         <Result />
-        {x ? <Inside x={x} /> : d.result.value ? null : <Note className="py-6 text-sm">左の一覧から、復元する削除を選ぶ</Note>}
+        {x ? <Inside x={x} /> : d.result.value ? null : <Note className="py-6 text-sm">左の一覧から、復元する削除を選択</Note>}
       </div>
     </section>
   );
@@ -126,11 +126,11 @@ function Result() {
   if (!r) return null;
   return (
     <section aria-label="復元の結果" className="flex flex-col gap-2 rounded-md border px-4 py-3">
-      {r.restored.length ? <h2 className="flex items-center gap-2 text-sm font-semibold"><CircleCheckIcon className="size-5 shrink-0 text-success" />{r.what} の {m.count(r.restored.length)} 件を復元した</h2> : <h2 className="text-sm font-semibold">{r.what} は復元していない</h2>}
-      {r.problem ? <Notice tone="bad">途中で止まった: {r.problem}{"\n"}残りは、もう一度「復元する」を押すと続く</Notice> : null}
+      {r.restored.length ? <h2 className="flex items-center gap-2 text-sm font-semibold"><CircleCheckIcon className="size-5 shrink-0 text-success" />{r.what} の {m.count(r.restored.length)} 件を復元</h2> : <h2 className="text-sm font-semibold">{r.what} は未復元</h2>}
+      {r.problem ? <Notice tone="bad">途中で停止: {r.problem}{"\n"}残りは、再度「復元」を押すと再開</Notice> : null}
       {r.left.length ? (
         <>
-          <p className="text-sm text-warning">復元しなかったもの {m.count(r.left.length)} 件</p>
+          <p className="text-sm text-warning">未復元の項目 {m.count(r.left.length)} 件</p>
           <ul className="max-h-60 overflow-y-auto rounded-md border text-sm">
             {r.left.map((l) => <li key={l.id} className="flex gap-3 border-b px-3 py-1.5 last:border-b-0"><span className="shrink-0">{l.name || l.id}</span><span className="min-w-0 break-words text-muted-foreground">{l.why}</span></li>)}
           </ul>
@@ -153,21 +153,21 @@ function Inside({ x }: { x: Line }) {
     <>
       <div className="flex flex-col gap-1">
         <h2 className="text-lg break-words"><span className="text-base text-muted-foreground">{dm.TYPE_WORD[x.type]} </span><b className="font-semibold">{dm.titleOf(x)}</b></h2>
-        <p className="text-sm text-muted-foreground">{dm.countWord(x)}　{m.when(x.at, Date.now())} に{dm.personOf(x) ? ` ${dm.personOf(x)} が削除` : "削除（した人は不明）"}</p>
+        <p className="text-sm text-muted-foreground">{dm.countWord(x)}　{m.when(x.at, Date.now())} に{dm.personOf(x) ? ` ${dm.personOf(x)} が削除` : "削除（実行者は不明）"}</p>
       </div>
-      {d.rowsError.value ? <Problem>中身の取得に失敗: {d.rowsError.value}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={d.rowsAgain}>もう一度</Button></Problem>
-        : !rows ? <Spinner /> : !rows.length ? (d.result.value ? null : <Note>復元するものなし（ほかの人が先に復元した可能性。「更新」で取得し直す）</Note>) : (
+      {d.rowsError.value ? <Problem>内容の取得に失敗: {d.rowsError.value}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={d.rowsAgain}>再試行</Button></Problem>
+        : !rows ? <Spinner /> : !rows.length ? (d.result.value ? null : <Note>復元対象なし（他の人が先に復元した可能性。「更新」で再取得）</Note>) : (
           <>
             <div className="flex flex-wrap items-center gap-3">
-              <Button id="btnRestore" disabled={!n || st.busy.value || d.rowsBusy.value} onClick={() => void d.restore()}>{st.busy.value ? <Spinner /> : <ArchiveRestoreIcon />}{n ? `${m.count(n)} 件を復元する` : "復元する"}</Button>
-              <span className="text-sm text-muted-foreground">{can.length ? "削除する前の内容に戻る。確認待ち・差し戻しの記録は作業中になる" : "復元できるものなし"}</span>
+              <Button id="btnRestore" disabled={!n || st.busy.value || d.rowsBusy.value} onClick={() => void d.restore()}>{st.busy.value ? <Spinner /> : <ArchiveRestoreIcon />}{n ? `${m.count(n)} 件を復元` : "復元"}</Button>
+              <span className="text-sm text-muted-foreground">{can.length ? "削除前の内容に復元。確認待ち・差し戻しの記録は作業中に変更" : "復元可能な項目なし"}</span>
             </div>
-            {rest > 0 ? <Note>はじめの {m.count(dm.AT_ONCE)} 件。復元すると、残りの {m.count(rest)} 件が出る</Note> : null}
+            {rest > 0 ? <Note>先頭の {m.count(dm.AT_ONCE)} 件。復元すると、残りの {m.count(rest)} 件を表示</Note> : null}
             <div className="overflow-x-auto">
               <table className="deletedRows w-full text-sm" aria-busy={d.rowsBusy.value}>
                 <thead className="text-xs text-muted-foreground">
                   <tr className="border-b">
-                    <th className="w-8 py-2 pr-2 text-left"><Checkbox aria-label="すべて選ぶ" disabled={!can.length} checked={n ? (n === can.length ? true : "indeterminate") : false} onCheckedChange={(on) => d.pickAll(on === true)} /></th>
+                    <th className="w-8 py-2 pr-2 text-left"><Checkbox aria-label="すべて選択" disabled={!can.length} checked={n ? (n === can.length ? true : "indeterminate") : false} onCheckedChange={(on) => d.pickAll(on === true)} /></th>
                     {["対象", "内容", "画像と撮像日時", "記録者"].map((t) => <th key={t} className="px-2 py-2 text-left font-semibold whitespace-nowrap">{t}</th>)}
                   </tr>
                 </thead>

@@ -93,7 +93,7 @@ async function shoot(name: string): Promise<void> {
 const list = () => page.getByRole("region", { name: /^(対象物|記録)の一覧$/ });
 const pane = () => page.getByRole("region", { name: "付け直しの内容" });
 const conds = () => page.getByRole("group", { name: "条件" });
-const rest = () => pane().getByRole("checkbox", { name: /同じ対象物の、条件の外の記録も付け直す/ });
+const rest = () => pane().getByRole("checkbox", { name: /同じ対象物の、条件外の記録も付け直す/ });
 const facts = (name: string) => page.locator(`dl[aria-label="${name}"] > div`).evaluateAll((all) => Object.fromEntries(all.map((d) => [d.querySelector("dt")!.textContent, d.querySelector("dd")!.textContent])));
 
 describe("本物の窓口で付け直す", () => {
@@ -115,22 +115,22 @@ describe("本物の窓口で付け直す", () => {
   it("選んだあとにほかの人が変えたものは、変えない。条件の外の記録は、外せば残す", async () => {
     const [late] = await rows(RECORDS, "OBS_ID = 'e2e-rl-late-1'");
     await send(RECORDS, "updateFeatures", features([{ OBJECTID: late.OBJECTID, KIND: "船舶", CLASS_ID: null, UPDATED_AT: Date.now() }]));
-    await pane().getByRole("radio", { name: "新しい分類を作る" }).click();
+    await pane().getByRole("radio", { name: "新しい分類を作成" }).click();
     expect(await pane().getByRole("button", { name: "上の分類" }).innerText()).toBe("船舶");
     await pane().getByRole("textbox", { name: "新しい分類の名前" }).fill("箱形船");
-    await expect.poll(() => facts("書き換えるもの")).toEqual({ 対象物: "2 個", 観測記録: "5 件", 個体の登録: "1 個を「箱形船」へ移動", 新しい分類: "「箱形船」を作成" });
-    await pane().getByText("条件に合わなくなった対象物 1 個は変えない（ほかの人が先に変更）").waitFor();
+    await expect.poll(() => facts("書き換えるデータ")).toEqual({ 対象物: "2 個", 観測記録: "5 件", 個体の登録: "1 個を「箱形船」へ移動", 新しい分類: "「箱形船」を作成" });
+    await pane().getByText("条件に合わなくなった対象物 1 個は対象外（他の人が先に変更）").waitFor();
     await pane().getByText("移動する個体: 第八荷物丸").waitFor();
-    await pane().getByText("新しい分類「箱形船」に、「荷物船」の活動（停泊・沖待ち）を写す").waitFor();
+    await pane().getByText("新しい分類「箱形船」に、「荷物船」の活動（停泊・沖待ち）をコピー").waitFor();
     await pane().getByText("観測記録のうち 1 件は削除済み").waitFor();
     await pane().getByText(/^5 件のうち 3 件/).waitFor();
     await pane().getByText("通報の条件 1 件").waitFor();
     await shoot("ask");
     await rest().click();
-    await pane().getByText("条件の外の 2 件は変えない。登録のある個体と、大分類が変わる対象物（1 個）の 1 件は付け直す").waitFor();
-    expect(await facts("書き換えるもの")).toMatchObject({ 観測記録: "3 件" });
+    await pane().getByText("条件外の 2 件は変更なし。登録のある個体と、大分類が変わる対象物（1 個）の 1 件は付け直し").waitFor();
+    expect(await facts("書き換えるデータ")).toMatchObject({ 観測記録: "3 件" });
     await rest().click();
-    await expect.poll(() => facts("書き換えるもの")).toMatchObject({ 観測記録: "5 件" });
+    await expect.poll(() => facts("書き換えるデータ")).toMatchObject({ 観測記録: "5 件" });
   });
 
   it("付け直すと、分類・個体・記録が書き換わる", async () => {
@@ -141,7 +141,7 @@ describe("本物の窓口で付け直す", () => {
     expect(await kinds()).toEqual({ "big-1": to, "big-2": to, "big-3": to, "maru-1": to, "maru-2": to, "late-1": "船舶", "small-1": FROM });
     expect((await rows(CLASSES)).some((r) => r.PATH === to)).toBe(true);
     expect((await rows(MEMBERS, "MEMBER_ID = 'E2E-MARU'"))[0]).toMatchObject({ CLASS_PATH: to });
-    expect(await facts("書き換えたもの")).toMatchObject({ 対象物: "2 個", 観測記録: "5 件", 個体の登録: "1 個を「箱形船」へ移動" });
+    expect(await facts("書き換えたデータ")).toMatchObject({ 対象物: "2 個", 観測記録: "5 件", 個体の登録: "1 個を「箱形船」へ移動" });
     await list().getByText("条件に合う").waitFor();
     await shoot("done");
   });
@@ -171,15 +171,15 @@ describe("本物の窓口で付け直す", () => {
     await page.getByRole("button", { name: "すべて選択" }).click();
     await pane().getByRole("button", { name: "付け直す先の活動" }).click();
     await page.getByRole("dialog").getByRole("option", { name: "沖待ち", exact: true }).click();
-    await expect.poll(() => facts("書き換えるもの")).toEqual({ 対象物: "2 個", 観測記録: "3 件" });
-    await pane().getByText("すでに「沖待ち」の記録 1 件は、そのまま").waitFor();
+    await expect.poll(() => facts("書き換えるデータ")).toEqual({ 対象物: "2 個", 観測記録: "3 件" });
+    await pane().getByText("既に「沖待ち」の記録 1 件は、変更なし").waitFor();
     // 「停泊」だけに当たる通報の条件
     await pane().getByText("通報の条件 1 件").waitFor();
     await shoot("word");
     await page.locator("#btnRelabel:enabled").click();
     await pane().getByRole("heading", { name: "付け直しが完了" }).waitFor({ timeout: 30_000 });
     expect(await activities()).toEqual({ ...before, "big-1": "沖待ち", "big-2": "沖待ち", "maru-1": "沖待ち" });
-    expect(await facts("書き換えたもの")).toEqual({ 対象物: "2 個", 観測記録: "3 件" });
+    expect(await facts("書き換えたデータ")).toEqual({ 対象物: "2 個", 観測記録: "3 件" });
     await pane().getByRole("button", { name: "元に戻す…" }).click();
     await page.getByRole("dialog", { name: "活動の付け直しを元に戻す" }).getByRole("button", { name: "元に戻す", exact: true }).click();
     await pane().getByRole("heading", { name: "元に戻した" }).waitFor({ timeout: 30_000 });

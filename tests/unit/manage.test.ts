@@ -41,7 +41,7 @@ describe("残す分類", () => {
     expect(kept(picked, "")?.name).toBe("貨物船");
     expect(kept(picked, "id:船舶 > 貨物")?.name).toBe("貨物");
     const under = [node("船舶 > 貨物"), node("船舶 > 貨物 > コンテナ船")];
-    expect(m.blocked(under[1], under)).toBe("「貨物」の下の分類なので残せない");
+    expect(m.blocked(under[1], under)).toBe("「貨物」の下の分類のため、残す分類には選択不可");
     expect(kept(under, "id:船舶 > 貨物 > コンテナ船")?.name).toBe("貨物");
     expect(kept([], "")).toBeUndefined();
   });
@@ -215,13 +215,13 @@ describe("新しく増えた項目", () => {
     expect(n.besidesClass(tree, cargo.t as m.Node, cargo.alike).map((x) => x.name)).toEqual(["一般貨物船", "支援船", "その他"]);
     expect(n.besidesClass(tree, node("車両 > 貨物"), []).map((x) => x.name)).toEqual([]);
     expect(n.besides(words, entry.t!, entry.alike).map((x) => x.name)).toEqual(["停泊", "沖待ち", "入港", "沖待"]);
-    expect([n.besidesWord(cargo.i), n.besidesWord(entry.i), n.besidesWord(item("class", "船舶", ""))]).toEqual(["「船舶」のほかの分類", "「船舶」のほかの活動", "ほかの大分類"]);
+    expect([n.besidesWord(cargo.i), n.besidesWord(entry.i), n.besidesWord(item("class", "船舶", ""))]).toEqual(["「船舶」のほかの分類", "「船舶」のほかの活動", "他の大分類"]);
   });
   it("登録した人と日、使っている人の言い方", () => {
     expect(n.addedWord(item("class", "貨物", "船舶"), "12/30 9:12")).toBe("12/30 9:12　佐藤（第2チーム）が登録");
     expect(n.addedWord(item("word", "入航", "船舶", { team: "" }), "12/30 8:40")).toBe("12/30 8:40　佐藤の記録で初めて使用");
-    expect(n.addedWord(item("class", "貨物", "船舶", { by: "", at: null }), "")).toBe("登録した人と日は不明");
-    expect(n.addedWord(item("word", "入航", "船舶", { by: "", at: null }), "")).toBe("使った観測記録なし");
+    expect(n.addedWord(item("class", "貨物", "船舶", { by: "", at: null }), "")).toBe("登録者と登録日は不明");
+    expect(n.addedWord(item("word", "入航", "船舶", { by: "", at: null }), "")).toBe("使用した観測記録なし");
     const people = [["佐藤", 1100], ["高橋", 3], ["", 2], ["伊藤", 1], ["田中", 1]].map(([name, rows]) => ({ name: String(name), rows: Number(rows) }));
     expect(n.peopleWord(people)).toBe("佐藤 1,100・高橋 3・不明 2・ほか 2 人");
     expect(n.peopleWord([])).toBe("");

@@ -70,7 +70,7 @@ function* layoutTexts(l: Layout): Generator<Told> {
   for (const d of l.data) if (!d.shared) yield [`データ「${d.name}」の SQL`, codeOf(d)];
   for (const m of l.metrics ?? []) if (!m.shared) yield [`指標「${m.name}」の式`, strings(m.expr)];
   for (const p of l.panels) yield* panelTexts(p);
-  for (const p of l.params) yield [`共通の条件「${p.name}」のはじめの値`, p.value];
+  for (const p of l.params) yield [`共通の条件「${p.name}」の初期値`, p.value];
   for (const b of l.bookmarks ?? []) yield [`条件の組「${b.name}」`, [...settings({ values: b.values, sels: b.sels })].join("\n")];
 }
 
