@@ -185,9 +185,9 @@ export function pathParts(shot: Shot, name: string): string[] {
   const first = `${shortText(shot.imaged)} ${name}`;
   if (!d) return [`${first} 撮像`, "24 時間以内に受信できる地上局なし"];
   const out = d.waited ? [`${first} 撮像`, `${d.station.name}${shot.op === null ? "" : "の上空"} ${dayClock(d.usual.contact, d.imaged)}`] : [`${first} ${d.station.name}で受信開始`];
-  out.push(`受信の終わり ${dayClock(d.usual.received, d.imaged)}`);
+  out.push(`受信の終了 ${dayClock(d.usual.received, d.imaged)}`);
   for (const leg of d.usual.legs) {
-    if (leg.start - leg.ready >= MINUTE) out.push(`${leg.step.name}は稼働時間の ${dayClock(leg.start, d.imaged)} まで待つ`);
+    if (leg.start - leg.ready >= MINUTE) out.push(`${leg.step.name}は稼働時間の ${dayClock(leg.start, d.imaged)} まで待機`);
     out.push(`${leg.step.name} ${dayClock(leg.end, d.imaged)}`);
   }
   out.push(`登録 ${dayClock(d.usual.registered, d.imaged)}`);

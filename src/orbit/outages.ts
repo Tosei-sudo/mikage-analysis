@@ -332,7 +332,7 @@ export function stopText(o: Outage, now: number): string {
   const parts = o.reason ? [o.reason] : [];
   if (o.status(now) === OVERDUE) parts.push(`${whenText(o.expected)} までの見込みを超過`);
   else if (o.recovered !== null || o.expected !== null) parts.push(`${whenText(o.recovered !== null ? o.recovered : o.expected)} まで`);
-  else parts.push("終わり未定");
+  else parts.push("終了未定");
   const rest = o.impacts().filter((i) => i !== o.stopText);
   return `${o.system}: ` + [...parts, ...rest].join("、");
 }

@@ -383,7 +383,7 @@ export class UseBook {
         for (const g of groups) if (longest === null || seconds(g) > seconds(longest)) longest = g;
         const most = Math.max(0, ...groups.map(seconds), ...counted);
         const label = longest !== null && seconds(longest) >= Math.max(0, ...counted) ? this.passLabel(i, longest) : "";
-        const where = label ? `いちばん長いパス ${label} ` : "いちばん長いパス ";
+        const where = label ? `最も長いパス ${label} ` : "最も長いパス ";
         parts.push(`1 パス ${secondsText(rule.perPass)} 秒まで（${where}${secondsText(most)} 秒）`);
         low = low || most >= rule.perPass * (1 - LOW_SHARE);
       }
