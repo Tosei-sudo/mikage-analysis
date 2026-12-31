@@ -177,7 +177,7 @@ export interface QueryOptions {
   cancelled?: () => boolean;
 }
 
-const tooMany = (limit: number) => new TooManyError(`件数が上限（${limit.toLocaleString("en-US")} 件）を超過。条件で絞って再取得`);
+const tooMany = (limit: number) => new TooManyError(`件数が上限（${limit.toLocaleString("en-US")} 件）を超過。条件で絞り込んで再取得`);
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 /**

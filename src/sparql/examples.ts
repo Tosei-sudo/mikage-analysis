@@ -41,7 +41,7 @@ GROUP BY ?対象物 ?名前
 ORDER BY DESC(?記録の数)`,
   });
   if (has("TBL_IMAGING_REQUEST", "TBL_REQUEST_HISTORY")) out.push({
-    name: "撮像依頼ごとの、撮れた画像と、その画像の観測記録の数",
+    name: "撮像依頼ごとの、撮像した画像と、その画像の観測記録の数",
     text: `SELECT ?依頼 ?名前 (COUNT(DISTINCT ?画像) AS ?画像の数) (COUNT(DISTINCT ?記録) AS ?記録の数)
 WHERE {
   ?依頼 a 種類:撮像依頼 ; rdfs:label ?名前 .

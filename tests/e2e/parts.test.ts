@@ -75,7 +75,7 @@ describe("ページの部品", () => {
     await page.close();
   });
 
-  it("部品が読めないときは、その場所に理由を出し、「もう一度」で読める", async () => {
+  it("部品が読めないときは、その場所に理由を出し、「再試行」で読める", async () => {
     const { page, errors } = await open();
     const assets = join(COPY, "assets");
     const file = join(assets, readdirSync(assets).find((n) => /^DashView-.*\.js$/.test(n))!);
@@ -89,7 +89,7 @@ describe("ページの部品", () => {
     await page.waitForSelector(".ol-viewport");
     renameSync(`${file}.gone`, file);
     await toView(page, "#viewDashboard");
-    await page.click(".partGone button:has-text('もう一度')");
+    await page.click(".partGone button:has-text('再試行')");
     await expect.poll(() => page.locator("#dashView").innerText(), { timeout: 20_000 }).toContain("新しいダッシュボード");
     expect(await page.locator(".partGone").count()).toBe(0);
     expect(errors).toEqual([]);

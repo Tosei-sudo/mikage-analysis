@@ -10,7 +10,7 @@ export function ReferenceButton({ area, size = "xs" }: { area: () => HTMLTextAre
   const open = referenceOpen.value;
   return (
     <Button type="button" variant="outline" size={size} className="refButton aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-primary" aria-pressed={open}
-      title="SQL・SPARQL の書き方・関数・例（入力欄で F1 を押すと、カーソルの所の語を開く）" onClick={() => (open ? closeReference() : openReference(null, area()))}>
+      title="SQL・SPARQL の書き方・関数・例（入力欄で F1 を押すと、カーソルの位置の語を表示）" onClick={() => (open ? closeReference() : openReference(null, area()))}>
       <BookOpenIcon />リファレンス
     </Button>
   );
@@ -21,6 +21,6 @@ export function FixButton({ error, lang = "sql" }: { error: string; lang?: Lang 
   if (!hasFix(error, lang)) return null;
   return (
     <button type="button" className="refFix ml-2 rounded-sm font-medium whitespace-nowrap underline underline-offset-2 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
-      onClick={() => openReference({ error }, null, lang)}>直し方</button>
+      onClick={() => openReference({ error }, null, lang)}>修正方法</button>
   );
 }

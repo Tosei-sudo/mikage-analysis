@@ -343,7 +343,7 @@ export async function run(): Promise<void> {
     if (n > CONFIRM_REQUESTS) {
       const ok = await modal("読み込みが多い", [
         el("p", { text: `この SQL の実行で、サーバーへ約 ${n.toLocaleString("ja-JP")} 回の要求を送信（同じサーバーへは 4 件ずつ）` }),
-        el("p", { class: "note", text: "表の読み込み条件か SQL の WHERE で絞ると減少。表ごとの件数は「読み込み計画」で確認" }),
+        el("p", { class: "note", text: "表の読み込み条件か SQL の WHERE で絞り込むと減少。表ごとの件数は「読み込み計画」で確認" }),
       ], [{ label: "取消", value: null }, { label: "実行", value: true, cls: "primary" }]);
       if (!ok) return;
     }
@@ -448,7 +448,7 @@ export async function query(language: "sql" | "sparql", text: string, vals: Reco
     const rdf = toRdf(read);
     await sparqlEngine.load(fingerprint(rdf.chunks), () => rdf.chunks);
     const raw = await sparqlEngine.query(`${prologue()}\n${text}`, a.form, RESULT_LIMIT);
-    if (a.form === "construct" || a.form === "describe") throw new AnalysisError("CONSTRUCT・DESCRIBE はパネルに表示不可（SELECT で問う）");
+    if (a.form === "construct" || a.form === "describe") throw new AnalysisError("CONSTRUCT・DESCRIBE はパネルに表示不可（SELECT で記述）");
     const t = tableOf(a.form, raw, a.form === "select" ? projection(tokens(text)) : null);
     const span = range?.span();
     return { columns: t.columns, rows: t.rows, cut: t.cut, at: Date.now(), used: clipped(usedOf(read), over), ...leftOut(reads.map((r) => ({ table: r.pick.table, over: Boolean(r.over) })), read), ...(span ? { span } : {}) };
@@ -549,7 +549,7 @@ export async function runSparql(): Promise<void> {
     if (n > CONFIRM_REQUESTS) {
       const ok = await modal("読み込みが多い", [
         el("p", { text: `この SPARQL の実行で、サーバーへ約 ${n.toLocaleString("ja-JP")} 回の要求を送信（同じサーバーへは 4 件ずつ）` }),
-        el("p", { class: "note", text: "種類:・関係: を書くと取得する表が減少。表の読み込み条件（SQL の表の一覧）でも絞り込み可能。表ごとの件数は「読み込み計画」で確認" }),
+        el("p", { class: "note", text: "種類:・関係: を指定すると取得する表が減少。表の読み込み条件（SQL の表の一覧）でも絞り込み可能。表ごとの件数は「読み込み計画」で確認" }),
       ], [{ label: "取消", value: null }, { label: "実行", value: true, cls: "primary" }]);
       if (!ok) return;
     }

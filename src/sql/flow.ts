@@ -60,11 +60,11 @@ export function removeNodes(f: Flow, ids: Set<string>): Flow {
 
 /** from から to の口へ線を引けるか（理由。引けるなら ""）。 */
 export function linkProblem(f: Flow, from: string, to: string, port: string): string {
-  if (from === to) return "同じ部品にはつなげない";
+  if (from === to) return "同じ部品への接続は不可";
   const t = f.nodes.find((n) => n.id === to);
-  if (!t || !f.nodes.some((n) => n.id === from)) return "部品がない";
-  if (!(port in KINDS[t.kind].ports)) return "その口はない";
-  return upstream(f, from).has(to) ? "線が輪になる" : "";
+  if (!t || !f.nodes.some((n) => n.id === from)) return "部品なし";
+  if (!(port in KINDS[t.kind].ports)) return "該当する入力なし";
+  return upstream(f, from).has(to) ? "線が循環" : "";
 }
 export function addLink(f: Flow, from: string, to: string, port: string): Flow {
   const t = f.nodes.find((n) => n.id === to)!;
@@ -242,17 +242,17 @@ function toolsOf(c: Ctx, n: FlowNode): Tools {
     cols, fail,
     from(port = "in") {
       const from = inputOf(c.flow, n.id, port)[0];
-      return from ? refOf(c, from) : fail(TWO(n.kind) ? `${port === "left" ? "左" : "右"}の口に線をつなぐ` : "入力の線をつなぐ");
+      return from ? refOf(c, from) : fail(TWO(n.kind) ? `${port === "left" ? "左" : "右"}の入力に線を接続` : "入力の線を接続");
     },
     inputs: () => inputOf(c.flow, n.id, "in").map((id) => { const x = c.flow.nodes.find((y) => y.id === id)!; return { name: x.kind === "table" ? x.table : c.names.get(id)!, columns: columnsAt(c, id) }; }),
-    known: (list, name) => (has(list, name) || !list.length ? q(find(list, name)?.name ?? name) : fail(`列 ${name} が入力にない`)),
-    placed: (port, side = "入力") => { const list = cols(port); if (list.length && !has(list, SHAPE)) fail(`${side}に位置（SHAPE）の列がない`); },
-    once: (names) => { const seen = new Set<string>(); for (const x of names) { if (seen.has(fold(x))) fail(`列の名前 ${x} が重なる。別の名前にする`); seen.add(fold(x)); } },
+    known: (list, name) => (has(list, name) || !list.length ? q(find(list, name)?.name ?? name) : fail(`入力に列 ${name} なし`)),
+    placed: (port, side = "入力") => { const list = cols(port); if (list.length && !has(list, SHAPE)) fail(`${side}に位置（SHAPE）の列なし`); },
+    once: (names) => { const seen = new Set<string>(); for (const x of names) { if (seen.has(fold(x))) fail(`列の名前 ${x} が重複。別の名前を指定`); seen.add(fold(x)); } },
     picked: () => pickedOf(c, n as Joining),
     extra() {
       const right = cols("right");
       const gone = right.length ? (n as Joining).columns?.find((p) => !has(right, p.name)) : undefined;
-      if (gone) fail(`付ける列 ${gone.name} が右にない`);
+      if (gone) fail(`右の入力に、付ける列 ${gone.name} なし`);
       return withRight(pickedOf(c, n as Joining));
     },
     unique: (port) => { const from = inputOf(c.flow, n.id, port)[0]; return from ? uniqueAt(c, from) : null; },
@@ -278,7 +278,7 @@ function nearSql(c: Ctx, n: NodeOf<"near">, t: Tools): string {
   if (n.relation === "intersects") return `SELECT a.*${extra}\nFROM ${a} AS a\n${how} ${b} AS b ON ST_INTERSECTS(a.SHAPE, b.SHAPE)`;
   if (n.relation === "near") return `SELECT a.*${extra}${far}\nFROM ${a} AS a\n${how} ${b} AS b ON ST_NEAR(a.SHAPE, b.SHAPE, ${km})`;
   const id = inCols(c, n.id, "right").find((x) => x.role === "id" || x.oid);
-  if (!id) return t.fail("右の表に ID の列がない（「列を選ぶ」で ID を残す）");
+  if (!id) return t.fail("右の表に ID の列なし（「列を選択」で ID を残す）");
   return `SELECT a.*${extra}${far}\nFROM ${a} AS a\n${how} ${b} AS b ON b.${q(id.name)} = (\n  SELECT x.${q(id.name)}\n  FROM ${b} AS x\n  WHERE ST_NEAR(a.SHAPE, x.SHAPE, ${km})\n  ORDER BY ST_DISTANCE_KM(a.SHAPE, x.SHAPE), x.${q(id.name)}\n  LIMIT 1)`;
 }
 
@@ -289,7 +289,7 @@ function bodyOf(c: Ctx, n: FlowNode): string {
   const { fail, known, placed, once, extra: extraOf } = t;
   const ref = t.from;
   switch (n.kind) {
-    case "table": return c.tables(n.table) ? `SELECT *\nFROM ${q(n.table)}` : fail(`表 ${n.table} が設定ファイルにない`);
+    case "table": return c.tables(n.table) ? `SELECT *\nFROM ${q(n.table)}` : fail(`設定ファイルに表 ${n.table} なし`);
     case "filter": {
       const from = ref("in");
       const cols = inCols(c, n.id, "in");
@@ -313,7 +313,7 @@ function bodyOf(c: Ctx, n: FlowNode): string {
     case "calc": {
       const from = ref("in");
       const list = n.columns.filter((x) => x.expr.trim());
-      for (const x of list) if (!x.name.trim()) fail("計算する列の名前を入力");
+      for (const x of list) if (!x.name.trim()) fail("計算列の名前を入力");
       once([...inCols(c, n.id, "in").map((x) => x.name), ...list.map((x) => x.name.trim())]);
       return `SELECT *${list.map((x) => `,\n       ${x.expr.trim()} AS ${q(x.name.trim())}`).join("")}\nFROM ${from}`;
     }
@@ -351,12 +351,12 @@ function bodyOf(c: Ctx, n: FlowNode): string {
       const [a, b] = [ref("left"), ref("right")];
       const [left, right] = [inCols(c, n.id, "left"), inCols(c, n.id, "right")];
       const keys = n.keys.filter((k) => k.left && k.right);
-      if (!keys.length) fail("つなぐ列を選択");
+      if (!keys.length) fail("結合する列を選択");
       return `SELECT a.*${extraOf()}\nFROM ${a} AS a\n${n.type === "left" ? "LEFT JOIN" : "JOIN"} ${b} AS b ON ${keys.map((k) => `a.${known(left, k.left)} = b.${known(right, k.right)}`).join(" AND ")}`;
     }
     case "union": {
       const from = inputOf(c.flow, n.id, "in");
-      if (from.length < 2) fail("2 つ以上の線をつなぐ");
+      if (from.length < 2) fail("2 本以上の線を接続");
       const all = columnsAt(c, n.id);
       return from.map((id) => {
         const own = columnsAt(c, id);
@@ -369,7 +369,7 @@ function bodyOf(c: Ctx, n: FlowNode): string {
 const withRight = (list: { name: string; as: string }[]) => (list.length ? `, ${list.map((p) => `b.${q(p.name)}${p.as === p.name ? "" : ` AS ${q(p.as)}`}`).join(", ")}` : "");
 const refOf = (c: Ctx, id: string): string => {
   const n = c.flow.nodes.find((x) => x.id === id)!;
-  if (n.kind === "table" && !c.tables(n.table)) throw new FlowError(id, `表 ${n.table} が設定ファイルにない`);
+  if (n.kind === "table" && !c.tables(n.table)) throw new FlowError(id, `設定ファイルに表 ${n.table} なし`);
   return q(n.kind === "table" ? n.table : c.names.get(id)!);
 };
 
@@ -395,7 +395,7 @@ function ordered(f: Flow, ids: string[]): FlowNode[] {
 
 /** 図の SQL（out までの部品を WITH に、out を最後の SELECT に）。 */
 export function flowSql(flow: Flow, tables: TablesOf, out = outOf(flow)): string {
-  if (!out) throw new AnalysisError("左の一覧から表をドラッグして置く");
+  if (!out) throw new AnalysisError("左の一覧から表をドラッグして配置");
   const c = context(flow, tables);
   const list = ordered(flow, [out]);
   const last = list.pop()!;
@@ -409,7 +409,7 @@ export function flowSql(flow: Flow, tables: TablesOf, out = outOf(flow)): string
 export function valuesTo(flow: Flow, tables: TablesOf, id: string, most: number): string {
   const c = context(flow, tables);
   const n = flow.nodes.find((x): x is NodeOf<"pivot"> => x.id === id && x.kind === "pivot");
-  if (!n) throw new AnalysisError("クロス集計の部品がない");
+  if (!n) throw new AnalysisError("クロス集計の部品なし");
   const t = toolsOf(c, n);
   t.from(); // 線がなければ、直すところ
   return valuesSql(n, t, `(\n${indent(flowSql(flow, tables, inputOf(flow, id, "in")[0]))}\n)`, most);
@@ -419,7 +419,7 @@ export function countSql(flow: Flow, tables: TablesOf, out = outOf(flow)): strin
   if (!out) return "";
   const c = context(flow, tables);
   const wrong = problemsOf(flow, tables);
-  for (const n of ordered(flow, [out])) if (flow.links.some((l) => l.to === n.id && wrong.has(l.from))) wrong.set(n.id, "前の部品に直すところ");
+  for (const n of ordered(flow, [out])) if (flow.links.some((l) => l.to === n.id && wrong.has(l.from))) wrong.set(n.id, "前の部品に要修正の箇所あり");
   const list = ordered(flow, [out]).filter((n) => n.kind !== "table" && !wrong.has(n.id));
   if (!list.length) return "";
   return `WITH ${list.map((n) => `${q(c.names.get(n.id)!)} AS (\n${indent(bodyOf(c, n))}\n)`).join(",\n")}\n${list.map((n) => `SELECT ${sqlQuote(n.id)} AS 部品, COUNT(*) AS 件数 FROM ${q(c.names.get(n.id)!)}`).join("\nUNION ALL\n")}`;
@@ -445,9 +445,9 @@ export function summaryOf(c: Ctx, n: FlowNode): string {
     case "columns": return n.columns ? n.columns.map((x) => x.as?.trim() || x.name).join(", ") : "すべての列";
     case "calc": return n.columns.filter((x) => x.expr.trim()).map((x) => `${x.name} = ${x.expr}`).join("、") || "式なし";
     case "group": return `${n.group.map(groupName).join("・") || "全体"} → ${figureNames(n).join("・") || "集計なし"}`;
-    case "sort": return [n.keys.filter((k) => k.column).map((k) => `${k.column} ${k.desc ? "↓" : "↑"}`).join(", "), n.limit ? `上位 ${n.limit} 件` : ""].filter(Boolean).join("・") || "順番なし";
+    case "sort": return [n.keys.filter((k) => k.column).map((k) => `${k.column} ${k.desc ? "↓" : "↑"}`).join(", "), n.limit ? `上位 ${n.limit} 件` : ""].filter(Boolean).join("・") || "並び順なし";
     case "distinct": return n.columns.length ? `${n.columns.join("・")} ごとに 1 行` : "すべての列が同じ行";
-    case "join": return n.keys.filter((k) => k.left && k.right).map((k) => (k.left === k.right ? k.left : `${k.left} ＝ ${k.right}`)).join("、") || "つなぐ列なし";
+    case "join": return n.keys.filter((k) => k.left && k.right).map((k) => (k.left === k.right ? k.left : `${k.left} ＝ ${k.right}`)).join("、") || "結合する列なし";
     case "union": return `${inputOf(c.flow, n.id, "in").length} つの結果`;
     case "near": return n.relation === "intersects" ? "重なる" : n.relation === "near" ? `${n.km} km 以内` : `最寄り（${n.km} km 以内）`;
   }
@@ -486,7 +486,7 @@ export function parseFlow(text: string, problems: string[] = []): Flow {
     throw new AnalysisError(`JSON として読み込み不可: ${(e as Error).message}`);
   }
   if (!isObj(v) || v.format !== FORMAT) throw new AnalysisError(`組み立てた図以外のファイル（format が ${FORMAT} 以外）`);
-  if (typeof v.version !== "number" || v.version > VERSION) throw new AnalysisError(`新しい版の図（version ${String(v.version)}）。このツールを更新`);
+  if (typeof v.version !== "number" || v.version > VERSION) throw new AnalysisError(`新しい版の図（version ${String(v.version)}）。このツールの更新が必要`);
   let f = emptyFlow();
   const all = Array.isArray(v.nodes) ? v.nodes : [];
   for (const x of all) {
@@ -495,9 +495,9 @@ export function parseFlow(text: string, problems: string[] = []): Flow {
     const at = (k: unknown) => (typeof k === "number" && Number.isFinite(k) ? k : 0);
     f.nodes.push({ id: str(x.id), ...(str(x.label) ? { label: str(x.label) } : {}), pos: { x: at(pos.x), y: at(pos.y) }, ...readNode(str(x.kind), x) } as FlowNode);
   }
-  if (f.nodes.length < all.length) problems.push(`読めない部品 ${all.length - f.nodes.length} 個を除外`);
+  if (f.nodes.length < all.length) problems.push(`読み込み不可の部品 ${all.length - f.nodes.length} 個を除外`);
   const links = objs(v.links);
   for (const l of links) if (!linkProblem(f, str(l.from), str(l.to), str(l.port))) f = addLink(f, str(l.from), str(l.to), str(l.port));
-  if (f.links.length < links.length) problems.push(`つなげない線 ${links.length - f.links.length} 本を除外`);
+  if (f.links.length < links.length) problems.push(`接続不可の線 ${links.length - f.links.length} 本を除外`);
   return { ...f, out: f.nodes.some((n) => n.id === v.out) ? str(v.out) : null };
 }

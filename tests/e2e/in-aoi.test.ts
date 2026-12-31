@@ -103,14 +103,14 @@ describe("SQL の IN_AOI", () => {
     await check("サンプルの岸壁").click();
     expect(await check("横須賀港").count()).toBe(0);
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "横須賀港を外す" }).click();
+    await page.getByRole("button", { name: "横須賀港を解除" }).click();
     await page.getByLabel("AOI の周り（km）").fill("0.5");
     const near = await run();
     await page.getByLabel("AOI の周り（km）").fill("500");
     const all = await run();
     expect(await sql((s) => s.sql.value)).toContain("IN_AOI(t0.SHAPE, '個人:サンプルの岸壁', 500)");
     expect(Number(all[0][0])).toBeGreaterThan(Number(near[0][0]));
-    await page.getByRole("button", { name: "サンプルの岸壁を外す" }).click();
+    await page.getByRole("button", { name: "サンプルの岸壁を解除" }).click();
     await page.getByLabel("AOI の周り（km）").fill("");
     expect(await sql((s) => s.sql.value)).not.toContain("IN_AOI");
   });
@@ -122,10 +122,10 @@ describe("SQL の IN_AOI", () => {
     await check("横須賀港").click();
     await page.getByRole("button", { name: "地図で描く" }).click();
     await drawBox();
-    await page.getByRole("button", { name: "描いた形を使う" }).click();
+    await page.getByRole("button", { name: "描いた形を使用" }).click();
     // 描き終えると、選ぶ窓に戻る。関心地域は外して、描いた形だけに
     expect(await page.locator(".aoiList .aoiItem").count()).toBe(2);
-    await page.getByRole("button", { name: "横須賀港を外す" }).click();
+    await page.getByRole("button", { name: "横須賀港を解除" }).click();
     await page.getByRole("button", { name: "条件（WHERE）に追加" }).click();
     const text = await sql((s) => s.sql.value) as string;
     expect(text).toMatch(/WHERE IN_AOI\(SHAPE, 'POLYGON\(\([^']+\)\)'\)\n {2}AND \(OBJECTID > 0 OR KIND = 'x'\)\nORDER BY 1$/);
@@ -134,11 +134,11 @@ describe("SQL の IN_AOI", () => {
     expect(asks.every((q) => q.has("geometry"))).toBe(true);
     const wkt = /'(POLYGON[^']+)'/.exec(text)![1];
     expect(rows).toEqual(await query(`SELECT OBJECTID FROM TBL_OBSERVATION WHERE ST_INTERSECTS(SHAPE, '${wkt}') = 1 ORDER BY 1`));
-    // もう一度開くと、書いてある IN_AOI が入っている
+    // もう一度開くと、記述済みの IN_AOI が入っている
     await page.click(".aoiInsert");
     expect(await page.locator(".aoiList .aoiItem").innerText()).toContain("描いた範囲");
     await page.locator(".aoiList").getByLabel("AOI の周り（km）").fill("3");
-    await page.getByRole("button", { name: "書いてある IN_AOI を変更" }).click();
+    await page.getByRole("button", { name: "記述済みの IN_AOI を変更" }).click();
     expect(await sql((s) => s.sql.value)).toContain(`IN_AOI(SHAPE, '${wkt}', 3)`);
   });
 
@@ -155,7 +155,7 @@ describe("SQL の IN_AOI", () => {
     asks = [];
     await page.getByRole("button", { name: "実行", exact: true }).click();
     await page.waitForFunction(() => (window as Any).__analysis.sql.error.value);
-    expect(await sql((s) => s.error.value)).toContain("AOI が見つからない: 須賀港（似た名前: 横須賀港");
+    expect(await sql((s) => s.error.value)).toContain("該当する AOI なし: 須賀港（似た名前: 横須賀港");
     expect(asks).toEqual([]);
   });
 });
@@ -220,7 +220,7 @@ describe("ダッシュボードの条件「地域」の「位置」", () => {
     // 描いた形だけで
     await box.getByRole("button", { name: "地図で描く" }).click();
     await page.waitForSelector(".aoiMapBox canvas");
-    await page.getByRole("button", { name: "見えている範囲を使う" }).click();
+    await page.getByRole("button", { name: "表示中の範囲を使用" }).click();
     await settled();
     expect(await page.locator(".selChip").innerText()).toContain("描いた範囲");
     const wkt = await page.evaluate(() => (window as Any).__analysis.dash.selections.value[0].zone.list) as string;
@@ -240,7 +240,7 @@ describe("ダッシュボードの条件「地域」の「位置」", () => {
       const d = (window as Any).__analysis.dash;
       d.setSelector(d.layout.value.panels.find((p: Any) => p.id === "aoi"), { list: ["なくなった地域"] });
     });
-    expect(await page.evaluate(() => (window as Any).__analysis.dash.results.value.p.error)).toContain("AOI が見つからない: なくなった地域");
+    expect(await page.evaluate(() => (window as Any).__analysis.dash.results.value.p.error)).toContain("該当する AOI なし: なくなった地域");
   });
 
   it("ダッシュボードの SQL の IN_AOI と共通の条件 :AOI", async () => {
@@ -266,7 +266,7 @@ describe("ダッシュボードの条件「地域」の「位置」", () => {
     await page.locator(".aoiList").getByLabel("位置の列").fill("");
     await page.locator(".aoiList").getByRole("button", { name: "地図で描く" }).click();
     await drawBox(0.3);
-    await page.getByRole("button", { name: "描いた形を使う" }).click();
+    await page.getByRole("button", { name: "描いた形を使用" }).click();
     expect(await page.getByRole("button", { name: "条件（WHERE）に追加" }).isDisabled()).toBe(true);
     await page.locator(".aoiList").getByLabel("位置の列").fill("LON, LAT");
     await page.getByRole("button", { name: "条件（WHERE）に追加" }).click();

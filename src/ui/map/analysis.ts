@@ -369,7 +369,7 @@ async function knoxAnswer({ p, onProgress, seed, nsim }: Job, { pl, used }: Dots
 
 async function mantelAnswer({ p, onProgress, seed, nsim }: Job, { pl, used }: Dots): Promise<Answer> {
   const mantel = await runJob<MantelResult>({ op: "mantel", input: { x: pl.x, y: pl.y, t: pl.t, nsim, seed, maxN: Math.max(10, Math.floor(p.maxN)) } }, onProgress);
-  return { value: { kind: "mantel", mantel }, note: `${used}${mantel.n < mantel.total ? `。${fmt(mantel.total)} 点から ${fmt(mantel.n)} 点を抜き出して計算` : ""}` };
+  return { value: { kind: "mantel", mantel }, note: `${used}${mantel.n < mantel.total ? `。${fmt(mantel.total)} 点から ${fmt(mantel.n)} 点を抽出して計算` : ""}` };
 }
 
 /** 点の重み（列の値。数でなければ 0。列を選んでいなければ null）。 */
@@ -394,7 +394,7 @@ async function hotspotAnswer(job: Job, kind: "hotspot" | "emerging", { pl, used 
   const near = p.nearKm > 0 ? p.nearKm * 1000 : cell * 1.01;
   const out = await runJob<{ cube: Cube; emerging: Emerging | null }>({ op: "hotspot", input: { x: pl.x, y: pl.y, t: pl.t, w, cell, shape: p.shape, step: stepMs, end, near, back: Math.max(0, Math.floor(p.back)) }, emerging: kind === "emerging" }, onProgress);
   const layerId = hotspotLayer(p, out.cube, out.emerging, pl.o, stepMs);
-  const short = out.cube.T < 10 && kind === "emerging" ? "。時間の区切りが 10 未満のため、傾向の判定は弱い" : "";
+  const short = out.cube.T < 10 && kind === "emerging" ? "。時間の区切りが 10 未満のため、傾向の判定の信頼性は低い" : "";
   return { value: { kind, cube: out.cube, emerging: out.emerging, layerId, stepMs }, note: `${used}・格子 ${fmt(out.cube.L)}・時間 ${fmt(out.cube.T)} 区切り${short}` };
 }
 

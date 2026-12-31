@@ -4,7 +4,7 @@
 import { msAt, msOfText, partsOf } from "../../core/zone";
 
 export type UnusualBy = "all" | "weekday" | "month";
-export const UNUSUAL_BY: [UnusualBy, string][] = [["all", "全体の平均から"], ["weekday", "同じ曜日の平均から"], ["month", "同じ月の平均から（ほかの年）"]];
+export const UNUSUAL_BY: [UnusualBy, string][] = [["all", "全体の平均から"], ["weekday", "同じ曜日の平均から"], ["month", "同じ月の平均から（他の年）"]];
 export const isUnusualBy = (v: unknown): v is UnusualBy => UNUSUAL_BY.some(([k]) => k === v);
 /** 幅（標準偏差の何倍）の選べる値。 */
 export const UNUSUAL_K = [1.5, 2, 2.5, 3] as const;
@@ -112,7 +112,7 @@ export function labelTime(label: string): number {
 export function unusualText(u: Unusual, i: number, fmt: (v: number) => string): string {
   const f = u.flag[i];
   if (!f || u.lo[i] === null || u.hi[i] === null) return "";
-  return `${f > 0 ? "多い" : "少ない"}（ふだん ${fmt(u.lo[i]!)}〜${fmt(u.hi[i]!)}）`;
+  return `${f > 0 ? "多い" : "少ない"}（通常 ${fmt(u.lo[i]!)}〜${fmt(u.hi[i]!)}）`;
 }
 
 /** 比べ方の短い名前（注記）。 */

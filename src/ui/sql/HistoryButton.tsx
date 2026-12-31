@@ -59,7 +59,7 @@ function Row({ x, names, onPick, onRun }: { x: HistoryItem; names: Set<string>; 
         </span>
       </button>
       <span className="flex shrink-0 items-center gap-0.5">
-        <Button variant="ghost" size="icon-xs" title={x.pinned ? "固定を解除" : "固定（上に残し、上限で消さない）"} aria-label={x.pinned ? "固定を解除" : "固定"} aria-pressed={x.pinned}
+        <Button variant="ghost" size="icon-xs" title={x.pinned ? "固定を解除" : "固定（上に残し、上限を超えても削除しない）"} aria-label={x.pinned ? "固定を解除" : "固定"} aria-pressed={x.pinned}
           className={x.pinned ? "text-primary" : quiet} onClick={() => void history.pin(x, !x.pinned)}><PinIcon className={cn(x.pinned && "fill-current")} /></Button>
         <Button variant="ghost" size="icon-xs" title="履歴から削除" aria-label="履歴から削除" className={quiet} onClick={() => void history.remove(x)}><XIcon /></Button>
         <Button variant="outline" size="xs" title="入力欄へ呼び出して実行" disabled={st.running.value} onClick={onRun}><PlayIcon />実行</Button>
@@ -136,7 +136,7 @@ export function HistoryButton({ focusEditor }: { focusEditor: () => void }) {
             <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input type="search" className="h-7 pl-7 text-xs" placeholder="表・列・値・コメントで検索" aria-label="履歴を検索" value={words} onChange={(e) => setWords(e.target.value)} />
           </div>
-          <Toggle size="sm" variant="outline" className="h-7 px-2 text-xs" pressed={hideFailed} onPressedChange={setHideFailed}>失敗を隠す</Toggle>
+          <Toggle size="sm" variant="outline" className="h-7 px-2 text-xs" pressed={hideFailed} onPressedChange={setHideFailed}>失敗を非表示</Toggle>
           <Button variant="ghost" size="xs" className="text-muted-foreground" disabled={!all.some((x) => !x.pinned)} onClick={() => { setOpen(false); void askClear(); }}><Trash2Icon />すべて削除…</Button>
         </div>
         {history.problem.value ? <Note className="border-b px-3 py-1.5 text-destructive">履歴の読み込みに失敗: {history.problem.value}</Note> : null}
@@ -157,7 +157,7 @@ export function HistoryButton({ focusEditor }: { focusEditor: () => void }) {
           {shown.length ? null : <Note className="px-3 py-6 text-center">{all.length ? "条件に合う履歴なし" : "実行した SQL・SPARQL をここに表示"}</Note>}
         </div>
         <Note className="flex flex-wrap gap-x-3 gap-y-0.5 border-t px-3 py-1.5">
-          <span>クリックで入力欄へ（実行はしない）。入力欄で <Key>Alt</Key>+<Key>↑</Key>・<Key>↓</Key> でも前後の履歴を呼び出し</span>
+          <span>クリックで入力欄へ（実行なし）。入力欄で <Key>Alt</Key>+<Key>↑</Key>・<Key>↓</Key> でも前後の履歴を呼び出し</span>
           <span>{mikage.history ? `この PC に新しい ${MAX_ITEMS} 件まで保存。結果の行の保存なし` : "ページを閉じると消去（MIKAGE から開くと、この PC に保存）"}</span>
         </Note>
       </PopoverContent>

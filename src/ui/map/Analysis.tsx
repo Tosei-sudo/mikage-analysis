@@ -220,7 +220,7 @@ function Form() {
       {k === "k" && layer ? (
         <>
           {p.typeCol ? <Field label="A"><Select value={p.a} onChange={(v) => set({ a: v, b: p.b === `v:${v}` ? "" : p.b })} options={kinds.map(([v, n]) => [v, `${v}（${fmt(n)}）`])} empty="（すべての行）" /></Field> : null}
-          <Field label="B" hint="A のまわりの B を計数。なしなら A どうし（1 種類の K 関数）">
+          <Field label="B" hint="A の周りの B を計数。なしなら A どうし（1 種類の K 関数）">
             <Select value={p.b} onChange={(v) => set({ b: v })} empty="（なし: A どうし）" options={[
               ...kinds.filter(([v]) => v !== p.a).map(([v, n]) => [`v:${v}`, `${v}（${fmt(n)}）`] as [string, string]),
               ...sources.filter((l) => l.spec.name !== p.layer).map((l) => [`l:${l.spec.name}`, `レイヤー「${l.spec.name}」のすべての行`] as [string, string]),
@@ -239,7 +239,7 @@ function Form() {
       ) : null}
       {k === "items" ? (
         <>
-          <Field label="支持度の下限" hint="その組が出るまとまりの割合"><Num value={p.minSupport} step="0.01" onChange={(v) => set({ minSupport: Math.min(1, v) })} /></Field>
+          <Field label="支持度の下限" hint="その組が現れるまとまりの割合"><Num value={p.minSupport} step="0.01" onChange={(v) => set({ minSupport: Math.min(1, v) })} /></Field>
           <Field label="確信度の下限" hint="A のあるまとまりのうち B もある割合"><Num value={p.minConfidence} step="0.05" onChange={(v) => set({ minConfidence: Math.min(1, v) })} /></Field>
           <Field label="組の大きさ"><Pick value={p.maxSize} onChange={(v) => set({ maxSize: Number(v) })} options={SIZES} /></Field>
         </>
@@ -250,7 +250,7 @@ function Form() {
           <Field label="時間の近さ" hint="カンマ区切りで複数指定"><Text value={p.dtList} onChange={(v) => set({ dtList: v })} /> 日</Field>
         </>
       ) : null}
-      {k === "mantel" ? <Field label="点の上限" hint="超えた分は抜き出して計算（多いほど計算時間が増加）"><Num value={p.maxN} min={10} step="100" onChange={(v) => set({ maxN: v })} /></Field> : null}
+      {k === "mantel" ? <Field label="点の上限" hint="超えた分は抽出して計算（多いほど計算時間が増加）"><Num value={p.maxN} min={10} step="100" onChange={(v) => set({ maxN: v })} /></Field> : null}
       {k === "hotspot" || k === "emerging" ? (
         <>
           <Field label="格子">
@@ -261,9 +261,9 @@ function Form() {
             <Num value={p.step} min={0.001} onChange={(v) => set({ step: v })} width="5em" />
             <Pick value={p.stepUnit} onChange={(v) => set({ stepUnit: v as "hour" | "day" })} options={[["hour", "時間"], ["day", "日"]]} />
           </Field>
-          <Field label="場所の近さ" hint="まわりは、中心どうしがこの距離以内の格子。0 は隣の格子"><Num value={p.nearKm} onChange={(v) => set({ nearKm: v })} width="5em" /> km（0 は隣）</Field>
-          <Field label="時間の近さ" hint="まわりに入れる、前の時間の幅の数"><Num value={p.back} step="1" onChange={(v) => set({ back: Math.floor(v) })} width="4em" /> 個前まで</Field>
-          <Field label="数える値"><Select value={p.weight} onChange={(v) => set({ weight: v })} options={numCols.map((c) => [c, `${c} の合計`])} empty="（点の数）" /></Field>
+          <Field label="場所の近さ" hint="周りは、中心どうしがこの距離以内の格子。0 は隣の格子"><Num value={p.nearKm} onChange={(v) => set({ nearKm: v })} width="5em" /> km（0 は隣）</Field>
+          <Field label="時間の近さ" hint="周りに含める、前の時間の幅の数"><Num value={p.back} step="1" onChange={(v) => set({ back: Math.floor(v) })} width="4em" /> 個前まで</Field>
+          <Field label="集計する値"><Select value={p.weight} onChange={(v) => set({ weight: v })} options={numCols.map((c) => [c, `${c} の合計`])} empty="（点の数）" /></Field>
         </>
       ) : null}
       {k !== "items" ? <Field label="範囲" hint="範囲の外の点は対象外"><Select value={p.area} onChange={(v) => set({ area: v })} options={an.areaLayers().map((l) => [l.spec.name, `面のレイヤー「${l.spec.name}」`])} empty="点を囲む凸包" /></Field> : null}
@@ -341,7 +341,7 @@ function Saves({ title, legend, axes, svg, png, deck, csv = [] }: {
   };
   return (
     <Bar className="anSave gap-1">
-      {svg || png ? <Button variant="outline" size="xs" title="題と凡例付きの画像" onClick={() => void toPng()}><DownloadIcon />PNG で保存</Button> : null}
+      {svg || png ? <Button variant="outline" size="xs" title="題名と凡例付きの画像" onClick={() => void toPng()}><DownloadIcon />PNG で保存</Button> : null}
       {deck ? <Button variant="outline" size="xs" title="PowerPoint の 1 枚" onClick={() => void toPptx()}>PowerPoint で保存</Button> : null}
       {csv.map((c) => <Button key={c.name} variant="outline" size="xs" onClick={() => { const rows = c.rows(); saveCsv(`${safeName(c.name)}_${fileStamp()}.csv`, csvText(c.head, rows), source(rows.length)); }}><DownloadIcon />{c.label ?? "CSV で保存"}</Button>)}
     </Bar>
@@ -359,8 +359,8 @@ function KView({ v }: { v: Extract<an.AnValue, { kind: "k" }> }) {
   return (
     <>
       <Summary>
-        {k.above.map((r) => <li key={`a${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} のまわりに {b} が偶然より<b>多数</b>（集中）</li>)}
-        {k.below.map((r) => <li key={`b${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} のまわりに {b} が偶然より<b>少数</b>（分散）</li>)}
+        {k.above.map((r) => <li key={`a${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} の周りに {b} が偶然より<b>多数</b>（集中）</li>)}
+        {k.below.map((r) => <li key={`b${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} の周りに {b} が偶然より<b>少数</b>（分散）</li>)}
         {!k.above.length && !k.below.length ? <li>どの距離でも包絡線の中（偶然との区別不可）</li> : null}
       </Summary>
       <div ref={fig}><LineChart xs={k.r} xName={km ? "距離（km）" : "距離（m）"} yName="L(r) − r（m）" xFmt={km ? (x) => fmtNum(x / 1000) : fmtNum} lines={[{ ys: k.l, color: cssColor("--s1"), label: "L(r) − r（観測）" }]}
@@ -398,7 +398,7 @@ function KnoxView({ v }: { v: Extract<an.AnValue, { kind: "knox" }> }) {
           })}</tr>)}</tbody>
         </table>
       </div>
-      <Note>各ますは「観測 / 期待」と比。色は、期待より多く p ≤ 0.1・0.05・0.01 ほど濃い色</Note>
+      <Note>各マスは「観測 / 期待」と比。色は、期待より多く p ≤ 0.1・0.05・0.01 ほど濃い色</Note>
       <Saves title={an.AN_LABEL.knox}
         png={(t) => { const tb = knoxTable(knox); return tableFigure({ ...tb, rowHead: true }, { ...t, note: [t.note, "比・観測 / 期待・p。色は期待より多く p ≤ 0.1・0.05・0.01"].join("。") }); }}
         deck={(make, t) => { const tb = knoxTable(knox); return make.tableDeck(tb.head, tb.rows, { ...t, note: [t.note, "比・観測 / 期待・p。色は期待より多く p ≤ 0.1・0.05・0.01"].join("。") }, tb.fill); }}
@@ -417,7 +417,7 @@ function MantelView({ v }: { v: Extract<an.AnValue, { kind: "mantel" }> }) {
         <li>{m.p <= 0.05 && m.r > 0 ? "近い場所どうしは近い時期に発生（正の相関が有意）" : "場所の離れ方と時間の離れ方に、偶然を超える相関なし"}</li>
       </Summary>
       <div ref={fig}><Scatter pts={m.sample} xName="場所の距離（km）" yName="時間の差（日）" /></div>
-      <Note>散布図は組から {fmt(m.sample.length)} 組を抜き出したもの。p は相関が観測以上になる割合（片側）</Note>
+      <Note>散布図は組から {fmt(m.sample.length)} 組を抽出したもの。p は相関が観測以上になる割合（片側）</Note>
       <Saves title={`${an.AN_LABEL.mantel}（r = ${fixed(m.r, 3)}・p = ${pText(m.p)}）`} svg={fig} axes="横: 場所の距離（km）・縦: 時間の差（日）"
         deck={(make, t) => make.chartDeck(mantelDeck(m, hexColor("var(--s1)")), t)}
         csv={[{ name: "マンテル検定の組", head: ["場所の距離_km", "時間の差_日"], rows: () => m.sample }]} />
@@ -437,7 +437,7 @@ function HotView({ v }: { v: Extract<an.AnValue, { kind: "hotspot" | "emerging" 
   if (!e) {
     return (
       <>
-        <Summary><li>格子 {fmt(cube.L)}・時間 {fmt(cube.T)} 区切り（箱 {fmt(cube.L * cube.T)}）・まわりの格子 平均 {fixed(cube.neighbors, 1)}（自分を入れる）</li></Summary>
+        <Summary><li>格子 {fmt(cube.L)}・時間 {fmt(cube.T)} 区切り（箱 {fmt(cube.L * cube.T)}）・周りの格子 平均 {fixed(cube.neighbors, 1)}（自身を含む）</li></Summary>
         <Table head={["判定", "最後の区切り", "すべての箱"]} rows={levels.map((lv) => [<Chip color={HOTSPOT[lv]}>{HOT_LABEL[lv]}</Chip>, fmt(lastCount(lv)), fmt(allCount(lv))])} />
         <Note>地図のレイヤー「時空間ホットスポット」の時間の帯は、最後の区切りに設定済み。帯を動かすか「再生」で推移を確認。有意は FDR で補正した Gi*</Note>
         <Bar className="anSave gap-1">
@@ -466,7 +466,7 @@ function HotView({ v }: { v: Extract<an.AnValue, { kind: "hotspot" | "emerging" 
           <div ref={fig}><LineChart xs={cube.starts} xName="時間" yName="Gi* の z" xFmt={(t) => an.timeText(t).slice(5, 10)}
             lines={[{ ys: series, color: cssColor("--foreground"), label: "Gi* の z" }]} dots={Array.from(cube.level.subarray(pick! * cube.T, (pick! + 1) * cube.T), (lv) => HOTSPOT[lv])}
             guides={[{ y: 1.645, label: "" }, { y: 1.96, label: "" }, { y: -1.645, label: "" }, { y: -1.96, label: "" }]} /></div>
-          <Note>点の色はその時間の判定（FDR で補正したあと）。破線は補正前の 90%・95% の目安（±1.645・±1.96）</Note>
+          <Note>点の色はその時間の判定（FDR で補正した後）。破線は補正前の 90%・95% の目安（±1.645・±1.96）</Note>
           <Saves title={`格子 ${pick! + 1} の Gi* の z（${patternName(e.pattern[pick!], e.hot[pick!])}）`} svg={fig} axes="横: 時間・縦: Gi* の z"
             legend={[3, 2, 1, 0, -1, -2, -3].filter((lv) => cube.level.subarray(pick! * cube.T, (pick! + 1) * cube.T).includes(lv)).map((lv) => ({ label: HOT_LABEL[lv], color: HOTSPOT[lv], icon: { shape: "circle" as const } }))}
             deck={(make, t) => make.chartDeck(giDeck(cube.starts, series, v.stepMs, hexColor("var(--foreground)")), t)}
@@ -507,7 +507,7 @@ function ItemsView({ v }: { v: Extract<an.AnValue, { kind: "items" }> }) {
   }).filter((e) => e[2] > 1);
   return (
     <>
-      <Summary><li>まとまり {fmt(items.baskets)}・よく出る組 {fmt(items.sets.filter((s) => s.items.length > 1).length)}・規則 {fmt(items.rules.length)}</li></Summary>
+      <Summary><li>まとまり {fmt(items.baskets)}・頻出の組 {fmt(items.sets.filter((s) => s.items.length > 1).length)}・規則 {fmt(items.rules.length)}</li></Summary>
       <ToggleGroup type="single" variant="outline" size="sm" className="seg" value={tab} aria-label="表示方法" onValueChange={(t) => { if (t) setTab(t as typeof tab); }}>
         <ToggleGroupItem value="rules" className="px-3 text-xs">規則</ToggleGroupItem>
         <ToggleGroupItem value="sets" className="px-3 text-xs">組</ToggleGroupItem>
@@ -516,9 +516,9 @@ function ItemsView({ v }: { v: Extract<an.AnValue, { kind: "items" }> }) {
       {tab === "rules" ? <Table head={["条件部", "結論部", "支持度", "確信度", "リフト"]} rows={items.rules.slice(0, 300).map((r) => [label(r.from), label(r.to), fixed(r.support, 3), fixed(r.confidence, 3), fixed(r.lift, 2)])} /> : null}
       {tab === "sets" ? <Table head={["組", "まとまり", "支持度"]} rows={items.sets.slice(0, 300).map((s) => [label(s.items), fmt(s.count), fixed(s.support, 3)])} /> : null}
       {tab === "graph" ? <div ref={fig}><LiftGraph names={names} counts={items.itemCounts} edges={pairs} /></div> : null}
-      <Note>支持度 = その組が出るまとまりの割合。確信度 = 条件部の組を含むまとまりのうち、結論部も含む割合。リフト = 確信度 ÷ 結論部のみの割合（1 超で共起の傾向）</Note>
+      <Note>支持度 = その組が現れるまとまりの割合。確信度 = 条件部の組を含むまとまりのうち、結論部も含む割合。リフト = 確信度 ÷ 結論部のみの割合（1 超で共起の傾向）</Note>
       {tab === "rules" ? <Saves title="共起ルール" csv={[{ name: "共起ルール", head: ["条件部", "結論部", "支持度", "確信度", "リフト", "まとまりの数"], rows: () => items.rules.map((r) => [label(r.from), label(r.to), r.support, r.confidence, r.lift, r.count]) }]} /> : null}
-      {tab === "sets" ? <Saves title="よく出る組" csv={[{ name: "よく出る組", head: ["組", "大きさ", "まとまり", "支持度"], rows: () => items.sets.map((x) => [label(x.items), x.items.length, x.count, x.support]) }]} /> : null}
+      {tab === "sets" ? <Saves title="頻出の組" csv={[{ name: "頻出の組", head: ["組", "大きさ", "まとまり", "支持度"], rows: () => items.sets.map((x) => [label(x.items), x.items.length, x.count, x.support]) }]} /> : null}
       {tab === "graph" && pairs.length ? <Saves title="種類どうしのリフト" svg={fig} legend={[{ label: "線の太さ = リフト、点の大きさ = まとまりの数", color: cssColor("--s1"), icon: { shape: "circle" } }]}
         deck={(make, t) => make.sceneDeck(liftScene(liftLayout(items.itemCounts, pairs), names, {
           background: hexColor("var(--surface)"), node: hexColor("var(--s1)"), edge: opaque(hexColor("var(--s1)"), hexColor("var(--surface)"), 0.55), ink: hexColor("var(--foreground)"), muted: hexColor("var(--muted-foreground)"),
@@ -542,7 +542,7 @@ function Result() {
         <Button variant="outline" size="xs" className="ml-auto" disabled={!linked} title={linked ? "結果の問い・地図のレイヤー・この分析の条件を分析ノートに追加" : "分析したレイヤーが現在の結果のものでないため追加不可"} onClick={() => void addToNote("map")}><NotebookPenIcon />ノートに追加</Button>
       </Bar>
       <Note>{r.params.layer}: {r.note}</Note>
-      {layer && layer.data.at !== r.at ? <Notice quiet>結果が替わる前の行での分析。今の行で計算するには、もう一度「実行」</Notice> : null}
+      {layer && layer.data.at !== r.at ? <Notice quiet>結果が更新される前の行での分析。現在の行で計算するには、再度「実行」</Notice> : null}
       {v.kind === "k" ? <KView v={v} /> : null}
       {v.kind === "knox" ? <KnoxView v={v} /> : null}
       {v.kind === "mantel" ? <MantelView v={v} /> : null}
@@ -560,7 +560,7 @@ export function AnalysisPanel() {
   }, [first]);
   return (
     <div className="anPanel flex flex-col gap-2.5 px-3 py-2">
-      {!an.sourceLayers().length ? <Note>先に位置の列のある結果を出す（レイヤーになる）。分析はそのレイヤーの点（位置・時刻・種類の列）で計算</Note> : <Form />}
+      {!an.sourceLayers().length ? <Note>先に位置の列のある結果を表示（レイヤーとして追加）。分析はそのレイヤーの点（位置・時刻・種類の列）で計算</Note> : <Form />}
       <Result />
     </div>
   );

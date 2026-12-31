@@ -457,7 +457,7 @@ function pieModel({ opts, frame }: Source, all: Bar[], series: string[]): Model 
   if (rest.length) {
     bars.push({ label: "その他", values: [rest.reduce((a, b) => a + b.values[0], 0)], rows: rest.flatMap((b) => b.rows) });
     const n = rest.filter((b) => b.rows.length).length;
-    if (n) note = `${n} 件を「その他」に`;
+    if (n) note = `${n} 件を「その他」に集約`;
   }
   return { kind: "pie", bars, series, otherAt: -1, labelWidth: 0, note, stats: NO_STATS };
 }

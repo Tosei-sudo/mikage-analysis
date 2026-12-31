@@ -63,7 +63,7 @@ describe("空間・時空間の分析", () => {
     await toView(page, "#viewSql");
     await page.click(".sideTabs button:has-text('分析')");
     await page.waitForSelector("#mapView:not(.hidden)");
-    expect(await page.textContent(".anPanel")).toContain("先に位置の列のある結果を出す");
+    expect(await page.textContent(".anPanel")).toContain("先に位置の列のある結果を表示");
     expect(await run(SITES)).toMatchObject({ error: "", rows: 300 });
     await page.waitForSelector(".anForm");
     expect(await page.inputValue(".anForm label:has-text('レイヤー') select")).toBe("現在の結果");
@@ -106,7 +106,7 @@ describe("空間・時空間の分析", () => {
     expect(result!.value.mantel.n).toBe(120);
     expect(result!.value.mantel.total).toBe(300);
     expect(Math.abs(result!.value.mantel.r)).toBeLessThanOrEqual(1);
-    expect(result!.note).toContain("300 点から 120 点を抜き出して");
+    expect(result!.note).toContain("300 点から 120 点を抽出して");
   });
 
   it("時空間ホットスポット: 箱の層を足し、時間の帯を最後の区切りにする", async () => {
@@ -210,9 +210,9 @@ describe("空間・時空間の分析", () => {
 
   it("実行し直すと前の行での分析だと言い、「残す」と名前が変わっても同じレイヤーを指す", async () => {
     expect(await run(SITES.replace("i < 299", "i < 199"))).toMatchObject({ error: "", rows: 200 });
-    expect(await page.textContent(".anResult")).toContain("結果が替わる前の行での分析");
+    expect(await page.textContent(".anResult")).toContain("結果が更新される前の行での分析");
     expect((await analyse({ kind: "knox", nsim: 9 })).error).toBe("");
-    expect(await page.textContent(".anResult")).not.toContain("結果が替わる前の行での分析");
+    expect(await page.textContent(".anResult")).not.toContain("結果が更新される前の行での分析");
     await page.click(".sideTabs button:has-text('レイヤー')");
     await page.click(".mlayer button:has-text('残す')");
     const name = await page.evaluate(() => (window as unknown as Win).__analysis.map.layers.value.find((l: Any) => !l.analysis).spec.name as string);

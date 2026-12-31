@@ -42,7 +42,7 @@ function barRadius({ stacked }: Pen, model: Of<"bar">, vertical: boolean) {
 function usualBand({ color }: Pen, model: Of<"bar">, valueKey: "xAxis" | "yAxis"): unknown[][] {
   const u = model.unusual?.[0];
   return u && u.by === "all" && u.lo[0] !== null && u.hi[0] !== null
-    ? [[{ [valueKey]: u.lo[0], name: "ふだん", itemStyle: { color: color(0, false, model.series[0]), opacity: 0.1 } }, { [valueKey]: u.hi[0] }]] : [];
+    ? [[{ [valueKey]: u.lo[0], name: "通常", itemStyle: { color: color(0, false, model.series[0]), opacity: 0.1 } }, { [valueKey]: u.hi[0] }]] : [];
 }
 
 /** 100% 積み上げは割合（合計 total の中の %）、ほかは値のまま。 */
