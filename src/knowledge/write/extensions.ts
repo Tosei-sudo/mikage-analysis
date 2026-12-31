@@ -129,7 +129,7 @@ function specRow(cells: string[]): HTMLElement {
   const tr = document.createElement("tr");
   tr.className = "specRow";
   tr.contentEditable = "false";
-  tr.title = "分類体系の諸元（分類体系を直すと、ここも変わる）";
+  tr.title = "分類体系の諸元（分類体系を変更すると、ここにも反映）";
   cells.forEach((text, i) => {
     const td = document.createElement("td");
     td.textContent = text;
@@ -210,12 +210,12 @@ export const bodyExtensions = [
   Document, Paragraph, Text, Bold, HardBreak, Heading.configure({ levels: [2, 3] }), HorizontalRule, WebLink, BulletList, OrderedList, Item, ListKeymap, Grid, TableRow,
   TableCell.extend({ content: "paragraph", addAttributes: cellAttributes }), TableHeader.extend({ content: "paragraph", addAttributes: cellAttributes }),
   Callout, Figures, SpecRows, PlainPaste, UndoRedo, Dropcursor, Gapcursor, TrailingNode,
-  Placeholder.configure({ includeChildren: true, placeholder: ({ node, pos, editor }) => (node.type.name === "heading" ? "見出し" : inCell(editor.state.doc.resolve(pos)) || editor.state.doc.resolve(pos).parent.type.name.startsWith("table") ? "" : "文を書く") }),
+  Placeholder.configure({ includeChildren: true, placeholder: ({ node, pos, editor }) => (node.type.name === "heading" ? "見出し" : inCell(editor.state.doc.resolve(pos)) || editor.state.doc.resolve(pos).parent.type.name.startsWith("table") ? "" : "文を入力") }),
 ];
 /** 「ひと目で」のエディターに置くもの（1 段落、太字だけ）。 */
 export const summaryExtensions = [
   Document.extend({ content: "paragraph" }), Paragraph, Text, Bold, UndoRedo,
-  Placeholder.configure({ placeholder: "いちばんの決め手を 1〜2 文で（一覧の検索と、記録フォームの窓の頭に出る）" }),
+  Placeholder.configure({ placeholder: "最も重要な決め手を 1〜2 文で（一覧の検索と、記録フォームの画面の先頭に表示）" }),
 ];
 
 // ---- 写真を置く -----------------------------------------------------------------------------------------------

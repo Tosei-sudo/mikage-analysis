@@ -145,10 +145,10 @@ export function RoadmapView({ project }: { project: string }) {
           </NativeSelect>
         </InlineField>
         <InlineField label="担当"><PersonPick size="sm" project={project} none="すべて" value={person.value} onChange={(v) => { person.value = v; }} /></InlineField>
-        <Check className="text-xs" checked={withDone.value} onChange={(v) => { withDone.value = v; }}>完了も</Check>
-        <Check className="text-xs" checked={withNone.value} disabled={!none && !withNone.value} title="開始日も期限もないチケット。行の上をドラッグすると日付が付く" onChange={(v) => { withNone.value = v; }}>日付なしも（{none}）</Check>
+        <Check className="text-xs" checked={withDone.value} onChange={(v) => { withDone.value = v; }}>完了も表示</Check>
+        <Check className="text-xs" checked={withNone.value} disabled={!none && !withNone.value} title="開始日も期限もないチケット。行の上をドラッグすると日付を設定" onChange={(v) => { withNone.value = v; }}>日付なしも表示（{none}）</Check>
         <span className="flex-1" />
-        {late ? <span className="text-xs text-destructive">前後関係に間に合わない所 {late} か所</span> : null}
+        {late ? <span className="text-xs text-destructive">前後関係に間に合わない箇所 {late} 件</span> : null}
       </div>
       {place.length ? (
         <div ref={box} className="relative min-h-0 flex-1 overflow-auto bg-background">
@@ -205,7 +205,7 @@ export function RoadmapView({ project }: { project: string }) {
           </div>
         </div>
       ) : (
-        <div className="m-auto max-w-sm text-center"><Note>{own.length ? "日付のあるチケットなし。「日付なしも」を選び、行の上をドラッグすると日付が付く" : "表示するチケットなし"}</Note></div>
+        <div className="m-auto max-w-sm text-center"><Note>{own.length ? "日付のあるチケットなし。「日付なしも表示」にチェックを入れ、行の上をドラッグすると日付を設定" : "表示するチケットなし"}</Note></div>
       )}
     </div>
   );
@@ -243,7 +243,7 @@ function Bar({ line, x, now, held, onDown, onOpen }: { line: Line; x: (ms: numbe
   const color = r.stateClass === "DONE" ? "var(--s6)" : late ? "var(--s8)" : r.stateClass === "DOING" ? "var(--s1)" : "var(--muted-foreground)";
   const works = mayWork(r);
   const w = Math.max(6, x(s.to) - x(s.from) - 2);
-  const words = [`${r.no} ${r.title}`, `${r.start !== null ? dayWord(r.start) : "開始日なし"} 〜 ${r.due !== null ? dayWord(r.due) : "期限なし"}${late ? "（期限超過）" : ""}`, progress !== null ? `進み ${Math.round(progress * 100)}%` : ""].filter(Boolean).join("\n");
+  const words = [`${r.no} ${r.title}`, `${r.start !== null ? dayWord(r.start) : "開始日なし"} 〜 ${r.due !== null ? dayWord(r.due) : "期限なし"}${late ? "（期限超過）" : ""}`, progress !== null ? `進捗 ${Math.round(progress * 100)}%` : ""].filter(Boolean).join("\n");
   const edge = (open: boolean, side: string) => (open ? `, linear-gradient(to ${side}, transparent, #000 14px)` : "");
   return (
     <div role="button" tabIndex={0} aria-label={words.replaceAll("\n", "・")} title={words} data-bar={r.no}

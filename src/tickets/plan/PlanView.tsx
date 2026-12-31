@@ -13,8 +13,8 @@ export function PlanView({ project }: { project: string }) {
   const tab = planTab.value;
   const tabs = (
     <ToggleGroup type="single" variant="outline" size="sm" value={tab} aria-label="計画の種類" onValueChange={(v) => { if (v) planTab.value = v as PlanTab; }}>
-      <ToggleGroupItem value="SPRINT" className="px-3 text-xs" title="決まった期間（2 週間など）に終わらせるチケットのまとまり">スプリント</ToggleGroupItem>
-      <ToggleGroupItem value="RELEASE" className="px-3 text-xs" title="いっしょに公開・配布するチケットのまとまり">リリース</ToggleGroupItem>
+      <ToggleGroupItem value="SPRINT" className="px-3 text-xs" title="一定の期間（2 週間など）に完了するチケットのまとまり">スプリント</ToggleGroupItem>
+      <ToggleGroupItem value="RELEASE" className="px-3 text-xs" title="同時に公開・配布するチケットのまとまり">リリース</ToggleGroupItem>
       <ToggleGroupItem value="CALENDAR" className="px-3 text-xs" title="期限と計画をカレンダーに表示">カレンダー</ToggleGroupItem>
     </ToggleGroup>
   );

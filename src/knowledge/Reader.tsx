@@ -31,7 +31,7 @@ export function Reader() {
   return (
     <article ref={box} aria-label={w?.article?.title ?? "記事"} className="@container min-w-0 flex-1 overflow-y-auto bg-background px-6 py-4">
       {!id ? <div className="grid h-full place-items-center text-sm text-muted-foreground"><span className="flex flex-col items-center gap-2"><BookOpenIcon className="size-8 opacity-40" />一覧から記事を選択</span></div>
-        : error ? <div className="flex max-w-lg flex-col items-start gap-3"><Notice tone="bad" quiet>{error}</Notice><Button variant="outline" size="sm" onClick={() => void st.reload()}>もう一度</Button></div>
+        : error ? <div className="flex max-w-lg flex-col items-start gap-3"><Notice tone="bad" quiet>{error}</Notice><Button variant="outline" size="sm" onClick={() => void st.reload()}>再試行</Button></div>
           : w ? <Page key={id} w={w} /> : <Spinner className="m-6" />}
     </article>
   );
@@ -92,7 +92,7 @@ function Tools({ w }: { w: Whole }) {
   const cite = `${a.title}（${a.id}）`;
   const copy = (text: string, what: string) => void copyText(text, { what: "web-text", used: null }).then(() => status(`${what}をコピー`));
   const put = async () => {
-    if (await st.sure("記事をしまう", "一覧・検索・記録フォームに出なくなる。リンクからは開き、いつでも戻せる", "しまう")) await st.archive(a.id, true);
+    if (await st.sure("記事を保管", "一覧・検索・記録フォームで非表示。リンクからは表示でき、いつでも元に戻すことが可能", "保管")) await st.archive(a.id, true);
   };
   return (
     <div className="flex shrink-0 items-center gap-1.5">
@@ -103,9 +103,9 @@ function Tools({ w }: { w: Whole }) {
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => copy(`${location.origin}/${st.addressOf(a.id)}`, "リンク")}><LinkIcon />リンクをコピー</DropdownMenuItem>
           <DropdownMenuItem title={cite} onSelect={() => copy(cite, "引用")}><LinkIcon />引用（題名と ID）をコピー</DropdownMenuItem>
-          {w.can.check && !a.archived ? <DropdownMenuItem title="今のままで正しいことを記録（見直しの時期は、ここから数え直す）" onSelect={() => void st.check(a.id)}><CheckIcon />確かめた</DropdownMenuItem> : null}
+          {w.can.check && !a.archived ? <DropdownMenuItem title="現在の内容が正しいことを記録（見直しの時期は、この日から再計算）" onSelect={() => void st.check(a.id)}><CheckIcon />確認済み</DropdownMenuItem> : null}
           {w.can.manager ? <DropdownMenuItem onSelect={() => setManaging(true)}><UserCogIcon />管理人を変更…</DropdownMenuItem> : null}
-          {w.can.archive ? <DropdownMenuItem onSelect={() => void (a.archived ? st.archive(a.id, false) : put())}>{a.archived ? <><ArchiveRestoreIcon />一覧に戻す</> : <><ArchiveIcon />しまう…</>}</DropdownMenuItem> : null}
+          {w.can.archive ? <DropdownMenuItem onSelect={() => void (a.archived ? st.archive(a.id, false) : put())}>{a.archived ? <><ArchiveRestoreIcon />一覧に戻す</> : <><ArchiveIcon />保管…</>}</DropdownMenuItem> : null}
         </DropdownMenuContent>
       </DropdownMenu>
       {managing ? <ManagerDialog a={a} onClose={() => setManaging(false)} /> : null}
@@ -116,17 +116,17 @@ function ManagerDialog({ a, onClose }: { a: Article; onClose: () => void }) {
   const [user, setUser] = useState(a.manager);
   const people = st.home.value?.people ?? [];
   const known = people.find((p) => m.sameUser(p.user, user))?.user ?? user;
-  const choices = [{ value: "", label: "担当「管理者」の人だけ" }, ...people.map((p) => ({ value: p.user, label: p.name, words: p.user }))];
+  const choices = [{ value: "", label: "担当「管理者」の人のみ" }, ...people.map((p) => ({ value: p.user, label: p.name, words: p.user }))];
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>管理人を変更</DialogTitle>
-          <DialogDescription>管理人は、この記事の承認・見直し・しまう操作が可能。担当「管理者」の人は、いつでも可能</DialogDescription>
+          <DialogDescription>管理人は、この記事の承認・見直し・保管が可能。担当「管理者」の人は、いつでも可能</DialogDescription>
         </DialogHeader>
-        <Picker label="管理人" search className="w-full" choices={choices} value={[known]} none={known || "担当「管理者」の人だけ"} onChange={([v]) => setUser(v)} />
+        <Picker label="管理人" search className="w-full" choices={choices} value={[known]} none={known || "担当「管理者」の人のみ"} onChange={([v]) => setUser(v)} />
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>キャンセル</Button>
+          <Button variant="outline" onClick={onClose}>取消</Button>
           <Button disabled={m.sameUser(known, a.manager) || known === a.manager || st.busy.value} onClick={() => void st.setManager(a.id, known).then((ok) => { if (ok) onClose(); })}>変更</Button>
         </DialogFooter>
       </DialogContent>
@@ -146,10 +146,10 @@ function Bands({ w, rev }: { w: Whole; rev?: Revision }) {
       {w.can.decide ? w.waiting.map((r) => (r.id === rev?.id ? <Decide key={r.id} rev={r} />
         : <Band key={r.id} label="承認待ち" tone="warn" actions={<Button size="sm" onClick={() => look(r.id)}>内容を確認</Button>}>{st.nameOf(r.by)} の版が承認待ち{r.note ? `: ${r.note}` : ""}</Band>)) : null}
       {w.mine ? <Mine w={w} mine={w.mine} rev={rev} /> : null}
-      {a?.archived ? <Band label="しまった記事" actions={w.can.archive ? <Button variant="outline" size="sm" disabled={st.busy.value} onClick={() => void st.archive(a.id, false)}>一覧に戻す</Button> : null}>しまった記事（一覧・検索・記録フォームには出ない）</Band> : null}
+      {a?.archived ? <Band label="保管した記事" actions={w.can.archive ? <Button variant="outline" size="sm" disabled={st.busy.value} onClick={() => void st.archive(a.id, false)}>一覧に戻す</Button> : null}>保管した記事（一覧・検索・記録フォームでは非表示）</Band> : null}
       {a && !rev && m.isDue(a, now) ? (
-        <Band label="見直しの時期" tone="warn" actions={w.can.check ? <Button variant="outline" size="sm" disabled={st.busy.value} title="今のままで正しいことを記録" onClick={() => void st.check(a.id)}><CheckIcon />確かめた</Button> : null}>
-          見直しの時期（{dayText(a.reviewAt!)}）を過ぎた記事。{w.can.check ? "中身が今も正しければ「確かめた」、違っていれば編集" : "管理人の確認待ち"}
+        <Band label="見直しの時期" tone="warn" actions={w.can.check ? <Button variant="outline" size="sm" disabled={st.busy.value} title="現在の内容が正しいことを記録" onClick={() => void st.check(a.id)}><CheckIcon />確認済み</Button> : null}>
+          見直しの時期（{dayText(a.reviewAt!)}）を過ぎた記事。{w.can.check ? "内容が現在も正しければ「確認済み」、異なる場合は編集" : "管理人の確認待ち"}
         </Band>
       ) : null}
     </>
@@ -161,14 +161,14 @@ function Mine({ w, mine, rev }: { w: Whole; mine: Revision; rev?: Revision }) {
   const id = mine.article;
   const at = mine.at === null ? "" : `（${timeText(mine.at)}）`;
   const busy = st.busy.value;
-  const drop = async () => { if (await st.sure("下書きを破棄", "書きかけの中身は戻せない", "破棄", true)) await st.discard(id); };
-  const see = w.article && rev?.id !== mine.id ? <Button variant="ghost" size="sm" onClick={() => { st.looking.value = mine.id; }}>違いを見る</Button> : null;
+  const drop = async () => { if (await st.sure("下書きを破棄", "入力途中の内容は復元不可", "破棄", true)) await st.discard(id); };
+  const see = w.article && rev?.id !== mine.id ? <Button variant="ghost" size="sm" onClick={() => { st.looking.value = mine.id; }}>違いを表示</Button> : null;
   if (mine.state === "WAITING") {
-    return <Band label="自分の版" actions={<>{see}<Button variant="outline" size="sm" disabled={busy} title="下書きに戻して、続きを書く" onClick={() => void st.withdraw(id)}>取り下げ</Button></>}>自分の版が承認待ち{at}。管理人が承認すると公開</Band>;
+    return <Band label="自分の版" actions={<>{see}<Button variant="outline" size="sm" disabled={busy} title="下書きに戻して、編集を再開" onClick={() => void st.withdraw(id)}>取り下げ</Button></>}>自分の版が承認待ち{at}。管理人が承認すると公開</Band>;
   }
   const back = mine.state === "RETURNED";
   return (
-    <Band label="自分の版" tone={back ? "warn" : "info"} actions={<>{see}<Button size="sm" disabled={w.article?.archived} onClick={() => void startEdit(w)}><PencilIcon />{back ? "直して再提出" : "続きを書く"}</Button><Button variant="ghost" size="sm" disabled={busy} onClick={() => void drop()}>破棄</Button></>}>
+    <Band label="自分の版" tone={back ? "warn" : "info"} actions={<>{see}<Button size="sm" disabled={w.article?.archived} onClick={() => void startEdit(w)}><PencilIcon />{back ? "修正して再提出" : "編集を再開"}</Button><Button variant="ghost" size="sm" disabled={busy} onClick={() => void drop()}>破棄</Button></>}>
       {back ? `${st.nameOf(mine.decidedBy)} が差し戻し${mine.decidedAt === null ? "" : `（${timeText(mine.decidedAt)}）`}。理由: ${mine.decidedNote}` : `自分の下書きあり${at}。本人だけに表示`}
     </Band>
   );
@@ -186,8 +186,8 @@ function Decide({ rev }: { rev: Revision }) {
       </div>
       {why === null ? null : (
         <div className="flex flex-col gap-1.5">
-          <Textarea autoFocus aria-label="差し戻しの理由" placeholder="直してほしい所（書いた人に表示）" maxLength={900} rows={2} value={why} onChange={(e) => setWhy(e.target.value)} className="min-h-0 bg-background" />
-          <div className="flex justify-end gap-1.5"><Button variant="ghost" size="sm" onClick={() => setWhy(null)}>キャンセル</Button><Button variant="destructive" size="sm" disabled={busy || !why.trim()} onClick={() => void st.decide(rev, "return", why.trim())}>差し戻す</Button></div>
+          <Textarea autoFocus aria-label="差し戻しの理由" placeholder="修正が必要な箇所（作成者に表示）" maxLength={900} rows={2} value={why} onChange={(e) => setWhy(e.target.value)} className="min-h-0 bg-background" />
+          <div className="flex justify-end gap-1.5"><Button variant="ghost" size="sm" onClick={() => setWhy(null)}>取消</Button><Button variant="destructive" size="sm" disabled={busy || !why.trim()} onClick={() => void st.decide(rev, "return", why.trim())}>差し戻し</Button></div>
         </div>
       )}
     </section>

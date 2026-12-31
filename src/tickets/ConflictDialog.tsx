@@ -11,8 +11,8 @@ export function ConflictDialog() {
     <Dialog open onOpenChange={(open) => { if (!open) c.answer(false); }}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{c.ticket.no} の同じ項目を、ほかの人が変更済み</DialogTitle>
-          <DialogDescription>まだ保存していない。残すほうを選択</DialogDescription>
+          <DialogTitle>{c.ticket.no} の同じ項目を、他の人が変更済み</DialogTitle>
+          <DialogDescription>未保存。残す方を選択</DialogDescription>
         </DialogHeader>
         <table className="w-full table-fixed border-collapse text-sm">
           <thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="w-24 py-1 font-medium">項目</th><th className="py-1 font-medium">相手の値</th><th className="py-1 font-medium">自分の値</th></tr></thead>
@@ -46,7 +46,7 @@ export function AskDialog() {
           <DialogDescription>{a.text}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button variant="outline" onClick={() => a.answer(false)}>キャンセル</Button>
+          <Button variant="outline" onClick={() => a.answer(false)}>取消</Button>
           <Button variant={a.bad ? "destructive" : "default"} onClick={() => a.answer(true)}>{a.go}</Button>
         </DialogFooter>
       </DialogContent>

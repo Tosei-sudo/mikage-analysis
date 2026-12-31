@@ -162,7 +162,7 @@ function BigFigure({ shot, figure, onClose }: { shot: Shot; figure?: Figure; onC
         <DialogTitle className="pr-8 text-base">{shot.caption || "写真"}</DialogTitle>
         <Photo id={shot.id} alt={shot.caption || "写真"} className="max-h-[70vh]" />
         <div className="flex flex-wrap items-center gap-2">
-          <DialogDescription className="flex-1">{lines.join("・") || "観測記録とのつながりなし"}</DialogDescription>
+          <DialogDescription className="flex-1">{lines.join("・") || "観測記録との紐付けなし"}</DialogDescription>
           {figure?.image && canShowOnMap() ? <Button variant="outline" disabled={busy} title={figure.obs ? "観測記録のドックで、この画像と記録を表示" : "観測記録のドックで、この画像を表示"} onClick={() => void show()}><MapPinnedIcon />QGIS で開く</Button> : null}
         </div>
       </DialogContent>

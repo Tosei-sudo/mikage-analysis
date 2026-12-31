@@ -43,7 +43,7 @@ export function Toolbar({ body, active }: { body: Editor; active: Editor }) {
   };
   const shots = (ids: string[]) => insertShots(body, ids);
   return (
-    <div role="toolbar" aria-label="本文の道具" className="flex flex-wrap items-center gap-0.5 border-b bg-page px-3 py-1">
+    <div role="toolbar" aria-label="本文の編集ツール" className="flex flex-wrap items-center gap-0.5 border-b bg-page px-3 py-1">
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="sm" className="w-28 justify-between text-sm" title="見出しの大きさ" disabled={now.table}>{level}<ChevronDownIcon className="opacity-50" /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="start" onCloseAutoFocus={(e) => { e.preventDefault(); body.commands.focus(); }}>
@@ -54,19 +54,19 @@ export function Toolbar({ body, active }: { body: Editor; active: Editor }) {
       </DropdownMenu>
       <Tool label="太字（Ctrl+B）" icon={<BoldIcon />} on={bold} onClick={() => active.chain().focus().toggleBold().run()} />
       <Tool label="箇条書き" icon={<ListIcon />} on={now.bullets} disabled={now.table} onClick={() => run().toggleBulletList().run()}>箇条書き</Tool>
-      <Tool label="番号つきの箇条書き" icon={<ListOrderedIcon />} on={now.numbers} disabled={now.table} onClick={() => run().toggleOrderedList().run()}>番号</Tool>
+      <Tool label="番号付きの箇条書き" icon={<ListOrderedIcon />} on={now.numbers} disabled={now.table} onClick={() => run().toggleOrderedList().run()}>番号</Tool>
       <Gap />
-      {now.table ? <TableTools editor={body} /> : <Tool label="表を入れる" icon={<TableIcon />} onClick={() => run().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>表</Tool>}
-      <Tool label="写真を入れる（貼り付け・ドラッグでも）" icon={<ImagePlusIcon />} disabled={!home?.attachments} onClick={() => picking.file(shots)}>写真</Tool>
-      {home?.records ? <Tool label="観測記録の画像を切り抜いて入れる" icon={<SatelliteIcon />} disabled={!home.attachments} onClick={() => picking.records(shots)}>観測記録の実例</Tool> : null}
+      {now.table ? <TableTools editor={body} /> : <Tool label="表を挿入" icon={<TableIcon />} onClick={() => run().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>表</Tool>}
+      <Tool label="写真を挿入（貼り付け・ドラッグも可）" icon={<ImagePlusIcon />} disabled={!home?.attachments} onClick={() => picking.file(shots)}>写真</Tool>
+      {home?.records ? <Tool label="観測記録の画像を切り抜いて挿入" icon={<SatelliteIcon />} disabled={!home.attachments} onClick={() => picking.records(shots)}>観測記録の実例</Tool> : null}
       <Gap />
       <ArticleLink editor={body} text={now.text} />
       <WebLink editor={body} href={now.link} text={now.text} />
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="sm" className={cn("text-sm", (now.note || now.warning) && "bg-accent text-primary")} disabled={now.table}><TriangleAlertIcon />注意の枠<ChevronDownIcon className="opacity-50" /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="start" onCloseAutoFocus={(e) => { e.preventDefault(); body.commands.focus(); }}>
-          <DropdownMenuItem onSelect={() => tone("warning")}>間違えやすいこと{now.warning ? "（枠を外す）" : ""}</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => tone("note")}>知っておくこと{now.note ? "（枠を外す）" : ""}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => tone("warning")}>間違えやすいこと{now.warning ? "（枠を解除）" : ""}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => tone("note")}>知っておくこと{now.note ? "（枠を解除）" : ""}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <Tool label="区切り線" icon={<MinusIcon />} disabled={now.table} onClick={() => run().setHorizontalRule().run()} />
@@ -113,7 +113,7 @@ function ArticleLink({ editor, text }: { editor: Editor; text: boolean }) {
   };
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild><Button variant="ghost" size="sm" className="text-sm" title="ほかの記事へのリンク"><NotebookTextIcon />記事へのリンク</Button></PopoverTrigger>
+      <PopoverTrigger asChild><Button variant="ghost" size="sm" className="text-sm" title="他の記事へのリンク"><NotebookTextIcon />記事へのリンク</Button></PopoverTrigger>
       <PopoverContent align="start" className="w-80 p-1.5" onCloseAutoFocus={(e) => e.preventDefault()}><PickList label="記事" search choices={choices} value={[]} onChange={([id]) => put(id)} /></PopoverContent>
     </Popover>
   );
@@ -135,9 +135,9 @@ function WebLink({ editor, href, text }: { editor: Editor; href: string; text: b
       <PopoverTrigger asChild><Button variant="ghost" size="sm" className={cn("text-sm", href && "bg-accent text-primary")} title="Web のページへのリンク"><LinkIcon />リンク</Button></PopoverTrigger>
       <PopoverContent align="start" className="flex w-80 flex-col gap-2 p-2.5" onCloseAutoFocus={(e) => e.preventDefault()}>
         <Input aria-label="リンク先" placeholder="https://" value={address} onChange={(e) => setAddress(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); put(); } }} />
-        {address.trim() && !good ? <Note>https:// か http:// で始まるアドレスを入力</Note> : text || href ? null : <Note>先に字を選ぶと、その字がリンクになる</Note>}
+        {address.trim() && !good ? <Note>https:// か http:// で始まるアドレスを入力</Note> : text || href ? null : <Note>先に文字を選択すると、その文字にリンクを設定</Note>}
         <div className="flex justify-end gap-1.5">
-          {href ? <Button variant="outline" size="sm" onClick={() => { editor.chain().focus().extendMarkRange("link").unsetLink().run(); setOpen(false); }}>リンクを外す</Button> : null}
+          {href ? <Button variant="outline" size="sm" onClick={() => { editor.chain().focus().extendMarkRange("link").unsetLink().run(); setOpen(false); }}>リンクを解除</Button> : null}
           <Button size="sm" disabled={!good} onClick={put}>リンク</Button>
         </div>
       </PopoverContent>

@@ -64,7 +64,7 @@ function Inside({ add, onClose }: { add: (ids: string[]) => void; onClose: () =>
               : <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-3 p-1">{got.records.map((r) => <RecordCard key={r.id} r={r} span={span || r.span} on={picked.some((x) => x.id === r.id)} onClick={() => flip(r)} />)}</div>}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>キャンセル</Button>
+          <Button variant="outline" onClick={onClose}>取消</Button>
           <Button disabled={!picked.length} onClick={done}>{picked.length ? `${picked.length} 枚を追加` : "追加"}</Button>
         </DialogFooter>
       </DialogContent>

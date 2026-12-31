@@ -45,26 +45,26 @@ export function FieldsTab({ project }: { project: Project }) {
   const can = project.can.manage;
   return (
     <SettingForm project={project} draft={draft} problem={fieldsProblem(v)}>
-      <Part title="独自の項目" about="チケットの詳細と登録の窓に出る">
+      <Part title="独自の項目" about="チケットの詳細と登録画面に表示">
         <div className="flex flex-col gap-2">
           {v.fields.map((f, i) => (
             <div key={f.id} role="group" aria-label={f.name || "新しい項目"} className="flex flex-col gap-2 rounded-md border px-3 py-2.5">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <Input autoFocus={!f.name && draft.dirty} className="h-8 w-56" maxLength={40} placeholder="項目の名前" aria-label="項目の名前" value={f.name} onChange={(e) => put(i, { name: e.target.value })} />
-                <NativeSelect size="sm" aria-label="入力の形" value={f.type} onChange={(e) => put(i, { type: e.target.value as FieldType })}>
+                <NativeSelect size="sm" aria-label="入力の形式" value={f.type} onChange={(e) => put(i, { type: e.target.value as FieldType })}>
                   {FIELD_TYPES.map(([t, w]) => <NativeSelectOption key={t} value={t}>{w}</NativeSelectOption>)}
                 </NativeSelect>
-                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">出す種類<ChipList label="種類" none="すべて" disabled={!can} values={f.kinds ?? []} choices={kinds} onChange={(k) => put(i, { kinds: k.length ? k : undefined })} /></span>
+                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">表示する種類<ChipList label="種類" none="すべて" disabled={!can} values={f.kinds ?? []} choices={kinds} onChange={(k) => put(i, { kinds: k.length ? k : undefined })} /></span>
                 <span className="flex-1" />
                 {can ? <span className="flex">
                   <Button type="button" variant="ghost" size="icon-sm" aria-label={`${f.name}を上へ`} title="上へ" disabled={!i} onClick={() => move(i, -1)}><ArrowUpIcon /></Button>
                   <Button type="button" variant="ghost" size="icon-sm" aria-label={`${f.name}を下へ`} title="下へ" disabled={i === v.fields.length - 1} onClick={() => move(i, 1)}><ArrowDownIcon /></Button>
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label={`${f.name}を削除`} title="削除（入れた値は残るが、画面に出なくなる）" onClick={() => remove(i)}><Trash2Icon /></Button>
+                  <Button type="button" variant="ghost" size="icon-sm" aria-label={`${f.name}を削除`} title="削除（入力済みの値は残るが、画面では非表示）" onClick={() => remove(i)}><Trash2Icon /></Button>
                 </span> : null}
               </div>
               <div className="flex flex-wrap items-start gap-3">
                 {f.type === "choice" || f.type === "multi" ? <Choices value={f.choices ?? []} onChange={(choices) => put(i, { choices })} /> : null}
-                <InlineField label="入力の説明" className="min-w-64 flex-1"><Input className="h-7 text-xs" maxLength={200} value={f.help ?? ""} placeholder="欄にカーソルを置くと出る短い説明（なくてもよい）" onChange={(e) => put(i, { help: e.target.value || undefined })} /></InlineField>
+                <InlineField label="入力の説明" className="min-w-64 flex-1"><Input className="h-7 text-xs" maxLength={200} value={f.help ?? ""} placeholder="欄にマウスポインタを合わせると表示する短い説明（任意）" onChange={(e) => put(i, { help: e.target.value || undefined })} /></InlineField>
               </div>
             </div>
           ))}
@@ -72,7 +72,7 @@ export function FieldsTab({ project }: { project: Project }) {
           {can ? <Button type="button" variant="outline" size="sm" className="self-start" onClick={add}><PlusIcon />項目</Button> : null}
         </div>
       </Part>
-      <Part title="必須と非表示" about="必須: その状態に入るときに空だと進めない。「作成」は登録のとき">
+      <Part title="必須と非表示" about="必須: その状態に進めるときに入力が必要。「作成」は登録時">
         <div className="overflow-x-auto">
           <table className="border-collapse text-sm">
             <thead>

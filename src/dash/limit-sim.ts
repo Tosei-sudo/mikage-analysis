@@ -13,7 +13,7 @@ export { MOST_DAYS };
 export const DEFAULT_DAYS = 14;
 
 /** 画面の説明（MIKAGE と同じ）。 */
-export const HINT = "日ごとの上限や使うシステムを変えたとき、今後何件が枠超過・次のシステムへ回送・期限切れになるかを試算。採用した依頼は撮像できたものとして計算";
+export const HINT = "日ごとの上限や使用するシステムを変更した場合に、今後何件が枠超過・次のシステムへ回送・期限切れになるかを試算。採用した依頼は撮像できたものとして計算";
 
 /** システムの表の 1 行（入力のまま。上限は空欄で制限なし）。 */
 export interface SystemRow {
@@ -26,7 +26,7 @@ export interface SystemRow {
   quota: Record<string, string>;
 }
 
-export const SYSTEM_COLUMNS = ["使う", "システム", "件数上限", "枚数上限", ...CATEGORIES.map((c) => `${c}枠`)];
+export const SYSTEM_COLUMNS = ["使用", "システム", "件数上限", "枚数上限", ...CATEGORIES.map((c) => `${c}枠`)];
 export const DAY_COLUMNS = ["日", "候補", "採用", "まとめ", "枠超過", "年間上限", "使用時間", "障害", "回送", "雲量", "該当なし", "機会なし", "繰り上げ",
   "持ち越し", "欠測", "期限切れ", "使用"];
 export const EXPIRED_COLUMNS = ["期限", "依頼", "区分", "優先度", "最終日の理由"];

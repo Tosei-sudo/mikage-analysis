@@ -134,9 +134,9 @@ function PeriodEdit({ label, value, onChange, optional }: { label: string; value
       </FieldRow>
       {value.kind === "dates" ? (
         <div role="group" aria-label={`${label}の範囲`} className="period flex flex-col gap-1 pb-1.5">
-          <WhenEdit label={`${label}の始め`} short="始め" value={value.from} onChange={(v) => onChange({ ...value, from: v })} />
-          <WhenEdit label={`${label}の終わり`} short="終わり" value={value.to} onChange={(v) => onChange({ ...value, to: v })} />
-          <Note>時刻なしは終日・終わりなしは最新まで（{zoneName.value === "utc" ? "UTC" : "日本時間"}）</Note>
+          <WhenEdit label={`${label}の開始`} short="開始" value={value.from} onChange={(v) => onChange({ ...value, from: v })} />
+          <WhenEdit label={`${label}の終了`} short="終了" value={value.to} onChange={(v) => onChange({ ...value, to: v })} />
+          <Note>時刻なしは終日・終了なしは最新まで（{zoneName.value === "utc" ? "UTC" : "日本時間"}）</Note>
         </div>
       ) : null}
     </>
@@ -201,8 +201,8 @@ const NOTES: Record<ChosenKind, string> = {
   saved: "MIKAGE の画像カタログと同じ保存した範囲（この PC）",
   region: "検索のたびに MIKAGE が地域の形を取得",
   interest: "地点はその点が写っている画像",
-  list: "リストの地域をまとめて 1 つの範囲に（停止中・形のない管理番号は除外）",
-  layer: "検索のたびに QGIS のレイヤーの現在の地物を使用（選択も）",
+  list: "リストの地域を 1 つの範囲に統合（停止中・形のない管理番号は除外）",
+  layer: "検索のたびに QGIS のレイヤーの現在の地物を使用（選択も反映）",
 };
 
 function DrawnSave({ rings }: { rings: number[][][] }) {
@@ -328,9 +328,9 @@ function ConditionsBox() {
       ) : null}
       {roles.azimuth ? (
         <FieldRow label={roles.azimuth}>
-          <Input type="number" min="0" max="360" className="w-16" aria-label={`${roles.azimuth}の始め`} value={c.azimuthFrom ?? ""} onChange={(e) => st.edit({ azimuthFrom: num(e.target.value) })} />
+          <Input type="number" min="0" max="360" className="w-16" aria-label={`${roles.azimuth}の開始`} value={c.azimuthFrom ?? ""} onChange={(e) => st.edit({ azimuthFrom: num(e.target.value) })} />
           〜
-          <Input type="number" min="0" max="360" className="w-16" aria-label={`${roles.azimuth}の終わり`} value={c.azimuthTo ?? ""} onChange={(e) => st.edit({ azimuthTo: num(e.target.value) })} />°
+          <Input type="number" min="0" max="360" className="w-16" aria-label={`${roles.azimuth}の終了`} value={c.azimuthTo ?? ""} onChange={(e) => st.edit({ azimuthTo: num(e.target.value) })} />°
         </FieldRow>
       ) : null}
       {entry && entry.keyword.length ? (
@@ -344,7 +344,7 @@ function ConditionsBox() {
         <Button onClick={showNow}>この条件で表示</Button>
         <Button variant="outline" onClick={() => setCleared(st.clearForm())}>条件をクリア</Button>
       </Bar>
-      {cleared === c && st.shown.value !== c && roles.acquired ? <Note role="status" className="mt-1.5">残る条件: {periodText(c.acquired, roles.acquired)}（すべての期間は「指定なし」）。「この条件で表示」で反映</Note> : null}
+      {cleared === c && st.shown.value !== c && roles.acquired ? <Note role="status" className="mt-1.5">残っている条件: {periodText(c.acquired, roles.acquired)}（すべての期間は「指定なし」）。「この条件で表示」で反映</Note> : null}
     </Section>
   );
 }
@@ -366,7 +366,7 @@ function UpdateBox() {
         </Button>
       </div>
       <Note className="mt-1" aria-live="polite">
-        {st.busy.value ? "検索中…" : last ? `前の更新 ${clock(last)}${next ? `・次 ${clock(next)}` : "・自動更新は停止中"}` : !st.shown.value ? "「この条件で表示」のあと自動更新を開始" : ""}
+        {st.busy.value ? "検索中…" : last ? `前回の更新 ${clock(last)}${next ? `・次回 ${clock(next)}` : "・自動更新は停止中"}` : !st.shown.value ? "「この条件で表示」の後に自動更新を開始" : ""}
       </Note>
       <Note>このページを開いている間のみ、同じ条件で再検索</Note>
     </Section>
@@ -381,7 +381,7 @@ function FilterBox() {
     <Section title="絞り込み" className="feedBox">
       {s.done ? (
         <Check checked={st.choices.value.undoneOnly} onChange={(v) => void st.setChoice("undoneOnly", v)} className="py-0.5"
-          title="判読済みにしていない画像のみ（この画面で判読済みにしたものは、切り替えるまで残す）">未判読のみ</Check>
+          title="未判読の画像のみ（この画面で判読済みにした画像は、切り替えるまで表示）">未判読のみ</Check>
       ) : null}
       {s.observations ? (
         <FieldRow label="観測記録">
@@ -589,13 +589,13 @@ function CardFull({ card }: { card: Card }) {
           <Button variant="outline" size="sm" onClick={() => void st.command("map", card)} title="QGIS の地図をこの画像の範囲へ移動して点滅"><MapPinIcon />MIKAGE の地図に表示</Button>
           {card.markable && card.done === null ? (
             <Button variant="outline" size="sm" className="markDone" disabled={marking} onClick={() => void st.setDone([card.key], true)}
-              title="この画像の判読を終えた印（自分の進捗。どの PC でも同じ。判読の履歴に入る）"><CheckIcon />判読済み</Button>
+              title="この画像の判読の完了を記録（自分の進捗。どの PC でも共通。判読の履歴に記録）"><CheckIcon />判読済み</Button>
           ) : null}
           {card.markable && card.done !== null ? (
             <span className="doneMark inline-flex items-center gap-1">
               <Badge className="doneBadge bg-success text-white"><CheckIcon />判読済み{card.done ? ` ${doneText(card.done)}` : ""}</Badge>
               <Button variant="ghost" size="sm" className="undo h-7 px-2 text-muted-foreground" disabled={marking} onClick={() => void st.setDone([card.key], false)}
-                title="判読済みを取消（判読の履歴からも消える）">取消</Button>
+                title="判読済みを取消（判読の履歴からも削除）">取消</Button>
             </span>
           ) : null}
         </span>
@@ -734,7 +734,7 @@ function DoneAll() {
   return (
     <span className="doneAllAsk inline-flex flex-wrap items-center gap-1.5 rounded-md border border-primary/40 bg-primary/5 px-2 py-0.5">
       <span>表示中の未判読 {fmt(keys.length)} 件を判読済みに</span>
-      <Button size="sm" autoFocus disabled={!keys.length} onClick={async () => { if (await st.setDone(keys, true)) setAsking(false); }}>判読済みにする</Button>
+      <Button size="sm" autoFocus disabled={!keys.length} onClick={async () => { if (await st.setDone(keys, true)) setAsking(false); }}>判読済みに変更</Button>
       <Button variant="outline" size="sm" onClick={() => setAsking(false)}>取消</Button>
     </span>
   );
@@ -764,13 +764,13 @@ function HistoryDialog({ onClose }: { onClose: () => void }) {
       <DialogContent className="historyDialog max-h-[85vh] overflow-hidden sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>判読の履歴</DialogTitle>
-          <DialogDescription>自分が判読済みにした画像（どの PC でも同じ）。取消したものは除外</DialogDescription>
+          <DialogDescription>自分が判読済みにした画像（どの PC でも共通）。取消したものは除外</DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap items-center gap-2 text-[13px]">
           <NativeSelect aria-label="判読の履歴の期間" value={String(days)} onChange={(e) => setDays(Number(e.target.value))}>
             {HISTORY_DAYS.map((n) => <NativeSelectOption key={n} value={String(n)}>{`直近 ${n} 日`}</NativeSelectOption>)}
           </NativeSelect>
-          <span className="total" aria-live="polite">{st.historyBusy.value ? "取得中…" : h ? `${fmt(h.items.length)} 件${h.cut ? "（多すぎるため新しいものから一部）" : ""}` : ""}</span>
+          <span className="total" aria-live="polite">{st.historyBusy.value ? "取得中…" : h ? `${fmt(h.items.length)} 件${h.cut ? "（件数が多いため、新しいものから一部のみ）" : ""}` : ""}</span>
         </div>
         {st.historyError.value ? <Notice tone="warn">{st.historyError.value}</Notice> : null}
         <div className="historyList -mx-1 min-h-0 overflow-auto px-1" style={{ maxHeight: "calc(85vh - 10rem)" }}>
@@ -808,16 +808,16 @@ function HistoryDialog({ onClose }: { onClose: () => void }) {
 function MapViewBox() {
   const v = st.mapView.value;
   if (!v) return null;
-  const same = "MIKAGE の画像カタログと同じ設定（どちらで変えても両方に効く。次に開く画像から）";
+  const same = "MIKAGE の画像カタログと共通の設定（どちらで変更しても両方に反映。次に開く画像から適用）";
   return (
     <>
-      <label className="mapWay flex items-center gap-1.5 whitespace-nowrap" title={`画像を開くとき、地図を回してこの向きを上に\n${same}`}>
+      <label className="mapWay flex items-center gap-1.5 whitespace-nowrap" title={`画像を開くとき、地図を回転してこの向きを上に表示\n${same}`}>
         向き
         <NativeSelect size="sm" value={v.orientation} onChange={(e) => void st.setMapView({ orientation: e.target.value })}>
           {v.orientations.map((o) => <NativeSelectOption key={o.id} value={o.id}>{o.label}</NativeSelectOption>)}
         </NativeSelect>
       </label>
-      <Check checked={v.matchCrs} onChange={(on) => void st.setMapView({ matchCrs: on })} title={`画像を開くとき、地図の投影法をその画像の座標系に\n${same}`}>投影法を画像に合わせる</Check>
+      <Check checked={v.matchCrs} onChange={(on) => void st.setMapView({ matchCrs: on })} title={`画像を開くとき、地図の投影法をその画像の座標系に変更\n${same}`}>投影法を画像に合わせる</Check>
     </>
   );
 }
@@ -836,7 +836,7 @@ function TopBar() {
         {c ? <span className="shrink-0"><b>{fmt(cards.length)} 件</b>{s.done ? `・未判読 ${fmt(st.undoneCount.value)} 件` : ""}{filtered ? `（絞り込み ${fmt(v.cards.length)} 件）` : ""}</span> : <span>検索前</span>}
         {c ? <span className="cond min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted-foreground" title={`表示中の条件: ${text}`}>{text}</span> : null}
       </div>
-      <Check checked={st.choices.value.closePrevious} onChange={(v2) => void st.setChoice("closePrevious", v2)} title="「MIKAGE で開く」のたびに、前にこの画面から開いた画像を閉じる">前の画像を閉じる</Check>
+      <Check checked={st.choices.value.closePrevious} onChange={(v2) => void st.setChoice("closePrevious", v2)} title="「MIKAGE で開く」のたびに、この画面から開いた前の画像を閉じる">前の画像を閉じる</Check>
       <MapViewBox />
       <Check checked={st.choices.value.notify} onChange={(v2) => void st.setChoice("notify", v2)} title="新着をブラウザの通知で表示（このページを開いている間）">通知を受信</Check>
       {s.done && c ? <DoneAll /> : null}

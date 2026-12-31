@@ -107,7 +107,7 @@ function Form({ d }: { d: st.Draft }) {
           <DialogDescription className="sr-only">チケットの登録</DialogDescription>
         </DialogHeader>
         <div ref={fields} className="@container -m-1 flex min-h-0 flex-col gap-3 overflow-auto p-1">
-          {st.resumed.value ? <Notice quiet>書きかけの続き <Button variant="link" size="xs" onClick={() => { st.closeNew(true); st.newTicket(); }}>最初から入力</Button></Notice> : null}
+          {st.resumed.value ? <Notice quiet>入力途中の続き <Button variant="link" size="xs" onClick={() => { st.closeNew(true); st.newTicket(); }}>最初から入力</Button></Notice> : null}
           <div className="flex flex-wrap items-center gap-2">
             <Picker label="プロジェクト" className="max-w-64 font-semibold" value={[d.project]} choices={st.makeable.value.map((p) => ({ value: p.id, label: p.name }))} onChange={([p]) => project(p)} />
             <div role="radiogroup" aria-label="種類" className="flex flex-wrap gap-1">
@@ -122,7 +122,7 @@ function Form({ d }: { d: st.Draft }) {
           {s.parent ? <Parent id={s.parent} onRemove={() => set({ parent: "" })} /> : null}
           <Labeled className={yellow("title")} label={<>題名<span className="ml-1 text-destructive" title="必須">*</span></>}><Input autoFocus aria-label="題名" maxLength={200} value={s.title ?? ""} onChange={(e) => set({ title: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void send(); }} /></Labeled>
           <Similar project={d.project} title={s.title ?? ""} code={s.errorCode ?? ""} />
-          <Labeled className={yellow("body")} label={label("body", "内容")}><WriteBox label="内容" rows={5} value={s.body ?? ""} onChange={(body) => set({ body })} onSend={() => void send()} onFiles={home?.attachments ? addFiles : undefined} placeholder="@ で人に知らせる。画像の貼り付けも可能" /></Labeled>
+          <Labeled className={yellow("body")} label={label("body", "内容")}><WriteBox label="内容" rows={5} value={s.body ?? ""} onChange={(body) => set({ body })} onSend={() => void send()} onFiles={home?.attachments ? addFiles : undefined} placeholder="@ で相手に通知。画像の貼り付けも可能" /></Labeled>
           <div className="grid grid-cols-3 gap-x-4 gap-y-2.5">
             <Labeled className={yellow("priority")} label={label("priority", "優先度")}><Picker label="優先度" className="w-full" disabled={!work} choices={priorityChoices} value={[s.priority ?? "MIDDLE"]} onChange={([v]) => set({ priority: v as Priority })} /></Labeled>
             <Labeled className={yellow("assignee")} label={label("assignee", "担当")}><PersonPick className="w-full" project={d.project} disabled={!work} value={s.assignee ?? ""} onChange={(assignee) => set({ assignee })} /></Labeled>
@@ -136,7 +136,7 @@ function Form({ d }: { d: st.Draft }) {
           <div className="grid grid-cols-2 gap-x-4 empty:hidden"><CustomFields project={d.project} kind={kind} state={start} values={s.custom ?? {}} onChange={(part) => set({ custom: { ...st.creating.peek()!.set.custom, ...part } })} /></div>
           {home?.attachments ? (
             <div className="flex flex-wrap items-center gap-1.5">
-              {d.files.map((f, i) => <span key={i} className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs">{f.name}<span className="text-muted-foreground">{m.sizeWord(f.size)}</span><button type="button" aria-label={`${f.name} を外す`} onClick={() => change({ files: d.files.filter((x) => x !== f) })}><XIcon className="size-3" /></button></span>)}
+              {d.files.map((f, i) => <span key={i} className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs">{f.name}<span className="text-muted-foreground">{m.sizeWord(f.size)}</span><button type="button" aria-label={`${f.name} を除外`} onClick={() => change({ files: d.files.filter((x) => x !== f) })}><XIcon className="size-3" /></button></span>)}
               <Button variant="outline" size="sm" onClick={() => input.current?.click()}><PaperclipIcon />ファイルを添付</Button>
               <input ref={input} type="file" multiple className="hidden" aria-label="添付するファイル" onChange={(e) => { const list = [...(e.target.files ?? [])]; e.target.value = ""; addFiles(list); }} />
             </div>
@@ -146,7 +146,7 @@ function Form({ d }: { d: st.Draft }) {
         </div>
         <DialogFooter className="items-center">
           <Check checked={Boolean(d.again)} onChange={(again) => change({ again })} className="mr-auto">続けて作成</Check>
-          <Button variant="outline" disabled={busy} title="書きかけは、ページを閉じるまで残る" onClick={() => st.closeNew()}>閉じる</Button>
+          <Button variant="outline" disabled={busy} title="入力途中の内容は、ページを閉じるまで保持" onClick={() => st.closeNew()}>閉じる</Button>
           <Button disabled={busy || missing || !d.project} title={missing ? "必須（*）の欄を入力" : "Ctrl+Enter でも作成"} onClick={() => void send()}>{busy ? <Spinner /> : null}作成</Button>
         </DialogFooter>
       </DialogContent>
@@ -162,7 +162,7 @@ function Children({ t }: { t: Setting | undefined }) {
 
 function Parent({ id, onRemove }: { id: string; onRemove: () => void }) {
   const p = st.rowOf(id) ?? (st.whole.value?.ticket.id === id ? st.whole.value.ticket : undefined);
-  return <div className="flex w-fit max-w-full items-center gap-1.5 rounded bg-muted px-2 py-1 text-sm"><span className="text-xs text-muted-foreground">親チケット</span><span className="overflow-hidden text-ellipsis whitespace-nowrap">{p ? `${p.no} ${p.title}` : "選択済み"}</span><button type="button" aria-label="親チケットを外す" onClick={onRemove}><XIcon className="size-3" /></button></div>;
+  return <div className="flex w-fit max-w-full items-center gap-1.5 rounded bg-muted px-2 py-1 text-sm"><span className="text-xs text-muted-foreground">親チケット</span><span className="overflow-hidden text-ellipsis whitespace-nowrap">{p ? `${p.no} ${p.title}` : "選択済み"}</span><button type="button" aria-label="親チケットを解除" onClick={onRemove}><XIcon className="size-3" /></button></div>;
 }
 
 /** 題名の近い（か、同じエラーの）未完了のチケット。 */
@@ -180,7 +180,7 @@ function Similar({ project, title, code }: { project: string; title: string; cod
   if (!rows.length) return null;
   return (
     <div role="region" aria-label="近いチケット" className="rounded-md border bg-accent/40 px-3 py-2 text-sm">
-      <div className="mb-1 text-xs font-semibold">近いチケットあり。同じなら、新しく作らずに開く</div>
+      <div className="mb-1 text-xs font-semibold">近いチケットあり。同じ内容の場合は、新しく作成せずに開く</div>
       {rows.map((r) => (
         <button key={r.id} type="button" className="flex w-full items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-background" onClick={() => { st.closeNew(); void st.openTicket(r.id); }}>
           <span className="text-primary tabular-nums">{r.no}</span><span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{r.title}</span><StateBadge id={r.state} />

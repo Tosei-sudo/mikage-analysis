@@ -46,9 +46,9 @@ export function Children({ whole: w, reload, may, adding, setAdding }: PartProps
       ) : null}
       {adding ? (
         <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); void add(); }}>
-          <Input autoFocus className="h-8 flex-1" value={title} placeholder="題名を入れて Enter（続けて追加可能）" aria-label="サブチケットの題名" onChange={(e) => setTitle(e.target.value)} />
+          <Input autoFocus className="h-8 flex-1" value={title} placeholder="題名を入力して Enter（続けて追加可能）" aria-label="サブチケットの題名" onChange={(e) => setTitle(e.target.value)} />
           <Button type="submit" size="sm" disabled={act.busy || !title.trim()}>{act.busy ? <Spinner /> : null}追加</Button>
-          <Button type="button" size="sm" variant="ghost" title="担当・期限なども入れて登録" onClick={() => st.newTicket({ project: r.project, set: { parent: r.id, ...(title.trim() ? { title: title.trim() } : {}) } })}>くわしく…</Button>
+          <Button type="button" size="sm" variant="ghost" title="担当・期限なども入力して登録" onClick={() => st.newTicket({ project: r.project, set: { parent: r.id, ...(title.trim() ? { title: title.trim() } : {}) } })}>詳細…</Button>
         </form>
       ) : null}
     </Block>

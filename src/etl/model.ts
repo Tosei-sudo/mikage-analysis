@@ -46,32 +46,32 @@ export interface Pipeline {
 /** 部品の群（左の棚の見出しと色）。 */
 export type Group = "read" | "change" | "unite" | "spatial" | "write";
 export const GROUPS: { id: Group; label: string; color: string }[] = [
-  { id: "read", label: "読む", color: "#2563eb" },
+  { id: "read", label: "読み込み", color: "#2563eb" },
   { id: "change", label: "変換", color: "#16a34a" },
   { id: "unite", label: "統合", color: "#d97706" },
   { id: "spatial", label: "空間結合", color: "#7c3aed" },
-  { id: "write", label: "書く", color: "#dc2626" },
+  { id: "write", label: "書き出し", color: "#dc2626" },
 ];
 export const GROUP_COLOR = Object.fromEntries(GROUPS.map((g) => [g.id, g.color])) as Record<Group, string>;
 
 /** 種類 → 口（one: 1 つ、many: 2 つ以上）・名前・群・動かす ArcGIS の道具（右の欄の下に出す）。実行部の KINDS と同じ口と名前。 */
 export const KINDS: Record<Kind, { ports: Record<string, "one" | "many">; label: string; group: Group; tool: string }> = {
-  read: { ports: {}, label: "読む", group: "read", tool: "Export Features・Export Table（試しは先頭から行数まで）" },
+  read: { ports: {}, label: "読み込み", group: "read", tool: "Export Features・Export Table（試し実行は先頭から指定の行数まで）" },
   filter: { ports: { in: "one" }, label: "絞り込み", group: "change", tool: "Export Features（where）" },
   fields: { ports: { in: "one" }, label: "列", group: "change", tool: "列の対応（Field Mappings）" },
-  calc: { ports: { in: "one" }, label: "計算する列", group: "change", tool: "Calculate Field（Arcade）" },
+  calc: { ports: { in: "one" }, label: "計算列", group: "change", tool: "Calculate Field（Arcade）" },
   xy: { ports: { in: "one" }, label: "緯度経度の列から点", group: "change", tool: "XY Table To Point" },
   project: { ports: { in: "one" }, label: "座標系", group: "change", tool: "Export Features（出力の座標系）" },
   buffer: { ports: { in: "one" }, label: "バッファ", group: "change", tool: "Pairwise Buffer" },
   centroid: { ports: { in: "one" }, label: "重心", group: "change", tool: "カーソル（Feature To Point は Advanced のため）" },
   dissolve: { ports: { in: "one" }, label: "ディゾルブ", group: "change", tool: "Pairwise Dissolve" },
   clip: { ports: { in: "one", clip: "one" }, label: "クリップ", group: "change", tool: "Pairwise Clip" },
-  dedupe: { ports: { in: "one" }, label: "重複を除く", group: "change", tool: "カーソル（Delete Identical は Advanced のため）" },
+  dedupe: { ports: { in: "one" }, label: "重複を除外", group: "change", tool: "カーソル（Delete Identical は Advanced のため）" },
   stats: { ports: { in: "one" }, label: "集計", group: "change", tool: "Statistics（列は SUM_列・FREQUENCY）" },
-  merge: { ports: { in: "many" }, label: "縦につなぐ", group: "unite", tool: "Merge" },
-  join: { ports: { target: "one", join: "one" }, label: "属性で結ぶ", group: "unite", tool: "カーソル（キーで結ぶ）" },
+  merge: { ports: { in: "many" }, label: "縦に結合", group: "unite", tool: "Merge" },
+  join: { ports: { target: "one", join: "one" }, label: "属性で結合", group: "unite", tool: "カーソル（キーで結合）" },
   spatialjoin: { ports: { target: "one", join: "one" }, label: "空間結合", group: "spatial", tool: "Spatial Join" },
-  write: { ports: { in: "one" }, label: "書く", group: "write", tool: "編集のセッション 1 つで削除・追加・更新（ない表は作る）" },
+  write: { ports: { in: "one" }, label: "書き出し", group: "write", tool: "編集のセッション 1 つで削除・追加・更新（存在しない表は作成）" },
 };
 
 export const PORT_WORD: Record<string, string> = { in: "入力", clip: "切り抜く形", target: "対象（行が残る側）", join: "結合するもの" };
@@ -85,13 +85,13 @@ export const STATS: [string, string][] = [
 /** 空間結合の 1 対 1 のまとめ方。 */
 export const MERGE_RULES: [string, string][] = [
   ["FIRST", "最初の値"], ["LAST", "最後の値"], ["SUM", "合計"], ["MEAN", "平均"], ["MIN", "最小"], ["MAX", "最大"], ["COUNT", "数"],
-  ["JOIN", "つないだ文字"], ["MEDIAN", "中央値"], ["STD", "標準偏差"], ["RANGE", "範囲"],
+  ["JOIN", "連結した文字"], ["MEDIAN", "中央値"], ["STD", "標準偏差"], ["RANGE", "範囲"],
 ];
 export const RELATIONS: [string, string][] = [
   ["intersects", "交差"], ["within", "内側にある"], ["contains", "含む"], ["near", "距離内"], ["closest", "最寄り"],
 ];
 export const UNITS: [string, string][] = [["Meters", "m"], ["Kilometers", "km"], ["NauticalMiles", "海里"], ["Feet", "フィート"], ["Miles", "マイル"]];
-export const WRITE_MODES: [string, string][] = [["replace", "入れ替え（中身を消して入れる）"], ["append", "追加"], ["upsert", "キーで更新（なければ追加）"]];
+export const WRITE_MODES: [string, string][] = [["replace", "入れ替え（内容を削除して追加）"], ["append", "追加"], ["upsert", "キーで更新（なければ追加）"]];
 export const FILE_FORMATS: [string, string][] = [["gdb", "ファイル ジオデータベース"], ["shp", "シェープファイル"], ["csv", "CSV"], ["xlsx", "Excel"], ["geojson", "GeoJSON"]];
 export const RESULT_FORMATS: [string, string][] = [["csv", "CSV"], ["xlsx", "Excel"], ["geojson", "GeoJSON"]];
 export const GEOMETRIES: [string, string][] = [["POINT", "点"], ["MULTIPOINT", "マルチポイント"], ["POLYLINE", "線"], ["POLYGON", "面"]];
@@ -107,32 +107,32 @@ export interface Shelf {
 }
 
 export const SHELF: Shelf[] = [
-  { id: "read-mikage", label: "MIKAGE の表", group: "read", kind: "read", title: "MIKAGE の表を SDE から直接読む（Web ツールは呼んだ人のトークンを持たないため）",
+  { id: "read-mikage", label: "MIKAGE の表", group: "read", kind: "read", title: "MIKAGE の表を SDE から直接読み込み（Web ツールは呼び出した人のトークンを保持しないため）",
     make: ({ sde }) => ({ source: { type: "sde", connection: sde, name: "" }, mikage: undefined }) },
   { id: "read-sde", label: "SDE（フィーチャクラス・表）", group: "read", kind: "read", make: ({ sde }) => ({ source: { type: "sde", connection: sde, name: "" } }) },
   { id: "read-file", label: "ファイル（gdb・shp・csv・xlsx・GeoJSON）", group: "read", kind: "read", make: ({ folder }) => ({ source: { type: "file", folder, path: "" } }) },
-  { id: "read-service", label: "フィーチャサービス", group: "read", kind: "read", title: "ArcGIS Pro のサインインで読む。守られたサービスを Web ツールで読むには実行時の値にトークン",
+  { id: "read-service", label: "フィーチャサービス", group: "read", kind: "read", title: "ArcGIS Pro のサインインで読み込み。アクセス制限のあるサービスを Web ツールで読み込むには、実行時の値にトークンが必要",
     make: () => ({ source: { type: "service", url: "" } }) },
   { id: "filter", label: "絞り込み", group: "change", kind: "filter", make: () => ({ where: "" }) },
-  { id: "fields", label: "列（選ぶ・名前・型）", group: "change", kind: "fields", make: () => ({ fields: [] }) },
-  { id: "calc", label: "計算する列", group: "change", kind: "calc", make: () => ({ field: "", type: "TEXT", expression: "" }) },
+  { id: "fields", label: "列（選択・名前・型）", group: "change", kind: "fields", make: () => ({ fields: [] }) },
+  { id: "calc", label: "計算列", group: "change", kind: "calc", make: () => ({ field: "", type: "TEXT", expression: "" }) },
   { id: "xy", label: "緯度経度の列から点", group: "change", kind: "xy", make: () => ({ x: "", y: "", wkid: 4326 }) },
   { id: "project", label: "座標系", group: "change", kind: "project", make: () => ({ wkid: 6668 }) },
   { id: "buffer", label: "バッファ", group: "change", kind: "buffer", make: () => ({ distance: 100, unit: "Meters", dissolve: false }) },
   { id: "centroid", label: "重心", group: "change", kind: "centroid", make: () => ({ inside: true }) },
   { id: "dissolve", label: "ディゾルブ", group: "change", kind: "dissolve", make: () => ({ fields: [], stats: [] }) },
   { id: "clip", label: "クリップ", group: "change", kind: "clip", make: () => ({}) },
-  { id: "dedupe", label: "重複を除く", group: "change", kind: "dedupe", make: () => ({ fields: [] }) },
+  { id: "dedupe", label: "重複を除外", group: "change", kind: "dedupe", make: () => ({ fields: [] }) },
   { id: "stats", label: "集計", group: "change", kind: "stats", make: () => ({ groupBy: [], stats: [{ field: "OBJECTID", stat: "COUNT" }] }) },
-  { id: "merge", label: "縦につなぐ（列の対応）", group: "unite", kind: "merge", make: () => ({}) },
-  { id: "join", label: "属性で結ぶ（キー）", group: "unite", kind: "join", make: () => ({ targetKey: "", joinKey: "", fields: [], mode: "one", keepAll: true }) },
+  { id: "merge", label: "縦に結合（列の対応）", group: "unite", kind: "merge", make: () => ({}) },
+  { id: "join", label: "属性で結合（キー）", group: "unite", kind: "join", make: () => ({ targetKey: "", joinKey: "", fields: [], mode: "one", keepAll: true }) },
   { id: "spatialjoin", label: "空間結合（交差・内側・距離内）", group: "spatial", kind: "spatialjoin",
     make: () => ({ relation: "intersects", mode: "one", keepAll: true, fields: [], count: true }) },
   { id: "closest", label: "最寄り", group: "spatial", kind: "spatialjoin",
     make: () => ({ label: "最寄り", relation: "closest", distance: 50, unit: "Kilometers", mode: "one", keepAll: true, fields: [], count: false, distanceField: "NEAR_DIST" }) },
-  { id: "write-sde", label: "SDE に書く", group: "write", kind: "write", make: ({ sde }) => ({ target: { type: "sde", connection: sde, name: "" }, mode: "replace" }) },
-  { id: "write-file", label: "ファイルに書く", group: "write", kind: "write", make: ({ folder }) => ({ target: { type: "file", folder, format: "csv", name: "" }, mode: "replace" }) },
-  { id: "write-result", label: "結果として返す", group: "write", kind: "write", title: "Web ツールの出力ファイル（呼んだ側が受け取る）", make: () => ({ target: { type: "result", format: "csv" } }) },
+  { id: "write-sde", label: "SDE に書き出し", group: "write", kind: "write", make: ({ sde }) => ({ target: { type: "sde", connection: sde, name: "" }, mode: "replace" }) },
+  { id: "write-file", label: "ファイルに書き出し", group: "write", kind: "write", make: ({ folder }) => ({ target: { type: "file", folder, format: "csv", name: "" }, mode: "replace" }) },
+  { id: "write-result", label: "結果として出力", group: "write", kind: "write", title: "Web ツールの出力ファイル（呼び出し元が受け取り）", make: () => ({ target: { type: "result", format: "csv" } }) },
 ];
 
 // ---- 組み立ての基本 ---------------------------------------------------------------------------------------
@@ -205,12 +205,12 @@ export function patchNode(p: Pipeline, id: string, patch: Partial<EtlNode>): Pip
 
 /** source から target の口 port へ線を引けるか（理由。引けるなら ""）。 */
 export function connectProblem(p: Pipeline, source: string, target: string, port: string): string {
-  if (source === target) return "同じ部品にはつなげない";
+  if (source === target) return "同じ部品への接続は不可";
   const s = p.nodes.find((n) => n.id === source);
   const t = p.nodes.find((n) => n.id === target);
-  if (!s || !t) return "部品がない";
-  if (s.kind === "write") return "書く部品の先にはつなげない";
-  if (!(port in (KINDS[t.kind]?.ports ?? {}))) return "その口はない";
+  if (!s || !t) return "部品なし";
+  if (s.kind === "write") return "書き出しの部品の先への接続は不可";
+  if (!(port in (KINDS[t.kind]?.ports ?? {}))) return "該当する入力なし";
   // 輪にならないか: target から下流をたどって source に着くなら輪
   const down = new Map<string, string[]>();
   for (const n of p.nodes) for (const [, src] of inputsOf(n)) down.set(src, [...(down.get(src) ?? []), n.id]);
@@ -218,7 +218,7 @@ export function connectProblem(p: Pipeline, source: string, target: string, port
   const stack = [target];
   while (stack.length) {
     const i = stack.pop()!;
-    if (i === source) return "線が輪になる";
+    if (i === source) return "線が循環";
     if (seen.has(i)) continue;
     seen.add(i);
     stack.push(...(down.get(i) ?? []));
@@ -285,16 +285,16 @@ export function parsePipeline(textValue: string): Pipeline {
   try {
     v = JSON.parse(textValue.replace(/^\uFEFF/, ""));
   } catch (e) {
-    throw new Error(`JSON として読めない（${(e as Error).message}）`);
+    throw new Error(`JSON として読み込み不可（${(e as Error).message}）`);
   }
-  if (!isObj(v)) throw new Error("組み立ての JSON（オブジェクト）でない");
-  if (v.format !== undefined && v.format !== FORMAT) throw new Error(`空間 ETL の組み立てでない（format: ${String(v.format)}）`);
+  if (!isObj(v)) throw new Error("組み立ての JSON（オブジェクト）以外の形式");
+  if (v.format !== undefined && v.format !== FORMAT) throw new Error(`空間 ETL の組み立て以外のファイル（format: ${String(v.format)}）`);
   if (typeof v.version === "number" && v.version > VERSION) throw new Error(`組み立ての版 ${v.version} はこの画面（版 ${VERSION}）より新しい`);
-  if (!Array.isArray(v.nodes)) throw new Error("部品（nodes）がない");
+  if (!Array.isArray(v.nodes)) throw new Error("部品（nodes）なし");
   const nodes: EtlNode[] = [];
   for (const [i, n] of v.nodes.entries()) {
-    if (!isObj(n) || typeof n.id !== "string" || !n.id) throw new Error(`${i + 1} 番めの部品に id がない`);
-    if (!(String(n.kind) in KINDS)) throw new Error(`部品 ${n.id} の種類「${String(n.kind)}」を知らない`);
+    if (!isObj(n) || typeof n.id !== "string" || !n.id) throw new Error(`${i + 1} 番目の部品に id なし`);
+    if (!(String(n.kind) in KINDS)) throw new Error(`部品 ${n.id} の種類「${String(n.kind)}」は未対応`);
     nodes.push(n as unknown as EtlNode);
   }
   const p: Pipeline = {
@@ -389,9 +389,9 @@ const unitText = (s: Settings) => word(UNITS, s.unit ?? "Meters");
 const joinedText = (s: Settings) => `${s.mode === "many" ? "1 対多" : "1 対 1"}${names(s.fields).length ? ` + ${names(s.fields).join(", ")}` : ""}`;
 
 function sourceText(src: Settings): string {
-  if (src.type === "sde") return text(src.name) || "（表を選ぶ）";
-  if (src.type === "file") return [text(src.path), text(src.layer)].filter(Boolean).join(" ▸ ") || "（ファイルを選ぶ）";
-  if (src.type === "service") return text(src.url).replace(/^https?:\/\/[^/]+/, "") || "（URL を書く）";
+  if (src.type === "sde") return text(src.name) || "（表を選択）";
+  if (src.type === "file") return [text(src.path), text(src.layer)].filter(Boolean).join(" ▸ ") || "（ファイルを選択）";
+  if (src.type === "service") return text(src.url).replace(/^https?:\/\/[^/]+/, "") || "（URL を入力）";
   return "";
 }
 
@@ -404,7 +404,7 @@ function targetText(t: Settings, mode: unknown): string {
 
 function statsText(s: Settings): string {
   const list = (Array.isArray(s.stats) ? s.stats : []).map((x) => (isObj(x) ? `${word(STATS, x.stat)}(${text(x.field)})` : ""));
-  return [names(s.groupBy).join(", "), list.join(", ")].filter(Boolean).join(" ごと ") || "（集計を選ぶ）";
+  return [names(s.groupBy).join(", "), list.join(", ")].filter(Boolean).join(" ごと ") || "（集計を選択）";
 }
 
 function spatialText(s: Settings): string {
@@ -414,18 +414,18 @@ function spatialText(s: Settings): string {
 
 const SUMMARY: { [K in EtlNode["kind"]]: (s: Settings, n: EtlNode) => string } = {
   read: (s) => sourceText(isObj(s.source) ? s.source : {}),
-  filter: (s) => text(s.where) || "（条件を書く）",
-  fields: (s) => columnsText(s.fields, "（列を選ぶ）"),
+  filter: (s) => text(s.where) || "（条件を入力）",
+  fields: (s) => columnsText(s.fields, "（列を選択）"),
   calc: (s) => `${text(s.field) || "？"} = ${text(s.expression) || "…"}`,
   xy: (s) => `${text(s.x) || "X"} / ${text(s.y) || "Y"}（${s.wkid ?? 4326}）`,
   project: (s) => `WKID ${s.wkid ?? ""}`,
-  buffer: (s) => `${s.distance ?? ""} ${unitText(s)}${s.dissolve ? "・まとめる" : ""}`,
+  buffer: (s) => `${s.distance ?? ""} ${unitText(s)}${s.dissolve ? "・統合" : ""}`,
   centroid: (s) => (s.inside === false ? "形の重心" : "形の内側の点"),
-  dissolve: (s) => columnsText(s.fields, "すべてを 1 つに"),
-  clip: () => "切り抜く形で切る",
-  dedupe: (s) => columnsText(s.fields, "（列を選ぶ）"),
+  dissolve: (s) => columnsText(s.fields, "すべてを 1 つに統合"),
+  clip: () => "切り抜く形で切り抜き",
+  dedupe: (s) => columnsText(s.fields, "（列を選択）"),
   stats: statsText,
-  merge: (_s, n) => `${inputsOf(n).length} つを縦に`,
+  merge: (_s, n) => `${inputsOf(n).length} つを縦に結合`,
   join: (s) => `${text(s.targetKey) || "？"} = ${text(s.joinKey) || "？"}・${joinedText(s)}`,
   spatialjoin: spatialText,
   write: (s) => targetText(isObj(s.target) ? s.target : {}, s.mode),
@@ -439,11 +439,11 @@ export function nodeKindText(n: EtlNode): string {
   const s = n as Record<string, unknown>;
   if (n.kind === "read") {
     const t = isObj(s.source) ? s.source.type : "";
-    return t === "sde" ? "SDE" : t === "file" ? "ファイル" : t === "service" ? "フィーチャサービス" : "読む";
+    return t === "sde" ? "SDE" : t === "file" ? "ファイル" : t === "service" ? "フィーチャサービス" : "読み込み";
   }
   if (n.kind === "write") {
     const t = isObj(s.target) ? s.target.type : "";
-    return t === "sde" ? "SDE に書く" : t === "file" ? "ファイルに書く" : t === "result" ? "結果として返す" : "書く";
+    return t === "sde" ? "SDE に書き出し" : t === "file" ? "ファイルに書き出し" : t === "result" ? "結果として出力" : "書き出し";
   }
   if (n.kind === "spatialjoin" && s.relation === "closest") return "最寄り";
   return KINDS[n.kind].label;
@@ -463,19 +463,19 @@ export interface Problem {
 /** 線のつながりだけの目安（MIKAGE に聞けないとき）。 */
 export function checkLocal(p: Pipeline): Problem[] {
   const out: Problem[] = [];
-  if (!p.nodes.length) return [{ node: null, message: "部品がない", level: "error" }];
+  if (!p.nodes.length) return [{ node: null, message: "部品なし", level: "error" }];
   const used = new Set<string>();
   for (const n of p.nodes) {
     for (const [port, how] of Object.entries(KINDS[n.kind].ports)) {
       const v = n.inputs?.[port];
       const srcs = (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === "string" && Boolean(x));
-      if (!srcs.length) out.push({ node: n.id, message: `${nodeLabel(n)}: 入力（${PORT_WORD[port] ?? port}）がつながっていない`, level: "error" });
-      else if (how === "many" && srcs.length < 2) out.push({ node: n.id, message: `${nodeLabel(n)}: 縦につなぐのは 2 つ以上`, level: "error" });
+      if (!srcs.length) out.push({ node: n.id, message: `${nodeLabel(n)}: 入力（${PORT_WORD[port] ?? port}）が未接続`, level: "error" });
+      else if (how === "many" && srcs.length < 2) out.push({ node: n.id, message: `${nodeLabel(n)}: 縦に結合するには 2 つ以上の接続が必要`, level: "error" });
       for (const x of srcs) used.add(x);
     }
   }
-  for (const n of p.nodes) if (n.kind !== "write" && !used.has(n.id)) out.push({ node: n.id, message: `${nodeLabel(n)}: 先がどこにもつながっていない（書く部品まで線を引く）`, level: "warn" });
-  if (!p.nodes.some((n) => n.kind === "write")) out.push({ node: null, message: "書く部品がない", level: "warn" });
+  for (const n of p.nodes) if (n.kind !== "write" && !used.has(n.id)) out.push({ node: n.id, message: `${nodeLabel(n)}: 出力が未接続（書き出しの部品まで線を引く）`, level: "warn" });
+  if (!p.nodes.some((n) => n.kind === "write")) out.push({ node: null, message: "書き出しの部品なし", level: "warn" });
   return out;
 }
 

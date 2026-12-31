@@ -18,9 +18,9 @@ describe("稼働状況", () => {
     expect([when(NOW - 90 * MINUTE, NOW), when(NOW - 13 * HOUR, NOW)]).toEqual(["08:55", "12-29 21:25"]);
     expect(sinceWord(NOW - 90 * MINUTE, null, NOW)).toBe("08:55 から 1 時間 30 分");
     expect(sinceWord(NOW - 90 * MINUTE, NOW - 60 * MINUTE, NOW)).toBe("08:55 〜 09:25（30 分）");
-    expect(spanWord(incident(), NOW)).toBe("続いている（1 時間 30 分）");
+    expect(spanWord(incident(), NOW)).toBe("継続中（1 時間 30 分）");
     expect(spanWord(incident({ to: NOW - 75 * MINUTE }), NOW)).toBe("15 分で復旧");
-    expect(spanWord(incident({ to: NOW - 75 * MINUTE, gone: true }), NOW)).toBe("15 分（確認の対象から外れた）");
+    expect(spanWord(incident({ to: NOW - 75 * MINUTE, gone: true }), NOW)).toBe("15 分（確認の対象から除外）");
     expect(spanWord(incident({ level: "work", until: NOW + HOUR }), NOW)).toBe("11:25 まで");
     expect(spanWord(incident({ level: "work", to: NOW, until: NOW }), NOW)).toBe("1 時間 30 分");
   });
@@ -51,9 +51,9 @@ describe("稼働状況", () => {
     expect([toldLines(note, b), toldWord(note, b)]).toEqual([["平日 08:00 の朝のまとめに掲載"], "朝のまとめ"]);
     const none = incident({ mail: { stop: null, back: null } });
     expect(toldLines(none, b)).toEqual(["メールは未送信（次の確認で送信）"]);
-    expect(toldLines({ ...none, quiet: true }, b)).toEqual(["知らせを止めていたため、メールなし"]);
-    expect(toldLines(none, { ...b, mute: { id: "W", from: NOW, until: NOW + HOUR, by: "sato", title: "" } })).toEqual(["知らせを止めていたため、メールなし"]);
-    expect([toldLines(none, { ...b, mail: false }), toldWord(none, b), toldWord(note, { ...b, mail: false })]).toEqual([["メールの設定（notices.mail）がないため、記録だけ"], "なし", "なし"]);
+    expect(toldLines({ ...none, quiet: true }, b)).toEqual(["通知の停止中のため、メールなし"]);
+    expect(toldLines(none, { ...b, mute: { id: "W", from: NOW, until: NOW + HOUR, by: "sato", title: "" } })).toEqual(["通知の停止中のため、メールなし"]);
+    expect([toldLines(none, { ...b, mail: false }), toldWord(none, b), toldWord(note, { ...b, mail: false })]).toEqual([["メールの設定（notices.mail）がないため、記録のみ"], "なし", "なし"]);
     expect(toldWord(incident({ level: "work" }), b)).toBe("なし");
   });
 

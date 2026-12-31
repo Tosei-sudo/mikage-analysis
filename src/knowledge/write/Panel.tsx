@@ -43,11 +43,11 @@ export function Panel() {
       </Part>
       {leveled.value ? (
         <Part title="機密区分">
-          <LevelPick table={TABLE} className="w-full" value={f.level} floor={floor} floorWord={floor ? "表と載せた写真" : "表"} onChange={(level) => wr.set({ level })} />
+          <LevelPick table={TABLE} className="w-full" value={f.level} floor={floor} floorWord={floor ? "表と掲載した写真" : "表"} onChange={(level) => wr.set({ level })} />
         </Part>
       ) : null}
       <Part title="変更のひとこと">
-        <Input aria-label="変更のひとこと" placeholder="例: コンテナ船の実例を追加" title="版の一覧に出る" maxLength={400} value={f.note} onChange={(e) => wr.set({ note: e.target.value })} />
+        <Input aria-label="変更のひとこと" placeholder="例: コンテナ船の実例を追加" title="版の一覧に表示" maxLength={400} value={f.note} onChange={(e) => wr.set({ note: e.target.value })} />
       </Part>
       <Close />
     </aside>
@@ -71,7 +71,7 @@ function Targets() {
           <button type="button" className="inline-flex items-center gap-1 rounded-full border border-dashed border-input px-2.5 py-0.5 text-xs text-muted-foreground hover:bg-accent"><PlusIcon className="size-3" />分類・個体</button>
         </Picker>
       </div>
-      {links.length ? null : <Note>付けた分類の記録フォームに、この記事を表示</Note>}
+      {links.length ? null : <Note>設定した分類の記録フォームに、この記事を表示</Note>}
     </Part>
   );
 }

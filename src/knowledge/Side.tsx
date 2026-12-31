@@ -47,18 +47,18 @@ export function Side() {
   const flip = (key: string, on = !shown.has(key)) => { const next = new Set(shown); if (on) next.add(key); else next.delete(key); setOpen(next); };
   const care = (which: m.Care, label: string, count: number | undefined, title: string, hot = false) => <Pick on={w.care === which} label={label} count={count} title={title} hot={hot} onClick={() => st.choose({ care: w.care === which ? "" : which })} />;
   return (
-    <nav aria-label="記事を絞り込む" className="w-[clamp(12rem,16vw,16rem)] shrink-0 overflow-y-auto border-r bg-page px-2 py-3">
+    <nav aria-label="記事の絞り込み" className="w-[clamp(12rem,16vw,16rem)] shrink-0 overflow-y-auto border-r bg-page px-2 py-3">
       <h2 className={HEAD}>種類</h2>
       <Pick on={!w.care && !w.kind && !w.at} label="すべて" count={n.all} onClick={() => st.choose({ kind: "", at: "" })} />
       {(st.home.value?.kinds ?? []).map((k) => <Pick key={k.id} on={w.kind === k.id} label={k.name} title={k.about} count={n.kinds[k.id] ?? 0} onClick={() => st.choose({ kind: w.kind === k.id ? "" : k.id })} />)}
       <h2 className={HEAD}>分類</h2>
       {tree.roots.length ? <ul aria-label="分類">{tree.roots.map((r) => <Branch key={r.key} node={r} depth={0} open={shown} flip={flip} />)}</ul> : <p className="px-2 text-xs text-muted-foreground">分類なし</p>}
       <h2 className={HEAD}>手入れ</h2>
-      {care("mine", "自分の下書き", mine.length, "書きかけ・承認待ち・差し戻しの、自分の版", mine.some((r) => r.state === "RETURNED"))}
+      {care("mine", "自分の下書き", mine.length, "入力途中・承認待ち・差し戻しの、自分の版", mine.some((r) => r.state === "RETURNED"))}
       {st.home.value?.manager || waiting.length ? care("waiting", "承認待ち", waiting.length, "自分が承認する版", true) : null}
-      {care("review", "見直しの時期", all.review, "決めた見直しの時期を過ぎた記事")}
+      {care("review", "見直しの時期", all.review, "設定した見直しの時期を過ぎた記事")}
       {care("uncovered", "記事のない分類", st.uncovered.value?.classes.length, "直近 1 年の観測記録が多く、見分け方の記事がない分類")}
-      {all.archived || w.care === "archived" ? care("archived", "しまった記事", all.archived, "一覧と記録フォームに出さない記事") : null}
+      {all.archived || w.care === "archived" ? care("archived", "保管した記事", all.archived, "一覧と記録フォームで非表示の記事") : null}
     </nav>
   );
 }

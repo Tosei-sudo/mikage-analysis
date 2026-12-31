@@ -138,7 +138,7 @@ export async function runTry(): Promise<TryRun> {
     const answer = await api.follow<TryAnswer>(id, (j) => {
       running.value = { id, what: "try", progress: j.progress ?? [], seconds: j.seconds ?? 0 };
     }, () => stopWanted);
-    const run = { key, at: new Date(), answer: answer ?? { ok: false, messages: ["MIKAGE の答えが空"] } };
+    const run = { key, at: new Date(), answer: answer ?? { ok: false, messages: ["MIKAGE の応答が空"] } };
     lastTry.value = run;
     // 失敗した部品があれば選ぶ（下の表に理由）
     if (run.answer.failed) selected.value = run.answer.failed;
