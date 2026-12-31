@@ -19,17 +19,17 @@ export function FlowTab({ project }: { project: Project }) {
   /** 並びの順に、前後 1 つずつだけ（よくある決め方の下書き）。 */
   const inLine = () => draft.set({ moves: Object.fromEntries(ids.map((id, i) => [id, [ids[i - 1], ids[i + 1]].filter(Boolean)])) });
   return (
-    <SettingForm project={project} draft={draft} about="左の状態から進める状態に印を付ける。印のない所へは、かんばんでも詳細でも進めない">
+    <SettingForm project={project} draft={draft} about="左の状態から進める状態にチェックを入れる。チェックのない状態へは、かんばんでも詳細でも変更不可">
       <div className="flex items-center gap-2">
-        <Button type="button" size="sm" variant="outline" disabled={free} onClick={() => draft.set({ moves: {} })}>制限なしにする</Button>
-        <Button type="button" size="sm" variant="outline" onClick={inLine}>並びの前後だけにする</Button>
-        <span className="text-xs text-muted-foreground">{free ? "今は制限なし（どの状態からどの状態へも進める）" : ""}</span>
+        <Button type="button" size="sm" variant="outline" disabled={free} onClick={() => draft.set({ moves: {} })}>制限を解除</Button>
+        <Button type="button" size="sm" variant="outline" onClick={inLine}>前後の状態のみに制限</Button>
+        <span className="text-xs text-muted-foreground">{free ? "現在は制限なし（すべての状態の間で変更可能）" : ""}</span>
       </div>
       <div className="overflow-x-auto">
         <table className="border-collapse text-sm">
           <thead>
             <tr className="bg-muted">
-              <th className="border px-3 py-2 text-left text-xs font-semibold text-muted-foreground">今の状態 ＼ 進める状態</th>
+              <th className="border px-3 py-2 text-left text-xs font-semibold text-muted-foreground">現在の状態 ＼ 進める状態</th>
               {states.map((s) => <th key={s.id} className="border px-2 py-2 text-center"><StateBadge id={s.id} /></th>)}
               <th className="border px-2 py-2" />
             </tr>
@@ -51,7 +51,7 @@ export function FlowTab({ project }: { project: Project }) {
           </tbody>
         </table>
       </div>
-      {stuck.length ? <Notice tone="warn">どこへも進めない未完了の状態: {stuck.map((id) => states.find((s) => s.id === id)?.name).join("・")}</Notice> : null}
+      {stuck.length ? <Notice tone="warn">進める状態のない未完了の状態: {stuck.map((id) => states.find((s) => s.id === id)?.name).join("・")}</Notice> : null}
     </SettingForm>
   );
 }

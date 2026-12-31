@@ -28,9 +28,9 @@ export function TemplatesTab({ project }: { project: Project }) {
   const close = () => setAsked(null);
   return (
     <>
-      <ListTab project={project} type="TEMPLATE" add="テンプレート" empty="テンプレートなし。よく作るチケットの題名・内容・担当・サブチケットを入れておける" ask={setAsked} withSwitch={false}
-        about="「新規チケット」の窓で選ぶと、入れておいた値とサブチケットが付く" words={(s) => setWords(readTemplate(s.body))} />
-      {asked?.kind === "delete" ? <DeleteDialog row={asked.row} about="作ったチケットは残る" onClose={close} act={() => deleteSetting(asked.row)} />
+      <ListTab project={project} type="TEMPLATE" add="テンプレート" empty="テンプレートなし。頻繁に作成するチケットの題名・内容・担当・サブチケットを登録可能" ask={setAsked} withSwitch={false}
+        about="「新規チケット」の画面で選択すると、登録済みの値とサブチケットを設定" words={(s) => setWords(readTemplate(s.body))} />
+      {asked?.kind === "delete" ? <DeleteDialog row={asked.row} about="作成済みのチケットは残る" onClose={close} act={() => deleteSetting(asked.row)} />
         : asked ? <TemplateDialog project={project} row={asked.kind === "edit" ? asked.row : undefined} from={asked.kind === "new" ? asked.from : undefined} onClose={close} /> : null}
     </>
   );
@@ -44,8 +44,8 @@ function TemplateDialog({ project, row, from, onClose }: { project: Project; row
     <ActDialog wide title={row ? "テンプレートの編集" : "新しいテンプレート"} action={row ? "保存" : "作成"} ready={Boolean(name.trim())} onClose={onClose}
       act={() => saveSetting(project.id, "TEMPLATE", row, { name: name.trim(), body: { set: t.set, children: keptChildren(t.children) } }, { id })}>
       <div className="flex flex-col gap-1">
-        <FieldRow as="label" label="名前" className="mb-1 border-b pb-3"><Input autoFocus value={name} maxLength={100} placeholder="衛星のモードを足す" onChange={(e) => setName(e.target.value)} /></FieldRow>
-        <SetEditor project={project.id} value={t.set} titleHint="空なら、作るときに入力" onChange={(set) => setT({ ...t, set })} />
+        <FieldRow as="label" label="名前" className="mb-1 border-b pb-3"><Input autoFocus value={name} maxLength={100} placeholder="衛星のモードを追加" onChange={(e) => setName(e.target.value)} /></FieldRow>
+        <SetEditor project={project.id} value={t.set} titleHint="空の場合は、作成時に入力" onChange={(set) => setT({ ...t, set })} />
         <Children project={project.id} value={t.children} onChange={(children) => setT({ ...t, children })} />
       </div>
     </ActDialog>
@@ -60,15 +60,15 @@ export function RepeatsTab({ project }: { project: Project }) {
   const now = st.now.value;
   const detail = (s: Setting) => {
     const next = s.active ? nextRuns(readRepeat(s.body, now), now, 1)[0] : undefined;
-    return [s.active ? (next === undefined ? "次の予定なし（終わりの日を過ぎた）" : `次: ${when(next, now)}`) : "停止中", s.ranAt ? `最後の確認: ${when(s.ranAt, now)}` : ""].filter(Boolean).join("・");
+    return [s.active ? (next === undefined ? "次の予定なし（終了日を経過）" : `次: ${when(next, now)}`) : "停止中", s.ranAt ? `最後の確認: ${when(s.ranAt, now)}` : ""].filter(Boolean).join("・");
   };
   return (
     <>
       <ClockNotice project={project.id} type="REPEAT" />
-      <ListTab project={project} type="REPEAT" add="繰り返し" empty="繰り返しなし。週次の点検・月末の報告など、決まった日に作るチケットを登録できる" ask={setAsked}
-        about="決まった日時に、定期処理がチケットを作る。定期処理が止まっていた分は、次に動いたときに作る"
+      <ListTab project={project} type="REPEAT" add="繰り返し" empty="繰り返しなし。週次の点検・月末の報告など、決まった日に作成するチケットを登録可能" ask={setAsked}
+        about="決まった日時に、定期処理がチケットを作成。定期処理の停止中の分は、再開時に作成"
         words={(s) => `${repeatWords(readRepeat(s.body, now))}　${setWords(readTemplate(s.body))}`} detail={detail} />
-      {asked?.kind === "delete" ? <DeleteDialog row={asked.row} about="作ったチケットは残る" onClose={close} act={() => deleteSetting(asked.row)} />
+      {asked?.kind === "delete" ? <DeleteDialog row={asked.row} about="作成済みのチケットは残る" onClose={close} act={() => deleteSetting(asked.row)} />
         : asked ? <RepeatDialog project={project} row={asked.kind === "edit" ? asked.row : undefined} from={asked.kind === "new" ? asked.from : undefined} onClose={close} /> : null}
     </>
   );
@@ -87,8 +87,8 @@ function RepeatDialog({ project, row, from, onClose }: { project: Project; row?:
     <ActDialog wide title={row ? "繰り返しの編集" : "新しい繰り返し"} action={row ? "保存" : "作成"} ready={!problem} onClose={onClose}
       act={() => saveSetting(project.id, "REPEAT", row, { name: name.trim() || String(r.set.title), body: { ...r, children: keptChildren(r.children) } }, { id })}>
       <div className="flex flex-col gap-1">
-        <FieldRow as="label" label="名前"><Input autoFocus value={name} maxLength={100} placeholder="空なら題名と同じ" onChange={(e) => setName(e.target.value)} /></FieldRow>
-        <FieldRow label="いつ">
+        <FieldRow as="label" label="名前"><Input autoFocus value={name} maxLength={100} placeholder="空の場合は題名と同じ" onChange={(e) => setName(e.target.value)} /></FieldRow>
+        <FieldRow label="頻度">
           <Input type="number" min={1} max={52} className="h-8 w-16 text-right" aria-label="間隔" value={r.n} onChange={(e) => { const n = Math.round(Number(e.target.value)); if (n >= 1) put({ n: Math.min(52, n) }); }} />
           <NativeSelect size="sm" aria-label="間隔の単位" value={r.every} onChange={(e) => every(e.target.value as Every)}>
             <NativeSelectOption value="DAY">日ごと</NativeSelectOption><NativeSelectOption value="WEEK">週ごと</NativeSelectOption><NativeSelectOption value="MONTH">か月ごと</NativeSelectOption>
@@ -106,15 +106,15 @@ function RepeatDialog({ project, row, from, onClose }: { project: Project; row?:
           <Input type="time" className="h-8 w-28" aria-label="時刻" value={r.at} onChange={(e) => { if (e.target.value) put({ at: e.target.value }); }} />
         </FieldRow>
         <FieldRow label="期間">
-          <DayInput label="始まりの日" value={r.from} onChange={(v) => { if (v !== null) put({ from: v }); }} /><span className="text-xs text-muted-foreground">〜</span>
-          <DayInput label="終わりの日" value={r.until ?? null} end onChange={(v) => { const { until: _u, ...rest } = r; setR(v === null ? rest : { ...rest, until: v }); }} />
-          {r.until === undefined ? <Note>終わりなし</Note> : null}
+          <DayInput label="開始日" value={r.from} onChange={(v) => { if (v !== null) put({ from: v }); }} /><span className="text-xs text-muted-foreground">〜</span>
+          <DayInput label="終了日" value={r.until ?? null} end onChange={(v) => { const { until: _u, ...rest } = r; setR(v === null ? rest : { ...rest, until: v }); }} />
+          {r.until === undefined ? <Note>終了日なし</Note> : null}
         </FieldRow>
         <FieldRow label="期限">
-          <Check checked={r.dueDays !== undefined} onChange={(on) => { const { dueDays: _d, ...rest } = r; setR(on ? { ...rest, dueDays: 3 } : rest); }}>期限を付ける</Check>
+          <Check checked={r.dueDays !== undefined} onChange={(on) => { const { dueDays: _d, ...rest } = r; setR(on ? { ...rest, dueDays: 3 } : rest); }}>期限を設定</Check>
           {r.dueDays !== undefined ? <><Input type="number" min={0} max={365} className="h-8 w-16 text-right" aria-label="期限までの日数" value={r.dueDays} onChange={(e) => { const n = Math.round(Number(e.target.value)); if (n >= 0) put({ dueDays: n }); }} /><span className="text-xs text-muted-foreground">日後</span></> : null}
         </FieldRow>
-        <Note className="border-b pb-3 pl-24">{problem ? <span className="text-destructive">{problem}</span> : next.length ? `次: ${next.map((ms) => when(ms, now)).join("、")}` : "この期間に作る日なし"}</Note>
+        <Note className="border-b pb-3 pl-24">{problem ? <span className="text-destructive">{problem}</span> : next.length ? `次: ${next.map((ms) => when(ms, now)).join("、")}` : "この期間に作成する日なし"}</Note>
         <SetEditor project={project.id} value={r.set} onChange={(set) => put({ set })} />
         <Children project={project.id} value={r.children} onChange={(children) => put({ children })} />
       </div>

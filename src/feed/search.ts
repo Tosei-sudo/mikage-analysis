@@ -355,7 +355,7 @@ export async function readCatalog(c: CatalogPlan, max: number, ask: Ask = askCat
       const n = (await ask(url, { ...c.params, returnCountOnly: "true", returnGeometry: "false" })).count;
       total = typeof n === "number" ? n : null;
     } catch { /* 数えられない */ }
-    note = `${c.label}: ${total !== null ? `${total} 件中 ` : ""}${records.length} 件だけ（サービスが続きを返さない）`;
+    note = `${c.label}: ${total !== null ? `${total} 件中 ` : ""}${records.length} 件のみ（サービスから続きの応答なし）`;
   }
   return { records, note };
 }
@@ -412,7 +412,7 @@ export async function searchFeed(conditions: Conditions, mk: Mikage, ask: Ask = 
   });
   records = newestFirst(mergeRecords(records, plan.catalogs));
   if (records.length > plan.max) {
-    notes.push(`新しい ${plan.max} 件だけ（条件で絞ると古い画像も）`);
+    notes.push(`新しい ${plan.max} 件のみ（条件で絞り込むと古い画像も表示可能）`);
     records = records.slice(0, plan.max);
   }
   const keys = records.map(imageKey);

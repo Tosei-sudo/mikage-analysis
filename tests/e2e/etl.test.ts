@@ -130,8 +130,8 @@ describe("空間 ETL", () => {
   });
 
   it("棚から部品を置き、口から口へ線を引く", async () => {
-    await page.getByRole("navigation", { name: "部品の棚" }).locator('[data-shelf="read-mikage"]').dragTo(page.getByLabel("組み立て図"), { targetPosition: { x: 200, y: 160 } });
-    await page.getByRole("navigation", { name: "部品の棚" }).locator('[data-shelf="filter"]').click();
+    await page.getByRole("navigation", { name: "部品の一覧" }).locator('[data-shelf="read-mikage"]').dragTo(page.getByLabel("組み立て図"), { targetPosition: { x: 200, y: 160 } });
+    await page.getByRole("navigation", { name: "部品の一覧" }).locator('[data-shelf="filter"]').click();
     const nodes = await etl((e) => e.pipeline.value.nodes.map((n) => ({ id: n.id, kind: n.kind })));
     expect(nodes.map((n) => n.kind)).toEqual(["read", "filter"]);
     // 読むの右の口 → 絞り込みの左の口
@@ -151,7 +151,7 @@ describe("空間 ETL", () => {
 
   it("試し実行: 部品ごとの件数・表・地図・書く見込み（書き込みなし）", async () => {
     await openSample();
-    expect(asked).toEqual(["保存していない変更がある。捨てて開く？"]);
+    expect(asked).toEqual(["未保存の変更あり。破棄して開く？"]);
     await tryRun();
     expect(await etl((e) => e.lastTry.value!.answer.ok)).toBe(true);
     const counts = await etl((e) => Object.fromEntries(Object.entries(e.lastTry.value!.answer.nodes).map(([k, v]) => [k, v.count])));
@@ -159,7 +159,7 @@ describe("空間 ETL", () => {
     await expect.poll(() => page.locator('[data-node="uniq"]').getByLabel("件数").innerText()).toBe("4");
     // 空間結合の結果: 地域の名前が付いた 4 行
     await page.locator('[data-node="sj"]').click();
-    const results = page.getByRole("tablist", { name: "結果の見せ方" });
+    const results = page.getByRole("tablist", { name: "結果の表示方法" });
     await expect.poll(() => results.getByRole("tab", { name: /表/ }).innerText()).toBe("表（地域を付ける）");
     await expect.poll(() => page.getByRole("table").last().locator("tbody tr").count()).toBe(4);
     await expect.poll(() => page.getByRole("table").last().innerText()).toContain("AREA_NAME");
@@ -168,7 +168,7 @@ describe("空間 ETL", () => {
     // 書く部品: 書く見込みだけ
     await page.locator('[data-node="out"]').click();
     await results.getByRole("tab", { name: /表/ }).click();
-    await page.getByText("書く見込み: 4 行・中身を入れ替える（試し実行なので書いていない）").waitFor();
+    await page.getByText("書き出しの見込み: 4 行・中身を入れ替える（試し実行のため、書き出しなし）").waitFor();
     // ここまで ArcGIS へは何も書いていない
     expect(portal.writes).toEqual([]);
     await expect.poll(() => bar().getByRole("button", { name: /Web ツールとして公開/ }).isEnabled()).toBe(true);
@@ -197,8 +197,8 @@ describe("空間 ETL", () => {
     // 開いただけでは書かない
     expect(portal.writes).toEqual([]);
     await dialog().getByText("ETL 実行").click();
-    await dialog().getByRole("button", { name: "公開する" }).click();
-    await dialog().getByRole("button", { name: "公開した" }).waitFor({ timeout: 60_000 });
+    await dialog().getByRole("button", { name: "公開", exact: true }).click();
+    await dialog().getByRole("button", { name: "公開済み" }).waitFor({ timeout: 60_000 });
     const url = `http://127.0.0.1:${PORTAL_PORT}/server/rest/services/MIKAGE_ETL/Weekly_obs_areas/GPServer/Run`;
     await expect.poll(() => dialog().innerText()).toContain(url);
     expect(portal.writes.map((w) => w.what)).toEqual(["upload", "publish", "share"]);
@@ -226,10 +226,10 @@ describe("空間 ETL", () => {
   it("同じ名前で公開し直すと上書き（11.3 は .sd の種類 Replacement）。グループは前の選びを使う", async () => {
     portal.writes.length = 0;
     await bar().getByRole("button", { name: /Web ツールとして公開/ }).click();
-    await expect.poll(() => dialog().innerText()).toContain("同じ名前の Web ツールがある: 上書きする");
+    await expect.poll(() => dialog().innerText()).toContain("同じ名前の Web ツールあり: 上書き");
     await expect.poll(() => dialog().getByRole("checkbox", { name: "ETL 実行" }).isChecked()).toBe(true);
-    await dialog().getByRole("button", { name: /上書きして公開|公開する/ }).click();
-    await dialog().getByRole("button", { name: "公開した" }).waitFor({ timeout: 60_000 });
+    await dialog().getByRole("button", { name: /^(上書きで公開|公開)$/ }).click();
+    await dialog().getByRole("button", { name: "公開済み" }).waitFor({ timeout: 60_000 });
     expect(portal.writes.map((w) => w.what)).toEqual(["upload", "publish", "share"]);
     expect(portal.writes[1].detail).toMatchObject({ name: "Weekly_obs_areas", type: "Replacement" });
     expect(portal.services.get("MIKAGE_ETL/Weekly_obs_areas")).toBe("Replacement");

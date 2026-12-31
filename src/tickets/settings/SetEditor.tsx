@@ -36,14 +36,14 @@ export function valueChoices(project: string, pick: Pick): Choice[] {
 /** 値の言葉（決まりの文に出す）。 */
 export function valueWords(field: string, value: unknown): string {
   const v = text(value) || (value === null || value === undefined ? "" : String(value));
-  if (field === "team") return st.home.value?.teams.find((t) => t.id === v)?.name ?? "（なくなったチーム）";
+  if (field === "team") return st.home.value?.teams.find((t) => t.id === v)?.name ?? "（削除済みのチーム）";
   const pick = RULE_FIELDS.find((f) => f.field === field)?.pick;
-  if (pick === "kind" || pick === "state" || pick === "part") return st.optionOf(v)?.name ?? "（なくなった選択肢）";
+  if (pick === "kind" || pick === "state" || pick === "part") return st.optionOf(v)?.name ?? "（削除済みの選択肢）";
   if (pick === "priority") return PRIORITY_WORD[v as Priority] ?? v;
   if (pick === "impact") return IMPACT_WORD[v as keyof typeof IMPACT_WORD] ?? v;
   if (pick === "class") return CLASS_WORD[v as keyof typeof CLASS_WORD] ?? v;
   if (pick === "person") return st.nameOf(v);
-  if (pick === "sprint" || pick === "release") return st.planOf(v)?.name ?? "（なくなった計画）";
+  if (pick === "sprint" || pick === "release") return st.planOf(v)?.name ?? "（削除済みの計画）";
   return v;
 }
 
@@ -123,7 +123,7 @@ export function Children({ project, value, onChange }: { project: string; value:
             <Input autoFocus={!c.title && i === value.length - 1} className="h-8 min-w-0 flex-1" maxLength={255} placeholder="題名" aria-label={`サブチケット ${i + 1} の題名`} value={c.title} onChange={(e) => put(i, { title: e.target.value })}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (c.title.trim()) onChange([...value, { title: "" }]); } }} />
             <PersonPick size="sm" className="w-36" label={`サブチケット ${i + 1} の担当`} none="担当なし" project={project} value={text(c.assignee)} onChange={(v) => { const { assignee: _old, ...rest } = c; onChange(value.map((x, j) => (j === i ? { ...rest, ...(v ? { assignee: v } : {}) } : x))); }} />
-            <Button type="button" variant="ghost" size="icon-sm" aria-label={`サブチケット ${i + 1} を外す`} title="外す" onClick={() => onChange(value.filter((_, j) => j !== i))}><XIcon /></Button>
+            <Button type="button" variant="ghost" size="icon-sm" aria-label={`サブチケット ${i + 1} を削除`} title="削除" onClick={() => onChange(value.filter((_, j) => j !== i))}><XIcon /></Button>
           </div>
         ))}
         <Button type="button" variant="outline" size="xs" className="self-start" onClick={() => onChange([...value, { title: "" }])}><PlusIcon />サブチケット</Button>

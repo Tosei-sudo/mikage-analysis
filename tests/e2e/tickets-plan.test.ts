@@ -72,7 +72,7 @@ describe("スプリントとリリース", () => {
 
   it("選んだいくつかを、まとめて移す", async () => {
     for (const no of [112, 116]) await page.getByRole("checkbox", { name: `TKT-000${no}を選択` }).click();
-    await page.getByRole("button", { name: "移す先" }).click();
+    await page.getByRole("button", { name: "移動先" }).click();
     await page.getByRole("menuitem", { name: "1 月後半" }).click();
     await expect.poll(() => nos(lane("1 月後半"))).toEqual([109, 112, 116]);
     expect(last("bulk")).toEqual({ ids: [id(112), id(116)], set: { sprint: "TN-00000003" } });
@@ -101,7 +101,7 @@ describe("スプリントとリリース", () => {
   it("終了: 終わらなかったチケットは次のスプリントへ", async () => {
     await lane("1 月前半").getByRole("button", { name: "終了…" }).click();
     const box = page.getByRole("dialog");
-    expect(await box.innerText()).toContain("完了 1 件・終わらなかったチケット 4 件");
+    expect(await box.innerText()).toContain("完了 1 件・未完了のチケット 4 件");
     await box.getByRole("button", { name: "終了", exact: true }).click();
     await expect.poll(() => nos(lane("1 月後半"))).toEqual(expect.arrayContaining([109, 112, 116, 119, 127, 128, 131]));
     expect(last("plan_finish")).toEqual({ id: "TN-00000001", to: "TN-00000003" });
@@ -150,7 +150,7 @@ describe("ロードマップ", () => {
 
   it("先に終わらせるチケットが間に合わないと、線が赤", async () => {
     expect(await page.locator("[data-arrow=late]").count()).toBe(1);
-    expect(await page.getByRole("toolbar", { name: "ロードマップ" }).innerText()).toContain("前後関係に間に合わない所 1 か所");
+    expect(await page.getByRole("toolbar", { name: "ロードマップ" }).innerText()).toContain("前後関係に間に合わない箇所 1 件");
   });
 
   it("日付のないチケットは、行の上をドラッグして日付を付ける", async () => {

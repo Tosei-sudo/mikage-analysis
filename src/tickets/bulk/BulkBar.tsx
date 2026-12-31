@@ -24,7 +24,7 @@ async function sureDone(ids: string[], set: TicketSet): Promise<boolean> {
   const left = st.openChildren(ids).filter((r) => st.rowOf(r.parent)?.stateClass !== "DONE");
   if (!left.length) return true;
   const of = new Set(left.map((r) => r.parent)).size;
-  return st.sure("未完了のサブチケットあり", `選んだチケットのうち ${of} 件に、未完了のサブチケットが合わせて ${left.length} 件残っている。このまま完了にする`, "完了にする");
+  return st.sure("未完了のサブチケットあり", `選択したチケットのうち ${of} 件に、未完了のサブチケットが合計 ${left.length} 件あり。このまま完了に変更`, "完了に変更");
 }
 
 /** onDone: 終わったら印を外す。 */
@@ -77,10 +77,10 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
       setMinus([]);
       if (refused.length) {
         st.picked.value = new Set(refused.map((x) => x.id));
-        setWhy(`${refused.length} 件は変更不可（印を残す）: ${refusedWords(refused)}`);
+        setWhy(`${refused.length} 件は変更不可（選択を維持）: ${refusedWords(refused)}`);
       } else onDone();
     } catch (e) {
-      setWhy(`${done ? `${done} 件を変更したあと、` : ""}まとめて編集に失敗: ${messageOf(e)}`);
+      setWhy(`${done ? `${done} 件の変更後、` : ""}一括編集に失敗: ${messageOf(e)}`);
     } finally {
       setBusy("");
     }
@@ -89,7 +89,7 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
   const field = (label: string) => <Button type="button" variant="outline" size="sm" className="font-normal" disabled={Boolean(busy)}>{label}<ChevronDownIcon className="size-3.5 opacity-50" /></Button>;
   const hidden = (k: string) => projects.every((p) => isHidden(p, k));
   return (
-    <div role="toolbar" aria-label="まとめて編集" className="flex flex-col gap-1.5 border-b bg-accent/50 px-3 py-2">
+    <div role="toolbar" aria-label="一括編集" className="flex flex-col gap-1.5 border-b bg-accent/50 px-3 py-2">
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="text-sm font-semibold tabular-nums">{ids.length} 件を選択中</span>
         <Button type="button" variant="ghost" size="icon-xs" className="mr-1" aria-label="選択を解除" title="選択を解除" disabled={Boolean(busy)} onClick={onDone}><XIcon /></Button>
@@ -105,7 +105,7 @@ export function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) 
             {hidden("sprint") ? null : <PlanPick project={one} type="SPRINT" label="スプリント" value={set.sprint ?? "\u0000"} onChange={(sprint) => put({ sprint })}>{field("スプリント")}</PlanPick>}
             {hidden("release") ? null : <PlanPick project={one} type="RELEASE" label="リリース" value={set.release ?? "\u0000"} onChange={(release) => put({ release })}>{field("リリース")}</PlanPick>}
           </>
-        ) : <span className="text-xs text-muted-foreground" title="状態・種類・部品・スプリント・リリースは、プロジェクトごと">状態などは、同じプロジェクトだけを選ぶと変更可能</span>}
+        ) : <span className="text-xs text-muted-foreground" title="状態・種類・部品・スプリント・リリースは、プロジェクトごと">状態などは、同じプロジェクトのみを選択すると変更可能</span>}
         {hidden("labels") ? null : (
           <Labels have={[...new Set(rows.flatMap((r) => r.labels))]} known={[...new Set(st.rows.value.filter((r) => projects.includes(r.project)).flatMap((r) => r.labels))]}
             onAdd={(x) => { setWhy(""); setMinus(minus.filter((v) => v !== x)); if (!plus.includes(x)) setPlus([...plus, x]); }} onRemove={(x) => { setWhy(""); setPlus(plus.filter((v) => v !== x)); if (!minus.includes(x)) setMinus([...minus, x]); }}>{field("ラベル")}</Labels>
@@ -152,14 +152,14 @@ function Labels({ have, known, onAdd, onRemove, children }: { have: string[]; kn
       <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent align="start" className="flex w-72 flex-col gap-2 p-2 text-xs">
         <form className="flex gap-1.5" onSubmit={(e) => { e.preventDefault(); add(); }}>
-          <Input autoFocus className="h-7 text-xs" value={word} placeholder="足すラベル" aria-label="足すラベル" onChange={(e) => setWord(e.target.value)} />
-          <Button type="submit" size="sm" disabled={!word.trim()}>足す</Button>
+          <Input autoFocus className="h-7 text-xs" value={word} placeholder="追加するラベル" aria-label="追加するラベル" onChange={(e) => setWord(e.target.value)} />
+          <Button type="submit" size="sm" disabled={!word.trim()}>追加</Button>
         </form>
-        {near.length ? <div className="flex flex-wrap gap-1">{near.map((x) => <Button key={x} type="button" size="xs" variant="outline" title={`「${x}」を足す`} onClick={() => onAdd(x)}>＋{x}</Button>)}</div> : null}
+        {near.length ? <div className="flex flex-wrap gap-1">{near.map((x) => <Button key={x} type="button" size="xs" variant="outline" title={`「${x}」を追加`} onClick={() => onAdd(x)}>＋{x}</Button>)}</div> : null}
         {have.length ? (
           <div className="flex flex-col gap-1 border-t pt-2">
-            <span className="text-muted-foreground">外す（選んだチケットに付いているもの）</span>
-            <div className="flex flex-wrap gap-1">{have.sort((a, b) => a.localeCompare(b, "ja")).map((x) => <Button key={x} type="button" size="xs" variant="ghost" title={`「${x}」を外す`} onClick={() => onRemove(x)}>−{x}</Button>)}</div>
+            <span className="text-muted-foreground">解除（選択したチケットのラベル）</span>
+            <div className="flex flex-wrap gap-1">{have.sort((a, b) => a.localeCompare(b, "ja")).map((x) => <Button key={x} type="button" size="xs" variant="ghost" title={`「${x}」を解除`} onClick={() => onRemove(x)}>−{x}</Button>)}</div>
           </div>
         ) : null}
       </PopoverContent>

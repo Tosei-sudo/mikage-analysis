@@ -11,13 +11,13 @@ const KINDS: Record<string, string> = {
   receive: "外部からの図形", command: "ミカゲと話す（操作）", chat: "ミカゲと話す（質問）", error: "エラー",
 };
 /** ページ（統合データ分析）のエラーと操作（core/web-log.ts）。 */
-const WEB_ERRORS: Record<string, string> = { "web-read": "サーバーの読み込み", "web-shown": "画面の知らせ", "web-script": "プログラム", "web-window": "MIKAGE への頼み" };
+const WEB_ERRORS: Record<string, string> = { "web-read": "サーバーの読み込み", "web-shown": "画面の通知", "web-script": "プログラム", "web-window": "MIKAGE への要求" };
 const WEB_DID: Record<string, string> = { "web-dashboard": "ダッシュボードを開く", "web-publish": "Web ツールの公開", "web-daily": "日次の計算" };
 const ACTIONS: Record<string, string> = {
   ...SAVED, ...WEB_ERRORS,
-  add: "追加", update: "更新", delete: "削除", log: "ログメッセージ", python: "Python", task: "裏の処理", message: "メッセージバー", "file-save": "ファイルに保存",
+  add: "追加", update: "更新", delete: "削除", log: "ログメッセージ", python: "Python", task: "バックグラウンド処理", message: "メッセージバー", "file-save": "ファイルに保存",
   config: "設定ファイル", save: "QGIS の編集",
-  start: "起動", end: "終了", clock: "時計の差", image: "", "image-folder": "フォルダ", "external-app": "外部アプリ", keep: "残した", discard: "破棄",
+  start: "起動", end: "終了", clock: "時計の差", image: "", "image-folder": "フォルダ", "external-app": "外部アプリ", keep: "保持", discard: "破棄",
 };
 /** 何をした行か（保存（追加）・エラー（メッセージバー）・サーバーのログの出どころ）。 */
 export function whatOf(l: Line): string {
@@ -58,15 +58,15 @@ export function detailText(f: Failure, g: Group | null): string {
   const l = f.line;
   const out = [`【${badgeOf(f.cause) ? `${badgeOf(f.cause)} ` : ""}${f.cause.title}】`, `時刻: ${exact(l.at)}${l.sure ? "" : "（時計の差が不明で未補正）"}`,
     `利用者: ${l.user || "不明"}（${l.from || "不明"}）`, `操作: ${whatOf(l)}${l.rows ? ` ${l.rows} 件` : ""}`, `表: ${f.table || "不明"}`];
-  if (l.web) out.push(`出どころ: Web（統合データ分析）${placeWord(l) ? ` ${placeWord(l)}` : ""}`);
+  if (l.web) out.push(`出力元: Web（統合データ分析）${placeWord(l) ? ` ${placeWord(l)}` : ""}`);
   if (l.url) out.push(`場所: ${l.url}`);
-  if (l.ms !== null) out.push(`かかった時間: ${(l.ms / 1000).toFixed(2)} 秒`);
+  if (l.ms !== null) out.push(`所要時間: ${(l.ms / 1000).toFixed(2)} 秒`);
   if (l.text) out.push(`理由: ${l.text}`);
   if (f.cause.why) out.push(`原因（推定）: ${f.cause.why}`);
   if (f.cause.remedy) out.push(`対処: ${f.cause.remedy}`);
   const list = candidatesOf(f);
   if (list.length) {
-    out.push("", f.cause.look === "chars" ? "送った文字数（多い順）:" : "送った数値（大きい順）:");
+    out.push("", f.cause.look === "chars" ? "送信した文字数（多い順）:" : "送信した数値（大きい順）:");
     out.push(...list.map((c) => `  ${c.first ? "→" : "  "} ${c.column} = ${candidateText(c, f.cause.look ?? "numbers")}`));
   }
   if (f.server.length) {

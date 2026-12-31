@@ -63,7 +63,7 @@ function dropSet(r: Row, to: Drop, lanes: m.Lane[], split: m.Split, list: Row[])
   if (!lane.states.includes(r.state)) {
     const state = st.project.peek() ? lane.key : m.stateIn(st.home.peek()?.options ?? [], r.project, lane.stateClass);
     if (!state) return { set, why: `「${lane.name}」の状態なし` };
-    if (!st.movesFor(r).some((o) => o.id === state)) return { set, why: `「${st.optionOf(r.state)?.name ?? "今の状態"}」から「${st.optionOf(state)?.name}」へは移動不可（進める順番の設定）` };
+    if (!st.movesFor(r).some((o) => o.id === state)) return { set, why: `「${st.optionOf(r.state)?.name ?? "現在の状態"}」から「${st.optionOf(state)?.name}」へは移動不可（進める順番の設定）` };
     set.state = state;
   }
   if (split && r[split] !== to.group) {
@@ -204,7 +204,7 @@ export function BoardView() {
             return (
               <div key={l.key} className="flex items-center justify-between px-1 text-sm">
                 <OptionBadge option={l} />
-                <span className={cn("text-xs tabular-nums", full ? "font-semibold text-warning" : "text-muted-foreground")} title={l.limit === null ? undefined : `件数の上限: ${l.limit}（条件で絞る前の件数と比較）`}>{l.limit === null ? n : `${totals.get(l.key)} / 上限 ${l.limit}`}</span>
+                <span className={cn("text-xs tabular-nums", full ? "font-semibold text-warning" : "text-muted-foreground")} title={l.limit === null ? undefined : `件数の上限: ${l.limit}（条件で絞り込む前の件数と比較）`}>{l.limit === null ? n : `${totals.get(l.key)} / 上限 ${l.limit}`}</span>
               </div>
             );
           })}

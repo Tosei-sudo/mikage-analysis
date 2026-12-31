@@ -93,7 +93,7 @@ export function targetOf(r: Row, now: number): Target {
     return { text: `${shortDay(r.closedAt, now)} 完了${late ? "（超過）" : ""}`, tone: late ? "warn" : "muted", at: r.closedAt, title: at === null ? "" : `${what}: ${shortTime(at, now)}` };
   }
   if (r.due !== null && r.due < now) return { text: `${Math.round((dayStart(now) - dayStart(r.due)) / DAY)} 日超過`, tone: "bad", at: r.due, title: `期限: ${shortDay(r.due, now)}` };
-  if (r.pausedAt !== null && r.due === null) return { text: "停止中", tone: "muted", at: null, title: "目標の時間を止めている状態" };
+  if (r.pausedAt !== null && r.due === null) return { text: "停止中", tone: "muted", at: null, title: "目標の時間の計測を停止中の状態" };
   if (r.respondedAt === null && r.responseDue !== null && r.pausedAt === null) {
     const d = r.responseDue;
     return d < now ? { text: `初動 ${spanWord(now - d)}超過`, tone: "bad", at: d, title: `初動の目標: ${shortTime(d, now)}` }
@@ -146,7 +146,7 @@ export const SPECIAL: Record<string, [string, string][]> = {
 };
 export const FIELD_WORD: Record<string, string> = {
   state: "状態", kind: "種類", assignee: "担当", priority: "優先度", part: "部品", label: "ラベル", reporter: "報告者", impact: "影響",
-  due: "期限", closed: "完了した日", updated: "更新", sprint: "スプリント", release: "リリース", flag: "印",
+  due: "期限", closed: "完了日", updated: "更新", sprint: "スプリント", release: "リリース", flag: "印",
 };
 export const OPEN_ONLY: Filter = { state: ["@open"] };
 

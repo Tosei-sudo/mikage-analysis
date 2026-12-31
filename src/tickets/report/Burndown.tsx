@@ -27,9 +27,9 @@ export function Burndown({ plan, bare = true }: { plan: Plan; bare?: boolean }) 
   if (!got) return <Spinner className="m-auto" />;
   return (
     <TicketChart title="残りの推移" about={`${plan.name}・全 ${got.total} 件のうち完了 ${got.done} 件`} bare={bare} height={200} option={option} sheet={burnSheet(got)}
-      empty={got.days.length ? undefined : "始まりか終わりの日なし。計画の「編集…」で指定すると表示"}
+      empty={got.days.length ? undefined : "開始日か終了日なし。計画の「編集…」で指定すると表示"}
       actions={(
-        <ToggleGroup type="single" variant="outline" size="sm" value={hours ? "hours" : "count"} aria-label="数えるもの" onValueChange={(v) => { if (v) setHours(v === "hours"); }}>
+        <ToggleGroup type="single" variant="outline" size="sm" value={hours ? "hours" : "count"} aria-label="集計の対象" onValueChange={(v) => { if (v) setHours(v === "hours"); }}>
           <ToggleGroupItem value="count" className="h-6 px-2 text-xs">件数</ToggleGroupItem><ToggleGroupItem value="hours" className="h-6 px-2 text-xs">時間</ToggleGroupItem>
         </ToggleGroup>
       )} />

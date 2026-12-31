@@ -75,12 +75,12 @@ describe("詳細の続き", () => {
     await article(127).getByRole("button", { name: "つながり", exact: true }).click();
     const links = part(127, "つながり");
     await links.getByLabel("つながりの種類").selectOption("before");
-    await links.getByLabel("つなぐチケット").fill("証明書");
-    await links.getByLabel("つなぐチケット").press("Enter");
+    await links.getByLabel("追加するチケット").fill("証明書");
+    await links.getByLabel("追加するチケット").press("Enter");
     await links.getByRole("listitem").filter({ hasText: "ArcGIS Server の証明書の更新" }).waitFor();
     expect(last("link")).toMatchObject({ ticket: at(117).id, to: at(127).id, type: "BLOCKS" });
     await links.getByText("先のチケットが未完了").waitFor();
-    await links.getByRole("button", { name: "TKT-000117 とのつながりを外す" }).click();
+    await links.getByRole("button", { name: "TKT-000117 とのつながりを解除" }).click();
     await expect.poll(() => whole(127).links.length).toBe(0);
   });
 
@@ -91,7 +91,7 @@ describe("詳細の続き", () => {
     expect(await work.getByRole("button", { name: "この記録を削除" }).count()).toBe(2);
     await work.getByRole("button", { name: "作業時間を記録" }).click();
     await work.getByLabel("時間", { exact: true }).fill("1:15");
-    await work.getByLabel("したこと").fill("列の桁数を確認");
+    await work.getByLabel("作業内容").fill("列の桁数を確認");
     await work.getByRole("button", { name: "記録", exact: true }).click();
     await work.getByText("2.75 / 3 時間").waitFor();
     expect(last("work")).toMatchObject({ ticket: at(128).id, hours: 1.25, note: "列の桁数を確認" });
@@ -122,9 +122,9 @@ describe("詳細の続き", () => {
     await okay.getByText("移す日は 1/6 の夜").waitFor();
     await okay.getByRole("button", { name: "差し戻し…" }).click();
     expect(await okay.getByRole("button", { name: "差し戻し", exact: true }).isDisabled()).toBe(true);
-    await okay.getByLabel("差し戻す理由").fill("戻し方を書いてから");
+    await okay.getByLabel("差し戻しの理由").fill("戻し方を書いてから");
     await okay.getByRole("button", { name: "差し戻し", exact: true }).click();
-    await okay.getByRole("button", { name: "もう一度申請…" }).waitFor();
+    await okay.getByRole("button", { name: "再申請…" }).waitFor();
     expect(at(124).approval).toBe("RETURNED");
     await okay.getByText("戻し方を書いてから").waitFor();
     fake.user = "tanaka"; // 申請は田中が
@@ -144,14 +144,14 @@ describe("詳細の続き", () => {
     const finish = article(127).getByRole("button", { name: "完了へ", exact: true });
     const field = article(127).getByLabel("期限", { exact: true });
     await finish.click();
-    await box().getByText(/^TKT-000127 のサブチケット 4 件が未完了（TKT-\d+・TKT-\d+・TKT-\d+ など）。このまま完了にする$/).waitFor();
-    await box().getByRole("button", { name: "キャンセル" }).click();
+    await box().getByText(/^TKT-000127 のサブチケット 4 件が未完了（TKT-\d+・TKT-\d+・TKT-\d+ など）。このまま完了に変更$/).waitFor();
+    await box().getByRole("button", { name: "取消" }).click();
     expect(at(127).state).toBe(state);
     const typed = await field.inputValue();
     await field.fill("2020-01-02");
     await field.blur();
-    await box().getByText(/^TKT-000127 の期限が 2020\/1\/2（[\d]+ 日前）。このまま保存する$/).waitFor();
-    await box().getByRole("button", { name: "キャンセル" }).click();
+    await box().getByText(/^TKT-000127 の期限が 2020\/1\/2（[\d]+ 日前）。このまま保存$/).waitFor();
+    await box().getByRole("button", { name: "取消" }).click();
     await expect.poll(() => field.inputValue()).toBe(typed);
     expect(at(127).due).toBe(due);
     // そのまま保存もできる
@@ -160,7 +160,7 @@ describe("詳細の続き", () => {
     await box().getByRole("button", { name: "保存", exact: true }).click();
     await expect.poll(() => at(127).due).toBe(Date.parse("2020-01-02T23:59:59+09:00"));
     await finish.click();
-    await box().getByRole("button", { name: "完了にする" }).click();
+    await box().getByRole("button", { name: "完了に変更" }).click();
     await expect.poll(() => at(127).stateClass).toBe("DONE");
     // サブチケットのないチケットは聞かずに
     await open(131);
@@ -171,7 +171,7 @@ describe("詳細の続き", () => {
 });
 
 describe("まとめて編集", () => {
-  const bar = () => page.getByRole("toolbar", { name: "まとめて編集" });
+  const bar = () => page.getByRole("toolbar", { name: "一括編集" });
   const mark = async (...list: number[]) => { for (const no of list) await page.getByRole("checkbox", { name: `${at(no).no} を選択` }).click(); };
 
   it("変える項目をためて、一度に送る", async () => {
@@ -181,8 +181,8 @@ describe("まとめて編集", () => {
     await choose(bar().getByRole("button", { name: "担当", exact: true }), /鈴木/);
     await choose(bar().getByRole("button", { name: "優先度", exact: true }), "高");
     await bar().getByRole("button", { name: "ラベル", exact: true }).click();
-    await page.getByLabel("足すラベル").fill("年明け");
-    await page.getByLabel("足すラベル").press("Enter");
+    await page.getByLabel("追加するラベル").fill("年明け");
+    await page.getByLabel("追加するラベル").press("Enter");
     await page.keyboard.press("Escape");
     await bar().getByRole("button", { name: "3 件に適用" }).click();
     await page.getByText("3 件を変更", { exact: true }).waitFor();
@@ -197,7 +197,7 @@ describe("まとめて編集", () => {
     await mark(116, 112);
     await choose(bar().getByRole("button", { name: "優先度", exact: true }), "低");
     await bar().getByRole("button", { name: "2 件に適用" }).click();
-    await bar().getByText(/1 件は変更不可（印を残す）: .*TKT-000116/).waitFor();
+    await bar().getByText(/1 件は変更不可（選択を維持）: .*TKT-000116/).waitFor();
     await bar().getByText("1 件を選択中").waitFor();
     fake.can = can;
     expect([at(116).priority, at(112).priority]).toEqual(["HIGH", "LOW"]);
@@ -218,8 +218,8 @@ describe("まとめて編集", () => {
     const before = fake.asked.filter((x) => x.path === "bulk").length;
     await bar().getByRole("button", { name: "2 件に適用" }).click();
     // いっしょに完了にする 116 は数えない
-    await box().getByText("選んだチケットのうち 1 件に、未完了のサブチケットが合わせて 1 件残っている。このまま完了にする").waitFor();
-    await box().getByRole("button", { name: "キャンセル" }).click();
+    await box().getByText("選択したチケットのうち 1 件に、未完了のサブチケットが合計 1 件あり。このまま完了に変更").waitFor();
+    await box().getByRole("button", { name: "取消" }).click();
     expect(fake.asked.filter((x) => x.path === "bulk").length).toBe(before);
     await bar().getByText("2 件を選択中").waitFor();
     await bar().getByRole("button", { name: "選択を解除" }).click();
@@ -267,7 +267,7 @@ describe("設定の続きのタブ", () => {
   const tab = (name: string) => form().getByRole("tab", { name, exact: true }).click();
   const save = async () => {
     await form().getByRole("button", { name: "保存", exact: true }).click();
-    await form().getByText("保存していない変更あり").waitFor({ state: "detached" });
+    await form().getByText("未保存の変更あり").waitFor({ state: "detached" });
   };
 
   it("項目: 足して、状態ごとの必須と非表示を決める", async () => {
@@ -275,7 +275,7 @@ describe("設定の続きのタブ", () => {
     await tab("項目");
     await form().getByRole("button", { name: "項目", exact: true }).click();
     const one = form().getByRole("group", { name: "新しい項目" });
-    await one.getByLabel("入力の形").selectOption("choice");
+    await one.getByLabel("入力の形式").selectOption("choice");
     await one.getByLabel("選択肢（1 行に 1 つ）").fill("東\n西\n");
     await one.getByLabel("項目の名前").fill("拠点");
     await form().getByLabel("拠点を完了で必須に").click();
@@ -300,8 +300,8 @@ describe("設定の続きのタブ", () => {
 
   it("進める順番: 前後だけにして、1 つ足す", async () => {
     await tab("進める順番");
-    await form().getByText("今は制限なし（どの状態からどの状態へも進める）").waitFor();
-    await form().getByRole("button", { name: "並びの前後だけにする" }).click();
+    await form().getByText("現在は制限なし（すべての状態の間で変更可能）").waitFor();
+    await form().getByRole("button", { name: "前後の状態のみに制限" }).click();
     await form().getByLabel("新規から完了へ").click();
     await save();
     expect((setting("FLOW")!.body as { moves: Record<string, string[]> }).moves.DS1).toEqual(["DS2", "DS6"]);
@@ -313,7 +313,7 @@ describe("設定の続きのタブ", () => {
     await form().getByLabel("必要な人数").fill("1");
     await form().getByText("「変更」のチケットは、「完了」に入る前に 1 人の承認が必要").waitFor();
     await tab("自動化");
-    await box().getByRole("button", { name: "キャンセル" }).click();
+    await box().getByRole("button", { name: "取消" }).click();
     await save();
     expect(setting("APPROVAL")!.body).toMatchObject({ count: 1 });
   });
@@ -323,7 +323,7 @@ describe("設定の続きのタブ", () => {
     await form().getByRole("button", { name: "自動化", exact: true }).click();
     await box().getByLabel("名前", { exact: true }).fill("放置を知らせる");
     await box().getByLabel("きっかけ").selectOption("STALE");
-    await box().getByLabel("動いていない日数").fill("14");
+    await box().getByLabel("動きのない日数").fill("14");
     const act = box().getByRole("group", { name: "動作 1" });
     if (!(await act.count())) await box().getByRole("button", { name: "動作", exact: true }).click();
     await act.getByLabel("動作 1").first().selectOption("comment");
@@ -348,16 +348,16 @@ describe("設定の続きのタブ", () => {
     const act = box().getByRole("group", { name: "動作 1" });
     if (!(await act.count())) await box().getByRole("button", { name: "動作", exact: true }).click();
     await act.getByLabel("動作 1").first().selectOption("notify");
-    await box().getByText("中身のない動作あり").waitFor();
+    await box().getByText("内容のない動作あり").waitFor();
     await act.getByLabel("開発者グループ").click();
     await choose(act.getByRole("button", { name: "チーム", exact: true }), /解析 1 班/);
-    await box().getByText("作られたとき: 解析 1 班・開発者グループに知らせる").waitFor();
+    await box().getByText("作成されたとき: 解析 1 班・開発者グループに通知").waitFor();
     // 条件がなければ、すべてに効くことを保存の前に出す（保存はできる）
-    const all = box().getByText("条件なし: きっかけに当たるすべてのチケットに効く");
+    const all = box().getByText("条件なし: きっかけに該当するすべてのチケットに適用");
     await all.waitFor();
     await box().getByRole("button", { name: "条件", exact: true }).click();
     await expect.poll(() => all.count()).toBe(0);
-    await box().getByRole("button", { name: "条件 1を外す" }).click();
+    await box().getByRole("button", { name: "条件 1を削除" }).click();
     await all.waitFor();
     await box().getByRole("button", { name: "作成", exact: true }).click();
     await form().getByRole("listitem", { name: "起票を知らせる" }).waitFor();
@@ -370,18 +370,18 @@ describe("設定の続きのタブ", () => {
     await form().getByRole("button", { name: "自動化", exact: true }).click();
     await box().getByLabel("名前", { exact: true }).fill("判読が済んだら確認へ");
     await box().getByLabel("きっかけ").selectOption("DATA:READ");
-    await box().getByText("定期処理が確かめたときに動く").waitFor();
+    await box().getByText("定期処理が確認したときに実行").waitFor();
     const act = box().getByRole("group", { name: "動作 1" });
     if (!(await act.count())) await box().getByRole("button", { name: "動作", exact: true }).click();
     await act.getByLabel("動作 1").first().selectOption("set:state");
     await act.getByLabel("状態の値").selectOption("DS5");
-    await box().getByText(/^つないだ画像が判読済みになったとき: 状態を/).waitFor();
+    await box().getByText(/^つながりの画像が判読済みになったとき: 状態を/).waitFor();
     await box().getByRole("button", { name: "作成", exact: true }).click();
     const row = form().getByRole("listitem", { name: "判読が済んだら確認へ" });
-    await row.getByText("確認はまだ").waitFor();
+    await row.getByText("未確認").waitFor();
     expect(setting("RULE", "判読が済んだら確認へ")!.body).toEqual({ on: "DATA", data: "READ", if: [], then: [{ do: "set", field: "state", value: "DS5" }] });
     // 見本の繰り返しは、6 日前に確かめたきり
-    await form().getByText(/^定期処理が .+ から動いていない/).waitFor();
+    await form().getByText(/^定期処理が .+ から停止中/).waitFor();
   });
 
   it("テンプレート: 作ると、登録の窓で値とサブチケットが付く", async () => {

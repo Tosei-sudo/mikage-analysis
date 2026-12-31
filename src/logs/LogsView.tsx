@@ -64,7 +64,7 @@ function Causes() {
           <Groups />
           <Timeline />
         </div>
-        <aside className="w-[22rem] shrink-0 min-[1400px]:w-[26rem] overflow-auto border-l bg-background" aria-label="選んだ失敗"><Detail /></aside>
+        <aside className="w-[22rem] shrink-0 min-[1400px]:w-[26rem] overflow-auto border-l bg-background" aria-label="選択した失敗"><Detail /></aside>
       </div>
     </>
   );
@@ -79,7 +79,7 @@ function TopBar() {
       <h2 className="text-sm font-semibold whitespace-nowrap">ログ分析</h2>
       <ToggleGroup type="single" variant="outline" size="sm" value={screen} aria-label="調べること" onValueChange={(v) => { if (v) st.show(v as st.Screen); }}>
         <ToggleGroupItem value="causes" className="px-3 text-xs" title="保存の失敗などの原因を、ArcGIS Server のログと突き合わせて調べる">失敗の原因</ToggleGroupItem>
-        <ToggleGroupItem value="versions" className="px-3 text-xs" title="だれが・どの PC で・どのバージョンの MIKAGE を使っているか">MIKAGE のバージョン</ToggleGroupItem>
+        <ToggleGroupItem value="versions" className="px-3 text-xs" title="誰が・どの PC で・どのバージョンの MIKAGE を使用しているか">MIKAGE のバージョン</ToggleGroupItem>
         {st.start.value?.uptime ? <ToggleGroupItem value="uptime" className="px-3 text-xs" title="ArcGIS・画像の取り込み・定期処理・軌道と予報が動いているか">稼働状況</ToggleGroupItem> : null}
       </ToggleGroup>
       {screen === "uptime" ? <UptimeBar /> : <LogBar />}
@@ -93,7 +93,7 @@ function UptimeBar() {
       <LastLook />
       <span className="flex-1" />
       <MuteButton />
-      <Button size="sm" disabled={up.busy.value} title="確かめる PC が最後に残した記録を読み直す（この画面からは確認しない）" onClick={() => void st.reload()}>{up.busy.value ? <Spinner /> : <RefreshCwIcon />}最新を取得</Button>
+      <Button size="sm" disabled={up.busy.value} title="確認用の PC が最後に残した記録を再読み込み（この画面からは確認しない）" onClick={() => void st.reload()}>{up.busy.value ? <Spinner /> : <RefreshCwIcon />}最新を取得</Button>
     </>
   );
 }
@@ -123,7 +123,7 @@ function LogBar() {
   return (
     <>
       {versions ? (
-        <InlineField label="期間" title="この期間に MIKAGE を使った人と PC">
+        <InlineField label="期間" title="この期間に MIKAGE を使用した人と PC">
           <NativeSelect size="sm" value={st.days.value} onChange={(e) => { st.days.value = e.target.value; again(); }}>
             {st.DAYS.map(([v, label]) => <NativeSelectOption key={v} value={v}>{label}</NativeSelectOption>)}
           </NativeSelect>
@@ -132,7 +132,7 @@ function LogBar() {
       <Check className="text-xs" checked={st.useHere.value} disabled={!s?.here} title={s?.here === false ? "この PC に監査ログなし（設定ファイルの auditLog）" : "この PC の監査ログ"}
         onChange={(v) => { st.useHere.value = v; again(); }}>この PC</Check>
       <Check className="text-xs" checked={st.useShared.value && Boolean(s?.shared)} disabled={!s?.shared} onChange={(v) => { st.useShared.value = v; again(); }}
-        title={s?.shared ? `${s.shared}\n各 PC から ${s.sendMinutes} 分ごとに送信（まだ送っていない行は出ない）` : "設定ファイルに監査ログの送信先フォルダなし（auditLog.folder）"}>送信先フォルダ（全員）</Check>
+        title={s?.shared ? `${s.shared}\n各 PC から ${s.sendMinutes} 分ごとに送信（未送信の行は非表示）` : "設定ファイルに監査ログの送信先フォルダなし（auditLog.folder）"}>送信先フォルダ（全員）</Check>
       {versions ? null : s?.sites.map((x) => (
         <Check key={x.url} className="text-xs" checked={!skipped.has(x.url)} title={`${x.url}\nArcGIS Server のログ（管理者か公開者の権限が必要）`} onChange={(v) => {
           st.skipped.value = new Set(v ? [...skipped].filter((u) => u !== x.url) : [...skipped, x.url]);
@@ -147,10 +147,10 @@ function LogBar() {
         </InlineField>
       ) : null}
       {versions ? null : (
-        <Check className="text-xs" checked={st.withOk.value} title="失敗しなかった操作の監査ログも取得（失敗の前後に何をしていたかを見る）" onChange={(v) => { st.withOk.value = v; if (v) onlyBad.value = false; again(); }}>成功した操作も</Check>
+        <Check className="text-xs" checked={st.withOk.value} title="失敗しなかった操作の監査ログも取得（失敗の前後の操作を確認）" onChange={(v) => { st.withOk.value = v; if (v) onlyBad.value = false; again(); }}>成功した操作も表示</Check>
       )}
       <span className="flex-1" />
-      <Button variant="outline" size="sm" title="監査ログ（.jsonl・.csv）か ArcGIS Server のログのファイル（.log）を選んで足す。ファイルはこのページの中で読むだけ" onClick={() => file.current?.click()}><FilePlusIcon />ファイルを追加…</Button>
+      <Button variant="outline" size="sm" title="監査ログ（.jsonl・.csv）か ArcGIS Server のログのファイル（.log）を選択して追加。ファイルはこのページ内での読み込みのみ" onClick={() => file.current?.click()}><FilePlusIcon />ファイルを追加…</Button>
       <input ref={file} type="file" multiple accept=".log,.jsonl,.csv,.json,.xml,.txt" className="hidden" aria-label="ログのファイル" onChange={(e) => {
         const list = [...(e.target.files ?? [])];
         e.target.value = "";
@@ -172,8 +172,8 @@ function Period({ pick }: { pick: (p: st.Period) => void }) {
       </InlineField>
       {st.period.value === "custom" ? (
         <span className="inline-flex items-center gap-1 text-xs">
-          <Input type="datetime-local" className="h-7 w-44 text-xs" max="9999-12-31T23:59" aria-label="期間の始め" value={st.fromText.value} onChange={(e) => { st.fromText.value = e.target.value; }} />〜
-          <Input type="datetime-local" className="h-7 w-44 text-xs" max="9999-12-31T23:59" aria-label="期間の終わり" value={st.toText.value} onChange={(e) => { st.toText.value = e.target.value; }} />
+          <Input type="datetime-local" className="h-7 w-44 text-xs" max="9999-12-31T23:59" aria-label="期間の開始日時" value={st.fromText.value} onChange={(e) => { st.fromText.value = e.target.value; }} />〜
+          <Input type="datetime-local" className="h-7 w-44 text-xs" max="9999-12-31T23:59" aria-label="期間の終了日時" value={st.toText.value} onChange={(e) => { st.toText.value = e.target.value; }} />
         </span>
       ) : null}
     </>
@@ -193,11 +193,11 @@ function Files() {
       {files.map((f) => (
         <Badge key={f.file.name} variant="outline" className="gap-1 pr-1">
           {f.file.name}（{f.kind === "server" ? "ArcGIS Server" : "監査ログ"} {many(f.audit.length + f.server.length)} 行）
-          <button type="button" aria-label={`${f.file.name} を外す`} title="外す" className="rounded hover:bg-muted" onClick={() => { st.files.value = files.filter((x) => x !== f); }}><XIcon className="size-3" /></button>
+          <button type="button" aria-label={`${f.file.name} を削除`} title="削除" className="rounded hover:bg-muted" onClick={() => { st.files.value = files.filter((x) => x !== f); }}><XIcon className="size-3" /></button>
         </Badge>
       ))}
       {files.some((f) => f.kind === "server") ? (
-        <InlineField label="ファイルの時刻" title="ArcGIS Server のログのファイルの時刻には、時間帯の印なし">
+        <InlineField label="ファイルの時刻" title="ArcGIS Server のログのファイルの時刻には、時間帯の記載なし">
           <NativeSelect size="sm" value={st.filesUtc.value ? "utc" : "local"} onChange={(e) => void st.readFilesAs(e.target.value === "utc")}>
             <NativeSelectOption value="local">この PC と同じ時間帯</NativeSelectOption>
             <NativeSelectOption value="utc">UTC</NativeSelectOption>
@@ -219,7 +219,7 @@ function Situation() {
   const problems = [st.startError.value, st.error.value, ...st.problems.value].filter(Boolean);
   return (
     <div className="flex flex-col gap-1.5 border-b px-3 py-1.5 text-xs">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground" role="status" aria-label="読み取りの様子">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground" role="status" aria-label="読み取りの状況">
         {st.loading.value ? <span className="inline-flex items-center gap-1.5"><Spinner className="size-3" />{st.loading.value}</span> : null}
         <span title="Web: 統合データ分析（ブラウザ）のエラーと操作">MIKAGE {many(lines.length - server)} 行{web ? `（うち Web ${many(web)} 行）` : ""}・ArcGIS Server {many(server)} 行{read ? `（${timeText(read.from)} 〜 ${timeText(read.to)}）` : ""}</span>
         {ahead.length ? <span title="サーバーの応答の時刻（Date）とこの PC の時計の差">時計の差: {ahead.map(([h, s]) => `${ahead.length > 1 ? `${h} は` : "サーバーが"} ${secondsText(s)}`).join("、")}<b className="ml-1 font-semibold text-success">（補正して並べ替え済み）</b></span> : null}
@@ -252,7 +252,7 @@ function Groups() {
       <div className="mb-1 flex items-center gap-2">
         <h3 className="text-xs font-semibold">原因ごとのまとめ</h3>
         <span className="text-xs text-muted-foreground">{groups.length ? `${many(groups.length)} 種類・${many(total)} 回` : ""}</span>
-        <Button variant="ghost" size="xs" className="ml-auto" title="読んだ行を SQL の表 LOGS として集計（SQL・地図の画面へ）" disabled={!st.read.value} onClick={openSql}><DatabaseIcon />SQL で集計</Button>
+        <Button variant="ghost" size="xs" className="ml-auto" title="読み込んだ行を SQL の表 LOGS として集計（SQL・地図の画面へ）" disabled={!st.read.value} onClick={openSql}><DatabaseIcon />SQL で集計</Button>
       </div>
       {groups.length ? (
         <div className="min-h-0 flex-1 overflow-auto rounded-md border bg-surface">
@@ -265,10 +265,10 @@ function Groups() {
                   onClick={() => st.pickGroup(g)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); st.pickGroup(g); } }}>
                   <td className={TD} title={g.cause.title}>{badgeOf(g.cause) ? <Badge variant="outline" className="mr-1.5 h-4 px-1.5 text-[10px]">{badgeOf(g.cause)}</Badge> : null}{g.cause.title}</td>
                   <td className={TD} title={g.table}>{g.table || "—"}</td>
-                  <td className={cn(TD, "text-right tabular-nums")} title={g.rows ? `断られた行 ${many(g.rows)} 件` : undefined}>{many(g.times)}</td>
+                  <td className={cn(TD, "text-right tabular-nums")} title={g.rows ? `拒否された行 ${many(g.rows)} 件` : undefined}>{many(g.times)}</td>
                   <td className={TD} title={g.people.join("、")}>{people(g)}</td>
                   <td className={cn(TD, "tabular-nums")}>{spanText(g)}</td>
-                  <td className={cn(TD, !g.server && !g.serverOnly && "text-muted-foreground")} title={g.serverOnly ? "対応する MIKAGE の監査ログなし（ほかのアプリからの操作か、まだ送信していない PC）" : undefined}>
+                  <td className={cn(TD, !g.server && !g.serverOnly && "text-muted-foreground")} title={g.serverOnly ? "対応する MIKAGE の監査ログなし（他のアプリからの操作か、未送信の PC）" : undefined}>
                     {g.serverOnly ? "サーバーのみ" : g.server ? `${many(g.server)} 行と一致` : "なし"}</td>
                 </tr>
               ))}
@@ -335,14 +335,14 @@ function Timeline() {
         <h3 className="text-xs font-semibold">時刻順</h3>
         <span className="text-xs text-muted-foreground" aria-label="行の数">{many(list.length)} 行</span>
         <span className="flex-1" />
-        <Check className="text-xs" checked={bad} onChange={(v) => { onlyBad.value = v; }}>警告とエラーだけ</Check>
+        <Check className="text-xs" checked={bad} onChange={(v) => { onlyBad.value = v; }}>警告とエラーのみ</Check>
         <Input type="search" className="h-7 w-56 text-xs" placeholder="文字で絞り込み" aria-label="文字で絞り込み" value={search.value} onChange={(e) => { search.value = e.target.value; }} />
-        <Button variant="outline" size="sm" disabled={!list.length} onClick={save} title="出ている行を CSV に保存"><DownloadIcon />CSV で保存…</Button>
+        <Button variant="outline" size="sm" disabled={!list.length} onClick={save} title="表示中の行を CSV に保存"><DownloadIcon />CSV で保存…</Button>
       </div>
       <div ref={box} onScroll={(e) => setTop(e.currentTarget.scrollTop)} tabIndex={0} className="min-h-0 flex-1 overflow-auto rounded-md border bg-surface outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
         <table className="w-full table-fixed border-collapse text-xs">
           <colgroup><col style={{ width: "8.5rem" }} /><col style={{ width: "8rem" }} /><col style={{ width: "11rem" }} /><col /></colgroup>
-          <thead><tr><th className={TH}>時刻</th><th className={TH}>出どころ</th><th className={TH}>人（PC・マシン）</th><th className={TH}>内容</th></tr></thead>
+          <thead><tr><th className={TH}>時刻</th><th className={TH}>出力元</th><th className={TH}>人（PC・マシン）</th><th className={TH}>内容</th></tr></thead>
           <tbody>
             {first > 0 ? <tr style={{ height: `${first * ROW}px` }} /> : null}
             {list.slice(first, last).map((l) => {
@@ -383,7 +383,7 @@ function Detail() {
   const [all, setAll] = useState(false);
   const key = f?.line.key;
   useEffect(() => setAll(false), [key]);
-  if (!f) return <Section title="選んだ失敗"><Note>左の「原因ごとのまとめ」か「時刻順」の行を選ぶと、原因の推定・断られた列と値・対処・対応するサーバーのログを表示</Note></Section>;
+  if (!f) return <Section title="選択した失敗"><Note>左の「原因ごとのまとめ」か「時刻順」の行を選択すると、原因の推定・拒否された列と値・対処・対応するサーバーのログを表示</Note></Section>;
   const l = f.line;
   const list = candidatesOf(f);
   const look = f.cause.look ?? "numbers";
@@ -400,7 +400,7 @@ function Detail() {
   };
   return (
     <>
-      <Section title="選んだ失敗" actions={g && g.failures.length > 1 && at >= 0 ? (
+      <Section title="選択した失敗" actions={g && g.failures.length > 1 && at >= 0 ? (
         <>
           <Button variant="ghost" size="icon-xs" aria-label="前の失敗" title="同じ原因の前の失敗" disabled={at <= 0} onClick={() => go(-1)}><ChevronLeftIcon /></Button>
           <span className="text-xs tabular-nums text-muted-foreground">{many(at + 1)} / {many(g.failures.length)}</span>
@@ -420,7 +420,7 @@ function Detail() {
         </dl>
       </Section>
       {list.length ? (
-        <Section title={look === "chars" ? "断られた行の文字数（多い順）" : "断られた行の数値（大きい順）"} label="断られた列と値">
+        <Section title={look === "chars" ? "拒否された行の文字数（多い順）" : "拒否された行の数値（大きい順）"} label="拒否された列と値">
           <table className="w-full border-collapse text-xs">
             <tbody>
               {shown.map((c) => (
@@ -431,15 +431,15 @@ function Detail() {
               ))}
             </tbody>
           </table>
-          {list.length > FEW ? <Button variant="link" size="xs" className="px-0" onClick={() => setAll(!all)}>{all ? "上位だけ表示" : `ほか ${many(list.length - FEW)} 列も表示`}</Button> : null}
+          {list.length > FEW ? <Button variant="link" size="xs" className="px-0" onClick={() => setAll(!all)}>{all ? "上位のみ表示" : `ほか ${many(list.length - FEW)} 列も表示`}</Button> : null}
           <Note className="mt-1">
-            {f.cause.column ? `サーバーが名指しした列: ${f.cause.column}`
+            {f.cause.column ? `サーバーが指摘した列: ${f.cause.column}`
               : look === "chars" ? "どの列かはサーバーの理由に記載なし。長い列から確認"
-                : "どの列かはサーバーの理由に記載なし。色つきは整数の桁がいちばん大きい列（列の桁数は、MIKAGE からは不明）"}
-            {l.refused.length > 1 ? `。断られた ${many(l.refused.length)} 行のうち最大の値` : ""}{l.refusedCut ? `（ほか ${many(l.refusedCut)} 行は記録を省略）` : ""}
+                : "どの列かはサーバーの理由に記載なし。色付きは整数の桁が最も大きい列（列の桁数は、MIKAGE からは不明）"}
+            {l.refused.length > 1 ? `。拒否された ${many(l.refused.length)} 行のうち最大の値` : ""}{l.refusedCut ? `（ほか ${many(l.refusedCut)} 行は記録を省略）` : ""}
           </Note>
         </Section>
-      ) : f.cause.look && l.side === "mikage" ? <Section title="断られた列と値"><Note>記録なし（列と値を残す版の MIKAGE より前の記録か、値のない行）</Note></Section> : null}
+      ) : f.cause.look && l.side === "mikage" ? <Section title="拒否された列と値"><Note>記録なし（列と値を記録する版より前の MIKAGE の記録か、値のない行）</Note></Section> : null}
       {f.cause.remedy ? <Section title="対処"><p className="text-xs leading-relaxed">{f.cause.remedy}</p></Section> : null}
       <Section title="対応するサーバーのログ">
         {f.server.length ? (
@@ -454,7 +454,7 @@ function Detail() {
               ))}
             </ul>
           </>
-        ) : <Note>{l.side === "server" ? "サーバーのログだけの失敗（対応する MIKAGE の監査ログなし）" : "対応する行なし"}</Note>}
+        ) : <Note>{l.side === "server" ? "サーバーのログのみの失敗（対応する MIKAGE の監査ログなし）" : "対応する行なし"}</Note>}
       </Section>
       {l.text || l.trace ? (
         <Section title={l.side === "server" ? "サーバーのログの文" : "MIKAGE の監査ログの理由"}>

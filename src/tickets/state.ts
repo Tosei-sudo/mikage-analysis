@@ -484,9 +484,9 @@ function careful(before: Row | undefined, set: TicketSet): [title: string, text:
   const left = becomesDone(set) ? openChildren([before.id]) : [];
   if (left.length) {
     const some = left.slice(0, 3).map((r) => r.no).join("・");
-    return ["未完了のサブチケットあり", `${before.no} のサブチケット ${left.length} 件が未完了（${some}${left.length > 3 ? " など" : ""}）。このまま完了にする`, "完了にする"];
+    return ["未完了のサブチケットあり", `${before.no} のサブチケット ${left.length} 件が未完了（${some}${left.length > 3 ? " など" : ""}）。このまま完了に変更`, "完了に変更"];
   }
-  if (set.due && set.due !== before.due && set.due < Date.now()) return ["期限が過去の日付", `${before.no} の期限が ${m.pastDay(set.due, Date.now())}。このまま保存する`, "保存"];
+  if (set.due && set.due !== before.due && set.due < Date.now()) return ["期限が過去の日付", `${before.no} の期限が ${m.pastDay(set.due, Date.now())}。このまま保存`, "保存"];
   return null;
 }
 let cares: Promise<unknown> = Promise.resolve();

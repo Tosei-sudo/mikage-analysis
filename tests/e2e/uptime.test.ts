@@ -23,7 +23,7 @@ const errors: string[] = [];
 const bar = () => page.getByRole("toolbar", { name: "ログ分析" });
 const list = () => page.getByRole("region", { name: "対象ごとの状態" });
 const events = () => page.getByRole("region", { name: "最近の出来事" });
-const pane = () => page.getByRole("complementary", { name: "選んだもの" });
+const pane = () => page.getByRole("complementary", { name: "選択した項目" });
 const words = async (at: { innerText(): Promise<string> }) => (await at.innerText()).replace(/\s+/g, " ").trim();
 
 beforeAll(async () => {
@@ -60,7 +60,7 @@ afterAll(async () => {
 describe("稼働状況", () => {
   it("対象ごとの状態と数・直前 24 時間の帯、停止しているものをはじめに選ぶ", async () => {
     expect(await words(page.getByRole("status", { name: "状態ごとの数" }))).toBe("停止 1 注意 2 正常 12");
-    expect(await words(bar())).toMatch(/稼働状況 最後の確認 \d\d-\d\d \d\d:\d\d（5 分おき） 知らせを止める 最新を取得$/);
+    expect(await words(bar())).toMatch(/稼働状況 最後の確認 \d\d-\d\d \d\d:\d\d（5 分おき） 通知を停止 最新を取得$/);
     expect(await list().getByRole("rowheader").allInnerTexts()).toEqual(["ArcGIS", "画像の取り込み", "定期処理", "軌道・予報"]);
     const row = list().getByRole("row", { name: /定期照合/ });
     expect(await row.getAttribute("aria-selected")).toBe("true");
@@ -70,29 +70,29 @@ describe("稼働状況", () => {
     expect(await table.getAttribute("aria-label")).toMatch(/停止$/);
     expect((await table.locator("span[title$='停止']").boundingBox())!.width).toBeGreaterThanOrEqual(2);
     const text = await words(pane());
-    expect(text).toMatch(/^停止 定期照合 .*から 1 時間 \d+ 分 分かったこと 最後の実行は .*次の実行がない 影響 撮像済み・未撮像の判定と、撮像依頼の完了が止まる 確かめること .* 最後のログ 終了（6\.8 秒） 知らせ .* 停止をメール/);
+    expect(text).toMatch(/^停止 定期照合 .*から 1 時間 \d+ 分 判明したこと 最後の実行は .*次の実行がない 影響 撮像済み・未撮像の判定と、撮像依頼の完了が止まる 確認事項 .* 最後のログ 終了（6\.8 秒） 通知 .* 停止をメール/);
   });
 
   it("最近の出来事: 押すと、その間のこと", async () => {
     const rows = await Promise.all((await events().getByRole("row").all()).slice(1).map(words));
     expect(rows).toHaveLength(5);
-    expect(rows.filter((r) => /続いている/.test(r))).toHaveLength(3);
+    expect(rows.filter((r) => /継続中/.test(r))).toHaveLength(3);
     expect(rows.find((r) => r.includes("MIKAGE の表"))).toMatch(/^停止 .* 25 分で復旧 .*メール TKT-000128$/);
     expect(rows.at(-1)).toMatch(/^作業 .* サービスの再公開 20 分 なし$/);
     await events().getByRole("row", { name: /MIKAGE の表/ }).click();
-    await expect.poll(() => words(pane())).toMatch(/（25 分） 分かったこと .*ORA-12514.* 知らせ .* 停止をメール .* 復旧をメール .*出来事の ID INC-/);
+    await expect.poll(() => words(pane())).toMatch(/（25 分） 判明したこと .*ORA-12514.* 通知 .* 停止をメール .* 復旧をメール .*出来事の ID INC-/);
   });
 
   it("知らせを止める・再開する（書くのは共有フォルダの 1 ファイルだけ）", async () => {
-    await bar().getByRole("button", { name: "知らせを止める" }).click();
-    const box = page.getByRole("dialog", { name: "知らせを止める" });
+    await bar().getByRole("button", { name: "通知を停止" }).click();
+    const box = page.getByRole("dialog", { name: "通知を停止" });
     await box.getByLabel("作業の内容").fill("サーバーの更新");
     await box.getByRole("button", { name: "4 時間" }).click();
-    await page.getByText(/知らせは .* まで停止中（tsudo・サーバーの更新）/).waitFor();
+    await page.getByText(/通知は .* まで停止中（tsudo・サーバーの更新）/).waitFor();
     const mute = JSON.parse(readFileSync(join(shared, "mute.json"), "utf8"));
     expect([mute.by, mute.title, mute.until - mute.set]).toEqual(["tsudo", "サーバーの更新", 4 * 3_600_000]);
-    await bar().getByRole("button", { name: "知らせを再開" }).click();
-    await bar().getByRole("button", { name: "知らせを止める" }).waitFor();
+    await bar().getByRole("button", { name: "通知を再開" }).click();
+    await bar().getByRole("button", { name: "通知を停止" }).waitFor();
     expect(await page.getByText("停止中（").count()).toBe(0);
   });
 
@@ -110,7 +110,7 @@ describe("稼働状況", () => {
     await list().getByRole("row", { name: /定期照合/ }).click();
     await pane().getByRole("button", { name: "この時間のログ" }).click();
     await page.getByRole("region", { name: "原因ごとのまとめ" }).waitFor();
-    const [from, to] = [await bar().getByLabel("期間の始め").inputValue(), await bar().getByLabel("期間の終わり").inputValue()];
+    const [from, to] = [await bar().getByLabel("期間の開始日時").inputValue(), await bar().getByLabel("期間の終了日時").inputValue()];
     const hours = (Date.parse(to) - Date.parse(from)) / 3_600_000;
     expect(hours).toBeGreaterThan(1.5);
     expect(hours).toBeLessThan(2);

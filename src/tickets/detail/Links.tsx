@@ -19,8 +19,8 @@ import { type ItemKind, ITEM_KINDS, itemWord } from "./items";
 
 type Kind = "before" | "after" | "same" | "near" | "item";
 const KINDS: [Kind, string, string][] = [
-  ["before", "先に終わらせる", "このチケットより先に終わらせるチケット"],
-  ["after", "このあとに続く", "このチケットが終わってから始めるチケット"],
+  ["before", "先に終わらせる", "このチケットより先に完了が必要なチケット"],
+  ["after", "この後に続く", "このチケットの完了後に開始するチケット"],
   ["same", "重複", "同じ内容のチケット"],
   ["near", "関連", "関係のあるチケット"],
   ["item", "MIKAGE のデータ", "画像・観測記録・撮像依頼・イベント・建物"],
@@ -65,7 +65,7 @@ export function Links({ whole: w, reload, may, adding, setAdding }: PartProps) {
                       {l.item.kind === "IMAGE" ? <Button variant="ghost" size="xs" className="shrink-0" disabled={act.busy} title="この画像を MIKAGE（QGIS）で開く" onClick={() => openImage(l.item!.id)}>MIKAGE で開く</Button> : null}
                     </>
                   ) : null}
-                {may ? <Button variant="ghost" size="icon-xs" className="ml-auto shrink-0" aria-label={`${l.ticket?.no ?? l.item?.id ?? ""} とのつながりを外す`} title="つながりを外す" disabled={act.busy} onClick={() => void cut(l)}><XIcon /></Button> : null}
+                {may ? <Button variant="ghost" size="icon-xs" className="ml-auto shrink-0" aria-label={`${l.ticket?.no ?? l.item?.id ?? ""} とのつながりを解除`} title="つながりを解除" disabled={act.busy} onClick={() => void cut(l)}><XIcon /></Button> : null}
               </li>
             ))}
           </ul>
@@ -111,7 +111,7 @@ function ItemPick({ onPick, busy }: { onPick: (item: { kind: string; id: string;
           {shown.some((x) => x.id === text) ? null : (
             <button type="button" role="option" aria-selected={false} className="w-full rounded-sm px-2 py-1 text-left hover:bg-accent" onClick={() => void pick({ kind, id: text, name: "" })}>ID「{text}」のまま追加</button>
           )}
-          {shown.length ? null : <Note className="px-2 py-1">{canFind(kind) ? "当てはまるデータなし" : `${itemWord(kind)}の表が未設定`}</Note>}
+          {shown.length ? null : <Note className="px-2 py-1">{canFind(kind) ? "該当するデータなし" : `${itemWord(kind)}の表が未設定`}</Note>}
         </div>
       ) : null}
     </form>

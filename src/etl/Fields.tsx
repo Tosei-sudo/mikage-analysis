@@ -80,7 +80,7 @@ export const fieldOptions = (fields: FieldInfo[]) => fields.map((f) => ({ value:
 /** 列を選ぶ（候補から。候補がなければ書く）。 */
 export function FieldSelect({ value, onChange, fields, label, empty }: { value: string; onChange: (v: string) => void; fields: FieldInfo[]; label: string; empty?: string }) {
   if (!fields.length) return <Text value={value} onCommit={onChange} label={label} placeholder="列の名前" mono />;
-  return <Select value={value} onChange={onChange} options={fields.map((f) => [f.name, fieldText(f)])} label={label} empty={empty ?? "（選ぶ）"} />;
+  return <Select value={value} onChange={onChange} options={fields.map((f) => [f.name, fieldText(f)])} label={label} empty={empty ?? "（選択）"} />;
 }
 
 /** 列の名前の並び（チェックで選ぶ。候補にない名前も残す）。 */
@@ -112,7 +112,7 @@ export function RowButtons({ i, n, onMove, onRemove }: { i: number; n: number; o
     <span className="ml-auto flex shrink-0 items-center">
       <Button variant="ghost" size="icon-xs" title="上へ" aria-label="上へ" disabled={i === 0} onClick={() => onMove(i, i - 1)}><ArrowUpIcon /></Button>
       <Button variant="ghost" size="icon-xs" title="下へ" aria-label="下へ" disabled={i === n - 1} onClick={() => onMove(i, i + 1)}><ArrowDownIcon /></Button>
-      <Button variant="ghost" size="icon-xs" title="除く" aria-label="除く" onClick={onRemove}><XIcon /></Button>
+      <Button variant="ghost" size="icon-xs" title="除外" aria-label="除外" onClick={onRemove}><XIcon /></Button>
     </span>
   );
 }
@@ -134,7 +134,7 @@ export function ParamChips({ names, onPick }: { names: string[]; onPick: (text: 
   if (!names.length) return null;
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <span className="text-[11px] text-muted-foreground">差し込む:</span>
+      <span className="text-[11px] text-muted-foreground">挿入:</span>
       {[...names, "now"].map((n) => (
         <button key={n} type="button" className="rounded border bg-muted px-1.5 font-mono text-[11px] hover:bg-accent" title={n === "now" ? "実行した時刻" : `実行時の値「${n}」`}
           onClick={() => onPick(`{${n}}`)}>{`{${n}}`}</button>

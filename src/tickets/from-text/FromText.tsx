@@ -43,7 +43,7 @@ function Read({ r }: { r: Reading }) {
 }
 
 /** 枠を開くボタン（開いているあいだは出さない）。 */
-export const FromTextButton = () => (shown.value ? null : <Button variant="outline" className="ml-auto font-normal" title="メールやチャットの文章を貼って、題名・内容・種類などを仮に入れる" onClick={() => { shown.value = true; }}><ClipboardPasteIcon />文章から仮入力</Button>);
+export const FromTextButton = () => (shown.value ? null : <Button variant="outline" className="ml-auto font-normal" title="メールやチャットの文章を貼り付けて、題名・内容・種類などを仮入力" onClick={() => { shown.value = true; }}><ClipboardPasteIcon />文章から仮入力</Button>);
 
 export function FromText({ d, change, kinds }: { d: st.Draft; change: (part: Partial<st.Draft>) => void; kinds: Option[] }) {
   const [busy, setBusy] = useState<"" | "words" | "ai">("");
@@ -83,7 +83,7 @@ export function FromText({ d, change, kinds }: { d: st.Draft; change: (part: Par
       const { set: s, pasted: q } = now();
       change(better(s, q, { kind: kinds.find((k) => k.name === got.kind)?.id, title: typeof got.title === "string" ? got.title : "" }));
     } catch (e) {
-      if (!stopped.aborted) setError(now().pasted.read.length ? `生成 AI からは回答なし（${(e as Error).message}）。言葉の手がかりだけで仮入力` : (e as Error).message);
+      if (!stopped.aborted) setError(now().pasted.read.length ? `生成 AI からは回答なし（${(e as Error).message}）。言葉の手がかりのみで仮入力` : (e as Error).message);
     } finally {
       if (!stopped.aborted) setBusy("");
     }
@@ -93,17 +93,17 @@ export function FromText({ d, change, kinds }: { d: st.Draft; change: (part: Par
   return (
     <section aria-label="文章から仮入力" className="flex flex-col gap-2 rounded-md border bg-accent/40 px-3 py-2.5">
       <div className="flex items-center gap-2">
-        <button type="button" aria-expanded className="flex items-center gap-1 text-sm font-semibold" title="たたむ" onClick={() => { shown.value = false; }}>文章から仮入力<ChevronDownIcon className="size-3.5 rotate-180 opacity-50" /></button>
-        <span className="ml-auto text-xs text-muted-foreground">社外には送らない・保存しない</span>
+        <button type="button" aria-expanded className="flex items-center gap-1 text-sm font-semibold" title="折りたたむ" onClick={() => { shown.value = false; }}>文章から仮入力<ChevronDownIcon className="size-3.5 rotate-180 opacity-50" /></button>
+        <span className="ml-auto text-xs text-muted-foreground">社外への送信・保存なし</span>
       </div>
-      <Textarea autoFocus aria-label="もとの文章" rows={4} maxLength={TEXT_MAX} className="max-h-60 min-h-24 bg-background" placeholder="届いたメールやチャットの文章を貼り付け" value={p.text} onChange={(e) => write(e.target.value)}
+      <Textarea autoFocus aria-label="元の文章" rows={4} maxLength={TEXT_MAX} className="max-h-60 min-h-24 bg-background" placeholder="届いたメールやチャットの文章を貼り付け" value={p.text} onChange={(e) => write(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) { e.preventDefault(); void fill(); } }} />
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <Button size="sm" disabled={!p.text.trim() || busy === "words"} title="Ctrl+Enter でも仮入力" onClick={() => void fill()}>仮入力</Button>
         {p.put.length ? <Button variant="outline" size="sm" title="黄色の欄を空に戻す" onClick={undo}>元に戻す</Button> : null}
         <span role="status" className="flex items-center gap-1.5">
           {busy ? <Spinner className="size-3.5" /> : null}
-          {busy === "ai" ? "生成 AI が種類と題名を読み取り中…" : p.put.length ? "黄色の欄が仮入力。作成の前に確認" : "空の欄だけに入れる。登録は「作成」を押したとき"}
+          {busy === "ai" ? "生成 AI が種類と題名を読み取り中…" : p.put.length ? "黄色の欄は仮入力。作成前に確認" : "空の欄のみに入力。「作成」を押すと登録"}
         </span>
       </div>
       {error ? <div role="alert" className="text-xs text-destructive">{error}</div> : null}

@@ -126,7 +126,7 @@ describe("撮像依頼の有効・無効", () => {
     const group = (await rowsOf(GROUPS, "GROUP_NAME = '第2班'"))[0];
     await edit(GROUPS, { updates: [{ attributes: { OBJECTID: group.attributes.OBJECTID, COORDINATORS: "root" } }] });
     await edit(LEDGER, { adds: [req("E2E-B-1", "e2e 申請中", "申請中"), req("E2E-B-2", "e2e 有効", "有効"), req("E2E-B-3", "e2e 停止", "停止"),
-      req("E2E-B-4", "e2e 差し戻す", "申請中"), req("E2E-B-5", "e2e 終わった停止", "停止", -2)] });
+      req("E2E-B-4", "e2e 差し戻し", "申請中"), req("E2E-B-5", "e2e 終わった停止", "停止", -2)] });
     try {
       const board = await addPart("request_board");
       const detail = await addPart("request_detail");
@@ -178,7 +178,7 @@ describe("撮像依頼の有効・無効", () => {
 
       // 押すと選択 → 詳細のパネルがその依頼に（差し戻しの理由と承認の記録）
       await card("E2E-B-4").click();
-      await detail.locator(".requestDetail:has-text('e2e 差し戻す')").waitFor({ timeout: 30_000 });
+      await detail.locator(".requestDetail:has-text('e2e 差し戻し')").waitFor({ timeout: 30_000 });
       await detail.locator(".detailRecords:has-text('差し戻し')").waitFor();
       await detail.locator(".detailState:has-text('e2e 範囲が広すぎる')").waitFor();
       expect(await card("E2E-B-4").getAttribute("class")).toContain("ring-inset");

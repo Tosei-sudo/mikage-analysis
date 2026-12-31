@@ -48,7 +48,7 @@ export function ListTab({ project, type, about, add, empty, words, detail, ask, 
         ))}
         {list.length ? null : <li><Note>{empty}</Note></li>}
       </ul>
-      {can ? <Button className="self-start" size="sm" onClick={() => ask({ kind: "new" })}><PlusIcon />{add}</Button> : <Note>変更は管理者だけ</Note>}
+      {can ? <Button className="self-start" size="sm" onClick={() => ask({ kind: "new" })}><PlusIcon />{add}</Button> : <Note>変更は管理者のみ</Note>}
     </div>
   );
 }

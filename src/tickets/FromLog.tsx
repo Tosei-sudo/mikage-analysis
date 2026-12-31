@@ -27,7 +27,7 @@ export function FromLog({ failure: f, group: g }: { failure: Failure; group: Gro
   const make = async () => {
     const h = await home();
     const project = [h.feedbackProject, st.project.peek()].find((p) => st.makeable.peek().some((x) => x.id === p)) ?? st.makeable.peek()[0]?.id;
-    if (!project) throw new Error("チケットを作れるプロジェクトなし");
+    if (!project) throw new Error("チケットを作成できるプロジェクトなし");
     st.newTicket({ project, set: ticketOfFailure(f, g, h, project) });
     views.show("tickets");
   };
@@ -53,7 +53,7 @@ export function FromLog({ failure: f, group: g }: { failure: Failure; group: Gro
   });
   return (
     <>
-      {same ? null : <Button variant="outline" size="sm" disabled={busy} title="この失敗の内容を入れて、チケットの登録の窓を開く" onClick={() => void start()}>{busy ? <Spinner /> : <TicketPlusIcon />}チケットを作成…</Button>}
+      {same ? null : <Button variant="outline" size="sm" disabled={busy} title="この失敗の内容を入力した状態で、チケットの登録画面を開く" onClick={() => void start()}>{busy ? <Spinner /> : <TicketPlusIcon />}チケットを作成…</Button>}
       {same ? (
         <div role="group" aria-label="同じエラーのチケット" className="flex w-full flex-col gap-1 rounded-md border px-2 py-1.5 text-xs">
           <div className="font-semibold">同じエラーのチケットあり</div>

@@ -82,7 +82,7 @@ describe("ページの部品", () => {
     renameSync(file, `${file}.gone`);
     await toView(page, "#viewDashboard");
     await page.waitForSelector(".partGone");
-    expect(await page.locator(".partGone").innerText()).toContain("画面の部品を読めない（QGIS を閉じているか、MIKAGE の更新あり）");
+    expect(await page.locator(".partGone").innerText()).toContain("画面の部品を読み込み不可（QGIS の終了か、MIKAGE の更新あり）");
     // ほかの画面は使える
     await toView(page, "#viewSql");
     await page.click(".sideTabs button:has-text('レイヤー')");

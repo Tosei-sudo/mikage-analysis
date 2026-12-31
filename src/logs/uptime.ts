@@ -102,9 +102,9 @@ export function bandText(item: Item, now: number): string {
 
 /** 続いた時間（一覧）。 */
 export function spanWord(i: Incident, now: number): string {
-  if (i.to === null) return i.level === "work" && i.until !== null ? `${when(i.until, now)} まで` : `続いている（${lasted(now - i.from)}）`;
+  if (i.to === null) return i.level === "work" && i.until !== null ? `${when(i.until, now)} まで` : `継続中（${lasted(now - i.from)}）`;
   const long = lasted(i.to - i.from);
-  if (i.gone) return `${long}（確認の対象から外れた）`;
+  if (i.gone) return `${long}（確認の対象から除外）`;
   return i.level === "stop" ? `${long}で復旧` : long;
 }
 /** 右の欄の「08:55 から 1 時間 30 分」。 */
@@ -121,11 +121,11 @@ function mailLines(i: Incident, b: Board): string[] {
   const out = [i.mail.stop && `${when(i.mail.stop, b.now)} 停止をメール`, i.mail.back && `${when(i.mail.back, b.now)} 復旧をメール`].filter((x): x is string => Boolean(x));
   if (out.length) return out;
   if (!b.mail) return [NO_MAIL];
-  return [i.quiet || b.mute ? "知らせを止めていたため、メールなし" : "メールは未送信（次の確認で送信）"];
+  return [i.quiet || b.mute ? "通知の停止中のため、メールなし" : "メールは未送信（次の確認で送信）"];
 }
 /** 「チケット」の画面のアドレス。 */
 export const ticketHash = (no: string): string => `#tickets/${encodeURIComponent(no)}`;
-const NO_MAIL = "メールの設定（notices.mail）がないため、記録だけ";
+const NO_MAIL = "メールの設定（notices.mail）がないため、記録のみ";
 /** 一覧の「知らせ」。 */
 export function toldWord(i: Incident, b: Board): string {
   if (i.level === "work") return "なし";
