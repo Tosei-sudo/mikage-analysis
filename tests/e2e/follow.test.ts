@@ -101,7 +101,7 @@ describe("MIKAGE と連動", () => {
     const recs = await firstValues("TBL_OBSERVATION", ["id", "imageId"], 2);
     const [[imageId]] = await firstValues("TBL_IMAGE_CATALOG", ["id"]);
     qgis({ image: { id: imageId }, records: recs.map(([rid, img]) => ({ id: rid, image: img })) });
-    await expect.poll(followSel, { timeout: 30_000 }).toMatchObject({ data: "観測記録", tuples: recs.map(([rid]) => [rid]), label: "MIKAGE で選んだ記録（2 件）" });
+    await expect.poll(followSel, { timeout: 30_000 }).toMatchObject({ data: "観測記録", tuples: recs.map(([rid]) => [rid]), label: "MIKAGE で選択した記録（2 件）" });
     qgis({ image: { id: imageId } });
     await expect.poll(async () => (await followSel())?.data, { timeout: 30_000 }).toBe("画像");
   });
@@ -123,7 +123,7 @@ describe("MIKAGE と連動", () => {
     const n = await page.evaluate(() => new Set((window as unknown as Win).__analysis.sql.tables.value.map((t) => t.url)).size);
     await expect.poll(() => box.locator(".connRow[data-state=ok]").count(), { timeout: 60_000 }).toBeGreaterThanOrEqual(n);
     expect(await box.locator(".connRow[data-state=down]").count()).toBe(0);
-    expect(await box.locator(".connCounts [data-state=ok]").innerText()).toBe(`つながる ${await box.locator(".connRow").count()}`);
+    expect(await box.locator(".connCounts [data-state=ok]").innerText()).toBe(`正常 ${await box.locator(".connRow").count()}`);
     expect(await box.locator(".connService").count()).toBeGreaterThan(1);
   });
 

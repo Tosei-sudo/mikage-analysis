@@ -9,7 +9,7 @@ describe("3 段目の部品", () => {
     expect(inputPart("alert")?.target?.most).toBe(500);
     expect(inputPart("request")?.target).toBeNull();
     expect(inputPart("outage")?.target).toBeNull();
-    expect(["obs_edit", "alert", "request", "outage"].map((x) => inputPart(x)?.label)).toEqual(["観測記録の直し", "通報", "撮像依頼（簡易）", "衛星の障害情報"]);
+    expect(["obs_edit", "alert", "request", "outage"].map((x) => inputPart(x)?.label)).toEqual(["観測記録の編集", "通報", "撮像依頼（簡易）", "衛星の障害情報"]);
   });
 });
 

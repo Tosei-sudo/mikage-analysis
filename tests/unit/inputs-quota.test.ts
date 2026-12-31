@@ -40,7 +40,7 @@ describe("帯とペース", () => {
   });
   it("年の言葉（今年は数えた日の時点）", () => {
     expect(yearWord(0, "2026-12-19")).toBe("今年（12/19 時点）");
-    expect(yearWord(-1)).toBe("去年");
+    expect(yearWord(-1)).toBe("昨年");
     expect(yearWord(1, "2027-12-19")).toBe("来年（12/19 時点）");
   });
 });
@@ -55,9 +55,9 @@ describe("ドラッグで配分を移す", () => {
   });
   it("落とすと何になるか: 配分のあるチームへ移す・配分のないチームには作る・同じチームは断る", () => {
     const q = quota();
-    expect(dropWord(q, "第2班", "第1班")).toEqual({ ok: true, word: "第1班へ移す" });
-    expect(dropWord(q, "第2班", "")).toEqual({ ok: true, word: "未配分へ移す" });
-    expect(dropWord(q, "", "第1班の1")).toEqual({ ok: true, word: "第1班の1に配分を作る" });
+    expect(dropWord(q, "第2班", "第1班")).toEqual({ ok: true, word: "第1班へ移動" });
+    expect(dropWord(q, "第2班", "")).toEqual({ ok: true, word: "未配分へ移動" });
+    expect(dropWord(q, "", "第1班の1")).toEqual({ ok: true, word: "第1班の1に配分を作成" });
     expect(dropWord(q, "第2班", "第2班")).toEqual({ ok: false, word: "移動先は別のチームを指定" });
     expect(dropWord(q, "第1班の1", "第2班")).toEqual({ ok: false, word: "「第1班の1」に配分なし" });
   });

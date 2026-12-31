@@ -92,7 +92,7 @@ describe("言葉から答えまで（言葉で作る・ミカゲと話す）", (
     const got = await answerWords("q", run, { stage: (s) => stages.push(s) });
     expect(got).toMatchObject({ answer: { sql: "SELECT 1" }, result: { rows: [[1]] }, retried: true });
     expect(sent).toEqual([{ question: "q" }, { question: "q", written: "SELECT NOPE", error: "no such column: NOPE" }]);
-    expect(stages.some((s) => s.includes("書き直し"))).toBe(true);
+    expect(stages.some((s) => s.includes("再作成"))).toBe(true);
     // 2 回目も誤りならそのエラー
     words([{ sql: "SELECT NOPE" }, { sql: "SELECT NOPE" }]);
     await expect(answerWords("q", run)).rejects.toThrow("no such column: NOPE");

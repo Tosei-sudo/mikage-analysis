@@ -306,6 +306,6 @@ export const saveMetrics = (items: (Draft & { newId?: string })[]): Promise<Shar
 
 /** 記録の形（WKT・緯度経度）を MIKAGE（QGIS）の地図に出して寄せる（MIKAGE から開いたときのみ）。 */
 export async function showOnMap(title: string, shapes: string[]): Promise<{ message: string; shown: number }> {
-  if (!canShowOnMap()) throw new DashError("MIKAGE の地図で見るのは、MIKAGE（QGIS）から開いたときのみ可能");
+  if (!canShowOnMap()) throw new DashError("MIKAGE の地図での表示は、MIKAGE（QGIS）から開いたときのみ可能");
   return call<{ message: string; shown: number }>("show", { title, shapes });
 }

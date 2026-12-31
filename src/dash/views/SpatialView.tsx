@@ -275,8 +275,8 @@ function KView({ v }: { v: Extract<SpatialValue, { kind: "k" }> }) {
   return (
     <div className="flex flex-col gap-1">
       <Summary>
-        {k.above.map((r) => <li key={`a${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} のまわりに {b} が偶然より<b>多数</b>（集中）</li>)}
-        {k.below.map((r) => <li key={`b${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} のまわりに {b} が偶然より<b>少数</b>（分散）</li>)}
+        {k.above.map((r) => <li key={`a${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} の周囲に {b} が偶然より<b>多数</b>（集中）</li>)}
+        {k.below.map((r) => <li key={`b${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} の周囲に {b} が偶然より<b>少数</b>（分散）</li>)}
         {!k.nsim ? <li>{NO_SIM}</li> : !k.above.length && !k.below.length ? <li>どの距離でも包絡線の中（偶然との区別不可）</li> : null}
       </Summary>
       <LineChart xs={k.r} xName={km ? "距離（km）" : "距離（m）"} yName="L(r) − r（m）" xFmt={km ? (x) => fmtNum(x / 1000) : fmtNum} lines={[{ ys: k.l, color: tokens?.["--s1"] ?? cssColor("--s1"), label: "L(r) − r（観測）" }]}

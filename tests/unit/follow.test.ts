@@ -44,8 +44,8 @@ describe("MIKAGE と連動", () => {
   it("選んだ記録があれば観測記録で、なければ開いた画像を画像カタログで（なければ画像 ID の列のデータで）", () => {
     const ds = followDatas(DEFS, TABLES, (n) => COLS[n] ?? []);
     const all = followOpts(undefined);
-    expect(followPick(NOW, ds, all)).toEqual({ data: "観測記録", column: "OBS_ID", keys: ["R1", "R2"], label: "MIKAGE で選んだ記録（2 件）" });
-    expect(followPick({ ...NOW, records: [NOW.records[0]] }, ds, all)?.label).toBe("MIKAGE で選んだ記録（1 件）");
+    expect(followPick(NOW, ds, all)).toEqual({ data: "観測記録", column: "OBS_ID", keys: ["R1", "R2"], label: "MIKAGE で選択した記録（2 件）" });
+    expect(followPick({ ...NOW, records: [NOW.records[0]] }, ds, all)?.label).toBe("MIKAGE で選択した記録（1 件）");
     expect(followPick({ ...NOW, records: [] }, ds, all)).toEqual({ data: "画像", column: "IMG_ID", keys: ["IMG-1"], label: "MIKAGE の画像 画像 1" });
     expect(followPick(NOW, ds, { ...all, records: false })?.data).toBe("画像");
     // 画像カタログのデータがない: 観測記録の画像 ID の列で（その画像の記録）

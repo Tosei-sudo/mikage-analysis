@@ -101,11 +101,11 @@ export function removePart(index: number): boolean {
 
 /** 地図の上の案内（何をすればよいか）。 */
 export function askText(ask: Pick<DrawAsk, "kind" | "how">): string {
-  if (ask.kind === "point") return "地図をクリックして置く";
-  if (ask.how === "add") return "足す範囲の頂点をクリック、ダブルクリックで終わり（重なる部分は 1 つに）";
-  if (ask.how === "vertices") return "頂点をドラッグで動かす・辺をドラッグで足す・ダブルクリックで消す";
-  if (ask.how === "remove") return "消す部分をクリック";
-  return "頂点をクリック、ダブルクリックで終わり";
+  if (ask.kind === "point") return "地図をクリックして指定";
+  if (ask.how === "add") return "追加する範囲の頂点をクリック、ダブルクリックで終了（重なる部分は 1 つに結合）";
+  if (ask.how === "vertices") return "頂点をドラッグで移動・辺をドラッグで追加・ダブルクリックで削除";
+  if (ask.how === "remove") return "削除する部分をクリック";
+  return "頂点をクリック、ダブルクリックで終了";
 }
 
 /** 描くのをやめる（Esc。部品を閉じたとき）。owner を渡せばその部品の頼みだけ。 */

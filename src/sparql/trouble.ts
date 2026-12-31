@@ -18,8 +18,8 @@ const WORDS = new Set([...SPARQL_KEYWORDS, ...SPARQL_OTHERS, ...FUNCTIONS].map((
 const PREFIXES = new Set(["rdf", "rdfs", "xsd", "種類", "関係", "属性", "行", ...Object.values(KIND_NAME)]);
 /** SQL の語 → SPARQL での書き方。 */
 const SQL_WORDS = new Map(Object.entries({
-  AND: "&& と書く", OR: "|| と書く", LIKE: "CONTAINS・REGEX で書く", IS: "BOUND・OPTIONAL で書く", BETWEEN: ">= と <= で書く",
-  JOIN: "結合は不要。関係: を使う", ON: "結合は不要。関係: を使う", CASE: "IF で書く", TOP: "文の末尾に LIMIT 行数 と書く",
+  AND: "&& を使用", OR: "|| を使用", LIKE: "CONTAINS・REGEX を使用", IS: "BOUND・OPTIONAL を使用", BETWEEN: ">= と <= を使用",
+  JOIN: "結合は不要。関係: を使用", ON: "結合は不要。関係: を使用", CASE: "IF を使用", TOP: "文の末尾に LIMIT 行数 を記述",
 }));
 const CLOSE: Record<string, string> = { "{": "}", "(": ")", "[": "]" };
 const COMPARE = new Set(["=", "!=", "<", ">", "<=", ">=", "&&", "||"]);
@@ -34,7 +34,7 @@ const say = (t: Token, why: string, word = raw(t)): Trouble => ({ at: t.at, word
 /** 引用符・コメントの外の、全角の空白と記号。 */
 function wide(text: string): Trouble | null {
   for (const m of text.matchAll(/#[^\n]*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|<[^<>\s]*>|([　，．；（）｛｝＝＜＞？“”‘’])/g)) {
-    if (m[1]) return { at: m.index, word: m[1] === "　" ? "全角の空白" : m[1], why: "全角の空白・記号は半角で書く" };
+    if (m[1]) return { at: m.index, word: m[1] === "　" ? "全角の空白" : m[1], why: "全角の空白・記号は半角で入力" };
   }
   return null;
 }
@@ -80,7 +80,7 @@ function missingEnd(toks: Token[]): Trouble | null {
         if (outside.length && (t.v === "}" || (t.v === ")" && here.most === Infinity && word))) here = { n: 0, most: 3 };
         if (t.v === "}") word = "";
       } else if (here.most !== Infinity && ".;,".includes(t.v)) here = { n: 0, most: t.v === "." ? 3 : t.v === ";" ? 2 : 1 };
-      else if (here.most !== Infinity && COMPARE.has(t.v)) return say(t, "比較の式は FILTER( ) の中に書く");
+      else if (here.most !== Infinity && COMPARE.has(t.v)) return say(t, "比較の式は FILTER( ) の中に記述");
       continue;
     }
     if (t.k === "word" && t.v !== "a" && !/^(?:true|false)$/i.test(t.v)) {
@@ -91,7 +91,7 @@ function missingEnd(toks: Token[]): Trouble | null {
     if (here.most === Infinity || joined(was)) continue;
     here.first ??= t;
     if (++here.n <= here.most) continue;
-    if (here.most === 2 && here.first.k === "var") return say(here.first, "; の次は述語から書く（主語から書くなら、前の行は . で終える）");
+    if (here.most === 2 && here.first.k === "var") return say(here.first, "; の次は述語から記述（主語から始める場合は、前の行を . で終了）");
     return say(t, "この前に . か ; が必要");
   }
   return null;
@@ -115,7 +115,7 @@ interface Scan {
 /** 記号: 引用符の閉じ忘れ・-- のコメント。括弧の数と { } の中の変数も数える。 */
 function signTrouble(s: Scan, t: Token, next: Token | undefined): Trouble | null {
   if (t.v === '"' || t.v === "'") return say(t, "引用符の閉じ忘れ");
-  if (t.v === "-" && isPunct(next, "-") && next!.at === t.at + 1) return say(t, "コメントは # で書く", "--");
+  if (t.v === "-" && isPunct(next, "-") && next!.at === t.at + 1) return say(t, "コメントは # で記述", "--");
   if (CLOSE[t.v]) s.depth++;
   else if ("})]".includes(t.v)) s.depth--;
   if (t.v === "{") s.seen.push(new Set());
@@ -149,7 +149,7 @@ function clauseTrouble(t: Token, before: Token | undefined, next: Token | undefi
   const u = upper(t);
   const open = isPunct(next, "(");
   if ((u === "FILTER" || u === "HAVING") && next && !open && next.k !== "word" && next.k !== "pname") return say(t, "条件は ( ) で囲む");
-  if ((u === "DESC" || u === "ASC") && before?.k === "var" && !open) return say(t, `並び順は ${u}(?名前) のように書く`);
+  if ((u === "DESC" || u === "ASC") && before?.k === "var" && !open) return say(t, `並び順は ${u}(?名前) の形式で指定`);
   return (u === "LIMIT" || u === "OFFSET") && next?.k !== "num" ? say(t, "後に行数（数字）が必要") : null;
 }
 
@@ -158,7 +158,7 @@ function wordTrouble(s: Scan, t: Token, next: Token | undefined): Trouble | null
   if (t.k === "word" && t.v !== "a" && !WORDS.has(upper(t))) return say(t, isPunct(next, "(") ? "不明な関数" : "不明な語。値なら \" で囲み、変数なら ? を、名前なら 種類: などを付ける");
   if (t.k !== "pname") return null;
   const p = t.v.slice(0, t.v.indexOf(":"));
-  if (!p) return say(t, ":名前 は SPARQL では使用不可（値を直接書く）");
+  if (!p) return say(t, ":名前 は SPARQL では使用不可（値を直接記述）");
   return !PREFIXES.has(p) && !s.declared.has(p) ? say(t, "不明な接頭辞") : null;
 }
 
@@ -166,7 +166,7 @@ function tokenTrouble(s: Scan, i: number): Trouble | null {
   const t = s.toks[i], next = s.toks[i + 1];
   const sign = t.k === "punct" ? signTrouble(s, t, next) : null;
   if (sign) return sign;
-  if (t.k === "iri" && !t.v) return say(t, "等しくないは != と書く");
+  if (t.k === "iri" && !t.v) return say(t, "等しくないは != を使用");
   const u = upper(t);
   if (SQL_WORDS.has(u)) return say(t, SQL_WORDS.get(u)!);
   if (u === "SELECT") { s.list = s.depth; return null; }
@@ -197,7 +197,7 @@ const placeOf = (text: string, at: number) => {
 export function sparqlMessage(message: string, text: string): string {
   const m = /^error at (\d+):(\d+):\s*([\s\S]*)$/.exec(message);
   if (!m) return `SPARQL: ${message}`;
-  if (/variable that is unbound/.test(m[3])) return "SPARQL の書き方に誤り: GROUP BY にない変数を、集計せずに SELECT に書いている";
+  if (/variable that is unbound/.test(m[3])) return "SPARQL の書き方に誤り: GROUP BY にない変数を、集計せずに SELECT に指定";
   const t = troubleOf(text);
   if (t) return `SPARQL の書き方に誤り（${placeOf(text, t.at)}「${t.word}」）: ${t.why}`;
   if (/overrides an existing variable/.test(m[3])) return "SPARQL の書き方に誤り: SELECT の AS の後が、既に使用中の名前。新しい名前を指定";

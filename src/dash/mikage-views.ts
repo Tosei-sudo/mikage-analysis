@@ -120,7 +120,7 @@ function putPartPanel(label: string, hint: string, size: [number, number], targe
     text: data ? `SELECT * FROM ${quoteName(data)}${time ? ` ORDER BY ${quoteName(time)} DESC` : ""}` : "",
     chart: null, map: [], number: null, body: "", script: "", pick: null, data, link: "filter", build: null, note: hint, ...spec,
   });
-  status(`「${label}」を追加${target ? `（ほかのパネルで${target.word}を選ぶと対象に）` : ""}`);
+  status(`「${label}」を追加${target ? `（他のパネルで${target.word}を選択すると対象に設定）` : ""}`);
 }
 
 /** 入力の部品を足す（対象のある部品は、その表を読むデータを使い、なければ足す）。 */

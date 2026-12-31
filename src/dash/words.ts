@@ -78,14 +78,14 @@ export interface WordsAnswered<R extends WordsRun> {
 export async function answerWords<R extends WordsRun>(question: string, run: (sql: string) => Promise<R>,
   opt: { signal?: AbortSignal; stage?: (s: string) => void; again?: (e: unknown) => boolean } = {}): Promise<WordsAnswered<R>> {
   const stage = opt.stage ?? (() => {});
-  stage("生成 AI が SQL を作成中…（はじめはモデルの読み込みで数十秒）");
+  stage("生成 AI が SQL を作成中…（初回はモデルの読み込みで数十秒）");
   let answer = await askWords(question, undefined, opt.signal);
   try {
     stage("実行中…");
     return { answer, result: await run(answer.sql), retried: false };
   } catch (e) {
     if (opt.signal?.aborted || (opt.again && !opt.again(e))) throw e;
-    stage("SQL がエラー。エラーを伝えて生成 AI が書き直し中…");
+    stage("SQL のエラー。エラーの内容を渡して生成 AI が再作成中…");
     answer = await askWords(question, { written: answer.written, error: (e as Error).message }, opt.signal);
     stage("実行中…");
     return { answer, result: await run(answer.sql), retried: true };

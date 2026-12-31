@@ -76,31 +76,31 @@ export function sparqlEstimate(reads: SparqlRead[], limit: number): number {
 
 /** 「読み込み計画」の文。 */
 export function describeSparql(a: Analysis, reads: SparqlRead[], conditions: Record<string, string> = {}, cacheMinutes = 0, limit = 100_000): string {
-  const lines = ["読み込み計画（SPARQL。問いに出てくる 種類:・関係:・属性: から、読む表と列を決める）", ""];
-  if (a.everything) lines.push(`・${a.why}ので、すべての表のすべての列を読む。`, "");
-  if (!reads.length) lines.push("読む表がない（設定ファイルにない種類・関係だけ）。");
+  const lines = ["読み込み計画（SPARQL。問いに含まれる 種類:・関係:・属性: から、読み込む表と列を決定）", ""];
+  if (a.everything) lines.push(`・${a.why}のため、すべての表のすべての列を読み込み。`, "");
+  if (!reads.length) lines.push("読み込む表なし（設定ファイルにない種類・関係のみ）。");
   reads.forEach((r, n) => {
     const t = r.pick.table;
     lines.push(`${n + 1}. ${t.title && t.title !== t.name ? `${t.name}（${t.title}）` : t.name}`);
-    lines.push(`   読む理由: ${r.pick.why.join("、")}`);
+    lines.push(`   読み込む理由: ${r.pick.why.join("、")}`);
     const saved = workTable(t);
     if (saved) {
-      lines.push(`   作業データから読む: ${fmt(saved.rows.length)} 行（サーバーには聞かない）`, "");
+      lines.push(`   作業データから読み込み: ${fmt(saved.rows.length)} 行（サーバーへの問い合わせなし）`, "");
       return;
     }
-    if (!r.info) lines.push(`   レイヤーの情報を読めない: ${r.problem}`);
+    if (!r.info) lines.push(`   レイヤーの情報の取得に失敗: ${r.problem}`);
     else {
-      if (r.count !== null) lines.push(`   件数: ${fmt(r.count)} 行（サーバーの答え）${r.count > limit ? `。上限 ${fmt(limit)} 行を超える（読み込み条件で絞る）` : ""}`);
+      if (r.count !== null) lines.push(`   件数: ${fmt(r.count)} 行（サーバーの応答）${r.count > limit ? `。上限 ${fmt(limit)} 行を超過（読み込み条件での絞り込みが必要）` : ""}`);
       const where = (base(t, conditions[t.name] ?? "") ?? []).join(" AND ") || "なし（すべての行）";
       lines.push(`   サーバーへ送る WHERE: ${where}`);
       const all = esriColumns(t, r.info.fields);
       if (r.pick.fields) {
         const wanted = new Set([...r.pick.fields].map(fold));
         const cols = all.filter((c) => wanted.has(fold(c.name)) || c.oid).map((c) => c.name);
-        lines.push(`   読む列: ${cols.length} / ${all.length}（${cols.join(", ")}）`);
-      } else lines.push(`   読む列: すべて（${all.length}）`);
+        lines.push(`   読み込む列: ${cols.length} / ${all.length}（${cols.join(", ")}）`);
+      } else lines.push(`   読み込む列: すべて（${all.length}）`);
       const got = cache.age(t.url, cache.stampOf(r.info.raw), cacheMinutes);
-      if (got !== null) lines.push(`   キャッシュ: ${ago(got)}に読んだ答えがある（同じ問い合わせはサーバーに聞かない）`);
+      if (got !== null) lines.push(`   キャッシュ: ${ago(got)}に取得した結果あり（同じ問い合わせはサーバーに送信しない）`);
     }
     lines.push("");
   });
@@ -124,7 +124,7 @@ export async function readSparql(client: Client, reads: SparqlRead[], opt: {
       notes.push([t.name, 0, ""]);
       return;
     }
-    if (!r.info) throw new AnalysisError(`${t.name} のレイヤーの情報を読めない: ${r.problem}`);
+    if (!r.info) throw new AnalysisError(`${t.name} のレイヤーの情報の取得に失敗: ${r.problem}`);
     opt.progress?.(t);
     const got: string[] = [];
     const fields = r.pick.fields ? new Set([...r.pick.fields, ...(opt.also?.(t) ?? []), ...(opt.over ? rowLevelColumns(t) : [])].map(fold)) : null;

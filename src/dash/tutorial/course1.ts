@@ -187,7 +187,7 @@ export const course1: Course = {
         if (first) return first;
         const p = ports();
         if (p && p.y === 0 && p.x + p.w < 12) return widen(1, p);
-        return menu(2, find("#dashArrange"), "高さをそろえる（段ごとに高いほうへ）");
+        return menu(2, find("#dashArrange"), "高さをそろえる（段ごとに最も高いパネルに合わせる）");
       },
       done: topRowTidy,
       wrong: () => (ports() && ports()!.y > 0 ? "「港ごとの件数」が下の段に移動した。題の部分をドラッグして上の段に戻すか、上の「元に戻す」（↶）を押す" : ""),

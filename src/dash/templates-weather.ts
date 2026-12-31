@@ -34,7 +34,7 @@ FROM (SELECT ${name}, ${key}, ${NORTH_FIRST} AS north,
   ${cells.map(([, when], i) => `CLOUD_COVER("SHAPE", ${when}) AS c${i}`).join(",\n  ")}
   FROM ${q(data)})
 ORDER BY north NULLS LAST, 1`,
-    empty: "関心地域なし", note: `${note}。北から順。行を押すと、その地域に絞る。段とアイコンは「設定…」の「天気アイコン」。雨・雪は見分けない`,
+    empty: "関心地域なし", note: `${note}。北から順に表示。行を押すと、その地域に絞り込み。段とアイコンは「設定…」の「天気アイコン」で変更可能。雨・雪の区別なし`,
   });
 }
 
@@ -44,7 +44,7 @@ const week = (r: Resolver, id: string, data: string, at: At): Panel =>
 
 /** 今日・明日の日中を 3 時間ごとに。 */
 const hours = (r: Resolver, id: string, data: string, at: At): Panel =>
-  skyRows(r, id, "今日・明日（3 時間ごと）", data, at, [0, 1].flatMap((n) => HOURS.map((h): [string, string] => [`${dayName(n)} ${h} 時`, `datetime(${dayAt(n)}, '+${h} hours')`])), "雲量の予報を 3 時間ごとに（時刻は画面の時刻の表示の時間帯）");
+  skyRows(r, id, "今日・明日（3 時間ごと）", data, at, [0, 1].flatMap((n) => HOURS.map((h): [string, string] => [`${dayName(n)} ${h} 時`, `datetime(${dayAt(n)}, '+${h} hours')`])), "雲量の予報を 3 時間ごとに表示（時刻は画面の時刻の表示の時間帯）");
 
 /** 雲量の移り変わり: 今から 3 時間ごとに、今日を入れて HOURLY_DAYS 日。地域の平均なので、1 つ選べばその地域の値。 */
 function trend(id: string, data: string, at: At): Panel {
@@ -55,11 +55,11 @@ SELECT CAST(strftime('%d', t.d) AS INTEGER) || ' 日 ' || CAST(strftime('%H', t.
 FROM t CROSS JOIN ${q(data)} a GROUP BY t.d ORDER BY t.d`,
     chart: { kind: "bar", x: "日時", ys: ["雲量（%）"], color: "", colors: { "雲量（%）": "#94a3b8" }, opts: { orient: "v" } },
     rules: [{ column: "雲量（%）", op: "<=", value: String(CLEAR), color: "#f59e0b", background: "" }],
-    empty: "関心地域なし", note: `今から明後日の終わりまでの雲量の予報を 3 時間ごとに。地域の平均（地域を 1 つ選ぶと、その地域の値）。橙は晴れ（雲量 ${CLEAR} % 以下）`,
+    empty: "関心地域なし", note: `現在から明後日の終わりまでの雲量の予報を 3 時間ごとに表示。地域の平均（地域を 1 つ選択すると、その地域の値）。橙は晴れ（雲量 ${CLEAR} % 以下）`,
   });
 }
 
-/** 次に晴れる日と、いちばん雲の少ない日（今日から SKY_DAYS 日の中）。晴れる日の早い順。 */
+/** 次に晴れる日と、最も雲の少ない日（今日から SKY_DAYS 日の中）。晴れる日の早い順。 */
 function clearDay(r: Resolver, id: string, data: string, at: At): Panel {
   const [name, key] = [q(r.col(AREA, "name")), q(r.col(AREA, "id"))];
   const label = `CAST(substr(d, 6, 2) AS INTEGER) || '/' || CAST(substr(d, 9, 2) AS INTEGER) || '（' || substr('日月火水木金土', strftime('%w', d) + 1, 1) || '） ' || ${skyText("c")}`;
@@ -71,16 +71,16 @@ s AS (SELECT *, ${label} AS t,
   ROW_NUMBER() OVER (PARTITION BY oid ORDER BY c, d) AS best
   FROM w WHERE c IS NOT NULL)
 SELECT ${name} AS "地名", COALESCE(MAX(CASE WHEN first = 1 AND c <= ${CLEAR} THEN t END), 'なし') AS "次に晴れる日",
-  MAX(CASE WHEN best = 1 THEN t END) AS "いちばん雲の少ない日", ${key}
+  MAX(CASE WHEN best = 1 THEN t END) AS "最も雲の少ない日", ${key}
 FROM s GROUP BY oid ORDER BY MIN(CASE WHEN c <= ${CLEAR} THEN d END) NULLS LAST, MIN(c), 1`,
-    empty: "予報なし", note: `今日から ${SKY_DAYS} 日の、日中の雲量の予報で。晴れは雲量 ${CLEAR} % 以下（変えるときは「編集」の問いの数を）。「なし」は、この間に晴れる日なし`,
+    empty: "予報なし", note: `今日から ${SKY_DAYS} 日の、日中の雲量の予報から判定。晴れは雲量 ${CLEAR} % 以下（「編集」の問いの数値で変更可能）。「なし」は、この間に晴れる日なし`,
   });
 }
 
 export const WEATHER_TEMPLATES: Template[] = [
   {
     id: "weather", title: "天気ボード", needs: [AREA],
-    description: "関心地域の天気を 1 画面で。今日の天気アイコンと雲の動きの地図、週間・3 時間ごとの天気、雲量の移り変わり、次に晴れる日。地域を選ぶとその地域だけに。大画面にも",
+    description: "関心地域の天気を 1 画面に表示。今日の天気アイコンと雲の動きの地図、週間・3 時間ごとの天気、雲量の移り変わり、次に晴れる日。地域を選択すると、その地域に絞り込み。大画面にも対応",
     make: (r) => {
       const areas = interestData(r);
       const d = areas.name;

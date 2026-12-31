@@ -48,16 +48,16 @@ export function extraEntries(value: unknown, problems: string[]): ExtraEntry[] {
     if (raw === null) return problems.push(`${at} は URL か { "url", "name", "label", "where" } で指定（無視）`);
     const url = clean(raw);
     const service = SERVICE_URL.test(url);
-    if (!service && !LAYER_URL.test(url)) return problems.push(`${at} は …/FeatureServer（サービスの中をすべて）か …/FeatureServer/3（そのレイヤーだけ）の URL で指定（無視）`);
+    if (!service && !LAYER_URL.test(url)) return problems.push(`${at} は …/FeatureServer（サービス内のすべて）か …/FeatureServer/3（そのレイヤーのみ）の URL で指定（無視）`);
     if (seen.has(url.toLowerCase())) return;
     seen.add(url.toLowerCase());
     const o = isObj(v) ? v : {};
     let name = typeof o.name === "string" ? o.name.trim() : "";
     if (name && service) {
-      problems.push(`${at}.name はレイヤーの URL のときだけ（サービスの中の表はレイヤーの名前。無視）`);
+      problems.push(`${at}.name はレイヤーの URL のときのみ指定可能（サービス内の表はレイヤーの名前。無視）`);
       name = "";
     } else if (name && sqlName(name) !== name) {
-      problems.push(`${at}.name「${name}」は文字・数字・_ で、数字以外から（${sqlName(name)} として読む）`);
+      problems.push(`${at}.name「${name}」は文字・数字・_ のみで、先頭は数字以外（${sqlName(name)} として読み込み）`);
       name = sqlName(name);
     }
     const label = typeof o.label === "string" ? o.label.trim() : "";
@@ -122,7 +122,7 @@ export async function expandExtra(entries: ExtraEntry[], ask: (url: string) => P
     }
     const items = [...(Array.isArray(info?.layers) ? info.layers : []), ...(Array.isArray(info?.tables) ? info.tables : [])].filter(readable)
       .sort((a, b) => a.id - b.id);
-    if (!items.length) problems.push(`${e.at}（${e.url}）に読めるレイヤー・表なし`);
+    if (!items.length) problems.push(`${e.at}（${e.url}）に読み込み可能なレイヤー・表なし`);
     for (const it of items) add({ url: `${e.url}/${it.id}`, name: sqlName(it.name), title: `${it.name}（${e.label || service}）`, where: e.where, at: `${e.at}/${it.id}` });
   });
   return out;

@@ -21,7 +21,7 @@ export interface AmidaSpec {
 }
 
 /** たどる時間（ミリ秒、上から下まで）。 */
-export const AMIDA_SPEEDS: [AmidaSpeed, string, number][] = [["short", "短い", 1200], ["normal", "ふつう", 3200], ["long", "じらす", 8000]];
+export const AMIDA_SPEEDS: [AmidaSpeed, string, number][] = [["short", "短い", 1200], ["normal", "標準", 3200], ["long", "じらす", 8000]];
 export const MIN_PEOPLE = 2;
 export const MAX_PEOPLE = 20;
 /** 結果の本数の上限（これより多い分は使わない）。 */

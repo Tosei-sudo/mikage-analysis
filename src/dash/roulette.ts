@@ -27,10 +27,10 @@ export interface RouletteSpec {
   speed: RouletteSpeed;
 }
 
-export const ROULETTE_FROMS: [RouletteFrom, string][] = [["hand", "手で書く"], ["data", "データの列から"]];
-export const ROULETTE_WEIGHS: [RouletteWeigh, string][] = [["", "なし（等しく）"], ["count", "件数（多い値ほど当たりやすく）"], ["sum", "列の合計"]];
+export const ROULETTE_FROMS: [RouletteFrom, string][] = [["hand", "手入力"], ["data", "データの列から"]];
+export const ROULETTE_WEIGHS: [RouletteWeigh, string][] = [["", "なし（等しく）"], ["count", "件数（多い値ほど当たりやすい）"], ["sum", "列の合計"]];
 /** 回る時間（ミリ秒）と回る数。 */
-export const ROULETTE_SPEEDS: [RouletteSpeed, string, number, number][] = [["short", "短い", 2000, 3], ["normal", "ふつう", 4500, 6], ["long", "じらす", 8000, 9]];
+export const ROULETTE_SPEEDS: [RouletteSpeed, string, number, number][] = [["short", "短い", 2000, 3], ["normal", "標準", 4500, 6], ["long", "じらす", 8000, 9]];
 /** 動きを減らす設定のパソコンでの回る時間（ミリ秒）。 */
 export const CALM_MS = 600;
 /** 手で書く候補の長さの上限（文字）。 */

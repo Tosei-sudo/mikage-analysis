@@ -188,7 +188,7 @@ export function outlooks(sim: Simulation, requests: readonly ImagingRequest[], f
 }
 
 /** 撮れそうにない依頼の説明。 */
-export const HARD_HINT = "期間内1回の依頼ごとに、期限までに採用になる見込み（設定の上限で期限まで試算。枠・年間上限・使用時間・雲量・障害を見込む）。期限切れになる依頼を先頭に。押すと選択（撮像依頼の詳細で直す）";
+export const HARD_HINT = "期間内1回の依頼ごとに、期限までに採用される見込みを表示（設定の上限で期限まで試算。枠・年間上限・使用時間・雲量・障害を考慮）。期限切れになる依頼を先頭に表示。押すと選択（内容は「撮像依頼の詳細」に表示）";
 
 /** 期間内1回の有効な依頼の、いちばん遅い期限までの日数（start から。1〜MOST_DAYS）。 */
 export function horizonFor(requests: readonly ImagingRequest[], start: Day): number {
@@ -204,7 +204,7 @@ export function horizonFor(requests: readonly ImagingRequest[], start: Day): num
 
 /** 見込みの理由の言い方。 */
 export function outlookText(o: RequestOutlook): string {
-  if (o.outlook === "期限切れ") return `${o.taken ? `${o.taken} に一部だけ採用。残りの` : ""}最終日の理由: ${o.reason || "見送り"}${o.held > 1 ? `（見送り ${o.held} 日）` : ""}`;
-  if (o.outlook === "未定") return `${MOST_DAYS} 日の試算の中では採用なし（期限はその先）${o.reason ? `。いちばん多い見送りの理由: ${o.reason}` : ""}`;
+  if (o.outlook === "期限切れ") return `${o.taken ? `${o.taken} に一部のみ採用。残りの` : ""}最終日の理由: ${o.reason || "見送り"}${o.held > 1 ? `（見送り ${o.held} 日）` : ""}`;
+  if (o.outlook === "未定") return `${MOST_DAYS} 日の試算の範囲では採用なし（期限はその後）${o.reason ? `。最も多い見送りの理由: ${o.reason}` : ""}`;
   return "";
 }

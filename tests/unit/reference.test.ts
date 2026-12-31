@@ -150,7 +150,7 @@ describe("引く", () => {
     expect(of("SELECT 1; SELECT 2")).toBe("err_one");
     expect(of("DELETE FROM TBL_OBSERVATION")).toBe("err_readonly");
     expect(of("SELECT IN_AOI(SHAPE, 'ない港') FROM TBL_OBSERVATION")).toBe("in_aoi");
-    expect(entryOfError(book, "TBL_X: 件数が上限（100,000 件）を超えたため取得を中止。条件で絞るか、古い行を整理")?.id).toBe("err_limit");
+    expect(entryOfError(book, "TBL_X: 件数が上限（100,000 件）を超えたため取得を中止。条件で絞り込むか、古い行を整理")?.id).toBe("err_limit");
     expect(entryOfError(book, "通信に失敗")).toBe(null);
   });
 });

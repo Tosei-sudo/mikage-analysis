@@ -7,7 +7,7 @@ import { canSave } from "./sharing";
 
 /** 公開の仕方（"" は保存したらすぐ反映）。 */
 export type Publishing = "" | "review";
-export const PUBLISH_MODES: [Publishing, string][] = [["", "保存したらすぐ反映"], ["review", "承認してから公開"]];
+export const PUBLISH_MODES: [Publishing, string][] = [["", "保存後すぐに反映"], ["review", "承認してから公開"]];
 
 /** 確認用の申請（asked: 申請中、returned: 差し戻し。note は申請のメモか差し戻しの理由）。 */
 export interface Asked {
@@ -125,15 +125,15 @@ export interface Answered {
 export function checksOf(panels: Panel[], results: Record<string, Answered | undefined>, data: Record<string, Omit<Answered, "answer"> | undefined> = {}): Check[] | null {
   const sources = Object.entries(data).flatMap(([name, r]) => (r ? [{ name, r }] : []));
   if (sources.some(({ r }) => r.state === "running")) return null;
-  const lost = sources.flatMap(({ name, r }): Check[] => (r.state === "error" ? [{ ok: false, text: `データ「${name}」を読めない: ${r.error || "理由不明"}` }]
-    : r.state === "many" ? [{ ok: false, text: `データ「${name}」は読み込みが多く、まだ読んでいない` }] : []));
+  const lost = sources.flatMap(({ name, r }): Check[] => (r.state === "error" ? [{ ok: false, text: `データ「${name}」の読み込みに失敗: ${r.error || "理由不明"}` }]
+    : r.state === "many" ? [{ ok: false, text: `データ「${name}」は件数が多いため未読み込み` }] : []));
   const seen = panels.flatMap((p) => (results[p.id] ? [{ p, r: results[p.id]! }] : []));
   if (seen.some(({ r }) => r.state === "running")) return null;
-  const bad = lost.length ? lost : seen.flatMap(({ p, r }): Check[] => (r.state === "error" ? [{ ok: false, text: `${nameOf(p)}を読めない: ${r.error || "理由不明"}`, panel: p.id }]
-    : r.state === "many" ? [{ ok: false, text: `${nameOf(p)}は読み込みが多く、まだ読んでいない`, panel: p.id }] : []));
+  const bad = lost.length ? lost : seen.flatMap(({ p, r }): Check[] => (r.state === "error" ? [{ ok: false, text: `${nameOf(p)}の読み込みに失敗: ${r.error || "理由不明"}`, panel: p.id }]
+    : r.state === "many" ? [{ ok: false, text: `${nameOf(p)}は件数が多いため未読み込み`, panel: p.id }] : []));
   const empty = seen.flatMap(({ p, r }): Check[] => (r.state === "done" && r.answer && !r.answer.rows.length ? [{ ok: false, text: `${nameOf(p)}にデータなし`, panel: p.id }] : []));
   const script = seen.flatMap(({ p, r }): Check[] => (r.scriptError ? [{ ok: false, text: `${nameOf(p)}の式に誤り: ${r.scriptError}`, panel: p.id }] : []));
-  if (!seen.length) return [{ ok: true, text: "データを読むパネルなし" }];
+  if (!seen.length) return [{ ok: true, text: "データを読み込むパネルなし" }];
   return [
     ...(bad.length ? bad : [{ ok: true, text: `${seen.length} 枚のパネルをすべて読み込み` }]),
     ...(empty.length ? empty : bad.length ? [] : [{ ok: true, text: "すべてのパネルにデータあり" }]),

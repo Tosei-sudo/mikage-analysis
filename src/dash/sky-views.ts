@@ -84,16 +84,16 @@ export function shownPasses(passes: SkyPass[], o: Pick<SkyOpts, "outside" | "sun
   return passes.filter((p) => (o.outside || p.inside) && !(o.sunInside && p.inside && p.sun && p.sun !== "中まで"));
 }
 
-/** 見通しのドックと同じ見出しの文（「撮像機会 17 回のうち、窓に入るのは 2 回（…）。うち 1 回は前後に振って窓に入れる」）。 */
+/** 見通しのドックと同じ見出しの文（「撮像機会 17 回のうち、窓に入るのは 2 回（…）。うち 1 回は前後に振ると窓に入る」）。 */
 export function skySummary(a: Pick<SkyAnswer, "passes" | "problems">, o: Pick<SkyOpts, "sunInside">, when: string): string {
   const inside = a.passes.filter((p) => p.inside);
   let text = `撮像機会 ${a.passes.length} 回のうち、窓に入るのは ${inside.length} 回（${when}）`;
   const turned = inside.filter((p) => p.swung).length;
-  if (turned) text += `。うち ${turned} 回は前後に振って窓に入れる`;
+  if (turned) text += `。うち ${turned} 回は前後に振ると窓に入る`;
   const hidden = o.sunInside ? inside.filter((p) => p.sun && p.sun !== "中まで").length : 0;
   if (hidden) text += `。中まで日が差さない ${hidden} 回は除外`;
   if (!inside.length && a.passes.length && !a.passes.some((p) => p.squint !== "—")) {
-    text += "。真横でしか撮らない衛星では、開口部の向きによっては窓に入らない（前後に振れる衛星なら入ることがある）";
+    text += "。真横でしか撮像しない衛星では、開口部の向きによっては窓に入らない（前後に振れる衛星なら入る場合あり）";
   }
   const overlapping = inside.filter((p) => p.overlap && p.overlap !== "なし").length;
   if (overlapping) text += `。SAR の ${overlapping} 回は点と同じ距離に建物の面が重なる（「重なり」の列）`;

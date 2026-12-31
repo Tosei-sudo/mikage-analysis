@@ -131,7 +131,7 @@ function dataUrlOf(img: HTMLImageElement): string | null {
 const loadImage = (src: string) => new Promise<HTMLImageElement>((res, rej) => {
   const img = new Image();
   img.onload = () => res(img);
-  img.onerror = () => rej(new Error("画面の絵を作成不可"));
+  img.onerror = () => rej(new Error("画面の画像は作成不可"));
   img.src = src;
 });
 

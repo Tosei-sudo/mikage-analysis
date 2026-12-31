@@ -47,7 +47,7 @@ export function alertsOf(v: unknown, panels: Pick<Panel, "id">[], problems: stri
     if (!isObj(a) || typeof a.value !== "number" || !Number.isFinite(a.value) || !OPS.includes(a.op as RuleOp)) continue;
     const panel = str(a.panel, 64);
     if (!ids.has(panel)) {
-      problems.push(`知らせ「${str(a.text, 40) || panel}」の見るパネルなし`);
+      problems.push(`通知「${str(a.text, 40) || panel}」の対象パネルなし`);
       continue;
     }
     const id = str(a.id, 64) || `a${out.length + 1}`;
@@ -118,7 +118,7 @@ function test(op: RuleOp, a: number, b: number): boolean {
   }
 }
 
-const OP_WORDS: Record<RuleOp, string> = { ">": "を超えた", ">=": "以上", "<": "を下回った", "<=": "以下", "=": "と同じ", "!=": "と違う" };
+const OP_WORDS: Record<RuleOp, string> = { ">": "を超えた", ">=": "以上", "<": "を下回った", "<=": "以下", "=": "と同じ", "!=": "と異なる" };
 const ON_WORDS: Record<AlertOn, string> = { value: "", rows: "行の数", unusual: "いつもと違う点", projected: "見通し" };
 
 export interface Fired {

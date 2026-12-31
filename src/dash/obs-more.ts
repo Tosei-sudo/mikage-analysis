@@ -32,7 +32,7 @@ export function trendSpecOf(v: unknown): TrendSpec {
 /** いつもを見る日数（0 は記録の最初から）。 */
 export const UNUSUAL_DAYS = [30, 90, 180, 365, 0] as const;
 /** いつもの何倍で「違う」とするか（敏感・ふつう・鈍い）。 */
-export const UNUSUAL_FACTORS: [number, string][] = [[2, "敏感（2 倍）"], [3, "ふつう（3 倍）"], [5, "鈍い（5 倍）"]];
+export const UNUSUAL_FACTORS: [number, string][] = [[2, "敏感（2 倍）"], [3, "標準（3 倍）"], [5, "鈍い（5 倍）"]];
 /** 場所: いつもの場所からこれより近ければ見ない（km）。 */
 export const UNUSUAL_KM = [0.5, 1, 2, 5, 10, 50] as const;
 /** 不在: 最後の確認からこれより短ければ見ない（日）。 */
@@ -77,7 +77,7 @@ export function changeSpecOf(v: unknown): ChangeSpec {
 // ---- 可動部 --------------------------------------------------------------------------------------------
 
 export type PartsView = "plan" | "now" | "trend" | "changes";
-export const PARTS_VIEWS: [PartsView, string][] = [["plan", "平面図"], ["now", "いまの一覧"], ["trend", "状態の推移"], ["changes", "変わった記録"]];
+export const PARTS_VIEWS: [PartsView, string][] = [["plan", "平面図"], ["now", "現在の一覧"], ["trend", "状態の推移"], ["changes", "変化した記録"]];
 export type PartsUnit = "day" | "week";
 export const PARTS_UNITS: [PartsUnit, string][] = [["day", "日"], ["week", "週"]];
 export interface PartsSpec {

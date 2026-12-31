@@ -182,7 +182,7 @@ describe("入力の部品（2 段目）", () => {
     await sample.locator(".inside:has-text('1 件')").waitFor();
     const sampleId = await sample.getAttribute("data-event");
     expect((await rowsOf(EVENT_LINKS, `EVENT_ID = '${sampleId}' AND ITEM_ID = '${image}'`)).map((f) => f.attributes.ITEM_TYPE)).toEqual(["image"]);
-    // 新しいイベント: 範囲を地図で描く（3 点、ダブルクリックで終わり）
+    // 新しいイベント: 範囲を地図で描く（3 点、ダブルクリックで終了）
     // 開いたまま 3 時間たってから書き始めたら、始まりの既定は開いたときでなく、書き始めたとき
     const start = part.locator("input[aria-label=開始日時]");
     const opened = await start.inputValue();
@@ -263,9 +263,9 @@ describe("入力の部品（2 段目）", () => {
     await part.locator("input[aria-label=名前]").fill("e2e 岸壁");
     await kind.selectOption("area");
     await part.locator(".drawButton").click();
-    await part.getByText("ダブルクリックで終わり").waitFor();
+    await part.getByText("ダブルクリックで終了").waitFor();
     await kind.selectOption("point");
-    await part.getByText("ダブルクリックで終わり").waitFor({ state: "detached" });
+    await part.getByText("ダブルクリックで終了").waitFor({ state: "detached" });
     // 打った名前は残り、別の行を押すと捨てる前に聞く
     expect(await part.locator("input[aria-label=名前]").inputValue()).toBe("e2e 岸壁");
     await part.locator(".interestRow button").first().click();

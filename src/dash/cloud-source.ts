@@ -17,7 +17,7 @@ export async function fileSource(info: () => Promise<unknown>, frame: (query: { 
   const a = (await info()) as Record<string, unknown> | null;
   const grid = a && { width: a.width, height: a.height, west: a.west, north: a.north, dx: a.dx, dy: a.dy };
   if (!a || !grid || !Object.values(grid).every(num) || !(grid.dx && grid.dy) || !Array.isArray(a.times) || !a.times.every(num) || typeof a.version !== "string") {
-    throw new Error("MIKAGE の雲量の答えの形が違う（MIKAGE を更新）");
+    throw new Error("MIKAGE の雲量の応答の形式が異なる（MIKAGE の更新が必要）");
   }
   const shape = grid as unknown as RasterGrid;
   const times = a.times as number[];
@@ -28,7 +28,7 @@ export async function fileSource(info: () => Promise<unknown>, frame: (query: { 
     key: (i) => `file:${version}:${times[i]}`,
     read: async (i) => {
       const values = await frame({ version, time: times[i] });
-      if (values.length !== shape.width * shape.height) throw new Error("MIKAGE の雲量の答えの大きさが違う（MIKAGE を更新）");
+      if (values.length !== shape.width * shape.height) throw new Error("MIKAGE の雲量の応答の大きさが異なる（MIKAGE の更新が必要）");
       return values;
     },
   };

@@ -63,7 +63,7 @@ const build = (patch: Partial<BuildSpec>): BuildSpec => ({ group: "", time: "", 
 /** データ data（列・行の見本・ID の列・期間の列）から、パネルの候補。 */
 export function suggestPanels(data: string, columns: string[], rows: SqlValue[][], key = "", timeColumn = ""): Suggestion[] {
   const stats = statsOf(columns, rows);
-  const out: Suggestion[] = [{ key: "count", title: "件数", why: "記録の数（ほかで選ぶと、その数）", kind: "number", build: build({}), on: true }];
+  const out: Suggestion[] = [{ key: "count", title: "件数", why: "記録の数（他のパネルの選択に連動）", kind: "number", build: build({}), on: true }];
   const time = stats.find((s) => s.name === timeColumn && s.time) ?? stats.find((s) => s.time);
   if (time) {
     const span = Date.parse(time.max.slice(0, 10)) - Date.parse(time.min.slice(0, 10));
@@ -76,17 +76,17 @@ export function suggestPanels(data: string, columns: string[], rows: SqlValue[][
   // 種類: 2〜30 種類で、1 つの値に平均 2 件以上（すべて違う値の列はメモなど）
   const kinds = stats.filter((s) => !s.numeric && !s.time && s.kinds >= 2 && s.kinds <= MAX_KINDS && s.kinds * 2 <= s.values && s.length <= 40 && s.name !== key && !ID_LIKE.test(s.name) && !/^SHAPE$/i.test(s.name));
   kinds.slice(0, 4).forEach((s, i) => {
-    out.push({ key: `kind:${s.name}`, title: `${s.name}ごとの件数`, why: `${s.name} の値（${s.kinds} 種類）ごとの数。押すと、ほかのパネルをその値に絞る`, kind: "chart", build: build({ group: s.name }), chartKind: s.kinds <= 6 && i > 0 ? "pie" : "bar", on: i < 2 });
+    out.push({ key: `kind:${s.name}`, title: `${s.name}ごとの件数`, why: `${s.name} の値（${s.kinds} 種類）ごとの数。押すと、他のパネルをその値に絞り込み`, kind: "chart", build: build({ group: s.name }), chartKind: s.kinds <= 6 && i > 0 ? "pie" : "bar", on: i < 2 });
   });
   const nums = stats.filter((s) => s.numeric && s.kinds > 1 && s.name !== key && !ID_LIKE.test(s.name) && !/^(PIXEL_[XY]|HEADING)$/i.test(s.name));
   for (const s of nums.slice(0, 2)) {
-    out.push({ key: `avg:${s.name}`, title: `${s.name}の平均`, why: `${s.name} の平均（選ぶと、その平均）`, kind: "number", build: build({ measure: "avg", of: s.name }), on: false });
+    out.push({ key: `avg:${s.name}`, title: `${s.name}の平均`, why: `${s.name} の平均（他のパネルの選択に連動）`, kind: "number", build: build({ measure: "avg", of: s.name }), on: false });
   }
-  if (columns.some((c) => /^SHAPE$/i.test(c))) out.push({ key: "map", title: data, why: "記録の位置を地図に（押す・囲むと、ほかのパネルを絞る）", kind: "map", build: build({}), on: true });
-  out.push({ key: "table", title: `${data}の一覧`, why: "記録を 1 件 1 行の表で（押すと、ほかのパネルを絞る）", kind: "table", build: build({}), on: true });
+  if (columns.some((c) => /^SHAPE$/i.test(c))) out.push({ key: "map", title: data, why: "記録の位置を地図に表示（押す・囲むと、他のパネルを絞り込み）", kind: "map", build: build({}), on: true });
+  out.push({ key: "table", title: `${data}の一覧`, why: "記録を 1 件 1 行の表で表示（押すと、他のパネルを絞り込み）", kind: "table", build: build({}), on: true });
   if (kinds[0]) {
-    out.push({ key: `sel:${kinds[0].name}`, title: kinds[0].name, why: `上の欄に ${kinds[0].name} を選ぶ欄（選ぶと、すべてのパネルを絞る）`, kind: "selector", selector: { ...newSelector(), column: kinds[0].name }, dock: "top", on: false });
+    out.push({ key: `sel:${kinds[0].name}`, title: kinds[0].name, why: `上の欄に ${kinds[0].name} の選択欄（選択すると、すべてのパネルを絞り込み）`, kind: "selector", selector: { ...newSelector(), column: kinds[0].name }, dock: "top", on: false });
   }
-  if (time) out.push({ key: "period", title: "期間の切り替え", why: `上の欄に「すべて・今日・7 日・30 日…」（${time.name} で絞る）`, kind: "period", on: true });
+  if (time) out.push({ key: "period", title: "期間の切り替え", why: `上の欄に「すべて・今日・7 日・30 日…」（${time.name} で絞り込み）`, kind: "period", on: true });
   return out;
 }

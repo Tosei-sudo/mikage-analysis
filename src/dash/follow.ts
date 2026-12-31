@@ -93,7 +93,7 @@ export function followPick(now: FollowNow, datas: FollowData[], o: FollowOpts): 
     const d = datas.find((x) => x.kind === OBS && x.idColumn);
     if (d) {
       const keys = now.records.map((r) => r.id);
-      return { data: d.name, column: d.idColumn, keys, label: `MIKAGE で選んだ記録（${keys.length.toLocaleString("ja-JP")} 件）` };
+      return { data: d.name, column: d.idColumn, keys, label: `MIKAGE で選択した記録（${keys.length.toLocaleString("ja-JP")} 件）` };
     }
   }
   if (o.image && now.image) {

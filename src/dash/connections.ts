@@ -6,7 +6,7 @@ import { stampOf } from "../sql/cache";
 
 /** 状態（並びは悪い順）。 */
 export type ConnState = "down" | "slow" | "ok" | "wait";
-export const CONN_LABEL: Record<ConnState, string> = { down: "止まっている", slow: "遅い", ok: "つながる", wait: "確認中" };
+export const CONN_LABEL: Record<ConnState, string> = { down: "停止", slow: "遅延", ok: "正常", wait: "確認中" };
 const ORDER: Record<ConnState, number> = { down: 0, slow: 1, ok: 2, wait: 3 };
 
 /** 見え方（view.opts）: 確かめる間隔（秒）と、遅いとみなす速さ（ミリ秒）。 */

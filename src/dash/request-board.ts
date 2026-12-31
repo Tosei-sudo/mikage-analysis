@@ -69,9 +69,9 @@ const MOVES: Record<string, Partial<Record<Lane, Move>>> = {
 
 /** 置けない理由（今の状態, 落とす枠）。 */
 const REFUSALS: Record<string, string> = {
-  "有効>draft": "承認済みは申請中へ戻せない（止めるときは無効へ）",
-  "有効>returned": "承認済みは差し戻し不可（止めるときは無効へ）",
-  "停止>draft": "停止中は申請中へ戻せない（再開は有効へ）",
+  "有効>draft": "承認済みは申請中への変更不可（停止する場合は無効へ）",
+  "有効>returned": "承認済みは差し戻し不可（停止する場合は無効へ）",
+  "停止>draft": "停止中は申請中への変更不可（再開は有効へ）",
   "停止>returned": "停止中は差し戻し不可（再開は有効へ）",
 };
 
@@ -88,7 +88,7 @@ export function moveOf(status: string, to: Lane): Move | { refused: string } | n
   if (laneOf(status) === to) return null;
   const m = MOVES[status]?.[to];
   if (m) return m;
-  return { refused: REFUSALS[`${status}>${to}`] ?? (status === "却下" ? "却下済みは変更不可" : status === "差し戻し" ? "差し戻し中（申請者の出し直し待ち）" : `${status}から${LANE_WORDS[to]}へは不可`) };
+  return { refused: REFUSALS[`${status}>${to}`] ?? (status === "却下" ? "却下済みは変更不可" : status === "差し戻し" ? "差し戻し中（申請者の再申請待ち）" : `${status}から${LANE_WORDS[to]}への変更は不可`) };
 }
 
 /** 何枚かを枠へ: 動かすもの・置けないもの（理由つき）・理由を聞くか・離すと何になるかの言葉。 */

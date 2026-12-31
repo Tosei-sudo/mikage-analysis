@@ -291,7 +291,7 @@ group("読む", () => {
     let sql = buildSql(newBuilder({ table: "TBL_AI_RESULT", joins: [newJoin("TBL_IMAGE_CATALOG", "IMAGE_ID", "IMG_ID")], where: "t0.MODEL = 'none'", figures: [newFigure("count")] }));
     let [rows, reads] = await run(fake, tables, sql);
     expect(rows).toEqual([[0]]);
-    expect(reads.TBL_IMAGE_CATALOG).toEqual([0, "結合する行がないので読み込みなし"]);
+    expect(reads.TBL_IMAGE_CATALOG).toEqual([0, "結合する行がないため読み込みなし"]);
     expect(asked(fake, CAT)).toEqual([]);
     const answer = fake.answer.bind(fake);
     fake.answer = (url, form) => {
@@ -301,10 +301,10 @@ group("読む", () => {
     sql = sql.replace("'none'", "'m1'");
     [rows, reads] = await run(fake, tables, sql);
     expect(rows).toEqual([[3]]);
-    expect(reads).toEqual({ TBL_AI_RESULT: [5, "サーバーで絞り込めず、読み込み条件だけで読み込み"], TBL_IMAGE_CATALOG: [40, "サーバーで絞り込めず、読み込み条件だけで読み込み"] });
+    expect(reads).toEqual({ TBL_AI_RESULT: [5, "サーバーでの絞り込み不可。読み込み条件のみで読み込み"], TBL_IMAGE_CATALOG: [40, "サーバーでの絞り込み不可。読み込み条件のみで読み込み"] });
     [rows, reads] = await run(fake, tables, "SELECT COUNT(*) FROM TBL_AI_RESULT WHERE MODEL = 'm1'");
     expect(rows).toEqual([[3]]);
-    expect(reads).toEqual({ TBL_AI_RESULT: [5, "サーバーで絞り込めず、読み込み条件だけで読み込み"] });
+    expect(reads).toEqual({ TBL_AI_RESULT: [5, "サーバーでの絞り込み不可。読み込み条件のみで読み込み"] });
   });
 
   it("keys go in chunks, many number keys as a range, and a local table gives keys too", async () => {
@@ -388,15 +388,15 @@ group("読む", () => {
     const text = describe(reading, conditions);
     expect(fake.asked.filter(([u]) => u.endsWith("/query")).every(([, form]) => form.returnCountOnly === "true")).toBe(true);
     expect(text).toContain("1. TBL_AI_RESULT（AI）  SQL では a");
-    expect(text).toContain("件数: 3 行（サーバーの答え）");
+    expect(text).toContain("件数: 3 行（サーバーの応答）");
     expect(text).toContain("サーバーへ送る WHERE: (MODEL = 'm1')");
-    expect(text).toContain("読む列: 4 / 5（OBJECTID, IMAGE_ID, MODEL, NOTE）");
+    expect(text).toContain("読み込む列: 4 / 5（OBJECTID, IMAGE_ID, MODEL, NOTE）");
     expect(text).toContain(`送らない条件: a."NOTE" <> 'x' … 文字の大小比較`);
     expect(text).toContain("2. TBL_IMAGE_CATALOG（画像）  SQL では c");
     expect(text).toContain("サーバーへ送る WHERE: (N < 30)");
-    expect(text).toContain("結合キー: 先に読む TBL_AI_RESULT の IMAGE_ID の値で IMG_ID を絞る");
+    expect(text).toContain("結合キー: 先に読み込む TBL_AI_RESULT の IMAGE_ID の値で IMG_ID を絞り込み");
     expect(text).not.toContain("TBL_IMAGE_CATALOG の IMG_ID の値");
-    expect(text).toContain("PC だけで見る条件: length(c.PATH) > 3 … 関数");
+    expect(text).toContain("PC のみで判定する条件: length(c.PATH) > 3 … 関数");
     await expect(prepareReads(fake.client(), tables.map((t) => [t, null]), "SELECT NOPE FROM TBL_AI_RESULT")).rejects.toThrow(AnalysisError);
   });
 
@@ -409,29 +409,29 @@ group("読む", () => {
     // WITH の外の条件は、中の表の列に直して送る。外で使わない列は読まない
     let text = await plan("WITH w AS (SELECT IMAGE_ID AS I, MODEL AS M, NOTE FROM TBL_AI_RESULT) SELECT I FROM w WHERE M = 'm1'");
     expect(text).toContain("サーバーへ送る WHERE: (MODEL = 'm1')");
-    expect(text).toContain("読む列: 3 / 5（OBJECTID, IMAGE_ID, MODEL）");
-    expect(text).not.toContain("すべての行を読む理由");
+    expect(text).toContain("読み込む列: 3 / 5（OBJECTID, IMAGE_ID, MODEL）");
+    expect(text).not.toContain("すべての行を読み込む理由");
     // 2 回使う表は、どちらかで使う行を 1 度に読む
     text = await plan("SELECT COUNT(*) FROM TBL_AI_RESULT a JOIN TBL_AI_RESULT b ON a.IMAGE_ID = b.IMAGE_ID WHERE a.MODEL = 'm1' AND b.MODEL = 'm2'");
     expect(text).toContain("1. TBL_AI_RESULT（AI）  SQL では a・b");
     expect(text).toContain("(MODEL = 'm1') OR (MODEL = 'm2')");
     text = await plan("SELECT COUNT(*) FROM TBL_AI_RESULT a, TBL_AI_RESULT b WHERE a.MODEL = 'm1'");
     expect(text).toContain("サーバーへ送る WHERE: なし（すべての行）");
-    expect(text).toContain("すべての行を読む理由: SQL に同じ表が 2 回以上あり、条件のない（送れない）使い方がある");
+    expect(text).toContain("すべての行を読み込む理由: SQL に同じ表が 2 回以上あり、条件のない（送信不可の）使い方を含む");
     // 中の行を減らすと答えが変わる条件は送らず、理由を出す
     text = await plan("SELECT * FROM (SELECT * FROM TBL_AI_RESULT LIMIT 3) WHERE MODEL = 'm1'");
-    expect(text).toContain("すべての行を読む理由: SQL の条件に、サーバーへ送れるものなし（理由は下に）");
-    expect(text).toContain("PC だけで見る条件: \"MODEL\" = 'm1' … LIMIT のある WITH・副問い合わせの外の条件（中の WHERE に書くと送れる）");
+    expect(text).toContain("すべての行を読み込む理由: SQL の条件に、サーバーへ送信できるものなし（理由は下に表示）");
+    expect(text).toContain("PC のみで判定する条件: \"MODEL\" = 'm1' … LIMIT のある WITH・副問い合わせの外の条件（中の WHERE に書くと送信可能）");
     text = await plan("SELECT * FROM (SELECT MODEL, COUNT(*) AS N FROM TBL_AI_RESULT GROUP BY MODEL) WHERE MODEL = 'm1' AND N > 1");
     expect(text).toContain("サーバーへ送る WHERE: (MODEL = 'm1')");
-    expect(text).toContain("PC だけで見る条件: \"N\" > 1 … まとめた後");
+    expect(text).toContain("PC のみで判定する条件: \"N\" > 1 … 集計後の値");
     // UNION は、SELECT ごとに自分の表へ
     text = await plan("SELECT IMAGE_ID FROM TBL_AI_RESULT WHERE MODEL = 'm1' UNION SELECT IMG_ID FROM TBL_IMAGE_CATALOG WHERE N < 3");
     expect(text).toContain("サーバーへ送る WHERE: (MODEL = 'm1')");
     expect(text).toContain("サーバーへ送る WHERE: (N < 3)");
     // WITH の中の結合でも、つなぐ列の値で絞る
     text = await plan("WITH w AS (SELECT IMAGE_ID FROM TBL_AI_RESULT WHERE MODEL = 'm1') SELECT c.SAT FROM TBL_IMAGE_CATALOG c JOIN w ON w.IMAGE_ID = c.IMG_ID");
-    expect(text).toContain("結合キー: 先に求める WITH の w の答えの値で IMG_ID を絞る");
+    expect(text).toContain("結合キー: 先に求める WITH の w の結果の値で IMG_ID を絞り込み");
   });
 });
 

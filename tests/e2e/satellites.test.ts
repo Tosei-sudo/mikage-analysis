@@ -108,8 +108,8 @@ describe("衛星の今の位置", () => {
     for (const d of col(r, "t3", "TLE の経過日数")) expect(Number(d)).toBeLessThan(14);
     // 凡例: 今見える範囲と今の位置だけ、種別の色
     const legend = await page.locator("section[data-panel=t2] .mapLegend").innerText();
-    expect(legend).toContain("衛星の位置: 今見える範囲");
-    expect(legend).toContain("今の位置");
+    expect(legend).toContain("衛星の位置: 現在見える範囲");
+    expect(legend).toContain("現在の位置");
     expect(legend).not.toMatch(/軌跡|90 分/);
     expect(legend).toContain("SAR");
   });
@@ -159,7 +159,7 @@ describe("衛星の今の位置", () => {
     await boxes.first().waitFor();
     expect(await boxes.count()).toBe(1);
     const box = boxes.nth(0);
-    expect(await box.locator("input[aria-label=レイヤーの題]").inputValue()).toBe("今の位置");
+    expect(await box.locator("input[aria-label=レイヤーの題]").inputValue()).toBe("現在の位置");
     expect(await box.locator("select[aria-label=レイヤーの更新の間隔]").inputValue()).toBe("1");
     expect(await page.inputValue("select[aria-label=更新の間隔]")).toBe("1");
     expect(await page.inputValue("select[aria-label=描き方]")).toBe("area");
@@ -211,7 +211,7 @@ describe("衛星の今の位置", () => {
     expect(sar90).toHaveLength(4);
     expect(sar90.filter(([n]) => String(n).startsWith("SAR")).map(([, w]) => /^(MULTI)?POLYGON \(\(/.test(String(w)))).toEqual([true, true]);
     const legend = await page.locator(`section[data-panel=${id}] .mapLegend`).innerText();
-    for (const x of ["衛星の位置: 前後 15 分の軌跡", "今から 90 分に見える範囲", "今見える範囲", "今の位置"]) expect(legend).toContain(x);
+    for (const x of ["衛星の位置: 前後 15 分の軌跡", "今後 90 分に見える範囲", "現在見える範囲", "現在の位置"]) expect(legend).toContain(x);
   });
 
   it("読むだけ・ページの誤りなし", () => {

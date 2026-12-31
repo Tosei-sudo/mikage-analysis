@@ -128,7 +128,7 @@ async function dragMap(fx: number, fy: number, tx: number, ty: number): Promise<
   await page.mouse.up();
 }
 
-/** 地図で 3 点の範囲を描く（ダブルクリックで終わり）。 */
+/** 地図で 3 点の範囲を描く（ダブルクリックで終了）。 */
 async function drawTriangle(points: [number, number][]): Promise<void> {
   await clickMap(...points[0]);
   await clickMap(...points[1]);
@@ -179,7 +179,7 @@ describe("入力「共有の関心地域」", () => {
       await drawTriangle([[0.75, 0.75], [0.85, 0.75], [0.80, 0.85]]);
       await part.locator(".shapeText:has-text('2 か所')").waitFor();
       await part.locator(".removePartButton").click();
-      await page.waitForSelector(".mapDrawAsk:has-text('消す部分をクリック')");
+      await page.waitForSelector(".mapDrawAsk:has-text('削除する部分をクリック')");
       await clickMap(0.80, 0.78);
       await part.locator(".shapeText:has-text('2 か所')").waitFor({ state: "detached" });
       await page.waitForSelector(".mapDrawAsk", { state: "detached" });
@@ -197,7 +197,7 @@ describe("入力「共有の関心地域」", () => {
       await part.locator(".orgAreaRow", { hasText: "e2e 新しい港" }).waitFor();
       // 頂点を直す: 頂点（はじめに描いた点）をドラッグ → 更新で形が変わる（頂点の数は同じ）
       await part.locator(".editVerticesButton").click();
-      await page.waitForSelector(".mapDrawAsk:has-text('頂点をドラッグで動かす')");
+      await page.waitForSelector(".mapDrawAsk:has-text('頂点をドラッグで移動')");
       await dragMap(0.40, 0.40, 0.33, 0.33);
       await part.locator(".shapeText:has-text('（描いた形）')").waitFor();
       await page.click(".mapDrawAsk button:has-text('終了')");

@@ -90,7 +90,7 @@ export const targetLabel = computed(() => {
 /** 知らせる文のはじめ（「…の列「…」を消すか、名前を変える予定です」）。 */
 export function planWords(): string {
   const g = target.peek();
-  const what = g.metric ? "の定義を変える" : g.column === WHOLE ? "を消す" : g.how === "gone" ? "を消すか、名前を変える" : "の値や意味を変える";
+  const what = g.metric ? "の定義を変更する" : g.column === WHOLE ? "を削除する" : g.how === "gone" ? "を削除するか、名前を変更する" : "の値や意味を変更する";
   return `${targetLabel.peek()}${what}予定です`;
 }
 
@@ -165,7 +165,7 @@ export async function load(): Promise<void> {
     if (now !== turn) return;
     boards.value = list;
     checked.value = tables;
-    busy.value = "今すでに動かないものを確認中…";
+    busy.value = "現時点で動作しないものを確認中…";
     const bad = await impactOf({ kind: "now" }, list, tables, { cancelled: () => now !== turn });
     if (!bad || now !== turn) return;
     broken.value = bad;
@@ -207,7 +207,7 @@ export async function choose(patch: Partial<Target>): Promise<void> {
       const got = await ask(t);
       if (now !== turn) return;
       checked.value = checked.peek().map((x) => (x.name === got.name ? got : x));
-      if (!got.columns.length) throw new Error(`${nameWith(t.title, t.name)} の列を読めない（サーバーに接続できないか、見る権限なし）`);
+      if (!got.columns.length) throw new Error(`${nameWith(t.title, t.name)} の列は読み込み不可（サーバーに接続できないか、閲覧の権限なし）`);
     }
     // 開いている間に調べ終えていなければ、続ける
     if (!broken.peek()) {
@@ -226,7 +226,7 @@ export async function choose(patch: Partial<Target>): Promise<void> {
 
 export function saveImpactCsv(list: BoardImpact[], name: string): void {
   const rows = rowsOf(list, titleOf).map((r) => [
-    r.board ? r.board.title : `自分だけのダッシュボード ${r.count} 件`, r.board?.id ?? "", r.owner, r.at, r.panels.join("、"), r.n, effectLabel(r.effect), r.why,
+    r.board ? r.board.title : `自分のみのダッシュボード ${r.count} 件`, r.board?.id ?? "", r.owner, r.at, r.panels.join("、"), r.n, effectLabel(r.effect), r.why,
   ]);
   saveCsv(`${name}_${fileStamp()}.csv`, csvText(["ダッシュボード", "ID", "作成者", "使っているところ", "影響を受けるパネル", "数", "どうなるか", "理由"], rows), { what: "web-impact", used: usedTables(["TBL_DASHBOARD"]), count: rows.length });
 }
@@ -250,7 +250,7 @@ export async function tell(text: string, list: BoardImpact[], step: (done: numbe
     step(i + 1);
   }
   const done = list.length - failed.length;
-  if (done) status(`${done} 件のダッシュボードにコメントで知らせた`, failed.length ? "warn" : "ok");
+  if (done) status(`${done} 件のダッシュボードにコメントで連絡`, failed.length ? "warn" : "ok");
   return failed;
 }
 

@@ -105,7 +105,7 @@ export interface QuickSource {
  * 画像カタログは問いの表（なければ 1 つ目）。オブジェクト ID（OBJECTID）の列が要る（画像のカードと同じ）。
  */
 export function quicklookSource(data: LayerData, redraw: () => void): QuickSource {
-  if (!mikage.on) return { thumb: () => null, note: "クイックルックは MIKAGE から開いたときだけ（サムネイルは MIKAGE が取得）" };
+  if (!mikage.on) return { thumb: () => null, note: "クイックルックは MIKAGE から開いたときのみ使用可能（サムネイルは MIKAGE が取得）" };
   const table = catalogOfText(data.text, catalogTables());
   if (!table) return { thumb: () => null, note: "設定ファイルに画像カタログ（imageCatalogs）なし" };
   const cards = cardRows(data.columns, data.rows, cardColumns(table), catalogLabel(table, catalogSources()), table.url);
@@ -130,7 +130,7 @@ export function quicklookSource(data: LayerData, redraw: () => void): QuickSourc
       if (t !== "loading") mine.set(key, t);
       return t;
     },
-    note: cards.length > QL_MAX ? `サムネイルは先頭の ${QL_MAX} 枚まで（ほかは範囲だけ）` : "",
+    note: cards.length > QL_MAX ? `サムネイルは先頭の ${QL_MAX} 枚まで（他は範囲のみ）` : "",
   };
 }
 
@@ -158,7 +158,7 @@ export function addQuicklook(): void {
     id: panelId(st.layout.peek().panels.map((p) => p.id)), kind: "map", title: "画像のクイックルック", x: 0, y: 0, w: 8, h: 8, lang: "sql",
     text: `SELECT * FROM ${quoteName(name)} ORDER BY ${quoteName(cardColumns(table).acquired)} DESC LIMIT ${QL_MAX}`, chart: null, map: [spec], number: null,
     body: "", script: "", pick: null, data: name, link: "highlight", build: null, mapOpts: { popup: true, legend: false, follow: true },
-    note: "画像カタログのサムネイルを画像の範囲の四隅に合わせて表示（MIKAGE から開いたときだけ。サムネイルは MIKAGE が取得）",
+    note: "画像カタログのサムネイルを画像の範囲の四隅に合わせて表示（MIKAGE から開いたときのみ使用可能。サムネイルは MIKAGE が取得）",
   });
   status("「画像のクイックルック」を追加（パネルの編集で変更）");
 }

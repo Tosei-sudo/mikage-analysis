@@ -107,7 +107,7 @@ describe("Web マップの読み方（MIKAGE の core/webmap.py と同じ）", (
     expect(zones.look.opacity).toBeCloseTo((90 / 255) * 0.5 * 0.8, 2);
     expect(ls[2].visible).toBe(false);
     expect(ls[0].why).toContain("保存した地物");
-    expect(ls[1].why).toContain("重ねられない種類");
+    expect(ls[1].why).toContain("重ね合わせ不可の種類");
     expect(ls[4].look).toMatchObject({ draw: "point", column: "KIND", colors: { 岸壁: "#2563eb", 灯台: "#ea580c" }, opacity: 1 });
     expect(webMapLayers(null)).toEqual([]);
     expect(lookOf(undefined)).toMatchObject({ draw: "point", column: "", colors: { "": "#4363d8" } });
@@ -177,6 +177,6 @@ describe("画像・判読の鮮度（テンプレート）", () => {
     db.close();
     // 判読済みの表がなければ画像だけ
     const only = t.make(new Resolver(["TBL_NAMED_AREA", "TBL_IMAGE_CATALOG"].map((k) => T(k))));
-    expect(only.panels.map((p) => p.title)).toEqual(["地名の種類", "画像が 30 日以上ない地名", "画像の鮮度", "しばらく見ていない地名（古い順）"]);
+    expect(only.panels.map((p) => p.title)).toEqual(["地名の種類", "画像が 30 日以上ない地名", "画像の鮮度", "地名の一覧（確認が古い順）"]);
   });
 });

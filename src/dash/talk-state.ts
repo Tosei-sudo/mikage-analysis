@@ -153,21 +153,21 @@ export const viewNow = () => viewStateOf(st.bookmarkNow(""), st.selections.value
 /** コメントを書く（panel はパネル、null は画面全体。parent は返信先）。 */
 export function add(body: string, to: { panel: Panel | null; title: string } | { parent: string }, withView: boolean): Promise<boolean> {
   const state = withView ? viewNow() : undefined;
-  return write("コメントを書けない", (id) => api.addComment(id, {
+  return write("コメントの記入に失敗", (id) => api.addComment(id, {
     body, ...("parent" in to ? { parent: to.parent } : to.panel ? { panel: to.panel.id, panelTitle: to.title } : {}), ...(state ? { state } : {}),
   }));
 }
 
-export const resolve = (c: Comment, done: boolean): Promise<boolean> => write(done ? "対応済みにできない" : "未対応に戻せない", (id) => api.resolveComment(id, c.id, done));
+export const resolve = (c: Comment, done: boolean): Promise<boolean> => write(done ? "対応済みへの変更に失敗" : "未対応への変更に失敗", (id) => api.resolveComment(id, c.id, done));
 
 export async function remove(t: Thread, c: Comment): Promise<void> {
   const whole = c === t.first && t.replies.length > 0;
   const text = `${c.mine ? "" : `${c.author} の`}コメントを削除${whole ? `（返信 ${t.replies.length} 件も）` : ""}。取り消し不可`;
   if (!(await st.sure("コメントの削除", text, "削除", true))) return;
-  await write("コメントを削除できない", (id) => api.deleteComment(id, c.id));
+  await write("コメントの削除に失敗", (id) => api.deleteComment(id, c.id));
 }
 
 /** 「この表示にする」: 書いたときの期間・条件・選択に。 */
 export function showAsWritten(c: Comment): void {
-  if (c.state) st.applyBookmark(markOf(c.state), true, "コメントを書いたときの表示に");
+  if (c.state) st.applyBookmark(markOf(c.state), true, "コメント記入時の表示に切り替え");
 }

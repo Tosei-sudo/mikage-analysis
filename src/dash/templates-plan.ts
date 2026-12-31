@@ -151,7 +151,7 @@ export function skyTable(r: Resolver, id: string, data: string, at: At): Panel {
   const days = Array.from({ length: SKY_DAYS }, (_x, n) => `CLOUD_ICON(CLOUD_COVER("SHAPE", ${dayAfter(n)})) AS "${dayName(n)}"`);
   return panel(id, "table", "関心地域の天気", at, {
     data, text: `SELECT ${areaName(r)},\n  ${days.join(",\n  ")},\n  ${q(r.col(AREA, "id"))}\nFROM ${q(data)} ORDER BY 1`,
-    empty: "関心地域なし", note: "その地点の日中（9・12・15 時）の雲量の予報の平均を、段ごとのアイコンに（段とアイコンは「設定…」の「天気アイコン」）。雨・雪は見分けない",
+    empty: "関心地域なし", note: "その地点の日中（9・12・15 時）の雲量の予報の平均を、段ごとのアイコンで表示（段とアイコンは「設定…」の「天気アイコン」で変更可能）。雨・雪の区別なし",
   });
 }
 
@@ -160,14 +160,14 @@ export function skyMap(r: Resolver, id: string, data: string, at: At): Panel {
   return panel(id, "map", "関心地域の天気（今日）", at, {
     data, text: `SELECT ${areaName(r)}, CLOUD_COVER("SHAPE", ${dayAfter(0)}) AS "雲量",\n  CLOUD_ICON(CLOUD_COVER("SHAPE", ${dayAfter(0)})) AS "天気", ${q(r.col(AREA, "id"))}, "SHAPE"\nFROM ${q(data)}`,
     map: [{ ...overlaySpec("天気", "point", "天気", {}, 1), label: { text: "{地名}", from: 1500 } }], mapOpts: { popup: true, legend: true, scale: true, follow: true },
-    note: "その地点の今日の日中（9・12・15 時）の雲量の予報の平均。段とアイコンは「設定…」の「天気アイコン」",
+    note: "その地点の今日の日中（9・12・15 時）の雲量の予報の平均。段とアイコンは「設定…」の「天気アイコン」で変更可能",
   });
 }
 
 export const PLAN_TEMPLATES: Template[] = [
   {
     id: "shotPlan", title: "今日・明日の撮像予定", needs: [SHOT], uses: [HISTORY, ...SATELLITE_TABLES],
-    description: "今日と明日に撮る範囲の地図と雲量の予報、衛星ごとの本数、通過時刻順の一覧、衛星の障害。日・衛星・チームで絞る",
+    description: "今日と明日に撮像する範囲の地図と雲量の予報、衛星ごとの本数、通過時刻順の一覧、衛星の障害を表示。日・衛星・チームで絞り込み",
     make: (r) => {
       const d = "撮像予定";
       const s = col(r, SHOT, "s");
@@ -220,14 +220,14 @@ GROUP BY s."OBJECTID"`,
   },
   {
     id: "nextChance", title: "次に撮れる機会", needs: [AREA, SAT], uses: SATELLITE_TABLES.filter((x) => x !== SAT),
-    description: "共有の関心地域ごとに次に撮れる日を光学・SAR に分けて。地域を選ぶと、この先の撮像の機会を衛星 × 時刻で。衛星の今の地上軌跡も",
+    description: "共有の関心地域ごとに次に撮れる日を光学・SAR に分けて表示。地域を選択すると、この先の撮像の機会を衛星 × 時刻で表示。衛星の現在の地上軌跡も表示",
     make: (r) => {
       const areas = interestData(r);
       const d = areas.name;
       const name = q(r.col(AREA, "name"));
       const sats = "衛星";
       return {
-        title: "次に撮れる機会", description: "どの地域が次にいつ撮れるか（MIKAGE の撮像計画と同じ計算）", period: "",
+        title: "次に撮れる機会", description: "地域ごとの次の撮像の時期（MIKAGE の撮像計画と同じ計算）", period: "",
         data: [areas, satelliteData(r, sats)],
         links: [],
         panels: [
@@ -245,7 +245,7 @@ GROUP BY s."OBJECTID"`,
   },
   {
     id: "requestFlow", title: "撮像依頼の状況", needs: [REQ], uses: [HISTORY],
-    description: "撮像依頼が出力・採用・撮像のどこまで進んだか、チームごと・区分ごとの件数、期限が近い依頼、依頼の範囲。チーム・区分・状態で絞る",
+    description: "撮像依頼の進み（出力・採用・撮像）、チームごと・区分ごとの件数、期限が近い依頼、依頼の範囲を表示。チーム・区分・状態で絞り込み",
     make: (r) => {
       const d = "撮像依頼";
       const c = (role: string) => q(r.col(REQ, role));
@@ -273,7 +273,7 @@ GROUP BY d."OBJECTID"` : `SELECT d.* FROM ${r.table(REQ)} d${gone}`,
       const list = ([["name", "依頼"], ["managementNo", "管理番号"], ["group", "チーム"], ["category", "区分"]] as const).filter(([x]) => has(r, REQ, x));
       const step = flow ? `, CASE WHEN "撮像" THEN '撮像' WHEN "採用" THEN '採用' WHEN "出力" THEN '出力' ELSE '出力なし' END AS "進み"` : "";
       return {
-        title: "撮像依頼の状況", description: "依頼がどこまで進んだか・期限が近いのはどれか", period: "",
+        title: "撮像依頼の状況", description: "依頼の進みと、期限が近い依頼", period: "",
         data: [data], links: [],
         panels: [
           treeAt("t1", "チーム", "team", d, [team]),
@@ -282,7 +282,7 @@ GROUP BY d."OBJECTID"` : `SELECT d.* FROM ${r.table(REQ)} d${gone}`,
           ...across([0, 0, 12, 7], [
             flow ? [5, (at) => panel("t5", "chart", "依頼の進み", at, {
               data: d, link: "filter", build: count({ records: true }), chart: { kind: "funnel", x: stages[0], ys: [], color: "", levels: stages.slice(1) },
-              note: "撮像依頼 → 出力（撮像計画のファイルに出した）→ 採用（撮像する側が採用）→ 撮像（撮像済みか画像あり）の件数。右は前の段から進まなかった数。押すとその依頼を選ぶ",
+              note: "撮像依頼 → 出力（撮像計画のファイルに出力）→ 採用（撮像する側が採用）→ 撮像（撮像済みか画像あり）の件数。右は前の段から進まなかった数。押すとその依頼を選択",
             })] : null,
             [4, (at) => byState("t6", "チームごとの件数", team, at)],
             category ? [3, (at) => byState("t7", "区分ごとの件数", category, at)] : null,
@@ -302,13 +302,13 @@ FROM ${q(d)} WHERE ${active}${c("end")} >= NOW() ORDER BY ${c("end")} LIMIT 200`
   },
   {
     id: "quotaYear", title: "年間撮像上限", needs: [QUOTA], uses: [SHOT, HISTORY, REQ],
-    description: "上限ごとの消費・見込み・残りとペース、チームの配分、月ごとの消費、上限シミュレーション。上限を選ぶとその上限だけに",
+    description: "上限ごとの消費・見込み・残りとペース、チームの配分、月ごとの消費、上限シミュレーションを表示。上限を選択すると、その上限に絞り込み",
     make: (r) => {
       const a = "年間撮像上限";
       const b = "数える撮像";
       const used = r.has(SHOT);
       return {
-        title: "年間撮像上限", description: "今の年の枚数の使い方と、この先の見通し（MIKAGE の年間撮像上限と同じ数え方）", period: "",
+        title: "年間撮像上限", description: "現在の年の枚数の使用状況と、この先の見通し（MIKAGE の年間撮像上限と同じ数え方）", period: "",
         data: [quotaData(r, a), ...(used ? [quotaShots(r, b)] : [])],
         links: used ? [link(a, "上限の番号", b, "上限の番号")] : [],
         panels: [
@@ -318,15 +318,15 @@ FROM ${q(d)} WHERE ${active}${c("end")} >= NOW() ORDER BY ${c("end")} LIMIT 200`
             used ? [6, ([x, y, w]) => panel("t3", "chart", "上限ごとの消費・見込み・残り", [x, y, w, 5], {
               data: a, text: `SELECT "上限", "消費", "見込み", MAX(0, COALESCE("残り", 0)) AS "残り" FROM (${quotaUsage(a, b)})`,
               chart: { kind: "bar", x: "上限", ys: ["消費", "見込み", "残り"], color: "", colors: { 消費: "#16a34a", 見込み: "#60a5fa", 残り: "#d1d5db" }, opts: { stack: "stack", orient: "h", labels: true } },
-              note: "消費: 当初の消費と撮像済みの枚数、見込み: 書き出して結果がまだの枚数（どちらも数えない枚数を除く）。年の枚数のない上限は残りなし",
+              note: "消費: 当初の消費と撮像済みの枚数、見込み: 書き出し後で結果待ちの枚数（どちらも数えない枚数を除く）。年の枚数のない上限は残りなし",
             })] : null,
           ]),
           ...(used ? [
             panel("t4", "chart", "月ごとの消費", [6, 5, 6, 5], {
               data: b, text: quotaMonths(a, b), chart: { kind: "bar", x: "月", ys: ["消費"], color: "上限", opts: { stack: "stack", orient: "v" } },
-              note: "撮像済みの枚数（数えない枚数を除く）を対象日の月ごとに。当初の消費は入れない",
+              note: "撮像済みの枚数（数えない枚数を除く）を対象日の月ごとに集計。当初の消費は含まない",
             }),
-            panel("t5", "table", "上限ごとのペース", [0, 10, 12, 5], { data: a, text: quotaUsage(a, b), rules: QUOTA_RULES, note: "ペース: 使った割合（見込みも）÷ 年の過ぎた割合。110% を超えるとペースより早い、残りが 1 割以下は残りわずか" }),
+            panel("t5", "table", "上限ごとのペース", [0, 10, 12, 5], { data: a, text: quotaUsage(a, b), rules: QUOTA_RULES, note: "ペース: 使用した割合（見込みも含む）÷ 年の経過した割合。110% を超えるとペースより早い、残りが 1 割以下は残りわずか" }),
           ] : []),
           ...(r.has(REQ) ? [viewAt("t6", "limit_sim", [0, used ? 15 : 10, 12, 11])] : []),
         ],

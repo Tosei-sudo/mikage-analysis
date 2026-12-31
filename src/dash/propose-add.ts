@@ -37,7 +37,7 @@ export async function readAsk(): Promise<AskLists> {
 /** データを足す（名前が重なれば 2・3 … を付ける）。足せなければ投げる。 */
 function addData(made: DataDef): string {
   const l = st.layout.peek();
-  if (l.data.length >= MAX_DATA) throw new Error(`データが ${MAX_DATA} 個まで（「データ…」で減らしてから）`);
+  if (l.data.length >= MAX_DATA) throw new Error(`データは ${MAX_DATA} 個まで（「データ…」で不要なものの削除が必要）`);
   let name = made.name;
   for (let n = 2; l.data.some((d) => d.name === name); n++) name = `${made.name}${n}`;
   st.setDataDefs([...l.data, { ...made, name }], l.links);

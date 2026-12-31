@@ -208,12 +208,12 @@ describe("ダッシュボードの区分", () => {
   it("変更履歴に出る", () => {
     const v = (l: Layout) => ({ title: "題", description: "", shared: false, layout: l });
     const say = (a: Layout, b: Layout) => describeChanges(v(a) as Parameters<typeof describeChanges>[1], v(b) as Parameters<typeof describeChanges>[1]);
-    expect(say(layout(), layout({ level: "機密性3" }))).toEqual(["機密区分を「機密性3」に"]);
-    expect(say(layout({ level: "機密性3" }), layout())).toEqual(["機密区分を使う表のとおりに"]);
+    expect(say(layout(), layout({ level: "機密性3" }))).toEqual(["機密区分を「機密性3」に変更"]);
+    expect(say(layout({ level: "機密性3" }), layout())).toEqual(["機密区分を使用する表の区分に変更"]);
     // 符号で保存したものも名前で
     use({ ...SETTINGS, levels: SETTINGS.levels.map((x, i) => ({ ...x, code: `C${i}`, en: `Level ${i}` })) });
-    expect(say(layout(), layout({ level: "C3" }))).toEqual(["機密区分を「機密性3」に"]);
-    expect(say(layout(), layout({ level: "C3//営業情報,特許" }))).toEqual(["機密区分を「機密性3・営業情報・特許」に"]);
+    expect(say(layout(), layout({ level: "C3" }))).toEqual(["機密区分を「機密性3」に変更"]);
+    expect(say(layout(), layout({ level: "C3//営業情報,特許" }))).toEqual(["機密区分を「機密性3・営業情報・特許」に変更"]);
   });
 });
 

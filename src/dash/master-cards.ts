@@ -16,10 +16,10 @@ export interface MasterCardSpec {
 }
 
 export const MASTER_CARDS: { id: MasterCardKind; label: string; table: string; hint: string }[] = [
-  { id: "event", label: "イベント", table: "TBL_EVENT", hint: "種別・状態・期間、紐付けた画像・観測記録・撮像依頼・建物の数、最近紐付けたもの、範囲" },
+  { id: "event", label: "イベント", table: "TBL_EVENT", hint: "種別・状態・期間、紐付けた画像・観測記録・撮像依頼・建物の数、最近の紐付け、範囲" },
   { id: "area", label: "地域（地名）", table: "TBL_NAMED_AREA", hint: "種類・管理番号・国、中の観測記録・撮像依頼・建物・参考情報・画像の評価の数、最近の観測記録、範囲" },
   { id: "building", label: "建物", table: "TBL_BUILDING", hint: "状態・高さ・階数、観測記録・変更記録・開口部・地名・イベント・組織の数、最近の観測記録、外形" },
-  { id: "org", label: "組織", table: "TBL_ORGANIZATION", hint: "種類・国・上位の組織、紐付け（個体・分類・対象物・地名・建物…。下の組織の分も）と下の組織の数、持つ個体・対象物の最近の観測記録" },
+  { id: "org", label: "組織", table: "TBL_ORGANIZATION", hint: "種類・国・上位の組織、紐付け（個体・分類・対象物・地名・建物…。下の組織の分も含む）と下の組織の数、保有する個体・対象物の最近の観測記録" },
 ];
 
 /** カードの列の名前。 */

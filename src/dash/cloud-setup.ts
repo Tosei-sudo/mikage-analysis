@@ -38,11 +38,11 @@ export async function askJson(url: string): Promise<unknown> {
 export function setupClouds(): void {
   setCloudOpener(async () => {
     const config = cloudConfig();
-    if (!config) throw new Error("雲量予報は使わない（組織の設定）");
+    if (!config) throw new Error("雲量予報は使用しない（組織の設定）");
     const way = wayOf(config);
     if (way === "points") return placeForecast(config, askJson, Date.now(), PAST);
     if (way === "gfs") return gridForecast(await gfsSource(askGfs, Date.now(), PAST), cloudFrames);
-    if (!(mikage.on && mikage.views)) throw new Error("予報ファイルは MIKAGE から開いたときだけ");
+    if (!(mikage.on && mikage.views)) throw new Error("予報ファイルは MIKAGE から開いたときのみ使用可能");
     return gridForecast(await fileSource(() => viewCall("cloud_map", "info"), async (q) => new Uint8Array(await (await viewBlob("cloud_map", "frame", q)).arrayBuffer())), cloudFrames);
   });
   window.addEventListener("mikage:config", forgetClouds);

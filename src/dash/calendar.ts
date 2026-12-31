@@ -277,12 +277,12 @@ export const CAL_PRESETS: CalPreset[] = [
   { id: "event", label: "イベント", table: "TBL_EVENT", hint: "開始〜終了。種類で色分け", shown: true },
   { id: "request", label: "撮像依頼", table: "TBL_IMAGING_REQUEST", hint: "依頼の期間（開始〜終了）。区分で色分け", shown: true },
   { id: "shot", label: "撮像予定", table: "TBL_REQUEST_SHOT", hint: "撮像時刻。衛星で色分け", shown: true },
-  { id: "outage", label: "衛星の障害", table: "TBL_SATELLITE_OUTAGE", hint: "発生〜復旧（復旧前は復旧見込み、見込みもなければ今まで）", shown: true },
+  { id: "outage", label: "衛星の障害", table: "TBL_SATELLITE_OUTAGE", hint: "発生〜復旧（復旧前は復旧見込み、見込みもなければ現在まで）", shown: true },
   { id: "handover", label: "引き継ぎメモ", table: "TBL_HANDOVER_MEMO", hint: "メモの期間。作成者と申し送り", shown: false },
   { id: "reference", label: "参考情報", table: "TBL_REFERENCE_INFO", hint: "出来事の日時", shown: false },
   { id: "alert", label: "通報", table: "TBL_ALERT_LOG", hint: "通報日時", shown: false },
-  { id: "images", label: "画像（日ごとの枚数）", table: "TBL_IMAGE_CATALOG", hint: "撮像日ごとの画像の枚数（押すとその日の画像を選ぶ）", shown: false },
-  { id: "obs", label: "観測記録（日ごとの件数）", table: "TBL_OBSERVATION", hint: "撮像日ごとの観測記録の件数（押すとその日の記録を選ぶ）", shown: false },
+  { id: "images", label: "画像（日ごとの枚数）", table: "TBL_IMAGE_CATALOG", hint: "撮像日ごとの画像の枚数（押すとその日の画像を選択）", shown: false },
+  { id: "obs", label: "観測記録（日ごとの件数）", table: "TBL_OBSERVATION", hint: "撮像日ごとの観測記録の件数（押すとその日の記録を選択）", shown: false },
 ];
 export const PRESET_COLORS: Record<string, string> = {
   event: "#e11d48", request: "#2563eb", shot: "#16a34a", outage: "#d97706", handover: "#7c3aed", reference: "#0891b2", alert: "#db2777", images: "#64748b", obs: "#65a30d",

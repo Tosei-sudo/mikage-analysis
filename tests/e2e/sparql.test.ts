@@ -104,8 +104,8 @@ describe("SPARQL", () => {
     await page.click(".sqlBar button:has-text('読み込み計画')");
     const plan = await page.waitForSelector("dialog pre.plan");
     const text = (await plan.textContent()) ?? "";
-    expect(text).toContain("読む理由: 種類:組織");
-    expect(text).toMatch(/読む列: \d+ \/ \d+/);
+    expect(text).toContain("読み込む理由: 種類:組織");
+    expect(text).toMatch(/読み込む列: \d+ \/ \d+/);
     await page.click("dialog button:has-text('閉じる')");
     expect(await idle()).toBeTruthy();
   });

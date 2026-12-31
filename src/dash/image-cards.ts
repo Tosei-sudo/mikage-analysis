@@ -75,7 +75,7 @@ export function imageCardsPanel(id: string, data: string, t: CatalogTable, at: [
     id, kind: "imageCards", title: "画像のカード", x: at[0], y: at[1], w: at[2], h: at[3], lang: "sql",
     text: `SELECT * FROM ${q(data)} ORDER BY ${q(c.acquired)} DESC LIMIT ${CARD_LIMIT}`, chart: null, map: [], number: null,
     body: "", script: "", pick: null, data, link: "filter", build: null,
-    note: "新着画像と同じカード（サムネイル・画像の評価・判読済み・観測記録の数）。「MIKAGE で開く」「MIKAGE の地図に表示」は MIKAGE（QGIS）で。MIKAGE から開いたときだけ",
+    note: "新着画像と同じカード（サムネイル・画像の評価・判読済み・観測記録の数）。「MIKAGE で開く」「MIKAGE の地図に表示」は MIKAGE（QGIS）で動作。MIKAGE から開いたときのみ使用可能",
   };
 }
 
