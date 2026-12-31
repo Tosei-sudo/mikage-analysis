@@ -36,6 +36,7 @@ import * as zone from "./core/zone";
 import { App } from "./app/App";
 import "./dash/aoi-setup";
 import "./orbit/reach-setup";
+import "./manage/count";
 import { setupClouds } from "./dash/cloud-setup";
 import { forceGl } from "./map/gpu";
 import { followExtent } from "./dash/follow";

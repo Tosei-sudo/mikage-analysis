@@ -9,12 +9,12 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Note, Notice, Problem } from "@/components/app";
 import { cn } from "@/lib/utils";
-import { shortDay } from "../tickets/model";
 import type { Merge } from "./merge";
 import { MergePane } from "./MergePane";
 import * as ms from "./merges";
 import * as m from "./model";
 import type { Group } from "./similar";
+import { lastDay } from "./parts";
 import * as st from "./state";
 
 /** はじめに出す行・組の数。 */
@@ -95,8 +95,6 @@ export function IndividualPage() {
 function Waiting({ error, again }: { error: string; again: () => void }) {
   return error ? <Problem className="p-4">一覧の取得に失敗: {error}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={again}>もう一度</Button></Problem> : <div className="p-6 text-center"><Spinner className="mx-auto" /></div>;
 }
-
-const lastDay = (ms: number | null): string => (ms === null ? "" : shortDay(ms, Date.now()));
 
 const HEAD = "py-2 font-semibold whitespace-nowrap";
 /** 表の見出しと行（多いときは、はじめの分だけ）。 */
@@ -192,11 +190,10 @@ function SimilarRow({ x, g, pick }: { x: Merge; g: Group<m.Thing>; pick: (ids: s
       <button type="button" aria-current={on || undefined} disabled={Boolean(st.half.value)} title="この組をチェックして、右に件数を表示" onClick={() => { pick(ids); st.writeHash(); }}
         className={cn("manageGroup flex w-full flex-col gap-0.5 px-3 py-2 text-left text-sm hover:bg-accent/50 focus-visible:-outline-offset-2 disabled:opacity-60", on && "bg-accent")}>
         {[{ n: g.lead, why: "" }, ...g.list].map(({ n, why }) => {
-          // 名前だけを太く（「船舶 › 貨物船」「第二丸（船舶 › 貨物船）」）
-          const at = n.say.startsWith(n.name) ? 0 : n.say.length - n.name.length;
+          const [before, after] = m.aroundName(n);
           return (
             <span key={n.id} className="flex w-full items-baseline gap-2">
-              <span className="min-w-0 flex-1 break-words"><span className="text-xs text-muted-foreground">{n.say.slice(0, at)}</span><b className="font-semibold">{n.name}</b><span className="text-xs text-muted-foreground">{n.say.slice(at + n.name.length)}{why ? `　${why}` : ""}</span></span>
+              <span className="min-w-0 flex-1 break-words"><span className="text-xs text-muted-foreground">{before}</span><b className="font-semibold">{n.name}</b><span className="text-xs text-muted-foreground">{after}{why ? `　${why}` : ""}</span></span>
               <span className="shrink-0 text-muted-foreground tabular-nums">{m.count(n.rows)} 件</span>
             </span>
           );

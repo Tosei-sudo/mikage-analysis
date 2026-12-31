@@ -54,7 +54,7 @@ st.pointed.merge = (ids) => pointAt(classes, ids, checkClasses);
 // ---- 一覧を読む ----------------------------------------------------------------------------------------------
 
 /** 画面を出したときに読み、変更のあとや「更新」のあとに読み直す一覧。読み直す間は、前のものを出しておく。 */
-function listed<T>(page: st.Page, read: () => Promise<T>) {
+export function listed<T>(pages: readonly st.Page[], read: () => Promise<T>) {
   const value = signal<T | null>(null);
   const error = signal("");
   let of = 0;
@@ -69,14 +69,14 @@ function listed<T>(page: st.Page, read: () => Promise<T>) {
   };
   effect(() => {
     const now = st.readings.value;
-    if (st.page.value === page && now && now !== of) void load(now);
+    if (pages.includes(st.page.value) && now && now !== of) void load(now);
   });
   return { value, error, again: () => void load(st.readings.peek()) };
 }
 
 // ---- 活動 --------------------------------------------------------------------------------------------------
 
-export const wordList = listed("activities", api.activities);
+export const wordList = listed(["activities", "news"], api.activities);
 /** 範囲の大分類（"" はすべて）。 */
 export const range = signal("");
 /** 選べる範囲（活動のある大分類）。 */
@@ -98,8 +98,8 @@ export function setRange(root: string): void {
 
 // ---- 個体 --------------------------------------------------------------------------------------------------
 
-export const memberList = listed("individuals", api.individuals);
-const members = computed(() => new Map((memberList.value.value?.individuals ?? []).map((x) => [x.id, m.memberOf(x)])));
+export const memberList = listed(["individuals", "news"], api.individuals);
+export const members = computed(() => new Map((memberList.value.value?.individuals ?? []).map((x) => [x.id, m.memberOf(x)])));
 export const memberRows = computed(() => [...members.value.values()]);
 export const individuals = mergeOf({
   kind: "MEMBER_MERGE", noun: "個体", page: "individuals", aliases: true, things: members, groups: computed(() => groupsOf(memberList.value.value?.alike ?? [], members.value)),

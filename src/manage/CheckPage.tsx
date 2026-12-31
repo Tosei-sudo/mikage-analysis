@@ -6,12 +6,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Spinner } from "@/components/ui/spinner";
 import { Note, Notice, Problem } from "@/components/app";
 import { cn } from "@/lib/utils";
-import type { Change, Detail } from "./api";
+import type { Detail } from "./api";
 import * as c from "./check";
 import type { Checked, Fix, Group, Item, Line } from "./check-api";
 import { FixDialog } from "./FixDialog";
 import * as m from "./model";
-import { Meter, Outcome, Turned } from "./parts";
+import { Halfway, Outcome, Turned } from "./parts";
 import * as st from "./state";
 
 export function CheckPage() {
@@ -117,26 +117,8 @@ function AllWell({ v }: { v: Checked }) {
 function Now() {
   const half = st.half.value;
   const ended = st.ended.value;
-  if (half) return <Half h={half} />;
+  if (half) return <Halfway h={half} wait="続きを終えるか元に戻すまで、ほかは直せない" />;
   return ended && st.isFix(ended) ? <Ended d={ended} /> : null;
-}
-function Half({ h }: { h: Change }) {
-  return (
-    <section aria-label="実行中の変更" className="flex flex-col gap-2 rounded-md border bg-accent/40 px-4 py-3">
-      <h3 className="text-sm font-semibold">{h.running ? `${m.kindWord(h)}を実行中` : "途中で止まった変更あり"}</h3>
-      <p className="text-sm"><Turned c={h} /></p>
-      <Meter c={h} />
-      {h.running ? null : (
-        <>
-          <Note>{h.problem ? `止まった理由: ${h.problem}。` : ""}続きを終えるか元に戻すまで、ほかは直せない</Note>
-          <div className="flex flex-wrap gap-2">
-            {h.can.resume ? <Button size="sm" disabled={st.busy.value} onClick={() => void st.resume(h.id)}>続きから</Button> : null}
-            {h.can.undo ? <Button variant="outline" size="sm" disabled={st.busy.value} onClick={() => { st.undoing.value = h; }}><Undo2Icon />元に戻す…</Button> : null}
-          </div>
-        </>
-      )}
-    </section>
-  );
 }
 function Ended({ d }: { d: Detail }) {
   const back = d.state === "UNDONE";
