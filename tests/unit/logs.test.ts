@@ -156,6 +156,8 @@ describe("突き合わせとまとめ", () => {
     expect(b.lines.filter((l) => l.side === "mikage")).toHaveLength(3);
     expect(b.echo.size).toBe(1);
     expect(b.groups.map((g) => [g.cause.title, g.times])).toEqual([["雲量の予報を取得できない", 1], ["数値が列の桁数を超過", 1]]);
+    // MIKAGE の新しい言い方（サーバーが保存を拒否）も、前の言い方（受け付けない）も、続いた知らせ
+    for (const error of ["サーバーが保存を拒否", "サーバーが保存を受け付けない"]) expect(build(inputs({ audits: [{ rows: [edit(), { ...echo, error }], clocks: [] }] })).echo.size).toBe(1);
   });
   it("繰り返しは回数に。MIKAGE の記録のないサーバーのエラーは「サーバーのみ」（原因の分かるものだけ）", () => {
     const b = build(inputs({

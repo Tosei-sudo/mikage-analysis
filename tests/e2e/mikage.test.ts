@@ -243,7 +243,7 @@ describe("MIKAGE から開く", () => {
     });
     for (const [status, message] of answers.esri) {
       expect(status).toBe(403);
-      expect(message).toMatch(/読む/);
+      expect(message).toMatch(/読み込/);
     }
     // トークンも、設定ファイルの表のレイヤーにしか渡さない
     expect(answers.token).toEqual([403, 403]);
