@@ -57,7 +57,7 @@ export function GoalFields({ p, set, columns }: { p: Panel; set: Set; columns: s
       </FieldRow>
       <FieldRow label="単位と桁">
         <Input className="h-7 w-24 text-xs" value={g.unit} aria-label="単位" placeholder="件" onChange={(e) => put({ unit: e.target.value })} />
-        <NativeSelect size="sm" value={g.digits === null ? "" : String(g.digits)} aria-label="小数の桁" onChange={(e) => put({ digits: e.target.value === "" ? null : Number(e.target.value) })}>
+        <NativeSelect size="sm" value={g.digits === null ? "" : String(g.digits)} aria-label="小数の桁数" onChange={(e) => put({ digits: e.target.value === "" ? null : Number(e.target.value) })}>
           <NativeSelectOption value="">桁: 自動</NativeSelectOption>
           {[0, 1, 2, 3].map((d) => <NativeSelectOption key={d} value={String(d)}>小数 {d} 桁</NativeSelectOption>)}
         </NativeSelect>

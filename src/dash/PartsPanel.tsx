@@ -227,10 +227,10 @@ function Changes({ p, recs, defs, own, start, end, r, onPick }: {
   p: Panel; recs: PartRec[]; defs: PartDef[]; own?: OwnParts; start: number | null; end: number | null; r?: st.PanelResult; onPick: (rows: number[], label: string, e: React.MouseEvent) => void;
 }) {
   const list = useMemo(() => partChanges(recs.filter((o) => end === null || o.t <= end), defs, start, TURN, own), [recs, defs, own, start, end]);
-  if (!list.length) return <Note className="m-auto text-center">{p.empty || "期間内に可動部の変わった記録なし"}</Note>;
+  if (!list.length) return <Note className="m-auto text-center">{p.empty || "期間内に可動部が変化した記録なし"}</Note>;
   return (
     <div className="min-h-0 flex-1 overflow-auto rounded border">
-      <table className="partsChanges w-full border-separate border-spacing-0 text-xs" aria-label="変わった記録">
+      <table className="partsChanges w-full border-separate border-spacing-0 text-xs" aria-label="変化した記録">
         <thead className="sticky top-0 bg-background text-muted-foreground">
           <tr>{["撮像日時", "対象物", "可動部", "変化"].map((h) => <th key={h} className="border-b px-2 py-1 text-left font-medium">{h}</th>)}</tr>
         </thead>

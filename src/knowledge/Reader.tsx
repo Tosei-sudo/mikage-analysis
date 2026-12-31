@@ -169,7 +169,7 @@ function Mine({ w, mine, rev }: { w: Whole; mine: Revision; rev?: Revision }) {
   const back = mine.state === "RETURNED";
   return (
     <Band label="自分の版" tone={back ? "warn" : "info"} actions={<>{see}<Button size="sm" disabled={w.article?.archived} onClick={() => void startEdit(w)}><PencilIcon />{back ? "修正して再提出" : "編集を再開"}</Button><Button variant="ghost" size="sm" disabled={busy} onClick={() => void drop()}>破棄</Button></>}>
-      {back ? `${st.nameOf(mine.decidedBy)} が差し戻し${mine.decidedAt === null ? "" : `（${timeText(mine.decidedAt)}）`}。理由: ${mine.decidedNote}` : `自分の下書きあり${at}。本人だけに表示`}
+      {back ? `${st.nameOf(mine.decidedBy)} が差し戻し${mine.decidedAt === null ? "" : `（${timeText(mine.decidedAt)}）`}。理由: ${mine.decidedNote}` : `自分の下書きあり${at}。本人のみに表示`}
     </Band>
   );
 }

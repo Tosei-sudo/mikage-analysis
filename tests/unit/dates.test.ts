@@ -226,7 +226,7 @@ describe("計算する列（ダッシュボードのデータ）", () => {
     ], problems);
     expect(t.columns).toEqual([...columns, "登録までの日数"]);
     expect(t.rows[0].length).toBe(6);
-    expect(problems).toEqual(["計算する列「n」: 同じ名前の列あり", "計算する列「間隔」: 元の列（なし）なし"]);
+    expect(problems).toEqual(["計算列「n」: 同じ名前の列あり", "計算列「間隔」: 元の列（なし）なし"]);
     expect(calcOf([{ name: "a", kind: "diff", from: "X", to: "Y", unit: "hour" }, { name: "A", kind: "gap", from: "X" }, { name: "b", kind: "diff", from: "X" }, { name: "c", kind: "?", from: "X" }]))
       .toEqual([{ name: "a", kind: "diff", from: "X", to: "Y", by: "", unit: "hour" }]);
     expect(calcName({ kind: "diff", from: "ACQ", to: "REG", by: "", unit: "day" })).toBe("ACQからREGまでの日数");

@@ -129,7 +129,7 @@ export const QUALITY_TEMPLATES: Template[] = [
   },
   {
     id: "weekly", title: "週のまとめ", needs: [OBS], uses: [IMG, DONE, ALERT, HISTORY],
-    description: "この 7 日の画像・判読・観測記録・通報・撮像率を前の 7 日と比較し、曜日ごと・大分類ごとの件数、増えた個体と消えた個体、場所を 1 枚に表示。「書き出す」で PNG・PowerPoint に保存",
+    description: "この 7 日の画像・判読・観測記録・通報・撮像率を前の 7 日と比較し、曜日ごと・大分類ごとの件数、増えた個体と消えた個体、場所を 1 枚に表示。「書き出し」で PNG・PowerPoint に保存",
     make: (r) => {
       const obs = "観測記録";
       const time = r.col(OBS, "imageTime");

@@ -81,7 +81,7 @@ export const VIEW_PARTS: ViewPart[] = [
   { id: "spatial", label: "空間・時空間の分析", hint: "データの行で、「SQL・地図」の「分析」の 7 つ（ホットスポット・エマージング・共起・ノックス・K 関数・マンテル）を計算。期間・他のパネルの選択で絞り込んだ行で再計算し、格子・組・ますを押すとその行を選択して他のパネルを絞り込み", group: "general", size: [6, 8], mikage: false, target: null },
   { id: "network", label: "ネットワーク図", hint: "データの列の値を点、同じ行の値どうしを線にした図（個体と画像・依頼と衛星など）。点を押すとその行を選択して他のパネルを絞り込み。他の選択による絞り込み・強調にも対応", group: "general", size: [6, 8], mikage: false, target: null },
   { id: "clock", label: "時計", hint: "アナログかデジタルの時計。都市・時間帯を追加すると世界時計として表示（12 個まで。時差・日付・昼夜の色、夏時間は自動。時刻はこの PC の時計）", group: "general", size: [4, 4], mikage: false, target: null },
-  { id: "factors", label: "増減の要因", hint: "件数・合計が前の期間から増えた・減った理由を、地名・種別・衛星・曜日などの列に分けて表示（内訳が最も変化した列を自動で選択）。行を押すとその中の要因を表示。値の右クリックの「増減の要因を見る」からも追加可能", group: "general", size: [8, 8], mikage: false, target: null },
+  { id: "factors", label: "増減の要因", hint: "件数・合計が前の期間から増えた・減った理由を、地名・種別・衛星・曜日などの列に分けて表示（内訳が最も変化した列を自動で選択）。行を押すとその中の要因を表示。値の右クリックの「増減の要因を表示」からも追加可能", group: "general", size: [8, 8], mikage: false, target: null },
 ];
 
 export const viewPart = (id: string | undefined): ViewPart | null => VIEW_PARTS.find((x) => x.id === id) ?? null;

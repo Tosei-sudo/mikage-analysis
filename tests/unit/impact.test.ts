@@ -89,12 +89,12 @@ describe("列を消す・名前を変える", () => {
       alerts: [{ id: "k", panel: "m", on: "value", column: "", op: "<", value: 50, level: "warn", text: "" }],
     });
     expect(brief(hitsOf(b, column("CAPTURED")))).toEqual([
-      "error データ「履歴」: d,map", "error 指標「撮像率」: m", "error データ「履歴」の計算する列「日数」: ",
+      "error データ「履歴」: d,map", "error 指標「撮像率」: m", "error データ「履歴」の計算列「日数」: ",
     ]);
     expect(brief(hitsOf(b, column("REQ_ID")))).toEqual(["error 結合する列「履歴」と「依頼」: "]);
     expect(brief(hitsOf(b, column("RUN_ID")))).toEqual(["maybe データ「履歴」の ID の列: "]);
     // 地図に重ねたレイヤーも、その地図のパネルとして
-    expect(brief(hitsOf(b, column("RUN_DATE")))).toEqual(["error データ「履歴」: d", "error データ「履歴」の計算する列「日数」: ", "value データ「履歴」の期間の日時: m,d,map"]);
+    expect(brief(hitsOf(b, column("RUN_DATE")))).toEqual(["error データ「履歴」: d", "error データ「履歴」の計算列「日数」: ", "value データ「履歴」の期間の日時: m,d,map"]);
   });
 
   it("表ごと消す", () => {

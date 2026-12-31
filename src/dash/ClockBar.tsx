@@ -81,7 +81,7 @@ export function ClockBar() {
       <Button size="icon-xs" variant="outline" className="clockNext" aria-label="1 時間後へ" title="1 時間後へ" onClick={() => shiftClock(60)}><ChevronRightIcon /></Button>
       <When value={now} label="ページの時刻の日時" onChange={(ms) => setPageTime(ms)} />
       <Button size="xs" variant={mode === "play" ? "default" : "outline"} className="clockPlay w-16" onClick={mode === "play" ? pauseClock : playClock}>{mode === "play" ? <PauseIcon /> : <PlayIcon />}{mode === "play" ? "停止" : "再生"}</Button>
-      <NativeSelect size="sm" className="clockSpeed h-7 text-xs" value={String(speed.value)} aria-label="再生の速さ" onChange={(e) => { speed.value = Number(e.target.value); }}>
+      <NativeSelect size="sm" className="clockSpeed h-7 text-xs" value={String(speed.value)} aria-label="再生速度" onChange={(e) => { speed.value = Number(e.target.value); }}>
         {SPEEDS.map(([k, label]) => <NativeSelectOption key={k} value={String(k)}>{label}</NativeSelectOption>)}
       </NativeSelect>
       <Note className={cn("clockWhy w-56 overflow-hidden text-ellipsis whitespace-nowrap")} title={from || undefined}>{from || (used ? "" : "連動しているパネルなし（パネルの「…」で設定）")}</Note>

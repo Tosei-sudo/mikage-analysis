@@ -774,11 +774,11 @@ function style(r) {
     await d0.locator("button:has-text('試しに実行')").click();
     await d0.locator(".note:has-text(' 行・列')").waitFor({ timeout: 60_000 });
     // 計算する列: 日時の列 2 つから、名前の見当つき
-    await page.click("[role=dialog] button:has-text('計算する列を追加')");
+    await page.click("[role=dialog] button:has-text('計算列を追加')");
     expect(await page.inputValue("select[aria-label=開始日時]")).toBe("ACQ_TIME");
     expect(await page.inputValue("select[aria-label=終了日時]")).toBe("REG_TIME");
-    expect(await page.inputValue("input[aria-label=計算する列の名前]")).toBe("ACQ_TIMEからREG_TIMEまでの日数");
-    await page.fill("input[aria-label=計算する列の名前]", "登録までの日数");
+    expect(await page.inputValue("input[aria-label=計算列の名前]")).toBe("ACQ_TIMEからREG_TIMEまでの日数");
+    await page.fill("input[aria-label=計算列の名前]", "登録までの日数");
     await page.click("#dataApply");
     await page.waitForFunction(() => Object.values((window as unknown as Win).__analysis.dash.dataResults.value as Record<string, { state: string }>).some((x) => x.state === "done"), null, { timeout: 60_000 });
     const [n, months, days] = await page.evaluate(async () => {

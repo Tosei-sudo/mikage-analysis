@@ -127,7 +127,7 @@ export function SettingsDialog() {
             </NativeSelect>
             {timebar ? (
               <>
-                <NativeSelect size="sm" value={String(timebar.ms)} aria-label="再生の速さ" onChange={(e) => setTimebar({ ...timebar, ms: Number(e.target.value) })}>
+                <NativeSelect size="sm" value={String(timebar.ms)} aria-label="再生速度" onChange={(e) => setTimebar({ ...timebar, ms: Number(e.target.value) })}>
                   {SPEEDS.map(([k, l]) => <NativeSelectOption key={k} value={String(k)}>{l}</NativeSelectOption>)}
                 </NativeSelect>
                 <Check checked={timebar.cumulative} onChange={(v) => setTimebar({ ...timebar, cumulative: v })}>先頭からの累計</Check>
@@ -174,7 +174,7 @@ interface DraftData extends DataDef {
   trial?: { columns: string[]; rows: number; note: string; kinds: Record<string, ColumnKind> } | { error: string };
 }
 
-/** 計算する列 1 行（名前・種類・元の列・単位）。cols は元の列、dates はそのうちの日時の列。 */
+/** 計算列 1 行（名前・種類・元の列・単位）。cols は元の列、dates はそのうちの日時の列。 */
 function CalcRow({ c, cols, dates, bad, onChange, onRemove }: {
   c: CalcColumn; cols: string[]; dates: string[]; bad: string; onChange: (c: CalcColumn) => void; onRemove: () => void;
 }) {
@@ -191,7 +191,7 @@ function CalcRow({ c, cols, dates, bad, onChange, onRemove }: {
   );
   return (
     <div className="calcRow flex flex-wrap items-center gap-1.5 text-xs">
-      <Input className="h-7 w-52 text-xs" value={c.name} aria-label="計算する列の名前" aria-invalid={Boolean(bad)} onChange={(e) => onChange({ ...c, name: e.target.value })} />
+      <Input className="h-7 w-52 text-xs" value={c.name} aria-label="計算列の名前" aria-invalid={Boolean(bad)} onChange={(e) => onChange({ ...c, name: e.target.value })} />
       <span>＝</span>
       <NativeSelect size="sm" value={c.kind} aria-label="計算の種類" onChange={(e) => put({ kind: e.target.value as CalcKind, to: "", by: "" })}>
         {CALC_KINDS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
@@ -211,7 +211,7 @@ function CalcRow({ c, cols, dates, bad, onChange, onRemove }: {
       <NativeSelect size="sm" value={c.unit} aria-label="単位" onChange={(e) => put({ unit: e.target.value as CalcUnit })}>
         {CALC_UNITS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
       </NativeSelect>
-      <Button variant="ghost" size="icon-xs" aria-label="この計算する列を削除" onClick={onRemove}><XIcon /></Button>
+      <Button variant="ghost" size="icon-xs" aria-label="この計算列を削除" onClick={onRemove}><XIcon /></Button>
       {bad ? <span className="text-destructive">{bad}</span> : null}
     </div>
   );
@@ -238,7 +238,7 @@ export function DataDialog() {
   }, [open]);
   if (!open) return null;
   const close = () => { st.dataOpen.value = false; };
-  // 読んだ列（計算する列は除く）と、その種類
+  // 読んだ列（計算列は除く）と、その種類
   const colsOf = (d: DraftData) => {
     const own = new Set((d.calc ?? []).map((c) => c.name));
     return (d.trial && "columns" in d.trial ? d.trial.columns : st.dataColumns(d.orig || d.name)).filter((c) => !own.has(c));
@@ -354,7 +354,7 @@ export function DataDialog() {
                     </NativeSelect>
                   </FieldRow>
                 ) : null}
-                <FieldRow label="計算する列" note="日時の差・前の記録からの間隔を数の列として追加（項目・値・条件・色のルールで使用可能）">
+                <FieldRow label="計算列" note="日時の差・前の記録からの間隔を数の列として追加（項目・値・条件・色のルールで使用可能）">
                   <div className="flex w-full flex-col gap-1">
                     {(d.calc ?? []).map((c, j) => {
                       const kinds = kindsFor(d);
@@ -369,7 +369,7 @@ export function DataDialog() {
                         const dates = cols.filter((x) => kinds[x] === "date");
                         const c = { kind: "diff" as const, from: dates[0] ?? "", to: dates[1] ?? "", by: "", unit: "day" as const };
                         set(i, { calc: [...(d.calc ?? []), { ...c, name: calcName(c) }] });
-                      }}><PlusIcon />計算する列を追加</Button>
+                      }}><PlusIcon />計算列を追加</Button>
                       {!cols.length ? <Note className="inline pl-2">列の取得後に追加可能（「試しに実行」）</Note> : null}
                     </div>
                   </div>

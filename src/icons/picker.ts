@@ -85,7 +85,7 @@ export function pickIcon(o: PickOptions): Promise<IconSpec | "reset" | null> {
     picker.value = now;
     press(none, !cur.glyph && !cur.image);
     glyphButtons.forEach((b, i) => { b.replaceChildren(iconElement({ shape: cur.shape, glyph: GLYPHS[i].id }, c, 26)); press(b, !cur.image && cur.glyph === GLYPHS[i].id); });
-    imageNote.textContent = cur.image ? "画像を使用中（形と図柄は使わない）" : "PNG・JPEG・SVG などを 64 px 四方に縮小して保持";
+    imageNote.textContent = cur.image ? "画像を使用中（形と図柄は不使用）" : "PNG・JPEG・SVG などを 64 px 四方に縮小して保持";
     dropImage.toggleAttribute("disabled", !cur.image);
   }
   shapeRow.append(...shapeButtons);
