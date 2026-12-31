@@ -23,7 +23,7 @@ const wait = (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, m
 
 // ---- 画面 --------------------------------------------------------------------------------------------------
 
-export type Page = "merge" | "activities" | "individuals" | "relabel" | "news" | "check" | "changes";
+export type Page = "merge" | "activities" | "individuals" | "relabel" | "news" | "check" | "changes" | "deleted";
 export const page = signal<Page>("merge");
 
 // ---- 読んだもの ----------------------------------------------------------------------------------------------
@@ -225,7 +225,7 @@ export const undoing = signal<Change | null>(null);
 // ---- アドレス ------------------------------------------------------------------------------------------------
 
 const HASH = "#data-manage";
-const HASH_OF: Record<Page, string> = { merge: HASH, activities: `${HASH}/activities`, individuals: `${HASH}/individuals`, relabel: `${HASH}/relabel`, news: `${HASH}/news`, check: `${HASH}/check`, changes: `${HASH}/changes` };
+const HASH_OF: Record<Page, string> = { merge: HASH, activities: `${HASH}/activities`, individuals: `${HASH}/individuals`, relabel: `${HASH}/relabel`, news: `${HASH}/news`, check: `${HASH}/check`, changes: `${HASH}/changes`, deleted: `${HASH}/deleted` };
 /** 画面の中の切り替えの、アドレスの続き（relabel.ts が入れる）。 */
 export const under: Partial<Record<Page, () => string>> = {};
 export function writeHash(): void {
