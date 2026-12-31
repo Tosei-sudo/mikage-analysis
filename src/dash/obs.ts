@@ -276,7 +276,7 @@ export interface PresenceGroup {
 export interface Presence {
   buckets: Bucket[];
   groups: PresenceGroup[];
-  /** 在のますの活動（色の順）。 */
+  /** 在のますの活動（出てきた順。色は activityOrder の並び）。 */
   activities: string[];
   /** 省いたます・行の数。 */
   cutBuckets: number;
@@ -377,7 +377,7 @@ export function presenceOf(list: ObsRow[], opts: PresenceOpts): Presence {
   };
 }
 
-/** 在の色（活動の順。MIKAGE の観測記録ドックの流れの色）。 */
+/** 在の色（activityOrder の順に使う。MIKAGE の観測記録ドックの流れの色）。 */
 export const ACTIVITY_COLORS = ["#2563eb", "#16a34a", "#d97706", "#7c3aed", "#0891b2", "#db2777", "#65a30d", "#ea580c", "#4f46e5", "#e11d48"];
 /** 消失・不在・不可の見た目（MIKAGE の流れの帯: 消失は灰色に赤い縁、不在は灰色の縁、不可は灰色の斜線）。 */
 export const STATE_LOOK: Record<Exclude<ObsState, "在">, { fill: string; edge: string; hatch?: string }> = {
@@ -385,8 +385,17 @@ export const STATE_LOOK: Record<Exclude<ObsState, "在">, { fill: string; edge: 
   不在: { fill: "#d4d4d8", edge: "#a1a1aa" },
   不可: { fill: "#f3f4f6", edge: "#6b7280", hatch: "#9ca3af" },
 };
-/** 在の色（活動がないときは 1 色目）。 */
-export const presentColor = (activity: string, activities: string[]) => ACTIVITY_COLORS[Math.max(0, activities.indexOf(activity)) % ACTIVITY_COLORS.length];
+/**
+ * 活動の色の並び（重複なし、名前の順）。件数や出てきた順で並べると、パネル・絞り込み・期間で同じ活動の色が変わるため。
+ * later: まだ並びにない活動（ダッシュボードに置く前のパネル）。並びにある活動の色を変えないよう、後ろに足す。
+ */
+export function activityOrder(found: string[], later: string[] = []): string[] {
+  const sorted = (xs: string[]) => [...new Set(xs)].filter(Boolean).sort((a, b) => a.localeCompare(b, "ja"));
+  const first = sorted(found);
+  return [...first, ...sorted(later.filter((x) => !first.includes(x)))];
+}
+/** 在の色（order はダッシュボードで共通の並び。活動がないときは 1 色目）。 */
+export const presentColor = (activity: string, order: string[]) => ACTIVITY_COLORS[Math.max(0, order.indexOf(activity)) % ACTIVITY_COLORS.length];
 
 // ---- 個体・分類のカード -------------------------------------------------------------------------------
 
