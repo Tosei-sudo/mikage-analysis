@@ -164,7 +164,8 @@ const FAR = "SELECT 'a' AS ID, 135 AS LON, 35 AS LAT UNION ALL SELECT 'b', -120,
 describe("ダッシュボードの背景地図", () => {
   it("パネルで選んだ背景地図は、寄っても・データを読み直しても・大きく表示しても戻らない", async () => {
     await show(TOKYO);
-    expect((await look()).share.red).toBeGreaterThan(0.9);
+    // はじめての地図は、描き終わるまで長くかかることがある（混んだ CI で 0.8 秒では描きかけ）
+    await expect.poll(async () => (await look()).share.red, { timeout: 10_000 }).toBeGreaterThan(0.9);
     await chooseBase("青");
     expect((await look()).share.blue).toBeGreaterThan(0.9);
     await wheel(2);
