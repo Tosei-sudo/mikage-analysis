@@ -393,11 +393,11 @@ export function conditionsProblem(c: Conditions): string {
   for (const [p, name] of [[c.acquired, "撮像日時"], [c.registered, "登録日時"]] as const) {
     if (p.kind === "days" && !(p.days > 0)) return `${name}の日数は 1 以上で入力`;
     if (p.kind === "dates" && (!dateOk(p.from) || !dateOk(p.to))) return `${name}は 2026-12-01 か 2026-12-01 10:00 の形式で入力`;
-    if (p.kind === "dates" && !p.from.trim() && !p.to.trim()) return `${name}の始めか終わりの日付を入力`;
+    if (p.kind === "dates" && !p.from.trim() && !p.to.trim()) return `${name}の開始か終了の日付を入力`;
   }
-  if (c.area.kind === "drawn" && !c.area.rings.length) return "範囲は右の地図の「範囲を描く」から";
+  if (c.area.kind === "drawn" && !c.area.rings.length) return "範囲は右の地図の「範囲を描く」で指定";
   if (CHOSEN_KINDS.includes(c.area.kind as ChosenKind) && !(c.area as { id: string }).id) return "範囲を選択";
-  if ((c.azimuthFrom === undefined) !== (c.azimuthTo === undefined)) return "方位角は始めと終わりの両方を入力";
+  if ((c.azimuthFrom === undefined) !== (c.azimuthTo === undefined)) return "方位角は開始と終了の両方を入力";
   if (c.maxAngle !== undefined && !(c.maxAngle >= 0 && c.maxAngle <= 90)) return "角度の上限は 0〜90 で入力";
   return "";
 }

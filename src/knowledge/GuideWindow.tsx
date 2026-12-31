@@ -9,7 +9,7 @@ import { ReadOne } from "./ArticleDialog";
 import * as m from "./model";
 import { KindBadge } from "./parts";
 
-const whyOf = (a: Near): string => (a.why === "BOTH" ? "比べる記事" : a.why === "ABOVE" ? `上の分類: ${m.lastOf(a.about)}` : m.lastOf(a.about));
+const whyOf = (a: Near): string => (a.why === "BOTH" ? "比較する記事" : a.why === "ABOVE" ? `上の分類: ${m.lastOf(a.about)}` : m.lastOf(a.about));
 
 /** articles: 近い順の記事。left: 画面の左に出す（フォームが右にあるとき）。 */
 export function GuideWindow({ articles, left, onClose }: { articles: Near[]; left: boolean; onClose: () => void }) {
@@ -18,7 +18,7 @@ export function GuideWindow({ articles, left, onClose }: { articles: Near[]; lef
     <Dialog open modal={false} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent onInteractOutside={(e) => e.preventDefault()} className={cn("top-16 bottom-4 flex w-[30rem] translate-x-0 translate-y-0 flex-col gap-2 p-4 shadow-xl sm:max-w-[45vw]", left ? "left-4" : "right-4 left-auto")}>
         <DialogTitle className="text-sm">見分け方</DialogTitle>
-        <DialogDescription className="sr-only">選んだ分類の記事</DialogDescription>
+        <DialogDescription className="sr-only">選択した分類の記事</DialogDescription>
         {articles.length > 1 ? (
           <ul aria-label="近い記事" className="max-h-36 shrink-0 overflow-y-auto rounded-md border">
             {articles.map((a) => (

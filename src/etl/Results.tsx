@@ -51,19 +51,19 @@ export function Results() {
     <section className={cn("flex shrink-0 flex-col border-t bg-background", open ? "h-[38%] min-h-48" : "h-9")} aria-label="試し実行の結果">
       <div className="flex items-center gap-2 px-2 py-1">
         <Tabs value={tab} onValueChange={(v) => { setTab(v as Tab); setOpen(true); }}>
-          <TabsList aria-label="結果の見せ方" className="h-7">
+          <TabsList aria-label="結果の表示方法" className="h-7">
             <TabsTrigger value="table" className="px-2 text-xs">表{n ? `（${nodeLabel(n)}）` : ""}</TabsTrigger>
             <TabsTrigger value="map" className="px-2 text-xs">地図</TabsTrigger>
             <TabsTrigger value="messages" className="px-2 text-xs">メッセージ{last?.answer.messages?.length ? `（${last.answer.messages.length}）` : ""}</TabsTrigger>
           </TabsList>
         </Tabs>
         <span className="flex-1" />
-        <span className="text-xs text-muted-foreground" aria-label="試し実行の様子">
+        <span className="text-xs text-muted-foreground" aria-label="試し実行の状況">
           {run ? <span className="inline-flex items-center gap-1"><Spinner className="size-3" />試し実行中（{Math.round(run.seconds)} 秒・{run.progress.filter((x) => x.state === "done").length}/{p.nodes.length} 部品）</span>
-            : last ? `試し実行 ${hhmm(last.at)}・${last.answer.seconds ?? "?"} 秒・${last.answer.ok ? "成功" : "失敗"}・書き込みなし（各ソース ${limit} 行まで。結果は手元の一時の場所だけ）`
-            : "まだ試し実行していない"}
+            : last ? `試し実行 ${hhmm(last.at)}・${last.answer.seconds ?? "?"} 秒・${last.answer.ok ? "成功" : "失敗"}・書き込みなし（各ソース ${limit} 行まで。結果はこの PC の一時フォルダのみに保存）`
+            : "試し実行の結果なし"}
         </span>
-        <Button variant="ghost" size="icon-xs" aria-label={open ? "結果をたたむ" : "結果を広げる"} title={open ? "たたむ" : "広げる"} onClick={() => setOpen(!open)}>
+        <Button variant="ghost" size="icon-xs" aria-label={open ? "結果を折りたたむ" : "結果を広げる"} title={open ? "折りたたむ" : "広げる"} onClick={() => setOpen(!open)}>
           {open ? <ChevronDownIcon /> : <ChevronUpIcon />}
         </Button>
       </div>
@@ -79,17 +79,17 @@ export function Results() {
 }
 
 function TableTab({ a, hasNode }: { a: NodeAnswer | undefined; hasNode: boolean }) {
-  if (!hasNode) return <Note className="p-2">図の部品を選ぶと、その部品の試し実行の結果（先頭 50 行）を出す。</Note>;
-  if (!a) return <Note className="p-2">この部品の結果はまだない（試し実行する）。</Note>;
+  if (!hasNode) return <Note className="p-2">図の部品を選択すると、その部品の試し実行の結果（先頭 50 行）を表示。</Note>;
+  if (!a) return <Note className="p-2">この部品の結果なし（試し実行が必要）。</Note>;
   if (a.error) return <Notice tone="bad">{a.error}</Notice>;
   if (a.kind === "write") {
     return (
-      <div className="flex flex-col gap-1 p-1 text-sm" aria-label="書く見込み">
-        <div>書く見込み: <b>{a.count?.toLocaleString() ?? "?"}</b> 行・{a.plan}（試し実行なので書いていない）</div>
+      <div className="flex flex-col gap-1 p-1 text-sm" aria-label="書き出しの見込み">
+        <div>書き出しの見込み: <b>{a.count?.toLocaleString() ?? "?"}</b> 行・{a.plan}（試し実行のため、書き出しなし）</div>
         {a.target ? <div className="font-mono text-xs break-all text-muted-foreground">{a.target}</div> : null}
-        {Array.isArray(a.matched) ? <div className="text-xs">入る列: <span className="font-mono">{a.matched.join(", ") || "なし"}</span></div> : null}
-        {a.missing?.length ? <div className="text-xs text-warning">書く先にあって入力にない列（空になる）: <span className="font-mono">{a.missing.join(", ")}</span></div> : null}
-        {Array.isArray(a.dropped) && a.dropped.length ? <div className="text-xs text-warning">書く先にない列（入らない）: <span className="font-mono">{a.dropped.join(", ")}</span></div> : null}
+        {Array.isArray(a.matched) ? <div className="text-xs">書き出す列: <span className="font-mono">{a.matched.join(", ") || "なし"}</span></div> : null}
+        {a.missing?.length ? <div className="text-xs text-warning">書き出し先にあり、入力にない列（空になる）: <span className="font-mono">{a.missing.join(", ")}</span></div> : null}
+        {Array.isArray(a.dropped) && a.dropped.length ? <div className="text-xs text-warning">書き出し先にない列（書き出しの対象外）: <span className="font-mono">{a.dropped.join(", ")}</span></div> : null}
       </div>
     );
   }
@@ -97,12 +97,12 @@ function TableTab({ a, hasNode }: { a: NodeAnswer | undefined; hasNode: boolean 
   const rows = a.rows ?? [];
   const cols = fields.length ? fields.map((f) => f.name) : Object.keys(rows[0] ?? {});
   const extra = [
-    `${a.count?.toLocaleString() ?? "?"} 行${a.limited ? `（${a.limited} 行まで読んだ）` : ""}`,
+    `${a.count?.toLocaleString() ?? "?"} 行${a.limited ? `（${a.limited} 行まで読み込み）` : ""}`,
     a.geometry ? `形 ${a.geometry}${a.wkid ? `・WKID ${a.wkid}` : ""}` : "表（形なし）",
     a.seconds !== undefined ? `${a.seconds} 秒` : "",
     a.where ? `条件 ${a.where}` : "",
-    typeof a.dropped === "number" ? `重複で除いた ${a.dropped} 行` : "",
-    typeof a.matched === "number" ? `結べた相手のキー ${a.matched}` : "",
+    typeof a.dropped === "number" ? `重複で除外した ${a.dropped} 行` : "",
+    typeof a.matched === "number" ? `結合できたキー ${a.matched}` : "",
   ].filter(Boolean).join("・");
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1">
@@ -121,7 +121,7 @@ function TableTab({ a, hasNode }: { a: NodeAnswer | undefined; hasNode: boolean 
             ))}
           </tbody>
         </table>
-        {!rows.length ? <Note className="p-2">行がない</Note> : null}
+        {!rows.length ? <Note className="p-2">行なし</Note> : null}
       </div>
     </div>
   );
@@ -133,8 +133,8 @@ function MapTab({ a, title }: { a: NodeAnswer | undefined; title: string }) {
     key: "etl", title: title || "結果", columns: ["_row", "SHAPE"], rows,
     spec: miniSpec(title || "結果", /POLYGON/i.test(a?.geometry ?? "") ? "area" : "point", "", {}),
   }] : []), [rows, title, a?.geometry]);
-  if (!a) return <Note className="p-2">図の部品を選び、試し実行すると地図に出す（先頭 50 件）。</Note>;
-  if (!rows.length) return <Note className="p-2">{a.geometry ? "描ける形がない" : "形のない表"}</Note>;
+  if (!a) return <Note className="p-2">図の部品を選択して試し実行すると、地図に表示（先頭 50 件）。</Note>;
+  if (!rows.length) return <Note className="p-2">{a.geometry ? "描画できる形なし" : "形のない表"}</Note>;
   return <MiniMap layers={layers} fit={`${title}|${rows.length}`} className="min-h-40" />;
 }
 
@@ -145,7 +145,7 @@ function MessagesTab() {
     <div className="min-h-0 flex-1 overflow-auto rounded-md border p-2 text-xs" aria-label="メッセージ">
       {probs.length ? (
         <div className="mb-2">
-          <div className="font-semibold">直すところ</div>
+          <div className="font-semibold">修正が必要な箇所</div>
           <ul>{probs.map((x, i) => <li key={i} className={x.level === "warn" ? "text-warning" : "text-destructive"}>{x.message}</li>)}</ul>
         </div>
       ) : null}
@@ -160,7 +160,7 @@ function MessagesTab() {
             ))}
           </ul>
         </>
-      ) : !probs.length ? <Note>まだない</Note> : null}
+      ) : !probs.length ? <Note>なし</Note> : null}
     </div>
   );
 }

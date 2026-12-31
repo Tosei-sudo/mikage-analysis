@@ -14,7 +14,7 @@ const DAY = 86_400_000;
 
 export type Period = "hour" | "today" | "yesterday" | "week" | "custom";
 export const PERIODS: [Period, string][] = [["hour", "直近 1 時間"], ["today", "今日"], ["yesterday", "昨日から"], ["week", "直近 7 日"], ["custom", "期間を指定"]];
-export const LEVELS: [string, string][] = [["SEVERE", "エラーだけ"], ["WARNING", "警告とエラー"], ["INFO", "情報も"]];
+export const LEVELS: [string, string][] = [["SEVERE", "エラーのみ"], ["WARNING", "警告とエラー"], ["INFO", "情報を含む"]];
 
 /** 出しているもの: 失敗の原因か、MIKAGE のバージョンか、稼働状況（アドレスが #logs/uptime ならはじめから）。 */
 export type Screen = "causes" | "versions" | "uptime";
@@ -131,7 +131,7 @@ export async function load(): Promise<void> {
   const mine = ++turn;
   const r = range();
   readFrom.causes = sourcesNow();
-  error.value = !r ? "期間の始めと終わりを入力（始めは終わりより前）" : r.to - r.from > LONGEST ? "期間が長すぎる（92 日まで）" : "";
+  error.value = !r ? "期間の開始日時と終了日時を入力（開始は終了より前）" : r.to - r.from > LONGEST ? "期間が上限を超過（92 日まで）" : "";
   if (!r || error.peek()) return;
   const live = () => mine === turn;
   read.value = { ...r, at: Date.now() };
@@ -148,7 +148,7 @@ export async function load(): Promise<void> {
       if (!live()) return false;
       audits.value = [...audits.peek(), { rows: a.rows, clocks: a.clocks }];
       a.problems.forEach(tell);
-      if (a.cut) tell(`${name}: 行が多いため、新しいものだけ取得（期間を短くすると残りも）`);
+      if (a.cut) tell(`${name}: 行が多いため、新しいもののみ取得（期間を短くすると残りも取得可能）`);
       return true;
     },
   });
@@ -161,7 +161,7 @@ export async function load(): Promise<void> {
         const a = await api.server(site.url, from, to, serverLevel.peek());
         if (!live()) return false;
         servers.value = [...servers.peek(), { rows: a.rows, host, offset: a.offset }];
-        if (a.cut) tell(`${site.name}: 行が多いため、新しいものだけ取得（期間を短くすると残りも）`);
+        if (a.cut) tell(`${site.name}: 行が多いため、新しいもののみ取得（期間を短くすると残りも取得可能）`);
         // 断られたら、ほかの日も同じ
         if (a.problem) tell(`${site.name} のログ: ${a.problem}`);
         return !a.problem;

@@ -28,7 +28,7 @@ export function Chip({ children, onRemove, label, tone = "accent" }: { children:
   return (
     <span className={cn("inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs", { accent: "bg-accent text-primary", muted: "bg-muted text-foreground", plain: "border bg-background text-foreground" }[tone], onRemove && "pr-1")}>
       {children}
-      {onRemove ? <button type="button" className="rounded-sm p-0.5 hover:bg-foreground/10" aria-label={`${label ?? "この項目"}を外す`} title="外す" onClick={onRemove}><XIcon className="size-3" /></button> : null}
+      {onRemove ? <button type="button" className="rounded-sm p-0.5 hover:bg-foreground/10" aria-label={`${label ?? "この項目"}を解除`} title="解除" onClick={onRemove}><XIcon className="size-3" /></button> : null}
     </span>
   );
 }
@@ -55,7 +55,7 @@ export function ChipList({ values, choices, label, onChange, disabled, none }: {
 }
 
 /** チケットを番号・題名で探して選ぶ欄。 */
-export function TicketPick({ onPick, onNumber, except, project, placeholder = "番号か題名", label = "つなぐチケット" }: {
+export function TicketPick({ onPick, onNumber, except, project, placeholder = "番号か題名", label = "追加するチケット" }: {
   onPick: (r: Row) => void; /** 一覧にない番号（前に完了したもの）を、番号のまま選ぶ。 */ onNumber?: (no: string) => void; except?: ReadonlySet<string>; project?: string; placeholder?: string; label?: string;
 }) {
   const [word, setWord] = useState("");
@@ -86,7 +86,7 @@ export function TicketPick({ onPick, onNumber, except, project, placeholder = "�
             </button>
           ))}
           {other ? <button type="button" role="option" aria-selected={!found.length} className="w-full rounded-sm px-2 py-1 text-left hover:bg-accent" onClick={pickNo}>{other}（一覧にないチケット）</button> : null}
-          {found.length || other ? null : <Note className="px-2 py-1">当てはまるチケットなし（90 日より前に完了したものは番号で指定）</Note>}
+          {found.length || other ? null : <Note className="px-2 py-1">該当するチケットなし（90 日より前に完了したものは番号で指定）</Note>}
         </div>
       ) : null}
     </div>

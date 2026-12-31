@@ -32,10 +32,10 @@ export function ParamsDialog() {
   const apply = () => {
     const names = new Set<string>();
     for (const r of rows) {
-      if (!NAME.test(r.name)) return setError(`名前「${r.name}」は空白・{}・+・- を含まない文字にする`);
-      if (names.has(r.name)) return setError(`名前「${r.name}」が 2 つある`);
+      if (!NAME.test(r.name)) return setError(`名前「${r.name}」には空白・{}・+・- を使用不可`);
+      if (names.has(r.name)) return setError(`名前「${r.name}」が重複`);
       names.add(r.name);
-      if (r.type === "choice" && !(r.choices ?? []).length) return setError(`「${r.name}」の選択肢を書く`);
+      if (r.type === "choice" && !(r.choices ?? []).length) return setError(`「${r.name}」の選択肢を入力`);
     }
     const clean = rows.map((r) => Object.fromEntries(Object.entries({
       ...r,
@@ -53,7 +53,7 @@ export function ParamsDialog() {
         <DialogHeader>
           <DialogTitle>実行時の値</DialogTitle>
           <DialogDescription>
-            Web ツールの入力になる値。部品の設定に {"{名前}"} で差し込む（日時は {"{基準日時-7d}"}・{"{基準日時-日数d}"} のように足し引きできる。{"{now}"} は実行した時刻）。
+            Web ツールの入力になる値。部品の設定に {"{名前}"} で挿入（日時は {"{基準日時-7d}"}・{"{基準日時-日数d}"} のように加算・減算が可能。{"{now}"} は実行した時刻）。
           </DialogDescription>
         </DialogHeader>
         <div className="max-h-[60vh] overflow-auto">
@@ -91,23 +91,23 @@ export function ParamsDialog() {
                     <Input aria-label={`値 ${i + 1} の試し実行の値`} className="h-8" value={values[r.name] ?? ""} placeholder="既定のまま"
                       onChange={(e) => setValues({ ...values, [r.name]: e.target.value })} />
                   </td>
-                  <td className="p-1"><Button variant="ghost" size="icon-sm" aria-label={`値 ${i + 1} を除く`} title="除く" onClick={() => setRows(rows.filter((_, k) => k !== i))}><XIcon /></Button></td>
+                  <td className="p-1"><Button variant="ghost" size="icon-sm" aria-label={`値 ${i + 1} を削除`} title="削除" onClick={() => setRows(rows.filter((_, k) => k !== i))}><XIcon /></Button></td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {!rows.length ? <Note className="p-2">まだない。期間・距離などを足すと、Web ツールを呼ぶときに変えられる。</Note> : null}
+          {!rows.length ? <Note className="p-2">実行時の値なし。期間・距離などを追加すると、Web ツールの呼び出し時に変更可能。</Note> : null}
           <div className="mt-2 flex flex-wrap gap-1">
-            <Button variant="outline" size="sm" onClick={() => setRows([...rows, { name: `値${rows.length + 1}`, type: "text" }])}><PlusIcon />値を足す</Button>
+            <Button variant="outline" size="sm" onClick={() => setRows([...rows, { name: `値${rows.length + 1}`, type: "text" }])}><PlusIcon />値を追加</Button>
             <Button variant="ghost" size="sm" onClick={() => setRows([...rows, { name: "基準日時", type: "date", default: "", key: "base_time" }, { name: "日数", type: "number", default: 7, key: "days" }])}
-              disabled={rows.some((r) => r.name === "基準日時" || r.name === "日数")}>例: 基準日時と日数を足す</Button>
+              disabled={rows.some((r) => r.name === "基準日時" || r.name === "日数")}>例: 基準日時と日数を追加</Button>
           </div>
-          <Note className="mt-2">英名は英数字と _（先頭は英字）。空なら名前が英数字ならそれ、でなければ param1・param2…。日時は「2026-12-20 09:00」のように書く。</Note>
+          <Note className="mt-2">英名は英数字と _（先頭は英字）。空の場合は、名前が英数字なら名前と同じ、それ以外は param1・param2…。日時は「2026-12-20 09:00」の形式で入力。</Note>
         </div>
         {error ? <div className="text-sm text-destructive" role="alert">{error}</div> : null}
         <DialogFooter>
           <Button variant="outline" onClick={() => { paramsOpen.value = false; }}>取消</Button>
-          <Button onClick={apply}>決める</Button>
+          <Button onClick={apply}>決定</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

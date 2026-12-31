@@ -49,11 +49,11 @@ function agoText(ms: number): string {
 }
 
 function judge(v: Version | null, latest: Version | null): Pick<Row, "state" | "stateText" | "why"> {
-  if (!v || !latest) return { state: "unsure", stateText: "不明", why: "起動の記録なし（残っているログより前から起動したまま）" };
-  if (byNumber(v, latest) < 0) return { state: "old", stateText: "古い", why: `いちばん新しい番号は ${latest.number.join(".")}` };
-  if (v.made === null) return { state: "unsure", stateText: "新旧不明", why: "作成日時のないバージョン。同じ番号どうしは見分けられない" };
+  if (!v || !latest) return { state: "unsure", stateText: "不明", why: "起動の記録なし（残っているログより前から起動中）" };
+  if (byNumber(v, latest) < 0) return { state: "old", stateText: "古い", why: `最も新しい番号は ${latest.number.join(".")}` };
+  if (v.made === null) return { state: "unsure", stateText: "新旧不明", why: "作成日時のないバージョン。同じ番号の新旧は判別不可" };
   const behind = (latest.made ?? v.made) - v.made;
-  return behind > 0 ? { state: "old", stateText: `古い（最新の ${agoText(behind)}前）`, why: `いちばん新しいバージョンは ${versionText(latest)}` } : { state: "latest", stateText: "最新", why: "読んだログの中でいちばん新しいバージョン" };
+  return behind > 0 ? { state: "old", stateText: `古い（最新の ${agoText(behind)}前）`, why: `最も新しいバージョンは ${versionText(latest)}` } : { state: "latest", stateText: "最新", why: "読み込んだログの中で最も新しいバージョン" };
 }
 
 const ORDER: Record<State, number> = { old: 0, unsure: 1, latest: 2 };

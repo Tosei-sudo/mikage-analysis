@@ -150,7 +150,7 @@ describe("カタログを読む", () => {
     const s = server(rows(5), { refuse: true, limit: 3 });
     const { records, note } = await readCatalog(plan, 10, s.ask);
     expect(records.map((r) => r.id)).toEqual(["I3", "I2", "I1"]);
-    expect(note).toBe("衛星画像: 5 件中 3 件だけ（サービスが続きを返さない）");
+    expect(note).toBe("衛星画像: 5 件中 3 件のみ（サービスから続きの応答なし）");
     s.asked.length = 0;
     await readCatalog(plan, 10, s.ask);
     expect(s.asked.some((p) => p.orderByFields)).toBe(false);
@@ -176,7 +176,7 @@ describe("検索", () => {
     const m = mikage({ max: 2 });
     const r = await searchFeed(conditions, m.mk, s.ask, () => 99);
     expect(r.images.map((h) => [h.key, h.done, h.review?.text ?? null, h.records, h.markable])).toEqual([["id:i2", 1234, "可", 3, true], ["id:i3", null, null, 0, true]]);
-    expect(r.notes).toEqual(["範囲の注意", "新しい 2 件だけ（条件で絞ると古い画像も）"]);
+    expect(r.notes).toEqual(["範囲の注意", "新しい 2 件のみ（条件で絞り込むと古い画像も表示可能）"]);
     expect([r.at, r.catalog]).toEqual([99, "すべてのカタログ"]);
     expect(m.sent[0]).toEqual([
       { key: "id:i3", id: "I3", catalogs: "衛星画像", sensor: "", acquired: 3000, versions: [{ catalog: "衛星画像", oid: 3 }], stamp: expect.any(String) },
@@ -186,7 +186,7 @@ describe("検索", () => {
   });
   it("max を超えたら言う。表がなければ判読済み・評価・数なし", async () => {
     const r = await searchFeed(conditions, mikage({ max: 1 }, { records: null, done: null, reviews: null, notes: ["判読済みの取得に失敗"] }).mk, server(rows(3)).ask);
-    expect(r.notes).toEqual(["範囲の注意", "新しい 1 件だけ（条件で絞ると古い画像も）", "判読済みの取得に失敗"]);
+    expect(r.notes).toEqual(["範囲の注意", "新しい 1 件のみ（条件で絞り込むと古い画像も表示可能）", "判読済みの取得に失敗"]);
     expect(r.images.map((h) => [h.done, h.review, h.records, h.markable])).toEqual([[null, null, null, false]]);
   });
   it("いくつかのカタログの 1 つが失敗したら言って続ける。1 つだけなら失敗", async () => {

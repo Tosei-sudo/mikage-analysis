@@ -242,10 +242,10 @@ async function act(what: string, work: () => Promise<unknown>): Promise<boolean>
     busy.value = false;
   }
 }
-export const check = (id: string): Promise<boolean> => act("見直しの記録", async () => { await call("checked", { id }); status("確かめた日を記録"); });
-export const archive = (id: string, archived: boolean): Promise<boolean> => act(archived ? "しまう操作" : "戻す操作", async () => { await call("archive", { id, archived }); status(archived ? "記事をしまった" : "記事を一覧に戻した"); });
+export const check = (id: string): Promise<boolean> => act("見直しの記録", async () => { await call("checked", { id }); status("確認日を記録"); });
+export const archive = (id: string, archived: boolean): Promise<boolean> => act(archived ? "記事の保管" : "一覧に戻す操作", async () => { await call("archive", { id, archived }); status(archived ? "記事を保管" : "記事を一覧に再表示"); });
 export const setManager = (id: string, user: string): Promise<boolean> => act("管理人の変更", async () => { await call("manager", { id, user }); status(`管理人を変更: ${user ? nameOf(user) : "担当「管理者」の人"}`); });
-export const withdraw = (id: string): Promise<boolean> => act("取り下げ", async () => { await call("withdraw", { id }); status("取り下げて下書きに戻した"); });
+export const withdraw = (id: string): Promise<boolean> => act("取り下げ", async () => { await call("withdraw", { id }); status("取り下げて下書きに変更"); });
 export async function discard(id: string): Promise<void> {
   const last = !whole.peek()?.article;
   if (await act("下書きの破棄", async () => { if (last) closeArticle(); await call("discard", { id }); })) status("下書きを破棄");

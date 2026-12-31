@@ -25,7 +25,7 @@ async function post<T>(what: string, body: unknown): Promise<T> {
     v = JSON.parse(text);
   } catch { /* JSON でない */ }
   if (res.ok) {
-    if (v === null) throw new EtlError("MIKAGE の答えが JSON でない");
+    if (v === null) throw new EtlError("MIKAGE の応答が JSON 以外");
     return v as T;
   }
   const refused = v as { error?: { message?: string }; problems?: Problem[] } | null;
@@ -33,7 +33,7 @@ async function post<T>(what: string, body: unknown): Promise<T> {
   refusals.add(message);
   // 窓口のない MIKAGE
   if (res.status === 404) throw new EtlError(message && message !== "ない" ? message : MIKAGE_GONE);
-  const e = new EtlError(message || (res.status === 400 ? "組み立てに直すところがある" : `MIKAGE から応答なし（${res.status}）`));
+  const e = new EtlError(message || (res.status === 400 ? "組み立てに修正が必要な箇所あり" : `MIKAGE から応答なし（${res.status}）`));
   if (Array.isArray(refused?.problems)) e.problems = refused!.problems!;
   throw e;
 }
@@ -105,7 +105,7 @@ export interface Job<T = unknown> {
 /** 仕事を始める（describe・try・stage）。答えは job の id。 */
 async function start(what: "describe" | "try" | "stage", body: unknown): Promise<string> {
   const v = await post<{ job?: string }>(what, body);
-  if (!v?.job) throw new EtlError("MIKAGE が仕事を受け付けない");
+  if (!v?.job) throw new EtlError("MIKAGE がジョブを受け付け不可");
   return v.job;
 }
 
@@ -128,13 +128,13 @@ export async function follow<T>(id: string, onProgress: (j: Job<T>) => void, sto
   for (;;) {
     if (stop()) {
       await cancel(id).catch(() => false);
-      throw new EtlError("取り消した");
+      throw new EtlError("取消");
     }
     const j = await job<T>(id);
     onProgress(j);
     if (j.state === "done") return j.answer as T;
     if (j.state === "failed") throw new EtlError(j.error || "失敗");
-    if (j.state === "cancelled") throw new EtlError("取り消した");
+    if (j.state === "cancelled") throw new EtlError("取消");
     await sleep(wait);
     wait = Math.min(1500, wait + 200);
   }

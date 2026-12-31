@@ -41,7 +41,7 @@ export function KnowledgeView() {
     return problem ? (
       <div className="m-auto flex max-w-lg flex-col items-center gap-3 p-4">
         <Notice tone="bad">{problem}</Notice>
-        <Button variant="outline" onClick={() => void st.open()}>もう一度</Button>
+        <Button variant="outline" onClick={() => void st.open()}>再試行</Button>
       </div>
     ) : <div className="m-auto p-4"><Spinner /></div>;
   }
@@ -71,12 +71,12 @@ function TopBar() {
     <div role="toolbar" aria-label="ナレッジ" className="flex items-center gap-2 border-b bg-background px-3 py-2">
       <div className="relative w-[34rem] min-w-40 shrink">
         <SearchIcon aria-hidden className="pointer-events-none absolute top-2 left-2 size-4 text-muted-foreground" />
-        <Input type="text" role="searchbox" aria-label="記事の検索" placeholder="言葉・分類・艦名で検索（別名でも）" title="題名・ひと目で・本文・分類と個体の名前と別名・記事の ID から検索。空白で区切ると、すべてを含む記事"
+        <Input type="text" role="searchbox" aria-label="記事の検索" placeholder="言葉・分類・艦名で検索（別名も可）" title="題名・ひと目で・本文・分類と個体の名前と別名・記事の ID から検索。空白で区切ると、すべての語を含む記事"
           className="px-8" value={q} onChange={(e) => st.setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) go(); if (e.key === "Escape" && q) { e.stopPropagation(); st.setQuery(""); } }} />
-        {q ? <button type="button" aria-label="検索を消す" className="absolute top-2 right-2 text-muted-foreground hover:text-foreground" onClick={() => st.setQuery("")}><XIcon className="size-4" /></button> : null}
+        {q ? <button type="button" aria-label="検索をクリア" className="absolute top-2 right-2 text-muted-foreground hover:text-foreground" onClick={() => st.setQuery("")}><XIcon className="size-4" /></button> : null}
       </div>
       <span className="flex-1" />
-      <Button onClick={() => wr.startNew({ ...(w.kind ? { kind: w.kind } : {}), links: linkOf(st.tree.value.by.get(w.at)) })}><PencilLineIcon />記事を書く</Button>
+      <Button onClick={() => wr.startNew({ ...(w.kind ? { kind: w.kind } : {}), links: linkOf(st.tree.value.by.get(w.at)) })}><PencilLineIcon />記事を作成</Button>
     </div>
   );
 }

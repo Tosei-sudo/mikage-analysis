@@ -69,11 +69,11 @@ describe("自動化", () => {
   const name = (_f: string, v: unknown) => ({ s1: "確認待ち", URGENT: "緊急", HIGH: "高", sato: "佐藤" })[String(v)] ?? String(v);
   it("文にする", () => {
     const r: Rule = { on: "STATE", state: "s1", if: [{ field: "priority", op: "in", value: ["URGENT", "HIGH"] }, { field: "assignee", op: "empty" }], then: [{ do: "set", field: "assignee", value: "sato" }, { do: "label", value: "至急" }] };
-    expect(ruleWords(r, name)).toBe("状態が「確認待ち」になったとき、優先度が緊急・高のどれか、かつ担当が空なら: 担当を佐藤に、ラベル「至急」を追加");
+    expect(ruleWords(r, name)).toBe("状態が「確認待ち」になったとき、優先度が緊急・高のいずれか、かつ担当が空なら: 担当を佐藤に、ラベル「至急」を追加");
     expect(readRule(JSON.parse(JSON.stringify(r)))).toEqual(r);
-    expect(ruleWords({ on: "STALE", days: 14, if: [], then: [{ do: "comment", text: "x" }] }, name)).toBe("14 日動きがないとき: コメントを追加");
+    expect(ruleWords({ on: "STALE", days: 14, if: [], then: [{ do: "comment", text: "x" }] }, name)).toBe("14 日間動きがないとき: コメントを追加");
     const told: Rule = { on: "CREATE", if: [], then: [{ do: "notify", users: ["sato"], teams: ["第1班"], developers: true }] };
-    expect(ruleWords(told, name)).toBe("作られたとき: 佐藤・第1班・開発者グループに知らせる");
+    expect(ruleWords(told, name)).toBe("作成されたとき: 佐藤・第1班・開発者グループに通知");
     expect(readRule(JSON.parse(JSON.stringify(told)))).toEqual(told);
   });
   it("きっかけは 1 つの欄で選ぶ（データの動きは DATA:SHOT の形）。文と保存する形", () => {
@@ -85,7 +85,7 @@ describe("自動化", () => {
       expect(ruleWords(r, name)).toMatch(/とき: 状態を確認待ちに$/);
     }
     expect(onOf("DATA:READ")).toEqual({ on: "DATA", data: "READ" });
-    expect(ruleWords({ on: "DATA", data: "READ", if: [], then: [{ do: "comment", text: "x" }] }, name)).toBe("つないだ画像が判読済みになったとき: コメントを追加");
+    expect(ruleWords({ on: "DATA", data: "READ", if: [], then: [{ do: "comment", text: "x" }] }, name)).toBe("つながりの画像が判読済みになったとき: コメントを追加");
     expect(readRule({ on: "DATA", data: "謎" }).on).toBe("CREATE");
     // 保存のその場で動かず、定期処理が見つけるもの
     expect(keys.filter((k) => byClock(onOf(k)))).toEqual(["DATA:SHOT", "DATA:MISSED", "DATA:READ", "DATA:OBSERVED", "DATA:DETECTED", "DATA:EDITED", "DATA:REPORTED", "OVERDUE", "STALE"]);
@@ -94,7 +94,7 @@ describe("自動化", () => {
     expect(ruleProblem({ on: "CREATE", if: [], then: [] })).toBe("動作を 1 つ以上追加");
     expect(ruleProblem({ on: "CREATE", if: [{ field: "kind", op: "is" }], then: [{ do: "label", value: "a" }] })).toBe("値のない条件あり");
     expect(ruleProblem({ on: "STALE", if: [], then: [{ do: "label", value: "a" }] })).toContain("日数");
-    expect(ruleProblem({ on: "CREATE", if: [], then: [{ do: "notify", users: [], teams: [], developers: false }] })).toBe("中身のない動作あり");
+    expect(ruleProblem({ on: "CREATE", if: [], then: [{ do: "notify", users: [], teams: [], developers: false }] })).toBe("内容のない動作あり");
     expect(ruleProblem({ on: "CREATE", if: [], then: [{ do: "notify", users: [], teams: [], developers: true }] })).toBe("");
   });
 });

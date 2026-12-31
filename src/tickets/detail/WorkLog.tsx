@@ -54,9 +54,9 @@ export function WorkLog({ whole: w, reload, may, adding, setAdding }: PartProps)
       ) : null}
       {adding ? (
         <form className="flex flex-wrap items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); void add(); }}>
-          <DayInput className="h-8" label="作業した日" value={day ?? dayStart(now)} onChange={(v) => setDay(v)} />
+          <DayInput className="h-8" label="作業日" value={day ?? dayStart(now)} onChange={(v) => setDay(v)} />
           <Input autoFocus className="h-8 w-24 text-right" value={hours} placeholder="1.5・1:30" aria-label="時間" title="時間（1.5・1:30・90分）" aria-invalid={Boolean(hours.trim()) && amount === null || undefined} onChange={(e) => setHours(e.target.value)} />
-          <Input className="h-8 min-w-32 flex-1" value={note} placeholder="したこと" aria-label="したこと" onChange={(e) => setNote(e.target.value)} />
+          <Input className="h-8 min-w-32 flex-1" value={note} placeholder="作業内容" aria-label="作業内容" onChange={(e) => setNote(e.target.value)} />
           <Button type="submit" size="sm" disabled={act.busy || amount === null}>{act.busy ? <Spinner /> : null}記録</Button>
         </form>
       ) : null}

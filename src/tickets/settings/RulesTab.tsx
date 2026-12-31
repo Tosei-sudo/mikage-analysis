@@ -24,10 +24,10 @@ export function RulesTab({ project }: { project: Project }) {
   return (
     <>
       <ClockNotice project={project.id} type="RULE" />
-      <ListTab project={project} type="RULE" add="自動化" empty="自動化なし。例:「承認されたら、状態を次へ」「サブチケットがすべて完了したら、親を確認待ちに」「つないだ画像が判読済みになったら、完了に」" ask={setAsked}
-        about="上から順に動く。1 つの保存で動くのは 1 回だけで、自動化の変更からほかの自動化は始まらない。進める順番・必須の項目・承認に反する状態の変更は中止し、理由を履歴に残す"
+      <ListTab project={project} type="RULE" add="自動化" empty="自動化なし。例:「承認されたら、状態を次へ」「サブチケットがすべて完了したら、親を確認待ちに」「つながりの画像が判読済みになったら、完了に」" ask={setAsked}
+        about="上から順に実行。1 回の保存で実行するのは 1 回のみで、自動化による変更から他の自動化は開始しない。進める順番・必須の項目・承認に反する状態の変更は中止し、理由を履歴に記録"
         words={(s) => ruleWords(readRule(s.body), valueWords)} detail={(s) => (byClock(readRule(s.body)) ? checked(s) : null)} />
-      {asked?.kind === "delete" ? <DeleteDialog row={asked.row} about="これまでに動いた結果は残る" onClose={close} act={() => deleteSetting(asked.row)} />
+      {asked?.kind === "delete" ? <DeleteDialog row={asked.row} about="これまでの実行結果は残る" onClose={close} act={() => deleteSetting(asked.row)} />
         : asked ? <RuleDialog project={project} row={asked.kind === "edit" ? asked.row : undefined} from={asked.kind === "new" ? asked.from : undefined} onClose={close} /> : null}
     </>
   );
@@ -59,12 +59,12 @@ function RuleDialog({ project, row, from, onClose }: { project: Project; row?: S
           <NativeSelect size="sm" aria-label="きっかけ" value={eventOf(r)} onChange={(e) => { const o = onOf(e.target.value); setRule({ ...o, if: r.if, then: r.then, ...(o.on === "STALE" ? { days: r.days ?? 7 } : {}), ...(o.on === "STATE" && r.state ? { state: r.state } : {}) }); }}>
             {EVENTS.map((g) => <NativeSelectOptGroup key={g.title} label={g.title}>{g.list.map(([k, w]) => <NativeSelectOption key={k} value={k}>{w}</NativeSelectOption>)}</NativeSelectOptGroup>)}
           </NativeSelect>
-          {r.on === "STATE" ? <ValuePick project={project.id} pick="state" label="入った状態" none="どの状態でも" value={r.state ?? ""} onChange={(state) => setRule({ on: r.on, if: r.if, then: r.then, ...(state ? { state } : {}) })} /> : null}
-          {r.on === "STALE" ? <><Input type="number" min={1} max={365} className="h-8 w-20 text-right" aria-label="動いていない日数" value={r.days ?? ""} onChange={(e) => put({ days: Math.round(Number(e.target.value)) || undefined })} /><span className="text-xs text-muted-foreground">日</span></> : null}
-          {r.on === "DATA" ? <Note className="basis-full">{r.data === "TRAINED" ? "「AI 学習（物体検出）」の詳細パラメータで、このチケットの番号を指定した学習が対象" : "チケットの「つながり」に入れたデータが対象。つないだあとの動きで、定期処理が確かめたときに動く"}</Note>
-            : byClock(r) ? <Note className="basis-full">定期処理が確かめたときに動く</Note> : null}
+          {r.on === "STATE" ? <ValuePick project={project.id} pick="state" label="変更後の状態" none="すべての状態" value={r.state ?? ""} onChange={(state) => setRule({ on: r.on, if: r.if, then: r.then, ...(state ? { state } : {}) })} /> : null}
+          {r.on === "STALE" ? <><Input type="number" min={1} max={365} className="h-8 w-20 text-right" aria-label="動きのない日数" value={r.days ?? ""} onChange={(e) => put({ days: Math.round(Number(e.target.value)) || undefined })} /><span className="text-xs text-muted-foreground">日</span></> : null}
+          {r.on === "DATA" ? <Note className="basis-full">{r.data === "TRAINED" ? "「AI 学習（物体検出）」の詳細パラメータで、このチケットの番号を指定した学習が対象" : "チケットの「つながり」に追加したデータが対象。追加後の変化を定期処理が確認したときに実行"}</Note>
+            : byClock(r) ? <Note className="basis-full">定期処理が確認したときに実行</Note> : null}
         </FieldRow>
-        <Rows label="条件" note={r.if.length > 1 ? "すべて当てはまるとき" : undefined} add="条件" onAdd={() => put({ if: [...r.if, { field: "priority", op: "is", value: "" }] })}>
+        <Rows label="条件" note={r.if.length > 1 ? "すべてに該当するとき" : undefined} add="条件" onAdd={() => put({ if: [...r.if, { field: "priority", op: "is", value: "" }] })}>
           {r.if.map((c, i) => {
             const f = fields.find((x) => x.field === c.field);
             return (
@@ -72,7 +72,7 @@ function RuleDialog({ project, row, from, onClose }: { project: Project; row?: S
                 <NativeSelect size="sm" aria-label={`条件 ${i + 1} の項目`} value={c.field} onChange={(e) => { const next = fields.find((x) => x.field === e.target.value)!; cond(i, { field: next.field, op: next.ops[0], ...(needs(next.ops[0]) ? { value: "" } : {}) }); }}>
                   {fields.filter((x) => x.if).map((x) => <NativeSelectOption key={x.field} value={x.field}>{x.label}</NativeSelectOption>)}
                 </NativeSelect>
-                <NativeSelect size="sm" aria-label={`条件 ${i + 1} の比べ方`} value={c.op} onChange={(e) => { const op = e.target.value as Op; const one = Array.isArray(c.value) ? c.value[0] ?? "" : c.value ?? ""; cond(i, { field: c.field, op, ...(needs(op) ? { value: op === "in" ? (one ? [one] : []) : one } : {}) }); }}>
+                <NativeSelect size="sm" aria-label={`条件 ${i + 1} の比較方法`} value={c.op} onChange={(e) => { const op = e.target.value as Op; const one = Array.isArray(c.value) ? c.value[0] ?? "" : c.value ?? ""; cond(i, { field: c.field, op, ...(needs(op) ? { value: op === "in" ? (one ? [one] : []) : one } : {}) }); }}>
                   {(f?.ops ?? [c.op]).map((o) => <NativeSelectOption key={o} value={o}>{OPS[o]}</NativeSelectOption>)}
                 </NativeSelect>
                 {!needs(c.op) || !f ? null : c.op === "in" ? <Many project={project.id} pick={f.pick} value={Array.isArray(c.value) ? c.value.map(String) : []} onChange={(value) => cond(i, { ...c, value })} />
@@ -90,18 +90,18 @@ function RuleDialog({ project, row, from, onClose }: { project: Project; row?: S
               }}>
                 {fields.filter((x) => x.set).map((x) => <NativeSelectOption key={x.field} value={`set:${x.field}`}>{x.label}を変更</NativeSelectOption>)}
                 <NativeSelectOption value="label">ラベルを追加</NativeSelectOption><NativeSelectOption value="comment">コメントを追加</NativeSelectOption><NativeSelectOption value="watch">ウォッチに追加</NativeSelectOption>
-                {st.home.value?.notices || t.do === "notify" ? <NativeSelectOption value="notify">知らせる</NativeSelectOption> : null}
+                {st.home.value?.notices || t.do === "notify" ? <NativeSelectOption value="notify">通知</NativeSelectOption> : null}
               </NativeSelect>
               {t.do === "set" ? <ValuePick project={project.id} pick={fields.find((x) => x.field === t.field)?.pick ?? "text"} label={`${label(t.field)}の値`} none={["kind", "priority", "state"].includes(t.field) ? "選択" : "空にする"} value={String(t.value ?? "")} onChange={(value) => act(i, { ...t, value })} />
                 : t.do === "label" ? <Input className="h-8 w-44" maxLength={64} aria-label="追加するラベル" value={t.value} onChange={(e) => act(i, { ...t, value: e.target.value })} />
-                  : t.do === "comment" ? <Textarea className="min-h-14 text-sm" maxLength={2000} aria-label="追加するコメント" placeholder="@ユーザー名 で知らせる" value={t.text} onChange={(e) => act(i, { ...t, text: e.target.value })} />
+                  : t.do === "comment" ? <Textarea className="min-h-14 text-sm" maxLength={2000} aria-label="追加するコメント" placeholder="@ユーザー名 で通知" value={t.text} onChange={(e) => act(i, { ...t, text: e.target.value })} />
                     : <ChipList label="人" values={t.users} choices={personChoices(st.people.value, project.id)} onChange={(users) => act(i, { ...t, users })} />}
               {t.do === "notify" ? <Told value={t} onChange={(v) => act(i, v)} /> : null}
             </Line>
           ))}
         </Rows>
         <Notice tone={problem ? "warn" : "info"} quiet>{problem || ruleWords(r, words).replace(/custom:F\d+/g, label)}</Notice>
-        {r.if.length ? null : <Notice tone="warn" quiet>条件なし: きっかけに当たるすべてのチケットに効く</Notice>}
+        {r.if.length ? null : <Notice tone="warn" quiet>条件なし: きっかけに該当するすべてのチケットに適用</Notice>}
       </div>
     </ActDialog>
   );
@@ -112,7 +112,7 @@ function Told({ value, onChange }: { value: Extract<Then, { do: "notify" }>; onC
     <>
       <ChipList label="チーム" values={value.teams} choices={teamChoices(st.home.value?.teams ?? [])} onChange={(teams) => onChange({ ...value, teams })} />
       {st.home.value?.noticeGroup || value.developers ? <label className="flex items-center gap-1.5 text-sm"><Checkbox checked={value.developers} onCheckedChange={(on) => onChange({ ...value, developers: on === true })} />開発者グループ</label> : null}
-      <Note className="basis-full">通知には自動化の名前が出る。チケットを見られない人と、した本人には届かない</Note>
+      <Note className="basis-full">通知に自動化の名前を表示。チケットを閲覧できない人と、操作した本人には通知しない</Note>
     </>
   );
 }
@@ -129,7 +129,7 @@ function Line({ label, onRemove, children }: { label: string; onRemove: () => vo
   return (
     <div role="group" aria-label={label} className="flex items-start gap-1.5 rounded-md bg-muted/60 p-1.5">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{children}</div>
-      <Button type="button" variant="ghost" size="icon-sm" aria-label={`${label}を外す`} title="外す" onClick={onRemove}><XIcon /></Button>
+      <Button type="button" variant="ghost" size="icon-sm" aria-label={`${label}を削除`} title="削除" onClick={onRemove}><XIcon /></Button>
     </div>
   );
 }
