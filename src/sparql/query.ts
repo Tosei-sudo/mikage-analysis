@@ -76,7 +76,7 @@ export function formOf(toks: Token[]): Form {
   const form = t.k === "word" ? FORMS[t.v.toUpperCase()] : undefined;
   if (!form && t.v === "-" && toks[1]?.v === "-") throw new AnalysisError("コメントは # で書く（-- は SQL の書き方）");
   if (!form) throw new AnalysisError("SELECT・ASK・CONSTRUCT・DESCRIBE のいずれかで開始");
-  if (toks.some((x) => word(x, "SERVICE"))) throw new AnalysisError("SERVICE（外のサーバーへの問い合わせ）は使用不可");
+  if (toks.some((x) => word(x, "SERVICE"))) throw new AnalysisError("SERVICE（外部のサーバーへの問い合わせ）は使用不可");
   return form;
 }
 

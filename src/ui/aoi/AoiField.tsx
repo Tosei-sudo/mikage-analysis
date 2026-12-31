@@ -31,13 +31,13 @@ const shapesOf = (items: string[]): string[] => items.flatMap((x) => {
 function Chip({ item, remove, edit }: { item: string; remove: () => void; edit?: () => void }) {
   const text = itemText(choices.value.book, choices.value.places, item);
   const hit = isWkt(item) ? null : named(item);
-  const bad = typeof hit === "string" ? `見つからない${hit ? `（${hit}）` : ""}` : hit && !hit.wkts.length ? "形なし" : "";
+  const bad = typeof hit === "string" ? `該当なし${hit ? `（${hit}）` : ""}` : hit && !hit.wkts.length ? "形なし" : "";
   const label = <>{text.name}{text.kind ? <span className="text-muted-foreground">{text.kind}</span> : null}</>;
   return (
-    <Badge variant="secondary" className={cn("aoiItem h-6 max-w-64 gap-1 pr-0.5 font-normal", bad && "border-destructive text-destructive")} title={bad || (edit ? "押すと地図で直す" : text.name)}>
+    <Badge variant="secondary" className={cn("aoiItem h-6 max-w-64 gap-1 pr-0.5 font-normal", bad && "border-destructive text-destructive")} title={bad || (edit ? "押すと地図で編集" : text.name)}>
       {edit ? <button type="button" className="inline-flex items-center gap-1 hover:underline" onClick={edit}><PencilIcon className="size-3" />{label}</button>
         : <span className="inline-flex min-w-0 gap-1 overflow-hidden text-ellipsis whitespace-nowrap">{label}</span>}
-      <Button type="button" variant="ghost" size="icon-xs" className="size-5" aria-label={`${text.name}を外す`} onClick={remove}><XIcon /></Button>
+      <Button type="button" variant="ghost" size="icon-xs" className="size-5" aria-label={`${text.name}を解除`} onClick={remove}><XIcon /></Button>
     </Badge>
   );
 }
@@ -66,9 +66,9 @@ function AoiList({ items, set, draw }: { items: string[]; set: (items: string[])
   const why = finder.value && !book ? masters.info.value.area : null;
   return (
     <>
-      <Button type="button" variant="outline" size="xs" className="self-start" onClick={draw}><MapPinnedIcon />地図で描く・見えている範囲…</Button>
+      <Button type="button" variant="outline" size="xs" className="self-start" onClick={draw}><MapPinnedIcon />地図で描く・表示中の範囲…</Button>
       {running && !nodes.length ? <Note>関心地域の読み込み中…</Note> : (
-        <Tree nodes={nodes} chosen={keys} set={pick} label="AOI" placeholder="名前・別名・管理番号で検索" empty="登録した関心地域なし（地図で描いた形は使用可）" bare />
+        <Tree nodes={nodes} chosen={keys} set={pick} label="AOI" placeholder="名前・別名・管理番号で検索" empty="登録した関心地域なし（地図で描いた形は使用可能）" bare />
       )}
       {why?.state === "error" ? <Note className="text-destructive">共有の関心地域の読み込みに失敗: {why.error}</Note> : null}
       {!running && mine.why ? <Note>{mine.why}</Note> : null}
@@ -87,7 +87,7 @@ function MapFor({ items, at, done, close }: { items: string[]; at: number | null
 /** 「周り [ ] km まで」。 */
 function KmField({ km, set }: { km: string; set: (km: string) => void }) {
   return (
-    <InlineField label="周り" title="AOI の外側も、この距離まで対象にする（空は AOI に重なるものだけ）">
+    <InlineField label="周り" title="AOI の外側も、この距離まで対象に含める（空は AOI に重なるもののみ）">
       <Input type="number" min={0} step="any" className="h-7 w-20 text-xs" value={km} placeholder="0" aria-label="AOI の周り（km）" onChange={(e) => set(e.target.value)} />
       <span>km まで</span>
     </InlineField>
@@ -197,7 +197,7 @@ export function AoiInsert({ sql, onSql, area }: { sql: string; onSql: (sql: stri
     <>
       <Popover open={open} onOpenChange={(v) => (v ? begin() : setOpen(false))}>
         <PopoverTrigger asChild>
-          <Button type="button" variant="outline" size="xs" className="aoiInsert" title="AOI（関心地域・地図で描いた形）に重なる記録に絞る条件 IN_AOI を SQL に入れる"><MapPinnedIcon />AOI を選択</Button>
+          <Button type="button" variant="outline" size="xs" className="aoiInsert" title="AOI（関心地域・地図で描いた形）に重なる記録に絞り込む条件 IN_AOI を SQL に挿入"><MapPinnedIcon />AOI を選択</Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="aoiList flex max-h-[34rem] w-[26rem] flex-col gap-1.5 p-2">
           {draft.items.length ? <div className="flex flex-wrap gap-1"><Chips items={draft.items} set={(items) => patch({ items })} edit={(k) => { setOpen(false); setMap({ at: k }); }} /></div> : null}
@@ -207,10 +207,10 @@ export function AoiInsert({ sql, onSql, area }: { sql: string; onSql: (sql: stri
             <InlineField label="位置の列" title="形状の列（SHAPE）か、「経度の列, 緯度の列」"><Input className="h-7 w-32 font-mono text-xs" value={draft.shape} aria-label="位置の列" onChange={(e) => patch({ shape: e.target.value })} /></InlineField>
           </div>
           <div className="flex flex-wrap justify-end gap-1.5">
-            {at.call ? <Button type="button" size="xs" disabled={!ready} onClick={() => put(sql.slice(0, at.call!.start) + text + sql.slice(at.call!.end), at.call!.start + text.length)}>書いてある IN_AOI を変更</Button> : null}
+            {at.call ? <Button type="button" size="xs" disabled={!ready} onClick={() => put(sql.slice(0, at.call!.start) + text + sql.slice(at.call!.end), at.call!.start + text.length)}>記述済みの IN_AOI を変更</Button> : null}
             <Button type="button" size="xs" variant="outline" disabled={!ready} onClick={() => { const r = insertAt(sql, at.start, at.end, text); put(r.sql, r.caret); }}>カーソルの位置に挿入</Button>
             {!at.call && sql.trim() ? (
-              <Button type="button" size="xs" disabled={joined === null} title={ready && joined === null ? "SELECT が 1 つの SQL だけ（UNION などはカーソルの位置に）" : undefined}
+              <Button type="button" size="xs" disabled={joined === null} title={ready && joined === null ? "SELECT が 1 つの SQL のみ（UNION などはカーソルの位置に挿入）" : undefined}
                 onClick={() => put(joined!, joined!.indexOf(text) + text.length)}>条件（WHERE）に追加</Button>
             ) : null}
           </div>

@@ -80,7 +80,7 @@ beforeAll(async () => {
   await page.waitForSelector(".flowCanvas .react-flow__pane");
 });
 beforeEach(async () => {
-  const clear = page.getByRole("button", { name: "図をすべて消す" });
+  const clear = page.getByRole("button", { name: "図をすべて消去" });
   if (await clear.isEnabled()) await clear.click();
 });
 afterAll(async () => { await browser?.close(); });
@@ -93,9 +93,9 @@ describe("組み立ての部品", () => {
     await side().getByRole("checkbox", { name: "船舶", exact: true }).click();
     await expect.poll(() => node("class1").innerText()).toContain("船舶 と下");
     await part("window", "class1");
-    expect(await values("並びの列")).toEqual(["IMAGE_TIME"]);
+    expect(await values("並び順の列")).toEqual(["IMAGE_TIME"]);
     await side().getByLabel("まとまりの列を追加").selectOption("KIND");
-    await side().getByRole("button", { name: "足す列を追加" }).click();
+    await side().getByRole("button", { name: "列を追加" }).click();
     const r = await same(`SELECT *, ROW_NUMBER() OVER w AS 何番目, ROUND(DAYS_BETWEEN(LAG(IMAGE_TIME) OVER w, IMAGE_TIME), 1) AS 前からの日数
       FROM TBL_OBSERVATION WHERE KIND = '船舶' OR KIND LIKE '船舶 >%' WINDOW w AS (PARTITION BY KIND ORDER BY IMAGE_TIME) ORDER BY KIND, IMAGE_TIME`);
     expect(r.columns.slice(-2)).toEqual(["何番目", "前からの日数"]);
@@ -104,7 +104,7 @@ describe("組み立ての部品", () => {
   it("ある・ないで残す: 表を部品の上に落とすと、空いた右の口に入る。つなぐ列は自動", async () => {
     await table("TBL_IMAGE_CATALOG");
     await part("exists", "table1");
-    expect(await wrong("exists1")).toEqual(["右の口に線をつなぐ"]);
+    expect(await wrong("exists1")).toEqual(["右の入力に線を接続"]);
     await table("TBL_OBSERVATION", "exists1");
     expect([await values("左の列"), await values("右の列")]).toEqual([["IMG_ID"], ["IMAGE_ID"]]);
     await same("SELECT * FROM TBL_IMAGE_CATALOG WHERE IMG_ID IN (SELECT IMAGE_ID FROM TBL_OBSERVATION)");
@@ -125,16 +125,16 @@ describe("組み立ての部品", () => {
       (SELECT MAX(IMAGE_TIME) FROM TBL_OBSERVATION AS b WHERE ST_INTERSECTS(a.SHAPE, b.SHAPE)) AS 最大 FROM TBL_NAMED_AREA AS a`);
     expect(r.columns.slice(-2)).toEqual(["件数", "IMAGE_TIMEの最大"]);
     expect([[r.rows.length]]).toEqual((await byHand("SELECT COUNT(*) FROM TBL_NAMED_AREA")).rows);
-    // 相手の決め方を替えると、つなぐ列の欄に
-    await choose("相手の決め方", "near");
-    expect(await values("遠さ（km）")).toEqual(["10"]);
+    // 相手の指定方法を替えると、結合する列の欄に
+    await choose("相手の指定方法", "near");
+    expect(await values("距離（km）")).toEqual(["10"]);
   });
 
   it("時刻で結合: 始め・終わり・右の時刻は自動。いちばん近い 1 つにも", async () => {
     await table("TBL_EVENT");
     await part("time", "table1");
     await table("TBL_OBSERVATION", "time1");
-    const [how, start, end, right] = [await values("時刻の結び方"), await values("左の始め"), await values("左の終わり"), await values("右の時刻")];
+    const [how, start, end, right] = [await values("時刻の結合方法"), await values("左の開始"), await values("左の終了"), await values("右の時刻")];
     expect([how, right]).toEqual([["within"], ["IMAGE_TIME"]]);
     await fill("前後の幅", "400");
     const r = await go();
@@ -142,7 +142,7 @@ describe("組み立ての部品", () => {
     expect(r.columns.at(-1)).toBe("いつ");
     const n = await byHand(`SELECT COUNT(*) FROM TBL_EVENT AS a JOIN TBL_OBSERVATION AS b ON b.IMAGE_TIME BETWEEN DATETIME(a.${start[0]}, '-400 days') AND DATETIME(COALESCE(a.${end[0]}, NOW()), '+400 days')`);
     expect(r.rows).toHaveLength(Number(n.rows[0][0]));
-    await choose("時刻の結び方", "nearest");
+    await choose("時刻の結合方法", "nearest");
     const one = await go();
     expect([one.error, one.rows.length, one.columns.at(-1)]).toEqual(["", 1, "差の日数"]);
   });
@@ -152,11 +152,11 @@ describe("組み立ての部品", () => {
     await part("band", "table1");
     await fill("区分の列の名前", "系統");
     await choose("列", "KIND");
-    await choose("比べ方", "starts");
+    await choose("比較方法", "starts");
     await fill("値", "船舶 > 貨物船");
     expect(await wrong("band1")).toEqual(["区分の名前を入力"]);
     await fill("区分の名前", "貨物");
-    await fill("ほかの行の区分", "ほか");
+    await fill("他の行の区分", "ほか");
     await part("pivot", "band1");
     await side().getByLabel("縦の列を追加").selectOption("系統");
     await choose("横の列", "ACTIVITY");
@@ -172,9 +172,9 @@ describe("組み立ての部品", () => {
     for (const row of r.rows) expect(row.slice(1, -1).reduce((a: number, x) => a + Number(x), 0)).toBe(row.at(-1));
     // 外した値は「計」にだけ残る
     // 値は足せる・外せる（外した値は「計」にだけ残る）
-    await side().getByLabel("値を足す").fill("荷役");
-    await side().getByLabel("値を足す").press("Enter");
-    for (const v of r.columns.slice(1, -1)) await side().getByRole("button", { name: `${v}を外す` }).click();
+    await side().getByLabel("値を追加").fill("荷役");
+    await side().getByLabel("値を追加").press("Enter");
+    for (const v of r.columns.slice(1, -1)) await side().getByRole("button", { name: `${v}を除外` }).click();
     const more = await go();
     expect(more.columns).toEqual(["系統", "荷役", "計"]);
     expect(more.rows.map((x) => x.at(-1))).toEqual(r.rows.map((x) => x.at(-1)));
@@ -189,18 +189,18 @@ describe("組み立ての部品", () => {
     expect(shape(await go())).toEqual([first, last, days, all]);
     // 期間を決めると、記録のない日も 0 件で
     const before = new Date(Date.parse(first) - 5 * 86_400_000).toISOString().slice(0, 10);
-    await fill("期間の始め", before);
+    await fill("期間の開始", before);
     const r = await go();
     expect(shape(r)).toEqual([before, last, days + 5, all]);
     expect(r.rows.slice(0, 5).map((x) => x[1])).toEqual([0, 0, 0, 0, 0]);
     // 日付を途中まで消しても、期間は前のまま。全部消すと空（記録のある日から）
-    await side().getByLabel("期間の始め").focus();
+    await side().getByLabel("期間の開始").focus();
     await page.keyboard.press("Backspace");
-    await side().getByText("期間の始めが入力途中。最後まで入力か消去").waitFor();
+    await side().getByText("期間の開始が入力途中。最後まで入力か消去").waitFor();
     expect(shape(await go())).toEqual([before, last, days + 5, all]);
-    await fill("期間の始め", "");
-    await side().getByLabel("期間の始め").blur();
-    await expect.poll(() => side().getByText("期間の始めが入力途中").count()).toBe(0);
+    await fill("期間の開始", "");
+    await side().getByLabel("期間の開始").blur();
+    await expect.poll(() => side().getByText("期間の開始が入力途中").count()).toBe(0);
     expect(shape(await go())).toEqual([first, last, days, all]);
   });
 
@@ -221,7 +221,7 @@ describe("組み立ての部品", () => {
     const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "図を保存" }).click()]);
     const saved = readFileSync((await file.path())!, "utf8");
     expect(JSON.parse(saved)).toMatchObject({ format: "mikage-sql-flow", version: 2 });
-    await page.getByRole("button", { name: "図をすべて消す" }).click();
+    await page.getByRole("button", { name: "図をすべて消去" }).click();
     await page.setInputFiles("input[aria-label='図を開く']", { name: "図.json", mimeType: "application/json", buffer: Buffer.from(saved) });
     await expect.poll(() => page.evaluate(() => (window as unknown as Win).__analysis.sql.flowSql.value)).toBe(r.sql);
   });

@@ -32,9 +32,9 @@ import * as ms from "../map/state";
 
 type Tool = "polygon" | "box" | "point";
 const TOOLS: [Tool, string, string][] = [
-  ["polygon", "多角形", "地図を押して頂点を置き、ダブルクリックで終わり"],
-  ["box", "四角", "向かい合う 2 つの角を押す"],
-  ["point", "点", "地図を押した所に点を置く（「周り n km」と組み合わせる）"],
+  ["polygon", "多角形", "地図のクリックで頂点を追加、ダブルクリックで終了"],
+  ["box", "四角", "対角の 2 点をクリック"],
+  ["point", "点", "地図をクリックした位置に点を追加（「周り n km」と組み合わせて使用）"],
 ];
 
 const format = new WKT();
@@ -198,14 +198,14 @@ function Body({ shapes, context, onDone, cancel }: Props & { cancel: { current: 
     <>
       <DialogHeader>
         <DialogTitle>地図で AOI を描く</DialogTitle>
-        <DialogDescription>{TOOLS.find(([k]) => k === tool)![2]}。いくつ描いても可（どれかに重なる記録が対象）</DialogDescription>
+        <DialogDescription>{TOOLS.find(([k]) => k === tool)![2]}。複数の形も可能（いずれかに重なる記録が対象）</DialogDescription>
       </DialogHeader>
       <div className="flex flex-wrap items-center gap-2">
         <ToggleGroup type="single" variant="outline" size="sm" value={tool} aria-label="描く形" onValueChange={(v) => { if (v) setTool(v as Tool); }}>
           {TOOLS.map(([k, label, tip]) => <ToggleGroupItem key={k} value={k} title={tip} className="px-3 text-xs">{label}</ToggleGroupItem>)}
         </ToggleGroup>
-        <Button variant="outline" size="xs" disabled={!count} onClick={undo}><Undo2Icon />1 つ戻す</Button>
-        <Button variant="outline" size="xs" disabled={!count} onClick={() => source.current.clear()}>すべて消す</Button>
+        <Button variant="outline" size="xs" disabled={!count} onClick={undo}><Undo2Icon />1 つ取り消し</Button>
+        <Button variant="outline" size="xs" disabled={!count} onClick={() => source.current.clear()}>すべて消去</Button>
         <InlineField label="背景地図" className="ml-auto">
           <NativeSelect size="sm" value={base} onChange={(e) => ms.chooseBaseMap(e.target.value)}>
             <NativeSelectOption value="">なし</NativeSelectOption>
@@ -216,9 +216,9 @@ function Body({ shapes, context, onDone, cancel }: Props & { cancel: { current: 
       {problem ? <Notice tone="warn">{problem}</Notice> : null}
       <div ref={box} className="aoiMapBox h-[55vh] min-h-64 w-full cursor-crosshair overflow-hidden rounded-md border bg-muted" />
       <DialogFooter className="items-center">
-        {context.length ? <Note className="mr-auto">青い破線は選択中のほかの AOI</Note> : null}
-        <Button variant="outline" size="sm" onClick={() => onDone([...now(), view()])}>見えている範囲を使う</Button>
-        <Button size="sm" disabled={!count && !shapes.length} onClick={() => onDone(now())}>{count || !shapes.length ? "描いた形を使う" : "形をなくす"}</Button>
+        {context.length ? <Note className="mr-auto">青い破線は選択中の他の AOI</Note> : null}
+        <Button variant="outline" size="sm" onClick={() => onDone([...now(), view()])}>表示中の範囲を使用</Button>
+        <Button size="sm" disabled={!count && !shapes.length} onClick={() => onDone(now())}>{count || !shapes.length ? "描いた形を使用" : "形を消去"}</Button>
       </DialogFooter>
     </>
   );

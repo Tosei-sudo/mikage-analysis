@@ -120,7 +120,7 @@ describe("地図", () => {
     expect(await texts()).toEqual([]);
     await pick.selectOption({ label: "ID" });
     expect((await texts()).sort()).toEqual(["M0", "M1", "M2"]);
-    await pick.selectOption({ label: "書式で決める…" });
+    await pick.selectOption({ label: "書式で指定…" });
     await page.fill("input[aria-label=ラベルの書式]", "{ID}: {N}");
     expect((await texts()).sort()).toEqual(["M0: 117", "M1: 118", "M2: 119"]);
     // 始めの 1 日だけ

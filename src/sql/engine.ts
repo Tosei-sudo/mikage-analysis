@@ -60,7 +60,7 @@ export function setSqlite(s: Sqlite3Static): void {
   lib = s;
 }
 export function sqlite(): Sqlite3Static {
-  if (!lib) throw new AnalysisError("SQLite の準備中。少し待ってから再実行");
+  if (!lib) throw new AnalysisError("SQLite の準備中。しばらく待ってから再実行");
   return lib;
 }
 
@@ -87,7 +87,7 @@ export function sqlMessage(error: unknown): string {
   text = text.replace(/^SQLITE_\w+:\s*(sqlite3 result code \d+:\s*)?/, "");
   if (text.includes("not authorized")) return "読み取り（SELECT）以外の文は実行不可";
   if (text.includes("one statement at a time")) return "一度に実行可能な文は 1 つ";
-  if (text.startsWith("no such table:")) return `該当する表なし: ${text.split(":").slice(1).join(":").trim()}（使える表は「SQL・地図」の画面の左の「データ」）`;
+  if (text.startsWith("no such table:")) return `該当する表なし: ${text.split(":").slice(1).join(":").trim()}（使用可能な表は「SQL・地図」の画面の左の「データ」）`;
   // SQLite は "名前" の列がないと、英語で「文字なら ' で」の続きを付ける
   if (text.startsWith("no such column:")) return `該当する列なし: ${text.split(":").slice(1).join(":").replace(/ - should this be a string literal in single-quotes\?\s*$/, "").trim()}`;
   return `SQL のエラー: ${text}`;

@@ -100,17 +100,17 @@ function TableList({ insert }: { insert: (text: string) => void }) {
   const own = list.filter((t) => !t.extra);
   const extra = list.filter((t) => t.extra);
   const item = (t: Table) => (
-        <NavItem key={t.name} drag={t.name} name={t.name} title={st.mode.value === "flow" ? "図に置く（ドラッグでも）" : "SQL に入力"} onName={() => insert(t.name)}
+        <NavItem key={t.name} drag={t.name} name={t.name} title={st.mode.value === "flow" ? "図に配置（ドラッグも可能）" : "SQL に入力"} onName={() => insert(t.name)}
           open={open === t.name} onToggle={() => void expand(t)} toggleTitle="列と読み込み条件"
           flag={cond[t.name] ? <Flag title={`読み込み条件: ${cond[t.name]}`}>条件</Flag> : null} sub={t.title}>
-          <label className="flex flex-col gap-1 text-muted-foreground" title="サーバーで絞る WHERE 句。この表は常にこの条件で取得">読み込み条件
+          <label className="flex flex-col gap-1 text-muted-foreground" title="サーバーで絞り込む WHERE 句。この表は常にこの条件で取得">読み込み条件
             <CommitInput className="h-7 font-mono text-xs" value={cond[t.name] ?? ""} placeholder="例: CREATED_DATE >= DATE '2026-11-01'"
               onCommit={(v) => { st.conditions.value = { ...st.conditions.value, [t.name]: v.trim() }; }} />
           </label>
           {cond[t.name] && conditionProblem(cond[t.name]) ? <div className="err text-destructive">{conditionProblem(cond[t.name])}</div> : null}
           {t.where ? <Note>設定ファイルの where: <code className="font-mono">{t.where}</code></Note> : null}
           <ColumnList items={columnsFor(t).map((c) => ({ name: c.name, note: [c.alias, c.date ? "日時" : c.type === "TEXT" ? "" : c.type].filter(Boolean).join("・"), onClick: () => insert(c.name) }))} />
-          {st.columnsOf.value[t.name] ? null : t.extra ? <Note>列はレイヤーの情報から（取得できなかったときは再度 ▸）</Note>
+          {st.columnsOf.value[t.name] ? null : t.extra ? <Note>列はレイヤーの情報から（取得に失敗したときは再度 ▸）</Note>
             : <Note>MIKAGE の表の定義からの推定。レイヤーの情報を取得すると実際の列を表示</Note>}
         </NavItem>
   );
@@ -123,12 +123,12 @@ function TableList({ insert }: { insert: (text: string) => void }) {
       </div>
       {!list.length ? <Note className="px-3">設定ファイルを開くと、表の一覧を表示</Note> : null}
       {shown.filter((t) => !t.extra).map(item)}
-      {extra.length ? <NavHead>そのほかの表（{extra.length}）</NavHead> : null}
+      {extra.length ? <NavHead>その他の表（{extra.length}）</NavHead> : null}
       {extra.length ? <Note className="px-3 pb-1">設定ファイルの analysisTables（データベースのビューなど）</Note> : null}
       {shown.filter((t) => t.extra).map(item)}
       <NavHead>このページの表</NavHead>
       {st.localTables().map((t) => (
-        <NavItem key={t.name} drag={t.name} name={t.name} title={st.mode.value === "flow" ? "図に置く（ドラッグでも）" : "SQL に入力"} onName={() => insert(t.name)} sub={`${t.title}（${t.columns.map((c) => c.name).join(", ")}）`} />
+        <NavItem key={t.name} drag={t.name} name={t.name} title={st.mode.value === "flow" ? "図に配置（ドラッグも可能）" : "SQL に入力"} onName={() => insert(t.name)} sub={`${t.title}（${t.columns.map((c) => c.name).join(", ")}）`} />
       ))}
       <Examples />
     </NavBox>
@@ -306,11 +306,11 @@ function BuilderForm() {
         <Button variant="outline" size="xs" disabled={!b.table} onClick={() => set({ joins: [...b.joins, newJoin("", "", "")] })}><PlusIcon />結合を追加</Button>
       </div>
       <div className={cn(BUILDER_ROW, "aoiRow")}>
-        <span className="text-xs text-muted-foreground" title="AOI（関心地域・地図で描いた形）に少しでも重なる記録だけに絞る">AOI</span>
+        <span className="text-xs text-muted-foreground" title="AOI（関心地域・地図で描いた形）に一部でも重なる記録のみに絞り込む">AOI</span>
         <AoiPicker items={b.aoi?.items ?? []} km={b.aoi?.km ?? ""} onItems={(items) => setAoi({ items })} onKm={(km) => setAoi({ km })} />
         {b.aoi && b.joins.length ? (
           <InlineField label="位置">
-            <NativeSelect size="sm" value={b.aoi.of} aria-label="AOI と比べる位置の表" onChange={(e) => setAoi({ of: e.target.value })}>
+            <NativeSelect size="sm" value={b.aoi.of} aria-label="AOI と比較する位置の表" onChange={(e) => setAoi({ of: e.target.value })}>
               {al.map(([a]) => <NativeSelectOption key={a} value={a}>{a}.SHAPE</NativeSelectOption>)}
             </NativeSelect>
           </InlineField>
@@ -350,7 +350,7 @@ function BuilderForm() {
         <Button variant="outline" size="xs" onClick={() => set({ figures: [...b.figures, newFigure()] })}><PlusIcon />集計を追加</Button>
       </div>
       <div className={BUILDER_ROW}>
-        {Object.keys(b.bins ?? {}).length ? <Note>まとめ方つきの列の順（月の順など）</Note>
+        {Object.keys(b.bins ?? {}).length ? <Note>まとめ方を指定した列の順（月の順など）</Note>
           : <Check checked={b.descending} onChange={(v) => set({ descending: v })}>1 つ目の集計の多い順</Check>}
         <InlineField label="上位">
           <CommitInput type="number" min={0} className="h-7 w-24 text-xs" value={b.limit || ""} placeholder="すべて"
@@ -426,7 +426,7 @@ function Results({ showGraph }: { showGraph: () => void }) {
           <Bar className="noResult gap-2"><ResultSwitch />{onMap ? <div className="ml-auto"><MapTools /></div> : null}</Bar>
           {onMap ? null : (
             <div className="flex flex-1 items-center justify-center rounded-md border border-dashed">
-              <Note className="max-w-md text-center">{st.lang.value === "sparql" ? "ここに結果を表示。種類・関係の名前をクリックして SPARQL を書くか、左の「例」から選択" : "ここに結果を表示。表の名前をクリックして SQL を書くか、左の「例」から選択"}</Note>
+              <Note className="max-w-md text-center">{st.lang.value === "sparql" ? "ここに結果を表示。種類・関係の名前をクリックして SPARQL を入力するか、左の「例」から選択" : "ここに結果を表示。表の名前をクリックして SQL を入力するか、左の「例」から選択"}</Note>
             </div>
           )}
         </>
@@ -443,10 +443,10 @@ function RelabelButton({ r, picked }: { r: st.Outcome; picked: readonly unknown[
   const open = () => {
     const ids = idsIn(picked.length ? picked : r.rows, at);
     if (!ids.length) status(`「${r.columns[at]}」に記録 ID なし`, "warn");
-    else if (ids.length > MOST) status(`一度に付け直せるのは ${MOST.toLocaleString("ja-JP")} 件まで（今は ${ids.length.toLocaleString("ja-JP")} 件）。条件を足すか、行を選択`, "warn");
+    else if (ids.length > MOST) status(`一度に付け直し可能なのは ${MOST.toLocaleString("ja-JP")} 件まで（現在 ${ids.length.toLocaleString("ja-JP")} 件）。条件を追加するか、行を選択`, "warn");
     else hand(ids);
   };
-  return <Button id="btnRelabelRows" variant="outline" size="sm" title="選択した行（なければすべて）の記録の分類・活動を、「データ管理」でまとめて変更" onClick={open}><TagIcon />記録を付け直す…</Button>;
+  return <Button id="btnRelabelRows" variant="outline" size="sm" title="選択した行（なければすべて）の記録の分類・活動を、「データ管理」で一括変更" onClick={open}><TagIcon />記録の付け直し…</Button>;
 }
 
 function ResultBody({ r, showGraph }: { r: st.Outcome; showGraph: () => void }) {
@@ -508,9 +508,9 @@ function ResultBody({ r, showGraph }: { r: st.Outcome; showGraph: () => void }) 
             </details>
           ) : null}
           <div className="ml-auto flex flex-wrap items-center gap-1.5">
-            <Button variant="outline" size="sm" disabled={!sel.size && !graphForm} title={graphForm ? "3 つ組（選択した行、なければすべて）の記録どうしを関係の線でつないで表示" : "選択した行の ID に合う点をネットワーク図に表示"} onClick={() => void toGraph()}><Share2Icon />ネットワーク図に表示</Button>
-            <Button variant="outline" size="sm" title="問いと今の表示方法（表・グラフ・地図）を分析ノートに追加" onClick={() => void addToNote()}><NotebookPenIcon />ノートに追加</Button>
-            <Button id="btnAddToDash" variant="outline" size="sm" title="問いと今の表示方法（表・グラフ・地図）をダッシュボードのパネルとして追加"
+            <Button variant="outline" size="sm" disabled={!sel.size && !graphForm} title={graphForm ? "3 つ組（選択した行、なければすべて）の記録どうしを関係の線で結んで表示" : "選択した行の ID に合う点をネットワーク図に表示"} onClick={() => void toGraph()}><Share2Icon />ネットワーク図に表示</Button>
+            <Button variant="outline" size="sm" title="問いと現在の表示方法（表・グラフ・地図）を分析ノートに追加" onClick={() => void addToNote()}><NotebookPenIcon />ノートに追加</Button>
+            <Button id="btnAddToDash" variant="outline" size="sm" title="問いと現在の表示方法（表・グラフ・地図）をダッシュボードのパネルとして追加"
               onClick={() => { const p = dash.panelFromResult(tab); if (p) dash.adding.value = { panel: p, fromResult: true }; }}><LayoutDashboardIcon />ダッシュボードに追加</Button>
             <RelabelButton r={r} picked={picked} />
             <ButtonGroup>
@@ -520,8 +520,8 @@ function ResultBody({ r, showGraph }: { r: st.Outcome; showGraph: () => void }) 
             </ButtonGroup>
             {tab === "chart" ? (
               <ButtonGroup>
-                <Button variant="outline" size="sm" title="題と凡例付きの画像" onClick={() => void saveChart("png", chartSrc)}><DownloadIcon />PNG で保存</Button>
-                <Button variant="outline" size="sm" title="PowerPoint のグラフ（値付きで、あとから編集可能）" onClick={() => void saveChart("pptx", chartSrc)}>PowerPoint で保存</Button>
+                <Button variant="outline" size="sm" title="題名と凡例付きの画像" onClick={() => void saveChart("png", chartSrc)}><DownloadIcon />PNG で保存</Button>
+                <Button variant="outline" size="sm" title="PowerPoint のグラフ（値付きで、後から編集可能）" onClick={() => void saveChart("pptx", chartSrc)}>PowerPoint で保存</Button>
               </ButtonGroup>
             ) : tab === "map" ? <MapSaves /> : null}
           </div>
@@ -658,7 +658,7 @@ export function SqlView({ showGraph }: { showGraph: () => void }) {
           {busy ? <Button variant="outline" size="sm" onClick={st.cancel}><XIcon />取消</Button> : null}
           {st.progress.value ? <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><Spinner className="size-3.5 text-primary" />{st.progress.value}</span> : null}
           <div className="ml-auto flex items-center gap-2">
-            <InlineField label="表ごとの上限" title="1 つの表から取得する行の上限。超えたら中止（読み込み条件か WHERE で絞る）">
+            <InlineField label="表ごとの上限" title="1 つの表から取得する行の上限。超えた場合は中止（読み込み条件か WHERE で絞り込み）">
               <NativeSelect size="sm" value={st.tableLimit.value} onChange={(e) => { st.tableLimit.value = Number(e.target.value); }}>
                 <NativeSelectOption value={10000}>10,000 行</NativeSelectOption>
                 <NativeSelectOption value={100000}>100,000 行</NativeSelectOption>
@@ -671,7 +671,7 @@ export function SqlView({ showGraph }: { showGraph: () => void }) {
         </Bar>
         {dash.sqlEdit.value ? (
           <Notice className="dashEditing">
-            <span className="mr-2">ダッシュボードのパネル「{dash.sqlEdit.value.title}」を編集中。問いを直して実行し、「パネルに反映」で戻す</span>
+            <span className="mr-2">ダッシュボードのパネル「{dash.sqlEdit.value.title}」を編集中。問いを修正して実行し、「パネルに反映」でパネルに戻す</span>
             <span className="mt-1 inline-flex gap-1.5">
               <Button id="btnTakeToPanel" size="xs" onClick={() => dash.takeFromSql()}>パネルに反映</Button>
               <Button variant="outline" size="xs" onClick={() => dash.cancelSqlEdit()}>反映せずに戻る</Button>
@@ -689,7 +689,7 @@ export function SqlView({ showGraph }: { showGraph: () => void }) {
             </ToggleGroup>
           ) : null}
           {mode === "sql" || mode === "sparql" ? <Editor area={area} room={onMap} /> : mode === "flow" ? <FlowBuilder room={onMap} /> : mode === "builder" ? <BuilderForm /> : <LinkBuilder />}
-          {onMap ? <Button variant="secondary" size="xs" className="foldInput absolute top-1.5 right-1.5 z-[2]" title="入力欄を 1 行にたたんで、地図を広くする" onClick={() => { st.folded.value = true; }}><ChevronUpIcon />たたむ</Button> : null}
+          {onMap ? <Button variant="secondary" size="xs" className="foldInput absolute top-1.5 right-1.5 z-[2]" title="入力欄を 1 行に折りたたみ、地図を広く表示" onClick={() => { st.folded.value = true; }}><ChevronUpIcon />折りたたむ</Button> : null}
         </div>
         {asked.length ? (
           <div className="params flex flex-wrap items-center gap-x-3 gap-y-1.5">

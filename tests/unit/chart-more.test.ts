@@ -204,7 +204,7 @@ describe("タイムライン", () => {
     expect(m.lanes).toEqual(["呉", "横須賀"]);
     expect(m.items.map((i) => [m.lanes[i.lane], i.end === null])).toEqual([["横須賀", false], ["呉", false], ["横須賀", true]]);
     expect(m.groups).toEqual(["採用", "見送り"]);
-    expect(m.note).toContain("始まりのない 1 行");
+    expect(m.note).toContain("開始のない 1 行");
     expect(m.time).toBe(true);
     const byName = build(cols, rows, all(rows), { ...spec, opts: { sort: "name" } }) as MoreModel & { kind: "timeline" };
     expect(byName.lanes).toEqual(["呉", "横須賀"].sort((a, b) => a.localeCompare(b, "ja")));

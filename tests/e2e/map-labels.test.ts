@@ -93,11 +93,11 @@ describe("地図のパネルのラベル", () => {
     await dialog.getByRole("button", { name: "試しに実行" }).click();
     const pick = dialog.getByLabel("ラベル", { exact: true });
     await pick.waitFor();
-    expect(await pick.locator("option").allInnerTexts()).toEqual(["なし", "地名", "件数", "LON", "LAT", "書式で決める…"]);
+    expect(await pick.locator("option").allInnerTexts()).toEqual(["なし", "地名", "件数", "LON", "LAT", "書式で指定…"]);
     await pick.selectOption({ label: "地名" });
     await dialog.getByLabel("ラベルの色", { exact: true }).fill(COLOR);
     // 書式に変えると、選んだ列から書き始められる
-    await pick.selectOption({ label: "書式で決める…" });
+    await pick.selectOption({ label: "書式で指定…" });
     const text = dialog.getByLabel("ラベルの書式");
     expect(await text.inputValue()).toBe("{地名}");
     // 消しても欄は閉じない

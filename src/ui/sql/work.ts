@@ -46,7 +46,7 @@ export async function saveWork(): Promise<void> {
   let cancelled = false;
   const ok = await modal("作業データを保存", [
     el("p", { text: "選択した表の行を SQLite のファイル（.sqlite）に保存。次回そのファイルを開くと、その表はサーバーから取得せずに続きの分析が可能（「最新を取得」で変更された行のみ再取得）" }),
-    el("p", { class: "note", text: "作業データにない表は、すべての列（形状は SHAPE の WKT）を読み込み条件のとおりに取得。業務データのファイルのため、置き場所に注意" }),
+    el("p", { class: "note", text: "作業データにない表は、すべての列（形状は SHAPE の WKT）を読み込み条件のとおりに取得。業務データのファイルのため、保存先に注意" }),
     el("div", { class: "bar left" }, all, none),
     el("div", { class: "pickList" }, ...boxes.map(([, l]) => l)),
     progress,

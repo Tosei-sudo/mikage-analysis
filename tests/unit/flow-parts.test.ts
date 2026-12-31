@@ -153,11 +153,11 @@ describe("ある・ないで残す", () => {
     expect(pick(chain("AREA", [["exists", { how: "near", km: "3", not: true }]], "OBS"), "NAME")).toEqual(["久里浜港"]);
   });
   it("直すところ", () => {
-    expect(why(chain("IMG", [["exists"]], "OBS"))).toBe("つなぐ列を選択");
-    expect(why(chain("IMG", [["exists"]]))).toBe("右の口に線をつなぐ");
+    expect(why(chain("IMG", [["exists"]], "OBS"))).toBe("結合する列を選択");
+    expect(why(chain("IMG", [["exists"]]))).toBe("右の入力に線を接続");
     expect(why(chain("IMG", [["exists", { how: "near", km: "" }]], "OBS"))).toContain("0 より大きい数");
-    expect(why(chain("IMG", [["columns", { columns: [{ name: "IMG_ID" }] }], ["exists", { how: "intersects" }]]))).toBe("右の口に線をつなぐ");
-    expect(why(chain("IMG", [["exists", { how: "intersects" }]], ["OBS", ["columns", { columns: [{ name: "OBS_ID" }] }]]))).toBe("右に位置（SHAPE）の列がない");
+    expect(why(chain("IMG", [["columns", { columns: [{ name: "IMG_ID" }] }], ["exists", { how: "intersects" }]]))).toBe("右の入力に線を接続");
+    expect(why(chain("IMG", [["exists", { how: "intersects" }]], ["OBS", ["columns", { columns: [{ name: "OBS_ID" }] }]]))).toBe("右に位置（SHAPE）の列なし");
   });
 });
 
@@ -187,10 +187,10 @@ describe("時刻で結合", () => {
   });
   it("直すところ", () => {
     expect(why(chain("AREA", [["time"]], "OBS"))).toBe("左の時刻の列を選択");
-    expect(why(chain("EVENT", [["time", { how: "within", left: "START_AT" }]], "OBS"))).toBe("左の期間の列（始めと終わり）を選択");
+    expect(why(chain("EVENT", [["time", { how: "within", left: "START_AT" }]], "OBS"))).toBe("左の期間の列（開始と終了）を選択");
     expect(why(chain("IMG", [["time", { n: "" }]], "OBS"))).toBe("前後の幅は 0 より大きい数で入力");
     expect(why(chain("IMG", [["time"]], "AREA"))).toBe("右の時刻の列を選択");
-    expect(why(chain("IMG", [["time"]], ["OBS", ["columns", { columns: [{ name: "IMAGE_TIME" }] }]]))).toContain("ID の列がない");
+    expect(why(chain("IMG", [["time"]], ["OBS", ["columns", { columns: [{ name: "IMAGE_TIME" }] }]]))).toContain("ID の列なし");
   });
 });
 
@@ -250,9 +250,9 @@ describe("前後・累計・順位", () => {
     expect(pick(f, "件数", "順位", "件数の差")).toEqual([[4, 1, null], [3, 2, -1], [3, 2, 0], [3, 2, 0], [2, 5, -1], [1, 6, -1]]);
   });
   it("直すところ・何も足さないとき", () => {
-    expect(why(chain("AREA", [["window"]]))).toBe("並びの列を選択");
+    expect(why(chain("AREA", [["window"]]))).toBe("並び順の列を選択");
     expect(why(chain("OBS", [["window", { adds: [add("running")] }]]))).toBe("「累計」の列を選択");
-    expect(why(chain("OBS", [["window", { adds: [add("number", "", "", "KIND")] }]]))).toContain("列の名前 KIND が重なる");
+    expect(why(chain("OBS", [["window", { adds: [add("number", "", "", "KIND")] }]]))).toContain("列の名前 KIND が重複");
     expect(run(chain("AREA", [["window", { adds: [] }]])).rows).toHaveLength(4);
     expect(run(chain("AREA", [["window", { by: ["NAME"], adds: [add("size")] }]])).rows).toHaveLength(4);
   });
@@ -268,8 +268,8 @@ describe("区分を付ける", () => {
   it("直すところ", () => {
     expect(why(chain("OBS", [["band"]]))).toBe("区分の条件を入力");
     expect(why(chain("OBS", [["band", { bands: [{ ...bands[0], to: "" }] }]]))).toBe("区分の名前を入力");
-    expect(why(chain("OBS", [["band", { bands, name: "kind" }]]))).toContain("列の名前 kind が重なる");
-    expect(why(chain("IMG", [["band", { bands }]]))).toBe("列 LENGTH_M が入力にない");
+    expect(why(chain("OBS", [["band", { bands, name: "kind" }]]))).toContain("列の名前 kind が重複");
+    expect(why(chain("IMG", [["band", { bands }]]))).toBe("入力に列 LENGTH_M なし");
   });
 });
 
@@ -339,7 +339,7 @@ describe("抜けた日を埋める", () => {
   it("直すところ", () => {
     expect(why(chain("AREA", [["fill"]]))).toBe("日時の列を選択");
     expect(why(chain("OBS", [["fill", { from: "12/4" }]]))).toContain("2026-12-01 の形");
-    expect(why(chain("OBS", [["fill", { from: "2026-12-04", to: "2026-12-01" }]]))).toBe("期間の始めが終わりより後");
+    expect(why(chain("OBS", [["fill", { from: "2026-12-04", to: "2026-12-01" }]]))).toBe("期間の開始が終了より後");
     expect(why(chain("OBS", [["fill", { figures: [] }]]))).toBe("集計を追加");
   });
 });
@@ -352,7 +352,7 @@ describe("昼夜・雲量を付ける", () => {
     expect(flowSql(chain("IMG", [["sky", { sun: false, day: false, cloud: true }]]), tables)).toContain("CLOUD_COVER(SHAPE, ACQ_TIME) AS 雲量");
     expect(run(chain("IMG", [["sky"], ["sky", { day: false }]])).columns.at(-1)).toBe("太陽高度2");
     expect(why(chain("AREA", [["sky"]]))).toBe("日時の列を選択");
-    expect(why(chain("IMG", [["columns", { columns: [{ name: "ACQ_TIME" }] }], ["sky"]]))).toBe("入力に位置（SHAPE）の列がない");
+    expect(why(chain("IMG", [["columns", { columns: [{ name: "ACQ_TIME" }] }], ["sky"]]))).toBe("入力に位置（SHAPE）の列なし");
   });
 });
 
@@ -374,15 +374,15 @@ describe("SQL を書く", () => {
     expect(columnsAt(context(code("SELECT :値 AS v FROM 入力1"), tables), "code1").map((c) => c.name)).toEqual(["v"]);
   });
   it("直すところ: 空・SELECT でない・2 つの文・括弧・ない入力・SQLite の誤り・同じ名前の列", () => {
-    expect(why(code(" "))).toBe("SELECT を書く");
-    expect(why(code("DELETE FROM 入力1"))).toBe("SELECT か WITH で始める");
-    expect(why(code("SELECT 1; SELECT 2"))).toContain("書ける文は 1 つ");
-    expect(why(code("SELECT 1) UNION SELECT (2"))).toBe("括弧の数が合わない");
-    expect(why(code("SELECT 'a"))).toBe("引用符が閉じていない");
-    expect(why(code("SELECT * FROM 入力2"))).toBe("入力2 につながる線がない（線は 1 本）");
+    expect(why(code(" "))).toBe("SELECT を入力");
+    expect(why(code("DELETE FROM 入力1"))).toBe("SELECT か WITH で開始");
+    expect(why(code("SELECT 1; SELECT 2"))).toContain("記述可能な文は 1 つ");
+    expect(why(code("SELECT 1) UNION SELECT (2"))).toBe("括弧の数が不一致");
+    expect(why(code("SELECT 'a"))).toBe("引用符の閉じ忘れ");
+    expect(why(code("SELECT * FROM 入力2"))).toBe("入力2 に接続する線なし（線は 1 本）");
     expect(why(code("SELECT 色 FROM 入力1"))).toContain("色");
     expect(why(code("SELECT KIND, KIND FROM 入力1"))).toContain("同じ名前の列が 2 つ");
-    expect(why(chain("OBS", [["code", { sql: "SELECT KIND FROM 入力1" }], ["filter", { rules: [{ column: "OBS_ID", op: "eq", value: "1" }] }]]))).toBe("列 OBS_ID が入力にない");
+    expect(why(chain("OBS", [["code", { sql: "SELECT KIND FROM 入力1" }], ["filter", { rules: [{ column: "OBS_ID", op: "eq", value: "1" }] }]]))).toBe("入力に列 OBS_ID なし");
   });
 });
 

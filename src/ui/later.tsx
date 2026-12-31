@@ -44,7 +44,7 @@ export function later<P extends object>(load: () => Promise<ComponentType<P>>, o
       <div className={cn("partGone flex max-w-md flex-col items-center gap-2", open ? OVER : "m-auto p-2")}>
         <Notice tone="bad">{why}</Notice>
         <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => setRun((n) => n + 1)}>もう一度</Button>
+          <Button size="sm" variant="outline" onClick={() => setRun((n) => n + 1)}>再試行</Button>
           <Button size="sm" variant="outline" onClick={() => location.reload()}><RefreshCwIcon />再読み込み</Button>
         </div>
       </div>

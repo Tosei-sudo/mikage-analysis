@@ -44,13 +44,13 @@ export function specOfCols(v: MoreCols, columns: string[]): { x: number; ys: num
 
 /** 形の説明（欄の下に）。 */
 export const MORE_HINT: Record<MoreKind, string> = {
-  timeline: "行ごとに、始まり〜終わりを帯で（終わりなしは点）。進捗（0〜1 か 0〜100 の数）は帯の濃いところと % で。前の作業（行の名前。複数は「、」で区切る）からは矢印。Ctrl＋ホイールで拡大、ドラッグで移動。押すとその記録を選択",
-  sankey: "段の列の値から次の段の値へ、件数（値の列の合計）の太さで流れを。節・流れを押すとその記録を選択",
-  treemap: "段の列（大分類 ▸ 分類 …）の値ごとの件数（値の列の合計）を面積で。四角を押すとその記録を選択",
-  sunburst: "段の列の値ごとの件数（値の列の合計）を、内側から外側への輪で。扇を押すとその記録を選択",
-  box: "値の列のばらつき（最小・四分位・中央値・最大、外れ値は点）。分ける列の値ごとに箱",
-  radar: "名前ごとに、軸の列の値（同じ名前の行は平均）を多角形で比べる",
-  funnel: "段の列に値（空・0・なし 以外）のある行を、その段に進んだ記録として数える（前の段に進んだものだけ）。右は進まなかった数。押すとその記録を選択",
+  timeline: "行ごとに、開始〜終了を帯で表示（終了なしは点）。進捗（0〜1 か 0〜100 の数）は帯の濃い部分と % で表示。前の作業（行の名前。複数は「、」で区切る）からは矢印で接続。Ctrl＋ホイールで拡大、ドラッグで移動。クリックでその記録を選択",
+  sankey: "段の列の値から次の段の値へ、件数（値の列の合計）の太さで流れを表示。節・流れのクリックでその記録を選択",
+  treemap: "段の列（大分類 ▸ 分類 …）の値ごとの件数（値の列の合計）を面積で表示。四角のクリックでその記録を選択",
+  sunburst: "段の列の値ごとの件数（値の列の合計）を、内側から外側への輪で表示。扇のクリックでその記録を選択",
+  box: "値の列のばらつき（最小・四分位・中央値・最大、外れ値は点）。分ける列の値ごとに箱を表示",
+  radar: "名前ごとに、軸の列の値（同じ名前の行は平均）を多角形で比較",
+  funnel: "段の列に値（空・0・なし 以外）のある行を、その段に進んだ記録として集計（前の段に進んだ記録のみ）。右は進まなかった数。クリックでその記録を選択",
 };
 
 export function MoreColumns({ kind, columns, kindOf, value, onChange }: {
@@ -66,8 +66,8 @@ export function MoreColumns({ kind, columns, kindOf, value, onChange }: {
     return (
       <>
         <Pick label="行" value={value.x} columns={columns} onChange={(x) => set({ x })} />
-        <Pick label="始まり" value={start} columns={times} onChange={(v) => setTimes([v, end, done])} />
-        <Pick label="終わり" value={end} columns={times} none="なし（点）" onChange={(v) => setTimes([start, v, done])} />
+        <Pick label="開始" value={start} columns={times} onChange={(v) => setTimes([v, end, done])} />
+        <Pick label="終了" value={end} columns={times} none="なし（点）" onChange={(v) => setTimes([start, v, done])} />
         <Pick label="色分け" value={value.color} columns={columns} none="なし" onChange={(color) => set({ color })} />
         <Pick label="進捗" value={done} columns={columns.filter((c) => known(c) !== "date")} none="なし" onChange={(v) => setTimes([start, end, v])} />
         <Pick label="前の作業" value={value.levels[0] ?? ""} columns={columns.filter((c) => c !== value.x)} none="なし" onChange={(v) => set({ levels: v ? [v] : [] })} />
@@ -88,16 +88,16 @@ export function MoreColumns({ kind, columns, kindOf, value, onChange }: {
           <span key={k} className="inline-flex items-center gap-0.5">
             <Pick label={`段 ${k + 1}`} value={s} columns={columns} onChange={(v) => setStage(k, v)} />
             {k >= need ? (
-              <Button variant="ghost" size="icon-xs" aria-label={`段 ${k + 1} を外す`} onClick={() => set({ levels: value.levels.filter((_l, i) => i !== k - 1) })}><XIcon /></Button>
+              <Button variant="ghost" size="icon-xs" aria-label={`段 ${k + 1} を削除`} onClick={() => set({ levels: value.levels.filter((_l, i) => i !== k - 1) })}><XIcon /></Button>
             ) : null}
           </span>
         ))}
         {stages.length < need ? <Pick label={`段 ${stages.length + 1}`} value="" columns={columns} onChange={(v) => setStage(stages.length, v)} /> : null}
         {stages.length >= need && stages.length < MAX_LEVELS ? (
-          <Button variant="outline" size="xs" className="moreAddLevel" onClick={() => set({ levels: [...value.levels, columns.find((c) => !stages.includes(c)) ?? ""] })}><PlusIcon />段を足す</Button>
+          <Button variant="outline" size="xs" className="moreAddLevel" onClick={() => set({ levels: [...value.levels, columns.find((c) => !stages.includes(c)) ?? ""] })}><PlusIcon />段を追加</Button>
         ) : null}
         {kind === "funnel"
-          ? <Pick label="分ける" value={value.color} columns={columns.filter((c) => !stages.includes(c))} none="なし（1 つ）" onChange={(color) => set({ color })} />
+          ? <Pick label="分割" value={value.color} columns={columns.filter((c) => !stages.includes(c))} none="なし（1 つ）" onChange={(color) => set({ color })} />
           : <Pick label="値" value={value.ys[0] ?? ""} columns={nums} none="件数" onChange={(v) => set({ ys: v ? [v] : [] })} />}
       </>
     );
@@ -106,7 +106,7 @@ export function MoreColumns({ kind, columns, kindOf, value, onChange }: {
     return (
       <>
         <Pick label="値" value={value.x} columns={nums} onChange={(x) => set({ x })} />
-        <Pick label="分ける" value={value.color} columns={columns.filter((c) => c !== value.x)} none="なし（1 つの箱）" onChange={(color) => set({ color })} />
+        <Pick label="分割" value={value.color} columns={columns.filter((c) => c !== value.x)} none="なし（1 つの箱）" onChange={(color) => set({ color })} />
       </>
     );
   }

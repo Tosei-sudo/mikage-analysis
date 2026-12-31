@@ -19,7 +19,7 @@ const PREFIXES = new Set(["rdf", "rdfs", "xsd", "種類", "関係", "属性", "�
 /** SQL の語 → SPARQL での書き方。 */
 const SQL_WORDS = new Map(Object.entries({
   AND: "&& と書く", OR: "|| と書く", LIKE: "CONTAINS・REGEX で書く", IS: "BOUND・OPTIONAL で書く", BETWEEN: ">= と <= で書く",
-  JOIN: "結合は不要。関係: でつなぐ", ON: "結合は不要。関係: でつなぐ", CASE: "IF で書く", TOP: "文の終わりに LIMIT 行数 と書く",
+  JOIN: "結合は不要。関係: を使う", ON: "結合は不要。関係: を使う", CASE: "IF で書く", TOP: "文の末尾に LIMIT 行数 と書く",
 }));
 const CLOSE: Record<string, string> = { "{": "}", "(": ")", "[": "]" };
 const COMPARE = new Set(["=", "!=", "<", ">", "<=", ">=", "&&", "||"]);
@@ -50,7 +50,7 @@ function brackets(toks: Token[]): Trouble | null {
       // 組になる始まりが外にあれば、内側の閉じ忘れ。なければ、この括弧が余分
       if (last && CLOSE[last.v] !== t.v) return open.some((o) => CLOSE[o.v] === t.v) ? say(last, "括弧の閉じ忘れ") : say(t, "括弧が 1 つ多い");
       if (!last) return say(t, "括弧が 1 つ多い");
-      if (!open.length && t.v === "}" && toks[i + 1]?.v === ";") return say(toks[i + 1], "文の終わりの ; は不要");
+      if (!open.length && t.v === "}" && toks[i + 1]?.v === ";") return say(toks[i + 1], "文末の ; は不要");
     }
   }
   return open.length ? say(open[open.length - 1], "括弧の閉じ忘れ") : null;
@@ -80,7 +80,7 @@ function missingEnd(toks: Token[]): Trouble | null {
         if (outside.length && (t.v === "}" || (t.v === ")" && here.most === Infinity && word))) here = { n: 0, most: 3 };
         if (t.v === "}") word = "";
       } else if (here.most !== Infinity && ".;,".includes(t.v)) here = { n: 0, most: t.v === "." ? 3 : t.v === ";" ? 2 : 1 };
-      else if (here.most !== Infinity && COMPARE.has(t.v)) return say(t, "比べる式は FILTER( ) の中に書く");
+      else if (here.most !== Infinity && COMPARE.has(t.v)) return say(t, "比較の式は FILTER( ) の中に書く");
       continue;
     }
     if (t.k === "word" && t.v !== "a" && !/^(?:true|false)$/i.test(t.v)) {
@@ -138,7 +138,7 @@ function listTrouble(s: Scan, t: Token, next: Token | undefined): Trouble | null
 function nameTrouble(s: Scan, t: Token, next: Token | undefined): Trouble | null {
   if (upper(t) === "AS") {
     if (next?.k === "word") return say(next, NAMED);
-    if (next?.k === "var" && s.list < 0 && s.seen.at(-1)!.has(next.v)) return say(next, "すでに使っている名前。新しい名前にする");
+    if (next?.k === "var" && s.list < 0 && s.seen.at(-1)!.has(next.v)) return say(next, "既に使用中の名前。新しい名前を指定");
   }
   if (t.k === "var" && s.list < 0) s.seen.at(-1)!.add(t.v);
   return null;
@@ -149,17 +149,17 @@ function clauseTrouble(t: Token, before: Token | undefined, next: Token | undefi
   const u = upper(t);
   const open = isPunct(next, "(");
   if ((u === "FILTER" || u === "HAVING") && next && !open && next.k !== "word" && next.k !== "pname") return say(t, "条件は ( ) で囲む");
-  if ((u === "DESC" || u === "ASC") && before?.k === "var" && !open) return say(t, `並べる順は ${u}(?名前) のように書く`);
+  if ((u === "DESC" || u === "ASC") && before?.k === "var" && !open) return say(t, `並び順は ${u}(?名前) のように書く`);
   return (u === "LIMIT" || u === "OFFSET") && next?.k !== "num" ? say(t, "後に行数（数字）が必要") : null;
 }
 
 /** 知らない語・接頭辞。 */
 function wordTrouble(s: Scan, t: Token, next: Token | undefined): Trouble | null {
-  if (t.k === "word" && t.v !== "a" && !WORDS.has(upper(t))) return say(t, isPunct(next, "(") ? "知らない関数" : "知らない語。値なら \" で囲み、変数なら ? を、名前なら 種類: などを付ける");
+  if (t.k === "word" && t.v !== "a" && !WORDS.has(upper(t))) return say(t, isPunct(next, "(") ? "不明な関数" : "不明な語。値なら \" で囲み、変数なら ? を、名前なら 種類: などを付ける");
   if (t.k !== "pname") return null;
   const p = t.v.slice(0, t.v.indexOf(":"));
   if (!p) return say(t, ":名前 は SPARQL では使用不可（値を直接書く）");
-  return !PREFIXES.has(p) && !s.declared.has(p) ? say(t, "知らない接頭辞") : null;
+  return !PREFIXES.has(p) && !s.declared.has(p) ? say(t, "不明な接頭辞") : null;
 }
 
 function tokenTrouble(s: Scan, i: number): Trouble | null {
@@ -200,6 +200,6 @@ export function sparqlMessage(message: string, text: string): string {
   if (/variable that is unbound/.test(m[3])) return "SPARQL の書き方に誤り: GROUP BY にない変数を、集計せずに SELECT に書いている";
   const t = troubleOf(text);
   if (t) return `SPARQL の書き方に誤り（${placeOf(text, t.at)}「${t.word}」）: ${t.why}`;
-  if (/overrides an existing variable/.test(m[3])) return "SPARQL の書き方に誤り: SELECT の AS の後が、すでに使っている名前。新しい名前にする";
+  if (/overrides an existing variable/.test(m[3])) return "SPARQL の書き方に誤り: SELECT の AS の後が、既に使用中の名前。新しい名前を指定";
   return `SPARQL の書き方に誤り（${Math.max(1, Number(m[1]) - 1)} 行 ${m[2]} 文字目の付近）`;
 }

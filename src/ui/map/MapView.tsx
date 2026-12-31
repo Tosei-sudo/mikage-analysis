@@ -289,7 +289,7 @@ function LayersPanel({ list, bases, legs }: { list: ms.MapLayer[]; bases: Return
             <div className="flex items-center gap-1.5">
               <Check checked={l.spec.visible} title="表示" label={`${l.spec.name} を表示`} onChange={(v) => ms.updateSpec(l.id, { visible: v })} />
               <LinkButton className="name flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-sm font-semibold" aria-expanded={open} onClick={() => { ms.editing.value = open ? null : l.id; }}>{l.spec.name}</LinkButton>
-              {ms.follow.value === l.id ? <Button variant="outline" size="xs" className="keep h-5 px-1.5" title="今の行のまま残す（実行し直しても変わらない）。次の結果は新しいレイヤーに" onClick={() => an.keepLayer()}><PinIcon className="size-3" />残す</Button> : null}
+              {ms.follow.value === l.id ? <Button variant="outline" size="xs" className="keep h-5 px-1.5" title="現在の行のまま残す（再実行しても変更なし）。次の結果は新しいレイヤーに追加" onClick={() => an.keepLayer()}><PinIcon className="size-3" />残す</Button> : null}
               <span className="kind text-[11px] whitespace-nowrap text-muted-foreground">{DRAW_LABEL[l.spec.draw]}</span>
               <span className="flex">
                 <Button variant="ghost" size="icon-xs" className="icon text-muted-foreground" title="上へ（手前に表示）" aria-label="上へ" onClick={() => ms.moveLayer(l.id, 1)}><ArrowUpIcon /></Button>
@@ -370,7 +370,7 @@ function TimeBand() {
       <Bar className="gap-x-3">
         <span className="text-sm font-semibold">時間</span>
         <Button variant="outline" size="sm" onClick={play} title="選択した幅のまま時間を再生">{ms.playing.value ? <><SquareIcon />停止</> : <><PlayIcon />再生</>}</Button>
-        <InlineField label="速さ">
+        <InlineField label="速度">
           <NativeSelect size="sm" value={ms.speed.value} onChange={(e) => { ms.speed.value = Number(e.target.value); }}>
             <NativeSelectOption value={60}>遅い（60 秒）</NativeSelectOption><NativeSelectOption value={20}>標準（20 秒）</NativeSelectOption><NativeSelectOption value={8}>速い（8 秒）</NativeSelectOption>
           </NativeSelect>
