@@ -107,7 +107,7 @@ export function lookText(c: { lastLook: LastLook | null; shots: readonly Shot[];
   if (mismatch(last, look)[1]) pairs.push([`入射角 ${pyRound(last.incidence!)}°`, `入射角 ${pyRound(look.incidence)}°`]);
   const before = pairs.map(([a]) => a).filter(Boolean).join("・") || "—";
   const now = pairs.map(([, b]) => b).filter(Boolean).join("・") || "—";
-  return `前回（${short(last.day)}）と違う撮り方（${before} → ${now}）`;
+  return `前回（${short(last.day)}）と異なる撮像方法（${before} → ${now}）`;
 }
 
 /** 前の撮り方を聞く依頼: 定点・有効・その日に撮る。 */

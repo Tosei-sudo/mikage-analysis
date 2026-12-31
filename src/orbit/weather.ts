@@ -37,7 +37,7 @@ export function cloudForecastOf(value: unknown, problems: string[] = []): CloudF
       if (typeof path === "string" && path.trim()) return { url: "", label: label || "雲量予報（取り込み）", file: "", folder: "", [paths[0]]: path.trim() };
     } else if (!paths.length && isUrl(value.url)) return { url: value.url, label: label || "雲量予報", file: "", folder: "" };
   }
-  problems.push('cloudForecast は { "url": "…/v1/forecast" }・{ "folder": "…" }・{ "file": "….tif" } のどれか 1 つか false で指定');
+  problems.push('cloudForecast は { "url": "…/v1/forecast" }・{ "folder": "…" }・{ "file": "….tif" } のいずれか 1 つか false で指定');
   return DEFAULT_CLOUD_FORECAST;
 }
 

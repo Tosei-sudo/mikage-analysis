@@ -49,7 +49,7 @@ export const askGfs: GfsAsk = async (path, range) => {
     });
     if (r.status === 404) return null;
     if (!r.ok) throw new Error(`NOAA の応答 ${r.status}`);
-    if (range && r.status !== 206) throw new Error("NOAA が一部だけの読み取りに答えない");
+    if (range && r.status !== 206) throw new Error("NOAA が範囲を指定した読み取りに未対応");
     return new Uint8Array(await r.arrayBuffer());
   };
   try {
@@ -105,7 +105,7 @@ export async function readGfs(ask: GfsAsk, frame: GfsFrame): Promise<Uint8Array>
   return decodeCover(data);
 }
 
-const FORM = "NOAA GFS の雲量の形が違う";
+const FORM = "NOAA GFS の雲量の形式が不一致";
 
 /** GRIB2 の 1 通（複雑な詰め方＋空間の差分: テンプレート 5.3・5.2）→ 0〜100 の整数。違う形なら理由を投げる。 */
 export function decodeCover(d: Uint8Array): Uint8Array {
@@ -115,24 +115,24 @@ export function decodeCover(d: Uint8Array): Uint8Array {
   const at: number[] = [];
   for (let p = 16; p + 5 <= d.length && v.getUint32(p) !== 0x37373737;) {
     const n = v.getUint32(p);
-    if (n < 5 || p + n > d.length) bad("途中まで");
+    if (n < 5 || p + n > d.length) bad("データが途中で終了");
     at[d[p + 4]] = p;
     p += n;
   }
   const [grid, rep, bits, body] = [at[3], at[5], at[6], at[7]];
-  if (grid === undefined || rep === undefined || bits === undefined || body === undefined) return bad("節が足りない");
+  if (grid === undefined || rep === undefined || bits === undefined || body === undefined) return bad("節の不足");
   const { width, height } = GFS_GRID;
   const total = width * height;
   // 格子: 緯度経度、90°N・0°E から東へ、北の行から
   if (v.getUint16(grid + 12) !== 0 || v.getUint32(grid + 30) !== width || v.getUint32(grid + 34) !== height || v.getInt32(grid + 46) !== 90_000_000
     || v.getInt32(grid + 50) !== 0 || d[grid + 71] !== 0) bad("格子");
   const template = v.getUint16(rep + 9);
-  if ((template !== 3 && template !== 2) || v.getUint32(rep + 5) !== total) bad(`詰め方 5.${template}`);
-  if (d[bits + 5] !== 255) bad("値なしの表");
+  if ((template !== 3 && template !== 2) || v.getUint32(rep + 5) !== total) bad(`圧縮方式 5.${template}`);
+  if (d[bits + 5] !== 255) bad("欠損値の表");
   const signed = (x: number) => (x & 0x8000 ? -(x & 0x7fff) : x);
   const q = rep + 11;
   const [ref, binary, decimal] = [v.getFloat32(q), 2 ** signed(v.getUint16(q + 4)), 10 ** -signed(v.getUint16(q + 6))];
-  if (d[q + 11] !== 0) bad("値なしの決め方");
+  if (d[q + 11] !== 0) bad("欠損値の指定方法");
   const groups = v.getUint32(q + 20);
   if (groups < 1 || groups > total) bad("組の数");
   const [refWidth, bitsWidth, refLength, stepLength, lastLength, bitsLength] = [d[q + 24], d[q + 25], v.getUint32(q + 26), d[q + 30], v.getUint32(q + 31), d[q + 35]];
@@ -176,7 +176,7 @@ export function decodeCover(d: Uint8Array): Uint8Array {
   const x = new Int32Array(total);
   let k = 0;
   for (let i = 0; i < groups; i++) for (let n = lengths[i], w = widths[i], r = refs[i]; n > 0; n--) x[k++] = w ? r + read(w) : r;
-  if (bit > (body + v.getUint32(body)) * 8) bad("途中まで");
+  if (bit > (body + v.getUint32(body)) * 8) bad("データが途中で終了");
   for (let i = 0; i < order; i++) x[i] = first[i];
   if (order === 1) for (let i = 1; i < total; i++) x[i] += least + x[i - 1];
   if (order === 2) for (let i = 2; i < total; i++) x[i] += least + 2 * x[i - 1] - x[i - 2];

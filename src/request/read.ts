@@ -73,14 +73,14 @@ interface Feature {
 
 /** where に合うすべての行（cap 件まで。geometry なら経度・緯度の形も）。 */
 async function readAll(src: Src, where: string, cap: number, geometry: boolean, cancelled: () => boolean): Promise<Feature[]> {
-  if (!(await layerInfo(src))) throw new Error(`${src.label || src.at} を読めない（${src.error ?? "レイヤーの情報なし"}）`);
+  if (!(await layerInfo(src))) throw new Error(`${src.label || src.at} は読み込み不可（${src.error ?? "レイヤーの情報なし"}）`);
   const w = src.where ? `(${where}) AND (${src.where})` : where;
   const oid = src.oidField ?? "OBJECTID";
   const size = src.pageSize ?? 1000;
   const shape = geometry ? { returnGeometry: "true", outSR: "4326" } : { returnGeometry: "false" };
   const out: Feature[] = [];
   const check = () => {
-    if (cancelled()) throw new Stopped("止めた");
+    if (cancelled()) throw new Stopped("中止");
   };
   if (src.paging) {
     for (let offset = 0; out.length < cap;) {
@@ -143,7 +143,7 @@ export async function readQuotaData(store: RequestStore, days: [Day, Day], cance
       out.shares = sharesOf(rows.map((x) => x.attributes ?? {}), store.shares.fields, out.problems, store.shares.oidField ?? "OBJECTID");
     } catch (e) {
       if (e instanceof Stopped) throw e;
-      out.problems.push(`チームの配分の取得に失敗（チームごとの上限は使わない）: ${(e as Error).message}`);
+      out.problems.push(`チームの配分の取得に失敗（チームごとの上限は使用しない）: ${(e as Error).message}`);
     }
     if (out.shares.length && store.groups) {
       try {
@@ -159,7 +159,7 @@ export async function readQuotaData(store: RequestStore, days: [Day, Day], cance
     }
   }
   if (!store.shots) {
-    out.problems.push("撮像の範囲の表がないため、年間撮像上限は当初の消費枚数だけで数える（管理者に連絡: requestStores[].shots）");
+    out.problems.push("撮像の範囲の表がないため、年間撮像上限は当初の消費枚数のみで集計（管理者に連絡: requestStores[].shots）");
     return out;
   }
   const windows = out.quotas.flatMap((q) => days.map((d) => windowOf(d, q.startMonth)));
@@ -193,7 +193,7 @@ export async function readQuotaData(store: RequestStore, days: [Day, Day], cance
       }
     } catch (e) {
       if (e instanceof Stopped) throw e;
-      out.problems.push(`前からの撮像のチームの取得に失敗（未配分として数える）: ${(e as Error).message}`);
+      out.problems.push(`過去の撮像のチームの取得に失敗（未配分として集計）: ${(e as Error).message}`);
     }
   }
   return out;

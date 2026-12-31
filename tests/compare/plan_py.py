@@ -285,7 +285,7 @@ def network_of(case):
     for row in case["stations"]:
         g = station_of(row, DEFAULT_STATION_FIELDS, problems)
         if g is not None and g.id in stations:
-            problems.append(f"地上局「{g.name}」: 地上局 ID {g.id} が「{stations[g.id].name}」と重複（使わない）")
+            problems.append(f"地上局「{g.name}」: 地上局 ID {g.id} が「{stations[g.id].name}」と重複（不使用）")
         elif g is not None:
             stations[g.id] = g
     links = [link_of(r, DEFAULT_STATION_LINK_FIELDS, tuple(stations.values()), problems) for r in case["links"]]
