@@ -148,7 +148,7 @@ export function originOf(ai: Ai | null, thing: string): Origin | null {
   if (hit) {
     const text = ["AI 一致", [scoreText(hit.score), metres(hit.distance)].filter(Boolean).join("・")].filter(Boolean).join(" ");
     const how = !ai.can ? "この対象物と一致"
-      : hit.settled ? "この対象物と一致。「継続」で AI の位置・大きさで記録。そのままでも「点検して完了」の一覧に出て、継続になる（活動・備考は付かない）"
+      : hit.settled ? "この対象物と一致。「継続」で AI の位置・大きさで記録。そのままでも「点検して完了」の一覧に表示され、継続になる（活動・備考は付かない）"
         : "この対象物と一致。「継続」で AI の位置・大きさで記録";
     return { look: hit.sure ? "sure" : "match", text, result: hit, tip: [hit.origin, hit.reasons?.join("・"), hit.rule ? `継続の判定のルール「${hit.rule}」に該当` : "", how].filter(Boolean).join("\n") };
   }
