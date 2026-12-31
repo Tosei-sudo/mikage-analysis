@@ -1,6 +1,6 @@
 // 「分類の統合」「活動の統合」「個体の統合」の右の欄: 残すものを選ぶ → 一緒に書き換えるものの件数 → 両方に値がある項目 → 理由 → 統合する。実行中・途中・終わったあとも、ここに出す。
 import { batch } from "@preact/signals-react";
-import { MergeIcon, PlusIcon, Undo2Icon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, MergeIcon, PlusIcon, Undo2Icon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -17,14 +17,17 @@ import * as st from "./state";
 export const REASON = 500;
 export const TITLE = "text-lg font-semibold break-words";
 
-export function MergePane({ x }: { x: Merge }) {
+/** 「新しく増えた項目」から開いたときの、項目に戻るボタン。done: 統合が終わったあとの言い方。 */
+export interface Back { to: string; done: string; go: () => void }
+
+export function MergePane({ x, back }: { x: Merge; back?: Back }) {
   const half = st.half.value;
   const ended = st.ended.value;
   const n = x.picked.value.length;
   return (
     <section aria-label="統合の内容" className="@container min-w-0 flex-1 overflow-y-auto bg-background">
       <div className="flex max-w-3xl flex-col gap-5 px-6 pt-4 pb-16">
-        {half ? <Half c={half} /> : ended && ended.kind === x.spec.kind ? <Ended d={ended} x={x} /> : n ? <Ask x={x} /> : <Empty x={x} />}
+        {half ? <Half c={half} /> : ended && ended.kind === x.spec.kind ? <Ended d={ended} x={x} back={back} /> : n ? <Ask x={x} back={back} /> : <Empty x={x} />}
       </div>
     </section>
   );
@@ -49,7 +52,7 @@ function Empty({ x }: { x: Merge }) {
 
 // ---- 指定 --------------------------------------------------------------------------------------------------
 
-function Ask({ x }: { x: Merge }) {
+function Ask({ x, back }: { x: Merge; back?: Back }) {
   const { noun, open } = x.spec;
   const picked = x.picked.value;
   const kept = x.kept.value;
@@ -60,9 +63,10 @@ function Ask({ x }: { x: Merge }) {
   const title = !kept ? `残す${noun}を入力` : !sources.length ? `「${picked[0].name}」と統合する${noun}を選ぶ` : alone ? `「${picked[0].name}」を「${kept.name}」に変更` : `${picked.length} つの${noun}を「${kept.name}」に統合`;
   return (
     <>
+      {back ? <Button variant="ghost" size="sm" className="-mb-3 -ml-2 self-start text-muted-foreground" onClick={back.go}><ArrowLeftIcon />{back.to}</Button> : null}
       <div className="flex items-start gap-3">
         <h2 className={cn(TITLE, "flex-1")}>{title}</h2>
-        <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={x.clear}>チェックをすべて外す</Button>
+        {back ? null : <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={x.clear}>チェックをすべて外す</Button>}
       </div>
       {alone && !open ? <p className="text-sm text-muted-foreground">{picked[0].say}（記録 {m.count(picked[0].rows)} 件）{picked[0].aliases.length ? `・別名 ${picked[0].aliases.join("、")}` : ""}</p> : <Keep x={x} />}
       {!sources.length || !kept ? (alone && kept ? <Alike x={x} t={picked[0]} /> : null)
@@ -233,15 +237,15 @@ export function Half({ c, next = "統合" }: { c: Change; next?: string }) {
   );
 }
 
-function Ended({ d, x }: { d: Detail; x: Merge }) {
-  const back = d.state === "UNDONE";
+function Ended({ d, x, back }: { d: Detail; x: Merge; back?: Back }) {
+  const undone = d.state === "UNDONE";
   return (
     <>
-      <h2 className={TITLE}>{back ? "元に戻した" : "統合が完了"}</h2>
+      <h2 className={TITLE}>{undone ? "元に戻した" : "統合が完了"}</h2>
       <p className="text-sm"><Turned c={d} /></p>
       <Outcome d={d} />
       <div className="flex flex-wrap gap-2 border-t pt-4">
-        <Button onClick={x.clear}>続けて統合</Button>
+        {back ? <Button onClick={back.go}>{undone ? back.to : back.done}</Button> : <Button onClick={x.clear}>続けて統合</Button>}
         <Button variant="outline" onClick={() => st.show("changes")}>変更の記録</Button>
         {d.can.undo ? <Button variant="outline" disabled={st.busy.value} onClick={() => { st.undoing.value = d; }}><Undo2Icon />元に戻す…</Button> : null}
       </div>

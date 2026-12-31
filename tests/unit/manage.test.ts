@@ -6,6 +6,8 @@ import type { SharedItem } from "../../src/dash/shared";
 import { panel } from "../../src/dash/templates";
 import type { ActivityRow, Change, ClassRow } from "../../src/manage/api";
 import * as m from "../../src/manage/model";
+import type { Item } from "../../src/manage/news-api";
+import * as n from "../../src/manage/news-model";
 import { alikeTo, groupsOf, similarOf, similarWords } from "../../src/manage/similar";
 import { finderOf, usesOf } from "../../src/manage/uses";
 
@@ -180,5 +182,48 @@ describe("手で直すもの", () => {
     const item = (id: string, retired: boolean) => ({ id, kind: "metric", name: "貨物の数", text: "SUM(KIND = '船舶 > 貨物')", retired }) as unknown as SharedItem;
     const uses = usesOf([b, board("別", {})], [item("M1", false), item("M2", true)], find);
     expect(uses.map((u) => [u.shared?.id ?? u.board!.id, u.places])).toEqual([["M1", ["共通の指標"]], ["港", ["データ「記録」の SQL", "共通の条件「種類」のはじめの値"]]]);
+  });
+});
+
+describe("新しく増えた項目", () => {
+  const item = (type: Item["type"], name: string, kind: string, more: Partial<Item> = {}): Item => ({ type, id: type === "class" ? `id:${kind ? `${kind} > ` : ""}${name}` : `${kind}|${name}`, name, kind, typed: false, by: "佐藤", team: "第2チーム", at: 1, ...more });
+  const words = m.wordsIn([["停泊", 90], ["沖待ち", 40], ["沖待", 9], ["入港", 30], ["入航", 6]].map(([word, rows]) => ({ root: "船舶", word: String(word), classes: [], settings: false, rows: Number(rows), last: null })), "船舶");
+  const at: n.Lookup = {
+    thing: (i) => (i.type === "class" ? tree.ids.get(i.id) : words.find((w) => w.id === i.name)),
+    groups: (i) => (i.type === "class" ? similarOf(tree) : similarWords(words)),
+  };
+  const rows = n.rowsOf([item("class", "貨物", "船舶"), item("word", "入航", "船舶", { typed: true }), item("word", "沖待", "船舶"), item("class", "支援船", "船舶"), item("class", "なくなった船", "船舶")], at);
+  const names = (list: readonly n.Row[]) => list.map((r) => r.i.name);
+
+  it("似た名前と件数。今の一覧にないものは、件数なし", () => {
+    expect(rows.map((r) => [r.i.name, r.t?.rows ?? null, r.alike.map((a) => a.n.say)])).toEqual([
+      ["貨物", 486, ["車両 › 貨物", "船舶 › 貨物船"]], ["入航", 6, []], ["沖待", 9, ["沖待ち"]], ["支援船", 40, []], ["なくなった船", null, []],
+    ]);
+  });
+  it("種類と、似た名前のないものだけで絞る", () => {
+    expect(names(n.shownOf(rows, { type: "", plain: true }))).toEqual(["入航", "支援船", "なくなった船"]);
+    expect(names(n.shownOf(rows, { type: "word", plain: false }))).toEqual(["入航", "沖待"]);
+  });
+  it("決めた項目が抜けたら次を、終わりなら前を開く。何も選んでいなければ先頭", () => {
+    const after = (key: string, ...gone: string[]) => n.currentOf(rows.filter((r) => !gone.includes(r.i.name)), n.trailOf(rows, rows.find((r) => r.i.name === key)!.key))?.i.name;
+    expect([after("入航"), after("入航", "入航"), after("入航", "入航", "沖待"), after("なくなった船", "なくなった船")]).toEqual(["入航", "沖待", "支援船", "支援船"]);
+    expect(n.currentOf(rows, [])?.i.name).toBe("貨物");
+    expect(n.currentOf([], ["class:a"])).toBeUndefined();
+  });
+  it("同じ段のほかのもの: 記録の多い順、似た名前に出したものは除く", () => {
+    const [cargo, entry] = rows;
+    expect(n.besidesClass(tree, cargo.t as m.Node, cargo.alike).map((x) => x.name)).toEqual(["一般貨物船", "支援船", "その他"]);
+    expect(n.besidesClass(tree, node("車両 > 貨物"), []).map((x) => x.name)).toEqual([]);
+    expect(n.besides(words, entry.t!, entry.alike).map((x) => x.name)).toEqual(["停泊", "沖待ち", "入港", "沖待"]);
+    expect([n.besidesWord(cargo.i), n.besidesWord(entry.i), n.besidesWord(item("class", "船舶", ""))]).toEqual(["「船舶」のほかの分類", "「船舶」のほかの活動", "ほかの大分類"]);
+  });
+  it("登録した人と日、使っている人の言い方", () => {
+    expect(n.addedWord(item("class", "貨物", "船舶"), "12/30 9:12")).toBe("12/30 9:12　佐藤（第2チーム）が登録");
+    expect(n.addedWord(item("word", "入航", "船舶", { team: "" }), "12/30 8:40")).toBe("12/30 8:40　佐藤の記録で初めて使用");
+    expect(n.addedWord(item("class", "貨物", "船舶", { by: "", at: null }), "")).toBe("登録した人と日は不明");
+    expect(n.addedWord(item("word", "入航", "船舶", { by: "", at: null }), "")).toBe("使った観測記録なし");
+    const people = [["佐藤", 1100], ["高橋", 3], ["", 2], ["伊藤", 1], ["田中", 1]].map(([name, rows]) => ({ name: String(name), rows: Number(rows) }));
+    expect(n.peopleWord(people)).toBe("佐藤 1,100・高橋 3・不明 2・ほか 2 人");
+    expect(n.peopleWord([])).toBe("");
   });
 });

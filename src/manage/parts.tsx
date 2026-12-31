@@ -1,6 +1,6 @@
 // 「データ管理」の画面で使う小さな部品: 件数の並び、状態の札、手で直すものの行と一覧の窓、元に戻す前に確かめる窓。
 import { useEffect, type ReactNode } from "react";
-import { ExternalLinkIcon, RefreshCwIcon } from "lucide-react";
+import { ExternalLinkIcon, RefreshCwIcon, Undo2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
@@ -8,9 +8,13 @@ import { Note, Notice, Problem } from "@/components/app";
 import { tint } from "@/lib/tint";
 import { cn } from "@/lib/utils";
 import type { Change, Count, Detail, Special } from "./api";
+import { shortDay } from "../tickets/model";
 import * as m from "./model";
 import * as st from "./state";
 import type { Use } from "./uses";
+
+/** 最後の記録の日（「12/30」）。 */
+export const lastDay = (ms: number | null): string => (ms === null ? "" : shortDay(ms, Date.now()));
 
 /** 右の欄の 1 まとまり。 */
 export function Part({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
@@ -22,7 +26,8 @@ export function Part({ title, children, className }: { title: string; children: 
   );
 }
 
-function Fact({ label, children, title }: { label: string; children: ReactNode; title?: string }) {
+/** 1 行の事実（<dl> の中）。 */
+export function Fact({ label, children, title }: { label: string; children: ReactNode; title?: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3 border-b py-1.5 text-sm" title={title}>
       <dt className="text-muted-foreground">{label}</dt>
@@ -80,6 +85,26 @@ export function Meter({ c }: { c: Change }) {
       </div>
       <span className="text-sm text-muted-foreground tabular-nums">{text}</span>
     </div>
+  );
+}
+
+/** 実行中・途中で止まった変更（統合の欄のほかの画面で、上に出す）。wait: 終わるまで何ができないか。 */
+export function Halfway({ h, wait }: { h: Change; wait: string }) {
+  return (
+    <section aria-label="実行中の変更" className="flex flex-col gap-2 rounded-md border bg-accent/40 px-4 py-3">
+      <h3 className="text-sm font-semibold">{h.running ? `${m.kindWord(h)}を実行中` : "途中で止まった変更あり"}</h3>
+      <p className="text-sm"><Turned c={h} /></p>
+      <Meter c={h} />
+      {h.running ? null : (
+        <>
+          <Note>{h.problem ? `止まった理由: ${h.problem}。` : ""}{wait}</Note>
+          <div className="flex flex-wrap gap-2">
+            {h.can.resume ? <Button size="sm" disabled={st.busy.value} onClick={() => void st.resume(h.id)}>続きから</Button> : null}
+            {h.can.undo ? <Button variant="outline" size="sm" disabled={st.busy.value} onClick={() => { st.undoing.value = h; }}><Undo2Icon />元に戻す…</Button> : null}
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 

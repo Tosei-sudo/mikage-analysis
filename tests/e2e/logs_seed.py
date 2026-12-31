@@ -66,7 +66,8 @@ def main() -> None:
     mine.write([(now(), "error", "task", {"result": "error", "target": "撮像依頼の読み取り", "error": "サーバーが混雑・応答なし［E102］", "detail": {"repeated": 3}})])
     assert not mine.send(now()).error
 
-    time.sleep(0.5)
+    # PC-02 の失敗がいちばん新しく並ぶように、時計の差の見積もりの誤りより長く空ける（答えの Date は秒までなので、答えが 1 つなら ±0.5 秒）
+    time.sleep(1.5)
 
     # PC-02（鈴木）: 時計が 10 秒遅れ。同じ理由で断られる
     with tempfile.TemporaryDirectory() as tmp:

@@ -61,7 +61,7 @@ st.pointed.merge = (ids) => pointAt(classes, ids, checkClasses);
 
 /** 「記録の付け直し」の条件で、活動の言葉を選ぶ。 */
 export const wordsWanted = signal(false);
-export const wordList = listed(() => st.page.value === "activities" || (st.page.value === "relabel" && wordsWanted.value), api.activities);
+export const wordList = listed(() => st.page.value === "activities" || st.page.value === "news" || (st.page.value === "relabel" && wordsWanted.value), api.activities);
 /** 範囲の大分類（"" はすべて）。 */
 export const range = signal("");
 /** 選べる範囲（活動のある大分類）。 */
@@ -83,8 +83,8 @@ export function setRange(root: string): void {
 
 // ---- 個体 --------------------------------------------------------------------------------------------------
 
-export const memberList = listed(() => st.page.value === "individuals", api.individuals);
-const members = computed(() => new Map((memberList.value.value?.individuals ?? []).map((x) => [x.id, m.memberOf(x)])));
+export const memberList = listed(() => st.page.value === "individuals" || st.page.value === "news", api.individuals);
+export const members = computed(() => new Map((memberList.value.value?.individuals ?? []).map((x) => [x.id, m.memberOf(x)])));
 export const memberRows = computed(() => [...members.value.values()]);
 export const individuals = mergeOf({
   kind: "MEMBER_MERGE", noun: "個体", page: "individuals", aliases: true, things: members, groups: computed(() => groupsOf(memberList.value.value?.alike ?? [], members.value)),

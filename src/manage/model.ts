@@ -20,6 +20,12 @@ export const when = (ms: number | null, now: number): string => (ms === null ? "
 /** 統合で選ぶもの（分類・活動・個体）。say: 画面での言い方、rows: 記録の数、last: 最後の記録の撮像日時。 */
 export interface Thing { id: string; name: string; say: string; rows: number; last: number | null; aliases: readonly string[] }
 
+/** 言い方の、名前の前と後（「船舶 › 貨物船」の「船舶 › 」、「第二丸（船舶 › 貨物船）」の「（…）」。名前だけを太く出すため）。 */
+export function aroundName({ say, name }: Thing): [string, string] {
+  const at = say.startsWith(name) ? 0 : say.length - name.length;
+  return [say.slice(0, at), say.slice(at + name.length)];
+}
+
 /** 分類。rows は、下の分類も合わせた記録。 */
 export interface Node extends Thing { key: string; path: readonly string[]; below: Node[]; above: Node | null }
 export interface Tree { roots: Node[]; by: ReadonlyMap<string, Node>; ids: ReadonlyMap<string, Node> }

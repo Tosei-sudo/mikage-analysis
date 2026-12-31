@@ -11,9 +11,10 @@ import type { Board } from "../dash/impact";
 import { afterWrite } from "../dash/input-api";
 import type { SharedItem } from "../dash/shared";
 import * as sql from "../ui/sql/state";
-import { currentView, tabCount } from "../ui/views";
+import { currentView } from "../ui/views";
 import * as api from "./api";
 import type { Change, Detail, Home } from "./api";
+import { stopped } from "./count";
 import * as m from "./model";
 import { type Gone, type Use, finderOf, usesOf } from "./uses";
 
@@ -22,7 +23,7 @@ const wait = (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, m
 
 // ---- 画面 --------------------------------------------------------------------------------------------------
 
-export type Page = "merge" | "activities" | "individuals" | "relabel" | "check" | "changes";
+export type Page = "merge" | "activities" | "individuals" | "relabel" | "news" | "check" | "changes";
 export const page = signal<Page>("merge");
 
 // ---- 読んだもの ----------------------------------------------------------------------------------------------
@@ -224,7 +225,7 @@ export const undoing = signal<Change | null>(null);
 // ---- アドレス ------------------------------------------------------------------------------------------------
 
 const HASH = "#data-manage";
-const HASH_OF: Record<Page, string> = { merge: HASH, activities: `${HASH}/activities`, individuals: `${HASH}/individuals`, relabel: `${HASH}/relabel`, check: `${HASH}/check`, changes: `${HASH}/changes` };
+const HASH_OF: Record<Page, string> = { merge: HASH, activities: `${HASH}/activities`, individuals: `${HASH}/individuals`, relabel: `${HASH}/relabel`, news: `${HASH}/news`, check: `${HASH}/check`, changes: `${HASH}/changes` };
 export function writeHash(): void {
   const now = HASH_OF[page.peek()];
   if (currentView.peek() === "manage" && location.hash !== now) history.replaceState(null, "", now);
@@ -269,8 +270,5 @@ export function watch(): void {
     void read().then(countAll);
   });
 }
-effect(() => {
-  const n = half.value && !half.value.running ? 1 : 0;
-  if ((tabCount.peek().manage ?? 0) !== n) tabCount.value = { ...tabCount.peek(), manage: n };
-});
+effect(() => { stopped.value = half.value && !half.value.running ? 1 : 0; });
 hooks.manage = { home, read };

@@ -8,21 +8,27 @@ import { Notice } from "@/components/app";
 import { cn } from "@/lib/utils";
 import { ChangesPage } from "./ChangesPage";
 import { CheckPage } from "./CheckPage";
+import { unseen } from "./count";
 import { ActivityPage, ClassPage, IndividualPage } from "./MergePage";
+import { NewsPage } from "./NewsPage";
 import { UndoDialog } from "./parts";
 import { RelabelPage } from "./RelabelPage";
+import * as m from "./model";
 import * as st from "./state";
 
-/** 左の並び。することを足すときは、ここに 1 行と state.ts の Page。 */
-const GROUPS: { name: string; items: { page: st.Page; label: string; Body: ComponentType; count?: () => number; countTitle?: string }[] }[] = [
+/** 左の並び。することを足すときは、ここに 1 行と state.ts の Page。count: 名前の横の数（bad: 直さないと先に進めないもの）。 */
+const GROUPS: { name: string; items: { page: st.Page; label: string; Body: ComponentType; count?: () => number; countTitle?: string; bad?: boolean }[] }[] = [
   { name: "そろえる", items: [
     { page: "merge", label: "分類の統合", Body: ClassPage },
     { page: "activities", label: "活動の統合", Body: ActivityPage },
     { page: "individuals", label: "個体の統合", Body: IndividualPage },
     { page: "relabel", label: "記録の付け直し", Body: RelabelPage },
   ] },
-  { name: "点検", items: [{ page: "check", label: "データの点検", Body: CheckPage }] },
-  { name: "記録", items: [{ page: "changes", label: "変更の記録", Body: ChangesPage, count: () => (st.half.value && !st.half.value.running ? 1 : 0), countTitle: "途中の変更" }] },
+  { name: "点検", items: [
+    { page: "news", label: "新しく増えた項目", Body: NewsPage, count: () => unseen.value, countTitle: "未確認の項目" },
+    { page: "check", label: "データの点検", Body: CheckPage },
+  ] },
+  { name: "記録", items: [{ page: "changes", label: "変更の記録", Body: ChangesPage, count: () => (st.half.value && !st.half.value.running ? 1 : 0), countTitle: "途中の変更", bad: true }] },
 ];
 
 function Side() {
@@ -38,7 +44,7 @@ function Side() {
               <button key={i.page} type="button" aria-current={now === i.page ? "page" : undefined} onClick={() => st.show(i.page)}
                 className={cn("flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent", now === i.page && "bg-accent font-semibold text-primary")}>
                 {i.label}
-                {n ? <span title={i.countTitle} className="rounded-full bg-destructive px-1.5 text-[11px] leading-4 font-bold text-white tabular-nums">{n}</span> : null}
+                {n ? <span title={i.countTitle} className={cn("rounded-full px-1.5 text-[11px] leading-4 font-bold tabular-nums", i.bad ? "bg-destructive text-white" : "bg-primary text-primary-foreground")}>{m.count(n)}</span> : null}
               </button>
             );
           })}

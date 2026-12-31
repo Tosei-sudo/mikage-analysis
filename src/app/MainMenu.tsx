@@ -32,12 +32,12 @@ const GROUPS: { name: string; items: Item[] }[] = [
   ] },
   { name: "管理", items: [
     { view: "tickets", id: "viewTickets", icon: TicketIcon, note: "不具合・要望・作業", on: () => G.ticketsOn.value },
-    { view: "manage", id: "viewManage", icon: DatabaseIcon, note: "分類の統合・データの点検", on: () => G.manageOn.value },
+    { view: "manage", id: "viewManage", icon: DatabaseIcon, note: "分類の統合・新しい項目の確認・データの点検", on: () => G.manageOn.value },
     { view: "etl", id: "viewEtl", icon: WorkflowIcon, note: "データの変換を組み立て、Web ツールに", on: () => G.etlOn.value },
     { view: "logs", id: "viewLogs", icon: ScrollTextIcon, note: "保存の失敗の原因・稼働状況", on: () => G.logsOn.value },
   ] },
 ];
-const COUNT_OF: Partial<Record<View, string>> = { knowledge: "承認待ちと差し戻し", tickets: "未読の通知", manage: "途中の変更" };
+const COUNT_OF: Partial<Record<View, string>> = { knowledge: "承認待ちと差し戻し", tickets: "未読の通知", manage: "未確認の新しい項目と、途中で止まった変更" };
 
 function Count({ n, title }: { n: number; title: string }) {
   return <span className="tabCount rounded-full bg-destructive px-1.5 text-[11px] leading-4 font-bold text-white" title={title}>{n}</span>;
