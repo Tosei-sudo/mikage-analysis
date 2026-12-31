@@ -25,7 +25,7 @@ export function waitData(p: Panel, r: st.PanelResult | undefined, what: string):
     const can = st.editing.value && st.canEdit.value;
     return (
       <div className="m-auto flex max-w-md flex-col items-center gap-2 px-2 text-center">
-        <Note>{p.data ? `${what}の問いなし` : `${what}の元のデータなし`}{can ? (p.data ? "。データの記録をそのまま使うか、「編集…」で問いを書く" : "。使うデータを選ぶ") : "（「編集」の「パネルの編集」で、元のデータを選ぶ）"}</Note>
+        <Note>{p.data ? `${what}の問いなし` : `${what}の元のデータなし`}{can ? (p.data ? "。データの記録をそのまま使用するか、「編集…」で問いを入力" : "。使用するデータを選択") : "（「編集」の「パネルの編集」で、元のデータを選択）"}</Note>
         {can && names.length ? (
           <div className="flex flex-wrap justify-center gap-1">
             {names.map((n) => (

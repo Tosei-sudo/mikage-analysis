@@ -69,7 +69,7 @@ describe("標高", () => {
     buf.set([0b10111111, 0b10000000], 36);
     expect([...readBsq(buf.buffer, 3)]).toEqual([1, 0, 3, 0, 5, 0, 7, 8, 9]);
     expect([...readBsq(v.buffer as ArrayBuffer, 3)]).toEqual([1, 2, 3, 0, 5, 0, 7, 8, 9]);
-    expect(() => readBsq(new ArrayBuffer(8), 3)).toThrow("標高の答えの大きさが違う");
+    expect(() => readBsq(new ArrayBuffer(8), 3)).toThrow("標高の応答のサイズが不一致");
   });
   it("LERC のタイルで読むのは、Web メルカトルの普通の区切りのキャッシュだけ", () => {
     const lods = [0, 1, 2].map((level) => ({ level, resolution: WORLD / 256 / 2 ** level }));

@@ -71,14 +71,14 @@ export function FollowView({ p, opts, call }: ViewProps) {
   const lines: string[] = [];
   if (now) {
     lines.push(now.image ? `画像: ${now.image.name || now.image.id}${now.image.satellite ? `（${now.image.satellite}）` : ""}` : "画像: なし（観測記録で開いていない）");
-    lines.push(now.records.length ? `選んだ記録: ${now.records.length.toLocaleString("ja-JP")} 件` : "選んだ記録: なし");
+    lines.push(now.records.length ? `選択した記録: ${now.records.length.toLocaleString("ja-JP")} 件` : "選択した記録: なし");
     lines.push(now.extent ? `地図: ${now.extent.map((v) => v.toFixed(3)).join(", ")}` : "地図: なし");
   }
   const what = [o.records ? "記録" : "", o.image ? "画像" : "", o.map ? "地図" : ""].filter(Boolean).join("・") || "なし";
   return (
     <div className="followPart flex h-full flex-col gap-1.5 text-sm">
       {error ? <Notice tone="bad">{error}</Notice> : null}
-      {!now && !error ? <Note>MIKAGE に QGIS の今を問い合わせ中…</Note> : null}
+      {!now && !error ? <Note>MIKAGE に QGIS の現在の状態を問い合わせ中…</Note> : null}
       {now ? (
         <ul className="followNow min-w-0 space-y-0.5">
           {lines.map((l) => <li key={l} className="overflow-hidden text-ellipsis whitespace-nowrap" title={l}>{l}</li>)}
@@ -86,9 +86,9 @@ export function FollowView({ p, opts, call }: ViewProps) {
       ) : null}
       <div className="mt-auto flex items-center gap-2">
         <Button id={`follow-${p.id}`} variant={paused ? "default" : "outline"} size="xs" onClick={() => setPaused(!paused)}>
-          {paused ? "連動を再開" : "連動を止める"}
+          {paused ? "連動を再開" : "連動を停止"}
         </Button>
-        <Note className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{paused ? "止めている間は合わせない" : `合わせる: ${what}`}</Note>
+        <Note className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{paused ? "停止中は連動なし" : `連動の対象: ${what}`}</Note>
       </div>
     </div>
   );
@@ -98,7 +98,7 @@ export function FollowView({ p, opts, call }: ViewProps) {
 export function FollowFields({ opts, setOpts }: ViewFieldsProps) {
   const o = followOpts(opts);
   const items: [keyof typeof o, string][] = [
-    ["records", "観測記録で選んだ記録を選ぶ（観測記録のデータ）"], ["image", "開いた画像を選ぶ（画像カタログ・画像 ID の列のデータ）"], ["map", "地図のパネルを QGIS の地図の範囲へ"],
+    ["records", "観測記録で選択した記録を選択（観測記録のデータ）"], ["image", "開いた画像を選択（画像カタログ・画像 ID の列のデータ）"], ["map", "地図のパネルを QGIS の地図の範囲へ移動"],
   ];
   return (
     <div className="flex flex-col gap-1 py-1 text-sm">

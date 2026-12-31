@@ -28,7 +28,7 @@ const book: AreaBook = {
     area("NA-5", "北港", { shape: box(135.3, 34.6, 135.4, 34.7) }),
     area("NA-6", "北港", { shape: box(139.7, 35.5, 139.8, 35.6) }),
     area("NA-7", "岸壁（A, B）"),
-    area("NA-8", "形のない地域", { shape: "" }),
+    area("NA-8", "形状のない地域", { shape: "" }),
   ],
   categories: [{ id: "C1", name: "重点", parent: "", order: 1, active: true }], countries: [{ code: "JP", name: "日本" }],
   lists: [{ id: "L1", name: "毎日見る港", share: "全員", team: "", owner: "a", items: ["NA-2", "NA-4"] }],
@@ -43,7 +43,7 @@ describe("AOI の名前", () => {
     expect(wkts("na-1")).toBe(3);
     expect(wkts("ＹＯＫＯＳＵＫＡ")).toBe(2);
     expect(wkts("北港")).toBe(2); // 同じ名前はどちらも
-    expect(wkts("形のない地域")).toBe(0);
+    expect(wkts("形状のない地域")).toBe(0);
   });
 
   it("頭つき: リスト・国・カテゴリー・個人。頭なしは共有が先", () => {

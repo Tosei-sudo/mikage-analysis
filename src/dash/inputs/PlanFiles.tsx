@@ -97,7 +97,7 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
     panel.current?.forget();
     setOnTool(false);
     setMisses([]);
-    setNote(why ? `Web ツールを直接呼べないため MIKAGE が計算（${why}）` : "");
+    setNote(why ? `Web ツールを直接呼び出せないため MIKAGE が計算（${why}）` : "");
   };
   const change = (body: PlanChange) => void act.run(async () => {
     setResult(null);
@@ -170,7 +170,7 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
       const seen = view?.stamp ?? "";
       const at = { store: pnl.store, day: pnl.day, system: pnl.target, changes: pnl.changes };
       toMikage("");
-      setStep("MIKAGE が読み直して計算中");
+      setStep("MIKAGE が再読み込みして計算中");
       let again: PlanView;
       try {
         again = await call<PlanView>("run", { session: session.current, ...at, stamp: seen });
@@ -181,8 +181,8 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
       if (!again.same) {
         const skipped = again.skipped ?? [];
         setChanged([
-          "データが変わったため計画が変わった（MIKAGE が読み直して計算した計画）。確かめて、もう一度「書き出し」",
-          ...(skipped.length ? [`当てられない手の変更 ${skipped.length} 件は飛ばした（${skipped.join("・")}）`] : []),
+          "データの変更により計画に変更あり（MIKAGE が再読み込みして計算した計画）。内容を確認してから、再度「書き出し」",
+          ...(skipped.length ? [`適用できない手動の変更 ${skipped.length} 件をスキップ（${skipped.join("・")}）`] : []),
         ].join("\n"));
         return;
       }
@@ -286,7 +286,7 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
         {c.boost && c.boost.offer ? badge(`繰り上げ +${c.boost.offer}`, amber, c.boost.reason) : null}
         {c.manual === TAKEN ? badge("手動で採用", blue) : null}
         {tag ? badge(tag, tag === "手動で見送り" ? "" : amber, c.reason) : null}
-        {c.pinned ? badge(`書き出し済み（${c.pinned.split(" ")[0]}）`, "text-muted-foreground", "ほかのシステムで書き出し済み（動かせない）") : null}
+        {c.pinned ? badge(`書き出し済み（${c.pinned.split(" ")[0]}）`, "text-muted-foreground", "他のシステムで書き出し済み（変更不可）") : null}
         {c.carried ? badge("前日から") : null}
         {!view?.target && c.system && taken ? <span className="ml-auto text-[11px] text-muted-foreground">{c.system}</span> : null}
       </div>
@@ -299,7 +299,7 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
         data-result={c.result}
         role="button"
         tabIndex={0}
-        title={[...c.notes, canMove && movable(c) ? "ドラッグで順番・採用と見送り。押すと選択（Ctrl で複数）" : "押すと選択（Ctrl で複数）"].filter(Boolean).join("\n")}
+        title={[...c.notes, canMove && movable(c) ? "ドラッグで順番と採用・見送りを変更。押すと選択（Ctrl で複数）" : "押すと選択（Ctrl で複数）"].filter(Boolean).join("\n")}
         onPointerDown={(e) => down(e, c)}
         onClick={(e: ReactMouseEvent) => {
           if (dragged.current) {
@@ -321,7 +321,7 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
         {c.warnings.length ? <div className={cn("text-[11px] text-amber-700", n !== null && "pl-5")}>{c.warnings.join("・")}</div> : null}
         {c.boost && c.boost.offer ? (
           <div className={cn("text-xs", n !== null && "pl-5")} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
-            <Check checked={c.boost.taken} disabled={!canMove || act.busy} label={`${c.name}を繰り上げる`} className="text-xs" onChange={(v) => change({ op: "boost", keys: [c.key], on: v })}>繰り上げる</Check>
+            <Check checked={c.boost.taken} disabled={!canMove || act.busy} label={`${c.name}を繰り上げ`} className="text-xs" onChange={(v) => change({ op: "boost", keys: [c.key], on: v })}>繰り上げ</Check>
           </div>
         ) : null}
       </div>
@@ -334,7 +334,7 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
   ) : null);
   const zone = (k: PlanLane) => cn(drag && drag.over === k && (drag.drop ? "border-primary bg-primary/5" : "border-dashed"));
 
-  if (!canWrite) return <Note className="p-1">撮像計画ファイル出力は撮像計画の担当だけ（MIKAGE の担当）</Note>;
+  if (!canWrite) return <Note className="p-1">撮像計画ファイル出力は撮像計画の担当のみ（MIKAGE の担当）</Note>;
   const writeWord = view?.target ? `${targetLabel || view.target} を書き出し` : "書き出し";
   const taken = lane.taken;
   const held = lane.held;
@@ -373,18 +373,18 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
             {view.computed?.on === "server" ? "サーバーで計算" : "PC で計算"}
           </Badge>
         ) : null}
-        {scope ? <Badge variant="outline" className="border-primary/40 bg-primary/5 font-normal text-primary" title="ほかのパネルの選択・地図の範囲で絞り込み中">ほかのパネルで絞り込み（{scope.size} 件中）</Badge> : null}
+        {scope ? <Badge variant="outline" className="border-primary/40 bg-primary/5 font-normal text-primary" title="他のパネルの選択・地図の範囲で絞り込み中">他のパネルで絞り込み（{scope.size} 件中）</Badge> : null}
       </Bar>
       {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
       {changed ? <Notice tone="warn" className="planChanged">{changed}</Notice> : null}
       {note ? <Note className="planNote shrink-0">{note}</Note> : null}
       {misses.length ? (
         <Note className="planMisses shrink-0 text-amber-700" title={misses.join("\n")}>
-          材料に足りない読み込み {misses.length} 件（読めなかったときと同じに計算。書き出しでは MIKAGE が読み直す）
+          材料の不足 {misses.length} 件（読み込みに失敗した場合と同じ条件で計算。書き出しでは MIKAGE が再読み込み）
         </Note>
       ) : null}
       {!view ? (
-        <Note className="py-2">対象日とシステムを選んで「計算」（MIKAGE の「撮像計画ファイル出力」と同じ計算: 雲量・パス・枠・年間上限）</Note>
+        <Note className="py-2">対象日とシステムを選択して「計算」（MIKAGE の「撮像計画ファイル出力」と同じ計算: 雲量・パス・枠・年間上限）</Note>
       ) : (
         <>
           {view.quota.length ? (
@@ -409,7 +409,7 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
               <div className="flex shrink-0 items-center gap-1.5 px-0.5 text-xs">
                 <span className="size-2 rounded-full bg-zinc-400" />
                 <span className="font-medium">{PLAN_LANE_WORDS.held} {held.length} 件</span>
-                <Note className="ml-auto text-[11px]">採用へ入れると枠を超えても採用</Note>
+                <Note className="ml-auto text-[11px]">採用に移動すると枠を超えても採用</Note>
               </div>
               <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-auto">
                 {held.map((c) => cardView(c, null))}

@@ -107,7 +107,7 @@ describe("MIKAGE と連動", () => {
   });
 
   it("連動を止めている間は付いてこない。何も開いていなければ選択を外す", async () => {
-    await page.click("[data-part=follow] button:has-text('連動を止める')");
+    await page.click("[data-part=follow] button:has-text('連動を停止')");
     qgis({});
     await page.waitForTimeout(1500);
     expect((await followSel())?.data).toBe("画像");

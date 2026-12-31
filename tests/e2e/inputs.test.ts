@@ -138,7 +138,7 @@ describe("入力の部品", () => {
     // 評価のない行（メモだけ）は保存しないと知らせる
     const other = box.locator(".reviewRow").nth(1);
     await other.locator("input").fill("e2e のメモだけ");
-    await box.getByText("評価のない行は保存しない").waitFor({ timeout: 10_000 });
+    await box.getByText("評価のない行は保存の対象外").waitFor({ timeout: 10_000 });
     expect(await box.locator(".saveReview").isDisabled()).toBe(true);
     await other.locator("input").fill("");
     // ほかの人が画像全体の評価を直した間に、別の行だけを評価して保存: 直していない行は前の値に戻さない
@@ -266,7 +266,7 @@ describe("入力の部品", () => {
     await addInput("handover");
     const box = await panelOf("handover");
     await box.locator("textarea[aria-label=申し送り]").fill("次は浦賀を優先");
-    const period = async () => (await Promise.all(["期間の始まり", "期間の終わり"].map((x) => box.locator(`input[aria-label=${x}]`).inputValue()))).map((t) => Date.parse(`${t.replace(" ", "T")}:00+09:00`));
+    const period = async () => (await Promise.all(["期間の開始", "期間の終了"].map((x) => box.locator(`input[aria-label=${x}]`).inputValue()))).map((t) => Date.parse(`${t.replace(" ", "T")}:00+09:00`));
     await expect.poll(async () => (await period())[1], { timeout: 30_000 }).toBeGreaterThan(0);
     expect(Date.now() - (await period())[1]).toBeGreaterThan(old - 120_000);
     // 直していない期間は、作成したときまで
@@ -277,7 +277,7 @@ describe("入力の部品", () => {
     // 手で直した始まりは、作り直してもそのまま（終わりは今まで）
     await box.locator("textarea.memoText").waitFor({ timeout: 60_000 });
     const typed = Math.floor((sent.start - 3600_000) / 60_000) * 60_000;
-    await box.locator("input[aria-label=期間の始まり]").fill(new Date(typed + old).toISOString().slice(0, 16).replace("T", " "));
+    await box.locator("input[aria-label=期間の開始]").fill(new Date(typed + old).toISOString().slice(0, 16).replace("T", " "));
     for (let i = 0; i < 2; i++) {
       const again = page.waitForRequest("**/mikage/input/handover/make*");
       const done = page.waitForResponse("**/mikage/input/handover/make*");

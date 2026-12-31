@@ -74,7 +74,7 @@ const formOf = (x: Info): Form => ({
 function msOf(text: string, what: string): number | null {
   if (!text.trim()) return null;
   const v = msOfText(text);
-  if (v === null) throw new Error(`${what}の日時が読めない（YYYY-MM-DD HH:MM）`);
+  if (v === null) throw new Error(`${what}の日時の形式が不正（YYYY-MM-DD HH:MM）`);
   return v;
 }
 
@@ -147,7 +147,7 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
   });
   const remove = () => void act.run(async () => {
     if (!editing) return;
-    const yes = await modal("参考情報の削除", [el("p", { text: `「${editing.title}」を削除（紐付けも消える。紐付けた項目は残る）` })],
+    const yes = await modal("参考情報の削除", [el("p", { text: `「${editing.title}」を削除（紐付けも削除。紐付けた項目は残る）` })],
       [{ label: "取消", value: null }, { label: "削除", value: true, cls: "primary" }]);
     if (!yes) return;
     const v = await call<{ title: string; removed: number }>("delete", { id: editing.id });
@@ -156,7 +156,7 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
   });
   const linkTo = (x: Info, unlink = false) => void act.run(async () => {
     const v = await call<{ added?: number; there?: number; removed?: number }>("link", { ids: [x.id], items, unlink });
-    status(unlink ? `「${x.title}」の紐付けを外す（${v.removed ?? 0} 件）` : `「${x.title}」に紐付け ${v.added ?? 0} 件${v.there ? `（${v.there} 件は紐付け済み）` : ""}`);
+    status(unlink ? `「${x.title}」の紐付けを解除（${v.removed ?? 0} 件）` : `「${x.title}」に紐付け ${v.added ?? 0} 件${v.there ? `（${v.there} 件は紐付け済み）` : ""}`);
   });
   const linksOf = (id: string) => links.filter((l) => l.info === id);
   return (
@@ -165,14 +165,14 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
         <Bar>
           <span className="text-xs text-muted-foreground">紐付け先</span>
           <NativeSelect size="sm" value={of} aria-label="紐付け先" onChange={(e) => setOf(e.target.value as "row" | "thing")}>
-            <NativeSelectOption value="row">選んだ観測記録</NativeSelectOption>
+            <NativeSelectOption value="row">選択した観測記録</NativeSelectOption>
             <NativeSelectOption value="thing">その対象物</NativeSelectOption>
           </NativeSelect>
           <Note>{items.length} 件</Note>
         </Bar>
       ) : null}
       <Bar>
-        <span className="text-xs font-medium">{items.length ? `選んだ${word}の参考情報` : "最近の参考情報（30 日）"}</span>
+        <span className="text-xs font-medium">{items.length ? `選択した${word}の参考情報` : "最近の参考情報（30 日）"}</span>
         <Button size="icon-xs" variant="ghost" aria-label="最新を取得" title="最新を取得" disabled={act.busy} onClick={load}><RefreshCwIcon /></Button>
         {list ? <Note>{list.length}{more ? " 件以上" : " 件"}</Note> : null}
       </Bar>
@@ -180,7 +180,7 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
         <ul className="infoList flex max-h-48 flex-col overflow-auto rounded border">
           {list.map((x) => (
             <li key={x.id} data-info={x.id} className={cn("infoRow flex items-center gap-1.5 border-t px-1.5 py-0.5 first:border-t-0", f.id === x.id && "bg-muted/60")}>
-              <button type="button" className="min-w-0 flex-1 text-left" onClick={() => void change(x)} title="押して直す（下の欄に）">
+              <button type="button" className="min-w-0 flex-1 text-left" onClick={() => void change(x)} title="押すと下の欄で編集">
                 <div className="overflow-hidden text-ellipsis whitespace-nowrap font-medium">{x.title}</div>
                 <div className="overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground">
                   {[when(x.time), x.sourceText, x.reliability, items.length ? linksOf(x.id).map((l) => l.label || l.id).join("・") : ""].filter(Boolean).join("　")}
@@ -188,7 +188,7 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
               </button>
               {!wall && canLink && items.length ? (
                 linksOf(x.id).length
-                  ? <Button size="icon-xs" variant="ghost" aria-label="紐付けを外す" title={`選んだ${word}との紐付けを外す`} disabled={act.busy} onClick={() => linkTo(x, true)}><UnlinkIcon /></Button>
+                  ? <Button size="icon-xs" variant="ghost" aria-label="紐付けを解除" title={`選択した${word}との紐付けを解除`} disabled={act.busy} onClick={() => linkTo(x, true)}><UnlinkIcon /></Button>
                   : null
               ) : null}
             </li>
@@ -199,8 +199,8 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
       {wall ? null : (
         <div className="referenceForm flex flex-col rounded border px-2 py-1">
           <Bar className="pb-0.5">
-            <span className="text-xs font-medium">{f.id ? "参考情報を直す" : "新しい参考情報"}</span>
-            {f.id ? <Button size="xs" variant="ghost" className="ml-auto" onClick={() => void change()}><PlusIcon />新しく</Button> : null}
+            <span className="text-xs font-medium">{f.id ? "参考情報を編集" : "新しい参考情報"}</span>
+            {f.id ? <Button size="xs" variant="ghost" className="ml-auto" onClick={() => void change()}><PlusIcon />新規</Button> : null}
           </Bar>
           <FieldRow label="題名" as="label"><Input className="h-7 flex-1" value={f.title} aria-label="題名" onChange={(e) => set({ title: e.target.value })} /></FieldRow>
           <FieldRow label="出来事の日時" as="label"><Input className="h-7 w-44" value={f.time} placeholder="YYYY-MM-DD HH:MM" aria-label="出来事の日時" onChange={(e) => set({ time: e.target.value })} /></FieldRow>
@@ -233,7 +233,7 @@ export function ReferenceInput({ p, part, state, wall, targets, call }: InputPro
           <Bar className="pt-1">
             <Button size="sm" disabled={act.busy} onClick={save}>{f.id ? "更新" : "保存"}</Button>
             {canLink && items.length ? (
-              <Check checked={link} onChange={setLink} className="text-xs"><LinkIcon className="size-3" />選んだ{word}（{items.length} 件）に紐付け</Check>
+              <Check checked={link} onChange={setLink} className="text-xs"><LinkIcon className="size-3" />選択した{word}（{items.length} 件）に紐付け</Check>
             ) : null}
             {editing?.mayDelete ? <Button size="sm" variant="ghost" className="ml-auto text-destructive" disabled={act.busy} onClick={remove}>削除</Button> : null}
           </Bar>

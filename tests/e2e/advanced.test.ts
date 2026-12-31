@@ -167,7 +167,7 @@ describe("ダッシュボード（第 4 弾）", () => {
     await page.click(`${box} .talkSend`);
     await page.waitForSelector(`${box} .talkTurn:nth-child(2) .talkNumber`, { timeout: 60_000 });
     const second = await page.textContent(`${box} .talkTurn:nth-child(2)`);
-    expect(second).toContain("書き直させた");
+    expect(second).toContain("再作成");
     // 答えのない問いは、そのわけ
     await page.fill(`${box} .talkText`, "明日の天気");
     await page.press(`${box} .talkText`, "Enter");
@@ -178,7 +178,7 @@ describe("ダッシュボード（第 4 弾）", () => {
     const kept = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.layout.value as { panels: { id: string; kind: string; note?: string; text: string }[] }).panels.at(-1)!);
     expect(kept).toMatchObject({ kind: "number", text: "SELECT COUNT(*) AS 件数 FROM TBL_OBSERVATION" });
     expect(kept.note).toContain("言葉で作成");
-    expect(await page.textContent(`${box} .talkTurn:nth-child(2) .talkKeep`)).toBe("残した");
+    expect(await page.textContent(`${box} .talkTurn:nth-child(2) .talkKeep`)).toBe("追加済み");
     await settled(page);
     await page.evaluate(() => {
       const d = (window as unknown as Win).__analysis.dash;

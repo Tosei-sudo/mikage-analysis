@@ -65,7 +65,7 @@ export const zoomFor = (size: number): number => Math.min(MOST_Z, Math.max(0, Ma
 export function readBsq(buf: ArrayBuffer, side: number): Float32Array {
   const n = side * side;
   const mask = Math.ceil(n / 8);
-  if (buf.byteLength < n * 4) throw new Error(`標高の答えの大きさが違う（${buf.byteLength} バイト）`);
+  if (buf.byteLength < n * 4) throw new Error(`標高の応答のサイズが不一致（${buf.byteLength} バイト）`);
   const out = new Float32Array(buf.slice(0, n * 4));
   const bits = buf.byteLength >= n * 4 + mask ? new Uint8Array(buf, n * 4, mask) : null;
   for (let i = 0; i < n; i++) if ((bits && !(bits[i >> 3] & (0x80 >> (i & 7)))) || !usable(out[i])) out[i] = 0;
@@ -114,7 +114,7 @@ export async function imageServer(dem: DemConfig, way?: Way): Promise<HeightSour
   const signed = (q: Record<string, string>) => new URLSearchParams(dem.token ? { ...q, token: dem.token } : q).toString();
   const res = await get(`${dem.url}?${signed({ f: "json" })}`);
   const info = (await res.json().catch(() => null)) as ServiceInfo | null;
-  if (!res.ok || !info || info.error) throw new Error(info?.error?.message || `標高サービスの情報を読めない（${res.status}）`);
+  if (!res.ok || !info || info.error) throw new Error(info?.error?.message || `標高サービスの情報の読み込みに失敗（${res.status}）`);
   const credit = typeof info.copyrightText === "string" ? info.copyrightText : "";
   const top = lercTop(info);
   if (top !== null) {
@@ -124,7 +124,7 @@ export async function imageServer(dem: DemConfig, way?: Way): Promise<HeightSour
         const [m, r] = await Promise.all([loadLerc(), get(`${dem.url}/tile/${z}/${y}/${x}?${signed({})}`)]);
         // キャッシュにないタイル（細かい段は陸の一部だけのことがある）
         if (r.status === 404) return null;
-        if (!r.ok) throw new Error(`標高のタイルを読めない（${r.status}）`);
+        if (!r.ok) throw new Error(`標高のタイルの読み込みに失敗（${r.status}）`);
         const d = m.decode(await r.arrayBuffer());
         return onGrid(d.pixels[0] as ArrayLike<number>, d.width, d.height, d.mask);
       },
@@ -144,9 +144,9 @@ export async function imageServer(dem: DemConfig, way?: Way): Promise<HeightSour
         format: "bsq", pixelType: "F32", interpolation: "RSP_BilinearInterpolation",
         ...(dem.renderingRule ? { renderingRule: dem.renderingRule } : {}), ...(dem.mosaicRule ? { mosaicRule: dem.mosaicRule } : {}), f: "image",
       })}`);
-      if (!r.ok) throw new Error(`標高を読めない（${r.status}）`);
+      if (!r.ok) throw new Error(`標高の読み込みに失敗（${r.status}）`);
       const buf = await r.arrayBuffer();
-      if (buf.byteLength < SIDE * SIDE * 4) throw new Error(errorIn(buf) || `標高の答えの大きさが違う（${buf.byteLength} バイト）`);
+      if (buf.byteLength < SIDE * SIDE * 4) throw new Error(errorIn(buf) || `標高の応答のサイズが不一致（${buf.byteLength} バイト）`);
       return readBsq(buf, SIDE);
     },
   };

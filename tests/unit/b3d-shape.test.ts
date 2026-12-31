@@ -42,7 +42,7 @@ describe("数値から作る形", () => {
   });
   it("中庭のある屋根は平ら・開口部は壁の穴と板（LOD3）", () => {
     expect(made(CASES[7]).shape).toBe("flat");
-    expect(made(CASES[7]).notes).toEqual(["中庭のある屋根は平らにした"]);
+    expect(made(CASES[7]).notes).toEqual(["中庭のある屋根は平らな形状で表示"]);
     const d = made(CASES[8]);
     expect(d.lod).toBe(3);
     expect(d.faces.filter((f) => f.kind === "wall")[0].rings).toHaveLength(2);

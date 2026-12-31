@@ -123,7 +123,7 @@ function LimitSim({ p, column, wall, opts }: ViewProps) {
         <label className="flex items-center gap-1">日数
           <Num value={days} min={1} max={MOST_DAYS} step="1" int width="w-16" label="日数" onChange={setDays} />
         </label>
-        <label className="flex items-center gap-1" title={canWeather ? "予報のある日だけ雲量で見送り・優先度に反映。予報のない日は晴れとして計算" : "雲量の予報の設定なし（cloudForecast）、またはファイルの予報（MIKAGE が読む）"}>
+        <label className="flex items-center gap-1" title={canWeather ? "予報のある日のみ雲量で見送り・優先度に反映。予報のない日は晴れとして計算" : "雲量の予報の設定なし（cloudForecast）、またはファイルの予報（MIKAGE が読み込み）"}>
           <Checkbox checked={weather} disabled={!canWeather} aria-label="雲量予報を考慮" onCheckedChange={(v) => setWeather(v === true)} />雲量予報を考慮
         </label>
         <Button size="sm" onClick={() => void run()} disabled={Boolean(busy)} data-act="run"><CalculatorIcon />試算</Button>
@@ -142,7 +142,7 @@ function LimitSim({ p, column, wall, opts }: ViewProps) {
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.system} data-system={r.system}>
-                <td className="px-1.5"><Checkbox checked={r.use} aria-label={`${r.label}を使う`} onCheckedChange={(v) => setRow(i, { use: v === true })} /></td>
+                <td className="px-1.5"><Checkbox checked={r.use} aria-label={`${r.label}を使用`} onCheckedChange={(v) => setRow(i, { use: v === true })} /></td>
                 <td className="px-1.5 whitespace-nowrap">{r.label}</td>
                 {(["count", "scenes"] as const).map((k) => (
                   <td key={k} className="px-1"><Input className="h-6 w-16 text-xs" inputMode="numeric" value={r[k]} aria-label={`${r.label}の${k === "count" ? "件数上限" : "枚数上限"}`}
@@ -202,7 +202,7 @@ function LimitSim({ p, column, wall, opts }: ViewProps) {
                 <thead className="sticky top-0 bg-background"><tr>{EXPIRED_COLUMNS.map((c) => <th key={c} className="px-1.5 py-1 text-left font-medium">{c}</th>)}</tr></thead>
                 <tbody>
                   {expired.map((e) => (
-                    <tr key={e.id} data-request={e.id} className={cn(column && "cursor-pointer hover:bg-muted")} title={column ? "押すと選択（Ctrl で足す）" : undefined}
+                    <tr key={e.id} data-request={e.id} className={cn(column && "cursor-pointer hover:bg-muted")} title={column ? "押すと選択（Ctrl で追加）" : undefined}
                       onClick={(ev) => pick(e.id, e.cells[1], ev.ctrlKey || ev.metaKey)}>
                       {e.cells.map((v, i) => <td key={i} className={cellCls(v)}>{v}</td>)}
                     </tr>
@@ -212,7 +212,7 @@ function LimitSim({ p, column, wall, opts }: ViewProps) {
             ) : <Note>期限切れなし</Note>}
           </TabsContent>
         </Tabs>
-      ) : !busy ? <Note>「試算」で、設定の値と表の値の両方を計算して比べる</Note> : null}
+      ) : !busy ? <Note>「試算」で、設定の値と表の値の両方を計算して比較</Note> : null}
     </div>
   );
 }

@@ -527,7 +527,7 @@ export class Layers3d {
       for (const spec of input.specs) {
         if (!spec.visible) continue;
         if (spec.draw === "heat") {
-          g.notes.push(`${name(spec.name)}: ヒートマップは 3D マップでは非対応（格子か点に）`);
+          g.notes.push(`${name(spec.name)}: ヒートマップは 3D マップでは非対応（格子か点に変更）`);
           continue;
         }
         const built = build(spec, input.data, input.areas ?? undefined, true);

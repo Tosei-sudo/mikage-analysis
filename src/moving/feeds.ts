@@ -124,14 +124,14 @@ export function connectFeed(feed: FeedConfig, handlers: FeedHandlers, relay: (()
       const controller = new AbortController();
       const url = relative ? "" : feedUrl(feed.url, "poll");
       viaMikage = relative && relay !== null;
-      if (relative && !relay) throw new Error("相対の URL は MIKAGE の中継だけ（MIKAGE から開く）");
+      if (relative && !relay) throw new Error("相対の URL は MIKAGE の中継でのみ使用可能（MIKAGE から開く）");
       const direct = async (): Promise<unknown> => {
         const response = await fetch(url, { cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error(`サーバーからエラー応答（HTTP ${response.status}）`);
         const length = Number(response.headers.get("content-length") ?? 0);
-        if (length > MAX_POLL) throw new Error(`応答が大きすぎ（${Math.round(length / 1e6)} MB）`);
+        if (length > MAX_POLL) throw new Error(`応答のサイズが過大（${Math.round(length / 1e6)} MB）`);
         const text = await response.text();
-        if (text.length > MAX_POLL) throw new Error("応答が大きすぎ");
+        if (text.length > MAX_POLL) throw new Error("応答のサイズが過大");
         try {
           return JSON.parse(text);
         } catch {
@@ -167,7 +167,7 @@ export function connectFeed(feed: FeedConfig, handlers: FeedHandlers, relay: (()
       });
       handlers.onStatus("connecting");
       void poll();
-    } else if (relative) throw new Error(`${feed.type === "websocket" ? "WebSocket" : feed.type === "sse" ? "Server-Sent Events" : "Stream Service"} は http(s)・ws(s) で始まる URL だけ`);
+    } else if (relative) throw new Error(`${feed.type === "websocket" ? "WebSocket" : feed.type === "sse" ? "Server-Sent Events" : "Stream Service"} は http(s)・ws(s) で始まる URL のみ`);
     else if (feed.type === "websocket") socket(feedUrl(feed.url, "websocket"));
     else if (feed.type === "sse") {
       handlers.onStatus("connecting");

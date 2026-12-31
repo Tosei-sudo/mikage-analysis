@@ -109,7 +109,7 @@ export function TeachExportView({ p, r, wall, call }: ViewProps) {
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         {wall ? null : (
           <label className="inline-flex items-center gap-1.5 text-xs">
-            <Checkbox checked={here === 0 ? false : here === shown.length ? true : "indeterminate"} disabled={!shown.length || Boolean(busy)} aria-label="一覧の画像をすべて選ぶ"
+            <Checkbox checked={here === 0 ? false : here === shown.length ? true : "indeterminate"} disabled={!shown.length || Boolean(busy)} aria-label="一覧の画像をすべて選択"
               onCheckedChange={(v) => tick(shown.map((x) => x.id), v === true)} />
             すべて
           </label>
@@ -126,14 +126,14 @@ export function TeachExportView({ p, r, wall, call }: ViewProps) {
                 <th className="py-1 pr-2 pl-1 font-medium">画像</th>
                 <th className="py-1 pr-2 font-medium">撮像日時</th>
                 <th className="py-1 pr-2 font-medium">衛星</th>
-                {hits ? <th className="py-1 pr-2 text-right font-medium whitespace-nowrap" title="ほかのパネルの選択に合う記録の数">該当</th> : null}
-                <th className="py-1 pr-2 text-right font-medium whitespace-nowrap" title="画像の在の記録の数（消失・不在・不可は書き出さない）">記録</th>
+                {hits ? <th className="py-1 pr-2 text-right font-medium whitespace-nowrap" title="他のパネルの選択に合う記録の数">該当</th> : null}
+                <th className="py-1 pr-2 text-right font-medium whitespace-nowrap" title="画像の在の記録の数（消失・不在・不可は書き出しの対象外）">記録</th>
               </tr>
             </thead>
             <tbody>
               {shown.slice(0, MOST_ROWS).map((x) => (
                 <tr key={x.id} data-image={x.id} className={`teachImage cursor-pointer border-b last:border-b-0 hover:bg-muted ${picked.has(x.id) ? "bg-primary/10" : ""}`}
-                  title={`${x.name}\n押すとこの画像を選び、ほかのパネルを絞る（Ctrl で足す）`} onClick={(e) => st.selectKeys(p, column, [x.id], x.name, e.ctrlKey || e.metaKey)}>
+                  title={`${x.name}\n押すとこの画像を選択し、他のパネルを絞り込み（Ctrl で追加）`} onClick={(e) => st.selectKeys(p, column, [x.id], x.name, e.ctrlKey || e.metaKey)}>
                   {wall ? null : (
                     <td className="pl-1.5" onClick={(e) => e.stopPropagation()}>
                       <Checkbox className="block" checked={ticks.has(x.id)} disabled={Boolean(busy)} aria-label={`${x.name} を書き出す`} onCheckedChange={(v) => tick([x.id], v === true)} />
@@ -149,21 +149,21 @@ export function TeachExportView({ p, r, wall, call }: ViewProps) {
             </tbody>
           </table>
         ) : <Note className="py-4 text-center">{p.empty || "合う画像なし"}</Note>}
-        {shown.length > MOST_ROWS ? <Note className="py-1 text-center">ほか {n(shown.length - MOST_ROWS)} 枚（条件で絞ると表示。「すべて」はこの分も選ぶ）</Note> : null}
+        {shown.length > MOST_ROWS ? <Note className="py-1 text-center">ほか {n(shown.length - MOST_ROWS)} 枚（条件で絞り込むと表示。「すべて」はこの分も選択）</Note> : null}
       </div>
       {wall ? null : (
         <div className="flex shrink-0 flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <InlineField label="書く種別" title="画像の記録すべてが基本。1 つに絞ると、ほかの種別は書かない（学習では背景になる）">
-              <NativeSelect size="sm" value={kindNow} disabled={Boolean(busy)} aria-label="書く種別" onChange={(e) => setKind(e.target.value)}>
+            <InlineField label="書き出す種別" title="基本は画像の記録すべて。1 つに絞ると、他の種別は書き出しの対象外（学習では背景として扱う）">
+              <NativeSelect size="sm" value={kindNow} disabled={Boolean(busy)} aria-label="書き出す種別" onChange={(e) => setKind(e.target.value)}>
                 <NativeSelectOption value="">すべて</NativeSelectOption>
-                {list.kinds.map((k) => <NativeSelectOption key={k} value={k}>{k}だけ</NativeSelectOption>)}
+                {list.kinds.map((k) => <NativeSelectOption key={k} value={k}>{k}のみ</NativeSelectOption>)}
               </NativeSelect>
             </InlineField>
-            <InlineField label="長さを測っていない記録">
-              <NativeSelect size="sm" value={measured ? "skip" : "class"} disabled={Boolean(busy)} aria-label="長さを測っていない記録" onChange={(e) => setMeasured(e.target.value === "skip")}>
-                <NativeSelectOption value="class">分類体系の全長・全幅で書く</NativeSelectOption>
-                <NativeSelectOption value="skip">書かない</NativeSelectOption>
+            <InlineField label="長さが未計測の記録">
+              <NativeSelect size="sm" value={measured ? "skip" : "class"} disabled={Boolean(busy)} aria-label="長さが未計測の記録" onChange={(e) => setMeasured(e.target.value === "skip")}>
+                <NativeSelectOption value="class">分類体系の全長・全幅で書き出し</NativeSelectOption>
+                <NativeSelectOption value="skip">書き出さない</NativeSelectOption>
               </NativeSelect>
             </InlineField>
           </div>
@@ -176,10 +176,10 @@ export function TeachExportView({ p, r, wall, call }: ViewProps) {
             ) : (
               <Button size="sm" className="teachSave" disabled={!chosen.length} onClick={() => void save()}><DownloadIcon />ZIP で保存{chosen.length ? `（${n(chosen.length)} 枚）` : ""}</Button>
             )}
-            {!busy && chosen.length ? <Button variant="ghost" size="xs" onClick={() => setTicks(new Set())}>選択を外す</Button> : null}
-            <Note className="teachAway">{away ? `一覧の外で選んだ ${n(away)} 枚も保存` : chosen.length ? "画像ごとに GeoJSON 1 つ。画像ファイルは入らない" : "書き出す画像に印を付ける"}</Note>
+            {!busy && chosen.length ? <Button variant="ghost" size="xs" onClick={() => setTicks(new Set())}>選択を解除</Button> : null}
+            <Note className="teachAway">{away ? `一覧に表示していない選択中の ${n(away)} 枚も保存` : chosen.length ? "画像ごとに GeoJSON 1 つ。画像ファイルは含まない" : "書き出す画像にチェックを入れる"}</Note>
           </div>
-          {limit.value ? <Note>表示の上限（{limit.value.name}）を超える画像・記録は入らない</Note> : null}
+          {limit.value ? <Note>表示の上限（{limit.value.name}）を超える画像・記録は対象外</Note> : null}
           {error ? <Notice tone="bad">{error}（保存なし）</Notice> : null}
           {done ? <Done x={done} /> : null}
         </div>
@@ -191,9 +191,9 @@ export function TeachExportView({ p, r, wall, call }: ViewProps) {
 function Done({ x }: { x: TeachDone }) {
   return (
     <Notice tone={x.failed.length ? "warn" : "info"} className="teachDone max-h-32 overflow-auto">
-      <div className="font-medium">{x.images ? `保存: 画像 ${n(x.images)} 枚・記録 ${n(x.records)} 件` : "保存なし（書ける画像なし）"}</div>
+      <div className="font-medium">{x.images ? `保存: 画像 ${n(x.images)} 枚・記録 ${n(x.records)} 件` : "保存なし（書き出し可能な画像なし）"}</div>
       {x.notes.map((t) => <div key={t}>{t}</div>)}
-      {x.failed.length ? <div className="mt-0.5 font-medium">書けなかった画像 {n(x.failed.length)} 枚</div> : null}
+      {x.failed.length ? <div className="mt-0.5 font-medium">書き出しに失敗した画像 {n(x.failed.length)} 枚</div> : null}
       {x.failed.map((f) => <div key={f.name}>{f.name}: {f.why}</div>)}
     </Notice>
   );

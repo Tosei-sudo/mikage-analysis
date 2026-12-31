@@ -321,7 +321,7 @@ describe("機密区分", () => {
     await part.locator("label:has-text('営業情報')").click();
     await part.locator("label:has-text('特許')").click();
     await part.locator("button:has-text('保存')").click();
-    await part.locator("text=参考情報を直す").waitFor();
+    await part.locator("text=参考情報を編集").waitFor();
     expect(await part.locator("select[aria-label=機密区分]").inputValue()).toBe("機密性3");
     expect(await part.locator("label.check:has([data-state=checked])").allTextContents()).toEqual(expect.arrayContaining(["営業情報", "特許"]));
     const url = await page.evaluate(() => ((window as unknown as Win).__analysis.sql.tables.value as { name: string; url: string }[]).find((x) => x.name === "TBL_REFERENCE_INFO")!.url);

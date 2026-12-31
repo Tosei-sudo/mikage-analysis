@@ -108,17 +108,17 @@ export function AimBar({ owner, what, aim, wall }: { owner: string; what: string
     <>
       {!aim.chosen ? (
         <Bar className="planTarget">
-          <Button size="xs" variant={how === "point" ? "default" : "outline"} className="placePoint" disabled={wall} title="ダッシュボードの地図のパネルで地点を置く（もう一度押すとやめる）"
-            onClick={() => askDraw(owner, "point", `${what}の地点`)}><MapPinIcon />{how === "point" ? "置いている…" : "地図で置く"}</Button>
-          <Button size="xs" variant={how === "polygon" ? "default" : "outline"} className="drawArea" disabled={wall} title="ダッシュボードの地図のパネルで範囲を描く（もう一度押すとやめる）"
-            onClick={() => askDraw(owner, "polygon", `${what}の範囲`)}><PenLineIcon />{how === "polygon" ? "描いている…" : "地図で描く"}</Button>
+          <Button size="xs" variant={how === "point" ? "default" : "outline"} className="placePoint" disabled={wall} title="ダッシュボードの地図のパネルで地点を指定（再度押すと中止）"
+            onClick={() => askDraw(owner, "point", `${what}の地点`)}><MapPinIcon />{how === "point" ? "指定中…" : "地図で指定"}</Button>
+          <Button size="xs" variant={how === "polygon" ? "default" : "outline"} className="drawArea" disabled={wall} title="ダッシュボードの地図のパネルで範囲を描く（再度押すと中止）"
+            onClick={() => askDraw(owner, "polygon", `${what}の範囲`)}><PenLineIcon />{how === "polygon" ? "描画中…" : "範囲を描く"}</Button>
           <Input className="h-7 w-40 text-xs" value={typed} aria-label="経度・緯度" placeholder="経度, 緯度（139.65, 35.28）" disabled={wall}
             onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") place(); }} onBlur={place} />
-          {drawn ? <Button size="xs" variant="ghost" title="置いた点・描いた範囲を消す" onClick={() => setDrawn(owner, null)}><XIcon />消す</Button> : null}
-          <Note className="drawnText">{drawn ? shapeText(drawn, drawn.kind === "point" ? "地点" : "範囲") : "ほかのパネルで関心地域を選ぶか、地図で置く・描く"}</Note>
+          {drawn ? <Button size="xs" variant="ghost" title="指定した地点・描いた範囲を消去" onClick={() => setDrawn(owner, null)}><XIcon />消去</Button> : null}
+          <Note className="drawnText">{drawn ? shapeText(drawn, drawn.kind === "point" ? "地点" : "範囲") : "他のパネルで関心地域を選択するか、地図で地点か範囲を指定"}</Note>
         </Bar>
       ) : null}
-      {aim.noPlace ? <Note>選んだ行に位置（SHAPE・経度と緯度の列）なし</Note> : null}
+      {aim.noPlace ? <Note>選択した行に位置（SHAPE・経度と緯度の列）なし</Note> : null}
     </>
   );
 }
@@ -145,7 +145,7 @@ async function askJson(url: string): Promise<unknown> {
 /** 撮像の機会を計算し（ワーカー。network があれば登録までの見込みも）、光学の機会に雲量の予報を付ける。 */
 async function planFor(owner: string, inputs: PlanInputs, network: DownlinkNetwork | null, targets: PlanTarget[], o: PlanOpts, progress: (f: number) => void): Promise<PlanRun> {
   const sats = pickSats(inputs.sats, o);
-  if (!sats.length) throw new Error(inputs.sats.length ? "条件に合う衛星なし（「編集…」で種別・衛星を確かめる）" : "衛星なし");
+  if (!sats.length) throw new Error(inputs.sats.length ? "条件に合う衛星なし（「編集…」で種別・衛星を確認）" : "衛星なし");
   const now = Date.now();
   const start = now;
   const end = now + o.days * DAY;
@@ -164,10 +164,10 @@ async function planFor(owner: string, inputs: PlanInputs, network: DownlinkNetwo
         applyClouds(result.opportunities, sats, targets, forecasts);
         clouds = `${cfg.label}の雲量予報`;
       } catch (e) {
-        clouds = `雲量の予報を取得できない（${(e as Error).message}）`;
+        clouds = `雲量の予報の取得に失敗（${(e as Error).message}）`;
       }
     }
-  } else if (o.clouds && cfg && !cfg.url) clouds = "雲量の予報はファイル（MIKAGE が読む）: この部品では見ない";
+  } else if (o.clouds && cfg && !cfg.url) clouds = "雲量の予報はファイル（MIKAGE が読み込み）: この部品では対象外";
   return { result, sats, targets, start, end, clouds };
 }
 
@@ -241,7 +241,7 @@ export function PlanBusy({ plan, ready }: { plan: PlanState; ready: boolean }) {
   if (plan.busy) {
     return (
       <Bar className="planBusy">
-        <Spinner /><span className="text-xs">{plan.run ? "計算し直し中" : "計算中"} {Math.round(plan.busy * 100)}%</span>
+        <Spinner /><span className="text-xs">{plan.run ? "再計算中" : "計算中"} {Math.round(plan.busy * 100)}%</span>
         <Button size="xs" variant="ghost" onClick={plan.cancel}>取消</Button>
       </Bar>
     );
@@ -303,21 +303,21 @@ export function PlanOptsFields({ opts, setOpts, defaults, inputs, cloudMax, clou
           {PLAN_DAYS.map((d) => <NativeSelectOption key={d} value={String(d)}>今から {d} 日</NativeSelectOption>)}
         </NativeSelect>
       </FieldRow>
-      <FieldRow label="種別" note="なにも選ばなければすべて">
+      <FieldRow label="種別" note="未選択の場合はすべて">
         {kinds.map((k) => (
           <Check key={k} checked={o.kinds.includes(k)} label={`種別 ${k}`} onChange={(v) => set({ kinds: v ? [...o.kinds, k] : o.kinds.filter((x) => x !== k) })}>{k}</Check>
         ))}
       </FieldRow>
-      <FieldRow label="衛星" note="衛星名・シリーズ・別名（カンマ区切り。空はすべて）">
-        <Input className="h-7 min-w-0 flex-1 text-xs" value={o.satellites} aria-label="衛星で絞る" placeholder="WorldView, ASNARO" onChange={(e) => set({ satellites: e.target.value })} />
+      <FieldRow label="衛星" note="衛星名・シリーズ・別名（カンマ区切り。空欄はすべて）">
+        <Input className="h-7 min-w-0 flex-1 text-xs" value={o.satellites} aria-label="衛星で絞り込み" placeholder="WorldView, ASNARO" onChange={(e) => set({ satellites: e.target.value })} />
       </FieldRow>
       <FieldRow label="オフナディア角">
         <Num value={o.maxOffNadir} max={80} step="1" label="オフナディア角の上限" placeholder="衛星の上限" onChange={(v) => set({ maxOffNadir: v })} onEmpty={() => set({ maxOffNadir: null })} />
-        <Note>° 以下（空は衛星の上限）</Note>
+        <Note>° 以下（空欄は衛星の上限）</Note>
       </FieldRow>
       <FieldRow label="日照条件">
         <NativeSelect size="sm" value={o.daylight} aria-label="日照条件" onChange={(e) => set({ daylight: e.target.value as PlanOpts["daylight"] })}>
-          <NativeSelectOption value="optical">日中だけ撮る衛星は日中のみ</NativeSelectOption>
+          <NativeSelectOption value="optical">日中のみ撮像する衛星は日中に限定</NativeSelectOption>
           <NativeSelectOption value="none">考慮なし</NativeSelectOption>
         </NativeSelect>
         {o.daylight === "optical" ? (
@@ -329,11 +329,11 @@ export function PlanOptsFields({ opts, setOpts, defaults, inputs, cloudMax, clou
       </FieldRow>
       {clouds ? (
         <FieldRow label="雲量">
-          <Check checked={o.clouds} label="雲量の予報を見る" onChange={(v) => set({ clouds: v })}>雲量の予報を見る</Check>
+          <Check checked={o.clouds} label="雲量の予報を考慮" onChange={(v) => set({ clouds: v })}>雲量の予報を考慮</Check>
           {cloudMax && o.clouds ? (
             <>
               <Num value={o.cloudMax} max={100} step="5" width="w-16" label="雲量の上限" onChange={(v) => set({ cloudMax: v })} />
-              <Note>% 以下なら撮れるとみなす（光学）</Note>
+              <Note>% 以下なら撮像可能とみなす（光学）</Note>
             </>
           ) : null}
         </FieldRow>

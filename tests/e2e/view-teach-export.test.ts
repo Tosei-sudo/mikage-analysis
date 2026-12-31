@@ -115,12 +115,12 @@ describe.skipIf(!GDAL)("AI教師データの書き出し", () => {
     const ids = await listed();
     const first = String(all.find((x) => x.PRESENT === 1)!.KIND).split(" > ")[0];
     await choose("t1", [first]);
-    await box().getByLabel("一覧の画像をすべて選ぶ").click();
+    await box().getByLabel("一覧の画像をすべて選択").click();
     const some = await listed();
     await choose("t1", []);
     // 絞り込みを外しても、選んだ画像はそのまま
     expect(await box().locator(".teachSave").innerText()).toContain(`${some.length} 枚`);
-    if (some.length < ids.length) await box().getByLabel("一覧の画像をすべて選ぶ").click();
+    if (some.length < ids.length) await box().getByLabel("一覧の画像をすべて選択").click();
     asked.length = 0;
     const zip = await saved();
     expect(asked.flatMap((x) => x.images).sort()).toEqual([...ids].sort());
@@ -128,7 +128,7 @@ describe.skipIf(!GDAL)("AI教師データの書き出し", () => {
     await box().locator(".teachDone").waitFor();
     const told = await box().locator(".teachDone").innerText();
     expect(told).toContain(`画像 ${zip.size} 枚`);
-    expect(zip.size + (await box().locator(".teachDone").innerText().then((t) => Number(/書けなかった画像 (\d+) 枚/.exec(t)?.[1] ?? 0)))).toBe(ids.length);
+    expect(zip.size + (await box().locator(".teachDone").innerText().then((t) => Number(/書き出しに失敗した画像 (\d+) 枚/.exec(t)?.[1] ?? 0)))).toBe(ids.length);
     for (const [name, x] of zip) {
       expect(name).toMatch(/\.geojson$/);
       for (const f of x.features) expect(f.geometry?.type).toBe("Polygon");
@@ -141,11 +141,11 @@ describe.skipIf(!GDAL)("AI教師データの書き出し", () => {
   });
 
   it("書く種別を 1 つにすると、その種別だけを頼む。行を押すとその画像を選ぶ", async () => {
-    await box().getByRole("button", { name: "選択を外す" }).click();
+    await box().getByRole("button", { name: "選択を解除" }).click();
     expect(await box().locator(".teachSave").isDisabled()).toBe(true);
     const id = (await listed())[0];
     await box().locator(`.teachImage[data-image="${id}"] [role=checkbox]`).click();
-    const select = box().getByLabel("書く種別");
+    const select = box().getByLabel("書き出す種別");
     const kind = await select.locator("option").nth(1).getAttribute("value");
     await select.selectOption(kind!);
     asked.length = 0;

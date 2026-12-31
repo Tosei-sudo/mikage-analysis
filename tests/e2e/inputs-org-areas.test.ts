@@ -147,7 +147,7 @@ describe("入力「共有の関心地域」", () => {
     await part.locator("input[aria-label^=名前・よみがな]").fill("ながうら");
     await expect.poll(() => part.locator(".orgAreaRow").count()).toBe(1);
     await part.locator(".orgAreaRow", { hasText: "長浦港" }).locator("button").click();
-    await part.locator("text=「長浦港」を直す").waitFor();
+    await part.locator("text=「長浦港」を編集").waitFor();
     expect(await part.locator("input[aria-label=よみがな]").inputValue()).toBe("ながうらこう");
     await part.locator(".orgAreaFacts:has-text('撮像依頼:')").waitFor();
     await part.locator(".orgAreaImages").waitFor();
@@ -160,7 +160,7 @@ describe("入力「共有の関心地域」", () => {
     const before = new Map((await rowsOf(OBS)).map((f) => [Number(f.attributes.OBJECTID), f.attributes.NAMED_AREA_OBJECTID]));
     let oid = 0;
     try {
-      await part.locator("button:has-text('新しく')").click();
+      await part.locator("button:has-text('新規')").click();
       await part.locator("text=新しい共有の関心地域").waitFor();
       await part.locator("input[aria-label=名前]").fill("e2e 新しい港");
       await part.locator("select[aria-label=カテゴリー]").selectOption("PORT");
@@ -193,7 +193,7 @@ describe("入力「共有の関心地域」", () => {
       expect(String(saved[0].attributes.NAMED_AREA_ID)).toMatch(/^NA-\d{6}$/);
       expect(saved[0].geometry?.rings).toHaveLength(1);
       const corners = saved[0].geometry!.rings![0].length;
-      await part.locator("text=「e2e 新しい港」を直す").waitFor();
+      await part.locator("text=「e2e 新しい港」を編集").waitFor();
       await part.locator(".orgAreaRow", { hasText: "e2e 新しい港" }).waitFor();
       // 頂点を直す: 頂点（はじめに描いた点）をドラッグ → 更新で形が変わる（頂点の数は同じ）
       await part.locator(".editVerticesButton").click();

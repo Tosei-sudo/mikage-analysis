@@ -53,7 +53,7 @@ export function sentShape(owner: string): () => void {
 
 /** 直した内容を捨ててよいか聞く（捨てるなら true）。 */
 export async function askDiscard(title: string): Promise<boolean> {
-  const yes = await modal(`${title}の入力`, [el("p", { text: "直した内容（欄・描いた形）を捨てる" })], [{ label: "取消", value: null }, { label: "捨てる", value: true, cls: "primary" }]);
+  const yes = await modal(`${title}の入力`, [el("p", { text: "変更した内容（欄・描いた形）を破棄" })], [{ label: "取消", value: null }, { label: "破棄", value: true, cls: "primary" }]);
   return Boolean(yes);
 }
 
@@ -73,7 +73,7 @@ export function useEditForm<T extends { id: string }>(owner: string, title: stri
   /** 替えてよいか（直した内容がなければ聞かずに true）。 */
   leave: () => Promise<boolean>;
 } {
-  // born: 開いたときの「新しく」の値。画面を開いたままにすると、既定の日時（今）が古くなる → 直し始めたときの今にする
+  // born: 開いたときの「新規」の値。画面を開いたままにすると、既定の日時（今）が古くなる → 直し始めたときの今にする
   const [now, setNow] = useState(() => {
     const f = first();
     return { f, opened: f, born: f };
@@ -133,26 +133,26 @@ export function ShapeField({ owner, kind, label, shown, word, disabled, onClear,
       {!disabled ? (
         <>
           <Button size="xs" variant={how === "new" ? "default" : "outline"} className="drawButton" onClick={() => dr.askDraw(owner, kind, label)}
-            title={kind === "point" ? "ダッシュボードの地図のパネルをクリックして置く" : "ダッシュボードの地図のパネルで頂点をクリック、ダブルクリックで終わり"}>
-            <Icon />{kind === "point" ? "地図で置く" : "地図で描く"}
+            title={kind === "point" ? "ダッシュボードの地図のパネルをクリックして指定" : "ダッシュボードの地図のパネルで頂点をクリック、ダブルクリックで終了"}>
+            <Icon />{kind === "point" ? "地図で指定" : "範囲を描く"}
           </Button>
           {parts ? (
             <>
-              <Button size="xs" variant={how === "add" ? "default" : "ghost"} className="addPartButton" onClick={() => dr.askDraw(owner, kind, label, true)} title="もう 1 か所描いて足す（重なる部分は 1 つにまとめる）"><PlusIcon />足す</Button>
+              <Button size="xs" variant={how === "add" ? "default" : "ghost"} className="addPartButton" onClick={() => dr.askDraw(owner, kind, label, true)} title="範囲をもう 1 か所描いて追加（重なる部分は 1 つに結合）"><PlusIcon />追加</Button>
               <Button size="xs" variant={how === "vertices" ? "default" : "ghost"} className="editVerticesButton" onClick={() => dr.askEdit(owner, "vertices", label)}
-                title="地図で頂点をドラッグで動かす・辺をドラッグで頂点を足す・ダブルクリックで頂点を消す"><MoveIcon />頂点を直す</Button>
+                title="地図の頂点をドラッグで移動・辺をドラッグで頂点を追加・ダブルクリックで頂点を削除"><MoveIcon />頂点を編集</Button>
               {parts > 1 ? (
                 <Button size="xs" variant={how === "remove" ? "default" : "ghost"} className="removePartButton" onClick={() => dr.askEdit(owner, "remove", label)}
-                  title="地図で押した部分を外す（最後の 1 つは外さない）"><EraserIcon />部分を消す</Button>
+                  title="地図で押した部分を削除（最後の 1 つは削除不可）"><EraserIcon />部分を削除</Button>
               ) : null}
             </>
           ) : null}
-          {drawn ? <Button size="xs" variant="ghost" onClick={() => dr.setDrawn(owner, null)} title="描いた形を取り消す（今の形に戻す）">描き直し</Button> : null}
-          {!drawn && dr.hasShape(shown) && onClear ? <Button size="xs" variant="ghost" onClick={onClear} title={`${word}を外す`}><XIcon />外す</Button> : null}
+          {drawn ? <Button size="xs" variant="ghost" onClick={() => dr.setDrawn(owner, null)} title="描いた形を取り消し（元の形に戻す）">描き直し</Button> : null}
+          {!drawn && dr.hasShape(shown) && onClear ? <Button size="xs" variant="ghost" onClick={onClear} title={`${word}を消去`}><XIcon />消去</Button> : null}
         </>
       ) : null}
-      {dr.hasShape(now) ? <Button size="icon-xs" variant="ghost" aria-label="地図で見る" title="地図のパネルで見る" onClick={dr.focusOnMap}><CrosshairIcon /></Button> : null}
-      {asking ? <Note className="w-full">ダッシュボードの地図のパネルで{dr.askText(ask)}（地図のパネルがなければ「パネルを追加」で地図を）</Note> : null}
+      {dr.hasShape(now) ? <Button size="icon-xs" variant="ghost" aria-label="地図で表示" title="地図のパネルで表示" onClick={dr.focusOnMap}><CrosshairIcon /></Button> : null}
+      {asking ? <Note className="w-full">ダッシュボードの地図のパネルで{dr.askText(ask)}（地図のパネルがない場合は「パネルを追加」で地図を追加）</Note> : null}
     </div>
   );
 }

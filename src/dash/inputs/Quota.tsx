@@ -1,5 +1,5 @@
 // 入力「年間撮像上限」: 上限ごとの撮像済み・見込み・残り・ペースと、チームの配分・使用・残り。チームの残りを別のチームへ
-// ドラッグして、枚数と理由で「移す」（tsudo 2026-12-19: 案 7 「年間上限の調整」、確認カード「この方針で作る」）。
+// ドラッグして、枚数と理由で「移動」（tsudo 2026-12-19: 案 7 「年間上限の調整」、確認カード「この方針で作る」）。
 // 「配分を設定…」でその年の配分をまとめて。下に配分の記録。数え方・決まりは MIKAGE（mikage/input/quota。core/request/quota.py）。
 // ドラッグはマウス・ペン・タッチ（pointer）。大画面は見るだけ。
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
@@ -95,8 +95,8 @@ export function QuotaInput({ state, wall, call }: InputProps) {
   useEffect(load, [seen, store, year, sensor]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const editable = Boolean(list?.editable) && canMove;
-  const why = !list || editable ? "" : wall ? WALL_NOTE : list.year < 0 ? "去年の配分は見るだけ"
-    : !list.shares ? "チームの配分の表なし（見るだけ。管理者に連絡: requestStores[].quotaShares）" : "配分を移すのは撮像計画の担当（年間撮像上限…）だけ";
+  const why = !list || editable ? "" : wall ? WALL_NOTE : list.year < 0 ? "昨年の配分は表示のみ"
+    : !list.shares ? "チームの配分の表なし（表示のみ。管理者に連絡: requestStores[].quotaShares）" : "配分の移動は撮像計画の担当（年間撮像上限…）のみ";
 
   // ---- ドラッグ（チームの残りを別のチームの行へ） ----
   const rowAt = (x: number, y: number): { quota: number; team: string } | null => {
@@ -174,7 +174,7 @@ export function QuotaInput({ state, wall, call }: InputProps) {
     "data-quota": qi,
     "data-team": team,
     onPointerDown: from ? (e: ReactPointerEvent<HTMLElement>) => down(e, qi, team) : undefined,
-    title: from ? "ドラッグで別のチームへ配分を移す" : undefined,
+    title: from ? "ドラッグで別のチームへ配分を移動" : undefined,
     className: cn(
       "quotaTeam grid grid-cols-[minmax(6rem,11rem)_minmax(4rem,1fr)_3.5rem_3.5rem_minmax(4.5rem,auto)] items-center gap-x-2 rounded px-1 py-0.5",
       from && "cursor-grab touch-none select-none hover:bg-muted/60",
@@ -217,7 +217,7 @@ export function QuotaInput({ state, wall, call }: InputProps) {
         <div className="flex flex-wrap items-baseline gap-x-2">
           <span className="font-semibold">{q.label}</span>
           <span className="text-xs text-muted-foreground">
-            {q.limit === null ? "上限なし（数えるだけ）" : `${q.period}・上限 ${q.limit} 枚`}{q.note && !(q.limit === null && q.note.startsWith("上限なし")) ? `・${q.note}` : ""}
+            {q.limit === null ? "上限なし（集計のみ）" : `${q.period}・上限 ${q.limit} 枚`}{q.note && !(q.limit === null && q.note.startsWith("上限なし")) ? `・${q.note}` : ""}
           </span>
           <div className="ml-auto flex items-baseline gap-2 text-xs">
             {q.limit === null ? (
@@ -226,7 +226,7 @@ export function QuotaInput({ state, wall, call }: InputProps) {
               <>
                 {q.pace !== null ? (
                   <span className="quotaPace" title={q.paceText}>ペース <b className={cn("text-sm tabular-nums", q.ahead && "text-orange-600")}>{paceWord(q.pace)}</b></span>
-                ) : <span className="text-muted-foreground">まだ始まっていない年</span>}
+                ) : <span className="text-muted-foreground">開始前の年</span>}
                 {q.ahead ? <Badge variant="outline" className="border-amber-300 bg-amber-50 font-normal text-amber-700">ペースより早い</Badge> : null}
                 <span className="quotaRest">残り <b className={cn("text-sm tabular-nums", left(q.remaining, q.limit))}>{q.remaining}</b> 枚</span>
                 {editable ? (
@@ -239,7 +239,7 @@ export function QuotaInput({ state, wall, call }: InputProps) {
         {q.limit !== null ? (
           <>
             <Meter className="h-3" used={q.consumed} pending={q.pending} whole={q.limit}
-              title={`${q.initial ? `当初 ${q.initial}・` : ""}撮像済み ${q.used}・見込み ${q.pending}・残り ${q.remaining}${q.uncounted ? `（数えない ${q.uncounted}）` : ""}`} />
+              title={`${q.initial ? `当初 ${q.initial}・` : ""}撮像済み ${q.used}・見込み ${q.pending}・残り ${q.remaining}${q.uncounted ? `（対象外 ${q.uncounted}）` : ""}`} />
             <div className="quotaTeams mt-0.5 flex flex-col text-xs">
               <div className="grid grid-cols-[minmax(6rem,11rem)_minmax(4rem,1fr)_3.5rem_3.5rem_minmax(4.5rem,auto)] gap-x-2 px-1 text-[11px] text-muted-foreground">
                 <span>チーム</span><span>撮像済み・見込み</span><span className="text-right">配分</span><span className="text-right">使用</span><span className="text-right">残り</span>
@@ -289,14 +289,14 @@ export function QuotaInput({ state, wall, call }: InputProps) {
         </NativeSelect>
         <Button size="icon-xs" variant="ghost" aria-label="最新を取得" title="最新を取得" disabled={act.busy} onClick={load}><RefreshCwIcon /></Button>
         {act.busy ? <Spinner className="size-3" /> : null}
-        {editable ? <Note className="text-xs">チームの残りを別のチームへドラッグで配分を移す</Note> : null}
+        {editable ? <Note className="text-xs">チームの残りを別のチームへドラッグすると配分を移動</Note> : null}
       </Bar>
       {list.problems.map((x) => <Notice key={x} tone="warn">{x}</Notice>)}
       {why ? <Note className="text-xs">{why}</Note> : null}
       {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
       <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-auto">
         {shown.map((i) => quotaCard(list.quotas[i], i))}
-        {!list.quotas.length ? <Note className="py-1">年間撮像上限なし（MIKAGE の「年間撮像上限…」で入れる）</Note> : null}
+        {!list.quotas.length ? <Note className="py-1">年間撮像上限なし（MIKAGE の「年間撮像上限…」で登録）</Note> : null}
         <div className="quotaLog mt-1 border-t pt-1.5">
           <div className="text-xs font-semibold">配分の記録</div>
           {list.log.length ? (
@@ -313,7 +313,7 @@ export function QuotaInput({ state, wall, call }: InputProps) {
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 text-[11px] text-muted-foreground">
         <span><span className="text-green-600">●</span> 撮像済み <span className="text-blue-400">●</span> 見込み</span>
-        <span className="ml-auto">まとめの撮像は先頭の依頼のチームに数える</span>
+        <span className="ml-auto">まとめの撮像は先頭の依頼のチームに計上</span>
       </div>
       {drag ? createPortal(
         <div className="quotaGhost pointer-events-none fixed z-50 flex max-w-72 flex-col gap-0.5" style={{ left: drag.x + 12, top: drag.y + 8 }}>
@@ -328,7 +328,7 @@ export function QuotaInput({ state, wall, call }: InputProps) {
         <Dialog open onOpenChange={(v) => { if (!v) closeDialog(); }}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
-              <DialogTitle>配分を移す</DialogTitle>
+              <DialogTitle>配分を移動</DialogTitle>
               <DialogDescription>{m.quota.label}・{m.quota.period}</DialogDescription>
             </DialogHeader>
             <div className="text-sm">
@@ -336,17 +336,17 @@ export function QuotaInput({ state, wall, call }: InputProps) {
             </div>
             <div className="flex items-center gap-2">
               <span className="text-xs text-muted-foreground">枚数</span>
-              <Input className="h-8 w-20 text-right" inputMode="numeric" value={m.scenes} autoFocus aria-label="移す枚数" onChange={(e) => setMoving({ ...m, scenes: e.target.value })} />
+              <Input className="h-8 w-20 text-right" inputMode="numeric" value={m.scenes} autoFocus aria-label="移動する枚数" onChange={(e) => setMoving({ ...m, scenes: e.target.value })} />
               <span className="text-xs text-muted-foreground">理由</span>
-              <Input className="h-8 flex-1" value={m.reason} placeholder="臨時の増加など" aria-label="移す理由" onChange={(e) => setMoving({ ...m, reason: e.target.value })} />
+              <Input className="h-8 flex-1" value={m.reason} placeholder="臨時の増加など" aria-label="移動の理由" onChange={(e) => setMoving({ ...m, reason: e.target.value })} />
             </div>
             {mProblem ? <div className="text-xs text-destructive">{mProblem}</div> : mAfter ? (
-              <div className="text-xs text-muted-foreground">移した後: {teamWord(m.from)} 残り {mAfter.from}・{teamWord(m.to)} 残り {mAfter.to}</div>
+              <div className="text-xs text-muted-foreground">移動後: {teamWord(m.from)} 残り {mAfter.from}・{teamWord(m.to)} 残り {mAfter.to}</div>
             ) : null}
             {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
             <DialogFooter>
               <Button variant="outline" onClick={closeDialog}>取消</Button>
-              <Button disabled={Boolean(mProblem) || act.busy} onClick={() => sendMove(m)}>移す</Button>
+              <Button disabled={Boolean(mProblem) || act.busy} onClick={() => sendMove(m)}>移動</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -357,8 +357,7 @@ export function QuotaInput({ state, wall, call }: InputProps) {
             <DialogHeader>
               <DialogTitle>配分を設定</DialogTitle>
               <DialogDescription>
-                {s.quota.label}・{s.quota.period}。配分できるのは {capacityOf(s.quota)} 枚（上限 {s.quota.limit}{s.quota.initial ? `・当初 ${s.quota.initial}` : ""}）。
-                空のチームは配分なし（親チームの配分か未配分から使う）。
+                {s.quota.label}・{s.quota.period}。配分できるのは {capacityOf(s.quota)} 枚（上限 {s.quota.limit}{s.quota.initial ? `・当初 ${s.quota.initial}` : ""}）。 空欄のチームは配分なし（親チームの配分か未配分から使用）。
               </DialogDescription>
             </DialogHeader>
             <div className="quotaDraft flex max-h-[50vh] flex-col gap-1 overflow-auto text-sm">

@@ -102,7 +102,7 @@ export class Buildings {
     for (const c of this.cells.values()) if (c.mesh) c.mesh.visible = false;
     this.wanted = [];
     if (!tableOf("TBL_BUILDING")) return this.st.say("建物台帳（TBL_BUILDING）なし");
-    if (dist > FAR) return this.st.say("寄ると建物を表示（約 10 km まで）");
+    if (dist > FAR) return this.st.say("拡大すると建物を表示（約 10 km まで）");
     this.st.say(this.note());
     const reach = Math.min(REACH, dist * 1.2 + 400);
     const f = this.st.frame();
@@ -140,7 +140,7 @@ export class Buildings {
   }
 
   private note(): string {
-    return this.problem || (this.plain.size ? `${this.plain.size} 棟は 3D の表の形を作れず、台帳の高さで表示` : "");
+    return this.problem || (this.plain.size ? `${this.plain.size} 棟は 3D の表からの形状の作成に失敗し、台帳の高さで表示` : "");
   }
 
   private next(): void {
@@ -161,7 +161,7 @@ export class Buildings {
       }, (err: Error) => {
         cell.list = null;
         this.wanted = [];
-        this.problem = `建物台帳を読めない（${err.message}）`;
+        this.problem = `建物台帳の読み込みに失敗（${err.message}）`;
         this.st.say(this.problem);
       }).finally(() => {
         this.busy--;
@@ -205,7 +205,7 @@ export class Buildings {
       // 読んでいる間に離れて建物を消していれば、そのことを言ったまま
       if (this.plain.size && this.count) this.st.say(this.note());
     } catch (e) {
-      this.problem = `建物の 3D を読めない（${(e as Error).message}）`;
+      this.problem = `建物の 3D の読み込みに失敗（${(e as Error).message}）`;
       this.st.say(this.problem);
     } finally {
       this.detailing = false;
@@ -220,7 +220,7 @@ export class Buildings {
       this.plain.delete(b.id);
       return form;
     } catch (e) {
-      console.warn(`建物 ${b.id} の 3D の形を作れない`, e);
+      console.warn(`建物 ${b.id} の 3D の形状の作成に失敗`, e);
       this.plain.add(b.id);
       return null;
     }

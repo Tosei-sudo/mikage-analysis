@@ -50,7 +50,7 @@ export function ObsEditInput({ state, wall, targets, call }: InputProps) {
   const [name, setName] = useState("");
   const [noteOn, setNoteOn] = useState(false);
   const [note, setNote] = useState("");
-  /** 「書き換える」で入れた、その記録の今の備考（直していなければ、別の記録へは持ち越さない）。 */
+  /** 「書き換え」で入れた、その記録の今の備考（直していなければ、別の記録へは持ち越さない）。 */
   const filled = useRef("");
   const before = useRef(ids);
   /** 今の対象（保存の答えが届いたとき、もう別の記録を選んでいれば、その入力を消さない）。 */
@@ -105,7 +105,7 @@ export function ObsEditInput({ state, wall, targets, call }: InputProps) {
   const save = () => void act.run(async () => {
     const sent = latest.current;
     const v = await call<{ said: string; saved: number; missing: number }>("save", { ids, set: change });
-    status(`観測記録の直し: ${v.said}`);
+    status(`観測記録の編集: ${v.said}`);
     if (now.current !== key) return;
     setSaid(v.said);
     // 答えを待つ間に入力を直していれば残す
@@ -113,7 +113,7 @@ export function ObsEditInput({ state, wall, targets, call }: InputProps) {
   });
   const select = (value: string, set: (v: string) => void, options: string[], label: string, disabled = false) => (
     <NativeSelect size="sm" value={value} aria-label={label} disabled={wall || disabled} onChange={(e) => set(e.target.value)}>
-      <NativeSelectOption value={KEEP}>（変えない）</NativeSelectOption>
+      <NativeSelectOption value={KEEP}>（変更なし）</NativeSelectOption>
       {options.map((o) => <NativeSelectOption key={o} value={o}>{o}</NativeSelectOption>)}
     </NativeSelect>
   );
@@ -135,17 +135,17 @@ export function ObsEditInput({ state, wall, targets, call }: InputProps) {
             ))}
           </ul>
           <FieldRow label="種別">{select(kind, setKind, kinds, "種別")}</FieldRow>
-          <FieldRow label="活動" note={!kind && !sameKind ? "種別の違う記録を選択中: 種別を選ぶと、その活動から選べる" : undefined}>
+          <FieldRow label="活動" note={!kind && !sameKind ? "種別の異なる記録を選択中: 種別を選択すると、その活動から選択可能" : undefined}>
             {select(activity, setActivity, activities, "活動", !activities.length)}
           </FieldRow>
           <FieldRow label="確度">{select(confidence, setConfidence, confidences, "確度")}</FieldRow>
           {state.quantity === true ? (
-            <FieldRow label="数量" note={badQuantity ? "数量は 1 以上の整数で" : undefined}>
-              <Input className="h-7 w-24 text-xs" inputMode="numeric" value={quantity} placeholder="（変えない）" aria-label="数量" disabled={wall} onChange={(e) => setQuantity(e.target.value)} />
+            <FieldRow label="数量" note={badQuantity ? "数量は 1 以上の整数で入力" : undefined}>
+              <Input className="h-7 w-24 text-xs" inputMode="numeric" value={quantity} placeholder="（変更なし）" aria-label="数量" disabled={wall} onChange={(e) => setQuantity(e.target.value)} />
             </FieldRow>
           ) : null}
-          <FieldRow label="個体" note={one ? "その対象物の記録すべての名前（同定）" : "個体は 1 つの対象物の記録を選んだときだけ"}>
-            <Input className="h-7 min-w-0 flex-1 text-xs" list="obsEditMembers" value={name} placeholder={one ? recs[0]?.name ?? "" : "（変えない）"} aria-label="個体"
+          <FieldRow label="個体" note={one ? "その対象物のすべての記録の名前（同定）" : "個体は 1 つの対象物の記録を選択した場合のみ入力可能"}>
+            <Input className="h-7 min-w-0 flex-1 text-xs" list="obsEditMembers" value={name} placeholder={one ? recs[0]?.name ?? "" : "（変更なし）"} aria-label="個体"
               disabled={wall || !one} onChange={(e) => setName(e.target.value)} />
             <datalist id="obsEditMembers">{(got.members ?? []).map((m) => <option key={m} value={m} />)}</datalist>
           </FieldRow>
@@ -153,9 +153,9 @@ export function ObsEditInput({ state, wall, targets, call }: InputProps) {
             <Check checked={noteOn} disabled={wall} onChange={(v) => {
               setNoteOn(v);
               if (v && !note && recs.length === 1) setNote(filled.current = recs[0].note);
-            }}>書き換える</Check>
+            }}>書き換え</Check>
           </FieldRow>
-          {noteOn ? <Textarea rows={2} value={note} aria-label="備考" disabled={wall} placeholder="（空にすると備考を消す）" onChange={(e) => setNote(e.target.value)} /> : null}
+          {noteOn ? <Textarea rows={2} value={note} aria-label="備考" disabled={wall} placeholder="（空欄にすると備考を削除）" onChange={(e) => setNote(e.target.value)} /> : null}
           <Bar>
             <Button size="sm" className="saveObsEdit" disabled={wall || act.busy || !recs.length || !Object.keys(change).length || badQuantity} onClick={save}>
               {act.busy ? <Spinner /> : null}{recs.length} 件を保存
@@ -165,7 +165,7 @@ export function ObsEditInput({ state, wall, targets, call }: InputProps) {
         </>
       ) : null}
       {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
-      <Note className="text-[11px]">位置・向き・長さと新しい記録は入力「観測記録の作成」か QGIS の観測記録で（不可範囲は QGIS）</Note>
+      <Note className="text-[11px]">位置・向き・長さの変更と新しい記録の作成は、入力「観測記録の作成」か QGIS の観測記録を使用（不可範囲は QGIS）</Note>
     </div>
   );
 }

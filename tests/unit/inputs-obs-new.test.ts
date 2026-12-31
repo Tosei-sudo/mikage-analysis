@@ -107,7 +107,7 @@ describe("一覧", () => {
   it("担当の言葉", () => {
     const holder = { image: "B", name: "B", time: null, who: "田中", status: "作業中", since: null, mine: false };
     expect([workText({ ...work, on: false }), workText(work), workText({ ...work, mine: "作業中" }), workText({ ...work, mine: "保留" }), workText({ ...work, holders: [holder] })])
-      .toEqual(["", "担当者なし（記録すると自分の担当に）", "自分が担当中", "自分が担当（保留中）", "担当 田中"]);
+      .toEqual(["", "担当者なし（記録すると自分の担当になる）", "自分が担当中", "自分が担当（保留中）", "担当 田中"]);
   });
 });
 

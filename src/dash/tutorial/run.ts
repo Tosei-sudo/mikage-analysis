@@ -48,7 +48,7 @@ function watch(): void {
   // 練習用のダッシュボードを閉じた・ほかのダッシュボードを開いた: 案内も終わる
   if (g.course.practice ? !st.practice.peek() : !s.home && !st.item.peek() && !st.opening.peek()) {
     leave();
-    status("チュートリアルを中断。一覧の「チュートリアル」▸「続きから」で再開可能");
+    status("チュートリアルを中断。一覧の「チュートリアル」▸「再開」で続きから開始可能");
     return;
   }
   const here = currentView.peek() === "dashboard";
@@ -109,13 +109,13 @@ function rebuild(course: Course, at: number): void {
 
 /** コースを始める（at: 続きの手順）。編集中のダッシュボードに保存していない変更があれば、先に確かめる。 */
 export async function start(course: Course, at = 0): Promise<void> {
-  if (!st.practice.peek() && st.editing.peek() && st.dirty.peek() && !(await st.sure("チュートリアルを始める", "編集中のダッシュボードに保存していない変更あり。破棄して始める", "破棄して始める", true))) return;
+  if (!st.practice.peek() && st.editing.peek() && st.dirty.peek() && !(await st.sure("チュートリアルを開始", "編集中のダッシュボードに保存していない変更あり。破棄して開始", "破棄して開始", true))) return;
   coursesOpen.value = false;
   let n = Math.min(Math.max(0, at), course.steps.length - 1);
   // 本物の記録のコース: 途中の画面が残っていなければ、作るところ（手順 2）から。最後の手順は、保存したものを開く
   if (!course.practice && n > 1 && !course.steps[n].board && !course.held?.()) {
     n = 1;
-    status("作りかけの画面なし。テンプレートを選ぶところから再開");
+    status("作成途中の画面なし。テンプレートの選択から再開");
   }
   if (!course.practice && (!n || !course.held?.())) {
     await st.close(true);
@@ -189,7 +189,7 @@ export function stop(): void {
   leave();
   closeWindows();
   if (g.course.practice) void st.close(true);
-  status("チュートリアルを中断。一覧の「チュートリアル」▸「続きから」で再開可能");
+  status("チュートリアルを中断。一覧の「チュートリアル」▸「再開」で続きから開始可能");
 }
 
 // ---- 実演 ------------------------------------------------------------------------------------------

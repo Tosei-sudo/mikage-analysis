@@ -109,8 +109,8 @@ export function DeliveryTrial({ p, targets: rows, opts, wall }: ViewProps) {
 
   const systems = useMemo(() => new Map(exportSystems().systems.map((s) => [s.system, s.label])), [inputs]);
   if (!hasStations()) return <Note className="m-auto text-center">地上局の表なし（管理者に連絡: 設定ファイルの groundStations）</Note>;
-  const redo = <Button size="xs" variant="ghost" className="ml-auto" title="衛星カタログ・障害情報・地上局・処理の工程を読み直して計算し直す" disabled={source.loading} onClick={reload}><RefreshCwIcon />計算し直す</Button>;
-  if (loadError || networkError) return <><Notice tone="bad">{loadError ? `衛星カタログを読めない: ${loadError}` : networkError}</Notice><Bar>{redo}</Bar></>;
+  const redo = <Button size="xs" variant="ghost" className="ml-auto" title="衛星カタログ・障害情報・地上局・処理の工程を再読み込みして再計算" disabled={source.loading} onClick={reload}><RefreshCwIcon />再計算</Button>;
+  if (loadError || networkError) return <><Notice tone="bad">{loadError ? `衛星カタログの読み込みに失敗: ${loadError}` : networkError}</Notice><Bar>{redo}</Bar></>;
   if (!inputs || !network) return <div className="flex h-full"><div className="m-auto"><Spinner /></div></div>;
 
   const able = flows.filter((f) => f.routes.length);
@@ -128,8 +128,8 @@ export function DeliveryTrial({ p, targets: rows, opts, wall }: ViewProps) {
   });
   const result = (f: Flow): [string, string] => {
     const i = flows.indexOf(f);
-    if (f.routes.every((r) => without.has(outKey(f, r.station.id)))) return ["", "使う地上局なし"];
-    if (!f.orbitless && !run) return ["", aim.targets.length ? "" : "対象を選ぶと計算"];
+    if (f.routes.every((r) => without.has(outKey(f, r.station.id)))) return ["", "使用する地上局なし"];
+    if (!f.orbitless && !run) return ["", aim.targets.length ? "" : "対象を選択すると計算"];
     const [what, time] = typicalText(tried, i);
     // 見出しと同じ言葉は省く
     return [what.replace("撮像から登録まで", "").replace(/^（(.*)）$/, "$1"), time];
@@ -145,7 +145,7 @@ export function DeliveryTrial({ p, targets: rows, opts, wall }: ViewProps) {
     <div className="deliveryTrial flex h-full min-h-0 flex-col gap-1.5 text-sm">
       <AimBar owner={owner} what="入手時間の試算" aim={aim} wall={wall} />
       {error ? <Notice tone="bad">{error}</Notice> : null}
-      {problems.length ? <Note className="planProblems" title={problems.join("\n")}>読めなかったもの {problems.length} 件（{problems.slice(0, 2).join("、")}{problems.length > 2 ? " …" : ""}）</Note> : null}
+      {problems.length ? <Note className="planProblems" title={problems.join("\n")}>読み込めなかった項目 {problems.length} 件（{problems.slice(0, 2).join("、")}{problems.length > 2 ? " …" : ""}）</Note> : null}
       <Bar className="trialSummary" data-start={run?.start} data-end={run?.end}>
         <span className="font-medium">衛星ごとの流れ</span>
         <Note>今から {o.days} 日{able.length && !wall ? "・地上局のチェックを外すと、その局なしで計算（登録内容は変わらない）" : ""}</Note>
@@ -156,7 +156,7 @@ export function DeliveryTrial({ p, targets: rows, opts, wall }: ViewProps) {
           <table className="w-full text-xs">
             <thead className="sticky top-0 z-[1] bg-card text-muted-foreground">
               <tr className="text-left [&_th]:px-1.5 [&_th]:font-normal [&_th]:whitespace-nowrap">
-                <th>衛星</th><th>使える地上局</th><th><Swatch className={COLORS[0]} />受信</th>
+                <th>衛星</th><th>使用可能な地上局</th><th><Swatch className={COLORS[0]} />受信</th>
                 {names.map((n) => <th key={n}><Swatch className={colorOf("step", n, names)} />{n}</th>)}
                 <th>撮像から登録まで</th>
               </tr>
@@ -175,7 +175,7 @@ export function DeliveryTrial({ p, targets: rows, opts, wall }: ViewProps) {
                     ) : null}
                     <td className="px-1.5 py-0.5">
                       {line.routes.map((r) => {
-                        const tip = [`最低仰角 ${Math.round(r.station.minElevation * 10) / 10}°`, r.station.operator, r.station.note, r.link.satellite ? "この衛星だけに登録された地上局" : "システムに登録された地上局"].filter(Boolean).join("\n");
+                        const tip = [`最低仰角 ${Math.round(r.station.minElevation * 10) / 10}°`, r.station.operator, r.station.note, r.link.satellite ? "この衛星のみに登録された地上局" : "システムに登録された地上局"].filter(Boolean).join("\n");
                         return (
                           <div key={r.station.id} className="trialStation" data-station={r.station.id} title={tip}>
                             {wall ? r.station.name : (
@@ -195,7 +195,7 @@ export function DeliveryTrial({ p, targets: rows, opts, wall }: ViewProps) {
             </tbody>
           </table>
         </div>
-      ) : <Note className="m-auto">{flows.length ? "下ろせる地上局のある衛星なし" : "条件に合う衛星なし（「編集…」で種別・衛星を確かめる）"}</Note>}
+      ) : <Note className="m-auto">{flows.length ? "下ろせる地上局のある衛星なし" : "条件に合う衛星なし（「編集…」で種別・衛星を確認）"}</Note>}
       {unable.length ? <Note className="trialUnable">下ろせる地上局なし: {unable.join("、")}</Note> : null}
       <PlanBusy plan={plan} ready={Boolean(planned?.sats.length && aim.targets.length)} />
       {tried.length ? (
@@ -205,8 +205,8 @@ export function DeliveryTrial({ p, targets: rows, opts, wall }: ViewProps) {
             <Key><Swatch className={WAIT} />受信が始まるまで</Key>
             {waits ? <Key><Swatch className={OFF} />稼働時間を待つ</Key> : null}
             <Key><span className="mr-1 inline-block h-3 w-0.5 bg-foreground align-middle" />登録（標準）</Key>
-            <Key><span className="mr-1 inline-block h-0.5 w-4 bg-foreground/55 align-middle" />長めにかかったとき</Key>
-            {guessed ? <Note>（仮定）: TLE のない衛星を {assumed} に撮ったものとして</Note> : null}
+            <Key><span className="mr-1 inline-block h-0.5 w-4 bg-foreground/55 align-middle" />長めにかかった場合</Key>
+            {guessed ? <Note>（仮定）: TLE のない衛星を {assumed} に撮像したと仮定</Note> : null}
           </Bar>
           <div className="trialShots min-h-24 flex-1 overflow-auto">
             <table className="w-full text-xs [&_td]:py-0.5 [&_td]:whitespace-nowrap">
@@ -214,7 +214,7 @@ export function DeliveryTrial({ p, targets: rows, opts, wall }: ViewProps) {
                 <tr className="text-left">
                   {head("imaged", "撮像")}{head("satellite", "衛星")}{many ? head("target", "対象") : null}{head("station", "地上局")}
                   <th className="w-full min-w-48 px-2 font-normal"><Ticks span={span} /></th>
-                  {head("registered", "登録（標準）")}{head("long", "登録（長め）", "工程が長めにかかったとき")}{head("taken", "撮像から")}
+                  {head("registered", "登録（標準）")}{head("long", "登録（長め）", "工程が長めにかかった場合")}{head("taken", "撮像から")}
                 </tr>
               </thead>
               <tbody>
@@ -240,7 +240,7 @@ export function DeliveryTrial({ p, targets: rows, opts, wall }: ViewProps) {
                 })}
               </tbody>
             </table>
-            {tried.length > MAX_ROWS ? <Note>早い {MAX_ROWS} 回まで（期間を短くするか、衛星を絞る）</Note> : null}
+            {tried.length > MAX_ROWS ? <Note>早い順に {MAX_ROWS} 回まで（残りは、期間を短くするか衛星を絞り込むと表示）</Note> : null}
           </div>
         </>
       ) : run ? <Note>期間内に撮像の機会なし</Note> : null}
@@ -325,7 +325,7 @@ export function DeliveryTrialFields({ opts, setOpts }: ViewFieldsProps) {
   return (
     <>
       <PlanOptsFields opts={opts} setOpts={(v) => setOpts({ ...v, ...own(assumed) })} inputs={inputs} defaults={DEFAULTS} clouds={false} />
-      <FieldRow label="撮像の時刻" note="TLE のない衛星は撮像の時刻を計算できないため、今から先でこの時刻に撮ったものとして計算">
+      <FieldRow label="撮像の時刻" note="TLE のない衛星は撮像の時刻を計算できないため、今後のこの時刻に撮像したと仮定して計算">
         <Input type="time" className="h-7 w-28 text-xs" value={assumed} aria-label="TLE のない衛星の撮像時刻" onChange={(e) => {
           const { assumed: _had, ...others } = opts;
           if (clockMinutes(e.target.value) !== null) setOpts({ ...others, ...own(e.target.value) });

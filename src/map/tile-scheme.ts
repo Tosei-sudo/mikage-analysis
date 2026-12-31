@@ -142,7 +142,7 @@ export function tileScheme(service: EsriService): TileScheme {
     origin = [-20037508.342789244, 20037508.342789244];
     resolutions = Array.from({ length: 23 }, (_, z) => (2 * 20037508.342789244) / tileSize / 2 ** z);
   } else {
-    throw new Error("背景地図のサーバーの情報に、タイルの区切り（tileInfo の origin・lods）がない");
+    throw new Error("背景地図のサーバーの情報に、タイルの区切り（tileInfo の origin・lods）なし");
   }
   // タイルがあるのは maxLOD まで（maxzoom は拡大して見せる上限）
   const last = finite(service.maxLOD) ? service.maxLOD! : finite(service.maxzoom) ? service.maxzoom! : resolutions.length - 1;

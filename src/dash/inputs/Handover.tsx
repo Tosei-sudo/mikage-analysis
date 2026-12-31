@@ -84,7 +84,7 @@ export function HandoverInput({ state, wall, call }: InputProps) {
     const to = await call<Last>("last");
     setLast(to.last);
     const at = periodOf({ start, end }, given.current, to.start, to.end);
-    if (!at) throw new Error("期間の日時が読めない（YYYY-MM-DD HH:MM）");
+    if (!at) throw new Error("期間の日時の形式が不正（YYYY-MM-DD HH:MM）");
     const v = await call<{ text: string; problems: string[]; level?: string }>("make", { ...at, memo });
     used.current = at;
     unsaved.current = true;
@@ -116,16 +116,16 @@ export function HandoverInput({ state, wall, call }: InputProps) {
       await copyText(markedName(text, levelFor(source)), source);
       status("引き継ぎメモをコピー");
     } catch {
-      status("コピー不可（メモを選んで Ctrl+C）", "warn");
+      status("コピー不可（メモを選択して Ctrl+C）", "warn");
     }
   };
   return (
     <div className="handoverInput flex h-full min-h-0 flex-col gap-1.5 text-sm">
       <Bar>
         <span className="text-xs text-muted-foreground">期間</span>
-        <Input className="h-7 w-40 text-xs" value={start} aria-label="期間の始まり" disabled={wall} onChange={(e) => setStart(e.target.value)} />
+        <Input className="h-7 w-40 text-xs" value={start} aria-label="期間の開始" disabled={wall} onChange={(e) => setStart(e.target.value)} />
         <span className="text-xs">〜</span>
-        <Input className="h-7 w-40 text-xs" value={end} aria-label="期間の終わり" disabled={wall} onChange={(e) => setEnd(e.target.value)} />
+        <Input className="h-7 w-40 text-xs" value={end} aria-label="期間の終了" disabled={wall} onChange={(e) => setEnd(e.target.value)} />
         <Button size="sm" variant="outline" className="nowEnd" disabled={act.busy || wall} onClick={endNow}>今</Button>
       </Bar>
       <Textarea rows={2} value={memo} placeholder="申し送り（次の担当者へ伝えること）" aria-label="申し送り" disabled={wall} onChange={(e) => setMemo(e.target.value)} />
@@ -134,7 +134,7 @@ export function HandoverInput({ state, wall, call }: InputProps) {
         {last ? <Button size="sm" variant="ghost" onClick={() => setShowLast(!showLast)}>前回のメモ（{last.by} {when(last.at)}）</Button> : <Note>前回のメモなし（30 日以内）</Note>}
       </Bar>
       {showLast && last ? <pre className="lastMemo max-h-40 overflow-auto rounded border bg-muted/40 p-1.5 text-xs whitespace-pre-wrap">{last.text}</pre> : null}
-      {problems.length ? <Notice tone="warn">一部を読めず: {problems.join("。")}</Notice> : null}
+      {problems.length ? <Notice tone="warn">一部の読み込みに失敗: {problems.join("。")}</Notice> : null}
       {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
       {made ? (
         <>

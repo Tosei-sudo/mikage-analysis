@@ -202,7 +202,7 @@ describe.skipIf(!GDAL)("観測記録の作成", () => {
   it("この画像の記録を開いて直す（場所はそのまま）。ほかの人が先に変えていれば書かない", async () => {
     await box().locator(".obsNewRecordsTab").click();
     const [mine] = (await here(image)).filter((x) => x.NOTE === "e2e の新規");
-    await box().locator(`li[data-record='${mine.OBS_ID}']`).getByRole("button", { name: "直す" }).click();
+    await box().locator(`li[data-record='${mine.OBS_ID}']`).getByRole("button", { name: "編集" }).click();
     await box().getByRole("textbox", { name: "長さ（m）" }).fill("123");
     await box().locator(".saveObsNew").click();
     await expect.poll(async () => (await here(image)).find((x) => x.OBS_ID === mine.OBS_ID)?.LENGTH_M, { timeout: 30_000 }).toBe(123);

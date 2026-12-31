@@ -118,7 +118,7 @@ function HardRequests({ p, column, scope, wall }: ViewProps) {
           {shown.map((o) => (
             <li key={o.request.id} data-request={o.request.id} data-outlook={o.outlook}
               className={cn("hardRow cursor-pointer rounded border px-2 py-1 hover:bg-muted", picked.has(o.request.id) && "ring-2 ring-primary")}
-              title="押すと選択（Ctrl で足す）。撮像依頼の詳細で直す"
+              title="押すと選択（Ctrl で追加）。撮像依頼の詳細で編集"
               onClick={(ev) => column && st.selectKeys(p, column, [o.request.id], o.request.name, ev.ctrlKey || ev.metaKey)}>
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className={cn("rounded border px-1.5 text-xs font-medium", TONE[o.outlook])}>{o.outlook === "採用" ? `採用 ${o.taken}` : o.outlook}</span>

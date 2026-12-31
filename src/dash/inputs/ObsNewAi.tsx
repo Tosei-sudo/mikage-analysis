@@ -47,7 +47,7 @@ export function AiBar({ ai, say, setScores, loading, off, todo, next, again, mat
     </DropdownMenuRadioGroup>
   );
   const tip = [
-    `AI 一致: 前後の画像の対象物と一致した結果（緑は${read.checks ? "、このまま「点検して完了」を押すと一覧に出て継続になるもの" : `確信度 ${scoreText(say.sure)} 以上`}）`,
+    `AI 一致: 前後の画像の対象物と一致した結果（緑は${read.checks ? "、このまま「点検して完了」を押すと一覧に表示されて継続になるもの" : `確信度 ${scoreText(say.sure)} 以上`}）`,
     "新規: どの対象物とも一致しない結果", "該当なし: 近くに AI の結果のない対象物（消失か、AI の見落とし）",
     read.recorded ? `記録済み ${read.recorded} 件` : "", read.rejected ? `誤検出 ${read.rejected} 件` : "", read.below ? `確信度 ${scoreText(say.least)} 未満の ${read.below} 件を除く` : "",
     read.unplaced ? `位置なし ${read.unplaced} 件` : "", read.over ? `表示の上限を超える対象物・記録と一致 ${read.over} 件` : "",
@@ -58,7 +58,7 @@ export function AiBar({ ai, say, setScores, loading, off, todo, next, again, mat
         <SparklesIcon className="size-3.5 text-purple-600" />
         <span className="obsNewAiSum text-xs font-medium" title={tip}>{summaryOf(ai)}</span>
         {matched ? <Button size="xs" className="carryMatched bg-green-700 text-white hover:bg-green-800" disabled={off} onClick={carry} title="一致した対象物を、AI が見つけた位置・大きさで継続（不可範囲の中は除く）">一致 {matched} 件を継続</Button> : null}
-        {todo ? <Button size="xs" variant="outline" className="nextFound" onClick={next} title={`確信度 ${scoreText(say.sure)} 未満を、低い順に。記録・継続・誤検出にすると次へ進む`}><SkipForwardIcon />次の要確認へ（{todo}）</Button> : null}
+        {todo ? <Button size="xs" variant="outline" className="nextFound" onClick={next} title={`確信度 ${scoreText(say.sure)} 未満を低い順に表示。記録・継続・誤検出にすると次へ移動`}><SkipForwardIcon />次の要確認へ（{todo}）</Button> : null}
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Button size="xs" variant="ghost" className="aiMenu ml-auto" aria-label="AI の設定">{loading ? <Spinner /> : null}AI<ChevronDownIcon /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -76,7 +76,7 @@ export function AiBar({ ai, say, setScores, loading, off, todo, next, again, mat
         </DropdownMenu>
       </Bar>
       {read.problems.length ? <Notice tone="warn" quiet>{`AI の結果の取得に失敗: ${read.problems.join("\n")}`}</Notice> : null}
-      {read.why && read.results.length ? <Note className="obsNewAiWhy">AI の結果は見るだけ: {read.why}</Note> : null}
+      {read.why && read.results.length ? <Note className="obsNewAiWhy">AI の結果は表示のみ: {read.why}</Note> : null}
     </div>
   );
 }
@@ -91,7 +91,7 @@ export function OriginMenu({ o, off, letGo, asBefore, there }: { o: Origin; off:
         {o.look === "maybe" ? <DropdownMenuItem onSelect={there}>AI の候補の位置で継続</DropdownMenuItem> : (
           <>
             <DropdownMenuItem onSelect={asBefore}>前の位置のまま継続</DropdownMenuItem>
-            <DropdownMenuItem onSelect={letGo}>AI の一致を外す（結果は「AI 新規」に）</DropdownMenuItem>
+            <DropdownMenuItem onSelect={letGo}>AI の一致を解除（結果は「AI 新規」に移動）</DropdownMenuItem>
           </>
         )}
       </DropdownMenuContent>
@@ -141,7 +141,7 @@ export function FoundList({ got, ai, off, focus, record, reject, open, pick }: {
     <div className="obsNewFound flex flex-col gap-1">
       <Bar>
         <Check checked={every.length > 0 && every.every((r) => chosen.has(r.tag))} disabled={cannot} onChange={(v) => setChosen(v ? new Set(every.map((r) => r.tag)) : new Set())}
-          title={ai.fresh.length > MOST_AT_ONCE ? `一度に ${MOST_AT_ONCE} 件まで` : undefined}>すべて選ぶ</Check>
+          title={ai.fresh.length > MOST_AT_ONCE ? `一度に ${MOST_AT_ONCE} 件まで` : undefined}>すべて選択</Check>
         <Button size="xs" className="recordFound" disabled={cannot || !tags.length} onClick={go}>{sure ? `${tags.length} 件を新しい対象物として記録（確認）` : `選択 ${tags.length} 件を記録`}</Button>
         <Button size="xs" variant="outline" className="rejectFound text-destructive" disabled={cannot || !tags.length} onClick={() => { setChosen(new Set()); reject(tags); }}>誤検出</Button>
       </Bar>
@@ -150,7 +150,7 @@ export function FoundList({ got, ai, off, focus, record, reject, open, pick }: {
           const title = nameOf(r);
           return (
             <li key={r.tag} ref={r.tag === focus ? row : undefined} data-tag={r.tag} aria-current={r.tag === focus || undefined} className={`flex items-center gap-2 border-t py-1.5 ${r.tag === focus ? "bg-purple-600/10" : ""}`}>
-              <Check checked={chosen.has(r.tag)} disabled={cannot} label={`${title} を選ぶ`} onChange={(v) => {
+              <Check checked={chosen.has(r.tag)} disabled={cannot} label={`${title} を選択`} onChange={(v) => {
                 const next = new Set(chosen);
                 if (v) next.add(r.tag); else next.delete(r.tag);
                 setChosen(next);
@@ -158,7 +158,7 @@ export function FoundList({ got, ai, off, focus, record, reject, open, pick }: {
               {cut ? <Cut chip={cut(foundChip(r, got.image, size))} at={r} span={spanOf(r)} word="この画像" color={FOUND_INK} ring={r.ring} /> : null}
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <button type="button" className="min-w-0 cursor-pointer overflow-hidden text-left text-ellipsis whitespace-nowrap font-semibold hover:underline" title="画像で見る" onClick={() => rec.look(r)}>{title}</button>
+                  <button type="button" className="min-w-0 cursor-pointer overflow-hidden text-left text-ellipsis whitespace-nowrap font-semibold hover:underline" title="画像で表示" onClick={() => rec.look(r)}>{title}</button>
                   <Badge variant="outline" className={`h-4 shrink-0 px-1 text-[10px] ${NEW_TONE}`} title={r.origin}>AI 新規 {scoreText(r.score)}</Badge>
                   {r.problem ? <Badge variant="outline" className="h-4 shrink-0 px-1 text-[10px]" title={r.problem}>分類なし（{r.called || r.cls}）</Badge> : null}
                 </div>
@@ -175,12 +175,12 @@ export function FoundList({ got, ai, off, focus, record, reject, open, pick }: {
                         <DropdownMenuLabel>この対象物の継続として記録</DropdownMenuLabel>
                         {r.options.map((o) => <DropdownMenuItem key={o.object} onSelect={() => record([r.tag], { [r.tag]: o.object })}><b>{titleOf(o.kind, o.name)}</b>{o.reasons.join("・")}</DropdownMenuItem>)}
                         <DropdownMenuSeparator />
-                        {r.options.map((o) => <DropdownMenuItem key={o.object} onSelect={() => pick(r.tag, o.object)}>「{titleOf(o.kind, o.name)}」との一致にする（まだ記録しない）</DropdownMenuItem>)}
+                        {r.options.map((o) => <DropdownMenuItem key={o.object} onSelect={() => pick(r.tag, o.object)}>「{titleOf(o.kind, o.name)}」との一致に変更（この時点では記録なし）</DropdownMenuItem>)}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   ) : null}
-                  <Button size="xs" variant="outline" className="text-destructive" disabled={cannot} onClick={() => reject([r.tag])} title="誤検出として記録（次から出ない。AI 学習の「違うもの」にも使う）">誤検出</Button>
-                  <Button size="xs" variant="ghost" disabled={off} onClick={() => open(r)} title="分類・活動・場所・大きさなどを直して記録">直して記録…</Button>
+                  <Button size="xs" variant="outline" className="text-destructive" disabled={cannot} onClick={() => reject([r.tag])} title="誤検出として記録（次回から非表示。AI 学習の「違うもの」にも使用）">誤検出</Button>
+                  <Button size="xs" variant="ghost" disabled={off} onClick={() => open(r)} title="分類・活動・場所・大きさなどを編集して記録">編集して記録…</Button>
                 </Bar>
               </div>
             </li>
@@ -188,7 +188,7 @@ export function FoundList({ got, ai, off, focus, record, reject, open, pick }: {
         })}
       </ul>
       {ai.fresh.length > most ? <Button size="xs" variant="outline" onClick={() => setMost((n) => n + PAGE)}>さらに {Math.min(PAGE, ai.fresh.length - most)} 件（残り {ai.fresh.length - most}）</Button> : null}
-      {ai.read.more ? <Note>ほか {ai.read.more} 件は、上のものを記録か誤検出にすると出る（確信度の高い順）</Note> : null}
+      {ai.read.more ? <Note>ほか {ai.read.more} 件は、上の結果を記録か誤検出にすると表示（確信度の高い順）</Note> : null}
     </div>
   );
 }

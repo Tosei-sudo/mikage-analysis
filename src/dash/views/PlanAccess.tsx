@@ -53,8 +53,8 @@ export function PlanAccess({ p, targets: rows, opts, wall }: ViewProps) {
   return (
     <div className="planAccess flex h-full min-h-0 flex-col gap-1.5 text-sm">
       <AimBar owner={owner} what="撮像の機会" aim={aim} wall={wall} />
-      {loadError ? <Notice tone="bad">衛星カタログを読めない: {loadError}</Notice> : null}
-      {problems.length ? <Note className="planProblems" title={problems.join("\n")}>読めなかったもの {problems.length} 件（{problems.slice(0, 2).join("、")}{problems.length > 2 ? " …" : ""}）</Note> : null}
+      {loadError ? <Notice tone="bad">衛星カタログの読み込みに失敗: {loadError}</Notice> : null}
+      {problems.length ? <Note className="planProblems" title={problems.join("\n")}>読み込めなかった項目 {problems.length} 件（{problems.slice(0, 2).join("、")}{problems.length > 2 ? " …" : ""}）</Note> : null}
       {networkError ? <Note className="stationProblem">登録見込みなし（{networkError}）</Note> : null}
       {error ? <Notice tone="bad">{error}</Notice> : null}
       {!inputs && !loadError ? <div className="m-auto"><Spinner /></div> : null}
@@ -63,8 +63,8 @@ export function PlanAccess({ p, targets: rows, opts, wall }: ViewProps) {
         <Bar className="planSummary" data-start={run.start} data-end={run.end}>
           <span className="planCount font-medium">{ops.length ? `撮像の機会 ${ops.length} 回（${counts}）` : "期間内に撮像の機会なし"}</span>
           <Note>{timeText(run.start)}〜{timeText(run.end)}・{new Set(run.sats.map((s) => s.name)).size} 機{run.clouds ? `・${run.clouds}` : ""}
-            {run.result.outaged ? `・衛星の障害で除いた ${run.result.outaged} 回` : ""}{run.result.tooSoon ? `・発注に間に合わない ${run.result.tooSoon} 回` : ""}</Note>
-          <Button size="xs" variant="ghost" className="ml-auto" title="衛星カタログ・障害情報を読み直して計算し直す" disabled={source.loading} onClick={reload}><RefreshCwIcon />計算し直す</Button>
+            {run.result.outaged ? `・衛星の障害で除外 ${run.result.outaged} 回` : ""}{run.result.tooSoon ? `・発注に間に合わない ${run.result.tooSoon} 回` : ""}</Note>
+          <Button size="xs" variant="ghost" className="ml-auto" title="衛星カタログ・障害情報を再読み込みして再計算" disabled={source.loading} onClick={reload}><RefreshCwIcon />再計算</Button>
         </Bar>
       ) : null}
       {run?.result.problems.length ? <Note title={run.result.problems.join("\n")}>{run.result.problems.slice(0, 2).join("、")}{run.result.problems.length > 2 ? " …" : ""}</Note> : null}
@@ -79,7 +79,7 @@ export function PlanAccess({ p, targets: rows, opts, wall }: ViewProps) {
                 {sars ? <th className="px-1 font-normal" title="地表から見た衛星の視線と鉛直のなす角（SAR の明るさ・建物の倒れ込みが変わる）">入射角</th> : null}<th className="px-1 font-normal" title="衛星の進行方向に対して対象が右か左か、北行（昇交）か南行（降交）か">方向</th>
                 {squints ? <th className="px-1 font-normal">前後の傾き</th> : null}
                 <th className="px-1 font-normal">太陽高度</th><th className="px-1 font-normal">雲量</th>
-                {network ? <th className="px-1 font-normal" title="その回に撮った画像が画像カタログに登録される見込みの日時（地上局での受信・処理の工程から。標準の時間）">登録見込み</th> : null}
+                {network ? <th className="px-1 font-normal" title="その回に撮像した画像が画像カタログに登録される見込みの日時（地上局での受信・処理の工程から計算。標準の時間）">登録見込み</th> : null}
                 <th className="px-1 font-normal">被覆</th>
               </tr>
             </thead>
@@ -109,7 +109,7 @@ export function PlanAccess({ p, targets: rows, opts, wall }: ViewProps) {
               })}
             </tbody>
           </table>
-          {ops.length > MAX_ROWS ? <Note>早い {MAX_ROWS} 回まで（期間を短くするか、衛星を絞る）</Note> : null}
+          {ops.length > MAX_ROWS ? <Note>早い順に {MAX_ROWS} 回まで（残りは、期間を短くするか衛星を絞り込むと表示）</Note> : null}
         </div>
       ) : null}
     </div>

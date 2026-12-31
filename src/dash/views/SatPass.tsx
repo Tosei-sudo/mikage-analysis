@@ -100,31 +100,31 @@ export function SatPass({ p, targets, opts, wall }: ViewProps) {
   const toggle = () => { if (!linked) setPlaying(!playing); else if (playing) pauseClock(); else playClock(); };
   return (
     <div className="satPass flex h-full min-h-0 flex-col gap-1.5 text-sm">
-      {loadError ? <Notice tone="bad">衛星カタログを読めない: {loadError}</Notice> : null}
+      {loadError ? <Notice tone="bad">衛星カタログの読み込みに失敗: {loadError}</Notice> : null}
       <Bar className="passTime" data-at={at} data-start={start} data-end={end} data-following={following ? "1" : "0"}>
         <Button size="xs" variant="outline" className="passPrev" title={o.mode === "at" ? `${o.window} 分前へ` : `${o.days} 日前へ`} aria-label="前へ" onClick={() => step(-1)}><ChevronLeftIcon /></Button>
         <When value={at} label="時刻" onChange={moveTo} />
         <Button size="xs" variant="outline" className="passNext" title={o.mode === "at" ? `${o.window} 分後へ` : `${o.days} 日後へ`} aria-label="次へ" onClick={() => step(1)}><ChevronRightIcon /></Button>
-        <Button size="xs" variant={live ? "secondary" : "outline"} className="passNow" title={linked ? "ページの時刻を今に戻す（実際の時刻に追従）" : "現在時刻に設定（追従する設定なら 30 秒ごとに進む）"}
+        <Button size="xs" variant={live ? "secondary" : "outline"} className="passNow" title={linked ? "ページの時刻を現在に戻す（実際の時刻に追従）" : "現在時刻に設定（追従する設定の場合は 30 秒ごとに更新）"}
           onClick={toNow}>今</Button>
         {o.mode === "at" ? (
-          <Button size="xs" variant="ghost" className="passPlay" title={playing ? "止める" : linked ? "ページの時刻を進める" : `時刻を進める（0.5 秒で ${PLAY_MINUTES} 分）`} aria-label={playing ? "止める" : "再生"}
+          <Button size="xs" variant="ghost" className="passPlay" title={playing ? "停止" : linked ? "ページの時刻を進める" : `時刻を進める（0.5 秒で ${PLAY_MINUTES} 分）`} aria-label={playing ? "停止" : "再生"}
             onClick={toggle}>{playing ? <PauseIcon /> : <PlayIcon />}</Button>
         ) : null}
         <Note className="passSpan">{o.mode === "at" ? `${timeText(at).slice(0, 16)} 前後 ${o.window} 分` : `${timeText(start).slice(0, 16)}〜${timeText(end).slice(0, 16)}`}{following ? "（追従中）" : ""}</Note>
         {linked ? <ClockBadge /> : null}
-        <Button size="xs" variant="ghost" className="ml-auto" title="衛星カタログを読み直す" disabled={loading} onClick={reload}><RefreshCwIcon />読み直す</Button>
+        <Button size="xs" variant="ghost" className="ml-auto" title="衛星カタログの最新を取得" disabled={loading} onClick={reload}><RefreshCwIcon />最新を取得</Button>
       </Bar>
       {!inputs && !loadError ? <div className="m-auto"><Spinner /></div> : null}
       {chosenSats && !chosenSats.sats.length ? (
-        <Note>{inputs?.sats.length ? (picked.length ? `選んだ衛星（${picked.slice(0, 3).join("、")}）が衛星カタログにない` : "条件に合う衛星なし（「編集…」で種別・衛星を確かめる）") : "衛星なし"}</Note>
+        <Note>{inputs?.sats.length ? (picked.length ? `選択した衛星（${picked.slice(0, 3).join("、")}）が衛星カタログになし` : "条件に合う衛星なし（「編集…」で種別・衛星を確認）") : "衛星なし"}</Note>
       ) : null}
-      {chosenSats?.more ? <Note>衛星が多いため、はじめの {chosenSats.sats.length} 機（ほかのパネルで衛星を選ぶか、「編集…」で絞る）</Note> : null}
+      {chosenSats?.more ? <Note>衛星が多いため、先頭の {chosenSats.sats.length} 機のみ（他のパネルで衛星を選択するか、「編集…」で絞り込み）</Note> : null}
       {chosenSats?.unknown.length ? <Note>衛星カタログにない衛星: {chosenSats.unknown.slice(0, 5).join("、")}</Note> : null}
-      {tracks?.failed.length ? <Note>軌道を計算できなかった衛星: {tracks.failed.join("、")}</Note> : null}
+      {tracks?.failed.length ? <Note>軌道の計算に失敗した衛星: {tracks.failed.join("、")}</Note> : null}
       {rows.length ? (
         <div className="min-h-0 flex-1 overflow-auto">
-          <Note className="passCount">{rows.length} 機の軌跡と撮像可能な範囲{picked.length ? "（選んだ衛星）" : ""}</Note>
+          <Note className="passCount">{rows.length} 機の軌跡と撮像可能な範囲{picked.length ? "（選択した衛星）" : ""}</Note>
           <table className="passList mt-1 w-full text-xs [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
             <thead className="sticky top-0 bg-card text-muted-foreground">
               <tr className="text-left">
@@ -134,7 +134,7 @@ export function SatPass({ p, targets, opts, wall }: ViewProps) {
             </thead>
             <tbody>
               {rows.map((r, i) => (
-                <tr key={r[0]} data-sat={r[0]} aria-selected={chosen === r[0]} title="押すと地図でこの衛星を選ぶ"
+                <tr key={r[0]} data-sat={r[0]} aria-selected={chosen === r[0]} title="押すと地図でこの衛星を選択"
                   className={`passRow cursor-pointer border-t hover:bg-muted/60 ${chosen === r[0] ? "bg-accent" : ""}`} onClick={() => setChosen(chosen === r[0] ? null : r[0])}>
                   <td className="px-1"><span className="mr-1 inline-block size-2 rounded-full" style={{ background: passColor(i) }} />{r[0]}</td>
                   <td className="px-1">{r[1]}</td><td className="px-1">{r[2]}</td><td className="px-1">{r[3]}</td><td className="px-1">{r[4]}</td>
@@ -178,23 +178,23 @@ export function SatPassFields({ p, opts, setOpts }: ViewFieldsProps) {
           </NativeSelect>
         )}
       </FieldRow>
-      <FieldRow label="種別" note="ほかのパネルで衛星を選んでいなければ。なにも選ばなければすべて（10 機まで）">
+      <FieldRow label="種別" note="他のパネルで衛星が未選択の場合に適用。ここも未選択の場合はすべて（10 機まで）">
         {kinds.map((k) => (
           <Check key={k} checked={o.kinds.includes(k)} label={`種別 ${k}`} onChange={(v) => set({ kinds: v ? [...o.kinds, k] : o.kinds.filter((x) => x !== k) })}>{k}</Check>
         ))}
       </FieldRow>
-      <FieldRow label="衛星" note="衛星名・シリーズ・別名（カンマ区切り。空はすべて）">
-        <Input className="h-7 min-w-0 flex-1 text-xs" value={o.satellites} aria-label="衛星で絞る" placeholder="WorldView, ASNARO" onChange={(e) => set({ satellites: e.target.value })} />
+      <FieldRow label="衛星" note="衛星名・シリーズ・別名（カンマ区切り。空欄はすべて）">
+        <Input className="h-7 min-w-0 flex-1 text-xs" value={o.satellites} aria-label="衛星で絞り込み" placeholder="WorldView, ASNARO" onChange={(e) => set({ satellites: e.target.value })} />
       </FieldRow>
       <FieldRow label="オフナディア角">
         <Num value={o.maxOffNadir} max={80} step="1" label="オフナディア角の上限" placeholder="衛星の上限" onChange={(v) => set({ maxOffNadir: v })} onEmpty={() => set({ maxOffNadir: null })} />
-        <Note>° 以下（空は衛星の上限）</Note>
+        <Note>° 以下（空欄は衛星の上限）</Note>
       </FieldRow>
       <FieldRow label="日照条件">
         <NativeSelect size="sm" value={o.minSun === null ? "" : String(o.minSun)} aria-label="日照条件" onChange={(e) => set({ minSun: e.target.value === "" ? null : Number(e.target.value) })}>
           <NativeSelectOption value="">考慮なし</NativeSelectOption>
-          <NativeSelectOption value="10">日中だけ撮る衛星は日中のみ（太陽高度 10° 以上）</NativeSelectOption>
-          <NativeSelectOption value="0">日中だけ撮る衛星は日中のみ（太陽高度 0° 以上）</NativeSelectOption>
+          <NativeSelectOption value="10">日中のみ撮像する衛星は日中に限定（太陽高度 10° 以上）</NativeSelectOption>
+          <NativeSelectOption value="0">日中のみ撮像する衛星は日中に限定（太陽高度 0° 以上）</NativeSelectOption>
         </NativeSelect>
       </FieldRow>
       <FieldRow label="時刻">

@@ -189,7 +189,7 @@ export function prepare(o: SpatialOpts, columns: string[], rows: unknown[][], pl
   const nsim = Math.max(0, Math.floor(o.nsim));
   const col = (c: string) => columns.indexOf(c);
   if (needsTime(o) && !tcol) throw new Error(`「${AN_LABEL[o.kind]}」には時刻が必要。「編集…」で時刻の列を選択`);
-  if (!rows.length) throw new Error("行なし（ほかのパネルの選択・期間を確認）");
+  if (!rows.length) throw new Error("行なし（他のパネルの選択・期間を確認）");
 
   if (o.kind === "items") {
     const byDay = o.groupCol.startsWith(DAY_PREFIX);

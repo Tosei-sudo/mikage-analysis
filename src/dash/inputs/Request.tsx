@@ -138,27 +138,27 @@ export function RequestInput({ p, state, wall, call }: InputProps) {
       ) : null}
       <FieldRow label="名前">
         <Input className="h-7 min-w-0 flex-1 text-xs" value={name} aria-label="依頼の名前" disabled={wall}
-          placeholder={by === "area" ? "（空なら地域の名前）" : "港の様子 など"} onChange={(e) => setName(e.target.value)} />
+          placeholder={by === "area" ? "（空欄の場合は地域の名前）" : "港の様子 など"} onChange={(e) => setName(e.target.value)} />
       </FieldRow>
       <FieldRow label="範囲">
-        <NativeSelect size="sm" value={by} aria-label="範囲の決め方" disabled={wall} onChange={(e) => setBy(e.target.value as "draw" | "area")}>
-          <NativeSelectOption value="draw">地図で描く</NativeSelectOption>
+        <NativeSelect size="sm" value={by} aria-label="範囲の指定方法" disabled={wall} onChange={(e) => setBy(e.target.value as "draw" | "area")}>
+          <NativeSelectOption value="draw">範囲を描く</NativeSelectOption>
           {state.areas === true ? <NativeSelectOption value="area">共有の関心地域</NativeSelectOption> : null}
         </NativeSelect>
         {by === "draw" ? (
           <>
-            <Button size="xs" variant={how === "new" ? "default" : "outline"} className="drawArea" disabled={wall} title="ダッシュボードの地図のパネルで範囲を描く（もう一度押すとやめる）"
-              onClick={() => askDraw(owner, "polygon", "撮像依頼の範囲")}><PenLineIcon />{how === "new" ? "描いている…" : "地図で描く"}</Button>
+            <Button size="xs" variant={how === "new" ? "default" : "outline"} className="drawArea" disabled={wall} title="ダッシュボードの地図のパネルで範囲を描く（再度押すと中止）"
+              onClick={() => askDraw(owner, "polygon", "撮像依頼の範囲")}><PenLineIcon />{how === "new" ? "描画中…" : "範囲を描く"}</Button>
             {hasShape(shape) ? (
               <>
-                <Button size="xs" variant={how === "add" ? "default" : "ghost"} title="範囲をもう 1 か所（重なる部分は 1 つにまとめる）" disabled={wall} onClick={() => askDraw(owner, "polygon", "撮像依頼の範囲", true)}><PlusIcon />足す</Button>
-                <Button size="xs" variant={how === "vertices" ? "default" : "ghost"} title="地図で頂点をドラッグで動かす・辺をドラッグで頂点を足す・ダブルクリックで頂点を消す" disabled={wall}
-                  onClick={() => askEdit(owner, "vertices", "撮像依頼の範囲")}><MoveIcon />頂点を直す</Button>
+                <Button size="xs" variant={how === "add" ? "default" : "ghost"} title="範囲をもう 1 か所描いて追加（重なる部分は 1 つに結合）" disabled={wall} onClick={() => askDraw(owner, "polygon", "撮像依頼の範囲", true)}><PlusIcon />追加</Button>
+                <Button size="xs" variant={how === "vertices" ? "default" : "ghost"} title="地図の頂点をドラッグで移動・辺をドラッグで頂点を追加・ダブルクリックで頂点を削除" disabled={wall}
+                  onClick={() => askEdit(owner, "vertices", "撮像依頼の範囲")}><MoveIcon />頂点を編集</Button>
                 {partsOf(shape?.rings ?? []).length > 1 ? (
-                  <Button size="xs" variant={how === "remove" ? "default" : "ghost"} title="地図で押した部分を外す" disabled={wall}
-                    onClick={() => askEdit(owner, "remove", "撮像依頼の範囲")}><EraserIcon />部分を消す</Button>
+                  <Button size="xs" variant={how === "remove" ? "default" : "ghost"} title="地図で押した部分を削除" disabled={wall}
+                    onClick={() => askEdit(owner, "remove", "撮像依頼の範囲")}><EraserIcon />部分を削除</Button>
                 ) : null}
-                <Button size="xs" variant="ghost" title="描いた範囲を消す" disabled={wall} onClick={() => setDrawn(owner, null)}><XIcon />消す</Button>
+                <Button size="xs" variant="ghost" title="描いた範囲を消去" disabled={wall} onClick={() => setDrawn(owner, null)}><XIcon />消去</Button>
               </>
             ) : null}
             <Note className="drawnText">{shapeText(shape)}</Note>
@@ -168,7 +168,7 @@ export function RequestInput({ p, state, wall, call }: InputProps) {
             <Input className="h-7 min-w-0 flex-1 text-xs" list={`${owner}-areas`} value={areaText} aria-label="共有の関心地域" disabled={wall}
               placeholder="地域の名前か管理番号" onChange={(e) => setAreaText(e.target.value)} />
             <datalist id={`${owner}-areas`}>{areas.slice(0, 2000).map((a) => <option key={a.id} value={`${a.name}（${a.id}）`} />)}</datalist>
-            {areaText && !area ? <Note>地域が見つからない</Note> : null}
+            {areaText && !area ? <Note>該当する地域なし</Note> : null}
           </>
         )}
       </FieldRow>
@@ -190,12 +190,12 @@ export function RequestInput({ p, state, wall, call }: InputProps) {
         </NativeSelect>
       </FieldRow>
       <FieldRow label="期間" note="期間内に 1 回（臨時）">
-        <Input type="date" className="h-7 w-36 text-xs" value={start} aria-label="期間の始め" disabled={wall} onChange={(e) => setStart(e.target.value)} />
+        <Input type="date" className="h-7 w-36 text-xs" value={start} aria-label="期間の開始" disabled={wall} onChange={(e) => setStart(e.target.value)} />
         <span className="text-xs">〜</span>
-        <Input type="date" className="h-7 w-36 text-xs" value={end} aria-label="期間の終わり" disabled={wall} onChange={(e) => setEnd(e.target.value)} />
+        <Input type="date" className="h-7 w-36 text-xs" value={end} aria-label="期間の終了" disabled={wall} onChange={(e) => setEnd(e.target.value)} />
       </FieldRow>
       <FieldRow label="衛星" note={satText(tree, sats)}>
-        {sats.size ? <Button size="xs" variant="ghost" disabled={wall} onClick={() => setSats(new Set())}>選択を外す</Button> : null}
+        {sats.size ? <Button size="xs" variant="ghost" disabled={wall} onClick={() => setSats(new Set())}>選択を解除</Button> : null}
       </FieldRow>
       {tree.length ? <div className="satTree max-h-36 overflow-auto rounded border px-1 py-0.5"><SatTree nodes={tree} keys={sats} set={setSats} disabled={wall} /></div> : <Note>衛星カタログなし（衛星は指定なし）</Note>}
       <FieldRow label="管理番号">
@@ -206,10 +206,10 @@ export function RequestInput({ p, state, wall, call }: InputProps) {
         <Button size="sm" className="saveRequest" disabled={!canSave || act.busy || !where || (!name.trim() && by !== "area")} onClick={save}>
           {act.busy ? <Spinner /> : null}{needs ? "申請" : "保存"}
         </Button>
-        <Note className="requestSaid">{said || (!where ? "範囲を描くか、地域を選ぶ" : "")}</Note>
+        <Note className="requestSaid">{said || (!where ? "範囲を描くか、地域を選択" : "")}</Note>
       </Bar>
       {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
-      <Note className="text-[11px]">角度・時刻・繰り返しなどの条件と、依頼を直すのは QGIS の撮像依頼で</Note>
+      <Note className="text-[11px]">角度・時刻・繰り返しなどの条件の指定と、依頼の編集は QGIS の撮像依頼を使用</Note>
     </div>
   );
 }

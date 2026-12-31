@@ -76,10 +76,10 @@ export function AssignmentsView({ p, r, opts, wall }: ViewProps) {
     else st.selectExactly(p, column, keys, label);
   };
 
-  if (!p.data) return <Note className="m-auto text-center">{table ? "対象のデータなし（「編集…」で分担のデータを選ぶ）" : "設定ファイルに分担の表なし（管理者に連絡: assignments）"}</Note>;
+  if (!p.data) return <Note className="m-auto text-center">{table ? "対象のデータなし（「編集…」で分担のデータを選択）" : "設定ファイルに分担の表なし（管理者に連絡: assignments）"}</Note>;
   if (r?.state === "error") return <Notice tone="bad">{r.error}</Notice>;
   if (!a) return <div className="m-auto"><Spinner /></div>;
-  if (!wc.image || !wc.who) return <Note className="m-auto">分担の列（画像 ID・担当者）なし。データが分担の表を読んでいるか確認</Note>;
+  if (!wc.image || !wc.who) return <Note className="m-auto">分担の列（画像 ID・担当者）なし。データが分担の表を参照しているか確認</Note>;
   const c = workCounts(rows, now, o);
   const people = workPeople(rows, now, o, counts);
   const images = workImages(rows, now, counts);
@@ -104,7 +104,7 @@ export function AssignmentsView({ p, r, opts, wall }: ViewProps) {
         {by === "people" ? (
           people.length ? people.map((x) => (
             <div key={x.who} className={`workPerson mb-1.5 rounded border px-2 py-1 ${x.names.some((n) => isPicked(wc.who, n)) ? "border-primary bg-primary/5" : ""}`} data-who={x.who}>
-              <button type="button" className={`flex w-full items-center gap-2 text-left ${big}`} title="押すとこの人の分担を選び、ほかのパネルを絞る（Ctrl で足す）"
+              <button type="button" className={`flex w-full items-center gap-2 text-left ${big}`} title="押すとこの担当者の分担を選択し、他のパネルを絞り込み（Ctrl で追加）"
                 onClick={(e) => choose(wc.who, x.names, `担当 ${x.who}`, e.ctrlKey || e.metaKey)}>
                 <span className="min-w-0 overflow-hidden font-medium text-ellipsis whitespace-nowrap">{x.who}</span>
                 <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
@@ -116,7 +116,7 @@ export function AssignmentsView({ p, r, opts, wall }: ViewProps) {
                   {x.items.map((it) => (
                     <li key={`${it.image}\n${it.who}`}>
                       <button type="button" className={`workImage flex w-full items-center gap-2 rounded px-1 text-left text-xs hover:bg-muted ${isPicked(wc.image, it.image) ? "bg-primary/10" : ""}`}
-                        title={`押すとこの画像を選ぶ（${it.image}）`} onClick={(e) => choose(wc.image, [it.image], it.label, e.ctrlKey || e.metaKey)}>
+                        title={`押すとこの画像を選択（${it.image}）`} onClick={(e) => choose(wc.image, [it.image], it.label, e.ctrlKey || e.metaKey)}>
                         <Status x={it} now={now} hold={o.hold} wall={wall} />
                         <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{it.label}</span>
                         {counts ? <span className="ml-auto shrink-0 text-muted-foreground tabular-nums">記録 {(counts.get(`${it.image}\n${it.who.trim().toLowerCase()}`)?.mine ?? 0).toLocaleString("ja-JP")}</span> : null}
@@ -133,7 +133,7 @@ export function AssignmentsView({ p, r, opts, wall }: ViewProps) {
               <tbody>
                 {images.map((x) => (
                   <tr key={x.image} className={`workImageRow cursor-pointer border-b hover:bg-muted ${isPicked(wc.image, x.image) ? "bg-primary/10" : ""}`} data-image={x.image}
-                    title={`押すとこの画像を選ぶ（${x.image}）`} onClick={(e) => choose(wc.image, [x.image], x.label, e.ctrlKey || e.metaKey)}>
+                    title={`押すとこの画像を選択（${x.image}）`} onClick={(e) => choose(wc.image, [x.image], x.label, e.ctrlKey || e.metaKey)}>
                     <td className={`w-1/2 max-w-0 overflow-hidden py-1 pr-2 text-ellipsis whitespace-nowrap ${wall ? "text-sm" : ""}`}>{x.label}</td>
                     <td className="py-1">
                       <div className="flex flex-wrap gap-1">
@@ -153,10 +153,10 @@ export function AssignmentsView({ p, r, opts, wall }: ViewProps) {
       {!counts ? (
         obsTable && !obs && editing ? (
           <div className="flex shrink-0 items-center gap-2">
-            <Button variant="outline" size="xs" onClick={() => targetData({ word: "観測記録", kind: OBS, role: "id", guesses: ["OBS_ID"], most: 1 })}>記録の数も出す</Button>
-            <Note>観測記録のデータを足す（担当にしたあとの記録を数える）</Note>
+            <Button variant="outline" size="xs" onClick={() => targetData({ word: "観測記録", kind: OBS, role: "id", guesses: ["OBS_ID"], most: 1 })}>記録数も表示</Button>
+            <Note>観測記録のデータを追加（担当にした後の記録を集計）</Note>
           </div>
-        ) : obsTable && !obs ? <Note className="shrink-0 text-[11px]">観測記録のデータを足すと記録の数も出る（編集で）</Note> : null
+        ) : obsTable && !obs ? <Note className="shrink-0 text-[11px]">観測記録のデータを追加すると記録数も表示（編集で追加）</Note> : null
       ) : null}
     </div>
   );
@@ -179,13 +179,13 @@ export function AssignmentsFields({ opts, setOpts }: ViewFieldsProps) {
           {HOLD_HOURS.map((h) => <NativeSelectOption key={h} value={String(h)}>{h < 48 ? `${h} 時間` : `${h / 24} 日`}以上</NativeSelectOption>)}
         </NativeSelect>
       ))}
-      {row("完了を数える", (
-        <NativeSelect size="sm" value={String(o.doneDays)} aria-label="完了を数える日数" onChange={(e) => set({ doneDays: Number(e.target.value) })}>
+      {row("完了の集計", (
+        <NativeSelect size="sm" value={String(o.doneDays)} aria-label="完了を集計する日数" onChange={(e) => set({ doneDays: Number(e.target.value) })}>
           {DONE_DAYS.map((d) => <NativeSelectOption key={d} value={String(d)}>直近 {d} 日</NativeSelectOption>)}
         </NativeSelect>
       ))}
-      {row("はじめの見方", (
-        <NativeSelect size="sm" value={o.by} aria-label="はじめのまとめ方" onChange={(e) => set({ by: e.target.value === "images" ? "images" : "people" })}>
+      {row("初期の表示方法", (
+        <NativeSelect size="sm" value={o.by} aria-label="初期のまとめ方" onChange={(e) => set({ by: e.target.value === "images" ? "images" : "people" })}>
           <NativeSelectOption value="people">人ごと</NativeSelectOption>
           <NativeSelectOption value="images">画像ごと</NativeSelectOption>
         </NativeSelect>

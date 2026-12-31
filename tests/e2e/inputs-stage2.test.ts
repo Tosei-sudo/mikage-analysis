@@ -146,21 +146,21 @@ describe("入力の部品（2 段目）", () => {
     const target = part.locator("select[aria-label=対象の観測記録]");
     const obs = await target.locator("option").nth(1).getAttribute("value");
     await target.selectOption(obs!);
-    await part.locator("text=選んだ観測記録の参考情報").waitFor();
+    await part.locator("text=選択した観測記録の参考情報").waitFor();
     await part.locator("text=紐付いた参考情報なし").waitFor();
     await part.locator("button:has-text('更新')").click();
     await said("紐付け 1 件");
     await part.locator(`.infoRow[data-info="${id}"]`).waitFor();
     expect((await rowsOf(INFO_LINKS, `INFO_ID = '${id}'`)).map((f) => [f.attributes.ITEM_TYPE, f.attributes.ITEM_ID])).toEqual([["observation", obs]]);
     // 保存したあとは聞かずに替わる。直した内容があれば、替える前に聞く
-    await part.locator("button:has-text('新しく')").click();
+    await part.locator("button:has-text('新規')").click();
     await expect.poll(() => part.locator("input[aria-label=題名]").inputValue()).toBe("");
     await part.locator("input[aria-label=題名]").fill("書きかけ");
     await part.locator(`.infoRow[data-info="${id}"] button`).first().click();
     await page.click("dialog.modal button:has-text('取消')");
     expect(await part.locator("input[aria-label=題名]").inputValue()).toBe("書きかけ");
     await part.locator(`.infoRow[data-info="${id}"] button`).first().click();
-    await page.click("dialog.modal button:has-text('捨てる')");
+    await page.click("dialog.modal button:has-text('破棄')");
     await expect.poll(() => part.locator("input[aria-label=題名]").inputValue()).toBe("e2e 港でクレーン設置");
     // 削除（紐付けも消える）
     await part.locator("button:has-text('削除')").click();
@@ -178,13 +178,13 @@ describe("入力の部品（2 段目）", () => {
     const image = await target.locator("option").nth(1).getAttribute("value");
     await target.selectOption(image!);
     await sample.locator("button.putIn").click();
-    await said("に画像 1 件を入れる");
+    await said("に画像 1 件を追加");
     await sample.locator(".inside:has-text('1 件')").waitFor();
     const sampleId = await sample.getAttribute("data-event");
     expect((await rowsOf(EVENT_LINKS, `EVENT_ID = '${sampleId}' AND ITEM_ID = '${image}'`)).map((f) => f.attributes.ITEM_TYPE)).toEqual(["image"]);
     // 新しいイベント: 範囲を地図で描く（3 点、ダブルクリックで終わり）
     // 開いたまま 3 時間たってから書き始めたら、始まりの既定は開いたときでなく、書き始めたとき
-    const start = part.locator("input[aria-label=始まり]");
+    const start = part.locator("input[aria-label=開始日時]");
     const opened = await start.inputValue();
     await page.evaluate(() => { const real = Date.now; Object.assign(window, { realNow: real }); Date.now = () => real.call(Date) + 3 * 3_600_000; });
     await part.locator("input[aria-label=イベントの名前]").fill("e2e 地震");
@@ -202,7 +202,7 @@ describe("入力の部品（2 段目）", () => {
     await clickMap(0.5, 0.6, true);
     await part.locator(".shapeText:has-text('範囲（頂点 3）')").waitFor();
     await part.locator("button:has-text('作成')").click();
-    await said("イベント「e2e 地震」を作成・画像 1 件を入れる");
+    await said("イベント「e2e 地震」を作成・画像 1 件を追加");
     const made = await rowsOf(EVENTS, "EVENT_NAME = 'e2e 地震'");
     expect(made).toHaveLength(1);
     expect(made[0].attributes.STATUS).toBe("対応中");
@@ -222,7 +222,7 @@ describe("入力の部品（2 段目）", () => {
     await page.click("dialog.modal button:has-text('取消')");
     expect(await part.locator("input[aria-label=イベントの名前]").inputValue()).toBe("e2e 地震");
     await sample.locator("button").first().click();
-    await page.click("dialog.modal button:has-text('捨てる')");
+    await page.click("dialog.modal button:has-text('破棄')");
     await expect.poll(() => part.locator("input[aria-label=イベントの名前]").inputValue()).toBe("東京湾 船舶事故（サンプル）");
     await removeWhere(EVENTS, `EVENT_ID = '${id}'`);
     await removeWhere(EVENT_LINKS, `EVENT_ID = '${id}' OR ITEM_ID = '${image}'`);
@@ -298,7 +298,7 @@ describe("入力の部品（2 段目）", () => {
       const target = part.locator("select[aria-label=対象の観測記録]");
       if (await target.count()) await target.selectOption(""); // 選んでいると、その記録の参考情報だけが並ぶ
       const name = part.locator(`input[aria-label=${c.name}]`);
-      if (await name.inputValue()) await part.locator("button:has-text('新しく')").click();
+      if (await name.inputValue()) await part.locator("button:has-text('新規')").click();
       await expect.poll(() => name.inputValue()).toBe("");
       const red = part.locator(".box.bad");
       await part.getByRole("button", { name: c.save, exact: true }).click();
@@ -308,7 +308,7 @@ describe("入力の部品（2 段目）", () => {
       if (c.id === "interests") {
         // 形がないと言われたあとは、置いたら消える
         await part.getByRole("button", { name: c.save, exact: true }).click();
-        await expect.poll(() => red.allTextContents()).toEqual(["地点を地図のパネルで置く"]);
+        await expect.poll(() => red.allTextContents()).toEqual(["地点を地図のパネルで指定"]);
         await part.locator(".drawButton").click();
         await clickMap(0.5, 0.5);
         await expect.poll(() => red.count(), { message: "置いたあと" }).toBe(0);

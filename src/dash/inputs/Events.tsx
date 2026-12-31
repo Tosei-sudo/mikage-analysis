@@ -54,11 +54,11 @@ const formOf = (e: Ev): Form => ({
 function msOf(text: string, what: string): number | null {
   if (!text.trim()) return null;
   const v = msOfText(text);
-  if (v === null) throw new Error(`${what}の日時が読めない（YYYY-MM-DD HH:MM）`);
+  if (v === null) throw new Error(`${what}の形式が不正（YYYY-MM-DD HH:MM）`);
   return v;
 }
 
-const valuesOf = (f: Form) => ({ name: f.name, kind: f.kind, status: f.status, start: msOf(f.start, "始まり"), end: msOf(f.end, "終わり"), note: f.note });
+const valuesOf = (f: Form) => ({ name: f.name, kind: f.kind, status: f.status, start: msOf(f.start, "開始日時"), end: msOf(f.end, "終了日時"), note: f.note });
 
 /** 期間の言葉（2026-12-19 09:00〜 / 〜2026-12-20 18:00）。 */
 const period = (e: Ev): string => (e.start === null && e.end === null ? "" : `${when(e.start)}〜${when(e.end)}`);
@@ -123,7 +123,7 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
     const saved = send();
     const v = await call<{ event: Ev; new: boolean; added: number; there: number }>("save", { event, items: put && !f.id && items.length ? items : [] });
     saved(formOf(v.event));
-    status(`イベント「${v.event.name}」を${v.new ? "作成" : "更新"}${v.added || v.there ? `・${word} ${v.added} 件を入れる${v.there ? `（${v.there} 件は入れ済み）` : ""}` : ""}`);
+    status(`イベント「${v.event.name}」を${v.new ? "作成" : "更新"}${v.added || v.there ? `・${word} ${v.added} 件を追加${v.there ? `（${v.there} 件は追加済み）` : ""}` : ""}`);
   });
   const toggle = (e: Ev) => void act.run(async () => {
     const want = e.status === CLOSED ? OPEN : CLOSED;
@@ -133,7 +133,7 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
   });
   const putIn = (e: Ev, unlink = false) => void act.run(async () => {
     const v = await call<{ added?: number; there?: number; removed?: number }>("link", { events: [e.id], items, unlink });
-    status(unlink ? `「${e.name}」から${word} ${v.removed ?? 0} 件を外す` : `「${e.name}」に${word} ${v.added ?? 0} 件を入れる${v.there ? `（${v.there} 件は入れ済み）` : ""}`);
+    status(unlink ? `「${e.name}」から${word} ${v.removed ?? 0} 件を除外` : `「${e.name}」に${word} ${v.added ?? 0} 件を追加${v.there ? `（${v.there} 件は追加済み）` : ""}`);
   });
   const kindOptions = [...kinds, ...(f.kind && !kinds.includes(f.kind) ? [f.kind] : [])];
   return (
@@ -141,22 +141,22 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
       <Bar>
         <span className="text-xs font-medium">対応中のイベント</span>
         <Button size="icon-xs" variant="ghost" aria-label="最新を取得" title="最新を取得" disabled={act.busy} onClick={() => { load(); loadInside(); }}><RefreshCwIcon /></Button>
-        {events ? <Note>{events.length} 件{closed ? `（終了 ${closed} 件は MIKAGE の「イベント」で）` : ""}</Note> : null}
+        {events ? <Note>{events.length} 件{closed ? `（終了 ${closed} 件は MIKAGE の「イベント」に表示）` : ""}</Note> : null}
         {items.length ? <Note className="ml-auto">選択中の{word} {items.length} 件</Note> : null}
       </Bar>
       {!events ? (act.busy ? <Spinner /> : null) : !events.length ? <Note>対応中のイベントなし</Note> : (
         <ul className="eventList flex max-h-48 flex-col overflow-auto rounded border">
           {events.map((e) => (
             <li key={e.id} data-event={e.id} className={cn("eventRow flex items-center gap-1.5 border-t px-1.5 py-0.5 first:border-t-0", f.id === e.id && "bg-muted/60")}>
-              <button type="button" className="min-w-0 flex-1 text-left" onClick={() => void edit(e)} title="押して直す（下の欄に）">
+              <button type="button" className="min-w-0 flex-1 text-left" onClick={() => void edit(e)} title="押すと下の欄で編集">
                 <div className="overflow-hidden text-ellipsis whitespace-nowrap font-medium">{e.name}</div>
                 <div className="overflow-hidden text-xs text-ellipsis whitespace-nowrap text-muted-foreground">{[e.kind, period(e)].filter(Boolean).join("　")}</div>
               </button>
-              {inside[e.id] ? <Badge variant="secondary" className="inside font-normal" title={`選んだ${word}のうち ${inside[e.id]} 件が入っている`}>{inside[e.id]} 件</Badge> : null}
+              {inside[e.id] ? <Badge variant="secondary" className="inside font-normal" title={`選択した${word}のうち ${inside[e.id]} 件を追加済み`}>{inside[e.id]} 件</Badge> : null}
               {!wall && items.length ? (
                 <>
-                  <Button size="xs" variant="outline" className="putIn" disabled={act.busy} onClick={() => putIn(e)} title={`選んだ${word}をこのイベントに入れる`}><PlusIcon />入れる</Button>
-                  {inside[e.id] ? <Button size="icon-xs" variant="ghost" aria-label="外す" title={`選んだ${word}をこのイベントから外す`} disabled={act.busy} onClick={() => putIn(e, true)}><MinusIcon /></Button> : null}
+                  <Button size="xs" variant="outline" className="putIn" disabled={act.busy} onClick={() => putIn(e)} title={`選択した${word}をこのイベントに追加`}><PlusIcon />追加</Button>
+                  {inside[e.id] ? <Button size="icon-xs" variant="ghost" aria-label="除外" title={`選択した${word}をこのイベントから除外`} disabled={act.busy} onClick={() => putIn(e, true)}><MinusIcon /></Button> : null}
                 </>
               ) : null}
               {!wall ? <Button size="xs" variant="ghost" disabled={act.busy} onClick={() => toggle(e)}>終了</Button> : null}
@@ -168,8 +168,8 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
       {wall ? null : (
         <div className="eventForm flex flex-col rounded border px-2 py-1">
           <Bar className="pb-0.5">
-            <span className="text-xs font-medium">{f.id ? "イベントを直す" : "新しいイベント"}</span>
-            {f.id ? <Button size="xs" variant="ghost" className="ml-auto" onClick={() => void fresh()}><PlusIcon />新しく</Button> : null}
+            <span className="text-xs font-medium">{f.id ? "イベントを編集" : "新しいイベント"}</span>
+            {f.id ? <Button size="xs" variant="ghost" className="ml-auto" onClick={() => void fresh()}><PlusIcon />新規</Button> : null}
           </Bar>
           <FieldRow label="名前" as="label"><Input className="h-7 flex-1" value={f.name} aria-label="イベントの名前" onChange={(e) => set({ name: e.target.value })} /></FieldRow>
           <FieldRow label="種別">
@@ -183,9 +183,9 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
             </NativeSelect>
           </FieldRow>
           <FieldRow label="期間">
-            <Input className="h-7 w-36" value={f.start} placeholder="始まり" aria-label="始まり" onChange={(e) => set({ start: e.target.value })} />
+            <Input className="h-7 w-36" value={f.start} placeholder="開始日時" aria-label="開始日時" onChange={(e) => set({ start: e.target.value })} />
             <span className="text-xs">〜</span>
-            <Input className="h-7 w-36" value={f.end} placeholder="終わり（なし）" aria-label="終わり" onChange={(e) => set({ end: e.target.value })} />
+            <Input className="h-7 w-36" value={f.end} placeholder="終了日時（なし）" aria-label="終了日時" onChange={(e) => set({ end: e.target.value })} />
           </FieldRow>
           <FieldRow label="メモ"><Input className="h-7 flex-1" value={f.note} aria-label="メモ" onChange={(e) => set({ note: e.target.value })} /></FieldRow>
           {hasArea ? (
@@ -196,9 +196,9 @@ export function EventsInput({ p, part, state, wall, targets, call }: InputProps)
           ) : null}
           <Bar className="pt-1">
             <Button size="sm" disabled={act.busy} onClick={save}>{f.id ? "更新" : "作成"}</Button>
-            {!f.id && items.length ? <Check checked={put} onChange={setPut} className="text-xs">選んだ{word}（{items.length} 件）を入れる</Check> : null}
+            {!f.id && items.length ? <Check checked={put} onChange={setPut} className="text-xs">選択した{word}（{items.length} 件）を追加</Check> : null}
           </Bar>
-          {f.status === CLOSED && !f.end.trim() ? <Note>終了で終わりの日時がなければ今の日時</Note> : null}
+          {f.status === CLOSED && !f.end.trim() ? <Note>状態が「終了」で終了日時が空欄の場合は、現在の日時を設定</Note> : null}
         </div>
       )}
     </div>

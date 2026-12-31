@@ -211,7 +211,7 @@ export function ImageView({ p, state, targets, opts: rawOpts, wall, call, blob }
     if (!compareKey || compareKey === mainKey) { setCompare(null); setCompareLook(null); return; }
     setBusy((n) => n + 1);
     open(compareKey, 0).then((s) => { if (live && s) { setCompare(s); remember(compareKey, s.opened); } })
-      .catch((e: Error) => { if (live) { setCompareProblem(`比べる画像: ${e.message}`); setCompare(null); setCompareLook(null); } })
+      .catch((e: Error) => { if (live) { setCompareProblem(`比較する画像: ${e.message}`); setCompare(null); setCompareLook(null); } })
       .finally(() => setBusy((n) => n - 1));
     return () => { live = false; };
   }, [compareKey, mainKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -539,7 +539,7 @@ export function ImageView({ p, state, targets, opts: rawOpts, wall, call, blob }
           return;
         }
         const sunNow = effectiveSun();
-        if (!sunNow) { setProblem("太陽高度が不明。太陽高度（°）を入力してから測る"); return; }
+        if (!sunNow) { setProblem("太陽高度が不明。太陽高度（°）を入力してから計測"); return; }
         const tip = shadowTip(f, ev.coordinate, sunNow);
         setProblem("");
         setShadows((xs) => [...xs, measureShadow((xs.at(-1)?.n ?? 0) + 1, f, tip, sunNow)]);
@@ -619,7 +619,7 @@ export function ImageView({ p, state, targets, opts: rawOpts, wall, call, blob }
       <NativeSelectOption value="">{none}</NativeSelectOption>
       {value && ![...choices.fromTargets, ...choices.fromLayers, ...choices.fromRecent].some((x) => x.key === value) ? <NativeSelectOption value={value}>{label}</NativeSelectOption> : null}
       {choices.fromTargets.filter((x) => x.key !== skip).length ? (
-        <NativeSelectOptGroup label="選んだ画像">{choices.fromTargets.filter((x) => x.key !== skip).map((x) => <NativeSelectOption key={x.key} value={x.key}>{x.label}</NativeSelectOption>)}</NativeSelectOptGroup>
+        <NativeSelectOptGroup label="選択した画像">{choices.fromTargets.filter((x) => x.key !== skip).map((x) => <NativeSelectOption key={x.key} value={x.key}>{x.label}</NativeSelectOption>)}</NativeSelectOptGroup>
       ) : null}
       {choices.fromRecent.filter((x) => x.key !== skip).length ? (
         <NativeSelectOptGroup label="このパネルで開いた画像">{choices.fromRecent.filter((x) => x.key !== skip).map((x) => <NativeSelectOption key={x.key} value={x.key}>{x.label}</NativeSelectOption>)}</NativeSelectOptGroup>
@@ -634,7 +634,7 @@ export function ImageView({ p, state, targets, opts: rawOpts, wall, call, blob }
   const sunShown = (() => {
     const s = effectiveSun();
     if (s) return sunText(s, sun?.time ?? main?.opened.time ?? null, (ms) => timeText(ms));
-    return sun?.why || "根元を押すと、撮像のときの太陽を MIKAGE に聞く";
+    return sun?.why || "根元を押すと、撮像時の太陽の位置を MIKAGE に問い合わせ";
   })();
 
   return (
@@ -643,14 +643,14 @@ export function ImageView({ p, state, targets, opts: rawOpts, wall, call, blob }
         <>
           <div className="flex flex-wrap items-center gap-1.5 text-sm">
             <span className="shrink-0 text-xs text-muted-foreground">画像</span>
-            {choose(mainKey, main ? main.opened.name : mainKey, (v) => { setMainKey(v); setFile(0); }, "見る画像", "（画像を選ぶ）")}
+            {choose(mainKey, main ? main.opened.name : mainKey, (v) => { setMainKey(v); setFile(0); }, "表示する画像", "（画像を選択）")}
             {main && main.opened.files.length > 1 ? (
               <NativeSelect size="sm" className="max-w-[12rem]" value={String(file)} aria-label="画像のファイル" onChange={(e) => setFile(Number(e.target.value))}>
                 {main.opened.files.map((f, i) => <NativeSelectOption key={i} value={String(i)}>{f}</NativeSelectOption>)}
               </NativeSelect>
             ) : null}
-            <span className="shrink-0 text-xs text-muted-foreground">比べる</span>
-            {choose(compareKey, compare ? compare.opened.name : compareKey, setCompareKey, "比べる画像", "なし", mainKey)}
+            <span className="shrink-0 text-xs text-muted-foreground">比較</span>
+            {choose(compareKey, compare ? compare.opened.name : compareKey, setCompareKey, "比較する画像", "なし", mainKey)}
             {compare ? (
               <ToggleGroup type="single" variant="outline" size="sm" value={vertical ? "v" : "h"} aria-label="スワイプの向き" onValueChange={(v) => { if (v) setVertical(v === "v"); }}>
                 <ToggleGroupItem value="v" className="px-2">左右</ToggleGroupItem>
@@ -659,10 +659,10 @@ export function ImageView({ p, state, targets, opts: rawOpts, wall, call, blob }
             ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <ToggleGroup type="single" variant="outline" size="sm" value={tool} aria-label="道具" onValueChange={(v) => { if (v) chooseTool(v as Tool); }}>
+            <ToggleGroup type="single" variant="outline" size="sm" value={tool} aria-label="ツール" onValueChange={(v) => { if (v) chooseTool(v as Tool); }}>
               <ToggleGroupItem value="pan" className="px-2" title="地図を動かす"><HandIcon />移動</ToggleGroupItem>
               {taker ? (
-                <ToggleGroupItem value="record" className="px-2" title="画像の上を押して対象物を測り、「観測記録の作成」に渡す（後端 → 前端 → 側面）。白抜きの印を押すと継続、この画像の記録を押すと直す">
+                <ToggleGroupItem value="record" className="px-2" title="画像の上を押して対象物を測り、「観測記録の作成」に渡す（後端 → 前端 → 側面）。白抜きの印を押すと継続、この画像の記録を押すと編集">
                   <ClipboardPenIcon />クリック記録
                 </ToggleGroupItem>
               ) : null}
@@ -698,19 +698,19 @@ export function ImageView({ p, state, targets, opts: rawOpts, wall, call, blob }
         ) : null}
         {!wall && tool === "record" && main ? (
           <div className="recordHint pointer-events-none absolute top-1 left-10 z-10 max-w-[80%] rounded bg-background/90 px-1.5 py-0.5 text-xs font-medium">
-            {!scene ? "画像 ID のないレイヤーには記録不可（画像カタログの画像を選ぶ）"
-              : elsewhere ? "「観測記録の作成」は別の画像の記録を入力中（保存か取消で、この画像に替わる）"
+            {!scene ? "画像 ID のないレイヤーには記録不可（画像カタログの画像を選択）"
+              : elsewhere ? "「観測記録の作成」は別の画像の記録を入力中（保存か取消で、この画像に切り替え）"
                 : board ? rec.hintOf(placedHere, count) : "「観測記録の作成」がこの画像の記録を読み込み中"}
           </div>
         ) : null}
         {!mainKey && !busy ? (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <Note className="rounded bg-background/85 px-2 py-1">ほかのパネル（表・画像のカード・地図）で画像を選ぶか、上で選ぶ（QGIS で開いている画像も）</Note>
+            <Note className="rounded bg-background/85 px-2 py-1">他のパネル（表・画像のカード・地図）か、上の欄で画像を選択（QGIS で開いている画像も選択可能）</Note>
           </div>
         ) : null}
         {main ? (
           <div className="imageInfo pointer-events-none absolute right-8 bottom-1 max-w-[70%] overflow-hidden text-ellipsis whitespace-nowrap rounded bg-background/85 px-1.5 py-0.5 text-xs">
-            {openedText(main.opened, (ms) => timeText(ms))}{compare ? ` ／ 比べる: ${compare.opened.name}` : ""}
+            {openedText(main.opened, (ms) => timeText(ms))}{compare ? ` ／ 比較: ${compare.opened.name}` : ""}
           </div>
         ) : null}
       </div>
@@ -802,7 +802,7 @@ function Correction({ main, presets, ops, preset, firstLook, look, setOps, setPr
         <label className="flex items-center gap-2">
           <span className="w-[4.5rem] shrink-0 text-xs text-muted-foreground">DRA</span>
           <Switch checked={dra} aria-label="DRA（表示範囲で自動レンジ）" onCheckedChange={(v) => setOps(withDra(ops, v))} />
-          <span className="text-xs text-muted-foreground">表示している範囲の統計で引き伸ばす</span>
+          <span className="text-xs text-muted-foreground">表示範囲の統計で引き伸ばし</span>
         </label>
         <div className="flex items-center gap-1.5">
           <span className="w-[4.5rem] shrink-0 text-xs text-muted-foreground">バンド</span>
@@ -827,7 +827,7 @@ function Correction({ main, presets, ops, preset, firstLook, look, setOps, setPr
           );
         })}
         <div className="flex items-center gap-2 pt-1">
-          <Button variant="ghost" size="xs" onClick={() => { setPreset(firstLook.preset); setOps(firstLook.ops); }}><RotateCcwIcon />はじめに戻す</Button>
+          <Button variant="ghost" size="xs" onClick={() => { setPreset(firstLook.preset); setOps(firstLook.ops); }}><RotateCcwIcon />初期状態に戻す</Button>
           {look && !look.eight ? <Note className="ml-auto overflow-hidden text-ellipsis whitespace-nowrap">引き伸ばし {look.black.map((b, i) => `${formatValue(b)}–${formatValue(look.white[i])}`).join("・")}</Note> : null}
         </div>
       </PopoverContent>
@@ -849,14 +849,14 @@ function ShadowPanel({ p, sunShown, needManual, manual, setManual, snap, setSnap
       <div className="flex flex-wrap items-center gap-2">
         <Note className="min-w-0 flex-1">{sunShown}</Note>
         <label className="flex items-center gap-1 text-xs">
-          {needManual ? "太陽高度（°）" : "太陽高度を変える（°）"}
+          {needManual ? "太陽高度（°）" : "太陽高度を変更（°）"}
           <Input className="h-6 w-16 text-xs" inputMode="decimal" value={manual} aria-label="太陽高度（入力）" onChange={(e) => setManual(e.target.value)} />
         </label>
         <label className="flex items-center gap-1 text-xs" title="影の先を、太陽と反対の向き（影の向き）の線の上に合わせる">
           <Switch checked={snap && canSnap} disabled={!canSnap} aria-label="影の向きに合わせる" onCheckedChange={setSnap} />影の向きに合わせる
         </label>
       </div>
-      <Note>{foot ? (live ? `影 ${formatMetres(live.shadow)}${live.height !== null ? `・高さ ${formatMetres(live.height)}` : ""}（影の先を押す。Esc で取り消し）` : "影の先を押す（Esc で取り消し）") : "物の根元を押し、次に影の先を押す"}</Note>
+      <Note>{foot ? (live ? `影 ${formatMetres(live.shadow)}${live.height !== null ? `・高さ ${formatMetres(live.height)}` : ""}（影の先を押す。Esc で取消）` : "影の先を押す（Esc で取消）") : "対象の根元を押し、次に影の先を押す"}</Note>
       {shadows.length ? (
         <table className="w-full max-w-md text-xs tabular-nums">
           <thead><tr className="text-muted-foreground"><th className="text-left font-normal">番号</th><th className="text-right font-normal">影の長さ</th><th className="text-right font-normal">高さ</th><th className="text-right font-normal">太陽高度</th><th /></tr></thead>
@@ -865,7 +865,7 @@ function ShadowPanel({ p, sunShown, needManual, manual, setManual, snap, setSnap
               <tr key={s.n} className="shadowRow">
                 <td>{s.n}</td><td className="text-right">{formatMetres(s.shadow)}</td><td className="text-right font-semibold">{formatMetres(s.height)}</td>
                 <td className="text-right">{s.elevation.toFixed(1)}°</td>
-                <td className="w-6 text-right"><Button variant="ghost" size="icon-xs" aria-label={`${s.n} を消す`} onClick={() => remove(s.n)}><XIcon /></Button></td>
+                <td className="w-6 text-right"><Button variant="ghost" size="icon-xs" aria-label={`${s.n} を消去`} onClick={() => remove(s.n)}><XIcon /></Button></td>
               </tr>
             ))}
           </tbody>
@@ -874,7 +874,7 @@ function ShadowPanel({ p, sunShown, needManual, manual, setManual, snap, setSnap
       {shadows.length ? (
         <div className="flex gap-1.5">
           <Button variant="outline" size="xs" onClick={copy}>表をコピー</Button>
-          <Button variant="ghost" size="xs" onClick={clear}><Trash2Icon />すべて消す</Button>
+          <Button variant="ghost" size="xs" onClick={clear}><Trash2Icon />すべて消去</Button>
         </div>
       ) : null}
     </div>
@@ -896,17 +896,17 @@ function SpectrumPanel({ p, lines, labels, name, tool, remove, clear }: {
               <div key={l.n} className="spectrumLine flex items-center gap-1 text-xs">
                 <span className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: l.color }} />
                 <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap" title={l.label}>{l.n} {l.label}</span>
-                <Button variant="ghost" size="icon-xs" aria-label={`${l.n} を消す`} onClick={() => remove(l.n)}><XIcon /></Button>
+                <Button variant="ghost" size="icon-xs" aria-label={`${l.n} を消去`} onClick={() => remove(l.n)}><XIcon /></Button>
               </div>
             ))}
             <div className="mt-auto flex gap-1">
               <Button variant="outline" size="xs" onClick={save}><DownloadIcon />CSV で保存</Button>
-              <Button variant="ghost" size="xs" onClick={clear}><Trash2Icon />消す</Button>
+              <Button variant="ghost" size="xs" onClick={clear}><Trash2Icon />消去</Button>
             </div>
           </div>
         </>
       ) : (
-        <Note className="m-auto">{tool === "box" ? "画像の上をドラッグして範囲を囲む（バンドごとの平均・最小・最大）" : "画像の上を押す（その点のバンドごとの値）"}。8 本まで重ねて比べる</Note>
+        <Note className="m-auto">{tool === "box" ? "画像の上をドラッグして範囲を囲む（バンドごとの平均・最小・最大）" : "画像の上を押す（その点のバンドごとの値）"}。8 本まで重ねて比較可能</Note>
       )}
     </div>
   );
@@ -994,13 +994,13 @@ export function ImageViewFields({ opts: raw, setOpts }: ViewFieldsProps) {
   );
   return (
     <>
-      {row("はじめの補正", (
-        <NativeSelect size="sm" value={o.preset} aria-label="はじめの補正" onChange={(e) => set({ preset: e.target.value })}>
+      {row("初期の補正", (
+        <NativeSelect size="sm" value={o.preset} aria-label="初期の補正" onChange={(e) => set({ preset: e.target.value })}>
           <NativeSelectOption value="">補正なし</NativeSelectOption>
           {presets.length ? presets.map((p) => <NativeSelectOption key={p.id} value={p.id}>{p.label}</NativeSelectOption>) : <NativeSelectOption value={o.preset}>{o.preset || "自動"}</NativeSelectOption>}
         </NativeSelect>
       ))}
-      {row("DRA", <Switch checked={o.dra} aria-label="はじめの DRA" onCheckedChange={(v) => set({ dra: v })} />)}
+      {row("DRA", <Switch checked={o.dra} aria-label="初期の DRA" onCheckedChange={(v) => set({ dra: v })} />)}
       {row("背景地図", (
         <NativeSelect size="sm" value={o.base} aria-label="背景地図" onChange={(e) => set({ base: e.target.value })}>
           <NativeSelectOption value="">「SQL・地図」と同じ</NativeSelectOption>
@@ -1008,7 +1008,7 @@ export function ImageViewFields({ opts: raw, setOpts }: ViewFieldsProps) {
           {ms.baseMaps().map((b) => <NativeSelectOption key={b.id} value={b.id}>{b.label}</NativeSelectOption>)}
         </NativeSelect>
       ))}
-      <Note>QGIS のレイヤーの補正・画像ルールがある画像は、そちらで始める</Note>
+      <Note>QGIS のレイヤーの補正・画像ルールがある画像は、その補正を初期状態に適用</Note>
     </>
   );
 }

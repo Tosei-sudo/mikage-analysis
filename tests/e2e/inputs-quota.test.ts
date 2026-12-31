@@ -130,17 +130,17 @@ describe("年間撮像上限", () => {
       await card.locator(".quotaRest:has-text('残り 124 枚')").waitFor();
       expect([await left("第1班"), await left("第2班"), await left("")]).toEqual([10, 24, 90]);
       expect(await part.locator(".quotaCard").count()).toBe(3);
-      await part.locator("text=上限なし（数えるだけ）").waitFor();
+      await part.locator("text=上限なし（集計のみ）").waitFor();
 
       // 第2班の残りを第1班へドラッグ → 枚数と理由 → 移す
       await dragTo(row("第2班"), row("第1班"));
       await page.locator("[role=dialog] >> text=第2班（残り 24）→ 第1班（残り 10）").waitFor();
-      await page.locator("input[aria-label=移す枚数]").fill("30");
+      await page.locator("input[aria-label=移動する枚数]").fill("30");
       await page.locator("[role=dialog] >> text=移せるのは「第2班」の残り 24 枚まで").waitFor();
-      await page.locator("input[aria-label=移す枚数]").fill("10");
-      await page.locator("[role=dialog] >> text=移した後: 第2班 残り 14・第1班 残り 20").waitFor();
-      await page.locator("input[aria-label=移す理由]").fill("e2e 撮像の集中");
-      await page.locator("[role=dialog] button:has-text('移す')").click();
+      await page.locator("input[aria-label=移動する枚数]").fill("10");
+      await page.locator("[role=dialog] >> text=移動後: 第2班 残り 14・第1班 残り 20").waitFor();
+      await page.locator("input[aria-label=移動の理由]").fill("e2e 撮像の集中");
+      await page.locator("[role=dialog] button:has-text('移動')").click();
       await said("第2班 → 第1班 10 枚");
       await card.locator("[data-team='第1班'] .quotaLeft:text-is('20')").waitFor();
       expect(await sharesNow()).toEqual({ "第1班": 160, "第2班": 140 });
@@ -160,7 +160,7 @@ describe("年間撮像上限", () => {
 
       // 去年は見るだけ（配分を設定…なし）
       await part.locator("select[aria-label=年]").selectOption("-1");
-      await part.locator("text=去年の配分は見るだけ").waitFor();
+      await part.locator("text=昨年の配分は表示のみ").waitFor();
       expect(await part.locator("button.quotaSet").count()).toBe(0);
       expect(errors).toEqual([]);
       expect(writes).toEqual([]);

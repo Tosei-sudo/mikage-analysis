@@ -92,7 +92,7 @@ export function ApprovalInput({ state, wall, targets, call }: InputProps) {
   return (
     <div className="approvalInput flex flex-col gap-1.5 text-sm">
       <Bar>
-        <span className="text-xs font-medium">{chosen ? "選んだ撮像依頼" : "承認待ち"}</span>
+        <span className="text-xs font-medium">{chosen ? "選択した撮像依頼" : "承認待ち"}</span>
         <Button size="icon-xs" variant="ghost" aria-label="最新を取得" title="最新を取得" disabled={act.busy} onClick={load}><RefreshCwIcon /></Button>
         {rows ? <Note>{rows.length} 件</Note> : null}
         {w?.groups.length ? <Note className="ml-auto">まとめ役: {w.groups.join("・")}</Note> : null}
@@ -101,14 +101,14 @@ export function ApprovalInput({ state, wall, targets, call }: InputProps) {
       {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
       {!rows ? (act.busy ? <Spinner /> : null) : !rows.length ? (
         <Note className="py-1">
-          {chosen ? "選んだ依頼なし" : !w?.allowed ? "依頼の承認は撮像依頼・撮像計画の担当だけ（MIKAGE の担当）" : w.groups.length ? "承認待ちの依頼なし" : "まとめ役のチームなし（承認待ちはまとめ役だけ）"}
+          {chosen ? "選択した依頼なし" : !w?.allowed ? "依頼の承認は撮像依頼・撮像計画の担当のみ（MIKAGE の担当）" : w.groups.length ? "承認待ちの依頼なし" : "まとめ役のチームなし（承認待ちの表示はまとめ役のみ）"}
         </Note>
       ) : (
         <ul className="requestList flex flex-col rounded border">
           {rows.map((r) => (
             <li key={`${r.store}\t${r.id}`} data-request={r.id} className="requestRow flex items-start gap-1.5 border-t px-1.5 py-1 first:border-t-0">
               {canDecide && r.mayDecide
-                ? <Check checked={picked.has(`${r.store}\t${r.id}`)} onChange={(v) => flip(r, v)} label={`${r.name}を選ぶ`} className="pt-0.5" />
+                ? <Check checked={picked.has(`${r.store}\t${r.id}`)} onChange={(v) => flip(r, v)} label={`${r.name}を選択`} className="pt-0.5" />
                 : <span className="w-4 shrink-0" />}
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-1.5">
@@ -134,7 +134,7 @@ export function ApprovalInput({ state, wall, targets, call }: InputProps) {
               <Button key={d} size="sm" variant={d === "承認" ? "default" : "outline"} disabled={act.busy || !sel.length} onClick={() => decide(d)}>{d}</Button>
             ))}
             <Note>{sel.length ? `${sel.length} 件を選択` : "依頼を選択"}</Note>
-            <Note className="ml-auto">中身を変えてから承認（調整）は MIKAGE で</Note>
+            <Note className="ml-auto">内容を変更して承認（調整）する場合は MIKAGE を使用</Note>
           </Bar>
         </div>
       ) : null}

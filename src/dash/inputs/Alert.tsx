@@ -95,10 +95,10 @@ export function AlertInput({ state, wall, targets, call }: InputProps) {
                   <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-medium" title={x.id}>{x.name || x.id}</span>
                   <span className="text-muted-foreground">{x.kind}</span>
                   {x.reported ? <Badge variant="secondary" className="reportedMark h-4 px-1 text-[10px]">通報済み</Badge> : null}
-                  {x.correction ? <Badge variant="outline" className="h-4 px-1 text-[10px]" title="前の通報から変わった項目">{x.correction}</Badge> : null}
+                  {x.correction ? <Badge variant="outline" className="h-4 px-1 text-[10px]" title="前の通報からの変更項目">{x.correction}</Badge> : null}
                 </div>
-                {x.near?.length ? <div className="nearNote text-xs text-warning">近傍: {x.near.join("、")}（範囲の中ではない。通報文では区別なし）</div> : null}
-                {x.nearCountry?.length ? <div className="nearCountryNote text-xs text-muted-foreground">近傍の国: {x.nearCountry.join("、")}（範囲の中ではない。通報文では区別なし）</div> : null}
+                {x.near?.length ? <div className="nearNote text-xs text-warning">近傍: {x.near.join("、")}（範囲外。通報文では区別なし）</div> : null}
+                {x.nearCountry?.length ? <div className="nearCountryNote text-xs text-muted-foreground">近傍の国: {x.nearCountry.join("、")}（範囲外。通報文では区別なし）</div> : null}
                 <Input className="alertLine h-7 font-mono text-xs" value={lines[i] ?? ""} aria-label={`通報の行 ${i + 1}`} readOnly={wall}
                   onChange={(e) => setLines(lines.map((l, j) => (j === i ? e.target.value : l)))} />
               </li>
@@ -107,11 +107,11 @@ export function AlertInput({ state, wall, targets, call }: InputProps) {
           {got.notes.length ? <Notice tone="warn">{got.notes.join("。")}</Notice> : null}
           <Bar>
             <Button size="sm" className="sendAlert" disabled={wall || act.busy || !got.items.length} onClick={() => send(true)}
-              title={`${outputsOf(f, state.log === true)}へ（通報の表に記録すると、ほかの人には通報済み）`}>
+              title={`${outputsOf(f, state.log === true)}へ（通報の表に記録すると、他の人には通報済みと表示）`}>
               {act.busy ? <Spinner /> : null}記録してコピー
             </Button>
             <Button size="sm" variant="outline" className="copyAlert" disabled={wall || act.busy || !got.items.length} onClick={() => send(false)}
-              title="クリップボードへだけ（通報の表には記録しない）">記録せずにコピー</Button>
+              title="クリップボードへのコピーのみ（通報の表には記録なし）">記録せずにコピー</Button>
             {state.mail === true ? <Check checked={mail} disabled={wall} onChange={setMail}>メールも作成</Check> : null}
             {edited ? <Button size="xs" variant="ghost" onClick={() => setLines(got.items.map((x) => x.line))}>行を元に戻す</Button> : null}
           </Bar>

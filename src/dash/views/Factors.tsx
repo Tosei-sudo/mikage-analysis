@@ -23,8 +23,8 @@ const DOWN = "var(--s2)";
 const TOTAL = "color-mix(in srgb, var(--muted-foreground) 55%, transparent)";
 /** 偶然の揺れの範囲の色の濃さ。 */
 const PALE = 0.38;
-const TIP_SCORE = "前の期間と今の期間で、内訳の割合が入れ替わった分。全体が同じ割合で増えた・減ったなら 0%。偶然の揺れの範囲の値は数えない（どの値も揺れの範囲なら「揺れの範囲」）";
-const TIP_IMAGES = "記録が 1 件以上ある画像の枚数で分けた。画像が増えた分 = 画像の増減 × 1 枚あたり（前と今の平均）、残りが 1 枚あたりが増えた分";
+const TIP_SCORE = "前の期間と現在の期間で、内訳の割合が入れ替わった分。全体が同じ割合で増減した場合は 0%。偶然の揺れの範囲の値は対象外（すべての値が揺れの範囲の場合は「揺れの範囲」）";
+const TIP_IMAGES = "記録が 1 件以上ある画像の枚数で分解。画像が増えた分 = 画像の増減 × 1 枚あたり（前と現在の平均）、残りが 1 枚あたりの増えた分";
 
 const signed = (v: number, text: string) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${text}`;
 
@@ -42,10 +42,10 @@ function BridgeChart({ b, o, c, names, onRow }: BridgeProps) {
   const fmt = fs.amount(o);
   const at = (v: number) => `${Math.min(100, Math.max(0, ((v - b.lo) / (b.hi - b.lo)) * 100))}%`;
   const wide = (a: number, z: number) => `${Math.max(0, ((Math.min(b.hi, Math.max(a, z)) - Math.max(b.lo, Math.min(a, z))) / (b.hi - b.lo)) * 100)}%`;
-  const label = (r: BridgeRow) => (r.kind === "before" ? "前の期間" : r.kind === "now" ? "今の期間" : r.kind === "rest" ? `ほか ${r.count!.toLocaleString("ja-JP")} 種類` : names.value(c!.dim, r.v!.value));
+  const label = (r: BridgeRow) => (r.kind === "before" ? "前の期間" : r.kind === "now" ? "現在の期間" : r.kind === "rest" ? `ほか ${r.count!.toLocaleString("ja-JP")} 種類` : names.value(c!.dim, r.v!.value));
   return (
     // 右の余白は棒の先の数の分
-    <div className="factorBridge relative text-[13px]" role="table" aria-label="前の期間から今の期間への増減">
+    <div className="factorBridge relative text-[13px]" role="table" aria-label="前の期間から現在の期間への増減">
       <div aria-hidden className="absolute inset-y-0 right-[var(--fr)] left-[var(--fl)] mr-16">
         {b.ticks.map((t) => <span key={t} className="absolute top-0 bottom-5 border-l border-border/70" style={{ left: at(t) }} />)}
         {b.ticks.map((t) => <span key={t} className="absolute bottom-0 -translate-x-1/2 text-[11px] whitespace-nowrap text-muted-foreground tabular-nums" style={{ left: at(t) }}>{fmt(t, false)}</span>)}
@@ -59,7 +59,7 @@ function BridgeChart({ b, o, c, names, onRow }: BridgeProps) {
           const name = label(r);
           const full = r.kind === "value" ? names.value(c!.dim, r.v!.value, true) : name;
           const words = total ? fmt(r.now).trim() : signed(diff, fmt(Math.abs(diff), false));
-          const tip = total ? undefined : `${full}: ${fmt(r.before)}→ ${fmt(r.now)}（${words}）${r.chance ? "。偶然の揺れの範囲" : ""}。${r.kind === "rest" ? "押すとすべて出す" : "押すとこの中の要因へ"}`;
+          const tip = total ? undefined : `${full}: ${fmt(r.before)}→ ${fmt(r.now)}（${words}）${r.chance ? "。偶然の揺れの範囲" : ""}。${r.kind === "rest" ? "押すとすべて表示" : "押すとこの中の要因を表示"}`;
           const body = (
             <>
               <span role="cell" className={cn("w-[var(--fl)] shrink-0 overflow-hidden pr-2 text-right text-ellipsis whitespace-nowrap", strong && "font-semibold")}>{name}</span>
@@ -92,7 +92,7 @@ const MOST = 8;
 
 function ColumnList({ p, r, o, names, onPick }: { p: Panel; r: FactorResult; o: FactorOpts; names: fs.Names; onPick: (id: string) => void }) {
   const best = Math.max(0.1, ...r.columns.map((c) => c.score ?? 0));
-  // 変わった列（少なくとも 5 つ、多くて 8 つ）と、今出している列。ほかは下の「ほかの列で分ける」に
+  // 変わった列（少なくとも 5 つ、多くて 8 つ）と、今出している列。ほかは下の「他の列で分ける」に
   const top = Math.min(MOST, Math.max(LEAST, r.columns.filter((c) => c.score === null || c.score > 0).length));
   const listed = r.columns.filter((c, i) => i < top || c.id === r.shown?.id);
   const rest = r.columns.filter((c) => !listed.includes(c));
@@ -104,7 +104,7 @@ function ColumnList({ p, r, o, names, onPick }: { p: Panel; r: FactorResult; o: 
   const rank = (c: string) => (skipped(c, kinds[c]) ? 1 : 0);
   return (
     <div className="factorColumns flex min-w-0 flex-col gap-0.5">
-      <div className="px-2 pb-1 text-xs text-muted-foreground" title={TIP_SCORE}>{r.columns.some((c) => c.score !== null) ? "内訳の変わり方が大きい列" : "分ける列"}</div>
+      <div className="px-2 pb-1 text-xs text-muted-foreground" title={TIP_SCORE}>{r.columns.some((c) => c.score !== null) ? "内訳の変化が大きい列" : "分ける列"}</div>
       {listed.map((c) => {
         const on = c.id === r.shown?.id;
         const name = names.column(c.dim);
@@ -123,8 +123,8 @@ function ColumnList({ p, r, o, names, onPick }: { p: Panel; r: FactorResult; o: 
       })}
       {!listed.length ? <Note className="px-2">自動で分けられる列なし</Note> : null}
       {rest.length || more.length ? (
-        <NativeSelect size="sm" className="mt-1 w-full" value="" aria-label="ほかの列で分ける" onChange={(e) => { if (e.target.value) onPick(e.target.value); }}>
-          <NativeSelectOption value="">ほかの列で分ける…</NativeSelectOption>
+        <NativeSelect size="sm" className="mt-1 w-full" value="" aria-label="他の列で分ける" onChange={(e) => { if (e.target.value) onPick(e.target.value); }}>
+          <NativeSelectOption value="">他の列で分ける…</NativeSelectOption>
           {rest.map((c) => <NativeSelectOption key={c.id} value={c.id}>{names.column(c.dim)}</NativeSelectOption>)}
           {[...more].sort((a, b) => rank(a) - rank(b)).map((c) => <NativeSelectOption key={c} value={c}>{names.column({ column: c })}</NativeSelectOption>)}
         </NativeSelect>
@@ -219,19 +219,19 @@ export function FactorsPane({ p, opts, onChange, id }: PaneProps) {
         <div className="order-1 flex min-w-0 flex-col gap-1.5 [--fl:7rem] [--fr:0rem] @lg:[--fl:8.5rem] @lg:[--fr:6.5rem] @2xl:order-2">
           <div className="flex items-baseline gap-2 text-[13px] text-muted-foreground">
             <div className="min-w-0 flex-1">{back}</div>
-            <span className="hidden shrink-0 text-xs @lg:inline">前 → 今</span>
+            <span className="hidden shrink-0 text-xs @lg:inline">前 → 現在</span>
           </div>
           <BridgeChart b={b} o={o} c={r.shown} names={names} onRow={open} />
           <div className="factorLegend flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
             <Swatch color={UP}>増えた</Swatch><Swatch color={DOWN}>減った</Swatch>
-            <span title="増減が 2√(前 + 今) より小さい（件数が偶然に揺れる幅。合計は値の大きさも見る）">薄い色は、偶然の揺れの範囲</span>
+            <span title="増減が 2√(前 + 現在) より小さい（件数が偶然に揺れる幅。合計は値の大きさも考慮）">薄い色は、偶然の揺れの範囲</span>
             {b.lo > 0 ? <span className="factorCut">横軸は {fmt(b.lo)}から</span> : null}
-            {all ? <Button variant="outline" size="xs" onClick={() => setAll(false)}>主な値だけ</Button> : null}
+            {all ? <Button variant="outline" size="xs" onClick={() => setAll(false)}>主な値のみ</Button> : null}
           </div>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Button variant="outline" size="xs" onClick={() => fs.showFactorRecords(got.given, words.name)}>今の期間の元の記録を見る</Button>
+        <Button variant="outline" size="xs" onClick={() => fs.showFactorRecords(got.given, words.name)}>現在の期間の元の記録を表示</Button>
         {note ? <Note className="factorNote">{note}</Note> : null}
         {cut ? <Note>データ「{p.data}」は行数の上限までの一部のみ</Note> : null}
       </div>
@@ -247,7 +247,7 @@ function Swatch({ color, children }: { color: string; children: ReactNode }) {
 function Crumbs({ o, r, names, onBack }: { o: FactorOpts; r: FactorResult | null; names: fs.Names; onBack: (path: FactorFixed[]) => void }) {
   const link = "rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring";
   return (
-    <nav aria-label="たどった段" className="factorCrumbs flex flex-wrap items-center gap-x-1">
+    <nav aria-label="たどった階層" className="factorCrumbs flex flex-wrap items-center gap-x-1">
       {o.path.length ? <button type="button" className={cn(link, "text-primary")} onClick={() => onBack([])}>すべて</button> : <span>すべて</span>}
       {o.path.map((f, i) => {
         const name = f.values.map((v) => names.value(f, v)).join("・");
@@ -258,7 +258,7 @@ function Crumbs({ o, r, names, onBack }: { o: FactorOpts; r: FactorResult | null
           </Fragment>
         );
       })}
-      {r?.shown ? <><ChevronRightIcon className="size-3" aria-hidden /><b className="font-semibold text-foreground">{names.column(r.shown.dim)}ごと</b><span>（行を押すと、その中の要因へ）</span></> : null}
+      {r?.shown ? <><ChevronRightIcon className="size-3" aria-hidden /><b className="font-semibold text-foreground">{names.column(r.shown.dim)}ごと</b><span>（行を押すと、その中の要因を表示）</span></> : null}
     </nav>
   );
 }
@@ -274,8 +274,8 @@ function SpanLine({ opts, onChange }: { opts: FactorOpts; onChange: (o: FactorOp
   );
 }
 const HowSelect = ({ value, onChange }: { value: CompareHow; onChange: (v: CompareHow) => void }) => (
-  <NativeSelect size="sm" value={value} aria-label="比べる相手" onChange={(e) => onChange(e.target.value as CompareHow)}>
-    {COMPARE_HOWS.map(([k, label]) => <NativeSelectOption key={k} value={k}>{label}と比べる</NativeSelectOption>)}
+  <NativeSelect size="sm" value={value} aria-label="比較の対象" onChange={(e) => onChange(e.target.value as CompareHow)}>
+    {COMPARE_HOWS.map(([k, label]) => <NativeSelectOption key={k} value={k}>{label}と比較</NativeSelectOption>)}
   </NativeSelect>
 );
 
@@ -298,7 +298,7 @@ export function FactorsDialog() {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <DialogTitle>増減の要因</DialogTitle>
             <DialogDescription asChild><div><SpanLine opts={v.opts} onChange={set} /></div></DialogDescription>
-            <Button variant="outline" size="sm" className="factorKeep ml-auto" disabled={!can} title={can ? "今見ている列と段のまま、ダッシュボードのパネルに" : "自分のダッシュボードだけ（「複製」すると残せる）"}
+            <Button variant="outline" size="sm" className="factorKeep ml-auto" disabled={!can} title={can ? "表示中の列と階層のまま、ダッシュボードのパネルとして追加" : "自分のダッシュボードでのみ可能（「複製」した後に追加可能）"}
               onClick={() => { fs.keepFactors(v.p, v.opts, `${fs.subject(v.opts, names)}の増減の要因`); close(); }}>パネルとして残す</Button>
           </div>
         </DialogHeader>
@@ -321,7 +321,7 @@ export function FactorsView({ p, opts: raw }: ViewProps) {
     return (
       <div className="flex h-full">
         <div className="m-auto flex max-w-md flex-col items-center gap-2 px-2 text-center">
-          <Note>増減を見るデータなし{can ? (data.length ? "。使うデータを選ぶ" : "。先に上の「データ…」でデータを追加") : "（「編集」の「パネルの編集」で、元のデータを選ぶ）"}</Note>
+          <Note>増減を表示するデータなし{can ? (data.length ? "。使用するデータを選択" : "。先に上の「データ…」でデータを追加") : "（「編集」の「パネルの編集」で、元のデータを選択）"}</Note>
           {can ? <div className="flex flex-wrap justify-center gap-1">{data.map((n) => <Button key={n} variant="outline" size="xs" className="pickData" onClick={() => st.putPanel({ ...p, data: n, build: null, text: "" })}>データ「{n}」</Button>)}</div> : null}
         </div>
       </div>
@@ -350,16 +350,16 @@ export function FactorsFields({ p, opts: raw, setOpts, columns }: ViewFieldsProp
   const fixed = [...o.where, ...o.path];
   return (
     <>
-      <Row label="測るもの">
-        <Choose label="測るもの" value={o.measure === "sum" ? o.of : ""} none="件数" options={numbers.map((c) => [c, `${label(c)}の合計`])}
+      <Row label="集計する値">
+        <Choose label="集計する値" value={o.measure === "sum" ? o.of : ""} none="件数" options={numbers.map((c) => [c, `${label(c)}の合計`])}
           onChange={(of) => set({ measure: of ? "sum" : "count", of, name: "", unit: of ? "" : "件" })} />
       </Row>
       <Row label="期間">
-        <Choose label="今の期間" value={o.span} none="上の欄の期間（なければ直近 30 日）" onChange={(span) => set({ span })}
+        <Choose label="現在の期間" value={o.span} none="上の欄の期間（未指定の場合は直近 30 日）" onChange={(span) => set({ span })}
           options={[...DATE_PRESETS, ...(o.span.includes("~") ? [[o.span, o.span.replace("~", "〜")] as [string, string]] : [])]} />
         <HowSelect value={o.how} onChange={(how) => set({ how })} />
       </Row>
-      <Row label="分ける列" note="自動は、内訳の変わり方がいちばん大きい列">
+      <Row label="分ける列" note="自動は、内訳の変化が最も大きい列">
         <Choose label="分ける列" value={o.column} none="自動" options={dims} onChange={(column) => set({ column })} />
       </Row>
       <Row label="名前と単位">
@@ -369,7 +369,7 @@ export function FactorsFields({ p, opts: raw, setOpts, columns }: ViewFieldsProp
       {fixed.length ? (
         <Row label="条件">
           <span id={id} className="min-w-0 text-xs">{fixed.map((f) => `${names.column(f)} = ${f.values.map((v) => names.value(f, v, true)).join("・")}`).join("、")}</span>
-          <Button variant="outline" size="xs" aria-describedby={id} onClick={() => set({ where: [], path: [] })}>条件を外す</Button>
+          <Button variant="outline" size="xs" aria-describedby={id} onClick={() => set({ where: [], path: [] })}>条件を解除</Button>
         </Row>
       ) : null}
     </>

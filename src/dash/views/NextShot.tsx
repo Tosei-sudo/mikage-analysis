@@ -25,7 +25,7 @@ const AGAIN_MS = 30 * 60_000;
 const DEFAULTS = { days: 7 };
 
 type By = "any" | "optical" | "sar";
-const BY: [By, string][] = [["any", "早いほう（光学・SAR）"], ["optical", "光学"], ["sar", "SAR"]];
+const BY: [By, string][] = [["any", "早い方（光学・SAR）"], ["optical", "光学"], ["sar", "SAR"]];
 type Order = "wait" | "soon" | "name";
 const ORDERS: [Order, string][] = [["wait", "待ちの長い順"], ["soon", "早い順"], ["name", "名前の順"]];
 
@@ -113,7 +113,7 @@ export function NextShot({ p, r, scope, column, opts, wall }: ViewProps) {
     });
   }, [run, next, by, o.map, chosen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!p.data) return <Note className="m-auto text-center">対象のデータなし（「編集…」で元のデータを選ぶ）</Note>;
+  if (!p.data) return <Note className="m-auto text-center">対象のデータなし（「編集…」で元のデータを選択）</Note>;
   if (r?.state === "error") return <Notice tone="bad">{r.error}</Notice>;
   if (!a) return <div className="m-auto"><Spinner /></div>;
   const cell = (s: Shot | null, at: number, cloudy = 0) => {
@@ -138,28 +138,28 @@ export function NextShot({ p, r, scope, column, opts, wall }: ViewProps) {
   };
   return (
     <div className="nextShot flex h-full min-h-0 flex-col gap-1.5 text-sm">
-      {loadError ? <Notice tone="bad">衛星カタログを読めない: {loadError}</Notice> : null}
+      {loadError ? <Notice tone="bad">衛星カタログの読み込みに失敗: {loadError}</Notice> : null}
       {networkError ? <Note className="stationProblem">登録見込みなし（{networkError}）</Note> : null}
       {error ? <Notice tone="bad">{error}</Notice> : null}
-      {!areas.total ? <Note>関心地域なし（このパネルのデータに行がないか、ほかのパネルの選択に当たる地域なし）</Note> : null}
-      {areas.total > MAX_AREAS ? <Note>関心地域が多い（{areas.total} か所）: はじめの {MAX_AREAS} か所まで。ほかのパネルで選ぶか、データで絞る</Note> : null}
-      {areas.noShape ? <Note>形のない地域 {areas.noShape} か所は除外</Note> : null}
+      {!areas.total ? <Note>関心地域なし（このパネルのデータに行がないか、他のパネルの選択に該当する地域なし）</Note> : null}
+      {areas.total > MAX_AREAS ? <Note>関心地域が多い（{areas.total} か所）: 先頭の {MAX_AREAS} か所のみ。他のパネルで選択するか、データで絞り込み</Note> : null}
+      {areas.noShape ? <Note>形状のない地域 {areas.noShape} か所は除外</Note> : null}
       <PlanBusy plan={plan} ready={Boolean(inputs && areas.targets.length)} />
       {run && !busy ? (
         <Bar className="nextSummary" data-start={run.start} data-end={run.start + o.days * 86_400_000}>
           <span className="font-medium">関心地域 {run.targets.length} か所</span>
-          <Note>今から {o.days} 日・{new Set(run.sats.map((s) => s.name)).size} 機{run.clouds ? `・${run.clouds}（${o.cloudMax}% 以下なら撮れるとみなす）` : ""}{run.result.outaged ? `・衛星の障害で除いた ${run.result.outaged} 回` : ""}</Note>
-          <NativeSelect size="sm" className="ml-auto" value={order} aria-label="並べ方" onChange={(e) => setOrder(e.target.value as Order)}>
+          <Note>今から {o.days} 日・{new Set(run.sats.map((s) => s.name)).size} 機{run.clouds ? `・${run.clouds}（${o.cloudMax}% 以下なら撮像可能とみなす）` : ""}{run.result.outaged ? `・衛星の障害で除外 ${run.result.outaged} 回` : ""}</Note>
+          <NativeSelect size="sm" className="ml-auto" value={order} aria-label="並び順" onChange={(e) => setOrder(e.target.value as Order)}>
             {ORDERS.map(([v, l]) => <NativeSelectOption key={v} value={v}>{l}</NativeSelectOption>)}
           </NativeSelect>
-          <Button size="xs" variant="ghost" title="衛星カタログ・障害情報を読み直して計算し直す" disabled={source.loading} onClick={reload}><RefreshCwIcon />計算し直す</Button>
+          <Button size="xs" variant="ghost" title="衛星カタログ・障害情報を再読み込みして再計算" disabled={source.loading} onClick={reload}><RefreshCwIcon />再計算</Button>
         </Bar>
       ) : null}
       {run && !busy ? (
         <div className="min-h-0 flex-1 overflow-auto">
           <table className="nextList w-full text-xs">
             <thead className="sticky top-0 bg-card text-muted-foreground">
-              <tr className="text-left"><th className="px-1 font-normal">関心地域</th><th className="px-1 font-normal">光学（雲を見込む）</th><th className="px-1 font-normal">SAR</th></tr>
+              <tr className="text-left"><th className="px-1 font-normal">関心地域</th><th className="px-1 font-normal">光学（雲量を考慮）</th><th className="px-1 font-normal">SAR</th></tr>
             </thead>
             <tbody>
               {sorted.map((x) => (
@@ -190,7 +190,7 @@ export function NextShotFields({ opts, setOpts, ...rest }: ViewFieldsProps) {
     <>
       <PlanOptsFields opts={opts} setOpts={(v) => setOpts({ ...v, ...(by !== "any" ? { by } : {}) })} inputs={inputs} defaults={DEFAULTS} cloudMax {...rest} />
       <FieldRow label="地図の色">
-        <NativeSelect size="sm" value={by} aria-label="地図の色の決め方" onChange={(e) => {
+        <NativeSelect size="sm" value={by} aria-label="地図の色の基準" onChange={(e) => {
           const { by: _b, ...others } = opts;
           setOpts(e.target.value === "any" ? others : { ...others, by: e.target.value });
         }}>

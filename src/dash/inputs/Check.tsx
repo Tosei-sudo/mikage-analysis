@@ -128,7 +128,7 @@ function ReviewDetail({ r, canDecide, wall, call, onChange }: { r: Review; canDe
   const send = (what: string, extra: object = {}) => void act.run(async () => {
     let v = await call<Acted>("act", { id: r.id, act: what, note, findings, ...extra });
     if (!v.ok && v.confirm) {
-      const yes = await modal("自分の記録の確認", [el("p", { text: v.confirm })], [{ label: "取消", value: null }, { label: "続ける", value: true, cls: "primary" }]);
+      const yes = await modal("自分の記録の確認", [el("p", { text: v.confirm })], [{ label: "取消", value: null }, { label: "続行", value: true, cls: "primary" }]);
       if (!yes) return;
       v = await call<Acted>("act", { id: r.id, act: what, note, findings, self: true });
     }
@@ -158,18 +158,18 @@ function ReviewDetail({ r, canDecide, wall, call, onChange }: { r: Review; canDe
               {!wall && o.imageId ? <Button size="xs" variant="ghost" className="ml-auto" disabled={act.busy} onClick={() => openIn(o.id)}>開く</Button> : null}
             </li>
           ))}
-          {d.missing ? <Note>見つからない記録 {d.missing} 件（消された?）</Note> : null}
+          {d.missing ? <Note>見つからない記録 {d.missing} 件（削除済みの可能性）</Note> : null}
         </ul>
       )}
       {holding && canDecide ? <Textarea rows={2} value={note} placeholder="メモ（差し戻しの理由は必須）" aria-label="確認のメモ" onChange={(e) => setNote(e.target.value)} /> : null}
       {act.error ? <Notice tone="bad">{act.error}</Notice> : null}
       <Bar>
-        {canDecide && r.state === WAITING ? <Button size="sm" className="takeReview" disabled={act.busy} onClick={() => send("take")}>確認する</Button> : null}
+        {canDecide && r.state === WAITING ? <Button size="sm" className="takeReview" disabled={act.busy} onClick={() => send("take")}>確認を開始</Button> : null}
         {canDecide && holding ? (
           <>
             <Button size="sm" className="finishReview" disabled={act.busy} onClick={() => send("done")}>確認済み</Button>
             <Button size="sm" variant="outline" className="returnReview" disabled={act.busy || !note.trim()} title={note.trim() ? undefined : "差し戻しの理由を入力"} onClick={() => send("return")}>差し戻し</Button>
-            <Button size="sm" variant="ghost" disabled={act.busy} onClick={() => send("release")}>確認をやめる</Button>
+            <Button size="sm" variant="ghost" disabled={act.busy} onClick={() => send("release")}>確認を中止</Button>
           </>
         ) : null}
         {!wall && r.imageId ? <Button size="sm" variant="ghost" disabled={act.busy} onClick={() => openIn()}>MIKAGE で開く</Button> : null}

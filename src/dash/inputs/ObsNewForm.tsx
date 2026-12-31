@@ -36,7 +36,7 @@ export function FormFields({ id, f, set, info, kinds, confidences, reasons, keep
         {going ? (
           <>
             <span className="obsNewPoints font-medium">{going} 点目まで</span>
-            <Button type="button" size="xs" onClick={() => rec.settle()} title="置いた点だけで決める（Enter）">ここまで</Button>
+            <Button type="button" size="xs" onClick={() => rec.settle()} title="指定済みの点のみで確定（Enter）">確定</Button>
             <Button type="button" size="xs" variant="ghost" onClick={() => rec.back()} title="最後の 1 点を戻す（Esc）"><Undo2Icon />1 点戻す</Button>
           </>
         ) : (
@@ -48,10 +48,10 @@ export function FormFields({ id, f, set, info, kinds, confidences, reasons, keep
             <RulerIcon />{f.at ? "画像で測り直す" : "画像で測る"}
           </Button>
         ) : null}
-        <Button type="button" size="xs" variant={asking ? "default" : "ghost"} disabled={off} onClick={() => dr.askDraw(owner, "point", "観測記録の場所")} title="ダッシュボードの地図のパネルをクリックして置く（画像を表示できないとき）">
-          <MapPinIcon />地図で置く
+        <Button type="button" size="xs" variant={asking ? "default" : "ghost"} disabled={off} onClick={() => dr.askDraw(owner, "point", "観測記録の場所")} title="ダッシュボードの地図のパネルをクリックして指定（画像を表示できない場合）">
+          <MapPinIcon />地図で指定
         </Button>
-        {f.at ? <Button type="button" size="icon-xs" variant="ghost" aria-label="画像で見る" title="画像で見る" onClick={() => rec.look({ lon: f.at![0], lat: f.at![1], length: Number(f.length) || null })}><CrosshairIcon /></Button> : null}
+        {f.at ? <Button type="button" size="icon-xs" variant="ghost" aria-label="画像で表示" title="画像で表示" onClick={() => rec.look({ lon: f.at![0], lat: f.at![1], length: Number(f.length) || null })}><CrosshairIcon /></Button> : null}
       </FieldRow>
       {from ? (
         <Note className="obsNewFrom rounded-md border border-purple-600/30 bg-purple-600/5 px-1.5 py-0.5 [overflow-wrap:anywhere]">
@@ -61,7 +61,7 @@ export function FormFields({ id, f, set, info, kinds, confidences, reasons, keep
       {seen.area ? <Notice tone="warn" quiet>不可範囲の中（{seen.area}）</Notice> : null}
       {seen.candidates.length && !f.source && !f.edit ? (
         <div className="obsNewSame rounded-md border border-warning/50 bg-warning/10 p-1.5">
-          <div className="text-xs font-semibold">同一候補（選ぶと継続）</div>
+          <div className="text-xs font-semibold">同一候補（選択すると継続）</div>
           <div className="mt-1 flex flex-wrap gap-1">
             {seen.candidates.slice(0, 6).map((c) => (
               <Button key={c.objectId} type="button" size="xs" variant="outline" className="h-auto max-w-full py-0.5 text-left whitespace-normal" disabled={off || c.here} onClick={() => same(c)}
@@ -73,7 +73,7 @@ export function FormFields({ id, f, set, info, kinds, confidences, reasons, keep
         </div>
       ) : null}
       {f.source || f.edit ? (
-        <FieldRow label="状態" labelWidth="4.5rem" note={f.seen === "gone" && !f.edit ? "活動は記録しない。備考は新しく書いたものだけ" : undefined}>
+        <FieldRow label="状態" labelWidth="4.5rem" note={f.seen === "gone" && !f.edit ? "活動は記録なし。備考は新しく入力した内容のみ" : undefined}>
           <SeenChoice f={f} set={set} reasons={reasons} unseen={keeps.unseen} off={off} />
         </FieldRow>
       ) : null}
@@ -89,7 +89,7 @@ export function FormFields({ id, f, set, info, kinds, confidences, reasons, keep
           </div>
         </FieldRow>
         <FieldRow label={info?.nameLabel || "個体"} labelWidth="4.5rem">
-          <Input className="h-7 min-w-0 flex-1 text-xs" list={list} value={f.object} placeholder="名前（分かるとき）" aria-label="個体の名前" disabled={off} onChange={(e) => set({ object: e.target.value })} />
+          <Input className="h-7 min-w-0 flex-1 text-xs" list={list} value={f.object} placeholder="名前（判明している場合）" aria-label="個体の名前" disabled={off} onChange={(e) => set({ object: e.target.value })} />
           <datalist id={list}>{(info?.members ?? []).map((m) => <option key={m} value={m} />)}</datalist>
         </FieldRow>
       </div>
@@ -97,7 +97,7 @@ export function FormFields({ id, f, set, info, kinds, confidences, reasons, keep
         <div className="rounded-md border-l-4 border-orange-500/70 bg-orange-500/5 px-2 py-1">
           <FieldRow label="活動" labelWidth="4.5rem">
             {info?.activities.length ? <Choices label="活動" options={info.activities.includes(f.activity) || !f.activity ? info.activities : [...info.activities, f.activity]} value={f.activity} disabled={off}
-              set={(v) => set({ activity: v === f.activity ? "" : v })} /> : <Note>{f.kind ? "この分類の活動なし" : "分類を選ぶと出る"}</Note>}
+              set={(v) => set({ activity: v === f.activity ? "" : v })} /> : <Note>{f.kind ? "この分類の活動なし" : "分類を選択すると表示"}</Note>}
           </FieldRow>
         </div>
       ) : null}
@@ -112,7 +112,7 @@ export function FormFields({ id, f, set, info, kinds, confidences, reasons, keep
       {f.building ? (
         <FieldRow label="建物" labelWidth="4.5rem">
           <span className="obsNewBuilding min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{f.building.label}</span>
-          <Button type="button" size="icon-xs" variant="ghost" aria-label="建物を外す" disabled={off} onClick={() => set({ building: null })}><XIcon /></Button>
+          <Button type="button" size="icon-xs" variant="ghost" aria-label="建物を解除" disabled={off} onClick={() => set({ building: null })}><XIcon /></Button>
         </FieldRow>
       ) : null}
       <FieldRow label="備考" labelWidth="4.5rem"><Textarea rows={1} className="min-h-8 text-xs" value={f.note} aria-label="備考" disabled={off} onChange={(e) => set({ note: e.target.value })} /></FieldRow>
