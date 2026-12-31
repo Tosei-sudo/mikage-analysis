@@ -4,8 +4,9 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
-import type { RelabelAsk, Where } from "../../src/manage/relabel-api";
+import type { ClassAsk, Where, WordAsk } from "../../src/manage/relabel-api";
 import { notARead } from "./reads";
+import { toView } from "./menu";
 import { fakeRelabel } from "./relabel-fake";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
@@ -46,14 +47,14 @@ afterAll(async () => { server?.kill(); await browser?.close(); });
 async function shoot(name: string): Promise<void> {
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `data-relabel-${name}.png`) });
 }
-const list = () => page.getByRole("region", { name: "対象物の一覧" });
+const list = () => page.getByRole("region", { name: /^(対象物|記録)の一覧$/ });
 const pane = () => page.getByRole("region", { name: "付け直しの内容" });
 const conds = () => page.getByRole("group", { name: "条件" });
 const cards = () => list().locator(".thingCard");
 const card = (n: number) => cards().nth(n);
 const dialog = () => page.getByRole("dialog");
 const wheres = () => fake.bodies<{ kind: string; where: Where }>("records").map((b) => b.where);
-const asks = () => fake.bodies<RelabelAsk>("relabel_preview");
+const asks = () => fake.bodies<ClassAsk>("relabel_preview");
 const facts = (name: string) => page.locator(`dl[aria-label="${name}"] > div`).evaluateAll((rows) => Object.fromEntries(rows.map((d) => [d.querySelector("dt")!.textContent, d.querySelector("dd")!.textContent])));
 async function add(label: string): Promise<void> {
   await conds().getByRole("button", { name: "条件", exact: true }).click();
@@ -254,6 +255,147 @@ describe("変更の記録・アドレス", () => {
     expect(new URL(page.url()).hash).toBe("#data-manage/relabel");
   });
 
+});
+
+describe("活動の付け直し", () => {
+  const rows = () => list().locator(".thingRow");
+  const words = () => rows().first().locator("td");
+  const wordAsks = () => fake.bodies<WordAsk>("relabel_preview");
+
+  it("[活動] に切り替えると、同じ条件の記録が 1 件ずつ、表で並ぶ。アドレスは #data-manage/relabel/activity", async () => {
+    await page.goto(`${base}#data-manage/relabel/${CARGO}`);
+    await list().getByText(`対象物 ${COUNT} 個`).waitFor();
+    await cards().first().click();
+    await conds().getByRole("tab", { name: "活動" }).click();
+    await list().getByText(`記録 ${COUNT} 件`, { exact: true }).waitFor();
+    expect(new URL(page.url()).hash).toBe("#data-manage/relabel/activity");
+    expect(fake.bodies<{ kind: string; where: Where }>("records").at(-1)).toMatchObject({ kind: "ACTIVITY_RELABEL", where: { classes: [CARGO] } });
+    expect(await list().getByText("を選択中").count()).toBe(0);
+    expect(await list().getByRole("columnheader").allInnerTexts()).toEqual(["対象物", "今の活動", "撮像日時 ↓", "地域", "記録者"]);
+    await pane().getByText("左の一覧で、付け直す記録を選択").waitFor();
+    await list().getByRole("button", { name: "今の活動" }).click();
+    // 記入なしは後ろ
+    await expect.poll(() => words().nth(1).innerText()).not.toBe("記入なし");
+    await page.getByRole("button", { name: "並びを逆に" }).click();
+    await expect.poll(() => words().nth(1).innerText()).toBe("停泊");
+  });
+
+  it("選んだ記録の大分類の活動か「記入なし」に付け直す。件数・変えない数・確かめるものが出る", async () => {
+    await rows().nth(0).click();
+    await rows().nth(5).click({ modifiers: ["Shift"] });
+    await list().getByText("6 件を選択中").waitFor();
+    await pane().getByRole("heading", { name: "6 件の記録の活動を付け直す" }).waitFor();
+    const before = wordAsks().length;
+    await pane().getByRole("button", { name: "付け直す先の活動" }).click();
+    const names = await dialog().getByRole("option").allInnerTexts();
+    expect(names).toContain("停泊");
+    expect(names.at(-1)).toBe("記入なし");
+    expect(wordAsks().length).toBe(before);
+    await dialog().getByRole("option", { name: "停泊", exact: true }).click();
+    await pane().getByRole("heading", { name: "6 件の記録の活動を「停泊」に付け直す" }).waitFor();
+    await pane().getByText("すでに「停泊」の記録 6 件は、そのまま").waitFor();
+    await pane().getByText("付け直す記録なし").waitFor();
+    expect(await page.locator("#btnRelabel").isDisabled()).toBe(true);
+    await pane().getByRole("button", { name: "付け直す先の活動" }).click();
+    await dialog().getByRole("option", { name: "記入なし" }).click();
+    await pane().getByRole("heading", { name: "6 件の記録の活動を「記入なし」に付け直す" }).waitFor();
+    await expect.poll(() => facts("書き換えるもの")).toEqual({ 対象物: "6 個", 観測記録: "6 件" });
+    const ask = wordAsks().at(-1)!;
+    expect(ask).toMatchObject({ kind: "ACTIVITY_RELABEL", where: { classes: [CARGO] }, activity: "" });
+    expect(ask.records.length).toBe(6);
+    expect("things" in ask || "target" in ask || "rest" in ask).toBe(false);
+    await pane().getByText("通報の条件 1 件").waitFor();
+    await pane().getByText("「停泊」が出てくるダッシュボードなし").waitFor();
+    expect(await pane().getByRole("checkbox").count()).toBe(0);
+    await shoot("word");
+  });
+
+  it("「画像」でも並ぶ。活動の一覧にない分類は知らせる", async () => {
+    await page.getByRole("tab", { name: "画像" }).click();
+    await expect.poll(() => cards().locator("img").count()).toBeGreaterThan(8);
+    expect(await card(0).innerText()).toContain("停泊");
+    await page.getByRole("combobox", { name: "並べ替え" }).selectOption("撮像日時");
+    await list().getByRole("listitem").filter({ hasText: "沖待ち" }).first().click();
+    await shoot("word-cards");
+    await pane().getByRole("button", { name: "付け直す先の活動" }).click();
+    await dialog().getByRole("option", { name: "停泊", exact: true }).click();
+    await pane().getByText("「停泊」が活動の一覧にない分類: 船舶 › 貨物船（2 件）。付け直しても、一覧には足さない").waitFor();
+    expect(await facts("書き換えるもの")).toEqual({ 対象物: "1 個", 観測記録: "1 件" });
+    await page.getByRole("tab", { name: "表" }).click();
+  });
+
+  it("付け直して、元に戻す。変更の記録では「活動の付け直し」", async () => {
+    await page.locator("#btnRelabel:enabled").click();
+    await pane().getByRole("heading", { name: "付け直しが完了" }).waitFor({ timeout: 30_000 });
+    expect(fake.bodies<WordAsk>("relabel").at(-1)).toMatchObject({ activity: "停泊", expect: "見た 1" });
+    expect(await list().getByText("件を選択中").count()).toBe(0);
+    await pane().getByRole("button", { name: "変更の記録" }).click();
+    const line = page.locator(".manageChanges tbody tr").first();
+    for (const text of ["活動の付け直し", "沖待ち → 停泊"]) expect(await line.innerText()).toContain(text);
+    await page.getByRole("navigation", { name: "データ管理の画面" }).getByRole("button", { name: "記録の付け直し" }).click();
+    expect(new URL(page.url()).hash).toBe("#data-manage/relabel/activity");
+    await pane().getByRole("button", { name: "元に戻す…" }).click();
+    await page.getByRole("dialog", { name: "活動の付け直しを元に戻す" }).getByRole("button", { name: "元に戻す", exact: true }).click();
+    await pane().getByRole("heading", { name: "元に戻した" }).waitFor({ timeout: 30_000 });
+    await conds().getByRole("tab", { name: "分類" }).click();
+    await list().getByText(`対象物 ${COUNT} 個`).waitFor();
+    expect(new URL(page.url()).hash).toBe("#data-manage/relabel");
+    await page.goto(`${base}#data-manage/relabel/activity`);
+    await list().getByText(`記録 ${COUNT} 件`, { exact: true }).waitFor();
+  });
+});
+
+describe("SQL の結果から", () => {
+  const send = () => page.locator("#btnRelabelRows");
+  const sql = async (text: string): Promise<void> => {
+    await toView(page, "#viewSql");
+    await page.fill(".editor textarea", text);
+    await page.click(".sqlBar button.primary");
+    await page.waitForFunction((t) => { const s = (window as unknown as { __analysis: { sql: { running: { value: boolean }; result: { value: { sql: string } | null } } } }).__analysis.sql; return !s.running.value && s.result.value?.sql === t; }, text, { timeout: 60_000 });
+  };
+  const NAMES = "SELECT 'R-1' AS obs_id, 1 AS N UNION ALL SELECT 'R-2', 2 UNION ALL SELECT 'R-2', 3 UNION ALL SELECT 'ない', 4 UNION ALL SELECT NULL, 5";
+
+  it("記録 ID の列がなければ、ボタンを出さない", async () => {
+    await sql("SELECT 'R-1' AS ID");
+    expect(await send().count()).toBe(0);
+  });
+
+  it("結果の記録だけに絞って開く。一覧に入らなかった数も言う。活動に切り替えても、そのまま", async () => {
+    await sql(NAMES);
+    await shoot("sql");
+    await send().click();
+    await list().getByText("対象物 2 個").waitFor();
+    expect(new URL(page.url()).hash).toBe("#data-manage/relabel");
+    expect(wheres().at(-1)).toEqual({ records: ["R-1", "R-2", "ない"] });
+    await conds().getByRole("button", { name: "SQL の結果 3 件" }).waitFor();
+    await conds().getByRole("tab", { name: "活動" }).click();
+    await list().getByText("記録 2 件", { exact: true }).waitFor();
+    await list().getByText("渡した 3 件のうち 1 件は対象外（削除済み・消失・不可）").waitFor();
+    await conds().getByRole("button", { name: "SQL の結果 3 件" }).click();
+    await dialog().getByText("ページを読み直すと、この条件は消える").waitFor();
+    await shoot("handed");
+    await page.keyboard.press("Escape");
+    // ほかの条件を足すと、その中から絞る。「条件」の一覧に「SQL の結果」はない
+    await conds().getByRole("button", { name: "条件", exact: true }).click();
+    expect(await page.getByRole("menuitem", { name: "SQL の結果" }).count()).toBe(0);
+    await page.getByRole("menuitem", { name: "活動", exact: true }).click();
+    await dialog().getByRole("option", { name: /記入なし/ }).click();
+    await expect.poll(() => wheres().at(-1)).toEqual({ records: ["R-1", "R-2", "ない"], activities: [""] });
+    await list().getByText("条件に合う記録なし").waitFor();
+    await page.keyboard.press("Escape");
+  });
+
+  it("行を選んでいれば、その記録だけ。業務データはブラウザに残さない", async () => {
+    await sql(NAMES);
+    await page.locator(".resultTable tbody tr").nth(1).click();
+    await send().click();
+    await list().getByText("対象物 1 個").waitFor();
+    expect(wheres().at(-1)).toEqual({ records: ["R-2"] });
+    expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain("R-2");
+  });
+});
+
+describe("書かない・誤りなし", () => {
   it("このページは ArcGIS に書かない。ページの誤りなし", () => {
     expect(writes).toEqual([]);
     expect(errors).toEqual([]);

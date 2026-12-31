@@ -1,9 +1,10 @@
-// 画面「データ管理」の「記録の付け直し」を、本物の窓口（QGIS_SKYWATCH の analysis_server）で通す: 条件で探す → 選ぶ → 件数 → 付け直す → 元に戻す。
+// 画面「データ管理」の「記録の付け直し」を、本物の窓口（QGIS_SKYWATCH の analysis_server）で通す: 条件で探す → 選ぶ → 件数 → 付け直す → 元に戻す。活動は、SQL の結果から渡した記録で。
 // 細かな画面の動きは data-relabel.test.ts（模擬の窓口）。模擬サーバーのデータはほかの e2e と共有なので、はじめの行を覚えておき、最後に戻す。
 import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { toView } from "./menu";
 import { notARead } from "./reads";
 
 const DIST = join(__dirname, "..", "..", "dist", "index.html");
@@ -42,7 +43,8 @@ const PLACE = { x: 139.7, y: 35.4, spatialReference: { wkid: 4326 } };
 const record = (id: string, more: Row = {}): Row => ({
   OBS_ID: `e2e-rl-${id}`, IMAGE_ID: "E2E", IMAGE_NAME: "E2E.tif", IMAGE_TIME: T0, OBJECT_ID: `e2e-rl-${id.split("-")[0]}`, OBJECT_NAME: "荷物船", KIND: FROM, CLASS_ID: "E2E-LOAD", PRESENT: 1, CREATED_AT: 1, UPDATED_AT: 1, ...more,
 });
-/** 今の記録の種別。 */
+/** 今の記録の活動・種別。 */
+const activities = async () => Object.fromEntries((await rows(RECORDS, "OBS_ID LIKE 'e2e-rl-%'")).map((r) => [String(r.OBS_ID).slice(7), r.ACTIVITY || ""]).sort());
 const kinds = async () => Object.fromEntries((await rows(RECORDS, "OBS_ID LIKE 'e2e-rl-%'")).map((r) => [String(r.OBS_ID).slice(7), r.KIND]).sort());
 
 beforeAll(async () => {
@@ -51,8 +53,8 @@ beforeAll(async () => {
   await send(MEMBERS, "addFeatures", features([{ MEMBER_ID: "E2E-MARU", CLASS_PATH: FROM, MEMBER_NAME: "第八荷物丸", SORT_ORDER: 0 }]));
   await send(RULES, "addFeatures", features([{ KIND: FROM, ACTIVITIES: "停泊", ACTIVE: 1 }]));
   await send(RECORDS, "addFeatures", features([
-    record("big-1", { LENGTH_M: 280 }), record("big-2", { IMAGE_TIME: T0 - 40 * DAY }), record("big-3", { IMAGE_TIME: T0 - 41 * DAY, DELETED_AT: 5 }),
-    record("maru-1", { LENGTH_M: 250, OBJECT_NAME: "第八荷物丸", MEMBER_ID: "E2E-MARU" }), record("maru-2", { IMAGE_TIME: T0 - 9 * DAY, OBJECT_NAME: "第八荷物丸", MEMBER_ID: "E2E-MARU" }),
+    record("big-1", { LENGTH_M: 280, ACTIVITY: "停泊" }), record("big-2", { IMAGE_TIME: T0 - 40 * DAY }), record("big-3", { IMAGE_TIME: T0 - 41 * DAY, DELETED_AT: 5 }),
+    record("maru-1", { LENGTH_M: 250, OBJECT_NAME: "第八荷物丸", MEMBER_ID: "E2E-MARU" }), record("maru-2", { IMAGE_TIME: T0 - 9 * DAY, ACTIVITY: "沖待ち", OBJECT_NAME: "第八荷物丸", MEMBER_ID: "E2E-MARU" }),
     record("late-1", { LENGTH_M: 230 }), record("small-1", { LENGTH_M: 90 }),
   ], PLACE));
   server = spawn(PYTHON, ["-m", "mikage.core.analysis_server", "--page", DIST, "--config", inject("config")], { cwd: DIR, stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, USERNAME: "root" } });
@@ -88,7 +90,7 @@ afterAll(async () => {
 async function shoot(name: string): Promise<void> {
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `data-relabel-write-${name}.png`) });
 }
-const list = () => page.getByRole("region", { name: "対象物の一覧" });
+const list = () => page.getByRole("region", { name: /^(対象物|記録)の一覧$/ });
 const pane = () => page.getByRole("region", { name: "付け直しの内容" });
 const conds = () => page.getByRole("group", { name: "条件" });
 const rest = () => pane().getByRole("checkbox", { name: /同じ対象物の、条件の外の記録も付け直す/ });
@@ -152,6 +154,36 @@ describe("本物の窓口で付け直す", () => {
     expect((await rows(CLASSES)).some((r) => r.PATH === "船舶 > 箱形船")).toBe(false);
     await list().getByText("対象物 2 個").waitFor();
     await shoot("undone");
+  });
+
+  it("SQL の結果の記録だけを渡し、活動をまとめて付け直す。元に戻すと、記入なしだったものも戻る", async () => {
+    const before = await activities();
+    expect(before).toEqual({ "big-1": "停泊", "big-2": "", "big-3": "", "maru-1": "", "maru-2": "沖待ち", "late-1": "", "small-1": "" });
+    await toView(page, "#viewSql");
+    await page.fill(".editor textarea", "SELECT OBS_ID, ACTIVITY FROM TBL_OBSERVATION WHERE OBS_ID LIKE 'e2e-rl-big%' OR OBS_ID LIKE 'e2e-rl-maru%'");
+    await page.click(".sqlBar button.primary");
+    await page.locator("#btnRelabelRows").click({ timeout: 60_000 });
+    await conds().getByRole("button", { name: "SQL の結果 5 件" }).waitFor();
+    await list().getByText("対象物 2 個").waitFor();
+    await list().getByText("渡した 5 件のうち 1 件は対象外（削除済み）").waitFor();
+    await conds().getByRole("tab", { name: "活動" }).click();
+    await list().getByText("記録 4 件", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "すべて選択" }).click();
+    await pane().getByRole("button", { name: "付け直す先の活動" }).click();
+    await page.getByRole("dialog").getByRole("option", { name: "沖待ち", exact: true }).click();
+    await expect.poll(() => facts("書き換えるもの")).toEqual({ 対象物: "2 個", 観測記録: "3 件" });
+    await pane().getByText("すでに「沖待ち」の記録 1 件は、そのまま").waitFor();
+    // 「停泊」だけに当たる通報の条件
+    await pane().getByText("通報の条件 1 件").waitFor();
+    await shoot("word");
+    await page.locator("#btnRelabel:enabled").click();
+    await pane().getByRole("heading", { name: "付け直しが完了" }).waitFor({ timeout: 30_000 });
+    expect(await activities()).toEqual({ ...before, "big-1": "沖待ち", "big-2": "沖待ち", "maru-1": "沖待ち" });
+    expect(await facts("書き換えたもの")).toEqual({ 対象物: "2 個", 観測記録: "3 件" });
+    await pane().getByRole("button", { name: "元に戻す…" }).click();
+    await page.getByRole("dialog", { name: "活動の付け直しを元に戻す" }).getByRole("button", { name: "元に戻す", exact: true }).click();
+    await pane().getByRole("heading", { name: "元に戻した" }).waitFor({ timeout: 30_000 });
+    expect(await activities()).toEqual(before);
   });
 
   it("このページは ArcGIS に書かない。断られた頼み・ページの誤りなし", () => {

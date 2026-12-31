@@ -1,4 +1,4 @@
-// 「記録の付け直し」の右の欄: 付け直す先（今ある分類・新しい分類） → 書き換えるもの → 確かめるもの → 理由 → 付け直す。実行中・途中・終わったあとも、ここに出す。
+// 「記録の付け直し」の右の欄: 付け直す先（今ある分類・新しい分類、活動） → 書き換えるもの → 確かめるもの → 理由 → 付け直す。実行中・途中・終わったあとも、ここに出す。
 import { useMemo, useState, type ReactNode } from "react";
 import { computed } from "@preact/signals-react";
 import { TagIcon, Undo2Icon } from "lucide-react";
@@ -7,10 +7,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
-import { Check, FieldRow, Note, Notice } from "@/components/app";
+import { Check, FieldRow, Note, Notice, Problem } from "@/components/app";
 import { Picker } from "@/components/pick";
 import type { Detail } from "./api";
 import { Half, REASON, TITLE } from "./MergePane";
+import { wordList } from "./merges";
 import * as m from "./model";
 import { ByHand, Facts, Outcome, Part, Turned } from "./parts";
 import type { RelabelPreview } from "./relabel-api";
@@ -24,7 +25,7 @@ export function RelabelPane() {
   return (
     <section aria-label="付け直しの内容" className="@container w-[clamp(19rem,31vw,28rem)] shrink-0 overflow-y-auto border-l bg-background">
       <div className="flex flex-col gap-5 px-5 pt-4 pb-16">
-        {half ? <Half c={half} next="付け直し" /> : ended?.kind === r.KIND ? <Ended d={ended} /> : r.chosen.value ? <Ask n={r.chosen.value} /> : <Empty />}
+        {half ? <Half c={half} next="付け直し" /> : ended && st.isRelabel(ended) ? <Ended d={ended} /> : r.chosen.value ? <Ask n={r.chosen.value} /> : <Empty />}
       </div>
     </section>
   );
@@ -33,8 +34,8 @@ export function RelabelPane() {
 function Empty() {
   return (
     <div className="flex flex-col gap-3 py-4 text-sm text-muted-foreground">
-      <p>左の一覧で、付け直す対象物を選択。Shift を押しながら押すと、続けて選択</p>
-      <p>選んだ対象物の観測記録の分類を、まとめて書き換え。元の分類は残る。あとから元に戻せる</p>
+      <p>左の一覧で、付け直す{r.kind.value.noun}を選択。Shift を押しながら押すと、続けて選択</p>
+      <p>{r.what.value === "word" ? "選んだ観測記録の活動を、まとめて書き換え。活動の一覧は変わらない" : "選んだ対象物の観測記録の分類を、まとめて書き換え。元の分類は残る"}。あとから元に戻せる</p>
     </div>
   );
 }
@@ -44,13 +45,14 @@ function Empty() {
 function Ask({ n }: { n: number }) {
   const { value: p, error, now } = r.preview;
   const to = r.destination.value;
+  const isWord = r.what.value === "word";
   return (
     <>
       <div className="flex items-start gap-3">
-        <h2 className={`${TITLE} flex-1`}>{m.count(n)} 個の対象物を{to ? `「${to}」に付け直す` : "付け直す"}</h2>
+        <h2 className={`${TITLE} flex-1`}>{isWord ? `${m.count(n)} 件の記録の活動を` : `${m.count(n)} 個の対象物を`}{to ? `「${to}」に付け直す` : "付け直す"}</h2>
         <Button variant="ghost" size="sm" className="text-muted-foreground" disabled={Boolean(st.half.value)} onClick={() => r.pick(new Set())}>選択を外す</Button>
       </div>
-      <To />
+      {isWord ? <ToWord /> : <To />}
       {!to ? null
         : error.value ? <Notice tone="warn">{error.value}<Button variant="link" size="sm" className="ml-2 h-auto p-0" onClick={now}>もう一度</Button></Notice>
           : p.value ? <Rest p={p.value} /> : <Note className="flex items-center gap-2 py-2"><Spinner className="size-4" />件数を確認中</Note>}
@@ -83,16 +85,31 @@ function To() {
   );
 }
 
+/** 付け直す先の活動: 選んだ記録の大分類の活動か、記入なし。 */
+function ToWord() {
+  const { value, error, again } = wordList;
+  const now = r.word.value;
+  const choices = [...r.wordChoices.value.map((w) => ({ value: w.id, label: w.name })), { value: "", label: m.NO_WORD }];
+  return (
+    <Part title="付け直す先">
+      {error.value ? <Problem>活動の取得に失敗: {error.value}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={again}>もう一度</Button></Problem>
+        : value.value ? <Picker label="付け直す先の活動" none="活動を選択" search className="w-full" wide choices={choices} value={now === null ? [] : [now]} onChange={([w]) => { r.word.value = w ?? null; }} />
+          : <Note className="flex items-center gap-2 py-1"><Spinner className="size-4" />活動の一覧を取得中</Note>}
+    </Part>
+  );
+}
+
 function Rest({ p }: { p: RelabelPreview }) {
   const counting = r.preview.busy.value;
-  const after = m.leafOf(p.after);
-  const rest = rm.restOf(p, r.rest.value);
+  const own = rm.isWord(p) ? null : p.individuals;
+  const rest = rm.isWord(p) ? null : rm.restOf(p, r.rest.value);
+  const unlisted = rm.isWord(p) ? rm.unlistedOf(p) : "";
   return (
     <div className={counting ? "flex flex-col gap-5 opacity-60" : "flex flex-col gap-5"} aria-busy={counting}>
       {r.moved.value ? <Notice tone="warn">確認のあとに中身が変化。まだ付け直していない。新しい件数を確かめて、もう一度「付け直す」</Notice> : null}
       <Part title="書き換えるもの">
-        {p.total ? <Facts counts={p.counts} more={{ relabel: { things: p.things, moved: p.individuals.moved, made: Boolean(p.made) } }} label="書き換えるもの" to={after} /> : <Note>付け直す記録なし</Note>}
-        {p.individuals.names.length ? <Note>移動する個体: {p.individuals.names.join("、")}{p.individuals.moved > p.individuals.names.length ? ` ほか ${m.count(p.individuals.moved - p.individuals.names.length)} 個` : ""}</Note> : null}
+        {p.total ? <Facts counts={p.counts} more={{ relabel: { things: p.things, moved: own?.moved ?? 0, made: !rm.isWord(p) && Boolean(p.made) } }} label="書き換えるもの" to={m.leafOf(p.after)} /> : <Note>付け直す記録なし</Note>}
+        {own?.names.length ? <Note>移動する個体: {own.names.join("、")}{own.moved > own.names.length ? ` ほか ${m.count(own.moved - own.names.length)} 個` : ""}</Note> : null}
         {rm.notesOf(p).map((x) => <Note key={x}>{x}</Note>)}
         {rest ? (
           <Check checked={rest.locked || r.rest.value} disabled={rest.locked} onChange={(v) => { r.rest.value = v; }} className="items-start pt-1">
@@ -100,9 +117,9 @@ function Rest({ p }: { p: RelabelPreview }) {
           </Check>
         ) : null}
       </Part>
-      {p.total ? <Part title="確かめるもの"><Rules p={p} /><Boards before={p.before} after={p.after} /></Part> : null}
+      {p.total ? <Part title="確かめるもの">{unlisted ? <Note>{unlisted}</Note> : null}<Rules p={p} /><Boards c={p} /></Part> : null}
       <Part title="理由">
-        <Input aria-label="理由" maxLength={REASON} placeholder="例: コンテナ船を貨物船から分けたため（変更の記録に残る）" value={r.reason.value} onChange={(e) => { r.reason.value = e.target.value; }} />
+        <Input aria-label="理由" maxLength={REASON} placeholder={`例: ${own ? "コンテナ船を貨物船から分けた" : "停泊と係留の使い分けを決めた"}ため（変更の記録に残る）`} value={r.reason.value} onChange={(e) => { r.reason.value = e.target.value; }} />
       </Part>
       <div className="flex items-center gap-3 border-t pt-4">
         <Note className="flex-1">あとから元に戻せる</Note>
@@ -112,10 +129,10 @@ function Rest({ p }: { p: RelabelPreview }) {
   );
 }
 
-/** 元の分類の名前が出てくるダッシュボード・共通の指標（読み終えたら出す）。 */
-function Boards({ before, after }: { before: string[]; after: string }) {
-  const uses = useMemo(() => computed(() => r.usesOf(before, after)), [before, after]);
-  const names = [...new Set(m.classesBefore(before, after).map(m.leafOf))];
+/** 元の分類・活動の名前が出てくるダッシュボード・共通の指標（読み終えたら出す）。 */
+function Boards({ c }: { c: Pick<RelabelPreview, "kind" | "before" | "after"> }) {
+  const uses = useMemo(() => computed(() => r.usesOf(c)), [c]);
+  const names = [...new Set(m.namesBefore(c.before, c.after).map(m.leafOf))];
   return names.length ? <ByHand fix={false} uses={uses.value} names={names} /> : null;
 }
 
@@ -125,7 +142,7 @@ function Rules({ p }: { p: RelabelPreview }) {
   const { count, list, why } = p.rules;
   if (why) return <Note>通報の条件は確認不可: {why}</Note>;
   if (!count) return <Note>当たらなくなる通報の条件なし</Note>;
-  const about = `付け直した記録は、元の分類の条件に当たらなくなる。「${m.leafOf(p.after)}」も通報するなら、条件を足す`;
+  const about = `付け直した記録は、元の${rm.isWord(p) ? "活動" : "分類"}の条件に当たらなくなる。「${m.leafOf(p.after)}」も通報するなら、条件を足す`;
   return (
     <>
       <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
@@ -161,7 +178,7 @@ function Ended({ d }: { d: Detail }) {
       <h2 className={TITLE}>{back ? "元に戻した" : "付け直しが完了"}</h2>
       <p className="text-sm"><Turned c={d} /></p>
       <Outcome d={d} />
-      {back ? null : <Part title="確かめるもの"><Boards before={d.before} after={d.after} /></Part>}
+      {back ? null : <Part title="確かめるもの"><Boards c={d} /></Part>}
       <div className="flex flex-wrap gap-2 border-t pt-4">
         <Button onClick={() => { st.ended.value = null; }}>続けて付け直す</Button>
         <Button variant="outline" onClick={() => st.show("changes")}>変更の記録</Button>

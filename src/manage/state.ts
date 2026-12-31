@@ -226,8 +226,10 @@ export const undoing = signal<Change | null>(null);
 
 const HASH = "#data-manage";
 const HASH_OF: Record<Page, string> = { merge: HASH, activities: `${HASH}/activities`, individuals: `${HASH}/individuals`, relabel: `${HASH}/relabel`, news: `${HASH}/news`, check: `${HASH}/check`, changes: `${HASH}/changes`, deleted: `${HASH}/deleted` };
+/** 画面の中の切り替えの、アドレスの続き（relabel.ts が入れる）。 */
+export const under: Partial<Record<Page, () => string>> = {};
 export function writeHash(): void {
-  const now = HASH_OF[page.peek()];
+  const now = HASH_OF[page.peek()] + (under[page.peek()]?.() ?? "");
   if (currentView.peek() === "manage" && location.hash !== now) history.replaceState(null, "", now);
 }
 export function show(next: Page): void {
@@ -237,12 +239,13 @@ export function show(next: Page): void {
 /** アドレスの ID（「,」で並べる）にチェックを付ける・その分類に絞る（merges.ts と relabel.ts が入れる）。 */
 export const pointed: Record<"merge" | "individuals" | "relabel", (ids: string[]) => void> = { merge: () => {}, individuals: () => {}, relabel: () => {} };
 /** #data-manage/…: 画面。#data-manage/merge/<分類 ID>（MIKAGE の「分類体系の編集」から）・#data-manage/individuals/<個体 ID>,<個体 ID> は、チェックも付ける。
- * #data-manage/relabel/<分類 ID> は、その分類の記録に絞る。 */
+ * #data-manage/relabel/<分類 ID> は、その分類の記録に絞る。#data-manage/relabel/activity は、活動の付け直し。 */
 export function readHash(): void {
   if (!home.peek() || !location.hash.startsWith(HASH)) return;
   const [, name, ids] = /^#data-manage\/(merge|individuals|relabel)\/([\w,%-]{1,2000})$/.exec(location.hash) ?? [];
   if (!ids) {
     page.value = (Object.keys(HASH_OF) as Page[]).find((p) => HASH_OF[p] === location.hash) ?? "merge";
+    if (page.peek() === "relabel") pointed.relabel([]);
     return;
   }
   page.value = name as Page;
