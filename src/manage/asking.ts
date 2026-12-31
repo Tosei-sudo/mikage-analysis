@@ -1,4 +1,4 @@
-// 指定（JSON の文字）が変わったら、少し待って MIKAGE に聞く。遅れて届いた前の答えは捨てる。件数の確認・対象物の一覧で使う（何も書かない）。
+// 指定（JSON の文字）が変わったら、少し待って MIKAGE に聞く。遅れて届いた前の答えは捨てる。件数の確認・対象物の一覧・削除データの一覧で使う（何も書かない）。
 import { type ReadonlySignal, batch, effect, signal } from "@preact/signals-react";
 
 /** 選び終わるまで待つ時間。 */
