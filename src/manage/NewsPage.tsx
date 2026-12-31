@@ -68,7 +68,7 @@ function First({ v }: { v: News }) {
             </div>
           ))}
         </RadioGroup>
-        <Note>それより前からあるものと、登録日の分からないものは、確認済みとして扱う。始めたあとは変えられない</Note>
+        <Note>それより前からあるものと、登録日の分からないものは、この画面に出さない。始めたあとは変えられない</Note>
       </Part>
       {v.why ? <Notice tone="warn">活動の記録の取得に失敗: {v.why}</Notice> : null}
       <Button disabled={st.busy.value || Boolean(v.why)} onClick={() => void nw.start(days)}>{st.busy.value ? <Spinner /> : <PlayIcon />}始める</Button>
