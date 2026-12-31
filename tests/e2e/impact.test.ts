@@ -98,7 +98,7 @@ describe("影響範囲", () => {
   it("CSV で保存・値や意味を変えるとき", async () => {
     const [file] = await Promise.all([page.waitForEvent("download"), page.click(".impactSummary button:has-text('CSV で保存')")]);
     const text = readFileSync((await file.path())!, "utf-8");
-    expect(text).toContain("ダッシュボード,ID,作成者,使用箇所,影響を受けるパネル,数,影響,理由");
+    expect(text).toContain("ダッシュボード,ID,作成者,使っているところ,影響を受けるパネル,数,どうなるか,理由");
     expect(text).toContain("件数、撮像済み,2,データごと停止,該当する列なし: CAPTURED");
     await page.selectOption("[aria-label=変更の内容]", "meaning");
     await page.waitForFunction(() => /に影響(?!。うち)/.test(document.querySelector(".impactSummary")?.textContent ?? ""));
