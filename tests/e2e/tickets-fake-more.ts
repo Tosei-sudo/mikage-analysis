@@ -189,7 +189,7 @@ export function withMore(f: TicketsFake): TicketsFake {
   setting(2, "APPROVAL", "", { kinds: ["DK5"], states: ["DS6"], users: ["tanaka", "sato"], teams: ["TEAM-0004"], count: 2, self: false });
   setting(3, "FIELD", "", { fields: [{ id: "F1", name: "再現の手順", type: "long", kinds: ["DK1"] }, { id: "F2", name: "影響する人数", type: "number", help: "およその人数" }, { id: "F3", name: "環境", type: "choice", choices: ["本番", "検証", "手元"] }], required: { DS6: ["fixedVersion"] }, hidden: [] });
   setting(4, "RULE", "緊急は佐藤へ", { on: "CREATE", if: [{ field: "priority", op: "is", value: "URGENT" }], then: [{ do: "set", field: "assignee", value: "sato" }, { do: "label", value: "緊急対応" }] }, { ranAt: now - 5 * HOUR });
-  setting(5, "TEMPLATE", "衛星のモードを足す", { set: { title: "新しいモードを登録", kind: "DK4", part: "DP6" }, children: [{ title: "モードの名前を決める" }, { title: "撮像の上限を登録" }] });
+  setting(5, "TEMPLATE", "衛星のモードを追加", { set: { title: "新しいモードを登録", kind: "DK4", part: "DP6" }, children: [{ title: "モードの名前を決める" }, { title: "撮像の上限を登録" }] });
   setting(6, "REPEAT", "週次の点検", { every: "WEEK", n: 1, days: [1], at: "09:00", from: dayStart(now - 30 * DAY), dueDays: 2, set: { title: "サーバーの空き容量を確かめる", kind: "DK4", part: "DP5" }, children: [] }, { ranAt: now - 6 * DAY });
   f.home.settings.push({ id: "TG-90000007", project: DEV, type: "SEARCH", name: "本番の不具合", owner: "suzuki", shared: true, active: true, body: { view: "list", filter: { state: ["@open"], kind: ["DK1"] }, sort: { key: "priority", desc: false }, q: "" }, ranAt: null, order: 1, revision: 1 });
   f.put(id(124), {}, false);

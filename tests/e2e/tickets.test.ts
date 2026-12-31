@@ -87,14 +87,14 @@ describe("一覧", () => {
   it("検索: 題名はその場で、内容とコメントは MIKAGE に聞く。番号と Enter で開く", async () => {
     const box = page.getByRole("searchbox", { name: "チケットの検索" });
     await box.fill("画素の列");
-    await page.getByRole("button", { name: "条件を外して検索" }).click();
+    await page.getByRole("button", { name: "条件を解除して検索" }).click();
     await row("TKT-000098").waitFor(); // 完了したものも出る
     await box.fill("桁数を広げる");
     await expect.poll(() => row("TKT-000128").innerText()).toContain("コメント: 桁数を広げる手順");
     await box.fill("tkt-121");
     await box.press("Enter");
     await detail().getByRole("heading", { name: "大きな NITF" }).waitFor();
-    await page.getByRole("button", { name: "検索を消す" }).click();
+    await page.getByRole("button", { name: "検索をクリア" }).click();
     await row("TKT-000128").waitFor();
   });
 
@@ -104,22 +104,22 @@ describe("一覧", () => {
     await project("AI 管理");
     expect(await state().innerText()).toBe("状態: 未完了");
     await box.fill("画素の列");
-    await page.getByRole("button", { name: "ほかのプロジェクトに 1 件" }).click();
+    await page.getByRole("button", { name: "他のプロジェクトに 1 件" }).click();
     await row("TKT-000098").waitFor();
     expect(await state().innerText()).toBe("状態: すべて");
     await state().click();
     await page.getByRole("option", { name: "未完了", exact: true }).click(); // 選び直せば、そのとおりに
     await page.keyboard.press("Escape");
     await row("TKT-000098").waitFor({ state: "detached" });
-    await page.getByRole("button", { name: "条件を外して検索" }).click();
+    await page.getByRole("button", { name: "条件を解除して検索" }).click();
     await row("TKT-000098").waitFor();
     // かんばんでも
     await go("かんばん");
     await project("AI 管理");
-    await page.getByRole("button", { name: "ほかのプロジェクトに 1 件" }).click();
+    await page.getByRole("button", { name: "他のプロジェクトに 1 件" }).click();
     await page.locator('.ticketCard[data-ticket="TKT-000098"]').waitFor();
     await go("一覧");
-    await page.getByRole("button", { name: "検索を消す" }).click();
+    await page.getByRole("button", { name: "検索をクリア" }).click();
     await expect.poll(() => state().innerText()).toBe("状態: 未完了");
     await row("TKT-000128").waitFor();
   });
@@ -187,7 +187,7 @@ describe("詳細", () => {
   it("コメント: @ で人を選び、Ctrl+Enter で送る。編集と削除", async () => {
     const box = detail().getByRole("textbox", { name: "コメント" });
     await box.fill("確認をお願いします @鈴");
-    await page.getByRole("listbox", { name: "知らせる人" }).getByRole("option", { name: "鈴木" }).waitFor();
+    await page.getByRole("listbox", { name: "通知する相手" }).getByRole("option", { name: "鈴木" }).waitFor();
     await box.press("Enter");
     expect(await box.inputValue()).toBe("確認をお願いします @鈴木 ");
     await box.press("Control+Enter");
@@ -208,7 +208,7 @@ describe("詳細", () => {
 
   it("添付: 選んだファイルを送り、画像はその場で表示", async () => {
     const png = Buffer.from(fake.one("TK-00000128").files[1].data, "base64");
-    await detail().getByLabel("添付するファイル").setInputFiles([{ name: "凡例.png", mimeType: "image/png", buffer: png }, { name: "空.txt", mimeType: "text/plain", buffer: Buffer.alloc(0) }]);
+    await detail().getByLabel("添付するファイル", { exact: true }).setInputFiles([{ name: "凡例.png", mimeType: "image/png", buffer: png }, { name: "空.txt", mimeType: "text/plain", buffer: Buffer.alloc(0) }]);
     await page.getByText("空.txt: 空のファイルは添付不可").waitFor();
     await detail().getByRole("button", { name: /^凡例\.png \d/ }).click();
     await page.getByRole("dialog").getByRole("img", { name: "凡例.png" }).waitFor();
@@ -254,7 +254,7 @@ describe("詳細", () => {
 
   it("コメントの送信だけに失敗したら、押し直しても添付は 1 つ", async () => {
     const box = detail().getByRole("textbox", { name: "コメント" });
-    await detail().getByLabel("コメントに付けるファイル").setInputFiles({ name: "記録.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+    await detail().getByLabel("コメントに添付するファイル").setInputFiles({ name: "記録.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
     await box.fill("記録を付けた");
     fake.refuse.comment = "応答なし";
     await box.press("Control+Enter");
@@ -422,7 +422,7 @@ describe("文章から仮入力", () => {
     await bar().getByRole("button", { name: "新規チケット" }).click();
     await box().getByRole("button", { name: "文章から仮入力" }).click();
     await expect.poll(() => said("ticket-draft").at(-1)).toMatchObject({ prime: true, kinds: ["不具合", "要望", "質問", "作業", "変更"] });
-    await box().getByLabel("もとの文章").fill("お疲れ様です。佐藤です。\n昨日から保存を押すと E305 が出ます。急ぎでお願いします。");
+    await box().getByLabel("元の文章").fill("お疲れ様です。佐藤です。\n昨日から保存を押すと E305 が出ます。急ぎでお願いします。");
     await box().getByRole("button", { name: "仮入力", exact: true }).click();
     await expect.poll(() => box().getByLabel("題名").inputValue()).toBe("観測記録の保存で E305");
     expect(await box().getByLabel("内容").inputValue()).toBe("昨日から保存を押すと E305 が出ます。急ぎでお願いします。");
@@ -446,24 +446,24 @@ describe("文章から仮入力", () => {
     fake.drafts = { "E305 が出ます": { words: words({ kind: "DK1" }), ai: "生成 AI はほかの処理中" } };
     await bar().getByRole("button", { name: "新規チケット" }).click();
     await box().getByLabel("題名").fill("自分の題名");
-    await box().getByLabel("もとの文章").fill("昨日から保存を押すと E305 が出ます。");
-    await box().getByLabel("もとの文章").press("Control+Enter");
-    await box().getByText("生成 AI からは回答なし（生成 AI はほかの処理中）。言葉の手がかりだけで仮入力").waitFor();
+    await box().getByLabel("元の文章").fill("昨日から保存を押すと E305 が出ます。");
+    await box().getByLabel("元の文章").press("Control+Enter");
+    await box().getByText("生成 AI からは回答なし（生成 AI はほかの処理中）。言葉の手がかりのみで仮入力").waitFor();
     expect(said("ticket-draft").at(-1)).toMatchObject({ title: false }); // 題名は入力済み
     expect(await box().getByLabel("題名").inputValue()).toBe("自分の題名");
     expect(await box().getByRole("region", { name: "読み取り" }).innerText()).toContain("題名（入力済みのまま）");
     await box().getByRole("button", { name: "元に戻す" }).click();
     // （期限の欄は、値が変わった次の描画で文字を直す）
     await expect.poll(async () => [await box().getByLabel("題名").inputValue(), await box().getByLabel("内容").inputValue(), await box().getByLabel("期限").inputValue()]).toEqual(["自分の題名", "", ""]);
-    expect(await box().getByLabel("もとの文章").inputValue()).toBe("昨日から保存を押すと E305 が出ます。");
+    expect(await box().getByLabel("元の文章").inputValue()).toBe("昨日から保存を押すと E305 が出ます。");
     // 閉じても、貼った文章は書きかけとして残る（ブラウザには残さない）
     await box().getByLabel("題名").fill("");
     await box().getByRole("button", { name: "閉じる", exact: true }).click();
     await bar().getByRole("button", { name: "新規チケット" }).click();
-    expect(await box().getByLabel("もとの文章").inputValue()).toBe("昨日から保存を押すと E305 が出ます。");
+    expect(await box().getByLabel("元の文章").inputValue()).toBe("昨日から保存を押すと E305 が出ます。");
     expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain("昨日から");
     await box().getByRole("button", { name: "最初から入力" }).click();
-    await box().getByTitle("たたむ").click();
+    await box().getByTitle("折りたたむ").click();
     await box().getByRole("button", { name: "閉じる", exact: true }).click();
   });
 });
@@ -562,7 +562,7 @@ describe("通知", () => {
       { id: "RULE-1", ticket: r.id, no: r.no, title: r.title, project: r.project, kind: "RULE", by: "", at: fake.now(), text: "確認の依頼", unread: true });
     await bar().getByRole("button", { name: /^通知/ }).click();
     await page.reload(); // （開いた「通知」のまま、読み直す）
-    await page.getByRole("button", { name: /確認の依頼/ }).getByText("知らせ", { exact: true }).waitFor();
+    await page.getByRole("button", { name: /確認の依頼/ }).getByText("通知", { exact: true }).waitFor();
     await page.getByRole("button", { name: /確認の依頼/ }).click();
     await expect.poll(() => fake.asked.filter((x) => x.path === "read").at(-1)?.body).toEqual({ ticket: r.id, told: true });
     await expect.poll(() => page.getByRole("button", { name: /確認の依頼/ }).getByRole("img", { name: "未読" }).count()).toBe(0);
@@ -595,8 +595,8 @@ describe("プロジェクトの設定", () => {
   });
 
   it("作れる人のチーム・状態の追加と並べ替えをまとめて保存", async () => {
-    await form().getByRole("radiogroup", { name: "チケットを作れる人" }).getByLabel("選んだチーム").click();
-    await form().getByText("「チケットを作れる人」のチームを選択").waitFor();
+    await form().getByRole("radiogroup", { name: "チケットを作成できる人" }).getByLabel("選択したチーム").click();
+    await form().getByText("「チケットを作成できる人」のチームを選択").waitFor();
     await form().getByRole("button", { name: "チーム", exact: true }).click();
     await page.getByRole("option", { name: "解析班 ▸ 解析 1 班" }).click();
     await page.keyboard.press("Escape");
@@ -615,7 +615,7 @@ describe("プロジェクトの設定", () => {
   it("状態を消すと、チケットは選んだ状態へ", async () => {
     await page.getByRole("navigation", { name: "プロジェクト" }).getByRole("button", { name: /^業務管理/ }).click();
     await form().getByRole("button", { name: "状態「上長確認」を削除" }).click();
-    await page.getByRole("dialog").getByLabel("移す先の状態").selectOption({ label: "作業中" });
+    await page.getByRole("dialog").getByLabel("移動先の状態").selectOption({ label: "作業中" });
     await page.getByRole("dialog").getByRole("button", { name: "削除", exact: true }).click();
     await form().getByText("保存すると移動: 「上長確認」のチケット → 「作業中」").waitFor();
     await form().getByRole("button", { name: "保存", exact: true }).click();
@@ -627,8 +627,8 @@ describe("プロジェクトの設定", () => {
     await form().getByLabel("プロジェクトの名前").fill("別の名前");
     await go("一覧");
     const ask = page.getByRole("dialog");
-    await ask.getByText("保存していない変更あり").waitFor();
-    await ask.getByRole("button", { name: "キャンセル" }).click();
+    await ask.getByText("未保存の変更あり").waitFor();
+    await ask.getByRole("button", { name: "取消" }).click();
     expect(await form().getByLabel("プロジェクトの名前").inputValue()).toBe("別の名前");
     await go("一覧");
     await ask.getByRole("button", { name: "破棄" }).click();
@@ -675,7 +675,7 @@ describe("表が読めないとき", () => {
     await toView(other, "#viewTickets");
     await expect.poll(() => fake.refuse.home).toBeUndefined();
     await other.getByText(why).waitFor();
-    await other.getByRole("button", { name: "もう一度" }).click();
+    await other.getByRole("button", { name: "再試行" }).click();
     await other.getByRole("toolbar", { name: "チケット" }).waitFor();
     await other.close();
   });

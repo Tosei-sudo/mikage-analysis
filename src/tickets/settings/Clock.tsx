@@ -11,7 +11,7 @@ import { byClock, readRule } from "./model";
 const QUIET = 2 * HOUR;
 const watched = (s: Setting): boolean => s.active && (s.type === "REPEAT" || (s.type === "RULE" && byClock(readRule(s.body))));
 
-export const checked = (s: Setting): string => (s.ranAt ? `最後の確認: ${shortTime(s.ranAt, st.now.value)}` : "確認はまだ");
+export const checked = (s: Setting): string => (s.ranAt ? `最後の確認: ${shortTime(s.ranAt, st.now.value)}` : "未確認");
 
 /** 定期処理が要る設定があるのに、動いた跡がないか、長く空いているとき。 */
 export function ClockNotice({ project, type }: { project: string; type: "RULE" | "REPEAT" }) {
@@ -20,10 +20,10 @@ export function ClockNotice({ project, type }: { project: string; type: "RULE" |
   // どのプロジェクトの設定も同じ定期処理が見るので、いちばん新しい時刻で決める
   const last = Math.max(0, ...(st.home.value?.settings ?? []).filter(watched).map((s) => s.ranAt ?? 0));
   if (last && now - last < QUIET) return null;
-  const what = type === "REPEAT" ? "繰り返し" : "時間と MIKAGE のデータで動く自動化";
+  const what = type === "REPEAT" ? "繰り返し" : "時間と MIKAGE のデータで実行する自動化";
   return (
     <Notice tone={last ? "warn" : "info"} quiet className="max-w-5xl">
-      {last ? `定期処理が ${shortTime(last, now)} から動いていない。${what}は、定期処理が動くまで止まる。MIKAGE の管理者に連絡` : `${what}は、定期処理（MIKAGE の管理者がタスク スケジューラに登録する外部ツール）が動かす。まだ動いた記録なし`}
+      {last ? `定期処理が ${shortTime(last, now)} から停止中。${what}は、定期処理の再開まで停止。MIKAGE の管理者に連絡` : `${what}は、定期処理（MIKAGE の管理者がタスク スケジューラに登録する外部ツール）が実行。実行の記録なし`}
     </Notice>
   );
 }

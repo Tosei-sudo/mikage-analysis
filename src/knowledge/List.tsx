@@ -64,17 +64,17 @@ function Articles() {
 /** 絞ったまま検索しているとき、ほかの所にも当たりがあれば知らせる。 */
 function Elsewhere({ here }: { here: number }) {
   const all = m.countsOf(st.found.value.map((h) => h.a), m.EVERYWHERE, 0).all;
-  return all > here ? <Button variant="ghost" size="sm" className="m-2" onClick={() => st.choose({ kind: "", at: "" })}>絞り込みを外すと、ほか {all - here} 件</Button> : null;
+  return all > here ? <Button variant="ghost" size="sm" className="m-2" onClick={() => st.choose({ kind: "", at: "" })}>絞り込みを解除すると、ほか {all - here} 件</Button> : null;
 }
 function Empty() {
   const w = st.where.value;
   const q = st.query.value.trim();
   const node = st.tree.value.by.get(w.at);
-  const text = w.care === "review" ? "見直しの時期の記事なし" : w.care === "archived" ? "しまった記事なし" : q ? `「${q}」に当たる記事なし` : "記事なし";
+  const text = w.care === "review" ? "見直しの時期の記事なし" : w.care === "archived" ? "保管した記事なし" : q ? `「${q}」に該当する記事なし` : "記事なし";
   return (
     <div className="flex flex-col items-center gap-3 p-6 text-center text-sm text-muted-foreground">
       {text}
-      {w.care ? null : <Button variant="outline" size="sm" onClick={() => startNew({ ...(w.kind ? { kind: w.kind } : {}), links: linkOf(node) })}><PencilLineIcon />{node ? `「${node.name}」の記事を書く` : "記事を書く"}</Button>}
+      {w.care ? null : <Button variant="outline" size="sm" onClick={() => startNew({ ...(w.kind ? { kind: w.kind } : {}), links: linkOf(node) })}><PencilLineIcon />{node ? `「${node.name}」の記事を作成` : "記事を作成"}</Button>}
       {q && (w.kind || w.at) ? <Elsewhere here={0} /> : null}
     </div>
   );
@@ -97,14 +97,14 @@ function Uncovered() {
   if (!v) return st.uncoveredError.value ? <Problem className="p-4">{st.uncoveredError.value}</Problem> : <Spinner className="m-6" />;
   return (
     <>
-      <Note className="border-b px-3 py-2">直近 {v.days} 日の観測記録が多い順。見分け方の記事がまだない分類</Note>
+      <Note className="border-b px-3 py-2">直近 {v.days} 日の観測記録が多い順。見分け方の記事がない分類</Note>
       {v.classes.map((c) => (
         <div key={c.id} className="flex items-center gap-2 border-b px-3 py-2 text-sm">
           <div className="min-w-0 flex-1">
             <div className="font-semibold break-words">{c.path.at(-1)}</div>
             <div className="text-xs text-muted-foreground">{c.path.length > 1 ? `${c.path.slice(0, -1).join(" › ")}・` : ""}記録 {c.count} 件{c.above ? "・上の分類に記事あり" : ""}</div>
           </div>
-          <Button variant="outline" size="sm" onClick={() => startNew({ kind: "IDENTIFY", links: linkOf(st.tree.value.ids.get(c.id.toUpperCase())) })}><PencilLineIcon />書く</Button>
+          <Button variant="outline" size="sm" onClick={() => startNew({ kind: "IDENTIFY", links: linkOf(st.tree.value.ids.get(c.id.toUpperCase())) })}><PencilLineIcon />作成</Button>
         </div>
       ))}
       {v.classes.length ? null : <p className="p-6 text-center text-sm text-muted-foreground">記事のない分類なし</p>}

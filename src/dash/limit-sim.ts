@@ -26,7 +26,7 @@ export interface SystemRow {
   quota: Record<string, string>;
 }
 
-export const SYSTEM_COLUMNS = ["使う", "システム", "件数上限", "枚数上限", ...CATEGORIES.map((c) => `${c}枠`)];
+export const SYSTEM_COLUMNS = ["使用", "システム", "件数上限", "枚数上限", ...CATEGORIES.map((c) => `${c}枠`)];
 export const DAY_COLUMNS = ["日", "候補", "採用", "まとめ", "枠超過", "年間上限", "使用時間", "障害", "回送", "雲量", "該当なし", "機会なし", "繰り上げ",
   "持ち越し", "欠測", "期限切れ", "使用"];
 export const EXPIRED_COLUMNS = ["期限", "依頼", "区分", "優先度", "最終日の理由"];

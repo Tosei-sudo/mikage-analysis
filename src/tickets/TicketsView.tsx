@@ -48,7 +48,7 @@ export function TicketsView() {
     return problem ? (
       <div className="m-auto flex max-w-lg flex-col items-center gap-3 p-4">
         <Notice tone="bad">{problem}</Notice>
-        <Button variant="outline" onClick={() => void st.open()}>もう一度</Button>
+        <Button variant="outline" onClick={() => void st.open()}>再試行</Button>
       </div>
     ) : <div className="m-auto p-4"><Spinner /></div>;
   }
@@ -101,14 +101,14 @@ function TopBar() {
       <span className="flex-1" />
       <div className="relative w-72 min-w-28 shrink">
         <SearchIcon aria-hidden className="pointer-events-none absolute top-2 left-2 size-4 text-muted-foreground" />
-        <Input type="text" role="searchbox" aria-label="チケットの検索" placeholder="番号・言葉・エラーコードで検索" title="番号・題名・エラーコード・ラベル・内容・コメントから検索。番号を入れて Enter で開く"
+        <Input type="text" role="searchbox" aria-label="チケットの検索" placeholder="番号・言葉・エラーコードで検索" title="番号・題名・エラーコード・ラベル・内容・コメントから検索。番号を入力して Enter で開く"
           className="px-8" value={q} onChange={(e) => { st.setQuery(e.target.value); if (now !== "list" && now !== "board") void st.show("list"); }} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) find(); }} />
-        {st.finding.value ? <Spinner className="absolute top-2 right-2 size-4" /> : q ? <button type="button" aria-label="検索を消す" className="absolute top-2 right-2 text-muted-foreground hover:text-foreground" onClick={() => st.setQuery("")}><XIcon className="size-4" /></button> : null}
+        {st.finding.value ? <Spinner className="absolute top-2 right-2 size-4" /> : q ? <button type="button" aria-label="検索をクリア" className="absolute top-2 right-2 text-muted-foreground hover:text-foreground" onClick={() => st.setQuery("")}><XIcon className="size-4" /></button> : null}
       </div>
-      <Button variant={now === "notices" ? "secondary" : "outline"} aria-pressed={now === "notices"} title="自分あての通知" onClick={() => void st.show(now === "notices" ? "list" : "notices")}>
+      <Button variant={now === "notices" ? "secondary" : "outline"} aria-pressed={now === "notices"} title="自分宛ての通知" onClick={() => void st.show(now === "notices" ? "list" : "notices")}>
         <InboxIcon />通知{unread ? <span className="rounded-full bg-destructive px-1.5 text-[11px] leading-4 font-bold text-white">{unread}</span> : null}
       </Button>
-      <Button disabled={!st.makeable.value.length} title={st.makeable.value.length ? undefined : "チケットを作れるプロジェクトなし（「設定」でプロジェクトを作成）"} onClick={() => st.newTicket()}><PlusIcon />新規チケット</Button>
+      <Button disabled={!st.makeable.value.length} title={st.makeable.value.length ? undefined : "チケットを作成できるプロジェクトなし（「設定」でプロジェクトを作成）"} onClick={() => st.newTicket()}><PlusIcon />新規チケット</Button>
     </div>
   );
 }

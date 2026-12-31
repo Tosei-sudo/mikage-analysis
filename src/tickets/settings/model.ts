@@ -64,9 +64,9 @@ export function minutesOf(text: string): number | null | undefined {
 
 /** 直すところ（なければ ""）。 */
 export function slaProblem(s: Sla): string {
-  if (dayMinutes(s.hours) === null) return "営業時間の終わりは、始まりより後の時刻に";
+  if (dayMinutes(s.hours) === null) return "営業時間の終了は、開始より後の時刻に設定";
   if (!s.hours.days.length) return "営業日を 1 日以上選択";
-  for (const t of Object.values(s.targets)) if (t.response !== null && t.resolve !== null && t.resolve < t.response) return "解決の目標は、初動の目標以上に";
+  for (const t of Object.values(s.targets)) if (t.response !== null && t.resolve !== null && t.resolve < t.response) return "解決の目標は、初動の目標以上に設定";
   return "";
 }
 
@@ -96,7 +96,7 @@ export function deadEnds(f: Flow, states: readonly { id: string; stateClass?: st
 // ---- 項目 --------------------------------------------------------------------------------------------------
 
 export type FieldType = "text" | "long" | "number" | "date" | "choice" | "multi" | "check" | "person";
-export const FIELD_TYPES: [FieldType, string][] = [["text", "文字（1 行）"], ["long", "文字（複数行）"], ["number", "数値"], ["date", "日付"], ["choice", "選択肢から 1 つ"], ["multi", "選択肢からいくつか"], ["check", "チェック"], ["person", "人"]];
+export const FIELD_TYPES: [FieldType, string][] = [["text", "文字（1 行）"], ["long", "文字（複数行）"], ["number", "数値"], ["date", "日付"], ["choice", "選択肢から 1 つ"], ["multi", "選択肢から複数"], ["check", "チェック"], ["person", "人"]];
 export interface Field { id: string; name: string; type: FieldType; choices?: string[]; kinds?: string[]; help?: string }
 export interface Fields { fields: Field[]; required: Record<string, string[]>; hidden: string[] }
 export function readFields(body: unknown): Fields {
@@ -145,7 +145,7 @@ export function readApproval(body: unknown): Approval {
 }
 export function approvalProblem(a: Approval): string {
   if (!a.states.length || a.teams.length || !a.users.length) return "";
-  if (a.users.length < a.count) return `承認する人が ${a.users.length} 人のため、${a.count} 人の承認は不可`;
+  if (a.users.length < a.count) return `承認者が ${a.users.length} 人のため、${a.count} 人の承認は不可`;
   return "";
 }
 
@@ -157,18 +157,18 @@ export type Data = "SHOT" | "MISSED" | "READ" | "OBSERVED" | "DETECTED" | "EDITE
 /** きっかけ（まとまりごと）: キー（データの動きは DATA:SHOT の形）・選ぶ言葉・決まりの文の言葉。MIKAGE の core/tickets/rules.py と facts.py にそろえる。 */
 export const EVENTS: { title: string; list: [string, string, string][] }[] = [
   { title: "チケットの操作", list: [
-    ["CREATE", "チケットが作られた", "作られたとき"], ["STATE", "状態が変わった", "状態が変わったとき"], ["ASSIGN", "担当が変わった", "担当が変わったとき"],
+    ["CREATE", "チケットが作成された", "作成されたとき"], ["STATE", "状態が変わった", "状態が変わったとき"], ["ASSIGN", "担当が変わった", "担当が変わったとき"],
     ["APPROVED", "承認された", "承認されたとき"], ["RETURNED", "差し戻された", "差し戻されたとき"],
     ["CHILDREN", "サブチケットがすべて完了した", "サブチケットがすべて完了したとき"], ["UNBLOCKED", "先に終わらせるチケットがすべて完了した", "先に終わらせるチケットがすべて完了したとき"],
-    ["COMMENT", "コメントが付いた", "コメントが付いたとき"], ["REPLY", "報告した人がコメントした", "報告した人がコメントしたとき"], ["ATTACH", "ファイルが添付された", "ファイルが添付されたとき"], ["WORK", "作業時間が記録された", "作業時間が記録されたとき"],
+    ["COMMENT", "コメントが追加された", "コメントが追加されたとき"], ["REPLY", "報告者がコメントした", "報告者がコメントしたとき"], ["ATTACH", "ファイルが添付された", "ファイルが添付されたとき"], ["WORK", "作業時間が記録された", "作業時間が記録されたとき"],
   ] },
-  { title: "つないだ MIKAGE のデータ", list: [
-    ["DATA:SHOT", "撮像依頼が撮像済みになった", "つないだ撮像依頼が撮像済みになったとき"], ["DATA:MISSED", "撮像依頼が未撮像になった", "つないだ撮像依頼が未撮像になったとき"],
-    ["DATA:READ", "画像が判読済みになった", "つないだ画像が判読済みになったとき"], ["DATA:OBSERVED", "画像に観測記録が登録された", "つないだ画像に観測記録が登録されたとき"],
-    ["DATA:DETECTED", "AI の検出結果が転記された", "つないだ画像の AI の検出結果が転記されたとき"], ["DATA:EDITED", "観測記録が修正された", "つないだ観測記録が修正されたとき"],
-    ["DATA:REPORTED", "観測記録が通報された", "つないだ観測記録が通報されたとき"], ["DATA:TRAINED", "AI の学習が終わった", "このチケットの AI の学習が終わったとき"],
+  { title: "つながりの MIKAGE のデータ", list: [
+    ["DATA:SHOT", "撮像依頼が撮像済みになった", "つながりの撮像依頼が撮像済みになったとき"], ["DATA:MISSED", "撮像依頼が未撮像になった", "つながりの撮像依頼が未撮像になったとき"],
+    ["DATA:READ", "画像が判読済みになった", "つながりの画像が判読済みになったとき"], ["DATA:OBSERVED", "画像に観測記録が登録された", "つながりの画像に観測記録が登録されたとき"],
+    ["DATA:DETECTED", "AI の検出結果が転記された", "つながりの画像の AI の検出結果が転記されたとき"], ["DATA:EDITED", "観測記録が修正された", "つながりの観測記録が修正されたとき"],
+    ["DATA:REPORTED", "観測記録が通報された", "つながりの観測記録が通報されたとき"], ["DATA:TRAINED", "AI の学習が完了した", "このチケットの AI の学習が完了したとき"],
   ] },
-  { title: "時間", list: [["OVERDUE", "期限を過ぎた", "期限を過ぎたとき"], ["STALE", "しばらく動いていない", "日動きがないとき"]] },
+  { title: "時間", list: [["OVERDUE", "期限を過ぎた", "期限を過ぎたとき"], ["STALE", "一定期間動きがない", "日間動きがないとき"]] },
 ];
 const EVENT = new Map(EVENTS.flatMap((g) => g.list).map((x) => [x[0], x]));
 /** きっかけのキー（1 つの欄で選ぶ形）と、その逆。 */
@@ -212,7 +212,7 @@ export const RULE_FIELDS: { field: string; label: string; pick: Pick; if?: boole
   { field: "sprint", label: "スプリント", pick: "sprint", if: true, set: true, ops: ["is", "empty", "filled"] },
   { field: "release", label: "リリース", pick: "release", if: true, set: true, ops: ["is", "empty", "filled"] },
 ];
-export const OPS: Record<Op, string> = { is: "が次と同じ", not: "が次以外", in: "が次のどれか", has: "に次を含む", empty: "が空", filled: "が入っている" };
+export const OPS: Record<Op, string> = { is: "が次と一致", not: "が次以外", in: "が次のいずれか", has: "に次を含む", empty: "が空", filled: "が入力済み" };
 const needsValue = (op: Op) => op !== "empty" && op !== "filled";
 
 /** 決まりの文「状態が「確認待ち」になったとき、優先度が緊急なら、担当を佐藤に」。name は値の名前（項目・値 → 言葉）。 */
@@ -223,19 +223,19 @@ export function ruleWords(r: Rule, name: (field: string, value: unknown) => stri
   const word = (c: If) => {
     const l = label(c.field);
     if (c.op === "empty") return `${l}が空`;
-    if (c.op === "filled") return `${l}が入っている`;
+    if (c.op === "filled") return `${l}が入力済み`;
     const v = (Array.isArray(c.value) ? c.value : [c.value]).map((x) => name(c.field, x)).join("・");
-    return c.op === "is" ? `${l}が${v}` : c.op === "not" ? `${l}が${v}以外` : c.op === "in" ? `${l}が${v}のどれか` : `${l}に「${v}」を含む`;
+    return c.op === "is" ? `${l}が${v}` : c.op === "not" ? `${l}が${v}以外` : c.op === "in" ? `${l}が${v}のいずれか` : `${l}に「${v}」を含む`;
   };
   const act = (t: Then) => (t.do === "set" ? (t.value === "" || t.value === null ? `${label(t.field)}を空に` : `${label(t.field)}を${name(t.field, t.value)}に`) : t.do === "label" ? `ラベル「${t.value}」を追加` : t.do === "comment" ? "コメントを追加"
-    : t.do === "notify" ? `${[...t.users.map((u) => name("assignee", u)), ...t.teams.map((i) => name("team", i)), ...(t.developers ? ["開発者グループ"] : [])].join("・") || "（宛先なし）"}に知らせる` : `${t.users.map((u) => name("assignee", u)).join("・")}をウォッチに追加`);
+    : t.do === "notify" ? `${[...t.users.map((u) => name("assignee", u)), ...t.teams.map((i) => name("team", i)), ...(t.developers ? ["開発者グループ"] : [])].join("・") || "（宛先なし）"}に通知` : `${t.users.map((u) => name("assignee", u)).join("・")}をウォッチに追加`);
   return `${when}${r.if.length ? `、${r.if.map(word).join("、かつ")}なら` : ""}: ${r.then.length ? r.then.map(act).join("、") : "動作なし"}`;
 }
 export function ruleProblem(r: Rule): string {
-  if (r.on === "STALE" && !(r.days! >= 1)) return "動いていない日数を 1 以上に";
+  if (r.on === "STALE" && !(r.days! >= 1)) return "動きのない日数を 1 以上に設定";
   if (r.if.some((c) => needsValue(c.op) && (c.value === undefined || c.value === "" || (Array.isArray(c.value) && !c.value.length)))) return "値のない条件あり";
   if (!r.then.length) return "動作を 1 つ以上追加";
-  if (r.then.some((t) => (t.do === "label" && !t.value.trim()) || (t.do === "comment" && !t.text.trim()) || (t.do === "watch" && !t.users.length) || (t.do === "notify" && !t.users.length && !t.teams.length && !t.developers))) return "中身のない動作あり";
+  if (r.then.some((t) => (t.do === "label" && !t.value.trim()) || (t.do === "comment" && !t.text.trim()) || (t.do === "watch" && !t.users.length) || (t.do === "notify" && !t.users.length && !t.teams.length && !t.developers))) return "内容のない動作あり";
   return "";
 }
 
@@ -296,7 +296,7 @@ export function nextRuns(r: Repeat, after: number, count = 3): number[] {
 export function repeatProblem(r: Repeat): string {
   if (!str(r.set.title).trim()) return "題名を入力";
   if (r.every === "WEEK" && !r.days?.length) return "曜日を 1 つ以上選択";
-  if (r.until !== undefined && r.until < r.from) return "終わりの日が、始まりの日より前";
+  if (r.until !== undefined && r.until < r.from) return "終了日が、開始日より前";
   return "";
 }
 

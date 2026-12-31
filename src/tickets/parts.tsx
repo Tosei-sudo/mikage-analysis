@@ -27,7 +27,7 @@ export function OptionBadge({ option, className }: { option: Pick<Option, "name"
 /** 状態の札（状態の ID）。 */
 export function StateBadge({ id, className }: { id: string; className?: string }) {
   const o = st.optionOf(id);
-  return <OptionBadge option={o ?? { name: "（不明の状態）", color: "gray" }} className={cn("ticketState", className)} />;
+  return <OptionBadge option={o ?? { name: "（不明な状態）", color: "gray" }} className={cn("ticketState", className)} />;
 }
 
 export const PRIORITY_COLOR: Record<Priority, string> = { URGENT: "var(--destructive)", HIGH: "var(--s2)", MIDDLE: "var(--s1)", LOW: "var(--muted-foreground)" };

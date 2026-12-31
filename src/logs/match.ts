@@ -122,7 +122,7 @@ function fit(f: Line, s: Line, table: string): { score: number; because: string[
   const person = sameUser(f.user, s.user);
   if (person === false) return null;
   if (person) { score += 2; because.push("同じ人"); }
-  if (table && new RegExp(`(^|[^A-Z0-9_])${table.replace(/[^\w]/g, "\\$&")}([^A-Z0-9_]|$)`, "i").test(s.text)) { score += 3; because.push("文に表の名前"); }
+  if (table && new RegExp(`(^|[^A-Z0-9_])${table.replace(/[^\w]/g, "\\$&")}([^A-Z0-9_]|$)`, "i").test(s.text)) { score += 3; because.push("文に表の名前あり"); }
   if (isSave(f) && TROUBLE.test(s.text)) { score += 1; because.push("保存・データベースのエラー"); }
   return score ? { score, because } : null;
 }
@@ -157,7 +157,7 @@ function matched(failures: Line[], server: Line[], tables: Map<string, string>):
       if (owner.has(p.s.key) || (first && byFailure.has(p.f.key))) continue;
       owner.set(p.s.key, p.f.key);
       byFailure.set(p.f.key, [...(byFailure.get(p.f.key) ?? []), p.s]);
-      if (!because.has(p.f.key)) because.set(p.f.key, [...p.because, p.near >= 50 ? `時刻の差 ${seconds(p.near)}` : isSave(p.f) ? "保存の最中の時刻" : "同じ時刻"]);
+      if (!because.has(p.f.key)) because.set(p.f.key, [...p.because, p.near >= 50 ? `時刻の差 ${seconds(p.near)}` : isSave(p.f) ? "保存中の時刻" : "同じ時刻"]);
     }
   }
   // 同じ要求（requestID）のほかの行も

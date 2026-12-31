@@ -66,7 +66,7 @@ function LinkBand() {
         <PlugZapIcon className="size-4 shrink-0" />
         <b>MIKAGE の起動待ち</b>
         <span>QGIS で MIKAGE を起動すると自動で再接続（このページの内容はそのまま）</span>
-        {other ? <a className="underline" href={`http://127.0.0.1:${fixed}/${location.hash}`}>いつものアドレス（{`http://127.0.0.1:${fixed}/`}）で開く</a> : null}
+        {other ? <a className="underline" href={`http://127.0.0.1:${fixed}/${location.hash}`}>通常のアドレス（{`http://127.0.0.1:${fixed}/`}）で開く</a> : null}
       </div>
     );
   }
@@ -74,7 +74,7 @@ function LinkBand() {
   return (
     <div id="mikageNewer" role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-primary/25 bg-accent px-4 py-1.5 text-sm text-accent-foreground">
       <RefreshCwIcon className="size-4 shrink-0" />
-      <span>MIKAGE の更新あり。再読み込みで新しい画面に切り替え（保存していない変更は消去）</span>
+      <span>MIKAGE の更新あり。再読み込みで新しい画面に切り替え（未保存の変更は消去）</span>
       <Button variant="outline" size="xs" onClick={() => location.reload()}>再読み込み</Button>
     </div>
   );

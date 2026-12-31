@@ -148,7 +148,7 @@ describe("新着画像", () => {
     expect(await cardCount()).toBe(0);
     expect(await page.textContent("#feedView .emptyList")).toContain("検索前。左の条件を確認して「この条件で表示」");
     expect(await page.textContent(".feedTop")).toContain("検索前");
-    expect(await page.textContent(".feedBox:has(h3:text('更新'))")).toContain("「この条件で表示」のあと自動更新を開始");
+    expect(await page.textContent(".feedBox:has(h3:text('更新'))")).toContain("「この条件で表示」の後に自動更新を開始");
     expect(await page.title()).toBe("新着画像 - MIKAGE");
     expect(await page.isDisabled("#feedView button:has-text('最新を取得')")).toBe(true);
     // まん中の案内のボタンでも検索
@@ -260,7 +260,7 @@ describe("新着画像", () => {
     expect(await below.textContent()).toBe("新着 1 件");
     await below.click();
     await page.waitForSelector("button.newBelow", { state: "detached", timeout: 10_000 });
-    expect(await page.textContent(".feedBox:has(h3:text('更新'))")).toMatch(/前の更新 \d\d:\d\d UTC・次 \d\d:\d\d UTC/);
+    expect(await page.textContent(".feedBox:has(h3:text('更新'))")).toMatch(/前回の更新 \d\d:\d\d UTC・次回 \d\d:\d\d UTC/);
   });
 
   it("MIKAGE で開く・MIKAGE の地図に表示（MIKAGE が受ける。開いても判読済みにしない）", async () => {
@@ -386,42 +386,42 @@ describe("新着画像", () => {
     const recent = await cardCount();
     await page.selectOption("select[aria-label=撮像日時の指定方法]", "dates");
     // 始めは今の 3 日前（MIKAGE の「時刻の表示」= UTC）、終わりは空（最新まで）
-    const day = await page.inputValue("input[aria-label=撮像日時の始めの日付]");
-    const time = await page.inputValue("input[aria-label=撮像日時の始めの時刻]");
+    const day = await page.inputValue("input[aria-label=撮像日時の開始の日付]");
+    const time = await page.inputValue("input[aria-label=撮像日時の開始の時刻]");
     expect(Math.abs(Date.parse(`${day}T${time}:00Z`) - (Date.now() - 3 * 86_400_000))).toBeLessThan(120_000);
-    expect(await page.inputValue("input[aria-label=撮像日時の終わりの日付]")).toBe("");
-    expect(await page.inputValue("input[aria-label=撮像日時の終わりの時刻]")).toBe("");
-    expect(await page.textContent("#feedView .period")).toContain("時刻なしは終日・終わりなしは最新まで（UTC）");
+    expect(await page.inputValue("input[aria-label=撮像日時の終了の日付]")).toBe("");
+    expect(await page.inputValue("input[aria-label=撮像日時の終了の時刻]")).toBe("");
+    expect(await page.textContent("#feedView .period")).toContain("時刻なしは終日・終了なしは最新まで（UTC）");
     // 始めと終わりは別の行で、日付の欄は広い
-    const [a, b] = await Promise.all(["始め", "終わり"].map((x) => page.locator(`input[aria-label=撮像日時の${x}の日付]`).boundingBox()));
+    const [a, b] = await Promise.all(["開始", "終了"].map((x) => page.locator(`input[aria-label=撮像日時の${x}の日付]`).boundingBox()));
     expect(b!.y).toBeGreaterThan(a!.y + a!.height - 1);
     expect(a!.width).toBeGreaterThanOrEqual(120);
     await show();
     expect(await cardCount()).toBe(recent);
     expect(await page.textContent(".feedTop .cond")).toContain(`撮像 ${day} ${time}〜…`);
     // 時刻を消すと日付だけ（その日の 0:00 から）
-    await page.fill("input[aria-label=撮像日時の始めの日付]", "2000-01-01");
-    await page.fill("input[aria-label=撮像日時の始めの時刻]", "");
+    await page.fill("input[aria-label=撮像日時の開始の日付]", "2000-01-01");
+    await page.fill("input[aria-label=撮像日時の開始の時刻]", "");
     await show();
     expect(await page.textContent(".feedTop .cond")).toContain("撮像 2000-01-01〜…");
     expect(await cardCount()).toBe(7);
     // 終わりに日付と時刻
-    await page.fill("input[aria-label=撮像日時の終わりの日付]", "2000-01-02");
-    await page.fill("input[aria-label=撮像日時の終わりの時刻]", "10:30");
+    await page.fill("input[aria-label=撮像日時の終了の日付]", "2000-01-02");
+    await page.fill("input[aria-label=撮像日時の終了の時刻]", "10:30");
     expect(await page.evaluate(() => ((window as unknown as Win).__analysis.feed.form.value as { acquired: unknown }).acquired))
       .toEqual({ kind: "dates", from: "2000-01-01", to: "2000-01-02 10:30" });
     await show();
     expect(await cardCount()).toBe(0);
     // 打ちかけの日付は検索せずに知らせ、×で空に
-    await page.click("button[aria-label=撮像日時の終わりを消去]");
-    await page.click("input[aria-label=撮像日時の終わりの日付]");
+    await page.click("button[aria-label=撮像日時の終了を消去]");
+    await page.click("input[aria-label=撮像日時の終了の日付]");
     await page.keyboard.type("12");
     const before = searches.length;
     await page.click("#feedView .feedSide button:has-text('この条件で表示')");
-    await page.waitForFunction(() => document.getElementById("status")!.textContent!.includes("撮像日時の終わりの日付が入力途中。最後まで入力か消去"));
+    await page.waitForFunction(() => document.getElementById("status")!.textContent!.includes("撮像日時の終了の日付が入力途中。最後まで入力か消去"));
     expect(searches.length).toBe(before);
-    await page.click("button[aria-label=撮像日時の終わりを消去]");
-    expect(await page.locator("input[aria-label=撮像日時の終わりの日付]").evaluate((el) => (el as HTMLInputElement).validity.badInput)).toBe(false);
+    await page.click("button[aria-label=撮像日時の終了を消去]");
+    expect(await page.locator("input[aria-label=撮像日時の終了の日付]").evaluate((el) => (el as HTMLInputElement).validity.badInput)).toBe(false);
     await show();
     expect(await cardCount()).toBe(7);
     await page.selectOption("select[aria-label=撮像日時の指定方法]", "days");
@@ -430,7 +430,7 @@ describe("新着画像", () => {
   it("「条件をクリア」: 角度なども消し、残る「直近 7 日」を出す。次に変えるか表示したら消える", async () => {
     const side = page.locator("#feedView .feedSide");
     const form = () => page.evaluate(() => (window as unknown as Win).__analysis.feed.form.value as Record<string, unknown>);
-    const left = side.getByText(/^残る条件: .+ 直近 7 日（すべての期間は「指定なし」）。「この条件で表示」で反映$/);
+    const left = side.getByText(/^残っている条件: .+ 直近 7 日（すべての期間は「指定なし」）。「この条件で表示」で反映$/);
     await side.getByLabel(/角度?の上限$/).first().fill("30");
     expect((await form()).maxAngle).toBe(30);
     expect(await left.count()).toBe(0);
@@ -506,7 +506,7 @@ describe("新着画像", () => {
     expect(undone).toBeGreaterThan(0);
     await page.click("#feedView button.doneAll");
     expect(await page.textContent("#feedView .doneAllAsk")).toContain(`表示中の未判読 ${undone} 件を判読済みに`);
-    await page.click("#feedView .doneAllAsk button:has-text('判読済みにする')");
+    await page.click("#feedView .doneAllAsk button:has-text('判読済みに変更')");
     await page.waitForFunction(() => !document.querySelector("#feedView article.card.undone"));
     expect(await page.title()).toBe("新着画像 - MIKAGE");
     expect(await page.isDisabled("#feedView button.doneAll")).toBe(true);

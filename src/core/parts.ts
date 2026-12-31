@@ -7,7 +7,7 @@
 // - ブラウザは、import() で一度読めなかったスクリプトを、開いている間ずっと「読めない」と覚えることがある（HTML の仕様。QGIS を
 //   起動し直しても読めない）。そこで import() の前に、要るファイルがすべて届くかを fetch で確かめる（loadPart。fetch の失敗は残らない）。
 
-export const PART_GONE = "画面の部品を読めない（QGIS を閉じているか、MIKAGE の更新あり）。QGIS で MIKAGE を起動し、だめならページを再読み込み";
+export const PART_GONE = "画面の部品を読み込み不可（QGIS の終了か、MIKAGE の更新あり）。QGIS で MIKAGE を起動し、解消しない場合はページを再読み込み";
 
 /** 部品が読めなかった。 */
 export class PartGone extends Error {

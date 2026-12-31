@@ -23,7 +23,7 @@ export function SlaTab({ project }: { project: Project }) {
     draft.set({ ...v, targets });
   };
   return (
-    <SettingForm project={project} draft={draft} problem={slaProblem(v)} about="報告から初動（担当が動き始めるまで）と解決（完了まで）の目標。営業時間だけで数え、過ぎると一覧とレポートに出る">
+    <SettingForm project={project} draft={draft} problem={slaProblem(v)} about="報告から初動（担当が対応を開始するまで）と解決（完了まで）の目標。営業時間のみで計測し、超過すると一覧とレポートに表示">
       <Part title="優先度ごとの目標" about="空欄は目標なし">
         <table className="w-full max-w-2xl border-collapse text-sm">
           <thead><tr className="bg-muted text-xs text-muted-foreground">{["優先度", "初動", "解決"].map((t) => <th key={t} className="border px-3 py-1.5 text-left font-semibold">{t}</th>)}</tr></thead>
@@ -41,16 +41,16 @@ export function SlaTab({ project }: { project: Project }) {
       <Part title="営業時間">
         <div className="flex flex-col gap-1">
           <FieldRow label="時間">
-            <Input type="time" className="h-8 w-28" aria-label="営業時間の始まり" value={v.hours.from} onChange={(e) => { if (e.target.value) hours({ from: e.target.value }); }} />
+            <Input type="time" className="h-8 w-28" aria-label="営業時間の開始" value={v.hours.from} onChange={(e) => { if (e.target.value) hours({ from: e.target.value }); }} />
             <span className="text-xs text-muted-foreground">〜</span>
-            <Input type="time" className="h-8 w-28" aria-label="営業時間の終わり" value={v.hours.to} onChange={(e) => { if (e.target.value) hours({ to: e.target.value }); }} />
+            <Input type="time" className="h-8 w-28" aria-label="営業時間の終了" value={v.hours.to} onChange={(e) => { if (e.target.value) hours({ to: e.target.value }); }} />
           </FieldRow>
           <FieldRow label="営業日">
             <ToggleGroup type="multiple" variant="outline" size="sm" aria-label="営業日" value={v.hours.days.map(String)} onValueChange={(d) => hours({ days: d.map(Number).sort((a, b) => a - b) })}>
               {DAYS.map(([n, w]) => <ToggleGroupItem key={n} value={String(n)} className="px-3 text-xs">{w}</ToggleGroupItem>)}
             </ToggleGroup>
           </FieldRow>
-          <FieldRow label="休業日" note="祝日・年末年始など。営業時間として数えない">
+          <FieldRow label="休業日" note="祝日・年末年始など。営業時間に含めない">
             {v.hours.holidays.map((d) => { const at = dayValue(d, false)!; return <Chip key={d} tone="muted" label={d} onRemove={() => hours({ holidays: v.hours.holidays.filter((x) => x !== d) })}>{shortDay(at)}（{weekdayText(at)}）</Chip>; })}
             <AddHoliday onAdd={(d) => { if (!v.hours.holidays.includes(d)) hours({ holidays: [...v.hours.holidays, d].sort() }); }} />
           </FieldRow>

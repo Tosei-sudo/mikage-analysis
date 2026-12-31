@@ -38,7 +38,7 @@ export function SettingsView() {
       <nav aria-label="プロジェクト" className="flex w-72 shrink-0 flex-col gap-2 overflow-auto border-r p-3">
         {projects.map((x) => <ProjectCard key={x.id} p={x} on={x.id === p?.id} />)}
         <Button variant="outline" onClick={() => { making.value = true; }}><PlusIcon />新しいプロジェクト</Button>
-        <Note>作成は全員が可能。作った人が最初の管理者</Note>
+        <Note>作成は全員が可能。作成者が最初の管理者</Note>
         {archived.length ? <Button variant="ghost" size="sm" aria-expanded={old} className="justify-start font-normal text-muted-foreground" onClick={() => setOld(!old)}><ArchiveIcon />終了したプロジェクト {archived.length}</Button> : null}
         {old ? archived.map((x) => <ProjectCard key={x.id} p={x} on={x.id === p?.id} />) : null}
       </nav>
@@ -56,7 +56,7 @@ function ProjectCard({ p, on }: { p: Project; on: boolean }) {
   return (
     <button type="button" aria-current={on ? "true" : undefined} onClick={() => void st.show("settings", p.id)} className={cn("projectCard rounded-lg border bg-background p-3 text-left hover:border-primary/60", on && "border-primary bg-accent/40 ring-1 ring-primary", p.archived && "opacity-70")}>
       <span className="flex items-center gap-1.5 text-sm font-semibold"><span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: colorOf(p.color as Color) }} /><span className="overflow-hidden text-ellipsis whitespace-nowrap">{p.name}</span></span>
-      <span className="my-1 block text-xs text-muted-foreground">作れる人: {whoWord(p.createAll, p.createTeams)}　未完了 {open} 件{capWord(p) ? `　${capWord(p)}` : ""}</span>
+      <span className="my-1 block text-xs text-muted-foreground">作成できる人: {whoWord(p.createAll, p.createTeams)}　未完了 {open} 件{capWord(p) ? `　${capWord(p)}` : ""}</span>
       <span className="flex items-center gap-1">{states.slice(0, 3).map((s) => <OptionBadge key={s.id} option={s} className="max-w-20 text-[11px]" />)}{states.length > 3 ? <span className="text-xs whitespace-nowrap text-muted-foreground">ほか {states.length - 3}</span> : null}</span>
     </button>
   );
@@ -75,7 +75,7 @@ function Editor({ p }: { p: Project }) {
   const why = dirty ? problemOf(p, d) : "";
   useEffect(() => st.guard(async () => {
     if (!dirty) return true;
-    const go = await st.sure("プロジェクトの設定", `「${p.name}」に保存していない変更あり。破棄する`, "破棄", true);
+    const go = await st.sure("プロジェクトの設定", `「${p.name}」に未保存の変更あり。変更を破棄`, "破棄", true);
     if (go) setD(NOTHING);
     return go;
   }), [dirty, p.name]);
@@ -104,12 +104,12 @@ function Editor({ p }: { p: Project }) {
     <section aria-label={`${m.spaced(p.name)}の設定`} className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
       <div className="flex flex-wrap items-center gap-2 px-6 pt-4">
         <h2 className="text-lg font-semibold">{m.spaced(p.name)}の設定</h2>
-        <button type="button" className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground" title="プロジェクト ID をコピー（設定ファイルの tickets.feedbackProject に入れると、「不具合・要望の連絡」の送り先になる）"
+        <button type="button" className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground" title="プロジェクト ID をコピー（設定ファイルの tickets.feedbackProject に指定すると、「不具合・要望の連絡」の送り先になる）"
           onClick={() => void copyText(p.id, { what: "web-tickets", used: null }).then(() => status(`プロジェクト ID をコピー: ${p.id}`))}><CopyIcon className="size-3" />プロジェクト ID {p.id}</button>
         {st.home.value?.feedbackProject === p.id ? <span className="rounded bg-accent px-1.5 py-0.5 text-xs">「不具合・要望の連絡」の送り先</span> : null}
         {p.archived ? <span className="rounded bg-muted px-1.5 py-0.5 text-xs">終了</span> : null}
         <span className="flex-1" />
-        {manage && own ? <><Button variant="outline" disabled={!dirty || busy} onClick={() => { setD(NOTHING); setError(""); }}>キャンセル</Button><Button disabled={!dirty || busy || Boolean(why)} title={why || undefined} onClick={() => void save()}>{busy ? <Spinner /> : null}保存</Button></> : null}
+        {manage && own ? <><Button variant="outline" disabled={!dirty || busy} onClick={() => { setD(NOTHING); setError(""); }}>取消</Button><Button disabled={!dirty || busy || Boolean(why)} title={why || undefined} onClick={() => void save()}>{busy ? <Spinner /> : null}保存</Button></> : null}
       </div>
       <div role="tablist" aria-label="設定" className="mx-6 mt-2 flex flex-wrap gap-1 border-b">
         {tabs.map((t) => (
@@ -127,8 +127,8 @@ function Editor({ p }: { p: Project }) {
   );
   async function archive() {
     if (p.archived) return save({ archived: false });
-    if (dirty) return status("先に、変更を保存するかキャンセル", "warn");
-    if (await st.sure("プロジェクトを終了", `「${p.name}」を一覧・かんばん・登録の選択肢から外す。チケットは残り、いつでも再開可能`, "終了")) await save({ archived: true });
+    if (dirty) return status("先に、変更の保存か取消が必要", "warn");
+    if (await st.sure("プロジェクトを終了", `「${p.name}」を一覧・かんばん・登録の選択肢から除外。チケットは残り、いつでも再開可能`, "終了")) await save({ archived: true });
   }
 }
 
@@ -145,7 +145,7 @@ function Field({ label, children, note }: { label: string; children: ReactNode; 
   );
 }
 const Tag = ({ children, onRemove, label }: { children: ReactNode; onRemove?: () => void; label: string }) => (
-  <span className="inline-flex h-8 items-center gap-1 rounded bg-accent px-2 text-sm">{children}{onRemove ? <button type="button" aria-label={`${label} を外す`} className="rounded hover:bg-background" onClick={onRemove}><XIcon className="size-3.5" /></button> : null}</span>
+  <span className="inline-flex h-8 items-center gap-1 rounded bg-accent px-2 text-sm">{children}{onRemove ? <button type="button" aria-label={`${label} を解除`} className="rounded hover:bg-background" onClick={onRemove}><XIcon className="size-3.5" /></button> : null}</span>
 );
 const Radio = ({ value, children, id }: { value: string; children: ReactNode; id: string }) => <label className="inline-flex items-center gap-1.5" htmlFor={id}><RadioGroupItem value={value} id={id} />{children}</label>;
 
@@ -154,7 +154,7 @@ function Teams({ id, all, teams, onChange, disabled, label }: { id: string; all:
   return (
     <>
       <RadioGroup aria-label={label} className="flex w-auto items-center gap-4" value={all ? "all" : "teams"} disabled={disabled} onValueChange={(v) => onChange(v === "all", teams)}>
-        <Radio id={`${id}All`} value="all">全員</Radio><Radio id={`${id}Teams`} value="teams">選んだチーム</Radio>
+        <Radio id={`${id}All`} value="all">全員</Radio><Radio id={`${id}Teams`} value="teams">選択したチーム</Radio>
       </RadioGroup>
       {all ? null : <>
         {teams.map((t) => { const name = choices.find((c) => c.value === t)?.label ?? t; return <Tag key={t} label={name} onRemove={disabled ? undefined : () => onChange(false, teams.filter((x) => x !== t))}>{name}</Tag>; })}
@@ -185,10 +185,10 @@ function Base({ p, d, set, options, setOptions, manage, archive }: Part & { arch
     <div className="flex max-w-5xl flex-col">
       <Field label="名前"><Input aria-label="プロジェクトの名前" className="max-w-sm" maxLength={100} disabled={!manage} value={v.name} onChange={(e) => set({ name: e.target.value })} /><ColorPick label="プロジェクトの色" value={v.color as Color} disabled={!manage} onChange={(color) => set({ color })} /></Field>
       <Field label="説明"><Textarea aria-label="説明" rows={2} className="min-h-0 max-w-2xl" maxLength={2000} disabled={!manage} value={v.description} onChange={(e) => set({ description: e.target.value })} /></Field>
-      <Field label="チケットを作れる人" note={v.createAll ? undefined : "下のチームの人も含む"}><Teams id="create" label="チケットを作れる人" all={v.createAll} teams={v.createTeams} disabled={!manage} onChange={(createAll, createTeams) => set({ createAll, createTeams })} /></Field>
+      <Field label="チケットを作成できる人" note={v.createAll ? undefined : "下のチームの人も含む"}><Teams id="create" label="チケットを作成できる人" all={v.createAll} teams={v.createTeams} disabled={!manage} onChange={(createAll, createTeams) => set({ createAll, createTeams })} /></Field>
       <Field label="進める人" note="状態・担当・優先度の変更"><Teams id="work" label="進める人" all={v.workAll} teams={v.workTeams} disabled={!manage} onChange={(workAll, workTeams) => set({ workAll, workTeams })} /></Field>
-      <Field label="見られる人">
-        <RadioGroup aria-label="見られる人" className="flex w-auto items-center gap-4" value={v.viewMode} disabled={!manage} onValueChange={(x) => set({ viewMode: x as Project["viewMode"] })}>
+      <Field label="閲覧できる人">
+        <RadioGroup aria-label="閲覧できる人" className="flex w-auto items-center gap-4" value={v.viewMode} disabled={!manage} onValueChange={(x) => set({ viewMode: x as Project["viewMode"] })}>
           <Radio id="viewAll" value="ALL">全員</Radio><Radio id="viewMembers" value="MEMBERS">進める人と、報告した本人・担当・ウォッチしている人</Radio>
         </RadioGroup>
       </Field>
@@ -210,7 +210,7 @@ function Base({ p, d, set, options, setOptions, manage, archive }: Part & { arch
       {manage ? (
         <div className="mt-8 flex items-center gap-3 border-t pt-4">
           <Button variant="outline" size="sm" onClick={archive}><ArchiveIcon />{p.archived ? "プロジェクトを再開" : "プロジェクトを終了"}</Button>
-          <Note>{p.archived ? "一覧・かんばん・登録の選択肢に戻す" : "一覧・かんばん・登録の選択肢から外す。チケットは残る"}</Note>
+          <Note>{p.archived ? "一覧・かんばん・登録の選択肢に戻す" : "一覧・かんばん・登録の選択肢から除外。チケットは残る"}</Note>
         </div>
       ) : null}
     </div>
@@ -259,7 +259,7 @@ function States({ options, setOptions, manage, d }: Part) {
     <>
       <div role="table" aria-label="状態のリスト" data-sort className="rounded-md border text-sm">
         <div role="row" className="grid items-center gap-2 border-b bg-muted/60 px-2 py-2 text-xs font-semibold text-muted-foreground" style={{ gridTemplateColumns: COLS }}>
-          <span /><span role="columnheader">名前と色</span><span role="columnheader">区分</span><span role="columnheader" title="かんばんの列に入れておく件数の目安。達すると列の色が変わる">件数の上限</span><span role="columnheader" title="「目標の時間」を数えるか">目標の時間</span><span role="columnheader">チケット</span><span />
+          <span /><span role="columnheader">名前と色</span><span role="columnheader">区分</span><span role="columnheader" title="かんばんの列に置く件数の目安。達すると列の色が変わる">件数の上限</span><span role="columnheader" title="「目標の時間」を計測するか">目標の時間</span><span role="columnheader">チケット</span><span />
         </div>
         {list.map((o) => (
           <div key={o.id} role="row" data-option={o.id} className={cn("stateRow grid items-center gap-2 border-b px-2 py-1.5 last:border-b-0", look(o))} style={{ gridTemplateColumns: COLS }}>
@@ -268,14 +268,14 @@ function States({ options, setOptions, manage, d }: Part) {
               {manage ? <Input aria-label="状態の名前" autoFocus={!o.name} className="h-8 max-w-56 border-transparent font-semibold shadow-none hover:border-input" style={colorStyle(o.color)} maxLength={40} value={o.name} onChange={(e) => patch(o.id, { name: e.target.value })} /> : <OptionBadge option={o} />}</span>
             <span role="cell"><NativeSelect aria-label={`${o.name} の区分`} size="sm" disabled={!manage} value={o.stateClass} style={{ color: `color-mix(in srgb, ${colorOf(CLASS_COLOR[o.stateClass ?? "TODO"])} 70%, var(--foreground))` }} onChange={(e) => patch(o.id, { stateClass: e.target.value as StateClass, ...(e.target.value === "DOING" ? {} : { pauses: false }), ...(e.target.value === "DONE" ? { limit: null } : {}) })}>{m.CLASSES.map((c) => <NativeSelectOption key={c} value={c}>{m.CLASS_WORD[c]}</NativeSelectOption>)}</NativeSelect></span>
             <span role="cell">{o.stateClass === "DONE" ? <span className="text-muted-foreground">なし</span> : <Input type="number" min={1} max={999} aria-label={`${o.name} の件数の上限`} placeholder="なし" className="h-8 w-20" disabled={!manage} value={o.limit ?? ""} onChange={(e) => { const n = Math.floor(Number(e.target.value)); patch(o.id, { limit: e.target.value && n > 0 ? n : null }); }} />}</span>
-            <span role="cell">{o.stateClass === "DONE" ? <span className="text-muted-foreground">終わり</span> : <NativeSelect aria-label={`${o.name} の目標の時間`} size="sm" disabled={!manage} value={o.pauses ? "stop" : "go"} onChange={(e) => patch(o.id, { pauses: e.target.value === "stop" })}><NativeSelectOption value="go">進む</NativeSelectOption><NativeSelectOption value="stop">止める</NativeSelectOption></NativeSelect>}</span>
+            <span role="cell">{o.stateClass === "DONE" ? <span className="text-muted-foreground">終了</span> : <NativeSelect aria-label={`${o.name} の目標の時間`} size="sm" disabled={!manage} value={o.pauses ? "stop" : "go"} onChange={(e) => patch(o.id, { pauses: e.target.value === "stop" })}><NativeSelectOption value="go">計測</NativeSelectOption><NativeSelectOption value="stop">停止</NativeSelectOption></NativeSelect>}</span>
             <span role="cell" className="text-muted-foreground tabular-nums">{count(o.id)}</span>
             {manage ? <Button variant="ghost" size="icon-sm" title="削除" aria-label={`状態「${o.name}」を削除`} onClick={() => { if (now.some((x) => x.id === o.id)) setRemoving(o); else change(list.filter((x) => x.id !== o.id)); }}><Trash2Icon /></Button> : null}
           </div>
         ))}
         <div className={cn("h-0", look(null))} />
       </div>
-      {manage ? <div className="mt-2 flex items-center gap-3"><Button variant="outline" size="sm" onClick={add}><PlusIcon />状態</Button><Note>ドラッグで並べ替え。チケットのある状態を消すときは、移す先を選択</Note></div> : null}
+      {manage ? <div className="mt-2 flex items-center gap-3"><Button variant="outline" size="sm" onClick={add}><PlusIcon />状態</Button><Note>ドラッグで並べ替え。チケットのある状態を削除するときは、移動先を選択</Note></div> : null}
       {Object.keys(d.moves).length ? <Note className="mt-2">保存すると移動: {Object.entries(d.moves).map(([a, b]) => `「${st.optionOf(a)?.name}」のチケット → 「${st.optionOf(b)?.name}」`).join("、")}</Note> : null}
       {removing ? <RemoveState o={removing} left={now.filter((x) => x.id !== removing.id && list.some((y) => y.id === x.id))} count={count(removing.id)} onClose={() => setRemoving(null)}
         onRemove={(to) => {
@@ -293,9 +293,9 @@ function RemoveState({ o, left, count, onRemove, onClose }: { o: Option; left: O
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader><DialogTitle>状態「{o.name}」を削除</DialogTitle><DialogDescription>この状態のチケット（一覧に {count} 件。90 日より前に終わったものも含む）を、選んだ状態へ移す。「保存」を押すまでは変わらない</DialogDescription></DialogHeader>
-        <div className="flex items-center gap-2 text-sm">移す先<NativeSelect aria-label="移す先の状態" value={to} onChange={(e) => setTo(e.target.value)}>{left.map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.name}</NativeSelectOption>)}</NativeSelect></div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>キャンセル</Button><Button variant="destructive" disabled={!to} onClick={() => onRemove(to)}>削除</Button></DialogFooter>
+        <DialogHeader><DialogTitle>状態「{o.name}」を削除</DialogTitle><DialogDescription>この状態のチケット（一覧に {count} 件。90 日より前に完了したものも含む）を、選択した状態へ移動。「保存」を押すまでは変更なし</DialogDescription></DialogHeader>
+        <div className="flex items-center gap-2 text-sm">移動先<NativeSelect aria-label="移動先の状態" value={to} onChange={(e) => setTo(e.target.value)}>{left.map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.name}</NativeSelectOption>)}</NativeSelect></div>
+        <DialogFooter><Button variant="outline" onClick={onClose}>取消</Button><Button variant="destructive" disabled={!to} onClick={() => onRemove(to)}>削除</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -306,8 +306,8 @@ function RemoveState({ o, left, count, onRemove, onClose }: { o: Option; left: O
 function Kinds(props: Part) {
   return (
     <div className="grid max-w-4xl grid-cols-2 gap-8">
-      <Choices {...props} type="KIND" word="種類" note="チケットの分類（不具合・要望・作業など）。登録の窓に並ぶ" />
-      <Choices {...props} type="PART" word="部品" note="どこの話か（画面・機能・担当の範囲など）。使わなければ空のまま" />
+      <Choices {...props} type="KIND" word="種類" note="チケットの分類（不具合・要望・作業など）。登録画面に表示" />
+      <Choices {...props} type="PART" word="部品" note="対象の箇所（画面・機能・担当の範囲など）。使用しない場合は空のまま" />
     </div>
   );
 }
@@ -328,7 +328,7 @@ function Choices({ options, setOptions, manage, type, word, note }: Part & { typ
             <ColorPick label={`${o.name || word} の色`} value={o.color} disabled={!manage} onChange={(color) => patch(o.id, { color })} />
             <Input aria-label={`${word}の名前`} autoFocus={manage && !o.name} className="h-8 border-transparent shadow-none hover:border-input" maxLength={40} disabled={!manage} value={o.name} onChange={(e) => patch(o.id, { name: e.target.value })} />
             <span className="text-right text-xs text-muted-foreground tabular-nums">{count(o.id)} 件</span>
-            {manage ? <Button variant="ghost" size="icon-sm" title="一覧から外す（付けてあるチケットには名前が残る）" aria-label={`${word}「${o.name}」を削除`} onClick={() => change(list.filter((x) => x.id !== o.id))}><Trash2Icon /></Button> : null}
+            {manage ? <Button variant="ghost" size="icon-sm" title="一覧から除外（設定済みのチケットには名前が残る）" aria-label={`${word}「${o.name}」を削除`} onClick={() => change(list.filter((x) => x.id !== o.id))}><Trash2Icon /></Button> : null}
           </div>
         ))}
         <div className={cn("h-0", look(null))} />
@@ -369,7 +369,7 @@ function MakeDialog() {
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) close(); }}>
       <DialogContent className="sm:max-w-2xl">
-        <DialogHeader><DialogTitle>新しいプロジェクト</DialogTitle><DialogDescription>作った人が管理者になる。作れる人・状態・種類は、作成のあとに変更可能</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>新しいプロジェクト</DialogTitle><DialogDescription>作成者が管理者になる。作成できる人・状態・種類は、作成後に変更可能</DialogDescription></DialogHeader>
         <Input autoFocus aria-label="プロジェクトの名前" placeholder="名前" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) void send(); }} />
         <Textarea aria-label="説明" placeholder="説明（省略可）" rows={2} className="min-h-0" maxLength={2000} value={about} onChange={(e) => setAbout(e.target.value)} />
         <div role="radiogroup" aria-label="テンプレート" className="grid grid-cols-2 gap-2">
@@ -382,7 +382,7 @@ function MakeDialog() {
           ))}
         </div>
         {error ? <Notice tone="bad" quiet>{error}</Notice> : null}
-        <DialogFooter><Button variant="outline" disabled={busy} onClick={close}>キャンセル</Button><Button disabled={!name.trim() || busy} onClick={() => void send()}>{busy ? <Spinner /> : null}作成</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" disabled={busy} onClick={close}>取消</Button><Button disabled={!name.trim() || busy} onClick={() => void send()}>{busy ? <Spinner /> : null}作成</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );

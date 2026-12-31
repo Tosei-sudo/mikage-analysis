@@ -43,16 +43,16 @@ export function powershell(p: Pipeline, c: CallSpec): string {
   const lines: string[] = [];
   lines.push(
     "<#",
-    `  MIKAGE 空間 ETL「${p.name}」の Web ツールを呼ぶ（タスク スケジューラ用）。MIKAGE の統合データ分析「空間 ETL」が作成。`,
+    `  MIKAGE 空間 ETL「${p.name}」の Web ツールの呼び出し（タスク スケジューラ用）。MIKAGE の統合データ分析「空間 ETL」が作成。`,
     `  Web ツール: ${c.tool}/Run`,
     "",
     "  使い方:",
     `    ${commandLine(p, c.name)}`,
-    "  実行時の値（省いたものは組み立ての既定。日時の空は「実行した時刻」）:",
+    "  実行時の値（省略した値は組み立ての既定。日時の空は「実行した時刻」）:",
     ...(params.length ? params.map((x) => `    -${x.ps}: ${x.label}（${{ date: "日時。例 2026-12-20 09:00", number: "数", text: "文字", choice: `選択肢 ${x.choices.join("・")}` }[x.type] ?? x.type}）`) : ["    なし"]),
     c.portal
       ? c.windows
-        ? "  トークン: ポータルの統合 Windows 認証で、このスクリプトを動かす Windows の利用者（タスクの「実行するユーザー」）として取得。"
+        ? "  トークン: ポータルの統合 Windows 認証で、このスクリプトを実行する Windows の利用者（タスクの「実行するユーザー」）として取得。"
         : "  トークン: -Token で渡す（ポータルで発行したもの）。"
       : "  トークン: なし（サインインのないサーバー）。",
     "  終了コード: 0 成功、1 失敗（理由はログと標準出力）。",
@@ -122,7 +122,7 @@ export function powershell(p: Pipeline, c: CallSpec): string {
     "    do {",
     "      Start-Sleep -Seconds 5",
     "      $s = Invoke-Esri \"$Tool/jobs/$job\" @{ returnMessages = 'true' }",
-    "      if ((Get-Date) -gt $end) { throw ('{0} 分で終わらない（ジョブ {1}）' -f $TimeoutMinutes, $job) }",
+    "      if ((Get-Date) -gt $end) { throw ('{0} 分以内に未完了（ジョブ {1}）' -f $TimeoutMinutes, $job) }",
     "    } while ($s.jobStatus -in @('esriJobNew', 'esriJobSubmitted', 'esriJobWaiting', 'esriJobExecuting', 'esriJobCancelling'))",
     "    foreach ($m in $s.messages) { Write-Log ('  ' + $m.description) }",
     "    if ($s.jobStatus -ne 'esriJobSucceeded') { throw ('Web ツールが失敗（' + $s.jobStatus + '）') }",

@@ -36,7 +36,7 @@ export function problemOf(p: Project, d: Draft): string {
   const v = { ...p, ...d.set };
   if (!v.name.trim()) return "プロジェクトの名前を入力";
   if (!v.managers.length) return "管理者を 1 人以上選択";
-  if (!v.createAll && !v.createTeams.length) return "「チケットを作れる人」のチームを選択";
+  if (!v.createAll && !v.createTeams.length) return "「チケットを作成できる人」のチームを選択";
   if (!v.workAll && !v.workTeams.length) return "「進める人」のチームを選択";
   if (d.options) {
     if (d.options.some((o) => !o.name.trim())) return "状態・種類・部品の名前を入力";

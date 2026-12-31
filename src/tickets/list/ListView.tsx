@@ -42,12 +42,12 @@ function List() {
         <span className="ml-auto flex items-center gap-2">
           <span className="text-xs text-muted-foreground tabular-nums" role="status" aria-label="件数">{rows.length.toLocaleString("ja-JP")} 件</span>
           <Button variant="ghost" size="icon-sm" title="最新を取得" aria-label="最新を取得" onClick={() => void st.refresh(false)}><RefreshCwIcon /></Button>
-          <Button variant="outline" size="sm" disabled={!rows.length} title="出しているチケットを CSV で保存" aria-label="CSV" onClick={() => saveList(rows)}><DownloadIcon /><span className="@max-2xl:hidden">CSV</span></Button>
+          <Button variant="outline" size="sm" disabled={!rows.length} title="表示中のチケットを CSV で保存" aria-label="CSV" onClick={() => saveList(rows)}><DownloadIcon /><span className="@max-2xl:hidden">CSV</span></Button>
         </span>
       </div>
       {ids.length ? <BulkBar ids={ids} onDone={() => { st.picked.value = new Set(); }} /> : null}
       <Table rows={rows} />
-      {st.cut.value ? <Note className="border-t px-3 py-1.5">チケットが多いため、新しい 5,000 件のみ表示。ほかは検索で表示</Note> : null}
+      {st.cut.value ? <Note className="border-t px-3 py-1.5">チケットが多いため、新しい 5,000 件のみ表示。他は検索で表示</Note> : null}
     </section>
   );
 }
@@ -125,8 +125,8 @@ export function NoRows() {
   return (
     <div className="flex flex-col items-center gap-2 p-10 text-sm text-muted-foreground">
       {text}
-      {others ? <Button variant="outline" size="sm" title="「すべてのプロジェクト」に切り替え" onClick={() => void st.show(st.screen.peek(), "")}>ほかのプロジェクトに {others.toLocaleString("ja-JP")} 件</Button> : null}
-      {tight ? <Button variant="outline" size="sm" onClick={st.resetFilter}>{asked ? "条件を外して検索" : "条件を標準に戻す"}</Button> : null}
+      {others ? <Button variant="outline" size="sm" title="「すべてのプロジェクト」に切り替え" onClick={() => void st.show(st.screen.peek(), "")}>他のプロジェクトに {others.toLocaleString("ja-JP")} 件</Button> : null}
+      {tight ? <Button variant="outline" size="sm" onClick={st.resetFilter}>{asked ? "条件を解除して検索" : "条件を標準に戻す"}</Button> : null}
     </div>
   );
 }

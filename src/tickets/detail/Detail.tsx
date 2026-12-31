@@ -217,7 +217,7 @@ export function LabelPick({ value, onChange, disabled }: { value: string[]; onCh
     <div className="flex flex-wrap items-center gap-1">
       {value.map((x) => (
         <span key={x} className="inline-flex items-center gap-0.5 rounded bg-muted px-1.5 py-0.5 text-xs">{x}
-          {disabled ? null : <button type="button" aria-label={`ラベル「${x}」を外す`} className="rounded hover:bg-background" onClick={() => onChange(value.filter((v) => v !== x))}><XIcon className="size-3" /></button>}
+          {disabled ? null : <button type="button" aria-label={`ラベル「${x}」を解除`} className="rounded hover:bg-background" onClick={() => onChange(value.filter((v) => v !== x))}><XIcon className="size-3" /></button>}
         </span>
       ))}
       {disabled ? (value.length ? null : <span className="text-muted-foreground">なし</span>) : (
@@ -271,8 +271,8 @@ function Extra({ r, same }: { r: Whole["ticket"]; same: boolean }) {
   if (!has && !r.sameCount) return null;
   const error = [r.errorCode && !c.error?.includes(r.errorCode) ? r.errorCode : "", c.error].filter(Boolean).join(" ");
   return (
-    <section aria-label="自動で付いた情報" className="pb-3">
-      <Head2 actions={<span className="flex items-center gap-2 text-xs text-muted-foreground">{r.sameCount ? `${has ? "同じ報告: " : ""}${r.sameCount} 人` : ""}{same || r.stateClass === "DONE" ? (same ? "（自分も）" : null) : <Button variant="outline" size="xs" title="同じことが起きている人の数に加え、動きを通知で受け取る" onClick={() => void sayMe(r.id)}>自分も同じ</Button>}</span>}>{has ? "自動で付いた情報" : "同じ報告"}</Head2>
+    <section aria-label="自動で記録された情報" className="pb-3">
+      <Head2 actions={<span className="flex items-center gap-2 text-xs text-muted-foreground">{r.sameCount ? `${has ? "同じ報告: " : ""}${r.sameCount} 人` : ""}{same || r.stateClass === "DONE" ? (same ? "（自分も）" : null) : <Button variant="outline" size="xs" title="同じ事象が起きている人数に加算し、動きがあると通知" onClick={() => void sayMe(r.id)}>自分も同じ</Button>}</span>}>{has ? "自動で記録された情報" : "同じ報告"}</Head2>
       {has ? <div className="flex flex-col gap-0.5 rounded-md border bg-muted/50 px-3 py-2 text-xs leading-relaxed">
         {error || c.detail ? <div className="break-words"><b className="text-destructive">{error}</b> {c.detail}</div> : null}
         {c.image || c.screen ? <div>{[c.image ? `画像 ${c.image.name || c.image.id}` : "", c.screen ? `画面 ${c.screen}` : ""].filter(Boolean).join("　")}</div> : null}
@@ -459,11 +459,11 @@ function Write({ w }: { w: Whole }) {
   return (
     <div className="shrink-0 border-t bg-background px-4 py-2.5">
       {why ? <Problem className="mb-1.5">{why}</Problem> : null}
-      {d.files.length ? <div className="mb-1.5 flex flex-wrap gap-1">{d.files.map((f, i) => <span key={i} className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs">{f.name}<button type="button" aria-label={`${f.name} を外す`} onClick={() => setD((x) => ({ ...x, files: x.files.filter((y) => y !== f) }))}><XIcon className="size-3" /></button></span>)}</div> : null}
+      {d.files.length ? <div className="mb-1.5 flex flex-wrap gap-1">{d.files.map((f, i) => <span key={i} className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs">{f.name}<button type="button" aria-label={`${f.name} を除外`} onClick={() => setD((x) => ({ ...x, files: x.files.filter((y) => y !== f) }))}><XIcon className="size-3" /></button></span>)}</div> : null}
       <div className="flex items-end gap-1.5">
-        <WriteBox label="コメント" rows={1} className="flex-1" placeholder="コメント（@ で知らせる）" value={d.text} disabled={busy} onChange={(text) => setD((x) => ({ ...x, text }))} onSend={() => void send()} onFiles={canFile ? addFiles : undefined} />
-        {canFile ? <Button variant="ghost" size="icon" title="ファイルを付ける" aria-label="コメントにファイルを付ける" onClick={() => input.current?.click()}><PaperclipIcon /></Button> : null}
-        <input ref={input} type="file" multiple className="hidden" aria-label="コメントに付けるファイル" onChange={(e) => { const list = [...(e.target.files ?? [])]; e.target.value = ""; addFiles(list); }} />
+        <WriteBox label="コメント" rows={1} className="flex-1" placeholder="コメント（@ で通知）" value={d.text} disabled={busy} onChange={(text) => setD((x) => ({ ...x, text }))} onSend={() => void send()} onFiles={canFile ? addFiles : undefined} />
+        {canFile ? <Button variant="ghost" size="icon" title="ファイルを添付" aria-label="コメントにファイルを添付" onClick={() => input.current?.click()}><PaperclipIcon /></Button> : null}
+        <input ref={input} type="file" multiple className="hidden" aria-label="コメントに添付するファイル" onChange={(e) => { const list = [...(e.target.files ?? [])]; e.target.value = ""; addFiles(list); }} />
         <Button disabled={busy || (!d.text.trim() && !d.files.length)} title="Ctrl+Enter でも送信" onClick={() => void send()}>{busy ? <Spinner /> : null}送信</Button>
       </div>
     </div>

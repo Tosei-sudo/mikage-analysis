@@ -40,7 +40,7 @@ export const RETRY_MS = 10 * 60_000;
 /** 直接つながらないときの理由。 */
 export const CANNOT_REACH = "直接の接続不可（サーバーの CORS の許可か、ネットワーク）";
 /** 日時の時間帯の直しに要るものがそろわないときの理由（MIKAGE が直す）。 */
-export const NO_TIMES = "日時の時間帯の直しに要るレイヤーの情報か時間帯の名前が読み込み不可（MIKAGE が直す）";
+export const NO_TIMES = "日時の時間帯の補正に必要なレイヤーの情報か時間帯の名前が読み込み不可（MIKAGE が補正）";
 
 /** 読み込みの答え（ArcGIS の JSON の文字）。 */
 export interface Answer {
@@ -282,7 +282,7 @@ export async function readFromMikage(url: string, form: Record<string, string>, 
         continue;
       }
     }
-    const why = `直接ではサーバーが受け付けない（${code}）`;
+    const why = `直接の接続をサーバーが拒否（${code}）`;
     block(server, why, now);
     return throughMikage(why, true);
   }

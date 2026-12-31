@@ -70,7 +70,7 @@ function VersionDialog({ w, rev, onClose }: { w: Whole; rev: Revision; onClose: 
         </DialogHeader>
         <div className="flex items-center gap-3">
           <DiffOrAll value={show} onChange={setShow} />
-          <span className="text-xs text-muted-foreground">{show === "diff" ? (before ? `版 ${before.revision} との違い` : "はじめの版") : ""}</span>
+          <span className="text-xs text-muted-foreground">{show === "diff" ? (before ? `版 ${before.revision} との違い` : "最初の版") : ""}</span>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto pr-1">
           {error ? <Problem>{error}</Problem> : !got ? <Spinner className="m-6" />
@@ -79,7 +79,7 @@ function VersionDialog({ w, rev, onClose }: { w: Whole; rev: Revision; onClose: 
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>閉じる</Button>
-          {latest || !w.article || w.article.archived || w.mine?.state === "WAITING" ? null : <Button disabled={!got} title="この版の中身から書き始める。公開すると、この中身に戻る" onClick={() => { onClose(); void startEdit(w, got!.now); }}>この版の中身で編集</Button>}
+          {latest || !w.article || w.article.archived || w.mine?.state === "WAITING" ? null : <Button disabled={!got} title="この版の内容から編集を開始。公開すると、この内容に戻る" onClick={() => { onClose(); void startEdit(w, got!.now); }}>この版の内容で編集</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -96,12 +96,12 @@ export function LateDialog() {
     <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>提出のあとに、版 {c.revision} が公開済み</DialogTitle>
-          <DialogDescription>{st.nameOf(c.by)}{c.at === null ? "" : `・${timeText(c.at)}`}{c.note ? `・${c.note}` : ""}。承認すると、{st.nameOf(rev.by)} の版がその上に重なる（版 {c.revision} は残る）</DialogDescription>
+          <DialogTitle>提出後に、版 {c.revision} が公開済み</DialogTitle>
+          <DialogDescription>{st.nameOf(c.by)}{c.at === null ? "" : `・${timeText(c.at)}`}{c.note ? `・${c.note}` : ""}。承認すると、{st.nameOf(rev.by)} の版で上書き（版 {c.revision} は残る）</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={close}>違いを見直す</Button>
-          <Button onClick={() => void st.decide(rev, "approve", v.note, true)}>重ねて承認</Button>
+          <Button onClick={() => void st.decide(rev, "approve", v.note, true)}>上書きして承認</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
