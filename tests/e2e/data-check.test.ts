@@ -68,7 +68,7 @@ const item = (label: string, table: string) => items().locator(".checkItem", { h
 const pane = () => page.getByRole("region", { name: "食い違いの行" });
 const line = (text: string) => pane().locator(".checkRows tbody tr", { hasText: text });
 const dialog = () => page.getByRole("dialog");
-const result = () => pane().getByRole("region", { name: "直した結果" });
+const result = () => pane().getByRole("region", { name: "修正の結果" });
 /** 見本の「船舶 > 貨物船」の分類 ID（表では空: 名前から決まる）。 */
 const ship = "b85a79a7-d5d7-5554-be29-bd2786fad4ea";
 
@@ -104,8 +104,8 @@ afterAll(async () => {
 
 describe("データの点検", () => {
   it("押すまで点検しない。終わると、食い違いのあった項目だけを組ごとに出し、はじめの項目を開く", async () => {
-    await page.getByText("点検だけでは何も書き換えない").waitFor();
-    await page.getByRole("button", { name: "点検する" }).click();
+    await page.getByText("点検のみでは書き換えなし").waitFor();
+    await page.getByRole("button", { name: "点検を開始" }).click();
     await items().getByText(/項目に食い違い/).waitFor({ timeout: 60_000 });
     await item("分類体系にない種別", "観測記録").click();
     await line("船舶 › 消えた分類").waitFor();
@@ -117,7 +117,7 @@ describe("データの点検", () => {
   it("選んだ行を、分類の木から選んだ分類に付け替える。行は一覧から消え、元に戻せる", async () => {
     expect(await pane().getByRole("button", { name: "付け替える…" }).isDisabled()).toBe(true);
     await pane().getByRole("checkbox", { name: "船舶 > 消えた分類", exact: true }).click();
-    await pane().getByText("選んだ 1 行").waitFor();
+    await pane().getByText("選択した 1 行").waitFor();
     await pane().getByRole("button", { name: "付け替える…" }).click();
     await dialog().getByText("観測記録 2 件（「船舶 › 消えた分類」）").waitFor();
     expect(await page.locator("#btnFix").isDisabled()).toBe(true);
@@ -126,7 +126,7 @@ describe("データの点検", () => {
     await dialog().getByRole("textbox", { name: "理由" }).fill("消した分類の残り");
     await shoot("ask");
     await page.click("#btnFix");
-    await result().getByRole("heading", { name: "2 件を直した" }).waitFor({ timeout: 30_000 });
+    await result().getByRole("heading", { name: "2 件を修正" }).waitFor({ timeout: 30_000 });
     expect([await said("1"), await said("2")]).toEqual([`船舶 > 貨物船 ${ship}`, `船舶 > 貨物船 ${ship}`]);
     await expect.poll(() => line("船舶 › 消えた分類").count()).toBe(0);
     expect(await line("船舶 › 別の消えた分類").count()).toBe(1);
@@ -142,9 +142,9 @@ describe("データの点検", () => {
     await item("種別と分類 ID", "観測記録").click();
     await line("分類 ID が違う").first().waitFor();
     await pane().getByRole("button", { name: "そろえる…" }).click();
-    await dialog().getByText("名前と ID を、今の登録に合わせる").waitFor();
+    await dialog().getByText("名前と ID を、現在の登録に合わせる").waitFor();
     await page.click("#btnFix");
-    await result().getByRole("heading", { name: /件を直した/ }).waitFor({ timeout: 30_000 });
+    await result().getByRole("heading", { name: /件を修正/ }).waitFor({ timeout: 30_000 });
     expect(await said("4")).toBe(`船舶 > 貨物船 ${ship}`);
     await pane().getByText("残りなし").waitFor();
   });
@@ -158,16 +158,16 @@ describe("データの点検", () => {
     await dialog().getByRole("searchbox").fill(name);
     await dialog().getByRole("radio", { name: new RegExp(name) }).first().click();
     await page.click("#btnFix");
-    await result().getByRole("heading", { name: "1 件を直した" }).waitFor({ timeout: 30_000 });
+    await result().getByRole("heading", { name: "1 件を修正" }).waitFor({ timeout: 30_000 });
     expect((await rows(RULES)).filter((r) => r.GEOFENCE_NAME === "なくなった場所")).toEqual([]);
   });
 
   it("大分類が割れた対象物は、行ごとに残す分類を選ぶ", async () => {
     await item("大分類が 2 つ以上の対象物", "観測記録").click();
-    await line("割れた対象物").getByRole("button", { name: "分類を選ぶ…" }).click();
+    await line("割れた対象物").getByRole("button", { name: "分類を選択…" }).click();
     await dialog().getByRole("radio", { name: /船舶 › 貨物船/ }).click();
     await page.click("#btnFix");
-    await result().getByRole("heading", { name: "1 件を直した" }).waitFor({ timeout: 30_000 });
+    await result().getByRole("heading", { name: "1 件を修正" }).waitFor({ timeout: 30_000 });
     expect([await said("5"), await said("6")]).toEqual([`船舶 > 貨物船 ${ship}`, `船舶 > 貨物船 ${ship}`]);
   });
 
@@ -182,7 +182,7 @@ describe("データの点検", () => {
     await page.getByRole("navigation", { name: "データ管理の画面" }).getByRole("button", { name: "変更の記録" }).click();
     const back = page.locator(".manageChanges tbody tr", { hasText: "消した分類の残り" });
     for (const text of ["点検の直し", "観測記録: 分類体系にない種別", "「船舶 › 貨物船」に付け替え", "元に戻した"]) expect(await back.innerText()).toContain(text);
-    await back.getByTitle("中身を表示").click();
+    await back.getByTitle("内容を表示").click();
     await dialog().getByRole("region", { name: "対象の行 1" }).getByText("船舶 › 消えた分類").waitFor();
     await shoot("changes");
     await page.keyboard.press("Escape");

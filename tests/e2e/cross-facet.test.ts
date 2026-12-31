@@ -85,8 +85,8 @@ afterAll(async () => {
 describe("クロス集計表", () => {
   it("編集の窓で行と列を選ぶと、分類は 2 段の行・小計・合計つきの表に", async () => {
     await fresh("cross");
-    await page.getByLabel("行に足す列").selectOption("分類");
-    await page.getByLabel("列に足す列").selectOption("地名");
+    await page.getByLabel("行に追加する列").selectOption("分類");
+    await page.getByLabel("列に追加する列").selectOption("地名");
     await apply();
     expect(await heads()).toEqual(["分類", "東京港", "千葉港", "羽田", "合計"]);
     expect(await lines()).toEqual([
@@ -128,7 +128,7 @@ describe("クロス集計表", () => {
     await expect.poll(async () => (await lines())[0]).toEqual(["航空機", "25.0%", "", "75.0%", "100.0%"]);
     const panel = page.locator("section[data-panel]:has(.crossPanel)");
     await panel.locator("header button").last().click();
-    await page.click("[role=menuitem]:has-text('データを見る')");
+    await page.click("[role=menuitem]:has-text('データを表示')");
     const dialog = page.locator("[role=dialog]");
     await dialog.waitFor();
     expect(await dialog.innerText()).toContain("東京港（行の %）");
@@ -139,7 +139,7 @@ describe("クロス集計表", () => {
   it("前の期間との差: 期間がなければ値のまま理由を、あれば増減", async () => {
     await page.click(".crossSwitch button:has-text('前の期間との差')");
     await settled();
-    expect(await page.locator(".crossNote").innerText()).toContain("比べるには期間を選択");
+    expect(await page.locator(".crossNote").innerText()).toContain("比較には期間の選択が必要");
     await page.evaluate(() => {
       const d = (window as unknown as Win).__analysis.dash;
       d.setLayoutProps({ period: "all" });
@@ -161,7 +161,7 @@ describe("分けて並べる", () => {
   it("編集の窓で分ける列を選ぶと、値ごとのグラフが多い順（同じ数は名前の順）に並ぶ", async () => {
     await fresh("chart");
     await page.getByLabel("項目の列").selectOption("地名");
-    await page.getByLabel("分ける列").selectOption("分類");
+    await page.getByLabel("分割する列").selectOption("分類");
     expect(await page.getByLabel("題", { exact: true }).getAttribute("placeholder")).toBe("地名ごとの件数（分類別）");
     await apply();
     await page.waitForSelector(".facet .echart");

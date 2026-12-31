@@ -34,7 +34,7 @@ const whereOf = (a: Answer, cols: ObsCols) => {
 
 function ViewToggle({ v, set }: { v: View; set: (v: View) => void }) {
   return (
-    <ToggleGroup type="single" size="sm" variant="outline" value={v} onValueChange={(x) => { if (x) set(x as View); }} aria-label="見せ方">
+    <ToggleGroup type="single" size="sm" variant="outline" value={v} onValueChange={(x) => { if (x) set(x as View); }} aria-label="表示方法">
       <ToggleGroupItem value="list" className="h-6 px-2 text-xs">一覧</ToggleGroupItem>
       <ToggleGroupItem value="map" className="h-6 px-2 text-xs">地図</ToggleGroupItem>
     </ToggleGroup>
@@ -81,16 +81,16 @@ export function TrendBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
   return (
     <div className="obsTrend flex h-full min-h-0 flex-col gap-1">
       <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-        <NativeSelect size="sm" value={b} aria-label="分け方" onChange={(e) => setBy(e.target.value as TrendBy)}>
+        <NativeSelect size="sm" value={b} aria-label="区分" onChange={(e) => setBy(e.target.value as TrendBy)}>
           {TREND_BYS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}ごと</NativeSelectOption>)}
         </NativeSelect>
-        <ToggleGroup type="single" size="sm" variant="outline" value={u || "auto"} onValueChange={(v) => { if (v) setUnit(v === "auto" ? "" : (v as TrendUnit)); }} aria-label="ますの幅">
+        <ToggleGroup type="single" size="sm" variant="outline" value={u || "auto"} onValueChange={(v) => { if (v) setUnit(v === "auto" ? "" : (v as TrendUnit)); }} aria-label="マスの幅">
           {TREND_UNITS.map(([k, l]) => <ToggleGroupItem key={k || "auto"} value={k || "auto"} className="h-6 px-2 text-xs">{l}</ToggleGroupItem>)}
         </ToggleGroup>
         <ViewToggle v={view} set={setView} />
         <span className="trendHead text-muted-foreground">{head}{surges ? <b className="ml-2 text-destructive">急増 {surges}</b> : null}</span>
       </div>
-      {!board.list.length ? <Note className="m-auto text-center">{p.empty || "数える記録なし"}</Note> : view === "map" ? (
+      {!board.list.length ? <Note className="m-auto text-center">{p.empty || "集計する記録なし"}</Note> : view === "map" ? (
         <TrendMap p={p} board={board} by={b} size={board.size} r={r} onPick={pick} />
       ) : (
         <div className="min-h-0 flex-1 overflow-auto rounded border">
@@ -156,7 +156,7 @@ function TrendMap({ p, board, by, size, r, onPick }: {
 }) {
   const areas = masters.areas.value;
   const { layers, keyOf } = useMemo(() => {
-    const columns = ["見え方", "名前", "直近", "平常", "差", "SHAPE"];
+    const columns = ["表示方法", "名前", "直近", "平常", "差", "SHAPE"];
     const rows: unknown[][] = [];
     const keyOf: { t: TrendRow; record?: number }[] = [];
     const row = (t: TrendRow, shape: string, record?: number) => {
@@ -185,7 +185,7 @@ function TrendMap({ p, board, by, size, r, onPick }: {
       draw = "point";
     }
     const colors = Object.fromEntries((Object.keys(TONE_COLORS) as TrendTone[]).map((k) => [k, TONE_COLORS[k]]));
-    const layers: MiniLayer[] = [{ key: "trend", title: p.title || "活動の推移", columns, rows, spec: miniSpec("見え方", draw, "見え方", colors) }];
+    const layers: MiniLayer[] = [{ key: "trend", title: p.title || "活動の推移", columns, rows, spec: miniSpec("表示方法", draw, "表示方法", colors) }];
     return { layers, keyOf };
   }, [board, by, size, areas, p.title]);
   if (!layers[0].rows.length) return <Note className="m-auto text-center">位置の分かる記録なし（形状 SHAPE の列）</Note>;
@@ -207,7 +207,7 @@ export function UnusualBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResu
   const res = useMemo(() => unusualOf(list, whereOf(a, cols), spec, end), [list, a, cols, spec.days, spec.factor, spec.km, spec.gap, Math.floor(end / 60000)]); // eslint-disable-line react-hooks/exhaustive-deps
   if (problem) return <Note className="m-auto text-center">{problem}</Note>;
   const pick = (rows: number[], label: string, e: React.MouseEvent | { ctrlKey: boolean }) => pickRows(p, r, rows, label, Boolean(e.ctrlKey || ("metaKey" in e && e.metaKey) || ("shiftKey" in e && e.shiftKey)));
-  const head = `見た個体 ${res.checked}${res.few ? `（記録の少ない ${res.few} は見ない）` : ""}・いつもと違う ${res.list.length}`;
+  const head = `確認した個体 ${res.checked}${res.few ? `（記録の少ない ${res.few} は対象外）` : ""}・いつもと違う ${res.list.length}`;
   return (
     <div className="obsUnusual flex h-full min-h-0 flex-col gap-1">
       <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
@@ -252,21 +252,21 @@ function UnusualMap({ res, r, onPick }: { res: ReturnType<typeof unusualOf>; r?:
     res.list.forEach((u, k) => {
       const say = u.hits.map((h) => h.text).join("／");
       if (u.usual && u.spreadKm !== null) {
-        shapes.push(["いつもの範囲", u.name, `いつもは ${kmText(u.spreadKm)} 以内`, circleWkt(u.usual, Math.max(0.05, u.spreadKm))]);
+        shapes.push(["通常の範囲", u.name, `通常は ${kmText(u.spreadKm)} 以内`, circleWkt(u.usual, Math.max(0.05, u.spreadKm))]);
         back.shapes.push(k);
       }
       const far = u.hits.some((h) => h.kind === "場所");
       if (far && u.usual && u.latest) {
-        shapes.push(["外れた場所", u.name, say, `LINESTRING (${u.usual[0]} ${u.usual[1]}, ${u.latest[0]} ${u.latest[1]})`]);
+        shapes.push(["通常の範囲外の場所", u.name, say, `LINESTRING (${u.usual[0]} ${u.usual[1]}, ${u.latest[0]} ${u.latest[1]})`]);
         back.shapes.push(k);
       }
       if (u.latest) {
-        points.push([far ? "外れた場所" : "確認なし", u.name, say, `POINT (${u.latest[0]} ${u.latest[1]})`]);
+        points.push([far ? "通常の範囲外の場所" : "確認なし", u.name, say, `POINT (${u.latest[0]} ${u.latest[1]})`]);
         back.points.push(k);
       }
     });
     const layers: MiniLayer[] = [
-      { key: "usual", title: "いつもの範囲", columns, rows: shapes, spec: miniSpec("区分", "area", "区分", UNUSUAL_COLORS) },
+      { key: "usual", title: "通常の範囲", columns, rows: shapes, spec: miniSpec("区分", "area", "区分", UNUSUAL_COLORS) },
       { key: "latest", title: "最後の確認", columns, rows: points, spec: miniSpec("区分", "point", "区分", UNUSUAL_COLORS) },
     ].filter((l) => l.rows.length);
     return { layers, back };

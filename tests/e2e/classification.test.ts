@@ -198,8 +198,8 @@ describe("機密区分", () => {
     await page.click("#dashEdit");
     await page.click(".dashBar button:has-text('設定…')");
     await page.waitForSelector("select[aria-label=機密区分]");
-    expect(await page.$$eval("select[aria-label=機密区分] option", (list) => list.map((x) => x.textContent))).toEqual(["使う表のとおり（機密性1）", "機密性2", "機密性3"]);
-    // 情報の種類だけを足す（レベルは使う表のとおり）
+    expect(await page.$$eval("select[aria-label=機密区分] option", (list) => list.map((x) => x.textContent))).toEqual(["使用する表に従う（機密性1）", "機密性2", "機密性3"]);
+    // 情報の種類だけを足す（レベルは使用する表に従う）
     await page.click("[role=dialog] label:has-text('特許')");
     await page.click("[role=dialog] button:has-text('反映')");
     expect(await band()).toEqual({ name: "機密性1・特許", text: "機密性1 特許", top: 0 });

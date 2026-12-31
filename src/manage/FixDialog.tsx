@@ -20,7 +20,7 @@ const FIRST = 200;
 
 /** 直し方ごとの、すること。 */
 const DOES: Record<string, string> = {
-  align: "名前と ID を、今の登録に合わせる", point: "選んだものに付け替える", clear: "指しているところを空にする", remove: "紐付けの行を消す", number: "空の行に、次の番号の ID を振る",
+  align: "名前と ID を、現在の登録に合わせる", point: "選択したものに付け替え", clear: "参照している欄を空にする", remove: "紐付けの行を削除", number: "空の行に、次の番号の ID を付与",
 };
 
 export function FixDialog() {
@@ -34,7 +34,7 @@ function Ask({ a }: { a: c.Asking }) {
   const { item, fix, rows } = a;
   const count = rows ? rows.reduce((n, r) => n + r.count, 0) : item.rows;
   const split = item.key.startsWith("split:");
-  const does = split && fix.how === "align" ? "記録がいちばん多い大分類にそろえる（同じ数なら、新しい記録の方）" : split ? "この対象物の記録を、選んだ分類にする" : DOES[fix.how] ?? fix.label;
+  const does = split && fix.how === "align" ? "記録が最も多い大分類にそろえる（同数の場合は、記録が新しい方）" : split ? "この対象物の記録を、選択した分類に変更" : DOES[fix.how] ?? fix.label;
   const close = () => { c.asking.value = null; };
   return (
     <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
@@ -43,7 +43,7 @@ function Ask({ a }: { a: c.Asking }) {
           <DialogTitle>{fix.label}: {item.label}</DialogTitle>
           <DialogDescription asChild>
             <div className="flex flex-col gap-1">
-              <span className="text-foreground">{item.table} {m.count(count)} 件（{rows ? words(rows.map((r) => r.what)) : `全部の ${m.count(item.lines)} 行`}）</span>
+              <span className="text-foreground">{item.table} {m.count(count)} 件（{rows ? words(rows.map((r) => r.what)) : `すべての ${m.count(item.lines)} 行`}）</span>
               <span>{does}</span>
             </div>
           </DialogDescription>
@@ -53,12 +53,12 @@ function Ask({ a }: { a: c.Asking }) {
             : fix.pick === "item" ? <Part title="付け替える先"><Items item={item.key} to={to} onPick={setTo} /></Part>
               : fix.pick === "line" ? <Part title="残す分類"><Radios label="残す分類" list={rows?.[0]?.choices ?? []} to={to} onPick={setTo} /></Part> : null}
           <Part title="理由">
-            <Input aria-label="理由" maxLength={REASON} placeholder="なくてもよい（変更の記録に残る）" value={reason} onChange={(e) => setReason(e.target.value)} />
+            <Input aria-label="理由" maxLength={REASON} placeholder="任意（変更の記録に残る）" value={reason} onChange={(e) => setReason(e.target.value)} />
           </Part>
-          {fix.undo ? <Note>あとから元に戻せる</Note> : <Notice tone="warn">振った ID は元に戻せない（ほかの表が指しているかもしれないため）</Notice>}
+          {fix.undo ? <Note>後から元に戻すことが可能</Note> : <Notice tone="warn">付与した ID は取り消し不可（他の表から参照されている可能性があるため）</Notice>}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={close}>キャンセル</Button>
+          <Button variant="outline" onClick={close}>取消</Button>
           <Button id="btnFix" disabled={st.busy.value || (Boolean(fix.pick) && !to)} onClick={() => void c.fix(a, to?.id ?? "", reason.trim())}>{fix.label}</Button>
         </DialogFooter>
       </DialogContent>
@@ -98,7 +98,7 @@ function Classes({ to, onPick }: { to: Choice | null; onPick: (c: Choice) => voi
   const list = m.linesOf(st.tree.value, all, q.trim()).filter((l) => !q.trim() || m.isHit(q, l));
   return (
     <Search label="分類の名前・別名で検索" value={q} onChange={setQ}>
-      {list.length ? <Radios label="付け替える先の分類" list={list.slice(0, FIRST).map((l) => ({ id: l.n.id, name: l.n.key, note: l.alias ? `別名「${l.alias}」` : "" }))} to={to} onPick={onPick} /> : <Note>当たる分類なし</Note>}
+      {list.length ? <Radios label="付け替える先の分類" list={list.slice(0, FIRST).map((l) => ({ id: l.n.id, name: l.n.key, note: l.alias ? `別名「${l.alias}」` : "" }))} to={to} onPick={onPick} /> : <Note>該当する分類なし</Note>}
       {list.length > FIRST ? <Note>ほか {m.count(list.length - FIRST)} 件。名前で検索</Note> : null}
     </Search>
   );
@@ -116,7 +116,7 @@ function Items({ item, to, onPick }: { item: string; to: Choice | null; onPick: 
   }, [item, q]);
   return (
     <Search label="名前・ID で検索" value={q} onChange={setQ}>
-      {error ? <Problem>候補の取得に失敗: {error}</Problem> : !found ? <Spinner /> : found.choices.length ? <Radios label="付け替える先" list={found.choices.map((x) => ({ ...x, note: [x.note, x.id === x.name ? "" : x.id].filter(Boolean).join("・") }))} to={to} onPick={onPick} /> : <Note>当たる登録なし</Note>}
+      {error ? <Problem>候補の取得に失敗: {error}</Problem> : !found ? <Spinner /> : found.choices.length ? <Radios label="付け替える先" list={found.choices.map((x) => ({ ...x, note: [x.note, x.id === x.name ? "" : x.id].filter(Boolean).join("・") }))} to={to} onPick={onPick} /> : <Note>該当する登録なし</Note>}
       {found && found.total > found.choices.length ? <Note>ほか {m.count(found.total - found.choices.length)} 件。名前で検索</Note> : null}
     </Search>
   );

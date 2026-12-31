@@ -94,19 +94,19 @@ describe("MIKAGE の部品（地域・チーム・人・イベント）", () => 
       "活動の推移（平常との差）", "いつもと違う動き", "2 時期の変化", "可動部"]);
     await page.click("[role=menuitem]:has-text('地域')");
     expect(await page.inputValue("select[aria-label=地域の列]")).toBe("NAMED_AREA_ID");
-    expect(await page.inputValue("select[aria-label=地域の列の中身]")).toBe("id");
+    expect(await page.inputValue("select[aria-label=地域の列の内容]")).toBe("id");
     await page.click("#panelApply");
     await page.click("#dashAddPanel");
     await page.click("[role=menuitem]:has-text('チーム・人')");
     expect(await page.inputValue("select[aria-label=チーム・人の列]")).toBe("REQUEST_GROUP");
     // 人の列を選ぶと「人」に
     await page.selectOption("select[aria-label=チーム・人の列]", "OBSERVER");
-    expect(await page.inputValue("select[aria-label=チーム・人の列の中身]")).toBe("person");
+    expect(await page.inputValue("select[aria-label=チーム・人の列の内容]")).toBe("person");
     await page.click("#panelApply");
     await page.click("#dashAddPanel");
     await page.click("[role=menuitem]:has-text('イベント')");
     expect(await page.inputValue("select[aria-label=紐付けの列]")).toBe("OBS_ID");
-    await page.selectOption("select[aria-label=イベントの絞り方]", "period");
+    await page.selectOption("select[aria-label=イベントの絞り込み方法]", "period");
     expect(await page.inputValue("select[aria-label=日時の列]")).toBe("IMAGE_TIME");
     expect(await page.inputValue("select[aria-label=形の列]")).toBe("SHAPE");
     await page.click("#panelApply");

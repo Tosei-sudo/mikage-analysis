@@ -9,9 +9,9 @@ const TALL = /alt|height|elev|高度|高さ|標高|海抜/i;
 const FADES = [0.2, 0.4, 0.6, 0.8, 1];
 /** 「地面まで下ろす」の言葉（形ごと）。 */
 const DROPS: Record<Kind3d, [Drop, string][]> = {
-  line: [["wall", "幕"], ["posts", "頂点の縦線"], ["none", "下ろさない"]],
-  area: [["none", "下ろさない"], ["wall", "立体"]],
-  point: [["posts", "縦線"], ["none", "下ろさない"]],
+  line: [["wall", "幕"], ["posts", "頂点の縦線"], ["none", "なし"]],
+  area: [["none", "なし"], ["wall", "立体"]],
+  point: [["posts", "縦線"], ["none", "なし"]],
 };
 
 export function HeightControls({ spec, kinds, numbers, onChange }: { spec: LayerSpec; kinds: Kind3d[]; numbers: string[]; onChange: (h: HeightSpec | undefined) => void }) {
@@ -23,7 +23,7 @@ export function HeightControls({ spec, kinds, numbers, onChange }: { spec: Layer
   };
   const area = kinds.includes("area");
   const kind = kinds.length === 1 ? kinds[0] : null;
-  const drops: [Drop | "", string][] = kind ? DROPS[kind] : [["", "形に合わせる"], ["wall", "幕・立体"], ["posts", "縦線"], ["none", "下ろさない"]];
+  const drops: [Drop | "", string][] = kind ? DROPS[kind] : [["", "形に合わせる"], ["wall", "幕・立体"], ["posts", "縦線"], ["none", "なし"]];
   const drop = kind ? dropOf(kind, h.drop) : h.drop ?? "";
   const pick = (now: string | undefined) => (now && !numbers.includes(now) ? [now, ...numbers] : numbers);
   const flat = h.from === "none";
@@ -33,9 +33,9 @@ export function HeightControls({ spec, kinds, numbers, onChange }: { spec: Layer
         const from = e.target.value as HeightSpec["from"];
         put({ from, top: undefined, col: from === "column" ? h.col ?? numbers.find((c) => TALL.test(c)) ?? numbers[0] ?? "" : undefined });
       }}>
-        <NativeSelectOption value="z">形の Z の値</NativeSelectOption>
+        <NativeSelectOption value="z">形状の Z の値</NativeSelectOption>
         <NativeSelectOption value="column">列の値</NativeSelectOption>
-        <NativeSelectOption value="none">地面に貼る</NativeSelectOption>
+        <NativeSelectOption value="none">地面に密着</NativeSelectOption>
       </NativeSelect>
       {h.from === "column" ? (
         <NativeSelect size="sm" value={h.col ?? ""} aria-label="高さの列" onChange={(e) => put({ col: e.target.value })}>
@@ -44,7 +44,7 @@ export function HeightControls({ spec, kinds, numbers, onChange }: { spec: Layer
         </NativeSelect>
       ) : null}
       {area && !flat ? (
-        <NativeSelect size="sm" value={h.top ?? ""} aria-label={h.from === "z" ? "厚みの列" : "上限の列"} title="面を、下から上までの立体に" onChange={(e) => put({ top: e.target.value || undefined })}>
+        <NativeSelect size="sm" value={h.top ?? ""} aria-label={h.from === "z" ? "厚みの列" : "上限の列"} title="面を、下限から上限までの立体で表示" onChange={(e) => put({ top: e.target.value || undefined })}>
           <NativeSelectOption value="">{h.from === "z" ? "厚み: なし（面のまま）" : "上限: なし（面のまま）"}</NativeSelectOption>
           {pick(h.top).map((c) => <NativeSelectOption key={c} value={c}>{h.from === "z" ? "厚み" : "上限"}: {c}</NativeSelectOption>)}
         </NativeSelect>
@@ -59,7 +59,7 @@ export function HeightControls({ spec, kinds, numbers, onChange }: { spec: Layer
             <NativeSelectOption value="m">m</NativeSelectOption>
             <NativeSelectOption value="ft">ft</NativeSelectOption>
           </NativeSelect>
-          <label className="inline-flex items-center gap-1 text-xs" title="値に足す（楕円体高のデータを海抜に合わせるときは、ジオイド高を引く: 例 -37）">
+          <label className="inline-flex items-center gap-1 text-xs" title="値に加算（楕円体高のデータを海抜に合わせる場合は、ジオイド高を減算: 例 -37）">
             補正
             <Input type="number" step="any" className="h-7 w-20 text-xs" value={h.add ?? ""} placeholder="0" aria-label="高さの補正（m）" onChange={(e) => {
               const v = Number(e.target.value);
@@ -67,7 +67,7 @@ export function HeightControls({ spec, kinds, numbers, onChange }: { spec: Layer
             }} />
             m
           </label>
-          <NativeSelect size="sm" value={drop} aria-label="地面まで下ろす" onChange={(e) => put({ drop: (e.target.value || undefined) as HeightSpec["drop"] })}>
+          <NativeSelect size="sm" value={drop} aria-label="地面までの描画" onChange={(e) => put({ drop: (e.target.value || undefined) as HeightSpec["drop"] })}>
             {drops.map(([k, l]) => <NativeSelectOption key={k} value={k}>地面まで: {l}</NativeSelectOption>)}
           </NativeSelect>
           {drop !== "none" || h.top ? (

@@ -62,7 +62,7 @@ export function put(n: number, label: string, value: string, root: ParentNode): 
 /** 関係のない窓・大きく出したパネルを、先に閉じる（なければ null）。ok は今使う窓の題。 */
 export function clear(n: number, ok = ""): Act | null {
   const w = openWindow();
-  if (w && w.title !== ok) return click(n, findText("button", "やめる", w.el) ?? find("[data-slot=dialog-close]", w.el));
+  if (w && w.title !== ok) return click(n, findText("button", "取消", w.el) ?? find("[data-slot=dialog-close]", w.el));
   if (!w && st.maximized.peek()) return click(n, find(".dashBig [aria-label='元の大きさに戻す']"));
   return null;
 }
@@ -105,7 +105,7 @@ export function panelWindow(o: { open: number; pick?: number; kind: PanelKind; f
     if (o.fix) return menu(o.open, find("button[aria-label$='の操作']", panelEl(o.fix) ?? document.createElement("div")), "編集…", o.pick);
     return menu(o.open, find("#dashAddPanel"), KIND_LABEL[o.kind], o.pick);
   }
-  if (o.mine?.(now)) return click(o.open, findText("[data-slot=dialog-footer] button", "やめる", w.el));
+  if (o.mine?.(now)) return click(o.open, findText("[data-slot=dialog-footer] button", "取消", w.el));
   for (const [n, label, value] of [[o.pick ?? o.open, "種類", o.kind] as Field, ...o.fields]) {
     const a = put(n, label, value, w.el);
     if (a) return a;

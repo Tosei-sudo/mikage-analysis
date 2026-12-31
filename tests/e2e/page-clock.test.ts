@@ -135,13 +135,13 @@ describe("ページの時刻", () => {
     expect(await bar().count()).toBe(0);
     near(await cloudAt(), Date.now());
     await page.getByRole("button", { name: "設定…" }).click();
-    await page.getByText("上に時刻の欄を出す").click();
+    await page.getByText("上部に時刻の欄を表示").click();
     await page.getByRole("dialog").getByRole("button", { name: "反映" }).click();
     await bar().waitFor();
     expect(await modeOf()).toBe("live");
     near(await pageAt(), Date.now());
     expect((await layout()).clockBar).toBe(true);
-    expect(await page.locator(".clockLive").innerText()).toBe("今に追従中");
+    expect(await page.locator(".clockLive").innerText()).toBe("現在に追従中");
   });
 
   it("時刻を選ぶと、連動したパネル（雲量マップ・衛星の位置）だけがその時刻に。時計・データは実際の時刻のまま", async () => {
@@ -209,7 +209,7 @@ describe("ページの時刻", () => {
     await page.waitForTimeout(500);
     expect(await modeOf()).toBe("live");
     await row.click(); // 選択を外す
-    await menu("images", "選んだ行の日時へページの時刻を動かす");
+    await menu("images", "選択した行の日時へページの時刻を変更");
     expect((await panelOf("images")).clockFrom).toBe("*");
     const taken = msOf((await row.locator("td").nth(1).innerText()).trim());
     await row.click();
@@ -255,7 +255,7 @@ describe("ページの時刻", () => {
     expect(await bar().count()).toBe(0);
     await page.locator(".clockChip").waitFor();
     expect(JSON.stringify(await layout())).not.toMatch(/pageClock|"at"/);
-    await page.click("button[aria-label='ページの時刻を今に戻す']");
+    await page.click("button[aria-label='ページの時刻を現在に戻す']");
     await expect.poll(() => page.locator(".clockChip").count()).toBe(0);
     near(await cloudAt(), Date.now());
   });

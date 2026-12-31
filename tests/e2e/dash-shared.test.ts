@@ -100,7 +100,7 @@ describe("登録", () => {
   it("見るだけの人には、足す・変えるボタンがない", async () => {
     await viewer.click("#dashShared");
     await viewer.waitForSelector(".sharedPage");
-    expect(await viewer.textContent(".sharedPage")).toContain("担当「管理者」の人が登録すると、ここに一覧");
+    expect(await viewer.textContent(".sharedPage")).toContain("担当「管理者」の人が登録すると、ここに一覧表示");
     expect(await viewer.locator("#sharedAdd, .sharedFirst").count()).toBe(0);
     await back(viewer);
     await viewer.waitForSelector("#dashNew");
@@ -115,7 +115,7 @@ describe("登録", () => {
     await admin.click(".sharedItem[data-shared=撮像率]");
     await settledTrial(admin, "75.0%");
     expect(await admin.textContent(".sharedEffects")).toContain("元の記録 10 件");
-    await admin.waitForSelector(".sharedEffects:has-text('まだ使っているところなし')", { timeout: 30_000 });
+    await admin.waitForSelector(".sharedEffects:has-text('使用箇所なし')", { timeout: 30_000 });
   });
 
   it("共通の指標を足す: 式の誤り・同じ名前は保存できない", async () => {
@@ -195,8 +195,8 @@ describe("ダッシュボードで使う", () => {
     expect(await admin.isDisabled("#metricsApply")).toBe(true);
     await admin.fill("[aria-label=指標の名前]", "自分の数");
     expect(await admin.isDisabled("#metricsApply")).toBe(false);
-    await admin.click("[role=dialog] button:has-text('やめる')");
-    await admin.click("button:has-text('やめる')");
+    await admin.click("[role=dialog] button:has-text('取消')");
+    await admin.click("button:has-text('取消')");
     await admin.waitForSelector("#dashEdit");
   });
 });
@@ -204,20 +204,20 @@ describe("ダッシュボードで使う", () => {
 describe("定義の変更", () => {
   it("保存する前に、値の前と後・使っているダッシュボードが出る。理由がないと保存できない", async () => {
     await admin.locator("section[data-panel]", { hasText: "撮像率" }).locator(".panelInfo").click();
-    await admin.click(".sharedInfo button:has-text('式と変更履歴を見る')");
+    await admin.click(".sharedInfo button:has-text('式と変更履歴を表示')");
     await admin.waitForSelector(".sharedHistory article[data-revision='1']");
-    await admin.click(".sharedHistory button:has-text('今の定義')");
+    await admin.click(".sharedHistory button:has-text('現在の定義')");
     await settledTrial(admin, "75.0%");
     await expect.poll(() => admin.locator(".sharedEffects [data-board]").allInnerTexts(), { timeout: 30_000 }).toHaveLength(1);
     expect(await admin.innerText(".sharedEffects [data-board='共通の試し']")).toContain("撮像率");
     // 結果待ちも分母に
     await field("式").fill(`SUM(CASE WHEN "CAPTURED" = '撮像済み' THEN 1 ELSE 0 END) * 100.0 / NULLIF(COUNT(*), 0)`);
     await settledTrial(admin, "75.0% 60.0%");
-    expect(await admin.textContent(".sharedEffects h3")).toBe("保存すると変わるもの");
+    expect(await admin.textContent(".sharedEffects h3")).toBe("保存による変更内容");
     expect(await admin.textContent(".sharedProblem")).toContain("理由");
     expect(await admin.isDisabled("#sharedSave")).toBe(true);
     await field("変更の理由").fill("結果待ちも数える");
-    expect(await admin.innerText("#sharedSave")).toBe("1 つのダッシュボードに反映して保存");
+    expect(await admin.innerText("#sharedSave")).toBe("1 件のダッシュボードに反映して保存");
   });
 
   it("書きかけで戻ろうとすると確かめる", async () => {
@@ -247,11 +247,11 @@ describe("定義の変更", () => {
 
   it("見るだけの人は式と履歴を見るだけ", async () => {
     await viewer.locator("section[data-panel]", { hasText: "撮像率" }).locator(".panelInfo").click();
-    await viewer.click(".sharedInfo button:has-text('式と変更履歴を見る')");
+    await viewer.click(".sharedInfo button:has-text('式と変更履歴を表示')");
     await viewer.waitForSelector(".sharedHistory article[data-revision='2']");
     expect(await viewer.innerText(".sharedHistory article[data-revision='2']")).toContain("式を変更。理由: 結果待ちも数える");
     expect(await viewer.locator(".sharedHistory button:has-text('この版に戻す')").count()).toBe(0);
-    await viewer.click(".sharedHistory button:has-text('今の定義')");
+    await viewer.click(".sharedHistory button:has-text('現在の定義')");
     expect(await viewer.locator("#sharedSave").count()).toBe(0);
     expect(await viewer.locator(".sharedForm textarea:not([readonly])").count()).toBe(0);
     await back(viewer);
@@ -259,7 +259,7 @@ describe("定義の変更", () => {
 
   it("前の版に戻す", async () => {
     await admin.locator("section[data-panel]", { hasText: "撮像率" }).locator(".panelInfo").click();
-    await admin.click(".sharedInfo button:has-text('式と変更履歴を見る')");
+    await admin.click(".sharedInfo button:has-text('式と変更履歴を表示')");
     await admin.click(".sharedHistory article[data-revision='1'] button:has-text('この版に戻す')");
     await settledTrial(admin, "60.0% 75.0%");
     await admin.click("#sharedSave");
@@ -292,13 +292,13 @@ describe("定義の変更", () => {
     // 偶数番の 5 件: 撮像済み 3・未撮像 1・結果待ち 1
     await settledTrial(admin, "10 件 5 件");
     expect((await admin.locator(".sharedValue").nth(1).innerText()).replace(/\s+/g, " ")).toBe("75.0% 75.0%");
-    await admin.click(".sharedForm button:has-text('やめる')");
+    await admin.click(".sharedForm button:has-text('取消')");
     expect(await admin.locator(".sharedDiff").count()).toBe(0);
   });
 
   it("廃止: 使っているパネルはそのまま動き、新しくは選べない", async () => {
     await admin.click(".sharedItem[data-shared=採用の件数]");
-    await admin.click(".sharedForm button:has-text('廃止にする')");
+    await admin.click(".sharedForm button:has-text('廃止')");
     await field("変更の理由").fill("使わない");
     await admin.click("#sharedSave");
     await admin.waitForSelector(".sharedForm:has-text('版 2')");
@@ -310,7 +310,7 @@ describe("定義の変更", () => {
     await admin.click("#addShared");
     await admin.waitForSelector(".sharedPick");
     expect(await admin.locator(".sharedPick[data-metric=採用の件数]").count()).toBe(0);
-    await admin.click("[role=dialog] button:has-text('やめる')");
+    await admin.click("[role=dialog] button:has-text('取消')");
     await admin.evaluate(() => (window as unknown as Win).__analysis.dash.close(true));
   });
 });
@@ -333,7 +333,7 @@ describe("同じ名前で式が違うもの", () => {
     await admin.click(".sharedClash button");
     const own = admin.locator("[data-clash='共通の試し（自分の式）']");
     expect(await own.innerText()).toContain("式が違う");
-    await own.locator("button:has-text('共通に置き換える')").click();
+    await own.locator("button:has-text('共通に置き換え')").click();
     await sure(admin, "置き換え");
     await own.waitFor({ state: "detached", timeout: 30_000 });
     const others = admin.locator("[data-clash='共通の試し（観測者の式）']");
@@ -365,7 +365,7 @@ describe("読めないとき・テンプレート", () => {
     await page.waitForSelector("#dashNew");
     await page.evaluate((id) => (window as unknown as Win).__analysis.dash.open(id), board);
     await expect.poll(() => number(page, "撮像率"), { timeout: 30_000 }).toContain("75.0");
-    expect(await page.innerText("body")).toContain("最後に読んだ定義で計算");
+    expect(await page.innerText("body")).toContain("最後に取得した定義で計算");
     await page.close();
   });
 

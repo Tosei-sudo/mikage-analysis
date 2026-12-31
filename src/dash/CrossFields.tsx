@@ -43,7 +43,7 @@ function Chip({ children, label, onRemove, onEarlier }: { children: ReactNode; l
     <span className="crossChip inline-flex items-center gap-1 rounded-md border bg-muted/40 py-0.5 pr-0.5 pl-2 text-xs">
       {children}
       {onEarlier ? <Button variant="ghost" size="icon-xs" className="size-5" aria-label={`${label}を前へ`} title="前へ（外側の見出しに）" onClick={onEarlier}><ArrowLeftIcon /></Button> : null}
-      {onRemove ? <Button variant="ghost" size="icon-xs" className="size-5" aria-label={`${label}を外す`} title="外す" onClick={onRemove}><XIcon /></Button> : null}
+      {onRemove ? <Button variant="ghost" size="icon-xs" className="size-5" aria-label={`${label}を解除`} title="解除" onClick={onRemove}><XIcon /></Button> : null}
     </span>
   );
 }
@@ -87,7 +87,7 @@ function Dims({ name, dims, other, max, data, columns, onChange }: { name: "行"
               </>
             ) : deep > 1 ? (
               <NativeSelect size="sm" className="h-6 py-0 text-xs" value={String(d.depth ?? "")} aria-label={`${name}「${d.column}」の段`} onChange={(e) => put(i, { depth: Number(e.target.value) || undefined })}>
-                <NativeSelectOption value="">いちばん下まで</NativeSelectOption>
+                <NativeSelectOption value="">最下段まで</NativeSelectOption>
                 {Array.from({ length: Math.max(deep - 1, d.depth ?? 0) }, (_x, k) => <NativeSelectOption key={k} value={String(k + 1)}>{k + 1} 段目{k ? "まで" : ""}</NativeSelectOption>)}
               </NativeSelect>
             ) : null}
@@ -95,7 +95,7 @@ function Dims({ name, dims, other, max, data, columns, onChange }: { name: "行"
         );
       })}
       {dims.length < max ? (
-        <NativeSelect size="sm" value="" aria-label={`${name}に足す列`} disabled={!columns.length} onChange={(e) => { if (e.target.value) add(e.target.value); }}>
+        <NativeSelect size="sm" value="" aria-label={`${name}に追加する列`} disabled={!columns.length} onChange={(e) => { if (e.target.value) add(e.target.value); }}>
           <NativeSelectOption value="">＋ 列を追加</NativeSelectOption>
           {columns.filter((c) => !/^SHAPE$/i.test(c)).map((c) => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}
         </NativeSelect>
@@ -112,14 +112,14 @@ export function CrossFields({ p, set, columns }: { p: Panel; set: (patch: Partia
   const names = s.values.map(valueName);
   return (
     <>
-      {!columns.length ? <Notice tone="warn">データ「{p.data}」の読み込み待ち（読めると列を選択可能）</Notice> : null}
+      {!columns.length ? <Notice tone="warn">データ「{p.data}」の読み込み待ち（読み込み後に列を選択可能）</Notice> : null}
       <FieldRow label="行" note={`${MAX_ROW_DIMS} 段まで。日時は日・週・月・四半期・年ごと、数は幅ごと、分類は段ごと`}>
         <Dims name="行" dims={s.rows} other={s.cols} max={MAX_ROW_DIMS} data={p.data} columns={columns} onChange={(rows) => put({ rows })} />
       </FieldRow>
       <FieldRow label="列" note={`${MAX_COL_DIMS} 段まで`}>
         <Dims name="列" dims={s.cols} other={s.rows} max={MAX_COL_DIMS} data={p.data} columns={columns} onChange={(cols) => put({ cols })} />
       </FieldRow>
-      <FieldRow label="値" note="小計・合計も、ますの値を足さずに元の記録から集計（平均・種類の数も正しい値）">
+      <FieldRow label="値" note="小計・合計も、マスの値を合計せず元の記録から集計（平均・種類の数も正しい値）">
         {s.values.map((v, i) => (
           <Chip key={i} label={`値「${names[i]}」`} onRemove={s.values.length > 1 ? () => put({ values: s.values.filter((_x, k) => k !== i) }) : undefined}>
             <MeasureSelect className="h-6 py-0 text-xs" data={p.data} metric={v.metric} measure={v.measure} label={`値 ${i + 1} の集計`}
@@ -136,27 +136,27 @@ export function CrossFields({ p, set, columns }: { p: Panel; set: (patch: Partia
           <Button variant="outline" size="xs" onClick={() => put({ values: [...s.values, names.includes("件数") ? { measure: "avg", of: "" } : { measure: "count", of: "" }] })}>＋ 値を追加</Button>
         ) : null}
       </FieldRow>
-      <FieldRow label="出すもの">
+      <FieldRow label="表示項目">
         <Check checked={s.subtotal} onChange={(v) => put({ subtotal: v })}>小計</Check>
         <Check checked={s.total} onChange={(v) => put({ total: v })}>合計</Check>
-        <Check checked={s.heat} onChange={(v) => put({ heat: v })}>数の濃さで色</Check>
+        <Check checked={s.heat} onChange={(v) => put({ heat: v })}>数値に応じた濃淡</Check>
       </FieldRow>
-      <FieldRow label="並び" note="日時と数の幅は、いつも時・数の順。見る人は列の見出しで並べ替え">
-        <NativeSelect size="sm" value={s.sort} aria-label="並び" onChange={(e) => put({ sort: e.target.value as CrossSort })}>
+      <FieldRow label="並び順" note="日時と数の幅は、常に日時・数値の順。閲覧者は列の見出しで並べ替え可能">
+        <NativeSelect size="sm" value={s.sort} aria-label="並び順" onChange={(e) => put({ sort: e.target.value as CrossSort })}>
           {CROSS_SORTS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
         </NativeSelect>
       </FieldRow>
-      <FieldRow label="見せ方" note="開いたときの見せ方。見る人は題の横で切り替え">
-        <NativeSelect size="sm" value={s.show} aria-label="はじめの見せ方" onChange={(e) => put({ show: e.target.value as CrossShow })}>
+      <FieldRow label="表示方法" note="開いたときの表示方法。閲覧者は題の横で切り替え可能">
+        <NativeSelect size="sm" value={s.show} aria-label="初期の表示方法" onChange={(e) => put({ show: e.target.value as CrossShow })}>
           {([["value", "値のまま"], ["row", "行の %"], ["col", "列の %"], ["all", "全体の %"], ["diff", "前の期間との差"]] as [CrossShow, string][]).map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
         </NativeSelect>
-        <span className="inline-flex items-center gap-1 text-xs">比べる相手
-          <NativeSelect size="sm" value={s.how} aria-label="比べる相手" onChange={(e) => put({ how: e.target.value as CompareHow })}>
+        <span className="inline-flex items-center gap-1 text-xs">比較の対象
+          <NativeSelect size="sm" value={s.how} aria-label="比較の対象" onChange={(e) => put({ how: e.target.value as CompareHow })}>
             {COMPARE_HOWS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
           </NativeSelect>
         </span>
       </FieldRow>
-      <Note>表に出すのは行 {MAX_LINES.toLocaleString("ja-JP")}・列 {MAX_COLS} まで（省いた分も合計には入る）</Note>
+      <Note>表に表示するのは行 {MAX_LINES.toLocaleString("ja-JP")}・列 {MAX_COLS} まで（省略した分も合計に含む）</Note>
     </>
   );
 }

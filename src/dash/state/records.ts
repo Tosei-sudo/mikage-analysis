@@ -48,9 +48,9 @@ export function showRecords(p: Panel, rows?: number[]): void {
     }
     const n = got.answer.rows.length.toLocaleString("ja-JP");
     const span = period.peek() && period.peek() !== "all" ? `期間 ${periodLabel(period.peek())}・` : "";
-    records.value = { title: `${p.title || "パネル"} の元の記録`, note: `データ「${p.data}」の ${n} 件（${span}${got.what || "パネルの今の条件"}）`, answer: got.answer, data: p.data };
+    records.value = { title: `${p.title || "パネル"} の元の記録`, note: `データ「${p.data}」の ${n} 件（${span}${got.what || "パネルの現在の条件"}）`, answer: got.answer, data: p.data };
   } catch (e) {
-    status(`元の記録を読めず: ${(e as Error).message}`, "bad", true);
+    status(`元の記録の取得に失敗: ${(e as Error).message}`, "bad", true);
   }
 }
 
@@ -66,12 +66,12 @@ export async function showOnMap(p: Panel, rows?: number[]): Promise<void> {
     if (p.data) a = recordsOf(p, rows ?? (r?.marked?.size && MAPS.has(p.kind) ? [...r.marked] : undefined))?.answer;
     else a = r?.answer && rows?.length ? { ...r.answer, rows: rows.map((i) => r.answer!.rows[i]).filter(Boolean) } : r?.answer;
   } catch (e) {
-    status(`記録を読めず: ${(e as Error).message}`, "bad", true);
+    status(`記録の取得に失敗: ${(e as Error).message}`, "bad", true);
     return;
   }
   const i = a ? a.columns.findIndex((c) => /^SHAPE$/i.test(c)) : -1;
   if (!a || i < 0) {
-    status("位置の列（SHAPE）なし。地図で見るのは位置のある記録のみ", "warn");
+    status("位置の列（SHAPE）なし。地図に表示できるのは位置のある記録のみ", "warn");
     return;
   }
   const shapes: string[] = [];

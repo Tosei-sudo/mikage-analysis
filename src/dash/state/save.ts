@@ -106,7 +106,7 @@ async function saveItem(again = true): Promise<boolean | Refused> {
     });
     clearHistory();
     syncHash();
-    said(`${called(saved)}を保存${saved.draftOf ? "。公開中は、公開するまで変わらない" : ""}`, note);
+    said(`${called(saved)}を保存${saved.draftOf ? "。公開するまで、公開中の版は変更なし" : ""}`, note);
     return true;
   } catch (e) {
     if (again && await turned(e, it)) return saveItem(false);
@@ -157,7 +157,7 @@ export async function saveApart(): Promise<boolean> {
     try {
       const v = versionNow();
       const { item: saved, note } = await api.save({ newId: nextId, ...v, title: `${v.title}（自分の版）`, shared: false, changes: `「${stored?.title ?? it.title}」の編集中の自分の版を保存` });
-      said(`「${saved.title}」として保存（自分のみ。見せる相手は「共有…」で）`, note);
+      said(`「${saved.title}」として保存（自分のみ。公開の範囲は「共有…」で設定）`, note);
       if (item.peek() === it) {
         // （残したので、破棄してよいかは聞かない）
         dirty.value = false;
@@ -183,7 +183,7 @@ export async function duplicate(past: Past | null = viewing.peek()): Promise<voi
         newId: nextId, title: `${from.title || it.title}（コピー）`, description: from.description, shared: false, layout: layoutValue(from.layout),
         changes: `「${it.title}」${past ? `の版 ${past.revision} ` : ""}を複製`,
       });
-      said(`「${saved.title}」として保存（自分のみ。見せる相手は「共有…」で）`, note);
+      said(`「${saved.title}」として保存（自分のみ。公開の範囲は「共有…」で設定）`, note);
       // 待つ間に別のダッシュボードを開いていたら、そのまま
       if (item.peek() === it) await open(saved.id, values.peek());
       void loadList();
@@ -207,7 +207,7 @@ export async function viewVersion(past: Past | null): Promise<void> {
     show(it, values.peek(), found, version);
     runAll();
   } catch (e) {
-    status(`版 ${past?.revision ?? ""} を読めない: ${(e as Error).message}`, "bad", true);
+    status(`版 ${past?.revision ?? ""} の取得に失敗: ${(e as Error).message}`, "bad", true);
   } finally {
     opening.value = false;
   }
@@ -217,7 +217,7 @@ export async function viewVersion(past: Past | null): Promise<void> {
 export async function restoreVersion(past: Past): Promise<void> {
   const it = stored;
   if (!it?.id || !canSave(it) || editing.peek()) return;
-  if (!(await sure(`版 ${past.revision} に戻す`, `題名・説明・パネルなどを版 ${past.revision} の中身にして、新しい版として保存（今の版は履歴に残る）${viaDraft(it) ? "。公開したことのある版なので、承認なしですぐ全員に反映" : ""}`, "戻す"))) return;
+  if (!(await sure(`版 ${past.revision} に戻す`, `題名・説明・パネルなどを版 ${past.revision} の内容に戻し、新しい版として保存（現在の版は履歴に残る）${viaDraft(it) ? "。公開したことのある版のため、承認なしで直ちに全員に反映" : ""}`, "戻す"))) return;
   await alone("save", async () => {
     try {
       const v = await api.revision(it.id, past.revision);
@@ -233,7 +233,7 @@ export async function restoreVersion(past: Past): Promise<void> {
       syncHash();
       runAll();
     } catch (e) {
-      status(`版 ${past.revision} に戻せない: ${(e as Error).message}`, "bad", true);
+      status(`版 ${past.revision} への復元に失敗: ${(e as Error).message}`, "bad", true);
     }
   });
 }
@@ -286,8 +286,8 @@ export async function removeNow(): Promise<void> {
   const it = item.peek();
   if (!it?.id) return close(true);
   if (it.draftOf && !it.revision) return cancelEdit();
-  if (!(await (it.draftOf ? sure("確認用の削除", `「${it.title}」の確認用を削除（取り消し不可。公開中はそのまま）`, "削除", true)
-    : sure("ダッシュボードの削除", `「${it.title}」を削除（取り消し不可。共有のリンクも使用不可に${it.draft ? "。確認用も削除" : ""}）`, "削除", true)))) return;
+  if (!(await (it.draftOf ? sure("確認用の削除", `「${it.title}」の確認用を削除（取り消し不可。公開中の版は維持）`, "削除", true)
+    : sure("ダッシュボードの削除", `「${it.title}」を削除（取り消し不可。共有のリンクも使用不可${it.draft ? "。確認用も削除" : ""}）`, "削除", true)))) return;
   await alone("delete", async () => {
     try {
       const note = await api.remove(it.id, it.revision);

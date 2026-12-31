@@ -26,11 +26,11 @@ describe("条件", () => {
     expect(rm.whereOf(c, areas)!.areas).toEqual(["1", "2"]);
     const next = rm.areaKeys([{ id: "0", name: "本港", kind: "港" }, { id: "1", name: "東京湾", kind: "海域" }]);
     expect(rm.whereOf(conds({ areas: [[...areas.keys()][0]] }), next)!.areas).toEqual(["1"]);
-    expect([rm.wrongOf(c, areas), rm.wrongOf(c, next)]).toEqual(["", "今の登録にない地域: 本港"]);
+    expect([rm.wrongOf(c, areas), rm.wrongOf(c, next)]).toEqual(["", "現在の登録にない地域: 本港"]);
   });
   it("始まりと終わり・下限と上限が逆なら知らせる。札を外すと、その種類だけが消える", () => {
-    expect(rm.wrongOf(conds({ from: 2, to: 1 }), areas)).toBe("撮像日時の始まりが終わりより後");
-    expect(rm.wrongOf(conds({ min: 5, max: 3 }), areas)).toBe("長さの下限が上限より大");
+    expect(rm.wrongOf(conds({ from: 2, to: 1 }), areas)).toBe("撮像日時の開始が終了より後");
+    expect(rm.wrongOf(conds({ min: 5, max: 3 }), areas)).toBe("長さの下限が上限を超過");
     expect(rm.without(conds({ classes: ["a"], below: true, min: 5, max: 9, text: "x" }), "classes")).toEqual(conds({ min: 5, max: 9, text: "x" }));
     expect(rm.without(conds({ min: 5, max: 9 }), "length")).toEqual(rm.NONE);
   });
@@ -43,7 +43,7 @@ describe("条件", () => {
   });
   it("札の言葉", () => {
     const said = (key: rm.Key, more: Partial<rm.Conds>) => rm.wordsOfCond(conds(more), key, tree);
-    expect(said("classes", { classes: ["id:船舶 > 貨物船"] })).toBe("船舶 › 貨物船 だけ");
+    expect(said("classes", { classes: ["id:船舶 > 貨物船"] })).toBe("船舶 › 貨物船 のみ");
     expect(said("classes", { classes: ["id:船舶 > 貨物船"], below: true })).toBe("船舶 › 貨物船 と下の分類");
     expect(said("classes", { classes: ["id:船舶 > 漁船"] })).toBe("船舶 › 漁船");
     expect(said("classes", { classes: ["id:船舶 > 漁船", "id:船舶 > 貨物船 > コンテナ船"], below: true })).toBe("漁船・コンテナ船");
@@ -98,25 +98,25 @@ describe("付け直す先と件数", () => {
     expect(rm.restOf(preview({ rest }), true)).toEqual({ locked: false, text: "74 件のうち 21 件（2025/3/1 〜 12/30）" });
     expect(rm.restOf(preview({ rest: { ...rest, rows: 0, forced: 0 } }), false)).toBeNull();
     // 外したとき: 変えないで残す数と、それでも付け直す数
-    expect(rm.restOf(preview({ rest: { ...rest, rows: 0, forced: 0, left: 17 } }), false)).toEqual({ locked: false, text: "条件の外の 17 件は変えない" });
-    expect(rm.restOf(preview({ rest: { ...rest, rows: 4, left: 17 } }), false)!.text).toBe("条件の外の 17 件は変えない。登録のある個体と、大分類が変わる対象物（2 個）の 4 件は付け直す");
+    expect(rm.restOf(preview({ rest: { ...rest, rows: 0, forced: 0, left: 17 } }), false)).toEqual({ locked: false, text: "条件外の 17 件は変更なし" });
+    expect(rm.restOf(preview({ rest: { ...rest, rows: 4, left: 17 } }), false)!.text).toBe("条件外の 17 件は変更なし。登録のある個体と、大分類が変わる対象物（2 個）の 4 件は付け直し");
     // 外しても何も残らなければ、選べない
-    const all = { locked: true, text: "74 件のうち 21 件（2025/3/1 〜 12/30）。登録のある個体と、大分類が変わる対象物は、すべて付け直す" };
+    const all = { locked: true, text: "74 件のうち 21 件（2025/3/1 〜 12/30）。登録のある個体と、大分類が変わる対象物は、すべて付け直し" };
     expect([rm.restOf(preview({ rest: { ...rest, forced: 8 } }), true), rm.restOf(preview({ rest }), false)]).toEqual([all, all]);
   });
   it("書き換えるものの下に書くこと", () => {
     expect(rm.notesOf(preview({}))).toEqual([]);
     expect(rm.notesOf(preview({ gone: 1, same: 3, deleted: 2, mixed: ["甲"], individuals: { moved: 1, names: ["乙"], things: 2 }, made: { name: "コンテナ船", from: "船舶 > 貨物船", activities: [], plan: true } }))).toEqual([
-      "新しい分類「コンテナ船」に、「貨物船」の平面図を写す", "選んでいない対象物 2 個も、同じ個体なので一緒に付け直す", "条件に合わなくなった対象物 1 個は変えない（ほかの人が先に変更）", "すでに「コンテナ船」の対象物 3 個は、そのまま",
-      "変えない対象物（別の個体の記録がまざる）: 甲", "観測記録のうち 2 件は削除済み（復元したときのために書き換え）",
+      "新しい分類「コンテナ船」に、「貨物船」の平面図をコピー", "選択していない対象物 2 個も、同じ個体のため同時に付け直し", "条件に合わなくなった対象物 1 個は対象外（他の人が先に変更）", "既に「コンテナ船」の対象物 3 個は、変更なし",
+      "変更しない対象物（別の個体の記録が混在）: 甲", "観測記録のうち 2 件は削除済み（復元に備えて書き換え）",
     ]);
     expect([rm.ruleWords("船舶 > 貨物船", "*"), rm.ruleWords("船舶", "停泊")]).toEqual(["船舶 › 貨物船", "船舶・停泊"]);
   });
   it("活動の付け直し: 変えない数と、活動の一覧にない分類", () => {
     const word: WordPreview = { kind: "ACTIVITY_RELABEL", before: ["停泊", "記入なし"], after: "荷役", things: 3, same: 4, gone: 2, counts: [], total: 5, unlisted: [], rules: { count: 0, list: [], why: "" }, expect: "" };
-    expect(rm.notesOf(word)).toEqual(["条件に合わなくなった記録 2 件は変えない（ほかの人が先に変更）", "すでに「荷役」の記録 4 件は、そのまま"]);
+    expect(rm.notesOf(word)).toEqual(["条件に合わなくなった記録 2 件は対象外（他の人が先に変更）", "既に「荷役」の記録 4 件は、変更なし"]);
     expect(rm.unlistedOf(word)).toBe("");
-    expect(rm.unlistedOf({ ...word, unlisted: [{ kind: "船舶 > 漁船", rows: 3 }] })).toBe("「荷役」が活動の一覧にない分類: 船舶 › 漁船（3 件）。付け直しても、一覧には足さない");
+    expect(rm.unlistedOf({ ...word, unlisted: [{ kind: "船舶 > 漁船", rows: 3 }] })).toBe("「荷役」が活動の一覧にない分類: 船舶 › 漁船（3 件）。付け直し後も、一覧には追加なし");
     expect([m.kindWord(word), m.wordsOfChange(word), m.namesBefore(word.before, word.after)]).toEqual(["活動の付け直し", { before: "停泊・記入なし", after: "荷役" }, ["停泊"]]);
     expect(m.wordsOfChange({ ...word, before: ["甲", "乙", "ほか 3 個の活動"] }).before).toBe("甲・乙 ほか 3");
   });

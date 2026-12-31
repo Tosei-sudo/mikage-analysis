@@ -288,7 +288,7 @@ describe("ダッシュボードの保存を待つ間", () => {
     const name = page.locator("[role=dialog] input[aria-label=データの名前]").nth(1);
     await name.fill("記録");
     await name.fill("記録の画像");
-    const kind = page.locator("[role=dialog] select[aria-label=つなぎ方]");
+    const kind = page.locator("[role=dialog] select[aria-label=結合方法]");
     await kind.selectOption({ index: 1 });
     await kind.selectOption({ index: 0 });
     await page.click("#dataApply");

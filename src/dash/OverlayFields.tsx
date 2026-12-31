@@ -49,8 +49,8 @@ export async function addOverlays(ids: string[], web?: WebMapPick): Promise<void
     ...p, title: "MIKAGE の重ねるレイヤー", data: "", lang: "sql", text: first.text, map: [first.spec], build: null, link: "none",
     ...(rest.length ? { layers: rest.map(([id, m]) => overlayLayer(id, m)) } : {}),
     mapOpts: { popup: true, legend: true, scale: true, follow: false },
-    note: web?.layers.length ? `MIKAGE の表と Web マップ「${web.title}」のレイヤー（${made.map(([, m]) => m.title).join("・")}）を、それぞれ MIKAGE・Web マップと同じ色で`
-      : `MIKAGE の地図に重ねる表（${made.map(([, m]) => m.title).join("・")}）を MIKAGE と同じ色で`,
+    note: web?.layers.length ? `MIKAGE の表と Web マップ「${web.title}」のレイヤー（${made.map(([, m]) => m.title).join("・")}）を、それぞれ MIKAGE・Web マップと同じ色で表示`
+      : `MIKAGE の地図に重ねる表（${made.map(([, m]) => m.title).join("・")}）を MIKAGE と同じ色で表示`,
   });
   status("「MIKAGE の重ねるレイヤー」を追加（パネルの編集で変更）");
 }
@@ -71,7 +71,7 @@ export async function overlayPresetLayer(id: string, taken: string[]): Promise<M
 export function OverlayPresetSelect({ layers, put, disabled, onNote }: { layers: MapLayer[]; put: (l: MapLayer[]) => void; disabled: boolean; onNote: (s: string) => void }) {
   const known = new Set(tables.value.map((t) => t.kind));
   return (
-    <NativeSelect size="sm" className="ml-1.5" value="" aria-label="MIKAGE の重ねるレイヤーから足す" disabled={disabled}
+    <NativeSelect size="sm" className="ml-1.5" value="" aria-label="MIKAGE の重ねるレイヤーから追加" disabled={disabled}
       onChange={async (e) => {
         const id = e.target.value;
         if (!id) return;
@@ -80,7 +80,7 @@ export function OverlayPresetSelect({ layers, put, disabled, onNote }: { layers:
         if (typeof got === "string") onNote(got);
         else put([...layers, got]);
       }}>
-      <NativeSelectOption value="">MIKAGE の重ねるレイヤーから足す…</NativeSelectOption>
+      <NativeSelectOption value="">MIKAGE の重ねるレイヤーから追加…</NativeSelectOption>
       {OVERLAYS.filter((x) => known.has(x.table)).map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.label}</NativeSelectOption>)}
     </NativeSelect>
   );
@@ -120,7 +120,7 @@ export function OverlayAddDialog() {
       setWebPicked(new Set(m.layers.flatMap((l, i) => (!l.why && l.visible ? [i] : []))));
       if (!m.layers.some((l) => !l.why)) setWebNote("重ねられるレイヤー（フィーチャレイヤー）なし");
     } catch (e) {
-      setWebNote(`読めない: ${(e as Error).message}`);
+      setWebNote(`読み込みに失敗: ${(e as Error).message}`);
     } finally {
       setReading(false);
     }
@@ -131,7 +131,7 @@ export function OverlayAddDialog() {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>MIKAGE の重ねるレイヤー</DialogTitle>
-          <DialogDescription>地図に重ねる MIKAGE の表と Web マップのレイヤーを選ぶ（それぞれ MIKAGE・Web マップと同じ色）。あとからパネルの編集の「レイヤー」で足す・外す</DialogDescription>
+          <DialogDescription>地図に重ねる MIKAGE の表と Web マップのレイヤーを選択（それぞれ MIKAGE・Web マップと同じ色）。追加後にパネルの編集の「レイヤー」で追加・削除可能</DialogDescription>
         </DialogHeader>
         <div id="overlayPresets" className="flex flex-col gap-1.5">
           {OVERLAYS.map((x) => {
@@ -152,7 +152,7 @@ export function OverlayAddDialog() {
             <Input id="overlayWebMap" className="h-8" value={mapText} placeholder="Web マップの URL（アイテムのページ・Map Viewer）か ID"
               aria-label="Web マップの URL か ID" onChange={(e) => setMapText(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && mapText.trim()) void readMap(); }} />
-            <Button id="overlayWebMapRead" size="sm" variant="outline" disabled={!mapText.trim() || reading} onClick={() => void readMap()}>読む</Button>
+            <Button id="overlayWebMapRead" size="sm" variant="outline" disabled={!mapText.trim() || reading} onClick={() => void readMap()}>読み込み</Button>
           </div>
           {web ? (
             <div id="overlayWebLayers" className="flex flex-col gap-1">
@@ -170,9 +170,9 @@ export function OverlayAddDialog() {
           ) : null}
           {webNote ? <Note id="overlayWebNote" className="text-destructive">{webNote}</Note> : null}
         </div>
-        <Note>表を読むだけ（期間・選択では絞らない）。点・形を押すと中身が出る。Web マップは設定ファイルのポータルのものを ArcGIS から直接読む</Note>
+        <Note>表の読み込みのみ（期間・選択では絞り込まない）。点・形を押すと内容を表示。Web マップは設定ファイルのポータルのものを ArcGIS から直接読み込み</Note>
         <DialogFooter>
-          <Button variant="outline" onClick={close}>やめる</Button>
+          <Button variant="outline" onClick={close}>取消</Button>
           <Button id="overlayAdd" disabled={!count || busy || count > MAX_LAYERS + 1} title={count > MAX_LAYERS + 1 ? `1 つの地図に ${MAX_LAYERS + 1} つまで` : undefined} onClick={async () => {
             setBusy(true);
             try {

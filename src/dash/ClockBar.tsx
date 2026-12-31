@@ -27,7 +27,7 @@ export function useChosenTime(p: Panel, at: number | null, label: string): void 
 
 /** 連動の印。 */
 export const ClockBadge = () => (
-  <Badge variant="outline" className="clockBadge h-5 gap-1 px-1.5 text-[11px] font-normal text-primary" title="ダッシュボードのページの時刻に連動（パネルの「…」メニューで外せる）"><ClockIcon className="size-3" />ページの時刻に連動</Badge>
+  <Badge variant="outline" className="clockBadge h-5 gap-1 px-1.5 text-[11px] font-normal text-primary" title="ダッシュボードのページの時刻に連動（パネルの「…」メニューで解除可能）"><ClockIcon className="size-3" />ページの時刻に連動</Badge>
 );
 
 /** パネルの題の行: ページの時刻が今でないとき、その時刻の答えだと分かるように（表示の部品は、中に自分で書く）。 */
@@ -44,7 +44,7 @@ export function ClockChip() {
     <Badge variant="secondary" className="clockChip gap-1 pr-0.5" title={from ? `ページの時刻: ${from}` : "ページの時刻"}>
       <ClockIcon className="size-3" />
       <span className="tabular-nums">{timeText(pageNow.value)}</span>
-      <Button variant="ghost" size="icon-xs" className="size-4" aria-label="ページの時刻を今に戻す" title="今に戻す" onClick={goLive}><XIcon className="size-3" /></Button>
+      <Button variant="ghost" size="icon-xs" className="size-4" aria-label="ページの時刻を現在に戻す" title="現在に戻す" onClick={goLive}><XIcon className="size-3" /></Button>
     </Badge>
   );
 }
@@ -63,7 +63,7 @@ export function ClockBar() {
   return (
     <div className="clockBar flex flex-wrap items-center gap-x-2 gap-y-1 border-b bg-muted/40 px-4 py-1 text-xs" role="group" aria-label="ページの時刻" data-mode={mode} data-at={now}>
       <span className="font-semibold text-muted-foreground">ページの時刻</span>
-      <Button size="xs" variant={live ? "default" : "outline"} className="clockLive w-20" aria-pressed={live} title="実際の時刻に追従" onClick={goLive}>{live ? "今に追従中" : "今に戻る"}</Button>
+      <Button size="xs" variant={live ? "default" : "outline"} className="clockLive w-20" aria-pressed={live} title="実際の時刻に追従" onClick={goLive}>{live ? "現在に追従中" : "現在に戻る"}</Button>
       <Button size="icon-xs" variant="outline" className="clockPrev" aria-label="1 時間前へ" title="1 時間前へ" onClick={() => shiftClock(-60)}><ChevronLeftIcon /></Button>
       {/* 目盛り: 日の境目と、実際の今（つまみの半分の幅だけ内側に、スライダーと合わせる） */}
       <div className="relative h-8 min-w-48 flex-1">
@@ -84,7 +84,7 @@ export function ClockBar() {
       <NativeSelect size="sm" className="clockSpeed h-7 text-xs" value={String(speed.value)} aria-label="再生の速さ" onChange={(e) => { speed.value = Number(e.target.value); }}>
         {SPEEDS.map(([k, label]) => <NativeSelectOption key={k} value={String(k)}>{label}</NativeSelectOption>)}
       </NativeSelect>
-      <Note className={cn("clockWhy w-56 overflow-hidden text-ellipsis whitespace-nowrap")} title={from || undefined}>{from || (used ? "" : "連動しているパネルなし（パネルの「…」で付ける）")}</Note>
+      <Note className={cn("clockWhy w-56 overflow-hidden text-ellipsis whitespace-nowrap")} title={from || undefined}>{from || (used ? "" : "連動しているパネルなし（パネルの「…」で設定）")}</Note>
     </div>
   );
 }
@@ -100,7 +100,7 @@ export function ClockItems({ p }: { p: Panel }) {
     <>
       <DropdownMenuSeparator />
       {list.length ? <DropdownMenuCheckboxItem checked={on} onCheckedChange={(v) => { for (const x of list) st.setClock(x.id, Boolean(v)); }}>ページの時刻に連動</DropdownMenuCheckboxItem> : null}
-      {chooses ? <DropdownMenuCheckboxItem checked={Boolean(p.clockFrom)} onCheckedChange={(v) => st.setClockFrom(p.id, v ? AUTO_COLUMN : "")}>選んだ行の日時へページの時刻を動かす</DropdownMenuCheckboxItem> : null}
+      {chooses ? <DropdownMenuCheckboxItem checked={Boolean(p.clockFrom)} onCheckedChange={(v) => st.setClockFrom(p.id, v ? AUTO_COLUMN : "")}>選択した行の日時へページの時刻を変更</DropdownMenuCheckboxItem> : null}
     </>
   );
 }
@@ -114,14 +114,14 @@ export function ClockFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>)
   if (!can && !chooses) return null;
   const auto = p.data ? st.timeColumnOf(p.data) : "";
   return (
-    <FieldRow label="ページの時刻" note={can ? "連動すると、NOW()・衛星の位置・日照域・雲量などの「今」がページの時刻に（外すと実際の時刻）" : "ページの時刻に連動したパネル（雲量マップ・衛星パスなど）が、選んだ行の日時のものに"}>
+    <FieldRow label="ページの時刻" note={can ? "連動すると、NOW()・衛星の位置・日照域・雲量などの基準がページの時刻に切り替わる（解除すると実際の時刻）" : "ページの時刻に連動したパネル（雲量マップ・衛星パスなど）を、選択した行の日時に合わせる"}>
       {can ? <ClockCheck p={p} onChange={(clock) => set({ clock })} /> : null}
-      {chooses && own ? <Check checked={Boolean(p.clockFrom)} label="選んだ回の日時へページの時刻を動かす" onChange={(v) => set({ clockFrom: v ? AUTO_COLUMN : undefined })}>選んだ回の日時へページの時刻を動かす</Check> : null}
+      {chooses && own ? <Check checked={Boolean(p.clockFrom)} label="選択した回の日時へページの時刻を変更" onChange={(v) => set({ clockFrom: v ? AUTO_COLUMN : undefined })}>選択した回の日時へページの時刻を変更</Check> : null}
       {chooses && !own ? (
-        <NativeSelect size="sm" value={p.clockFrom ?? ""} aria-label="行を選んだとき" onChange={(e) => set({ clockFrom: e.target.value || undefined })}>
-          <NativeSelectOption value="">行を選んでも動かさない</NativeSelectOption>
-          <NativeSelectOption value={AUTO_COLUMN}>選んだ行の日時へ動かす{auto ? `（${auto}）` : ""}</NativeSelectOption>
-          {[...new Set([...dates, ...(p.clockFrom && p.clockFrom !== AUTO_COLUMN ? [p.clockFrom] : [])])].map((c) => <NativeSelectOption key={c} value={c}>選んだ行の「{c}」へ動かす</NativeSelectOption>)}
+        <NativeSelect size="sm" value={p.clockFrom ?? ""} aria-label="行を選択したとき" onChange={(e) => set({ clockFrom: e.target.value || undefined })}>
+          <NativeSelectOption value="">行を選択しても変更しない</NativeSelectOption>
+          <NativeSelectOption value={AUTO_COLUMN}>選択した行の日時へ変更{auto ? `（${auto}）` : ""}</NativeSelectOption>
+          {[...new Set([...dates, ...(p.clockFrom && p.clockFrom !== AUTO_COLUMN ? [p.clockFrom] : [])])].map((c) => <NativeSelectOption key={c} value={c}>選択した行の「{c}」へ変更</NativeSelectOption>)}
         </NativeSelect>
       ) : null}
     </FieldRow>

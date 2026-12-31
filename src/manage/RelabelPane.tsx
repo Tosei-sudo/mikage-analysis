@@ -34,8 +34,8 @@ export function RelabelPane() {
 function Empty() {
   return (
     <div className="flex flex-col gap-3 py-4 text-sm text-muted-foreground">
-      <p>左の一覧で、付け直す{r.kind.value.noun}を選択。Shift を押しながら押すと、続けて選択</p>
-      <p>{r.what.value === "word" ? "選んだ観測記録の活動を、まとめて書き換え。活動の一覧は変わらない" : "選んだ対象物の観測記録の分類を、まとめて書き換え。元の分類は残る"}。あとから元に戻せる</p>
+      <p>左の一覧で、付け直す{r.kind.value.noun}を選択。Shift + クリックで連続して選択</p>
+      <p>{r.what.value === "word" ? "選択した観測記録の活動を、一括で書き換え。活動の一覧は変更なし" : "選択した対象物の観測記録の分類を、一括で書き換え。元の分類は残る"}。後から元に戻すことが可能</p>
     </div>
   );
 }
@@ -49,12 +49,12 @@ function Ask({ n }: { n: number }) {
   return (
     <>
       <div className="flex items-start gap-3">
-        <h2 className={`${TITLE} flex-1`}>{isWord ? `${m.count(n)} 件の記録の活動を` : `${m.count(n)} 個の対象物を`}{to ? `「${to}」に付け直す` : "付け直す"}</h2>
-        <Button variant="ghost" size="sm" className="text-muted-foreground" disabled={Boolean(st.half.value)} onClick={() => r.pick(new Set())}>選択を外す</Button>
+        <h2 className={`${TITLE} flex-1`}>{isWord ? `${m.count(n)} 件の記録の活動を` : `${m.count(n)} 個の対象物を`}{to ? `「${to}」に付け直し` : "付け直し"}</h2>
+        <Button variant="ghost" size="sm" className="text-muted-foreground" disabled={Boolean(st.half.value)} onClick={() => r.pick(new Set())}>選択を解除</Button>
       </div>
       {isWord ? <ToWord /> : <To />}
       {!to ? null
-        : error.value ? <Notice tone="warn">{error.value}<Button variant="link" size="sm" className="ml-2 h-auto p-0" onClick={now}>もう一度</Button></Notice>
+        : error.value ? <Notice tone="warn">{error.value}<Button variant="link" size="sm" className="ml-2 h-auto p-0" onClick={now}>再試行</Button></Notice>
           : p.value ? <Rest p={p.value} /> : <Note className="flex items-center gap-2 py-2"><Spinner className="size-4" />件数を確認中</Note>}
     </>
   );
@@ -73,11 +73,11 @@ function To() {
   return (
     <Part title="付け直す先">
       <RadioGroup aria-label="付け直す先" value={now} onValueChange={(v) => { r.way.value = v as "pick" | "make"; }} className="gap-0 rounded-md border">
-        {row("pick", "今ある分類から選ぶ", <Picker label="付け直す先の分類" none="分類を選択" search className="w-full" wide choices={classes} value={r.target.value ? [r.target.value] : []} onChange={([id]) => { r.target.value = id ?? ""; }} />)}
-        {row("make", "新しい分類を作る", (
+        {row("pick", "既存の分類から選択", <Picker label="付け直す先の分類" none="分類を選択" search className="w-full" wide choices={classes} value={r.target.value ? [r.target.value] : []} onChange={([id]) => { r.target.value = id ?? ""; }} />)}
+        {row("make", "新しい分類を作成", (
           <>
             <FieldRow label="名前" labelWidth="4.5rem"><Input aria-label="新しい分類の名前" className="h-8" maxLength={64} value={r.name.value} onChange={(e) => { r.name.value = e.target.value; }} /></FieldRow>
-            <FieldRow label="上の分類" labelWidth="4.5rem"><Picker label="上の分類" search className="w-full" wide choices={[{ value: "", label: "なし（大分類として作る）" }, ...classes]} value={[r.parent.value]} onChange={([id]) => { r.above.value = id ?? ""; }} /></FieldRow>
+            <FieldRow label="上の分類" labelWidth="4.5rem"><Picker label="上の分類" search className="w-full" wide choices={[{ value: "", label: "なし（大分類として作成）" }, ...classes]} value={[r.parent.value]} onChange={([id]) => { r.above.value = id ?? ""; }} /></FieldRow>
           </>
         ))}
       </RadioGroup>
@@ -92,7 +92,7 @@ function ToWord() {
   const choices = [...r.wordChoices.value.map((w) => ({ value: w.id, label: w.name })), { value: "", label: m.NO_WORD }];
   return (
     <Part title="付け直す先">
-      {error.value ? <Problem>活動の取得に失敗: {error.value}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={again}>もう一度</Button></Problem>
+      {error.value ? <Problem>活動の取得に失敗: {error.value}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={again}>再試行</Button></Problem>
         : value.value ? <Picker label="付け直す先の活動" none="活動を選択" search className="w-full" wide choices={choices} value={now === null ? [] : [now]} onChange={([w]) => { r.word.value = w ?? null; }} />
           : <Note className="flex items-center gap-2 py-1"><Spinner className="size-4" />活動の一覧を取得中</Note>}
     </Part>
@@ -106,24 +106,24 @@ function Rest({ p }: { p: RelabelPreview }) {
   const unlisted = rm.isWord(p) ? rm.unlistedOf(p) : "";
   return (
     <div className={counting ? "flex flex-col gap-5 opacity-60" : "flex flex-col gap-5"} aria-busy={counting}>
-      {r.moved.value ? <Notice tone="warn">確認のあとに中身が変化。まだ付け直していない。新しい件数を確かめて、もう一度「付け直す」</Notice> : null}
-      <Part title="書き換えるもの">
-        {p.total ? <Facts counts={p.counts} more={{ relabel: { things: p.things, moved: own?.moved ?? 0, made: !rm.isWord(p) && Boolean(p.made) } }} label="書き換えるもの" to={m.leafOf(p.after)} /> : <Note>付け直す記録なし</Note>}
+      {r.moved.value ? <Notice tone="warn">確認後に内容が変化したため未実行。新しい件数を確認し、再度「付け直し」</Notice> : null}
+      <Part title="書き換えるデータ">
+        {p.total ? <Facts counts={p.counts} more={{ relabel: { things: p.things, moved: own?.moved ?? 0, made: !rm.isWord(p) && Boolean(p.made) } }} label="書き換えるデータ" to={m.leafOf(p.after)} /> : <Note>付け直す記録なし</Note>}
         {own?.names.length ? <Note>移動する個体: {own.names.join("、")}{own.moved > own.names.length ? ` ほか ${m.count(own.moved - own.names.length)} 個` : ""}</Note> : null}
         {rm.notesOf(p).map((x) => <Note key={x}>{x}</Note>)}
         {rest ? (
           <Check checked={rest.locked || r.rest.value} disabled={rest.locked} onChange={(v) => { r.rest.value = v; }} className="items-start pt-1">
-            <span>同じ対象物の、条件の外の記録も付け直す{rest.text ? <span className="block text-xs text-muted-foreground">{rest.text}</span> : null}</span>
+            <span>同じ対象物の、条件外の記録も付け直す{rest.text ? <span className="block text-xs text-muted-foreground">{rest.text}</span> : null}</span>
           </Check>
         ) : null}
       </Part>
-      {p.total ? <Part title="確かめるもの">{unlisted ? <Note>{unlisted}</Note> : null}<Rules p={p} /><Boards c={p} /></Part> : null}
+      {p.total ? <Part title="確認が必要な項目">{unlisted ? <Note>{unlisted}</Note> : null}<Rules p={p} /><Boards c={p} /></Part> : null}
       <Part title="理由">
         <Input aria-label="理由" maxLength={REASON} placeholder={`例: ${own ? "コンテナ船を貨物船から分けた" : "停泊と係留の使い分けを決めた"}ため（変更の記録に残る）`} value={r.reason.value} onChange={(e) => { r.reason.value = e.target.value; }} />
       </Part>
       <div className="flex items-center gap-3 border-t pt-4">
-        <Note className="flex-1">あとから元に戻せる</Note>
-        <Button id="btnRelabel" disabled={!p.total || counting || r.found.busy.value || st.busy.value} onClick={() => void r.run()}>{st.busy.value ? <Spinner /> : <TagIcon />}付け直す</Button>
+        <Note className="flex-1">後から元に戻すことが可能</Note>
+        <Button id="btnRelabel" disabled={!p.total || counting || r.found.busy.value || st.busy.value} onClick={() => void r.run()}>{st.busy.value ? <Spinner /> : <TagIcon />}付け直し</Button>
       </div>
     </div>
   );
@@ -141,14 +141,14 @@ function Rules({ p }: { p: RelabelPreview }) {
   const [open, setOpen] = useState(false);
   const { count, list, why } = p.rules;
   if (why) return <Note>通報の条件は確認不可: {why}</Note>;
-  if (!count) return <Note>当たらなくなる通報の条件なし</Note>;
-  const about = `付け直した記録は、元の${rm.isWord(p) ? "活動" : "分類"}の条件に当たらなくなる。「${m.leafOf(p.after)}」も通報するなら、条件を足す`;
+  if (!count) return <Note>該当しなくなる通報の条件なし</Note>;
+  const about = `付け直した記録は、元の${rm.isWord(p) ? "活動" : "分類"}の条件に該当しなくなる。「${m.leafOf(p.after)}」も通報する場合は、条件の追加が必要`;
   return (
     <>
       <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
         <b className="font-semibold text-warning">通報の条件 {m.count(count)} 件</b>
-        <span className="text-muted-foreground">付け直した記録が当たらなくなる条件</span>
-        <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setOpen(true)}>一覧を見る</Button>
+        <span className="text-muted-foreground">付け直した記録が該当しなくなる条件</span>
+        <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setOpen(true)}>一覧を表示</Button>
       </p>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-xl">
@@ -178,9 +178,9 @@ function Ended({ d }: { d: Detail }) {
       <h2 className={TITLE}>{back ? "元に戻した" : "付け直しが完了"}</h2>
       <p className="text-sm"><Turned c={d} /></p>
       <Outcome d={d} />
-      {back ? null : <Part title="確かめるもの"><Boards c={d} /></Part>}
+      {back ? null : <Part title="確認が必要な項目"><Boards c={d} /></Part>}
       <div className="flex flex-wrap gap-2 border-t pt-4">
-        <Button onClick={() => { st.ended.value = null; }}>続けて付け直す</Button>
+        <Button onClick={() => { st.ended.value = null; }}>続けて付け直し</Button>
         <Button variant="outline" onClick={() => st.show("changes")}>変更の記録</Button>
         {d.can.undo ? <Button variant="outline" disabled={st.busy.value} onClick={() => { st.undoing.value = d; }}><Undo2Icon />元に戻す…</Button> : null}
       </div>

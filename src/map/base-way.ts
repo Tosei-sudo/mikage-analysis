@@ -135,7 +135,7 @@ export async function baseWay(b: BaseMap, now: () => number = Date.now): Promise
       // トークンの期限切れ・無効: MIKAGE に新しいものを聞いて 1 度だけやり直す
       if ((code === 498 || code === 499) && token && tried === 0) continue;
       if (reached.has(origin)) return res;
-      await switchToMikage(`直接の取得はサーバーが拒否（${code}）`);
+      await switchToMikage(`直接の接続をサーバーが拒否（${code}）`);
       return throughMikage(u);
     }
   };

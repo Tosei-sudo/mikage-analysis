@@ -121,7 +121,7 @@ function ListSel({ p, r, v, set, docked }: { p: Panel; r?: st.PanelResult; v: Se
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto" role="group" aria-label={p.title || s.column}>
-      {chosen.length ? <Button variant="ghost" size="xs" className="self-start" onClick={() => set(null)}>すべて外す</Button> : null}
+      {chosen.length ? <Button variant="ghost" size="xs" className="self-start" onClick={() => set(null)}>すべて解除</Button> : null}
       {cands.map((c) => {
         const k = keyOf(c.value);
         return (
@@ -155,7 +155,7 @@ function RangeInputs({ type, lo, hi, set, min, max }: { type: "number" | "date";
   useEffect(() => { setA(lo); setB(hi); clearHalf(box.current); setHalf(""); }, [lo, hi]);
   const apply = (x = a, y = b) => {
     const [bad] = halfFields(box.current);
-    const now = bad ? `「${bad.getAttribute("aria-label")}」が${type === "date" ? "入力途中" : "数でない"}。${type === "date" ? "最後まで入力か消去" : "直すか消去"}（範囲は前のまま）` : "";
+    const now = bad ? `「${bad.getAttribute("aria-label")}」が${type === "date" ? "入力途中" : "数値以外"}。${type === "date" ? "入力の完了か消去が必要" : "修正か消去が必要"}（範囲は変更前のまま）` : "";
     setHalf(now);
     if (now) status(now, "warn");
     else if (x !== lo || y !== hi) set(x, y);
@@ -173,7 +173,7 @@ function RangeInputs({ type, lo, hi, set, min, max }: { type: "number" | "date";
       <Input {...field} value={a} placeholder={type === "number" ? min ?? "下限" : undefined} aria-label="から" onChange={(e) => typed(e.target.value, b, e.target.value)} />
       <span className="text-xs text-muted-foreground">〜</span>
       <Input {...field} value={b} placeholder={type === "number" ? max ?? "上限" : undefined} aria-label="まで" onChange={(e) => typed(a, e.target.value, e.target.value)} />
-      {lo || hi ? <Button type="button" variant="ghost" size="icon-xs" aria-label="範囲を消す" title="範囲を消す" onClick={() => set("", "")}><XIcon /></Button> : null}
+      {lo || hi ? <Button type="button" variant="ghost" size="icon-xs" aria-label="範囲をクリア" title="範囲をクリア" onClick={() => set("", "")}><XIcon /></Button> : null}
       {half ? <Note className="w-full text-destructive">{half}</Note> : null}
     </form>
   );

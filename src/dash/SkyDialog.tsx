@@ -55,7 +55,7 @@ export function SkyDialog({ value, onApply, onClose }: { value: readonly SkyStep
       <DialogContent className="skyDialog max-h-[90vh] overflow-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>天気アイコン</DialogTitle>
-          <DialogDescription>SQL の CLOUD_ICON(雲量) が返す文字を、雲量の段ごとに。絵を選ぶと、表・リスト・詳細・文字のパネルと地図の点では絵で表示（書き出した表は文字）</DialogDescription>
+          <DialogDescription>SQL の CLOUD_ICON(雲量) が返す文字を、雲量の段ごとに設定。絵を選択すると、表・リスト・詳細・文字のパネルと地図の点では絵で表示（書き出した表では文字）</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2 text-sm">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -69,7 +69,7 @@ export function SkyDialog({ value, onApply, onClose }: { value: readonly SkyStep
               </span>
               <Input className="h-8 w-20 text-center" value={s.text} maxLength={MAX_SKY_TEXT} aria-label="文字" aria-invalid={Boolean(bad[i])} onChange={(e) => set(i, { text: e.target.value })} />
               <div className="flex flex-wrap items-center gap-1" role="group" aria-label="絵">
-                <Button variant={!pictureOf(s) ? "secondary" : "ghost"} size="xs" aria-pressed={!pictureOf(s)} onClick={() => set(i, { art: undefined, image: undefined })}>文字のまま</Button>
+                <Button variant={!pictureOf(s) ? "secondary" : "ghost"} size="xs" aria-pressed={!pictureOf(s)} onClick={() => set(i, { art: undefined, image: undefined })}>文字で表示</Button>
                 {SKY_ARTS.map(([id, label]) => (
                   <Button key={id} variant="ghost" size="icon-sm" className={cn("skyArt", !s.image && s.art === id && "bg-secondary ring-1 ring-ring")} title={label} aria-label={label} aria-pressed={!s.image && s.art === id}
                     onClick={() => set(i, { art: id, image: undefined })}><img src={artUrl(id)} alt="" className="size-5" draggable={false} /></Button>
@@ -86,7 +86,7 @@ export function SkyDialog({ value, onApply, onClose }: { value: readonly SkyStep
           <Button variant="outline" size="sm" className="self-start" disabled={steps.length >= MAX_SKY_STEPS} onClick={add}><PlusIcon />段を追加</Button>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>やめる</Button>
+          <Button variant="outline" onClick={onClose}>取消</Button>
           <Button id="skyApply" disabled={bad.some(Boolean)} onClick={() => { onApply(skyStepsOf(steps)); onClose(); }}>決定</Button>
         </DialogFooter>
       </DialogContent>

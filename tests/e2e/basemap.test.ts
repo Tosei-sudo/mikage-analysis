@@ -124,7 +124,7 @@ async function drag(dx: number): Promise<void> {
 }
 
 async function chooseBase(label: string): Promise<void> {
-  await page.click("section[data-panel=m] button[aria-label=測る・背景地図]");
+  await page.click("section[data-panel=m] button[aria-label=計測・背景地図]");
   await page.click(`[role=menuitemradio]:has-text("${label}")`);
   await page.waitForTimeout(600);
 }
@@ -255,7 +255,7 @@ describe("ダッシュボードの背景地図", () => {
     expect(tip).toMatch(/ID: [ab]/);
     const id = /ID: ([ab])/.exec(tip)![1];
     const picked = () => page.evaluate(() => (window as Any).__analysis.dash.selections.value.map((s: Any) => s.where).join("|") as string);
-    await page.click("section[data-panel=m] button[aria-label=四角で選ぶ]");
+    await page.click("section[data-panel=m] button[aria-label=四角で選択]");
     await page.mouse.move(b.x + first.x - 25, b.y + first.y - 25);
     await page.mouse.down();
     await page.mouse.move(b.x + first.x + 25, b.y + first.y + 25, { steps: 5 });
@@ -263,7 +263,7 @@ describe("ダッシュボードの背景地図", () => {
     await page.waitForTimeout(500);
     expect(await picked()).toContain(`'${id}'`);
     expect(await picked()).not.toContain(`'${id === "a" ? "b" : "a"}'`);
-    await page.click("section[data-panel=m] button[aria-label=四角で選ぶ]");
+    await page.click("section[data-panel=m] button[aria-label=四角で選択]");
     // 地図の範囲で絞る: 何周か回した先の世界でも、日付変更線をまたいでも（地図は、いる世界の中で寄る）
     await page.evaluate(() => (window as Any).__analysis.dash.clearSelection());
     await page.click("section[data-panel=m] button[aria-label=表示範囲で絞り込む]");

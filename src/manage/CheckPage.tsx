@@ -40,7 +40,7 @@ export function CheckPage() {
 const Again = () => (
   <div className="flex max-w-lg flex-col items-center gap-3">
     <Notice tone="bad">{c.problem.value}</Notice>
-    <Button variant="outline" onClick={() => void c.read()}>もう一度</Button>
+    <Button variant="outline" onClick={() => void c.read()}>再試行</Button>
   </div>
 );
 
@@ -49,9 +49,9 @@ function First({ v }: { v: Checked | null }) {
   return (
     <section aria-label="データの点検" className="flex min-w-0 flex-1 flex-col items-start gap-4 overflow-y-auto bg-background px-6 py-4">
       <h2 className="text-lg font-semibold">データの点検</h2>
-      <p className="max-w-2xl text-sm">設定ファイルにある表を順に読み、食い違いを一覧に出す。登録のないものを指している行、名前と ID の食い違い、識別符号の空と重複、大分類が割れた対象物、同じ名前の登録</p>
-      <Note>点検だけでは何も書き換えない。直すのは、一覧を見て選んでから</Note>
-      {v ? <Progress v={v} /> : <Button disabled={st.busy.value} onClick={() => void c.start()}><PlayIcon />点検する</Button>}
+      <p className="max-w-2xl text-sm">設定ファイルにある表を順に読み込み、食い違いを一覧に表示。対象は、登録のないものを指す行、名前と ID の食い違い、識別符号の空と重複、大分類が分かれた対象物、同じ名前の登録</p>
+      <Note>点検のみでは書き換えなし。修正は、一覧で選択してから実行</Note>
+      {v ? <Progress v={v} /> : <Button disabled={st.busy.value} onClick={() => void c.start()}><PlayIcon />点検を開始</Button>}
       {c.problem.value ? <Problem>{c.problem.value}</Problem> : null}
     </section>
   );
@@ -61,7 +61,7 @@ function Progress({ v }: { v: Checked }) {
   const part = v.total ? v.done / v.total : 0;
   return (
     <div className="flex w-full max-w-md flex-col gap-1.5">
-      <div role="progressbar" aria-label="点検の進み具合" aria-valuemin={0} aria-valuemax={v.total} aria-valuenow={v.done} className="h-2 overflow-hidden rounded-full bg-muted">
+      <div role="progressbar" aria-label="点検の進捗" aria-valuemin={0} aria-valuemax={v.total} aria-valuenow={v.done} className="h-2 overflow-hidden rounded-full bg-muted">
         <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${part * 100}%` }} />
       </div>
       <span className="text-sm text-muted-foreground tabular-nums">点検中 {v.done} / {v.total} 項目<span className="block overflow-hidden text-xs text-ellipsis whitespace-nowrap">{v.step}</span></span>
@@ -76,12 +76,12 @@ function Head({ v }: { v: Checked }) {
       {v.running ? <Progress v={v} /> : (
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm"><b className="font-semibold tabular-nums">{bad ? `${bad} 項目に食い違い` : "食い違いなし"}</b><span className="block text-xs text-muted-foreground tabular-nums">{v.total} 項目を点検（{m.when(v.endedAt ?? v.at, Date.now())}）</span></span>
-          <Button variant="outline" size="sm" disabled={st.busy.value || Boolean(st.half.value?.running)} onClick={() => void c.start()}><RefreshCwIcon />もう一度点検</Button>
+          <Button variant="outline" size="sm" disabled={st.busy.value || Boolean(st.half.value?.running)} onClick={() => void c.start()}><RefreshCwIcon />再点検</Button>
         </div>
       )}
-      {c.stale.value ? <Note>点検のあとに統合あり。もう一度点検すると、今の一覧になる</Note> : null}
-      {v.problem ? <Problem>点検が途中で止まった: {v.problem}</Problem> : null}
-      {c.problem.value ? <Problem>点検の様子の取得に失敗: {c.problem.value}</Problem> : null}
+      {c.stale.value ? <Note>点検後に統合あり。再点検で最新の一覧を表示</Note> : null}
+      {v.problem ? <Problem>点検が途中で停止: {v.problem}</Problem> : null}
+      {c.problem.value ? <Problem>点検の状況の取得に失敗: {c.problem.value}</Problem> : null}
     </div>
   );
 }
@@ -102,13 +102,13 @@ function ItemRow({ i }: { i: Item }) {
     <button type="button" aria-current={on || undefined} onClick={() => { st.ended.value = null; c.show(i.key); }}
       className={cn("checkItem flex w-full items-baseline gap-2 px-3 py-1.5 text-left text-sm hover:bg-accent/50 focus-visible:-outline-offset-2", on && "bg-accent")}>
       <span className="min-w-0 flex-1 break-words"><span className={cn(on && "font-semibold")}>{i.label}</span><span className="block text-xs text-muted-foreground">{i.table}</span></span>
-      <span className={cn("shrink-0 tabular-nums", i.why ? "text-xs text-warning" : "text-muted-foreground")}>{i.why ? "読めない" : `${m.count(i.rows)} 件`}</span>
+      <span className={cn("shrink-0 tabular-nums", i.why ? "text-xs text-warning" : "text-muted-foreground")}>{i.why ? "読み込み不可" : `${m.count(i.rows)} 件`}</span>
     </button>
   );
 }
 
 function AllWell({ v }: { v: Checked }) {
-  return <p className="flex items-center gap-2 py-6 text-sm"><CircleCheckIcon className="size-5 text-success" />{v.problem ? "ここまでに食い違いなし" : "食い違いなし"}</p>;
+  return <p className="flex items-center gap-2 py-6 text-sm"><CircleCheckIcon className="size-5 text-success" />{v.problem ? "現時点で食い違いなし" : "食い違いなし"}</p>;
 }
 
 // ---- 実行中・終わったあと ----------------------------------------------------------------------------------------
@@ -117,14 +117,14 @@ function AllWell({ v }: { v: Checked }) {
 function Now() {
   const half = st.half.value;
   const ended = st.ended.value;
-  if (half) return <Halfway h={half} wait="続きを終えるか元に戻すまで、ほかは直せない" />;
+  if (half) return <Halfway h={half} wait="再開して完了するか元に戻すまで、他の修正は不可" />;
   return ended && st.isFix(ended) ? <Ended d={ended} /> : null;
 }
 function Ended({ d }: { d: Detail }) {
   const back = d.state === "UNDONE";
   return (
-    <section aria-label="直した結果" className="flex flex-col gap-2 rounded-md border bg-accent/40 px-4 py-3">
-      <h3 className="flex items-center gap-1.5 text-sm font-semibold"><CircleCheckIcon className="size-4 text-success" />{back ? "元に戻した" : `${m.count(d.rows)} 件を直した`}</h3>
+    <section aria-label="修正の結果" className="flex flex-col gap-2 rounded-md border bg-accent/40 px-4 py-3">
+      <h3 className="flex items-center gap-1.5 text-sm font-semibold"><CircleCheckIcon className="size-4 text-success" />{back ? "元に戻した" : `${m.count(d.rows)} 件を修正`}</h3>
       <p className="text-sm"><Turned c={d} /></p>
       <Outcome d={d} />
       <div className="flex flex-wrap gap-2">
@@ -154,15 +154,15 @@ function Rows({ item, running }: { item: Item; running: boolean }) {
       {item.why ? <Notice tone="warn">表の取得に失敗: {item.why}</Notice> : null}
       {item.locked ? <Notice tone="warn">{item.locked}</Notice> : null}
       {can && item.lines ? <Acts item={item} running={running} /> : null}
-      {c.linesError.value ? <Problem>行の取得に失敗: {c.linesError.value}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={() => c.show(item.key)}>もう一度</Button></Problem> : null}
+      {c.linesError.value ? <Problem>行の取得に失敗: {c.linesError.value}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={() => c.show(item.key)}>再試行</Button></Problem> : null}
       {!item.lines && !item.why ? <p className="flex items-center gap-2 text-sm"><CircleCheckIcon className="size-5 text-success" />残りなし</p> : null}
       {rows.length ? (
         <table className="checkRows w-full text-sm">
           <thead className="border-b text-xs text-muted-foreground">
             <tr>
-              {can ? <th className="w-8 px-1 py-2 text-left"><Checkbox aria-label="出ている行をすべて選ぶ" checked={all ? true : some ? "indeterminate" : false} onCheckedChange={(on) => c.pickAll(on === true)} /></th> : null}
+              {can ? <th className="w-8 px-1 py-2 text-left"><Checkbox aria-label="表示中の行をすべて選択" checked={all ? true : some ? "indeterminate" : false} onCheckedChange={(on) => c.pickAll(on === true)} /></th> : null}
               <th className="px-2 py-2 text-left font-semibold">内容</th>
-              <th className="px-2 py-2 text-left font-semibold">ある所</th>
+              <th className="px-2 py-2 text-left font-semibold">場所</th>
               <th className="px-2 py-2 text-right font-semibold whitespace-nowrap">件数</th>
               {each || item.key === MEMBERS ? <th><span className="sr-only">操作</span></th> : null}
             </tr>
@@ -186,7 +186,7 @@ function Row({ r, item, can, each }: { r: Line; item: Item; can: boolean; each: 
       <td className="min-w-40 px-2 py-1.5 break-words">{m.shown(r.what)}</td>
       <td className="px-2 py-1.5 break-words text-muted-foreground">{m.shown(r.note)}</td>
       <td className="px-2 py-1.5 text-right tabular-nums">{m.count(r.count)}</td>
-      {each ? <td className="py-1 text-right"><Button variant="outline" size="xs" disabled={blocked()} onClick={() => { c.asking.value = { item, fix: each, rows: [r] }; }}>分類を選ぶ…</Button></td> : null}
+      {each ? <td className="py-1 text-right"><Button variant="outline" size="xs" disabled={blocked()} onClick={() => { c.asking.value = { item, fix: each, rows: [r] }; }}>分類を選択…</Button></td> : null}
       {item.key === MEMBERS ? <td className="py-1 text-right">{r.ids?.length ? <Button asChild variant="outline" size="xs"><a href={`#data-manage/individuals/${r.ids.map(encodeURIComponent).join(",")}`}>統合…</a></Button> : null}</td> : null}
     </tr>
   );
@@ -200,14 +200,14 @@ function Acts({ item, running }: { item: Item; running: boolean }) {
   const over = chosen.length > c.MOST;
   const which = (f: Fix): boolean => f.pick !== "" && !chosen.length && item.lines > 1;
   const list = item.fixes.filter((f) => f.pick !== "line");
-  const all = list.some((f) => !which(f)) ? `全部（${m.count(item.lines)} 行）。一部だけなら、行をチェック` : "付け替える行をチェック";
+  const all = list.some((f) => !which(f)) ? `すべて（${m.count(item.lines)} 行）。一部のみの場合は、行をチェック` : "付け替える行をチェック";
   if (!list.length) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
       {list.map((f, n) => (
-        <Button key={f.how} size="sm" variant={n ? "outline" : "default"} disabled={blocked() || over || which(f)} title={which(f) ? "付け替える行をチェックしてから" : undefined} onClick={() => { c.asking.value = { item, fix: f, rows: chosen.length ? chosen : null }; }}>{f.label}…</Button>
+        <Button key={f.how} size="sm" variant={n ? "outline" : "default"} disabled={blocked() || over || which(f)} title={which(f) ? "付け替える行のチェックが必要" : undefined} onClick={() => { c.asking.value = { item, fix: f, rows: chosen.length ? chosen : null }; }}>{f.label}…</Button>
       ))}
-      <Note>{running ? "点検が終わると直せる" : over ? `選べるのは ${c.MOST} 行まで（全部なら、チェックを外す）` : chosen.length ? `選んだ ${m.count(chosen.length)} 行` : all}</Note>
+      <Note>{running ? "点検の終了後に修正可能" : over ? `選択は ${c.MOST} 行まで（すべての場合は、チェックを外す）` : chosen.length ? `選択した ${m.count(chosen.length)} 行` : all}</Note>
     </div>
   );
 }

@@ -92,9 +92,9 @@ describe("隠し部品「あみだくじ」", () => {
     await dialog.locator("textarea[aria-label=参加者]").fill(Array.from({ length: 21 }, (_x, i) => `人${i}`).join("\n"));
     expect(await page.locator("#panelApply").isDisabled()).toBe(true);
     await dialog.locator("textarea[aria-label=参加者]").fill(PEOPLE.join("\n"));
-    expect(await dialog.textContent()).toContain("今 5 人");
+    expect(await dialog.textContent()).toContain("現在 5 人");
     expect(await dialog.textContent()).toContain("残り 3 本は「はずれ」");
-    await dialog.locator("select[aria-label=たどる時間]").selectOption("short");
+    await dialog.locator("select[aria-label=たどる速さ]").selectOption("short");
     await page.click("#panelApply");
     await amida().locator(".amidaName").first().waitFor();
     expect(await amida().locator(".amidaName").allTextContents()).toEqual(PEOPLE);
@@ -167,7 +167,7 @@ describe("隠し部品「あみだくじ」", () => {
     await amida().locator("button[aria-label^=パネル]").click();
     await page.getByRole("menuitem", { name: /編集/ }).click();
     const dialog = page.locator("[role=dialog]");
-    await dialog.locator("select[aria-label=参加者の作り方]").selectOption("data");
+    await dialog.locator("select[aria-label=参加者の指定方法]").selectOption("data");
     await dialog.locator("select[aria-label=データ]").selectOption("衛星");
     await dialog.locator("select[aria-label=参加者の列]").selectOption("衛星");
     await page.click("#panelApply");

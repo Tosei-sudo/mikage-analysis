@@ -115,7 +115,7 @@ export function ReportDialog() {
             const b = await sql.query("sql", q.areas, {}, { force: true });
             got = areasOfRows(b.columns, b.rows);
           } catch (e) {
-            areaNote = `不可範囲を読めず（${(e as Error).message}）`;
+            areaNote = `不可範囲の取得に失敗（${(e as Error).message}）`;
           }
         }
         if (!gone) setLoaded({ records: obsOfRows(a.columns, a.rows), areas: got, areaNote });
@@ -153,7 +153,7 @@ export function ReportDialog() {
         printHtml(page);
         void tellSaved(`印刷: ${title}`, new Blob([page]), source);
       }
-      if (map && !picture) status("地図は画像にできないため報告書に入れず", "warn");
+      if (map && !picture) status("地図は画像への変換に失敗したため、報告書に含まれない", "warn");
     } finally {
       setBusy("");
     }
@@ -170,14 +170,14 @@ export function ReportDialog() {
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>観測記録の報告書</DialogTitle>
-          <DialogDescription>期間・分類・確度の記録を 1 ページに（概要・数・地図・対象物ごとの流れ・不可範囲・記録・画像）。MIKAGE の観測記録の報告書と同じ形。HTML で保存、または印刷（PDF に保存）</DialogDescription>
+          <DialogDescription>期間・分類・確度を指定した記録を 1 ページに出力（概要・数・地図・対象物ごとの流れ・不可範囲・記録・画像）。MIKAGE の観測記録の報告書と同じ形。HTML で保存、または印刷（PDF に保存）</DialogDescription>
         </DialogHeader>
         <div className="reportForm flex flex-col gap-2">
           {field("題", <Input id="reportTitle" className="h-8" value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} />)}
           {field("期間", (
             <div className="flex items-center gap-1" {...box}>
-              <Input id="reportFrom" type="date" className="h-8 w-40" value={lo} aria-label="期間の始まり" onChange={(e) => setLo(e.target.value)} />〜
-              <Input id="reportTo" type="date" className="h-8 w-40" value={hi} aria-label="期間の終わり" onChange={(e) => setHi(e.target.value)} />
+              <Input id="reportFrom" type="date" className="h-8 w-40" value={lo} aria-label="期間の開始" onChange={(e) => setLo(e.target.value)} />〜
+              <Input id="reportTo" type="date" className="h-8 w-40" value={hi} aria-label="期間の終了" onChange={(e) => setHi(e.target.value)} />
             </div>
           ))}
           {field("分類", (
@@ -188,17 +188,17 @@ export function ReportDialog() {
           ))}
           {field("確度", (
             <NativeSelect id="reportConfidence" size="sm" value={confidence} aria-label="確度" onChange={(e) => setConfidence(e.target.value)}>
-              <NativeSelectOption value="">すべて（確度なしも）</NativeSelectOption>
+              <NativeSelectOption value="">すべて（確度なしも含む）</NativeSelectOption>
               {levels.map((l) => <NativeSelectOption key={l} value={l}>{l} 以上</NativeSelectOption>)}
             </NativeSelect>
           ))}
           {field("地図", (
             <NativeSelect id="reportMap" size="sm" value={map} aria-label="地図" onChange={(e) => setMap(e.target.value)}>
-              <NativeSelectOption value="">入れない</NativeSelectOption>
-              {maps.map((p) => <NativeSelectOption key={p.id} value={p.id}>{panelTitle(p) || KIND_LABEL[p.kind]}（今の見た目）</NativeSelectOption>)}
+              <NativeSelectOption value="">含めない</NativeSelectOption>
+              {maps.map((p) => <NativeSelectOption key={p.id} value={p.id}>{panelTitle(p) || KIND_LABEL[p.kind]}（現在の見た目）</NativeSelectOption>)}
             </NativeSelect>
           ))}
-          {field("入れる", (
+          {field("含める項目", (
             <div className="flex flex-wrap gap-3">
               {check("reportFlows", "対象物ごとの流れ", flows, setFlows)}
               {check("reportAreas", "不可範囲", areas, setAreas)}
@@ -210,11 +210,11 @@ export function ReportDialog() {
             <Note className="reportCount">
               期間の記録 {inPeriod.toLocaleString("ja-JP")} 件・対象物 {picked?.flows.length.toLocaleString("ja-JP")} 件・画像 {picked?.images.length.toLocaleString("ja-JP")} 枚
               {areas && picked?.areas.length ? `・不可範囲 ${picked.areas.length.toLocaleString("ja-JP")} 件` : ""}
-              （読んだ記録 {loaded.records.length.toLocaleString("ja-JP")} 件）
+              （読み込んだ記録 {loaded.records.length.toLocaleString("ja-JP")} 件）
             </Note>
           )}
           {loaded?.areaNote ? <Note className="text-destructive">{loaded.areaNote}</Note> : null}
-          {!maps.length ? <Note>地図を入れるには、ダッシュボードに地図のパネルを置く（観測記録の印・不可範囲を重ねる）</Note> : null}
+          {!maps.length ? <Note>地図を含めるには、ダッシュボードに地図のパネルの配置が必要（観測記録の印・不可範囲を重ねて表示）</Note> : null}
         </div>
         <DialogFooter>
           {busy ? <Note className="mr-auto flex items-center gap-1.5"><Spinner className="size-3" />{busy}</Note> : null}

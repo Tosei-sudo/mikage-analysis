@@ -116,7 +116,7 @@ describe("入力の部品", () => {
     const pick = box.locator("select[aria-label=対象の画像]");
     await pick.locator("option").nth(1).waitFor({ state: "attached", timeout: 60_000 });
     const options = await pick.locator("option").allTextContents();
-    expect(options[0]).toContain("ほかのパネルで画像を選ぶ");
+    expect(options[0]).toContain("他のパネルか、ここで画像を選択");
     const id = (await pick.locator("option").nth(1).getAttribute("value"))!;
     await pick.selectOption(id);
     const whole = box.locator(".reviewRow[data-key='']");

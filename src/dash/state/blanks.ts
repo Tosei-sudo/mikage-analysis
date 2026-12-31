@@ -165,7 +165,7 @@ export async function addCalendar(ids: string[]): Promise<void> {
   const used = found.map(([id, m], i) => ({ id, m, name: names[i] })).filter((x): x is { id: string; m: PresetMade; name: string } => Boolean(x.name));
   const left = found.length - used.length;
   if (!used.length) {
-    status(`データが ${MAX_DATA} 個まで（「データ…」で減らしてから）`, "bad");
+    status(`データは ${MAX_DATA} 個まで（「データ…」での削除が必要）`, "bad");
     return;
   }
   if (data.length !== l.data.length) setDataDefs(data, l.links);
@@ -175,9 +175,9 @@ export async function addCalendar(ids: string[]): Promise<void> {
     ...p, title: "予定のカレンダー", data: first.name, lang: "sql", text: first.m.text ? presetText(first.m, first.name) : `SELECT * FROM ${quoteName(first.name)}`,
     build: first.m.text ? null : { group: "", time: "", measure: "count", of: "", split: "" }, link: "highlight",
     calendar: { ...newCalendar(), ...first.m.cols, name: first.m.title }, ...(rest.length ? { layers: rest.map((x) => presetLayer(x.id, x.m, x.name)) } : {}),
-    note: `MIKAGE の表の予定（${used.map((x) => x.m.title).join("・")}）。予定を押すとその記録を選ぶ`,
+    note: `MIKAGE の表の予定（${used.map((x) => x.m.title).join("・")}）。予定を押すとその記録を選択`,
   });
-  status(`「予定のカレンダー」を追加${left ? `（データが ${MAX_DATA} 個までのため ${left} つ足せず）` : ""}（パネルの編集で変更）`, left ? "bad" : undefined);
+  status(`「予定のカレンダー」を追加${left ? `（データは ${MAX_DATA} 個までのため、${left} 個は追加不可）` : ""}（パネルの編集で変更）`, left ? "bad" : undefined);
 }
 
 /** パネルの編集の「MIKAGE の表から足す」: レイヤーを 1 つ（データがなければ足す）。足せなければ理由の文字。 */
@@ -190,7 +190,7 @@ export async function calendarPresetLayer(id: string, taken: string[]): Promise<
   const l = layout.peek();
   const data = [...l.data];
   const [name] = presetData([m], data);
-  if (!name) return `データが ${MAX_DATA} 個まで（「データ…」で減らしてから）`;
+  if (!name) return `データは ${MAX_DATA} 個まで（「データ…」での削除が必要）`;
   if (data.length !== l.data.length) setDataDefs(data, l.links);
   let lid = id;
   for (let n = 2; taken.includes(lid); n++) lid = `${id}${n}`;

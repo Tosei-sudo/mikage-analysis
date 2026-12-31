@@ -172,10 +172,10 @@ describe("ノートとダッシュボード", () => {
   it("地図を出しているとき、ノートもダッシュボードも地図で追加", async () => {
     await choose("描き方", "grid");
     await page.click("#btnAddToDash");
-    expect(await page.inputValue("select[aria-label=見せ方]")).toBe("map");
+    expect(await page.inputValue("select[aria-label=表示方法]")).toBe("map");
     const panel = await page.evaluate(() => (window as unknown as Win).__analysis.dash.adding.value.panel);
     expect(panel).toMatchObject({ kind: "map", map: [{ draw: "grid" }] });
-    await page.click("[role=dialog] button:has-text('やめる')");
+    await page.click("[role=dialog] button:has-text('取消')");
     await page.click(".resBar button:has-text('ノートに追加')");
     await page.fill("dialog.modal input", "格子");
     await page.click("dialog.modal button.primary");

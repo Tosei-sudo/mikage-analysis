@@ -294,7 +294,7 @@ function Board({ p, spec, people, results, more }: { p: Panel; spec: AmidaSpec; 
                 <div key={c} className={cn("amidaEnd absolute bottom-0 flex items-center justify-center overflow-hidden rounded-md border transition-opacity", END_TEXT,
                   hit ? "border-2 border-amber-400 bg-amber-50 text-foreground dark:bg-amber-400/15" : "bg-muted text-muted-foreground")}
                   style={{ left: x(c) - cardW / 2, width: cardW, height: endH, opacity: front !== null && front !== who ? 0.35 : 1 }}
-                  title={who === undefined ? "まだ分からない" : `${label}: ${people[who]}`}
+                  title={who === undefined ? "未公開" : `${label}: ${people[who]}`}
                   onPointerEnter={() => setFocus(who ?? null)} onPointerLeave={() => setFocus(null)}>
                   {who === undefined ? "？" : <span className={LABEL_CLASS[endMode]}>{label}</span>}
                 </div>
@@ -314,20 +314,20 @@ function Board({ p, spec, people, results, more }: { p: Panel; spec: AmidaSpec; 
         ) : done ? (
           <span className="amidaSummary line-clamp-2 text-sm font-medium" title={text}>{text}</span>
         ) : (
-          <span className="text-sm text-muted-foreground">名前を押してたどる{adding ? <><br /><span className="text-xs">始める前なら、線の間を押して横線を追加</span></> : null}</span>
+          <span className="text-sm text-muted-foreground">名前を押してたどる{adding ? <><br /><span className="text-xs">開始前なら、線の間を押して横線を追加</span></> : null}</span>
         )}
       </div>
-      {more ? <Note className="shrink-0">先頭の {MAX_PEOPLE} 人だけ（ほかのパネルで絞り込むと変わる）</Note> : null}
+      {more ? <Note className="shrink-0">先頭の {MAX_PEOPLE} 人のみ（他のパネルで絞り込むと変化）</Note> : null}
       <div className="flex shrink-0 flex-wrap items-center justify-center gap-1.5">
         {done ? (
           <>
-            <Button size="xs" className="amidaRedraw" onClick={redraw}>引き直す</Button>
+            <Button size="xs" className="amidaRedraw" onClick={redraw}>引き直し</Button>
             <Button variant="outline" size="xs" className="amidaCopy" onClick={copy}><CopyIcon />結果をコピー</Button>
           </>
         ) : (
           <>
             <Button size="xs" className="amidaAll" disabled={opened.size + running.length >= n} onClick={() => go(people.map((_name, i) => i))}>{opened.size || running.length ? "残りの結果" : "全員の結果"}</Button>
-            <Button variant="outline" size="xs" className="amidaRedraw" title="横線と結果の置き場所を新しく" onClick={redraw}>引き直す</Button>
+            <Button variant="outline" size="xs" className="amidaRedraw" title="横線と結果の位置を作り直す" onClick={redraw}>引き直し</Button>
           </>
         )}
       </div>
@@ -361,7 +361,7 @@ export function AmidaEditor({ open }: { open: Panel }) {
       amida: { ...spec, blank, ...(hand ? { column: "" } : { people: "" }) },
     };
   };
-  const rest = !hand ? `人数より少ない分は「${blank}」、多い分はくじで外れる` : !n || !results.length ? "" : results.length < n ? `残り ${n - results.length} 本は「${blank}」` : results.length > n ? `人数より ${results.length - n} 本多い（くじで外れる）` : "人数と同じ";
+  const rest = !hand ? `人数より少ない分は「${blank}」、多い分は抽選で除外` : !n || !results.length ? "" : results.length < n ? `残り ${n - results.length} 本は「${blank}」` : results.length > n ? `人数より ${results.length - n} 本多い（抽選で除外）` : "人数と同じ";
   return (
     <Dialog open onOpenChange={(v) => { if (!v) close(); }}>
       <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-xl" aria-describedby={undefined}>
@@ -371,7 +371,7 @@ export function AmidaEditor({ open }: { open: Panel }) {
             <Input className="h-8" value={p.title} aria-label="題" placeholder="あみだくじ" onChange={(e) => set({ title: e.target.value })} />
           </FieldRow>
           <FieldRow label="参加者">
-            <NativeSelect size="sm" value={spec.from} aria-label="参加者の作り方" onChange={(e) => {
+            <NativeSelect size="sm" value={spec.from} aria-label="参加者の指定方法" onChange={(e) => {
               const from = e.target.value as RouletteFrom;
               setP({ ...p, data: from === "data" ? data : "", amida: { ...spec, from } });
             }}>
@@ -379,13 +379,13 @@ export function AmidaEditor({ open }: { open: Panel }) {
             </NativeSelect>
           </FieldRow>
           {hand ? (
-            <FieldRow label="" note={<span className={n > MAX_PEOPLE ? "text-destructive" : undefined}>{`1 行に 1 人。${MIN_PEOPLE}〜${MAX_PEOPLE} 人（今 ${n} 人）`}</span>}>
+            <FieldRow label="" note={<span className={n > MAX_PEOPLE ? "text-destructive" : undefined}>{`1 行に 1 人。${MIN_PEOPLE}〜${MAX_PEOPLE} 人（現在 ${n} 人）`}</span>}>
               <Textarea rows={6} value={spec.people} aria-label="参加者" placeholder={"佐藤\n鈴木\n田中"} onChange={(e) => setSpec({ people: e.target.value })} />
             </FieldRow>
           ) : (
             <>
               {!dataNames.length ? <Notice tone="warn">データなし（ダッシュボードの「データ…」で追加すると、その列の値を参加者に）</Notice> : null}
-              <FieldRow label="データ" note={`ほかのパネルで絞り込んだあとの値が参加者（${MAX_PEOPLE} 人まで）`}>
+              <FieldRow label="データ" note={`他のパネルで絞り込んだ後の値が参加者（${MAX_PEOPLE} 人まで）`}>
                 <NativeSelect size="sm" value={data} aria-label="データ" onChange={(e) => set({ data: e.target.value })}>
                   {dataNames.map((x) => <NativeSelectOption key={x} value={x}>データ「{x}」</NativeSelectOption>)}
                 </NativeSelect>
@@ -396,8 +396,8 @@ export function AmidaEditor({ open }: { open: Panel }) {
                   {(spec.column && !dcols.includes(spec.column) ? [spec.column, ...dcols] : dcols).map((c) => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}
                 </NativeSelect>
               </FieldRow>
-              <FieldRow label="ほかの選択で">
-                <NativeSelect size="sm" value={p.link === "none" ? "none" : "filter"} aria-label="ほかの選択で" onChange={(e) => set({ link: e.target.value as LinkMode })}>
+              <FieldRow label="他のパネルの選択">
+                <NativeSelect size="sm" value={p.link === "none" ? "none" : "filter"} aria-label="他のパネルの選択" onChange={(e) => set({ link: e.target.value as LinkMode })}>
                   <NativeSelectOption value="filter">参加者を絞り込む</NativeSelectOption>
                   <NativeSelectOption value="none">連動しない（すべての値が参加者）</NativeSelectOption>
                 </NativeSelect>
@@ -407,21 +407,21 @@ export function AmidaEditor({ open }: { open: Panel }) {
           <FieldRow label="結果" note={`1 行に 1 つ。「当番 *2」で 2 本${rest ? `。${rest}` : ""}`}>
             <Textarea rows={4} value={spec.results} aria-label="結果" placeholder={"朝の当番\n昼の当番\n夜の当番"} onChange={(e) => setSpec({ results: e.target.value })} />
           </FieldRow>
-          <FieldRow label="足りない分">
-            <Input className="h-8" value={spec.blank} aria-label="足りない分" placeholder={BLANK} onChange={(e) => setSpec({ blank: e.target.value })} />
+          <FieldRow label="不足分">
+            <Input className="h-8" value={spec.blank} aria-label="不足分" placeholder={BLANK} onChange={(e) => setSpec({ blank: e.target.value })} />
           </FieldRow>
-          <FieldRow label="たどる時間">
-            <NativeSelect size="sm" value={spec.speed} aria-label="たどる時間" onChange={(e) => setSpec({ speed: e.target.value as AmidaSpec["speed"] })}>
+          <FieldRow label="たどる速さ">
+            <NativeSelect size="sm" value={spec.speed} aria-label="たどる速さ" onChange={(e) => setSpec({ speed: e.target.value as AmidaSpec["speed"] })}>
               {AMIDA_SPEEDS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
             </NativeSelect>
           </FieldRow>
-          <FieldRow label="説明" note="題の横の ⓘ で出す">
+          <FieldRow label="説明" note="題の横の ⓘ に表示">
             <Textarea rows={2} value={p.note ?? ""} aria-label="説明" onChange={(e) => set({ note: e.target.value })} />
           </FieldRow>
-          <Note className="pt-1">結果の置き場所は偏りのない乱数で決める。引いた結果はこの画面の中だけ（ブラウザにもダッシュボードにも残さない）</Note>
+          <Note className="pt-1">結果の位置は偏りのない乱数で決定。抽選の結果はこの画面でのみ表示（ブラウザにもダッシュボードにも保存しない）</Note>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={close}>やめる</Button>
+          <Button variant="outline" onClick={close}>取消</Button>
           <Button id="panelApply" disabled={!ok} onClick={() => { st.putPanel(finish()); close(); }}>反映</Button>
         </DialogFooter>
       </DialogContent>

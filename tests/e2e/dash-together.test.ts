@@ -132,7 +132,7 @@ describe("編集中の人", () => {
     await edit(b);
     await b.waitForSelector("#dashEditors");
     expect(await b.textContent("#dashEditors")).toBe("自分の別の画面でも編集中");
-    await b.click("button:has-text('やめる')");
+    await b.click("button:has-text('取消')");
     await b.waitForSelector("#dashEdit");
     expect(await b.locator("#dashEditors").count()).toBe(0);
     // ほかの人なら名前
@@ -140,9 +140,9 @@ describe("編集中の人", () => {
     await s.waitForSelector("#dashEditors:has-text('root も編集中')");
     await askNow(a);
     await a.waitForSelector("#dashEditors:has-text('suzuki も編集中')");
-    expect(await a.getAttribute("#dashEditors", "title")).toMatch(/^ほかに編集中\nsuzuki（.+ から）$/);
-    await s.click("button:has-text('やめる')");
-    await a.click("button:has-text('やめる')");
+    expect(await a.getAttribute("#dashEditors", "title")).toMatch(/^他の編集者\nsuzuki（.+ から）$/);
+    await s.click("button:has-text('取消')");
+    await a.click("button:has-text('取消')");
     await a.waitForSelector("#dashEdit");
   });
 });
@@ -355,7 +355,7 @@ describe("編集中に先に保存された", () => {
     const { revision } = (await state(b)).item;
     await askNow(a);
     await a.waitForSelector("#dashTakeIn");
-    expect(await bar(a)).toMatch(new RegExp(`^編集中に別の画面で版 ${revision} を保存（.+）。自分の変更は、保存のときに合わせる取り込む$`));
+    expect(await bar(a)).toMatch(new RegExp(`^編集中に別の画面で版 ${revision} を保存（.+）。自分の変更は、保存時に統合取り込み$`));
     await a.click("#dashTakeIn");
     await a.waitForSelector(".togetherBar:has-text('から取り込み')");
     expect(await state(a)).toMatchObject({ item: { revision }, editing: true, dirty: true, of: { p1: { title: "相手の題" }, p2: { title: "自分の題" } } });
