@@ -83,7 +83,7 @@ describe("組み立て", () => {
     expect(await page.getAttribute(".react-flow__node[data-id=table1]", "data-hid")).toBeNull();
     await side().getByRole("button", { name: "条件を追加" }).click();
     await side().getByLabel("列", { exact: true }).selectOption("KIND");
-    await side().getByLabel("比べ方").selectOption("starts");
+    await side().getByLabel("比較方法").selectOption("starts");
     await side().getByLabel("値", { exact: true }).fill("船舶");
     await still();
     await drop("group", "filter1");
@@ -135,7 +135,7 @@ describe("組み立て", () => {
     await page.waitForSelector("[data-node=join1]");
     const keys = await side().locator("select[aria-label='左の列'], select[aria-label='右の列']").evaluateAll((l) => l.map((x) => (x as HTMLSelectElement).value));
     expect(keys).toEqual(["IMAGE_ID", "IMG_ID"]);
-    await page.getByRole("tab", { name: "できた SQL" }).click();
+    await page.getByRole("tab", { name: "生成した SQL" }).click();
     await still();
     await node("join1").hover();
     await page.getByRole("button", { name: "結合までを実行" }).click();
@@ -178,7 +178,7 @@ describe("組み立て", () => {
     await node("group1").click();
     await page.click("[data-part=union]");
     await page.waitForSelector("[data-node=union1]");
-    expect(await node("union1").innerText()).toContain("2 つ以上の線をつなぐ");
+    expect(await node("union1").innerText()).toContain("2 本以上の線を接続");
     await page.getByRole("button", { name: "この部品を削除" }).click();
     await expect.poll(nodes).toEqual(["filter1", "group1", "join1", "table1", "table2"]);
   });
@@ -187,9 +187,9 @@ describe("組み立て", () => {
     const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "図を保存" }).click()]);
     const saved = readFileSync((await file.path())!, "utf8");
     expect(JSON.parse(saved)).toMatchObject({ format: "mikage-sql-flow", version: 1 });
-    await page.getByRole("tab", { name: "できた SQL" }).click();
+    await page.getByRole("tab", { name: "生成した SQL" }).click();
     const sql = await page.textContent(".flowSql");
-    await page.getByRole("button", { name: "図をすべて消す" }).click();
+    await page.getByRole("button", { name: "図をすべて消去" }).click();
     await expect.poll(nodes).toEqual([]);
     await page.setInputFiles("input[aria-label='図を開く']", { name: "図.json", mimeType: "application/json", buffer: Buffer.from(saved) });
     await expect.poll(nodes).toEqual(["filter1", "group1", "join1", "table1", "table2"]);

@@ -204,7 +204,7 @@ describe("SQL", () => {
     await page.click(".sqlBar button:has-text('SQL')");
   });
 
-  it("日付: 日時の列どうしの引き算に注意し「日数の差に直して実行」。月でまとめる（関数・簡易集計）", async () => {
+  it("日付: 日時の列どうしの引き算に注意し「日数の差に変換して実行」。月でまとめる（関数・簡易集計）", async () => {
     const raw = await run("SELECT IMG_ID, ACQ_TIME, REG_TIME, REG_TIME - ACQ_TIME AS d FROM TBL_IMAGE_CATALOG ORDER BY IMG_ID");
     expect(raw.error).toBe("");
     expect(raw.rows!.every((r) => r[3] === 0)).toBe(true);

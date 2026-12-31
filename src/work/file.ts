@@ -75,7 +75,7 @@ export function importWork(bytes: Uint8Array, name: string): Work {
       throw new WorkFileError("MIKAGE 統合データ分析の作業データ以外のファイル（_MIKAGE_ANALYSIS の表なし）");
     }
     if (meta.get("format") !== FORMAT) throw new WorkFileError("MIKAGE 統合データ分析の作業データ以外のファイル");
-    if (Number(meta.get("version")) > VERSION) throw new WorkFileError(`新しい版の作業データ（${meta.get("version")}）。このツールを更新`);
+    if (Number(meta.get("version")) > VERSION) throw new WorkFileError(`新しい版の作業データ（${meta.get("version")}）。このツールの更新が必要`);
     const tables = new Map<string, WorkTable>();
     for (const r of rows(`SELECT ${TABLE_COLUMNS.map((c) => c.name).join(", ")} FROM ${TABLES} ORDER BY rowid`)) {
       const [tname, title, kind, url, where, roles, condition, readAt, info, columns] = r as [string, string, string, string, string | null, string, string, number, string, string];

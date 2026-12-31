@@ -22,14 +22,14 @@ import * as fs from "./state";
 
 const dates = (cols: Column[]) => cols.filter((c) => c.date);
 
-const HOWS: [How, string][] = [["key", "同じ値"], ["intersects", "重なる（中にある）"], ["near", "近くにある"]];
+const HOWS: [How, string][] = [["key", "同じ値"], ["intersects", "重なる（内側を含む）"], ["near", "近くにある"]];
 /** 右の相手の決め方（ある・ないで残す／まわりを集計）。 */
 function Match({ n, set, from }: { n: NodeOf<"exists"> | NodeOf<"around">; set: (x: { keys?: typeof n.keys; km?: string }) => void; from: (port: string) => Column[] }) {
   return (
     <>
-      <FieldRow label="相手"><Choose label="相手の決め方" value={n.how} set={(how) => fs.pickHow(n.id, how)} options={HOWS} /></FieldRow>
-      {n.how === "key" ? <><Head>つなぐ列（左 ＝ 右）</Head><KeyRows value={n.keys} set={(keys) => set({ keys })} from={from} /></> : null}
-      {n.how === "near" ? <FieldRow label="遠さ"><NumberInput label="遠さ（km）" value={n.km} set={(km) => set({ km })} /><span className="text-xs">km まで</span></FieldRow> : null}
+      <FieldRow label="相手"><Choose label="相手の指定方法" value={n.how} set={(how) => fs.pickHow(n.id, how)} options={HOWS} /></FieldRow>
+      {n.how === "key" ? <><Head>結合する列（左 ＝ 右）</Head><KeyRows value={n.keys} set={(keys) => set({ keys })} from={from} /></> : null}
+      {n.how === "near" ? <FieldRow label="距離"><NumberInput label="距離（km）" value={n.km} set={(km) => set({ km })} /><span className="text-xs">km まで</span></FieldRow> : null}
       {n.how !== "key" ? <PairsNote /> : null}
     </>
   );
@@ -42,16 +42,16 @@ function AddedRow({ a, cols, name, set, drop }: { a: Added; cols: Column[]; name
   return (
     <div className="flex flex-col gap-1 rounded-md border p-1.5" data-added={a.what}>
       <div className="flex items-center gap-1">
-        <Choose label="足す列" value={a.what} set={(what) => set({ what })} options={WHAT_OPTIONS} className="min-w-0 flex-1" />
+        <Choose label="追加する列" value={a.what} set={(what) => set({ what })} options={WHAT_OPTIONS} className="min-w-0 flex-1" />
         <Drop onClick={drop} title="この列を削除" />
       </div>
       {w.column || w.n ? (
         <div className="flex items-center gap-1">
-          {w.column ? <ColumnSelect cols={cols} value={a.column} label="値の列" empty={w.column === "own" ? "（並びの列）" : "（列を選択）"} onChange={(column) => set({ column })} /> : null}
-          {w.n ? <><NumberInput label="行の数" step="1" className="w-14" placeholder={a.what === "moving" ? "3" : "1"} value={a.n} set={(n) => set({ n })} /><span className="text-xs whitespace-nowrap">{w.n}</span></> : null}
+          {w.column ? <ColumnSelect cols={cols} value={a.column} label="値の列" empty={w.column === "own" ? "（並び順の列）" : "（列を選択）"} onChange={(column) => set({ column })} /> : null}
+          {w.n ? <><NumberInput label="行数" step="1" className="w-14" placeholder={a.what === "moving" ? "3" : "1"} value={a.n} set={(n) => set({ n })} /><span className="text-xs whitespace-nowrap">{w.n}</span></> : null}
         </div>
       ) : null}
-      <Input className={small} aria-label="足す列の名前" placeholder={name} value={a.name} onChange={(e) => set({ name: e.target.value })} />
+      <Input className={small} aria-label="追加する列の名前" placeholder={name} value={a.name} onChange={(e) => set({ name: e.target.value })} />
     </div>
   );
 }
@@ -66,14 +66,14 @@ function ClassTree({ paths, set }: { paths: string[]; set: (paths: string[]) => 
   if (nodes.length) return <Tree nodes={nodes} chosen={paths} set={(keys) => set(keys.filter((k) => !k.startsWith(MEMBER_HEAD)))} label="分類" placeholder="分類の名前・別名で検索" bare />;
   return (
     <>
-      <Note className={info.state === "error" ? "text-destructive" : ""}>{info.state === "error" ? `分類体系の読み込みに失敗: ${info.error}` : "分類体系の表なし。分類の値を 1 行に 1 つ書く"}</Note>
+      <Note className={info.state === "error" ? "text-destructive" : ""}>{info.state === "error" ? `分類体系の読み込みに失敗: ${info.error}` : "分類体系の表なし。分類の値を 1 行に 1 つ入力"}</Note>
       <Textarea className="min-h-16 text-xs" aria-label="分類（1 行に 1 つ）" placeholder="船舶 > 貨物船" value={paths.join("\n")} onChange={(e) => set(e.target.value.split("\n"))} />
     </>
   );
 }
 
-const NEAR_TIMES: [NodeOf<"time">["how"], string][] = [["within", "期間に入る"], ["around", "前後すべて"], ["nearest", "いちばん近い 1 つ"]];
-const SIDES: [NodeOf<"time">["side"], string][] = [["both", "前後"], ["before", "前だけ"], ["after", "後だけ"]];
+const NEAR_TIMES: [NodeOf<"time">["how"], string][] = [["within", "期間内"], ["around", "前後すべて"], ["nearest", "最も近い 1 つ"]];
+const SIDES: [NodeOf<"time">["side"], string][] = [["both", "前後"], ["before", "前のみ"], ["after", "後のみ"]];
 const UNITS: [NodeOf<"time">["unit"], string][] = [["days", "日"], ["hours", "時間"]];
 
 /** クロス集計の横に並べる値（読み込んで、外す・足す）。 */
@@ -82,19 +82,19 @@ function PivotValues({ n, set }: { n: NodeOf<"pivot">; set: (x: { values: string
   return (
     <>
       <Head>横に並べる値（{n.values.length}）</Head>
-      <Button variant="outline" size="xs" className="self-start" disabled={!n.column || busy} title="ここまでの結果から、横の列にある値を読む" onClick={() => void fs.readValues(n.id)}>
+      <Button variant="outline" size="xs" className="self-start" disabled={!n.column || busy} title="ここまでの結果から、横の列にある値を読み込み" onClick={() => void fs.readValues(n.id)}>
         {busy ? <Spinner className="size-3" /> : <RefreshCwIcon />}値を読み込む
       </Button>
       <div className="flex flex-wrap gap-1" aria-label="横に並べる値">
-        {n.values.map((v, i) => <span key={v} className="inline-flex items-center rounded-md border bg-card pl-1.5 text-xs">{v || "（空）"}<Drop title={`${v || "（空）"}を外す`} onClick={() => set({ values: without(n.values, i) })} /></span>)}
+        {n.values.map((v, i) => <span key={v} className="inline-flex items-center rounded-md border bg-card pl-1.5 text-xs">{v || "（空）"}<Drop title={`${v || "（空）"}を除外`} onClick={() => set({ values: without(n.values, i) })} /></span>)}
       </div>
-      <Input className={small} aria-label="値を足す" placeholder="値を足す（Enter）" onKeyDown={(e) => {
+      <Input className={small} aria-label="値を追加" placeholder="値を追加（Enter）" onKeyDown={(e) => {
         const v = e.currentTarget.value.trim();
         if (e.key !== "Enter" || e.nativeEvent.isComposing || e.ctrlKey || !v) return;
         if (!n.values.includes(v)) set({ values: [...n.values, v] });
         e.currentTarget.value = "";
       }} />
-      <Note>並べていない値は「計」にだけ入る</Note>
+      <Note>並べていない値は「計」にのみ算入</Note>
     </>
   );
 }
@@ -108,7 +108,7 @@ function CodeInputs({ id }: { id: string }) {
     <>
       {from.length ? <ul className="text-xs">{from.map((x, i) => (
         <li key={x} title={columnsAt(c, x).map((y) => y.name).join(", ")}><span className="font-mono">{inputName(i)}</span> ＝ {c.names.get(x)}<small className="text-muted-foreground">（{columnsAt(c, x).length} 列）</small></li>
-      ))}</ul> : <Note>左の口に線をつなぐと、入力1・入力2…の名前で読める</Note>}
+      ))}</ul> : <Note>左の入力に線を接続すると、入力1・入力2…の名前で参照可能</Note>}
       {cols.length ? <Note className="flex gap-1"><ListIcon className="mt-0.5 size-3 shrink-0" /><span className="font-mono break-all">{cols.map((x) => x.name).join(", ")}</span></Note> : null}
     </>
   );
@@ -127,10 +127,10 @@ function FillPeriod({ n, set }: { n: NodeOf<"fill">; set: (x: { from?: string; t
   const { half, box } = useHalfDay();
   return (
     <div {...box}>
-      <FieldRow label="期間" note={half ? <span className="text-destructive">{half}</span> : "空は、記録のある日の最初と最後"}>
-        <FillDay label="期間の始め" value={n.from} set={(from) => set({ from })} />
+      <FieldRow label="期間" note={half ? <span className="text-destructive">{half}</span> : "空の場合は、記録のある最初の日から最後の日まで"}>
+        <FillDay label="期間の開始" value={n.from} set={(from) => set({ from })} />
         <span className="text-xs">〜</span>
-        <FillDay label="期間の終わり" value={n.to} set={(to) => set({ to })} />
+        <FillDay label="期間の終了" value={n.to} set={(to) => set({ to })} />
       </FieldRow>
     </div>
   );
@@ -146,20 +146,20 @@ export const MORE: Bodies<PartKind> = {
 
   time: ({ n, set, from }) => (
     <>
-      <FieldRow label="結び方"><Choose label="時刻の結び方" value={n.how} set={(how) => set({ how })} options={NEAR_TIMES} /></FieldRow>
-      <FieldRow label={n.how === "within" ? "左の始め" : "左の時刻"}><ColumnSelect cols={dates(from("left"))} label={n.how === "within" ? "左の始め" : "左の時刻"} value={n.left} onChange={(left) => set({ left })} /></FieldRow>
-      {n.how === "within" ? <FieldRow label="左の終わり" note="終わりが空の行は、今まで続いているとみなす"><ColumnSelect cols={dates(from("left"))} label="左の終わり" value={n.end} onChange={(end) => set({ end })} /></FieldRow> : null}
+      <FieldRow label="結合方法"><Choose label="時刻の結合方法" value={n.how} set={(how) => set({ how })} options={NEAR_TIMES} /></FieldRow>
+      <FieldRow label={n.how === "within" ? "左の開始" : "左の時刻"}><ColumnSelect cols={dates(from("left"))} label={n.how === "within" ? "左の開始" : "左の時刻"} value={n.left} onChange={(left) => set({ left })} /></FieldRow>
+      {n.how === "within" ? <FieldRow label="左の終了" note="終了が空の行は、現在まで継続とみなす"><ColumnSelect cols={dates(from("left"))} label="左の終了" value={n.end} onChange={(end) => set({ end })} /></FieldRow> : null}
       <FieldRow label="右の時刻"><ColumnSelect cols={dates(from("right"))} label="右の時刻" value={n.right} onChange={(right) => set({ right })} /></FieldRow>
       <FieldRow label={n.how === "within" ? "前後の余裕" : "幅"}>
-        {n.how === "within" ? null : <Choose label="前か後か" value={n.side} set={(side) => set({ side })} options={SIDES} />}
+        {n.how === "within" ? null : <Choose label="前後の指定" value={n.side} set={(side) => set({ side })} options={SIDES} />}
         <NumberInput label="前後の幅" className="w-16" placeholder={n.how === "within" ? "0" : ""} value={n.n} set={(v) => set({ n: v })} />
         <Choose label="幅の単位" value={n.unit} set={(unit) => set({ unit })} options={UNITS} />
       </FieldRow>
-      <FieldRow label="位置も">
-        <Choose label="位置の条件" value={n.place} set={(place) => set({ place })} options={[["", "見ない"], ["intersects", "重なる"], ["near", "近くにある"]]} />
-        {n.place === "near" ? <><NumberInput label="遠さ（km）" className="w-16" value={n.km} set={(km) => set({ km })} /><span className="text-xs">km まで</span></> : null}
+      <FieldRow label="位置">
+        <Choose label="位置の条件" value={n.place} set={(place) => set({ place })} options={[["", "指定なし"], ["intersects", "重なる"], ["near", "近くにある"]]} />
+        {n.place === "near" ? <><NumberInput label="距離（km）" className="w-16" value={n.km} set={(km) => set({ km })} /><span className="text-xs">km まで</span></> : null}
       </FieldRow>
-      <Head>同じ値も条件にする（左 ＝ 右）</Head>
+      <Head>同じ値の条件を追加（左 ＝ 右）</Head>
       <KeyRows value={n.keys} set={(keys) => set({ keys })} from={from} least={0} />
       <PairsNote />
       <Rest n={n} set={set} right={from("right")} />
@@ -187,16 +187,16 @@ export const MORE: Bodies<PartKind> = {
     const names = columnsAt(fs.ctx.value, n.id).slice(cols.length);
     return (
       <>
-        <Head>まとまり（なければ全体で 1 つ）</Head>
+        <Head>まとまり（未指定は全体で 1 つ）</Head>
         <ColumnList cols={cols} value={n.by} set={(by) => set({ by })} label="まとまりの列を追加" />
-        <Head>並び</Head>
+        <Head>並び順</Head>
         <div className="flex items-center gap-1">
-          <ColumnSelect cols={cols} label="並びの列" value={n.order} onChange={(order) => set({ order })} />
-          <Choose label="並びの順" value={n.desc ? "desc" : "asc"} set={(v) => set({ desc: v === "desc" })} options={[["asc", "小さい・古い順"], ["desc", "大きい・新しい順"]]} />
+          <ColumnSelect cols={cols} label="並び順の列" value={n.order} onChange={(order) => set({ order })} />
+          <Choose label="並び順の向き" value={n.desc ? "desc" : "asc"} set={(v) => set({ desc: v === "desc" })} options={[["asc", "小さい・古い順"], ["desc", "大きい・新しい順"]]} />
         </div>
-        <Head>足す列</Head>
+        <Head>追加する列</Head>
         {n.adds.map((a, i) => <AddedRow key={i} a={a} cols={cols} name={names[i]?.name ?? "列の名前"} set={(x) => set({ adds: at(n.adds, i, x) })} drop={() => set({ adds: without(n.adds, i) })} />)}
-        <Add onClick={() => set({ adds: [...n.adds, { what: "diff", column: "", n: "", name: "" }] })}>足す列を追加</Add>
+        <Add onClick={() => set({ adds: [...n.adds, { what: "diff", column: "", n: "", name: "" }] })}>列を追加</Add>
       </>
     );
   },
@@ -204,7 +204,7 @@ export const MORE: Bodies<PartKind> = {
   band: ({ n, set, from }) => (
     <>
       <FieldRow label="列の名前"><Input className={small} aria-label="区分の列の名前" placeholder="区分" value={n.name} onChange={(e) => set({ name: e.target.value })} /></FieldRow>
-      <Head>上から順に見て、はじめに合ったもの</Head>
+      <Head>上から順に判定し、最初に一致した区分</Head>
       {n.bands.map((b, i) => (
         <RuleRow key={i} r={b} cols={from("in")} set={(x) => set({ bands: at<Band>(n.bands, i, x) })} drop={() => set({ bands: without(n.bands, i) })}>
           <div className="flex items-center gap-1">
@@ -215,7 +215,7 @@ export const MORE: Bodies<PartKind> = {
         </RuleRow>
       ))}
       <Add onClick={() => set({ bands: [...n.bands, { column: n.bands.at(-1)?.column ?? "", op: n.bands.at(-1)?.op ?? "ge", value: "", to: "" }] })}>区分を追加</Add>
-      <FieldRow label="ほかの行"><Input className={small} aria-label="ほかの行の区分" placeholder="（空のまま）" value={n.other} onChange={(e) => set({ other: e.target.value })} /></FieldRow>
+      <FieldRow label="他の行"><Input className={small} aria-label="他の行の区分" placeholder="（空のまま）" value={n.other} onChange={(e) => set({ other: e.target.value })} /></FieldRow>
     </>
   ),
 
@@ -254,7 +254,7 @@ export const MORE: Bodies<PartKind> = {
       <Check checked={n.sun} className="text-xs" onChange={(sun) => set({ sun })}>太陽高度（度）</Check>
       <Check checked={n.day} className="text-xs" onChange={(day) => set({ day })}>昼夜（昼・薄明・夜）</Check>
       <Check checked={n.cloud} className="text-xs" onChange={(cloud) => set({ cloud })}>雲量（予報、%）</Check>
-      <Note>薄明は太陽高度 −6〜0 度。{n.cloud ? "雲量は予報のある日時だけ（過ぎた日と先の日は空）" : ""}</Note>
+      <Note>薄明は太陽高度 −6〜0 度。{n.cloud ? "雲量は予報のある日時のみ（過去の日と、予報より先の日は空）" : ""}</Note>
     </>
   ),
 
@@ -262,7 +262,7 @@ export const MORE: Bodies<PartKind> = {
     <>
       <CodeInputs id={n.id} />
       <Textarea className="min-h-40 font-mono text-xs" aria-label="SQL を書く" spellCheck={false} value={n.sql} {...sqlField("組み立ての SQL", "sql")} onChange={(e) => set({ sql: e.target.value })} />
-      <Note>書けるのは SELECT 1 つ。設定ファイルの表も、名前でそのまま読める</Note>
+      <Note>記述可能なのは SELECT 1 つ。設定ファイルの表も、名前でそのまま参照可能</Note>
     </>
   ),
 };

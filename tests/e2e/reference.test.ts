@@ -1,5 +1,5 @@
 // SQL のリファレンス（2026-12-26、tsudo「Web ダッシュボードや SQL ページから使えるような、SQL 文のリファレンス文書を同梱できる？」）:
-// 右の欄に書き方と例を出し、開いたまま SQL を書ける。F1 でカーソルの所の語、エラーの「直し方」で当てはまる項目。例は入力欄へ入れられる。
+// 右の欄に書き方と例を出し、開いたまま SQL を書ける。F1 でカーソルの所の語、エラーの「修正方法」で当てはまる項目。例は入力欄へ入れられる。
 // ダッシュボードの窓（モーダル）を開いている間も、欄の検索・スクロール・挿入が使える。本文の正しさは tests/unit/reference.test.ts。
 import { spawn, type ChildProcess } from "node:child_process";
 import { join, resolve } from "node:path";
@@ -99,7 +99,7 @@ describe("SQL の画面", () => {
     await expect.poll(shown).toBe("in_aoi");
   });
 
-  it("エラーの「直し方」で、当てはまる項目を開く", async () => {
+  it("エラーの「修正方法」で、当てはまる項目を開く", async () => {
     await page.fill(EDITOR, "SELECT NVL(ACTIVITY, '-') FROM TBL_OBSERVATION");
     await page.click(".sqlBar .primary");
     await page.click(".refFix", { timeout: 60_000 });
@@ -156,7 +156,7 @@ describe("SPARQL", () => {
     expect(await lang()).toBe("SQL リファレンス");
   });
 
-  it("F1 で SPARQL の語。書き間違いは、場所と理由と「直し方」", async () => {
+  it("F1 で SPARQL の語。書き間違いは、場所と理由と「修正方法」", async () => {
     await page.fill(EDITOR, "SELECT ?名前 WHERE { ?下 関係:上位+ ?上 }");
     await caret(EDITOR, "SELECT ?名前 WHERE { ?下 関係:上".length);
     await page.keyboard.press("F1");

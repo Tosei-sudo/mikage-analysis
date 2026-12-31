@@ -191,7 +191,7 @@ describe("置き場を AOI で絞る", () => {
     const store = new DataStore();
     store.load("点", { columns: ["ID", "LON", "LAT"], rows: [[1, 139.65, 35.25]], cut: false });
     store.setZone("a", { list: "ない港", km: 0 });
-    expect(() => store.zoneCond("点", "a")).toThrow("AOI が見つからない: ない港");
+    expect(() => store.zoneCond("点", "a")).toThrow("該当する AOI なし: ない港");
     store.setZone("a", { list: "横須賀港", km: 0 });
     expect(rows(store, "点", "a")).toEqual([1]);
     store.close();

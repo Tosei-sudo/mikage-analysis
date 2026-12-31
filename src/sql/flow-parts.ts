@@ -42,13 +42,13 @@ const kmOf = (km: string, t: Tools): number => (Number(km) > 0 ? Number(km) : t.
 const keyed = (keys: Key[]) => keys.filter((k) => k.left && k.right);
 const keySql = (keys: Key[], t: Tools, a = "a", b = "b") => keyed(keys).map((k) => `${a}.${t.known(t.cols("left"), k.left)} = ${b}.${t.known(t.cols("right"), k.right)}`);
 function matchSql(n: Match, t: Tools): string {
-  if (n.how === "key") return keySql(n.keys, t).join(" AND ") || t.fail("つなぐ列を選択");
+  if (n.how === "key") return keySql(n.keys, t).join(" AND ") || t.fail("結合する列を選択");
   t.placed("left", "左");
   t.placed("right", "右");
   return n.how === "intersects" ? `ST_INTERSECTS(a.${SHAPE}, b.${SHAPE})` : `ST_NEAR(a.${SHAPE}, b.${SHAPE}, ${kmOf(n.km, t)})`;
 }
 const keyText = (keys: Key[]) => keyed(keys).map((k) => (k.left === k.right ? k.left : `${k.left} ＝ ${k.right}`)).join("、");
-const matchText = (n: Match) => (n.how === "key" ? keyText(n.keys) || "つなぐ列なし" : n.how === "intersects" ? "重なる" : `${n.km} km 以内`);
+const matchText = (n: Match) => (n.how === "key" ? keyText(n.keys) || "結合する列なし" : n.how === "intersects" ? "重なる" : `${n.km} km 以内`);
 const matchOf = (v: Record<string, unknown>): Match => ({ how: oneOf(v.how, ["key", "intersects", "near"], "key"), keys: keysOf(v.keys), km: str(v.km, "10") });
 
 // ---- 集計の列 ------------------------------------------------------------------------------------------
@@ -79,12 +79,12 @@ export const WHATS: Record<What, { label: string; column?: "own" | "must"; n?: s
   prev: { label: "前の行の値", column: "own", n: "行前", sorted: true },
   next: { label: "次の行の値", column: "own", n: "行後", sorted: true },
   diff: { label: "前の行との差（日時は日数）", column: "own", sorted: true },
-  number: { label: "何番目か", sorted: true },
+  number: { label: "通し番号（何番目か）", sorted: true },
   rank: { label: "順位（同じ値は同じ順位）", sorted: true },
   running: { label: "累計", column: "must", sorted: true },
   moving: { label: "移動平均", column: "must", n: "行の平均", sorted: true },
   share: { label: "まとまりの中の割合（%）", column: "must", sorted: false },
-  size: { label: "まとまりの行の数", sorted: false },
+  size: { label: "まとまりの行数", sorted: false },
 };
 const valueOf = (a: Added, n: NodeOf<"window">) => a.column || (WHATS[a.what].column === "own" ? n.order : "");
 const rowsOf = (a: Added, least: number) => Math.max(least, Math.trunc(Number(a.n)) || (a.what === "moving" ? 3 : 1));
@@ -130,25 +130,25 @@ export const inputName = (i: number) => `入力${i + 1}`;
 /** 書いた SQL の「入力1」などを、つながる部品の名前に。文が 1 つの SELECT でなければ、直すところ。 */
 function codeSql(sql: string, t: Tools): string {
   const text = sql.trim().replace(/(;\s*)+$/, "").trimEnd();
-  if (!text) return t.fail("SELECT を書く");
+  if (!text) return t.fail("SELECT を入力");
   const toks = spans(text);
-  if (!toks?.length) return t.fail("引用符が閉じていない");
-  if (!["SELECT", "WITH", "VALUES"].includes(toks[0][1].toUpperCase())) t.fail("SELECT か WITH で始める");
+  if (!toks?.length) return t.fail("引用符の閉じ忘れ");
+  if (!["SELECT", "WITH", "VALUES"].includes(toks[0][1].toUpperCase())) t.fail("SELECT か WITH で開始");
   let depth = 0;
   for (const [kind, v] of toks) {
     if (kind !== "punct") continue;
-    if (v === ";") t.fail("書ける文は 1 つ（途中の ; を消す）");
+    if (v === ";") t.fail("記述可能な文は 1 つ（途中の ; を削除）");
     depth += v === "(" ? 1 : v === ")" ? -1 : 0;
     if (depth < 0) break;
   }
-  if (depth) t.fail("括弧の数が合わない");
+  if (depth) t.fail("括弧の数が不一致");
   const list = t.inputs();
   let out = text;
   for (const [kind, v, from, to] of [...toks].reverse()) {
     // 日本語入力のまま打った「入力１」も
     const at = kind === "word" || kind === "qid" ? /^入力(\d+)$/.exec(tokName(kind, v).normalize("NFKC")) : null;
     if (!at) continue;
-    const hit = list[Number(at[1]) - 1] ?? t.fail(`${at[0]} につながる線がない（線は ${list.length} 本）`);
+    const hit = list[Number(at[1]) - 1] ?? t.fail(`${at[0]} に接続する線なし（線は ${list.length} 本）`);
     out = out.slice(0, from) + q(hit.name) + out.slice(to);
   }
   return out;
@@ -167,7 +167,7 @@ const topPaths = (paths: string[]) => paths.filter((p) => !paths.some((x) => p.s
 /** 左の行 o の、相手の時刻の範囲（start〜end）と、時刻の列（own は左の時刻か期間の始め、at は右の時刻、ends は幅を足す前の終わり）。 */
 function timeEdges(n: NodeOf<"time">, t: Tools) {
   const within = n.how === "within";
-  if (within && !(n.left && n.end)) t.fail("左の期間の列（始めと終わり）を選択");
+  if (within && !(n.left && n.end)) t.fail("左の期間の列（開始と終了）を選択");
   if (!n.left) t.fail("左の時刻の列を選択");
   if (!n.right) t.fail("右の時刻の列を選択");
   const width = Number(n.n.trim() || "0");
@@ -202,7 +202,7 @@ export const PARTS: { [K in PartKind]: Part<K> } = {
       const [a, b] = [t.from("left"), t.from("right")];
       return `SELECT *\nFROM ${a} AS a\nWHERE ${n.not ? "NOT " : ""}EXISTS (\n  SELECT 1\n  FROM ${b} AS b\n  WHERE ${matchSql(n, t)})`;
     },
-    summary: (n) => `右に${n.not ? "ない" : "ある"}行（${matchText(n)}）`,
+    summary: (n) => `右に相手の${n.not ? "ない" : "ある"}行（${matchText(n)}）`,
     read: (v) => ({ kind: "exists", not: v.not === true, ...matchOf(v) }),
   },
 
@@ -238,7 +238,7 @@ export const PARTS: { [K in PartKind]: Part<K> } = {
       const head = `SELECT a.*${t.extra()}${last ? `,\n       ${value} AS ${q(fresh(list, last))}` : ""}\nFROM ${a} AS a\n${n.type === "left" ? "LEFT JOIN" : "JOIN"} ${b} AS b ON `;
       if (n.how !== "nearest") return head + match("b").join("\n  AND ");
       const id = right.find((x) => x.role === "id" || x.oid);
-      if (!id) return t.fail("右の表に ID の列がない（「列を選ぶ」で ID を残す）");
+      if (!id) return t.fail("右の表に ID の列なし（「列を選択」で ID を残す）");
       return `${head}b.${q(id.name)} = (\n  SELECT x.${q(id.name)}\n  FROM ${b} AS x\n  WHERE ${match("x").join("\n    AND ")}\n  ORDER BY ABS(JULIANDAY(x.${at}) - JULIANDAY(a.${own})), x.${q(id.name)}\n  LIMIT 1)`;
     },
     summary(n) {
@@ -246,7 +246,7 @@ export const PARTS: { [K in PartKind]: Part<K> } = {
       const side = n.side === "before" ? "前" : n.side === "after" ? "後" : "前後";
       const place = n.place === "intersects" ? "・重なる" : n.place === "near" ? `・${n.km} km 以内` : "";
       const keys = keyText(n.keys);
-      return `${n.how === "within" ? `期間に入る${width ? `（前後 ${width}も）` : ""}` : n.how === "around" ? `${side} ${width}` : `いちばん近い（${side} ${width}）`}${place}${keys ? `・${keys}` : ""}`;
+      return `${n.how === "within" ? `期間内${width ? `（前後 ${width}を含む）` : ""}` : n.how === "around" ? `${side} ${width}` : `最も近い（${side} ${width}）`}${place}${keys ? `・${keys}` : ""}`;
     },
     read: (v) => ({
       kind: "time", how: oneOf(v.how, ["within", "around", "nearest"], "nearest"), left: str(v.left), end: str(v.end), right: str(v.right), n: str(v.n, "1"), unit: oneOf(v.unit, ["hours", "days"], "days"),
@@ -307,7 +307,7 @@ export const PARTS: { [K in PartKind]: Part<K> } = {
       const from = t.from();
       const cols = t.cols();
       if (!n.adds.length) return `SELECT *\nFROM ${from}`;
-      if (!n.order && n.adds.some((a) => WHATS[a.what].sorted)) t.fail("並びの列を選択");
+      if (!n.order && n.adds.some((a) => WHATS[a.what].sorted)) t.fail("並び順の列を選択");
       const by = n.by.map((x) => t.known(cols, x)).join(", ");
       const part = by ? `PARTITION BY ${by}` : "";
       const order = n.order ? `${t.known(cols, n.order)}${n.desc ? " DESC" : ""}` : "";
@@ -331,7 +331,7 @@ export const PARTS: { [K in PartKind]: Part<K> } = {
       const sorted = n.adds.some((a) => WHATS[a.what].sorted);
       return `SELECT *${n.adds.map((a, i) => `,\n       ${sql(a)} AS ${q(names[i])}`).join("")}\nFROM ${from}${sorted ? `\nWINDOW w AS (${[part, `ORDER BY ${order}`].filter(Boolean).join(" ")})` : ""}${by || order ? `\nORDER BY ${[by, order].filter(Boolean).join(", ")}` : ""}`;
     },
-    summary: (n, t) => `${n.by.length ? `${n.by.join("・")} ごと → ` : ""}${addedNames(n, t.cols()).join("・") || "足す列なし"}`,
+    summary: (n, t) => `${n.by.length ? `${n.by.join("・")} ごと → ` : ""}${addedNames(n, t.cols()).join("・") || "追加する列なし"}`,
     read: (v) => ({
       kind: "window", by: texts(v.by), order: str(v.order), desc: v.desc === true,
       adds: objs(v.adds).map((a) => ({ what: oneOf(a.what, Object.keys(WHATS) as What[], "number"), column: str(a.column), n: str(a.n), name: str(a.name) })),
@@ -362,7 +362,7 @@ export const PARTS: { [K in PartKind]: Part<K> } = {
       const cols = t.cols();
       if (!n.rows.length) t.fail("縦の列を選択");
       if (!n.column) t.fail("横の列を選択");
-      if (!n.values.length) t.fail("「値を読み込む」で、横に並べる値を決める");
+      if (!n.values.length) t.fail("「値を読み込む」で、横に並べる値を指定");
       const names = pivotNames(n);
       const x = binned(t.known(cols, n.column), n.bin);
       const own = find(cols, n.column);
@@ -397,7 +397,7 @@ export const PARTS: { [K in PartKind]: Part<K> } = {
       const c = n.column ? t.known(cols, n.column) : t.fail("日時の列を選択");
       if (!n.figures.length) t.fail("集計を追加");
       const [first, last] = [dayOf(n.from, t), dayOf(n.to, t)];
-      if (first && last && first > last) t.fail("期間の始めが終わりより後");
+      if (first && last && first > last) t.fail("期間の開始が終了より後");
       const by = n.by ? t.known(cols, n.by) : "";
       const heads = [groupName(n), ...(n.by ? [n.by] : [])];
       const names = figureNames(n.figures, heads);
