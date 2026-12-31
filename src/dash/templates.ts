@@ -194,7 +194,7 @@ const satLayer = (name: string, draw: "point" | "area", glyph?: string): LayerSp
 export function satelliteMap(id: string, data: string, at: [number, number, number, number]): Panel {
   const d = q(data);
   const now: MapLayer = {
-    id: "now", title: "今の位置", data, lang: "sql", link: "filter", tick: 1, map: [satLayer("今の位置", "point", "satellite")],
+    id: "now", title: "現在の位置", data, lang: "sql", link: "filter", tick: 1, map: [satLayer("現在の位置", "point", "satellite")],
     text: `SELECT "衛星", "シリーズ", "種別", "障害",
   ROUND(SAT_LAT(${TLE}), 3) AS "緯度", ROUND(SAT_LON(${TLE}), 3) AS "経度", ROUND(SAT_ALT_KM(${TLE}), 1) AS "高度（km）",
   SAT_EPOCH("TLE1") AS "TLE の元期", CAST(DAYS_BETWEEN(SAT_EPOCH("TLE1"), NOW()) AS INTEGER) AS "TLE の経過日数",
@@ -204,11 +204,11 @@ FROM ${d}`,
   // 見える範囲（SAT_REACH。MIKAGE の衛星パスと同じ撮像可能な範囲）: 今から 90 分の合計（1 分ごと）と、今の瞬間（前後に傾けない衛星は
   // 真横の線、傾けられる衛星は面。日中だけ撮る衛星は夜はなし）
   const ahead: MapLayer = {
-    id: "reach90", title: "今から 90 分に見える範囲", data, lang: "sql", link: "filter", tick: 60, map: [{ ...satLayer("今から 90 分に見える範囲", "area"), opacity: 0.3 }],
+    id: "reach90", title: "今後 90 分に見える範囲", data, lang: "sql", link: "filter", tick: 60, map: [{ ...satLayer("今後 90 分に見える範囲", "area"), opacity: 0.3 }],
     text: `SELECT "衛星", "シリーズ", "種別", "障害", SAT_REACH("衛星", 0, 90) AS "SHAPE" FROM ${d}`,
   };
   const reach: MapLayer = {
-    id: "reach", title: "今見える範囲", data, lang: "sql", link: "filter", tick: 1, map: [{ ...satLayer("今見える範囲", "area"), opacity: 0.6 }],
+    id: "reach", title: "現在見える範囲", data, lang: "sql", link: "filter", tick: 1, map: [{ ...satLayer("現在見える範囲", "area"), opacity: 0.6 }],
     text: `SELECT "衛星", "シリーズ", "種別", "障害", SAT_REACH("衛星") AS "SHAPE" FROM ${d}`,
   };
   return panel(id, "map", "衛星の位置", at, {
@@ -229,7 +229,7 @@ export function satelliteNowMap(id: string, data: string, at: [number, number, n
   const [reach, now] = ["reach", "now"].map((x) => all.layers!.find((l) => l.id === x)!);
   return {
     ...all, text: reach.text, map: reach.map.map((x) => ({ ...x, opacity: 1 })), tick: reach.tick, mapOpts: { ...all.mapOpts!, sun: SUN_MIN },
-    layers: [{ ...now, map: [{ ...satLayer("今の位置", "point"), label: { text: "{衛星}" } }] }],
+    layers: [{ ...now, map: [{ ...satLayer("現在の位置", "point"), label: { text: "{衛星}" } }] }],
   };
 }
 
@@ -242,15 +242,15 @@ export function orbitMap(id: string, data: string, at: [number, number, number, 
   const high = (drop: "none" | "posts") => ({ from: "column" as const, col: "高度（m）", base: "sea" as const, drop });
   const cols = `"衛星", "シリーズ", "種別", "障害", ROUND(SAT_ALT_KM(${TLE}) * 1000) AS "高度（m）", CAST(DAYS_BETWEEN(SAT_EPOCH("TLE1"), NOW()) AS INTEGER) AS "TLE の経過日数"`;
   const now: MapLayer = {
-    id: "now", title: "今の位置", data, lang: "sql", link: "filter", tick: 1,
-    map: [{ ...satLayer("今の位置", "point", "satellite"), height: high("posts"), label: { text: "{衛星}" } }],
+    id: "now", title: "現在の位置", data, lang: "sql", link: "filter", tick: 1,
+    map: [{ ...satLayer("現在の位置", "point", "satellite"), height: high("posts"), label: { text: "{衛星}" } }],
     text: `SELECT ${cols}, SAT_POINT(${TLE}) AS "SHAPE" FROM ${d}`,
   };
   return panel(id, "map3d", `先 ${ORBIT_MINUTES} 分の軌道`, at, {
     data, link: "filter", tick: 60, map: [{ ...satLayer(`先 ${ORBIT_MINUTES} 分の軌道`, "area"), height: high("none") }],
     text: `SELECT ${cols}, SAT_TRACK(${TLE}, 0, ${ORBIT_MINUTES}) AS "SHAPE" FROM ${d}`,
     layers: [now], rules: SAT_RULES(false), mapOpts: { popup: true, legend: false, follow: false, sun: SUN_MIN }, map3d: ORBIT_VIEW,
-    note: `衛星カタログの TLE から計算。高さは衛星の今の高度、縦線は真下の点まで。地球の裏側の衛星は、ドラッグで地球を回すと見える`,
+    note: `衛星カタログの TLE から計算。高さは衛星の現在の高度、縦線は真下の点まで。地球の裏側の衛星は、ドラッグで地球を回すと表示`,
   });
 }
 
@@ -272,7 +272,7 @@ const AGE_COLORS: Record<string, string> = { "7 日以内": "#2563eb", "30 日�
 export const TEMPLATES: Template[] = [
   {
     id: "observations", title: "観測の件数", needs: [OBS],
-    description: "観測記録の件数を、日ごと・種類ごと・活動ごと・地図・一覧で。期間（はじめは 30 日）と種類で絞る",
+    description: "観測記録の件数を、日ごと・種類ごと・活動ごとのグラフと地図・一覧に表示。期間（既定は 30 日）と種類で絞り込み",
     make: (r) => {
       const d = "観測記録";
       const time = r.col(OBS, "imageTime");
@@ -297,7 +297,7 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: "images", title: "新着画像", needs: [IMG],
-    description: "画像カタログの枚数を、日ごと・センサーごと・範囲の地図・一覧で。期間（はじめは 7 日）",
+    description: "画像カタログの枚数を、日ごと・センサーごとのグラフと範囲の地図・一覧に表示。期間（既定は 7 日）",
     make: (r) => {
       const d = "画像";
       const time = r.col(IMG, "acquired");
@@ -321,8 +321,8 @@ export const TEMPLATES: Template[] = [
     },
   },
   {
-    id: "done", title: "判読の進み具合", needs: [DONE, IMG],
-    description: "画像のうち判読済みの割合・判読した人ごと・日ごとの判読（判読済みは画像とつなぐ）。期間（はじめは 30 日）",
+    id: "done", title: "判読の進捗", needs: [DONE, IMG],
+    description: "画像のうち判読済みの割合と、判読者ごと・日ごとの判読を表示（判読済みは画像と結合）。期間（既定は 30 日）",
     make: (r) => {
       const done = "判読済み";
       const img = "画像";
@@ -331,7 +331,7 @@ export const TEMPLATES: Template[] = [
       const user = r.col(DONE, "user");
       const at = r.col(DONE, "at");
       return {
-        title: "判読の進み具合", description: "画像のうち判読済みのもの（判読した人・日ごと）", period: "30d",
+        title: "判読の進捗", description: "画像のうち判読済みのもの（判読者・日ごと）", period: "30d",
         data: [
           { name: done, lang: "sql", text: `SELECT * FROM ${r.table(DONE)}`, key: "OBJECTID", time: at },
           firstData(r, "images", img),
@@ -344,7 +344,7 @@ export const TEMPLATES: Template[] = [
           panel("t3", "gauge", "判読済みの割合", [6, 0, 3, 4], {
             data: img, build: count({ metric: firstMetric(r, "done").name }),
           }),
-          panel("t4", "chart", "判読した人ごと", [9, 0, 3, 4], { data: done, build: count({ group: user }), chart: chart("bar") }),
+          panel("t4", "chart", "判読者ごと", [9, 0, 3, 4], { data: done, build: count({ group: user }), chart: chart("bar") }),
           panel("t5", "chart", "日ごとの判読", [0, 2, 6, 4], { data: done, build: count({ group: at, time: "day" }), chart: chart("line") }),
           panel("t6", "chart", "センサーごとの画像", [6, 4, 6, 4], { data: img, build: count({ group: r.col(IMG, "sensor") }), chart: chart("bar") }),
           panel("t7", "table", "判読の一覧", [0, 6, 6, 5], { data: done, build: count() }),
@@ -354,7 +354,7 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: "areas", title: "地名ごとの記録", needs: [OBS, AREA],
-    description: "地名ごとの観測記録の数と、地名を選んだときのその中の記録（地図・種類・一覧）。期間（はじめは 30 日）",
+    description: "地名ごとの観測記録の数と、選択した地名の中の記録（地図・種類・一覧）を表示。期間（既定は 30 日）",
     make: (r) => {
       const obs = "観測記録";
       const area = "地名";
@@ -366,7 +366,7 @@ export const TEMPLATES: Template[] = [
       // 記録の地名は、MIKAGE が入れる NAMED_AREA_OBJECTID で（なければ位置が重なるもの。数が多いと重い）
       const join = byOid ? `o.${q(inArea)} = a."OBJECTID"` : `ST_INTERSECTS(o."SHAPE", a."SHAPE") = 1`;
       return {
-        title: "地名ごとの記録", description: "地名ごとの観測記録（地名を選ぶと、その中の記録）", period: "30d",
+        title: "地名ごとの記録", description: "地名ごとの観測記録（地名を選択すると、その中の記録）", period: "30d",
         data: [
           { name: obs, lang: "sql", text: `SELECT * FROM ${r.table(OBS)}${notDeleted(r, OBS)}`, key: "OBJECTID", time: r.col(OBS, "imageTime") },
           { name: area, lang: "sql", text: `SELECT ${areaCols} FROM ${r.table(AREA)}`, key: "OBJECTID", time: "-" },
@@ -388,7 +388,7 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: "lastSeen", title: "個体の最後の確認", needs: [OBS],
-    description: "個体（モノ）ごとに、最後に確認した日時・場所・その時の画像を、地図・一覧・詳細で。確認が古いものに色。上の欄で種別、期間は最後の確認の日時で絞る",
+    description: "個体（対象物）ごとに、最後に確認した日時・場所・その時の画像を、地図・一覧・詳細に表示。確認が古いものは色で強調。上の欄の種別と、最後の確認の日時の期間で絞り込み",
     make: (r) => {
       const d = "最後の確認";
       const c = (role: string) => `o.${q(r.col(OBS, role))}`;
@@ -442,7 +442,7 @@ export const TEMPLATES: Template[] = [
             // 個体ID も出す（押したときに、その個体だけを選ぶ）
             text: `SELECT "名前", "種別", "最後の確認", "経過日数", "活動", "画像名", "衛星", "個体ID" FROM ${q(d)} ORDER BY "最後の確認"`,
           }),
-          panel("t7", "details", "選んだ個体の最後の確認", [0, 8, 6, images ? 7 : 5], { data: d, text: `SELECT ${details} FROM ${q(d)} ORDER BY "最後の確認" DESC` }),
+          panel("t7", "details", "選択した個体の最後の確認", [0, 8, 6, images ? 7 : 5], { data: d, text: `SELECT ${details} FROM ${q(d)} ORDER BY "最後の確認" DESC` }),
           ...(images ? [panel("t8", "map", "その時の画像の範囲", [6, 10, 6, 5], {
             data: img, link: "filter", text: `SELECT * FROM ${q(img)}`, mapOpts: { popup: true, legend: false, follow: true },
           })] : []),
@@ -453,7 +453,7 @@ export const TEMPLATES: Template[] = [
   {
     // B4 画像の鮮度・判読の鮮度（2026-12-20）: しばらく見ていない地名が一目で分かる。期間は振り返る長さ（画像・判読の日時で絞る）
     id: "freshness", title: "画像・判読の鮮度", needs: [AREA, IMG], uses: [DONE],
-    description: "地名ごとに、最後の画像・最後の判読からの日数で塗る（しばらく見ていない地名が一目で）。期間（はじめは 90 日）は振り返る長さ。上の欄で地名の種類",
+    description: "地名を、最後の画像・最後の判読からの日数で色分け（長期間確認のない地名の把握用）。期間（既定は 90 日）は振り返る長さ。上の欄の地名の種類で絞り込み",
     make: (r) => {
       const area = "地名";
       const img = "画像";
@@ -498,7 +498,7 @@ export const TEMPLATES: Template[] = [
           ...(hasDone ? [panel("t3", "number", "判読が 30 日以上ない地名", [6, 0, 6, 2], { data: area, text: stale("判読からの日数", "最後の判読"), number: { value: "件数", reference: "", unit: "件" } })] : []),
           mapOf("t4", "画像の鮮度", [0, 2, hasDone ? 6 : 12, 7], "画像の鮮度"),
           ...(hasDone ? [mapOf("t5", "判読の鮮度", [6, 2, 6, 7], "判読の鮮度")] : []),
-          panel("t6", "table", "しばらく見ていない地名（古い順）", [0, 9, 12, 5], {
+          panel("t6", "table", "地名の一覧（確認が古い順）", [0, 9, 12, 5], {
             data: area,
             text: `SELECT ${listCols} FROM (${fresh}) ORDER BY ${hasDone ? 'COALESCE("判読からの日数", 99999) DESC, ' : ""}COALESCE("画像からの日数", 99999) DESC`,
             // 期間の中にない・90 日より前は赤、30〜89 日は黄（地図の色と同じ区切り）
@@ -509,13 +509,13 @@ export const TEMPLATES: Template[] = [
     },
   },
   {
-    id: "satellites", title: "衛星の今の位置", needs: [SAT], uses: [OUTAGE, ALIAS],
-    description: `衛星カタログの衛星の今の位置と今見える範囲を地図に、今の位置と先 ${ORBIT_MINUTES} 分の軌道を 3D マップに、緯度・経度・高度・TLE の元期を一覧に（1 秒ごと）。地図と 3D マップに日照域（昼・夜）。左の衛星で絞る。TLE が ${TLE_OLD_DAYS} 日より古いものに色`,
+    id: "satellites", title: "衛星の現在の位置", needs: [SAT], uses: [OUTAGE, ALIAS],
+    description: `衛星カタログの衛星の現在の位置と現在見える範囲を地図に、現在の位置と先 ${ORBIT_MINUTES} 分の軌道を 3D マップに、緯度・経度・高度・TLE の元期を一覧に表示（1 秒ごとに更新）。地図と 3D マップに日照域（昼・夜）も表示。左の衛星で絞り込み。TLE が ${TLE_OLD_DAYS} 日より古いものは色で強調`,
     make: (r) => {
       const d = "衛星";
       const sats = treeSelector("satellite", ["衛星", "シリーズ", "種別"]);
       return {
-        title: "衛星の今の位置", description: "衛星カタログの衛星の今の位置・今見える範囲・先 60 分の軌道・TLE の元期", period: "",
+        title: "衛星の現在の位置", description: "衛星カタログの衛星の現在の位置・現在見える範囲・先 60 分の軌道・TLE の元期", period: "",
         data: [satelliteData(r, d)],
         links: [],
         panels: [
@@ -537,7 +537,7 @@ FROM ${q(d)} ORDER BY "種別", "衛星"`,
   // ---- MIKAGE の表示のテンプレート（A22, 2026-12-20）: 自分の記録・撮像率・機能の使われ方・判読の練習の成績・通報記録の確認・撮像予定の採否 ----
   {
     id: "mine", title: "自分の記録", needs: [OBS],
-    description: "見ている人の観測記録（上の条件「人」の「自分」。保存しても開いた人ごとに変わる）を、日ごと・種類ごと・地図・一覧で。期間（はじめは 30 日）",
+    description: "閲覧者の観測記録（上の条件「人」の「自分」。保存しても、開いた人の記録を表示）を、日ごと・種類ごとのグラフと地図・一覧に表示。期間（既定は 30 日）",
     make: (r) => {
       const d = "観測記録";
       const time = r.col(OBS, "imageTime");
@@ -545,7 +545,7 @@ FROM ${q(d)} ORDER BY "種別", "衛星"`,
       const by = r.col(OBS, "recordedBy");
       const who = { ...treeSelector("team", [by]), column: by, by: "person", initial: { list: [ME_KEY] } };
       return {
-        title: "自分の記録", description: "見ている人の観測記録（条件「人」の自分）", period: "30d",
+        title: "自分の記録", description: "閲覧者の観測記録（条件「人」の自分）", period: "30d",
         data: [{ name: d, lang: "sql", text: `SELECT * FROM ${r.table(OBS)}${notDeleted(r, OBS)}`, key: "OBJECTID", time }],
         links: [],
         panels: [
@@ -562,7 +562,7 @@ FROM ${q(d)} ORDER BY "種別", "衛星"`,
   },
   {
     id: "captureRate", title: "撮像率", needs: [HISTORY],
-    description: "撮像依頼の出力履歴のうち採用したものの撮像結果（定期照合の 撮像済み・未撮像）から、撮像率・日ごと・チームごと・衛星ごと・未撮像の一覧。期間（はじめは 30 日）",
+    description: "撮像依頼の出力履歴のうち採用したものの撮像結果（定期照合の 撮像済み・未撮像）から、撮像率を全体・日ごと・チームごと・衛星ごとに表示。未撮像の一覧も表示。期間（既定は 30 日）",
     make: (r) => {
       const d = "採用した依頼";
       const day = r.col(HISTORY, "targetDate");
@@ -589,20 +589,20 @@ FROM ${q(d)} ORDER BY "種別", "衛星"`,
     },
   },
   {
-    id: "featureUse", title: "機能の使われ方", needs: [USE],
-    description: "MIKAGE の機能の使われ方（回数・時間・使った人の数）を、日ごと・機能ごと・ドックごと・担当ごとに。期間（はじめは 30 日）",
+    id: "featureUse", title: "機能の使用状況", needs: [USE],
+    description: "MIKAGE の機能の使用状況（回数・時間・使用者の数）を、日ごと・機能ごと・ドックごと・担当ごとに表示。期間（既定は 30 日）",
     make: (r) => {
-      const d = "機能の使われ方";
+      const d = "機能の使用状況";
       const day = r.col(USE, "date");
       const n = r.col(USE, "count");
       const feature = r.col(USE, "feature");
       return {
-        title: "機能の使われ方", description: "MIKAGE の機能の回数・時間・使った人の数", period: "30d",
+        title: "機能の使用状況", description: "MIKAGE の機能の使用回数・使用時間・使用者の数", period: "30d",
         data: [{ name: d, lang: "sql", text: `SELECT * FROM ${r.table(USE)}`, key: "OBJECTID", time: day }],
         links: [],
         panels: [
-          panel("t1", "number", "使った回数", [0, 0, 3, 2], { data: d, build: count({ measure: "sum", of: n }), number: { value: "", reference: "", unit: "回" } }),
-          panel("t2", "number", "使った人", [3, 0, 3, 2], { data: d, build: count({ measure: "distinct", of: r.col(USE, "user") }), number: { value: "", reference: "", unit: "人" } }),
+          panel("t1", "number", "使用回数", [0, 0, 3, 2], { data: d, build: count({ measure: "sum", of: n }), number: { value: "", reference: "", unit: "回" } }),
+          panel("t2", "number", "使用者", [3, 0, 3, 2], { data: d, build: count({ measure: "distinct", of: r.col(USE, "user") }), number: { value: "", reference: "", unit: "人" } }),
           panel("t3", "chart", "日ごとの回数", [6, 0, 6, 4], { data: d, build: count({ group: day, time: "day", measure: "sum", of: n }), chart: chart("line") }),
           panel("t4", "chart", "機能ごとの回数", [0, 2, 6, 6], { data: d, build: count({ group: feature, measure: "sum", of: n }), chart: chart("bar") }),
           panel("t5", "chart", "ドックごとの回数", [6, 4, 6, 4], { data: d, build: count({ group: r.col(USE, "dock"), measure: "sum", of: n }), chart: chart("bar") }),
@@ -614,7 +614,7 @@ FROM ${q(d)} ORDER BY "種別", "衛星"`,
   },
   {
     id: "training", title: "判読の練習の成績", needs: [TRAINING],
-    description: "判読の練習の結果（点・合格・見落とし）を、人ごと・コースごと・日ごと・一覧で。期間（はじめは今年）",
+    description: "判読の練習の結果（点・合格・見落とし）を、人ごと・コースごと・日ごとのグラフと一覧に表示。期間（既定は今年）",
     make: (r) => {
       const d = "練習の結果";
       const at = r.col(TRAINING, "FINISHED");
@@ -640,7 +640,7 @@ FROM ${q(d)} ORDER BY "種別", "衛星"`,
   },
   {
     id: "alertCheck", title: "通報記録の確認", needs: [ALERT],
-    description: "通報記録（通報した観測記録・フォーマット・通報者・手動）を、日ごと・フォーマットごと・通報者ごと・一覧で。期間（はじめは 7 日）",
+    description: "通報記録（通報した観測記録・フォーマット・通報者・手動）を、日ごと・フォーマットごと・通報者ごとのグラフと一覧に表示。期間（既定は 7 日）",
     make: (r) => {
       const d = "通報記録";
       const at = r.col(ALERT, "reportedAt");
@@ -665,7 +665,7 @@ FROM ${q(d)} ORDER BY "種別", "衛星"`,
   },
   {
     id: "adoption", title: "撮像予定の採否", needs: [HISTORY],
-    description: "撮像依頼の出力履歴の採否（撮像する側の採用・不採用と理由）を、日ごと・チームごと・理由ごと・一覧で。期間（はじめは 30 日）",
+    description: "撮像依頼の出力履歴の採否（撮像する側の採用・不採用と理由）を、日ごと・チームごと・理由ごとのグラフと一覧に表示。期間（既定は 30 日）",
     make: (r) => {
       const d = "出力した依頼";
       const day = r.col(HISTORY, "targetDate");

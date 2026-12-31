@@ -101,7 +101,7 @@ describe("入力の部品（3 段目）", () => {
   it("パネルを追加 ▸ MIKAGE の入力: 3 段目の 4 部品", async () => {
     await page.click("#dashAddPanel");
     const names = await page.locator(".mikageInput").allTextContents();
-    expect(names).toEqual(expect.arrayContaining(["観測記録の直し", "通報", "撮像依頼（簡易）", "衛星の障害情報"]));
+    expect(names).toEqual(expect.arrayContaining(["観測記録の編集", "通報", "撮像依頼（簡易）", "衛星の障害情報"]));
     await page.keyboard.press("Escape");
   });
 

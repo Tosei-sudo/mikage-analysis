@@ -28,7 +28,7 @@ export async function rereadWebMaps(): Promise<void> {
 export function itemUrlOf(text: string): string {
   const url = webMapItemUrl(text, portals());
   if (url) return url;
-  throw new Error(/^[0-9a-f]{32}$/i.test(text.trim()) ? "ID だけのときは設定ファイルの arcgisPortals か signIn のポータルが必要（URL で入力）"
+  throw new Error(/^[0-9a-f]{32}$/i.test(text.trim()) ? "ID のみの場合は設定ファイルの arcgisPortals か signIn のポータルが必要（なければ URL で入力）"
     : "Web マップのアイテムのページ・Map Viewer の URL か、アイテムの ID で入力");
 }
 
@@ -77,7 +77,7 @@ export async function ensureWebMaps(refs: WebMapRef[] | undefined): Promise<stri
       const m = await readWebMap(r.url);
       addTables(m.title, m.layers);
     } catch (e) {
-      said.push(`Web マップ「${r.title}」を読めない: ${(e as Error).message}`);
+      said.push(`Web マップ「${r.title}」の読み込みに失敗: ${(e as Error).message}`);
     }
   }));
   return said;

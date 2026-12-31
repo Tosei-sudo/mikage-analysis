@@ -155,7 +155,7 @@ export function fromTitle(): string {
   const from = pageClock.value.from;
   if (!from) return "";
   const p = st.layout.value.panels.find((x) => x.id === from.panel.split(LAYER_SEP)[0]);
-  return p ? `「${p.title || KIND_LABEL[p.kind]}」で選んだ ${from.label}` : from.label;
+  return p ? `「${p.title || KIND_LABEL[p.kind]}」で選択した ${from.label}` : from.label;
 }
 
 /** 連動を選べるパネル（地図は、重ねたレイヤーも 1 つずつ）。 */

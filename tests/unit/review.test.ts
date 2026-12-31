@@ -46,7 +46,7 @@ describe("公開中との違い", () => {
     const after = version([panel("a", "数", { text: "SELECT 2 AS n" }), panel("c", "動かす", { x: 4 }), panel("d", "これも", { x: 8 }), panel("e", "足した")], { title: "港の週" });
     const rows = changeRows(before, after);
     expect(rows.map((r) => `${r.mark} ${r.text} ${r.panel ?? ""}`.trim())).toEqual([
-      "changed 数値「数」の題・問い a", "added 数値「足した」 e", "removed 数値「消す」", "moved パネル 2 枚の位置・大きさ", "changed 題名を「港」から「港の週」に",
+      "changed 数値「数」の題・問い a", "added 数値「足した」 e", "removed 数値「消す」", "moved パネル 2 枚の位置・大きさ", "changed 題名を「港」から「港の週」に変更",
     ]);
     expect([...panelMarks(rows)]).toEqual([["a", "changed"], ["e", "added"]]);
     expect(changeRows(before, before)).toEqual([]);
@@ -60,12 +60,12 @@ describe("自動の点検", () => {
     expect(checksOf(panels, { a: done(), b: { state: "running" } })).toBeNull();
     expect(checksOf(panels, { a: done(), b: done() })).toEqual([{ ok: true, text: "2 枚のパネルをすべて読み込み" }, { ok: true, text: "すべてのパネルにデータあり" }]);
     expect(checksOf(panels, { a: { state: "error", error: "該当する列なし: X" }, b: { ...done([]), scriptError: "x is not defined" } })).toEqual([
-      { ok: false, text: "数値「件数」を読めない: 該当する列なし: X", panel: "a" }, { ok: false, text: "数値「表」にデータなし", panel: "b" }, { ok: false, text: "数値「表」の式に誤り: x is not defined", panel: "b" },
+      { ok: false, text: "数値「件数」の読み込みに失敗: 該当する列なし: X", panel: "a" }, { ok: false, text: "数値「表」にデータなし", panel: "b" }, { ok: false, text: "数値「表」の式に誤り: x is not defined", panel: "b" },
     ]);
-    expect(checksOf(panels, { a: { state: "many" } })![0].text).toContain("まだ読んでいない");
+    expect(checksOf(panels, { a: { state: "many" } })![0].text).toContain("未読み込み");
     // データを読めないときは、それを 1 度だけ（使うパネルの数だけ並べない）
-    expect(checksOf(panels, { a: { state: "error" }, b: { state: "error" } }, { 観測: { state: "error", error: "権限なし" } })).toEqual([{ ok: false, text: "データ「観測」を読めない: 権限なし" }]);
-    expect(checksOf([], {})).toEqual([{ ok: true, text: "データを読むパネルなし" }]);
+    expect(checksOf(panels, { a: { state: "error" }, b: { state: "error" } }, { 観測: { state: "error", error: "権限なし" } })).toEqual([{ ok: false, text: "データ「観測」の読み込みに失敗: 権限なし" }]);
+    expect(checksOf([], {})).toEqual([{ ok: true, text: "データを読み込むパネルなし" }]);
   });
 });
 

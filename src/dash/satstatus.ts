@@ -119,8 +119,8 @@ export function satStatusPanel(id: string, data: string, at: [number, number, nu
   return {
     id, kind: "satStatus", title: "衛星の状況", x: at[0], y: at[1], w: at[2], h: at[3], lang: "sql", text: satStatusSql(data), chart: null, map: [], number: null,
     body: "", script: "", pick: null, data, link: "filter", build: null, tick: 60,
-    note: "衛星カタログと衛星の障害情報から（MIKAGE の撮像計画と同じ読み方）。撮像停止: 撮像停止・受付停止が発生中、制限あり: ほかの障害が発生中、稼働: 発生中の障害なし。"
-      + `画像の数は画像カタログの撮像日時の直近 ${RECENT_DAYS[0]} 日・${RECENT_DAYS[1]} 日（センサーの名前を衛星名・別名と比べて数える）`,
+    note: "衛星カタログと衛星の障害情報から判定（MIKAGE の撮像計画と同じ規則）。撮像停止: 撮像停止・受付停止が発生中、制限あり: 他の障害が発生中、稼働: 発生中の障害なし。"
+      + `画像の数は画像カタログの撮像日時の直近 ${RECENT_DAYS[0]} 日・${RECENT_DAYS[1]} 日（センサーの名前を衛星名・別名と照合して集計）`,
   };
 }
 

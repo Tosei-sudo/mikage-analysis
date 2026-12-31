@@ -101,9 +101,9 @@ describe("予報を格子に", () => {
     expect(frameText(s, 9)).toBe("");
     expect(statusText({ ...s, grid: { ...s.grid, dx: 0.0625, dy: -0.05 } })).toContain("（0.0625 × 0.05° 間隔）");
     expect(Number.isNaN((await fileSource(async () => ({ ...info, issued: null }), s.read as never)).issued[0])).toBe(true);
-    await expect(fileSource(async () => ({ ...info, width: "3" }), s.read as never)).rejects.toThrow(/形が違う/);
-    await expect(fileSource(async () => null, s.read as never)).rejects.toThrow(/形が違う/);
-    await expect((await fileSource(async () => info, async () => new Uint8Array(5))).read(0)).rejects.toThrow(/大きさが違う/);
+    await expect(fileSource(async () => ({ ...info, width: "3" }), s.read as never)).rejects.toThrow(/形式が異なる/);
+    await expect(fileSource(async () => null, s.read as never)).rejects.toThrow(/形式が異なる/);
+    await expect((await fileSource(async () => info, async () => new Uint8Array(5))).read(0)).rejects.toThrow(/大きさが異なる/);
   });
 
   it("読んだ格子は覚えておく: 同じ時刻は 1 度だけ読み、量を超えたら古く使ったものから忘れる。失敗は覚えない", async () => {
@@ -140,12 +140,12 @@ describe("文字", () => {
     const own = { ...open, url: "https://weather.example/v1/forecast", label: "庁内の予報" };
     const file = { url: "", label: "GFS", file: "", folder: "D:/gfs" };
     expect([open, own, file, { ...open, url: "https://notopen-meteo.com/x" }].map(wayOf)).toEqual(["gfs", "points", "file", "points"]);
-    expect(sourceText(null, false)).toBe("雲量予報は使わない（組織の設定）");
+    expect(sourceText(null, false)).toBe("雲量予報は使用しない（組織の設定）");
     expect(sourceText(open, false)).toBe("NOAA GFS（予報の元の格子 0.25° のまま、世界全体）");
     expect(sourceText(open, false, "points")).toBe("Open-Meteo（地図の表示範囲を最大 20 × 20 点で取得）");
     expect(sourceText(own, false)).toBe("庁内の予報（地図の表示範囲を最大 20 × 20 点で取得）");
-    expect(sourceText(file, true)).toBe("GFS: 予報ファイル（MIKAGE が読む。元の格子のまま、ファイルの全体）");
-    expect(sourceText(file, false)).toMatch(/MIKAGE から開いたときだけ/);
+    expect(sourceText(file, true)).toBe("GFS: 予報ファイル（MIKAGE が読み込み。元の格子のまま、ファイル全体）");
+    expect(sourceText(file, false)).toMatch(/MIKAGE から開いたときのみ/);
   });
 
   it("地図の範囲が取った範囲から外れたか（半分以上はみ出す・大きさが 4 倍以上違う）", () => {

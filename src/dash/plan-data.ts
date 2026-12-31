@@ -121,7 +121,7 @@ export async function planForecasts(data: PlanData, start: Day, days: number, re
   const cfg = data.cloudConfig;
   const none = (note: string): Forecasts => ({ forecasts: new Map(), note });
   if (!cfg) return none("");
-  if (!forecastUsable(cfg)) return none("雲量予報はファイル（MIKAGE が読む）: この部品では見ない");
+  if (!forecastUsable(cfg)) return none("雲量予報はファイル（MIKAGE が読み込み）: この部品では使用しない");
   const key = `${data.ledger.store.index}\n${data.ledger.at}\n${start}\n${days}`;
   if (!reload && forecastKept?.key === key) return forecastKept.value;
   const missed = missedIds(data.ledger.history);

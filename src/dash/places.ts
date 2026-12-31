@@ -78,7 +78,7 @@ export interface AreaBook { areas: Area[]; categories: AreaCategory[]; countries
 
 /** 地域の列の中身: 管理番号・地名の OBJECTID・地名・形状（位置で重なる）。 */
 export type AreaBy = "id" | "oid" | "name" | "shape" | "aoi";
-export const AREA_BY: [AreaBy, string][] = [["id", "管理番号"], ["oid", "地名の OBJECTID"], ["name", "地名"], ["shape", "形状（位置で重なる）"], ["aoi", "位置（位置のあるすべてのデータを絞る）"]];
+export const AREA_BY: [AreaBy, string][] = [["id", "管理番号"], ["oid", "地名の OBJECTID"], ["name", "地名"], ["shape", "形状（位置で重なる）"], ["aoi", "位置（位置のあるすべてのデータを絞り込み）"]];
 /** 地域の木の分け方（MIKAGE の「共有」の一覧と同じ）。 */
 export type AreaGroup = "parent" | "category";
 export const AREA_GROUPS: [AreaGroup, string][] = [["parent", "上位の地域別（国 ▸ 上位の地域 ▸ 地域）"], ["category", "カテゴリー別"]];
@@ -483,7 +483,7 @@ export function teamTree(book: TeamBook | null, counts: ValueCount[], opts: { by
   const by = opts.by ?? "team";
   const keep = new Set(opts.keep ?? []);
   const empty = node(EMPTY_KEY, "（空）", "");
-  const others = node(OTHER_TEAMS, by === "team" ? "（チームの表にない）" : "（どのチームにもいない）", "");
+  const others = node(OTHER_TEAMS, by === "team" ? "（チームの表にない）" : "（所属チームなし）", "");
   const roots: TreeNode[] = [];
   const recorder = new Map((book?.users ?? []).filter((u) => u.recorder).map((u) => [lower(u.user), u.recorder]));
   const personNode = (user: string) => {
@@ -519,7 +519,7 @@ export function teamTree(book: TeamBook | null, counts: ValueCount[], opts: { by
   if (meName && (by === "person" || mine.size)) {
     const recorderName = recorder.get(meName);
     const label = by === "person" ? `自分（${recorderName && recorderName !== meName ? recorderName : meName}）` : `自分のチーム（${myTeams(book).map((t) => t.name).join("・")}）`;
-    roots.unshift(node(ME_KEY, label, by === "person" ? "人" : "チーム", { words: wordsOf("自分", meName, recorderName), hint: "見ている人ごとに変わる（保存しても、開いた人の分）" }));
+    roots.unshift(node(ME_KEY, label, by === "person" ? "人" : "チーム", { words: wordsOf("自分", meName, recorderName), hint: "閲覧者ごとに異なる（保存しても、開いた人の内容を表示）" }));
   }
   const hits = new Map<ValueCount, string[]>();
   for (const v of counts) {

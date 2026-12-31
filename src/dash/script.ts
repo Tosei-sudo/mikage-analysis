@@ -182,7 +182,7 @@ async function ask(job: Record<string, unknown>): Promise<Record<string, unknown
     const timer = setTimeout(() => {
       waiting.delete(id);
       f.contentWindow?.postMessage({ id, kill: true }, "*");
-      reject(new ScriptError(`式が ${SCRIPT_MS / 1000} 秒で終わらないため中止（くり返しの終わりを確認）`));
+      reject(new ScriptError(`式が ${SCRIPT_MS / 1000} 秒で終わらないため中止（繰り返しの終了条件を確認）`));
     }, SCRIPT_MS);
     waiting.set(id, (v) => {
       clearTimeout(timer);
@@ -245,7 +245,7 @@ export function cleanLook(v: unknown): Look | null {
 
 /** 式の手本（パネルの種類ごと）。 */
 export const SCRIPT_EXAMPLES: Record<string, string> = {
-  number: `// 値の変更: 行を受け取り、行を返す（列を足す・値を直す・並べ替える）
+  number: `// 値の変更: 行を受け取り、行を返す（列の追加・値の変更・並べ替え）
 // function transform(rows) {
 //   return rows.map((r) => ({ ...r, 割合: r.件数 / r.全体 * 100 }));
 // }

@@ -6,11 +6,11 @@ import { fmtNum, timeOf } from "../ui/sql/chart-model";
 import { numOf } from "./values";
 
 export type GoalKind = "goal" | "limit";
-export const GOAL_KINDS: [GoalKind, string][] = [["goal", "目標（届かせたい値）"], ["limit", "上限（超えたくない値）"]];
+export const GOAL_KINDS: [GoalKind, string][] = [["goal", "目標（達成したい値）"], ["limit", "上限（超えたくない値）"]];
 export type GoalSpan = "month" | "quarter" | "year" | "fiscal";
-export const GOAL_SPANS: [GoalSpan, string][] = [["month", "今月"], ["quarter", "今の四半期"], ["year", "今年（1〜12 月）"], ["fiscal", "今年度（4〜3 月）"]];
+export const GOAL_SPANS: [GoalSpan, string][] = [["month", "今月"], ["quarter", "今四半期"], ["year", "今年（1〜12 月）"], ["fiscal", "今年度（4〜3 月）"]];
 export type GoalMethod = "linear" | "season";
-export const GOAL_METHODS: [GoalMethod, string][] = [["linear", "今のペースのまま（直線）"], ["season", "去年の同じ期間の伸び方（季節）"]];
+export const GOAL_METHODS: [GoalMethod, string][] = [["linear", "現在のペース（直線）"], ["season", "前年同期の伸び方（季節）"]];
 const SPAN_END: Record<GoalSpan, string> = { month: "月末", quarter: "四半期末", year: "年末", fiscal: "年度末" };
 
 /** 目標・見通しのパネルの決め方。問いは日時の列と値の列の行（記録 1 件が 1 行でも、日ごとの集計でもよい）。 */
@@ -188,16 +188,16 @@ export type GoalTone = "good" | "warn" | "bad";
 export function goalWords(g: Goal, spec: Pick<GoalSpec, "kind" | "value" | "unit" | "digits">): { text: string; tone: GoalTone } {
   const f = (v: number) => fmtDigits(v, goalDigits(spec)) + (spec.unit ? ` ${spec.unit}` : "");
   const when = (ms: number) => { const p = partsOf(ms); return `${p.month} 月 ${p.day} 日`; };
-  if (g.projected === null) return { text: "見通しなし（期間の始めのため）", tone: "warn" };
-  const via = g.method === "season" ? "去年と同じ伸び方なら、" : "このペースだと、";
+  if (g.projected === null) return { text: "見通しなし（期間の開始直後のため）", tone: "warn" };
+  const via = g.method === "season" ? "前年と同じ伸び方では、" : "このペースでは、";
   if (g.target === null || !(g.target > 0)) return { text: `${via}${g.endName}に ${f(g.projected)}`, tone: "good" };
   const pct = `${fmtDigits((g.projected / g.target) * 100, 0)}%`;
   if (spec.kind === "goal") {
     if (g.actual >= g.target) return { text: `目標に到達${g.cross !== null ? `（${when(g.cross)}）` : ""}。${g.endName}に ${f(g.projected)} の見込み`, tone: "good" };
-    if (g.projected >= g.target) return { text: `${via}${g.cross !== null ? `${when(g.cross)}ごろに目標に届き、` : ""}${g.endName}に ${f(g.projected)}（目標の ${pct}）`, tone: "good" };
+    if (g.projected >= g.target) return { text: `${via}${g.cross !== null ? `${when(g.cross)}ごろに目標に到達し、` : ""}${g.endName}に ${f(g.projected)}（目標の ${pct}）`, tone: "good" };
     return { text: `${via}${g.endName}に ${f(g.projected)}（目標の ${pct}。あと ${f(g.target - g.projected)} 不足）`, tone: "warn" };
   }
-  if (g.actual > g.target) return { text: `上限を超過（${g.cross !== null ? `${when(g.cross)}から。` : ""}今 ${f(g.actual)}）`, tone: "bad" };
+  if (g.actual > g.target) return { text: `上限を超過（${g.cross !== null ? `${when(g.cross)}から。` : ""}現在 ${f(g.actual)}）`, tone: "bad" };
   if (g.projected > g.target) return { text: `${via}${g.cross !== null ? `${when(g.cross)}ごろに` : ""}上限を超える見込み（${g.endName}に ${f(g.projected)}、上限の ${pct}）`, tone: "bad" };
   return { text: `${via}${g.endName}に ${f(g.projected)}（上限の ${pct}）`, tone: g.projected > g.target * 0.9 ? "warn" : "good" };
 }

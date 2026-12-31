@@ -102,7 +102,7 @@ export const TREE_TABLES: Partial<Record<SelectorMode, string[]>> = {
 /** パネルの種類の名前（「（MIKAGE）」なし）。 */
 export const kindName = (k: PanelKind): string => KIND_LABEL[k].replace(/（MIKAGE）$/, "");
 export const cardName = (id: string | undefined): string => `基礎情報のカード（${MASTER_CARDS.find((x) => x.id === id)?.label ?? ""}）`;
-export const TREE_NAME = "基礎情報で選ぶ条件";
+export const TREE_NAME = "基礎情報で選択する条件";
 
 /** MIKAGE の部品の名前と、部品の中で使う表。 */
 export function partTables(p: Panel): [string, string[]] {

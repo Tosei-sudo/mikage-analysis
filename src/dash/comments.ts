@@ -110,7 +110,7 @@ export function stateWords(s: ViewState | null, now: number = Date.now()): strin
 /** 「この表示にする」の組: 動く期間は、書いたときの範囲が今と違えばその日付で。 */
 export function markOf(s: ViewState, now: number = Date.now()): Bookmark {
   const period = moved(s, now) ? `${s.range![0]}~${s.range![1]}` : s.period;
-  return { name: "コメントを書いたときの表示", values: s.values, sels: s.sels, ...(period ? { period } : {}) };
+  return { name: "コメント記入時の表示", values: s.values, sels: s.sels, ...(period ? { period } : {}) };
 }
 
 /** 表から読んだ書いたときの表示（読めなければ null）。 */

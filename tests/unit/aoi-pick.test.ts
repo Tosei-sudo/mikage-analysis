@@ -58,8 +58,8 @@ describe("AOI の名前", () => {
 
   it("見つからなければ、似た名前か理由", () => {
     expect(find("須賀港")).toBe("似た名前: 横須賀港");
-    expect(find("個人:ない場所")).toContain("登録した本人だけ");
-    expect(find("リスト:ない")).toBe("見える管理番号リストにない");
+    expect(find("個人:ない場所")).toContain("登録者本人のみ");
+    expect(find("リスト:ない")).toBe("表示可能な管理番号リストになし");
     expect(aoiFinder(null, [], { shared: "読み込みに失敗" })("横須賀港")).toBe("読み込みに失敗");
   });
 

@@ -34,8 +34,8 @@ describe("枠", () => {
 
 describe("ドロップ", () => {
   it("採用の中で動かす → move（前に入れるカード。最後は before なし）。同じ場所は何もしない", () => {
-    expect(dropOf(taken[2], "taken", "R-1", taken)).toEqual({ op: "move", keys: ["R-3"], before: "R-1", word: "ここに入れる（1 番目）" });
-    expect(dropOf(taken[0], "taken", null, taken)).toEqual({ op: "move", keys: ["R-1"], word: "ここに入れる（3 番目）" });
+    expect(dropOf(taken[2], "taken", "R-1", taken)).toEqual({ op: "move", keys: ["R-3"], before: "R-1", word: "ここに配置（1 番目）" });
+    expect(dropOf(taken[0], "taken", null, taken)).toEqual({ op: "move", keys: ["R-1"], word: "ここに配置（3 番目）" });
     expect(dropOf(taken[0], "taken", "R-2", taken)).toBeNull();
     expect(dropOf(taken[0], "taken", "R-1", taken)).toBeNull();
     expect(dropOf(taken[2], "taken", null, taken)).toBeNull();

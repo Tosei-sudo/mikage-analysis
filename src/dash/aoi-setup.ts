@@ -54,7 +54,7 @@ async function readOwn(): Promise<{ places: OwnPlace[]; why: string }> {
   }
   const users = [...new Set([...masters.signedInUsers(), me()].filter(Boolean))];
   if (!masters.tableOf("TBL_INTEREST_AREA") && !masters.tableOf("TBL_INTEREST_POINT")) return { places: [], why: "設定ファイルに個人の関心地域・地点の表なし" };
-  if (!users.length) return { places: [], why: why || "サインインした人の名前が分からず、個人の関心地域を読めない" };
+  if (!users.length) return { places: [], why: why || "サインイン中のユーザー名が不明なため、個人の関心地域は読み込み不可" };
   try {
     const all = await Promise.all([ownOfTable("TBL_INTEREST_AREA", users), ownOfTable("TBL_INTEREST_POINT", users)]);
     return done(all.flatMap((x) => x ?? []));

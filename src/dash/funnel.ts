@@ -64,6 +64,6 @@ export function funnelPanel(blank: Panel, m: FunnelMade, name: string, all: Pane
   return {
     ...blank, ...freeSpot(all, w, h), w, h, title: "撮像依頼の流れ", data: name, lang: "sql", text: "", chart: m.chart, link: "filter",
     build: { group: "", time: "", measure: "count", of: "", split: "", records: true },
-    note: `撮像依頼 → 撮像（出力履歴が撮像済みか画像あり）→ 画像 → 判読（判読済み）→ 通報（その画像の観測記録に通報記録）の件数。右は前の段から進まなかった数。段・進まなかった数を押すとその依頼を選ぶ${m.missing.length ? `。設定ファイルに表がなく 0 の段: ${m.missing.join("・")}` : ""}`,
+    note: `撮像依頼 → 撮像（出力履歴が撮像済みか画像あり）→ 画像 → 判読（判読済み）→ 通報（その画像の観測記録に通報記録あり）の件数。右は前の段から進まなかった数。段・進まなかった数を押すとその依頼を選択${m.missing.length ? `。設定ファイルに表がなく 0 の段: ${m.missing.join("・")}` : ""}`,
   };
 }

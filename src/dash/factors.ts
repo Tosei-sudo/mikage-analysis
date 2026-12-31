@@ -327,7 +327,7 @@ export function explain(run: Run, x: FactorInput): FactorResult {
   dims.forEach((d, i) => {
     const list = groups.get(i) ?? [];
     const own = chosen !== null && dimId(d) === dimId(chosen);
-    if (list.length > MAX_CHOSEN) throw new Error(`「${d.column}」は種類が ${MAX_CHOSEN.toLocaleString("ja-JP")} を超えるため、分けられない`);
+    if (list.length > MAX_CHOSEN) throw new Error(`「${d.column}」は種類が ${MAX_CHOSEN.toLocaleString("ja-JP")} を超えるため、分割不可`);
     if (!own && (list.length < 2 || list.length > MAX_KINDS || momentary(list))) return;
     // 同じ分かれ方の列（ID と名前など）は、はじめの 1 つだけ
     const sign = list.map((g) => `${g.now}|${g.before}|${g.rows}|${g.sqDiff}`).sort().join("/");
@@ -505,7 +505,7 @@ export function sentence(r: FactorResult, w: Words): Piece[] {
   const sure = shown.values.filter((v) => !v.chance);
   const same = sure.find((v) => (diff ? v.diff > 0 === up : v.diff > 0));
   const other = sure.find((v) => (diff ? v.diff > 0 !== up : v.diff < 0));
-  const most = (v: FactorValue): Piece[] => [{ text: `いちばん${v.diff > 0 ? "増えた" : "減った"}のは` }, { text: w.value(v.value), bold: true }, { text: `（${v.diff > 0 ? "+" : "−"}${w.fmt(Math.abs(v.diff)).trim()}）` }];
+  const most = (v: FactorValue): Piece[] => [{ text: `最も${v.diff > 0 ? "増えた" : "減った"}のは` }, { text: w.value(v.value), bold: true }, { text: `（${v.diff > 0 ? "+" : "−"}${w.fmt(Math.abs(v.diff)).trim()}）` }];
   if (!same && !other) return [...head, { text: shown.values.length ? `${w.label}ごとの増減は、どれも偶然の揺れの範囲。` : "" }];
   // 増えた値と減った値が打ち消し合っている・差より大きい値がある: 割合にせず、それぞれの一番を
   const against = shown.values.reduce((s, v) => s + (diff && v.diff > 0 !== up ? Math.abs(v.diff) : 0), 0);

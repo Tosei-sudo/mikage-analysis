@@ -131,8 +131,8 @@ describe("部分・重なりをまとめる・頂点を直す・部分を消す"
   });
 
   it("地図の上の案内", () => {
-    expect(dr.askText({ kind: "point", how: "new" })).toBe("地図をクリックして置く");
-    expect(dr.askText({ kind: "polygon", how: "remove" })).toBe("消す部分をクリック");
-    expect(dr.askText({ kind: "polygon", how: "vertices" })).toContain("ダブルクリックで消す");
+    expect(dr.askText({ kind: "point", how: "new" })).toBe("地図をクリックして指定");
+    expect(dr.askText({ kind: "polygon", how: "remove" })).toBe("削除する部分をクリック");
+    expect(dr.askText({ kind: "polygon", how: "vertices" })).toContain("ダブルクリックで削除");
   });
 });

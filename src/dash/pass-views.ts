@@ -120,7 +120,7 @@ export function passLayer(tracks: SatelliteTrack[], at: number | null, ticks: bo
     for (const ring of t.squint) {
       const w = polygonWkt([ring]);
       if (w) {
-        rows.push([w, "前後に振って撮れる範囲", name, ""]);
+        rows.push([w, "前後に振って撮像可能な範囲", name, ""]);
         looks.push({ opacity: 0.8 });
       }
     }

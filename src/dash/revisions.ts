@@ -46,10 +46,10 @@ export const nameOf = (p: Panel): string => (p.title.trim() ? `${KIND_LABEL[p.ki
 
 /** パネルの項目 → 変えたものの言葉（ここにないものは「見せ方」）。 */
 const ASPECT: Partial<Record<keyof Panel, string>> = {
-  lang: "問い", text: "問い", data: "問い", build: "問い", body: "中身", script: "式", rules: "色のルール", look: "見た目", layers: "重ねるレイヤー",
-  pick: "押したときの動き", drill: "押したときの動き", through: "押したときの動き", link: "ほかの選択への反応", compare: "前の期間との比較", tick: "更新の間隔",
-  clock: "ページの時刻との連動", clockFrom: "選んだ行でページの時刻を動かす設定",
-  note: "説明", empty: "行がないときの文字", cross: "集計の決め方", facet: "分けて並べる欄",
+  lang: "問い", text: "問い", data: "問い", build: "問い", body: "内容", script: "式", rules: "色のルール", look: "見た目", layers: "重ねるレイヤー",
+  pick: "押したときの動作", drill: "押したときの動作", through: "押したときの動作", link: "他の選択への反応", compare: "前の期間との比較", tick: "更新の間隔",
+  clock: "ページの時刻との連動", clockFrom: "選択した行でページの時刻を変更する設定",
+  note: "説明", empty: "行がないときの文字", cross: "集計の設定", facet: "分けて並べる欄",
 };
 /** パネルの置き方（ほかは中身）。 */
 export const PLACE = new Set<string>(["x", "y", "w", "h", "dock", "stack"]);
@@ -61,7 +61,7 @@ const differing = (b: Panel, p: Panel): string[] =>
     .filter((k, _i, all) => k !== "text" || !all.includes("cross"));
 /** 中身で違うところの言葉（「題・問い・見せ方」）。 */
 export const bodyWords = (b: Panel, p: Panel): string =>
-  [...new Set(differing(b, p).filter((k) => !PLACE.has(k)).map((k) => (k === "title" ? "題" : k === "kind" ? "種類" : ASPECT[k as keyof Panel] ?? "見せ方")))].join("・");
+  [...new Set(differing(b, p).filter((k) => !PLACE.has(k)).map((k) => (k === "title" ? "題" : k === "kind" ? "種類" : ASPECT[k as keyof Panel] ?? "表示方法")))].join("・");
 
 /** 言わないパネル: skip は中身・追加・削除を、still は位置・大きさを（同時の編集を合わせるとき。merge.ts）。 */
 export interface Quiet { skip?: ReadonlySet<string>; still?: ReadonlySet<string> }
@@ -79,9 +79,9 @@ function panelChanges(before: Panel[], after: Panel[], { skip, still }: Quiet): 
     const keys = differing(b, p);
     if (keys.some((k) => PLACE.has(k)) && !still?.has(p.id)) moved.push(p);
     if (skip?.has(p.id)) continue;
-    if (keys.includes("title")) out.push(`${nameOf(b)}の題を「${cut(p.title.trim())}」に`);
-    if (keys.includes("kind")) out.push(`${nameOf(p)}の種類を${KIND_LABEL[b.kind]}から${KIND_LABEL[p.kind]}に`);
-    const aspects = [...new Set(keys.filter((k) => !PLACE.has(k) && k !== "title" && k !== "kind").map((k) => ASPECT[k as keyof Panel] ?? "見せ方"))];
+    if (keys.includes("title")) out.push(`${nameOf(b)}の題を「${cut(p.title.trim())}」に変更`);
+    if (keys.includes("kind")) out.push(`${nameOf(p)}の種類を${KIND_LABEL[b.kind]}から${KIND_LABEL[p.kind]}に変更`);
+    const aspects = [...new Set(keys.filter((k) => !PLACE.has(k) && k !== "title" && k !== "kind").map((k) => ASPECT[k as keyof Panel] ?? "表示方法"))];
     if (aspects.length) out.push(`${nameOf(p)}の${aspects.join("・")}を変更`);
   }
   if (moved.length) out.push(`${moved.length > 2 ? `パネル ${moved.length} 枚` : moved.map(nameOf).join("・")}の位置・大きさを変更`);
@@ -126,32 +126,32 @@ export function describeChanges(before: Version | null, after: Version, quiet: Q
   const a = even(before.layout);
   const b = even(after.layout);
   const out: string[] = [];
-  if (before.title !== after.title) out.push(`題名を「${cut(before.title)}」から「${cut(after.title)}」に`);
+  if (before.title !== after.title) out.push(`題名を「${cut(before.title)}」から「${cut(after.title)}」に変更`);
   if (before.description !== after.description) out.push(!before.description ? "説明を追加" : after.description ? "説明を変更" : "説明を削除");
-  if (before.shared !== after.shared) out.push(after.shared ? "全員の一覧に表示" : "全員の一覧から外して自分のみに");
+  if (before.shared !== after.shared) out.push(after.shared ? "全員の一覧に表示" : "全員の一覧から外し、自分のみに変更");
   out.push(...panelChanges(a.panels, b.panels, quiet));
   out.push(...definedChanges("データ", a.data, b.data));
   const put = (key: keyof Layout, text: string) => { if (!same(a[key], b[key])) out.push(text); };
-  put("links", "データをつなぐ列を変更");
+  put("links", "データを結合する列を変更");
   const was = new Map(a.params.map((x) => [x.name, x.value]));
   const values = b.params.filter((x) => was.has(x.name) && was.get(x.name) !== x.value);
-  if (values.length) out.push(`共通の条件${quoted(values.map((x) => x.name))}のはじめの値を変更`);
+  if (values.length) out.push(`共通の条件${quoted(values.map((x) => x.name))}の初期値を変更`);
   out.push(...listChanges("条件の組", a.bookmarks, b.bookmarks), ...definedChanges("指標", a.metrics, b.metrics));
-  put("alerts", "知らせを変更");
-  put("period", b.period ? `はじめの期間を「${periodLabel(b.period)}」に` : "期間の切り替えをなしに");
+  put("alerts", "通知を変更");
+  put("period", b.period ? `期間の初期値を「${periodLabel(b.period)}」に変更` : "期間の切り替えを解除");
   put("timebar", a.timebar && b.timebar ? "期間の再生を変更" : b.timebar ? "期間の再生を追加" : "期間の再生を削除");
   put("clockBar", b.clockBar ? "ページの時刻の欄を表示" : "ページの時刻の欄を非表示");
-  put("refresh", b.refresh ? `自動更新を ${b.refresh} 分ごとに` : "自動更新をなしに");
-  put("height", `高さを「${labelIn(HEIGHT_MODES, b.height)}」に`);
+  put("refresh", b.refresh ? `自動更新を ${b.refresh} 分ごとに変更` : "自動更新を解除");
+  put("height", `高さを「${labelIn(HEIGHT_MODES, b.height)}」に変更`);
   put("size", "画面の大きさを変更");
   put("look", "画面全体の見た目を変更");
-  put("theme", `明るさを「${labelIn(THEMES, b.theme)}」に`);
+  put("theme", `明るさを「${labelIn(THEMES, b.theme)}」に変更`);
   put("splash", !a.splash ? "開いたときの案内を追加" : b.splash ? "開いたときの案内を変更" : "開いたときの案内を削除");
-  put("use", `使い方を「${labelIn(DASH_USES, b.use)}」に`);
+  put("use", `使い方を「${labelIn(DASH_USES, b.use)}」に変更`);
   put("webMaps", "重ねる Web マップを変更");
   put("sky", "天気アイコンの段を変更");
-  put("level", b.level ? `機密区分を「${labelOf(current.value, b.level)}」に` : "機密区分を使う表のとおりに");
-  put("cap", b.cap ? `表示の上限を「${capName(b.cap)}」に` : "表示の上限をなしに");
+  put("level", b.level ? `機密区分を「${labelOf(current.value, b.level)}」に変更` : "機密区分を使用する表の区分に変更");
+  put("cap", b.cap ? `表示の上限を「${capName(b.cap)}」に変更` : "表示の上限を解除");
   if ([...new Set([...Object.keys(a), ...Object.keys(b)])].some((k) => !TOLD.has(k) && !same(a[k as keyof Layout], b[k as keyof Layout]))) out.push("設定を変更");
   return out.length ? out : [NO_CHANGES];
 }

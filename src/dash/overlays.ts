@@ -16,13 +16,13 @@ export interface OverlayPreset {
 }
 
 export const OVERLAYS: OverlayPreset[] = [
-  { id: "review", label: "画像の評価", table: "TBL_IMAGE_REVIEW", hint: "地名ごとの最後の評価で塗る（可・一部・不可。MIKAGE の画像の評価と同じ色）", shown: true },
-  { id: "unseen", label: "不可範囲", table: "TBL_OBSERVATION_AREA", hint: "観測記録の不可の範囲（雲・霞…。削除したものは出さない）", shown: true },
-  { id: "building", label: "建物", table: "TBL_BUILDING", hint: "建物台帳の形を状態の色で（使用中・建設中・解体済み・不明）", shown: true },
+  { id: "review", label: "画像の評価", table: "TBL_IMAGE_REVIEW", hint: "地名ごとの最後の評価で色分け（可・一部・不可。MIKAGE の画像の評価と同じ色）", shown: true },
+  { id: "unseen", label: "不可範囲", table: "TBL_OBSERVATION_AREA", hint: "観測記録の不可の範囲（雲・霞…。削除したものは除外）", shown: true },
+  { id: "building", label: "建物", table: "TBL_BUILDING", hint: "建物台帳の形を状態の色で表示（使用中・建設中・解体済み・不明）", shown: true },
   { id: "geofence", label: "ジオフェンス", table: "TBL_ALERT_GEOFENCE", hint: "通報のジオフェンス（有効なもの）", shown: false },
-  { id: "reference", label: "参考情報", table: "TBL_REFERENCE_INFO", hint: "参考情報の位置を確度の色で（出典・日時・要約は押して）", shown: false },
+  { id: "reference", label: "参考情報", table: "TBL_REFERENCE_INFO", hint: "参考情報の位置を確度の色で表示（出典・日時・要約は押すと表示）", shown: false },
   { id: "event", label: "イベントの範囲", table: "TBL_EVENT", hint: "イベントの範囲（対応中は赤、終了は灰）", shown: true },
-  { id: "request", label: "撮像依頼", table: "TBL_IMAGING_REQUEST", hint: "撮像依頼の範囲を状態の色で（有効・申請中・差し戻し…。MIKAGE の撮像依頼の一覧と同じ色）", shown: false },
+  { id: "request", label: "撮像依頼", table: "TBL_IMAGING_REQUEST", hint: "撮像依頼の範囲を状態の色で表示（有効・申請中・差し戻し…。MIKAGE の撮像依頼の一覧と同じ色）", shown: false },
 ];
 
 /** MIKAGE の色（core/image_reviews.py COLORS・ui/buildings_dock.py STATE_COLORS・ui/request_dock.py STATUS_COLORS・ui/obs_overlay.py UNSEEN_COLOR）。 */
@@ -85,7 +85,7 @@ export function overlayOf(id: string, r: Resolver): OverlayMade | null {
       // 地名（ID、なければ名前）ごとに最後の評価（撮像日時、同じなら評価した日時の新しいもの）
       const area = has("areaId") && has("areaName") ? `COALESCE(${c("areaId")}, ${c("areaName")})` : has("areaId") ? c("areaId") : c("areaName");
       const order = [has("imageTime") ? `${c("imageTime")} DESC` : "", has("reviewedAt") ? `${c("reviewedAt")} DESC` : ""].filter(Boolean).join(", ") || "1";
-      const shown = cols([["rating", "評価"], ["areaName", "地名"], ["imageName", "画像"], ["imageTime", "撮像日時"], ["satellite", "衛星"], ["visible", "可視率"], ["reasons", "理由"], ["reviewedBy", "評価した人"]]);
+      const shown = cols([["rating", "評価"], ["areaName", "地名"], ["imageName", "画像"], ["imageTime", "撮像日時"], ["satellite", "衛星"], ["visible", "可視率"], ["reasons", "理由"], ["reviewedBy", "評価者"]]);
       const text = `SELECT ${shown.map((x) => `x.${x.split(" AS ")[1]}`).join(", ")}, x."SHAPE"
 FROM (SELECT ${shown.join(", ")}, "SHAPE", ROW_NUMBER() OVER (PARTITION BY ${area} ORDER BY ${order}) AS "順"
   FROM ${t}${where(`${area} IS NOT NULL`)}) x
@@ -93,7 +93,7 @@ WHERE x."順" = 1`;
       return { title: p.label, text, spec: overlaySpec(p.label, "area", "評価", REVIEW_COLORS, 0.5) };
     }
     case "unseen": {
-      const shown = cols([["unseen", "不可の理由"], ["imageName", "画像"], ["imageTime", "撮像日時"], ["satellite", "衛星"], ["note", "メモ"], ["recordedBy", "記録した人"]]);
+      const shown = cols([["unseen", "不可の理由"], ["imageName", "画像"], ["imageTime", "撮像日時"], ["satellite", "衛星"], ["note", "メモ"], ["recordedBy", "記録者"]]);
       const text = `SELECT ${[...shown, '\'不可\' AS "種類"', '"SHAPE"'].join(", ")}
 FROM ${t}${where(notDeleted, has("unseen") ? `COALESCE(${c("unseen")}, '') <> ''` : "")}`;
       return { title: p.label, text, spec: overlaySpec(p.label, "area", "種類", { 不可: UNSEEN_COLOR }, 0.35) };

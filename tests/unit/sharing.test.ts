@@ -26,7 +26,7 @@ describe("共有の相手", () => {
   it("相手の説明: 下のチームも含むか・今はないか・人のチーム", () => {
     const note = (kind: "team" | "user", name: string, book: TeamBook | null = BOOK) => memberNote({ kind, name }, book);
     expect([note("team", "海上部"), note("team", " 航空班")]).toEqual(["チーム・下のチームも含む", "チーム"]);
-    expect(note("team", "陸上班")).toContain("今はなし");
+    expect(note("team", "陸上班")).toContain("現在はなし");
     expect(note("team", "旧体制")).toContain("使用停止");
     expect([note("user", "YAMADA"), note("user", "ito"), note("user", "nobody"), note("user", "ito", null), note("team", "陸上班", null)]).toEqual(["航空班", "海上1課", "", "", "チーム"]);
   });

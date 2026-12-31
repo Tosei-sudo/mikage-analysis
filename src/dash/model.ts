@@ -194,7 +194,7 @@ export const newList = (): ListSpec => ({ line: "", sub: "", search: true });
 /** 条件のパネル: 一覧から選ぶ・数の範囲・日付の範囲と、MIKAGE の基礎情報で選ぶ（分類のツリー・衛星）。 */
 export type SelectorMode = "list" | "number" | "date" | "taxonomy" | "satellite" | "area" | "team" | "event" | "org";
 export const SELECTOR_MODES: [SelectorMode, string][] = [
-  ["list", "一覧から選ぶ"], ["number", "数の範囲"], ["date", "日付の範囲"], ["taxonomy", "分類のツリー（MIKAGE）"], ["satellite", "衛星（MIKAGE）"],
+  ["list", "一覧から選択"], ["number", "数の範囲"], ["date", "日付の範囲"], ["taxonomy", "分類のツリー（MIKAGE）"], ["satellite", "衛星（MIKAGE）"],
   ["area", "地域（MIKAGE）"], ["team", "チーム・人（MIKAGE）"], ["event", "イベント（MIKAGE）"], ["org", "組織（MIKAGE）"],
 ];
 /** MIKAGE の基礎情報で選ぶ条件（木で選ぶ。データを絞るだけ）。 */
@@ -206,30 +206,30 @@ export const isTreeMode = (m: SelectorMode | undefined) => Boolean(m && TREE_MOD
 export const isListMode = (m: SelectorMode | undefined) => m === "list" || isTreeMode(m);
 /** 「パネルを追加」の MIKAGE の部品（種類・名前・説明）。 */
 export const MIKAGE_PARTS: [TreeMode, string, string][] = [
-  ["taxonomy", "分類のツリー", "大分類 ▸ 分類 ▸ … ▸ 個体で絞る（MIKAGE の分類体系）"],
-  ["satellite", "衛星", "光学・SAR・IR ▸ 衛星シリーズ ▸ 衛星で絞る（衛星カタログ・衛星名の対応表・障害情報）"],
-  ["area", "地域", "国 ▸ 上位の地域 ▸ 地域・カテゴリー・管理番号リストで絞る（共有の関心地域・地名）。編集の「位置」で、個人の関心地域・地図で描いた形でも、位置のあるすべてのデータを"],
-  ["team", "チーム・人", "チーム ▸ 下のチーム ▸ 人で絞る（チームの列か、記録者・作成者などの人の列）"],
-  ["event", "イベント", "種別 ▸ イベントで、紐付けた項目・期間と範囲で絞る"],
-  ["org", "組織", "組織 ▸ 下の組織で絞る（組織の列か、組織の持つ分類・個体・対象物の記録。選んだ組織の下の組織も）"],
+  ["taxonomy", "分類のツリー", "大分類 ▸ 分類 ▸ … ▸ 個体で絞り込み（MIKAGE の分類体系）"],
+  ["satellite", "衛星", "光学・SAR・IR ▸ 衛星シリーズ ▸ 衛星で絞り込み（衛星カタログ・衛星名の対応表・障害情報）"],
+  ["area", "地域", "国 ▸ 上位の地域 ▸ 地域・カテゴリー・管理番号リストで絞り込み（共有の関心地域・地名）。編集で「位置」を選択すると、個人の関心地域・地図で描いた形でも、位置のあるすべてのデータを絞り込み可能"],
+  ["team", "チーム・人", "チーム ▸ 下のチーム ▸ 人で絞り込み（チームの列か、記録者・作成者などの人の列）"],
+  ["event", "イベント", "種別 ▸ イベントで選択し、紐付けた項目・期間と範囲で絞り込み"],
+  ["org", "組織", "組織 ▸ 下の組織で絞り込み（組織の列か、組織が保有する分類・個体・対象物の記録。選択した組織の下の組織も含む）"],
 ];
 /** 「パネルを追加」の MIKAGE の観測記録の見方（動静表・個体・分類のカード・観測記録の地図）。 */
 export type ObsKind = "presence" | "card" | "obsTrend" | "obsUnusual" | "obsChange" | "obsParts";
 export const OBS_PARTS: [ObsKind | "map", string, string][] = [
-  ["presence", "動静表", "行が個体（分類でまとめる）、列が日・週・月で、在・消失・不在・不可を MIKAGE の色で（ますを押すとその記録を選ぶ）"],
-  ["card", "個体・分類のカード", "個体（分類）ごとに諸元・全長・活動・最後の確認（いつ・どこ・どの画像）・確認の数の推移"],
-  ["map", "観測記録の地図", "観測記録を MIKAGE と同じ印で（大分類の色・向きと長さ・外形、消失・不在は白抜き、不可は「?」）"],
-  ["obsTrend", "活動の推移（平常との差）", "活動・分類・地名・格子ごとに、直近の区間と平常（前の 8 区間の平均）を比べ、急増を赤で先頭に（推移の小さなグラフ・地図）"],
-  ["obsUnusual", "いつもと違う動き", "個体ごとのいつもの場所・確認の間隔から、外れた場所といつもより長い不在を見つける（一覧・地図。しきい値で知らせにも）"],
-  ["obsChange", "2 時期の変化", "2 つの期間の観測記録を比べ、増えた・消えた・動いた個体を一覧と地図で"],
-  ["obsParts", "可動部", "記録の時点の平面図（前後の記録と並べて）と、可動部ごとのいまの一覧（変わったところに ●）・状態の推移と平常との差・変わった記録"],
+  ["presence", "動静表", "行が個体（分類ごとに表示）、列が日・週・月で、在・消失・不在・不可を MIKAGE の色で表示（ますを押すとその記録を選択）"],
+  ["card", "個体・分類のカード", "個体（分類）ごとに諸元・全長・活動・最後の確認（いつ・どこ・どの画像）・確認の数の推移を表示"],
+  ["map", "観測記録の地図", "観測記録を MIKAGE と同じ印で表示（大分類の色・向きと長さ・外形、消失・不在は白抜き、不可は「?」）"],
+  ["obsTrend", "活動の推移（平常との差）", "活動・分類・地名・格子ごとに、直近の区間と平常（前の 8 区間の平均）を比較し、急増を赤で先頭に表示（推移の小さなグラフ・地図）"],
+  ["obsUnusual", "いつもと違う動き", "個体ごとのいつもの場所・確認の間隔から、外れた場所といつもより長い不在を検出（一覧・地図。しきい値による通知も可能）"],
+  ["obsChange", "2 時期の変化", "2 つの期間の観測記録を比較し、増えた・消えた・動いた個体を一覧と地図に表示"],
+  ["obsParts", "可動部", "記録の時点の平面図（前後の記録と並べて表示）と、可動部ごとの現在の一覧（変化した箇所に ●）・状態の推移と平常との差・変化した記録"],
 ];
 /** 分類のツリーの見せ方: 木（チェックで複数）・段ごとのボタン（観測記録のフォームと同じ。1 つ）。 */
 export type TreeLook = "tree" | "levels";
 export const TREE_LOOKS: [TreeLook, string][] = [["tree", "木（チェックで複数）"], ["levels", "段ごとのボタン（1 つ。観測記録ドックと同じ）"]];
 /** 一覧から選ぶときの見せ方: 選ぶ欄・ボタン・チェック（チェックは複数）。 */
 export type SelectorStyle = "dropdown" | "buttons" | "checks";
-export const SELECTOR_STYLES: [SelectorStyle, string][] = [["dropdown", "選ぶ欄"], ["buttons", "ボタン"], ["checks", "チェックの一覧"]];
+export const SELECTOR_STYLES: [SelectorStyle, string][] = [["dropdown", "選択欄"], ["buttons", "ボタン"], ["checks", "チェックの一覧"]];
 /** 選んだ値（一覧: 値の並び。範囲: 下限・上限の文字。日付は決まった範囲の名前も）。 */
 export interface SelValue {
   list?: (string | number | null)[];
@@ -532,7 +532,7 @@ export const MAX_VIEW_OPTS = 20000;
 
 /** ダッシュボードの使い方（手元: 入力の部品で書き込める。大画面: 見るだけ）。 */
 export type DashUse = "" | "wall";
-export const DASH_USES: [DashUse, string][] = [["", "手元（入力の部品で書き込み可）"], ["wall", "大画面（入力の部品は表示だけ）"]];
+export const DASH_USES: [DashUse, string][] = [["", "手元（入力の部品で書き込み可）"], ["wall", "大画面（入力の部品は表示のみ）"]];
 
 export interface Param {
   name: string;
@@ -604,7 +604,7 @@ export function webMapsOf(v: unknown): WebMapRef[] {
 
 /** 色のルールの比べ方（数どうしは数として、ほかは文字として。「含む」は文字）。 */
 export type CellOp = RuleOp | "contains";
-export const CELL_OPS: [CellOp, string][] = [[">", "より大きい"], [">=", "以上"], ["<", "より小さい"], ["<=", "以下"], ["=", "と同じ"], ["!=", "と違う"], ["contains", "を含む"]];
+export const CELL_OPS: [CellOp, string][] = [[">", "より大きい"], [">=", "以上"], ["<", "より小さい"], ["<=", "以下"], ["=", "と同じ"], ["!=", "と異なる"], ["contains", "を含む"]];
 /** 列 column の値が value と op なら、文字と背景をこの色に（row: 行全体。上から順に最初に合ったもの）。 */
 export interface CellRule {
   column: string;
@@ -1130,7 +1130,7 @@ export function parseLayout(v: unknown, problems: string[] = []): Layout {
   }
   // 上限の format なのに上限がない（手で直したなど）: 上限なしとは読まない（判定できない上限 = どの行も出さない）
   const cap = capOf(v.cap ?? (v.format === CAPPED_FORMAT ? {} : undefined));
-  if (typeof v.version === "number" && v.version > DASH_VERSION) problems.push(`新しい版の構成（version ${v.version}）。このツールを更新`);
+  if (typeof v.version === "number" && v.version > DASH_VERSION) problems.push(`新しい版の構成（version ${v.version}）。このツールの更新が必要`);
   const panels = boardPanels(v.panels, problems);
   const data = boardData(v.data);
   const names = new Set(data.map((d) => d.name));

@@ -72,7 +72,7 @@ async function refused(e: unknown, it: DashItem, what: string): Promise<void> {
   const why = st.refusedBy(e);
   if (st.item.peek()?.id !== it.id || !why) return status(`${what}: ${(e as Error).message}`, "bad", true);
   const home = why === "gone" ? it.draftOf! : it.id;
-  if (await st.openSame(home)) status(why === "gone" ? `${what}: 確認用なし（ほかの人が公開したか、削除した）。公開中を表示` : `${what}: ほかの人が先に変更。新しい版を表示したので、もう一度確認`, "warn", true);
+  if (await st.openSame(home)) status(why === "gone" ? `${what}: 確認用なし（他の人が公開または削除）。公開中を表示` : `${what}: 他の人が先に変更。新しい版を表示したため、再度確認が必要`, "warn", true);
 }
 
 /** 確認用への頼み（1 つずつ）。通ったら true。 */
@@ -93,18 +93,18 @@ async function act(what: string, work: (it: DashItem) => Promise<string>): Promi
 }
 
 /** 公開を申請する（note はメモ）。 */
-export const ask = (note: string): Promise<boolean> => act("公開を申請できない", async (it) => {
+export const ask = (note: string): Promise<boolean> => act("公開の申請に失敗", async (it) => {
   st.takeAsked(await api.askReview(it.id, it.revision, note));
-  return `「${it.title}」の公開を申請（承認できるのは、ほかの「編集できる」人）`;
+  return `「${it.title}」の公開を申請（承認できるのは、他の「編集可能」な人）`;
 });
-export const unask = (): Promise<boolean> => act("申請を取り消せない", async (it) => {
+export const unask = (): Promise<boolean> => act("申請の取り消しに失敗", async (it) => {
   st.takeAsked(await api.unaskReview(it.id));
   return `「${it.title}」の公開の申請を取り消し`;
 });
 /** 差し戻す（note は理由）。 */
-export const sendBack = (note: string): Promise<boolean> => act("差し戻せない", async (it) => {
+export const sendBack = (note: string): Promise<boolean> => act("差し戻しに失敗", async (it) => {
   st.takeAsked(await api.sendBack(it.id, it.revision, note));
-  return `「${it.title}」を ${it.asked?.by ?? "申請した人"} に差し戻し`;
+  return `「${it.title}」を ${it.asked?.by ?? "申請者"} に差し戻し`;
 });
 
 /** 公開する（承認して。alone は、作成者が承認なしで）。 */
@@ -113,9 +113,9 @@ export async function publish(alone = false): Promise<boolean> {
   const was = published.peek();
   if (!it?.draftOf || !was) return false;
   const n = rows.peek()?.length ?? 0;
-  const text = `「${it.title}」の確認用（変更 ${n} か所）を全員に反映。今の公開中は変更履歴に残り、戻せる${alone ? "。承認なしで公開したことも変更履歴に残る" : ""}`;
+  const text = `「${it.title}」の確認用（変更 ${n} か所）を全員に反映。現在の公開中の版は変更履歴に残り、復元可能${alone ? "。承認なしで公開したことも変更履歴に残る" : ""}`;
   if (!(await st.sure(alone ? "承認なしで公開" : "承認して公開", text, "公開", alone))) return false;
-  return act("公開できない", async () => {
+  return act("公開に失敗", async () => {
     const { item, note } = await api.publish(it.draftOf!, it.revision, it.published ?? 0, changesText(describeChanges(st.versionOf(was), st.versionOf(it))), alone);
     if (st.item.peek()?.id === it.id) await st.openSame(item.id);
     status(`「${item.title}」を公開（版 ${item.revision}${note ? `。${note}` : ""}）`, note ? "warn" : undefined);

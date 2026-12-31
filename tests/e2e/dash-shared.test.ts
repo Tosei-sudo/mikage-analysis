@@ -176,7 +176,7 @@ describe("ダッシュボードで使う", () => {
     await viewer.locator("section[data-panel]", { hasText: "撮像率" }).locator(".panelInfo").click();
     const info = await viewer.textContent(".sharedInfo");
     expect(info).toContain("共通の指標・版 1");
-    expect(info).toContain("結果待ちは数えない");
+    expect(info).toContain("結果待ちは除外");
     expect(await viewer.locator(".sharedChange").count()).toBe(0);
     await viewer.keyboard.press("Escape");
   });
@@ -332,7 +332,7 @@ describe("同じ名前で式が違うもの", () => {
     expect(await admin.innerText(".sharedClash")).toContain("2 件");
     await admin.click(".sharedClash button");
     const own = admin.locator("[data-clash='共通の試し（自分の式）']");
-    expect(await own.innerText()).toContain("式が違う");
+    expect(await own.innerText()).toContain("式が異なる");
     await own.locator("button:has-text('共通に置き換え')").click();
     await sure(admin, "置き換え");
     await own.waitFor({ state: "detached", timeout: 30_000 });

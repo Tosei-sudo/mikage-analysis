@@ -64,7 +64,7 @@ export function aoiFinder(book: AreaBook | null, own: OwnPlace[], why: { shared?
   return (item) => {
     const [, head, rest] = HEAD.exec(item) ?? [null, "", ""];
     const name = rest.trim();
-    if (head === OWN) return mine(name) ?? (why.own || near(own.map((p) => p.name), name) || "個人の関心地域・地点は、登録した本人だけが使える");
+    if (head === OWN) return mine(name) ?? (why.own || near(own.map((p) => p.name), name) || "個人の関心地域・地点は、登録者本人のみ使用可能");
     if (head && book) {
       let areas: Area[] | null = null;
       if (head === LIST) {
@@ -82,7 +82,7 @@ export function aoiFinder(book: AreaBook | null, own: OwnPlace[], why: { shared?
     const personal = mine(item);
     if (personal) return personal;
     if (why.shared) return why.shared;
-    if (head === LIST) return near(book?.lists.map((l) => l.name) ?? [], name) || "見える管理番号リストにない";
+    if (head === LIST) return near(book?.lists.map((l) => l.name) ?? [], name) || "表示可能な管理番号リストになし";
     return near([...(book?.areas.map((a) => a.name) ?? []), ...own.map((p) => p.name)], head ? name : item);
   };
 }

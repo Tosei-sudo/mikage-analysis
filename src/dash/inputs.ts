@@ -61,30 +61,30 @@ export const requestTarget = (most: number, more: Partial<InputTarget> = {}): In
 /** 部品（1 行 1 部品。並びは「パネルを追加 ▸ MIKAGE の入力」の順）。 */
 export const INPUT_PARTS: InputPart[] = [
   // 段 1
-  { id: "review", label: "画像の評価", hint: "選んだ画像を地名ごとに 可・一部・不可（可視率・理由・メモ）で評価して保存（観測記録の「評価…」と同じ）", size: [6, 8], target: imageTarget(1) },
-  { id: "work", label: "判読済み・分担", hint: "選んだ画像の判読済み（自分の印）と分担（担当にする・保留・解除。画像ごとに 1 人）", size: [5, 6], target: imageTarget(50) },
-  { id: "check", label: "観測記録の確認", hint: "確認待ち・自分に差し戻しの一覧から、確認する・確認済み・差し戻し（理由）（観測記録の「記録の確認…」と同じ）", size: [7, 8], target: null },
-  { id: "handover", label: "引き継ぎメモ", hint: "期間と申し送りから引き継ぎメモを作成し、直してから保存・コピー（観測記録の「分担と引き継ぎ…」と同じ）", size: [6, 8], target: null },
+  { id: "review", label: "画像の評価", hint: "選択した画像を地名ごとに 可・一部・不可（可視率・理由・メモ）で評価して保存（観測記録の「評価…」と同じ）", size: [6, 8], target: imageTarget(1) },
+  { id: "work", label: "判読済み・分担", hint: "選択した画像の判読済み（自分の印）と分担（担当にする・保留・解除。画像ごとに 1 人）を登録", size: [5, 6], target: imageTarget(50) },
+  { id: "check", label: "観測記録の確認", hint: "確認待ち・自分に差し戻しの一覧から、確認の開始・確認済み・差し戻し（理由を記入）（観測記録の「記録の確認…」と同じ）", size: [7, 8], target: null },
+  { id: "handover", label: "引き継ぎメモ", hint: "期間と申し送りから引き継ぎメモを作成し、編集してから保存・コピー（観測記録の「分担と引き継ぎ…」と同じ）", size: [6, 8], target: null },
 
   // 段 2
-  { id: "reference", label: "参考情報", hint: "出典つきの参考情報を入れる・直す（場所は地図のパネルで置く）。選んだ観測記録・その対象物に紐付け（MIKAGE の「参考情報」と同じ）", size: [6, 10], target: { ...obsTarget(100), guesses: ["OBS_ID"], optional: true } },
-  { id: "events", label: "イベント", hint: "イベントを作る・直す・終了（範囲は地図のパネルで描く）。選んだ画像（観測記録・撮像依頼の行でも）をイベントに入れる・外す（MIKAGE の「イベント」と同じ）", size: [6, 10], target: { ...imageTarget(100), optional: true } },
-  { id: "approval", label: "撮像依頼の承認", hint: "まとめ役が承認待ちの撮像依頼を承認・差し戻し・却下（MIKAGE の「依頼の承認…」と同じ。調整は MIKAGE で）。依頼を選べばその状態", size: [7, 8], target: requestTarget(100, { optional: true }) },
-  { id: "interests", label: "個人の関心地域・地点", hint: "自分の関心地点・地域を地図のパネルで置く・描いて保存。名前・色・メモ・形を直す・削除（MIKAGE の「関心地域・地点」と同じ）", size: [5, 8], target: null },
+  { id: "reference", label: "参考情報", hint: "出典つきの参考情報を登録・編集（場所は地図のパネルで指定）。選択した観測記録・その対象物に紐付け（MIKAGE の「参考情報」と同じ）", size: [6, 10], target: { ...obsTarget(100), guesses: ["OBS_ID"], optional: true } },
+  { id: "events", label: "イベント", hint: "イベントの作成・編集・終了（範囲は地図のパネルで描く）。選択した画像（観測記録・撮像依頼の行でも可）をイベントに追加・除外（MIKAGE の「イベント」と同じ）", size: [6, 10], target: { ...imageTarget(100), optional: true } },
+  { id: "approval", label: "撮像依頼の承認", hint: "まとめ役が承認待ちの撮像依頼を承認・差し戻し・却下（MIKAGE の「依頼の承認…」と同じ。調整は MIKAGE で実施）。依頼を選択すると、その状態を表示", size: [7, 8], target: requestTarget(100, { optional: true }) },
+  { id: "interests", label: "個人の関心地域・地点", hint: "自分の関心地点・地域を地図のパネルで指定・描画して保存。名前・色・メモ・形の編集と削除も可能（MIKAGE の「関心地域・地点」と同じ）", size: [5, 8], target: null },
 
   // 段 3
-  { id: "obs_new", label: "観測記録の作成", hint: "「画像を見る」で対象物を押して測り（クリック記録）、新しい観測記録を作る。前後の画像の対象物は、前と今の切り出しを見比べて継続・消失・不可。AI の結果は対象物との一致・新規を画像と一覧に出し、継続・記録・誤検出に。この画像の記録の直し・点検して完了も（観測記録のドックと同じ決まり）", size: [5, 14], target: { ...imageTarget(1), optional: true } },
-  { id: "obs_edit", label: "観測記録の直し", hint: "選んだ観測記録の種別・活動・確度・数量・備考と、1 つの対象物の個体を直して保存（観測記録の「一括編集」と同じ決まり。形は「観測記録の作成」か QGIS で）", size: [5, 9], target: obsTarget(200) },
-  { id: "alert", label: "通報", hint: "選んだ観測記録を通報の書式の行にして、記録してコピー（通報の表に記録）・メールも（「通報文の作成…」と同じ）", size: [6, 8], target: obsTarget(500) },
-  { id: "request", label: "撮像依頼（簡易）", hint: "地図のパネルで描いた範囲か共有の関心地域で、臨時の撮像依頼（期間内 1 回）を作って保存（承認制のチームは申請）", size: [5, 11], target: null },
-  { id: "outage", label: "衛星の障害情報", hint: "衛星・システムの障害の一覧と、新規・編集・復旧・削除（「衛星・システムの障害情報…」と同じ。撮像計画にすぐ効く）", size: [6, 9], target: null },
+  { id: "obs_new", label: "観測記録の作成", hint: "「画像を見る」で対象物を押して測り（クリック記録）、新しい観測記録を作成。前後の画像の対象物は、前と現在の切り出しを見比べて継続・消失・不可を記録。AI の結果は対象物との一致・新規を画像と一覧に表示し、継続・記録・誤検出を選択。この画像の記録の編集と「点検して完了」も可能（観測記録ドックと同じ規則）", size: [5, 14], target: { ...imageTarget(1), optional: true } },
+  { id: "obs_edit", label: "観測記録の編集", hint: "選択した観測記録の種別・活動・確度・数量・備考と、1 つの対象物の個体を編集して保存（観測記録の「一括編集」と同じ規則。形は「観測記録の作成」か QGIS で編集）", size: [5, 9], target: obsTarget(200) },
+  { id: "alert", label: "通報", hint: "選択した観測記録を通報の書式の行に変換し、記録してコピー（通報の表に記録）。メールの作成も可能（「通報文の作成…」と同じ）", size: [6, 8], target: obsTarget(500) },
+  { id: "request", label: "撮像依頼（簡易）", hint: "地図のパネルで描いた範囲か共有の関心地域で、臨時の撮像依頼（期間内 1 回）を作成して保存（承認制のチームは申請）", size: [5, 11], target: null },
+  { id: "outage", label: "衛星の障害情報", hint: "衛星・システムの障害の一覧と、新規・編集・復旧・削除（「衛星・システムの障害情報…」と同じ。撮像計画に即時反映）", size: [6, 9], target: null },
 
   // 追加の部品（思いついたもの）
-  { id: "request_board", label: "撮像依頼の有効・無効", hint: "まとめ役が自分のチームの撮像依頼を、申請中・差し戻し・有効・無効の枠へドラッグして承認・差し戻し・却下・停止・再開（承認制の決まりのまま）。カードを押すと選択（詳細・表・地図へ）。ほかのパネルの選択で絞る", size: [9, 10], target: requestTarget(5000, { scope: true }) },
-  { id: "request_detail", label: "撮像依頼の詳細", hint: "ほかのパネル（撮像依頼の有効・無効・表・地図）で選んだ撮像依頼の中身（状態・条件・承認後の変更・重なる依頼・承認の記録）。見るだけ", size: [5, 10], target: requestTarget(1, { optional: true }) },
-  { id: "org_areas", label: "共有の関心地域", hint: "組織の関心地域を地図のパネルで描いて登録・直す（足す・頂点を直す・部分を消す）。一覧で見直しの目印・つながる依頼・最後の画像を見る。ほかのパネルの選択で絞る（MIKAGE の「関心地域・地点 ▸ 共有」と同じ）", size: [6, 12], target: { word: "共有の関心地域", kind: "TBL_NAMED_AREA", role: "id", guesses: ["NAMED_AREA_ID"], most: 5000, scope: true, optional: true } },
-  { id: "plan_files", label: "撮像計画ファイル出力", hint: "対象日の撮像計画を計算し（ドックの「計算」と同じ）、採用・見送りと順番をドラッグで決めて、確認のうえシステムのファイルを書き出し（出力履歴も）。ほかのパネルの選択でカードを絞る", size: [10, 11], target: requestTarget(5000, { scope: true }) },
-  { id: "quota", label: "年間撮像上限", hint: "年間撮像上限ごとの撮像済み・見込み・残り・ペースと、チームの配分・使用・残り。チームの残りを別のチームへドラッグして移す・年の配分を設定（撮像計画の計算はチームの残りを超えて採用しない）", size: [8, 10], target: null },
+  { id: "request_board", label: "撮像依頼の有効・無効", hint: "まとめ役が自分のチームの撮像依頼を、申請中・差し戻し・有効・無効の枠へドラッグして承認・差し戻し・却下・停止・再開（承認制の規則どおり）。カードを押すと選択（詳細・表・地図に反映）。他のパネルの選択で絞り込み", size: [9, 10], target: requestTarget(5000, { scope: true }) },
+  { id: "request_detail", label: "撮像依頼の詳細", hint: "他のパネル（撮像依頼の有効・無効・表・地図）で選択した撮像依頼の内容（状態・条件・承認後の変更・重なる依頼・承認の記録）を表示。閲覧のみ", size: [5, 10], target: requestTarget(1, { optional: true }) },
+  { id: "org_areas", label: "共有の関心地域", hint: "組織の関心地域を地図のパネルで描いて登録・編集（追加・頂点を編集・部分を削除）。一覧に見直しの目印・紐付く依頼・最後の画像を表示。他のパネルの選択で絞り込み（MIKAGE の「関心地域・地点 ▸ 共有」と同じ）", size: [6, 12], target: { word: "共有の関心地域", kind: "TBL_NAMED_AREA", role: "id", guesses: ["NAMED_AREA_ID"], most: 5000, scope: true, optional: true } },
+  { id: "plan_files", label: "撮像計画ファイル出力", hint: "対象日の撮像計画を計算し（ドックの「計算」と同じ）、採用・見送りと順番をドラッグで変更し、確認のうえシステムのファイルを書き出し（出力履歴にも記録）。他のパネルの選択でカードを絞り込み", size: [10, 11], target: requestTarget(5000, { scope: true }) },
+  { id: "quota", label: "年間撮像上限", hint: "年間撮像上限ごとの撮像済み・見込み・残り・ペースと、チームの配分・使用・残りを表示。チームの残りを別のチームへドラッグして移動・年の配分を設定（撮像計画の計算はチームの残りを超えて採用しない）", size: [8, 10], target: null },
 ];
 
 export const inputPart = (id: string | undefined): InputPart | null => INPUT_PARTS.find((x) => x.id === id) ?? null;

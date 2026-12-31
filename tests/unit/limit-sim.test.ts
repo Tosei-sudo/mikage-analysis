@@ -80,7 +80,7 @@ describe("試算の結果", () => {
     expect(expiredRows(sim).map((x) => x.id)).toEqual(["R4"]);
     const [o] = outlooks(sim, twice, start);
     expect([o.outlook, o.taken]).toEqual(["期限切れ", start]);
-    expect(outlookText(o)).toBe(`${start} に一部だけ採用。残りの最終日の理由: 枠超過`);
+    expect(outlookText(o)).toBe(`${start} に一部のみ採用。残りの最終日の理由: 枠超過`);
   });
 
   it("状態の行", () => {

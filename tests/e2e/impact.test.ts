@@ -87,10 +87,10 @@ describe("影響範囲", () => {
     await idle();
     const got = await rows();
     expect(got.filter((r) => r[0].startsWith(HEAD))).toEqual([
-      [`${HEAD} 撮像率`, "suzuki", "データ「依頼」の SQL", "件数、撮像済み", "2", "データごと止まる"],
-      [`${HEAD} 履歴の一覧`, "suzuki", "表をそのまま（SELECT *）", "履歴", "1", "列が消えるだけ"],
+      [`${HEAD} 撮像率`, "suzuki", "データ「依頼」の SQL", "件数、撮像済み", "2", "データごと停止"],
+      [`${HEAD} 履歴の一覧`, "suzuki", "表をそのまま（SELECT *）", "履歴", "1", "列の欠落のみ"],
     ]);
-    expect(got.find((r) => r[1] === "suzuki" && r[0].startsWith("自分のみの"))).toEqual(["自分のみのダッシュボード 1 件", "suzuki", "（内容は非表示）", "", "2", "データごと止まる"]);
+    expect(got.find((r) => r[1] === "suzuki" && r[0].startsWith("自分のみの"))).toEqual(["自分のみのダッシュボード 1 件", "suzuki", "（内容は非表示）", "", "2", "データごと停止"]);
     expect(await page.textContent(".impactView")).not.toContain("下書き");
     expect(await page.textContent(".impactElsewhere")).toContain("VW_PLAN_SHOT");
   });
@@ -99,10 +99,10 @@ describe("影響範囲", () => {
     const [file] = await Promise.all([page.waitForEvent("download"), page.click(".impactSummary button:has-text('CSV で保存')")]);
     const text = readFileSync((await file.path())!, "utf-8");
     expect(text).toContain("ダッシュボード,ID,作成者,使っているところ,影響を受けるパネル,数,どうなるか,理由");
-    expect(text).toContain("件数、撮像済み,2,データごと止まる,該当する列なし: CAPTURED");
+    expect(text).toContain("件数、撮像済み,2,データごと停止,該当する列なし: CAPTURED");
     await page.selectOption("[aria-label=変更の内容]", "meaning");
     await page.waitForFunction(() => /に影響(?!。うち)/.test(document.querySelector(".impactSummary")?.textContent ?? ""));
-    expect((await rows()).find((r) => r[0] === `${HEAD} 撮像率`)?.slice(2)).toEqual(["データ「依頼」", "撮像済み", "1", "値が変わる"]);
+    expect((await rows()).find((r) => r[0] === `${HEAD} 撮像率`)?.slice(2)).toEqual(["データ「依頼」", "撮像済み", "1", "値の変化"]);
     await page.selectOption("[aria-label=変更の内容]", "gone");
     await idle();
   });
@@ -110,7 +110,7 @@ describe("影響範囲", () => {
   it("作成者へコメントで知らせる（自分だけのものにも）。知らせたら印", async () => {
     await page.click("#impactTell");
     await page.waitForSelector(".impactTell");
-    expect(await page.inputValue("[aria-label=コメントの文]")).toMatch(/の列「撮像結果（CAPTURED）」を消すか、名前を変える予定です。/);
+    expect(await page.inputValue("[aria-label=コメントの文]")).toMatch(/の列「撮像結果（CAPTURED）」を削除するか、名前を変更する予定です。/);
     for (const x of await page.$$(".impactTell li")) {
       const [text, on] = [await x.innerText(), (await x.$("[role=checkbox][data-state=checked]")) !== null];
       if (on !== (text.includes(`${HEAD} 撮像率`) || /自分のみのダッシュボード\s*suzuki/.test(text))) await (await x.$("[role=checkbox]"))!.click();
@@ -123,14 +123,14 @@ describe("影響範囲", () => {
       const id = items.find((x) => x.title === `${HEAD} ${title}`)!.id;
       const talk = await ask<{ items: { body: string; author: string }[] }>(maker, `comments?id=${id}`);
       expect(talk.items.map((c) => c.author)).toEqual(["root"]);
-      expect(talk.items[0].body).toContain("影響を受けるところ\n・データ「依頼」の SQL: データごと止まる（件数、撮像済み）");
+      expect(talk.items[0].body).toContain("影響を受ける箇所\n・データ「依頼」の SQL: データごと停止（件数、撮像済み）");
     }
   });
 
   it("今すでに動かないものと、開いて戻る", async () => {
     await page.click("[role=tab]:has-text('現在動作しないもの')");
     await page.waitForSelector(".impactTable");
-    expect((await rows()).filter((r) => r[0].startsWith(HEAD))).toEqual([[`${HEAD} 古い`, "suzuki", "パネルの SQL 該当する列なし: OLD_KIND", "記録の数", "1", "エラーになる"]]);
+    expect((await rows()).filter((r) => r[0].startsWith(HEAD))).toEqual([[`${HEAD} 古い`, "suzuki", "パネルの SQL 該当する列なし: OLD_KIND", "記録の数", "1", "エラー"]]);
     await page.click(`.impactTable button:has-text("${HEAD} 古い")`);
     await page.waitForSelector("[data-panel=o]");
     await page.click("button[aria-label*='一覧'], button:has-text('一覧')");

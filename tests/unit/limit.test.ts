@@ -255,8 +255,8 @@ describe("構成", () => {
   it("変更履歴に出る", () => {
     const v = (l: Layout) => ({ title: "題", description: "", shared: false, layout: l }) as Parameters<typeof describeChanges>[1];
     const say = (a: Partial<Layout>, b: Partial<Layout>) => describeChanges(v(layout(a)), v(layout(b)));
-    expect(say({}, { cap: { level: "2" } })).toEqual(["表示の上限を「秘密まで」に"]);
-    expect(say({ cap: { level: "2" } }, {})).toEqual(["表示の上限をなしに"]);
+    expect(say({}, { cap: { level: "2" } })).toEqual(["表示の上限を「秘密まで」に変更"]);
+    expect(say({ cap: { level: "2" } }, {})).toEqual(["表示の上限を解除"]);
   });
 
   it("開いているダッシュボードの上限", () => {

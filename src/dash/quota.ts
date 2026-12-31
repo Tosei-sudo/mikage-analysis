@@ -95,7 +95,7 @@ export const UNSHARED = "未配分";
 
 /** 年の言葉（-1 去年・0 今年・1 来年。day の月日の時点）。 */
 export function yearWord(offset: number, day = ""): string {
-  const word = offset < 0 ? "去年" : offset > 0 ? "来年" : "今年";
+  const word = offset < 0 ? "昨年" : offset > 0 ? "来年" : "今年";
   const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(day);
   return m ? `${word}（${Number(m[1])}/${Number(m[2])} 時点）` : word;
 }
@@ -133,7 +133,7 @@ export function dropWord(q: QuotaRow, from: string, to: string): { ok: boolean; 
   if (!src) return { ok: false, word: `「${from}」に配分なし` };
   if (src.remaining <= 0) return { ok: false, word: `「${teamWord(from)}」に残りなし` };
   const dst = poolOf(q, to);
-  return { ok: true, word: dst ? `${teamWord(to)}へ移す` : `${to}に配分を作る` };
+  return { ok: true, word: dst ? `${teamWord(to)}へ移動` : `${to}に配分を作成` };
 }
 
 /** 移す枚数の確かめ（"" は言うことなし）。 */

@@ -157,7 +157,7 @@ export function webMapLayers(data: unknown): WebMapLayer[] {
       const type = String(it.layerType ?? "");
       const why = it.featureCollection ? "Web マップの中に保存した地物（サービスなし）"
         : !url ? "URL なし"
-        : !LAYER_URL.test(url) ? (/Tiled|VectorTile|WebTiled|Imagery|WMS|WMTS|KML|CSV|GeoJSON|OpenStreetMap/i.test(type) || !/FeatureServer|MapServer/i.test(url) ? `重ねられない種類（${type || "不明"}）` : "サービス全体（レイヤーの番号なし）")
+        : !LAYER_URL.test(url) ? (/Tiled|VectorTile|WebTiled|Imagery|WMS|WMTS|KML|CSV|GeoJSON|OpenStreetMap/i.test(type) || !/FeatureServer|MapServer/i.test(url) ? `重ね合わせ不可の種類（${type || "不明"}）` : "サービス全体（レイヤーの番号なし）")
         : "";
       out.push({ title: name, url, where, visible, look, why });
     }

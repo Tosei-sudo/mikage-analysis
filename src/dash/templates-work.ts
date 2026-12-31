@@ -17,21 +17,21 @@ const SAT = "TBL_SATELLITE";
 export const WORK_TEMPLATES: Template[] = [
   {
     id: "workbench", title: "判読の作業台", needs: [IMG, OBS],
-    description: "新着画像のカードから 1 枚を選ぶと、その画像が開き、押して測って観測記録を作成。前後の画像の対象物の継続・消失、画像の評価・判読済み・分担まで同じ画面で。期間（はじめは 7 日）",
+    description: "新着画像のカードから 1 枚を選択すると、その画像を表示。対象物を押して測り、観測記録を作成。前後の画像の対象物の継続・消失、画像の評価・判読済み・分担まで同じ画面で実施。期間（既定は 7 日）",
     make: (r) => {
       const img = "画像";
       const obs = "観測記録";
       const id = r.col(IMG, "id");
       const time = r.col(IMG, "acquired");
       return {
-        title: "判読の作業台", description: "画像を選んで、見る・記録する・評価する・判読済みにする", period: "7d",
+        title: "判読の作業台", description: "画像を選択し、表示・記録・評価・判読済みの登録", period: "7d",
         data: [imagesData(r, img), obsData(r, obs)],
         links: [link(obs, r.col(OBS, "imageId"), img, id)],
         panels: [
           topList("t1", "センサー", img, r.col(IMG, "sensor")),
           panel("t2", "imageCards", "画像のカード", [0, 0, 3, 20], {
             data: img, text: `SELECT * FROM ${q(img)} ORDER BY ${q(time)} DESC LIMIT 200`,
-            note: "新着画像と同じカード（新しい順に 200 枚まで）。押すと右の画像・記録・評価がその画像に。MIKAGE から開いたときだけ",
+            note: "新着画像と同じカード（新しい順に 200 枚まで）。押すと右の画像・記録・評価をその画像に切り替え。MIKAGE から開いたときのみ使用可能",
           }),
           viewAt("t3", "image_view", [3, 0, 5, 14], img, time),
           inputAt("t7", "obs_new", [8, 0, 4, 14], img, time),
@@ -43,13 +43,13 @@ export const WORK_TEMPLATES: Template[] = [
   },
   {
     id: "recordCheck", title: "観測記録の確認", needs: [OBS],
-    description: "確認待ちの記録の確認・差し戻しと、記録の場所・対象物の流れを見ながらの記録の直し。確認の状態・記録者と期間（はじめは 30 日）で絞る",
+    description: "確認待ちの記録の確認・差し戻しと、記録の場所・対象物の流れを見ながらの記録の編集。確認の状態・記録者と期間（既定は 30 日）で絞り込み",
     make: (r) => {
       const d = "観測記録";
       const time = r.col(OBS, "imageTime");
       const state = has(r, OBS, "reviewState");
       return {
-        title: "観測記録の確認", description: "確認待ちの記録を確かめて、確認済み・差し戻し・直し", period: "30d",
+        title: "観測記録の確認", description: "確認待ちの記録の確認済み・差し戻し・編集", period: "30d",
         data: [obsData(r, d)], links: [],
         panels: [
           ...(state ? [topList("t1", "確認の状態", d, r.col(OBS, "reviewState"))] : []),
@@ -57,7 +57,7 @@ export const WORK_TEMPLATES: Template[] = [
           inputAt("t3", "check", [0, 0, 4, 8]),
           panel("t4", "map", "記録の場所", [4, 0, 4, 8], { data: d, build: count(), mapOpts: { popup: true, legend: false, scale: true, follow: true } }),
           inputAt("t5", "obs_edit", [8, 0, 4, 8], d, time),
-          panel("t6", "table", "記録の一覧（押すと直しの対象に）", [0, 8, 6, 7], { data: d, text: obsList(r, d, state ? [["reviewState", "確認の状態"]] : []) }),
+          panel("t6", "table", "記録の一覧（押すと編集の対象に設定）", [0, 8, 6, 7], { data: d, text: obsList(r, d, state ? [["reviewState", "確認の状態"]] : []) }),
           viewAt("t7", "obs_flow", [6, 8, 6, 7], d, time),
         ],
       };
@@ -66,7 +66,7 @@ export const WORK_TEMPLATES: Template[] = [
   {
     id: "shift", title: "当直と引き継ぎ", needs: [IMG],
     uses: ["TBL_ALERT_LOG", "TBL_BUILDING_CHANGE", "TBL_REQUEST_APPROVAL", "TBL_REQUEST_SHOT", EVENT, ASSIGN, HANDOVER, ...SATELLITE_TABLES],
-    description: "日本時間と UTC の時計、通報・新着画像・建物の変化などの通知の流れ、予定のカレンダー、衛星の状況、分担の状況と、引き継ぎメモの作成。交代のときに 1 画面で",
+    description: "日本時間と UTC の時計、通報・新着画像・建物の変化などの通知の流れ、予定のカレンダー、衛星の状況、分担の状況と、引き継ぎメモの作成。交代時の確認を 1 画面で実施",
     make: (r) => {
       const data: DataDef[] = [];
       const cal = calendarAt("t2", ["event", "shot", "outage", "handover"], r, [4, 0, 5, 9]);
@@ -75,7 +75,7 @@ export const WORK_TEMPLATES: Template[] = [
       const work = "分担";
       if (r.has(ASSIGN)) data.push(plainData(r, ASSIGN, work, "imageId"));
       return {
-        title: "当直と引き継ぎ", description: "いま起きていること・これからの予定・だれが何を見ているか・申し送り", period: "",
+        title: "当直と引き継ぎ", description: "現在の出来事・今後の予定・画像の分担・申し送り", period: "",
         data, links: [],
         panels: [
           // 撮像予定や衛星は UTC で話すことが多いので、日本時間と並べる
@@ -95,7 +95,7 @@ export const WORK_TEMPLATES: Template[] = [
   },
   {
     id: "requestDesk", title: "撮像依頼のまとめ役", needs: [REQ],
-    description: "撮像依頼を申請中・差し戻し・有効・無効のボードで仕分け。押した依頼の詳細・範囲の地図と、期限までに撮れそうにない依頼。チームと区分で絞る",
+    description: "撮像依頼を申請中・差し戻し・有効・無効のボードで仕分け。押した依頼の詳細・範囲の地図と、期限までに撮れそうにない依頼を表示。チームと区分で絞り込み",
     make: (r) => {
       const d = "撮像依頼";
       const status = has(r, REQ, "status") ? r.col(REQ, "status") : "";
@@ -118,7 +118,7 @@ export const WORK_TEMPLATES: Template[] = [
   },
   {
     id: "eventDesk", title: "イベント対応", needs: [EVENT], uses: [EVENT_LINK, OBS, IMG, REF, BUILDING],
-    description: "イベントのカードを選ぶと、範囲と期間の中の観測記録・参考情報、紐付けた画像に絞る。範囲と記録は「3D マップ」でも。タイムラインと、イベントを作る・画像を入れる入力も。期間（はじめは 90 日）は記録・画像を読む範囲",
+    description: "イベントのカードを選択すると、範囲と期間の中の観測記録・参考情報、紐付けた画像に絞り込み。範囲と記録は「3D マップ」でも表示。タイムラインと、イベントの作成・画像の追加の入力もあり。期間（既定は 90 日）は記録・画像を読み込む範囲",
     make: (r) => {
       const card = masterCardData("event", r)!;
       const ev = card.data.name;
@@ -188,7 +188,7 @@ SELECT p.ev AS ${q(key)}, t.* FROM p JOIN ${t} t ON ${c("id")} = p.item${has(r, 
           panel("t5", "chart", "イベントの期間", [0, 9, lists.length ? 6 : 12, 6], {
             data: ev, link: "highlight", text: `SELECT ${q(key)}, "名前", "開始", COALESCE("終了", NOW()) AS "終わり"${state ? ', "状態"' : ""} FROM ${q(ev)} WHERE "開始" IS NOT NULL ORDER BY "開始" DESC`,
             chart: { ...chart("bar"), kind: "timeline", x: "名前", ys: ["開始", "終わり"], color: state ? "状態" : "", ...(state ? { colors: EVENT_COLORS } : {}) },
-            note: "開始〜終了の帯（終了がなければ今まで）。帯を押すとそのイベントを選ぶ",
+            note: "開始〜終了の帯（終了がなければ現在まで）。帯を押すとそのイベントを選択",
           }),
           ...lists,
         ],

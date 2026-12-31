@@ -125,7 +125,7 @@ export async function loadBoards(): Promise<void> {
 }
 
 /** 書きかけがあれば確かめてから。 */
-const leaving = async (): Promise<boolean> => !changed.peek() || st.sure("共通の指標", "保存していない変更あり。破棄する", "破棄", true);
+const leaving = async (): Promise<boolean> => !changed.peek() || st.sure("共通の指標", "未保存の変更あり。破棄する", "破棄", true);
 
 export async function openPage(id = "", show: "form" | "history" | "clashes" = "form"): Promise<void> {
   pageOpen.value = true;
@@ -215,7 +215,7 @@ async function write(list: Parameters<typeof api.saveMetrics>[0], done: string):
     status(done);
     return true;
   } catch (e) {
-    status(`共通の指標を保存できない: ${(e as Error).message}`, "bad", true);
+    status(`共通の指標の保存に失敗: ${(e as Error).message}`, "bad", true);
     return false;
   } finally {
     busy.value = false;
@@ -240,7 +240,7 @@ export async function saveFirst(): Promise<void> {
   await st.learnColumns(["TBL_REQUEST_HISTORY", "TBL_IMAGE_CATALOG", "TBL_IMAGE_DONE", "TBL_IMAGE_REVIEW", "TBL_TRAINING_RESULT"].filter((t) => r.has(t)));
   const list = firstItems(st.resolver(), items.peek());
   const names = list.filter((x) => x.kind === "metric").map((x) => x.name);
-  if (list.length && await write(list, `はじめの指標を登録: ${names.join("・")}`) && !draft.peek()) put(usable(items.peek(), "metric")[0]);
+  if (list.length && await write(list, `初期の指標を登録: ${names.join("・")}`) && !draft.peek()) put(usable(items.peek(), "metric")[0]);
 }
 
 // ---- 値を試す（直近 30 日） ------------------------------------------------------------------------------
@@ -293,7 +293,7 @@ interface Asked { text: string; time: string; expr: string | null }
 async function valueOf({ text, time, expr }: Asked, force: boolean): Promise<Cell> {
   try {
     const got = await trials.data(text, time, force);
-    if (time && time !== "-" && !got.store.columns(got.table).includes(time)) return { error: `期間で使う日時の列「${time}」なし` };
+    if (time && time !== "-" && !got.store.columns(got.table).includes(time)) return { error: `期間で使用する日時の列「${time}」なし` };
     const query = expr === null ? `SELECT COUNT(*) FROM "${got.table}"` : metricSql({ name: "値", data: got.table, expr, unit: "", digits: null, note: "" }, []);
     const where = got.time ? periodWhere(got.time, "30d") : "";
     const a = got.store.run(query, {}, (n) => (n === got.table && where ? [where] : []));
@@ -368,11 +368,11 @@ export const clashKey = ({ board, clash }: BoardClash): string => `${board.id} $
 export async function replace({ board, clash }: BoardClash): Promise<void> {
   if (busy.peek() || !board.mine) return;
   if (st.item.peek()?.id === board.id && st.editing.peek()) {
-    status(`「${board.title}」は編集中。「指標…」の「共通に置き換える」か、保存してから`, "warn", true);
+    status(`「${board.title}」は編集中。「指標…」の「共通に置き換え」を使用するか、保存してから再実行`, "warn", true);
     return;
   }
   const what = clash.kind === "metric" ? `指標「${clash.at}」` : `パネル「${clash.title}」の SQL`;
-  if (!(await st.sure("共通に置き換える", `「${board.title}」の${what}を、共通の指標「${clash.item.name}」に置き換えて保存${clash.how === "same" ? "" : "。値が変わることがある"}`, "置き換え"))) return;
+  if (!(await st.sure("共通に置き換え", `「${board.title}」の${what}を、共通の指標「${clash.item.name}」に置き換えて保存${clash.how === "same" ? "" : "。値が変わる可能性あり"}`, "置き換え"))) return;
   busy.value = true;
   try {
     const got = await api.one(board.id);
@@ -381,7 +381,7 @@ export async function replace({ board, clash }: BoardClash): Promise<void> {
     if (c) {
       const { layout, left } = replaceClash(before, c, items.peek());
       await api.save({ id: got.id, revision: got.revision, title: got.title, description: got.description, shared: got.shared, layout: layoutValue(layout), changes: `${what}を共通の指標「${c.item.name}」に置き換え` });
-      status(`「${got.title}」の${what}を共通の指標に置き換え${left.length ? `（${left.map((t) => `「${t}」`).join("")}は同じデータのほかの指標もいっしょに使うため、手で変更）` : ""}`, left.length ? "warn" : undefined, left.length > 0);
+      status(`「${got.title}」の${what}を共通の指標に置き換え${left.length ? `（${left.map((t) => `「${t}」`).join("")}は同じデータの他の指標も同時に使用するため、手動で変更）` : ""}`, left.length ? "warn" : undefined, left.length > 0);
     }
     if (st.item.peek()?.id === board.id) await st.open(board.id, st.values.peek());
     await loadBoards();
@@ -398,15 +398,15 @@ export async function tell(x: BoardClash): Promise<void> {
   if (busy.peek()) return;
   busy.value = true;
   try {
-    const where = clash.kind === "metric" ? `このダッシュボードだけの指標「${clash.at}」` : `パネル「${clash.title}」`;
+    const where = clash.kind === "metric" ? `このダッシュボードのみの指標「${clash.at}」` : `パネル「${clash.title}」`;
     await api.addComment(board.id, {
       ...(clash.kind === "panel" ? { panel: clash.at, panelTitle: clash.title } : {}),
-      body: `${where}は、共通の指標「${clash.item.name}」と同じ名前で定義が別（${CLASH_WORDS[clash.how]}）。同じ値にするには、ダッシュボードの一覧の「共通の指標」の「同じ名前で式が違うもの」で「共通に置き換える」。別の意味なら名前を変更`,
+      body: `${where}は、共通の指標「${clash.item.name}」と同じ名前で定義が異なる（${CLASH_WORDS[clash.how]}）。同じ値にするには、ダッシュボードの一覧の「共通の指標」の「同じ名前で式が違うもの」で「共通に置き換え」を押す。別の意味の場合は名前を変更`,
     });
     told.value = new Set([...told.peek(), clashKey(x)]);
     status(`${board.owner} に「${board.title}」のコメントで連絡`);
   } catch (e) {
-    status(`コメントを書けない: ${(e as Error).message}`, "bad", true);
+    status(`コメントの記入に失敗: ${(e as Error).message}`, "bad", true);
   } finally {
     busy.value = false;
   }
@@ -416,6 +416,6 @@ export async function tell(x: BoardClash): Promise<void> {
 export function replaceHere(c: Clash): void {
   const { layout, left } = replaceClash(st.layout.peek(), c, items.peek());
   st.putLayout(layout);
-  status(`「${c.title}」を共通の指標に置き換え（保存で確定）${left.length ? `。${left.map((t) => `「${t}」`).join("")}は手で変更` : ""}`, left.length ? "warn" : undefined);
+  status(`「${c.title}」を共通の指標に置き換え（保存で確定）${left.length ? `。${left.map((t) => `「${t}」`).join("")}は手動で変更` : ""}`, left.length ? "warn" : undefined);
 }
 export const clashesHere = computed<Clash[]>(() => (available.value ? clashesOf(st.layout.value, items.value) : []));

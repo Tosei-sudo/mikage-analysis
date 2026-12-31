@@ -111,7 +111,7 @@ export function placeForecast(config: CloudForecastConfig, ask: (url: string) =>
         problem = (e as Error).message;
       }
       for (const [key] of list) if (!kept.has(key)) failed.add(key);
-      return problem || (list.every(([key]) => kept.has(key)) ? "" : `${config.label} の答えに値のない地点あり`);
+      return problem || (list.every(([key]) => kept.has(key)) ? "" : `${config.label} の応答に値のない地点あり`);
     },
   };
 }

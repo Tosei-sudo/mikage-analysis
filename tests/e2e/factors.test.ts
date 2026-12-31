@@ -131,12 +131,12 @@ describe("増減の要因", () => {
   it("比べる相手を変える。前の期間に記録がないとき", async () => {
     await page.selectOption(`${DIALOG} [aria-label="比べる相手"]`, "year");
     await page.waitForSelector(`${DIALOG} .factorSpan:has-text("前の年")`);
-    await page.waitForSelector(`${DIALOG} .factorSentence:has-text("0 件から 180 件へ、180 件の増加。いちばん増えたのは")`);
+    await page.waitForSelector(`${DIALOG} .factorSentence:has-text("0 件から 180 件へ、180 件の増加。最も増えたのは")`);
     expect(await page.$(`${DIALOG} .factorImages`)).toBeNull();
     await page.selectOption(`${DIALOG} [aria-label="比べる相手"]`, "prev");
     await page.waitForSelector(`${DIALOG} .factorSentence:has-text("90 件から 180 件へ")`);
     await page.click(`${DIALOG} button:has-text("今の期間の元の記録を見る")`);
-    await page.waitForSelector("[role=dialog]:has-text('データ「観測記録」の 180 件（今の期間')");
+    await page.waitForSelector("[role=dialog]:has-text('データ「観測記録」の 180 件（現在の期間')");
     // 窓が出た瞬間（フォーカスが移る前）の Escape は、下の「増減の要因」の窓に届く: 移ってから押す
     await page.waitForFunction(() => document.activeElement?.closest("[role=dialog]")?.textContent?.includes("データ「観測記録」の 180 件"));
     await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok))));

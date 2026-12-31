@@ -51,7 +51,7 @@ describe("ダッシュボードに入れる", () => {
     expect(a.layout.data.map((d) => [d.name, d.text, d.shared?.id])).toEqual([["依頼", REQ.text, "D1"]]);
     const b = addShared(layoutOf({ data: [{ ...LOCAL, name: "採用した依頼", text: "SELECT 1 AS n" }] }), ITEMS, "M1");
     expect(b.data).toBe("採用した依頼2");
-    expect(() => addShared(layoutOf({ data: [LOCAL], metrics: [own()] }), ITEMS, "M1")).toThrow("このダッシュボードだけの指標「撮像率」あり");
+    expect(() => addShared(layoutOf({ data: [LOCAL], metrics: [own()] }), ITEMS, "M1")).toThrow("このダッシュボードのみの指標「撮像率」あり");
   });
   it("値の選択に出すのは、データの行が同じ指標だけ（廃止・もう入れたもの・同じ名前があるものは除く）", () => {
     const l = layoutOf({ data: [LOCAL, { ...LOCAL, name: "別", text: "SELECT 2 AS n" }] });

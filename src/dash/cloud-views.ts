@@ -142,12 +142,12 @@ const POINTS = "地図の表示範囲を最大 20 × 20 点で取得";
 
 /** 予報の元（window: MIKAGE から開いた。way: 今の読み方（NOAA に届かないときは点に替わる）。 */
 export function sourceText(config: CloudForecastConfig | null, window: boolean, way: CloudWay | null = config && wayOf(config)): string {
-  if (!config) return "雲量予報は使わない（組織の設定）";
+  if (!config) return "雲量予報は使用しない（組織の設定）";
   if (way === "gfs") return `${GFS_LABEL}（予報の元の格子 0.25° のまま、世界全体）`;
   if (way === "points") return `${config.label}（${POINTS}）`;
   return window
-    ? `${config.label}: 予報ファイル（MIKAGE が読む。元の格子のまま、ファイルの全体）`
-    : `${config.label}: 予報ファイルは MIKAGE から開いたときだけ（MIKAGE の「解析・処理 ▸ 統合データ分析（ブラウザ）」から開く）`;
+    ? `${config.label}: 予報ファイル（MIKAGE が読み込み。元の格子のまま、ファイル全体）`
+    : `${config.label}: 予報ファイルは MIKAGE から開いたときのみ使用可能（MIKAGE の「解析・処理 ▸ 統合データ分析（ブラウザ）」から開く）`;
 }
 
 /** 凡例の帯（CSS の linear-gradient。0〜100 % を 10 % ごと）。 */

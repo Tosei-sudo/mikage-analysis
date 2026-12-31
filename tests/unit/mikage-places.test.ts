@@ -159,7 +159,7 @@ describe("チーム・人", () => {
     const counts = [{ value: "山田 太郎", count: 2, all: 2 }, { value: "SUZUKI", count: 1, all: 1 }, { value: "tanaka", count: 1, all: 1 }, { value: "モック", count: 1, all: 1 }];
     expect(flat(teamTree(TEAMS, counts, { by: "person" }))).toEqual([
       "第1班［チーム］ 3/3", "  第1班A［チーム］ 3/3", "    suzuki［人］ 1/1", "    山田 太郎（Yamada）［人］ 2/2", "  山田 太郎（yamada）［人］ 2/2",
-      "第2班［チーム］ 1/1", "  tanaka［人］ 1/1", "（どのチームにもいない） 1/1", "  モック［人］ 1/1",
+      "第2班［チーム］ 1/1", "  tanaka［人］ 1/1", "（所属チームなし） 1/1", "  モック［人］ 1/1",
     ]);
     expect(teamWhere("OBSERVER", "person", [PERSON_HEAD + "yamada"], TEAMS)).toBe(`LOWER(TRIM("OBSERVER")) IN ('yamada', '山田 太郎')`);
     expect(teamWhere("OBSERVER", "person", [TEAM_HEAD + "第1班"], TEAMS)).toBe(`LOWER(TRIM("OBSERVER")) IN ('root', 'suzuki', 'yamada', '山田 太郎')`);
