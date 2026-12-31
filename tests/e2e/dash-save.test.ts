@@ -235,8 +235,10 @@ describe("ダッシュボードの保存を待つ間", () => {
     await page.evaluate(() => { const d = (window as unknown as Win).__analysis.dash; for (let i = 0; i < 4; i++) d.undo(); });
     expect(Object.keys(await boxes()).sort()).toEqual(["a", "b", "c", "d", "e", "f", "s", "t"]);
     await page.evaluate(() => { const d = (window as unknown as Win).__analysis.dash; for (let i = 0; i < 4; i++) d.redo(); });
-    // 保存しても、見えていたとおり
-    const [seen, at] = [await boxes(), await tops()];
+    // 保存しても、見えていたとおり（上の欄が出て消えると、段の高さは少し遅れて画面に合う。落ち着いてから位置を読む）
+    let at = await tops();
+    await expect.poll(async () => { const was = JSON.stringify(at); await page.waitForTimeout(300); at = await tops(); return JSON.stringify(at) === was; }).toBe(true);
+    const seen = await boxes();
     await page.click("#dashSave");
     await page.waitForSelector("#dashEdit", { timeout: 30_000 });
     expect(await boxes()).toEqual(seen);
