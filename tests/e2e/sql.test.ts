@@ -91,7 +91,7 @@ describe("SQL", () => {
     const plan = await page.waitForSelector("dialog pre.plan");
     const text = (await plan.textContent()) ?? "";
     expect(text).toContain("TIMESTAMP '1999-12-31 00:00:00'");
-    expect(text).toMatch(/読む列: \d+ \/ \d+/);
+    expect(text).toMatch(/読み込む列: \d+ \/ \d+/);
     await page.click("dialog button:has-text('閉じる')");
   });
 

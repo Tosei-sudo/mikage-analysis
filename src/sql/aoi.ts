@@ -351,5 +351,5 @@ export function located(where: string, points = false): Record<string, string> {
 export const aoiWords = (where: string): string => where.replace(MARK, (_m, kind: string, text: string) => {
   const boxes = boxesIn(text);
   const [w, s, e, n] = boxes[0].map((v) => v.toFixed(2));
-  return `SHAPE が${kind === "AOI" ? " AOI を" : "形のまわりを"}囲む四角（経度 ${w}〜${e}・緯度 ${s}〜${n}${boxes.length > 1 ? ` ほか ${boxes.length - 1} か所` : ""}）に重なる`;
+  return `SHAPE が${kind === "AOI" ? " AOI を" : "形の周囲を"}囲む四角（経度 ${w}〜${e}・緯度 ${s}〜${n}${boxes.length > 1 ? ` ほか ${boxes.length - 1} か所` : ""}）に重なる`;
 });

@@ -260,7 +260,7 @@ export function analyze(text: string): Analysis {
   const empty = !names.kinds.size && !names.rowTables.size && !names.relations.size && !names.attributes.size;
   const varPred = variablePredicate(toks);
   const everything = form === "describe" || varPred || empty;
-  const why = form === "describe" ? "DESCRIBE（記録のすべてを返す）" : varPred ? "述語が変数（どの関係・属性か決まらない）" : empty ? "種類:・関係:・属性: の名前なし" : "";
+  const why = form === "describe" ? "DESCRIBE（記録のすべてを返す）" : varPred ? "述語が変数（どの関係・属性か特定できない）" : empty ? "種類:・関係:・属性: の名前なし" : "";
   return { form, names, everything, why };
 }
 
