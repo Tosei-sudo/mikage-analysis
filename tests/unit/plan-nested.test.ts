@@ -72,8 +72,8 @@ group("ネストした副問い合わせ", () => {
     expect([r.answer, r.rows]).toEqual([45, { OBS: 45 }]);
     expect(r.where).toEqual(["(IMAGE_ID = 'I190')", "MEMBER_ID IN ('M10', 'M11', 'M12')"]);
     expect(r.notes.OBS).toBe("サーバーで絞り込み: 2 回に分けて（条件／結合キー 3 件）");
-    expect(r.text).toContain("使い方ごとに、2 回に分けて読む（合わせて 1 つの表に）");
-    expect(r.text).toContain("結合キー: 先に読む この表 の MEMBER_ID の値で MEMBER_ID を絞る");
+    expect(r.text).toContain("使い方ごとに、2 回に分けて読み込み（1 つの表に統合）");
+    expect(r.text).toContain("結合キー: 先に読み込む この表 の MEMBER_ID の値で MEMBER_ID を絞り込み");
     // WITH を何度も使っても、使う所ごとの条件・キーで
     expect(await rows("WITH w AS (SELECT * FROM OBS) SELECT x.OBS_ID, y.OBS_ID FROM w x JOIN w y ON y.IMAGE_ID = x.IMAGE_ID WHERE x.OBS_ID IN ('O3', 'O30')")).toEqual({ OBS: 6 });
     expect(await rows("WITH w AS (SELECT * FROM IMG) SELECT o.OBS_ID, a.SAT, b.SAT FROM OBS o JOIN w a ON a.IMG_ID = o.IMAGE_ID LEFT JOIN w b ON b.IMG_ID = o.MEMBER_ID WHERE o.AT >= '2026-10-25'")).toEqual({ OBS: 8, IMG: 3 });
@@ -86,7 +86,7 @@ group("ネストした副問い合わせ", () => {
     expect(await rows(`SELECT * FROM (${latest}) WHERE rn = 1 AND MEMBER_ID = 'M7'`)).toEqual({ OBS: 15 });
     // 組にしない列の条件は送らない（最新の 1 件が変わる）
     expect(await rows(`SELECT * FROM (${latest}) WHERE rn = 1 AND KIND = '船舶'`)).toEqual({ OBS: 600 });
-    expect((await read(`SELECT * FROM (${latest}) WHERE rn = 1 AND KIND = '船舶'`)).text).toContain("窓関数（OVER）のある WITH・副問い合わせの外の条件（PARTITION BY の列の条件か、中の WHERE に書くと送れる）");
+    expect((await read(`SELECT * FROM (${latest}) WHERE rn = 1 AND KIND = '船舶'`)).text).toContain("窓関数（OVER）のある WITH・副問い合わせの外の条件（PARTITION BY の列の条件か、中の WHERE に書くと送信可能）");
     expect(await rows("SELECT * FROM (SELECT OBS_ID, MEMBER_ID, COUNT(*) OVER w AS n, SUM(1) OVER (w ORDER BY AT) AS m FROM OBS WINDOW w AS (PARTITION BY MEMBER_ID)) WHERE MEMBER_ID = 'M7'")).toEqual({ OBS: 15 });
     expect(await rows("SELECT o.* FROM OBS o JOIN (SELECT MEMBER_ID, MAX(AT) AS m FROM OBS GROUP BY MEMBER_ID) x ON x.MEMBER_ID = o.MEMBER_ID AND x.m = o.AT WHERE o.MEMBER_ID = 'M7'")).toEqual({ OBS: 15 });
     expect(await rows("SELECT * FROM OBS o WHERE o.MEMBER_ID = 'M7' AND o.AT = (SELECT MAX(AT) FROM OBS p WHERE p.MEMBER_ID = o.MEMBER_ID)")).toEqual({ OBS: 15 });
@@ -97,10 +97,10 @@ group("ネストした副問い合わせ", () => {
     let r = await read("SELECT * FROM OBS WHERE IMAGE_ID IN (SELECT IMG_ID FROM IMG WHERE SAT = 'SAR1' ORDER BY ACQ DESC LIMIT 2)");
     expect([r.answer, r.rows]).toEqual([6, { IMG: 50, OBS: 6 }]);
     expect(r.where).toEqual(["(SAT = 'SAR1')", "IMAGE_ID IN ('I198', 'I194')"]);
-    expect(r.text).toContain("結合キー: 先に求める 副問い合わせ SELECT IMG_ID FROM IMG WHERE SAT = 'SAR1' ORDER BY ACQ DESC LIMIT 2 の答えの値で IMAGE_ID を絞る");
+    expect(r.text).toContain("結合キー: 先に求める 副問い合わせ SELECT IMG_ID FROM IMG WHERE SAT = 'SAR1' ORDER BY ACQ DESC LIMIT 2 の結果の値で IMAGE_ID を絞り込み");
     r = await read("SELECT * FROM OBS WHERE IMAGE_ID = (SELECT IMG_ID FROM IMG WHERE SAT = 'SAR1' ORDER BY ACQ DESC LIMIT 1)");
     expect([r.answer, r.where]).toEqual([3, ["(SAT = 'SAR1')", "(IMAGE_ID = 'I198')"]]);
-    expect(r.text).toContain("先に答えを求めて送る条件: IMAGE_ID = (SELECT IMG_ID FROM IMG WHERE SAT = 'SAR1' ORDER BY ACQ DESC LIMIT 1)（副問い合わせの表を読んでから、その値で）");
+    expect(r.text).toContain("先に結果を求めて送る条件: IMAGE_ID = (SELECT IMG_ID FROM IMG WHERE SAT = 'SAR1' ORDER BY ACQ DESC LIMIT 1)（副問い合わせの表の読み込み後に、その値で絞り込み）");
     r = await read("SELECT * FROM OBS WHERE AT >= (SELECT MAX(ACQ) FROM IMG WHERE SAT = 'SAR1')");
     expect([r.answer, r.where[1]]).toEqual([6, "(AT >= TIMESTAMP '2026-10-24 00:00:00')"]);
     // UNION・まとめた後の件数・結合した相手の条件で選んだ画像

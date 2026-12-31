@@ -25,7 +25,7 @@ describe("analysisTables の書き方", () => {
     expect(list.map((e) => [e.url, e.name])).toEqual([[SV, ""], [`${SV}/1`, "T_1_番_表"]]);
     expect(problems).toHaveLength(5);
     expect(problems[0]).toContain("analysisTables[0]");
-    expect(problems[3]).toContain("レイヤーの URL のときだけ");
+    expect(problems[3]).toContain("レイヤーの URL のときのみ");
   });
 });
 

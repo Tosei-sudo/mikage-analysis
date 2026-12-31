@@ -178,7 +178,7 @@ describe("引く", () => {
     expect(of("FROM TBL_X")[1]).toBe("first");
     expect(of("")[1]).toBe("first");
     expect(entryOfError(book, "CONSTRUCT・DESCRIBE はパネルに表示不可（SELECT で記述）")?.id).toBe("err_panel");
-    expect(entryOfError(book, "TBL_X: 件数が上限（100,000 件）を超えたため取得を中止。条件で絞るか、古い行を整理")?.id).toBe("err_limit");
+    expect(entryOfError(book, "TBL_X: 件数が上限（100,000 件）を超えたため取得を中止。条件で絞り込むか、古い行を整理")?.id).toBe("err_limit");
     expect(entryOfError(book, "通信に失敗")).toBe(null);
   });
 });

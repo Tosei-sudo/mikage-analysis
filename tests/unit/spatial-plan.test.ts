@@ -298,7 +298,7 @@ group("位置で結合する SQL の読み込み", () => {
     const got = await ask(esri, byName[0]);
     expect(got.answer).toEqual(await whole(esri, byName[0]));
     expect(got.rows).toEqual({ AREA: 1, IMG: 640 });
-    expect(got.notes.IMG).toContain("サーバーが位置の条件を受け付けず、位置では絞らずに読み込み");
+    expect(got.notes.IMG).toContain("サーバーが位置の条件を拒否したため、位置では絞り込まずに読み込み");
     // 位置のほかの条件は、断られても効いたまま
     const kept = await ask(esri, `${byName[0].replace(" ORDER", " AND i.SAT = 'P' ORDER")}`);
     expect(kept.rows.IMG).toBe(214);
@@ -328,10 +328,10 @@ group("位置で結合する SQL の読み込み", () => {
     const sql = "SELECT i.IMAGE_ID, ST_DISTANCE_KM(i.SHAPE, a.SHAPE) FROM IMG i JOIN AREA a ON ST_NEAR(i.SHAPE, a.SHAPE, 10) WHERE a.NAME = '地域7'";
     const got = await ask(esri, sql);
     const text = describe(got.reading);
-    expect(text).toContain("位置の結合キー: 先に読む AREA の SHAPE から 10 km 以内だけを読む");
+    expect(text).toContain("位置の結合キー: 先に読み込む AREA の SHAPE から 10 km 以内のみを読み込み");
     expect(text).not.toContain("MIKAGE_NEAR");
     expect(got.notes.IMG).toMatch(/位置の範囲 \d+ か所/);
     const fixed = await ask(esri, "SELECT IMAGE_ID FROM IMG WHERE ST_NEAR(SHAPE, 'POINT (139.7 35.3)', 8)");
-    expect(describe(fixed.reading)).toContain("SHAPE が形のまわりを囲む四角（");
+    expect(describe(fixed.reading)).toContain("SHAPE が形の周囲を囲む四角（");
   });
 });

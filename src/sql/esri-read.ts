@@ -449,7 +449,7 @@ async function esriFeatures(client: Client, table: Table, info: LayerInfo, claus
   const wanted = names ? new Set(names.map((n) => n.toLowerCase())) : null;
   const stamp = cache.stampOf(info.raw);
   const token = client.tokenOf(table.url);
-  const over = () => new TooManyError(`件数が上限（${limit.toLocaleString("en-US")} 件）を超えたため取得を中止。条件で絞るか、古い行を整理`);
+  const over = () => new TooManyError(`件数が上限（${limit.toLocaleString("en-US")} 件）を超えたため取得を中止。条件で絞り込むか、古い行を整理`);
   const query = async (list: string[]): Promise<Feature[]> => {
     const where = [...list, ...near].join(" AND ") || "1=1";
     const got = (near.length ? cache.features(table.url, list.join(" AND ") || "1=1", token, wanted, geometry, stamp, minutes) : null)
