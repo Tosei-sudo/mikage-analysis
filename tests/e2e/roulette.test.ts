@@ -147,7 +147,7 @@ describe("隠し部品「ルーレット」", () => {
     await roulette().locator("button[aria-label^=パネル]").click();
     await page.getByRole("menuitem", { name: /編集/ }).click();
     const dialog = page.locator("[role=dialog]");
-    await dialog.locator("select[aria-label=候補の作り方]").selectOption("data");
+    await dialog.locator("select[aria-label=候補の指定方法]").selectOption("data");
     await dialog.locator("select[aria-label=データ]").selectOption("衛星");
     await dialog.locator("select[aria-label=候補の列]").selectOption("衛星");
     await page.click("#panelApply");

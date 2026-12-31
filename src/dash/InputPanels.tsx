@@ -60,11 +60,11 @@ export function InputBody({ p, r }: { p: Panel; r?: st.PanelResult }) {
     const timer = setInterval(() => void keepInputState(), 60_000);
     return () => clearInterval(timer);
   }, [on, cap]);
-  if (!part) return <Center><Note>入力の部品が不明（「{p.input?.part ?? ""}」。このツールを更新）</Note></Center>;
+  if (!part) return <Center><Note>入力の部品が不明（「{p.input?.part ?? ""}」。このツールの更新が必要）</Note></Center>;
   if (!on) {
     return (
       <Center>
-        <Note>{part.label}: 入力は MIKAGE から開いたときだけ（書き込むのは MIKAGE）。MIKAGE の「解析・処理 ▸ 統合データ分析（ブラウザ）」から開く</Note>
+        <Note>{part.label}: 入力は MIKAGE から開いた場合のみ可能（書き込みは MIKAGE が実行）。MIKAGE の「解析・処理 ▸ 統合データ分析（ブラウザ）」から開く</Note>
       </Center>
     );
   }
@@ -80,7 +80,7 @@ export function InputBody({ p, r }: { p: Panel; r?: st.PanelResult }) {
     );
   }
   const s = all.parts[part.id];
-  if (!s) return <Center><Note>この MIKAGE に「{part.label}」なし（MIKAGE を更新）</Note></Center>;
+  if (!s) return <Center><Note>この MIKAGE に「{part.label}」なし（MIKAGE の更新が必要）</Note></Center>;
   if (!s.ok) return <Center><Notice tone="warn">{part.label}: {s.why || all.problem}</Notice></Center>;
   const over = panelOver(p, r, s);
   if (over) return <Center><Note className="overLimit">{over}</Note></Center>;
@@ -136,10 +136,10 @@ export function useTargets(p: Panel, r: st.PanelResult | undefined, tg: InputTar
   if (!tg) return { rows: [], bar: null, wait: null, scope: null };
   // 一覧を自分で出す部品は、データ・ID の列がなくても出す（絞らないだけ）
   if (tg.scope) return { rows: [], bar: null, wait: null, scope, column };
-  if (!p.data) return { rows: [], bar: null, wait: <Note>対象のデータなし（「編集…」で元のデータを選ぶ）</Note>, scope: null };
+  if (!p.data) return { rows: [], bar: null, wait: <Note>対象のデータなし（「編集…」で元のデータを選択）</Note>, scope: null };
   if (r?.state === "error") return { rows: [], bar: null, wait: <Notice tone="bad">{r.error}</Notice>, scope: null };
   if (!a) return { rows: [], bar: null, wait: <Spinner />, scope: null };
-  if (!column) return { rows: [], bar: null, wait: <Note>{tg.word} ID の列なし（「編集…」で対象の列を選ぶ）</Note>, scope: null };
+  if (!column) return { rows: [], bar: null, wait: <Note>{tg.word} ID の列なし（「編集…」で対象の列を選択）</Note>, scope: null };
   const time = st.timeColumnOf(p.data);
   const label = (x: TargetRow) => {
     const v = valueOf(x.row, time);
@@ -164,7 +164,7 @@ export function useTargets(p: Panel, r: st.PanelResult | undefined, tg: InputTar
   let rows: TargetRow[];
   let bar: ReactNode;
   if (selected) {
-    if (!list.length) return { rows: [], bar: null, wait: <Note>選んだ行に{tg.word}なし（{column} が空）</Note>, scope: null };
+    if (!list.length) return { rows: [], bar: null, wait: <Note>選択した行に{tg.word}なし（{column} が空）</Note>, scope: null };
     if (one && list.length > 1) {
       const c = choose(list, "");
       rows = c.now ? [c.now] : [];
@@ -175,11 +175,11 @@ export function useTargets(p: Panel, r: st.PanelResult | undefined, tg: InputTar
     }
   } else {
     if (!list.length) return { rows: [], bar: null, wait: tg.optional ? null : <Note>{tg.word}なし</Note>, scope: null };
-    const c = choose(list, `（ほかのパネルで${tg.word}を選ぶか、ここで選ぶ）`);
+    const c = choose(list, `（他のパネルか、ここで${tg.word}を選択）`);
     rows = c.now ? [c.now] : [];
     bar = <TargetLine word={tg.word}>{c.el}</TargetLine>;
   }
-  return { rows, bar, wait: rows.length || tg.optional ? null : <Note>ほかのパネル（表・画像のカード・地図など）で{tg.word}を選ぶか、上で選ぶ</Note>, scope: null };
+  return { rows, bar, wait: rows.length || tg.optional ? null : <Note>他のパネル（表・画像のカード・地図など）か上の欄で{tg.word}を選択</Note>, scope: null };
 }
 
 function TargetLine({ word, children }: { word: string; children: ReactNode }) {

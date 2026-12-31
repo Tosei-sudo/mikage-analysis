@@ -38,7 +38,7 @@ const MarkBadge = ({ mark, className }: { mark: Mark; className?: string }) => (
 export function DraftSwitch() {
   const it = st.item.value;
   if (!it || (!it.draftOf && !it.draft)) return null;
-  if (st.editing.value) return it.draftOf ? <Badge id="dashDraft" className="font-medium" title="保存しても、公開するまで公開中は変わらない">確認用</Badge> : null;
+  if (st.editing.value) return it.draftOf ? <Badge id="dashDraft" className="font-medium" title="保存しても、公開するまで公開中の版は変更なし">確認用</Badge> : null;
   if (st.viewing.value) return null;
   const on = Boolean(it.draftOf);
   const go = (id: string) => void st.openSame(id);
@@ -48,8 +48,8 @@ export function DraftSwitch() {
   );
   return (
     <span id="dashDraft" role="group" aria-label="確認用と公開中の切り替え" data-screen-only className="inline-flex shrink-0 items-center rounded-md bg-muted p-0.5 text-xs">
-      {side("確認用", on, it.draft?.id ?? it.id, "公開前の中身（編集できる人が確認）")}
-      {side("公開中", !on, it.draftOf ?? it.id, "全員が見ている中身")}
+      {side("確認用", on, it.draft?.id ?? it.id, "公開前の内容（編集可能な人が確認）")}
+      {side("公開中", !on, it.draftOf ?? it.id, "全員に表示中の内容")}
     </span>
   );
 }
@@ -68,10 +68,10 @@ export function DraftBadge({ it }: { it: DashItem }) {
 /** 確認用の状態を 1 文で。 */
 function stateText(it: DashItem): string {
   const a = it.asked;
-  if (!a) return `公開前の確認用（${rs.at(it.updated)}${it.updatedBy ? ` ${it.updatedBy}` : ""} 保存）。公開するまで公開中は変わらない`;
+  if (!a) return `公開前の確認用（${rs.at(it.updated)}${it.updatedBy ? ` ${it.updatedBy}` : ""} 保存）。公開するまで公開中の版は変更なし`;
   if (a.state === "returned") return `${a.returnedBy} が差し戻し（${rs.at(a.returnedAt)}）: ${a.note}`;
   const own = rs.can.value.unask && !rs.can.value.approve;
-  return own ? `公開を申請中（${rs.at(a.at)}）。承認できるのは、ほかの「編集できる」人` : `${a.by} が公開を申請（${rs.at(a.at)}）${a.note ? `: ${a.note}` : ""}`;
+  return own ? `公開を申請中（${rs.at(a.at)}）。承認できるのは、他の「編集可能」の人` : `${a.by} が公開を申請（${rs.at(a.at)}）${a.note ? `: ${a.note}` : ""}`;
 }
 
 /** 確認用を見ている間の帯（申請・承認・差し戻し）。編集中は、申請が取り消しになるときだけ。 */
@@ -82,7 +82,7 @@ export function ReviewBar() {
     return it.asked?.state !== "asked" ? null : (
       <div className={cn("reviewBar", BAR, WARN)} role="status" data-screen-only>
         <CircleAlertIcon className="size-4 text-warning" />
-        <span>{it.asked.by} が公開を申請中。保存すると申請は取り消し（もう一度申請が必要）</span>
+        <span>{it.asked.by} が公開を申請中。保存すると申請は取り消し（再申請が必要）</span>
       </div>
     );
   }
@@ -98,10 +98,10 @@ export function ReviewBar() {
       {returned ? <Undo2Icon className="size-4 shrink-0 text-warning" /> : it.asked ? <SendIcon className="size-4 shrink-0 text-primary" /> : <EyeIcon className="size-4 shrink-0 text-primary" />}
       <span className="min-w-0 flex-1 basis-64 break-words">{stateText(it)}</span>
       <Button id="reviewDiff" variant="outline" size="xs" aria-pressed={open} className={cn(open && "bg-accent")} title="公開中との違い・自動の点検" onClick={() => talk.openPane(open ? "" : "review")}>
-        {rows ? (same ? "変更なし" : `変更 ${rows.length} か所`) : rs.publishedError.value ? "公開中を読めない" : <><Spinner className="size-3" />公開中と比較中</>}
+        {rows ? (same ? "変更なし" : `変更 ${rows.length} か所`) : rs.publishedError.value ? "公開中の版の取得に失敗" : <><Spinner className="size-3" />公開中と比較中</>}
       </Button>
-      {can.unask && !can.approve ? <Button id="reviewUnask" variant="outline" size="xs" disabled={busy} onClick={() => void rs.unask()}>申請を取り消す</Button> : null}
-      {can.ask ? <Button id="reviewAsk" size="xs" disabled={busy || !rows || same} title={same ? "公開中と同じ" : "ほかの「編集できる」人が承認すると公開"} onClick={() => { rs.writingNote.value = "ask"; }}>公開を申請…</Button> : null}
+      {can.unask && !can.approve ? <Button id="reviewUnask" variant="outline" size="xs" disabled={busy} onClick={() => void rs.unask()}>申請を取消</Button> : null}
+      {can.ask ? <Button id="reviewAsk" size="xs" disabled={busy || !rows || same} title={same ? "公開中と同じ" : "他の「編集可能」の人が承認すると公開"} onClick={() => { rs.writingNote.value = "ask"; }}>公開を申請…</Button> : null}
       {can.approve ? (
         <>
           <Button id="reviewReturn" variant="outline" size="xs" disabled={busy} onClick={() => { rs.writingNote.value = "return"; }}>差し戻し…</Button>
@@ -112,7 +112,7 @@ export function ReviewBar() {
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Button id="reviewMore" variant="ghost" size="icon-xs" aria-label="確認用の操作" disabled={busy}><EllipsisIcon /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {can.alone ? <DropdownMenuItem id="reviewAlone" disabled={!rows || same} title="急ぎのとき。作成者だけ（変更履歴に残る）" onSelect={() => void rs.publish(true)}>承認なしで公開…</DropdownMenuItem> : null}
+            {can.alone ? <DropdownMenuItem id="reviewAlone" disabled={!rows || same} title="緊急時用。作成者のみ可能（変更履歴に残る）" onSelect={() => void rs.publish(true)}>承認なしで公開…</DropdownMenuItem> : null}
             <DropdownMenuItem id="reviewDrop" variant="destructive" onSelect={() => void st.removeNow()}>確認用を削除…</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -130,12 +130,12 @@ export function NewerBar() {
   return (
     <div className={cn("newerBar", BAR, CALM)} role="status" data-screen-only>
       <RefreshCwIcon className="size-4 shrink-0 text-primary" />
-      <span className="min-w-0 flex-1 basis-64">{n.what === "newer" ? `見ている間に${by}版 ${n.revision} を${it.draftOf || it.publishing !== "review" ? "保存" : "公開"}（${rs.at(n.at)}）`
-        : it.draftOf ? "この確認用は公開済み（か削除済み）" : "このダッシュボードは削除済み"}</span>
+      <span className="min-w-0 flex-1 basis-64">{n.what === "newer" ? `表示中に${by}版 ${n.revision} を${it.draftOf || it.publishing !== "review" ? "保存" : "公開"}（${rs.at(n.at)}）`
+        : it.draftOf ? "この確認用は公開済みか削除済み" : "このダッシュボードは削除済み"}</span>
       {n.what === "newer" || it.draftOf ? (
-        <Button id="takeNewer" variant="outline" size="xs" disabled={st.opening.value} title="期間・条件・選択はそのまま" onClick={() => void watch.take(n)}>{n.what === "newer" ? "新しい版にする" : "公開中を開く"}</Button>
+        <Button id="takeNewer" variant="outline" size="xs" disabled={st.opening.value} title="期間・条件・選択は維持" onClick={() => void watch.take(n)}>{n.what === "newer" ? "新しい版を表示" : "公開中の版を開く"}</Button>
       ) : null}
-      <Button variant="ghost" size="icon-xs" aria-label="新しい版の知らせを閉じる" onClick={() => { watch.newer.value = null; }}><XIcon /></Button>
+      <Button variant="ghost" size="icon-xs" aria-label="新しい版の通知を閉じる" onClick={() => { watch.newer.value = null; }}><XIcon /></Button>
     </div>
   );
 }
@@ -154,7 +154,7 @@ export const markRing = (panels: Panel[]): string => {
 };
 
 const RowText = ({ r }: { r: { text: string; panel?: string } }) => (r.panel
-  ? <button type="button" className="min-w-0 text-left break-words hover:underline" title="このパネルを見る" onClick={() => goTo(r.panel!)}>{r.text}</button>
+  ? <button type="button" className="min-w-0 text-left break-words hover:underline" title="このパネルを表示" onClick={() => goTo(r.panel!)}>{r.text}</button>
   : <span className="min-w-0 break-words">{r.text}</span>);
 
 function Changes({ rows }: { rows: ChangeRow[] }) {
@@ -197,12 +197,12 @@ export function ReviewPane() {
       ) : null}
       <section className="flex flex-col gap-1.5">
         <Head>公開中との違い</Head>
-        {rows ? <Changes rows={rows} /> : rs.publishedError.value ? <Notice tone="warn">公開中を読めない: {rs.publishedError.value}</Notice> : <Spinner className="mx-auto" />}
+        {rows ? <Changes rows={rows} /> : rs.publishedError.value ? <Notice tone="warn">公開中の版の取得に失敗: {rs.publishedError.value}</Notice> : <Spinner className="mx-auto" />}
       </section>
       <section className="flex flex-col gap-1.5">
         <Head>自動の点検</Head>
         {checks ? <Checks list={checks} /> : <Note><Spinner className="mr-1 inline size-3" />パネルを読み込み中</Note>}
-        <Note>見ている人の権限と、今の期間・条件での結果</Note>
+        <Note>閲覧者の権限と、現在の期間・条件での結果</Note>
       </section>
     </aside>
   );
@@ -229,12 +229,12 @@ export function ReviewDialog() {
       <DialogContent id="reviewDialog" className="gap-3 sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="pr-6">{asking ? "公開を申請" : "差し戻し"}</DialogTitle>
-          <DialogDescription>{asking ? `「${it.title}」の確認用（変更 ${rs.rows.value?.length ?? 0} か所）の公開を申請。ほかの「編集できる」人が承認すると、全員に反映` : `「${it.title}」の公開を見送り、${it.asked?.by ?? "申請した人"} に理由を伝える（確認用は残る）`}</DialogDescription>
+          <DialogDescription>{asking ? `「${it.title}」の確認用（変更 ${rs.rows.value?.length ?? 0} か所）の公開を申請。他の「編集可能」の人が承認すると、全員に反映` : `「${it.title}」の公開を見送り、${it.asked?.by ?? "申請者"} に理由を連絡（確認用は残る）`}</DialogDescription>
         </DialogHeader>
         {bad.length ? <Notice tone="warn">{`自動の点検: ${bad.map((c) => c.text).join("、")}`}</Notice> : null}
-        <Textarea autoFocus rows={3} maxLength={NOTE_MAX} value={note} aria-label={asking ? "申請のメモ" : "差し戻しの理由"} placeholder={asking ? "メモ（見てほしいところなど。なくてもよい）" : "理由"} onChange={(e) => setNote(e.target.value)} />
+        <Textarea autoFocus rows={3} maxLength={NOTE_MAX} value={note} aria-label={asking ? "申請のメモ" : "差し戻しの理由"} placeholder={asking ? "メモ（任意。確認してほしい箇所など）" : "理由"} onChange={(e) => setNote(e.target.value)} />
         <DialogFooter>
-          <Button variant="outline" size="sm" onClick={close}>やめる</Button>
+          <Button variant="outline" size="sm" onClick={close}>取消</Button>
           <Button id="reviewGo" size="sm" disabled={busy || (!asking && !note.trim())} onClick={() => void go()}>{busy ? <Spinner /> : null}{asking ? "申請" : "差し戻し"}</Button>
         </DialogFooter>
       </DialogContent>

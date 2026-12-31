@@ -85,8 +85,8 @@ function Write({ label, button, onWrite, onCancel, focus, children }: { label: s
       <Textarea ref={area} rows={2} maxLength={2000} value={text} aria-label={label} placeholder={label} className="min-h-14 bg-background" onChange={(e) => setText(e.target.value)} onKeyDown={key} />
       {children}
       <div className="flex justify-end gap-1.5">
-        {onCancel ? <Button variant="ghost" size="xs" onClick={onCancel}>やめる</Button> : null}
-        <Button size="xs" disabled={busy || !text.trim()} title="Ctrl+Enter でも" onClick={() => void go()}>{busy ? <><Spinner className="size-3" />送信中…</> : button}</Button>
+        {onCancel ? <Button variant="ghost" size="xs" onClick={onCancel}>取消</Button> : null}
+        <Button size="xs" disabled={busy || !text.trim()} title="Ctrl+Enter でも送信可能" onClick={() => void go()}>{busy ? <><Spinner className="size-3" />送信中…</> : button}</Button>
       </div>
     </div>
   );
@@ -110,8 +110,8 @@ function CommentRow({ c, t }: { c: Comment; t: Thread }) {
         <p className="commentBody text-sm break-words whitespace-pre-wrap">{c.body}</p>
         {c.state && words ? (
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <span className="commentState rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">書いたとき: {words}</span>
-            <Button variant="outline" size="xs" title="期間・共通の条件・選択を、書いたときと同じに" onClick={() => talk.showAsWritten(c)}>この表示にする</Button>
+            <span className="commentState rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">投稿時: {words}</span>
+            <Button variant="outline" size="xs" title="期間・共通の条件・選択を、投稿時と同じ内容に設定" onClick={() => talk.showAsWritten(c)}>この表示を再現</Button>
           </div>
         ) : null}
       </div>
@@ -130,14 +130,14 @@ function ThreadCard({ t }: { t: Thread }) {
     <li className={cn("commentThread flex flex-col gap-2.5 rounded-lg border bg-card p-3", done && "opacity-75")} data-done={done || undefined}>
       <div className="flex items-center gap-2 text-xs">
         {first.panel && !at.gone
-          ? <button type="button" className="min-w-0 overflow-hidden text-left text-ellipsis whitespace-nowrap text-primary hover:underline" title="このパネルを見る" onClick={() => goTo(first.panel)}>{at.title}</button>
-          : <span className={cn("min-w-0 overflow-hidden text-ellipsis whitespace-nowrap", at.gone ? "text-muted-foreground" : "text-primary")}>{at.title}{at.gone ? "（なくなったパネル）" : ""}</span>}
+          ? <button type="button" className="min-w-0 overflow-hidden text-left text-ellipsis whitespace-nowrap text-primary hover:underline" title="このパネルを表示" onClick={() => goTo(first.panel)}>{at.title}</button>
+          : <span className={cn("min-w-0 overflow-hidden text-ellipsis whitespace-nowrap", at.gone ? "text-muted-foreground" : "text-primary")}>{at.title}{at.gone ? "（削除済みのパネル）" : ""}</span>}
         {done ? <span className="ml-auto shrink-0 text-muted-foreground" title={`${first.doneBy} ${when(first.doneAt)}`}>対応済み（{first.doneBy}）</span> : null}
       </div>
       <CommentRow c={first} t={t} />
       {replies.map((c) => <CommentRow key={c.id} c={c} t={t} />)}
       {lost ? null : replying ? (
-        <Write label="返信" button="返信する" focus onCancel={() => setReplying(false)}
+        <Write label="返信" button="返信" focus onCancel={() => setReplying(false)}
           onWrite={async (text) => { const ok = await talk.add(text, { parent: first.id }, false); if (ok) setReplying(false); return ok; }} />
       ) : (
         <div className="flex gap-1.5">
@@ -166,27 +166,27 @@ function Comments() {
     <>
       <div className="flex items-center gap-2">
         <h3 className="flex-1 text-sm font-semibold">コメント</h3>
-        <Check className="text-xs" checked={talk.showDone.value} onChange={(v) => { talk.showDone.value = v; }}>対応済みも出す</Check>
+        <Check className="text-xs" checked={talk.showDone.value} onChange={(v) => { talk.showDone.value = v; }}>対応済みも表示</Check>
         <Button variant="ghost" size="icon-xs" aria-label="コメントの欄を閉じる" onClick={() => talk.openPane("")}><XIcon /></Button>
       </div>
       {place ? (
         <div className="flex items-center gap-2 rounded-md bg-muted px-2 py-1 text-xs">
-          <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">「{placeOf({ panel: place, panelTitle: "" }, panels, nameOf).title}」のコメントだけ</span>
-          <Button variant="ghost" size="xs" className="h-5" onClick={() => { talk.place.value = null; }}>すべて出す</Button>
+          <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">「{placeOf({ panel: place, panelTitle: "" }, panels, nameOf).title}」のコメントのみ</span>
+          <Button variant="ghost" size="xs" className="h-5" onClick={() => { talk.place.value = null; }}>すべて表示</Button>
         </div>
       ) : null}
-      <Write label={`${target ? `「${nameOf(target)}」` : "画面全体"}にコメント`} button="書く" focus={Boolean(place)}
+      <Write label={`${target ? `「${nameOf(target)}」` : "画面全体"}にコメント`} button="送信" focus={Boolean(place)}
         onWrite={(text) => talk.add(text, { panel: target, title: target ? nameOf(target) : "" }, withView)}>
         <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          付けるところ
-          <NativeSelect size="sm" className="min-w-0 flex-1" value={target ? to : ""} aria-label="付けるところ" onChange={(e) => setTo(e.target.value)}>
+          コメントの対象
+          <NativeSelect size="sm" className="min-w-0 flex-1" value={target ? to : ""} aria-label="コメントの対象" onChange={(e) => setTo(e.target.value)}>
             <NativeSelectOption value="">画面全体</NativeSelectOption>
             {panels.map((p) => <NativeSelectOption key={p.id} value={p.id}>{nameOf(p)}</NativeSelectOption>)}
           </NativeSelect>
         </label>
-        {now ? <Check className="text-xs" checked={withView} onChange={setWithView} title="読む人が「この表示にする」で、同じ期間・条件・選択にできる">今の表示も残す（{now}）</Check> : null}
+        {now ? <Check className="text-xs" checked={withView} onChange={setWithView} title="閲覧者が「この表示を再現」を押すと、同じ期間・条件・選択を設定可能">現在の表示も記録（{now}）</Check> : null}
       </Write>
-      {error ? <Notice tone="warn">コメントを読めない: {error}</Notice> : null}
+      {error ? <Notice tone="warn">コメントの取得に失敗: {error}</Notice> : null}
       {all === null ? (error ? null : <Spinner className="mx-auto" />) : list.length ? (
         <ul className="flex flex-col gap-2.5">{list.map((t) => <ThreadCard key={t.first.id} t={t} />)}</ul>
       ) : <Note className="py-2 text-center">{hidden ? "未対応のコメントなし" : "コメントなし"}</Note>}
@@ -202,8 +202,8 @@ function VersionButtons({ v, seeing }: { v: Past; seeing: boolean }) {
   const writing = Boolean(st.writing.value) || st.opening.value;
   return (
     <div className="flex flex-wrap gap-1.5">
-      <Button variant="outline" size="xs" disabled={writing} onClick={() => void st.viewVersion(seeing ? null : v)}>{seeing ? "今の版に戻る" : "この版を見る"}</Button>
-      {st.item.value && canSave(st.item.value) ? <Button variant="outline" size="xs" disabled={writing} title="この版の中身を新しい版として保存（今の版は履歴に残る）" onClick={() => void st.restoreVersion(v)}>この版に戻す</Button> : null}
+      <Button variant="outline" size="xs" disabled={writing} onClick={() => void st.viewVersion(seeing ? null : v)}>{seeing ? "現在の版に戻る" : "この版を表示"}</Button>
+      {st.item.value && canSave(st.item.value) ? <Button variant="outline" size="xs" disabled={writing} title="この版の内容を新しい版として保存（現在の版は履歴に残る）" onClick={() => void st.restoreVersion(v)}>この版に戻す</Button> : null}
       <Button variant="outline" size="xs" disabled={writing} title="この版を、自分の新しいダッシュボードとして保存" onClick={() => void st.duplicate(v)}>複製</Button>
     </div>
   );
@@ -226,7 +226,7 @@ function VersionRow({ v, current, last }: { v: Past; current: boolean; last: boo
         <ul className="versionChanges flex flex-col text-sm break-words">
           {(v.changes || "変更点の記録なし").split("\n").map((x, i) => <li key={i}>{x}</li>)}
         </ul>
-        {current ? <Note>今の版</Note> : <VersionButtons v={v} seeing={seeing} />}
+        {current ? <Note>現在の版</Note> : <VersionButtons v={v} seeing={seeing} />}
       </div>
     </li>
   );
@@ -242,11 +242,11 @@ function History() {
         <h3 className="text-sm font-semibold">変更履歴</h3>
         <Button variant="ghost" size="icon-xs" aria-label="変更履歴の欄を閉じる" onClick={() => talk.openPane("")}><XIcon /></Button>
       </div>
-      {error ? <Notice tone="warn">変更履歴を読めない: {error}</Notice> : null}
+      {error ? <Notice tone="warn">変更履歴の取得に失敗: {error}</Notice> : null}
       {list === null ? (error ? null : <Spinner className="mx-auto" />) : list.length ? (
         <ol>{list.map((v, i) => <VersionRow key={v.revision} v={v} current={now ? v.revision === now : i === 0} last={i === list.length - 1} />)}</ol>
-      ) : <Note className="py-2 text-center">まだなし（次の保存から残る）</Note>}
-      <Note className="mt-auto">保存するたびに 1 版。残るのは新しい 25 版まで</Note>
+      ) : <Note className="py-2 text-center">履歴なし（次の保存から記録）</Note>}
+      <Note className="mt-auto">保存するたびに 1 版を記録。保持するのは新しい 25 版まで</Note>
     </>
   );
 }
@@ -271,7 +271,7 @@ export function VersionBar() {
   return (
     <div className="versionBar flex flex-wrap items-center gap-2 border-b border-primary/30 bg-primary/10 px-4 py-1.5 text-sm" role="status">
       <HistoryIcon className="size-4 text-primary" />
-      <span>版 {v.revision}（{when(v.at)} {v.user}）を表示中。見るだけ</span>
+      <span>版 {v.revision}（{when(v.at)} {v.user}）を表示中。閲覧のみ</span>
       {v.title && v.title !== st.item.value?.title ? <span className="text-muted-foreground">題名「{v.title}」</span> : null}
       <VersionButtons v={v} seeing />
     </div>

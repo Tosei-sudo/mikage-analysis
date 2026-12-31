@@ -50,10 +50,10 @@ export function addBookmark(name: string): void {
   if (editing.peek()) {
     const list = (layout.peek().bookmarks ?? []).filter((x) => x.name !== n);
     change({ ...layout.peek(), bookmarks: [...list, b].slice(-MAX_BOOKMARKS) });
-    status(`条件の組「${n}」を追加（保存で残る）`);
+    status(`条件の組「${n}」を追加（保存が必要）`);
   } else {
     sessionMarks.value = [...sessionMarks.peek().filter((x) => x.name !== n), b].slice(-MAX_BOOKMARKS);
-    status(`条件の組「${n}」を追加（この画面を閉じるまで。残すには作成者が編集で）`);
+    status(`条件の組「${n}」を追加（この画面を閉じるまで有効。登録は作成者が編集で実行）`);
   }
 }
 
@@ -81,7 +81,7 @@ export function applyBookmark(b: Bookmark, run = true, done = `条件の組「${
     const where = whereFor(p, x.dims, x.tuples);
     sels.push({
       panel: p.id, data: p.data, dims: x.dims, tuples: x.tuples, where: x.not ? notWhere(where) : where,
-      label: x.label || `${x.not ? "除く: " : ""}${wordsFor(p, x.dims, x.tuples, key)}`, ...(x.not ? { not: true } : {}),
+      label: x.label || `${x.not ? "除外: " : ""}${wordsFor(p, x.dims, x.tuples, key)}`, ...(x.not ? { not: true } : {}),
     });
   }
   const next = Object.fromEntries(paramsOf(l.panels, l.params).map((x) => [x.name, b.values[x.name] ?? ""]));

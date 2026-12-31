@@ -34,16 +34,16 @@ export function CalColsFields({ cols, onChange, columns, rows = [], labelWidth }
 }) {
   const put = (patch: Partial<CalCols>) => onChange({ ...cols, ...patch });
   const g = columns.length ? guessCols(columns, rows) : null;
-  const guessed = (c: string) => (g && c ? `見当（${c}）` : "見当（結果の列から）");
+  const guessed = (c: string) => (g && c ? `推定（${c}）` : "推定（結果の列から）");
   const titleCol = /^\{([^{}]+)\}$/.exec(cols.title)?.[1] ?? "";
   return (
     <>
-      <FieldRow label="始まり" labelWidth={labelWidth} note={g && !g.start && !cols.start ? "日時の列が見つからない（「試しに実行」で列を読む・問いに日時の列を）" : undefined}>
-        <ColumnPick value={cols.start} columns={columns} label="始まりの列" none={guessed(g?.start ?? "")} onChange={(start) => put({ start })} />
+      <FieldRow label="開始" labelWidth={labelWidth} note={g && !g.start && !cols.start ? "日時の列なし（「試しに実行」で列を取得するか、問いに日時の列を追加）" : undefined}>
+        <ColumnPick value={cols.start} columns={columns} label="開始の列" none={guessed(g?.start ?? "")} onChange={(start) => put({ start })} />
         <span className="text-xs text-muted-foreground">〜</span>
-        <ColumnPick value={cols.end} columns={columns} label="終わりの列" none={guessed(g?.end ?? "") + (g && !g.end ? "：なし" : "")} extra={[["-", "なし（時点の予定）"]]} onChange={(end) => put({ end })} />
+        <ColumnPick value={cols.end} columns={columns} label="終了の列" none={guessed(g?.end ?? "") + (g && !g.end ? "：なし" : "")} extra={[["-", "なし（時点の予定）"]]} onChange={(end) => put({ end })} />
       </FieldRow>
-      <FieldRow label="題" labelWidth={labelWidth} note="{列名} で値を差し込む（例: {SAT_NAME} の障害）。空は見当の列">
+      <FieldRow label="題" labelWidth={labelWidth} note="{列名} で値を差し込み（例: {SAT_NAME} の障害）。空欄なら推定した列">
         <Input className="h-7 w-56 text-xs" value={cols.title} aria-label="予定の題" placeholder={g?.title ? `{${g.title}}` : ""} onChange={(e) => put({ title: e.target.value })} />
         {columns.length ? (
           <NativeSelect size="sm" value={titleCol} aria-label="題の列" onChange={(e) => put({ title: e.target.value ? `{${e.target.value}}` : "" })}>
@@ -70,22 +70,22 @@ export function CalendarFields({ p, set, columns, rows }: { p: Panel; set: (patc
   const put = (patch: Partial<typeof c>) => set({ calendar: { ...c, ...patch } });
   return (
     <>
-      <FieldRow label="見え方" note="見る人がパネルの上の「月・週・日」で切り替え。日付を押すとその日に">
-        <NativeSelect size="sm" value={c.view} aria-label="はじめの見え方" onChange={(e) => put({ view: e.target.value as CalView })}>
-          {CAL_VIEWS.map(([k, l]) => <NativeSelectOption key={k} value={k}>はじめは{l}</NativeSelectOption>)}
+      <FieldRow label="表示方法" note="閲覧者がパネルの上の「月・週・日」で切り替え可能。日付を押すとその日を表示">
+        <NativeSelect size="sm" value={c.view} aria-label="初期の表示" onChange={(e) => put({ view: e.target.value as CalView })}>
+          {CAL_VIEWS.map(([k, l]) => <NativeSelectOption key={k} value={k}>初期の表示: {l}</NativeSelectOption>)}
         </NativeSelect>
-        <NativeSelect size="sm" value={String(c.weekStart)} aria-label="週の始まり" onChange={(e) => put({ weekStart: e.target.value === "1" ? 1 : 0 })}>
-          <NativeSelectOption value="0">週の始まり: 日曜</NativeSelectOption>
-          <NativeSelectOption value="1">週の始まり: 月曜</NativeSelectOption>
+        <NativeSelect size="sm" value={String(c.weekStart)} aria-label="週の開始" onChange={(e) => put({ weekStart: e.target.value === "1" ? 1 : 0 })}>
+          <NativeSelectOption value="0">週の開始: 日曜</NativeSelectOption>
+          <NativeSelectOption value="1">週の開始: 月曜</NativeSelectOption>
         </NativeSelect>
       </FieldRow>
-      <FieldRow label="" note="上の欄の期間をこのカレンダーの月・週・日にする（月を送ると表・グラフもその月に）。カレンダー自身は上の欄の期間で絞らない">
-        <Check checked={Boolean(c.drive)} onChange={(v) => put({ drive: v || undefined })}>見ている期間でほかのパネルを絞る</Check>
+      <FieldRow label="" note="上の欄の期間を、このカレンダーの月・週・日に合わせる（月を切り替えると、表・グラフもその月に変更）。カレンダー自体は上の欄の期間で絞り込まない">
+        <Check checked={Boolean(c.drive)} onChange={(v) => put({ drive: v || undefined })}>表示中の期間で他のパネルを絞り込む</Check>
       </FieldRow>
       <section className="calMain flex flex-col gap-0.5 rounded-md border p-2" aria-label="パネルの問いのレイヤー">
         <FieldRow label="レイヤー" labelWidth="4.5rem" note="パネルの問いの予定（重ねるレイヤーはこの下）">
           <Input className="h-7 w-48 text-xs" value={c.name} aria-label="パネルの問いのレイヤーの名前" placeholder={p.title || "予定"} onChange={(e) => put({ name: e.target.value })} />
-          <Check checked={!c.hidden} onChange={(v) => put({ hidden: v ? undefined : true })}>はじめから出す</Check>
+          <Check checked={!c.hidden} onChange={(v) => put({ hidden: v ? undefined : true })}>最初から表示</Check>
         </FieldRow>
         <CalColsFields cols={c} columns={columns} rows={rows} labelWidth="4.5rem" onChange={(cols) => put(cols)} />
       </section>
@@ -110,7 +110,7 @@ export function CalendarAddDialog() {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>予定のカレンダー</DialogTitle>
-          <DialogDescription>重ねる MIKAGE の表（レイヤー）を選ぶ。見る人はパネルの中のチェックで出す・隠す</DialogDescription>
+          <DialogDescription>重ねる MIKAGE の表（レイヤー）を選択。閲覧者はパネル内のチェックで表示・非表示を切り替え</DialogDescription>
         </DialogHeader>
         <div id="calendarPresets" className="flex flex-col gap-1.5">
           {CAL_PRESETS.map((x) => {
@@ -126,9 +126,9 @@ export function CalendarAddDialog() {
             );
           })}
         </div>
-        <Note>表ごとにデータ（記録 1 件が 1 行）を足し、予定を押すとその記録を選ぶ（同じデータのほかのパネルを絞る・強調）</Note>
+        <Note>表ごとにデータ（記録 1 件が 1 行）を追加し、予定を押すとその記録を選択（同じデータの他のパネルを絞り込み・強調）</Note>
         <DialogFooter>
-          <Button variant="outline" onClick={close}>やめる</Button>
+          <Button variant="outline" onClick={close}>取消</Button>
           <Button id="calendarAdd" disabled={!picked.size || busy} onClick={async () => {
             setBusy(true);
             try { await st.addCalendar([...picked]); } finally { setBusy(false); close(); }

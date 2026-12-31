@@ -138,7 +138,7 @@ export function SatStatusBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelRe
           return (
             <button key={s} type="button" data-state={s} disabled={!list.length || !clickable}
               className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 enabled:cursor-pointer enabled:hover:bg-accent disabled:opacity-60"
-              title={list.length ? `${s}の衛星を選ぶ（Ctrl で足す）` : undefined} onClick={(e) => pickAll(list.map((l) => l.row), s, e.ctrlKey || e.metaKey)}>
+              title={list.length ? `${s}の衛星を選択（Ctrl で追加）` : undefined} onClick={(e) => pickAll(list.map((l) => l.row), s, e.ctrlKey || e.metaKey)}>
               <span className="size-2 rounded-full" style={{ background: STATE_COLORS[s] }} />{s}<b className="tabular-nums">{fmt(list.length)}</b>
             </button>
           );
@@ -146,7 +146,7 @@ export function SatStatusBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelRe
         {planned.length ? (
           <button type="button" data-state="障害予定" disabled={!clickable}
             className="inline-flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 enabled:cursor-pointer enabled:hover:bg-accent" style={{ borderColor: STATE_COLORS.障害予定 }}
-            title="障害予定のある衛星を選ぶ（Ctrl で足す）" onClick={(e) => pickAll(planned.map((l) => l.row), "障害予定", e.ctrlKey || e.metaKey)}>
+            title="障害予定のある衛星を選択（Ctrl で追加）" onClick={(e) => pickAll(planned.map((l) => l.row), "障害予定", e.ctrlKey || e.metaKey)}>
             障害予定<b className="tabular-nums">{fmt(planned.length)}</b>
           </button>
         ) : null}
@@ -184,7 +184,7 @@ export function SatStatusBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelRe
                   <div className="flex flex-col items-end gap-0.5">
                     <StateBadge state={l.state} />
                     {s ? (
-                      <span className="satShots text-[11px] whitespace-nowrap text-muted-foreground tabular-nums" title={s.last ? `いちばん新しい画像 ${whenText(s.last)}` : `直近 ${RECENT_DAYS[1]} 日の画像なし`}>
+                      <span className="satShots text-[11px] whitespace-nowrap text-muted-foreground tabular-nums" title={s.last ? `最新の画像 ${whenText(s.last)}` : `直近 ${RECENT_DAYS[1]} 日の画像なし`}>
                         {RECENT_DAYS[0]} 日 {fmt(s.recent)}・{RECENT_DAYS[1]} 日 {fmt(s.month)} 枚
                       </span>
                     ) : null}
@@ -196,7 +196,7 @@ export function SatStatusBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelRe
         ))}
       </div>
       <Note className="shrink-0">
-        {counts === null ? "画像の数を集計中…" : counts.note === "画像カタログなし" ? "画像カタログなし（画像の数は出さない）"
+        {counts === null ? "画像の数を集計中…" : counts.note === "画像カタログなし" ? "画像カタログなし（画像の数は非表示）"
           : `画像の数: 撮像日時が直近 ${RECENT_DAYS[0]} 日・${RECENT_DAYS[1]} 日（${whenText(valueText(counts.at))} 集計${counts.note ? `。${counts.note}` : ""}）`}
       </Note>
     </div>
@@ -383,10 +383,10 @@ function ImageCard({ c, on, files, read, pick }: { c: CardRow; on: boolean; file
         <Button variant="outline" size="xs" disabled={!m} onClick={() => void command("map", c)} title="QGIS の地図をこの画像の範囲へ移動して点滅" aria-label="MIKAGE の地図に表示"><MapPinIcon />地図</Button>
         {m?.markable && m.done === null ? (
           <Button variant="outline" size="xs" className="markDone" disabled={busy} onClick={() => void setDone(c, true)}
-            title="この画像の判読を終えた印（新着画像の判読済みと同じ。判読の履歴に入る）"><CheckIcon />判読済み</Button>
+            title="この画像の判読の終了を記録（新着画像の判読済みと同じ。判読の履歴に追加）"><CheckIcon />判読済み</Button>
         ) : null}
         {m?.markable && m.done !== null ? (
-          <Button variant="ghost" size="xs" className="undo text-muted-foreground" disabled={busy} onClick={() => void setDone(c, false)} title="判読済みを取消（判読の履歴からも消える）">取消</Button>
+          <Button variant="ghost" size="xs" className="undo text-muted-foreground" disabled={busy} onClick={() => void setDone(c, false)} title="判読済みを取消（判読の履歴からも削除）">取消</Button>
         ) : null}
       </div>
     </article>
@@ -419,7 +419,7 @@ export function ImageCardsBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelR
     void markCards(shown, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wroteAt]);
-  if (!mikage.on) return <Note className="m-auto text-center">画像のカードは MIKAGE から開いたときだけ（サムネイル・判読済み・開くは MIKAGE が担当）</Note>;
+  if (!mikage.on) return <Note className="m-auto text-center">画像のカードは MIKAGE から開いた場合のみ使用可能（サムネイル・判読済み・画像を開く操作は MIKAGE が実行）</Note>;
   if (!cat) return <Notice tone="warn" className="m-1">設定ファイルに画像カタログ（imageCatalogs）なし</Notice>;
   const info = feedInfo.value;
   const entry = info?.state?.catalogs.find((x) => x.label === cat.label);

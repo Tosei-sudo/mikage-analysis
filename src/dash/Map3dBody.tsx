@@ -163,14 +163,14 @@ export function Map3dBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
         <div ref={box} className="panelMap3d absolute inset-0" />
         <div className="mapTools absolute top-1.5 right-1.5 z-10 flex gap-0.5 rounded-md border bg-card/90 p-0.5 shadow-xs">
           {anyMarked ? (
-            <Button variant="ghost" size="icon-xs" title="選んだ記録へ寄せる" aria-label="選んだ記録へ寄せる" onClick={() => ctl.current?.zoomTo(marks)}><LocateFixedIcon /></Button>
+            <Button variant="ghost" size="icon-xs" title="選択した記録へ移動" aria-label="選択した記録へ移動" onClick={() => ctl.current?.zoomTo(marks)}><LocateFixedIcon /></Button>
           ) : null}
-          <Button variant="ghost" size="icon-xs" title={own.view ? "はじめの見え方に戻す" : "全体に戻す（すべての記録が入る範囲）"} aria-label="全体に戻す" disabled={!rowsAll && !own.view} onClick={() => ctl.current?.home()}><HouseIcon /></Button>
+          <Button variant="ghost" size="icon-xs" title={own.view ? "初期の表示に戻す" : "全体に戻す（すべての記録が入る範囲）"} aria-label="全体に戻す" disabled={!rowsAll && !own.view} onClick={() => ctl.current?.home()}><HouseIcon /></Button>
           <Button variant="ghost" size="icon-xs" title="北を上に" aria-label="北を上に" onClick={() => ctl.current?.north()}><CompassIcon /></Button>
           <Button variant="ghost" size="icon-xs" title="真上から・斜めからを切り替え（右ドラッグでも回転）" aria-label="真上・斜め" onClick={() => ctl.current?.tilt()}><Rotate3dIcon /></Button>
           <Button variant={buildings ? "secondary" : "ghost"} size="icon-xs" aria-pressed={buildings} title="建物（建物台帳）" aria-label="建物" onClick={() => choose({ buildings: !buildings })}><Building2Icon /></Button>
           {canShowOnMap() && a.rows.length ? (
-            <Button variant="ghost" size="icon-xs" title={picked.size ? "選んだ記録を MIKAGE（QGIS）の地図で見る" : "記録を MIKAGE（QGIS）の地図で見る"} aria-label="MIKAGE の地図で見る"
+            <Button variant="ghost" size="icon-xs" title={picked.size ? "選択した記録を MIKAGE（QGIS）の地図で表示" : "記録を MIKAGE（QGIS）の地図で表示"} aria-label="MIKAGE の地図で表示"
               onClick={() => void st.showOnMap(p, p.data ? undefined : picked.size ? [...picked] : undefined)}><MapIcon /></Button>
           ) : null}
           <DropdownMenu>
@@ -180,7 +180,7 @@ export function Map3dBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
             <DropdownMenuContent align="end">
               <DropdownMenuLabel className="text-xs text-muted-foreground">高さの強調（標高・記録・建物）</DropdownMenuLabel>
               <DropdownMenuRadioGroup value={String(up)} onValueChange={(v) => choose({ up: Number(v) })}>
-                {UPS.map((x) => <DropdownMenuRadioItem key={x} value={String(x)}>{x === 1 ? "1 倍（そのまま）" : `${x} 倍`}</DropdownMenuRadioItem>)}
+                {UPS.map((x) => <DropdownMenuRadioItem key={x} value={String(x)}>{x === 1 ? "1 倍（強調なし）" : `${x} 倍`}</DropdownMenuRadioItem>)}
               </DropdownMenuRadioGroup>
               {demNote(dem) && !own.flat ? <DropdownMenuLabel className="max-w-64 text-xs font-normal text-muted-foreground">{demNote(dem)}</DropdownMenuLabel> : null}
               <DropdownMenuSeparator />
@@ -188,8 +188,8 @@ export function Map3dBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
               {editing ? (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => { const v = ctl.current?.view(); if (v) st.setMap3d(p.id, { view: v }); }}>今の見え方を「はじめの見え方」に</DropdownMenuItem>
-                  {own.view ? <DropdownMenuCheckboxItem checked onCheckedChange={() => st.setMap3d(p.id, { view: undefined })}>はじめの見え方を固定</DropdownMenuCheckboxItem> : null}
+                  <DropdownMenuItem onSelect={() => { const v = ctl.current?.view(); if (v) st.setMap3d(p.id, { view: v }); }}>現在の表示を「初期の表示」に設定</DropdownMenuItem>
+                  {own.view ? <DropdownMenuCheckboxItem checked onCheckedChange={() => st.setMap3d(p.id, { view: undefined })}>初期の表示を固定</DropdownMenuCheckboxItem> : null}
                 </>
               ) : null}
             </DropdownMenuContent>

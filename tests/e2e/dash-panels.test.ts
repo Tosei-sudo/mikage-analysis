@@ -79,7 +79,7 @@ describe("パネルの見え方と地図の道具", () => {
 
   it("地図: 縮尺の線・円を引っ張って囲んで選ぶ", async () => {
     await page.waitForSelector("section[data-panel='地図'] .ol-scale-line .ol-scale-line-inner", { timeout: 30_000 });
-    await page.click("section[data-panel='地図'] [aria-label='円で選ぶ']");
+    await page.click("section[data-panel='地図'] [aria-label='円で選択']");
     const box = (await page.locator("section[data-panel='地図'] .panelMap").boundingBox())!;
     const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
     await page.mouse.move(cx, cy);
@@ -90,7 +90,7 @@ describe("パネルの見え方と地図の道具", () => {
     await page.mouse.up();
     const picked = () => page.evaluate(() => ((window as unknown as Win).__analysis.dash.selections.value as { panel: string; label: string }[]).map((x) => [x.panel, x.label]));
     await expect.poll(picked, { timeout: 10_000 }).toEqual([["地図", expect.stringMatching(/^OBJECTID( \d+ 件| = )/)]]);
-    await page.click("section[data-panel='地図'] [aria-label='円で選ぶ']");
+    await page.click("section[data-panel='地図'] [aria-label='円で選択']");
     await page.evaluate(() => (window as unknown as Win).__analysis.dash.clearSelection());
     await settled();
   });
@@ -131,7 +131,7 @@ describe("パネルの見え方と地図の道具", () => {
     // 日付を途中まで消して離れても、数でない文字でも、範囲は前のまま（ブラウザはどちらも空として渡す）
     const filters = () => page.evaluate(() => JSON.stringify((window as unknown as Win).__analysis.dash.selections.value));
     const before = await filters();
-    for (const [id, keys, text] of [["期間", ["Backspace"], "「から」が入力途中"], ["長さ", ["End", "-"], "「から」が数でない"]] as const) {
+    for (const [id, keys, text] of [["期間", ["Backspace"], "「から」が入力途中"], ["長さ", ["End", "-"], "「から」が数値以外"]] as const) {
       await from(id).focus();
       for (const k of keys) await page.keyboard.press(k);
       await from(id).blur();

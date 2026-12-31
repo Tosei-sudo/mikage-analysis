@@ -29,7 +29,7 @@ export function ShareButtons() {
   const ro = st.readOnly.value;
   return (
     <>
-      {ro ? null : <Button id="dashPeople" variant="outline" size="sm" aria-label="共有…" title="見せる相手と、編集できるチーム・人" onClick={() => { st.shareOpen.value = true; }}><UsersIcon /><span className={LABEL}>共有…</span></Button>}
+      {ro ? null : <Button id="dashPeople" variant="outline" size="sm" aria-label="共有…" title="公開の範囲と、編集可能なチーム・人" onClick={() => { st.shareOpen.value = true; }}><UsersIcon /><span className={LABEL}>共有…</span></Button>}
       <LinkButton id="dashShare" compact={!ro} />
     </>
   );
@@ -41,7 +41,7 @@ function LinkButton({ id, compact = false, published = false }: { id: string; co
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url);
-      status("共有のリンクをコピー（MIKAGE が動いている PC で開く）");
+      status("共有のリンクをコピー（MIKAGE を起動中の PC で開く）");
     } catch {
       setOpen(true);
     }
@@ -52,7 +52,7 @@ function LinkButton({ id, compact = false, published = false }: { id: string; co
       <Button id={id} variant="outline" size={compact ? "icon-sm" : "sm"} aria-label="リンクをコピー" onClick={() => void copy()} title={`リンクをコピー: ${url}`}><LinkIcon />{compact ? null : "リンクをコピー"}</Button>
       <DropdownMenuTrigger asChild><span /></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-[28rem] p-2">
-        <Note className="pb-1">このアドレスをコピー（MIKAGE が動いている PC で開く）</Note>
+        <Note className="pb-1">このアドレスをコピー（MIKAGE を起動中の PC で開く）</Note>
         <Input readOnly value={url} onFocus={(e) => e.target.select()} aria-label="共有のリンク" />
       </DropdownMenuContent>
     </DropdownMenu>
@@ -61,8 +61,8 @@ function LinkButton({ id, compact = false, published = false }: { id: string; co
 
 /** 一覧の札: 自分のものは見せている相手、共有されたものはできること。 */
 export function PeopleBadge({ it }: { it: DashItem }) {
-  if (it.role === "edit") return <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary">編集できる</Badge>;
-  if (it.role === "view") return <Badge variant="outline">見るだけ</Badge>;
+  if (it.role === "edit") return <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary">編集可能</Badge>;
+  if (it.role === "view") return <Badge variant="outline">閲覧のみ</Badge>;
   if (!it.mine) return null;
   if (it.members.length) return <Badge variant="outline" title={it.members.map((m) => m.name).join("・")}>{sharedWords(it.members)}</Badge>;
   return it.shared ? null : <Badge variant="outline">自分のみ</Badge>;
@@ -210,17 +210,17 @@ function ShareWindow({ it }: { it: DashItem }) {
         <DialogHeader>
           <DialogTitle className="pr-6">「{it.title}」の共有</DialogTitle>
           <DialogDescription>
-            {!it.mine ? `共有の相手を変えられるのは作成者（${it.owner}）だけ` : sharing ? "共有した相手の「共有された」の一覧に表示。「編集できる」相手は、編集して保存・前の版に戻すことも可能" : "見せる相手（チーム・人を選ぶには、管理者が表に列を追加: SHARED_WITH）"}
+            {!it.mine ? `共有の相手を変更できるのは作成者（${it.owner}）のみ` : sharing ? "共有した相手の「共有された」の一覧に表示。「編集可能」の相手は、編集して保存・前の版に戻すことも可能" : "公開の範囲（チーム・人を選択するには、管理者による表への列の追加が必要: SHARED_WITH）"}
           </DialogDescription>
         </DialogHeader>
         {it.mine && sharing ? (
           <div className="flex items-center gap-2">
             <Picker label="チームか人を追加" placeholder="チームか人を追加" offers={offers} loading={loading} query={query} value={picked} onQuery={(q) => { setQuery(q); setPicked(null); }} onPick={(o) => { setPicked(o); setQuery(o.name); }} />
-            <RoleSelect value={role} onChange={setRole} label="追加する相手ができること" />
+            <RoleSelect value={role} onChange={setRole} label="追加する相手の権限" />
             <Button id="shareAdd" variant="outline" size="sm" disabled={!picked && (loading || !query.trim())} onClick={() => add(picked ?? offers[0] ?? null)}>追加</Button>
           </div>
         ) : null}
-        {failed ? <Notice tone="warn">チームの表を読めない（ユーザー名を打てば追加は可能）: {failed}</Notice> : null}
+        {failed ? <Notice tone="warn">チームの表の取得に失敗（ユーザー名を入力すれば追加可能）: {failed}</Notice> : null}
         <ul className="-my-1 max-h-[45vh] overflow-auto border-b">
           <Row kind="user" name={it.owner} note={it.mine ? "自分" : memberNote(owner, book)}>
             <span className="shrink-0 text-xs text-muted-foreground">作成者</span>
@@ -230,8 +230,8 @@ function ShareWindow({ it }: { it: DashItem }) {
             <Row key={`${m.kind}:${m.name}`} kind={m.kind} name={m.name} note={memberNote(m, book)}>
               {it.mine ? (
                 <>
-                  <RoleSelect value={m.role} label={`${m.name} ができること`} onChange={(v) => setMembers(withMember(members, { ...m, role: v }))} />
-                  <Button variant="ghost" size="icon-xs" aria-label={`${m.name} を外す`} title="共有をやめる" onClick={() => setMembers(members.filter((x) => !sameMember(x, m)))}><XIcon /></Button>
+                  <RoleSelect value={m.role} label={`${m.name} の権限`} onChange={(v) => setMembers(withMember(members, { ...m, role: v }))} />
+                  <Button variant="ghost" size="icon-xs" aria-label={`${m.name} を除外`} title="共有を解除" onClick={() => setMembers(members.filter((x) => !sameMember(x, m)))}><XIcon /></Button>
                 </>
               ) : <span className="shrink-0 text-xs text-muted-foreground">{MEMBER_ROLES.find(([k]) => k === m.role)?.[1]}</span>}
             </Row>
@@ -244,25 +244,25 @@ function ShareWindow({ it }: { it: DashItem }) {
               <Button variant="outline" size="sm" onClick={() => { setHanding(false); setNext(""); setHeir(null); }}>取消</Button>
               <Button id="shareOwnerOk" size="sm" disabled={busy || !heir} onClick={() => void save(heir!.name)}>{busy ? <Spinner /> : null}変更</Button>
             </div>
-            <Note>共有の相手を変える・削除するのは、新しい作成者だけに。{it.mine ? "自分" : `今の作成者（${it.owner}）`}は「編集できる」相手として残る</Note>
+            <Note>共有の相手の変更と削除は、新しい作成者のみ可能。{it.mine ? "自分" : `現在の作成者（${it.owner}）`}は「編集可能」の相手として残る</Note>
           </div>
         ) : null}
         {it.mine
-          ? <Check checked={shared} onChange={setShared} title="外しても、リンクを知っている人は開ける">全員の一覧に表示</Check>
-          : <Note>{it.shared ? "全員の一覧に表示中" : "全員の一覧には出していない"}{it.publishing === "review" ? "・承認してから公開" : ""}</Note>}
+          ? <Check checked={shared} onChange={setShared} title="チェックを外しても、リンクがあれば閲覧可能">全員の一覧に表示</Check>
+          : <Note>{it.shared ? "全員の一覧に表示中" : "全員の一覧には非表示"}{it.publishing === "review" ? "・承認してから公開" : ""}</Note>}
         {it.mine && st.listing.value?.reviews ? (
-          <FieldRow label="公開の仕方" note={publishing === "review" ? "保存は確認用に入り、申請した人以外の「編集できる」人が承認すると全員に反映" : "保存すると、すぐ全員に反映"}>
-            <NativeSelect id="sharePublishing" size="sm" value={publishing} aria-label="公開の仕方" disabled={held} onChange={(e) => setPublishing(e.target.value as Publishing)}>
+          <FieldRow label="公開方法" note={publishing === "review" ? "保存すると確認用に反映し、申請者以外の「編集可能」の人が承認すると全員に反映" : "保存すると、直ちに全員に反映"}>
+            <NativeSelect id="sharePublishing" size="sm" value={publishing} aria-label="公開方法" disabled={held} onChange={(e) => setPublishing(e.target.value as Publishing)}>
               {PUBLISH_MODES.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
             </NativeSelect>
-            {held ? <Note>確認用があるため変更不可（公開するか、確認用を削除してから）</Note> : null}
+            {held ? <Note>確認用があるため変更不可（公開か、確認用の削除が必要）</Note> : null}
           </FieldRow>
         ) : null}
-        {lone ? <Notice tone="warn">承認できる人なし。「編集できる」相手を追加</Notice> : null}
+        {lone ? <Notice tone="warn">承認できる人なし。「編集可能」の相手の追加が必要</Notice> : null}
         <div className="flex items-center gap-2">
           <LinkButton id="shareLink" published />
           <span className="flex-1" />
-          <Button variant="outline" size="sm" onClick={close}>{it.mine ? "やめる" : "閉じる"}</Button>
+          <Button variant="outline" size="sm" onClick={close}>{it.mine ? "取消" : "閉じる"}</Button>
           {it.mine ? <Button id="shareSave" size="sm" disabled={busy || !changed || (mode && lone)} onClick={() => void save("")}>{busy ? <><Spinner />保存中…</> : "保存"}</Button> : null}
         </div>
       </DialogContent>

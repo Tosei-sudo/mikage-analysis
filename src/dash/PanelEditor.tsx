@@ -49,13 +49,13 @@ function titleHint({ p, b }: PanelDraft): string {
 }
 
 function sourceNote(p: Panel, any: boolean): string {
-  if (p.kind === "text") return "問いがあれば、本文の {列名} に 1 行目の値（{行数} は行の数）";
-  if (p.kind === "selector") return "データから: 列の値を候補に、データを絞る";
-  return any ? "データから作ると、同じデータのパネルどうしが選択で連動" : "データ（連動の元）は上の「データ…」で追加";
+  if (p.kind === "text") return "問いがあれば、本文の {列名} に 1 行目の値を差し込み（{行数} は行の数）";
+  if (p.kind === "selector") return "データから: 列の値を候補として、データを絞り込み";
+  return any ? "データから作成すると、同じデータのパネルどうしが選択で連動" : "データ（連動の元）は上の「データ…」で追加";
 }
 
 /** データを選ばないときの、元の言葉。 */
-const OWN_QUERY: { [K in PanelKind]?: string } = { text: "自分の問い（なしは文字だけ）", selector: "自分の問い・決めた候補", cross: "データを選択" };
+const OWN_QUERY: { [K in PanelKind]?: string } = { text: "自分の問い（なしの場合は文字のみ）", selector: "自分の問い・固定の候補", cross: "データを選択" };
 
 function HeadFields(d: PanelDraft) {
   const { p, b, set } = d;
@@ -76,9 +76,9 @@ function HeadFields(d: PanelDraft) {
           {data.map((x) => <NativeSelectOption key={x.name} value={x.name}>データ「{x.name}」</NativeSelectOption>)}
         </NativeSelect>
         {p.data && buildable(p.kind) ? (
-          <NativeSelect size="sm" value={b ? "build" : "sql"} aria-label="作り方" onChange={(e) => set(howPatch(p, e.target.value === "build"))}>
-            <NativeSelectOption value="build">項目と値を選ぶ</NativeSelectOption>
-            <NativeSelectOption value="sql">SQL で書く</NativeSelectOption>
+          <NativeSelect size="sm" value={b ? "build" : "sql"} aria-label="作成方法" onChange={(e) => set(howPatch(p, e.target.value === "build"))}>
+            <NativeSelectOption value="build">項目と値を選択</NativeSelectOption>
+            <NativeSelectOption value="sql">SQL で作成</NativeSelectOption>
           </NativeSelect>
         ) : null}
         {p.data ? <DataBadge d={data.find((x) => x.name === p.data)} /> : null}
@@ -200,7 +200,7 @@ function StackField({ p, set }: PanelDraft) {
   const hosts = all.some((x) => x.stack === p.id) ? [] : all.filter((x) => x.id !== p.id && !x.dock && !x.stack);
   if (p.kind === "selector" || !hosts.length) return null;
   return (
-    <FieldRow label="重ねる" note="ほかのパネルと同じ場所にタブで重ねる（押して切り替え）">
+    <FieldRow label="重ねる" note="他のパネルと同じ場所にタブで重ねる（押して切り替え）">
       <NativeSelect size="sm" value={p.stack ?? ""} aria-label="重ねる先" onChange={(e) => set({ stack: e.target.value || undefined })}>
         <NativeSelectOption value="">重ねない</NativeSelectOption>
         {hosts.map((h) => <NativeSelectOption key={h.id} value={h.id}>「{h.title || KIND_LABEL[h.kind]}」のタブに</NativeSelectOption>)}
@@ -211,8 +211,8 @@ function StackField({ p, set }: PanelDraft) {
 
 function ScriptField({ p, set }: PanelDraft) {
   return (
-    <FieldRow label="式" note={<>JavaScript。transform(rows) で値の変更{p.data ? "（データのパネルでは不使用）" : ""}、style(x) で色・文字。道具: num(v, 桁)・date(v, "YYYY-MM-DD")・scale(v, 最小, 最大, [色…])・palette(i)。外への通信・このページへの操作は不可、{SCRIPT_MS / 1000} 秒で打ち切り</>}>
-      <Button variant="outline" size="xs" onClick={() => set({ script: p.script.trim() ? p.script : SCRIPT_EXAMPLES[p.kind] ?? "" })} disabled={Boolean(p.script.trim())}>手本を入れる</Button>
+    <FieldRow label="式" note={<>JavaScript。transform(rows) で値を変更{p.data ? "（データのパネルでは不使用）" : ""}、style(x) で色・文字を変更。関数: num(v, 桁)・date(v, "YYYY-MM-DD")・scale(v, 最小, 最大, [色…])・palette(i)。外部との通信・このページの操作は不可、{SCRIPT_MS / 1000} 秒で打ち切り</>}>
+      <Button variant="outline" size="xs" onClick={() => set({ script: p.script.trim() ? p.script : SCRIPT_EXAMPLES[p.kind] ?? "" })} disabled={Boolean(p.script.trim())}>例を挿入</Button>
       <Textarea rows={7} className="font-mono text-xs" value={p.script} aria-label="式" spellCheck={false} placeholder="// 式なし" onChange={(e) => set({ script: e.target.value })} />
     </FieldRow>
   );
@@ -229,13 +229,13 @@ function BehaviorFields(d: PanelDraft) {
       ) : null}
       <ClockFields p={p} set={set} />
       {p.data && !(p.kind === "selector" && isAoiSelector(p.selector)) ? (
-        <FieldRow label="ほかの選択で" note={p.kind === "selector" ? "ほかの条件・選択で候補を絞る（絞り込む）か、すべて出す（連動しない）" : "同じデータ（つないだデータも）のほかのパネルで選んだとき。地図は「強調する」が既定"}>
-          <NativeSelect size="sm" value={p.link} aria-label="ほかの選択で" onChange={(e) => set({ link: e.target.value as LinkMode })}>
+        <FieldRow label="他のパネルの選択" note={p.kind === "selector" ? "他の条件・選択で候補を絞り込む（絞り込む）か、すべて表示（連動しない）" : "同じデータ（結合したデータも含む）の他のパネルで選択したときの動作。地図は「強調する」が既定"}>
+          <NativeSelect size="sm" value={p.link} aria-label="他のパネルの選択" onChange={(e) => set({ link: e.target.value as LinkMode })}>
             {LINK_MODES.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
           </NativeSelect>
         </FieldRow>
       ) : null}
-      <FieldRow label="説明" note="題の横の ⓘ で出す（データの出どころ・見方など）">
+      <FieldRow label="説明" note="題の横の ⓘ に表示（データの出典・見方など）">
         <Textarea rows={2} value={p.note ?? ""} aria-label="説明" onChange={(e) => set({ note: e.target.value })} />
       </FieldRow>
       {EMPTY_KINDS.has(p.kind) ? (
@@ -286,10 +286,10 @@ export function PanelEditor() {
           <TrialField {...d} {...trial} />
           {p.kind === "chart" ? <ChartFields {...d} /> : null}
           <BehaviorFields {...d} />
-          {!pickOk(p) ? <Notice tone="warn">:名前 は文字で始まり、文字・数字・_ のみ</Notice> : null}
+          {!pickOk(p) ? <Notice tone="warn">:名前 は文字で始め、文字・数字・_ のみ使用可能</Notice> : null}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={close}>やめる</Button>
+          <Button variant="outline" onClick={close}>取消</Button>
           <Button id="panelApply" disabled={!pickOk(p) || !selectorOk(p) || !throughOk(p)} onClick={() => { st.putPanel(finished(p, b)); close(); }}>反映</Button>
         </DialogFooter>
       </DialogContent>

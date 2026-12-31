@@ -177,12 +177,12 @@ export function RouletteBody({ p, r }: { p: Panel; r: st.PanelResult | undefined
     if (!a) return <div className="m-auto"><Spinner /></div>;
   }
   const restore = state.out.length ? (
-    <Button variant="ghost" size="xs" className="rouletteRestore" disabled={spinning} onClick={() => save({ ...state, out: [] })}>外した {state.out.length} 件を戻す</Button>
+    <Button variant="ghost" size="xs" className="rouletteRestore" disabled={spinning} onClick={() => save({ ...state, out: [] })}>除外した {state.out.length} 件を戻す</Button>
   ) : null;
   if (!slices.length) {
     return (
       <div className="m-auto flex flex-col items-center gap-2 text-center">
-        <Note>{state.out.length ? "候補をすべて外した" : `候補なし${st.editing.value ? "（「編集…」で候補を入力）" : ""}`}</Note>
+        <Note>{state.out.length ? "候補はすべて除外済み" : `候補なし${st.editing.value ? "（「編集…」で候補を入力）" : ""}`}</Note>
         {restore}
       </div>
     );
@@ -247,17 +247,17 @@ export function RouletteBody({ p, r }: { p: Panel; r: st.PanelResult | undefined
             <span className="shrink-0 text-sm text-muted-foreground">に決定！</span>
           </>
         ) : (
-          <span className="text-sm text-muted-foreground">真ん中を押して回す</span>
+          <span className="text-sm text-muted-foreground">中央を押して回す</span>
         )}
       </div>
       {state.history.length > 1 && !spinning ? (
-        <Note className="max-w-full overflow-hidden text-center text-ellipsis whitespace-nowrap" title="この画面を開いている間だけ">
+        <Note className="max-w-full overflow-hidden text-center text-ellipsis whitespace-nowrap" title="この画面を開いている間のみ">
           これまで: {[...state.history].reverse().join(" → ")}
         </Note>
       ) : null}
       <div className="flex flex-wrap items-center justify-center gap-1.5">
-        {state.winner && !spinning ? <Button size="xs" className="rouletteAgain" onClick={() => spin(spec.drop)}>もう一度回す</Button> : null}
-        {state.winner && !spinning && !spec.drop && now.length > 1 ? <Button variant="outline" size="xs" className="rouletteDrop" onClick={() => spin(true)}>当たりを外して回す</Button> : null}
+        {state.winner && !spinning ? <Button size="xs" className="rouletteAgain" onClick={() => spin(spec.drop)}>再度回す</Button> : null}
+        {state.winner && !spinning && !spec.drop && now.length > 1 ? <Button variant="outline" size="xs" className="rouletteDrop" onClick={() => spin(true)}>当たりを除外して回す</Button> : null}
         {restore}
       </div>
     </div>
@@ -315,7 +315,7 @@ export function RouletteEditor({ open }: { open: Panel }) {
             <Input className="h-8" value={p.title} aria-label="題" placeholder="ルーレット" onChange={(e) => set({ title: e.target.value })} />
           </FieldRow>
           <FieldRow label="候補">
-            <NativeSelect size="sm" value={spec.from} aria-label="候補の作り方" onChange={(e) => {
+            <NativeSelect size="sm" value={spec.from} aria-label="候補の指定方法" onChange={(e) => {
               const from = e.target.value as RouletteFrom;
               setP({ ...p, data: from === "data" ? data : "", roulette: { ...spec, from } });
             }}>
@@ -323,13 +323,13 @@ export function RouletteEditor({ open }: { open: Panel }) {
             </NativeSelect>
           </FieldRow>
           {hand ? (
-            <FieldRow label="" note={`1 行に 1 つ。「佐藤 *2」で当たりやすさ 2 倍（同じ名前は足す）。候補 ${items.length} 件`}>
+            <FieldRow label="" note={`1 行に 1 つ。「佐藤 *2」で当たる確率が 2 倍（同じ名前は合算）。候補 ${items.length} 件`}>
               <Textarea rows={8} value={spec.items} aria-label="候補" placeholder={"佐藤\n鈴木\n田中 *2"} onChange={(e) => setSpec({ items: e.target.value })} />
             </FieldRow>
           ) : (
             <>
-              {!dataNames.length ? <Notice tone="warn">データなし（ダッシュボードの「データ…」で追加すると、その列の値を候補に）</Notice> : null}
-              <FieldRow label="データ" note="ほかのパネルで絞り込んだあとの値が候補">
+              {!dataNames.length ? <Notice tone="warn">データなし（ダッシュボードの「データ…」で追加すると、その列の値を候補に使用可能）</Notice> : null}
+              <FieldRow label="データ" note="他のパネルで絞り込んだ後の値が候補">
                 <NativeSelect size="sm" value={data} aria-label="データ" onChange={(e) => set({ data: e.target.value })}>
                   {dataNames.map((n) => <NativeSelectOption key={n} value={n}>データ「{n}」</NativeSelectOption>)}
                 </NativeSelect>
@@ -340,7 +340,7 @@ export function RouletteEditor({ open }: { open: Panel }) {
                   {(spec.column && !dcols.includes(spec.column) ? [spec.column, ...dcols] : dcols).map((c) => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}
                 </NativeSelect>
               </FieldRow>
-              <FieldRow label="重み" note="扇の大きさ（当たりやすさ）">
+              <FieldRow label="重み" note="扇の大きさ（当たる確率）">
                 <NativeSelect size="sm" value={spec.weigh} aria-label="重み" onChange={(e) => setSpec({ weigh: e.target.value as RouletteWeigh })}>
                   {ROULETTE_WEIGHS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
                 </NativeSelect>
@@ -352,10 +352,10 @@ export function RouletteEditor({ open }: { open: Panel }) {
                 ) : null}
               </FieldRow>
               <FieldRow label="当たり">
-                <Check checked={spec.link} label="当たりでほかのパネルを絞り込む" onChange={(link) => setSpec({ link })}>当たりでほかのパネルを絞り込む（連動）</Check>
+                <Check checked={spec.link} label="当たりで他のパネルを絞り込む" onChange={(link) => setSpec({ link })}>当たりで他のパネルを絞り込む（連動）</Check>
               </FieldRow>
-              <FieldRow label="ほかの選択で">
-                <NativeSelect size="sm" value={p.link === "none" ? "none" : "filter"} aria-label="ほかの選択で" onChange={(e) => set({ link: e.target.value as LinkMode })}>
+              <FieldRow label="他のパネルの選択">
+                <NativeSelect size="sm" value={p.link === "none" ? "none" : "filter"} aria-label="他のパネルの選択" onChange={(e) => set({ link: e.target.value as LinkMode })}>
                   <NativeSelectOption value="filter">候補を絞り込む</NativeSelectOption>
                   <NativeSelectOption value="none">連動しない（すべての値が候補）</NativeSelectOption>
                 </NativeSelect>
@@ -363,20 +363,20 @@ export function RouletteEditor({ open }: { open: Panel }) {
             </>
           )}
           <FieldRow label={hand ? "当たり" : ""}>
-            <Check checked={spec.drop} label="当たりを次から外す" onChange={(drop) => setSpec({ drop })}>当たりを次から外す（順番決め。この画面の中だけ）</Check>
+            <Check checked={spec.drop} label="当たりを次回から除外" onChange={(drop) => setSpec({ drop })}>当たりを次回から除外（順番決め用。この画面でのみ有効）</Check>
           </FieldRow>
           <FieldRow label="回る時間">
             <NativeSelect size="sm" value={spec.speed} aria-label="回る時間" onChange={(e) => setSpec({ speed: e.target.value as RouletteSpec["speed"] })}>
               {ROULETTE_SPEEDS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
             </NativeSelect>
           </FieldRow>
-          <FieldRow label="説明" note="題の横の ⓘ で出す">
+          <FieldRow label="説明" note="題の横の ⓘ に表示">
             <Textarea rows={2} value={p.note ?? ""} aria-label="説明" onChange={(e) => set({ note: e.target.value })} />
           </FieldRow>
-          <Note className="pt-1">当たりは偏りのない乱数で先に決めてから回す。結果はこの画面の中だけ（ブラウザにもダッシュボードにも残さない）</Note>
+          <Note className="pt-1">当たりは偏りのない乱数で先に決定。結果はこの画面でのみ表示（ブラウザにもダッシュボードにも保存しない）</Note>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={close}>やめる</Button>
+          <Button variant="outline" onClick={close}>取消</Button>
           <Button id="panelApply" disabled={!ok} onClick={() => { st.putPanel(finish()); close(); }}>反映</Button>
         </DialogFooter>
       </DialogContent>

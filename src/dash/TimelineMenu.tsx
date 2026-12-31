@@ -15,7 +15,7 @@ function useData(made: DataDef): string | null {
   const had = l.data.find((d) => d.text === made.text);
   if (had) return had.name;
   if (l.data.length >= MAX_DATA) {
-    status(`データが ${MAX_DATA} 個まで（「データ…」で減らしてから）`, "bad");
+    status(`データは ${MAX_DATA} 個まで（「データ…」での削除が必要）`, "bad");
     return null;
   }
   let name = made.name;
@@ -35,7 +35,7 @@ export async function addRequestFunnel(): Promise<void> {
   const name = useData(m.data);
   if (!name) return;
   st.putPanel(funnelPanel(st.blankPanel("chart"), m, name, st.layout.peek().panels));
-  status(`「撮像依頼の流れ」を追加${m.missing.length ? `（設定ファイルに表がなく 0 の段: ${m.missing.join("・")}）` : ""}（パネルの編集で分ける列・段を変更）`, m.missing.length ? "bad" : undefined);
+  status(`「撮像依頼の流れ」を追加${m.missing.length ? `（設定ファイルに表がなく 0 件の段: ${m.missing.join("・")}）` : ""}（パネルの編集で区分する列・段を変更）`, m.missing.length ? "bad" : undefined);
 }
 
 /** メニューの「撮像依頼の流れ（ファネル）」。 */
@@ -43,7 +43,7 @@ export function FunnelItem() {
   const ok = tables.value.some((t) => t.kind === "TBL_IMAGING_REQUEST");
   return (
     <DropdownMenuItem id="addRequestFunnel" className="mikagePart" disabled={!ok} onSelect={() => void addRequestFunnel()}
-      title={ok ? "撮像依頼 → 撮像 → 画像 → 判読 → 通報 の件数と、途中で進まなかった件数（チームごと。期間・選択で絞る）" : "設定ファイルに撮像依頼の表なし"}>
+      title={ok ? "撮像依頼 → 撮像 → 画像 → 判読 → 通報 の件数と、途中で止まった件数（チームごと。期間・選択で絞り込み）" : "設定ファイルに撮像依頼の表なし"}>
       <FilterIcon />撮像依頼の流れ（ファネル）
     </DropdownMenuItem>
   );
@@ -62,7 +62,7 @@ export async function addTimeline(id: string): Promise<void> {
   const name = useData(m.data);
   if (!name) return;
   st.putPanel(timelinePanel(st.blankPanel("chart"), m, name, st.layout.peek().panels));
-  status(`「${m.title}」を追加（パネルの編集で行・始まり・終わり・色分け・進捗・前の作業の列を変更）`);
+  status(`「${m.title}」を追加（パネルの編集で行・開始・終了・色分け・進捗・前の作業の列を変更）`);
 }
 
 /** メニューの「タイムライン ▸」。 */
@@ -71,7 +71,7 @@ export function TimelineMenu() {
   const ready = new Set(timelinesFor((t) => known.has(t)));
   return (
     <DropdownMenuSub>
-      <DropdownMenuSubTrigger id="addTimeline" className="mikagePart" title="行（地点・衛星・依頼・作業…）× 時間。期間は帯、時刻は点、色は列の値。進捗と前後関係の線も">
+      <DropdownMenuSubTrigger id="addTimeline" className="mikagePart" title="行（地点・衛星・依頼・作業…）× 時間。期間は帯、時刻は点、色は列の値で表示。進捗と前後関係の線も表示可能">
         <GanttChartIcon />タイムライン（ガントチャート）
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent>

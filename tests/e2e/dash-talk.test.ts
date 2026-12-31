@@ -109,7 +109,7 @@ describe("コメント", () => {
     await other.click("[data-panel=p1] [aria-label*='の操作']");
     await other.click("[role=menuitem]:has-text('コメント…')");
     await other.waitForSelector(".talkPane textarea[aria-label='「種類の件数」にコメント']");
-    expect(await other.textContent(".talkPane")).toContain("今の表示も残す（直近 7 日・船舶）");
+    expect(await other.textContent(".talkPane")).toContain("現在の表示も記録（直近 7 日・船舶）");
     await other.fill(".talkPane textarea", "<30 件に減った。確認してほしい");
     await other.keyboard.press("Control+Enter");
     await other.waitForSelector(".commentThread");
@@ -124,15 +124,15 @@ describe("コメント", () => {
   it("答えが届かずに書き直しても 1 つ", async () => {
     const lost = async (route: Route) => { await fetchAsPage(route); await route.abort(); };
     await other.route("**/mikage/dashboards/comment", lost);
-    await other.selectOption(".talkPane [aria-label=付けるところ]", "");
+    await other.selectOption(".talkPane [aria-label=コメントの対象]", "");
     await other.fill(".talkPane textarea[aria-label=画面全体にコメント]", "月曜の打ち合わせで使う");
-    await other.click(".talkPane button:has-text('書く')");
+    await other.click(".talkPane button:has-text('送信')");
     await other.waitForSelector("#status .msg.bad:has-text('コメントを書けない')", { timeout: 30_000 });
     await other.unroute("**/mikage/dashboards/comment", lost);
     expect(await other.inputValue(".talkPane textarea")).toBe("月曜の打ち合わせで使う");
-    await other.click(".talkPane button:has-text('書く')");
+    await other.click(".talkPane button:has-text('送信')");
     await other.waitForFunction(() => document.querySelector("#dashComments")?.textContent === "コメント2");
-    await other.click(".talkPane button:has-text('すべて出す')");
+    await other.click(".talkPane button:has-text('すべて表示')");
     expect(await other.locator(".commentThread").count()).toBe(2);
   });
 
@@ -145,13 +145,13 @@ describe("コメント", () => {
     const before = await bodies();
     await other.route("**/mikage/dashboards/comment", lost);
     await other.fill(".talkPane textarea[aria-label=画面全体にコメント]", "届いたか分からない");
-    await other.click(".talkPane button:has-text('書く')");
+    await other.click(".talkPane button:has-text('送信')");
     await expect.poll(() => bodies()).toContain(":届いたか分からない");
     await other.waitForFunction(() => !(document.querySelector(".talkPane textarea") as HTMLTextAreaElement).disabled);
     await other.unroute("**/mikage/dashboards/comment", lost);
-    await other.selectOption(".talkPane [aria-label=付けるところ]", "p2");
+    await other.selectOption(".talkPane [aria-label=コメントの対象]", "p2");
     await other.fill(".talkPane textarea[aria-label='「画像の件数」にコメント']", "画像の数を見直す");
-    await other.click(".talkPane button:has-text('書く')");
+    await other.click(".talkPane button:has-text('送信')");
     await other.waitForFunction(() => (document.querySelector(".talkPane textarea") as HTMLTextAreaElement).value === "");
     expect((await bodies()).filter((x) => !before.includes(x)).sort()).toEqual([":届いたか分からない", "p2:画像の数を見直す"]);
     // 後片付け
@@ -160,7 +160,7 @@ describe("コメント", () => {
       await sure(other, "削除");
       await other.locator(".commentThread", { hasText: text }).waitFor({ state: "detached" });
     }
-    await other.selectOption(".talkPane [aria-label=付けるところ]", "");
+    await other.selectOption(".talkPane [aria-label=コメントの対象]", "");
   });
 
   it("作った人が見て「この表示にする」・返信・対応済み", async () => {
@@ -170,24 +170,24 @@ describe("コメント", () => {
     await mine.click("[data-panel=p1] .panelTalk");
     const card = mine.locator(".commentThread");
     expect(await card.count()).toBe(1);
-    expect(await card.locator(".commentState").textContent()).toBe("書いたとき: 直近 7 日・船舶");
-    await card.locator("button:has-text('この表示にする')").click();
+    expect(await card.locator(".commentState").textContent()).toBe("投稿時: 直近 7 日・船舶");
+    await card.locator("button:has-text('この表示を再現')").click();
     expect(await state(mine)).toMatchObject({ period: "7d", values: { 種類: "船舶" } });
     await card.locator("button:has-text('返信')").click();
     await mine.fill(".commentThread textarea", "画像を確認した");
-    await mine.click(".commentThread button:has-text('返信する')");
+    await mine.click(".commentThread button:has-text('返信')");
     await mine.waitForFunction(() => document.querySelectorAll(".commentThread .commentRow").length === 2);
     await mine.click(".commentThread button:has-text('対応済みにする')");
     await mine.waitForFunction(() => document.querySelector("#dashComments")?.textContent === "コメント1");
     expect(await mine.locator(".commentThread").count()).toBe(0);
     expect(await mine.locator(".panelTalk").count()).toBe(0);
-    await mine.click(".talkPane label:has-text('対応済みも出す')");
+    await mine.click(".talkPane label:has-text('対応済みも表示')");
     expect(await mine.textContent(".commentThread")).toContain("対応済み（root）");
   });
 
   it("ほかの人は、ほかの人の返信がある自分のコメントを消せない。作った人は話ごと消せる", async () => {
     await other.click("button:has-text('更新')");
-    await other.click(".talkPane label:has-text('対応済みも出す')");
+    await other.click(".talkPane label:has-text('対応済みも表示')");
     await other.waitForSelector(".commentThread[data-done]");
     expect(await other.locator(".commentThread[data-done] [aria-label$='のコメントを削除']").count()).toBe(0);
     expect(await other.locator(".commentThread:not([data-done]) [aria-label$='のコメントを削除']").count()).toBe(1);
@@ -233,12 +233,12 @@ describe("変更履歴", () => {
   });
 
   it("この版を見る: 見るだけ。今の版に戻れる", async () => {
-    await mine.click(".versionRow[data-revision='1'] button:has-text('この版を見る')");
+    await mine.click(".versionRow[data-revision='1'] button:has-text('この版を表示')");
     await mine.waitForSelector(".versionBar");
     expect(await state(mine)).toMatchObject({ panels: ["種類の件数", "画像の件数"], item: { title: "コメントの試し（改）" } });
     expect(await mine.textContent("#dashTitle")).toBe(TITLE); // 題もその版のもの
     expect(await mine.locator("#dashEdit").count()).toBe(0);
-    await mine.click(".versionBar button:has-text('今の版に戻る')");
+    await mine.click(".versionBar button:has-text('現在の版に戻る')");
     await mine.waitForFunction(() => !document.querySelector(".versionBar"));
     expect((await state(mine)).panels).toEqual(["種類の件数"]);
     expect(await mine.textContent("#dashTitle")).toBe("コメントの試し（改）");
@@ -276,7 +276,7 @@ describe("変更履歴", () => {
   it("編集をやめると、変えた題名も元に戻る", async () => {
     await mine.click("#dashEdit");
     await mine.evaluate(() => (window as unknown as Win).__analysis.dash.setItemProps({ title: "書きかけ" }));
-    await mine.click("button:has-text('やめる')");
+    await mine.click("button:has-text('取消')");
     await sure(mine, "破棄");
     await mine.waitForSelector("#dashEdit");
     expect(await mine.textContent("#dashTitle")).toBe(TITLE);

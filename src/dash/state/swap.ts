@@ -90,7 +90,7 @@ export function arrangeNow(how: Arrange): void {
   const l = layout.peek();
   const panels = arrange(l.panels, how);
   if (JSON.stringify(panels.map((p) => [p.id, p.x, p.y, p.w, p.h])) === JSON.stringify(l.panels.map((p) => [p.id, p.x, p.y, p.w, p.h]))) {
-    status("整える所なし（同じ段から始まるパネルがそろっている）");
+    status("調整が必要な箇所なし（同じ段から始まるパネルは整列済み）");
     return;
   }
   change({ ...l, panels });

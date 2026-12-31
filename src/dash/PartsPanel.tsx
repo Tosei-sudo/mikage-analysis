@@ -78,9 +78,9 @@ export function PartsBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
   const own = useMemo((): OwnParts | undefined => (b?.plans.members ? (o) => partsOf(b.plans, o) : undefined), [b]);
   const mine = useMemo(() => recs.filter((o) => under(o.kind, cls)), [recs, cls]);
   if (problem) return <Note className="m-auto text-center">{problem}</Note>;
-  if (!cols.record) return <Note className="m-auto text-center">記録 ID（OBS_ID）の列なし。可動部は記録 ID で記録と結ぶ</Note>;
-  if (!b) return <Note className="m-auto text-center">{loading === "error" ? `可動部を読めない: ${book.error.value}` : "可動部を読み込み中…"}</Note>;
-  if (!classes.length) return <Note className="m-auto text-center">{b.note || (r?.base ? "絞り込んだ中に、平面図に可動部のある分類の在の記録なし" : "平面図に可動部のある分類の記録なし（分類体系の「可動部（平面図）」）")}</Note>;
+  if (!cols.record) return <Note className="m-auto text-center">記録 ID（OBS_ID）の列なし。可動部は記録 ID で記録と結合</Note>;
+  if (!b) return <Note className="m-auto text-center">{loading === "error" ? `可動部の取得に失敗: ${book.error.value}` : "可動部を読み込み中…"}</Note>;
+  if (!classes.length) return <Note className="m-auto text-center">{b.note || (r?.base ? "絞り込んだ範囲に、平面図に可動部のある分類の在の記録なし" : "平面図に可動部のある分類の記録なし（分類体系の「可動部（平面図）」）")}</Note>;
   const pick = (rows: number[], label: string, e: React.MouseEvent) => pickRows(p, r, rows, label, e.ctrlKey || e.metaKey || e.shiftKey);
   const front = frontOf(cls);
   return (
@@ -89,7 +89,7 @@ export function PartsBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
         <NativeSelect size="sm" value={cls} aria-label="分類" onChange={(e) => { setKind(e.target.value); setPartId(null); }}>
           {classes.map(([k, n]) => <NativeSelectOption key={k} value={k}>{k}（{n}）</NativeSelectOption>)}
         </NativeSelect>
-        <ToggleGroup type="single" size="sm" variant="outline" value={v} onValueChange={(x) => { if (x) setView(x as PartsView); }} aria-label="見せ方">
+        <ToggleGroup type="single" size="sm" variant="outline" value={v} onValueChange={(x) => { if (x) setView(x as PartsView); }} aria-label="表示方法">
           {PARTS_VIEWS.map(([k, l]) => <ToggleGroupItem key={k} value={k} className="h-6 px-2 text-xs">{l}</ToggleGroupItem>)}
         </ToggleGroup>
       </div>
@@ -117,10 +117,10 @@ function NowTable({ p, recs, defs, own, start, end, front, r, onPick }: {
   p: Panel; recs: PartRec[]; defs: PartDef[]; own?: OwnParts; start: number | null; end: number | null; front: string; r?: st.PanelResult; onPick: (rows: number[], label: string, e: React.MouseEvent) => void;
 }) {
   const rows = useMemo(() => nowTable(recs, defs, start, end, TURN, own), [recs, defs, own, start, end]);
-  if (!rows.length) return <Note className="m-auto text-center">{p.empty || "期間の中にこの分類の記録なし"}</Note>;
+  if (!rows.length) return <Note className="m-auto text-center">{p.empty || "期間内にこの分類の記録なし"}</Note>;
   return (
     <div className="min-h-0 flex-1 overflow-auto rounded border">
-      <table className="partsNow w-full border-separate border-spacing-0 text-xs" aria-label="いまの一覧">
+      <table className="partsNow w-full border-separate border-spacing-0 text-xs" aria-label="現在の一覧">
         <thead className="sticky top-0 z-10 bg-background text-muted-foreground">
           <tr>
             <th className="sticky left-0 z-20 border-b bg-background px-2 py-1 text-left font-medium">対象物</th>
@@ -173,7 +173,7 @@ function Board({ recs: all, defs, own, part, setPart, unit, setUnit, start, end,
         <NativeSelect size="sm" value={d.id} aria-label="可動部" onChange={(e) => setPart(e.target.value)}>
           {(withStates.length ? withStates : defs).map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.name}</NativeSelectOption>)}
         </NativeSelect>
-        <ToggleGroup type="single" size="sm" variant="outline" value={unit} onValueChange={(x) => { if (x) setUnit(x as PartsUnit); }} aria-label="ますの幅">
+        <ToggleGroup type="single" size="sm" variant="outline" value={unit} onValueChange={(x) => { if (x) setUnit(x as PartsUnit); }} aria-label="マスの幅">
           {PARTS_UNITS.map(([k, l]) => <ToggleGroupItem key={k} value={k} className="h-6 px-2 text-xs">{l}</ToggleGroupItem>)}
         </ToggleGroup>
         <span className="text-muted-foreground">対象物 {board.things}・記録 {board.records}</span>
@@ -203,7 +203,7 @@ function Board({ recs: all, defs, own, part, setPart, unit, setUnit, start, end,
             );
           })}
         </svg>
-      ) : <Note>期間の中に記録なし</Note>}
+      ) : <Note>期間内に記録なし</Note>}
       {n ? <div className="flex shrink-0 justify-between text-[11px] text-muted-foreground"><span>{md(board.starts[0])}</span><span>{md(board.starts[n - 1])}{unit === "week" ? "〜" : ""}</span></div> : null}
       {board.trends.length ? (
         <table className="partsTrends mt-1 w-full shrink-0 text-xs" aria-label="平常との差">
@@ -227,7 +227,7 @@ function Changes({ p, recs, defs, own, start, end, r, onPick }: {
   p: Panel; recs: PartRec[]; defs: PartDef[]; own?: OwnParts; start: number | null; end: number | null; r?: st.PanelResult; onPick: (rows: number[], label: string, e: React.MouseEvent) => void;
 }) {
   const list = useMemo(() => partChanges(recs.filter((o) => end === null || o.t <= end), defs, start, TURN, own), [recs, defs, own, start, end]);
-  if (!list.length) return <Note className="m-auto text-center">{p.empty || "期間の中に可動部の変わった記録なし"}</Note>;
+  if (!list.length) return <Note className="m-auto text-center">{p.empty || "期間内に可動部の変わった記録なし"}</Note>;
   return (
     <div className="min-h-0 flex-1 overflow-auto rounded border">
       <table className="partsChanges w-full border-separate border-spacing-0 text-xs" aria-label="変わった記録">

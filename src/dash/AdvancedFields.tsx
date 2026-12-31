@@ -36,22 +36,22 @@ export function GoalFields({ p, set, columns }: { p: Panel; set: Set; columns: s
   const word = g.kind === "limit" ? "上限" : "目標";
   return (
     <>
-      <FieldRow label="目標・上限" note={g.kind === "limit" ? "超えたくない値（年間上限など）。見通しが超えると赤" : "届かせたい値。見通しが届かないと黄"}>
-        <NativeSelect size="sm" value={g.kind} aria-label="目標か上限か" onChange={(e) => put({ kind: e.target.value as GoalKind })}>
+      <FieldRow label="目標・上限" note={g.kind === "limit" ? "超えてはならない値（年間上限など）。見通しが超過すると赤" : "達成したい値。見通しが未達だと黄"}>
+        <NativeSelect size="sm" value={g.kind} aria-label="目標・上限の別" onChange={(e) => put({ kind: e.target.value as GoalKind })}>
           {GOAL_KINDS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
         </NativeSelect>
         <CommitInput className="h-7 w-28 text-xs" inputMode="decimal" value={g.target} aria-label={`${word}の値`} disabled={Boolean(g.targetColumn)} onCommit={(t) => put({ target: numOr(t, g.target) })} />
-        <ColumnPick value={g.targetColumn} columns={columns} none="数で決める" label={`${word}の列`} onChange={(v) => put({ targetColumn: v })} />
+        <ColumnPick value={g.targetColumn} columns={columns} none="数値で指定" label={`${word}の列`} onChange={(v) => put({ targetColumn: v })} />
       </FieldRow>
-      <FieldRow label="数える値" note="問いの結果の日時の列と値の列（記録 1 件が 1 行でも、日ごとの集計でもよい）。期間の始めから足す">
+      <FieldRow label="集計する値" note="問いの結果の日時の列と値の列（記録 1 件が 1 行でも、日ごとの集計でも可）。期間の開始から累計">
         <ColumnPick value={g.time} columns={columns} none="日時: 自動" label="日時の列" onChange={(v) => put({ time: v })} />
-        <ColumnPick value={g.value} columns={columns} none="値: 件数（行の数）" label="足す値の列" onChange={(v) => put({ value: v })} />
+        <ColumnPick value={g.value} columns={columns} none="値: 件数（行の数）" label="合計する値の列" onChange={(v) => put({ value: v })} />
       </FieldRow>
-      <FieldRow label="期間と見通し" note="今の期間の始めから今日までの累計と、期末の見通し（去年の伸び方は去年の同じ期間の行が要る）">
+      <FieldRow label="期間と見通し" note="現在の期間の開始から今日までの累計と、期末の見通し（前年の推移を使う場合は、前年の同じ期間の行が必要）">
         <NativeSelect size="sm" value={g.span} aria-label="期間" onChange={(e) => put({ span: e.target.value as GoalSpan })}>
           {GOAL_SPANS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
         </NativeSelect>
-        <NativeSelect size="sm" value={g.method} aria-label="見通しの立て方" onChange={(e) => put({ method: e.target.value as GoalMethod })}>
+        <NativeSelect size="sm" value={g.method} aria-label="見通しの計算方法" onChange={(e) => put({ method: e.target.value as GoalMethod })}>
           {GOAL_METHODS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
         </NativeSelect>
       </FieldRow>
@@ -74,7 +74,7 @@ export function DrillFields({ p, set, b, columns }: { p: Panel; set: Set; b: Bui
   const put = (next: DrillLevel[]) => set({ drill: next.length ? { levels: next.slice(0, MAX_LEVELS) } : undefined });
   const ladder = timeLadder(b);
   return (
-    <FieldRow label="ドリルダウン" note="見る人が値を右クリック →「の中を見る」で、その中を次の段で細かく（上のパンくずで戻る）">
+    <FieldRow label="ドリルダウン" note="閲覧者が値を右クリックして「〇〇の内訳を表示」を選択すると、次の段で詳細を表示（上のパンくずで戻る）">
       <div className="flex w-full flex-col gap-1">
         {levels.map((l, i) => (
           <div key={i} className="drillLevel flex flex-wrap items-center gap-1 text-xs">
@@ -88,9 +88,9 @@ export function DrillFields({ p, set, b, columns }: { p: Panel; set: Set; b: Bui
         ))}
         <div className="flex flex-wrap gap-1">
           <Button variant="outline" size="xs" disabled={levels.length >= MAX_LEVELS || !b.group} onClick={() => put([...levels, { column: "", time: "" }])}><PlusIcon />段を追加</Button>
-          {ladder.length && !levels.length ? <Button variant="outline" size="xs" onClick={() => put(ladder)}>日時で細かく（{ladder.map((l) => TIME_BINS.find(([k]) => k === l.time)?.[1]).join(" → ")}）</Button> : null}
+          {ladder.length && !levels.length ? <Button variant="outline" size="xs" onClick={() => put(ladder)}>日時で詳細化（{ladder.map((l) => TIME_BINS.find(([k]) => k === l.time)?.[1]).join(" → ")}）</Button> : null}
         </div>
-        {!b.group ? <Note>項目の列を選ぶと決められる</Note> : null}
+        {!b.group ? <Note>項目の列を選択すると設定可能</Note> : null}
       </div>
     </FieldRow>
   );
@@ -103,7 +103,7 @@ export function ThroughFields({ p, set, columns }: { p: Panel; set: Set; columns
   const put = (patch: Partial<ThroughSpec> | null) => set({ through: patch === null ? undefined : { ...(t ?? { dashboard: "", param: "", column: "", label: "" }), ...patch } });
   const bad = t && (!t.dashboard || !isParamName(t.param));
   return (
-    <FieldRow label="別のダッシュボードで開く" note="見る人が値を右クリックして、その値を開いた先の共通の条件 :名前 に入れて開く（ドリルスルー。開いた先の「戻る」で戻る）">
+    <FieldRow label="別のダッシュボードで開く" note="閲覧者が値を右クリックすると、その値を移動先の共通の条件 :名前 に渡して開く（ドリルスルー。移動先の「戻る」で戻る）">
       <NativeSelect size="sm" value={t?.dashboard ?? ""} aria-label="開くダッシュボード" onChange={(e) => (e.target.value ? put({ dashboard: e.target.value }) : put(null))}>
         <NativeSelectOption value="">しない</NativeSelectOption>
         {t?.dashboard && !items.some((x) => x.id === t.dashboard) ? <NativeSelectOption value={t.dashboard}>（一覧にない {t.dashboard}）</NativeSelectOption> : null}
@@ -112,11 +112,11 @@ export function ThroughFields({ p, set, columns }: { p: Panel; set: Set; columns
       {t ? (
         <>
           <span className="inline-flex items-center gap-1 text-xs">:
-            <Input className="h-7 w-28 text-xs" value={t.param} aria-label="開いた先の :名前" aria-invalid={!isParamName(t.param)} placeholder="名前" onChange={(e) => put({ param: e.target.value.trim() })} />
+            <Input className="h-7 w-28 text-xs" value={t.param} aria-label="移動先の :名前" aria-invalid={!isParamName(t.param)} placeholder="名前" onChange={(e) => put({ param: e.target.value.trim() })} />
           </span>
           <ColumnPick value={t.column} columns={columns} none="値: 押した項目" label="渡す値の列" onChange={(v) => put({ column: v })} />
-          <Input className="h-7 w-48 text-xs" value={t.label} aria-label="メニューの文字" placeholder="メニューの文字（例: 詳しく見る）" onChange={(e) => put({ label: e.target.value })} />
-          {bad ? <Notice tone="warn" className="w-full">開くダッシュボードと :名前（文字で始まり、文字・数字・_ のみ）を入力</Notice> : null}
+          <Input className="h-7 w-48 text-xs" value={t.label} aria-label="メニューの文字" placeholder="メニューの文字（例: 詳細を表示）" onChange={(e) => put({ label: e.target.value })} />
+          {bad ? <Notice tone="warn" className="w-full">開くダッシュボードと :名前（文字で始め、文字・数字・_ のみ使用可能）を入力</Notice> : null}
         </>
       ) : null}
     </FieldRow>
@@ -131,9 +131,9 @@ export function CompareField({ p, set }: { p: Panel; set: Set }) {
   if (!COMPARED.has(p.kind)) return null;
   const hasPeriod = Boolean(st.layout.value.period) || Boolean(st.layout.value.timebar);
   return (
-    <FieldRow label="前と比べる" note={hasPeriod ? "上の期間で選んだ期間と、その前の期間・前の年の同じ期間を並べる（数値・ゲージは増減と増減率）" : "ダッシュボードの「設定…」で期間の切り替えを出すと使える"}>
-      <NativeSelect size="sm" value={p.compare ?? ""} aria-label="前と比べる" onChange={(e) => set({ compare: (e.target.value || undefined) as CompareHow | undefined })}>
-        <NativeSelectOption value="">比べない</NativeSelectOption>
+    <FieldRow label="前の期間と比較" note={hasPeriod ? "上の欄で選択した期間と、前の期間・前年の同じ期間を並べて表示（数値・ゲージは増減と増減率）" : "ダッシュボードの「設定…」で期間の切り替えを表示すると使用可能"}>
+      <NativeSelect size="sm" value={p.compare ?? ""} aria-label="前の期間と比較" onChange={(e) => set({ compare: (e.target.value || undefined) as CompareHow | undefined })}>
+        <NativeSelectOption value="">比較しない</NativeSelectOption>
         {COMPARE_HOWS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}と</NativeSelectOption>)}
       </NativeSelect>
     </FieldRow>
@@ -170,19 +170,19 @@ export function SpatialFields({ p, b, setBuild }: { p: Panel; b: BuildSpec; setB
   };
   const put = (patch: Partial<SpatialSpec>) => s && setBuild({ spatial: { ...s, ...patch } });
   return (
-    <FieldRow label="空間の集計" note="このデータの面（地名・関心地域の形）ごとに、別のデータの記録のうち面の中・近くのものを数える（SQL なし。地図は面を色分け）">
-      <NativeSelect size="sm" value={s?.records ?? ""} aria-label="数える記録のデータ" onChange={(e) => choose(e.target.value)}>
+    <FieldRow label="空間の集計" note="このデータの面（地名・関心地域の形）ごとに、面の内側・近くにある別のデータの記録を集計（SQL は不要。地図は面を色分け）">
+      <NativeSelect size="sm" value={s?.records ?? ""} aria-label="集計する記録のデータ" onChange={(e) => choose(e.target.value)}>
         <NativeSelectOption value="">しない</NativeSelectOption>
         {others.map((n) => <NativeSelectOption key={n} value={n}>データ「{n}」の記録を</NativeSelectOption>)}
       </NativeSelect>
       {s ? (
         <>
-          <NativeSelect size="sm" value={s.how} aria-label="数え方" onChange={(e) => put({ how: e.target.value as SpatialHow })}>
+          <NativeSelect size="sm" value={s.how} aria-label="集計方法" onChange={(e) => put({ how: e.target.value as SpatialHow })}>
             {SPATIAL_HOWS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
           </NativeSelect>
           {s.how === "near" ? (
             <span className="inline-flex items-center gap-1 text-xs">
-              <CommitInput className="h-7 w-20 text-xs" inputMode="decimal" value={s.km} aria-label="近さ（km）" onCommit={(t) => put({ km: Math.min(MAX_KM, Math.max(0.01, numOr(t, s.km))) })} />km 以内
+              <CommitInput className="h-7 w-20 text-xs" inputMode="decimal" value={s.km} aria-label="距離（km）" onCommit={(t) => put({ km: Math.min(MAX_KM, Math.max(0.01, numOr(t, s.km))) })} />km 以内
             </span>
           ) : null}
           <Note className="w-full">記録の位置: {s.at.kind === "wkt" ? `形状の列 ${s.at.col}` : `経度 ${s.at.lon}・緯度 ${s.at.lat}`}。面の形: {s.shape}{!b.group ? "。面の名前の列（項目）を選択" : ""}</Note>

@@ -92,10 +92,10 @@ export function WordsDialog() {
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>言葉で作る</DialogTitle>
-          <DialogDescription>作りたいパネルを言葉で入力。MIKAGE の生成 AI（ミカゲと話すと同じモデル）が問い（SQL）を書き、ここで実行して見せ方（数値・グラフ・地図・表）を選択</DialogDescription>
+          <DialogDescription>作成するパネルを言葉で入力。MIKAGE の生成 AI（ミカゲと話すと同じモデル）が問い（SQL）を作成し、ここで実行して表示方法（数値・グラフ・地図・表）を選択</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2">
-          <Textarea id="wordsText" rows={2} value={q} maxLength={MAX_WORDS} aria-label="作りたいパネル" placeholder="例: 月ごとの観測記録の数の推移" disabled={busy}
+          <Textarea id="wordsText" rows={2} value={q} maxLength={MAX_WORDS} aria-label="作成するパネル" placeholder="例: 月ごとの観測記録の数の推移" disabled={busy}
             onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void make(); } }} />
           <div className="flex flex-wrap gap-1">
             {EXAMPLES.map((x) => <Button key={x} variant="outline" size="xs" disabled={busy} onClick={() => setQ(x)}>{x}</Button>)}
@@ -103,19 +103,19 @@ export function WordsDialog() {
           {stage ? <Note className="flex items-center gap-1.5"><Spinner className="size-3" />{stage}</Note> : null}
           {error ? <Notice tone="bad">{error}</Notice> : null}
           {made ? (
-            <section className="wordsMade flex flex-col gap-1.5 rounded-md border p-2.5" aria-label="作ったパネル">
+            <section className="wordsMade flex flex-col gap-1.5 rounded-md border p-2.5" aria-label="作成したパネル">
               <div className="text-sm"><span className="font-semibold">{made.panel.title}</span>（{KIND_LABEL[made.panel.kind]}・{made.rows.toLocaleString("ja-JP")} 行・列 {made.columns.join("、")}）{made.note}</div>
               {made.problem ? <Notice tone="warn">{made.problem}</Notice> : null}
-              {made.retried ? <Note>1 回目の SQL がエラーのため、エラーを伝えて書き直させた</Note> : null}
+              {made.retried ? <Note>1 回目の SQL がエラーのため、エラーの内容を渡して再作成</Note> : null}
               <pre className="max-h-40 overflow-auto rounded-sm bg-muted p-2 font-mono text-xs whitespace-pre-wrap">{made.answer.sql}</pre>
-              <Note>消した記録を除く条件と地名の結合は MIKAGE が追加。置いたあと「編集…」で見せ方・題を変更可能</Note>
+              <Note>削除済みの記録を除く条件と地名の結合は MIKAGE が追加。配置後に「編集…」で表示方法・題を変更可能</Note>
             </section>
           ) : null}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={close}>{busy ? "取消" : "閉じる"}</Button>
-          {made ? <Button variant="outline" onClick={() => put(true)}>編集してから置く</Button> : null}
-          {made ? <Button id="wordsPut" onClick={() => put(false)}>置く</Button> : <Button id="wordsMake" disabled={busy || !q.trim()} onClick={() => void make()}>作成</Button>}
+          {made ? <Button variant="outline" onClick={() => put(true)}>編集して配置</Button> : null}
+          {made ? <Button id="wordsPut" onClick={() => put(false)}>配置</Button> : <Button id="wordsMake" disabled={busy || !q.trim()} onClick={() => void make()}>作成</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -142,7 +142,7 @@ export function MetricsDialog() {
   const set = (i: number, patch: Partial<DraftMetric>) => setList(list.map((m, k) => (k === i ? { ...m, ...patch, ...(patch.expr !== undefined || patch.data !== undefined ? { trial: undefined } : {}) } : m)));
   // 共通の指標と同じ名前は付けられない（前からあるものは「共通に置き換える」を出す）
   const common = new Map(ss.available.value ? usable(ss.items.value, "metric").map((x) => [x.name, x]) : []);
-  const bad = list.map((m, i) => (!m.shared && m.orig !== m.name && common.has(m.name) ? "共通の指標と同じ名前" : !isMetricName(m.name) ? "名前は文字で始まり、文字・数字・_ のみ"
+  const bad = list.map((m, i) => (!m.shared && m.orig !== m.name && common.has(m.name) ? "共通の指標と同じ名前" : !isMetricName(m.name) ? "名前は文字で始め、文字・数字・_ のみ使用可能"
     : list.some((x, k) => k < i && x.name === m.name) ? "同じ名前あり" : !m.expr.trim() ? "式が空" : ""));
   const tryOne = async (i: number) => {
     const m = list[i];
@@ -150,7 +150,7 @@ export function MetricsDialog() {
       const text = metricSql(m, list);
       const a = m.data ? await st.tryHere(text) : await st.tryQuery("sql", text);
       const v = a.rows[0]?.[0];
-      set(i, { trial: `今の値: ${typeof v === "number" ? fmtDigits(v, m.digits) : cellText(v ?? null)}${m.unit ? ` ${m.unit}` : ""}${st.spanNote(a)}` });
+      set(i, { trial: `現在の値: ${typeof v === "number" ? fmtDigits(v, m.digits) : cellText(v ?? null)}${m.unit ? ` ${m.unit}` : ""}${st.spanNote(a)}` });
     } catch (e) {
       set(i, { trial: `誤り: ${(e as Error).message}` });
     }
@@ -173,7 +173,7 @@ export function MetricsDialog() {
       <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>計算した指標</DialogTitle>
-          <DialogDescription>名前を付けた式を、どのパネルからも同じ定義で（SQL では 指標(名前)、データから作るパネルは「値」で選択）。名前を変えると、使っているパネルも変更。「共通」は全ダッシュボードで同じ定義</DialogDescription>
+          <DialogDescription>名前を付けた式を、すべてのパネルで同じ定義として使用（SQL では 指標(名前)、データから作成するパネルは「値」で選択）。名前を変更すると、使用中のパネルにも反映。「共通」は全ダッシュボードで同じ定義</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2">
           {list.map((m, i) => (m.shared ? (
@@ -181,8 +181,8 @@ export function MetricsDialog() {
               <div className="flex flex-wrap items-center gap-1.5 text-sm">
                 <b>{m.name}</b><SharedBadge /><Note>データ「{m.data}」{m.unit ? `・${m.unit}` : ""}</Note>
                 <span className="flex-1" />
-                <Button variant="link" size="xs" onClick={() => { close(); void ss.openPage(m.shared!.id); }}>「共通の指標」の画面で見る</Button>
-                <Button variant="ghost" size="icon-xs" aria-label={`指標「${m.name}」をこのダッシュボードから外す`} title="このダッシュボードから外す（共通の指標は消えない）" onClick={() => setList(list.filter((_x, k) => k !== i))}><XIcon /></Button>
+                <Button variant="link" size="xs" onClick={() => { close(); void ss.openPage(m.shared!.id); }}>「共通の指標」の画面で表示</Button>
+                <Button variant="ghost" size="icon-xs" aria-label={`指標「${m.name}」をこのダッシュボードから除外`} title="このダッシュボードから除外（共通の指標は削除されない）" onClick={() => setList(list.filter((_x, k) => k !== i))}><XIcon /></Button>
               </div>
               {m.note ? <Note>{m.note}</Note> : null}
               <pre className="overflow-auto rounded-sm bg-muted p-2 font-mono text-xs whitespace-pre-wrap">{m.expr}</pre>
@@ -192,7 +192,7 @@ export function MetricsDialog() {
               <div className="flex flex-wrap items-center gap-1.5">
                 <Input className="h-8 w-40" value={m.name} aria-label="指標の名前" placeholder="判読率" aria-invalid={Boolean(bad[i])} onChange={(e) => set(i, { name: e.target.value.trim() })} />
                 <NativeSelect size="sm" value={m.data} aria-label="指標のデータ" onChange={(e) => set(i, { data: e.target.value })}>
-                  <NativeSelectOption value="">データによらない（表を問う式）</NativeSelectOption>
+                  <NativeSelectOption value="">データを指定しない（表に問い合わせる式）</NativeSelectOption>
                   {data.map((d) => <NativeSelectOption key={d} value={d}>データ「{d}」の行を集計</NativeSelectOption>)}
                 </NativeSelect>
                 <Input className="h-8 w-20" value={m.unit} aria-label="単位" placeholder="単位" onChange={(e) => set(i, { unit: e.target.value })} />
@@ -202,13 +202,13 @@ export function MetricsDialog() {
               <Textarea rows={2} className="font-mono text-xs" value={m.expr} maxLength={MAX_EXPR} {...sqlField(`指標「${m.name}」の式`, "sql", "expr")} data-metric={i} aria-label="指標の式" spellCheck={false}
                 placeholder={m.data ? "SUM(CASE WHEN STATUS = '判読済み' THEN 1 ELSE 0 END) * 100.0 / COUNT(*)" : "(SELECT COUNT(*) FROM TBL_IMAGE_DONE) * 100.0 / (SELECT COUNT(*) FROM TBL_CATALOG)"}
                 onChange={(e) => set(i, { expr: e.target.value })} />
-              <Input className="h-8" value={m.note} aria-label="指標の説明" placeholder="説明（定義の言葉。例: 判読済みの画像 ÷ 新着の画像）" onChange={(e) => set(i, { note: e.target.value })} />
+              <Input className="h-8" value={m.note} aria-label="指標の説明" placeholder="説明（定義の文。例: 判読済みの画像 ÷ 新着の画像）" onChange={(e) => set(i, { note: e.target.value })} />
               <div className="flex flex-wrap items-center gap-2">
-                <Button variant="outline" size="xs" disabled={Boolean(bad[i])} onClick={() => void tryOne(i)}>試す</Button>
+                <Button variant="outline" size="xs" disabled={Boolean(bad[i])} onClick={() => void tryOne(i)}>試しに実行</Button>
                 <ReferenceButton area={() => document.querySelector<HTMLTextAreaElement>(`textarea[data-metric="${i}"]`)} />
                 {m.trial ? <Note className={m.trial.startsWith("誤り") ? "text-destructive" : ""}>{m.trial}</Note> : null}
                 {bad[i] ? <Note className="text-destructive">{bad[i]}</Note> : null}
-                {m.orig && m.orig === m.name && common.has(m.name) ? <><Note className="text-warning">共通の指標と同じ名前</Note><Button variant="outline" size="xs" onClick={() => toShared(i)}>共通に置き換える</Button></> : null}
+                {m.orig && m.orig === m.name && common.has(m.name) ? <><Note className="text-warning">共通の指標と同じ名前</Note><Button variant="outline" size="xs" onClick={() => toShared(i)}>共通に置き換え</Button></> : null}
               </div>
             </section>
           )))}
@@ -216,7 +216,7 @@ export function MetricsDialog() {
           <Button variant="outline" size="sm" className="self-start" disabled={list.length >= MAX_METRICS} onClick={() => setList([...list, { ...newMetric(), data: data[0] ?? "", orig: "" }])}><PlusIcon />指標を追加</Button>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={close}>やめる</Button>
+          <Button variant="outline" onClick={close}>取消</Button>
           <Button id="metricsApply" disabled={bad.some(Boolean)} onClick={save}>反映</Button>
         </DialogFooter>
       </DialogContent>
@@ -226,7 +226,7 @@ export function MetricsDialog() {
 
 // ---- しきい値で知らせ -------------------------------------------------------------------------------------
 
-const OP_LABEL: Record<RuleOp, string> = { ">": "より大きい", ">=": "以上", "<": "より小さい", "<=": "以下", "=": "と同じ", "!=": "と違う" };
+const OP_LABEL: Record<RuleOp, string> = { ">": "より大きい", ">=": "以上", "<": "より小さい", "<=": "以下", "=": "と同じ", "!=": "と異なる" };
 
 /** 見られる値（パネルの種類による）。 */
 function onsFor(p: Panel | undefined): [AlertOn, string][] {
@@ -255,8 +255,8 @@ export function AlertsDialog() {
     <Dialog open onOpenChange={(v) => { if (!v) close(); }}>
       <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>しきい値で知らせ</DialogTitle>
-          <DialogDescription>開いたとき・更新のたび（自動更新も）にパネルの値を見て、当たれば画面の上に知らせ、パネルの縁を黄・赤に</DialogDescription>
+          <DialogTitle>しきい値の通知</DialogTitle>
+          <DialogDescription>開いたとき・更新のたび（自動更新を含む）にパネルの値を確認し、該当すれば画面の上部に通知を表示し、パネルの縁を黄・赤で強調</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2">
           {list.map((a, i) => {
@@ -266,13 +266,13 @@ export function AlertsDialog() {
             const v = p && ans ? panelValue(p, ans, a, now) : null;
             const hit = p && ans ? checkAlerts([a], [p], { [p.id]: ans }, now).length > 0 : false;
             return (
-              <section key={a.id} className="alertRule flex flex-col gap-1 rounded-md border p-2.5" aria-label={`知らせ ${i + 1}`}>
+              <section key={a.id} className="alertRule flex flex-col gap-1 rounded-md border p-2.5" aria-label={`通知 ${i + 1}`}>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <NativeSelect size="sm" value={a.panel} aria-label="見るパネル" onChange={(e) => set(i, { panel: e.target.value, column: "", on: "value" })}>
+                  <NativeSelect size="sm" value={a.panel} aria-label="確認するパネル" onChange={(e) => set(i, { panel: e.target.value, column: "", on: "value" })}>
                     <NativeSelectOption value="">パネルを選択</NativeSelectOption>
                     {panels.map((x) => <NativeSelectOption key={x.id} value={x.id}>{panelTitle(x) || KIND_LABEL[x.kind]}</NativeSelectOption>)}
                   </NativeSelect>
-                  <NativeSelect size="sm" value={a.on} aria-label="見る値" onChange={(e) => set(i, { on: e.target.value as AlertOn })}>
+                  <NativeSelect size="sm" value={a.on} aria-label="確認する値" onChange={(e) => set(i, { on: e.target.value as AlertOn })}>
                     {onsFor(p).map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
                   </NativeSelect>
                   {a.on === "value" && p && p.kind !== "number" && p.kind !== "gauge" && p.kind !== "goal" ? (
@@ -282,29 +282,29 @@ export function AlertsDialog() {
                     </NativeSelect>
                   ) : null}
                   <span className="flex-1" />
-                  <Button variant="ghost" size="icon-xs" aria-label={`知らせ ${i + 1} を削除`} onClick={() => setList(list.filter((_x, k) => k !== i))}><XIcon /></Button>
+                  <Button variant="ghost" size="icon-xs" aria-label={`通知 ${i + 1} を削除`} onClick={() => setList(list.filter((_x, k) => k !== i))}><XIcon /></Button>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-xs">が</span>
                   <Input type="number" className="h-8 w-28" value={String(a.value)} aria-label="しきい値" onChange={(e) => set(i, { value: Number(e.target.value) || 0 })} />
-                  <NativeSelect size="sm" value={a.op} aria-label="比べ方" onChange={(e) => set(i, { op: e.target.value as RuleOp })}>
+                  <NativeSelect size="sm" value={a.op} aria-label="比較方法" onChange={(e) => set(i, { op: e.target.value as RuleOp })}>
                     {RULE_OPS.map((o) => <NativeSelectOption key={o} value={o}>{OP_LABEL[o]}</NativeSelectOption>)}
                   </NativeSelect>
                   <span className="text-xs">とき</span>
-                  <NativeSelect size="sm" value={a.level} aria-label="知らせの強さ" onChange={(e) => set(i, { level: e.target.value as AlertLevel })}>
+                  <NativeSelect size="sm" value={a.level} aria-label="通知の強さ" onChange={(e) => set(i, { level: e.target.value as AlertLevel })}>
                     {ALERT_LEVELS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
                   </NativeSelect>
                 </div>
-                <Input className="h-8" value={a.text} aria-label="知らせの文" placeholder="知らせの文（空は「パネル: 値（しきい値 を超えた）」。{値}・{パネル}・{しきい値} を差し込み）" onChange={(e) => set(i, { text: e.target.value })} />
-                {p ? <Note>{v === null ? "今の値: なし（パネルの答えを待つか、値の列を確認）" : `今の値: ${fmtDigits(v, null)}${hit ? "（当たり）" : ""}`}</Note> : null}
+                <Input className="h-8" value={a.text} aria-label="通知の文" placeholder="通知の文（空欄なら「パネル: 値（しきい値 を超えた）」。{値}・{パネル}・{しきい値} を差し込み）" onChange={(e) => set(i, { text: e.target.value })} />
+                {p ? <Note>{v === null ? "現在の値: なし（パネルの結果を待つか、値の列を確認）" : `現在の値: ${fmtDigits(v, null)}${hit ? "（該当）" : ""}`}</Note> : null}
               </section>
             );
           })}
-          {!list.length ? <Note>知らせなし。「知らせを追加」で作成</Note> : null}
-          <Button variant="outline" size="sm" className="self-start" disabled={list.length >= MAX_ALERTS || !panels.length} onClick={() => setList([...list, newAlert(fresh(), panels[0]?.id ?? "")])}><PlusIcon />知らせを追加</Button>
+          {!list.length ? <Note>通知なし。「通知を追加」で作成</Note> : null}
+          <Button variant="outline" size="sm" className="self-start" disabled={list.length >= MAX_ALERTS || !panels.length} onClick={() => setList([...list, newAlert(fresh(), panels[0]?.id ?? "")])}><PlusIcon />通知を追加</Button>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={close}>やめる</Button>
+          <Button variant="outline" onClick={close}>取消</Button>
           <Button id="alertsApply" disabled={list.some((a) => !a.panel)} onClick={() => { st.setAdvanced({ alerts: list }); close(); }}>反映</Button>
         </DialogFooter>
       </DialogContent>

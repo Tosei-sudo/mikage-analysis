@@ -111,7 +111,7 @@ export async function open(id: string, given: Record<string, string> = {}, keep:
   } catch (e) {
     // 見ているものの別の版を開けない: 今のものを出したまま
     if (keep && item.peek()) {
-      status(`開けない: ${(e as Error).message}`, "bad", true);
+      status(`表示に失敗: ${(e as Error).message}`, "bad", true);
       runAll();
       return;
     }
@@ -313,7 +313,7 @@ export async function startEdit(): Promise<void> {
 }
 
 export async function cancelEdit(): Promise<void> {
-  if (dirty.peek() && !(await sure("編集をやめる", "保存していない変更あり。破棄して編集前に戻す", DISCARD, true))) return;
+  if (dirty.peek() && !(await sure("編集を中止", "保存していない変更あり。破棄して編集前に戻す", DISCARD, true))) return;
   // まだ保存していない確認用: 公開中に戻る
   if (stored?.draftOf && !stored.revision) setStored(backToPublished(stored));
   const it = stored;

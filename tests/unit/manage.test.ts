@@ -181,7 +181,7 @@ describe("手で直すもの", () => {
     });
     const item = (id: string, retired: boolean) => ({ id, kind: "metric", name: "貨物の数", text: "SUM(KIND = '船舶 > 貨物')", retired }) as unknown as SharedItem;
     const uses = usesOf([b, board("別", {})], [item("M1", false), item("M2", true)], find);
-    expect(uses.map((u) => [u.shared?.id ?? u.board!.id, u.places])).toEqual([["M1", ["共通の指標"]], ["港", ["データ「記録」の SQL", "共通の条件「種類」のはじめの値"]]]);
+    expect(uses.map((u) => [u.shared?.id ?? u.board!.id, u.places])).toEqual([["M1", ["共通の指標"]], ["港", ["データ「記録」の SQL", "共通の条件「種類」の初期値"]]]);
   });
 });
 
@@ -215,7 +215,7 @@ describe("新しく増えた項目", () => {
     expect(n.besidesClass(tree, cargo.t as m.Node, cargo.alike).map((x) => x.name)).toEqual(["一般貨物船", "支援船", "その他"]);
     expect(n.besidesClass(tree, node("車両 > 貨物"), []).map((x) => x.name)).toEqual([]);
     expect(n.besides(words, entry.t!, entry.alike).map((x) => x.name)).toEqual(["停泊", "沖待ち", "入港", "沖待"]);
-    expect([n.besidesWord(cargo.i), n.besidesWord(entry.i), n.besidesWord(item("class", "船舶", ""))]).toEqual(["「船舶」のほかの分類", "「船舶」のほかの活動", "他の大分類"]);
+    expect([n.besidesWord(cargo.i), n.besidesWord(entry.i), n.besidesWord(item("class", "船舶", ""))]).toEqual(["「船舶」の他の分類", "「船舶」の他の活動", "他の大分類"]);
   });
   it("登録した人と日、使っている人の言い方", () => {
     expect(n.addedWord(item("class", "貨物", "船舶"), "12/30 9:12")).toBe("12/30 9:12　佐藤（第2チーム）が登録");

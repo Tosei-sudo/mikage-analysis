@@ -177,13 +177,13 @@ export function ViewBody({ p, r }: { p: Panel; r?: st.PanelResult }) {
   const on = mikage.on && mikage.views;
   const cap = sentCap(limit.value);
   useEffect(() => { if (asks && on) void loadViewState(); }, [asks, on, cap]);
-  if (!part) return <Center><Note>表示の部品が不明（「{p.view?.part ?? ""}」。このツールを更新）</Note></Center>;
-  if (!BODIES[part.id]) return <Center><Note>{part.label}: 作成中（このツールを更新）</Note></Center>;
+  if (!part) return <Center><Note>表示の部品が不明（「{p.view?.part ?? ""}」。このツールの更新が必要）</Note></Center>;
+  if (!BODIES[part.id]) return <Center><Note>{part.label}: 作成中（このツールの更新が必要）</Note></Center>;
   if (!asks) return <Ready p={p} r={r} part={part} state={null} />;
   if (!on) {
     return (
       <Center>
-        <Note>{part.label}: MIKAGE から開いたときだけ（MIKAGE に聞く表示）。MIKAGE の「解析・処理 ▸ 統合データ分析（ブラウザ）」から開く</Note>
+        <Note>{part.label}: MIKAGE から開いた場合のみ表示可能（MIKAGE への問い合わせが必要）。MIKAGE の「解析・処理 ▸ 統合データ分析（ブラウザ）」から開く</Note>
       </Center>
     );
   }
@@ -193,7 +193,7 @@ export function ViewBody({ p, r }: { p: Panel; r?: st.PanelResult }) {
     return <Center>{why ? <Notice tone="bad">{why}</Notice> : <Spinner />}</Center>;
   }
   const s = all.parts[part.id];
-  if (!s) return <Center><Note>この MIKAGE に「{part.label}」なし（MIKAGE を更新）</Note></Center>;
+  if (!s) return <Center><Note>この MIKAGE に「{part.label}」なし（MIKAGE の更新が必要）</Note></Center>;
   if (!s.ok) return <Center><Notice tone="warn">{part.label}: {s.why || all.problem}</Notice></Center>;
   const over = panelOver(p, r, s);
   if (over) return <Center><Note className="overLimit">{over}</Note></Center>;

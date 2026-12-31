@@ -72,7 +72,7 @@ function Body() {
       <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-5xl">
         <DialogHeader>
           <DialogTitle>テンプレートから作る</DialogTitle>
-          <DialogDescription>データ・パネル・期間の一式を作る（表と列の名前は設定ファイルから）。作ったあとは自由に変えて保存</DialogDescription>
+          <DialogDescription>データ・パネル・期間の一式を作成（表と列の名前は設定ファイルから取得）。作成後は自由に変更して保存可能</DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <InputGroup className="h-8 w-72">
@@ -94,9 +94,9 @@ function Body() {
               </ul>
             </section>
           ))}
-          {found.length ? null : <Note className="py-6 text-center">「{text}」に合うテンプレートなし</Note>}
+          {found.length ? null : <Note className="py-6 text-center">「{text}」に該当するテンプレートなし</Note>}
         </div>
-        <DialogFooter><Button variant="outline" onClick={close}>やめる</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" onClick={close}>取消</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );

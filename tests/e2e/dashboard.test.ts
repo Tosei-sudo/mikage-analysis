@@ -99,7 +99,7 @@ describe("ダッシュボード", () => {
     await runSql("SELECT KIND, COUNT(*) AS n FROM TBL_OBSERVATION GROUP BY KIND ORDER BY n DESC");
     await page.click("#btnAddToDash");
     await page.fill("input[aria-label=パネルの題]", "種類ごとの件数");
-    await page.selectOption("select[aria-label=見せ方]", "chart");
+    await page.selectOption("select[aria-label=表示方法]", "chart");
     expect(await page.inputValue("select[aria-label=追加先]")).toBe("");
     await page.click("#dashAddOk");
     expect(await viewName(page)).toBe("ダッシュボード");
@@ -219,7 +219,7 @@ function style(r) {
     expect(r.some((x) => x.scriptError?.startsWith("式が 3 秒で終わらないため中止"))).toBe(true);
     await new Promise((ok) => setTimeout(ok, 500));
     expect(trapped).toEqual([]);
-    await page.click("button:has-text('やめる')");
+    await page.click("button:has-text('取消')");
     await page.click("dialog button:has-text('編集中の変更を破棄')");
     await page.waitForFunction(() => !(window as unknown as Win).__analysis.dash.editing.value);
   });
@@ -283,7 +283,7 @@ function style(r) {
     const panel = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.layout.value as { panels: { kind: string; text: string }[] }).panels.find((p) => p.kind === "chart")!.text);
     expect(panel).toBe(text);
     expect(await page.textContent("#dashTitle")).toContain("*");
-    await page.click("button:has-text('やめる')");
+    await page.click("button:has-text('取消')");
     await page.click("dialog button:has-text('編集中の変更を破棄')");
     await page.waitForFunction(() => !(window as unknown as Win).__analysis.dash.editing.value);
   });
@@ -358,7 +358,7 @@ function style(r) {
     await runSql("SELECT OBJECTID, IMAGE_ID, KIND, ACTIVITY, SHAPE FROM TBL_OBSERVATION");
     await page.waitForFunction(() => ((window as unknown as Win).__analysis.sql.result.value as { columns: string[] } | null)?.columns.includes("IMAGE_ID"), null, { timeout: 60_000 });
     await page.click("#btnAddToDash");
-    await page.selectOption("select[aria-label=見せ方]", "data");
+    await page.selectOption("select[aria-label=表示方法]", "data");
     await page.fill("input[aria-label=パネルの題]", "観測記録");
     await page.selectOption("select[aria-label=追加先]", "");
     await page.click("#dashAddOk");
@@ -380,9 +380,9 @@ function style(r) {
     await second.locator("button:has-text('試しに実行')").click();
     await second.locator(`.note:has-text('${images} 行')`).waitFor({ timeout: 60_000 });
     expect(await second.locator("select[aria-label='ID の列']").inputValue()).toBe("IMG_ID");
-    await page.click("[role=dialog] button:has-text('つなぐ列を追加')");
-    await page.selectOption("select[aria-label='つなぐ列（1 つ目）']", "IMAGE_ID");
-    await page.selectOption("select[aria-label='つなぐ列（2 つ目）']", "IMG_ID");
+    await page.click("[role=dialog] button:has-text('結合する列を追加')");
+    await page.selectOption("select[aria-label='結合する列（1 つ目）']", "IMAGE_ID");
+    await page.selectOption("select[aria-label='結合する列（2 つ目）']", "IMG_ID");
     await page.click("#dataApply");
     await loaded(2);
     // データから作るパネル: 項目と値を選ぶ（種類ごとの件数のグラフ）
@@ -488,9 +488,9 @@ function style(r) {
     await page.click("#dashAddPanel");
     await page.click("[role=menuitem]:has-text('条件')");
     expect(await page.inputValue("select[aria-label=元のデータ]")).toBe("観測");
-    await page.selectOption("select[aria-label=一覧の見せ方]", "buttons");
+    await page.selectOption("select[aria-label=一覧の表示方法]", "buttons");
     await page.selectOption("select[aria-label=条件の列]", "KIND");
-    await page.selectOption("select[aria-label=置くところ]", "top");
+    await page.selectOption("select[aria-label=配置場所]", "top");
     await page.click("#panelApply");
     // ほかは中身を直に
     await page.evaluate(() => {
@@ -609,7 +609,7 @@ function style(r) {
     expect(await page.locator(".selChip").count()).toBe(1);
     // データを見る（絞った行）
     await page.click("section[data-panel=ar] button[aria-label='パネル「観測の表」の操作']");
-    await page.click("[role=menuitem]:has-text('データを見る')");
+    await page.click("[role=menuitem]:has-text('データを表示')");
     expect(await page.textContent("[role=dialog]")).toContain(`${first.n} 行`);
     await page.click("[role=dialog] button:has-text('閉じる')");
     // 行がないとき
@@ -626,7 +626,7 @@ function style(r) {
     await ready(page);
     await page.waitForSelector(".dashSplash");
     expect(await page.textContent(".dashSplash")).toContain("地域を押して見る");
-    await page.click(".dashSplash button:has-text('はじめる')");
+    await page.click(".dashSplash button:has-text('開始')");
     expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(true);
     const l = await page.evaluate(() => (window as unknown as Win).__analysis.dash.layout.value as { links: { spatial?: boolean }[]; panels: { id: string; stack?: string; empty?: string }[] });
     expect(l.links[0].spatial).toBe(true);
@@ -661,14 +661,14 @@ function style(r) {
     expect(in30).toBeLessThanOrEqual(all);
     // 期間を指定（撮像の日時のある記録すべて）
     await page.click(".dashPeriod button:has-text('期間を指定')");
-    await page.fill("input[aria-label=期間の始まり]", "2000-01-01");
-    await page.fill("input[aria-label=期間の終わり]", "2099-12-31");
+    await page.fill("input[aria-label=期間の開始]", "2000-01-01");
+    await page.fill("input[aria-label=期間の終了]", "2099-12-31");
     // 日付を途中まで消したら（ブラウザは空として渡す）、「始まりなし」の期間にしない
-    await page.focus("input[aria-label=期間の始まり]");
+    await page.focus("input[aria-label=期間の開始]");
     await page.keyboard.press("Backspace");
-    await page.getByText("期間の始まりが入力途中").waitFor();
+    await page.getByText("期間の開始が入力途中").waitFor();
     expect(await page.isDisabled("button:has-text('この期間')")).toBe(true);
-    await page.fill("input[aria-label=期間の始まり]", "2000-01-01");
+    await page.fill("input[aria-label=期間の開始]", "2000-01-01");
     await page.click("button:has-text('この期間')");
     await settled(page);
     expect(await page.evaluate(() => (window as unknown as Win).__analysis.dash.period.value)).toBe("2000-01-01~2099-12-31");
@@ -681,7 +681,7 @@ function style(r) {
     const kinds = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.results.value as R).t5.answer!.rows.map((r) => [String(r[0]), Number(r[1])] as [string, number]));
     const at = await markPoint(page, "section[data-panel=t5]", "v0", 0);
     await page.mouse.click(at.x, at.y, { button: "right" });
-    await page.click("[role=menuitem]:has-text('これを除く')");
+    await page.click("[role=menuitem]:has-text('この値を除外')");
     await page.waitForFunction((n) => Number(((window as unknown as Win).__analysis.dash.results.value as R).t2?.answer?.rows[0]?.[0]) === n, all - kinds[0][1]);
     expect(await page.textContent(".selChip")).toContain(`除く: KIND = ${kinds[0][0]}`);
     expect(await page.evaluate(() => ((window as unknown as Win).__analysis.dash.results.value as R).t5.marked?.size)).toBe(kinds.length - 1);
@@ -693,7 +693,7 @@ function style(r) {
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !((window as unknown as Win).__analysis.dash.selections.value as unknown[]).length);
     // 地図で見るは MIKAGE（QGIS）からのみ（MIKAGE なしのサーバーでは出さない）
-    expect(await page.locator("section[data-panel=t7] button[title='MIKAGE の地図で見る']").count()).toBe(0);
+    expect(await page.locator("section[data-panel=t7] button[title='MIKAGE の地図で表示']").count()).toBe(0);
     // データから提案 → 追加 → Ctrl+Z で戻す・Ctrl+Y でやり直す
     const before = await count();
     await page.click("#dashSuggest");
@@ -732,7 +732,7 @@ function style(r) {
     const did = await page.evaluate(() => ((window as unknown as Win).__analysis.dash.item.value as { id: string }).id);
     await periodTo("今年");
     await page.click("#dashMarks");
-    await page.click("[role=menuitem]:has-text('今の条件に名前を付ける')");
+    await page.click("[role=menuitem]:has-text('現在の条件に名前を付ける')");
     await page.fill("input[aria-label=条件の組の名前]", "今年");
     await page.click("[role=dialog] button:has-text('名前を付ける')");
     await page.click("[role=dialog] button:has-text('閉じる')");
@@ -744,7 +744,7 @@ function style(r) {
     await page.click("button[aria-label=一覧に戻る]");
     const card = page.locator("li", { has: page.locator(".dashItem", { hasText: "観測の件数" }) }).first();
     await card.locator("button[aria-label$='をお気に入りに追加']").click();
-    await card.locator("button[aria-label$='を開いたときに出す']").click();
+    await card.locator("button[aria-label$='を開いたときに表示']").click();
     await page.click("[role=tab]:has-text('お気に入り')");
     expect(await page.locator(".dashItem").allTextContents()).toEqual([expect.stringContaining("観測の件数")]);
     expect(JSON.parse(await page.evaluate(() => localStorage.getItem("mikage.analysis.dashboards") ?? "{}"))).toEqual({ fav: [did], recent: expect.any(Array), home: did });
@@ -757,7 +757,7 @@ function style(r) {
     await page.click("button[aria-label=一覧に戻る]");
     await page.click("[role=tab]:has-text('自分の')");
     const again = page.locator("li", { has: page.locator(".dashItem", { hasText: "観測の件数" }) }).first();
-    await again.locator("button[aria-label$='を開いたときに出すのをやめる']").click();
+    await again.locator("button[aria-label$='を開いたときの表示から解除']").click();
   });
 
   it("日付: 計算する列（日時の差）・幅ごと・月（1〜12 月）・日付の軸の棒（抜けた日も 0）。月を押すとほかを絞り込む", async () => {
@@ -775,8 +775,8 @@ function style(r) {
     await d0.locator(".note:has-text(' 行・列')").waitFor({ timeout: 60_000 });
     // 計算する列: 日時の列 2 つから、名前の見当つき
     await page.click("[role=dialog] button:has-text('計算する列を追加')");
-    expect(await page.inputValue("select[aria-label=始めの日時]")).toBe("ACQ_TIME");
-    expect(await page.inputValue("select[aria-label=終わりの日時]")).toBe("REG_TIME");
+    expect(await page.inputValue("select[aria-label=開始日時]")).toBe("ACQ_TIME");
+    expect(await page.inputValue("select[aria-label=終了日時]")).toBe("REG_TIME");
     expect(await page.inputValue("input[aria-label=計算する列の名前]")).toBe("ACQ_TIMEからREG_TIMEまでの日数");
     await page.fill("input[aria-label=計算する列の名前]", "登録までの日数");
     await page.click("#dataApply");
@@ -890,9 +890,9 @@ function style(r) {
     await page.waitForFunction(() => Object.values((window as unknown as Win).__analysis.dash.dataResults.value as Record<string, { state: string }>).filter((x) => x.state === "done").length === 2, null, { timeout: 60_000 });
     // つなぐ列の見当は CLASS_ID（どちらにもある OBJECTID・CREATED_DATE は使わない）
     await page.click("#dashData");
-    await page.click("[role=dialog] button:has-text('つなぐ列を追加')");
-    expect(await page.inputValue("select[aria-label='つなぐ列（1 つ目）']")).toBe("CLASS_ID");
-    expect(await page.inputValue("select[aria-label='つなぐ列（2 つ目）']")).toBe("CLASS_ID");
+    await page.click("[role=dialog] button:has-text('結合する列を追加')");
+    expect(await page.inputValue("select[aria-label='結合する列（1 つ目）']")).toBe("CLASS_ID");
+    expect(await page.inputValue("select[aria-label='結合する列（2 つ目）']")).toBe("CLASS_ID");
     await page.click("#dataApply");
     await page.evaluate(() => {
       const d = (window as unknown as Win).__analysis.dash;

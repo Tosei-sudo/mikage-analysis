@@ -69,13 +69,13 @@ function Body() {
     const { signal: stop } = ac.current;
     setError("");
     setMade(null);
-    setStage("生成 AI が部品を選択中…（はじめはモデルの読み込みと一覧の読み取りで 1〜2 分）");
+    setStage("生成 AI が部品を選択中…（初回はモデルの読み込みと一覧の読み取りに 1〜2 分）");
     try {
       const l = await read();
       const picks = await next(() => askParts(question, l.parts, l.data, stop));
       if (stop.aborted) return;
       if (!picks.length) {
-        setError("合う部品なし（ミカゲのデータで作れる頼みではないとの答え）。言い方を変えて再実行か、「パネルを追加」の一覧から");
+        setError("該当する部品なし（ミカゲのデータでは作成できない内容との回答）。表現を変えて再実行するか、「パネルを追加」の一覧から選択");
         return;
       }
       const p: Proposed = { question, picks, shown: picks[0].name, filled: {} };
@@ -115,10 +115,10 @@ function Body() {
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>どう見せたい？</DialogTitle>
-          <DialogDescription>見たいものを言葉で入力。MIKAGE の生成 AI が「パネルを追加」の部品から 1 つを選び、中身を仮に入れる</DialogDescription>
+          <DialogDescription>表示したい内容を言葉で入力。MIKAGE の生成 AI が「パネルを追加」の部品から 1 つを選択し、内容を仮入力</DialogDescription>
         </DialogHeader>
         <form id="proposeForm" className="flex gap-2" onSubmit={(e) => void propose(e)}>
-          <Input id="proposeText" autoFocus value={q} maxLength={MAX_ASK} aria-label="見たいもの" placeholder="例: 種別ごとの観測記録の数を比べたい" disabled={Boolean(stage)} onChange={(e) => setQ(e.target.value)} />
+          <Input id="proposeText" autoFocus value={q} maxLength={MAX_ASK} aria-label="表示したい内容" placeholder="例: 種別ごとの観測記録の数を比べたい" disabled={Boolean(stage)} onChange={(e) => setQ(e.target.value)} />
           <Button id="proposeAsk" type="submit" variant={made ? "outline" : "default"} disabled={Boolean(stage) || !q.trim()}>提案</Button>
         </form>
         {!made && !stage ? (
@@ -135,18 +135,18 @@ function Body() {
                 <div className="text-base font-semibold">{shown.name}</div>
                 <div className="text-xs text-muted-foreground">{shown.hint ?? shown.about}</div>
               </div>
-              {now === undefined ? <Note className="flex items-center gap-1.5"><Spinner className="size-3" />中身を選択中…</Note> : null}
-              {typeof now === "string" ? <Notice tone="warn">中身の選択に失敗（{now}）{editable(shown) ? "。「編集してから追加」で手で選択" : ""}</Notice> : null}
+              {now === undefined ? <Note className="flex items-center gap-1.5"><Spinner className="size-3" />内容を選択中…</Note> : null}
+              {typeof now === "string" ? <Notice tone="warn">内容の選択に失敗（{now}）{editable(shown) ? "。「編集して追加」から手動で選択" : ""}</Notice> : null}
               {rows.length ? (
                 <dl className="proposedSettings grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
                   {rows.map(([k, v]) => [<dt key={`${k}t`} className="text-muted-foreground">{k}</dt>, <dd key={`${k}d`}>{v}</dd>])}
                 </dl>
               ) : null}
-              {shown.fits && !shown.id.startsWith("pick") ? <Note>期間や条件（「先月」「呉だけ」）は入れていない。追加のあと、期間の欄か「編集…」で指定</Note> : null}
+              {shown.fits && !shown.id.startsWith("pick") ? <Note>期間や条件（「先月」「呉のみ」）は未反映。追加後に、期間の欄か「編集…」で指定</Note> : null}
             </section>
             {made.picks.length > 1 ? (
               <div className="proposedOthers flex flex-wrap items-center gap-1.5">
-                <span className="text-xs text-muted-foreground">ほかの候補</span>
+                <span className="text-xs text-muted-foreground">他の候補</span>
                 {made.picks.filter((p) => p !== shown).map((p) => (
                   <Button key={p.id} type="button" variant="outline" size="xs" title={p.hint ?? p.about} disabled={adding} onClick={() => void look(p)}>{p.name}</Button>
                 ))}
@@ -156,7 +156,7 @@ function Body() {
         ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={close}>{stage ? "取消" : "閉じる"}</Button>
-          {shown && editable(shown) ? <Button id="proposeEdit" variant="outline" disabled={now === undefined || adding} onClick={() => void add(true)}>編集してから追加</Button> : null}
+          {shown && editable(shown) ? <Button id="proposeEdit" variant="outline" disabled={now === undefined || adding} onClick={() => void add(true)}>編集して追加</Button> : null}
           {shown ? <Button id="proposePut" disabled={!ready} onClick={() => void add(false)}>{opens(shown) || "追加"}</Button> : null}
         </DialogFooter>
       </DialogContent>

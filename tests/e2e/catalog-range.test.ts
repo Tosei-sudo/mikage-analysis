@@ -111,7 +111,7 @@ afterAll(async () => {
 
 describe("画像カタログは要る範囲だけ読む", () => {
   it("「すべて読む」で読めなければ（上限を超えたなど）、直近だけに戻す", async () => {
-    // 条件のない読み込みだけを断る（行の数の上限を超えたときと同じく、すべては読めない）
+    // 条件のない読み込みだけを断る（行の数の上限を超えたときと同じく、すべての読み込みに失敗）
     const refuse = async (route: Route) => {
       const form = new URLSearchParams(route.request().postData() ?? "");
       if (form.get("returnCountOnly") === "true" || /TIMESTAMP/.test(form.get("where") ?? "")) return route.fallback();
@@ -124,8 +124,8 @@ describe("画像カタログは要る範囲だけ読む", () => {
     const notes = page.locator(".recentOnly");
     expect(await notes.count()).toBe(2);
     for (const i of [0, 1]) {
-      await notes.nth(i).getByRole("button", { name: "すべて読む" }).click();
-      await expect.poll(() => page.locator("body").innerText()).toContain(`「${["画像", "枚数"][i]}」: すべては読めない`);
+      await notes.nth(i).getByRole("button", { name: "すべて読み込み" }).click();
+      await expect.poll(() => page.locator("body").innerText()).toContain(`「${["画像", "枚数"][i]}」: すべての読み込みに失敗`);
       await settled();
       await expect.poll(() => notes.count()).toBe(2);
     }
@@ -139,7 +139,7 @@ describe("画像カタログは要る範囲だけ読む", () => {
     expect(asked[0]).toContain("TIMESTAMP");
     const note = page.locator(".recentOnly");
     expect(await note.innerText()).toContain("画像: 直近 90 日");
-    await note.getByRole("button", { name: "すべて読む" }).click();
+    await note.getByRole("button", { name: "すべて読み込み" }).click();
     await expect.poll(async () => Number((await ids())[0])).toBeGreaterThan(recent);
     expect(await note.count()).toBe(0);
   });
@@ -152,7 +152,7 @@ describe("画像カタログは要る範囲だけ読む", () => {
     expect(await ids()).not.toContain(OLD);
     const note = page.locator(".dashLink .recentOnly");
     expect(await note.innerText()).toContain("直近 90 日");
-    await note.getByRole("button", { name: "すべて読む" }).click();
+    await note.getByRole("button", { name: "すべて読み込み" }).click();
     await expect.poll(() => ids()).toContain(OLD);
     await settled();
     expect(asked[asked.length - 1]).not.toContain("TIMESTAMP");
