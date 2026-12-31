@@ -48,9 +48,9 @@ export const BUSY = "衛星の空きなし（撮像間隔・1 日の回数）";
 export const CLOUDY = "雲量（空いている撮像機会は撮像時刻の予報で実施しない雲量以上）";
 export const PART = "この日の撮像機会で範囲の約 ";
 export const SHOT_CLOUD = "撮像時刻の雲量 ";
-export const GAP = "撮像機会なし（ほかの回との間隔）";
+export const GAP = "撮像機会なし（他の回との間隔）";
 export const OFF_CLOCK = "撮像機会なし（指定の時刻にパスなし）";
-export const FEW = "回数が足りない（";
+export const FEW = "回数が不足（";
 export const TAKEN_ALREADY = "撮像済み（範囲の約 ";
 export const WAITING = "撮像待ち（";
 /** 残りの機会が順に効く出力優先度の段の幅（100 の段）。 */
@@ -1021,9 +1021,9 @@ export function cloudTip(c: Candidate): string {
   if (c.mixed) {
     const noGo = pyRound(opticalNoGo(c.request));
     const cloudy = cloudyNames(c);
-    const head = `種別「任意」: 雲量は${cloudy}のパスだけに効き、${noGo}% 以上の${cloudy}のパスは使わない（${clearNames(c)} には効かない）`;
+    const head = `種別「任意」: 雲量は${cloudy}のパスのみに適用し、${noGo}% 以上の${cloudy}のパスは使用しない（${clearNames(c)} には適用しない）`;
     if (c.forecast === null) return c.satellite !== null && c.satellite.sar ? head : head + "。雲量予報なし";
-    return head + "。" + (c.shotCloud !== null ? "撮像時刻の予報" : c.timed ? `いちばん雲の少ない${cloudy}のパスの予報` : "日中（地方時 9〜15 時）の平均");
+    return head + "。" + (c.shotCloud !== null ? "撮像時刻の予報" : c.timed ? `最も雲の少ない${cloudy}のパスの予報` : "日中（地方時 9〜15 時）の平均");
   }
   if (!c.weather) return "";
   if (c.forecast === null) return "雲量予報なし";
@@ -1031,12 +1031,12 @@ export function cloudTip(c: Candidate): string {
   if (c.shotCloud !== null && c.planned !== null) {
     let text = `撮像時刻 ${timeText(c.planned)} の予報（${how}）`;
     if (c.timed && c.cloud !== null && pyRound(c.cloud) !== pyRound(c.shotCloud)) {
-      text += `。この日いちばん雲の少ないパスは ${pyRound(c.cloud)}%（優先度の 1 の位はこちら）`;
+      text += `。この日最も雲の少ないパスは ${pyRound(c.cloud)}%（優先度の 1 の位はこちら）`;
     }
     return text;
   }
-  if (c.timed) return `この日いちばん雲の少ないパスの撮像時刻の予報（${how}）`;
-  return "日中（地方時 9〜15 時）の平均（軌道で詰めない衛星）";
+  if (c.timed) return `この日最も雲の少ないパスの撮像時刻の予報（${how}）`;
+  return "日中（地方時 9〜15 時）の平均（軌道による割り当ての対象外の衛星）";
 }
 
 /** 依頼を撮るパス（計算の吹き出し）: 時刻・角度・方向・シーン。 */
@@ -1046,7 +1046,7 @@ export function passText(c: Candidate): string {
   const look = shot.look;
   const parts = [`${timeText(c.planned)}（日本時間）`, `オフナディア角 ${look.offNadir.toFixed(1)}°`, `入射角 ${look.incidence.toFixed(1)}°`,
     shot.ascending ? "昇交" : "降交", `${shot.side}観測`, `連続 ${shot.frames} シーン`];
-  if (c.shots.length > 1) parts.push(`ほかに ${c.shots.length - 1} 回の撮像`);
+  if (c.shots.length > 1) parts.push(`他に ${c.shots.length - 1} 回の撮像`);
   if (c.coverage !== null) parts.push(`範囲の約 ${pyRound(c.coverage * 100)}%`);
   if (c.useText) parts.push(c.useText);
   return parts.join("・");

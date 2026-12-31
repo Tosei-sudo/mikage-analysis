@@ -128,7 +128,7 @@ export class DailyTool {
       const details = Array.isArray(error.details) ? error.details.filter(Boolean).join(" / ") : "";
       const message = `${String(error.message || "エラー")}${details ? `（${details}）` : ""}`;
       // サービスがない・入れない: MIKAGE に頼む。それ以外はツールの答え
-      if (code === 404 || code === 403 || code === 401 || code === 498 || code === 499) throw new ToolUnavailable(`Web ツールに入れない: ${message}`);
+      if (code === 404 || code === 403 || code === 401 || code === 498 || code === 499) throw new ToolUnavailable(`Web ツールは利用不可: ${message}`);
       throw new ToolFailed(`Web ツール: ${message}`);
     }
   }
@@ -143,7 +143,7 @@ export class DailyTool {
     });
     const item = a.item && typeof a.item === "object" ? (a.item as Json) : null;
     const id = item ? String(item.itemID ?? "") : "";
-    if (!id) throw new ToolFailed("Web ツール: 材料のアップロードの答えに itemID なし");
+    if (!id) throw new ToolFailed("Web ツール: 材料のアップロードの応答に itemID なし");
     return id;
   }
 
@@ -160,7 +160,7 @@ export class DailyTool {
       return f;
     });
     const job = String(sub.jobId ?? "");
-    if (!job) throw new ToolFailed("Web ツール: 計算の受付の答えに jobId なし");
+    if (!job) throw new ToolFailed("Web ツール: 計算の受付の応答に jobId なし");
     const until = this.env.now() + this.svc.timeoutSeconds * 1000;
     let a: Json = sub;
     for (let wait = 300; String(a.jobStatus ?? "") !== DONE; wait = Math.min(2000, wait * 1.5)) {
@@ -171,7 +171,7 @@ export class DailyTool {
       }
       if (this.env.now() > until) {
         await this.cancel(job);
-        throw new ToolFailed(`Web ツール: ${this.svc.timeoutSeconds} 秒で計算が終わらない（MIKAGE の設定ファイル dailyService の timeoutSeconds）`);
+        throw new ToolFailed(`Web ツール: 計算が ${this.svc.timeoutSeconds} 秒以内に未完了（MIKAGE の設定ファイル dailyService の timeoutSeconds）`);
       }
       await this.env.sleep(wait);
       a = await this.send(`${this.svc.task}/jobs/${encodeURIComponent(job)}`, () => new URLSearchParams());
@@ -183,11 +183,11 @@ export class DailyTool {
     } catch {
       throw new ToolFailed("Web ツール: 結果が JSON 以外");
     }
-    if (!result || result.kind !== RESULT_KIND) throw new ToolFailed("Web ツール: 結果の形が違う");
-    if (result.version !== RESULT_VERSION) throw new ToolUnavailable(`Web ツールの結果の版（${result.version}）がこのページ（${RESULT_VERSION}）と違う`);
+    if (!result || result.kind !== RESULT_KIND) throw new ToolFailed("Web ツール: 結果の形式が不一致");
+    if (result.version !== RESULT_VERSION) throw new ToolUnavailable(`Web ツールの結果の版（${result.version}）がこのページ（${RESULT_VERSION}）と不一致`);
     // MIKAGE は版の違うツールの答えを使わない（書き出しで計算し直すと違う計画になる）: このページも使わず MIKAGE に頼む
     if (this.svc.mikage && result.mikage !== this.svc.mikage) {
-      throw new ToolUnavailable(`Web ツールの MIKAGE（${result.mikage}）がこの MIKAGE（${this.svc.mikage}）と違う。Web ツールの公開し直し`);
+      throw new ToolUnavailable(`Web ツールの MIKAGE（${result.mikage}）がこの MIKAGE（${this.svc.mikage}）と不一致。Web ツールの再公開が必要`);
     }
     return result;
   }

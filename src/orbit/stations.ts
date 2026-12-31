@@ -154,7 +154,7 @@ export function stepOf(row: Row, fields: Record<string, string>, problems: strin
   const name = textOf(row(fields.name));
   const typical = minutesOf(row(fields.typical));
   if (!name || typical === null) {
-    problems.push(`工程「${name || "名前なし"}」: ${name ? "標準の分" : "工程名"}なし（計算に入れない）`);
+    problems.push(`工程「${name || "名前なし"}」: ${name ? "標準の分" : "工程名"}なし（計算の対象外）`);
     return null;
   }
   const texts = [textOf(row(fields.from)), textOf(row(fields.to))];
@@ -182,7 +182,7 @@ export function networkOf(rows: { stations: { row: Row; shape: unknown }[]; link
     const g = stationOf(row, shape, fields.stations, problems);
     if (!g) continue;
     const had = stations.get(g.id);
-    if (had) problems.push(`地上局「${g.name}」: 地上局 ID ${g.id} が「${had.name}」と重複（使わない）`);
+    if (had) problems.push(`地上局「${g.name}」: 地上局 ID ${g.id} が「${had.name}」と重複（不使用）`);
     else stations.set(g.id, g);
   }
   const known = [...stations.values()];

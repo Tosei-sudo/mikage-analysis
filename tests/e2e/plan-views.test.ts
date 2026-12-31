@@ -382,7 +382,7 @@ describe("入手時間の試算", () => {
     await expect.poll(() => legend.innerText()).toContain("地上局");
     const row = box().locator("tr.trialShot").first();
     await row.click();
-    await expect.poll(() => box().locator(".trialPath").innerText()).toMatch(/ 撮像 → .+局の上空 .+ → 受信の終わり .+ → 画像化処理 .+ → 登録 /);
+    await expect.poll(() => box().locator(".trialPath").innerText()).toMatch(/ 撮像 → .+局の上空 .+ → 受信の終了 .+ → 画像化処理 .+ → 登録 /);
     await expect.poll(() => legend.innerText()).toContain("地上軌跡");
     await row.click();
     await expect.poll(() => box().locator(".trialPath").count()).toBe(0);

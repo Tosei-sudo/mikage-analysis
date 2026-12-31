@@ -229,7 +229,7 @@ export function shownOf(b: LedgerBuilding, rows: ThreeDRow[], openings: OpeningR
     if (hit) doors.push({ id: "", edge: hit[0], t: hit[1], width: hit[2], bottom: Math.max(0, o.bottom), top: o.top, what: o.kind, state: o.state });
   }
   const made = volumeFaces(outer, inners, 0, eaveUsed, height, shape, DIRECTED.includes(shape) ? b.roofDirection : null, doors);
-  const from = roof ? "数値から（屋根の形と高さ）" : `箱（外形と高さ${rows.length ? "。3D の表に行はあるが、形は読み込み不可" : ""}）`;
+  const from = roof ? "数値から作成（屋根の形と高さ）" : `箱（外形と高さ${rows.length ? "。3D の表に行はあるが、形は読み込み不可" : ""}）`;
   return { ...none(from), faces: made.faces.filter((f) => f.kind !== "floor"), lod: made.lod, top: height };
 }
 

@@ -55,7 +55,7 @@ describe.skipIf(!mikageDir())("年間撮像上限の配分（MIKAGE と同じ答
         if (whole) expect(py.problem, at).toMatch(new RegExp(`^${problem}（.+から使用）$`));
       } else if (!movableFrom(q, from)) {
         seen.zero++;
-        if (whole) expect([problem, py.problem], at).toEqual([`「${teamWord(from)}」に残りなし`, `移せるのは「${teamWord(from)}」の残り 0 枚まで`]);
+        if (whole) expect([problem, py.problem], at).toEqual([`「${teamWord(from)}」に残りなし`, `移動できるのは「${teamWord(from)}」の残り 0 枚まで`]);
       } else {
         seen[whole ? "over" : "whole"]++;
         expect(dropWord(q, from, to).ok, at).toBe(true);

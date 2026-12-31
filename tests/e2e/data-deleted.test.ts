@@ -121,7 +121,7 @@ describe("削除データの復元", () => {
     await pane().getByText("第八丸", { exact: true }).waitFor();
     expect(await pane().locator(".goneRow").count()).toBe(3);
     expect(await button().innerText()).toBe("2 件を復元");
-    await pane().getByText("復元不可: 削除のあとに、同じ画像へ同じ対象物を記録し直してある").waitFor();
+    await pane().getByText("復元不可: 削除後に、同じ画像へ同じ対象物を記録済み").waitFor();
     expect(await pane().getByRole("checkbox", { name: "貨物船 E2E-a3.tif" }).isDisabled()).toBe(true);
     await shoot("record");
   });
@@ -160,7 +160,7 @@ describe("削除データの復元", () => {
     await send(RECORDS, "updateFeatures", features([{ OBJECTID: old.OBJECTID, DELETED_AT: null }]));
     await button().click();
     await pane().getByText("古い丸 は未復元").waitFor();
-    await pane().getByText("復元済み（ほかの人が先に復元）").waitFor();
+    await pane().getByText("復元済み（他の人が先に復元）").waitFor();
     await expect.poll(() => lines().count()).toBe(1);
   });
 

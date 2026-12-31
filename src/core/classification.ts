@@ -338,14 +338,14 @@ function entries<E extends Entry>(values: unknown[], at: string, make: (v: unkno
     }
     const other = x.code ? out.find((o) => keysOf(o).includes(keyOf(x.code))) : undefined;
     if (other) {
-      problems.push(`${at} の「${x.name}」の code（符号）「${x.code}」が「${other.name}」と重複。使わない`);
+      problems.push(`${at} の「${x.name}」の code（符号）「${x.code}」が「${other.name}」と重複。不使用`);
       x.code = "";
     }
     const clash = out.find((o) => keysOf(o).includes(keyOf(x.name)));
     if (clash) problems.push(`${at} の「${x.name}」が「${clash.name}」の符号と重複`);
     else out.push(x);
   });
-  for (const [k, said] of [["code", "符号）なし。名前のまま登録する"], ["en", "英語）なし。書き出しの英語の列には日本語の名前を書く"]] as const) {
+  for (const [k, said] of [["code", "符号）なし。名前のまま登録"], ["en", "英語）なし。書き出しの英語の列は日本語の名前で出力"]] as const) {
     const without = out.filter((x) => !x[k]);
     if (without.length && without.length < out.length) problems.push(`${at} の${without.map((x) => `「${x.name}」`).join("・")}に ${k}（${said}`);
   }
@@ -368,10 +368,10 @@ function markingText(value: unknown): string | null {
 function unlisted(c: Classification, text: string, at: string): string[] {
   const [level, categories] = split(text);
   const out: string[] = [];
-  if (!findLevel(c, level)) out.push(`${at} は classification.levels の名前か符号（${namesOf(c.levels)}）で指定。いちばん高い「${c.levels[c.levels.length - 1].name}」として扱う`);
+  if (!findLevel(c, level)) out.push(`${at} は classification.levels の名前か符号（${namesOf(c.levels)}）で指定。最も高い「${c.levels[c.levels.length - 1].name}」として処理`);
   const known = new Set(c.categories.flatMap(keysOf));
   for (const x of categoriesOf(c, categories)) {
-    if (!known.has(keyOf(x.name))) out.push(`${at} の情報の種類「${x.name}」は classification.categories（${namesOf(c.categories) || "なし"}）になし。書いたまま表示する`);
+    if (!known.has(keyOf(x.name))) out.push(`${at} の情報の種類「${x.name}」は classification.categories（${namesOf(c.categories) || "なし"}）になし。入力どおりに表示`);
   }
   return out;
 }
@@ -400,7 +400,7 @@ export function classificationOf(value: unknown, problems: string[]): Classifica
   const all: Classification = { levels, categories, default: null, tables: new Map() };
   const named = (said: unknown, at: string): Marking => {
     const text = markingText(said);
-    if (text === null && said !== null && said !== undefined) problems.push(`${at} は${MARKING} で指定。いちばん高い「${top.name}」として扱う`);
+    if (text === null && said !== null && said !== undefined) problems.push(`${at} は${MARKING} で指定。最も高い「${top.name}」として処理`);
     else problems.push(...unlisted(all, text ?? "", at));
     return marking(findLevel(all, text) ?? top, categoriesOf(all, split(text)[1]));
   };
@@ -436,7 +436,7 @@ export function wordsOf(value: unknown, problems: string[], at: string, level = 
     const column = r.field || level;
     const match = Number.isInteger(r.match) ? String(r.match) : r.match;
     const said = markingText(Object.fromEntries(["level", "categories"].filter((k) => r[k] !== undefined && r[k] !== null).map((k) => [k, r[k]])));
-    if (!isColumn(column)) problems.push(`${here}.field はカタログの属性名で指定（省略は fields.securityLevel があるときだけ可能）`);
+    if (!isColumn(column)) problems.push(`${here}.field はカタログの属性名で指定（省略は fields.securityLevel があるときのみ可能）`);
     else if (typeof match !== "string" || !keyOf(match)) problems.push(`${here}.match はカタログの値で指定（* は任意の文字。空の値は ${at}.default で指定）`);
     else if (!said) problems.push(`${here} に level（区分の名前）か categories（情報の種類の名前の配列）を指定`);
     else {
@@ -455,7 +455,7 @@ export function wordsOf(value: unknown, problems: string[], at: string, level = 
 /** 言い方のうち、区分の一覧と合わないところ（一覧がない・一覧にない名前）。 */
 export function wordsProblems(c: Classification, w: Words, at: string): string[] {
   if (!w.rules.length && !w.default) return [];
-  if (!c.levels.length) return [`${at} は classification（機密区分の表示）がないため使わない`];
+  if (!c.levels.length) return [`${at} は classification（機密区分の表示）がないため不使用`];
   // （情報の種類だけの行は、レベルを言わない）
   const out = w.rules.flatMap((r) => unlisted(c, join(r.level || c.levels[0].name, r.categories.join(",")), `${at}.rules の「${r.match}」`));
   return [...out, ...(w.default ? unlisted(c, w.default, `${at}.default`) : [])];

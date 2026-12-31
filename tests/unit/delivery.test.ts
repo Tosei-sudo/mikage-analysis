@@ -76,7 +76,7 @@ describe("撮像から登録まで", () => {
     const shots = assumedShots([flow], jst(25, 19));
     const [all, some, none] = [[], ["GS-000002"], ["GS-000001", "GS-000002"]].map((ids) => deliverShots(shots, [flow], new Set(ids.map((x) => outKey(flow, x)))));
     // 20:05 に着くと、検疫は次の日の 08:00 から
-    expect(pathParts(all[0], "衛星A")).toEqual(["12/25 19:00 衛星A 撮像", "房総局 20:30", "受信の終わり 20:35", "検疫は稼働時間の 翌 08:00 まで待つ", "検疫 翌 08:10", "登録 翌 08:10"]);
+    expect(pathParts(all[0], "衛星A")).toEqual(["12/25 19:00 衛星A 撮像", "房総局 20:30", "受信の終了 20:35", "検疫は稼働時間の 翌 08:00 まで待機", "検疫 翌 08:10", "登録 翌 08:10"]);
     expect(typicalText(some, 0)).toEqual(["撮像から登録まで", "13 時間 10 分"]);
     expect(typicalText(none, 0)).toEqual(["", "24 時間以内に受信できる回なし"]);
     expect(typicalText([], 0)).toEqual(["", "撮像機会なし"]);

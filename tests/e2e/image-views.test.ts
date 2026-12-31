@@ -182,7 +182,7 @@ describe("建物の立体", () => {
     await box.locator(".b3dFrom").waitFor({ timeout: 60_000 });
     expect(await box.locator(".b3dTitle").textContent()).toMatch(/^倉庫/);
     // 軒下の開口部があるので LOD3（MIKAGE の building_shape と同じ）
-    expect(await box.locator(".b3dFrom").textContent()).toBe("高さ 10 m・数値から（屋根の形と高さ）・LOD3");
+    expect(await box.locator(".b3dFrom").textContent()).toBe("高さ 10 m・数値から作成（屋根の形と高さ）・LOD3");
     // WebGL が使えれば three.js、使えなければ Canvas。どちらでも絵が出る
     expect(["webgl", "canvas"]).toContain(await box.locator("div[data-engine]").getAttribute("data-engine"));
     await expect.poll(async () => (await painted("section[data-kind=view]:has([data-part=building_3d])")).colors, { timeout: 30_000 }).toBeGreaterThan(20);

@@ -115,10 +115,10 @@ describe("データの点検", () => {
   });
 
   it("選んだ行を、分類の木から選んだ分類に付け替える。行は一覧から消え、元に戻せる", async () => {
-    expect(await pane().getByRole("button", { name: "付け替える…" }).isDisabled()).toBe(true);
+    expect(await pane().getByRole("button", { name: "付け替え…" }).isDisabled()).toBe(true);
     await pane().getByRole("checkbox", { name: "船舶 > 消えた分類", exact: true }).click();
     await pane().getByText("選択した 1 行").waitFor();
-    await pane().getByRole("button", { name: "付け替える…" }).click();
+    await pane().getByRole("button", { name: "付け替え…" }).click();
     await dialog().getByText("観測記録 2 件（「船舶 › 消えた分類」）").waitFor();
     expect(await page.locator("#btnFix").isDisabled()).toBe(true);
     await dialog().getByRole("searchbox").fill("貨物船");
@@ -140,8 +140,8 @@ describe("データの点検", () => {
 
   it("選ばなければ全部を直す。名前と ID をそろえる", async () => {
     await item("種別と分類 ID", "観測記録").click();
-    await line("分類 ID が違う").first().waitFor();
-    await pane().getByRole("button", { name: "そろえる…" }).click();
+    await line("分類 ID が不一致").first().waitFor();
+    await pane().getByRole("button", { name: "統一…" }).click();
     await dialog().getByText("名前と ID を、現在の登録に合わせる").waitFor();
     await page.click("#btnFix");
     await result().getByRole("heading", { name: /件を修正/ }).waitFor({ timeout: 30_000 });
@@ -151,7 +151,7 @@ describe("データの点検", () => {
 
   it("付け替える先を、登録から検索して選ぶ", async () => {
     await item("登録のないジオフェンス", "通報の条件").click();
-    await pane().getByRole("button", { name: "付け替える…" }).click();
+    await pane().getByRole("button", { name: "付け替え…" }).click();
     const first = dialog().getByRole("radio").first();
     await first.waitFor();
     const name = String((await rows("Alerts/FeatureServer/1"))[0]?.GEOFENCE_NAME ?? "");

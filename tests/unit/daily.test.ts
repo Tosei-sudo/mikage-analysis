@@ -62,7 +62,7 @@ describe("読んだ答えを覚える（MIKAGE の Recorder）", () => {
 
   it("上限を超えたら TooManyError（材料にも理由が入る）、cut なら先頭だけ", async () => {
     const rec = new Recorder(layer(5, { paging: true, max: 2 }).ask);
-    await expect(rec.queryAll(URL0, "1=1", "*", false, {}, 3)).rejects.toThrow("件数が上限（3 件）を超えた");
+    await expect(rec.queryAll(URL0, "1=1", "*", false, {}, 3)).rejects.toThrow("件数が上限（3 件）を超過");
     expect(rec.reads().answers[0]).toMatchObject({ error: { kind: "TooManyError" } });
     const cut = await new Recorder(layer(5, { paging: true, max: 2 }).ask).queryAll(URL0, "1=1", "*", false, {}, 3, true);
     expect(cut.length).toBe(3);
@@ -233,7 +233,7 @@ describe("Web ツール「日次の計算」を呼ぶ", () => {
     await expect(tool(() => ({}), { fail: true }).t.upload(new Blob(["PK"]))).rejects.toBeInstanceOf(ToolUnavailable);
     await expect(tool(() => ({}), { direct: false }).t.upload(new Blob(["PK"]))).rejects.toThrow("SAML");
     const done = (url: string) => (url.endsWith("/submitJob") ? { jobId: "j", jobStatus: "esriJobSucceeded" } : { value: JSON.stringify(RESULT) });
-    await expect(tool(done, { mikage: "9.9.9" }).t.run("i", [])).rejects.toThrow("Web ツールの MIKAGE（1.2.3）がこの MIKAGE（9.9.9）と違う");
+    await expect(tool(done, { mikage: "9.9.9" }).t.run("i", [])).rejects.toThrow("Web ツールの MIKAGE（1.2.3）がこの MIKAGE（9.9.9）と不一致");
     expect((await tool(done, { mikage: "1.2.3" }).t.run("i", [])).mikage).toBe("1.2.3");
   });
 
@@ -243,7 +243,7 @@ describe("Web ツール「日次の計算」を呼ぶ", () => {
     await expect(failed.t.run("i", [])).rejects.toThrow("Web ツール: 手の変更（2 番目）: 候補が見つからない");
     await expect(failed.t.run("i", [])).rejects.toBeInstanceOf(ToolFailed);
     const slow = tool((url) => (url.endsWith("/submitJob") || url.endsWith("/jobs/j") ? { jobId: "j", jobStatus: "esriJobExecuting" } : {}));
-    await expect(slow.t.run("i", [])).rejects.toThrow("5 秒で計算が終わらない");
+    await expect(slow.t.run("i", [])).rejects.toThrow("計算が 5 秒以内に未完了");
     expect(slow.sent.at(-1)!.url).toBe(`${SVC}/DailyPlan/jobs/j/cancel`);
     const stop = tool((url) => (url.endsWith("/submitJob") ? { jobId: "j", jobStatus: "esriJobExecuting" } : {}));
     await expect(stop.t.run("i", [], () => true)).rejects.toBeInstanceOf(ToolStopped);

@@ -153,7 +153,7 @@ export async function makeMaterial(o: MakeOptions): Promise<Material> {
   const store = (o.store ? stores.find((s) => s.label === o.store) : null) ?? stores[0];
   const inputs = await loadSatellites({ force: true });
   // 雲量予報がファイル・フォルダー（MIKAGE が読む）だとこのページでは読めない: MIKAGE に頼む
-  if (inputs.clouds && !inputs.clouds.url) throw new CannotMake("雲量予報はファイル（MIKAGE が読む）");
+  if (inputs.clouds && !inputs.clouds.url) throw new CannotMake("雲量予報はファイル（MIKAGE で読み込み）");
   const now = o.now ?? Date.now();
   const cancelled = o.cancelled ?? (() => false);
   const ask: Ask = o.ask ?? ((url, params) => esri(url, params) as Promise<Record<string, unknown>>);
