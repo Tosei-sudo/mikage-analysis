@@ -239,13 +239,13 @@ export function prepare(o: SpatialOpts, columns: string[], rows: unknown[][], pl
 
   if (o.kind === "k") {
     const ai = col(o.typeCol);
-    if (o.a && ai < 0) throw new Error("A を値で選ぶには、種類の列を選択");
+    if (o.a && ai < 0) throw new Error("A を値で指定するには、種類の列を選択");
     const isA = (r: unknown[]) => !o.a || textOf(r[ai]) === o.a;
     let isB: ((r: unknown[]) => boolean) | null = null;
     let bLabel = "";
     if (o.b.startsWith("v:")) {
       const v = o.b.slice(2);
-      if (ai < 0) throw new Error("B を値で選ぶには、種類の列を選択");
+      if (ai < 0) throw new Error("B を値で指定するには、種類の列を選択");
       if (v === o.a) throw new Error("A と B に同じ値を選択中（A どうしなら B を「なし」に）");
       isB = (r) => textOf(r[ai]) === v;
       bLabel = v;
