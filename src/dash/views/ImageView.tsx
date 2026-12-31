@@ -69,7 +69,7 @@ interface Shown {
 
 const BOX_DELAY = 450;
 /** 窓口が開いた画像を忘れたときの答え（ほかで多くの画像を開いた。image_view.py の _handle）。 */
-const FORGOTTEN = "画像を開き直す";
+const FORGOTTEN = "画像の再表示が必要";
 
 /** 画像の窓口の答えの値（null・数でないものは null）。 */
 const nums = (v: unknown): (number | null)[] => (Array.isArray(v) ? v.map((x) => (typeof x === "number" && Number.isFinite(x) ? x : null)) : []);

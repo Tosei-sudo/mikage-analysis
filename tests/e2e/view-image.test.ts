@@ -221,7 +221,7 @@ describe.skipIf(!GDAL)("画像を見る（MIKAGE が GDAL で読む）", () => {
     await box().getByRole("button", { name: "補正" }).click();
     await page.locator(".imageCorrection select[aria-label=補正のプリセット]").selectOption("satellite");
     await newTiles(n);
-    expect(await box().textContent()).not.toContain("画像を開き直す");
+    expect(await box().textContent()).not.toContain("画像の再表示が必要");
     expect(await page.locator(".imageCorrection select[aria-label=補正のプリセット]").inputValue()).toBe("satellite");
     await page.keyboard.press("Escape");
   });
