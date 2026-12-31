@@ -56,7 +56,7 @@ export function DetailFacts({ whole: w }: MoreProps) {
           <span className="flex min-w-0 items-center gap-1">
             {r.parent ? (parent ? <TicketLink row={parent} title className="min-w-0" /> : <button type="button" className="text-primary hover:underline" onClick={() => void st.openTicket(r.parent)}>チケット</button>) : off ? <None /> : null}
             {off ? null : r.parent
-              ? <Button variant="ghost" size="icon-xs" className="shrink-0" aria-label="親チケットを外す" title="親チケットを外す" onClick={() => save({ parent: "" })}><XIcon /></Button>
+              ? <Button variant="ghost" size="icon-xs" className="shrink-0" aria-label="親チケットを解除" title="親チケットを解除" onClick={() => save({ parent: "" })}><XIcon /></Button>
               : <ParentPick own={r.id} project={r.project} onPick={(id) => save({ parent: id })} />}
           </span>
         </Fact>
@@ -83,7 +83,7 @@ function ParentPick({ own, project, onPick }: { own: string; project: string; on
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild><button type="button" aria-label="親チケットを選ぶ" className={FLAT}><None /></button></PopoverTrigger>
+      <PopoverTrigger asChild><button type="button" aria-label="親チケットを選択" className={FLAT}><None /></button></PopoverTrigger>
       <PopoverContent align="start" className="w-80 overflow-visible p-2">
         <TicketPick label="親チケット" project={project} except={new Set([own])} placeholder="親にするチケットの番号か題名" onPick={(x) => { setOpen(false); onPick(x.id); }} />
       </PopoverContent>
@@ -135,7 +135,7 @@ export function DetailMenu({ whole: w }: { whole: Whole }) {
   };
   return (
     <>
-      <DropdownMenuItem title="起きていること・環境・エラー・コメントを、直す人や Claude Code に渡す文にしてコピー" onSelect={() => void brief()}><ClipboardCopyIcon />修正の依頼文をコピー</DropdownMenuItem>
+      <DropdownMenuItem title="起きている事象・環境・エラー・コメントを、修正の担当者や Claude Code に渡す文にしてコピー" onSelect={() => void brief()}><ClipboardCopyIcon />修正の依頼文をコピー</DropdownMenuItem>
       {st.projectOf(r.project)?.can.create ? <DropdownMenuItem onSelect={() => st.newTicket({ project: r.project, set: { parent: r.id } })}><PlusIcon />サブチケットを登録…</DropdownMenuItem> : null}
     </>
   );

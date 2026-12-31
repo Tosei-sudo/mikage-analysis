@@ -92,13 +92,13 @@ export function PlanBoard({ project, type, tabs }: { project: string; type: Plan
   return (
     <>
       <Bar tabs={tabs}>
-        <Input className="h-7 w-52 text-xs" value={word} placeholder="番号・題名・ラベルで絞る" aria-label="番号・題名・ラベルで絞る" onChange={(e) => setWord(e.target.value)} />
-        {ended ? <Check className="text-xs" checked={withDone} onChange={setWithDone}>終了した{PLAN_WORD[type]}も（{ended}）</Check> : null}
+        <Input className="h-7 w-52 text-xs" value={word} placeholder="番号・題名・ラベルで絞り込み" aria-label="番号・題名・ラベルで絞り込み" onChange={(e) => setWord(e.target.value)} />
+        {ended ? <Check className="text-xs" checked={withDone} onChange={setWithDone}>終了した{PLAN_WORD[type]}も表示（{ended}）</Check> : null}
         <span className="flex-1" />
         {picked.size ? (
           <span className="flex items-center gap-1.5 text-xs">
             <b>{picked.size} 件を選択</b>
-            <MoveMenu label="移す先" plans={list} onMove={(to) => void move([...picked], to)} />
+            <MoveMenu label="移動先" plans={list} onMove={(to) => void move([...picked], to)} />
             <Button variant="ghost" size="xs" onClick={() => setPicked(new Set())}>解除</Button>
           </span>
         ) : null}
@@ -111,7 +111,7 @@ export function PlanBoard({ project, type, tabs }: { project: string; type: Plan
           {list.length ? null : (
             <div className="m-auto flex max-w-sm flex-col items-center gap-2 text-center">
               <FlagIcon className="size-6 text-muted-foreground" />
-              <Note>{type === "SPRINT" ? "スプリントなし。期間を決めて作り、左のチケットをドラッグで追加" : "リリースなし。公開の日を決めて作り、左のチケットをドラッグで追加"}</Note>
+              <Note>{type === "SPRINT" ? "スプリントなし。期間を決めて作成し、左のチケットをドラッグで追加" : "リリースなし。公開日を決めて作成し、左のチケットをドラッグで追加"}</Note>
               {manage ? <Button size="sm" variant="outline" onClick={() => setAsked({ kind: "new" })}><PlusIcon />新しい{PLAN_WORD[type]}</Button> : null}
             </div>
           )}
@@ -193,12 +193,12 @@ function Lane({ plan, type, rows: own, shown, sorted, manage, picked, plans: lis
         <h3 className="text-sm font-semibold">{title}</h3>
         {plan ? <span className={cn("rounded px-1.5 py-0.5 text-xs", plan.status === "ACTIVE" ? "bg-accent text-primary" : "bg-muted text-muted-foreground")}>{STATUS_WORD[plan.status]}</span> : null}
         {plan ? <span className="text-xs text-muted-foreground tabular-nums">{spanWord(plan.start, plan.end)}{left !== null ? (left > 0 ? `・残り ${left} 日` : "") : ""}</span> : null}
-        {left !== null && left <= 0 ? <span className="text-xs font-medium text-destructive">終わりの日を {1 - left} 日超過</span> : null}
+        {left !== null && left <= 0 ? <span className="text-xs font-medium text-destructive">終了日を {1 - left} 日超過</span> : null}
         <span className="ml-auto text-xs text-muted-foreground tabular-nums" title={t.unsized ? `見積もりのないチケット: ${t.unsized} 件` : undefined}>
           {t.count} 件・見積もり <b className="font-semibold text-foreground">{hoursNumber(t.hours)}</b> 時間{t.unsized ? `（${t.unsized} 件は見積もりなし）` : ""}
         </span>
         {plan?.status === "PLANNED" && manage ? <Button size="xs" variant="outline" onClick={() => onBegin(plan)}><PlayIcon />開始</Button> : null}
-        {plan?.status === "ACTIVE" && manage ? <Button size="xs" variant="outline" onClick={() => ask({ kind: "finish", plan })}>{type === "SPRINT" ? "終了…" : "公開済みにする…"}</Button> : null}
+        {plan?.status === "ACTIVE" && manage ? <Button size="xs" variant="outline" onClick={() => ask({ kind: "finish", plan })}>{type === "SPRINT" ? "終了…" : "公開済みに変更…"}</Button> : null}
         {plan ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" aria-label={`${title}の操作`}><EllipsisIcon /></Button></DropdownMenuTrigger>
@@ -223,11 +223,11 @@ function Lane({ plan, type, rows: own, shown, sorted, manage, picked, plans: lis
               menu={<>
                 {sorted && i > 0 ? <DropdownMenuItem onSelect={() => onMove([r.id], plan?.id ?? "", i - 1)}>上へ</DropdownMenuItem> : null}
                 {sorted && i < shown.length - 1 ? <DropdownMenuItem onSelect={() => onMove([r.id], plan?.id ?? "", i + 2)}>下へ</DropdownMenuItem> : null}
-                <DropdownMenuLabel>移す先</DropdownMenuLabel>
+                <DropdownMenuLabel>移動先</DropdownMenuLabel>
                 {moveItems(list, (to) => onMove([r.id], to), plan?.id ?? "")}
               </>} />
           ))}
-          {shown.length ? null : <li className="px-3 py-4 text-center"><Note>{own.length ? "絞り込みに当てはまるチケットなし" : plan ? (closed ? "チケットなし" : "ここへチケットをドラッグ") : "計画に入っていない未完了のチケットなし"}</Note></li>}
+          {shown.length ? null : <li className="px-3 py-4 text-center"><Note>{own.length ? "絞り込みに該当するチケットなし" : plan ? (closed ? "チケットなし" : "ここへチケットをドラッグ") : "計画に含まれていない未完了のチケットなし"}</Note></li>}
         </ul>
       ) : null}
     </section>
@@ -238,7 +238,7 @@ function Lane({ plan, type, rows: own, shown, sorted, manage, picked, plans: lis
 export function Progress({ done, doing, count }: { done: number; doing: number; count: number }) {
   const pct = (n: number) => `${count ? (n / count) * 100 : 0}%`;
   return (
-    <div className="mx-3 mb-2 flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-muted" role="img" aria-label={`完了 ${done} 件・進行中 ${doing} 件・全部で ${count} 件`} title={`完了 ${done} 件・進行中 ${doing} 件・未着手 ${count - done - doing} 件`}>
+    <div className="mx-3 mb-2 flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-muted" role="img" aria-label={`完了 ${done} 件・進行中 ${doing} 件・合計 ${count} 件`} title={`完了 ${done} 件・進行中 ${doing} 件・未着手 ${count - done - doing} 件`}>
       {done ? <span className="h-full bg-success" style={{ width: pct(done) }} /> : null}
       {doing ? <span className="h-full bg-primary/60" style={{ width: pct(doing) }} /> : null}
     </div>

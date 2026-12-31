@@ -12,7 +12,7 @@ export function Block({ title, sub, add, adding, setAdding, children }: {
       <div className="flex min-h-6 items-center gap-2">
         <h3 className="text-xs font-semibold">{title}</h3>
         {sub ? <span className="text-xs text-muted-foreground">{sub}</span> : null}
-        {add && setAdding ? <Button variant="ghost" size="icon-xs" className="ml-auto" aria-label={adding ? "追加をやめる" : add} title={adding ? "追加をやめる" : add} onClick={() => setAdding(!adding)}>{adding ? <XIcon /> : <PlusIcon />}</Button> : null}
+        {add && setAdding ? <Button variant="ghost" size="icon-xs" className="ml-auto" aria-label={adding ? "追加を中止" : add} title={adding ? "追加を中止" : add} onClick={() => setAdding(!adding)}>{adding ? <XIcon /> : <PlusIcon />}</Button> : null}
       </div>
       {children}
     </section>

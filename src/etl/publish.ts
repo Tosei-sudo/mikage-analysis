@@ -103,7 +103,7 @@ export async function whoAmI(s: Session): Promise<{ user: string; groups: Group[
     .map((g) => ({ id: g.id, title: String(g.title ?? g.id) }))
     .sort((a, b) => a.title.localeCompare(b.title, "ja"));
   const privileges = Array.isArray(v.privileges) ? v.privileges.filter((x): x is string => typeof x === "string") : [];
-  if (!user) throw new PublishError("ポータルの利用者: サインインしていない（トークンなし）");
+  if (!user) throw new PublishError("ポータルの利用者: 未サインイン（トークンなし）");
   return { user, groups: out, privileges };
 }
 
@@ -173,7 +173,7 @@ export async function uploadSd(s: Session, server: string, sd: Blob, fileName: s
   form.set("description", "MIKAGE 空間 ETL の Web ツール");
   const v = await call(`${PUBLISHING(server)}/uploads/upload`, form, s, ".sd のアップロード");
   const item = v.item as { itemID?: string } | undefined;
-  if (!v.success || !item?.itemID) throw new PublishError(".sd のアップロード: サーバーの答えにアップロードの ID がない");
+  if (!v.success || !item?.itemID) throw new PublishError(".sd のアップロード: サーバーの応答にアップロードの ID なし");
   return item.itemID;
 }
 
@@ -193,10 +193,10 @@ export async function publishSd(s: Session, server: string, itemId: string, opt:
   if (opt.overwrite && opt.version >= 11.5) form.in_publish_options = JSON.stringify({ overwrite: true });
   const v = await call(`${PUBLISHING(server)}/${TASK}/submitJob`, form, s, "公開");
   const jobId = typeof v.jobId === "string" ? v.jobId : "";
-  if (!jobId) throw new PublishError("公開: サーバーの答えにジョブの ID がない");
+  if (!jobId) throw new PublishError("公開: サーバーの応答にジョブの ID なし");
   for (let i = 0; ; i++) {
     await sleep(i === 0 ? Math.min(500, waitMs) : waitMs);
-    const j = await call(`${PUBLISHING(server)}/${TASK}/jobs/${encodeURIComponent(jobId)}`, { returnMessages: "true" }, s, "公開の様子");
+    const j = await call(`${PUBLISHING(server)}/${TASK}/jobs/${encodeURIComponent(jobId)}`, { returnMessages: "true" }, s, "公開の状況");
     const state = String(j.jobStatus ?? "");
     const messages = (Array.isArray(j.messages) ? j.messages : [])
       .map((m) => (m && typeof m === "object" ? String((m as { description?: unknown }).description ?? "") : ""))
@@ -212,9 +212,9 @@ export async function publishSd(s: Session, server: string, itemId: string, opt:
     }
     if (state === "esriJobFailed" || state === "esriJobTimedOut" || state === "esriJobCancelled") {
       const last = messages.filter((m) => !/^(Submitted|Executing|Start Time|Running script|Failed at|Succeeded at)/i.test(m)).slice(-4);
-      throw new PublishError(`公開に失敗（${state === "esriJobTimedOut" ? "時間切れ" : state === "esriJobCancelled" ? "取り消し" : "失敗"}）${last.length ? `: ${last.join(" / ")}` : ""}`);
+      throw new PublishError(`公開に失敗（${state === "esriJobTimedOut" ? "時間切れ" : state === "esriJobCancelled" ? "取消" : "失敗"}）${last.length ? `: ${last.join(" / ")}` : ""}`);
     }
-    if (i > 900) throw new PublishError("公開が 30 分たっても終わらない（サーバーの Manager でジョブを確認）");
+    if (i > 900) throw new PublishError("公開が 30 分経過しても未完了（サーバーの Manager でジョブを確認）");
   }
 }
 

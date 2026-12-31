@@ -144,7 +144,7 @@ function Title({ onEnter }: { onEnter: () => void }) {
 /** 合う表がないときの、諸元の小さな表（読む画面と同じ）。 */
 function Specs() {
   const rows = useComputed(() => (m.specTable(wr.blocks.value, wr.specs.value) ? [] : m.specSheet(wr.specs.value)));
-  return rows.value.length ? <div className="mt-3" title="分類体系の諸元（分類体系を直すと、ここも変わる）"><SpecSheet rows={rows.value} /></div> : null;
+  return rows.value.length ? <div className="mt-3" title="分類体系の諸元（分類体系を変更すると、ここにも反映）"><SpecSheet rows={rows.value} /></div> : null;
 }
 
 /** 差し戻しの理由・ほかの人の版。 */
@@ -155,7 +155,7 @@ function Notes() {
   return (
     <>
       {back ? <Band label="差し戻し" tone="warn">{st.nameOf(back.by)} が差し戻し{back.at === null ? "" : `（${timeText(back.at)}）`}。理由: {back.why}</Band> : null}
-      {newer ? <Band label="ほかの人の版" tone="warn" actions={<Button variant="outline" size="sm" onClick={() => setOpen(true)}>違いを見る</Button>}>書いている間に、{st.nameOf(newer.by)} が版 {newer.revision} を公開{newer.at === null ? "" : `（${timeText(newer.at)}）`}</Band> : null}
+      {newer ? <Band label="他の人の版" tone="warn" actions={<Button variant="outline" size="sm" onClick={() => setOpen(true)}>違いを表示</Button>}>編集中に、{st.nameOf(newer.by)} が版 {newer.revision} を公開{newer.at === null ? "" : `（${timeText(newer.at)}）`}</Band> : null}
       {newer && open ? <NewerDialog now={newer} onClose={() => setOpen(false)} /> : null}
     </>
   );
@@ -170,9 +170,9 @@ function Top() {
   const close = () => { if (k.how === "none" && !wr.unkept()) void wr.leave(); else setClosing(true); };
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b bg-background px-4 py-2">
-      <h1 className="text-sm font-bold">{fresh ? "記事を書く" : "記事を編集"}</h1>
+      <h1 className="text-sm font-bold">{fresh ? "記事を作成" : "記事を編集"}</h1>
       <span role="status" aria-label="下書き" className="text-xs text-muted-foreground">
-        {k.how === "failed" ? <span className="text-destructive">下書きの保存に失敗: {k.why} <button type="button" className="underline" onClick={() => void wr.keep()}>もう一度</button></span>
+        {k.how === "failed" ? <span className="text-destructive">下書きの保存に失敗: {k.why} <button type="button" className="underline" onClick={() => void wr.keep()}>再試行</button></span>
           : k.how === "sending" ? "下書きを保存中" : k.at ? `下書きは自動で保存（${clockText(k.at)}）` : "下書きは自動で保存"}
       </span>
       <span className="flex-1" />
@@ -182,11 +182,11 @@ function Top() {
       {closing ? (
         <Dialog open onOpenChange={setClosing}>
           <DialogContent className="sm:max-w-md">
-            <DialogHeader><DialogTitle>書くのをやめる</DialogTitle><DialogDescription>下書きは本人だけに見え、「自分の下書き」からいつでも続きを書ける</DialogDescription></DialogHeader>
+            <DialogHeader><DialogTitle>編集を中止</DialogTitle><DialogDescription>下書きは本人のみに表示。「自分の下書き」からいつでも再開可能</DialogDescription></DialogHeader>
             <DialogFooter>
               <Button variant="ghost" className="text-destructive" onClick={() => { setClosing(false); void wr.throwAway(); }}>下書きを破棄</Button>
-              <Button variant="outline" onClick={() => setClosing(false)}>書き続ける</Button>
-              <Button onClick={() => { setClosing(false); void wr.leave(); }}>下書きに残して閉じる</Button>
+              <Button variant="outline" onClick={() => setClosing(false)}>編集を続行</Button>
+              <Button onClick={() => { setClosing(false); void wr.leave(); }}>下書きに保存して閉じる</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

@@ -41,16 +41,16 @@ async function take(ask: () => Promise<Board>): Promise<boolean> {
 }
 export const load = (): Promise<boolean> => take(api.uptime);
 
-export const SPANS: [string, string][] = [["1h", "1 時間"], ["4h", "4 時間"], ["today", "今日いっぱい"]];
+export const SPANS: [string, string][] = [["1h", "1 時間"], ["4h", "4 時間"], ["today", "今日の終わりまで"]];
 /** 知らせを止める（span: SPANS）・再開する。書くのは MIKAGE（共有フォルダの 1 ファイル）。 */
 export async function mute(span: string, title: string): Promise<boolean> {
   const ok = await take(() => inputAsk<Board>("uptime/mute", { for: span, title }));
   const m = board.peek()?.mute;
-  if (ok && m) status(`知らせを ${when(m.until, Date.now())} まで停止（確認と記録は続行）`, "ok");
+  if (ok && m) status(`通知を ${when(m.until, Date.now())} まで停止（確認と記録は続行）`, "ok");
   if (!ok) status(problem.peek(), "bad");
   return ok;
 }
 export async function unmute(): Promise<void> {
   const ok = await take(() => inputAsk<Board>("uptime/unmute", {}));
-  status(ok ? "知らせを再開" : problem.peek(), ok ? "ok" : "bad");
+  status(ok ? "通知を再開" : problem.peek(), ok ? "ok" : "bad");
 }

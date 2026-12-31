@@ -102,7 +102,7 @@ describe("突き合わせとまとめ", () => {
     expect(b.groups).toHaveLength(1);
     const g = b.groups[0];
     expect([g.cause.id, g.table, g.times, g.rows, g.people, g.server, g.serverOnly]).toEqual(["ORA-01438", "TBL_OBSERVATION", 1, 1, ["tsudo"], 1, false]);
-    expect(g.failures[0].because).toEqual(["同じサービス", "同じ人", "文に表の名前", "保存・データベースのエラー", "保存の最中の時刻"]);
+    expect(g.failures[0].because).toEqual(["同じサービス", "同じ人", "文に表の名前あり", "保存・データベースのエラー", "保存中の時刻"]);
     expect(spanText(g)).toBe("12-24 11:41");
     const text = detailText(g.failures[0], g);
     expect(text).toContain("→ PIXEL_X = 157,587.99（整数 6 桁）");
@@ -216,7 +216,7 @@ describe("Web（統合データ分析）の行", () => {
     expect(f.server).toHaveLength(1);
     expect(f.because).toEqual(["同じサービス", "同じ人", "同じ時刻"]);
     expect([sideWord(f.line), whatOf(f.line), f.table]).toEqual(["Web", "エラー（サーバーの読み込み）", "TBL_OBSERVATION"]);
-    expect(detailText(f, null)).toContain("出どころ: Web（統合データ分析） ダッシュボード「朝の確認」 ▸ 観測の推移、観測の地図");
+    expect(detailText(f, null)).toContain("出力元: Web（統合データ分析） ダッシュボード「朝の確認」 ▸ 観測の推移、観測の地図");
     const row = Object.fromEntries(LOG_COLUMNS.map((c, i) => [c.name, logRow(f.line, b)[i]]));
     expect(row).toMatchObject({ SIDE: "web", SCREEN: "ダッシュボード「朝の確認」", PANEL: "観測の推移、観測の地図", FAILURE_ID: f.line.key });
   });

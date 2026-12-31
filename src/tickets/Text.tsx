@@ -68,7 +68,7 @@ export function WriteBox({ value, onChange, onSend, onFiles, label, placeholder,
         className="field-sizing-content max-h-80 min-h-0 text-sm" style={{ minHeight: `${rows * 1.25 + 0.9}rem` }} onChange={(e) => { onChange(e.target.value); look(e.target); }} onKeyDown={keys} onBlur={() => setTimeout(() => setAt(null), 150)}
         onPaste={(e: ClipboardEvent) => { const files = filesIn(e.clipboardData); if (files.length && onFiles) { e.preventDefault(); onFiles(files); } }} />
       {at && list.length ? (
-        <div role="listbox" aria-label="知らせる人" className="absolute bottom-full left-0 z-20 mb-1 w-60 rounded-md border bg-popover p-1 shadow-md">
+        <div role="listbox" aria-label="通知する相手" className="absolute bottom-full left-0 z-20 mb-1 w-60 rounded-md border bg-popover p-1 shadow-md">
           {list.map((p, i) => <button key={p.user} type="button" role="option" aria-selected={i === sel} className={cn("flex w-full rounded-sm px-2 py-1 text-sm", i === sel && "bg-accent")} onMouseDown={(e) => { e.preventDefault(); put(p); }}><PersonMark user={p.user} name /></button>)}
         </div>
       ) : null}

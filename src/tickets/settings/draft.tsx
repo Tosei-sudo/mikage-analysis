@@ -27,7 +27,7 @@ export async function deleteSetting(row: Setting): Promise<void> {
 export function useUnsaved(dirty: boolean): void {
   useEffect(() => {
     if (!dirty) return;
-    const back = st.guard(() => st.sure("保存していない変更", "この設定に保存していない変更あり。破棄する", "破棄", true));
+    const back = st.guard(() => st.sure("未保存の変更", "この設定に未保存の変更あり。変更を破棄", "破棄", true));
     const close = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", close);
     return () => {
@@ -81,7 +81,7 @@ export function SettingForm<T>({ project, draft, problem = "", about, children }
         <div className="sticky -bottom-4 z-10 -mb-4 flex flex-wrap items-center gap-2 border-t bg-background py-3">
           <Button type="submit" disabled={!draft.dirty || Boolean(problem) || draft.busy}>{draft.busy ? <Spinner /> : null}保存</Button>
           <Button type="button" variant="outline" disabled={!draft.dirty || draft.busy} onClick={draft.reset}>取消</Button>
-          {draft.why ? <Problem>{draft.why}</Problem> : problem && draft.dirty ? <Note className="text-destructive">{problem}</Note> : draft.dirty ? <Note>保存していない変更あり</Note> : null}
+          {draft.why ? <Problem>{draft.why}</Problem> : problem && draft.dirty ? <Note className="text-destructive">{problem}</Note> : draft.dirty ? <Note>未保存の変更あり</Note> : null}
         </div>
       ) : null}
     </form>

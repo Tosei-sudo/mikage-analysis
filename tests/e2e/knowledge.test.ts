@@ -61,7 +61,7 @@ async function shoot(page: Page, name: string): Promise<void> {
 }
 
 const titles = (p: Page) => p.locator(".knowledgeRow > span:first-child").allInnerTexts();
-const side = (p: Page, name: string | RegExp) => p.getByRole("navigation", { name: "記事を絞り込む" }).getByRole("button", { name });
+const side = (p: Page, name: string | RegExp) => p.getByRole("navigation", { name: "記事の絞り込み" }).getByRole("button", { name });
 const article = (p: Page) => p.locator("article");
 const body = (p: Page) => p.getByRole("textbox", { name: "本文" });
 const kept = (p: Page) => p.getByRole("status", { name: "下書き" });
@@ -73,7 +73,7 @@ type Win = { __analysis: { knowledge: { refresh: () => Promise<void>; openArticl
 const until = (p: Page, there: () => Promise<number>) =>
   expect.poll(async () => { await p.evaluate(() => (window as unknown as Win).__analysis.knowledge.refresh()); return there(); }, { timeout: 30_000, interval: 500 }).toBeGreaterThan(0);
 async function write(p: Page, title: string, kind = "見分け方"): Promise<void> {
-  await p.getByRole("button", { name: "記事を書く" }).click();
+  await p.getByRole("button", { name: "記事を作成" }).click();
   await p.getByRole("textbox", { name: "題名" }).fill(title);
   if (kind !== "見分け方") await p.getByRole("radio", { name: kind }).click();
 }
@@ -127,14 +127,14 @@ describe("探す・読む", () => {
     expect(new URL(boss.url()).hash).toBe("#knowledge/KN-SAMPLE01");
     await article(boss).getByRole("cell", { name: "ハッチの間に立つ" }).waitFor();
     expect(await article(boss).getByRole("note").innerText()).toContain("候補の種別にする");
-    await boss.getByRole("button", { name: "検索を消す" }).click();
+    await boss.getByRole("button", { name: "検索をクリア" }).click();
   });
 
   it("アドレスの記事を開く。ない記事は、理由", async () => {
     await boss.evaluate(() => { location.hash = "#knowledge/KN-SAMPLE03"; });
     await article(boss).getByRole("heading", { level: 1 }).filter({ hasNotText: "コンテナ船" }).waitFor();
     await boss.evaluate(() => { location.hash = "#knowledge/KN-NOTHERE1"; });
-    await article(boss).getByRole("button", { name: "もう一度" }).waitFor();
+    await article(boss).getByRole("button", { name: "再試行" }).waitFor();
     await boss.evaluate(() => { location.hash = "#knowledge/KN-SAMPLE01"; });
     await article(boss).getByRole("heading", { name: "コンテナ船と貨物船の見分け方" }).waitFor();
   });
@@ -163,12 +163,12 @@ describe("書く", () => {
     expect(draft.BODY).toContain("| 船尾 | 船尾に船橋 |\n| 煙突 | 船尾に 1 本 |");
     await shoot(writer, "write");
     await writer.getByRole("button", { name: "取消" }).click();
-    await writer.getByRole("dialog").getByRole("button", { name: "下書きに残して閉じる" }).click();
+    await writer.getByRole("dialog").getByRole("button", { name: "下書きに保存して閉じる" }).click();
     await side(writer, /^自分の下書き/).click();
     await expect.poll(() => titles(writer)).toEqual([TITLE]);
     expect(await titles(boss)).not.toContain(TITLE);
     await writer.locator(".knowledgeRow").click();
-    await writer.getByRole("button", { name: "続きを書く" }).click();
+    await writer.getByRole("button", { name: "編集を再開" }).click();
     await body(writer).getByRole("cell", { name: "船尾に船橋" }).waitFor();
   });
 
@@ -179,7 +179,7 @@ describe("書く", () => {
     await paste(writer, "#246");
     const caption = writer.getByRole("textbox", { name: /説明/ });
     await caption.fill("配管が中央に走る");
-    await writer.getByRole("textbox", { name: "変更のひとこと" }).fill("はじめの版");
+    await writer.getByRole("textbox", { name: "変更のひとこと" }).fill("最初の版");
     await writer.getByRole("button", { name: "公開", exact: true }).click();
     await said(writer, `「${TITLE}」を公開（版 1）`);
     await article(writer).getByRole("heading", { name: TITLE, level: 1 }).waitFor();
@@ -196,7 +196,7 @@ describe("書く", () => {
 
   it.skipIf(!GDAL)("観測記録から写真: 切り抜きの見本から選ぶと、撮像日時と場所もつく", async () => {
     await writer.getByRole("button", { name: "編集", exact: true }).click();
-    await writer.getByRole("button", { name: "観測記録の画像を切り抜いて入れる" }).click();
+    await writer.getByRole("button", { name: "観測記録の画像を切り抜いて挿入" }).click();
     const box = writer.getByRole("dialog");
     await box.getByText("画像のある観測記録なし").waitFor();
     await box.getByRole("button", { name: "分類・個体" }).click();
@@ -230,10 +230,10 @@ describe("書く", () => {
     await boss.getByRole("button", { name: "公開", exact: true }).click();
     await said(boss, `「${TITLE}」を公開（版 2）`);
     // 書いている人は、読み直したときに気づく
-    await until(writer, () => writer.getByText("書いている間に、root が版 2 を公開").count());
+    await until(writer, () => writer.getByText("編集中に、root が版 2 を公開").count());
     await writer.getByRole("button", { name: "公開", exact: true }).click();
     const box = writer.getByRole("dialog");
-    await box.getByText("書いている間に、root が版 2 を公開").waitFor();
+    await box.getByText("編集中に、root が版 2 を公開").waitFor();
     expect(await box.innerText()).toContain("煙突の太さ");
     await box.locator("ins", { hasText: "（低い）" }).waitFor();
     expect((await doc(made)).REVISION).toBe(2);
@@ -245,9 +245,9 @@ describe("書く", () => {
     await writer.getByRole("button", { name: "版 3", exact: true }).click();
     await writer.getByRole("menuitem", { name: /^版 2/ }).click();
     await writer.getByRole("dialog").locator("ins", { hasText: "、太い" }).waitFor();
-    await writer.getByRole("dialog").getByRole("button", { name: "この版の中身で編集" }).click();
+    await writer.getByRole("dialog").getByRole("button", { name: "この版の内容で編集" }).click();
     await body(writer).getByText("船尾に 1 本、太い").waitFor();
-    expect(await writer.getByRole("textbox", { name: "変更のひとこと" }).inputValue()).toBe("版 2 の中身に戻す");
+    expect(await writer.getByRole("textbox", { name: "変更のひとこと" }).inputValue()).toBe("版 2 の内容に戻す");
     await writer.getByRole("button", { name: "公開", exact: true }).click();
     await said(writer, `「${TITLE}」を公開（版 4）`);
     expect((await doc(made)).BODY).toContain("、太い");
@@ -273,9 +273,9 @@ describe("ルールの承認", () => {
     await page.getByText("sato の版が承認待ち").waitFor();
     await article(page).getByText("船名が読めたときだけ").waitFor();
     await page.getByRole("button", { name: "差し戻し…" }).click();
-    expect(await page.getByRole("button", { name: "差し戻す" }).isDisabled()).toBe(true);
+    expect(await page.getByRole("button", { name: "差し戻し" }).isDisabled()).toBe(true);
     await page.getByRole("textbox", { name: "差し戻しの理由" }).fill("「推定」の決まりも書く");
-    await page.getByRole("button", { name: "差し戻す" }).click();
+    await page.getByRole("button", { name: "差し戻し" }).click();
     await expect.poll(async () => (await rows(REVISIONS, `KNOWLEDGE_ID='${id}'`))[0].STATE).toBe("RETURNED");
     await page.close();
   });
@@ -283,7 +283,7 @@ describe("ルールの承認", () => {
   it("書いた人に理由が出て、直して再提出。承認すると公開され、承認した人が管理人に", async () => {
     await writer.evaluate((a) => (window as unknown as Win).__analysis.knowledge.openArticle(a), id);
     await writer.getByText("理由: 「推定」の決まりも書く").waitFor();
-    await writer.getByRole("button", { name: "直して再提出" }).click();
+    await writer.getByRole("button", { name: "修正して再提出" }).click();
     await writer.getByText("root が差し戻し").waitFor(); // 書く画面にも
     await body(writer).getByText("船名が読めたときだけ").click();
     await writer.keyboard.press("End");
@@ -304,9 +304,9 @@ describe("ルールの承認", () => {
   it("しまうと一覧から消え、「一覧に戻す」で戻る", async () => {
     await side(boss, /^すべて/).click();
     await boss.getByRole("button", { name: "記事の操作" }).click();
-    await boss.getByRole("menuitem", { name: "しまう…" }).click();
-    await boss.getByRole("dialog").getByRole("button", { name: "しまう" }).click();
-    await boss.getByText("しまった記事（一覧・検索・記録フォームには出ない）").waitFor();
+    await boss.getByRole("menuitem", { name: "保管…" }).click();
+    await boss.getByRole("dialog").getByRole("button", { name: "保管" }).click();
+    await boss.getByText("保管した記事（一覧・検索・記録フォームでは非表示）").waitFor();
     await expect.poll(() => titles(boss)).not.toContain(RULE);
     await article(boss).getByRole("button", { name: "一覧に戻す" }).click();
     await expect.poll(() => titles(boss)).toContain(RULE);

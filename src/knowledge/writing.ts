@@ -79,8 +79,8 @@ export async function startEdit(w: Whole, from?: Revision): Promise<void> {
   const mine = w.mine;
   const base = w.article?.revision ?? 0;
   if (from) {
-    if (mine && !(await st.sure("自分の下書きあり", `版 ${from.revision} の中身で書き始めると、自分の下書きは消える`, "書き始める", true))) return;
-    begin({ id: from.article, base, before: w.article, start: from.body ?? "", sentBack: null }, formOf(from, `版 ${from.revision} の中身に戻す`), w.figures);
+    if (mine && !(await st.sure("自分の下書きあり", `版 ${from.revision} の内容で編集を開始すると、自分の下書きは削除`, "編集を開始", true))) return;
+    begin({ id: from.article, base, before: w.article, start: from.body ?? "", sentBack: null }, formOf(from, `版 ${from.revision} の内容に戻す`), w.figures);
     touch();
   } else if (mine && mine.state !== "WAITING") {
     begin({ id: mine.article, base: mine.base, before: w.article, start: mine.body ?? "", sentBack: mine.state === "RETURNED" ? { by: mine.decidedBy, at: mine.decidedAt, why: mine.decidedNote } : null },
@@ -159,9 +159,9 @@ export function keep(): Promise<boolean> {
 export async function leave(): Promise<boolean> {
   if (!session.peek()) return true;
   const drafted = kept.peek().at > 0 || unkept();
-  if (!(await keep()) && !(await st.sure("下書きの保存に失敗", `このまま閉じると、最後の変更は消える（${kept.peek().why}）`, "閉じる", true))) return false;
+  if (!(await keep()) && !(await st.sure("下書きの保存に失敗", `このまま閉じると、最後の変更は失われる（${kept.peek().why}）`, "閉じる", true))) return false;
   end();
-  if (drafted) status("書きかけを下書きに保存");
+  if (drafted) status("入力途中の内容を下書きに保存");
   void st.refresh();
   return true;
 }
@@ -208,7 +208,7 @@ async function prepared(file: File, max: number): Promise<{ name: string; blob: 
     const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.92));
     if (blob && blob.size <= max) return { name: `${file.name.replace(/\.[^.]*$/, "")}.jpg`, blob };
   }
-  throw new Error("写真が大きすぎて送信不可");
+  throw new Error("写真のサイズが過大のため送信不可");
 }
 const running = new Set<Promise<void>>();
 /** 送る（失敗したら、その写真に「もう一度」）。 */
@@ -273,7 +273,7 @@ async function unready(s: Session): Promise<string> {
   if (b && b.kind === f.kind && b.title === f.title.trim() && b.summary === f.summary && b.level === f.level && b.reviewMonths === f.reviewMonths && ids(b.links) === ids(f.links) && textOf(blocksOf(b.body)) === textOf(body)) return "公開中の記事から変更なし";
   while (running.size) await Promise.all(running);
   const bad = shotsOf(body).filter((id) => pics.peek().get(id)?.how === "failed").length;
-  return bad ? `写真 ${bad} 枚の送信に失敗。写真の「もう一度」を押すか、写真を外す` : "";
+  return bad ? `写真 ${bad} 枚の送信に失敗。写真の「再試行」を押すか、写真を削除` : "";
 }
 
 /** 公開する（承認が要る種類は、管理人に送る）。over: ほかの人の版のあとに、自分の版を重ねる。 */

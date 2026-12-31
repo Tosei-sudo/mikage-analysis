@@ -41,7 +41,7 @@ export function ApprovalBlock({ whole: w }: { whole: Whole; reload: () => Promis
       <div className="flex flex-col gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className={cn("inline-flex items-center gap-1 font-semibold", TONE[r.approval])}>{r.approval === "APPROVED" ? <BadgeCheckIcon className="size-4" /> : null}{APPROVAL_WORD[r.approval]}{r.approval === "WAITING" && setting.count > 1 ? `（${w.approvals.length} / ${setting.count} 人）` : ""}</span>
-          {r.approval === "NEEDED" || r.approval === "WAITING" ? <span className="text-xs text-muted-foreground">承認する人: {who.length ? who.join("・") : "プロジェクトの管理者"}</span> : null}
+          {r.approval === "NEEDED" || r.approval === "WAITING" ? <span className="text-xs text-muted-foreground">承認者: {who.length ? who.join("・") : "プロジェクトの管理者"}</span> : null}
           {asked ? <span className="text-xs text-muted-foreground">{st.nameOf(asked.actor)}が申請・{shortTime(asked.at, st.now.value)}</span> : null}
         </div>
         {asked?.note ? <p className="text-xs whitespace-pre-wrap">{asked.note}</p> : null}
@@ -53,7 +53,7 @@ export function ApprovalBlock({ whole: w }: { whole: Whole; reload: () => Promis
         ))}
         {asking ? (
           <div className="flex flex-col gap-1.5">
-            <Textarea autoFocus rows={2} value={note} aria-label={asking === "return" ? "差し戻す理由" : "ひとこと"} placeholder={asking === "return" ? "差し戻す理由（必須）" : "ひとこと（なくてもよい）"} onChange={(e) => setNote(e.target.value)} />
+            <Textarea autoFocus rows={2} value={note} aria-label={asking === "return" ? "差し戻しの理由" : "ひとこと"} placeholder={asking === "return" ? "差し戻しの理由（必須）" : "ひとこと（任意）"} onChange={(e) => setNote(e.target.value)} />
             <div className="flex gap-1.5">
               <Button size="sm" variant={asking === "return" ? "destructive" : "default"} disabled={act.busy || (asking === "return" && !note.trim())} onClick={() => void send(asking)}>{act.busy ? <Spinner /> : null}{{ request: "申請", approve: "承認", return: "差し戻し" }[asking]}</Button>
               <Button size="sm" variant="ghost" disabled={act.busy} onClick={() => { setAsking(""); setNote(""); }}>取消</Button>
@@ -61,7 +61,7 @@ export function ApprovalBlock({ whole: w }: { whole: Whole; reload: () => Promis
           </div>
         ) : w.can.request || w.can.approve ? (
           <div className="flex flex-wrap items-center gap-1.5">
-            {w.can.request ? <Button size="sm" onClick={() => setAsking("request")}><SendIcon />{r.approval === "RETURNED" ? "もう一度申請…" : "承認を申請…"}</Button> : null}
+            {w.can.request ? <Button size="sm" onClick={() => setAsking("request")}><SendIcon />{r.approval === "RETURNED" ? "再申請…" : "承認を申請…"}</Button> : null}
             {w.can.approve && !mine ? <Button size="sm" onClick={() => setAsking("approve")}><CheckIcon />承認…</Button> : null}
             {w.can.approve ? <Button size="sm" variant="outline" onClick={() => setAsking("return")}><Undo2Icon />差し戻し…</Button> : null}
           </div>
