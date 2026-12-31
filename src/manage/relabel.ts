@@ -138,7 +138,7 @@ st.finished.add((c) => { if (c.kind === KIND) forget(); });
 
 /** 前の分類の名前が出てくるダッシュボード・共通の指標（null は、まだ読んでいない）。 */
 export const usesOf = (before: readonly string[], after: string): Use[] | null =>
-  st.look(before.filter((x) => x !== after).map((x) => ({ name: x, id: st.tree.value.by.get(x)?.id })), after);
+  st.look(m.classesBefore(before, after).map((x) => ({ name: x, id: st.tree.value.by.get(x)?.id })), after);
 
 // #data-manage/relabel/<分類 ID>: その分類だけに絞って開く
 st.pointed.relabel = (ids) => {

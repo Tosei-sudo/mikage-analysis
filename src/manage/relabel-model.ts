@@ -140,19 +140,21 @@ export function notesOf(p: RelabelPreview): string[] {
   return [
     made && copied ? `新しい分類「${made.name}」に、「${leafOf(made.from)}」の${copied}を写す` : "",
     own.things ? `選んでいない対象物 ${count(own.things)} 個も、同じ個体なので一緒に付け直す` : "",
+    p.gone ? `条件に合わなくなった対象物 ${count(p.gone)} 個は変えない（ほかの人が先に変更）` : "",
     p.same ? `すでに「${after}」の対象物 ${count(p.same)} 個は、そのまま` : "",
     p.mixed.length ? `変えない対象物（別の個体の記録がまざる）: ${p.mixed.join("、")}` : "",
     p.deleted ? `観測記録のうち ${count(p.deleted)} 件は削除済み（復元したときのために書き換え）` : "",
   ].filter(Boolean);
 }
-/** 条件の外の記録も付け直すかの、欄の様子（null は、条件の外に記録がないので出さない）。 */
+/** 条件の外の記録も付け直すかの、欄の様子（null は、条件の外に記録がないので出さない）。locked: 外しても全部付け直すので、選べない。 */
 export function restOf(p: RelabelPreview, rest: boolean): { locked: boolean; text: string } | null {
-  const { rows, from, to, forced } = p.rest;
-  if (rest && !rows) return null;
-  const locked = forced > 0 && forced >= p.things;
-  const some = rows ? `${count(p.total)} 件のうち ${count(rows)} 件${from === null ? "" : `（${days(from, to)}）`}` : "";
-  const always = locked || (!rest && forced) ? `登録のある個体と、大分類が変わる対象物${locked ? "" : `（${count(forced)} 個）`}は、すべて付け直す` : "";
-  return { locked, text: [some, always].filter(Boolean).join("。") };
+  const { rows, from, to, forced, left } = p.rest;
+  if (!rows && !left) return null;
+  const whole = "登録のある個体と、大分類が変わる対象物";
+  if (left) return { locked: false, text: [`条件の外の ${count(left)} 件は変えない`, rows ? `${whole}${forced ? `（${count(forced)} 個）` : ""}の ${count(rows)} 件は付け直す` : ""].filter(Boolean).join("。") };
+  const locked = !rest || (forced > 0 && forced >= p.things);
+  const some = `${count(p.total)} 件のうち ${count(rows)} 件${from === null ? "" : `（${days(from, to)}）`}`;
+  return { locked, text: locked ? `${some}。${whole}は、すべて付け直す` : some };
 }
 /** 通報の条件 1 つの言い方。 */
 export const ruleWords = (kind: string, activities: string): string => `${shown(kind)}${activities && activities !== "*" ? `・${activities}` : ""}`;

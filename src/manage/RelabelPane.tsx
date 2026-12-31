@@ -115,7 +115,8 @@ function Rest({ p }: { p: RelabelPreview }) {
 /** 元の分類の名前が出てくるダッシュボード・共通の指標（読み終えたら出す）。 */
 function Boards({ before, after }: { before: string[]; after: string }) {
   const uses = useMemo(() => computed(() => r.usesOf(before, after)), [before, after]);
-  return <ByHand fix={false} uses={uses.value} names={[...new Set(before.filter((x) => x !== after).map(m.leafOf))]} />;
+  const names = [...new Set(m.classesBefore(before, after).map(m.leafOf))];
+  return names.length ? <ByHand fix={false} uses={uses.value} names={names} /> : null;
 }
 
 /** 今は当たっていて、付け直すと当たらなくなる通報の条件。 */

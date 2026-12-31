@@ -3,13 +3,22 @@ import type { Page } from "playwright";
 
 export type ViewId = "#viewGraph" | "#viewSql" | "#viewFeed" | "#viewDashboard" | "#viewEtl" | "#viewLogs" | "#viewTickets" | "#viewKnowledge" | "#viewManage";
 
+/**
+ * 閉じきるのを待つ。メニューが消えたすぐあとに、フォーカスが ☰ に戻る（Radix）。その前に次の欄へ書くと、欄に入れたフォーカスを ☰ に取られ、
+ * 続けて押した Enter でメニューがまた開く。
+ */
+async function closed(page: Page): Promise<void> {
+  await page.waitForSelector("#views", { state: "detached" });
+  await page.waitForFunction(() => document.activeElement !== document.body);
+}
+
 /** メニューを開いて読み、閉じる。 */
 export async function inMenu<T>(page: Page, read: () => Promise<T>): Promise<T> {
   await page.click("#mainMenu");
   await page.waitForSelector("#views");
   const got = await read();
   await page.keyboard.press("Escape");
-  await page.waitForSelector("#views", { state: "detached" });
+  await closed(page);
   return got;
 }
 
@@ -17,7 +26,7 @@ export async function inMenu<T>(page: Page, read: () => Promise<T>): Promise<T> 
 export async function toView(page: Page, id: ViewId): Promise<void> {
   await page.click("#mainMenu");
   await page.click(id);
-  await page.waitForSelector("#views", { state: "detached" });
+  await closed(page);
 }
 
 /** メニューの「このツールについて」を開く。 */

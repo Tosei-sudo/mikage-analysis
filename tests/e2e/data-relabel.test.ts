@@ -165,7 +165,20 @@ describe("選んで付け直す", () => {
     await pane().getByRole("checkbox", { name: /同じ対象物の、条件の外の記録も付け直す/ }).click();
     await expect.poll(() => facts("書き換えるもの")).toMatchObject({ 観測記録: "13 件" });
     expect(asks().at(-1)!.rest).toBe(false);
+    await pane().getByText("条件の外の 2 件は変えない。登録のある個体と、大分類が変わる対象物（1 個）の 1 件は付け直す").waitFor();
+    // 選んだあとにほかの人が変えて、条件に合わなくなったものは変えない。そればかりなら、付け直せない
+    fake.state.gone = 1;
     await pane().getByRole("checkbox", { name: /同じ対象物の、条件の外の記録も付け直す/ }).click();
+    await pane().getByText("条件に合わなくなった対象物 1 個は変えない（ほかの人が先に変更）").waitFor();
+    expect(await facts("書き換えるもの")).toMatchObject({ 対象物: "2 個" });
+    fake.state.gone = 3;
+    await pane().getByRole("textbox", { name: "新しい分類の名前" }).fill("コンテナ");
+    await pane().getByText("付け直す記録なし").waitFor();
+    await pane().getByText("条件に合わなくなった対象物 3 個は変えない（ほかの人が先に変更）").waitFor();
+    expect(await page.locator("#btnRelabel").isDisabled()).toBe(true);
+    fake.state.gone = 0;
+    await pane().getByRole("textbox", { name: "新しい分類の名前" }).fill("コンテナ船");
+    await expect.poll(() => facts("書き換えるもの")).toMatchObject({ 観測記録: "15 件" });
   });
 
   it("今ある分類は、一覧から選ぶ", async () => {

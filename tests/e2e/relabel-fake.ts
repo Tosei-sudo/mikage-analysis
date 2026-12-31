@@ -19,7 +19,7 @@ export interface Asked { path: string; body: unknown }
 export async function fakeRelabel(page: Page, cargo: string, count: number) {
   const asked: Asked[] = [];
   const chips: string[] = [];
-  const state = { stale: false, over: false, change: null as Change | null, target: "", done: new Set<string>() };
+  const state = { stale: false, over: false, gone: 0, change: null as Change | null, target: "", done: new Set<string>() };
   const things: Item[] = Array.from({ length: count }, (_, i) => {
     const time = NOW - ((i * 5) % 90) * DAY;
     return {
@@ -30,14 +30,16 @@ export async function fakeRelabel(page: Page, cargo: string, count: number) {
   const here = (where: Where): Item[] => things.filter((t) => !state.done.has(t.id) && (!where.classes || where.classes.includes(t.classId)) && (where.from === undefined || t.last! >= where.from) && (where.length?.min === undefined || (t.length ?? 0) >= where.length.min));
   const total = (list: Item[]) => list.reduce((n, t) => n + t.rows, 0);
   const previewOf = (ask: RelabelAsk): RelabelPreview => {
-    const list = things.filter((t) => ask.things.includes(t.id));
+    const chosen = things.filter((t) => ask.things.includes(t.id));
+    const gone = Math.min(state.gone, chosen.length);
+    const list = chosen.slice(gone);
     const known = list.filter((t) => t.member);
     const out = ask.rest === false ? known.length : list.length;
     const rows = total(list) + out;
     const after = ask.make ? `船舶 > ${ask.make.name}` : state.target;
     return {
-      kind: ask.kind, before: ["船舶 > 貨物船"], after, things: list.length, same: 0, counts: [{ key: "records", label: "観測記録", rows, writable: true, why: "" }], total: rows, deleted: 0,
-      rest: { rows: out, from: NOW - 300 * DAY, to: NOW - 100 * DAY, forced: known.length }, individuals: { moved: known.length, names: known.map((t) => t.name), things: 0 }, mixed: [],
+      kind: ask.kind, before: ["船舶 > 貨物船"], after, things: list.length, same: 0, gone, counts: [{ key: "records", label: "観測記録", rows, writable: true, why: "" }], total: rows, deleted: 0,
+      rest: { rows: out, from: NOW - 300 * DAY, to: NOW - 100 * DAY, forced: known.length, left: list.length - out }, individuals: { moved: known.length, names: known.map((t) => t.name), things: 0 }, mixed: [],
       made: ask.make ? { name: ask.make.name, from: "船舶 > 貨物船", activities: ["停泊", "航行"], plan: true } : null,
       rules: { count: 2, list: [{ kind: "船舶 > 貨物船", activities: "停泊", area: "東京湾", note: "" }, { kind: "船舶", activities: "*", area: "", note: "夜間だけ" }], why: "" }, expect: `見た ${rows}`,
     };

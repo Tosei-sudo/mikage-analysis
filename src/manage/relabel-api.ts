@@ -31,11 +31,11 @@ export interface RelabelAsk { kind: ChangeKind; where: Where; things: string[]; 
 export interface Rule { kind: string; activities: string; area: string; note: string }
 export interface RelabelPreview {
   kind: ChangeKind; before: string[]; after: string;
-  /** 付け直す対象物の数と、もう付け直す先の分類なので変えない対象物の数。 */
-  things: number; same: number;
+  /** 付け直す対象物の数、もう付け直す先の分類なので変えない対象物の数、選んだあとにほかの人が変えて条件に合わなくなったので変えない対象物の数。 */
+  things: number; same: number; gone: number;
   counts: Count[]; total: number; deleted: number;
-  /** 条件の外の記録（counts に入っている）。forced: 指定によらず全部付け直す対象物の数。 */
-  rest: { rows: number; from: number | null; to: number | null; forced: number };
+  /** 条件の外の記録（rows は counts に入っている）。forced: 指定によらず全部付け直すので、条件の外の記録も入る対象物の数、left: 変えないで残す記録の数。 */
+  rest: { rows: number; from: number | null; to: number | null; forced: number; left: number };
   /** moved: 付け直す先へ移す個体の登録、things: 選んでいないが、同じ個体なので一緒に付け直す対象物の数。 */
   individuals: { moved: number; names: string[]; things: number };
   /** 別の個体の記録がまざり、変えない対象物の名前。 */

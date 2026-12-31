@@ -81,21 +81,25 @@ describe("付け直す先と件数", () => {
       .toEqual(["船舶", "船舶", "船舶", "船舶 > 貨物船", "", ""]);
   });
   const preview = (more: Partial<RelabelPreview>): RelabelPreview => ({
-    kind: "CLASS_RELABEL", before: ["船舶 > 貨物船"], after: "船舶 > コンテナ船", things: 8, same: 0, counts: [], total: 74, deleted: 0, rest: { rows: 0, from: null, to: null, forced: 0 },
+    kind: "CLASS_RELABEL", before: ["船舶 > 貨物船"], after: "船舶 > コンテナ船", things: 8, same: 0, gone: 0, counts: [], total: 74, deleted: 0, rest: { rows: 0, from: null, to: null, forced: 0, left: 0 },
     individuals: { moved: 0, names: [], things: 0 }, mixed: [], made: null, rules: { count: 0, list: [], why: "" }, expect: "", ...more,
   });
   it("条件の外の記録: なければ出さない。外しても付け直すものがあれば言う。すべてそうなら選べない", () => {
-    const rest = { rows: 21, from: day("2025-03-01"), to: day("2025-12-30"), forced: 2 };
+    const rest = { rows: 21, from: day("2025-03-01"), to: day("2025-12-30"), forced: 2, left: 0 };
     expect(rm.restOf(preview({}), true)).toBeNull();
     expect(rm.restOf(preview({ rest }), true)).toEqual({ locked: false, text: "74 件のうち 21 件（2025/3/1 〜 12/30）" });
-    expect(rm.restOf(preview({ rest: { ...rest, rows: 0, forced: 0 } }), false)).toEqual({ locked: false, text: "" });
-    expect(rm.restOf(preview({ rest: { ...rest, rows: 4, from: null, to: null } }), false)!.text).toBe("74 件のうち 4 件。登録のある個体と、大分類が変わる対象物（2 個）は、すべて付け直す");
-    expect(rm.restOf(preview({ rest: { ...rest, rows: 0, forced: 8 } }), false)).toEqual({ locked: true, text: "登録のある個体と、大分類が変わる対象物は、すべて付け直す" });
+    expect(rm.restOf(preview({ rest: { ...rest, rows: 0, forced: 0 } }), false)).toBeNull();
+    // 外したとき: 変えないで残す数と、それでも付け直す数
+    expect(rm.restOf(preview({ rest: { ...rest, rows: 0, forced: 0, left: 17 } }), false)).toEqual({ locked: false, text: "条件の外の 17 件は変えない" });
+    expect(rm.restOf(preview({ rest: { ...rest, rows: 4, left: 17 } }), false)!.text).toBe("条件の外の 17 件は変えない。登録のある個体と、大分類が変わる対象物（2 個）の 4 件は付け直す");
+    // 外しても何も残らなければ、選べない
+    const all = { locked: true, text: "74 件のうち 21 件（2025/3/1 〜 12/30）。登録のある個体と、大分類が変わる対象物は、すべて付け直す" };
+    expect([rm.restOf(preview({ rest: { ...rest, forced: 8 } }), true), rm.restOf(preview({ rest }), false)]).toEqual([all, all]);
   });
   it("書き換えるものの下に書くこと", () => {
     expect(rm.notesOf(preview({}))).toEqual([]);
-    expect(rm.notesOf(preview({ same: 3, deleted: 2, mixed: ["甲"], individuals: { moved: 1, names: ["乙"], things: 2 }, made: { name: "コンテナ船", from: "船舶 > 貨物船", activities: [], plan: true } }))).toEqual([
-      "新しい分類「コンテナ船」に、「貨物船」の平面図を写す", "選んでいない対象物 2 個も、同じ個体なので一緒に付け直す", "すでに「コンテナ船」の対象物 3 個は、そのまま",
+    expect(rm.notesOf(preview({ gone: 1, same: 3, deleted: 2, mixed: ["甲"], individuals: { moved: 1, names: ["乙"], things: 2 }, made: { name: "コンテナ船", from: "船舶 > 貨物船", activities: [], plan: true } }))).toEqual([
+      "新しい分類「コンテナ船」に、「貨物船」の平面図を写す", "選んでいない対象物 2 個も、同じ個体なので一緒に付け直す", "条件に合わなくなった対象物 1 個は変えない（ほかの人が先に変更）", "すでに「コンテナ船」の対象物 3 個は、そのまま",
       "変えない対象物（別の個体の記録がまざる）: 甲", "観測記録のうち 2 件は削除済み（復元したときのために書き換え）",
     ]);
     expect([rm.ruleWords("船舶 > 貨物船", "*"), rm.ruleWords("船舶", "停泊")]).toEqual(["船舶 › 貨物船", "船舶・停泊"]);
@@ -103,5 +107,10 @@ describe("付け直す先と件数", () => {
   it("変更の記録では「分類の付け直し」。前の分類が多ければ、残りの数", () => {
     const c: Pick<Detail, "kind" | "before" | "after"> = { kind: "CLASS_RELABEL", before: ["甲", "乙", "丙", "丁", "戊"].map((x) => `船舶 > ${x}`), after: "船舶 > コンテナ船" };
     expect([m.kindWord(c), m.wordsOfChange(c)]).toEqual(["分類の付け直し", { before: "甲・乙・丙 ほか 2", after: "コンテナ船" }]);
+    // 種別のない記録と、変更の記録に並べきれなかった分（MIKAGE が書く「ほか 5 個の分類」）
+    const more = [...c.before, "分類なし", "ほか 5 個の分類"];
+    expect(m.wordsOfChange({ ...c, before: more }).before).toBe("甲・乙・丙 ほか 8");
+    expect(m.wordsOfChange({ ...c, before: ["船舶 > 甲", "分類なし"] }).before).toBe("甲・分類なし");
+    expect(m.classesBefore([c.after, ...more], c.after)).toEqual(c.before);
   });
 });

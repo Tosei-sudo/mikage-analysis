@@ -158,13 +158,23 @@ export function kindWord(c: Pick<Change, "kind" | "before" | "after">): string {
 /** 名前の後ろの「（船舶 > 貨物船）」（個体の分類・活動の大分類）。 */
 const tailOf = (name: string): string => /（.*）$/.exec(name)?.[0] ?? "";
 /** 並べて言う（多ければ、はじめの分と残りの数）。 */
-export const joined = (list: readonly string[], most = 4): string => (list.length > most ? `${list.slice(0, most - 1).join("・")} ほか ${count(list.length - most + 1)}` : list.join("・"));
+export const joined = (list: readonly string[], more = 0, most = 4): string => (list.length + more > most ? `${list.slice(0, most - 1).join("・")} ほか ${count(list.length + more - Math.min(list.length, most - 1))}` : list.join("・"));
+/** 種別のない記録の、前の分類の言い方（分類体系にはない）。 */
+const NO_KIND = "分類なし";
+/** 前の名前と、多くて並べきれなかった数（付け直しの記録の、最後の「ほか 5 個の分類」）。 */
+function listedOf(before: readonly string[]): { names: readonly string[]; more: number } {
+  const more = /^ほか (\d+) 個の分類$/.exec(before.at(-1) ?? "");
+  return more ? { names: before.slice(0, -1), more: Number(more[1]) } : { names: before, more: 0 };
+}
+/** 付け直した記録の、前の分類（付け直す先と、分類なしは除く）。 */
+export const classesBefore = (before: readonly string[], after: string): string[] => listedOf(before).names.filter((x) => x !== after && x !== NO_KIND);
 /** 前と後の短い言い方: 同じ所の分類どうし・同じ分類の個体どうしは名前だけ、ほかは道筋・分類ごと。 */
 export function wordsOfChange(c: Pick<Change, "kind" | "before" | "after">): { before: string; after: string } {
   const isClass = c.kind.startsWith("CLASS_");
-  const near = isClass ? c.before.every((x) => upOf(x) === upOf(c.after)) : c.before.every((x) => tailOf(x) === tailOf(c.after));
+  const { names, more } = listedOf(c.before);
+  const near = isClass ? names.every((x) => x === NO_KIND || upOf(x) === upOf(c.after)) : names.every((x) => tailOf(x) === tailOf(c.after));
   const say = !near ? shown : isClass ? leafOf : (x: string) => shown(x.slice(0, x.length - tailOf(x).length));
-  return { before: joined(c.before.map(say)), after: say(c.after) };
+  return { before: joined(names.map(say), more), after: say(c.after) };
 }
 /** 変更の記録の名前（「第二丸（船舶 > 貨物船）」「入港（船舶）」）から、名前だけ。分類はそのまま。 */
 export function bareName(c: Pick<Change, "kind">, name: string, roots: readonly string[]): string {
