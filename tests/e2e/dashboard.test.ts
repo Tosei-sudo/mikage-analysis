@@ -138,7 +138,7 @@ describe("ダッシュボード", () => {
     await page.click("[data-kind=chart] button[aria-label^=パネル]");
     await page.click("[role=menuitem]:has-text('編集…')");
     await page.selectOption("select[aria-label=押す列]", "KIND");
-    await page.fill("input[aria-label='入れる :名前']", "種類");
+    await page.fill("input[aria-label='反映先の :名前']", "種類");
     await page.click("#panelApply");
     await settled(page);
     const all = Number((await page.textContent("[data-kind=number] .number"))!.replace(/\D/g, ""));
@@ -683,7 +683,7 @@ function style(r) {
     await page.mouse.click(at.x, at.y, { button: "right" });
     await page.click("[role=menuitem]:has-text('この値を除外')");
     await page.waitForFunction((n) => Number(((window as unknown as Win).__analysis.dash.results.value as R).t2?.answer?.rows[0]?.[0]) === n, all - kinds[0][1]);
-    expect(await page.textContent(".selChip")).toContain(`除く: KIND = ${kinds[0][0]}`);
+    expect(await page.textContent(".selChip")).toContain(`除外: KIND = ${kinds[0][0]}`);
     expect(await page.evaluate(() => ((window as unknown as Win).__analysis.dash.results.value as R).t5.marked?.size)).toBe(kinds.length - 1);
     // 数値を押す → 元の記録（今の条件の記録）
     await page.click("section[data-panel=t2] [role=button]");
