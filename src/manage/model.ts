@@ -155,7 +155,7 @@ export const isHalf = (c: Pick<Change, "state">): boolean => c.state === "RUNNIN
 const upOf = (name: string): string => keyOf(pathOf(name).slice(0, -1));
 /** したこと。 */
 export function kindWord(c: Pick<Change, "kind" | "before" | "after">): string {
-  const known = ({ CLASS_MERGE: "分類の統合", ACTIVITY_MERGE: "活動の統合", MEMBER_MERGE: "個体の統合", CLASS_RELABEL: "分類の付け直し", DATA_FIX: "点検の直し", DATA_NUMBER: "識別符号の付与" } as Record<string, string>)[c.kind];
+  const known = ({ CLASS_MERGE: "分類の統合", ACTIVITY_MERGE: "活動の統合", MEMBER_MERGE: "個体の統合", CLASS_RELABEL: "分類の付け直し", ACTIVITY_RELABEL: "活動の付け直し", DATA_FIX: "点検の直し", DATA_NUMBER: "識別符号の付与" } as Record<string, string>)[c.kind];
   if (known) return known;
   if (c.kind !== "CLASS_RENAME") return "データの変更";
   const was = c.before[0] ?? "";
@@ -167,17 +167,20 @@ const tailOf = (name: string): string => /（.*）$/.exec(name)?.[0] ?? "";
 export const joined = (list: readonly string[], more = 0, most = 4): string => (list.length + more > most ? `${list.slice(0, most - 1).join("・")} ほか ${count(list.length + more - Math.min(list.length, most - 1))}` : list.join("・"));
 /** 種別のない記録の、前の分類の言い方（分類体系にはない）。 */
 const NO_KIND = "分類なし";
+/** 活動が空の記録の言い方（「活動なし」は、分類体系の活動の 1 つ）。 */
+export const NO_WORD = "記入なし";
 /** 前の名前と、多くて並べきれなかった数（付け直しの記録の、最後の「ほか 5 個の分類」）。 */
 function listedOf(before: readonly string[]): { names: readonly string[]; more: number } {
-  const more = /^ほか (\d+) 個の分類$/.exec(before.at(-1) ?? "");
+  const more = /^ほか (\d+) 個の(?:分類|活動)$/.exec(before.at(-1) ?? "");
   return more ? { names: before.slice(0, -1), more: Number(more[1]) } : { names: before, more: 0 };
 }
-/** 付け直した記録の、前の分類（付け直す先と、分類なしは除く）。 */
-export const classesBefore = (before: readonly string[], after: string): string[] => listedOf(before).names.filter((x) => x !== after && x !== NO_KIND);
+/** 付け直した記録の、前の分類・活動（付け直す先と、空のものは除く）。 */
+export const namesBefore = (before: readonly string[], after: string): string[] => listedOf(before).names.filter((x) => x !== after && x !== NO_KIND && x !== NO_WORD);
 /** 前と後の短い言い方: 同じ所の分類どうし・同じ分類の個体どうしは名前だけ、ほかは道筋・分類ごと。 */
 export function wordsOfChange(c: Pick<Change, "kind" | "before" | "after">): { before: string; after: string } {
   const isClass = c.kind.startsWith("CLASS_");
   const { names, more } = listedOf(c.before);
+  if (c.kind === "ACTIVITY_RELABEL") return { before: joined(names, more), after: c.after };
   const near = isClass ? names.every((x) => x === NO_KIND || upOf(x) === upOf(c.after)) : names.every((x) => tailOf(x) === tailOf(c.after));
   const say = !near ? shown : isClass ? leafOf : (x: string) => shown(x.slice(0, x.length - tailOf(x).length));
   return { before: joined(names.map(say), more), after: say(c.after) };

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { ClassRow, Detail } from "../../src/manage/api";
 import * as m from "../../src/manage/model";
-import type { Item, RelabelPreview } from "../../src/manage/relabel-api";
+import type { ClassPreview, Item, Where, WordPreview } from "../../src/manage/relabel-api";
 import * as rm from "../../src/manage/relabel-model";
 import { dayValue } from "../../src/tickets/model";
 
@@ -34,6 +34,13 @@ describe("条件", () => {
     expect(rm.without(conds({ classes: ["a"], below: true, min: 5, max: 9, text: "x" }), "classes")).toEqual(conds({ min: 5, max: 9, text: "x" }));
     expect(rm.without(conds({ min: 5, max: 9 }), "length")).toEqual(rm.NONE);
   });
+  it("SQL の結果から渡した記録は、ほかの条件と一緒に渡す。一覧に入らなかった数を言うのは、それだけで絞ったとき", () => {
+    expect(rm.whereOf(conds({ records: ["a", "b"], max: 9 }), areas)).toEqual({ records: ["a", "b"], length: { max: 9 } });
+    const where: Where = { records: ["a", "b", "c"] };
+    expect(rm.outOf(where, 1, "word")).toBe("渡した 3 件のうち 2 件は対象外（削除済み・消失・不可）");
+    expect(rm.outOf(where, 0, "class")).toBe("渡した 3 件のうち 3 件は対象外（削除済み）");
+    expect([rm.outOf(where, 3, "word"), rm.outOf({ ...where, text: "丸" }, 1, "word"), rm.outOf({ text: "丸" }, 1, "word")]).toEqual(["", "", ""]);
+  });
   it("札の言葉", () => {
     const said = (key: rm.Key, more: Partial<rm.Conds>) => rm.wordsOfCond(conds(more), key, tree);
     expect(said("classes", { classes: ["id:船舶 > 貨物船"] })).toBe("船舶 › 貨物船 だけ");
@@ -46,7 +53,8 @@ describe("条件", () => {
     expect(said("time", { from: day("2026-01-01"), to: day("2026-01-01", true) })).toBe("2026/1/1");
     expect([said("length", { min: 190 }), said("length", { min: 0, max: 230 })]).toEqual(["190 m 以上", "0 〜 230 m"]);
     expect(said("areas", { areas: [...areas.keys()] })).toBe("東京湾・本港・本港");
-    expect(said("activities", { activities: ["", "停泊"] })).toBe("活動なし・停泊");
+    expect(said("activities", { activities: ["", "停泊"] })).toBe("記入なし・停泊");
+    expect(said("records", { records: Array.from({ length: 1200 }, (_, i) => `R-${i}`) })).toBe("1,200 件");
     expect(said("observers", { observers: ["あ", "い", "う", "え", "お"] })).toBe("あ・い・う ほか 2");
   });
 });
@@ -80,7 +88,7 @@ describe("付け直す先と件数", () => {
     expect([["船舶 > 貨物船", "船舶 > 貨物船"], ["船舶"], ["船舶 > 貨物船 > コンテナ船", "船舶 > 漁船"], ["船舶 > 貨物船", "船舶 > 貨物船 > コンテナ船"], ["船舶", "航空機"], []].map(rm.parentFor))
       .toEqual(["船舶", "船舶", "船舶", "船舶 > 貨物船", "", ""]);
   });
-  const preview = (more: Partial<RelabelPreview>): RelabelPreview => ({
+  const preview = (more: Partial<ClassPreview>): ClassPreview => ({
     kind: "CLASS_RELABEL", before: ["船舶 > 貨物船"], after: "船舶 > コンテナ船", things: 8, same: 0, gone: 0, counts: [], total: 74, deleted: 0, rest: { rows: 0, from: null, to: null, forced: 0, left: 0 },
     individuals: { moved: 0, names: [], things: 0 }, mixed: [], made: null, rules: { count: 0, list: [], why: "" }, expect: "", ...more,
   });
@@ -104,6 +112,14 @@ describe("付け直す先と件数", () => {
     ]);
     expect([rm.ruleWords("船舶 > 貨物船", "*"), rm.ruleWords("船舶", "停泊")]).toEqual(["船舶 › 貨物船", "船舶・停泊"]);
   });
+  it("活動の付け直し: 変えない数と、活動の一覧にない分類", () => {
+    const word: WordPreview = { kind: "ACTIVITY_RELABEL", before: ["停泊", "記入なし"], after: "荷役", things: 3, same: 4, gone: 2, counts: [], total: 5, unlisted: [], rules: { count: 0, list: [], why: "" }, expect: "" };
+    expect(rm.notesOf(word)).toEqual(["条件に合わなくなった記録 2 件は変えない（ほかの人が先に変更）", "すでに「荷役」の記録 4 件は、そのまま"]);
+    expect(rm.unlistedOf(word)).toBe("");
+    expect(rm.unlistedOf({ ...word, unlisted: [{ kind: "船舶 > 漁船", rows: 3 }] })).toBe("「荷役」が活動の一覧にない分類: 船舶 › 漁船（3 件）。付け直しても、一覧には足さない");
+    expect([m.kindWord(word), m.wordsOfChange(word), m.namesBefore(word.before, word.after)]).toEqual(["活動の付け直し", { before: "停泊・記入なし", after: "荷役" }, ["停泊"]]);
+    expect(m.wordsOfChange({ ...word, before: ["甲", "乙", "ほか 3 個の活動"] }).before).toBe("甲・乙 ほか 3");
+  });
   it("変更の記録では「分類の付け直し」。前の分類が多ければ、残りの数", () => {
     const c: Pick<Detail, "kind" | "before" | "after"> = { kind: "CLASS_RELABEL", before: ["甲", "乙", "丙", "丁", "戊"].map((x) => `船舶 > ${x}`), after: "船舶 > コンテナ船" };
     expect([m.kindWord(c), m.wordsOfChange(c)]).toEqual(["分類の付け直し", { before: "甲・乙・丙 ほか 2", after: "コンテナ船" }]);
@@ -111,6 +127,6 @@ describe("付け直す先と件数", () => {
     const more = [...c.before, "分類なし", "ほか 5 個の分類"];
     expect(m.wordsOfChange({ ...c, before: more }).before).toBe("甲・乙・丙 ほか 8");
     expect(m.wordsOfChange({ ...c, before: ["船舶 > 甲", "分類なし"] }).before).toBe("甲・分類なし");
-    expect(m.classesBefore([c.after, ...more], c.after)).toEqual(c.before);
+    expect(m.namesBefore([c.after, ...more], c.after)).toEqual(c.before);
   });
 });

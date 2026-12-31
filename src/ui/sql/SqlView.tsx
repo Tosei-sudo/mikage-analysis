@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChartColumnIcon, ChevronRightIcon, ChevronUpIcon, CopyIcon, DownloadIcon, FileTextIcon, FilterIcon, FilterXIcon, LayoutDashboardIcon, MapIcon, NotebookPenIcon, PlayIcon, PlusIcon,
-  RefreshCwIcon, ScrollTextIcon, SearchIcon, Share2Icon, TableIcon, XIcon,
+  RefreshCwIcon, ScrollTextIcon, SearchIcon, Share2Icon, TableIcon, TagIcon, XIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -51,6 +51,8 @@ import { FixButton, ReferenceButton } from "../reference/ReferenceButton";
 import { fieldTick, sqlField } from "../reference/open";
 import { part } from "../../core/parts";
 import { later } from "../later";
+import { MOST, hand, idsIn, recordColumn } from "../../manage/handed";
+import * as G from "../graph/state";
 import type { ChartSource } from "./chart-export";
 
 // グラフ（ECharts）は、はじめて出すときに読む
@@ -434,6 +436,19 @@ function Results({ showGraph }: { showGraph: () => void }) {
   );
 }
 
+/** 記録 ID の列がある結果から、「データ管理」の「記録の付け直し」へ（管理者だけ）。 */
+function RelabelButton({ r, picked }: { r: st.Outcome; picked: readonly unknown[][] }) {
+  const at = recordColumn(r.columns);
+  if (at < 0 || !G.manageOn.value) return null;
+  const open = () => {
+    const ids = idsIn(picked.length ? picked : r.rows, at);
+    if (!ids.length) status(`「${r.columns[at]}」に記録 ID なし`, "warn");
+    else if (ids.length > MOST) status(`一度に付け直せるのは ${MOST.toLocaleString("ja-JP")} 件まで（今は ${ids.length.toLocaleString("ja-JP")} 件）。条件を足すか、行を選択`, "warn");
+    else hand(ids);
+  };
+  return <Button id="btnRelabelRows" variant="outline" size="sm" title="選択した行（なければすべて）の記録の分類・活動を、「データ管理」でまとめて変更" onClick={open}><TagIcon />記録を付け直す…</Button>;
+}
+
 function ResultBody({ r, showGraph }: { r: st.Outcome; showGraph: () => void }) {
   const tab = st.resultTab.value;
   const [sort, setSort] = useState<[number, 1 | -1] | null>(null);
@@ -497,6 +512,7 @@ function ResultBody({ r, showGraph }: { r: st.Outcome; showGraph: () => void }) 
             <Button variant="outline" size="sm" title="問いと今の表示方法（表・グラフ・地図）を分析ノートに追加" onClick={() => void addToNote()}><NotebookPenIcon />ノートに追加</Button>
             <Button id="btnAddToDash" variant="outline" size="sm" title="問いと今の表示方法（表・グラフ・地図）をダッシュボードのパネルとして追加"
               onClick={() => { const p = dash.panelFromResult(tab); if (p) dash.adding.value = { panel: p, fromResult: true }; }}><LayoutDashboardIcon />ダッシュボードに追加</Button>
+            <RelabelButton r={r} picked={picked} />
             <ButtonGroup>
               <Button variant="outline" size="sm" onClick={() => saveCsv(`結果_${fileStamp()}.csv`, csvText(r.columns, view.map((i) => r.rows[i])), saved(view.length))}><DownloadIcon />CSV で保存</Button>
               {graphForm ? <Button variant="outline" size="sm" title="RDF の Turtle（選択した行、なければすべて）" onClick={() => saveText(`結果_${fileStamp()}.ttl`, turtle((sel.size ? [...sel].sort((a, b) => a - b) : r.triples!.map((_t, i) => i)).map((i) => r.triples![i])), "text/turtle", saved())}><FileTextIcon />Turtle で保存</Button> : null}

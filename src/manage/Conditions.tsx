@@ -6,6 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Check, FieldRow, Note, Notice, Problem } from "@/components/app";
 import { type Choice, PickList } from "@/components/pick";
 import { dayField, dayValue } from "../tickets/model";
@@ -19,10 +20,14 @@ import * as st from "./state";
 export function Conditions() {
   const c = r.conds.value;
   const editing = r.editing.value;
-  const left = rm.KEYS.filter((k) => !rm.has(c, k) && k !== editing);
+  // （SQL の結果は、SQL の画面から渡す）
+  const left = rm.KEYS.filter((k) => k !== "records" && !rm.has(c, k) && k !== editing);
   const { error, again } = r.options;
   return (
     <div role="group" aria-label="条件" className="flex flex-wrap items-center gap-1.5 border-b px-3 py-2">
+      <Tabs value={r.what.value} onValueChange={(v) => r.turnTo(v as rm.What)} className="mr-1.5">
+        <TabsList aria-label="付け直すもの">{(Object.keys(rm.KIND_OF) as rm.What[]).map((k) => <TabsTrigger key={k} value={k}>{rm.KIND_OF[k].label}</TabsTrigger>)}</TabsList>
+      </Tabs>
       {rm.KEYS.filter((k) => rm.has(c, k) || k === editing).map((k) => <Tag key={k} k={k} />)}
       {left.length ? (
         <DropdownMenu>
@@ -171,7 +176,12 @@ function valuesOf(k: "satellites" | "observers" | "confidences"): () => ReactNod
   };
 }
 
+function Handed() {
+  return <Note className="p-1">「SQL・地図」の結果から渡した記録 {m.count(r.conds.value.records.length)} 件。ほかの条件を足すと、この中から絞る。ページを読み直すと、この条件は消える</Note>;
+}
+
 const EDITORS: Record<rm.Key, () => ReactNode> = {
+  records: Handed,
   classes: Classes, activities: Activities, time: Time, areas: Areas, length: Length, text: Words,
   satellites: valuesOf("satellites"), observers: valuesOf("observers"), confidences: valuesOf("confidences"),
 };

@@ -2,7 +2,7 @@
 // 決まりそのものは QGIS_SKYWATCH のテストで確かめる。ここでは、ページが取り決めの形で頼み、答えを正しく出すことを見る。
 import type { Page, Route } from "playwright";
 import type { Change, Home } from "../../src/manage/api";
-import type { Item, RelabelAsk, RelabelPreview, Where } from "../../src/manage/relabel-api";
+import type { ClassAsk, ClassPreview, Item, Line, RelabelAsk, RelabelPreview, Where, WordAsk } from "../../src/manage/relabel-api";
 import { fetchAsPage } from "./reads";
 
 const DAY = 86_400_000;
@@ -27,9 +27,24 @@ export async function fakeRelabel(page: Page, cargo: string, count: number) {
       record: i === 4 ? null : { id: `R-${i + 1}`, imageId: `IMG-${i + 1}`, imageName: `IMG_${i + 1}.tif`, imageFile: "", pixelX: null, pixelY: null, lon: 139.7 + i / 1000, lat: 35.4, time },
     };
   });
-  const here = (where: Where): Item[] => things.filter((t) => !state.done.has(t.id) && (!where.classes || where.classes.includes(t.classId)) && (where.from === undefined || t.last! >= where.from) && (where.length?.min === undefined || (t.length ?? 0) >= where.length.min));
+  /** 活動の付け直しで並べる記録（対象物ごとに 1 件）。 */
+  const lines: Line[] = things.map(({ rows: _rows, ...t }, i) => ({
+    ...t, id: `R-${i + 1}`, activity: ["停泊", "停泊", "沖待ち", ""][i % 4], area: ["東京湾", "伊勢湾", ""][i % 3], observer: ["佐藤", "鈴木"][i % 2], record: t.record ?? { id: `R-${i + 1}`, imageId: "", imageName: "", imageFile: "", pixelX: null, pixelY: null, lon: null, lat: null, time: t.last },
+  }));
+  const linesOf = (where: Where): Line[] => lines.filter((x) => (!where.classes || where.classes.includes(x.classId)) && (!where.records || where.records.includes(x.id)) && (!where.activities || where.activities.includes(x.activity)));
+  const here = (where: Where): Item[] => things.filter((t, i) => !state.done.has(t.id) && (!where.records || where.records.includes(`R-${i + 1}`)) && (!where.classes || where.classes.includes(t.classId)) && (where.from === undefined || t.last! >= where.from) && (where.length?.min === undefined || (t.length ?? 0) >= where.length.min));
   const total = (list: Item[]) => list.reduce((n, t) => n + t.rows, 0);
-  const previewOf = (ask: RelabelAsk): RelabelPreview => {
+  const wordPreview = (ask: WordAsk): RelabelPreview => {
+    const chosen = lines.filter((x) => ask.records.includes(x.id));
+    const list = chosen.filter((x) => x.activity !== ask.activity);
+    return {
+      kind: ask.kind, before: [...new Set(list.map((x) => x.activity || "記入なし"))], after: ask.activity || "記入なし", things: list.length, same: chosen.length - list.length, gone: 0,
+      counts: [{ key: "records", label: "観測記録", rows: list.length, writable: true, why: "" }], total: list.length, unlisted: ask.activity === "停泊" ? [{ kind: "船舶 > 貨物船", rows: 2 }] : [],
+      rules: { count: 1, list: [{ kind: "船舶", activities: "沖待ち", area: "", note: "" }], why: "" }, expect: `見た ${list.length}`,
+    };
+  };
+  const previewOf = (ask: RelabelAsk): RelabelPreview => ("records" in ask ? wordPreview(ask) : classPreview(ask));
+  const classPreview = (ask: ClassAsk): ClassPreview => {
     const chosen = things.filter((t) => ask.things.includes(t.id));
     const gone = Math.min(state.gone, chosen.length);
     const list = chosen.slice(gone);
@@ -57,7 +72,9 @@ export async function fakeRelabel(page: Page, cargo: string, count: number) {
     observers: [{ name: "佐藤", rows: 120 }], confidences: [{ name: "確実", rows: 88 }, { name: "", rows: 3 }], most: 20_000, why: "",
   }));
   await on("records", (r) => {
-    const list = here(bodyOf<{ where: Where }>(r).where);
+    const { kind, where } = bodyOf<{ kind: string; where: Where }>(r);
+    if (kind === "ACTIVITY_RELABEL") return answer(r, { found: { total: linesOf(where).length, over: false, records: linesOf(where) } });
+    const list = here(where);
     return answer(r, { found: state.over ? { total: 45_210, over: true, things: [] } : { total: total(list), over: false, things: list } });
   });
   await on("relabel_preview", (r) => answer(r, { preview: previewOf(bodyOf<RelabelAsk>(r)) }));
@@ -72,7 +89,8 @@ export async function fakeRelabel(page: Page, cargo: string, count: number) {
       id: "DC-RELABEL", kind: ask.kind, state: "RUNNING", before: p.before, after: p.after, reason: ask.reason, rows: 0, total: p.total, back: null, by: "root", at: NOW, doneAt: null, undoneBy: "", undoneAt: null,
       running: true, problem: "", can: { resume: false, undo: false },
     };
-    for (const id of ask.things) state.done.add(id);
+    if ("records" in ask) for (const x of lines) { if (ask.records.includes(x.id)) x.activity = ask.activity; }
+    else for (const id of ask.things) state.done.add(id);
     return answer(r, { change: state.change });
   });
   await on("progress", (r) => {
@@ -83,8 +101,8 @@ export async function fakeRelabel(page: Page, cargo: string, count: number) {
   });
   await on("change", (r) => answer(r, {
     change: {
-      ...state.change!, counts: [{ key: "records", label: "観測記録", rows: state.change!.rows, writable: true, why: "" }], failed: [], relabel: { things: 3, moved: 1, made: true },
-      stay: state.change!.state === "UNDONE" ? ["船舶 > コンテナ船"] : [], left: [{ table: "観測記録", id: "R-99", what: "IMG_99.tif の貨物船" }], leftCount: 1,
+      ...state.change!, counts: [{ key: "records", label: "観測記録", rows: state.change!.rows, writable: true, why: "" }], failed: [], relabel: state.change!.kind === "CLASS_RELABEL" ? { things: 3, moved: 1, made: true } : { things: 3, moved: 0, made: false },
+      stay: state.change!.state === "UNDONE" && state.change!.kind === "CLASS_RELABEL" ? ["船舶 > コンテナ船"] : [], left: [{ table: "観測記録", id: "R-99", what: "IMG_99.tif の貨物船" }], leftCount: 1,
     },
   }));
   await on("undo", (r) => { state.change = { ...state.change!, state: "UNDOING", running: true, back: 0, can: { resume: false, undo: false } }; return answer(r, { change: state.change }); });
