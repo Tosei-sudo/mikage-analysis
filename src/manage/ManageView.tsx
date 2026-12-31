@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { ChangesPage } from "./ChangesPage";
 import { CheckPage } from "./CheckPage";
 import { unseen } from "./count";
+import { DeletedPage } from "./DeletedPage";
 import { ActivityPage, ClassPage, IndividualPage } from "./MergePage";
 import { NewsPage } from "./NewsPage";
 import { UndoDialog } from "./parts";
@@ -28,7 +29,10 @@ const GROUPS: { name: string; items: { page: st.Page; label: string; Body: Compo
     { page: "news", label: "新しく増えた項目", Body: NewsPage, count: () => unseen.value, countTitle: "未確認の項目" },
     { page: "check", label: "データの点検", Body: CheckPage },
   ] },
-  { name: "記録", items: [{ page: "changes", label: "変更の記録", Body: ChangesPage, count: () => (st.half.value && !st.half.value.running ? 1 : 0), countTitle: "途中の変更", bad: true }] },
+  { name: "記録", items: [
+    { page: "changes", label: "変更の記録", Body: ChangesPage, count: () => (st.half.value && !st.half.value.running ? 1 : 0), countTitle: "途中の変更", bad: true },
+    { page: "deleted", label: "削除データの復元", Body: DeletedPage },
+  ] },
 ];
 
 function Side() {
