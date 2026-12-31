@@ -72,7 +72,7 @@ export function Toolbar({ body, active }: { body: Editor; active: Editor }) {
       <Tool label="区切り線" icon={<MinusIcon />} disabled={now.table} onClick={() => run().setHorizontalRule().run()} />
       <Gap />
       <Tool label="元に戻す（Ctrl+Z）" icon={<Undo2Icon />} disabled={!now.undo} onClick={() => run().undo().run()} />
-      <Tool label="やり直す（Ctrl+Y）" icon={<Redo2Icon />} disabled={!now.redo} onClick={() => run().redo().run()} />
+      <Tool label="やり直し（Ctrl+Y）" icon={<Redo2Icon />} disabled={!now.redo} onClick={() => run().redo().run()} />
     </div>
   );
 }

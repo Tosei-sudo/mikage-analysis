@@ -235,7 +235,7 @@ describe("ページの時刻", () => {
   });
 
   it("再生: 1 秒で選んだ分だけ進み、雲量マップ・衛星の位置も一緒に。止めるとその時刻", async () => {
-    await page.selectOption(".clockBar select[aria-label='再生の速さ']", { label: "1 秒で 1 時間" });
+    await page.selectOption(".clockBar select[aria-label='再生速度']", { label: "1 秒で 1 時間" });
     const before = await pageAt();
     await page.click(".clockPlay");
     expect(await modeOf()).toBe("play");

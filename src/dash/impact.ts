@@ -376,7 +376,7 @@ export class ImpactCheck {
     for (const d of l.data) {
       const gone = lostOf.get(d.name)!;
       if (dead.includes(d) || !gone.size) continue;
-      for (const x of d.calc ?? []) if (gone.has(x.name)) hits.add(`${dataAt(d)}の計算する列「${x.name}」`, "error", "元の列なし");
+      for (const x of d.calc ?? []) if (gone.has(x.name)) hits.add(`${dataAt(d)}の計算列「${x.name}」`, "error", "元の列なし");
       if (d.time && gone.has(d.time)) hits.add(`${dataAt(d)}の期間の日時`, "value", "期間での絞り込みが不可", ...own(d));
       if (d.key && gone.has(d.key)) hits.add(`${dataAt(d)}の ID の列`, "maybe", "行の選択方法が変化");
     }
@@ -458,7 +458,7 @@ export class ImpactCheck {
         continue;
       }
       const none = (n: string | undefined) => Boolean(n) && n !== "-" && !got.columns.some((x) => fold(x) === fold(n!));
-      for (const x of d.calc ?? []) if (none(x.name)) hits.add(`${dataAt(d)}の計算する列「${x.name}」`, "error", "元の列なし");
+      for (const x of d.calc ?? []) if (none(x.name)) hits.add(`${dataAt(d)}の計算列「${x.name}」`, "error", "元の列なし");
       if (none(d.time)) hits.add(`${dataAt(d)}の期間の日時`, "value", `列 ${d.time} なし。期間での絞り込み不可`, ...panels.filter((p) => p.data === d.name).map((p) => p.id));
       if (none(d.key)) hits.add(`${dataAt(d)}の ID の列`, "maybe", `列 ${d.key} なし`);
     }

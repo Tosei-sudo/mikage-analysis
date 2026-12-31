@@ -98,12 +98,12 @@ export function withCalc<T extends { columns: string[]; rows: SqlValue[][] }>(t:
   const added: (number | null)[][] = [];
   for (const c of calc) {
     if (columns.some((x) => fold(x) === fold(c.name))) {
-      problems.push(`計算する列「${c.name}」: 同じ名前の列あり`);
+      problems.push(`計算列「${c.name}」: 同じ名前の列あり`);
       continue;
     }
     const v = calcValues(t.columns, t.rows, c);
     if (!v) {
-      problems.push(`計算する列「${c.name}」: 元の列（${[c.from, c.kind === "diff" ? c.to : c.by].filter(Boolean).join("・")}）なし`);
+      problems.push(`計算列「${c.name}」: 元の列（${[c.from, c.kind === "diff" ? c.to : c.by].filter(Boolean).join("・")}）なし`);
       continue;
     }
     columns.push(c.name);
