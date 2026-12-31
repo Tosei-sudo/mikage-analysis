@@ -20,7 +20,7 @@ export interface Kind {
 }
 export const KIND_OF: Record<What, Kind> = {
   class: { kind: "CLASS_RELABEL", label: "分類", noun: "対象物", unit: "個", look: "cards", sorts: [["length", "長さ"], ["last", "撮像日時"], ["rows", "記録の件数"], ["name", "名前"]] },
-  word: { kind: "ACTIVITY_RELABEL", label: "活動", noun: "記録", unit: "件", look: "table", sorts: [["last", "撮像日時"], ["name", "対象物"], ["activity", "今の活動"], ["area", "地域"], ["observer", "記録者"], ["length", "長さ"]] },
+  word: { kind: "ACTIVITY_RELABEL", label: "活動", noun: "記録", unit: "件", look: "table", sorts: [["last", "撮像日時"], ["name", "対象物"], ["activity", "現在の活動"], ["area", "地域"], ["observer", "記録者"], ["length", "長さ"]] },
 };
 /** 一覧の 1 つ（対象物か、記録）。 */
 export type Row = Item & Partial<Pick<Line, "activity" | "area" | "observer">>;
@@ -65,10 +65,10 @@ export function areaKeys(areas: readonly Area[]): Map<string, Area> {
 
 /** 条件のおかしい所（"" はなし）。 */
 export function wrongOf(c: Conds, areas: ReadonlyMap<string, Area>): string {
-  if (c.from !== null && c.to !== null && c.from > c.to) return "撮像日時の始まりが終わりより後";
-  if (c.min !== null && c.max !== null && c.min > c.max) return "長さの下限が上限より大";
+  if (c.from !== null && c.to !== null && c.from > c.to) return "撮像日時の開始が終了より後";
+  if (c.min !== null && c.max !== null && c.min > c.max) return "長さの下限が上限を超過";
   const gone = c.areas.filter((k) => !areas.has(k)).map((k) => k.split("\n")[1]);
-  return gone.length ? `今の登録にない地域: ${gone.join("、")}` : "";
+  return gone.length ? `現在の登録にない地域: ${gone.join("、")}` : "";
 }
 
 /** MIKAGE に渡す条件（1 つもなければ null）。 */
@@ -105,7 +105,7 @@ export function wordsOfCond(c: Conds, key: Key, tree: Tree): string {
   const nodes = c.classes.flatMap((id) => tree.ids.get(id) ?? []);
   const names = nodes.length === 1 ? nodes[0].say : joined(nodes.map((n) => n.name));
   // 下に分類があるときだけ、下も入れるかを言う
-  return nodes.some((n) => n.below.length) ? `${names} ${c.below ? "と下の分類" : "だけ"}` : names;
+  return nodes.some((n) => n.below.length) ? `${names} ${c.below ? "と下の分類" : "のみ"}` : names;
 }
 
 /** 渡した記録のうち、一覧に入らなかったもの（ほかの条件があれば、そのために外れたのか分からないので言わない）。 */
@@ -168,20 +168,20 @@ export const isWord = (p: RelabelPreview): p is WordPreview => "unlisted" in p;
 export function notesOf(p: RelabelPreview): string[] {
   if (isWord(p)) {
     return [
-      p.gone ? `条件に合わなくなった記録 ${count(p.gone)} 件は変えない（ほかの人が先に変更）` : "",
-      p.same ? `すでに「${p.after}」の記録 ${count(p.same)} 件は、そのまま` : "",
+      p.gone ? `条件に合わなくなった記録 ${count(p.gone)} 件は対象外（他の人が先に変更）` : "",
+      p.same ? `既に「${p.after}」の記録 ${count(p.same)} 件は、変更なし` : "",
     ].filter(Boolean);
   }
   const after = leafOf(p.after);
   const { individuals: own, made } = p;
   const copied = made ? [made.activities.length ? `活動（${made.activities.join("・")}）` : "", made.plan ? "平面図" : ""].filter(Boolean).join("と") : "";
   return [
-    made && copied ? `新しい分類「${made.name}」に、「${leafOf(made.from)}」の${copied}を写す` : "",
-    own.things ? `選んでいない対象物 ${count(own.things)} 個も、同じ個体なので一緒に付け直す` : "",
-    p.gone ? `条件に合わなくなった対象物 ${count(p.gone)} 個は変えない（ほかの人が先に変更）` : "",
-    p.same ? `すでに「${after}」の対象物 ${count(p.same)} 個は、そのまま` : "",
-    p.mixed.length ? `変えない対象物（別の個体の記録がまざる）: ${p.mixed.join("、")}` : "",
-    p.deleted ? `観測記録のうち ${count(p.deleted)} 件は削除済み（復元したときのために書き換え）` : "",
+    made && copied ? `新しい分類「${made.name}」に、「${leafOf(made.from)}」の${copied}をコピー` : "",
+    own.things ? `選択していない対象物 ${count(own.things)} 個も、同じ個体のため同時に付け直し` : "",
+    p.gone ? `条件に合わなくなった対象物 ${count(p.gone)} 個は対象外（他の人が先に変更）` : "",
+    p.same ? `既に「${after}」の対象物 ${count(p.same)} 個は、変更なし` : "",
+    p.mixed.length ? `変更しない対象物（別の個体の記録が混在）: ${p.mixed.join("、")}` : "",
+    p.deleted ? `観測記録のうち ${count(p.deleted)} 件は削除済み（復元に備えて書き換え）` : "",
   ].filter(Boolean);
 }
 /** 条件の外の記録も付け直すかの、欄の様子（null は、条件の外に記録がないので出さない）。locked: 外しても全部付け直すので、選べない。 */
@@ -189,12 +189,12 @@ export function restOf(p: ClassPreview, rest: boolean): { locked: boolean; text:
   const { rows, from, to, forced, left } = p.rest;
   if (!rows && !left) return null;
   const whole = "登録のある個体と、大分類が変わる対象物";
-  if (left) return { locked: false, text: [`条件の外の ${count(left)} 件は変えない`, rows ? `${whole}${forced ? `（${count(forced)} 個）` : ""}の ${count(rows)} 件は付け直す` : ""].filter(Boolean).join("。") };
+  if (left) return { locked: false, text: [`条件外の ${count(left)} 件は変更なし`, rows ? `${whole}${forced ? `（${count(forced)} 個）` : ""}の ${count(rows)} 件は付け直し` : ""].filter(Boolean).join("。") };
   const locked = !rest || (forced > 0 && forced >= p.things);
   const some = `${count(p.total)} 件のうち ${count(rows)} 件${from === null ? "" : `（${days(from, to)}）`}`;
-  return { locked, text: locked ? `${some}。${whole}は、すべて付け直す` : some };
+  return { locked, text: locked ? `${some}。${whole}は、すべて付け直し` : some };
 }
 /** 付け直す先の活動が、活動の一覧にない分類（"" はなし）。 */
-export const unlistedOf = (p: WordPreview): string => (p.unlisted.length ? `「${p.after}」が活動の一覧にない分類: ${joined(p.unlisted.map((x) => `${shown(x.kind)}（${count(x.rows)} 件）`))}。付け直しても、一覧には足さない` : "");
+export const unlistedOf = (p: WordPreview): string => (p.unlisted.length ? `「${p.after}」が活動の一覧にない分類: ${joined(p.unlisted.map((x) => `${shown(x.kind)}（${count(x.rows)} 件）`))}。付け直し後も、一覧には追加なし` : "");
 /** 通報の条件 1 つの言い方。 */
 export const ruleWords = (kind: string, activities: string): string => `${shown(kind)}${activities && activities !== "*" ? `・${activities}` : ""}`;

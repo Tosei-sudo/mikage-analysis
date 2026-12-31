@@ -46,7 +46,7 @@ export function besides(list: readonly Thing[], t: Thing, alike: readonly Alike<
   return list.filter((x) => !out.has(x.id)).sort((a, b) => b.rows - a.rows);
 }
 /** 「「船舶」のほかの分類」。 */
-export const besidesWord = ({ type, kind }: Item): string => (kind ? `「${leafOf(kind)}」のほかの${TYPE_WORD[type]}` : "ほかの大分類");
+export const besidesWord = ({ type, kind }: Item): string => (kind ? `「${leafOf(kind)}」の他の${TYPE_WORD[type]}` : "他の大分類");
 
 /** 使っている人の言い方（「佐藤 11・高橋 3・ほか 2 人」）。 */
 export function peopleWord(people: readonly { name: string; rows: number }[], first = 3): string {
@@ -58,7 +58,7 @@ export const whoWord = ({ by, team }: Pick<Item, "by" | "team">): string => (by 
 /** だれがいつ登録したか（when: 日時の言い方）。活動は、最初に使った記録。 */
 export function addedWord(i: Item, when: string): string {
   const who = whoWord(i);
-  if (!who && !when) return i.type === "word" ? "使った観測記録なし" : "登録した人と日は不明";
+  if (!who && !when) return i.type === "word" ? "使用した観測記録なし" : "登録者と登録日は不明";
   const did = i.type === "word" ? (who ? `${who}の記録で初めて使用` : "初めて使用") : who ? `${who}が登録` : "登録";
   return [when, did].filter(Boolean).join("　");
 }

@@ -93,7 +93,7 @@ describe("テンプレートを選ぶ窓", () => {
     await page.fill("#templateSearch", "引き継ぎメモ");
     expect(await page.locator(".dashTemplate").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.template))).toEqual(["shift"]);
     await page.fill("#templateSearch", "ないもの");
-    expect(await page.innerText("#templateList")).toContain("「ないもの」に合うテンプレートなし");
+    expect(await page.innerText("#templateList")).toContain("「ないもの」に該当するテンプレートなし");
     await page.keyboard.press("Escape");
     await page.waitForSelector("#templateSearch", { state: "detached" });
   });

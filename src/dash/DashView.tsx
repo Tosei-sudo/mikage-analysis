@@ -176,7 +176,7 @@ function List() {
   const levels = current.value;
   useEffect(() => { if (l) void readListLevels(); }, [l, levels]);
   const tab = st.listTab.value;
-  const empty = tab === "shared" ? "共有されたダッシュボードなし（作成者が「共有…」で自分かチームを選ぶと、ここに表示）" : tab === "mine" ? "自分のダッシュボードなし。「新しいダッシュボード」「テンプレートから」か、SQL の結果の「ダッシュボードに追加」で作成"
+  const empty = tab === "shared" ? "共有されたダッシュボードなし（作成者が「共有…」で自分かチームを選択すると、ここに表示）" : tab === "mine" ? "自分のダッシュボードなし。「新しいダッシュボード」「テンプレートから」か、SQL の結果の「ダッシュボードに追加」で作成"
     : tab === "asked" ? "公開の申請なし" : tab === "fav" ? "お気に入りなし（一覧の ☆ で追加）" : tab === "recent" ? "最近開いたものなし" : "ダッシュボードなし";
   return (
     <div className="dashList mx-auto flex w-full max-w-6xl flex-col gap-3 overflow-auto p-4">
@@ -194,9 +194,9 @@ function List() {
         </Tabs>
         <span className="flex-1" />
         <Button variant="outline" size="sm" onClick={st.refreshList} disabled={st.listBusy.value}><RefreshCwIcon className={cn(st.listBusy.value && "animate-spin")} />一覧を更新</Button>
-        {ss.available.value ? <Button id="dashShared" variant="outline" size="sm" onClick={() => void ss.openPage()} title="「撮像率」などの、全ダッシュボードで 1 つの定義"><SigmaIcon />共通の指標</Button> : null}
-        {l && !l.readOnly && l.ready ? <Button id="dashImpact" variant="outline" size="sm" title="表・列・共通の指標を変える前に、影響を受けるダッシュボードを調べる。今すでに動かないものも" onClick={() => void openImpact()}><WaypointsIcon />影響範囲</Button> : null}
-        <Button id="dashTutorial" variant="outline" size="sm" title="練習用のデータで、実際に作りながら学ぶ" onClick={() => { coursesOpen.value = true; }}><GraduationCapIcon />チュートリアル</Button>
+        {ss.available.value ? <Button id="dashShared" variant="outline" size="sm" onClick={() => void ss.openPage()} title="「撮像率」など、全ダッシュボードで共通の定義"><SigmaIcon />共通の指標</Button> : null}
+        {l && !l.readOnly && l.ready ? <Button id="dashImpact" variant="outline" size="sm" title="表・列・共通の指標を変更する前に、影響を受けるダッシュボードを確認。現在すでに動作しないものも表示" onClick={() => void openImpact()}><WaypointsIcon />影響範囲</Button> : null}
+        <Button id="dashTutorial" variant="outline" size="sm" title="練習用のデータで、実際に作成しながら学習" onClick={() => { coursesOpen.value = true; }}><GraduationCapIcon />チュートリアル</Button>
         {l && !l.readOnly && l.ready ? <Button id="dashTemplates" variant="outline" size="sm" onClick={() => { st.templatesOpen.value = true; }}><LayoutTemplateIcon />テンプレートから</Button> : null}
         {l && !l.readOnly && l.ready ? <Button id="dashNew" size="sm" onClick={() => st.create()}><PlusIcon />新しいダッシュボード</Button> : null}
       </Bar>
@@ -204,14 +204,14 @@ function List() {
       {st.openError.value ? <Notice tone="bad">{st.openError.value}</Notice> : null}
       {l && !l.ready ? <Notice tone="warn">{l.why}</Notice> : null}
       {l?.note ? <Notice tone="warn">{l.note}</Notice> : null}
-      {l?.readOnly && l.ready ? <Notice>設定ファイルを開いて使うときは、共有のダッシュボードの表示のみ（作成・編集は MIKAGE の「統合データ分析（ブラウザ）」から）</Notice> : null}
+      {l?.readOnly && l.ready ? <Notice>設定ファイルを開いて使用する場合は、共有のダッシュボードの表示のみ（作成・編集は MIKAGE の「統合データ分析（ブラウザ）」から）</Notice> : null}
       {l && l.ready && !items.length ? <Note className="py-6 text-center">{empty}</Note> : null}
       {l && l.ready && !items.length && tab === "mine" ? (
         <div className="mx-auto flex max-w-xl flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border bg-card p-4">
           <GraduationCapIcon className="size-7 shrink-0 text-primary" />
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold">はじめての方は、チュートリアルから</p>
-            <p className="text-xs text-muted-foreground">練習用のデータで、数値・グラフを 1 枚ずつ作りながら学ぶ。MIKAGE の表には書き込みなし</p>
+            <p className="text-sm font-semibold">初めて使用する場合は、チュートリアルから</p>
+            <p className="text-xs text-muted-foreground">練習用のデータで、数値・グラフを 1 枚ずつ作成しながら学習。MIKAGE の表には書き込みなし</p>
           </div>
           <Button size="sm" variant="outline" onClick={() => { coursesOpen.value = true; }}>コースを選択</Button>
         </div>
@@ -232,16 +232,16 @@ function List() {
                   <LevelMark level={listLevels.value.get(it.id)} />
                   <PeopleBadge it={it} />
                   <DraftBadge it={it} />
-                  {home ? <Badge variant="secondary">開いたときに出す</Badge> : null}
+                  {home ? <Badge variant="secondary">開いたときに表示</Badge> : null}
                 </span>
               </button>
               <span className="absolute top-2 right-2 flex gap-0.5">
-                <Button variant="ghost" size="icon-xs" aria-pressed={home} aria-label={home ? `「${it.title}」を開いたときに出すのをやめる` : `「${it.title}」をダッシュボードの画面を開いたときに出す`}
-                  title={home ? "開いたときに出すのをやめる" : "ダッシュボードの画面を開いたときに、これを出す"} onClick={() => toggleHome(it.id)}>
+                <Button variant="ghost" size="icon-xs" aria-pressed={home} aria-label={home ? `「${it.title}」を開いたときの表示から解除` : `「${it.title}」をダッシュボードの画面を開いたときに表示`}
+                  title={home ? "開いたときの表示から解除" : "ダッシュボードの画面を開いたときに、これを表示"} onClick={() => toggleHome(it.id)}>
                   <HouseIcon className={cn(home ? "text-primary" : "text-muted-foreground/60")} />
                 </Button>
-                <Button variant="ghost" size="icon-xs" aria-pressed={fav} aria-label={fav ? `「${it.title}」をお気に入りから外す` : `「${it.title}」をお気に入りに追加`}
-                  title={fav ? "お気に入りから外す" : "お気に入りに追加"} onClick={() => toggleFav(it.id)}>
+                <Button variant="ghost" size="icon-xs" aria-pressed={fav} aria-label={fav ? `「${it.title}」をお気に入りから解除` : `「${it.title}」をお気に入りに追加`}
+                  title={fav ? "お気に入りから解除" : "お気に入りに追加"} onClick={() => toggleFav(it.id)}>
                   <StarIcon className={cn(fav ? "fill-amber-400 text-amber-500" : "text-muted-foreground/60")} />
                 </Button>
               </span>
@@ -280,7 +280,7 @@ function Params() {
               <Input className="h-7 w-36 text-xs" value={v} placeholder={aoiNames.has(name) ? "すべて" : undefined} aria-label={`:${name} の値`} onChange={(e) => setDraft({ ...draft, [name]: e.target.value })} onBlur={apply} />
             </label>
             {aoiNames.has(name) ? <AoiValue name={name} value={v} onChange={(to) => st.setValues({ ...draft, [name]: to })} /> : null}
-            {values[name] ? <Button type="button" variant="ghost" size="icon-xs" title="値を消す" aria-label={`:${name} の値を消す`} onClick={() => st.setValues({ [name]: "" })}><XIcon /></Button> : null}
+            {values[name] ? <Button type="button" variant="ghost" size="icon-xs" title="値をクリア" aria-label={`:${name} の値をクリア`} onClick={() => st.setValues({ [name]: "" })}><XIcon /></Button> : null}
           </span>
         );
       })}
@@ -307,20 +307,20 @@ function PanelMenu({ p }: { p: Panel }) {
           </DropdownMenuItem>
         ) : null}
         <PanelTalkItem p={p} />
-        {hasRows(p) ? <DropdownMenuItem onSelect={() => { st.dataView.value = p.id; }}>データを見る</DropdownMenuItem> : null}
+        {hasRows(p) ? <DropdownMenuItem onSelect={() => { st.dataView.value = p.id; }}>データを表示</DropdownMenuItem> : null}
         {p.data && p.kind !== "text" && st.dataResults.value[p.data]?.state === "done" ? (
-          <DropdownMenuItem onSelect={() => st.showRecords(p)}>{st.selections.value.some((x) => x.panel === p.id) ? "選んだものの元の記録を見る" : "元の記録を見る"}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => st.showRecords(p)}>{st.selections.value.some((x) => x.panel === p.id) ? "選択した項目の元の記録を表示" : "元の記録を表示"}</DropdownMenuItem>
         ) : null}
         <FactorsItem p={p} />
-        {canShowOnMap() && hasShape(p) ? <DropdownMenuItem onSelect={() => void st.showOnMap(p)}>MIKAGE の地図で見る</DropdownMenuItem> : null}
+        {canShowOnMap() && hasShape(p) ? <DropdownMenuItem onSelect={() => void st.showOnMap(p)}>MIKAGE の地図で表示</DropdownMenuItem> : null}
         {hasRows(p) ? <DropdownMenuItem onSelect={() => savePanelCsv(p)}>CSV で保存</DropdownMenuItem> : null}
         {p.text.trim() && !p.data ? <DropdownMenuItem onSelect={() => st.openInSql(p, editing)}>{editing ? "SQL で開いて編集" : "SQL で開く"}</DropdownMenuItem> : null}
-        {p.data && st.sqlWithData(p) !== null ? <DropdownMenuItem onSelect={() => st.openInSql(p, false)} title="データの問いを WITH で前に付けた SQL">SQL で開く</DropdownMenuItem> : null}
-        {p.text.trim() && !p.data ? <DropdownMenuItem onSelect={() => st.schedule([p.id], true)}>実行し直す</DropdownMenuItem> : null}
+        {p.data && st.sqlWithData(p) !== null ? <DropdownMenuItem onSelect={() => st.openInSql(p, false)} title="データの問いを WITH で先頭に付けた SQL">SQL で開く</DropdownMenuItem> : null}
+        {p.text.trim() && !p.data ? <DropdownMenuItem onSelect={() => st.schedule([p.id], true)}>再実行</DropdownMenuItem> : null}
         {p.data ? (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-xs text-muted-foreground">ほかの選択で</DropdownMenuLabel>
+            <DropdownMenuLabel className="text-xs text-muted-foreground">他のパネルの選択</DropdownMenuLabel>
             <DropdownMenuRadioGroup value={p.link} onValueChange={(v) => st.setLink(p.id, v as LinkMode)}>
               {LINK_MODES.map(([k, label]) => <DropdownMenuRadioItem key={k} value={k}>{label}</DropdownMenuRadioItem>)}
             </DropdownMenuRadioGroup>
@@ -399,9 +399,9 @@ function PanelBody({ p, docked = "" }: { p: Panel; docked?: "" | "top" | "side" 
 function RecentOnly({ name = "", label, onWhole }: { name?: string; label: string; onWhole: () => void }) {
   return (
     <span className={cn("recentOnly inline-flex shrink-0 items-center gap-1 text-xs whitespace-nowrap text-muted-foreground", !name && "pt-1")}
-      title="画像カタログは枚数が多いため、期間も条件もないときは撮像日時が最近の画像だけ読み込み。上の欄の期間を広げると、その期間の画像を読み込み">
+      title="画像カタログは枚数が多いため、期間も条件もない場合は撮像日時が最近の画像のみ読み込み。上の欄の期間を広げると、その期間の画像を読み込み">
       {name ? `「${name}」` : "画像"}: {label}
-      <Button variant="outline" size="xs" className="h-5" onClick={onWhole}>すべて読む</Button>
+      <Button variant="outline" size="xs" className="h-5" onClick={onWhole}>すべて読み込み</Button>
     </span>
   );
 }
@@ -567,11 +567,11 @@ function PanelBox({ p, geo, sizing, dark, onGrab }: { p: Panel; geo: Geo; sizing
         ) : (
           <h3 className={cn("min-w-0 overflow-hidden text-sm font-semibold text-ellipsis whitespace-nowrap", !shared.length && "flex-1", bare && "sr-only")} style={s.title ? { color: s.title } : undefined} title={title}>{title || (editing ? `（${KIND_LABEL[p.kind]}）` : "")}</h3>
         )}
-        {editing && !s.header ? <span className="shrink-0 text-[11px] text-muted-foreground" title="題を出さないパネル。運ぶ・メニューのため、編集中だけ題の行を表示">編集中だけ表示</span> : null}
+        {editing && !s.header ? <span className="shrink-0 text-[11px] text-muted-foreground" title="題を表示しないパネル。移動とメニューの操作のため、編集中のみ題の行を表示">編集中のみ表示</span> : null}
         {shared.length ? <SharedMark p={shown} metrics={shared} /> : <PanelInfo p={shown} />}
         {shared.length && tabs.length === 1 ? <span className="flex-1" /> : null}
         {shown.pick && !shown.data ? <span className="text-[11px] text-muted-foreground" title={`押すと :${shown.pick.param} に ${shown.pick.column} の値`}>押して絞り込み</span> : null}
-        {r?.base ? <span className="linkState text-[11px] font-medium text-primary" title="ほかのパネルの選択・地図の範囲で絞り込み中（薄い色は全体）">絞り込み中</span> : null}
+        {r?.base ? <span className="linkState text-[11px] font-medium text-primary" title="他のパネルの選択・地図の範囲で絞り込み中（薄い色は全体）">絞り込み中</span> : null}
         <ClockMark p={shown} />
         {r?.state === "running" ? <Spinner className="size-3.5" /> : null}
         {shown.kind === "cross" ? <CrossSwitch p={shown} /> : null}
@@ -594,7 +594,7 @@ function PanelBox({ p, geo, sizing, dark, onGrab }: { p: Panel; geo: Geo; sizing
         </span>
       )) : null}
       {grips ? (
-        <span role="presentation" data-grip="se" title="大きさを変える（ほかの角・辺もつかめる）" className="absolute right-0.5 bottom-0.5 z-10 size-3.5 cursor-nwse-resize touch-none rounded-sm border-r-2 border-b-2 border-primary/60"
+        <span role="presentation" data-grip="se" title="大きさを変更（他の角・辺もドラッグ可能）" className="absolute right-0.5 bottom-0.5 z-10 size-3.5 cursor-nwse-resize touch-none rounded-sm border-r-2 border-b-2 border-primary/60"
           onPointerDown={(e) => onGrab(e, p, "se")} />
       ) : null}
       {sizing ? (
@@ -770,21 +770,21 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
       {editing ? (
         <>
           <Button variant="ghost" size="icon" aria-label="元に戻す" title="元に戻す（Ctrl+Z）" disabled={!st.undoState.value.undo} onClick={() => st.undo()}><Undo2Icon /></Button>
-          <Button variant="ghost" size="icon" aria-label="やり直す" title="やり直す（Ctrl+Y）" disabled={!st.undoState.value.redo} onClick={() => st.redo()}><Redo2Icon /></Button>
+          <Button variant="ghost" size="icon" aria-label="やり直し" title="やり直し（Ctrl+Y）" disabled={!st.undoState.value.redo} onClick={() => st.redo()}><Redo2Icon /></Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button id="dashAddPanel" variant="outline" size="sm"><PlusIcon />パネルを追加</Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {mikage.propose ? (
-                <DropdownMenuItem id="dashPropose" onSelect={() => { proposeOpen.value = true; }} title="見たいものを言葉で（MIKAGE の生成 AI が部品を 1 つ選び、中身を仮に入れる）">
+                <DropdownMenuItem id="dashPropose" onSelect={() => { proposeOpen.value = true; }} title="表示したい内容を言葉で入力（MIKAGE の生成 AI が部品を 1 つ選択し、内容を仮入力）">
                   <LightbulbIcon />どう見せたい？…
                 </DropdownMenuItem>
               ) : null}
               <DropdownMenuItem id="dashWords" disabled={!mikage.words} onSelect={() => { wordsOpen.value = true; }}
-                title={mikage.words ? "作りたいパネルを言葉で（MIKAGE の生成 AI が問いを作成）" : "MIKAGE の生成 AI（ミカゲと話す）の設定なし"}>
+                title={mikage.words ? "作成するパネルを言葉で入力（MIKAGE の生成 AI が問いを作成）" : "MIKAGE の生成 AI（ミカゲと話す）の設定なし"}>
                 <MessageSquareTextIcon />言葉で作る…
               </DropdownMenuItem>
               {ss.available.value ? (
-                <DropdownMenuItem id="addShared" onSelect={() => { ss.pickOpen.value = true; }} title="「撮像率」などの、全ダッシュボードで 1 つの定義の値を出すパネル（元のデータも一緒に追加）">
+                <DropdownMenuItem id="addShared" onSelect={() => { ss.pickOpen.value = true; }} title="「撮像率」など、全ダッシュボードで共通の定義の値を表示するパネル（元のデータも同時に追加）">
                   <SigmaIcon />共通の指標…
                 </DropdownMenuItem>
               ) : null}
@@ -798,7 +798,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
                 </DropdownMenuItem>
               ))}
               <DropdownMenuItem id="addCalendar" className="mikagePart"
-                title="イベント・撮像依頼・撮像予定・衛星の障害などの予定を重ねたカレンダー（月・週・日。表ごとにデータを足す）"
+                title="イベント・撮像依頼・撮像予定・衛星の障害などの予定を重ねたカレンダー（月・週・日。表ごとにデータを追加）"
                 onSelect={() => { calendarAddOpen.value = true; }}>
                 <CalendarDaysIcon />予定のカレンダー
               </DropdownMenuItem>
@@ -812,7 +812,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
                 <LayersIcon />MIKAGE の重ねるレイヤー
               </DropdownMenuItem>
               <DropdownMenuItem id="addSatPositions" className="mikagePart" disabled={!satCatalog}
-                title={satCatalog ? "衛星カタログの衛星の今の位置と前後 15 分の軌跡（1 秒ごと。種別で色分け、障害・古い TLE に色）" : "設定ファイルに衛星カタログ（satelliteCatalogs）なし"}
+                title={satCatalog ? "衛星カタログの衛星の現在位置と前後 15 分の軌跡（1 秒ごとに更新。種別で色分けし、障害・古い TLE は別の色で表示）" : "設定ファイルに衛星カタログ（satelliteCatalogs）なし"}
                 onSelect={() => st.addSatellitePositions()}>
                 <OrbitIcon />衛星の位置
               </DropdownMenuItem>
@@ -823,14 +823,14 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
               </DropdownMenuItem>
               {mikage.on ? (
                 <DropdownMenuItem id="addImageCards" className="mikagePart" disabled={!imgCatalog}
-                  title={imgCatalog ? "新着画像と同じカード（サムネイル・評価・判読済み・観測記録の数・MIKAGE で開く）でデータの画像を並べる" : "設定ファイルに画像カタログ（imageCatalogs）なし"}
+                  title={imgCatalog ? "新着画像と同じカード（サムネイル・評価・判読済み・観測記録の数・MIKAGE で開く）でデータの画像を一覧表示" : "設定ファイルに画像カタログ（imageCatalogs）なし"}
                   onSelect={() => addImageCards()}>
                   <ImagesIcon />画像のカード
                 </DropdownMenuItem>
               ) : null}
               {mikage.on ? (
                 <DropdownMenuItem id="addQuicklook" className="mikagePart" disabled={!imgCatalog}
-                  title={imgCatalog ? "画像カタログのサムネイルを画像の範囲（4 隅）に貼った地図（新着画像・画像のカードと同じ読み方。新しい 300 枚まで）" : "設定ファイルに画像カタログ（imageCatalogs）なし"}
+                  title={imgCatalog ? "画像カタログのサムネイルを画像の範囲（4 隅）に重ねた地図（新着画像・画像のカードと同じ読み込み方法。新しい 300 枚まで）" : "設定ファイルに画像カタログ（imageCatalogs）なし"}
                   onSelect={() => void addQuicklook()}>
                   <MapIcon />画像のクイックルック
                 </DropdownMenuItem>
@@ -867,10 +867,10 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
               {secretShown.value ? (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem id="addRoulette" title="候補（手で書く・データの列）から 1 つを回して決める" onSelect={() => { st.editorPanel.value = blankRoulette(); }}>
+                  <DropdownMenuItem id="addRoulette" title="候補（手入力・データの列）から 1 つを抽選" onSelect={() => { st.editorPanel.value = blankRoulette(); }}>
                     <FerrisWheelIcon />ルーレット（隠し部品）
                   </DropdownMenuItem>
-                  <DropdownMenuItem id="addAmida" title="参加者（手で書く・データの列）と結果を線で結び、たどって決める" onSelect={() => { st.editorPanel.value = blankAmida(); }}>
+                  <DropdownMenuItem id="addAmida" title="参加者（手入力・データの列）と結果を線で結び、たどって抽選" onSelect={() => { st.editorPanel.value = blankAmida(); }}>
                     <FenceIcon />あみだくじ（隠し部品）
                   </DropdownMenuItem>
                 </>
@@ -878,7 +878,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
             </DropdownMenuContent>
           </DropdownMenu>
           <Button id="dashSuggest" variant="outline" size="sm" disabled={!st.layout.value.data.length} onClick={() => { st.suggestOpen.value = true; }}
-            title={st.layout.value.data.length ? "データの列から作れるパネルを提案（SQL なし）" : "データ（「データ…」で追加）から提案"}><SparklesIcon />データから提案</Button>
+            title={st.layout.value.data.length ? "データの列から作成可能なパネルを提案（SQL は不要）" : "データ（「データ…」で追加）から提案"}><SparklesIcon />データから提案</Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button id="dashArrange" variant="outline" size="sm"><AlignHorizontalSpaceAroundIcon />整える</Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -887,13 +887,13 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
           </DropdownMenu>
           <Button id="dashLook" variant="outline" size="sm" aria-pressed={st.lookOpen.value} className={cn(st.lookOpen.value && "bg-accent")}
             onClick={() => { if (st.lookOpen.peek()) st.lookOpen.value = false; else st.openLook(); }} title="パネルと画面全体の大きさ・文字・色"><PaletteIcon />大きさと見た目</Button>
-          <Button id="dashData" variant="outline" size="sm" onClick={() => { st.dataOpen.value = true; }} title="連動の元になるデータ（記録 1 件が 1 行の問い）とつなぐ列"><DatabaseIcon />データ…</Button>
+          <Button id="dashData" variant="outline" size="sm" onClick={() => { st.dataOpen.value = true; }} title="連動の元になるデータ（記録 1 件が 1 行の問い）と結合する列"><DatabaseIcon />データ…</Button>
           <Button variant="outline" size="sm" onClick={() => { st.settingsOpen.value = true; }}><SettingsIcon />設定…</Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button id="dashMore" variant="outline" size="icon" aria-label="ダッシュボードの操作"><EllipsisIcon /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem id="dashMetrics" onSelect={() => { metricsOpen.value = true; }}>指標…（計算した値に名前）</DropdownMenuItem>
-              <DropdownMenuItem id="dashAlerts" onSelect={() => { alertsOpen.value = true; }}>知らせ…（しきい値）</DropdownMenuItem>
+              <DropdownMenuItem id="dashMetrics" onSelect={() => { metricsOpen.value = true; }}>指標…（計算した値に名前を付ける）</DropdownMenuItem>
+              <DropdownMenuItem id="dashAlerts" onSelect={() => { alertsOpen.value = true; }}>通知…（しきい値）</DropdownMenuItem>
               {it.id && it.mine && !it.draftOf ? (
                 <>
                   <DropdownMenuSeparator />
@@ -902,7 +902,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
               ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button variant="outline" size="sm" onClick={() => void st.cancelEdit()}>やめる</Button>
+          <Button variant="outline" size="sm" onClick={() => void st.cancelEdit()}>取消</Button>
           <Button id="dashSave" size="sm" disabled={Boolean(writing)} onClick={() => void st.saveNow()}>
             {writing === "save" ? <><Spinner />保存中…</> : writing === "delete" ? <><Spinner />削除中…</> : "保存"}
           </Button>
@@ -910,7 +910,7 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
       ) : (
         <>
           {st.lastRun.value ? <span className={cn("shrink-0 text-xs whitespace-nowrap text-muted-foreground", both && "max-[1359px]:hidden")}>{when(st.lastRun.value)} 更新</span> : null}
-          <label className="inline-flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground" title="この画面を出している間だけ（保存すると、開いたときの既定に）">
+          <label className="inline-flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground" title="この画面の表示中のみ有効（保存すると、開いたときの既定値に設定）">
             自動更新
             <NativeSelect size="sm" value={String(st.layout.value.refresh)} aria-label="自動更新"
               onChange={(e) => { st.layout.value = { ...st.layout.value, refresh: Number(e.target.value) }; }}>
@@ -922,17 +922,17 @@ function Toolbar({ full, toggleFull }: { full: boolean; toggleFull: () => void }
           <ExportMenu />
           {!ro && it.id ? <Button id="dashCopy" variant="outline" size="sm" disabled={Boolean(writing)} onClick={() => void st.duplicate()} title="自分のダッシュボードとして保存">{writing === "copy" ? <><Spinner />複製中…</> : <><CopyIcon />複製</>}</Button> : null}
           {st.canEdit.value ? <Button id="dashEdit" variant="outline" size="sm" disabled={Boolean(writing)} onClick={() => void st.startEdit()} title={it.id && viaDraft(it) ? "保存は確認用に。承認されると公開" : undefined}><PencilIcon />編集</Button> : null}
-          {!ro && !it.mine && it.id ? <span className={cn("shrink-0 text-xs whitespace-nowrap text-muted-foreground", both && "max-[1359px]:hidden")} title={canSave(it) ? "「編集できる」で共有されたダッシュボード（共有の相手の変更と削除は作成者のみ）" : "作成者と「編集できる」相手以外は変更不可。「複製」で自分のものに"}>{it.owner} 作成</span> : null}
+          {!ro && !it.mine && it.id ? <span className={cn("shrink-0 text-xs whitespace-nowrap text-muted-foreground", both && "max-[1359px]:hidden")} title={canSave(it) ? "「編集可能」で共有されたダッシュボード（共有の相手の変更と削除は作成者のみ）" : "作成者と「編集可能」の相手以外は変更不可。「複製」で自分のダッシュボードとして保存"}>{it.owner} 作成</span> : null}
         </>
       )}
       <TalkButtons />
       {it.id || editing ? <BookmarksMenu /> : null}
       {it.id && !editing ? (
         <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="このダッシュボードの好み"><StarIcon className={cn(prefs.value.fav.includes(homeId(it)) && "fill-amber-400 text-amber-500")} /></Button></DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="このダッシュボードの個人設定"><StarIcon className={cn(prefs.value.fav.includes(homeId(it)) && "fill-amber-400 text-amber-500")} /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => toggleFav(homeId(it))}>{prefs.value.fav.includes(homeId(it)) ? "お気に入りから外す" : "お気に入りに追加"}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => toggleHome(homeId(it))}>{prefs.value.home === homeId(it) ? "開いたときに出すのをやめる" : "ダッシュボードの画面を開いたときに、これを出す"}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => toggleFav(homeId(it))}>{prefs.value.fav.includes(homeId(it)) ? "お気に入りから解除" : "お気に入りに追加"}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => toggleHome(homeId(it))}>{prefs.value.home === homeId(it) ? "開いたときの表示から解除" : "ダッシュボードの画面を開いたときに、これを表示"}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
@@ -960,19 +960,19 @@ function LinkBar() {
   const idle = !sels.length && !aoi && !bad.length && !busy.length && !moved;
   return (
     <div className="dashLink flex h-8 shrink-0 items-center gap-x-2 overflow-x-auto overflow-y-hidden border-b px-4 text-xs whitespace-nowrap *:shrink-0">
-      {idle ? <span className="text-muted-foreground">選択なし（表の行・グラフ・地図の点を押すと、ほかのパネルを絞り込み）</span> : null}
+      {idle ? <span className="text-muted-foreground">選択なし（表の行・グラフ・地図の点を押すと、他のパネルを絞り込み）</span> : null}
       {busy.length ? <span className="inline-flex items-center gap-1 text-muted-foreground"><Spinner className="size-3" />データを読み込み中（{busy.map((d) => d.name).join("・")}）</span> : null}
       {bad.map((d) => (
         <span key={d.name} className="inline-flex items-center gap-1 text-destructive">
           データ「{d.name}」: {dr[d.name].error}
-          {dr[d.name].state === "many" ? <Button variant="outline" size="xs" onClick={() => st.loadData([d.name], true)}>このまま読み込む</Button> : null}
+          {dr[d.name].state === "many" ? <Button variant="outline" size="xs" onClick={() => st.loadData([d.name], true)}>このまま読み込み</Button> : null}
         </span>
       ))}
       {sels.length || aoi ? (
         <>
           <span className="font-semibold text-muted-foreground">選択中</span>
           {aoi ? (
-            <Badge variant="secondary" className="aoiChip gap-1 pr-0.5" title={`「${aoiMap?.title || KIND_LABEL.map}」の見えている範囲の記録だけに絞り込み（地図を動かすと変わる）`}>
+            <Badge variant="secondary" className="aoiChip gap-1 pr-0.5" title={`「${aoiMap?.title || KIND_LABEL.map}」の表示範囲の記録のみに絞り込み（地図の移動に連動）`}>
               <ScanIcon className="size-3" />
               <span className="max-w-[28rem] overflow-hidden text-ellipsis whitespace-nowrap">地図の範囲{panels.filter((p) => p.kind === "map").length > 1 ? `: ${aoiMap?.title || KIND_LABEL.map}` : ""}</span>
               <Button variant="ghost" size="icon-xs" className="size-4" aria-label="地図の範囲の絞り込みを解除" onClick={() => st.setAoi(null)}><XIcon className="size-3" /></Button>
@@ -1037,7 +1037,7 @@ function Board() {
       typed = s.typed;
       if (!s.open) return;
       secretShown.value = true;
-      status("隠し部品「ルーレット」「あみだくじ」を「パネルを追加」に表示（この画面を開いている間だけ）");
+      status("隠し部品「ルーレット」「あみだくじ」を「パネルを追加」に表示（この画面を開いている間のみ）");
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);

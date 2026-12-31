@@ -267,7 +267,7 @@ function linkedNow(p: Panel): PanelResult {
       const range = periodRange(span);
       const back = span && span !== "all" ? compareRange(range, how) : null;
       const shift = back ? shiftOf(range, how) : null;
-      if (!back || !shift) return { how, why: "比べるには期間を選択（上の欄の期間）" };
+      if (!back || !shift) return { how, why: "比較には期間の選択が必要（上の欄の期間）" };
       const v = `${back[0]}~${back[1]}`;
       const t = store.run(text, vals, (n) => [...periodOf(n, v), ...c(n)]);
       return { how, range: back, shift, answer: { ...t, at: Date.now() } };

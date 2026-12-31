@@ -42,10 +42,10 @@ function FacetRow({ p, b, chart, set }: PanelDraft, columns: string[], x: string
 
 /** 記録をそのまま使う種類の説明。 */
 function recordsNote(kind: PanelKind): string {
-  if (kind === "goal") return "データの記録を日時の順に足して、目標・上限と比べる";
-  if (kind === "presence") return "データの観測記録を個体 × 日・週・月の表に（期間の前の記録も消失・不在を決めるのに使う）";
-  if (kind === "card") return "データの観測記録を個体・分類ごとのカードに（諸元・全長は MIKAGE の分類体系から）";
-  return MORE_NOTES[kind] || `データの記録をそのまま${MAPS.has(kind) ? "地図に（位置の列は自動。細かな決め方は「SQL で書く」から）" : "1 件ずつ"}`;
+  if (kind === "goal") return "データの記録を日時の順に累計し、目標・上限と比較";
+  if (kind === "presence") return "データの観測記録を個体 × 日・週・月の表で表示（期間より前の記録も消失・不在の判定に使用）";
+  if (kind === "card") return "データの観測記録を個体・分類ごとのカードで表示（諸元・全長は MIKAGE の分類体系から取得）";
+  return MORE_NOTES[kind] || `データの記録をそのまま${MAPS.has(kind) ? "地図に表示（位置の列は自動。詳細な設定は「SQL で作成」から）" : "1 件ずつ表示"}`;
 }
 
 /** 数の項目の「幅ごと」。 */
@@ -92,8 +92,8 @@ function unfit(kind: ColumnKind | undefined): Partial<BuildSpec> {
 function GroupField(d: Built) {
   const { p, b, dcols, dkinds, setBuild } = d;
   const table = p.kind === "table";
-  const note = b.spatial ? "面の名前の列（地名・関心地域の名前）ごとに数える"
-    : table ? "なしは記録の一覧" : "この列の値ごとに集計（日時は分〜年ごと、月（1〜12 月）・曜日などの取り出し。数は幅ごと）";
+  const note = b.spatial ? "面の名前の列（地名・関心地域の名前）ごとに集計"
+    : table ? "なしの場合は記録の一覧" : "この列の値ごとに集計（日時は分〜年ごと、月（1〜12 月）・曜日などの取り出し。数は幅ごと）";
   return (
     <FieldRow label="項目" note={note}>
       <ColumnSelect value={b.group} columns={dcols} none={table && !b.spatial ? "なし（記録の一覧）" : "列を選択"} label="項目の列" onChange={(group) => setBuild({ group, ...unfit(dkinds[group]) })} />
@@ -119,7 +119,7 @@ function ValueField({ p, b, dcols, setBuild }: Built) {
 
 /** グラフの形の説明。 */
 function shapeNote(b: BuildSpec): string | undefined {
-  if (b.records) return "記録をそのまま渡し、グラフが集計";
+  if (b.records) return "記録をそのまま渡し、グラフ側で集計";
   if (PART_BINS.has(b.time)) return "月（1〜12 月）・曜日・日・時は棒・折れ線・面・円";
   if (b.time && buildKinds(b)[0] === "bar") return "月・四半期・年ごとは棒・折れ線・面・円";
   return binOf(b) ? "幅ごとは棒・折れ線・面" : undefined;
@@ -154,7 +154,7 @@ export function BuildFields(d: Built) {
   const records = isChart && Boolean(b.records);
   return (
     <>
-      {!dcols.length ? <Notice tone="warn">データ「{p.data}」の読み込み待ち（読めると列を選択可能）</Notice> : null}
+      {!dcols.length ? <Notice tone="warn">データ「{p.data}」の読み込み待ち（読み込み後に列を選択可能）</Notice> : null}
       {whole ? <FieldRow label="記録"><Note>{recordsNote(p.kind)}</Note></FieldRow> : null}
       {SPATIAL.has(p.kind) ? <SpatialFields p={p} b={b} setBuild={d.setBuild} /> : null}
       {(isChart && !records) || p.kind === "table" || byArea ? <GroupField {...d} /> : null}
@@ -170,9 +170,9 @@ export function BuildFields(d: Built) {
 const sqlArea = () => document.querySelector<HTMLTextAreaElement>("[data-aoi-sql=panel]");
 
 function queryNote(p: Panel) {
-  if (p.data) return <>データの名前を表として使う（例: SELECT 種類, COUNT(*) AS 件数 FROM {p.data} GROUP BY 1）。選択の連動は、結果の列のうちデータと同じ名前の列で</>;
-  if (p.kind === "selector") return "候補を読む問い（決めた候補だけなら空）";
-  return p.kind === "text" ? "なしは文字だけ" : "共通の条件は SQL の :名前（ダッシュボードの上に入力欄）";
+  if (p.data) return <>データの名前を表として使用（例: SELECT 種類, COUNT(*) AS 件数 FROM {p.data} GROUP BY 1）。選択の連動には、結果の列のうちデータと同じ名前の列を使用</>;
+  if (p.kind === "selector") return "候補を取得する問い（固定の候補のみの場合は空欄）";
+  return p.kind === "text" ? "なしの場合は文字のみ" : "共通の条件は SQL の :名前（ダッシュボードの上部に入力欄を表示）";
 }
 
 function QueryField({ p, b, set }: PanelDraft) {
@@ -188,7 +188,7 @@ function QueryField({ p, b, set }: PanelDraft) {
       <Textarea rows={p.kind === "text" || p.kind === "selector" ? 3 : 6} className="font-mono text-xs" value={p.text} data-aoi-sql="panel" {...sqlField("問い", p.data ? "sql" : p.lang)} aria-label="問い" spellCheck={false} onChange={(e) => set({ text: e.target.value })} />
       {p.lang === "sql" || p.data ? <AoiInsert sql={p.text} onSql={(text) => set({ text })} area={sqlArea} /> : null}
       <ReferenceButton area={sqlArea} />
-      {minus.length ? <DateMinusNotice found={minus} fixLabel="日数の差に直す" onFix={() => set({ text: fixDateMinus(p.text, minus) })} /> : null}
+      {minus.length ? <DateMinusNotice found={minus} fixLabel="日数の差に変換" onFix={() => set({ text: fixDateMinus(p.text, minus) })} /> : null}
     </FieldRow>
   );
 }
@@ -198,7 +198,7 @@ function AnswerChartField({ chart, answer, columns, set }: PanelDraft) {
   const kinds = answer ? columnKinds(answer.columns, answer.rows) : [];
   const kindOf = (c: string) => kinds[columns.indexOf(c)];
   return (
-    <FieldRow label="グラフ" note="横軸なしは結果に合わせて自動">
+    <FieldRow label="グラフ" note="横軸なしの場合は結果に応じて自動">
       <NativeSelect size="sm" value={chart.kind} aria-label="グラフの形" onChange={(e) => set({ chart: switchNoteKind(chart, e.target.value as ChartKind, columns, kindOf) })}>
         {CHART_KINDS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
       </NativeSelect>
@@ -218,11 +218,11 @@ export const pickOk = (p: Panel) => !p.pick || Boolean(p.pick.column && isParamN
 
 function PickField({ p, columns, set }: PanelDraft) {
   return (
-    <FieldRow label="押して絞り込み" note="押した行のこの列の値を、共通の条件 :名前 に入れる（ほかのパネルがその :名前 で絞る）">
+    <FieldRow label="押して絞り込み" note="押した行のこの列の値を、共通の条件 :名前 に設定（他のパネルはその :名前 で絞り込み）">
       <ColumnSelect value={p.pick?.column ?? ""} columns={columns} none="なし" label="押す列" onChange={(v) => set({ pick: v ? { column: v, param: p.pick?.param ?? "" } : null })} />
       {p.pick ? (
         <span className="inline-flex items-center gap-1 text-xs">→ :
-          <Input className="h-7 w-32 text-xs" value={p.pick.param} aria-label="入れる :名前" aria-invalid={!pickOk(p)} onChange={(e) => set({ pick: { ...p.pick!, param: e.target.value.trim() } })} />
+          <Input className="h-7 w-32 text-xs" value={p.pick.param} aria-label="反映先の :名前" aria-invalid={!pickOk(p)} onChange={(e) => set({ pick: { ...p.pick!, param: e.target.value.trim() } })} />
         </span>
       ) : null}
     </FieldRow>
@@ -239,7 +239,7 @@ export function QueryFields(d: PanelDraft) {
       {columns.length || p.facet ? FacetRow(d, columns, chart.x) : null}
       {MAPS.has(p.kind) ? (
         <DrawFields map={p.map} title={p.title} answer={answer} tall={p.kind === "map3d"} onChange={(map) => set({ map })}
-          note="細かな決め方（大きさ・記号・時刻など）は「SQL で開いて編集」の地図で（「パネルに反映」で戻す）" />
+          note="詳細な設定（大きさ・記号・時刻など）は「SQL で開いて編集」の地図で変更（「パネルに反映」で元の画面に戻る）" />
       ) : null}
       {PICKABLE.has(p.kind) && !p.data ? <PickField {...d} /> : null}
     </>

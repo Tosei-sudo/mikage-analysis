@@ -68,7 +68,7 @@ export function ListBody({ p, a, r, onPick }: { p: Panel; a: Answer; r?: st.Pane
             );
           })}
         </div>
-        {!shown.length ? <Note className="py-4 text-center">{q ? "検索に合う記録なし" : "該当する記録なし（0 件）"}</Note> : null}
+        {!shown.length ? <Note className="py-4 text-center">{q ? "検索に該当する記録なし" : "該当する記録なし（0 件）"}</Note> : null}
       </div>
       <Note className="shrink-0">{shown.length.toLocaleString("ja-JP")} 件{q ? `（全 ${a.rows.length.toLocaleString("ja-JP")} 件から検索）` : r?.base ? `（全体 ${r.base.rows.length.toLocaleString("ja-JP")} 件から絞り込み）` : ""}</Note>
     </div>

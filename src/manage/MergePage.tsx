@@ -32,10 +32,10 @@ function Page({ x, hint, why, above, children }: { x: Merge; hint: string; why: 
             <SearchIcon aria-hidden className="pointer-events-none absolute top-2 left-2 size-4 text-muted-foreground" />
             <Input type="text" role="searchbox" aria-label={`${noun}の検索`} placeholder={hint} className="px-8" value={q}
               onChange={(e) => { x.query.value = e.target.value; }} onKeyDown={(e) => { if (e.key === "Escape" && q) { e.stopPropagation(); x.query.value = ""; } }} />
-            {q ? <button type="button" aria-label="検索を消す" className="absolute top-2 right-2 text-muted-foreground hover:text-foreground" onClick={() => { x.query.value = ""; }}><XIcon className="size-4" /></button> : null}
+            {q ? <button type="button" aria-label="検索をクリア" className="absolute top-2 right-2 text-muted-foreground hover:text-foreground" onClick={() => { x.query.value = ""; }}><XIcon className="size-4" /></button> : null}
           </div>
           <Tabs value={x.tab.value} onValueChange={(v) => { x.tab.value = v as "all" | "similar"; }}>
-            <TabsList aria-label="並べるもの">
+            <TabsList aria-label="表示の対象">
               <TabsTrigger value="all">{noun}</TabsTrigger>
               <TabsTrigger value="similar">似た名前の組 {groups.value.length}</TabsTrigger>
             </TabsList>
@@ -65,13 +65,13 @@ export function ActivityPage() {
         <NativeSelectOption value="">すべての大分類</NativeSelectOption>
         {ms.ranges.value.map((r) => <NativeSelectOption key={r} value={r}>{r}</NativeSelectOption>)}
       </NativeSelect>
-      <span className="text-xs text-muted-foreground">この範囲の言葉だけを書き換え</span>
+      <span className="text-xs text-muted-foreground">この範囲の言葉のみを書き換え</span>
     </label>
   );
   return (
     <Page x={x} hint="活動の言葉・分類で検索" why={value.value?.why ?? ""} above={range}>
       {!value.value ? <Waiting error={error.value} again={again} /> : x.tab.value === "similar" ? <SimilarList x={x} />
-        : <Rows x={x} list={m.foundIn(ms.wordRows.value, x.query.value, (w) => w.where.join("\n"))} head="使う分類" cell={(w) => <Where w={w} />} />}
+        : <Rows x={x} list={m.foundIn(ms.wordRows.value, x.query.value, (w) => w.where.join("\n"))} head="使用する分類" cell={(w) => <Where w={w} />} />}
     </Page>
   );
 }
@@ -93,7 +93,7 @@ export function IndividualPage() {
 }
 
 function Waiting({ error, again }: { error: string; again: () => void }) {
-  return error ? <Problem className="p-4">一覧の取得に失敗: {error}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={again}>もう一度</Button></Problem> : <div className="p-6 text-center"><Spinner className="mx-auto" /></div>;
+  return error ? <Problem className="p-4">一覧の取得に失敗: {error}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={again}>再試行</Button></Problem> : <div className="p-6 text-center"><Spinner className="mx-auto" /></div>;
 }
 
 const HEAD = "py-2 font-semibold whitespace-nowrap";
@@ -102,7 +102,7 @@ function Sheet({ x, head, count, children }: { x: Merge; head?: string; count: n
   const [most, setMost] = useState(FIRST);
   const { noun } = x.spec;
   const q = x.query.value.trim();
-  if (!count) return <Note className="p-6 text-center">{q ? `「${q}」に当たる${noun}なし` : `${noun}なし`}</Note>;
+  if (!count) return <Note className="p-6 text-center">{q ? `「${q}」に該当する${noun}なし` : `${noun}なし`}</Note>;
   return (
     <div className="@container min-h-0 flex-1 overflow-y-auto">
       <table className="w-full text-sm">
@@ -164,16 +164,16 @@ function Rows<T extends m.Thing>({ x, list, head, cell }: { x: Merge; list: { t:
 }
 
 const NOTE: Record<string, string> = {
-  分類: "書き方のちがい・近い名前・同じ別名の分類。意味が同じで字のちがう名前は、「分類」でチェック",
-  活動: "書き方のちがい・近い言葉。意味が同じで字のちがう言葉（「入航」と「入港」など）は、「活動」でチェック",
-  個体: "同じ大分類で、名前か別名が同じ書き方の個体（全角・半角、大文字・小文字、空白のちがいは無視）",
+  分類: "表記の違い・近い名前・同じ別名の分類。意味が同じで表記の異なる名前は、「分類」でチェック",
+  活動: "表記の違い・近い言葉。意味が同じで表記の異なる言葉（「入航」と「入港」など）は、「活動」でチェック",
+  個体: "同じ大分類で、名前か別名の表記が同じ個体（全角・半角、大文字・小文字、空白の違いは無視）",
 };
 function SimilarList({ x, pick }: { x: Merge; pick?: (ids: string[]) => void }) {
   const [most, setMost] = useState(FIRST);
   const { noun, groups } = x.spec;
   const q = x.query.value.trim();
   const list = q ? groups.value.filter((g) => m.foundIn([g.lead, ...g.list.map((a) => a.n)], q, (t) => t.say).length) : groups.value;
-  if (!list.length) return <Note className="p-6 text-center">{q ? `「${q}」に当たる組なし` : `似た名前の${noun}なし`}</Note>;
+  if (!list.length) return <Note className="p-6 text-center">{q ? `「${q}」に該当する組なし` : `似た名前の${noun}なし`}</Note>;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <Note className="border-b px-3 py-2">{NOTE[noun]}</Note>

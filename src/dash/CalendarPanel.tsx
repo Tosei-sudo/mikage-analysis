@@ -191,8 +191,8 @@ export function CalendarBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelRes
     if (x?.state === "error" || x?.state === "many") return [`${g.title}: ${x.error}`];
     const m = made[i];
     if (!m || !answers[i]?.rows.length) return [];
-    if (!m.start) return [`${g.title}: 日時の列なし（パネルの編集で始まりの列を）`];
-    return m.skipped ? [`${g.title}: 始まりの日時が空・読めない ${m.skipped.toLocaleString("ja-JP")} 件は出さない`] : [];
+    if (!m.start) return [`${g.title}: 日時の列なし（パネルの編集で開始の列を選択）`];
+    return m.skipped ? [`${g.title}: 開始日時が空か読み込み不可の ${m.skipped.toLocaleString("ja-JP")} 件は非表示`] : [];
   });
   const popGroup = pop ? groups.findIndex((g) => g.id === pop.group) : -1;
   const popRow = pop && popGroup >= 0 ? answers[popGroup]?.rows[pop.row] : undefined;
@@ -205,7 +205,7 @@ export function CalendarBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelRes
           <Button variant="ghost" size="icon-xs" aria-label="次へ" title="次へ" onClick={() => controller.next()}><ChevronRightIcon /></Button>
         </div>
         <div className="calTitle text-sm font-semibold whitespace-nowrap">{view ? (shownView === "week" ? weekTitle(view.currentStart, view.currentEnd) : view.title) : ""}{zoneName.value === "utc" ? " UTC" : ""}</div>
-        <div role="group" aria-label="見え方" className="calViews ms-auto inline-flex rounded-md border p-0.5">
+        <div role="group" aria-label="表示方法" className="calViews ms-auto inline-flex rounded-md border p-0.5">
           {CAL_VIEWS.map(([k, label, name]) => (
             <button key={k} type="button" aria-pressed={shownView === k} onClick={() => controller.changeView(name)}
               className={cn("rounded-sm px-2.5 py-0.5 text-xs", shownView === k ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>{label}</button>
@@ -218,7 +218,7 @@ export function CalendarBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelRes
           const legend = m?.legend ?? [];
           return (
             <label key={g.id} className="inline-flex cursor-pointer items-center gap-1" title={g.cols.by ? `色分け: ${g.cols.by}` : undefined}>
-              <input type="checkbox" className="size-3.5" style={{ accentColor: g.color }} checked={!off.has(g.id)} aria-label={`${g.title}を出す`}
+              <input type="checkbox" className="size-3.5" style={{ accentColor: g.color }} checked={!off.has(g.id)} aria-label={`${g.title}を表示`}
                 onChange={() => setOff((s) => { const n = new Set(s); if (n.has(g.id)) n.delete(g.id); else n.add(g.id); return n; })} />
               {legend.length ? null : <span className="inline-block size-2.5 rounded-full" style={{ background: g.color }} />}
               <span>{g.title}</span>
@@ -251,7 +251,7 @@ export function CalendarBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelRes
           <CalPopup columns={answers[popGroup]!.columns} row={popRow as unknown[]} at={pop} box={box.current} title={groups[popGroup].title} onClose={() => setPop(null)} />
         ) : null}
       </div>
-      {cut ? <Note className="calCut">予定が多いため、この見え方では {MAX_EVENTS.toLocaleString("ja-JP")} 件まで</Note> : null}
+      {cut ? <Note className="calCut">予定が多いため、この表示方法では {MAX_EVENTS.toLocaleString("ja-JP")} 件まで</Note> : null}
       {notes.map((t) => <Note key={t} className="calProblem text-destructive">{t}</Note>)}
     </div>
   );

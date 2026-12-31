@@ -29,7 +29,7 @@ export function NewsPage() {
     return error ? (
       <div className="m-auto flex max-w-lg flex-col items-center gap-3 p-4">
         <Notice tone="bad">{error}</Notice>
-        <Button variant="outline" onClick={nw.list.again}>もう一度</Button>
+        <Button variant="outline" onClick={nw.list.again}>再試行</Button>
       </div>
     ) : <div className="m-auto p-4"><Spinner /></div>;
   }
@@ -41,7 +41,7 @@ export function NewsPage() {
       <section aria-label="増えた項目の一覧" className="flex w-[clamp(22rem,38vw,34rem)] shrink-0 flex-col border-r bg-background">
         <Head />
         {error ? <Problem className="px-3 py-2">一覧の取得に失敗: {error}</Problem> : null}
-        {v.why ? <Notice tone="warn" className="m-2">活動の一部が出ていない: {v.why}</Notice> : null}
+        {v.why ? <Notice tone="warn" className="m-2">活動の一部が未表示: {v.why}</Notice> : null}
         <List v={v} />
       </section>
       {x ? <MergePane x={x} back={{ to: r ? `「${r.i.name}」に戻る` : "一覧に戻る", done: r ? "次の項目へ" : "一覧に戻る", go: nw.leave }} /> : <Pane r={r} />}
@@ -57,9 +57,9 @@ function First({ v }: { v: News }) {
   return (
     <section aria-label="新しく増えた項目" className="flex min-w-0 flex-1 flex-col items-start gap-4 overflow-y-auto bg-background px-6 py-4">
       <h2 className="text-lg font-semibold">新しく増えた項目</h2>
-      <p className="max-w-2xl text-sm">新しい分類・活動・個体を、登録した人と似た名前つきで一覧に出す。1 つずつ「このまま」か「統合」を選ぶ。登録は今までどおり誰でもでき、確認の前でも使える</p>
-      <Part title="いつから増えたものを見るか">
-        <RadioGroup aria-label="いつから増えたものを見るか" value={String(days)} onValueChange={(d) => setDays(Number(d))} className="w-full max-w-md gap-0 rounded-md border">
+      <p className="max-w-2xl text-sm">新しい分類・活動・個体を、登録者と似た名前を付けて一覧に表示。1 つずつ「このまま」か「統合」を選択。登録は従来どおり全員が可能で、確認前でも使用可能</p>
+      <Part title="表示の対象とする開始日">
+        <RadioGroup aria-label="表示の対象とする開始日" value={String(days)} onValueChange={(d) => setDays(Number(d))} className="w-full max-w-md gap-0 rounded-md border">
           {v.choices.map((c) => (
             <div key={c.days} className="flex items-center gap-2.5 border-b px-3 py-2 text-sm last:border-b-0">
               <RadioGroupItem id={`since-${c.days}`} value={String(c.days)} />
@@ -68,10 +68,10 @@ function First({ v }: { v: News }) {
             </div>
           ))}
         </RadioGroup>
-        <Note>それより前からあるものと、登録日の分からないものは、この画面に出さない。始めたあとは変えられない</Note>
+        <Note>それ以前からある項目と、登録日が不明な項目は、この画面の対象外。開始後は変更不可</Note>
       </Part>
       {v.why ? <Notice tone="warn">活動の記録の取得に失敗: {v.why}</Notice> : null}
-      <Button disabled={st.busy.value || Boolean(v.why)} onClick={() => void nw.start(days)}>{st.busy.value ? <Spinner /> : <PlayIcon />}始める</Button>
+      <Button disabled={st.busy.value || Boolean(v.why)} onClick={() => void nw.start(days)}>{st.busy.value ? <Spinner /> : <PlayIcon />}開始</Button>
     </section>
   );
 }
@@ -95,7 +95,7 @@ function Head() {
           </TabsList>
         </Tabs>
         <Tabs value={nw.side.value} onValueChange={(v) => { nw.leave(); nw.side.value = v as "news" | "kept"; }}>
-          <TabsList aria-label="並べるもの">
+          <TabsList aria-label="表示の対象">
             <TabsTrigger value="news">未確認</TabsTrigger>
             <TabsTrigger value="kept">確認済み</TabsTrigger>
           </TabsList>
@@ -103,14 +103,14 @@ function Head() {
       </div>
       <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b px-3 py-1">
         <div className="flex items-center gap-2 text-sm">
-          <Checkbox aria-label="すべて選ぶ" disabled={!shown} checked={picked.length ? (picked.length === shown ? true : "indeterminate") : false} onCheckedChange={(on) => nw.pickAll(on === true)} />
+          <Checkbox aria-label="すべて選択" disabled={!shown} checked={picked.length ? (picked.length === shown ? true : "indeterminate") : false} onCheckedChange={(on) => nw.pickAll(on === true)} />
           {picked.length ? (
             <Button size="sm" disabled={st.busy.value} onClick={() => void (kept ? nw.back : nw.keep)(picked.map((r) => r.i))}>
-              {kept ? <Undo2Icon /> : <CheckIcon />}選んだ {m.count(picked.length)} 件を{kept ? "未確認に戻す" : "このままにする"}
+              {kept ? <Undo2Icon /> : <CheckIcon />}選択した {m.count(picked.length)} 件を{kept ? "未確認に戻す" : "このまま残す"}
             </Button>
-          ) : <span className="text-muted-foreground">すべて選ぶ</span>}
+          ) : <span className="text-muted-foreground">すべて選択</span>}
         </div>
-        <Check checked={nw.plain.value} onChange={(v) => { nw.leave(); nw.plain.value = v; }}>似た名前のないものだけ</Check>
+        <Check checked={nw.plain.value} onChange={(v) => { nw.leave(); nw.plain.value = v; }}>似た名前のないもののみ</Check>
       </div>
     </>
   );
@@ -121,7 +121,7 @@ function List({ v }: { v: News }) {
   const rows = nw.shown.value;
   const now = nw.current.value?.key;
   const kept = nw.side.value === "kept";
-  const none = nw.rows.value.length ? "当てはまる項目なし" : kept ? "確認済みの項目なし" : "";
+  const none = nw.rows.value.length ? "該当する項目なし" : kept ? "確認済みの項目なし" : "";
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       {rows.length ? <ul aria-label={kept ? "確認済みの項目" : "未確認の項目"}>{rows.slice(0, most).map((r) => <Row key={r.key} r={r} on={r.key === now} />)}</ul>
@@ -138,7 +138,7 @@ function Row({ r, on }: { r: n.Row; on: boolean }) {
   useEffect(() => { if (on) at.current?.scrollIntoView?.({ block: "nearest" }); }, [on]);
   return (
     <li ref={at} className={cn("newsRow flex border-b hover:bg-accent/50", on && "bg-accent")}>
-      <span className="py-2.5 pr-2 pl-3"><Checkbox aria-label={`${n.TYPE_WORD[i.type]} ${i.name} を選ぶ`} checked={nw.picked.value.includes(r)} onCheckedChange={(v) => nw.pick(r.key, v === true)} /></span>
+      <span className="py-2.5 pr-2 pl-3"><Checkbox aria-label={`${n.TYPE_WORD[i.type]} ${i.name} を選択`} checked={nw.picked.value.includes(r)} onCheckedChange={(v) => nw.pick(r.key, v === true)} /></span>
       <button type="button" aria-current={on || undefined} onClick={() => nw.open(r.key)} className="flex min-w-0 flex-1 items-start gap-3 py-2 pr-3 text-left text-sm focus-visible:-outline-offset-2">
         <span className="shrink-0 text-muted-foreground">{n.TYPE_WORD[i.type]}</span>
         <span className="min-w-0 flex-1 break-words">
@@ -168,8 +168,8 @@ function Pane({ r }: { r: n.Row<Item | Kept> | undefined }) {
   return (
     <section ref={box} aria-label="項目の内容" className="@container min-w-0 flex-1 overflow-y-auto bg-background">
       <div className="flex max-w-3xl flex-col gap-5 px-6 pt-4 pb-16">
-        {half ? <Halfway h={half} wait="続きを終えるか元に戻すまで、ほかの統合は不可" /> : null}
-        {r ? <One r={r} /> : nw.side.value === "news" && !nw.rows.value.length ? <Note className="py-6 text-sm">分類・活動・個体が新しく増えると、ここに出る</Note> : null}
+        {half ? <Halfway h={half} wait="再開して完了するか元に戻すまで、他の統合は不可" /> : null}
+        {r ? <One r={r} /> : nw.side.value === "news" && !nw.rows.value.length ? <Note className="py-6 text-sm">分類・活動・個体が新しく増えると、ここに表示</Note> : null}
       </div>
     </section>
   );
@@ -203,8 +203,8 @@ function One({ r }: { r: n.Row<Item | Kept> }) {
 /** 今の一覧（活動・個体）をまだ読んでいない・読めなかった。 */
 function Loading({ i }: { i: Item }) {
   const list = i.type === "word" ? ms.wordList : i.type === "member" ? ms.memberList : null;
-  if (!list || list.value.value) return <Note>今の一覧になし（ほかの人が変更した可能性。「更新」で取得し直す）</Note>;
-  return list.error.value ? <Problem>一覧の取得に失敗: {list.error.value}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={list.again}>もう一度</Button></Problem> : <Spinner />;
+  if (!list || list.value.value) return <Note>現在の一覧になし（他の人が変更した可能性。「更新」で再取得）</Note>;
+  return list.error.value ? <Problem>一覧の取得に失敗: {list.error.value}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={list.again}>再試行</Button></Problem> : <Spinner />;
 }
 
 /** 使われ方: 件数・使っている人・下の分類・個体・別名と、活動・個体の最近の記録。 */
@@ -217,15 +217,15 @@ function Used({ r: { key, i, t } }: { r: n.Row }) {
   const some = (names: readonly string[]): string => names.slice(0, 3).join("・") + (names.length > 3 ? `・ほか ${names.length - 3}` : "");
   return (
     <>
-      <dl aria-label="使われ方" className="grid grid-cols-1 gap-x-8 @lg:grid-cols-2">
+      <dl aria-label="使用状況" className="grid grid-cols-1 gap-x-8 @lg:grid-cols-2">
         <Fact label="観測記録">{t ? `${m.count(t.rows)} 件` : ""}</Fact>
-        <Fact label="使っている人" title={about && about.people.length > 3 ? n.peopleWord(about.people, Infinity) : undefined}>{about ? n.peopleWord(about.people) || "なし" : typeof v === "string" ? "" : <Spinner className="size-4" />}</Fact>
+        <Fact label="使用者" title={about && about.people.length > 3 ? n.peopleWord(about.people, Infinity) : undefined}>{about ? n.peopleWord(about.people) || "なし" : typeof v === "string" ? "" : <Spinner className="size-4" />}</Fact>
         {below.length ? <Fact label="下の分類" title={below.map((b) => b.name).join("\n")}>{some(below.map((b) => b.name))}</Fact> : null}
         {members ? <Fact label="個体">{m.count(members)}</Fact> : null}
-        {where.length ? <Fact label="使う分類" title={where.map(m.shown).join("\n")}>{some(where.map(m.leafOf))}</Fact> : null}
+        {where.length ? <Fact label="使用する分類" title={where.map(m.shown).join("\n")}>{some(where.map(m.leafOf))}</Fact> : null}
         {t?.aliases.length ? <Fact label="別名">{some(t.aliases)}</Fact> : null}
       </dl>
-      {typeof v === "string" ? <Problem>使われ方の取得に失敗: {v}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={nw.lookAgain}>もう一度</Button></Problem> : null}
+      {typeof v === "string" ? <Problem>使用状況の取得に失敗: {v}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={nw.lookAgain}>再試行</Button></Problem> : null}
       {about?.latest.length ? (
         <Part title="最近の記録">
           <table className="w-full text-sm">
@@ -263,7 +263,7 @@ function Others({ r, title, list, full }: { r: n.Row; title: string; list: { t: 
               <span className="min-w-0 flex-1 break-words">{full ? <Whole t={t} /> : t.name}{why ? <span className="ml-1.5 text-xs text-muted-foreground">{why}</span> : null}</span>
               <span className="shrink-0 text-right text-muted-foreground tabular-nums">{m.count(t.rows)} 件</span>
               <span className="w-12 shrink-0 text-right text-muted-foreground tabular-nums" title="最後の記録の撮像日時">{lastDay(t.last)}</span>
-              <Button variant="outline" size="xs" disabled={locked} aria-label={`${t.say} に統合`} title={`「${r.i.name}」を「${t.name}」に統合（件数を確かめてから）`} onClick={() => nw.mergeInto(r, t)}>統合…</Button>
+              <Button variant="outline" size="xs" disabled={locked} aria-label={`${t.say} に統合`} title={`「${r.i.name}」を「${t.name}」に統合（件数の確認後）`} onClick={() => nw.mergeInto(r, t)}>統合…</Button>
             </li>
           ))}
         </ul>

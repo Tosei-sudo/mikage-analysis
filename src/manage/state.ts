@@ -103,7 +103,7 @@ export async function act(what: string, work: () => Promise<void>): Promise<void
 
 /** 変更ごとの、なくなったもの（ID は変更の記録の答えにないので、このページで始めたものだけ）。 */
 const goneOf = new Map<string, Gone[]>();
-export const resume = (id: string): Promise<void> => act("続きからの実行", async () => begun(await api.resume(id)));
+export const resume = (id: string): Promise<void> => act("再開", async () => begun(await api.resume(id)));
 export const undo = (id: string): Promise<void> => act("元に戻す操作", async () => begun(await api.undo(id)));
 
 /** このページで始めた変更（途中で開き直したものは、した人で見分ける）。 */

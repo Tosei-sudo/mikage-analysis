@@ -145,18 +145,18 @@ describe("表示の上限", () => {
     expect(await page.innerText(".dashGrid")).not.toContain("表示なし");
   });
 
-  it("「設定…」で決める: 出なくなるものを見せてから、反映", async () => {
+  it("「設定…」で決める: 非表示になるデータを見せてから、反映", async () => {
     await page.click("#dashEdit");
     await page.click(".dashBar button:has-text('設定…')");
     await page.waitForSelector("select[aria-label=表示の上限]");
     expect(await page.$$eval("select[aria-label=表示の上限] option", (list) => list.map((x) => x.textContent))).toEqual(["なし", "社外秘まで", "秘密まで", "極秘まで"]);
     await page.selectOption("select[aria-label=表示の上限]", { label: "秘密まで" });
     const hidden = (await page.innerText(".capHidden")).replace(/\s+/g, " ");
-    expect(hidden).toContain("この上限で出なくなるもの");
+    expect(hidden).toContain("この上限で非表示になるデータ");
     expect(hidden).toContain("表ごと");
-    expect(hidden).toMatch(new RegExp(`読んだ ${total} 件のうち 2 件`));
+    expect(hidden).toMatch(new RegExp(`読み込んだ ${total} 件のうち 2 件`));
     expect(hidden).toContain("「表示なし」になるパネル: イベント・引き継ぎ");
-    expect(hidden).toContain("件数は編集する人にだけ表示");
+    expect(hidden).toContain("件数は編集者のみに表示");
     await page.click("[role=dialog] button:has-text('反映')");
     await page.waitForSelector("#dashLimit");
     await settled();
@@ -183,7 +183,7 @@ describe("表示の上限", () => {
     await body("参考情報").locator("select[aria-label=機密区分]").waitFor();
     expect(await body("参考情報").locator("select[aria-label=機密区分] option").allTextContents()).toEqual(["社外秘", "秘密"]);
     // 何が除かれたか・何件かは言わない
-    expect(await page.innerText("#app")).not.toMatch(/2 件を除|出なくなるもの/);
+    expect(await page.innerText("#app")).not.toMatch(/2 件を除|非表示になるデータ/);
     expect(await body("時計").innerText()).not.toContain("表示なし");
   });
 

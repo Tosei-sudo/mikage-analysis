@@ -49,7 +49,7 @@ export function ValueMenu({ p, a, at, onClose }: { p: Panel; a: Answer; at: Menu
   // ドリルダウン（押した項目の中を次の段で）・ドリルスルー（押した値で別のダッシュボード）
   if (at.rows.length === 1 && st.drillable(p)) {
     const v = st.drillValue(p, a, at.rows[0]);
-    items.push(<DropdownMenuItem key="drill" onSelect={() => st.drillDown(p, v)}>「{short(valueLabel(v))}」の中を見る（ドリルダウン）</DropdownMenuItem>);
+    items.push(<DropdownMenuItem key="drill" onSelect={() => st.drillDown(p, v)}>「{short(valueLabel(v))}」の内訳を表示（ドリルダウン）</DropdownMenuItem>);
   }
   if (at.rows.length === 1 && p.through && !st.editing.value) {
     const t = p.through;
@@ -63,25 +63,25 @@ export function ValueMenu({ p, a, at, onClose }: { p: Panel; a: Answer; at: Menu
   }
   if (items.length) items.push(<DropdownMenuSeparator key="sep0" />);
   if (selectable) {
-    items.push(<DropdownMenuItem key="only" onSelect={() => st.selectRows(p, at.rows)}>これだけ（ほかのパネルを絞る）</DropdownMenuItem>);
-    items.push(<DropdownMenuItem key="not" onSelect={() => st.excludeRows(p, at.rows)}>これを除く</DropdownMenuItem>);
+    items.push(<DropdownMenuItem key="only" onSelect={() => st.selectRows(p, at.rows)}>この値のみ（他のパネルを絞り込み）</DropdownMenuItem>);
+    items.push(<DropdownMenuItem key="not" onSelect={() => st.excludeRows(p, at.rows)}>この値を除外</DropdownMenuItem>);
   } else if (p.pick && !p.data) {
-    items.push(<DropdownMenuItem key="pick" onSelect={() => pickRow(p, a, at.rows[0])}>これで絞る（:{p.pick.param}）</DropdownMenuItem>);
+    items.push(<DropdownMenuItem key="pick" onSelect={() => pickRow(p, a, at.rows[0])}>この値で絞り込み（:{p.pick.param}）</DropdownMenuItem>);
   }
   const factors = factorsOf(p, a, at.rows, at.column);
-  if (factors) items.push(<DropdownMenuItem key="factors" onSelect={() => openFactors(p, factors)}>増減の要因を見る</DropdownMenuItem>);
-  if (p.data) items.push(<DropdownMenuItem key="rec" onSelect={() => st.showRecords(p, selectable ? at.rows : undefined)}>元の記録を見る</DropdownMenuItem>);
+  if (factors) items.push(<DropdownMenuItem key="factors" onSelect={() => openFactors(p, factors)}>増減の要因を表示</DropdownMenuItem>);
+  if (p.data) items.push(<DropdownMenuItem key="rec" onSelect={() => st.showRecords(p, selectable ? at.rows : undefined)}>元の記録を表示</DropdownMenuItem>);
   if (ci >= 0 && params.length) {
     items.push(
       <DropdownMenuSub key="param">
-        <DropdownMenuSubTrigger>共通の条件に入れる</DropdownMenuSubTrigger>
+        <DropdownMenuSubTrigger>共通の条件に設定</DropdownMenuSubTrigger>
         <DropdownMenuSubContent>
           {params.map((x) => <DropdownMenuItem key={x.name} onSelect={() => st.setValues({ [x.name]: text })}>:{x.name} ＝ {short(text || "（空）")}</DropdownMenuItem>)}
         </DropdownMenuSubContent>
       </DropdownMenuSub>,
     );
   }
-  if (hasShape && canShowOnMap()) items.push(<DropdownMenuItem key="map" onSelect={() => void st.showOnMap(p, at.rows)}>MIKAGE の地図で見る</DropdownMenuItem>);
+  if (hasShape && canShowOnMap()) items.push(<DropdownMenuItem key="map" onSelect={() => void st.showOnMap(p, at.rows)}>MIKAGE の地図で表示</DropdownMenuItem>);
   if (ci >= 0) {
     items.push(
       <DropdownMenuItem key="copy" onSelect={() => {
@@ -110,7 +110,7 @@ export function useValueMenu(): [MenuAt | null, (at: MenuAt | null) => void] {
 /** パネルの「…」の「増減の要因を見る」（件数・合計を、項目と値を選んで作ったパネル）。 */
 export function FactorsItem({ p }: { p: Panel }) {
   const factors = factorsOf(p);
-  return factors ? <DropdownMenuItem onSelect={() => openFactors(p, factors)}>増減の要因を見る</DropdownMenuItem> : null;
+  return factors ? <DropdownMenuItem onSelect={() => openFactors(p, factors)}>増減の要因を表示</DropdownMenuItem> : null;
 }
 
 /** 数値・ゲージ（値が 1 つ）の右クリックのメニュー。 */

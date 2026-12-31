@@ -189,7 +189,7 @@ describe("観測記録の分析のパネル（活動の推移・いつもと違�
     expect((await selections()).map((s) => s.label)).toEqual([expect.stringMatching(/^航行（直近の週）$/)]);
     await clear();
     // 分け方を格子に、地図で
-    await p.locator("select[aria-label=分け方]").selectOption("grid");
+    await p.locator("select[aria-label=区分]").selectOption("grid");
     await p.getByRole("radio", { name: "地図" }).click();
     await p.locator("canvas").first().waitFor();
     expect(await p.innerText()).toContain("平常");

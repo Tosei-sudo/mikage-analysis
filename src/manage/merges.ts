@@ -42,7 +42,7 @@ export function checkClasses(ids: string[]): void {
 /** アドレスの ID のうち、今あるもの（ないものは知らせる）。 */
 export function knownOf(ids: readonly string[], things: ReadonlyMap<string, unknown>, noun: string): string[] {
   const here = ids.filter((id) => things.has(id));
-  if (here.length < ids.length) status(`アドレスの${noun}${here.length ? "のうち、今の分類体系にないものあり" : "は、今の分類体系になし"}`, "warn");
+  if (here.length < ids.length) status(`アドレスの${noun}${here.length ? "のうち、現在の分類体系にないものあり" : "は、現在の分類体系になし"}`, "warn");
   return here;
 }
 /** アドレスの ID を、一覧（things）で探してチェックする。 */

@@ -75,7 +75,7 @@ export function FacetBody({ p, a, r, f, spec, at }: { p: Panel; a: Answer; r?: s
                   <div className="flex shrink-0 items-baseline gap-1.5 overflow-hidden px-1 whitespace-nowrap" style={{ height: HEAD_H }}>
                     {named ? (
                       <button type="button" className={cn("facetName overflow-hidden text-xs font-semibold text-ellipsis hover:underline", on && "text-primary underline")} aria-pressed={on}
-                        title={`${x.hint || x.name}（押すと、ほかのパネルをこの値で絞り込み）`}
+                        title={`${x.hint || x.name}（押すと、他のパネルをこの値で絞り込み）`}
                         onClick={(e) => st.selectTuples(p, [column], [[x.value]], e.ctrlKey || e.metaKey || e.shiftKey)}
                         onContextMenu={(e) => { if (!x.view.length) return; e.preventDefault(); setMenu({ rows: x.view, column, x: e.clientX, y: e.clientY }); }}>{x.name}</button>
                     ) : <span className="facetName overflow-hidden text-xs font-semibold text-ellipsis" title={x.hint || x.name}>{x.name}</span>}

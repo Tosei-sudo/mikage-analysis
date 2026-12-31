@@ -97,7 +97,7 @@ export function loadData(names: string[], force = false, quiet = false): void {
         r = e instanceof sql.ManyReads ? { state: "many", requests: e.requests, error: e.message } : { state: "error", error: (e as Error).message };
         asked();
         // 「すべて読む」で読めなかった（上限を超えたなど）: 直近だけに戻して読み直す（下の relink で）
-        if (r.state === "error" && wholeData.delete(d.name)) status(`データ「${d.name}」: すべては読めない（${r.error}）。直近だけに戻した`, "warn", true);
+        if (r.state === "error" && wholeData.delete(d.name)) status(`データ「${d.name}」: すべての読み込みに失敗（${r.error}）。直近のみに戻した`, "warn", true);
       }
       setData(d.name, r);
       // 足したばかりのデータは、読めたら MIKAGE の表の決まった組でほかのデータとつなぐ
@@ -298,8 +298,8 @@ function autoLink(names: string[]): void {
     relink();
   }
   const words = plan.links.map((x) => `${x.from}・${x.to}（${x.fromColumn === x.toColumn ? x.fromColumn : `${x.fromColumn} ＝ ${x.toColumn}`}）`);
-  if (bridge) words.push(`画像と撮像依頼は「${bridge.name}」でたどる`);
-  status(`つなぐ列を自動で追加: ${words.join("、")}（「データ…」で変更）`);
+  if (bridge) words.push(`画像と撮像依頼は「${bridge.name}」で対応付け`);
+  status(`結合する列を自動で追加: ${words.join("、")}（「データ…」で変更）`);
 }
 
 /** データとつなぐ列を変える（変えたデータは読み直す。renames: 名前を変えたデータ 前 → 後。そのデータのパネル・レイヤー・指標も付け替える）。 */

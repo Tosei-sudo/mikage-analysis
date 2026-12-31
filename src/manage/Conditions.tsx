@@ -26,7 +26,7 @@ export function Conditions() {
   return (
     <div role="group" aria-label="条件" className="flex flex-wrap items-center gap-1.5 border-b px-3 py-2">
       <Tabs value={r.what.value} onValueChange={(v) => r.turnTo(v as rm.What)} className="mr-1.5">
-        <TabsList aria-label="付け直すもの">{(Object.keys(rm.KIND_OF) as rm.What[]).map((k) => <TabsTrigger key={k} value={k}>{rm.KIND_OF[k].label}</TabsTrigger>)}</TabsList>
+        <TabsList aria-label="付け直す対象">{(Object.keys(rm.KIND_OF) as rm.What[]).map((k) => <TabsTrigger key={k} value={k}>{rm.KIND_OF[k].label}</TabsTrigger>)}</TabsList>
       </Tabs>
       {rm.KEYS.filter((k) => rm.has(c, k) || k === editing).map((k) => <Tag key={k} k={k} />)}
       {left.length ? (
@@ -39,7 +39,7 @@ export function Conditions() {
         </DropdownMenu>
       ) : null}
       {r.wrong.value ? <Notice tone="warn" className="w-full">{r.wrong.value}</Notice> : null}
-      {error.value ? <Problem className="w-full">条件の候補の取得に失敗: {error.value}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={again}>もう一度</Button></Problem> : null}
+      {error.value ? <Problem className="w-full">条件の候補の取得に失敗: {error.value}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={again}>再試行</Button></Problem> : null}
     </div>
   );
 }
@@ -59,7 +59,7 @@ function Tag({ k }: { k: rm.Key }) {
             <span className="overflow-hidden text-ellipsis whitespace-nowrap">{on ? rm.wordsOfCond(c, k, st.tree.value) : "…"}</span>
           </button>
         </PopoverTrigger>
-        <button type="button" aria-label={`${label}の条件を外す`} className="grid h-full w-6 shrink-0 place-items-center text-muted-foreground hover:text-foreground focus-visible:-outline-offset-2" onClick={() => r.drop(k)}><XIcon className="size-3.5" /></button>
+        <button type="button" aria-label={`${label}の条件を解除`} className="grid h-full w-6 shrink-0 place-items-center text-muted-foreground hover:text-foreground focus-visible:-outline-offset-2" onClick={() => r.drop(k)}><XIcon className="size-3.5" /></button>
       </span>
       <PopoverContent align="start" aria-label={`${label}の条件`} className={WIDE.has(k) ? "w-96 p-2" : "w-72 p-2"}><Editor /></PopoverContent>
     </Popover>
@@ -88,14 +88,14 @@ function Classes() {
   return (
     <>
       <PickList label="分類" multi search choices={choices} value={c.classes} onChange={(classes) => r.put({ classes })} />
-      <Check checked={c.below} onChange={(below) => r.put({ below })} className="mt-1 w-full border-t px-2 pt-2">選んだ分類の、下の分類も</Check>
+      <Check checked={c.below} onChange={(below) => r.put({ below })} className="mt-1 w-full border-t px-2 pt-2">選択した分類の下の分類も含む</Check>
     </>
   );
 }
 
 function Activities() {
   const { value, error, again } = ms.wordList;
-  if (error.value && !value.value) return <Problem>活動の取得に失敗: {error.value}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={again}>もう一度</Button></Problem>;
+  if (error.value && !value.value) return <Problem>活動の取得に失敗: {error.value}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={again}>再試行</Button></Problem>;
   if (!value.value) return <Spinner className="m-3" />;
   const words = m.wordsIn(value.value.activities, "");
   const used = words.filter((w) => w.rows);
@@ -121,9 +121,9 @@ function Time() {
   const c = r.conds.value;
   return (
     <>
-      <FieldRow label="始まり" labelWidth="3.5rem"><Day label="撮像日時の始まり" value={c.from} onChange={(from) => r.put({ from })} /></FieldRow>
-      <FieldRow label="終わり" labelWidth="3.5rem"><Day label="撮像日時の終わり" end value={c.to} onChange={(to) => r.put({ to })} /></FieldRow>
-      <Note className="px-0.5 pt-1">撮像日時のない記録は、記録した日時で絞る</Note>
+      <FieldRow label="開始" labelWidth="3.5rem"><Day label="撮像日時の開始" value={c.from} onChange={(from) => r.put({ from })} /></FieldRow>
+      <FieldRow label="終了" labelWidth="3.5rem"><Day label="撮像日時の終了" end value={c.to} onChange={(to) => r.put({ to })} /></FieldRow>
+      <Note className="px-0.5 pt-1">撮像日時のない記録は、記録日時で絞り込み</Note>
     </>
   );
 }
@@ -152,7 +152,7 @@ function Words() {
     <>
       <Input autoFocus aria-label="文字の条件" placeholder="対象物の名前・備考" value={r.conds.value.text} maxLength={200}
         onChange={(e) => r.put({ text: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) r.edit(""); }} />
-      <Note className="px-0.5 pt-1">空白で区切ると、すべてを含むもの</Note>
+      <Note className="px-0.5 pt-1">空白で区切ると、すべての語を含むもの</Note>
     </>
   );
 }
@@ -171,13 +171,13 @@ function valuesOf(k: "satellites" | "observers" | "confidences"): () => ReactNod
     const v = r.options.value.value;
     if (!v) return <Spinner className="m-3" />;
     const choices = v[k].map((x: Value): Choice => { const name = x.name || rm.EMPTY[k]!; return { value: x.name, label: name, show: <Row name={name} rows={x.rows} /> }; });
-    if (!choices.length) return <Note className="p-1">{v.why ? `${rm.LABEL[k]}の一覧なし: ${v.why}` : `${rm.LABEL[k]}の書いてある記録なし`}</Note>;
+    if (!choices.length) return <Note className="p-1">{v.why ? `${rm.LABEL[k]}の一覧なし: ${v.why}` : `${rm.LABEL[k]}を記入した記録なし`}</Note>;
     return <PickList label={rm.LABEL[k]} multi choices={choices} value={r.conds.value[k]} onChange={(list) => r.put({ [k]: list })} />;
   };
 }
 
 function Handed() {
-  return <Note className="p-1">「SQL・地図」の結果から渡した記録 {m.count(r.conds.value.records.length)} 件。ほかの条件を足すと、この中から絞る。ページを読み直すと、この条件は消える</Note>;
+  return <Note className="p-1">「SQL・地図」の結果から渡した記録 {m.count(r.conds.value.records.length)} 件。他の条件を追加すると、この中から絞り込み。ページを再読み込みすると、この条件は解除</Note>;
 }
 
 const EDITORS: Record<rm.Key, () => ReactNode> = {

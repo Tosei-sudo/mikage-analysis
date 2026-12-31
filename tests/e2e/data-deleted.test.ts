@@ -109,7 +109,7 @@ describe("削除データの復元", () => {
     await page.getByRole("combobox", { name: "種類" }).selectOption("unseen");
     await expect.poll(() => lines().count()).toBe(1);
     await page.getByRole("combobox", { name: "種類" }).selectOption("");
-    const who = page.getByRole("combobox", { name: "削除した人" });
+    const who = page.getByRole("combobox", { name: "削除者" });
     await who.selectOption({ index: 1 });
     expect(await lines().count()).toBe(2);
     await who.selectOption({ index: 0 });
@@ -120,7 +120,7 @@ describe("削除データの復元", () => {
     await lines().nth(1).getByRole("button").click();
     await pane().getByText("第八丸", { exact: true }).waitFor();
     expect(await pane().locator(".goneRow").count()).toBe(3);
-    expect(await button().innerText()).toBe("2 件を復元する");
+    expect(await button().innerText()).toBe("2 件を復元");
     await pane().getByText("復元不可: 削除のあとに、同じ画像へ同じ対象物を記録し直してある").waitFor();
     expect(await pane().getByRole("checkbox", { name: "貨物船 E2E-a3.tif" }).isDisabled()).toBe(true);
     await shoot("record");
@@ -128,9 +128,9 @@ describe("削除データの復元", () => {
 
   it("選んだものだけを復元する。残りは一覧に残る", async () => {
     await pane().getByRole("checkbox", { name: "第九丸 E2E-a2.tif" }).click();
-    expect(await button().innerText()).toBe("1 件を復元する");
+    expect(await button().innerText()).toBe("1 件を復元");
     await button().click();
-    await pane().getByText("第八丸 の 1 件を復元した").waitFor();
+    await pane().getByText("第八丸 の 1 件を復元").waitFor();
     expect(await still()).toEqual(["a2", "a3", "area", "cloud", "old"]);
     expect((await rows(RECORDS, "OBS_ID = 'e2e-del-a1'"))[0]).toMatchObject({ OBJECT_NAME: "第八丸", KIND: "船舶 > 貨物船", ACTIVITY: "停泊", DELETED_AT: null });
     await expect.poll(() => lines().nth(1).innerText()).toMatch(/2 件/);
@@ -147,7 +147,7 @@ describe("削除データの復元", () => {
     await expect.poll(() => pane().locator(".goneRow").count()).toBe(2);
     await shoot("area");
     await button().click();
-    await pane().getByText("不可範囲・貨物船 の 2 件を復元した").waitFor();
+    await pane().getByText("不可範囲・貨物船 の 2 件を復元").waitFor();
     await expect.poll(() => lines().count()).toBe(2);
     expect(await still()).toEqual(["a2", "a3", "old"]);
   });
@@ -159,7 +159,7 @@ describe("削除データの復元", () => {
     const [old] = await rows(RECORDS, "OBS_ID = 'e2e-del-old'");
     await send(RECORDS, "updateFeatures", features([{ OBJECTID: old.OBJECTID, DELETED_AT: null }]));
     await button().click();
-    await pane().getByText("古い丸 は復元していない").waitFor();
+    await pane().getByText("古い丸 は未復元").waitFor();
     await pane().getByText("復元済み（ほかの人が先に復元）").waitFor();
     await expect.poll(() => lines().count()).toBe(1);
   });

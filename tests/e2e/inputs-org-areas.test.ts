@@ -200,7 +200,7 @@ describe("入力「共有の関心地域」", () => {
       await page.waitForSelector(".mapDrawAsk:has-text('頂点をドラッグで動かす')");
       await dragMap(0.40, 0.40, 0.33, 0.33);
       await part.locator(".shapeText:has-text('（描いた形）')").waitFor();
-      await page.click(".mapDrawAsk button:has-text('終わる')");
+      await page.click(".mapDrawAsk button:has-text('終了')");
       await part.locator("input[aria-label=よみがな]").fill("いーつーいーあたらしいみなと");
       // 保存のあとページはこの地域を開き直す（値 → 画像）。後片付けで消す前に終わるのを待つ（途中で消すと「もうない」の答えになる）
       const reopened = page.waitForResponse((r) => r.url().includes("/org_areas/images"));

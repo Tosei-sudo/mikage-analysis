@@ -26,6 +26,6 @@ export class PanelGuard extends Component<Props, { error: string }> {
 
   render() {
     if (!this.state.error) return this.props.children;
-    return <Notice tone="bad" className="panelBroken m-1">このパネルの表示で誤り: {this.state.error}（「編集…」で設定を見直すか、「更新」で読み直す）</Notice>;
+    return <Notice tone="bad" className="panelBroken m-1">このパネルの表示でエラー: {this.state.error}（「編集…」で設定を確認するか、「更新」で再読み込み）</Notice>;
   }
 }

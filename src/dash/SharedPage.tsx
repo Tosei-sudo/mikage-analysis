@@ -29,9 +29,9 @@ export function SharedPage() {
       <div className="flex items-center gap-2 border-b px-4 py-2">
         <Button variant="ghost" size="sm" onClick={() => void ss.closePage()}><ArrowLeftIcon />{st.item.value ? `「${st.item.value.title}」に戻る` : "一覧"}</Button>
         <h2 className="text-base font-semibold">共通の指標</h2>
-        <Note className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">全ダッシュボードで 1 つの定義{ss.canEdit.value ? "" : "（足す・変えるのは担当「管理者」）"}</Note>
+        <Note className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">全ダッシュボードで共通の定義{ss.canEdit.value ? "" : "（追加・変更は担当「管理者」のみ）"}</Note>
       </div>
-      {ss.loadError.value ? <Notice tone="bad" className="mx-4 mt-3">共通の指標を読めない: {ss.loadError.value}</Notice> : null}
+      {ss.loadError.value ? <Notice tone="bad" className="mx-4 mt-3">共通の指標の取得に失敗: {ss.loadError.value}</Notice> : null}
       <div className="flex min-h-0 flex-1 gap-3 overflow-auto p-4 max-lg:flex-col">
         <Items />
         <div className="flex min-w-0 flex-1 flex-col gap-3 lg:overflow-auto">
@@ -44,7 +44,7 @@ export function SharedPage() {
 }
 
 function Empty() {
-  if (!ss.items.value.length && !ss.loadError.value) return <div className={cn(CARD, "flex flex-col items-start gap-2")}><Note>まだ登録なし。{ss.canEdit.value ? "はじめの指標（撮像率など）を登録するか、「追加」で作成" : "担当「管理者」の人が登録すると、ここに一覧"}</Note><First /></div>;
+  if (!ss.items.value.length && !ss.loadError.value) return <div className={cn(CARD, "flex flex-col items-start gap-2")}><Note>登録なし。{ss.canEdit.value ? "標準の指標（撮像率など）を登録するか、「追加」で作成" : "担当「管理者」の人が登録すると、ここに一覧表示"}</Note><First /></div>;
   return null;
 }
 
@@ -54,7 +54,7 @@ function First() {
   if (!names.length) return null;
   return (
     <div className="sharedFirst flex flex-col items-start gap-1.5">
-      <Button size="sm" variant={ss.items.value.length ? "outline" : "default"} disabled={ss.busy.value} onClick={() => void ss.saveFirst()}>はじめの指標を登録（{names.length} 個）</Button>
+      <Button size="sm" variant={ss.items.value.length ? "outline" : "default"} disabled={ss.busy.value} onClick={() => void ss.saveFirst()}>標準の指標を登録（{names.length} 個）</Button>
       <Note>{names.join("・")}</Note>
     </div>
   );
@@ -79,7 +79,7 @@ function Items() {
     <button key={x.id} type="button" aria-current={ss.chosen.value === x.id && ss.tab.value !== "clashes" ? "true" : undefined} data-shared={x.name} onClick={() => void ss.choose(x.id)}
       className={cn("sharedItem flex w-full items-center gap-2 rounded-md py-1.5 pr-2 pl-6 text-left text-sm hover:bg-accent/60 aria-[current]:bg-accent aria-[current]:font-semibold", x.retired && "text-muted-foreground")}>
       <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{x.name}</span>
-      {x.retired ? <Badge variant="outline">廃止</Badge> : isNews(x) ? <span className="size-1.5 rounded-full bg-amber-500" title="この 30 日の間に定義に変更あり" /> : null}
+      {x.retired ? <Badge variant="outline">廃止</Badge> : isNews(x) ? <span className="size-1.5 rounded-full bg-amber-500" title="直近 30 日に定義の変更あり" /> : null}
       {ss.boards.value ? <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">{ss.panelCount(x.id)} パネル</span> : null}
     </button>
   );
@@ -107,25 +107,25 @@ function Items() {
           return (
             <section key={d.id}>
               <div className={cn("flex items-center rounded-md text-xs text-muted-foreground", ss.chosen.value === d.id && ss.tab.value !== "clashes" && "bg-accent font-semibold text-accent-foreground")}>
-                <Button variant="ghost" size="icon-xs" className="size-5" aria-label={shut ? `「${d.name}」の指標を出す` : `「${d.name}」の指標を隠す`} aria-expanded={!shut}
+                <Button variant="ghost" size="icon-xs" className="size-5" aria-label={shut ? `「${d.name}」の指標を表示` : `「${d.name}」の指標を非表示`} aria-expanded={!shut}
                   onClick={() => { const next = new Set(closed); if (shut) next.delete(d.id); else next.add(d.id); setClosed(next); }}>{shut ? <ChevronRightIcon /> : <ChevronDownIcon />}</Button>
-                <button type="button" data-shared={d.name} title="元のデータ（SQL）を見る" className="sharedData min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap py-1 text-left hover:underline" onClick={() => void ss.choose(d.id)}>{d.name}</button>
-                {d.retired ? <Badge variant="outline">廃止</Badge> : isNews(d) ? <span className="mr-2 size-1.5 rounded-full bg-amber-500" title="この 30 日の間に定義に変更あり" /> : null}
+                <button type="button" data-shared={d.name} title="元のデータ（SQL）を表示" className="sharedData min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap py-1 text-left hover:underline" onClick={() => void ss.choose(d.id)}>{d.name}</button>
+                {d.retired ? <Badge variant="outline">廃止</Badge> : isNews(d) ? <span className="mr-2 size-1.5 rounded-full bg-amber-500" title="直近 30 日に定義の変更あり" /> : null}
               </div>
               {shut ? null : list.map(row)}
             </section>
           );
         })}
         {lost.map(row)}
-        {find && !groups.length && !lost.length ? <Note className="py-3 text-center">「{text}」に合うものなし</Note> : null}
-        {retired ? <Button variant="link" size="xs" className="h-auto self-start p-0 text-muted-foreground" onClick={() => setOld(!old)}>{old ? "廃止したものを隠す" : `廃止したもの ${retired} 件も出す`}</Button> : null}
+        {find && !groups.length && !lost.length ? <Note className="py-3 text-center">「{text}」に該当するものなし</Note> : null}
+        {retired ? <Button variant="link" size="xs" className="h-auto self-start p-0 text-muted-foreground" onClick={() => setOld(!old)}>{old ? "廃止したものを非表示" : `廃止したもの ${retired} 件も表示`}</Button> : null}
         {all.length ? <First /> : null}
       </div>
-      {ss.boardsError.value ? <Note className="text-destructive">使っているところを読めない: {ss.boardsError.value}</Note> : null}
+      {ss.boardsError.value ? <Note className="text-destructive">使用箇所の取得に失敗: {ss.boardsError.value}</Note> : null}
       {clashes ? (
         <div className="sharedClash rounded-md border border-amber-300 bg-amber-50 px-2.5 py-2 text-sm dark:border-amber-500/40 dark:bg-amber-500/10">
           同じ名前で式が違うもの <b>{clashes} 件</b>
-          <Button variant="link" size="sm" className="block h-auto p-0" onClick={() => void ss.showTab("clashes")}>確かめる…</Button>
+          <Button variant="link" size="sm" className="block h-auto p-0" onClick={() => void ss.showTab("clashes")}>確認…</Button>
         </div>
       ) : null}
     </aside>
@@ -158,8 +158,8 @@ function Form({ d }: { d: Draft }) {
         <span className="flex-1" />
         {now && !st.readOnly.value ? <Button variant="outline" size="sm" onClick={() => void ss.showTab("history")}><HistoryIcon />変更履歴</Button> : null}
       </div>
-      {!d.id ? <Field label="名前（あとから変更不可。ダッシュボードの SQL が 指標(名前) で呼ぶため）"><Input className="h-8 max-w-72" value={d.name} maxLength={NAME_MAX} autoFocus onChange={(e) => ss.edit({ name: e.target.value.trim() })} /></Field> : null}
-      <Field label={data ? "説明（どの記録か）" : "説明（パネルの ⓘ に出る）"}><Textarea rows={2} value={d.note} readOnly={!can} maxLength={NOTE_MAX} onChange={(e) => ss.edit({ note: e.target.value })} /></Field>
+      {!d.id ? <Field label="名前（登録後は変更不可。ダッシュボードの SQL が 指標(名前) で参照するため）"><Input className="h-8 max-w-72" value={d.name} maxLength={NAME_MAX} autoFocus onChange={(e) => ss.edit({ name: e.target.value.trim() })} /></Field> : null}
+      <Field label={data ? "説明（対象の記録）" : "説明（パネルの ⓘ に表示）"}><Textarea rows={2} value={d.note} readOnly={!can} maxLength={NOTE_MAX} onChange={(e) => ss.edit({ note: e.target.value })} /></Field>
       {data ? null : (
         <div className="flex flex-wrap gap-3">
           <Field label="元のデータ" className="min-w-48 flex-1">
@@ -168,7 +168,7 @@ function Form({ d }: { d: Draft }) {
               {items.filter((x) => x.kind === "data" && (!x.retired || x.id === d.source)).map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.name}</NativeSelectOption>)}
             </NativeSelect>
           </Field>
-          <Field label="期間で使う日時"><span className="flex h-8 items-center text-sm" title="元のデータで決める">{source ? timeWord(source.time, ss.trial.value?.time) : "—"}</span></Field>
+          <Field label="期間の判定に使う日時"><span className="flex h-8 items-center text-sm" title="元のデータで指定">{source ? timeWord(source.time, ss.trial.value?.time) : "—"}</span></Field>
           <Field label="単位"><Input className="h-8 w-20" value={d.unit} readOnly={!can} maxLength={40} onChange={(e) => ss.edit({ unit: e.target.value })} /></Field>
           <Field label="小数">
             <NativeSelect value={d.digits === null ? "" : String(d.digits)} disabled={!can} onChange={(e) => ss.edit({ digits: e.target.value === "" ? null : Number(e.target.value) })}>
@@ -179,7 +179,7 @@ function Form({ d }: { d: Draft }) {
         </div>
       )}
       {!data && source ? <Note>{source.note || source.name}</Note> : null}
-      <Field label={data ? "SQL（記録 1 件が 1 行。集計は指標の側で）" : "式（元のデータの行の集計）"}>
+      <Field label={data ? "SQL（記録 1 件が 1 行。集計は指標側で実行）" : "式（元のデータの行の集計）"}>
         <Textarea rows={data ? 9 : 6} className="font-mono text-xs" value={d.text} readOnly={!can} data-shared-sql {...(data ? sqlField("SQL", "sql") : sqlField("指標の式", "sql", "expr"))} spellCheck={false} placeholder={data ? "SELECT * FROM TBL_… WHERE …" : "SUM(CASE WHEN … THEN 1 ELSE 0 END) * 100.0 / NULLIF(COUNT(*), 0)"} onChange={(e) => ss.edit({ text: e.target.value })} />
       </Field>
       {can ? <div><ReferenceButton area={() => document.querySelector<HTMLTextAreaElement>("textarea[data-shared-sql]")} /></div> : null}
@@ -192,31 +192,31 @@ function Form({ d }: { d: Draft }) {
               {withOwn(d.key).map((c) => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}
             </NativeSelect>
           </Field>
-          <Field label="期間で使う日時">
+          <Field label="期間の判定に使う日時">
             <NativeSelect value={d.time} disabled={!can} onChange={(e) => ss.edit({ time: e.target.value })}>
               <NativeSelectOption value="">自動{ss.trial.value?.time ? `（${ss.trial.value.time}）` : ""}</NativeSelectOption>
-              <NativeSelectOption value="-">期間で絞らない</NativeSelectOption>
+              <NativeSelectOption value="-">期間で絞り込まない</NativeSelectOption>
               {withOwn(d.time).map((c) => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}
             </NativeSelect>
           </Field>
         </div>
       ) : null}
       {can && now && changed ? <Field label="変更の理由（履歴とパネルの ⓘ に残る）"><Input className="h-8" value={d.reason} maxLength={REASON_MAX} onChange={(e) => ss.edit({ reason: e.target.value })} /></Field> : null}
-      {can && now && d.retired !== now.retired ? <Notice>{d.retired ? `保存すると廃止。使っているパネル（${ss.panelCount(now.id)}）は今までどおり動き、新しくは選べない` : "保存すると、また選べるように"}</Notice> : null}
+      {can && now && d.retired !== now.retired ? <Notice>{d.retired ? `保存すると廃止。使用中のパネル（${ss.panelCount(now.id)}）は従来どおり動作し、新規の選択は不可` : "保存すると、再び選択可能"}</Notice> : null}
       {can ? (
         <div className="flex flex-wrap items-center gap-2">
-          {now ? <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => ss.edit({ retired: !d.retired })}>{d.retired ? (now.retired ? "使用中に戻す" : "廃止をやめる") : "廃止にする"}</Button> : null}
+          {now ? <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => ss.edit({ retired: !d.retired })}>{d.retired ? (now.retired ? "廃止を解除" : "廃止を取消") : "廃止"}</Button> : null}
           <span className="flex-1" />
           {ss.problem.value && changed ? <Note className="sharedProblem text-destructive">{ss.problem.value}</Note> : null}
-          {changed || !d.id ? <Button variant="outline" size="sm" disabled={ss.busy.value} onClick={() => ss.giveUp()}>やめる</Button> : null}
-          <Button id="sharedSave" size="sm" disabled={!changed || Boolean(ss.problem.value) || ss.busy.value} onClick={() => void ss.save()}>{ss.busy.value ? <Spinner /> : null}{now && boards ? `${boards} つのダッシュボードに反映して保存` : "保存"}</Button>
+          {changed || !d.id ? <Button variant="outline" size="sm" disabled={ss.busy.value} onClick={() => ss.giveUp()}>取消</Button> : null}
+          <Button id="sharedSave" size="sm" disabled={!changed || Boolean(ss.problem.value) || ss.busy.value} onClick={() => void ss.save()}>{ss.busy.value ? <Spinner /> : null}{now && boards ? `${boards} 件のダッシュボードに反映して保存` : "保存"}</Button>
         </div>
       ) : null}
     </section>
   );
 }
 
-const timeWord = (time: string, guess = ""): string => (time === "-" ? "絞らない" : time || (guess ? `自動（${guess}）` : "自動"));
+const timeWord = (time: string, guess = ""): string => (time === "-" ? "絞り込まない" : time || (guess ? `自動（${guess}）` : "自動"));
 
 function Diff({ lines }: { lines: { how: "same" | "add" | "del"; text: string }[] }) {
   return (
@@ -246,8 +246,8 @@ function Effects({ d }: { d: Draft }) {
   const many = t && [t.rows.now, t.rows.next].some((c) => c && "error" in c && c.many);
   const rows = { unit: "件", digits: 0 };
   return (
-    <aside aria-label="保存すると変わるもの" className={cn(CARD, "sharedEffects flex shrink-0 flex-col gap-3 lg:w-80 lg:self-start lg:max-h-full lg:overflow-auto")}>
-      <h3 className="text-sm font-semibold">{now && ss.changed.value ? "保存すると変わるもの" : "使っているところ"}</h3>
+    <aside aria-label="保存による変更内容" className={cn(CARD, "sharedEffects flex shrink-0 flex-col gap-3 lg:w-80 lg:self-start lg:max-h-full lg:overflow-auto")}>
+      <h3 className="text-sm font-semibold">{now && ss.changed.value ? "保存による変更内容" : "使用箇所"}</h3>
       <section aria-label="直近 30 日の値" className="flex flex-col gap-1">
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground">直近 30 日の値{ss.trialBusy.value ? <Spinner className="size-3" /> : null}</span>
         {t ? t.list.map((x) => (
@@ -264,24 +264,24 @@ function Effects({ d }: { d: Draft }) {
         {many ? <Button variant="outline" size="xs" className="self-start" onClick={() => void ss.runTrial(true)}>このまま計算</Button> : null}
       </section>
       {d.id ? (
-        <section aria-label="使っているダッシュボード" className="flex flex-col border-t pt-2">
-          <span className="text-xs text-muted-foreground">{ss.boards.value ? `ダッシュボード ${uses.length}・パネル ${ss.panelCount(d.id)}` : ss.boardsError.value ? "使っているところを読めない" : "使っているところを確認中…"}</span>
+        <section aria-label="使用中のダッシュボード" className="flex flex-col border-t pt-2">
+          <span className="text-xs text-muted-foreground">{ss.boards.value ? `ダッシュボード ${uses.length}・パネル ${ss.panelCount(d.id)}` : ss.boardsError.value ? "使用箇所の取得に失敗" : "使用箇所を確認中…"}</span>
           {open.map((u) => {
             const { titles, alerts } = ss.placesOf(u);
             return (
               <div key={u.board.id} data-board={u.board.title} className="border-b py-2 last:border-b-0">
                 <div className="flex items-baseline gap-2"><b className="min-w-0 flex-1 text-sm">{u.board.title}</b><span className="text-xs text-muted-foreground">{u.board.owner}</span></div>
-                <div className="text-xs text-muted-foreground">{titles.join("、")}{alerts.map((a) => <Badge key={a} variant="outline" className="ml-1.5 border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">知らせのしきい値 {a}{d.kind === "metric" && d.unit === "%" ? "%" : ""}</Badge>)}</div>
+                <div className="text-xs text-muted-foreground">{titles.join("、")}{alerts.map((a) => <Badge key={a} variant="outline" className="ml-1.5 border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300">通知のしきい値 {a}{d.kind === "metric" && d.unit === "%" ? "%" : ""}</Badge>)}</div>
               </div>
             );
           })}
           {owners.map(([owner, n]) => (
             <div key={owner} className="border-b py-2 last:border-b-0">
-              <div className="flex items-baseline gap-2"><b className="min-w-0 flex-1 text-sm">自分だけのダッシュボード {n.boards} 件</b><span className="text-xs text-muted-foreground">{owner}</span></div>
-              <div className="text-xs text-muted-foreground">{n.panels} パネル（題は出さない）</div>
+              <div className="flex items-baseline gap-2"><b className="min-w-0 flex-1 text-sm">自分のみのダッシュボード {n.boards} 件</b><span className="text-xs text-muted-foreground">{owner}</span></div>
+              <div className="text-xs text-muted-foreground">{n.panels} パネル（題は非表示）</div>
             </div>
           ))}
-          {ss.boards.value && !uses.length ? <Note className="pt-1">まだ使っているところなし。ダッシュボードの編集の「パネルを追加」の「共通の指標…」か、パネルの「値」で選択</Note> : null}
+          {ss.boards.value && !uses.length ? <Note className="pt-1">使用箇所なし。ダッシュボードの編集の「パネルを追加」の「共通の指標…」か、パネルの「値」で選択可能</Note> : null}
         </section>
       ) : null}
     </aside>
@@ -296,13 +296,13 @@ function changesOf(x: SharedItem, was: SharedItem | undefined): string[] {
   const name = (id: string) => ss.itemOf(id)?.name ?? id;
   const out: string[] = [];
   if (x.text !== was.text) out.push(x.kind === "data" ? "SQL を変更" : "式を変更");
-  if (x.source !== was.source) out.push(`元のデータを「${name(was.source)}」から「${name(x.source)}」に`);
-  if (x.time !== was.time) out.push(`期間で使う日時を「${timeWord(was.time)}」から「${timeWord(x.time)}」に`);
-  if (x.key !== was.key) out.push(`ID の列を「${was.key || "なし"}」から「${x.key || "なし"}」に`);
-  if (x.unit !== was.unit) out.push(`単位を「${was.unit || "なし"}」から「${x.unit || "なし"}」に`);
-  if (x.digits !== was.digits) out.push(`小数を${x.digits === null ? "自動" : ` ${x.digits} 桁`}に`);
+  if (x.source !== was.source) out.push(`元のデータを「${name(was.source)}」から「${name(x.source)}」に変更`);
+  if (x.time !== was.time) out.push(`期間の判定に使う日時を「${timeWord(was.time)}」から「${timeWord(x.time)}」に変更`);
+  if (x.key !== was.key) out.push(`ID の列を「${was.key || "なし"}」から「${x.key || "なし"}」に変更`);
+  if (x.unit !== was.unit) out.push(`単位を「${was.unit || "なし"}」から「${x.unit || "なし"}」に変更`);
+  if (x.digits !== was.digits) out.push(`小数を${x.digits === null ? "自動" : ` ${x.digits} 桁`}に変更`);
   if (x.note !== was.note) out.push("説明を変更");
-  if (x.retired !== was.retired) out.push(x.retired ? "廃止" : "使用中に戻す");
+  if (x.retired !== was.retired) out.push(x.retired ? "廃止" : "廃止を解除");
   return out;
 }
 
@@ -312,7 +312,7 @@ function History() {
   return (
     <section className={cn(CARD, "sharedHistory flex flex-col gap-3")} aria-label="変更履歴">
       <div className="flex items-center gap-2">
-        <Button variant="ghost" size="sm" onClick={() => { ss.tab.value = "form"; }}><ArrowLeftIcon />今の定義</Button>
+        <Button variant="ghost" size="sm" onClick={() => { ss.tab.value = "form"; }}><ArrowLeftIcon />現在の定義</Button>
         <h3 className="text-base font-semibold">{x?.name} の変更履歴</h3>
       </div>
       {ss.historyError.value ? <Notice tone="bad">{ss.historyError.value}</Notice> : !list ? <Spinner /> : list.map((v, i) => {
@@ -321,7 +321,7 @@ function History() {
         return (
           <article key={v.revision} data-revision={v.revision} className="flex flex-col gap-1.5 border-t pt-2.5">
             <div className="flex flex-wrap items-baseline gap-2 text-sm">
-              <b>版 {v.revision}</b>{i === 0 ? <Badge variant="secondary">今の版</Badge> : null}
+              <b>版 {v.revision}</b>{i === 0 ? <Badge variant="secondary">現在の版</Badge> : null}
               <span className="text-xs text-muted-foreground">{v.at ? timeText(v.at) : ""} {v.user}</span>
               <span className="flex-1" />
               {i && ss.canEdit.value ? <Button variant="outline" size="xs" onClick={() => ss.bringBack(v)}>この版に戻す…</Button> : null}
@@ -347,7 +347,7 @@ function Clashes() {
     <section className={cn(CARD, "sharedClashes flex flex-col gap-3")} aria-label="同じ名前で式が違うもの">
       <div>
         <h3 className="flex items-center gap-2 text-base font-semibold"><TriangleAlertIcon className="size-4 text-amber-500" />同じ名前で式が違うもの</h3>
-        <Note>共通の指標と同じ名前で、ダッシュボードごとに式を書いているもの。作成者が「共通に置き換える」か、別の意味なら名前を変更</Note>
+        <Note>共通の指標と同じ名前で、ダッシュボードごとに式を定義しているもの。作成者が「共通に置き換え」を押すか、別の意味の場合は名前を変更</Note>
       </div>
       {!list.length ? <Note className="py-4 text-center">{ss.boards.value ? "なし" : "確認中…"}</Note> : null}
       {open.map((x) => {
@@ -358,16 +358,16 @@ function Clashes() {
             <div className="flex flex-wrap items-baseline gap-2">
               <b className="text-sm">{board.title}</b><span className="text-xs text-muted-foreground">{board.owner}</span>
               <span className="flex-1" />
-              {board.mine && !st.readOnly.value ? <Button variant="outline" size="xs" disabled={ss.busy.value} onClick={() => void ss.replace(x)}>共通に置き換える</Button>
+              {board.mine && !st.readOnly.value ? <Button variant="outline" size="xs" disabled={ss.busy.value} onClick={() => void ss.replace(x)}>共通に置き換え</Button>
                 : talk ? <Button variant="outline" size="xs" disabled={ss.busy.value || told} onClick={() => void ss.tell(x)}>{told ? "連絡済み" : "作成者にコメントで連絡"}</Button> : null}
             </div>
             <div className="text-xs text-muted-foreground">{clash.kind === "metric" ? `指標「${clash.at}」` : `パネル「${clash.title}」`}: {CLASH_WORDS[clash.how]}</div>
-            <FieldRow label="今の式"><pre className="w-full overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap">{clash.text}</pre></FieldRow>
+            <FieldRow label="現在の式"><pre className="w-full overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap">{clash.text}</pre></FieldRow>
             {clash.how === "same" ? null : <FieldRow label={<SharedBadge />}><pre className="w-full overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap">{clash.item.text}</pre></FieldRow>}
           </article>
         );
       })}
-      {owners.map((o) => <Note key={o} className="border-t pt-2.5">{o} の自分だけのダッシュボード: {hidden.filter((x) => x.board.owner === o).length} 件（題は出さない）</Note>)}
+      {owners.map((o) => <Note key={o} className="border-t pt-2.5">{o} の自分のみのダッシュボード: {hidden.filter((x) => x.board.owner === o).length} 件（題は非表示）</Note>)}
     </section>
   );
 }

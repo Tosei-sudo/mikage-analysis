@@ -131,7 +131,7 @@ async function runOne(p: Panel, force: boolean): Promise<void> {
     r = e instanceof sql.ManyReads ? { state: "many", requests: e.requests, error: e.message } : { state: "error", error: (e as Error).message };
     if (r.state === "error" && mine === epoch && wholePanels.delete(p.id)) {
       // 「すべて読む」で読めなかった（上限を超えたなど）: 直近だけに戻す
-      status(`「${p.title || "パネル"}」: すべては読めない（${r.error}）。直近だけに戻した`, "warn", true);
+      status(`「${p.title || "パネル"}」: すべての読み込みに失敗（${r.error}）。直近のみに戻した`, "warn", true);
       queue.add(p.id);
       return;
     }

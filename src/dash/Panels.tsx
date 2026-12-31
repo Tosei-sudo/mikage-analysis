@@ -92,7 +92,7 @@ export function NumberBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResul
     // 文字の大きさはパネルの高さに合わせる（「画面に合わせる」で段が低くなっても収まるように）
     <div className={cn("flex h-full min-h-0 flex-col items-center justify-center overflow-hidden rounded-md px-2 text-center [container-type:size]", open && "cursor-pointer hover:bg-accent/40")}
       style={{ background }}
-      onClick={open} role={open ? "button" : undefined} tabIndex={open ? 0 : undefined} title={open ? "押すと元の記録" : undefined}
+      onClick={open} role={open ? "button" : undefined} tabIndex={open ? 0 : undefined} title={open ? "押すと元の記録を表示" : undefined}
       onKeyDown={open ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } : undefined}>
       {spec.top ? <div className="numberTop max-w-full overflow-hidden text-[clamp(0.625rem,15cqh,0.8125rem)] text-ellipsis whitespace-nowrap text-muted-foreground" style={subStyle}>{put(spec.top)}</div> : null}
       <div className="flex max-w-full items-center gap-[min(0.5rem,4cqh)]">
@@ -257,36 +257,36 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
         <div className="mapTools absolute top-1.5 right-1.5 z-10 flex gap-0.5 rounded-md border bg-card/90 p-0.5 shadow-xs">
           {selectable ? (
             <>
-              <Button variant={tool === "box" ? "secondary" : "ghost"} size="icon-xs" aria-pressed={tool === "box"} title="四角で囲んで選ぶ（Ctrl で足す）" aria-label="四角で選ぶ"
+              <Button variant={tool === "box" ? "secondary" : "ghost"} size="icon-xs" aria-pressed={tool === "box"} title="四角で囲んで選択（Ctrl で追加）" aria-label="四角で選択"
                 onClick={() => setTool(tool === "box" ? "" : "box")}><SquareDashedIcon /></Button>
-              <Button variant={tool === "circle" ? "secondary" : "ghost"} size="icon-xs" aria-pressed={tool === "circle"} title="円で囲んで選ぶ（中心から引っ張る。Ctrl で足す）" aria-label="円で選ぶ"
+              <Button variant={tool === "circle" ? "secondary" : "ghost"} size="icon-xs" aria-pressed={tool === "circle"} title="円で囲んで選択（中心からドラッグ。Ctrl で追加）" aria-label="円で選択"
                 onClick={() => setTool(tool === "circle" ? "" : "circle")}><CircleDashedIcon /></Button>
-              <Button variant={tool === "lasso" ? "secondary" : "ghost"} size="icon-xs" aria-pressed={tool === "lasso"} title="投げ縄で囲んで選ぶ（Ctrl で足す）" aria-label="投げ縄で選ぶ"
+              <Button variant={tool === "lasso" ? "secondary" : "ghost"} size="icon-xs" aria-pressed={tool === "lasso"} title="投げ縄で囲んで選択（Ctrl で追加）" aria-label="投げ縄で選択"
                 onClick={() => setTool(tool === "lasso" ? "" : "lasso")}><LassoIcon /></Button>
             </>
           ) : null}
           {canExtent ? (
-            <Button variant={byExtent ? "secondary" : "ghost"} size="icon-xs" aria-pressed={byExtent} title={byExtent ? "表示範囲の絞り込みを解除" : "表示範囲で絞り込む（ほかのパネルを、見えている範囲の記録だけに。地図を動かすと変わる）"} aria-label="表示範囲で絞り込む"
+            <Button variant={byExtent ? "secondary" : "ghost"} size="icon-xs" aria-pressed={byExtent} title={byExtent ? "表示範囲の絞り込みを解除" : "表示範囲で絞り込む（他のパネルを、表示範囲の記録のみに絞り込み。地図の移動に連動）"} aria-label="表示範囲で絞り込む"
               onClick={() => st.setAoi(byExtent ? null : p.id)}><ScanIcon /></Button>
           ) : null}
           {anyMarked ? (
-            <Button variant="ghost" size="icon-xs" title="選んだ記録へ寄せる" aria-label="選んだ記録へ寄せる" onClick={() => ctl.current?.zoomTo(marks)}><LocateFixedIcon /></Button>
+            <Button variant="ghost" size="icon-xs" title="選択した記録へ移動" aria-label="選択した記録へ移動" onClick={() => ctl.current?.zoomTo(marks)}><LocateFixedIcon /></Button>
           ) : null}
           <Button variant="ghost" size="icon-xs" title="全体に戻す（すべての記録が入る範囲）" aria-label="全体に戻す" disabled={!rowsAll} onClick={() => ctl.current?.home()}><HouseIcon /></Button>
           {canShowOnMap() && a.rows.length ? (
-            <Button variant="ghost" size="icon-xs" title={picked.size ? "選んだ記録を MIKAGE（QGIS）の地図で見る" : "記録を MIKAGE（QGIS）の地図で見る"} aria-label="MIKAGE の地図で見る"
+            <Button variant="ghost" size="icon-xs" title={picked.size ? "選択した記録を MIKAGE（QGIS）の地図で表示" : "記録を MIKAGE（QGIS）の地図で表示"} aria-label="MIKAGE の地図で表示"
               onClick={() => void st.showOnMap(p, p.data ? undefined : picked.size ? [...picked] : undefined)}><MapIcon /></Button>
           ) : null}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant={tool === "length" || tool === "area" ? "secondary" : "ghost"} size="icon-xs" title="測る・背景地図" aria-label="測る・背景地図"><RulerIcon /></Button>
+              <Button variant={tool === "length" || tool === "area" ? "secondary" : "ghost"} size="icon-xs" title="計測・背景地図" aria-label="計測・背景地図"><RulerIcon /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuLabel className="text-xs text-muted-foreground">測る（ダブルクリックで終わり）</DropdownMenuLabel>
+              <DropdownMenuLabel className="text-xs text-muted-foreground">計測（ダブルクリックで終了）</DropdownMenuLabel>
               <DropdownMenuRadioGroup value={tool === "length" || tool === "area" ? tool : ""} onValueChange={(v) => setTool(v === tool ? "" : (v as MapTool))}>
                 <DropdownMenuRadioItem value="length">距離</DropdownMenuRadioItem>
                 <DropdownMenuRadioItem value="area">面積</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="">測らない</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="">計測しない</DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
               <DropdownMenuSeparator />
               <BaseItems value={baseNow} onChange={setBase} />
@@ -297,8 +297,8 @@ export function MapBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }
         </div>
         {drawAsk ? (
           <div className="mapDrawAsk absolute bottom-1.5 left-1/2 z-10 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1.5 rounded border border-orange-400 bg-card/95 px-2 py-0.5 text-xs shadow-xs">
-            <span className="overflow-hidden text-ellipsis whitespace-nowrap"><b>{drawAsk.label}</b>: {dr.askText(drawAsk)}（Esc {drawAsk.how === "vertices" || drawAsk.how === "remove" ? "で終わる" : "でやめる"}）</span>
-            <Button variant="ghost" size="xs" className="h-5 px-1.5" onClick={() => dr.stopDraw()}>{drawAsk.how === "vertices" || drawAsk.how === "remove" ? "終わる" : "やめる"}</Button>
+            <span className="overflow-hidden text-ellipsis whitespace-nowrap"><b>{drawAsk.label}</b>: {dr.askText(drawAsk)}（Esc {drawAsk.how === "vertices" || drawAsk.how === "remove" ? "で終了" : "で取消"}）</span>
+            <Button variant="ghost" size="xs" className="h-5 px-1.5" onClick={() => dr.stopDraw()}>{drawAsk.how === "vertices" || drawAsk.how === "remove" ? "終了" : "取消"}</Button>
           </div>
         ) : null}
         {measure ? <div className="mapMeasure pointer-events-none absolute bottom-1.5 left-1/2 z-10 -translate-x-1/2 rounded border bg-card/90 px-2 py-0.5 text-xs font-medium shadow-xs">{measure}</div> : null}

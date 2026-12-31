@@ -66,7 +66,7 @@ export function crossSeen(p: Panel, r: st.PanelResult | undefined): { columns: s
 
 const SHOW_LABELS: [CrossShow, string, string][] = [
   ["value", "値", "集計した値"], ["row", "行の %", "行の合計に占める割合"], ["col", "列の %", "列の合計に占める割合"], ["all", "全体の %", "全体の合計に占める割合"],
-  ["diff", "前の期間との差", "上の欄の期間と、比べる相手（編集の「比べる相手」）との差"],
+  ["diff", "前の期間との差", "上の欄の期間と、比較の対象（編集の「比較の対象」）との差"],
 ];
 const firstLabel = (s: CrossSpec) => (s.values.every((v) => v.measure === "count" && !v.metric) ? "件数" : "値");
 
@@ -78,12 +78,12 @@ export function CrossSwitch({ p }: { p: Panel }) {
   const put = (k: CrossShow) => st.setCrossShow(p.id, k);
   return (
     <span className="crossSwitch shrink-0" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-      <ButtonGroup className="@max-[34rem]/head:hidden" aria-label="見せ方">
+      <ButtonGroup className="@max-[34rem]/head:hidden" aria-label="表示方法">
         {list.map(([k, label, hint]) => (
           <Button key={k} variant={spec.show === k ? "default" : "outline"} size="xs" className="h-6 px-2 text-[11px]" aria-pressed={spec.show === k} title={hint} onClick={() => put(k)}>{label}</Button>
         ))}
       </ButtonGroup>
-      <NativeSelect size="sm" containerClassName="@[34rem]/head:hidden" className="h-6 py-0 text-[11px]" value={spec.show} aria-label="見せ方" onChange={(e) => put(e.target.value as CrossShow)}>
+      <NativeSelect size="sm" containerClassName="@[34rem]/head:hidden" className="h-6 py-0 text-[11px]" value={spec.show} aria-label="表示方法" onChange={(e) => put(e.target.value as CrossShow)}>
         {list.map(([k, label]) => <NativeSelectOption key={k} value={k}>{label}</NativeSelectOption>)}
       </NativeSelect>
     </span>
@@ -227,10 +227,10 @@ export function CrossBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
   const prev = r?.prev;
   const notes = [
     [spec.rows.length ? `${view.leafRows.toLocaleString("ja-JP")} 行` : "", spec.cols.length ? `${view.leafCols.toLocaleString("ja-JP")} 列` : ""].filter(Boolean).join(" × "),
-    view.cutCols ? `列は${view.newest ? "新しい" : "はじめの"} ${(view.leafCols - view.cutCols).toLocaleString("ja-JP")} まで（ほか ${view.cutCols.toLocaleString("ja-JP")} 列。合計には入る）` : "",
-    view.cutRows ? `行は ${(view.leafRows - view.cutRows).toLocaleString("ja-JP")} まで（ほか ${view.cutRows.toLocaleString("ja-JP")} 行。合計には入る）` : "",
+    view.cutCols ? `列は${view.newest ? "新しい" : "先頭の"} ${(view.leafCols - view.cutCols).toLocaleString("ja-JP")} まで（ほか ${view.cutCols.toLocaleString("ja-JP")} 列。合計には含む）` : "",
+    view.cutRows ? `行は ${(view.leafRows - view.cutRows).toLocaleString("ja-JP")} まで（ほか ${view.cutRows.toLocaleString("ja-JP")} 行。合計には含む）` : "",
     spec.show === "diff" && prev ? ("why" in prev ? `${compareName(prev.how)}: ${prev.why}` : `${compareName(prev.how)}（${prev.range[0]}〜${prev.range[1]}）との差`) : "",
-    r?.base ? "ほかの選択で絞り込み中" : "",
+    r?.base ? "他のパネルの選択で絞り込み中" : "",
   ].filter(Boolean);
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -252,7 +252,7 @@ export function CrossBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult
                     const right = rights[at] === null ? null : rights[at + x.span - 1];
                     const sorted = c && isBy(c);
                     return (
-                      <th key={i} colSpan={x.span} title={x.hint || (c ? "押すと、この列の値で並べ替え（大きい順・小さい順・決めた並び）" : x.text)} aria-sort={sorted ? (by!.desc ? "descending" : "ascending") : undefined}
+                      <th key={i} colSpan={x.span} title={x.hint || (c ? "押すと、この列の値で並べ替え（大きい順・小さい順・設定した並び順）" : x.text)} aria-sort={sorted ? (by!.desc ? "descending" : "ascending") : undefined}
                         className={cn("sticky overflow-hidden border-b bg-muted px-1.5 font-semibold text-ellipsis whitespace-nowrap", right !== null ? "z-[3]" : "z-[2]", x.span > 1 || !c ? "text-center" : "text-right", h < view.heads.length - 1 && x.text && "border-border/60")}
                         style={{ top: h * ROW_H, ...(right !== null ? { right } : {}) }}
                         onContextMenu={c && c.node.level ? (e) => ask(grid.rowRoot, c.node, c.v, e) : undefined}>
