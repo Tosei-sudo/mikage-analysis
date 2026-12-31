@@ -124,6 +124,11 @@ const Known = () => <DiamondIcon role="img" aria-label="登録のある個体" c
 const metres = (t: rm.Row): string => (t.length === null ? "長さなし" : `${m.count(Math.round(t.length))} m`);
 const lastDay = (t: rm.Row): string => (t.last === null ? "" : shortDay(t.last, Date.now()));
 const takenAt = (t: rm.Row): string => (t.last === null ? "" : timeText(t.last));
+/** 撮像日時（一覧が狭いときは「12/30 11:24」、ほかの年は日付だけ）。 */
+const Taken = ({ t }: { t: rm.Row }) => {
+  const [day, time] = [lastDay(t), takenAt(t).split(" ")[1] ?? ""];
+  return <><span className="@max-xl:hidden">{takenAt(t)}</span><span className="@xl:hidden">{day.split("/").length > 2 ? day : `${day} ${time}`}</span></>;
+};
 /** 活動の付け直しの行（記録）か。 */
 const isLine = (t: rm.Row): boolean => t.activity !== undefined;
 const titleOf = (t: rm.Row): string => (isLine(t) ? [t.name, m.shown(t.kind), `${t.activity || m.NO_WORD}・${takenAt(t)}`, t.area, t.observer, t.record?.imageName] : [t.name, m.shown(t.kind), `${metres(t)}・記録 ${m.count(t.rows)} 件`, t.last === null ? "" : `最後の記録 ${takenAt(t)}`, t.record?.imageName]).filter(Boolean).join("\n");
@@ -224,7 +229,7 @@ const COLS: Record<rm.What, Col[]> = {
   ],
   word: [
     { key: "activity", label: "今の活動", className: `w-[16%] text-left ${CUT}`, cell: (t) => <Doing t={t} /> },
-    { key: "last", label: "撮像日時", className: "w-40 text-left whitespace-nowrap tabular-nums", cell: takenAt },
+    { key: "last", label: "撮像日時", className: "w-40 text-left whitespace-nowrap tabular-nums @max-xl:w-28", cell: (t) => <Taken t={t} /> },
     { key: "area", label: "地域", className: `w-[18%] text-left ${CUT} ${WIDE}`, cell: (t) => t.area },
     { key: "observer", label: "記録者", className: `w-24 pr-3 text-left ${CUT} ${WIDER}`, cell: (t) => t.observer },
   ],
