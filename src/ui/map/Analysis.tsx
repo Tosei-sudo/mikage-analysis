@@ -220,7 +220,7 @@ function Form() {
       {k === "k" && layer ? (
         <>
           {p.typeCol ? <Field label="A"><Select value={p.a} onChange={(v) => set({ a: v, b: p.b === `v:${v}` ? "" : p.b })} options={kinds.map(([v, n]) => [v, `${v}（${fmt(n)}）`])} empty="（すべての行）" /></Field> : null}
-          <Field label="B" hint="A の周りの B を計数。なしなら A どうし（1 種類の K 関数）">
+          <Field label="B" hint="A の周囲の B を計数。なしなら A どうし（1 種類の K 関数）">
             <Select value={p.b} onChange={(v) => set({ b: v })} empty="（なし: A どうし）" options={[
               ...kinds.filter(([v]) => v !== p.a).map(([v, n]) => [`v:${v}`, `${v}（${fmt(n)}）`] as [string, string]),
               ...sources.filter((l) => l.spec.name !== p.layer).map((l) => [`l:${l.spec.name}`, `レイヤー「${l.spec.name}」のすべての行`] as [string, string]),
@@ -261,8 +261,8 @@ function Form() {
             <Num value={p.step} min={0.001} onChange={(v) => set({ step: v })} width="5em" />
             <Pick value={p.stepUnit} onChange={(v) => set({ stepUnit: v as "hour" | "day" })} options={[["hour", "時間"], ["day", "日"]]} />
           </Field>
-          <Field label="場所の近さ" hint="周りは、中心どうしがこの距離以内の格子。0 は隣の格子"><Num value={p.nearKm} onChange={(v) => set({ nearKm: v })} width="5em" /> km（0 は隣）</Field>
-          <Field label="時間の近さ" hint="周りに含める、前の時間の幅の数"><Num value={p.back} step="1" onChange={(v) => set({ back: Math.floor(v) })} width="4em" /> 個前まで</Field>
+          <Field label="場所の近さ" hint="周囲は、中心どうしがこの距離以内の格子。0 は隣の格子"><Num value={p.nearKm} onChange={(v) => set({ nearKm: v })} width="5em" /> km（0 は隣）</Field>
+          <Field label="時間の近さ" hint="周囲に含める、前の時間の幅の数"><Num value={p.back} step="1" onChange={(v) => set({ back: Math.floor(v) })} width="4em" /> 個前まで</Field>
           <Field label="集計する値"><Select value={p.weight} onChange={(v) => set({ weight: v })} options={numCols.map((c) => [c, `${c} の合計`])} empty="（点の数）" /></Field>
         </>
       ) : null}
@@ -359,8 +359,8 @@ function KView({ v }: { v: Extract<an.AnValue, { kind: "k" }> }) {
   return (
     <>
       <Summary>
-        {k.above.map((r) => <li key={`a${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} の周りに {b} が偶然より<b>多数</b>（集中）</li>)}
-        {k.below.map((r) => <li key={`b${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} の周りに {b} が偶然より<b>少数</b>（分散）</li>)}
+        {k.above.map((r) => <li key={`a${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} の周囲に {b} が偶然より<b>多数</b>（集中）</li>)}
+        {k.below.map((r) => <li key={`b${r[0]}`}><b>{span(r)}</b> で、{v.aLabel} の周囲に {b} が偶然より<b>少数</b>（分散）</li>)}
         {!k.above.length && !k.below.length ? <li>どの距離でも包絡線の中（偶然との区別不可）</li> : null}
       </Summary>
       <div ref={fig}><LineChart xs={k.r} xName={km ? "距離（km）" : "距離（m）"} yName="L(r) − r（m）" xFmt={km ? (x) => fmtNum(x / 1000) : fmtNum} lines={[{ ys: k.l, color: cssColor("--s1"), label: "L(r) − r（観測）" }]}
@@ -437,7 +437,7 @@ function HotView({ v }: { v: Extract<an.AnValue, { kind: "hotspot" | "emerging" 
   if (!e) {
     return (
       <>
-        <Summary><li>格子 {fmt(cube.L)}・時間 {fmt(cube.T)} 区切り（箱 {fmt(cube.L * cube.T)}）・周りの格子 平均 {fixed(cube.neighbors, 1)}（自身を含む）</li></Summary>
+        <Summary><li>格子 {fmt(cube.L)}・時間 {fmt(cube.T)} 区切り（箱 {fmt(cube.L * cube.T)}）・周囲の格子 平均 {fixed(cube.neighbors, 1)}（自身を含む）</li></Summary>
         <Table head={["判定", "最後の区切り", "すべての箱"]} rows={levels.map((lv) => [<Chip color={HOTSPOT[lv]}>{HOT_LABEL[lv]}</Chip>, fmt(lastCount(lv)), fmt(allCount(lv))])} />
         <Note>地図のレイヤー「時空間ホットスポット」の時間の帯は、最後の区切りに設定済み。帯を動かすか「再生」で推移を確認。有意は FDR で補正した Gi*</Note>
         <Bar className="anSave gap-1">

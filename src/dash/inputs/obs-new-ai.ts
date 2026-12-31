@@ -150,7 +150,7 @@ export function originOf(ai: Ai | null, thing: string): Origin | null {
     const how = !ai.can ? "この対象物と一致"
       : hit.settled ? "この対象物と一致。「継続」で AI の位置・大きさで記録。そのままでも「点検して完了」の一覧に出て、継続になる（活動・備考は付かない）"
         : "この対象物と一致。「継続」で AI の位置・大きさで記録";
-    return { look: hit.sure ? "sure" : "match", text, result: hit, tip: [hit.origin, hit.reasons?.join("・"), hit.rule ? `継続の判定のルール「${hit.rule}」に当てはまる` : "", how].filter(Boolean).join("\n") };
+    return { look: hit.sure ? "sure" : "match", text, result: hit, tip: [hit.origin, hit.reasons?.join("・"), hit.rule ? `継続の判定のルール「${hit.rule}」に該当` : "", how].filter(Boolean).join("\n") };
   }
   const near = ai.maybe.get(thing);
   if (near) {

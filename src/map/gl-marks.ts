@@ -139,7 +139,7 @@ class Painter {
   constructor() {
     // preserveDrawingBuffer: 画面を PNG・報告書に写すとき（board-export.ts）に絵が残っているように
     const gl = this.canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, preserveDrawingBuffer: true });
-    if (!gl) throw new Error("WebGL2 は使用不可");
+    if (!gl) throw new Error("WebGL2 を使えない");
     this.gl = gl;
     this.canvas.className = "glMarks";
     this.canvas.style.cssText = "position:absolute;left:0;top:0;pointer-events:none";
