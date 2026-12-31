@@ -217,7 +217,7 @@ describe("撮像計画ファイル出力", () => {
       // もう一度書き出す: 前回の出力履歴を置き換える
       await part.locator("button.planWrite").click();
       await dialog.locator("button.planReplace").waitFor();
-      await dialog.locator("text=すでに").first().waitFor();
+      await dialog.locator("text=件登録済み").first().waitFor();
       await dialog.locator("button.planReplace").click();
       await part.locator(".planResult:has-text('前回の 2 件を置き換え')").waitFor({ timeout: 60_000 });
       expect((await rows(HISTORY, "1=1")).filter((f) => !history.has(Number(f.attributes.OBJECTID))).length).toBe(2);
