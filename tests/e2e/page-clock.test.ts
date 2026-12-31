@@ -215,7 +215,7 @@ describe("ページの時刻", () => {
     await row.click();
     await expect.poll(modeOf).toBe("at");
     expect(await pageAt()).toBe(taken);
-    expect(await page.locator(".clockWhy").innerText()).toMatch(/^「画像」で選んだ /);
+    expect(await page.locator(".clockWhy").innerText()).toMatch(/^「画像」で選択した /);
     await expect.poll(cloudAt).toBe(taken);
     await drawn();
     const hour = Math.floor(taken / HOUR) * HOUR;
