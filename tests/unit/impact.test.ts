@@ -91,7 +91,7 @@ describe("列を消す・名前を変える", () => {
     expect(brief(hitsOf(b, column("CAPTURED")))).toEqual([
       "error データ「履歴」: d,map", "error 指標「撮像率」: m", "error データ「履歴」の計算する列「日数」: ",
     ]);
-    expect(brief(hitsOf(b, column("REQ_ID")))).toEqual(["error つなぐ列「履歴」と「依頼」: "]);
+    expect(brief(hitsOf(b, column("REQ_ID")))).toEqual(["error 結合する列「履歴」と「依頼」: "]);
     expect(brief(hitsOf(b, column("RUN_ID")))).toEqual(["maybe データ「履歴」の ID の列: "]);
     // 地図に重ねたレイヤーも、その地図のパネルとして
     expect(brief(hitsOf(b, column("RUN_DATE")))).toEqual(["error データ「履歴」: d", "error データ「履歴」の計算する列「日数」: ", "value データ「履歴」の期間の日時: m,d,map"]);
@@ -146,7 +146,7 @@ describe("ほかに使っているもの", () => {
     expect(viewsUsing("TBL_IMAGE_CATALOG")).toEqual([]);
     expect(["MIKAGE.VW_OBS_PART", "vw_plan_shot_2", "撮像の範囲"].map((n) => viewNamed([n]))).toEqual(["VW_OBS_PART", "VW_PLAN_SHOT", ""]);
     expect(partsUsing(HISTORY)).toEqual(expect.arrayContaining(["年間撮像上限", "撮像計画ファイル出力"]));
-    expect(partsUsing("TBL_AREA_CATEGORY")).toEqual(["共有の関心地域", "基礎情報で選ぶ条件"]);
+    expect(partsUsing("TBL_AREA_CATEGORY")).toEqual(["共有の関心地域", "基礎情報で選択する条件"]);
   });
 });
 
@@ -191,12 +191,12 @@ describe("今すでに動かないもの", () => {
       panels: [p("a", "number", "件数", { data: "依頼", build: count() }), p("b", "chart", "センサー", { data: "画像", build: count({ group: "SENSOR" }) }), p("c", "table", "なし", { text: "SELECT * FROM TBL_GONE" })],
     });
     expect(brief(hitsOf(b, { kind: "now" }))).toEqual([
-      "data データ「依頼」の SQL: a", "error データ「画像」のパネル: b", "error パネルの SQL: c", "error つなぐ列「画像」と「観測」: ", "maybe データ「画像」の ID の列: ",
+      "data データ「依頼」の SQL: a", "error データ「画像」のパネル: b", "error パネルの SQL: c", "error 結合する列「画像」と「観測」: ", "maybe データ「画像」の ID の列: ",
     ]);
     const map = board("Web マップ", { webMaps: [{ url: `https://example.com/sharing/rest/content/items/${"0".repeat(32)}`, title: "地図" }], panels: [p("a", "table", "層", { text: "SELECT * FROM WM_道路" })] });
-    expect(hitsOf(map, { kind: "now" })).toEqual([{ at: "パネルの SQL", effect: "maybe", panels: ["a"], why: "Web マップの表を使うので調べられない" }]);
+    expect(hitsOf(map, { kind: "now" })).toEqual([{ at: "パネルの SQL", effect: "maybe", panels: ["a"], why: "Web マップの表を使用しているため確認不可" }]);
     const c = new ImpactCheck(tables.map((t) => (t.name === HISTORY ? { ...t, columns: [] } : t)), { kind: "now" });
-    expect(c.one(b)!.hits.find((h) => h.at.startsWith("データ「依頼」"))).toMatchObject({ effect: "maybe", why: `${HISTORY} の列を読めないので調べられない` });
+    expect(c.one(b)!.hits.find((h) => h.at.startsWith("データ「依頼」"))).toMatchObject({ effect: "maybe", why: `${HISTORY} の列を読み込めないため確認不可` });
     c.close();
   });
 });
@@ -232,7 +232,7 @@ describe("テンプレートで", () => {
     expect(rows.filter((x) => !x.board)).toEqual([{ board: null, count: got.length / 2, owner: "kato", at: "", why: "", panels: [], n: got.filter((b) => b.board.hidden).reduce((a, b) => a + b.panels.length, 0), effect: "data" }]);
     const rate = got.find((b) => b.board.title === "撮像率")!;
     const text = commentOf("列を変えます。", rate, (x) => x.title);
-    expect(text).toMatch(/^列を変えます。\n\n影響を受けるところ\n・データ「採用した依頼」: エラーになる（/);
+    expect(text).toMatch(/^列を変えます。\n\n影響を受ける箇所\n・データ「採用した依頼」: エラー（/);
     const short = commentOf("列を変えます。", { ...rate, hits: Array.from({ length: 30 }, (_, i) => ({ ...rate.hits[0], at: `ところ ${i}` })) }, (x) => x.title, 300);
     expect(short.length).toBeLessThanOrEqual(300);
     expect(short).toMatch(/・ほか \d+ か所$/);

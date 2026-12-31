@@ -50,7 +50,7 @@ describe("目標・見通し", () => {
   it("件数を数えるときの見通しは整数。値の列・決めた桁はそのとおり", () => {
     const g = forecast([...values, { t: msAt(2026, 11, 3), v: 1 }], { span: "month", method: "linear" }, 100, now);
     expect(g.projected).toBeCloseTo(34.29, 1);
-    expect(goalWords(g, { kind: "goal", value: "", unit: "件", digits: null }).text).toBe("このペースだと、月末に 34 件（目標の 34%。あと 66 件 不足）");
+    expect(goalWords(g, { kind: "goal", value: "", unit: "件", digits: null }).text).toBe("このペースでは、月末に 34 件（目標の 34%。あと 66 件 不足）");
     expect(goalWords(g, { kind: "goal", value: "面積", unit: "", digits: null }).text).toContain("34.286");
     expect(goalDigits({ value: "", digits: 1 })).toBe(1);
   });

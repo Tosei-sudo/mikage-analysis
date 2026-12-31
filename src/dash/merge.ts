@@ -68,8 +68,8 @@ const LISTS = {
   data: list<DataDef>({ id: (d) => d.name, name: (d) => `データ「${d.name}」`, words: (d) => d.text }),
   metrics: list<Metric>({ id: (m) => m.name, name: (m) => `指標「${m.name}」`, words: (m) => m.expr }),
   bookmarks: list<Bookmark>({ id: (b) => b.name, name: (b) => `条件の組「${b.name}」`, words: (b) => [...(b.period ? [periodLabel(b.period)] : []), ...Object.entries(b.values).map(([k, v]) => `${k}: ${v}`), ...b.sels.flatMap((x) => (x.label ? [x.label] : []))].join("・") || "条件なし" }),
-  params: list<Param>({ id: (x) => x.name, name: (x) => `共通の条件「${x.name}」のはじめの値`, words: (x) => x.value || "（空）" }),
-  alerts: list<AlertRule>({ id: (a) => a.id, name: (a, panels) => { const p = panels.find((x) => x.id === a.panel); return `${p ? `${nameOf(p)}の` : ""}知らせ`; }, words: (a) => `${a.op} ${a.value}・${labelIn(ALERT_LEVELS, a.level)}${a.text ? `「${a.text}」` : ""}` }),
+  params: list<Param>({ id: (x) => x.name, name: (x) => `共通の条件「${x.name}」の初期値`, words: (x) => x.value || "（空）" }),
+  alerts: list<AlertRule>({ id: (a) => a.id, name: (a, panels) => { const p = panels.find((x) => x.id === a.panel); return `${p ? `${nameOf(p)}の` : ""}通知`; }, words: (a) => `${a.op} ${a.value}・${labelIn(ALERT_LEVELS, a.level)}${a.text ? `「${a.text}」` : ""}` }),
   webMaps: list<WebMapRef>({ id: (m) => m.url.toLowerCase(), name: (m) => `Web マップ「${m.title}」`, words: (m) => m.title }),
 };
 type ListKey = keyof typeof LISTS;
@@ -77,7 +77,7 @@ const LIST_KEYS = Object.keys(LISTS) as ListKey[];
 
 /** 1 つずつの設定の言葉（ここにないものは「設定」）。 */
 const SETTINGS: Record<string, [string, ((v: never) => string)?]> = {
-  period: ["はじめの期間", (v: string) => periodLabel(v)],
+  period: ["期間の初期値", (v: string) => periodLabel(v)],
   refresh: ["自動更新", (v: number) => (v ? `${v} 分ごと` : "なし")],
   height: ["高さ", (v: string) => labelIn(HEIGHT_MODES, v)],
   theme: ["明るさ", (v: string) => labelIn(THEMES, v)],
@@ -88,7 +88,7 @@ const SETTINGS: Record<string, [string, ((v: never) => string)?]> = {
 };
 /** 中の 1 つずつを別の設定とみるもの（横幅と段の高さ、背景と文字の大きさ）。 */
 const PARTS = new Set(["size", "look"]);
-const ITEM: Record<string, string> = { title: "題名", description: "説明", shared: "一覧に出す相手" };
+const ITEM: Record<string, string> = { title: "題名", description: "説明", shared: "一覧に表示する相手" };
 
 /** 選ぶところの、それぞれの中身の言葉（"" は言葉にしにくいもの）。 */
 export function clashWords(c: Clash, side: Side): string {
@@ -250,19 +250,19 @@ export function decide(m: Merged, picks: Record<string, Side> = {}): Decided {
     const back = m.spare.metrics.filter((x) => refs.has(x.name) && !have.has(x.name));
     if (!back.length) break;
     metrics = [...metrics, ...back];
-    notes.push(...back.map((x) => `指標「${x.name}」は、使うパネルがあるため残す`));
+    notes.push(...back.map((x) => `指標「${x.name}」は、使用するパネルがあるため保持`));
   }
   const have = names(l.data);
   const lost = m.spare.data.filter((d) => !have.has(d.name));
   const used = new Set(withLayers(l.panels).filter((p) => p.data).flatMap((p) => [p.data, ...referenced(p.text, lost.map((d) => d.name))]));
   const back = lost.filter((d) => used.has(d.name));
   const data = [...l.data, ...back];
-  notes.push(...back.map((d) => `データ「${d.name}」は、使うパネルがあるため残す`));
+  notes.push(...back.map((d) => `データ「${d.name}」は、使用するパネルがあるため保持`));
   const all = names(data);
   const again = names(back);
   const links = [...l.links, ...m.spare.links.filter((x) => (again.has(x.from) || again.has(x.to)) && !l.links.some((y) => same(x, y)))].filter((x) => all.has(x.from) && all.has(x.to));
 
-  const over = ([["パネル", l.panels, MAX_PANELS, "枚"], ["データ", data, MAX_DATA, "個"], ["指標", metrics, MAX_METRICS, "個"], ["条件の組", l.bookmarks ?? [], MAX_BOOKMARKS, "個"], ["知らせ", l.alerts ?? [], MAX_ALERTS, "個"], ["Web マップ", l.webMaps ?? [], MAX_WEB_MAPS, "個"]] as const)
+  const over = ([["パネル", l.panels, MAX_PANELS, "枚"], ["データ", data, MAX_DATA, "個"], ["指標", metrics, MAX_METRICS, "個"], ["条件の組", l.bookmarks ?? [], MAX_BOOKMARKS, "個"], ["通知", l.alerts ?? [], MAX_ALERTS, "個"], ["Web マップ", l.webMaps ?? [], MAX_WEB_MAPS, "個"]] as const)
     .filter(([, xs, most]) => xs.length > most).map(([what, xs, most, unit]) => `合わせると${what}が ${xs.length} ${unit}（上限 ${most}）`).join("、");
   const layout = layoutValue({ ...l, data, links, metrics, params: paramsOf(l.panels, l.params) });
   return { version: { ...v, layout: over ? layout : even(layout) }, over, notes };

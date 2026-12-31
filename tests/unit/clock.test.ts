@@ -73,7 +73,7 @@ describe("時計: 時間帯の時刻", () => {
 describe("時計: 都市と時間帯の選び", () => {
   it("一覧の都市はすべてこのブラウザの時間帯で、同じ時間帯に同じ名前はない。一覧にない時間帯も選べる", () => {
     const all = allZones();
-    const cities = all.filter((z) => z.group !== "ほかの時間帯");
+    const cities = all.filter((z) => z.group !== "他の時間帯");
     expect(cities.length).toBeGreaterThan(130);
     for (const z of cities) expect(wallOf(z.zone, NOW), z.zone).not.toBeNull();
     expect(new Set(all.map((z) => `${z.zone} ${z.name}`)).size).toBe(all.length);

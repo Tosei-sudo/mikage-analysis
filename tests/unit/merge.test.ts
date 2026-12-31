@@ -24,8 +24,8 @@ describe("選ばずに合わせられるもの", () => {
     const theirs = version({ panels: [A, { ...B, title: "港ごと" }], theme: "dark", data: [data("観測")] }, { description: "毎朝" });
     const m = mergeVersions(base, mine, theirs);
     expect(m.clashes).toEqual([]);
-    expect(m.kept.mine).toEqual(["題名を「港の週のまとめ」から「港の月のまとめ」に", "表「new」を追加", "表「a」の問いを変更", "自動更新を 5 分ごとに"]);
-    expect(m.kept.theirs).toEqual(["説明を追加", "表「c」を削除", "表「b」の題を「港ごと」に", "データ「観測」を追加", "明るさを「暗い」に"]);
+    expect(m.kept.mine).toEqual(["題名を「港の週のまとめ」から「港の月のまとめ」に変更", "表「new」を追加", "表「a」の問いを変更", "自動更新を 5 分ごとに変更"]);
+    expect(m.kept.theirs).toEqual(["説明を追加", "表「c」を削除", "表「b」の題を「港ごと」に変更", "データ「観測」を追加", "明るさを「暗い」に変更"]);
     const { version: v, over, notes } = decide(m);
     expect([v.title, v.description, v.shared, over, notes]).toEqual(["港の月のまとめ", "毎朝", true, "", []]);
     expect([ids(v.layout), at(v.layout, "a").text, at(v.layout, "b").title, v.layout.refresh, v.layout.theme, v.layout.data.length]).toEqual(["abnew", "SELECT 2", "港ごと", 5, "dark", 1]);
@@ -96,7 +96,7 @@ describe("どちらかを選ぶもの", () => {
     const theirs = version({ panels: [{ ...A, title: "一覧", note: "見方" }, B, { ...C, title: "港" }] });
     const m = mergeVersions(base, mine, theirs);
     expect(m.clashes.map((c) => [c.key, c.name, clashWhy(c), clashWords(c, "mine")])).toEqual([["panels:a", "表「a」", "自分は問いを変更、相手は題・説明を変更", "表"]]);
-    expect(m.kept).toEqual({ mine: ["表「a」の位置・大きさを変更"], theirs: ["表「c」の題を「港」に"] });
+    expect(m.kept).toEqual({ mine: ["表「a」の位置・大きさを変更"], theirs: ["表「c」の題を「港」に変更"] });
     expect(at(picked(m).layout, "a")).toMatchObject({ h: 6, text: "SELECT 2", title: "a" });
     expect(at(picked(m, "theirs").layout, "a")).toMatchObject({ h: 6, text: "SELECT 1", title: "一覧", note: "見方" });
     // 選んでいないところは自分のもの
@@ -114,9 +114,9 @@ describe("どちらかを選ぶもの", () => {
   it("題名・説明・見せる相手・ほかの設定", () => {
     const m = mergeVersions(version({ refresh: 1, period: "7d" }), version({ refresh: 5, period: "30d" }, { title: "甲" }), version({ refresh: 0, period: "90d", theme: "dark" }, { title: "乙" }));
     expect(m.clashes.map((c) => [c.key, c.name, clashWords(c, "mine"), clashWords(c, "theirs")])).toEqual(expect.arrayContaining([
-      ["item:title", "題名", "甲", "乙"], ["set:refresh", "自動更新", "5 分ごと", "なし"], ["set:period", "はじめの期間", "直近 30 日", "直近 90 日"]]));
+      ["item:title", "題名", "甲", "乙"], ["set:refresh", "自動更新", "5 分ごと", "なし"], ["set:period", "期間の初期値", "直近 30 日", "直近 90 日"]]));
     expect(m.clashes).toHaveLength(3);
-    expect(m.kept).toEqual({ mine: [], theirs: ["明るさを「暗い」に"] });
+    expect(m.kept).toEqual({ mine: [], theirs: ["明るさを「暗い」に変更"] });
     expect(picked(m, "theirs")).toMatchObject({ title: "乙", layout: { refresh: 0, period: "90d", theme: "dark" } });
   });
 
@@ -128,11 +128,11 @@ describe("どちらかを選ぶもの", () => {
     });
     const m = mergeVersions(of("1"), of("2"), of("3"));
     const names = m.clashes.map((c) => c.name);
-    expect(names).toEqual(expect.arrayContaining(["データ「観測」", "指標「件数」", "条件の組「先週」", "表「p」の知らせ"]));
+    expect(names).toEqual(expect.arrayContaining(["データ「観測」", "指標「件数」", "条件の組「先週」", "表「p」の通知"]));
     // 保存のときの値がはじめの値になるだけの共通の条件は、選ばせずに自分の値
     expect([m.clashes.length, m.own]).toEqual([4, ["港"]]);
     expect(clashWords(m.clashes.find((c) => c.at === "data")!, "theirs")).toBe("SELECT 3");
-    expect(m.kept).toEqual({ mine: ["共通の条件「港」のはじめの値を変更"], theirs: [] });
+    expect(m.kept).toEqual({ mine: ["共通の条件「港」の初期値を変更"], theirs: [] });
     expect(picked(m, "theirs").layout).toEqual({ ...even(of("3").layout), params: [{ name: "港", value: "港2" }] });
     expect(picked(m).layout).toEqual(even(of("2").layout));
   });
@@ -146,7 +146,7 @@ describe("仕上げ", () => {
     const used = decide(mergeVersions(b, uses, gone));
     expect(used.version.layout.data.map((d) => d.name)).toEqual(["観測"]);
     expect(used.version.layout.links).toEqual([]);
-    expect(used.notes).toContain("データ「観測」は、使うパネルがあるため残す");
+    expect(used.notes).toContain("データ「観測」は、使用するパネルがあるため保持");
     // 使うパネルがなければ、消したまま
     expect(decide(mergeVersions(b, b, gone)).version.layout.data).toEqual([]);
   });

@@ -266,7 +266,7 @@ describe("観測記録の分析のパネル（活動の推移・いつもと違�
     await p.getByRole("radio", { name: "状態の推移" }).click();
     await p.locator(".partsBars").waitFor();
     expect(await p.locator(".partsTrends").innerText()).toContain("開");
-    await p.getByRole("radio", { name: "変わった記録" }).click();
+    await p.getByRole("radio", { name: "変化した記録" }).click();
     const changes = await p.locator(".partsChanges tbody tr").allInnerTexts();
     expect(changes.some((x) => x.includes("閉→開"))).toBe(true);
     expect(changes.some((x) => x.includes("位置 格納位置（0%）→65%（130 m）") && x.includes("あさひ丸"))).toBe(true);

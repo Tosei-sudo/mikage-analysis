@@ -171,7 +171,7 @@ export function addShared(l: Layout, items: SharedItem[], id: string): { layout:
   if (!x) throw new SharedError("共通の指標なし");
   const had = l.metrics?.find((m) => m.shared?.id === id);
   if (had) return { layout: l, data: had.data, metric: had.name };
-  if (l.metrics?.some((m) => m.name === x.name)) throw new SharedError(`このダッシュボードだけの指標「${x.name}」あり。「指標…」で「共通に置き換える」か、名前を変更`);
+  if (l.metrics?.some((m) => m.name === x.name)) throw new SharedError(`このダッシュボードのみの指標「${x.name}」あり。「指標…」の「共通に置き換える」を使用するか、名前を変更`);
   if ((l.metrics?.length ?? 0) >= MAX_METRICS) throw new SharedError(`指標は ${MAX_METRICS} 個まで`);
   const { layout, name } = addSharedData(l, items, x.source);
   return { layout: { ...layout, metrics: [...(layout.metrics ?? []), metricCopy(x, name)] }, data: name, metric: x.name };
@@ -204,7 +204,7 @@ export interface Clash {
   text: string;
 }
 
-export const CLASH_WORDS: Record<Clash["how"], string> = { same: "定義は同じ（共通の指標につながっていない）", expr: "式が違う", data: "元のデータの SQL が違う", sql: "SQL に式を直接書いたもの" };
+export const CLASH_WORDS: Record<Clash["how"], string> = { same: "定義は同じ（共通の指標と未接続）", expr: "式が異なる", data: "元のデータの SQL が異なる", sql: "SQL に式を直接記述したもの" };
 
 export function clashesOf(l: Layout, items: SharedItem[]): Clash[] {
   const out: Clash[] = [];
@@ -291,14 +291,14 @@ export function draftProblem(d: Draft, items: SharedItem[]): string {
   const word = d.kind === "data" ? "SQL" : "式";
   if (!d.name) return "名前を入力";
   if (!(d.kind === "data" ? isDataName(d.name) : isMetricName(d.name)) || d.name.length > NAME_MAX) return `名前は文字で始まり、文字・数字・_ のみ（${NAME_MAX} 文字まで）`;
-  if (!d.id && items.some((x) => x.kind === d.kind && x.name.toLowerCase() === d.name.toLowerCase())) return `「${d.name}」は登録済み（廃止したものも含めて、同じ名前は 1 つだけ）`;
+  if (!d.id && items.some((x) => x.kind === d.kind && x.name.toLowerCase() === d.name.toLowerCase())) return `「${d.name}」は登録済み（廃止したものも含めて、名前の重複は不可）`;
   if (d.kind === "metric" && !items.some((x) => x.id === d.source && x.kind === "data")) return "元のデータを選択";
   if (!d.text.trim()) return `${word}を入力`;
-  if (d.text.length > (d.kind === "data" ? MAX_SQL : MAX_EXPR)) return `${word}が長すぎ（${(d.kind === "data" ? MAX_SQL : MAX_EXPR).toLocaleString("ja-JP")} 文字まで）`;
+  if (d.text.length > (d.kind === "data" ? MAX_SQL : MAX_EXPR)) return `${word}の長さが上限超過（${(d.kind === "data" ? MAX_SQL : MAX_EXPR).toLocaleString("ja-JP")} 文字まで）`;
   let outer = "";
   outside(d.text, (code) => { outer += code; return code; });
   if (d.kind === "data" && /(^|[^:\w]):[\p{L}_]/u.test(outer)) return "共通のデータの SQL に :名前（ダッシュボードの共通の条件）は使用不可";
-  if (d.kind === "metric" && (/\b(SELECT|FROM)\b/i.test(outer) || metricRefs(d.text).length)) return "共通の指標の式は、元のデータの行の集計だけ（SELECT・FROM・指標(…) は使用不可）。ほかの表は元のデータの SQL で";
+  if (d.kind === "metric" && (/\b(SELECT|FROM)\b/i.test(outer) || metricRefs(d.text).length)) return "共通の指標の式は、元のデータの行の集計のみ（SELECT・FROM・指標(…) は使用不可）。他の表は元のデータの SQL で使用";
   return "";
 }
 

@@ -126,18 +126,18 @@ const CHANGE_WORDS: [string, string][] = [
 export const OBS_TEMPLATES: Template[] = [
   {
     id: "memberSheet", title: "個体カルテ", needs: [OBS], uses: [MEMBER, TAXONOMY, PART],
-    description: "分類のツリーで個体を選ぶと、個体のカード・いた場所と動きの線・動静表・切り出した絵の流れ・可動部がその個体だけに。期間（はじめは 90 日）",
+    description: "分類のツリーで個体を選択すると、個体のカード・いた場所と動きの線・動静表・切り出した絵の流れ・可動部をその個体に絞り込み。期間（既定は 90 日）",
     make: (r) => {
       const d = "観測記録";
       const time = r.col(OBS, "imageTime");
       const obs = obsCols(r);
       return {
-        title: "個体カルテ", description: "1 つの個体を、いつ・どこで・何をしていたかまで通して見る", period: "90d",
+        title: "個体カルテ", description: "1 つの個体の、時期・場所・活動を一続きで表示", period: "90d",
         data: [obsData(r, d)], links: [],
         panels: [
           kindTree(r, "t1", "分類と個体", d, [0, 0, 3, 17]),
           panel("t2", "card", "個体のカード", [3, 0, 4, 7], { data: d, build: count(), link: "filter", obs }),
-          obsMap("t3", "いた場所", [7, 0, 5, 7], d, [trackLayer(r, d)], `線は個体ごとの動き（撮像日時の順。${MAX_TRACKS} 個体までに絞ると出る）`),
+          obsMap("t3", "いた場所", [7, 0, 5, 7], d, [trackLayer(r, d)], `線は個体ごとの動き（撮像日時の順。${MAX_TRACKS} 個体以下に絞り込むと表示）`),
           panel("t4", "presence", "動静表", [3, 7, 9, 4], { data: d, build: count(), link: "filter", obs }),
           ...across([3, 11, 9, 6], [
             [5, (at) => viewAt("t5", "obs_flow", at, d, time)],
@@ -149,7 +149,7 @@ export const OBS_TEMPLATES: Template[] = [
   },
   {
     id: "areaSheet", title: "地名カルテ", needs: [AREA, OBS], uses: [IMG, ALERT, "TBL_IMAGING_REQUEST", "TBL_BUILDING_AREA_LINK", "TBL_REFERENCE_INFO", "TBL_IMAGE_REVIEW", BUILDING],
-    description: "地域の木で地名を選ぶと、地名のカード・記録の推移・動静表・最後の画像・通報がその地名だけに。カードの隣の「3D マップ」で地形・建物と記録も。期間（はじめは 30 日）",
+    description: "地域の木で地名を選択すると、地名のカード・記録の推移・動静表・最後の画像・通報をその地名に絞り込み。カードの隣の「3D マップ」に地形・建物と記録も表示。期間（既定は 30 日）",
     make: (r) => {
       const obs = "観測記録";
       const area = "地名";
@@ -199,7 +199,7 @@ ORDER BY "撮像" DESC, 1`;
         layers: [{ id: "obs", title: "観測記録", data: obs, lang: "sql", text: "", map: [], link: "filter" }], mapOpts: { popup: true, legend: false, follow: true },
       }), "t7");
       return {
-        title: "地名カルテ", description: "1 つの地名の、記録・動き・画像・通報をまとめて見る", period: "30d",
+        title: "地名カルテ", description: "1 つの地名の、記録・動き・画像・通報をまとめて表示", period: "30d",
         data, links,
         panels: [
           tree("t1", "地域", area, { ...treeSelector("area", []), column: "OBJECTID", by: "oid" }, [0, 0, 3, 9]),
@@ -208,7 +208,7 @@ ORDER BY "撮像" DESC, 1`;
             data: obs, build: count({ group: time, time: "day", split: "大分類" }), chart: { ...chart("bar"), opts: { stack: "stack" } },
           }),
           ...(r.has(IMG) ? [panel("t4", "table", "最後の画像", [7, 4, 5, 5], {
-            data: area, link: "filter", text: lastImages, rules: LAST_RULES, note: "地名と重なる画像（期間の中）のいちばん新しい 1 枚。7 日以上前は黄、期間の中にないものは赤",
+            data: area, link: "filter", text: lastImages, rules: LAST_RULES, note: "地名と重なる画像（期間の中）の最新の 1 枚。7 日以上前は黄、期間の中にないものは赤",
           })] : []),
           ...across([0, 9, 12, 7], [
             [7, (at) => panel("t5", "presence", "動静表", at, { data: obs, build: count(), link: "filter", obs: obsCols(r) })],
@@ -224,7 +224,7 @@ FROM ${q(alert)} ORDER BY ${q(r.col(ALERT, "reportedAt"))} DESC`,
   },
   {
     id: "unusualMoves", title: "いつもと違う動き", needs: [OBS], uses: [MEMBER, TAXONOMY],
-    description: "活動の急な増え方、いつもの場所から外れた・長く見ていない個体、前の期間から増えた・消えた・動いた個体を 1 画面で。分類で絞り、押すと地図と一覧がその記録に。期間（はじめは 30 日）",
+    description: "活動の急増、いつもの場所から外れた個体・長期間確認のない個体、前の期間から増えた・消えた・動いた個体を 1 画面に表示。分類で絞り込み、押すと地図と一覧をその記録に絞り込み。期間（既定は 30 日）",
     make: (r) => {
       const d = "観測記録";
       const obs = obsCols(r);
@@ -235,8 +235,8 @@ FROM ${q(alert)} ORDER BY ${q(r.col(ALERT, "reportedAt"))} DESC`,
           kindTree(r, "t1", "分類と個体", d),
           panel("t2", "obsTrend", "活動の推移（平常との差）", [0, 0, 6, 7], { data: d, build: count(), obs }),
           panel("t3", "obsUnusual", "個体のいつもと違う動き", [6, 0, 6, 7], { data: d, build: count(), obs }),
-          panel("t4", "obsChange", "2 時期の変化", [0, 7, 6, 9], { data: d, build: count(), obs, note: "上の欄の期間と、その直前の同じ長さの期間を比べる" }),
-          obsMap("t5", "記録の場所", [6, 7, 6, 5], d, [trackLayer(r, d)], `線は個体ごとの動き（${MAX_TRACKS} 個体までに絞ると出る）`),
+          panel("t4", "obsChange", "2 時期の変化", [0, 7, 6, 9], { data: d, build: count(), obs, note: "上の欄の期間と、その直前の同じ長さの期間を比較" }),
+          obsMap("t5", "記録の場所", [6, 7, 6, 5], d, [trackLayer(r, d)], `線は個体ごとの動き（${MAX_TRACKS} 個体以下に絞り込むと表示）`),
           panel("t6", "table", "記録の一覧", [6, 12, 6, 4], { data: d, link: "filter", text: obsList(r, d) }),
         ],
       };
@@ -244,7 +244,7 @@ FROM ${q(alert)} ORDER BY ${q(r.col(ALERT, "reportedAt"))} DESC`,
   },
   {
     id: "whenWhere", title: "時間と場所の傾向", needs: [OBS], uses: [AREA, MEMBER],
-    description: "曜日 × 時刻のカレンダーヒート、記録の集まる場所（ホットスポット）、個体と地名のつながり（ネットワーク図）。在の記録だけを数える。期間（はじめは 90 日）",
+    description: "曜日 × 時刻のカレンダーヒート、記録の集まる場所（ホットスポット）、個体と地名のつながり（ネットワーク図）を表示。在の記録のみを集計。期間（既定は 90 日）",
     make: (r) => {
       const d = "在の記録";
       const c = (role: string) => `o.${q(r.col(OBS, role))}`;
@@ -258,13 +258,13 @@ FROM ${r.table(OBS)} o${book ? `\n  LEFT JOIN ${r.table(MEMBER)} m ON m.${q(r.co
 WHERE ${c("present")} = 1${has(r, OBS, "deleted") ? ` AND ${c("deleted")} IS NULL` : ""}`;
       const other = place ? "いた地名" : r.col(OBS, "satellite");
       return {
-        title: "時間と場所の傾向", description: "いつ・どこに・だれが集まるか", period: "90d",
+        title: "時間と場所の傾向", description: "個体が集まる時間と場所", period: "90d",
         data: [{ name: d, lang: "sql", text, key: "OBJECTID", time }], links: [],
         panels: [
           kindTree(r, "t1", "分類と個体", d),
           panel("t2", "chart", "曜日と時刻", [0, 0, 5, 7], {
             data: d, link: "filter", text: `SELECT "OBJECTID", ${q(time)} FROM ${q(d)}`,
-            chart: { ...chart("bar"), kind: "heat", x: time, opts: { heat: { rows: "weekday", cols: "hour" } } }, note: "撮像日時の曜日と時刻ごとの記録の件数。ますを押すとその記録に絞る",
+            chart: { ...chart("bar"), kind: "heat", x: time, opts: { heat: { rows: "weekday", cols: "hour" } } }, note: "撮像日時の曜日と時刻ごとの記録の件数。ますを押すとその記録に絞り込み",
           }),
           ...tabs([
             viewAt("t3", "spatial", [5, 0, 7, 9], d, time, { kind: "hotspot", time, step: 7 }, { title: "記録の集まる場所（ホットスポット）" }),
@@ -281,7 +281,7 @@ WHERE ${c("present")} = 1${has(r, OBS, "deleted") ? ` AND ${c("deleted")} IS NUL
   },
   {
     id: "orgMoves", title: "組織ごとの動き", needs: [ORG, ORG_LINK, OBS], uses: [TAXONOMY, MEMBER],
-    description: "組織の木で選んだ組織とその下の組織の、カード・記録の推移・場所・一覧。組織の記録は紐付けた個体・対象物・分類・記録（紐付けの期間の中）。期間（はじめは 90 日）",
+    description: "組織の木で選択した組織とその下の組織の、カード・記録の推移・場所・一覧を表示。組織の記録は紐付けた個体・対象物・分類・記録（紐付けの期間の中）。期間（既定は 90 日）",
     make: (r) => {
       const card = masterCardData("org", r)!;
       const orgs = card.data.name;
@@ -310,9 +310,9 @@ FROM (${pairs}) p JOIN ${r.table(ORG)} g ON g.${q(org)} = p.org JOIN ${r.table(O
           tree("t1", "組織", orgs, { ...treeSelector("org", []), column: org, by: "org" }, [0, 0, 3, 8]),
           panel("t2", "masterCard", "組織のカード", [3, 0, 4, 8], { data: orgs, text: masterCardPanelSql(orgs), build: null, link: "filter", masterCard: { kind: "org", key: org } }),
           panel("t3", "chart", "記録の推移（組織ごと）", [7, 0, 5, 8], {
-            data: pair, build: count({ group: time, time: "week", split: "組織" }), chart: chart("line"), note: "週ごとの件数。上の組織には下の組織の分も入る",
+            data: pair, build: count({ group: time, time: "week", split: "組織" }), chart: chart("line"), note: "週ごとの件数。上の組織には下の組織の分も含む",
           }),
-          obsMap("t4", "記録の場所", [0, 8, 6, 8], obs, [trackLayer(r, obs)], `線は個体ごとの動き（${MAX_TRACKS} 個体までに絞ると出る）`),
+          obsMap("t4", "記録の場所", [0, 8, 6, 8], obs, [trackLayer(r, obs)], `線は個体ごとの動き（${MAX_TRACKS} 個体以下に絞り込むと表示）`),
           panel("t5", "table", "記録の一覧", [6, 8, 6, 8], { data: obs, link: "filter", text: obsList(r, obs), empty: "期間の中に記録なし" }),
         ],
       };
@@ -320,7 +320,7 @@ FROM (${pairs}) p JOIN ${r.table(ORG)} g ON g.${q(org)} = p.org JOIN ${r.table(O
   },
   {
     id: "buildingState", title: "建物の状態", needs: [BUILDING], uses: [CHANGE, CATEGORY, "TBL_BUILDING_3D", "TBL_BUILDING_OPENING"],
-    description: "建物の状態ごとの棟数と地図（「3D マップ」なら状態の色の立体で）、変更記録（いつ・何が・どう変わったか）。棒・地図・変更記録で選んだ建物は立体でも。用途があれば上の欄で絞る",
+    description: "建物の状態ごとの棟数と地図（「3D マップ」では状態の色の立体）、変更記録（日時・項目・前と後の値）を表示。棒・地図・変更記録で選択した建物は立体でも表示。用途があれば上の欄で絞り込み",
     make: (r) => {
       const d = "建物";
       const log = "変更記録";
@@ -349,7 +349,7 @@ FROM ${r.table(BUILDING)} b${use ? ` LEFT JOIN ${r.table(CATEGORY)} c ON c.${q(r
         map: [overlaySpec("建物", "area", "状態", BUILDING_COLORS, 0.55)], mapOpts: { popup: true, legend: true, scale: true, follow: true },
       });
       return {
-        title: "建物の状態", description: "使用中・建設中・解体済みの棟数と場所、変わったところ", period: at ? "all" : "",
+        title: "建物の状態", description: "使用中・建設中・解体済みの棟数と場所、変更点", period: at ? "all" : "",
         data, links,
         panels: [
           ...(use ? [topList("t1", "用途", d, "用途")] : []),

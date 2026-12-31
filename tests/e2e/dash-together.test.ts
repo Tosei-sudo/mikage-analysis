@@ -158,14 +158,14 @@ describe("合わせて保存", () => {
     await a.evaluate(() => (window as unknown as Win).__analysis.dash.setLayoutProps({ refresh: 5 }));
     await saved(a);
     expect(await state(a)).toMatchObject({ item: { revision: 3 }, editing: false, dirty: false, panels: ["イベントの件数", "画像の枚数", "種類ごとの件数", "記録の件数"], refresh: 5, of: { p1: { h: 4 } } });
-    expect(await bar(a)).toBe("suzuki の版 2 から取り込み: 数値「イベントの件数」を追加、数値「画像の件数」の題を「画像の枚数」に");
-    expect(await a.textContent("#status")).toContain(`「${TITLE}」を保存（suzuki が保存した版 2 の変更も入れて）`);
+    expect(await bar(a)).toBe("suzuki の版 2 から取り込み: 数値「イベントの件数」を追加、数値「画像の件数」の題を「画像の枚数」に変更");
+    expect(await a.textContent("#status")).toContain(`「${TITLE}」を保存（suzuki が保存した版 2 の変更も含む）`);
     // 取り込んだパネルも問う
     await a.waitForFunction(() => /^[\d,]+$/.test(document.querySelector("[data-panel=p4] .bigNumber, [data-panel=p4] [class*=number]")?.textContent?.trim() ?? ""), null).catch(() => null);
     expect(await a.evaluate(() => ((window as unknown as Win).__analysis.dash.results.value as Record<string, { state: string }>).p4?.state)).toBe("done");
     // 変更履歴（相手の版との違い。下にずれたパネルも）
     const past = await a.evaluate(async (x) => (await (await fetch(`mikage/dashboards/revisions?id=${x}`)).json()) as { items: { changes: string }[] }, id);
-    expect(past.items[0].changes.split("\n")).toEqual(["suzuki の版 2 と合わせて保存", "数値「記録の件数」・数値「イベントの件数」の位置・大きさを変更", "自動更新を 5 分ごとに"]);
+    expect(past.items[0].changes.split("\n")).toEqual(["suzuki の版 2 と合わせて保存", "数値「記録の件数」・数値「イベントの件数」の位置・大きさを変更", "自動更新を 5 分ごとに変更"]);
     await a.click(".togetherBar button");
     expect(await a.locator(".togetherBar").count()).toBe(0);
   });
@@ -181,8 +181,8 @@ describe("合わせて保存", () => {
     await a.click("#dashSave");
     await a.waitForSelector("#dashMerge");
     expect(await a.textContent("#dashMerge h2")).toBe("別の画面の変更と合わせて保存");
-    expect(await a.locator(".mergeKept li").allTextContents()).toEqual(["自分数値「依頼の件数」を追加", "別の画面数値「記録の件数」の題を「観測記録の件数」に"]);
-    expect(await a.textContent(".mergeClash > div")).toBe("グラフ「種類ごとの件数」（両方で見せ方を変更）");
+    expect(await a.locator(".mergeKept li").allTextContents()).toEqual(["自分数値「依頼の件数」を追加", "別の画面数値「記録の件数」の題を「観測記録の件数」に変更"]);
+    expect(await a.textContent(".mergeClash > div")).toBe("グラフ「種類ごとの件数」（両方で表示方法を変更）");
     expect(await a.locator(".mergeChoice").allTextContents()).toEqual([expect.stringMatching(/^自分のもの横棒グラフ・値の大きい順/), expect.stringMatching(/^別の画面のもの円グラフ/)]);
     await a.waitForFunction(() => document.querySelectorAll(".mergePreview canvas, .mergePreview svg.chart").length >= 2, null);
     expect(await a.locator(".mergeClash [data-state=checked][role=radio]").getAttribute("value")).toBe("mine");
@@ -195,7 +195,7 @@ describe("合わせて保存", () => {
     await a.waitForSelector("#dashEdit");
     expect(await a.locator("#dashMerge").count()).toBe(0);
     expect(await state(a)).toMatchObject({ editing: false, of: { p3: { chart: { kind: "pie" } }, p5: { title: "依頼の件数" }, p1: { title: "観測記録の件数" } } });
-    expect(await bar(a)).toContain("グラフ「種類ごとの件数」は別の画面のものに");
+    expect(await bar(a)).toContain("グラフ「種類ごとの件数」は別の画面のものを採用");
   });
 
   it("窓で選ぶ間にさらに保存されたら、新しい版と合わせ直す（同じところの選び方は残す）", async () => {
@@ -256,7 +256,7 @@ describe("共通の指標", () => {
     });
     await saved(a);
     expect(await data(a)).toMatchObject({ text: after, reload: 60, shared: { revision: 2 } });
-    expect(await bar(a)).toMatch(/^別の画面の版 \d+ から取り込み: 数値「.+」の題を「丙」に$/);
+    expect(await bar(a)).toMatch(/^別の画面の版 \d+ から取り込み: 数値「.+」の題を「丙」に変更$/);
   });
 });
 
@@ -291,7 +291,7 @@ describe("答えの届かなかった自分の保存", () => {
     await a.waitForTimeout(200);
     expect(await a.locator(".togetherBar:has-text('編集中に'), #dashTakeIn").count()).toBe(0);
     await saved(a);
-    expect(await says(a)).toContain(`「${TITLE}」は保存済み（自分の前の保存が、答えだけ届かずに版 ${was + 1} として残っていた）`);
+    expect(await says(a)).toContain(`「${TITLE}」は保存済み（自分の前の保存が、応答の未着のまま版 ${was + 1} として保存済み）`);
     expect(await a.locator(".togetherBar, #dashMerge").count()).toBe(0);
     expect(await state(a)).toMatchObject({ editing: false, dirty: false, item: { revision: was + 1 }, of: { p1: { title: "届かない" } } });
     expect((await history(a))[0].revision).toBe(was + 1);
@@ -302,10 +302,10 @@ describe("答えの届かなかった自分の保存", () => {
     await lose(a);
     await put(a, "p1", { title: "二度目" });
     await saved(a);
-    expect(await says(a)).toContain(`「${TITLE}」を保存（自分の前の保存も、答えだけ届かずに版 ${was + 1} として残っていた）`);
+    expect(await says(a)).toContain(`「${TITLE}」を保存（自分の前の保存も、応答の未着のまま版 ${was + 1} として保存済み）`);
     expect(await a.locator(".togetherBar").count()).toBe(0);
     expect(await state(a)).toMatchObject({ item: { revision: was + 2 }, of: { p1: { title: "二度目" } } });
-    expect((await history(a))[0].changes).toBe("数値「一度目」の題を「二度目」に");
+    expect((await history(a))[0].changes).toBe("数値「一度目」の題を「二度目」に変更");
   });
 
   it("そのあとにほかの人も保存していたら、その人の変更だけを知らせる", async () => {
@@ -316,8 +316,8 @@ describe("答えの届かなかった自分の保存", () => {
     await saved(s);
     await put(a, "p1", { title: "四度目" });
     await saved(a);
-    expect(await says(a)).toContain(`を保存（suzuki が保存した版 ${was + 2} の変更も入れて）`);
-    expect(await bar(a)).toMatch(new RegExp(`^suzuki の版 ${was + 2} から取り込み: 数値「.+」の題を「鈴木の題」に$`));
+    expect(await says(a)).toContain(`を保存（suzuki が保存した版 ${was + 2} の変更も含む）`);
+    expect(await bar(a)).toMatch(new RegExp(`^suzuki の版 ${was + 2} から取り込み: 数値「.+」の題を「鈴木の題」に変更$`));
     expect(await state(a)).toMatchObject({ item: { revision: was + 3 }, of: { p1: { title: "四度目" }, p2: { title: "鈴木の題" } } });
   });
 
@@ -328,8 +328,8 @@ describe("答えの届かなかった自分の保存", () => {
     await saved(s);
     await lose(a);
     await saved(a);
-    expect(await says(a)).toContain(`は保存済み（自分の前の保存が、答えだけ届かずに版 ${was + 2} として残っていた。suzuki が保存した版 ${was + 1} の変更も入れて）`);
-    expect(await bar(a)).toMatch(new RegExp(`^suzuki の版 ${was + 1} から取り込み: 数値「.+」の題を「鈴木の題 2」に$`));
+    expect(await says(a)).toContain(`は保存済み（自分の前の保存が、応答の未着のまま版 ${was + 2} として保存済み。suzuki が保存した版 ${was + 1} の変更も含む）`);
+    expect(await bar(a)).toMatch(new RegExp(`^suzuki の版 ${was + 1} から取り込み: 数値「.+」の題を「鈴木の題 2」に変更$`));
     expect(await state(a)).toMatchObject({ item: { revision: was + 2 }, of: { p1: { title: "五度目" }, p2: { title: "鈴木の題 2" } } });
   });
 
@@ -340,7 +340,7 @@ describe("答えの届かなかった自分の保存", () => {
     await put(b, "p2", { title: "別の画面の題" });
     await saved(b);
     await saved(a);
-    expect(await says(a)).toContain(`を保存（別の画面で保存した版 ${was + 1} の変更も入れて）`);
+    expect(await says(a)).toContain(`を保存（別の画面で保存した版 ${was + 1} の変更も含む）`);
     expect(await state(a)).toMatchObject({ item: { revision: was + 2 }, of: { p1: { title: "六度目" }, p2: { title: "別の画面の題" } } });
   });
 });
@@ -368,7 +368,7 @@ describe("編集中に先に保存された", () => {
     await put(s, "p1", { title: "共有された人の題" });
     await share(b, [{ ...SUZUKI, role: "view" }]);
     await s.click("#dashSave");
-    await s.waitForSelector("dialog.modal:has-text('編集中に共有が変わり、保存できなくなった')");
+    await s.waitForSelector("dialog.modal:has-text('編集中に共有が変更され、保存不可')");
     await s.click("dialog.modal button:has-text('別のダッシュボードとして保存')");
     await s.waitForSelector("#dashEdit");
     const now = await state(s);

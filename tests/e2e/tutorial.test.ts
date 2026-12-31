@@ -273,7 +273,7 @@ describe("チュートリアル", () => {
     await page.mouse.move(grid.x + grid.width - 2, spot.y + spot.height / 2, { steps: 6 });
     await page.mouse.up();
     await page.click("#dashArrange");
-    await page.getByRole("menuitem", { name: "高さをそろえる（段ごとに高いほうへ）" }).click();
+    await page.getByRole("menuitem", { name: "高さをそろえる（段ごとに最も高いパネルに合わせる）" }).click();
     await done();
   }, 120_000);
 

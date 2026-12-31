@@ -249,9 +249,9 @@ describe("入力の部品: 対象を続けて選び直す", () => {
       await dialog.locator("select[aria-label=対象の列]").selectOption("IMG_ID");
       await part.selectOption("work");
     });
-    expect(await now()).toEqual(["判読済み・分担", { part: "work", column: "IMG_ID" }, "選んだ画像の判"]);
+    expect(await now()).toEqual(["判読済み・分担", { part: "work", column: "IMG_ID" }, "選択した画像の"]);
     await edit(() => part.selectOption("obs_edit"));
-    expect(await now()).toEqual(["観測記録の直し", { part: "obs_edit" }, "選んだ観測記録"]);
+    expect(await now()).toEqual(["観測記録の編集", { part: "obs_edit" }, "選択した観測記"]);
   });
 
   it("共有の関心地域: 保存のあとの読み直しが遅くても、その間に始めた直しは残る", async () => {

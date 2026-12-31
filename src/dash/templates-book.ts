@@ -16,7 +16,7 @@ export type TemplateGroup = "work" | "plan" | "obs" | "quality";
 /** 見出し（この順）。 */
 export const TEMPLATE_GROUPS: [TemplateGroup, string, string][] = [
   ["work", "現場の作業", "毎日の判読・確認・当直"], ["plan", "撮像計画", "依頼・予定・上限・衛星・天気"],
-  ["obs", "観測と分析", "記録・個体・地名の動き"], ["quality", "品質と報告", "評価・精度・使われ方・まとめ"],
+  ["obs", "観測と分析", "記録・個体・地名の動き"], ["quality", "品質と報告", "評価・精度・使用状況・まとめ"],
 ];
 
 /** はじめからある 13 個の見出し。 */

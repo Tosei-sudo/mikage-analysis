@@ -146,7 +146,7 @@ export function dropOf(card: PlanCard, to: PlanLane, before: string | null, take
     const now = taken.findIndex((c) => c.key === card.key);
     const next = taken[now + 1]?.key ?? null;
     if (before === card.key || before === next || (before === null && now === taken.length - 1)) return null;
-    return before === null ? { op: "move", keys: [card.key], word: `ここに入れる（${place} 番目）` } : { op: "move", keys: [card.key], before, word: `ここに入れる（${place} 番目）` };
+    return before === null ? { op: "move", keys: [card.key], word: `ここに配置（${place} 番目）` } : { op: "move", keys: [card.key], before, word: `ここに配置（${place} 番目）` };
   }
   const word = `採用（${place} 番目。枠を超えても採用）`;
   return before === null ? { op: "take", keys: [card.key], last: true, word } : { op: "take", keys: [card.key], before, word };

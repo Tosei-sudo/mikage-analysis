@@ -2,7 +2,7 @@
 import { COLS, MAX_H, STEP, compact, docked, type Panel, type PanelKind } from "./model";
 
 export type Arrange = "widths" | "heights" | "gaps";
-export const ARRANGES: [Arrange, string][] = [["widths", "幅をそろえる（段ごとに等分）"], ["heights", "高さをそろえる（段ごとに高いほうへ）"], ["gaps", "横の隙間を詰める"]];
+export const ARRANGES: [Arrange, string][] = [["widths", "幅をそろえる（段ごとに等分）"], ["heights", "高さをそろえる（段ごとに最も高いパネルに合わせる）"], ["gaps", "横の隙間を詰める"]];
 
 /** 格子のパネルを、上の端（y）が同じものの組に（左から順）。 */
 function bands<T extends Panel>(panels: T[]): T[][] {

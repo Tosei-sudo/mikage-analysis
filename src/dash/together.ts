@@ -25,7 +25,7 @@ const TRIES = 4;
 
 /** 保存した人の呼び方（分からなければ「ほかの人」、自分なら「別の画面」）。 */
 const isMe = (user: string): boolean => Boolean(user) && user.toUpperCase() === (st.listing.peek()?.user ?? "").toUpperCase();
-const callOf = (user: string | undefined): string => (!user ? "ほかの人" : isMe(user) ? "別の画面" : user);
+const callOf = (user: string | undefined): string => (!user ? "他の人" : isMe(user) ? "別の画面" : user);
 /** 答えの届かなかった自分の保存の呼び方。 */
 const OWN = "自分の前の保存";
 /** 「suzuki の」「ほかの人の」。 */
@@ -188,7 +188,7 @@ async function meet(how: Joining["how"], base: DashItem, prev: Joining | null): 
   // 自分の前の保存が残っていれば、それを送ったときの自分の版から比べる（前に送った変更を、相手の変更と数えないように）
   const merged = mergeVersions(today(own?.mine ?? st.versionOf(base)), today(mine), st.versionOf(theirs));
   const picks = Object.fromEntries(merged.clashes.flatMap((c) => (prev?.merged.clashes.some((x) => sameClash(x, c)) ? [[c.key, prev.picks[c.key]]] : [])));
-  return { how, theirs, who, version, merged, picks, mine, sent: st.layout.peek(), note: prev ? `保存の前に、${byWhom(who)}版 ${version} を保存。選ぶところを確認して、もう一度保存` : "" };
+  return { how, theirs, who, version, merged, picks, mine, sent: st.layout.peek(), note: prev ? `保存の前に、${byWhom(who)}版 ${version} を保存。選択が必要な箇所を確認して、再度保存` : "" };
 }
 
 /** 選ぶところがなければ合わせて保存する（取り込む）。あれば窓を開く。chosen は窓で選んだもの。 */
@@ -211,15 +211,15 @@ async function join(how: Joining["how"], chosen: Joining | null = null): Promise
     }
   }
   if (!j) return false;
-  throw new Error("ほかの人の保存が続いている。少し待ってからもう一度保存");
+  throw new Error("他の人の保存が継続中。しばらく待ってから再度保存");
 }
 
 /** 取り込んだ変更の文（どちらのものにしたか・残したものも）。 */
 function tookLines({ merged: m, picks, who }: Joining, notes: string[]): string[] {
   return [
-    ...m.kept.theirs, ...m.clashes.map((c) => `${c.name}は${picks[c.key] === "theirs" ? whose(who) : "自分の"}ものに`), ...notes,
-    ...(m.moved.length ? [`両方で動かした${m.moved.slice(0, 3).join("・")}${m.moved.length > 3 ? ` ほか ${m.moved.length - 3} 枚` : ""}は、自分の位置・大きさに`] : []),
-    ...(m.own.length ? [`共通の条件${m.own.map((x) => `「${x}」`).join("")}のはじめの値は、自分のものに`] : []),
+    ...m.kept.theirs, ...m.clashes.map((c) => `${c.name}は${picks[c.key] === "theirs" ? whose(who) : "自分の"}ものを採用`), ...notes,
+    ...(m.moved.length ? [`両方で移動した${m.moved.slice(0, 3).join("・")}${m.moved.length > 3 ? ` ほか ${m.moved.length - 3} 枚` : ""}は、自分の位置・大きさを採用`] : []),
+    ...(m.own.length ? [`共通の条件${m.own.map((x) => `「${x}」`).join("")}の初期値は、自分のものを採用`] : []),
   ];
 }
 
@@ -228,7 +228,7 @@ function took(j: Joining): boolean {
   const { version, notes } = decide(j.merged, j.picks);
   st.rebase(j.theirs, version, false);
   taken.value = { id: j.theirs.id, who: j.who, revision: j.version, lines: tookLines(j, notes) };
-  status(`${byWhom(j.who)}保存した版 ${j.version} の変更を取り込み（まだ保存していない）`);
+  status(`${byWhom(j.who)}保存した版 ${j.version} の変更を取り込み（未保存）`);
   return true;
 }
 
@@ -242,14 +242,14 @@ async function write(j: Joining, base: DashItem): Promise<boolean> {
   if (kept && changes[0] === NO_CHANGES) {
     st.rebase(j.theirs, st.versionOf(j.theirs), true);
     take(j.theirs.id);
-    status(`「${j.theirs.title}」は保存済み（${OWN}が、答えだけ届かずに版 ${j.theirs.revision} として残っていた${own ? "" : `。${byWhom(j.who)}保存した版 ${j.version} の変更も入れて`}）`);
+    status(`「${j.theirs.title}」は保存済み（${OWN}が、応答の未着のまま版 ${j.theirs.revision} として保存済み${own ? "" : `。${byWhom(j.who)}保存した版 ${j.version} の変更も含む`}）`);
     return true;
   }
   const { item: saved, note } = await st.saveMerged(j.theirs, version, [...(own ? [] : [`${whose(j.who)}版 ${j.version} と合わせて保存`]), ...changes]).catch((e: unknown) => {
     st.keepUnsure(e, { id: base.id, from: base.revision, revision: j.theirs.revision + 1, sent: version, mine: j.mine, ...(own ? {} : { others: { who: j.who, revision: j.version } }) });
     throw e;
   });
-  const text = `「${saved.title}」を保存（${own ? `${OWN}も、答えだけ届かずに版 ${j.version} として残っていた` : `${byWhom(j.who)}保存した版 ${j.version} の変更も入れて`}）`;
+  const text = `「${saved.title}」を保存（${own ? `${OWN}も、応答の未着のまま版 ${j.version} として保存済み` : `${byWhom(j.who)}保存した版 ${j.version} の変更も含む`}）`;
   if (!going(base)) {
     status(note ? `${text}。${note}` : text, note ? "warn" : undefined);
     return true;
@@ -299,7 +299,7 @@ export async function apart(): Promise<boolean> {
 
 /** 編集中に削除された・共有が変わって保存できなくなった: 自分の版を別のダッシュボードとして残すか。 */
 async function removed(why: "gone" | "shut" = "gone"): Promise<boolean> {
-  const what = `「${st.storedNow()?.title ?? ""}」は${why === "gone" ? "編集中に削除済み" : "編集中に共有が変わり、保存できなくなった"}`;
+  const what = `「${st.storedNow()?.title ?? ""}」は${why === "gone" ? "編集中に削除済み" : "編集中に共有が変更され、保存不可"}`;
   if (!(await st.sure("保存", `${what}。自分の版を別のダッシュボードとして保存`, "別のダッシュボードとして保存"))) return false;
   return st.saveApart();
 }

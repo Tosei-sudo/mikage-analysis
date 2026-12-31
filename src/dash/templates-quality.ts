@@ -24,7 +24,7 @@ const topKind = (r: Resolver) => { const k = q(r.col(OBS, "kind")); return `TRIM
 export const QUALITY_TEMPLATES: Template[] = [
   {
     id: "imageReviews", title: "画像の評価", needs: [REVIEW],
-    description: "画像の評価（可・一部・不可）の割合と可視率を、日ごと・衛星ごと・地名ごと・理由ごとに。地名の最後の評価の地図と一覧も。期間（はじめは 30 日）は撮像日時",
+    description: "画像の評価（可・一部・不可）の割合と可視率を、日ごと・衛星ごと・地名ごと・理由ごとに表示。地名の最後の評価の地図と一覧も表示。期間（既定は 30 日）は撮像日時",
     make: (r) => {
       const d = "画像の評価";
       const c = (role: string) => r.col(REVIEW, role);
@@ -37,12 +37,12 @@ export const QUALITY_TEMPLATES: Template[] = [
       const reason = q(c("reasons"));
       const area = has(r, REVIEW, "areaName") ? c("areaName") : c("areaId");
       return {
-        title: "画像の評価", description: "画像の評価の割合と、使えなかった理由", period: "30d",
+        title: "画像の評価", description: "画像の評価の割合と、可でない理由", period: "30d",
         data: [firstData(r, "reviews", d)], links: [],
         metrics: [firstMetric(r, "good", d), ...(visible ? [firstMetric(r, "visible", d)] : [])],
         panels: [
           topList("t1", "衛星", d, c("satellite")),
-          ...(has(r, REVIEW, "reviewedBy") ? [topList("t11", "評価した人", d, c("reviewedBy"))] : []),
+          ...(has(r, REVIEW, "reviewedBy") ? [topList("t11", "評価者", d, c("reviewedBy"))] : []),
           panel("t2", "gauge", "「可」の割合", [0, 0, 3, 4], { data: d, build: count({ metric: firstMetric(r, "good").name }) }),
           panel("t3", "number", "評価", [3, 0, 3, visible ? 2 : 4], { data: d, build: count(), number: { value: "", reference: "", unit: "件" } }),
           ...(visible ? [panel("t4", "number", "平均の可視率", [3, 2, 3, 2], { data: d, build: count({ metric: firstMetric(r, "visible").name }), number: { value: "", reference: "", unit: "" } })] : []),
@@ -61,7 +61,7 @@ export const QUALITY_TEMPLATES: Template[] = [
               text: `SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY ${q(area)} ORDER BY ${q(time)} DESC) AS "順" FROM ${q(d)}) WHERE "順" = 1`,
             })],
             [4, (at) => panel("t10", "table", "評価の一覧", at, {
-              data: d, text: listSql(r, REVIEW, d, [["imageTime", "撮像日時", "time"], ["rating", "評価"], ["visible", "可視率"], ["areaName", "地名"], ["reasons", "理由"], ["satellite", "衛星"], ["reviewedBy", "評価した人"], ["imageName", "画像"]], [has(r, REVIEW, "id") ? c("id") : "OBJECTID"], `${q(time)} DESC`),
+              data: d, text: listSql(r, REVIEW, d, [["imageTime", "撮像日時", "time"], ["rating", "評価"], ["visible", "可視率"], ["areaName", "地名"], ["reasons", "理由"], ["satellite", "衛星"], ["reviewedBy", "評価者"], ["imageName", "画像"]], [has(r, REVIEW, "id") ? c("id") : "OBJECTID"], `${q(time)} DESC`),
               rules: [{ column: "評価", op: "=", value: "不可", color: "", background: "#fee2e2", row: true }, { column: "評価", op: "=", value: "一部", color: "", background: "#fef3c7", row: true }],
             })],
           ]),
@@ -71,7 +71,7 @@ export const QUALITY_TEMPLATES: Template[] = [
   },
   {
     id: "aiAccuracy", title: "AI 検出の精度", needs: [AI, OBS],
-    description: "外部 AI の検出を観測記録（正解）と照合し、正検出・誤検出・見落とし、適合率・再現率、モデルごとの推移と検出の地図を。モデル・クラスで絞る。期間（はじめは 30 日）は検出日時",
+    description: "外部 AI の検出を観測記録（正解）と照合し、正検出・誤検出・見落とし、適合率・再現率、モデルごとの推移と検出の地図を表示。モデル・クラスで絞り込み。期間（既定は 30 日）は検出日時",
     make: (r) => {
       const d = "AI検出";
       const truth = "観測記録";
@@ -81,7 +81,7 @@ export const QUALITY_TEMPLATES: Template[] = [
       const deleted = notDeleted(r, OBS);
       const view = (id: string, title: string, at: At, tab: string) => viewAt(id, "ai_results", at, d, time, { truth, tab }, { title });
       return {
-        title: "AI 検出の精度", description: "AI の検出と観測記録の照合（検出のある画像の記録を正解に）", period: "30d",
+        title: "AI 検出の精度", description: "AI の検出と観測記録の照合（検出のある画像の記録を正解とみなす）", period: "30d",
         data: [
           plainData(r, AI, d, "id", "detectedAt"),
           // 正解: 検出のある画像の記録だけを読む。撮像日時では絞らない（前に撮った画像を今週検出しても、正解が欠けないように）
@@ -104,14 +104,14 @@ export const QUALITY_TEMPLATES: Template[] = [
   },
   {
     id: "teachData", title: "AI教師データの書き出し", needs: [OBS], uses: [TAXONOMY, IMG, ...SATELLITE_TABLES],
-    description: "分類体系のツリーと衛星のツリーで絞った、観測記録のある画像の一覧から画像を選び、画像ごとの GeoJSON（画像ファイルの画素での枠）を ZIP で保存。押した画像の表示と種別ごとの記録の数も。期間（はじめは 90 日）は撮像日時",
+    description: "分類体系のツリーと衛星のツリーで絞り込んだ、観測記録のある画像の一覧から画像を選択し、画像ごとの GeoJSON（画像ファイルの画素での枠）を ZIP で保存。押した画像と種別ごとの記録の数も表示。期間（既定は 90 日）は撮像日時",
     make: (r) => {
       const d = "観測記録";
       const time = r.col(OBS, "imageTime");
       const [kind, image] = [r.col(OBS, "kind"), r.col(OBS, "imageId")];
       const present = has(r, OBS, "present") ? `${q(r.col(OBS, "present"))} = 1 AND ` : "";
       return {
-        title: "AI教師データの書き出し", description: "分類と衛星で画像を選び、画像ごとの GeoJSON を ZIP で保存", period: "90d",
+        title: "AI教師データの書き出し", description: "分類と衛星で画像を選択し、画像ごとの GeoJSON を ZIP で保存", period: "90d",
         data: [obsData(r, d)], links: [],
         panels: [
           tree("t1", "分類体系", d, { ...treeSelector("taxonomy", []), column: kind }, [0, 0, 3, 10]),
@@ -121,7 +121,7 @@ export const QUALITY_TEMPLATES: Template[] = [
           panel("t5", "chart", "種別ごとの記録（在）", [8, 10, 4, 8], {
             data: d, chart: { ...chart("bar"), x: kind, ys: ["件数"] },
             text: `SELECT ${q(kind)}, COUNT(*) AS "件数" FROM ${q(d)} WHERE ${present}${q(kind)} IS NOT NULL GROUP BY 1 ORDER BY 2 DESC`,
-            note: "学習の種別のかたよりの目安。棒を押すとその種別の画像に絞る",
+            note: "学習の種別の偏りの目安。棒を押すとその種別の画像に絞り込み",
           }),
         ],
       };
@@ -129,7 +129,7 @@ export const QUALITY_TEMPLATES: Template[] = [
   },
   {
     id: "weekly", title: "週のまとめ", needs: [OBS], uses: [IMG, DONE, ALERT, HISTORY],
-    description: "この 7 日の画像・判読・観測記録・通報・撮像率を前の 7 日と比べ、曜日ごと・大分類ごと・増えた個体と消えた個体・場所を 1 枚に。「書き出す」で PNG・PowerPoint に",
+    description: "この 7 日の画像・判読・観測記録・通報・撮像率を前の 7 日と比較し、曜日ごと・大分類ごとの件数、増えた個体と消えた個体、場所を 1 枚に表示。「書き出す」で PNG・PowerPoint に保存",
     make: (r) => {
       const obs = "観測記録";
       const time = r.col(OBS, "imageTime");
@@ -163,7 +163,7 @@ export const QUALITY_TEMPLATES: Template[] = [
       const thing = r.col(OBS, "objectId");
       number("t5", "記録した対象物", obs, { build: count({ measure: "distinct", of: thing }) }, "");
       says.push([`COUNT(*) AS "記録", COUNT(DISTINCT ${q(thing)}) AS "対象物"`, "観測記録 {記録} 件（対象物 {対象物}）"]);
-      says.push([`(SELECT ${top} || '（' || COUNT(*) || ' 件）' FROM ${q(obs)} WHERE ${q(r.col(OBS, "kind"))} IS NOT NULL GROUP BY ${top} ORDER BY COUNT(*) DESC LIMIT 1) AS "最多"`, "いちばん多い大分類: {最多}"]);
+      says.push([`(SELECT ${top} || '（' || COUNT(*) || ' 件）' FROM ${q(obs)} WHERE ${q(r.col(OBS, "kind"))} IS NOT NULL GROUP BY ${top} ORDER BY COUNT(*) DESC LIMIT 1) AS "最多"`, "最も多い大分類: {最多}"]);
       if (r.has(ALERT)) {
         data.push(plainData(r, ALERT, alert, "OBJECTID", "reportedAt"));
         if (has(r, ALERT, "obsId")) links.push(link(alert, r.col(ALERT, "obsId"), obs, r.col(OBS, "id")));

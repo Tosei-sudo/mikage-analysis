@@ -26,11 +26,11 @@ const REQ = "TBL_IMAGING_REQUEST", HISTORY = "TBL_REQUEST_HISTORY", DONE = "TBL_
 const STEPS_DAYS = 14;
 
 export const TL_PRESETS: TimelinePreset[] = [
-  { id: "shot", label: "地点ごとの撮像予定", table: "TBL_REQUEST_SHOT", hint: "行は依頼（地点）、撮像時刻を点で。衛星で色分け" },
-  { id: "outage", label: "衛星の障害の期間", table: "TBL_SATELLITE_OUTAGE", hint: "行は衛星、発生〜復旧の帯（復旧前は復旧見込み、見込みもなければ今まで）。復旧済み・復旧見込み・復旧未定で色分け" },
+  { id: "shot", label: "地点ごとの撮像予定", table: "TBL_REQUEST_SHOT", hint: "行は依頼（地点）、撮像時刻を点で表示。衛星で色分け" },
+  { id: "outage", label: "衛星の障害の期間", table: "TBL_SATELLITE_OUTAGE", hint: "行は衛星、発生〜復旧の帯（復旧前は復旧見込み、見込みもなければ現在まで）。復旧済み・復旧見込み・復旧未定で色分け" },
   { id: "request", label: "撮像依頼の期間", table: "TBL_IMAGING_REQUEST", hint: "行は依頼、開始〜終了の帯。状態で色分け" },
   { id: "event", label: "イベントの期間", table: "TBL_EVENT", hint: "行はイベント、開始〜終了の帯。種類で色分け" },
-  { id: "steps", label: "撮像依頼の段取り", table: REQ, needs: [HISTORY], uses: [DONE], hint: "依頼ごとに、依頼の期間 → 撮像 → 判読 の 3 行。撮像済み・判読済みの割合を進捗に" },
+  { id: "steps", label: "撮像依頼の段取り", table: REQ, needs: [HISTORY], uses: [DONE], hint: "依頼ごとに、依頼の期間 → 撮像 → 判読 の 3 行。撮像済み・判読済みの割合を進捗として表示" },
 ];
 /** 設定ファイルの表で足せるもの。 */
 export const timelinesFor = (has: (table: string) => boolean): TimelinePreset[] => TL_PRESETS.filter((x) => [x.table, ...(x.needs ?? [])].every(has));
@@ -62,7 +62,7 @@ export function timelineOf(id: string, r: Resolver): TimelineMade | null {
   switch (id) {
     case "shot": {
       const lane = has("names") ? c("names") : c("requestId");
-      return made("", chartOf(lane, c("passTime"), "", has("satellite") ? c("satellite") : ""), "撮像予定の撮像時刻（点）を依頼ごとに。点を押すとその撮像予定を選ぶ");
+      return made("", chartOf(lane, c("passTime"), "", has("satellite") ? c("satellite") : ""), "撮像予定の撮像時刻（点）を依頼ごとに表示。点を押すとその撮像予定を選択");
     }
     case "outage": {
       // 終わり: 復旧日時、なければ復旧見込み、どちらもなければ今。色: 復旧済み・復旧見込み・復旧未定
@@ -74,13 +74,13 @@ export function timelineOf(id: string, r: Resolver): TimelineMade | null {
       const lane = has("satellite") ? c("satellite") : has("system") ? c("system") : c("id");
       return made(
         `SELECT *, COALESCE(${[...ends, "NOW()"].join(", ")}) AS "障害の終わり", CASE ${state} ELSE '復旧未定' END AS "復旧" FROM {DATA}`,
-        chartOf(lane, c("start"), "障害の終わり", "復旧"), "衛星ごとの障害の期間（発生〜復旧。復旧前は復旧見込み、見込みもなければ今まで）。帯を押すとその障害を選ぶ",
+        chartOf(lane, c("start"), "障害の終わり", "復旧"), "衛星ごとの障害の期間（発生〜復旧。復旧前は復旧見込み、見込みもなければ現在まで）。帯を押すとその障害を選択",
       );
     }
     case "request":
-      return made("", chartOf(c("name"), c("start"), c("end"), has("status") ? c("status") : has("category") ? c("category") : ""), "撮像依頼の期間（開始〜終了）。帯を押すとその依頼を選ぶ");
+      return made("", chartOf(c("name"), c("start"), c("end"), has("status") ? c("status") : has("category") ? c("category") : ""), "撮像依頼の期間（開始〜終了）。帯を押すとその依頼を選択");
     case "event":
-      return made("", chartOf(c("name"), c("start"), c("end"), has("kind") ? c("kind") : ""), "イベントの期間（開始〜終了）。帯を押すとそのイベントを選ぶ");
+      return made("", chartOf(c("name"), c("start"), c("end"), has("kind") ? c("kind") : ""), "イベントの期間（開始〜終了）。帯を押すとそのイベントを選択");
   }
   return null;
 }
@@ -130,7 +130,7 @@ SELECT * FROM (
   return {
     data: { name: p.label, lang: "sql", text, key: r.col(REQ, "id"), time: "-" }, text: "", title: p.label, size: [12, 9],
     chart: { kind: "timeline", x: "作業", ys: ["始まり", "終わり", "進捗"], color: "工程", levels: ["前の作業"], opts: { sort: "data" } },
-    note: `期間が終わっていないか、終わって ${STEPS_DAYS} 日までの撮像依頼を期限の早い順に。撮像の進捗は 撮像済み ÷ 出力した回数（完了の依頼は 100%）${read ? "、判読の進捗は 判読済み ÷ 届いた画像" : "。設定ファイルに判読済みの表がないため判読の行なし"}。帯を押すとその依頼を選ぶ`,
+    note: `期間の終了前か、終了から ${STEPS_DAYS} 日以内の撮像依頼を期限の早い順に表示。撮像の進捗は 撮像済み ÷ 出力した回数（完了の依頼は 100%）${read ? "、判読の進捗は 判読済み ÷ 届いた画像" : "。設定ファイルに判読済みの表がないため判読の行なし"}。帯を押すとその依頼を選択`,
   };
 }
 

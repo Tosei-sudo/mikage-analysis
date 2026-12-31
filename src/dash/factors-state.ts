@@ -183,7 +183,7 @@ export function givenOf(p: Panel, o: FactorOpts): Given | string {
   const missing = [...(o.measure === "sum" ? [o.of] : []), ...o.where.map((w) => w.column), ...o.path.map((w) => w.column)].find((c) => !columns.includes(c));
   if (missing) return `データ「${data}」に列「${missing}」なし`;
   const spans = spansOf(o, st.period.value);
-  if (!spans) return "比べるには、始まりと終わりのある期間を選択";
+  if (!spans) return "比較するには、開始と終了のある期間を選択";
   let conds: string[];
   try {
     conds = [...st.linkConds(p)(data), ...(time !== main ? st.periodConds(data) : [])];
@@ -208,7 +208,7 @@ export function showFactorRecords(g: Given, title: string): void {
   try {
     const conds = [...g.conds, periodWhere(g.input.time, `${g.spans.now[0]}~${g.spans.now[1]}`), ...g.input.fixed.map(fixedCond)];
     const t = st.dataStore().run(`SELECT * FROM ${quoteName(g.input.data)}`, {}, (n) => (n === g.input.data ? conds : []));
-    st.records.value = { title: `${title} の元の記録`, note: `データ「${g.input.data}」の ${t.rows.length.toLocaleString("ja-JP")} 件（今の期間 ${rangeText(g.spans.now)}）`, answer: { ...t, at: Date.now() }, data: g.input.data };
+    st.records.value = { title: `${title} の元の記録`, note: `データ「${g.input.data}」の ${t.rows.length.toLocaleString("ja-JP")} 件（現在の期間 ${rangeText(g.spans.now)}）`, answer: { ...t, at: Date.now() }, data: g.input.data };
   } catch (e) {
     status(`元の記録の読み込みに失敗: ${(e as Error).message}`, "bad", true);
   }
@@ -327,7 +327,7 @@ export function wordsOf(o: FactorOpts, r: FactorResult, names: Names): Words {
 /** 今の期間がまだ終わっていないとき・2 つの期間が重なるときの注意（なければ ""）。 */
 export function spanNote(s: FactorSpans): string {
   const today = dayText(Date.now());
-  if (s.now[0] <= today && today < s.now[1]) return `今の期間は途中（${rangeText([s.now[0], today])}）、前の期間は終わりまで（${rangeText(s.before)}）の比較`;
-  if (s.before[1] >= s.now[0]) return "2 つの期間に重なりあり（重なる日の記録は両方に入る）";
+  if (s.now[0] <= today && today < s.now[1]) return `現在の期間は途中まで（${rangeText([s.now[0], today])}）、前の期間は最後まで（${rangeText(s.before)}）の比較`;
+  if (s.before[1] >= s.now[0]) return "2 つの期間に重なりあり（重なる日の記録は両方に含まれる）";
   return "";
 }

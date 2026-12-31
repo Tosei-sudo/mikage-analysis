@@ -27,9 +27,9 @@ describe("枠へ動かす決まり", () => {
     expect(moveOf("有効", "active")).toBeNull();
   });
   it("置けない動きは理由つき（承認済みを申請中・差し戻しへ、差し戻し中・却下済み）", () => {
-    expect(moveOf("有効", "draft")).toEqual({ refused: "承認済みは申請中へ戻せない（止めるときは無効へ）" });
-    expect(moveOf("有効", "returned")).toEqual({ refused: "承認済みは差し戻し不可（止めるときは無効へ）" });
-    expect(moveOf("差し戻し", "active")).toEqual({ refused: "差し戻し中（申請者の出し直し待ち）" });
+    expect(moveOf("有効", "draft")).toEqual({ refused: "承認済みは申請中への変更不可（停止する場合は無効へ）" });
+    expect(moveOf("有効", "returned")).toEqual({ refused: "承認済みは差し戻し不可（停止する場合は無効へ）" });
+    expect(moveOf("差し戻し", "active")).toEqual({ refused: "差し戻し中（申請者の再申請待ち）" });
     expect(moveOf("却下", "active")).toEqual({ refused: "却下済みは変更不可" });
     expect([movable("申請中"), movable("有効"), movable("停止"), movable("差し戻し"), movable("却下")]).toEqual([true, true, true, false, false]);
   });
@@ -41,7 +41,7 @@ describe("枠へ動かす決まり", () => {
     expect(d.word).toBe("離すと却下・停止（2 件）");
     const back = dropOf([card("B", "有効")], "draft");
     expect(back.moving).toEqual([]);
-    expect(back.word).toBe("承認済みは申請中へ戻せない（止めるときは無効へ）");
+    expect(back.word).toBe("承認済みは申請中への変更不可（停止する場合は無効へ）");
     expect(dropOf([card("A", "申請中")], "active")).toMatchObject({ reason: "", word: "離すと承認" });
   });
 });

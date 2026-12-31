@@ -91,7 +91,7 @@ describe("MIKAGE の重ねるレイヤー", () => {
     // 上から地図の上の順。タイルのレイヤーは選べない、Web マップで非表示のものははじめは選ばない
     const rows = await layers.locator("label").allInnerTexts();
     expect(rows.map((x) => x.split("\n")[0])).toEqual(["陰影起伏", "地名", "区域 / 港の区域", "港湾施設"]);
-    expect(rows[0]).toContain("重ねられない種類");
+    expect(rows[0]).toContain("重ね合わせ不可の種類");
     expect(rows[2]).toContain("条件 ACTIVE = 1");
     expect(await page.getAttribute("#overlay-wm-0", "data-disabled")).not.toBeNull();
     expect(await page.getAttribute("#overlay-wm-1", "data-state")).toBe("unchecked");
@@ -189,7 +189,7 @@ describe("MIKAGE の重ねるレイヤー", () => {
     const rows = async () => Object.values(await results()).find((x) => x.answer?.columns.includes("KIND"))?.answer?.rows.length ?? 0;
     // 開いたときに読めなかった Web マップの知らせは、「更新」で読めたら消える
     await again(() => page.route(`${ITEM}/data*`, (r) => r.fulfill({ json: { error: { code: 503, message: "停止中" } }, headers: { "Access-Control-Allow-Origin": "*" } })));
-    await expect.poll(problems, { timeout: 30_000 }).toEqual([expect.stringMatching(/^Web マップ「港の施設と区域（サンプル）」を読めない: /)]);
+    await expect.poll(problems, { timeout: 30_000 }).toEqual([expect.stringMatching(/^Web マップ「港の施設と区域（サンプル）」の読み込みに失敗: /)]);
     await page.unroute(`${ITEM}/data*`);
     await page.getByRole("button", { name: "更新", exact: true }).click();
     await expect.poll(rows, { timeout: 30_000 }).toBe(4);

@@ -27,7 +27,7 @@ export class DailyPanel {
   private async run(changes: PlanChange[], cancelled: () => boolean): Promise<DailyResult> {
     return operate("web-daily", this.tool.svc.task, async () => {
       const r = await this.tool.run(this.item, changes, cancelled);
-      if (r.material && r.material !== this.stamp) throw new ToolUnavailable("Web ツールの答えが別の材料のもの");
+      if (r.material && r.material !== this.stamp) throw new ToolUnavailable("Web ツールの応答が別の材料のもの");
       return r;
     }, (e) => e instanceof ToolStopped);
   }
@@ -60,7 +60,7 @@ export class DailyPanel {
 
   /** 手の変更を足して計算し直させる（断られたら足さない）。 */
   async change(body: PlanChange, cancelled: () => boolean): Promise<DailyResult> {
-    if (!this.item) throw new ToolUnavailable("材料なし（「計算」から）");
+    if (!this.item) throw new ToolUnavailable("材料なし（「計算」を実行）");
     const changes = [...this.changes, body];
     const r = await this.run(changes, cancelled);
     this.changes = changes;

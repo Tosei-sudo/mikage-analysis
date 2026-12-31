@@ -76,10 +76,10 @@ describe("地図に重ねる行", () => {
     expect(l.colors).toEqual({ A: passColor(0), "B（スポットライト）": passColor(1) });
     const kinds = (name: string) => new Set(l.rows.filter((r) => r[2] === name).map((r) => r[1]));
     expect(kinds("A")).toEqual(new Set(["撮像可能な範囲", "地上軌跡", "時刻", "衛星の位置"]));
-    expect(kinds("B（スポットライト）")).toEqual(new Set(["撮像可能な範囲", "前後に振って撮れる範囲", "地上軌跡", "時刻", "衛星の位置"]));
+    expect(kinds("B（スポットライト）")).toEqual(new Set(["撮像可能な範囲", "前後に振って撮像可能な範囲", "地上軌跡", "時刻", "衛星の位置"]));
     for (const [i, r] of l.rows.entries()) {
       const shape = String(r[0]);
-      if (r[1] === "撮像可能な範囲" || r[1] === "前後に振って撮れる範囲") expect(shape).toMatch(/^(MULTI)?POLYGON/);
+      if (r[1] === "撮像可能な範囲" || r[1] === "前後に振って撮像可能な範囲") expect(shape).toMatch(/^(MULTI)?POLYGON/);
       if (r[1] === "地上軌跡") expect(shape).toMatch(/^LINESTRING/);
       if (r[1] === "時刻") {
         expect(shape).toMatch(/^POINT/);

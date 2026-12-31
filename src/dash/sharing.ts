@@ -4,7 +4,7 @@ import { type TeamBook, personName, teamsBelow } from "./places";
 
 /** 共有した相手ができること。 */
 export type MemberRole = "edit" | "view";
-export const MEMBER_ROLES: [MemberRole, string][] = [["edit", "編集できる"], ["view", "見るだけ"]];
+export const MEMBER_ROLES: [MemberRole, string][] = [["edit", "編集可能"], ["view", "閲覧のみ"]];
 /** 開いている人が何か: 作成者・編集できる・見るだけ・共有されていない（"" は設定ファイルを開いて使うときも）。 */
 export type DashRole = "owner" | MemberRole | "";
 
@@ -35,8 +35,8 @@ export const sharedWords = (members: Member[]): string => (members.length ? `${m
 export function memberNote(m: Pick<Member, "kind" | "name">, book: TeamBook | null): string {
   if (m.kind === "user") return book ? teamOf(m.name, book) : "";
   const team = book?.teams.find((t) => fold(t.name) === fold(m.name));
-  if (book && !team) return "チーム（今はなし。共有は効かない）";
-  if (team && !team.active) return "使用停止のチーム（共有は効かない）";
+  if (book && !team) return "チーム（現在はなし。共有は無効）";
+  if (team && !team.active) return "使用停止のチーム（共有は無効）";
   return team && teamsBelow(book!, team.name).length > 1 ? "チーム・下のチームも含む" : "チーム";
 }
 

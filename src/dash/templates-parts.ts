@@ -116,7 +116,7 @@ export function calendarAt(id: string, ids: string[], r: Resolver, at: At): { pa
     panel: panel(id, "calendar", "予定のカレンダー", at, {
       data: first.m.data.name, link: "highlight", ...(first.m.text ? { text: presetText(first.m, first.m.data.name) } : { build: count() }),
       calendar: { ...newCalendar(), ...first.m.cols, name: first.m.title }, ...(layers.length ? { layers } : {}),
-      note: `MIKAGE の表の予定（${found.map((x) => x.m.title).join("・")}）。予定を押すとその記録を選ぶ`,
+      note: `MIKAGE の表の予定（${found.map((x) => x.m.title).join("・")}）。予定を押すとその記録を選択`,
     }),
   };
 }

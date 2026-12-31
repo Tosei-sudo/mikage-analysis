@@ -51,11 +51,11 @@ export type Change =
 export type Effect = "data" | "error" | "value" | "maybe" | "less";
 /** 重い順の並び。 */
 export const EFFECTS: [Effect, string, string][] = [
-  ["data", "データごと止まる", "データの SQL に名前があり、そのデータを使うパネルがすべて止まる"],
-  ["error", "エラーになる", "パネルの SQL・グラフの項目・つなぐ列などに名前があり、そこだけ止まる"],
-  ["value", "値が変わる", "動くが、出る値が変わる"],
-  ["maybe", "要確認", "使っているが、列までは分からない（ビュー・SPARQL・MIKAGE の部品・式）"],
-  ["less", "列が消えるだけ", "表をそのまま出しているだけで、パネルは動く"],
+  ["data", "データごと停止", "データの SQL に名前があり、そのデータを使用するパネルがすべて停止"],
+  ["error", "エラー", "パネルの SQL・グラフの項目・結合する列などに名前があり、その部分のみ停止"],
+  ["value", "値の変化", "動作はするが、表示される値が変化"],
+  ["maybe", "要確認", "使用しているが、列までは特定不可（ビュー・SPARQL・MIKAGE の部品・式）"],
+  ["less", "列の欠落のみ", "表をそのまま表示しているため、パネルは動作"],
 ];
 export const effectLabel = (e: Effect): string => EFFECTS.find(([k]) => k === e)![1];
 const weight = (e: Effect): number => EFFECTS.findIndex(([k]) => k === e);
@@ -335,9 +335,9 @@ export class ImpactCheck {
 
   /** 列の分からない表（開くたびに読む Web マップの表・情報を読めない表）を使うなら、その理由。 */
   private unread(sql: string): string {
-    if (words(sql).some((w) => /^WM_/i.test(w))) return "Web マップの表を使うので調べられない";
+    if (words(sql).some((w) => /^WM_/i.test(w))) return "Web マップの表を使用しているため確認不可";
     const none = referenced(sql, this.tables.filter((t) => !t.columns.length).map((t) => t.name));
-    return none.length ? `${none.join("・")} の列を読めないので調べられない` : "";
+    return none.length ? `${none.join("・")} の列を読み込めないため確認不可` : "";
   }
 
   /** 列（"" は表ごと）を消す・名前を変える。 */
@@ -365,7 +365,7 @@ export class ImpactCheck {
     return Boolean(r?.error) && referenced(sql, [this.table!.name]).length > 0 && (!column || mentioned(sql, new Set([column])));
   }
   private why(sql: string, error: string): string {
-    return this.unread(sql) || `今すでに動かない（${error}）`;
+    return this.unread(sql) || `既に動作不可（${error}）`;
   }
 
   /** 列を消したときの、データ（SQL・計算する列・期間の日時・ID の列）への影響。 */
@@ -377,8 +377,8 @@ export class ImpactCheck {
       const gone = lostOf.get(d.name)!;
       if (dead.includes(d) || !gone.size) continue;
       for (const x of d.calc ?? []) if (gone.has(x.name)) hits.add(`${dataAt(d)}の計算する列「${x.name}」`, "error", "元の列なし");
-      if (d.time && gone.has(d.time)) hits.add(`${dataAt(d)}の期間の日時`, "value", "期間で絞れなくなる", ...own(d));
-      if (d.key && gone.has(d.key)) hits.add(`${dataAt(d)}の ID の列`, "maybe", "行の選び方が変わる");
+      if (d.time && gone.has(d.time)) hits.add(`${dataAt(d)}の期間の日時`, "value", "期間での絞り込みが不可", ...own(d));
+      if (d.key && gone.has(d.key)) hits.add(`${dataAt(d)}の ID の列`, "maybe", "行の選択方法が変化");
     }
     for (const d of l.data) if (this.broken(was.data.get(d.name), d.text, column)) hits.add(`${dataAt(d)}の SQL`, "maybe", this.why(d.text, was.data.get(d.name)!.error), ...own(d));
   }
@@ -459,7 +459,7 @@ export class ImpactCheck {
       }
       const none = (n: string | undefined) => Boolean(n) && n !== "-" && !got.columns.some((x) => fold(x) === fold(n!));
       for (const x of d.calc ?? []) if (none(x.name)) hits.add(`${dataAt(d)}の計算する列「${x.name}」`, "error", "元の列なし");
-      if (none(d.time)) hits.add(`${dataAt(d)}の期間の日時`, "value", `列 ${d.time} なし。期間で絞れない`, ...panels.filter((p) => p.data === d.name).map((p) => p.id));
+      if (none(d.time)) hits.add(`${dataAt(d)}の期間の日時`, "value", `列 ${d.time} なし。期間での絞り込み不可`, ...panels.filter((p) => p.data === d.name).map((p) => p.id));
       if (none(d.key)) hits.add(`${dataAt(d)}の ID の列`, "maybe", `列 ${d.key} なし`);
     }
     for (const p of panels) {
@@ -478,15 +478,15 @@ export class ImpactCheck {
   private pieces(l: Layout, panels: Panel[], hits: Hits, effect: Effect, inData: (data: string, column: string) => boolean, inPanel: (panel: string, column: string) => boolean): void {
     for (const x of l.links) {
       const bad = [[x.from, x.fromColumn], [x.to, x.toColumn]].filter(([d, c]) => inData(d, c));
-      if (bad.length) hits.add(`つなぐ列「${x.from}」と「${x.to}」`, effect, bad.map(([d, c]) => `${d} の ${c}`).join("・"));
+      if (bad.length) hits.add(`結合する列「${x.from}」と「${x.to}」`, effect, bad.map(([d, c]) => `${d} の ${c}`).join("・"));
     }
     for (const a of l.alerts ?? []) {
       const p = panels.find((q) => q.id === a.panel);
-      if (p && a.column && inPanel(p.id, a.column) && !hits.has(p.id, "error")) hits.add("知らせ", effect, `列 ${a.column}`, p.id);
+      if (p && a.column && inPanel(p.id, a.column) && !hits.has(p.id, "error")) hits.add("通知", effect, `列 ${a.column}`, p.id);
     }
     for (const b of l.bookmarks ?? []) {
       const bad = b.sels.some((s) => s.dims?.some((c) => inData(panels.find((p) => p.id === s.panel)?.data ?? "", c)));
-      if (bad) hits.add(`条件の組「${b.name}」`, effect, "選んだ値の列");
+      if (bad) hits.add(`条件の組「${b.name}」`, effect, "選択した値の列");
     }
   }
 
@@ -497,7 +497,7 @@ export class ImpactCheck {
     const of = (d: DataDef) => panels.filter((p) => p.data && [p.data, ...referenced(sqlOf(p, []), names)].includes(d.name)).map((p) => p.id);
     const viewNames = this.views.map((v) => v.name);
     const view = (sql: string, ids: string[]) => {
-      for (const v of referenced(sql, viewNames)) hits.add(`ビュー ${v}`, "maybe", `${t.title}をもとにしたビュー`, ...ids);
+      for (const v of referenced(sql, viewNames)) hits.add(`ビュー ${v}`, "maybe", `${t.title}を元にしたビュー`, ...ids);
     };
     const sparql = (text: string, at: string, ids: string[]) => {
       const why = sparqlUses(text, t, this.tables, column);
@@ -513,7 +513,7 @@ export class ImpactCheck {
         else sparql(p.text, "SPARQL のパネル", [p.id]);
       }
       const [name, used] = partTables(p);
-      if (used.includes(t.kind)) hits.add(`MIKAGE の部品「${name}」`, "maybe", "部品の中でこの表を使う", p.id);
+      if (used.includes(t.kind)) hits.add(`MIKAGE の部品「${name}」`, "maybe", "部品の中でこの表を使用", p.id);
     }
   }
 }
@@ -572,7 +572,7 @@ export async function impactOf(change: Change, boards: Board[], tables: ImpactTa
       try {
         got = check.one(boards[i]);
       } catch (e) {
-        got = { board: boards[i], hits: [{ at: "ダッシュボードの構成", effect: "maybe", panels: [], why: `調べられない（${(e as Error).message}）` }], panels: [], stopped: [], worst: "maybe" };
+        got = { board: boards[i], hits: [{ at: "ダッシュボードの構成", effect: "maybe", panels: [], why: `確認不可（${(e as Error).message}）` }], panels: [], stopped: [], worst: "maybe" };
       }
       if (got) out.push(got);
     }
@@ -636,7 +636,7 @@ export function rowsOf(list: BoardImpact[], titleOf: (p: Panel) => string): Impa
 /** 作成者へのコメント: 書いた文のあとに、そのダッシュボードの影響を受けるところ（most 文字まで）。 */
 export function commentOf(text: string, b: BoardImpact, titleOf: (p: Panel) => string, most = 2000): string {
   const lines = rowsOf([{ ...b, board: { ...b.board, hidden: false } }], titleOf).map((r) => `・${r.at}: ${effectLabel(r.effect)}${r.panels.length ? `（${r.panels.join("、")}）` : ""}`);
-  let out = `${text.trim()}\n\n影響を受けるところ`;
+  let out = `${text.trim()}\n\n影響を受ける箇所`;
   for (let i = 0; i < lines.length; i++) {
     const rest = `\n・ほか ${lines.length - i} か所`;
     if (out.length + lines[i].length + 1 + (i < lines.length - 1 ? rest.length : 0) > most) return out.length + rest.length <= most ? out + rest : out.slice(0, most);

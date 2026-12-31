@@ -127,7 +127,7 @@ describe("コメント", () => {
     await other.selectOption(".talkPane [aria-label=付けるところ]", "");
     await other.fill(".talkPane textarea[aria-label=画面全体にコメント]", "月曜の打ち合わせで使う");
     await other.click(".talkPane button:has-text('書く')");
-    await other.waitForSelector("#status .msg.bad:has-text('コメントを書けない')", { timeout: 30_000 });
+    await other.waitForSelector("#status .msg.bad:has-text('コメントの記入に失敗')", { timeout: 30_000 });
     await other.unroute("**/mikage/dashboards/comment", lost);
     expect(await other.inputValue(".talkPane textarea")).toBe("月曜の打ち合わせで使う");
     await other.click(".talkPane button:has-text('書く')");
@@ -227,7 +227,7 @@ describe("変更履歴", () => {
     await mine.click("#dashHistory");
     await mine.waitForSelector(".versionRow[data-revision='2']");
     expect(await mine.locator(".versionRow[data-revision='2'] .versionChanges li").allTextContents()).toEqual(
-      expect.arrayContaining(["題名を「コメントの試し」から「コメントの試し（改）」に", "数値「画像の件数」を削除"]));
+      expect.arrayContaining(["題名を「コメントの試し」から「コメントの試し（改）」に変更", "数値「画像の件数」を削除"]));
     expect(await mine.textContent(".versionRow[data-revision='1'] .versionChanges")).toBe("新しく作成");
     expect(await mine.locator(".versionRow[data-revision='2'] button").count()).toBe(0);
   });

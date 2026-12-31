@@ -5,7 +5,7 @@ import { addDays, addMonths } from "./compare";
 export type TimeStep = "day" | "week" | "month";
 export const TIME_STEPS: [TimeStep, string][] = [["day", "1 日ずつ"], ["week", "1 週ずつ"], ["month", "1 か月ずつ"]];
 /** 進める速さ（1 こまの間。ミリ秒）。 */
-export const SPEEDS: [number, string][] = [[2000, "ゆっくり"], [1000, "ふつう"], [500, "速く"]];
+export const SPEEDS: [number, string][] = [[2000, "低速"], [1000, "標準"], [500, "高速"]];
 /** こまの数の上限（日ずつで長い範囲は、帯のはじめを後ろに寄せる）。 */
 export const MAX_STEPS = 400;
 

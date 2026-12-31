@@ -171,7 +171,7 @@ describe("撮像依頼の有効・無効", () => {
       expect(await statusOf("E2E-B-4")).toBe("差し戻し");
       // 承認済みを申請中へは置けない（そのまま）
       await dragTo(card("E2E-B-1"), lane("draft"));
-      await said("承認済みは申請中へ戻せない");
+      await said("承認済みは申請中への変更不可");
       expect(await statusOf("E2E-B-1")).toBe("有効");
       const log = (await rowsOf(APPROVALS, "REQ_ID LIKE 'E2E-B-%'")).map((f) => `${f.attributes.REQ_ID} ${f.attributes.ACTION}`).sort();
       expect(log).toEqual(["E2E-B-1 承認", "E2E-B-2 停止", "E2E-B-3 再開", "E2E-B-4 差し戻し"]);

@@ -52,7 +52,7 @@ const tables = (over: Rows = {}): Rows => ({
 describe("分類体系と活動の棚卸し", () => {
   it("使われ方は記録日時から。件数は下の分類の分も、名前の変わった分類は分類 ID で今の分類に。消した記録と諸元項目の行は数えない", () => {
     const { db, get } = world(tables());
-    expect(get(`SELECT "分類", "使われ方", "件数", "人", "使うチーム", "下の分類" FROM "分類" ORDER BY "CLASS_ID"`)).toEqual([
+    expect(get(`SELECT "分類", "使用状況", "件数", "人", "使用チーム", "下の分類" FROM "分類" ORDER BY "CLASS_ID"`)).toEqual([
       ["船舶", "使用中", 4, 2, "第 1 チーム、第 2 チーム", 5], ["船舶 > 貨物船", "使用中", 3, 2, "第 1 チーム、第 2 チーム", 0],
       ["船舶 > コンテナ船", "90 日以上なし", 1, 1, "第 1 チーム", 0], ["船舶 > コンテナー船", "追加したばかり", 0, null, null, 0], ["船舶 > 漁船", "未使用", 0, null, null, 0],
       ["航空機", "1 年以上なし", 1, 1, "チームなし", 2], ["航空機 > 輸送機", "1 年以上なし", 1, 1, "チームなし", 0], ["航空機 > その他", "未使用", 0, null, null, 0],
@@ -69,7 +69,7 @@ describe("分類体系と活動の棚卸し", () => {
 
   it("活動は見出しを外して 1 語ずつ。どの分類の「活動」にもない言葉は手入力、活動の欄のない大分類は「一覧なし」", () => {
     const { db, get } = world(tables());
-    expect(get(`SELECT "大分類", "活動", "一覧", "使われ方", "件数" FROM "活動一覧" ORDER BY 1, 2`)).toEqual([
+    expect(get(`SELECT "大分類", "活動", "一覧", "使用状況", "件数" FROM "活動一覧" ORDER BY 1, 2`)).toEqual([
       ["航空機", "駐機", "一覧なし", "1 年以上なし", 1], ["船舶", "停泊", "一覧にあり", "使用中", 2], ["船舶", "停泊中", "手入力", "使用中", 1],
       ["船舶", "航行", "一覧にあり", "90 日以上なし", 1], ["船舶", "錨泊", "一覧にあり", "未使用", 0],
     ].sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : String(a[0]) > String(b[0]) ? 1 : String(a[1]) < String(b[1]) ? -1 : 1)));
@@ -84,12 +84,12 @@ describe("分類体系と活動の棚卸し", () => {
       return m.panels.map((p) => p.title);
     };
     const all = run(world(tables()));
-    expect(all).toEqual(expect.arrayContaining(["1 チームだけが使う分類", "月ごとに増えた分類", "活動の使われ方（手入力・使っていない順）"]));
+    expect(all).toEqual(expect.arrayContaining(["1 チームのみが使用する分類", "月ごとに増えた分類", "活動の使用状況（手入力・件数の少ない順）"]));
     const t = tables();
     delete t.TBL_USERS;
     t.TBL_TAXONOMY = [["OBJECTID", "PATH"], CLASSES.map((c, i) => [i + 1, c[1]])];
     const few = run(world(t));
-    expect(few).toEqual(expect.arrayContaining(["1 人だけが使う分類", "使われ方の割合"]));
+    expect(few).toEqual(expect.arrayContaining(["1 人のみが使用する分類", "使用状況の割合"]));
     expect(few.some((x) => x.includes("活動"))).toBe(false);
   });
 

@@ -249,7 +249,7 @@ export function allZones(): ZoneChoice[] {
   const rest = list.filter((z) => z.includes("/") && !z.startsWith("Etc/") && !known.has(canonical(z))).map((zone): ZoneChoice => {
     const cut = zone.indexOf("/");
     const name = zone.slice(zone.lastIndexOf("/") + 1).replaceAll("_", " ");
-    return { zone, name, place: zone.slice(0, cut), group: "ほかの時間帯", words: [name, zone].map(foldText) };
+    return { zone, name, place: zone.slice(0, cut), group: "他の時間帯", words: [name, zone].map(foldText) };
   });
   every = [...cities, ...rest];
   return every;
@@ -265,7 +265,7 @@ export function typedOffset(typed: string): number | null {
 }
 
 const fixedZone = (min: number): string => (min ? `${min < 0 ? "-" : "+"}${p2(Math.floor(Math.abs(min) / 60))}:${p2(Math.abs(min) % 60)}` : "UTC");
-const fixedChoice = (min: number): ZoneChoice => ({ zone: fixedZone(min), name: offsetText(min), place: "時差を固定・夏時間なし", group: "決まった時差", words: [] });
+const fixedChoice = (min: number): ZoneChoice => ({ zone: fixedZone(min), name: offsetText(min), place: "時差を固定・夏時間なし", group: "固定の時差", words: [] });
 
 /** 打った言葉で探した時間帯。時差なら、決まった時差と、今その時差の都市。 */
 export function searchZones(typed: string, now: number): ZoneChoice[] {
