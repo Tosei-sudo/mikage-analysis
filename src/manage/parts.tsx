@@ -35,18 +35,22 @@ export function Fact({ label, children, title }: { label: string; children: Reac
     </div>
   );
 }
-/** 書き換えるもの（書き換えたもの）の件数。0 件の表は出さない。 */
-export function Facts({ counts, more, label }: { counts: readonly Count[]; more: Special; label: string }) {
+/** 書き換えるもの（書き換えたもの）の件数。0 件の表は出さない。to: 付け直す先の名前。 */
+export function Facts({ counts, more, label, to = "" }: { counts: readonly Count[]; more: Special; label: string; to?: string }) {
   const [records, ...rest] = counts.filter((c) => c.rows > 0);
   const one = (c: Count) => <Fact key={c.key} label={c.label} title={c.writable ? undefined : c.why}>{m.count(c.rows)} 件{c.writable ? "" : <span className="ml-1.5 text-xs font-normal text-warning">書き換え不可</span>}</Fact>;
   const [below, own, things] = [m.movedWord(more.below), m.movedWord(more.individuals), more.things?.joined ?? 0];
   const classes = more.classes ?? [];
-  if (!records && !below && !own && !things && !classes.length) return <Note>書き換えるデータなし（分類体系だけを変更）</Note>;
+  const again = more.relabel;
+  if (!records && !below && !own && !things && !classes.length && !again) return <Note>書き換えるデータなし（分類体系だけを変更）</Note>;
   const locked = counts.filter((c) => c.rows > 0 && !c.writable);
   return (
     <>
       <dl aria-label={label} className="grid grid-cols-1 gap-x-8 @lg:grid-cols-2">
+        {again ? <Fact label="対象物">{m.count(again.things)} 個</Fact> : null}
         {records ? one(records) : null}
+        {again?.moved ? <Fact label="個体の登録">{m.count(again.moved)} 個を「{to}」へ移動</Fact> : null}
+        {again?.made ? <Fact label="新しい分類">「{to}」を作成</Fact> : null}
         {below ? <Fact label="下の分類">{below}</Fact> : null}
         {own ? <Fact label="個体">{own}</Fact> : null}
         {things ? <Fact label="対象物" title="統合する個体の対象物を、残す個体の対象物に合わせる">{m.count(things)} を合わせる</Fact> : null}
@@ -106,30 +110,31 @@ export function Halfway({ h, wait }: { h: Change; wait: string }) {
 
 // ---- 手で直すもの ----------------------------------------------------------------------------------------------
 
-/** 手で直すものの行と、その一覧の窓（なければ何も出さない）。 */
-export function ByHand({ uses, names }: { uses: Use[] | null; names: readonly string[] }) {
+/** 名前が出てくるダッシュボードと共通の指標の、行と一覧の窓。fix: 統合（前の名前がなくなるので、手で直す）。付け直しは分類が残るので、確かめるだけ。 */
+export function ByHand({ uses, names, fix = true }: { uses: Use[] | null; names: readonly string[]; fix?: boolean }) {
   useEffect(st.readBooks, []);
   const open = st.usesOpen.value;
   const error = st.booksError.value;
   if (error) return <Problem>ダッシュボードの確認に失敗: {error}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={st.rereadBooks}>もう一度</Button></Problem>;
   if (!uses) return <Note className="flex items-center gap-1.5"><Spinner className="size-3.5" />名前が出てくるダッシュボードを確認中</Note>;
-  const said = names.map((x) => `「${x}」`).join("");
+  const said = `${names.slice(0, 4).map((x) => `「${x}」`).join("")}${names.length > 4 ? `ほか ${names.length - 4} つ` : ""}`;
+  const title = `${fix ? "手で直すもの" : "ダッシュボード"} ${uses.length} 件`;
   return (
     <>
       {uses.length ? (
         <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-          <b className="font-semibold text-warning">手で直すもの {uses.length} 件</b>
-          <span className="text-muted-foreground">{said}が出てくるダッシュボード{uses.some((u) => u.shared) ? "と共通の指標" : ""}</span>
+          <b className="font-semibold text-warning">{title}</b>
+          <span className="text-muted-foreground">{said}が{fix ? "出てくるダッシュボード" : "SQL・設定に出てくるダッシュボード"}{uses.some((u) => u.shared) ? "と共通の指標" : ""}</span>
           <Button variant="link" size="sm" className="h-auto p-0" onClick={() => { st.usesOpen.value = true; }}>一覧を見る</Button>
         </p>
       ) : <Note>{said}が出てくるダッシュボードなし</Note>}
       <Dialog open={open} onOpenChange={(v) => { st.usesOpen.value = v; }}>
         <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>手で直すもの {uses.length} 件</DialogTitle>
-            <DialogDescription>SQL・式・設定に{said}が出てくるもの。統合では書き換わらないので、統合のあとに編集</DialogDescription>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>SQL・式・設定に{said}が出てくるもの。{fix ? "統合では書き換わらないので、統合のあとに編集" : "付け直した記録が、この名前では当たらなくなることがある。直すかは、開いて確かめる"}</DialogDescription>
           </DialogHeader>
-          <ul className="min-h-0 overflow-y-auto border-y" aria-label="手で直すもの">
+          <ul className="min-h-0 overflow-y-auto border-y" aria-label={title}>
             {uses.map((u) => <UseRow key={u.board?.id ?? u.shared!.id} u={u} />)}
             {uses.length ? null : <li className="py-3 text-sm text-muted-foreground">残りなし</li>}
           </ul>
@@ -163,16 +168,18 @@ function UseRow({ u }: { u: Use }) {
 /** 書き換えた件数・書き換えられなかったもの・残した分類・元に戻さなかったもの・手で直すもの。 */
 export function Outcome({ d }: { d: Detail }) {
   const uses = st.usesAfter(d);
-  const skipped = st.isFix(d) && d.state === "DONE";
+  const again = st.isRelabel(d);
+  const skipped = (st.isFix(d) || again) && d.state === "DONE";
+  const what = again ? "付け直し" : st.isFix(d) ? "直し" : "統合";
   return (
     <>
       {d.failed.length ? <Notice tone="warn">書き換えられなかった表:{d.failed.map((f) => `\n${f.label}: ${f.why}`)}</Notice> : null}
-      {d.stay.length ? <Notice tone="warn">残した分類: {d.stay.map(m.shown).join("、")}（統合の途中で、下に分類か個体が足されたため）</Notice> : null}
-      {st.isMerge(d) ? <Part title="書き換えたもの"><Facts counts={d.counts} more={d} label="書き換えたもの" /></Part> : null}
+      {d.stay.length ? <Notice tone="warn">残した分類: {d.stay.map(m.shown).join("、")}（{again ? "ほかの記録などが使っているため" : "統合の途中で、下に分類か個体が足されたため"}）</Notice> : null}
+      {st.isMerge(d) || again ? <Part title="書き換えたもの"><Facts counts={d.counts} more={d} label="書き換えたもの" to={m.leafOf(d.after)} /></Part> : null}
       {d.fix ? <Fixed fix={d.fix} /> : null}
       {d.leftCount ? (
-        <Part title={`${skipped ? "直さなかったもの" : "元に戻さなかったもの"} ${m.count(d.leftCount)} 件`}>
-          <Note>{skipped ? "点検の" : st.isFix(d) ? "直した" : "統合の"}あとに人が変えたため、そのまま</Note>
+        <Part title={`${!skipped ? "元に戻さなかったもの" : again ? "付け直さなかったもの" : "直さなかったもの"} ${m.count(d.leftCount)} 件`}>
+          <Note>{skipped ? (again ? "「付け直す」を押した" : "点検の") : what === "直し" ? "直した" : `${what}の`}あとに人が変えたため、そのまま</Note>
           <ul className="max-h-60 overflow-y-auto rounded-md border text-sm">
             {d.left.map((x) => <li key={`${x.table} ${x.id}`} className="flex gap-3 border-b px-3 py-1.5 last:border-b-0"><span className="shrink-0 text-muted-foreground">{x.table}</span><span className="min-w-0 break-words">{x.what || x.id}</span></li>)}
             {d.leftCount > d.left.length ? <li className="px-3 py-1.5 text-muted-foreground">ほか {m.count(d.leftCount - d.left.length)} 件</li> : null}

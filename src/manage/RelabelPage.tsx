@@ -1,0 +1,244 @@
+// 「記録の付け直し」: 上に条件の札（Conditions.tsx）、下に当たった対象物を画像の切り抜きか表で並べて選び、右で付け直す先を決める（RelabelPane.tsx）。
+// 絵は MIKAGE が画像から切り出す（ダッシュボードの「対象物の流れ」と同じ窓口）。画面に見えている行の分だけ頼み、メモリの中だけに持つ。
+import { type MouseEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { ArrowDownIcon, ArrowUpIcon, DiamondIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Spinner } from "@/components/ui/spinner";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { InlineField, Notice, Problem } from "@/components/app";
+import { cn } from "@/lib/utils";
+import { mikage } from "../core/mikage";
+import { type ViewQuery, loadViewState, viewBlob, viewState, viewStateError } from "../dash/views";
+import { type Chip, useChips } from "../dash/views/ObsFlow";
+import { chipKey } from "../dash/views/obs-flow";
+import { shortDay } from "../tickets/model";
+import { Conditions } from "./Conditions";
+import * as m from "./model";
+import type { Item } from "./relabel-api";
+import * as rm from "./relabel-model";
+import * as r from "./relabel";
+import { RelabelPane } from "./RelabelPane";
+import * as st from "./state";
+
+export function RelabelPage() {
+  return (
+    <>
+      <section aria-label="対象物の一覧" className="flex min-w-0 flex-1 flex-col bg-background">
+        <Conditions />
+        <Things />
+      </section>
+      <RelabelPane />
+    </>
+  );
+}
+
+function Things() {
+  const { value, error, now } = r.found;
+  const v = value.value;
+  if (error.value) return <Problem className="p-4">対象物の取得に失敗: {error.value}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={now}>もう一度</Button></Problem>;
+  if (!v) return r.found.busy.value ? <div className="p-6 text-center"><Spinner className="mx-auto" /></div> : <Start />;
+  const none = v.over ? `条件に合う記録 ${m.count(v.total)} 件。条件を足して${r.options.value.value ? ` ${m.count(r.options.value.value.most)} 件以下に` : "減らす"}` : v.things.length ? "" : "条件に合う記録なし";
+  if (none) return <div className="p-4"><Notice tone={v.over ? "warn" : "info"}>{none}</Notice></div>;
+  return (
+    <>
+      <Tools total={v.total} />
+      <div className={cn("flex min-h-0 flex-1 flex-col", r.found.busy.value && "opacity-60")} aria-busy={r.found.busy.value}>{r.look.value === "table" ? <Sheet /> : <Cards />}</div>
+    </>
+  );
+}
+
+/** 条件がまだないとき。 */
+function Start() {
+  if (r.wrong.value) return null;
+  return (
+    <div className="flex flex-col items-start gap-3 p-6 text-sm text-muted-foreground">
+      <p>付け直す記録を、条件で絞り込む。当たった対象物が、画像の切り抜きで並ぶ</p>
+      <div className="flex flex-wrap gap-1.5">{(["classes", "time", "areas", "text"] as const).map((k) => <Button key={k} variant="outline" size="sm" className="text-foreground" onClick={() => r.edit(k)}>{rm.LABEL[k]}で絞る</Button>)}</div>
+    </div>
+  );
+}
+
+function Tools({ total }: { total: number }) {
+  const rows = r.rows.value;
+  const n = r.picks.value.size;
+  const { key, back } = r.sort.value;
+  const every = n === rows.length;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-3 py-2 text-sm">
+      <b className="font-semibold">対象物 {m.count(rows.length)} 個</b>
+      <span className="text-muted-foreground">記録 {m.count(total)} 件</span>
+      {n ? <span className="font-semibold text-primary">{m.count(n)} 個を選択中</span> : null}
+      <span className="flex-1" />
+      <Button variant="link" size="sm" className="h-auto p-0" disabled={Boolean(st.half.value)} onClick={() => r.pick(new Set(every ? [] : rows.map((t) => t.id)))}>{every ? "選択をすべて外す" : "すべて選択"}</Button>
+      <InlineField label="並べ替え">
+        <NativeSelect aria-label="並べ替え" size="sm" value={key} onChange={(e) => { r.sort.value = { key: e.target.value as rm.SortKey, back: false }; }}>
+          {rm.SORTS.map(([k, label]) => <NativeSelectOption key={k} value={k}>{label}</NativeSelectOption>)}
+        </NativeSelect>
+        <Button variant="ghost" size="icon-sm" title="並びを逆に" aria-label="並びを逆に" aria-pressed={back} onClick={() => r.sortBy(key)}>{(key === "name") === back ? <ArrowDownIcon /> : <ArrowUpIcon />}</Button>
+      </InlineField>
+      <Tabs value={r.look.value} onValueChange={(v) => { r.look.value = v as "cards" | "table"; }}>
+        <TabsList aria-label="見せ方"><TabsTrigger value="cards">画像</TabsTrigger><TabsTrigger value="table">表</TabsTrigger></TabsList>
+      </Tabs>
+    </div>
+  );
+}
+
+// ---- 絵 -----------------------------------------------------------------------------------------------------
+
+const blob = (path: string, q?: ViewQuery): Promise<Blob> => viewBlob("obs_flow", path, q);
+type Shown = { url?: string; why: string };
+/** 見えている対象物の絵（上から順に頼む）。 */
+function useShots(items: readonly Item[]): (t: Item) => Shown {
+  useEffect(() => { if (mikage.views) void loadViewState(); }, []);
+  const part = viewState.value?.parts.obs_flow;
+  const can = mikage.views && Boolean(part?.chips);
+  const px = Math.round(200 * Math.min(2, window.devicePixelRatio || 1));
+  // （useChips は後ろから頼む）
+  const wanted = items.flatMap((t) => { const q = rm.shotOf(t, px); return typeof q === "string" ? [] : [{ key: chipKey(q), q }]; }).reverse();
+  const chips = useChips(blob, wanted, can, r.found.value.value);
+  const cannot = !mikage.views ? "絵なし" : viewStateError.value || (viewState.value && !can ? String(part?.chipsWhy || part?.why || "MIKAGE は画像の読み込み不可") : "");
+  return (t) => {
+    const q = rm.shotOf(t, px);
+    if (typeof q === "string") return { why: q };
+    const chip: Chip | undefined = chips.get(chipKey(q));
+    return { url: chip?.url, why: cannot || chip?.why || "" };
+  };
+}
+function Picture({ shot, small }: { shot: Shown; small?: boolean }) {
+  return (
+    <span className="relative grid size-full place-items-center overflow-hidden bg-muted text-center text-muted-foreground">
+      {shot.url ? <img src={shot.url} alt="" draggable={false} className="absolute inset-0 size-full object-cover" />
+        : shot.why ? <span className={cn("px-2 [overflow-wrap:anywhere]", small ? "line-clamp-3 px-1 text-[10px] leading-tight" : "line-clamp-4 text-xs")} title={shot.why}>{shot.why}</span> : <Spinner className="size-4" />}
+    </span>
+  );
+}
+
+/** 登録のある個体の印。 */
+const Known = () => <DiamondIcon role="img" aria-label="登録のある個体" className="mr-1 inline size-2.5 fill-current text-[var(--s7)]" />;
+const metres = (t: Item): string => (t.length === null ? "長さなし" : `${m.count(Math.round(t.length))} m`);
+const lastDay = (t: Item): string => (t.last === null ? "" : shortDay(t.last, Date.now()));
+const titleOf = (t: Item): string => [t.name, m.shown(t.kind), `${metres(t)}・記録 ${m.count(t.rows)} 件`, t.record?.imageName ?? ""].filter(Boolean).join("\n");
+
+/** 押すと選ぶ所（チェックの印を押しても、キーでも、同じ所に届く）。Shift を押しながらで、前に押した所から続けて。 */
+const picker = (id: string) => ({ onClick: (e: MouseEvent) => r.flip(id, e.shiftKey), onMouseDown: (e: MouseEvent) => { if (e.shiftKey) e.preventDefault(); } });
+const Mark = ({ t, on }: { t: Item; on: boolean }) => <Checkbox aria-label={`${t.name}（${m.shown(t.kind)}）`} checked={on} disabled={Boolean(st.half.value)} className="bg-background" />;
+
+// ---- 画像の並び ------------------------------------------------------------------------------------------------
+
+const [CARD, GAP] = [152, 10];
+/** 絵の枠の縦横の比と、その下の文字の高さ。 */
+const [RATIO, TEXT, LINE] = [0.7, 46, 18];
+
+/** 一覧の幅。 */
+function useWidth(box: RefObject<HTMLElement | null>): number {
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const seen = new ResizeObserver(() => setWidth(el.clientWidth));
+    seen.observe(el);
+    setWidth(el.clientWidth);
+    return () => seen.disconnect();
+  }, []);
+  return width;
+}
+
+function Cards() {
+  const box = useRef<HTMLDivElement>(null);
+  const width = Math.max(CARD, useWidth(box) - 24);
+  const list = r.rows.value;
+  const cols = Math.max(1, Math.floor((width + GAP) / (CARD + GAP)));
+  const tall = Math.round(((width - GAP * (cols - 1)) / cols) * RATIO) + TEXT + (r.mixed.value ? LINE : 0);
+  const virtual = useVirtualizer({ count: Math.ceil(list.length / cols), getScrollElement: () => box.current, estimateSize: () => tall + GAP, overscan: 1, paddingStart: 12, paddingEnd: 12 });
+  useEffect(() => { virtual.measure(); }, [tall]);
+  useTop(box);
+  const lines = virtual.getVirtualItems();
+  const seen = lines.flatMap((l) => list.slice(l.index * cols, (l.index + 1) * cols));
+  const shot = useShots(seen);
+  return (
+    <div ref={box} className="min-h-0 flex-1 overflow-y-auto">
+      <ul aria-label="対象物" className="relative" style={{ height: virtual.getTotalSize() }}>
+        {lines.flatMap((l) => list.slice(l.index * cols, (l.index + 1) * cols).map((t, n) => (
+          <Card key={t.id} t={t} shot={shot(t)} style={{ top: l.start, height: tall, width: `calc((100% - ${24 + GAP * (cols - 1)}px) / ${cols})`, left: `calc(12px + (100% - ${24 + GAP * (cols - 1)}px) / ${cols} * ${n} + ${GAP * n}px)` }} />
+        )))}
+      </ul>
+    </div>
+  );
+}
+/** 並べ替え・条件を変えたら、上から見せる。 */
+function useTop(box: RefObject<HTMLElement | null>): void {
+  const mark = `${JSON.stringify(r.found.value.value?.where)} ${JSON.stringify(r.sort.value)}`;
+  const had = useRef(mark);
+  useEffect(() => {
+    if (had.current !== mark) box.current?.scrollTo({ top: 0 });
+    had.current = mark;
+  }, [mark]);
+}
+function Card({ t, shot, style }: { t: Item; shot: Shown; style: React.CSSProperties }) {
+  const on = r.picks.value.has(t.id);
+  return (
+    <li title={titleOf(t)} style={style} {...picker(t.id)}
+      className={cn("thingCard absolute flex cursor-pointer flex-col overflow-hidden rounded-lg border select-none hover:border-primary", on && "border-primary bg-accent ring-2 ring-primary")}>
+      <span className="absolute top-1.5 left-1.5 z-1 grid"><Mark t={t} on={on} /></span>
+      <span className="min-h-0 flex-1"><Picture shot={shot} /></span>
+      <span className="flex flex-col px-2 py-1 text-xs/[18px]">
+        <b className="overflow-hidden text-[13px] font-semibold text-ellipsis whitespace-nowrap">{t.member ? <Known /> : null}{t.name || m.leafOf(t.kind)}</b>
+        {r.mixed.value ? <span className="overflow-hidden text-ellipsis whitespace-nowrap text-muted-foreground">{m.shown(t.kind)}</span> : null}
+        <span className="flex gap-1 text-muted-foreground tabular-nums"><span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{t.length === null ? "" : `${metres(t)}・`}{m.count(t.rows)} 件</span>{lastDay(t)}</span>
+      </span>
+    </li>
+  );
+}
+
+// ---- 表 -----------------------------------------------------------------------------------------------------
+
+const ROW = 56;
+function Sheet() {
+  const box = useRef<HTMLDivElement>(null);
+  const list = r.rows.value;
+  const virtual = useVirtualizer({ count: list.length, getScrollElement: () => box.current, estimateSize: () => ROW, overscan: 4 });
+  useTop(box);
+  const lines = virtual.getVirtualItems();
+  const seen = useMemo(() => lines.flatMap((l) => list[l.index] ?? []), [list, lines[0]?.index, lines.at(-1)?.index]);
+  const shot = useShots(seen);
+  const pad = lines.length ? [lines[0].start, virtual.getTotalSize() - lines[lines.length - 1].end] : [0, 0];
+  return (
+    <div ref={box} className="min-h-0 flex-1 overflow-y-auto">
+      <table className="w-full table-fixed text-sm">
+        <thead className="sticky top-0 z-10 bg-background text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
+          <tr><Head k="name" className="pl-3 text-left">対象物</Head><Head className="w-[28%] text-left">分類</Head><Head k="length" className="w-20 text-right">長さ</Head><Head k="rows" className="w-20 text-right">記録</Head><Head k="last" className="w-24 pr-3 text-right">最後の記録</Head></tr>
+        </thead>
+        <tbody>
+          {pad[0] > 0 ? <tr aria-hidden style={{ height: pad[0] }} /> : null}
+          {seen.map((t) => {
+            const on = r.picks.value.has(t.id);
+            return (
+              <tr key={t.id} style={{ height: ROW }} aria-selected={on} title={titleOf(t)} {...picker(t.id)} className={cn("thingRow cursor-pointer border-b select-none", on ? "bg-accent" : "hover:bg-accent/50")}>
+                <td className="px-2 pl-3"><span className="flex items-center gap-2.5"><Mark t={t} on={on} /><span className="h-12 w-[4.5rem] shrink-0 overflow-hidden rounded"><Picture shot={shot(t)} small /></span><span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{t.member ? <Known /> : null}{t.name || m.leafOf(t.kind)}</span></span></td>
+                <td className="overflow-hidden px-2 text-ellipsis whitespace-nowrap text-muted-foreground">{m.shown(t.kind)}</td>
+                <td className="px-2 text-right tabular-nums">{t.length === null ? "" : metres(t)}</td>
+                <td className="px-2 text-right tabular-nums">{m.count(t.rows)}</td>
+                <td className="pr-3 pl-2 text-right text-muted-foreground tabular-nums">{lastDay(t)}</td>
+              </tr>
+            );
+          })}
+          {pad[1] > 0 ? <tr aria-hidden style={{ height: pad[1] }} /> : null}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+/** 見出し（押すと、その列で並べ替え）。 */
+function Head({ k, className, children }: { k?: rm.SortKey; className?: string; children: ReactNode }) {
+  const { key, back } = r.sort.value;
+  const on = k === key;
+  const down = (key === "name") === back;
+  return (
+    <th className={cn("px-2 py-2 font-semibold whitespace-nowrap", className)} aria-sort={on ? (down ? "descending" : "ascending") : undefined}>
+      {k ? <button type="button" className="hover:text-foreground" onClick={() => r.sortBy(k)}>{children}{on ? <span aria-hidden>{down ? " ↓" : " ↑"}</span> : null}</button> : children}
+    </th>
+  );
+}

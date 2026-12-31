@@ -229,7 +229,7 @@ export const TURN_MORE = Math.SQRT2;
 export const turnOf = (r: FlowRecord, o: FlowOpts): number => (o.turn && r.heading !== null ? -r.heading : 0);
 
 /** 1 件の絵の問い（MIKAGE の chip）。位置・画像のない記録は null（切り出せない）。 */
-export function chipQuery(r: FlowRecord, span: number, px: number, turned: boolean, stretch: FlowStretch = "image"): ViewQuery | null {
+export function chipQuery(r: Pick<FlowRecord, "lon" | "lat" | "image" | "imageName" | "file" | "px" | "py">, span: number, px: number, turned: boolean, stretch: FlowStretch = "image"): ViewQuery | null {
   if (r.lon === null || r.lat === null || !(r.image || r.imageName)) return null;
   const more = turned ? TURN_MORE : 1;
   const q: ViewQuery = {

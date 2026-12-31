@@ -2,6 +2,7 @@
 // 件数・似た名前・同じ段のほかのものは、統合の画面と同じ一覧（merges.ts）から。決めたことを書くのは MIKAGE。
 import { batch, computed, effect, signal } from "@preact/signals-react";
 import { hooks } from "../core/hooks";
+import { listed } from "./listed";
 import * as m from "./model";
 import type { Merge } from "./merge";
 import * as ms from "./merges";
@@ -12,7 +13,7 @@ import { type Group, similarWords } from "./similar";
 import { countUnseen, unseen } from "./count";
 import * as st from "./state";
 
-export const list = ms.listed(["news"], api.news);
+export const list = listed(() => st.page.value === "news", api.news);
 export const news = list.value;
 
 // ---- 似た名前と件数 --------------------------------------------------------------------------------------------

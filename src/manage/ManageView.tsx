@@ -12,6 +12,7 @@ import { unseen } from "./count";
 import { ActivityPage, ClassPage, IndividualPage } from "./MergePage";
 import { NewsPage } from "./NewsPage";
 import { UndoDialog } from "./parts";
+import { RelabelPage } from "./RelabelPage";
 import * as m from "./model";
 import * as st from "./state";
 
@@ -21,6 +22,7 @@ const GROUPS: { name: string; items: { page: st.Page; label: string; Body: Compo
     { page: "merge", label: "分類の統合", Body: ClassPage },
     { page: "activities", label: "活動の統合", Body: ActivityPage },
     { page: "individuals", label: "個体の統合", Body: IndividualPage },
+    { page: "relabel", label: "記録の付け直し", Body: RelabelPage },
   ] },
   { name: "点検", items: [
     { page: "news", label: "新しく増えた項目", Body: NewsPage, count: () => unseen.value, countTitle: "未確認の項目" },

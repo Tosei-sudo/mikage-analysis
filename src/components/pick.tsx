@@ -70,9 +70,11 @@ export function PickList({ choices, value, multi, onChange, search, label }: {
 }
 
 /** 押すと一覧が出る欄。children がなければ、選んだものを欄の形で。 */
-export function Picker({ label, choices, value, multi, onChange, search, disabled, children, none = "なし", className, size }: {
+export function Picker({ label, choices, value, multi, onChange, search, disabled, children, none = "なし", className, size, wide }: {
   label: string; choices: Choice[]; value: string[]; multi?: boolean; onChange: (v: string[]) => void; search?: boolean; disabled?: boolean;
   children?: ReactNode; none?: string; className?: string; size?: "sm" | "default";
+  /** 候補の名前が長い（分類の道筋など）。 */
+  wide?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const now = value.map((v) => choices.find((c) => c.value === v)).filter((c): c is Choice => Boolean(c));
@@ -88,7 +90,7 @@ export function Picker({ label, choices, value, multi, onChange, search, disable
           </Button>
         )}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 p-1.5">
+      <PopoverContent align="start" className={cn("p-1.5", wide ? "w-96" : "w-64")}>
         <PickList label={label} choices={choices} value={value} multi={multi} search={search} onChange={(v) => { onChange(v); if (!multi) setOpen(false); }} />
       </PopoverContent>
     </Popover>
