@@ -36,7 +36,7 @@ export function PlanBody({ p, r, plans, recs, focus, start, end, column }: {
     setPick(now);
   }
   const shown = useMemo(() => shownOf(all, things, start, now), [all, things, start, now]);
-  if (!things.length && !shown) return <Note className="m-auto text-center">{p.empty || "期間の中にこの分類の記録なし"}</Note>;
+  if (!things.length && !shown) return <Note className="m-auto text-center">{p.empty || "期間内にこの分類の記録なし"}</Note>;
 
   const own = st.selections.value.find((x) => x.panel === p.id);
   const others = st.selections.value.some((x) => x.panel !== p.id);
@@ -152,7 +152,7 @@ function Small({ step: s, name = "", on, outside = false, film = false, onShow }
   const n = s.changes.size;
   return (
     <button type="button" data-thing={s.rec.thing} data-record={s.rec.id} aria-current={on || undefined} onClick={(e) => onShow(s, e)}
-      title={`${s.rec.name} ${timeText(s.rec.t)}${n ? `\n${[...s.changes].map(([id, w]) => `${s.plan.defs.find((d) => d.id === id)?.name} ${w}`).join("\n")}` : ""}${outside ? "\n絞り込みの外の記録（押すと見るだけ）" : ""}`}
+      title={`${s.rec.name} ${timeText(s.rec.t)}${n ? `\n${[...s.changes].map(([id, w]) => `${s.plan.defs.find((d) => d.id === id)?.name} ${w}`).join("\n")}` : ""}${outside ? "\n絞り込みの対象外の記録（押しても表示のみ）" : ""}`}
       className={cn("planSmall rounded border bg-card px-1.5 pt-1 text-left text-xs hover:bg-accent/50", film && "w-36 shrink-0", on && "border-primary bg-accent/40 ring-1 ring-primary")}>
       <span className="flex items-baseline gap-1.5 whitespace-nowrap">
         {name ? <b className="overflow-hidden font-semibold text-ellipsis">{name}</b> : null}
@@ -197,7 +197,7 @@ function Compare({ s }: { s: PlanStep }) {
           })}
         </tbody>
       </table>
-      {s.gone.length ? <Note className="planGone px-2 py-1">今の平面図にない可動部: {s.gone.map((v) => `${v.name} ${valueText(v)}`).join("・")}</Note> : null}
+      {s.gone.length ? <Note className="planGone px-2 py-1">現在の平面図にない可動部: {s.gone.map((v) => `${v.name} ${valueText(v)}`).join("・")}</Note> : null}
     </>
   );
 }

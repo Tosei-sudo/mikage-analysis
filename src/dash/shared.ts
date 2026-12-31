@@ -171,7 +171,7 @@ export function addShared(l: Layout, items: SharedItem[], id: string): { layout:
   if (!x) throw new SharedError("共通の指標なし");
   const had = l.metrics?.find((m) => m.shared?.id === id);
   if (had) return { layout: l, data: had.data, metric: had.name };
-  if (l.metrics?.some((m) => m.name === x.name)) throw new SharedError(`このダッシュボードのみの指標「${x.name}」あり。「指標…」の「共通に置き換える」を使用するか、名前を変更`);
+  if (l.metrics?.some((m) => m.name === x.name)) throw new SharedError(`このダッシュボードのみの指標「${x.name}」あり。「指標…」の「共通に置き換え」を使用するか、名前を変更`);
   if ((l.metrics?.length ?? 0) >= MAX_METRICS) throw new SharedError(`指標は ${MAX_METRICS} 個まで`);
   const { layout, name } = addSharedData(l, items, x.source);
   return { layout: { ...layout, metrics: [...(layout.metrics ?? []), metricCopy(x, name)] }, data: name, metric: x.name };

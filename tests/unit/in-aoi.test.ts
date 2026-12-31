@@ -63,10 +63,10 @@ group("IN_AOI の値", () => {
   });
 
   it("a name not found is an error, not an empty answer", () => {
-    expect(() => inAoi("POINT (0 0)", "横須賀")).toThrow("AOI が見つからない: 横須賀");
+    expect(() => inAoi("POINT (0 0)", "横須賀")).toThrow("該当する AOI なし: 横須賀");
     expect(() => inAoi("POINT (0 0)", "形なし")).toThrow("AOI に形なし: 形なし");
     expect(() => inAoi("POINT (0 0)", "横須賀港", "近く")).toThrow("IN_AOI の km");
-    expect(() => inAoi("POINT (0 0)", "POLYGON ((1 2, 3")).toThrow("形を読めず");
+    expect(() => inAoi("POINT (0 0)", "POLYGON ((1 2, 3")).toThrow("形の読み込みに失敗");
   });
 
   it("the areas a statement names, read before it runs", async () => {
@@ -251,7 +251,7 @@ group("AOI のまわりだけを読む", () => {
     expect(words).toContain("NOT の中の IN_AOI");
     esri.asked = [];
     const sql = "SELECT * FROM OBS WHERE IN_AOI(SHAPE, '横須賀')";
-    await expect(prepareReads(esri.client(), uses(sql), sql, { shape: true })).rejects.toThrow(new AnalysisError("AOI が見つからない: 横須賀"));
+    await expect(prepareReads(esri.client(), uses(sql), sql, { shape: true })).rejects.toThrow(new AnalysisError("該当する AOI なし: 横須賀"));
     expect(esri.asked).toEqual([]);
   });
 

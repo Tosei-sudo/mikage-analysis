@@ -57,7 +57,7 @@ const rows = (scope = DIALOG) => page.$$eval(`${scope} .factorRow`, (els) => els
 const columns = (scope = DIALOG) => page.$$eval(`${scope} .factorColumn`, (els) => els.map((e) => [...e.children].map((c) => c.textContent).filter(Boolean).join(" ")));
 const crumbs = (scope = DIALOG) => page.textContent(`${scope} .factorCrumbs`);
 const press = async (name: string, scope = DIALOG) => { await page.click(`${scope} .factorRow:has-text("${name}")`); await done(scope); };
-const openItem = async () => { await page.click("[role=menuitem]:has-text('増減の要因を見る')"); await page.waitForSelector(DIALOG); await done(); };
+const openItem = async () => { await page.click("[role=menuitem]:has-text('増減の要因を表示')"); await page.waitForSelector(DIALOG); await done(); };
 const close = async () => { await page.keyboard.press("Escape"); await page.waitForSelector(DIALOG, { state: "detached" }); };
 
 beforeAll(async () => {
@@ -164,8 +164,8 @@ describe("増減の要因", () => {
     expect(await sentence()).toContain("u1の件数は 45 件から 90 件へ");
     await close();
     await page.click("[data-panel=a] .number", { button: "right" });
-    await page.waitForSelector("[role=menuitem]:has-text('元の記録を見る')");
-    expect(await page.$("[role=menuitem]:has-text('増減の要因を見る')")).toBeNull();
+    await page.waitForSelector("[role=menuitem]:has-text('元の記録を表示')");
+    expect(await page.$("[role=menuitem]:has-text('増減の要因を表示')")).toBeNull();
     await page.keyboard.press("Escape");
   });
 
@@ -225,8 +225,8 @@ describe("増減の要因", () => {
     expect(await sentence()).toContain("件数は 90 件から 180 件へ");
     await close();
     await cell("貨物船", 3).click({ button: "right" });
-    await page.waitForSelector("[role=menuitem]:has-text('元の記録を見る')");
-    expect(await page.$("[role=menuitem]:has-text('増減の要因を見る')")).toBeNull();
+    await page.waitForSelector("[role=menuitem]:has-text('元の記録を表示')");
+    expect(await page.$("[role=menuitem]:has-text('増減の要因を表示')")).toBeNull();
     await page.keyboard.press("Escape");
     await page.locator("[data-panel=f] .facetName:has-text('コンテナ船')").click({ button: "right" });
     await openItem();

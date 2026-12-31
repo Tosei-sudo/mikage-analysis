@@ -50,14 +50,14 @@ export function PeriodBar() {
         </PopoverTrigger>
         <PopoverContent align="start" className="flex w-auto flex-col gap-2 p-3" {...box}>
           <div className="flex items-center gap-1.5 text-xs">
-            <Input type="date" className="h-7 w-36 text-xs" value={lo} aria-label="期間の始まり" onChange={(e) => setLo(e.target.value)} />〜
-            <Input type="date" className="h-7 w-36 text-xs" value={hi} aria-label="期間の終わり" onChange={(e) => setHi(e.target.value)} />
+            <Input type="date" className="h-7 w-36 text-xs" value={lo} aria-label="期間の開始" onChange={(e) => setLo(e.target.value)} />〜
+            <Input type="date" className="h-7 w-36 text-xs" value={hi} aria-label="期間の終了" onChange={(e) => setHi(e.target.value)} />
           </div>
           {half ? <Note className="text-destructive">{half}</Note> : null}
           <Button size="xs" className="self-end" disabled={(!lo && !hi) || Boolean(half)} onClick={() => { st.setPeriod(`${lo}~${hi}`); setOpen(false); }}>この期間</Button>
         </PopoverContent>
       </Popover>
-      <Note className="ml-1">データのパネルを、データごとの日時の列で絞る</Note>
+      <Note className="ml-1">データのパネルを、データごとの日時の列で絞り込み</Note>
     </div>
   );
 }
@@ -86,13 +86,13 @@ export function SuggestDialog() {
       <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>データから提案</DialogTitle>
-          <DialogDescription>データの列（日時・種類・数・位置）から作れるパネル。選んで「追加」（SQL なし。あとで「編集…」で変更可能）</DialogDescription>
+          <DialogDescription>データの列（日時・種類・数・位置）から作成可能なパネル。選択して「追加」（SQL は不要。追加後に「編集…」で変更可能）</DialogDescription>
         </DialogHeader>
         {!names.length ? <Notice tone="warn">データなし（上の「データ…」で追加）</Notice> : (
           <div className="flex flex-col gap-2">
             {names.length > 1 ? (
               <FieldRow label="データ">
-                <NativeSelect size="sm" value={data} aria-label="提案のもとのデータ" onChange={(e) => setData(e.target.value)}>
+                <NativeSelect size="sm" value={data} aria-label="提案の元のデータ" onChange={(e) => setData(e.target.value)}>
                   {names.map((n) => <NativeSelectOption key={n} value={n}>{n}</NativeSelectOption>)}
                 </NativeSelect>
               </FieldRow>
@@ -107,7 +107,7 @@ export function SuggestDialog() {
                       <Checkbox checked={on.has(x.key)} disabled={done} onCheckedChange={() => toggle(x.key)} aria-label={x.title} className="mt-0.5" />
                       <span className="flex min-w-0 flex-col">
                         <span className="text-sm font-medium">{x.title}<span className="ml-1.5 text-xs font-normal text-muted-foreground">{x.kind === "period" ? "上の欄" : x.kind === "selector" ? "条件（上の欄）" : KIND_LABEL[x.kind]}</span></span>
-                        <span className="text-xs text-muted-foreground">{done ? "出している" : x.why}</span>
+                        <span className="text-xs text-muted-foreground">{done ? "表示中" : x.why}</span>
                       </span>
                     </label>
                   </li>
@@ -117,7 +117,7 @@ export function SuggestDialog() {
           </div>
         )}
         <DialogFooter>
-          <Button variant="outline" onClick={close}>やめる</Button>
+          <Button variant="outline" onClick={close}>取消</Button>
           <Button id="suggestApply" disabled={!on.size} onClick={() => { st.addSuggestions(data, list.filter((x) => on.has(x.key))); close(); }}>追加（{on.size}）</Button>
         </DialogFooter>
       </DialogContent>
@@ -134,7 +134,7 @@ export function BookmarksMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button id="dashMarks" variant="outline" size="sm" title="共通の条件・選択・期間に名前を付けて、すぐ切り替える"><BookmarkIcon />条件の組</Button>
+        <Button id="dashMarks" variant="outline" size="sm" title="名前を付けた共通の条件・選択・期間の切り替え"><BookmarkIcon />条件の組</Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56">
         {saved.length || session.length ? null : <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">条件の組なし</DropdownMenuLabel>}
@@ -142,12 +142,12 @@ export function BookmarksMenu() {
         {session.length ? (
           <>
             {saved.length ? <DropdownMenuSeparator /> : null}
-            <DropdownMenuLabel className="text-xs text-muted-foreground">この画面だけ</DropdownMenuLabel>
+            <DropdownMenuLabel className="text-xs text-muted-foreground">この画面のみ</DropdownMenuLabel>
             {session.map((b) => <DropdownMenuItem key={`t:${b.name}`} onSelect={() => st.applyBookmark(b)}>{b.name}</DropdownMenuItem>)}
           </>
         ) : null}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => { st.bookmarksOpen.value = true; }}>今の条件に名前を付ける・整理…</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => { st.bookmarksOpen.value = true; }}>現在の条件に名前を付ける・整理…</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -182,10 +182,10 @@ export function BookmarksDialog() {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>条件の組</DialogTitle>
-          <DialogDescription>{editing ? "今の共通の条件・選択・期間に名前を付けて、このダッシュボードに残す（保存で全員に）" : "今の共通の条件・選択・期間に名前を付ける（この画面を閉じるまで。全員に残すのは作成者が編集で）"}</DialogDescription>
+          <DialogDescription>{editing ? "現在の共通の条件・選択・期間に名前を付けて、このダッシュボードに登録（保存すると全員に反映）" : "現在の共通の条件・選択・期間に名前を付ける（この画面を閉じるまで有効。全員への登録は、作成者が編集で実行）"}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2">
-          <Note>今の条件: {now.length ? now.join("・") : "なし（すべて）"}</Note>
+          <Note>現在の条件: {now.length ? now.join("・") : "なし（すべて）"}</Note>
           <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); if (name.trim()) add(); }}>
             <Input className="h-8" value={name} placeholder="名前（例: 横須賀・貨物船・今月）" aria-label="条件の組の名前" onChange={(e) => setName(e.target.value)} autoFocus />
             <Button type="submit" size="sm" disabled={!name.trim()}>名前を付ける</Button>
@@ -198,7 +198,7 @@ export function BookmarksDialog() {
           ) : null}
           {session.length ? (
             <section>
-              <h3 className="text-xs font-semibold text-muted-foreground">この画面だけ</h3>
+              <h3 className="text-xs font-semibold text-muted-foreground">この画面のみ</h3>
               <ul className="flex flex-col">{session.map((b) => row(b.name, () => st.removeBookmark(b.name, true)))}</ul>
             </section>
           ) : null}

@@ -37,7 +37,7 @@ export async function addMasterCard(kind: MasterCardKind): Promise<void> {
   let name = had?.name ?? m.data.name;
   if (!had) {
     if (l.data.length >= MAX_DATA) {
-      status(`データが ${MAX_DATA} 個まで（「データ…」で減らしてから）`, "bad");
+      status(`データは ${MAX_DATA} 個まで（「データ…」での削除が必要）`, "bad");
       return;
     }
     for (let n = 2; l.data.some((d) => d.name === name); n++) name = `${m.data.name}${n}`;
@@ -45,7 +45,7 @@ export async function addMasterCard(kind: MasterCardKind): Promise<void> {
   }
   const p = st.blankPanel("masterCard");
   st.putPanel({ ...p, data: name, title: `${x.label.replace(/（.*）/, "")}のカード`, text: masterCardPanelSql(name), build: null, masterCard: { kind, key: m.key } });
-  status(`「${x.label}のカード」を追加（カードを押すとその 1 件で絞る。パネルの編集で問いを変更）`);
+  status(`「${x.label}のカード」を追加（カードを押すとその 1 件で絞り込み。パネルの編集で問いを変更可能）`);
 }
 
 /** メニューの「基礎情報のカード ▸」。 */
@@ -86,7 +86,7 @@ export function MasterCardBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelR
       <div className={cn("min-h-0 flex-1 overflow-auto", one ? "flex flex-col" : "grid content-start gap-2 [grid-template-columns:repeat(auto-fill,minmax(16rem,1fr))]")}>
         {cards.map((c) => <OneCard key={`${c.key}\u0000${c.row}`} c={c} big={one} on={Boolean(marked?.has(c.row))} onPick={(e) => pick(c, e)} />)}
       </div>
-      {cut ? <Note className="shrink-0">ほか {cut.toLocaleString("ja-JP")} 件は省略（条件で絞る）</Note> : null}
+      {cut ? <Note className="shrink-0">ほか {cut.toLocaleString("ja-JP")} 件は省略（条件での絞り込みが必要）</Note> : null}
     </div>
   );
 }

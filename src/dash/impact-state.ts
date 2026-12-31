@@ -226,7 +226,7 @@ export async function choose(patch: Partial<Target>): Promise<void> {
 
 export function saveImpactCsv(list: BoardImpact[], name: string): void {
   const rows = rowsOf(list, titleOf).map((r) => [
-    r.board ? r.board.title : `自分だけのダッシュボード ${r.count} 件`, r.board?.id ?? "", r.owner, r.at, r.panels.join("、"), r.n, effectLabel(r.effect), r.why,
+    r.board ? r.board.title : `自分のみのダッシュボード ${r.count} 件`, r.board?.id ?? "", r.owner, r.at, r.panels.join("、"), r.n, effectLabel(r.effect), r.why,
   ]);
   saveCsv(`${name}_${fileStamp()}.csv`, csvText(["ダッシュボード", "ID", "作成者", "使用箇所", "影響を受けるパネル", "数", "影響", "理由"], rows), { what: "web-impact", used: usedTables(["TBL_DASHBOARD"]), count: rows.length });
 }

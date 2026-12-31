@@ -96,11 +96,11 @@ describe("MIKAGE の部品（分類のツリー・衛星）", () => {
     await page.click("[role=menuitem]:has-text('分類のツリー')");
     expect(await page.inputValue("select[aria-label=分類の列]")).toBe("KIND");
     expect(await page.inputValue("select[aria-label=個体の列]")).toBe("MEMBER_ID");
-    expect(await page.inputValue("select[aria-label=分類の見せ方]")).toBe("tree");
+    expect(await page.inputValue("select[aria-label=分類の表示方法]")).toBe("tree");
     await page.click("#panelApply");
     await page.click("#dashAddPanel");
     await page.click("[role=menuitem]:has-text('分類のツリー')");
-    await page.selectOption("select[aria-label=分類の見せ方]", "levels");
+    await page.selectOption("select[aria-label=分類の表示方法]", "levels");
     await page.fill("input[aria-label=題]", "分類（段ごと）");
     await page.click("#panelApply");
     await page.click("#dashAddPanel");

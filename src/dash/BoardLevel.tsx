@@ -26,7 +26,7 @@ export function BoardLevel() {
       <PopoverContent align="start" className="levelWhy w-80 space-y-1.5 text-sm">
         <p className="font-semibold">{lineOf(level)}</p>
         {raised && adds(raised, boardOwnLevel.value) ? <p>作成者が「{raised.name}」に設定</p> : null}
-        <p className="text-xs text-muted-foreground">使う表のうちいちばん高いレベルに、情報の種類をすべて（1 件ごとの区分も含む）</p>
+        <p className="text-xs text-muted-foreground">使用する表の最も高いレベルと、すべての情報の種類（1 件ごとの区分も含む）</p>
         <dl className="max-h-60 space-y-1 overflow-auto text-xs">
           {boardReasons.value.map(([x, names]) => (
             <div key={x.name} className="flex items-start gap-2"><dt className="shrink-0">{x.mark ? <LevelMark level={x} /> : x.name}</dt><dd className="pt-0.5">{names.join("・")}</dd></div>
@@ -54,9 +54,9 @@ export function BoardLevelRow({ value, onChange }: { value: string; onChange: (v
   const categories = categoriesOf(current.value, [...current.value.categories.map((c) => c.name), ...there, ...added].join(","));
   const change = (to: string, names: Set<string>) => onChange(join(to, categories.filter((c) => names.has(c.name) && !there.has(c.name)).map(valueOf).join(",")));
   return (
-    <FieldRow label="機密区分" note="使う表の区分より高くする・情報の種類を足すときのみ選択（低くする・外すことはできない）。画面の帯・一覧の印・保存するファイルに反映">
+    <FieldRow label="機密区分" note="使用する表の区分より高くする場合と、情報の種類を追加する場合のみ選択（低くすること・除外は不可）。画面の帯・一覧の印・保存するファイルに反映">
       <NativeSelect size="sm" value={level} aria-label="機密区分" onChange={(e) => change(e.target.value, added)}>
-        <NativeSelectOption value="">使う表のとおり{own ? `（${own.level.name}）` : ""}</NativeSelectOption>
+        <NativeSelectOption value="">使用する表に従う{own ? `（${own.level.name}）` : ""}</NativeSelectOption>
         {higher.map((x) => <NativeSelectOption key={x.name} value={valueOf(x)}>{x.name}</NativeSelectOption>)}
       </NativeSelect>
       {categories.map((c) => (
@@ -73,7 +73,7 @@ export function BoardLimit() {
   if (!x) return null;
   return (
     <span id="dashLimit" className={cn("shrink-0 rounded border px-1.5 py-0.5 text-[11px] leading-none whitespace-nowrap", x.problem ? "border-destructive text-destructive" : "text-muted-foreground")}
-      title={x.problem || `表示の上限: ${x.name}。上限を超えるデータは、このダッシュボードに出ない`}>
+      title={x.problem || `表示の上限: ${x.name}。上限を超えるデータは、このダッシュボードでは非表示`}>
       {x.problem ? "表示の上限を判定不可" : `${x.level}まで表示`}
     </span>
   );
@@ -90,7 +90,7 @@ export function BoardCapRow({ value, onChange }: { value: Cap | undefined; onCha
     onChange({ level: value!.level, ...(next.length < categories.length ? { categories: next.map(valueOf) } : {}) });
   };
   return (
-    <FieldRow label="表示の上限" note="上限を超えるデータを、集計・グラフ・地図・書き出しの前に 1 件ごとに除く。画面から除くだけで、アクセス制御ではない（ArcGIS の権限があれば、「SQL・地図」の画面では見える）">
+    <FieldRow label="表示の上限" note="上限を超えるデータを、集計・グラフ・地図・書き出しの前に 1 件ごとに除外。画面上の除外のみで、アクセス制御ではない（ArcGIS の権限があれば、「SQL・地図」の画面では表示可能）">
       <NativeSelect size="sm" value={value ? (now ? valueOf(now) : value.level) : ""} aria-label="表示の上限" onChange={(e) => onChange(e.target.value ? { ...value, level: e.target.value } : undefined)}>
         <NativeSelectOption value="">なし</NativeSelectOption>
         {value && !now ? <NativeSelectOption value={value.level}>（設定ファイルにない区分: {value.level || "不明"}）</NativeSelectOption> : null}
@@ -98,7 +98,7 @@ export function BoardCapRow({ value, onChange }: { value: Cap | undefined; onCha
       </NativeSelect>
       {value && categories.length ? (
         <div className="capKinds flex w-full flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="text-xs text-muted-foreground">出してよい情報の種類</span>
+          <span className="text-xs text-muted-foreground">表示を許可する情報の種類</span>
           {categories.map((c) => <Check key={c.name} checked={!allowed || allowed.has(c.name)} className="text-xs" onChange={(on) => allow(c.name, on)}>{c.name}</Check>)}
         </div>
       ) : null}
@@ -119,15 +119,15 @@ function HiddenList({ cap }: { cap: Cap }) {
     <div className="capHidden w-full space-y-1 rounded-md border bg-muted/40 px-2.5 py-2 text-xs">
       {x.problem ? <p className="text-destructive">{x.problem}（どのデータも表示なし）</p> : (
         <>
-          <p className="font-medium">この上限で出なくなるもの</p>
-          {!tables.length && !parts.length ? <p className="text-muted-foreground">なし（読んだデータはすべて上限の中）</p> : null}
+          <p className="font-medium">この上限で非表示になるデータ</p>
+          {!tables.length && !parts.length ? <p className="text-muted-foreground">なし（読み込んだデータはすべて上限以内）</p> : null}
           {tables.length ? (
             <ul className="space-y-1">
               {tables.map((h) => (
                 <li key={h.name} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span title={h.name}>{h.title}</span>
                   {h.level ? <LevelMark level={h.level} /> : null}
-                  <span className="ml-auto shrink-0 tabular-nums">{h.whole ? "表ごと" : `読んだ ${h.total.toLocaleString("ja-JP")} 件のうち ${h.over.toLocaleString("ja-JP")} 件`}</span>
+                  <span className="ml-auto shrink-0 tabular-nums">{h.whole ? "表ごと" : `読み込んだ ${h.total.toLocaleString("ja-JP")} 件のうち ${h.over.toLocaleString("ja-JP")} 件`}</span>
                 </li>
               ))}
             </ul>
@@ -135,7 +135,7 @@ function HiddenList({ cap }: { cap: Cap }) {
           {parts.length ? <p>「表示なし」になるパネル: {parts.join("・")}</p> : null}
         </>
       )}
-      <p className="text-muted-foreground">件数は編集する人にだけ表示</p>
+      <p className="text-muted-foreground">件数は編集者のみに表示</p>
     </div>
   );
 }

@@ -116,7 +116,7 @@ describe("承認してから公開", () => {
     for (const [name, role] of [["第1班", "edit"], ["sato", "view"]]) {
       await root.fill("[aria-label='チームか人を追加']", name);
       await root.click(`[role=option]:has-text('${name}')`);
-      await root.selectOption("[aria-label='追加する相手ができること']", role);
+      await root.selectOption("[aria-label='追加する相手の権限']", role);
       await root.click("#shareAdd");
     }
     await root.click("#shareSave");
@@ -131,7 +131,7 @@ describe("承認してから公開", () => {
     await yamada.click("#dashEdit");
     expect(await yamada.textContent("#dashDraft")).toBe("確認用");
     // 保存する前にやめると、確認用は残らない
-    await yamada.click("button:text-is('やめる')");
+    await yamada.click("button:text-is('取消')");
     expect(await item(yamada)).toMatchObject({ id, revision: 1 });
     await edit(yamada, "画像の数", "画像の表");
     const draft = await item(yamada);
@@ -238,7 +238,7 @@ describe("承認してから公開", () => {
     await yamada.click("#dashEdit");
     await yamada.waitForSelector("#dashSave");
     expect(await titles(yamada)).toEqual(["次の案"]);
-    await yamada.click("button:text-is('やめる')");
+    await yamada.click("button:text-is('取消')");
     await yamada.click("#reviewMore");
     await yamada.click("#reviewDrop");
     await ok(yamada, "削除");

@@ -123,7 +123,7 @@ export function parseNote(text: string, problems: string[] = []): Note {
     throw new NoteError(`JSON として読み込み不可: ${(e as Error).message}`);
   }
   if (!isObj(v) || v.format !== NOTE_FORMAT) throw new NoteError("分析ノート以外のファイル（format が mikage-analysis-note 以外）");
-  if (typeof v.version !== "number" || v.version > NOTE_VERSION) throw new NoteError(`新しい版のノート（version ${String(v.version)}）。このツールを更新`);
+  if (typeof v.version !== "number" || v.version > NOTE_VERSION) throw new NoteError(`新しい版のノート（version ${String(v.version)}）。このツールの更新が必要`);
   const entries: NoteEntry[] = [];
   (Array.isArray(v.entries) ? v.entries : []).forEach((e, i) => {
     if (!isObj(e) || typeof e.text !== "string" || !e.text.trim()) {

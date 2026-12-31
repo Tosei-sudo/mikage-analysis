@@ -24,7 +24,7 @@ export function ColumnSelect({ value, onChange, cols, empty = "（列を選択�
   return (
     <NativeSelect size="sm" containerClassName={className ?? "min-w-0 flex-1"} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
       <NativeSelectOption value="">{empty}</NativeSelectOption>
-      {value && !cols.some((c) => c.name === value) ? <NativeSelectOption value={value}>{value}（入力にない）</NativeSelectOption> : null}
+      {value && !cols.some((c) => c.name === value) ? <NativeSelectOption value={value}>{value}（入力になし）</NativeSelectOption> : null}
       {cols.map((c) => <NativeSelectOption key={c.name} value={c.name}>{c.alias && c.alias !== c.name ? `${c.name}（${c.alias}）` : c.name}</NativeSelectOption>)}
     </NativeSelect>
   );
@@ -45,7 +45,7 @@ export const NumberInput = ({ label, value, set, className = "w-20", placeholder
 export const Drop = ({ onClick, title = "削除" }: { onClick: () => void; title?: string }) => <Button variant="ghost" size="icon-xs" className="shrink-0 text-muted-foreground" title={title} aria-label={title} onClick={onClick}><XIcon /></Button>;
 export const Add = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => <Button variant="outline" size="xs" className="self-start" onClick={onClick}><PlusIcon />{children}</Button>;
 export const Head = ({ children }: { children: ReactNode }) => <div className="mt-1 text-xs font-semibold text-muted-foreground">{children}</div>;
-export const PairsNote = () => <Note>左の行 × 右の行が数百万組になると計算に数秒かかり、その間は画面が止まる。「絞り込み」で行を減らす</Note>;
+export const PairsNote = () => <Note>左の行 × 右の行が数百万組になると計算に数秒かかり、その間は画面が停止。「絞り込み」で行数を減らす</Note>;
 
 /** 並べた列（外す・足す）。 */
 export function ColumnList({ cols, value, set, label }: { cols: Column[]; value: string[]; set: (v: string[]) => void; label: string }) {
@@ -107,7 +107,7 @@ export function KeyRows({ value, set, from, least = 1 }: { value: Key[]; set: (v
           {list.length > least ? <Drop onClick={() => set(without(list, i))} /> : null}
         </div>
       ))}
-      <Add onClick={() => set([...value, { left: "", right: "" }])}>つなぐ列を追加</Add>
+      <Add onClick={() => set([...value, { left: "", right: "" }])}>結合する列を追加</Add>
     </>
   );
 }
@@ -127,7 +127,7 @@ export function Rest({ n, set, right }: { n: Joining; set: (change: { type?: Joi
 
 /** 列のチェックと、結果での名前。 */
 export function PickColumns({ cols, value, set }: { cols: Column[]; value: Picked[]; set: (v: Picked[]) => void }) {
-  if (!cols.length) return <Note>線をつなぐと、列を選べる</Note>;
+  if (!cols.length) return <Note>線を接続すると、列を選択可能</Note>;
   return (
     <>
       <div className="flex gap-1.5"><Button variant="ghost" size="xs" onClick={() => set(cols.map((x) => ({ name: x.name })))}>すべて</Button><Button variant="ghost" size="xs" onClick={() => set([])}>なし</Button></div>
@@ -157,7 +157,7 @@ function RuleValue({ r, date, set }: { r: Rule; date: boolean; set: (x: Partial<
   return (
     <>
       <Input className={small} aria-label="値" type={own} value={r.value} placeholder={r.op === "in" ? "、で区切る" : "値か :名前"} onChange={(e) => set({ value: e.target.value })} />
-      {r.op === "between" ? <><span className="text-xs">〜</span><Input className={small} aria-label="値（終わり）" type={type} value={r.value2 ?? ""} onChange={(e) => set({ value2: e.target.value })} /></> : null}
+      {r.op === "between" ? <><span className="text-xs">〜</span><Input className={small} aria-label="値（終了）" type={type} value={r.value2 ?? ""} onChange={(e) => set({ value2: e.target.value })} /></> : null}
       {r.op === "recent" ? <span className="text-xs">日</span> : null}
     </>
   );
@@ -172,7 +172,7 @@ export function RuleRow({ r, cols, set, drop, children }: { r: Rule; cols: Colum
         <Drop onClick={drop} title="この条件を削除" />
       </div>
       <div className="flex items-center gap-1">
-        <Choose label="比べ方" value={r.op} set={(op) => set({ op })} options={OPS.filter(([k]) => k !== "recent" || date || r.op === "recent")} />
+        <Choose label="比較方法" value={r.op} set={(op) => set({ op })} options={OPS.filter(([k]) => k !== "recent" || date || r.op === "recent")} />
         <RuleValue r={r} date={date} set={set} />
       </div>
       {children}

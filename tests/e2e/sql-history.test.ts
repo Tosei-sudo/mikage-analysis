@@ -134,9 +134,9 @@ describe("クエリの履歴", () => {
     expect(items[2]).toContain("条件 TBL_EVENT: OBJECTID > 0");
     expect(items[3]).toContain("種類ごとの数");
     expect(items[3]).toContain(":始め = 2000-01-01");
-    await page.click(".historyList >> text=失敗を隠す");
+    await page.click(".historyList >> text=失敗を非表示");
     await count(3);
-    await page.click(".historyList >> text=失敗を隠す");
+    await page.click(".historyList >> text=失敗を非表示");
     await page.fill(".historyList input[type=search]", "tbl_event count");
     await count(1);
     await page.fill(".historyList input[type=search]", "どこにもない");

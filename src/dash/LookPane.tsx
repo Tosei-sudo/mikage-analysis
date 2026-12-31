@@ -105,7 +105,7 @@ function TextAndFrame({ look, onChange, children }: { look: PanelLook; onChange:
       <Section title="文字">
         <Slide label="本文" unit="%" min={TEXT_RANGE[0]} max={TEXT_RANGE[1]} step={5} value={look.text ?? 100} onChange={(text) => onChange({ text })} />
         <Slide label="題" unit="%" min={TEXT_RANGE[0]} max={TEXT_RANGE[1]} step={5} value={look.head ?? 100} onChange={(head) => onChange({ head })} />
-        <Note>表の行の高さ・グラフの文字もいっしょに変わる</Note>
+        <Note>表の行の高さ・グラフの文字も同時に変更</Note>
       </Section>
       {children}
       <Section title="枠">
@@ -147,7 +147,7 @@ function PanelPart({ p }: { p: Panel }) {
   const put = (patch: Patch<PanelLook>) => st.setPanelLook(p.id, Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, SAME.has(k) && v === base[k as keyof PanelLook] ? undefined : v])));
   return (
     <>
-      <Note>「{panelTitle(p) || KIND_LABEL[p.kind]}」（ほかのパネルを押すと切り替え）</Note>
+      <Note>「{panelTitle(p) || KIND_LABEL[p.kind]}」（他のパネルを押すと切り替え）</Note>
       <Section title="大きさ">
         <Row label="幅">
           <Num aria-label="幅" value={host.w * STEPS} min={MIN_W * STEPS} max={COLS * STEPS} onChange={(v) => st.resizePanel(host.id, { w: v / STEPS })} />
@@ -157,7 +157,7 @@ function PanelPart({ p }: { p: Panel }) {
           <Num aria-label="高さ" value={host.h * STEPS} min={MIN_H * STEPS} max={MAX_H * STEPS} onChange={(v) => st.resizePanel(host.id, { h: v / STEPS })} />
           <span className="text-muted-foreground">{shown ? `約 ${shown.h} px` : ""}</span>
         </Row>
-        <Note>パネルの角・辺をつかんでも変更可能。隣のパネルとの境目がいっしょに動く</Note>
+        <Note>パネルの角・辺をドラッグしても変更可能。隣のパネルとの境界も同時に移動</Note>
       </Section>
       <TextAndFrame look={{ ...base, ...own }} onChange={put}>
         <Section title="色">
@@ -170,7 +170,7 @@ function PanelPart({ p }: { p: Panel }) {
         </Section>
       </TextAndFrame>
       <div className="flex flex-col gap-2 border-t pt-3">
-        <Button variant="outline" size="sm" onClick={() => { st.copyPanelLook(p.id); status(p.look ? "ほかのパネルも同じ見た目に変更" : "ほかのパネルの見た目を標準（全体と同じ）に変更"); }}>ほかのパネルにも同じ見た目</Button>
+        <Button variant="outline" size="sm" onClick={() => { st.copyPanelLook(p.id); status(p.look ? "他のパネルも同じ見た目に変更" : "他のパネルの見た目を標準（全体と同じ）に変更"); }}>他のパネルにも適用</Button>
         <Button variant="outline" size="sm" disabled={!p.look} onClick={() => st.clearPanelLook(p.id)}>標準に戻す</Button>
       </div>
     </>
@@ -223,11 +223,11 @@ function BoardPart() {
         <NativeSelect size="sm" aria-label="画面の横幅" value={size.width ? "px" : ""}
           onChange={(e) => st.setBoardSize({ width: e.target.value ? Math.max(SIZE_RANGE.width[0], document.querySelector<HTMLElement>(".dashGrid")?.offsetWidth ?? 1600) : undefined })}>
           <NativeSelectOption value="">画面いっぱい</NativeSelectOption>
-          <NativeSelectOption value="px">決めた幅</NativeSelectOption>
+          <NativeSelectOption value="px">固定の幅</NativeSelectOption>
         </NativeSelect>
         {size.width ? <><Num aria-label="画面の横幅（px）" className="w-20" value={size.width} min={SIZE_RANGE.width[0]} max={SIZE_RANGE.width[1]} onChange={(v) => st.setBoardSize({ width: v })} /><span className="text-muted-foreground">px</span></> : null}
       </Row>
-      {size.width ? <Note>画面より狭ければ中央に、広ければ横にスクロール</Note> : null}
+      {size.width ? <Note>画面より狭い場合は中央に配置、広い場合は横にスクロール</Note> : null}
       <Row label="高さ">
         <NativeSelect size="sm" aria-label="画面の高さ" value={l.height} onChange={(e) => st.setLayoutProps({ height: e.target.value as HeightMode })}>
           {HEIGHT_MODES.map(([k, label]) => <NativeSelectOption key={k} value={k}>{label.split("（")[0]}</NativeSelectOption>)}
@@ -250,7 +250,7 @@ function BoardPart() {
     </TextAndFrame>
     <div className="flex flex-col gap-2 border-t pt-3">
       <Button variant="outline" size="sm" disabled={!l.look && !l.size} onClick={() => st.clearBoardLook()}>標準に戻す</Button>
-      <Note>パネルごとに決めた見た目はそのまま</Note>
+      <Note>パネルごとに設定した見た目は変更なし</Note>
     </div>
     </>
   );
@@ -271,7 +271,7 @@ export function LookPane() {
           <TabsTrigger value="board">全体</TabsTrigger>
         </TabsList>
       </Tabs>
-      {tab === "board" ? <BoardPart /> : p ? <PanelPart key={p.id} p={p} /> : <Note>変えるパネルを押して選択</Note>}
+      {tab === "board" ? <BoardPart /> : p ? <PanelPart key={p.id} p={p} /> : <Note>変更するパネルを押して選択</Note>}
     </aside>
   );
 }

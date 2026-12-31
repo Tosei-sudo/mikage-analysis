@@ -38,9 +38,9 @@ export function RelabelPage() {
 function Things() {
   const { value, error, now } = r.found;
   const v = value.value;
-  if (error.value) return <Problem className="p-4">{r.kind.value.noun}の取得に失敗: {error.value}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={now}>もう一度</Button></Problem>;
+  if (error.value) return <Problem className="p-4">{r.kind.value.noun}の取得に失敗: {error.value}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={now}>再試行</Button></Problem>;
   if (!v) return r.found.busy.value ? <div className="p-6 text-center"><Spinner className="mx-auto" /></div> : <Start />;
-  const none = v.over ? `条件に合う記録 ${m.count(v.total)} 件。条件を足して${r.options.value.value ? ` ${m.count(r.options.value.value.most)} 件以下に` : "減らす"}` : v.rows.length ? "" : "条件に合う記録なし";
+  const none = v.over ? `条件に合う記録 ${m.count(v.total)} 件。条件を追加して${r.options.value.value ? ` ${m.count(r.options.value.value.most)} 件以下への絞り込みが必要` : "絞り込みが必要"}` : v.rows.length ? "" : "条件に合う記録なし";
   const out = rm.outOf(v.where, v.total, r.what.value);
   if (none) return <div className="flex flex-col gap-2 p-4"><Notice tone={v.over ? "warn" : "info"}>{none}</Notice>{out ? <Note>{out}</Note> : null}</div>;
   return (
@@ -57,8 +57,8 @@ function Start() {
   if (r.wrong.value) return null;
   return (
     <div className="flex flex-col items-start gap-3 p-6 text-sm text-muted-foreground">
-      <p>付け直す記録を、条件で絞り込む。{r.what.value === "word" ? "当たった記録が 1 件ずつ並ぶ" : "当たった対象物が、画像の切り抜きで並ぶ"}</p>
-      <div className="flex flex-wrap gap-1.5">{(r.what.value === "word" ? ["activities", "classes", "time", "areas"] as const : ["classes", "time", "areas", "text"] as const).map((k) => <Button key={k} variant="outline" size="sm" className="text-foreground" onClick={() => r.edit(k)}>{rm.LABEL[k]}で絞る</Button>)}</div>
+      <p>付け直す記録を、条件で絞り込み。{r.what.value === "word" ? "該当する記録を 1 件ずつ表示" : "該当する対象物を、画像の切り抜きで表示"}</p>
+      <div className="flex flex-wrap gap-1.5">{(r.what.value === "word" ? ["activities", "classes", "time", "areas"] as const : ["classes", "time", "areas", "text"] as const).map((k) => <Button key={k} variant="outline" size="sm" className="text-foreground" onClick={() => r.edit(k)}>{rm.LABEL[k]}で絞り込む</Button>)}</div>
     </div>
   );
 }
@@ -75,7 +75,7 @@ function Tools({ total }: { total: number }) {
       {r.what.value === "class" ? <span className="text-muted-foreground">記録 {m.count(total)} 件</span> : null}
       {n ? <span className="font-semibold text-primary">{m.count(n)} {unit}を選択中</span> : null}
       <span className="flex-1" />
-      <Button variant="link" size="sm" className="h-auto p-0" disabled={Boolean(st.half.value)} onClick={() => r.pick(new Set(every ? [] : rows.map((t) => t.id)))}>{every ? "選択をすべて外す" : "すべて選択"}</Button>
+      <Button variant="link" size="sm" className="h-auto p-0" disabled={Boolean(st.half.value)} onClick={() => r.pick(new Set(every ? [] : rows.map((t) => t.id)))}>{every ? "選択をすべて解除" : "すべて選択"}</Button>
       <InlineField label="並べ替え">
         <NativeSelect aria-label="並べ替え" size="sm" value={key} onChange={(e) => r.sortAs({ key: e.target.value as rm.SortKey, back: false })}>
           {sorts.map(([k, label]) => <NativeSelectOption key={k} value={k}>{label}</NativeSelectOption>)}
@@ -83,7 +83,7 @@ function Tools({ total }: { total: number }) {
         <Button variant="ghost" size="icon-sm" title="並びを逆に" aria-label="並びを逆に" aria-pressed={back} onClick={() => r.sortBy(key)}>{rm.isText(key) === back ? <ArrowDownIcon /> : <ArrowUpIcon />}</Button>
       </InlineField>
       <Tabs value={r.look.value} onValueChange={(v) => r.lookAs(v as "cards" | "table")}>
-        <TabsList aria-label="見せ方"><TabsTrigger value="cards">画像</TabsTrigger><TabsTrigger value="table">表</TabsTrigger></TabsList>
+        <TabsList aria-label="表示方法"><TabsTrigger value="cards">画像</TabsTrigger><TabsTrigger value="table">表</TabsTrigger></TabsList>
       </Tabs>
     </div>
   );
@@ -102,7 +102,7 @@ function useShots(items: readonly rm.Row[]): (t: rm.Row) => Shown {
   // （useChips は後ろから頼む）
   const wanted = items.flatMap((t) => { const q = rm.shotOf(t, px); return typeof q === "string" ? [] : [{ key: chipKey(q), q }]; }).reverse();
   const chips = useChips(blob, wanted, can, r.found.value.value);
-  const cannot = !mikage.views ? "絵なし" : viewStateError.value || (viewState.value && !can ? String(part?.chipsWhy || part?.why || "MIKAGE は画像の読み込み不可") : "");
+  const cannot = !mikage.views ? "画像なし" : viewStateError.value || (viewState.value && !can ? String(part?.chipsWhy || part?.why || "MIKAGE は画像の読み込み不可") : "");
   return (t) => {
     const q = rm.shotOf(t, px);
     if (typeof q === "string") return { why: q };
@@ -228,7 +228,7 @@ const COLS: Record<rm.What, Col[]> = {
     { key: "last", label: "最後の記録", className: `w-24 pr-3 text-right text-muted-foreground tabular-nums ${WIDER}`, cell: lastDay },
   ],
   word: [
-    { key: "activity", label: "今の活動", className: `w-[16%] text-left ${CUT}`, cell: (t) => <Doing t={t} /> },
+    { key: "activity", label: "現在の活動", className: `w-[16%] text-left ${CUT}`, cell: (t) => <Doing t={t} /> },
     { key: "last", label: "撮像日時", className: "w-40 text-left whitespace-nowrap tabular-nums @max-xl:w-28", cell: (t) => <Taken t={t} /> },
     { key: "area", label: "地域", className: `w-[18%] text-left ${CUT} ${WIDE}`, cell: (t) => t.area },
     { key: "observer", label: "記録者", className: `w-24 pr-3 text-left ${CUT} ${WIDER}`, cell: (t) => t.observer },

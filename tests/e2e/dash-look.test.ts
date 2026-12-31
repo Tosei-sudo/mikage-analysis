@@ -144,7 +144,7 @@ describe("ダッシュボードの見た目", () => {
     await expect.poll(() => css("section[data-panel=c] h3", "color")).toBe("rgb(255, 204, 0)");
     expect(await lookOf("c")).toEqual({ text: 150, head: 200, bg: "#16324f", chart: "distinct", title: "#ffcc00" });
     // ほかのパネルにも
-    await pane().getByRole("button", { name: "ほかのパネルにも同じ見た目" }).click();
+    await pane().getByRole("button", { name: "他のパネルにも適用" }).click();
     expect(await css("section[data-panel=t]", "background-color")).toBe("rgb(22, 50, 79)");
     expect(await lookOf("m")).toEqual(await lookOf("c"));
     await page.keyboard.press("Control+z");
@@ -185,7 +185,7 @@ describe("ダッシュボードの見た目", () => {
     await type("角の丸み（px）", "0");
     expect((await layout()).look).toEqual({ header: false, frame: false, round: 0 });
     // 編集中は、運ぶために題の行を出す
-    expect(await page.locator("section[data-panel=c] header").textContent()).toContain("編集中だけ表示");
+    expect(await page.locator("section[data-panel=c] header").textContent()).toContain("編集中のみ表示");
     // このパネルだけ題を出す
     await page.click("section[data-panel=t] h3");
     await pane().getByRole("checkbox", { name: "題を表示" }).click();

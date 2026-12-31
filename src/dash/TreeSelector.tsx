@@ -101,7 +101,7 @@ function parents(nodes: TreeNode[]): Map<string, string | null> {
 }
 
 const countText = (n: TreeNode) => (n.count === n.all ? n.count.toLocaleString("ja-JP") : `${n.count.toLocaleString("ja-JP")}/${n.all.toLocaleString("ja-JP")}`);
-const COUNT_TIP = "件数（ほかの条件で絞ったもの / すべて）";
+const COUNT_TIP = "件数（他の条件で絞り込んだもの / すべて）";
 const isMemberKey = (key: string) => key.startsWith(MEMBER_HEAD);
 const isMember = (n: TreeNode) => isMemberKey(n.key);
 
@@ -149,11 +149,11 @@ export function TreeSelectorBody({ p, r, v, set, docked = "" }: { p: Panel; r?: 
       <>
         <LevelButtons nodes={nodes} chosen={keys[0] ?? ""} set={(k) => setKeys(k ? [k] : [])} head={head} scoped={Boolean(scope)} />
         {/* 木で複数を選んだまま段ごとのボタンに変えた: ボタンに出るのは 1 つなので、残りを言う */}
-        {keys.length > 1 ? <Note>ほか {keys.slice(1).map((k) => (isMemberKey(k) ? "個体" : pathOf(k).at(-1))).join("・")} も選択中（ボタンを押すと 1 つに）</Note> : null}
+        {keys.length > 1 ? <Note>ほか {keys.slice(1).map((k) => (isMemberKey(k) ? "個体" : pathOf(k).at(-1))).join("・")} も選択中（ボタンを押すと 1 つのみ選択）</Note> : null}
       </>
     )
     : <Tree nodes={nodes} chosen={keys} set={setKeys} label={label} head={head} headLabel={headLabel} placeholder={PLACEHOLDER[s.mode] ?? PLACEHOLDER.taxonomy}
-      empty={s.mode === "event" ? "当たるイベントなし（すべて出すには「データにないイベントも出す」）" : "値なし"} />;
+      empty={s.mode === "event" ? "該当するイベントなし（すべて表示するには「データにないイベントも表示」をチェック）" : "値なし"} />;
   if (docked === "top") {
     const text = selectorLabel(s, v, masters.context(), p.title).replace(/^.*? = /, "") || "すべて";
     return (
@@ -273,7 +273,7 @@ function OrgRow({ org, scope, set }: { org: string; scope: OrgScope | null; set:
     <>
       <PickButton label={<span className="overflow-hidden text-ellipsis whitespace-nowrap">{name}</span>} chosen={org} placeholder="組織を名前・よみがな・別名で絞り込み"
         items={[{ text: "すべて", value: "" }, ...items]} pick={set} className="orgPick min-w-28"
-        tip={"分類と個体を、この組織（とその下の組織）のものに絞る\n個体・対象物・分類の組織の紐付けから（記録の日時が紐付けの期間の中のもの）"} />
+        tip={"分類と個体を、この組織（とその下の組織）のものに絞り込み\n個体・対象物・分類の組織の紐付けから判定（記録の日時が紐付けの期間内のもの）"} />
       {org ? <Button variant="ghost" size="icon-xs" aria-label="組織での絞り込みを解除" title="組織での絞り込みを解除" onClick={() => set("")}><XIcon /></Button> : null}
       {scope && scopeIsEmpty(scope) ? <Note title="この組織（とその下）に紐付いた個体・対象物・分類なし">紐付けなし</Note> : null}
     </>
@@ -294,7 +294,7 @@ function ListRow({ list, set }: { list: string; set: (id: string) => void }) {
   return (
     <>
       <PickButton label={<span className="overflow-hidden text-ellipsis whitespace-nowrap">{name}</span>} chosen={list} placeholder="リストを名前で絞り込み"
-        items={[{ text: "すべて", value: "" }, ...items]} pick={set} className="listPick min-w-28" tip="地域を、この管理番号リストの地域に絞る" />
+        items={[{ text: "すべて", value: "" }, ...items]} pick={set} className="listPick min-w-28" tip="地域を、この管理番号リストの地域に絞り込み" />
       {list ? <Button variant="ghost" size="icon-xs" aria-label="リストでの絞り込みを解除" title="リストでの絞り込みを解除" onClick={() => set("")}><XIcon /></Button> : null}
     </>
   );
@@ -368,9 +368,9 @@ export function Tree({ nodes, chosen, set, label, head, headLabel = "組織:", p
               {expanded ? <ChevronDownIcon className="size-3.5" /> : <ChevronRightIcon className="size-3.5" />}
             </button>
           ) : <span className="size-4 shrink-0" />}
-          {n.caption ? null : <Checkbox checked={checked} disabled={inherited} aria-label={n.label} title={inherited ? "上を選択中（上を外すと個別に選択可能）" : undefined} onCheckedChange={() => toggle(n)} />}
+          {n.caption ? null : <Checkbox checked={checked} disabled={inherited} aria-label={n.label} title={inherited ? "上の項目を選択中（上の選択を解除すると個別に選択可能）" : undefined} onCheckedChange={() => toggle(n)} />}
           <button type="button" className={cn("min-w-0 flex-1 overflow-hidden text-left text-ellipsis whitespace-nowrap", n.caption && "font-semibold text-muted-foreground")}
-            title={n.hint ?? (n.caption ? undefined : bare ? "選ぶ（もう一度で解除）" : "これだけを選ぶ（もう一度で解除）")}
+            title={n.hint ?? (n.caption ? undefined : bare ? "選択（再度押すと解除）" : "この項目のみを選択（再度押すと解除）")}
             onClick={() => (n.caption ? setOpen({ ...open, [n.key]: !expanded }) : bare ? inherited || toggle(n) : only(n))}>
             {n.label}
             {n.level ? <span className="ml-1.5 text-[10px] text-muted-foreground">{n.level}</span> : null}
@@ -389,14 +389,14 @@ export function Tree({ nodes, chosen, set, label, head, headLabel = "組織:", p
         <div className="relative">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input className="h-7 pl-7 text-xs" value={query} placeholder={placeholder} aria-label={placeholder} onChange={(e) => setQuery(e.target.value)} />
-          {query ? <Button variant="ghost" size="icon-xs" className="absolute top-0.5 right-0.5" aria-label="絞り込みの言葉を消す" onClick={() => setQuery("")}><XIcon /></Button> : null}
+          {query ? <Button variant="ghost" size="icon-xs" className="absolute top-0.5 right-0.5" aria-label="絞り込みの文字をクリア" onClick={() => setQuery("")}><XIcon /></Button> : null}
         </div>
       ) : null}
       {chosen.length ? <Button variant="ghost" size="xs" className="self-start" onClick={() => set([])}>すべて解除</Button> : null}
       <ul className="tree min-h-0 flex-1 overflow-auto" role="tree" aria-label={label} aria-multiselectable>
         {nodes.map((n) => row(n, 0))}
       </ul>
-      {!nodes.length ? <Note>{empty}</Note> : shown && !shown.size ? <Note>「{query}」に当たる名前なし</Note> : null}
+      {!nodes.length ? <Note>{empty}</Note> : shown && !shown.size ? <Note>「{query}」に該当する名前なし</Note> : null}
     </>
   );
 }
@@ -496,7 +496,7 @@ function LevelButtons({ nodes, chosen, set, head, scoped }: { nodes: TreeNode[];
           {members.slice(0, MEMBER_CHIPS_MAX).map(({ n, at }) => chip(n, member === n.key, () => set(member === n.key ? kind.key : n.key), `${n.label} を選択${at !== kind.key ? `（${kindText(at)}）` : ""}`))}
           {rest.length ? (
             <PickButton label={`ほか ${rest.length}`} pressed={inRest} chosen={member} placeholder={`${label}・別名で絞り込み`} className="memberMore"
-              tip={`${label}をすべて（${members.length} 件）一覧で選ぶ。名前・別名で絞り込める${inRest ? `\n選択中: ${byKey.get(member)?.label}` : ""}`}
+              tip={`${label}（全 ${members.length} 件）を一覧から選択。名前・別名で絞り込み可能${inRest ? `\n選択中: ${byKey.get(member)?.label}` : ""}`}
               items={members.map(({ n, at }) => {
                 const others = n.words.split("\n").slice(1);
                 return { text: n.label + (n.hint?.startsWith("別名: ") ? `（${n.hint.slice(4)}）` : ""), value: n.key, keys: [n.label, ...others], note: at !== kind.key ? pathOf(at).at(-1) : "", tip: n.hint };
@@ -515,7 +515,7 @@ function LevelButtons({ nodes, chosen, set, head, scoped }: { nodes: TreeNode[];
         <LevelLine key={`${i}:${l.caption}`} first={i === 0} caption={l.caption}>{l.body}</LevelLine>
       ))}
       {!nodes.length ? <Note className="col-span-2">値なし</Note> : null}
-      {chosen && !up.has(chosen) ? <Note className="col-span-2">選択中: {chosen.startsWith(MEMBER_HEAD) ? "個体" : pathOf(chosen).join(" ▸ ")}（今のデータになし）</Note> : null}
+      {chosen && !up.has(chosen) ? <Note className="col-span-2">選択中: {chosen.startsWith(MEMBER_HEAD) ? "個体" : pathOf(chosen).join(" ▸ ")}（現在のデータになし）</Note> : null}
     </div>
   );
 }

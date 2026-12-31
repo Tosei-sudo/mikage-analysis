@@ -26,7 +26,7 @@ export function EditingBadge() {
   const o = to.others.value;
   if (!o) return null;
   return (
-    <Badge id="dashEditors" variant="outline" className="max-w-full shrink justify-start font-normal text-muted-foreground" title={["ほかに編集中", ...o.list.map((x) => `${x.mine ? "自分の別の画面" : x.user}（${timeText(x.since)} から）`)].join("\n")}>
+    <Badge id="dashEditors" variant="outline" className="max-w-full shrink justify-start font-normal text-muted-foreground" title={["他の編集者", ...o.list.map((x) => `${x.mine ? "自分の別の画面" : x.user}（${timeText(x.since)} から）`)].join("\n")}>
       <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-success" /><span className="min-w-0 overflow-hidden text-ellipsis">{o.name}<span className="max-[1359px]:hidden">{o.rest}</span></span>
     </Badge>
   );
@@ -42,10 +42,10 @@ export function TogetherBar() {
     return (
       <div className={cn("togetherBar", BAR)} role="status" data-screen-only>
         <GitMergeIcon className="size-4 text-primary" />
-        {a.gone ? <span>{st.item.value?.draftOf ? "この確認用は編集中に公開された（か削除された）。保存すると、自分の変更を今の公開中に合わせて次の確認用に" : "このダッシュボードは編集中に削除済み。保存すると、別のダッシュボードとして残せる"}</span> : (
+        {a.gone ? <span>{st.item.value?.draftOf ? "この確認用は編集中に公開済みか削除済み。保存すると、自分の変更を現在の公開中の版に合わせて次の確認用を作成" : "このダッシュボードは編集中に削除済み。保存すると、別のダッシュボードとして保存"}</span> : (
           <>
-            <span>編集中に{to.lead(a.who)}{to.byWhom(a.who)}版 {a.revision} を保存{when(a.at)}。自分の変更は、保存のときに合わせる</span>
-            <Button id="dashTakeIn" variant="outline" size="xs" disabled={Boolean(st.writing.value)} onClick={() => void to.takeIn()} title="相手の変更を今の編集に入れる（まだ保存しない）">取り込む</Button>
+            <span>編集中に{to.lead(a.who)}{to.byWhom(a.who)}版 {a.revision} を保存{when(a.at)}。自分の変更は、保存時に統合</span>
+            <Button id="dashTakeIn" variant="outline" size="xs" disabled={Boolean(st.writing.value)} onClick={() => void to.takeIn()} title="相手の変更を現在の編集に反映（保存はしない）">取り込み</Button>
           </>
         )}
       </div>
@@ -59,7 +59,7 @@ export function TogetherBar() {
       <span className="min-w-0 flex-1" title={t.lines.join("\n")}>
         {to.whose(t.who)}版 {t.revision} から取り込み: {shown.join("、") || "変更なし"}{t.lines.length > shown.length ? ` ほか ${t.lines.length - shown.length} 件` : ""}
       </span>
-      <Button variant="ghost" size="icon-xs" aria-label="取り込んだ変更の知らせを閉じる" onClick={() => { to.taken.value = null; }}><XIcon /></Button>
+      <Button variant="ghost" size="icon-xs" aria-label="取り込んだ変更の通知を閉じる" onClick={() => { to.taken.value = null; }}><XIcon /></Button>
     </div>
   );
 }
@@ -126,7 +126,7 @@ export function MergeDialog({ body }: { body: Body }) {
     <Dialog open onOpenChange={(v) => { if (!v) to.back(); }}>
       <DialogContent id="dashMerge" className="flex max-h-[90vh] flex-col sm:max-w-3xl" onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }}>
         <DialogHeader>
-          <DialogTitle>{to.whose(who)}変更{save ? "と合わせて保存" : "を取り込む"}</DialogTitle>
+          <DialogTitle>{to.whose(who)}変更{save ? "と合わせて保存" : "の取り込み"}</DialogTitle>
           <DialogDescription>編集中に{to.lead(who)}{to.byWhom(who)}版 {j.version} を保存{when(theirs.updated)}</DialogDescription>
         </DialogHeader>
         <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-1">
@@ -143,12 +143,12 @@ export function MergeDialog({ body }: { body: Body }) {
                   </li>
                 ))}
               </ul>
-              {m.moved.length ? <Note>両方で動かした{m.moved.slice(0, 5).join("・")}{m.moved.length > 5 ? ` ほか ${m.moved.length - 5} 枚` : ""}は、自分の位置・大きさに</Note> : null}
+              {m.moved.length ? <Note>両方で移動した{m.moved.slice(0, 5).join("・")}{m.moved.length > 5 ? ` ほか ${m.moved.length - 5} 枚` : ""}は、自分の位置・大きさを採用</Note> : null}
             </section>
           ) : null}
           {m.clashes.length ? (
-            <section className="flex flex-col gap-3" aria-label="どちらかを選ぶ変更">
-              <Heading n={m.clashes.length}>どちらかを選ぶ変更</Heading>
+            <section className="flex flex-col gap-3" aria-label="どちらかを選択する変更">
+              <Heading n={m.clashes.length}>どちらかを選択する変更</Heading>
               {m.clashes.map((c) => (
                 <div key={c.key} className="mergeClash flex flex-col gap-1.5" data-clash={c.key}>
                   <div className="text-sm">{c.name}<span className="text-muted-foreground">（{clashWhy(c)}）</span></div>
@@ -164,7 +164,7 @@ export function MergeDialog({ body }: { body: Body }) {
         <DialogFooter className="items-center">
           {save ? <Button id="mergeApart" variant="ghost" size="sm" className="sm:mr-auto" disabled={busy} onClick={() => void to.apart()}>自分の版を別のダッシュボードとして保存</Button> : null}
           <Button variant="outline" size="sm" disabled={busy} onClick={to.back}>編集に戻る</Button>
-          <Button id="mergeSave" size="sm" disabled={busy || Boolean(over)} onClick={() => void to.finish()}>{busy ? <Spinner /> : null}{save ? "合わせて保存" : "取り込む"}</Button>
+          <Button id="mergeSave" size="sm" disabled={busy || Boolean(over)} onClick={() => void to.finish()}>{busy ? <Spinner /> : null}{save ? "合わせて保存" : "取り込み"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

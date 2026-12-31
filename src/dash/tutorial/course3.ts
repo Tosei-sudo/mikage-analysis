@@ -71,7 +71,7 @@ export const course3: Course = {
       keep: true,
       todo: ["「船の種類ごとの件数」の右上の **…** を押す", "**選んだものの元の記録を見る** を選ぶ"],
       why: ["グラフの数は、記録を数えたもの。**気になる数は、元の記録まで戻って確かめる**。どのパネルでも同じ操作で開ける。"],
-      next: () => (southTankers() ? menu(1, find("button[aria-label$='の操作']", panelEl(ships()) ?? document.createElement("div")), "選んだものの元の記録を見る", 2) : pickBoth(1, 1)),
+      next: () => (southTankers() ? menu(1, find("button[aria-label$='の操作']", panelEl(ships()) ?? document.createElement("div")), "選択した項目の元の記録を表示", 2) : pickBoth(1, 1)),
       done: () => st.records.peek()?.data === HARBOR,
       wrong: () => (southTankers() ? "" : "選択が外れている。南港とタンカーの棒を、もう一度押してから"),
       apply: () => { const p = ships(); if (p) st.showRecords(p); },

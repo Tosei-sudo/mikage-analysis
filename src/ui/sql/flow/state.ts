@@ -165,7 +165,7 @@ export function pickHow(id: string, how: How): void {
 }
 export function link(from: string, to: string, port: string): void {
   const why = linkProblem(flow.peek(), from, to, port);
-  if (why) { status(`線を引けない: ${why}`, "warn"); return; }
+  if (why) { status(`接続不可: ${why}`, "warn"); return; }
   change(guessFrom(tidyJoin(addLink(flow.peek(), from, to, port), tablesOf.peek(), to), to));
 }
 
@@ -305,7 +305,7 @@ export async function readValues(id: string): Promise<void> {
     const all = [...found.filter(Boolean), ...(found.includes("") ? [""] : [])];
     if (!flow.peek().nodes.some((n) => n.id === id)) return;
     change(patchNode(flow.peek(), id, { values: all.slice(0, MOST_VALUES) }));
-    status(all.length > MOST_VALUES ? `値が ${MOST_VALUES} を超えるため、はじめの ${MOST_VALUES} だけを横に並べた。残りは「計」に入る` : `横に並べる値を読み込み: ${all.length} 個`, all.length > MOST_VALUES ? "warn" : "ok");
+    status(all.length > MOST_VALUES ? `値が ${MOST_VALUES} 個を超えるため、先頭の ${MOST_VALUES} 個のみを横に表示。残りは「計」に算入` : `横に並べる値を読み込み: ${all.length} 個`, all.length > MOST_VALUES ? "warn" : "ok");
   } catch (e) {
     status(`横に並べる値の読み込みに失敗: ${(e as Error).message}`, "bad");
   } finally {

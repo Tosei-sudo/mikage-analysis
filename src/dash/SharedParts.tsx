@@ -59,7 +59,7 @@ export function MeasureSelect({ data, metric, measure, plain = false, label, cla
         </NativeSelectOptGroup>
       ) : null}
       {own.length || missing ? (
-        <NativeSelectOptGroup label="このダッシュボードだけの指標">
+        <NativeSelectOptGroup label="このダッシュボードのみの指標">
           {own.map((m) => <NativeSelectOption key={m.name} value={`指標:${m.name}`}>{words(m)}</NativeSelectOption>)}
           {missing ? <NativeSelectOption value={`指標:${metric}`}>{metric}（なし）</NativeSelectOption> : null}
         </NativeSelectOptGroup>
@@ -85,7 +85,7 @@ export function SharedMark({ p, metrics }: { p: Panel; metrics: Metric[] }) {
         <PopoverTrigger asChild>
           <Button variant="ghost" size="xs" className="panelInfo h-6 gap-1 px-1 text-muted-foreground" aria-label={`「${name}」の共通の指標${news ? "（最近、定義に変更あり）" : ""}`}>
             <SharedBadge />
-            {news ? <span className="sharedNews size-1.5 rounded-full bg-amber-500" title="この 30 日の間に定義に変更あり" /> : null}
+            {news ? <span className="sharedNews size-1.5 rounded-full bg-amber-500" title="直近 30 日に定義の変更あり" /> : null}
             <InfoIcon />
           </Button>
         </PopoverTrigger>
@@ -109,7 +109,7 @@ function About({ p, m, x, d }: { p: Panel; m: Metric; x: SharedItem | undefined;
           more={around ? `この期間の全体では ${metricText(around[0], m)} → ${metricText(around[1], m)}` : ""} />
       ) : null}
       {d && isNews(d) ? <Changed at={d.changed!.at} user={d.changed!.user} what={`元のデータ「${d.name}」を変更`} reason={d.changed!.reason} /> : null}
-      <Button variant="link" size="xs" className="h-auto self-start p-0" onClick={() => void ss.openPage(m.shared!.id, st.readOnly.peek() ? "form" : "history")}>式と変更履歴を見る</Button>
+      <Button variant="link" size="xs" className="h-auto self-start p-0" onClick={() => void ss.openPage(m.shared!.id, st.readOnly.peek() ? "form" : "history")}>式と変更履歴を表示</Button>
     </section>
   );
 }
@@ -124,7 +124,7 @@ const Changed = ({ at, user, what, reason, more = "" }: { at: number | null; use
 export function SharedNotice() {
   const why = ss.stale.value;
   if (!why) return null;
-  return <Notice tone="warn" className="mx-4 mt-2">共通の指標の今の定義を読めないため、最後に読んだ定義で計算（{why}）</Notice>;
+  return <Notice tone="warn" className="mx-4 mt-2">共通の指標の現在の定義の取得に失敗したため、最後に取得した定義で計算（{why}）</Notice>;
 }
 
 // ---- 「パネルを追加」の「共通の指標…」 -----------------------------------------------------------------------
@@ -144,7 +144,7 @@ function Pick() {
       <DialogContent className="flex max-h-[80vh] flex-col sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>共通の指標のパネルを追加</DialogTitle>
-          <DialogDescription>元のデータも一緒に追加。グラフ・表などへの変更は、次の「パネルの編集」で</DialogDescription>
+          <DialogDescription>元のデータも同時に追加。グラフ・表などへの変更は、次の「パネルの編集」で可能</DialogDescription>
         </DialogHeader>
         <InputGroup className="h-8">
           <InputGroupAddon><SearchIcon /></InputGroupAddon>
@@ -165,9 +165,9 @@ function Pick() {
             </section>
           ))}
           {ss.loadError.value ? <Notice tone="bad">{ss.loadError.value}</Notice> : null}
-          {!groups.length && !ss.loadError.value ? <Note className="py-6 text-center">{all.length ? `「${text}」に合う共通の指標なし` : "共通の指標なし。ダッシュボードの一覧の「共通の指標」で登録（担当「管理者」）"}</Note> : null}
+          {!groups.length && !ss.loadError.value ? <Note className="py-6 text-center">{all.length ? `「${text}」に該当する共通の指標なし` : "共通の指標なし。ダッシュボードの一覧の「共通の指標」で登録可能（担当「管理者」）"}</Note> : null}
         </div>
-        <DialogFooter><Button variant="outline" onClick={close}>やめる</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" onClick={close}>取消</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -72,7 +72,7 @@ export function ManageView() {
     return problem ? (
       <div className="m-auto flex max-w-lg flex-col items-center gap-3 p-4">
         <Notice tone="bad">{problem}</Notice>
-        <Button variant="outline" onClick={() => void st.read().then(st.readHash)}>もう一度</Button>
+        <Button variant="outline" onClick={() => void st.read().then(st.readHash)}>再試行</Button>
       </div>
     ) : <div className="m-auto p-4"><Spinner /></div>;
   }

@@ -80,14 +80,14 @@ function around(s: Shape, km: number, lat: number): Box {
 
 /** 名前を引く（問いの表示の上限を超える表のものは、その理由）。 */
 export function namedAoi(item: string, over: Limit | null = askingLimit()): AoiHit | string {
-  const hit = finder ? finder(item) : "関心地域を読み込めず";
+  const hit = finder ? finder(item) : "関心地域の読み込みに失敗";
   return over && typeof hit !== "string" && hit.from && nameOver(over, hit.from) ? overText(over) : hit;
 }
 
 function found(item: string): AoiHit {
   if (isWkt(item)) return { label: "描いた形", wkts: [item] };
   const hit = namedAoi(item);
-  if (typeof hit === "string") throw new Error(`AOI が見つからない: ${item}${hit ? `（${hit}）` : ""}`);
+  if (typeof hit === "string") throw new Error(`該当する AOI なし: ${item}${hit ? `（${hit}）` : ""}`);
   return hit;
 }
 
@@ -103,7 +103,7 @@ export function aoiOf(list: string, km = 0): Aoi {
   const targets: Target[] = [];
   for (const [item, hit] of hits) {
     const shapes = hit.wkts.map(parseShape).filter((s): s is Shape => s !== null);
-    if (!shapes.length) throw new Error(isWkt(item) ? "AOI の形を読めず（WKT の書き方）" : `AOI に形なし: ${hit.label}`);
+    if (!shapes.length) throw new Error(isWkt(item) ? "AOI の形の読み込みに失敗（WKT の書き方）" : `AOI に形なし: ${hit.label}`);
     for (const one of shapes) {
       // 日付変更線をまたぐ形: 記録の経度は -180〜180 なので、360 度ずらした形でも見る
       const lat = (one.box[1] + one.box[3]) / 2;

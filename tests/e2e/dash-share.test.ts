@@ -125,7 +125,7 @@ describe("チームでの共有", () => {
     expect(await root.inputValue("[aria-label='チームか人を追加']")).toBe("第1班");
     await root.click("#shareAdd");
     await root.fill("[aria-label='チームか人を追加']", "sato");
-    await root.selectOption("[aria-label='追加する相手ができること']", "view");
+    await root.selectOption("[aria-label='追加する相手の権限']", "view");
     await root.click("[role=option]:has-text('sato')");
     await root.click("#shareAdd");
     expect(await members(root)).toEqual(["root", "第1班", "sato"]);
@@ -139,8 +139,8 @@ describe("チームでの共有", () => {
   });
 
   it("共有された人の一覧に出る（全員の一覧には出ない）", async () => {
-    expect([await cards(yamada, "共有された"), await cards(yamada, "全員の"), await cards(yamada, "自分の")]).toEqual([["編集できる"], [], []]);
-    expect([await cards(sato, "共有された"), await cards(sato, "全員の")]).toEqual([["見るだけ"], []]);
+    expect([await cards(yamada, "共有された"), await cards(yamada, "全員の"), await cards(yamada, "自分の")]).toEqual([["編集可能"], [], []]);
+    expect([await cards(sato, "共有された"), await cards(sato, "全員の")]).toEqual([["閲覧のみ"], []]);
   });
 
   it("「編集できる」人が直して保存する。削除と共有の変更は作成者だけ", async () => {
@@ -191,7 +191,7 @@ describe("チームでの共有", () => {
     await root.waitForSelector("#shareDialog", { state: "detached" });
     const now = await item(root);
     expect([now.owner, now.role, now.members.map((m) => `${m.name}:${m.role}`)]).toEqual(["yamada", "edit", ["root:edit", "第1班:edit", "sato:view"]]);
-    expect(await cards(root, "共有された")).toEqual(["編集できる"]);
+    expect(await cards(root, "共有された")).toEqual(["編集可能"]);
     expect(await cards(yamada, "自分の")).toEqual(["root ほか 2 と共有"]);
   });
 

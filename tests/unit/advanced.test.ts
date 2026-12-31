@@ -72,7 +72,7 @@ describe("いつもと違うに印", () => {
     expect(series.find((s) => s.id === "wh0")!.stack).toBe("w0");
     expect(series.find((s) => s.id === "u0")!.data).toHaveLength(1);
     expect(out.rowsAt("u0", 0)).toEqual([6]);
-    expect(out.tipAt("u0", 0).find(([k]) => k === "いつもと違う")?.[1]).toMatch(/^多い（ふだん 0〜/);
+    expect(out.tipAt("u0", 0).find(([k]) => k === "いつもと違う")?.[1]).toMatch(/^多い（通常 0〜/);
     const bar: ChartSpec = { ...spec, kind: "bar" };
     const mb = build(columns, rows, rows.map((_r, i) => i), bar)!;
     const sb = (chartOption({ model: mb, columns, rows, spec: bar, palette }).option.series as S[])[0];

@@ -279,7 +279,7 @@ export function about(): void {
     el("p", { class: "note" }, "ダッシュボードの地図の描画: ", note, " ",
       el("select", { "aria-label": "地図の描画", style: "font-size:12px;height:24px;padding:0 4px", onchange: (e: any) => { chooseDrawWay(e.target.value); note.textContent = drawNote(); } },
         el("option", { value: "auto", text: "自動（GPU があれば WebGL）", selected: drawWay.peek() === "auto" }),
-        el("option", { value: "canvas", text: "Canvas だけ", selected: drawWay.peek() === "canvas" }))),
+        el("option", { value: "canvas", text: "Canvas のみ", selected: drawWay.peek() === "canvas" }))),
     el("p", { class: "note", text: "取得したデータはこのページの中のみにあり、閉じると消去。残すには「作業データを保存」。使い方は MIKAGE のヘルプ「データを分析する（統合データ分析）」" }),
     el("p", { text: "同梱したライブラリ: SQLite（@sqlite.org/sqlite-wasm）・Oxigraph・React・shadcn/ui（Radix UI・Tailwind CSS）・OpenLayers・ol-mapbox-style ほか。ライセンスの全文:" }),
     licenses,

@@ -111,7 +111,7 @@ export function SplashDialog() {
         </DialogHeader>
         <div className="max-h-[60vh] overflow-auto text-sm whitespace-pre-wrap">{text}</div>
         <DialogFooter>
-          <Button onClick={close} autoFocus>はじめる</Button>
+          <Button onClick={close} autoFocus>開始</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

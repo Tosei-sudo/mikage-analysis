@@ -176,7 +176,7 @@ describe("条件「組織」", () => {
       return [e.data, e.selector.mode, e.selector.column, e.selector.by];
     });
     expect(data).toEqual(["組織のカード", "org", "ORG_ID", "org"]);
-    expect(await page.inputValue("select[aria-label=組織の絞り方]")).toBe("org");
+    expect(await page.inputValue("select[aria-label=組織の絞り込み方法]")).toBe("org");
     await page.click("#panelApply");
     const tree = page.locator(`section[data-panel][aria-label="組織"]`);
     // 組織台帳を読み終えるまでは組織 ID の値で（読み込み中の印）

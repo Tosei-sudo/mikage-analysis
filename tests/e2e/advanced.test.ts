@@ -132,7 +132,7 @@ describe("ダッシュボード（第 4 弾）", () => {
     await page.fill("#wordsText", "観測記録は何件");
     await page.click("#wordsMake");
     await page.waitForSelector(".wordsMade", { timeout: 60_000 });
-    expect(await page.textContent(".wordsMade")).toContain("書き直させた");
+    expect(await page.textContent(".wordsMade")).toContain("再作成");
     expect(await page.textContent(".wordsMade")).toContain("数値");
     await page.click("#wordsPut");
     // 答えのない問いは、そのわけ
@@ -193,8 +193,8 @@ describe("ダッシュボード（第 4 弾）", () => {
     await page.fill("[role=dialog] input[aria-label=指標の名前]", "完了率");
     await page.fill("[role=dialog] textarea[aria-label=指標の式]", "AVG(DONE) * 100.0");
     await page.fill("[role=dialog] input[aria-label=単位]", "%");
-    await page.click("[role=dialog] button:has-text('試す')");
-    await page.waitForSelector("[role=dialog] .note:has-text('今の値: 20')");
+    await page.click("[role=dialog] button:has-text('試しに実行')");
+    await page.waitForSelector("[role=dialog] .note:has-text('現在の値: 20')");
     await page.click("#metricsApply");
     // グラフ: 種類ごとの完了率（編集の窓で「値」に指標）
     await page.click("#dashAddPanel");
@@ -237,7 +237,7 @@ describe("ダッシュボード（第 4 弾）", () => {
     await put({ id: "c1", kind: "number", title: "この 30 日", x: 0, y: 0, w: 3, h: 2, data: "記録", build: { group: "", time: "", measure: "count", of: "", split: "" }, number: { value: "", reference: "", unit: "件" }, compare: "prev" });
     await put({ id: "c2", kind: "chart", title: "日ごと", x: 3, y: 0, w: 6, h: 4, data: "記録", build: { group: "DAY", time: "day", measure: "count", of: "", split: "" }, chart: { kind: "bar", x: "DAY", ys: ["件数"], color: "" }, compare: "year" });
     await settled(page);
-    expect((await result("c1"))?.prev?.why).toContain("期間を選択");
+    expect((await result("c1"))?.prev?.why).toContain("期間の選択が必要");
     await page.evaluate(() => (window as unknown as Win).__analysis.dash.setPeriod("30d"));
     await settled(page);
     await page.waitForFunction(() => Boolean(((window as unknown as Win).__analysis.dash.results.value as R).c1?.prev?.answer), null, { timeout: 30_000 });
@@ -264,12 +264,12 @@ describe("ダッシュボード（第 4 弾）", () => {
     // 知らせ: 見通しが上限の 100% 超え → 赤の帯と縁
     await page.click("#dashMore");
     await page.click("#dashAlerts");
-    await page.click("[role=dialog] button:has-text('知らせを追加')");
-    await page.selectOption("[role=dialog] select[aria-label=見るパネル]", "g1");
-    await page.selectOption("[role=dialog] select[aria-label=見る値]", "projected");
+    await page.click("[role=dialog] button:has-text('通知を追加')");
+    await page.selectOption("[role=dialog] select[aria-label=確認するパネル]", "g1");
+    await page.selectOption("[role=dialog] select[aria-label=確認する値]", "projected");
     await page.fill("[role=dialog] input[aria-label=しきい値]", "100");
-    await page.selectOption("[role=dialog] select[aria-label=知らせの強さ]", "bad");
-    await page.fill("[role=dialog] input[aria-label=知らせの文]", "上限を超える見通し（{値}%）");
+    await page.selectOption("[role=dialog] select[aria-label=通知の強さ]", "bad");
+    await page.fill("[role=dialog] input[aria-label=通知の文]", "上限を超える見通し（{値}%）");
     await page.click("#alertsApply");
     await page.waitForSelector(".dashAlerts[role=alert]");
     expect(await page.textContent(".dashAlerts")).toContain("上限を超える見通し");
@@ -287,7 +287,7 @@ describe("ダッシュボード（第 4 弾）", () => {
     const years = (await result("d1"))!.rows.map((r) => String(r[0]));
     const at = await markPoint(page, "section[data-panel=d1]", "v0", years.length - 1);
     await page.mouse.click(at.x, at.y, { button: "right" });
-    await page.click(`[role=menuitem]:has-text('「${years.at(-1)}」の中を見る')`);
+    await page.click(`[role=menuitem]:has-text('「${years.at(-1)}」の内訳を表示')`);
     await settled(page);
     const months = (await result("d1"))!.rows.map((r) => String(r[0]));
     expect(months.every((m) => m.startsWith(`${years.at(-1)}-`) && m.length === 7)).toBe(true);
@@ -342,12 +342,12 @@ describe("ダッシュボード（第 4 弾）", () => {
     // 編集を終えてから再生（編集を始めると止まる）
     await page.click("#dashSave");
     await page.waitForFunction(() => !(window as unknown as Win).__analysis.dash.editing.value, null, { timeout: 30_000 });
-    await page.click(".dashTime button[aria-label=はじめのこまへ]");
+    await page.click(".dashTime button[aria-label=先頭のコマへ]");
     const first = await page.evaluate(() => (window as unknown as Win).__analysis.dash.period.value as string);
     expect(first).toMatch(/^\d{4}-\d{2}-\d{2}~\d{4}-\d{2}-\d{2}$/);
     await page.click(".dashTime button[aria-label=再生]");
     await page.waitForFunction((first) => (window as unknown as Win).__analysis.dash.period.value !== first, first, { timeout: 10_000 });
-    await page.click(".dashTime button[aria-label=止める]");
+    await page.click(".dashTime button[aria-label=停止]");
     await settled(page);
     const v = await page.evaluate(() => (window as unknown as Win).__analysis.dash.period.value as string);
     const [lo, hi] = v.split("~");
@@ -367,7 +367,7 @@ describe("ダッシュボード（第 4 弾）", () => {
     await page.click("#dashAddPanel");
     await page.click("[role=menuitem]:has-text('表')");
     await page.selectOption("select[aria-label=元のデータ]", "地域");
-    await page.selectOption("select[aria-label=数える記録のデータ]", "記録");
+    await page.selectOption("select[aria-label=集計する記録のデータ]", "記録");
     expect(await page.textContent("[role=dialog]")).toContain("経度 LON・緯度 LAT");
     await page.selectOption("select[aria-label=項目の列]", "NAME");
     await page.fill("input[aria-label=題]", "地域ごとの記録");
@@ -429,7 +429,7 @@ describe("ダッシュボード（第 4 弾）", () => {
     // 日付を途中まで消した間は作らない（ブラウザは空として渡すので、期限なしの報告書になる）
     await page.focus("#reportFrom");
     await page.keyboard.press("Backspace");
-    await page.getByText("期間の始まりが入力途中").waitFor();
+    await page.getByText("期間の開始が入力途中").waitFor();
     expect(await page.isDisabled("#reportSave")).toBe(true);
     await page.fill("#reportFrom", "2000-01-01");
     await page.waitForSelector(".reportCount");

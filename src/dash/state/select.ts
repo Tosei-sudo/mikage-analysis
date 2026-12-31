@@ -104,7 +104,7 @@ export function excludeRows(p: Panel, rows: number[]): void {
   const key = (t: unknown[]) => JSON.stringify(t);
   const fresh = tuplesOf(a.columns, a.rows, rows, dims);
   const tuples = own?.not ? [...own.tuples, ...fresh.filter((t) => !own.tuples.some((o) => key(o) === key(t)))] : fresh;
-  const sel: Selection = { panel: p.id, data: p.data, dims, tuples, where: notWhere(whereFor(p, dims, tuples)), label: `除く: ${wordsFor(p, dims, tuples, d.key)}`, not: true };
+  const sel: Selection = { panel: p.id, data: p.data, dims, tuples, where: notWhere(whereFor(p, dims, tuples)), label: `除外: ${wordsFor(p, dims, tuples, d.key)}`, not: true };
   selections.value = [...selections.peek().filter((x) => x.panel !== p.id), sel];
   relink();
 }

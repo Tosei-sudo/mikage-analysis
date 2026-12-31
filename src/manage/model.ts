@@ -95,7 +95,7 @@ export const MOST = 50;
 /** 残せない理由（チェックした分類の下にある分類。"" は残せる）。 */
 export function blocked(n: Node, checked: readonly Node[]): string {
   const up = aboves(n).find((a) => checked.includes(a));
-  return up ? `「${up.name}」の下の分類なので残せない` : "";
+  return up ? `「${up.name}」の下の分類のため、残す分類には選択不可` : "";
 }
 
 // ---- 活動・個体 --------------------------------------------------------------------------------------------
@@ -149,7 +149,7 @@ export function together(options: readonly Option[]): string {
 
 export const STATE_WORD: Record<ChangeState, string> = { RUNNING: "途中", DONE: "完了", UNDOING: "元に戻す途中", UNDONE: "元に戻した" };
 /** 状態の言い方（実行中は「途中」でなく、していること）。 */
-export const stateWord = (c: Change): string => (c.running ? (c.state === "UNDOING" ? "元に戻している" : "実行中") : STATE_WORD[c.state]);
+export const stateWord = (c: Change): string => (c.running ? (c.state === "UNDOING" ? "元に戻す処理を実行中" : "実行中") : STATE_WORD[c.state]);
 export const isHalf = (c: Pick<Change, "state">): boolean => c.state === "RUNNING" || c.state === "UNDOING";
 
 const upOf = (name: string): string => keyOf(pathOf(name).slice(0, -1));

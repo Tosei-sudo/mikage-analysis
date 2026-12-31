@@ -97,7 +97,7 @@ describe("カレンダー", () => {
     expect(ids.some((k) => k.endsWith("~request")) && ids.some((k) => k.endsWith("~shot")) && ids.some((k) => k.endsWith("~outage")) && ids.some((k) => k.endsWith("~images"))).toBe(true);
     expect(Object.values(r).filter((x) => x.state === "error")).toEqual([]);
     const layers = await cal().locator(".calLayers input[type=checkbox]").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
-    expect(layers).toEqual(["イベントを出す", "撮像依頼を出す", "撮像予定を出す", "衛星の障害を出す", "画像（日ごとの枚数）を出す"]);
+    expect(layers).toEqual(["イベントを表示", "撮像依頼を表示", "撮像予定を表示", "衛星の障害を表示", "画像（日ごとの枚数）を表示"]);
     // 撮像依頼は今を含む期間の帯（区分で色分けの凡例）
     expect(await events("request").count()).toBeGreaterThan(0);
     expect(await cal().locator(".calLayers").innerText()).toContain("定点");
@@ -164,7 +164,7 @@ describe("カレンダー", () => {
   });
 
   it("レイヤーのチェックで出す・隠す", async () => {
-    const box = cal().locator("input[aria-label=撮像依頼を出す]");
+    const box = cal().locator("input[aria-label=撮像依頼を表示]");
     await box.uncheck();
     await expect.poll(() => events("request").count()).toBe(0);
     // 出し直すと描き直すまで少しかかる（すぐ数えると 0 のことがある）
@@ -176,7 +176,7 @@ describe("カレンダー", () => {
     await page.click("[data-kind=calendar] button[aria-label^=パネル]");
     await page.click("[role=menuitem]:has-text('編集…')");
     await page.waitForSelector("[role=dialog] .calMain");
-    await page.click("[role=dialog] label:has-text('見ている期間でほかのパネルを絞る')");
+    await page.click("[role=dialog] label:has-text('表示中の期間で他のパネルを絞り込む')");
     await page.click("#panelApply");
     await expect.poll(period).toMatch(/^\d{4}-\d{2}-01~\d{4}-\d{2}-\d{2}$/);
     const first = await period();

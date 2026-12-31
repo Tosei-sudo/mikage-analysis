@@ -130,11 +130,11 @@ export const CHART = {
 } as const;
 
 /** 日時の列どうしの引き算の注意（日時は文字のため年の差になる）と、DAYS_BETWEEN に直すボタン。 */
-export function DateMinusNotice({ found, fixLabel = "日数の差に直して実行", onFix }: { found: DateMinus[]; fixLabel?: string; onFix?: () => void }) {
+export function DateMinusNotice({ found, fixLabel = "日数の差に変換して実行", onFix }: { found: DateMinus[]; fixLabel?: string; onFix?: () => void }) {
   if (!found.length) return null;
   return (
     <Notice tone="warn" className="dateMinus">
-      {`日時の列どうしの引き算（${found.map((f) => f.text).join("、")}）は文字の引き算のため、日数ではなく年の差（多くは 0）。日数は DAYS_BETWEEN(始め, 終わり)、時間は HOURS_BETWEEN、分は MINUTES_BETWEEN`}
+      {`日時の列どうしの引き算（${found.map((f) => f.text).join("、")}）は文字の引き算のため、日数ではなく年の差（多くは 0）。日数は DAYS_BETWEEN(開始, 終了)、時間は HOURS_BETWEEN、分は MINUTES_BETWEEN`}
       {onFix ? <> <Button variant="outline" size="xs" className="ml-1 align-middle" onClick={onFix}>{fixLabel}</Button></> : null}
     </Notice>
   );

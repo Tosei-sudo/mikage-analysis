@@ -172,7 +172,7 @@ function sankeyOf(columns: string[], rows: SqlValue[][], view: number[], spec: M
   const re = new Map(order.map((i, k) => [i, k]));
   const sorted = order.map((i) => nodes[i]);
   const relinked = links.map((l) => ({ ...l, source: re.get(l.source)!, target: re.get(l.target)! }));
-  const notes = [skipped ? `値のない ${skipped} 行は表示なし` : "", folded ? `段ごとに多い ${MAX_NODES} 件のほかは「${OTHER}」に` : ""].filter(Boolean);
+  const notes = [skipped ? `値のない ${skipped} 行は表示なし` : "", folded ? `段ごとの上位 ${MAX_NODES} 件以外は「${OTHER}」に集約` : ""].filter(Boolean);
   return {
     kind: "sankey", stages: stages.map((c) => columns[c]), nodes: sorted, links: relinked, value: y < 0 ? "件数" : columns[y],
     note: notes.join("。"), labelWidth: 0, stats: NO_STATS,
@@ -220,7 +220,7 @@ function treeOf(columns: string[], rows: SqlValue[][], view: number[], spec: Mor
     });
   };
   const roots = add([...root.kids.values()], 0, -1);
-  const notes = [skipped ? `値のない ${skipped} 行は表示なし` : "", folded ? `1 つの下に多い ${MAX_CHILDREN - 1} 件のほかは「${OTHER}」に` : ""].filter(Boolean);
+  const notes = [skipped ? `値のない ${skipped} 行は表示なし` : "", folded ? `1 つの項目の下の上位 ${MAX_CHILDREN - 1} 件以外は「${OTHER}」に集約` : ""].filter(Boolean);
   const body = { levels: levels.map((c) => columns[c]), nodes, roots, value: y < 0 ? "件数" : columns[y], note: notes.join("。"), labelWidth: 0, stats: NO_STATS };
   return spec.kind === "sunburst" ? { kind: "sunburst", ...body } : { kind: "treemap", ...body };
 }
@@ -463,7 +463,7 @@ function timelineOf(columns: string[], rows: SqlValue[][], view: number[], spec:
   }
   const { links, lost } = b < 0 ? { links: [], lost: 0 } : timeLinks(items, (it) => rows[it.rows[0]][b], lanes, new Set(all));
   const skipped = view.length - raw.length;
-  const notes = [skipped ? `始まりのない ${skipped} 行は表示なし` : "", more > 0 ? `先頭の ${MAX_LANES} 行（他 ${more} 行は表で確認）` : "", lost && !frame ? `行にない前の作業 ${lost} 件は線なし` : ""].filter(Boolean);
+  const notes = [skipped ? `開始のない ${skipped} 行は表示なし` : "", more > 0 ? `先頭の ${MAX_LANES} 行（他 ${more} 行は表で確認）` : "", lost && !frame ? `行にない前の作業 ${lost} 件は線なし` : ""].filter(Boolean);
   return {
     kind: "timeline", lane: columns[spec.x], lanes, items, groups, otherAt, ...timeRange(items, time, frame), time, ended: c.end >= 0,
     progress: p < 0 ? "" : columns[p], before: b < 0 ? "" : columns[b], full, links,
@@ -545,7 +545,7 @@ export function moreTitle(model: MoreModel): string {
   if (model.kind === "sankey") return `${model.stages.join(" → ")} の流れ（${model.value}）`;
   if (model.kind === "treemap" || model.kind === "sunburst") return `${model.levels.join(" ▸ ")} の${model.value}`;
   if (model.kind === "box") return `${model.value} のばらつき${model.group ? `（${model.group}ごと）` : ""}`;
-  if (model.kind === "radar") return `${model.axes.map((a) => a.name).join("・")} の比べ`;
+  if (model.kind === "radar") return `${model.axes.map((a) => a.name).join("・")} の比較`;
   if (model.kind === "funnel") return `${model.stages.join(" → ")} の残り${model.group ? `（${model.group}ごと）` : ""}`;
   return `${model.lane}ごとのタイムライン`;
 }

@@ -281,7 +281,7 @@ describe("チュートリアル", () => {
     await begin("check", 3);
     await expect.poll(() => page.locator(".selChip").allTextContents()).toEqual(["港 = 南港", "船の種類 = タンカー"]);
     await page.locator("section[data-kind=chart]", { hasText: "船の種類ごとの件数" }).getByRole("button", { name: /の操作$/ }).click();
-    await page.getByRole("menuitem", { name: "選んだものの元の記録を見る" }).click();
+    await page.getByRole("menuitem", { name: "選択した項目の元の記録を表示" }).click();
     await done();
     expect(await page.textContent("[data-slot=dialog-content]")).toContain("46 件");
     await page.click("#guideNext"); // 窓は閉じる

@@ -89,7 +89,7 @@ export const course2: Course = {
       todo: ["上の **編集** を押す", "**パネルを追加** ▸ **条件** を選ぶ", "**列**で「港」を選ぶ", "**置くところ**を「上の欄」にする", "下の **反映** を押す"],
       why: ["棒を押せることに、見る人が気づくとは限らない。**選ぶ欄**が上に出ていれば、誰でも絞り込める。"],
       next: () => (st.editing.peek()
-        ? panelWindow({ open: 2, kind: "selector", fields: [[3, "条件の列", "港"], [4, "置くところ", "top"]], apply: 5, fix: st.layout.peek().panels.find((p) => p.kind === "selector" && p.selector?.column !== "港") })
+        ? panelWindow({ open: 2, kind: "selector", fields: [[3, "条件の列", "港"], [4, "配置場所", "top"]], apply: 5, fix: st.layout.peek().panels.find((p) => p.kind === "selector" && p.selector?.column !== "港") })
         : clear(1) ?? click(1, find("#dashEdit"))),
       done: () => Boolean(portPick()),
       wrong: () => { const p = kindOf("selector"); return p && !portPick() ? `「${p.selector?.column || "列なし"}」を選ぶ欄ができた。「…」▸「編集…」で、列を「港」に` : ""; },
@@ -114,7 +114,7 @@ export const course2: Course = {
       todo: ["数値「記録の数」に、**前の期間との増減**を出す"],
       why: ["数が 1 つだけでは、多いのか少ないのか決められない。**比べる相手**があって、はじめて意味が分かる。"],
       hint: "「記録の数」の「…」▸「編集…」を開き、**前と比べる**を「前の期間と」にして **反映**",
-      next: () => { const p = number(); return p ? panelWindow({ open: 1, kind: "number", fields: [[1, "前と比べる", "prev"]], apply: 1, fix: p, mine: (x) => x.id !== p.id }) : null; },
+      next: () => { const p = number(); return p ? panelWindow({ open: 1, kind: "number", fields: [[1, "前の期間と比較", "prev"]], apply: 1, fix: p, mine: (x) => x.id !== p.id }) : null; },
       done: () => Boolean(number()?.compare),
       apply: () => { const p = number(); if (p) st.putPanel({ ...p, compare: "prev" }); },
       learned: ["前の 30 日と比べた増減が、数の下に出た。増えたのか減ったのかが、ひと目で分かる。"],

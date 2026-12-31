@@ -48,12 +48,12 @@ export function AlertBanner() {
     <div role="alert" className={cn("dashAlerts flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-4 py-1.5 text-xs",
       bad ? "bg-destructive/10 text-destructive" : "bg-amber-100 text-amber-950 dark:bg-amber-950/60 dark:text-amber-100")}>
       <TriangleAlertIcon className="size-4 shrink-0" aria-hidden />
-      <span className="font-semibold">知らせ</span>
+      <span className="font-semibold">通知</span>
       {f.map((x) => (
         <button key={x.rule.id} type="button" className="alertItem rounded-sm px-1 underline-offset-2 hover:underline" onClick={() => go(x.rule.panel)}>{x.text}</button>
       ))}
       <span className="flex-1" />
-      <Button variant="ghost" size="icon-xs" aria-label="知らせを閉じる（次に変わるまで）" title="閉じる（知らせが変わればまた出す）" onClick={() => setHidden(sig)}><XIcon /></Button>
+      <Button variant="ghost" size="icon-xs" aria-label="通知を閉じる（次に変わるまで）" title="閉じる（通知の内容が変わると再表示）" onClick={() => setHidden(sig)}><XIcon /></Button>
     </div>
   );
 }
@@ -90,7 +90,7 @@ export function TimeBar() {
     return (
       <div className="dashTime flex items-center gap-2 border-b bg-muted/40 px-4 py-1.5 text-xs">
         <span className="font-semibold text-muted-foreground">時刻</span>
-        <Note>{data.length ? "日時の列のあるデータなし（読み込み中か、「データ…」で期間の列を指定）" : "データ（「データ…」で追加）の日時で動かす"}</Note>
+        <Note>{data.length ? "日時の列のあるデータなし（読み込み中か、「データ…」で期間の列を指定）" : "データ（「データ…」で追加）の日時で再生"}</Note>
       </div>
     );
   }
@@ -106,10 +106,10 @@ export function TimeBar() {
   return (
     <div className="dashTime flex flex-wrap items-center gap-x-2 gap-y-1 border-b bg-muted/40 px-4 py-1.5 text-xs" role="group" aria-label="期間の再生">
       <span className="font-semibold text-muted-foreground">時刻</span>
-      <Button variant="ghost" size="icon-xs" aria-label="はじめのこまへ" title="はじめへ" onClick={() => { setPlaying(false); st.setPeriod(stepPeriod(steps, 0, cum)); }}><SkipBackIcon /></Button>
+      <Button variant="ghost" size="icon-xs" aria-label="先頭のコマへ" title="先頭へ" onClick={() => { setPlaying(false); st.setPeriod(stepPeriod(steps, 0, cum)); }}><SkipBackIcon /></Button>
       {playing
-        ? <Button variant="default" size="icon-xs" aria-label="止める" title="止める" onClick={() => setPlaying(false)}><PauseIcon /></Button>
-        : <Button variant="outline" size="icon-xs" aria-label="再生" title={`再生（${tb.step === "day" ? "1 日" : tb.step === "week" ? "1 週" : "1 か月"}ずつ進める）`} onClick={start}><PlayIcon /></Button>}
+        ? <Button variant="default" size="icon-xs" aria-label="停止" title="停止" onClick={() => setPlaying(false)}><PauseIcon /></Button>
+        : <Button variant="outline" size="icon-xs" aria-label="再生" title={`再生（${tb.step === "day" ? "1 日" : tb.step === "week" ? "1 週" : "1 か月"}ずつ進む）`} onClick={start}><PlayIcon /></Button>}
       <input type="range" className="timeRange h-1.5 min-w-40 flex-1 cursor-pointer accent-primary" min={0} max={steps.length - 1} step={1} value={at >= 0 ? at : steps.length - 1}
         aria-label="時刻" aria-valuetext={shown ? stepText(shown, tb.step) : "すべての期間"}
         onChange={(e) => { setPlaying(false); st.setPeriod(stepPeriod(steps, Number(e.target.value), cum)); }} />
@@ -126,7 +126,7 @@ export function BackButton() {
   const s = st.backStack.value;
   const last = s[s.length - 1];
   if (!last || st.editing.value) return null;
-  return <Button variant="outline" size="sm" className="backThrough" onClick={() => void st.goBack()} title={`押した値で開く前の「${last.title}」に戻る`}><ArrowLeftIcon />「{last.title}」に戻る</Button>;
+  return <Button variant="outline" size="sm" className="backThrough" onClick={() => void st.goBack()} title={`移動前の「${last.title}」に戻る`}><ArrowLeftIcon />「{last.title}」に戻る</Button>;
 }
 
 /** ドリルダウンのパンくず（全体 › 2026 年 › 11 月）。押すとその段に戻る。 */
@@ -165,7 +165,7 @@ export function CompareLine({ p, a, r }: { p: Panel; a: Answer; r: st.PanelResul
   const span = `${prev.range[0]}〜${prev.range[1]}`;
   return (
     <div className={cn("compareLine shrink-0 pt-0.5 text-center text-[11px] tabular-nums", c && c.diff > 0 ? "text-emerald-700 dark:text-emerald-400" : c && c.diff < 0 ? "text-rose-700 dark:text-rose-400" : "text-muted-foreground")}
-      title={`${compareName(prev.how)}（${span}）と比べて`}>
+      title={`${compareName(prev.how)}（${span}）と比較`}>
       {c ? `${compareName(prev.how)} ${fmt(c.before)} → ${changeText(c, (v) => fmtDigits(v, digits))}` : `${compareName(prev.how)}: 値なし`}
     </div>
   );
@@ -178,14 +178,14 @@ export function compareView(p: Panel, a: Answer, r: st.PanelResult): { p: Panel;
   if ("why" in prev) return { p, a, note: `${compareName(prev.how)}: ${prev.why}` };
   const spec = (p.chart ? chartFromNote(p.chart, a.columns) : null) ?? autoSpec(a.columns, a.rows);
   if (p.kind === "chart" && (spec.color >= 0 || spec.kind === "scatter" || spec.kind === "hist" || spec.kind === "heat")) {
-    return { p, a, note: `${compareName(prev.how)}: 色分け・散布図・ヒストグラム・ヒートでは不可` };
+    return { p, a, note: `${compareName(prev.how)}: 色分け・散布図・ヒストグラム・ヒートマップでは不可` };
   }
   const values = p.kind === "chart"
     ? spec.ys.filter((i) => i >= 0).map((i) => a.columns[i])
     : a.columns.filter((_c, i) => a.rows.some((row) => typeof row[i] === "number"));
   // 分けて並べるグラフは、項目と分ける列の 2 列で合わせる
   const facet = p.kind === "chart" ? facetAt(p.facet, a.columns, spec) : -1;
-  if (facet > 1) return { p, a, note: `${compareName(prev.how)}: 分ける列が結果の 2 列目でないと不可` };
+  if (facet > 1) return { p, a, note: `${compareName(prev.how)}: 分割する列が結果の 2 列目の場合のみ可能` };
   const keys = p.kind === "chart" ? (facet === 1 ? 2 : 1) : Math.max(1, a.columns.findIndex((_c, i) => a.rows.some((row) => typeof row[i] === "number")));
   if (!values.length) return { p, a, note: "" };
   const m = mergeCompare(a.columns, a.rows, prev.answer, keys, values, prev.how, prev.shift);
@@ -247,13 +247,13 @@ export function ExportMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button id="dashExport" variant="outline" size="sm" disabled={busy}><DownloadIcon className={cn(busy && "animate-pulse")} />書き出す</Button>
+        <Button id="dashExport" variant="outline" size="sm" disabled={busy}><DownloadIcon className={cn(busy && "animate-pulse")} />書き出し</Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => void run("png")}>全体を画像（PNG）</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void run("pptx")}>PowerPoint（全体 1 枚とパネルごと 1 枚）</DropdownMenuItem>
         <DropdownMenuItem id="dashReport" onSelect={() => { reportOpen.value = true; }}
-          title="期間・分類・確度の観測記録を 1 ページに（MIKAGE の観測記録の報告書と同じ形）。HTML で保存、または印刷（PDF）">観測記録の報告書（HTML・PDF）…</DropdownMenuItem>
+          title="期間・分類・確度を指定した観測記録を 1 ページに出力（MIKAGE の観測記録の報告書と同じ形）。HTML で保存、または印刷（PDF）">観測記録の報告書（HTML・PDF）…</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

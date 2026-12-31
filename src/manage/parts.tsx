@@ -42,7 +42,7 @@ export function Facts({ counts, more, label, to = "" }: { counts: readonly Count
   const [below, own, things] = [m.movedWord(more.below), m.movedWord(more.individuals), more.things?.joined ?? 0];
   const classes = more.classes ?? [];
   const again = more.relabel;
-  if (!records && !below && !own && !things && !classes.length && !again) return <Note>書き換えるデータなし（分類体系だけを変更）</Note>;
+  if (!records && !below && !own && !things && !classes.length && !again) return <Note>書き換えるデータなし（分類体系のみを変更）</Note>;
   const locked = counts.filter((c) => c.rows > 0 && !c.writable);
   return (
     <>
@@ -58,8 +58,8 @@ export function Facts({ counts, more, label, to = "" }: { counts: readonly Count
         {rest.map(one)}
       </dl>
       {more.settings?.length ? <Note>設定ファイルの activities にもある言葉: {more.settings.join("、")}。設定ファイルは書き換えず、画面では残す活動に置き換えて表示</Note> : null}
-      {more.things?.mixed.length ? <Note>変えない対象物（別の個体の記録がまざる）: {more.things.mixed.join("、")}</Note> : null}
-      {locked.length ? <Note>書き換え不可の表: {[...new Set(locked.map((c) => c.why).filter(Boolean))].join("、") || "編集できない表"}。書いてある前の名前は、今の名前として読む</Note> : null}
+      {more.things?.mixed.length ? <Note>変更しない対象物（別の個体の記録が混在）: {more.things.mixed.join("、")}</Note> : null}
+      {locked.length ? <Note>書き換え不可の表: {[...new Set(locked.map((c) => c.why).filter(Boolean))].join("、") || "編集できない表"}。記入済みの以前の名前は、現在の名前として読み込み</Note> : null}
     </>
   );
 }
@@ -80,7 +80,7 @@ export function Meter({ c }: { c: Change }) {
   const { part, text } = m.progressOf(c);
   return (
     <div className="flex flex-col gap-1.5">
-      <div role="progressbar" aria-label="進み具合" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100)} aria-valuetext={text} className="h-2 overflow-hidden rounded-full bg-muted">
+      <div role="progressbar" aria-label="進捗" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100)} aria-valuetext={text} className="h-2 overflow-hidden rounded-full bg-muted">
         <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${part * 100}%` }} />
       </div>
       <span className="text-sm text-muted-foreground tabular-nums">{text}</span>
@@ -92,14 +92,14 @@ export function Meter({ c }: { c: Change }) {
 export function Halfway({ h, wait }: { h: Change; wait: string }) {
   return (
     <section aria-label="実行中の変更" className="flex flex-col gap-2 rounded-md border bg-accent/40 px-4 py-3">
-      <h3 className="text-sm font-semibold">{h.running ? `${m.kindWord(h)}を実行中` : "途中で止まった変更あり"}</h3>
+      <h3 className="text-sm font-semibold">{h.running ? `${m.kindWord(h)}を実行中` : "途中で停止した変更あり"}</h3>
       <p className="text-sm"><Turned c={h} /></p>
       <Meter c={h} />
       {h.running ? null : (
         <>
-          <Note>{h.problem ? `止まった理由: ${h.problem}。` : ""}{wait}</Note>
+          <Note>{h.problem ? `停止した理由: ${h.problem}。` : ""}{wait}</Note>
           <div className="flex flex-wrap gap-2">
-            {h.can.resume ? <Button size="sm" disabled={st.busy.value} onClick={() => void st.resume(h.id)}>続きから</Button> : null}
+            {h.can.resume ? <Button size="sm" disabled={st.busy.value} onClick={() => void st.resume(h.id)}>再開</Button> : null}
             {h.can.undo ? <Button variant="outline" size="sm" disabled={st.busy.value} onClick={() => { st.undoing.value = h; }}><Undo2Icon />元に戻す…</Button> : null}
           </div>
         </>
@@ -115,31 +115,31 @@ export function ByHand({ uses, names, fix = true }: { uses: Use[] | null; names:
   useEffect(st.readBooks, []);
   const open = st.usesOpen.value;
   const error = st.booksError.value;
-  if (error) return <Problem>ダッシュボードの確認に失敗: {error}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={st.rereadBooks}>もう一度</Button></Problem>;
-  if (!uses) return <Note className="flex items-center gap-1.5"><Spinner className="size-3.5" />名前が出てくるダッシュボードを確認中</Note>;
+  if (error) return <Problem>ダッシュボードの確認に失敗: {error}<Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={st.rereadBooks}>再試行</Button></Problem>;
+  if (!uses) return <Note className="flex items-center gap-1.5"><Spinner className="size-3.5" />名前を使用しているダッシュボードを確認中</Note>;
   const said = `${names.slice(0, 4).map((x) => `「${x}」`).join("")}${names.length > 4 ? `ほか ${names.length - 4} つ` : ""}`;
-  const title = `${fix ? "手で直すもの" : "ダッシュボード"} ${uses.length} 件`;
+  const title = `${fix ? "手動で修正する項目" : "ダッシュボード"} ${uses.length} 件`;
   return (
     <>
       {uses.length ? (
         <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
           <b className="font-semibold text-warning">{title}</b>
-          <span className="text-muted-foreground">{said}が{fix ? "出てくるダッシュボード" : "SQL・設定に出てくるダッシュボード"}{uses.some((u) => u.shared) ? "と共通の指標" : ""}</span>
-          <Button variant="link" size="sm" className="h-auto p-0" onClick={() => { st.usesOpen.value = true; }}>一覧を見る</Button>
+          <span className="text-muted-foreground">{said}が{fix ? "使用しているダッシュボード" : "SQL・設定で使用しているダッシュボード"}{uses.some((u) => u.shared) ? "と共通の指標" : ""}</span>
+          <Button variant="link" size="sm" className="h-auto p-0" onClick={() => { st.usesOpen.value = true; }}>一覧を表示</Button>
         </p>
-      ) : <Note>{said}が出てくるダッシュボードなし</Note>}
+      ) : <Note>{said}を使用しているダッシュボードなし</Note>}
       <Dialog open={open} onOpenChange={(v) => { st.usesOpen.value = v; }}>
         <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>SQL・式・設定に{said}が出てくるもの。{fix ? "統合では書き換わらないので、統合のあとに編集" : "付け直した記録が、この名前では当たらなくなることがある。直すかは、開いて確かめる"}</DialogDescription>
+            <DialogDescription>SQL・式・設定に{said}が含まれるもの。{fix ? "統合では書き換えの対象外のため、統合後に編集が必要" : "付け直した記録が、この名前に該当しなくなる場合あり。修正の要否は、開いて確認"}</DialogDescription>
           </DialogHeader>
           <ul className="min-h-0 overflow-y-auto border-y" aria-label={title}>
             {uses.map((u) => <UseRow key={u.board?.id ?? u.shared!.id} u={u} />)}
             {uses.length ? null : <li className="py-3 text-sm text-muted-foreground">残りなし</li>}
           </ul>
           <DialogFooter className="sm:justify-between">
-            <Button variant="outline" onClick={st.rereadBooks}><RefreshCwIcon />もう一度確かめる</Button>
+            <Button variant="outline" onClick={st.rereadBooks}><RefreshCwIcon />再確認</Button>
             <Button onClick={() => { st.usesOpen.value = false; }}>閉じる</Button>
           </DialogFooter>
         </DialogContent>
@@ -153,7 +153,7 @@ function UseRow({ u }: { u: Use }) {
   return (
     <li className="flex flex-col gap-0.5 border-b py-2 text-sm last:border-b-0">
       <span className="flex flex-wrap items-baseline gap-x-2">
-        {u.board?.hidden ? <span className="font-semibold">自分だけのダッシュボード</span>
+        {u.board?.hidden ? <span className="font-semibold">自分のみのダッシュボード</span>
           : u.board ? <a className="inline-flex items-center gap-1 font-semibold text-primary hover:underline" href={`#dashboard/${encodeURIComponent(u.board.id)}`} target="_blank" rel="noreferrer">{title}<ExternalLinkIcon className="size-3.5" /></a>
             : <span className="font-semibold">共通の指標「{title}」</span>}
         {owner ? <span className="text-xs text-muted-foreground">作成者 {owner}</span> : null}
@@ -173,13 +173,13 @@ export function Outcome({ d }: { d: Detail }) {
   const what = again ? "付け直し" : st.isFix(d) ? "直し" : "統合";
   return (
     <>
-      {d.failed.length ? <Notice tone="warn">書き換えられなかった表:{d.failed.map((f) => `\n${f.label}: ${f.why}`)}</Notice> : null}
-      {d.stay.length ? <Notice tone="warn">残した分類: {d.stay.map(m.shown).join("、")}（{again ? "ほかの記録などが使っているため" : "統合の途中で、下に分類か個体が足されたため"}）</Notice> : null}
-      {st.isMerge(d) || again ? <Part title="書き換えたもの"><Facts counts={d.counts} more={d} label="書き換えたもの" to={m.leafOf(d.after)} /></Part> : null}
+      {d.failed.length ? <Notice tone="warn">書き換えに失敗した表:{d.failed.map((f) => `\n${f.label}: ${f.why}`)}</Notice> : null}
+      {d.stay.length ? <Notice tone="warn">残した分類: {d.stay.map(m.shown).join("、")}（{again ? "他の記録などが使用しているため" : "統合の途中で、下に分類か個体が追加されたため"}）</Notice> : null}
+      {st.isMerge(d) || again ? <Part title="書き換えたデータ"><Facts counts={d.counts} more={d} label="書き換えたデータ" to={m.leafOf(d.after)} /></Part> : null}
       {d.fix ? <Fixed fix={d.fix} /> : null}
       {d.leftCount ? (
-        <Part title={`${!skipped ? "元に戻さなかったもの" : again ? "付け直さなかったもの" : "直さなかったもの"} ${m.count(d.leftCount)} 件`}>
-          <Note>{skipped ? (again ? "「付け直す」を押した" : "点検の") : what === "直し" ? "直した" : `${what}の`}あとに人が変えたため、そのまま</Note>
+        <Part title={`${!skipped ? "元に戻さなかったデータ" : again ? "付け直さなかったデータ" : "修正しなかったデータ"} ${m.count(d.leftCount)} 件`}>
+          <Note>{skipped ? (again ? "「付け直し」を押した" : "点検の") : what === "直し" ? "修正した" : `${what}の`}後に他の変更があったため、変更なし</Note>
           <ul className="max-h-60 overflow-y-auto rounded-md border text-sm">
             {d.left.map((x) => <li key={`${x.table} ${x.id}`} className="flex gap-3 border-b px-3 py-1.5 last:border-b-0"><span className="shrink-0 text-muted-foreground">{x.table}</span><span className="min-w-0 break-words">{x.what || x.id}</span></li>)}
             {d.leftCount > d.left.length ? <li className="px-3 py-1.5 text-muted-foreground">ほか {m.count(d.leftCount - d.left.length)} 件</li> : null}
@@ -217,12 +217,12 @@ export function UndoDialog() {
           <DialogDescription asChild>
             <div className="flex flex-col gap-2">
               <Turned c={c} className="text-foreground" />
-              <span>書き換えた {m.count(c.rows)} 件を、前の値に戻す。このあとに人が直したものは戻さず、一覧に出す</span>
+              <span>書き換えた {m.count(c.rows)} 件を、変更前の値に戻す。その後に編集された行は戻さず、一覧に表示</span>
             </div>
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button variant="outline" onClick={close}>キャンセル</Button>
+          <Button variant="outline" onClick={close}>取消</Button>
           <Button onClick={() => { close(); void st.undo(c.id); }}>元に戻す</Button>
         </DialogFooter>
       </DialogContent>

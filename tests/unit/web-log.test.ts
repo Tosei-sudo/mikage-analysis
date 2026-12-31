@@ -83,7 +83,7 @@ describe("画面に出た知らせ・プログラムの誤り", () => {
   });
   it("プログラムの誤りは起きた所つき。同じ誤りの知らせはパネルの名前だけ足す", async () => {
     broke(new TypeError("x is undefined"), "依頼の表", "\n    at ViewBody");
-    shown("このパネルの表示で誤り: x is undefined（「編集…」で設定を見直すか、「更新」で読み直す）", "依頼の表");
+    shown("このパネルの表示でエラー: x is undefined（「編集…」で設定を確認するか、「更新」で再読み込み）", "依頼の表");
     broke(new Error("ResizeObserver loop completed with undelivered notifications."));
     broke(new DOMException("止めた", "AbortError"));
     await later(WAIT_MS);

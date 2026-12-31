@@ -63,7 +63,7 @@ export async function openOther(id: string, given: Record<string, string> = {}):
   const it = item.peek();
   if (!it) return;
   if (editing.peek()) {
-    status("編集中は別のダッシュボードを開けない（保存かやめるのあと）", "warn");
+    status("編集中は別のダッシュボードを開けない（保存か編集の中止が必要）", "warn");
     return;
   }
   const back = it.id ? [...backStack.peek(), { id: it.id, title: it.title, given: { ...values.peek(), ...(period.peek() ? { [PERIOD_KEY]: period.peek() } : {}) } }] : backStack.peek();

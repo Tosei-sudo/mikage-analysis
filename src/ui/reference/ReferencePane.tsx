@@ -136,7 +136,7 @@ function ExampleButtons({ x, target }: { x: Example; target: Target | null }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <Button type="button" variant="outline" size="xs" className="refInsert" disabled={!can} onClick={partly ? () => put(target!.area, x.part!) : whole}
-        title={!target ? `${LANG_NAME[lang.value]} の入力欄を開くと挿入可能` : !can ? "式の欄に入れる部分なし" : `「${target.name}」に入れる: ${partly ? x.part : "例の文"}`}>
+        title={!target ? `${LANG_NAME[lang.value]} の入力欄を開くと挿入可能` : !can ? "式の欄に挿入する部分なし" : `「${target.name}」に挿入: ${partly ? x.part : "例の文"}`}>
         <TextCursorInputIcon />{!written ? "入力欄に挿入" : partly || !can ? "カーソルの位置に挿入" : "例に置き換え"}
       </Button>
       {written && partly && !target!.expr ? <Button type="button" variant="outline" size="xs" className="refReplace" title={`「${target!.name}」の文を例に置き換え`} onClick={whole}>例に置き換え</Button> : null}
@@ -239,7 +239,7 @@ function Found() {
   }
   return (
     <>
-      <Note aria-live="polite">「{words.value.trim()}」に合う項目　{hits.length ? `${hits.length} 件` : "なし。別の言葉か、下の章から"}</Note>
+      <Note aria-live="polite">「{words.value.trim()}」に合う項目　{hits.length ? `${hits.length} 件` : "なし。別の言葉で検索するか、下の章から選択"}</Note>
       {[...groups].map(([head, items]) => <section key={head}><h4 className="mb-1 text-xs font-semibold text-muted-foreground">{head}</h4><Rows items={items} /></section>)}
       {hits.length ? null : <Chapters />}
     </>
@@ -359,14 +359,14 @@ export function ReferencePane() {
         </div>
         <div className="relative">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input ref={input} type="search" className="h-8 pl-8 text-[13px]" placeholder="関数・書き方・やりたいことで検索" aria-label="リファレンスを検索" value={words.value}
+          <Input ref={input} type="search" className="h-8 pl-8 text-[13px]" placeholder="関数・書き方・目的で検索" aria-label="リファレンスを検索" value={words.value}
             onChange={(e) => { words.value = e.target.value; trail.value = []; }} />
         </div>
       </header>
       <div ref={body} tabIndex={-1} className="refBody flex outline-none min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3.5 py-3">
         {x ? (
           <>
-            <nav aria-label="今の場所" className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+            <nav aria-label="現在の場所" className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
               <button type="button" className={cn(LINK, "refBack inline-flex items-center gap-1")} onClick={() => { trail.value = before ? trail.value.slice(0, -1) : []; }}>
                 <ArrowLeftIcon className="size-3.5" />{before ? before.name.split("・")[0] : words.value.trim() ? `「${words.value.trim()}」の結果` : "一覧"}
               </button>
@@ -378,7 +378,7 @@ export function ReferencePane() {
         ) : words.value.trim() ? <Found /> : <Chapters />}
       </div>
       <Note className="flex flex-wrap gap-x-3 border-t px-3.5 py-1.5">
-        <span>入力欄で <Key>F1</Key> を押すと、カーソルの所の語を表示</span>
+        <span>入力欄で <Key>F1</Key> を押すと、カーソルの位置の語を表示</span>
         {target ? <span className="refTarget">挿入先: {target.name}</span> : seen ? <span className="refTarget">挿入先: {LANG_NAME[lang.value]} の入力欄なし</span> : null}
       </Note>
     </aside>

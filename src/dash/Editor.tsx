@@ -82,13 +82,13 @@ export function SettingsDialog() {
       <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>ダッシュボードの設定</DialogTitle>
-          <DialogDescription>保存すると表（TBL_DASHBOARD）に反映。共通の条件の今の値が、開いたときの値に</DialogDescription>
+          <DialogDescription>保存すると表（TBL_DASHBOARD）に反映。共通の条件の現在の値を、開いたときの値として保存</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-1">
           <FieldRow label="題"><Input className="h-8" value={title} aria-label="ダッシュボードの題" onChange={(e) => setTitle(e.target.value)} /></FieldRow>
           <FieldRow label="説明"><Textarea rows={3} value={description} aria-label="説明" onChange={(e) => setDescription(e.target.value)} /></FieldRow>
-          <FieldRow label="見せる相手">
-            {it.id ? <SharedNow /> : <Check checked={shared} onChange={setShared}>全員の一覧に表示（外すと自分のみ。リンクを知っていれば開く）</Check>}
+          <FieldRow label="公開の範囲">
+            {it.id ? <SharedNow /> : <Check checked={shared} onChange={setShared}>全員の一覧に表示（チェックを外すと自分のみ。リンクがあれば閲覧可能）</Check>}
           </FieldRow>
           <BoardLevelRow value={level} onChange={setLevel} />
           <BoardCapRow value={cap} onChange={setCap} />
@@ -97,32 +97,32 @@ export function SettingsDialog() {
               {REFRESH_MINUTES.map((m) => <NativeSelectOption key={m} value={String(m)}>{m ? `${m} 分ごと` : "なし"}</NativeSelectOption>)}
             </NativeSelect>
           </FieldRow>
-          <FieldRow label="使い方" note={use === "wall" ? "大画面で全体の状況を見る。入力の部品は表示だけ（書き込みのボタンなし）" : "手元で分析・作業の補助に。入力の部品（MIKAGE から開いたとき）で書き込み可"}>
+          <FieldRow label="使い方" note={use === "wall" ? "大画面で全体の状況を確認。入力の部品は表示のみ（書き込みのボタンなし）" : "手元の画面で分析・作業を補助。入力の部品（MIKAGE から開いたとき）で書き込み可能"}>
             <NativeSelect size="sm" value={use} aria-label="使い方" onChange={(e) => setUse(e.target.value as DashUse)}>
               {DASH_USES.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
             </NativeSelect>
           </FieldRow>
-          <FieldRow label="高さ" note={height === "fit" ? "段の高さを画面に合わせて伸び縮み（壁の画面・全画面向き）" : "段の高さは決まったまま、下へいくらでも伸ばせる（編集中は端へ運ぶと自動でスクロール）"}>
+          <FieldRow label="高さ" note={height === "fit" ? "段の高さを画面に合わせて調整（壁の画面・全画面向き）" : "段の高さは固定し、下へ制限なく追加可能（編集中は端へ移動すると自動でスクロール）"}>
             <NativeSelect size="sm" value={height} aria-label="高さ" onChange={(e) => setHeight(e.target.value as HeightMode)}>
               {HEIGHT_MODES.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
             </NativeSelect>
           </FieldRow>
-          <FieldRow label="明るさ" note="壁の画面・暗い部屋では「暗い」（このダッシュボードを出している間だけ）">
+          <FieldRow label="明るさ" note="壁の画面・暗い部屋では「暗い」（このダッシュボードの表示中のみ）">
             <NativeSelect size="sm" value={theme} aria-label="明るさ" onChange={(e) => setTheme(e.target.value as Theme)}>
               {THEMES.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
             </NativeSelect>
           </FieldRow>
-          <FieldRow label="期間の切り替え" note="上の欄に「すべて・今日・7 日・30 日・90 日・今月・今年・期間を指定」。データのパネルを、データごとの日時の列（「データ…」で変更可能）で絞る">
+          <FieldRow label="期間の切り替え" note="上の欄に「すべて・今日・7 日・30 日・90 日・今月・今年・期間を指定」を表示。データのパネルを、データごとの日時の列（「データ…」で変更可能）で絞り込み">
             <NativeSelect size="sm" value={period} aria-label="期間の切り替え" onChange={(e) => setPeriod(e.target.value)}>
               {PERIOD_STARTS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
             </NativeSelect>
           </FieldRow>
-          <FieldRow label="ページの時刻" note="今に追従・選んだ時刻・再生（早送り）。連動したパネル（雲量マップ・衛星パス・衛星の位置など。パネルごとに付け外し）が、この時刻で動く。出さなくても連動はそのまま">
-            <Check checked={clockBar} onChange={setClockBar}>上に時刻の欄を出す</Check>
+          <FieldRow label="ページの時刻" note="現在に追従・選択した時刻・再生（早送り）。連動したパネル（雲量マップ・衛星パス・衛星の位置など。パネルごとに設定）に、この時刻を適用。表示しなくても連動は継続">
+            <Check checked={clockBar} onChange={setClockBar}>上部に時刻の欄を表示</Check>
           </FieldRow>
-          <FieldRow label="期間の再生" note="上に時刻の帯と ▶。1 日（1 週・1 か月）ずつ期間を進めて、データのパネル（地図・グラフ・数値）を一緒に動かす">
+          <FieldRow label="期間の再生" note="上部に時刻の帯と ▶ を表示。1 日（1 週・1 か月）ずつ期間を進めて、データのパネル（地図・グラフ・数値）に反映">
             <NativeSelect size="sm" value={timebar?.step ?? ""} aria-label="期間の再生" onChange={(e) => setTimebar(e.target.value ? { ...(timebar ?? newTimebar()), step: e.target.value as TimebarSpec["step"] } : null)}>
-              <NativeSelectOption value="">出さない</NativeSelectOption>
+              <NativeSelectOption value="">表示しない</NativeSelectOption>
               {TIME_STEPS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
             </NativeSelect>
             {timebar ? (
@@ -130,20 +130,20 @@ export function SettingsDialog() {
                 <NativeSelect size="sm" value={String(timebar.ms)} aria-label="再生の速さ" onChange={(e) => setTimebar({ ...timebar, ms: Number(e.target.value) })}>
                   {SPEEDS.map(([k, l]) => <NativeSelectOption key={k} value={String(k)}>{l}</NativeSelectOption>)}
                 </NativeSelect>
-                <Check checked={timebar.cumulative} onChange={(v) => setTimebar({ ...timebar, cumulative: v })}>はじめからの累計</Check>
+                <Check checked={timebar.cumulative} onChange={(v) => setTimebar({ ...timebar, cumulative: v })}>先頭からの累計</Check>
               </>
             ) : null}
           </FieldRow>
-          <FieldRow label="天気アイコン" note="SQL の CLOUD_ICON(雲量) が返す文字と絵。雲量は CLOUD_COVER(経度, 緯度, 日時) か CLOUD_COVER(形状, 日時)（日付だけなら日中の平均）">
+          <FieldRow label="天気アイコン" note="SQL の CLOUD_ICON(雲量) が返す文字と絵。雲量は CLOUD_COVER(経度, 緯度, 日時) か CLOUD_COVER(形状, 日時)（日付のみの場合は日中の平均）">
             <SkySummary steps={skyOr(sky)} />
             <Button id="dashSky" variant="outline" size="xs" onClick={() => setSkyOpen(true)}>変更…</Button>
           </FieldRow>
-          <FieldRow label="開いたときの案内" note="開くたびに最初に出す文（見方・データの説明など。空なら出さない）">
+          <FieldRow label="開いたときの案内" note="開くたびに最初に表示する文（見方・データの説明など。空欄なら表示しない）">
             <Textarea rows={3} value={splash} aria-label="開いたときの案内" onChange={(e) => setSplash(e.target.value)} />
           </FieldRow>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={close}>やめる</Button>
+          <Button variant="outline" onClick={close}>取消</Button>
           <Button onClick={() => {
             st.setItemProps({ title: title.trim() || it.title, description: description.trim(), ...(it.id ? {} : { shared }) });
             const l = st.layout.peek();
@@ -197,12 +197,12 @@ function CalcRow({ c, cols, dates, bad, onChange, onRemove }: {
         {CALC_KINDS.map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
       </NativeSelect>
       {c.kind === "diff" ? (
-        <>{pick(c.from, "始めの日時", (v) => put({ from: v }))}<span>から</span>{pick(c.to, "終わりの日時", (v) => put({ to: v }))}<span>まで</span></>
+        <>{pick(c.from, "開始日時", (v) => put({ from: v }))}<span>から</span>{pick(c.to, "終了日時", (v) => put({ to: v }))}<span>まで</span></>
       ) : (
         <>
           {pick(c.from, "日時の列", (v) => put({ from: v }))}
-          <NativeSelect size="sm" value={c.by} aria-label="ごとに分ける列" onChange={(e) => put({ by: e.target.value })}>
-            <NativeSelectOption value="">すべてで 1 つの並び</NativeSelectOption>
+          <NativeSelect size="sm" value={c.by} aria-label="区分する列" onChange={(e) => put({ by: e.target.value })}>
+            <NativeSelectOption value="">すべてを 1 つの並びとして計算</NativeSelectOption>
             {cols.filter((x) => !/^SHAPE$/i.test(x)).map((x) => <NativeSelectOption key={x} value={x}>{x}ごと</NativeSelectOption>)}
           </NativeSelect>
         </>
@@ -222,7 +222,7 @@ let made = 0;
 const newId = () => `+${++made}`;
 
 /** 自動でつなぐ組の説明（ボタンのポインターの説明）。 */
-const AUTO_LINK_NOTE = "MIKAGE の表どうしを決まった列で: 観測記録 ID・撮像依頼 ID・画像 ID・イベント・建物・分類 ID（分類体系と）・個体・地域の管理番号、衛星カタログの衛星名と、ほかの表の衛星名（撮像依頼は衛星の並び、画像はセンサー）。まとまりごとに 1 本だけ（輪にしない）。画像と撮像依頼は依頼の履歴の画像 ID でたどる";
+const AUTO_LINK_NOTE = "MIKAGE の表どうしを所定の列で結合: 観測記録 ID・撮像依頼 ID・画像 ID・イベント・建物・分類 ID（分類体系と結合）・個体・地域の管理番号、衛星カタログの衛星名と、他の表の衛星名（撮像依頼は衛星の並び、画像はセンサー）。まとまりごとに 1 本のみ（循環しない）。画像と撮像依頼は依頼の履歴の画像 ID で対応付け";
 
 export function DataDialog() {
   const open = st.dataOpen.value;
@@ -254,7 +254,7 @@ export function DataDialog() {
   const names = defs.map((d) => d.name);
   const nameOf = (id: string) => defs.find((d) => d.id === id)?.name ?? "";
   const left = defs.length < MAX_DATA ? sharedDataLeft(defs) : [];
-  const bad = defs.map((d, i) => (!isDataName(d.name) ? "名前は文字で始まり、文字・数字・_ のみ（__ で始まる名前は不可）" : names.indexOf(d.name) !== i ? "同じ名前のデータあり" : ""));
+  const bad = defs.map((d, i) => (!isDataName(d.name) ? "名前は文字で始め、文字・数字・_ のみ使用可能（__ で始まる名前は不可）" : names.indexOf(d.name) !== i ? "同じ名前のデータあり" : ""));
   const tryRun = async (i: number) => {
     const d = defs[i];
     setBusy(d.name);
@@ -294,8 +294,7 @@ export function DataDialog() {
         <DialogHeader>
           <DialogTitle>データ</DialogTitle>
           <DialogDescription>
-            連動の元。記録 1 件が 1 行の問い（例: 観測記録の種類・活動・撮像日時・位置・ID）。開いたとき・更新のときに読み、ページの中の表（データの名前）に入れる。
-            同じデータから作ったパネルどうしは、選ぶと連動（ブラウザには残さない）
+            連動の元。記録 1 件が 1 行の問い（例: 観測記録の種類・活動・撮像日時・位置・ID）。開いたとき・更新のときに読み込み、ページ内の表（データの名前）に格納。 同じデータから作成したパネルどうしは、選択すると連動（ブラウザには保存しない）
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">
@@ -304,7 +303,7 @@ export function DataDialog() {
             const loaded = st.dataResults.value[d.orig];
             return (
               <section key={i} className="dataDef flex flex-col gap-1 rounded-md border p-2.5" aria-label={`データ「${d.name}」`}>
-                <FieldRow label="名前" note="SQL では表の名前として使う">
+                <FieldRow label="名前" note="SQL では表の名前として使用">
                   <Input className="h-8 w-48" value={d.name} aria-label="データの名前" aria-invalid={Boolean(bad[i])} onChange={(e) => set(i, { name: e.target.value.trim() })} />
                   <DataBadge d={d} />
                   <span className="flex-1" />
@@ -325,37 +324,37 @@ export function DataDialog() {
                   {!d.shared ? <ReferenceButton area={() => document.querySelector<HTMLTextAreaElement>(`[data-aoi-sql=data-${i}]`)} /> : null}
                   {(() => {
                     const minus = d.lang === "sql" && !d.shared ? dateMinus(d.text, sql.isDateIn(d.text)) : [];
-                    return minus.length ? <DateMinusNotice found={minus} fixLabel="日数の差に直す" onFix={() => set(i, { text: fixDateMinus(d.text, minus), trial: undefined })} /> : null;
+                    return minus.length ? <DateMinusNotice found={minus} fixLabel="日数の差に変換" onFix={() => set(i, { text: fixDateMinus(d.text, minus), trial: undefined })} /> : null;
                   })()}
                   {d.trial ? <Note className="w-full">{"error" in d.trial ? <>{d.trial.error}<FixButton error={d.trial.error} lang={d.lang} /></> : `${d.trial.rows.toLocaleString("ja-JP")} 行・列 ${d.trial.columns.join("、")}${d.trial.note}`}</Note>
                     : loaded?.state === "done" ? <Note className="w-full">読み込み済み {loaded.rows?.toLocaleString("ja-JP")} 行</Note> : null}
                 </FieldRow>
                 {d.lang === "sql" ? (
-                  <FieldRow label="読み直す間隔" note={RELOAD_NOTE}>
+                  <FieldRow label="再読み込みの間隔" note={RELOAD_NOTE}>
                     <ReloadSelect value={d.reload} onChange={(reload) => set(i, { reload })} />
                   </FieldRow>
                 ) : null}
                 {d.lang === "sql" && (usesTime(d.text) || d.clock) ? (
-                  <FieldRow label="NOW() の時刻" note="ページの時刻にすると、時刻を動かしたときに、その時刻で読み直す（衛星の位置・雲量の「今」も）">
+                  <FieldRow label="NOW() の時刻" note="ページの時刻にすると、時刻の変更時に、その時刻で再読み込み（衛星の位置・雲量の基準も変更）">
                     <NativeSelect size="sm" value={d.clock ? "page" : ""} aria-label="NOW() の時刻" onChange={(e) => set(i, { clock: e.target.value ? true : undefined })}>
                       <NativeSelectOption value="">実際の時刻</NativeSelectOption>
                       <NativeSelectOption value="page">ページの時刻</NativeSelectOption>
                     </NativeSelect>
                   </FieldRow>
                 ) : null}
-                {d.shared ? null : <FieldRow label="ID の列" note="地図・表で選んだ記録をこの列の値で見分ける（なしは結果の列で）">
+                {d.shared ? null : <FieldRow label="ID の列" note="地図・表で選択した記録を、この列の値で識別（なしの場合は結果の列で識別）">
                   <ColumnSelect value={d.key} columns={cols} none="なし" label="ID の列" onChange={(v) => set(i, { key: v })} />
                 </FieldRow>}
                 {st.layout.value.period && !d.shared ? (
-                  <FieldRow label="期間の列" note="上の期間の切り替えで絞る日時の列">
+                  <FieldRow label="期間の列" note="上の期間の切り替えで絞り込む日時の列">
                     <NativeSelect size="sm" value={d.time ?? ""} aria-label="期間の列" onChange={(e) => set(i, { time: e.target.value || undefined })}>
                       <NativeSelectOption value="">自動{st.dataStore().timeColumn(d.orig || d.name) ? `（${st.dataStore().timeColumn(d.orig || d.name)}）` : ""}</NativeSelectOption>
-                      <NativeSelectOption value="-">期間で絞らない</NativeSelectOption>
+                      <NativeSelectOption value="-">期間で絞り込まない</NativeSelectOption>
                       {(d.time && d.time !== "-" && !cols.includes(d.time) ? [d.time, ...cols] : cols).filter((c) => !/^SHAPE$/i.test(c)).map((c) => <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>)}
                     </NativeSelect>
                   </FieldRow>
                 ) : null}
-                <FieldRow label="計算する列" note="日時の差・前の記録からの間隔を数の列として足す（項目・値・条件・色のルールで使用可能）">
+                <FieldRow label="計算する列" note="日時の差・前の記録からの間隔を数の列として追加（項目・値・条件・色のルールで使用可能）">
                   <div className="flex w-full flex-col gap-1">
                     {(d.calc ?? []).map((c, j) => {
                       const kinds = kindsFor(d);
@@ -371,7 +370,7 @@ export function DataDialog() {
                         const c = { kind: "diff" as const, from: dates[0] ?? "", to: dates[1] ?? "", by: "", unit: "day" as const };
                         set(i, { calc: [...(d.calc ?? []), { ...c, name: calcName(c) }] });
                       }}><PlusIcon />計算する列を追加</Button>
-                      {!cols.length ? <Note className="inline pl-2">列が読めると追加可能（「試しに実行」）</Note> : null}
+                      {!cols.length ? <Note className="inline pl-2">列の取得後に追加可能（「試しに実行」）</Note> : null}
                     </div>
                   </div>
                 </FieldRow>
@@ -390,18 +389,18 @@ export function DataDialog() {
               </NativeSelect>
             ) : null}
           </div>
-          <section className="flex flex-col gap-1.5 rounded-md border p-2.5" aria-label="つなぐ列">
-            <h3 className="text-sm font-semibold">つなぐ列</h3>
-            <Note>別のデータどうしを属性か位置で結ぶ（例: 観測記録の IMAGE_ID ＝ 画像の IMAGE_ID、観測記録の SHAPE と位置が重なる 地域の SHAPE）。片方で選ぶと、もう片方も結びつく記録に絞り込み（位置は形状の列どうし。多いと重い）。分類体系とは CLASS_ID か PATH で結ぶと、選んだ分類とその下の分類の記録に絞り込み（CLASS_ID が空の記録は KIND で）。撮像依頼の衛星（SATELLITES）のように値がいくつも入る列は、どれか 1 つが合えば。衛星名どうしは別名も同じ衛星。MIKAGE の表のデータを足すと、決まった組で自動でつなぐ</Note>
+          <section className="flex flex-col gap-1.5 rounded-md border p-2.5" aria-label="結合する列">
+            <h3 className="text-sm font-semibold">結合する列</h3>
+            <Note>別のデータどうしを属性か位置で結合（例: 観測記録の IMAGE_ID ＝ 画像の IMAGE_ID、観測記録の SHAPE と位置が重なる 地域の SHAPE）。片方で選択すると、もう片方も対応する記録に絞り込み（位置は形状の列どうし。件数が多いと処理に時間を要する）。分類体系とは CLASS_ID か PATH で結合すると、選択した分類とその下の分類の記録に絞り込み（CLASS_ID が空の記録は KIND で照合）。撮像依頼の衛星（SATELLITES）のように複数の値が入る列は、いずれか 1 つが一致すれば対象。衛星名どうしは別名も同じ衛星として照合。MIKAGE の表のデータを追加すると、所定の組で自動的に結合</Note>
             {links.map((l, i) => {
               const setL = (patch: Partial<DataLink>) => setLinks(links.map((x, k) => (k === i ? { ...x, ...patch } : x)));
               return (
                 <div key={i} className="dataLink flex flex-wrap items-center gap-1.5 text-xs">
-                  <NativeSelect size="sm" value={l.from} aria-label="つなぐデータ（1 つ目）" onChange={(e) => setL({ from: e.target.value, fromColumn: "" })}>
+                  <NativeSelect size="sm" value={l.from} aria-label="結合するデータ（1 つ目）" onChange={(e) => setL({ from: e.target.value, fromColumn: "" })}>
                     {defs.map((d) => <NativeSelectOption key={d.id} value={d.id}>{d.name}</NativeSelectOption>)}
                   </NativeSelect>
-                  {column(l.from, l.fromColumn, (v) => setL({ fromColumn: v }), "つなぐ列（1 つ目）")}
-                  <NativeSelect size="sm" value={l.spatial ? "spatial" : "equal"} aria-label="つなぎ方" onChange={(e) => {
+                  {column(l.from, l.fromColumn, (v) => setL({ fromColumn: v }), "結合する列（1 つ目）")}
+                  <NativeSelect size="sm" value={l.spatial ? "spatial" : "equal"} aria-label="結合方法" onChange={(e) => {
                     const spatial = e.target.value === "spatial";
                     const shape = (id: string, now: string) => (spatial ? colsOf(defs.find((d) => d.id === id)!).find((c) => /^SHAPE$/i.test(c)) ?? now : now);
                     setL({ spatial: spatial || undefined, fromColumn: shape(l.from, l.fromColumn), toColumn: shape(l.to, l.toColumn) });
@@ -409,11 +408,11 @@ export function DataDialog() {
                     <NativeSelectOption value="equal">＝（同じ値）</NativeSelectOption>
                     <NativeSelectOption value="spatial">と位置が重なる</NativeSelectOption>
                   </NativeSelect>
-                  <NativeSelect size="sm" value={l.to} aria-label="つなぐデータ（2 つ目）" onChange={(e) => setL({ to: e.target.value, toColumn: "" })}>
+                  <NativeSelect size="sm" value={l.to} aria-label="結合するデータ（2 つ目）" onChange={(e) => setL({ to: e.target.value, toColumn: "" })}>
                     {defs.map((d) => <NativeSelectOption key={d.id} value={d.id}>{d.name}</NativeSelectOption>)}
                   </NativeSelect>
-                  {column(l.to, l.toColumn, (v) => setL({ toColumn: v }), "つなぐ列（2 つ目）")}
-                  <Button variant="ghost" size="icon-xs" aria-label="このつなぎを削除" onClick={() => setLinks(links.filter((_x, k) => k !== i))}><XIcon /></Button>
+                  {column(l.to, l.toColumn, (v) => setL({ toColumn: v }), "結合する列（2 つ目）")}
+                  <Button variant="ghost" size="icon-xs" aria-label="この結合を削除" onClick={() => setLinks(links.filter((_x, k) => k !== i))}><XIcon /></Button>
                   {!linkOk(l) ? <span className="text-destructive">別のデータと列を選択</span> : null}
                 </div>
               );
@@ -423,7 +422,7 @@ export function DataDialog() {
                 const [a, b] = [defs[0], defs[1]];
                 const [fromColumn, toColumn] = guessLinkColumns(colsOf(a), colsOf(b));
                 setLinks([...links, { from: a.id, fromColumn, to: b.id, toColumn }]);
-              }}><PlusIcon />つなぐ列を追加</Button>
+              }}><PlusIcon />結合する列を追加</Button>
               <Button variant="outline" size="xs" className="ml-1.5" id="dataAutoLink" disabled={defs.length < 2} title={AUTO_LINK_NOTE} onClick={() => {
                 // 読めたデータ（列がわかるもの）どうしを、決まった組で。画像と撮像依頼は依頼の履歴を足してたどる
                 const known = defs.map((d) => ({ name: d.id, columns: colsOf(d) })).filter((d) => d.columns.length);
@@ -434,15 +433,15 @@ export function DataDialog() {
                 for (let n = 2; add && names.includes(name); n++) name = `${bridge!.name}${n}`;
                 setLinks([...links, ...plan.links]);
                 if (add) setDefs([...defs, { ...bridge!, name, id: newId(), orig: "" }]);
-                setAutoNote(!plan.links.length && !add ? "新しくつなぐ組なし（列が読めたデータどうしで見る。読めていなければ「試しに実行」）"
-                  : `${plan.links.length} 組を追加${add ? `。画像と撮像依頼は「${name}」を足してたどる（反映後に読み、つなぐ）` : ""}`);
-              }}><Link2Icon />MIKAGE の表を自動でつなぐ</Button>
+                setAutoNote(!plan.links.length && !add ? "新しく結合する組なし（列を取得済みのデータどうしで判定。未取得の場合は「試しに実行」）"
+                  : `${plan.links.length} 組を追加${add ? `。画像と撮像依頼は「${name}」を追加して対応付け（反映後に読み込んで結合）` : ""}`);
+              }}><Link2Icon />MIKAGE の表を自動で結合</Button>
               {defs.length < 2 ? <Note className="inline pl-2">データが 2 つ以上のとき</Note> : autoNote ? <Note className="inline pl-2">{autoNote}</Note> : null}
             </div>
           </section>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={close}>やめる</Button>
+          <Button variant="outline" onClick={close}>取消</Button>
           <Button id="dataApply" disabled={!ok} onClick={apply}>反映</Button>
         </DialogFooter>
       </DialogContent>
@@ -485,7 +484,7 @@ export function AddDialog() {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>ダッシュボードに追加</DialogTitle>
-          <DialogDescription>問いと見せ方をパネルとして追加（結果の行は残さず、開くたびに読み直す）。「データ」は連動の元として追加（そこからパネルを作る）</DialogDescription>
+          <DialogDescription>問いと表示方法をパネルとして追加（結果の行は保存せず、開くたびに再読み込み）。「データ」は連動の元として追加（そこからパネルを作成）</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-1">
           <FieldRow label="追加先">
@@ -494,8 +493,8 @@ export function AddDialog() {
               {targets.map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.mine ? x.title : `${x.title}（${x.owner} 作成）`}</NativeSelectOption>)}
             </NativeSelect>
           </FieldRow>
-          <FieldRow label="見せ方">
-            <NativeSelect size="sm" value={kind} aria-label="見せ方" onChange={(e) => setKind(e.target.value as PanelKind | "data")}>
+          <FieldRow label="表示方法">
+            <NativeSelect size="sm" value={kind} aria-label="表示方法" onChange={(e) => setKind(e.target.value as PanelKind | "data")}>
               {PANEL_KINDS.filter(([k]) => k !== "text" && !HIDDEN_KINDS.has(k)).map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}
               {adding.fromResult && adding.panel.text ? <NativeSelectOption value="data">データ（連動の元）</NativeSelectOption> : null}
             </NativeSelect>
@@ -506,7 +505,7 @@ export function AddDialog() {
           {st.listing.value?.readOnly ? <Notice tone="warn">追加は MIKAGE から開いたときのみ可能</Notice> : null}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={close}>{st.writing.value === "add" ? "閉じる" : "やめる"}</Button>
+          <Button variant="outline" onClick={close}>{st.writing.value === "add" ? "閉じる" : "取消"}</Button>
           <Button id="dashAddOk" disabled={Boolean(st.listing.value?.readOnly) || Boolean(st.writing.value)} onClick={ok}>
             {st.writing.value === "add" ? <><Spinner />追加中…</> : st.writing.value === "save" ? <><Spinner />保存中…</> : "追加"}
           </Button>

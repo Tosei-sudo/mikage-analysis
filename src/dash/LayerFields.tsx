@@ -27,9 +27,9 @@ import { ReferenceButton } from "../ui/reference/ReferenceButton"; // SQL・SPAR
 import { sqlField } from "../ui/reference/open";
 
 /** 更新の間隔の説明（パネル・レイヤー）。 */
-export const TICK_NOTE = "ページの中で計算し直す（サーバーには問い合わせない。NOW()・SAT_ で始まる衛星の関数の値が進む）。パネル・データの編集の窓を開いている間・ページが隠れている間は止める";
+export const TICK_NOTE = "ページ内で再計算（サーバーには問い合わせない。NOW()・SAT_ で始まる衛星の関数の値を更新）。パネル・データの編集画面を開いている間と、ページが隠れている間は停止";
 /** 読み直す間隔の説明（データ）。 */
-export const RELOAD_NOTE = "表のレイヤーの情報を先に聞いて、変わったときだけ読み直す（変わったかわからない表は毎回読む）。編集の窓を開いている間・ページが隠れている間は止める";
+export const RELOAD_NOTE = "表のレイヤーの情報を先に確認し、変更があった場合のみ再読み込み（変更の有無が不明な表は毎回読み込み）。編集画面を開いている間と、ページが隠れている間は停止";
 
 /** 更新の間隔（秒）を選ぶ。 */
 export function TickSelect({ value, onChange, label = "更新の間隔", list = TICK_SECONDS }: {
@@ -44,7 +44,7 @@ export function TickSelect({ value, onChange, label = "更新の間隔", list = 
 
 /** データの読み直す間隔。 */
 export function ReloadSelect({ value, onChange }: { value: number | undefined; onChange: (v: number | undefined) => void }) {
-  return <TickSelect value={value} onChange={onChange} label="読み直す間隔" list={RELOAD_SECONDS} />;
+  return <TickSelect value={value} onChange={onChange} label="再読み込みの間隔" list={RELOAD_SECONDS} />;
 }
 
 /** 簡単な描き方で選べる形（線（2 点）は「SQL で開いて編集」の地図の画面で）。 */
@@ -86,7 +86,7 @@ export function DrawFields({ map, title, answer, onChange, note, labelWidth, tal
         if (typeof next === "string") setProblem(next);
         else { setProblem(""); onChange([next]); }
       }}>
-        <NativeSelectOption value="">自動（結果に合わせる）</NativeSelectOption>
+        <NativeSelectOption value="">自動（結果に応じて選択）</NativeSelectOption>
         {DRAWS.map((k) => <NativeSelectOption key={k} value={k}>{drawLabel(k)}</NativeSelectOption>)}
         {spec && !DRAWS.includes(spec.draw) ? <NativeSelectOption value={spec.draw}>{drawLabel(spec.draw)}</NativeSelectOption> : null}
       </NativeSelect>
@@ -110,7 +110,7 @@ export function DrawFields({ map, title, answer, onChange, note, labelWidth, tal
           {QL_ORDERS.map(([k, l]) => <NativeSelectOption key={k} value={k}>向き: {l}</NativeSelectOption>)}
         </NativeSelect>
       ) : null}
-      {!spec && !columns.length ? <Note>「試しに実行」で列を読むと選べる</Note> : null}
+      {!spec && !columns.length ? <Note>「試しに実行」で列を取得すると選択可能</Note> : null}
     </FieldRow>
     {now && now.draw !== "heat" ? (
       <FieldRow label="ラベル" labelWidth={labelWidth}>
@@ -121,7 +121,7 @@ export function DrawFields({ map, title, answer, onChange, note, labelWidth, tal
       </FieldRow>
     ) : null}
     {now && rises.length ? (
-      <FieldRow label="高さ" labelWidth={labelWidth} note={(now.height?.from ?? "z") === "z" ? "形に Z（高さ）がなければ、地面に貼る。地図のパネルでは高さは不使用" : undefined}>
+      <FieldRow label="高さ" labelWidth={labelWidth} note={(now.height?.from ?? "z") === "z" ? "形状に Z（高さ）がなければ、地面に密着。地図のパネルでは高さは不使用" : undefined}>
         <HeightControls spec={now} kinds={rises} numbers={cols.filter((c) => nums.has(c))} onChange={(height) => {
           const { height: _had, ...rest } = now;
           onChange([height ? { ...rest, height } : rest]);
@@ -174,8 +174,8 @@ export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>
   const answerOf = (l: MapLayer) => trials[l.id]?.answer ?? st.results.peek()[`${p.id}${LAYER_SEP}${l.id}`]?.answer ?? null;
   return (
     <FieldRow label="重ねるレイヤー" note={calendar
-      ? "パネルの問いと同じカレンダーに重ねる予定。レイヤーごとに元・列・色・更新の間隔・ほかの選択での動き。見る人はパネルの中のチェックで出す・隠す"
-      : "パネルの問いの上に重ねる（後のレイヤーほど上）。レイヤーごとに元・描き方・更新の間隔・ほかの選択での動き"}>
+      ? "パネルの問いと同じカレンダーに重ねる予定。レイヤーごとに元・列・色・更新の間隔・他のパネルの選択への動作を設定。閲覧者はパネル内のチェックで表示・非表示を切り替え"
+      : "パネルの問いの上に重ねる（後のレイヤーほど上）。レイヤーごとに元・描き方・更新の間隔・他のパネルの選択への動作を設定"}>
       <div className="flex w-full flex-col gap-1.5">
         {layers.map((l, i) => {
           const trial = trials[l.id];
@@ -183,7 +183,7 @@ export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>
             <section key={l.id} className="mapLayer flex flex-col gap-0.5 rounded-md border p-2" aria-label={`レイヤー ${i + 1}`}>
               <FieldRow label="題" labelWidth="4.5rem">
                 <Input className="h-7 w-48 text-xs" value={l.title} placeholder={`レイヤー ${i + 1}`} aria-label="レイヤーの題" onChange={(e) => edit(i, { title: e.target.value })} />
-                <Check checked={!l.hidden} onChange={(v) => edit(i, { hidden: v ? undefined : true })}>{calendar ? "はじめから出す" : "表示"}</Check>
+                <Check checked={!l.hidden} onChange={(v) => edit(i, { hidden: v ? undefined : true })}>{calendar ? "最初から表示" : "表示"}</Check>
                 <span className="flex-1" />
                 <Button variant="ghost" size="icon-xs" aria-label={calendar ? "上へ" : "上へ（下に描く）"} title={calendar ? "上へ" : "上へ（下に描く）"} disabled={i === 0} onClick={() => move(i, -1)}><ArrowUpIcon /></Button>
                 <Button variant="ghost" size="icon-xs" aria-label={calendar ? "下へ" : "下へ（上に描く）"} title={calendar ? "下へ" : "下へ（上に描く）"} disabled={i === layers.length - 1} onClick={() => move(i, 1)}><ArrowDownIcon /></Button>
@@ -205,7 +205,7 @@ export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>
                   </NativeSelect>
                 ) : null}
               </FieldRow>
-              <FieldRow label="問い" labelWidth="4.5rem" note={l.data ? <>空はデータの記録をそのまま。データの名前を表として使う SQL も（例: SELECT *, SAT_POINT(TLE1, TLE2) AS SHAPE FROM {l.data}）</> : undefined}>
+              <FieldRow label="問い" labelWidth="4.5rem" note={l.data ? <>空欄ならデータの記録をそのまま使用。データの名前を表として使用する SQL も入力可能（例: SELECT *, SAT_POINT(TLE1, TLE2) AS SHAPE FROM {l.data}）</> : undefined}>
                 <Textarea rows={3} className="font-mono text-xs" value={l.text} data-aoi-sql={`layer-${i}`} {...sqlField("レイヤーの問い", l.data ? "sql" : l.lang)} aria-label="レイヤーの問い" spellCheck={false}
                   placeholder={l.data ? `SELECT * FROM ${l.data}` : ""} onChange={(e) => edit(i, { text: e.target.value })} />
                 {l.lang === "sql" || l.data ? <AoiInsert sql={l.text} onSql={(text) => edit(i, { text })} area={() => document.querySelector<HTMLTextAreaElement>(`[data-aoi-sql=layer-${i}]`)} /> : null}
@@ -220,8 +220,8 @@ export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>
               <FieldRow label="更新の間隔" labelWidth="4.5rem">
                 {l.lang === "sparql" && !l.data ? <Note>SPARQL の問いは更新の間隔なし</Note> : <TickSelect value={l.tick} onChange={(tick) => edit(i, { tick })} label="レイヤーの更新の間隔" />}
                 {l.data ? (
-                  <NativeSelect size="sm" value={l.link} aria-label="レイヤーのほかの選択で" onChange={(e) => edit(i, { link: e.target.value as LinkMode })}>
-                    {LINK_MODES.map(([k, label]) => <NativeSelectOption key={k} value={k}>ほかの選択で: {label}</NativeSelectOption>)}
+                  <NativeSelect size="sm" value={l.link} aria-label="レイヤーの、他のパネルの選択への動作" onChange={(e) => edit(i, { link: e.target.value as LinkMode })}>
+                    {LINK_MODES.map(([k, label]) => <NativeSelectOption key={k} value={k}>他のパネルの選択: {label}</NativeSelectOption>)}
                   </NativeSelect>
                 ) : null}
                 {usesTime(l.text) ? <ClockCheck p={{ kind: p.kind, text: l.text, clock: l.clock }} onChange={(clock) => edit(i, { clock })} /> : null}
@@ -236,7 +236,7 @@ export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>
             <PlusIcon />レイヤーを追加
           </Button>
           {calendar ? (
-            <NativeSelect size="sm" className="ml-1.5" value="" aria-label="MIKAGE の表から足す" disabled={layers.length >= MAX_LAYERS} onChange={async (e) => {
+            <NativeSelect size="sm" className="ml-1.5" value="" aria-label="MIKAGE の表から追加" disabled={layers.length >= MAX_LAYERS} onChange={async (e) => {
               const id = e.target.value;
               if (!id) return;
               setPresetNote("");
@@ -244,7 +244,7 @@ export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>
               if (typeof got === "string") setPresetNote(got);
               else put([...layers, got]);
             }}>
-              <NativeSelectOption value="">MIKAGE の表から足す…</NativeSelectOption>
+              <NativeSelectOption value="">MIKAGE の表から追加…</NativeSelectOption>
               {CAL_PRESETS.map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.label}</NativeSelectOption>)}
             </NativeSelect>
           ) : <OverlayPresetSelect layers={layers} put={put} disabled={layers.length >= MAX_LAYERS} onNote={setPresetNote} />}

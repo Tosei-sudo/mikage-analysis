@@ -54,11 +54,11 @@ export function FlowBuilder({ room = false }: { room?: boolean }) {
 function Shelf({ room }: { room: boolean }) {
   const some = fs.flow.value.nodes.length > 0;
   return (
-    <div className={cn("flowShelf flex flex-wrap items-center gap-1 border-b px-2 py-1.5", room && "pr-24")} role="toolbar" aria-label="部品の棚">
+    <div className={cn("flowShelf flex flex-wrap items-center gap-1 border-b px-2 py-1.5", room && "pr-24")} role="toolbar" aria-label="部品の一覧">
       {SHELF.map((k, i) => (
         <span key={k} className="contents">
           {i && KINDS[SHELF[i - 1]].group !== KINDS[k].group ? <span className="mx-1 h-4 w-px bg-border" /> : null}
-          <button type="button" draggable data-part={k} title={`${KINDS[k].hint}（ドラッグで置く・線の上なら間に入れる。押すと選んだ部品の先に足す）`}
+          <button type="button" draggable data-part={k} title={`${KINDS[k].hint}（ドラッグで配置・線の上なら間に挿入。クリックで選択中の部品の先に追加）`}
             className="inline-flex h-6.5 cursor-grab items-center gap-1.5 rounded-md border bg-card px-1.5 text-xs shadow-xs hover:bg-accent active:cursor-grabbing"
             onDragStart={(e) => { e.dataTransfer.setData(DRAG, k); e.dataTransfer.effectAllowed = "copy"; }}
             onClick={() => fs.place({ kind: k }, null, null)}>
@@ -68,8 +68,8 @@ function Shelf({ room }: { room: boolean }) {
       ))}
       <span className="ml-auto inline-flex items-center">
         <Button variant="ghost" size="icon-xs" title="元に戻す（図の上で Ctrl+Z）" aria-label="元に戻す" disabled={!fs.past.value.length} onClick={fs.undo}><Undo2Icon /></Button>
-        <Button variant="ghost" size="icon-xs" title="図をすべて消す" aria-label="図をすべて消す" disabled={!some} onClick={fs.clear}><EraserIcon /></Button>
-        <Button variant="ghost" size="icon-xs" title="図をファイル（.json）に保存（設定だけ。行の保存なし）" aria-label="図を保存" disabled={!some} onClick={fs.save}><SaveIcon /></Button>
+        <Button variant="ghost" size="icon-xs" title="図をすべて消去" aria-label="図をすべて消去" disabled={!some} onClick={fs.clear}><EraserIcon /></Button>
+        <Button variant="ghost" size="icon-xs" title="図をファイル（.json）に保存（設定のみ。行の保存なし）" aria-label="図を保存" disabled={!some} onClick={fs.save}><SaveIcon /></Button>
         <Button asChild variant="ghost" size="icon-xs" title="保存した図（.json）を開く">
           <label className="cursor-pointer"><FolderOpenIcon />
             <input type="file" accept=".json,application/json" className="hidden" aria-label="図を開く" onChange={(e) => {
@@ -108,7 +108,7 @@ const Card = memo(function Card({ data: { n, over }, selected }: NodeProps<CardN
       )) : null}
       <div className="flex items-center gap-1.5 px-2 pt-1.5">
         <span className="min-w-0 flex-1 overflow-hidden text-[13px] font-semibold text-ellipsis whitespace-nowrap">{title}</span>
-        {end ? <span className="inline-flex items-center gap-0.5 rounded bg-primary px-1 text-[10px] text-primary-foreground" title="「実行」で、この部品までの結果を出す"><FlagIcon className="size-2.5" />結果</span> : null}
+        {end ? <span className="inline-flex items-center gap-0.5 rounded bg-primary px-1 text-[10px] text-primary-foreground" title="「実行」で、この部品までの結果を表示"><FlagIcon className="size-2.5" />結果</span> : null}
         {count ? <span className={cn("text-xs tabular-nums", old ? "text-muted-foreground line-through" : "text-success")} title={old ? "設定を変える前の件数" : "件数"}>{count.n.toLocaleString("ja-JP")}</span> : null}
         <button type="button" className={cn("nodrag -mr-0.5 rounded p-0.5 text-primary hover:bg-accent focus-visible:opacity-100 group-hover/card:opacity-100", !selected && "opacity-0")} title="ここまでを実行" aria-label={`${name}までを実行`}
           onClick={(e) => { e.stopPropagation(); void fs.runTo(n.id); }}><PlayIcon className="size-3.5" /></button>
@@ -210,10 +210,10 @@ function Canvas() {
       </ReactFlow>
       {!f.nodes.length ? (
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
-          <Note className="text-center text-sm">左の一覧から表をドラッグして置く<br />部品は、表や線の上に落とすとつながる</Note>
+          <Note className="text-center text-sm">左の一覧から表をドラッグして配置<br />部品は、表や線の上にドロップすると接続</Note>
         </div>
       ) : (
-        <Button variant="outline" size="xs" className="absolute right-2 bottom-2" disabled={fs.counting.value} title="部品ごとの行の数を数える（表は件数だけ、ほかは読み込みあり）" onClick={() => void fs.countAll()}>
+        <Button variant="outline" size="xs" className="absolute right-2 bottom-2" disabled={fs.counting.value} title="部品ごとの行数を集計（表は件数のみ、他は読み込みあり）" onClick={() => void fs.countAll()}>
           {fs.counting.value ? <Spinner className="size-3" /> : <HashIcon />}途中の件数
         </Button>
       )}
@@ -233,12 +233,12 @@ function SidePane() {
         <Tabs value={tab} onValueChange={(v) => setTab(v as "set" | "sql")}>
           <TabsList className="h-7">
             <TabsTrigger value="set" className="px-3 text-xs">設定</TabsTrigger>
-            <TabsTrigger value="sql" className="px-3 text-xs">できた SQL</TabsTrigger>
+            <TabsTrigger value="sql" className="px-3 text-xs">生成した SQL</TabsTrigger>
           </TabsList>
         </Tabs>
         {tab === "sql" ? (
-          <Button variant="outline" size="xs" className="ml-auto" disabled={!sql} title="SQL の入力欄に写して、手で直す（図はそのまま残る）"
-            onClick={() => { st.sql.value = sql; st.mode.value = "sql"; status("組み立てた SQL を入力欄に写した"); }}><SquarePenIcon />SQL で編集</Button>
+          <Button variant="outline" size="xs" className="ml-auto" disabled={!sql} title="SQL の入力欄にコピーし、手動で編集（図はそのまま残る）"
+            onClick={() => { st.sql.value = sql; st.mode.value = "sql"; status("組み立てた SQL を入力欄にコピー"); }}><SquarePenIcon />SQL で編集</Button>
         ) : null}
       </div>
       <div className="min-h-0 flex-1 overflow-auto px-2.5 pb-2.5">

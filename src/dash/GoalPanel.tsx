@@ -68,7 +68,7 @@ function GoalChart({ goal, digits, unit, limit }: { goal: Goal; digits: number |
       },
       yAxis: { type: "value", min: 0, splitNumber: 3, ...(digits === 0 ? { minInterval: 1 } : {}), splitLine: { lineStyle: { color: c.grid } }, axisLabel: { color: c.muted, hideOverlap: true, formatter: (v: number) => fmtDigits(v, digits) } },
       series: [
-        ...(goal.lastYear.length ? [{ name: "去年", type: "line", data: goal.lastYear, showSymbol: false, lineStyle: { width: 1.5, color: c.muted, opacity: 0.6 }, itemStyle: { color: c.muted }, z: 1 }] : []),
+        ...(goal.lastYear.length ? [{ name: "前年", type: "line", data: goal.lastYear, showSymbol: false, lineStyle: { width: 1.5, color: c.muted, opacity: 0.6 }, itemStyle: { color: c.muted }, z: 1 }] : []),
         { name: "累計", type: "line", data: goal.path, showSymbol: false, lineStyle: { width: 2.5, color: line }, itemStyle: { color: line }, areaStyle: { color: line, opacity: 0.08 }, z: 3 },
         ...(goal.ahead.length ? [{ name: "見通し", type: "line", data: goal.ahead, showSymbol: false, lineStyle: { width: 2, type: "dashed", color: line }, itemStyle: { color: line }, z: 2 }] : []),
         ...(target !== null ? [{

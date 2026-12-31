@@ -11,7 +11,7 @@ import type { LabelSpec, LayerSpec } from "../../map/spec";
 
 const SIZES: [number, string][] = [[10, "小"], [LABEL_SIZE, "中"], [15, "大"], [19, "特大"]];
 /** 出す縮尺（1 画素の m。パネルの幅がおよそその広さになる縮尺）。 */
-const FROM: [number, string][] = [[0, "いつも出す"], [400, "県の広さまで寄ったら"], [LABEL_RESOLUTION, "市の広さまで寄ったら"], [10, "港の広さまで寄ったら"]];
+const FROM: [number, string][] = [[0, "常に表示"], [400, "県の範囲まで拡大時"], [LABEL_RESOLUTION, "市の範囲まで拡大時"], [10, "港の範囲まで拡大時"]];
 /** 選ぶ欄の値: 書式で決める・出さない・名前と活動（後の 2 つは観測記録の印だけ。ほかは "" が「なし」）。列は「c:列の名前」。 */
 const FREE = "free";
 const OFF = "off";
@@ -47,7 +47,7 @@ export function LabelControls({ spec, columns, onChange }: {
         {obs ? <NativeSelectOption value={NAME}>名前と活動</NativeSelectOption> : null}
         {obs ? <NativeSelectOption value={OFF}>なし</NativeSelectOption> : null}
         {list.map((c) => <NativeSelectOption key={c} value={`c:${c}`}>{grid ? "マスの値" : c}</NativeSelectOption>)}
-        <NativeSelectOption value={FREE}>書式で決める…</NativeSelectOption>
+        <NativeSelectOption value={FREE}>書式で指定…</NativeSelectOption>
       </NativeSelect>
       {free ? <Input className="h-7 w-56 text-xs" value={l!.text} aria-label="ラベルの書式" spellCheck={false} placeholder={grid ? "{値} 件" : "{地名}（{件数} 件）"} onChange={(e) => put({ text: e.target.value })} /> : null}
       {l && (l.text || free) ? (
@@ -57,15 +57,15 @@ export function LabelControls({ spec, columns, onChange }: {
             {SIZES.map(([n, t]) => <NativeSelectOption key={n} value={String(n)}>大きさ: {t}</NativeSelectOption>)}
           </NativeSelect>
           <span className="inline-flex items-center gap-0.5">
-            <input type="color" className="h-6 w-8 shrink-0 cursor-pointer rounded border bg-transparent p-0" aria-label="ラベルの色" title="ラベルの色（決めなければ黒）" value={l.color || LABEL_COLOR} onChange={(e) => put({ color: e.target.value })} />
+            <input type="color" className="h-6 w-8 shrink-0 cursor-pointer rounded border bg-transparent p-0" aria-label="ラベルの色" title="ラベルの色（未指定は黒）" value={l.color || LABEL_COLOR} onChange={(e) => put({ color: e.target.value })} />
             {l.color ? <Button variant="ghost" size="icon-xs" aria-label="ラベルの色を戻す" title="黒に戻す" onClick={() => put({ color: undefined })}><XIcon /></Button> : null}
           </span>
-          <NativeSelect size="sm" value={String(l.from ?? 0)} aria-label="ラベルを出す縮尺" onChange={(e) => put({ from: Number(e.target.value) || undefined })}>
-            {l.from && !FROM.some(([n]) => n === l.from) ? <NativeSelectOption value={String(l.from)}>1 画素 {l.from} m まで寄ったら</NativeSelectOption> : null}
+          <NativeSelect size="sm" value={String(l.from ?? 0)} aria-label="ラベルを表示する縮尺" onChange={(e) => put({ from: Number(e.target.value) || undefined })}>
+            {l.from && !FROM.some(([n]) => n === l.from) ? <NativeSelectOption value={String(l.from)}>1 画素 {l.from} m まで拡大時</NativeSelectOption> : null}
             {FROM.map(([n, t]) => <NativeSelectOption key={n} value={String(n)}>{t}</NativeSelectOption>)}
           </NativeSelect>
-          <Check className="text-xs" checked={Boolean(l.all)} onChange={(v) => put({ all: v || undefined })}>重なっても出す</Check>
-          {free ? <Note className="w-full">{grid ? "{値} がマスの値" : "{列名} で値を差し込む"}。\n で改行</Note> : null}
+          <Check className="text-xs" checked={Boolean(l.all)} onChange={(v) => put({ all: v || undefined })}>重なっても表示</Check>
+          {free ? <Note className="w-full">{grid ? "{値} がマスの値" : "{列名} で値を挿入"}。\n で改行</Note> : null}
         </>
       ) : null}
     </>

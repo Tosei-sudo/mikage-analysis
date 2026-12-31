@@ -368,11 +368,11 @@ export const clashKey = ({ board, clash }: BoardClash): string => `${board.id} $
 export async function replace({ board, clash }: BoardClash): Promise<void> {
   if (busy.peek() || !board.mine) return;
   if (st.item.peek()?.id === board.id && st.editing.peek()) {
-    status(`「${board.title}」は編集中。「指標…」の「共通に置き換える」を使用するか、保存してから再実行`, "warn", true);
+    status(`「${board.title}」は編集中。「指標…」の「共通に置き換え」を使用するか、保存してから再実行`, "warn", true);
     return;
   }
   const what = clash.kind === "metric" ? `指標「${clash.at}」` : `パネル「${clash.title}」の SQL`;
-  if (!(await st.sure("共通に置き換える", `「${board.title}」の${what}を、共通の指標「${clash.item.name}」に置き換えて保存${clash.how === "same" ? "" : "。値が変わる可能性あり"}`, "置き換え"))) return;
+  if (!(await st.sure("共通に置き換え", `「${board.title}」の${what}を、共通の指標「${clash.item.name}」に置き換えて保存${clash.how === "same" ? "" : "。値が変わる可能性あり"}`, "置き換え"))) return;
   busy.value = true;
   try {
     const got = await api.one(board.id);
@@ -401,7 +401,7 @@ export async function tell(x: BoardClash): Promise<void> {
     const where = clash.kind === "metric" ? `このダッシュボードのみの指標「${clash.at}」` : `パネル「${clash.title}」`;
     await api.addComment(board.id, {
       ...(clash.kind === "panel" ? { panel: clash.at, panelTitle: clash.title } : {}),
-      body: `${where}は、共通の指標「${clash.item.name}」と同じ名前で定義が異なる（${CLASH_WORDS[clash.how]}）。同じ値にするには、ダッシュボードの一覧の「共通の指標」の「同じ名前で式が違うもの」で「共通に置き換える」を押す。別の意味の場合は名前を変更`,
+      body: `${where}は、共通の指標「${clash.item.name}」と同じ名前で定義が異なる（${CLASH_WORDS[clash.how]}）。同じ値にするには、ダッシュボードの一覧の「共通の指標」の「同じ名前で式が違うもの」で「共通に置き換え」を押す。別の意味の場合は名前を変更`,
     });
     told.value = new Set([...told.peek(), clashKey(x)]);
     status(`${board.owner} に「${board.title}」のコメントで連絡`);

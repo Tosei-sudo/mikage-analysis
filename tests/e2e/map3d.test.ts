@@ -318,7 +318,7 @@ describe("高度を持ったベクター", () => {
     await dialog.getByLabel("上限の列").selectOption({ label: "上限: 上限高度" });
     await dialog.getByLabel("高さの基準").selectOption({ label: "地面から" });
     await dialog.getByLabel("高さの補正（m）").fill("-37");
-    await dialog.getByLabel("地面まで下ろす").selectOption({ label: "地面まで: 立体" });
+    await dialog.getByLabel("地面までの描画").selectOption({ label: "地面まで: 立体" });
     await dialog.getByLabel("建物を立体で表示（建物台帳）").check();
     await dialog.getByLabel("高さの強調").selectOption({ label: "高さの強調: 2 倍" });
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "map3d-editor.png") });
@@ -333,7 +333,7 @@ describe("高度を持ったベクター", () => {
     await dialog.getByRole("button", { name: "試しに実行" }).click();
     await dialog.getByLabel("描き方").waitFor();
     expect(await dialog.getByLabel("高さの元").count()).toBe(0);
-    await dialog.getByRole("button", { name: "やめる" }).click();
+    await dialog.getByRole("button", { name: "取消" }).click();
     expect(errors).toEqual([]);
   });
 });
@@ -345,7 +345,7 @@ describe("パネルの操作", () => {
     await page.getByRole("menuitem", { name: "3D マップ", exact: true }).click();
     await page.getByRole("dialog").waitFor();
     expect(await page.evaluate(() => (window as Any).__analysis.dash.editorPanel.value.map3d)).toEqual({ buildings: true });
-    await page.getByRole("dialog").getByRole("button", { name: "やめる" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "取消" }).click();
   });
 
   it("ほかのパネルで選ぶと印が付いて寄り、押すとほかのパネルを絞り込む", async () => {
@@ -399,7 +399,7 @@ describe("パネルの操作", () => {
     const turned = await scene<Any>(page, "view");
     expect(Math.min(turned.az, 360 - turned.az)).toBeGreaterThan(5);
     await page.getByRole("button", { name: "高さの強調・背景地図" }).click();
-    await page.getByRole("menuitem", { name: "今の見え方を「はじめの見え方」に" }).click();
+    await page.getByRole("menuitem", { name: "現在の表示を「初期の表示」に設定" }).click();
     const kept = await page.evaluate(() => (window as Any).__analysis.dash.layout.value.panels[0].map3d.view);
     expect(kept.az).toBeCloseTo(turned.az, 0);
     await page.locator(PANEL).getByRole("button", { name: "北を上に" }).click();

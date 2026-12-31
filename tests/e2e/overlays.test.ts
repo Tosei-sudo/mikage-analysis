@@ -81,7 +81,7 @@ describe("MIKAGE の重ねるレイヤー", () => {
     // 入力の間違い: 理由
     await page.fill("#overlayWebMap", "https://example.jp/no-map");
     await page.click("#overlayWebMapRead");
-    expect(await page.locator("#overlayWebNote").innerText()).toContain("読めない");
+    expect(await page.locator("#overlayWebNote").innerText()).toContain("読み込みに失敗");
     // アイテムのページの URL（模擬サーバーのポータル）
     await page.fill("#overlayWebMap", `${MOCK}/arcgis/home/item.html?id=${WEB_MAP_ID}`);
     await page.click("#overlayWebMapRead");
@@ -134,7 +134,7 @@ describe("MIKAGE の重ねるレイヤー", () => {
       d.editing.value = true;
       d.editorPanel.value = l.panels.find((x) => x.layers?.length);
     });
-    await page.selectOption('select[aria-label="MIKAGE の重ねるレイヤーから足す"]', "geofence");
+    await page.selectOption('select[aria-label="MIKAGE の重ねるレイヤーから追加"]', "geofence");
     await expect.poll(() => page.locator("[role=dialog] input").evaluateAll((l) => l.map((x) => (x as HTMLInputElement).value))).toContain("ジオフェンス");
     await page.click("#panelApply");
     await page.evaluate(() => { (window as unknown as Win).__analysis.dash.editing.value = false; });

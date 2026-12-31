@@ -110,8 +110,8 @@ describe("分類の統合", () => {
   it("アドレスの分類にチェックを付けて開く。1 つだけなら、似た名前の分類から足せる", async () => {
     expect(await viewName(page)).toContain("データ管理");
     await expect.poll(() => box("船舶 › 貨物").isChecked()).toBe(true);
-    await pane().getByRole("heading", { name: "「貨物」と統合する分類を選ぶ" }).waitFor();
-    await pane().getByRole("button", { name: "船舶 › 貨物船 を足す" }).click();
+    await pane().getByRole("heading", { name: "「貨物」と統合する分類を選択" }).waitFor();
+    await pane().getByRole("button", { name: "船舶 › 貨物船 を追加" }).click();
     await pane().getByRole("heading", { name: "2 つの分類を「貨物船」に統合" }).or(pane().getByRole("heading", { name: "2 つの分類を「貨物」に統合" })).waitFor();
     // アドレスは、分類にチェックを付ける前の形に戻る（再読み込みで、同じチェックに戻さない）
     expect(new URL(page.url()).hash).toBe("#data-manage");
@@ -120,12 +120,12 @@ describe("分類の統合", () => {
   it("残す分類を選ぶと、件数・両方に値がある項目・手で直すものが出る", async () => {
     await pane().getByRole("radio", { name: "船舶 › 貨物船" }).click();
     await pane().getByRole("heading", { name: "2 つの分類を「貨物船」に統合" }).waitFor();
-    await expect.poll(() => facts("一緒に書き換えるもの")).toEqual({ 観測記録: "3 件", 下の分類: "1 を移動", 通報の条件: "1 件" });
+    await expect.poll(() => facts("同時に書き換えるデータ")).toEqual({ 観測記録: "3 件", 下の分類: "1 を移動", 通報の条件: "1 件" });
     await pane().getByText("観測記録のうち 1 件は削除済み").waitFor();
     await pane().getByText("貨物船（残す分類）").waitFor();
-    await pane().getByText("手で直すもの 1 件").waitFor();
-    await pane().getByRole("button", { name: "一覧を見る" }).click();
-    const list = page.getByRole("dialog", { name: "手で直すもの 1 件" });
+    await pane().getByText("手動で修正する項目 1 件").waitFor();
+    await pane().getByRole("button", { name: "一覧を表示" }).click();
+    const list = page.getByRole("dialog", { name: "手動で修正する項目 1 件" });
     expect(await list.getByRole("link", { name: "貨物の出入り" }).getAttribute("href")).toBe(`#dashboard/${BOARD}`);
     await list.getByText("「船舶 › 貨物」: データ「貨物の記録」の SQL").waitFor();
     await page.keyboard.press("Escape");
@@ -134,7 +134,7 @@ describe("分類の統合", () => {
   });
 
   it("似た名前の組を押すと、その組にチェックが付く", async () => {
-    await page.getByRole("button", { name: "チェックをすべて外す" }).click();
+    await page.getByRole("button", { name: "チェックをすべて解除" }).click();
     await page.getByRole("tab", { name: "似た名前の組 1" }).click();
     await page.locator(".manageGroup").click();
     await pane().getByRole("heading", { name: /2 つの分類を/ }).waitFor();
@@ -153,13 +153,13 @@ describe("分類の統合", () => {
 
   it("見ていた件数とちがえば、書かずに新しい件数を出す", async () => {
     await pane().getByRole("radio", { name: "船舶 › 貨物船" }).click();
-    await expect.poll(() => facts("一緒に書き換えるもの")).toMatchObject({ 観測記録: "3 件" });
+    await expect.poll(() => facts("同時に書き換えるデータ")).toMatchObject({ 観測記録: "3 件" });
     await page.waitForFunction(() => !(document.querySelector("#btnMerge") as HTMLButtonElement | null)?.disabled);
     await add(RECORDS, [ship("dm-4", "船舶 > 貨物", "E2E-CARGO")]);
     await page.getByRole("textbox", { name: "理由" }).fill("同じ意味の分類");
     await page.click("#btnMerge");
-    await pane().getByText("まだ統合していない").waitFor();
-    await expect.poll(() => facts("一緒に書き換えるもの")).toMatchObject({ 観測記録: "4 件" });
+    await pane().getByText("件数が変化したため未統合").waitFor();
+    await expect.poll(() => facts("同時に書き換えるデータ")).toMatchObject({ 観測記録: "4 件" });
     expect(await kinds()).toMatchObject({ 1: "船舶 > 貨物" });
   });
 
@@ -171,9 +171,9 @@ describe("分類の統合", () => {
     expect(now).toContain("船舶 > 貨物船 > RORO船");
     expect(now).not.toContain("船舶 > 貨物");
     expect((await rows(RULES)).filter((r) => r.KIND === "船舶 > 貨物")).toEqual([]);
-    expect(await facts("書き換えたもの")).toMatchObject({ 観測記録: "4 件", 通報の条件: "1 件" });
+    expect(await facts("書き換えたデータ")).toMatchObject({ 観測記録: "4 件", 通報の条件: "1 件" });
     // 手で直すものは、直すまで残る
-    await pane().getByText("手で直すもの 1 件").waitFor();
+    await pane().getByText("手動で修正する項目 1 件").waitFor();
     expect(await box("船舶 › 貨物").count()).toBe(0);
     await shoot("done");
   });
@@ -185,10 +185,10 @@ describe("変更の記録", () => {
     expect(new URL(page.url()).hash).toBe("#data-manage/changes");
     const line = page.locator(".manageChanges tbody tr").first();
     for (const text of ["分類の統合", "貨物 → 貨物船", "同じ意味の分類", "5 件", "root", "完了"]) expect(await line.innerText()).toContain(text);
-    await line.getByTitle("中身を表示").click();
+    await line.getByTitle("内容を表示").click();
     const dialog = page.getByRole("dialog", { name: "分類の統合" });
     await dialog.getByText("船舶 › 貨物 → 船舶 › 貨物船").waitFor();
-    await expect.poll(() => facts("書き換えたもの")).toMatchObject({ 観測記録: "4 件" });
+    await expect.poll(() => facts("書き換えたデータ")).toMatchObject({ 観測記録: "4 件" });
     await page.keyboard.press("Escape");
     await line.getByRole("button", { name: "元に戻す…" }).click();
     await page.getByRole("dialog", { name: "分類の統合を元に戻す" }).getByRole("button", { name: "元に戻す", exact: true }).click();
@@ -216,12 +216,12 @@ describe("変更の記録", () => {
     const line = page.locator(".manageChanges tbody tr").first();
     expect(await line.innerText()).toContain("310 / 902 件");
     await side("分類の統合").click();
-    await pane().getByRole("heading", { name: "途中で止まった変更あり" }).waitFor();
-    await pane().getByText("止まった理由: 通信が切れた").waitFor();
+    await pane().getByRole("heading", { name: "途中で停止した変更あり" }).waitFor();
+    await pane().getByText("停止した理由: 通信が切れた").waitFor();
     expect(await box("船舶 › 貨物船").isDisabled()).toBe(true);
     await shoot("half");
-    await pane().getByRole("button", { name: "続きから" }).click();
-    await page.locator("#status", { hasText: "続きからの実行に失敗: ほかの人が実行中" }).waitFor();
+    await pane().getByRole("button", { name: "再開" }).click();
+    await page.locator("#status", { hasText: "再開に失敗: ほかの人が実行中" }).waitFor();
     expect(asked).toEqual([JSON.stringify({ id: "HALF" })]);
     await page.unrouteAll({ behavior: "wait" });
   });
@@ -249,13 +249,13 @@ describe("活動の統合・個体の統合", () => {
     await expect.poll(() => page.locator(".manageRow").count()).toBe(2);
     expect(await page.locator(".manageRow", { hasText: "横づけ" }).innerText()).toContain("手入力のみ");
     await box("横づけ").click();
-    await pane().getByRole("heading", { name: "「横づけ」と統合する活動を選ぶ" }).waitFor();
+    await pane().getByRole("heading", { name: "「横づけ」と統合する活動を選択" }).waitFor();
     await pane().getByRole("textbox", { name: "残す言葉" }).fill("接舷");
     await pane().getByRole("heading", { name: "「横づけ」を「接舷」に変更" }).waitFor();
-    await expect.poll(() => facts("一緒に書き換えるもの")).toEqual({ 観測記録: "1 件" });
+    await expect.poll(() => facts("同時に書き換えるデータ")).toEqual({ 観測記録: "1 件" });
     await box("横付け").click();
     await pane().getByRole("heading", { name: "2 つの活動を「接舷」に統合" }).waitFor();
-    await expect.poll(() => facts("一緒に書き換えるもの")).toEqual({ 観測記録: "2 件", 分類の活動: "1 つの分類" });
+    await expect.poll(() => facts("同時に書き換えるデータ")).toEqual({ 観測記録: "2 件", 分類の活動: "1 つの分類" });
     await shoot("activity");
     await page.locator("#btnMerge:enabled").click();
     await pane().getByRole("heading", { name: "統合が完了" }).waitFor({ timeout: 30_000 });
@@ -271,8 +271,8 @@ describe("活動の統合・個体の統合", () => {
     await page.getByRole("tab", { name: /似た名前の組/ }).click();
     await page.locator(".manageGroup", { hasText: "SHIRANAMI" }).click();
     await pane().getByRole("heading", { name: "2 つの個体を「SHIRANAMI」に統合" }).waitFor();
-    await pane().getByText("同じ画像に両方の記録がある（1 枚）").waitFor();
-    await expect.poll(() => facts("一緒に書き換えるもの")).toMatchObject({ 観測記録: "1 件", 対象物: "1 を合わせる" });
+    await pane().getByText("同じ画像に両方の記録あり（1 枚）").waitFor();
+    await expect.poll(() => facts("同時に書き換えるデータ")).toMatchObject({ 観測記録: "1 件", 対象物: "1 を合わせる" });
     await shoot("individual");
     await page.locator("#btnMerge:enabled").click();
     await pane().getByRole("heading", { name: "統合が完了" }).waitFor({ timeout: 30_000 });
@@ -282,9 +282,9 @@ describe("活動の統合・個体の統合", () => {
 
   it("アドレスの個体にチェックを付けて開く。ない個体は知らせる", async () => {
     await page.goto(`${base}#data-manage/individuals/E2E-M1,E2E-M2`);
-    await pane().getByRole("heading", { name: "「SHIRANAMI」と統合する個体を選ぶ" }).waitFor();
-    await page.locator("#status", { hasText: "アドレスの個体のうち、今の分類体系にないものあり" }).waitFor();
-    await page.getByRole("button", { name: "チェックをすべて外す" }).click();
+    await pane().getByRole("heading", { name: "「SHIRANAMI」と統合する個体を選択" }).waitFor();
+    await page.locator("#status", { hasText: "アドレスの個体のうち、現在の分類体系にないものあり" }).waitFor();
+    await page.getByRole("button", { name: "チェックをすべて解除" }).click();
     expect(new URL(page.url()).hash).toBe("#data-manage/individuals");
   });
 
@@ -311,7 +311,7 @@ describe("新しく増えた項目", () => {
     expect(new URL(page.url()).hash).toBe("#data-manage/news");
     await page.getByRole("radio", { name: "今日から" }).click();
     await shoot("news-first");
-    await page.getByRole("button", { name: "始める" }).click();
+    await page.getByRole("button", { name: "開始" }).click();
     await page.getByText("未確認の項目なし").waitFor();
   });
 
@@ -329,14 +329,14 @@ describe("新しく増えた項目", () => {
     await expect.poll(() => line("入航").innerText()).toMatch(/活動\s*船舶 入航手入力/);
     await expect.poll(() => line("貨物線").innerText()).toMatch(/1 件/);
     await expect.poll(() => line("ＳＨＩＲＡＮＡＭＩ").innerText()).toContain("似た名前 1");
-    await page.getByRole("checkbox", { name: "似た名前のないものだけ" }).click();
+    await page.getByRole("checkbox", { name: "似た名前のないもののみ" }).click();
     await expect.poll(() => page.locator(".newsRow").count()).toBe(1);
-    await page.getByRole("checkbox", { name: "似た名前のないものだけ" }).click();
+    await page.getByRole("checkbox", { name: "似た名前のないもののみ" }).click();
     await line("入航").getByRole("button").click();
     await heading("船舶の活動 入航");
-    await expect.poll(() => facts("使われ方")).toMatchObject({ 観測記録: "1 件", 使っている人: expect.stringMatching(/ 1$/) });
+    await expect.poll(() => facts("使用状況")).toMatchObject({ 観測記録: "1 件", 使用者: expect.stringMatching(/ 1$/) });
     await item().getByRole("region", { name: "最近の記録" }).getByText("貨物線").waitFor();
-    await item().getByRole("region", { name: "「船舶」のほかの活動" }).getByRole("button", { name: "停泊 に統合" }).waitFor();
+    await item().getByRole("region", { name: "「船舶」の他の活動" }).getByRole("button", { name: "停泊 に統合" }).waitFor();
     await shoot("news");
   });
 
@@ -354,9 +354,9 @@ describe("新しく増えた項目", () => {
     await side("新しく増えた項目 3").waitFor();
     // まとめて
     await tab(/^活動/);
-    await page.getByRole("checkbox", { name: "すべて選ぶ" }).click();
-    await page.getByRole("button", { name: "選んだ 1 件をこのままにする" }).click();
-    await page.getByText("当てはまる項目なし").waitFor();
+    await page.getByRole("checkbox", { name: "すべて選択" }).click();
+    await page.getByRole("button", { name: "選択した 1 件をこのまま残す" }).click();
+    await page.getByText("該当する項目なし").waitFor();
     await tab(/^すべて/);
     await expect.poll(() => page.locator("#mainMenu .tabCount").innerText()).toBe("2");
   });
@@ -368,7 +368,7 @@ describe("新しく増えた項目", () => {
     await pane().getByRole("button", { name: "「貨物線」に戻る" }).click();
     await heading("船舶 › 貨物線");
     await item().getByRole("button", { name: "船舶 › 貨物船 に統合" }).click();
-    await expect.poll(() => facts("一緒に書き換えるもの")).toMatchObject({ 観測記録: "1 件" });
+    await expect.poll(() => facts("同時に書き換えるデータ")).toMatchObject({ 観測記録: "1 件" });
     await shoot("news-merge");
     await page.locator("#btnMerge:enabled").click();
     await pane().getByRole("heading", { name: "統合が完了" }).waitFor({ timeout: 30_000 });

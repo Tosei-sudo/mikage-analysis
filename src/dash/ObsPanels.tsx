@@ -43,8 +43,8 @@ export function useObs(p: Panel, a: Answer): { cols: ObsCols; list: ObsRow[]; pr
   const names = useMemo(() => memberNames(), [tax]);
   return useMemo(() => {
     const cols = obsColumns(a.columns, p.obs ?? {});
-    if (!cols.present && !cols.unseen) return { cols, list: [], problem: "在不在（PRESENT）の列なし。観測記録のデータを元に（「データ…」）" };
-    if (!cols.member && !cols.object && !cols.name) return { cols, list: [], problem: "個体・モノの列（MEMBER_ID・OBJECT_ID・OBJECT_NAME）なし" };
+    if (!cols.present && !cols.unseen) return { cols, list: [], problem: "在不在（PRESENT）の列なし。観測記録のデータの指定が必要（「データ…」）" };
+    if (!cols.member && !cols.object && !cols.name) return { cols, list: [], problem: "個体・対象物の列（MEMBER_ID・OBJECT_ID・OBJECT_NAME）なし" };
     return { cols, list: obsRows(a.columns, a.rows, cols, names), problem: "" };
   }, [a, p.obs, names]);
 }
@@ -99,12 +99,12 @@ export function PresenceBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelRes
   return (
     <div className="presence flex h-full min-h-0 flex-col gap-1">
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-        <ToggleGroup type="single" size="sm" variant="outline" value={u} onValueChange={(v) => { if (v) setUnit(v as PresenceUnit); }} aria-label="ますの幅">
+        <ToggleGroup type="single" size="sm" variant="outline" value={u} onValueChange={(v) => { if (v) setUnit(v as PresenceUnit); }} aria-label="マスの幅">
           {PRESENCE_UNITS.map(([k, label]) => <ToggleGroupItem key={k} value={k} className="h-6 px-2 text-xs">{label}</ToggleGroupItem>)}
         </ToggleGroup>
         <PresenceLegend activities={board.activities} />
       </div>
-      {!people ? <Note className="m-auto text-center">{p.empty || "期間の中に観測記録なし"}</Note> : (
+      {!people ? <Note className="m-auto text-center">{p.empty || "期間内に観測記録なし"}</Note> : (
         <div ref={box} className="min-h-0 flex-1 overflow-auto rounded border">
           <table className="presenceTable border-separate border-spacing-0 text-xs" aria-label={p.title || "動静表"}>
             <thead className="sticky top-0 z-20 bg-background">
@@ -151,7 +151,7 @@ export function PresenceBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelRes
       )}
       {board.cutBuckets || board.cutRows ? (
         <Note className="shrink-0">
-          {[board.cutBuckets ? `古い ${board.cutBuckets} ${PRESENCE_UNITS.find(([k]) => k === u)![1]}は省略（期間を狭めるか、ますの幅を広げる）` : "",
+          {[board.cutBuckets ? `古い ${board.cutBuckets} ${PRESENCE_UNITS.find(([k]) => k === u)![1]}は省略（期間の短縮か、マスの幅の拡大が必要）` : "",
             board.cutRows ? `最後の記録が古い ${board.cutRows} 個体は省略` : ""].filter(Boolean).join("。")}
         </Note>
       ) : null}
@@ -232,7 +232,7 @@ export function CardBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult 
   const members = useMemo(() => new Map((tax?.members ?? []).map((m) => [m.id, m.name])), [tax]);
   const { cards, cut } = useMemo(() => cardsOf(list, by, { range, members }), [list, by, range?.[0], range?.[1], members]);
   if (problem) return <Note className="m-auto text-center">{problem}</Note>;
-  if (!cards.length) return <Note className="m-auto text-center">{p.empty || "期間の中に観測記録なし"}</Note>;
+  if (!cards.length) return <Note className="m-auto text-center">{p.empty || "期間内に観測記録なし"}</Note>;
   const marked = r?.marked;
   const pick = (c: Card, e: React.MouseEvent) => pickRows(p, r, c.rows, c.title, e.ctrlKey || e.metaKey || e.shiftKey);
   const one = cards.length === 1;
@@ -241,7 +241,7 @@ export function CardBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult 
       <div className={cn("min-h-0 flex-1 overflow-auto", one ? "" : "grid content-start gap-2 [grid-template-columns:repeat(auto-fill,minmax(15rem,1fr))]")}>
         {cards.map((c) => <ObsCard key={c.key} c={c} a={a} cols={cols} big={one} on={marked ? c.rows.some((i) => marked.has(i)) : false} onPick={(e) => pick(c, e)} />)}
       </div>
-      {cut ? <Note className="shrink-0">最後の確認が古い {cut} 件は省略（条件で絞る）</Note> : null}
+      {cut ? <Note className="shrink-0">最後の確認が古い {cut} 件は省略（条件での絞り込みが必要）</Note> : null}
     </div>
   );
 }
@@ -267,7 +267,7 @@ function ObsCard({ c, a, cols, big, on, onPick }: { c: Card; a: Answer; cols: Ob
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
         <dt className="text-muted-foreground">最後の確認</dt>
-        <dd className="cardSeen">{seen && seen.t !== null ? `${timeText(seen.t)}（${agoText(seen.t)}）` : "期間の中になし"}</dd>
+        <dd className="cardSeen">{seen && seen.t !== null ? `${timeText(seen.t)}（${agoText(seen.t)}）` : "期間内になし"}</dd>
         {seen ? (
           <>
             {placeOf(a, cols, seen.row) ? <><dt className="text-muted-foreground">場所</dt><dd className="overflow-hidden text-ellipsis whitespace-nowrap">{placeOf(a, cols, seen.row)}</dd></> : null}

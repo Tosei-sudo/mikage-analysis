@@ -85,7 +85,7 @@ export function ResultTable({ columns, rows, view, selected, onSelect, sort, onS
           <tr>
             <th className={cn(TH, "num text-right font-normal text-muted-foreground")}>#</th>
             {columns.map((c, i) => (
-              <th key={i} className={cn(TH, "cursor-pointer hover:text-primary")} onClick={() => head(i)} title="クリックで並べ替え（もう一度で逆順、3 回目で元の順）">
+              <th key={i} className={cn(TH, "cursor-pointer hover:text-primary")} onClick={() => head(i)} title="クリックで並べ替え（再度のクリックで逆順、3 回目で元の順）">
                 {c}{sort && sort[0] === i ? (sort[1] === 1 ? " ▲" : " ▼") : ""}
               </th>
             ))}

@@ -1,5 +1,5 @@
 // ダッシュボードの「どう見せたい？」: 見たいものを言葉で書くと、MIKAGE の生成 AI（ここでは窓口の --propose の決まった答え）が部品を選び、
-// 中身を仮に入れる。空のダッシュボードから、要るデータを足してパネルになるまで。ほかの候補・編集してから・合う部品なし・設定なし。
+// 中身を仮に入れる。空のダッシュボードから、要るデータを足してパネルになるまで。ほかの候補・編集してから・該当する部品なし・設定なし。
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -157,7 +157,7 @@ describe("どう見せたい？", () => {
   it("合う部品がなければそのわけ。ほかの表の中身も", async () => {
     await ask("明日の電車の時刻");
     await page.waitForSelector("[role=dialog] .box.bad");
-    expect(await page.textContent("[role=dialog] .box.bad")).toContain("合う部品なし");
+    expect(await page.textContent("[role=dialog] .box.bad")).toContain("該当する部品なし");
     // 言い直せる
     await page.fill("#proposeText", "依頼の状態ごとの件数");
     await page.click("#proposeAsk");
