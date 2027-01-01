@@ -1,6 +1,7 @@
 // MIKAGE の観測記録の見方のパネル: 動静表（行 = 個体（分類でまとめる）、列 = 日・週・月、ますに在・消失・不在・不可）と
 // 個体・分類のカード（諸元・全長・活動・最後の確認（いつ・どこ・どの画像）・件数の推移）。どちらも押すとその記録を選ぶ。
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { computed } from "@preact/signals-react";
 import { cn } from "@/lib/utils";
 import { Note } from "@/components/app";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -9,7 +10,7 @@ import { status } from "../core/esri";
 import { timeText } from "../core/zone";
 import type { Panel } from "./model";
 import {
-  type Card, type CardBy, type ObsCols, type ObsRow, type ObsState, type PresenceCell, type PresenceUnit, type Specs, ACTIVITY_COLORS, PRESENCE_UNITS, STATE_LOOK, agoText,
+  type Card, type CardBy, type ObsCols, type ObsRow, type ObsState, type PresenceCell, type PresenceUnit, type Specs, PRESENCE_UNITS, STATE_LOOK, activityOrder, agoText,
   cardsOf, obsColumns, obsRows, presenceOf, presentColor, specsList, stateWord,
 } from "./obs";
 import { kindOf, pathOf } from "./trees";
@@ -52,9 +53,37 @@ export function useObs(p: Panel, a: Answer): { cols: ObsCols; list: ObsRow[]; pr
 /** 不可の斜線（MIKAGE の流れの帯と同じ灰色の斜線）。 */
 const HATCH = `repeating-linear-gradient(135deg, ${STATE_LOOK.不可.hatch} 0 1px, transparent 1px 4px)`;
 
+/** 答えの中の活動（答えごとに 1 度だけ数える）。 */
+const counted = new WeakMap<Answer, { cols: string; acts: string[] }>();
+function activitiesIn(p: Panel, a: Answer): string[] {
+  const cols = obsColumns(a.columns, p.obs ?? {});
+  const key = JSON.stringify(cols);
+  const had = counted.get(a);
+  if (had?.cols === key) return had.acts;
+  const acts = [...new Set(obsRows(a.columns, a.rows, cols).map((o) => o.activity))];
+  counted.set(a, { cols: key, acts });
+  return acts;
+}
+
+/** 在を活動の色で出すパネル（動静表・カード・対象物の流れ）。 */
+const byActivity = (p: Panel) => p.kind === "presence" || p.kind === "card" || (p.kind === "view" && p.view?.part === "obs_flow");
+/** ダッシュボードの活動の色の並び（どのパネルも同じ色。選択で絞り込む前の答えから決めるので、選んでも変わらない）。 */
+const boardActivities = computed(() => JSON.stringify(activityOrder(st.layout.value.panels.filter(byActivity).flatMap((p) => {
+  const r = st.results.value[p.id];
+  const all = r?.base ?? r?.answer;
+  return all ? activitiesIn(p, all) : [];
+}))));
+
+/** 活動の色の並び（ダッシュボードで共通。まだ置いていないパネルの活動は後ろに）。all: 選択で絞り込む前の答え。 */
+export function useActivityOrder(p: Panel, all: Answer | undefined): string[] {
+  const board = boardActivities.value;
+  const own = all ? activitiesIn(p, all) : undefined;
+  return useMemo(() => activityOrder(JSON.parse(board) as string[], own), [board, own]);
+}
+
 /** ます・印の見た目（在は活動の色）。 */
-export function stateStyle(state: ObsState, activity: string, activities: string[]): React.CSSProperties {
-  if (state === "在") return { background: presentColor(activity, activities), borderColor: "transparent" };
+export function stateStyle(state: ObsState, activity: string, order: string[]): React.CSSProperties {
+  if (state === "在") return { background: presentColor(activity, order), borderColor: "transparent" };
   const look = STATE_LOOK[state];
   return { backgroundColor: look.fill, borderColor: look.edge, ...(look.hatch ? { backgroundImage: HATCH } : {}) };
 }
@@ -63,6 +92,7 @@ export function stateStyle(state: ObsState, activity: string, activities: string
 
 export function PresenceBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }) {
   const { list, problem } = useObs(p, a);
+  const colors = useActivityOrder(p, r?.base ?? a);
   const [unit, setUnit] = useState<PresenceUnit | null>(null);
   const u = unit ?? p.obs?.unit ?? "day";
   const range = rangeNow();
@@ -102,7 +132,7 @@ export function PresenceBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelRes
         <ToggleGroup type="single" size="sm" variant="outline" value={u} onValueChange={(v) => { if (v) setUnit(v as PresenceUnit); }} aria-label="マスの幅">
           {PRESENCE_UNITS.map(([k, label]) => <ToggleGroupItem key={k} value={k} className="h-6 px-2 text-xs">{label}</ToggleGroupItem>)}
         </ToggleGroup>
-        <PresenceLegend activities={board.activities} />
+        <PresenceLegend activities={board.activities} order={colors} />
       </div>
       {!people ? <Note className="m-auto text-center">{p.empty || "期間内に観測記録なし"}</Note> : (
         <div ref={box} className="min-h-0 flex-1 overflow-auto rounded border">
@@ -137,7 +167,7 @@ export function PresenceBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelRes
                       </th>
                       {row.cells.map((c, k) => (
                         <td key={k} className={cn("p-[1px]", board.buckets[k].weekend && "bg-muted/40", board.buckets[k].today && "bg-primary/10")}>
-                          {c ? <PresenceCellButton c={c} title={`${row.name}  ${board.buckets[k].title}\n${c.lines.join("\n")}`} activities={board.activities}
+                          {c ? <PresenceCellButton c={c} title={`${row.name}  ${board.buckets[k].title}\n${c.lines.join("\n")}`} order={colors}
                             on={marked ? c.rows.some((i) => marked.has(i)) : false} onPick={(e) => pick(c.rows, `${row.name} ${board.buckets[k].title}`, e)} /> : null}
                         </td>
                       ))}
@@ -159,20 +189,20 @@ export function PresenceBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelRes
   );
 }
 
-function PresenceCellButton({ c, title, activities, on, onPick }: { c: PresenceCell; title: string; activities: string[]; on: boolean; onPick: (e: React.MouseEvent) => void }) {
+function PresenceCellButton({ c, title, order, on, onPick }: { c: PresenceCell; title: string; order: string[]; on: boolean; onPick: (e: React.MouseEvent) => void }) {
   return (
     <button type="button" data-state={c.state} title={title} aria-label={title.split("\n")[0] + ` ${c.state === "在" ? c.activity || "在" : c.state}`}
       className={cn("presenceCell block h-4 w-full rounded-[3px] border-[1.5px]", on && "ring-2 ring-foreground ring-offset-1")}
-      style={stateStyle(c.state, c.activity, activities)} onClick={onPick} />
+      style={stateStyle(c.state, c.activity, order)} onClick={onPick} />
   );
 }
 
-function PresenceLegend({ activities }: { activities: string[] }) {
+function PresenceLegend({ activities, order }: { activities: string[]; order: string[] }) {
   const swatch = (s: React.CSSProperties) => <span className="inline-block h-3 w-4 rounded-[3px] border-[1.5px]" style={s} />;
-  const acts = activities.length ? activities.slice(0, 6) : [""];
+  const acts = activities.length ? order.filter((x) => activities.includes(x)).slice(0, 6) : [""];
   return (
     <div className="presenceLegend flex flex-wrap items-center gap-x-2 gap-y-0.5 text-muted-foreground">
-      {acts.map((x, i) => <span key={x || "在"} className="inline-flex items-center gap-1">{swatch({ background: ACTIVITY_COLORS[i % ACTIVITY_COLORS.length], borderColor: "transparent" })}{x || "在"}</span>)}
+      {acts.map((x) => <span key={x || "在"} className="inline-flex items-center gap-1">{swatch(stateStyle("在", x, order))}{x || "在"}</span>)}
       {activities.length > 6 ? <span>ほか {activities.length - 6}</span> : null}
       {(["消失", "不在", "不可"] as const).map((s) => <span key={s} className="inline-flex items-center gap-1">{swatch(stateStyle(s, "", []))}{s}</span>)}
     </div>
@@ -226,6 +256,7 @@ export function imageOf(a: Answer, cols: ObsCols, row: number): string {
 
 export function CardBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult }) {
   const { cols, list, problem } = useObs(p, a);
+  const colors = useActivityOrder(p, r?.base ?? a);
   const by: CardBy = p.obs?.by ?? "member";
   const range = rangeNow();
   const tax = masters.taxonomy.value;
@@ -239,18 +270,17 @@ export function CardBody({ p, a, r }: { p: Panel; a: Answer; r?: st.PanelResult 
   return (
     <div className="obsCards flex h-full min-h-0 flex-col gap-1">
       <div className={cn("min-h-0 flex-1 overflow-auto", one ? "" : "grid content-start gap-2 [grid-template-columns:repeat(auto-fill,minmax(15rem,1fr))]")}>
-        {cards.map((c) => <ObsCard key={c.key} c={c} a={a} cols={cols} big={one} on={marked ? c.rows.some((i) => marked.has(i)) : false} onPick={(e) => pick(c, e)} />)}
+        {cards.map((c) => <ObsCard key={c.key} c={c} a={a} cols={cols} colors={colors} big={one} on={marked ? c.rows.some((i) => marked.has(i)) : false} onPick={(e) => pick(c, e)} />)}
       </div>
       {cut ? <Note className="shrink-0">最後の確認が古い {cut} 件は省略（条件での絞り込みが必要）</Note> : null}
     </div>
   );
 }
 
-function ObsCard({ c, a, cols, big, on, onPick }: { c: Card; a: Answer; cols: ObsCols; big: boolean; on: boolean; onPick: (e: React.MouseEvent) => void }) {
+function ObsCard({ c, a, cols, colors, big, on, onPick }: { c: Card; a: Answer; cols: ObsCols; colors: string[]; big: boolean; on: boolean; onPick: (e: React.MouseEvent) => void }) {
   const specs = specsOfCard(c);
   const seen = c.lastSeen;
   const last = c.last;
-  const acts = c.activities.map(([x]) => x);
   return (
     <button type="button" data-key={c.key} onClick={onPick}
       className={cn("obsCard flex w-full flex-col gap-1.5 rounded-lg border bg-card p-3 text-left text-xs hover:bg-accent/40", on && "ring-2 ring-foreground", big && "h-full")}>
@@ -261,7 +291,7 @@ function ObsCard({ c, a, cols, big, on, onPick }: { c: Card; a: Answer; cols: Ob
         </div>
         {last ? (
           <span className="cardState inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5">
-            <span className="inline-block size-2.5 rounded-[3px] border-[1.5px]" style={stateStyle(last.state, last.activity, acts)} />{stateWord(last)}
+            <span className="inline-block size-2.5 rounded-[3px] border-[1.5px]" style={stateStyle(last.state, last.activity, colors)} />{stateWord(last)}
           </span>
         ) : null}
       </div>
@@ -279,8 +309,8 @@ function ObsCard({ c, a, cols, big, on, onPick }: { c: Card; a: Answer; cols: Ob
         {c.activities.length ? (
           <>
             <dt className="text-muted-foreground">活動</dt>
-            <dd className="flex flex-wrap gap-x-2">{c.activities.slice(0, big ? 8 : 3).map(([x, n], i) => (
-              <span key={x} className="inline-flex items-center gap-1"><span className="inline-block size-2 rounded-full" style={{ background: ACTIVITY_COLORS[i % ACTIVITY_COLORS.length] }} />{x} {n}</span>
+            <dd className="flex flex-wrap gap-x-2">{c.activities.slice(0, big ? 8 : 3).map(([x, n]) => (
+              <span key={x} className="inline-flex items-center gap-1"><span className="inline-block size-2 rounded-full" style={{ background: presentColor(x, colors) }} />{x} {n}</span>
             ))}</dd>
           </>
         ) : null}

@@ -148,6 +148,43 @@ describe("MIKAGE の部品（動静表・個体・分類のカード・観測記
     expect(weeks.every((w) => /^\d+\/\d+$/.test(w))).toBe(true);
   });
 
+  it("活動の色: 動静表の凡例・ますと個体のカードで同じ活動は同じ色。個体を選んで絞り込んでも変わらない", async () => {
+    await panel("動静表").getByRole("radio", { name: "日" }).click();
+    /** 活動 → 色（同じ活動に 2 色あれば両方）。 */
+    const colors = () => page.evaluate(() => {
+      const out: Record<string, Record<string, string[]>> = { 凡例: {}, ます: {}, カード: {} };
+      const put = (where: string, act: string, x: Element) => {
+        const c = getComputedStyle(x).backgroundColor;
+        const list = (out[where][act] ??= []);
+        if (!list.includes(c)) list.push(c);
+      };
+      for (const x of document.querySelectorAll(".presenceLegend > span")) if (!/消失|不在|不可/.test(x.textContent!)) put("凡例", x.textContent!, x.firstElementChild!);
+      for (const x of document.querySelectorAll(".presenceCell[data-state=在]")) put("ます", x.getAttribute("aria-label")!.split(" ").pop()!, x);
+      for (const x of document.querySelectorAll(".obsCard")) {
+        for (const s of x.querySelectorAll("dl:first-of-type dd > span")) put("カード", s.textContent!.split(" ")[0], s.firstElementChild!);
+        const state = x.querySelector(".cardState")!;
+        if (!/消失|不在|不可/.test(state.textContent!)) put("カード", state.textContent!, state.firstElementChild!);
+      }
+      return out;
+    });
+    const all = await colors();
+    expect(Object.keys(all.凡例).sort()).toEqual(["停泊", "航行"].sort());
+    expect(new Set(Object.values(all.凡例).flat()).size).toBe(2);
+    expect(all.ます).toEqual(all.凡例);
+    expect(all.カード).toEqual(all.凡例);
+    for (const name of ["しらせ", "はやぶさ"]) {
+      await panel("動静表").locator(".presenceName", { hasText: name }).click();
+      await settled();
+      expect(await panel("個体のカード").locator(".obsCard").count()).toBe(1);
+      const one = await colors();
+      expect(one.凡例).toEqual(all.凡例);
+      expect(Object.keys(one.カード).length).toBeGreaterThan(1);
+      for (const [act, c] of Object.entries(one.カード)) expect([act, c]).toEqual([act, all.凡例[act]]);
+      await page.click("text=すべて解除");
+      await settled();
+    }
+  });
+
   it("観測記録の地図: MIKAGE と同じ印（凡例に大分類と消失・不在・不可）", async () => {
     const text = await panel("観測記録の地図").innerText();
     expect(text).toContain("船舶");

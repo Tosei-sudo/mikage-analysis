@@ -3,7 +3,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { msAt, setZone } from "../../src/core/zone";
 import {
-  buckets, cardsOf, endsOf, obsColumns, obsRows, obsSpecOf, outlineOf, presenceOf, specsList, specsOf, stateWord, topClass,
+  activityOrder, buckets, cardsOf, endsOf, obsColumns, obsRows, obsSpecOf, outlineOf, presenceOf, presentColor, specsList, specsOf, stateWord, topClass,
 } from "../../src/dash/obs";
 import { layoutValue, newLayout, parseLayout } from "../../src/dash/model";
 import { autoLayer, drawAs } from "../../src/map/spec";
@@ -102,6 +102,24 @@ describe("動静表", () => {
     expect(b.buckets.length).toBe(14);
     expect(b.cutRows).toBe(1);
     expect(b.groups.flatMap((g) => g.rows.map((r) => r.name)).sort()).toEqual(["あさひ", "いぶき"]);
+  });
+});
+
+describe("活動の色", () => {
+  it("並びは活動の名前だけで決まる（出てきた順・件数の順によらず同じ色）", () => {
+    const a = activityOrder(["停泊", "航行", "", "荷役", "停泊"]);
+    const b = activityOrder(["荷役", "停泊", "航行"]);
+    expect(a).toEqual(b);
+    expect(a.length).toBe(3);
+    expect(new Set(a.map((x) => presentColor(x, a))).size).toBe(3);
+  });
+
+  it("まだ並びにない活動は後ろに足す（並びにある活動の色は変わらない）。活動なしは 1 色目", () => {
+    const board = activityOrder(["停泊", "航行"]);
+    const more = activityOrder(board, ["あ", "停泊", "ん"]);
+    expect(more).toEqual([...board, "あ", "ん"]);
+    for (const x of board) expect(presentColor(x, more)).toBe(presentColor(x, board));
+    expect(presentColor("", board)).toBe(presentColor(board[0], board));
   });
 });
 

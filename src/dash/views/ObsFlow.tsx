@@ -12,8 +12,8 @@ import { dayText, timeText } from "../../core/zone";
 import { kmText } from "../../obs/distance";
 import * as masters from "../masters";
 import * as st from "../state";
-import { ACTIVITY_COLORS, STATE_LOOK, type ObsState, obsRows, presentColor, stateWord } from "../obs";
-import { memberNames, stateStyle } from "../ObsPanels";
+import { STATE_LOOK, type ObsState, obsRows, presentColor, stateWord } from "../obs";
+import { memberNames, stateStyle, useActivityOrder } from "../ObsPanels";
 import type { ViewQuery } from "../views";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
 import { useReadMark } from "./common";
@@ -124,11 +124,11 @@ export function ObsFlowView({ p, r, state, column, opts, wall, blob }: ViewProps
   const things = data && !data.problem ? data.things : [];
   const whos = picked ? picked.whos : things.some((t) => t.who === chosen) ? [chosen] : things.length ? [things[0].who] : [];
   const flows = useMemo(() => (data && !data.problem ? flowsOf(data.list, data.records, whos) : []), [data, whos.join("\n")]);
+  const colors = useActivityOrder(p, full);
   const activities = useMemo(() => {
-    const out: string[] = [];
-    for (const f of flows) for (const x of f.records) if (x.state === "在" && x.activity && !out.includes(x.activity)) out.push(x.activity);
-    return out;
-  }, [flows]);
+    const seen = new Set(flows.flatMap((f) => f.records.map((x) => (x.state === "在" ? x.activity : ""))));
+    return colors.filter((x) => seen.has(x));
+  }, [flows, colors]);
 
   // 絵: 画面の px × 画素の比（2 まで）で頼む
   const dpr = Math.min(2, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1);
@@ -180,13 +180,13 @@ export function ObsFlowView({ p, r, state, column, opts, wall, blob }: ViewProps
             ))}
           </NativeSelect>
         ) : null}
-        <FlowLegend activities={activities} />
+        <FlowLegend activities={activities} order={colors} />
       </div>
       {!canCut ? <Note className="shrink-0">画像なし（{String(state?.chipsWhy || "MIKAGE で画像の読み込みに失敗")}）。枠と記録のみ</Note> : null}
       {!recCol ? <Note className="shrink-0">記録 ID の列なし（OBS_ID）: 切り抜きを押しても記録は選択不可</Note> : null}
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
         {flows.map((f) => (
-          <FlowRow key={f.who} f={f} o={o} activities={activities} chips={chips} canCut={canCut} dpr={dpr}
+          <FlowRow key={f.who} f={f} o={o} order={colors} chips={chips} canCut={canCut} dpr={dpr}
             on={(x) => ownIds.has(x.id) || Boolean(picked && picked.ids.size < f.records.length && x.id && picked.ids.has(x.id))} onPick={pick} />
         ))}
       </div>
@@ -194,8 +194,8 @@ export function ObsFlowView({ p, r, state, column, opts, wall, blob }: ViewProps
   );
 }
 
-function FlowRow({ f, o, activities, chips, canCut, dpr, on, onPick }: {
-  f: FlowThing; o: FlowOpts; activities: string[]; chips: Map<string, Chip>; canCut: boolean; dpr: number;
+function FlowRow({ f, o, order, chips, canCut, dpr, on, onPick }: {
+  f: FlowThing; o: FlowOpts; order: string[]; chips: Map<string, Chip>; canCut: boolean; dpr: number;
   on: (x: FlowRecord) => boolean; onPick: (f: FlowThing, x: FlowRecord, e: React.MouseEvent) => void;
 }) {
   const span = spanOf(f, o);
@@ -226,7 +226,7 @@ function FlowRow({ f, o, activities, chips, canCut, dpr, on, onPick }: {
       </div>
       <div ref={box} className="flowChips flex gap-2 overflow-x-auto pb-1">
         {f.records.map((x, k) => (
-          <FlowChip key={x.i} f={f} x={x} first={k === 0} o={o} span={span} activities={activities} chip={canCut ? chips.get(keyOf(x, span, o, dpr) ?? "") : undefined}
+          <FlowChip key={x.i} f={f} x={x} first={k === 0} o={o} span={span} order={order} chip={canCut ? chips.get(keyOf(x, span, o, dpr) ?? "") : undefined}
             canCut={canCut} on={on(x)} onPick={onPick} />
         ))}
       </div>
@@ -240,16 +240,16 @@ const keyOf = (x: FlowRecord, span: number, o: FlowOpts, dpr: number): string | 
 };
 
 /** 枠の色（在は活動の色、ほかは MIKAGE の流れの帯の縁の色）。 */
-const edgeOf = (state: ObsState, activity: string, activities: string[]) => (state === "在" ? presentColor(activity, activities) : STATE_LOOK[state].edge);
+const edgeOf = (state: ObsState, activity: string, order: string[]) => (state === "在" ? presentColor(activity, order) : STATE_LOOK[state].edge);
 const HATCH = `repeating-linear-gradient(135deg, ${STATE_LOOK.不可.hatch}99 0 1px, transparent 1px 6px)`;
 
-function FlowChip({ f, x, first, o, span, activities, chip, canCut, on, onPick }: {
-  f: FlowThing; x: FlowRecord; first: boolean; o: FlowOpts; span: number; activities: string[]; chip: Chip | undefined; canCut: boolean; on: boolean;
+function FlowChip({ f, x, first, o, span, order, chip, canCut, on, onPick }: {
+  f: FlowThing; x: FlowRecord; first: boolean; o: FlowOpts; span: number; order: string[]; chip: Chip | undefined; canCut: boolean; on: boolean;
   onPick: (f: FlowThing, x: FlowRecord, e: React.MouseEvent) => void;
 }) {
   const size = o.size;
   const turn = turnOf(x, o);
-  const edge = edgeOf(x.state, x.activity, activities);
+  const edge = edgeOf(x.state, x.activity, order);
   const when = x.t !== null ? timeText(x.t) : "日時なし";
   const word = stateWord(x);
   const where = x.lon === null ? "位置なし" : !(x.image || x.imageName) ? "画像なし" : "";
@@ -279,7 +279,7 @@ function FlowChip({ f, x, first, o, span, activities, chip, canCut, on, onPick }
         {o.marks && x.lon !== null && !chip?.why ? <FlowMark m={m} size={size} state={x.state} color={edge} /> : null}
       </button>
       <div className="mt-0.5 flex w-full min-w-0 items-center gap-1 text-[11px] leading-tight">
-        <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-[2px] border-[1.5px]" style={stateStyle(x.state, x.activity, activities)} />
+        <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-[2px] border-[1.5px]" style={stateStyle(x.state, x.activity, order)} />
         <span className="flowWhen shrink-0 tabular-nums">{x.t !== null ? timeText(x.t).slice(5, 16) : "日時なし"}</span>
         <span className="flowWord min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-muted-foreground">{word}</span>
       </div>
@@ -331,12 +331,12 @@ export function FlowMark({ m, size, state, color }: { m: ReturnType<typeof markO
   return <svg className="flowMark pointer-events-none absolute inset-0" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">{body}</svg>;
 }
 
-function FlowLegend({ activities }: { activities: string[] }) {
+function FlowLegend({ activities, order }: { activities: string[]; order: string[] }) {
   const swatch = (s: React.CSSProperties) => <span className="inline-block h-3 w-4 rounded-[3px] border-[1.5px]" style={s} />;
   const acts = activities.length ? activities.slice(0, 6) : [""];
   return (
     <div className="flowLegend flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-      {acts.map((x, i) => <span key={x || "在"} className="inline-flex items-center gap-1">{swatch({ background: ACTIVITY_COLORS[i % ACTIVITY_COLORS.length], borderColor: "transparent" })}{x || "在"}</span>)}
+      {acts.map((x) => <span key={x || "在"} className="inline-flex items-center gap-1">{swatch(stateStyle("在", x, order))}{x || "在"}</span>)}
       {activities.length > 6 ? <span>ほか {activities.length - 6}</span> : null}
       {(["消失", "不在", "不可"] as const).map((s) => <span key={s} className="inline-flex items-center gap-1">{swatch(stateStyle(s, "", []))}{s}</span>)}
     </div>
