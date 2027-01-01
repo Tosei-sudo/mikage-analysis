@@ -88,8 +88,8 @@ export function Side() {
         </>
       ) : null}
       <Section title="キー" className="mt-auto border-t">
-        {e && e.state !== "todo" ? <Act keys="Enter" onClick={st.accept}>このままで次へ</Act> : null}
-        <Act keys="Esc" disabled={!e?.points.length} onClick={st.undo}>点を 1 つ取り消す</Act>
+        {e && (m.isHeld(e) || e.state !== "todo") ? <Act keys="Enter" onClick={st.accept}>{m.isHeld(e) ? "この外形で記録" : "このままで次へ"}</Act> : null}
+        <Act keys="Esc" disabled={!e?.points.length} onClick={st.undo}>{e && m.isHeld(e) ? "囲み直す" : "点を 1 つ取り消す"}</Act>
         <Act keys="Backspace" disabled={!st.canBack.value} onClick={st.goBack}>前の記録に戻って直す</Act>
         <Act keys="S" disabled={e?.state !== "todo"} onClick={st.skip}>後回しにして次へ</Act>
         <Act keys="B" disabled={!e} onClick={() => { st.bright.value = !st.bright.peek(); }}>明るさの切り替え</Act>

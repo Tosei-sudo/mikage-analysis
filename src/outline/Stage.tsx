@@ -50,7 +50,7 @@ function Marks({ e, v, b }: { e: Entry; v: Look; b: Box }) {
       {ghost && live.length < 3 ? <Outline points={ghost} px={px} ghost /> : null}
       {live.length > 2 ? <Outline points={live} px={px} /> : null}
       {/* 記録の場所（どれを囲むか） */}
-      {e.points.length ? null : (
+      {e.points.length && !m.isHeld(e) ? null : (
         <g className="outlineHere" stroke="#fff" strokeWidth={2} fill="none">
           <circle cx={middle[0]} cy={middle[1]} r={13} stroke="#000" strokeOpacity={0.5} strokeWidth={4} />
           <circle cx={middle[0]} cy={middle[1]} r={13} />
@@ -66,10 +66,11 @@ function Marks({ e, v, b }: { e: Entry; v: Look; b: Box }) {
 function Prompt({ e }: { e: Entry }) {
   const slip = st.slip.value;
   const i = Math.min(e.points.length, 2);
+  const held = m.isHeld(e);
   const note = i < 2 ? "" : e.state === "todo" ? "クリックすると保存して次へ" : "記録済み。クリックすると直して次へ";
   return (
-    <div role="status" className={cn("outlinePrompt pointer-events-none absolute top-3 left-1/2 flex max-w-[92%] -translate-x-1/2 items-baseline gap-3 rounded-lg bg-[#1d2433]/90 px-4 py-2 whitespace-nowrap text-white shadow-md", slip && "bg-[#8a4b00]/95")}>
-      {slip ? <b className="text-sm">{slip}</b> : <><b className="text-base">{m.NAMES[i]}をクリック</b>{note ? <span className="text-xs text-white/80">{note}</span> : null}</>}
+    <div role="status" className={cn("outlinePrompt pointer-events-none absolute top-3 left-1/2 flex max-w-[92%] -translate-x-1/2 items-baseline gap-3 rounded-lg bg-[#1d2433]/90 px-4 py-2 whitespace-nowrap text-white shadow-md", (slip || held) && "bg-[#8a4b00]/95")}>
+      {slip ? <b className="text-sm">{slip}</b> : held ? <><b className="text-base">元の点が外形の外</b><span className="text-xs text-white/90">Enter で記録、Esc で囲み直し</span></> : <><b className="text-base">{m.NAMES[i]}をクリック</b>{note ? <span className="text-xs text-white/80">{note}</span> : null}</>}
     </div>
   );
 }

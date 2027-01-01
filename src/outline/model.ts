@@ -31,6 +31,14 @@ export function cornersOf([rear, front, side]: readonly Pt[]): Pt[] {
   const [ve, vn] = [((front[1] - rear[1]) / long) * half, (-(front[0] - rear[0]) / long) * half];
   return [[rear[0] + ve, rear[1] + vn], [front[0] + ve, front[1] + vn], [front[0] - ve, front[1] - vn], [rear[0] - ve, rear[1] - vn]];
 }
+/** 記録の元の場所（切り出しの中心）が、囲んだ外形の中にあるか。外なら、隣の物を囲んだおそれがある。 */
+export function holdsPlace(points: readonly Pt[]): boolean {
+  const [rear, front, side] = points;
+  const [e, n] = [front[0] - rear[0], front[1] - rear[1]];
+  const long = Math.hypot(e, n) || 1;
+  const along = (-rear[0] * e - rear[1] * n) / long;
+  return along >= 0 && along <= long && across(rear, front, [0, 0]) <= across(rear, front, side);
+}
 /** 中心の場所に、長さ・向き・幅から置いた点（長さと向きがなければ、なし。幅がなければ後端と前端だけ）。 */
 export function pointsOf(s: { length: number | null; heading: number | null; width: number | null }): Pt[] {
   if (s.length === null || s.heading === null) return [];
@@ -126,6 +134,8 @@ export const entryOf = (n: number, r: Rec): Entry =>
   ({ n, r, cut: { lon: r.lon, lat: r.lat, file: r.file, px: r.px, py: r.py }, state: "todo", why: "", points: pointsOf({ ...r, width: null }), own: r.points === 2, shape: null, look: null });
 /** 入力したもの（戻って直せる）。 */
 export const isDone = (e: Entry): boolean => e.state === "saving" || e.state === "saved" || e.state === "failed" || e.state === "skipped";
+/** 3 点そろえたが、元の点が外形の外にあるため、保存の前で止まっている（Enter で記録、Esc で囲み直し）。 */
+export const isHeld = (e: Entry): boolean => e.points.length > 2;
 /** 戻ったときに置いてある点（記録したものは側面だけ取って、1 回のクリックで直せる）。 */
 export const reopened = (e: Entry): Pt[] => (e.shape ? e.shape.slice(0, 2) : pointsOf({ ...e.r, width: null }));
 

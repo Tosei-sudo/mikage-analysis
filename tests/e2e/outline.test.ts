@@ -109,6 +109,30 @@ describe.skipIf(!GDAL)("外形の入力", () => {
     expect(await page.locator(".outlineFrame").count()).toBe(4);
   });
 
+  it("囲んだ外形の外に元の点があれば、保存の前に止まる。Esc で囲み直し、Enter でそのまま記録", async () => {
+    const was = await row(1);
+    const aside = async () => { await press(100, 100); await press(200, 100); await press(150, 120); };
+    await aside();
+    expect(await text(".outlinePrompt")).toBe("元の点が外形の外 Enter で記録、Esc で囲み直し");
+    expect(await page.locator(".outlineHere").count()).toBe(1);
+    // 止まっている間の押しは、点にも記録にもならない
+    await press(0, 0);
+    await page.keyboard.press("Escape");
+    expect([await text(".outlinePrompt"), (await row(1)).WIDTH_M]).toEqual(["後端をクリック", null]);
+    await aside();
+    await page.keyboard.press("Enter");
+    await at(2);
+    await expect.poll(async () => (await row(1)).WIDTH_M).not.toBeNull();
+    const r = await row(1);
+    expect([r.x > was.x, r.y < was.y]).toEqual([true, true]);
+    await page.keyboard.press("Backspace");
+    await at(1);
+    await page.getByRole("button", { name: "入力前に戻す" }).click();
+    await expect.poll(() => text(".outlineCounts")).toBe("画像なし 1 件 残り 4 件 今日の入力 0 件");
+    const back = await row(1);
+    expect([back.WIDTH_M, back.x.toFixed(6), back.y.toFixed(6)]).toEqual([null, was.x.toFixed(6), was.y.toFixed(6)]);
+  });
+
   it("1 点の記録は、後端 → 前端 → 側面の 3 回で保存して次へ。Esc で 1 点戻る", async () => {
     const was = await row(1);
     const per = await metre(200);
