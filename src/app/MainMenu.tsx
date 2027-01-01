@@ -1,6 +1,6 @@
 // 上の欄の左端の ☰ メニュー（2026-12-30。横に並べたタブは、画面が増えて上の欄に収まらなくなった）: ボタンに今の画面の名前と、
 // 確かめるもの（未読の通知・承認待ち）の数の合計。開くと、使える画面を「判読」「分析」「管理」に分けて並べ、下に「このツールについて」。
-import { BookOpenIcon, DatabaseIcon, ImagesIcon, InfoIcon, LayoutDashboardIcon, MenuIcon, ScrollTextIcon, TableIcon, TicketIcon, WaypointsIcon, WorkflowIcon, type LucideIcon } from "lucide-react";
+import { BookOpenIcon, DatabaseIcon, ImagesIcon, InfoIcon, LayoutDashboardIcon, MenuIcon, ScanIcon, ScrollTextIcon, TableIcon, TicketIcon, WaypointsIcon, WorkflowIcon, type LucideIcon } from "lucide-react";
 import { VIEW_LABEL, currentView, tabCount, views, type View } from "@/ui/views";
 import * as G from "@/ui/graph/state";
 import * as ui from "@/ui/ui";
@@ -23,6 +23,7 @@ interface Item {
 const GROUPS: { name: string; items: Item[] }[] = [
   { name: "判読", items: [
     { view: "feed", id: "viewFeed", icon: ImagesIcon, note: "画像カタログの新着を検索・判読", on: servedByMikage },
+    { view: "outline", id: "viewOutline", icon: ScanIcon, note: "1 点・2 点の観測記録を画像で囲み、幅まで記録", on: () => G.outlineOn.value },
     { view: "knowledge", id: "viewKnowledge", icon: BookOpenIcon, note: "見分け方・判読の要領・ルール", on: () => G.knowledgeOn.value },
   ] },
   { name: "分析", items: [
