@@ -1,7 +1,7 @@
 // 上の欄の ☰ メニュー（src/app/MainMenu.tsx）の開け閉めと、画面の切り替え。
 import type { Page } from "playwright";
 
-export type ViewId = "#viewGraph" | "#viewSql" | "#viewFeed" | "#viewDashboard" | "#viewEtl" | "#viewLogs" | "#viewTickets" | "#viewKnowledge" | "#viewManage";
+export type ViewId = "#viewGraph" | "#viewSql" | "#viewFeed" | "#viewDashboard" | "#viewEtl" | "#viewLogs" | "#viewTickets" | "#viewKnowledge" | "#viewManage" | "#viewOutline";
 
 /**
  * 閉じきるのを待つ。メニューが消えたすぐあとに、フォーカスが ☰ に戻る（Radix）。その前に次の欄へ書くと、欄に入れたフォーカスを ☰ に取られ、

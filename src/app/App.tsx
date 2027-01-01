@@ -1,4 +1,4 @@
-// 画面全体: 上の欄（☰ メニュー。MIKAGE なしのときは設定ファイル・サインインも）と、9 つの画面（ネットワーク図・SQL・地図（1 つの画面）・新着画像・ダッシュボード・空間 ETL・ログ分析・チケット・ナレッジ・データ管理）。
+// 画面全体: 上の欄（☰ メニュー。MIKAGE なしのときは設定ファイル・サインインも）と、10 の画面（ネットワーク図・SQL・地図（1 つの画面）・新着画像・ダッシュボード・空間 ETL・ログ分析・チケット・ナレッジ・データ管理・外形の入力）。
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { PlugZapIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { currentView, views, type View } from "@/ui/views";
@@ -23,6 +23,7 @@ const EtlView = later(() => import("@/etl/EtlView").then((m) => m.EtlView));
 const LogsView = later(() => import("@/logs/LogsView").then((m) => m.LogsView));
 const TicketsView = later(() => import("@/tickets/TicketsView").then((m) => m.TicketsView));
 const KnowledgeView = later(() => import("@/knowledge/KnowledgeView").then((m) => m.KnowledgeView));
+const OutlineView = later(() => import("@/outline/OutlineView").then((m) => m.OutlineView));
 const ManageView = later(() => import("@/manage/ManageView").then((m) => m.ManageView));
 
 /** 「ダッシュボードに追加」の窓（SQL・地図の画面と分析ノートからも開く）。 */
@@ -107,6 +108,7 @@ export function App() {
   const ticketsShown = G.ticketsShown.value;
   const knowledgeShown = G.knowledgeShown.value;
   const manageShown = G.manageShown.value;
+  const outlineShown = G.outlineShown.value;
   const been = useRef(new Set<View>()).current;
   been.add(view);
   useLayoutEffect(() => { views.shown(view); }, [view]);
@@ -125,6 +127,7 @@ export function App() {
       {ticketsShown ? <Pane id="ticketsView" on={view === "tickets"}><TicketsView /></Pane> : null}
       {knowledgeShown ? <Pane id="knowledgeView" on={view === "knowledge"}><KnowledgeView /></Pane> : null}
       {manageShown ? <Pane id="manageView" on={view === "manage"}><ManageView /></Pane> : null}
+      {outlineShown ? <Pane id="outlineView" on={view === "outline"}><OutlineView /></Pane> : null}
       <AddDialog />
       <StatusStack />
     </>

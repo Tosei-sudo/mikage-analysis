@@ -67,3 +67,7 @@ export const knowledgeShown = signal(false);
 export const manageOn = signal(false);
 /** データ管理の画面を作ったか（はじめて開いたときに作る）。 */
 export const manageShown = signal(false);
+/** 外形の入力をメニューに出すか（MIKAGE の設定 mikage/config の outline）。 */
+export const outlineOn = signal(false);
+/** 外形の入力の画面を一度でも出したか。 */
+export const outlineShown = signal(false);
