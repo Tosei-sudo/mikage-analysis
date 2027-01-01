@@ -34,6 +34,8 @@ export interface AiCols {
   kind: string;
   score: string;
   model: string;
+  /** 実行の ID（ジョブ ID。設定ファイルの fields.jobId の列か、編集で選んだ列。あれば同じモデルの前の実行は数えない）。 */
+  job: string;
   time: string;
   shape: string;
 }
@@ -46,11 +48,12 @@ export const AI_NAMES: Record<AiRole, string[]> = {
   kind: ["KIND", "種別"],
   score: ["SCORE", "確信度", "AI_SCORE"],
   model: ["MODEL", "モデル", "AI_MODEL"],
+  job: [],
   time: ["DETECTED_AT", "検出日時", "AI_DETECTED_AT"],
   shape: ["SHAPE", "形状"],
 };
 export const AI_ROLES = Object.keys(AI_NAMES) as AiRole[];
-export const AI_ROLE_LABEL: Record<AiRole, string> = { id: "結果 ID", image: "画像 ID", cls: "クラス", kind: "種別", score: "確信度", model: "モデル", time: "検出日時", shape: "形状（枠）" };
+export const AI_ROLE_LABEL: Record<AiRole, string> = { id: "結果 ID", image: "画像 ID", cls: "クラス", kind: "種別", score: "確信度", model: "モデル", job: "ジョブ ID", time: "検出日時", shape: "形状（枠）" };
 
 /** 正解（観測記録）の列。 */
 export interface TruthCols {
@@ -150,14 +153,40 @@ function placeOf(v: unknown): { poly: Pt[][] | null; point: Pt | null } {
   return { poly: null, point: [(s.box[0] + s.box[2]) / 2, (s.box[1] + s.box[3]) / 2] };
 }
 
-/** データの行 → 検出（画像 ID のない行・確信度が下限より低い行は除く）。 */
-export function detectionsOf(columns: string[], rows: unknown[][], cols: AiCols, minScore = 0, kinds: Record<string, string> = {}): Item[] {
+/**
+ * 同じ画像・同じモデルの、最新でない実行の行（MIKAGE の core/ai_results.py の latest_where と同じ: 最新は検出日時の最も新しい実行、
+ * 検出日時がないか同じなら後の行の実行。ジョブ ID が空の行は残す）。ジョブ ID・モデル・画像 ID の列がなければなし。
+ */
+export function earlierRuns(columns: string[], rows: unknown[][], cols: AiCols): Set<number> {
+  const at = (c: string) => (c ? columns.indexOf(c) : -1);
+  const [ii, mi, ji, ti] = [cols.image, cols.model, cols.job, cols.time].map(at);
+  const out = new Set<number>();
+  if (ii < 0 || mi < 0 || ji < 0) return out;
+  const keyOf = (r: unknown[]) => JSON.stringify([text(r[ii]), text(r[mi])]);
+  const latest = new Map<string, { job: string; t: number }>();
+  rows.forEach((r) => {
+    const job = text(r[ji]);
+    if (!job) return;
+    const t = (ti >= 0 ? timeOf(r[ti]) : null) ?? -Infinity;
+    const key = keyOf(r);
+    const old = latest.get(key);
+    if (!old || t >= old.t) latest.set(key, { job, t });
+  });
+  rows.forEach((r, row) => {
+    const job = text(r[ji]);
+    if (job && latest.get(keyOf(r))!.job !== job) out.add(row);
+  });
+  return out;
+}
+
+/** データの行 → 検出（画像 ID のない行・確信度が下限より低い行・except の行（前の実行）は除く）。 */
+export function detectionsOf(columns: string[], rows: unknown[][], cols: AiCols, minScore = 0, kinds: Record<string, string> = {}, except: ReadonlySet<number> = new Set()): Item[] {
   const at = (c: string) => (c ? columns.indexOf(c) : -1);
   const [ii, ci, si, mi, ti, gi, ki] = [cols.image, cols.cls, cols.score, cols.model, cols.time, cols.shape, cols.kind].map(at);
   const out: Item[] = [];
   rows.forEach((r, row) => {
     const image = ii >= 0 ? text(r[ii]) : "";
-    if (!image) return;
+    if (!image || except.has(row)) return;
     const score = si >= 0 ? num(r[si]) : null;
     if (minScore > 0 && score !== null && score < minScore) return;
     const kind = ki >= 0 ? text(r[ki]) : "";

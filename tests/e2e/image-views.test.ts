@@ -152,6 +152,25 @@ describe("AI 結果", () => {
     expect(await box.locator("svg[aria-label^='確信度の分布']").count()).toBeGreaterThan(0);
   });
 
+  it("同じ画像・同じモデルの前の実行は数えず、除いた件数を下に出す（ジョブ ID の列は設定ファイルの fields.jobId）", async () => {
+    const box = page.locator("section[data-kind=view]:has([data-part=ai_results])");
+    const counted = async () => /検出 (\d+)・画像 (\d+)/.exec((await box.locator(".aiSummary").textContent()) ?? "")?.[0];
+    const before = await counted();
+    expect(await box.textContent()).not.toContain("前の実行");
+    const data = (await layout()).data;
+    const set = (to: typeof data) => page.evaluate((d) => { (window as unknown as Win).__analysis.dash.setDataDefs(d, []); }, to);
+    // どの画像も、前に同じモデルが走っていた（検出は同じ数。今の実行の後の行でも、検出日時が前なら前の実行）
+    const columns = (job: string, at: string) => `SELECT IMAGE_ID, CLASS, SCORE, MODEL, ${job} AS JOB_ID, ${at} AS DETECTED_AT, SHAPE`;
+    await set(data.map((d) => (d.name !== "AIの検出" ? d : {
+      ...d, text: `${columns("JOB_ID", "DETECTED_AT")} FROM (${d.text}) UNION ALL ${columns("'JOB-before'", "'2020-01-01 00:00'")} FROM (${d.text})`,
+    })));
+    const n = /検出 (\d+)/.exec(before!)![1];
+    await expect.poll(() => box.textContent(), { timeout: 30_000 }).toContain(`同じモデルの前の実行の検出 ${n} 件は対象外`);
+    expect(await counted()).toBe(before);
+    await set(data);
+    await expect.poll(() => box.textContent(), { timeout: 30_000 }).not.toContain("前の実行");
+  });
+
   it("観測記録のデータを足すと、照合（正検出・誤検出・見落とし、クラスは設定ファイルの kinds で種別に）とモデルの推移", async () => {
     const box = page.locator("section[data-kind=view]:has([data-part=ai_results])");
     await box.locator("#aiAddTruth").click();

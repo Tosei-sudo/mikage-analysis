@@ -2102,6 +2102,13 @@
      "length": 255
     },
     {
+     "name": "JOB_ID",
+     "alias": "ジョブID",
+     "type": "TEXT",
+     "role": "jobId",
+     "length": 128
+    },
+    {
      "name": "DETECTED_AT",
      "alias": "検出日時",
      "type": "DATE",

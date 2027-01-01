@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setZone } from "../../src/core/zone";
 import {
-  type Item, type Overlap, aiColumns, kindOfClass, aiOptsOf, averagePrecision, bestStep, binStart, byImage, classesAgree, detectionsOf, DUPLICATE, f1Of, FN, FP,
+  type Item, type Overlap, aiColumns, kindOfClass, aiOptsOf, averagePrecision, bestStep, binStart, byImage, classesAgree, detectionsOf, DUPLICATE, earlierRuns, f1Of, FN, FP,
   iouOf, isAiData, labelOf, match, NO_CLASS, OTHER_CLASS, pairsOf, prCurve, prPrecision, prRecall, precisionOf, recallOf, summary, TP, trends,
   judgeable, truthColumns, truthsOf,
 } from "../../src/dash/ai-results";
@@ -104,7 +104,7 @@ describe("データの行から", () => {
 
   it("列の見当（MIKAGE の TBL_AI_RESULT・観測記録の名前）", () => {
     const c = aiColumns(["OBJECTID", "RESULT_ID", "IMAGE_ID", "CLASS", "SCORE", "MODEL", "DETECTED_AT", "SHAPE"]);
-    expect(c).toEqual({ id: "RESULT_ID", image: "IMAGE_ID", cls: "CLASS", kind: "", score: "SCORE", model: "MODEL", time: "DETECTED_AT", shape: "SHAPE" });
+    expect(c).toEqual({ id: "RESULT_ID", image: "IMAGE_ID", cls: "CLASS", kind: "", score: "SCORE", model: "MODEL", job: "", time: "DETECTED_AT", shape: "SHAPE" });
     expect(isAiData(["IMAGE_ID", "SCORE"])).toBe(true);
     expect(isAiData(["OBS_ID", "KIND"])).toBe(false);
     expect(truthColumns(["IMAGE_ID", "IMAGE_NAME", "KIND", "PRESENT", "QUANTITY", "SHAPE"]).image).toBe("IMAGE_ID");
@@ -116,6 +116,25 @@ describe("データの行から", () => {
     const dets = detectionsOf(dc, [["I", "ship", null], ["I", "PLANE", ""], ["I", "car", ""], ["I", "ship", "船舶 > 支援船"]], aiColumns(dc), 0, kinds);
     expect(dets.map((d) => d.cls)).toEqual(["船舶", "航空機", "car", "船舶 > 支援船"]);
     expect(kindOfClass(" ", kinds)).toBe("");
+  });
+
+  it("同じ画像・同じモデルは最新の実行だけ（MIKAGE の latest_where と同じ）", () => {
+    const columns = ["IMAGE_ID", "MODEL", "JOB_ID", "DETECTED_AT", "SCORE"];
+    const cols = aiColumns(columns, { job: "JOB_ID" });
+    const rows = [
+      ["I", "m1", "j1", "2026-12-02 00:00", 0.1], ["I", "m1", "j2", "2026-12-01 00:00", 0.9], ["I", "m1", "j1", "2026-12-02 00:00", 0.8],
+      ["I", "m2", "j0", "2026-11-01 00:00", 0.9], ["I", "m1", null, "2026-11-01 00:00", 0.9], ["J", "m1", "j2", "2026-12-01 00:00", 0.9],
+    ];
+    expect([...earlierRuns(columns, rows, cols)]).toEqual([1]);
+    expect(detectionsOf(columns, rows, cols, 0.5, {}, earlierRuns(columns, rows, cols)).map((d) => d.row)).toEqual([2, 3, 4, 5]);
+    // 検出日時がないか同じなら後の行の実行
+    const same = [["I", "m1", "j2", null, 1], ["I", "m1", "j1", null, 1]];
+    expect([...earlierRuns(columns, same, cols)]).toEqual([0]);
+    expect([...earlierRuns(columns, same, { ...cols, time: "" })]).toEqual([0]);
+    // ジョブ ID の列は、決めたときだけ
+    expect(aiColumns(columns).job).toBe("");
+    expect(earlierRuns(columns, rows, aiColumns(columns)).size).toBe(0);
+    expect(earlierRuns(columns, rows, { ...cols, model: "" }).size).toBe(0);
   });
 
   it("IoU（重なり・離れ）", () => {
