@@ -21,6 +21,16 @@ describe("外形の入力の計算", () => {
   it("四角は前後を結ぶ線の両側に同じ幅で", () => {
     near(m.cornersOf([[0, -50], [0, 70], [-10, 5]]), [[10, -50], [10, 70], [-10, 70], [-10, -50]]);
   });
+  it("元の点（切り出しの中心）が外形の中にあるか: 前後・左右のどちらに外れても外", () => {
+    expect(m.holdsPlace([[0, -50], [0, 70], [10, 5]])).toBe(true);
+    expect(m.holdsPlace([[5, -50], [5, 70], [15, 5]])).toBe(true);
+    expect(m.holdsPlace([[15, -50], [15, 70], [25, 5]])).toBe(false);
+    expect(m.holdsPlace([[0, 10], [0, 70], [10, 30]])).toBe(false);
+    expect(m.holdsPlace([[0, -70], [0, -10], [10, -30]])).toBe(false);
+    // 斜めに置いても同じ
+    expect(m.holdsPlace([[-30, -30], [30, 30], [10, -10]])).toBe(true);
+    expect(m.holdsPlace([[0, -60], [60, 0], [35, -35]])).toBe(false);
+  });
   it("記録の長さ・向き・幅 → 点 → 同じ大きさ", () => {
     const points = m.pointsOf({ length: 120, heading: 62, width: 20 });
     const size = m.sizeOf(points)!;

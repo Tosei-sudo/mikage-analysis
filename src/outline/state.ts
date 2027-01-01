@@ -178,32 +178,33 @@ export const show = (n: number): void => { const e = find(n); if (e && (m.isDone
 
 // ---- 点を置く ----------------------------------------------------------------------------------------------------------
 
-/** 切り出しの上を押した（near: 画面の数画素の長さ）。3 点そろえば保存して次へ。 */
+/** 切り出しの上を押した（near: 画面の数画素の長さ）。3 点そろえば保存して次へ。元の点が外形の外なら、保存の前に止まる。 */
 export function press(p: Pt, near: number): void {
   const e = now.peek();
-  if (!e || performance.now() - moved < CALM_MS) return;
+  if (!e || m.isHeld(e) || performance.now() - moved < CALM_MS) return;
   const points = [...e.points, p];
   slip.value = m.slipOf(points, near);
   if (slip.peek()) return;
-  if (points.length < 3) return patch(e.n, { points });
+  if (points.length < 3 || !(e.own || m.holdsPlace(points))) return patch(e.n, { points });
   record(e, points, { points: e.own ? [p] : points, at: e.cut });
 }
-/** 点を 1 つ取る。 */
+/** 点を 1 つ取る（元の点が外形の外で止まっていたら、はじめから囲み直す）。 */
 export function undo(): void {
   const e = now.peek();
   if (!e?.points.length) return;
   slip.value = "";
-  patch(e.n, { points: e.points.slice(0, -1), own: false });
+  patch(e.n, { points: m.isHeld(e) && e.state === "todo" ? [] : e.points.slice(0, -1), own: false });
 }
 /** 前回の外形（まだ何も置いていないときだけ）。 */
 export const before = computed<Before | null>(() => {
   const e = now.value;
   return e && e.state === "todo" && e.r.before && e.points.length === (e.r.points === 2 ? 2 : 0) && e.own === (e.r.points === 2) ? e.r.before : null;
 });
-/** Enter: 前回の外形で記録する。入力した記録に戻っていたら、そのまま次へ。 */
+/** Enter: 前回の外形で記録する。元の点が外形の外で止まっていたら、その外形で記録する。入力した記録に戻っていたら、そのまま次へ。 */
 export function accept(): void {
   const [e, b] = [now.peek(), before.peek()];
-  if (e && m.isDone(e)) next();
+  if (e && m.isHeld(e)) record(e, e.points, { points: e.points, at: e.cut });
+  else if (e && m.isDone(e)) next();
   else if (e && b && performance.now() - moved >= CALM_MS) record(e, m.fromBefore(e.r, b), { before: b.id });
 }
 /** 後回し（この PC の一覧に、戻すまで出さない）。 */
