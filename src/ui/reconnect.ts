@@ -9,6 +9,7 @@ import { S } from "../core/data";
 import { status } from "../core/esri";
 import { forgetRoutes } from "../core/direct";
 import { away } from "../core/link";
+import { cutOff } from "../core/web-log";
 import { MIKAGE_GONE, mikage, mikageSettings, type MikageSettings } from "../core/mikage";
 import { retryBases } from "../map/basemap";
 import { teachBases } from "../map/base-way";
@@ -50,6 +51,25 @@ function askAgain(same: boolean): void {
   }
   if (G.etlShown.peek()) void etl.loadPlaces();
   if (G.logsShown.peek() && (!logs.start.peek() || logs.problems.peek().length || logs.usesProblems.peek().length)) void logs.open();
+  retryBases();
+}
+
+/**
+ * QGIS は動いたままで、届かなかった頼みがあった（通信の途切れ。address は届かなかった窓口）: 届かなかったものだけを聞き直す。
+ * 表示の部品・まだ読んでいない画面の部品・送っていない記録は、returned を見て自分で聞き直す。
+ */
+export function askMissed(address: string): void {
+  cutOff(address);
+  forgiveLayers();
+  if (dash.listError.peek()) dash.refreshList();
+  if (mikage.inputs && inputStateError.peek()) void loadInputState(true);
+  if (mikage.views && viewStateError.peek()) void loadViewState(true);
+  // 入力の部品の一覧と、AOI の個人の関心地域
+  written.value = { at: Date.now(), urls: [] };
+  dash.runMissed();
+  if (G.feedShown.peek() && feed.problem.peek()) void feed.start();
+  if (G.etlShown.peek() && etl.placesError.peek()) void etl.loadPlaces();
+  if (G.logsShown.peek() && logs.startError.peek()) void logs.open();
   retryBases();
 }
 

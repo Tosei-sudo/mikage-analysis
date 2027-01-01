@@ -179,7 +179,7 @@ export function ViewBody({ p, r }: { p: Panel; r?: st.PanelResult }) {
   useEffect(() => { if (asks && on) void loadViewState(); }, [asks, on, cap]);
   if (!part) return <Center><Note>表示の部品が不明（「{p.view?.part ?? ""}」。このツールの更新が必要）</Note></Center>;
   if (!BODIES[part.id]) return <Center><Note>{part.label}: 作成中（このツールの更新が必要）</Note></Center>;
-  if (!asks) return <Ready p={p} r={r} part={part} state={null} />;
+  if (!asks) return <Asking p={p} r={r} part={part} state={null} />;
   if (!on) {
     return (
       <Center>
@@ -200,8 +200,11 @@ export function ViewBody({ p, r }: { p: Panel; r?: st.PanelResult }) {
   return <Asking key={cap} p={p} r={r} part={part} state={s} />;
 }
 
+/** つなぎ直したとき、届かなかった問いを自分で聞き直す部品（作り直すと、選んだ画像・補正・時刻がはじめに戻るため）。 */
+const OWN_RETRY = new Set(["image_view", "cloud_map"]);
+
 /** MIKAGE に聞く部品: 届かなかった問いがあれば、つなぎ直したときに部品を作り直して聞き直す（届いていた部品はそのまま）。 */
-function Asking(props: { p: Panel; r?: st.PanelResult; part: ViewPart; state: ViewPartState }) {
+function Asking(props: { p: Panel; r?: st.PanelResult; part: ViewPart; state: ViewPartState | null }) {
   const back = returned.value;
   const missed = useRef(false);
   const [run, setRun] = useState(0);
@@ -210,7 +213,7 @@ function Asking(props: { p: Panel; r?: st.PanelResult; part: ViewPart; state: Vi
     missed.current = false;
     setRun((n) => n + 1);
   }, [back]);
-  return <Ready key={run} {...props} gone={() => { missed.current = true; }} />;
+  return <Ready key={run} {...props} gone={() => { missed.current = !OWN_RETRY.has(props.part.id); }} />;
 }
 
 function Ready({ p, r, part, state, gone }: { p: Panel; r?: st.PanelResult; part: ViewPart; state: ViewPartState | null; gone?: () => void }) {

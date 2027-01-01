@@ -2,7 +2,8 @@
 // 「エラーと主な操作」）。送り方は保存・コピーと同じ（core/audit.ts → 窓口 mikage/audit、MIKAGE の core/page_audit.py）で、
 // 「ログ分析」に「Web」の行として並ぶ。MIKAGE から開いていないときは何もしない。
 //
-// - web-read   サーバーの読み込みの失敗（core/esri.ts の esri() と新着画像の検索。どの画面の読み込みでも、ここを通る）
+// - web-read   サーバーの読み込みの失敗（core/esri.ts の esri() と新着画像の検索。どの画面の読み込みでも、ここを通る）。
+//              QGIS は動いているのに MIKAGE に届かなかったとき（通信の途切れ）も、届かなかった窓口の名前で
 // - web-shown  画面に赤で出た知らせ（components/app.tsx の Notice・右下の知らせ）のうち、上の失敗でも MIKAGE の答えでもないもの
 // - web-script プログラムの誤り（受け止められなかった誤りと、パネルの描画の誤り）
 // - web-dashboard・web-publish・web-daily  開いたダッシュボード・Web ツールの公開・日次の計算の実行
@@ -28,6 +29,9 @@ export const WAIT_MS = 2_000;
 /** 覚えておく違うエラーの数（これより多く続いたら、残さない）。 */
 const MOST = 200;
 const MOST_PANELS = 20;
+
+/** QGIS は動いているのに、MIKAGE に届かなかったときの理由。 */
+export const CUT = "MIKAGE への通信の途切れ（QGIS は起動したまま。ネットワークの切り替わりなど）";
 
 type Wrong = Extract<ToldEvent, { kind: "error" }>;
 interface Kept { event: Wrong; at: number; sent: boolean; more: number; last: number; timer: ReturnType<typeof setTimeout> }
@@ -105,6 +109,11 @@ export function readFailed(url: string, error: unknown, ms: number): void {
   const message = noValues(textOf(error));
   if (!mikage.on || isAside(message)) return;
   wrong({ kind: "error", action: "web-read", name: layerOf(url), message, ms: Math.round(ms) });
+}
+
+/** QGIS は動いているのに、窓口への頼み（address）が届かなかった。1 度だけの途切れでは残さない（mikage.ts の mikageFetch が聞き直して届く）。 */
+export function cutOff(address: string): void {
+  if (mikage.on) wrong({ kind: "error", action: "web-read", name: address.split("?")[0], message: CUT });
 }
 
 /** ほかの読み方でやり直す失敗（だめなら、やり直しの失敗が残る）: なかったことにする。 */

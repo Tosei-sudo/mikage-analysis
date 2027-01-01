@@ -9,6 +9,7 @@ import { Bar, Check, FieldRow, Note, Notice } from "@/components/app";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
+import { returned } from "../../core/link";
 import { mikage } from "../../core/mikage";
 import { FRAME_MS, type CloudStyle, STYLE_LABELS, nearestIndex } from "../../orbit/cloud-grid";
 import { askGfs } from "../../orbit/gfs";
@@ -134,6 +135,12 @@ export function CloudMap({ p, opts, wall, call, blob }: ViewProps) {
     const t = setInterval(() => void load(), WALL_MS);
     return () => clearInterval(t);
   }, [wall, linked, o.past]); // eslint-disable-line react-hooks/exhaustive-deps
+  // MIKAGE につなぎ直した: 読めなかったものだけを読み直す（選んだ時刻はそのまま）
+  const back = returned.value;
+  useEffect(() => {
+    if (error) void load();
+    else if (frameError) setAgain((x) => x + 1);
+  }, [back]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { asked.current++; setViewLayer(owner, null); holdClock(owner, false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 選んだ時刻を読む（スライダーを動かしている間は、止まってから）

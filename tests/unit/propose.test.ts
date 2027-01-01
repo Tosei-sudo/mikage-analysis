@@ -237,7 +237,7 @@ describe("MIKAGE との約束", () => {
     reply({ error: { message: "ほかの提案を作成中（少し待って再実行）" } });
     await expect(askParts("q", [], [])).rejects.toThrow("ほかの提案を作成中");
     reply({ error: { message: "ない" } }, 404);
-    await expect(askParts("q", [], [])).rejects.toThrow("MIKAGE に接続不可");
+    await expect(askParts("q", [], [])).rejects.toThrow("この MIKAGE にない機能");
     reply("<html>", 502);
     await expect(askParts("q", [], [])).rejects.toThrow("502");
     await expect(prepare([], [])).resolves.toBeUndefined();

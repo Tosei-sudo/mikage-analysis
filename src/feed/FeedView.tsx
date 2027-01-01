@@ -11,6 +11,7 @@ import {
   periodText, timeText, undone, type Area, type AreaChoices, type Card, type ChosenKind, type Conditions, type Period, type Review,
 } from "./model";
 import { status } from "../core/esri";
+import { returned } from "../core/link";
 import { zoneName } from "../core/zone";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -434,6 +435,9 @@ function Shape({ rings, note }: { rings: number[][][] | null; note?: string }) {
 
 function Thumb({ card }: { card: Card }) {
   const [failed, setFailed] = useState(false);
+  // MIKAGE につなぎ直したら、読めなかったサムネイルをもう一度
+  const back = returned.value;
+  useEffect(() => setFailed(false), [back]);
   if (!card.thumb) return <Shape rings={card.footprint} />;
   if (failed) return <Shape rings={card.footprint} note="サムネイルは取得不可" />;
   return <div className={THUMB}><img src={thumbUrl(card.key)} alt={`${card.id} のサムネイル`} loading="lazy" width={270} height={200} className="block size-full object-contain" onError={() => setFailed(true)} /></div>;

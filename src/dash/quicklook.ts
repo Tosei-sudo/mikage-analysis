@@ -1,6 +1,8 @@
 // 地図の描き方「画像のクイックルック」（B9）のサムネイル: 画像のカードと同じく、MIKAGE の新着画像の窓口で読む
 // （MIKAGE に画像を渡し（marks）、サムネイル mikage/feed/thumb?key=… を MIKAGE がサインインのまま読む）。MIKAGE から開いたときだけ。
 // 読んだサムネイルはページのメモリにだけ置き、閉じれば消える。
+import { effect } from "@preact/signals-react";
+import { returned } from "../core/link";
 import { mikage } from "../core/mikage";
 import * as api from "../feed/api";
 import { defaultConditions } from "../feed/model";
@@ -30,6 +32,13 @@ const waiting = new Map<string, Set<() => void>>();
 const given = new Set<string>();
 /** カタログ（MIKAGE の名前）→ サムネイルがあるか（読んでいる間は Promise）。 */
 const catalogs = new Map<string, boolean | Promise<boolean>>();
+
+// MIKAGE につなぎ直したら、読めなかったサムネイルは次に描くときにもう一度
+effect(() => {
+  if (!returned.value) return;
+  for (const [key, t] of thumbs) if (t === "none") thumbs.delete(key);
+  for (const [label, has] of catalogs) if (has === false) catalogs.delete(label);
+});
 
 function hasThumbs(label: string): boolean | Promise<boolean> {
   const had = catalogs.get(label);

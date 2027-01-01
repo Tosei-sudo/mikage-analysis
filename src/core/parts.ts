@@ -6,6 +6,7 @@
 //   （core/link.ts）、「MIKAGE の起動待ち」か「MIKAGE の更新あり」を頭に出す。
 // - ブラウザは、import() で一度読めなかったスクリプトを、開いている間ずっと「読めない」と覚えることがある（HTML の仕様。QGIS を
 //   起動し直しても読めない）。そこで import() の前に、要るファイルがすべて届くかを fetch で確かめる（loadPart。fetch の失敗は残らない）。
+import { mikageFetch } from "./mikage";
 
 export const PART_GONE = "画面の部品を読み込み不可（QGIS の終了か、MIKAGE の更新あり）。QGIS で MIKAGE を起動し、解消しない場合はページを再読み込み";
 
@@ -49,7 +50,7 @@ function arrive(url: string): Promise<unknown> {
     .map((e) => [e instanceof HTMLScriptElement ? e.src : (e as HTMLLinkElement).href, Promise.resolve()]));
   let file = here.get(url);
   if (!file) {
-    file = fetch(url, { cache: "force-cache" }).then(async (r) => {
+    file = mikageFetch(url, { cache: "force-cache" }).then(async (r) => {
       if (!r.ok) throw new Error(`HTTP ${r.status}: ${url}`);
       await r.arrayBuffer();
     });
@@ -95,7 +96,7 @@ export async function loadPart<T>(load: () => Promise<T>, files: string[] | unde
 export async function partFile(url: string): Promise<Response> {
   let res: Response;
   try {
-    res = await fetch(url);
+    res = await mikageFetch(url);
   } catch (e) {
     return gone(e);
   }

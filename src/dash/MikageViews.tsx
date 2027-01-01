@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Note, Notice } from "@/components/app";
 import { status } from "../core/esri";
 import { limit, nameOver, overText, sentCap, tableOver } from "../core/limit";
+import { returned } from "../core/link";
 import { mikage } from "../core/mikage";
 import { nameKey } from "../sql/text";
 import { valueText } from "../core/zone";
@@ -339,8 +340,9 @@ async function command(name: "open" | "map" | "record", c: CardRow): Promise<voi
 
 function Thumb({ c, ready, read }: { c: CardRow; ready: boolean; read: unknown }) {
   const [failed, setFailed] = useState(false);
-  // データを読み直したら、読めなかったサムネイルをもう一度
-  useEffect(() => setFailed(false), [read]);
+  // データを読み直したら・MIKAGE につなぎ直したら、読めなかったサムネイルをもう一度
+  const back = returned.value;
+  useEffect(() => setFailed(false), [read, back]);
   const known = thumbs.value.get(c.catalog);
   const none = failed || known === false;
   return (

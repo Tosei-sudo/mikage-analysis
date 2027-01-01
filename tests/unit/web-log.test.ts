@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { away } from "../../src/core/link";
 import { MIKAGE_GONE, mikage, refusals, windowFetch } from "../../src/core/mikage";
-import { QUIET_MS, WAIT_MS, broke, noValues, operate, opened, place, readAgain, readFailed, sendAll, shown } from "../../src/core/web-log";
+import { CUT, QUIET_MS, WAIT_MS, broke, cutOff, noValues, operate, opened, place, readAgain, readFailed, sendAll, shown } from "../../src/core/web-log";
 
 const LAYER = "https://gis.example/arcgis/rest/services/M/O/FeatureServer/0";
 type Told = Record<string, unknown> & { kind: string; action: string };
@@ -68,6 +68,15 @@ describe("サーバーの読み込みの失敗", () => {
     mikage.on = true;
     await later(QUIET_MS);
     expect(told).toEqual([]);
+  });
+});
+
+describe("MIKAGE への通信の途切れ", () => {
+  it("QGIS は動いているのに届かなかった窓口を、問いを除いた名前で残す", async () => {
+    cutOff("mikage/view/image_view/tile?look=abc&z=1");
+    cutOff("mikage/view/image_view/tile?look=abc&z=2");
+    await later(WAIT_MS);
+    expect(told).toEqual([expect.objectContaining({ kind: "error", action: "web-read", name: "mikage/view/image_view/tile", message: CUT })]);
   });
 });
 

@@ -2,7 +2,7 @@
 // 書くのは MIKAGE（このページは ArcGIS へ書かない）。MIKAGE は書いた表の URL を wrote で返し、ここでその表を読むデータ・パネルを読み直す。
 import { effect, signal } from "@preact/signals-react";
 import { limit, sentCap } from "../core/limit";
-import { windowJson } from "../core/mikage";
+import { READING_MS, stillReading, windowJson } from "../core/mikage";
 import * as sql from "../ui/sql/state";
 import { tablesWritten, toReload } from "./inputs";
 import * as st from "./state";
@@ -67,6 +67,7 @@ export function loadInputState(force = false): Promise<void> {
       inputState.value = got;
       inputStateError.value = "";
       loadedDay = day;
+      if (stillReading(got.problem)) setTimeout(() => { if (mine === round) void loadInputState(true); }, READING_MS);
     } catch (e) {
       if (mine === round) inputStateError.value = (e as Error).message;
     } finally {

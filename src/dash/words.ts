@@ -3,7 +3,7 @@
 // 地名の結合は MIKAGE が付けて返す）。実行できなかった SQL は、エラーを添えて 1 回だけ書き直させる。
 // 見せ方は言葉（「地図に」「表で」「円グラフ」「推移」）と結果の形（1 行 1 数・日付・位置の列）から、プログラムが選ぶ。
 import type { SqlValue } from "@sqlite.org/sqlite-wasm";
-import { MIKAGE_GONE } from "../core/mikage";
+import { MIKAGE_GONE, mikageFetch, notThere } from "../core/mikage";
 import { autoLayer, type LayerSpec } from "../map/spec";
 import { chartToNote, type NoteChart } from "../notes/note";
 import { autoSpec, type ChartKind, type ChartSpec, columnKinds } from "../ui/sql/chart-model";
@@ -34,7 +34,7 @@ export interface WordsRetry {
 export async function askWords(question: string, retry?: WordsRetry, signal?: AbortSignal): Promise<WordsAnswer> {
   let res: Response;
   try {
-    res = await fetch("mikage/words", {
+    res = await mikageFetch("mikage/words", {
       method: "POST",
       body: JSON.stringify({ question, ...(retry ? { written: retry.written, error: retry.error } : {}) }),
       headers: { "Content-Type": "application/json" },
@@ -50,7 +50,7 @@ export async function askWords(question: string, retry?: WordsRetry, signal?: Ab
     value = JSON.parse(await res.text());
   } catch { /* JSON 以外の答え */ }
   const message = (value as { error?: { message?: string } } | null)?.error?.message;
-  if (res.status === 404) throw new WordsError(message && message !== "ない" ? message : MIKAGE_GONE);
+  if (res.status === 404) throw new WordsError(notThere(message));
   if (message) throw new WordsError(message);
   const v = value as Partial<WordsAnswer> | null;
   if (!res.ok || !v || typeof v.sql !== "string" || !v.sql.trim()) throw new WordsError(`MIKAGE から応答なし（${res.status}）`);

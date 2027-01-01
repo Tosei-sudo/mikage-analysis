@@ -3,7 +3,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MIKAGE_GONE } from "../../src/core/mikage";
+import { MIKAGE_GONE, READING_MS } from "../../src/core/mikage";
 import { DASH_FORMAT, DASH_VERSION, MAX_VIEW_OPTS, MIKAGE_VIEWS, PANEL_KINDS, layoutValue, parseLayout, type Panel } from "../../src/dash/model";
 import {
   VIEW_GROUPS, VIEW_PARTS, ViewError, dataNameOf, loadViewState, offeredViews, viewBlob, viewCall, viewState, viewStateError, viewUrl, type ViewPart,
@@ -112,17 +112,17 @@ describe("表示の窓口", () => {
     expect(await b.text()).toBe("PNGDATA");
     expect(answers[0].url).toBe("mikage/view/tiles/1/2/3.png?look=%E5%BC%B7%E8%AA%BF");
   });
-  it("断られたら MIKAGE の理由、届かない・窓口がないときは MIKAGE の起動の案内", async () => {
+  it("断られたら MIKAGE の理由、窓口がないときは MIKAGE の更新の案内、届かないときは接続不可", async () => {
     stub(() => reply(400, JSON.stringify({ error: { code: 400, message: "設定ファイルに forecast なし" } })));
     await expect(viewCall("cloud", "now")).rejects.toThrow(new ViewError("設定ファイルに forecast なし"));
     stub(() => reply(404, JSON.stringify({ error: { code: 404, message: "ない" } })));
-    await expect(viewBlob("tiles", "x.png")).rejects.toThrow(MIKAGE_GONE);
+    await expect(viewBlob("tiles", "x.png")).rejects.toThrow("この MIKAGE にない機能");
     stub(() => reply(404, JSON.stringify({ error: { code: 404, message: "この MIKAGE はダッシュボードの表示の部品を出さない" } })));
     await expect(viewCall("sky", "now")).rejects.toThrow("表示の部品を出さない");
     stub(() => reply(502, "<html>"));
     await expect(viewCall("sky", "now")).rejects.toThrow("MIKAGE から応答なし（502）");
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
-    await expect(viewCall("sky", "now")).rejects.toBeInstanceOf(ViewError);
+    await expect(viewCall("sky", "now")).rejects.toThrow(new ViewError(MIKAGE_GONE));
   });
   it("窓口の様子は 1 回だけ聞き、聞けなければ理由", async () => {
     stub(() => reply(200, JSON.stringify({ problem: "", parts: { sky: { label: "天空図", ok: true, why: "" } } })));
@@ -133,6 +133,19 @@ describe("表示の窓口", () => {
     stub(() => reply(400, JSON.stringify({ error: { message: "設定ファイルなし" } })));
     await loadViewState(true);
     expect(viewStateError.peek()).toBe("設定ファイルなし");
+  });
+  it("MIKAGE が設定ファイルを読み込み中なら、読み終えるまで聞き直す", async () => {
+    vi.useFakeTimers();
+    try {
+      const why = "MIKAGE が設定ファイルを読み込み中（しばらく待って更新）";
+      stub(() => (answers.length < 3 ? reply(200, JSON.stringify({ problem: why, parts: { sky: { label: "天空図", ok: false, why } } })) : reply(200, JSON.stringify({ problem: "", parts: { sky: { label: "天空図", ok: true, why: "" } } }))));
+      await loadViewState(true);
+      expect(viewState.peek()?.parts.sky.ok).toBe(false);
+      await vi.advanceTimersByTimeAsync(READING_MS * 5);
+      expect([answers.length, viewState.peek()?.parts.sky.ok]).toEqual([3, true]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -5,21 +5,25 @@
 //   前に出たときにすぐ聞く。いくつもタブを開いていても、起動し直した MIKAGE とサーバーに一度に問い合わせない）。
 // - 起動の印が変わっていたら、つなぎ直す（やり方は ui/reconnect.ts）。QGIS を閉じた時を見ていなくても（隠れていたタブ・
 //   MIKAGE の再読み込み）つなぎ直す。
+// - QGIS は動いたままで、窓口への頼みだけが届かなかったとき（通信の一瞬の途切れ。mikage.ts の mikageFetch が知らせる）も、
+//   すぐ様子を見て、つながっていれば届かなかったものを聞き直す。聞き直してもまた届かなければ、間をあけていく（MISS_MS）。
 // - 答えが遅い（QGIS が忙しい）・ほかのプログラムの答えのときは、何も決めない。
 import { signal } from "@preact/signals-react";
-import { mikage } from "./mikage";
+import { mikage, reach } from "./mikage";
 
 /** MIKAGE の起動待ち（QGIS を閉じた）。 */
 export const away = signal(false);
 /** MIKAGE に、このページより新しい（別の）版のページがある（MIKAGE の更新）。 */
 export const newer = signal(false);
-/** つなぎ直した回数（MIKAGE に聞く部品が、届かなかった問いを聞き直す）。 */
+/** つなぎ直した回数（QGIS の起動し直し・通信の途切れ。MIKAGE に聞く部品が、届かなかった問いを聞き直す）。 */
 export const returned = signal(0);
 
 export const CALM_MS = 10_000;
 export const WAIT_MS = 3_000;
 /** 1 度届かなかったとき、もう 1 度確かめるまで（MIKAGE の再読み込みの一瞬では知らせない）。 */
 export const DOUBT_MS = 1_000;
+/** 窓口への頼みが届かなかったとき、様子を見て聞き直すまで。続けて届かないほど長く（ほかの頼みがつながっているうちは）。 */
+export const MISS_MS = [1_000, 3_000, 10_000, 60_000];
 const PATIENCE_MS = 8_000;
 
 interface Alive { server: string; page: string }
@@ -45,6 +49,8 @@ export interface LinkUse {
   settled: () => boolean;
   /** つなぎ直す（mikage.server を新しくする）。まだつなげなければ false（少しして、もう一度頼む）。 */
   back: () => Promise<boolean>;
+  /** 起動の印が同じまま、届かなかった頼み（address はそのはじめの 1 つ）があった: 聞き直す。 */
+  again: (address: string) => void;
   /** このページの版。 */
   version: string;
 }
@@ -55,6 +61,10 @@ export function watchLink(use: LinkUse): { stop: () => void; look: () => Promise
   let missed = 0;
   let looking: Promise<void> | null = null;
   let stopped = false;
+  // 届かなかった頼みがあれば、聞き直す時刻。続いた回数
+  let cut = 0;
+  let where = "";
+  let cuts = 0;
 
   const once = async (): Promise<void> => {
     const a = await ask();
@@ -67,16 +77,25 @@ export function watchLink(use: LinkUse): { stop: () => void; look: () => Promise
     missed = 0;
     if (a.server !== mikage.server || !use.settled()) {
       const again = a.server !== mikage.server && Boolean(mikage.server);
+      cut = cuts = 0;
       if (!(await use.back())) {
         away.value = true;
         return;
       }
       if (again) returned.value++;
+    } else if (!cut) {
+      cuts = 0;
+    } else if (Date.now() >= cut) {
+      cut = 0;
+      cuts++;
+      away.value = false;
+      use.again(where);
+      returned.value++;
     }
     newer.value = Boolean(a.page) && a.page !== use.version;
     away.value = false;
   };
-  const next = () => (missed === 1 ? DOUBT_MS : away.peek() || !use.settled() ? WAIT_MS : CALM_MS);
+  const next = () => (missed === 1 ? DOUBT_MS : away.peek() || !use.settled() ? WAIT_MS : cut ? Math.min(CALM_MS, Math.max(cut - Date.now(), DOUBT_MS)) : CALM_MS);
   const look = (): Promise<void> => {
     clearTimeout(timer);
     looking ??= once().catch(() => { /* 次に見直す */ }).finally(() => {
@@ -89,11 +108,22 @@ export function watchLink(use: LinkUse): { stop: () => void; look: () => Promise
     if (document.hidden) clearTimeout(timer);
     else void look();
   };
+  reach.away = () => away.peek();
+  reach.missed = (address) => {
+    if (cut || stopped) return;
+    where = address;
+    cut = Date.now() + MISS_MS[Math.min(cuts, MISS_MS.length - 1)];
+    if (looking || document.hidden) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => void look(), next());
+  };
   document.addEventListener("visibilitychange", seen);
   timer = setTimeout(() => void look(), next());
   return {
     stop: () => {
       stopped = true;
+      reach.away = () => false;
+      reach.missed = () => {};
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", seen);
     },

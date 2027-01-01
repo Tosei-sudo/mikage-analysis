@@ -42,6 +42,8 @@ import { Input } from "@/components/ui/input";
 import { baseLayer } from "../../map/basemap";
 import { baseWay } from "../../map/base-way";
 import * as ms from "../../ui/map/state";
+import { returned } from "../../core/link";
+import { MIKAGE_GONE } from "../../core/mikage";
 import { timeText } from "../../core/zone";
 import { copyText, fileStamp, safeName, saveCsv } from "../../export/save";
 import type { ViewFieldsProps, ViewProps } from "../ViewPanels";
@@ -156,6 +158,9 @@ export function ImageView({ p, state, targets, opts: rawOpts, wall, call, blob }
   const [mainLook, setMainLook] = useState<Look | null>(null);
   const [compareLook, setCompareLook] = useState<Look | null>(null);
   const [relook, setRelook] = useState(0);
+  // 読めなかった画像を、もう一度開く
+  const [reopen, setReopen] = useState(0);
+  const [reopenCompare, setReopenCompare] = useState(0);
 
   async function open(key: string, index: number): Promise<Shown | null> {
     const src = sourceOf(key);
@@ -203,7 +208,7 @@ export function ImageView({ p, state, targets, opts: rawOpts, wall, call, blob }
     }).catch((e: Error) => { if (live) { setProblem(e.message); setMain(null); setMainLook(null); } })
       .finally(() => setBusy((n) => n - 1));
     return () => { live = false; };
-  }, [mainKey, file]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mainKey, file, reopen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let live = true;
@@ -214,7 +219,7 @@ export function ImageView({ p, state, targets, opts: rawOpts, wall, call, blob }
       .catch((e: Error) => { if (live) { setCompareProblem(`比較する画像: ${e.message}`); setCompare(null); setCompareLook(null); } })
       .finally(() => setBusy((n) => n - 1));
     return () => { live = false; };
-  }, [compareKey, mainKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [compareKey, mainKey, reopenCompare]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 「編集…」ではじめの補正を変えた: 補正をいじっていなければ、見ている画像にもすぐ使う
   const firstKey = `${opts.preset}\n${opts.dra}`;
@@ -248,6 +253,19 @@ export function ImageView({ p, state, targets, opts: rawOpts, wall, call, blob }
   const viewDep = dra ? viewBox : "";
   useEffect(() => lookFor(main, setMainLook), [main, opsKey, viewDep, relook]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => lookFor(compare, setCompareLook), [compare, opsKey, viewDep, relook]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // MIKAGE につなぎ直した: 届かなかったものだけを聞き直す（選んだ画像・補正・見ている場所はそのまま）
+  const back = returned.value;
+  useEffect(() => {
+    const gone = (why: string) => why.includes(MIKAGE_GONE);
+    if (gone(layersWhy)) loadLayers();
+    if (gone(problem)) {
+      setProblem("");
+      if (!main) setReopen((n) => n + 1);
+    }
+    if (gone(compareProblem)) setReopenCompare((n) => n + 1);
+    if (gone(lookProblem) || gone(tileProblem)) setRelook((n) => n + 1);
+  }, [back]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- 地図 ----
   const host = useRef<HTMLDivElement>(null);

@@ -16,7 +16,7 @@
 // どの道で読んだかは、☰ メニューの下（signState）と「このツールについて」に出す。
 
 import { signal } from "@preact/signals-react";
-import { mikage, viaMikage } from "./mikage";
+import { mikage, mikageFetch, viaMikage } from "./mikage";
 import { type LayerTimes, type ZoneNames, fromService, layerTimes, toService, zonedQuery } from "./time-zone";
 
 /**
@@ -120,7 +120,7 @@ export function noteWay(key: string, server: string, direct: boolean, why = "", 
 async function ask(url: string, renew: boolean, base: boolean): Promise<Route | null> {
   let res: Response;
   try {
-    res = await fetch("mikage/token", {
+    res = await mikageFetch("mikage/token", {
       method: "POST",
       // zones: このページは日時の時間帯の直しができる（できないページには、MIKAGE はこれまでどおり「MIKAGE 経由」と答える）
       body: JSON.stringify(base ? { url, renew, base } : { url, renew, zones: true }),

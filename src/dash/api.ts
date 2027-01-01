@@ -1,7 +1,7 @@
 // ダッシュボードの窓口。MIKAGE から開いたときは MIKAGE（mikage/dashboards/…。QGIS_SKYWATCH の mikage/core/dashboards.py）が
 // 表 TBL_DASHBOARD を読み書きする（このツールは ArcGIS へ query しか送らない）。
 // 設定ファイルを開いて使うときは、共有のダッシュボードを query で読んで見るだけ。
-import { MIKAGE_GONE, canShowOnMap, refusals, servedByMikage } from "../core/mikage";
+import { MIKAGE_GONE, canShowOnMap, mikageFetch, notThere, refusals, servedByMikage } from "../core/mikage";
 import { esri } from "../core/esri";
 import { S } from "../core/data";
 import { type DashItem, type Layout, parseLayout } from "./model";
@@ -48,7 +48,7 @@ const BASE = "mikage/dashboards/";
 async function call<T>(path: string, body?: unknown, keepalive = false): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(BASE + path, body === undefined
+    res = await mikageFetch(BASE + path, body === undefined
       ? { cache: "no-store" }
       : { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" }, cache: "no-store", keepalive });
   } catch {
@@ -61,7 +61,7 @@ async function call<T>(path: string, body?: unknown, keepalive = false): Promise
   } catch { /* JSON 以外の答え */ }
   const { message, id } = (value as { error?: { message?: string; id?: string } } | null)?.error ?? {};
   if (!res.ok && message) refusals.add(message);
-  if (res.status === 404) throw new DashError(message && message !== "ない" ? message : MIKAGE_GONE);
+  if (res.status === 404) throw new DashError(notThere(message));
   if (!res.ok) throw new DashError(message || `MIKAGE から応答なし（${res.status}）`, id);
   return value as T;
 }

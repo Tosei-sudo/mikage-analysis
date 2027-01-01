@@ -113,6 +113,40 @@ export interface MikageSettings {
   server?: string;
 }
 
+/** 窓口に届かなかったことを、つながりの見張り（core/link.ts の watchLink が入れる）に知らせる。 */
+export const reach = {
+  /** 起動待ちとわかっているか（聞き直しても届かない）。 */
+  away: (): boolean => false,
+  missed: (_address: string): void => {},
+};
+
+/** 届かなかった読み込みを、もう 1 度だけ聞くまで。 */
+export const AGAIN_MS = 500;
+/** POST でも読むだけの窓口（2 度聞いてもよい）。ほかの POST は書くものがあるので、聞き直さない。 */
+const READS = /^mikage\/(view\/|esri$|token$|feed\/(plan|marks|details)$)/;
+
+/**
+ * MIKAGE の窓口への fetch（どの窓口もこれで）。届かなければ、読むだけの頼みは少し待って 1 度だけ聞き直す。
+ * QGIS が動いていても、PC のネットワークが切り替わると（VPN・Wi-Fi）、Chrome・Edge は順番を待っている要求を 127.0.0.1 あての
+ * ものまで取り消す（net::ERR_NETWORK_CHANGED）。聞き直しても届かなければ core/link.ts に知らせ、つながったときに聞き直させる。
+ */
+export async function mikageFetch(address: string, init: RequestInit = {}): Promise<Response> {
+  let again = ((init.method ?? "GET") === "GET" || READS.test(address)) && !reach.away();
+  for (;;) {
+    try {
+      return await fetch(address, init);
+    } catch (e) {
+      if (init.signal?.aborted) throw e;
+      if (!again) {
+        reach.missed(address);
+        throw e;
+      }
+    }
+    again = false;
+    await new Promise((r) => setTimeout(r, AGAIN_MS));
+  }
+}
+
 /** MIKAGE の設定ファイル（MIKAGE から開いていなければ null）。 */
 export async function mikageSettings(): Promise<MikageSettings | null> {
   if (!servedByMikage()) return null;
@@ -128,6 +162,14 @@ export async function mikageSettings(): Promise<MikageSettings | null> {
 
 /** MIKAGE に届かないとき（QGIS を閉じた・MIKAGE を読み込み直した）。 */
 export const MIKAGE_GONE = "MIKAGE に接続不可（QGIS の終了か、MIKAGE の再読み込み）。QGIS で MIKAGE を起動すると自動で再接続";
+
+/** 窓口からの 404 の理由。「ない」は、MIKAGE は動いているがその窓口を知らないとき（ページのほうが新しい）。理由がなければ MIKAGE ではない相手。 */
+export const notThere = (message = ""): string =>
+  message === "ない" ? "この MIKAGE にない機能（MIKAGE の更新が必要。更新済みの場合は QGIS を再起動）" : message || MIKAGE_GONE;
+
+/** MIKAGE が設定ファイルを読んでいる間の答えか（部品の様子の problem。読み終えるまで READING_MS ごとに聞き直す）。 */
+export const stillReading = (problem: string): boolean => problem.includes("設定ファイルを読み込み中");
+export const READING_MS = 3_000;
 
 /** MIKAGE が断った理由（新しい 50 個）。残すべきものは MIKAGE が監査ログに残しているので、画面に出ても重ねて送らない（core/web-log.ts）。 */
 export const refusals = {
@@ -146,7 +188,7 @@ export const refusals = {
 export async function windowFetch(address: string, body: unknown, fail: (message: string) => Error, keepalive = false): Promise<Response> {
   let res: Response;
   try {
-    res = await fetch(address, body === undefined
+    res = await mikageFetch(address, body === undefined
       ? { cache: "no-store" }
       : { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" }, cache: "no-store", keepalive });
   } catch {
@@ -158,8 +200,7 @@ export async function windowFetch(address: string, body: unknown, fail: (message
     message = (JSON.parse(await res.text()) as { error?: { message?: string } } | null)?.error?.message ?? "";
   } catch { /* JSON でない答え */ }
   refusals.add(message);
-  // 窓口のない MIKAGE
-  if (res.status === 404) throw fail(message && message !== "ない" ? message : MIKAGE_GONE);
+  if (res.status === 404) throw fail(notThere(message));
   throw fail(message || `MIKAGE から応答なし（${res.status}）`);
 }
 
@@ -176,7 +217,7 @@ export async function windowJson<T>(address: string, body: unknown, fail: (messa
 /** MIKAGE を通した読み込み（ArcGIS の JSON。断られたときも {error: {code, message}}）。届かなければ null。 */
 export async function viaMikage(url: string, params: Record<string, string>): Promise<{ status: number; text: string } | null> {
   try {
-    const res = await fetch("mikage/esri", {
+    const res = await mikageFetch("mikage/esri", {
       method: "POST",
       body: JSON.stringify({ url, params }),
       headers: { "Content-Type": "application/json" },

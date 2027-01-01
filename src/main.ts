@@ -27,7 +27,7 @@ import { away, watchLink } from "./core/link";
 import * as webLog from "./core/web-log";
 import { watchEditing } from "./dash/together";
 import { watchVersion } from "./dash/watch";
-import { reconnect } from "./ui/reconnect";
+import { askMissed, reconnect } from "./ui/reconnect";
 import * as feed from "./feed/state";
 import * as feedMap from "./feed/feed-map";
 import * as dash from "./dash/state";
@@ -167,7 +167,7 @@ async function startWithMikage(): Promise<void> {
   if (!servedByMikage()) return;
   const m = await mikageSettings();
   if (m) void openFromMikage(m);
-  const link = watchLink({ settled: () => Boolean(S.cfg), back: reconnect, version: __MIKAGE_ANALYSIS_VERSION__ });
+  const link = watchLink({ settled: () => Boolean(S.cfg), back: reconnect, again: askMissed, version: __MIKAGE_ANALYSIS_VERSION__ });
   // 部品が読めなかった: MIKAGE の様子（閉じた・更新した）をすぐ見て、頭に出す
   onPartGone.tell = () => void link.look();
 }
