@@ -15,8 +15,8 @@ MIKAGE のメニュー「解析・処理 ▸ 統合データ分析（ブラウ�
 - 次の表は MIKAGE を通す（`mikage/esri`。MIKAGE のサインイン・プロキシ・時間帯の設定のまま）: SAML・「設定…」の認証設定・日時の時間帯の直し（`timeZone`）のある表・オフライン作業中のサーバー・設定ファイルの `analysisDirect` が false、と直接つながらないサーバー（CORS の許可なし・ネットワーク。10 分後に直接を試し直す）。どちらの道でも読むのは設定ファイルの表のレイヤーの情報と `query`（`analysisTables` はサービスの情報も）だけ。右上に「通信: ArcGIS へ直接」などと出し、サーバーごとの道と理由は「このツールについて」
 - 背景地図も、このページから地図のサーバーへ直接読む（2026-12-19、`src/map/base-way.ts`）。地図ごとに MIKAGE に道を聞き（`mikage/token` の `base`）、ポータルのサインインが要る社内の地図は、地図の URL と同じオリジンへの要求にだけ URL の `token=` でページ用のトークンを付ける（タイルは GET のため）。タイルは fetch で読んでページの中の blob にするので、直接でも地図ごと画像・PowerPoint にできる。地図のサーバーが CORS を許していない（直接で 1 つも読めないうちに届かない・断られた）地図は、その場で MIKAGE 経由（`mikage/base?u=…`）に切り替え、10 分は MIKAGE 経由。直接で読めている地図で届かなかったタイルは、そのタイルだけ MIKAGE に聞く（「ない」の答えに CORS の許可を付けないサーバーがある）。MIKAGE が通すのは設定ファイルの `baseMaps`（書いていなければ決まった一覧）の地図のタイル・スタイル・VectorTileServer と、そのスタイルが名指す読み先だけ。地図の画面の「背景地図」の下に、どちらで読んでいるかを出す
 - QGIS を閉じると「MIKAGE の起動待ち」を出し（MIKAGE を通す表・保存・トークンの更新ができない）、起動し直すと自動でつなぎ直す（`src/core/link.ts` が `mikage/alive` の起動の印を見て、`src/ui/reconnect.ts` が設定・Web マップ・背景地図のスタイル・部品の様子を聞き直し、開いているダッシュボードのデータを読み直す。編集中の内容は残る）。設定ファイルが変わっていれば開き直す。QGIS を起動したまま MIKAGE の設定ファイルを変えたら、ページを読み込み直す（F5）
-- 画面は、上の欄の左端の ☰ メニューで切り替える（2026-12-30、`src/app/MainMenu.tsx`。それまでの横に並んだタブは、画面が増えて上の欄に収まらなくなった）。ボタンには今の画面の名前と、未読の通知・承認待ち・途中で止まった変更の数の合計（`tabCount`）。メニューは使える画面だけを「判読」（新着画像・ナレッジ）・「分析」（ダッシュボード・SQL・地図・ネットワーク図）・「管理」（チケット・データ管理・空間 ETL・ログ分析）に分け、1 行の説明を付ける。どの担当にも同じ並び。一番下の「このツールについて」に、設定ファイルの名前と通信の道（ArcGIS へ直接・MIKAGE 経由）。画面を足すときは `MainMenu.tsx` の `GROUPS` に 1 行足す。e2e は `tests/e2e/menu.ts` の `toView` で切り替える
-- アドレスの終わりで画面を選べる（`src/main.ts` の `showFromHash`）: `#sql`・`#feed`・`#dashboard/<ID>`（値は `?名前=値`）・`#tickets/…`・`#knowledge/…`・`#data-manage/…`・`#etl`・`#logs`・`#logs/uptime`（ログ分析の「稼働状況」）（なしはネットワーク図）。メニューで移ってもアドレスはその画面のものになり、再読み込み・ブックマークで同じ画面に戻る。画面は MIKAGE の答えで使えるとわかりしだい出し、基礎情報を読み終えるのを待たない。QGIS の起動の途中に開いても、つながったら出る。使えない画面なら理由を出す。画面を足したら `OWN_HASH`・`viewOfHash` にも足す（`tests/e2e/address.test.ts`）
+- 画面は、上の欄の左端の ☰ メニューで切り替える（2026-12-30、`src/app/MainMenu.tsx`。それまでの横に並んだタブは、画面が増えて上の欄に収まらなくなった）。ボタンには今の画面の名前と、未読の通知・承認待ち・途中で止まった変更の数の合計（`tabCount`）。メニューは使える画面だけを「判読」（新着画像・外形の入力・ナレッジ）・「分析」（ダッシュボード・SQL・地図・ネットワーク図）・「管理」（チケット・データ管理・空間 ETL・ログ分析）に分け、1 行の説明を付ける。どの担当にも同じ並び。一番下の「このツールについて」に、設定ファイルの名前と通信の道（ArcGIS へ直接・MIKAGE 経由）。画面を足すときは `MainMenu.tsx` の `GROUPS` に 1 行足す。e2e は `tests/e2e/menu.ts` の `toView` で切り替える
+- アドレスの終わりで画面を選べる（`src/main.ts` の `showFromHash`）: `#sql`・`#feed`・`#outline`・`#dashboard/<ID>`（値は `?名前=値`）・`#tickets/…`・`#knowledge/…`・`#data-manage/…`・`#etl`・`#logs`・`#logs/uptime`（ログ分析の「稼働状況」）（なしはネットワーク図）。メニューで移ってもアドレスはその画面のものになり、再読み込み・ブックマークで同じ画面に戻る。画面は MIKAGE の答えで使えるとわかりしだい出し、基礎情報を読み終えるのを待たない。QGIS の起動の途中に開いても、つながったら出る。使えない画面なら理由を出す。画面を足したら `OWN_HASH`・`viewOfHash` にも足す（`tests/e2e/address.test.ts`）
 - MIKAGE に聞くものを足すときは、つなぎ直したときに聞き直すか（`reconnect.ts` の `askAgain`。表示の部品の `call`・`blob` は自動）を確かめる
 - 「このツールについて」で版・同梱したライブラリのライセンスが見られる
 
@@ -293,6 +293,17 @@ MIKAGE のメニュー「新着画像（ブラウザ）」（Ctrl+Alt+N）で、
 - チケットの文に書いた記事の ID（`KN-…`）は、記事へのリンクになる
 - アドレス: `#knowledge`・`#knowledge/KN-XXXXXXXX`（その記事。公開前なら、書いた人と管理人だけに出る）
 
+### 外形の入力（MIKAGE から開いたとき、観測記録の担当）
+
+「外形の入力」の画面で、1 点・2 点で測った観測記録を、次々に出る画像の上で囲んで 3 点（長さ・幅・向き）にする（2027-01-01 tsudo「作業リストがあって、もう無心に画像を囲っていくWebツールみたいな」）。MIKAGE のメニュー「AI ▸ 外形の入力（ブラウザ）」か ☰ メニューから。決まりと窓口は QGIS_SKYWATCH の `docs/features/ai.md`「外形の入力（ブラウザ）」。一覧と保存は MIKAGE（入力の窓口 `mikage/input/outline/…`）、絵は部品「対象物の流れ」の切り出し（`mikage/view/obs_flow/chip`）。`mikage/config` の `outline` が真のときに出る。
+
+- 1 点の記録は後端 → 前端 → 側面の 3 回、2 点の記録は側面の 1 回のクリック。最後のクリックで裏で保存し、次の記録へ進む。次の 5 件の絵は先に取っておく
+- 同じ対象物の 3 点の記録があれば「前回の外形」を破線で重ね、Enter で記録する（2 点の記録は幅だけ）
+- キー: Esc 点を 1 つ取り消す、Backspace 前の記録に戻って直す（「入力前に戻す」も）、S 後回し、B 明るさ（画像全体・見えている範囲）。ホイールで拡大・縮小、ドラッグで移動。変えた広さは、同じ分類の次の記録にも使う
+- 条件は 対象（1 点・2 点）・分類・撮像日・衛星・地域・記録者。MIKAGE がその PC に残す
+- 読めない画像の記録は自動で飛ばし、「画像なし n 件」に理由を出す。同じ画像を 3 回続けて読めなければ、その画像の残りも飛ばす
+- 保存は 1 つずつ順に送る。送れなかったものは右の欄に残り、再送できる（MIKAGE につなぎ直したときは自動）。一覧の取得後にほかの人が変えた記録には、MIKAGE が上書きしない
+
 ### データ管理（MIKAGE から開いたとき、担当「管理者」だけ）
 
 「データ管理」の画面で、分かれてしまった分類・活動・個体を 1 つにまとめ、絞った記録の分類・活動を付け直し、新しく増えたものを確かめ、データの食い違いを探して直し、消したものを復元する（2026-12-30）。決まり・窓口・画面のアドレスは QGIS_SKYWATCH の `docs/features/data-management.md`。書き換えるのは MIKAGE（入力の窓口 `mikage/input/data_manage/…`）で、ページは件数を見せ、進み具合を聞くだけ。設定ファイルに `dataChanges` があるときに出る（`mikage/config` の `dataManage`）。
@@ -551,7 +562,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 - MIKAGE の表・属性名・役割・型は `src/schema/mikage-schema.json`（QGIS_SKYWATCH の `tools/arcgis/export_schema.py` の出力）から知る。MIKAGE の表を変えたら `npm run sync-schema` で取り込み、`npm test` で図の読み方と食い違いがないか確かめる
 - 背景地図のタイルとスタイルは、設定ファイルに書いた URL から読む（ページの部品ではなく、表の URL と同じ読み先）。何も選ばなければ読まない。ol-mapbox-style の字体はネットから読まない（`webfonts: false`）
 - ページの分け方（2026-12-25。それまでは 1 つの HTML）: ビルドは `index.html` と部品 `assets/`（スクリプト・CSS・WebAssembly・ワーカー）。MIKAGE が同じアドレス（`http://127.0.0.1:…/assets/<名前>`）から配る。外の URL は読まない
-  - 最初に読むのは共通の部分と開いた画面だけ。画面（SQL・地図・新着画像・ダッシュボード・空間 ETL・ログ分析・チケット・ナレッジ・データ管理）、SQL・地図の画面の地図とグラフ、ダッシュボードのパネルの中身と窓は `later(() => import("…"))`（`src/ui/later.tsx`）で、はじめて出すときに読む。画面でないもの（PowerPoint・JSZip・LERC・Oxigraph など）は `part(() => import("…"))`（`src/core/parts.ts`）
+  - 最初に読むのは共通の部分と開いた画面だけ。画面（SQL・地図・新着画像・ダッシュボード・空間 ETL・ログ分析・チケット・ナレッジ・データ管理・外形の入力）、SQL・地図の画面の地図とグラフ、ダッシュボードのパネルの中身と窓は `later(() => import("…"))`（`src/ui/later.tsx`）で、はじめて出すときに読む。画面でないもの（PowerPoint・JSZip・LERC・Oxigraph など）は `part(() => import("…"))`（`src/core/parts.ts`）
   - 開いて 5 秒後から、残りを手のあいたときに 1 つずつ先に読む（`prefetchParts`。ブラウザの控えに入れるだけ）。QGIS を閉じている間も、まだ開いていない画面を開ける
   - 部品の名前には中身の印（ハッシュ）が入るので、MIKAGE を更新する前から開いていたページが新しい部品と混ざることはない。更新で前の部品がなくなったときは、その場所に「画面の部品を読み込み不可…」と「再試行」「再読み込み」を出し、頭に「MIKAGE の更新あり」を出す
   - `import()` の前に、要るファイルがすべて届くかを `fetch` で確かめる（`loadPart`。ビルドのとき `vite.config.ts` の `partLoader` が Vite の読み込みの仕組みと入れ替える）。ブラウザの版によっては（Chromium 153 など）、一度読めなかったスクリプトをページを開いている間ずっと「読めない」と覚え、QGIS を起動し直しても開けないため
@@ -603,6 +614,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 | `src/tickets/` | チケット（設定ファイルに `tickets` があるとき。決まりと窓口は QGIS_SKYWATCH の `docs/features/tickets.md`）: 型と窓口（`api.ts`）、言葉・絞り込み・並べ替え・かんばんの順・残り時間（`model.ts`、DOM なし）、状態と読み足し・保存・アドレス（`state.ts`）、印と選ぶ欄（`parts.tsx`）、機密区分と上限（`levels.tsx`。画面の帯が読む値だけ `level-now.ts`）、外枠（`TicketsView.tsx`）、一覧（`list/`）・かんばん（`board/`）・計画とロードマップ（`plan/`）・レポート（`report/`）・詳細（`detail/`）・文章から仮入力（`from-text/`）・まとめて編集（`bulk/`）・保存した検索（`search/`）・プロジェクトの設定（`project/`、続きのタブは `settings/`）。テストと撮影の見本の窓口は `tests/e2e/tickets-fake.ts` と `tickets-fake-more.ts`（計画・承認・設定・レポート） |
 | `src/knowledge/` | ナレッジ（設定ファイルに `knowledge` があるとき。決まりと窓口は QGIS_SKYWATCH の `docs/features/knowledge.md`）: 型と窓口（`api.ts`）、本文の読み書き（`markdown.ts`。MIKAGE の `core/knowledge/markdown.py` と同じ決まりで、`MIKAGE_DIR` の `mikage/tests/knowledge_markdown.json` で確かめる）、エディターの文書との行き来と公開前の片付け（`doc.ts`）、版の違い（`diff.ts`）、分類の木・検索・諸元の行・見直しの時期（`model.ts`、ここまで DOM なし）、読む側の状態とアドレス（`state.ts`）、書く側の状態（下書き・写真・公開。`writing.ts`）、写真（`pictures.ts`）、機密区分（`levels.ts`。画面の帯が読む値だけ `level-now.ts`）、外枠（`KnowledgeView.tsx`）と左の欄・一覧・記事・版（`Side.tsx`・`List.tsx`・`Reader.tsx`・`Versions.tsx`）、書く画面（`write/`。TipTap はここだけ）、ダッシュボードから開く窓（`GuideWindow.tsx`。ボタンは `src/dash/inputs/ObsNewGuide.tsx`） |
 | `src/manage/` | データ管理（担当「管理者」だけ。決まりと窓口は QGIS_SKYWATCH の `docs/features/data-management.md`）: 型と窓口（`api.ts`）、分類の木・残す分類・言い方（`model.ts`、DOM なし）、似た名前の組（`similar.ts`、DOM なし）、手で直すもの（`uses.ts`、DOM なし）、共有の状態（`state.ts`: 開いた画面・実行と進み具合・アドレス）、1 種類の統合の指定（`merge.ts`）と、分類・活動・個体のちがい（`merges.ts`）、画面の枠と左の並び（`ManageView.tsx`。することを足すときは `GROUPS` に 1 行）、統合の画面（左の表 `MergePage.tsx`・右の欄 `MergePane.tsx`）、記録の付け直し（窓口 `relabel-api.ts`・条件と言い方の計算 `relabel-model.ts`（DOM なし）・状態 `relabel.ts`・画面 `RelabelPage.tsx`・条件の札 `Conditions.tsx`・右の欄 `RelabelPane.tsx`・SQL の結果から渡す記録 `handed.ts`）、件数や一覧の聞き方（`asking.ts`・`listed.ts`）、データの点検（窓口 `check-api.ts`・状態 `check.ts`・画面 `CheckPage.tsx`・直す前に確かめる窓 `FixDialog.tsx`）、新しく増えた項目（窓口 `news-api.ts`・決まり `news-model.ts`、DOM なし・状態 `news.ts`・画面 `NewsPage.tsx`・☰ メニューの数 `count.ts`）、変更の記録（`ChangesPage.tsx`）、削除データの復元（窓口 `deleted-api.ts`・言い方と絞り込み `deleted-model.ts`、DOM なし・状態 `deleted.ts`・画面 `DeletedPage.tsx`） |
+| `src/outline/` | 外形の入力: 型と窓口（`api.ts`）、点 → 大きさ・四角・見える範囲・並び（`model.ts`、DOM なし）、絵の先読み（`pictures.ts`・`cut.ts`）、状態と保存の順番（`state.ts`）、画面（外枠とキー `OutlineView.tsx`・条件 `Conditions.tsx`・大きな絵 `Stage.tsx`・右の欄と下の帯 `Side.tsx`・小さな絵 `Thumb.tsx`） |
 | `src/daily/` | 日次の計算の材料と Web ツール「日次の計算」（MIKAGE の `docs/daily-webtool.md`）: 読んだ答えを覚える（`recorder.ts`、MIKAGE の Recorder と同じキー）、MIKAGE の「計算」と同じ読み方（`reads.ts`・`time-query.ts`・`shapes.ts`）、材料（`material.ts`: 設定・衛星・障害情報・雲量予報・読んだもの）、ツールを呼ぶ（`service.ts`。表に書かない例外はこのファイルだけ）。部品の使い方は `src/dash/plan-daily.ts` |
 | `src/feed/` | 新着画像の画面: 型と並べ方・絞り込み（`model.ts`）、カタログの検索（`search.ts`）、MIKAGE への問い合わせ（`api.ts`）、状態と定期の検索（`state.ts`）、小さな地図（`feed-map.ts`）、画面（`FeedView.tsx`） |
 | `src/schema/mikage-schema.json` | MIKAGE から取り込んだ表の定義 |

@@ -12,7 +12,7 @@ const PYTHON = process.env.PYTHON || (process.platform === "win32" ? "python" : 
 const ID = "DB-ADDRESS1";
 /** アドレスと、出る画面。 */
 const PLACES: [string, string][] = [
-  ["#sql", "SQL・地図"], ["#feed", "新着画像"], ["#logs", "ログ分析"], ["#tickets", "チケット"], ["#knowledge", "ナレッジ"], ["#knowledge/KN-SAMPLE01", "ナレッジ"], ["#data-manage/changes", "データ管理"], ["#tickets/TP-FEEDBACK/board", "チケット"],
+  ["#sql", "SQL・地図"], ["#feed", "新着画像"], ["#outline", "外形の入力"], ["#logs", "ログ分析"], ["#tickets", "チケット"], ["#knowledge", "ナレッジ"], ["#knowledge/KN-SAMPLE01", "ナレッジ"], ["#data-manage/changes", "データ管理"], ["#tickets/TP-FEEDBACK/board", "チケット"],
   ["#dashboard", "ダッシュボード"], [`#dashboard/${ID}`, "ダッシュボード"], [`dashboard/${ID}`, "ダッシュボード"],
 ];
 let browser: Browser;
@@ -145,7 +145,7 @@ describe("アドレスの画面で開く", () => {
     await page.click("#mainMenu");
     const groups = () => page.locator("#views [role=group]").evaluateAll((list) => list.map((g) => [g.getAttribute("aria-label"), ...[...g.querySelectorAll("[role=menuitem] b")].map((b) => b.textContent)]));
     // 設定ファイルに spatialEtl はないので、空間 ETL は出ない
-    await expect.poll(groups).toEqual([["判読", "新着画像", "ナレッジ"], ["分析", "ダッシュボード", "SQL・地図", "ネットワーク図"], ["管理", "チケット", "データ管理", "ログ分析"]]);
+    await expect.poll(groups).toEqual([["判読", "新着画像", "外形の入力", "ナレッジ"], ["分析", "ダッシュボード", "SQL・地図", "ネットワーク図"], ["管理", "チケット", "データ管理", "ログ分析"]]);
     // 読み終えると検索の欄に移る
     answer();
     await page.locator("#status", { hasText: /基礎情報 \d+ 件を取得/ }).waitFor({ timeout: 60_000 });
