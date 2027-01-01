@@ -1,8 +1,9 @@
 // リファレンス（右の欄）を開いているか・何を出すか・例を入れる入力欄。本文と画面（ReferencePane.tsx）は、はじめて開くときに読む。
 // SQL・SPARQL の入力欄には {...sqlField("欄の名前", 言語)} を付ける: F1 で開き、最後に使った欄に例を入れる。
-import { signal } from "@preact/signals-react";
+import { computed, signal } from "@preact/signals-react";
 import type { Lang } from "../../reference/types";
 import { insertAt } from "../aoi/insert";
+import { type Place, places } from "../sql/hints/place";
 
 /** 開いているか。 */
 export const referenceOpen = signal(false);
@@ -16,13 +17,17 @@ export const words = signal("");
 /** たどった項目（最後が今の項目。空なら一覧）。 */
 export const trail = signal<string[]>([]);
 
-const FIELD = "textarea[data-sql-field]";
-/** 入力欄の印。kind="expr": 式だけの欄（例の文は入れず、部分だけ）。 */
-export const sqlField = (name: string, l: Lang, kind?: "expr") => ({ "data-sql-field": name, "data-sql-lang": l, "data-sql-kind": kind });
+export const FIELD = "textarea[data-sql-field]";
+/** 入力欄の印。kind="expr": 式だけの欄（例の文は入れず、部分だけ）。place: 入力の候補の元（ui/sql/hints。なければ設定ファイルの表）。 */
+export const sqlField = (name: string, l: Lang, kind?: "expr", place?: Place) => ({
+  "data-sql-field": name, "data-sql-lang": l, "data-sql-kind": kind, ...(place ? { ref: (a: HTMLTextAreaElement | null) => { if (a) places.set(a, place); } } : {}),
+});
 export const fieldLang = (a: HTMLTextAreaElement): Lang => (a.dataset.sqlLang === "sparql" ? "sparql" : "sql");
 
 /** 最後に使った入力欄。 */
 const used = signal<HTMLTextAreaElement | null>(null);
+/** 入力欄を 1 度でも使ったか（入力の候補の一覧を読む）。 */
+export const fieldUsed = computed(() => used.value !== null);
 /** 入力欄が替わったことの印（窓を閉じた・画面を替えたあとに、欄が見直す）。 */
 export const fieldTick = signal(0);
 

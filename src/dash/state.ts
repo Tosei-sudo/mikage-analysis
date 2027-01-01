@@ -8,7 +8,7 @@ export {
 } from "./state/core";
 export { beginMove, endMove } from "./state/history";
 export {
-  dataStore, recentOnly, tryQuery, spanNote, timeColumnOf, periodConds, linkConds, dataColumns, isDateFor, dataKinds, dataRange, tryLocal,
+  dataStore, recentOnly, tryQuery, spanNote, timeColumnOf, periodConds, linkConds, dataColumns, isDateFor, dataKinds, dataValues, dataRange, tryLocal,
   tryHere, tryPanel,
 } from "./state/answers";
 export { needDays, readWhole, loadData, setAoi, moveAoi, historyBridge, setDataDefs, resolver } from "./state/load";

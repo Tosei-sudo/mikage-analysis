@@ -15,6 +15,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { dayText, timeText } from "../core/zone";
+import { sharedMetricPlace } from "./hints";
 import { CLASH_WORDS, type Draft, KIND_WORD, NAME_MAX, NOTE_MAX, REASON_MAX, type SharedItem, isNews, lineDiff } from "./shared";
 import * as ss from "./shared-state";
 import { SharedBadge, metricText } from "./SharedParts";
@@ -180,7 +181,7 @@ function Form({ d }: { d: Draft }) {
       )}
       {!data && source ? <Note>{source.note || source.name}</Note> : null}
       <Field label={data ? "SQL（記録 1 件が 1 行。集計は指標側で実行）" : "式（元のデータの行の集計）"}>
-        <Textarea rows={data ? 9 : 6} className="font-mono text-xs" value={d.text} readOnly={!can} data-shared-sql {...(data ? sqlField("SQL", "sql") : sqlField("指標の式", "sql", "expr"))} spellCheck={false} placeholder={data ? "SELECT * FROM TBL_… WHERE …" : "SUM(CASE WHEN … THEN 1 ELSE 0 END) * 100.0 / NULLIF(COUNT(*), 0)"} onChange={(e) => ss.edit({ text: e.target.value })} />
+        <Textarea rows={data ? 9 : 6} className="font-mono text-xs" value={d.text} readOnly={!can} data-shared-sql {...(data ? sqlField("SQL", "sql") : sqlField("指標の式", "sql", "expr", sharedMetricPlace(source)))} spellCheck={false} placeholder={data ? "SELECT * FROM TBL_… WHERE …" : "SUM(CASE WHEN … THEN 1 ELSE 0 END) * 100.0 / NULLIF(COUNT(*), 0)"} onChange={(e) => ss.edit({ text: e.target.value })} />
       </Field>
       {can ? <div><ReferenceButton area={() => document.querySelector<HTMLTextAreaElement>("textarea[data-shared-sql]")} /></div> : null}
       {lines.length ? <Diff lines={lines} /> : null}

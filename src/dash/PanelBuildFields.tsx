@@ -17,6 +17,7 @@ import { ColumnSelect } from "./ColumnSelect";
 import type { ColumnKind } from "./data";
 import { FACET_KINDS } from "./facet";
 import { FacetFields } from "./FacetFields";
+import { boardPlace } from "./hints"; // SQL の入力の候補
 import { DrawFields } from "./LayerFields";
 import { MAPS, PART_BINS, RECORDS, TIME_BINS, binOf, buildChart, buildKinds, isParamName, splits, type BuildSpec, type Panel, type PanelKind, type TimeBin } from "./model";
 import { MORE_NOTES } from "./ObsMoreFields"; // 観測記録の分析のパネル
@@ -185,7 +186,7 @@ function QueryField({ p, b, set }: PanelDraft) {
           <NativeSelectOption value="sparql">SPARQL</NativeSelectOption>
         </NativeSelect>
       ) : null}
-      <Textarea rows={p.kind === "text" || p.kind === "selector" ? 3 : 6} className="font-mono text-xs" value={p.text} data-aoi-sql="panel" {...sqlField("問い", p.data ? "sql" : p.lang)} aria-label="問い" spellCheck={false} onChange={(e) => set({ text: e.target.value })} />
+      <Textarea rows={p.kind === "text" || p.kind === "selector" ? 3 : 6} className="font-mono text-xs" value={p.text} data-aoi-sql="panel" {...sqlField("問い", p.data ? "sql" : p.lang, undefined, boardPlace(p.data))} aria-label="問い" spellCheck={false} onChange={(e) => set({ text: e.target.value })} />
       {p.lang === "sql" || p.data ? <AoiInsert sql={p.text} onSql={(text) => set({ text })} area={sqlArea} /> : null}
       <ReferenceButton area={sqlArea} />
       {minus.length ? <DateMinusNotice found={minus} fixLabel="日数の差に変換" onFix={() => set({ text: fixDateMinus(p.text, minus) })} /> : null}

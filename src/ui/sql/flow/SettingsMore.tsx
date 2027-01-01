@@ -18,6 +18,7 @@ import { sqlField } from "../../reference/open";
 import {
   Add, BinSelect, type Bodies, Choose, ColumnList, ColumnSelect, Drop, FigureRow, FigureRows, GroupRows, Head, KeyRows, NumberInput, PairsNote, Rest, RuleRow, at, small, without,
 } from "./fields";
+import { codePlace } from "./hints";
 import * as fs from "./state";
 
 const dates = (cols: Column[]) => cols.filter((c) => c.date);
@@ -261,7 +262,7 @@ export const MORE: Bodies<PartKind> = {
   code: ({ n, set }) => (
     <>
       <CodeInputs id={n.id} />
-      <Textarea className="min-h-40 font-mono text-xs" aria-label="SQL を書く" spellCheck={false} value={n.sql} {...sqlField("組み立ての SQL", "sql")} onChange={(e) => set({ sql: e.target.value })} />
+      <Textarea className="min-h-40 font-mono text-xs" aria-label="SQL を書く" spellCheck={false} value={n.sql} {...sqlField("組み立ての SQL", "sql", undefined, codePlace(n.id))} onChange={(e) => set({ sql: e.target.value })} />
       <Note>記述可能なのは SELECT 1 つ。設定ファイルの表も、名前でそのまま参照可能</Note>
     </>
   ),

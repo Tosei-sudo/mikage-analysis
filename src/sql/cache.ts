@@ -136,6 +136,26 @@ export function age(url: string, stamp: number | null, minutes: number, now = cl
   return ages.length ? Math.min(...ages) : null;
 }
 
+/** この列の違う値がこれより多い表では、残りの違う値は数えない（ID などの列）。 */
+const MANY_VALUES = 5000;
+/** 持っている答えの、この列の文字の値（多い順に most まで。入力の候補に）と、その値のあった行について say が言うこと（機密区分の文）。 */
+export function valuesIn(url: string, field: string, say: (get: (column: string) => unknown) => string, most = 200): { values: string[]; said: Set<string> } {
+  const counts = new Map<string, number>();
+  const said = new Set<string>();
+  for (const e of entries) {
+    if (e.url !== trimUrl(url)) continue;
+    for (const f of (e.features ?? []) as { attributes?: Record<string, unknown> }[]) {
+      const v = f.attributes?.[field];
+      if (typeof v !== "string" || !v || v.length > 60) continue;
+      const n = counts.get(v);
+      if (n === undefined && counts.size >= MANY_VALUES) continue;
+      counts.set(v, (n ?? 0) + 1);
+      said.add(say((c) => f.attributes?.[c]));
+    }
+  }
+  return { values: [...counts].sort((a, b) => b[1] - a[1]).slice(0, most).map(([v]) => v), said };
+}
+
 export function forget(url: string): void {
   const u = trimUrl(url);
   entries = entries.filter((e) => e.url !== u);

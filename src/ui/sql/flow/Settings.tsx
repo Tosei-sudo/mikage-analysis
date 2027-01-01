@@ -10,6 +10,7 @@ import { AoiPicker } from "../../aoi/AoiField";
 import { sqlField } from "../../reference/open";
 import { Add, AddColumn, type Bodies, type BodyProps, Choose, ColumnList, ColumnSelect, Drop, FigureRows, GroupRows, Head, KeyRows, NumberInput, PairsNote, PickColumns, Rest, RuleRow, at, small, without } from "./fields";
 import { MORE } from "./SettingsMore";
+import { partPlace } from "./hints";
 import * as fs from "./state";
 
 export function Settings() {
@@ -52,7 +53,7 @@ const FIRST: Bodies<Exclude<Kind, PartKind>> = {
         {n.rules.length > 1 ? <Choose label="条件の組み合わせ方" value={n.any ? "any" : "all"} set={(v) => set({ any: v === "any" })} options={[["all", "すべてに一致"], ["any", "いずれかに一致"]]} /> : null}
       </div>
       <Head>SQL で指定する条件</Head>
-      <Textarea className="min-h-8 font-mono text-xs" aria-label="SQL で指定する条件" value={n.sql} placeholder="例: HOUR(IMAGE_TIME) < 6" {...sqlField("絞り込みの条件", "sql", "expr")} onChange={(e) => set({ sql: e.target.value })} />
+      <Textarea className="min-h-8 font-mono text-xs" aria-label="SQL で指定する条件" value={n.sql} placeholder="例: HOUR(IMAGE_TIME) < 6" {...sqlField("絞り込みの条件", "sql", "expr", partPlace(n.id, true))} onChange={(e) => set({ sql: e.target.value })} />
     </>
   ),
   aoi: ({ n, set }) => <div className="flex flex-wrap items-center gap-1.5"><AoiPicker items={n.items} km={n.km} onItems={(items) => set({ items })} onKm={(km) => set({ km })} /></div>,
@@ -63,7 +64,7 @@ const FIRST: Bodies<Exclude<Kind, PartKind>> = {
         <div key={i} className="flex flex-col gap-1 rounded-md border p-1.5">
           <div className="flex items-center gap-1"><Input className={small} aria-label="列の名前" placeholder="列の名前" value={x.name} onChange={(e) => set({ columns: at(n.columns, i, { name: e.target.value }) })} />
             <Drop onClick={() => set({ columns: without(n.columns, i) })} /></div>
-          <Textarea className="min-h-8 font-mono text-xs" aria-label="式" placeholder="例: DAYS_BETWEEN(IMAGE_TIME, NOW())" value={x.expr} {...sqlField("計算列の式", "sql", "expr")} onChange={(e) => set({ columns: at(n.columns, i, { expr: e.target.value }) })} />
+          <Textarea className="min-h-8 font-mono text-xs" aria-label="式" placeholder="例: DAYS_BETWEEN(IMAGE_TIME, NOW())" value={x.expr} {...sqlField("計算列の式", "sql", "expr", partPlace(n.id))} onChange={(e) => set({ columns: at(n.columns, i, { expr: e.target.value }) })} />
           <AddColumn cols={from("in")} label="列を式に挿入" onAdd={(v) => set({ columns: at(n.columns, i, { expr: `${x.expr}${x.expr && !/[(\s,]$/.test(x.expr) ? " " : ""}${v}` }) })} />
         </div>
       ))}

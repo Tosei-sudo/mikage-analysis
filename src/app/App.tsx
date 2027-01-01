@@ -1,5 +1,5 @@
 // 画面全体: 上の欄（☰ メニュー。MIKAGE なしのときは設定ファイル・サインインも）と、9 つの画面（ネットワーク図・SQL・地図（1 つの画面）・新着画像・ダッシュボード・空間 ETL・ログ分析・チケット・ナレッジ・データ管理）。
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { PlugZapIcon, RefreshCwIcon, XIcon } from "lucide-react";
 import { currentView, views, type View } from "@/ui/views";
 import * as G from "@/ui/graph/state";
@@ -7,8 +7,9 @@ import * as ui from "@/ui/ui";
 import { GraphView } from "@/ui/graph/GraphView";
 import { later } from "@/ui/later";
 import { ReferenceRoom } from "@/ui/reference/ReferenceRoom";
-import { watchFields } from "@/ui/reference/open";
-import { away, newer } from "@/core/link";
+import { fieldUsed, watchFields } from "@/ui/reference/open";
+import { away, newer, returned } from "@/core/link";
+import { part } from "@/core/parts";
 import { adding, sharePort } from "@/dash/state";
 import { LevelBand, viewLevel } from "@/app/LevelBand";
 import { MainMenu } from "@/app/MainMenu";
@@ -95,6 +96,15 @@ function StatusStack() {
   );
 }
 
+/** SQL・SPARQL の入力の候補: 入力欄をはじめて使うときに読む（読めなくても、入力はそのまま）。 */
+function Hints() {
+  const [Body, setBody] = useState<ComponentType | null>(null);
+  const wanted = fieldUsed.value && !Body;
+  const back = returned.value;
+  useEffect(() => { if (wanted) void part(() => import("@/ui/sql/hints/SqlHints")).then((m) => setBody(() => m.SqlHints), () => {}); }, [wanted, back]);
+  return Body ? <Body /> : null;
+}
+
 function Pane({ id, on, children }: { id: string; on: boolean; children: ReactNode }) {
   return <div id={id} className={cn("flex min-h-0 flex-1", !on && "hidden")}>{children}</div>;
 }
@@ -126,6 +136,7 @@ export function App() {
       {knowledgeShown ? <Pane id="knowledgeView" on={view === "knowledge"}><KnowledgeView /></Pane> : null}
       {manageShown ? <Pane id="manageView" on={view === "manage"}><ManageView /></Pane> : null}
       <AddDialog />
+      <Hints />
       <StatusStack />
     </>
   );
