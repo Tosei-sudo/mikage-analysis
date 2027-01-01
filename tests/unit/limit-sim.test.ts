@@ -1,5 +1,5 @@
 // 表示の部品「上限シミュレーション」「撮れそうにない依頼」の、画面に出す前の形（src/dash/limit-sim.ts）。
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   changesOf, dayRows, doneText, expiredRows, horizonFor, limitOf, outlookText, outlooks, rowsChanged, summaryRows, systemRows, tomorrow,
 } from "../../src/dash/limit-sim";
@@ -120,6 +120,9 @@ describe("ワーカーへ渡す計算（limit-job）", () => {
   });
 
   it("障害で見送った理由の日時は、MIKAGE の「時刻の表示」（日本時間・UTC）で", () => {
+    // 今年でない日時には年が付くので、今日を job の今日（2026 年）にする
+    vi.useFakeTimers({ toFake: ["Date"], now: job.now });
+    onTestFinished(() => { vi.useRealTimers(); });
     // 期限の日まで衛星が止まっている: 最終日の理由が障害
     const rows = [{ ...outageRows[0], START_TIME: ms("2026-12-21", 0), EXPECTED_END: ms("2026-12-24", 9) }];
     const reason = (utc: boolean) => {

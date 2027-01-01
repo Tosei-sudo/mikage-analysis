@@ -53,14 +53,16 @@ export function useObs(p: Panel, a: Answer): { cols: ObsCols; list: ObsRow[]; pr
 /** 不可の斜線（MIKAGE の流れの帯と同じ灰色の斜線）。 */
 const HATCH = `repeating-linear-gradient(135deg, ${STATE_LOOK.不可.hatch} 0 1px, transparent 1px 4px)`;
 
-/** 答えの中の活動（答えごとに 1 度だけ数える）。 */
-const counted = new WeakMap<Answer, { cols: string; acts: string[] }>();
-function activitiesIn(p: Panel, a: Answer): string[] {
+/** 答えの中の活動と、在の記録の数（答えごとに 1 度だけ数える）。 */
+const counted = new WeakMap<Answer, { cols: string; acts: [string, number][] }>();
+function activitiesIn(p: Panel, a: Answer): [string, number][] {
   const cols = obsColumns(a.columns, p.obs ?? {});
   const key = JSON.stringify(cols);
   const had = counted.get(a);
   if (had?.cols === key) return had.acts;
-  const acts = [...new Set(obsRows(a.columns, a.rows, cols).map((o) => o.activity))];
+  const counts = new Map<string, number>();
+  for (const o of obsRows(a.columns, a.rows, cols)) if (o.activity) counts.set(o.activity, (counts.get(o.activity) ?? 0) + 1);
+  const acts = [...counts];
   counted.set(a, { cols: key, acts });
   return acts;
 }
@@ -74,11 +76,14 @@ const boardActivities = computed(() => JSON.stringify(activityOrder(st.layout.va
   return all ? activitiesIn(p, all) : [];
 }))));
 
-/** 活動の色の並び（ダッシュボードで共通。まだ置いていないパネルの活動は後ろに）。all: 選択で絞り込む前の答え。 */
+/** 活動の色の並び（ダッシュボードで共通）。まだ置いていないパネルだけにある活動は、ほかの活動の色を変えないよう後ろに足す。all: 選択で絞り込む前の答え。 */
 export function useActivityOrder(p: Panel, all: Answer | undefined): string[] {
   const board = boardActivities.value;
   const own = all ? activitiesIn(p, all) : undefined;
-  return useMemo(() => activityOrder(JSON.parse(board) as string[], own), [board, own]);
+  return useMemo(() => {
+    const order = JSON.parse(board) as string[];
+    return [...order, ...activityOrder(own ?? []).filter((x) => !order.includes(x))];
+  }, [board, own]);
 }
 
 /** ます・印の見た目（在は活動の色）。 */
