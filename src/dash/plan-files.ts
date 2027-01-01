@@ -51,6 +51,35 @@ export interface PlanCard {
   carried: boolean;
 }
 
+/** 最適化（MIKAGE の core/request/optimize.py）の様子。 */
+export interface PlanImprove {
+  /** ボタンの言葉: 最適化・最適化済み・最適化し直す。"" は最適化できる依頼がない。 */
+  stage: string;
+  /** 計算の案との差の 1 行（最適化する前は ""）と、その依頼の名前（吹き出し）。 */
+  text: string;
+  names: string;
+  /** 見つけた案（手の変更を送り直すときに添える。そのまま返すだけで、中は見ない）。 */
+  kept: Record<string, unknown> | null;
+}
+
+/** 最適化が済んだときのボタンの言葉（押せない）。 */
+export const IMPROVED = "最適化済み";
+
+/** 手の変更（/plan_files/change の本体から session を除いたもの）。 */
+export type PlanChange = Record<string, unknown>;
+
+/** 手の変更を覚えておく形: 最適化は見つけた案つきに（送り直すたびに探し直させない。MIKAGE の day_view.remembered と同じ）。 */
+export function remembered(body: PlanChange, view: PlanView): PlanChange {
+  const kept = view.improve?.kept;
+  return body.op === "optimize" && !body.plan && kept ? { ...body, plan: kept } : body;
+}
+
+/** 計算のあとのボタンの段階（最適化できる案が出ていて、動かせるときだけ。"" は「計算」）。 */
+export const stageOf = (view: PlanView | null, canMove: boolean): string => (canMove && view?.improve?.stage) || "";
+
+/** 最適化した案か。 */
+export const isImproved = (view: PlanView | null): boolean => Boolean(view?.improve?.kept);
+
 /** 計算の結果（MIKAGE の run・change の答え）。 */
 export interface PlanView {
   day: string;
@@ -65,6 +94,8 @@ export interface PlanView {
   shown: number;
   total: number;
   folders: string[];
+  /** 最適化の様子（前の MIKAGE にはない）。 */
+  improve?: PlanImprove;
   /** 計画の印（候補の採否・順・システム…から。書き出しを頼むときに添える）。 */
   stamp?: string;
   /** どこで計算したか（MIKAGE の答え。server: Web ツール、here: その PC。why: Web ツールで計算できなかったわけ）。 */
@@ -131,14 +162,16 @@ export interface PlanDrop {
  * `card` を `to` の枠の、`before`（その枠で前に入れるカードの key。null は最後）へ落としたときの頼み。
  * 採用の中で動かす → move（同じ場所なら何もしない）。見送り → 採用 → take（その場所へ。最後なら last）。→ 見送り → hold。
  * `taken`: 今の採用の枠のカード（言葉の「n 番目」のため。絞り込み中なら見えているもの）。
+ * `improved`: 最適化した案（並び順を使わない: 採用の中では動かせず、採用へは場所なし）。
  */
-export function dropOf(card: PlanCard, to: PlanLane, before: string | null, taken: PlanCard[]): PlanDrop | null {
+export function dropOf(card: PlanCard, to: PlanLane, before: string | null, taken: PlanCard[], improved = false): PlanDrop | null {
   if (!movable(card)) return null;
   const from = laneOf(card);
   if (to === "held") {
     if (from === "held") return null;
     return { op: "hold", keys: [card.key], word: "見送りへ（手動で見送り）" };
   }
+  if (improved) return from === "taken" ? null : { op: "take", keys: [card.key], word: "採用（枠を超えても採用）" };
   const list = taken.filter((c) => c.key !== card.key);
   const at = before === null ? list.length : list.findIndex((c) => c.key === before);
   const place = (at < 0 ? list.length : at) + 1;
@@ -155,7 +188,8 @@ export function dropOf(card: PlanCard, to: PlanLane, before: string | null, take
 /** 見送りの理由の短い言葉（カードの札。「枠超過」・「雲量」・「年間上限」・「手動で見送り」…）。 */
 export function reasonTag(c: PlanCard): string {
   if (c.manual === HELD || c.reason.startsWith("手動で見送り")) return "手動で見送り";
-  const r = c.reason.trim();
+  // 最適化した案の「・重なる依頼: 〇〇」は札に入れない（吹き出しと 2 行目に出る）
+  const r = c.reason.split("・重なる依頼")[0].trim();
   if (!r) return "";
   const head = r.split(/[（(:：。、]/)[0].trim();
   return head.length > 10 ? `${head.slice(0, 10)}…` : head;

@@ -7,6 +7,7 @@ import type { SatelliteSpec } from "../../src/orbit/satellites";
 import { materialSettings, outageJson, satelliteJson } from "../../src/daily/material-json";
 import { type Ask, ReadError, Recorder, Stopped, askKey, queryKey } from "../../src/daily/recorder";
 import { type HistoryRow, type StoreConfig, historyWhere, readDayShots } from "../../src/daily/reads";
+import { type PlanView, remembered } from "../../src/dash/plan-files";
 import { DailyTool, type Env, ToolFailed, ToolStopped, ToolUnavailable, dailyServiceOf } from "../../src/daily/service";
 
 const URL0 = "https://gis.example/arcgis/rest/services/Requests/FeatureServer/0";
@@ -97,28 +98,23 @@ describe("MIKAGE と同じ where（store.history_where）", () => {
   });
 });
 
-describe("対象日の撮像の時刻（過ぎたパスを採用しない）", () => {
+describe("対象日の撮像の時刻（過ぎたパスを採用しない・最適化で書き出した案を保つ）", () => {
   const store = { label: "依頼", shots: URL0, shotFields: { shotId: "NAME", day: "TARGET_DAY" } } as unknown as StoreConfig;
-  const now = Date.UTC(2026, 11, 28, 3); // 日本時間 12/28 12:00
   const row = { day: "2026-12-28", result: "採用", captured: "未判定", system: "OPT-X", satellite: "" } as HistoryRow;
-  const wheres = async (day: string, history: HistoryRow[], at = now, s = store) => {
+  const wheres = async (day: string, history: HistoryRow[], s = store) => {
     const { ask, asked } = layer(1, { paging: true, max: 10 });
-    await readDayShots(new Recorder(ask), s, day, at, history);
+    await readDayShots(new Recorder(ask), s, day, history);
     return asked.filter((a) => a.url.endsWith("/query")).map((a) => `${a.where} ${a.returnGeometry}`);
   };
-  it("始まった日に、書き出し済みでまだ撮れたか分からない行があるときだけ、その日の撮像の範囲を形なしで 1 回読む", async () => {
+  it("書き出し済みでまだ撮れたか分からない行があるときだけ、その日の撮像の範囲を形なしで 1 回読む（始まる前の日も）", async () => {
     const one = ["TARGET_DAY >= '2026-12-28' AND TARGET_DAY <= '2026-12-28' false"];
     expect(await wheres("2026-12-28", [row, row])).toEqual(one);
-    // 日本時間の 0 時ちょうどは、まだ過ぎたパスがない
-    const midnight = Date.UTC(2026, 11, 27, 15);
-    expect(await wheres("2026-12-28", [row], midnight)).toEqual([]);
-    expect(await wheres("2026-12-28", [row], midnight + 1)).toEqual(one);
-    expect(await wheres("2026-12-29", [{ ...row, day: "2026-12-29" }])).toEqual([]);
+    expect(await wheres("2026-12-29", [{ ...row, day: "2026-12-29" }])).toEqual(["TARGET_DAY >= '2026-12-29' AND TARGET_DAY <= '2026-12-29' false"]);
   });
   it("ほかの日・撮像の結果が分かった行・システムのない行だけなら読まない。撮像の範囲の表がなければ読まない", async () => {
     const others = [{ ...row, day: "2026-12-27" }, { ...row, captured: "未撮像" }, { ...row, result: "見送り" }, { ...row, system: "" }];
     expect(await wheres("2026-12-28", others)).toEqual([]);
-    expect(await wheres("2026-12-28", [row], now, { ...store, shots: null })).toEqual([]);
+    expect(await wheres("2026-12-28", [row], { ...store, shots: null })).toEqual([]);
   });
 });
 
@@ -183,7 +179,7 @@ function tool(answers: (url: string, form: Record<string, string>) => unknown, o
   return { t: new DailyTool(svc, env), sent, renewed: () => renewed };
 }
 
-const RESULT = { kind: "mikage-daily-result", version: 1, mikage: "1.2.3", material: "abc", view: { stamp: "s1", cards: [] }, misses: [] };
+const RESULT = { kind: "mikage-daily-result", version: 2, mikage: "1.2.3", material: "abc", view: { stamp: "s1", cards: [] }, misses: [] };
 
 describe("Web ツール「日次の計算」を呼ぶ", () => {
   it("state の daily を読む（URL でなければ null、時間の既定 180 秒）", () => {
@@ -248,5 +244,13 @@ describe("Web ツール「日次の計算」を呼ぶ", () => {
     const stop = tool((url) => (url.endsWith("/submitJob") ? { jobId: "j", jobStatus: "esriJobExecuting" } : {}));
     await expect(stop.t.run("i", [], () => true)).rejects.toBeInstanceOf(ToolStopped);
     expect(stop.sent.at(-1)!.url).toBe(`${SVC}/DailyPlan/jobs/j/cancel`);
+  });
+
+  it("最適化は、見つけた案つきで覚える（次の手の変更で探し直させない）。ほかの変更はそのまま", () => {
+    const kept = { shots: [{ s: "SAR 1", t: 1, m: ["R-1"] }] };
+    const view = { improve: { stage: "最適化済み", text: "", names: "", kept } } as unknown as PlanView;
+    expect(remembered({ op: "optimize" }, view)).toEqual({ op: "optimize", plan: kept });
+    expect(remembered({ op: "hold", keys: ["R-1"] }, view)).toEqual({ op: "hold", keys: ["R-1"] });
+    expect(remembered({ op: "optimize", plan: kept }, {} as PlanView)).toEqual({ op: "optimize", plan: kept });
   });
 });

@@ -5,9 +5,7 @@
 import { makeMaterial, materialText, packMaterial, stampOf } from "../daily/material";
 import { operate } from "../core/web-log";
 import { type DailyResult, DailyTool, ToolStopped, ToolUnavailable } from "../daily/service";
-
-/** 手の変更（/plan_files/change の本体から session を除いたもの）。 */
-export type PlanChange = Record<string, unknown>;
+import { type PlanChange, remembered } from "./plan-files";
 
 /** 1 つのパネルの、Web ツールで計算した計画（材料のアップロード・手の変更）。 */
 export class DailyPanel {
@@ -61,9 +59,8 @@ export class DailyPanel {
   /** 手の変更を足して計算し直させる（断られたら足さない）。 */
   async change(body: PlanChange, cancelled: () => boolean): Promise<DailyResult> {
     if (!this.item) throw new ToolUnavailable("材料なし（「計算」を実行）");
-    const changes = [...this.changes, body];
-    const r = await this.run(changes, cancelled);
-    this.changes = changes;
+    const r = await this.run([...this.changes, body], cancelled);
+    this.changes = [...this.changes, remembered(body, r.view)];
     this.result = r;
     return r;
   }

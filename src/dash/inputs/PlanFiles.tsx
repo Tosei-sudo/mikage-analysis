@@ -3,11 +3,12 @@
 // 「ファイル出力コマンドまでできたらいいな」）。採用の中で上下 = 順番、見送りとのあいだ = 手動で採用・見送り（枠を超えても採用）。
 // 計算・詰め直し・書き出しは MIKAGE（mikage/input/plan_files/…）。カードを押すとダッシュボードの選択に。ほかのパネルの選択でカードを絞る。
 // MIKAGE の設定ファイルに Web ツール「日次の計算」（dailyService の use: server）があれば、計算と詰め直しはこのページが材料を読んで
-// ツールに頼む（plan-daily.ts）。書き出しは MIKAGE に、手の変更と見ていた計画の印を添えて頼む（MIKAGE が読み直して計算し、同じ計画の
+// ツールに頼む（plan-daily.ts）。計算のあとの「最適化」・「止める」・「最適化前の案に戻す」は、ドックと同じくボタン 1 つが段階で変わる。
+// 書き出しは MIKAGE に、手の変更と見ていた計画の印を添えて頼む（MIKAGE が読み直して計算し、同じ計画の
 // ときだけ書く）。ツールを直接呼べないときは MIKAGE に計算を頼む。
 import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CalculatorIcon, FolderOpenIcon, RotateCcwIcon } from "lucide-react";
+import { CalculatorIcon, FolderOpenIcon, RotateCcwIcon, SquareIcon, WandSparklesIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { outside } from "../../core/look";
 import { Bar, Check, Note, Notice } from "@/components/app";
@@ -20,14 +21,14 @@ import { status } from "../../core/esri";
 import { usePointerDrag } from "../../ui/pointer-drag";
 import * as st from "../state";
 import {
-  type PlanCard, type PlanDrop, type PlanLane, type PlanState, type PlanView, type Prepared, type Written,
-  PLAN_LANE_WORDS, TAKEN, cardLine, dayAfter, dayChoices, dropOf, lanes, movable, reasonTag, teamsOf,
+  type PlanCard, type PlanChange, type PlanDrop, type PlanImprove, type PlanLane, type PlanState, type PlanView, type Prepared, type Written,
+  IMPROVED, PLAN_LANE_WORDS, TAKEN, cardLine, dayAfter, dayChoices, dropOf, isImproved, lanes, movable, reasonTag, stageOf, teamsOf,
 } from "../plan-files";
 import { type InputProps, useAct } from "./common";
 import { DailyTool, ToolStopped, ToolUnavailable, dailyServiceOf } from "../../daily/service";
 import { Stopped } from "../../daily/recorder";
 import { did } from "../../core/web-log";
-import { DailyPanel, type PlanChange } from "../plan-daily";
+import { DailyPanel } from "../plan-daily";
 
 /** ドラッグと見る動きの大きさ（px）。 */
 const DRAG_PX = 6;
@@ -40,6 +41,39 @@ interface Drag {
   before: string | null;
   drop: PlanDrop | null;
 }
+
+/** 段階で変わるボタン（計算 → 最適化 → 止める → 最適化済み・最適化し直す。QGIS のドックと同じ）と、横の「計算し直す」「最適化前の案に戻す」。 */
+function StepButtons(o: {
+  stage: string; improved: boolean; improving: boolean; halted: boolean; busy: boolean; day: string; onTool: boolean;
+  run: () => void; improve: () => void; stop: () => void; back: () => void;
+}) {
+  if (o.improving) {
+    return (
+      <>
+        <Button size="sm" variant="outline" className="planStop" disabled={o.halted} onClick={o.stop}><SquareIcon />止める</Button>
+        <span className="planImproving text-xs text-muted-foreground">{o.onTool ? "最適化中（「止める」で中止。案は変更なし）" : "最適化中（「止める」でその時点の案を使う）"}</span>
+      </>
+    );
+  }
+  if (!o.stage) return <Button size="sm" variant="outline" className="planRun" disabled={o.busy || !o.day} onClick={o.run}><CalculatorIcon />計算</Button>;
+  const done = o.stage === IMPROVED;
+  return (
+    <>
+      <Button
+        size="sm" variant="outline" className="planImprove" disabled={o.busy || done} onClick={o.improve}
+        title={done ? "この案は最適化済み。手動で採用・見送り・繰り上げを変えると、もう一度最適化できる" : "計算した案から撮像をいくつか外して置き直し、優先度の高い依頼がより多く入る案を探す（書き出しは最適化しなくても可能）"}
+      >
+        <WandSparklesIcon />{o.stage}
+      </Button>
+      <Button size="sm" variant="ghost" className="planAgain" disabled={o.busy} onClick={o.run} title="同じ日の依頼と雲量予報を読み直して、最初から計算（最適化と手動の変更は消える）">計算し直す</Button>
+      {o.improved ? <Button size="sm" variant="ghost" className="planBack" disabled={o.busy} onClick={o.back} title="「計算」の案に戻す（手動の採用・見送り・繰り上げは残る）">最適化前の案に戻す</Button> : null}
+    </>
+  );
+}
+
+/** 計算の案との差の 1 行（依頼の名前は吹き出し）。 */
+const ImprovedLine = ({ improve }: { improve?: PlanImprove }) =>
+  (improve?.text ? <Note className="planImproved shrink-0" title={improve.names || undefined}>{improve.text}</Note> : null);
 
 export function PlanFilesInput({ p, state, wall, scope, column, call }: InputProps) {
   const s = state as PlanState & typeof state;
@@ -78,6 +112,10 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
   const [changed, setChanged] = useState("");
   const [misses, setMisses] = useState<string[]>([]);
   const gone = useRef(false);
+  // 最適化の途中（止める を押したか）
+  const [improving, setImproving] = useState(false);
+  const [halted, setHalted] = useState(false);
+  const halt = useRef(false);
   useEffect(() => () => {
     gone.current = true;
     panel.current?.forget();
@@ -89,17 +127,24 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
   const cards = (view?.cards ?? []).filter((c) => !scope || scope.has(c.id));
   const lane = lanes(cards, team);
   const teams = teamsOf(view?.cards ?? []);
+  const stage = stageOf(view, canMove);
+  const improved = isImproved(view);
   const targetLabel = systems.find((x) => x.system === (view?.target ?? system))?.label ?? "";
 
   // ---- Web ツール・MIKAGE への頼み ----
-  const cancelled = () => gone.current;
+  const cancelled = () => gone.current || halt.current;
   const toMikage = (why: string) => {
     panel.current?.forget();
     setOnTool(false);
     setMisses([]);
     setNote(why ? `Web ツールを直接呼び出せないため MIKAGE が計算（${why}）` : "");
   };
-  const change = (body: PlanChange) => void act.run(async () => {
+  /** ツールに届かないときの最適化: 途中で止められるように、それまでの変更と分けて MIKAGE に頼む。 */
+  const improveHere = async (at: object, before: PlanChange[]) => {
+    setView(await call<PlanView>("run", { session: session.current, ...at, changes: before }));
+    if (!halt.current) setView(await call<PlanView>("change", { session: session.current, op: "optimize" }));
+  };
+  const change = (body: PlanChange) => act.run(async () => {
     setResult(null);
     setChanged("");
     const pnl = panel.current;
@@ -111,16 +156,33 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
         return;
       } catch (e) {
         // ツールが断った変更は足さない（MIKAGE でも断られる）。届かないときは MIKAGE にそれまでの変更ごと頼む
-        if (!(e instanceof ToolUnavailable)) throw e;
+        if (!(e instanceof ToolUnavailable)) throw halt.current ? new Error("最適化を中止（案は変更なし）") : e;
         const changes = [...pnl.changes, body];
         const at = { store: pnl.store, day: pnl.day, system: pnl.target };
+        const before = pnl.changes;
         toMikage((e as Error).message);
+        if (body.op === "optimize") return improveHere(at, before);
         setView(await call<PlanView>("run", { session: session.current, ...at, changes }));
         return;
       }
     }
     setView(await call<PlanView>("change", { session: session.current, ...body }));
   });
+  const improve = () => {
+    halt.current = false;
+    setHalted(false);
+    setImproving(true);
+    void change({ op: "optimize" }).finally(() => {
+      halt.current = false;
+      setImproving(false);
+    });
+  };
+  const stopImproving = () => {
+    halt.current = true;
+    setHalted(true);
+    // MIKAGE で計算しているときは、その時点の案が返る（Web ツールはジョブを取り消し、案は変わらない）
+    if (!onTool) void call("stop", { session: session.current }).catch(() => undefined);
+  };
   const run = () => void act.run(async () => {
     setResult(null);
     setConfirm(null);
@@ -151,7 +213,7 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
   });
   const chooseSystem = (v: string) => {
     setSystem(v);
-    if (view) change({ op: "system", system: v });
+    if (view) void change({ op: "system", system: v });
   };
   const chooseDay = (v: string) => {
     setDay(v);
@@ -243,7 +305,7 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
     if (!drag && Math.hypot(e.clientX - s0.x, e.clientY - s0.y) < DRAG_PX) return;
     dragged.current = true;
     const { over, before } = at(e.clientX, e.clientY, s0.card);
-    setDrag({ card: s0.card, x: e.clientX, y: e.clientY, over, before, drop: over ? dropOf(s0.card, over, before, lane.taken) : null });
+    setDrag({ card: s0.card, x: e.clientX, y: e.clientY, over, before, drop: over ? dropOf(s0.card, over, before, lane.taken, improved) : null });
   };
   const up = (e: PointerEvent) => {
     const s0 = start.current;
@@ -253,8 +315,8 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
     setDrag(null);
     if (!d) return;
     const { over, before } = at(e.clientX, e.clientY, s0.card);
-    const drop = over ? dropOf(s0.card, over, before, lane.taken) : null;
-    if (drop) change({ op: drop.op, keys: drop.keys, ...(drop.before ? { before: drop.before } : {}), ...(drop.last ? { last: true } : {}) });
+    const drop = over ? dropOf(s0.card, over, before, lane.taken, improved) : null;
+    if (drop) void change({ op: drop.op, keys: drop.keys, ...(drop.before ? { before: drop.before } : {}), ...(drop.last ? { last: true } : {}) });
   };
   const cancel = () => {
     start.current = null;
@@ -266,6 +328,8 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
   useEffect(() => setConfirm(null), [day, system]);
 
   // ---- 見せ方 ----
+  const [orderWord, dragWord] = improved ? ["最適化した案では並べ替え不可", "採用・見送り"] : ["上から優先", "順番と採用・見送り"];
+  const dragHint = `ドラッグで${dragWord}を変更。押すと選択（Ctrl で複数）`;
   const badge = (text: string, tone = "", title?: string) => (
     <Badge variant="outline" title={title} className={cn("font-normal", tone)}>{text}</Badge>
   );
@@ -299,7 +363,7 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
         data-result={c.result}
         role="button"
         tabIndex={0}
-        title={[...c.notes, canMove && movable(c) ? "ドラッグで順番と採用・見送りを変更。押すと選択（Ctrl で複数）" : "押すと選択（Ctrl で複数）"].filter(Boolean).join("\n")}
+        title={[...c.notes, canMove && movable(c) ? dragHint : "押すと選択（Ctrl で複数）"].filter(Boolean).join("\n")}
         onPointerDown={(e) => down(e, c)}
         onClick={(e: ReactMouseEvent) => {
           if (dragged.current) {
@@ -321,7 +385,7 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
         {c.warnings.length ? <div className={cn("text-[11px] text-amber-700", n !== null && "pl-5")}>{c.warnings.join("・")}</div> : null}
         {c.boost && c.boost.offer ? (
           <div className={cn("text-xs", n !== null && "pl-5")} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
-            <Check checked={c.boost.taken} disabled={!canMove || act.busy} label={`${c.name}を繰り上げ`} className="text-xs" onChange={(v) => change({ op: "boost", keys: [c.key], on: v })}>繰り上げ</Check>
+            <Check checked={c.boost.taken} disabled={!canMove || act.busy} label={`${c.name}を繰り上げ`} className="text-xs" onChange={(v) => void change({ op: "boost", keys: [c.key], on: v })}>繰り上げ</Check>
           </div>
         ) : null}
       </div>
@@ -365,7 +429,8 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
             </NativeSelect>
           </>
         ) : null}
-        <Button size="sm" variant="outline" className="planRun" disabled={act.busy || !day} onClick={run}><CalculatorIcon />計算</Button>
+        <StepButtons stage={stage} improved={improved} improving={improving} halted={halted} busy={act.busy} day={day} onTool={onTool}
+          run={run} improve={improve} stop={stopImproving} back={() => void change({ op: "unoptimize" })} />
         {act.busy ? <Spinner className="size-3" /> : null}
         {act.busy && step ? <span className="planStep text-xs text-muted-foreground">{step}</span> : null}
         {!act.busy && view && s.daily ? (
@@ -391,12 +456,13 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
             <div className={cn("planQuota shrink-0 rounded-md border px-2 py-1 text-xs", view.low ? amber : "bg-muted/40 text-muted-foreground")}>{view.quota.join("　・　")}</div>
           ) : null}
           {view.text ? <Note className="planText shrink-0 whitespace-pre-wrap">{view.text}</Note> : null}
+          <ImprovedLine improve={view.improve} />
           <div className="planGrid grid min-h-0 flex-1 grid-cols-[3fr_2fr] gap-1.5">
             <section className={cn("planLane flex min-h-0 flex-col gap-1 rounded-lg border bg-muted/40 p-1.5", zone("taken"))} data-lane="taken" aria-label="採用">
               <div className="flex shrink-0 items-center gap-1.5 px-0.5 text-xs">
                 <span className="size-2 rounded-full bg-green-600" />
                 <span className="font-medium">{PLAN_LANE_WORDS.taken} {taken.length} 件</span>
-                <Note className="text-[11px]">上から優先</Note>
+                <Note className="text-[11px]">{orderWord}</Note>
                 <Note className="ml-auto text-[11px]">{view.rooms.map((r) => r.text).filter(Boolean).join("　")}</Note>
               </div>
               <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-auto">
@@ -429,7 +495,7 @@ export function PlanFilesInput({ p, state, wall, scope, column, call }: InputPro
               </Button>
             ))}
             <div className="ml-auto flex items-center gap-1.5">
-              <Button size="sm" variant="outline" className="planReset" disabled={!canMove || act.busy} onClick={() => change({ op: "reset" })}><RotateCcwIcon />初期化</Button>
+              <Button size="sm" variant="outline" className="planReset" disabled={!canMove || act.busy} onClick={() => void change({ op: "reset" })}><RotateCcwIcon />初期化</Button>
               <Button size="sm" className="planWrite" disabled={!canMove || act.busy || !view.counts.taken} onClick={prepare}>{writeWord}</Button>
             </div>
           </Bar>

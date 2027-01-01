@@ -93,7 +93,7 @@ const said = (text: string) => page.waitForSelector(`text=${text}`, { timeout: 3
 
 /** カードをマウスでドラッグして、落とす先の要素の上（top）・下（bottom）・真ん中へ。 */
 async function dragTo(part: Locator, card: Locator, to: Locator, where: "top" | "middle" | "bottom" = "middle"): Promise<void> {
-  await part.locator("button.planRun:not([disabled])").waitFor();
+  await part.locator("button.planAgain:not([disabled])").waitFor();
   await card.scrollIntoViewIfNeeded();
   const a = (await card.boundingBox())!;
   const b = (await to.boundingBox())!;
@@ -186,11 +186,35 @@ describe("撮像計画ファイル出力", () => {
         await setStatus(3, "有効");
       }
       // 計算し直す（またツールで）
-      await part.locator("button.planRun").click();
+      await part.locator("button.planAgain").click();
       await lane("taken").locator(".planCard").nth(2).waitFor({ timeout: 60_000 });
       await part.locator(".planWhere:has-text('サーバーで計算')").waitFor();
       expect(await part.locator(".planChanged").count()).toBe(0);
       expect(tool.filter((x) => x.endsWith("uploads/upload")).length).toBe(2);
+
+      // 最適化: ボタンが段階で変わり、差の 1 行が出る。採用の中では並べ替えられず、見送りにすると「最適化し直す」
+      const step = part.locator("button.planImprove");
+      expect(await step.textContent()).toBe("最適化");
+      await step.click();
+      await part.locator("button.planImprove:has-text('最適化済み')").waitFor({ timeout: 60_000 });
+      expect(await step.isDisabled()).toBe(true);
+      await part.locator(".planImproved:has-text('最適化: 採用 3 件のまま')").waitFor();
+      const jobs = tool.filter((x) => x.endsWith("DailyPlan/submitJob")).length;
+      await dragTo(part, card("木更津"), card("横須賀"), "top");
+      expect(await order()).toEqual(["横須賀", "木更津", "浦賀水道"]);
+      expect(tool.filter((x) => x.endsWith("DailyPlan/submitJob")).length).toBe(jobs);
+      await dragTo(part, card("浦賀水道"), lane("held"));
+      await part.locator("button.planImprove:has-text('最適化し直す'):not([disabled])").waitFor();
+      await part.locator(".planImproved:has-text('その後に手動の変更あり')").waitFor();
+      await part.locator("button.planBack").click();
+      await part.locator("button.planImprove", { hasText: /^最適化$/ }).waitFor();
+      expect(await part.locator(".planImproved").count()).toBe(0);
+      expect(await lane("held").locator(".planCard:has-text('浦賀水道')").count()).toBe(1);
+      await part.locator("button.planReset").click();
+      await lane("taken").locator(".planCard").nth(2).waitFor();
+      // 最適化した案を書き出す（MIKAGE が同じ案を当て直す）
+      await step.click();
+      await part.locator("button.planImprove:has-text('最適化済み')").waitFor({ timeout: 60_000 });
 
       // システムを選ぶ（光学）: そのシステムの候補だけ。木更津を見送りにして書き出し
       await part.locator("select[aria-label=システム]").selectOption("MOCK-OPT");
