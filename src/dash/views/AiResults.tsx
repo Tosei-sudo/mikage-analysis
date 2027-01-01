@@ -21,7 +21,7 @@ import { Num } from "./common";
 import * as st from "../state";
 import {
   type AiOpts, type AiTab, type Evaluation, type ImageRow, type ModelTrend, type PrPoint, AI_ROLE_LABEL, AI_ROLES, AI_TABS, FN, TREND_BINS, FP, SCORE_BINS, TP, aiColumns, bestStep, byImage,
-  aiOptsOf, detectionsOf, f1Of, judgeable, match, meanIou, numberText, pairsOf, prPrecision, prRecall, precisionOf, recallOf, summary, trends, truthColumns, truthsOf,
+  aiOptsOf, detectionsOf, earlierRuns, f1Of, judgeable, match, meanIou, numberText, pairsOf, prPrecision, prRecall, precisionOf, recallOf, summary, trends, truthColumns, truthsOf,
 } from "../ai-results";
 
 const fmt = (n: number) => n.toLocaleString("ja-JP");
@@ -55,8 +55,17 @@ function configKinds(): Record<string, string> {
   return out;
 }
 
+/** AI の結果の列（ジョブ ID の列は設定ファイルの aiResultSources の fields.jobId から。なければ編集で選んだときだけ）。 */
+function columnsOf(columns: string[], given: AiOpts["cols"] = {}): ReturnType<typeof aiColumns> {
+  const list = S.cfg?.raw?.aiResultSources;
+  const names = (Array.isArray(list) ? list : []).map((x) => (x as { fields?: { jobId?: unknown } })?.fields?.jobId).filter((n) => typeof n === "string").map((n) => n.toUpperCase());
+  return aiColumns(columns, { job: columns.find((c) => names.includes(c.toUpperCase())), ...given });
+}
+
 interface Computed {
   dets: ReturnType<typeof detectionsOf>;
+  /** 同じモデルの前の実行で、数えない検出の数。 */
+  earlier: number;
   /** 点検で自動継続の記録の場所にあって、正誤に数えない検出の数。 */
   left: number;
   truths: ReturnType<typeof truthsOf>["items"];
@@ -69,8 +78,9 @@ interface Computed {
 }
 
 function compute(p: Panel, a: Answer, opts: AiOpts): Computed {
-  const cols = aiColumns(a.columns, opts.cols ?? {});
-  const dets = detectionsOf(a.columns, a.rows as unknown[][], cols, opts.minScore, configKinds());
+  const cols = columnsOf(a.columns, opts.cols);
+  const earlier = earlierRuns(a.columns, a.rows as unknown[][], cols);
+  const dets = detectionsOf(a.columns, a.rows as unknown[][], cols, opts.minScore, configKinds(), earlier);
   const truthName = truthData(opts, p.data);
   let truths: Computed["truths"] = [];
   let unlooked: Computed["truths"] = [];
@@ -92,7 +102,7 @@ function compute(p: Panel, a: Answer, opts: AiOpts): Computed {
   const { kept, left } = judgeable(dets, truths, unlooked, opts.iou, opts.near);
   const ev = truthName && !problem ? match(kept, truths, pairs(kept, truths), opts.sameClass) : null;
   return {
-    dets, left: left.length, truths, skipped, ev, images: byImage(kept, truths, ev, left),
+    dets, earlier: earlier.size, left: left.length, truths, skipped, ev, images: byImage(kept, truths, ev, left),
     trend: truthName && !problem && cols.time ? trends(kept, truths, pairs, opts.sameClass, opts.bin) : [], truthName, problem,
   };
 }
@@ -147,6 +157,7 @@ export function AiResultsBody({ p, a, r, opts }: { p: Panel; a: Answer; r?: st.P
         {!c.truthName && opts.truth !== "-" && sql.tables.value.some((x) => x.kind === "TBL_OBSERVATION") ? (
           <Button id="aiAddTruth" variant="outline" size="sm" className="ml-2 h-6 px-2 text-xs" onClick={addTruthData}>観測記録のデータを追加</Button>
         ) : null}
+        {c.earlier ? `。同じモデルの前の実行の検出 ${fmt(c.earlier)} 件は対象外` : ""}
         {r?.base ? `。全体 ${fmt(r.base.rows.length)} 件から絞り込み` : ""}
       </Note>
     </div>
@@ -420,7 +431,7 @@ function TrendTab({ c, opts }: { c: Computed; opts: AiOpts }) {
 export function AiResultsFields({ opts, set, self, columns }: { opts: AiOpts; set: (o: AiOpts) => void; self: string; columns: string[] }) {
   const names = st.layout.value.data.map((d) => d.name).filter((n) => n !== self);
   const auto = truthData({ ...opts, truth: "" }, self);
-  const guessed = aiColumns(columns);
+  const guessed = columnsOf(columns);
   return (
     <>
       <FieldRow label="正解のデータ" note="観測記録を読み込むデータ。検出のある画像の記録（在・不可でない・数量 1）を正解として使用">
@@ -451,7 +462,7 @@ export function AiResultsFields({ opts, set, self, columns }: { opts: AiOpts; se
         </InlineField>
       </FieldRow>
       {columns.length ? (
-        <FieldRow label="列" note="自動は MIKAGE の外部 AI の結果（TBL_AI_RESULT）の属性名">
+        <FieldRow label="列" note="自動は MIKAGE の外部 AI の結果（TBL_AI_RESULT）の属性名。ジョブ ID（自動は設定ファイルの fields.jobId）があると、同じ画像・同じモデルは最新の実行の検出だけで数える">
           {AI_ROLES.filter((k) => k !== "id").map((k) => (
             <InlineField key={k} label={AI_ROLE_LABEL[k]}>
               <NativeSelect size="sm" value={opts.cols?.[k] ?? ""} aria-label={`${AI_ROLE_LABEL[k]}の列`}
