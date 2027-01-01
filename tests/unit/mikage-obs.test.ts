@@ -106,20 +106,16 @@ describe("動静表", () => {
 });
 
 describe("活動の色", () => {
-  it("並びは活動の名前だけで決まる（出てきた順・件数の順によらず同じ色）", () => {
-    const a = activityOrder(["停泊", "航行", "", "荷役", "停泊"]);
-    const b = activityOrder(["荷役", "停泊", "航行"]);
-    expect(a).toEqual(b);
-    expect(a.length).toBe(3);
-    expect(new Set(a.map((x) => presentColor(x, a))).size).toBe(3);
+  it("並びは在の記録の多い順、同じ数なら名前の順（出てきた順によらない）。同じ活動はパネルをまたいで足す", () => {
+    const a = activityOrder([["航行", 3], ["停泊", 2], ["", 9], ["荷役", 1], ["停泊", 2]]);
+    expect(a).toEqual(["停泊", "航行", "荷役"]);
+    expect(activityOrder([["ん", 1], ["あ", 1]])).toEqual(activityOrder([["あ", 1], ["ん", 1]]));
   });
 
-  it("まだ並びにない活動は後ろに足す（並びにある活動の色は変わらない）。活動なしは 1 色目", () => {
-    const board = activityOrder(["停泊", "航行"]);
-    const more = activityOrder(board, ["あ", "停泊", "ん"]);
-    expect(more).toEqual([...board, "あ", "ん"]);
-    for (const x of board) expect(presentColor(x, more)).toBe(presentColor(x, board));
-    expect(presentColor("", board)).toBe(presentColor(board[0], board));
+  it("活動が 10 を超えても、多い 10 個は別々の色。活動なしは 1 色目", () => {
+    const order = activityOrder(Array.from({ length: 14 }, (_x, i): [string, number] => [`活動${i}`, i + 1]));
+    expect(new Set(order.slice(0, 10).map((x) => presentColor(x, order))).size).toBe(10);
+    expect(presentColor("活動13", order)).toBe(presentColor("", order));
   });
 });
 

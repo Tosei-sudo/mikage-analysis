@@ -386,13 +386,13 @@ export const STATE_LOOK: Record<Exclude<ObsState, "在">, { fill: string; edge: 
   不可: { fill: "#f3f4f6", edge: "#6b7280", hatch: "#9ca3af" },
 };
 /**
- * 活動の色の並び（重複なし、名前の順）。件数や出てきた順で並べると、パネル・絞り込み・期間で同じ活動の色が変わるため。
- * later: まだ並びにない活動（ダッシュボードに置く前のパネル）。並びにある活動の色を変えないよう、後ろに足す。
+ * 活動の色の並び（[活動, 在の記録の数] から。多い順、同じ数なら名前の順。同じ活動は足す）。
+ * 色は 10 色を繰り返すので、よく使う活動どうしが同じ色にならないように多い順にする。
  */
-export function activityOrder(found: string[], later: string[] = []): string[] {
-  const sorted = (xs: string[]) => [...new Set(xs)].filter(Boolean).sort((a, b) => a.localeCompare(b, "ja"));
-  const first = sorted(found);
-  return [...first, ...sorted(later.filter((x) => !first.includes(x)))];
+export function activityOrder(found: [string, number][]): string[] {
+  const counts = new Map<string, number>();
+  for (const [x, n] of found) if (x) counts.set(x, (counts.get(x) ?? 0) + n);
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ja")).map(([x]) => x);
 }
 /** 在の色（order はダッシュボードで共通の並び。活動がないときは 1 色目）。 */
 export const presentColor = (activity: string, order: string[]) => ACTIVITY_COLORS[Math.max(0, order.indexOf(activity)) % ACTIVITY_COLORS.length];
