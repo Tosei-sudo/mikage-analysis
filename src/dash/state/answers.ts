@@ -308,6 +308,8 @@ export function isDateFor(text: string): (name: string) => boolean {
 
 /** データの列の種類（数・日時・文字。読めていれば）。 */
 export const dataKinds = (name: string) => store.kinds(name);
+/** データの列の文字の値（多い順。入力の候補に）。 */
+export const dataValues = (name: string, column: string) => store.values(name, column);
 /** データの数の列の最小・最大（幅の見当）。 */
 export const dataRange = (name: string, column: string) => store.range(name, column);
 

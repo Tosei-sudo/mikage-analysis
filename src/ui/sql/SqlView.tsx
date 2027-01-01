@@ -31,8 +31,8 @@ import { MORE_HINT, MoreColumns, colsOf, specOfCols } from "./ChartMoreFields";
 import { isMoreKind, switchKind } from "./chart-more";
 import { copyText, fileStamp, saveCsv, saveText, type Source } from "../../export/save";
 import { ResultTable, viewOf } from "./ResultTable";
-import { candidates, guessColumns, pieces } from "./words";
-import { sparqlCandidates, sparqlPieces } from "./sparql-words";
+import { guessColumns, pieces } from "./words";
+import { sparqlPieces } from "./sparql-words";
 import { LinkBuilder, SparqlNav, sparqlToGraph } from "./SparqlParts";
 import { BUILDER, BUILDER_ROW, ColumnList, DateMinusNotice, ExampleButton, Flag, NavBox, NavHead, NavItem, PREVIEW, TOKEN } from "./parts";
 import { dateMinus, fixDateMinus } from "../../sql/dates";
@@ -160,27 +160,11 @@ const CODE = "absolute inset-0 m-0 px-2.5 py-2 font-mono text-[13px] leading-nor
 /** room: 右上に「たたむ」を置く分だけ、文字を空ける。 */
 function Editor({ area, room }: { area: { current: HTMLTextAreaElement | null }; room: boolean }) {
   const pre = useRef<HTMLPreElement>(null);
-  const [caret, setCaret] = useState(0);
-  const [hide, setHide] = useState(false);
   const sparql = st.lang.value === "sparql";
   const target = sparql ? st.sparql : st.sql;
   const text = target.value;
   const names = useMemo(() => new Set(allTables().map((t) => t.name.toUpperCase())), [st.tables.value]);
   const parts = useMemo(() => (sparql ? sparqlPieces(text + "\n") : pieces(text + "\n", names)), [text, names, sparql]);
-  const sugg = useMemo(() => (hide ? { start: 0, items: [] }
-    : sparql ? sparqlCandidates(text, caret, st.tables.value.flatMap(columnsFor))
-    : candidates(text, caret, allTables())), [text, caret, hide, sparql, st.columnsOf.value, st.tables.value]);
-  // 関数の候補には、リファレンスの 1 行の説明を（はじめて候補に出たときに読む）
-  const [shorts, setShorts] = useState<typeof import("../../reference/shorts").SHORTS | null>(null);
-  const wantShorts = !shorts && sugg.items.some((c) => c.kind === "function");
-  useEffect(() => { if (wantShorts) void part(() => import("../../reference/shorts")).then((m) => setShorts(m.SHORTS), () => {}); }, [wantShorts]);
-  const accept = (s: string) => {
-    const a = area.current!;
-    const next = text.slice(0, sugg.start) + s + text.slice(caret);
-    target.value = next;
-    const at = sugg.start + s.length;
-    requestAnimationFrame(() => { a.focus(); a.setSelectionRange(at, at); setCaret(at); });
-  };
   const sync = () => {
     if (pre.current && area.current) { pre.current.scrollTop = area.current.scrollTop; pre.current.scrollLeft = area.current.scrollLeft; }
   };
@@ -194,33 +178,21 @@ function Editor({ area, room }: { area: { current: HTMLTextAreaElement | null };
           className={cn(CODE, room && "pr-20", "size-full resize-none overflow-auto border-0 bg-transparent text-transparent caret-foreground outline-none placeholder:text-muted-foreground")}
           placeholder={sparql ? "SELECT ?地域 ?名前 WHERE { ?地域 a 種類:地域 ; rdfs:label ?名前 }（左の種類・関係をクリックで入力。Ctrl+Enter で実行）"
             : "SELECT … FROM 表 WHERE …（左の表の名前をクリックで入力。Ctrl+Enter で実行）"}
-          onChange={(e) => { const a = e.currentTarget; target.value = a.value; setCaret(a.selectionStart); setHide(false); }}
-          onKeyUp={(e) => setCaret(e.currentTarget.selectionStart)}
-          onClick={(e) => setCaret(e.currentTarget.selectionStart)}
+          onChange={(e) => { target.value = e.currentTarget.value; }}
           onScroll={sync}
           onKeyDown={(e) => {
             if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); void st.run(); return; }
             if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
               e.preventDefault();
               const a = e.currentTarget;
-              void move(e.key === "ArrowUp").then((moved) => {
-                if (moved) requestAnimationFrame(() => { a.setSelectionRange(a.value.length, a.value.length); setCaret(a.value.length); setHide(true); });
-              });
-              return;
+              void move(e.key === "ArrowUp").then((moved) => { if (moved) requestAnimationFrame(() => a.setSelectionRange(a.value.length, a.value.length)); });
             }
-            if (e.key === "Tab" && sugg.items.length) { e.preventDefault(); accept(sugg.items[0].text); return; }
-            if (e.key === "Escape") setHide(true);
-            if (e.key === " " && e.ctrlKey) { e.preventDefault(); setHide(false); }
           }} />
       </div>
-      <div className="sugg flex min-h-6 flex-wrap items-center gap-1" aria-live="polite">
-        {sugg.items.length ? <Note>候補（Tab で 1 つ目）:</Note> : sparql
-          ? <Note>Ctrl+Enter で実行。接頭辞（種類: 関係: 属性: 地域: など）の宣言は不要。読み取りのみ（SELECT・ASK・CONSTRUCT・DESCRIBE）</Note>
-          : <Note>Ctrl+Enter で実行。:名前 は実行時に入力</Note>}
-        {sugg.items.map((c) => (
-          <Button key={c.kind + c.text} variant="outline" size="xs" title={(c.kind === "function" && shorts?.[st.lang.value].get(c.text.replace("(", "").toUpperCase())) || c.note} onClick={() => accept(c.text)}
-            className={cn("font-mono font-normal", c.kind === "table" && "border-(--s3)", c.kind === "column" && "border-dashed")}>{c.text}</Button>
-        ))}
+      <div className="flex min-h-6 flex-wrap items-center gap-1">
+        {sparql
+          ? <Note>Ctrl+Enter で実行、Ctrl+Space で候補。接頭辞（種類: 関係: 属性: 地域: など）の宣言は不要。読み取りのみ（SELECT・ASK・CONSTRUCT・DESCRIBE）</Note>
+          : <Note>Ctrl+Enter で実行、Ctrl+Space で候補。:名前 は実行時に入力</Note>}
         {sparql ? null : <span className="ml-auto"><AoiInsert sql={text} onSql={(v) => { st.sql.value = v; }} area={() => area.current} /></span>}
       </div>
     </div>

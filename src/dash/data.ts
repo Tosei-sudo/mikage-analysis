@@ -141,6 +141,14 @@ export class DataStore {
     return typeof lo === "number" && typeof hi === "number" ? [lo, hi] : null;
   }
 
+  /** 列の文字の値（絞らずに、多い順に most まで。入力の候補に）。 */
+  values(name: string, column: string, most = 200): string[] {
+    const t = this.tables.get(name);
+    if (!t || !this.db || !t.columns.includes(column)) return [];
+    const c = quoteName(column);
+    return this.db.db.selectValues(`SELECT ${c} FROM ${quoteName(t.table)} WHERE typeof(${c}) = 'text' AND length(${c}) BETWEEN 1 AND 60 GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT ${most}`) as string[];
+  }
+
   /** 期間で絞る日時の列の見当（なければ ""）。 */
   timeColumn(name: string): string {
     return this.tables.get(name)?.time ?? "";

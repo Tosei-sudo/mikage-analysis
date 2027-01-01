@@ -25,6 +25,7 @@ import { OverlayPresetSelect } from "./OverlayFields"; // MIKAGE の重ねるレ
 import { AoiInsert } from "../ui/aoi/AoiField"; // IN_AOI を入れるボタン
 import { ReferenceButton } from "../ui/reference/ReferenceButton"; // SQL・SPARQL の書き方
 import { sqlField } from "../ui/reference/open";
+import { boardPlace } from "./hints"; // SQL の入力の候補
 
 /** 更新の間隔の説明（パネル・レイヤー）。 */
 export const TICK_NOTE = "ページ内で再計算（サーバーには問い合わせない。NOW()・SAT_ で始まる衛星の関数の値を更新）。パネル・データの編集画面を開いている間と、ページが隠れている間は停止";
@@ -206,7 +207,7 @@ export function LayersFields({ p, set }: { p: Panel; set: (patch: Partial<Panel>
                 ) : null}
               </FieldRow>
               <FieldRow label="問い" labelWidth="4.5rem" note={l.data ? <>空欄ならデータの記録をそのまま使用。データの名前を表として使用する SQL も入力可能（例: SELECT *, SAT_POINT(TLE1, TLE2) AS SHAPE FROM {l.data}）</> : undefined}>
-                <Textarea rows={3} className="font-mono text-xs" value={l.text} data-aoi-sql={`layer-${i}`} {...sqlField("レイヤーの問い", l.data ? "sql" : l.lang)} aria-label="レイヤーの問い" spellCheck={false}
+                <Textarea rows={3} className="font-mono text-xs" value={l.text} data-aoi-sql={`layer-${i}`} {...sqlField("レイヤーの問い", l.data ? "sql" : l.lang, undefined, boardPlace(l.data))} aria-label="レイヤーの問い" spellCheck={false}
                   placeholder={l.data ? `SELECT * FROM ${l.data}` : ""} onChange={(e) => edit(i, { text: e.target.value })} />
                 {l.lang === "sql" || l.data ? <AoiInsert sql={l.text} onSql={(text) => edit(i, { text })} area={() => document.querySelector<HTMLTextAreaElement>(`[data-aoi-sql=layer-${i}]`)} /> : null}
                 <ReferenceButton area={() => document.querySelector<HTMLTextAreaElement>(`[data-aoi-sql=layer-${i}]`)} />

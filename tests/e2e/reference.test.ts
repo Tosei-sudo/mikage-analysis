@@ -128,7 +128,7 @@ describe("SQL の画面", () => {
     await page.fill(EDITOR, "");
     await page.click(EDITOR);
     await page.keyboard.type("SELECT JULI");
-    await page.waitForSelector(".sugg button[title*='通し番号']");
+    await page.waitForSelector(".sqlHints .hintAbout:has-text('通し番号')");
   });
 });
 
@@ -182,7 +182,7 @@ describe("SPARQL", () => {
     await page.fill(EDITOR, "");
     await page.click(EDITOR);
     await page.keyboard.type("STRBEF");
-    await page.waitForSelector(".sugg button[title*='より前']");
+    await page.waitForSelector(".sqlHints .hintAbout:has-text('より前')");
     await mode("SQL");
     await expect.poll(lang).toBe("SQL リファレンス");
     await page.fill(SEARCH, "");

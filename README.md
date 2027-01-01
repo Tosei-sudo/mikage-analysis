@@ -474,6 +474,17 @@ QGIS の「データ分析」と同じ書き方（SQLite の SQL。表は `TBL_�
 - 残す場所は MIKAGE（窓口 `mikage/history/…`、QGIS_SKYWATCH の `mikage/core/query_history.py`。この PC のプロファイルの `query_history.sqlite`、新しい 300 件と固定）。問いには業務の値が入るのでブラウザには残さない。QGIS を閉じている間のものは、つなぎ直したら送る。ファイルとして開いたとき・古い MIKAGE では、ページを閉じるまで
 - 作り: まとめ方・検索・前後への移り方は `src/history/model.ts`（DOM なし）、MIKAGE への頼みは `src/ui/sql/history.ts`、入力欄への呼び出しは `recall.ts`、一覧は `HistoryButton.tsx`
 
+### 入力の候補
+
+SQL・SPARQL の入力欄（SQL・地図の画面、「組み立て」の式、ダッシュボードのデータ・パネル・レイヤー・指標）で打つと、カーソルの所に次に書ける物が一覧で出る（2027-01-01、tsudo「vscode みたいに、次の候補がもう少し選びやすいといいね」「SQL を解釈して、SQL 内の変数もサジェストできるとぐっどだな」）。↑↓ で選び、Tab か Enter で入れる。Esc で閉じ、Ctrl+Space で出す。Ctrl+Z で入れる前に戻る。
+
+- 句に合わせて出す: FROM のあとは表、JOIN のあとは ON の条件まで、列のあとは比べ方、`KIND = '` のあとはその列の値、日時の列のあとはよく使う期間、GROUP BY には集計していない列をまとめて。列と表は日本語名でも探せる（「撮像」→ `IMAGE_TIME`）
+- その SQL の中で付けた名前も出す: WITH の表とその列、表の別名（`o.` のあとはその表の列）、`AS` の列、`:名前`、WINDOW の名前、ダッシュボードの 指標(名前)。SPARQL は `?変数`。`AS` で名前を変えた列も、もとの表の列までたどって値を出す。書きかけで括弧や引用符が閉じていなくても読む
+- 並びは、合い方 → その SQL の中の名前 → よく使う順（リファレンスの例と、自分のクエリの履歴で使った回数）
+- 値は、このページで読んだ答え・作業データ・ダッシュボードのデータからだけ。候補のためにサーバーへは聞かず、ブラウザにも残さない。値を出している間は、その行の機密区分を画面の帯に足す。表示の上限のあるダッシュボードでは、上限を超える行を除いたデータの値だけを出す
+- 打った名前がそのまま表・列・別名なら、Enter は改行のまま（`TBL_OBSERVATION` と打って Enter で `TBL_OBSERVATION_AREA` にしない）
+- 候補の決まりは `src/ui/sql/hints/`（SQL の読み方 `outline.ts`・句ごとの候補 `complete.ts`・`sparql.ts`、DOM なし。SQL の画面の候補の元 `book.ts`、動き `control.ts`、画面 `SqlHints.tsx`）。ダッシュボードの候補の元は `src/dash/hints.ts`、「組み立て」は `src/ui/sql/flow/hints.ts`。小型の言語モデルは使わない（1 行の続きの正解は 10 億パラメーターで 64 か所中 19、メモリ 2 GB。当てた 19 のうち 18 は、この一覧にも次の語がある）
+
 ### リファレンス
 
 「リファレンス」（「履歴」の右、ダッシュボードの問いの欄の下）で、右の欄に SQL と SPARQL の書き方・関数・例を出す（2026-12-26、tsudo「SQL 文のリファレンス文書を同梱できる？」）。欄を開いたまま問いを書ける。ダッシュボードの窓を開いている間も使える。
@@ -481,11 +492,11 @@ QGIS の「データ分析」と同じ書き方（SQLite の SQL。表は `TBL_�
 - 欄の頭の「SQL | SPARQL」で本を替える。開いたときと、使う入力欄の言語が替わったときは、その言語の本になる（手で選んだ本は、次に替わるまでそのまま）
 - 章（SQL）: はじめに・やりたいことから（逆引き）・文の書き方・条件と演算子・関数・MIKAGE の関数・ダッシュボードでの書き方・Oracle からの読み替え・エラーの直し方
 - 章（SPARQL）: はじめに・やりたいことから・文の書き方・つながりのたどり方・条件と組み合わせ・関数・MIKAGE の名前（種類:・関係:・属性:）・SQL からの読み替え・エラーの直し方
-- 検索は名前・語・1 行の説明・言いかえから。入力欄で F1 を押すと、カーソルの所の語（なければ、囲んでいる関数）を開く。エラーの「修正方法」は、その文に当てはまる項目へ。関数の候補にマウスを載せると 1 行の説明
+- 検索は名前・語・1 行の説明・言いかえから。入力欄で F1 を押すと、カーソルの所の語（なければ、囲んでいる関数）を開く。エラーの「修正方法」は、その文に当てはまる項目へ。入力の候補の一覧にも、選んでいる関数・句の 1 行の説明を出す
 - 例は、空の入力欄には文ごと、書きかけの欄にはカーソルの位置に部分（式・条件）を入れる。「例に置き換え」は「置き換え前に戻す」で戻る。入れる先は最後に使った入力欄（欄の下に「挿入先」。本と違う言語の欄には入れない）。Ctrl+Z でも戻る
 - 本文は `src/reference/sql-*.ts`・`sparql-*.ts`（DOM なし。形は `types.ts`、検索と F1・エラーの引き当ては `find.ts`・`errors.ts`）、欄は `src/ui/reference/`。例の結果 `sql-results.json`・`sparql-results.json` は、単体テスト `tests/unit/reference.test.ts`・`reference-sparql.test.ts` が見本の表と記録（`reference-sample.ts`・`reference-sparql-sample.ts`）で例をすべて実行して比べる。例を足す・直すときは `UPDATE_REFERENCE=1 npx vitest run tests/unit/reference` で作り直し、差分を目で確かめる
 - **SQL の関数を足したら（`createFunction`）、リファレンスにも書く**。入力の候補（SQL は `src/ui/sql/words.ts` の `FUNCTIONS`・`KEYWORDS`、SPARQL は `src/sparql/words.ts`）とページの関数、記録の種類と関係の名前（`src/core/schema.ts`）に説明がなければ、単体テストが落ちる
-- 問いの入力欄を足すときは、`{...sqlField("欄の名前", 言語)}`（`src/ui/reference/open.ts`。式だけの欄は 3 つ目に `"expr"`）を付け、下に `ReferenceButton` を置く
+- 問いの入力欄を足すときは、`{...sqlField("欄の名前", 言語)}`（`src/ui/reference/open.ts`。式だけの欄は 3 つ目に `"expr"`、設定ファイルの表のほかを候補に出す欄は 4 つ目に候補の元 `Place`）を付け（入力の候補もこれで出る）、下に `ReferenceButton` を置く
 - 右の欄（チュートリアルとリファレンス）の幅は `src/ui/side-room.ts` の `useSideRoom`（窓は残りの幅の真ん中に）。`data-keep-dialog` の中は、押しても Esc でも窓を閉じない
 
 ### 地図
@@ -597,7 +608,7 @@ npm run sync-schema -- ../QGIS_SKYWATCH   # MIKAGE の表の定義を取り込�
 | `src/graph/` | ネットワーク図（Canvas の描画と操作 `graph.ts`、力学の配置 `layout-core.ts`・ワーカー `layout-worker.ts`・`layout-ctl.ts`） |
 | `src/app/` | 画面の外枠（上の欄・知らせ `App.tsx`、画面を切り替える ☰ メニュー `MainMenu.tsx`、機密区分の帯 `LevelBand.tsx`） |
 | `src/components/` | 画面の部品。`ui/` は shadcn/ui の部品（写したもの）、`app.tsx` はこのツールでよく使う組み合わせ（欄・ラベルと入力の行・説明・知らせ・チェックボックス・入れ終えたときに渡す入力）、`icon.tsx` は記号 |
-| `src/ui/` | 画面。`src/ui/graph/` はネットワーク図の画面（`GraphView.tsx`・状態 `state.ts`。`ui.ts` は動き）、`src/ui/sql/` は SQL・地図の画面と作業データ・分析ノートの欄（共通の小さな部品とグラフの見た目は `parts.tsx`）、`src/ui/map/` はその画面の地図・レイヤーと分析の欄（OpenLayers）、`src/ui/aoi/` は AOI を選ぶ欄と地図で描く窓、`src/ui/reference/` はリファレンスの右の欄 |
+| `src/ui/` | 画面。`src/ui/graph/` はネットワーク図の画面（`GraphView.tsx`・状態 `state.ts`。`ui.ts` は動き）、`src/ui/sql/` は SQL・地図の画面と作業データ・分析ノートの欄（共通の小さな部品とグラフの見た目は `parts.tsx`、入力の候補は `hints/`）、`src/ui/map/` はその画面の地図・レイヤーと分析の欄（OpenLayers）、`src/ui/aoi/` は AOI を選ぶ欄と地図で描く窓、`src/ui/reference/` はリファレンスの右の欄 |
 | `src/sql/` | SQL: SQLite の実行と守り（`engine.ts`）、読み込み計画（`plan.ts`。SQL を SELECT の木に読み解く `tree.ts`・条件の式 `condition.ts`。MIKAGE の `analysis_plan.py` と同じ考え方）、ArcGIS から表を読む（`esri-read.ts`）、覚えた答え（`cache.ts`）、画像カタログを読む範囲（`narrow.ts`）、簡易集計（`builder.ts`）、「組み立て」の図 → SQL（`flow.ts`・`flow-base.ts`・`flow-parts.ts`・`flow-probe.ts`、DOM なし）、CSV（`csv.ts`）、形の関数 ST_INTERSECTS など（`geo.ts`、DOM なし。SQLite からの受け取りは `shape-args.ts`）、AOI の関数 IN_AOI と読む範囲（`aoi.ts`、DOM なし）、形のまわりを囲む四角（`cover.ts`、DOM なし） |
 | `src/orbit/` | 衛星の位置: TLE → SGP4 で真下の点・高度・地上軌跡（`sat.ts`、satellite.js。SQL の `SAT_` の関数が使う。DOM なし）、雲量の予報（`weather.ts` 予報サービス・`gfs.ts` NOAA の GFS（GRIB2 をほどく）・`cloud-grid.ts` 点の格子と色・`cloud-point.ts` SQL の `CLOUD_COVER`）、日照域（`daylight.ts` 太陽高度の塗り・線と SQL の `SUN_ELEVATION`）、撮った画像が登録されるまでの見込み（`stations.ts` 地上局・処理の工程の表、`delivery.ts` 1 回の見込み、`delivery-trial.ts` 部品「入手時間の試算」。MIKAGE の `core/plan/` の同じ名前のファイルを移したもの。`tests/compare/plan-compare.test.ts` が MIKAGE と比べる） |
 | `src/sparql/` | SPARQL: 名前と IRI（`names.ts`）、表の行を RDF に（`rdf.ts`）、問いの名前から読む表と列を決める（`query.ts`・`plan.ts`）、Oxigraph のワーカー（`worker.ts`・`engine.ts`、答えの形は `terms.ts`）、結果の表と Turtle（`results.ts`）、書き間違いの場所と理由（`trouble.ts`）、キーワードと関数（`words.ts`）、例とつながりで数える（`examples.ts`） |

@@ -1,4 +1,4 @@
-// SQL の色分けと入力の候補（画面の部品が使う、DOM を使わない部分）。
+// SQL の色分けと、色分け・入力の候補（hints/）が使うキーワードと関数（DOM を使わない部分）。
 import SCHEMA from "../../schema/mikage-schema.json";
 import type { Column } from "../../sql/engine";
 import type { Table } from "../../sql/esri-read";
@@ -73,57 +73,4 @@ export function guessColumns(table: Table): Column[] {
     out.push({ name, type: SCHEMA_TYPES[f.type] ?? esriType(f.type), role: f.role ?? "", alias: f.alias ?? "", ...(f.type === "DATE" ? { date: true } : {}) });
   }
   return out;
-}
-
-/** カーソルの前の、書きかけの名前と、その前の「別名.」。 */
-export function wordBefore(text: string, caret: number): { prefix: string; qualifier: string | null; start: number } {
-  const before = text.slice(0, caret);
-  const m = /(?:([\p{L}\p{N}_]+)\.)?([\p{L}\p{N}_]*)$/u.exec(before)!;
-  return { prefix: m[2], qualifier: m[1] ?? null, start: caret - m[2].length };
-}
-
-/** SQL の FROM・JOIN の「表 別名」（別名 → 表。大文字にして）。 */
-export function aliasesIn(text: string, tableNames: Set<string>): Map<string, string> {
-  const out = new Map<string, string>();
-  const re = /\b(?:FROM|JOIN)\s+("?)([\p{L}\p{N}_]+)\1(?:\s+(?:AS\s+)?([\p{L}\p{N}_]+))?/giu;
-  for (const m of text.matchAll(re)) {
-    const t = m[2].toUpperCase();
-    if (!tableNames.has(t)) continue;
-    out.set(t, t);
-    const a = m[3]?.toUpperCase();
-    if (a && !KW.has(a)) out.set(a, t);
-  }
-  return out;
-}
-
-export interface Candidate {
-  text: string;
-  kind: "table" | "column" | "keyword" | "function";
-  note: string;
-}
-
-/** 書きかけの名前の候補（表・列・キーワード・関数）。 */
-export function candidates(text: string, caret: number, tablesList: { name: string; title: string; columns: Column[] }[], max = 8): { start: number; items: Candidate[] } {
-  const { prefix, qualifier, start } = wordBefore(text, caret);
-  const names = new Set(tablesList.map((t) => t.name.toUpperCase()));
-  const p = prefix.toUpperCase();
-  const items: Candidate[] = [];
-  const colsOf = (t: { columns: Column[] }) => t.columns.map((c) => ({ text: c.name, kind: "column" as const, note: c.alias || c.role || c.type }));
-  if (qualifier) {
-    const table = aliasesIn(text, names).get(qualifier.toUpperCase()) ?? qualifier.toUpperCase();
-    const t = tablesList.find((x) => x.name.toUpperCase() === table);
-    if (t) items.push(...colsOf(t).filter((c) => c.text.toUpperCase().startsWith(p)));
-    return { start, items: items.slice(0, max) };
-  }
-  if (!p) return { start, items: [] };
-  for (const t of tablesList) if (t.name.toUpperCase().startsWith(p) || t.name.toUpperCase().includes("_" + p)) items.push({ text: t.name, kind: "table", note: t.title });
-  const used = aliasesIn(text, names);
-  const seen = new Set<string>();
-  for (const tn of new Set(used.values())) {
-    const t = tablesList.find((x) => x.name.toUpperCase() === tn);
-    for (const c of t ? colsOf(t) : []) if (c.text.toUpperCase().startsWith(p) && !seen.has(c.text)) { seen.add(c.text); items.push(c); }
-  }
-  for (const k of KEYWORDS) if (k.startsWith(p) && k !== p) items.push({ text: k, kind: "keyword", note: "" });
-  for (const f of FUNCTIONS) if (f.startsWith(p) && f !== p) items.push({ text: f + "(", kind: "function", note: "関数" });
-  return { start, items: items.filter((c) => c.text.toUpperCase() !== p).slice(0, max) };
 }

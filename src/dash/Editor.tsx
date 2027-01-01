@@ -36,6 +36,7 @@ import { usesTime } from "./clock-links";
 import { AoiInsert } from "../ui/aoi/AoiField"; // IN_AOI を入れるボタン
 import { FixButton, ReferenceButton } from "../ui/reference/ReferenceButton"; // SQL・SPARQL の書き方
 import { sqlField } from "../ui/reference/open";
+import { dataPlace } from "./hints"; // SQL の入力の候補
 
 // ---- ダッシュボードの設定 --------------------------------------------------------------------------------
 
@@ -319,7 +320,7 @@ export function DataDialog() {
                     <NativeSelectOption value="sparql">SPARQL</NativeSelectOption>
                   </NativeSelect>
                   <Button variant="outline" size="xs" disabled={!d.text.trim() || Boolean(busy)} onClick={() => void tryRun(i)}>試しに実行</Button>
-                  <Textarea rows={4} className="font-mono text-xs" value={d.text} readOnly={Boolean(d.shared)} data-aoi-sql={`data-${i}`} {...(d.shared ? null : sqlField(`データ「${d.name}」の問い`, d.lang))} aria-label="データの問い" spellCheck={false} onChange={(e) => set(i, { text: e.target.value, trial: undefined })} />
+                  <Textarea rows={4} className="font-mono text-xs" value={d.text} readOnly={Boolean(d.shared)} data-aoi-sql={`data-${i}`} {...(d.shared ? null : sqlField(`データ「${d.name}」の問い`, d.lang, undefined, dataPlace))} aria-label="データの問い" spellCheck={false} onChange={(e) => set(i, { text: e.target.value, trial: undefined })} />
                   {d.lang === "sql" && !d.shared ? <AoiInsert sql={d.text} onSql={(text) => set(i, { text, trial: undefined })} area={() => document.querySelector<HTMLTextAreaElement>(`[data-aoi-sql=data-${i}]`)} /> : null}
                   {!d.shared ? <ReferenceButton area={() => document.querySelector<HTMLTextAreaElement>(`[data-aoi-sql=data-${i}]`)} /> : null}
                   {(() => {
