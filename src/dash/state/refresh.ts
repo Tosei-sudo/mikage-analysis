@@ -92,6 +92,19 @@ function runAllNow(): void {
   schedule(withLayers(layout.peek().panels).filter((p) => !names.includes(p.data)).map((p) => p.id));
 }
 
+/**
+ * 読めなかったデータとパネルだけを読み直す（QGIS は動いたままの、通信の途切れ。ui/reconnect.ts）。届かなかったことが
+ * そのままの文で残るとは限らないので、理由では選ばない。
+ */
+export function runMissed(): void {
+  if (!item.peek()) return;
+  const { data, panels } = layout.peek();
+  const names = data.map((d) => d.name).filter((n) => dataResults.peek()[n]?.state === "error");
+  if (names.length) loadData(names);
+  const ids = withLayers(panels).filter((p) => !p.data && results.peek()[p.id]?.state === "error").map((p) => p.id);
+  if (ids.length) schedule(ids);
+}
+
 // ---- 更新の間隔・読み直す間隔 --------------------------------------------------------------------------
 
 const checking = new Set<string>();

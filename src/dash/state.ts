@@ -15,7 +15,7 @@ export { needDays, readWhole, loadData, setAoi, moveAoi, historyBridge, setDataD
 export { openedAt, schedule, reachLoaded, cloudsRead, skySteps, setSky, readWholePanel, recounts, tick } from "./state/run";
 export { setValues, pick, setSelector, setPeriod } from "./state/values";
 export { putLayout, takeDefs, undo, redo, arrangeNow } from "./state/swap";
-export { runAll, /** @public ブラウザのテストが使う（window.__analysis.dash） */ reloadIfChanged, /** @public 同じ */ beats } from "./state/refresh";
+export { runAll, runMissed, /** @public ブラウザのテストが使う（window.__analysis.dash） */ reloadIfChanged, /** @public 同じ */ beats } from "./state/refresh";
 export {
   selectRows, selectTuples, selectRowsAs, selectKeys, selectExactly, excludeRows, setLink, setClock, setClockFrom, setClockBar, setCrossShow,
   clearSelection,

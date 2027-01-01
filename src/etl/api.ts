@@ -1,6 +1,6 @@
 // 空間 ETL の MIKAGE の窓口（MIKAGE の mikage/etl/<what>。QGIS_SKYWATCH の core/spatial_etl_jobs.py、取り決めは docs/spatial-etl.md）。
 // MIKAGE が設定ファイルの ArcGIS Pro の Python で実行部を動かす（試し実行・一覧・.sd 作り）。MIKAGE が書くことはない（試しだけ）。
-import { MIKAGE_GONE, refusals, windowFetch, windowJson } from "../core/mikage";
+import { MIKAGE_GONE, mikageFetch, notThere, refusals, windowFetch, windowJson } from "../core/mikage";
 import type { FieldInfo, Pipeline, Problem } from "./model";
 
 /** 窓口が断ったとき（MIKAGE の理由のまま。組み立ての問題なら problems も）。 */
@@ -15,7 +15,7 @@ const fail = (m: string) => new EtlError(m);
 async function post<T>(what: string, body: unknown): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(BASE + what, { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" }, cache: "no-store" });
+    res = await mikageFetch(BASE + what, { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" }, cache: "no-store" });
   } catch {
     throw new EtlError(MIKAGE_GONE);
   }
@@ -31,8 +31,7 @@ async function post<T>(what: string, body: unknown): Promise<T> {
   const refused = v as { error?: { message?: string }; problems?: Problem[] } | null;
   const message = refused?.error?.message ?? "";
   refusals.add(message);
-  // 窓口のない MIKAGE
-  if (res.status === 404) throw new EtlError(message && message !== "ない" ? message : MIKAGE_GONE);
+  if (res.status === 404) throw new EtlError(notThere(message));
   const e = new EtlError(message || (res.status === 400 ? "組み立てに修正が必要な箇所あり" : `MIKAGE から応答なし（${res.status}）`));
   if (Array.isArray(refused?.problems)) e.problems = refused!.problems!;
   throw e;

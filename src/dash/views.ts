@@ -15,7 +15,7 @@
 // DOM なし（単体テストが読む）。
 import { effect, signal } from "@preact/signals-react";
 import { limit, sentCap } from "../core/limit";
-import { windowFetch, windowJson } from "../core/mikage";
+import { READING_MS, stillReading, windowFetch, windowJson } from "../core/mikage";
 import { imageTarget, obsTarget, type InputTarget, requestTarget } from "./inputs";
 
 /** 頼みが通らなかったとき（MIKAGE の理由をそのまま）。 */
@@ -149,6 +149,7 @@ export function loadViewState(force = false): Promise<void> {
       if (mine !== round) return;
       viewState.value = got;
       viewStateError.value = "";
+      if (stillReading(got.problem)) setTimeout(() => { if (mine === round) void loadViewState(true); }, READING_MS);
     } catch (e) {
       if (mine === round) viewStateError.value = (e as Error).message;
     } finally {

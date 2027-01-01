@@ -284,14 +284,18 @@ describe("ダッシュボード（第 4 弾）", () => {
       chart: { kind: "bar", x: "DAY", ys: ["件数"], color: "" }, drill: { levels: [{ column: "DAY", time: "month" }, { column: "DAY", time: "day" }] } });
     await settled(page);
     await chartReady(page, "section[data-panel=d1]");
-    const years = (await result("d1"))!.rows.map((r) => String(r[0]));
-    const at = await markPoint(page, "section[data-panel=d1]", "v0", years.length - 1);
+    const counts = (await result("d1"))!.rows;
+    const years = counts.map((r) => String(r[0]));
+    // 件数のいちばん多い年を押す（年の初めは今年の棒が 2 ピクセルほどしかなく、押しそこねる）
+    const most = counts.reduce((m, r, k) => (Number(r[1]) > Number(counts[m]![1]) ? k : m), 0);
+    const year = years[most]!;
+    const at = await markPoint(page, "section[data-panel=d1]", "v0", most);
     await page.mouse.click(at.x, at.y, { button: "right" });
-    await page.click(`[role=menuitem]:has-text('「${years.at(-1)}」の内訳を表示')`);
+    await page.click(`[role=menuitem]:has-text('「${year}」の内訳を表示')`);
     await settled(page);
     const months = (await result("d1"))!.rows.map((r) => String(r[0]));
-    expect(months.every((m) => m.startsWith(`${years.at(-1)}-`) && m.length === 7)).toBe(true);
-    expect(await page.textContent("section[data-panel=d1] .drillCrumbs")).toBe(`全体${years.at(-1)} 年`);
+    expect(months.every((m) => m.startsWith(`${year}-`) && m.length === 7)).toBe(true);
+    expect(await page.textContent("section[data-panel=d1] .drillCrumbs")).toBe(`全体${year} 年`);
     await page.click("section[data-panel=d1] .drillCrumbs button:has-text('全体')");
     await settled(page);
     expect((await result("d1"))!.rows.map((r) => String(r[0]))).toEqual(years);

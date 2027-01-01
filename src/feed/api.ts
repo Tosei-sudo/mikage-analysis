@@ -2,7 +2,7 @@
 // カタログを読むのはこのページ（search.ts）。MIKAGE には検索の作り（plan）を聞き、見つけた画像（カードの鍵・画像 ID・
 // 版のオブジェクト ID）を渡す（marks）。ほかに送るのはカードの鍵とファイルの番号だけ（パス・URL は送らない）。
 // サムネイル・画像ファイル・写っている地物・開く・判読済みは MIKAGE がする（判読済みの表に書くのは MIKAGE。このページは ArcGIS へ書かない）。
-import { MIKAGE_GONE, mikage, refusals } from "../core/mikage";
+import { MIKAGE_GONE, mikage, mikageFetch, notThere, refusals } from "../core/mikage";
 import type { AreaChoices, Conditions, Choices, Details, FeedState, History, Last, MapView, Saved } from "./model";
 import type { Found, Marks, Plan } from "./search";
 
@@ -14,7 +14,7 @@ const BASE = "mikage/feed/";
 async function call<T>(path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(BASE + path, body === undefined
+    res = await mikageFetch(BASE + path, body === undefined
       ? { cache: "no-store" }
       : { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" }, cache: "no-store" });
   } catch {
@@ -27,8 +27,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   } catch { /* JSON でない答え */ }
   const message = (value as { error?: { message?: string } } | null)?.error?.message;
   if (!res.ok && message) refusals.add(message);
-  // 新着画像のない MIKAGE
-  if (res.status === 404) throw new FeedError(message && message !== "ない" ? message : MIKAGE_GONE);
+  if (res.status === 404) throw new FeedError(notThere(message));
   if (!res.ok) throw new FeedError(message || `MIKAGE から応答なし（${res.status}）`);
   return value as T;
 }
