@@ -5,7 +5,7 @@
 // 2. 天気（光学）: 範囲の雲量が「実施しない雲量」以上なら見送り（雲量）。期間内1回で残り 2 日以下（か残りの機会が少ない）なら注意つきで出す。
 //    雲量の 10 の位が優先度の 1 の位
 // 3. 繰り上げ: 未撮像・期限間近は 100 の繰り上げを勧める（勧めたものは数える）
-// 4. 順: 出力優先度、期限の近いほう、古い依頼。同じ 100 の段の中では期限間近・残りの機会が少ないものが先、後に晴れるものが後
+// 4. 順: 出力優先度、期限の近いほう、古い依頼。同じ 100 の段（天気の前の優先度）の中では期限間近・残りの機会が少ないものが先、後に晴れるものが後
 // 5. 割り当て: その順に、依頼の先に試すシステム、設定の順で、撮れる衛星と空きのある最初のシステムへ。名前のある衛星はその順、
 //    なければ雲の少ない（10 % の段）、分解能の細かい衛星から。どこにも入らなければ見送り（枠超過・該当システムなし…）
 // 軌道（passes.Passes）があれば、依頼はその日の衛星のパスへ（なければ 撮像機会なし）: 収まる撮像済みの撮像があればそこへ
@@ -53,7 +53,7 @@ export const OFF_CLOCK = "撮像機会なし（指定の時刻にパスなし）
 export const FEW = "回数が不足（";
 export const TAKEN_ALREADY = "撮像済み（範囲の約 ";
 export const WAITING = "撮像待ち（";
-/** 残りの機会が順に効く出力優先度の段の幅（100 の段）。 */
+/** 残りの機会が順に効く優先度の段の幅（100 の段）。天気の前の優先度（base）で数える: 代表値の 100・300 … は段の端で、雲量の 1 の位（100 → 102）が入ると次の段に移るため。 */
 export const BAND = 100;
 
 /** 依頼のその日の 1 回: 依頼の ID、2 回目から「R1#2」、分担の 2 つ目から「R1/2」「R1#2/3」。 */
@@ -363,7 +363,7 @@ function orderKey(c: Candidate): Key {
   const end = Number.isFinite(c.request.end) ? c.request.end : Infinity;
   const created = c.request.created !== null ? c.request.created : Infinity;
   const urgency = c.near ? 0 : c.later ? 2 : 1;
-  return [Math.floor((c.priority - 1) / BAND), urgency, c.priority, end, created, c.request.name];
+  return [Math.floor((c.base - 1) / BAND), urgency, c.priority, end, created, c.request.name];
 }
 
 /** 割り当てる順: 手で決めた順、なければ優先度・期限・古さ。n 回より後の回はすべての依頼の後に、回ごとに。 */
