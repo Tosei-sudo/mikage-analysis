@@ -440,9 +440,9 @@ export async function readOtherUses(rec: Recorder, store: StoreConfig, day: Day)
   await loadHistory(rec, store, `${hf.day} >= ${quote(a)} AND ${hf.day} <= ${quote(b)} AND ${hf.shotId} IS NOT NULL AND ${hf.shotId} <> ''`);
 }
 
-/** 対象日の撮像の範囲（撮像の時刻。MIKAGE の _handed_times）。始まった日に、書き出し済みでまだ撮れたか分からない行（handed_today）があるときだけ。 */
-export async function readDayShots(rec: Recorder, store: StoreConfig, day: Day, now: number, history: HistoryRow[]): Promise<void> {
-  if (!store.shots || dayBounds(day)[0] >= now) return;
+/** 対象日の撮像の範囲（撮像の時刻。MIKAGE の _handed_times）。書き出し済みでまだ撮れたか分からない行（handed_today）があるときだけ。 */
+export async function readDayShots(rec: Recorder, store: StoreConfig, day: Day, history: HistoryRow[]): Promise<void> {
+  if (!store.shots) return;
   if (!history.some((r) => r.day === day && r.result === "採用" && r.captured === "未判定" && r.system)) return;
   await loadShotsWhere(rec, store, shotDaysWhere(store, day, day));
 }
@@ -451,7 +451,7 @@ export async function readDayShots(rec: Recorder, store: StoreConfig, day: Day, 
 
 /** 1 日の計算が読むものを読む（MIKAGE の gather_day の読み込みの順。台帳とまだ追う出力履歴が読めなければ止める）。 */
 export async function readDay(rec: Recorder, o: {
-  store: StoreConfig; catalog: CatalogConfig | null; day: Day; names: SatelliteNames; useTimeLimited: boolean; now: number;
+  store: StoreConfig; catalog: CatalogConfig | null; day: Day; names: SatelliteNames; useTimeLimited: boolean;
 }): Promise<DayReads> {
   const { store, day } = o;
   const requests = await loadRequests(rec, store);
@@ -463,7 +463,7 @@ export async function readDay(rec: Recorder, o: {
   if (store.sameGeometry) steps.push(readLastLooks(rec, store, requests, day).catch((e) => { if (!failed(e)) throw e; }));
   if (store.quotas) steps.push(readQuotaData(rec, store, [day]).catch((e) => { if (!failed(e)) throw e; }));
   if (store.shots && o.useTimeLimited) steps.push(readOtherUses(rec, store, day).catch((e) => { if (!failed(e)) throw e; }));
-  steps.push(readDayShots(rec, store, day, o.now, history).catch((e) => { if (!failed(e)) throw e; }));
+  steps.push(readDayShots(rec, store, day, history).catch((e) => { if (!failed(e)) throw e; }));
   const done = await Promise.allSettled(steps);
   const stop = done.find((x): x is PromiseRejectedResult => x.status === "rejected");
   if (stop) throw stop.reason;

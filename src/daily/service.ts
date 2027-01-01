@@ -39,7 +39,7 @@ export class ToolFailed extends Error {}
 /** 取消。 */
 export class ToolStopped extends Error {}
 
-/** 結果（版 1）。 */
+/** 結果（版 2: 最適化）。 */
 export interface DailyResult {
   kind: string;
   version: number;
@@ -50,7 +50,7 @@ export interface DailyResult {
 }
 
 export const RESULT_KIND = "mikage-daily-result";
-export const RESULT_VERSION = 1;
+export const RESULT_VERSION = 2;
 
 const DONE = "esriJobSucceeded";
 const FAILED = new Set(["esriJobFailed", "esriJobCancelled", "esriJobTimedOut", "esriJobDeleted"]);

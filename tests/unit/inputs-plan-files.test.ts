@@ -45,6 +45,12 @@ describe("ドロップ", () => {
     expect(dropOf(held, "taken", "R-2", taken)).toEqual({ op: "take", keys: ["H"], before: "R-2", word: "採用（2 番目。枠を超えても採用）" });
     expect(dropOf(held, "taken", null, taken)).toEqual({ op: "take", keys: ["H"], last: true, word: "採用（4 番目。枠を超えても採用）" });
   });
+  it("最適化した案: 採用の中では動かせず、採用へは場所なし（並び順を使わない）。見送りへは同じ", () => {
+    const held = card("H", "見送り", { reason: "枠超過" });
+    expect(dropOf(taken[2], "taken", "R-1", taken, true)).toBeNull();
+    expect(dropOf(held, "taken", "R-2", taken, true)).toEqual({ op: "take", keys: ["H"], word: "採用（枠を超えても採用）" });
+    expect(dropOf(taken[1], "held", null, taken, true)).toEqual(dropOf(taken[1], "held", null, taken));
+  });
   it("→ 見送り → hold。見送りの中では何もしない", () => {
     expect(dropOf(taken[1], "held", null, taken)).toEqual({ op: "hold", keys: ["R-2"], word: "見送りへ（手動で見送り）" });
     expect(dropOf(card("H", "見送り"), "held", null, taken)).toBeNull();
@@ -56,6 +62,8 @@ describe("カードの言葉", () => {
     expect(reasonTag(card("A", "見送り", { reason: "枠超過" }))).toBe("枠超過");
     expect(reasonTag(card("A", "見送り", { reason: "雲量（空いている撮像機会は撮像時刻の予報で実施しない雲量以上）" }))).toBe("雲量");
     expect(reasonTag(card("A", "見送り", { reason: "手動で見送り", manual: "見送り" }))).toBe("手動で見送り");
+    expect(reasonTag(card("A", "見送り", { reason: "枠超過・重なる依頼: 呉 ほか 1 件" }))).toBe("枠超過");
+    expect(reasonTag(card("A", "見送り", { reason: "衛星の空きなし（撮像間隔・1 日の回数）・重なる依頼: 呉" }))).toBe("衛星の空きなし");
     expect(reasonTag(card("A", "採用"))).toBe("");
   });
   it("採用: 衛星 時刻・優先度・枚数・雲量。見送り: 理由・優先度", () => {
